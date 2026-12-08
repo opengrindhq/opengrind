@@ -1,0 +1,3 @@
+Design the pipeline that pretrains a 70 billion parameter dense language model on a cluster of about 2,000 accelerators. The team has a finished corpus of tokenized text and needs a trained model that researchers can evaluate and build on. The run takes weeks, so hardware failures, data problems and slow steps are expected rather than rare.
+
+What matters most is getting the most useful compute out of the cluster while keeping the training run correct. Walk me through how the run is planned, how data reaches the workers, how the model is split across the accelerators, and how you catch loss spikes and numerical problems early and recover.

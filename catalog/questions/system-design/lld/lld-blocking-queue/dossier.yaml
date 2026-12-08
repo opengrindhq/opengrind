@@ -1,0 +1,353 @@
+schema: 1
+clarifications:
+- question: Can the same item text be put more than once?
+  answer: Yes. Items are plain strings, and each put is delivered once, even when two puts carry the same text.
+- question: Do I write a demo that starts real threads?
+  answer: No. The tests call the BoundedQueue class directly, one call at a time. Be ready to say what real threads would
+    need, but do not build it.
+- question: How many threads and how large a capacity should I expect?
+  answer: A handful of threads and a capacity of a few thousand at most. A scan over the waiting threads is fine.
+- question: Does the item have to be a generic type?
+  answer: No. An item is a short string, so there is no type to design.
+- question: Does a woken thread need to be told by a callback?
+  answer: No. The tests read a log of wake-ups by calling woken. No callbacks are needed.
+- question: Is there any limit on how long the wake-up log may grow?
+  answer: No. It is cleared each time it is read.
+entities:
+- class: BoundedQueue
+  responsibility: The front door the tests call. It passes each call on and holds no rule of its own.
+- class: Channel
+  responsibility: Holds the items, the capacity and both waiting lists, runs every put and take, serves the oldest waiter
+    on the other side, and checks that everything agrees.
+- class: WaitList
+  responsibility: The waiting threads of one side in arrival order. It hands out the oldest and finds or removes one, and
+    knows nothing of what they wait for.
+  optional: true
+- class: Waiter
+  responsibility: 'One waiting thread: its name, the item a producer holds, its arrival number and when it gives up. It never
+    changes once made.'
+  optional: true
+- class: WakeLog
+  responsibility: The lines for threads woken since they were last read, handed over once and forgotten.
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: BoundedQueue keeps a list of items and a list of waiting names, and each method does its own work inline.
+  keyInsight: It passes a few calls, which is why people stop here. But a waiting producer needs to hold its item, and the
+    two sides need separate orders, so the code fills with special cases.
+  commonMistakes:
+  - One mixed list of waiting threads, scanned for the right kind on every call.
+  - The wake-up written in several places with slightly different text.
+- id: separate-owners
+  name: A queue class and a waiting class that must be kept in step
+  idea: One class stores the items and another stores the waiting threads, and the outer class calls both.
+  keyInsight: The two must change together on every call, and nothing forces it. A call that updates one and forgets the other
+    leaves a thread waiting when it could be served.
+  commonMistakes:
+  - A take that frees a place but never serves a waiting producer.
+  - A consistency check that nobody can write because no class sees both.
+- id: one-owner-two-lists
+  name: One class owns the items and two ordered waiting lists
+  strong: true
+  idea: A channel holds the items and a list of waiting producers and a list of waiting consumers. A call that cannot finish
+    adds a waiter. A call that makes room or brings an item serves the oldest waiter on the other side and writes a wake-up
+    line.
+  keyInsight: A wait is state the class stores, so every wake-up has an owner and an order. A waiting producer holds its item
+    and has it stored when a place opens, and a put hands its item straight to a waiting consumer. Because the items and the
+    lists live together, one check can say they agree.
+  commonMistakes:
+  - Adding a waiting producer item to the queue before a place is free.
+  - Putting the item in the queue and then waking a consumer, instead of handing it over.
+wrongApproaches:
+- id: wake-everyone
+  idea: When something changes, wake every waiting thread and let each one check again.
+  whyWrong: Order is lost, since whichever thread runs first wins, and each call costs the number of waiters. A test with
+    one right answer cannot say who is served.
+  counterexample: Three consumers are waiting and one item arrives. How many are woken, and what do the other two do?
+  probe: When one place frees up, which single thread should get it, and how does your code choose?
+  figures: [handoff]
+- id: item-in-queue-early
+  idea: A producer that finds the queue full adds its item anyway and then waits.
+  whyWrong: The queue is over its capacity, and the item can be taken while its producer is still told to wait. If the producer
+    then gives up, its item is already out.
+  counterexample: Capacity 1 holds a. Producer p2 puts b and is told to wait. A consumer takes twice. What does it get, and
+    what did p2 think happened?
+  probe: While a producer waits, where is its item, and who can see it?
+  figures: [take]
+- id: queue-then-wake
+  idea: A put adds the item to the queue and then wakes the oldest waiting consumer to come and take it.
+  whyWrong: Another thread can take the item before the woken one runs, so the woken thread finds nothing and may sleep again.
+    The item can also be taken twice by mistake.
+  counterexample: Consumer c1 is waiting. Producer p1 puts x, then consumer c2 takes before c1 runs. Who has x, and what does
+    c1 find?
+  probe: Between the put and the wake-up, who else could take that item?
+  figures: [handoff]
+- id: one-mixed-list
+  idea: Keep one list for every waiting thread, producers and consumers together.
+  whyWrong: Every put must skip producers to find a consumer, and every take must skip consumers. The order of each side is
+    mixed up, and the code needs a kind check in each place.
+  counterexample: Two producers wait on a full queue. A take frees one place. Which thread does your code look at first, and
+    how does it know that thread is a producer?
+  probe: Which waiting threads does a put care about, and does your list let it ask for them directly?
+  figures: [classes:base]
+- id: state-split
+  idea: Keep the items in one class and the waiting threads in another, and have the outer class call both.
+  whyWrong: Nothing makes the two change together, so a call can update one and forget the other. No class can check that
+    they agree.
+  counterexample: A take removes an item from a full queue while a producer waits. Which class stores the producer item, and
+    what if that call is forgotten?
+  probe: Which single class could notice that a thread is waiting while it could be served?
+  figures: [classes-map]
+hints:
+- level: 1
+  text: When a call cannot finish yet, what does your class return, and what does it remember about the caller?
+  when: They are thinking about really blocking the thread, or have not said what a waiting call returns.
+- level: 2
+  text: Where do the items and the waiting threads live? Can the two ever disagree?
+  when: The state is spread over several classes.
+- level: 3
+  text: When a place frees up or an item arrives, who should be served, and where is that order written down?
+  when: They wake everyone, or serve in no stated order.
+- level: 4
+  text: Keep two lists of waiting threads, one for threads that hold an item and one for threads that want one. A call on
+    one side serves the oldest waiter on the other.
+  when: They use one mixed list or scan for the right kind of waiter.
+- level: 5
+  text: A waiting producer already holds its item. Store it at the moment a place opens, and give a waiting consumer the item
+    directly instead of queueing it first.
+  when: An item can be taken twice, or a woken thread finds nothing.
+deepDives:
+- question: Walk me through take on a full queue when two producers are waiting. What changes, and who is woken?
+  goodAnswer: The front item is removed and returned. The oldest waiting producer has its item added at the back, and a stored
+    line is written for it. The second producer keeps waiting, and the size is unchanged.
+  stage: fifo
+  push: >-
+    The item taken was the last one and nobody waits. What does the next take return, and what does the queue now remember?
+  figures: [take]
+- question: A consumer is waiting and a put arrives. Where does the item go, and what is the size afterwards?
+  goodAnswer: It is handed to the oldest waiting consumer and never enters the queue, so the size is unchanged. The log says
+    which thread got which item.
+  stage: fifo
+  push: >-
+    Two consumers wait and two puts arrive one after the other. Who gets which item, and what does woken return?
+  figures: [handoff]
+- question: Two producers put at the same moment with one place left. What goes wrong with real threads, and how do you fix
+    it?
+  goodAnswer: Both see room and both add, so the queue goes over capacity. A consumer can also check for an item and go to
+    sleep just as one arrives, which is a lost wakeup. One lock around every method makes the check and the change one step.
+  stage: fifo
+  push: >-
+    With real threads, a woken consumer can find the queue empty again. Why must it check in a loop, and where does that loop sit in your class?
+  figures: [take, classes:base]
+- question: A waiting thread calls put again. What should happen, and why?
+  goodAnswer: It gets BAD and nothing changes. One thread in a list twice would be served twice, and the order would stop
+    meaning anything.
+  stage: fifo
+  push: >-
+    Suppose you allowed it, so one producer sits in the line twice. Two places open. What does woken show, and which promise broke?
+  figures: [thread]
+- question: A thread whose time is up has not been removed yet, and a put arrives. What happens?
+  goodAnswer: It can still be served. A thread stops waiting only when advance is called with a time at or after its deadline,
+    so the put serves it as usual.
+  stage: timeouts
+  push: >-
+    That thread was served after its time was up. A later call moves the clock past it. What comes back for it, and why?
+  figures: [deadline, thread:timeouts]
+- question: Two waiting threads expire in the same call. In what order are their names returned, and why not by deadline?
+  goodAnswer: In the order they started to wait. Each waiter has an arrival number from one counter, and the names are sorted
+    by it. Deadlines would put a late arrival with a short timeout first.
+  stage: timeouts
+  push: >-
+    One thread arrived early with a long timeout, another late with a short one, and both are due at the same call. Which name comes first, and which field decides it?
+  figures: [deadline, classes:timeouts]
+- question: What happens to a producer item when its thread is interrupted?
+  goodAnswer: It is dropped with the waiter. It was never in the queue, so queued items are untouched. The thread may call
+    again and goes to the end of the line.
+  stage: interrupts
+  push: >-
+    The interrupted thread was a timed one. Could its name still come back when the clock passes its old time, and what makes sure it doesn't?
+  figures: [thread:interrupts, classes:interrupts]
+- question: Which threads are woken when the queue closes, in what order, and what are they told?
+  goodAnswer: All of them, oldest arrival first. Consumers are told closed, and producers are told refused and lose their
+    items. Nobody waits afterwards, and items already queued still come out.
+  stage: close
+  push: >-
+    A timed consumer was woken by the shutdown. What does a later clock call return for it, and what does a take on the emptied queue give?
+  figures: [closing, thread:close]
+followUps:
+- question: The producers are done. How do we tell the consumers that nothing more is coming?
+  goodAnswer: A closed flag checked in front of every way in, after the bad-request checks. Consumers still take what is queued
+    and then get closed instead of waiting. Every waiting thread is woken, or it would sleep forever.
+  twist: close
+  figures: [closing, classes:close]
+- question: Some items are urgent and should come out first. What changes?
+  goodAnswer: Only the order items come out in, so the store of items is replaced by one that orders by urgency and then by
+    arrival. The waiting lists and wake-ups stay as they are. The constructor stays, so urgency comes in through one more
+    put call.
+  twist: priority
+  figures: [classes:base]
+- question: The limit should be the total size of the items, not their number. What changes?
+  goodAnswer: Is there room becomes a question a limit part answers, not a count compared with a number. The oldest producer
+    may not fit while a smaller one behind it would. Serving in strict order keeps first come first served. An item bigger
+    than the whole limit is refused, or it would wait forever.
+  twist: byte-capacity
+  figures: [take]
+- question: The capacity can be raised while producers are waiting. What happens to them?
+  goodAnswer: Raising it makes room, so the oldest waiting producers are stored in order at that moment, one for each new
+    place, each with a stored line. Lowering it never drops queued items.
+  twist: resize
+  figures: [take]
+- question: A consumer wants to take up to ten items in one call. How do you add it?
+  goodAnswer: Run the single take step up to ten times, stopping when the queue is empty, so every freed place serves a waiting
+    producer. It is one call, so no other thread sees it half done.
+  twist: batch-take
+  figures: [take]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A producer waiting with its item and stored when a take frees a place, a put handed straight to the oldest waiting
+    consumer, and a waiting thread calling again getting BAD with nothing changed. Each guards a rule that is easy to break
+    silently.
+  figures: [handoff, take, thread]
+rubric:
+- dimension: modelling
+  strong: Finds one class that owns the items and two ordered waiting lists, a record for a waiting thread that holds its
+    item, and keeps producers and consumers as names.
+  weak: Producer and Consumer classes with no behaviour, one mixed list, or the items and the waiting threads split between
+    classes that must be kept in step.
+- dimension: extensibility
+  strong: New ways for a wait to end are short methods that remove waiters from the lists, and a new order or limit replaces
+    one part. They can say which classes stay untouched.
+  weak: Each new rule edits put and take together, and the wake-up text is copied into several places.
+- dimension: correctness
+  strong: Every item comes out once and in order, a waiting producer is stored when a place opens, a put hands its item to
+    the oldest consumer, and bad requests change nothing.
+  weak: An item added before a place is free, an item queued and then lost to another thread, waiters served in no stated
+    order, or a thread waiting twice.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, each rule written once, the answers as constants, and a consistency check that
+    reads the whole state.
+  weak: Long methods with copied checks, strings typed in many places, and names that do not say what a thing does.
+- dimension: testing
+  strong: Runs early and often, checks consistency after each step, and names the cases that catch people before the interviewer
+    does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks what a call that would block returns first, says what each class will not do, and explains where a lock and
+    a condition would go in the real version.
+  weak: Codes in silence, or talks about locks and fairness policies while the basic put and take are unbuilt.
+neverReveal:
+- condition variable
+- mutex
+- monitor
+- Channel
+- WaitList
+- Waiter
+- WakeLog
+- advance
+- deadline
+- close
+- closed
+- refused
+- resize
+- batch
+- drain
+interviewerNotes: 'The marks are in three places: whether a wait is state the class stores rather than a block, whether the
+  items and the waiting lists live in one class so they cannot disagree, and whether a put hands its item straight to a waiting
+  consumer and a waiting producer is stored when a place opens. Most candidates start by really blocking the thread; remind
+  them that the calls are made one at a time, and ask what a call returns when it cannot finish. Let them say Producer and
+  Consumer classes, then ask what such a class would do. In an implementation round keep to the stage that is open: do not
+  hint at time limits, interrupts or shutting down early, and when a stage tests pass give the next stage in a sentence or
+  two. Save time for the twists: the shutdown shows whether every entry point is checked in one place, and the priority change
+  shows whether only the store of items is replaced. If their code passes but the wake-up is queue-then-wake, the later stages
+  are where they find out; do not tell them before. A candidate who asks for real threads or a demo is told the tests call
+  the class directly.'
+teaching:
+  intuition: Start from what a test can see. A test cannot block, so a call that cannot finish returns at once and the class
+    remembers who is waiting. That makes waiting a list. A producer on a full queue waits holding its item, and a consumer
+    on an empty queue waits for one, so there are two lists, each oldest first. A take that frees a place serves the oldest
+    producer, and a put that brings an item serves the oldest consumer directly. Keeping the items and both lists in one class
+    means no call can change one and forget the other, and one check can say they agree. The real version uses a lock and
+    a condition for each side, and waits in a loop that checks again.
+  prerequisites:
+  - A queue where items go in at the back and come out at the front
+  - A list kept in arrival order, and removing an entry from the middle
+  - What a lock protects, and why a check and the change after it must be one step
+  analogies:
+  - 'A counter with a number machine: people wait in order, and the one who has waited longest is called when a place opens.'
+  - A shelf with a fixed number of places. A delivery person waiting with a box is served when a place frees up, and a shopper
+    waiting at an empty shelf is handed the next box directly.
+  practiceVariants:
+  - change: Some items are urgent and should come out first.
+    teaches: Only the store of items is replaced, and the waiting lists stay as they are.
+  - change: The limit is the total size of the items, not their number.
+    teaches: Whether there is room becomes a question to ask, and the front of the line can block smaller items behind it.
+  - change: A consumer takes up to ten items in one call.
+    teaches: Running one step many times so every freed place serves a waiting producer, all in one call.
+  lesson:
+    - ask: >-
+        A take finds an item at the front, while a producer waits with an item of its own. Follow that one call through the classes.
+      goal: >-
+        Says the take removes the front item and, because that freed a place, serves the oldest waiting producer in the same call, adding its item at the back.
+      figures: [take]
+    - ask: >-
+        Open the channel. Which class holds the items and the waiting threads, so that no call can change one and forget the other, and where is a producer's item while it waits?
+      goal: >-
+        Holds the items and both waiting lines in one class, keeps a waiting producer's item with its waiter, and serves the oldest first when a place opens.
+      figures: [take]
+    - ask: >-
+        Two consumers wait and a put arrives. Where does the item go, and does the size change?
+      goal: >-
+        Hands the item to the oldest waiting consumer without storing it, so the size stays as it was.
+      figures: [handoff]
+    - ask: >-
+        A call cannot finish and nothing may block, so what does the call do, and what should happen when a thread that is already waiting calls put again?
+      goal: >-
+        Puts the thread in line and answers that it is waiting, and a put or take from a waiting thread is turned away and changes nothing.
+      figures: [thread]
+    - ask: >-
+        A timed take cannot finish at once. What did timeouts touch, when does the thread stop waiting, and what makes it stop?
+      goal: >-
+        Gives each waiter a time limit worked out from when it started, and removes it once the clock reaches or passes that limit.
+      figures: [classes:timeouts, deadline]
+    - ask: >-
+        A waiting thread is to be taken out of line before it is served. What did interrupts touch, what goes with it, and what stays?
+      goal: >-
+        Removes only that waiter from its line, leaves the items and the other waiters as they were, and says an unknown or not waiting thread does nothing.
+      figures: [classes:interrupts, thread]
+    - ask: >-
+        The producers are done. What did shutting down touch, how do consumers learn that nothing more is coming, and what happens to the threads that wait?
+      goal: >-
+        Wakes everyone who waits, oldest first, tells them it is over, lets a take still return the items left, and answers shut only when the queue is empty.
+      figures: [classes:close, closing]
+
+safeWords:
+- for: "condition variable"
+  say: "a way for a thread to sleep until it is told"
+- for: "mutex"
+  say: "one lock"
+- for: "monitor"
+  say: "a class whose methods run one at a time"
+- for: "Channel"
+  say: "the class that holds the items and the waiting lines"
+- for: "WaitList"
+  say: "a line of waiting threads"
+- for: "Waiter"
+  say: "the record of one waiting thread"
+- for: "WakeLog"
+  say: "the list of wake-ups the tests read"
+- for: "advance"
+  say: "moving the clock on"
+- for: "deadline"
+  say: "the time a thread gives up"
+- for: "close"
+  say: "shut the queue"
+- for: "closed"
+  say: "shut"
+- for: "refused"
+  say: "turned away"
+- for: "resize"
+  say: "change the capacity"
+- for: "batch"
+  say: "several items in one call"
+- for: "drain"
+  say: "take what is left"

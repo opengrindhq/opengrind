@@ -1,0 +1,487 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+given:
+  advs: ['adv-204', 'adv-317']
+  balances: [48200000, 910000]
+  on_lease: [400000, 200000]
+  lease_ids: ['ls-7001', 'ls-7002']
+  servers: ['srv-12', 'srv-31']
+  left: [134000, 200000]
+  expires: ['2026-11-05 09:20:41', '2026-11-05 09:20:55']
+  auctions: ['a-5f2c91', 'a-5f2c92', 'a-5f2c93']
+  retry_auction: 'a-5f2c94'
+  prices: [2700, 1500, 2300]
+  bid_a: 3200
+  bid_b: 2700
+  bid_c: 3900
+  floor_price: 1500
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one ad request from page to bidders}
+  - {id: rules, role: answer, label: floors and who is invited}
+  - {id: budget, role: answer, label: money set aside ahead of spending}
+  - {id: settle, role: answer, label: recording and charging once}
+  network:
+    style: system
+    nodes:
+    - {id: page, label: Page, kind: client, layer: 0, note: wants an ad for a slot}
+    - {id: gateway, label: Ad gateway, kind: edge, layer: 1, note: starts the clock, hover: 'Makes the auction id from the page request id, so a retry is the same auction'}
+    - {id: auction, label: Auction, kind: service, lane: write, layer: 2, note: runs one auction, hover: 'Runs one auction from request to winner. Keeps no state that cannot be rebuilt.'}
+    - {id: tracker, label: Impression tracker, kind: service, lane: read, note: hears an ad was shown, layer: 2, reveal: settle, hover: Records that an ad was really shown}
+    - {id: rules, label: Rules, kind: cache, layer: 3, note: floors and who to ask, reveal: rules, hover: 'Kept in memory, so reading them costs the clock almost nothing, and changed without a deploy'}
+    - {id: bidders, label: Bidders, kind: external, layer: 3, note: outside servers that bid, hover: 'Outside bidding agents, one for each advertiser group. Some are always slow.'}
+    - {id: budget, label: Budget service, kind: service, lane: write, layer: 3, note: hands money to servers, reveal: budget, hover: 'Moves money from the ledger to auction servers before it is spent, so a win needs no ledger call'}
+    - {id: log, label: Auction log, kind: queue, layer: 3, note: records to settle, reveal: settle, hover: 'Wins and showings arrive here in any order, sometimes twice'}
+    - {id: settler, label: Settler, kind: worker, lane: write, layer: 4, note: charges or gives back, reveal: settle, hover: Matches wins to shown ads and changes the ledger}
+    - id: ledger
+      label: Budget ledger
+      kind: database
+      layer: 5
+      note: every advertiser's money
+      reveal: budget
+      hover: 'The only place an advertiser balance is decided'
+      compartments:
+      - title: each advertiser
+        lines:
+        - {text: balance not yet set aside, reveal: budget}
+        - {text: money held by servers, reveal: budget}
+      - title: each piece on a server
+        lines:
+        - {text: 'server, money left, ends at', reveal: budget}
+      - title: each win
+        lines:
+        - {text: 'auction id → winner, price', reveal: settle}
+        - {text: 'waiting, charged or given back', reveal: settle}
+    - {id: archive, label: Auction archive, kind: storage, layer: 5, note: every auction kept, reveal: settle}
+    edges:
+    - {from: page, to: gateway, label: 'asks for an ad, says it showed'}
+    - {from: gateway, to: auction, label: starts an auction}
+    - {from: gateway, to: tracker, label: passes the shown signal, reveal: settle}
+    - {from: auction, to: rules, label: reads floor and bidders, reveal: rules}
+    - {from: auction, to: bidders, label: asks for bids}
+    - {from: auction, to: budget, label: asks for money ahead, reveal: budget}
+    - {from: budget, to: ledger, label: takes a piece, reveal: budget}
+    - {from: auction, to: log, label: records the win, async: true, reveal: settle}
+    - {from: tracker, to: log, label: records the showing, async: true, reveal: settle}
+    - {from: log, to: settler, label: passes records on, async: true, reveal: settle}
+    - {from: settler, to: ledger, label: 'charges once, gives back', reveal: settle}
+    - {from: settler, to: archive, label: keeps every record, reveal: settle}
+
+- id: load
+  form: chart
+  title: What one peak second asks of the system
+  reveal:
+  - {id: rates, role: answer, label: 'auctions, bids and wins'}
+  - {id: ledger, role: answer, label: what the budget store sees}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Auctions, value: '{{peak_auctions}}', tone: accent}
+      - {label: Bid requests, value: '{{bid_requests_s}}', tone: bad}
+      - {label: Wins, value: '{{peak_wins}}'}
+      - {label: Ledger changes with money moved ahead, value: '{{budget_tps}}', tone: good, reveal: ledger}
+      - {label: Lease requests, value: '{{refills_s}}', reveal: ledger}
+
+- id: schema
+  form: network
+  title: What the ledger and the log keep
+  caption: 'Budgets, leases and wins, with example rows'
+  reveal:
+  - {id: budgets, role: answer, label: the money an advertiser has}
+  - {id: wins, role: answer, label: one row for every win}
+  - {id: leases, role: answer, label: money sitting on a server}
+  network:
+    style: tables
+    nodes:
+    - id: budgets
+      label: budgets
+      note: 'One row for each advertiser, in whole micro-dollars, never fractions.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: advertiser_id, sub: text, badge: pk, note: The advertiser}
+        - {text: balance, sub: bigint, note: 'Money not yet set aside or spent'}
+        - {text: on_lease, sub: bigint, note: Money now held by servers}
+      - title: example rows
+        columns: [advertiser_id, balance, on_lease]
+        lines:
+        - cells: ['{{given.advs[0]}}', '{{given.balances[0]}}', '{{given.on_lease[0]}}']
+        - cells: ['{{given.advs[1]}}', '{{given.balances[1]}}', '{{given.on_lease[1]}}']
+    - id: leases
+      label: leases
+      note: 'Money moved to one server for one advertiser, taken in one change.'
+      reveal: leases
+      compartments:
+      - title: columns
+        lines:
+        - {text: lease_id, sub: text, badge: pk, note: The lease}
+        - {text: advertiser_id, sub: text, badge: fk, ref: budgets.advertiser_id, note: Whose money}
+        - {text: server_id, sub: text, note: The server holding it}
+        - {text: left, sub: bigint, note: 'Unspent, as the server last reported'}
+        - {text: expires_at, sub: time, note: 'After this the rest goes back'}
+      - title: example rows
+        columns: [lease_id, advertiser_id, server_id, left, expires_at]
+        lines:
+        - cells: ['{{given.lease_ids[0]}}', '{{given.advs[0]}}', '{{given.servers[0]}}', '{{given.left[0]}}', '{{given.expires[0]}}']
+        - cells: ['{{given.lease_ids[1]}}', '{{given.advs[1]}}', '{{given.servers[1]}}', '{{given.left[1]}}', '{{given.expires[1]}}']
+    - id: wins
+      label: wins
+      note: 'One row for each auction won. The auction id is the key, so a second charge is refused.'
+      reveal: wins
+      compartments:
+      - title: columns
+        lines:
+        - {text: auction_id, sub: text, badge: pk, note: One win for each auction}
+        - {text: advertiser_id, sub: text, badge: fk, ref: budgets.advertiser_id, note: The winner}
+        - {text: price, sub: bigint, note: 'In micro-dollars'}
+        - {text: state, sub: text, note: 'waiting, charged or refunded'}
+      - title: example rows
+        columns: [auction_id, advertiser_id, price, state]
+        lines:
+        - cells: ['{{given.auctions[0]}}', '{{given.advs[0]}}', '{{given.prices[0]}}', charged]
+        - cells: ['{{given.auctions[1]}}', '{{given.advs[1]}}', '{{given.prices[1]}}', waiting]
+        - cells: ['{{given.auctions[2]}}', '{{given.advs[0]}}', '{{given.prices[2]}}', refunded]
+
+- id: open
+  form: sequence
+  title: Running an auction
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: page, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: auction, of: diagram}
+    - {id: rules, of: diagram}
+    - {id: bidders, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: page, to: gateway, label: 'ad, please', detail: The page asks for an ad for one slot.}
+    - {from: gateway, to: auction, label: '{{given.auctions[0]}}', detail: 'The gateway makes the auction id from the page request id, sends it to an auction server and starts the clock.'}
+    - {from: auction, to: rules, label: 'rules?', detail: 'The server reads the slot floor and the bidders to invite, from the cache.'}
+    - {from: rules, to: auction, label: 'floor {{given.floor_price}}', reply: true, detail: The cache answers from memory.}
+    - {from: auction, to: bidders, label: please bid, detail: 'It sends a bid request to every invited bidder at once, not one after another.'}
+    - {from: bidders, to: auction, label: three bids, reply: true, detail: 'Bids come back. A bid that arrives after {{bidder_timeout_ms}} is dropped, and the auction goes on without it.'}
+    - {from: auction, label: A wins, detail: 'It removes invalid and unaffordable bids, picks the winner and sets the price, and spends from money already set aside on this server.'}
+    - {from: auction, to: log, label: '{{given.auctions[0]}} won', async: true, detail: It writes a win record keyed by the auction id and does not wait.}
+    - {from: auction, to: gateway, label: the ad, reply: true, detail: The server returns the winning ad.}
+    - {from: gateway, to: page, label: the ad, reply: true, detail: 'The page draws it, all inside {{deadline_ms}}.'}
+
+- id: charge
+  form: sequence
+  title: Charging a shown ad
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: page, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: tracker, of: diagram}
+    - {id: log, of: diagram}
+    - {id: settler, of: diagram}
+    - {id: ledger, of: diagram}
+    frames:
+    - {id: no-beacon, label: when no beacon comes in the window}
+    messages:
+    - {from: page, to: gateway, label: shown, detail: The page shows the ad and sends a signal with the auction id and the ad it showed.}
+    - {from: gateway, to: tracker, label: pass on, detail: The gateway passes it to the impression tracker.}
+    - {from: tracker, to: log, label: shown, async: true, detail: The tracker writes an impression record to the log and does not wait.}
+    - {from: settler, to: log, label: 'what came in?', detail: The settler reads the win record and the impression for one auction id.}
+    - {from: log, to: settler, label: both, reply: true, detail: 'The log returns both, in any order, and maybe more than once.'}
+    - {from: settler, to: ledger, label: charge once, detail: 'The settler charges by auction id. The ledger refuses a second charge for the same id.'}
+    - {from: ledger, to: settler, label: charged, reply: true, detail: The ledger confirms.}
+    - {from: settler, to: ledger, label: give it back, frame: no-beacon, detail: 'Had no beacon come within {{beacon_window_s}}, the ad was not shown, so the money held for the win is given back instead.'}
+
+- id: collect
+  form: sequence
+  title: Collecting bids against the clock
+  reveal:
+  - {id: asked, role: setup, label: bid requests go out together}
+  - {id: cut, role: answer, label: what happens at the cut}
+  sequence:
+    actors:
+    - {id: fast, label: Fast bidder, kind: external}
+    - {id: auction, of: diagram}
+    - {id: slow, label: Slow bidder, kind: external}
+    messages:
+    - {from: auction, to: fast, label: please bid}
+    - {from: auction, to: slow, label: please bid}
+    - {from: fast, to: auction, label: '{{given.bid_a}}', reply: true}
+    - {from: auction, label: 'cut at {{bidder_timeout_ms}}', reveal: cut}
+    - {from: slow, to: auction, label: 'late bid, dropped', reply: true, tone: bad, reveal: cut}
+
+- id: time
+  form: chart
+  title: Where the page's time goes
+  reveal:
+  - {id: parts, role: answer}
+  chart:
+    x: {kind: number, label: ms of the page's limit}
+    bands:
+    - id: page
+      label: The page gives
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{deadline_ms}}', label: the whole limit, tone: accent}
+    - id: parts
+      label: How it is spent
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{bidder_timeout_ms}}', label: wait for bidders}
+      - {start: '{{bidder_timeout_ms}}', end: '{{wait_and_work_ms}}', label: our own steps}
+      - {start: '{{wait_and_work_ms}}', end: '{{deadline_ms}}', label: 'network, in and out', tone: good}
+
+- id: stall
+  form: row
+  title: What a wait for every bidder costs
+  reveal:
+  - {id: asked, role: example, label: bidders asked in each auction}
+  - {id: held, role: answer, label: auctions held up}
+  row:
+    strips:
+    - label: One auction
+      cells:
+      - {text: '{{bidders_per_auction}}', sub: asked each time}
+      - {text: '{{slow_pct}}', sub: answer too late}
+    - label: Waiting for all of them
+      reveal: held
+      cells:
+      - {text: '{{stall_share}}', sub: of auctions held up, tone: bad}
+      then: Each of these misses the page
+
+- id: breaker
+  form: network
+  title: A bidder that keeps answering late
+  reveal:
+  - {id: serving, role: setup, label: a bidder answering in time}
+  - {id: skip, role: answer, label: skipping it and trying it again}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: serving, label: Bidder asked as usual, kind: state}
+    - {id: skipped, label: Bidder skipped, kind: state, tone: bad, reveal: skip}
+    - {id: probe, label: A small share asked, kind: state, tone: accent, reveal: skip}
+    edges:
+    - {from: serving, to: skipped, label: keeps answering late}
+    - {from: skipped, to: probe, label: after a pause}
+    - {from: probe, to: serving, label: answers in time, tone: good}
+
+- id: price
+  form: row
+  title: One auction, from bids to a price
+  caption: 'One auction with real bids, in micro-dollars'
+  reveal:
+  - {id: bids, role: example, label: the bids and the floor}
+  - {id: outcome, role: answer, label: who wins and what they pay}
+  data:
+    derive:
+    - {name: price, formula: 'max(bid_b, floor_price)'}
+  row:
+    strips:
+    - label: Bids that arrive in time
+      cells:
+      - {text: '{{given.bid_a}}', sub: Bidder A}
+      - {text: '{{given.bid_b}}', sub: Bidder B}
+      - {text: '{{given.bid_c}}', sub: Bidder C}
+      - {text: '{{given.floor_price}}', sub: the slot floor}
+    - label: Removed before pricing
+      reveal: outcome
+      cells:
+      - {text: '{{given.bid_c}}', sub: 'Bidder C, over budget', tone: bad}
+    - label: Winner and price
+      reveal: outcome
+      cells:
+      - {text: Bidder A, sub: wins, tone: good}
+      - {text: '{{given.price}}', sub: the price charged, tone: good}
+      then: A lone bidder pays the floor
+
+- id: lease
+  form: sequence
+  title: Money moving to an auction server
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: auction, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: ledger, of: diagram}
+    frames:
+    - {id: nearly-out, label: when the advertiser is nearly out}
+    messages:
+    - {from: auction, to: budget, label: 'money for {{given.advs[0]}}'}
+    - {from: budget, to: ledger, label: 'take {{lease_micro}} if there'}
+    - {from: ledger, to: budget, label: '{{given.lease_ids[0]}} taken', reply: true}
+    - {from: budget, to: auction, label: money held, reply: true}
+    - {from: ledger, to: budget, label: refused, reply: true, frame: nearly-out}
+    - {from: budget, to: auction, label: win by win, reply: true, frame: nearly-out}
+
+- id: lifecycle
+  form: network
+  title: The life of one win
+  reveal:
+  - {id: won, role: setup, label: a win spent from held money}
+  - {id: end, role: answer, label: what a shown or missing ad does}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: won, label: Won and spent from held money, kind: state}
+    - {id: charged, label: Charged once, kind: end, tone: good, reveal: end}
+    - {id: refunded, label: Money given back, kind: end, tone: bad, reveal: end}
+    edges:
+    - {from: won, to: charged, label: beacon in the window}
+    - {from: won, to: refunded, label: no beacon in the window}
+
+- id: shards
+  form: chart
+  title: Ledger shards for the same peak
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: A ledger call on every win, value: '{{direct_shards}}', tone: bad}
+      - {label: Money moved to servers ahead, value: '{{ledger_shards}}', tone: good}
+
+- id: dedupe
+  form: row
+  title: A charge asked for twice
+  reveal:
+  - {id: arrive, role: example, label: 'what arrives, repeats included'}
+  - {id: kept, role: answer, label: what the ledger keeps}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: '{{given.auctions[0]}}'}
+      - {text: '{{given.auctions[0]}}', sub: a repeat, tone: bad}
+      - {text: '{{given.auctions[1]}}'}
+    - label: What is charged
+      reveal: kept
+      cells:
+      - {text: '{{given.auctions[0]}}', tone: good}
+      - {text: '{{given.auctions[1]}}', tone: good}
+
+- id: crash
+  form: sequence
+  title: A server dies holding money
+  reveal:
+  - {id: dies, role: answer, label: the server dies with money on it}
+  - {id: back, role: answer, label: what goes back and when}
+  sequence:
+    actors:
+    - {id: auction, of: diagram}
+    - {id: log, of: diagram}
+    - {id: settler, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: auction, to: log, label: 'won on {{given.lease_ids[0]}}', async: true, detail: 'Server {{given.servers[0]}} spends from piece {{given.lease_ids[0]}} for {{given.advs[0]}}, and every win record carries the lease id.'}
+    - {from: auction, label: '{{given.servers[0]}} dies', tone: bad, detail: 'It dies with what was left of the piece. Nobody else can spend that money, so it cannot be spent twice.'}
+    - {from: ledger, label: piece ends, reveal: back, detail: 'The ledger keeps the piece apart until its end time. The server counted its {{lease_ttl_s}} from when it asked, so on its own clock the piece always ended first.'}
+    - {from: settler, to: log, label: read past its end, reveal: back, detail: The settler waits until it has read the log past the piece's end.}
+    - {from: log, to: settler, label: 'wins on {{given.lease_ids[0]}}', reply: true, reveal: back, detail: 'Every win the dead server recorded against the piece.'}
+    - {from: settler, to: ledger, label: give back the rest, reveal: back, tone: good, detail: 'Only what was not spent goes back to the balance of {{given.advs[0]}}.'}
+
+- id: retry
+  form: sequence
+  title: The page asks for the same ad twice
+  reveal:
+  - {id: twice, role: answer, label: two runs of one auction}
+  - {id: once, role: answer, label: what is charged}
+  sequence:
+    actors:
+    - {id: page, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: auction, of: diagram}
+    - {id: log, of: diagram}
+    - {id: settler, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: page, to: gateway, label: 'ad, please', detail: The page asks for an ad.}
+    - {from: gateway, to: auction, label: '{{given.retry_auction}}', detail: The auction id is made from the page request id.}
+    - {from: auction, to: log, label: '{{given.advs[1]}} wins', async: true, detail: 'The first run picks {{given.advs[1]}} and spends from its piece, but the answer is too late and the page gives up.'}
+    - {from: page, to: gateway, label: again, detail: The page retries with the same request id.}
+    - {from: gateway, to: auction, label: same id, detail: 'The same id, so it is the same auction. Had the gateway still held the first answer, it would have sent that.'}
+    - {from: auction, to: log, label: '{{given.advs[0]}} wins', async: true, detail: 'The second run picks {{given.advs[0]}} from the bids it got this time.'}
+    - {from: auction, to: gateway, label: '{{given.advs[0]}}', reply: true, detail: This answer arrives in time.}
+    - {from: gateway, to: page, label: '{{given.advs[0]}}', reply: true, detail: The page draws it.}
+    - {from: page, to: gateway, label: 'shown: {{given.advs[0]}}', reveal: once, detail: 'The shown signal carries the ad as well as the auction id, and goes through the impression tracker to the log.'}
+    - {from: settler, to: log, label: read, reveal: once, detail: The settler reads everything for the auction id.}
+    - {from: log, to: settler, label: 'wins, showing', reply: true, reveal: once, detail: Both runs recorded a win under the same id.}
+    - {from: settler, to: ledger, label: 'charge {{given.advs[0]}}', reveal: once, tone: good, detail: 'One win row for the id, for the run whose ad was shown.'}
+    - {from: settler, to: ledger, label: 'back to {{given.advs[1]}}', reveal: once, detail: 'What the other run spent goes back to its advertiser. With no shown signal, both would go back.'}
+
+- id: late
+  form: sequence
+  title: A shown signal after the money went back
+  reveal:
+  - {id: late, role: answer, label: the signal comes after the window}
+  - {id: after, role: answer, label: charged or shown free}
+  sequence:
+    actors:
+    - {id: tracker, of: diagram}
+    - {id: log, of: diagram}
+    - {id: settler, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: settler, to: ledger, label: 'give back {{given.auctions[2]}}', detail: 'No shown signal came within {{beacon_window_s}}, so the money held for {{given.auctions[2]}} went back to {{given.advs[0]}}.'}
+    - {from: tracker, to: log, label: 'shown: {{given.auctions[2]}}', async: true, reveal: late, detail: The signal arrives after the window.}
+    - {from: log, to: settler, label: a late showing, async: true, reveal: late, detail: The settler finds the win already given back.}
+    - {from: settler, to: ledger, label: charge if money is left, reveal: after, detail: 'It charges {{given.advs[0]}} if the budget still has room.'}
+    - {from: ledger, to: settler, label: 'charged, or shown free', reply: true, reveal: after, detail: 'With no room, the ad was shown free, never overspent. A longer window means fewer of these and more money held.'}
+
+- id: lostwin
+  form: sequence
+  title: A win record that never reaches the log
+  reveal:
+  - {id: lost, role: answer, label: the server dies before it writes}
+  - {id: free, role: answer, label: the ad is shown and not charged}
+  sequence:
+    actors:
+    - {id: auction, of: diagram}
+    - {id: tracker, of: diagram}
+    - {id: log, of: diagram}
+    - {id: settler, of: diagram}
+    messages:
+    - {from: auction, label: '{{given.servers[0]}} dies', tone: bad, detail: 'It picked a winner for {{given.auctions[1]}} and sent the ad, and dies before the win record is written, because the write is not waited on.'}
+    - {from: tracker, to: log, label: 'shown: {{given.auctions[1]}}', async: true, detail: 'The page still showed the ad, so its signal reaches the log.'}
+    - {from: settler, to: log, label: 'what came in?', reveal: lost, detail: 'The settler reads everything for {{given.auctions[1]}}.'}
+    - {from: log, to: settler, label: 'a showing, no win', reply: true, reveal: lost, detail: There is a shown signal and no win record.}
+    - {from: settler, label: nothing to charge, reveal: free, tone: good, detail: 'With no win record there is no price to charge. The ad was shown free, bounded to the last moments on one server, and never an overcharge.'}
+
+- id: zone
+  form: network
+  title: Losing a zone at peak
+  reveal:
+  - {id: normal, role: setup, label: servers in every zone}
+  - {id: lost, role: answer, label: a zone goes}
+  - {id: held, role: answer, label: what keeps the page answered}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: normal, label: Every zone serves, kind: state}
+    - {id: gone, label: One zone lost, kind: state, tone: bad, reveal: lost}
+    - {id: rest, label: Other zones take its share, kind: state, tone: accent, reveal: held}
+    - {id: shed, label: Lowest-value slots dropped if still too busy, kind: state, reveal: held}
+    edges:
+    - {from: normal, to: gone, label: the zone fails at peak, reveal: lost}
+    - {from: gone, to: rest, label: servers were sized for this, reveal: held}
+    - {from: rest, to: shed, label: own steps stretch, reveal: held}

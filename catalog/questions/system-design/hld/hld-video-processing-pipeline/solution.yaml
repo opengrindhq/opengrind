@@ -1,0 +1,81 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: uploads_per_hour, label: Uploads per hour on an ordinary day, value: 5000, unit: uploads/h}
+    - {id: peak_factor, label: Spike traffic over ordinary traffic, value: 3}
+    - {id: spike_len_s, label: How long a spike lasts, value: 3600, unit: s}
+    - {id: video_s, label: Length of an average video, value: 480, unit: s}
+    - {id: raw_mb, label: Size of an average raw upload, value: 500, unit: MB}
+    - {id: output_pct, label: All versions together as a share of the raw size, value: 60, unit: '%'}
+    - {id: renditions, label: Versions made for each video, value: 6, unit: versions}
+    - {id: first_renditions, label: Versions in the first stage, value: 1, unit: versions}
+    - {id: stage_count, label: Stages of encoding work, value: 2, unit: stages}
+    - {id: control_tasks, label: Planning and publishing tasks for each video, value: 2, unit: tasks}
+    - {id: segment_s, label: Length of one piece of video, value: 30, unit: s}
+    - {id: core_s_per_s, label: Core-seconds to encode one second of one version, value: 1.5, unit: core-s}
+    - {id: cores_per_machine, label: Cores in one worker machine, value: 32, unit: cores}
+    - {id: target_util, label: Planned use of the fleet on an ordinary day, value: 70, unit: '%'}
+    - {id: max_fleet_cores, label: Most cores the budget allows at once, value: 14000, unit: cores}
+    - {id: scale_lag_s, label: Time for new machines to start taking work, value: 300, unit: s}
+    - {id: first_target_s, label: Time a creator waits for a first version, value: 120, unit: s}
+    - {id: overhead_s, label: 'Time to cut, publish and hand over tasks', value: 30, unit: s}
+    - {id: task_fail_pct, label: Share of tasks whose worker is lost, value: 1, unit: '%'}
+    - {id: lease_s, label: Time before a silent worker loses its task, value: 30, unit: s}
+    - {id: writes_per_task, label: Writes to the state store for each task, value: 3, unit: writes}
+    - {id: row_bytes, label: Bytes of one task row, value: 300, unit: bytes}
+    - {id: raw_keep_days, label: Days raw files and task rows are kept, value: 30, unit: days}
+  formulas:
+    - {id: uploads_per_s, label: Uploads per second on an ordinary day, formula: uploads_per_hour / HOUR, unit: uploads/s}
+    - {id: peak_uploads_s, label: Uploads per second in a spike, formula: uploads_per_s * peak_factor, unit: uploads/s}
+    - {id: uploads_per_day, label: Uploads per day, formula: uploads_per_hour * DAY / HOUR, unit: uploads/day}
+    - {id: video_core_s, label: Work to make every version of one video, formula: video_s * renditions * core_s_per_s, unit: core-s}
+    - {id: first_core_s, label: Work to make the first version of one video, formula: video_s * first_renditions * core_s_per_s, unit: core-s}
+    - {id: avg_cores, label: Cores kept busy on an ordinary day, formula: uploads_per_s * video_core_s, unit: cores}
+    - {id: peak_cores, label: Cores the spike asks for, formula: avg_cores * peak_factor, unit: cores}
+    - {id: baseline_cores, label: Cores kept running at the planned use, formula: ceil(avg_cores / (target_util / 100)), unit: cores}
+    - {id: baseline_machines, label: Machines kept running, formula: ceil(baseline_cores / cores_per_machine), unit: machines}
+    - {id: gap_cores, label: Cores the spike asks for beyond the budget, formula: peak_cores - max_fleet_cores, unit: cores}
+    - {id: first_peak_cores, label: Cores the first stage needs in a spike, formula: peak_uploads_s * first_core_s, unit: cores}
+    - {id: fifo_backlog, label: Work waiting once new machines have started, formula: (peak_cores - baseline_cores) * scale_lag_s, unit: core-s}
+    - {id: fifo_wait_s, label: Wait for a new upload in one shared line then, formula: fifo_backlog / max_fleet_cores, unit: s}
+    - {id: first_task_s, label: Time to encode one piece of the first version, formula: segment_s * core_s_per_s, unit: s, aside: true}
+    - {id: first_ready_s, label: Time to a first version with no waiting, formula: first_task_s + overhead_s, unit: s}
+    - {id: first_budget_s, label: Waiting the first version can afford, formula: first_target_s - first_ready_s, unit: s}
+    - {id: ladder_backlog, label: Work the other versions fall behind by in a spike, formula: gap_cores * spike_len_s, unit: core-s}
+    - {id: drain_s, label: Time to work that off once the spike ends, formula: ladder_backlog / (max_fleet_cores - avg_cores), unit: s}
+    - {id: chunks, label: Pieces one video is cut into, formula: ceil(video_s / segment_s), unit: pieces}
+    - {id: tasks_per_video, label: Tasks for one video, formula: chunks * stage_count + control_tasks, unit: tasks}
+    - {id: any_fail_share, label: Videos that see at least one lost task, formula: 100 * (1 - (1 - task_fail_pct / 100) ** tasks_per_video), unit: '%'}
+    - {id: redo_extra_pct, label: Extra work if a loss restarts the whole video at most, formula: 100 * (1 / ((1 - task_fail_pct / 100) ** tasks_per_video) - 1), unit: '%', aside: true}
+    - {id: redo_extra_cores, label: Cores that extra work would keep busy, formula: avg_cores * redo_extra_pct / 100, unit: cores, aside: true}
+    - {id: first_stage_fail_share, label: Videos that lose a first-stage task, formula: 100 * (1 - (1 - task_fail_pct / 100) ** chunks), unit: '%'}
+    - {id: retry_ready_s, label: Time to a first version after one lost first-stage task, formula: first_ready_s + lease_s + first_task_s, unit: s, aside: true}
+    - {id: state_writes_s, label: State store writes per second in a spike, formula: peak_uploads_s * tasks_per_video * writes_per_task, unit: writes/s}
+    - {id: task_store, label: Bytes of task rows kept, formula: uploads_per_day * tasks_per_video * row_bytes * raw_keep_days, unit: bytes}
+    - {id: raw_per_day, label: Raw bytes arriving each day, formula: uploads_per_day * raw_mb * MB, unit: bytes}
+    - {id: raw_store, label: Raw bytes kept, formula: raw_per_day * raw_keep_days, unit: bytes}
+    - {id: ingest_bytes_s, label: Raw bytes arriving per second in a spike, formula: peak_uploads_s * raw_mb * MB, unit: bytes/s}
+    - {id: read_bytes_s, label: Raw bytes read per second in a spike, formula: ingest_bytes_s * stage_count, unit: bytes/s}
+    - {id: out_year, label: Bytes of finished versions in a year, formula: uploads_per_day * (YEAR / DAY) * raw_mb * MB * output_pct / 100, unit: bytes}
+rubric:
+  strong:
+    - Works out core-seconds per video and the cores a spike asks for, and uses them to size the fleet with headroom
+    - Cuts a video into small tasks and keeps each finished output, so one loss redoes one task and not the video
+    - Says how a dead worker is noticed and how a task that runs twice stays harmless
+    - Serves the first version ahead of the other versions, and shows with numbers why one shared line misses the target
+    - Names the budget cap and the start-up lag of new machines, and says what waits when they bite
+    - Publishes only finished pieces and tells the creator once, even if the notice is sent twice
+  weak:
+    - Draws a queue and workers with no sizing from video length and versions
+    - Restarts the whole video when any step fails
+    - Meets a spike with autoscaling alone, ignoring start-up lag and the cap
+    - Treats every task as equal, so first versions wait behind full encodes
+    - Lets a retried or duplicate task write a second or half-written output
+commonMistakes:
+  - Encoding a whole video in one job, so one lost machine wastes the full cost of the video
+  - One shared line for all work, so a spike puts first versions behind hours of other versions
+  - Trusting autoscaling to absorb a spike when machines take minutes to start and the budget has a cap
+  - Writing outputs in place, so a task that runs twice leaves a mixed or corrupt file
+  - Marking a video ready before every piece is committed, so a player gets gaps
+  - Sending the notice from the worker, so a crash between the commit and the send loses it
+vocabulary: [transcoding, bitrate ladder, rendition, segment, task queue, work lease, heartbeat, idempotent write, unique key, dead letter queue, autoscaling, backlog, manifest, resumable upload, outbox, object store]

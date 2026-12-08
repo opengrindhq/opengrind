@@ -1,0 +1,592 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  whole: 1
+  item_ids: ['it-4f21', 'it-9a07']
+  slot_ids: ['sl-31c8', 'sl-31c9', 'sl-77e0']
+  attempts: [1, 2]
+  expires: ['2026-11-23 10:42:10', '2026-11-23 10:44:55']
+  judgement_ids: ['jd-50b1', 'jd-50b2']
+  people: ['an-318', 'an-552']
+  guides: ['toxicity-g4', 'toxicity-g4']
+  seconds: [31, 44]
+  versions: ['ds-2026-11-23a', 'ds-2026-11-23a']
+  batches: ['bt-0412', 'bt-0412']
+  posteriors: [0.99, 0.97]
+  k_items: 1000
+  k_both_no: 880
+  k_both_yes: 40
+  k_split: 40
+  kappa_bar: 0.6
+  hundred: 100
+  rel_weak: 0.7
+  rel_strong: 0.97
+  three: 3
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one task from a person to the store}
+  - {id: data, role: answer, label: what the task store keeps}
+  - {id: walls, role: answer, label: projects and who may see what}
+  - {id: agree, role: answer, label: turning answers into one label}
+  - {id: quality, role: answer, label: scoring each person over time}
+  - {id: release, role: answer, label: checking a batch before it ships}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: Labelling app, kind: client, layer: 0, note: where people do the work, hover: 'One web app for annotators, reviewers and managers, each seeing what their role allows'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: signs people in, hover: 'Attaches each person''s role and employer to every request'}
+    - {id: projects, label: Project service, kind: service, lane: write, layer: 2, note: sets who may see what, reveal: walls, hover: 'Projects, guidelines with their versions, batches, and who may see which tier of data'}
+    - {id: tasks, label: Task service, kind: service, lane: write, layer: 2, note: hands out the work, hover: 'Takes uploads, hands out one slot of one item at a time under a lease, streams the item, and takes answers back'}
+    - {id: aggregator, label: Aggregator, kind: worker, lane: write, layer: 3, note: settles each item, reveal: agree, hover: 'Reads new answers and decides each item: close it, ask one more person, or send it to an expert'}
+    - {id: quality, label: Quality scorer, kind: worker, lane: write, layer: 3, note: scores each person, reveal: quality, hover: 'Scores every answer on an item whose answer is known, keeps each person''s record and test, and starts going back over past work'}
+    - {id: gate, label: Release gate, kind: worker, lane: write, layer: 3, note: checks a finished batch, reveal: release, hover: 'Draws a review sample from each finished batch, counts the errors reviewers find, and passes or fails the batch'}
+    - id: taskdb
+      label: Task store
+      kind: database
+      layer: 4
+      note: every slot and answer
+      hover: 'One relational store, so every rule about who may take an item is a condition on the same rows'
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'item → its tier', reveal: data}
+        - {text: 'slot → who holds it, until when', reveal: data}
+        - {text: 'answer, never changed', reveal: data}
+        - {text: 'label → how sure', reveal: agree}
+        - {text: 'person → their record', reveal: quality}
+    - {id: media, label: Item store, kind: storage, layer: 4, note: the items as uploaded, hover: 'An object store; nobody reads it except through the task service'}
+    - {id: datasets, label: Dataset store, kind: storage, layer: 4, note: released labels, reveal: release, hover: 'Immutable, versioned files with a manifest'}
+    - {id: training, label: Training jobs, kind: external, layer: 5, note: learn from the labels, reveal: release, hover: 'Each job reads one version by its id'}
+    edges:
+    - {from: app, to: gateway, label: 'asks for work, sends answers'}
+    - {from: gateway, to: projects, label: sets up projects, reveal: walls}
+    - {from: gateway, to: tasks, label: passes work on}
+    - {from: projects, to: taskdb, label: keeps who may see what, reveal: walls}
+    - {from: tasks, to: taskdb, label: 'holds slots, saves answers'}
+    - {from: tasks, to: media, label: 'stores and reads items'}
+    - {from: aggregator, to: taskdb, label: 'settles items, asks again', reveal: agree}
+    - {from: quality, to: taskdb, label: keeps each record, reveal: quality}
+    - {from: gate, to: taskdb, label: 'draws samples, marks batches', reveal: release}
+    - {from: gate, to: datasets, label: writes a version, reveal: release}
+    - {from: datasets, to: training, label: read by version, reveal: release}
+
+- id: label-task
+  form: sequence
+  title: One annotator takes a task and answers it
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: tasks, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: media, of: diagram}
+    frames:
+    - {id: working, label: every half minute while the task is open}
+    messages:
+    - {from: app, to: gateway, label: next task, detail: 'The annotator asks for work in the project they are on. Nobody picks items for themselves.'}
+    - {from: gateway, to: tasks, label: next task, detail: 'The gateway adds who is asking: their id, their role and their employer.'}
+    - {from: tasks, to: taskdb, label: claim a slot, detail: 'One conditional update takes an open slot the person may take, items nearest done first. It sets the holder, raises the attempt number and puts the expiry {{lease_idle_s}} ahead.'}
+    - {from: taskdb, to: tasks, label: 'slot, attempt', reply: true, detail: 'The store returns the slot, its attempt number and the guideline version the item is to be judged under.'}
+    - {from: tasks, to: media, label: read item, detail: 'The task service reads the item for the person holding the lease.'}
+    - {from: media, to: tasks, label: item, reply: true, detail: The item store returns the bytes.}
+    - {from: tasks, to: gateway, label: task, reply: true, detail: 'The task service returns the item, the guideline, the slot and the attempt.'}
+    - {from: gateway, to: app, label: task, reply: true, detail: The app shows it.}
+    - {from: app, to: gateway, label: still here, frame: working, detail: 'While the task is open the app says so, at about a quarter of the lease.'}
+    - {from: gateway, to: tasks, label: still here, frame: working, detail: The gateway passes it on.}
+    - {from: tasks, to: taskdb, label: extend, frame: working, detail: 'The expiry moves {{lease_idle_s}} ahead if the attempt is still current. A closed laptop stops the signs, and the slot can be handed out again soon after.'}
+    - {from: app, to: gateway, label: submit, detail: 'The answer goes back with the slot, the attempt and the seconds spent.'}
+    - {from: gateway, to: tasks, label: submit, detail: The gateway passes it on.}
+    - {from: tasks, to: taskdb, label: answer if current, detail: 'In one transaction the slot is marked done only if its attempt still matches, and the answer goes in under a unique key of slot and attempt, so a retried submit is stored once. A stale attempt is refused.'}
+    - {from: taskdb, to: tasks, label: stored, reply: true, detail: 'The store says stored, already stored, or stale.'}
+    - {from: tasks, to: gateway, label: accepted, reply: true, detail: 'The task service answers, and the next task can be asked for at once.'}
+    - {from: gateway, to: app, label: accepted, reply: true, detail: 'The app shows the result. Pay is counted from stored answers, one per slot and attempt.'}
+
+- id: resolve
+  form: sequence
+  title: New answers become a label and a score
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: aggregator, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: quality, of: diagram}
+    frames:
+    - {id: sure, label: once the item is sure enough}
+    - {id: unsure, label: while it is not}
+    - {id: slipped, label: only when a person's test trips}
+    messages:
+    - {from: aggregator, to: taskdb, label: new answers, detail: 'The aggregator reads answers stored since its last position, by their increasing id, a few seconds behind.'}
+    - {from: taskdb, to: aggregator, label: 'answers, weights', reply: true, detail: 'For each item touched it gets every answer and each answerer''s current record for that class.'}
+    - {from: aggregator, label: confidence, detail: 'It works out how sure the item is of each answer from the people''s records and the class shares.'}
+    - {from: aggregator, to: taskdb, label: 'label, close', frame: sure, detail: 'At {{accept_conf}} or more, it writes the label with its confidence and the answers it rests on, and closes the item, if the item''s version has not moved since it read.'}
+    - {from: aggregator, to: taskdb, label: open a slot, frame: unsure, detail: 'Under it, it opens one more slot, for the steadiest people on a split and for an expert after three. Opening is keyed by item and slot number, so a rerun opens nothing twice.'}
+    - {from: quality, to: taskdb, label: new answers, detail: 'The quality scorer reads the same answers, past its own position.'}
+    - {from: taskdb, to: quality, label: known answers, reply: true, detail: 'For an item whose answer is known, it gets that answer under the same guideline version.'}
+    - {from: quality, label: 'score, test', detail: 'It adds right or wrong to the person''s record for that class and moves their running test.'}
+    - {from: quality, to: taskdb, label: 'probation, re-score', frame: slipped, detail: 'When the test trips it puts the person on probation and marks their answers since the test last stood at zero to be scored again.'}
+
+- id: release
+  form: sequence
+  title: A finished batch is checked and released
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: gate, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: datasets, of: diagram}
+    frames:
+    - {id: passed, label: if it passes}
+    - {id: failed, label: if it fails}
+    messages:
+    - {from: gate, to: taskdb, label: finished batches, detail: 'The gate looks for batches whose every item is closed.'}
+    - {from: taskdb, to: gate, label: batch, reply: true, detail: 'It gets the batch, its labels and their classes.'}
+    - {from: gate, to: taskdb, label: review slots, detail: 'In one transaction it pins a snapshot of the labels, stores the seed under batch and try, and draws the sample. Each gets a review slot for someone who never answered it. Known wrong labels are mixed in.'}
+    - {from: gate, to: taskdb, label: verdicts, detail: 'Reviewers work through the task service like anyone else. Once every review slot is done, the gate reads the verdicts.'}
+    - {from: taskdb, to: gate, label: verdicts, reply: true, detail: 'Each says right or wrong under the guideline, with a note.'}
+    - {from: gate, label: count errors, detail: 'It counts the errors found, leaving out the planted ones, and compares the count with the batch''s limit.'}
+    - {from: gate, to: datasets, label: label files, frame: passed, detail: 'It writes the batch''s labels, each with its lineage, as files under new names.'}
+    - {from: gate, to: datasets, label: manifest, frame: passed, detail: 'It writes the manifest last, with each file''s checksum, under an id made from the batch, the try and the snapshot, and only if none exists. The version exists once the manifest does, and is never changed after.'}
+    - {from: gate, to: taskdb, label: released, frame: passed, detail: 'It marks the batch released under that version, keyed by batch, so a rerun finds it done.'}
+    - {from: gate, to: taskdb, label: reopen, frame: failed, detail: 'It reopens the least sure items and those the reviewers found wrong, and the batch will be sampled again from a new seed.'}
+
+- id: late-submit
+  form: sequence
+  title: A laptop closes halfway through a task
+  reveal:
+  - {id: gone, role: answer, label: the laptop closes}
+  - {id: taken, role: answer, label: someone else is given the slot}
+  - {id: late, role: answer, label: the first answer arrives late}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: second, label: Second person, kind: client}
+    - {id: gateway, of: diagram}
+    - {id: tasks, of: diagram}
+    - {id: taskdb, of: diagram}
+    messages:
+    - {from: app, to: gateway, label: still here, lost: true, detail: '{{given.people[0]}} holds slot {{given.slot_ids[0]}} as attempt {{given.attempts[0]}}. The laptop closes, and the signs of life stop.'}
+    - {from: taskdb, label: time runs out, detail: 'Nothing moves the expiry, so at {{given.expires[0]}} the slot may be handed out again. It is not taken away until someone is given it.'}
+    - {from: second, to: gateway, label: next task, reveal: taken, detail: '{{given.people[1]}} asks for work in the same project.'}
+    - {from: gateway, to: tasks, label: passes it on, reveal: taken, detail: The gateway adds who is asking.}
+    - {from: tasks, to: taskdb, label: claim a slot, reveal: taken, detail: 'The claim finds {{given.slot_ids[0]}} past its expiry, gives it to {{given.people[1]}} and raises the attempt to {{given.attempts[1]}}.'}
+    - {from: taskdb, to: tasks, label: 'attempt {{given.attempts[1]}}', reply: true, reveal: taken, detail: The store returns the slot under its new attempt.}
+    - {from: tasks, to: gateway, label: task, reply: true, reveal: taken, detail: The task service returns the item.}
+    - {from: gateway, to: second, label: task, reply: true, reveal: taken, detail: The second annotator starts on it.}
+    - {from: app, to: gateway, label: 'submit as {{given.attempts[0]}}', reveal: late, detail: 'The laptop opens and the first answer goes out, still carrying attempt {{given.attempts[0]}}.'}
+    - {from: gateway, to: tasks, label: passes it on, reveal: late, detail: The gateway passes it on.}
+    - {from: tasks, to: taskdb, label: answer if current, reveal: late, detail: 'The slot is at attempt {{given.attempts[1]}} now, so the write matches nothing.'}
+    - {from: taskdb, to: tasks, label: stale, reply: true, reveal: late, detail: Nothing is stored.}
+    - {from: tasks, to: gateway, label: stale, reply: true, reveal: late, detail: The task service says so.}
+    - {from: gateway, to: app, label: stale, reply: true, reveal: late, detail: 'The app says the slot went to someone else. Only the second answer is stored and paid, so the item is answered once.'}
+
+- id: revoke
+  form: sequence
+  title: A contractor's clearance is taken away
+  reveal:
+  - {id: revoke, role: answer, label: the manager takes it away}
+  - {id: after, role: answer, label: the contractor tries to read the item}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: contractor, label: Contractor, kind: client}
+    - {id: gateway, of: diagram}
+    - {id: projects, of: diagram}
+    - {id: tasks, of: diagram}
+    - {id: taskdb, of: diagram}
+    messages:
+    - {from: app, to: gateway, label: remove clearance, detail: 'A manager takes {{given.people[1]}}''s clearance for the restricted tier away.'}
+    - {from: gateway, to: projects, label: passes it on, detail: Clearances belong to the project service.}
+    - {from: projects, to: taskdb, label: end their holds, detail: 'In one transaction the clearance goes and every open lease the person holds ends. Their slots go back to the pool.'}
+    - {from: projects, to: gateway, label: done, reply: true, detail: Done.}
+    - {from: gateway, to: app, label: done, reply: true, detail: The manager sees it.}
+    - {from: contractor, to: gateway, label: 'read {{given.item_ids[1]}}', reveal: after, detail: 'The contractor''s open task still asks for the item''s bytes.'}
+    - {from: gateway, to: tasks, label: passes it on, reveal: after, detail: The gateway passes it on.}
+    - {from: tasks, to: taskdb, label: 'still allowed?', reveal: after, detail: 'Every read checks the lease and the clearance as they stand now, not as they stood at the claim.'}
+    - {from: taskdb, to: tasks, label: 'no', reply: true, reveal: after, detail: The lease has ended and the clearance is gone.}
+    - {from: tasks, to: gateway, label: refused, reply: true, reveal: after, detail: No bytes leave the item store.}
+    - {from: gateway, to: contractor, label: refused, reply: true, reveal: after, detail: 'The read is logged, and the nightly check finds it refused, as it should be.'}
+
+- id: rescore
+  form: sequence
+  title: A flagged person's past work is decided again
+  reveal:
+  - {id: flag, role: answer, label: she is flagged}
+  - {id: again, role: answer, label: the items she touched are decided again}
+  sequence:
+    actors:
+    - {id: quality, of: diagram}
+    - {id: aggregator, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: gate, of: diagram}
+    - {id: datasets, of: diagram}
+    frames:
+    - {id: unreleased, label: if its batch is not released}
+    - {id: released, label: if its batch was released}
+    messages:
+    - {from: quality, to: taskdb, label: 'probation, mark her answers', detail: '{{given.people[0]}} goes on probation. Her record since the slip began is refitted from the known answers in that stretch, and her answers since then are marked, about {{rescore_judgements}}.'}
+    - {from: aggregator, to: taskdb, label: marked answers, reveal: again, detail: 'The aggregator reads the marked answers.'}
+    - {from: taskdb, to: aggregator, label: 'items she touched', reply: true, reveal: again, detail: 'For each item it gets every answer and the new weight of hers.'}
+    - {from: aggregator, label: decide again, reveal: again, detail: 'Most items don''t move: where two others agreed, her answer was never the deciding one.'}
+    - {from: aggregator, to: taskdb, label: one more slot, frame: unreleased, reveal: again, detail: 'An item whose label flips or falls under {{accept_conf}} gets another slot, ahead of new work.'}
+    - {from: gate, to: taskdb, label: changed labels, frame: released, reveal: again, detail: 'The gate reads the labels that changed in a released batch.'}
+    - {from: taskdb, to: gate, label: 'labels, reasons', reply: true, frame: released, reveal: again, detail: 'Each with what changed and why.'}
+    - {from: gate, to: datasets, label: a new version, frame: released, reveal: again, detail: 'It writes a new version listing every change, manifest last. The old version is never edited, and jobs pinned to it keep it until their owners move.'}
+
+- id: failover
+  form: sequence
+  title: The task store fails over while people are working
+  reveal:
+  - {id: down, role: answer, label: the store is down for a minute}
+  - {id: back, role: answer, label: the new primary comes up}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: tasks, of: diagram}
+    - {id: taskdb, of: diagram}
+    messages:
+    - {from: app, to: gateway, label: still here, detail: 'An annotator is halfway through a task.'}
+    - {from: gateway, to: tasks, label: passes it on, detail: The gateway passes it on.}
+    - {from: tasks, to: taskdb, label: extend, lost: true, detail: 'The primary has failed, so no sign of life lands. All {{leases_in_flight}} held now look expired.'}
+    - {from: taskdb, label: standby takes over, reveal: back, detail: 'The standby confirmed every write, so no stored answer is lost.'}
+    - {from: tasks, to: taskdb, label: push every expiry ahead, reveal: back, detail: 'Before it serves any claim, every expiry moves {{lease_idle_s}} ahead, so no slot goes to a new person while its holder is still working.'}
+    - {from: app, to: gateway, label: still here, reveal: back, detail: 'The next sign of life gets through.'}
+    - {from: gateway, to: tasks, label: passes it on, reveal: back, detail: The gateway passes it on.}
+    - {from: tasks, to: taskdb, label: extend, reveal: back, detail: 'The holder keeps the slot, and only slots nobody answers for go back to the pool.'}
+
+- id: people
+  form: chart
+  title: Annotator-hours a day for the same items
+  reveal:
+  - {id: fixed, role: answer, label: one person or three on every item}
+  - {id: ours, role: answer, label: two and a third on a split}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One person each, value: '{{once_hours_day}}'}
+      - {label: Three on every item, value: '{{three_hours_day}}', tone: bad}
+      - {label: 'Two, a third on a split', value: '{{ann_hours_day}}', tone: accent, reveal: ours}
+
+- id: schema
+  form: network
+  title: What the platform keeps
+  caption: 'Items, the slots handed out, the answers, and released labels, with example rows'
+  reveal:
+  - {id: items, role: answer, label: items and their slots}
+  - {id: answers, role: answer, label: what each person answered}
+  - {id: labels, role: answer, label: what a released label carries}
+  network:
+    style: tables
+    nodes:
+    - id: items
+      label: items
+      note: 'One row per item. The bytes are in the item store.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: item_id, sub: text, badge: pk, note: The item}
+        - {text: batch_id, sub: text, badge: index, note: The batch it is released in}
+        - {text: tier, sub: text, note: 'open, internal or restricted'}
+        - {text: known_answer, sub: text, note: Set on a few items}
+        - {text: state, sub: text, note: Where the item stands}
+        - {text: version, sub: int, note: 'Moves on every change, so two writers can''t both close it'}
+      - title: example rows
+        columns: [item_id, batch_id, tier, state]
+        lines:
+        - cells: ['{{given.item_ids[0]}}', '{{given.batches[0]}}', open, closed]
+        - cells: ['{{given.item_ids[1]}}', '{{given.batches[1]}}', restricted, open]
+    - id: slots
+      label: slots
+      note: 'One row per person an item is to be shown to. A lease is the holder, attempt and expiry.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: slot_id, sub: text, badge: pk, note: The slot}
+        - {text: item_id, sub: text, badge: index, note: Its item}
+        - {text: kind, sub: text, note: What the slot is for}
+        - {text: holder, sub: text, note: Who has it now}
+        - {text: attempt, sub: int, note: 'Up by one each time it is handed out'}
+        - {text: expires_at, sub: timestamp, note: When it can be handed out again}
+      - title: example rows
+        columns: [slot_id, item_id, holder, attempt, expires_at]
+        lines:
+        - cells: ['{{given.slot_ids[0]}}', '{{given.item_ids[1]}}', '{{given.people[0]}}', '{{given.attempts[0]}}', '{{given.expires[0]}}']
+        - cells: ['{{given.slot_ids[1]}}', '{{given.item_ids[1]}}', '{{given.people[1]}}', '{{given.attempts[1]}}', '{{given.expires[1]}}']
+    - id: answers
+      label: answers
+      note: 'Never changed once written. Unique on slot and attempt, and on item and person.'
+      reveal: answers
+      compartments:
+      - title: columns
+        lines:
+        - {text: answer_id, sub: text, badge: pk, note: 'Increasing, so workers read past a position'}
+        - {text: slot_id, sub: text, badge: index, note: 'With attempt, unique'}
+        - {text: person, sub: text, note: 'A pseudonym, with employer kept apart'}
+        - {text: answer, sub: json, note: 'The class, the boxes or the spans'}
+        - {text: guideline, sub: text, note: The guideline version shown}
+        - {text: seconds, sub: int, note: Time spent}
+      - title: example rows
+        columns: [answer_id, slot_id, person, guideline, seconds]
+        lines:
+        - cells: ['{{given.judgement_ids[0]}}', '{{given.slot_ids[0]}}', '{{given.people[0]}}', '{{given.guides[0]}}', '{{given.seconds[0]}}']
+        - cells: ['{{given.judgement_ids[1]}}', '{{given.slot_ids[1]}}', '{{given.people[1]}}', '{{given.guides[1]}}', '{{given.seconds[1]}}']
+    - id: labels
+      label: labels
+      note: 'Files in the dataset store, one version per release, never edited.'
+      reveal: labels
+      compartments:
+      - title: columns
+        lines:
+        - {text: item_id, sub: text, badge: pk, note: The item}
+        - {text: version, sub: text, badge: pk, note: The release it belongs to}
+        - {text: label, sub: json, note: The answer settled on}
+        - {text: confidence, sub: float, note: How sure the platform was}
+        - {text: answers, sub: list of text, note: 'The answers it rests on, each with person and guideline'}
+        - {text: batch_id, sub: text, note: 'The batch, and through it the review that passed it'}
+      - title: example rows
+        columns: [item_id, version, confidence, batch_id]
+        lines:
+        - cells: ['{{given.item_ids[0]}}', '{{given.versions[0]}}', '{{given.posteriors[0]}}', '{{given.batches[0]}}']
+        - cells: ['{{given.item_ids[1]}}', '{{given.versions[1]}}', '{{given.posteriors[1]}}', '{{given.batches[1]}}']
+
+- id: overlap
+  form: row
+  title: How many people should label one item
+  reveal:
+  - {id: person, role: example, label: one typical person}
+  - {id: three, role: answer, label: three on every item}
+  - {id: split, role: answer, label: 'two, and a third only on a split'}
+  - {id: steady, role: answer, label: the third from the steadiest}
+  row:
+    strips:
+    - label: One typical person
+      cells:
+      - {text: '{{acc}}', sub: right on a two-way label}
+    - label: Three on every item
+      reveal: three
+      cells:
+      - {text: '{{given.three}}', sub: people, tone: bad}
+      - {text: '{{agree_rate}}', sub: chance two agree}
+      - {text: '{{err_three}}', sub: of items wrong}
+    - label: 'Two, a third on a split'
+      reveal: split
+      cells:
+      - {text: '{{judgements_item}}', sub: on average}
+      - {text: '{{err_split}}', sub: of items wrong}
+    - label: The third from the steadiest
+      reveal: steady
+      cells:
+      - {text: '{{judgements_item}}', sub: on average}
+      - {text: '{{err_routed}}', sub: of items wrong, tone: good}
+
+- id: walls
+  form: row
+  title: Who may take and read each tier of data
+  reveal:
+  - {id: tiers, role: example, label: the three tiers}
+  - {id: claim, role: answer, label: who may take a slot}
+  - {id: read, role: answer, label: who may read the bytes}
+  row:
+    strips:
+    - label: The tiers
+      cells:
+      - {text: open}
+      - {text: internal}
+      - {text: restricted}
+    - label: May take a slot
+      reveal: claim
+      cells:
+      - {text: anyone trained, sub: open}
+      - {text: cleared firms, sub: internal}
+      - {text: named staff, sub: restricted, tone: bad}
+    - label: May read the bytes
+      reveal: read
+      cells:
+      - {text: lease holder, sub: open}
+      - {text: still cleared, sub: internal}
+      - {text: watermarked, sub: restricted, tone: good}
+
+- id: agreement
+  form: row
+  title: Two people label a thousand comments
+  reveal:
+  - {id: counts, role: example, label: what the two of them said}
+  - {id: raw, role: answer, label: how often they matched}
+  - {id: classes, role: answer, label: matching on each class}
+  data:
+    derive:
+    - {name: k_agree, formula: '(k_both_yes + k_both_no) / k_items'}
+    - {name: k_yes_share, formula: '(k_both_yes + k_split) / k_items'}
+    - {name: k_expect, formula: 'k_yes_share * k_yes_share + (whole - k_yes_share) * (whole - k_yes_share)'}
+    - {name: k_expect_shown, formula: 'round(k_expect * hundred) / hundred'}
+    - {name: k_kappa, formula: 'round((k_agree - k_expect) / (whole - k_expect) * hundred) / hundred'}
+    - {name: k_yes_agree, formula: 'round(k_both_yes / (k_both_yes + k_split) * hundred) / hundred'}
+    - {name: k_no_agree, formula: 'round(k_both_no / (k_both_no + k_split) * hundred) / hundred'}
+  row:
+    strips:
+    - label: 'Of {{given.k_items}}'
+      cells:
+      - {text: '{{given.k_both_no}}', sub: both fine}
+      - {text: '{{given.k_both_yes}}', sub: both toxic}
+      - {text: '{{given.k_split}}', sub: split each way}
+    - label: Matched overall
+      reveal: raw
+      cells:
+      - {text: '{{given.k_agree}}', sub: matched, tone: good}
+      - {text: '{{given.k_expect_shown}}', sub: by chance}
+      - {text: '{{given.k_kappa}}', sub: 'past chance, bar {{given.kappa_bar}}', tone: bad}
+    - label: Matched on each class
+      reveal: classes
+      cells:
+      - {text: '{{given.k_no_agree}}', sub: on fine}
+      - {text: '{{given.k_yes_agree}}', sub: on toxic, tone: bad}
+
+- id: weighing
+  form: row
+  title: Three people disagree about one review
+  reveal:
+  - {id: votes, role: example, label: what each said and their record}
+  - {id: count, role: answer, label: counting heads}
+  - {id: weigh, role: answer, label: weighing each by their record}
+  data:
+    derive:
+    - {name: o_weak, formula: 'rel_weak / (whole - rel_weak)'}
+    - {name: o_strong, formula: 'rel_strong / (whole - rel_strong)'}
+    - {name: bits_weak, formula: 'round(log2(o_weak) * hundred) / hundred'}
+    - {name: bits_strong, formula: 'round(log2(o_strong) * hundred) / hundred'}
+    - {name: odds_neg, formula: 'o_strong / (o_weak * o_weak)'}
+    - {name: post_neg, formula: 'round(odds_neg / (whole + odds_neg) * hundred) / hundred'}
+  row:
+    strips:
+    - label: The answers
+      cells:
+      - {text: positive, sub: 'right {{given.rel_weak}} of the time'}
+      - {text: positive, sub: 'right {{given.rel_weak}} of the time'}
+      - {text: negative, sub: 'right {{given.rel_strong}} of the time'}
+    - label: One person one vote
+      reveal: count
+      cells:
+      - {text: positive, sub: two to one, tone: bad}
+    - label: Weighed by record
+      reveal: weigh
+      cells:
+      - {text: '{{given.bits_weak}}', sub: bits each positive}
+      - {text: '{{given.bits_strong}}', sub: bits negative}
+      - {text: '{{given.post_neg}}', sub: 'sure of negative, under {{accept_conf}}', tone: accent}
+      then: 'Shares of the two answers are even here; a skewed class share adds its own bits'
+
+- id: interval
+  form: chart
+  title: Is this person above the bar
+  caption: 'What a person''s record on known answers can say, by how many they have seen'
+  reveal:
+  - {id: bar, role: setup, label: the bar for probation}
+  - {id: day, role: answer, label: after one day}
+  - {id: window, role: answer, label: after the window}
+  - {id: slipped, role: answer, label: someone who slipped}
+  chart:
+    x: {kind: number, label: share of known answers right}
+    bands:
+    - id: bar-line
+      label: The bar
+      spans:
+      - {start: '{{bar_acc}}', end: '{{bar_acc}}', label: probation below}
+    - id: first-day
+      label: After one day
+      reveal: day
+      spans:
+      - {start: '{{lo_day}}', end: '{{hi_day}}', label: a typical person}
+    - id: full-window
+      label: 'After {{gold_window}}'
+      reveal: window
+      tone: good
+      spans:
+      - {start: '{{lo_win}}', end: '{{hi_win}}', label: a typical person}
+    - id: drop-window
+      label: 'Slipped, {{gold_window}}'
+      reveal: slipped
+      tone: bad
+      spans:
+      - {start: '{{lo_drop}}', end: '{{hi_drop}}', label: one who slipped}
+
+- id: slip
+  form: chart
+  title: A good annotator slips. When does anyone notice
+  caption: 'Known-answer items seen after the slip, before each rule flags the person'
+  reveal:
+  - {id: average, role: setup, label: an average over everything they did}
+  - {id: window, role: answer, label: the recent window}
+  - {id: test, role: answer, label: a test that adds up evidence}
+  chart:
+    x: {kind: number, label: known-answer items after the slip}
+    bands:
+    - id: lifetime
+      label: Lifetime average
+      ends: half
+      tone: bad
+      spans:
+      - {start: '{{given.zero}}', end: '{{lifetime_detect}}', label: until it reaches the bar}
+    - id: recent
+      label: Recent window
+      ends: half
+      reveal: window
+      spans:
+      - {start: '{{given.zero}}', end: '{{window_detect}}', label: flagged}
+    - id: running
+      label: Running test
+      ends: half
+      reveal: test
+      tone: good
+      spans:
+      - {start: '{{given.zero}}', end: '{{test_delay}}', label: flagged}
+
+- id: plans
+  form: row
+  title: How much of a batch to check before releasing it
+  reveal:
+  - {id: batch, role: example, label: the batch and its promise}
+  - {id: every, role: answer, label: check every item}
+  - {id: zero, role: answer, label: a small sample with no error allowed}
+  - {id: sized, role: answer, label: a sample sized for both risks}
+  row:
+    strips:
+    - label: The batch
+      cells:
+      - {text: '{{batch_items}}'}
+      - {text: '{{reject_err}}', sub: error promised at most}
+    - label: Check every item
+      reveal: every
+      cells:
+      - {text: '{{batch_items}}'}
+      - {text: '{{full_review_cost}}', tone: bad}
+    - label: None wrong allowed
+      reveal: zero
+      cells:
+      - {text: '{{zero_n}}'}
+      - {text: '{{zero_pass_good}}', sub: chance a good batch passes, tone: bad}
+      - {text: '{{zero_pass_bad}}', sub: chance a bad one does}
+    - label: A few wrong allowed
+      reveal: sized
+      cells:
+      - {text: '{{review_n}}'}
+      - {text: '{{review_c}}', sub: at most}
+      - {text: '{{review_cost_batch}}', tone: good}
+      - {text: '{{review_share}}', sub: of the labelling cost}

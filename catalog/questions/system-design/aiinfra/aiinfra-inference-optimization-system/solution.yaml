@@ -1,0 +1,104 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters of the example model, value: 13000000000, unit: parameters}
+    - {id: bytes16, label: 'Bytes a value at 16 bits, a weight or a cached key or value', value: 2, unit: bytes}
+    - {id: bytes8, label: Bytes a value at 8 bits, value: 1, unit: bytes}
+    - {id: kv_per_token, label: 'Attention cache a token at 16 bits: keys and values of every layer', value: 163840, unit: bytes/token}
+    - {id: hbm_bw, label: Memory bandwidth of one accelerator, value: 3350000000000, unit: bytes/s}
+    - {id: peak_flops, label: Dense 16-bit compute of one accelerator, value: 990000000000000, unit: flops/s}
+    - {id: int8_speedup, label: 'Dense 8-bit compute over dense 16-bit, on the same accelerator', value: 2, unit: x}
+    - {id: bw_eff, label: Share of memory bandwidth a decode step really reaches, value: 0.7}
+    - {id: mfu, label: 'Model flops utilisation of a compute-bound pass, as a share of peak', value: 0.5}
+    - {id: flops_per_param, label: 'Operations a parameter a token, a multiply and an add', value: 2, unit: flops}
+    - {id: price, label: Price of one accelerator-hour, value: 3, unit: $/accelerator-hour}
+    - {id: million, label: 'Tokens in a million, for pricing', value: 1000000, unit: tokens}
+    - {id: prompt_tokens, label: Prompt of an average request in the model's traffic, value: 1500, unit: tokens}
+    - {id: output_tokens, label: Answer of an average request in the model's traffic, value: 500, unit: tokens}
+    - {id: tpot_target, label: The model's target time per output token, value: 0.03, unit: s}
+    - {id: step_overhead, label: 'Time a step loses between kernels when it is not compiled', value: 0.003, unit: s}
+    - {id: compile_keep, label: Share of that lost time left after the step is compiled into one graph, value: 0.2}
+    - {id: versions_per_day, label: 'New model versions submitted a day, each searched on every kind of hardware', value: 9, unit: versions/day}
+    - {id: search_budget_h, label: Accelerator-hours a model version may spend searching on one kind of hardware, value: 24, unit: accelerator-hours}
+    - {id: build_h, label: 'Accelerator-hours to build one candidate: tune its scales, compile its step', value: 1, unit: accelerator-hours}
+    - {id: models_active, label: Models in service whose chosen recipes are kept, value: 300, unit: models}
+    - {id: eval_prompts, label: Prompts in the frozen evaluation set, value: 4000, unit: prompts}
+    - {id: slice_prompts, label: Prompts in the smallest slice of that set, value: 250, unit: prompts}
+    - {id: prompt_sd, label: 'Spread of one prompt''s disagreement rate across prompts, planning value', value: 0.04}
+    - {id: z, label: 'Standard errors a gate allows, set for many slices and runs at once', value: 2.6}
+    - {id: disagree_bar, label: 'Most tokens in a slice that may differ from the original''s choice', value: 0.02}
+    - {id: point_s, label: 'Seconds one load point takes: warm-up, then the measured window', value: 240, unit: s}
+    - {id: repeats, label: Repeats of each load point and of the result it is compared with, value: 8, unit: runs}
+    - {id: load_levels, label: Offered loads a full sweep tries to find where the tail crosses the target, value: 6, unit: loads}
+    - {id: recheck_loads, label: 'Loads a recheck tries, either side of where the tail crossed last time', value: 2, unit: loads}
+    - {id: bench_cv, label: 'Run-to-run spread of the throughput read at the target, clocks pinned', value: 0.03}
+    - {id: target_util, label: Share of the benchmark pool's hours we plan to fill, value: 0.7}
+  formulas:
+    - {id: w16_bytes, label: Weights at 16 bits, formula: 'params * bytes16', unit: bytes}
+    - {id: w8_bytes, label: Weights at 8 bits, formula: 'params * bytes8', unit: bytes}
+    - {id: seq_tokens, label: 'Tokens one sequence holds at its end, prompt and answer', formula: 'prompt_tokens + output_tokens', unit: tokens}
+    - {id: seq_cache16, label: Attention cache of one full sequence at 16 bits, formula: 'kv_per_token * seq_tokens', unit: bytes}
+    - {id: seq_cache8, label: Attention cache of one full sequence at 8 bits, formula: 'seq_cache16 * bytes8 / bytes16', unit: bytes, aside: true}
+    - {id: solo16, label: Decode step for one sequence alone at 16 bits, formula: 'w16_bytes / (hbm_bw * bw_eff) + step_overhead', unit: s}
+    - {id: solo8, label: Decode step for one sequence alone with 8-bit weights, formula: 'w8_bytes / (hbm_bw * bw_eff) + step_overhead', unit: s, aside: true}
+    - {id: solo_gain, label: 'Gain of 8-bit weights for one sequence alone', formula: 'solo16 / solo8', unit: x}
+    - {id: gemm_per_stream, label: 'Matrix work one stream adds to a step at 16 bits, its share of prompts included', formula: 'seq_tokens * flops_per_param * params / (output_tokens * peak_flops * mfu)', unit: s}
+    - {id: cache_read_per_stream, label: 'Time one stream''s cache read adds to a step at 16 bits', formula: 'seq_cache16 / (hbm_bw * bw_eff)', unit: s}
+    - {id: batch_base, label: 'Streams that fit in one step at the target, as submitted', formula: 'floor((tpot_target - step_overhead) / (gemm_per_stream + cache_read_per_stream))', unit: sequences}
+    - {id: batch_comp, label: 'Streams that fit, compiled; 8-bit weights alone add none', formula: 'floor((tpot_target - step_overhead * compile_keep) / (gemm_per_stream + cache_read_per_stream))', unit: sequences, aside: true}
+    - {id: batch_a8, label: 'Streams that fit, compiled, 8-bit weights and 8-bit arithmetic', formula: 'floor((tpot_target - step_overhead * compile_keep) / (gemm_per_stream / int8_speedup + cache_read_per_stream))', unit: sequences, aside: true}
+    - {id: batch_kv8, label: 'Streams that fit, adding an 8-bit cache', formula: 'floor((tpot_target - step_overhead * compile_keep) / ((gemm_per_stream + cache_read_per_stream) * bytes8 / bytes16))', unit: sequences, aside: true}
+    - {id: hidden_ratio, label: 'Matrix work of the compiled batch over the time to read the weights at 16 bits', formula: 'batch_comp * gemm_per_stream * hbm_bw * bw_eff / w16_bytes', unit: x}
+    - {id: cache_base, label: Attention cache read each step at the target as submitted, formula: 'batch_base * seq_cache16', unit: bytes, aside: true}
+    - {id: mem_used, label: 'Memory the weights and caches take at the best batch, all at 8 bits', formula: 'w8_bytes + batch_kv8 * seq_cache8', unit: bytes, aside: true}
+    - {id: prefill_rate, label: Prompt tokens one accelerator reads a second at 16 bits, formula: 'peak_flops * mfu / (flops_per_param * params)', unit: tokens/s}
+    - {id: prefill16_s, label: Time to read an average prompt with 16-bit arithmetic, formula: 'prompt_tokens / prefill_rate', unit: s}
+    - {id: prefill8_s, label: Time to read it with 8-bit weights and 8-bit arithmetic, formula: 'prefill16_s / int8_speedup', unit: s}
+    - {id: base_gemm_end, label: 'Where the matrix work ends in a step as submitted', formula: 'step_overhead + batch_base * gemm_per_stream', unit: s, aside: true}
+    - {id: kv8_gemm_end, label: 'Where the matrix work ends in the best recipe''s step', formula: 'step_overhead * compile_keep + batch_kv8 * gemm_per_stream / int8_speedup', unit: s, aside: true}
+    - {id: w8_end, label: 'Where the weight read ends in a compiled step with 8-bit weights', formula: 'step_overhead * compile_keep + w8_bytes / (hbm_bw * bw_eff)', unit: s, aside: true}
+    - {id: tput_base, label: 'Answer tokens a second at the target, as submitted', formula: 'batch_base / tpot_target', unit: tokens/s}
+    - {id: gain_comp, label: 'Throughput at the target, compiled, over as submitted', formula: 'batch_comp / batch_base', unit: x, aside: true}
+    - {id: gain_a8, label: 'Throughput at the target, adding 8-bit arithmetic, over as submitted', formula: 'batch_a8 / batch_base', unit: x}
+    - {id: tput_best, label: 'Answer tokens a second at the target, adding an 8-bit cache', formula: 'batch_kv8 / tpot_target', unit: tokens/s}
+    - {id: gain_kv8, label: 'Throughput at the target, adding an 8-bit cache, over as submitted', formula: 'tput_best / tput_base', unit: x}
+    - {id: cost_base, label: 'Dollars a million answer tokens at the target, as submitted', formula: 'price * million / (tput_base * HOUR)', unit: $/M tokens}
+    - {id: cost_best, label: 'Dollars a million answer tokens at the target, best recipe that passes', formula: 'price * million / (tput_best * HOUR)', unit: $/M tokens}
+    - {id: breakeven_tokens, label: Answer tokens after which a whole search has paid for itself, formula: 'search_budget_h * price * million / (cost_base - cost_best)', unit: tokens}
+    - {id: payback_hours, label: Hours one accelerator serving the best recipe takes to pay for a search, formula: 'breakeven_tokens / (tput_best * HOUR)', unit: hours, aside: true}
+    - {id: slice_margin, label: 'Noise in the smallest slice''s disagreement, at the gate''s standard errors', formula: 'z * prompt_sd / sqrt(slice_prompts)'}
+    - {id: set_margin, label: 'Noise in the whole set''s disagreement, at the same standard errors', formula: 'z * prompt_sd / sqrt(eval_prompts)', aside: true}
+    - {id: pass_line, label: Highest disagreement measured in a slice that still passes, formula: 'disagree_bar - slice_margin'}
+    - {id: eval_tokens, label: 'Prompt tokens one quality check reads', formula: 'eval_prompts * prompt_tokens', unit: tokens, aside: true}
+    - {id: eval_hours, label: 'Accelerator-hours a check spends reading the prompts', formula: 'eval_tokens / (prefill_rate * HOUR)', unit: accelerator-hours}
+    - {id: eval_decode_hours, label: 'Accelerator-hours a check spends replaying the answers as decode steps', formula: 'eval_prompts * output_tokens / (tput_base * HOUR)', unit: accelerator-hours}
+    - {id: bench_hours, label: 'Accelerator-hours of one full benchmark: every load, every repeat', formula: 'point_s * repeats * load_levels / HOUR', unit: accelerator-hours}
+    - {id: candidates_in_budget, label: 'Candidates a search can build, check and measure, once the original is measured', formula: 'floor((search_budget_h - bench_hours) / (build_h + eval_hours + eval_decode_hours + bench_hours))', unit: candidates}
+    - {id: detect_band, label: 'Smallest change in throughput the gate can tell from noise, as a share', formula: 'z * bench_cv * sqrt((repeats + repeats) / (repeats * repeats))'}
+    - {id: drift_allow, label: 'Drift from the anchor a release may show, twice that band', formula: 'detect_band + detect_band', aside: true}
+    - {id: search_hours_day, label: Accelerator-hours of search a day on one kind of hardware, formula: 'versions_per_day * search_budget_h', unit: accelerator-hours/day}
+    - {id: bench_pool, label: 'Accelerators in the benchmark pool of each kind, with headroom', formula: 'ceil(search_hours_day * HOUR / (DAY * target_util))', unit: accelerators}
+    - {id: rebench_hours, label: 'Accelerator-hours to recheck every chosen recipe on one kind after a new runtime', formula: 'models_active * (build_h + eval_hours + eval_decode_hours + point_s * repeats * recheck_loads / HOUR)', unit: accelerator-hours}
+    - {id: research_hours, label: 'Accelerator-hours to search every model again on one kind instead', formula: 'models_active * search_budget_h', unit: accelerator-hours, aside: true}
+    - {id: rebench_days_spare, label: 'Days that recheck takes in the hours the pool has spare beside searches', formula: 'rebench_hours * HOUR / (bench_pool * DAY - search_hours_day * HOUR)', unit: days}
+rubric:
+  strong:
+    - 'Predicts each gain from what a step does at the target: gaps, then the longer of weight read and matrix work, then cache reads, so 8-bit weights help only while the weight read shows'
+    - 'Orders the search by predicted gain times the pass rate of its risk class, inside a budget for each model and kind of hardware, and runs the cheap quality check before the costly benchmark'
+    - 'Gates quality on agreement with the original, replayed through the decode path on a frozen set, slice by slice, with a margin from the slice''s size, and paired counts where answers can be checked'
+    - 'Trusted benchmarks: warm-up thrown away, clocks pinned at the production level, machines calibrated, stated repeats and noise band, the real mix, throughput read where the tail crosses the target'
+    - 'Keeps results keyed by model hash, recipe, hardware and runtime version, rechecks only the chosen recipe when only the runtime changes, and blocks a release on a change larger than the noise band'
+  weak:
+    - Applies every optimisation it knows and ships the fastest, with no prediction of where the gain comes from
+    - 'Checks quality by one average score, or by eyeballing a few answers'
+    - Reports one run at peak throughput, with no warm-up, no repeats and no latency target
+    - Compares a new result with the last one only, so small slips add up unseen
+    - Throws away results and searches everything again whenever anything changes
+commonMistakes:
+  - Expecting 8-bit weights to double throughput when, at the target batch, the weight read already hides under the matrix work
+  - Expecting 8-bit weights to speed up reading prompts when that work is bound by arithmetic, not memory
+  - Passing a candidate on its average agreement while one slice of the evaluation set has broken
+  - Benchmarking cold, on unpinned clocks, once, at peak throughput instead of at the latency target
+  - Calling a two-percent difference a regression without a noise band from repeats
+  - Keying results by model name and not by the hash of its weights, the recipe, the hardware and the runtime
+vocabulary: [memory-bound, compute-bound, weight-only quantisation, cache quantisation, calibration set, graph compilation, structured pruning, distillation, top-1 agreement, divergence of distributions, frozen evaluation set, evaluation slice, noise band, pinned clocks, latency target, content hash]

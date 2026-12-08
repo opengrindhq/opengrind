@@ -1,0 +1,238 @@
+schema: 1
+scale:
+  - "About {{services}} run as {{instances}}, serving {{peak_requests}} at peak, and each request makes {{reads_per_request}} of settings, so the fleet makes {{setting_reads}}."
+  - "Engineers make {{changes_per_day}} a day, about {{change_rate}}, so there are {{read_ratio}} for every change."
+  - "A namespace of {{keys_per_namespace}} at {{value_bytes}} each is {{namespace_bytes}}, and an instance reading {{namespaces_per_instance}} holds {{instance_bytes}}."
+  - "Every service's current settings are {{store_bytes}}, and a year of whole versions is {{history_year}}, {{history_copies}} across the store's {{store_replicas}}."
+  - "A shared namespace sent whole to every instance is {{full_push}}, while only the changed setting is {{delta_push}}."
+  - "At {{streams_per_node}} on a node, {{dist_nodes}} hold every stream with one spare. Asking every {{poll_s}} instead would be {{poll_rate}}."
+  - "Checkout has {{service_instances}} serving {{service_requests}}. A first wave of {{wave1_share}} is {{wave1_instances}}."
+  - "A bad change that takes {{detect_s}} to notice fails {{failed_all}} on every instance, or {{failed_wave}} on the first wave only. Going through {{waves}} of {{bake_min}} takes {{rollout_min}}."
+clarifications:
+  - question: How many services use it, and how many running copies?
+    answer: About {{services}}, which run as about {{instances}} in all. Some have two or three instances, some have hundreds.
+  - question: How often are settings read, and how often do they change?
+    answer: The fleet serves {{peak_requests}} at peak, and a request reads a handful of settings. Engineers make about {{changes_per_day}} a day.
+  - question: What kinds of settings are they?
+    answer: Timeouts, retry counts, pool sizes, limits, the addresses of other systems, and simple on and off switches.
+  - question: Are passwords and keys in scope?
+    answer: No. They live in a separate secrets store. A setting may name a secret, but never hold it.
+  - question: How fast must a change arrive?
+    answer: A normal change can take a while if that makes it safe. Undoing a bad change must take seconds, not minutes.
+  - question: What should a service do if the configuration service is down?
+    answer: Keep running on the settings it had. Nobody may be paged because the configuration service is down, though changes can wait until it is back.
+  - question: Do settings depend on each other?
+    answer: Some do. A connect timeout must stay below the request timeout, for example, and teams change related settings together.
+    figures: [swap:change]
+  - question: Can every setting change while a process runs?
+    answer: Most are read on every call. A few, like a thread pool's size, are only read when a process starts, and an address of another system has connections open to it.
+  - question: Who makes changes, and does anyone review them?
+    answer: Engineers on the owning team, from a console or a script. Production changes need a second person to approve them, and auditors want to know who changed what and when.
+  - question: Is there more than one environment or region?
+    answer: Staging and production are kept apart. Start with one region and say what you would change for several.
+approaches:
+  - id: file-in-package
+    name: A settings file deployed with the code
+    idea: Each service ships a file of settings inside its package and reads it at start.
+    keyInsight: It is simple and always readable, but a change becomes a deploy, and undoing one takes as long as a deploy.
+    commonMistakes:
+      - Treating a deploy as an acceptable way to change a timeout during an incident
+  - id: central-reads
+    name: A central store every request reads
+    idea: Settings live in one database, and services read it whenever they need a value.
+    keyInsight: Changes are instant, but the store must answer {{setting_reads}}, and its outage becomes every service's outage.
+    commonMistakes:
+      - Reading settings from the store on every request instead of from memory
+  - id: versions-stream-waves
+    name: Whole versions, a stream to every process, and waves
+    idea: Every change is a new version that is never edited, checked before it is saved, sent to a library in each process over a stream, built whole and swapped in, kept on disk, and released wave by wave with an automatic halt.
+    keyInsight: The read side never waits on anything, so it can't fail, and the change side is slow and careful on purpose, with an undo that is one message.
+    strong: true
+    commonMistakes:
+      - Applying a change key by key while requests read
+      - Treating a rollback as an ordinary change that waits through the waves
+wrongApproaches:
+  - id: read-the-store
+    idea: Read each setting from the store when the code needs it.
+    whyWrong: The store would take {{setting_reads}}, and when it is slow or down, every request of every service is slow or failing.
+    counterexample: The store is unreachable for two minutes at peak.
+    probe: The store is unreachable for two minutes at peak. What do checkout's requests do in that time?
+  - id: poll
+    idea: Every instance asks the store for changes every half minute.
+    whyWrong: The store gets {{poll_rate}}, nearly all of them for nothing, and an undo takes up to {{poll_s}} to reach the last instance.
+    counterexample: A bad timeout is out and someone undoes it.
+    probe: You undo a bad change. How long until the last instance stops using it?
+  - id: edit-in-place
+    idea: Keep one row per setting and overwrite it on every change.
+    whyWrong: The old value is gone, so an undo means someone remembering and retyping it, and nobody can say what changed or when.
+    counterexample: A change made this morning broke checkout, and the person who made it is asleep.
+    probe: This morning's change broke checkout. What were the values before it, and how do you get them back?
+    figures: [rollback:history]
+  - id: key-by-key
+    idea: When a change arrives, write each changed setting into the live map.
+    whyWrong: A request that reads between two writes sees half of the change, a pair of values no version ever held and no rule checked.
+    counterexample: Both timeouts go up together, and the connect timeout is written first.
+    probe: Two related timeouts change together. A request reads them in between the two writes. What does it see?
+    figures: [swap]
+  - id: all-at-once
+    idea: Send every change to every instance as soon as it is saved.
+    whyWrong: A valid but wrong value reaches all of checkout before anyone can react, which fails {{failed_all}}.
+    counterexample: A timeout that is fine in general is too short for today's slow payment provider.
+    probe: A timeout passes every rule and still breaks checkout. How many requests fail before someone reacts?
+  - id: defaults
+    idea: If a starting process can't reach the store, it starts on defaults written in its code.
+    whyWrong: The defaults drift from what production runs, so the process can point at the wrong system or have every switch off, and still look healthy.
+    counterexample: A new machine starts during a store outage.
+    probe: A new machine starts while the store is down. What settings does it serve with, and are they right?
+  - id: syntax-only
+    idea: Accept any change that parses.
+    whyWrong: A timeout of zero, or a connect timeout above the request timeout, parses fine and still takes a service down.
+    counterexample: Someone types a connect timeout above the request timeout.
+    probe: Someone sets the connect timeout above the request timeout. What catches it, and when?
+hints:
+  - level: 1
+    text: Before drawing the store, how often is a setting read, and how often does it change?
+    when: They put a store in the request path without comparing reads with changes.
+  - level: 2
+    text: The store is down and an instance restarts. Where does it get its settings?
+    when: They keep settings in memory but never say how a process starts.
+  - level: 3
+    text: Two related settings change together. What can a request that reads them see?
+    when: They deliver changes but never say how a process takes one in.
+  - level: 4
+    text: A value passes every rule and is still wrong for today's traffic. Where would you find out first?
+    when: They check values and then send them to every instance at once.
+  - level: 5
+    text: A change is bad and you want it gone. What is there to go back to?
+    when: They overwrite settings, or undo by typing the old value back in.
+deepDives:
+  - question: The store is down and checkout keeps restarting. How does every request still get its settings?
+    goodAnswer: Every read comes from the process's memory, so a running process never needs the store. Each agent keeps the last set it applied on disk, written whole with a hash. A starting process looks on disk first, then asks the distribution service, then uses a copy bundled with its deploy package if it is under an age limit, and refuses to start otherwise, because the running instances are still serving and starting on code defaults is worse. A version only becomes the last good one after it has served a few minutes, so a version that crashes the process isn't loaded again on restart. After the last wave there is nothing left to halt, so the agent also remembers a version that crashed it, won't apply it again until a newer one arrives, and reports this.
+    push: The store has been down for six hours. A brand new checkout machine comes up with nothing on disk, and the copy in its package is nine days old. What happens, and is that right?
+    figures: [startup, start, diagram:local]
+  - question: A change has to reach {{instances}} while they serve traffic. What is sent, and what does each process do with it?
+    goodAnswer: A stream to every agent, not polling, so an undo arrives in about a second. Only the changed settings are sent, {{delta_push}} instead of {{full_push}}, each message naming its base and new version with a hash of the whole new version. The agent copies its current set, applies the change, checks the hash and types and the service's own check, and replaces one pointer, so a request sees one whole version. A message whose base doesn't match is refused and the agent asks for the whole version. Reconnecting agents say what they hold, so a dead distribution node causes little traffic. Settings that need new connections or a restart are declared, and reported applied only when they are. A heartbeat carrying the version each agent should run, not the newest, since mid-rollout most agents should stay on the stable one, shows an agent that its stream is dead or behind, and agents report what they hold.
+    push: An agent's stream looks connected, but nothing arrives on it for an hour while two versions are released. How does anyone know, and what happens then?
+    figures: [swap, gap, failover, diagram:push]
+  - question: A change passes every rule and still breaks checkout. How do you keep that from reaching everyone?
+    goodAnswer: Checks types, ranges and rules between settings before saving, and refuses a save whose base isn't the newest. Releases in waves, the first {{wave1_share}}, about {{wave1_instances}} of checkout, then {{wave2_share}}, about {{wave2_instances}}, then all, picked zone by zone by hash. Compares the wave with the instances still on the old version at the same time, every few seconds through the watch, on errors, latency, crashes and refusals, and halts and sends the wave back on its own. Works out {{failed_wave}} against {{failed_all}}. Runs one rollout per namespace at a time, and gives small services, where the comparison is weak, a longer watch and hard signals. The controller holds no state, so a replacement resumes from the rollouts row, and every wave move is a conditional write on that row, so a stalled old controller can't move a wave its replacement halted; with no metrics it holds and alerts, and never promotes. A fault that shows only later, after the last wave, no wave can catch; metrics tagged by version and the history of changes point at it, and a revert undoes it.
+    push: Halfway through the second wave, the metrics store stops answering and the rollout controller restarts. What happens to the rollout?
+    figures: [rollout, halt, diagram:waves]
+  - question: A bad version must go. How do you undo it in seconds, and what if more changes came after it?
+    goodAnswer: Versions are whole and never edited, so during a rollout the undo points the wave back at the stable version, which ran everywhere minutes ago, with no waves. After a later change, a revert makes a new version from the newest with only the bad version's settings set back, checked by the rules, and refused if those settings changed again. During an incident it takes the emergency fast path, a second approver and every rule but no waves, so it lands in seconds; outside one it goes through a short first wave, since the fast path has no wave to catch a mistake in the revert. Going back to an old version is treated as a new change. Notes what config can't undo, such as data a switch already wrote. The store keeps a majority of five replicas across three zones, so a lost leader is replaced in seconds; for a longer outage an emergency tool tells the distribution service to send the stable version, and the audit log records it once the store is back.
+    push: In the middle of the incident, the store loses its leader and takes no writes for a minute. You need the undo now. What happens?
+    figures: [rollback, undo]
+followUps:
+  - question: Every wave looks fine, and an hour after the last one, at the evening peak, checkout's errors climb. What does your design do?
+    goodAnswer: No wave can catch a fault that shows only later. Metrics tagged by version and the history of changes point at the change, and a revert on the fast path undoes it in seconds.
+  - question: A new setting is read by code that isn't deployed everywhere yet, or a code rollback leaves the settings ahead of the code. What happens?
+    goodAnswer: Each setting's rule says which code version first reads it and gives a default in the library. Old code ignores settings it doesn't know, new code without the setting gets the default, and a setting is removed only once no running code asks for it, which agents report.
+  - question: What changes with several regions?
+    goodAnswer: A distribution service in each region, fed from one store or from a copy of it in each region. Regions become waves of their own, so a change reaches one region before the next, and settings that differ by region are layers over one namespace.
+  - question: How is this different from a feature switch that turns something on for some users?
+    goodAnswer: A simple switch can ride the same path. Turning a feature on for some users, keeping each user in one group and measuring the result is an experiment system's job, which may read its rules from here.
+  - question: What breaks first as it grows?
+    goodAnswer: Distribution nodes as streams grow, rollouts queuing behind each other in a busy namespace, the comparison for services with few instances, and agents drifting onto old settings. For each, how they would see it and what they would do.
+  - question: How do you keep auditors happy?
+    goodAnswer: Every save, approval, wave, halt and undo is a row in an audit log that is never edited, versions are never changed, and production changes need a second person.
+  - question: A team wants a setting to change by itself every night. Is that a configuration change?
+    goodAnswer: It can be, if the job proposes a new version through the same API and the same waves. It must not write to the store directly, and its changes are audited like a person's.
+rubric:
+  - dimension: requirements
+    strong: Asks how often settings are read and changed, what a service does when this system is down, how fast an undo must be, and which settings can change while a process runs. Leaves out secrets and experiments.
+    weak: Treats it as a key-value store, and never asks what happens when it is down.
+  - dimension: estimation
+    strong: Compares {{setting_reads}} with {{change_rate}} and concludes reads must stay in memory. Sizes what a process holds and what a change sends, and uses the first wave's size to show what a bad change costs.
+    weak: Sizes only the store, or works out numbers and never uses them to choose anything.
+  - dimension: architecture
+    strong: A change API, a replicated store of versions, a rollout controller, a distribution service with a stream to each process, and an agent library with memory and a disk copy. Can walk a change and a start through every part.
+    weak: A database and services that call it, with no path for pushing changes and no copy in the process.
+  - dimension: deepDive
+    strong: Explains how a process starts with the store down, why a change is built whole and swapped in, how an agent catches up after a gap, how waves are compared and halted, and how an undo works during and after a rollout.
+    weak: Says cache it locally and stage it, with no mechanism, and stops at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as {{rollout_min}} for a normal change, a process refusing to start in a long outage, or {{history_year}} of history. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads, separates the read side from the change side early, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - canary
+  - atomic swap
+  - compare-and-set
+  - health gate
+  - delta
+safeWords:
+  - for: canary
+    say: the few instances that get a change first
+  - for: atomic swap
+    say: how a process takes in a new set at once
+  - for: compare-and-set
+    say: a save that checks nothing changed since
+  - for: health gate
+    say: the check before a change goes wider
+  - for: delta
+    say: what is sent when a setting changes
+interviewerNotes: >-
+  The trap here is building a fast store and having services read it. Let them sketch, then ask what happens to checkout's requests when the store is down; strong candidates already keep settings in each process. The round then has two halves. On the read side, push on a process starting with the store down, and on two related settings changing while requests read them. On the change side, push on a value that is valid and still wrong, which only staged release catches, and on undoing a change after a later one. Good candidates separate saving a change from releasing it without being asked. The numbers are theirs to work out, so don't do the arithmetic for them; the scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A setting is read millions of times for every time it changes, so reading and changing are two different systems. Reading must be as dull as reading a variable, from the process's own memory, with a copy on disk for a restart, so no outage anywhere can stop it. Changing must be careful, because a setting is live code: each change is a new version that is never edited, it goes to a few instances first, and it is compared with the rest before it goes wider. Because every version is kept whole, undoing a change is pointing back at one that already ran.
+  prerequisites:
+    - What a timeout and a connection pool are
+    - That a process can hold data in memory and on its local disk
+    - That a replicated database confirms a write once a majority holds it
+    - That a long-lived connection can push messages to a client
+  analogies:
+    - A restaurant's printed menu. Each table reads its own copy, so the kitchen's office being closed doesn't stop anyone ordering. A new menu is tried at a few tables first, and the old one is kept in a drawer in case the new one confuses everyone.
+    - A signed contract with numbered amendments. Nobody edits an old page; each change is a new amendment, and going back means pointing at an earlier one.
+  lesson:
+    - ask: A checkout request needs its connect timeout. Where does it read it, and what must still work when the rest of this system is down?
+      goal: Follows the read from the service code to the agent inside the same process, says it comes from memory with no network call, and asks how often settings are read and changed and what a service does when this system is down.
+      figures: [diagram:start]
+    - ask: Settings are read on nearly every request. How many reads are there for each change, and what does that mean for any store?
+      goal: Works out {{setting_reads}} against {{change_rate}} and says reads must stay in each process's memory, never go to a store.
+      figures: [diagram:start]
+    - ask: An engineer changes a timeout. Where does the change go, and what does the store keep?
+      goal: Puts a change API in front of a store that keeps each change as a new numbered version, never edited, with the version it was made from, who saved it and a fingerprint of its values.
+      figures: [diagram:store]
+    - ask: How big are the settings, and what does keeping every version cost?
+      goal: Says an instance holds {{instance_bytes}}, every current setting is {{store_bytes}}, and a year of whole versions is {{history_year}}, cheap for an undo that is one message.
+      figures: [diagram:store, sizes:kept]
+    - ask: What stops a change that is wrong on its face?
+      goal: Checks each setting's type and range and the rules between settings before saving, and says what no rule can catch.
+      figures: [diagram:rules, schema:rules]
+    - ask: The store is on one side and thousands of processes on the other. How does a change reach a process?
+      goal: Puts a distribution service between them that holds one stream to every agent, and rejects reading the store per request and asking every half minute, since an undo must arrive in seconds.
+      figures: [diagram:push]
+    - ask: What does it cost to send one change to every instance, and to reconnect a node's streams?
+      goal: Works out {{delta_push}} for only what changed against {{full_push}} sent whole, and {{reconnect_full}} if a node's streams all reload, and says every message names the version it starts from.
+      figures: [diagram:push, sizes:sent]
+    - ask: Walk one change from the engineer to the store. Two engineers save at once; what stops one undoing the other?
+      goal: Saves only if the version the engineer started from is still the newest, so the second save is refused and redone on top, and keeps saving apart from releasing.
+      figures: [diagram:store, change:save]
+    - ask: The store and the distribution service are down, and an instance restarts. What does it run on?
+      goal: Starts from the last good file on disk, then the distribution service, then a bundled copy under an age limit, refuses to start otherwise, says why code defaults are worse, and why a version counts as last good only after it has served a few minutes.
+      figures: [diagram:local, start, startup, crash]
+    - ask: Two related timeouts change while requests read them. What can a request see?
+      goal: Finds the mixed pair, builds a whole new set and swaps one pointer so each request sees one checked version, and names settings that need new connections or a restart.
+      figures: [diagram:start, swap, change:apply]
+    - ask: An agent's stream drops for an hour, or its distribution node dies. How does it catch up, and what if a message is missing?
+      goal: Notices the silence by the heartbeat, reconnects after a random wait saying what it holds, gets one message or the whole version, refuses a message whose base doesn't match, and checks the hash.
+      figures: [diagram:push, gap, failover]
+    - ask: A timeout passes every rule and still breaks checkout under live traffic. How do you limit the damage?
+      goal: Releases in waves, compares each wave with the instances not yet changed at the same moment, halts and sends the wave back on its own with one write that only lands if the rollout is still where it was read, and works out {{failed_wave}} against {{failed_all}}.
+      figures: [diagram:waves, change:release, rollout, halt, schema:rollouts]
+    - ask: A bad version must go. How, during a rollout and after a later change?
+      goal: Points the wave back at the stable version with no waves during a rollout, since it ran everywhere minutes ago, makes a revert version from the newest after a later change so that change survives, and says when the revert may skip the waves.
+      figures: [diagram:waves, rollback, undo]
+    - ask: What breaks first as this grows?
+      goal: Names two of distribution nodes, queued rollouts, weak comparisons for small services and old settings in the fleet, with how they would see each.
+      figures: [diagram:push]
+  practiceVariants:
+    - change: Settings must differ by region, and a change must reach one region before the next.
+      teaches: Layers over one namespace, and regions as waves of their own.
+    - change: Some settings are switches that turn a feature on for a share of users.
+      teaches: Where a setting ends and an experiment begins, and keeping each user in one group.
+    - change: A thousand small services with two instances each.
+      teaches: Why comparing a wave with the rest fails for tiny services, and what to watch instead.

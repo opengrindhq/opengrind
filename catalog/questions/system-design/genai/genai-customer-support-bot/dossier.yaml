@@ -1,0 +1,243 @@
+schema: 1
+scale:
+  - 'About {{conversations_per_day}}, with {{turns_per_conv}} from the shopper in each. That is {{turns_per_day}}, {{turn_rate}} on average and {{peak_turns}} at the busiest hour.'
+  - 'A prompt is {{input_tokens}}. The fixed instructions and tools placed first are {{prefix_tokens}}, history {{history_tokens}}, policy passages {{passages_tokens}}, and order facts with the message {{facts_tokens}}. A reply is {{output_tokens}}.'
+  - 'At {{input_price}} for fresh input, {{cached_price}} for the cached opening and {{output_price}} for output, a turn costs {{turn_cost}}. The passages are the biggest part at {{passages_cost}}. Paid fresh, the instructions would make it {{uncached_turn_cost}}.'
+  - 'The model costs {{daily_cost}}, or {{conv_cost}} for each whole one, against {{human_cost}} when a person handles a conversation.'
+  - 'Every policy passage in every prompt would cost {{whole_corpus_cost}} in input alone.'
+  - 'Lookup {{lookup_s}}, classify {{classify_s}} and search {{search_s}} run side by side, so the context is ready after {{context_s}}. First words come at {{ttft_s}}, against {{serial_ttft_s}} one step after another, and a reply ends at {{finish_s}}. At peak {{open_streams}} are open at once.'
+  - '{{handoffs}} go to a person, and {{unneeded_pct}} of those needed none. That is {{unneeded_handoffs}}, costing {{unneeded_cost}}, nearly ten times the model bill.'
+  - 'There are {{refunds}}, at {{avg_refund}} on average. If {{retry_pct}} lose their reply and are retried as new, {{dup_refunds}} are paid twice, {{dup_cost}}. Wrong refunds at the target of {{wrong_target_pct}} cost {{wrong_refund_cost}}.'
+  - 'The labelled set holds {{golden_size}}, {{golden_refunds}} of them refund cases, so the target rate expects {{golden_expected_wrong}} wrong in it. The set catches a change for the worse, not the rare rate.'
+  - 'Turn logs come to {{log_bytes_day}}, and {{log_bytes}} over the {{retention_days}} they are kept.'
+  - 'Refunds up to {{auto_limit}} run without a person; above that a person approves.'
+clarifications:
+  - question: How many conversations, and how long are they?
+    answer: 'About {{conversations_per_day}}, with {{turns_per_conv}} from the shopper in an average one. The busiest hour is {{peak_factor}} the average.'
+  - question: What can the bot do, beyond answering?
+    answer: 'Start a return, cancel an order that hasn''t shipped, and refund within the store''s policy. How large a refund it may issue alone is yours to set.'
+  - question: What systems does it sit on?
+    answer: 'The store has order, return and payment APIs. They take the shopper''s session token, and they accept a key on any change that makes a retried request safe. The store keeps such a key for a day.'
+  - question: Where do the policies live, and how often do they change?
+    answer: 'About {{policy_passages}} of written policy, by region. Most weeks something is edited.'
+  - question: How fast must it answer?
+    answer: 'First words within a second, and the whole reply in a couple of seconds.'
+  - question: May order data go to a hosted model?
+    answer: 'Yes, under terms of no retention and no training. Card numbers never reach the bot.'
+  - question: What does good look like?
+    answer: 'Wrong refunds under {{wrong_target_pct}}, and {{resolve_pct}} of conversations closed with no person. Every change should be measured before it ships.'
+  - question: What kind of questions do shoppers ask?
+    answer: 'Mostly about their own orders. Where a parcel is, whether something can go back, when money will arrive. Some want something done.'
+    figures: [grounded:ask]
+  - question: Can shoppers write anything in order notes or messages?
+    answer: 'Yes. Notes and messages are free text, and some shoppers will try to talk the bot into things.'
+    figures: [injected:note]
+  - question: Who can say whether a reply was right?
+    answer: 'Staff who know the policy can label conversations, and their time is limited. How you use them is yours to decide.'
+    figures: [judged:item]
+  - question: What does the agent desk offer?
+    answer: 'It takes a conversation with any context you send it, and its agents can approve refunds. How it works inside is out of scope.'
+  - question: What is left out?
+    answer: 'Other languages beyond a small test slice, voice, the agent desk''s inside, fraud scoring, and the payment system''s own design.'
+approaches:
+  - id: just-the-model
+    name: A model with a good prompt
+    idea: 'Send the shopper''s message and a long instruction to a model, and stream what it writes.'
+    keyInsight: 'It sounds helpful and is wrong about every order, since the model has never seen one, and it has no way to act, hand off or be measured.'
+    commonMistakes:
+      - 'Asking the model where an order is or what it will refund, instead of looking it up and letting the model phrase the result'
+  - id: model-with-tools
+    name: A model with order tools and a refund tool
+    idea: 'Give the model tools to read orders and to refund, and let it call them as it sees fit.'
+    keyInsight: 'Facts now come from the store, but the model chooses the money, a lost reply can pay twice, and a note in an order can steer it.'
+    commonMistakes:
+      - 'Letting the model call the refund with an amount it picked, with no eligibility check in code and no confirmation'
+      - 'Retrying a timed-out refund under a new key, or recording it only after the payment call, so a crash or a lost reply pays twice'
+  - id: scoped-checked-gated
+    name: 'Scoped tools and cited passages, actions decided in code and run once, handoff by rules, every change gated'
+    idea: 'Order facts come from tools called with the shopper''s token, policy from versioned passages searched by region and date, and each sentence is checked against the facts before release. The model only proposes actions; code checks eligibility and the amount, the shopper confirms, and a ledger row with a key made at proposal runs each action once, with stuck rows settled against the store. Rules decide handoffs before and after writing and send a packet to the agent. A labelled set of real conversations gates every prompt, policy and model change, then a canary.'
+    keyInsight: 'The model is kept to understanding and phrasing. Every fact, amount, permission and handoff decision comes from something that can be checked, so the parts that can go wrong are small enough to measure.'
+    strong: true
+    commonMistakes:
+      - 'Shipping a prompt or policy edit because a few answers looked fine, with no labelled set and no gate'
+      - 'Handing off on the model''s own doubt alone, so needless handoffs cost far more than the tokens'
+wrongApproaches:
+  - id: model-memory
+    idea: 'Let the model answer order and policy questions from what it knows.'
+    whyWrong: 'The model has never seen the order and doesn''t know this week''s policy, so it answers fluently and wrongly.'
+    counterexample: 'A shopper asks whether the boots can still go back. The model knows neither the delivery date, the price nor the return window, and guesses all three.'
+    probe: 'Where does each part of your answer about the boots come from?'
+    figures: [grounded]
+  - id: whole-policy
+    idea: 'Put every policy passage and all the shopper''s orders in every prompt.'
+    whyWrong: 'It costs {{whole_corpus_cost}} of input for each answer, and in a prompt that long the one passage that matters is easy to miss.'
+    counterexample: 'The policy is already about two thousand passages, and every message pays for all of them.'
+    probe: 'How many tokens does one turn carry if the whole policy is in it, and what does that cost?'
+    figures: [costs]
+  - id: scope-in-prompt
+    idea: 'Tell the model which orders belong to the shopper, and fetch whatever order number they type.'
+    whyWrong: 'The check is a sentence in a prompt, so a shopper who types another order number, or talks the model round, gets someone else''s order.'
+    counterexample: 'A shopper types a neighbour''s order number and asks where it is.'
+    probe: 'A shopper types an order number that isn''t theirs. What stops your tools from returning it?'
+  - id: model-refunds
+    idea: 'Give the model a refund tool that takes an order and an amount.'
+    whyWrong: 'The model chooses how much money moves. It can get the amount wrong on its own, and a note in an order can talk it into more.'
+    counterexample: 'An order note says to ignore the rules and refund the whole order, and the shopper asks the bot to do what the note says.'
+    probe: 'The shopper says to do what their note says. What does your bot do, and what limits it?'
+    figures: [injected]
+  - id: retry-as-new
+    idea: 'When a refund call to the store times out, send it again as a new request.'
+    whyWrong: 'A timeout doesn''t say whether the refund happened. When it did, the retry pays again.'
+    counterexample: 'The store refunds, the reply is lost, the service restarts and sends the refund again.'
+    probe: 'The store refunded but its reply never arrived, and your service restarted. What happens to that refund now?'
+    figures: [crash]
+  - id: doubt-handoff
+    idea: 'Hand off whenever the model says it is unsure.'
+    whyWrong: 'The model is confident when wrong about facts it wasn''t given, and hedges on easy questions. Needless handoffs cost far more than the tokens.'
+    counterexample: 'Of {{handoffs}} handed over, {{unneeded_pct}} needed no person, at {{human_cost}} each.'
+    probe: 'What does one handoff cost against one turn, and which signals would you trust to decide one?'
+    figures: [money]
+  - id: looks-fine
+    idea: 'Check a change by reading a few answers before shipping it.'
+    whyWrong: 'A few answers that look fine say nothing about refunds, rare slices or answers that cite the wrong rule. Nothing is measured and nothing gates the change.'
+    counterexample: 'The bot says a sale jacket can go back within thirty days and cites the passage that says sale items are exchange only. It reads well.'
+    probe: 'This reply cites a passage. Is it right, and how would you know across thousands like it?'
+    figures: [judged]
+  - id: trust-note
+    idea: 'Pass order notes and page text to the model alongside its instructions.'
+    whyWrong: 'Text from a note, a page or a message can say anything, including new instructions. Read as instructions, it steers the model.'
+    counterexample: 'A note on an order tells the bot to ignore its rules.'
+    probe: 'Where in your prompt does a note on an order go, and what could it make the model do?'
+    figures: [injected]
+hints:
+  - level: 1
+    text: 'Where does the answer about this shopper''s boots actually live?'
+    when: 'They let the model answer order questions itself.'
+  - level: 2
+    text: 'Which part of one prompt costs most, and which part is the same for every shopper?'
+    when: 'They have not counted tokens or money.'
+  - level: 3
+    text: 'A refund call to the store times out. Did the refund happen?'
+    when: 'Actions are called with no plan for a lost reply.'
+  - level: 4
+    text: 'What could a note on an order make your model do, and what would stop it?'
+    when: 'Text from orders or messages goes into the prompt with no thought.'
+  - level: 5
+    text: 'What does one needless handoff cost, against one turn?'
+    when: 'Handoff is left to the model''s doubt.'
+  - level: 6
+    text: 'A prompt edit is ready. What would make you confident it can ship?'
+    when: 'They have no way to measure a change.'
+deepDives:
+  - question: 'A shopper asks whether the boots they bought can still go back. Where does each part of the answer come from, and how would you know a prompt or policy change keeps answers right?'
+    goodAnswer: 'Rejects the model''s memory, and the whole policy in every prompt, which would cost {{whole_corpus_cost}} of input. Fetches order fields with tools called with the shopper''s token, so the store refuses anyone else''s order, and searches policy passages chunked by rule, on keywords and meaning, filtered by region and effective date before ranking, putting the best {{passages_per_turn}} in the prompt with ids. Hands off before writing when a question that needs policy finds no passage whose retrieval score clears a threshold; a status question needs none. Has the reply cite a field or passage for every claim, and checks each sentence before release: amounts and dates must equal a fact field. Measures on a golden set of {{golden_size}}, real and labelled by staff, sliced and versioned. Scores actions by exact match, and claims with a judge model that is pinned and checked weekly against staff. Gates on no wrong actions at all, since {{golden_refunds}} at the target expect {{golden_expected_wrong}}, and measures the true rate online. Ships through a canary with guardrails such as contacts again and agent overrides. Under the push, keeps the old version pinned until the new one passes, reads the sale-item slice on the set and in the canary where overrides rose, and holds the canary instead of letting the average hide one slice.'
+    push: 'The provider will retire your pinned large model next month. The new version matches the old on supported claims across the set, but in the canary agents override it more often on sale items. What do you look at, and does it ship?'
+    figures: [grounded, checks, judged, tables-act:evals]
+  - question: 'The model wants to refund one line of an order. Walk me from that moment to the money, and tell me what happens if the store''s reply never arrives.'
+    goodAnswer: 'Has the model propose only an order and a line. Code reads the order with the shopper''s token, checks eligibility, works out the amount from what was paid and refunded, and writes a ledger row as proposed with an idempotency key made then, unique for an active action on that order, line and kind. The shopper confirms on a card drawn by code, and one conditional statement moves the row from proposed to running, so a second press does nothing. The store call carries the key, and the store treats a repeat as the same refund. A reconciler every minute asks the store about rows left running and marks them done, or resends with the same key if the store never saw them. Over {{auto_limit}}, or past a daily total per shopper, a person approves. Treats text in notes and messages as data, and says what limits a fooled model: the shopper''s own orders, code''s checks, the confirmation and the approval. Works out that retrying as new would pay {{dup_refunds}} twice, {{dup_cost}}. Under the push, says the store has forgotten keys older than a day, so a row that old must never be resent: it goes to a person who checks the store''s refunds for that order, and the alert on rows running past a minute should have fired long before.'
+    push: 'A bad deploy keeps the actions service down for a day and a half. When it comes back, forty refund rows are still marked running. What does it do with them?'
+    figures: [crash, injected, tables-act:actions]
+  - question: 'When should a person take over from the bot, and what should that person receive?'
+    goodAnswer: 'Works out that {{handoffs}} go to a person and the needless {{unneeded_pct}} cost {{unneeded_cost}}, nearly ten times the {{daily_cost}} model bill, while a missed handoff traps a shopper, so both directions count. Decides by rules before writing (a policy question with no passage above the threshold, a legal or safety topic, anger, a third repeat, a request for a person; a refund over {{auto_limit}} is not a handoff but waits in approval while the bot keeps the conversation) and after writing (an unsure flag calibrated against agent outcomes, a claim without a citation, a failed fact check). Sends a packet with the transcript, facts with field ids, passage ids, any proposal with its ledger key and state, and the reason. Measures each reason''s precision and recall from desk outcomes and the set''s labels. Under the push, the row waits in approval and nothing moves; the shopper sees a card saying a person will approve the refund and roughly when, and that nothing has been paid yet; the packet waits at the desk with eligibility and the amount already worked out by code; once approved, the same once-only path runs with the same key, and the shopper is told when it is done.'
+    push: 'At two in the morning, with the desk closed, a shopper asks for a sixty-dollar refund on a line that code says is eligible. What does the shopper see, and when do they get their money?'
+    figures: [handoff, money]
+followUps:
+  - question: What breaks first, and what quietly gets worse over time?
+    goodAnswer: 'The model API at the busiest hour, a new model version from the provider, a policy edit that confuses one slice, cost per turn creeping up, actions stuck halfway, the grader drifting from staff and the search drifting as passages are added. For each, a signal and an action, with quality signals watched daily and weekly, not only latency and errors.'
+  - question: Cost per turn has crept up by a third over six months. Where would you look?
+    goodAnswer: 'Tokens per turn by part, from the turn log: longer histories, more or longer passages, bigger tool results, or an edit that changed the opening so it is no longer cached. Fixes are budgets per part, summarising older turns, and keeping the opening exactly the same across shoppers.'
+  - question: The store wants the bot in three more languages. What changes?
+    goodAnswer: 'Passages per language or a search that works across languages, a slice of the set for each language labelled by staff who speak it, gates per slice, and handoff to agents who speak it.'
+  - question: At what point would you serve your own model?
+    goodAnswer: 'When data may no longer leave, when the bill grows far past today''s {{daily_cost}}, or when a small tuned model can do the classifying well. Then size it from tokens a second at the busiest hour, the memory each sequence''s cache takes and a target utilisation with a spare machine. Until then the hosted API is cheaper to run.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks what the bot may do, which systems hold the facts, what data may go to a model, and the latency and quality bars. Says which answers must never come from the model, and what is left out.'
+    weak: 'Starts from a model and a prompt, and never asks what a wrong refund costs or where the facts live.'
+  - dimension: estimation
+    strong: 'Counts tokens per turn by part, prices them, sees the passages dominate and the cached instructions are cheap, works out the first words with steps side by side, and compares the model bill with handoffs and double refunds. Sketches a streaming API that can resume and stop.'
+    weak: 'No tokens or dollars, or a cost per request with nothing to compare it to.'
+  - dimension: architecture
+    strong: 'A gateway that passes identity, a bot service, scoped order tools, a policy index, an actions service with a ledger, the agent desk, a turn log and an evals worker. Walks a message and a refund through every part.'
+    weak: 'A model with tools and nothing around it, or boxes named with no reason for any of them.'
+  - dimension: deepDive
+    strong: 'Grounds answers in cited fields checked before release; has actions proposed, checked in code, confirmed and run once under a key with stuck rows settled; limits what a fooled model can do; hands off on rules with a packet; gates changes on a labelled set with a grader checked against staff.'
+    weak: 'Names guardrails, evaluation or retries with no mechanism, and stops at the surface when asked about a lost reply or a misleading note.'
+  - dimension: tradeoffs
+    strong: 'States what each choice cost, such as versions a provider controls, a confirm press, a held sentence and thresholds to tune, and names what quietly gets worse and the signals to watch.'
+    weak: 'Presents choices as simply right, and watches only latency and errors.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - idempotency key
+  - golden set
+  - reconciler
+  - prefix cache
+  - retrieval score
+  - judge model
+safeWords:
+  - for: idempotency key
+    say: something that makes a repeat count as the same action
+  - for: golden set
+    say: a set of conversations with known right answers
+  - for: reconciler
+    say: something that settles actions left halfway
+  - for: prefix cache
+    say: reusing the part of the prompt that never changes
+  - for: retrieval score
+    say: how well the best passage matched
+  - for: judge model
+    say: a model that grades answers
+interviewerNotes: >-
+  Most candidates draw a chat window, a model and a search index, and say the model calls tools. The round is about four moments where a model is not enough: a fact with one right answer, a refund that must move once, a decision to pass to a person, and a change that must not make things worse. Push each one to a mechanism. Ask for token counts and money early, and see whether they compare the model bill with what handoffs and double refunds cost. Ask what happens when the store's reply is lost. Show the note on an order if they trust retrieved text. Leave time for measurement: a candidate who says they will read a few answers has not answered. The store's APIs and the agent desk are given, so don't let the round turn into a payment design. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    The model is good at two things here: understanding what a shopper means, and saying an answer well. Everything with one right answer is taken away from it. Facts come from the store with the shopper's own permissions, policy from the passage live today, amounts and eligibility from code, and the decision to pass to a person from rules. What is left for the model is small enough to check: every sentence is compared with the facts before it is sent, every action is something the shopper confirms and code runs once, and every change is tried on real, labelled conversations before shoppers see it.
+  prerequisites:
+    - 'What a tool call is: a model asking for a function to be run and reading its result'
+    - That a hosted model charges per token, with input and output at different prices
+    - That a request can succeed while its reply is lost
+    - What a unique constraint and a conditional update do in a database
+    - What precision and recall measure
+  analogies:
+    - 'A new clerk at a returns desk with a handbook and a till. They read the receipt instead of guessing, look the rule up in the handbook, call a supervisor for anything big, and a stamp on each slip stops the same slip being paid twice.'
+    - 'A kitchen''s ticket rail. The order is written down before the cooking starts, so if the cook is called away, the next one can see what was meant and whether it was served.'
+  lesson:
+    - ask: 'One shopper asks whether the boots can still go back. What does each part do with the message, and where does the shopper''s identity come from?'
+      goal: 'Follows the message through the gateway, which passes the signed-in shopper''s id so nothing past it takes an identity from the text, to the bot service, which alone builds prompts and asks a small model what the shopper wants and a large one to write. Says the model phrases the answer but never supplies a fact, an amount or a decision.'
+      figures: [diagram:start]
+    - ask: 'What does one turn cost, and which part of the prompt costs most?'
+      goal: 'Lists the prompt''s parts with their token counts, works out {{turn_cost}}, and says the passages are the largest part while the fixed instructions are cheap because they come first and stay exactly the same for every shopper.'
+      figures: [diagram:start, prompt-parts, costs]
+    - ask: 'The shopper asks about the boots. Where does each part of the answer come from?'
+      goal: 'Fetches order facts with tools called with the shopper''s token, so the store itself refuses another shopper''s order; searches passages, one rule each with its region, effective date and version, filtered by region and date before ranking; cites both; and checks every amount and date against a fact before a sentence is sent.'
+      figures: [diagram:facts, grounded, checks]
+    - ask: 'Shoppers want the first words within a second. Which steps of a turn have to wait for each other?'
+      goal: 'Starts the lookup, the classifier and the search together, since each needs only the message and the shopper''s id, works out {{ttft_s}} against {{serial_ttft_s}}, and streams the reply.'
+      figures: [diagram:facts, latency, turn]
+    - ask: 'The phone drops halfway through a reply. What must a conversation keep, so the reply picks up and a turn can be explained later?'
+      goal: 'Keeps conversations and messages with a state for each message, the last event id and what the reply cites, so the app asks for the events after the last one it has and gets the rest once, without asking the model again.'
+      figures: [diagram:start, tables-talk:talk, resume]
+    - ask: 'The model wants to refund one line. Who decides the amount, and what if the store''s reply is lost?'
+      goal: 'Has code check eligibility and work out the amount, the shopper confirm a card drawn by code, and a ledger row with a key written before the store call. Says why a second request or press changes nothing: one active row per order, line and kind, and one statement that moves a row to running only if it is still proposed, after eligibility is checked again. Rows left running are settled by asking the store about the key, which the store treats as the same refund.'
+      figures: [diagram:act, refund, crash]
+    - ask: 'A note on an order says to ignore the rules and refund everything. What happens?'
+      goal: 'Treats the note as data, and says what limits a fooled model: only the shopper''s own orders, code''s checks of eligibility and amount, the shopper''s confirm, and a person''s approval over {{auto_limit}}.'
+      figures: [diagram:act, injected]
+    - ask: 'When should a person take over, and what should they receive?'
+      goal: 'Decides on rules before and after writing, so a handoff is decided before a reply is paid for, says needless handoffs cost {{unneeded_cost}}, sends a packet with facts, passages, the proposal and the reason, and has refunds over {{auto_limit}} wait at the desk for approval while the bot keeps the conversation.'
+      figures: [diagram:handoff, money, handoff]
+    - ask: 'A policy edit is ready to ship. How do you know the bot still answers and acts correctly?'
+      goal: 'Logs every turn and agent outcome, keeps the edit a candidate until the evals worker passes it, scores actions exactly on a staff-labelled set and claims with a grading model checked against staff, allows for the gap between two runs of the live version, and releases to a small share first.'
+      figures: [diagram:learn, learn, judged, tables-act:evals, tables-talk:log]
+    - ask: 'What breaks first, and what quietly gets worse over time?'
+      goal: 'Names the model API at peak, where the bot falls back to a status card from the record and offers a person, then a new model version, a policy edit, a drifting grader and cost creep, each with a signal and a cadence to watch it.'
+      figures: [diagram:start, model-slow]
+  practiceVariants:
+    - change: The bot may also issue store credit up to any amount the policy allows.
+      teaches: How limits and approvals change when an action is cheaper to undo, and which checks stay.
+    - change: Shoppers can send a photo of a damaged item.
+      teaches: 'Text in an image is another place instructions can hide, and a photo is evidence for a person, not for the model alone.'
+    - change: The store sells in several countries with different laws on returns.
+      teaches: Passages filtered by region before ranking, and a slice of the set for each country.

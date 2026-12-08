@@ -1,0 +1,436 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+given:
+  paste_id: willow-slate
+  content_kind: text/plain
+  status_created: "201"
+  status_found: "200"
+  status_missing: "404"
+  status_gone: "410"
+  expires_at: "2026-11-17 11:40"
+  request_key: fern-ember
+  object_name: "pastes/willow-slate"
+  body_hash: "b4ae…1d"
+  active: active
+  deleted: deleted
+  creating: creating
+  complete: complete
+  before_expiry: "2026-11-17 11:39:59"
+  at_expiry: "2026-11-17 11:40:00"
+  cleanup_at: "2026-11-17 12:05:00"
+  cache_hits: ["99.9%", "0.1%"]
+  status_deleted: "204"
+  status_unavailable: "503"
+  cold_paste_id: moss-harbor
+
+figures:
+- id: load
+  form: chart
+  title: Paste creates and opens, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Creates each second, value: '{{average_writes}}', tone: accent}
+      - {label: Creates each second at peak, value: '{{peak_writes}}'}
+      - {label: Opens each second, value: '{{average_reads}}'}
+      - {label: Opens each second at peak, value: '{{peak_reads}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What a paste service keeps
+  caption: The authority record, immutable bytes and a replay-safe create record
+  reveal:
+  - {id: metadata, role: answer, label: the record that decides visibility}
+  - {id: bytes, role: answer, label: immutable stored text}
+  - {id: retries, role: answer, label: a record for retried creates}
+  network:
+    style: tables
+    nodes:
+    - id: paste-metadata
+      label: paste_metadata
+      note: Read by identifier. Its state and expiry decide whether bytes may be returned.
+      compartments:
+      - title: columns
+        lines:
+        - {text: paste_id, sub: text, badge: pk, note: A conditional creating row claims this identifier before bytes are written.}
+        - {text: object_name, sub: text, note: The private location of immutable bytes.}
+        - {text: state, sub: text, note: 'Creating, active or deleted. Creating is not readable; deleted answers {{given.status_gone}}.'}
+        - {text: expires_at, sub: time, note: 'After this instant, reads answer {{given.status_gone}}.'}
+        - {text: version, sub: integer, note: Guards deletion and expiry transitions.}
+        - {text: content_kind, sub: text, note: The safe response type.}
+      - title: example rows
+        columns: [paste_id, object_name, state, expires_at, content_kind]
+        lines:
+        - cells: ['{{given.paste_id}}', '{{given.object_name}}', '{{given.active}}', '{{given.expires_at}}', '{{given.content_kind}}']
+    - id: paste-bytes
+      label: paste_bytes
+      note: Stored under an object name that clients never dereference directly. Written once, then read many times.
+      reveal: bytes
+      compartments:
+      - title: columns
+        lines:
+        - {text: object_name, sub: text, badge: pk, note: The blob location from paste_metadata.}
+        - {text: body, sub: bytes, note: The submitted text after size and encoding checks.}
+        - {text: body_hash, sub: bytes, note: Lets a retry prove it is the same submission.}
+      - title: example rows
+        columns: [object_name, body_hash]
+        lines:
+        - cells: ['{{given.object_name}}', '{{given.body_hash}}']
+    - id: create-keys
+      label: create_keys
+      note: Kept only long enough to make a client retry return its original link.
+      reveal: retries
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_key, sub: text, badge: pk, note: A client-supplied key for one create attempt.}
+        - {text: paste_id, sub: text, note: Names the creating metadata row that holds this request's result.}
+        - {text: body_hash, sub: bytes, note: A different body with this key is refused.}
+        - {text: state, sub: text, note: Creating reserves one result; complete makes a retry return it.}
+      - title: example rows
+        columns: [request_key, paste_id, body_hash, state]
+        lines:
+        - cells: ['{{given.request_key}}', '{{given.paste_id}}', '{{given.body_hash}}', '{{given.complete}}']
+
+- id: diagram
+  form: network
+  title: The whole paste service
+  reveal:
+  - {id: start, role: setup, label: one new paste from browser to stores}
+  - {id: data, role: answer, label: what the record keeps}
+  - {id: reads, role: answer, label: opening a paste through nearby copies}
+  - {id: retries, role: answer, label: a record for repeated creates}
+  - {id: expiry, role: answer, label: deleting and the deadline}
+  - {id: protection, role: answer, label: limits before costly work}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Browser, kind: client, note: makes and opens pastes}
+    - id: gateway
+      label: Request gateway
+      kind: edge
+      note: turns bad requests away
+      hover: 'Checks request size, rate limits and safe headers before any storage work'
+      compartments:
+      - title: what it checks
+        lines:
+        - {text: body no bigger than the cap, reveal: protection}
+        - {text: creates per sender, reveal: protection}
+    - {id: edge, label: Edge, kind: edge, note: copies near readers, hover: 'Holds only public read responses, never past their expiry.', reveal: reads}
+    - {id: shield, label: Regional shield, kind: edge, note: one copy for a region, hover: 'Gathers misses from several edge locations so the read service sees one.', reveal: reads}
+    - {id: writer, label: Create service, kind: service, lane: write, note: saves new pastes, hover: 'Returns the link only after the record is durably active.'}
+    - {id: reader, label: Reader, kind: service, lane: read, note: checks before sending, hover: 'Looks at the record before it follows where the text is kept.', reveal: reads}
+    - id: metadata
+      label: Metadata
+      kind: database
+      note: may a paste be read
+      hover: 'Replicated, with writes that succeed only if a condition holds, and transactions across its rows.'
+      compartments:
+      - title: each paste
+        lines:
+        - {text: 'paste → where its text is', reveal: data}
+        - {text: 'creating, active or deleted', reveal: data}
+        - {text: expiry time, reveal: data}
+        - {text: 'request label → paste, body hash', reveal: retries}
+    - {id: blobs, label: Blobs, kind: database, note: 'the text, written once', hover: 'Immutable paste bytes, never a public read address.'}
+    - {id: expiry, label: Expiry worker, kind: worker, lane: write, note: tidies up after expiry, hover: 'Finds due records, marks them deleted and asks caches to forget them. Its lateness only holds space.', reveal: expiry}
+    edges:
+    - {from: client, to: edge, label: opens a paste, reveal: reads}
+    - {from: client, to: gateway, label: makes or deletes a paste}
+    - {from: edge, to: shield, label: asks if no copy, reveal: reads}
+    - {from: shield, to: reader, label: asks if no copy, reveal: reads}
+    - {from: gateway, to: writer, label: passes a new paste on}
+    - {from: gateway, to: reader, label: passes a delete on, reveal: expiry}
+    - {from: writer, to: blobs, label: writes the text once}
+    - {from: writer, to: metadata, label: makes it readable}
+    - {from: reader, to: metadata, label: checks it may be read, reveal: reads}
+    - {from: reader, to: blobs, label: reads the text, reveal: reads}
+    - {from: reader, to: edge, label: asks to forget a deleted one, reveal: expiry}
+    - {from: expiry, to: metadata, label: marks due ones deleted}
+    - {from: expiry, to: blobs, label: removes the text later}
+    - {from: expiry, to: edge, label: asks to forget it}
+    - {from: expiry, to: shield, label: asks to forget it}
+
+- id: create
+  form: sequence
+  title: Creating a paste safely
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: writer, of: diagram}
+    - {id: blobs, of: diagram}
+    - {id: metadata, of: diagram}
+    frames:
+    - {id: on-a-retry, label: on a retry}
+    messages:
+    - {from: client, to: gateway, label: 'new paste, {{given.request_key}}', detail: 'The browser sends text, an expiry choice and {{given.request_key}}.'}
+    - {from: gateway, to: writer, label: passes it on, detail: 'The gateway rejects an oversized, malformed or rate-limited request before storage.'}
+    - {from: writer, to: metadata, label: 'seen {{given.request_key}}?', frame: on-a-retry, detail: A retry with the same body hash returns its earlier accepted paste.}
+    - {from: writer, to: metadata, label: 'hold {{given.paste_id}}', detail: 'One transaction conditionally inserts a creating metadata row by generated id and a retry row by scoped request key. A duplicate id is redrawn here, before bytes exist.'}
+    - {from: writer, to: blobs, label: write the text, detail: It writes the validated bytes under a private object name.}
+    - {from: writer, to: metadata, label: 'make {{given.paste_id}} live', detail: 'It changes the creating metadata row to active and the reserved request key to complete after the blob write succeeded.'}
+    - {from: metadata, to: writer, label: committed, reply: true, detail: This is the durable point. The active row and completed retry row commit together.}
+    - {from: writer, to: gateway, label: '{{given.status_created}} link', reply: true, detail: Only after commit does the service return the shareable link and an owner token derived from the paste id.}
+    - {from: gateway, to: client, label: '{{given.status_created}} link', reply: true, detail: 'The browser receives a link that points to metadata, not directly to the blob.'}
+
+- id: open
+  form: sequence
+  title: Opening a shared paste
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: edge, of: diagram}
+    - {id: shield, of: diagram}
+    - {id: reader, of: diagram}
+    - {id: metadata, of: diagram}
+    - {id: blobs, of: diagram}
+    frames:
+    - {id: on-a-cache-miss, label: on an edge and regional miss}
+    messages:
+    - {from: edge, to: shield, label: no copy, frame: on-a-cache-miss, detail: A browser request reaches the edge. A fresh entry returns there; a miss reaches its regional cache.}
+    - {from: shield, to: reader, label: no copy either, frame: on-a-cache-miss, detail: A regional miss is sent to one read service.}
+    - {from: reader, to: metadata, label: '{{given.paste_id}}?', frame: on-a-cache-miss, detail: The service checks that the record is active and its expiry is still in the future.}
+    - {from: metadata, to: reader, label: '{{given.active}}', reply: true, frame: on-a-cache-miss, detail: 'A missing record returns {{given.status_missing}}. A deleted or expired record returns {{given.status_gone}}.'}
+    - {from: reader, to: blobs, label: read the text, frame: on-a-cache-miss, detail: Only an active record makes the service read its private object.}
+    - {from: blobs, to: reader, label: the text, reply: true, frame: on-a-cache-miss, detail: 'The object is returned as text, with a safe reader representation.'}
+    - {from: reader, to: shield, label: fill until expiry, frame: on-a-cache-miss, detail: The shield lifetime is the shorter of its ordinary lifetime and remaining expiry.}
+    - {from: shield, to: edge, label: fill until expiry, frame: on-a-cache-miss, detail: The edge lifetime is the shorter of its ordinary lifetime and remaining expiry.}
+
+- id: delete
+  form: sequence
+  title: The creator deletes a paste
+  reveal:
+  - {id: delete, role: answer, label: the creator deletes it}
+  - {id: after, role: answer, label: the next reader asks for it}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: shield, of: diagram}
+    - {id: reader, of: diagram}
+    - {id: metadata, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: delete it, detail: 'The creator deletes {{given.paste_id}}, sending the owner token they kept from the create.'}
+    - {from: gateway, to: reader, label: passes it on, detail: 'The gateway checks size and rate, then passes the delete on.'}
+    - {from: reader, to: metadata, label: mark deleted, detail: 'The read service works out the token from the paste id and its secret, and only if the two match makes one guarded change from active to deleted. If the expiry worker got there first, nothing changes and the delete is still done.'}
+    - {from: metadata, to: reader, label: '{{given.deleted}}', reply: true, detail: 'From now on every checked read answers {{given.status_gone}}.'}
+    - {from: reader, to: edge, label: forget it, async: true, detail: 'It asks the edge and regional caches to forget their copies, and queues the text for removal later.'}
+    - {from: reader, to: gateway, label: '{{given.status_deleted}}', reply: true, detail: Done.}
+    - {from: gateway, to: client, label: '{{given.status_deleted}}', reply: true, detail: The creator sees it gone.}
+    - {from: client, to: edge, label: 'open {{given.paste_id}}', reveal: after, detail: 'Someone opens the shared link. The edge copy was forgotten, or its short lifetime has run out.'}
+    - {from: edge, to: shield, label: no copy, reveal: after, detail: The edge asks its regional cache.}
+    - {from: shield, to: reader, label: no copy, reveal: after, detail: The regional cache asks the read service.}
+    - {from: reader, to: metadata, label: 'still live?', reveal: after, detail: 'The read service asks whether {{given.paste_id}} may be read. It checks the record before it touches the text.'}
+    - {from: metadata, to: reader, label: '{{given.deleted}}', reply: true, reveal: after, detail: The record says deleted.}
+    - {from: reader, to: shield, label: '{{given.status_gone}}', reply: true, reveal: after, detail: 'It answers {{given.status_gone}} without reading the text.'}
+    - {from: shield, to: edge, label: '{{given.status_gone}}', reply: true, reveal: after, detail: The answer goes back out.}
+    - {from: edge, to: client, label: '{{given.status_gone}}', reply: true, reveal: after, detail: 'The reader is told the paste is gone.'}
+
+- id: expiry-walk
+  form: sequence
+  title: A read after the deadline, then the late cleanup
+  reveal:
+  - {id: deadline, role: answer, label: the next read at the deadline}
+  - {id: cleanup, role: answer, label: the worker catches up}
+  sequence:
+    numbered: true
+    actors:
+    - {id: edge, of: diagram}
+    - {id: reader, of: diagram}
+    - {id: metadata, of: diagram}
+    - {id: expiry, of: diagram}
+    - {id: blobs, of: diagram}
+    messages:
+    - {from: edge, to: reader, label: 'no copy', detail: 'The deadline {{given.at_expiry}} has just passed and the worker has not run. Every cached copy ran out at the deadline, so the miss reaches the read service.'}
+    - {from: reader, to: metadata, label: '{{given.paste_id}}?', detail: 'The read service checks the record before it touches the text.'}
+    - {from: metadata, to: reader, label: expired, reply: true, detail: 'The record may still say active, but its deadline has passed. The deadline decides.'}
+    - {from: reader, to: edge, label: '{{given.status_gone}}', reply: true, detail: 'It answers {{given.status_gone}} without reading the text.'}
+    - {from: expiry, to: metadata, label: mark deleted, reveal: cleanup, detail: 'At {{given.cleanup_at}} the worker finds the due record and makes the same guarded change to {{given.deleted}}. Reads were already gone; this only tidies up.'}
+    - {from: expiry, to: edge, label: forget it, async: true, reveal: cleanup, detail: It asks the edge and regional caches to drop any copy they still hold.}
+    - {from: expiry, to: blobs, label: remove the text, reveal: cleanup, detail: 'The stored text is removed last, so a late worker only holds space.'}
+
+- id: region-loss
+  form: sequence
+  title: The record's main region is lost
+  reveal:
+  - {id: outage, role: answer, label: while a copy takes over}
+  - {id: promoted, role: answer, label: after it has taken over}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: shield, of: diagram}
+    - {id: reader, of: diagram}
+    - {id: metadata, of: diagram}
+    messages:
+    - {from: client, to: edge, label: 'open {{given.paste_id}}', detail: 'The region holding the main metadata copy has gone down. A copy in another region has every accepted change, because creates, deletes and expiry waited for it. A popular paste is opened.'}
+    - {from: edge, to: client, label: '{{given.status_found}}, cached', reply: true, detail: 'The edge still holds a copy, so the reader never notices.'}
+    - {from: client, to: edge, label: 'open {{given.cold_paste_id}}', detail: A paste nobody has opened lately.}
+    - {from: edge, to: shield, label: no copy, detail: The edge has nothing for it.}
+    - {from: shield, to: reader, label: no copy either, detail: Nor does the regional cache.}
+    - {from: reader, to: metadata, label: '{{given.cold_paste_id}}?', lost: true, detail: The read service cannot get an answer it can trust.}
+    - {from: reader, to: shield, label: '{{given.status_unavailable}}', reply: true, detail: 'It fails the read rather than guess. A stale answer could bring a deleted paste back.'}
+    - {from: shield, to: edge, label: '{{given.status_unavailable}}', reply: true, detail: The failure is not kept as content.}
+    - {from: edge, to: client, label: '{{given.status_unavailable}}', reply: true, detail: The reader is told to try again.}
+    - {from: client, to: edge, label: 'open {{given.cold_paste_id}}', reveal: promoted, detail: 'The surviving copy has been promoted and reads have moved to the surviving regions. The reader tries again.'}
+    - {from: edge, to: shield, label: no copy, reveal: promoted, detail: Still not cached.}
+    - {from: shield, to: reader, label: no copy either, reveal: promoted, detail: The read service is asked.}
+    - {from: reader, to: metadata, label: '{{given.cold_paste_id}}?', reveal: promoted, detail: The promoted copy answers.}
+    - {from: metadata, to: reader, label: '{{given.active}}', reply: true, reveal: promoted, detail: It is live.}
+    - {from: reader, to: shield, label: '{{given.status_found}}', reply: true, reveal: promoted, detail: The text is read and sent back.}
+    - {from: shield, to: edge, label: '{{given.status_found}}', reply: true, reveal: promoted, detail: The caches keep a copy until its lifetime or the expiry.}
+    - {from: edge, to: client, label: '{{given.status_found}}', reply: true, reveal: promoted, detail: Only the minutes of the takeover came out of the availability budget.}
+
+- id: write-recovery
+  form: row
+  title: A create that stops between stores
+  reveal:
+  - {id: start, role: setup, label: bytes were written before the process stopped}
+  - {id: retry, role: answer, label: what a repeated request finds}
+  - {id: sweep, role: answer, label: how an unreachable object is removed}
+  row:
+    strips:
+    - label: Before the stop
+      cells:
+      - {text: request key, sub: '{{given.request_key}}'}
+      - {text: bytes written, sub: '{{given.object_name}}'}
+      - {text: retry record, sub: '{{given.creating}}'}
+      - {text: metadata state, sub: '{{given.creating}}'}
+    - label: Client repeats the request
+      reveal: retry
+      cells:
+      - {text: body hash, sub: '{{given.body_hash}}'}
+      - {text: metadata commit, sub: active paste, tone: good}
+      - {text: returned link, sub: '{{given.paste_id}}'}
+    - label: No matching retry arrives
+      reveal: sweep
+      cells:
+      - {text: no public link, sub: creating metadata}
+      - {text: reservation expired, sub: recovery deletes rows}
+      - {text: orphan sweep, sub: removes bytes}
+
+- id: expiry
+  form: row
+  title: A paste crossing its expiry
+  reveal:
+  - {id: clock, role: setup, label: a paste with a known expiry}
+  - {id: hidden, role: answer, label: what reads receive at the deadline}
+  - {id: cleanup, role: answer, label: later physical cleanup}
+  row:
+    strips:
+    - label: Before the deadline
+      cells:
+      - {text: '{{given.before_expiry}}', sub: now}
+      - {text: '{{given.status_found}}', sub: active paste}
+    - label: At the expiry instant
+      reveal: hidden
+      cells:
+      - {text: '{{given.at_expiry}}', sub: now}
+      - {text: '{{given.status_gone}}', sub: read answer, tone: good}
+      - {text: '{{given.active}}', sub: metadata state}
+    - label: Later cleanup
+      reveal: cleanup
+      cells:
+      - {text: '{{given.cleanup_at}}', sub: worker time}
+      - {text: '{{given.deleted}}', sub: metadata state}
+      - {text: purge edge, sub: cached copies}
+      - {text: delete bytes, sub: blob store}
+      then: The read decision happens at expiry. Physical cleanup follows from the expiry index.
+
+- id: viral
+  form: row
+  title: Readers of one shared paste
+  reveal:
+  - {id: demand, role: example, label: a sudden shared link}
+  - {id: edge-hits, role: answer, label: where the reads are served}
+  - {id: miss-control, role: answer, label: one cold fetch at a time}
+  row:
+    strips:
+    - label: A widely shared paste receives requests
+      cells:
+      - {text: readers, sub: '{{viral_opens_per_second}}'}
+      - {text: paste body, sub: '{{viral_paste_bytes}}'}
+      - {text: origin without cache, sub: '{{viral_origin_bytes}}'}
+    - label: Edge responses and misses
+      reveal: edge-hits
+      cells:
+      - {text: edge hits, sub: '{{given.cache_hits[0]}}', tone: good}
+      - {text: origin misses, sub: '{{given.cache_hits[1]}}'}
+      - {text: origin after hits, sub: '{{viral_origin_after_edge}}', tone: accent}
+    - label: A cold edge key
+      reveal: miss-control
+      cells:
+      - {text: one edge arrival rate, sub: '{{viral_reads_per_location}}'}
+      - {text: uncoordinated fetches, sub: '{{uncoordinated_cold_fetches}}'}
+      - {text: coordinated fetches, sub: '{{coordinated_cold_fetches}}', tone: good}
+      then: 'One fetch while nearby requests wait stops a cold edge key becoming many blob reads. Regional shields reduce {{edge_locations}} cold edges to {{shield_cold_fetches}}.'
+
+- id: identifiers
+  form: row
+  title: Ways to name a new paste
+  reveal:
+  - {id: choices, role: setup, label: several ways to make a link}
+  - {id: leaks, role: answer, label: what each one gives away}
+  - {id: selected, role: answer, label: the chosen identifier path}
+  row:
+    strips:
+    - label: Candidate identifiers
+      cells:
+      - {text: counter, sub: the next number}
+      - {text: timestamp, sub: the arrival time}
+      - {text: content hash, sub: from the body}
+      - {text: random bits, sub: '{{random_bits}}'}
+    - label: What an observer can learn
+      reveal: leaks
+      cells:
+      - {text: counter, sub: easy to list, tone: bad}
+      - {text: timestamp, sub: guessable and concurrent, tone: bad}
+      - {text: content hash, sub: reveals equality, tone: bad}
+      - {text: random bits, sub: nothing to follow, tone: good}
+    - label: Chosen creation path
+      reveal: selected
+      cells:
+      - {text: secure random draw, sub: '{{random_bits}}'}
+      - {text: id reservation, sub: duplicate refused before bytes}
+      - {text: link returned, sub: '{{given.paste_id}}', tone: good}
+
+- id: protection
+  form: row
+  title: Admission and reader boundaries
+  reveal:
+  - {id: request, role: setup, label: an untrusted create and a reader}
+  - {id: admission, role: answer, label: limits before durable work}
+  - {id: display, role: answer, label: a text-only reader response}
+  row:
+    strips:
+    - label: An untrusted request reaches the service
+      cells:
+      - {text: submitted body, sub: '{{maximum_paste_bytes}}'}
+      - {text: shared link, sub: public reader}
+    - label: Gateway admission
+      reveal: admission
+      cells:
+      - {text: body cap, sub: '{{maximum_paste_bytes}}'}
+      - {text: one-source rate, sub: '{{source_create_rate}}'}
+      - {text: possible byte rate, sub: '{{source_bytes_per_second}}'}
+    - label: Reader response
+      reveal: display
+      cells:
+      - {text: inline text cap, sub: '{{rendered_body_bytes}}'}
+      - {text: escaped text, sub: never executable, tone: good}
+      - {text: larger body, sub: forced download}

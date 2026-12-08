@@ -1,0 +1,3 @@
+Design a way to move high-resolution camera frames from a capture process to a neural network process running on the same embedded device, without copying each frame in memory. The camera produces 4K frames many times per second, and the device has limited memory bandwidth and a tight power budget. A late or dropped frame can make the downstream model act on stale scene data, so timing matters as much as throughput.
+
+Cover how frame buffers are allocated and shared between the two processes, how ownership and release of each buffer is tracked so nothing is reused too early, how the producer and consumer stay in sync under backpressure, and how you would detect and handle overruns or a stalled consumer. Explain how you would measure latency end to end on the device.

@@ -1,0 +1,248 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A key-value store sounds like a map and a few methods, and that is why it is a good question. The map is the easy part. The marks go to the person who finds where the rules for a position live, and keeps them out of the code that only looks a record up.</p>
+<p formats="classic">The prompt is only "Design a key-value store where a value can be read and changed in the middle." None of the rules are on the table until you ask. Ask first what a position is, and what happens at the edges, because those answers decide the classes.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What is a key, and what if it already exists?</p><p><b>Interviewer:</b> Any non-empty string. A second create on the same key is refused. Nothing throws, and a refused call changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> What can a field be called, and what kinds are there?</p><p><b>Interviewer:</b> Any non-empty name, once for each record. The kinds are text, counter and list, in lower case, and any other word is refused.</p></div>
+<div class="talk"><p><b>You:</b> Can I write past the end, and what if there is a gap?</p><p><b>Interviewer:</b> Writing exactly at the end extends the field. Anything further out is refused, so there are never gaps.</p></div>
+<div class="talk"><p><b>You:</b> What does a read return when it runs past the end?</p><p><b>Interviewer:</b> What is there, clipped at the end, and the empty string when nothing is there.</p></div>
+<div class="talk"><p><b>You:</b> How do positions work on a counter and on a list?</p><p><b>Interviewer:</b> A counter has one position, 0. A list position is an item index, and writing at the end adds an item. The same three calls work on every kind.</p></div>
+<div class="talk"><p><b>You:</b> What if the third of several changes fails after two have worked?</p><p><b>Interviewer:</b> Then none of them count. The store is exactly as it was before the call.</p></div>
+<p>Two of those answers carry more weight than they seem to. "The same three calls work on every kind" says a position means something different for each kind, so the meaning must sit with the data and not with the store. "None of them count" says a failed call must leave nothing behind, which is easiest if the changes were never made to the real fields in the first place.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Records under keys, each a set of named fields, and a field made from its kind's name.</li>
+<li>Read, write and size at a position, with rules for each kind.</li>
+<li>A counter that moves by a step and stays in its range.</li>
+<li>A call of several steps that works as a whole or not at all.</li>
+</ul>
+<p class="note">Left out, and said out loud: saving to disk, removing keys or fields, changing a field's kind, binary data, and more than one store. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: store, key, record, field, kind, position, step, transaction. Drop every noun with no behaviour. A key is only a string. A position is only a number. A step is only a list of strings. What is left is a record that holds fields, the fields themselves with one class for each kind, a place that makes them, and something that runs several steps together, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>KeyValueStore</b></td><td>One store</td><td>Passes each call along, and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Store</b></td><td>Every record by key</td><td>Creates records, adds fields, finds the field a call is about, and starts a multi-step call</td><td>Know what a position means</td></tr>
+<tr><td><b>Document</b></td><td>The fields of one key, by name</td><td>Finds a field by name and puts one in</td><td>Read or write any field</td></tr>
+<tr><td><b>Field</b></td><td>Nothing</td><td>The shape every kind shares: size, read, write, increment and copy</td><td>Hold any data</td></tr>
+<tr><td><b>TextField</b></td><td>Its characters</td><td>Reads and writes characters, and grows when a write runs past the end</td><td>Accept a step on a counter</td></tr>
+<tr><td><b>CounterField</b></td><td>One whole number</td><td>Reads and sets the number at position 0, and moves it by a step inside its range</td><td>Take a position other than 0</td></tr>
+<tr><td><b>ListField</b></td><td>Its items in order</td><td>Reads, replaces and adds items</td><td>Move a number</td></tr>
+<tr><td><b>FieldKinds</b></td><td>Nothing</td><td>Makes an empty field from its kind's name</td><td>Know what any field does</td></tr>
+<tr><td><b>Transaction</b></td><td>Copies of the fields it touches</td><td>Runs each step on a copy, and puts the copies in the store only if every step worked</td><td>Repeat a field's rules</td></tr>
+<tr><td><b>WholeNumber</b></td><td>Nothing</td><td>Reads a whole number written in digits</td><td>Know who asked</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The store finds a field and stops there. Each field answers for its own positions. The transaction never decides whether a write is allowed: it asks a copy of the field, which gives the same answer the real one would.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>KeyValueStore</code> owns a <code>Store</code>. The store owns a <code>Document</code> for each key, and each document holds its fields through the <code>Field</code> interface. Three classes implement it. What counters, lists and transactions added is drawn in colour, so you can see how much of the first stage stayed as it was.</p>
+<figure data-figure="classes"></figure>
+<p>Three lines carry the design. The first is the hollow diamond from <code>Document</code> to <code>Field</code>: a document is handed its fields and never makes one, so a new kind of field never edits it. The second is the row of dashed lines from <code>FieldKinds</code> to the three kinds. It is the only code that names them. The third is the pair between <code>Store</code> and <code>Transaction</code>. The store starts a transaction and hands it itself, and the transaction asks the store for a field and later puts a copy back.</p>
+<p>Notice what is missing. No line runs from a kind of field to the store, a document or a transaction, because a field only knows its own data. That is why one transaction can run any mix of kinds without a single check on which kind it holds.</p>
+<p>In Python there is no <code>Field</code> class. The three kinds all have <code>size</code>, <code>read</code>, <code>write</code>, <code>increment</code> and <code>copy</code>, and that is enough for a document or a transaction to use any of them. In Java the interface says the same thing in a form the compiler checks. Python also keeps <code>FieldKinds</code> in its own file, and <code>WholeNumber</code> is a small class with one static method in both languages.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>The plain path is short. <code>write_at</code> asks the store for the field of a key and a name. If there is none, the thin class answers false. If there is one, the thin class calls the field's <code>write</code> and returns what it says. <code>read_at</code>, <code>size</code> and <code>increment</code> follow the same shape, each with its own answer for "nothing": the empty string, -1 and -1. The store does not look at the position or the data, so it needs no change when a kind is added.</p>
+<p>{{fig:apply}} follows a call of several steps, the interesting one. Two write steps hit the empty text field <code>name</code> of key <code>k</code>. The transaction asks the store for the field, makes a copy of it once, and runs both steps on that copy. The second step starts from what the first left, which is why a step sees the steps before it. Only after the last step does the transaction hand the copy to the store.</p>
+<figure data-figure="apply"></figure>
+<p>The original field is never touched while the steps run. If any step fails, the transaction returns false and drops its copies, and the store holds what it held before. That is how the call is kept whole: not by undoing a step, but by never changing the real thing until every step has worked. Steps on several keys work the same way, because the copies are kept by key and then by field name.</p>
+<p>A call has a short life, and {{fig:transaction}} draws all of it. It runs steps until one fails or the last one works. There is no state in between where half of the changes are in the store.</p>
+<figure data-figure="transaction"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Field</code>, with <code>TextField</code>, <code>CounterField</code> and <code>ListField</code></td><td>A new kind of field is a new class. The store, the records and the transaction don't change.</td></tr>
+<tr><td class="good">Simple factory</td><td><code>FieldKinds</code></td><td>One place knows the kinds' names, so adding one is one more line there</td></tr>
+<tr><td class="good">Working copy</td><td><code>Transaction</code>, with <code>copy</code> on every field</td><td>A failed call leaves the store as it was, with nothing to undo</td></tr>
+<tr><td class="good">Facade</td><td><code>KeyValueStore</code></td><td>Callers see seven methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="bad">A switch on the kind's name</td><td>Left out</td><td>Nothing. It would sit in the write, the read and the transaction, and each new kind would edit all three.</td></tr>
+<tr><td class="bad">A command object for each step</td><td>Left out</td><td>Nothing yet. A step is a list of strings that is read in one place.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh store for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The rules for a position live in the field</td><td>Each kind answers for its own data, so the store only finds a field and hands the call over</td><td>Checks in the store grow with every kind, and a new kind forgets one of them</td></tr>
+<tr><td class="picked">Every kind has the same five methods</td><td>The transaction and the thin class never ask which kind they hold</td><td>A method that only some kinds have forces a check on the kind. A kind with no use for increment answers -1.</td></tr>
+<tr><td class="picked">A write may start at the size, never beyond it</td><td>A field never has gaps, so no padding character is invented</td><td>Padding a gap with spaces or empty items hides a caller's mistake and makes a read return data nobody wrote</td></tr>
+<tr><td class="picked">A transaction runs on copies of the fields it touches</td><td>A failure drops the copies, and the store was never changed</td><td>Changing the real fields and repairing them on failure needs an undo, and the undo can fail too. Checking every step first and then running them again repeats the rules, and cannot see what an earlier step did.</td></tr>
+<tr><td class="picked">Only the fields a call touches are copied</td><td>The cost follows the call, not the size of the store</td><td>Copying the whole store makes a one-step call cost as much as the whole store holds</td></tr>
+<tr><td class="picked">Counters are whole numbers in a fixed range</td><td>Integer sums are exact and the same in every language</td><td>Floats round differently, and a counter with no limit overflows a 64-bit number</td></tr>
+<tr><td class="picked">"Nothing" inside, answers only at the outer class</td><td>Each method has its own empty answer: false, the empty string or -1</td><td>Returning those from the store spreads one method's answer through every class</td></tr>
+<tr><td class="picked">A list read joins its items with commas</td><td>The spec asks for it, and a read stays one string</td><td>The join can't tell an item with a comma in it from two items. A caller who needs that reads one item at a time.</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>Expect the interviewer to put two threads on one store. A text field holds 5 characters, and two threads both write at position 5. Each checks that the position is not beyond the size, and each finds that it is fine. The first adds its data, and the second then writes on top of it at what is no longer the end, or the two string updates interleave and one is lost. The same race lets two creates of one key both find it missing.</p>
+<p>The fix is to make the check and the change one step. The simplest way that is right is one lock on the store, taken at the start of every method of the thin class and held until it returns. The thin class is where each call begins, and it looks the field up and then writes to it, so the lock must cover both. Reads need the lock too, or they see half of a string update. In Java that is <code>synchronized</code> on the methods. In Python it is a lock held around their bodies.</p>
+<p>A call of several steps needs more. It copies a field, changes the copy, and puts it back later. If another thread writes to the original in between, the commit puts back a copy that never saw that write, and the write is lost. So the lock must be held from the first step to the commit, as one piece. The reference has no such lock, because the tests call it one call at a time.</p>
+<p>The cost of one lock is that a long call stops every other call. When that is too slow, the next step is a lock for each record. A call that touches two records must then take two locks, and two calls going opposite ways can each hold one and wait for the other forever. Always take the locks in the order of the keys, and they can't.</p>
+<p class="note">One lock for the store is right at this size. A lock for each record only comes up if the interviewer pushes on many threads at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py     KeyValueStore, which the tests call
+store.py        Store: records by key, and finding a field
+document.py     Document: the fields of one key
+fields.py       TextField, CounterField, ListField
+kinds.py        FieldKinds: a field from its kind's name
+transaction.py  Transaction: the copies and the commit
+whole.py        WholeNumber: reading digits</code></pre>
+<pre data-lang="java"><code>KeyValueStore.java
+Store.java
+Document.java
+Field.java          what every kind shares
+TextField.java
+CounterField.java
+ListField.java
+FieldKinds.java
+Transaction.java
+WholeNumber.java</code></pre>
+<p>Python keeps the three kinds in one file and has no <code>Field</code> class. Java has one file for each class and the interface. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that makes a record with three fields, writes to each, runs one call of two steps and prints the reads. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get text fields passing before you make anything pretty. A record that reads and writes correctly at forty minutes beats a half-finished set of kinds. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new kind of field?" Point at <code>Field</code> and <code>FieldKinds</code>, and show that the store and the transaction don't change.</li>
+<li>"Why does the store not check the position?" Because only the field knows what a position means.</li>
+<li>"What does a failed multi-step call leave behind?" Nothing. The steps ran on copies that were dropped.</li>
+<li>"How would you test a counter alone?" Make a <code>CounterField</code> and call it. No store needed.</li>
+<li>"Why is there no Value class?" Because it would have no behaviour that a field does not already have.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries things later stages add, such as <code>copy</code> and the other kinds. Leave those out until their stage.</p>
+
+<h4 data-stage="text-fields"></h4>
+<p>Keep the records in one map from key to document, and each document's fields in one map from name to field. Every call starts with one lookup in each, and a missing key or name is simply "nothing found". At this stage the only field is text, one string, and the only rule is about its positions. {{fig:overwrite}} shows a write that overwrites two characters and runs one past the end. The data replaces what is there, and the field grows by what is left over.</p>
+<figure data-figure="overwrite"></figure>
+<p>{{fig:write}} follows one write on that field. The thin class asks the store for the field, the store asks the record, and the field alone decides what the position means. Nothing before the field looks at the position.</p>
+<figure data-figure="write"></figure>
+<pre data-code="TextField.write"></pre>
+<p>The position test is the whole of the rule: from 0 up to and including the size. A position at the size extends the field, and a position beyond it would leave a gap, so it is refused before anything changes. A read is the mirror of it.</p>
+<pre data-code="TextField.read"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>create</code>, <code>add_field</code></td><td>O(1)</td><td>One lookup, one insert</td></tr>
+<tr><td><code>write_at</code></td><td>O(length)</td><td>The string is built again. A buffer would make a write O(data).</td></tr>
+<tr><td><code>read_at</code></td><td>O(count)</td><td>A slice of the string</td></tr>
+<tr><td><code>size</code></td><td>O(1)</td><td>The length</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a write beyond the end, a write exactly at the end, a negative position, an empty string written at a valid position (it returns true and changes nothing), a read that starts at or past the end, a count of 0 or less, a missing key or field, the same field name in two records, and a size of 0 against a size of -1.</p>
+
+<h4 data-stage="kinds"></h4>
+<p>Now a position means something different for each kind, as {{fig:positions}} shows. The same three calls must work on all of them, so give each kind the same methods and let the field answer. The store and the thin class stay as they were. Only the place that makes a field by its kind's name learns two new words.</p>
+<figure data-figure="positions"></figure>
+<pre data-code="FieldKinds.make"></pre>
+<p>A counter holds one number and has one position. Setting it takes digits only, so a sign, a space and an empty string are all refused. Reading digits is one small job, and it sits in its own class because the counter and the transaction both need it.</p>
+<pre data-code="WholeNumber.parse"></pre>
+<p>Moving a counter by a step is the one thing text and lists don't do, so they answer -1. The counter keeps its value from 0 to the limit, and a step that would leave that range is refused with nothing changed. The new value is never below 0, which is why -1 can mean "nothing changed".</p>
+<pre data-code="CounterField.increment"></pre>
+<p>A list has one position for each item. Writing at the size adds an item and writing below it replaces one, so an item may be any string, even an empty one.</p>
+<pre data-code="ListField.write"></pre>
+<p>Every operation stays as cheap as before. The kinds add one call each and no scan, apart from a list read, which joins up to count items, as a text read already copies up to count characters.</p>
+<p><b>Tests that catch people:</b> a kind in capitals or one that is unknown, a counter written with digits and a sign or too many digits, a counter written as 007 (it is 7), a step that would leave the range, a step on a field that is not a counter, a counter read at a position other than 0, a list write beyond the size, and an empty item in a list.</p>
+
+<h4 data-stage="transactions"></h4>
+<p>A call of several steps is one rule: change nothing real until every step has worked. The transaction keeps copies of the fields it touches, by key and then by name, makes each copy the first time a step reaches that field, and runs every step on the copy. {{fig:copies}} shows a call whose second step fails: the first copy is dropped with the second, and the store reads as it did before. Only the fields the call touches are copied, so the cost follows the call and not the size of the store.</p>
+<figure data-figure="copies"></figure>
+<pre data-code="Transaction"></pre>
+<p>A step reads its own numbers with the same <code>WholeNumber</code>, this time allowing a minus. A step of the wrong shape, a number written any other way, a missing key or field, or a rule that refuses it, fails the whole call before the commit runs. An empty list of steps is refused too. The rules for each change are the field's own, so the transaction repeats none of them, and a later step sees an earlier step because both use the same copy.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>apply</code></td><td>O(steps + size of touched fields)</td><td>One copy of each touched field, one call for each step, and one put for each copy</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a step that fails after others have worked, steps on two keys, a later step that needs what an earlier one wrote, the same field twice in one call, a counter going down and up again inside a call, a number written with a plus or a space, an empty list of steps, and a failed call that must leave every kind of field alone.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="transactions">"Several field changes, maybe on different keys, must happen all together or not at all."</h4>
+<div class="strip">
+<div class="cls new"><b>Transaction</b> <span>runs the steps on copies and commits them</span></div>
+<div class="cls changed"><b>Store</b> <span>starts a transaction and puts a copy in place</span></div>
+<div class="cls changed"><b>Field, TextField, CounterField, ListField</b> <span>gain copy</span></div>
+<div class="cls changed"><b>KeyValueStore</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>WholeNumber, Document, FieldKinds</b> <span>same: the steps reuse the number reader</span></div>
+</div>
+<p>The copies already carry the rules of their kind, so the transaction repeats none of them. The real fields are only replaced after the last step has worked.</p>
+
+<h4 data-twist="new-field-type">"A new kind of field arrives, such as a set of unique items."</h4>
+<div class="strip">
+<div class="cls new"><b>SetField</b> <span>a new kind with its own idea of a position</span></div>
+<div class="cls changed"><b>FieldKinds</b> <span>one more name</span></div>
+<div class="cls"><b>Store, Document, Transaction</b> <span>same</span></div>
+<div class="cls"><b>Field and the other kinds</b> <span>same</span></div>
+<div class="cls"><b>KeyValueStore</b> <span>same</span></div>
+</div>
+<p>A new kind is a new class that does what every field does, and one more name where fields are made. Say what a position and a write mean for it before you write it, since the spec has to answer that for every kind.</p>
+
+<h4 data-twist="delete">"Keys and fields can be deleted, and a call of several steps may delete too."</h4>
+<div class="strip">
+<div class="cls changed"><b>Document</b> <span>can remove a field</span></div>
+<div class="cls changed"><b>Store</b> <span>can remove a record</span></div>
+<div class="cls changed"><b>Transaction</b> <span>a delete step that holds its effect back until the commit, and a way to say a field is gone in the copies</span></div>
+<div class="cls changed"><b>KeyValueStore</b> <span>passes the new calls along</span></div>
+<div class="cls"><b>Field, the kinds, FieldKinds, WholeNumber</b> <span>same</span></div>
+</div>
+<p>A delete is one more step whose effect waits for the commit, so a failed call still leaves everything. The hard case is a field that is deleted and added again in one call: the copies must be able to say "gone", or a later step finds the old field.</p>
+
+<h4 data-twist="undo">"A caller wants to undo the last call of several steps."</h4>
+<div class="strip">
+<div class="cls changed"><b>Transaction</b> <span>keeps the fields it replaced</span></div>
+<div class="cls changed"><b>Store</b> <span>holds the last call's replaced fields and puts them back</span></div>
+<div class="cls changed"><b>KeyValueStore</b> <span>one more call</span></div>
+<div class="cls"><b>Field, the kinds, Document, FieldKinds</b> <span>same</span></div>
+</div>
+<p>The commit already swaps whole fields, so what it replaces is exactly what an undo needs. Keep the old fields, and putting them back is one step. Ask how many calls back it must go, since that decides whether one slot is enough or a stack is needed.</p>
+
+<h4 data-twist="threads">"Two threads write to the same store. Where does the lock go?"</h4>
+<div class="strip">
+<div class="cls changed"><b>KeyValueStore</b> <span>takes one lock at the start of each method and a call of several steps holds it from the first step to the commit</span></div>
+<div class="cls"><b>Store, Document, Transaction</b> <span>same</span></div>
+<div class="cls"><b>Field and the kinds</b> <span>same</span></div>
+</div>
+<p>One lock for the store is the answer to give first. A lock for each record is the follow-up, and it needs the locks taken in the order of the keys when a call touches more than one record.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A switch on the kind's name inside write, read and the multi-step call, so each new kind edits all of them.</li>
+<li>Checking the position in the store, so the store has to know what a position means for every kind.</li>
+<li>Running the steps on the real fields and repairing them when one fails, so a failed call leaves half of its work behind.</li>
+<li>Checking all the steps first and running them afterwards, which repeats the rules and can't see what an earlier step did.</li>
+<li>Allowing a write beyond the end and padding the gap, so a field has data nobody wrote.</li>
+<li>Changing a field before the position and the data are checked, so a refused write still changes something.</li>
+<li formats="machine-coding implementation">A counter that goes below 0 or past its limit, or numbers read as floats. Counters are whole numbers.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, the empty string or -1.</li>
+<li formats="classic machine-coding">No answer for two threads writing at once.</li>
+</ul>
+</section>

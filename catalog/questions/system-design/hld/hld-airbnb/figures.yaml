@@ -1,0 +1,509 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  listing_ids: ['L-4410', 'L-9203']
+  host: 'h-12'
+  guests: ['g-81', 'g-93']
+  orders: ['o-5120', 'o-5121']
+  nights: ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']
+  prices: [140, 155, 150]
+  ticket: 't-7002'
+  ticket_two: 't-7003'
+  city: Seaside
+  pay_early: 20
+  auth_took: 40
+  other_at: 5
+  late_order: 'o-5122'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one hold from the app to the calendar}
+  - {id: data, role: answer, label: what the calendar keeps}
+  - {id: search, role: answer, label: searching apart from booking}
+  - {id: hosts, role: answer, label: hosts editing the calendar}
+  - {id: holds, role: answer, label: holds that end by their own time}
+  - {id: pay, role: answer, label: paying and paying out}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Guest and host app, kind: client, layer: 0, note: where people tap}
+    - {id: search, label: Search service, kind: service, lane: read, layer: 1, reveal: search, note: finds homes for dates, hover: Answers place and date searches from the index and never touches the calendar store}
+    - {id: booking, label: Booking service, kind: service, lane: write, layer: 1, note: holds and sells stays, hover: It keeps nothing itself and decides nothing about a night on its own; many copies run.}
+    - {id: listings, label: Listing service, kind: service, lane: write, layer: 1, reveal: hosts, note: where hosts edit homes, hover: 'Hosts list a home and edit its price and calendar here, with the same take a guest uses'}
+    - {id: sync, label: Calendar sync, kind: worker, lane: write, layer: 2, reveal: hosts, note: pulls outside bookings, hover: Pulls calendars that hosts keep on other sites}
+    - {id: sweeper, label: Hold sweeper, kind: worker, lane: write, layer: 2, reveal: holds, note: tidies ended holds, hover: A lapsed night is already free to take before it runs; it only tells search the night came back.}
+    - {id: payout, label: Payout and review worker, kind: worker, lane: read, layer: 2, reveal: pay, note: pays hosts after stays, hover: 'Pays hosts after check-in, and opens reviews once the stay has ended'}
+    - id: calendar
+      label: Calendar store
+      kind: database
+      layer: 3
+      note: decides every night
+      hover: The only place the state of a night is decided
+      compartments:
+      - title: each night of a home
+        lines:
+        - {text: 'home and date → free, held, sold or blocked', reveal: data}
+        - {text: 'the order that has it, and its price', reveal: data}
+        - {text: one ticket per sold night, reveal: data}
+        - {text: 'hold ends at, by its own clock', reveal: holds}
+        - {text: 'pay pressed: kept a little longer', reveal: pay}
+    - id: index
+      label: Search index
+      kind: search
+      layer: 5
+      reveal: search
+      note: free nights, in memory
+      hover: 'Every listing with its free nights, rebuilt from the changes'
+      compartments:
+      - title: each home
+        lines:
+        - {text: 'area, and a free bit for each date', reveal: search}
+        - {text: newest change applied, reveal: search}
+    - {id: changes, label: Calendar changes, kind: queue, layer: 4, reveal: search, note: 'every change, in order', hover: 'Every committed change to a night, written to an outbox in the same transaction and relayed here'}
+    - {id: payments, label: Payments, kind: external, layer: 4, reveal: pay, note: holds and takes money, hover: 'Our payment service, with its own design and its own record of money'}
+    edges:
+    - {from: client, to: booking, label: holds and pays}
+    - {from: booking, to: calendar, label: takes or sells nights}
+    - {from: client, to: search, label: searches by dates, reveal: search}
+    - {from: search, to: index, label: finds free homes, reveal: search}
+    - {from: calendar, to: changes, label: sends each change, reveal: search}
+    - {from: changes, to: index, label: updates free nights, async: true, reveal: search}
+    - {from: client, to: listings, label: 'lists, blocks dates', reveal: hosts}
+    - {from: listings, to: calendar, label: takes nights too, reveal: hosts}
+    - {from: sync, to: calendar, label: blocks outside bookings, reveal: hosts}
+    - {from: sweeper, to: calendar, label: frees ended holds, reveal: holds}
+    - {from: booking, to: payments, label: 'holds, then takes money', reveal: pay}
+    - {from: payout, to: calendar, label: finds finished stays, reveal: pay}
+    - {from: payout, to: payments, label: pays the host, reveal: pay}
+
+- id: load
+  form: chart
+  title: What each kind of request brings
+  reveal:
+  - {id: rates, role: answer, label: the request rates}
+  - {id: store, role: answer, label: searches read from the store}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Bookings per second at peak, value: '{{peak_book_qps}}', tone: accent}
+      - {label: Searches per second at peak, value: '{{peak_search_qps}}'}
+      - {label: Night reads per second from the store, value: '{{naive_reads}}', tone: bad, reveal: store}
+
+- id: schema
+  form: network
+  title: What the system keeps
+  caption: Homes, nights, orders and tickets, with example rows
+  reveal:
+  - {id: homes, role: answer, label: the homes hosts list}
+  - {id: nights, role: answer, label: one record for every night of a home}
+  - {id: orders, role: answer, label: orders}
+  - {id: tickets, role: answer, label: one ticket for each sold night}
+  - {id: ends, role: answer, label: when a hold ends}
+  - {id: versions, role: answer, label: how the index orders changes}
+  network:
+    style: tables
+    nodes:
+    - id: listings
+      label: listings
+      note: One row for each home. Search reads a copy of it.
+      compartments:
+      - title: columns
+        lines:
+        - {text: listing_id, sub: text, badge: pk, note: The home}
+        - {text: host_id, sub: text, badge: index, note: Who may edit its calendar}
+        - {text: city, sub: text, note: Where it is}
+        - {text: version, sub: bigint, note: 'Raised in every calendar change of the home, so the index drops repeats', reveal: versions}
+      - title: example rows
+        columns: [listing_id, host_id, city]
+        lines:
+        - cells: ['{{given.listing_ids[0]}}', '{{given.host}}', '{{given.city}}']
+        - cells: ['{{given.listing_ids[1]}}', '{{given.host}}', '{{given.city}}']
+    - id: nights
+      label: nights
+      note: 'One row for each night of each home, written when the home is listed. Partitioned by listing.'
+      reveal: nights
+      compartments:
+      - title: columns
+        lines:
+        - {text: listing_id, sub: text, badge: pk, note: The home}
+        - {text: night, sub: date, badge: pk, note: One row per night}
+        - {text: state, sub: text, note: 'free, held, sold or blocked'}
+        - {text: order_id, sub: text, note: The order or block that has it}
+        - {text: held_until, sub: time, note: 'When the hold ends, by the database clock', reveal: ends}
+        - {text: price, sub: bigint, note: The price of this night}
+      - title: example rows
+        columns: [night, state, order_id, price]
+        lines:
+        - cells: ['{{given.nights[0]}}', held, '{{given.orders[0]}}', '{{given.prices[0]}}']
+        - cells: ['{{given.nights[1]}}', held, '{{given.orders[0]}}', '{{given.prices[1]}}']
+        - cells: ['{{given.nights[2]}}', free, …, '{{given.prices[2]}}']
+    - id: orders
+      label: orders
+      note: Born as a hold. One row for each guest attempt to book.
+      reveal: orders
+      compartments:
+      - title: columns
+        lines:
+        - {text: order_id, sub: text, badge: pk, note: Made by the booking service}
+        - {text: listing_id, sub: text, badge: fk, ref: listings.listing_id, note: The home}
+        - {text: guest_id, sub: text, badge: index, note: The account that holds it}
+        - {text: hold_key, sub: text, badge: unique, note: 'Sent by the app, so a retried hold finds this order'}
+        - {text: state, sub: text, note: 'held, paying, confirmed or released'}
+        - {text: check_in, sub: date, note: First night of the stay}
+      - title: example rows
+        columns: [order_id, listing_id, guest_id, state, check_in]
+        lines:
+        - cells: ['{{given.orders[0]}}', '{{given.listing_ids[0]}}', '{{given.guests[0]}}', held, '{{given.nights[0]}}']
+        - cells: ['{{given.orders[1]}}', '{{given.listing_ids[1]}}', '{{given.guests[1]}}', confirmed, '{{given.nights[2]}}']
+    - id: tickets
+      label: tickets
+      note: Written in the same transaction that sells the nights. Never changed after.
+      reveal: tickets
+      compartments:
+      - title: columns
+        lines:
+        - {text: ticket_id, sub: text, badge: pk, note: What the guest shows}
+        - {text: listing_id, sub: text, badge: unique, note: 'With night, unique: one ticket per night'}
+        - {text: night, sub: date, badge: unique, note: 'With listing_id, unique'}
+        - {text: order_id, sub: text, badge: fk, ref: orders.order_id, note: The order that bought it}
+      - title: example rows
+        columns: [ticket_id, listing_id, night, order_id]
+        lines:
+        - cells: ['{{given.ticket}}', '{{given.listing_ids[1]}}', '{{given.nights[2]}}', '{{given.orders[1]}}']
+        - cells: ['{{given.ticket_two}}', '{{given.listing_ids[1]}}', '{{given.nights[3]}}', '{{given.orders[1]}}']
+
+- id: search-flow
+  form: sequence
+  title: Searching by place and dates
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: search, of: diagram}
+    - {id: index, of: diagram}
+    messages:
+    - {from: client, to: search, label: '{{given.city}}, {{given.nights[0]}} to {{given.nights[2]}}', detail: The guest sends a place and a range of dates.}
+    - {from: search, to: index, label: which homes are free, detail: The search service asks the index for homes in that area whose nights in that range are all free.}
+    - {from: index, to: search, label: 'homes such as {{given.listing_ids[0]}}', reply: true, detail: 'The index filters by area and by free nights from its own copy, and returns the best matches. The calendar store is not touched.'}
+    - {from: search, to: client, label: a page, reply: true, detail: 'The guest sees a page of {{result_page_size}}. It may be up to {{index_lag_s}} behind the store.'}
+
+- id: book-flow
+  form: sequence
+  title: Holding nights and paying for them
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: calendar, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: changes, of: diagram}
+    frames:
+    - {id: gone-nights, label: 'instead, if the sale finds the nights gone'}
+    messages:
+    - {from: client, to: booking, label: 'hold {{given.listing_ids[0]}}', detail: 'The guest picks a home and dates, {{given.nights[0]}} and {{given.nights[1]}}, and asks to hold the stay.'}
+    - {from: booking, to: calendar, label: take both if free, detail: 'One transaction changes every night of the stay from free to held, only if all are free or their hold has lapsed. It compares the rows changed with the nights asked for.'}
+    - {from: calendar, to: booking, label: 'held for {{given.orders[0]}}', reply: true, detail: 'Every night changed, so the stay is this order only. Had one been taken, nothing would change and the guest would search again.'}
+    - {from: booking, to: client, label: '{{given.orders[0]}} held', reply: true, detail: 'The guest gets the order and the time the hold ends, {{hold_s}} from now.'}
+    - {from: client, to: booking, label: 'pay {{given.orders[0]}}', detail: The guest enters a card in the payment system form and presses pay.}
+    - {from: booking, to: calendar, label: keep while paying, detail: 'Before any money is asked for, the hold becomes paying, which keeps the nights {{pay_grace_s}} more. It fails if the hold has already lapsed.'}
+    - {from: booking, to: payments, label: hold the money, detail: 'The booking service asks for the money to be held on the card, not taken, with the order id as the key.'}
+    - {from: payments, to: booking, label: approved, reply: true, detail: The bank has held the money.}
+    - {from: booking, to: calendar, label: 'sell if still mine', detail: 'One transaction turns the nights to sold, writes the tickets and confirms the order, only if the nights are still this order.'}
+    - {from: calendar, to: booking, label: sold, reply: true, detail: The nights are sold and the tickets exist.}
+    - {from: booking, to: client, label: confirmed, reply: true, detail: The guest page shows the stay confirmed.}
+    - {from: booking, to: payments, label: take the money, async: true, detail: Only now is the money taken. A command written with the sale makes sure this happens even if the service dies here.}
+    - {from: calendar, to: changes, label: tells of the sale, async: true, detail: 'The sale change goes out, written in the same transaction as the sale. The index reads it and marks the nights not free.'}
+    - {from: booking, to: payments, label: release the money, frame: gone-nights, detail: 'Had the sale found the nights gone, nothing is sold: the money held is released and the guest is told nothing was taken.'}
+
+- id: block-flow
+  form: sequence
+  title: A host blocks some dates
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: listings, of: diagram}
+    - {id: calendar, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: index, of: diagram}
+    messages:
+    - {from: client, to: listings, label: 'block {{given.nights[3]}}', detail: 'Host {{given.host}} picks a range of dates of {{given.listing_ids[0]}} to block, here one night.'}
+    - {from: listings, to: calendar, label: take if free, detail: 'It runs the same all-or-nothing take a guest hold uses, on the same rows, ending in blocked instead of held.'}
+    - {from: calendar, to: listings, label: blocked, reply: true, detail: 'Nights already held or sold are refused, so a block and a booking cannot both win.'}
+    - {from: listings, to: client, label: blocked, reply: true, detail: 'The host sees the dates blocked, or which nights are taken by guests.'}
+    - {from: calendar, to: changes, label: tells of it, async: true, detail: The change is written in the same transaction as the block.}
+    - {from: changes, to: index, label: not free now, async: true, detail: 'The index marks the nights not free, and search stops offering them.'}
+
+- id: payout-flow
+  form: sequence
+  title: Paying the host after the stay
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: payout, of: diagram}
+    - {id: calendar, of: diagram}
+    - {id: payments, of: diagram}
+    messages:
+    - {from: payout, to: calendar, label: which stays have begun, detail: The worker reads confirmed orders whose check-in has passed and are not yet paid out.}
+    - {from: calendar, to: payout, label: '{{given.orders[1]}}, in on {{given.nights[2]}}', reply: true, detail: The store returns the orders.}
+    - {from: payout, to: payments, label: 'pay {{given.host}} for {{given.orders[1]}}', detail: 'The worker asks for the host to be paid, with the order id as the key so a retry pays once.'}
+    - {from: payments, to: payout, label: paid, reply: true, detail: The payment system confirms.}
+    - {from: payout, to: calendar, label: 'mark {{given.orders[1]}} paid out', detail: 'It marks the order paid out. Reviews open later, once the last night has passed, for about two weeks in a store of their own; about {{reviews_per_day}} are written across all stays.'}
+
+- id: race
+  form: sequence
+  title: Two guests want overlapping nights at once
+  reveal:
+  - {id: both, role: setup, label: two guests ask at the same moment}
+  - {id: outcome, role: answer, label: what each guest gets}
+  sequence:
+    actors:
+    - {id: one, label: Guest one, kind: client}
+    - {id: two, label: Guest two, kind: client}
+    - {id: calendar, of: diagram}
+    messages:
+    - {from: one, to: calendar, label: 'take {{given.nights[0]}} to {{given.nights[2]}} if free'}
+    - {from: two, to: calendar, label: 'take {{given.nights[1]}} if free'}
+    - {from: calendar, label: 'one at a time, on the rows', reveal: outcome}
+    - {from: calendar, to: one, label: 'all three changed, held', reply: true, tone: good, reveal: outcome}
+    - {from: calendar, to: two, label: 'none changed, taken', reply: true, tone: bad, reveal: outcome}
+    - {from: two, to: calendar, label: 'take {{given.nights[3]}} if free', reveal: outcome}
+    - {from: calendar, to: two, label: 'changed, held', reply: true, tone: good, reveal: outcome}
+
+- id: lifecycle
+  form: network
+  title: The life of one night
+  reveal:
+  - {id: take, role: setup, label: a night a guest holds}
+  - {id: lapse, role: answer, label: when nobody pays}
+  - {id: paying, role: answer, label: when payment starts}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: free, label: Free, kind: state}
+    - {id: held, label: 'Held, until its time', kind: state}
+    - {id: lapsed, label: Free again, kind: end, reveal: lapse}
+    - {id: paying, label: 'Paying, for a short extra time', kind: state, tone: accent, reveal: paying}
+    - {id: sold, label: 'Sold, then money taken', kind: end, tone: good, reveal: paying}
+    - {id: voided, label: 'Free again, money released', kind: end, tone: bad, reveal: paying}
+    edges:
+    - {from: free, to: held, label: hold}
+    - {from: held, to: lapsed, label: its time passes}
+    - {from: held, to: paying, label: pay pressed}
+    - {from: paying, to: sold, label: approved in time}
+    - {from: paying, to: voided, label: no approval in time}
+
+- id: late-pay
+  form: row
+  title: A card that answers after its hold ends
+  reveal:
+  - {id: case, role: example, label: a card that answers late}
+  - {id: plain, role: answer, label: a hold that only counts down}
+  - {id: grace, role: answer, label: a hold that changes when pay is pressed}
+  data:
+    derive:
+    - {name: approved_after, formula: auth_took - pay_early}
+  row:
+    strips:
+    - label: Seconds from the end of one hold
+      cells:
+      - {text: 'minus {{given.pay_early}} s', sub: guest one presses pay}
+      - {text: 'plus {{given.other_at}} s', sub: guest two wants the nights}
+      - {text: 'plus {{given.approved_after}} s', sub: guest one is approved}
+    - label: The hold only counts down
+      reveal: plain
+      cells:
+      - {text: unchanged, sub: free at the end, tone: muted}
+      - {text: held, sub: by guest two, tone: bad}
+      - {text: charged, sub: 'guest one, no stay', tone: bad}
+      then: Guest one is charged and guest two holds the nights
+    - label: The hold turns to paying when pay is pressed
+      reveal: grace
+      cells:
+      - {text: paying, sub: 'kept {{pay_grace_s}} more', tone: accent}
+      - {text: taken, sub: guest two picks other dates}
+      - {text: sold, sub: 'guest one, then paid', tone: good}
+      then: Had no approval come in time, the nights go free and the held money is released
+
+- id: search-reads
+  form: chart
+  title: Ways to check dates, in night reads each second
+  reveal:
+  - {id: store, role: answer, label: reading every home from the store}
+  - {id: page, role: answer, label: rechecking only the page shown}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Whole area read from the store, value: '{{naive_reads}}', tone: bad}
+      - {label: One page rechecked in the store, value: '{{recheck_reads}}', tone: accent, reveal: page}
+
+- id: feed
+  form: network
+  title: How a change reaches the search index
+  reveal:
+  - {id: feed, role: answer, label: changes feeding the index}
+  - {id: replay, role: answer, label: rebuilding an index that was lost}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: calendar, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: index, of: diagram}
+    - {id: search, of: diagram}
+    - {id: log, label: Kept changes, kind: storage, reveal: replay}
+    edges:
+    - {from: calendar, to: changes, label: sends each change with it}
+    - {from: changes, to: index, label: updates free nights, async: true}
+    - {from: search, to: index, label: finds free homes}
+    - {from: changes, to: log, label: keeps a few days, reveal: replay}
+    - {from: log, to: index, label: plays them again, reveal: replay}
+
+- id: stale
+  form: row
+  title: A search result that is a few seconds old
+  reveal:
+  - {id: moment, role: example, label: two guests at the same moment}
+  - {id: after, role: answer, label: what the second guest sees}
+  row:
+    strips:
+    - label: At the same moment
+      cells:
+      - {text: guest one, sub: holds the last free night}
+      - {text: guest two, sub: sees it free on a page}
+    - label: When guest two presses hold
+      reveal: after
+      cells:
+      - {text: taken, sub: 'the hold changes nothing', tone: bad}
+      - {text: search again, sub: 'at once, no error page', tone: good}
+      - {text: '{{stale_nights}}', sub: 'changed within one lag of {{index_lag_s}} at peak', tone: muted}
+
+- id: sync
+  form: row
+  title: A night booked on another site
+  reveal:
+  - {id: case, role: example, label: a calendar kept on another site}
+  - {id: result, role: answer, label: what the next pull finds}
+  row:
+    strips:
+    - label: What happens
+      cells:
+      - {text: booked elsewhere, sub: the host calendar there}
+      - {text: held here, sub: a guest takes the same night}
+    - label: At the next pull
+      reveal: result
+      cells:
+      - {text: clash found, sub: 'pulled every {{sync_interval_s}}', tone: accent}
+      - {text: flagged, sub: the host and the guest are told, tone: bad}
+      - {text: '{{sync_fetches}}', sub: pulls in all, tone: muted}
+
+- id: holiday
+  form: row
+  title: A holiday weekend in one city
+  reveal:
+  - {id: crowd, role: example, label: the crowd and the homes}
+  - {id: cost, role: answer, label: what each home sees}
+  row:
+    strips:
+    - label: At the start of the weekend
+      cells:
+      - {text: '{{event_guests}}', sub: chasing homes}
+      - {text: '{{event_listings}}', sub: homes in the city}
+    - label: For each home
+      reveal: cost
+      cells:
+      - {text: '{{guests_per_listing}}', sub: wanting each, tone: accent}
+      - {text: most holds change nothing, sub: each loser still costs a transaction, tone: muted}
+
+- id: lapse
+  form: sequence
+  title: A hold nobody pays for
+  reveal:
+  - {id: walk, role: setup, label: guest one closes the tab}
+  - {id: take, role: answer, label: 'another guest asks, with the sweeper down'}
+  - {id: tidy, role: answer, label: the sweeper comes back}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: calendar, of: diagram}
+    - {id: sweeper, of: diagram}
+    - {id: changes, of: diagram}
+    messages:
+    - {from: calendar, label: 'time runs out', detail: 'Guest one closed the tab. Nothing runs when the hold ends: the two rows still say held, with an end that is now past.'}
+    - {from: client, to: booking, label: 'hold {{given.listing_ids[0]}}', reveal: take, detail: 'A second guest asks for the same two nights, {{given.nights[0]}} and {{given.nights[1]}}, while the sweeper is down.'}
+    - {from: booking, to: calendar, label: take both if free, reveal: take, detail: 'The statement that takes nights counts a held night whose end has passed, by the store''s clock, as free.'}
+    - {from: calendar, to: booking, label: 'held for {{given.late_order}}', reply: true, tone: good, reveal: take, detail: Both rows changed to the new order.}
+    - {from: booking, to: client, label: '{{given.late_order}} held', reply: true, reveal: take, detail: 'The nights came back on time, with no worker involved.'}
+    - {from: sweeper, to: calendar, label: 'release {{given.orders[0]}}', reveal: tidy, detail: 'The nights are already the new order''s, so it only marks the old order released. Had nobody taken them, it would mark them free.'}
+    - {from: calendar, to: changes, label: tells of it, async: true, reveal: tidy, detail: 'A night it frees goes out as a change, so search sees it come back. With the sweeper down, only search was behind.'}
+
+- id: recover
+  form: sequence
+  title: The booking service dies after the approval
+  reveal:
+  - {id: crash, role: setup, label: the money is held and the service stops}
+  - {id: check, role: answer, label: what the paying checker does}
+  sequence:
+    actors:
+    - {id: booking, of: diagram}
+    - {id: checker, label: Paying checker, kind: worker}
+    - {id: calendar, of: diagram}
+    - {id: payments, of: diagram}
+    frames:
+    - {id: not-approved, label: 'instead, if declined, still pending, or the nights are gone'}
+    messages:
+    - {from: booking, to: payments, label: 'hold the money for {{given.orders[0]}}', detail: 'The nights are kept while paying, and the booking service asks for the money to be held on the card.'}
+    - {from: payments, to: booking, label: approved, reply: true, detail: The bank has held the money.}
+    - {from: booking, label: stops before the sale, tone: bad, detail: 'The service dies here. The money is held, the nights are kept, and nothing is sold.'}
+    - {from: checker, to: calendar, label: orders kept past their time, reveal: check, detail: 'Every few seconds a small job looks for paying orders whose extra time has run out.'}
+    - {from: calendar, to: checker, label: '{{given.orders[0]}}', reply: true, reveal: check, detail: It finds this one.}
+    - {from: checker, to: payments, label: 'what happened to {{given.orders[0]}}?', reveal: check, detail: It asks the payment system by the order id.}
+    - {from: payments, to: checker, label: approved, reply: true, reveal: check, detail: The money is held.}
+    - {from: checker, to: calendar, label: 'sell, if still {{given.orders[0]}}', reveal: check, detail: 'The same sale as before: the nights go to sold only if they are still this order, with the tickets and the command to take the money.'}
+    - {from: calendar, to: checker, label: sold, reply: true, tone: good, reveal: check, detail: The guest page turns from still confirming to confirmed.}
+    - {from: checker, to: payments, label: 'cancel {{given.orders[0]}}', frame: not-approved, reveal: check, detail: 'It cancels by the order id, so a payment still pending that is approved a second later is voided by the payment system. The same happens when the payment system is down.'}
+    - {from: checker, to: calendar, label: free both nights, frame: not-approved, reveal: check, detail: Nothing is taken and the nights go back on sale.}
+
+- id: failover
+  form: sequence
+  title: The calendar store's primary fails
+  reveal:
+  - {id: hold, role: answer, label: a hold waits for one copy}
+  - {id: fail, role: answer, label: the copy takes over}
+  sequence:
+    actors:
+    - {id: booking, of: diagram}
+    - {id: calendar, of: diagram}
+    - {id: copy, label: Calendar copy, kind: database}
+    messages:
+    - {from: booking, to: calendar, label: 'take {{given.nights[0]}} and {{given.nights[1]}}', detail: The booking service takes two nights for a guest.}
+    - {from: calendar, to: copy, label: the change, detail: 'Before it answers, the primary sends the change to one copy.'}
+    - {from: copy, to: calendar, label: have it, reply: true, detail: 'The copy confirms. This costs a millisecond or two.'}
+    - {from: calendar, to: booking, label: '{{given.orders[0]}} held', reply: true, detail: Only now is the guest told.}
+    - {from: calendar, label: the primary fails, tone: bad, reveal: fail, detail: The machine holding the primary dies.}
+    - {from: booking, to: copy, label: 'sell, if still {{given.orders[0]}}', reveal: fail, detail: 'The copy takes over, and it already has the hold the guest was told about.'}
+    - {from: copy, to: booking, label: sold, reply: true, tone: good, reveal: fail, detail: No hold or sold night is lost.}

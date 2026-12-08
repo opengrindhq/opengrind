@@ -1,0 +1,105 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters in one model, value: 40000000000, unit: parameters}
+    - {id: bytes_per_param, label: 'Bytes a parameter, weights at 16 bits', value: 2, unit: bytes}
+    - {id: files, label: Weight files in one version, value: 8, unit: files}
+    - {id: chunk_bytes, label: Size of one chunk, value: 64000000, unit: bytes}
+    - {id: small_chunk_bytes, label: 'A smaller chunk, for comparison', value: 8000000, unit: bytes}
+    - {id: big_chunk_bytes, label: 'A larger chunk, for comparison', value: 1000000000, unit: bytes}
+    - {id: fetch_bw, label: 'Download bandwidth one machine may use, leaving the rest for serving', value: 1000000000, unit: bytes/s}
+    - {id: tcp_window, label: Bytes one connection keeps in flight, value: 2000000, unit: bytes}
+    - {id: rtt_s, label: Round trip from a machine to its region's cache, value: 0.02, unit: s}
+    - {id: mirror_rtt_s, label: 'Round trip from a machine to another region''s cache', value: 0.07, unit: s}
+    - {id: max_streams, label: Most connections one machine opens at once, value: 16, unit: streams}
+    - {id: drop_half_life_s, label: Time a connection lasts with even odds before it drops, value: 180, unit: s}
+    - {id: state_every_s, label: How often the agent records its verified chunks, value: 1, unit: s}
+    - {id: hash_bw, label: Bytes one core hashes a second, value: 2000000000, unit: bytes/s}
+    - {id: disk_read_bw, label: Read bandwidth of the local disk, value: 4000000000, unit: bytes/s}
+    - {id: regions, label: Regions with serving machines, value: 6, unit: regions}
+    - {id: machines_per_region, label: Serving machines in one region, value: 500, unit: machines}
+    - {id: origin_bw, label: Egress bandwidth of the origin store, value: 25000000000, unit: bytes/s}
+    - {id: fill_bw, label: 'Share of one region''s link to other regions kept for model traffic', value: 2000000000, unit: bytes/s}
+    - {id: cache_nodes, label: Cache nodes in one region, value: 8, unit: nodes}
+    - {id: cache_node_bw, label: Bandwidth one cache node can send, value: 12500000000, unit: bytes/s}
+    - {id: node_skew, label: Load on the busiest cache node against the average, value: 1.1}
+    - {id: target_util, label: Share of a cache node's bandwidth it is sized to use, value: 0.8}
+    - {id: fill_concurrency, label: Fills one region's cache runs against the origin at once, value: 16, unit: requests}
+    - {id: origin_cap, label: Requests the origin admits at once before it answers busy, value: 128, unit: requests}
+    - {id: backoff_mean_s, label: 'Mean wait between retries once backoff reaches its cap, with jitter', value: 16, unit: s}
+    - {id: local_disk, label: Local disk on one serving machine set aside for model files, value: 560000000000, unit: bytes}
+    - {id: fill_window, label: 'Bytes a cache node''s connection keeps in flight, tuned for long links', value: 9000000, unit: bytes}
+    - {id: versions_kept, label: 'Ready versions kept on disk: the one serving and the one before', value: 2, unit: versions}
+    - {id: stall_s, label: Time with no verified chunk before a source counts as stalled, value: 90, unit: s}
+    - {id: deadline_factor, label: How many times the slowest healthy fetch the agent waits before giving up, value: 3}
+    - {id: machine_price, label: 'Price of one serving machine-hour, its accelerators included', value: 20, unit: $/machine-hour}
+  formulas:
+    - {id: model_bytes, label: Bytes of one model version, formula: params * bytes_per_param, unit: bytes}
+    - {id: chunks, label: Chunks in one version, formula: ceil(model_bytes / chunk_bytes), unit: chunks}
+    - {id: stream_bw, label: 'What one connection carries, its window over the round trip', formula: tcp_window / rtt_s, unit: bytes/s}
+    - {id: streams, label: Connections a machine opens to fill its allowance, formula: 'min(max_streams, ceil(fetch_bw / stream_bw))', unit: streams}
+    - {id: alone_s, label: Time to fetch one version when a machine pulls alone, formula: model_bytes / fetch_bw, unit: s}
+    - {id: no_resume_tries, label: Tries a fetch needs if any drop starts the whole version over, formula: '2 ** (streams * alone_s / drop_half_life_s)', unit: tries}
+    - {id: file_s, label: Time one connection takes to carry one whole file, formula: model_bytes / files / stream_bw, unit: s}
+    - {id: file_tries, label: Tries one file needs if a drop starts only that file over, formula: '2 ** (file_s / drop_half_life_s)', unit: tries}
+    - {id: chunk_s, label: Time one connection takes to carry one chunk, formula: chunk_bytes / stream_bw, unit: s, aside: true}
+    - {id: request_overhead, label: Share of a connection's time spent waiting for a chunk to start, formula: '100 * rtt_s / (rtt_s + chunk_s)', unit: '%'}
+    - {id: small_overhead, label: That share with the smaller chunk, formula: '100 * rtt_s / (rtt_s + small_chunk_bytes / stream_bw)', unit: '%', aside: true}
+    - {id: big_overhead, label: That share with the larger chunk, formula: '100 * rtt_s / (rtt_s + big_chunk_bytes / stream_bw)', unit: '%', aside: true}
+    - {id: state_lag_chunks, label: Chunks verified between two records of the state, formula: state_every_s * fetch_bw / chunk_bytes, unit: chunks}
+    - {id: crash_loss_bytes, label: Most bytes fetched again after the agent dies, formula: '(streams + state_lag_chunks) * chunk_bytes', unit: bytes}
+    - {id: recheck_s, label: Time to hash again the chunks of the last record, formula: state_lag_chunks * chunk_bytes / hash_bw, unit: s}
+    - {id: full_recheck_s, label: Time to read the whole version back and check every chunk, formula: model_bytes / disk_read_bw, unit: s}
+    - {id: serial_hash_s, label: Time to hash the whole version front to back on one core, formula: model_bytes / hash_bw, unit: s, aside: true}
+    - {id: alone_ready_s, label: 'Time from the first byte to ready, alone', formula: alone_s + full_recheck_s, unit: s, aside: true}
+    - {id: mirror_streams, label: Connections a machine opens to another region's cache, formula: 'min(max_streams, ceil(fetch_bw * mirror_rtt_s / tcp_window))', unit: streams}
+    - {id: mirror_s, label: 'Time to fetch one version from another region''s cache, alone', formula: 'model_bytes / min(fetch_bw, mirror_streams * tcp_window / mirror_rtt_s)', unit: s}
+    - {id: mirror_machines, label: Machines the link to another region carries at full speed at once, formula: 'fill_bw / min(fetch_bw, mirror_streams * tcp_window / mirror_rtt_s)', unit: machines}
+    - {id: region_cache_bw, label: 'What one region''s cache can send, with headroom', formula: cache_nodes * cache_node_bw * target_util, unit: bytes/s}
+    - {id: util_after_loss, label: Share of the cache nodes' bandwidth in use after losing the spare, formula: 'cache_nodes * target_util / (cache_nodes - 1)'}
+    - {id: busiest_after_loss, label: Share of the busiest node's bandwidth in use after losing one, formula: util_after_loss * node_skew, aside: true}
+    - {id: region_share, label: Each machine's share when a whole region pulls at once, formula: 'min(fetch_bw, region_cache_bw / machines_per_region)', unit: bytes/s}
+    - {id: region_streams, label: Connections that share needs, formula: ceil(region_share / stream_bw), unit: streams, aside: true}
+    - {id: region_chunk_gap_s, label: 'Time between verified chunks on one machine, whole region pulling', formula: chunk_bytes / region_share, unit: s, aside: true}
+    - {id: region_pull_s, label: Time for a whole region to fetch one version through its cache, formula: model_bytes / region_share, unit: s}
+    - {id: fill_s, label: 'Time to fill one region''s cache with one version', formula: 'model_bytes / min(fill_bw, fill_concurrency * fill_window / mirror_rtt_s)', unit: s}
+    - {id: cold_pull_s, label: 'Time for a whole region to fetch a version, its cache cold at the start', formula: fill_s + region_pull_s, unit: s, aside: true}
+    - {id: region_ready_s, label: 'Time from the first byte to ready, whole region, cache cold', formula: cold_pull_s + full_recheck_s, unit: s, aside: true}
+    - {id: rehome_s, label: Time to fill again the chunks a lost cache node held, formula: model_bytes / cache_nodes / fill_bw, unit: s, aside: true}
+    - {id: no_cache_bytes, label: Bytes the origin sends for one version with no caches, formula: regions * machines_per_region * model_bytes, unit: bytes}
+    - {id: cache_bytes, label: Bytes the origin sends for one version through the caches, formula: regions * model_bytes, unit: bytes}
+    - {id: origin_fill_share, label: 'Share of the origin''s egress when every region fills at once', formula: regions * fill_bw / origin_bw}
+    - {id: no_cache_link_s, label: 'Time for one region to pull a version with no cache, over its link', formula: machines_per_region * model_bytes / fill_bw, unit: s}
+    - {id: no_cache_requests, label: Requests at the origin at once with no caches, formula: regions * machines_per_region * streams, unit: requests}
+    - {id: unmerged_requests, label: Requests at the origin at once through caches that do not merge misses, formula: regions * machines_per_region * region_streams, unit: requests}
+    - {id: coalesced_requests, label: Requests at the origin at once through merging caches, formula: regions * fill_concurrency, unit: requests}
+    - {id: backoff_cap_s, label: Longest single wait a refused caller makes, formula: 2 * backoff_mean_s, unit: s, aside: true}
+    - {id: backoff_rate, label: Retries a second at the origin once backoff has spread them, formula: '(unmerged_requests - origin_cap) / backoff_mean_s', unit: requests/s}
+    - {id: idle_cache, label: Machine time a region waits for a version through its cache, formula: machines_per_region * region_ready_s / HOUR * machine_price, unit: dollars, aside: true}
+    - {id: idle_no_cache, label: Machine time a region waits for a version with no cache, formula: machines_per_region * no_cache_link_s / HOUR * machine_price, unit: dollars, aside: true}
+    - {id: kept_bytes, label: Disk the ready versions take, formula: versions_kept * model_bytes, unit: bytes, aside: true}
+    - {id: disk_needed, label: 'Disk a new fetch needs, the kept versions included', formula: kept_bytes + model_bytes, unit: bytes}
+    - {id: disk_free, label: Disk left once the new version is reserved, formula: local_disk - disk_needed, unit: bytes, aside: true}
+    - {id: partials_fit, label: Abandoned partial versions that would fill what is left, formula: floor(disk_free / model_bytes), unit: versions}
+    - {id: give_up_s, label: Time after which the agent gives up on a version, formula: deadline_factor * region_ready_s, unit: s}
+rubric:
+  strong:
+    - Works out that restarting the whole version after a drop needs about twenty tries, and fetches chunks by byte range on connections sized from the window and round trip
+    - Records verified chunks in a state file replaced whole and only after their bytes are flushed, so a restart rechecks a few chunks, not the version
+    - Checks each chunk against a signed list of hashes, pins the version by id, reads the whole version back from disk before use, and commits with one rename
+    - Puts a cache that merges misses in each region, sizes the origin's load with and without it, and has the origin refuse what is over its limit, per caller
+    - Spreads retries with backoff and jitter, gives up on clocks of verified progress, switches source within a quota, reports the machine not ready, and checks and claims disk first
+  weak:
+    - Downloads the whole version in one go and starts it again from zero when the link drops
+    - Trusts a file because its size is right, or checks only after it has loaded
+    - Fetches by a moving name like latest, so two versions can mix in one file
+    - Lets every machine pull from the origin, or retries on a fixed timer in step
+    - Has no answer for a download that never finishes, or leaves partial files filling the disk
+commonMistakes:
+  - Restarting a whole download after a drop, which on this link takes about twenty tries
+  - Recording a chunk as done before its bytes are on disk, so a crash leaves a hole marked complete
+  - Fetching by a name that can move, so the source changing mid-download makes a file of two versions
+  - Writing into the directory the model server reads, so it can see a half-written version
+  - Every machine pulling from the origin, or retrying in lockstep, so the source drowns when it is busiest
+  - A fixed timeout on the whole download, which gives up on healthy machines when a whole region pulls at once
+vocabulary: [byte-range request, chunk, state file, signed manifest, content hash, hash of hashes, atomic rename, fsync, preallocation, read-through cache, request coalescing, rendezvous hashing, exponential backoff, full jitter, concurrency cap, readiness probe]

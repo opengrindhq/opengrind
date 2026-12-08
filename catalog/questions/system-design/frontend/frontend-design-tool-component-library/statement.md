@@ -1,0 +1,3 @@
+Design a feature for a design tool that lets a team define a reusable component once and place many instances of it across their files. When the main component changes, every instance should reflect the update, but any local override a designer made on one instance should survive. Teams of hundreds of designers work in the same large library, and the editing surface must stay responsive even when a file holds thousands of instances.
+
+Cover how the main component and its instances are modeled, how changes propagate and how overrides are tracked and merged, how the library is published and versioned across files, and how you keep rendering fast as the number of instances grows.

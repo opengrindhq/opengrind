@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: m_train, label: 'Tokens in one training call of the multiply, M', value: 16384, unit: tokens}
+    - {id: m_serve, label: 'Tokens in one serving step, M', value: 64, unit: tokens}
+    - {id: k_dim, label: 'Inner dimension K, the width of the input', value: 8192}
+    - {id: n_dim, label: 'Output width N', value: 32768}
+    - {id: bytes_val, label: Bytes in one value at 16 bits, value: 2, unit: bytes}
+    - {id: flops_per_mac, label: Operations in one multiply-add, value: 2, unit: FLOP}
+    - {id: p_machine, label: 'Accelerators in one machine, on the fast link', value: 8, unit: accelerators}
+    - {id: p_wide, label: Accelerators in a group that spans eight machines, value: 64, unit: accelerators}
+    - {id: peak_flops, label: 'Dense 16-bit compute of one accelerator, round', value: 990000000000000, unit: FLOP/s}
+    - {id: hbm_bw, label: 'Memory bandwidth of one accelerator, round', value: 3350000000000, unit: bytes/s}
+    - {id: link_eff, label: 'Bandwidth a large collective reaches on the fast link, each way, starting value', value: 360000000000, unit: bytes/s}
+    - {id: net_eff, label: 'Bandwidth a large collective reaches between machines, each way, starting value', value: 37500000000, unit: bytes/s}
+    - {id: alpha_link_us, label: Latency of one step of a collective inside a machine, value: 3, unit: µs}
+    - {id: alpha_net_us, label: Latency of one step of a collective between machines, value: 10, unit: µs}
+    - {id: eta_mm, label: 'Share of peak compute a large multiply reaches, starting value', value: 0.8}
+    - {id: eta_hbm, label: 'Share of memory bandwidth a multiply reaches, starting value', value: 0.85}
+    - {id: overlap_factor, label: 'Stretch of compute while a collective runs beside it, starting value', value: 1.1}
+    - {id: launch_us, label: 'Fixed cost of starting one multiply kernel, starting value', value: 4, unit: µs}
+    - {id: chunks, label: Chunks an overlapped multiply is cut into, value: 8, unit: chunks}
+    - {id: us_per_s, label: Microseconds in one second, value: 1000000, unit: µs/s}
+    - {id: compute_units, label: Compute units on one accelerator, value: 132, unit: units}
+    - {id: tile_m, label: Rows of output one unit works on at a time, value: 128, unit: rows}
+    - {id: tile_n, label: Columns of output one unit works on at a time, value: 256, unit: columns}
+    - {id: grid_shapes, label: 'Shapes in the calibration grid, M by K by N', value: 24, unit: shapes}
+    - {id: configs_shape, label: 'Configurations timed for each shape: three layouts at four group sizes', value: 12, unit: configurations}
+    - {id: config_s, label: 'Time to time and record one configuration on a warm block', value: 8, unit: s}
+    - {id: price, label: Price of one accelerator-hour, value: 2, unit: $/accelerator-hour}
+    - {id: err_band, label: 'Relative error the model must stay within on nine unseen runs in ten', value: 0.1}
+    - {id: run_noise, label: Spread between repeated timings of one configuration, value: 0.02}
+    - {id: per_regime, label: 'Configurations of the shapes kept from the fit in each regime', value: 36, unit: configurations}
+    - {id: rule_outs_month, label: 'Layouts the planner rules out in a month, all requests together', value: 2000, unit: layouts}
+    - {id: spot_share, label: Share of ruled-out layouts timed anyway as a spot check, value: 0.05}
+  formulas:
+    - {id: fit_balance, label: 'Operations per byte where a shard turns from memory-bound to compute-bound', formula: 'peak_flops * eta_mm / (hbm_bw * eta_hbm)', unit: FLOP/byte}
+    - {id: weight_bytes, label: 'The whole weight matrix, K by N', formula: k_dim * n_dim * bytes_val, unit: bytes}
+    - {id: x_train_bytes, label: 'The whole input of a training call, M by K', formula: m_train * k_dim * bytes_val, unit: bytes}
+    - {id: y_train_bytes, label: 'The whole output of a training call, M by N', formula: m_train * n_dim * bytes_val, unit: bytes}
+    - {id: flops_train, label: 'Operations one shard does in a training call, any layout', formula: flops_per_mac * m_train * k_dim * n_dim / p_machine, unit: FLOP}
+    - {id: t_comp_train, label: 'Compute time of one shard in a training call', formula: 'round(flops_train / (peak_flops * eta_mm) * us_per_s)', unit: µs}
+    - {id: bytes_c_train, label: 'Memory traffic of one shard, split by columns, training', formula: x_train_bytes + weight_bytes / p_machine + y_train_bytes / p_machine, unit: bytes}
+    - {id: ai_c_train, label: 'Operations per byte of one shard, split by columns, training', formula: flops_train / bytes_c_train, unit: FLOP/byte}
+    - {id: ai_i_train, label: 'Operations per byte, split by the inner dimension, training', formula: 'flops_train / ((x_train_bytes + weight_bytes) / p_machine + y_train_bytes)', unit: FLOP/byte, aside: true}
+    - {id: ai_r_train, label: 'Operations per byte, split by rows, training', formula: 'flops_train / ((x_train_bytes + y_train_bytes) / p_machine + weight_bytes)', unit: FLOP/byte, aside: true}
+    - {id: t_mem_c_train, label: 'Memory time of one shard, split by columns, training', formula: 'round(bytes_c_train / (hbm_bw * eta_hbm) * us_per_s)', unit: µs}
+    - {id: t_comp_serve, label: 'Compute time of one shard in a serving step', formula: 'round(flops_per_mac * m_serve * k_dim * n_dim / p_machine / (peak_flops * eta_mm) * us_per_s)', unit: µs}
+    - {id: t_mem_c_serve, label: 'Memory time of one shard, split by columns, serving', formula: 'round((m_serve * k_dim + k_dim * n_dim / p_machine + m_serve * n_dim / p_machine) * bytes_val / (hbm_bw * eta_hbm) * us_per_s)', unit: µs}
+    - {id: ai_c_serve, label: 'Operations per byte, split by columns, serving', formula: 'flops_per_mac * m_serve * k_dim * n_dim / p_machine / ((m_serve * k_dim + k_dim * n_dim / p_machine + m_serve * n_dim / p_machine) * bytes_val)', unit: FLOP/byte, aside: true}
+    - {id: unit_share_serve, label: 'Share of compute units a serving shard''s tiles fill', formula: 'ceil(m_serve / tile_m) * (n_dim / p_machine / tile_n) / compute_units', aside: true}
+    - {id: min_tokens, label: 'Tokens one shard must multiply to be compute-bound while reading its weights', formula: fit_balance * bytes_val / flops_per_mac, unit: tokens}
+    - {id: comm_c_train, label: 'Collectives, split by columns, training: gather the input, swap the output', formula: 'round((p_machine - 1) / p_machine * (x_train_bytes + y_train_bytes / p_machine) / link_eff * us_per_s) + (p_machine - 1) * (alpha_link_us + alpha_link_us)', unit: µs}
+    - {id: comm_i_train, label: 'Collectives, split by the inner dimension: swap the input, reduce-scatter', formula: 'round((p_machine - 1) / p_machine * (x_train_bytes / p_machine + y_train_bytes) / link_eff * us_per_s) + (p_machine - 1) * (alpha_link_us + alpha_link_us)', unit: µs}
+    - {id: comm_r_train, label: 'Collective, split by rows, training: gather the weights', formula: 'round((p_machine - 1) / p_machine * weight_bytes / link_eff * us_per_s) + (p_machine - 1) * alpha_link_us', unit: µs}
+    - {id: t_comp_shared, label: 'Compute time of a shard with a collective running beside it', formula: 'round(t_comp_train * overlap_factor)', unit: µs}
+    - {id: m_star_r, label: 'Tokens in the call above which the weight gather hides behind stretched compute', formula: 'm_train * comm_r_train / t_comp_shared', unit: tokens}
+    - {id: t_link_chunked_c, label: 'Time the link is busy, split by columns, in chunks', formula: 'comm_c_train + (chunks - 1) * (p_machine - 1) * (alpha_link_us + alpha_link_us)', unit: µs, aside: true}
+    - {id: t_fill_c, label: 'One chunk of the shorter side, which nothing hides, split by columns', formula: 'round(min(t_comp_shared, t_link_chunked_c) / chunks)', unit: µs, aside: true}
+    - {id: t_eff_c_train, label: 'Time of the call, split by columns, overlapped in chunks', formula: 'max(t_comp_shared, t_link_chunked_c) + t_fill_c', unit: µs}
+    - {id: t_serial_c_train, label: 'Time of the call, split by columns, one thing after the other', formula: t_comp_train + comm_c_train, unit: µs, aside: true}
+    - {id: t_eff_r_train, label: 'Time of the call, split by rows, weights gathered ahead', formula: 'max(t_comp_shared, comm_r_train)', unit: µs}
+    - {id: t_link_chunked_i, label: 'Time the link is busy, split by the inner dimension, in chunks', formula: 'comm_i_train + (chunks - 1) * (p_machine - 1) * (alpha_link_us + alpha_link_us)', unit: µs, aside: true}
+    - {id: t_eff_i_train, label: 'Time of the call, split by the inner dimension, overlapped in chunks', formula: 'round(max(t_comp_shared, t_link_chunked_i) + min(t_comp_shared, t_link_chunked_i) / chunks)', unit: µs}
+    - {id: t_eff_r_step, label: 'Forward and backward, split by rows: gather again, then sum the weight gradients', formula: 't_eff_r_train + max(t_comp_shared + t_comp_shared, comm_r_train + comm_r_train)', unit: µs, aside: true}
+    - {id: t_eff_c_step, label: 'Forward and backward, split by columns, overlapped in chunks', formula: 't_eff_c_train + max(t_comp_shared + t_comp_shared, t_link_chunked_c) + t_fill_c', unit: µs, aside: true}
+    - {id: comm_c_serve, label: 'Collective, split by columns, serving: gather the output by halving and doubling', formula: 'round((p_machine - 1) / p_machine * m_serve * n_dim * bytes_val / link_eff * us_per_s) + log2(p_machine) * alpha_link_us', unit: µs}
+    - {id: t_serve_c, label: 'Time of a serving step, split by columns', formula: t_mem_c_serve + launch_us + comm_c_serve, unit: µs}
+    - {id: ar_i_serve_ring, label: 'Ring all-reduce of a serving step''s partial sums', formula: 'round((p_machine - 1) / p_machine * (m_serve + m_serve) * n_dim * bytes_val / link_eff * us_per_s) + (p_machine - 1) * (alpha_link_us + alpha_link_us)', unit: µs}
+    - {id: ar_i_serve_tree, label: 'Tree all-reduce of the same partial sums, the whole message each step', formula: 'round((log2(p_machine) + log2(p_machine)) * (alpha_link_us + m_serve * n_dim * bytes_val / link_eff * us_per_s))', unit: µs, aside: true}
+    - {id: ar_i_serve_rhd, label: 'Halving-and-doubling all-reduce of the same partial sums', formula: 'ar_i_serve_ring - ((p_machine - 1) - log2(p_machine)) * (alpha_link_us + alpha_link_us)', unit: µs}
+    - {id: t_serve_i, label: 'Time of a serving step, split by the inner dimension', formula: 'round((m_serve * k_dim / p_machine + k_dim * n_dim / p_machine + m_serve * n_dim) * bytes_val / (hbm_bw * eta_hbm) * us_per_s) + launch_us + ar_i_serve_rhd', unit: µs}
+    - {id: s_star_link, label: 'Message size where a ring all-reduce inside a machine beats a tree', formula: '((p_machine - 1) - log2(p_machine)) * alpha_link_us / us_per_s * link_eff / (log2(p_machine) - (p_machine - 1) / p_machine)', unit: bytes}
+    - {id: t_comp_wide, label: 'Compute time of one shard across eight machines, training', formula: 'round(t_comp_train * p_machine / p_wide)', unit: µs, aside: true}
+    - {id: wide_net_us, label: 'Network part of the column split''s collectives across eight machines', formula: 'round(((p_wide / p_machine - 1) * x_train_bytes + (p_wide - p_machine) * y_train_bytes / p_wide) / p_wide / net_eff * us_per_s)', unit: µs, aside: true}
+    - {id: comm_c_wide, label: 'Collectives, split by columns across eight machines, in two levels', formula: 'wide_net_us + round((p_machine-1)/p_machine*x_train_bytes/link_eff*us_per_s) + (p_wide/p_machine-1)*(alpha_net_us+alpha_net_us) + (p_machine-1)*alpha_link_us', unit: µs}
+    - {id: comm_c_flat_wide, label: 'The same collectives across eight machines as one flat ring', formula: 'round((p_wide - 1) / p_wide * (x_train_bytes + y_train_bytes / p_wide) / net_eff * us_per_s + (p_wide - 1) * (alpha_net_us + alpha_net_us))', unit: µs, aside: true}
+    - {id: comm_r_wide, label: 'Weight gather, split by rows across eight machines, in two levels, bytes only', formula: 'round(((p_wide / p_machine - 1) * weight_bytes / p_wide / net_eff + (p_machine - 1) / p_machine * weight_bytes / link_eff) * us_per_s)', unit: µs, aside: true}
+    - {id: grid_configs, label: Configurations in one calibration grid, formula: grid_shapes * configs_shape, unit: configurations}
+    - {id: grid_cost, label: 'Cost of measuring the grid on eight machines', formula: grid_configs * config_s / HOUR * p_wide * price, unit: dollars}
+    - {id: rule_out_ratio, label: 'How many times slower a layout must be predicted to be ruled out', formula: '(1 + err_band) / (1 - err_band)'}
+    - {id: ratio_c_r_train, label: 'Columns against rows, training, predicted', formula: t_eff_c_train / t_eff_r_train}
+    - {id: ratio_i_r_train, label: 'Inner dimension against rows, training, predicted', formula: t_eff_i_train / t_eff_r_train, aside: true}
+    - {id: spot_bound, label: 'Wrong rule-out rate a month of spot checks with no reversal stays under', formula: '3 / (rule_outs_month * spot_share)'}
+rubric:
+  strong:
+    - Writes the operations and the bytes moved for each shard of each layout, compares the operations per byte with the accelerator's balance point and says which calls are memory-bound
+    - Derives the collective each layout needs from the layout the input arrives in and the one the output must leave in, and prices each as a latency term plus bytes over bandwidth
+    - Works out the token count above which gathering the weights hides, and shows that more tokens never help the layouts that move activations, while crossing machines hides nothing
+    - Models overlap as the longer of stretched compute and the chunked link, plus one chunk of the shorter that nothing hides
+    - Fits efficiencies, bandwidths and latencies per hardware type from a grid of measured runs, scores on held-out shapes, and rules a layout out only beyond the error band
+  weak:
+    - Divides peak compute into the shard's operations and calls it the time, with no memory traffic and no collective
+    - Prices a collective by bytes over bandwidth alone, so small messages look free
+    - Adds compute and communication, or takes the larger of the two with nothing exposed
+    - Prices a group across machines as if it were inside one machine
+    - Trusts the model with no measured runs, or measures everything and has no model
+    - Rules a layout out on a difference smaller than the model's own error
+commonMistakes:
+  - Ignoring memory traffic, so a serving step that waits on reading weights looks compute-bound
+  - Leaving out the latency term, so a small collective is priced at its bytes alone when its steps cost about as much again
+  - Assuming more tokens per call will hide any collective, when the activation collectives grow with the tokens just as compute does
+  - Counting overlap as free, with no chunk left exposed and no slowdown from sharing the chip
+  - Pricing a collective across machines as one flat ring, or at the fast link's bandwidth
+  - Choosing a layout on a predicted difference inside the model's error band, with no measured run to settle it
+vocabulary: [roofline model, arithmetic intensity, balance point, memory-bound, compute-bound, split by columns, split by rows, split by the inner dimension, all-gather, reduce-scatter, all-reduce, all-to-all, ring algorithm, tree algorithm, compute and communication overlap, wave quantization]

@@ -1,0 +1,265 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A Bloom filter looks like a question about a data structure, and the marks are not in the structure. They are in two small facts. A bit only ever goes from clear to set, and an add touches several bits that live in shared words. Everything about threads follows from those two facts. The person who sees them early builds a small model that stays right when many threads arrive.</p>
+<p formats="classic">The prompt is only "Design a Bloom filter that many threads use at once." None of what follows is on the table until you ask. Ask first what a check is allowed to say, and what a thread is in this room, because those decide the classes.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How big can the filter be, and what if the sizes make no sense?</p><p><b>Interviewer:</b> Bits from 1 to 1000000 and hashes from 1 to 32. Anything outside is moved to the nearest end, and nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> Which positions does an item use?</p><p><b>Interviewer:</b> The rule is fixed so every answer is the same. Two running sums over the character codes give a start and a step, and position i is the start plus i times the step, modulo the size.</p></div>
+<div class="talk"><p><b>You:</b> Can a check be wrong?</p><p><b>Interviewer:</b> Only one way. An item never added may be reported present, when other items set all its positions. An added item is never reported missing.</p></div>
+<div class="talk"><p><b>You:</b> What does add return, and what is an empty item?</p><p><b>Interviewer:</b> True only when it set something new. The empty string is refused, so add and might_contain both say false.</p></div>
+<div class="talk"><p><b>You:</b> What does starting an add do, and who may have one pending?</p><p><b>Interviewer:</b> It reads the words the item needs and sets no bit. Each thread may have one pending at a time, and different threads can all be pending together.</p></div>
+<div class="talk"><p><b>You:</b> What if another thread changed the same word between begin and finish?</p><p><b>Interviewer:</b> Its bits must survive. The finish adds its bits to the word as it is now. It returns how many positions were newly set, or -1 for a thread with no add pending.</p></div>
+<div class="talk"><p><b>You:</b> Can the way of choosing bits change at any time?</p><p><b>Interviewer:</b> Only on a filter with no bits set and no add pending. After that it would lose items, so the call returns false and nothing changes.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Position i is start plus i times step" says the rule from item to positions is pure, so it can live in a class of its own. "Its bits must survive" says a finish may not write back what it read earlier. And "reads the words and sets no bit" says an add has two steps, a plan and an application, and a test may put another thread between them.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Add an item by setting the bits it needs, and check an item by reading the same bits.</li>
+<li>Count the set bits.</li>
+<li>Split an add into a begin and a finish, so an overlap of two threads can be written down as a script.</li>
+<li>Say how often the filter will raise a false alarm, and how many hashes suit a size.</li>
+<li>Swap the way item bits are chosen, while that is safe.</li>
+</ul>
+<p class="note">Left out, and said out loud: removing items, merging two filters, growing a full filter, saving to disk, and real threads. A thread here is only a name on a call. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: filter, bit, word, item, hash, thread, settings, estimate, strategy. Then drop every noun that has no behaviour of its own. An item is a string. A thread is a name. The settings are two numbers that are moved into range once, so they stay two fields. A bit is a value inside a word. What is left is a store of words, a filter that plans and applies adds, a rule for choosing positions, a small class of sums, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>BloomFilter</b></td><td>One filter</td><td>Passes each call along, and turns a count of new bits into true or false</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Filter</b></td><td>A bit store, the adds waiting by thread name, and the current way of choosing bits</td><td>Moves the sizes into range, plans an add, applies it, answers checks, and guards the switch of the way</td><td>Keep bits itself, or know how a position is worked out</td></tr>
+<tr><td><b>BitStore</b></td><td>The words that hold the bits, and the count of retries</td><td>Reads a word, tests a bit, ors a mask into a word, counts the set bits</td><td>Know items, hashes or threads</td></tr>
+<tr><td><b>Pending</b></td><td>The bits an item needs in each word, and what each word held when the add began</td><td>Records one planned add</td><td>Do any work</td></tr>
+<tr><td><b>HashStrategy</b></td><td>Nothing</td><td>The shape of a rule that turns an item into positions</td><td>Touch a bit</td></tr>
+<tr><td><b>Polynomial</b></td><td>Nothing</td><td>The default rule, from two running sums</td><td>Know that bits are packed in words</td></tr>
+<tr><td><b>SumHash</b></td><td>Nothing</td><td>The second rule, from a total and a weighted total</td><td>Know that bits are packed in words</td></tr>
+<tr><td><b>Sizing</b></td><td>Nothing</td><td>Whole-number sums: the false alarm estimate and the hash count that suits a size</td><td>Read the store, or keep any state</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The filter never works out a position, a rule never touches a bit, and the store never learns what an item is. The store only knows words and masks, and that is exactly the part where two threads can collide, so the collision has one home.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>BloomFilter</code> owns a <code>Filter</code> and reaches <code>Sizing</code> for one answer. The filter owns the <code>BitStore</code>, the adds waiting by thread name, and the rule it is using now. The two rules sit at the bottom under the interface they share. What the later stages added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Three lines carry the design. The first is the one from <code>Filter</code> to <code>HashStrategy</code>: the filter holds a rule and asks it for positions, and never names which rule it is. A new rule is a new class and one more name where the filter switches. The second is the line to <code>Pending</code>. A plan is plain data, so it can wait in a map for its thread to finish it. The third is what is missing: no line runs from a rule to the store, and none from the store to a rule.</p>
+<p>Notice that <code>Filter</code> is the only class that knows both sides. It asks the rule where the bits are, and it asks the store to set them. That is why neither of those two classes needs to change when the other does.</p>
+<p>In Python there is no <code>HashStrategy</code> class. <code>Polynomial</code> and <code>SumHash</code> both have a <code>positions</code> method, and that is enough. The two rules sit in a map by name in <code>hashing.py</code>, one object each, shared. In Java the interface says the same thing in a form the compiler checks, and the filter makes a rule when it switches to it. Both work, because a rule keeps no state.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>An add is two steps. The plan works out which bits the item needs, and the application sets them. {{fig:add-call}} follows one add of the item ab through the classes: the filter asks the rule for positions, makes the plan, and then asks the store to set each word.</p>
+<figure data-figure="add-call"></figure>
+<p>First the positions. {{fig:positions}} shows the item ab in a filter of 64 bits with 3 hashes. Position p lives in word p divided by 8, as bit p modulo 8. Two of the positions fall in word 4, so the plan merges them into one mask for that word. The plan is ordered by word, and it also remembers what each word held when the plan was made.</p>
+<figure data-figure="positions"></figure>
+<p>The application goes through the words from the lowest. For each one it asks the store to set the mask and tells it the value the plan saw. The store ors the mask into the word as it is now. That one rule is what keeps another thread's bits alive, and {{fig:lost}} shows the difference. Writing back the value that was read loses a bit. Oring into the current value cannot.</p>
+<figure data-figure="lost"></figure>
+<p>{{fig:race}} follows two threads through the plain case, with a filter of 16 bits and one hash. The letter a needs position 1 and b needs position 2, so both want word 0. Both begins read the word as empty. The first finish sets its bit and the word becomes 2. The second finish finds the word is no longer what it read, counts one retry, and sets its bit into the word as it is, so the word becomes 6. Both items are found, and nothing was lost.</p>
+<figure data-figure="race"></figure>
+<p>A <b>check</b> reads each of the item's positions and stops at the first clear one. It takes no plan and changes nothing. A bit never goes back to clear, so a check can never turn an added item into a missing one. A check that runs while an add is half done may see only some of that item's bits. That is allowed, because the item is not yet added: an add counts only once it has finished.</p>
+<p>An add that has begun and not finished is invisible. A check, the count of set bits and the false alarm estimate all see only finished adds. {{fig:thread}} draws a thread's life. Every call has an answer in both states, and the note under each state names the answers that change nothing. A second begin from a thread that is already waiting is refused, a begin with an empty item is refused, and a finish from a thread with nothing waiting returns -1.</p>
+<figure data-figure="thread"></figure>
+<p>The outer class turns the store's count of new bits into the answer the signature wants. An add that set one bit or more says true. One that set nothing, or that was refused because the item is empty, says false. That one rule in one place is why no method throws.</p>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>HashStrategy</code>, with <code>Polynomial</code> and <code>SumHash</code></td><td>A new way of choosing bits is a new class. The store and the checks don't change.</td></tr>
+<tr><td class="good">Plan, then apply</td><td><code>Filter</code> with <code>Pending</code></td><td>The plan changes nothing, so it can be made early, kept by thread name, and finished later. Another thread can come between the two steps.</td></tr>
+<tr><td class="good">Optimistic update</td><td><code>BitStore.setBits</code></td><td>A word is set from the value it holds now, not from a lock. A real version retries on a clash instead of waiting.</td></tr>
+<tr><td class="good">Facade</td><td><code>BloomFilter</code></td><td>Callers see nine methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">A settings class</td><td>Left out</td><td>Nothing. Two numbers moved into range once don't need a class.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh filter for each case.</td></tr>
+<tr><td class="bad">A lock around the whole filter</td><td>Left out of the reference</td><td>Nothing here. It is correct, and the concurrency part says why it is the first answer and not the last.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Bits packed 8 to a word</td><td>A word is the unit that changes, so the clash between two threads is a clash on a word, which is easy to say and to test</td><td>One flag per position never shares a unit, but it uses eight times the room and hides the race the question is about</td></tr>
+<tr><td class="picked">An add is planned, then applied</td><td>The plan changes nothing, so a test can put another thread's call between the two steps</td><td>Setting each bit as its position is found spreads one add over many small changes, and a half-done add cannot be left to wait</td></tr>
+<tr><td class="picked">A finish ors into the word as it is now</td><td>Bits set by other threads since the begin are kept</td><td>Writing back the value read at the start loses those bits, and an added item then goes missing</td></tr>
+<tr><td class="picked">A changed word that still needs a bit counts one retry</td><td>It shows that a race happened without a real thread. A word that already has every bit needs no write and counts nothing.</td><td>Counting every changed word counts adds that had nothing left to do</td></tr>
+<tr><td class="picked">A waiting add is invisible</td><td>A check, the count and the estimate see only finished adds, so every answer has one meaning</td><td>Setting bits at the begin lets a check see half an item</td></tr>
+<tr><td class="picked">Positions from a fixed rule on the character codes</td><td>The same item gives the same positions in every language and on every machine</td><td>The language's own hash can differ between languages and runs, and a test could not name one right answer</td></tr>
+<tr><td class="picked">The estimate in whole numbers, rounded down at each step</td><td>Integer sums are exact and the same in every language</td><td>A power taken with floats rounds differently from one language to the next</td></tr>
+<tr><td class="picked">The way of choosing bits can change only on an empty filter with nothing waiting</td><td>Items stored by one rule would be looked up by another and go missing</td><td>Rehashing on a switch is impossible, because the items themselves were never kept</td></tr>
+<tr><td class="picked">"Nothing" inside, answers made at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning false or -1 from deep inside spreads one method's answer through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This whole question is about concurrency, so the interviewer will ask where the real locks go. Start with what breaks. Two threads add items whose bits fall in the same word. Both read the word, both work out the new value, and both write it back. The second write replaces the first, and one thread's bit is gone. That item is now reported missing, which is the one answer a Bloom filter may never give.</p>
+<p>The first fix is the simple one: one lock on the filter, taken in every method. Adds, checks and the count then see whole adds only. It is correct, and it is where to start. Its cost is that every check waits for every add, though checks are most of the traffic.</p>
+<p>The better fix uses the two facts from the start. Setting a bit is an or, so it never needs the old value to be unchanged: read the word, or in the mask, and write it only if the word is still what was read. If it is not, read again and repeat. That is compare-and-set, and a clash costs one re-read and no waiting. The retry count in the reference is that clash made visible. The reference itself never loops and never blocks. A changed word counts one retry and is then set from its current value, which is the answer a real loop would reach.</p>
+<pre data-lang="java"><code>void setBits(int word, int mask) {
+    while (true) {
+        int current = words.get(word);
+        if ((current | mask) == current) return;
+        if (words.compareAndSet(word, current, current | mask)) return;
+    }
+}</code></pre>
+<pre data-lang="python"><code>def set_bits(self, word, mask):
+    # Python has no atomic or on a list slot, so a small lock per word stands in for compare-and-set
+    with self.locks[word]:
+        self.words[word] |= mask</code></pre>
+<p>Here <code>words</code> is an <code>AtomicIntegerArray</code>. Checks then need no lock at all. A bit never goes back to clear, so a check that reads a word a moment late can only be wrong in the allowed way: an add that has not finished may not show yet.</p>
+<p>Two things stay honest. An add that touches several words is not one atomic step, so a check may see some of its bits and not others. That is fine, because a check owes an answer only for items whose add has finished. And in real code each thread keeps its own plan in a local variable, so the map of waiting adds in the reference is not shared state at all. It is only the way a test names a thread.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. Locks only come up here as the answer to the interviewer's question.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   BloomFilter, the class the tests call
+bloom.py      Filter: plans, applies, answers checks
+bitstore.py   BitStore: the words
+hashing.py    Polynomial, SumHash, by name
+models.py     Pending
+sizing.py     Sizing</code></pre>
+<pre data-lang="java"><code>BloomFilter.java
+Filter.java
+BitStore.java
+Pending.java
+HashStrategy.java
+Polynomial.java
+SumHash.java
+Sizing.java</code></pre>
+<p>Java has the interface that Python goes without, and each Java file holds one type. The Java files have no package line and sit side by side, the way the Python files do.</p>
+<p>Add a small demo that adds three items, checks two of them and one that is missing, and prints the count of set bits and the estimate. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty. An add and a check that work at thirty minutes beat a half-built plan and apply. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new way of choosing bits?" Point at the rules, and show that the store and the checks don't change.</li>
+<li>"Why does a finish or in the mask rather than write the value?" Because another thread may have set bits in that word since the begin.</li>
+<li>"Can a check miss an item that was added?" Never, because a bit only goes from clear to set.</li>
+<li>"Why is there no Settings class?" Because two numbers, moved into range once, have no behaviour.</li>
+<li>"How would you test the estimate alone?" Call the sums with numbers. No filter needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things later stages add, such as the map of waiting adds. Leave those out until their stage.</p>
+
+<h4 data-stage="bits"></h4>
+<p>Keep the bits as an array of words, 8 bits to a word. Moving the sizes into range happens once, in the constructor. The rule from item to positions is its own class, as {{fig:positions}} showed: two running sums give a start and a step, and every position is the start plus a multiple of the step, modulo the size.</p>
+<pre data-code="Polynomial.positions"></pre>
+<p>A check reads each position and stops at the first clear one. The empty string is refused before anything is read.</p>
+<pre data-code="Filter.mightContain"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add</code></td><td>O(hashes)</td><td>One position for each hash, merged into masks by word</td></tr>
+<tr><td><code>might_contain</code></td><td>O(hashes)</td><td>One read for each position, stopping early</td></tr>
+<tr><td><code>bits_set</code></td><td>O(words)</td><td>A count of the set bits in every word</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the empty item, sizes below 1 or above the limits, more hashes than bits (two hashes may land on one position, and a position counts once), capitals that must not match lower case, and an item that looks present before it was added, which is the allowed false alarm.</p>
+
+<h4 data-stage="threads"></h4>
+<p>Keep a map from thread name to a <code>Pending</code>. A begin makes the plan, which reads the words the item touches and sets nothing, and stores it under the thread's name. It refuses an empty item, and a thread that already has one waiting.</p>
+<pre data-code="Filter.begin"></pre>
+<p>A finish takes the plan out of the map and applies it, or returns -1 when there is none. Every word is set through one method of the store, and this is where the rule lives.</p>
+<pre data-code="Filter.finish"></pre>
+<pre data-code="BitStore.setBits"></pre>
+<p>Read it from the top. A word that already holds every bit the item needs is left alone and counts nothing. Otherwise, a word that is not what the plan saw counts one retry. Either way the mask is ored into the word as it is now, and the method returns how many bits were newly set. A plain add plans and applies at once, so it never sees a changed word and never counts a retry.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>begin_add</code></td><td>O(hashes)</td><td>The plan, and one read for each word</td></tr>
+<tr><td><code>finish_add</code></td><td>O(words touched)</td><td>One or for each word, from the lowest</td></tr>
+<tr><td><code>retries</code></td><td>O(1)</td><td>A counter in the store</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a finish for a thread with nothing waiting, a second begin from a thread that is already waiting, the same item from two threads (the second finish finds every bit set and counts no retry), a plain add between a begin and its finish, two threads whose bits fall in different words (no retry), and three threads in one word, where the retries add up.</p>
+
+<h4 data-stage="sizing"></h4>
+<p>Add <code>Sizing</code> beside the filter. It has two sums and keeps no state, so nothing in the first two stages changes. The estimate starts at 1000000, and for each hash it multiplies by the number of bits set and divides by the number of bits, dropping the remainder. {{fig:alarm}} shows two steps. An empty filter gives 0, and a full one gives 1000000.</p>
+<figure data-figure="alarm"></figure>
+<pre data-code="Sizing.falseAlarmPpm"></pre>
+<p>The estimate reads only the store's count, and the store counts only finished adds, so a waiting add never moves it. Keep every product in a <code>long</code> in Java, because a million times a million bits does not fit in 32 bits.</p>
+<pre data-code="Sizing.suggestHashes"></pre>
+<p>The suggestion is the best hash count, about 0.693 times the bits for each item, rounded to the nearest whole number. Adding half of the divisor before dividing makes the rounding go to the nearest. It is at least 1 and at most 32, and 0 when either number is below 1. It uses only its arguments, so any filter, or none, can ask.</p>
+<p><b>Tests that catch people:</b> a half-full filter, a full one, rounding down at every step rather than once at the end, a waiting add that must not count, numbers below 1, a hash count that hits the cap of 32, and a value that rounds up at exactly one half.</p>
+
+<h4 data-stage="strategies"></h4>
+<p>Now the rule is swapped by name. The sum rule takes the total of the character codes as the start, and one more than each code times its place as the step. It is a second class under the same interface, and the filter only holds whichever one it was given.</p>
+<pre data-code="SumHash.positions"></pre>
+<p>The switch has a guard, because items stored by one rule would be looked up by the other. It works only while no bit is set and no add is waiting, and it answers true when the name is the rule already in use. Any other name, in any other case, is refused.</p>
+<pre data-code="Filter.setHashing"></pre>
+<p>With the sum rule, ab and ba share a start, so in a filter with one hash they collide. With several hashes the steps differ, because the weights differ. Nothing in the store, the checks or the estimate changes.</p>
+<p><b>Tests that catch people:</b> a name in capitals or one that is not a rule, a switch after a bit is set, a switch while an add is waiting, a refused empty item that sets nothing and so still allows a switch, and a long run of items under the sum rule, all found.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="strategies">"Another team wants to choose the bits in its own way."</h4>
+<div class="strip">
+<div class="cls new"><b>SumHash</b> <span>a second rule under the same interface</span></div>
+<div class="cls changed"><b>Filter</b> <span>switches the rule by name, behind a guard</span></div>
+<div class="cls changed"><b>BloomFilter</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>BitStore, Pending, Sizing, Polynomial</b> <span>same</span></div>
+</div>
+<p>Choosing the bits was already one replaceable part, so a new way is a new class. The guard is the part to say aloud: swapping while items are stored would make them go missing.</p>
+
+<h4 data-twist="removal">"Items must now be removable."</h4>
+<div class="strip">
+<div class="cls new"><b>CountStore</b> <span>a count for each position instead of a bit</span></div>
+<div class="cls changed"><b>Filter</b> <span>an add counts up, a removal counts down, a check asks whether every count is above zero</span></div>
+<div class="cls changed"><b>BloomFilter</b> <span>a remove call</span></div>
+<div class="cls"><b>HashStrategy, Polynomial, SumHash, Sizing</b> <span>same</span></div>
+</div>
+<p>A clear bit cannot be set back, because other items may share it. So each position needs a count, and the check becomes whether every count is above zero. Say what it costs: counts take more room than bits, and removing an item that was never added corrupts the counts.</p>
+
+<h4 data-twist="merge">"Two servers each built a filter. How do you combine them?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Filter</b> <span>a merge that checks the sizes and the rule match first</span></div>
+<div class="cls changed"><b>BitStore</b> <span>ors another store's words into its own</span></div>
+<div class="cls changed"><b>BloomFilter</b> <span>a merge call</span></div>
+<div class="cls"><b>HashStrategy, Polynomial, SumHash, Pending, Sizing</b> <span>same</span></div>
+</div>
+<p>Both filters must have the same size, the same number of hashes and the same way of choosing bits, and then each word is the or of the two. Merging only ever sets bits, so no added item is lost.</p>
+
+<h4 data-twist="growing">"The filter is filling up and false alarms are rising."</h4>
+<div class="strip">
+<div class="cls new"><b>FilterChain</b> <span>a list of filters, newest last</span></div>
+<div class="cls changed"><b>BloomFilter</b> <span>holds the chain, adds to the newest and checks all of them</span></div>
+<div class="cls"><b>Filter, BitStore, Pending, HashStrategy, Sizing</b> <span>same</span></div>
+</div>
+<p>The bits cannot be moved into a bigger row, because the items themselves were not kept. So start a second, larger filter beside the first when the estimate passes a limit, and check both. The chance that a never-added item is reported present by the chain is about the sum of the estimates of its filters, as long as each is small.</p>
+
+<h4 data-twist="locks">"One lock around the whole filter is too slow."</h4>
+<div class="strip">
+<div class="cls changed"><b>BitStore</b> <span>words set by compare-and-set, with no lock</span></div>
+<div class="cls changed"><b>Filter</b> <span>each thread keeps its own plan, so the map of waiting adds goes</span></div>
+<div class="cls"><b>BloomFilter, Pending, HashStrategy, Sizing</b> <span>same</span></div>
+</div>
+<p>Setting a bit is an or, so a word can be set by compare-and-set, and a clash costs only a re-read. A check needs no lock, because a bit never goes back to clear. The count of set bits may be a little behind while adds are in flight, which is fine for an estimate.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Writing back the word that was read at the start, which loses the bits other threads set in between.</li>
+<li>Setting the bits at the begin of a two-step add, so a check can see half of an item.</li>
+<li>Working out positions inside <code>add</code> and again inside <code>might_contain</code>, so a new rule edits both.</li>
+<li>Letting the way of choosing bits change after items were added, so they go missing.</li>
+<li>Counting every changed word as a retry, even a word that already held every bit the item needed.</li>
+<li>Counting a position twice in the set bits when two hashes land on the same place.</li>
+<li>A Settings class with no behaviour, or a Singleton that every test shares.</li>
+<li formats="machine-coding implementation">Floats in the false alarm estimate. Whole numbers rounded down at each step are exact.</li>
+<li formats="machine-coding implementation">Throwing on a bad size or an empty item. The spec asks for a moved size, false or -1.</li>
+<li formats="classic machine-coding">No answer for two threads adding to the same word at once.</li>
+</ul>
+</section>

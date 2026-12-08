@@ -1,0 +1,249 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A ride-hailing app looks like a question about maps, and it is not. Nobody draws a road here. The marks go to the person who finds the three things that change the design: which driver is chosen, what steps a trip may take, and what a fare is made of. Each of them is a rule that will be asked to change.</p>
+<p formats="classic">The prompt is only: design a ride-hailing app. None of what follows is on the table until you ask. Ask first about the rules that decide who gets matched, and leave payment and ratings for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How do drivers join and come back, and what if the same driver joins twice?</p><p><b>Interviewer:</b> A new name joins online at its point, and an offline driver comes back at the new point. A driver already online, or an empty name, is refused and nothing changes.</p></div>
+<div class="talk"><p><b>You:</b> How is a driver chosen, and what if two are just as close?</p><p><b>Interviewer:</b> The nearest free driver, measured along the streets as the difference in x plus the difference in y. On a tie, the name that sorts first.</p></div>
+<div class="talk"><p><b>You:</b> What happens when nobody is free, or a rider asks twice?</p><p><b>Interviewer:</b> The request is refused with the empty string and nothing changes. A busy driver is never matched again, and a rider has one trip at a time.</p></div>
+<div class="talk"><p><b>You:</b> What steps does a trip go through, and which ones can be refused?</p><p><b>Interviewer:</b> Matched, then riding at pick-up, then done at drop-off. Only a trip not yet picked up can be cancelled. A step from the wrong state is refused.</p></div>
+<div class="talk"><p><b>You:</b> Is the fare based on a straight line, or on the route the driver took?</p><p><b>Interviewer:</b> On the route driven with the rider aboard, move by move. The drive to the rider is not charged.</p></div>
+<div class="talk"><p><b>You:</b> What if the rates change during a ride?</p><p><b>Interviewer:</b> The rates in force at drop-off price the whole ride. After drop-off the fare is fixed.</p></div>
+<p>Three of those answers carry more weight than they seem to. A tie goes to the first name, which means a test has exactly one right driver, and it tells you the comparison has two parts. The step rules say a trip is a small state machine that refuses wrong steps itself. And the route answer says a trip must collect distance as the driver moves, because nothing else can recover it at the end.</p>
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Drivers go online, move, and go offline when they are free.</li>
+<li>A rider is matched with the nearest free driver, and never with a busy one.</li>
+<li>A trip moves from matched to riding to done, or is cancelled, and frees its driver when it ends.</li>
+<li>A fare is a base, a price for each unit driven and a price for each minute ridden, in whole cents, fixed at drop-off.</li>
+<li>Later: drivers report arriving, and a rider who keeps them waiting pays for it.</li>
+</ul>
+<p class="note">Left out, and said out loud: real maps and traffic, destinations, payment, ratings and driver pay, and more than one city. A rider is only a name on a trip. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: rider, driver, vehicle, trip, location, matcher, fare, rate. Then drop every noun with no behaviour of its own. A rider is a name, so it stays a string on the trip. A vehicle would hold nothing the driver does not. A location is two numbers on the driver. What is left is a driver, a trip, the places that keep each of them, the rule that picks a driver, and the fare as a list of parts, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>RideShare</b></td><td>A fleet, a tariff and a dispatch</td><td>Passes each call along, and turns nothing into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Fleet</b></td><td>Every driver by name, in the order they joined</td><td>Adds drivers, takes them offline, moves them, and lists the free ones</td><td>Choose a driver, or know about fares</td></tr>
+<tr><td><b>Driver</b></td><td>Name, point, whether online, and the trip they are on</td><td>Says whether they are free and how far a point is, and moves, telling their trip</td><td>Decide who is matched</td></tr>
+<tr><td><b>Dispatch</b></td><td>The trips by id, the open trip of each rider, and the matching rule</td><td>Makes a trip, drives each trip through its steps, prices it at drop-off, and frees the driver when it ends</td><td>Know how a driver is chosen, or what a fare is made of</td></tr>
+<tr><td><b>Trip</b></td><td>Its id, rider, driver, state, times, distance and fare</td><td>Moves between states, refusing a step from the wrong one, and adds up the distance while riding</td><td>Price itself, or free its driver</td></tr>
+<tr><td><b>Matcher</b></td><td>Nothing</td><td>The shape of a rule that picks one driver from a list</td><td>Change any driver</td></tr>
+<tr><td><b>NearestDriver</b></td><td>Nothing</td><td>Returns the nearest free driver, and on a tie the first name</td><td>Make the trip</td></tr>
+<tr><td><b>Tariff</b></td><td>The fare parts, in a list</td><td>Sets the rates and adds up the parts for a finished trip</td><td>Know how a part works inside</td></tr>
+<tr><td><b>FareComponent</b></td><td>Nothing</td><td>The shape of one part of a fare</td><td>Hold a trip</td></tr>
+<tr><td><b>MeteredFare</b></td><td>The base and the two prices</td><td>Works out base, units driven and minutes ridden</td><td>Charge for waiting</td></tr>
+<tr><td><b>WaitingCharge</b></td><td>The free minutes and the price</td><td>Charges the minutes from arrival to pick-up beyond the free ones</td><td>Touch the metered part</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The fleet keeps drivers, the dispatch runs trips, the trip guards its own steps, and the tariff prices. None of them reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>RideShare</code> owns a <code>Fleet</code>, a <code>Tariff</code> and a <code>Dispatch</code>. The dispatch is handed the fleet and the tariff, so it holds them and does not make them. It owns its matching rule and every trip. Each trip knows its driver, and the tariff owns the two fare parts and adds them up through a list typed as the fare part interface. What the waiting charge added is drawn in colour, so you can see how little it touched. The boxes show only the fields and methods that teach; the code has a few more.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines do most of the work. The first is <code>Dispatch</code> to <code>Matcher</code>: the dispatch asks a rule for a driver and never looks at how it chooses, so a new rule is a new class. The second is <code>Tariff</code> to <code>FareComponent</code>: the tariff only adds up numbers that parts give it, so a new charge is one more part in the list.</p>
+<p>One link is not drawn as a line: each driver has a <code>trip</code> field, set when the trip is made and cleared when it ends. A driver is free exactly when it is online and that field is empty. There is no separate busy flag to keep in step.</p>
+<p>In Python there is no <code>Matcher</code> and no <code>FareComponent</code> class. Both rules have the one method the caller needs, and that is enough. In Java the interfaces say the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:match}} follows <code>request("rita", 4, 4)</code> when bo is the nearest free driver. The dispatch turns away what it can see at once, asks the fleet for the free drivers, and hands them to the rule with the rider's point. The rule only reads. The dispatch then makes the trip and ties it to the driver.</p>
+<figure data-figure="match"></figure>
+<p>If the name is empty, the rider already has an open trip, or the rule finds nobody, the dispatch returns nothing before any trip or id exists. <code>RideShare</code> turns that nothing into the empty string. That one rule in one place is why no method throws.</p>
+<p>The rule must give one answer. {{fig:nearest}} shows two drivers just as close: the key is distance first and name second, so the same drivers always give the same match, in Java and in Python.</p>
+<figure data-figure="nearest"></figure>
+<p>{{fig:dropoff}} follows the other main call, <code>dropOff("T-1", 12)</code>. The trip checks its own state first. Only then does the dispatch ask the tariff for the price, store it on the trip, and clear the driver's trip. <b>A cancel</b> ends the same way, through the same <code>close</code>, so there is one place where a driver is freed.</p>
+<figure data-figure="dropoff"></figure>
+<p>A trip has a short life, and {{fig:life}} draws the steps it takes: matched, then riding, then done, or cancelled before pick-up. Each step starts from a named state, and any step not drawn returns false and changes nothing. A trip that is being ridden can't be cancelled, and a done or cancelled trip refuses everything. A later stage adds one more state, arrived, between matched and riding: pick-up and cancel work from it exactly as they do from matched.</p>
+<figure data-figure="life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Matcher</code>, with <code>NearestDriver</code></td><td>A new way to choose a driver is a new class. The trip code does not change.</td></tr>
+<tr><td class="good">Strategy again, in a list</td><td><code>FareComponent</code>, with the metered and the waiting parts</td><td>A new charge is one more part. The drop-off code and the other parts do not change.</td></tr>
+<tr><td class="good">State machine</td><td><code>Trip</code>, as a state and a check in each step</td><td>A new state, like arrived, is one more name and two changed checks</td></tr>
+<tr><td class="good">Facade</td><td><code>RideShare</code></td><td>Callers see fifteen methods and none of the parts</td></tr>
+<tr><td class="bad">A State class for each state</td><td>Left out</td><td>Nothing yet. Five states and one check each do not need five classes.</td></tr>
+<tr><td class="bad">Subclasses of Driver or Trip</td><td>Left out</td><td>Nothing. They would differ only by a value.</td></tr>
+<tr><td class="bad">Observer, for live location</td><td>Left out until asked</td><td>Nothing yet. It earns a place only once something must watch drivers move.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh app for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Choosing a driver is one replaceable part</td><td>A new rule changes one class, and the code that makes trips stays as it is</td><td>An if for each rule inside request grows with every rule and copies the free check</td></tr>
+<tr><td class="picked">A driver holds its trip, and free means online with no trip</td><td>One field says it all, so a driver can never be free and busy at once</td><td>A separate busy flag has to be kept in step with the trip at every end</td></tr>
+<tr><td class="picked">The dispatch frees the driver, in one close method</td><td>A cancel and a drop-off end a trip the same way, and a later way to end one reuses it</td><td>Each step freeing the driver itself forgets one of them</td></tr>
+<tr><td class="picked">The trip checks the state each step starts from</td><td>A wrong step is refused in one place, and no caller can skip the check</td><td>Checking in the dispatch lets another caller of the trip bypass it</td></tr>
+<tr><td class="picked">A move tells the trip, and the trip adds distance only while riding</td><td>The route is recorded as it happens, so the fare matches what was driven</td><td>Straight-line distance from pick-up to drop-off undercharges every detour</td></tr>
+<tr><td class="picked">The fare is priced once, at drop-off, and stored</td><td>It never changes afterwards, whatever the rates do</td><td>Pricing on each call to fare makes the same trip cost different amounts</td></tr>
+<tr><td class="picked">The fare is a list of parts that each read the finished trip</td><td>A new charge is one more part</td><td>One long formula needs an edit in the middle for each new charge</td></tr>
+<tr><td class="picked">Whole cents, whole minutes, whole grid points</td><td>Every sum is exact and the same in every language</td><td>Floats round differently, and a fare a cent out fails a test</td></tr>
+<tr><td class="picked">Drivers kept in a map that remembers the order they joined</td><td>The free list comes out in the same order everywhere, and the tie rule makes the answer unique anyway</td><td>A plain hash map gives a different order in each language</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about two riders asking at once. Picture two requests with one free driver left. Both calls ask the fleet for the free drivers, both get ann, and both make a trip on her. Two trips now point at one driver, and the first one to end frees her under the second.</p>
+<p>The fix is to make choosing a driver and taking it one step, and that step already exists: it is <code>Dispatch.request</code>. But the fleet changes the same driver objects. A <code>move</code> changes a driver's point and adds to a trip's distance, and <code>go_offline</code> reads whether the driver is free. So a lock on the dispatch alone is not enough. One lock has to cover both, and the simplest place for it is <code>RideShare</code>, taken around each call: the dispatch and the fleet share drivers, so they share the lock.</p>
+<p>Only one lock exists, so two calls can never each hold one and wait for the other. Readers, such as <code>driver_of</code>, <code>distance</code> and <code>fare</code>, take it too, or they see a trip with half its drop-off done.</p>
+<p>The cost is that every call waits for every other. At city scale the next step is a lock for each driver, taken in a fixed order, which is the same idea as locking two accounts in a bank by their ids. A request would then need to claim its driver in one atomic step, such as a compare-and-set on the driver's trip field, and try the next driver if it loses.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock for the whole app is right at this size.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   RideShare, the class the tests call
+fleet.py      Fleet: the drivers
+dispatch.py   Dispatch: requests and the life of a trip
+matching.py   NearestDriver
+models.py     Driver, Trip and the state names
+fares.py      Tariff, MeteredFare, WaitingCharge</code></pre>
+<pre data-lang="java"><code>RideShare.java
+Fleet.java
+Driver.java
+Dispatch.java
+Trip.java
+Matcher.java       the interface
+NearestDriver.java
+Tariff.java
+FareComponent.java the interface
+MeteredFare.java
+WaitingCharge.java</code></pre>
+<p>Add a small demo that adds two drivers, makes a request, moves the driver, drops off and prints the fare. It is what the reviewer runs first.</p>
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get matching and the trip steps passing before you make anything pretty. A match that works at the first stage beats a clever fare that sits on top of a broken one. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>Where would I add a different way to choose a driver? Point at the matching rule, and show that the dispatch does not change.</li>
+<li>Why is there no Rider class? It would have no behaviour. A name on the trip is enough.</li>
+<li>What happens to a driver when a trip is cancelled? The same close method frees the driver as at drop-off.</li>
+<li>How would you test the fare alone? Make a finished trip and call the tariff. No fleet needed.</li>
+<li>Why does the trip, not the dispatch, refuse a wrong step? So no other caller can skip the check.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries pieces that later stages add, such as <code>arrivedAt</code> on the trip. Leave those out until their stage.</p>
+<h4 data-stage="matching"></h4>
+<p>The fleet keeps every driver in a map from name to driver that remembers the order they joined. Asking for the free drivers is one scan that keeps the ones that are online and on no trip. A driver who goes offline stays in the map, so coming back is a lookup and an update.</p>
+<p>Choosing is one pass over that list. Keep the best driver so far, and replace it when a driver is nearer, or just as near with a name that sorts first:</p>
+<pre data-code="NearestDriver.pick"></pre>
+<p>The dispatch makes the trip after every check has passed. A refused request returns before an id is used, so ids have no gaps.</p>
+<pre data-code="Dispatch.request"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_driver</code>, <code>go_offline</code>, <code>move</code></td><td>O(1)</td><td>One lookup in the map</td></tr>
+<tr><td><code>request</code></td><td>O(drivers)</td><td>One scan for the free ones, one pass to choose</td></tr>
+<tr><td><code>driver_of</code></td><td>O(1)</td><td>One lookup of the trip</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> two drivers just as close, a driver added twice (the second add must not move them), an empty name, a rider who asks twice, a busy driver skipped, an offline driver skipped and unable to move, and coordinates that pass the largest 32-bit number. In Java keep distances as a <code>long</code>.</p>
+<h4 data-stage="trips"></h4>
+<p>Give the trip a state, and make each step check the state it starts from. Pick-up needs matched, drop-off needs riding, and cancel needs matched. The reference also accepts arrived for pick-up and cancel, which a later stage adds. The dispatch calls the step and only then does the bookkeeping. When a trip ends, one method clears the driver's trip and the rider's open trip, so a driver and a rider are free again together.</p>
+<pre data-code="Trip.pickUp"></pre>
+<p>Nothing from the first stage changes. The only addition to the fleet is that a free driver now needs no trip, which was already how free was defined.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>pick_up</code>, <code>drop_off</code>, <code>cancel</code></td><td>O(1)</td><td>A lookup, a state check, and one close</td></tr>
+<tr><td><code>trip_state</code></td><td>O(1)</td><td>One lookup</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> drop-off before pick-up, pick-up twice, cancelling twice, cancelling a trip being ridden, an unknown trip, a rider who can ride again after a cancel, a driver who can go offline only after the trip ends, and a driver who stays where they last moved to.</p>
+<h4 data-stage="fares"></h4>
+<p>Two things are new: the distance on each trip, and a tariff. A driver's move tells the trip how many blocks were driven, and the trip adds them only while it is riding. {{fig:route}} shows the drive to the rider and the moves after the drop-off left out.</p>
+<figure data-figure="route"></figure>
+<pre data-code="Driver.moveTo"></pre>
+<pre data-code="Trip.recordMove"></pre>
+<p>At drop-off the dispatch asks the tariff for the price and stores it. The tariff adds up its parts, and each part reads the finished trip. {{fig:fare}} shows a fare built from the base, the units and the minutes. Everything is a whole number, so the sum is exact.</p>
+<figure data-figure="fare"></figure>
+<pre data-code="Tariff.price"></pre>
+<p>A negative rate is ignored whole, so a call never sets half of the rates. A rate never set is 0.</p>
+<p><b>Tests that catch people:</b> the drive to the rider not counted, a route that goes out and comes back (the rider ends where she began and the distance is not 0), moves after drop-off, rates changed during a ride, a fare asked for before drop-off, a cancelled trip, and a fare past 32 bits, so keep it a <code>long</code>.</p>
+<h4 data-stage="waiting"></h4>
+<p>The trip gets one more state, arrived, and a time to remember it. Pick-up and cancel now accept either matched or arrived. Nothing else in the trip changes. The waiting charge is one more part in the tariff's list, and the drop-off code does not change at all.</p>
+<pre data-code="Trip.arrive"></pre>
+<p>The part reads the arrival time and the pick-up time. {{fig:wait}} shows the sum. A trip with no arrival has an arrival time of -1, which the part reads as no wait.</p>
+<figure data-figure="wait"></figure>
+<pre data-code="WaitingCharge.cents"></pre>
+<p><b>Tests that catch people:</b> a wait inside the free minutes, a trip picked up with no arrival, an arrival reported twice, a cancel after arrival that still frees the driver, a rider who still has an open trip after the driver arrived, and new values set during the ride, which do not apply because the values at drop-off count.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+<h4 data-twist="waiting">Drivers say riders keep them waiting, and they want to be paid for it.</h4>
+<div class="strip">
+<div class="cls new"><b>WaitingCharge</b> <span>a new fare part</span></div>
+<div class="cls changed"><b>Trip</b> <span>an arrived state and an arrival time</span></div>
+<div class="cls changed"><b>Tariff</b> <span>one more part in its list, and a call to set it</span></div>
+<div class="cls changed"><b>Dispatch</b> <span>passes an arrival along</span></div>
+<div class="cls changed"><b>RideShare</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Matcher, NearestDriver, Fleet, Driver</b> <span>same</span></div>
+</div>
+<p>The fare is a sum of parts, and waiting is one more part beside the metered one. Arrival is a new state, and pick-up stays allowed from the old one, so every earlier test still passes.</p>
+<h4 data-twist="lost-connection">A driver's phone loses its connection halfway through a ride and never comes back.</h4>
+<div class="strip">
+<div class="cls changed"><b>Trip</b> <span>keeps the last point and time heard, and a closed-early state</span></div>
+<div class="cls changed"><b>Dispatch</b> <span>one more way to end a trip, through the same close</span></div>
+<div class="cls changed"><b>RideShare</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Tariff, MeteredFare</b> <span>same, they price the route recorded so far</span></div>
+<div class="cls"><b>Fleet, Matcher</b> <span>same</span></div>
+</div>
+<p>Every move already tells the trip the distance, so the server holds the route up to the last point it heard. Closing from the server is its own step in the trip's life. A late drop-off from the phone then finds the wrong state and is refused, so the rider is not charged twice. The driver is freed, or held for review, by the same close that ends any trip.</p>
+<h4 data-twist="matching-rule">In busy hours the city wants the driver who has been idle longest, not the nearest.</h4>
+<div class="strip">
+<div class="cls new"><b>LongestIdle</b> <span>a new rule that implements the same matching interface</span></div>
+<div class="cls changed"><b>Driver</b> <span>remembers when its last trip ended</span></div>
+<div class="cls changed"><b>Dispatch</b> <span>stamps that time in close, and is handed the rule to use</span></div>
+<div class="cls"><b>NearestDriver, Trip, Tariff, Fleet</b> <span>same</span></div>
+</div>
+<p>Choosing a driver was always one replaceable part, so the new rule is a new class. The one new piece of data is the idle time, which the rule reads. Ties still go to the first name.</p>
+<h4 data-twist="surge">Prices should rise when riders outnumber free drivers.</h4>
+<div class="strip">
+<div class="cls new"><b>SurgeMultiplier</b> <span>a fare part that scales the others</span></div>
+<div class="cls changed"><b>Trip</b> <span>keeps the multiplier fixed when it was requested</span></div>
+<div class="cls changed"><b>Dispatch</b> <span>sets the multiplier when it makes the trip</span></div>
+<div class="cls changed"><b>Tariff</b> <span>applies the multiplier to the sum of the other parts</span></div>
+<div class="cls"><b>Fleet, Driver, Matcher</b> <span>same</span></div>
+</div>
+<p>The multiplier is fixed at request time and kept on the trip, so the fare matches what the rider was shown. It is a part of the fare, or a step after the parts, never a branch in the drop-off code.</p>
+<h4 data-twist="pooling">Two riders going the same way may now share one car.</h4>
+<div class="strip">
+<div class="cls changed"><b>Driver</b> <span>holds several trips and a number of seats</span></div>
+<div class="cls changed"><b>Dispatch</b> <span>close removes one trip from the driver</span></div>
+<div class="cls changed"><b>NearestDriver</b> <span>reads whether a seat is left</span></div>
+<div class="cls"><b>Trip, Tariff, Fleet</b> <span>same</span></div>
+</div>
+<p>Free now means a seat is left. Each trip still records its own route, so a move adds its steps to every trip being ridden in that car. Ask how the fare is split, since the route is now shared.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A <b>Rider</b> class and a <b>Vehicle</b> class with no behaviour of their own.</li>
+<li>Choosing the driver with a chain of ifs inside <code>request</code>, so every new rule edits the way in.</li>
+<li>A separate busy flag on the driver that has to be kept in step with the trip.</li>
+<li>Freeing the driver in drop-off but forgetting a cancel.</li>
+<li>Charging straight-line distance, or counting the drive to the rider.</li>
+<li>Pricing again every time <code>fare</code> is called, so the fare changes with the rates.</li>
+<li>Marking a driver busy before checking the rider's name, so a refused request still uses a driver.</li>
+<li>Letting a trip step from the wrong state, such as cancelling a trip being ridden.</li>
+<li formats="machine-coding implementation">Money as a float. Cents and minutes are whole numbers.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false or -1.</li>
+<li formats="classic machine-coding">No answer for two riders asking at once.</li>
+</ul>
+</section>

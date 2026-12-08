@@ -1,0 +1,17 @@
+#include <algorithm>
+#include <cstdlib>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    int minUnhappiness(vector<int>& happiness) {
+        vector<int> values = happiness;
+        sort(values.begin(), values.end());
+        int total = 0;
+        for (int i = 0; i < (int)values.size(); i++) {
+            total += abs(values[i] - (i + 1));
+        }
+        return total;
+    }
+};

@@ -1,0 +1,3 @@
+Design a system that records every change made to important business data and proves afterward that the record has not been altered. Each write, delete, and transformation must leave a trace that says who did it, when, and which inputs produced which outputs. Auditors and compliance teams will rely on this history to answer questions about how any figure in a report came to be.
+
+The volume of events is high and the records must be kept for years, so storage growth and query speed both matter, and so does the guarantee that nothing can be quietly rewritten. Cover how events are captured and ordered, how you make the log tamper-evident, how you trace the path from a value back to its sources, and how an auditor queries the history for a given record.

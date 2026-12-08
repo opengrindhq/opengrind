@@ -1,0 +1,289 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Enrol students in courses with limited seats, refuse prerequisite, clash and credit problems, and give freed seats to a waitlist.
+
+scenario:
+  opener: Design course registration for a university.
+  brief: >-
+    A university offers courses with a fixed number of seats. Students enrol in them. A course may need other courses
+    to have been passed first, and two courses may meet at the same time, so a student cannot take both. When a course
+    is full a student can wait for a seat, and when someone drops, the next eligible student in line gets it. Build the
+    classes behind the Registrar class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: Registrar
+  constructor: []
+  methods:
+    - name: add_course
+      params:
+        - {name: code, type: string}
+        - {name: seats, type: int}
+      returns: bool
+      stage: seats
+      about: Adds a course with this many seats. False if nothing was changed.
+    - name: enrol
+      params:
+        - {name: student, type: string}
+        - {name: code, type: string}
+      returns: string
+      stage: seats
+      about: Tries to enrol the student and returns one word that says what happened, like enrolled or full.
+    - name: seats_left
+      params:
+        - {name: code, type: string}
+      returns: int
+      stage: seats
+      about: How many seats of the course are free, or -1 if the course does not exist.
+    - name: roster
+      params:
+        - {name: code, type: string}
+      returns: "list<string>"
+      stage: seats
+      about: The students enrolled in the course, in the order they were enrolled.
+    - name: enrolled_in
+      params:
+        - {name: student, type: string}
+      returns: "list<string>"
+      stage: seats
+      about: The codes of the courses the student is enrolled in, in alphabetical order.
+    - name: set_slot
+      params:
+        - {name: code, type: string}
+        - {name: day, type: int}
+        - {name: start, type: int}
+        - {name: end, type: int}
+      returns: bool
+      stage: rules
+      about: Sets when the course meets, as a day and a start and end minute. False if nothing was changed.
+    - name: add_prerequisite
+      params:
+        - {name: code, type: string}
+        - {name: required, type: string}
+      returns: bool
+      stage: rules
+      about: Makes the course need another course to have been completed. False if nothing was changed.
+    - name: complete
+      params:
+        - {name: student, type: string}
+        - {name: code, type: string}
+      returns: bool
+      stage: rules
+      about: Records that the student has passed the course. False if nothing was changed.
+    - name: join_waitlist
+      params:
+        - {name: student, type: string}
+        - {name: code, type: string}
+      returns: string
+      stage: waitlist
+      about: Puts the student in the course's waiting line and returns one word that says what happened, like waitlisted.
+    - name: drop
+      params:
+        - {name: student, type: string}
+        - {name: code, type: string}
+      returns: bool
+      stage: waitlist
+      about: Removes the student's enrolment, or waiting place, in the course. False if there was neither.
+    - name: waitlist
+      params:
+        - {name: code, type: string}
+      returns: "list<string>"
+      stage: waitlist
+      about: The students waiting for the course, first in line first.
+    - name: set_credits
+      params:
+        - {name: code, type: string}
+        - {name: credits, type: int}
+      returns: bool
+      stage: credits
+      about: Sets how many credits the course is worth. False if nothing was changed.
+    - name: set_credit_cap
+      params:
+        - {name: cap, type: int}
+      returns: void
+      stage: credits
+      about: Sets the most credits a student may be enrolled in at once.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: new-courses
+    stage: seats
+    text: >-
+      add_course adds a course when the code is not empty, the seats are 1 or more, and the code is not taken yet, and
+      returns true. Otherwise it returns false and changes nothing. A student is any name that is not empty. Nothing throws.
+    ask: What makes a course or a student valid, and what happens on a bad request?
+    answer: A course needs a non-empty code, at least one seat and a new code. A student needs a non-empty name. A bad request changes nothing, and nothing throws.
+    volunteer: true
+  - id: enrol-words
+    stage: seats
+    text: >-
+      enrol returns one word. It is invalid-student for an empty name, unknown-course for a code that was never added,
+      already-enrolled if the student holds a seat in the course, full if no seat is free, and enrolled when the student
+      gets a seat. The first of these that applies is the answer, in that order. A refused enrol changes nothing.
+    ask: How does enrol say what happened, and which answer wins when two apply?
+    answer: It returns one word. The order is invalid-student, unknown-course, already-enrolled, full, and the first that applies wins. Nothing changes on a refusal.
+  - id: seat-count
+    stage: seats
+    text: >-
+      A course has the seats it was added with. seats_left is those seats minus the students enrolled, and is -1 for a
+      course that does not exist. A student who is turned away uses no seat.
+    ask: How do I know how many seats are left, and what for a course that does not exist?
+    answer: Seats minus enrolled students. -1 for a course that does not exist.
+  - id: lists
+    stage: seats
+    text: >-
+      roster lists a course's students in the order they were enrolled, and is empty for a course that does not exist.
+      enrolled_in lists a student's course codes in alphabetical order, and is empty for a student who is not enrolled
+      anywhere. A student may be enrolled in many courses.
+    ask: In what order do the two lists come, and what if there is nothing to list?
+    answer: The roster is in enrolment order. A student's courses are alphabetical. Both are empty when there is nothing to show.
+  - id: slots
+    stage: rules
+    text: >-
+      set_slot gives a course one meeting time, replacing any earlier one. The day is 1 to 5, and the minutes are
+      0 <= start < end <= 1440. A course that does not exist, or numbers outside these ranges, return false and change
+      nothing. A course with no meeting time never clashes with anything.
+    ask: How is a meeting time written, and what if a course has none?
+    answer: A day from 1 to 5 and a start and end minute of the day, with start before end. One time per course, and a new one replaces the old. No time means no clash.
+  - id: clash
+    stage: rules
+    text: >-
+      Two meeting times clash when they are on the same day and share at least one minute. A course that ends at the
+      minute the other starts does not clash. enrol returns clash when the course clashes with any course the student is
+      enrolled in. Clashes are checked with the meeting times as they are when enrol is called.
+    ask: When do two courses clash, and is back to back a clash?
+    answer: Same day and overlapping by at least a minute. Back to back is fine. The times used are the ones in force when enrol is called.
+  - id: prerequisites
+    stage: rules
+    text: >-
+      add_prerequisite makes the course need another course. Both must exist and differ, and the pair must not be listed
+      already, or it returns false and changes nothing. complete records that a student has passed a course. The student
+      must not be empty, the course must exist, and it must not be recorded already, or it returns false. enrol returns
+      missing-prerequisite unless the student has completed every course the course needs. Only completed courses count:
+      being enrolled does not, and a prerequisite's own prerequisites are not looked at.
+    ask: What counts as meeting a prerequisite, and can a course need several?
+    answer: A course can need several, and the student must have completed all of them. Being enrolled in one is not enough, and nothing is followed further back.
+  - id: rule-order
+    stage: rules
+    text: >-
+      The answers of enrol now come in this order, and the first that applies wins. invalid-student, unknown-course,
+      already-enrolled, missing-prerequisite, clash, full, enrolled. So a full course still answers missing-prerequisite
+      or clash first.
+    ask: A course is full and the student also has a clash. Which answer do they get?
+    answer: The clash. Prerequisites and clashes are checked before the seats.
+  - id: join
+    stage: waitlist
+    text: >-
+      join_waitlist returns one word. It is invalid-student, unknown-course, already-enrolled, already-waiting if the
+      student is already in this course's line, then missing-prerequisite and clash as for enrol, then not-full if a seat
+      is free (nothing changes, the student should enrol), and waitlisted when the student is added to the end of the
+      line. The first that applies wins. Waiting students do not count as enrolled for clashes.
+    ask: Who may join the waiting line, and what if a seat is free?
+    answer: Anyone who would be allowed to enrol if there were a seat. If a seat is free the answer is not-full and nothing changes. Waiting is not enrolling, so it blocks nothing.
+  - id: waitlist-list
+    stage: waitlist
+    text: waitlist lists a course's waiting students, first in line first, and is empty for a course that does not exist.
+    ask: In what order is the line kept?
+    answer: First come, first served, and empty for a course that does not exist.
+  - id: dropping
+    stage: waitlist
+    text: >-
+      drop removes the student's enrolment in the course and returns true. If the student is only waiting, it removes
+      the waiting place and returns true, and no seat is freed. Anything else, including an empty name or a course that
+      does not exist, returns false and changes nothing.
+    ask: What does drop remove, and what if the student only waits?
+    answer: The enrolment, or the waiting place if that is all there is. Anything else returns false.
+  - id: promotion
+    stage: waitlist
+    text: >-
+      When a drop frees a seat, the course's waiting line is walked from the front. Each waiting student who still passes
+      the prerequisite and clash checks (and the credit cap, once it exists) takes a free seat, and leaves the line, until
+      no seat is free. A student who fails keeps their place and is skipped. A student who enrols directly in a course
+      they were waiting for leaves its line.
+    ask: Who gets a freed seat, and what if the first in line can no longer take it?
+    answer: The first in line who still passes the checks. Someone who no longer qualifies is skipped and keeps their place.
+  - id: credits
+    stage: credits
+    text: >-
+      Every course is worth 3 credits until set_credits changes it. set_credits needs a course that exists and credits
+      from 1 to 12, or it returns false and changes nothing. A student's load is the sum of the credits of the courses
+      they are enrolled in, as the credits are set when it is counted.
+    ask: How many credits is a course worth, and how is a student's load counted?
+    answer: 3 unless set, and from 1 to 12 when set. The load is the sum over the courses they are enrolled in, using the credits as they are now.
+  - id: cap
+    stage: credits
+    text: >-
+      set_credit_cap sets the most credits a student may be enrolled in at once. A cap below 1 means no cap, which is
+      how it starts. enrol, join_waitlist and a promotion are refused with credit-cap when the student's load plus the
+      course's credits would pass the cap. The check comes after clash and before the seat check, so the answers are
+      invalid-student, unknown-course, already-enrolled, missing-prerequisite, clash, credit-cap, full. For join_waitlist
+      credit-cap comes before not-full. Lowering the cap never removes an enrolment.
+    ask: How does the cap work, where is it checked, and what if it is lowered below what a student already has?
+    answer: A student may not go past the cap. Below 1 means no cap. It is checked after clashes and before seats, for enrolling, waiting and promotion. Existing enrolments stay.
+
+stages:
+  - id: seats
+    title: Seats and enrolment
+    goal: Students enrol in courses until the seats run out.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: rules
+    title: Prerequisites and clashes
+    goal: A student cannot enrol without the needed courses, or in two courses that meet at once.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: waitlist
+    title: Waitlist and drops
+    goal: A full course keeps a line, and a dropped seat goes to the next student who qualifies.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: credits
+    title: Credit cap
+    goal: A student cannot be enrolled in more credits than the cap allows.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: credit-cap
+    say: A student may take at most 18 credits a term. Where does that go?
+    listenFor:
+      - It is one more rule in the same chain, so enrolling, waiting and promotion all get it.
+      - The order the rules run in is part of what a refused student is told.
+    stage: credits
+  - id: terms
+    say: Courses now run every term, and the same code is offered again. What changes?
+    listenFor:
+      - A term becomes part of what names a course offering, while the record of completed courses lives across terms.
+      - Seats, rosters and waiting lines belong to an offering, not to the code.
+  - id: rush
+    say: A thousand students press enrol on the last seat at the same moment. What stops two from getting it?
+    listenFor:
+      - Checking for a seat and taking it must be one step for a course.
+      - A lock for each course, or a version number that is checked and retried, and why one lock for everything is too coarse.
+      - A student's clash and credit checks need the student's own enrolments to stay still while they run.
+  - id: new-rule
+    say: Some courses are open only to second-year students and above. How do you add that?
+    listenFor:
+      - A new rule in the chain, with the year kept on the student.
+      - Nothing in enrol, the waitlist or the other rules changes.
+  - id: notify
+    say: A student who is promoted from the waitlist should be told. Where does that go?
+    listenFor:
+      - Promotion announces the event, and a listener decides what to do, so the registry does not know about messages.
+      - The same announcement can serve other listeners later.
+
+design:
+  overview: >-
+    The thin class only passes calls along to a registry. The registry owns the courses and the students and is the one
+    place where an enrolment happens. Whether a student may take a course is a chain of small rules, each answering with
+    a refusal word or nothing, so a new rule is a new class added to the chain. Whether a seat is free is the course's own
+    business, checked after the rules. A full course keeps a waiting line, and a drop walks that line and gives the free
+    seat to the first student the same chain still lets in.
+
+hints:
+  - level: 1
+    text: Start with what a course must know and what a student must know, and keep the question whether this student may take this course in one place.
+    when: stuck on where to start
+  - level: 2
+    text: Give each refusal a name, and decide the order the checks run in before you write them.
+    when: enrol has grown many branches
+  - level: 3
+    text: A refused request should change nothing, so run every check before the first change.
+    when: a refused enrol leaves something behind

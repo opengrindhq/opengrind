@@ -1,0 +1,252 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>An ATM looks like a question about cash, but it is really a question about what a call means. The same button, a card going in or a PIN being typed, does different things depending on what the machine is doing. The marks go to the person who sees that early, and gives each situation its own small home instead of a pile of flags.</p>
+<p formats="classic">The prompt is only 'Design an ATM.' None of what follows is on the table until you ask. Ask first about what the machine can be doing and what a wrong PIN costs, because those decide the classes. Receipts and screens can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What can the machine be doing between two calls, and when does it take or give back a card?</p><p><b>Interviewer:</b> Idle, awaiting-pin or ready. A known card that has not been kept goes in only when idle. Eject works whenever a card is in, and goes back to idle.</p></div>
+<div class="talk"><p><b>You:</b> What happens on a wrong PIN, and does taking the card out start the count again?</p><p><b>Interviewer:</b> Three in a row and the card is kept for good. The count stays with the card across visits, and only a right PIN clears it.</p></div>
+<div class="talk"><p><b>You:</b> What does a balance check return before the PIN, and what happens to a request that can't be carried out?</p><p><b>Interviewer:</b> It returns -1. Nothing throws. A refused request says so with false, -1 or an empty list, and changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> Which notes does the machine hold, and how is it filled?</p><p><b>Interviewer:</b> Whatever it is loaded with. Any value above 0 is a note, loads of one value add up, and a bad value or count is refused.</p></div>
+<div class="talk"><p><b>You:</b> How does the machine choose which notes to pay out?</p><p><b>Interviewer:</b> Largest value first, as many of each as fit and as it has. If that can't make the exact amount, it refuses, even when another mix could.</p></div>
+<div class="talk"><p><b>You:</b> When is a withdrawal refused, and what has changed if it is?</p><p><b>Interviewer:</b> Before the PIN, for an amount not above 0, for more than the balance, or when the notes can't make it. A refusal changes nothing.</p></div>
+<p>Three of those answers shape the design more than they seem to. 'Idle, awaiting-pin or ready' says the machine has a small number of situations, and each call is answered by the situation it is in. 'The count stays with the card' says the wrong tries are not part of one visit, so they cannot live in the session. And 'refuse, even when another mix could' says choosing notes is a fixed rule, which we expect to be asked to change.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Take a card, check its PIN, keep the card after three wrong PINs in a row, and give it back on eject.</li>
+<li>Show the balance once the right PIN is in.</li>
+<li>Pay out notes largest first and take deposits, without letting an account or the machine run short.</li>
+<li>Later: send money from one card's account to another's.</li>
+</ul>
+<p class="note">Left out, and said out loud: receipts and screens, changing a PIN, coins and change, fees, real time, a network link to the bank, and more than one machine. A customer here is only a card number. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: machine, card, customer, account, PIN, session, note, cash, transaction. Then drop every noun with no behaviour of its own. A customer is only a card number. A PIN is a string on the account. A note is two whole numbers, a value and a count, so it is a pair in a map. What is left is a session that knows what the machine is doing, three small state classes, one class for the notes, one for the accounts, and one class for each thing a customer can do.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>ATM</b></td><td>A bank, a cash box and a session</td><td>Passes each call along, and turns 'nothing' into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Bank</b></td><td>The accounts, by card number</td><td>Registers a card if it is valid, and finds an account</td><td>Know about the machine or its notes</td></tr>
+<tr><td><b>Account</b></td><td>Card, PIN, balance, wrong tries and whether the card is kept</td><td>Checks a PIN and counts the tries, says whether it can pay, and changes its balance</td><td>Know which machine the card is in</td></tr>
+<tr><td><b>Session</b></td><td>The state it is in, and the account of the card in the machine</td><td>Hands each card action to the state, and runs a transaction only when the state is ready</td><td>Know a PIN rule or how notes are chosen</td></tr>
+<tr><td><b>SessionState</b></td><td>Nothing</td><td>The shape of one situation: how it answers a card going in, a PIN, and an eject</td><td>Hold any account's numbers</td></tr>
+<tr><td><b>Idle</b></td><td>Nothing</td><td>Takes a known card that is not kept, and refuses a PIN and an eject</td><td>Count tries</td></tr>
+<tr><td><b>AwaitingPin</b></td><td>Nothing</td><td>Checks the PIN, moves on when it is right, and lets go of a kept card</td><td>Compare the PIN itself. The account does.</td></tr>
+<tr><td><b>Ready</b></td><td>Nothing</td><td>Says transactions may run, and gives the card back on eject</td><td>Take another card or another PIN</td></tr>
+<tr><td><b>CashBox</b></td><td>The notes, by value</td><td>Loads notes, totals them, makes a largest-first plan and takes the planned notes out</td><td>Know about accounts</td></tr>
+<tr><td><b>Transaction</b></td><td>Nothing</td><td>The shape of one thing a customer does with an account and the cash box</td><td>Check whether the PIN is in</td></tr>
+<tr><td><b>BalanceInquiry</b></td><td>Nothing</td><td>Reads the balance</td><td>Change anything</td></tr>
+<tr><td><b>Withdrawal</b></td><td>The amount</td><td>Checks the account, plans the notes, then takes the notes and the money</td><td>Move anything before the plan exists</td></tr>
+<tr><td><b>Deposit</b></td><td>A note value and a count</td><td>Puts the notes into the box and their value into the account</td><td>Check the PIN</td></tr>
+<tr><td><b>Transfer</b></td><td>The other account and the amount</td><td>Moves money between two accounts</td><td>Touch the notes</td></tr>
+</tbody></table>
+<p>The 'Doesn't' column is the one to say aloud. The session decides <i>whether</i> a call may run. The states decide <i>what</i> a card action means. A transaction decides <i>what</i> happens once it runs, and never asks whether a PIN is in, because the session only runs it when one is.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>ATM</code> owns a <code>Bank</code>, a <code>CashBox</code> and a <code>Session</code>. The session owns its current state object, and the three states sit under the interface they share. It knows the account of the card in the machine. Each thing a customer does is a class under <code>Transaction</code>. What transfers added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the one from <code>Session</code> to <code>SessionState</code>. The session holds a state and swaps it for another with <code>moveTo</code>, which the states call as they answer, and it calls the state for every card action, so a new rule about when a card goes in edits one small class. The second is the dashed line from <code>Session</code> to <code>Transaction</code>. The session runs a transaction but never learns what kinds there are, so a new kind of transaction never edits the session.</p>
+<p>Notice where the wrong tries live: on <code>Account</code>, which the bank owns, not on the session. A session ends on eject and the account does not, which is why three wrong PINs across two visits still keep the card.</p>
+<p>In Python there is no <code>SessionState</code> class and no <code>Transaction</code> class. The three states all have the same methods, and so do the four transactions, and that is enough for the session to call any of them. In Java the two interfaces say the same thing in a form the compiler checks, and <code>Transaction</code> is generic, so each kind gives back its own type: a number, a flag or a list of notes.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>A session has a short life, and {{fig:session}} draws all of it. The machine is idle, waiting for a PIN, or ready. Every call has an answer in every state, and the notes under each state say which calls change nothing. A PIN typed when idle or ready is refused and not counted as a try. Drawing this first answers 'what if someone types a PIN with no card in?' before the interviewer asks it.</p>
+<figure data-figure="session"></figure>
+<pre data-code="AwaitingPin.enterPin"></pre>
+<p>That one method is most of the lockout rule. The account compares the PIN and counts the tries. The state only reacts: a right PIN moves to ready, and a card that has just become kept sends the machine back to idle with no card.</p>
+<p>{{fig:withdraw}} follows <code>withdraw(260)</code> when the machine is ready. Watch the order. The session asks its state whether it is ready, and only then runs the transaction. The withdrawal checks the account, makes a complete plan from the notes, and only after both checks does it take the notes and the money. Nothing moves before the plan exists.</p>
+<figure data-figure="withdraw"></figure>
+<p>If the account can't pay, or the notes can't make the amount, the withdrawal returns an empty list before it changes anything. If the machine is not ready, the session never runs it, and the <code>ATM</code> class gives back the refused answer for that call. One value handed in per call is why no method throws.</p>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">State</td><td><code>SessionState</code>, with <code>Idle</code>, <code>AwaitingPin</code> and <code>Ready</code></td><td>A new situation, like a machine that is out of service, is a new class. The calls into the session don't change.</td></tr>
+<tr><td class="good">Command</td><td><code>Transaction</code>, with one class for each thing a customer does</td><td>A new thing to do is a new class. The session runs it behind the same ready check.</td></tr>
+<tr><td class="good">Facade</td><td><code>ATM</code></td><td>Callers see eleven methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">Strategy for choosing notes</td><td>Left out until asked</td><td>Nothing yet. One fixed rule inside <code>CashBox</code> is enough, and the any-mix twist is where it earns a class.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh machine for each case.</td></tr>
+<tr><td class="bad">A Customer class</td><td>Left out</td><td>Nothing. It would be a card number with no behaviour.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One small class for each state</td><td>Each state holds all of its rules in one place, and a new state touches only the place that moves into it</td><td>Flags like hasCard and pinOk need an if chain in every call, and the flags can disagree with each other</td></tr>
+<tr><td class="picked">Wrong tries on the account</td><td>The count outlives the visit, so taking the card out can't clear it</td><td>A counter in the session resets on every eject, and one card could be tried forever</td></tr>
+<tr><td class="picked">One gate, <code>Session.run</code>, in front of every transaction</td><td>The check that a right PIN is in is written once, so a new transaction can't forget it</td><td>A ready check inside each transaction is copied, and one copy will be missed</td></tr>
+<tr><td class="picked">The withdrawal plans, then moves</td><td>A refusal has changed nothing, so there is nothing to put back</td><td>Taking the balance first and repairing it on failure needs an undo, and the undo can fail too</td></tr>
+<tr><td class="picked">The cash box keeps notes in a map by value</td><td>A new denomination is a new key. Nothing else knows the list of values.</td><td>A fixed set of fields for 100, 50 and 20 needs an edit for every new note</td></tr>
+<tr><td class="picked">Each transaction gives back its own type</td><td>A balance is a number, a withdrawal is a list of notes, and neither is forced into the other's shape</td><td>One answer type for everything makes callers decode it</td></tr>
+<tr><td class="picked">'Nothing' inside, a refused answer handed in at the top</td><td>Each method has its own empty answer: false, -1 or an empty list</td><td>Returning those from inner classes spreads one method's answer through every class</td></tr>
+<tr><td class="picked">Money in whole numbers of dollars, as longs</td><td>Sums are exact, and balances can pass 32 bits</td><td>Floats round, and a total one cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask about two machines on one bank. Take one account with 500 and two withdrawals of 300 at the same moment. Both call <code>canPay</code>, both see 500, and both take 300. The balance is now minus 100. The same race shows in the notes: two withdrawals each plan from the same box, and both take notes that only one of them can have.</p>
+<p>The fix is to make each check and its change one step. A withdrawal needs two steps held together: the account's check and debit, and the box's plan and take. Give each account a lock and the box a lock, and have the withdrawal take the account's lock, then the box's, for its whole body. Always take them in that order, so two withdrawals can't wait on each other. A deposit, a balance read and the wrong-try count take the account's lock too, because they read or write what a withdrawal does.</p>
+<p>A transfer holds two accounts at once. Two transfers going opposite ways, one card to the other and back, can each hold one lock and wait for the other for ever. Take the two locks in the order of the card numbers, and they can't.</p>
+<p>Notice what needs no lock. A session belongs to one machine and one customer at a time, so its state and its account are touched by one thread. The state classes hold nothing, so they are safe to share.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. The lockout count is the one place a lock helps even for a single account: two wrong PINs typed at once must both be counted.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py      ATM, the class the tests call
+bank.py          Bank
+account.py       Account
+session.py       Session
+states.py        Idle, AwaitingPin, Ready
+cash_box.py      CashBox
+transactions.py  BalanceInquiry, Withdrawal, Deposit, Transfer</code></pre>
+<pre data-lang="java"><code>ATM.java
+Bank.java
+Account.java
+Session.java
+SessionState.java
+Idle.java
+AwaitingPin.java
+Ready.java
+CashBox.java
+Transaction.java
+BalanceInquiry.java
+Withdrawal.java
+Deposit.java
+Transfer.java</code></pre>
+<p>Python keeps the three states in one file and the four transactions in another, and goes without the two interfaces. Java has a file for each type. Java files have no package line and sit side by side.</p>
+<p>Add a small demo that registers a card, loads notes, takes a PIN, withdraws and prints the notes and the balance. It runs from one command and is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a session that handles a card, a PIN and a lockout beats a clever cash box on top of a broken session. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>'Where would I add a new thing a customer can do?' Point at the transactions. Show that the session doesn't change.</li>
+<li>'Why is the wrong-try count on the account?' Because it must survive an eject.</li>
+<li>'What if the machine can't make the amount?' The plan is empty before anything moves, so the answer is an empty list and nothing has changed.</li>
+<li>'Why no Customer class?' It would have no behaviour. A card number is enough.</li>
+<li>'How would you test choosing notes alone?' Load a cash box and call <code>plan</code>. No session needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if the second stage makes you reopen the first, the first was split badly. The code shown in each stage is the finished reference.</p>
+
+<h4 data-stage="session"></h4>
+<p>The bank keeps accounts in a map from card number to account, so a lookup is one step and a missing card is simply nothing found. The session holds one state object and the account of the card in the machine. Each card action is passed to the state, and the state answers it and may move the session on. Here is the way every transaction will be gated, already in place:</p>
+<pre data-code="Session.run"></pre>
+<p>The lockout rule belongs to the account, because the count has to outlive a visit. {{fig:tries}} shows three wrong PINs spread over two visits: the eject doesn't clear the count, and the third wrong PIN keeps the card.</p>
+<figure data-figure="tries"></figure>
+<pre data-code="Account.checkPin"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_card</code></td><td>O(1)</td><td>One lookup, one check of the PIN's four characters, one insert</td></tr>
+<tr><td><code>insert_card</code>, <code>enter_pin</code>, <code>eject</code></td><td>O(1)</td><td>One lookup at most, then one call on the current state</td></tr>
+<tr><td><code>balance</code></td><td>O(1)</td><td>The ready check, then one read</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a PIN typed when idle or ready (it is not a try), a count that carries across ejects, a right PIN that clears it, a card the machine has kept, an unknown card, a second card while one is in, a PIN of three digits or with a letter, a duplicate card number, and a balance too big for 32 bits. In Java keep money as a <code>long</code>.</p>
+
+<h4 data-stage="cash"></h4>
+<p>Add the cash box beside the bank. It keeps notes in a map from value to count, sorted from the largest value down in Java, and sorted when a plan is made in Python. Choosing notes is one pass: for each value take as many as fit in what is left and as the box has. If anything is left after the smallest value, the plan is empty. {{fig:plan}} shows why that can refuse an amount another mix would pay.</p>
+<figure data-figure="plan"></figure>
+<pre data-code="CashBox.plan"></pre>
+<p>The plan only reads the box. Taking the notes is a separate call, made after both checks have passed:</p>
+<pre data-code="Withdrawal.execute"></pre>
+<p>A deposit is the same gate with a different body: load the notes into the box, then credit the account their value. The session stays ready after a transaction, paid or refused.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>load_notes</code></td><td>O(log k) in Java, O(1) in Python</td><td>One insert or merge in a map of k values</td></tr>
+<tr><td><code>machine_cash</code></td><td>O(k)</td><td>A sum over the values. Keep a running total only if it is called often.</td></tr>
+<tr><td><code>withdraw</code></td><td>O(k) in Java, O(k log k) in Python</td><td>One pass over the values, and Python sorts them first</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a refusal that must change neither the balance nor the box, an amount above the balance, an amount of exactly the balance (it leaves 0), a machine that runs short, a note too big for the amount, loads of one value that add up, a value the machine has never held, an amount of 0 or less, and a withdrawal before the PIN.</p>
+
+<h4 data-stage="transfer"></h4>
+<p>A transfer is one new transaction class. It needs no notes, so it never reads or writes the box. It refuses an unknown card, the card in the machine, and any amount the account can't pay, and otherwise debits one account and credits the other.</p>
+<pre data-code="Transfer.execute"></pre>
+<p>The session, the states and the cash box are untouched. The outer class gains one method that finds the other card in the bank and runs the new transaction. Costs: O(1), one lookup and two sums.</p>
+<p><b>Tests that catch people:</b> a transfer to the same card, to an unknown card, of more than the balance, of 0 or less, and a transfer before the PIN. A card the machine has kept still has its account, so a transfer to it goes through.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="transfer">'Customers want to send money to another card from the machine.'</h4>
+<div class="strip">
+<div class="cls new"><b>Transfer</b> <span>a new transaction beside the others</span></div>
+<div class="cls changed"><b>ATM</b> <span>one more call, which finds the other card and runs it</span></div>
+<div class="cls"><b>Session, Idle, AwaitingPin, Ready</b> <span>same</span></div>
+<div class="cls"><b>CashBox</b> <span>same, no notes move</span></div>
+<div class="cls"><b>Account, Bank</b> <span>same</span></div>
+</div>
+<p>A new kind of transaction is a new class, and the way in through card and PIN doesn't move. The session's ready check covers it with no new line, so it can't skip the PIN.</p>
+
+<h4 data-twist="any-mix">'The machine holds one 50 and three 20s, and it refuses 60. Make it pay whenever some mix of notes adds up.'</h4>
+<div class="strip">
+<div class="cls new"><b>FewestNotes</b> <span>a search over counts, with a stated rule for which mix wins</span></div>
+<div class="cls changed"><b>CashBox</b> <span>asks that rule for a plan instead of making its own</span></div>
+<div class="cls"><b>Withdrawal</b> <span>same, it still asks for a plan before moving anything</span></div>
+<div class="cls"><b>Session, Account, Bank</b> <span>same</span></div>
+</div>
+<p>Choosing notes becomes a part that can be replaced, and the rest of the withdrawal only asks it for a plan. The new rule must say which mix wins when several fit, such as the fewest notes and then the largest values. The plan is still made before any note moves, so a refusal changes nothing.</p>
+
+<h4 data-twist="daily-limit">'The bank adds a limit on how much one card may take out in a day.'</h4>
+<div class="strip">
+<div class="cls changed"><b>Account</b> <span>keeps the day and the total taken that day</span></div>
+<div class="cls changed"><b>Withdrawal</b> <span>one more check beside the balance check</span></div>
+<div class="cls changed"><b>ATM</b> <span>a call that sets the day, so withdraw keeps its signature</span></div>
+<div class="cls"><b>Session and the states</b> <span>same</span></div>
+<div class="cls"><b>CashBox</b> <span>same</span></div>
+</div>
+<p>Time comes in as an argument, never from a clock. The running total belongs to the account, not the session, for the same reason the wrong tries do: it outlives the visit. The check sits in the withdrawal next to the balance check, not in the states.</p>
+
+<h4 data-twist="out-of-service">'When the machine has no notes left, it should refuse cards until it is loaded again.'</h4>
+<div class="strip">
+<div class="cls new"><b>OutOfService</b> <span>a new state that refuses every card action</span></div>
+<div class="cls changed"><b>Session</b> <span>moves into it when the box is empty, and out when it is loaded</span></div>
+<div class="cls changed"><b>ATM</b> <span>tells the session after a load</span></div>
+<div class="cls"><b>Idle, AwaitingPin, Ready</b> <span>same</span></div>
+<div class="cls"><b>CashBox, Account, Bank</b> <span>same</span></div>
+</div>
+<p>It is a new state, and the state that takes a card is where the change shows. Loading notes must move the machine back, so the cash part and the session have to talk in one place. Ask what happens to a customer already holding a card when the last note goes.</p>
+
+<h4 data-twist="bank-link">'The accounts now live at the bank, over a network that can fail after the notes are counted but before they come out.'</h4>
+<div class="strip">
+<div class="cls changed"><b>Bank</b> <span>becomes a client of the remote bank</span></div>
+<div class="cls changed"><b>Account</b> <span>gains a hold on money, with a request id</span></div>
+<div class="cls changed"><b>Withdrawal</b> <span>holds first, pays the notes, then confirms or releases</span></div>
+<div class="cls"><b>Session and the states</b> <span>same</span></div>
+<div class="cls"><b>CashBox</b> <span>same</span></div>
+</div>
+<p>Hold the money first, pay the notes, then confirm the hold. If the notes don't come out, release it. Every request carries an id, so a retry after a lost answer is recognised and not paid twice.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Flags like <code>hasCard</code> and <code>pinOk</code> checked in every method, which can disagree and miss a case.</li>
+<li>Counting wrong PINs in the session, so an eject starts the count again.</li>
+<li>Counting a PIN typed when idle or ready as a try.</li>
+<li>Taking the money or the notes before the plan is complete, so a refusal leaves half of its work behind.</li>
+<li>The ready check copied into each transaction, so the next one forgets it.</li>
+<li>A fixed field for each note value, so a new denomination edits the cash box.</li>
+<li formats="machine-coding implementation">Money as a float, or a balance held in a 32-bit number.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, -1 or an empty list.</li>
+<li formats="classic machine-coding">No answer for two machines on one account.</li>
+</ul>
+</section>

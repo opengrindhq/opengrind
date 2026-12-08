@@ -1,0 +1,89 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: orders_per_day, label: Orders per day in the city, value: 600000, unit: orders/day}
+    - {id: dinner_share, label: Share of orders placed in the dinner window, value: 40, unit: '%'}
+    - {id: dinner_window_s, label: Length of the dinner window, value: 7200, unit: s}
+    - {id: burst_factor, label: Busiest minutes over the window average, value: 2, unit: x}
+    - {id: couriers_online, label: Couriers online at the dinner peak, value: 60000, unit: couriers}
+    - {id: ping_s, label: Seconds between a courier's location updates, value: 4, unit: s}
+    - {id: courier_bytes, label: Bytes for one courier in the index, value: 200, unit: bytes}
+    - {id: zones, label: Zones the city is split into for matching, value: 20, unit: zones}
+    - {id: border_share, label: Share of orders near a zone edge, value: 15, unit: '%'}
+    - {id: route_candidates, label: Nearby couriers timed by routing for each order, value: 5, unit: couriers}
+    - {id: match_window_s, label: Length of one matching window, value: 5, unit: s}
+    - {id: offer_timeout_s, label: Time a courier has to accept an offer, value: 15, unit: s}
+    - {id: accept_pct, label: Share of offers a courier accepts, value: 70, unit: '%'}
+    - {id: prep_s, label: Time a kitchen takes to prepare an order, value: 900, unit: s}
+    - {id: pickup_travel_s, label: Courier travel time to the restaurant, value: 300, unit: s}
+    - {id: dropoff_travel_s, label: Courier travel time to the customer, value: 600, unit: s}
+    - {id: handoff_s, label: Time at the restaurant to collect the bag, value: 180, unit: s}
+    - {id: eta_refresh_s, label: Seconds between route checks for an order on the move, value: 30, unit: s}
+    - {id: routing_qps, label: Route requests the routing service can take at most, value: 4000, unit: routes/s}
+    - {id: route_util, label: Share of routing capacity we plan to use, value: 50, unit: '%'}
+    - {id: track_poll_s, label: Seconds between a customer's tracking checks, value: 10, unit: s}
+    - {id: target_util, label: Share of online couriers we plan to keep busy, value: 70, unit: '%'}
+    - {id: events_per_order, label: Events one order writes in its life, value: 8, unit: events}
+    - {id: event_bytes, label: Bytes of one order event, value: 300, unit: bytes}
+    - {id: entries_per_order, label: Money entries one order writes, value: 6, unit: entries}
+    - {id: entry_bytes, label: Bytes of one money entry, value: 200, unit: bytes}
+    - {id: undelivered_pct, label: Share of orders that are never delivered, value: 2, unit: '%'}
+    - {id: timeout_pct, label: Share of capture calls that time out with no answer, value: 1, unit: '%'}
+    - {id: auth_days, label: Days a card authorization stays valid, value: 7, unit: days}
+    - {id: reassign_pct, label: Share of orders that lose their courier after accepting, value: 4, unit: '%'}
+  formulas:
+    - {id: rate_avg, label: Orders per second in the dinner window, formula: 'orders_per_day * dinner_share / 100 / dinner_window_s', unit: orders/s}
+    - {id: burst_rps, label: Orders per second in the busiest minutes, formula: 'rate_avg * burst_factor', unit: orders/s}
+    - {id: delivery_s, label: Time from accepted to delivered, formula: 'prep_s + handoff_s + dropoff_travel_s', unit: s}
+    - {id: active_orders, label: Orders in flight at the window average, formula: 'rate_avg * delivery_s', unit: orders}
+    - {id: courier_task_s, label: Time a courier is busy with one order, formula: 'pickup_travel_s + handoff_s + dropoff_travel_s', unit: s}
+    - {id: early_wait_s, label: Wait at the restaurant if sent at once, formula: 'prep_s - pickup_travel_s', unit: s, aside: true}
+    - {id: dispatch_delay_s, label: Time after accepting before matching starts, formula: 'early_wait_s - offer_timeout_s', unit: s}
+    - {id: busy_jit, label: Couriers busy when sent just in time, formula: 'rate_avg * courier_task_s', unit: couriers}
+    - {id: busy_burst, label: Couriers busy if the busiest minutes lasted a whole trip, formula: 'burst_rps * courier_task_s', unit: couriers, aside: true}
+    - {id: busy_early, label: Couriers busy when sent at placing, formula: 'rate_avg * (courier_task_s + early_wait_s)', unit: couriers, aside: true}
+    - {id: util_jit, label: Share of couriers busy when sent just in time, formula: '100 * busy_jit / couriers_online', unit: '%', aside: true}
+    - {id: util_early, label: Share of couriers busy when sent at placing, formula: '100 * busy_early / couriers_online', unit: '%', aside: true}
+    - {id: couriers_needed, label: Couriers to stay at the planned busy share, formula: 'busy_jit / (target_util / 100)', unit: couriers}
+    - {id: ping_rate, label: Location updates per second, formula: 'couriers_online / ping_s', unit: updates/s}
+    - {id: index_bytes, label: Memory for every courier in the index, formula: 'couriers_online * courier_bytes', unit: bytes}
+    - {id: batch_orders, label: Orders to match in one busy window, formula: 'burst_rps * match_window_s', unit: orders}
+    - {id: zone_orders, label: Orders in one zone in one busy window, formula: 'batch_orders / zones', unit: orders}
+    - {id: border_orders, label: Orders in one busy window near a zone edge, formula: 'batch_orders * border_share / 100', unit: orders}
+    - {id: offers_per_order, label: Offers made for each order, formula: '100 / accept_pct', unit: offers}
+    - {id: offers_locked, label: Couriers held by open offers at most, formula: 'burst_rps * offers_per_order * offer_timeout_s', unit: couriers}
+    - {id: match_routes, label: Routes timed for matching in a busy second, formula: 'burst_rps * route_candidates', unit: routes/s}
+    - {id: moving_orders, label: Orders with a courier on the move, formula: 'rate_avg * (pickup_travel_s + dropoff_travel_s)', unit: orders}
+    - {id: eta_routes, label: Routes per second when checked on a refresh, formula: 'moving_orders / eta_refresh_s', unit: routes/s}
+    - {id: ping_routes, label: Routes per second if checked on every update, formula: 'moving_orders / ping_s', unit: routes/s}
+    - {id: routing_usable, label: Routes per second we plan to use, formula: 'routing_qps * route_util / 100', unit: routes/s}
+    - {id: routing_load, label: Routes per second for matching and refreshes, formula: 'match_routes + eta_routes', unit: routes/s}
+    - {id: track_reads, label: Tracking checks per second from the edge, formula: 'active_orders / track_poll_s', unit: reads/s}
+    - {id: events_year_bytes, label: Bytes of order events in a year, formula: 'orders_per_day * 365 * events_per_order * event_bytes', unit: bytes}
+    - {id: ledger_year_bytes, label: Bytes of money entries in a year, formula: 'orders_per_day * 365 * entries_per_order * entry_bytes', unit: bytes}
+    - {id: undelivered_day, label: Orders a day that are never delivered, formula: 'orders_per_day * undelivered_pct / 100', unit: orders/day}
+    - {id: unknown_day, label: Capture calls a day with no answer, formula: 'orders_per_day * timeout_pct / 100', unit: calls/day}
+    - {id: auth_cover, label: The authorization's life against an order's, formula: 'auth_days * DAY / delivery_s', unit: x}
+rubric:
+  strong:
+    - Works out that sending a courier at placing idles couriers through the kitchen's time, and starts matching so the courier arrives as food is ready
+    - Matches a whole window of orders together instead of nearest courier first, and says what the wait costs
+    - Makes an offer one step that changes only a free courier, with a lease end, so two zones cannot offer the same courier
+    - Keeps estimates current by routing on a refresh and on triggers, sized against the routing service
+    - Sets money aside at placing, takes it only after delivery, and records every step in an append-only ledger with keys that make a retry safe
+    - Says what a timed-out capture, a lost courier and a late event do, with the component that makes each safe
+  weak:
+    - Gives each order the nearest free courier the moment it arrives
+    - Checks that a courier is free in one call and marks them busy in another
+    - Recomputes every arrival time on each location update
+    - Charges the card in full at placing and refunds when delivery fails
+    - Retries a payment call that timed out with nothing to say it was already done
+    - Meets the dinner rush by adding servers with no numbers
+commonMistakes:
+  - Matching each order to the nearest free courier as it arrives, which strands later orders and ignores that the food is not ready
+  - Sending a courier when the order is placed, so couriers wait at the restaurant for most of the prep time
+  - Offering one courier to two orders, with the check and the mark as two separate steps
+  - Recomputing every arrival time on each location update, which asks more of the routing service than it can give
+  - Taking the card in full at placing, then refunding every undelivered order
+  - Retrying a charge that timed out with no key, so one order is charged twice
+vocabulary: [geospatial index, grid cell, matching window, assignment problem, offer lease, compare-and-set, just-in-time dispatch, ETA, routing service, authorization, capture, ledger, double entry, idempotency key, outbox, event sourcing]

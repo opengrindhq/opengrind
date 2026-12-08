@@ -1,0 +1,25 @@
+class Solution {
+    public int earliestAcquaintance(int n, int[][] logs) {
+        Arrays.sort(logs, (x, y) -> Integer.compare(x[0], y[0]));
+        int[] parent = new int[n];
+        for (int i = 0; i < n; i++) parent[i] = i;
+        int groups = n;
+        for (int[] entry : logs) {
+            int ra = root(parent, entry[1]), rb = root(parent, entry[2]);
+            if (ra != rb) {
+                parent[ra] = rb;
+                groups--;
+                if (groups == 1) return entry[0];
+            }
+        }
+        return -1;
+    }
+
+    private int root(int[] parent, int x) {
+        while (parent[x] != x) {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        return x;
+    }
+}

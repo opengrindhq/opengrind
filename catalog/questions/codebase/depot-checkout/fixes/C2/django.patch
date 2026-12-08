@@ -1,0 +1,33 @@
+--- a/depot/services/stock.py
++++ b/depot/services/stock.py
+@@ -24,15 +24,21 @@
+ 
+ 
+ def reserve(line: OrderLine, now):
+-    """Holds an order line's quantity on the product's shelves, in pick order. The caller has checked that there is
+-    enough."""
+-    shelf = next((s for s in stock.shelves(line.product_id) if s.available > 0), None)
+-    if shelf is None:
+-        log.warning("order line %s found no shelf with stock", line.id)
+-        return
+-    shelf.reserve(line.quantity)
+-    shelf.save(update_fields=["reserved"])
+-    Reservation.objects.create(order_line=line, stock=shelf, quantity=line.quantity, created_at=now)
++    """Holds an order line's quantity on the product's shelves, in pick order: as much as each shelf can spare, then
++    the next shelf. The caller has checked that there is enough."""
++    remaining = line.quantity
++    for shelf in stock.shelves(line.product_id):
++        if remaining == 0:
++            break
++        take = min(shelf.available, remaining)
++        if take <= 0:
++            continue
++        shelf.reserve(take)
++        shelf.save(update_fields=["reserved"])
++        Reservation.objects.create(order_line=line, stock=shelf, quantity=take, created_at=now)
++        remaining -= take
++    if remaining > 0:
++        log.warning("order line %s is %s short on the shelves", line.id, remaining)
+ 
+ 
+ def restock(product: Product, quantity: int):

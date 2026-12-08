@@ -1,0 +1,258 @@
+<section step="1">
+<p>An inference service looks like any web service with a model behind it: a request comes in and an answer goes out. Three things make it different. A request is not a unit of work, since one prompt can cost many times another. The answer leaves one token at a time over many seconds, and all that time the request holds memory on accelerators, the most expensive thing we run. And every product shares the one model, so a team that floods it, or a bug that sends one user's words to another, hits all of them at once. A weak answer puts a load balancer in front of a pool of accelerators and promises to add more. A strong one can say how many streams one copy of the model holds and what stops it holding more. It can say why a long prompt doesn't freeze everyone else, what one team's surge does to the other teams, and how we would know if a token ever went to the wrong user. So we start with the numbers that decide those.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much traffic is there, and how long are prompts and answers?</p><p><b>Interviewer:</b> About {{requests_per_day}} across all teams, and the peak is {{peak_factor}} the average. A request averages {{prompt_tokens}} of prompt and {{output_tokens}} of answer. Some prompts are {{long_factor}} the average, and the model accepts them.</p></div>
+<div class="talk"><p><b>You:</b> What do users notice, and what are the targets?</p><p><b>Interviewer:</b> The wait before the first word, and any stall after it. Aim for {{ttft_target}} to the first token and {{tpot_target}} for each token after it, for every stream, at peak.</p></div>
+<div class="talk"><p><b>You:</b> What hardware do we run on?</p><p><b>Interviewer:</b> Accelerators with {{hbm_bytes}} of fast memory each, read at {{hbm_bw}}, and about {{peak_flops}} of dense sixteen-bit compute. They come in machines of {{acc_per_machine}}, joined by a fast link inside the machine, and cost about {{price}}. The numbers are round; move them if you like.</p></div>
+<div class="talk"><p><b>You:</b> Which model, and how many?</p><p><b>Interviewer:</b> One model of {{params}} with {{layers}}. Its attention groups heads: each layer has {{q_heads}} for queries and caches {{kv_heads}} of keys and values, each of {{head_dim}}. We serve it at sixteen bits. One version runs at a time, and new versions roll out.</p></div>
+<div class="talk"><p><b>You:</b> Who calls it, and what were they promised?</p><p><b>Interviewer:</b> Hundreds of internal teams. Each buys a guaranteed share of the fleet, and may borrow room that nobody else is using.</p></div>
+<div class="talk"><p><b>You:</b> What must never happen?</p><p><b>Interviewer:</b> A user seeing another user's text, from any team. You must also be able to show that it doesn't happen.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that runs one model for every internal team. It must do five things:</p>
+<ul>
+<li>Take a request from a product, check the caller and tag its team.</li>
+<li>Queue it fairly, and place it on a copy of the model that has room for it.</li>
+<li>Stream the answer back token by token as it is made.</li>
+<li>Keep one team's surge or very long prompts from starving the others.</li>
+<li>Count what each team used, in tokens.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Quick to start.</b> The first token within {{ttft_target}} for a prompt of ordinary length, at peak.</li>
+<li><b>Steady after.</b> Each next token within {{tpot_target}}, for every stream on a copy, whatever else arrives.</li>
+<li><b>Never crossed.</b> No user ever sees another user's text, and we can show it.</li>
+<li><b>Fair.</b> A team gets at least the share it bought, and may borrow room nobody uses.</li>
+<li><b>Busy, and costed.</b> We measure how much of the accelerators' compute we really use, and know what a million tokens costs.</li>
+<li><b>Survives a machine.</b> Losing one machine pauses its streams; it doesn't end them.</li>
+</ul>
+<p>We leave out training and fine-tuning, filtering what the model says, choosing between several models, and calls the model makes to tools.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, and a few we chose: the runtime's share of memory, how much of the bandwidth and compute a real step reaches, the headroom, what an answer token is charged, and two that the deep dives use, a cap on streams stopped and the prober's share. Each one can be moved.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+
+<h3>One copy's memory</h3>
+<p>Start with the weights. {{params}} at {{bytes_per_weight}} each come to {{weight_bytes}}, more than one accelerator holds. So a copy of the model is spread across several accelerators of one machine: each holds a slice of every layer, and they swap partial results over the fast link at every layer. Put {{acc_per_copy}} in a copy, and after {{runtime_copy}} for activations, workspace and link buffers, {{cache_room}} is left. {{fig:memory}} draws the split.</p>
+<figure data-figure="memory"></figure>
+<p>What fills that room is the attention cache. Every token a sequence has seen leaves a key and a value in every layer, so the next step doesn't have to work them out again. Here that is {{kv_pair}} for each of {{kv_heads}} in each of {{layers}}, each of {{head_dim}} at {{bytes_per_weight}}: {{kv_per_token}}. A sequence ends at {{seq_tokens}} of prompt and answer, so the room holds at most {{mem_batch}} of that length at once. That number, not compute, is the ceiling on how many streams one copy can serve, and a design that counts only the weights never sees it.</p>
+<p>Why {{acc_per_copy}} a copy, and not fewer or more? {{fig:copy-size}} compares the choices.</p>
+<figure id="copy-size"><table class="compare">
+<thead><tr><th>Accelerators a copy</th><th>Room for the cache</th><th>What it costs</th></tr></thead>
+<tbody>
+<tr><td>Two</td><td class="bad">Almost none once the weights and runtime are in: a handful of streams</td><td>Few streams share each read of the weights, so a token costs many times more</td></tr>
+<tr class="picked"><td><b>Four</b></td><td class="good"><b>{{cache_room}}, {{mem_batch}} at full length</b></td><td class="picked">Two copies to a machine; each layer's results cross four accelerators</td></tr>
+<tr><td>Eight</td><td>Several times as much</td><td>One copy a machine, more link traffic at every layer, and the step budget, not memory, still caps the batch</td></tr>
+</tbody></table><figcaption>How many accelerators to give one copy</figcaption></figure>
+<p>Four is the smallest copy that leaves real room for the cache, and it keeps each copy inside one machine, on the fast link.</p>
+
+<h3>From one step to the fleet</h3>
+<p>Each step of a copy gives every stream in its batch one token, so the time of a step is the time per output token. We give a step {{tpot_target}}. At {{mfu}} of peak, the share of compute a mixed step really reaches, a copy can process {{step_budget}} in that time, prompt and answer tokens together. A request reads its prompt once and then adds one token a step, so in a steady copy the step splits in the same proportion as a request: {{batch}} decode together and the other {{prefill_per_step}} read prompts. That is under the memory ceiling of {{mem_batch}}, so at our mix the step, not memory, sets the batch, with memory to spare for longer answers. The first deep dive explains why a step mixes the two.</p>
+<p>A copy then finishes {{copy_req_s}}. The peak is {{peak_req_s}}, and we plan to use only {{target_util}} of capacity at peak, so a lost machine or a team's surge has somewhere to go. That makes {{copies}}: {{accelerators}}, two copies to each machine of {{acc_per_machine}}.</p>
+<p>The same numbers give the price. With every copy full, a million tokens of prompt and answer costs {{cost_floor}}. At the real average load it costs {{cost_real}}, because the fleet is sized for a peak twice the average plus headroom, and most hours it is not full. That gap is the price of the latency targets, and step 5 comes back to it. Notice that none of this was sized by requests alone. A request of {{long_prompt}} costs {{long_cost_ratio}} an average one, and a fleet sized by requests a second would be wrong by that much for any team that sends them.</p>
+
+<h3>The API</h3>
+<p>Three calls. The first does the work, and its answer is a stream.</p>
+<pre><code>POST /generate
+  header:  the team's key
+  body:    requestId, prompt, maxTokens
+  returns: a stream of tokens, each with requestId and its index,
+           then done, with prompt and answer token counts,
+           or busy, with when to try again</code></pre>
+<p class="note">The request id is made by the product, so a retry is the same request and never a second answer.</p>
+<pre><code>POST /generate/:requestId/cancel
+  returns: the stream ends and its memory is freed at once</code></pre>
+<pre><code>GET /usage/:team
+  query:   from, to
+  returns: prompt tokens, answer tokens and requests, per hour and version</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the service keeps. <code>requests</code> has a row for every request while it lives: its team, its state, the copy that holds its cache once it is placed, and its lengths. The scheduler writes these rows to a small replicated store, a few writes a request, so a standby scheduler can take over. The request id comes from the product, so a retry finds the same row. <code>tenants</code> holds what each team bought: a guaranteed share of the fleet, counted in weighted tokens, and whether it may borrow idle room. <code>usage_hourly</code> is what the meter adds up from the usage log, by team, hour and model version, and billing and the fairness report read it. What each copy keeps about its own memory is separate, and the third deep dive shows it.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the products on the left. Every request enters through the gateway, which checks the team's key, tags the request with its team and keeps the connection open: the stream goes back to the product through it, and nothing else writes to that connection. The gateway asks the scheduler for a place. The scheduler keeps one queue for each team, reads each team's share from the tenant shares, and when it is a team's turn, reserves memory on a copy that has room and hands back a grant. The gateway then sends the request straight to that copy, so the scheduler never sees a token. Each model copy holds the whole model across {{acc_per_copy}} of one machine, two copies to a machine, and serves a couple of hundred streams at once. A copy loads a model version from the weights, a set of files that never changes once written. The fleet manager starts copies, drains them for a new version and replaces lost machines. When a request ends, its copy logs the tokens it used to the usage log without waiting, keyed by the request id and the attempt, since a stream moved after a lost machine or stopped for memory runs on more than one copy. The meter keeps one record for each id and attempt, so a repeat delivery is dropped. It charges the team its prompt once and the answer tokens the gateway delivered, and counts a reread as our own overhead, so nothing is billed twice or lost. The prober sends test requests through the gateway like any product, to check that no answer reaches the wrong stream and that every copy still computes what it should. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>Notice where state lives, since that is what a crash loses. The attention cache of every stream in flight lives in its copy's memory and nowhere else. The tokens already sent live at the gateway, with the stream. The queues and each team's running count live in the scheduler, which also writes each request's row to its store. Only a copy knows how much memory it has free; the scheduler asks, and never assumes.</p>
+
+<h3>Serving one request</h3>
+<p>{{fig:serve}} walks one request from the product to its last token. Three things to notice. In step 3 the scheduler reserves memory before the request goes anywhere, so a copy never takes work it can't hold, and the copy, not the scheduler, decides whether the blocks are free. The grant in step 5 has a short lease of a few seconds: if the gateway doesn't use it in time, the copy frees the blocks and the request goes back to its queue. And in step 7 the prompt is read in slices beside the streams already answering. That takes {{prefill_s}} for an average prompt and leaves the rest of the {{ttft_target}} for waiting in the queue. Every token in the framed steps carries its request id and its index in the answer, and the gateway passes it on only if both match the stream.</p>
+<figure data-figure="serve"></figure>
+
+<h3>Bringing a copy into service</h3>
+<p>{{fig:start-copy}} brings a new copy into service. A copy is offered no work until each of its accelerators has read its share of the version's weights, every shard has matched its checksum, and a few fixed prompts have given the answers recorded for that version. Only then does it answer the scheduler's question about room. When it replaces a copy on an older version, that copy takes no new grants and finishes its streams before it stops, so a rollout never cuts a stream. Every request row and every usage record names the version that answered, so a version is rolled back by name and its effects can be traced.</p>
+<figure data-figure="start-copy"></figure>
+
+<h3>When a machine is lost</h3>
+<p>With {{accelerators}} in machines of {{acc_per_machine}}, one machine fails about every {{fleet_mtbf_h}}, so this is routine, not rare. A lost machine takes two copies with it, and up to twice {{batch}}. Their attention cache is gone, and copying it somewhere ahead of time makes no sense: it changes at every step. What survives is at the gateway: the prompt and every token already sent. {{fig:resume}} shows a stream carrying on. The gateway sees the copy go silent, either the connection drops or no token comes for a few steps, and asks the scheduler to place the request again. It first cancels the request on the old copy, in case that copy is only slow and not gone, and raises the stream's attempt number. From then on it passes only tokens that carry the new attempt, so a late token from the old copy is dropped even when its index is the one expected next. It sends the new copy the prompt with the tokens already sent appended, as one longer prompt. The new copy reads it in slices like any prompt and makes the next token, and the gateway passes it on because its index is the one the stream expects next. The product sees a pause of a few steps, not an error, and no token is repeated or skipped. The room for these streams comes from planning at {{target_util}}, and the scheduler spreads them over many copies.</p>
+<figure data-figure="resume"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. How many streams share a step and what a long prompt does to them, since that sets both latency targets and the cost. Keeping one team from starving the others. And proving that no user ever sees another user's text.</p>
+
+<h3>How many streams share a step, and what a long prompt does to them</h3>
+<p>Making an answer token is an odd kind of work. To make one token for one stream, a copy reads every weight once from memory, all {{weight_bytes}}, and does about two operations for each. The accelerators can do far more arithmetic than that in the time the read takes, so a step for a single stream waits on memory, not on compute. {{fig:step-time}} puts the numbers side by side. One stream alone takes {{solo_step_s}} a step. Fill the memory with {{mem_batch}} and the step reads the weights once for all of them, plus each one's cache, and takes {{full_step_s}}. Each stream goes about half as fast, and the copy makes over a hundred times as many tokens a second. That is why batching pays. It stops paying in two places: when memory is full, and when a step holds so many tokens that arithmetic, not the read, sets its time. For answer tokens alone that second point is about {{ridge_batch}}, above the memory ceiling, so memory stops decoding first. Both step times sit under the target of {{tpot_target}}, which leaves room in every step for something else: prompts.</p>
+<figure data-figure="step-time"></figure>
+<p>A batch that starts together and ends together wastes most of itself. A stream that ends after a sentence holds its place until the longest answer in its batch is done, and a new request waits for the whole batch to finish. So the batch changes at every step instead. {{fig:step}} follows one step of one copy. When it starts, a hundred and eighty streams are partway through their answers, and three prompts are waiting, from search, mail and docs. The step's budget is {{step_budget}}, the work that fits in the per-token target at the compute we really reach. Each answering stream takes one token of it first, since they were promised their pace. What is left, {{prefill_per_step}} in a steady copy, goes to the waiting prompts, and the order matters. Ordinary prompts go shortest first, so the many prompts near the average are read in a step or two and keep the first-token target. The longest waiting prompt gets a slice of every step kept for it, so a stream of short prompts can never starve it. That slice is the part of the prompt budget that planning at {{target_util}} leaves free at peak, about a quarter of it. At planned peak the ordinary prompts need the rest and no more, so keeping the slice costs them nothing; only in a surge do they give some of their budget up to it. When any stream ends, its memory is freed, and a waiting prompt joins in that same step. Nobody waits for a batch to fill, and no place sits idle.</p>
+<figure data-figure="step"></figure>
+<p>Now the hard case. {{fig:long-prompt}} takes one prompt of {{long_prompt}}, {{long_factor}} the average. Two things grow with it, one faster than the other. Its cache grows with its length: {{long_cache_bytes}}, a good part of the {{cache_room}} in a copy. A full batch of {{batch}} at full length leaves less room than that, so a copy can't take a long prompt beside a full batch; beside one, there is room for {{batch_beside_long}}. At planned peak a copy runs about {{target_util}} of its {{batch}}, under that line, so one long prompt fits on a copy at a time, and a second would push ordinary streams out.</p>
+<p>Its reading grows faster than its length. Each prompt token does the weights' work, two operations a parameter, and also attends to every token before it: {{q_heads}} for queries, each of {{head_dim}}, in each of {{layers}}, each against all the keys so far. Summed over the prompt that is half the square of its length. Here it comes to {{long_attn_tokens}} of weight work on top of its own {{long_prompt}}, about as much again. An average prompt is a hundred times shorter, so for it attention adds about one part in a hundred, and the step budget can ignore it; a prompt ten times longer than this one would cost a hundred times the attention. In weighted tokens the request is charged {{long_cost_ratio}} an average one, before the cost of the cache it holds, which the next deep dive prices. How it is read decides who pays for it.</p>
+<figure data-figure="long-prompt"></figure>
+
+<h4>Option 1: read the whole prompt in one step</h4>
+<p>Reading a prompt is the opposite of decoding: all its tokens go through in one pass, so it is bound by compute. This one needs {{long_whole_s}} of the copy's compute, weights and attention together. Run as one step, it means every stream answering on that copy gets no token for that long. That breaks the per-token target for every stream on the copy, every time a long prompt arrives.</p>
+
+<h4>Option 2: read it a slice each step</h4>
+<p>Cut the prompt into slices that fit in what each step leaves after the answering streams. The others keep their pace of {{tpot_target}}. The long prompt is read in the slice kept for it, so at planned peak its own first token takes {{long_chunked_s}}, several times slower than in one pass. In quieter hours ordinary prompts leave more of the budget, and it takes what they leave, so it is read faster. The ordinary prompts that arrive meanwhile are read first and keep their target, so the wait lands on the request that brought the long prompt, which is where it belongs. Once it answers, its cache is read at every step with everyone else's, and a copy full of cache still steps in {{full_step_s}}.</p>
+
+<h4>Option 3: separate machines for reading prompts</h4>
+<p>Some copies only read prompts and hand the finished cache to copies that only answer. Each is tuned to one kind of work, and a long prompt never touches an answering copy. But every request's cache crosses the network between machines, {{long_cache_bytes}} for this one alone, and there are two pools to size, whose balance moves whenever the mix of prompt lengths does. It pays when prompts are very long on average. Ours are not.</p>
+
+<p>{{fig:prefill-options}} puts the three side by side.</p>
+<figure id="prefill-options"><table class="compare">
+<thead><tr><th>Read the whole prompt in one step</th><th class="picked">Read a slice each step<span>chosen</span></th><th>Separate machines for prompts</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>The quickest first token for that prompt</li></ul></td><td class="picked"><ul><li>Answering streams keep their pace</li><li>Ordinary prompts keep their target</li><li>One pool of copies, nothing crosses machines</li></ul></td><td><ul><li>Each machine tuned to one kind of work</li><li>Answering copies never see a prompt</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every stream on the copy stalls for {{long_whole_s}}</li><li>Breaks the per-token target whenever a long prompt arrives</li></ul></td><td class="picked"><ul><li>At peak a long prompt waits {{long_chunked_s}} for its first token</li><li>The budget and the kept slice must be tuned to the mix</li></ul></td><td><ul><li>Every prompt's cache crosses the network</li><li>Two pools to size, and the mix moves between them</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to read a prompt</figcaption></figure>
+<p><b>We choose reading a slice each step</b>, with the answering streams served first, ordinary prompts shortest first, and a slice of every step kept for the longest. One pool of copies does both jobs, nothing crosses machines, every stream keeps the pace it was promised, and a long prompt costs its own request the wait, not everyone else.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not give each step a bigger budget, so prompts are read faster?</p><p><b>You:</b> Because the budget is the per-token target. Every stream gets one token a step, so a step twice as long is every stream at half the speed. A faster first token for one request would be bought with slower tokens for {{batch}}. Where a copy has fewer streams answering, the same budget leaves more for prompts on its own, so the scheduler sends waiting prompts to those copies first.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The long prompt's own first token is late.</b> At peak it takes {{long_chunked_s}}, far past {{ttft_target}}. We say so: the first-token target holds for prompts near the average, and teams that send long prompts are told their wait grows faster than their length.</li>
+<li><b>A burst of long prompts.</b> Each holds {{long_cache_bytes}}. The scheduler places one only on a copy that holds no other, with {{batch_beside_long}} or fewer streams answering, and reserves its whole cache before it starts, so no copy runs out halfway through reading one. That allows up to {{copies}} at once across the fleet; the rest wait in their team's queue, charged to that team.</li>
+<li><b>A prompt longer still.</b> Twice the length is twice the cache and four times the attention. A prompt whose cache, with a reserve, would not fit in an empty copy's {{cache_room}} can't be served at all, so the gateway refuses it at once instead of queueing it.</li>
+<li><b>The mix moves.</b> The split of {{batch}} and {{prefill_per_step}} holds for our averages. If answers grow longer, more streams decode, nearer the memory ceiling of {{mem_batch}}, less budget is left for prompts, and first-token waits rise. Each copy reports its step time and the scheduler its queue waits per team, and the budget and the kept slice are retuned from them.</li>
+</ul>
+
+<h3>Keeping one team from starving the others</h3>
+<p>Hundreds of teams share one fleet, so when one surges, something must decide who waits. The first question is what to count. Requests are the wrong unit: an average request and a long one differ by {{long_cost_ratio}}. We count tokens, weighted by what they cost. A prompt token is read in bulk, hundreds in one pass, at the speed of the arithmetic. An answer token needs a step of its stream: to make it, the copy reads every weight and that stream's whole cache from memory, the part of the accelerator that runs out first. So we count it as {{output_weight}} a prompt token, a weight set from the accelerator time each copy reports for the tokens of each team.</p>
+<p>{{fig:surge}} sets up the case. Search, with a guaranteed share of {{big_share}}, about its usual part of the traffic, sends {{surge_factor}} its usual traffic, while mail and docs carry on as usual. A surge of twice its usual traffic would fit in the headroom we planned. This one asks {{surge_ratio}} the fleet's capacity. Something has to wait, and the question is who.</p>
+<figure data-figure="surge"></figure>
+
+<h4>Option 1: a queue per team, one request each in turn</h4>
+<p>Each team has a queue, and the scheduler takes one request from each in turn. It stops a single team from filling the line, and it is easy to explain. But it counts the wrong thing. A team whose prompts are long gets {{long_cost_ratio}} as much of the fleet for each turn, and a team that bought a large share gets no more turns than one that bought a small one.</p>
+
+<h4>Option 2: a rate limit for each team</h4>
+<p>Give each team a bucket of tokens a second at the gateway, and refuse what goes over. It protects the others from a surge. It also refuses work while copies sit idle, which in quiet hours is most of them, and it knows nothing about memory: a team within its rate can still send a few long prompts that fill the copies they land on.</p>
+
+<h4>Option 3: fair shares in weighted tokens, placed only where memory is free</h4>
+<p>The scheduler keeps a queue for each team and a running count for each: the weighted tokens it has been served, divided by its share. The next request placed comes from the waiting team with the lowest count. A request is charged its prompt and its largest possible answer when it is placed, and corrected to what it really used when it ends. A team that went quiet has its count raised to the lowest of the busy teams when it comes back, so it can't save up credit and flood later. Shares are sold so that together they stay inside the capacity we plan to use, and room a team leaves unused is lent to teams that may borrow, in proportion to their shares.</p>
+<p>A team's turn only places a request where it fits. The scheduler picks a copy with room for the prompt's blocks, a first slice of answer and a reserve, and reserves them before the request moves; the copy is the judge, and a grant it gave lapses if unused. A copy takes at most {{batch}} answering streams, the share of its step that answers get. At the average mix those end at {{seq_tokens}} each, inside the room for {{mem_batch}}, so a full copy is not short of memory. A team within its share that finds every copy full doesn't need anyone stopped either: each copy finishes {{copy_req_s}}, so a place opens within a fraction of a second, and it goes to the waiting team with the lowest count. Memory runs short only when the streams on one copy run well past the average length. Then the copy stops the newest stream of the team furthest over its share, frees its memory and sends it back to its queue, to read its prompt and its answer so far again later. Newest first, because it has the least work to throw away, and a team within its share is stopped only when no borrower is left to stop. {{fig:request-states}} shows a request's life with that turn, and with the lost machine of step 3.</p>
+<figure data-figure="request-states"></figure>
+<p>Stops are bounded, not left to chance. Each copy may stop at most {{stop_cap}}; once it reaches that, the scheduler lends no more borrowed room on that copy until its count for the last hour falls back. A stopped stream rereads at most a sequence's {{seq_tokens}}, so even at the cap rereading takes {{reread_share}} of the copy's work. A copy that keeps hitting the cap is telling us its streams run longer than the mix we planned for.</p>
+<p>Tokens miss one cost: cache held over time. A request pays for its tokens once, but a prompt of {{long_prompt}} keeps {{long_cache_bytes}} through every step of its answer. A copy holding it has room for {{batch_beside_long}} answering streams instead of {{batch}}, so for every step it holds that room it keeps the difference out. So a request whose cache passes what an average sequence ends with is also charged, for every step it holds it, the answer tokens the streams it keeps out would have made, at {{output_weight}} a prompt token each. It is bounded as well: a copy holds one such prompt at a time, placed only where its whole cache and a reserve fit.</p>
+<p>In the surge, this means search alone waits. Mail and docs are under their shares, so each place that opens goes to them first. Search gets its own share and whatever room is left, and the rest of its surge waits in its queue, though not for long. Every second the scheduler tells the gateway each team's predicted wait: the weighted tokens the team has queued, divided by the rate it has been served over the last few seconds. When a new request's predicted wait plus its own reading would pass {{ttft_target}}, the gateway answers it busy at once, with the predicted wait as the time to try again. So any request search does queue still starts within its first-token target, and for as long as the surge lasts about {{search_busy_share}} of it is answered busy. A busy answer costs the gateway one comparison, so even a flood of them is cheap, and products retry after the time given with a random spread, so the retries don't all arrive together.</p>
+<p>{{fig:fair-options}} compares the three.</p>
+<figure id="fair-options"><table class="compare">
+<thead><tr><th>A queue per team, a request each</th><th>A rate limit per team</th><th class="picked">Fair shares in weighted tokens, placed by memory<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>No team fills the line alone</li></ul></td><td><ul><li>A surge is cut at the door</li><li>Nothing to run beyond the gateway</li></ul></td><td class="picked"><ul><li>Counts what a request really costs, cache held included</li><li>Idle room is lent, never wasted</li><li>No copy takes what it can't hold</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Long prompts get far more of the fleet</li><li>Ignores what each team bought</li></ul></td><td><ul><li>Refuses work while copies sit idle</li><li>Blind to memory</li></ul></td><td class="picked"><ul><li>Stopping a stream costs a reread</li><li>The weight of an answer token is an estimate</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share the fleet between teams</figcaption></figure>
+<p><b>We choose fair shares in weighted tokens, placed only where memory is free.</b> It charges each team for what its requests really cost, keeps the promise of each share while lending the rest, and refuses work before memory runs out rather than after.</p>
+<div class="talk"><p><b>Interviewer:</b> Why count an answer token as more than a prompt token?</p><p><b>You:</b> Because it uses more of what is scarce. A prompt token is read in bulk, hundreds in a step, bound by arithmetic. An answer token is one step of its stream, and each step reads the weights and that stream's whole cache from memory. We charge it {{output_weight}} a prompt token, a weight set from the accelerator time each copy reports for the tokens of each team, and we check it against those measurements every month.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Stopping a stream costs.</b> Its user sees a pause while it waits for a place and rereads: about {{prefill_s}} of reading for an average prompt, more for a long answer. The cap of {{stop_cap}} on each copy keeps the lost work under {{reread_share}}, and newest first keeps each reread short.</li>
+<li><b>The weight is an estimate.</b> If an answer token really costs more than {{output_weight}} a prompt token, teams with long answers get more than they paid for until the weight is reset.</li>
+<li><b>Cache is priced at the planned load.</b> In quiet hours a copy has room to spare, a long prompt keeps nobody out, and the charge is a little high. We accept that, so a team knows what a long prompt costs before it sends one.</li>
+<li><b>A team within its share can still slow others.</b> Its prompts take the prompt budget of the copies they land on, so other teams' first tokens can come later there. That is bounded by the share it bought, which is the deal.</li>
+<li><b>The scheduler restarts.</b> Its queues and counts are in memory. Answering streams carry on, since it is not on the token path. A standby takes over and rebuilds the queues from the request rows still queued, free memory by asking every copy, and the counts from the ledger's last hour. For those seconds nothing new is placed, the gateway has no fresh predicted waits and answers busy only from the last ones it had, and fairness is rough until the counts settle. {{fig:scheduler-restart}} shows the standby taking over while the streams already answering carry on.</li>
+</ul>
+<figure data-figure="scheduler-restart"></figure>
+
+<h3>Proving no user ever sees another's text</h3>
+<p>Every stream on a copy shares one pool of memory and one path back through the gateway, so there are three places one user's text could reach another. The attention cache, where a sequence could read memory that holds another sequence's keys and values. Reused opening text, where two requests share cached memory. And the stream, where a token could go down the wrong connection. Saying the code is careful is not enough. Each place needs a rule that keeps text apart, and something running in production that would notice if the rule broke.</p>
+<p>Start with the cache. A copy hands out its memory in fixed blocks of sixteen tokens from one pool, so a stream grows block by block and a freed block can go to anyone. {{fig:cache-tables}} shows what a copy keeps about it. <code>block_table</code> maps each sequence's blocks, in order, to places in the pool, and attention reads a sequence's keys and values only through its own rows. <code>block_owners</code> gives every block in use exactly one team and a count of the sequences reading it, and a block goes back to the pool when its count reaches zero, never before. <code>prefix_index</code> keeps the opening text of prompts for reuse.</p>
+<figure data-figure="cache-tables"></figure>
+<p>Reuse is worth having: many teams put the same instructions in front of every prompt, and reading them once saves that work for every request after. {{fig:blocks}} shows two teams sending the same opening text. The key of kept text is a hash of the team, the model version and the exact token ids, so mail gets its own copy of text search already holds, and a later search request reuses search's. On a hit the kept tokens are compared one by one with the new prompt, so a clash of hashes can't hand over someone else's text, and a new version never reads a cache an older one made.</p>
+<figure data-figure="blocks"></figure>
+
+<h4>Option 1: trust the code and its tests</h4>
+<p>Review the memory code carefully, test it before every release, and treat a leak as a bug a user will report. It costs nothing while it runs. It also means the first sign of a leak is a user reading somebody else's words, the one thing that must never happen, and there is no way to say it hasn't.</p>
+
+<h4>Option 2: copies of its own for each team</h4>
+<p>Give each team copies of its own, so their memory never meets. It is the strongest separation, and it ends the sharing. Hundreds of teams against {{copies}}: most teams send far too little to fill one copy, so theirs would sit mostly idle, and each would still need a spare. The cost of a million tokens would rise many times, and a surge could no longer borrow anyone's idle room.</p>
+
+<h4>Option 3: ownership, a check on every token, and markers that look for leaks</h4>
+<p>Keep the ownership above, and add three checks that run all the time. First, every token leaves the copy with its request id and its index in the answer. The gateway knows which id each connection carries and which index comes next, and passes a token only if both match. {{fig:crossed}} shows a token that arrives carrying stream A's id on stream B's connection. The gateway drops it, ends stream B with an error the product can retry, cancels B on the copy, and tells the scheduler to send that copy no more work, so the fleet manager can drain it for a look. Second, an audit runs on each copy every few seconds: every block in use has one team, its count equals the rows of <code>block_table</code> that point at it, and every one of those rows belongs to a request of that team. Third, the prober sends requests through the gateway as a team of its own, to every copy. Before any release, a test in staging swaps two ids on purpose and must raise the alarm.</p>
+<figure data-figure="crossed"></figure>
+<p>The prober needs sizing, since what it can show depends on how much of the traffic it is. It keeps {{probe_share}} of the streams on every copy, a few of the {{batch}} answering there, each about as long as an ordinary request so it holds cache and shares steps like any stream. That puts one probe on each copy every {{probe_gap_s}}, and adds that same share to what the fleet costs. Probes alternate between two kinds. A marker probe asks the model to repeat a random marker. The gateway holds the markers in flight and looks for them in every other answer it passes, and the prober checks that its own answer holds its marker and nothing else, so a crossing either way shows. A replay feeds one of the fixed prompts recorded for the version, with its recorded answer forced in token by token, and the copy returns the probability it gave each of those tokens. {{fig:probes}} lays out that traffic and what a month of it can show.</p>
+<figure data-figure="probes"></figure>
+<p>What a clean month proves needs care. A crossing between two streams is seen only when one of them is a probe. Counting one direction only, to be safe, each crossing touches a probe with a chance of {{probe_share}}, so a fault that keeps crossing streams is seen, on average, within its first fifty or so crossings. Turn it round: if crossings happened at {{crossings_day}} across the fleet, a month would show one sighting on average. A month with none makes rates well above that unlikely: at three times it, a clean month would happen about one time in twenty. So a month of clean markers bounds the rate of crossings at a few a day across the fleet; it does not prove there were none. That is why the check on every token and the audit on every block, not the markers, are what keep crossed text from going out.</p>
+<p>The replays catch something no id check can: an accelerator that computes wrong while every id stays right. Its copy keeps sending every token to the right stream, with the wrong text in it. Batches of different makeup round slightly differently, so a replay's probabilities never match the recording exactly. The prober compares each copy's with those of the other copies of the version on the same prompt, against a band set from the healthy copies' spread. Each copy gets a replay every other probe. A copy outside the band on two replays in a row is drained at once: its streams resume elsewhere as after a lost machine, and its machine is tested before it takes work again. Memory errors the hardware corrects by itself are counted too, per accelerator, and a rising count drains the copy before its errors stop being corrected.</p>
+<p>{{fig:leak-options}} compares the three.</p>
+<figure id="leak-options"><table class="compare">
+<thead><tr><th>Trust the code</th><th>Copies of its own for each team</th><th class="picked">Ownership, checks and markers<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Costs nothing to run</li></ul></td><td><ul><li>Memory of two teams never meets</li></ul></td><td class="picked"><ul><li>The fleet stays shared</li><li>A crossed token is caught before it leaves</li><li>A measured bound on what could go unseen</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A user finds the leak first</li><li>Nothing to show it holds</li></ul></td><td><ul><li>Hundreds of mostly idle copies</li><li>No borrowing in a surge</li></ul></td><td class="picked"><ul><li>Three checks to build and keep running</li><li>Probes take {{probe_share}} of every copy</li><li>Markers only sample</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep users' text apart</figcaption></figure>
+<p><b>We choose ownership, a check on every token, and markers.</b> The fleet stays shared, which is what keeps a million tokens at {{cost_real}}, and each way text could cross has a rule against it and something that notices if the rule fails: the id check on every token, the audit on every block, and the markers and replays on every copy.</p>
+<div class="talk"><p><b>Interviewer:</b> Two teams send the same long instructions. Sharing that cache would save memory. Why not?</p><p><b>You:</b> Because it would tell one team something about the other. A request whose opening is already in memory gets its first token sooner. If kept text were shared across teams, mail could send guesses at search's instructions and time its own first tokens to learn which guess search really uses. The saving is a few hundred tokens of cache a request, so we keep it within each team, and only for the opening a team marks as its own instructions. Text that comes from a user is keyed by that user as well, since two users of one product must not learn about each other's text either.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A stray write with the right ids.</b> A kernel bug that writes into a block another sequence reads leaves every id right, so the gateway can't see it, and the audit checks the tables, not the memory. The markers see each such crossing with a chance of only {{probe_share}}. So kernel and model changes go to a few copies first, where the prober takes a far larger share of the streams, and must pass the replays there before they spread.</li>
+<li><b>Freed blocks are not wiped.</b> Wiping every freed block would cost bandwidth at every step, so old text stays in the pool until it is overwritten. The tables are the only guard, which is why the audit never stops.</li>
+<li><b>Markers only sample.</b> A clean month bounds crossings at a few a day across the fleet; it doesn't rule out a rare one. The markers are the third layer, after the check on every token and the audit, not the first.</li>
+<li><b>Corruption on a rare path.</b> Replays use a few fixed prompts, so a fault that only bites on some inputs can pass them. Corrected-memory counts, the tests a drained machine gets, and a copy's step time drifting from its peers are the backstop, and that copy's users may get worse text until one of them fires.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A copy's memory, when long prompts cluster</td><td>Free memory per copy falling, copies reaching their cap of stops, long prompts waiting for a copy with room</td><td>One long prompt a copy at a time, spread over copies; add copies if it lasts</td></tr>
+<tr><td>The scheduler, when it restarts</td><td>No new grants, queue waits jumping while answering streams carry on</td><td>A standby takes over and rebuilds from request rows, the copies and the ledger</td></tr>
+<tr><td>A machine, about every {{fleet_mtbf_h}}</td><td>Streams moved per hour, and the pause each one saw</td><td>Room from the headroom; the fleet manager replaces the machine and starts its copies</td></tr>
+<tr><td>The bill, in quiet hours</td><td>{{cost_real}} against {{cost_floor}}, compute really used per copy</td><td>A batch tier on idle copies, and fewer machines held at night</td></tr>
+<tr><td>One slow or faulty accelerator in a copy</td><td>That copy's step time over {{tpot_target}} while others on the same version are under it; a step that never returns; its replays leaving the band of the other copies; corrected memory errors climbing</td><td>Every step waits for the copy's slowest accelerator, so the fleet manager drains that copy at once; a watchdog ends a step that hangs and its streams resume elsewhere; the machine is tested before it takes work again</td></tr>
+<tr><td>A new model version or kernel</td><td>Warm-up answers that differ, replays out of the band, a marker seen, latency by version</td><td>Roll out to a few copies first under heavy probing, roll back by version</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Prompts read a slice each step.</b> Every stream keeps its pace, and a long prompt waits longer for its own first token.</li>
+<li><b>Copies of {{acc_per_copy}}.</b> Room for {{mem_batch}} at full length and copies kept inside one machine, at the cost of link traffic at every layer.</li>
+<li><b>A fleet planned at {{target_util}} of capacity.</b> Room for a lost machine and a surge, paid for as {{cost_real}} against {{cost_floor}}.</li>
+<li><b>Fairness in weighted tokens, with streams stopped when memory runs short.</b> Teams pay for what they use, cache held included, and a borrower sometimes pays with a reread.</li>
+<li><b>Kept text shared only within a team.</b> A little memory spent so that no team can learn anything from another's timing.</li>
+<li><b>A prober on every copy.</b> {{probe_share}} of the fleet spent on tests, for a bound on crossings and an early sign of an accelerator that computes wrong.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Model flops utilisation per copy, worked out from the tokens each step really processed against the copy's peak, not from whether the accelerators look busy.</li>
+<li>Time to first token and time per token, at the median and the tail, for each team and each model version.</li>
+<li>Free memory and streams stopped, per copy, against the cap.</li>
+<li>For each team with work waiting, the weighted tokens it was served each minute against its share, and its busy answers.</li>
+<li>Leak alarms: ids that didn't match, audit failures and markers seen, all of which should stay at zero.</li>
+<li>Replay scores per copy against the other copies of its version, and corrected memory errors per accelerator.</li>
+<li>Dollars a million tokens, each day and for each team.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A batch tier: work that can wait hours fills idle copies at night and is the first stopped, which brings the real cost toward {{cost_floor}}.</li>
+<li>Weights at eight bits, once a quality check by version passes: half the weight memory, more room for the cache and quicker steps.</li>
+<li>Rollouts that send a small share of each team's traffic to a new version and compare answers and latency before the rest moves.</li>
+<li>Separate machines for reading prompts, if long prompts become the usual case.</li>
+</ul>
+</section>

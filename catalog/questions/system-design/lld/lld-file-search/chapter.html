@@ -1,0 +1,251 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A file search looks like a loop over folders with a filter, and that is the trap. Anyone can write the loop. The marks go to the person who sees that two things change at different speeds: the tree keeps its shape, while the questions people ask of a file never stop growing. Keep those two apart, and every later request is small.</p>
+<p formats="classic">The prompt is only <i>Design a file search.</i> None of what follows is on the table until you ask. Ask first about the things that decide the classes: how paths look, what a match is, and what happens on a bad request.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are paths written, and what exists at the start?</p><p><b>Interviewer:</b> Names joined by / and starting with /. Only the empty root folder / exists at the start. Anything that doesn't follow that shape is not a valid path.</p></div>
+<div class="talk"><p><b>You:</b> When can adding a file or a folder fail?</p><p><b>Interviewer:</b> When the path is not valid, when its parent folder is missing, when the name is already taken in that folder, or when a file's size is below 0. A failed add changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> In what order do results come, and what if the root is not a folder?</p><p><b>Interviewer:</b> Sorted by full path as plain text, so the order never depends on when files were added. A root that is not an existing folder gives an empty list.</p></div>
+<div class="talk"><p><b>You:</b> What counts as a file's extension, and does case matter?</p><p><b>Interviewer:</b> The text after the last dot, ignoring case. Hidden files like .bashrc and names ending in a dot have none.</p></div>
+<div class="talk"><p><b>You:</b> How are two conditions combined, and what if one of them does not exist?</p><p><b>Interviewer:</b> One call for AND, one for OR and one for NOT, each over defined names. If a name is missing, or the new name is taken, nothing is defined.</p></div>
+<div class="talk"><p><b>You:</b> Can combined conditions be nested or shared?</p><p><b>Interviewer:</b> Yes, to any depth, and one condition can be used in many places. What a name means is fixed at the moment it is defined.</p></div>
+<div class="talk"><p><b>You:</b> What does a search do when it meets a folder it cannot read?</p><p><b>Interviewer:</b> It skips that folder and everything inside it and goes on. Only folders the walk actually reaches count, starting with the root of the search.</p></div>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be met?</p><p><b>Interviewer:</b> Nothing throws. Return false from the calls that change things and an empty list from the ones that list.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Sorted by full path" means the order of results must not depend on how the walk visits folders, so the list is sorted at the end. "Results are always files" means a condition looks at one file and never at a folder. And "fixed at the moment it is defined" means a combined condition holds the very conditions it was built from, and never looks a name up again.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>A tree of folders and files, built by calls, and a sorted list of every file below a folder.</li>
+<li>Conditions on extension, name and size, defined under a name and used by that name.</li>
+<li>AND, OR and NOT over defined conditions, nested as deep as the caller likes.</li>
+<li>Folders that can't be read are skipped, and the caller can ask which ones were.</li>
+</ul>
+<p class="note">Left out, and said out loud: a real disk, file contents, dates and owners, renaming, moving and deleting, and symbolic links. A file here is a name, a path and a size. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: file, directory, path, size, extension, name, condition, search. Then ask what each one does. A path is only text, and it is stored on each entry when the entry is added. A size is a number. What is left is a folder, a file, a tree that owns them, and one small idea for deciding whether a file matches. That idea gets one interface and seven small classes, plus a book that keeps them by name, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>FileSearch</b></td><td>A tree, a book and the match-everything condition</td><td>Passes each call along, and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>FileTree</b></td><td>The root folder</td><td>Checks paths, adds folders and files, walks the tree and sorts what it finds</td><td>Know what a condition means</td></tr>
+<tr><td><b>Folder</b></td><td>Its files and sub-folders by name, and whether it can be read</td><td>Holds its children</td><td>Walk, or build a path</td></tr>
+<tr><td><b>FileEntry</b></td><td>Its name, full path and size</td><td>Works out its own extension</td><td>Know which folder it is in</td></tr>
+<tr><td><b>Criterion</b></td><td>Nothing</td><td>The shape of a condition: one method that looks at one file</td><td>Look at folders</td></tr>
+<tr><td><b>ExtensionIs</b></td><td>The extension it wants</td><td>Says yes when the file's extension is that one</td><td>Know about the tree or other conditions</td></tr>
+<tr><td><b>NameContains</b></td><td>The text it looks for</td><td>Says yes when the file's name holds that text</td><td>Know about the tree or other conditions</td></tr>
+<tr><td><b>SizeBetween</b></td><td>The least and most sizes</td><td>Says yes when the size is in range, both ends included</td><td>Know about the tree or other conditions</td></tr>
+<tr><td><b>AnyFile</b></td><td>Nothing</td><td>Says yes to every file, which is the plain listing</td><td>Filter anything</td></tr>
+<tr><td><b>AndCriterion</b></td><td>Two conditions</td><td>Says yes when both say yes</td><td>Look at a file itself</td></tr>
+<tr><td><b>OrCriterion</b></td><td>Two conditions</td><td>Says yes when either says yes</td><td>Look at a file itself</td></tr>
+<tr><td><b>NotCriterion</b></td><td>One condition</td><td>Says the opposite of it</td><td>Look at a file itself</td></tr>
+<tr><td><b>CriteriaBook</b></td><td>Every defined condition, by name</td><td>Defines each kind, refuses a name already used, and looks a name up</td><td>Walk anything</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The tree walks and never decides a match. A condition decides a match and never walks. That split is the whole design, and it is why a new way of matching never touches the walk.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>FileSearch</code> owns a <code>FileTree</code>, a <code>CriteriaBook</code> and one condition that matches everything. The tree owns the root folder, and each folder knows its files. The book owns the conditions by name. At the bottom, every kind of condition implements the one interface. What AND, OR, NOT and unreadable folders added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two pieces carry the design. The first is the interface <code>Criterion</code>, with one method that takes a <code>FileEntry</code>. It takes a file and never a folder, so a folder can't be a match, however conditions are combined. The second is the hollow diamond from <code>AndCriterion</code>, <code>OrCriterion</code> and <code>NotCriterion</code> back to <code>Criterion</code>. Each of them is a condition, and each holds other conditions that were handed in. That is how a condition can sit inside a condition to any depth, and the walk can't tell the difference.</p>
+<p>The tree uses a condition, but it does not own one: each walk is handed the condition it should apply. That is why the plain listing and a filtered search are the same walk with a different condition.</p>
+<p>In Python there is no <code>Criterion</code> class. Every condition has a <code>matches</code> method, and that is enough for the walk to call any of them. In Java the interface says the same thing in a form the compiler checks. Python keeps <code>FileEntry</code> and <code>Folder</code> in <code>tree.py</code> and the conditions in <code>criteria.py</code>.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:list-call}} follows the plainest call, a listing of every file under the root. The front door passes it to the tree. The tree keeps a list of folders still to visit, takes each one, keeps its files and adds its sub-folders to the list, and sorts the paths only at the end. Nothing here decides a match yet.</p>
+<figure data-figure="list-call"></figure>
+<p>{{fig:search}} follows a search from the root with a condition called big-text, which is an AND of two others. Watch who does what. The outer class asks the book for the condition by name, and turns an unknown name into an empty list. Then the tree takes over. It keeps its own list of folders still to visit, and for each readable folder it asks the condition about every file, then adds the sub-folders to the list. Only at the end does it sort.</p>
+<figure data-figure="search"></figure>
+<p>The condition is handed to the tree and never given a folder. The tree never asks which kind of condition it holds. That one call, <code>matches</code>, is the only thing the two sides share.</p>
+<p><b>Adding</b> is a short walk down the path. The tree splits the path into names, follows the folders it finds, and gives up with false if a folder is missing or the last name is taken, whether by a file or by a folder. Nothing has been changed by then, so a refused add leaves no trace.</p>
+<p>A folder has a short life, and {{fig:folder-life}} draws all of it. A path is not there, or it is a readable folder, or it is an unreadable one. Each call has an answer in every state, and the note under a state says what it does there. A file never changes state, so it has no figure.</p>
+<figure data-figure="folder-life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Composite</td><td><code>AndCriterion</code>, <code>OrCriterion</code>, <code>NotCriterion</code> are conditions that hold conditions</td><td>Nesting to any depth, with no extra code in the walk</td></tr>
+<tr><td class="good">Strategy</td><td><code>Criterion</code>, with one class for each way of matching</td><td>A new way of matching, such as a date, is a new class. The walk doesn't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>FileSearch</code></td><td>Callers see twelve methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">A shared base for File and Folder</td><td>Left out</td><td>Nothing. Folders hold files and folders in two maps, and conditions ask only about files, so nothing would use the shared type.</td></tr>
+<tr><td class="bad">Visitor</td><td>Left out</td><td>Nothing yet. There is one walk and one question to ask on it.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh tree for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Matching is one small interface, apart from the walk</td><td>A new way of matching is one new class, and the walk is never edited</td><td>A search method with a parameter for each way of matching grows with every new one, and so do its tests</td></tr>
+<tr><td class="picked">A condition looks at a file, never a folder</td><td>Folders can't leak into results, even through NOT</td><td>Testing folders too means every condition must say what it does for a folder, and NOT would list them</td></tr>
+<tr><td class="picked">The walk keeps its own list of folders to visit</td><td>The depth of the tree no longer decides the size of the call stack</td><td>A walk that calls itself is shorter, but a chain of a hundred thousand folders ends it</td></tr>
+<tr><td class="picked">Sort once, at the end, by full path as plain text</td><td>The result doesn't depend on the order the walk visits folders, nor on the order of a map</td><td>Keeping children sorted while walking costs more, and still breaks when the visiting order changes</td></tr>
+<tr><td class="picked">Conditions are defined under a name and never change</td><td>Combined conditions can share an operand safely, and a name always means the same thing</td><td>Letting a name be redefined means a combined condition's meaning shifts under the caller</td></tr>
+<tr><td class="picked">A combined condition holds its operands, not their names</td><td>It is built from what the names meant at that moment, and never looks anything up during a walk</td><td>Looking names up at search time makes a later change to a name alter old conditions</td></tr>
+<tr><td class="picked">Files and folders in two maps in each folder</td><td>The name check looks in both, and the walk takes the files and the folders separately</td><td>One map of mixed entries needs a type check on every step</td></tr>
+<tr><td class="picked">"Nothing" inside, answers only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning false or an empty list from deep inside spreads one method's answer through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer may ask what happens when one thread adds files while another is searching. The walk reads each folder's maps while the other call writes to them. In Java a map that changes during a loop over it throws an error, and in Python it does the same. Worse is the case that doesn't fail: a search runs half before a file is added and half after, and returns a list that never matched any single state of the tree.</p>
+<p>The fix is one lock on the tree, taken in every method that reads or changes it: <code>addDir</code>, <code>addFile</code>, <code>setReadable</code>, <code>walk</code> and <code>unreadableUnder</code>. A walk holds it for the whole walk, so it sees one state of the tree. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. If searches are much more common than changes, a lock that lets many readers in and one writer at a time is the next step.</p>
+<p>The conditions need nothing. Every condition is made once and never changes, and a condition holds only its own values and the conditions inside it. The book needs a lock of its own, because its map of names is written by every define and read by every search. The check that a name is free and the insert that stores it must be one step, or two defines under one name could both succeed.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock on the tree is right at this size. Splitting it into a lock for each folder only comes up if the interviewer pushes on very large trees with many writers, and then a walk can no longer see one state of the tree.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   FileSearch, the class the tests call
+tree.py       FileTree, Folder, FileEntry
+criteria.py   every condition, and CriteriaBook</code></pre>
+<pre data-lang="java"><code>FileSearch.java
+FileTree.java
+Folder.java
+FileEntry.java
+Criterion.java
+AnyFile.java
+ExtensionIs.java
+NameContains.java
+SizeBetween.java
+AndCriterion.java
+OrCriterion.java
+NotCriterion.java
+CriteriaBook.java</code></pre>
+<p>Java has one file for each type, with no package line, side by side the way the Python files are. Add a small demo that builds a tree of a dozen files, defines three conditions, combines two of them and prints the results. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the tree and the sorted listing passing before you make anything pretty. A listing that works at thirty minutes beats a beautiful set of conditions with no tree under them. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a search by date?" Point at the interface. A new class with one method, and nothing in the walk changes.</li>
+<li>"Why can't a condition see a folder?" Because a folder is never a result, and one rule in one place keeps it that way.</li>
+<li>"Why is the result sorted at the end?" So the order is the same whatever order the walk visits folders in.</li>
+<li>"How would you test a combined condition alone?" Make two small conditions and a file, and call <code>matches</code>. No tree needed.</li>
+<li>"What happens if a name is defined twice?" The second define returns false and changes nothing.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries checks that later stages add, such as <code>readable</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="tree"></h4>
+<p>A folder keeps two maps from name to child: one for files and one for folders. Adding a path walks down the folders by name, so the cost is the depth of the path. The new name must be free in both maps, since a folder and a file may not share one. Every entry is given its full path when it is made, so a listing never has to rebuild one.</p>
+<pre data-code="FileTree.addFile"></pre>
+<p>A walk keeps a list of folders still to visit and takes one off at a time, as {{fig:stack}} shows. The order the folders come off in does not matter, because the paths are sorted at the end. Sorting as plain text means a dot comes before a slash and capitals come before lower case, as {{fig:order}} shows.</p>
+<figure data-figure="stack"></figure>
+<figure data-figure="order"></figure>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_dir</code>, <code>add_file</code></td><td>O(length of the path)</td><td>One lookup for each name in the path, and splitting the path into names</td></tr>
+<tr><td><code>files_under</code></td><td>O(entries + k log k)</td><td>Every folder and file below the root is seen once, then the k paths found are sorted</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a path that doesn't start with / or ends with one, an empty part like //x, a missing parent, a name taken by a file or by a folder, a size below 0, a root that is a file or doesn't exist, and a folder whose name is the start of another's, like /docs and /docs2.</p>
+
+<h4 data-stage="criteria"></h4>
+<p>The interface has one method and takes a file. Each way of matching is a class that keeps its one value. The book keeps them in a map from name to condition, and a define returns false if the name is empty or already used, or if its values are not valid.</p>
+<pre data-code="ExtensionIs"></pre>
+<p>An extension is the text after the last dot, in lower case, and {{fig:ext}} shows the three names that have none. The file works it out itself, so a condition only compares.</p>
+<figure data-figure="ext"></figure>
+<pre data-code="FileEntry.extension"></pre>
+<p>A size condition keeps both ends and includes both. It is the smallest of the three:</p>
+<pre data-code="SizeBetween"></pre>
+<p>The plain listing from the first stage is the same walk with a condition that says yes to every file, so the tree does not change at all. Defining is O(1). A search costs the same as a listing, plus one call to <code>matches</code> for each file.</p>
+<p><b>Tests that catch people:</b> .bashrc and a name ending in a dot, which have no extension, archive.tar.gz, which has gz, the upper-case TXT, a size range with both ends exactly on a file, an empty extension or text, a range that ends before it starts, a name defined twice by different kinds, and a folder named like a file that must never be listed. Sizes pass the largest 32-bit number, so in Java keep them as a <code>long</code>.</p>
+
+<h4 data-stage="combine"></h4>
+<p>AND, OR and NOT are conditions that hold other conditions. The book looks the operands up once, when the combined condition is defined, and gives them to the new object. If an operand is missing, nothing is defined. {{fig:combine}} shows an AND over two others, on three files.</p>
+<figure data-figure="combine"></figure>
+<pre data-code="AndCriterion"></pre>
+<pre data-code="CriteriaBook.defineAnd"></pre>
+<p>Because an operand is just a condition, one that is itself combined works with no extra code, and the same operand can be used twice. A combined condition costs as much per file as the number of conditions inside it. Nothing in the tree changes, and neither does anything in the earlier conditions.</p>
+<p><b>Tests that catch people:</b> an operand that doesn't exist (in any position), a new name already used, an empty name, the same operand twice in one call, a NOT of a NOT, a long chain of NOTs, a NOT that must still not list folders, and NOT of an AND against the AND of two NOTs, which are different.</p>
+
+<h4 data-stage="unreadable"></h4>
+<p>A folder gets a <code>readable</code> flag, set to true when it is made. The walk checks it once for each folder it takes off its list. An unreadable folder is skipped whole, and the walk carries on with what is left. Nothing throws, because skipping is not an error. The files were never removed, only not visited, so making the folder readable again brings them back.</p>
+<pre data-code="FileTree.walk"></pre>
+<p>The list of unreadable folders is the same walk with a different job. It records every unreadable folder it reaches and doesn't go inside it. A folder inside another unreadable folder is never reached, so it is never listed.</p>
+<pre data-code="FileTree.unreadableUnder"></pre>
+<p>Both walks are O(entries) plus a sort of what they found. Adding files and folders under an unreadable folder still works, because only walking is affected.</p>
+<p><b>Tests that catch people:</b> the root of the search being unreadable, a search that starts inside an unreadable folder, an unreadable folder inside another one, siblings that must carry on, a flag set to the value it already has (false), a file or missing path given to the flag, and a condition search that must skip the same folders as the plain listing.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="unreadable">"Some folders cannot be read. The search must not fail, and the caller wants to know which ones were skipped."</h4>
+<div class="strip">
+<div class="cls changed"><b>Folder</b> <span>gets a readable flag</span></div>
+<div class="cls changed"><b>FileTree</b> <span>the walk skips an unreadable folder, and a second walk lists them</span></div>
+<div class="cls changed"><b>FileSearch</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Criterion and every condition</b> <span>same</span></div>
+<div class="cls"><b>CriteriaBook, FileEntry</b> <span>same</span></div>
+</div>
+<p>Whether a folder can be read is state on the folder, and the walk is the one place that checks it. Skipping is not an error, so nothing throws and the rest of the tree is still searched.</p>
+
+<h4 data-twist="modified-date">"Callers also want to search by the date a file was last changed."</h4>
+<div class="strip">
+<div class="cls new"><b>ChangedAfter</b> <span>a new condition with the same one method</span></div>
+<div class="cls changed"><b>FileEntry</b> <span>gets a date</span></div>
+<div class="cls changed"><b>FileTree</b> <span>addFile takes the date and stores it</span></div>
+<div class="cls changed"><b>CriteriaBook</b> <span>one more define</span></div>
+<div class="cls changed"><b>FileSearch</b> <span>passes the new calls along, and addFile takes one more value</span></div>
+<div class="cls"><b>The walk, And, Or, Not</b> <span>same</span></div>
+</div>
+<p>The condition is a new class and nothing that exists is edited. The date is a new fact about a file, so the file gains a field and the call that adds a file gains a value. Say which you would do for callers that already add files: a second add call keeps them working, with a default date.</p>
+
+<h4 data-twist="deep-tree">"A tree can be hundreds of thousands of levels deep, and a recursive walk crashes."</h4>
+<div class="strip">
+<div class="cls"><b>FileTree</b> <span>same: the walk already keeps its own list of folders</span></div>
+<div class="cls"><b>Folder, FileEntry</b> <span>same</span></div>
+<div class="cls"><b>Every condition</b> <span>same</span></div>
+</div>
+<p>The reference never calls itself, so there is nothing to change. The list of folders still to visit lives on the heap, and it can grow as far as memory allows. That is why the order of the results must not depend on the order of the walk: the paths are sorted at the end. Adding a path is a loop over its names, so it is safe too.</p>
+
+<h4 data-twist="links">"Some folders are shortcuts that point back up the tree. How do you avoid walking forever?"</h4>
+<div class="strip">
+<div class="cls new"><b>Link</b> <span>a new kind of entry in a folder, pointing at a folder</span></div>
+<div class="cls changed"><b>Folder</b> <span>holds links as well</span></div>
+<div class="cls changed"><b>FileTree</b> <span>remembers the folders it has visited, and skips one it sees twice</span></div>
+<div class="cls"><b>Criterion and every condition</b> <span>same</span></div>
+<div class="cls"><b>CriteriaBook</b> <span>same</span></div>
+</div>
+<p>The fix is in the tree, because only the tree can tell it has been somewhere before. A set of visited folders makes a second visit a skip. Say what a file reached through a link is listed as: its path through the link, or its real path. The conditions don't change, because they still see one file at a time.</p>
+
+<h4 data-twist="first-matches">"Callers only want the first ten matches and the tree is huge."</h4>
+<div class="strip">
+<div class="cls changed"><b>FileTree</b> <span>takes a limit and may stop early</span></div>
+<div class="cls changed"><b>FileSearch</b> <span>one more argument to pass along</span></div>
+<div class="cls"><b>Criterion and every condition</b> <span>same</span></div>
+<div class="cls"><b>Folder, FileEntry, CriteriaBook</b> <span>same</span></div>
+</div>
+<p>The order of results is by path, so the walk can only stop early if it visits the smallest paths first. That means taking each folder's children in sorted order and treating its files and sub-folders as one sorted merge, which costs more per step. The simple answer is to collect everything, sort, and cut the list to ten. It is right, and slower when the tree is huge. Say both, and say which you would start with.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>One <code>search</code> method with a parameter for each way of matching, so every new way edits it.</li>
+<li>Subclasses of File for each extension, or a class for each folder name.</li>
+<li>Putting the matching inside the walk, so the tree must change for every new condition.</li>
+<li>Testing folders against a condition, so a NOT lists folders.</li>
+<li>Handing the order of results to a map or to the order the walk happens to visit, so two languages disagree.</li>
+<li>A walk that calls itself, which ends on a very deep tree.</li>
+<li>Looking up operand names when a combined condition is used instead of when it is defined.</li>
+<li formats="machine-coding implementation">Treating .bashrc as a file with the extension bashrc, or a name ending in a dot as one with an empty extension.</li>
+<li formats="machine-coding implementation">Throwing on a bad path or an unknown condition. The spec asks for false or an empty list.</li>
+<li formats="classic machine-coding">No answer for a search running while a file is added.</li>
+</ul>
+</section>

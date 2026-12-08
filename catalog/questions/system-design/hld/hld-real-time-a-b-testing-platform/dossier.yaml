@@ -1,0 +1,300 @@
+schema: 1
+scale:
+  - >-
+    About {{daily_users}} a day each send about {{events_per_user}}, so the product sends {{events_day}}, {{event_avg}} on average and {{event_peak}} at peak, about {{ingest_peak}} a second into the log and {{raw_day}} of raw events a day.
+  - >-
+    A stream worker handles {{worker_events_s}}; at a target load of {{target_util}} that takes {{workers}}, handling {{capacity}} together, with {{spare}} spare at peak.
+  - >-
+    The biggest experiment's users send {{big_share}} of all events, {{hot_events}} at peak, which is {{hot_over_worker}} what one worker takes, so the stream is split by user, not by experiment.
+  - >-
+    Over two weeks {{window_users}} in about {{experiments_per_user}} each make {{state_pairs}} of remembered state, {{state_total}} at {{state_bytes}} each, {{state_per_worker}} per worker.
+  - >-
+    A query over raw events for one refresh of a two-week experiment would scan up to {{raw_window}}. An event reaches the dashboard within {{lag_s}}: {{send_s}} in the app, {{watermark_s}} of waiting for stragglers, {{refresh_s}} until the next refresh. A metric counted within an hour of first exposure trails by {{mature_lag_s}}.
+  - >-
+    The log keeps a day, {{log_bytes}} across its {{log_copies}}. If the workers stop for {{outage_s}} at peak, it holds {{backlog}}, {{backlog_bytes}}, and the spare capacity clears it in at most {{catchup_s}}.
+  - >-
+    In the example, {{base_conv}} of cart visitors order within an hour and the team wants to find a rise of {{min_lift}}. The usual test read once needs {{needed_per_variant}} per variant, at least {{days_fixed}} at {{per_variant_day}} joining each variant a day. The longest run is {{max_days}}, {{max_users}} per variant, up to {{seq_cost}} as many, the most a test read at every look needs for the planned change.
+  - >-
+    Simulated at that traffic: the usual test read hourly calls {{peek_hourly}} of no-change experiments winners; the test that holds at every look calls {{seq_false}}, finds the planned change {{seq_power}} of the time within the longest run, crosses after a median of {{harm_stop_days}} for a drop three times that change, and after {{win_stop_days}} for twice that change, though a win is called no earlier than day seven.
+clarifications:
+  - question: How many users and events, and how fast must a result show up?
+    answer: >-
+      About {{daily_users}} a day, each sending about {{events_per_user}}. Teams want to see a change within a few minutes, not tomorrow.
+  - question: Is assignment mine to design, or does a flag platform already place users?
+    answer: >-
+      Assume the apps already have a flag library that places each user by a hash, with nothing stored, and notes exposures. The question is how results are made from what it sends.
+  - question: May teams stop an experiment as soon as the dashboard looks good?
+    answer: >-
+      They will want to. The platform has to make that safe, or tell them clearly when it isn't.
+  - question: If the results pipeline falls behind, may the product slow down?
+    answer: >-
+      Never. The product must not notice. Results may be late, but the page must say so.
+  - question: Which metrics, shares of users or amounts like money spent?
+    answer: >-
+      Both. The team names one main metric and some guardrails before the experiment starts.
+    figures: [peruser:case]
+  - question: Do events arrive in order, and on time?
+    answer: >-
+      Servers send within seconds. Phones can be offline and send minutes or hours later, and their clocks are not always right.
+    figures: [late:case]
+  - question: How long does an experiment run, and how small a change matters?
+    answer: >-
+      Teams want answers in days, not months. The example team wants to find a rise of {{min_lift}} in a share that is {{base_conv}} today, and will run at most {{max_days}}.
+  - question: Is the live number the final word, or is there a record later?
+    answer: >-
+      Teams decide from what the platform shows, and it must still be right a month later when someone asks. How you make sure is up to you.
+  - question: Should the platform stop an experiment on its own?
+    answer: >-
+      If it is clearly hurting users, yes. Shipping a winner is always a person's call.
+approaches:
+  - id: query-raw
+    name: A query over raw events on every refresh
+    idea: Store every event in an analytics database and compute each experiment's numbers when someone opens the dashboard.
+    keyInsight: >-
+      Flexible, but one refresh of a two-week experiment scans up to {{raw_window}}, and it is slowest when most people are watching.
+    commonMistakes:
+      - Querying raw events on every dashboard refresh
+  - id: minute-counts
+    name: Counts of events per minute, with the usual test on top
+    idea: A stream adds up events per experiment, variant and minute, and the dashboard shows a p-value from the usual test.
+    keyInsight: >-
+      Fast and small, but the spread is over events instead of users, minutes are filled by arrival, and the usual test read live calls {{peek_hourly}} of no-change experiments winners.
+    commonMistakes:
+      - Computing the spread over events instead of over users
+      - Reading the usual test every hour and stopping at the first win
+  - id: per-user-sequential
+    name: A stream split by user, each user's totals corrected, event time with a wait, and a test that holds at every look
+    idea: >-
+      The log is split by user. Workers keep each user's totals per experiment and add only the change to small sums over users. Events count in the minute they happened, a minute closes after a stated wait, late events are still counted, and a nightly recompute is the record. An analyser runs a sequential test each minute on users whose window is over, stops for harm as soon as it is clear and calls a win only after a full week.
+    keyInsight: >-
+      Exact sums over users with tiny reads, no difference made by timing alone, and any number of looks without false winners, at the cost of state per user and up to {{seq_cost}} the users for a change of the planned size.
+    strong: true
+    commonMistakes:
+      - Partitioning the stream by experiment
+      - Putting events in the minute they arrived rather than the minute they happened
+wrongApproaches:
+  - id: raw-query
+    idea: Compute every experiment's numbers with a query over raw events each time the dashboard refreshes.
+    whyWrong: >-
+      One refresh of a two-week experiment scans up to {{raw_window}}, many people refresh at once, and the numbers are slowest exactly when an experiment is being watched.
+    counterexample: A big launch, and a hundred people have its dashboard open, refreshing every minute.
+    probe: A hundred people have one experiment's dashboard open, each refreshing every minute. What does each refresh read?
+  - id: event-spread
+    idea: Add up each event's value and its square per minute, and work out the spread from those.
+    whyWrong: >-
+      The spread must be over users. A user who spends in several orders looks like several small spenders, so the spread comes out too small and the test calls wins that aren't there.
+    counterexample: One user in new orders twice in an hour.
+    probe: One user in new orders twice. What do your sums hold for that user, and what should they hold?
+    figures: [peruser]
+  - id: arrival-time
+    idea: Count each event in the minute it arrives.
+    whyWrong: >-
+      A slow sender moves events to later minutes, and if one variant's events travel more slowly, that variant looks worse for no reason but timing.
+    counterexample: Three orders made in one minute; one comes from a phone that was offline.
+    probe: Three orders were made at the same minute and one arrives seven minutes later. Which minute is it in, and what does that do if it's always new's events that arrive late?
+    figures: [late]
+  - id: live-pvalue
+    idea: Show the usual test's p-value live and let the team stop when it turns significant.
+    whyWrong: >-
+      Read every hour for two weeks and stopped at the first win, it calls {{peek_hourly}} of experiments with no real change winners, not one in twenty.
+    counterexample: The dashboard turns green on the afternoon of day two.
+    probe: The dashboard turns green on the afternoon of day two. How often would it have turned green at some point if new changed nothing?
+    figures: [peeking]
+  - id: key-by-experiment
+    idea: Split the stream by experiment, so each experiment's events meet on one worker.
+    whyWrong: >-
+      The biggest experiment's users send {{hot_events}} at peak, {{hot_over_worker}} what one worker takes, and no number of workers fixes one partition.
+    counterexample: An experiment on the home page includes a third of all users.
+    probe: An experiment on the home page includes a third of all users. How many events a second reach the worker that owns it?
+    figures: [rates]
+  - id: block-product
+    idea: Send events synchronously, or slow the apps when the pipeline is behind, so the numbers are always current.
+    whyWrong: >-
+      The product becomes as slow and as available as the results pipeline, which the interviewer ruled out.
+    counterexample: The stream workers stop for half an hour at the evening peak.
+    probe: The stream workers stop for half an hour at the evening peak. What do users of the product notice, and what does the dashboard say?
+hints:
+  - level: 1
+    text: How many events a second arrive at peak, and what would a dashboard refresh have to read if it started from them?
+    when: They compute results with a query over raw events.
+  - level: 2
+    text: One user orders twice. What must the numbers you keep say about that user, as opposed to about those orders?
+    when: They add up events and never mention users.
+  - level: 3
+    text: An order happens at 10:02 and arrives at 10:09. Where does it go, and when is 10:02 finished?
+    when: They count by arrival or never mention lateness.
+  - level: 4
+    text: The team looks every hour for two weeks. If new changes nothing, how often does the usual test turn green at some point?
+    when: They put a live p-value on the dashboard.
+  - level: 5
+    text: The workers stop for half an hour. What does each part of the system do, and what does the page say?
+    when: They never say what happens when the pipeline falls behind.
+deepDives:
+  - question: The stream sees events, but the test needs the mean and spread over users. How do you keep sums over users while events stream in?
+    goodAnswer: >-
+      Split the log by user so one worker owns each user and sees their events in order. The worker keeps, per user and experiment, the variant, the first exposure and the running totals, {{state_total}} in all, {{state_per_worker}} per worker, on local disk with a memory cache and checkpointed to object storage with the log position. At each event it takes the user's old total off the counters and puts the new one on, for the total and its square, so the counters hold exact sums over users, and the spread comes from users, total and squares. A share is zero or one, so only the first qualifying event counts; amounts are capped. Changes are cut into batches by log offset, tagged with partition and first and last offset, and the store applies a batch and moves the partition's applied offset in one transaction, so each counts once; each batch also carries the partition's owner number, and the store refuses a lower one, so a paused old owner can't write after a hand-over. Outcomes that arrive before their exposure are parked for one window; a late exposure with an earlier time moves the user to the earlier cohort if no look has used it yet, and is counted as late otherwise; recent event ids per user drop an order sent twice. Keying by experiment fails because the biggest one is {{hot_over_worker}} what a worker takes. A metric added mid-run needs a replay from the archive and is never the one a win is called on.
+      For the push: the order is parked in the user's state, since it follows no exposure the worker knows of, and counted as parked. When the exposure arrives, with a time before the order, the worker records the first exposure, sees the order falls inside the window and applies it: the user's total goes from zero to one, in the cohort and event hour where they belong. If the exposure never comes within a window, the parked order is dropped and counted, and a rising count of those shows a library not sending exposures. The resent order carries the same event id, which is in the user's recent ids, so it is dropped; without that, an amount metric would count the money twice and inflate the squares.
+    push: >-
+      One user's order reaches the worker before the exposure that preceded it, because the two came from different machines. A minute later the exposure arrives, and then the app resends the same order in another batch after a timeout. Walk through what the worker does with each of the three events, and what the counters hold for that user afterwards.
+    figures: [peruser, schema:state, schema:counters, restart]
+  - question: Events arrive late and out of order. When is a minute's number done, and where does a late event go?
+    goodAnswer: >-
+      Count each event in the minute it happened, by its own time, corrected by the sender's clock at sending against the collector's clock. Each worker tracks the newest event time per partition, and a minute closes {{watermark_s}} after it ends once every partition has passed it; idle partitions advance with the collector's clock. The dashboard says which minute the data is complete to. Counters are kept per hour the events happened, and each batch writes its partition's complete-to minute into progress, so a look sums exactly the closed event hours. A late event corrects its user's totals and the old row of the hour it happened in, and adds to that row's late count; the page shows the late share per variant, and a clear gap between variants holds every verdict. The nightly recompute from raw events is the record: it writes its own final rows, cut at the offset it read to, never overwriting rows the workers still correct, and the next night folds in what came after the cut. Verdicts use only cohorts whose users have had their full window before the complete-to minute.
+      For the push: in the first hour new's minutes close without many of its events, so new looks worse than it is, and a harm check reading it could stop a good experiment. The late share for new jumps far above old's, which holds every verdict, the harm stop included, until the shares match. As the late events arrive they are added, so the live numbers recover. The real fix is in new's app, and the platform's job is to notice and refuse to judge on uneven data rather than wait longer for everyone.
+    push: >-
+      New's page sends its events through a new batching path that holds them for up to three minutes, longer than the wait. Old's arrive within seconds. What does the live result show in the first hour, what could go wrong with the harm check, and what does the platform do?
+    figures: [late, schema:arrive, nightly]
+  - question: The dashboard updates every minute and teams look. How do you let them look as often as they like without being fooled?
+    goodAnswer: >-
+      The usual test keeps its one-in-twenty promise only if read once; read hourly for two weeks it calls {{peek_hourly}} of no-change experiments winners. Use a sequential test: at each look compare how likely the counts are under a spread of changes around the planned one with how likely they are under no change; under no change that ratio reaches twenty at any look with chance at most one in twenty, so stop when it does, and the same arithmetic gives an always-valid interval. Simulated, it called {{seq_false}} winners when read hourly. It plugs in each variant's measured spread as if known, which is steady at these counts. It costs users, up to {{seq_cost}} the usual test's for a change of exactly the planned size, and buys early stops: a median of {{harm_stop_days}} for a large drop, while a win waits for day seven even if it crossed by {{win_stop_days}}. Each look checks group sizes first with the same kind of test, stops for harm as soon as it is clear (guardrails within minutes, the main metric trailing by about {{mature_lag_s}}), and calls a win only after a full week, for weekday cover and novelty; at the longest run it reports no clear change. An early stop overstates the effect, so the interval leads and a holdback measures the lasting effect.
+      For the push: with this test, carrying on is statistically safe, because its promise holds whenever the team stops, unlike the usual test, where adding a week to a near win is looking until it wins. The question is cost. The users needed grow with one over the change squared, so a change a tenth of the planned one needs about a hundred times the users, months or years of the cart page's traffic. The page says no change as large as planned was found within {{max_days}}, and the team decides whether a change that small is worth that traffic. Almost always it isn't.
+    push: >-
+      The experiment reaches its longest run with the interval still across zero. The team suspects a real change about a tenth the size they planned for and asks to keep it running another two weeks. Is that safe with this test, and is it worth it?
+    figures: [peeking, decide, look]
+  - question: The stream workers stop for half an hour at the peak. What do the product, the dashboard and the verdicts do?
+    goodAnswer: >-
+      The product does nothing different: assignment is a hash in the library, and the collector only appends to a log that keeps a day, so after {{outage_s}} the log holds {{backlog}}, {{backlog_bytes}}, and nothing is lost. The counters stop at the last closed minute, and the dashboard says how far behind it is instead of showing old numbers as current; past an hour it hides verdicts. The analyser makes no verdict on data it already saw. On restart the workers read the backlog at full speed and the spare, {{spare}} at peak, clears it in at most {{catchup_s}}; the burst of looks as minutes close is harmless because the test holds at every look. Adding workers helps only for long backlogs, since each must load {{state_per_worker}} of state first. If the collector is down, libraries drop their oldest events and count them per variant. Beyond a day, workers rebuild from the archive.
+      For the push: guardrail counts from the flag library, requests and errors per value served, go to their own partitions with their own small group of workers, so they are current while orders are behind. They count requests, not users, so they are a coarse tripwire: per-instance error rates per variant, spread taken across instances, a high threshold, and the jump must hold for several minutes. A payment failure is a large jump, so it trips within minutes; it stops the experiment through the API and the flag platform puts everyone on old within about a second. The dashboard shows errors live and orders complete only to five past ten, marked behind. Orders from the bad minutes are counted when the backlog clears, and the record says the experiment stopped for harm at that time.
+    push: >-
+      The workers stop at 10:05 at the peak. At 10:20 new's checkout starts failing payments. Walk through how long until new is stopped, and what the dashboard shows in the meantime.
+    figures: [behind, diagram:decide]
+followUps:
+  - question: A worker crashes forty seconds after its last checkpoint, having already sent changes for some of that time. What do the counters hold afterwards?
+    goodAnswer: >-
+      Exactly what they would without the crash. Batches are cut by log offset and tagged with partition, first and last offset, and the store applies a batch and moves the partition's applied offset in one transaction. On restart the worker loads its checkpoint, reads the applied offset, replays from the checkpoint to rebuild state while sending nothing up to that offset, and sends from the next. Time-based tags would not work, since a replay cuts batches at different moments. A worker that was only paused and lost the partition is fenced too: each batch carries the owner number the partition was handed out with, and the store refuses a number lower than the highest it has seen.
+  - question: What changes with more than two variants, or several main metrics?
+    goodAnswer: >-
+      Each comparison spends part of the false alarm budget, so the budget is split across variants against control and across main metrics, and each needs more users.
+  - question: Most users exposed never reach the part of the page that differs. What would you do?
+    goodAnswer: >-
+      Count only users who reached it, triggered analysis, with the trigger logged for both variants alike, so the interval narrows without biasing either side.
+  - question: People switch between phone and laptop. Does that matter?
+    goodAnswer: >-
+      With the device as the unit, one person is two users and may see both variants. For signed-in experiments use the account as the unit, joining device events to it at sign-in.
+  - question: What breaks first as this grows?
+    goodAnswer: >-
+      The stream workers as events grow, worker state as users and experiments grow, traffic for experiments, phone events arriving late, and false alarms across many guardrails. For each, how they would see it coming and what they would do.
+  - question: How would you need fewer users for the same answer?
+    goodAnswer: >-
+      Compare each user with how they behaved before the experiment: the part of a user's result that their past predicts is noise for the test, and taking it out narrows the interval, often a lot for metrics like spending. The pre-experiment value is one more total per user in the state.
+  - question: What if one user's variant changes what another sees, as in a marketplace?
+    goodAnswer: >-
+      Then the user is the wrong unit, because the groups are not independent. Randomise larger units, such as cities or time slots, and accept far fewer units and wider intervals. The counters are kept per unit the same way.
+  - question: How do you know the live numbers are right?
+    goodAnswer: >-
+      The nightly recompute counts each closed day from raw events with the same metric definitions and replaces the live numbers. A difference larger than the late share explains pages someone, because it is a bug. Now and then the platform runs an experiment with two identical variants, which should call a winner about one time in twenty.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how fast results must show, whether teams will stop early, what the product may do when the pipeline is behind, which metrics, and how late events can be. Takes assignment from the flag library rather than redesigning it.
+    weak: Spends the round on hashing users into variants and never asks about live results or stopping.
+  - dimension: estimation
+    strong: >-
+      Works out {{event_peak}} and the workers it needs, sees that the biggest experiment would swamp one partition, sizes the per-user state, the lag to the dashboard and the catch-up, and the users the example experiment needs.
+    weak: Sizes only storage, or computes numbers that decide nothing.
+  - dimension: architecture
+    strong: >-
+      A collector and a log split by user, stream workers with per-user state, small counters the dashboard reads, an analyser that runs the test each minute and can stop for harm, and a raw archive with a nightly recompute. Can walk an order to the dashboard and a look to a verdict.
+    weak: A database of events and a dashboard that queries it, or a stream with no state and no record.
+  - dimension: deepDive
+    strong: >-
+      Explains correcting each user's totals so sums are over users, event time with a wait and late events still counted, a test that holds at every look and what it costs, and what each part does when the pipeline falls behind.
+    weak: Says use stream processing or use a sequential test with no mechanism, and stops at the surface when pushed.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: state to keep, staler minutes, more users for a small change, spare capacity kept idle. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Separates assignment, counting and deciding, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - watermark
+  - always-valid
+  - sequential test
+  - sum of squares
+safeWords:
+  - for: watermark
+    say: the point in time up to which the counts are complete
+  - for: always-valid
+    say: an interval that can be read at any time
+  - for: sequential test
+    say: a test that can be read often
+  - for: sum of squares
+    say: what the spread is worked out from
+interviewerNotes: >-
+  Assignment is not the point here; if the candidate spends long on hashing, tell them the flag library already places users and move on. The traps are a dashboard that queries raw events, sums over events instead of users, counting by arrival, and a live p-value. Let them sketch a pipeline, then ask what a refresh reads and what their sums hold for a user who orders twice. The round then has three threads. On counting, push on keying the stream and on a worker that restarts. On time, push on an order that arrives seven minutes late and on one variant whose events are slower. On deciding, ask how often the usual test turns green if read hourly, and what their test costs; good candidates bring up harm stopping and a minimum run without being asked. Finish on the workers stopping at the peak. The numbers are theirs to work out, so don't do the arithmetic for them.
+teaching:
+  intuition: >-
+    Live results are two problems. Counting: the product sends events, but a test is about users, so the stream is split by user and each worker keeps every user's running totals, turning each event into a small correction of sums over users that a dashboard can read in an instant. Events come late, so each is placed by when it happened, and a minute is done only after a stated wait. Deciding: the usual test only works if read once, and a live page will be read constantly, so the platform uses a test whose promise holds at every look, pays for it in users, and gets early stops for large harms and wins in return.
+  prerequisites:
+    - What a stream of events split into partitions is, and that one partition is read in order
+    - What a mean and a spread are, and that an interval narrows as users grow
+    - Roughly what a statistical test and a false alarm are
+    - That a flag library can place users in variants by a hash
+  analogies:
+    - A shop that keeps each customer's tab. When a customer buys something, you don't add a new line to the day's total; you change their tab and adjust the total by the difference, so you always know what each person spent.
+    - A referee who may blow the whistle at any moment. If every glance were allowed to end the game on a close call, games would end on luck; this referee only stops play when the evidence is strong enough to hold up however often they glance.
+  lesson:
+    - ask: A user in the new variant of one-tap-pay places an order. What does each part do with it until it shows on the dashboard?
+      goal: >-
+        Follows the order from the app, which sends it in a batch in the background so the product never waits, to the collector, which adds it to the log, to a stream worker that turns it into a change of the counters, to the dashboard, which reads those small sums and says how complete they are.
+      figures: [diagram:start]
+    - ask: What do the counters keep, and why shouldn't the dashboard read the raw events?
+      goal: >-
+        Keeps one small row per experiment, variant, metric and the hour its users joined, holding the users and their total, so a refresh every {{refresh_s}} reads a few rows instead of scanning up to {{raw_window}}.
+      figures: [diagram:data]
+    - ask: What does an experiment's plan fix before it starts, and what must every event carry?
+      goal: >-
+        Gives events two times, when they happened and when they arrived, and a plan with one main metric, a window after first exposure, guardrails, the smallest change worth finding and a shortest and longest run, fixed once the experiment starts so the test is never chosen after seeing the data.
+      figures: [diagram:plan, schema:arrive]
+    - ask: How many events arrive, and how should the stream be split?
+      goal: >-
+        Works out {{event_peak}} and {{workers}}, and splits by user because the biggest experiment alone is {{hot_over_worker}} what one worker takes, which also keeps each user's events together and in order on one worker.
+      figures: [diagram:start, rates]
+    - ask: One user in new orders twice. What should your sums hold?
+      goal: >-
+        Shows that adding each order's square undercounts the spread, and has the worker keep each user's total in its own state and correct the counters by the change at every order, so the counters always hold exact sums over users.
+      figures: [diagram:users, peruser:case, peruser:events, peruser:users]
+    - ask: Walk one order from the app to the dashboard. What if the worker dies just after sending its changes?
+      goal: >-
+        Walks the order hop by hop, then says batches are cut by log offset and applied with the partition's progress in one transaction, so a restarted worker replays from its checkpoint sending nothing already applied, and a stale owner's batch is refused by its number, so no change is counted twice.
+      figures: [diagram:users, live, schema:counters, restart]
+    - ask: An order made at 10:02 arrives at 10:09. Which minute is it in, and when is 10:02 done?
+      goal: >-
+        Counts by event time, closes a minute after a stated wait, still counts late events in the hour they happened and shows their share per variant, so a slow sender in one variant can't make it look worse.
+      figures: [diagram:time, late]
+    - ask: A day's live numbers can still be a little off. What makes the final number right?
+      goal: >-
+        Copies every event to an archive and recounts each closed day with the same definitions, writing final rows beside the live ones rather than over them, and pages someone when the two differ by more than late events explain, because that is a bug.
+      figures: [diagram:truth, nightly]
+    - ask: The team looks every hour for two weeks. How often does the usual test call a winner when nothing changed?
+      goal: >-
+        Says nearly half rather than one in twenty, and explains why each look is a new chance for a false alarm.
+      figures: [diagram:decide, peeking]
+    - ask: What test can they read at every look, and what does it cost?
+      goal: >-
+        Describes a test whose false alarm promise holds at any look, says it needs up to {{seq_cost}} the users for a change of the planned size, and that large harms stop within a day or two.
+      figures: [diagram:decide]
+    - ask: The new pay button is clearly ahead on day two, and this test allows reading at any time. What could still make that lead wrong as a launch decision?
+      goal: >-
+        Says the first days hold only some weekdays and users drawn to anything new, so a win waits for a full week even when the test has crossed, while harm may stop as soon as it is clear.
+      figures: [diagram:decide]
+    - ask: At each look, what may the platform decide, and in what order?
+      goal: >-
+        Checks group sizes first, stops for harm as soon as it is clear by changing the flag rule through the API, calls a win only after a full week, and reports no clear change at the longest run, judging only cohorts whose window is over so every user had the same chance.
+      figures: [diagram:decide, decide, look]
+    - ask: The stream workers stop for half an hour at the peak. What happens?
+      goal: >-
+        Keeps the product untouched, shows how far behind the page is, holds verdicts, catches up from the log with spare capacity in at most {{catchup_s}}, and keeps guardrails on their own lane.
+      figures: [diagram:start, behind]
+    - ask: What breaks first as this grows?
+      goal: >-
+        Names two of worker capacity, worker state, traffic for experiments, late phone events and false alarms, with how they would see each.
+      figures: [diagram:users]
+  practiceVariants:
+    - change: Experiments run mostly in phone apps that are often offline.
+      teaches: Longer waits for stragglers, clock correction, and verdicts taken from the nightly record.
+    - change: The metric is revenue per user, with a few huge spenders.
+      teaches: Capping totals, and why the spread over users decides how many users a test needs.
+    - change: Riders and drivers in a marketplace affect each other.
+      teaches: Randomising cities or time slots instead of users, and testing with few units.

@@ -1,0 +1,384 @@
+schema: 1
+scale:
+  - >-
+    The multiply is M tokens by K, {{k_dim}}, times K by N, {{n_dim}}, at {{bytes_val}} a value. A training call carries {{m_train}} and a serving step {{m_serve}}. The weights are {{weight_bytes}}, the training input {{x_train_bytes}} and its output {{y_train_bytes}}.
+  - >-
+    Each accelerator does {{peak_flops}} and reads memory at {{hbm_bw}}. At fitted shares of {{eta_mm}} and {{eta_hbm}}, a shard turns compute-bound above {{fit_balance}}, which for a shard reading its weights means at least {{min_tokens}}.
+  - >-
+    Split over {{p_machine}}, every layout gives a shard {{flops_train}} in a training call, {{t_comp_train}} of compute, or {{t_comp_shared}} with a collective beside it at a stretch of {{overlap_factor}}.
+  - >-
+    Split by columns a training shard moves {{bytes_c_train}} in {{t_mem_c_train}}, at {{ai_c_train}}; by rows it does {{ai_r_train}} and by the inner dimension {{ai_i_train}}. A serving shard split by columns reads an eighth of the weights in {{t_mem_c_serve}} against {{t_comp_serve}} of compute, at {{ai_c_serve}}.
+  - >-
+    A large collective reaches {{link_eff}} each way per accelerator on the fast link, with {{alpha_link_us}} a step, and {{net_eff}} between machines, with {{alpha_net_us}} a step.
+  - >-
+    In a training call the collectives take {{comm_r_train}} split by rows, {{comm_c_train}} by columns and {{comm_i_train}} by the inner dimension.
+  - >-
+    Overlapped in {{chunks}}, the column split's link is busy {{t_link_chunked_c}}, one chunk of {{t_fill_c}} stays exposed, and the call takes {{t_eff_c_train}} against {{t_serial_c_train}} one after the other. Rows takes {{t_eff_r_train}}, the inner dimension {{t_eff_i_train}}. Forward and backward together take {{t_eff_r_step}} by rows and {{t_eff_c_step}} by columns.
+  - >-
+    The row split's gather hides above {{m_star_r}} in the call. Inside one machine the column split's chunked link, {{t_link_chunked_c}}, sits under {{t_comp_shared}}. On {{p_wide}} across eight machines its collectives take {{comm_c_wide}}, of which {{wide_net_us}} on the network, against {{t_comp_wide}} of compute; as a flat ring they would take {{comm_c_flat_wide}}, and the row split's weight gather takes {{comm_r_wide}} in bytes alone.
+  - >-
+    A serving step takes {{t_serve_c}} split by columns, with a {{comm_c_serve}} gather by halving and doubling and a {{launch_us}} launch, and {{t_serve_i}} split by the inner dimension, whose all-reduce takes {{ar_i_serve_rhd}} by halving and doubling, {{ar_i_serve_ring}} as a ring and {{ar_i_serve_tree}} as a tree. A ring beats such a tree above {{s_star_link}}.
+  - >-
+    A calibration grid is {{grid_shapes}}, each timed as {{configs_shape}}, {{grid_configs}} in all, at {{config_s}} each, for {{grid_cost}} at a price of {{price}}. Half the shapes are kept from the fit, {{per_regime}} in each regime. Repeats spread by about {{run_noise}}.
+  - >-
+    The model must stay within {{err_band}} on nine unseen runs in ten, so a layout is ruled out only above {{rule_out_ratio}} times the best. Columns against rows is {{ratio_c_r_train}}, inner against rows {{ratio_i_r_train}}, and in serving inner takes {{t_serve_i}} against columns' {{t_serve_c}}. Of {{rule_outs_month}} ruled out a month, a share of {{spot_share}} is timed anyway, so a clean month puts wrong rule-outs under {{spot_bound}}.
+clarifications:
+  - question: >-
+      What shape is the multiply, and is it training or serving?
+    answer: >-
+      Both. One layer's multiply: M tokens by an inner dimension of {{k_dim}}, times weights of that by {{n_dim}}. A training call carries {{m_train}} and a serving step {{m_serve}}, at {{bytes_val}} a value.
+  - question: >-
+      What hardware is it, and how is the group joined?
+    answer: >-
+      Round numbers: {{peak_flops}} of dense sixteen-bit compute and {{hbm_bw}} of memory bandwidth per accelerator. {{p_machine}} share a machine on a fast link, where a large collective reaches about {{link_eff}} each way per accelerator; between machines it reaches about {{net_eff}}.
+  - question: >-
+      How big is the group?
+    answer: >-
+      Price one machine of {{p_machine}} first, then a group of {{p_wide}} across eight machines.
+  - question: >-
+      How does the input arrive, and how must the output leave?
+    answer: >-
+      In training the input arrives split by rows, each accelerator holding its own tokens, and the next layer wants the output split the same way. In serving every accelerator has the whole small input, and the output must end up whole on every accelerator.
+    figures: [collectives:call]
+  - question: >-
+      How accurate must the model be?
+    answer: >-
+      Engineers will drop layouts on its word without trying them, so it must say how often it is wrong. Within a relative error of {{err_band}} on nine runs in ten is the bar, and a layout it rules out must really be slower.
+  - question: >-
+      Can we run things on real hardware?
+    answer: >-
+      Yes. A block of eight machines can be reserved for timing runs, at a price of {{price}}. Not for every candidate of every model, but enough to calibrate and to settle a close call.
+  - question: >-
+      Is it one forward call, or the whole step?
+    answer: >-
+      Start with one forward call, then price the whole step the same way: the backward pass is two more multiplies of the same sizes.
+  - question: >-
+      Are the kernels and the collective library given?
+    answer: >-
+      Yes. Take the kernels and the library as they are; tuning them is someone else's work. Your model has to predict what they reach.
+  - question: >-
+      How fast must a prediction come back?
+    answer: >-
+      Engineers try many shapes while planning, so well under a second each. A timing run is fine for a few close calls, not for every candidate.
+  - question: >-
+      Do timings vary from run to run?
+    answer: >-
+      Repeated timings of one configuration on a quiet block spread by about {{run_noise}}. On a shared network, more.
+  - question: >-
+      What is left out?
+    answer: >-
+      Choosing the parallel layout of the whole model and planning the run, benchmarking optimised models in production, and tuning the kernels themselves.
+approaches:
+  - id: peak-sketch
+    name: Operations over peak compute
+    idea: >-
+      Divide each shard's operations by the chip's peak and call it the time; every layout then costs the same.
+    keyInsight: >-
+      Every layout gives a shard the same {{flops_train}}, so this can't tell layouts apart, and a serving step it prices at a few microseconds really takes {{t_mem_c_serve}} of memory.
+    commonMistakes:
+      - Ignoring memory traffic and collectives
+  - id: summed-terms
+    name: Compute or memory, plus the collectives by their bytes
+    idea: >-
+      Take the larger of compute and memory at the datasheet peaks, then add each collective's bytes over the link's bandwidth.
+    keyInsight: >-
+      The layouts now differ, but small collectives look nearly free, crossing machines is priced as if inside one, and adding the terms makes the column split {{t_serial_c_train}} when it really takes about {{t_eff_c_train}}.
+    commonMistakes:
+      - Leaving out the latency of each step
+      - Adding compute and communication
+  - id: fitted-overlapped
+    name: Fitted per-shard terms, priced collectives, overlap with an exposed chunk, scored on unseen shapes
+    idea: >-
+      Count each shard's operations and bytes and take the larger time at fitted shares of peak. Derive each layout's collectives from the input and output layouts and price each as steps times latency plus bytes over bandwidth, by the algorithm the library picks for that size and group, in two levels across machines. Combine as the longer of stretched compute and the chunked link plus one chunk of the shorter. Fit the constants per hardware type from tests and a grid, score on shapes the fit never saw, rule out only beyond {{rule_out_ratio}}, and time the close calls.
+    keyInsight: >-
+      The decision sits where communication stops hiding: above {{m_star_r}} for the weight gather, and past one machine for the column split, where {{comm_c_wide}} meets {{t_comp_wide}} of compute. Only a model whose error is measured, {{err_band}} here, may rule a layout out.
+    strong: true
+    commonMistakes:
+      - Ruling a layout out on a gap inside the model's own error
+wrongApproaches:
+  - id: price-by-peak
+    idea: >-
+      Price each shard by its operations over the chip's peak compute.
+    whyWrong: >-
+      A serving shard does {{ai_c_serve}}, far under {{fit_balance}}, so its time is the {{t_mem_c_serve}} it takes to read its weights, not the {{t_comp_serve}} of its arithmetic.
+    counterexample: >-
+      A serving step of {{m_serve}} on a shard that must read its whole slice of the weights.
+    probe: >-
+      For a serving step, how many bytes does one shard read, and how long does that take next to its arithmetic?
+    figures: [intensity]
+  - id: bytes-only
+    idea: >-
+      Price every collective as its bytes over the link's bandwidth.
+    whyWrong: >-
+      Each step costs {{alpha_link_us}} however small the message. The serving step's output gather costs {{comm_c_serve}} even done the cheapest way, and its bytes are only about half of that; as a ring its steps alone would cost more than its bytes.
+    counterexample: >-
+      A serving step gathers its output across the eight accelerators of one machine.
+    probe: >-
+      How long does a gather of a few megabytes take across eight accelerators, step by step?
+  - id: add-or-max
+    idea: >-
+      Add compute and communication, or take the larger of the two and stop.
+    whyWrong: >-
+      Adding gives {{t_serial_c_train}} for a column split that overlaps to {{t_eff_c_train}}. Taking the larger gives {{t_comp_train}}, which hides the chunk nothing overlaps and the slowdown of sharing the chip.
+    counterexample: >-
+      The column split gathers its input in pieces while it multiplies the pieces already there.
+    probe: >-
+      If the gather runs while the shard multiplies, which part of the call can never run beside anything?
+    figures: [overlap]
+  - id: more-tokens-hide-all
+    idea: >-
+      Assume a bigger call always hides its collectives.
+    whyWrong: >-
+      Only the weight gather stays the same size as tokens grow. The activations grow with the tokens as fast as compute does, so the column and inner splits' ratio of communication to compute never improves with tokens.
+    counterexample: >-
+      The column split moves to {{p_wide}} across eight machines and the engineer doubles the tokens.
+    probe: >-
+      If you double the tokens, what happens to the bytes the column split gathers, and to its compute?
+    figures: [crossover]
+  - id: flat-ring
+    idea: >-
+      Price a collective across machines as one ring over every accelerator, or at the fast link's speed.
+    whyWrong: >-
+      A flat ring at the network's rate takes {{comm_c_flat_wide}} for the column split's collectives; the library works in two levels and takes {{comm_c_wide}} for the same ones. At the fast link's speed it would look many times cheaper than it is.
+    counterexample: >-
+      The column split runs on {{p_wide}} across eight machines.
+    probe: >-
+      Across eight machines, how many bytes go through each accelerator's network port, and how many through its fast link?
+    figures: [wide]
+  - id: rule-out-inside-band
+    idea: >-
+      Pick the layout with the lower prediction and drop the rest.
+    whyWrong: >-
+      The model is off by up to {{err_band}} on one run in ten. Columns at {{ratio_c_r_train}} times rows could really be a tie or a win; only a gap beyond {{rule_out_ratio}} is safe to act on.
+    counterexample: >-
+      Rows is predicted at {{t_eff_r_train}} and columns at {{t_eff_c_train}}.
+    probe: >-
+      How wrong can your model be, and how far apart must two predictions be before you drop one?
+    figures: [rule]
+  - id: measure-everything
+    idea: >-
+      Skip the model and time every layout of every shape.
+    whyWrong: >-
+      Runs grow with every new shape, group and hardware type, answers come after the kernel exists, and a timing explains nothing about why a layout loses or when it would stop losing.
+    counterexample: >-
+      A new model family arrives with a dozen new shapes and three candidate group sizes, before its kernels are written.
+    probe: >-
+      Engineers want an answer before the kernel exists. What do you time, and what do you tell them about shapes you didn't time?
+hints:
+  - level: 1
+    text: >-
+      Before any communication, what does one shard read and write, and which takes longer, its arithmetic or moving those bytes?
+    when: >-
+      They price each shard by its operations alone.
+  - level: 2
+    text: >-
+      The input arrives split one way and the output must leave split another. What has to move for each layout?
+    when: >-
+      They name a collective without saying why that layout needs it.
+  - level: 3
+    text: >-
+      How long does a collective take when its message is tiny?
+    when: >-
+      They price collectives by bytes over bandwidth.
+  - level: 4
+    text: >-
+      If the communication runs while the shard multiplies, what part of it can never run beside anything?
+    when: >-
+      They add the two terms, or take the larger and stop.
+  - level: 5
+    text: >-
+      How would you know your model is right on a shape nobody measured?
+    when: >-
+      They trust the model with no measured runs, or would rule a layout out on any gap.
+deepDives:
+  - question: >-
+      For each layout, what does one shard compute and move through its memory, and when is its time set by memory rather than arithmetic?
+    goodAnswer: >-
+      Counts the same {{flops_train}} per shard for every layout, then the bytes each reads and writes, each operand once: the column split reads the whole input, the row split the whole weights, the inner split writes a full-size partial output. Compares operations per byte with the chip's balance of {{fit_balance}} at fitted shares: training is compute-bound at {{ai_c_train}}, {{ai_r_train}} and {{ai_i_train}}, while a serving shard at {{ai_c_serve}} is memory-bound, {{t_mem_c_serve}} against {{t_comp_serve}}. States the rule that a shard reading its weights turns compute-bound at about {{min_tokens}}. Rejects peak-only pricing and datasheet peaks, which can't be scored, and fits the shares per hardware type and shape class, with a check on how tiles fill the {{compute_units}}. Names the terms left out (tile re-reads, launch, partial sums at higher precision) and shows each is small for training. Under the push, sees the regime is right and the share is wrong: a serving shard has only enough tiles for {{unit_share_serve}} of the units, which can't pull the chip's full bandwidth, and a share fitted on large shapes doesn't hold. Checks whether the serving kernel spreads the inner dimension across units, fits the small-shape class from thin-multiply tests with the kernel that really runs, and marks serving predictions uncovered, with no layout ruled out on them, until that class passes on shapes the fit never saw.
+    push: >-
+      An engineer reports that the serving step split by columns takes about three times the memory time you predicted, while your training predictions match within a few percent. The kernel library is the same. What do you look at first, and what do you change?
+    figures: [intensity]
+  - question: >-
+      Which collectives does each layout need, and how do you price them, inside one machine and across machines?
+    goodAnswer: >-
+      Derives each collective from the input layout, what the shard needs and the output layout: rows gathers the weights, {{comm_r_train}}; columns gathers the input and swaps the output by all-to-all, {{comm_c_train}}; the inner split swaps the input and reduce-scatters the full partial output, {{comm_i_train}}. Prices each as steps times a latency plus bytes over a fitted bandwidth, and sees the latency matter for small messages: the serving gather costs {{comm_c_serve}}, about half of it steps. Prices each algorithm the library has and takes the one it picks: a ring beats a tree that sends the whole message each step above {{s_star_link}}, but on eight accelerators halving and doubling moves the ring's bytes in the tree's number of steps, so the serving all-reduce takes {{ar_i_serve_rhd}} against {{ar_i_serve_ring}} as a ring and {{ar_i_serve_tree}} as a tree; ring against tree still decides groups that are not a power of two. Uses the switch points the sweep finds. Says rows is out for serving, since its gather of {{comm_r_train}} doesn't shrink with the tokens. Across machines, prices the library's two levels: {{comm_c_wide}} against a flat ring's {{comm_c_flat_wide}}, still far above {{t_comp_wide}} of compute, and the row split's gather no better at {{comm_r_wide}}, so no layout hides there. Under the push, sees the message is the full partial output, {{y_train_bytes}}, far above the crossover, so latency hardly matters and the bytes decide. Prices two levels: a reduce-scatter on the fast link inside each machine first, then each accelerator exchanges half of its eighth with its partner machine over its own port at the network's rate. The network step alone is longer than the shard's compute at that group, so the inner split is ruled out there by a wider margin than inside one machine.
+    push: >-
+      The group grows to sixteen accelerators across two machines. How does the inner split sum its partial results, and what does it cost? Walk me through it.
+    figures: [collectives, wide]
+  - question: >-
+      When does the communication stop hiding behind compute, and what does the call take on each side of that point?
+    goodAnswer: >-
+      Cuts the call into {{chunks}} so the link and the arithmetic run side by side, and predicts the longer of compute stretched by {{overlap_factor}}, {{t_comp_shared}}, and the chunked link, plus one chunk of the shorter that nothing hides: {{t_eff_c_train}} for columns against {{t_serial_c_train}} added up, {{t_eff_r_train}} for rows with the weights gathered ahead, {{t_eff_i_train}} for the link-bound inner split. Says rows leads only because its gather is fetched during the previous call; charged one exposed chunk it comes out level with columns. Works out the crossovers: the weight gather hides above {{m_star_r}} in the call, about an eighth under this call; the activation layouts' ratio doesn't change with tokens, and the column split hides inside one machine, {{t_link_chunked_c}} under {{t_comp_shared}}, but not across eight machines, {{comm_c_wide}} against {{t_comp_wide}}. Says the chunk count is a trade, fewer leaving more exposed and more adding latency. Prices the whole step the same way, the backward pass at twice the compute, rows gathering again and summing the weight gradients: {{t_eff_r_step}} against {{t_eff_c_step}} for columns, still a close call. Under the push, sees each link term roughly double: the column split's chunked link becomes longer than its compute, so it turns link-bound; the row split's gather becomes much longer than the compute and is fully exposed; the column split now comes out a little ahead of rows, inside {{rule_out_ratio}}, so both are timed, while the inner split stays ruled out. Says the profile's bandwidth was fitted on a quiet block, so the prediction must use the bandwidth the call will really get, or be marked as made for a shared link and settled by measurement.
+    push: >-
+      The same training call now runs while another job's traffic shares the fast link, so the call gets only half its usual bandwidth. Which layout does your model pick now, and how sure can it be?
+    figures: [overlap, crossover]
+  - question: >-
+      How do you check the model against measured runs, and when may it rule a layout out?
+    goodAnswer: >-
+      Runs a campaign per hardware type and driver: small tests that each isolate one constant (a large multiply, a thin one, each collective swept across sizes inside and across machines, a multiply beside a collective), then a grid of {{grid_configs}} straddling the crossovers, at {{grid_cost}}, one configuration at a time on a warm block that close calls share. Keeps the median of repeats and their spread, about {{run_noise}}. Holds half the shapes out of the fit whole, not random configurations, picked so each regime gets {{per_regime}}, and publishes a version only if at most a tenth miss {{err_band}} in every regime. Says that gate is a screen, since a model right at the bar fails a regime about as often as it passes, and the logged close calls are the lasting score. Looks for a missing term rather than bending a constant when one regime fails. Rules a layout out only above {{rule_out_ratio}} times the best, times close calls such as columns at {{ratio_c_r_train}}, marks shapes outside the grid uncovered, logs every prediction with its versions, tracks drift as the median signed error per regime over a window of {{per_regime}}, and times a share of {{spot_share}} of ruled-out layouts, so a clean month bounds wrong rule-outs under {{spot_bound}}. Under the push, sees that measurements and profiles are keyed by driver, so the drift check by driver and regime finds the gap only in the across-machine, link-bound regime on the new driver. Starts a campaign for the new driver, where the network sweep refits its latency and bandwidth quickly and the grid scores them again, rather than scaling predictions by hand. Meanwhile marks that regime uncovered for the new driver, so nothing is ruled out on it, keeps the old profile for machines still on the old driver, and uses the prediction log to find layouts ruled out since the update that crossed machines, since a model too slow by that much could have ruled out a layout that is really competitive, and has those timed.
+    push: >-
+      A driver update reaches half the fleet. Calls inside one machine still match your predictions, but every call across machines on the updated machines now runs about fifteen percent faster than predicted. What does the system do, and what does it refuse to do in the meantime?
+    figures: [fit-loop, rule, records:runs, records:log]
+followUps:
+  - question: >-
+      The output width is changed so it no longer splits into whole tiles across the eight shards. What changes in your prediction?
+    goodAnswer: >-
+      Each shard's slice is no longer a whole number of tiles, so some shards carry a partial tile at the edge and the shards are not all the same size. The model must price the largest shard, since every collective waits for the slowest, and count its tiles exactly: a partial tile costs a whole tile's time. The collectives carry uneven pieces, which the library pads or handles with uneven steps, so the sweep must include such sizes. The fill check catches all this only if the shape is given exactly, and shapes like it go on the next grid.
+  - question: >-
+      One machine of the group runs a fifth slower than the others. What does your model predict, and what happens?
+    goodAnswer: >-
+      Every synchronous call runs at the slowest shard's pace: the collectives wait for it at every step, so the group runs about a fifth slower, and the model, which priced healthy hardware, is off in every regime on that block. Runs record the block, so the fitter sees a steady error on one block, not on one driver. It leaves that block's runs out of scoring, reports the machine, and doesn't refit the constants to it. Predictions for that group are right again once the machine is swapped; pricing each machine's health is something we would build next.
+  - question: >-
+      Two layouts are predicted within a few percent of each other while a calibration campaign is running on the block. What does the engineer get, and when?
+    goodAnswer: >-
+      It is a close call, so both are timed. The runner takes one configuration at a time and puts a close call at the front of its queue, so it waits at most {{config_s}} behind the campaign, not the whole campaign. With repeats spreading about {{run_noise}}, a gap of a few percent needs several repeats of each before the medians separate. If they still don't, the two are a tie, and the engineer picks on something else, such as the memory the gathered weights take.
+  - question: >-
+      On a slower link, an engineer wants to cut the column split's call into twice as many chunks to hide more. Is that right?
+    goodAnswer: >-
+      Not when the link is the longer side. Then the call takes the chunked link plus one chunk of compute. Twice the chunks halves that exposed compute chunk but adds a round of steps on the link for every extra chunk, and the link is the side that sets the time. The model prices both chunk counts and picks; on a link-bound call the extra latency usually costs more than the smaller exposed piece saves. More chunks help only when compute is the longer side.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks the shape, training or serving, the hardware and how the group is joined, the input and output layouts, how accurate the model must be and whether real runs are possible. States what is left out.
+    weak: >-
+      Starts computing with no shape, no group or no idea of the accuracy needed.
+  - dimension: estimation
+    strong: >-
+      Works out the operations and bytes per shard and the balance point, prices each collective with latency and bytes, the overlapped time of each layout and the crossovers, and the cost of a calibration grid.
+    weak: >-
+      Gives operations over peak, or collectives by bytes alone, with no memory term and no latency.
+  - dimension: architecture
+    strong: >-
+      A planner, a stateless cost model reading versioned profiles, a prediction log, a runner on reserved accelerators, measured runs and a fitter that scores on unseen shapes. Walks a prediction with a close call and a calibration through every part.
+    weak: >-
+      A formula with no measured runs, no versioned constants and no way to know when it is wrong.
+  - dimension: deepDive
+    strong: >-
+      Explains memory-bound against compute-bound per layout, derives and prices the collectives inside and across machines with ring and tree, models overlap with an exposed chunk and finds both crossovers, and fits and scores the constants with a rule for ruling out.
+    weak: >-
+      Names the ideas with no sums, and stops at the surface when asked about a serving step or a group across machines.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: a closed form over a simulation, fitted constants that need campaigns, shapes held out at the cost of fit data, close calls timed instead of ruled. Names what breaks first.
+    weak: >-
+      Presents the model as simply right, or can't say how wrong it might be.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - roofline
+  - balance point
+  - arithmetic intensity
+  - two levels
+  - hierarchical
+  - held back
+  - held out
+  - held-back
+  - wave quantization
+  - ring
+  - tree
+  - reduce-scatter
+  - all-to-all
+  - exposed chunk
+safeWords:
+  - {for: roofline, say: the larger of the arithmetic and the memory time}
+  - {for: balance point, say: where a shard stops waiting on memory}
+  - {for: arithmetic intensity, say: operations for each byte moved}
+  - {for: two levels, say: how the library crosses machines}
+  - {for: hierarchical, say: how the library crosses machines}
+  - {for: held back, say: shapes the fit never saw}
+  - {for: wave quantization, say: how the work fills the chip}
+  - {for: held out, say: shapes the fit never saw}
+  - {for: held-back, say: shapes the fit never saw}
+  - {for: ring, say: one pass round the whole group}
+  - {for: tree, say: a fan-in and fan-out}
+  - {for: reduce-scatter, say: summing partials and handing each piece to its owner}
+  - {for: all-to-all, say: every accelerator sends a piece to every other}
+  - {for: exposed chunk, say: the part of the call nothing runs beside}
+interviewerNotes: >-
+  This is a hard round about a model, not a service, and the boxes are the small part. What separates candidates is whether each term comes with a sum over the question's numbers and a reason it might be wrong. Push early for the bytes a shard moves, not just its operations: a candidate who compares operations per byte with the chip's balance sees at once that training and serving live in different regimes. Then push on which collectives each layout needs, and make them derive it from the input and output layouts rather than name it. Ask what a small collective costs, and what changes across machines. The heart of the round is overlap: insist on what can never overlap and on where it stops hiding, for the weights as tokens shrink and for the activations as the group grows. Close on trust: how the constants are fitted, how the error is measured on shapes the fit never saw, and the rule for dropping a layout. Don't let it become a kernel tuning discussion or a whole-model layout plan. The numbers are theirs to work out; the scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A shard's time is set by whichever it runs out of first: arithmetic, memory bandwidth, or the link that carries its collectives. Every layout gives a shard the same arithmetic, so layouts differ in the bytes they move through memory and over the link. Count those bytes per layout, price each collective by its steps and its bytes, and let the link run beside the arithmetic in pieces, paying only for the piece that can't overlap. Where the link's work stops fitting under the arithmetic is where a layout stops being free. And because every constant is a guess until measured, fit them on real runs, measure the error on shapes the fit never saw, and let that error decide what may be dropped.
+  prerequisites:
+    - What a matrix multiply costs in multiply-adds
+    - That accelerators read memory at a fixed bandwidth, and that compute and memory reads can overlap
+    - 'What the common collectives do: gathering pieces, summing partial results, swapping pieces'
+    - What a test set kept apart from training is for
+  analogies:
+    - A kitchen with one fast chef and a slow pantry door. If each dish needs many steps per ingredient, the chef sets the pace; if each dish is mostly fetching, the door does, and a faster chef changes nothing.
+    - A relay of trucks bringing parts to an assembly line. If the line works on one crate while the next is on the road, only the first delivery and the last shipment are waiting time; once the road is slower than the line, the line waits on every crate.
+  lesson:
+    - ask: >-
+        An engineer wants to choose how to split one multiply before writing the kernel. What does each part do with their question, and what comes back?
+      goal: >-
+        Follows the request box by box: the engineer sends the shape, the group, the hardware and the layouts the input arrives in and the output must leave in; the planner lists the layouts the group allows; the cost model prices each from the constants it reads, with their version; and the engineer gets a time per layout broken into compute, memory, collectives and how much of the communication shows, with a verdict per layout.
+      figures: ['diagram:start']
+    - ask: >-
+        Split over one machine, how long does one shard's arithmetic take in a training call?
+      goal: >-
+        Says every layout gives a shard the same {{flops_train}}, and works out {{t_comp_train}} at a stated share of peak, {{eta_mm}}, which the profile keeps per hardware type because no kernel reaches the datasheet peak.
+      figures: ['diagram:compute']
+    - ask: >-
+        Does each shard wait on its arithmetic or on its memory, in training and in serving?
+      goal: >-
+        Counts the bytes each layout reads and writes, compares operations per byte with {{fit_balance}}, says training is compute-bound and a serving step memory-bound at {{t_mem_c_serve}}, and gives the token count of about {{min_tokens}} where a shard reading its weights turns.
+      figures: ['diagram:compute', intensity]
+    - ask: >-
+        The input arrives split by rows and the output must leave split by rows. What must each layout send?
+      goal: >-
+        Derives a weight gather for rows, an input gather and an output all-to-all for columns, and an input all-to-all and a reduce-scatter for the inner dimension, since the collective follows from the layouts in and out rather than being a choice.
+      figures: ['diagram:links', 'collectives:call', collectives]
+    - ask: >-
+        How long does each of those collectives take, what does a small one cost, and how does the message size change the way a library carries it?
+      goal: >-
+        Prices each as steps times a latency plus bytes over bandwidth, gets {{comm_r_train}}, {{comm_c_train}} and {{comm_i_train}}, sees the serving gather's {{comm_c_serve}} is about half latency, and picks the algorithm for a small message: {{ar_i_serve_rhd}} by halving and doubling for the serving all-reduce, against {{ar_i_serve_ring}} as a ring.
+      figures: ['diagram:links', budget]
+    - ask: >-
+        The group now spans eight machines. What changes?
+      goal: >-
+        Prices the network and the fast link apart, gets {{comm_c_wide}} against {{t_comp_wide}} of compute, says a flat ring at the network's rate would be far worse, and that the row split's gather, {{comm_r_wide}}, hides no better.
+      figures: ['diagram:links', wide]
+    - ask: >-
+        If the shard multiplies while the collectives run, how long does the column split's call take?
+      goal: >-
+        Predicts the longer of stretched compute and the chunked link plus one chunk of the shorter, {{t_eff_c_train}}, against {{t_serial_c_train}} added up, because once the chunks are flowing the link and the arithmetic run side by side and only the first and last chunk wait. Prices rows as the longer of {{t_comp_shared}} and the gather, {{t_eff_r_train}}, and inner as link-bound, {{t_eff_i_train}}.
+      figures: ['diagram:overlap', overlap]
+    - ask: >-
+        When does each layout stop hiding its communication?
+      goal: >-
+        Gives {{m_star_r}} in the call as the token count for the weight gather, and says the activation layouts don't improve with tokens, since both sides grow with them, hide inside one machine, {{t_link_chunked_c}} under {{t_comp_shared}}, and don't across machines.
+      figures: ['diagram:overlap', crossover]
+    - ask: >-
+        Where do the constants come from? What do you time, and on what?
+      goal: >-
+        Times small tests that each isolate one constant, then checks them on a grid of {{grid_configs}} on a reserved block, keeping the median and the spread of each, keyed by campaign and configuration so a retried run replaces its own row.
+      figures: ['diagram:measuring', calibrate, 'records:runs']
+    - ask: >-
+        How do you know how wrong the model is before anyone uses a new profile?
+      goal: >-
+        Holds half the shapes out of the fit whole, {{per_regime}} in each regime, since configurations of one shape share their error, and publishes a new version only when at most a tenth miss {{err_band}} in every regime, keeping the old one otherwise.
+      figures: ['diagram:fitting', fit-loop, 'records:profile']
+    - ask: >-
+        Rows is predicted fastest, columns {{ratio_c_r_train}} times slower and the inner split {{ratio_i_r_train}} times. What do you tell the engineer?
+      goal: >-
+        Rules out the inner split, beyond {{rule_out_ratio}}, the most two honest errors in opposite directions could stretch a tie, times rows against columns because the gap is inside the model's error, and logs every prediction with its versions so it can be recomputed later.
+      figures: ['diagram:logging', predict, rule, 'records:log']
+    - ask: >-
+        A driver update moves a constant and nobody starts a campaign. And a ruled-out layout is never timed. How would you know either went wrong?
+      goal: >-
+        Scores logged predictions against later close calls and watches each regime's median error over {{per_regime}} runs, marking a regime uncovered and starting a campaign when it leaves the band; and times {{spot_share}} of ruled-out layouts anyway, stopping rule-outs in a regime at the first reversal.
+      figures: ['diagram:logging', drift, spot-check]
+    - ask: >-
+        What gives way first, and how would you see it?
+      goal: >-
+        Names a new hardware type, a driver update, shapes outside the grid and shared networks, each with the signal that shows it.
+  practiceVariants:
+    - change: The weights are stored in eight bits and turned back to sixteen bits inside the kernel.
+      teaches: How halving the weights' bytes moves serving and the weight gather but barely moves a compute-bound training call, and why the compute share must be measured again.
+    - change: The group is sixteen accelerators across two machines.
+      teaches: How every collective splits into a fast-link part and a network part, and how the network part decides the layout.
+    - change: The group is six accelerators in one machine, not a power of two.
+      teaches: How the library's choice of algorithm changes when halving doesn't come out even, so ring against tree decides, and how uneven pieces change each collective's cost.

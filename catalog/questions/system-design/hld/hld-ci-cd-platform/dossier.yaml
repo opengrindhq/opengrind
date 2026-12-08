@@ -1,0 +1,220 @@
+schema: 1
+scale:
+  - '{{engineers}} push code and start {{pipelines_day}} a day, which is {{jobs_day}} a day at about {{jobs_per_pipeline}} per pipeline.'
+  - 'Jobs start at {{jobs_s}} on average and {{peak_jobs_s}} at peak. Triggering is only {{trigger_qps}} at peak.'
+  - 'Each job holds a slot for {{job_s}}, so {{peak_slots}} are busy at peak. At {{target_util}} utilisation the fleet is {{fleet_slots}}.'
+  - 'An average team uses {{team_slots}} at peak, and its even share of the fleet is {{fair_slots}}.'
+  - 'One team can queue {{burst_jobs}} at once. Behind one plain queue everyone waits {{fifo_wait_s}}. Confined to its own slots, the burst takes {{static_drain_s}}. With idle slots lent it takes {{heavy_drain_s}}.'
+  - 'Booting every job cold loses {{boot_overhead}} of a slot. About {{warm_pool}} ready machines hide the boot at peak.'
+  - 'Heartbeats are {{heartbeats_s}} at a full fleet. About {{lost_jobs_day}} a day lose their machine.'
+  - 'Untrusted code is {{untrusted_share}} of jobs, so {{untrusted_fleet}} of the fleet is the untrusted pool and {{trusted_fleet}} the trusted one. Secret reads are {{secret_reads_s}} at peak.'
+  - 'Logs are {{log_day}} a day, {{log_stored}} held, arriving at {{log_ingest}} at peak. Artifacts held come to {{artifact_stored}}.'
+  - 'Deploys are {{deploys_day}} a day, with {{approvals_day}} asking for approval and about {{live_approvals}} valid at one moment. Rollbacks are about {{rollbacks_day}} a day.'
+clarifications:
+  - question: How many teams and engineers share it, and how much do they run?
+    answer: '{{teams}} are on it and {{engineers}} push code. Each starts about {{pipelines_per_eng}} a day, and a pipeline has about {{jobs_per_pipeline}} in it.'
+  - question: How long does a job take, and is there a peak?
+    answer: 'About {{job_s}} on average, each on one isolated slot, with a hard stop at {{job_timeout_s}}. Working hours run at about {{peak_factor}} times the daily average.'
+  - question: Can one team flood the queue?
+    answer: 'Yes. A dependency bump can queue {{burst_jobs}} at once, and other teams must not feel it.'
+    figures: [burst:case]
+  - question: Which code is not trusted?
+    answer: 'Pipelines from forks and unreviewed branches, about {{untrusted_share}} of jobs. They must never see a secret.'
+  - question: Which stages are there, and who approves?
+    answer: 'Build and test, then deploys through staging, canary and production. About {{approval_share}} of deploys need a person to approve, and that person is not the author.'
+  - question: What happens if someone pushes after a build was approved?
+    answer: Say what you think should happen, and what the approval was for.
+    figures: [stale:case]
+  - question: How long do we keep logs and artifacts?
+    answer: 'Logs for {{log_retention_days}} and artifacts for {{artifact_retention_days}}.'
+  - question: Do I design the source host, the pipeline language or billing?
+    answer: No. Leave out the source host, the language pipelines are written in, billing, the apps runtime and flaky test analysis.
+  - question: Should teams see logs while a job runs?
+    answer: Yes, readable while running, and kept after.
+approaches:
+  - id: one-queue
+    name: One queue and a pool of workers
+    idea: Jobs go on one queue and any free worker takes the next one. Secrets are set as variables on the workers.
+    keyInsight: It runs a pipeline, and it fails the first time one team floods the queue or a fork prints a secret.
+    commonMistakes:
+      - One shared queue, so one team mass rebuild makes every other team wait
+  - id: fixed-slices
+    name: Fixed slices and containers on shared hosts
+    idea: Give each team a fixed number of slots, run jobs in containers on shared hosts, and check release status by branch.
+    keyInsight: Teams cannot hurt each other, but machines idle beside a long queue, containers share a kernel, and a branch check can be outrun by a later push.
+    commonMistakes:
+      - Fixed per-team slots that leave machines idle while a team waits
+      - Approving a branch or a pipeline and not the exact build that ships
+  - id: share-vm-policy
+    name: Guaranteed shares, fresh machines, a policy on the exact build
+    idea: Each team is guaranteed slots and idle ones are lent to whoever waits. Every job gets a fresh machine, and untrusted code runs in its own pool with no secrets. A policy service decides each release stage from checks and approvals that name the exact build.
+    keyInsight: Each part keeps one promise. Shares stop starvation without stranding machines, separate pools remove any path to a secret, and binding to the build means no approval or check can be reused.
+    strong: true
+    commonMistakes:
+      - Giving secrets to every job, or relying on masking logs to keep them safe
+      - Reusing a machine for the next job, so files and processes leak between teams
+wrongApproaches:
+  - id: single-fifo
+    idea: Put every job on one first in first out queue.
+    whyWrong: A burst from one team sits in front of everyone, so a job of a few minutes waits as long as the whole burst takes to start.
+    counterexample: One team queues tens of thousands of jobs, then another team pushes a one line fix.
+    probe: One team queues a huge batch just before another team pushes a small fix. When does the fix start running?
+    figures: [burst]
+  - id: hard-slices
+    idea: Give each team a fixed number of slots and never more.
+    whyWrong: A team with a big batch is held to its slice for days while other teams slices sit empty, so capacity is wasted exactly when someone needs it.
+    counterexample: Most teams are quiet in the afternoon and one team has a large batch.
+    probe: Most teams have nothing to run and one team has a huge batch. How many machines does that team get, and how long does it take?
+    figures: [waits]
+  - id: reuse-runners
+    idea: Keep runners up and run job after job on them to save boot time.
+    whyWrong: Files, processes and settings left by one job are met by the next, which may belong to another team or to a fork.
+    counterexample: A fork job leaves a process that reads the next job environment.
+    probe: A job from a fork finishes and the same machine takes a trusted job. What does the first leave behind for the second?
+    figures: [paths]
+  - id: mask-logs
+    idea: Give every job the secrets and mask them in the logs.
+    whyWrong: Masking matches known text. A job can encode a secret, split it or send it over the network, and nothing is masked.
+    counterexample: A fork job prints a secret in an encoded form.
+    probe: A fork job base encodes a secret before printing it. What does your filter see?
+    figures: [paths:arrive]
+  - id: branch-check
+    idea: Allow a release when the branch has passed its checks and been approved.
+    whyWrong: A later push to the branch is a different build, but the branch name is the same, so the old approval covers code nobody reviewed.
+    counterexample: A build is approved, then the author pushes a change to the same branch.
+    probe: An approver signs off, then the author pushes again to that branch before the deploy starts. Which build ships?
+    figures: [stale]
+  - id: retry-deploy
+    idea: If a deploy step fails or times out, send it again.
+    whyWrong: The first attempt may have changed the stage before it died, so the repeat applies the change a second time or on top of a half-done one.
+    counterexample: A worker dies after changing the stage and before recording it.
+    probe: A worker dies right after it changes a stage and before it says so. What does the second attempt do?
+    figures: [retry]
+hints:
+  - level: 1
+    text: Which number in your estimates tells you what the hard part is, triggering or running?
+    when: They are drawing boxes without using the numbers.
+  - level: 2
+    text: One team queues a huge batch. What should everyone else see?
+    when: They have one queue and no view of teams.
+  - level: 3
+    text: If a team has nothing to run, who should use its machines, and what should happen when it comes back?
+    when: They chose fixed slices, or a plain queue, and cannot get past it.
+  - level: 4
+    text: What can a job from a fork reach, and how would you make that nothing rather than something hidden?
+    when: They protect secrets by filtering or by rules inside a shared pool.
+  - level: 5
+    text: What exactly does an approval refer to, and what if the code changes after it?
+    when: They tie approvals to a branch or a pipeline.
+deepDives:
+  - question: One team queues tens of thousands of jobs. How do other teams keep working, and how do the machines stay busy?
+    goodAnswer: Shows with numbers that one queue makes everyone wait about {{fifo_wait_s}} and that fixed slices drain the burst in {{static_drain_s}} with machines idle. Gives each team a guaranteed share of {{fair_slots}}, counted in slots and not jobs, and lends idle slots. Picks the next job from the team furthest below its share, and lends only when no team is under. The burst drains in {{heavy_drain_s}} on the idle capacity. Says a returning team waits for a slot to free, at most one job length, and no job runs past {{job_timeout_s}}. Takes team ids from the org directory, caps jobs per pipeline and caps queued jobs per team. Under the push, says the standby rebuilds each team's running count from the run store's running rows before it picks, and gives every running job a fresh lease before expiring any, so a failover neither breaks the shares nor requeues the whole fleet.
+    push: Halfway through the burst the scheduler fails over to its standby. What does the standby know about who holds which slots, and which team gets the next one that frees?
+    figures: [burst, waits, pick]
+  - question: Code from a fork runs on the same platform as code that holds production secrets. How do you make sure it never reaches one?
+    goodAnswer: Rejects reused runners and containers on shared hosts, since either leaves a path between jobs. Runs every job on a fresh machine that is destroyed after, and sends untrusted jobs to a separate pool with no route to the secret broker and no token. Trusted jobs on a protected branch get a short-lived token scoped to the job, which the broker exchanges for the few secrets it needs. Hides boot time with a warm pool of about {{warm_pool}}, since booting cold would lose {{boot_overhead}}. Says masking is a last layer, the token dies with the job and no job runs past {{job_timeout_s}}, and the two pools cannot lend so each has headroom.
+    push: No machine is ready and waiting at the peak, and a trusted job prints its token in an encoded form. What does each cost you, and how long can the token be used?
+    figures: [paths, pools]
+  - question: How do you make a release unable to skip a required check or an approval, and what happens when a deploy fails?
+    goodAnswer: Rejects checking by branch name and a check step in the pipeline, since a later push or the author can get around either. Has the deploy service ask a policy service before every stage. The policy reads checks and an approval that name the exact artifact digest, the approver must not be the author, and untrusted checks never count. Approvals expire, and each stage asks again, so a lapse stops the next stage. Deploys one stage at a time with a health check, and on failure redeploys the last good build, which is pinned. Gives each step an idempotency key claimed in the run store as unique, with a stage lock, so a repeat checks the stage and does not apply it twice. Records every decision in the audit trail.
+    push: The approval lapses after staging and before production, and the worker that deployed staging died before saying so. What happens next, and what does the stage hold?
+    figures: [lifecycle, stale, retry]
+followUps:
+  - question: What breaks first as use grows?
+    goodAnswer: The scheduler if its view of running slots falls behind, the ready machines at peak, the log store ingest, the untrusted pool in a flood of forks, and the policy service. For each, says how they would see it and what they would do.
+  - question: A machine dies halfway through a job. What happens?
+    goodAnswer: Its lease lapses after missed heartbeats, the job is marked lost and goes back on the queue with a higher attempt number. Jobs that deploy or publish carry idempotency keys and are not simply retried.
+  - question: What would you change to serve several regions?
+    goodAnswer: A trusted and an untrusted pool in each region, shares counted per region or globally with care, and one place that decides policy and keeps the audit trail.
+  - question: How would you let a bigger team have a bigger share?
+    goodAnswer: Give each team a weight and compare running slots against weighted shares, with the weights set in the directory and not by the team.
+  - question: How do you keep logs readable while a job runs?
+    goodAnswer: Runners stream lines to the log store in order with a sequence number, readers tail from a position, and a runner that loses its link buffers briefly and resumes.
+rubric:
+  - dimension: requirements
+    strong: Asks how many teams and jobs, how long a job runs, whether one team can flood the queue, which code is untrusted and who approves. States what is left out.
+    weak: Starts drawing queues and workers, or never asks about untrusted code or approvals.
+  - dimension: estimation
+    strong: Works out peak slots from jobs, job length and peak factor, sizes the fleet with headroom, and sees that triggering is easy and running is hard. Sizes logs, artifacts and the run store.
+    weak: Sizes for the average or only for triggers, and never sizes the fleet or the logs.
+  - dimension: architecture
+    strong: A trigger service that writes before it queues, a scheduler over a queue, two runner pools, a secret broker, a policy service and a deploy service, with the run store as the truth. Walks a pipeline and a fork job through every part.
+    weak: One queue and some workers, with secrets as variables and no policy.
+  - dimension: deepDive
+    strong: Shows with numbers why one queue and fixed slices fail and designs shares with lending. Gives a fresh machine per job and no token for untrusted code. Binds approvals to the exact build and makes deploy steps safe to repeat.
+    weak: Names fairness, isolation or approvals with no mechanism, and stays at the surface when pushed on a lost machine or an expired approval.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as lent slots a returning team waits for, ready machines kept, and releases that stop when policy is down. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, and cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points and keeps the board and the talk in step.
+    weak: Long silences or a long monologue, with the board and the talk drifting apart.
+neverReveal:
+  - fair share
+  - per-team quota
+  - ephemeral runner
+  - warm pool
+  - job lease
+  - artifact digest
+  - short-lived token
+  - protected branch
+safeWords:
+  - {for: fair share, say: how each team is promised some machines and the rest are lent}
+  - {for: per-team quota, say: a fixed slice for each team}
+  - {for: ephemeral runner, say: a machine made for one job and thrown away}
+  - {for: warm pool, say: machines already booted and waiting}
+  - {for: job lease, say: the time a machine may hold a job without reporting}
+  - {for: artifact digest, say: the fingerprint of one exact build}
+  - {for: short-lived token, say: a credential that dies when the job ends}
+  - {for: protected branch, say: a branch only reviewed code can reach}
+interviewerNotes: >-
+  Most candidates draw a queue and some workers and stop. The round is about three moments. When one team floods the queue: ask for the numbers before the design, and see whether they notice that fixed slices strand machines. When a fork job starts: push until they say what it can reach and why the answer is nothing. When a release is approved and the code then changes: see whether the approval names a build or a branch. Leave time for a lost machine and a repeated deploy step. Numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Triggering is easy and machines are the hard part, so the design is about who gets a machine and what that machine can touch. One queue lets a burst starve everyone, and fixed slices leave machines idle, so each team is promised some slots and idle ones are lent. A job from a stranger gets a machine that is thrown away and a route to no secret at all. A release is checked against the exact build, by a service the author cannot edit, one stage at a time, with the last good build kept to go back to.
+  prerequisites:
+    - What a queue gives you when work can wait
+    - What a virtual machine is, and why a container shares more
+    - That a worker can die and a message can arrive twice
+    - What a hash of a file identifies
+  analogies:
+    - A shared kitchen where each cook is promised a few burners and any burner nobody uses is lent out, then handed back as the pan finishes.
+    - A hotel room cleaned and re-keyed for every guest, so the next one finds nothing of the last.
+  lesson:
+    - ask: A developer pushes code. What does each part do with it, and what do you need to know before drawing more?
+      goal: Follows the push from the trigger to the run store, says it is written down before anything else so a crash never loses it, and asks how many teams share the platform, how long a job runs, which code is not trusted and whether one team can flood it.
+      figures: [diagram:start]
+    - ask: What does the run store keep for a pipeline and each of its jobs?
+      goal: Keeps each pipeline with its team and whether its code is trusted, each job with a state and an attempt number, and a history of changes that is only ever added to, which is the audit trail.
+      figures: [diagram:data]
+    - ask: How many machines does the busiest hour need, and what gets each ready job onto one?
+      goal: Works out peak slots from jobs, job length and peak factor, sizes the fleet with headroom, says triggering is easy and running is hard, and adds a queue of ready jobs and a scheduler that starts them on runners, with the run store as the truth the queue can be rebuilt from.
+      figures: [load, diagram:queue, run]
+    - ask: One team queues tens of thousands of jobs. What do the other teams see under each way of sharing the machines?
+      goal: Shows that one queue makes all wait and fixed slices strand machines, and lands on promised slots with idle ones lent, the next job going to the team furthest under its slots, and lent slots never taken from a running job, so a returning team waits at most one job length.
+      figures: [diagram:queue, burst, waits, pick]
+    - ask: A job comes from a fork. What can it reach, and how would you make that nothing?
+      goal: Sends untrusted jobs to a separate pool on a fresh machine thrown away after the job, with no network route to the secret broker and no credential, and gives only trusted jobs a credential that names the job and its machine and dies when the job's time limit ends.
+      figures: [diagram:isolation, schema:runs, paths, untrusted-run, pools]
+    - ask: Where do logs and finished builds go, and who writes them?
+      goal: Has runners stream logs and upload builds to object storage as they go, sizes both from the estimates, and keeps only results and state in the run store.
+      figures: [diagram:records]
+    - ask: A release must not skip a required check or an approval. Who decides, and what does an approval refer to?
+      goal: Has a policy service the author cannot edit decide each stage from checks and an approval that name the exact build, so a later push to the same branch is refused, refuses the author as approver and untrusted checks, and lets approvals expire so each stage asks again.
+      figures: [diagram:release, lifecycle, stale, schema:approvals]
+    - ask: Walk one release through its stages. What happens when a stage is unhealthy, or a deploy step is sent twice?
+      goal: Walks a stage hop by hop, rolls back to the last good build, which is pinned so it is still there, and makes a repeated step claim its key in the run store first, so the repeat only checks the stage and marks it done.
+      figures: [diagram:release, release, retry]
+    - ask: A machine dies halfway through a job, or the trigger dies after writing a push down. What stops the job being lost or run twice?
+      goal: Takes a job back after three missed reports and runs it again with its attempt raised, accepts a result only for the current attempt so a slow machine's late one is dropped, starts a job only by one conditional write from queued to running, and has a repair job put back queued rows the queue lost.
+      figures: [diagram:queue, schema:jobs, schema:history, lost, requeue]
+    - ask: What breaks first as use grows, and what would you watch?
+      goal: Names the scheduler's view of running slots, ready machines at peak, log ingest, the untrusted pool and the policy service, with a signal for each, and says a down policy service stops releases and nothing else.
+      figures: [diagram:queue]
+  practiceVariants:
+    - change: Teams of different sizes should get different shares.
+      teaches: How weights change the comparison of running slots to shares, and who may set them.
+    - change: Builds must be reproducible and cached across teams.
+      teaches: How a cache keyed by exact inputs saves work, and why untrusted jobs must not write to it.
+    - change: Serve three regions.
+      teaches: Which pools and shares stay local and which decisions, like policy, need one source of truth.

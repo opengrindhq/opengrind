@@ -1,0 +1,384 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen example value lives here. Sizes belong to solution.yaml.
+given:
+  review_ids: ['r-31a0', 'r-8d52', 'r-1be7']
+  languages: [de, ja, es]
+  categories: [phones, kitchen, books]
+  lengths: [64, 18, 141]
+  stars: [5, 3, 2]
+  rater_labels: [negative, positive, neutral]
+  agreement: ['3 of 3', '2 of 3', '2 of 3']
+  chance_1: 0.375
+  chance_2: 0.375
+  chance_3: 0.25
+  chance_4: 0.125
+  top_count: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one review from the site to its stored scores}
+  - {id: labels, role: answer, label: people rating a sample}
+  - {id: data, role: answer, label: what each rated review keeps}
+  - {id: score, role: answer, label: the model and the rule it must beat}
+  - {id: summarize, role: answer, label: a share for each day}
+  - {id: learn, role: answer, label: a new model and rescored history}
+  - {id: watch, role: answer, label: watching the model}
+  network:
+    style: system
+    nodes:
+    - {id: site, label: Review site, kind: client, note: where customers write}
+    - {id: ingest, label: Ingest API, kind: edge, note: takes each review in, hover: Takes each review and returns once it is scored}
+    - {id: scorer, label: Sentiment model, kind: service, lane: read, note: gives three chances, hover: 'One small model for every language; enough cores at peak with room to spare'}
+    - id: scores
+      label: Score store
+      kind: database
+      note: every review, scored
+      hover: The text is kept so history can be scored again by a later model
+      compartments:
+      - title: each review
+        lines:
+        - {text: 'review id → text', reveal: start}
+        - {text: language, reveal: start}
+        - {text: three chances, reveal: start}
+        - {text: hash of the text, reveal: data}
+        - {text: model version, reveal: data}
+        - {text: time, reveal: data}
+    - {id: baseline, label: Stars rule, kind: service, lane: read, note: stars to classes, hover: 'Maps stars to classes, with a word list per language for reviews without stars. Every model must beat it, and it scores reviews when the model is down', reveal: score}
+    - {id: summary, label: Summary job, kind: worker, lane: read, note: adds up each day, hover: Runs each night over one day of scores, reveal: summarize}
+    - {id: page, label: Summary page, kind: service, lane: read, note: what the team reads, reveal: summarize}
+    - {id: rating, label: Rating queue, kind: worker, lane: write, note: people rate a sample, hover: 'Sends a random weekly draw to raters, and a separate draw of reviews the model is unsure of', reveal: labels}
+    - id: gold
+      label: Rated data
+      kind: storage
+      note: reviews people rated
+      hover: The fixed weekly sample is never trained on
+      reveal: data
+      compartments:
+      - title: each rated review
+        lines:
+        - {text: 'review id → the raters'' label', reveal: data}
+        - {text: how many raters agreed, reveal: data}
+        - {text: guide version, reveal: data}
+        - {text: weekly sample or training slice, reveal: data}
+        - {text: chance it was drawn, reveal: learn}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains a new model, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps models that passed, reveal: learn}
+    - {id: rescore, label: Rescore job, kind: worker, lane: write, note: scores old reviews again, hover: Runs on lent cores whenever the model changes, reveal: learn}
+    - {id: monitor, label: Monitor, kind: worker, lane: read, note: warns when scores slip, hover: Compares live scores with the weekly rated sample, reveal: watch}
+    edges:
+    - {from: site, to: ingest, label: sends the review}
+    - {from: ingest, to: scorer, label: asks how it feels}
+    - {from: ingest, to: scores, label: keeps the chances, async: true}
+    - {from: scores, to: rating, label: draws a sample, async: true, reveal: labels}
+    - {from: rating, to: gold, label: adds rated reviews, reveal: data}
+    - {from: ingest, to: baseline, label: asks when the model is down, reveal: score}
+    - {from: scores, to: summary, label: gives one day, reveal: summarize}
+    - {from: summary, to: page, label: posts the day's shares, reveal: summarize}
+    - {from: gold, to: trainer, label: gives examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a model that passed, reveal: learn}
+    - {from: registry, to: scorer, label: sends it out, reveal: learn}
+    - {from: registry, to: rescore, label: hands it over, reveal: learn}
+    - {from: rescore, to: scores, label: rewrites old chances, reveal: learn}
+    - {from: gold, to: monitor, label: gives the rated sample, reveal: watch}
+    - {from: scores, to: monitor, label: gives the day's mix, reveal: watch}
+    - {from: monitor, to: page, label: posts warnings, reveal: watch}
+
+- id: serve
+  form: sequence
+  title: From a posted review to the morning page
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: site, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: scores, of: diagram}
+    - {id: summary, of: diagram}
+    - {id: page, of: diagram}
+    messages:
+    - {from: site, to: ingest, label: '{{given.review_ids[0]}}', detail: 'A customer posts review {{given.review_ids[0]}}. The site sends its text, its language tag {{given.languages[0]}}, its category {{given.categories[0]}} and its {{given.stars[0]}} stars.'}
+    - {from: ingest, to: scorer, label: score it, detail: 'The API passes the text and the language to the model. One small model keeps up at peak, about {{peak_qps}}.'}
+    - {from: scorer, to: ingest, label: chances, reply: true, detail: 'The model returns the chance of each of the three classes, and its version.'}
+    - {from: ingest, to: scores, label: keep, async: true, detail: 'The API stores the review id, the text and its hash, the language, the three chances, the model version and the time. Nobody waits for this write.'}
+    - {from: ingest, to: site, label: accepted, reply: true, detail: 'The reply goes back along the way it came, through the API.'}
+    - {from: summary, to: scores, label: one day, detail: 'Each night the summary job reads one day of scores for each product.'}
+    - {from: summary, to: page, label: shares, detail: 'It turns the day into a share for each class and an uncertainty, and the page shows them to the product team in the morning.'}
+
+- id: learn
+  form: sequence
+  title: From sampled reviews to a deployed model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scores, of: diagram}
+    - {id: rating, of: diagram}
+    - {id: gold, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    messages:
+    - {from: scores, to: rating, label: weekly draw, async: true, detail: 'Each week a random draw of {{rated_per_week}} goes to the raters, chosen without looking at the model''s score. A second, separate draw picks low-confidence reviews for extra training labels.'}
+    - {from: rating, to: gold, label: rated, detail: 'Raters label each review under the written guide. The panel result is ready about {{rater_turnaround_days}} after the draw.'}
+    - {from: gold, to: trainer, label: examples, detail: 'The trainer reads rated reviews. The fixed weekly sample is never in its training set.'}
+    - {from: trainer, to: registry, label: passed, detail: 'It trains, scores the held-out rated sample for every language, and stores the model only if it passes.'}
+    - {from: registry, to: scorer, label: send out, detail: 'A stored model first scores live reviews in shadow beside the serving one. After that it is deployed and history is rescored.'}
+
+- id: swap
+  form: sequence
+  title: A new model goes live without breaking the series
+  reveal:
+  - {id: shadow, role: answer, label: the new model runs beside the old}
+  - {id: switch, role: answer, label: history is scored again before the page changes}
+  sequence:
+    numbered: true
+    actors:
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: rescore, of: diagram}
+    - {id: scores, of: diagram}
+    - {id: summary, of: diagram}
+    - {id: page, of: diagram}
+    messages:
+    - {from: registry, to: scorer, label: shadow, detail: 'For two weeks old and new both score every live review. The page still shows the old model''s numbers.'}
+    - {from: registry, to: rescore, label: new model, reveal: switch, detail: 'The shadow series agree and no guardrail moved, so the new model is handed to the rescore job.'}
+    - {from: rescore, to: scores, label: old text, reveal: switch, detail: 'It reads the stored text of {{backfill_days}} of reviews, {{backfill_reviews}}.'}
+    - {from: rescore, to: scores, label: new chances, reveal: switch, detail: 'It writes new chances with the new version, in about {{backfill_hours_small}} on {{backfill_cores}} lent for the run.'}
+    - {from: registry, to: scorer, label: goes live, reveal: switch, detail: 'Only now does the new model serve.'}
+    - {from: summary, to: scores, label: read, reveal: switch}
+    - {from: summary, to: page, label: one series, reveal: switch, detail: 'Last month and this month come from the same model, so a jump at the switch date is not mistaken for a trend.'}
+
+- id: fallback
+  form: sequence
+  title: When the model does not answer
+  reveal:
+  - {id: down, role: answer, label: the model is down}
+  - {id: after, role: answer, label: the review is still scored}
+  sequence:
+    numbered: true
+    actors:
+    - {id: site, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: baseline, of: diagram}
+    - {id: scores, of: diagram}
+    messages:
+    - {from: site, to: ingest, label: '{{given.review_ids[1]}}', detail: 'Review {{given.review_ids[1]}} arrives, in {{given.languages[1]}}, with {{given.stars[1]}} stars.'}
+    - {from: ingest, to: scorer, label: score it, lost: true, detail: The model does not answer in time.}
+    - {from: ingest, to: baseline, label: stars to class, reveal: after, detail: 'The API asks the stars rule instead.'}
+    - {from: baseline, to: ingest, label: neutral, reply: true, reveal: after, detail: 'It maps {{given.stars[1]}} stars to neutral, though raters called this review {{given.rater_labels[1]}}: a rougher answer, not a missing one.'}
+    - {from: ingest, to: scores, label: keep, async: true, reveal: after, detail: 'The stored version says the stars rule gave this score, so a move in the share on that day can be traced to it.'}
+
+- id: rescore
+  form: chart
+  title: Time to rescore history, by model size
+  caption: Hours to rescore the history on the same lent cores
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Small model, value: '{{backfill_hours_small}}', tone: good}
+      - {label: Large model, value: '{{backfill_hours_large}}', tone: accent}
+
+- id: margins
+  form: chart
+  title: How wide is each margin of error?
+  caption: Margins in points, from sample sizes and review counts
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Accuracy, all languages, one week', value: '{{acc_moe_overall}}'}
+      - {label: 'Accuracy, one language, one week', value: '{{acc_moe_language}}', tone: accent}
+      - {label: 'Accuracy, one language, pooled weeks', value: '{{acc_moe_window}}'}
+      - {label: Share on a release day, value: '{{share_moe}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs and raters to training examples
+  caption: How the logs become labels and inputs
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: where labels come from}
+  - {id: inputs, role: answer, label: the text and its context}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Score log, kind: queue}
+    - {id: stars, label: Star ratings as rough labels, kind: state, reveal: labels}
+    - {id: sample, label: Random weekly draw, kind: step, reveal: labels}
+    - {id: panel, label: Rater panel under the guide, kind: step, reveal: labels}
+    - {id: gold, label: Rated examples, kind: storage, reveal: labels}
+    - {id: tokens, label: Subword tokens, kind: step, reveal: inputs}
+    - {id: context, label: 'Language, category, length', kind: step, reveal: inputs}
+    - {id: train, label: Pretrain then fine-tune, kind: end, reveal: inputs}
+    edges:
+    - {from: log, to: stars}
+    - {from: log, to: sample}
+    - {from: sample, to: panel}
+    - {from: panel, to: gold}
+    - {from: log, to: tokens}
+    - {from: log, to: context}
+    - {from: stars, to: train, label: pretraining only}
+    - {from: gold, to: train}
+    - {from: tokens, to: train}
+    - {from: context, to: train}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one rated review holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per rated review. The model's three class chances are trained against rater_label.
+      compartments:
+      - title: columns
+        lines:
+        - {text: review_id, sub: string, badge: pk, note: The review}
+        - {text: language, sub: string, badge: index, note: Language tag}
+        - {text: category, sub: string, note: Product category}
+        - {text: length, sub: int, note: Tokens in the review}
+        - {text: stars, sub: int, note: 'Star rating, empty when missing; rough label for pretraining'}
+        - {text: rater_label, sub: enum, note: 'Panel label under the guide: the target for all three chances'}
+        - {text: agreement, sub: string, note: How many raters chose it}
+      - title: example rows
+        columns: [review_id, language, category, length, stars, rater_label, agreement]
+        lines:
+        - cells: ['{{given.review_ids[0]}}', '{{given.languages[0]}}', '{{given.categories[0]}}', '{{given.lengths[0]}}', '{{given.stars[0]}}', '{{given.rater_labels[0]}}', '{{given.agreement[0]}}']
+        - cells: ['{{given.review_ids[1]}}', '{{given.languages[1]}}', '{{given.categories[1]}}', '{{given.lengths[1]}}', '{{given.stars[1]}}', '{{given.rater_labels[1]}}', '{{given.agreement[1]}}']
+        - cells: ['{{given.review_ids[2]}}', '{{given.languages[2]}}', '{{given.categories[2]}}', '{{given.lengths[2]}}', '{{given.stars[2]}}', '{{given.rater_labels[2]}}', '{{given.agreement[2]}}']
+
+- id: verdicts
+  form: row
+  title: Three reviews, two ways to name their feeling
+  caption: Three reviews, and what each way of labelling would call them
+  reveal:
+  - {id: reviews, role: example, label: what the reviews say}
+  - {id: judged, role: answer, label: each way's verdict}
+  row:
+    strips:
+    - label: What the review says
+      cells:
+      - {text: complains about the battery, sub: 'rated {{given.stars[0]}} stars'}
+      - {text: plainly happy, sub: 'rated {{given.stars[1]}} stars'}
+      - {text: lovely screen but a poor battery}
+    - label: Stars as the label
+      reveal: judged
+      cells:
+      - {text: positive, tone: bad}
+      - {text: neutral, tone: bad}
+      - {text: no stars given, tone: muted}
+    - label: Written guide as the label
+      reveal: judged
+      cells:
+      - {text: negative, tone: good}
+      - {text: positive, tone: good}
+      - {text: neutral, sub: mixed, tone: good}
+      then: The guide says how to name a mixed review before anyone rates
+
+- id: model-path
+  form: network
+  title: From review text to three chances
+  caption: What the model reads and what it outputs
+  reveal:
+  - {id: inputs, role: setup, label: what the model reads}
+  - {id: model, role: answer, label: the encoder and its head}
+  - {id: adjust, role: answer, label: chances that match later outcomes}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: text, label: Review as subword tokens, kind: state}
+    - {id: tag, label: Language and category, kind: state}
+    - {id: encoder, label: Small multilingual encoder, kind: step, reveal: model}
+    - {id: head, label: Three-class head, kind: step, reveal: model}
+    - {id: rescale, label: Rescale per language group, kind: step, reveal: adjust}
+    - {id: chances, label: Chance of each class, kind: end, tone: good, reveal: adjust}
+    edges:
+    - {from: text, to: encoder}
+    - {from: tag, to: encoder}
+    - {from: encoder, to: head}
+    - {from: head, to: rescale}
+    - {from: rescale, to: chances}
+
+- id: day-count
+  form: row
+  title: One product's day, counted two ways
+  caption: Four reviews of one product, and the negatives each count finds
+  reveal:
+  - {id: day, role: example, label: four reviews and their chance of negative}
+  - {id: counted, role: answer, label: the two counts}
+  row:
+    strips:
+    - label: Chance of negative
+      cells:
+      - {text: '{{given.chance_1}}'}
+      - {text: '{{given.chance_2}}'}
+      - {text: '{{given.chance_3}}'}
+      - {text: '{{given.chance_4}}'}
+    - label: Top class of each
+      reveal: counted
+      cells:
+      - {text: neutral}
+      - {text: neutral}
+      - {text: neutral}
+      - {text: positive}
+    - label: Negatives found
+      reveal: counted
+      cells:
+      - {text: 'by top class: {{given.top_count}}', tone: bad}
+      - {text: 'by adding each review''s chances: {{given.sum_neg}}', tone: good}
+      then: A model that errs in one direction hides a real share
+  data:
+    derive:
+    - {name: sum_neg, formula: 'chance_1 + chance_2 + chance_3 + chance_4'}
+
+- id: drift
+  form: row
+  title: Two months of reviews, side by side
+  reveal:
+  - {id: months, role: example, label: an earlier month and a later one}
+  - {id: signals, role: answer, label: what monitoring compares}
+  row:
+    strips:
+    - label: Earlier month
+      cells:
+      - {text: familiar slang}
+      - {text: usual products}
+      - {text: longer reviews}
+    - label: Later month
+      cells:
+      - {text: new slang}
+      - {text: a new product line}
+      - {text: many short reviews}
+    - label: What moves first
+      reveal: signals
+      cells:
+      - {text: share with no clear top class}
+      - {text: score mix}
+      - {text: weekly rated sample}
+      then: The first two show up before the rated sample is back

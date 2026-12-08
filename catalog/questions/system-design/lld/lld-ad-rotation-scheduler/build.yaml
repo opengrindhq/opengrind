@@ -1,0 +1,217 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Hand out the next ad for each banner slot so every campaign gets exactly its promised impressions and nothing shows outside its window.
+
+scenario:
+  opener: Design an ad rotation scheduler.
+  brief: >-
+    A website has banner slots. Each slot is open for a window of the day, and several ad campaigns can run in it.
+    Every time a slot is due, the scheduler says which ad to show. Advertisers pay for the impressions they are promised,
+    so a campaign must be shown exactly as often as its daily quota allows and never more, and nothing may be shown
+    while a slot is closed. Campaigns take turns, and a campaign can be given a bigger share of the turns.
+    Build the classes behind the AdScheduler class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: AdScheduler
+  constructor: []
+  methods:
+    - name: add_slot
+      params:
+        - {name: slot, type: string}
+        - {name: start, type: long}
+        - {name: end, type: long}
+      returns: bool
+      stage: rotation
+      about: Adds a banner slot that is open from minute start up to, but not including, minute end. False if nothing was added.
+    - name: add_campaign
+      params:
+        - {name: campaign, type: string}
+        - {name: slot, type: string}
+        - {name: quota, type: int}
+      returns: bool
+      stage: rotation
+      about: Adds a campaign to a slot with a daily quota of impressions. False if nothing was added.
+    - name: next_ad
+      params:
+        - {name: slot, type: string}
+        - {name: now, type: long}
+      returns: string
+      stage: rotation
+      about: Chooses the ad for this slot at this minute, counts it, and returns its campaign, or the empty string if nothing can be shown.
+    - name: impressions
+      params:
+        - {name: campaign, type: string}
+      returns: int
+      stage: rotation
+      about: How many times the campaign has been shown, 0 for a campaign that does not exist.
+    - name: add_weighted_campaign
+      params:
+        - {name: campaign, type: string}
+        - {name: slot, type: string}
+        - {name: quota, type: int}
+        - {name: weight, type: int}
+      returns: bool
+      stage: weights
+      about: Like add_campaign, with a weight that sets how many turns in a row the campaign gets. False if nothing was added.
+    - name: also_show
+      params:
+        - {name: campaign, type: string}
+        - {name: slot, type: string}
+      returns: bool
+      stage: windows
+      about: Lets an existing campaign run in one more slot, sharing its one quota. False if nothing changed.
+    - name: set_window
+      params:
+        - {name: campaign, type: string}
+        - {name: start, type: long}
+        - {name: end, type: long}
+      returns: bool
+      stage: windows
+      about: Limits the campaign to minutes from start up to, but not including, end. False if nothing changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: slots
+    stage: rotation
+    text: >-
+      add_slot opens a slot for the minutes from start up to, but not including, end. The slot name must not be empty
+      or already used, start must be 0 or more, and end must be above start. Otherwise add_slot returns false and changes nothing.
+    ask: How is a slot's window written, and is its end included?
+    answer: In whole minutes, from start included to end excluded. Names are unique and not empty, and a window must not be empty or start below 0.
+  - id: campaigns
+    stage: rotation
+    text: >-
+      add_campaign adds a campaign with a daily quota to an existing slot. The campaign name must not be empty or already used
+      by any campaign, and the quota must be 0 or more (0 is allowed, and then it is never shown). Otherwise it returns false
+      and changes nothing.
+    ask: What makes a campaign valid, and is a quota of 0 allowed?
+    answer: A new non-empty name, a slot that exists, and a quota of 0 or more. A quota of 0 is fine and just means it is never shown.
+  - id: turns
+    stage: rotation
+    text: >-
+      The campaigns of a slot are kept in the order they were added, and a slot has a front, which starts at the first one.
+      next_ad tries the front campaign first. If it cannot be shown, it tries the next in order, wrapping round the list,
+      and serves the first that can. The front then moves to the campaign after the one that was served.
+    ask: In what order do campaigns take turns, and what if the next one has nothing left?
+    answer: In the order they were added, round and round. One that cannot be shown is skipped, and the next that can is served.
+  - id: exact-quota
+    stage: rotation
+    text: >-
+      Each time next_ad returns a campaign, that campaign has one more impression. A campaign whose impressions have reached
+      its quota can no longer be shown, so impressions never goes above the quota.
+    ask: What counts as an impression, and can a campaign go over its quota?
+    answer: Every ad that next_ad returns counts once. A campaign is never shown again once its quota is used up.
+  - id: closed
+    stage: rotation
+    text: >-
+      next_ad returns the empty string, and changes nothing (no impression, no move of the front), when the slot does not exist,
+      when now is outside the slot's window, or when no campaign in the slot can be shown.
+    ask: What does next_ad do when nothing can be shown, and does that use up a turn?
+    answer: It returns the empty string and changes nothing. A closed slot costs nobody a turn.
+  - id: time
+    stage: rotation
+    text: Every time is a whole number of minutes. Calls may carry any time, in any order, and the answer depends only on the window and the quotas.
+    ask: What unit is time in, and must calls come in time order?
+    answer: Whole minutes, and the order of times does not matter.
+    volunteer: true
+  - id: counts
+    stage: rotation
+    text: impressions returns how often a campaign has been shown, and 0 for a name that is not a campaign. Nothing throws on a bad request.
+    ask: What if I ask about a campaign that does not exist?
+    answer: 0. Nothing throws anywhere.
+    volunteer: true
+  - id: weight
+    stage: weights
+    text: >-
+      add_weighted_campaign works like add_campaign and takes a weight of 1 or more. A weight below 1 returns false and changes
+      nothing. add_campaign is the same as a weight of 1.
+    ask: How does a campaign get a bigger share, and what is the smallest weight?
+    answer: By a weight of 1 or more, which is the number of turns in a row it gets. A plain campaign has weight 1.
+  - id: blocks
+    stage: weights
+    text: >-
+      A campaign is served up to its weight times in a row before the front moves on. When the front campaign is served,
+      that adds one to its turns in the row, and once it has had weight turns the front moves to the next campaign.
+      A campaign that is reached by skipping one that cannot be shown starts a new run, with this serve as its first turn.
+      Closed slots and refused calls change nothing, including the run in progress.
+    ask: What happens to a run of turns when a campaign cannot be shown halfway through it?
+    answer: The run is over. The next campaign that can be shown starts its own run from its first turn.
+  - id: shared-quota
+    stage: windows
+    text: >-
+      also_show adds an existing campaign to another slot, at the end of that slot's order, with the same weight.
+      It returns false if the campaign or the slot does not exist or the campaign is already in that slot.
+      A campaign has one quota and one count, however many slots it runs in.
+    ask: If a campaign runs in two slots, is its quota per slot or in all?
+    answer: In all. It has one quota and one count shared by every slot it runs in.
+  - id: run-times
+    stage: windows
+    text: >-
+      set_window gives a campaign its own run time, from start included to end excluded, replacing an earlier one. It returns
+      false if the campaign does not exist, start is below 0 or end is not above start. A campaign can be shown only while both
+      the slot is open and now is inside the campaign's window. A campaign with no window of its own is limited only by the slot.
+      A campaign that cannot be shown at this minute is skipped, as one with no quota left is.
+    ask: Can a campaign have its own run time, and how does it meet the slot's window?
+    answer: Yes. Both must be open at the same minute. Outside its own window a campaign is skipped like one with nothing left.
+
+stages:
+  - id: rotation
+    title: Slots and a fair rotation
+    goal: Slots hand out ads in turn, and no campaign goes over its quota.
+    minutes: {machine-coding: 45, implementation: 22}
+  - id: weights
+    title: Weighted turns
+    goal: A campaign can be given several turns in a row for each of the others.
+    minutes: {machine-coding: 35, implementation: 16}
+  - id: windows
+    title: Run times and shared quotas
+    goal: A campaign gets its own run time and can run in several slots on one quota.
+    minutes: {machine-coding: 30, implementation: 18}
+
+twists:
+  - id: campaign-windows
+    say: Campaigns need their own run times, and one campaign may appear in several slots. What changes?
+    listenFor:
+      - The quota and the count belong to the campaign, not to a slot, so every slot sees the same number.
+      - Whether a campaign can be shown is one question the campaign answers, so the rotation itself does not change.
+    stage: windows
+  - id: sequential
+    say: One advertiser wants a sequential rule, where their campaign is shown until its quota is used before the next one starts. How do you add it?
+    listenFor:
+      - The rule for choosing is one replaceable part with a single method, and a slot holds one.
+      - The slot and the campaign do not change, only a new rule is written.
+  - id: new-day
+    say: At midnight every count starts again from zero. Where does that go?
+    listenFor:
+      - Counts live in one place, so a reset is one method that touches each campaign.
+      - The front of each slot must start again too, or the first turn of the day is unfair.
+  - id: even-pacing
+    say: An advertiser wants the impressions spread evenly over the day, not all used up in the morning. What changes?
+    listenFor:
+      - Whether a campaign can be shown now gets a time-based test next to the quota test.
+      - The quota is still exact, so pacing only holds ads back and never adds any.
+  - id: two-servers
+    say: Two web servers ask for the next ad at the same instant. What goes wrong?
+    listenFor:
+      - Choosing an ad and counting it must be one step, or a campaign can pass its quota.
+      - A campaign shared by two slots needs one lock for its count, taken in a fixed order if two are held.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns nothing into the empty string. A schedule owns the slots and the campaigns by name.
+    A slot owns its window, its campaigns in the order they were added, and a rotation, which is the small replaceable rule that picks the next campaign.
+    A campaign owns its quota, its weight, its count and its own window, and answers whether it can be shown at a minute, so quotas stay exact
+    however many slots share a campaign.
+
+hints:
+  - level: 1
+    text: Which one place decides whether a campaign may be shown right now? Try to make it a single question.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the rule for who is next apart from the code that keeps the lists, so you can read each on its own.
+    when: the method that picks the next ad has grown long
+  - level: 3
+    text: Keep each slot's campaigns in a list in the order added, with a front position, so taking turns is a scan from the front.
+    when: the rotation has many special cases

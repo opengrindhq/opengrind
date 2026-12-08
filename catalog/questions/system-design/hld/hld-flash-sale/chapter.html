@@ -1,0 +1,278 @@
+<section step="1">
+<p>A flash sale looks like a shop with a small stock count, and the count is the easy part. What makes it hard is the clock. Every shopper knows the minute, so the whole crowd arrives in the same second, many times bigger than anything the store sees on a normal day, and nearly all of them want the same few rows. A weak answer puts a cache in front of the stock and adds servers. A strong one can say who gets a unit when ten thousand presses land in the same second, why no unit is ever sold twice even when a machine dies, what the other half million are told and how fast, and why the rest of the store never notices. So we start by asking how big the crowd is and what "fair" means to the people running the sale.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many shoppers, and how many units?</p><p><b>Interviewer:</b> About {{shoppers}} are on the sale page when it opens. There are {{units}} of one product.</p></div>
+<div class="talk"><p><b>You:</b> When do they press buy?</p><p><b>Interviewer:</b> Right away. About {{first_second_pct}} press in the very first second and {{in_window_pct}} within the first few. Pages retry, and people double click.</p></div>
+<div class="talk"><p><b>You:</b> What does fair mean here? Is it first come, first served?</p><p><b>Interviewer:</b> The brand wants real fans to get the units, not resellers' scripts, and not just whoever lives next to the data centre. Beyond that, you tell me.</p></div>
+<div class="talk"><p><b>You:</b> How many may one person buy?</p><p><b>Interviewer:</b> One each. Resellers run thousands of accounts, so one each must mean one per person, as near as we can tell.</p></div>
+<div class="talk"><p><b>You:</b> How long does a winner have to pay?</p><p><b>Interviewer:</b> Long enough to type a card. Some winners never pay. You decide what happens to their units.</p></div>
+<div class="talk"><p><b>You:</b> What else runs while the sale is on?</p><p><b>Interviewer:</b> The whole store. Its normal peak is {{store_rps}}, and it must not slow down because of the sale.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that runs one sale of a fixed stock that opens at a fixed minute. It must do five things:</p>
+<ul>
+<li>Take every press made in the first seconds, from a crowd of {{shoppers}}.</li>
+<li>Decide which shoppers get a unit, fairly, and hold the unit while they pay.</li>
+<li>Take payment through the payment service and turn the hold into a sale.</li>
+<li>Tell every shopper the outcome within seconds: a unit, a place in line, or sold out.</li>
+<li>Pass units that nobody pays for to the next shoppers in line.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never more than the stock.</b> At most {{units}} are sold, whatever crashes or retries.</li>
+<li><b>An answer in seconds.</b> Nobody watches a spinner for a minute.</li>
+<li><b>Fair.</b> A press a few milliseconds sooner, or from a script, gives no edge.</li>
+<li><b>The store stays up.</b> Other pages and other orders run as on any day.</li>
+</ul>
+<p>We leave out setting up the sale, shipping, returns and refunds, prices that change during the sale, and sales of several products at once.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few about the machines.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the first second to scale. There are {{entries}} within the window, {{first_second}} of them in the first second. With retries that is {{peak_rps}}, which is {{peak_over_store}} the whole store's normal peak, aimed at one product. Now look at what each place could take. One stock row in a database, locked for {{row_lock_ms}} by each update, takes {{row_rate}}: answering every entry one at a time would take {{row_drain}}, a quarter of an hour. The sale database's writes are {{peak_over_db}} too few, and even one in-memory key is {{peak_over_key}} too slow. So no single place can decide the presses as they arrive. That one sum decides most of the design.</p>
+<figure data-figure="load"></figure>
+<p>The other number that matters is the chance of winning. Only {{win_chance}} of entries get a unit. More than {{told_no}} will hear no, whatever we build, so telling them quickly and cheaply is half the job, not an afterthought.</p>
+<p>The rest is small. Writing a hold for every winner takes {{claim_s}} at the database's {{db_writes}}. Spread across the hold, checkout sees about {{checkout_rate}}, and even every winner paying in the same minute is a load any payment service takes. The crowd is the problem, and only for a few seconds.</p>
+
+<h3>The API</h3>
+<p>Three calls do the work, plus static files. The sale page, the token and the results are files served from the edge, so they never reach our servers in the rush.</p>
+<pre><code>GET  /sales/:id/token          (edge, from the opening second)
+  returns: a signed token for this sale</code></pre>
+<pre><code>POST /sales/:id/press
+  body:    the token
+  returns: entryId, part, and when the answer is ready</code></pre>
+<p class="note">The entry id is a keyed hash of the account and the sale, so a retry or a double click gets the same id, and only one entry counts for each account.</p>
+<pre><code>GET  /sales/:id/parts/:part    (edge)
+  returns: the part's winners and who is next in line, by entry id</code></pre>
+<pre><code>POST /holds/:id/pay
+  body:    the payment service's token for the card
+  returns: paying, then sold or released</code></pre>
+<p class="note">The hold id is the key the payment service uses, so a retried payment is one payment.</p>
+
+<h3>What it keeps</h3>
+<p>Three words are used carefully from here on. A press is one click on buy, retries included. An entry is the one press that counts for an account. A hold is a unit kept for one shopper while they pay. {{fig:schema}} shows what the sale keeps. <code>holds</code> is the record: one row for each unit someone holds, pays for or has bought. The database allows one row that is not ended for each unit number and one for each account, so it can't store more live holds than there are units, whatever any other part of the system believes. <code>entries</code> are the presses, kept in a log with one partition for each part of the stock, never in the database. <code>eligible</code> is built before the sale and held in every gate's memory. <code>part_results</code> is what each part publishes once it has decided. The sale's tables live in a database of their own that the store doesn't use.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the shopper. The sale page comes from the edge, near the shopper, and at the opening second the edge starts handing out a signed token. A press goes with its token to the gate, a fleet of its own that checks the token and the account from memory, stamps the time and appends the press to a log. The stock is split into parts, and each part has one owner, a stock keeper, that reads its partition of the log. When the window closes, each keeper orders its entries by chance, writes holds for its winners to the sale database, and publishes a small result file. Every page fetches its result from the edge. Winners pay through checkout, and a hold sweeper ends the holds nobody paid for and hands their units back to their parts. The store sits beside it all and shares none of it.</p>
+<figure data-figure="diagram"></figure>
+<p>The first real choice is whether to let shoppers in to buy at a rate, or to decide at once who gets what. {{fig:admit}} compares them.</p>
+<figure id="admit"><table class="compare">
+<thead><tr><th>Everyone straight to checkout</th><th>A line, let in at a rate</th><th class="picked">A gate that takes every press, one decision at the close<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new to build</li></ul></td><td><ul><li>The stock sees a steady load</li><li>Shoppers see where they stand</li></ul></td><td class="picked"><ul><li>Every entry has its answer in seconds</li><li>Nothing behind the gate sees the crowd</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{peak_rps}} on the stock and on checkout</li><li>The store goes down with it</li></ul></td><td><ul><li>Most of the crowd waits minutes to hear no</li><li>Fair only if the line's order is</li></ul></td><td class="picked"><ul><li>A new gate fleet to run once in a while</li><li>Every unit must be the same</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to meet the crowd</figcaption></figure>
+<p>A line that lets people in at a rate is right when each buyer has choices to make, like picking seats from a map. Here every unit is the same, so there is nothing to shop for: once the order of the entries is known, so is every answer. Making {{told_no}} wait in a line only to hear no would be a cost with nothing bought by it. So nobody is let in: the gate takes every press, and every result is decided in one step when the window closes.</p>
+
+<h3>One press</h3>
+<p>{{fig:press}} follows one press. Notice that nothing in steps 1 to 5 touches the stock or the database: the gate checks everything from memory and only appends to a log. It answers "entered" only once the log has stored the append on more than one machine, so a gate that dies a moment later loses no entry whose id a shopper already holds. The framed steps run once for each part, not once for each press, and the first {{tokens_per_bucket}} of each part's order are written to the database in a few batches. A press made before the opening can't carry a token, and a press stamped after the window closes is too late, so the window is the only time that matters. The answer is a file at the edge. With every gate alive, the files are final about {{answer_s}} after the opening; the page fetches its file then, and every second after until it is final. A dead gate's wait and the edge's one-second copy can stretch that by a couple of seconds, still well within the promise. {{fig:gatedies}} shows the dead gate's wait.</p>
+<figure data-figure="gatedies"></figure>
+<figure data-figure="press"></figure>
+<p>A winner then pays through checkout, in the order the payment step needs. Pressing pay turns the hold to paying and moves <code>held_until</code> {{pay_grace_s}} on, and works only while the hold is live. Then checkout asks the payment service to set the money aside, turns the hold to sold if it is still this shopper's, and only then takes the money. So money is never taken for a unit the shopper no longer holds, and a late approval releases the money set aside instead. {{fig:pay}} shows both: a winner who pays in time, and an approval that comes after the hold has ended.</p>
+<figure data-figure="pay"></figure>
+
+<h3>A unit nobody pays for</h3>
+<p>{{fig:comeback}} follows a unit whose winner never pays. Two rules make it safe whatever crashes. Every hold, held or paying, ends at its <code>held_until</code>, set by the database's clock, so a checkout that dies after turning a hold to paying can't keep the unit for ever. And the database allows one row for each unit that is not ended, so a new hold for the unit must end the old row first: the part's offer is one statement that ends the unit's row if its time has passed and writes the new hold, and it changes nothing if the old hold is still live. The sweeper ends lapsed held and paying rows every few seconds and tells each unit's part, which offers the unit to the next shopper in its line and republishes its file. The waiting page sees the change on its next check, and a push reaches a shopper who has closed it.</p>
+<figure data-figure="comeback"></figure>
+</section>
+
+<section step="4">
+<p>Six problems deserve more time. Taking the opening second without hurting the store. Who wins among presses a moment apart. Keeping the count exact on a few hot counters. Units that come back unpaid. Resellers and their scripts. And telling half a million shoppers the answer.</p>
+
+<h3>The opening second, and the rest of the store</h3>
+<p>The first second brings {{peak_rps}}, {{peak_over_store}} the store's normal peak. Three things make that hard for the store. The extra servers can't start in a second, so anything that scales on load starts too late. Whatever the sale shares with the store, a load balancer, a database, a sign-in service, takes the spike too. And refusing what is over a limit, at a shared front door, refuses the store's own shoppers along with the sale's. {{fig:load}} showed the size of it.</p>
+<p>So the sale gets a path of its own, from the edge down. The sale page is a static file at the edge, so the {{page_reads}} of shoppers waiting never reach a server. Presses go to their own host name, behind their own load balancers, to a gate fleet of {{gate_nodes}} started half an hour before the opening, since nothing can be added in time once it starts. A gate needs nothing from the store to take a press: it checks the session by its signature, and reads the eligible list and the token's key from its own memory. Behind it are the sale's own log, keepers and database. The two places the sale does share are kept small and capped: payments, at a pace near {{checkout_rate}} with a quota of its own, and the edge, which is built for far more than this. {{fig:isolate}} shows the two paths side by side.</p>
+<figure data-figure="isolate"></figure>
+<figure id="path-options"><table class="compare">
+<thead><tr><th>Scale up the store</th><th>Refuse what is over a limit, at the store's door</th><th class="picked">The sale on a path of its own<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new for anyone</li></ul></td><td><ul><li>Simple</li><li>Protects what is behind the door</li></ul></td><td class="picked"><ul><li>The store never sees the spike</li><li>Each part is sized for one job</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Can't grow in a second</li><li>The store's database still takes the spike</li></ul></td><td><ul><li>Store shoppers are refused with sale shoppers</li><li>Refused presses come back as retries</li></ul></td><td class="picked"><ul><li>A second fleet to run and test</li><li>Must be started before the minute</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take the opening second</figcaption></figure>
+<p>{{fig:path-options}} compares them. <b>We choose a path of its own</b>, because the only way a spike can't slow the store is for it never to reach anything the store uses. The cost is a fleet that sits idle most of the year, which is cheap next to a store that falls over in public.</p>
+<p>The gate has a limit too. Past what its nodes can take, it answers "press again in a moment" with a short random delay, and the page does that by itself. The retry lands still inside the {{window_s}} window, so a press turned away in the first second loses nothing: on-time presses all count the same, as the next dive explains. That is why a shed press costs no fairness here, as it would at a door that serves in arrival order.</p>
+<div class="talk"><p><b>Interviewer:</b> The crowd turns out to be three times what you planned for. What happens?</p><p><b>You:</b> The gate sheds more, and pages retry within the window, so the first seconds are slower but every on-time press still counts. If the crowd is so big that presses can't get in within the window at all, the window can be lengthened for that sale, since it only delays the answer. The store sees none of it either way. The log and the keepers barely notice: they take one append for each press that got through, and decide once.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Sessions expire mid-sale.</b> A shopper signed in yesterday hits sign-in at the worst moment, and sign-in is shared with the store. Refresh sessions on the sale page before the opening, and let the gate accept any session signed in the last day.</li>
+<li><b>The sale page is not at the edge.</b> A missing cache rule sends {{page_reads}} to the origin. Load the page through the edge in a rehearsal, and check where it was served from.</li>
+<li><b>A flood from a few addresses.</b> Scripts can send far more than their share. The edge limits presses from each network address and drops floods before they reach the gate, so the gate's capacity goes to shoppers.</li>
+<li><b>A rehearsal is the only test.</b> Run the whole sale against a fake crowd a few days before, since a fleet used once a month has no production history.</li>
+</ul>
+
+<h3>Presses a moment apart</h3>
+<p>About {{first_second}} arrive in the first second. If the first press gets the first unit, the order among them is set by milliseconds: how far each shopper is from the gate, how fast their phone is, whether they are a script. {{fig:draw}} shows three presses a moment apart. In arrival order, the script wins and the shopper far away loses, and nobody did anything different except be closer or be software.</p>
+<figure data-figure="draw"></figure>
+<p>So arrival time inside the first seconds is treated as noise. Every press stamped by the gate within {{window_s}} of the opening counts the same. When the window closes, each part's keeper reads its entries, keeps the earliest-stamped one for each account, so a late retry can never replace an on-time press, and orders them by a number drawn for each from the sale's seed. The first {{tokens_per_bucket}} in that order get the part's units, the next {{waitlist_per_bucket}} go in line, and the rest are told no. Each on-time entry has the same {{win_chance}} chance. Presses after the window queue behind, in arrival order, and with this crowd they are told no at once, since the line is already full.</p>
+<p>The details make it hold up:</p>
+<ul>
+<li><b>Whose clock.</b> The gate stamps the time, never the page, which a shopper controls. Gate clocks agree within milliseconds, nothing next to a {{window_s}} window.</li>
+<li><b>When a part may close.</b> Each gate writes a mark into every partition once its clock passes the close, and only after every append it had under way is stored, so nothing it took can land behind its mark. A keeper orders its entries once every gate's mark is in, or after a second's wait for a gate that died, so no on-time entry still on its way is left out.</li>
+<li><b>The seed.</b> Before the opening, the sale stores a hash of a secret it keeps. At the close the seed is the hash of that secret and a digest of each part's closed entries, so nobody, the sale's own staff included, can pick a seed that favours an account once the entries are known. Both are published afterwards, so anyone can check the order. Any keeper that reads the same entries gets the same order, which is also what lets a standby take over a part without changing anyone's result.</li>
+<li><b>Which part.</b> A hash of the account picks it, so a shopper can't choose a less crowded part. Parts differ in crowd by about {{bucket_spread}}, so units are not fixed in advance: at the close, once the marks are in, units are shared out between parts in proportion to their entries, about {{tokens_per_bucket}} each, and each part's range of unit numbers is written to the sale before any hold. Every entry then has the same chance.</li>
+</ul>
+<figure id="order-options"><table class="compare">
+<thead><tr><th>First come, first served</th><th>Order by chance before the opening</th><th class="picked">On time within a window, then order by chance<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Easy to explain</li><li>An answer per press at once</li></ul></td><td><ul><li>Speed counts for nothing</li><li>Days to check accounts</li></ul></td><td class="picked"><ul><li>Speed within the window counts for nothing</li><li>Same minute, same product, no sign-up</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Distance and scripts decide</li><li>Every press must hit the stock as it comes</li></ul></td><td><ul><li>A different product: shoppers sign up, then wait</li><li>Loses the buzz of a fixed minute</li></ul></td><td class="picked"><ul><li>Everyone waits {{answer_s}} for an answer</li><li>Many accounts still buy many chances</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to order the presses</figcaption></figure>
+<p>{{fig:order-options}} compares them. <b>We choose a window of {{window_s}}, then order by chance</b>, because it takes away the one thing that scripts and nearness are better at, and still answers everyone within seconds. Five seconds is long enough to absorb a slow phone, a far-away shopper and a person's reaction, and short enough that nobody gives up waiting.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not just answer each press as it lands, and keep it simple?</p><p><b>You:</b> Because then the order is the network's, and we would also need every press to reach the stock as it arrives, which {{fig:load}} rules out. Ordering after the window costs everyone a few seconds and makes the stock's job one decision for each part instead of {{peak_rps}}.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A gate's clock drifts.</b> Its presses could be stamped on time when they weren't. Each gate checks its clock against the others before the sale and refuses to take presses if it is off by more than a few milliseconds.</li>
+<li><b>A gate slow rather than dead.</b> A gate that stalls at the close misses the keeper's wait, so its appends can land after the part was ordered without them. When it orders, the keeper writes a close record into the partition, and an entry the log placed behind that record is late, whatever its stamp. Each gate reads the close records, and answers "entered" only for an append placed ahead of its part's close record; one placed behind is told it came too late. So no shopper is told "entered" and then left out of the order. Such a shopper pressed on time and lost through our fault, so each case is counted, and a gate that misses the wait is taken out of the fleet.</li>
+<li><b>Shoppers feel cheated by chance.</b> Someone who pressed at the exact second loses to someone who pressed four seconds later. Say on the sale page, before it opens, that every press in the first seconds counts the same.</li>
+</ul>
+
+<h3>Keeping the count exact</h3>
+<p>The count must be exact, and everyone wants it at once. A count lowered for every press fails at these numbers wherever it lives, and {{fig:parts}} shows the step from one count to many. One stock row takes {{row_rate}}, so the crowd queues on its lock for {{row_drain}}. One in-memory key with an atomic decrement is fast, but the first second is {{peak_over_key}} what it takes, and its copy on another machine is a moment behind: if the machine dies, the copy has forgotten the last decrements, and the next shoppers are sold units that were already sold.</p>
+<figure data-figure="parts"></figure>
+<p>Our design never lowers a count for each press. The presses only go into a log, whose partition for each part takes {{part_rps}} in the first second, {{part_load}} of what one key takes, and each part decides once, at the close. Deciding in one batch is what removes the contention: there is no hot counter left. So the stock is split into {{buckets}} of about {{tokens_per_bucket}} each, every unit numbered, and every part has exactly one owner, a stock keeper, with a standby. One owner means no lock: the keeper gives units from its list of free unit numbers one at a time, in memory.</p>
+<p>A count lowered one shopper at a time is still needed after the close, where the load is small: a returned unit offered to the next in line, and, in a sale with fewer shoppers than units, later presses served in arrival order. There the keeper takes a unit from its free list, writes the hold, and only then answers. The stored hold is the decrement, so it survives any crash.</p>
+<p>Memory decides who, and the database decides whether. A unit only counts as given when its hold row is stored, and the database allows one row that is not ended for each unit number, numbers only up to {{units}}, and one for each account. So even a keeper that is wrong about its free list can't sell a unit twice: the second write is refused. That only holds if a stored row can't be lost, so every hold commits on the primary and a second copy before it counts, and a part publishes its file only after its holds are stored that way. After a database failover each part rebuilds its free list and republishes its file anyway, so no file can name a winner the database has forgotten. The two views are brought back into agreement in both directions:</p>
+<ul>
+<li><b>A unit given in memory but never written</b>, because the keeper died between the two. The bottom strip of {{fig:parts}} is that case. The standby rebuilds the free list from the database, not from memory, so the unit is free again.</li>
+<li><b>A unit free in the database but not in memory</b>, because the sweeper's message was lost. Every few seconds each keeper compares its free list with the units of its part that have no hold not ended, and adds back any it has lost. It skips units with a write of its own still under way and rows ended in the last few seconds, so the check never races a write in flight.</li>
+<li><b>A unit free in memory but held in the database</b>, after a failover replays work. The next write for it is refused, and the keeper drops it from its list.</li>
+</ul>
+<figure id="count-options"><table class="compare">
+<thead><tr><th></th><th>One row in the database</th><th>One key in memory</th><th class="picked">Parts with one owner, the database the record<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>First second</b></td><td class="bad">Queues for {{row_drain}}</td><td class="bad">{{peak_over_key}} what it takes</td><td class="picked good">Only appends, {{part_load}} of a key for each part</td></tr>
+<tr><td><b>After a crash</b></td><td class="good">Exact</td><td class="bad">The copy is behind, so units sell twice</td><td class="picked good">Exact: rebuilt from the database</td></tr>
+<tr><td><b>Who got which unit</b></td><td>A count only</td><td>A count only</td><td class="picked good">A numbered unit in a stored hold</td></tr>
+<tr><td><b>Cost</b></td><td class="good">Nothing new</td><td class="good">Simple</td><td class="picked">A keeper for each part, a check every few seconds</td></tr>
+</tbody></table><figcaption>Three places to keep the stock count</figcaption></figure>
+<p>{{fig:count-options}} compares them. <b>We choose parts with one owner each, and the database as the record</b>, because memory is the only place fast enough and the database is the only place that survives a crash, and this way each does only the job it is good at. Writing a hold for every unit takes {{claim_s}}, so the record costs the shopper almost nothing in waiting.</p>
+<div class="talk"><p><b>Interviewer:</b> Why {{buckets}}? Why not one for each gate node, or a thousand?</p><p><b>You:</b> Enough that no part's partition is near its limit: at {{buckets}} each takes {{part_load}} of it, so the sale could grow a lot. Few enough that each part has a real crowd, {{entries_per_bucket}} for {{tokens_per_bucket}}, so its order is fair and its line is long enough. A thousand parts would leave a handful of units each, and one unlucky part could run out of line while another has a surplus. Parts are not tied to gate nodes, so the gate fleet can be sized for the press rate alone.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A part runs out of line while another has units left.</b> The keepers move a returned unit to a part that still has shoppers waiting, and that part writes the next hold with its own number in <code>part</code>. If it dies before writing, the unit is free in the database and its home part, found from the unit's number, takes it back.</li>
+<li><b>The sale database is down at the close.</b> No hold can be stored, so no one is told they won: pages say "still working". The order is in the log and the seed in the sale's row, so the result is the same once it is back.</li>
+<li><b>The owner is slow, not dead.</b> Each part's owner holds a lease in the sale database with an epoch, and every hold it writes checks that epoch in the same transaction. A standby takes over by raising the epoch once the lease runs out, so an old owner that wakes up can't write any more. A hold's id is made from the sale and the entry, so writing the same hold twice is one hold.</li>
+<li><b>A write times out, the standby takes over, and the write then lands.</b> The shopper it named keeps that unit. The standby works out the same order and tries the same hold, which is refused as already there, or tries that unit for another shopper, which is refused too, so it gives that shopper the next free unit. Both are told they won, and the unit is sold once.</li>
+<li><b>Both a keeper and its standby die.</b> Any keeper can take the part, since the log, the seed and the database hold everything it needs.</li>
+</ul>
+<p>{{fig:outage}} draws the database outage and {{fig:takeover}} draws the crash and the slow owner together: the owner dies with one unit given out but not written, the standby takes the part and rebuilds from the database, and the old owner's late write is refused for its out-of-date epoch.</p>
+<figure data-figure="outage"></figure>
+<figure data-figure="takeover"></figure>
+
+<h3>Units that come back unpaid</h3>
+<p>About {{abandon_pct}} of winners never pay. With {{units}} held for {{hold_s}}, that is {{returns}} that come back after the opening, while thousands who lost still want one. {{fig:returns}} follows them. Each part has {{returns_per_bucket}} back, and they go to its line of {{waitlist_per_bucket}}, each with a hold of {{offer_s}}, shorter since the shopper has been waiting for it. {{abandon_pct}} of those lapse too, {{second_returns_per_bucket}} in each part, and go to the next in line. After {{settled_s}}, nearly every unit is paid for.</p>
+<figure data-figure="returns"></figure>
+<p>The line is cut at the close, from the same order as the winners, {{waitlist_margin}} for each unit we expect back, {{waitlist}} in all. Long enough for both rounds, short enough that everyone not on it can be told no at once. A shopper in line sees their place, and knows how likely the wait is to pay off.</p>
+<figure id="return-options"><table class="compare">
+<thead><tr><th>Back on sale to whoever presses</th><th>A new order for every returned unit</th><th class="picked">A line cut at the close<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to keep</li></ul></td><td><ul><li>Everyone keeps a chance</li></ul></td><td class="picked"><ul><li>Each unit has one next shopper</li><li>Most of the crowd can stop waiting</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A small rush for each unit, which scripts win</li><li>Nobody can stop watching</li></ul></td><td><ul><li>Half a million keep checking for minutes</li></ul></td><td class="picked"><ul><li>The line can run out</li><li>Shoppers in line wait minutes</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to pass on a unit that comes back</figcaption></figure>
+<p>{{fig:return-options}} compares them. <b>We choose a line cut at the close</b>, because it gives every returned unit one shopper who is already waiting for it, and lets {{told_no}} stop waiting the moment the results are out.</p>
+<p>The length of a hold is the trade under all of this. A shorter hold returns units sooner and fails more shoppers who are still typing a card. A winner who presses "no thanks" releases the hold at once, so that unit goes on long before {{hold_s}}. Closing the page releases nothing: the shopper may only have gone to find a card, and a closed tab can't be told from a lost connection.</p>
+<div class="talk"><p><b>Interviewer:</b> A winner presses pay in the last second of the hold. Can the unit go to the next in line while the card is being checked?</p><p><b>You:</b> No. Pressing pay turns the hold to paying in one statement that only works while the hold is live, and moves its end {{pay_grace_s}} on. Nothing ends a paying hold before that new time, neither the sweeper nor an offer, since both only end rows whose time has passed. If the payment answers after the grace too, the hold has ended: checkout's statement to sell only works on a paying hold still within its time, so it changes nothing, and checkout releases the money set aside instead of taking it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Far more winners abandon than expected.</b> A part's line runs out. Its units go to other parts' lines first, and any left after every line is used go on sale again at a time announced on the page, through the same gate.</li>
+<li><b>The sweeper stops.</b> Lapsed rows stay unended, but an offer ends a lapsed row itself, and each keeper's own check finds units whose time has passed, so offers are late, not lost.</li>
+</ul>
+
+<h3>Resellers and their scripts</h3>
+<p>A reseller runs {{bot_accounts}}, with scripts that press at the opening millisecond. {{fig:bots}} works out what they get. If the fastest go first, they get {{bot_fcfs_share}} of the sale. Ordered by chance, with one entry for each account, they expect {{bot_draw_units}}, and to do as well as before they would need about {{bot_accounts_needed}}, two thirds as many as the whole crowd, since every extra account adds an entry too.</p>
+<figure data-figure="bots"></figure>
+<p>So after the order, the only thing a reseller can buy is accounts, and the rest of the defence makes accounts expensive and links them:</p>
+<ul>
+<li><b>Who may enter.</b> The eligible list is built in the days before: accounts with a checked phone number, some history and a low risk score. Accounts made last week, or many sharing one device, get a challenge when they load the sale page, before the opening, never at the press.</li>
+<li><b>One each, by account.</b> One entry counts for each account, and the database allows one hold not ended for each.</li>
+<li><b>One each, by card and address.</b> Pressing pay writes the card's fingerprint and the cleaned-up delivery address into the hold, and the database allows each only once among the sale's holds not ended. So a second account paying with the same card is refused even if both press pay in the same moment, which a check that first reads the other holds would let through. The refused hold's unit goes back like an unpaid one.</li>
+</ul>
+<figure id="bot-options"><table class="compare">
+<thead><tr><th>A challenge at the press</th><th>One each, by account</th><th class="picked">Chance, eligible accounts, and one each by account, card and address<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Stops simple scripts</li></ul></td><td><ul><li>Simple, in the database</li></ul></td><td class="picked"><ul><li>Speed counts for nothing</li><li>Each extra unit needs an account, a card and an address</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Slows real fans in the very second that matters</li><li>Paid solvers pass it</li></ul></td><td><ul><li>Many accounts still buy many units</li></ul></td><td class="picked"><ul><li>A family sharing a card gets one unit</li><li>The list must be built ahead</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep units for real fans</figcaption></figure>
+<p>{{fig:bot-options}} compares them. <b>We choose chance, eligible accounts, and limits by account, card and address</b>, because each layer takes away a different thing a reseller is good at: speed, then cheap accounts, then reusing one way to pay.</p>
+<div class="talk"><p><b>Interviewer:</b> The reseller pays people to press by hand, each on their own account and card. What now?</p><p><b>You:</b> Software can't tell a paid person from a fan, and at {{win_chance}} a press the reseller now pays for many people to win a few units. Shipping is the last check: many orders going to one address, or to addresses a parcel service links, can be cancelled before they ship.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Real fans flagged.</b> A family on one home network looks like one device with many accounts. Challenge them, never block them.</li>
+<li><b>The token's key leaks.</b> Anyone could press early. Rotate it for every sale, and keep it at the edge until the opening second.</li>
+</ul>
+
+<h3>Telling half a million the answer</h3>
+<p>About {{entries}} want their result at the same moment, and nearly all of it is no. If each page asked our servers, that would be {{lookups}} against the sale database to tell {{told_no}} the same thing. {{fig:soldout}} shows the other way. Each part's result is a small file, {{result_bytes}}, holding the entry ids of its winners and its line. The page already knows its part and its entry id from the press, so it fetches the file from the edge and looks for itself. An entry not in a final file is told the sale is sold out.</p>
+<figure data-figure="soldout"></figure>
+<p>The edge does the rest. However many pages ask a site for the same file in a second, the site fetches it once, so the origin sees at most {{origin_reads}}: one fetch a second of each part's file from each of {{edge_sites}}. The ids are keyed hashes only the gate can make, so a file names nobody and can't be used to guess anyone's result. A page told no stops checking. A page in line checks every {{refresh_s}}, and there are only {{waitlist}}. The product page's own "sold out" banner is one more tiny file at the edge, changed when every part has published, and again only if leftover units go on sale.</p>
+<figure id="answer-options"><table class="compare">
+<thead><tr><th>Each page asks the database</th><th>Keep each press open and answer it</th><th class="picked">A file for each part, at the edge<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Each answer is exact</li></ul></td><td><ul><li>No second request</li></ul></td><td class="picked"><ul><li>The origin sees {{origin_reads}}</li><li>A reload costs nothing</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{lookups}} on the sale database</li></ul></td><td><ul><li>Hundreds of thousands of open connections on the gate</li><li>A page that reloads loses its answer</li></ul></td><td class="picked"><ul><li>An answer as fresh as the file</li><li>The page must not say no before the file is final</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to give everyone their result</figcaption></figure>
+<p>{{fig:answer-options}} compares them. <b>We choose a file for each part, at the edge</b>, because the answer is the same for nearly everyone, and the cheapest way to say the same thing to half a million is a file.</p>
+<div class="talk"><p><b>Interviewer:</b> One part's file is late, because its database writes were slow. What do its shoppers see?</p><p><b>You:</b> "Still working", never no. A page only reads no from a file marked final, and a part marks its file final only after its holds are stored. The other parts' shoppers have their answers, and this part's get theirs a few seconds later.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An old file stays at the edge.</b> A site that cached a file for too long shows a shopper in line their old place. Files live a second at the edge, and every file carries a version that only goes up.</li>
+<li><b>A page lost its entry id.</b> A shopper who reloads without it asks the gate once, which works the same id out again from the account.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as sales grow, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The gate, if the crowd is far bigger than planned</td><td>Presses shed in the first second, retries piling into the window</td><td>Start more gate nodes before the minute, lengthen the window for that sale</td></tr>
+<tr><td>Payments, as winners all pay in the first minute</td><td>Slow answers, paying holds lapsing</td><td>A bigger quota for the sale, a longer grace</td></tr>
+<tr><td>The line, if far more winners abandon</td><td>A part's line running out with units back</td><td>Move units between parts, cut a longer line next time</td></tr>
+<tr><td>Fairness, as resellers adapt</td><td>Many winners sharing devices, cards or addresses</td><td>Tighten who may enter, cancel linked orders before shipping</td></tr>
+<tr><td>The answer, if the sale database is slow at the close</td><td>Parts late to publish, pages saying still working</td><td>Write holds in bigger batches, give the database room before the sale</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A window, then chance.</b> Speed counts for nothing in the first seconds, at the cost of everyone waiting {{answer_s}} for an answer.</li>
+<li><b>Memory decides who, the database whether.</b> Fast and exact, at the cost of a keeper for each part and a check that keeps the two in step.</li>
+<li><b>A line cut at the close.</b> Returned units go straight to someone waiting, and the line can run out if far more winners abandon than expected.</li>
+<li><b>A path of its own.</b> The store never feels the sale, at the cost of a fleet that runs for a few minutes a month.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Presses per second at the gate, shed presses, and how many retries each press sends.</li>
+<li>Entries per part, and the time from the close to each part's final file.</li>
+<li>Units held, paying and sold against the stock, from the database, every few seconds.</li>
+<li>Mismatches each keeper's check finds, which should be close to none.</li>
+<li>The store's own error rate and slowest pages during the sale, which should not move.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Several products in one sale, each with its own parts and its own limit per shopper.</li>
+<li>Sales in several regions at once, with the stock split between regions in advance.</li>
+<li>A record for each sale of its entries, its seed and its holds, so anyone can check the order was fair.</li>
+</ul>
+</section>

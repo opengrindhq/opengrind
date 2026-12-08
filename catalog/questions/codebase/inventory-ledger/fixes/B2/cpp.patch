@@ -1,0 +1,46 @@
+--- a/ledger/ledger.hpp
++++ b/ledger/ledger.hpp
+@@ -55,10 +55,12 @@
+         std::shared_ptr<Shipment> found = shipments_[static_cast<std::size_t>(shipment) - 1];
+         if (!found->canReturn(item, quantity)) return -1;
+         Stock& shelf = stockOf(item);
+-        auto lot = std::make_shared<Lot>(day, quantity, shelf.receiptMills, "return");
+-        shelf.add(lot);
++        long long cost = 0;
++        for (const Piece& piece : found->comingBack(item, quantity)) {
++            shelf.add(std::make_shared<Lot>(day, piece.units, piece.lot->unitMills, "return"));
++            cost += piece.cost();
++        }
+         found->returned[item] += quantity;
+-        long long cost = money::pieceCost(quantity, lot->unitMills);
+         historyOf(item).record(day, -cost);
+         lastDay_ = day;
+         return static_cast<int>(cost);
+--- a/ledger/shipments.hpp
++++ b/ledger/shipments.hpp
+@@ -40,6 +40,25 @@
+         return quantity <= shipped(item) - returned.at(item);
+     }
+ 
++    // What a return of quantity units brings back, one piece per lot. Units taken last come back first.
++    std::vector<Piece> comingBack(const std::string& item, int quantity) const {
++        int skip = returned.at(item);
++        const std::vector<Piece>& taken = pieces.at(item);
++        std::vector<Piece> out;
++        for (auto it = taken.rbegin(); it != taken.rend() && quantity > 0; ++it) {
++            if (skip >= it->units) {
++                skip -= it->units;
++                continue;
++            }
++            int units = std::min(it->units - skip, quantity);
++            skip = 0;
++            if (!out.empty() && out.back().lot == it->lot) out.back().units += units;
++            else out.emplace_back(it->lot, units);
++            quantity -= units;
++        }
++        return out;
++    }
++
+     long long cost() const {
+         long long total = 0;
+         for (const auto& entry : pieces) {

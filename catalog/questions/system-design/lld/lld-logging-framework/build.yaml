@@ -1,0 +1,271 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Let programs write messages at levels to one or more destinations, drop the ones below the level cheaply, and route the rest.
+
+scenario:
+  opener: Design a logging library.
+  brief: >-
+    Many programs in a company share one logging library. A program writes a message at a level, debug, info, warning
+    or error, and the library decides whether it is wanted and where it goes: a console, a file, or several places at
+    once. The program never knows where its messages end up, and a message below the level in force should cost almost
+    nothing. In the tests every destination keeps its lines in memory so they can be read back. Build the classes
+    behind the LoggingFramework class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: LoggingFramework
+  constructor: []
+  methods:
+    - name: add_destination
+      params:
+        - {name: name, type: string}
+      returns: bool
+      stage: levels
+      about: Makes a destination with this name that every message of the root logger goes to. False if nothing was changed.
+    - name: set_level
+      params:
+        - {name: level, type: string}
+      returns: bool
+      stage: levels
+      about: Sets the level of the root logger. False if nothing was changed.
+    - name: log
+      params:
+        - {name: level, type: string}
+        - {name: message, type: string}
+        - {name: at, type: long}
+      returns: int
+      stage: levels
+      about: Writes the message as the root logger and returns how many destinations wrote it.
+    - name: lines
+      params:
+        - {name: destination, type: string}
+      returns: "list<string>"
+      stage: levels
+      about: The lines written to this destination, oldest first.
+    - name: set_logger_level
+      params:
+        - {name: logger, type: string}
+        - {name: level, type: string}
+      returns: bool
+      stage: loggers
+      about: Sets the own level of a named logger. False if nothing was changed.
+    - name: attach
+      params:
+        - {name: logger, type: string}
+        - {name: destination, type: string}
+      returns: bool
+      stage: loggers
+      about: Attaches a destination to a named logger, making the destination if it is new. False if nothing was changed.
+    - name: log_as
+      params:
+        - {name: logger, type: string}
+        - {name: level, type: string}
+        - {name: message, type: string}
+        - {name: at, type: long}
+      returns: int
+      stage: loggers
+      about: Writes the message as the named logger and returns how many destinations wrote it.
+    - name: set_format
+      params:
+        - {name: destination, type: string}
+        - {name: pattern, type: string}
+      returns: bool
+      stage: formats
+      about: Gives the destination a pattern for the lines it writes from now on. False if nothing was changed.
+    - name: set_threshold
+      params:
+        - {name: destination, type: string}
+        - {name: level, type: string}
+      returns: bool
+      stage: formats
+      about: Gives the destination its own lowest level. False if nothing was changed.
+    - name: set_buffer
+      params:
+        - {name: destination, type: string}
+        - {name: size, type: int}
+      returns: bool
+      stage: buffering
+      about: Makes the destination hold lines and write them in batches of this size, or not at all with 0. False if nothing was changed.
+    - name: flush
+      params:
+        - {name: destination, type: string}
+      returns: int
+      stage: buffering
+      about: Writes every line the destination holds and returns how many it wrote.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: level-order
+    stage: levels
+    text: >-
+      There are four levels, lowest first: debug, info, warning and error, always in lower case. A message is written
+      when its level is at or above the level in force. The level starts at info, and set_level changes it at once for
+      every later call.
+    ask: What levels are there, which messages get through, and what is the level at first?
+    answer: Debug, info, warning and error, lowest first. A message at or above the level is written. The level starts at info and can be changed at any time.
+  - id: destinations
+    stage: levels
+    text: >-
+      add_destination makes a destination with a name. It keeps every line written to it, oldest first, and lines
+      returns them. The name must be non-empty and not used by any destination yet, or add_destination returns false
+      and changes nothing. log writes one line to every destination and returns how many it wrote to.
+    ask: Where do messages go, and can one message go to several places?
+    answer: To every destination that was added. Each keeps its own lines, and log says how many destinations it wrote to.
+  - id: line-shape
+    stage: levels
+    text: >-
+      A line is the time, a space, the level in capitals, a space, the logger's name, a colon, a space and the message,
+      like 12 INFO root: ready. log writes as the logger named root. The time is a whole number printed as it is given;
+      it does not have to grow from call to call. A message may be empty.
+    ask: What does a written line look like?
+    answer: Time, level in capitals, the logger's name and a colon, then the message, as in 12 INFO root. ready. The time is printed as given.
+    volunteer: true
+  - id: bad-requests
+    stage: levels
+    text: >-
+      Nothing throws. A level that is not one of the four, including one in capitals, makes set_level return false and
+      log return 0, with nothing written. A message below the level returns 0. lines on a name that is no destination
+      returns an empty list.
+    ask: What should happen on a request that can't be met?
+    answer: Nothing throws. An unknown level gives false or 0 and writes nothing, and an unknown destination has no lines.
+    volunteer: true
+  - id: logger-names
+    stage: loggers
+    text: >-
+      A logger is named by one or more parts joined by dots, like app or app.db. The parent of app.db is app, and the
+      parent of a one-part name is the root logger, whose name is root. A logger exists as soon as a call names it.
+      A name that is empty or has an empty part, like .app, app. or a..b, is bad: set_logger_level and attach return
+      false and log_as returns 0.
+    ask: How are loggers named, and how do they relate to each other?
+    answer: By dotted names. Each logger's parent is the name without its last part, and a one-part name hangs under root. A name with an empty part is refused.
+  - id: inherited-level
+    stage: loggers
+    text: >-
+      set_logger_level sets a logger's own level, and on root it is the same as set_level. A logger without its own
+      level uses the own level of its nearest ancestor that has one, and in the end the root's. A change to a parent
+      reaches at once every child that has no level of its own. log_as checks only the level of the logger it names;
+      the levels of that logger's ancestors are not checked again.
+    ask: If a logger has no level of its own, which level applies, and is a message checked again further up?
+    answer: The nearest ancestor's own level, and in the end the root's. The message is checked once, against the logger it was written to.
+  - id: attach
+    stage: loggers
+    text: >-
+      attach adds a destination to a logger. If no destination has that name it is made first, and then it is attached
+      to that logger only. attach returns false if the destination name is empty or it is already attached to that
+      logger. add_destination still refuses a name that attach has made.
+    ask: How does a destination get tied to one logger rather than to everything?
+    answer: Attach it to that logger. A new name makes a new destination tied only there. Attaching the same one twice to a logger is refused.
+  - id: routing
+    stage: loggers
+    text: >-
+      log_as writes to every destination attached to the logger it names or to any of that logger's ancestors, root
+      included, and to each destination once even if it is attached at several of them. It returns how many
+      destinations it wrote to. The line carries the full name of the logger the call named.
+    ask: Which destinations does a named logger's message reach, and what if one is attached twice on the way up?
+    answer: Those of the logger and of all its ancestors up to root, each once. The line shows the logger the call named.
+  - id: patterns
+    stage: formats
+    text: >-
+      set_format gives a destination a pattern for its lines. In it, {time}, {level}, {logger} and {message} are replaced
+      by the call's time, its level in capitals, the logger's name and the message. All other text, braces that form no
+      token included, is copied as it is. The pattern is read once from left to right, so a token that appears inside a
+      message or a logger name is never replaced. The default pattern is {time} {level} {logger}: {message}. A new pattern
+      applies to lines written after it, and an empty one is allowed. set_format on a name that is no destination
+      returns false.
+    ask: How is a line's format chosen, and what happens to a message that happens to contain a token?
+    answer: Each destination has a pattern with four tokens, read once from left to right. Text inside a message is never treated as a token.
+  - id: thresholds
+    stage: formats
+    text: >-
+      set_threshold gives a destination its own lowest level, debug at first. A message must first pass its logger's
+      level, and then each destination's threshold; a destination that turns it down writes nothing. log and log_as
+      return how many destinations wrote the line. set_threshold with a level that is not one of the four, or on a name
+      that is no destination, returns false.
+    ask: Can one destination take only the serious messages while another takes everything?
+    answer: Yes. Each destination has its own lowest level, starting at debug, checked after the logger's level.
+  - id: buffers
+    stage: buffering
+    text: >-
+      set_buffer with a size of 1 or more makes a destination hold its lines instead of writing them. When it holds that
+      many, it writes all of them at once, oldest first. A line is formatted when it is logged, so a later set_format
+      does not change a held line. lines shows only written lines. log and log_as count a destination that holds the
+      line as one that wrote it.
+    ask: How does holding lines work, and when are they written?
+    answer: Lines wait until the destination holds as many as its size, then all go out in order. Each is formatted when it was logged.
+  - id: buffer-flush
+    stage: buffering
+    text: >-
+      An error line is written at once, and takes everything held with it, in order. flush writes everything a
+      destination holds and returns how many lines it wrote. set_buffer first writes everything held and then sets the
+      new size; a size of 0 means no holding. set_buffer with a negative size or on a name that is no destination
+      returns false and changes nothing, and flush on such a name returns 0.
+    ask: Can an urgent line be stuck waiting, and how are held lines written early?
+    answer: An error line goes out at once with everything before it. flush and any change of size write what is held.
+
+stages:
+  - id: levels
+    title: Levels and destinations
+    goal: Messages at or above the level reach every destination, and the level can change while the program runs.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: loggers
+    title: Named loggers
+    goal: Loggers form a tree by their names, take their level from above, and send to destinations all the way up.
+    minutes: {machine-coding: 35, implementation: 15}
+  - id: formats
+    title: Formats and thresholds
+    goal: Each destination has its own line format and its own lowest level.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: buffering
+    title: Held lines
+    goal: A destination can hold lines and write them in batches, without ever holding back an error.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: buffering
+    say: Writing every line straight to disk is slow. Lines should be held and written in batches, but an error must never wait. What changes?
+    listenFor:
+      - Holding belongs to a destination, not to a logger, so one slow destination can batch while another writes at once.
+      - The line is formatted when it is logged, so a held line does not change later.
+      - An error forces everything held out with it.
+    stage: buffering
+  - id: structured-output
+    say: One team wants each line as a record with named fields for a search tool. How do you add that?
+    listenFor:
+      - A new format is a new layout class beside the pattern one, and destinations just hold a different one.
+      - The event carries its fields separately, so no format has to parse a finished string.
+  - id: slow-destination
+    say: A network destination sometimes takes a second to answer. Callers must never wait for it. What changes?
+    listenFor:
+      - A queue in front of that destination and a worker that drains it, so the caller only adds to the queue.
+      - The queue is bounded, and they say what is dropped or blocked when it is full.
+      - Held lines are written out when the program shuts down.
+  - id: rolling-file
+    say: A file destination should start a new file once the current one passes a certain size. Where does that go?
+    listenFor:
+      - It is a new place to write lines, and loggers, levels and formats do not change.
+  - id: request-context
+    say: Every line a request writes should carry its request id, without every call passing it in. How?
+    listenFor:
+      - The event gains context fields, filled from something set once when the request starts.
+      - A format reads the id like any other field, with a new token.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A hub owns the loggers, which form a tree by their dotted names, and the
+    destinations. A log call first asks the logger for its level, found by walking up to the nearest one that is set,
+    and stops there if the message is too low, before anything is built. Otherwise one event is made and handed to
+    each destination on the way up to the root, once each. A destination has its own lowest level, a replaceable
+    layout that turns the event into a line, an optional buffer, and a sink it writes to, so a new format is a new
+    layout and a new place to write is a new sink.
+
+hints:
+  - level: 1
+    text: Decide where the question "is this message wanted?" is answered, and make it the very first thing a log call does.
+    when: stuck on where to start
+  - level: 2
+    text: Keep "is it wanted" apart from "where does it go" and "what does the line look like", so each can change on its own.
+    when: the log method has grown long
+  - level: 3
+    text: Give the levels an order you can compare as numbers, so "at or above" is a single comparison.
+    when: the level check is a chain of ifs

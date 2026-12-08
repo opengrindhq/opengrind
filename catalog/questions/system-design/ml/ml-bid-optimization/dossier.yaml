@@ -1,0 +1,221 @@
+schema: 1
+scale:
+  - 'About {{auctions_per_day}} offered to us on a usual day, which is {{average_qps}} on average and {{peak_qps}} at peak. We bid on {{bid_pct}} of them.'
+  - 'Placed bids come to {{bids_per_day}}, of which {{win_pct}} win, giving {{impressions_per_day}}. About {{conversions_per_day}} end in a conversion.'
+  - 'About {{active_campaigns}} spend each day, so {{spend_per_day}} in all, and a conversion costs about {{implied_cpa}} on average.'
+  - 'The exchange allows {{exchange_deadline}} and we use {{our_budget}} of it. Scoring every campaign would need {{full_scan_cores}} at peak, and the filtered {{candidates_per_request}} need {{scoring_cores_peak}}.'
+  - 'Spend shows {{spend_lag_s}} late. At the pace cap that lag lets out {{lag_exposure_pct}} of a budget, leaving {{overshoot_room}} of the {{overshoot_tolerance_pct}} tolerance.'
+clarifications:
+  - question: What should the system achieve for an advertiser?
+    answer: Spend the whole daily budget, never overshoot it, and keep the cost per conversion near the campaign's target.
+  - question: What kind of auction is it?
+    answer: First price. The winner pays its own bid. When we win, we also learn the lowest bid that would still have won; when we lose, we learn only that we lost.
+  - question: How fast must a bid come back?
+    answer: 'The exchange gives {{exchange_deadline}} and we keep {{our_budget}} of it.'
+  - question: How big is the traffic and how many campaigns are there?
+    answer: 'About {{auctions_per_day}} offered to us on a usual day, and around {{active_campaigns}} spending daily.'
+  - question: When do we know that a conversion happened?
+    answer: 'A click arrives within minutes. A conversion can arrive up to {{attribution_days}} later, and about {{first_day_share_pct}} of them arrive in the first day.'
+    figures: [labels:case]
+  - question: How late does spend show, and what counts as overspending?
+    answer: 'Spend shows about {{spend_lag_s}} late. Spending more than {{overshoot_tolerance_pct}} over a daily budget is a breach.'
+  - question: What do we log today?
+    answer: Each bid, whether it won, the price paid, and clicks and conversions that come back with the auction id. You can add what you need.
+  - question: Can we test changes on live money?
+    answer: Yes, with a bounded possible loss, on part of the budget and traffic.
+  - question: Is there something to beat today?
+    answer: Assume a simple bidder that offers a fixed multiple of a campaign's average conversion rate and throttles spend with a proportional rule.
+  - question: Should I design the exchange protocol or click fraud filtering?
+    answer: No. Assume both exist, and say where you would use them.
+approaches:
+  - id: simple-throttle
+    name: Fixed multiple with a throttle
+    idea: Bid a fixed multiple of a campaign's average conversion rate times its target, and slow it with a proportional throttle on spend.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every design must beat in an experiment.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: direct-bid
+    name: One model that outputs the bid
+    idea: Train one model to output the bid from features, and learn from spend and conversions.
+    keyInsight: It hides the target, the price level and the pace inside training, so none can be checked or changed alone.
+    commonMistakes:
+      - Never saying how the model learns about bids it did not make
+  - id: chance-price-controller
+    name: A chance, a price model and a controller
+    idea: A model gives the chance of a conversion, which is fitted so that it matches later outcomes. The value of an auction is that chance times the target cost times a pacing multiplier. A separate price model sets the bid below the value. A controller resets the multiplier every minute from smoothed spend against a traffic-shaped curve. Labels are split into a fast click part and a slow conversion part, features served are logged, and a budget-and-auction split decides launches.
+    keyInsight: The label follows from the goal, the stages follow from the deadline, the pace follows from the billing lag, and the test follows from advertisers sharing auctions.
+    strong: true
+    commonMistakes:
+      - Tuning the pace controller offline instead of on live spend
+      - Splitting a test by user
+wrongApproaches:
+  - id: click-label
+    idea: Train on clicks, since they are plentiful and quick.
+    whyWrong: The bid moves toward cheap clicks that never convert, and the budget is spent on traffic that does not help the advertiser.
+    counterexample: A placement with many accidental clicks looks excellent to a click model, and almost none of those clicks convert.
+    probe: A placement gets many clicks and almost no conversions. What does your model learn about it?
+    figures: [labels]
+  - id: young-negatives
+    idea: Treat every impression with no conversion so far as a negative.
+    whyWrong: Recent impressions have not had time to convert, so the model learns that recent traffic is bad and bids lower on exactly the days that matter.
+    counterexample: An impression from this morning with no conversion yet is called a failure, though many conversions arrive days later.
+    probe: An impression was won this morning and has not converted. What label does tonight's training give it?
+    figures: [labels, pipeline]
+  - id: cutoff-budget
+    idea: Bid at full speed until the budget is spent, then stop.
+    whyWrong: The budget is gone early in the day, and the rest of the day's traffic, often the best, is never bought. A late billing feed also lets the spend run past the budget.
+    counterexample: A campaign spends all of its budget before noon, and the evening conversions go to competitors.
+    probe: When is the budget gone in your design, and what traffic do you miss after that?
+    figures: [pacing, lag]
+  - id: user-split
+    idea: Test a new bidding strategy by sending half of the users to it.
+    whyWrong: Both arms drain one budget and compete in the same auctions, so one arm's gain is the other's loss and the measured gap is wrong.
+    counterexample: Treated users are bid higher and win impressions that control users would have won, so the control arm looks worse than it is.
+    probe: Both groups of users belong to the same campaign with one budget. Whose money is each group spending?
+    figures: [testdesign]
+  - id: score-everything
+    idea: Score every active campaign for every request.
+    whyWrong: At the numbers given, the cores needed at peak are out of reach, and the scoring time alone would pass the deadline.
+    counterexample: Each campaign costs a few tens of microseconds, and there are about a hundred thousand of them in every request.
+    probe: How many campaigns can your model score within the time you have for one request?
+    figures: [funnel]
+hints:
+  - level: 1
+    text: Before the model, what exactly counts as a good result for the advertiser?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: The model gives a chance. What turns that chance into a price you can offer?
+    when: They stop at a predicted rate and never form a bid.
+  - level: 3
+    text: In a first-price auction the winner pays its own bid. What does that do to the best bid?
+    when: They bid the full value of an impression.
+  - level: 4
+    text: Spend shows up late. How much money can leave a budget while you wait?
+    when: They never size the overshoot from the billing lag.
+  - level: 5
+    text: Both arms of a test draw on one budget. What does that do to the comparison?
+    when: They split a test by user, or trust an offline replay.
+deepDives:
+  - question: Why is your label the right one, and what is wrong with it?
+    goodAnswer: >-
+      Rejects clicks because cheap clicks rarely convert, and waiting for the whole window because it learns the market a week late. Splits the chance into a click part that trains within minutes and a conversion part trained only on clicks whose window has closed, with an hourly level correction from the newest cohorts divided by the share that arrives in the first day, checked against matured cohorts. Names selection from won bids only, and fixes it with a small randomized slice of bids whose draw chances are logged and used as weights, with a spend cap. Samples negatives and fits the calibrator on a natural-rate slice, then checks it after resampling. Logs the features served under the auction id. For the push, faster buyers raise the first-day share, so dividing by the usual share overstates the newest rate and bids run high. It compares each week's first-day share by product against matured cohorts, and limits how far the hourly correction may move until the sale's cohorts mature.
+    push: 'A holiday sale starts and this week''s buyers convert faster than usual. What happens to the newest cohorts'' rates, and to the bids?'
+    figures: [labels, pipeline, example]
+  - question: 'How do you pick the bid for the best of {{active_campaigns}} inside {{our_budget}}?'
+    goodAnswer: >-
+      Works out that scoring everything would cost {{full_scan_s}} a request and {{full_scan_cores}} at peak. Adds a cheap filter on targeting, budget left and a campaign-level rate that keeps {{candidates_per_request}}, costing {{score_ms}} and {{scoring_cores_peak}}. Chooses trees over logistic regression and a deep network for tabular features, a rare label and cost per candidate, with a calibrator because the chance is multiplied by money. Starts from a baseline that stays as the fallback.
+    push: Peak traffic is far above plan and the filter is already tight. What do you give up first, and how do you measure it?
+    figures: [funnel, serve]
+  - question: How is one bid built, and how is spend kept to a budget?
+    goodAnswer: >-
+      Writes the value once as chance times target cost times a pacing multiplier, in money. Lowers the bid below the value using a separate win-price model, because the winner pays its own bid, and treats lost bids as censored observations. Makes pacing a controller that resets the multiplier every minute from smoothed spend against a traffic-shaped curve, inside a clamp, with a hard stop as a net, and counts the money in open bids against the budget near its end, since a first-price bid's cost if it wins is the bid itself. Sizes the overshoot from the billing lag, {{lag_exposure_pct}} at the pace cap against a tolerance of {{overshoot_tolerance_pct}}, leaving {{overshoot_room}}.
+    push: The billing feed slows to well over twice its usual lag at the evening peak. What happens to a campaign near the end of its budget?
+    figures: [bidpath, shadecase, pacing, lag]
+  - question: Your own bids are most of the data the price model learns from. What goes wrong?
+    goodAnswer: >-
+      Describes the feedback loop. The model learns from prices at the bids we placed, suggests a level, and that level makes the next data, so bids can drift down and lose volume or swing up. Damps it with a daily retrain, a limit on how far the level moves in a step, an hourly correction of only the overall price level, and the randomized slice that spreads data across bid levels. For the push, our old bids now win more and overpay, since we pay what we bid. Spend runs ahead of its curve and the controller lowers the multiplier. The hourly level correction lowers the price level within hours, and the random slice shows the lower prices first. The limit on each step makes the daily model follow only over days, which is the price of damping.
+    push: A large competitor leaves a busy placement overnight and prices there fall sharply. Walk through your bids there over the following days.
+    figures: [loop]
+  - question: How do you test a new bidding strategy when advertisers share auctions?
+    goodAnswer: >-
+      Rejects a split by user because both arms drain one budget and compete in the same auctions, which is interference. Rejects a split by campaign as too noisy. Cuts each campaign's budget, gives {{treat_pct}} to the new strategy, randomizes auctions to arms, and compares pairs. Pools by spend with errors clustered by campaign, runs {{experiment_days}}, waits {{mature_wait_days}} for conversions to mature, and sets stop rules on overshoot, win rate and latency. Gates a routine retrain with offline checks, shadow bidding and guardrails, and a new design with the experiment.
+    push: Per campaign, the treated arm sees under one conversion a day. How do you read the result?
+    figures: [testdesign]
+followUps:
+  - question: A new campaign has no history. What does it bid?
+    goodAnswer: Starts from priors for its category and target, uses a wider pacing clamp with smaller steps, and lets its own conversions take over as they come in.
+  - question: An advertiser halves a target cost in the middle of the day. What changes?
+    goodAnswer: The target is a number in the value, so bids change at once. The pacing controller sees spend move off its curve and adjusts within a few updates. No retraining is needed.
+  - question: A competitor starts bidding much higher on your best placements. What do you see first?
+    goodAnswer: The winning price distribution and win rate by band move first, then spend falls behind its curve. The hourly level correction follows, and a guardrail on win rate flags it.
+  - question: How often do you retrain, and why not continuously?
+    goodAnswer: Daily, with hourly corrections for the overall level of the chance and the price. Continuous training would follow its own bids and let one noisy window swing everyone.
+  - question: What breaks first as traffic grows?
+    goodAnswer: Scoring cost at peak, then the spend stream. Cut candidates before shrinking the model, batch on the model servers, and partition the stream by campaign.
+rubric:
+  - dimension: framing
+    strong: Turns the advertiser's goal into a conversion chance, a target cost and a bid in money. Rejects clicks for a reason, and asks about the auction type, the deadline, the billing lag and the attribution window.
+    weak: Starts with a model. Predicts clicks and bids a fixed amount with no link to the target cost.
+  - dimension: dataAndFeatures
+    strong: Logs every bid under an auction id with the features served, and splits the late conversion label into a fast and a slow part. Names delay, noise and selection from won bids, and fixes selection with a randomized slice whose chances are logged. Samples negatives and restores the base rate.
+    weak: Lists features with no freshness. Treats a young impression with no conversion as a negative. Trains on won impressions without noting what the old bids did to the data.
+  - dimension: modelChoice
+    strong: Starts from a baseline, shows why scoring everything fails, filters first, and picks trees against a simpler model for a stated reason. Separates a win-price model that shades the bid from the conversion model, and writes the bid formula once.
+    weak: One model over every campaign, or a model named from memory with no reason. Learns the bid directly with no way to change a target.
+  - dimension: evaluation
+    strong: Gates a routine retrain with offline checks, shadow bidding and guardrails, and a new design with an experiment split by budget and auctions, not by user. Says how replay on logged bids misleads, how long the test runs for the slow label, and what stops it early.
+    weak: Reports offline accuracy as proof. Splits a test by user while campaigns share a budget. Has no stop rule.
+  - dimension: servingAndMonitoring
+    strong: Fits the deadline with stages, sizes the overshoot from the billing lag, and makes pacing a controller. Names calibration and the price level as what drifts first, how each is seen, how often to retrain, and the loop between bids and the price model.
+    weak: Treats the model as finished once trained. Burns the budget early, or has no fallback when a feed or a model fails.
+  - dimension: communication
+    strong: Leads from goal to label, bid, pace and test, checks assumptions as each choice depends on one, and keeps the board and the talk in step.
+    weak: Long silences, or a monologue with no check-in. The board and the talk drift apart.
+neverReveal:
+  - bid shading
+  - budget split
+  - interference
+  - calibration
+  - exploration
+  - censored
+safeWords:
+  - {for: bid shading, say: bidding below what a win is worth}
+  - {for: budget split, say: dividing each campaign's money between the old and new strategy}
+  - {for: interference, say: one group's results leaking into the other}
+  - {for: calibration, say: making a predicted chance match later outcomes}
+  - {for: exploration, say: bidding randomly on a few auctions to learn}
+  - {for: censored, say: only known to be above our bid}
+interviewerNotes: >-
+  Most candidates jump to a click model. Let them, and see whether they come back to the label and the money on their own. Plan the time as about six minutes for framing, nine for data and labels, ten for the model and the system, eleven for the deep dive, and six for evaluation and monitoring. The strongest signals are the bid formula in money, a price model apart from the conversion model, a pacing controller sized by the billing lag, and a test that does not split by user. Push on whichever they skip. Do not drill on model architecture past a clear reason. Keep the last minutes for the gate of a routine retrain against a new design, and for what drifts, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the advertiser. They have a budget and a price they will pay for a result. A bid is what a chance of a result is worth, lowered a little because in a first-price auction you pay what you bid. Then pace it, so the money lasts the whole day instead of the morning. Everything else keeps this honest: labels that arrive late, data that only shows the bids we placed, a model that learns from its own prices, and a test where advertisers share auctions.
+  prerequisites:
+    - What a label, a feature and a training example are
+    - The difference between a probability and a score
+    - How a first-price auction works
+    - The difference between offline evaluation and an A/B test
+  analogies:
+    - A shopper with a weekly food budget. Spending it all on Monday leaves nothing for the rest of the week, and a controller is the habit of checking the wallet.
+    - A seller who always pays the highest price they would accept will never gain. Paying a little less and winning sometimes earns more.
+  lesson:
+    - ask: An exchange offers us one ad slot. What does each part do with it today, and what does the advertiser want from the bid?
+      goal: Follows the auction from the exchange to the bid API and the campaigns that fit, says today's bid is a fixed multiple of a campaign's average rate times its target cost, the baseline any model must beat, and says the aim is conversions for the money with the whole budget spent, asking about the auction type, the deadline, the scale and how late results arrive.
+      figures: [diagram:start]
+    - ask: Every bid writes a line in the log. Here is one impression and what we know on the first day. What would each label say about it?
+      goal: Logs every bid, win, click and conversion under its auction id, rejects clicks because cheap clicks rarely convert and waiting for the full window because it learns a week late, and splits the label into a click part that is final early and a conversion part estimated until it matures.
+      figures: [diagram:logs, labels]
+    - ask: How do the logs become examples a model can learn from?
+      goal: Joins each bid to its outcomes by auction id, with the features as they were served rather than looked up later, so training sees what serving saw, and samples the rare positives with weights restored so the chance stays a real chance.
+      figures: [diagram:data, pipeline, example]
+    - ask: How many campaigns could a model score in the time one request has?
+      goal: Works out the cost of scoring everything, keeps a short list from an index sorted by campaign rate so the model only sees a hundred, and adds a conversion model on that list with fresh features.
+      figures: [diagram:find, load, 'funnel:library', 'funnel:stages', diagram:score]
+    - ask: Given a chance of a conversion and a target cost, how do you form a bid?
+      goal: Writes the value as chance times target cost times a pacing multiplier, in money, says each part's unit, and says the chance must match later outcomes because it is multiplied by money.
+      figures: [diagram:score, bidpath]
+    - ask: In a first-price auction, should you bid exactly what an impression is worth to you?
+      goal: Shows that a bid below the value earns more on average because the winner pays its own bid, and adds a separate win-price model that learns from every bid, with a loss only known to be above our bid.
+      figures: [diagram:shade, shadecase]
+    - ask: How do you make a budget last the whole day when spend shows up late?
+      goal: Describes a controller that resets a multiplier every minute from smoothed spend against a traffic-shaped curve, sizes the overshoot from the billing lag, and counts the money in open bids against the budget near its end, since a first-price bid costs itself if it wins.
+      figures: [diagram:pace, pacing, lag, budgetend]
+    - ask: Our bids train the model that sets our next bids. What could go wrong?
+      goal: Describes the loop where the price model learns from prices at our own bids, and names a daily retrain, a limit on each step and a small random slice with logged chances as what slows it.
+      figures: [diagram:learn, loop]
+    - ask: Walk one auction through every part, then one day of learning. What happens when the conversion model is down?
+      goal: Walks both flows, says they meet at the auction id and the features served, and that without the model the old rule bids in time while pacing and the budget stop still hold.
+      figures: [diagram:learn, serve, learn, fallback]
+    - ask: Your new strategy wins offline. How do you test it when advertisers share auctions?
+      goal: Divides each campaign's money between the old and new strategy and randomizes auctions between arms, not users, because both arms would otherwise drain one budget and meet in the same auctions, with guardrails and a stop rule.
+      figures: [diagram:pace, testdesign]
+    - ask: A month later, what would you look at first to see that the system is going wrong quietly?
+      goal: Names the chance and the price level as the first to drift, and a metric and a cadence for each.
+      figures: [diagram:learn]
+  practiceVariants:
+    - change: The auction becomes second price.
+      teaches: The best bid is nearer the value, so the price model matters less and the pacing matters more.
+    - change: The goal becomes installs of an app, counted within one hour.
+      teaches: A fast label removes the split of the label, but the rare event still needs sampling and weights.
+    - change: Advertisers set a total budget for a week, not a day.
+      teaches: The target curve covers the week, and the controller has more room to shift spend between days.

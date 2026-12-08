@@ -1,0 +1,323 @@
+schema: 1
+estimation:
+  assumptions:
+    - id: developers
+      label: Developers using the assistant
+      value: 10000
+      unit: developers
+    - id: peak_active_share
+      label: Share of them typing at once in the busiest hour
+      value: 0.6
+    - id: active_hours
+      label: Hours a developer spends typing code each day
+      value: 5
+      unit: hours/day
+    - id: keys_per_hour
+      label: Keystrokes in an hour of typing
+      value: 5000
+      unit: keystrokes/h
+    - id: key_gap_ms
+      label: Gap between keys inside a burst of typing
+      value: 200
+      unit: ms
+    - id: boundary_share
+      label: 'Share of keystrokes at a boundary: a name''s end, a new line, a bracket or a dot'
+      value: 0.16
+    - id: send_share
+      label: Share of boundaries not reached while typing through a shown suggestion
+      value: 0.5
+    - id: cancel_per_hour
+      label: Requests in an hour of typing overtaken by the next key before they finish
+      value: 120
+      unit: requests/h
+    - id: prefix_tokens
+      label: Prompt tokens of the file before the cursor
+      value: 1100
+      unit: tokens
+    - id: suffix_tokens
+      label: Prompt tokens of the file after the cursor
+      value: 300
+      unit: tokens
+    - id: defs_tokens
+      label: Prompt tokens of definitions of the names in scope
+      value: 500
+      unit: tokens
+    - id: similar_tokens
+      label: Prompt tokens of similar code found by embeddings
+      value: 300
+      unit: tokens
+    - id: recent_tokens
+      label: Prompt tokens from files open or recently edited
+      value: 200
+      unit: tokens
+    - id: fresh_tokens
+      label: Prompt tokens not already cached from the developer's last request
+      value: 450
+      unit: tokens
+    - id: out_tokens
+      label: Tokens in a whole suggestion
+      value: 40
+      unit: tokens
+    - id: first_line_tokens
+      label: Tokens in a suggestion's first line, also what a stale request writes
+      value: 12
+      unit: tokens
+    - id: debounce_ms
+      label: Pause after a boundary key before a request is sent
+      value: 75
+      unit: ms
+    - id: context_net_ms
+      label: 'Time to add context on the server, plus the round trip to it'
+      value: 80
+      unit: ms
+    - id: prefill_per_ms
+      label: Prompt tokens the completion model reads per millisecond, one request
+      value: 10
+      unit: tokens/ms
+    - id: ms_per_token
+      label: Time the completion model takes to write one token, one request
+      value: 5
+      unit: ms
+    - id: budget_ms
+      label: Longest wait from the last keystroke to the first line shown
+      value: 300
+      unit: ms
+    - id: gpu_prefill_tps
+      label: Prompt tokens one GPU reads per second, all its requests together
+      value: 40000
+      unit: tokens/s
+    - id: gpu_decode_tps
+      label: Tokens one GPU writes per second, all its requests together
+      value: 4000
+      unit: tokens/s
+    - id: target_util
+      label: Share of a GPU's capacity we plan to use at peak
+      value: 0.6
+    - id: gpu_hour_cost
+      label: What one GPU costs us for an hour, owned and run
+      value: 2.5
+      unit: dollars/h
+    - id: kv_bytes_per_token
+      label: Bytes of attention cache one token takes in the completion model
+      value: 57344
+      unit: bytes
+    - id: gpu_cache_bytes
+      label: GPU memory left for attention caches after the weights
+      value: 48000000000
+      unit: bytes
+    - id: edits_per_dev
+      label: Multi-file edits one developer asks for each day
+      value: 3
+      unit: edits/day
+    - id: edit_in_tokens
+      label: Input tokens over all large-model calls of one edit, repairs included
+      value: 80000
+      unit: tokens
+    - id: edit_out_tokens
+      label: Output tokens over those calls
+      value: 6000
+      unit: tokens
+    - id: size_ratio
+      label: Work per token of the large model against the completion model
+      value: 10
+      unit: x
+    - id: check_s
+      label: Time to build one edit and run its tests, repairs included
+      value: 300
+      unit: s
+  formulas:
+    - id: prompt_tokens
+      label: Tokens in one completion prompt
+      formula: 'prefix_tokens + suffix_tokens + defs_tokens + similar_tokens + recent_tokens'
+      unit: tokens
+    - id: req_per_hour
+      label: Completion requests in an hour of typing
+      formula: 'keys_per_hour * boundary_share * send_share'
+      unit: requests/h
+    - id: keys_peak
+      label: Keystrokes per second at peak
+      formula: 'developers * peak_active_share * keys_per_hour / HOUR'
+      unit: keystrokes/s
+    - id: req_peak
+      label: Completion requests per second at peak
+      formula: 'developers * peak_active_share * req_per_hour / HOUR'
+      unit: requests/s
+    - id: req_day
+      label: Completion requests per day
+      formula: 'developers * active_hours * req_per_hour'
+      unit: requests/day
+    - id: req_per_dev_day
+      label: Completion requests from one developer each day
+      formula: 'active_hours * req_per_hour'
+      unit: requests/day
+    - id: avg_out
+      label: Tokens written per request, stale ones stopped after their first line
+      formula: '((req_per_hour - cancel_per_hour) * out_tokens + cancel_per_hour * first_line_tokens) / req_per_hour'
+      unit: tokens
+    - id: warm_prefill_ms
+      label: Time to read the uncached part of the prompt
+      formula: 'fresh_tokens / prefill_per_ms'
+      unit: ms
+    - id: cold_prefill_ms
+      label: Time to read the whole prompt with nothing cached
+      formula: 'prompt_tokens / prefill_per_ms'
+      unit: ms
+    - id: first_line_ms
+      label: Time to write the first line
+      formula: 'first_line_tokens * ms_per_token'
+      unit: ms
+    - id: warm_first_ms
+      label: Last keystroke to first line shown, prompt mostly cached
+      formula: 'debounce_ms + context_net_ms + warm_prefill_ms + first_line_ms'
+      unit: ms
+    - id: cold_first_ms
+      label: Last keystroke to first line shown, nothing cached
+      formula: 'debounce_ms + context_net_ms + cold_prefill_ms + first_line_ms'
+      unit: ms
+    - id: long_first_ms
+      label: 'Last keystroke to first line with a pause as long as a burst''s gap, cached'
+      formula: 'key_gap_ms + context_net_ms + warm_prefill_ms + first_line_ms'
+      unit: ms
+    - id: whole_ms
+      label: Last keystroke to the whole suggestion, prompt mostly cached
+      formula: 'debounce_ms + context_net_ms + warm_prefill_ms + out_tokens * ms_per_token'
+      unit: ms
+    - id: gpu_s_per_req
+      label: GPU time one completion request takes
+      formula: 'fresh_tokens / gpu_prefill_tps + avg_out / gpu_decode_tps'
+      unit: GPU-s
+    - id: completion_gpus
+      label: GPUs for completions at the planned share of capacity
+      formula: 'ceil(req_peak * gpu_s_per_req / target_util)'
+      unit: GPUs
+    - id: completion_cost_day
+      label: Cost of the completion GPUs per day
+      formula: 'completion_gpus * gpu_hour_cost * DAY / HOUR'
+      unit: dollars/day
+    - id: completion_cost_dev
+      label: Completion cost per developer per day
+      formula: 'completion_cost_day / developers'
+      unit: dollars/developer/day
+    - id: nocache_gpus
+      label: GPUs for completions with nothing cached
+      formula: 'ceil(req_peak * (prompt_tokens / gpu_prefill_tps + avg_out / gpu_decode_tps) / target_util)'
+      unit: GPUs
+      aside: true
+    - id: large_completion_gpus
+      label: GPUs if the large model served completions
+      formula: 'ceil(req_peak * gpu_s_per_req * size_ratio / target_util)'
+      unit: GPUs
+      aside: true
+    - id: kv_per_dev
+      label: Attention cache one developer's prompt keeps on a GPU
+      formula: '(prompt_tokens + out_tokens) * kv_bytes_per_token'
+      unit: bytes
+    - id: devs_per_gpu
+      label: Typing developers each completion GPU serves at peak
+      formula: 'developers * peak_active_share / completion_gpus'
+      unit: developers
+    - id: cache_need_gpu
+      label: Attention cache those developers need on one GPU
+      formula: 'devs_per_gpu * kv_per_dev'
+      unit: bytes
+    - id: edit_gpu_s
+      label: GPU time of one multi-file edit
+      formula: 'edit_in_tokens * size_ratio / gpu_prefill_tps + edit_out_tokens * size_ratio / gpu_decode_tps'
+      unit: GPU-s
+    - id: edit_peak
+      label: Multi-file edits per second at peak
+      formula: 'developers * peak_active_share * edits_per_dev / active_hours / HOUR'
+      unit: edits/s
+    - id: edit_gpus
+      label: GPUs for the large model at the planned share of capacity
+      formula: 'ceil(edit_peak * edit_gpu_s / target_util)'
+      unit: GPUs
+    - id: edit_cost_day
+      label: Cost of the large-model GPUs per day
+      formula: 'edit_gpus * gpu_hour_cost * DAY / HOUR'
+      unit: dollars/day
+    - id: edit_cost
+      label: Cost of one multi-file edit
+      formula: 'edit_cost_day / (developers * edits_per_dev)'
+      unit: dollars/edit
+    - id: edit_cost_dev
+      label: Edit cost per developer per day
+      formula: 'edit_cost_day / developers'
+      unit: dollars/developer/day
+    - id: sandboxes_peak
+      label: Edit checks running at once at peak
+      formula: 'edit_peak * check_s'
+      unit: checks
+    - id: edit_model_ms
+      label: Time the large model takes to read and write one edit, repairs included
+      formula: '(edit_in_tokens / prefill_per_ms + edit_out_tokens * ms_per_token) * size_ratio'
+      unit: ms
+    - id: large_first_ms
+      label: Last keystroke to first line shown on the large model, prompt mostly cached
+      formula: 'debounce_ms + context_net_ms + (fresh_tokens / prefill_per_ms + first_line_tokens * ms_per_token) * size_ratio'
+      unit: ms
+      aside: true
+    - id: after_context_ms
+      label: When a sent request's context is in, after the short pause
+      formula: 'debounce_ms + context_net_ms'
+      unit: ms
+      aside: true
+    - id: warm_read_ms
+      label: When the new part of a cached prompt has been read
+      formula: 'after_context_ms + warm_prefill_ms'
+      unit: ms
+      aside: true
+    - id: cold_read_ms
+      label: When a whole prompt has been read
+      formula: 'after_context_ms + cold_prefill_ms'
+      unit: ms
+      aside: true
+    - id: long_context_ms
+      label: When the context is in, after a pause as long as a gap
+      formula: 'key_gap_ms + context_net_ms'
+      unit: ms
+      aside: true
+    - id: long_read_ms
+      label: When the new part is read, after a pause as long as a gap
+      formula: 'long_context_ms + warm_prefill_ms'
+      unit: ms
+      aside: true
+rubric:
+  strong:
+    - Works out keystrokes against requests per second, the prompt's tokens by part, the GPUs for completions with headroom, and the cost per developer per day, and uses them to decide
+    - Builds the completion prompt under a token budget from the cursor, definitions resolved through imports including unsaved edits, similar code and recent files, stable parts first
+    - Sends at boundaries in the code after a short pause and not while typing through, cancels stale requests, keeps each developer on the server holding their cached prompt, and adds up a time budget
+    - Checks a multi-file edit by building it and running the tests it touches on an isolated machine with no network or secrets, with a repair limit and a plain failure
+    - Serves open-weights models inside the company, searches only repositories the developer can read, and keeps secrets out of prompts and suggestions
+    - Measures code kept over time, edits that pass and are accepted, a test set from the company's own recent code, and an experiment split by developer
+  weak:
+    - Calls one large hosted model for everything, sending private code outside the company
+    - Never counts tokens, requests per second or GPUs, so cost and latency are guesses
+    - Puts whole files in the prompt, or expects the model to know the codebase
+    - Fires a request on every keystroke and lets stale ones run to the end
+    - Shows an edit because the model says it is right, with no build or tests
+    - Measures acceptance alone, or checks permissions on the answer after generation
+commonMistakes:
+  - Sending a request on every keystroke and letting stale ones finish, so GPUs write suggestions nobody sees
+  - Filling the prompt with whole files or the longest context the model takes, so the first line misses its deadline
+  - Finding context by embeddings alone, which misses the exact definition of the type at the cursor and the developer's unsaved changes
+  - Checking permissions on the answer instead of searching only repositories the developer can read
+  - Showing a multi-file edit that was never built or tested
+  - Counting accepted suggestions alone, which a model can raise by showing fewer and shorter ones
+vocabulary:
+  - fill in the middle
+  - time to first token
+  - context budget
+  - debounce
+  - request cancellation
+  - prefix cache
+  - sticky routing
+  - symbol index
+  - code embeddings
+  - open-weights model
+  - sandbox
+  - affected tests
+  - golden set
+  - acceptance rate
+  - kept characters
+  - prompt injection

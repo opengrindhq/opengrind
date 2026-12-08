@@ -1,0 +1,82 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: keys, label: Keys stored across every service, value: 10000000000, unit: keys}
+    - {id: entry_bytes, label: 'Bytes per key on disk, with its value and versions', value: 3000, unit: bytes}
+    - {id: peak_reads, label: Reads per second from callers at peak, value: 600000, unit: reads/s}
+    - {id: peak_writes, label: Writes per second from callers at peak, value: 200000, unit: writes/s}
+    - {id: copies, label: 'Copies of every key, one in each data centre', value: 3, unit: copies}
+    - {id: dcs, label: Data centres the store runs in, value: 3, unit: data centres}
+    - {id: read_asks, label: 'Copies a read waits for, and a write too', value: 2, unit: copies}
+    - {id: disk_bytes, label: Disk on one node, value: 4000000000000, unit: bytes}
+    - {id: node_data_max, label: 'Data one node may hold, about 60% of its disk', value: 2400000000000, unit: bytes}
+    - {id: node_ops, label: Copy reads and writes one node serves with room to spare, value: 100000, unit: ops/s}
+    - {id: memtable_bytes, label: Size the table in memory reaches before it is written out, value: 512000000, unit: bytes}
+    - {id: levels, label: 'Levels a node''s files need, each ten times the one above', value: 4, unit: levels}
+    - {id: per_level, label: 'Times a byte is rewritten in each level, about half the tenfold step', value: 5, unit: x}
+    - {id: base_writes, label: 'Writes of each byte before any merging: the log, then the first file', value: 2, unit: x}
+    - {id: page_bytes, label: One page of a tree updated in place, value: 16000, unit: bytes}
+    - {id: disk_write_gb, label: Bytes per second a node's disk writes with room to spare, value: 2, unit: GB/s}
+    - {id: outage_h, label: 'A common outage, a restart or a short network fault', value: 0.5, unit: h}
+    - {id: hint_window_h, label: Longest writes are kept for a copy that can't be reached, value: 3, unit: h}
+    - {id: stream_mb, label: Bytes per second a node takes in when catching up, value: 100, unit: MB/s}
+    - {id: node_ranges, label: 'Ranges a node shares with other copies, about 200 places times three', value: 600, unit: ranges}
+    - {id: range_leaves, label: Leaves in the tree of hashes for one range, value: 2048, unit: leaves}
+    - {id: hash_bytes, label: Bytes in one hash, value: 32, unit: bytes}
+    - {id: marker_days, label: How long a delete's marker is kept, value: 10, unit: days}
+    - {id: repair_days, label: Longest between two full repairs of any range, value: 7, unit: days}
+  formulas:
+    - {id: data_bytes, label: One copy of every key, formula: keys * entry_bytes, unit: bytes}
+    - {id: all_bytes, label: Every copy of every key, formula: data_bytes * copies, unit: bytes}
+    - {id: dc_nodes_disk, label: Nodes one data centre needs to hold its copy, formula: ceil(all_bytes / dcs / node_data_max), unit: nodes}
+    - {id: copy_ops, label: 'Copy reads and writes per second, all data centres', formula: peak_writes * copies + peak_reads * read_asks, unit: ops/s}
+    - {id: dc_nodes_ops, label: Nodes one data centre needs to serve its share of them, formula: ceil(copy_ops / dcs / node_ops), unit: nodes}
+    - {id: dc_nodes, label: 'Nodes in each data centre, with one spare', formula: 'max(dc_nodes_disk, dc_nodes_ops) + 1', unit: nodes}
+    - {id: nodes, label: Nodes in the whole store, formula: dc_nodes * dcs, unit: nodes}
+    - {id: node_data, label: Data on each node, formula: all_bytes / nodes, unit: bytes}
+    - {id: fill_share, label: How full each node is against its limit, formula: 100 * node_data / node_data_max, unit: '%'}
+    - {id: node_data_lost, label: Data on each node of a data centre that has lost one, formula: all_bytes / dcs / (dc_nodes - 1), unit: bytes}
+    - {id: node_writes, label: Copy writes on each node at peak, formula: peak_writes * copies / nodes, unit: writes/s}
+    - {id: node_write_mb, label: Bytes per second each node takes in, formula: node_writes * entry_bytes / MB, unit: MB/s}
+    - {id: flush_s, label: Time to fill one table in memory at peak, formula: memtable_bytes / (node_write_mb * MB), unit: s}
+    - {id: files_hour, label: Sorted files one node writes in an hour without merging, formula: HOUR / flush_s, unit: files}
+    - {id: leveled_amp, label: Times each byte is written under leveled merging, formula: levels * per_level + base_writes, unit: x}
+    - {id: tiered_amp, label: 'Times each byte is written under size-tiered merging, once a level', formula: levels + base_writes, unit: x}
+    - {id: leveled_mb, label: Disk writes per second on a node under leveled merging, formula: node_write_mb * leveled_amp, unit: MB/s}
+    - {id: leveled_share, label: Share of the disk's writes leveled merging uses at peak, formula: 100 * leveled_mb * MB / (disk_write_gb * GB), unit: '%'}
+    - {id: tiered_share, label: Share of the disk's writes size-tiered merging uses at peak, formula: 100 * node_write_mb * tiered_amp * MB / (disk_write_gb * GB), unit: '%'}
+    - {id: drive_writes, label: 'Full writes of the disk a day under leveled merging, at peak all day', formula: leveled_mb * MB * DAY / disk_bytes, unit: drive writes}
+    - {id: page_share, label: 'Share of the disk''s writes a tree updated in place uses at peak', formula: 100 * node_writes * (page_bytes + entry_bytes) / (disk_write_gb * GB), unit: '%'}
+    - {id: hint_count, label: Writes a node misses in a common outage at peak, formula: node_writes * outage_h * HOUR, unit: writes}
+    - {id: hint_bytes, label: Bytes of those missed writes, formula: hint_count * entry_bytes, unit: bytes}
+    - {id: replay_s, label: Time for the returning node to take them back in, formula: hint_bytes / (stream_mb * MB), unit: s}
+    - {id: cut_hint_bytes, label: 'Writes kept for a cut-off data centre''s copies, over the whole window', formula: peak_writes * entry_bytes * hint_window_h * HOUR, unit: bytes}
+    - {id: cut_hint_per_node, label: Of those on each node of the connected side, formula: cut_hint_bytes / (nodes - dc_nodes), unit: bytes}
+    - {id: keys_per_leaf, label: Keys one leaf of a range's tree covers, formula: keys * copies / nodes / (node_ranges * range_leaves), unit: keys}
+    - {id: leaf_hashes_bytes, label: 'Bytes of every leaf hash in one node''s trees', formula: node_ranges * range_leaves * hash_bytes, unit: bytes}
+    - {id: changed_per_leaf, label: Missed writes per leaf after a common outage with no hints, formula: hint_count / (node_ranges * range_leaves), unit: writes}
+    - {id: list_bytes, label: 'Bytes to list every key''s version hash on one node', formula: keys * copies / nodes * hash_bytes, unit: bytes}
+    - {id: build_mb, label: Disk reads per second to rebuild every tree once a repair cycle, formula: node_data / (repair_days * DAY) / MB, unit: MB/s}
+    - {id: marker_margin, label: How long a marker outlives the slowest full repair, formula: marker_days - repair_days, unit: days}
+rubric:
+  strong:
+    - Places a key's copies one in each data centre and picks how many must answer a write and a read, with the overlap that makes the next reader find a write
+    - Says what each side of a cut between data centres can still do, and which kinds of data keep writing there
+    - Keeps every version that wasn't seen by the writer, returns them together, and lets the owning service merge them
+    - Makes a write safe in a log before confirming it, and keeps the files on disk sorted and merged so reads stay cheap
+    - Keeps a delete's marker longer than the slowest full repair, and says what comes back if it doesn't
+    - Gives three ways back for a node that missed writes, and says which one carries each case
+  weak:
+    - Puts every copy in one data centre, or waits for every copy on every write
+    - Resolves two writes by the clock and loses one without knowing it
+    - Confirms a write once it is in memory
+    - Moves a node's data away as soon as it misses a heartbeat
+    - Says the copies catch up without saying how, or how long it takes
+commonMistakes:
+  - Waiting for every copy on every write, so one slow or cut-off data centre stops all writes
+  - Keeping the write with the later clock time, so a change made on the other side of a cut silently disappears
+  - Confirming a write once it is in memory, so a power cut loses writes already confirmed
+  - Updating values in place on disk, so a write-heavy load turns into random writes and rewritten pages
+  - Dropping a delete's marker before every copy has seen the delete, so the deleted value comes back
+  - Treating a node that stopped answering as gone, so a short fault starts copying terabytes
+vocabulary: [quorum, replication factor, sloppy quorum, hinted handoff, version vector, sibling, last writer wins, commit log, memtable, SSTable, bloom filter, compaction, tombstone, read repair, Merkle tree, anti-entropy]

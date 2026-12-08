@@ -1,0 +1,211 @@
+schema: 1
+scale:
+  - 'About {{transfers_per_day}} are made, which is {{avg_tps}} on average and {{peak_tps}} at peak.'
+  - 'Every transfer writes two halves, so the ledger takes {{leg_peak}} at peak, {{one_db_over}} what one shard takes at {{shard_txn}}.'
+  - 'A flash sale on top brings the ledger to {{sale_leg_peak}}. At {{target_util}} utilisation a shard is planned for {{shard_usable}}, so the ledger needs {{shards}}, and about {{cross_shard_share}} of transfers cross shards.'
+  - 'The ledger writes {{entries_per_day}} and keeps them {{retention_years}}, which comes to {{ledger_bytes}}.'
+  - 'A flash sale sends one merchant {{hot_peak_rps}}, {{hot_over_row}} what a balance row takes at {{row_updates_s}}, so it needs {{hot_subs}}.'
+  - 'About {{bank_calls_per_day}} touch a bank, and {{unknown_per_day}} end unknown, which is {{unknown_cents}} in doubt.'
+  - 'Repeated requests reach {{retry_peak}} at peak, and applying them would double charge about {{dup_cents_day}} a day.'
+  - 'The bank file is {{recon_file_bytes}} and leaves about {{mismatches}} to settle by hand, for {{reviewers}}.'
+clarifications:
+  - question: How many payments and transfers a day, and how spiky is it?
+    answer: 'About {{transfers_per_day}}, with a peak {{peak_factor}} times the average. A flash sale can send thousands a second into one merchant.'
+  - question: Which kinds of money movement exist?
+    answer: Person to person, paying a merchant, topping up from a bank, and withdrawing to a bank.
+  - question: What does exact mean here?
+    answer: Whole cents, one currency, never a decimal that rounds. A balance is never negative.
+  - question: What does the bank give us?
+    answer: A call that can time out with no answer, a way to look up a call by our own reference, and a file of the day's movements each morning.
+  - question: How long do we keep records, and can they change?
+    answer: '{{retention_years}}. Nothing is edited. A mistake is put right by a new opposite movement.'
+  - question: Are refunds and disputes in scope?
+    answer: No. A refund is just another transfer here, and disputes are left out.
+  - question: What if the other person's account sits somewhere we cannot reach for a while?
+    answer: Say what the sender sees and where the money is while it waits. You decide how to carry on.
+    figures: [shard-down:case]
+  - question: What does the bank's daily file look like?
+    answer: One line for each movement, with our reference and the amount.
+    figures: [match:lists]
+  - question: What is left out?
+    answer: Card issuing, more than one currency, fraud scoring, disputes, tax and identity checks.
+approaches:
+  - id: one-table
+    name: One table of balances
+    idea: Keep a balance for each account, and change it on every payment.
+    keyInsight: It works for one payment at a time. Two at once can overspend, a retry can charge twice, and a mistake leaves no history to check.
+    commonMistakes:
+      - Reading the balance, then writing a new one, so two payments overspend
+      - Keeping balances only, so a mistake leaves nothing to reconcile against
+  - id: shards-and-commit
+    name: Shards with one commit across them
+    idea: Split accounts over shards and use one commit across both when a transfer crosses.
+    keyInsight: It keeps both sides together, but most transfers cross shards, so most payments wait on two and a slow shard stalls others.
+    commonMistakes:
+      - Holding locks on two shards at once for nearly every payment
+  - id: legs-keys-split
+    name: Entries that add up, a transaction on each shard, stored keys, and split merchant balances
+    idea: Each transfer is entries that sum to zero, written in two halves, one on each shard, with money parked in a holding account in between. Every request carries a key whose answer is stored with the money movement. Bank calls carry our reference and are looked up, never guessed. A busy merchant's balance is several balances.
+    keyInsight: Each part keeps one promise. The single statement stops overspending, the halves keep both sides in agreement, the stored key makes a retry safe, the lookup settles doubt, and the split keeps one row from limiting a merchant.
+    strong: true
+    commonMistakes:
+      - Updating one balance row for every payment into a busy merchant
+      - Charging again when a phone retries after a lost reply, because nothing remembers the first attempt
+wrongApproaches:
+  - id: read-then-write
+    idea: Read the balance, and if it is enough, write a smaller one.
+    whyWrong: Two payments can both read enough before either writes, and both go through, so the account goes below zero.
+    counterexample: Two payments of the same size leave an account that can pay only one.
+    probe: Two payments leave one account at the same moment, and the balance covers only one. Walk me through what each reads and writes.
+    figures: [race]
+  - id: blind-retry
+    idea: When a reply is lost, the phone just sends the payment again.
+    whyWrong: Nothing remembers the first attempt, so the money moves twice.
+    counterexample: The money moved, the reply was lost, and the phone sends it again.
+    probe: The reply to a payment never reaches the phone, and the phone sends it again. What does the account end up with?
+    figures: [retry]
+  - id: timeout-is-failure
+    idea: If the bank does not answer in time, treat the withdrawal as failed and put the money back.
+    whyWrong: The bank may have sent the money. Putting it back gives the customer the same money twice.
+    counterexample: The bank pays out, and its reply is lost on the way back.
+    probe: The bank call times out. How do you know whether the money left?
+    figures: [bank-states]
+  - id: one-row-merchant
+    idea: Add every payment into a merchant to the merchant's one balance row.
+    whyWrong: A row can take only so many updates a second, and a flash sale sends several times more, so payments queue behind one row.
+    counterexample: A merchant runs a flash sale and thousands of customers pay in the same second.
+    probe: A merchant gets thousands of payments a second. How many can its one balance row take?
+    figures: [hot]
+  - id: balances-only
+    idea: Keep only the current balance, with no record of each movement.
+    whyWrong: When the bank's file disagrees with our numbers, there is nothing to match line by line, and nothing to prove which side is wrong.
+    counterexample: One of the bank's lines has a different amount from ours.
+    probe: A month from now, how do you know the money is right?
+    figures: [match]
+hints:
+  - level: 1
+    text: Which number in your estimates should shape the ledger most, and does one database take it?
+    when: They draw one database without using the peak.
+  - level: 2
+    text: Two payments leave one account at the same moment. Where does the check happen, and where does the change?
+    when: They read the balance in one step and write it in another.
+  - level: 3
+    text: A transfer touches accounts on two shards. What is true of the money in the gap between the two halves?
+    when: They need one commit across two shards or lose money in between.
+  - level: 4
+    text: A phone sends the same payment twice. What has to be remembered, and where, so that it is one payment?
+    when: They retry blindly or never retry.
+  - level: 5
+    text: The bank gave no answer. What do you know, and what can you find out?
+    when: They treat a timeout as a failure.
+deepDives:
+  - question: Two payments leave one account at once, and the accounts of one transfer sit on different shards. How do both sides agree, and where is the money meanwhile?
+    goodAnswer: Rejects read then write, and rejects one commit across shards, since most transfers cross shards and one slow shard would stall others. Records each transfer as entries that add up to zero on each shard, never edited, with a transaction on each. The first half checks the balance and takes the money in one statement, under the row's lock, and parks it in a holding account, with a queued command for the second half written in the same transaction. A relay applies the second half later, and a unique key on the transfer and half makes a repeat harmless. Says what the sender sees, pending, and what happens when the other shard is down, when an account is frozen, or when the relay lags. Under the push, works out that each shard's holding account is written {{holding_row_rate}} at peak, above the {{row_updates_s}} a row takes. So it keeps no running balance for it, and checks the sum of its entries against the waiting commands instead.
+    push: 'At the evening peak, count the writes to one shard''s holding account each second. Does that account keep up, and what happens to transfers if it does not?'
+    figures: [race, legs, shard-down, schema:accounts, schema:entries, schema:waiting]
+  - question: A phone loses a reply and sends the payment again, and a bank call gives no answer. How do you make sure the money moves once and is never guessed?
+    goodAnswer: Rejects blind retries, and rejects treating a timeout as failed. Gives each payment a key the phone chose, claims it before anything moves, writes the answer in the same transaction as the money movement on the sender's shard, and answers a repeat from storage. A key in flight tells the second copy to wait. Refuses the same key with a different body. Calls the bank with our own reference, keeps the money pending, and asks the bank about the reference up to a limit, then a person looks. Knows a not found early is not proof. Says keys are kept for days, so a very old repeat is refused at the gateway.
+    push: The bank still says nothing after every check, and the customer is on the phone asking for their money. What do you do, and what could you get wrong?
+    figures: [retry, bank-states, withdraw, schema:retries, diagram:keys, diagram:bank]
+  - question: A merchant runs a flash sale and takes thousands of payments a second. What do you do about one busy account?
+    goodAnswer: Works out the sale against what one balance row takes, rejects one row and rejects queueing credits to apply in batches because the balance lags and the queue is another place to lose a credit. Splits a busy merchant's balance into several, credits a random one, which needs no check since adding cannot overdraw, and reads the sum. Sizes the count with headroom at the plan, spreads the parts over every shard so no one shard takes the whole sale, and never splits a customer's balance. Knows a payout must read every part, and that adding a part is safe.
+    push: The sale turns out twice as large as planned, and the merchant wants to pay out now. What do you do?
+    figures: [hot, split]
+followUps:
+  - question: How would you check the books against the bank each day?
+    goodAnswer: Read the bank's file, read the day's entries that touched the bank, pair them by our reference and amount, and open a case for every line with no pair or a different amount. Nothing is edited. A difference is settled with a new entry that says why.
+  - question: What breaks first as volume grows?
+    goodAnswer: The relay when a shard is slow, one shard under concentrated accounts, the bank on a bad day, mismatches beyond what reviewers can settle, and the key store. For each, says how they would see it and what they would do.
+  - question: How would a refund work?
+    goodAnswer: As a new transfer in the opposite direction with its own key, never an edit of the first entries. It follows the same path, so the books stay add-only.
+  - question: How would you add a second currency?
+    goodAnswer: Entries carry a currency, accounts hold one currency each, and a conversion is a transfer between two accounts with the rate recorded on the entries.
+  - question: How would you show the balance fast?
+    goodAnswer: From a store built from the changes the ledger publishes, which lags a moment, while a spend always checks the ledger's own row.
+rubric:
+  - dimension: requirements
+    strong: Asks about volume, spikes, which movements exist, what the bank offers and what exact means. States what is left out.
+    weak: Starts drawing, or treats a bank like a database that always answers.
+  - dimension: estimation
+    strong: Works out the peak in ledger writes, sizes shards with headroom, sees that most transfers cross shards, and works out the busy merchant, the bank's doubtful calls and the reviewers.
+    weak: Works out only a daily total, and never uses it.
+  - dimension: architecture
+    strong: A wallet service that decides nothing alone, ledger shards that are only added to, a stored-key store, a relay, one connector for the bank, changes feeding statements, and a reconciler.
+    weak: One table of balances, or a bank call made straight from many places.
+  - dimension: deepDive
+    strong: Checks and takes the money in one statement, writes a transfer in two halves with money parked between, makes a retry safe and an unknown result found out, and spreads a hot merchant.
+    weak: Names transactions, queues or locks with no mechanism, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a receiver credited a moment late, or a merchant balance that is dearer to read. Names what breaks first and what to watch.
+    weak: Presents choices as simply right and cannot say what would break.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - double-entry
+  - request key
+  - in-transit account
+  - outbox
+  - sub-accounts
+  - conditional update
+safeWords:
+  - {for: double-entry, say: a record where every movement has two sides that cancel}
+  - {for: request key, say: something the phone attaches to each payment}
+  - {for: in-transit account, say: a place the money sits between the two halves}
+  - {for: outbox, say: a command saved with the first half}
+  - {for: sub-accounts, say: a merchant balance in several parts}
+  - {for: conditional update, say: where the check and the change happen}
+interviewerNotes: >-
+  Most candidates draw a wallet service and a table of balances and say they use transactions. The round is about four moments. Two payments at one balance: push until the check and the change are one step. A transfer between two shards: ask where the money is between the halves. A lost reply and a silent bank: ask what is remembered and what is found out, and see whether a timeout is treated as a failure. A flash sale into one merchant: ask for the numbers before the fix. Leave time for the daily check against the bank, since many forget that a ledger is worth having because it can be checked. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Money is never created or lost, only moved, so every movement is written as entries that cancel, and nothing is ever edited. When two payments want one balance, one statement checks and takes, so only one can win. When the two accounts live apart, each side is its own small transaction and the money waits in between, never nowhere. When a reply is lost, something remembers the first attempt. When the bank is silent, we ask rather than guess. And when one merchant is too busy for one row, its balance becomes several.
+  prerequisites:
+    - What a database transaction and a row lock do
+    - That a request can time out and be sent again
+    - What it means for a repeat to be safe
+    - What a daily statement file from a bank is for
+  analogies:
+    - A ledger book kept by hand. Every line has a matching line, and a mistake is fixed by a new line, never by a rubber.
+    - A parcel sent through a depot. The sender gives it up and the receiver gets it later, and in between it is in the depot, not lost.
+  lesson:
+    - ask: One person pays another from their phone. What does each part do with the payment, and who decides whether the balance covers it?
+      goal: Follows the payment from the phone through the gateway and the wallet service to the ledger, says the wallet service keeps nothing itself and the ledger alone decides a balance, and names what can come back, accepted or short.
+      figures: [diagram:start]
+    - ask: What do the books keep about money and about each movement?
+      goal: Keeps a balance in whole cents, writes each movement as entries that add up to zero and are never edited, and gives each payment a row, so the books can always be checked.
+      figures: [diagram:data]
+    - ask: How much traffic does the peak put on the ledger, and what does one database take?
+      goal: Works out the peak as ledger writes against what one shard takes, sizes shards at a planned utilisation, splits the books by account, and says most transfers then cross shards.
+      figures: [load, diagram:shards]
+    - ask: Two payments leave one account at once, and the balance covers one. What happens?
+      goal: Makes the check and the change one statement under the row's lock, so the second payment waits, re-checks the committed row, changes none and is refused.
+      figures: [diagram:data, schema:accounts, race]
+    - ask: The sender and the receiver live on different shards. How does the transfer finish, and where is the money in between?
+      goal: Writes two halves with a transaction on each, parks the money in a holding account between them, has the relay finish the second half later, makes a repeat harmless because the transfer and leg are unique, and sends the money back with a new transfer when the credit can never land.
+      figures: [diagram:cross, legs, schema:entries, shard-down, reverse]
+    - ask: A reply is lost and the phone asks again. What stops a second charge?
+      goal: Remembers each payment by something the phone attaches, written in the same transaction as the debit, and answers a repeat from storage, so even two copies that get past a forgetful key store meet the shard's unique key and only one debit commits.
+      figures: [diagram:keys, retry, schema:retries, key-lost, refused-repeats]
+    - ask: A bank call gets no answer. What do you do with the money?
+      goal: Keeps the money pending, calls the bank with our own reference, asks about it up to a limit and sends the rest to a person, and after a crash asks the bank before paying again, so nothing is paid twice.
+      figures: [diagram:bank, bank-states, payout-crash]
+    - ask: One merchant takes thousands of payments a second. What gives first, and what do you do?
+      goal: Compares the sale with what one balance row takes, splits the merchant's balance into parts spread over the shards, credits a random part since a credit needs no check, and reads the sum.
+      figures: [diagram:hot, hot, split]
+    - ask: Walk one send and one withdrawal through every part. Where does the customer read their statement?
+      goal: Walks both hop by hop, including the second half run later and the status check after a silent bank, and says statements are built from the ledger's changes, not read from the ledger.
+      figures: [diagram:books, send, withdraw, schema:waiting]
+    - ask: How do you know a month from now that the money is right?
+      goal: Matches the bank's file to our entries by reference, opens a case for each difference, and settles it with a new entry, never an edit.
+      figures: [diagram:recon, reconcile, match]
+    - ask: What breaks first as volume grows, and what would you watch?
+      goal: Names a lagging relay, a shard under concentrated accounts, a bad day at the bank and mismatches beyond what reviewers can settle, with a signal for each.
+      figures: [diagram:cross]
+  practiceVariants:
+    - change: A second currency is added.
+      teaches: Entries carry a currency, and a conversion is a transfer between two accounts with the rate written on it.
+    - change: Customers can freeze their account.
+      teaches: A frozen receiver means the second half can never apply, so the design needs a reverse transfer.
+    - change: The bank has no way to look up a call by our reference.
+      teaches: Without a lookup the only evidence of an unknown result is the daily file, so money stays pending longer.

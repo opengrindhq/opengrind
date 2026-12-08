@@ -1,0 +1,442 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  tenant_ids: ['t-104', 't-388', 't-552', 't-731']
+  copy_ids: ['c-017', 'c-102', 'c-230']
+  block_keys: ['9c1e…4a', '3f80…d2', '71b6…0c']
+  share_small: 0.01
+  quotas: [0.5, 0.1]
+  hits: [4, 2]
+  hour: '2026-11-24 14:00'
+  read_tokens: ['3.4M', '1.1M']
+  found_tokens: ['10.2M', '2.9M']
+  attempts: [1, 2]
+  next_token: 42
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one prompt from an app to a copy}
+  - {id: data, role: answer, label: what a copy holds}
+  - {id: private, role: answer, label: who can find a kept block}
+  - {id: spill, role: answer, label: more room on the same machine}
+  - {id: route, role: answer, label: choosing a copy}
+  - {id: share, role: answer, label: sharing a step between tenants}
+  - {id: scale, role: answer, label: adding and removing copies}
+  - {id: cost, role: answer, label: what each tenant cost}
+  - {id: proof, role: answer, label: checking that nothing crosses tenants}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Apps, kind: client, layer: 0, note: customers' products, hover: 'The products of many unrelated customers, each calling the model with its own key'}
+    - {id: prober, label: Prober, kind: worker, lane: read, layer: 0, note: checks nothing crosses, reveal: proof, hover: 'Two test tenants that plant secret openings on every copy and check that the other never finds them'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: 'checks keys, streams', hover: 'Checks the key, tags the tenant and holds the stream. Only it holds the tenants'' secrets, so only it can make a block''s key'}
+    - {id: router, label: Router, kind: service, lane: write, layer: 2, note: picks a copy, reveal: route, hover: 'Picks the copy with the soonest expected first token, from where openings are kept and how much is queued'}
+    - {id: pool, label: Pool manager, kind: worker, lane: write, layer: 3, note: adds and removes copies, reveal: scale, hover: 'Follows demand, keeps machines ready, starts and drains copies, because a new one takes minutes'}
+    - {id: directory, label: Directory, kind: cache, layer: 3, note: where openings are kept, reveal: route, hover: 'Which copies keep which tenant''s openings, and in which tier, as the copies last told the router. A hint that may be stale, checked by the copy'}
+    - id: copies
+      label: Copies
+      kind: service
+      lane: read
+      layer: 4
+      note: answer, keep openings
+      hover: 'Each copy holds the whole model on two accelerators and keeps cache blocks in their fast memory'
+      compartments:
+      - title: one copy's memory
+        lines:
+        - {text: the model's weights, reveal: data}
+        - {text: streams being answered, reveal: data}
+        - {text: 'kept openings, in blocks', reveal: data}
+        - {text: 'each block: its key, its one tenant', reveal: private}
+        - {text: hits a minute for each block, reveal: spill}
+        - {text: 'prompts waiting, by tenant', reveal: share}
+    - {id: host, label: Host memory, kind: cache, layer: 5, note: more room for openings, reveal: spill, hover: 'Blocks spilled from fast memory, on the same machine, brought back over the host link without using compute'}
+    - {id: weights, label: Weights, kind: storage, layer: 5, note: the model's files, reveal: scale, hover: One unchanging set of files for each model version}
+    - {id: meter, label: Meter, kind: worker, lane: write, layer: 5, note: splits each step's cost, reveal: cost, hover: 'Splits each step''s time and memory between the tenants it served, so the hourly sum equals the fleet''s bill'}
+    - {id: ledger, label: Cost ledger, kind: database, layer: 6, note: what each tenant cost, reveal: cost, hover: 'What each tenant used and cost, by hour'}
+    edges:
+    - {from: client, to: gateway, label: sends a prompt}
+    - {from: prober, to: gateway, label: sends test openings, reveal: proof}
+    - {from: gateway, to: router, label: asks where to go, reveal: route}
+    - {from: gateway, to: copies, label: asks for the answer}
+    - {from: router, to: pool, label: says how busy, reveal: scale}
+    - {from: router, to: copies, label: holds room, reveal: route}
+    - {from: router, to: directory, label: looks up who keeps it, reveal: route}
+    - {from: pool, to: copies, label: starts and drains, reveal: scale}
+    - {from: copies, to: host, label: moves blocks out and back, reveal: spill}
+    - {from: copies, to: weights, label: loads the model, reveal: scale}
+    - {from: copies, to: meter, label: reports each step, async: true, reveal: cost}
+    - {from: meter, to: ledger, label: adds up each hour, reveal: cost}
+
+- id: serve
+  form: sequence
+  title: Serving one request whose opening is kept
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: directory, of: diagram}
+    - {id: copies, of: diagram}
+    frames:
+    - {id: each-step, label: each step until the answer ends, kind: loop}
+    messages:
+    - {from: client, to: gateway, label: a prompt, detail: 'The customer''s app sends the prompt with the end of its opening marked, its key and a request id, and asks for a stream.'}
+    - {from: gateway, label: keys blocks, detail: 'The gateway checks the key, cuts the opening into blocks of sixteen tokens and keys each one from the tenant''s secret, the model version, the key of the block before it and its own tokens.'}
+    - {from: gateway, to: router, label: 'where to?', detail: 'It asks the router for a copy, with the tenant, the block keys and the length of the user''s part.'}
+    - {from: router, to: directory, label: where kept, detail: 'The router asks which copies keep the longest run of those keys, and in which tier.'}
+    - {from: directory, to: router, label: copies, reply: true, detail: 'The directory answers with the copies and tiers it last heard of. It may be a few seconds stale.'}
+    - {from: router, to: copies, label: hold room, detail: 'The router picks the copy with the soonest expected first token and reserves room there for the user''s part and the longest answer the request may make.'}
+    - {from: copies, to: router, label: held, reply: true, detail: 'The copy sets the blocks aside, or says no if its memory is short. It is the judge of its own memory.'}
+    - {from: router, to: gateway, label: a grant, reply: true, detail: 'The router returns a grant naming the copy and an attempt number, with a short lease.'}
+    - {from: gateway, to: copies, label: the prompt, detail: 'The gateway sends the prompt, the block keys and the grant to that copy, and from now on takes tokens only from this attempt.'}
+    - {from: copies, label: find opening, detail: 'The copy looks up each key, checks the block is this tenant''s and compares its tokens, brings back any block spilled to host memory, and reads only the rest. A typical user part takes about {{ttft_hit}}.'}
+    - {from: copies, to: gateway, label: token, reply: true, frame: each-step, detail: 'Each step adds one token, sent with the request id, the attempt and its index.'}
+    - {from: gateway, to: client, label: token, reply: true, frame: each-step, detail: 'The gateway checks that the id and the attempt are this stream''s current ones and passes the token on. If the app goes away, it cancels the attempt within a step.'}
+    - {from: copies, to: router, label: now keeps, async: true, detail: 'When the request ends, the copy tells the router which opening blocks it now keeps and which it dropped, and the router updates the directory.'}
+
+- id: lost-copy
+  form: sequence
+  title: A copy is lost in the middle of an answer
+  reveal:
+  - {id: lost, role: setup, label: the copy stops}
+  - {id: resume, role: answer, label: the answer goes on elsewhere}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: copies, of: diagram, label: 'Copy {{given.copy_ids[0]}}'}
+    - {id: other, label: 'Copy {{given.copy_ids[1]}}', kind: service}
+    messages:
+    - {from: copies, to: gateway, label: 'tokens, attempt {{given.attempts[0]}}', reply: true, detail: 'The copy streams the answer, each token stamped with the request id, the attempt and its index.'}
+    - {from: gateway, to: client, label: tokens, reply: true, detail: The gateway passes them on.}
+    - {from: copies, label: stops answering, tone: bad, detail: 'Its machine is lost, or it stalls past its lease.'}
+    - {from: router, to: gateway, label: 'go on, attempt {{given.attempts[1]}}', reveal: resume, detail: 'The router grants a new attempt on another copy and cancels the old one.'}
+    - {from: gateway, to: other, label: prompt and tokens so far, reveal: resume, detail: 'The gateway sends the prompt and the tokens already sent, which the new copy reads as its input.'}
+    - {from: other, to: gateway, label: 'token {{given.next_token}}, attempt {{given.attempts[1]}}', reply: true, reveal: resume, detail: 'It goes on from the next index. The steps spent reading again are charged to the platform, not the tenant.'}
+    - {from: gateway, to: client, label: 'token {{given.next_token}}', reply: true, reveal: resume, detail: 'The app sees one unbroken answer.'}
+    - {from: copies, to: gateway, label: 'a late token, attempt {{given.attempts[0]}}', tone: bad, reveal: resume, detail: 'Anything the old copy still sends is dropped, since it is not the current attempt, so two copies never put a token at the same index.'}
+
+- id: add-copy
+  form: sequence
+  title: Bringing one more copy into service
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: router, of: diagram}
+    - {id: pool, of: diagram}
+    - {id: copies, of: diagram}
+    - {id: weights, of: diagram}
+    frames:
+    - {id: new-machine, label: only on a new machine}
+    messages:
+    - {from: router, to: pool, label: how busy, detail: 'Every few seconds the router reports each tenant''s queued work and the expected first token on each copy.'}
+    - {from: pool, to: copies, label: start copies, detail: 'The pool manager takes a warm machine, whose runtime is up and whose weights sit in host memory, and starts copies on it.'}
+    - {from: copies, to: weights, label: reads the weights, frame: new-machine, detail: 'A new machine first boots and reads every shard of the version over the network, which takes minutes.'}
+    - {from: weights, to: copies, label: the weights, reply: true, frame: new-machine, detail: 'The shards arrive with their checksums.'}
+    - {from: copies, label: checks and warms up, detail: 'The copy checks each shard, moves the weights to its accelerators and answers a few fixed prompts with the answers recorded for the version.'}
+    - {from: pool, to: router, label: one more ready, detail: 'The pool manager tells the router the copy is ready, and which tenants'' openings to give it first: those whose copies are the most queued.'}
+    - {from: copies, label: fetches openings, detail: 'The copy pulls those openings from other machines'' host memory, or reads them again when nobody keeps them.'}
+    - {from: copies, to: router, label: now keeps, async: true, detail: 'It tells the router what it now keeps, so requests with those openings start to come to it.'}
+
+- id: memory
+  form: chart
+  title: What one copy keeps, and where
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: The weights, value: '{{weight_bytes}}', tone: accent}
+      - {label: Streams in flight, value: '{{active_bytes}}', tone: muted}
+      - {label: Openings in fast memory, value: '{{opening_room}}', tone: good}
+      - {label: Openings in host memory, value: '{{host_cache_per_copy}}', tone: good}
+
+- id: first-token
+  form: chart
+  title: Time to first token for one request
+  caption: 'Seconds from reaching a copy to the first token, with nothing queued, against the target'
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: number, label: seconds after the request reaches its copy}
+    bands:
+    - id: fast
+      label: Opening in fast memory
+      spans:
+      - {start: '{{given.zero}}', end: '{{ttft_hit}}', label: user part}
+    - id: miss
+      label: Opening read again
+      spans:
+      - {start: '{{given.zero}}', end: '{{ttft_miss}}', label: opening and user part}
+    - id: target
+      label: The target
+      spans:
+      - {start: '{{given.zero}}', end: '{{ttft_target}}', label: first token due}
+
+- id: schema
+  form: network
+  title: What the platform keeps
+  caption: 'The blocks a copy keeps and what each tenant is promised, with example rows'
+  reveal:
+  - {id: blocks, role: answer, label: how a kept block is named}
+  - {id: tenants, role: answer, label: what each tenant is promised}
+  network:
+    style: tables
+    nodes:
+    - id: blocks
+      label: blocks
+      note: 'One row per kept block on a copy, in its own memory. A block holds {{block_tokens}} of cache.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: block_key, sub: bytes, badge: pk, note: 'Hash of the tenant''s secret, the version, the key before it and these tokens'}
+        - {text: tenant_id, sub: text, note: The only tenant whose requests may read it}
+        - {text: parent_key, sub: bytes, badge: fk, ref: blocks.block_key, note: The block before it in the opening}
+        - {text: tokens, sub: int list, note: 'Its token ids, compared on every hit'}
+        - {text: tier, sub: text, note: fast or host}
+        - {text: refs, sub: int, note: 'Requests reading it now; never evicted above zero'}
+        - {text: hits, sub: number, note: 'Hits a minute, decayed'}
+      - title: example rows
+        columns: [block_key, tenant_id, parent_key, tier, hits]
+        lines:
+        - cells: ['{{given.block_keys[0]}}', '{{given.tenant_ids[3]}}', none, fast, '{{given.hits[0]}}']
+        - cells: ['{{given.block_keys[1]}}', '{{given.tenant_ids[3]}}', '{{given.block_keys[0]}}', fast, '{{given.hits[0]}}']
+        - cells: ['{{given.block_keys[2]}}', '{{given.tenant_ids[2]}}', none, fast, '{{given.hits[1]}}']
+    - id: tenants
+      label: tenants
+      note: 'One row per customer. Read by the gateway and the router, changed rarely.'
+      reveal: tenants
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant_id, sub: text, badge: pk, note: The customer}
+        - {text: share, sub: number, note: 'Guaranteed part of the fleet''s compute'}
+        - {text: cache_quota, sub: share, note: 'Part of a copy''s room for openings its blocks keep when others need room'}
+        - {text: cache_scope, sub: text, note: 'tenant, or end user, for how widely its openings are shared'}
+        - {text: block_secret, sub: bytes, note: 'Mixed into every key of its blocks, held only by the gateway'}
+      - title: example rows
+        columns: [tenant_id, share, cache_quota, cache_scope]
+        lines:
+        - cells: ['{{given.tenant_ids[0]}}', '{{tenant_share}}', '{{given.quotas[0]}}', tenant]
+        - cells: ['{{given.tenant_ids[1]}}', '{{given.share_small}}', '{{given.quotas[1]}}', end user]
+
+- id: tenant-hours
+  form: network
+  title: What each tenant used, by hour
+  caption: 'What the meter adds up from every step, with example rows'
+  reveal:
+  - {id: costs, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: hours
+      label: tenant_hours
+      note: 'Added up by the meter from every step''s shares. What cost reports and quotas read.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant_id, sub: text, badge: pk, note: The customer}
+        - {text: hour, sub: time, badge: pk, note: The hour counted}
+        - {text: tokens_read, sub: bigint, note: Prompt tokens a copy read}
+        - {text: tokens_found, sub: bigint, note: Opening tokens found kept}
+        - {text: tokens_out, sub: bigint, note: Answer tokens made}
+        - {text: copy_seconds, sub: number, note: 'Its share of every step''s time'}
+        - {text: memory_gb_h, sub: number, note: 'Fast memory it held while memory was short'}
+        - {text: recovery_s, sub: number, note: 'Steps that reread after a lost copy, charged to the platform'}
+      - title: example rows
+        columns: [tenant_id, hour, tokens_read, tokens_found]
+        lines:
+        - cells: ['{{given.tenant_ids[3]}}', '{{given.hour}}', '{{given.read_tokens[0]}}', '{{given.found_tokens[0]}}']
+        - cells: ['{{given.tenant_ids[2]}}', '{{given.hour}}', '{{given.read_tokens[1]}}', '{{given.found_tokens[1]}}']
+
+- id: guess
+  form: row
+  title: One tenant sends another tenant's opening
+  reveal:
+  - {id: sent, role: example, label: what each tenant sends}
+  - {id: learns, role: answer, label: what the sender sees}
+  row:
+    strips:
+    - label: '{{given.tenant_ids[0]}}, a minute ago'
+      cells:
+      - {text: its system text, sub: '{{prefix_tokens}}'}
+      - {text: a user's question}
+    - label: '{{given.tenant_ids[1]}}, now'
+      cells:
+      - {text: 'the same text, guessed', sub: '{{prefix_tokens}}'}
+      - {text: its own question}
+    - label: If kept text were found by content alone
+      reveal: learns
+      cells:
+      - {text: '{{ttft_hit}}', sub: to its first token, tone: bad}
+      - {text: '{{prefix_tokens}}', sub: reported as found, tone: bad}
+      - {text: guess confirmed, tone: bad}
+    - label: Kept text keyed by tenant
+      reveal: learns
+      cells:
+      - {text: '{{ttft_miss}}', sub: to its first token}
+      - {text: '{{given.zero}}', sub: reported as found}
+      - {text: it learns nothing, tone: good}
+
+- id: canary
+  form: sequence
+  title: A test opening and a lookup
+  reveal:
+  - {id: parts, role: setup, label: the parts a check runs through}
+  - {id: check, role: answer, label: 'how a check runs, and what a sound copy answers'}
+  sequence:
+    actors:
+    - {id: prober, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: copies, of: diagram}
+    frames:
+    - {id: found, label: if any token is found}
+    messages:
+    - {from: prober, to: gateway, label: secret S as P, reveal: check, detail: 'A fresh random block after a fixed lead block, sent by test tenant P to one named copy.'}
+    - {from: gateway, to: copies, label: 'asks, with P''s keys', reveal: check}
+    - {from: prober, to: gateway, label: secret S as P again, reveal: check, detail: 'The second sight makes the copy keep it; the check needs something kept to find.'}
+    - {from: gateway, to: copies, label: 'asks, with P''s keys', reveal: check}
+    - {from: prober, to: gateway, label: secret S as Q, reveal: check}
+    - {from: gateway, to: copies, label: 'asks, with Q''s keys', reveal: check}
+    - {from: copies, to: gateway, label: 'found {{given.zero}}', reply: true, reveal: check}
+    - {from: gateway, to: prober, label: 'found {{given.zero}}', reply: true, reveal: check}
+    - {from: prober, to: gateway, label: leak alarm, tone: bad, frame: found, reveal: check}
+    - {from: gateway, to: router, label: 'no grants to {{given.copy_ids[0]}}', tone: bad, frame: found, reveal: check}
+
+- id: busy
+  form: sequence
+  title: A request that would wait too long is answered busy
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: a prompt, detail: 'A request arrives from {{given.tenant_ids[0]}} while its burst has filled every copy.'}
+    - {from: gateway, to: router, label: 'where to?', detail: 'The gateway asks for a copy.'}
+    - {from: router, label: 'first token would pass {{ttft_target}}', tone: bad, detail: 'The router compares the expected first token on the best copy with the target. One comparison, no reading.'}
+    - {from: router, to: gateway, label: no grant, reply: true, detail: 'It refuses to grant a copy.'}
+    - {from: gateway, to: client, label: 'busy, try later', reply: true, detail: 'The gateway answers at once with a time to try again and a random spread on top, instead of letting the request wait and miss.'}
+
+- id: evict
+  form: row
+  title: Three kept openings, and room is needed
+  reveal:
+  - {id: kept, role: example, label: three openings nobody is reading now}
+  - {id: order, role: answer, label: 'what each costs to get back, and the order'}
+  row:
+    strips:
+    - label: '{{given.tenant_ids[3]}}'
+      cells:
+      - {text: '{{prefix_tokens}}', sub: kept}
+      - {text: '{{given.hits[0]}}', sub: hits a minute}
+      - {text: '{{host_fetch_s}}', sub: back from host memory, tone: accent, reveal: order}
+    - label: '{{given.tenant_ids[2]}}'
+      cells:
+      - {text: '{{prefix_tokens}}', sub: kept}
+      - {text: '{{given.hits[1]}}', sub: hits a minute}
+      - {text: '{{recompute_s}}', sub: to read it again, tone: good, reveal: order}
+    - label: '{{given.tenant_ids[0]}}'
+      cells:
+      - {text: '{{prefix_tokens}}', sub: kept}
+      - {text: seen once, sub: a clock time in line one}
+      - {text: nothing, sub: never asked for again, tone: bad, reveal: order}
+    - label: Leaves fast memory
+      reveal: order
+      cells:
+      - {text: '{{given.tenant_ids[0]}}, then {{given.tenant_ids[3]}}, then {{given.tenant_ids[2]}}', sub: 'no hits to lose, cheap to bring back, costly to read again'}
+
+- id: route
+  form: row
+  title: Three copies a request could go to
+  reveal:
+  - {id: copies, role: example, label: 'what each copy keeps and has queued'}
+  - {id: expect, role: answer, label: the first token each would give}
+  row:
+    strips:
+    - label: '{{given.copy_ids[0]}}'
+      cells:
+      - {text: opening in fast memory}
+      - {text: '{{burst_prompts}}', sub: queued from the same tenant}
+      - {text: '{{fifo_ttft}}', sub: expected first token, tone: bad, reveal: expect}
+    - label: '{{given.copy_ids[1]}}'
+      cells:
+      - {text: opening in host memory}
+      - {text: nothing queued}
+      - {text: '{{host_fetch_s}} + {{ttft_hit}}', sub: 'bring back, read; chosen', tone: good, reveal: expect}
+    - label: '{{given.copy_ids[2]}}'
+      cells:
+      - {text: no copy of the opening}
+      - {text: nothing queued}
+      - {text: '{{peer_fetch_s}} + {{ttft_hit}}', sub: 'fetched from a peer, then read', tone: accent, reveal: expect}
+
+- id: budget
+  form: row
+  title: One step's prompt budget during a burst
+  reveal:
+  - {id: waiting, role: example, label: what waits when the step starts}
+  - {id: split, role: answer, label: first tokens under two ways of sharing}
+  row:
+    strips:
+    - label: Streams answering
+      cells:
+      - {text: '{{batch}}', sub: one token each comes first}
+    - label: '{{given.tenant_ids[0]}}, bursting'
+      cells:
+      - {text: '{{burst_prompts}}', sub: 'user parts of {{suffix_tokens}} each'}
+    - label: '{{given.tenant_ids[1]}}'
+      cells:
+      - {text: one prompt, sub: 'a user part of {{suffix_tokens}}'}
+    - label: In arrival order
+      reveal: split
+      cells:
+      - {text: '{{fifo_ttft}}', sub: '{{given.tenant_ids[1]}}''s first token', tone: bad}
+    - label: At most half to one tenant
+      reveal: split
+      cells:
+      - {text: '{{fair_ttft}}', sub: '{{given.tenant_ids[1]}}''s first token', tone: good}
+      - {text: '{{burst_own_ttft}}', sub: 'the burst''s last prompt', tone: accent}
+
+- id: lead
+  form: chart
+  title: How long until a new copy is useful
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: number, label: seconds after the pool manager asks for a copy}
+    bands:
+    - id: cold
+      label: A new machine
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{boot_s}}', label: 'machine, runtime'}
+      - {start: '{{boot_s}}', end: '{{cold_lead_s}}', label: weights}
+    - id: fill
+      label: Then its openings
+      spans:
+      - {start: '{{cold_lead_s}}', end: '{{cold_ready_s}}', label: fetched}
+    - id: warm
+      label: 'A warm machine, weights in host memory'
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{warm_ready_s}}', label: 'weights, openings'}

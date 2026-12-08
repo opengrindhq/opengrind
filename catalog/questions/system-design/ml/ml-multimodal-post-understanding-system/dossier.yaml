@@ -1,0 +1,208 @@
+schema: 1
+scale:
+  - 'About {{posts_per_day}} arrive, or {{average_qps}} on average and {{peak_qps}} at peak.'
+  - 'The list holds {{topics}}, a post has about {{topics_per_post}} true ones, and {{new_topics_per_week}} are added each week.'
+  - 'Labels must be stored within {{upload_budget_ms}}; the planned path is {{path_ms}}, leaving {{latency_headroom}}.'
+  - 'Each post costs {{gpu_ms_per_post}} of GPU, so the peak needs about {{gpus_needed}}.'
+  - 'Raters can judge about {{rated_per_day}}.'
+clarifications:
+  - question: What are the labels used for?
+    answer: Feed ranking and search filters, so a wrong topic hurts both.
+  - question: When must a post have its labels?
+    answer: Before it can appear in the feed, within {{upload_budget_ms}} of the upload.
+  - question: How many posts and topics are there?
+    answer: About {{posts_per_day}}, with {{topics}} live and about {{topics_per_post}} true ones for a post. The topic team adds {{new_topics_per_week}}.
+  - question: Is a post limited to one topic?
+    answer: No. It can have many, with no fixed limit.
+  - question: Who owns the topic list?
+    answer: A topic team, which adds each topic with a name, a short description and a few examples.
+  - question: What exists today?
+    answer: Hashtag and keyword rules. Assume nothing better.
+  - question: How many people can judge posts?
+    answer: About {{rated_per_day}}.
+    figures: [session:post]
+  - question: Do I design policy enforcement, ads or video?
+    answer: No. Those are out of scope; say where you would call them.
+  - question: Can we test on real users?
+    answer: Yes, on a share of users for as long as you need.
+approaches:
+  - id: rules
+    name: Hashtag and keyword rules
+    idea: Map hashtags and keywords to topics, plus a text-only classifier.
+    keyInsight: A real baseline that needs little training. It is the fallback and the bar every model must beat in an experiment.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: one-model
+    name: One large model over all parts
+    idea: Train one model on pixels and words together to predict every topic.
+    keyInsight: Reasons well across parts, but costs more for each post and needs retraining for every new topic.
+    commonMistakes:
+      - Never working out what retraining for each new topic would cost
+  - id: shared-vector
+    name: Encoders, one fused vector and a linear layer for each topic
+    idea: A separate encoder for images, text and context, a fusion layer that makes one vector, and a small scoring layer for each topic on that vector. The vector is stored. A new topic trains one layer on seed positives from raters and is scored over stored vectors. A threshold for each topic is set on a random rated sample.
+    keyInsight: The expensive encoders run once for each post, topics are cheap to add, and labels come from raters with a random sample to keep them honest.
+    strong: true
+    commonMistakes:
+      - Using one threshold for every topic
+      - Treating unrated posts as negatives
+wrongApproaches:
+  - id: hashtag-label
+    idea: Use the hashtags authors chose as the topic labels.
+    whyWrong: Authors tag for reach. Hashtags are often wrong or missing, and a topic the old rules missed gets few positives.
+    counterexample: A photo of a bike on a trail tagged with two unrelated tags is missed by cycling and outdoors, and counted for a topic it is not about.
+    probe: A post is plainly about cycling but its tags say something else. What does your label say?
+    figures: [session]
+  - id: reencode-all
+    idea: Re-encode every old post and retrain whenever a topic is added.
+    whyWrong: Encoding images is the cost. Redoing the stored posts for each new topic needs far more GPUs than can exist.
+    counterexample: At the numbers given, re-encoding the stored posts in half an hour needs about {{backfill_encode_gpus}}, against a few cores to score stored vectors.
+    probe: A topic is added today. How do posts from last month get it?
+    figures: [backfill]
+  - id: one-threshold
+    idea: Use one score threshold for every topic.
+    whyWrong: Topics differ in how common and how clear they are, and search and feed want different trade-offs.
+    counterexample: A cut that suits a clear common topic hides most posts of a rare one.
+    probe: Two topics have very different rates. What cut do they share?
+    figures: [cutoffs]
+  - id: unrated-negative
+    idea: Treat every post no rater judged as a negative for each topic.
+    whyWrong: Raters only see what the old rules and ranking surfaced, so true positives are called negatives and the model learns the old rules.
+    counterexample: A topic the rules never matched has no judged positives, so it looks empty.
+    probe: A post was never rated for a topic. What label does it get?
+    figures: [pipeline]
+  - id: offline-only
+    idea: Ship a new model once it wins on a held-out set.
+    whyWrong: The set came from what the old rules surfaced, and the average hides the tail. An encoder change also changes every vector.
+    counterexample: A model wins on average but loses recall on a rare topic, and complaints rise in one language.
+    probe: Your new model wins offline. What stops it reaching everyone at once?
+    figures: [gates]
+hints:
+  - level: 1
+    text: What exactly counts as a post being about a topic, and who says so?
+    when: They pick a model without saying what the label is.
+  - level: 2
+    text: Which part of the work costs the most for each post?
+    when: They ignore the cost of images or the deadline.
+  - level: 3
+    text: A new topic arrives today. Which work has to be redone, and which can be kept?
+    when: They retrain everything for a new topic.
+  - level: 4
+    text: When you build a training example, which vector does it hold, and from when?
+    when: Their training data is rebuilt later with a newer encoder.
+  - level: 5
+    text: Your logs only hold what the old rules surfaced. What does that do to a topic they missed?
+    when: They trust the logs or offline numbers without question.
+deepDives:
+  - question: Why is your label the right one for a list that keeps changing, and how can it mislead?
+    goodAnswer: Uses rater confirmation as the main label, with engagement as a noisy extra. Names delay, noise and selection, and fixes them with a random rated sample with logged chances, targeted sampling from stored vectors for new and rare topics, and a small random slice of unlabelled posts that is always rated. Treats unrated posts as unknown, not negative. Splits the label so the fast rater part trains first and the slow engagement part joins when final. Sizes seeding at about {{judgments_per_new_topic}} for each new topic, which takes {{new_topic_rater_share}} of weekly rating. For the push, says the seed candidates were the posts closest to the description, so the layer learned that narrow corner and seed precision says nothing about real traffic. It judges the topic on the random sample, adds candidates from farther out and from disagreement, and keeps a high cut until random positives arrive.
+    push: A new topic was seeded from description search and raters confirmed most candidates. Some weeks later its precision on the random audit is far below what seeding showed. What happened?
+    figures: [session, pipeline, example]
+  - question: How do you turn images, text and context into scores for every topic within the deadline?
+    goodAnswer: Compares one large model over all parts, matching to a description of the topic, and separate encoders with a fusion layer and a linear layer for each topic. Chooses late fusion because only the encoders are costly, with description matching to start a new topic. Trains with modality dropout so a missing part is a case the model has seen. Works out {{gpu_ms_per_post}} of GPU for each post and {{gpus_needed}} provisioned, and uses cheap checks and reuse for reposts before the encoders. For the push, compares how often a part was hidden in training with how often it is missing live in that market, checks that slice's calibration and recall for each topic on the random sample, and adds targeted rating for image-only posts there.
+    push: 'Image-only posts are growing fast in a market, and the weekly audit finds their recall far below posts with captions, though the media-type slice looked fine at launch. What do you check?'
+    figures: [fusion, stages, deadline]
+  - question: A topic is added today. How do old posts get it without redoing everything?
+    goodAnswer: Trains one scoring layer on seed positives and scores the stored fused vectors. Works out about {{backfill_head_core_s}} of CPU, which {{backfill_cores}} do in {{backfill_minutes}}, against about {{backfill_encode_gpus}} to re-encode. Says a vector is tied to its encoder version, and that an encoder change means a planned re-embed with all layers retrained and switched together. For the push, suspects a layer trained on new vectors scoring old ones, so it checks that every layer refuses a vector whose encoder version is not its own, and that old posts keep their old labels until they are re-embedded.
+    push: 'After an encoder upgrade, a topic''s precision drops, but only on posts uploaded before the switch. What went wrong?'
+    figures: [diagram:newtopic, backfill, newtopic]
+  - question: How do you set and judge quality for each topic when some topics are rare?
+    goodAnswer: 'Sets a threshold for each topic on a random rated sample at real rates, to a precision floor for search and a recall target for feed, owned by the topic team in a registry. Calibrates each topic and checks after resampling. Sizes the sample: about {{rated_positives_per_topic_day}} positives a day for an average topic and {{eval_positives}} needed, so about {{days_to_eval}}, with rare topics sampled on purpose. Reports the worst tenth of topics beside the average.'
+    push: A topic that applies to a tenth as many posts as the average has had a few days of random rating. What cut do you ship?
+    figures: [cutoffs, gates]
+followUps:
+  - question: A new language starts growing fast. What happens first?
+    goodAnswer: Text embeddings drift, so the share of posts with no confident label and the score histograms move for that language. Add targeted samples and rater coverage there, retrain the scoring layers, and refresh encoders only if audit recall falls.
+    figures: [drift]
+  - question: The encoders are slow at peak. What do you give up first?
+    goodAnswer: Fall back to the baseline for the slowest posts, reuse vectors for reposts, and add GPUs. Never miss the deadline for a post without a label.
+    figures: [deadline, fallback]
+  - question: Labels shape search and search shapes engagement. What does that do?
+    goodAnswer: A feedback loop narrows what engagement can teach. Cap the engagement target and keep the random rated sample independent.
+  - question: How often do you retrain?
+    goodAnswer: Scoring layers weekly, encoders rarely, because an encoder change forces a re-embed and a user-split experiment.
+    figures: [gates]
+  - question: What breaks first as posts and topics grow?
+    goodAnswer: Encoder GPUs at peak, then rater time. Cut encoding with reuse and cheap checks before shrinking the model, and slow the new-topic rate to match rating.
+rubric:
+  - dimension: framing
+    strong: Asks what feed and search need, turns it into a chance that a rater would confirm one topic for one post, and rejects hashtags and clicks for a reason.
+    weak: Starts with a model. Uses hashtags or accuracy without asking what a correct label is.
+  - dimension: dataAndFeatures
+    strong: Logs the served vector under the post id, names delay, noise and selection in the labels, uses random and targeted samples, treats unrated posts as unknown, and checks served vectors against a fresh computation.
+    weak: Lists inputs with no source. Rebuilds training vectors later. Calls unrated posts negatives.
+  - dimension: modelChoice
+    strong: Starts from a baseline, works out the encoder cost, and chooses separate encoders with a linear layer for each topic over alternatives, with modality dropout and a way to start a new topic.
+    weak: One large model named from memory, or retraining everything for each topic.
+  - dimension: evaluation
+    strong: Sets a threshold for each topic on a random rated sample, checks calibration, reports the tail, and gates a refresh apart from a new encoder, with a user-split experiment and guardrails. Knows the logs only show what the old rules surfaced.
+    weak: One threshold and an average over topics, or launch after one offline score.
+  - dimension: servingAndMonitoring
+    strong: Shares the deadline between steps, falls back to the baseline, names language drift and the feedback loop, and says how each would be seen and how often to retrain.
+    weak: Treats the model as finished once trained. No fallback, no drift check.
+  - dimension: communication
+    strong: Leads from goal to label, vectors, topics and gates, and keeps the board and the talk in step.
+    weak: Long silences or a monologue. The board and the talk drift apart.
+neverReveal:
+  - late fusion
+  - topic head
+  - shared embedding
+  - weak labels
+  - label embedding
+safeWords:
+  - {for: late fusion, say: encoding each part on its own and combining afterwards}
+  - {for: topic head, say: a small scoring layer for one topic}
+  - {for: shared embedding, say: one stored vector that every topic reads}
+  - {for: weak labels, say: cheap noisy signals from user behaviour}
+  - {for: label embedding, say: a vector made from a topic description}
+interviewerNotes: >-
+  Most candidates name a large model first. Let them, then see whether they come back to what a correct label is; if not, that is the first line of the report. Spend about six minutes on framing, nine on data and labels, ten on the model, eleven on the deep dive, and six on evaluation and monitoring. The strongest signals are the label from raters, the sum that shows why encoders must run once for each post, the cost of adding a topic, and a threshold for each topic on a random sample. Push on what they skip. Do not drill on encoder architecture; a clear reason beats a named network. Keep the last minutes for gates and drift, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the goal. Feed and search need to know what a post is about, so the label is what a rater would say, not what the author tagged. Then work out the cost: encoding images is what is expensive, so run the encoders once, store one vector, and give each topic a cheap layer on it. That one sum makes new topics cheap. Everything else keeps the data honest: log what was served, treat unrated posts as unknown, and set each topic its own cut on a random sample.
+  prerequisites:
+    - What a label and a training example are
+    - What an embedding is
+    - Precision, recall and a threshold
+    - The difference between offline evaluation and an experiment
+  analogies:
+    - A library cataloguer who reads a book once and writes a card that many shelves can use, so a new shelf needs no rereading.
+    - A shop that sets a different price alarm for each product, because one alarm suits none.
+  lesson:
+    - ask: A post is uploaded. What does each part do with it, and what do feed and search need from its topics?
+      goal: Follows the post from the app through the API to the encoders and the scoring of every topic, then into the label store before the API replies, says the label is what a rater would confirm about the post, and asks about scale, deadline and what exists today.
+      figures: ['diagram:start']
+    - ask: Here is one post and three topics. Who should say which topics apply, and what would the hashtags say instead?
+      goal: Adds people judging a sample of posts, rejects hashtags and clicks as the main label because authors tag for reach and a click is not a topic, and picks rater confirmation with engagement as a noisy extra.
+      figures: ['diagram:judge', 'session:post', 'session']
+    - ask: How do logs become examples, and what is wrong with their labels?
+      goal: Logs the fused vector and encoder version as served and joins labels to that vector, never one computed later, names delay, noise and selection with a fix for each, and treats unrated posts as unknown, not negative.
+      figures: ['diagram:data', 'pipeline', 'example']
+    - ask: How much time and hardware does one post need, and what does that force?
+      goal: Works out GPU time for each post against the deadline, puts cheap checks and repost reuse before the encoders, and keeps the hashtag rules as the bar to beat and the fallback, with the stored labels saying which one gave them.
+      figures: ['diagram:cost', 'deadline', 'stages']
+    - ask: How do you combine the image, the caption and the context?
+      goal: Encodes each part on its own, combines them into one vector that a small layer for each topic reads, and trains with whole parts hidden so a missing caption is a case the model has seen.
+      figures: ['diagram:start', 'fusion']
+    - ask: A new topic is added today. What work is redone?
+      goal: Has raters confirm first examples, trains one layer and scores the stored vectors with it, with the sum that shows re-encoding is out of reach, and never lets a layer score a vector from another encoder version.
+      figures: ['diagram:newtopic', 'backfill', 'newtopic']
+    - ask: How do you decide which posts belong to a topic?
+      goal: Sets a threshold for each topic on a random rated sample weighted by each post's logged chance, a high one for search and a lower one for feed, kept in the registry so it changes without a deploy, checks calibration, and sizes the sample for rare topics.
+      figures: ['diagram:cuts', 'cutoffs:scores', 'cutoffs']
+    - ask: Walk one upload through every part. What happens when the encoders run slow?
+      goal: Walks the flow and says the API replies only once the labels are stored, so feed never sees an unlabelled post, and that when the encoders fall behind the rules label the post in time and it is read again once they catch up.
+      figures: ['diagram:cost', 'serve', 'fallback']
+    - ask: Walk one round of learning. A new model wins offline; what happens before everyone gets it?
+      goal: Joins the fast rater labels first and the engagement labels once final, and separates a routine refresh of the scoring layers from a new encoder, which changes every vector and so also needs a user-split experiment and a re-embed with all layers switched together.
+      figures: ['diagram:learn', 'learn', 'gates']
+    - ask: What would slip first, and how would you notice?
+      goal: Names language drift and the feedback loop, and compares score histograms and the unlabelled share each day, since the weekly rater audit comes back later.
+      figures: ['diagram:watch', 'drift']
+  practiceVariants:
+    - change: Posts may be short videos.
+      teaches: Encoding cost grows, so frames are sampled and the deadline needs its own sum.
+    - change: Only one topic applies to each post.
+      teaches: A single choice among topics replaces a cut for each, and calibration changes meaning.
+    - change: Raters are cut to a tenth of their capacity.
+      teaches: New topics must start from description matching and engagement, with a lower trust and a slower rate.

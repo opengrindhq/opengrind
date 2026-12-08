@@ -1,0 +1,521 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  customer_ids: ['c-2291', 'c-7310']
+  set_ids: ['s-5520', 's-5521']
+  photo_ids: ['p-0411', 'p-0412', 'p-0413']
+  self_sims: [0.74, 0.52, 0.81, 0.21, 0.70]
+  other_sims: [0.41, 0.38, 0.40, 0.77, 0.39]
+  copy_sims: [0.62, 0.55, 0.96, 0.18, 0.60]
+  copy_line: 0.93
+  verified_at: ['2026-11-24 10:02', '2026-11-24 10:03']
+  hashed_ids: ['h-8c1e07', 'h-3fa920']
+  deleted_on: ['2026-11-24', '2026-11-20']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one order from selfies to stored pictures}
+  - {id: data, role: answer, label: what the service keeps}
+  - {id: intake, role: answer, label: checking the selfies first}
+  - {id: making, role: answer, label: learning the customer's face}
+  - {id: likeness, role: answer, label: checking every picture}
+  - {id: learning, role: answer, label: measuring a change}
+  - {id: keys, role: answer, label: a key for each customer}
+  - {id: erasing, role: answer, label: removing a customer}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: Customer app, kind: client, note: 'sends selfies, gets sets', layer: 0, hover: 'Where a customer uploads selfies, picks styles, downloads a set and asks for deletion'}
+    - {id: gateway, label: Gateway, kind: edge, note: signs in and charges, layer: 1, hover: 'Sign-in, payment and rate limits'}
+    - {id: orders, label: Order service, kind: service, lane: write, note: runs each order, layer: 2, hover: 'Gives an order its id, keeps its state, streams progress and signs a token for each job'}
+    - {id: evals, label: Eval runner, kind: worker, lane: write, note: tests on volunteers, layer: 2, reveal: learning, hover: 'Runs a change against people who agreed to be used for testing, never against customers'}
+    - {id: eraser, label: Eraser, kind: worker, lane: write, note: removes every copy, layer: 4, reveal: erasing, hover: 'Deletes everything listed for a customer, then checks each copy is gone'}
+    - {id: intake, label: Photo checks, kind: worker, lane: write, note: keeps only good selfies, layer: 3, reveal: intake, hover: 'One face, sharp, eyes visible, no near copies, the same person in every photo and in the clip taken in the app'}
+    - {id: queue, label: Job queue, kind: queue, note: work waiting for a GPU, layer: 3, hover: 'A training job per set, then its style jobs, each holding one customer only'}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: learns one face, layer: 4, reveal: making, hover: 'Trains a low-rank adapter on one customer''s crops'}
+    - {id: gen, label: Image workers, kind: worker, lane: write, note: draws the pictures, layer: 4, hover: 'An open-weights diffusion model we serve, because faces may not leave us, with one customer''s own weights loaded for one job'}
+    - {id: likeness, label: Likeness checks, kind: service, lane: write, note: 'like them, nobody else', layer: 5, reveal: likeness, hover: 'Faces compared with every other kept customer and with the customer''s selfies, then copies and artifacts'}
+    - id: vault
+      label: Customer vault
+      kind: storage
+      note: each customer apart
+      layer: 6
+      hover: 'Each customer''s crops, learned weights and pictures under their own prefix, each object listed for them as it is written'
+      compartments:
+      - title: one customer's folder
+        lines:
+        - {text: their delivered headshots, reveal: data}
+        - {text: face crops of kept selfies, reveal: intake}
+        - {text: weights learned from their face, reveal: making}
+        - {text: locked by their own keys, reveal: keys}
+        - {text: a list of every copy, reveal: erasing}
+    - id: store
+      label: Order store
+      kind: database
+      note: orders and every verdict
+      layer: 6
+      hover: 'Customers, orders, sets and the verdict on every picture'
+      compartments:
+      - title: what it records
+        lines:
+        - {text: 'customer → active or deleting', reveal: data}
+        - {text: 'photo → kept, or why not', reveal: data}
+        - {text: 'set → order key and state', reveal: data}
+        - {text: 'picture → its scores and verdict', reveal: likeness}
+        - {text: a number that voids old jobs, reveal: erasing}
+    - {id: keys, label: Key service, kind: service, lane: write, note: two keys per customer, layer: 7, reveal: keys, hover: 'Two data keys for each customer, one for what is trained on and one for the headshots, wrapped by a master key that never leaves it'}
+    edges:
+    - {from: app, to: gateway, label: sends selfies and styles}
+    - {from: gateway, to: orders, label: passes on a paid order}
+    - {from: orders, to: store, label: keeps the order and progress}
+    - {from: orders, to: intake, label: checks the photos, reveal: intake}
+    - {from: orders, to: queue, label: queues the work}
+    - {from: orders, to: eraser, label: asks to erase, async: true, reveal: erasing}
+    - {from: intake, to: vault, label: keeps good face crops, reveal: intake}
+    - {from: queue, to: trainer, label: hands out training, reveal: making}
+    - {from: queue, to: gen, label: hands out styles}
+    - {from: trainer, to: vault, label: saves what it learned, reveal: making}
+    - {from: gen, to: vault, label: saves the pictures}
+    - {from: gen, to: likeness, label: sends each picture to check, reveal: likeness}
+    - {from: likeness, to: vault, label: reads the selfie faces, reveal: likeness}
+    - {from: likeness, to: store, label: writes each verdict, reveal: likeness}
+    - {from: vault, to: keys, label: unlocks with their key, reveal: keys}
+    - {from: eraser, to: vault, label: 'deletes, then checks', reveal: erasing}
+    - {from: eraser, to: likeness, label: removes their faces, reveal: erasing}
+    - {from: evals, to: queue, label: sends volunteer sets, reveal: learning}
+    - {from: evals, to: store, label: reads their verdicts, reveal: learning}
+
+- id: order
+  form: sequence
+  title: Selfies become an order
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: intake, of: diagram}
+    - {id: vault, of: diagram}
+    - {id: queue, of: diagram}
+    frames:
+    - {id: too-few-kept, label: too few kept}
+    messages:
+    - {from: app, to: gateway, label: '{{selfies}}', detail: 'The app uploads the {{selfies}} and a short live capture from the camera, all under one order key, so a retried upload belongs to the same order.'}
+    - {from: gateway, to: orders, label: pass on, detail: 'The gateway checks the sign-in and passes them on. Nothing is paid yet.'}
+    - {from: orders, to: intake, label: check, detail: 'For a new customer the order service first has a data key made and a vault prefix opened. Then it sends the photos to the photo checks.'}
+    - {from: intake, to: vault, label: keep crops, detail: 'Each kept photo''s face crop goes into the vault under the customer''s key, and is listed for them. Refused photos are deleted at once.'}
+    - {from: intake, to: orders, label: verdicts, reply: true, detail: 'A verdict for each photo, with its reason: more than one face, too blurry, eyes hidden, a near copy of another, or not the person in the live capture.'}
+    - {from: orders, to: gateway, label: verdicts, reply: true, detail: The order service records them on the order.}
+    - {from: gateway, to: app, label: send more, reply: true, frame: too-few-kept, detail: 'If too few photos are kept, or they show too little variety, the app asks for more before the customer pays.'}
+    - {from: app, to: gateway, label: pay, detail: 'The customer picks {{styles}} from a fixed list and pays.'}
+    - {from: gateway, to: orders, label: order, detail: 'The gateway takes the payment and forwards the order with the same order key.'}
+    - {from: orders, to: queue, label: queue jobs, detail: 'The order service writes the set, signs a job token for this customer and this set, and queues a training job with the style jobs waiting on it.'}
+    - {from: orders, to: gateway, label: '{{given.set_ids[0]}}', reply: true, detail: 'It answers with the set id and an estimate of when it will be ready.'}
+    - {from: gateway, to: app, label: '{{given.set_ids[0]}}', reply: true, detail: 'The app opens the set''s progress stream.'}
+
+- id: make
+  form: sequence
+  title: Training and making one set
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: queue, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: gen, of: diagram}
+    - {id: likeness, of: diagram}
+    - {id: vault, of: diagram}
+    - {id: store, of: diagram}
+    frames:
+    - {id: style-short, label: a style falls short}
+    messages:
+    - {from: queue, to: trainer, label: train job, detail: 'A trainer takes the job on a lease, with its job token.'}
+    - {from: trainer, to: vault, label: read crops, detail: 'The vault checks that the token names the customer whose prefix it reads, and has the key service unwrap that customer''s key.'}
+    - {from: trainer, to: vault, label: save weights, detail: 'The adapter is saved every {{ckpt_steps}}. After {{train_steps}}, {{train_s}} on one GPU, the finished adapter is written to the vault, listed for the customer, and taken by the set row by a compare-and-set.'}
+    - {from: trainer, to: queue, label: done, reply: true, detail: 'The training job ends, which frees the set''s style jobs.'}
+    - {from: queue, to: gen, label: grey backdrop, detail: 'A worker takes one style of one customer, {{candidates_per_style}}. A batch never holds another customer''s job.'}
+    - {from: gen, to: vault, label: load weights, detail: 'The vault hands over the adapter only if its owner is the customer the token names, and the worker checks the customer id written in it against the token before drawing.'}
+    - {from: gen, to: likeness, label: check faces, detail: 'The worker makes the candidates and sends each face to the likeness checks.'}
+    - {from: likeness, to: store, label: verdicts, detail: 'Each candidate''s scores, its verdict and the versions used are written to the order store.'}
+    - {from: likeness, to: gen, label: kept or dropped, reply: true, detail: 'The worker gets the verdicts back.'}
+    - {from: gen, to: likeness, label: a second round, frame: style-short, detail: 'If fewer passed than the {{keep_per_style}} the style needs, the worker makes a second round with the adapter still loaded.'}
+    - {from: gen, to: vault, label: save best, detail: 'It upscales the best passing ones and checks each again, replaces any that fail with the next-ranked, writes them to the vault, then frees the adapter and wipes its scratch space.'}
+
+- id: erase
+  form: sequence
+  title: A customer asks to be removed
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: orders, of: diagram}
+    - {id: store, of: diagram}
+    - {id: eraser, of: diagram}
+    - {id: vault, of: diagram}
+    - {id: likeness, of: diagram}
+    - {id: keys, of: diagram}
+    messages:
+    - {from: orders, to: store, label: deleting, detail: 'The request came from the app through the gateway. The order service sets the customer to deleting and raises their epoch, which voids every job token they hold, has the queue cancel their jobs, and answers with a deletion id.'}
+    - {from: orders, to: eraser, label: 'erase {{given.customer_ids[1]}}', detail: 'It hands the customer to the eraser without waiting.'}
+    - {from: eraser, to: vault, label: 'list?', detail: 'The eraser reads the list the vault keeps for the customer: objects, faces in the likeness index, log entries and download links.'}
+    - {from: vault, to: eraser, label: copies, reply: true, detail: 'Each row says where a copy is and how to remove it.'}
+    - {from: eraser, to: vault, label: delete each, detail: 'Every object under the prefix goes, older versions too, and the download links are purged from the CDN.'}
+    - {from: eraser, to: likeness, label: drop faces, detail: 'The customer''s selfie faces leave the index that other customers are checked against.'}
+    - {from: vault, to: keys, label: end keys, detail: 'The vault schedules both of the customer''s keys for destruction. After {{key_wait_days}}, nothing written under them can be read, backups included, and the key service rewrites its own backups without them.'}
+    - {from: eraser, to: vault, label: 'gone?', detail: 'It checks that the prefix lists nothing and that each listed copy answers not found, then marks each row verified.'}
+    - {from: eraser, to: orders, label: all gone, reply: true, detail: 'Once every row is verified, it reports back.'}
+    - {from: orders, to: store, label: hash only, detail: 'The customer row becomes a tombstone, and the customer gets a receipt.'}
+
+- id: trainer-dies
+  form: sequence
+  title: A trainer's GPU fails halfway
+  reveal:
+  - {id: fails, role: answer, label: the GPU fails}
+  - {id: resumes, role: answer, label: another trainer picks it up}
+  sequence:
+    numbered: true
+    actors:
+    - {id: queue, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: vault, of: diagram}
+    messages:
+    - {from: queue, to: trainer, label: 'train {{given.set_ids[0]}}', detail: 'A trainer takes the training job on a lease.'}
+    - {from: trainer, to: vault, label: 'save every {{ckpt_steps}}', detail: 'It writes what it has learned as a new object each time, and replaces the old save only once the new one is complete.'}
+    - {from: trainer, to: queue, label: still working, lost: true, detail: 'Its GPU fails. It stops renewing its lease.'}
+    - {from: queue, to: trainer, label: 'train {{given.set_ids[0]}}, first in line', reveal: resumes, detail: 'The lease runs out, and the job goes to the head of the queue, where another trainer takes it, so the set keeps its promise.'}
+    - {from: trainer, to: vault, label: read the last save, reveal: resumes, detail: 'It resumes from the last complete save, at most {{ckpt_steps}} back, so it repeats at most half of the {{margin_s}} the set has to spare.'}
+    - {from: trainer, to: vault, label: save what it learned, reveal: resumes, detail: 'The finished weights are taken by the set row by a compare-and-set, so a late write from the first trainer is never used.'}
+    - {from: trainer, to: queue, label: trained, reply: true, reveal: resumes, detail: 'The style jobs are freed. Two failures in a row would send the set to a person.'}
+
+- id: halt
+  form: sequence
+  title: One job's pictures look like someone else
+  reveal:
+  - {id: check, role: answer, label: what the checks see}
+  - {id: stop, role: answer, label: what happens next}
+  sequence:
+    actors:
+    - {id: gen, of: diagram}
+    - {id: likeness, of: diagram}
+    - {id: store, of: diagram}
+    - {id: oncall, label: On-call engineer, kind: person}
+    messages:
+    - {from: gen, label: 'ids match?', detail: 'Before drawing, the worker compares the customer id written in the weights it loaded with the one in its token, {{given.customer_ids[0]}}. Here they match.'}
+    - {from: gen, to: likeness, label: check each face, detail: 'It draws one style and sends every face to the likeness checks.'}
+    - {from: likeness, label: 'most are nearer {{given.customer_ids[1]}}', detail: 'More than {{leak_share}} of the job''s candidates are nearer the same other customer, {{given.customer_ids[1]}}, than to {{given.customer_ids[0]}}. A lookalike never wins that many.'}
+    - {from: likeness, to: store, label: 'halt, show nobody', reveal: stop, detail: 'The job halts and the set''s pictures are quarantined. It is a privacy incident whether or not anyone saw them.'}
+    - {from: likeness, to: oncall, label: page with the ids, reveal: stop, detail: 'On-call gets the set, the weights that were loaded and the customer they matched: ids and scores, never the pictures.'}
+    - {from: oncall, to: store, label: looked at, reveal: stop, detail: 'The set waits until a person has looked.'}
+
+- id: key-down
+  form: sequence
+  title: The key service is down
+  reveal:
+  - {id: down, role: answer, label: a read while it is down}
+  - {id: back, role: answer, label: when it is back}
+  sequence:
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: vault, of: diagram}
+    - {id: keys, of: diagram}
+    messages:
+    - {from: trainer, to: vault, label: 'read {{given.customer_ids[0]}}''s crops', detail: 'A trainer asks for the crops it is allowed to read.'}
+    - {from: vault, to: keys, label: 'unlock {{given.customer_ids[0]}}''s key', lost: true, detail: 'The key service does not answer.'}
+    - {from: vault, to: trainer, label: not now, reply: true, detail: 'No key, no read. The vault never falls back to an unencrypted copy, so the set pauses.'}
+    - {from: trainer, to: vault, label: read again, reveal: back, detail: 'The job is tried again once the key service is back.'}
+    - {from: vault, to: keys, label: 'unlock {{given.customer_ids[0]}}''s key', reveal: back, detail: 'The vault sends the wrapped key.'}
+    - {from: keys, to: vault, label: key for this job, reply: true, reveal: back, detail: 'It comes back unwrapped, and lives in the worker''s memory for the job''s lease only.'}
+    - {from: vault, to: trainer, label: the crops, reply: true, reveal: back, detail: 'Training goes on.'}
+
+- id: expire
+  form: sequence
+  title: Selfies expire on their own
+  reveal:
+  - {id: expire, role: answer, label: the keep window ends}
+  - {id: stays, role: answer, label: what stays}
+  sequence:
+    actors:
+    - {id: orders, of: diagram}
+    - {id: eraser, of: diagram}
+    - {id: vault, of: diagram}
+    - {id: likeness, of: diagram}
+    - {id: keys, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: orders, to: eraser, label: 'expire {{given.set_ids[0]}}', detail: '{{keep_days}} after the set is delivered, with no request, its training data goes. Candidates not delivered went at delivery.'}
+    - {from: eraser, to: vault, label: 'list?', detail: 'It reads the training copies listed for the set: selfies, crops, captions and the learned weights.'}
+    - {from: eraser, to: vault, label: delete each, detail: 'Each copy goes, older versions too.'}
+    - {from: eraser, to: likeness, label: drop faces, detail: 'The customer''s reference leaves the likeness index.'}
+    - {from: vault, to: keys, label: end one key, detail: 'The training key is destroyed after {{key_wait_days}}, so the selfies are unreadable in every backup {{training_gone_days}} after delivery.'}
+    - {from: eraser, to: vault, label: 'gone?', detail: 'It checks each copy by another path, as for a deletion.'}
+    - {from: eraser, to: orders, label: done, reply: true, reveal: stays, detail: 'Once every row is verified, it reports back.'}
+    - {from: orders, to: store, label: the date, reveal: stays, detail: 'The app states the date by which the selfies are unreadable everywhere.'}
+    - {from: vault, label: headshots stay, reveal: stays, detail: 'The delivered headshots stay under the headshot key, which lives on, until the customer deletes them.'}
+
+- id: set-cost
+  form: chart
+  title: GPU time in one set, by part
+  reveal:
+  - {id: parts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Learning the customer's face, value: '{{train_s}}', tone: accent}
+      - {label: Drawing and checking the pictures, value: '{{gen_s}}'}
+      - {label: Enlarging the headshots, value: '{{upscale_set_s}}', tone: muted}
+
+- id: tables
+  form: network
+  title: What the service keeps
+  caption: 'Customers, their photos, sets and candidate pictures, with example rows'
+  reveal:
+  - {id: keeps, role: answer, label: 'customers, photos and sets'}
+  - {id: vault, role: answer, label: where their copies and keys are}
+  - {id: scores, role: answer, label: how each picture scored}
+  - {id: fence, role: answer, label: what stops old jobs and when data goes}
+  network:
+    style: tables
+    nodes:
+    - id: customer-table
+      label: customers
+      note: One row per customer. Everything they own hangs from it.
+      compartments:
+      - title: columns
+        lines:
+        - {text: customer_id, sub: text, badge: pk, note: Made at sign-up}
+        - {text: state, sub: text, note: 'active, deleting or deleted'}
+        - {text: training_key, sub: text, note: 'Their data key for selfies, crops and the adapter', reveal: vault}
+        - {text: headshot_key, sub: text, note: 'Their data key for delivered headshots', reveal: vault}
+        - {text: epoch, sub: int, note: 'Raised on deletion, which voids old job tokens', reveal: fence}
+      - title: example rows
+        columns: [customer_id, state]
+        lines:
+        - cells: ['{{given.customer_ids[0]}}', active]
+        - cells: ['{{given.customer_ids[1]}}', deleting]
+    - id: photo-table
+      label: photos
+      note: One row per uploaded selfie. The crop itself is in the vault.
+      compartments:
+      - title: columns
+        lines:
+        - {text: photo_id, sub: text, badge: pk, note: Given at upload}
+        - {text: customer_id, sub: text, badge: fk, ref: customers.customer_id, note: Whose it is}
+        - {text: verdict, sub: text, note: 'kept, or refused with a reason'}
+        - {text: crop_key, sub: text, note: 'Where the face crop is in the vault, if kept', reveal: vault}
+      - title: example rows
+        columns: [photo_id, customer_id, verdict]
+        lines:
+        - cells: ['{{given.photo_ids[0]}}', '{{given.customer_ids[0]}}', kept]
+        - cells: ['{{given.photo_ids[1]}}', '{{given.customer_ids[0]}}', 'refused, two faces']
+        - cells: ['{{given.photo_ids[2]}}', '{{given.customer_ids[1]}}', kept]
+    - id: set-table
+      label: sets
+      note: One row per set ordered.
+      compartments:
+      - title: columns
+        lines:
+        - {text: set_id, sub: text, badge: pk, note: Given when the order is placed}
+        - {text: customer_id, sub: text, badge: fk, ref: customers.customer_id, note: The only customer it may use}
+        - {text: order_key, sub: text, badge: unique, note: 'A retried order finds this row'}
+        - {text: state, sub: text, note: 'training, making, ready, cancelled or failed'}
+        - {text: adapter_key, sub: text, note: 'Where the adapter is in the vault, set once', reveal: vault}
+        - {text: expires_at, sub: time, note: When the selfies and the adapter are removed, reveal: fence}
+      - title: example rows
+        columns: [set_id, customer_id, state]
+        lines:
+        - cells: ['{{given.set_ids[0]}}', '{{given.customer_ids[0]}}', ready]
+        - cells: ['{{given.set_ids[1]}}', '{{given.customer_ids[1]}}', cancelled]
+    - id: candidate-table
+      label: candidates
+      note: 'One row per picture made, passed or not.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: set_id, sub: text, badge: pk, ref: sets.set_id, note: The set it belongs to}
+        - {text: seed, sub: int, badge: pk, note: 'With the style, makes the picture again'}
+        - {text: style, sub: text, note: One of the fixed styles}
+        - {text: self_sim, sub: float, note: 'Likeness to the customer''s selfies', reveal: scores}
+        - {text: other_sim, sub: float, note: Likeness to the nearest other customer, reveal: scores}
+        - {text: verdict, sub: text, note: 'kept, or dropped with a reason', reveal: scores}
+      - title: example rows
+        columns: [set_id, style]
+        lines:
+        - cells: ['{{given.set_ids[0]}}', grey backdrop]
+        - cells: ['{{given.set_ids[0]}}', outdoor]
+
+- id: intake
+  form: row
+  title: Six selfies one customer uploads
+  reveal:
+  - {id: uploads, role: example, label: the photos as uploaded}
+  - {id: verdicts, role: answer, label: what the checks say}
+  row:
+    strips:
+    - label: Close-up by a window
+      cells:
+      - {text: kept, sub: one sharp face, tone: good, reveal: verdicts}
+    - label: Group photo with friends
+      cells:
+      - {text: refused, sub: more than one face, tone: bad, reveal: verdicts}
+    - label: Sunglasses on a beach
+      cells:
+      - {text: refused, sub: eyes hidden, tone: bad, reveal: verdicts}
+    - label: Same pose three times in a row
+      cells:
+      - {text: one kept, sub: the others near copies, reveal: verdicts}
+    - label: 'A sister''s selfie, sent by mistake'
+      cells:
+      - {text: refused, sub: not the person in the live capture, tone: bad, reveal: verdicts}
+    - label: Dim light at night
+      cells:
+      - {text: refused, sub: too blurry, tone: bad, reveal: verdicts}
+
+- id: timeline
+  form: chart
+  title: One set in the busiest hour, against its promise
+  reveal:
+  - {id: steps, role: answer}
+  chart:
+    x: {kind: number, label: 's after the order is paid'}
+    bands:
+    - id: promise
+      label: The promise
+      spans:
+      - {start: '{{given.zero}}', end: '{{set_target_s}}', label: ready by now}
+    - id: one-set
+      label: One set
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{queue_wait_s}}', label: waits for a GPU}
+      - {start: '{{queue_wait_s}}', end: '{{train_end_s}}', label: training, tone: accent}
+      - {start: '{{train_end_s}}', end: '{{set_wall_s}}', label: making}
+
+- id: verdicts
+  form: row
+  title: Five candidates for one customer
+  reveal:
+  - {id: pictures, role: example, label: what each picture shows}
+  - {id: scored, role: answer, label: scores and verdicts}
+  row:
+    strips:
+    - label: 'A: grey backdrop, smiling'
+      cells:
+      - {text: '{{given.self_sims[0]}} and {{given.other_sims[0]}}', sub: 'like their selfies, nearest other customer', reveal: scored}
+      - {text: kept, tone: good, reveal: scored}
+    - label: 'B: looks like a cousin'
+      cells:
+      - {text: '{{given.self_sims[1]}} and {{given.other_sims[1]}}', sub: 'like their selfies, nearest other customer', reveal: scored}
+      - {text: 'dropped, not them', sub: 'under {{self_threshold}}', tone: bad, reveal: scored}
+    - label: 'C: a selfie on a new background'
+      cells:
+      - {text: '{{given.copy_sims[2]}}', sub: like one selfie, reveal: scored}
+      - {text: 'dropped, a copy', sub: 'over {{given.copy_line}}', tone: bad, reveal: scored}
+    - label: 'D: a face nobody recognises'
+      cells:
+      - {text: '{{given.self_sims[3]}} and {{given.other_sims[3]}}', sub: 'like their selfies, nearest other customer', reveal: scored}
+      - {text: 'dropped, counted', sub: closer to someone else, tone: bad, reveal: scored}
+    - label: 'E: a hand on the chin'
+      cells:
+      - {text: '{{given.self_sims[4]}}', sub: like their selfies, reveal: scored}
+      - {text: 'dropped, six fingers', sub: artifact check, tone: bad, reveal: scored}
+
+- id: leak-paths
+  form: row
+  title: Five ways a face could reach someone else
+  reveal:
+  - {id: paths, role: example, label: where it could happen}
+  - {id: rules, role: answer, label: what closes each}
+  row:
+    strips:
+    - label: Two customers in one GPU batch
+      cells:
+      - {text: one customer a batch, sub: a set fills its own, tone: good, reveal: rules}
+    - label: Extra weights merged into the shared ones
+      cells:
+      - {text: kept apart and freed, sub: base weights checked, tone: good, reveal: rules}
+    - label: Training the next base model
+      cells:
+      - {text: consented data only, sub: no grant to the vault, tone: good, reveal: rules}
+    - label: One customer's weights fetched by the wrong job
+      cells:
+      - {text: token names the owner, sub: vault refuses others, tone: good, reveal: rules}
+    - label: A log line or a support screen
+      cells:
+      - {text: ids only, sub: no photos or faces, tone: good, reveal: rules}
+
+- id: manifest
+  form: network
+  title: What is listed for one customer
+  caption: 'Every copy written for a customer, and what is kept once they are gone, with example rows'
+  reveal:
+  - {id: copies, role: answer, label: every copy and where it is}
+  - {id: after, role: answer, label: what is left afterwards}
+  network:
+    style: tables
+    nodes:
+    - id: manifest-table
+      label: manifest
+      note: 'Kept by the vault. One row per copy, written before the copy itself, until every row is verified gone.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: customer_id, sub: text, badge: pk, note: Whose copy it is}
+        - {text: copy_id, sub: text, badge: pk, note: 'An object key, an index entry, a log stream or a link'}
+        - {text: place, sub: text, note: 'vault, face index, logs, CDN or backups'}
+        - {text: written_at, sub: time, note: When it was registered}
+        - {text: state, sub: text, note: 'live, deleted or verified'}
+        - {text: verified_at, sub: time, note: When a check found it gone}
+      - title: example rows
+        columns: [copy_id, place, state, verified_at]
+        lines:
+        - cells: ['crops/{{given.photo_ids[2]}}', vault, verified, '{{given.verified_at[0]}}']
+        - cells: ['candidates/{{given.set_ids[1]}}', vault, verified, '{{given.verified_at[1]}}']
+        - cells: [selfie faces, face index, deleted, '']
+    - id: tombstone-table
+      label: tombstones
+      note: 'What is left of a removed customer. No name, no photo, no face.'
+      reveal: after
+      compartments:
+      - title: columns
+        lines:
+        - {text: hashed_id, sub: text, badge: pk, note: 'A one-way hash of the customer id'}
+        - {text: deleted_on, sub: date, note: When every row was verified gone}
+        - {text: key_destroyed, sub: date, note: 'When their keys were destroyed, so backups are unreadable'}
+      - title: example rows
+        columns: [hashed_id, deleted_on]
+        lines:
+        - cells: ['{{given.hashed_ids[0]}}', '{{given.deleted_on[0]}}']
+        - cells: ['{{given.hashed_ids[1]}}', '{{given.deleted_on[1]}}']
+
+- id: erase-timeline
+  form: chart
+  title: How long each copy can outlive a request
+  reveal:
+  - {id: copies, role: answer}
+  chart:
+    x: {kind: number, label: 'days after the customer asks'}
+    bands:
+    - id: live
+      label: Live copies
+      spans:
+      - {start: '{{given.zero}}', end: '{{erase_days}}', label: deleted and checked}
+    - id: stored
+      label: Backups
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{key_gone_days}}', label: readable, tone: accent}
+      - {start: '{{key_gone_days}}', end: '{{backup_days}}', label: 'kept, unreadable', tone: muted}

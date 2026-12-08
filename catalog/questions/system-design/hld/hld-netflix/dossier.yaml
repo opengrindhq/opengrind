@@ -1,0 +1,223 @@
+schema: 1
+scale:
+  - About {{subscribers}} pay, and in the evening about {{peak_share}} of them stream, which is {{peak_streams}} at once.
+  - At {{avg_mbps}} each that is {{peak_egress_gbps}} sent to viewers by edge servers, which takes about {{edge_servers}} of them, each kept at {{edge_util}} of its limit.
+  - The edge answers {{edge_hit}} of requests and the regional caches {{shield_hit}} of what is left, so {{origin_gbps}} reaches the video store.
+  - A title is {{title_bytes}} in every rendition, so the library is {{library_bytes}}, spread over {{objects}} in all, each segment {{segment_s}} of picture.
+  - Segment requests run at {{seg_rps}} against {{start_rps}} plays started, so there are {{seg_over_start}} as many.
+  - Progress reports every {{heartbeat_s}} make {{heartbeat_qps}}, so the session store needs {{write_nodes}}, each kept at {{write_util}} of its limit.
+  - Progress is kept for {{progress_rows}} in all, {{progress_total}}, so storage is not the problem.
+  - Encoding takes {{core_hours_asset}} for each title and titles are added at {{new_assets_day}}, which needs a fleet of {{encode_cores}} at {{encode_util}} use.
+clarifications:
+  - question: How many people watch at once, and how big is the library?
+    answer: About {{subscribers}} pay, and in the evening about {{peak_share}} of them are streaming. The library holds about {{asset_count}} movies and episodes, an hour each on average.
+  - question: Which devices, and how fast are their links?
+    answer: TVs, phones and laptops. A home link runs from {{slow_mbps}} to {{link_mbps}} and up, and the top picture needs {{top_mbps}}.
+    figures: [slow-link:case]
+  - question: How fast must a play start?
+    answer: The picture should appear within about a second on a typical link.
+    figures: [first-segment:case]
+  - question: How exact must progress be?
+    answer: Exact for each profile, across devices. Losing about {{heartbeat_s}} of progress in a crash is fine. Going backwards, or jumping to another device's old spot, is not.
+  - question: Is there a limit on screens?
+    answer: A plan allows {{max_screens}} at once, and the limit must hold even when a device dies without saying so.
+  - question: How are viewing rights decided?
+    answer: Plan, country and the title's window of dates, checked at the moment of play. Segments are encrypted, and keys come from a license server.
+  - question: How often do new titles arrive?
+    answer: About {{new_assets_day}}, from studios as finished master files.
+    figures: [encode-times:asset]
+  - question: What should a viewer see while a new title is still being prepared?
+    answer: Nothing of it. A title shows up only when all of it is ready.
+  - question: Do we serve many countries?
+    answer: Yes, viewers are everywhere, so say what must be near them and what can stay central.
+  - question: What is left out?
+    answer: Recommendations and search ranking, billing, uploads by members, live events, downloads for offline viewing, and ads.
+approaches:
+  - id: one-quality-from-core
+    name: One file for each title, streamed from our servers
+    idea: Every device streams a single quality of the title straight from our own servers, and we add servers as viewers grow.
+    keyInsight: It plays on one screen, but the evening peak sends {{peak_egress_gbps}}, and no core can send that. One quality also stalls slow links and blurs fast ones.
+    commonMistakes:
+      - Serving video from the core instead of from caches near viewers
+      - One quality for all devices
+  - id: renditions-and-caches
+    name: Many qualities, caches near viewers, rights at every step
+    idea: Prepare several qualities, serve them from caches near viewers, and check rights each time a segment is asked for.
+    keyInsight: Delivery is now right, but the rights check sees {{seg_rps}} while plays begin at only {{start_rps}}, so checking each segment is the wrong place to spend it.
+    commonMistakes:
+      - A rights check on every segment
+  - id: parallel-prepare-adaptive-leased
+    name: Pieces encoded in parallel, device-picked quality, one check at play, screens that free themselves
+    idea: Cut each title in pieces that encode in parallel across the set of qualities and join on shared segment edges. Serve from edges backed by a regional cache. The player picks the quality from its speed and buffer. Rights are checked once at play, with a token and a key checked again. Screens are rows that lapse unless renewed, and a save is accepted only from a play that is not older than the stored one.
+    keyInsight: Each part answers one number. Parallel pieces answer the encoding hours, caches answer the egress, the buffer answers a slow link, one check answers the request gap, and rows that lapse answer a crashed device.
+    strong: true
+    commonMistakes:
+      - A screen counter that is lowered only by a clean stop
+      - Progress written by whichever device speaks last
+wrongApproaches:
+  - id: serve-from-core
+    idea: Stream every segment from our own servers and scale them up.
+    whyWrong: At the peak {{peak_egress_gbps}} leave the network for viewers. Core servers cannot send that and it would cost far more than servers near viewers.
+    counterexample: Everyone settles down to watch at the same hour in the evening.
+    probe: At the evening peak, how many bits a second leave your network, and what does one server of yours send?
+    figures: [load]
+  - id: one-quality
+    idea: Keep one file of each title at one quality.
+    whyWrong: A link below that rate stalls, and a fast link gets a picture worse than it could carry.
+    counterexample: One viewer on a slow link and one on a fast link press play on the same title.
+    probe: A viewer's link drops to well under what the picture needs, in the middle of a film. What do they see?
+    figures: [slow-link]
+  - id: encode-on-one-machine
+    idea: Encode each title on a single machine, one quality after another.
+    whyWrong: One title is many hours of one core, and a failure near the end throws the work away.
+    counterexample: The machine is restarted late in the job.
+    probe: How long does one title take on one machine, and what does a failure near the end cost?
+    figures: [encode-times]
+  - id: rights-per-segment
+    idea: Check the viewer's rights before sending every segment.
+    whyWrong: Segment requests outnumber plays started by hundreds to one, so the rights service would carry the whole video load.
+    counterexample: The rights service is slow for a moment at the evening peak.
+    probe: How many requests a second would your rights service see at the peak, compared with plays started?
+    figures: [rights-load]
+  - id: screen-counter
+    idea: Keep a number for each account, raised when a play starts and lowered when it stops.
+    whyWrong: A device that dies never lowers it, so the account is locked out of its own screens.
+    counterexample: A phone runs out of battery in the middle of a play.
+    probe: A phone loses power during a play. When does the account get that screen back?
+    figures: [crash]
+  - id: last-write-wins
+    idea: Save progress from whichever device spoke last, by its own clock.
+    whyWrong: A paused device or a wrong clock can overwrite a newer spot, so progress jumps backwards or to another device's old place.
+    counterexample: A TV sends a late save just after a phone started the same title.
+    probe: A TV and a phone are on one profile and a save from the TV arrives after the phone has started. Which spot does the profile keep?
+    figures: [two-devices]
+hints:
+  - level: 1
+    text: Which number in your estimates says where the load is?
+    when: They are drawing boxes without having worked out the egress.
+  - level: 2
+    text: A viewer's link changes in the middle of a play. Who is best placed to react, and how fast?
+    when: They have the server choose the quality, or one quality only.
+  - level: 3
+    text: How many requests does the rights check see if it runs for each segment, compared with plays started?
+    when: They check rights on every request.
+  - level: 4
+    text: What happens to the screen count if a device never says goodbye?
+    when: They count screens with a number that goes up and down.
+  - level: 5
+    text: Two devices write to one profile. What tells you which write is the real one, other than a clock?
+    when: They save progress by timestamp.
+deepDives:
+  - question: A title is hours of encoding work and must play on every screen. How do you prepare it?
+    goodAnswer: Makes the set of qualities and cuts every one at the same segment edges so a player can switch anywhere. Compares one worker, one task for each rendition, and cutting a title in pieces. Cuts at keyframes every {{chunk_s}}, so {{chunks}} pieces across {{ladder_renditions}} make {{tasks}} of about {{task_s}} each instead of {{serial_s}} in one go, with each piece a whole number of segments. Reruns a failed task alone and records which run the join used. Checks every rendition's segment boundaries before publishing and writes the ready mark last. Sizes the fleet at {{encode_cores}} with {{encode_util}} use so tasks run together and a busy day has room. Re-encodes an old library by popularity, behind new releases.
+    push: A popular series arrives while the fleet is busy re-encoding old titles with a better codec. What runs first, and what do viewers of the series see in the first hours?
+    figures: [pipeline, encode-times]
+  - question: Bandwidth drops in the middle of a play while millions watch at once. What keeps the picture going?
+    goodAnswer: Serves segments from edges near viewers backed by a regional cache, so only {{origin_gbps}} reaches the video store, and guards the edge hit rate because a further point of misses adds {{edge_miss_gbps}}. Pushes new popular titles to edges early and merges concurrent misses. Lets the device pick the rung from measured speed and buffer. Starts low so the first segment of {{first_segment_mb}} arrives in {{first_fetch_s}}, keeps a buffer of {{buffer_s}}, steps down at once and up one rung at a time. Knows that on a link of {{slow_mbps}} the top rung empties the buffer in {{segments_to_stall}}, so waiting for an empty buffer stalls.
+    push: A viewer on a train enters a tunnel and has no link for about forty seconds, then comes out the other side. Walk me through the player's buffer and its rung from the moment it enters.
+    figures: [abr, slow-link, first-segment, load, launch]
+  - question: How do you check rights, limit screens and keep progress exact without a lookup on every segment?
+    goodAnswer: Shows segments outnumber plays started by {{seg_over_start}}, so checks rights once at play, hands out a short-lived token that edges verify by signature, and has a license server check again before it gives a key good for {{license_s}}, since a device cannot be trusted. Admits that rights ending mid-play work a little longer. Keeps screens as rows with an expiry that each report moves on, kept for {{lease_s}} so a screen that frees itself survives one lost report and a crash costs at most that wait. Gives each play an id that grows, taken in the same single-partition transaction as the screen, and accepts a save only from a newer play, or the same play with a higher report number, so clocks never decide and a retried old report cannot move the spot back. Partitions by account, with {{write_nodes}} taking {{heartbeat_qps}}. A crash loses at most {{heartbeat_s}} of progress.
+    push: A device is switched off at the wall, and a few minutes later the owner starts a fifth screen while four are shown in use. What happens, and what does the owner see?
+    figures: [rights-load, crash, two-devices, schema:screens, schema:progress, cancel]
+followUps:
+  - question: A region's session store fails during the evening peak. What happens to plays under way?
+    goodAnswer: Pictures keep playing, since segments, tokens and keys do not need the store. Reports fail for a few seconds during a failover and progress may be a report behind. New plays in that region fail to open a screen until a replica takes over.
+  - question: A viewer's plan is cancelled during a play. When does it stop?
+    goodAnswer: Reports check the plan against the playback service's own copy, refreshed every {{heartbeat_s}}, so within that time a report gets no fresh token, and the old token runs out within {{lease_s}} and segment requests are then refused. A key already held lasts until it expires, so only buffered picture remains. The gap is accepted to avoid a check on every segment.
+  - question: A better codec arrives. What do you do about the library?
+    goodAnswer: Re-encode by popularity, popular titles first, with the same tasks at low priority behind new releases, adding cores for the job. The old renditions keep playing until the new ones are complete and checked.
+  - question: What breaks first as load grows?
+    goodAnswer: The edge hit rate on a launch night, the session store as plays grow, the encoding queue in a busy week, a region's license server, and old players. For each says how it would be seen and what to do.
+  - question: How would you add downloads for offline viewing?
+    goodAnswer: Hand out a key that expires, tied to the device, and count a download as a screen for a limited time. Rights are checked when the key is given and again whenever the device reconnects.
+rubric:
+  - dimension: requirements
+    strong: Asks about scale, devices and link speeds, how fast a play must start, how exact progress must be, the screen limit and how rights work, and states what is left out.
+    weak: Starts drawing a player and a server without asking how many watch or what a stall costs.
+  - dimension: estimation
+    strong: Works out streams at the peak, the bits a second sent to viewers, the edge fleet with headroom, what reaches the video store, the segment to play ratio and the progress write rate, and uses them to decide.
+    weak: Works out storage only, or never turns the numbers into a decision.
+  - dimension: architecture
+    strong: Separates preparing a title from playing it, serves from edges backed by a regional cache, keeps rights, keys, screens and progress in services that never carry video, and walks a play through every part.
+    weak: One media server behind a load balancer, or boxes named from memory with no reason for any.
+  - dimension: deepDive
+    strong: Cuts encoding into parallel pieces on shared edges, lets the device pick quality from speed and buffer, checks rights once with a token and a key, and keeps screens and progress right through crashes and two devices.
+    weak: Says use a CDN and stops, or cannot say what happens when a link drops or a device dies.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a delay before a crashed screen frees, rights that end a little late, and storage spent on many renditions, and names what breaks first.
+    weak: Presents choices as simply right, and cannot say what they would watch.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - bitrate ladder
+  - chunked encoding
+  - lease
+  - session number
+  - origin shield
+  - content key
+safeWords:
+  - {for: bitrate ladder, say: the set of qualities}
+  - {for: chunked encoding, say: cutting a title in pieces}
+  - {for: lease, say: a screen that frees itself}
+  - {for: session number, say: which play is newest}
+  - {for: origin shield, say: a cache in front of the store}
+  - {for: content key, say: what unlocks the video}
+interviewerNotes: >-
+  Most candidates draw a media server and a CDN and say the CDN does the rest. The round is about three moments. The preparation of a title, where the hours of work and the shared segment edges matter. A link that changes mid-play, where the buffer arithmetic matters. And the account, where rights, screens and progress must hold on devices that die. Ask for the egress numbers before the design, and see whether they use the gap between segments and plays started to place the rights check. Do not let the round turn into a codec lesson or a payment design. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with one server sending one file to one viewer, then ask how many bits that is at the evening peak. The answer, far beyond any core, puts the video in caches near viewers, and one more question follows each time. Who prepares the video so every screen has a fit, and how without hours of work. Who picks the quality when a link changes, which only the player can see. Who checks rights, once, since segments outnumber plays by hundreds. And how screens and progress stay right when a device dies or two devices disagree, which a row that expires and a play that is newer settle without any clock.
+  prerequisites:
+    - What a cache hit and a miss are
+    - That a connection's speed changes while a file downloads
+    - What a key-value store is, and what partitioning does
+    - That a device can lose power without telling anyone
+  analogies:
+    - A fleet of buses on one route. The route stays the same, and each rider picks the seat that fits, and a rider who does not tap on again is dropped from the count at the next stop.
+    - A library with branches. Most requests are answered by the branch next door, a few go to the regional store, and almost none to the main warehouse.
+  lesson:
+    - ask: One viewer presses play. What does each part do with it, and what can come back?
+      goal: Follows the play from the device to the playback service, which checks plan, country and the title's window once in the rights store, and names the answers, a start with what the device needs, or a refusal.
+      figures: [diagram:start]
+    - ask: What does the rights store keep, and what is a play checking?
+      goal: Keeps each title, where it may play with its window of dates and each account's plan, apart from the video itself.
+      figures: [diagram:data, schema:catalog]
+    - ask: Millions are watching in the evening. How many bits a second is that, and where do they come from?
+      goal: Works out streams and the bits a second sent to viewers, puts caches near viewers with a regional tier behind them so little reaches the video store, sizes the edge fleet with headroom, and sets the progress writes aside as their own problem.
+      figures: [diagram:delivery, load, rates]
+    - ask: A link slows in the middle of a play. What should the player do, and how does a play start fast?
+      goal: Starts on a low rung so the first segment arrives quickly, then drops at once to a rung under the measured speed when the buffer falls, and climbs one rung at a time, because only the player sees its own link and buffer.
+      figures: [diagram:delivery, first-segment, abr, slow-link]
+    - ask: A new series launches at nine tonight. What does the edge see?
+      goal: Pushes the early segments to the edges before nine, lower qualities first, and has the regional cache merge requests for one segment, so the video store sees one read, not thousands.
+      figures: [diagram:delivery, launch]
+    - ask: Two devices play on one profile. How do you keep each profile's place exact?
+      goal: Gives each play an id that grows, taken with the screen in one transaction, and saves only from a newer play or a later report of the same play, so neither a wrong clock nor a retried old report moves the spot back.
+      figures: [diagram:sessions, two-devices, schema:progress]
+    - ask: A phone dies in the middle of a play. How does the account get its screen back with no goodbye?
+      goal: Keeps a screen only while reports keep arriving, by an expiry set on the store's own clock, and says one lost report does not free a live one, while taking a screen counts and adds in one partition so two starts at once can't both see room.
+      figures: [diagram:screens, schema:screens, crash]
+    - ask: Should rights be checked for every segment?
+      goal: Compares segment requests with plays started, checks once at play, and relies on a short-lived token the edge checks by signature and a key the license server gives only after checking again.
+      figures: [diagram:keys, rights-load]
+    - ask: A plan is cancelled halfway through a film. When does the picture stop?
+      goal: Says the next report finds the plan gone and gets no fresh token, the old token runs out and the edge refuses, and only what is buffered plays, a gap accepted to avoid a check on every segment.
+      figures: [diagram:keys, cancel]
+    - ask: How does a title become ready for all these screens in time?
+      goal: Cuts a title in pieces, encodes pieces and qualities in parallel, checks the edges line up, and writes the ready mark last, so nothing is offered before all of it exists.
+      figures: [diagram:prepare, pipeline, encode-times, schema:renditions]
+    - ask: Walk one play, one report and one new title through every part.
+      goal: Walks all three flows hop by hop, saying where rights are checked and what a refused save does.
+      figures: [diagram:sessions, play, stay, prepare]
+    - ask: What breaks first as load grows, and what happens when a part goes down?
+      goal: Names the edge hit rate, the session store, the encoding queue and a region's license server, with a signal and a response for each, and says what a viewer sees when an edge server, a store partition or a license server fails.
+      figures: [diagram:delivery, outages]
+  practiceVariants:
+    - change: Add live events.
+      teaches: Preparation has no time to spare, so pieces are cut as the picture arrives, and caches cannot be filled ahead.
+    - change: Allow downloads for offline viewing.
+      teaches: Rights must travel with the device, so keys expire and a download counts as a screen for a limited time.
+    - change: Serve a region with very weak links.
+      teaches: Which renditions to add at the bottom, and how a lower start rung changes the first segment.

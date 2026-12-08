@@ -1,0 +1,247 @@
+schema: 1
+scale:
+  - "About {{payments_per_day}} a day, which is {{payment_qps}} on average and {{peak_payment_qps}} at peak."
+  - "Sale days peak at {{peak_factor}} times the average."
+  - "A call to the card processor takes about {{psp_seconds}}, so about {{in_flight}} are open at once at peak."
+  - "About {{timeout_pct}} of calls end with no answer, which is {{timeouts_per_day}}."
+  - "Each payment writes {{entries_per_payment}} to the ledger, which is {{ledger_write_qps}} at peak. One ledger node sustains {{node_writes_per_s}}; kept to {{target_util}} of that, {{ledger_shards}} are enough."
+  - "Records are kept {{retention_years}}. At {{entry_bytes}} an entry, the ledger comes to {{ledger_storage}} over that time, about {{shard_storage}} a shard, and {{ledger_disk}} with {{ledger_copies}} of each."
+clarifications:
+  - question: How many payments?
+    answer: About {{payments_per_day}} a day, with peaks of {{peak_factor}} times the average on sale days.
+  - question: How long can a customer wait for a result?
+    answer: A few seconds. After that we show pending, and tell them when it settles.
+  - question: How many card processors?
+    answer: One now, and the design should not rule out a second.
+  - question: Do refunds matter?
+    answer: Yes, full and partial, and they go through the same record.
+    figures: [entries:cases]
+  - question: How long are records kept?
+    answer: "{{retention_years}}, for audit."
+  - question: Do we store card numbers?
+    answer: No. The processor gives us a token for a saved payment method, and raw card numbers must never touch our systems.
+  - question: What does the processor let us do?
+    answer: Charge a saved token, refund, and ask about a past charge. It also calls us back with signed events when a payment settles, fails or is disputed.
+  - question: Is a repeated charge safe at the processor?
+    answer: Only if you send the same key with the repeat, and only for about a day; after that it forgets the key. Within that time it returns the first answer and charges nothing new.
+  - question: Does the processor give us its own record of what happened?
+    answer: Yes, a file every day of everything it settled.
+    figures: [recon:lines]
+  - question: How fast and reliable is the processor?
+    answer: A call takes about {{psp_seconds}} on average. Sometimes it is slow, sometimes it times out, and now and then it is down for a while.
+  - question: Do we handle fraud, currency conversion or tax?
+    answer: No. Leave them out, and assume one currency per payment.
+  - question: Do we pay the sellers?
+    answer: Report what each seller is owed. Sending the money to their banks is out of scope.
+  - question: Who decides that an order ships?
+    answer: The order service, which another team runs. Tell it when an order is paid, and it does the rest.
+approaches:
+  - id: call-in-request
+    name: Charge inside the request
+    idea: The API takes the payment, calls the processor while the customer waits, then updates a payment row and the seller's balance.
+    keyInsight: It works when nothing fails. A timeout, a crash just after the charge, or a double tap each leave the money wrong. The volume, {{peak_payment_qps}} at peak, shows that the hard part here is failure, not scale.
+    commonMistakes:
+      - Holding a database transaction open across the processor call
+      - Updating a balance column in place
+  - id: keys-and-states
+    name: Safe retries and honest states, still in the request
+    idea: The client sends a key, and the payment and the key are saved together before the processor is called with our payment id as its key. A timeout leaves the payment unknown until someone asks.
+    keyInsight: Repeats become harmless and nothing is guessed. But checkout still waits on the processor, so a slow processor stalls checkout, and money is still a balance that gets overwritten.
+    commonMistakes:
+      - Treating a timeout as success or as failure
+      - Retrying a charge without a key
+  - id: outbox-ledger-recon
+    name: Record first, charge in the background, balanced entries, daily matching
+    idea: The API saves the payment, the idempotency key and an outbox row in one transaction, and answers pending. A relay publishes the row, and a worker charges with our payment id as the processor's key, writes balanced, append-only ledger entries in one transaction, and moves the payment forward only. Webhooks are checked, deduplicated and only move a payment forward. A daily reconciliation job matches our records against the processor's settlement file.
+    keyInsight: Every step may crash and run again, so each one is safe to repeat. Nothing is ever guessed, money is only moved and never edited, and two independent records catch whatever slipped through.
+    strong: true
+    commonMistakes:
+      - Trusting webhooks to arrive once and in order
+      - Deleting or editing ledger rows to fix a mistake
+      - Storing card numbers instead of tokens
+wrongApproaches:
+  - id: retry-no-key
+    idea: Retry a charge that timed out, with nothing to tell the processor it is the same payment.
+    whyWrong: The first call may have charged the card and only the answer was lost. The retry charges it again.
+    counterexample: The processor charges the card, and the answer is lost on its way back to us.
+    probe: Your call to the processor times out and you retry. What if the first call went through?
+    figures: [crash]
+  - id: transaction-across-call
+    idea: Open a database transaction, call the processor, and commit when it answers.
+    whyWrong: A slow processor holds locks for seconds, with {{in_flight}} open at peak. And if the server dies after the charge but before the commit, the record rolls back while the card stays charged.
+    counterexample: The processor approves, and the server crashes before the commit.
+    probe: The processor says yes and your server dies before the commit. What does your database say about that payment?
+  - id: timeout-guess
+    idea: Treat a timeout as a failure so the customer can try again, or as a success so the sale isn't lost.
+    whyWrong: Nobody knows yet what happened. Record a failure when the charge went through, and the customer may pay twice. Record a success when it failed, and goods ship that nobody paid for.
+    counterexample: A charge times out but in fact succeeded, and the customer pays again.
+    probe: The call times out. Was the card charged, and what do you write down?
+    figures: [states]
+  - id: balance-in-place
+    idea: Keep a balance column for each account, and update it with each payment.
+    whyWrong: History is lost, two updates can overwrite each other, and the platform's fee account becomes one row that every payment waits on.
+    counterexample: Two payments update the fee account at the same moment, and one of the updates is lost.
+    probe: Every payment touches the platform's fee account. What happens to that row on a sale day, and how would you find a mistake made last month?
+    figures: [entries]
+  - id: edit-to-fix
+    idea: Fix a wrong record by editing or deleting the row.
+    whyWrong: The trail is gone. Nobody can show later what happened or why, which is exactly what an audit asks.
+    counterexample: An auditor asks, years later, why a seller's balance changed on one particular day.
+    probe: You find a payment that was recorded wrong last week. How do you fix it so that an auditor can still see what happened?
+    figures: [entries]
+  - id: trust-callbacks
+    idea: Apply each processor callback as it arrives, in the order it arrives.
+    whyWrong: Callbacks can come twice, late or out of order. A delayed earlier event can overwrite a later, final one.
+    counterexample: The settled event arrives, and then a delayed earlier event for the same payment.
+    probe: Two callbacks for the same payment arrive in the wrong order. What status does the payment end with?
+    figures: [webhook]
+hints:
+  - level: 1
+    text: Do your numbers make volume the hard part here? If not, what is?
+    when: They spend their time scaling something the numbers say is small.
+  - level: 2
+    text: Pick any arrow in your design and imagine the call fails halfway. What does the money look like?
+    when: They have a happy path and no story for failure.
+  - level: 3
+    text: The customer taps pay twice. How could the second request know it is the first one again?
+    when: A repeat creates a second payment or a second charge.
+  - level: 4
+    text: The processor didn't answer. Do you know whether the card was charged?
+    when: They record a timeout as a success or a failure.
+  - level: 5
+    text: Does checkout need to wait for the card network at all?
+    when: They call the processor inside the request, or inside a database transaction.
+  - level: 6
+    text: If you could never change a row once written, how would you record a refund?
+    when: They keep balances and overwrite them.
+deepDives:
+  - question: How do you make sure a customer is never charged twice, whoever retries?
+    goodAnswer: Protects both doors. The client's key is stored in the same transaction as the payment, under a unique constraint, so two copies arriving at once make one payment and the second returns the first's result. The same key with a different body is refused, using a stored hash of the request. Our payment id is the processor's key, so a worker that crashed just after the processor said yes repeats the call and gets the same approval, and nothing new is charged. With {{timeouts_per_day}}, retries are routine, so they must be safe by construction. Keys are kept far longer than any client retries, and a new payment is refused for an order that already has one succeeded or unknown for the full amount. Because the processor forgets keys after about a day, a worker with an old command asks about the payment id before it charges.
+    push: The processor was down for two days, and now the queue holds charge commands from before the outage. A worker picks up the oldest. What does it send, and why?
+    figures: [double-tap, crash]
+  - question: The call to the processor times out. What do you record, and what does the customer see?
+    goodAnswer: Neither success nor failure. Unknown is a real state. A worker asks the processor about that key with backoff, and the callback may settle it first; only a definite answer moves the payment on, and a payment only moves forward, through one conditional update that succeeds only from an earlier state, so a worker and a callback landing at once can't both win. The customer sees pending, with a promise to confirm, and the order is held, never shipped, until the status is known. After a bounded time the case goes to reconciliation and, if needed, a person. If many calls time out together, pause new charges to that processor and work through the backlog.
+    push: Your question to the processor times out too, and no callback comes. Where is that payment a day later, and what has the customer been told?
+    figures: [states]
+  - question: What happens to checkout when the processor is slow, or down for a while?
+    goodAnswer: Checkout never calls it. The API saves the payment, the key and an outbox row in one transaction and answers pending, so nothing outside is on the customer's path. A relay publishes the row as a command, and a worker calls the processor and retries as needed. The queue absorbs an outage, and a crash can't forget a payment, because the row was committed before anyone was called. Workers are paced to the processor's limits on a sale day. The relay marks a row sent only after the queue has it, so a crash can publish it twice, and the worker acknowledges a command only after its last step, so a crash repeats it; the processor's key, the ledger's unique transaction id and the forward-only status make every repeat harmless.
+    push: The API's server dies just after the save commits, before anything is published. How does the card still get charged, and only once?
+    figures: [diagram:background, accept, charge]
+  - question: How do you record money so it can be trusted years later?
+    goodAnswer: Double entry, append only. Each transaction's entries add up to zero and are written together in one database transaction. A mistake or a refund is new reversing entries, never an edit. Amounts are whole numbers of the smallest unit, never floats. There are no balance rows, so the fee account isn't a hot row; balances are sums from a periodic snapshot per account plus the entries since. A check refuses an unbalanced transaction before commit, and a nightly job proves every transaction balances. A transaction id made from the payment id and the movement is unique, so a retried posting is refused. {{ledger_write_qps}} needs only {{ledger_shards}}, split by transaction id so a transaction's entries commit on one shard; split by account, entries would cross shards and the fee account would put every payment on one shard. A balance read adds up the shards.
+    push: The ledger now runs on several nodes. One payment's {{entries_per_payment}} go to different accounts. Where does each entry live, and what does reading the fee account's balance cost?
+    figures: [entries, schema:ledger]
+  - question: A month from now, how do you know the money in your records is right?
+    goodAnswer: A daily job matches our records against the processor's settlement file by the processor's reference and the amount, with a lighter run during the day. A payment only in their file is often a lost callback, and a correction is posted. Amounts that differ go to a person. Known patterns repair themselves by posting corrections, and the rest go to people. A late or incomplete file is reported as a gap, not as mismatches, and the job runs again when it arrives. When the job and a worker act on one payment at once, both go through the same conditional status update and the same ledger transaction id, so the second changes nothing.
+    push: Yesterday's file lists a payment as settled that we still have as unknown, and a worker is asking the processor about it right now. Walk me through what each of them writes.
+    figures: [recon]
+followUps:
+  - question: A week later you find we showed a payment as failed, but the customer was charged. What do you do?
+    goodAnswer: Post a correcting transaction and never edit the old one. Refund or complete the order, tell the customer, and add a rule or a test for the cause, which is often a lost callback.
+    figures: [recon]
+  - question: A chargeback arrives months after the payment. What happens?
+    goodAnswer: It comes in as a new event and posts reversing entries. The original payment and its entries are left as they were.
+    figures: [entries]
+  - question: How would you add a second processor?
+    goodAnswer: Route each payment to one processor and record which, with its reference. Each processor gets our payment id as its key. Fail over only payments that were never sent, never one whose status is unknown, which could be charged twice. Reconcile each processor against its own file.
+    figures: [states]
+  - question: How would sellers be paid out?
+    goodAnswer: The ledger already says what each seller is owed. A scheduled job moves it to a payout with balanced entries, calls the bank side with its own key, treats an unclear answer as unknown, and reconciles that too.
+  - question: Where would fraud screening go?
+    goodAnswer: Before the charge, as a step the worker runs, with its own states that only move forward. A payment it holds is never charged until it is released.
+  - question: What breaks first on a sale day?
+    goodAnswer: The command queue and the processor's rate limits, seen as queue age rising and rate-limit errors; pace the workers and let the queue absorb the peak. Hot ledger accounts if balances are kept in rows, seen as lock waits on a few accounts. The unknown state when many calls time out together, seen as the age of the oldest unknown payment climbing.
+rubric:
+  - dimension: requirements
+    strong: Asks about volume, how long a customer can wait, refunds, the processor, and how long records are kept. Pins down the promises, never twice, never lost, auditable and no card data, and states what is left out.
+    weak: Treats it as a problem of scale, or never asks what should happen when something fails.
+  - dimension: estimation
+    strong: Works out payments and ledger writes per second, sees they are small, says so and moves on. Notices that the calls open at once make retries routine. Sketches a pay call that carries a client key, a refund call, and the callback endpoint, with amounts in minor units.
+    weak: Spends the time on sharding a ledger that a few ordinary nodes carry, or uses floats for money. No API, or one with no way to make a repeat safe.
+  - dimension: architecture
+    strong: Saves the payment before calling anyone, and charges in the background so checkout stays up when the processor is slow. A ledger apart from the payment's status, a receiver for callbacks, and a matching job. Can walk one payment through every part, including what the customer sees.
+    weak: Calls the processor inside the request or the transaction, or has no path for the processor's callbacks.
+  - dimension: deepDive
+    strong: Makes retries safe with keys at both ends, treats a timeout as unknown, records money with balanced entries that are never edited, and matches against the processor's records. Says what happens if a crash lands between any two steps, without being pushed.
+    weak: Treats a timeout as a success or a failure, updates balances in place, or never mentions refunds, disputes or matching records.
+  - dimension: tradeoffs
+    strong: Names the costs, such as pending states that some customers dislike, more work to read a balance, and latency from storing first. Says what breaks first, such as a pile of unknown payments, and what they would watch, such as the age of the oldest one.
+    weak: Presents the design as simply safe, and can't say what it costs or what they would watch.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and walks a failure through the board step by step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - idempotency key
+  - double entry
+  - outbox
+  - append only
+  - reconciliation
+safeWords:
+  - for: idempotency key
+    say: a way to tell a repeat from a new request
+  - for: double entry
+    say: how the money is written down
+  - for: outbox
+    say: what the API leaves for the background
+  - for: append only
+    say: how a row is changed later
+  - for: reconciliation
+    say: checking our records later
+interviewerNotes: >-
+  This question is about failure, not scale, and the numbers show it early. A candidate who spends long on sharding has missed the point, so ask what their own numbers say about volume. Most of the marks come from walking a crash or a timeout through each step: pick an arrow on their board and ask what happens if it fails right there. Two moments separate candidates, a crash just after the processor said yes and a call that times out with no answer. If they treat a timeout as a failure, ask whether the card might have been charged. Check that money is never a number they overwrite. Leave time for matching records with the processor; strong candidates raise it themselves. Numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with the happy path: take the payment, charge the card, mark it paid. Then go arrow by arrow and ask what happens if it fails right there. The customer taps twice, so every request carries a key and a repeat returns the first answer. The server dies just after the card was charged, so we write down that a charge is owed before calling anyone, and give the processor our payment id as its key, which makes asking again safe. The call times out and we truly don't know, so we say so, with a state of its own, and ask. Last, how money is written: never as a balance we overwrite, but as entries that move it and always add up to zero, checked every day against the processor's own record. Each piece answers one failure.
+  prerequisites:
+    - What a database transaction guarantees, and that it can't include a call to another company
+    - Why a client retries after a timeout, and why it can't know what happened
+    - What a unique constraint does when two inserts collide
+    - Why money is stored as whole numbers of the smallest unit and never as floats
+  analogies:
+    - A cheque book's stubs. You fill in the stub before handing over the cheque, so whatever happens to the cheque, you know one is out there.
+    - A shop's till roll. A wrong sale isn't rubbed out; it is cancelled by a new line, and the roll still adds up.
+    - Checking a bank statement against your own notes at the end of the month. Neither alone catches everything, but where they differ is exactly where to look.
+  lesson:
+    - ask: A customer taps pay at checkout. What does each part do with it, and what must never go wrong?
+      goal: Follows the payment part by part, from checkout to the API to the store, and names the promises, never charged twice, never lost, records an auditor can trust and no card numbers in our systems.
+      figures: [diagram:start]
+    - ask: What does the store keep for each payment?
+      goal: Keeps the order, an amount in whole minor units and never a float, and a status that only moves forward, and says the record of money moving is kept apart from the status.
+      figures: [diagram:data]
+    - ask: Payments are few, but a call to the processor takes seconds and some never answer. Should checkout wait for it, and what if the server dies mid-call?
+      goal: Works out both rates and says one ordinary database carries them, so failure is the hard part. Saves the payment and the charge still owed in one transaction before calling anyone, answers pending, and charges from a worker in the background, so a crash can't forget a payment and a slow processor never stalls checkout.
+      figures: [diagram:background, load, accept]
+    - ask: The customer taps pay twice. How does the second request know it is the first one again?
+      goal: Has the client send a key and stores it in the same transaction as the payment under a unique constraint, so two copies arriving at once make one payment and the second returns the first's result, and refuses the same key on a different request.
+      figures: [diagram:keys, double-tap, schema:keys]
+    - ask: The worker dies just after the processor says yes. What happens when the command comes again?
+      goal: Gives the processor our payment id as its key, so the repeated call gets the same approval and charges nothing new.
+      figures: [diagram:background, crash]
+    - ask: The processor is down for two days. What happens to checkout, and to the charges waiting?
+      goal: Says checkout keeps answering pending because nothing on its path calls the processor, the charges wait on the queue, and because the processor forgets keys after about a day, a worker asks about an old payment before it charges, so it is charged once.
+      figures: [diagram:background, outage]
+    - ask: The processor calls you back, sometimes late, twice or out of order. How do you take that in?
+      goal: Checks the signature, drops event ids already seen, and applies a status only if it moves the payment forward, storing the event id and the status in one transaction so a crash undoes both and the resend is not dropped.
+      figures: [diagram:callbacks, webhook]
+    - ask: The call to the processor times out. Was the card charged, and what do you write down?
+      goal: Records unknown, asks the processor with the same key and waits for its callback, holds the order, and lets only a definite answer move the payment on. Both answers go through one update that only succeeds from an earlier state, so the second changes nothing.
+      figures: [diagram:data, states, timeout, schema:payments]
+    - ask: How do you write money down so it can still be trusted years later?
+      goal: Writes entries that move money between accounts and sum to zero, records a refund or a fix as new entries, keeps no balance row to overwrite, and splits the ledger by transaction so one transaction's entries commit together.
+      figures: [diagram:ledger, entries, schema:ledger]
+    - ask: Walk one charge through every part, from the queue to the ledger. What if any step runs twice?
+      goal: Walks the charge hop by hop and says why each repeat is harmless, since the processor's key returns the first answer, the ledger refuses a second posting of one transaction id, the status only moves forward and the order service ignores a payment it has already heard of.
+      figures: [diagram:background, charge]
+    - ask: A month from now, how do you know your records match what really happened?
+      goal: Matches each day against the processor's settlement file, and says what each kind of difference means and who deals with it, and that a late file is a gap, not a list of mismatches.
+      figures: [diagram:matching, recon]
+    - ask: What breaks first on a sale day, and how would you see it coming?
+      goal: Names the queue and the processor's rate limits, hot ledger accounts and a pile of unknown payments, with the number to watch for each.
+      figures: [diagram:background]
+  practiceVariants:
+    - change: A second card processor is added.
+      teaches: Routing and failover without ever retrying an unknown payment on a different processor, and matching records with each processor separately.
+    - change: Sellers are paid out to their banks every day.
+      teaches: A payout is another outside call with the same failures, so it needs a key, an unknown state, balanced entries and its own matching.
+    - change: Customers can pay in several currencies.
+      teaches: Exchange-rate entries in the ledger, and why each transaction must still balance in each currency.

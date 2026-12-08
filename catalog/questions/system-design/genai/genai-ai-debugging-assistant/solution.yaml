@@ -1,0 +1,357 @@
+schema: 1
+estimation:
+  assumptions:
+    - id: log_lines_day
+      label: Log lines all services write in a day
+      value: 50000000000
+      unit: lines/day
+    - id: tokens_per_line
+      label: Tokens one log line takes in a prompt
+      value: 100
+      unit: tokens
+    - id: window_hours
+      label: 'Time searched: from a while before the alert began to now'
+      value: 0.5
+      unit: h
+    - id: scope_share
+      label: Share of all lines written by the services near the symptom in the call graph
+      value: 0.02
+    - id: error_share
+      label: 'Share of those lines at warning or error level, or carrying an error signature'
+      value: 0.03
+    - id: anomalous_templates
+      label: Line shapes kept for the model, the newest and fastest-rising
+      value: 25
+      unit: shapes
+    - id: exemplars
+      label: Example lines kept for each line shape
+      value: 4
+      unit: lines
+    - id: trace_code_tokens
+      label: 'Tokens of three traces, the code around the logging lines and recent diffs'
+      value: 7000
+      unit: tokens
+    - id: instruction_tokens
+      label: 'Tokens of instructions, the answer''s format and the list of checks'
+      value: 3000
+      unit: tokens
+    - id: context_window
+      label: Longest prompt the model takes
+      value: 128000
+      unit: tokens
+    - id: miner_rate
+      label: Lines the shape-finding workers sort per second, eight cores together
+      value: 1600000
+      unit: lines/s
+    - id: investigations_day
+      label: Investigations engineers start in a day
+      value: 600
+      unit: investigations/day
+    - id: later_calls
+      label: 'Model calls after the first in an investigation: two check rounds, two questions'
+      value: 4
+      unit: calls
+    - id: first_out_tokens
+      label: Tokens the first call writes, all hypotheses with their steps and checks
+      value: 1200
+      unit: tokens
+    - id: later_out_tokens
+      label: Tokens a later call writes
+      value: 600
+      unit: tokens
+    - id: later_fresh_tokens
+      label: 'New input in a later call: check results and the engineer''s question'
+      value: 3000
+      unit: tokens
+    - id: price_in
+      label: Price of fresh input tokens on the hosted model
+      value: 3
+      unit: dollars/M tokens
+    - id: price_cached
+      label: Price of input tokens read from a cached prefix
+      value: 0.3
+      unit: dollars/M tokens
+    - id: price_out
+      label: Price of output tokens
+      value: 15
+      unit: dollars/M tokens
+    - id: million
+      label: Tokens in a million, the unit prices are quoted in
+      value: 1000000
+      unit: tokens
+    - id: prefill_tps
+      label: Prompt tokens the hosted model reads per second, one request
+      value: 4000
+      unit: tokens/s
+    - id: decode_tps
+      label: Tokens the hosted model writes per second, one request
+      value: 60
+      unit: tokens/s
+    - id: narrow_s
+      label: 'Time to narrow and redact: log queries, line shapes, traces, code, deploys'
+      value: 6
+      unit: s
+    - id: check_timeout_s
+      label: Longest a read-only check may run before it is called inconclusive
+      value: 10
+      unit: s
+    - id: first_budget_s
+      label: Longest wait from the question to the first hypothesis on screen
+      value: 30
+      unit: s
+    - id: agent_search_s
+      label: 'Search time of a model picking its own queries: twelve rounds of 6 s each'
+      value: 72
+      unit: s
+    - id: hypotheses
+      label: Hypotheses in one answer
+      value: 3
+      unit: hypotheses
+    - id: checks_round
+      label: 'Checks run in one round: three for each of the three hypotheses'
+      value: 9
+      unit: checks
+    - id: self_host_cost_day
+      label: 'Serving a large model ourselves for a day: two copies on eight GPUs each'
+      value: 960
+      unit: dollars/day
+    - id: canary_pairs
+      label: Distinct fake values, each counted once per log format it appears in
+      value: 400
+      unit: pairs
+    - id: burst_investigations
+      label: Investigations with different scopes started in the first minute of an outage
+      value: 10
+      unit: investigations
+    - id: eval_cases
+      label: Closed incidents with a known cause in the past-incident test set
+      value: 200
+      unit: cases
+  formulas:
+    - id: window_lines
+      label: Lines all services write in the window
+      formula: 'log_lines_day * window_hours * HOUR / DAY'
+      unit: lines
+    - id: scope_lines
+      label: Lines the services near the symptom write in the window
+      formula: 'window_lines * scope_share'
+      unit: lines
+    - id: error_lines
+      label: Those lines at warning or error level, or with an error signature
+      formula: 'scope_lines * error_share'
+      unit: lines
+    - id: error_tokens
+      label: Tokens those lines would take in a prompt
+      formula: 'error_lines * tokens_per_line'
+      unit: tokens
+    - id: error_windows
+      label: Longest prompts those tokens would fill
+      formula: 'error_tokens / context_window'
+      unit: prompts
+    - id: dump_cost
+      label: Price of reading those lines once, if they fitted
+      formula: 'error_tokens * price_in / million'
+      unit: dollars/call
+    - id: embed_tokens_day
+      label: Tokens an embedding model would read a day to embed every line
+      formula: 'log_lines_day * tokens_per_line'
+      unit: tokens/day
+    - id: cluster_s
+      label: Time to match the window's error lines to line shapes
+      formula: 'error_lines / miner_rate'
+      unit: s
+    - id: scope_cluster_s
+      label: Time to sort every line of the nearby services in the window, all levels
+      formula: 'scope_lines / miner_rate'
+      unit: s
+    - id: burst_mine_s
+      label: 'Pool time if each of the first minute''s investigations mined three windows'
+      formula: 'burst_investigations * 3 * cluster_s'
+      unit: s
+    - id: burst_mine_cached_s
+      label: 'Pool time for them when earlier counts are kept and only the window is matched'
+      formula: 'burst_investigations * cluster_s'
+      unit: s
+    - id: pack_lines
+      label: Example lines the model sees
+      formula: 'anomalous_templates * exemplars'
+      unit: lines
+    - id: log_pack_tokens
+      label: Tokens of those example lines
+      formula: 'pack_lines * tokens_per_line'
+      unit: tokens
+    - id: prompt_tokens
+      label: Tokens in the first call's prompt
+      formula: 'instruction_tokens + log_pack_tokens + trace_code_tokens'
+      unit: tokens
+    - id: first_call_cost
+      label: Cost of the first call, instructions read from the cache
+      formula: '(instruction_tokens * price_cached + (prompt_tokens - instruction_tokens) * price_in + first_out_tokens * price_out) / million'
+      unit: dollars/call
+    - id: later_call_cost
+      label: 'Cost of a later call, the first call''s prompt and answer read from the cache'
+      formula: '((prompt_tokens + first_out_tokens) * price_cached + later_fresh_tokens * price_in + later_out_tokens * price_out) / million'
+      unit: dollars/call
+    - id: later_call_cold_cost
+      label: Cost of a later call after the cache has dropped the prefix
+      formula: '((prompt_tokens + first_out_tokens + later_fresh_tokens) * price_in + later_out_tokens * price_out) / million'
+      unit: dollars/call
+      aside: true
+    - id: investigation_cost
+      label: Model cost of one investigation, every later call inside the cache's lifetime
+      formula: 'first_call_cost + later_calls * later_call_cost'
+      unit: dollars/investigation
+    - id: worst_investigation_cost
+      label: 'Model cost of one investigation when both questions come after the cache expired'
+      formula: 'first_call_cost + (later_calls - 2) * later_call_cost + 2 * later_call_cold_cost'
+      unit: dollars/investigation
+    - id: cache_saving
+      label: What reading the repeated prompt from the cache saves an investigation
+      formula: 'later_calls * (prompt_tokens + first_out_tokens) * (price_in - price_cached) / million'
+      unit: dollars/investigation
+    - id: model_cost_day
+      label: Model cost of every investigation in a day
+      formula: 'investigations_day * investigation_cost'
+      unit: dollars/day
+    - id: self_host_ratio
+      label: Serving the model ourselves against the hosted bill
+      formula: 'self_host_cost_day / model_cost_day'
+      unit: x
+    - id: round_tokens
+      label: Input each later round adds for the rounds after it
+      formula: 'later_fresh_tokens + later_out_tokens'
+      unit: tokens
+    - id: prefill_s
+      label: Time the model takes to read the first prompt
+      formula: 'prompt_tokens / prefill_tps'
+      unit: s
+    - id: first_hyp_tokens
+      label: Tokens written for one hypothesis
+      formula: 'first_out_tokens / hypotheses'
+      unit: tokens
+    - id: first_hyp_s
+      label: Question to the first hypothesis on screen
+      formula: 'narrow_s + prefill_s + first_hyp_tokens / decode_tps'
+      unit: s
+    - id: all_hyp_s
+      label: Question to every hypothesis on screen
+      formula: 'narrow_s + prefill_s + first_out_tokens / decode_tps'
+      unit: s
+    - id: rerank_s
+      label: Time for the model to read a round's results and write its explanation
+      formula: 'later_fresh_tokens / prefill_tps + later_out_tokens / decode_tps'
+      unit: s
+    - id: ranked_s
+      label: 'Question to a ranking checked once, ranked by code from the verdicts'
+      formula: 'all_hyp_s + check_timeout_s'
+      unit: s
+    - id: second_ranked_s
+      label: Question to a ranking after a second round of checks
+      formula: 'ranked_s + rerank_s + check_timeout_s'
+      unit: s
+      aside: true
+    - id: agent_first_s
+      label: Question to the first hypothesis when the model picks each query
+      formula: 'agent_search_s + prefill_s + first_hyp_tokens / decode_tps'
+      unit: s
+    - id: quote_s_per_step
+      label: Time to write one log line out in full inside an answer
+      formula: 'tokens_per_line / decode_tps'
+      unit: s
+    - id: canary_miss_bound
+      label: 'Miss rate per fake value and format a clean month allows, 95% confident'
+      formula: '3 / canary_pairs * 100'
+      unit: '%'
+    - id: eval_bound
+      label: 'Wrong-but-surviving rate a clean test set allows, 95% confident'
+      formula: '3 / eval_cases * 100'
+      unit: '%'
+    - id: read_end_s
+      label: When the first prompt has been read
+      formula: 'narrow_s + prefill_s'
+      unit: s
+      aside: true
+    - id: explained_s
+      label: When the model's explanation of the first ranking is on screen
+      formula: 'ranked_s + rerank_s'
+      unit: s
+      aside: true
+    - id: fit_lines
+      label: Lines the longest prompt would hold
+      formula: 'context_window / tokens_per_line'
+      unit: lines
+      aside: true
+    - id: cold_prefill_s
+      label: Extra time to read the prefix again once the cache has dropped it
+      formula: '(prompt_tokens + first_out_tokens) / prefill_tps'
+      unit: s
+      aside: true
+    - id: worst_cost_day
+      label: Model cost of a day if every investigation's questions came late
+      formula: 'investigations_day * worst_investigation_cost'
+      unit: dollars/day
+      aside: true
+    - id: self_host_worst_ratio
+      label: Serving the model ourselves against that worst day
+      formula: 'self_host_cost_day / worst_cost_day'
+      unit: x
+      aside: true
+    - id: scope_cluster_all_s
+      label: 'Time to sort every level of the nearby services in all three windows'
+      formula: '3 * scope_cluster_s'
+      unit: s
+      aside: true
+    - id: all_error_mine_s
+      label: Time a day to keep every service's line shapes current from its error lines
+      formula: 'log_lines_day * error_share / miner_rate'
+      unit: s/day
+      aside: true
+    - id: burst_checks
+      label: 'Checks the first minute''s investigations would run in one round, controls too'
+      formula: 'burst_investigations * checks_round * 2'
+      unit: checks
+      aside: true
+    - id: agent_read_s
+      label: When it has read what it found
+      formula: 'agent_search_s + prefill_s'
+      unit: s
+      aside: true
+rubric:
+  strong:
+    - Works out the lines in the incident's window, what time, the call graph and error level leave, the tokens that would take against the longest prompt, and the cost and seconds of one investigation
+    - Narrows before any model call by time, nearby services and error signatures, sorts lines into shapes and compares them with an earlier window, and sends about a hundred example lines with their counts
+    - Gives every fetched item an id, has each causal step cite ids, checks the citations in code, and shows an uncited step as a guess
+    - Has each hypothesis say what a check would show if it were true, runs those checks read-only from a fixed list within limits, and ranks by what survived
+    - Swaps customer identifiers for consistent stand-ins before the model, restores them only on an allowed screen, keeps no raw log text in history, and tests for leaks with seeded fakes
+    - Measures on past incidents with known causes, by whether the right cause is in the top three, whether the needed lines reached the model, and how often a wrong cause was shown as confirmed
+  weak:
+    - Sends the latest raw logs, or as many as fit, to the model and asks what went wrong
+    - Never counts lines or tokens in the window, so the narrowing has no reason and the cost no number
+    - Lets the model run its own queries or commands with no list, no limits and write access
+    - Shows a root cause as fact, with a list of sources at the end that no claim is tied to
+    - Masks customer data after the answer, or keeps raw prompts in the history
+    - Has no set of past incidents to score against, so a prompt change is judged by how the answer reads
+commonMistakes:
+  - Pasting the most recent raw lines into the prompt, which shows the last seconds of noise and none of the change that started it
+  - Searching logs for the symptom's words alone, which finds the symptom again and not its cause upstream
+  - Taking the model's story as the cause because it reads well, with no step tied to a line it was given
+  - Giving the model a free query or shell tool during an outage, so it can scan the log store flat out or change something
+  - Masking identifiers by deleting them, so the model can no longer tell that every failing request came from one customer
+  - Keeping the prompts with raw log text in the investigation's history, where everyone who reads it later sees customer data
+vocabulary:
+  - log template
+  - template mining
+  - baseline window
+  - service graph
+  - error signature
+  - evidence pack
+  - citation check
+  - uncited step
+  - falsifiable check
+  - read-only check list
+  - reversible placeholder
+  - redaction vault
+  - canary value
+  - prompt injection
+  - past-incident test set
+  - context budget

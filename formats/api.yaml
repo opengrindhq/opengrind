@@ -1,0 +1,351 @@
+# The write API every client calls; server/ answers exactly these calls. Reads are never here: they are static files.
+openapi: 3.1.0
+info:
+  title: OpenGrind API
+  version: "1"
+  description: >
+    Rules for every client. Send OpenGrind-Client on each call. Ignore response fields you don't know: adding a
+    field isn't a breaking change, and a breaking one goes under /v2/ beside /v1/. Writes go through the outbox, oldest
+    first, and are safe to repeat, so a lost reply duplicates nothing. A write waiting to retry holds back later writes
+    with the same target. After a network error, a 5xx, or an answer that isn't the JSON error object, keep the write
+    and try later. After a 429, keep it and wait for Retry-After. After a 401, keep it, ask the person to sign in, and
+    send it afterwards. After a 426, keep it and show the update screen. After any other 4xx, stop sending that write
+    and show error.message, which is written for a person. Stop never means delete: what a person typed stays until
+    they discard it. Company, question, stage and round kind ids are checked by the job that reads them, not here, so
+    the API needs no copy of the catalog; a write naming an unknown id is left out.
+servers: [{url: "{apiBase}", description: apiBase from the signed latest.json, variables: {apiBase: {default: "https://example.invalid"}}}]
+security: [{session: []}]
+paths:
+  /v1/health:
+    get:
+      operationId: health
+      security: []
+      parameters: [{$ref: "#/components/parameters/client"}]
+      responses:
+        "200": {$ref: "#/components/responses/ok"}
+        default: {$ref: "#/components/responses/error"}
+  /v1/auth/github:
+    post:
+      operationId: signIn
+      summary: >
+        The client runs GitHub's device flow itself with githubClientId from server.json, sends the token here once, and
+        keeps only the session it gets back. There is no client secret. A session is optional: a call that carries a valid
+        one adds this login to that session's account and answers that account's Session. If the login already belongs to
+        a different account, the answer is 409 with error code conflict. Without a session the server finds the account
+        by the login, or creates one.
+      security: [{}, {session: []}]
+      parameters: [{$ref: "#/components/parameters/client"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SignIn"}}}}
+      responses:
+        "200": {description: Signed in, content: {application/json: {schema: {$ref: "#/components/schemas/Session"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/auth/google:
+    post:
+      operationId: signInGoogle
+      summary: >
+        The client signs in with Google itself (googleClientId from server.json) and sends Google's ID token here once.
+        A session is optional: a call that carries a valid one adds this login to that session's account and answers
+        that account's Session. If the login already belongs to a different account, the answer is 409 with error code
+        conflict. Without a session the server finds the account by the login, or creates one. A 503 here can also mean
+        Google sign-in isn't set up on this server.
+      security: [{}, {session: []}]
+      parameters: [{$ref: "#/components/parameters/client"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/GoogleSignIn"}}}}
+      responses:
+        "200": {description: Signed in, content: {application/json: {schema: {$ref: "#/components/schemas/Session"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/me:
+    get:
+      operationId: me
+      parameters: [{$ref: "#/components/parameters/client"}]
+      responses:
+        "200": {description: The account and its own posts, content: {application/json: {schema: {$ref: "#/components/schemas/Me"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/posts:
+    post:
+      operationId: createPost
+      summary: One transaction. The same client_id again finds the post and adds nothing.
+      parameters: [{$ref: "#/components/parameters/client"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Post"}}}}
+      responses:
+        "200": {description: Stored or found, content: {application/json: {schema: {$ref: "#/components/schemas/PostState"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/posts/{id}:
+    delete:
+      operationId: removePost
+      summary: Sets the status. Nothing is ever hard-deleted, so the next publish sees the removal.
+      parameters: [{$ref: "#/components/parameters/client"}, {$ref: "#/components/parameters/id"}]
+      responses:
+        "200": {$ref: "#/components/responses/ok"}
+        default: {$ref: "#/components/responses/error"}
+  /v1/posts/{id}/vote:
+    post:
+      operationId: vote
+      parameters: [{$ref: "#/components/parameters/client"}, {$ref: "#/components/parameters/id"}]
+      responses:
+        "200": {$ref: "#/components/responses/ok"}
+        default: {$ref: "#/components/responses/error"}
+    delete:
+      operationId: unvote
+      parameters: [{$ref: "#/components/parameters/client"}, {$ref: "#/components/parameters/id"}]
+      responses:
+        "200": {$ref: "#/components/responses/ok"}
+        default: {$ref: "#/components/responses/error"}
+  /v1/posts/{id}/flag:
+    post:
+      operationId: flagPost
+      parameters: [{$ref: "#/components/parameters/client"}, {$ref: "#/components/parameters/id"}]
+      requestBody: {content: {application/json: {schema: {$ref: "#/components/schemas/Flag"}}}}
+      responses:
+        "200": {$ref: "#/components/responses/ok"}
+        default: {$ref: "#/components/responses/error"}
+  /v1/match:
+    post:
+      operationId: matchQuestion
+      summary: >
+        Picks which catalog questions a person's rough description of a question means, from a shortlist the client found
+        in its own catalog search. Signed in only. Never goes through the outbox: it's live, and on any error (429 included)
+        the client falls back to its own search and "add it as a new question" without retrying. The same text and
+        shortlist again within 30 days gets the saved answer, with cached true, and counts against no limit. Limits per
+        account (a few a minute, a small number a day) and for everyone together (a daily cap) answer 429 with
+        rate_limited; the daily ones send Retry-After to 00:00 UTC.
+      parameters: [{$ref: "#/components/parameters/client"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/MatchRequest"}}}}
+      responses:
+        "200": {description: The picks, best first; empty when none fits, content: {application/json: {schema: {$ref: "#/components/schemas/MatchResult"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/taps:
+    post:
+      operationId: tap
+      summary: One per person, question, company and month. A repeat answers 200 with added false, so the outbox can retry it.
+      parameters: [{$ref: "#/components/parameters/client"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Tap"}}}}
+      responses:
+        "200": {description: Stored or already there, content: {application/json: {schema: {$ref: "#/components/schemas/TapState"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/question-flags:
+    post:
+      operationId: flagQuestion
+      summary: >
+        Says a statement, test or solution is wrong. The same client_id again adds nothing, and so does a second open
+        flag from one person on one question. This route never answers 404 itself, so a client keeps the flag on a 404.
+      parameters: [{$ref: "#/components/parameters/client"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/QuestionFlag"}}}}
+      responses:
+        "200": {$ref: "#/components/responses/ok"}
+        default: {$ref: "#/components/responses/error"}
+  /v1/recovery-reports:
+    post:
+      operationId: sendReport
+      summary: >
+        The Send report button on the recovery screen. It carries the step, and the version in the header,
+        and nothing else. No sign-in, because the screen opens no database.
+      security: []
+      parameters: [{$ref: "#/components/parameters/client"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RecoveryReport"}}}}
+      responses:
+        "200": {$ref: "#/components/responses/ok"}
+        default: {$ref: "#/components/responses/error"}
+components:
+  securitySchemes:
+    session: {type: http, scheme: bearer, description: "The session from signIn. Clients keep it in the system's secure store."}
+  parameters:
+    client:
+      name: OpenGrind-Client
+      in: header
+      required: true
+      description: "Platform and app version. Used to answer 426 and never stored against a person."
+      schema: {type: string, pattern: '^[a-z]+/[0-9]+\.[0-9]+\.[0-9]+$', examples: [mac/1.0.0]}
+    id: {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+  responses:
+    ok: {description: Done, content: {application/json: {schema: {$ref: "#/components/schemas/Ok"}}}}
+    error:
+      description: "Every failure, with the status codes 400, 401, 403, 404, 409, 426, 429, 503 and 5xx. A 429 and a 503 also send Retry-After (a 503 is the database's daily limit: the write waits until 00:00 UTC)."
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+  schemas:
+    Ok:
+      type: object
+      required: [ok]
+      properties: {ok: {const: true}}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string, enum: [bad_request, unauthorized, forbidden, not_found, conflict, rate_limited, update_required, unavailable, server]}
+            message: {type: string}
+    Slug: {type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 120}
+    Uuid: {type: string, format: uuid}
+    Month: {type: string, pattern: '^[0-9]{4}-[0-9]{2}$'}
+    Band: {type: string, enum: [intern, entry, mid, senior, staff, principal]}
+    Category: {type: string, enum: [dsa, build, system-design, sql, behavioural, fundamentals, debug-review]}
+    SignIn:
+      type: object
+      required: [githubToken]
+      properties: {githubToken: {type: string, minLength: 10}}
+    GoogleSignIn:
+      type: object
+      required: [idToken]
+      properties: {idToken: {type: string, minLength: 20}}
+    Account:
+      type: object
+      required: [since, canPost, logins]
+      properties:
+        since: {type: string, description: "The day this account was created here, YYYY-MM-DD."}
+        canPost: {type: boolean, description: "True unless the account is banned."}
+        reason: {type: [string, "null"], description: "Only for a ban, written for a person."}
+        logins: {type: array, items: {type: string, enum: [github, google]}, description: "The sign-ins this account holds."}
+    Session:
+      type: object
+      required: [session, login, account]
+      properties:
+        session: {type: string}
+        login: {type: string, description: "The GitHub username or the Google email, for the app to show. The server never stores it."}
+        account: {$ref: "#/components/schemas/Account"}
+    PostState:
+      type: object
+      required: [id, client_id, status]
+      properties:
+        id: {type: integer}
+        client_id: {$ref: "#/components/schemas/Uuid"}
+        status: {type: string, enum: [held, live, hidden, removed]}
+        reason: {type: [string, "null"]}
+    Me:
+      allOf: [{$ref: "#/components/schemas/Account"}]
+      type: object
+      required: [posts]
+      properties:
+        posts: {type: array, items: {$ref: "#/components/schemas/PostState"}}
+        flags: {type: array, maxItems: 30, items: {$ref: "#/components/schemas/FlagState"}}
+    Post:
+      type: object
+      required: [client_id, company_id, interviewed_on, rounds]
+      properties:
+        client_id: {$ref: "#/components/schemas/Uuid"}
+        company_id: {$ref: "#/components/schemas/Slug"}
+        family: {$ref: "#/components/schemas/Slug"}
+        band: {$ref: "#/components/schemas/Band"}
+        role_text: {type: string, maxLength: 60, description: "Only when the ladder had no match."}
+        level_text: {type: string, maxLength: 40, description: "Only when the ladder had no match."}
+        location: {type: string, maxLength: 60}
+        interviewed_on: {type: string, pattern: '^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$', description: "A day or a month."}
+        outcome: {type: string, enum: [offer, rejected, waiting, withdrew], description: "Leave out if unsaid."}
+        notes: {type: string, maxLength: 4000}
+        shown_name: {type: string, maxLength: 40, description: "Leave out to post without a name."}
+        rounds: {type: array, minItems: 1, maxItems: 12, items: {$ref: "#/components/schemas/Round"}}
+      example:
+        client_id: 00000000-0000-4000-8000-000000000000
+        company_id: example-company
+        interviewed_on: 2026-10
+        rounds: [{stage: loop, kind: dsa, questions: [{question_id: two-sum}]}]
+    Round:
+      type: object
+      required: [stage, kind]
+      properties:
+        stage: {$ref: "#/components/schemas/Slug"}
+        kind: {$ref: "#/components/schemas/Slug", description: "A round kind id from the taxonomy, including other. The taxonomy gives its category."}
+        minutes: {type: integer, minimum: 5, maximum: 600}
+        notes: {type: string, maxLength: 2000}
+        questions: {type: array, maxItems: 8, items: {$ref: "#/components/schemas/AskedQuestion"}}
+    AskedQuestion:
+      type: object
+      properties:
+        question_id: {$ref: "#/components/schemas/Slug"}
+        request: {$ref: "#/components/schemas/QuestionRequest"}
+        variant: {type: string, maxLength: 120}
+      oneOf: [{required: [question_id]}, {required: [request]}]
+    QuestionRequest:
+      type: object
+      description: A question the catalog doesn't have yet. client_key makes a retry add nothing.
+      required: [client_key, title]
+      properties:
+        client_key: {$ref: "#/components/schemas/Uuid"}
+        title: {type: string, minLength: 3, maxLength: 90}
+        description: {type: string, maxLength: 400}
+        category: {$ref: "#/components/schemas/Category"}
+    Tap:
+      type: object
+      required: [question_id, company_id, month]
+      properties:
+        question_id: {$ref: "#/components/schemas/Slug"}
+        company_id: {$ref: "#/components/schemas/Slug"}
+        month: {$ref: "#/components/schemas/Month"}
+        stage: {$ref: "#/components/schemas/Slug"}
+        family: {$ref: "#/components/schemas/Slug"}
+        band: {$ref: "#/components/schemas/Band"}
+      example: {question_id: two-sum, company_id: example-company, month: 2026-10, stage: loop, band: mid}
+    MatchRequest:
+      type: object
+      required: [text, shortlist]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 300, description: What the person typed.}
+        shortlist:
+          type: array
+          minItems: 1
+          maxItems: 30
+          description: The client's best catalog search results for the text, best first.
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id: {type: string, maxLength: 120}
+              title: {type: string, maxLength: 200}
+              summary: {type: string, maxLength: 200}
+    MatchResult:
+      type: object
+      required: [picks, cached]
+      properties:
+        picks:
+          type: array
+          maxItems: 3
+          description: Only ids from the request's shortlist, best first.
+          items:
+            type: object
+            required: [id, confidence]
+            properties:
+              id: {type: string}
+              confidence: {type: string, enum: [high, medium, low]}
+        cached: {type: boolean}
+    TapState:
+      type: object
+      required: [ok, added]
+      properties: {ok: {const: true}, added: {type: boolean}}
+    Flag:
+      type: object
+      properties: {reason: {type: string, maxLength: 300}}
+    QuestionFlag:
+      type: object
+      required: [client_id, question_id, kind]
+      properties:
+        client_id: {$ref: "#/components/schemas/Uuid"}
+        question_id: {$ref: "#/components/schemas/Slug"}
+        kind:
+          type: string
+          enum: [statement, test, solution, other]
+          description: >
+            What the sheet shows, so every client uses the same words. statement "The statement is wrong or unclear",
+            test "A test looks wrong", solution "The solution is wrong", other "Something else". Offer test only where
+            the question has tests, and solution only where it has a solution.
+        test_id: {$ref: "#/components/schemas/Slug", description: "The first test the last run failed. Only with kind test. A value that isn't a test of the question is ignored."}
+        note:
+          type: string
+          maxLength: 1000
+          description: >
+            Counted in UTF-16 code units. An AI model reads it. It is never published or returned. A flag with neither
+            a note nor a test_id can't be acted on, so a client asks for a note unless it has a test_id.
+    FlagState:
+      type: object
+      required: [client_id, question_id, status, updated_at]
+      properties:
+        client_id: {$ref: "#/components/schemas/Uuid"}
+        question_id: {$ref: "#/components/schemas/Slug"}
+        status: {type: string, description: "open, fixed or declined. Treat a value you don't know as open."}
+        updated_at: {type: string, description: "UTC, as YYYY-MM-DD HH:MM:SS."}
+    RecoveryReport:
+      type: object
+      required: [step]
+      additionalProperties: false
+      properties: {step: {$ref: "#/components/schemas/Slug", maxLength: 40, description: "The launch step the app stopped at."}}

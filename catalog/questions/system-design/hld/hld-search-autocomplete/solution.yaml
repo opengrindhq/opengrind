@@ -1,0 +1,90 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: searches_day, label: Searches a day across every language and region, value: 5000000000, unit: searches/day}
+    - {id: requests_per_search, label: Suggestion requests the page sends while one search is typed, value: 6, unit: requests}
+    - {id: query_chars, label: Characters in an average typed search, value: 22, unit: characters}
+    - {id: peak_ratio, label: Busiest hour's traffic over the day's average, value: 2, unit: x}
+    - {id: browser_share, label: Share of requests the page answers from its own memory, value: 20, unit: '%'}
+    - {id: edge_share, label: Share of the requests reaching an edge that its cache answers, value: 60, unit: '%'}
+    - {id: week_queries, label: Different queries typed in a week, value: 4000000000, unit: queries}
+    - {id: day_queries, label: Different queries typed in a day, value: 1000000000, unit: queries}
+    - {id: kept_queries, label: Different queries kept as suggestions after the rules, value: 100000000, unit: queries}
+    - {id: min_users, label: Different people in the last week who must have typed a query, value: 100, unit: people}
+    - {id: prefixes_per_query, label: New prefixes each kept query adds to the tree, value: 8, unit: prefixes}
+    - {id: top_k, label: Suggestions kept for each prefix, value: 10, unit: suggestions}
+    - {id: prefix_row_bytes, label: 'Bytes for one prefix row: its key, ten small ids and bookkeeping', value: 80, unit: bytes}
+    - {id: query_bytes, label: 'Bytes for one kept query: its text, stable key, score and flags', value: 48, unit: bytes}
+    - {id: node_ram, label: Memory of one serving node, value: 128000000000, unit: bytes}
+    - {id: node_rps, label: Lookups one serving node answers with room to spare, value: 25000, unit: requests/s}
+    - {id: regions, label: Serving regions that each hold the whole table, value: 4, unit: regions}
+    - {id: log_bytes, label: Bytes logged for one search, value: 500, unit: bytes}
+    - {id: agg_row_bytes, label: 'Bytes for one query''s day after counting: text, count and people sketch', value: 64, unit: bytes}
+    - {id: sketch_bytes, label: 'Bytes kept per query seen in the week: score and daily people sketches', value: 40, unit: bytes}
+    - {id: half_life_days, label: Days after which a search counts half as much, value: 2, unit: days}
+    - {id: build_h, label: Hours one full build takes from logs to serving, value: 2, unit: h}
+    - {id: trend_window_s, label: Recent stretch of searches the rising-query job counts, value: 600, unit: s}
+    - {id: trend_step_s, label: How often rising queries and removals reach serving, value: 60, unit: s}
+    - {id: trend_ratio, label: Times its usual rate a query must reach to count as rising, value: 5, unit: x}
+    - {id: edge_ttl_s, label: Longest an edge keeps one prefix's list, value: 300, unit: s}
+    - {id: browser_ttl_s, label: Longest the page keeps one prefix's list, value: 90, unit: s}
+    - {id: edge_rtt_ms, label: Round trip from a person's device to the nearest edge, value: 30, unit: ms}
+    - {id: origin_rtt_ms, label: Round trip from an edge to the nearest serving region, value: 40, unit: ms}
+    - {id: lookup_ms, label: Time serving takes for one lookup with its merge and checks, value: 5, unit: ms}
+    - {id: pause_ms, label: Pause in typing the page waits for before it asks, value: 100, unit: ms}
+    - {id: target_ms, label: Longest from the last key to a list on screen, value: 200, unit: ms}
+  formulas:
+    - {id: requests_day, label: Suggestion requests a day, formula: searches_day * requests_per_search, unit: requests/day}
+    - {id: peak_rps, label: Suggestion requests per second in the busiest hour, formula: requests_day / DAY * peak_ratio, unit: requests/s}
+    - {id: edge_rps, label: Requests per second that leave the page for an edge, formula: peak_rps * (1 - browser_share / 100), unit: requests/s}
+    - {id: origin_rps, label: Requests per second that reach serving, formula: edge_rps * (1 - edge_share / 100), unit: requests/s}
+    - {id: origin_share, label: Share of all requests that reach serving, formula: 100 * (1 - browser_share / 100) * (1 - edge_share / 100), unit: '%'}
+    - {id: pause_saved, label: Share of keystrokes that send no request, formula: 100 * (1 - requests_per_search / query_chars), unit: '%'}
+    - {id: kept_share, label: Share of a week's different queries that become suggestions, formula: 100 * kept_queries / week_queries, unit: '%'}
+    - {id: prefixes, label: Prefixes in the tree, formula: kept_queries * prefixes_per_query, unit: prefixes}
+    - {id: prefix_bytes, label: Memory for every prefix and its list, formula: prefixes * prefix_row_bytes, unit: bytes}
+    - {id: text_bytes, label: Memory for the text of every kept query, formula: kept_queries * query_bytes, unit: bytes}
+    - {id: table_budget, label: 'Memory a node can give one copy of the table (half, for the swap)', formula: node_ram / 2, unit: bytes}
+    - {id: shards, label: Shards the prefixes are split into, formula: ceil(prefix_bytes / (table_budget - text_bytes)), unit: shards}
+    - {id: shard_bytes, label: 'Memory one shard takes: its prefixes and every query''s text', formula: prefix_bytes / shards + text_bytes, unit: bytes}
+    - {id: per_shard, label: Copies of each shard in a region with one spare, formula: ceil(origin_rps / (regions * shards * node_rps)) + 1, unit: nodes}
+    - {id: fleet, label: Serving nodes in all regions, formula: regions * shards * per_shard, unit: nodes}
+    - {id: fleet_no_cache, label: Serving nodes in all regions if every request reached serving, formula: regions * shards * (ceil(peak_rps / (regions * shards * node_rps)) + 1), unit: nodes}
+    - {id: region_capacity, label: Requests per second one region serves with no spare used, formula: shards * (per_shard - 1) * node_rps, unit: requests/s}
+    - {id: region_load_down, label: Requests per second each region takes with one region down, formula: origin_rps / (regions - 1), unit: requests/s}
+    - {id: log_day_bytes, label: Search logs written a day, formula: searches_day * log_bytes, unit: bytes}
+    - {id: day_shuffle_bytes, label: Bytes sent between build machines after each counts its own slice, formula: day_queries * agg_row_bytes, unit: bytes}
+    - {id: log_shrink, label: How much counting before sending shrinks a day of logs, formula: log_day_bytes / day_shuffle_bytes, unit: x}
+    - {id: state_bytes, label: Scores and people sketches for every query seen in the week, formula: week_queries * sketch_bytes, unit: bytes}
+    - {id: week_weight, label: What a search from a week ago counts for, formula: 100 * 0.5 ** (7 / half_life_days), unit: '%'}
+    - {id: base_delay_h, label: Longest a new query waits for the daily build to show it, formula: DAY / HOUR + build_h, unit: h}
+    - {id: peak_searches, label: Searches per second in the busiest hour, formula: searches_day / DAY * peak_ratio, unit: searches/s}
+    - {id: window_searches, label: Searches the rising-query job counts in one stretch, formula: peak_searches * trend_window_s, unit: searches}
+    - {id: trend_delay_s, label: Longest a rising query takes to reach every person, formula: trend_step_s * 2 + edge_ttl_s + browser_ttl_s, unit: s}
+    - {id: removal_s, label: Longest a removed suggestion can still show on some page, formula: trend_step_s + browser_ttl_s, unit: s}
+    - {id: miss_ms, label: Time from a request sent to a list back on an edge miss, formula: edge_rtt_ms + origin_rtt_ms + lookup_ms, unit: ms}
+    - {id: key_to_list_ms, label: Time from the last key to a list on screen on an edge miss, formula: pause_ms + miss_ms, unit: ms}
+    - {id: key_to_hit_ms, label: Time from the last key to a list on screen on an edge hit, formula: pause_ms + edge_rtt_ms, unit: ms}
+    - {id: slack_ms, label: Time left inside the target on an edge miss, formula: target_ms - key_to_list_ms, unit: ms}
+rubric:
+  strong:
+    - Works out how many requests reach each layer, and sizes serving for what is left after the page and the edge
+    - Keeps a ranked list at every prefix, made before anyone types, so a lookup reads one list and sorts nothing
+    - Builds the lists from the logs with a score that fades old searches, and swaps a whole new version in at once
+    - Adds a separate fast path for queries rising now, with its own limits, instead of rebuilding faster
+    - Filters at build time and again at serve time, with a privacy floor on how many people typed a query
+    - Says how long a cached list may live at each layer, and what that costs in freshness and in removals
+  weak:
+    - Searches every stored query that starts with the prefix and sorts them while the person waits
+    - Ranks by all-time counts, so last year's favourites crowd out this week's
+    - Updates the serving tree for every search as it happens
+    - Puts the user's identity in every request, so no list can be cached and shared
+    - Filters only with a word list, or only at build time, so a removal waits a day
+commonMistakes:
+  - Finding every query under a short prefix and sorting at request time
+  - Counting searches for all time, so old favourites never fade
+  - Suggesting a query typed by only a handful of people, or adding up people day by day, which can leak one person's search
+  - Sending a request on every keystroke, even when the person is still typing
+  - Caching with no stated lifetime, so a removed suggestion lingers for hours
+  - Normalizing the text one way at build time and another way when serving
+vocabulary: [prefix tree, top-k, query log, time decay, half-life, snapshot, shard, edge cache, debounce, trending queries, denylist, normalization, k-anonymity, cache lifetime]

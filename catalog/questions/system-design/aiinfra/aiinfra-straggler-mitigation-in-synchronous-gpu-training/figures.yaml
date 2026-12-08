@@ -1,0 +1,494 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  k: 1.5
+  cap: 4
+  score_steps: [88201, 88202, 88203, 88204, 88205]
+  hz1: 0.5
+  hz2: 9
+  hz3: 11.5
+  hz4: 0
+  hz5: -0.5
+  dz1: 3.5
+  dz2: 4.5
+  dz3: 4
+  dz4: 4.5
+  dz5: 4
+  copies: 5
+  c1: 17
+  c2: 17
+  c3: 16
+  c4: 16
+  c5: 14
+  stat_steps: [88204, 88204]
+  stat_ranks: [1342, 1345]
+  stat_mbs: [16, 16]
+  busy_ms: [262, 315]
+  comm_ms: [836, 3]
+  clock_mhz: [1980, 1650]
+  heat_c: [71, 89]
+  log_ids: ['iv-5812', 'iv-5813']
+  log_attempts: [6, 6]
+  log_steps: [88206, 88320]
+  plan_hash: 'p-9c41e0'
+  slow_machine: 'm-0168'
+  slow_copy: 'copy 42'
+  rule_version: 'r-14'
+  machine_ids: ['m-0168', 'm-0931']
+  removals_week: [1, 2]
+  burnin_min: 45
+  week_days: 7
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one step from start to data}
+  - {id: timing, role: answer, label: timing every rank}
+  - {id: balance, role: answer, label: moving work inside a step}
+  - {id: record, role: answer, label: a record of every change}
+  - {id: remove, role: answer, label: taking a machine out}
+  network:
+    style: system
+    nodes:
+    - {id: researcher, label: Researcher, kind: client, layer: 0, note: starts the run}
+    - {id: controller, label: Run controller, kind: service, lane: write, layer: 1, note: starts and restarts it, hover: 'The training platform''s owner of the run: starts, stops and restarts every rank from a checkpoint'}
+    - {id: policy, label: Straggler policy, kind: service, lane: write, layer: 2, note: decides what changes, reveal: balance, hover: 'Sets how many micro-batches each copy runs in a step, and at each checkpoint commit says which machines to swap'}
+    - {id: detector, label: Detector, kind: service, lane: read, layer: 3, note: spots slow workers, reveal: timing, hover: 'Scores every rank against its peers each step and names a cause'}
+    - id: audit
+      label: Change log
+      kind: database
+      layer: 3
+      note: keeps every change
+      reveal: record
+      hover: 'Every plan, swap and hold, written before it takes effect'
+      compartments:
+      - title: each change
+        lines:
+        - {text: 'plan → micro-batches per copy', reveal: record}
+        - {text: attempt and first step, reveal: record}
+        - {text: evidence and rule version, reveal: record}
+        - {text: a machine swapped out, reveal: remove}
+    - {id: workers, label: Workers, kind: worker, lane: write, layer: 4, note: run the training steps, hover: 'Every rank of the job, each timing its own work'}
+    - {id: spares, label: Spares, kind: worker, lane: read, note: 'tested, ready to join', layer: 4, reveal: remove, hover: 'Machines kept warm beside the run, tested at full load before they join'}
+    - id: stats
+      label: Step stats
+      kind: database
+      layer: 5
+      note: every worker's timings
+      reveal: timing
+      hover: 'Each rank''s timings, clock, heat and link counters for every step'
+      compartments:
+      - title: each rank, each step
+        lines:
+        - {text: busy time per micro-batch, reveal: timing}
+        - {text: waits on input and on the sum, reveal: timing}
+        - {text: clock and heat, reveal: timing}
+        - {text: the plan it ran under, reveal: record}
+    - {id: data, label: Data snapshot, kind: storage, layer: 5, note: what the run trains on, hover: 'A pinned, read-only copy of the data, read by micro-batch index'}
+    edges:
+    - {from: researcher, to: controller, label: starts the run}
+    - {from: controller, to: policy, label: asks who should go, reveal: remove}
+    - {from: controller, to: workers, label: starts and stops them}
+    - {from: controller, to: spares, label: brings one in, reveal: remove}
+    - {from: policy, to: detector, label: asks who is slow, reveal: balance}
+    - {from: policy, to: workers, label: says who runs how much, reveal: balance}
+    - {from: policy, to: audit, label: writes each change first, reveal: record}
+    - {from: detector, to: stats, label: reads the timings, reveal: timing}
+    - {from: workers, to: stats, label: send their timings, async: true, reveal: timing}
+    - {from: workers, to: data, label: read their sequences}
+
+- id: step
+  form: sequence
+  title: One step under a plan
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: policy, of: diagram}
+    - {id: audit, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: data, of: diagram}
+    - {id: stats, of: diagram}
+    - {id: detector, of: diagram}
+    messages:
+    - {from: policy, to: audit, label: '{{given.plan_hash}}', detail: 'The policy writes the plan first: its id, the step it starts at, how many micro-batches each copy runs, and the evidence behind it. A plan that is not recorded never takes effect.'}
+    - {from: policy, to: workers, label: 'from {{given.log_steps[0]}}', detail: 'Every rank gets the plan, to start two steps on, so the loaders of copies that take on work can fetch it in time.'}
+    - {from: workers, to: data, label: fetch mine, detail: 'The step''s sequences are fixed by the step number and the data seed. The plan only says which copy runs which of them, so each copy reads its micro-batches by their index in the step.'}
+    - {from: data, to: workers, label: sequences, reply: true, detail: 'The sequences come back, {{step_tokens}} across the whole step, whatever the plan.'}
+    - {from: workers, label: 'run, add up', detail: 'Each copy runs its micro-batches through the pipeline and adds up the gradients of every token''s loss, never their mean. It also counts the tokens that carry a loss.'}
+    - {from: workers, label: add copies, detail: 'The gradient sums are reduced across the {{dp_copies}} in a fixed order, and with them three numbers: the token count, and the lowest and highest plan id any rank used.'}
+    - {from: workers, label: update, detail: 'If every rank used one plan and the count is the step''s, each slice of the gradient is divided by the count and the update is applied. If not, the update is skipped and the step is run again on the equal split.'}
+    - {from: workers, to: stats, label: my timings, async: true, detail: 'Each rank sends its busy time per micro-batch, its wait on the reduce, its wait on input, its clock, its heat and its link counters. Nobody waits for this.'}
+    - {from: detector, to: stats, label: read, detail: 'The detector reads the step''s timings, {{stats_day}} across the job, and scores each rank against the others in its pipeline stage.'}
+    - {from: policy, to: detector, label: speeds, detail: 'The policy asks how slow each suspect is, measured per micro-batch, so moving work off a copy never hides that it is slow.'}
+    - {from: detector, to: policy, label: slowdowns, reply: true, detail: 'It gets each suspect''s slowdown and its cause, and changes the plan only if the slow part is compute or input and the change is large enough to matter.'}
+
+- id: swap
+  form: sequence
+  title: A slow machine is taken out
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: controller, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: detector, of: diagram}
+    - {id: audit, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: spares, of: diagram}
+    messages:
+    - {from: detector, label: suspect, detail: 'One rank''s running score has crossed its threshold and stayed slow for {{persist_s}}. Its clock is low and its heat at the limit, so the cause is the machine''s cooling, not the input or a shared part.'}
+    - {from: controller, to: policy, label: 'who goes?', detail: 'At each checkpoint commit the controller asks the policy which machines to swap. Swapping right after a commit throws away no training.'}
+    - {from: policy, to: detector, label: 'why slow?', detail: 'The policy asks for every suspect''s measured loss of speed, its cause and how long it has lasted.'}
+    - {from: detector, to: policy, label: 'heat, lasting', reply: true, detail: 'The suspect costs the run its measured share of speed, and fleet history says a slowdown that has lasted this long goes on for about {{rem_slow_h}} more.'}
+    - {from: policy, label: 'worth it?', detail: 'A swap costs {{swap_cost}}. The policy swaps only if the slow time expected from now costs more, and it bundles every suspect into one restart.'}
+    - {from: policy, to: audit, label: write swap, detail: 'The decision is recorded before it is answered: the machine, the evidence, the rule''s version and the attempt it ends.'}
+    - {from: policy, to: controller, label: 'swap {{given.slow_machine}}', reply: true, detail: 'It names the machine, or none.'}
+    - {from: controller, to: workers, label: all stop, detail: 'Every rank stops; the platform raises the attempt number, so anything the old attempt still sends is refused.'}
+    - {from: controller, to: spares, label: take over, detail: 'A warm spare that passed its test at full load takes the slow machine''s ranks. The slow machine goes to repair and to its own test.'}
+    - {from: spares, to: controller, label: ready, reply: true, detail: 'The spare has loaded the checkpoint with every other rank. The restart takes about {{restart_s}}.'}
+    - {from: controller, to: workers, label: carry on, detail: 'Training resumes on the equal split, under the new attempt.'}
+    - {from: policy, to: detector, label: not yet, detail: 'The new machine is left unjudged for its first {{persist_s}}, which covers its slower first steps, so it is not taken for a straggler as it joins.'}
+
+- id: empty-pool
+  form: sequence
+  title: No spare is free
+  reveal:
+  - {id: none, role: answer, label: the pool is empty at a commit}
+  - {id: back, role: answer, label: a spare comes back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: controller, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: audit, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: spares, of: diagram}
+    messages:
+    - {from: controller, to: policy, label: 'who goes? none free', detail: 'At a checkpoint commit the controller asks which machines should go, and says no spare is free.'}
+    - {from: policy, to: audit, label: 'write: {{given.slow_machine}} waits', detail: '{{given.slow_machine}} stays in the run, first in line for the next spare. The decision is written first, like every other.'}
+    - {from: policy, to: workers, label: 'keep plan {{given.plan_hash}}', detail: 'Work stays moved off its copy, so a step takes {{rebal_step_s}} and the job loses a share of {{rebal_share}}, not {{lost_wait_share}}.'}
+    - {from: policy, to: controller, label: none, reply: true, detail: 'No machine goes at this commit, and no restart is spent on nothing.'}
+    - {from: spares, to: controller, label: ready, reply: true, reveal: back, detail: 'A repaired machine passes its hot full-load test and joins the pool.'}
+    - {from: controller, to: policy, label: 'who goes?', reveal: back, detail: 'At the next commit the controller asks again.'}
+    - {from: policy, to: audit, label: 'write swap {{given.slow_machine}}', reveal: back, detail: 'The swap is recorded before it is answered.'}
+    - {from: policy, to: controller, label: 'swap {{given.slow_machine}}', reply: true, reveal: back, detail: 'The machine first in line goes.'}
+    - {from: controller, to: spares, label: take its place, reveal: back, detail: 'The spare takes the slow machine''s ranks in one restart, and training goes on under the equal split.'}
+
+- id: step-time
+  form: chart
+  title: Where one step's time goes on two ranks
+  caption: A healthy rank and a slow one in the same step, with one machine of the job a fifth slower
+  reveal:
+  - {id: time, role: answer}
+  chart:
+    x: {kind: number, label: seconds into one step}
+    bands:
+    - id: healthy
+      label: A healthy rank
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{step_s}}', label: its work}
+      - {start: '{{step_s}}', end: '{{slow_step_s}}', label: waiting}
+    - id: slow
+      label: The slow rank
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{slow_step_s}}', label: 'its work, a fifth slower'}
+
+- id: stats
+  form: network
+  title: What the detector and the log keep
+  caption: 'Step timings, the change log and each machine''s record, with example rows'
+  reveal:
+  - {id: timings, role: answer, label: what every rank reports}
+  - {id: changes, role: answer, label: every change to the run}
+  - {id: history, role: answer, label: 'each machine''s record'}
+  network:
+    style: tables
+    nodes:
+    - id: step-stats
+      label: step_stats
+      note: 'One row per rank per step, kept for the whole run.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: step, sub: bigint, badge: pk, note: The step}
+        - {text: rank, sub: int, badge: pk, note: The rank}
+        - {text: mbs, sub: int, note: Micro-batches it ran}
+        - {text: busy_ms, sub: int, note: Busy time per micro-batch}
+        - {text: comm_ms, sub: int, note: Time it waited on the reduce}
+        - {text: data_ms, sub: int, note: Time it waited on input}
+        - {text: clock_mhz, sub: int, note: 'Its device''s clock'}
+        - {text: heat_c, sub: int, note: 'Its device''s heat'}
+        - {text: plan_id, sub: text, note: The plan it actually ran under, reveal: changes}
+        - {text: redo, sub: bool, note: A step redone on the equal split, reveal: changes}
+      - title: example rows
+        columns: [step, rank, mbs, busy_ms, comm_ms, clock_mhz, heat_c]
+        lines:
+        - cells: ['{{given.stat_steps[0]}}', '{{given.stat_ranks[0]}}', '{{given.stat_mbs[0]}}', '{{given.busy_ms[0]}}', '{{given.comm_ms[0]}}', '{{given.clock_mhz[0]}}', '{{given.heat_c[0]}}']
+        - cells: ['{{given.stat_steps[1]}}', '{{given.stat_ranks[1]}}', '{{given.stat_mbs[1]}}', '{{given.busy_ms[1]}}', '{{given.comm_ms[1]}}', '{{given.clock_mhz[1]}}', '{{given.heat_c[1]}}']
+    - id: changes
+      label: interventions
+      note: 'Append only. A change takes effect only after its row is written.'
+      reveal: changes
+      compartments:
+      - title: columns
+        lines:
+        - {text: id, sub: text, badge: pk, note: The change}
+        - {text: run_id, sub: text, note: The run}
+        - {text: attempt, sub: int, note: The attempt it applies to}
+        - {text: from_step, sub: bigint, note: First step it holds for}
+        - {text: kind, sub: text, note: 'plan, swap, hold or clear'}
+        - {text: target, sub: text, note: A copy or a machine}
+        - {text: evidence, sub: text, note: 'Scores, cause, lost share'}
+        - {text: rule, sub: text, note: Version of the rule that chose it}
+      - title: example rows
+        columns: [id, attempt, from_step, kind, target, rule]
+        lines:
+        - cells: ['{{given.log_ids[0]}}', '{{given.log_attempts[0]}}', '{{given.log_steps[0]}}', 'plan {{given.plan_hash}}', '{{given.slow_copy}}', '{{given.rule_version}}']
+        - cells: ['{{given.log_ids[1]}}', '{{given.log_attempts[1]}}', '{{given.log_steps[1]}}', swap, '{{given.slow_machine}}', '{{given.rule_version}}']
+    - id: machine-history
+      label: machines
+      note: 'One row per machine of the fleet, read before a machine may join a run.'
+      reveal: history
+      compartments:
+      - title: columns
+        lines:
+        - {text: machine, sub: text, badge: pk, note: The machine}
+        - {text: state, sub: text, note: 'in a run, spare, testing or repair'}
+        - {text: removals_7d, sub: int, note: Times taken out in the last week}
+        - {text: last_cause, sub: text, note: Why it last left a run}
+      - title: example rows
+        columns: [machine, state, removals_7d, last_cause]
+        lines:
+        - cells: ['{{given.machine_ids[0]}}', testing, '{{given.removals_week[0]}}', heat]
+        - cells: ['{{given.machine_ids[1]}}', repair, '{{given.removals_week[1]}}', heat]
+
+- id: scores
+  form: row
+  title: One rank's scores over five steps, two cases
+  reveal:
+  - {id: cases, role: example, label: two ranks over five steps}
+  - {id: sums, role: answer, label: the running sum of each}
+  data:
+    derive:
+    - {name: hs1, formula: 'max(zero, min(hz1, cap) - k)'}
+    - {name: hs2, formula: 'max(zero, hs1 + min(hz2, cap) - k)'}
+    - {name: hs3, formula: 'max(zero, hs2 + min(hz3, cap) - k)'}
+    - {name: hs4, formula: 'max(zero, hs3 + min(hz4, cap) - k)'}
+    - {name: hs5, formula: 'max(zero, hs4 + min(hz5, cap) - k)'}
+    - {name: ds1, formula: 'max(zero, min(dz1, cap) - k)'}
+    - {name: ds2, formula: 'max(zero, ds1 + min(dz2, cap) - k)'}
+    - {name: ds3, formula: 'max(zero, ds2 + min(dz3, cap) - k)'}
+    - {name: ds4, formula: 'max(zero, ds3 + min(dz4, cap) - k)'}
+    - {name: ds5, formula: 'max(zero, ds4 + min(dz5, cap) - k)'}
+  row:
+    strips:
+    - label: Step
+      cells:
+      - {text: '{{given.score_steps[0]}}'}
+      - {text: '{{given.score_steps[1]}}'}
+      - {text: '{{given.score_steps[2]}}'}
+      - {text: '{{given.score_steps[3]}}'}
+      - {text: '{{given.score_steps[4]}}'}
+    - label: 'A, readings'
+      cells:
+      - {text: '{{given.hz1}}'}
+      - {text: '{{given.hz2}}'}
+      - {text: '{{given.hz3}}'}
+      - {text: '{{given.hz4}}'}
+      - {text: '{{given.hz5}}'}
+    - label: 'B, readings'
+      cells:
+      - {text: '{{given.dz1}}'}
+      - {text: '{{given.dz2}}'}
+      - {text: '{{given.dz3}}'}
+      - {text: '{{given.dz4}}'}
+      - {text: '{{given.dz5}}'}
+    - label: 'A, sum'
+      reveal: sums
+      cells:
+      - {text: '{{given.hs1}}'}
+      - {text: '{{given.hs2}}'}
+      - {text: '{{given.hs3}}'}
+      - {text: '{{given.hs4}}'}
+      - {text: '{{given.hs5}}', tone: good}
+      then: 'Two-step burst, no suspect'
+    - label: 'B, sum'
+      reveal: sums
+      cells:
+      - {text: '{{given.ds1}}'}
+      - {text: '{{given.ds2}}'}
+      - {text: '{{given.ds3}}'}
+      - {text: '{{given.ds4}}'}
+      - {text: '{{given.ds5}}', sub: a suspect, tone: bad}
+      then: A lasting shift
+
+- id: causes
+  form: network
+  title: What made this rank slow?
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: suspect, label: A sum fires, kind: state}
+    - {id: group, label: 'Others behind its part?', kind: decision}
+    - {id: shared, label: Shared part, kind: end, tone: muted}
+    - {id: clock, label: 'Clock low, heat high?', kind: decision}
+    - {id: heat, label: Heat, kind: end, tone: bad}
+    - {id: busy, label: 'Busy time fired?', kind: decision}
+    - {id: device, label: Device fault, kind: end, tone: bad}
+    - {id: input, label: 'Input wait fired?', kind: decision}
+    - {id: stall, label: Input stall, kind: end, tone: accent}
+    - {id: link, label: Slow link, kind: end, tone: bad}
+    edges:
+    - {from: suspect, to: group}
+    - {from: group, to: shared, label: 'yes'}
+    - {from: group, to: clock, label: 'no'}
+    - {from: clock, to: heat, label: 'yes'}
+    - {from: clock, to: busy, label: 'no'}
+    - {from: busy, to: device, label: 'yes'}
+    - {from: busy, to: input, label: 'no'}
+    - {from: input, to: stall, label: 'yes'}
+    - {from: input, to: link, label: 'no, a hop'}
+
+- id: weighting
+  form: row
+  title: Five copies run different numbers of sequences
+  reveal:
+  - {id: plan, role: setup, label: how many sequences each copy ran}
+  - {id: mean, role: answer, label: 'the mean of each copy''s mean'}
+  - {id: sum, role: answer, label: summed and divided by the count}
+  data:
+    derive:
+    - {name: total, formula: 'c1 + c2 + c3 + c4 + c5'}
+    - {name: as_if, formula: total / copies}
+  row:
+    strips:
+    - label: Copies run
+      cells:
+      - {text: '{{given.c1}}', sub: A}
+      - {text: '{{given.c2}}', sub: B}
+      - {text: '{{given.c3}}', sub: C}
+      - {text: '{{given.c4}}', sub: D}
+      - {text: '{{given.c5}}', sub: 'E, slow', tone: bad}
+      then: 'Still {{given.total}} in all'
+    - label: Mean of means
+      reveal: mean
+      cells:
+      - {text: 'as {{given.as_if}}'}
+      - {text: 'as {{given.as_if}}'}
+      - {text: 'as {{given.as_if}}'}
+      - {text: 'as {{given.as_if}}'}
+      - {text: 'as {{given.as_if}}', sub: 'from {{given.c5}}', tone: bad}
+      then: 'E''s count for more'
+    - label: Sum, divide
+      reveal: sum
+      cells:
+      - {text: 'as {{given.c1}}', tone: good}
+      - {text: 'as {{given.c2}}', tone: good}
+      - {text: 'as {{given.c3}}', tone: good}
+      - {text: 'as {{given.c4}}', tone: good}
+      - {text: 'as {{given.c5}}', tone: good}
+      then: Each sequence counts once
+
+- id: step-options
+  form: chart
+  title: 'Seconds of one step, one machine slow'
+  reveal:
+  - {id: waits, role: answer, label: doing nothing}
+  - {id: acts, role: answer, label: acting inside the step}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Nothing slow, value: '{{step_s}}', tone: good}
+      - {label: Every rank waits, value: '{{slow_step_s}}', tone: bad}
+      - {label: Work moved off the slow copy, value: '{{rebal_step_s}}', tone: accent, reveal: acts}
+      - {label: Slow copy cut at a deadline, value: '{{step_s}}', tone: muted, reveal: acts}
+
+- id: checks
+  form: network
+  title: 'Before a step''s update is applied'
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: reduced, label: 'Sums, count, plan ids in', kind: state}
+    - {id: one-plan, label: 'One plan on every rank?', kind: decision}
+    - {id: count, label: 'Count and ids as expected?', kind: decision}
+    - {id: apply, label: 'Divide by the count, update', kind: end, tone: good}
+    - {id: again, label: 'Already redone once?', kind: decision}
+    - {id: redo, label: 'Skip, redo on equal split', kind: end, tone: accent}
+    - {id: halt, label: 'Equal split only, alert', kind: end, tone: bad}
+    edges:
+    - {from: reduced, to: one-plan}
+    - {from: one-plan, to: count, label: 'yes'}
+    - {from: one-plan, to: again, label: 'no'}
+    - {from: count, to: apply, label: 'yes'}
+    - {from: count, to: again, label: 'no'}
+    - {from: again, to: redo, label: 'no'}
+    - {from: again, to: halt, label: 'yes'}
+
+- id: payoff
+  form: chart
+  title: Hours that decide a swap
+  reveal:
+  - {id: hours, role: answer}
+  chart:
+    x: {kind: number, label: hours from now}
+    bands:
+    - id: waiting
+      label: 'Swap pays, all ranks waiting'
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{be_wait_h}}', label: after this}
+    - id: moved
+      label: 'Swap pays, work moved'
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{be_rebal_h}}', label: after this}
+    - id: crash
+      label: A crash restarts the run
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{job_mtbf_h}}', label: on average}
+
+- id: back-and-forth
+  form: row
+  title: One machine that keeps coming back
+  reveal:
+  - {id: loop, role: setup, label: a machine with no rule to stop it}
+  - {id: rules, role: answer, label: what stops it}
+  row:
+    strips:
+    - label: Machine
+      cells:
+      - {text: hot, sub: out}
+      - {text: cools, sub: idle}
+      - {text: test, sub: passes}
+      - {text: back, sub: spare}
+      - {text: hot, sub: out again, tone: bad}
+      then: 'One trip, one restart'
+    - label: Rules
+      reveal: rules
+      cells:
+      - {text: hot test, sub: '{{given.burnin_min}} min', tone: good}
+      - {text: twice out, sub: '{{given.week_days}} days', tone: good}
+      - {text: new, sub: '{{persist_s}}', tone: good}
+      then: Back only once proved hot

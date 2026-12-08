@@ -1,0 +1,83 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_acquires, label: New committed grants at peak, value: 100000, unit: grants/s}
+    - {id: peak_releases, label: Release requests at peak, value: 100000, unit: releases/s}
+    - {id: active_locks, label: Locks held at peak, value: 1000000, unit: locks}
+    - {id: lease_seconds, label: Lease length a client is granted, value: 15, unit: s}
+    - {id: renew_interval, label: Time between successful renewals, value: 5, unit: s}
+    - {id: election_seconds, label: Conservative leader election delay, value: 2, unit: s}
+    - {id: replicas_per_shard, label: Replicas in one lock shard, value: 3, unit: replicas}
+    - {id: shard_commands, label: Mutations one shard leader commits, value: 50000, unit: commands/s}
+    - {id: target_utilization, label: Target shard leader utilization at peak, value: 0.6, unit: ratio}
+    - {id: lock_record_bytes, label: Bytes for one live lock record, value: 256, unit: bytes}
+    - {id: client_margin, label: Time a client stops before its lease end, value: 3, unit: s}
+    - {id: commit_ms, label: Slowest committed mutation latency, value: 12, unit: ms}
+    - {id: request_dedupe_seconds, label: How long a request result remains repeatable, value: 60, unit: s}
+    - {id: request_result_bytes, label: Bytes retained for one request result, value: 128, unit: bytes}
+    - {id: fencing_token_bytes, label: Bytes for one stored fencing token, value: 16, unit: bytes}
+    - {id: snapshot_seconds, label: Time between shard snapshots, value: 60, unit: s}
+    - {id: log_entry_bytes, label: Bytes in one replicated mutation entry, value: 192, unit: bytes}
+    - {id: expiry_qps, label: Silent leases expired at peak, value: 10000, unit: expiries/s}
+    - {id: held_qps, label: Held replies read at the leader at peak, value: 100000, unit: replies/s}
+    - {id: ever_resources, label: Distinct resource keys retained for sizing, value: 100000000, unit: resources}
+    - {id: token_key_bytes, label: Compact resource key hash size, value: 8, unit: bytes}
+    - {id: failover_slack, label: Extra slack after the maximum inherited lease, value: 2, unit: s}
+    - {id: clock_rate_error, label: Maximum relative clock rate error, value: 0.0005, unit: ratio}
+    - {id: request_timeout, label: Timeout for one request attempt, value: 1, unit: s}
+    - {id: retry_count, label: Retries budgeted for one renewal, value: 1, unit: retry}
+    - {id: scheduling_pause, label: Scheduling pause budget, value: 1, unit: s}
+    - {id: stop_budget, label: Time budget to stop protected work, value: 0.5, unit: s}
+    - {id: short_lease, label: Alternative very short lease, value: 5, unit: s}
+  formulas:
+    - {id: renew_qps, label: Renewal requests per second, formula: 'active_locks / renew_interval', unit: renewals/s}
+    - {id: mutation_qps, label: Lock mutations committed per second, formula: 'peak_acquires + peak_releases + renew_qps + expiry_qps', unit: commands/s}
+    - {id: quorum, label: Replicas needed to commit a lock change, formula: 'floor(replicas_per_shard / 2) + 1', unit: replicas}
+    - {id: steady_shard_commands, label: Planned shard leader rate at peak, formula: 'shard_commands * target_utilization', unit: commands/s}
+    - {id: shards, label: Lock shards needed at peak, formula: 'ceil(mutation_qps / steady_shard_commands)', unit: shards}
+    - {id: replica_processes, label: Replica processes for all shards, formula: 'shards * replicas_per_shard', unit: processes}
+    - {id: state_bytes, label: Memory for all live lock records, formula: 'active_locks * lock_record_bytes', unit: bytes}
+    - {id: leader_wait, label: Wait before a new leader grants an old shard's lock, formula: 'lease_seconds + failover_slack', unit: s}
+    - {id: client_work_window, label: Runway from the latest successful request send, formula: 'lease_seconds - client_margin', unit: s}
+    - {id: mutations_per_shard, label: Committed changes per shard at peak, formula: 'mutation_qps / shards', unit: commands/s}
+    - {id: renewals_per_lease, label: Renewal opportunities before the stop point, formula: 'floor(client_work_window / renew_interval)', unit: renewals/lease}
+    - {id: tolerated_replica_losses, label: Replica failures a shard tolerates, formula: 'replicas_per_shard - quorum', unit: replica failure}
+    - {id: fencing_state_bytes, label: Token state for all live protected records, formula: 'active_locks * fencing_token_bytes', unit: bytes}
+    - {id: dedupe_bytes, label: Upper bound for request results across the fleet, formula: 'mutation_qps * request_dedupe_seconds * request_result_bytes', unit: bytes}
+    - {id: log_entries_between_snapshots, label: Mutations retained between shard snapshots, formula: 'mutation_qps * snapshot_seconds', unit: entries}
+    - {id: log_bytes_between_snapshots, label: Logical log bytes before replica multiplication, formula: 'log_entries_between_snapshots * log_entry_bytes', unit: bytes}
+    - {id: log_bytes_per_shard, label: Log bytes per shard between snapshots, formula: 'log_bytes_between_snapshots / shards', unit: bytes}
+    - {id: entries_per_shard, label: Entries replayed by one shard replica, formula: 'log_entries_between_snapshots / shards', unit: entries}
+    - {id: token_state_bytes, label: Permanent token rows excluding table overhead, formula: 'ever_resources * (token_key_bytes + fencing_token_bytes)', unit: bytes}
+    - {id: replicated_bytes, label: 'Rows, tokens, results and log, on every replica', formula: '(state_bytes + token_state_bytes + dedupe_bytes + log_bytes_between_snapshots) * replicas_per_shard', unit: bytes}
+    - {id: replica_bytes, label: That state for one replica process, formula: 'replicated_bytes / replica_processes', unit: bytes}
+    - {id: drift_seconds, label: Clock drift over a lease, formula: 'lease_seconds * clock_rate_error', unit: s}
+    - {id: renewal_budget, label: Two attempts plus scheduling and stop budget, formula: 'request_timeout * (retry_count + 1) + scheduling_pause + stop_budget', unit: s}
+    - {id: renewal_headroom, label: Renewal budget available after its scheduled send, formula: 'client_work_window - renew_interval', unit: s}
+    - {id: half_lease, label: Alternative halved lease, formula: 'lease_seconds / 2', unit: s}
+    - {id: half_renew_qps, label: Renewal load with halved lease and interval, formula: 'active_locks / (renew_interval / 2)', unit: renewals/s}
+    - {id: half_shards, label: Shards with halved lease and interval, formula: 'ceil((peak_acquires + peak_releases + expiry_qps + half_renew_qps) / steady_shard_commands)', unit: shards}
+    - {id: short_margin_share, label: Margin share of a very short lease, formula: 'client_margin / short_lease * 100', unit: percent}
+    - {id: margin_required, label: Scheduling stop and drift buffer required, formula: 'scheduling_pause + stop_budget + drift_seconds', unit: s}
+rubric:
+  strong:
+    - Separates a valid lease from a process that keeps running after losing it
+    - Commits every grant, renewal, release and expiry through a quorum before answering
+    - Makes each resource's token increase durably and requires the protected writer to check it
+    - Explains why a minority side of a partition cannot grant or renew locks
+    - Sizes renewals as well as new acquisitions and shards by a resource key
+    - Chooses a lease length from failover delay and the work a holder needs to do
+  weak:
+    - Uses a cache or one database row with a timeout as the authority for a lock
+    - Treats a timeout as proof that a holder is dead
+    - Lets a client write after its lease without a token checked by the resource
+    - Uses wall-clock expiry without saying how leader change stays safe
+    - Says consensus without explaining the record, quorum or recovery path
+commonMistakes:
+  - Granting from a replica that cannot reach a quorum
+  - Reusing a token after a release, expiry or restore
+  - Trusting a client to stop after its lease without fencing its writes
+  - Renewing indefinitely while a holder is partitioned from the service
+  - Deleting a lock record before its last token is durable
+  - Making every lock share one leader and one hot log
+vocabulary: [lease, quorum, consensus, leader, term, fencing token, linearizable, shard, epoch, renewal, expiry, stale writer, majority, failover]

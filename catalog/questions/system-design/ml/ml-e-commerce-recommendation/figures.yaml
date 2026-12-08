@@ -1,0 +1,448 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  request_id: r-3b7d
+  shopper_id: '5521'
+  viewed_item: '88120'
+  products: ['301552', '301871', '410662']
+  positions: [1, 2, 3]
+  shown_at: '2026-11-12 20:15'
+  top: 1
+  rebuilt_at: '2026-11-12 00:00'
+  sold_out_at: '2026-11-12 12:04'
+  asked_at: '2026-11-12 12:06'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one list from the app to the stored lists}
+  - {id: logs, role: answer, label: what the app logs}
+  - {id: examples, role: answer, label: what one training example keeps}
+  - {id: score, role: answer, label: a model that scores the candidates}
+  - {id: find, role: answer, label: which products go with which}
+  - {id: fresh, role: answer, label: products with no history yet}
+  - {id: rules, role: answer, label: rules and stock on top}
+  - {id: learn, role: answer, label: learning from what was bought}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: shows the lists}
+    - {id: gateway, label: Recommendation API, kind: edge, note: builds one list, hover: 'Calls each stage in turn, and serves best sellers if a stage fails'}
+    - {id: retrieval, label: Candidate retrieval, kind: service, lane: read, note: gathers a few hundred, hover: Several sources read side by side and merged}
+    - id: neighbours
+      label: Neighbour table
+      kind: cache
+      note: related products
+      hover: Worked out offline once a day, so a request only reads it
+      compartments:
+      - title: each product
+        lines:
+        - {text: 'bought with: add-ons', reveal: find}
+        - {text: 'viewed with: alternatives', reveal: find}
+        - {text: strength over chance, reveal: find}
+    - {id: events, label: Event log, kind: queue, note: shown and what followed, reveal: logs}
+    - id: warehouse
+      label: Training examples
+      kind: storage
+      note: what the model learns
+      hover: Built from the features the ranker logged, never looked up later
+      reveal: logs
+      compartments:
+      - title: each shown product
+        lines:
+        - {text: 'list, product, place', reveal: examples}
+        - {text: features as served, reveal: examples}
+        - {text: 'clicked, added', reveal: examples}
+        - {text: 'bought, returned', reveal: examples}
+    - {id: ranker, label: Ranking model, kind: service, lane: read, note: puts them in order, hover: 'Boosted trees, a set for each label', reveal: score}
+    - {id: features, label: Feature store, kind: cache, note: fresh values, hover: 'Price, stock and shopper values in memory', reveal: score}
+    - {id: counts, label: Pair counts, kind: worker, lane: write, note: what goes together, hover: Views and purchases counted apart and discounted for popularity, reveal: find}
+    - {id: embeddings, label: Content index, kind: search, note: finds look-alikes, hover: Holds a vector for a new listing within minutes, reveal: fresh}
+    - {id: rules, label: Rules and stock, kind: service, lane: read, note: picks the page, hover: 'Drops owned, out-of-stock and blocked products, then mixes the page', reveal: rules}
+    - {id: stream, label: Stream jobs, kind: worker, lane: write, note: keeps stock fresh, hover: 'Updates within minutes, between the daily rebuilds', reveal: rules}
+    - {id: trainer, label: Training pipeline, kind: worker, lane: write, note: trains and checks models, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: models that passed, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: asks for a list}
+    - {from: gateway, to: retrieval, label: asks for candidates}
+    - {from: retrieval, to: neighbours, label: reads related products}
+    - {from: client, to: events, label: 'tells what was shown and bought', async: true, reveal: logs}
+    - {from: events, to: warehouse, label: joins what happened next, async: true, reveal: logs}
+    - {from: gateway, to: ranker, label: asks for scores, reveal: score}
+    - {from: ranker, to: features, label: reads features, reveal: score}
+    - {from: events, to: counts, label: passes pairs on, async: true, reveal: find}
+    - {from: counts, to: neighbours, label: rebuilds the lists, reveal: find}
+    - {from: retrieval, to: embeddings, label: finds look-alikes, reveal: fresh}
+    - {from: gateway, to: rules, label: asks for the page, reveal: rules}
+    - {from: rules, to: features, label: checks stock, reveal: rules}
+    - {from: events, to: stream, label: passes sales on, async: true, reveal: rules}
+    - {from: stream, to: features, label: updates stock and counts, reveal: rules}
+    - {from: warehouse, to: trainer, label: hands over examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a model that passed, reveal: learn}
+    - {from: registry, to: ranker, label: rolls it out, reveal: learn}
+    - {from: trainer, to: embeddings, label: refreshes the vectors, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Asking for a list
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: rules, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: a list, detail: 'The app asks for products for a product page, with the viewed item, or for a basket reminder, with the basket items.'}
+    - {from: gateway, to: retrieval, label: find some, detail: 'The API asks retrieval for candidates for this context and shopper.'}
+    - {from: retrieval, to: gateway, label: merged, reply: true, detail: 'Retrieval reads its sources side by side: stored neighbour lists, content-similar products, the shopper''s affinities and fresh listings. It merges them, drops duplicates, and returns about {{ranked_per_request}}.'}
+    - {from: gateway, to: ranker, label: order them, detail: The API sends the candidates to the ranking model.}
+    - {from: ranker, to: features, label: read, detail: 'The ranker reads item, shopper and pair features in one batch, with price and stock fresh.'}
+    - {from: features, to: ranker, label: values, reply: true, detail: The feature store answers from memory.}
+    - {from: ranker, to: gateway, label: scores, reply: true, detail: 'The model predicts several outcomes for each candidate and combines them into one score, written once and used the same everywhere.'}
+    - {from: gateway, to: rules, label: pick, detail: 'The rules layer drops products already owned, out of stock or blocked, then fills the page of {{shown_per_request}} with a mix suited to the surface and a cap per brand.'}
+    - {from: rules, to: gateway, label: page, reply: true, detail: 'It returns the page, with a fixed share of slots for fresh products.'}
+    - {from: gateway, to: client, label: the list, reply: true, detail: 'The app shows it, with a request id that every later event carries.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what shoppers bought
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: client, to: events, label: bought, async: true, detail: 'As the shopper views, adds, buys or returns, the app logs each event with the request id or session id it came from.'}
+    - {from: events, to: warehouse, label: join, async: true, detail: 'Each shown product is joined to what happened next and to the features served. A purchase label is final after {{attribution_days}}; a return label waits {{label_wait_days}}, the purchase window plus the return window.'}
+    - {from: warehouse, to: trainer, label: examples, detail: The training pipeline reads the newest mature days of examples.}
+    - {from: trainer, to: registry, label: if better, detail: 'It trains, checks the model on a later held-out day, and stores it only if it beats the one serving.'}
+    - {from: registry, to: ranker, label: roll out, detail: 'A model that passed goes to a small share of traffic first, then to everyone.'}
+
+- id: load
+  form: chart
+  title: A day of shopping, to scale
+  caption: What a day of browsing gives us to learn from, to scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Products shown per day, value: '{{impressions_per_day}}'}
+      - {label: Shown products bought per day, value: '{{positives_per_day}}', tone: accent}
+      - {label: Lists with a random slot per day, value: '{{explored_lists_per_day}}', tone: muted}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what the app logs}
+  - {id: labels, role: answer, label: labels joined after the wait}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram, label: Event log, kind: queue}
+    - {id: wait, label: Wait for each label to settle, kind: step, hover: 'Purchases after {{attribution_days}}, returns after {{return_days}} more', reveal: labels}
+    - {id: join, label: Join to what happened next, kind: step, reveal: labels}
+    - {id: warehouse, of: diagram, label: Labelled examples, kind: storage, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: batch, label: Daily batch features, kind: worker, reveal: features}
+    - {id: fresh, label: 'Stream features: stock and price', kind: worker, reveal: features}
+    - {id: features, of: diagram, label: Feature store, kind: cache, reveal: features}
+    - {id: serving, label: Serving, kind: end, reveal: features}
+    edges:
+    - {from: events, to: wait}
+    - {from: wait, to: join}
+    - {from: join, to: warehouse}
+    - {from: warehouse, to: train}
+    - {from: events, to: batch}
+    - {from: events, to: fresh}
+    - {from: batch, to: features}
+    - {from: fresh, to: features}
+    - {from: features, to: serving}
+    - {from: serving, to: warehouse, label: features as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per product shown. Features are the ones the ranker logged when it served the list, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: The list it was shown in}
+        - {text: product_id, sub: bigint, badge: pk, note: The product shown}
+        - {text: shopper_id, sub: bigint, badge: index, note: Who saw it}
+        - {text: context_item, sub: bigint, note: 'The item being viewed, or the basket'}
+        - {text: surface, sub: enum, note: product page or basket}
+        - {text: position, sub: int, note: 'Its place in the list, counted from {{given.top}} at the top'}
+        - {text: shown_at, sub: timestamp, note: When it was shown}
+        - {text: features, sub: 'map<string,float>', note: 'Item, shopper and pair features at shown_at'}
+        - {text: clicked, sub: boolean, note: Label for the click head}
+        - {text: added, sub: boolean, note: Label for the add-to-basket head}
+        - {text: bought, sub: boolean, note: 'Label for the purchase head: bought within {{attribution_days}}'}
+        - {text: returned, sub: boolean, note: 'Label for the return head, set once the purchase is past {{return_days}}'}
+      - title: example rows
+        columns: [request_id, product_id, shopper_id, context_item, surface, position, shown_at, features, clicked, added, bought, returned]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.products[0]}}', '{{given.shopper_id}}', '{{given.viewed_item}}', page, '{{given.positions[0]}}', '{{given.shown_at}}', '{…}', 'true', 'true', 'true', 'false']
+        - cells: ['{{given.request_id}}', '{{given.products[1]}}', '{{given.shopper_id}}', '{{given.viewed_item}}', page, '{{given.positions[1]}}', '{{given.shown_at}}', '{…}', 'true', 'false', 'false', 'false']
+        - cells: ['{{given.request_id}}', '{{given.products[2]}}', '{{given.shopper_id}}', '{{given.viewed_item}}', page, '{{given.positions[2]}}', '{{given.shown_at}}', '{…}', 'false', 'false', 'false', 'false']
+
+- id: session
+  form: row
+  title: One shopper's visit, scored two ways
+  caption: One visit, and what each label would call a success
+  reveal:
+  - {id: visit, role: example, label: what the shopper did}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: clicked, sub: left at once}
+      - {text: clicked, sub: added and bought}
+      - {text: not opened}
+      - {text: clicked, sub: bought then returned}
+    - label: Click as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: failure}
+      - {text: success, tone: bad}
+    - label: Kept purchase as the label
+      reveal: scored
+      cells:
+      - {text: failure, tone: good}
+      - {text: success, tone: good}
+      - {text: failure}
+      - {text: failure, tone: good}
+      then: 'Credit only a purchase within {{attribution_days}} that was not returned within {{return_days}}'
+
+- id: pairs
+  form: network
+  title: Which products go with which
+  caption: How shopping logs become lists of related products
+  reveal:
+  - {id: logs, role: setup, label: views and purchases}
+  - {id: counts, role: answer, label: pairs counted and discounted}
+  - {id: kinds, role: answer, label: two kinds of neighbour}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: views, label: Views and baskets, kind: queue}
+    - {id: buys, label: Purchases, kind: queue}
+    - {id: counts, of: diagram, label: Pair counts, kind: worker, reveal: counts}
+    - {id: discount, label: Discount very popular products, kind: step, reveal: counts}
+    - {id: together, label: 'Bought with: add-ons for the item', kind: storage, reveal: kinds}
+    - {id: alike, label: 'Viewed with: alternatives to the item', kind: storage, reveal: kinds}
+    - {id: neighbours, of: diagram, label: Neighbour table, kind: cache, reveal: kinds}
+    edges:
+    - {from: views, to: counts}
+    - {from: buys, to: counts}
+    - {from: counts, to: discount}
+    - {from: discount, to: together}
+    - {from: discount, to: alike}
+    - {from: together, to: neighbours}
+    - {from: alike, to: neighbours}
+
+- id: funnel
+  form: network
+  title: From the whole catalogue to one page
+  caption: Each stage sees fewer products and spends more on each
+  reveal:
+  - {id: catalogue, role: setup, label: the catalogue and the page}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: catalogue, label: 'The whole catalogue: {{catalogue}}', kind: state}
+    - {id: retrieve, label: 'Retrieval: stored neighbour lists keep {{ranked_per_request}}', kind: step, reveal: stages}
+    - {id: rank, label: 'Ranking: trees score each one in {{per_score_us}}', kind: step, reveal: stages}
+    - {id: rules, label: 'Rules: stock, owned items, mix', kind: step, reveal: stages}
+    - {id: page, label: 'The page: {{shown_per_request}}', kind: end, tone: good}
+    edges:
+    - {from: catalogue, to: retrieve}
+    - {from: retrieve, to: rank}
+    - {from: rank, to: rules}
+    - {from: rules, to: page}
+
+- id: heads
+  form: network
+  title: What should the ranker predict?
+  caption: What the ranking model reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the ranker reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Item, shopper, pair and context features', kind: state}
+    - {id: model, label: Boosted trees, hover: One set of trees per label, kind: step, reveal: outputs}
+    - {id: pbuy, label: Buy, kind: step, reveal: outputs}
+    - {id: padd, label: 'Add, click', hover: Extra labels that help training, kind: step, reveal: outputs}
+    - {id: preturn, label: Return, kind: step, reveal: outputs}
+    - {id: score, label: 'One score', hover: 'Kept-purchase chance times a capped, scaled margin, less a weight on bought-and-returned', kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: inputs, to: model}
+    - {from: model, to: pbuy}
+    - {from: model, to: padd}
+    - {from: model, to: preturn}
+    - {from: pbuy, to: score}
+    - {from: preturn, to: score}
+    - {from: padd, to: score}
+
+- id: newcomers
+  form: row
+  title: A new product and a shopper with little history
+  caption: What is known about a product listed this hour and about a usual shopper
+  reveal:
+  - {id: cases, role: example, label: two things with little history}
+  - {id: signals, role: answer, label: what can still be used}
+  row:
+    strips:
+    - label: New products
+      cells:
+      - {text: '{{new_per_hour}}', sub: new to the catalogue}
+      - {text: no purchases yet}
+      - {text: a title and images}
+    - label: A usual shopper
+      cells:
+      - {text: '{{history_purchases}}', sub: in the look-back}
+      - {text: the page being viewed}
+      - {text: a few recent views}
+    - label: What can be used
+      reveal: signals
+      cells:
+      - {text: content similarity, tone: good}
+      - {text: a reserved fresh slot, tone: good}
+      - {text: the viewed item over the shopper, tone: accent}
+      then: The viewed item carries most of the signal
+
+- id: positions
+  form: row
+  title: One product at two places in the list
+  caption: The same product, shown at different places in the list
+  reveal:
+  - {id: places, role: example, label: the same product shown first and last}
+  - {id: learn, role: answer, label: what the model should learn}
+  row:
+    strips:
+    - label: Shown first
+      cells:
+      - {text: 'position {{given.top}}'}
+      - {text: bought often, tone: accent}
+    - label: Shown last
+      cells:
+      - {text: 'position {{shown_per_request}}'}
+      - {text: rarely seen at all, tone: muted}
+    - label: What the model should learn
+      reveal: learn
+      cells:
+      - {text: how good the product is}
+      - {text: apart from its place, tone: good}
+
+- id: unseen
+  form: row
+  title: What the logs hold about two groups of products
+  caption: Products the old system showed, and products it never showed
+  reveal:
+  - {id: groups, role: example, label: shown and never shown}
+  - {id: fix, role: answer, label: how to learn about the unseen}
+  row:
+    strips:
+    - label: Shown by the old system
+      cells:
+      - {text: clicks logged}
+      - {text: purchases logged}
+      - {text: returns logged}
+    - label: Never shown
+      cells:
+      - {text: no clicks}
+      - {text: no purchases}
+      - {text: no returns}
+    - label: A random slot with its chance logged
+      reveal: fix
+      cells:
+      - {text: 'in {{explore_pct}} of lists', tone: accent}
+      - {text: used as a weight, tone: good}
+      then: 'About {{explored_lists_per_day}} carry one'
+
+- id: sold-out
+  form: sequence
+  title: A product sells out at noon
+  reveal:
+  - {id: sale, role: setup, label: the last one is sold}
+  - {id: page, role: answer, label: the next list that would show it}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: stream, of: diagram}
+    - {id: features, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: rules, of: diagram}
+    messages:
+    - {from: client, to: events, label: last one sold, async: true, detail: 'At {{given.sold_out_at}} a shopper buys the last one. The neighbour table was rebuilt at {{given.rebuilt_at}} and still lists it.'}
+    - {from: events, to: stream, label: the sale, async: true, detail: The stream jobs read the sale within minutes.}
+    - {from: stream, to: features, label: none left, detail: 'They set its stock to none in the feature store.'}
+    - {from: gateway, to: rules, label: pick, reveal: page, detail: 'At {{given.asked_at}} another shopper opens the viewed item. Retrieval still returned {{given.products[0]}} among about {{ranked_per_request}}, and the ranker scored it.'}
+    - {from: rules, to: features, label: 'in stock?', reveal: page, detail: The rules layer checks stock for the ranked list.}
+    - {from: features, to: rules, label: 'not {{given.products[0]}}', reply: true, reveal: page, detail: 'The sold-out product is dropped before the page.'}
+    - {from: rules, to: gateway, label: page, reply: true, reveal: page, detail: 'Retrieval returned far more than the page needs, so the next product in order takes its slot.'}
+
+- id: fallback
+  form: sequence
+  title: The ranker gives no answer in time
+  reveal:
+  - {id: fault, role: setup, label: a list while the ranker is down}
+  - {id: answer, role: answer, label: what the shopper still gets}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: rules, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'list for {{given.viewed_item}}'}
+    - {from: gateway, to: retrieval, label: find candidates}
+    - {from: retrieval, to: gateway, label: a few hundred, reply: true}
+    - {from: gateway, to: ranker, label: put these in order, lost: true}
+    - {from: gateway, label: best sellers of the category, reveal: answer}
+    - {from: gateway, to: rules, label: pick the page, reveal: answer}
+    - {from: rules, to: gateway, label: '{{shown_per_request}} in stock', reply: true, reveal: answer}
+    - {from: gateway, to: client, label: the list, reply: true, reveal: answer}

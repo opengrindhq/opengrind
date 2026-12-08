@@ -1,0 +1,313 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. The spellings figure's outcomes come from running the reference's normalize.
+given:
+  port: 8080
+
+figures:
+- id: classes
+  form: network
+  title: The crawler's classes
+  caption: The whole design, with what each later stage added in colour
+  reveal:
+  - {id: base, role: answer, label: the design of the first stage}
+  - {id: spellings, role: answer, stage: spellings, label: what many spellings add}
+  - {id: workers, role: answer, stage: workers, label: what driving the workers adds}
+  - {id: exclusions, role: answer, stage: exclusions, label: what paths to skip add}
+  network:
+    style: classes
+    nodes:
+    - id: web-crawler
+      label: WebCrawler
+      note: what the tests call
+      kind: front
+      layer: 0
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'fetcher: FakeFetcher'}
+        - {text: 'job: CrawlJob'}
+      - title: methods
+        lines:
+        - {text: 'addPage(url, links)'}
+        - {text: crawl()}
+        - {text: fetchCount(url)}
+        - {text: normalize(url), reveal: spellings}
+        - {text: nextUrl(worker), reveal: workers}
+        - {text: finish(worker), reveal: workers}
+        - {text: pending(), reveal: workers}
+        - {text: exclude(prefix), reveal: exclusions}
+    - id: crawl-job
+      label: CrawlJob
+      note: runs the workers
+      kind: logic
+      layer: 1
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'fetcher: Fetcher'}
+        - {text: 'threads: int'}
+        - {text: 'frontier: Frontier'}
+        - {text: 'start: String'}
+        - {text: 'scope: Scope'}
+      - title: methods
+        lines:
+        - {text: nextUrl(worker)}
+        - {text: finish(worker)}
+        - {text: run()}
+        - {text: pending(), reveal: workers}
+        - {text: exclude(prefix), reveal: exclusions}
+    - id: fake-fetcher
+      label: FakeFetcher
+      note: the made-up site
+      kind: logic
+      layer: 1
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'pages: Map<url, links>'}
+        - {text: 'fetches: Map<url, int>'}
+      - title: methods
+        lines:
+        - {text: 'addPage(url, links)'}
+        - {text: fetch(url)}
+        - {text: count(url)}
+    - id: frontier
+      label: Frontier
+      note: the shared state
+      kind: logic
+      layer: 2
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'WAIT: String'}
+        - {text: 'DONE: String'}
+        - {text: 'lock: Object'}
+        - {text: 'visited: Set<url>'}
+        - {text: 'queue: Deque<url>'}
+        - {text: 'inFlight: Map<worker, url>'}
+      - title: methods
+        lines:
+        - {text: claim(url)}
+        - {text: take(worker)}
+        - {text: current(worker)}
+        - {text: release(worker)}
+        - {text: busy(worker)}
+        - {text: pending()}
+        - {text: visitedSorted()}
+    - id: scope
+      label: Scope
+      note: says which pages count
+      kind: rule
+      layer: 2
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'host: String'}
+        - {text: 'excluded: List<prefix>', reveal: exclusions}
+      - title: methods
+        lines:
+        - {text: allows(url)}
+        - {text: exclude(prefix), reveal: exclusions}
+    - id: fetcher
+      label: Fetcher
+      note: gets a page's links
+      kind: interface
+      layer: 2
+      compartments:
+      - title: methods
+        lines:
+        - {text: fetch(url)}
+    - id: url-rules
+      label: UrlRules
+      note: one plain form per page
+      kind: logic
+      layer: 3
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'MARK: String'}
+      - title: methods
+        lines:
+        - {text: normalize(text)}
+        - {text: host(url)}
+        - {text: path(url), reveal: exclusions}
+    edges:
+    - {from: web-crawler, to: crawl-job, kind: owns}
+    - {from: web-crawler, to: fake-fetcher, kind: owns}
+    - {from: crawl-job, to: frontier, kind: owns}
+    - {from: crawl-job, to: scope, kind: owns}
+    - {from: crawl-job, to: fetcher, kind: holds, label: handed in}
+    - {from: fake-fetcher, to: fetcher, kind: implements}
+    - {from: crawl-job, to: url-rules, kind: uses, label: each link}
+    - {from: scope, to: url-rules, kind: uses, label: host and path}
+
+- id: fetch-one
+  form: sequence
+  title: One worker fetches a page and claims its links
+  caption: Worker W1 takes the root, whose page links to a on the same host and x on another
+  reveal:
+  - {id: calls, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: job, label: CrawlJob}
+    - {id: frontier, label: Frontier}
+    - {id: fetcher, label: FakeFetcher}
+    - {id: scope, label: Scope}
+    messages:
+    - {from: job, to: frontier, label: take(W1)}
+    - {from: frontier, to: job, label: 'the root, now W1''s', reply: true}
+    - {from: job, to: fetcher, label: 'fetch(root), no lock held'}
+    - {from: fetcher, to: job, label: 'links a and x', reply: true}
+    - {from: job, to: job, label: normalize each link}
+    - {from: job, to: scope, label: 'allows(a)?'}
+    - {from: scope, to: job, label: 'yes', reply: true}
+    - {from: job, to: frontier, label: claim(a)}
+    - {from: frontier, to: job, label: 'new, so queued', reply: true}
+    - {from: job, to: scope, label: 'allows(x)?'}
+    - {from: scope, to: job, label: 'no, another host', reply: true}
+    - {from: job, to: frontier, label: release(W1)}
+
+- id: race
+  form: sequence
+  title: Two workers find the same link at once
+  caption: Workers W1 and W2 have each fetched a page that links to c
+  reveal:
+  - {id: apart, role: setup, label: a check and then a separate add}
+  - {id: together, role: answer, label: the check and the add as one step}
+  sequence:
+    actors:
+    - {id: w1, label: W1}
+    - {id: w2, label: W2}
+    - {id: seen, label: The pages seen}
+    messages:
+    - {from: w1, to: seen, label: 'has c? no'}
+    - {from: w2, to: seen, label: 'has c? no'}
+    - {from: w1, to: seen, label: 'add c, queue c'}
+    - {from: w2, to: seen, label: 'add c, queue c again'}
+    - {from: w1, to: seen, label: claim(c), reveal: together}
+    - {from: seen, to: w1, label: 'new, so queued', reply: true, reveal: together}
+    - {from: w2, to: seen, label: claim(c), reveal: together}
+    - {from: seen, to: w2, label: 'seen before, nothing', reply: true, reveal: together}
+
+- id: page
+  form: network
+  title: The life of one page
+  reveal:
+  - {id: states, role: answer}
+  network:
+    style: states
+    nodes:
+    - {id: queued, label: Queued, start: true, note: first found on the host}
+    - {id: fetching, label: Fetching, note: one worker only}
+    - {id: fetched, label: Fetched, note: its links handled}
+    edges:
+    - {from: queued, to: queued, label: found again}
+    - {from: queued, to: fetching, label: taken}
+    - {from: fetching, to: fetching, label: found again}
+    - {from: fetching, to: fetched, label: 'ends, even failed'}
+    - {from: fetched, to: fetched, label: found again}
+
+- id: ending
+  form: row
+  title: Two workers, a root with two links, and when it ends
+  caption: Each column is one call, in order, with the queue and who is fetching after it
+  reveal:
+  - {id: script, role: example, label: the calls in order}
+  - {id: state, role: answer, label: what each call sees and answers}
+  row:
+    strips:
+    - label: The call
+      cells:
+      - {text: W1 asks}
+      - {text: W2 asks}
+      - {text: W1 ends}
+      - {text: W2 asks}
+      - {text: W1 asks}
+      - {text: W2 ends}
+      - {text: W1 ends}
+      - {text: W1 asks}
+    - label: The answer
+      reveal: state
+      cells:
+      - {text: root}
+      - {text: wait, tone: accent}
+      - {text: 'a, b found'}
+      - {text: a}
+      - {text: b}
+      - {text: none found}
+      - {text: none found}
+      - {text: done, tone: good}
+    - label: The queue after it
+      reveal: state
+      cells:
+      - {text: empty, tone: muted}
+      - {text: empty, tone: muted}
+      - {text: 'a, b'}
+      - {text: b}
+      - {text: empty, tone: muted}
+      - {text: empty, tone: muted}
+      - {text: empty, tone: muted}
+      - {text: empty, tone: muted}
+    - label: Fetching after it
+      reveal: state
+      cells:
+      - {text: W1}
+      - {text: W1}
+      - {text: nobody, tone: muted}
+      - {text: W2}
+      - {text: 'W1, W2'}
+      - {text: W1}
+      - {text: nobody, tone: muted}
+      - {text: nobody, tone: muted}
+
+- id: spellings
+  form: row
+  title: Five ways to write a link
+  caption: Each shown without the two slashes every URL starts with
+  reveal:
+  - {id: written, role: example, label: the links as written}
+  - {id: plain, role: answer, label: the plain form of each}
+  row:
+    strips:
+    - label: As written
+      cells:
+      - {text: Shop.Test/Docs/}
+      - {text: 'shop.test/Docs#top'}
+      - {text: shop.test}
+      - {text: 'shop.test/docs?'}
+      - {text: 'shop.test:{{given.port}}/Docs'}
+    - label: The plain form
+      reveal: plain
+      cells:
+      - {text: shop.test/Docs, tone: good}
+      - {text: shop.test/Docs, tone: good}
+      - {text: shop.test/}
+      - {text: shop.test/docs, tone: accent}
+      - {text: 'shop.test:{{given.port}}/Docs', tone: accent}
+      then: The first two are one page. Path case and the port are kept, so the last two are pages of their own
+
+- id: fence
+  form: row
+  title: One path prefix, four links
+  caption: The crawl was told to keep away from /private
+  reveal:
+  - {id: links, role: example, stage: exclusions, label: the links found}
+  - {id: kept, role: answer, stage: exclusions, label: which ones are crawled}
+  row:
+    strips:
+    - label: Links on the host
+      cells:
+      - {text: /private/keys}
+      - {text: /private-notes}
+      - {text: /public}
+      - {text: '/list?from=/private'}
+    - label: 'Crawled?'
+      reveal: kept
+      cells:
+      - {text: kept out, tone: bad}
+      - {text: kept out, tone: bad}
+      - {text: crawled, tone: good}
+      - {text: crawled, tone: good}
+      then: The match is plain text on the path alone, so the query never counts

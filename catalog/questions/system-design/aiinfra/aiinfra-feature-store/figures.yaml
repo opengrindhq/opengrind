@@ -1,0 +1,552 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  click_at: '00:59:40'
+  label_at: '01:00'
+  click_arrived: '01:00:20'
+  night_ready: '03:00'
+  replay_day: '2026-08-03'
+  replay_event: '09:41:07'
+  replay_arrived: '09:41:09'
+  replayed_on: '2026-11-20'
+  switch_at: '02:00'
+  click_times: ['10:13:20', '10:13:48', '10:14:02', '10:14:31']
+  minutes: ['10:13', '10:14']
+  minute_counts: [2, 2]
+  recount: 3
+  seq_old: 7
+  seq_new: 8
+  entity_ids: ['u-48213', 'i-7710']
+  price: '18.40'
+  night_of: '2026-11-19'
+  arrived_times: ['10:14:33', '2026-11-20 01:10']
+  ready_times: ['10:14:35', '2026-11-20 03:00']
+  request_ids: ['r-5c1a', 'r-9e07']
+  request_times: ['10:14:40', '10:14:41']
+  night_prev: '2026-11-18'
+  models: ['ranker v4', 'fraud v2']
+  late_click: '10:11:30'
+  late_arrived: '10:14:31'
+  backfill_task: 't-0412'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one live lookup from model to store}
+  - {id: define, role: answer, label: one definition filling two stores}
+  - {id: data, role: answer, label: what the stores keep}
+  - {id: serve, role: answer, label: finding the views a model reads}
+  - {id: train, role: answer, label: building training sets}
+  - {id: count, role: answer, label: keeping a count by the minute}
+  - {id: writes, role: answer, label: telling an old write from a new one}
+  - {id: check, role: answer, label: checking that both agree}
+  network:
+    style: system
+    nodes:
+    - {id: predictor, label: Predictor, kind: client, layer: 0, note: asks for features live, hover: 'A model''s live service, asking for features'}
+    - {id: trainer, label: Trainer, kind: client, layer: 0, note: asks for training sets, reveal: train, hover: 'A training job, asking for a training set'}
+    - {id: server, label: Feature server, kind: service, lane: read, layer: 1, note: gathers model features, hover: 'Reads a model''s feature vector from the online store, one call per shard in parallel'}
+    - {id: builder, label: Set builder, kind: worker, lane: read, layer: 1, note: builds training sets, reveal: train, hover: Builds training sets as each past moment looked}
+    - {id: servedlog, label: Served log, kind: queue, layer: 2, note: samples of served values, reveal: check, hover: 'A sample of what was served, with its request time'}
+    - {id: registry, label: Registry, kind: service, lane: read, layer: 2, note: keeps every definition, reveal: define, hover: 'Every feature view and its versions, and which versions each model uses'}
+    - {id: events, label: Event stream, kind: queue, layer: 2, note: clicks as they happen, reveal: define, hover: 'Clicks and other events, each with an id and two times'}
+    - {id: sources, label: Nightly tables, kind: storage, layer: 2, note: tables made each night, reveal: define, hover: 'Tables written each night, kept as dated snapshots'}
+    - {id: checker, label: Skew checker, kind: worker, lane: read, layer: 3, note: compares the two sides, reveal: check, hover: Recomputes logged values offline and compares them}
+    - {id: materializer, label: Materializer, kind: worker, lane: write, layer: 3, note: fills both stores, reveal: define, hover: 'Runs each view''s compiled job, streaming or nightly, and writes the same records to both stores'}
+    - id: online
+      label: Online store
+      kind: database
+      layer: 4
+      note: latest values, in memory
+      hover: 'Key-value rows in memory, sharded by entity, with copies of each shard. Memory, not the read rate, sets how many nodes it needs.'
+      compartments:
+      - title: each row
+        lines:
+        - {text: 'entity, view, version → values', reveal: data}
+        - {text: a count for each minute, reveal: count}
+        - {text: 'the newest record''s number', reveal: writes}
+    - id: offline
+      label: Offline store
+      kind: storage
+      layer: 4
+      note: history for training
+      reveal: define
+      hover: 'Columnar history in an object store, appended and never updated'
+      compartments:
+      - title: each record
+        lines:
+        - {text: 'entity, view, version, value', reveal: data}
+        - {text: the moment it describes, reveal: data}
+        - {text: when serving could first read it, reveal: train}
+        - {text: 'for one minute, the highest number wins', reveal: writes}
+    edges:
+    - {from: predictor, to: server, label: asks for its features}
+    - {from: server, to: registry, label: asks which views it reads, reveal: serve}
+    - {from: server, to: online, label: reads every row at once}
+    - {from: server, to: servedlog, label: notes a sample, async: true, reveal: check}
+    - {from: servedlog, to: checker, label: passes samples on, async: true, reveal: check}
+    - {from: checker, to: offline, label: recomputes them, reveal: check}
+    - {from: trainer, to: builder, label: sends its labels, reveal: train}
+    - {from: builder, to: registry, label: looks up versions, reveal: train}
+    - {from: builder, to: offline, label: reads the history, reveal: train}
+    - {from: registry, to: materializer, label: hands over each job, reveal: define}
+    - {from: events, to: materializer, label: sends clicks, reveal: define}
+    - {from: sources, to: materializer, label: gives each night's tables, reveal: define}
+    - {from: materializer, to: online, label: writes the latest, reveal: define}
+    - {from: materializer, to: offline, label: adds every record, reveal: define}
+
+- id: lookup
+  form: sequence
+  title: A live request reads its features
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: predictor, of: diagram}
+    - {id: server, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: online, of: diagram}
+    - {id: servedlog, of: diagram}
+    frames:
+    - {id: uncached, label: when the list is not cached}
+    - {id: late, label: when a read is late}
+    messages:
+    - {from: predictor, to: server, label: get features, detail: 'The predictor asks for its features: the model and its version, three entity keys and the time of the request.'}
+    - {from: server, to: registry, label: feature list, frame: uncached, detail: 'The server reads the views and versions this model is pinned to. It keeps the list in memory, so this call is rare.'}
+    - {from: registry, to: server, label: views, reply: true, frame: uncached, detail: 'The registry returns each view, its version and how to read it.'}
+    - {from: server, to: online, label: multi-get, detail: 'It asks for all {{rows_per_request}} at once, one call per shard, in parallel.'}
+    - {from: server, to: online, label: ask a copy, frame: late, detail: 'A read still out at the read p99 goes again to another copy, and the first answer wins.'}
+    - {from: online, to: server, label: rows, reply: true, detail: 'The rows come back, each with its values and the newest record it holds.'}
+    - {from: server, label: 'sum, fill', detail: 'It adds up the minute slices of each window and fills a default for any missing value.'}
+    - {from: server, to: servedlog, label: sample, async: true, detail: 'For a share of {{log_share}} of requests it appends the served values, the keys and the request time to the served log, and does not wait.'}
+    - {from: server, to: predictor, label: vector, reply: true, detail: 'It returns the feature vector, inside {{budget_ms}} at p99.'}
+
+- id: fresh
+  form: sequence
+  title: A click reaches both stores
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: materializer, of: diagram}
+    - {id: online, of: diagram}
+    - {id: offline, of: diagram}
+    messages:
+    - {from: events, to: materializer, label: click, detail: 'A click arrives with its event id, the time it happened and the time it reached the stream.'}
+    - {from: materializer, label: 'drop repeat, add', detail: 'The job drops an event id it has already seen, and adds the click to the count of its minute.'}
+    - {from: materializer, to: online, label: write minute, detail: 'At each flush, every {{flush_s}}, it writes the minute''s whole count with the record''s sequence number.'}
+    - {from: online, to: materializer, label: kept if newer, reply: true, detail: 'The store applies the record only if its number is newer than the one it holds.'}
+    - {from: materializer, to: offline, label: append record, detail: 'It adds the same record, stamped with its flush time, to the partition''s next offline file, written at each commit and not at every flush.'}
+    - {from: materializer, to: events, label: commit place, detail: 'Only after both writes does it commit its place, its counts and the ids it has seen. On a crash the records replay: the store refuses any no newer, and an offline file is read only once the current owner''s commit lists it.'}
+
+- id: training
+  form: sequence
+  title: A training set is built from labels
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: offline, of: diagram}
+    messages:
+    - {from: trainer, to: builder, label: 'labels, features', detail: 'The trainer sends its label rows, each an entity and a time, and the features it wants with their versions.'}
+    - {from: builder, to: registry, label: resolve versions, detail: 'The builder looks up each view and version in the registry.'}
+    - {from: registry, to: builder, label: definitions, reply: true, detail: 'The registry returns the definitions, never changed since they were written.'}
+    - {from: builder, to: offline, label: read history, detail: 'It reads the records of those views over the span of the labels.'}
+    - {from: offline, to: builder, label: records, reply: true, detail: 'The records come back with their event, arrival and available times.'}
+    - {from: builder, label: as-of join, detail: 'For each label row and each feature it takes the latest record whose available time is at or before the label time.'}
+    - {from: builder, to: trainer, label: 'set, lineage', reply: true, detail: 'It returns the training set with its lineage: the views, their versions and the history it read.'}
+
+- id: switch
+  form: sequence
+  title: A nightly view changes over
+  reveal:
+  - {id: load, role: answer, label: tonight's values loaded beside last night's}
+  - {id: switch, role: answer, label: the switch and what goes}
+  sequence:
+    numbered: true
+    actors:
+    - {id: materializer, of: diagram}
+    - {id: online, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: server, of: diagram}
+    messages:
+    - {from: materializer, to: online, label: 'load {{given.night_of}}', detail: 'The nightly job writes the new night under its own key, at a capped rate, while servers still read {{given.night_prev}}.'}
+    - {from: server, to: online, label: 'read {{given.night_prev}}', detail: 'Lookups go on reading last night''s values; only this one view is held twice.'}
+    - {from: materializer, to: registry, label: loaded, reveal: switch, detail: 'When the whole view is loaded, the job tells the registry.'}
+    - {from: registry, to: server, label: switch the view, reveal: switch, detail: 'The registry switches the view to the new night and tells the servers, which watch it for changes. This is the moment that night became readable.'}
+    - {from: server, to: online, label: 'read {{given.night_of}}', reveal: switch, detail: 'The next lookup reads the new night.'}
+    - {from: materializer, to: online, label: 'delete {{given.night_prev}}', reveal: switch, detail: 'Last night''s rows are deleted, which frees the memory for the next view.'}
+
+- id: quota
+  form: sequence
+  title: One model's runaway traffic
+  reveal:
+  - {id: runaway, role: answer, label: a model over its quota}
+  - {id: others, role: answer, label: another model at the same moment}
+  sequence:
+    numbered: true
+    actors:
+    - {id: predictor, of: diagram}
+    - {id: server, of: diagram}
+    - {id: online, of: diagram}
+    messages:
+    - {from: predictor, to: server, label: '{{given.models[0]}}: get features', detail: 'A bug makes {{given.models[0]}} send many times its usual lookups.'}
+    - {from: server, label: over its quota, detail: 'The server takes the lookup''s rows from that model''s quota, which counts rows, not lookups, and finds it spent.'}
+    - {from: server, to: predictor, label: refused, reply: true, tone: bad, detail: 'The lookup is refused at once. It never reaches the store.'}
+    - {from: predictor, to: server, label: '{{given.models[1]}}: get features', reveal: others, detail: 'Another model asks at the same moment.'}
+    - {from: server, to: online, label: reads its rows, reveal: others, detail: 'Its quota has room, so its rows are read as usual.'}
+    - {from: online, to: server, label: rows, reply: true, reveal: others}
+    - {from: server, to: predictor, label: vector, reply: true, tone: good, reveal: others, detail: 'It gets its vector on time: one model''s runaway can''t starve the others.'}
+
+- id: shards
+  form: chart
+  title: Shards for memory and for reads
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Shards memory needs, value: '{{shards_mem}}', tone: accent}
+      - {label: Shards reads and writes need, value: '{{shards_ops}}'}
+
+- id: load
+  form: chart
+  title: Reads and writes on the online store at peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Rows read per second, value: '{{peak_reads}}'}
+      - {label: Writes per second from the stream, value: '{{stream_writes}}', tone: accent}
+      - {label: 'Operations on all copies per second', value: '{{online_ops}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the feature store keeps
+  caption: 'Definitions, online rows, offline records and the served log, with example rows'
+  reveal:
+  - {id: defs, role: answer, label: one definition per view and version}
+  - {id: online, role: answer, label: what a live lookup reads}
+  - {id: offline, role: answer, label: the history training reads}
+  - {id: timing, role: answer, label: when each record could be served}
+  - {id: writes, role: answer, label: which write wins}
+  - {id: served, role: answer, label: what was served}
+  network:
+    style: tables
+    nodes:
+    - id: views
+      label: feature_views
+      note: 'Written once per version, never changed. The registry keeps it.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: name, sub: text, badge: pk, note: 'The view, such as user_clicks'}
+        - {text: version, sub: text, badge: pk, note: A new one for every change}
+        - {text: entity, sub: text, note: 'user, item or merchant'}
+        - {text: source, sub: text, note: A stream or a nightly table}
+        - {text: transform, sub: text, note: 'What is computed, and over which window'}
+        - {text: state, sub: text, note: Where the version is in its rollout}
+      - title: example rows
+        columns: [name, version, entity, transform]
+        lines:
+        - cells: [user_clicks, v1, user, 'count, last half hour']
+        - cells: [user_clicks, v2, user, 'count without bots, half hour']
+        - cells: [item_price, v1, item, nightly average]
+    - id: online-rows
+      label: online_rows
+      reveal: online
+      note: 'In memory, sharded by entity key, with copies of each shard.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: key, sub: bytes, badge: pk, note: 'Entity, view and version'}
+        - {text: values, sub: bytes, note: 'The view''s values for this entity'}
+        - {text: record_seq, sub: bigint, note: 'The newest record applied. An older one is refused.', reveal: writes}
+        - {text: written_at, sub: timestamp, note: When the row last changed}
+      - title: example rows
+        columns: [key, values]
+        lines:
+        - cells: ['{{given.entity_ids[0]}} user_clicks v1', '…, {{given.minute_counts[0]}}, {{given.minute_counts[1]}}']
+          reveal: writes
+        - cells: ['{{given.entity_ids[1]}} item_price v1', '{{given.price}}']
+    - id: offline-records
+      label: offline_records
+      reveal: offline
+      note: 'Columnar files in an object store, by view and day. Appended, never updated.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: record_id, sub: text, badge: pk, note: 'One id per record, the same one online'}
+        - {text: entity_id, sub: text, badge: index, note: Whose value}
+        - {text: view, sub: text, note: With its version}
+        - {text: value, sub: bytes, note: 'A minute''s count, or a nightly value'}
+        - {text: event_time, sub: timestamp, note: When what it describes happened}
+        - {text: arrived_at, sub: timestamp, note: When its last event reached us, reveal: timing}
+        - {text: available_at, sub: timestamp, badge: index, note: When serving could first have read it, reveal: timing}
+        - {text: record_seq, sub: bigint, note: 'The same number as online; for one minute, the highest wins', reveal: writes}
+      - title: example rows
+        columns: [entity_id, view, value, event_time]
+        lines:
+        - cells: ['{{given.entity_ids[0]}}', user_clicks v1, '{{given.minute_counts[1]}}', '{{given.minutes[1]}}']
+        - cells: ['{{given.entity_ids[1]}}', item_price v1, '{{given.price}}', '{{given.night_of}}']
+      - title: when each could be served
+        reveal: timing
+        columns: [event_time, arrived_at, available_at]
+        lines:
+        - cells: ['{{given.minutes[1]}}', '{{given.arrived_times[0]}}', '{{given.ready_times[0]}}']
+        - cells: ['{{given.night_of}}', '{{given.arrived_times[1]}}', '{{given.ready_times[1]}}']
+    - id: served-log
+      label: served_log
+      reveal: served
+      note: 'A sample of live lookups, kept for the skew check.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: One live lookup}
+        - {text: model, sub: text, note: The model and its version}
+        - {text: entity_id, sub: text, note: Whose features were read}
+        - {text: request_time, sub: timestamp, note: The moment the values were read}
+        - {text: values, sub: bytes, note: 'Every value served, by view and version'}
+      - title: example rows
+        columns: [request_id, model, entity_id, request_time]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', ranker v4, '{{given.entity_ids[0]}}', '{{given.request_times[0]}}']
+        - cells: ['{{given.request_ids[1]}}', ranker v4, '{{given.entity_ids[1]}}', '{{given.request_times[1]}}']
+
+- id: tail
+  form: row
+  title: One lookup, a dozen reads
+  reveal:
+  - {id: lookup, role: setup, label: one lookup and its reads}
+  - {id: slow, role: answer, label: how often a lookup waits on a slow read}
+  row:
+    strips:
+    - label: One lookup
+      cells:
+      - {text: '{{rows_per_request}}', sub: read at once}
+      - {text: '{{slow_read_share}}', sub: 'of reads past the read p99'}
+      - {text: '{{budget_ms}}', sub: the whole lookup at p99}
+    - label: Lookups with a slow read
+      reveal: slow
+      cells:
+      - {text: '{{tail_share}}', sub: at most, tone: bad}
+      then: A lookup waits for its slowest read
+
+- id: asof
+  form: row
+  title: 'A label at one in the morning: what may it see?'
+  reveal:
+  - {id: case, role: example, label: 'a label, a late click and a nightly value'}
+  - {id: joins, role: answer, label: what each way of joining picks}
+  row:
+    strips:
+    - label: The case
+      cells:
+      - {text: '{{given.click_at}}', sub: a click happens}
+      - {text: '{{given.label_at}}', sub: a label is made}
+      - {text: '{{given.click_arrived}}', sub: the click arrives}
+      - {text: '{{given.night_ready}}', sub: 'tonight''s value is ready'}
+    - label: Join on event time
+      reveal: joins
+      cells:
+      - {text: counts the click, sub: it had not arrived, tone: bad}
+      - {text: 'tonight''s value', sub: 'dated before, made after', tone: bad}
+    - label: Join on the snapshot date
+      reveal: joins
+      cells:
+      - {text: 'tonight''s value', sub: 'the label''s date, made later', tone: bad}
+    - label: Join on when each value could be served
+      reveal: joins
+      cells:
+      - {text: leaves the click out, sub: it arrived after, tone: good}
+      - {text: 'last night''s value', sub: what serving had, tone: good}
+
+- id: stamp
+  form: row
+  title: What time does a backfilled value carry?
+  reveal:
+  - {id: case, role: example, label: a past click replayed for a backfill}
+  - {id: stamps, role: answer, label: the stamp each choice gives}
+  row:
+    strips:
+    - label: A click replayed months later
+      cells:
+      - {text: '{{given.replay_event}}', sub: 'it happens, {{given.replay_day}}'}
+      - {text: '{{given.replay_arrived}}', sub: it reaches the stream}
+      - {text: '{{given.replayed_on}}', sub: replayed for a backfill}
+    - label: Stamped at the time it happened
+      reveal: stamps
+      cells:
+      - {text: '{{given.replay_event}}', sub: fresher than live ever was, tone: bad}
+    - label: Stamped when it is replayed
+      reveal: stamps
+      cells:
+      - {text: '{{given.replayed_on}}', sub: no past label can see it, tone: bad}
+    - label: Stamped when live would have had it
+      reveal: stamps
+      cells:
+      - {text: '{{given.replay_arrived}} + {{freshness}}', sub: a streaming value, tone: good}
+      - {text: '{{given.switch_at}} + longest run', sub: a nightly value, tone: good}
+
+- id: buckets
+  form: row
+  title: How a half-hour count is kept
+  reveal:
+  - {id: clicks, role: example, label: the clicks of one user}
+  - {id: kept, role: answer, label: what the job keeps}
+  row:
+    strips:
+    - label: Clicks of one user
+      cells:
+      - {text: e4, sub: '{{given.click_times[0]}}'}
+      - {text: e5, sub: '{{given.click_times[1]}}'}
+      - {text: e6, sub: '{{given.click_times[2]}}'}
+      - {text: e6, sub: sent again}
+      - {text: e7, sub: '{{given.click_times[3]}}'}
+    - label: Counted by minute
+      reveal: kept
+      cells:
+      - {text: …, sub: older minutes, tone: muted}
+      - {text: '{{given.minutes[0]}}', sub: 'e4, e5 count {{given.minute_counts[0]}}'}
+      - {text: '{{given.minutes[1]}}', sub: 'e6, e7 count {{given.minute_counts[1]}}', tone: accent}
+      - {text: e6, sub: 'seen before, dropped', tone: bad}
+      then: 'A read adds up the last {{buckets}}, the current minute included'
+    - label: A click that trails too far
+      cells:
+      - {text: e3, sub: 'happens {{given.late_click}}'}
+      - {text: '{{given.late_arrived}}', sub: it arrives}
+      - {text: 'dropped, counted as late', sub: in both stores alike, tone: bad, reveal: kept}
+
+- id: stale-write
+  form: sequence
+  title: A slow worker writes after its replacement
+  reveal:
+  - {id: writes, role: setup, label: two workers write one minute}
+  - {id: verdict, role: answer, label: what the store keeps}
+  sequence:
+    actors:
+    - {id: old, label: Old worker, kind: worker}
+    - {id: online, of: diagram}
+    - {id: new, label: New worker, kind: worker}
+    messages:
+    - {from: new, to: online, label: 'set {{given.minutes[1]}} to {{given.recount}}'}
+    - {from: online, to: new, label: kept, reply: true}
+    - {from: old, to: online, label: 'set {{given.minutes[1]}} to {{given.minute_counts[1]}}'}
+    - {from: online, label: 'no. {{given.seq_old}} is older than no. {{given.seq_new}}', reveal: verdict}
+    - {from: online, to: old, label: refused, reply: true, tone: good, reveal: verdict}
+
+- id: skew
+  form: chart
+  title: How much the served log sees in a day
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Served lookups logged a day, value: '{{logged_rows_day}}'}
+      - {label: 'Of those, for the smallest model', value: '{{feature_rows_day}}', tone: accent}
+      - {label: 'A clean day: skew rarer than one in', value: '{{clean_rows}}', tone: good}
+
+- id: shard-lost
+  form: sequence
+  title: Every copy of one shard is lost
+  reveal:
+  - {id: lost, role: answer, label: lookups while the shard is gone}
+  - {id: rebuilt, role: answer, label: the shard rebuilt}
+  sequence:
+    actors:
+    - {id: server, of: diagram}
+    - {id: online, of: diagram}
+    - {id: materializer, of: diagram}
+    - {id: offline, of: diagram}
+    messages:
+    - {from: server, to: online, label: 'read {{given.entity_ids[0]}}', detail: 'A lookup needs rows for {{given.entity_ids[0]}}, whose shard has lost every copy.'}
+    - {from: online, to: server, label: no copy answers, reply: true, tone: bad}
+    - {from: server, label: 'defaults, marked', detail: 'The server fills defaults for the missing rows and marks them as defaults, so the model knows.'}
+    - {from: materializer, to: offline, label: latest records, reveal: rebuilt, detail: 'The shard is rebuilt from the latest offline record of each of its keys.'}
+    - {from: materializer, to: online, label: rows and saved counts, reveal: rebuilt, detail: 'The streaming views take their minute counts from the job''s last commit, so no click is lost or counted twice.'}
+    - {from: server, to: online, label: 'read {{given.entity_ids[0]}}', reveal: rebuilt}
+    - {from: online, to: server, label: rows, reply: true, tone: good, reveal: rebuilt, detail: 'Lookups read real values again. Losing one or two copies would have lost nothing.'}
+
+- id: backfill-retry
+  form: sequence
+  title: A rebuild task runs twice
+  reveal:
+  - {id: writes, role: setup, label: two attempts of one task write files}
+  - {id: verdict, role: answer, label: which files training reads}
+  sequence:
+    actors:
+    - {id: first, label: First attempt, kind: worker}
+    - {id: offline, of: diagram}
+    - {id: second, label: Retry, kind: worker}
+    messages:
+    - {from: second, to: offline, label: 'write {{given.backfill_task}} files, the retry'}
+    - {from: second, to: offline, label: add them to the list}
+    - {from: first, to: offline, label: 'write {{given.backfill_task}} files, the first'}
+    - {from: offline, label: not in the list, reveal: verdict}
+    - {from: offline, to: first, label: never read, reply: true, tone: good, reveal: verdict}
+
+- id: versions
+  form: network
+  title: The life of one feature version
+  reveal:
+  - {id: new, role: setup, label: a changed definition is written}
+  - {id: path, role: answer, label: from written to used by a model}
+  - {id: retire, role: answer, label: when it is no longer needed}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: draft, label: Draft, kind: state}
+    - {id: backfilling, label: Backfilling, kind: state, reveal: path}
+    - {id: shadow, label: Shadow, kind: state, reveal: path}
+    - {id: live, label: Live, kind: state, tone: good, reveal: path}
+    - {id: retiring, label: Retiring, kind: state, reveal: retire}
+    - {id: retired, label: Retired, kind: end, tone: muted, reveal: retire}
+    edges:
+    - {from: draft, to: backfilling, label: 'compiled, checked'}
+    - {from: backfilling, to: shadow, label: history written}
+    - {from: shadow, to: live, label: a model moves to it}
+    - {from: shadow, to: retired, label: fails the check}
+    - {from: live, to: retiring, label: a newer version is live}
+    - {from: retiring, to: retired, label: no model uses it}
+
+- id: cost
+  form: chart
+  title: What the feature store costs a month
+  reveal:
+  - {id: parts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Online store, value: '{{online_cost}}', tone: accent}
+      - {label: Stream job, value: '{{stream_cost}}'}
+      - {label: Offline history and archive, value: '{{storage_cost}}'}

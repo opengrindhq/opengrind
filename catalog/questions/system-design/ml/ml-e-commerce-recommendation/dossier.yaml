@@ -1,0 +1,227 @@
+schema: 1
+scale:
+  - 'About {{shoppers_per_day}} browse on a usual day, each viewing {{lists_per_shopper}}: {{rec_qps}} on average and {{peak_rec_qps}} at peak.'
+  - 'The catalogue holds {{catalogue}}, and {{new_per_day}} are listed, about {{new_per_hour}}.'
+  - 'A list must come back within {{latency_budget}} and shows {{shown_per_request}}. The ranker may use {{ranker_budget_ms}}, which leaves {{per_score_us}} for each of {{ranked_per_request}}.'
+  - 'The shop shows {{impressions_per_day}}, and {{purchase_pct}} of shown products are bought within the window.'
+  - 'A purchase is final after {{attribution_days}}, and a kept purchase after {{label_wait_days}}. A test covers {{test_shoppers}} for {{experiment_days}}.'
+clarifications:
+  - question: What should go up if this works?
+    answer: 'Revenue per session and basket size, net of returns. A click that leads nowhere is not a win.'
+  - question: Where are the lists shown?
+    answer: 'On the product page, where we know the viewed item and the shopper, and in the basket reminder, where we know the items in the basket.'
+    figures: [session:visit]
+  - question: How many shoppers and products are there?
+    answer: 'About {{shoppers_per_day}} browse each day, each viewing {{lists_per_shopper}}. The catalogue holds {{catalogue}}, and {{new_per_day}} are listed.'
+  - question: How fast must a list come back?
+    answer: 'Within {{latency_budget}}, inside our servers.'
+  - question: How much history does a shopper have?
+    answer: 'Little. A usual shopper made about {{history_purchases}} in the last {{history_days}}.'
+    figures: [newcomers:cases]
+  - question: What must never be shown?
+    answer: 'Anything out of stock, blocked by policy, or already bought. A separate service marks what policy blocks.'
+  - question: What runs today?
+    answer: 'Best sellers in the category of the viewed item, on both surfaces. Assume nothing better exists.'
+  - question: What do we log today?
+    answer: 'Views, basket adds, purchases and returns. You may add what you need, such as what was shown and where.'
+  - question: Can we run experiments?
+    answer: 'Yes, on a share of shoppers, for as long as you need.'
+  - question: Should I design search, pricing or the policy checks?
+    answer: 'No. Assume they exist and say where you would use them.'
+approaches:
+  - id: best-sellers
+    name: Best sellers in the category
+    idea: 'Show the best sellers in the category of the viewed item, minus what the shopper owns.'
+    keyInsight: 'A real baseline that needs no training. It is the fallback and the bar every model must beat in an experiment.'
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: one-model
+    name: One model scoring the catalogue
+    idea: 'Train one model on clicks and score every product in the catalogue for each list.'
+    keyInsight: 'Right for ranking, but the catalogue is far too big to score in time, and clicks are the wrong label.'
+    commonMistakes:
+      - Never working out how many products a model can score in the time
+  - id: staged
+    name: Stored neighbour lists, a ranker with several outputs, and rules
+    idea: 'Precomputed lists of products bought with and viewed with each product, discounted for popularity, plus content-similar and fresh products, narrow the catalogue to a few hundred. Boosted trees predict a purchase, add, click and return for each, combined into one score. Rules drop owned and out-of-stock products and mix the page. Features served are logged and become the training examples. A random slot with its chance logged, a place feature and kept shoppers answer what the logs cannot show.'
+    keyInsight: 'The label follows from the goal, the stages from the deadline, the sources from the two kinds of pair, and the tests from what the logs cannot show.'
+    strong: true
+    commonMistakes:
+      - Leaving out a path for new products
+      - Tuning the score weights by offline metrics instead of experiments
+wrongApproaches:
+  - id: click-label
+    idea: 'Train on clicks, since they are plentiful and immediate.'
+    whyWrong: 'The model learns to recommend whatever gets opened, including cheap lookalikes and items that come back.'
+    counterexample: 'A shopper clicks a product, buys it, and returns it a week later. A click label calls that a success.'
+    probe: 'A shopper buys a product and sends it back. What does your model learn from that visit?'
+    figures: [session]
+  - id: score-catalogue
+    idea: 'Score every product in the catalogue with the ranking model.'
+    whyWrong: 'Tens of millions of scores per list cannot fit in the time, whatever the hardware.'
+    counterexample: 'At the numbers given, the ranker could afford a few hundred candidates per list.'
+    probe: 'How many products could your model score in the time you have for one list?'
+    figures: [funnel]
+  - id: raw-counts
+    idea: 'Relate two products by how often they appear together, counting views and purchases as one.'
+    whyWrong: 'Best sellers appear next to everything, and alternatives fill a basket page that wants add-ons.'
+    counterexample: 'A basket holds a phone. The list is full of other phones and the week''s best seller.'
+    probe: 'A shopper has a phone in the basket. Why would your list show another phone?'
+    figures: [pairs]
+  - id: features-later
+    idea: 'Build training examples later, looking up each product from the current tables.'
+    whyWrong: 'Price, stock and popularity are then today''s values, so the model learns from a world the shopper never saw.'
+    counterexample: 'A product on sale last week is trained with this week''s full price.'
+    probe: 'When you build an example for a product shown last Tuesday, which day''s price does it carry?'
+    figures: [pipeline]
+  - id: personal-only
+    idea: 'Recommend only from each shopper''s own history.'
+    whyWrong: 'A usual shopper has under one purchase in the look-back, and a new product has none, so the model has nothing to go on.'
+    counterexample: 'A shopper views a tent and has bought nothing for months. A history model shows what is popular.'
+    probe: 'A shopper is looking at a tent and has barely bought before. What does your list use?'
+    figures: [newcomers]
+  - id: offline-only
+    idea: 'Ship a new model when it beats the old one on held-out data.'
+    whyWrong: 'The held-out data holds only products the old system chose to show, and it cannot show what shoppers would have bought anyway.'
+    counterexample: 'A model wins offline by agreeing with the old lists, and revenue per session does not change.'
+    probe: 'Your new model wins offline. What would make you sure it helps real shoppers?'
+    figures: [unseen]
+hints:
+  - level: 1
+    text: 'Before the model, what exactly counts as a recommendation that worked?'
+    when: 'They pick a model or features without saying what the label is.'
+  - level: 2
+    text: 'How many products could a large model score within the time you have?'
+    when: 'They propose scoring the whole catalogue, or never mention the deadline.'
+  - level: 3
+    text: 'On a basket page, what should a list look like, and why would two phones be wrong?'
+    when: 'They treat every related product the same way.'
+  - level: 4
+    text: 'When you build a training example, when were its features computed?'
+    when: 'Their training data is assembled later from current tables.'
+  - level: 5
+    text: 'Your logs only contain products the old system chose to show. What does that do to what a new model can learn?'
+    when: 'They trust offline results, or never mention how the old system shaped the logs.'
+deepDives:
+  - question: 'Why is your label the right one, and how could it mislead the model?'
+    goodAnswer: 'Rejects clicks for rewarding lookalikes and curiosity, and add-to-basket for abandoned baskets. Uses a purchase within the attribution window that was not returned in the return window, with add, click and return as extra predictions. Names noise: a shopper who would have bought anyway, shared credit between lists, and the delay, which it splits: the purchase prediction learns once the attribution window has passed, and the return prediction only from purchases past the return window. Measures the real lift in the experiment, not in the label.'
+    push: 'A shopper buys the item in the basket reminder, but it was already on their wish list. Does your list get credit, and who checks?'
+    figures: [session, example]
+  - question: 'How do you tell what goes with a product from what is only similar to it?'
+    goodAnswer: 'Counts views and purchases apart, so bought-with pairs give add-ons and viewed-with pairs give alternatives. Scores a pair against what chance gives for two products of that popularity, so best sellers do not appear everywhere. Uses mostly add-ons on a basket page and a mix on a product page. Limits: pairs seen only a few times are noisy, seasons move the counts, and bundles look like add-ons.'
+    push: 'A cable and a phone appear together in only a handful of baskets, all on one day of a bundle offer. Does that pair reach your table, and what does it become?'
+    figures: [pairs, funnel]
+  - question: 'How do you get from the whole catalogue to a page within the deadline?'
+    goodAnswer: 'Works out how many candidates the ranker can afford and the sum for the whole catalogue, then stores neighbour lists computed offline and merges several sources, including content-similar and fresh products. Measures retrieval apart from ranking. Limits: tables a day old, and popularity feeding on itself. For the push: stock comes from the stream, so the rules layer drops the sold-out product before the page, and retrieval returns far more candidates than the page needs, so the page fills from the rest.'
+    push: 'The tables were rebuilt at midnight and a product sells out at noon. What reaches the page?'
+    figures: [funnel, diagram:find, serve]
+  - question: 'How do you serve a product listed ten minutes ago, and a shopper with one purchase?'
+    goodAnswer: 'Uses content similarity from the title and images, a reserved share of fresh slots, and the viewed item over the shopper, with the model trained with shopper features missing on purpose. Names limits: a vector says how a product looks, not whether it is good, and fresh slots cost some revenue. For the push: sets the share of fresh slots by an experiment that also follows the new products'' later sales, not only their first-day conversion, and gives the slots a revenue budget with an owner.'
+    push: 'The fresh slots show new products that convert poorly. How do you decide how many to keep?'
+    figures: [newcomers]
+  - question: 'Your logs come from the old system. What does that hide, and what do you do?'
+    goodAnswer: 'Names the place in the list as a cause of purchases, and that products never shown have no labels. Trains with the place as a feature fixed to one value when serving, keeps a small random slot whose chance is logged and used as a weight, and keeps a group of shoppers on the old lists to see what they would have bought anyway. Names the costs: lost revenue on the slots, and a place effect that differs by surface.'
+    push: 'What does the model learn about a good product that the old system always listed last?'
+    figures: [positions, unseen]
+followUps:
+  - question: 'A brand-new shopper opens a product page. What do they see?'
+    goodAnswer: 'The lists are built from the viewed item, which needs no history, plus best sellers in its category. Their first few views update the features at request time.'
+  - question: 'The business wants fewer products from one brand on a page. Where does that go?'
+    goodAnswer: 'A rule in the final stage, not a retrained model, so it can be changed and tested quickly.'
+  - question: 'Revenue per session rose, but returns rose too. What happened?'
+    goodAnswer: 'The score may favour products with a high margin that are sent back. Look at the return rate by group and raise the weight on the return chance, then retest.'
+  - question: 'How often do you retrain, and why not continuously?'
+    goodAnswer: 'Daily on mature days, with stream features covering the gap. Continuous training risks a bad update reaching everyone at once, so it waits until the daily checks are trusted.'
+  - question: 'What breaks first as traffic and the catalogue grow?'
+    goodAnswer: 'Ranking cost at peak, then the time to rebuild the neighbour tables. Cut candidates before the model, batch on the servers, and rebuild the tables in parts.'
+rubric:
+  - dimension: framing
+    strong: 'Asks what the business wants to move, turns it into a purchase label credited to a list with a return window, and names metrics offline, in an experiment and as guardrails. Rejects clicks for a reason.'
+    weak: 'Starts with a model, or uses clicks or accuracy without asking what success means.'
+  - dimension: dataAndFeatures
+    strong: 'Explains how a shown product becomes a labelled example, the delay, noise and selection in labels, how negatives are sampled, which features must be fresh, and why features are logged at show time with a daily check.'
+    weak: 'Lists features with no source or freshness, builds examples from today''s tables, or never says where labels come from.'
+  - dimension: modelChoice
+    strong: 'Starts from a baseline, works out how many products can be scored, builds candidates from precomputed neighbour lists with two kinds of pair and content for new products, and picks trees over a deep model with a reason tied to sparse history and latency.'
+    weak: 'One model over the whole catalogue, a model named from memory, or a history-only model with nothing for new products.'
+  - dimension: evaluation
+    strong: 'Separates offline gates, a shadow run and a ramp for a refresh from a shopper-split experiment for a new design. Knows the logs only show what the old system chose, and uses a place feature, a random slot with logged chance and kept shoppers. Has a stop rule.'
+    weak: 'Judges by an offline metric alone, splits by request, has no guardrails, or trusts logged data as if every product had an equal chance.'
+  - dimension: servingAndMonitoring
+    strong: 'Meets the deadline with stages and batching, handles stock and new products, names what drifts first and how it would be seen, says how often to retrain, and falls back to the baseline when a model or feature fails. Names the loop that narrows the catalogue.'
+    weak: 'Treats the model as finished once trained, with no plan for new products, drift or a missing feature.'
+  - dimension: communication
+    strong: 'Leads from goal to label, data, stages and tests, checks assumptions as each choice depends on one, and keeps the board and the talk in step.'
+    weak: 'Long silences or a long monologue, a model list with no reasons, or a board that drifts from what is said.'
+neverReveal:
+  - co-purchase
+  - complements
+  - substitutes
+  - position bias
+  - exploration
+  - item-item
+  - cold start
+safeWords:
+  - {for: co-purchase, say: which products are bought in the same basket}
+  - {for: complements, say: add-ons that go with an item}
+  - {for: substitutes, say: alternatives that replace an item}
+  - {for: position bias, say: where a product was shown}
+  - {for: exploration, say: showing some products the model is unsure of}
+  - {for: item-item, say: lists of related products for each product}
+  - {for: cold start, say: products and shoppers with little history}
+interviewerNotes: >-
+  Most candidates jump to a model. Let them, and see whether they return to the label on their own. Budget about 6 minutes for framing, 9 for data and labels, 10 for the model and the stages, 11 for the deep dive, and 6 for evaluation and monitoring. The strongest signals are a label tied to revenue after returns, the sum that forces stages, two kinds of pair with a popularity discount, something for new products and sparse shoppers, logging features at show time, and knowing the logs only show what the old system chose. Push on whichever they skip. Do not drill on model architecture past the choice of trees against a deep model: a clear reason tied to thin history and latency beats a named network. Keep the last minutes for evaluation and monitoring, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the goal and work backwards. The shop wants revenue that stays, so a recommendation worked if it led to a kept purchase, not a click. Then work out how many products a model can look at in the time allowed: a few hundred out of tens of millions. That one sum forces stages, with cheap precomputed lists of related products and an expensive ranker on what is left. Most shoppers have almost no history, so the viewed item carries most of the signal. Everything else keeps the data honest: features as they were when a product was shown, and remembering that the logs only show what the old system chose.
+  prerequisites:
+    - What a label and a training example are
+    - What an embedding is, and that close vectors mean similar things
+    - The difference between offline evaluation and an A/B test
+    - What data leakage is
+  analogies:
+    - A shop assistant who knows what is bought with a given item can help even a customer they have never met.
+  practiceVariants:
+    - change: The surface becomes an email with five products sent once a week.
+      teaches: There is no viewed item, so the shopper history matters more, and the label window and delay change.
+    - change: The shop is a marketplace with many sellers of the same product.
+      teaches: Alternatives multiply, and variety and fairness between sellers become guardrails.
+    - change: Recommend only used items with one copy each.
+      teaches: Stock becomes the hard limit, and a shown item may vanish before the page loads.
+  lesson:
+    - ask: 'A shopper opens a product page. What does each part do to build the list, and what should the list move for the shop?'
+      goal: 'Follows the request from the app through the API and retrieval to the stored lists of related products, says the goal is revenue per session net of returns, and asks where lists are shown, how many shoppers and products, how fast, and how much history a shopper has.'
+      figures: [diagram:start]
+    - ask: 'The app logs what was shown and what happened next. Here is one visit. What would each label call a success?'
+      goal: 'Rejects clicks as the label because they reward lookalikes and items sent back, and picks a purchase kept after the return window, so the model learns the revenue the shop keeps.'
+      figures: [diagram:logs, session]
+    - ask: 'What does one training example keep, and how do the logs become one?'
+      goal: 'Joins each shown product to what happened next by request id once each label has settled, and keeps the features the ranker logged when it served the list, so training sees the prices and stock the shopper saw.'
+      figures: [diagram:examples, pipeline, example, load]
+    - ask: 'How many products could a large model score in the time one list has?'
+      goal: 'Works out the time per candidate and what scoring the whole catalogue would take, and splits the work so cheap stored lists cut the catalogue to a few hundred before the model scores them.'
+      figures: [diagram:score, funnel]
+    - ask: 'How do you find a few hundred related products out of the whole catalogue?'
+      goal: 'Builds the lists offline from views and purchases counted apart, scored against what chance gives for two products of that popularity, so best sellers do not appear everywhere, and uses mostly add-ons on a basket page.'
+      figures: [diagram:find, pairs]
+    - ask: 'What should the ranker predict, and how do several predictions become one order?'
+      goal: 'Predicts purchase, add, click and return, multiplies the purchase chance by one minus the return chance and by a scaled margin, and picks trees because the features are tabular and history is thin.'
+      figures: [diagram:score, heads]
+    - ask: 'A product was listed ten minutes ago and the shopper has one purchase. What do they see?'
+      goal: 'Finds the new product through its content vector and a reserved fresh slot, and leans on the viewed item over the shopper, with the model trained with shopper features missing on purpose.'
+      figures: [diagram:fresh, newcomers]
+    - ask: 'The lists were rebuilt at midnight and a product sells out at noon. What reaches the page?'
+      goal: 'Has the stream mark stock within minutes and the rules layer drop sold-out, owned and blocked products before the page, which fills from the other candidates because retrieval returns far more than the page needs.'
+      figures: [diagram:rules, sold-out]
+    - ask: 'The same product does well at the top and badly at the end. What do the logs hide?'
+      goal: 'Names where a product was shown and products never shown as causes, and fixes them with a place feature fixed when serving, a random slot whose chance is logged and used as a weight, and kept shoppers.'
+      figures: [diagram:logs, positions, unseen]
+    - ask: 'Walk one request through every part, then one day of learning.'
+      goal: 'Walks both flows and says the two halves meet only in the feature store, the event log, the stored lists, the content index and the model registry.'
+      figures: [diagram:learn, serve, learn]
+    - ask: 'Your new model wins offline. What happens before everyone gets it?'
+      goal: 'Gates a routine refresh by offline checks, a shadow run and a small share first, and a new design by a shopper-split experiment with a revenue metric read after the return window, guardrails and a stop rule.'
+      figures: [diagram:learn]
+    - ask: 'What would drift first, how would you see it, and what does a shopper get when the ranker is down?'
+      goal: 'Names seasons and promotions moving the pairs, stock-outs and the narrowing catalogue, each with a metric and a cadence, and falls back to best sellers of the category with the rules still applied, so a list always comes back.'
+      figures: [diagram:score, fallback]

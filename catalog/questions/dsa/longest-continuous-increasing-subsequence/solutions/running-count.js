@@ -1,0 +1,13 @@
+function findLengthOfLCIS(nums) {
+  let best = 1;
+  let run = 1;
+  for (let i = 1; i < nums.length; i++) {
+    if (nums[i] > nums[i - 1]) {
+      run++;
+    } else {
+      run = 1;
+    }
+    best = Math.max(best, run);
+  }
+  return best;
+}

@@ -1,0 +1,3 @@
+Design a platform that lets a company run small programs on thousands of devices spread across factories, stores, and vehicles, close to where the data is produced. Developers push new code, the platform delivers it to the right devices, and each device keeps working even when its network connection drops. Devices are often offline, resource-limited, and spread across many regions, so reliability and safe updates matter most.
+
+Walk me through how code is packaged, versioned, and rolled out to a device group, how devices report health and recover from failed updates, and how the platform keeps data local while still giving the team a central view of what is running where.

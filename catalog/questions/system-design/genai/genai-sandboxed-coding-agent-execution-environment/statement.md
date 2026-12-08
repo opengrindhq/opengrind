@@ -1,0 +1,3 @@
+Design the isolated place where an AI coding agent runs commands, installs packages, and edits files inside a customer's code repository. Many engineers start agent sessions at once, and each session must be unable to reach other sessions, customer secrets, or the wider network beyond what it was granted. The changes it makes must be returned reliably, while anything hostile it runs stays contained.
+
+Cover how each session is isolated and what it is allowed to touch, how the repository is brought in and the changes are returned for review, how resource limits and time limits stop runaway or abusive jobs, and how the team can audit what ran and detect an escape attempt.

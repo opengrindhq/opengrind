@@ -1,0 +1,221 @@
+schema: 1
+scale:
+  - 'About {{workflows_per_day}} are started, which is {{start_qps}}, each with about {{steps_per_workflow}}.'
+  - 'Steps run at {{step_rate}}. Each step makes {{commits_per_step}}, so commits are {{commit_rate}} on average and {{peak_commit_rate}} at peak.'
+  - 'One shard takes {{shard_commits}} and we plan to use {{target_util}} of it, so {{shards_needed}} cover the peak and {{shards}} in all with a spare, taking {{capacity}} at plan.'
+  - 'A workflow stays open about {{lifetime_days}}, so {{open_workflows}} are open at once. Each finished history is {{history_bytes}}, and {{retention_days}} of them are {{hot_storage}}.'
+  - 'About {{pending_timers}} are waiting at any time, which take {{timer_storage}}, and {{timer_rate}} are set.'
+  - '{{payment_share}} of workflows pay, which is {{payment_calls}}. With {{worker_loss_pct}} of reports lost, {{lost_reports}} would be charged twice without a key.'
+  - 'The provider remembers a key for {{dedupe_window_h}} and retries stop after {{retry_max_h}}, which is {{dedupe_margin}} the longest retry.'
+  - 'One tenant burst of {{burst_workflows}} in an hour needs {{burst_commit_rate}}, which is {{burst_over_capacity}} the planned capacity.'
+  - 'About {{stuck_open}} are stuck at any time, so operators need them grouped.'
+clarifications:
+  - question: 'How many workflows are there, and how long does each live?'
+    answer: 'About {{workflows_per_day}} are started, each with about {{steps_per_workflow}}. Many wait on people, so an average one stays open for {{lifetime_days}}.'
+  - question: 'What is a step?'
+    answer: 'A call to another service, a wait for a person, or a timer. The code of a step belongs to the business and runs on worker fleets they own.'
+  - question: 'Which steps are dangerous?'
+    answer: 'Payment steps. The provider takes a request key and remembers it for about {{dedupe_window_h}}. A card must not be charged twice.'
+    figures: [lost-report:case]
+  - question: 'What should happen when a step fails?'
+    answer: 'Retry with a growing delay. If a step cannot succeed, undo the earlier steps that have an undo.'
+  - question: 'Who shares the engine?'
+    answer: 'Thousands of tenants. One tenant burst must not slow the others.'
+  - question: 'What do operators need?'
+    answer: 'Find a workflow, see its path, see where it is stuck, and retry, cancel or signal it.'
+  - question: 'How fast must a step hand over, and how long can a wait be?'
+    answer: 'A step hands over well under a second. Waits last minutes to days.'
+    figures: [parked-wait:case]
+  - question: 'Can workflows in different regions fail over?'
+    answer: 'No. Assume one region and say what you would change.'
+  - question: 'What is left out?'
+    answer: 'The visual designer, billing of tenants, a full workflow language, failover across regions, and the payment provider''s own design.'
+approaches:
+  - id: row-and-queue
+    name: A row for the state and a queue for steps
+    idea: 'Each workflow has one row with its current step. A queue feeds workers, and a failed step is simply put back on the queue.'
+    keyInsight: 'It runs simple flows, but it keeps no path, cannot tell whether a retried step already ran, and a crash between saving and queuing stalls a workflow.'
+    commonMistakes:
+      - 'Saving the new state and then sending the next step as two writes'
+  - id: memory-workflows
+    name: Workflows that run inside a worker process
+    idea: 'The workflow is ordinary code in a process that waits where it needs to and calls services as it goes.'
+    keyInsight: 'It reads naturally and is fast, but a restart loses every workflow it holds, and holding a process for days of waiting does not scale.'
+    commonMistakes:
+      - 'Holding a worker busy for the days a person takes'
+  - id: log-and-keys
+    name: A log of what happened, a key the payment service remembers, and undo steps
+    idea: 'Each workflow keeps an append-only list of what happened, with a version check on every append. The next step and the order to run it are written in the same commit. Steps are handed out at least once with a short claim and a stable key, waits are rows, failures are retried and then undone in reverse, and each tenant has a limit.'
+    keyInsight: 'Each part answers one failure. The list means a restart loses nothing, the version means two writers cannot both win, the key means a retry changes nothing, and the limit keeps one tenant from taking the shards.'
+    strong: true
+    commonMistakes:
+      - 'Retrying a payment step with no stable key'
+      - 'Giving every tenant the same queue'
+wrongApproaches:
+  - id: memory-state
+    idea: 'Keep each workflow in the memory of the engine process that runs it.'
+    whyWrong: 'A restart or a failover loses every workflow in that process, and nobody can say which steps already ran.'
+    counterexample: 'A machine restarts while thousands of workflows wait for people.'
+    probe: 'The engine process restarts. Where is each workflow now, and which step does it run next?'
+    figures: [history-log]
+  - id: save-then-send
+    idea: 'Save the new state, then send the next step to the queue as a second write.'
+    whyWrong: 'A crash between the two leaves the state saved and no step queued. The workflow waits for ever and nothing is wrong on any screen.'
+    counterexample: 'The engine dies just after saving that a step finished.'
+    probe: 'The engine dies between saving a result and queuing the next step. What does the workflow do after restart?'
+  - id: two-owners
+    idea: 'Trust that only one engine node owns a workflow at a time, and let it write.'
+    whyWrong: 'After a failover the old node may still write for a moment, and two writers can each add the next step.'
+    counterexample: 'A shard moves while the old node is slow, not dead.'
+    probe: 'Two nodes both believe they own one workflow and both append the next event. What does the store do?'
+    figures: [two-writers]
+  - id: retry-bare
+    idea: 'Retry a failed payment step and trust that it is safe.'
+    whyWrong: 'A worker that dies after the provider took the money loses its report. The retry looks like a first attempt, and the card is charged again.'
+    counterexample: 'A worker is killed in the moment between the charge and its report.'
+    probe: 'A worker dies right after the charge succeeded, before it reports. What does the retry send, and what does the customer pay?'
+    figures: [lost-report]
+  - id: hold-the-wait
+    idea: 'Keep a worker or a thread busy while a step waits for a person.'
+    whyWrong: 'Waits are common and long. Holding a worker for each would need a fleet far larger than the steps that actually run, and a restart would lose every wait.'
+    counterexample: '{{pending_timers}} wait for approval at the same time.'
+    probe: 'Half of all open workflows are waiting for people. How many workers does that hold, and what survives a restart?'
+    figures: [parked-wait]
+  - id: shared-queue
+    idea: 'Put every tenant on the same queue and add servers when it grows.'
+    whyWrong: 'One tenant starting millions of workflows in an hour needs more commits than the plan, and every other tenant queues behind it.'
+    counterexample: 'A tenant starts a very large batch at the start of the working day.'
+    probe: 'One tenant starts {{burst_workflows}} in an hour. What happens to everyone else, and what does your plan say they may use?'
+    figures: [burst]
+hints:
+  - level: 1
+    text: 'Which number in your estimates sets how many machines you need, and what does it count?'
+    when: 'They draw boxes without sizing the writes that every step causes.'
+  - level: 2
+    text: 'The machine running a workflow dies. What do you need to have saved, and where?'
+    when: 'They keep state in a worker or a single row that is overwritten.'
+  - level: 3
+    text: 'Two nodes both try to write the next event for one workflow. What could the store check to tell them apart?'
+    when: 'They rely on one owner and never say what happens when two exist.'
+  - level: 4
+    text: 'A worker charges a card and dies before it reports. What could the retry send that lets the other side recognise it?'
+    when: 'They retry payment steps and say exactly once without a mechanism.'
+  - level: 5
+    text: 'Half of your workflows are waiting for people. What should a waiting workflow cost?'
+    when: 'They hold a worker for the wait.'
+deepDives:
+  - question: 'A workflow runs for weeks across many machines and any of them can die. Where does its progress live, and how do you stop two machines both moving it on?'
+    goodAnswer: 'Rejects state in memory and a single overwritten row. Keeps an append-only history per workflow, one owner for each workflow id, and a version on every append, so the store refuses a second writer even when ownership has moved. State is rebuilt by event sourcing and history replay, with recent workflows cached in the shard. The next step and the order to run it are written in the same commit as the event, and a relay puts the step on the queue from an outbox, so a crash between the two loses nothing. A duplicate send runs a step twice at worst, and the report for a completed step is refused. Caps the history because replaying {{max_history}} takes about {{replay_s}}, and restarts a long loop as a new run with its state carried over. Under the push, says the refused new owner reads the history again, sees the step already scheduled and schedules nothing more, so the step is queued once from the old owner''s order; a duplicate send from the relay runs it twice at worst, and the second report is dropped because the step is already completed.'
+    push: 'The old owner''s append won, and the relay has already queued the step it scheduled. The new owner was refused. What does it do next, and can that step now run twice?'
+    figures: [history-log, two-writers, schema:log]
+  - question: 'A worker charges a card and dies before it reports. How do you make sure the customer pays once?'
+    goodAnswer: 'Sees that a lost report makes a retry look like a first attempt, and that at the given volume it is about {{lost_reports}} double charges a day. Rejects trusting the retry and a lock the worker holds, because a lock that times out lets two chargers in. Hands the step out at least once with a short claim kept alive by heartbeats, and sends an idempotency key made from the workflow id and the step id, the same on every attempt, so the payment service returns the first answer. Puts a try number on each task, and the engine reads the step in the history before appending, so it drops a report for a step already completed or from a try that is not current. Says retries stop after {{retry_max_h}} while the provider remembers a key for {{dedupe_window_h}}, which is {{dedupe_margin}} the longest retry, and that a step still failing then goes to an operator who checks the provider first. Notes a step that cannot take a key needs its own record. Under the push, says the slow worker''s failure report is from a try that is no longer current and its step is already completed, so the engine drops it, starts no undo, and the customer paid once.'
+    push: 'The second worker''s success is already recorded. Then the first worker, which was only slow, reports that its charge timed out. What does the engine do with that report, and does the customer get a refund or an undo?'
+    figures: [lost-report, retry]
+  - question: 'A step cannot succeed and earlier steps already did things. And many steps just wait for days. How do you handle both?'
+    goodAnswer: 'Rejects one transaction across services and retrying for ever. Retries with backoff, then runs undo steps in reverse order as saga compensation, each recorded in the history, each with its own key, and each queued only when the one before it completes. Orders steps that cannot be undone last. When an undo fails for good, stops in a clear state and hands the workflow to an operator. Parks a wait as a history row and a timer row, about {{pending_timers}} of them at {{timer_storage}}, found by the shard scanning due times, so no worker is held. A signal and a firing timer both append with a version check; the commit that ends the wait deletes the timer row, and the loser reads again, finds the wait over and moves nothing. Fires timers at a bounded rate after an outage. Under the push, says the workflow stops in a failed-undo state, the operator sees the failed step and error, and nothing is guessed.'
+    push: 'An undo step fails for good: the refund is refused because the original charge is too old. What state is the workflow in, and what does the operator see?'
+    figures: [retry-undo, step-states, parked-wait]
+followUps:
+  - question: 'One tenant starts a very large batch. What protects everyone else?'
+    goodAnswer: 'Works out that {{burst_workflows}} in an hour needs {{burst_commit_rate}}, which is {{burst_over_capacity}} the planned capacity of {{capacity}}. Gives each tenant a tenant quota in commits a second, refused at the gateway and metered in the engine, and reads the task queue by tenant with a fair share, so the burst slows its owner first.'
+    figures: [burst]
+  - question: 'How do operators find what is stuck among so many workflows?'
+    goodAnswer: 'A visibility index fed from the history by a change feed, a little behind. About {{stuck_open}} are stuck, so results are grouped by step and error. Actions are sent to the engine and decided against the history, never against the index.'
+  - question: 'What breaks first as load grows?'
+    goodAnswer: 'One shard under a tenant burst, the visibility index lag, timers after a shard outage, the payment provider slowing, and long histories. For each, says how they would see it and what they would do.'
+  - question: 'What changes if workflows must run across regions?'
+    goodAnswer: 'Copy each history to a second region, and decide which region owns each workflow. A failover then needs the same version check, since two regions may briefly both write.'
+  - question: 'How would you change the definition of a workflow that is already running?'
+    goodAnswer: 'Each workflow keeps the version it started with, and its history is read by that version. Moving a running one to a new version needs an explicit step, because old events must still make sense.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks how many workflows, how long they wait, which steps are dangerous, what failure should do, who shares the engine and what operators need. States what is left out.'
+    weak: 'Starts drawing a queue and workers without asking about waits, payments or tenants.'
+  - dimension: estimation
+    strong: 'Works out steps and commits per second, sizes shards with a spare and a planned use, sizes history and timers, and checks one tenant burst against the capacity.'
+    weak: 'Sizes only the number of workflows and never counts the commits each step causes.'
+  - dimension: architecture
+    strong: 'A service that decides nothing, an engine with one owner per workflow, a history store as the only place progress lives, a task queue, workers, and a visibility index for operators. Walks a start, a step and a wait through every part.'
+    weak: 'Workers and a queue with state in memory or in one overwritten row.'
+  - dimension: deepDive
+    strong: 'Appends with a version check, writes the next step in the same commit, gives a payment a stable key and a short claim, retries then undoes in reverse, and parks waits as rows. Says what happens when a worker dies or two writers meet.'
+    weak: 'Says exactly once or roll back without a mechanism, and stays at the surface when pushed.'
+  - dimension: tradeoffs
+    strong: 'States what each choice gave up, such as storage for the path, at-least-once with a key, undo that can fail, and limits per tenant. Names what breaks first.'
+    weak: 'Presents each choice as simply right and cannot say what it costs.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - event sourcing
+  - idempotency key
+  - saga
+  - compensation
+  - outbox
+  - lease
+  - optimistic version
+  - history replay
+safeWords:
+  - {for: event sourcing, say: a log of what happened}
+  - {for: idempotency key, say: a key the payment service remembers}
+  - {for: saga, say: undo steps run one after another}
+  - {for: compensation, say: undo steps}
+  - {for: outbox, say: an order written in the same commit}
+  - {for: lease, say: a short claim on a step}
+  - {for: optimistic version, say: a check on the place in the list}
+  - {for: history replay, say: rebuilding state from the list}
+interviewerNotes: >-
+  Most candidates draw a queue and workers and say state is saved in a database. The round is about four moments. A machine dies: push until progress is somewhere that survives and the order is guarded when two writers meet. A worker dies after calling the payment service: this is where most answers charge twice, so ask what the retry sends. A step waits for days: see whether a wait costs a worker or a row. And one tenant bursts: ask for the numbers before the design. Leave time for undo, and for what an operator sees when an undo fails. They can rely on the payment provider as a service; do not let the round turn into a payment design. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A long process is a list of things that happened, and everything the engine needs is read from that list. When a machine dies, another reads the list and carries on. When two machines both try to move it on, the list refuses the second. When a step is retried, the other side is given the same key, so it answers the same way. When a step waits, it is one row until something happens. And when a step cannot succeed, the earlier steps are undone one by one, newest first.
+  prerequisites:
+    - 'What a queue gives you when workers take work from it'
+    - 'That a worker can die after doing something and before saying so'
+    - 'What a database transaction and a unique key do'
+    - 'That a request can be sent again and arrive twice'
+  analogies:
+    - 'A ship log book. The captain does not remember the voyage, the book does, and a new officer can read it and take the watch.'
+    - 'A cheque with a number on it. Present it twice and the bank pays once, because it recognises the number.'
+  lesson:
+    - ask: 'A client starts a workflow. What does each part do with it, and when may the client be told it started?'
+      goal: 'Follows the start box by box: the gateway knows the tenant, the service decides nothing and hands it to the engine node that owns that workflow, and the engine saves it to the history store, the only place progress lives, before the client gets its id.'
+      figures: [diagram:start]
+    - ask: 'What does the store keep about each workflow?'
+      goal: 'Keeps a list of what happened to each workflow, only ever added to and numbered from the first, with all of one workflow in one shard so one commit can add several rows.'
+      figures: [diagram:data]
+    - ask: 'How many commits a second does it take at peak, and what can one shard take?'
+      goal: 'Works out steps and commits per second, sizes shards at a planned use with a spare, and says commits, not workflows, size the system.'
+      figures: [diagram:data, load]
+    - ask: 'The machine running a workflow restarts. How does another one carry on?'
+      goal: 'Rebuilds the state from the list on another node, and writes the next step and the order to run it in the same commit, so a crash before the queue cannot lose the step.'
+      figures: [diagram:restart, history-log]
+    - ask: 'Two nodes both think they own the same workflow. What stops both writing?'
+      goal: 'Makes every save carry the place in the list it expects, so the store refuses the second and that writer reads again, and says that check, not ownership, is the guard while a shard fails over.'
+      figures: [diagram:data, two-writers]
+    - ask: 'Where do the steps actually run, and how does a worker get one?'
+      goal: 'Queues each step, has workers ask for it with a short claim kept alive by heartbeats that never touch the history, and records the result and the next step in one commit.'
+      figures: [diagram:steps, schema:tasks]
+    - ask: 'A worker charges a card and dies before it reports. What does the retry do?'
+      goal: 'Sends the same key on every attempt, made from the workflow and the step, accepts only the current try''s first report, and says retries must end inside the time the provider remembers keys.'
+      figures: [diagram:payment, lost-report, retry, running-step]
+    - ask: 'Half of all workflows wait days for a person. What should a wait cost?'
+      goal: 'Parks the wait as a history row and a timer row, woken by a signal or a scan of due timers, with no worker held, and says why a signal and a timer at once move it only once: both save through the owner with the place they expect, and the loser finds the wait over.'
+      figures: [diagram:waits, parked-wait, waiting, wake-race]
+    - ask: 'A step cannot succeed and earlier steps already did things. What now?'
+      goal: 'Retries with backoff, then runs undo steps newest first, each queued only when the one before it is done and each retried safely with its own key, and hands the workflow to an operator when an undo fails.'
+      figures: [diagram:steps, retry-undo, step-states, undoing]
+    - ask: 'One tenant starts a very large batch. What happens to everyone else?'
+      goal: 'Works out the burst against the planned capacity and gives each tenant a limit in commits a second, refused at the gateway, with the queue split by tenant and read with a fair share.'
+      figures: [diagram:tenants, burst, schema:quota]
+    - ask: 'How do operators find what is stuck, and what gives way first as load grows?'
+      goal: 'Searches an index fed from the history, grouped by step and error, sends every action to the engine to be decided against the history since the index lags, and names the first thing to give way with a signal for it.'
+      figures: [diagram:operators]
+  practiceVariants:
+    - change: 'Workflows must run in two regions at once.'
+      teaches: 'Which region owns a workflow, and why the version check must still guard writers when two regions can write.'
+    - change: 'A step may run for hours, not seconds.'
+      teaches: 'Why heartbeats and a short claim matter more, and how a long step is told from a dead one.'
+    - change: 'Tenants pay for the commits they use.'
+      teaches: 'How the per-tenant count already kept for limits becomes a bill, and why it must count commits once.'

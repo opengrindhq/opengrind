@@ -1,0 +1,289 @@
+<section step="1">
+<p>This question is about one run, not a platform. Someone has already built the machinery that places jobs, writes checkpoints and swaps out broken machines. Your job is to plan a single pretraining run of a dense model on about two thousand accelerators and then keep it healthy for a month. That makes it an arithmetic question first. How many tokens should the model see? How many days does that take, and what does it cost? How should one model be split across the cluster so that the accelerators spend their time on the model's own arithmetic and not on waiting? Then it becomes a question of judgement under uncertainty. A run this long will have moments where the loss jumps, and someone has to decide, by rule and within minutes, whether to carry on, skip a batch or go back. A weak answer draws a cluster and a data loader and names a parallelism scheme. A strong one picks the token count from a stated ratio, turns it into days at a stated utilisation, chooses the layout because its sums beat the others, and has a written ladder for a loss spike that records exactly which data was left out.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What is the model, and is the number of tokens fixed?</p><p><b>Interviewer:</b> A dense model of {{params}}: {{layers}}, each {{hidden}} wide, trained on sequences of {{seq_len}}. How many tokens it sees is yours to decide and defend.</p></div>
+<div class="talk"><p><b>You:</b> What hardware do we get?</p><p><b>Interviewer:</b> {{accelerators}}, in machines of eight joined by a fast link. Use round numbers: each accelerator has {{hbm_bytes}} of memory and {{peak_flops}} of dense sixteen-bit compute, and gets {{net_bw}} to other machines. Time costs {{price}}.</p></div>
+<div class="talk"><p><b>You:</b> What data is there?</p><p><b>Interviewer:</b> A finished corpus in three sources, already filtered, deduplicated and cut into token shards: {{web_size}} of web text, {{code_size}} of source code and {{curated_size}} of books, papers and worked mathematics. It doesn't change during the run.</p></div>
+<div class="talk"><p><b>You:</b> Who handles hardware failure and checkpoints?</p><p><b>Interviewer:</b> The training platform. It saves every {{ckpt_interval_s}}, restarts the run on one of {{spare_accels}} held as spares after a failure, which the run pays for, and keeps a share of {{platform_goodput}} of the time on useful steps. Plan around it; don't rebuild it.</p></div>
+<div class="talk"><p><b>You:</b> How do the researchers want to follow the run?</p><p><b>Interviewer:</b> They want to see whether it is going as planned while it goes, not at the end, and be able to stop or adjust it. Earlier runs at this size had about {{rewinds}} loss spikes.</p></div>
+<div class="talk"><p><b>You:</b> Is there a deadline or a budget?</p><p><b>Interviewer:</b> About a month on the cluster. Say what the plan costs, and what you would spend more on.</p></div>
+
+<h3>What we will build</h3>
+<p>A plan for one run, and the parts that carry it out and watch it. It must do five things:</p>
+<ul>
+<li>Turn a model, a token count and a cluster into days and dollars before anything starts, with the utilisation it assumes said out loud.</li>
+<li>Lay the model out across every accelerator so that it fits in memory and spends as little of each step as possible waiting.</li>
+<li>Feed every step a batch drawn from a fixed mixture of the sources, the same batch every time it is asked for.</li>
+<li>Watch every step's numbers and answer trouble by a written rule: skip an update, go back to a save and leave data out, or lower the learning rate.</li>
+<li>Score saved checkpoints on a schedule so researchers can judge the run while it goes.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Exact data.</b> Any batch can be rebuilt from three numbers, and every batch left out is recorded with the reason.</li>
+<li><b>Measured utilisation.</b> The utilisation the plan assumed is checked against each step's real time, not claimed.</li>
+<li><b>Same decision everywhere.</b> Every accelerator takes the same decision about every update, so the copies never drift apart.</li>
+<li><b>No late surprises.</b> A run going wrong is seen within an hour, from scores as well as the loss.</li>
+</ul>
+<p>We leave out building and deduplicating the corpus, writing checkpoints, detecting slow machines, choosing the model's architecture, and fine-tuning afterwards. Each of those is a question of its own.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, and a few numbers we chose and say out loud.</p>
+<div data-estimates="assumptions"></div>
+<p>The rest follows from them.</p>
+<div data-estimates="sums"></div>
+<p>Three sums carry the whole plan. The token count: a common rule of thumb puts the compute-optimal point at about {{optimal_ratio}}, which for this model is {{optimal_tokens}}. We train {{overtrain}} times past it, {{train_tokens}}, for reasons the first deep dive gives. The operation count: training costs about {{ops_per_param_token}} for each parameter and each token, forward and backward. The time: that count divided by the accelerators, their peak and the share of the peak we really reach. That share is model flops utilisation: the model's own arithmetic in a step, divided by the step's time, the number of accelerators and their peak. Our layout reaches {{mfu}}, worked out in the second deep dive. At that rate a step of {{batch_tokens}} takes {{step_s}}, the run needs {{steps}}, and it would take {{ideal_days}} if nothing were ever lost. With the platform's share of {{platform_goodput}} and the time thrown away by rewinds, it takes {{wall_days}} and costs {{run_cost}}, with the spares and one machine for scoring checkpoints included.</p>
+<p>The operation count leaves attention out, and attention's cost grows with the length of the context. Per token, attention in training costs about twelve times the context length times the width in each layer, while the layer's weights cost six times their number, about seventy-two times the width squared. So attention adds the context length over six times the width: {{attention_share}} of the count at {{seq_len}} a sequence, and about half that once the mask is counted, since each token attends only to the tokens before it. It is real work that the utilisation figure doesn't credit, which makes our utilisation a slightly harsh measure, and it would have to be counted for a much longer context.</p>
+
+<h3>Does it fit?</h3>
+<p>Training keeps sixteen-bit weights and gradients, {{wg_bytes}} a parameter, and an optimizer state of thirty-two-bit master weights and two moments, {{opt_bytes}} a parameter. For this model that is over a terabyte, so it is split three ways at once. Each layer is split {{tp}} across the accelerators of one machine, over its fast link. The layers are split into {{pp}} across machines, as a pipeline, so one copy of the model spans four machines. That gives {{dp}} side by side, each training on its own share of the batch, with the optimizer state shared out across them. {{fig:memory}} is one accelerator's memory, to scale.</p>
+<figure data-figure="memory"></figure>
+<p>Weights and gradients for its slice take {{wg_per_chip}}. Its share of the optimizer state is only {{opt_per_chip}}, because each copy keeps and updates only its own part and sends the new weights to the others. Activations are the largest part, {{act_per_chip}}, and they are worth a closer look. A pipeline stage holds the activations of several micro-batches at once while it waits for their backward passes, and the first stage holds the most: one micro-batch for each stage behind it. That comes to every layer's activations for one micro-batch, which is why the sum uses all {{layers}}. Holding several slices of layers on each accelerator, as the second deep dive does, adds {{interleave_act}} in flight. Before the slices {{mem_room}} is free; with them, {{mem_left}}.</p>
+<p>Two things the sum takes for granted are worth saying. Activations are split along the sequence over the machine too: the layer norms and the residual stream are cut by position across the {{tp}} accelerators, not only the layers' matrices, which is why every activation in the sum is divided by {{tp}}. And gradients are added up over the micro-batches in thirty-two bits, not sixteen, so small gradients are not rounded away. That is two bytes more a parameter, half as much again as the {{wg_per_chip}} of weights and gradients, which fits easily.</p>
+<p>So the activations fit without recomputing any of them, and we recompute none. Recomputing every layer's activations in the backward pass is a common habit, and here it would be a waste: it runs the forward pass twice, adding a third to the arithmetic of every step, for memory we don't need. The memory sum decides it, not habit. It would decide differently at a longer context, since activations grow with the length of a sequence, and the follow-ups come back to that. The two grey bars are other layouts: without the pipeline, and with the optimizer state kept whole in every copy. Both fit too, though copies only, each accelerator holding four times the parameters, would need four times that for thirty-two-bit gradient sums and would then no longer keep the third of memory free that the plan wants. Memory does not choose the layout here; the time a step spends waiting does, and that is the second deep dive.</p>
+
+<h3>The API</h3>
+<p>A researcher needs few calls. The first does the planning.</p>
+<pre><code>POST /runs
+  body:    model config, layout (split, stages, slices),
+           mixtureId, seed, tokens, learning-rate schedule
+  returns: runId, the plan's sums (memory per accelerator,
+           step time, days, cost), or the sum that fails</code></pre>
+<p class="note">The plan is checked before anything starts: the memory must fit, the micro-batches must divide evenly by the stages, and every source must have enough tokens for its share at its epoch cap.</p>
+<pre><code>GET /runs/:id
+  returns: state, attempt, step, batch, tokens trained,
+           utilisation measured so far, days left at that rate</code></pre>
+<pre><code>GET /runs/:id/curves?signals=loss,grad_norm,update_ratio&amp;from=&amp;to=
+  returns: per-step numbers, thinned to the range asked for</code></pre>
+<pre><code>GET /runs/:id/evals
+  returns: for each scored save of the current attempt chain:
+           its attempt, step, tokens trained,
+           held-out loss per source, benchmark scores</code></pre>
+<pre><code>POST /runs/:id/rewind
+  body:    attempt (the one the caller saw), saveStep,
+           skipFrom, skipTo, rateFactor (optional), reason
+  returns: the new attempt number, or refused if the
+           attempt has moved on</code></pre>
+<pre><code>POST /runs/:id/stop
+  body:    attempt, reason
+  returns: the step it will stop at, the next step boundary</code></pre>
+<pre><code>GET /runs/:id/skipped
+  returns: every batch range left out, with attempt and reason</code></pre>
+<p class="note">The controller calls rewind itself when the ladder says so. A person uses the same call, so every rewind leaves the same record. Both name the attempt they saw, and the registry refuses a rewind whose attempt is no longer current, so the controller and a person who act in the same minute can't both go back.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:registry}} shows the run registry. A <code>runs</code> row pins what the run is: the layout, the mixture and the seed. Only the attempt number and the state change once it starts, and the attempt rises at every restart, the platform's and ours alike. A <code>mixtures</code> row says, for each source, which read-only shards it reads, how many tokens the run draws from it and how many times that reads each token. It is written once; a new mixture is a new id. <code>skipped_ranges</code> holds every batch range left out on purpose, written before the restart that leaves it out, so the record can never fall behind what the model saw. <code>saves</code> lists every save by run, attempt and step, with its batch number and whether it is committed or void. A rewind voids every save after the one it loads in the same write, because after it the same step numbers are trained again on different data, and a step number alone would point at either timeline. <code>scores</code> keys each test's result by run, attempt, step and test, for the same reason. Per-step numbers live in the metrics store, about a few hundred numbers a step for a million steps, a few gigabytes in all.</p>
+<figure data-figure="registry"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the researcher. A run plan goes to the run API, which checks its sums, records it in the registry and hands it to the controller. The controller owns the run while it runs: it starts every rank, sends the run back to a save when the monitor says so, and asks the evaluator to score each new save. The workers are every accelerator of the run, in one layout. They read their batches from the read-only corpus, send each step's numbers to the metrics store, and save and load checkpoints through the training platform. The monitor reads what recent steps looked like from the metrics and says when a step is off. The evaluator is one machine apart from the run that scores saved checkpoints.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>One training step</h3>
+<p>{{fig:step}} is the loop that runs every {{step_s}} for a month. Notice two things. The batch is worked out from the mixture, the seed and the batch number alone, so a restart or a rewind gets exactly the same batch for the same number. And the decision to leave an update out is taken on a number every rank already holds the same copy of, the gradient norm of the whole model, summed in the same pass that reduces the gradients. No rank decides alone.</p>
+<figure data-figure="step"></figure>
+
+<h3>A spike that does not settle</h3>
+<p>{{fig:rewind}} is what happens a handful of times in the run. Notice the seventh message: the controller writes the range to leave out, raises the attempt and voids every save after the one it will load, in a single write, before anything is loaded. If the controller dies right after, the record already says what the restarted run will skip. If it dies before, nothing has changed and the monitor will say the same thing again. A rank of the old attempt that is still alive can send nothing that counts, since every write carries the attempt. That includes saves: the controller records a save only from the current attempt, so a save the old attempt was still committing when it stopped can never become the latest one a later restart loads.</p>
+<figure data-figure="rewind"></figure>
+<p>{{fig:monitor-down}} is the same trouble with the monitor down. Skipping an update needs no monitor: it is decided inside each step on the workers, so updates past the bound are still left out. Going back waits. A new monitor keeps nothing of its own, reads the window it missed from the metrics, and gives the verdict the old one would have, a few minutes late; the saves kept still reach back before the first sign. The controller calls a person when no verdict has come for some minutes, rather than stopping the run.</p>
+<figure data-figure="monitor-down"></figure>
+
+<h3>Scoring a save while the run goes on</h3>
+<p>{{fig:evaluate}} is how researchers see the run's quality, not only its loss. The evaluator never touches the training workers: it reads a committed save from the checkpoint store on its own machine. Scores are keyed by run, attempt, step and test, so a pass that dies halfway and runs again overwrites its own rows and never counts twice. The curves show the current attempt's chain only: the scores of saves a rewind voided drop off, since those weights are not on the run's path any more.</p>
+<figure data-figure="evaluate"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time, and the numbers say why. The plan's arithmetic sets a cost of {{run_cost}}, and every point of utilisation moves it by {{point_cost}}. The layout is where those points are won or lost. Loss spikes are the one failure the training platform can't fix for us, because the hardware is fine and the run is still going wrong. And the data mixture decides what the model learns, and whether a rewind can know exactly what it is leaving out.</p>
+
+<h3>Planning the run by arithmetic</h3>
+<p>Before a single accelerator starts, the plan has to say how many tokens, how many days and how much money. These are linked by one equation: days equal six times the parameters times the tokens, divided by the accelerators times their peak times the utilisation. Every term but the utilisation is fixed by a choice someone makes on paper. The utilisation is a measured property of the layout, and it is the term people get wrong, by assuming the peak or by quoting a number with no way to check it.</p>
+
+<h4>How many tokens?</h4>
+<p>The first choice is the token count, and it is a trade between the cost of training and the cost of using the model afterwards. For a fixed training budget, loss is lowest when tokens and parameters grow together, at about {{optimal_ratio}}. That is {{optimal_tokens}} for this model, and it would take {{optimal_days}} on this cluster. But the model will be served for a long time after it is trained, and serving cost grows with its parameters, not with how long it was trained. A smaller model trained well past that point reaches the quality of a larger one trained only to it, and every token it serves costs less. {{fig:days}} puts the two token counts side by side in days on the cluster.</p>
+<figure data-figure="days"></figure>
+
+<h4>Option 1: train to the compute-optimal point</h4>
+<p>{{optimal_tokens}} in {{optimal_days}}. The best loss for each training dollar, and a third of the cost. But the model is weaker than the same model trained longer, and the gap is paid on every token it ever serves.</p>
+
+<h4>Option 2: a larger model for the same compute</h4>
+<p>Spend the same {{run_cost}} on a model nearly twice as large, trained to its own compute-optimal point. Its loss is a little lower than ours. But it needs nearly twice the memory and arithmetic for every served token, for as long as it is used. It also changes the layout: twice the weights per accelerator would push the split to more stages.</p>
+
+<h4>Option 3: train this model three times past that point</h4>
+<p>{{train_tokens}} in {{ideal_days}} of training. It costs {{overtrain_extra}} more than option 1, and the model it gives is cheaper to serve than option 2's at nearly the same quality. It reads most of the web once and the small sources up to their caps; it reads only {{web_epochs}} of the web, so a longer run would first read the rest of the web, and only a much longer one would read the web twice or the small sources past their caps.</p>
+<figure id="token-options"><table class="compare">
+<thead><tr><th>Compute-optimal tokens</th><th>Larger model, same compute</th><th class="picked">Three times past it<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>{{optimal_days}} on the cluster</li><li>Best loss per training dollar</li></ul></td><td><ul><li>Slightly lower loss for {{run_cost}}</li></ul></td><td class="picked"><ul><li>Cheaper to serve at nearly the same quality</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A weaker model on every token served</li></ul></td><td><ul><li>Nearly twice the cost of every served token</li><li>A deeper split to fit</li></ul></td><td class="picked"><ul><li>{{overtrain_extra}} more than training to the optimum</li><li>{{ideal_days}} of training</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to set the token count</figcaption></figure>
+<p>{{fig:token-options}} compares them. <b>We choose three times past the compute-optimal point</b>, because the model's life is mostly serving, and the extra training cost is paid once while the saving is paid back on every token. The ratio is the team's call, not physics: a model meant for a short life, or for further research only, should train nearer the optimum.</p>
+
+<h4>What a point of utilisation is worth</h4>
+<p>Once the tokens are fixed, days and dollars are inversely proportional to the utilisation. A point of it, one hundredth of the peak, is worth {{point_cost}} over this run, more than half a day of the whole cluster. That price decides where engineering time goes: a layout change that wins two points pays for weeks of work many times over. Utilisation is measured, not assumed: each step's operation count, six times the parameters times the step's tokens, divided by the step's time from the metrics, the accelerators and their peak. It is computed for every step and plotted beside the loss. Recomputed activations and attention are not counted in it, by convention, so the number compares fairly across layouts. A plan that assumed {{mfu}} and measures less in its first day is re-planned then, not discovered at the end.</p>
+<p>The other terms of the run's time need the same honesty. The platform's share of {{platform_goodput}} covers crashes, restarts and saves; our {{rewinds}} rewinds each throw away up to one save interval, {{rewind_days}} over the run, and skip {{skipped_tokens}} of data, a small fraction of the planned tokens. Leaving out batches doesn't shorten the plan: the run ends when it has taken its planned steps, so it reads that many more batches from the corpus to make up for them.</p>
+<div class="talk"><p><b>Interviewer:</b> Half-way through the run, finance says the budget is cut by a quarter. What do you do?</p><p><b>You:</b> Not stop early at the same schedule, which leaves the learning rate high and the model unfinished. The learning rate schedule is set in tokens, so I re-plan the remaining tokens to fit the money and bring the decay forward to end at the new total. That still trains past the optimum, a little less far. I would also look for points of utilisation first, since each is worth {{point_cost}}, but no layout change recovers a quarter.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The utilisation assumed is not reached.</b> A measured {{mfu}} on a short test at full size is the only way to know. A plan built on a utilisation measured on a small cluster can be off by several points, since the traffic between copies grows with their number.</li>
+<li><b>The rule of thumb is wrong for this data.</b> The compute-optimal ratio depends on the data and the model's shape. Short runs at small sizes on this mixture fit the curve the plan predicts, and the evaluator checks the real run against it at every save.</li>
+<li><b>The run loses more than planned.</b> More rewinds, or a worse platform share, lengthen it by days. The days left are re-estimated every hour from the measured step time and the attempts so far.</li>
+</ul>
+
+<h3>Splitting the model across the cluster</h3>
+<p>The memory sum showed that three layouts fit. The question is which one wastes the least of each step. A step of {{batch_tokens}} spends {{compute_s}} computing on every accelerator, at a share of {{busy_eff}} of the peak while it computes, the split inside each machine included. Two kinds of time are added on top and do no arithmetic: the pipeline's idle slots while it fills and drains, and the wait for traffic between copies that could not be hidden under computing. The layout is chosen by adding those up.</p>
+<p>Two layouts are out before any sum. Plain copies, one per accelerator, can't work: each would need the whole model's sixteen-bit weights and gradients, several times an accelerator's memory, and the batch holds only {{global_seqs}}, half a sequence for each accelerator. Splitting a layer across machines is out too. A split layer exchanges a slice of its activations several times in every layer, forward and back, and the network between machines is many times slower than the link inside one. So a layer is split only inside a machine, {{tp}}, and that part is fixed. What is left to choose is what happens across machines.</p>
+
+<h4>Option 1: copies only, beside the split inside each machine</h4>
+<p>Each machine holds a whole copy, one copy per machine, and each copy runs four micro-batches a step. No pipeline, so no idle slots. But each accelerator holds an eighth of the model, and at every step it must send its gradients and receive the new weights for that eighth, {{flat_traffic_s}} of traffic. Only the work of the last micro-batch can hide it, and with four micro-batches that is a quarter of the step's computing. The step waits {{flat_exposed_s}}, and utilisation is {{flat_mfu}}.</p>
+
+<h4>Option 2: a pipeline of four stages, one slice of layers each</h4>
+<p>Split the layers into {{pp}}. Each accelerator now holds a quarter of what it did, so the traffic between copies falls to {{dp_traffic_s}}, and with {{micro}} a copy most of it hides under the last one. But a pipeline has idle slots. At the start of a step the later stages wait for the first micro-batch to reach them, and at the end the earlier stages wait while the last one drains back: {{fill_slots}} of a micro-batch's time, at each end together. With {{micro}} that is {{plain_bubble_s}} a step, more than the traffic it saved, and utilisation falls to {{plain_mfu}}, below option 1.</p>
+
+<h4>Option 3: four stages, each accelerator holding five slices of layers</h4>
+<p>Cut the {{layers}} into twenty slices of four and deal them round the four stages, so each accelerator holds {{chunks}}, spread through the model, not one block of twenty. A micro-batch now passes through each machine five times, and each pass is a fifth as long. The pipeline fills and drains in the time of the short passes, so the idle slots shrink five times, to {{bubble_s}}. The cost is five times as many sends between stages. Each send is one micro-batch's activations at a stage boundary, a sequence times the width at sixteen bits, split over the eight accelerators of a machine, so about 8 MB from each accelerator per boundary. Forward and back, five slices and {{micro}} a copy, that is {{send_s}} a step for each accelerator, and it overlaps with computing. It also holds {{interleave_act}} more activations, which the memory sum already counted. The step waits {{idle_s}} in all and utilisation is {{mfu}}. {{fig:step-time}} lays out the waiting of the three side by side.</p>
+<figure data-figure="step-time"></figure>
+<figure id="layout-options"><table class="compare">
+<thead><tr><th>Copies only</th><th>Four stages, one slice</th><th class="picked">Four stages, five slices<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No idle slots</li><li>Simplest to run and to save</li></ul></td><td><ul><li>Traffic between copies down to {{dp_traffic_s}}</li></ul></td><td class="picked"><ul><li>Idle slots down to {{bubble_s}}</li><li>Utilisation {{mfu}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{flat_exposed_s}} a step waiting on traffic</li><li>Utilisation {{flat_mfu}}</li></ul></td><td><ul><li>{{plain_bubble_s}} a step idle</li><li>Utilisation {{plain_mfu}}, {{plain_extra_cost}} more over the run</li></ul></td><td class="picked"><ul><li>Five times the sends between stages, {{send_s}} a step</li><li>{{interleave_act}} more activations held</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to lay the model out across machines</figcaption></figure>
+<p>{{fig:layout-options}} compares them. <b>We choose four stages with five slices on each accelerator</b>, because it is the only layout that cuts both kinds of waiting at once: the pipeline cuts the traffic, the slices cut the idle slots. Against the plain pipeline it saves {{plain_extra_cost}} over the run, and against copies alone more than a point and a half of utilisation, each point worth {{point_cost}}. The gain over copies alone is the smallest of these differences, and copies alone would be the right call on a network twice as fast, or at a bigger batch; the sums would say so.</p>
+<p>Why not cut the idle slots another way? More micro-batches would shrink them, but the global batch is fixed by training, not by the layout: past a certain size a larger batch learns less from each token, and {{batch_tokens}} is near that point for this model. More stages would mean fewer copies and so more micro-batches each, and less traffic between copies. Eight stages come out at {{pp8_mfu}} and ten slices save half of {{bubble_s}} for twice the sends, which take {{send_s}} a step today: all within about a point of this layout, inside the error of {{busy_eff}}. We take four stages and five slices as the simpler one and let a measured run on the full cluster settle it.</p>
+<p>Inside each step the order matters too. Each copy reduces a slice's gradients as soon as that slice's last backward pass is done, so the traffic runs under the work still left, and the new weights for the next step's first slices are gathered while the last slices still compute. Because the optimizer state is shared out, each copy updates only its own part, one part in {{dp}} of its stage, and sends the new weights to the others, which moves the same bytes as averaging the gradients would. The memory that frees is held as room for a longer context later.</p>
+<div class="talk"><p><b>Interviewer:</b> The network between machines turns out to give half what was promised. What happens to your choice?</p><p><b>You:</b> The traffic between copies doubles. For the chosen layout it was {{dp_traffic_s}}, of which {{hide_s}} hides, so most of the doubled amount now shows, and utilisation drops a few points. Copies alone get much worse, since their traffic was four times larger. So the pipeline is even more clearly right. I would also look at more stages, which cut the traffic further at the price of more idle slots, and pick by the same sum.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The stages are not equal.</b> The first stage also embeds the tokens and the last computes the output layer over the whole vocabulary, which is a few layers' worth of work. Every other stage waits for the slowest, so the slices are cut a little thinner at the ends, by measuring one step's time per stage, not by counting layers.</li>
+<li><b>The utilisation while computing is not {{busy_eff}}.</b> That share includes the split inside each machine and its traffic over the fast link. It is measured on one copy before the run, and the whole plan's days scale with it.</li>
+<li><b>A slow machine.</b> One slow accelerator holds back its stage, its copy and then every copy at the next reduction. Finding and swapping it is the platform's job; the plan only has to show that the step time measured matches the step time planned.</li>
+<li><b>The memory left is not all usable.</b> {{mem_left}} is before buffers for the traffic, workspace for the arithmetic and the memory lost to fragments. A run that is close to the limit fails on its longest batch, so the plan keeps a third of the memory free.</li>
+</ul>
+
+<h3>Catching a run that is going wrong</h3>
+<p>At this size the loss sometimes jumps and does not come back. The hardware is fine; the cause is the training itself. An adaptive optimizer divides each update by the running size of that weight's past gradients. A weight whose gradients have been tiny for a long time, such as the embedding of a rare token, then gets a full-size update the moment a batch with a burst of that token arrives. A run of unusual data, a long stretch of repeated characters or a block of text in a script the model has barely seen, can make many such updates at once. The attention scores or the output layer's values grow, the next steps make it worse, and within tens of steps the loss is far above where it was. Earlier runs at this size had about {{rewinds}} spikes that did not settle. The question is how to see it early and what to do, by rule, so that a person isn't woken for every bump and the run doesn't learn from a batch that will set it off again.</p>
+<p>Three numbers are watched at every step, each against its own recent past. The loss, against its running median over the last few hundred steps. The gradient norm of the whole model, already summed for every rank in the reduction. And for each group of layers, the size of the proposed update next to the size of the weights it would change. That last one is the signal that sees most. Clipping the gradient norm, which every step does, limits the gradient but not the update: the optimizer's division can still make a large change out of a clipped gradient. The change's size next to the weights shows it directly, and it often rises a few steps before the loss does. A value that is not a number in any of them is treated as past every bound: that update is left out at once, and a second one sends the run back. {{fig:spike-trace}} shows five batches of a run as it reports them.</p>
+<figure data-figure="spike-trace"></figure>
+<p>The second batch already shows a change more than twice its usual size while the loss and the norm look ordinary. It is applied, and flagged. On the third the norm is more than six times its median, past the bound, and the update is left out. On the fourth it is still past the bound; that update is left out too. The fifth shows the loss still high although two updates were withheld, so the weights were already damaged by what came before, and leaving out updates will not mend them. The run goes back to the newest save from before the second batch, and leaves out {{skip_batches}} round the trouble.</p>
+
+<h4>Option 1: stop and call a person</h4>
+<p>Every spike pages someone, who looks at the curves and decides. Judgement is good, but it takes an hour at night while the whole cluster sits idle or keeps learning from a damaged state, and with many bumps that settle on their own, people stop answering pages.</p>
+
+<h4>Option 2: go back to the last save and run on</h4>
+<p>Load the newest save and carry on with the same data. It is automatic, and it fails. The loader is exact by design, so the run reads the same batches in the same order from the same weights and reaches the same state, and the spike comes back at the same batch. Changing the data seed instead avoids that, but changes every later batch, so the mixture's accounting and every record of what the model saw no longer hold.</p>
+
+<h4>Option 3: a ladder of written responses</h4>
+<p>{{fig:ladder}} is how the run judges one step. Each rung costs more than the one before and is used only when the one before has not worked.</p>
+<figure data-figure="ladder"></figure>
+<ul>
+<li><b>Flag.</b> A loss or an update size well off its baseline, with the norm inside its bound, is recorded with its batch and watched. Most settle on their own.</li>
+<li><b>Skip the update.</b> A norm past its bound, more than four times its median over the last 500 steps, means every rank leaves the weights and the moments as they were. The decision is taken on the one norm every rank holds, against one bound every rank works out from the same history, so all the copies stay identical. The bound's history is part of what the platform saves, so after a restart it is the same bound. A skipped update costs one step, about {{step_s}}, and the batch is recorded as read and not learned from.</li>
+<li><b>Go back and leave data out.</b> Three skips within 20 steps, or a loss that has not come back near its median within 50 steps, or any value that is not a number twice, and the monitor tells the controller to go back. It picks the newest committed save of the current attempt from before the first sign, which here is the update size rising, not the loss. It records {{skip_batches}} to leave out, starting a few batches before the first sign. Then it restarts the run. The data before the range is read again exactly; the data inside it is never read in this run; the data after it follows unchanged. One check comes first when spare machines are free: replaying the same batch from the save on other machines and getting a normal loss points at hardware, not data, so the run is handed to the platform and no data is left out.</li>
+<li><b>Lower the learning rate.</b> If the run spikes again within 5,000 steps of a range it already left out, the trouble is in the state of the training, not only the data. The controller goes back again, leaves out the new range, and multiplies the learning rate by a factor below one for a stretch of steps before ramping it back to the schedule. The factor and the stretch are recorded on the attempt.</li>
+<li><b>Stop.</b> A third rewind within a day, or a spike that comes back after the rate was lowered, stops the run and calls a person. That is the first time anyone is woken.</li>
+</ul>
+<p>The ladder is the cure; most spikes are prevented before it is needed. A short warm-up of the learning rate, a smaller decay for the optimizer's second moment so it follows a sudden burst of gradient sooner, and bounded output and attention scores keep the run away from most of them.</p>
+<figure id="spike-options"><table class="compare">
+<thead><tr><th>Stop and call a person</th><th>Back to the last save, same data</th><th class="picked">A ladder of responses<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>A person's judgement every time</li></ul></td><td><ul><li>Automatic</li><li>Simple</li></ul></td><td class="picked"><ul><li>The cheapest response that works, first</li><li>Every batch left out recorded</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>An hour or more idle at each spike</li><li>Pages for bumps that settle</li></ul></td><td><ul><li>The same batches bring the spike back</li></ul></td><td class="picked"><ul><li>{{rewind_days}} lost to going back</li><li>{{skipped_tokens}} of data never learned from</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to answer a loss spike</figcaption></figure>
+<p>{{fig:spike-options}} compares them. <b>We choose the ladder</b>, because it answers most trouble in seconds without a person, and when it does go back it changes only the data it means to. Its whole cost over the run is {{rewind_days}} of training thrown away and {{skipped_tokens}} left out, and both are recorded.</p>
+<p>Why leave out {{skip_batches}}, when one batch set it off? Because the cause is the data and the weights' state together. The trouble often comes from a stretch of the corpus, not one row, and the weights that met it had been drifting for some steps before. Leaving out a range moves the run away from both. Each batch left out is a known list of rows, since the sampler can rebuild any batch from its number, so the controller writes the source, the shard and the rows of every sequence in the range next to the record. The corpus team reads that list after every rewind. If they find a bad shard, a block of junk the filters missed, they add its rows to the run's list of blocked rows, which the loader checks as it reads. A blocked row keeps its slot but becomes a masked sequence with zero loss weight, so every copy still runs {{micro}} and every shape is unchanged; the step's loss is divided by the tokens that count, a number every rank gets from the same reduction.</p>
+<div class="talk"><p><b>Interviewer:</b> You went back and left out {{skip_batches}}, and the run spiked again a few hundred steps later at a different batch. What now?</p><p><b>You:</b> That is the fourth rung. Two spikes so close, from different data, say the training state is fragile, not that the data is bad. I go back to the save before the second spike, leave out its range too, and lower the learning rate for a stretch before ramping back. I'd also look at which group of layers had its update size rise first, since a fragile output or attention layer is the usual place, and keep the run on the lower rate if it spikes again.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The bound is wrong.</b> Set it too tight and the run skips good updates, which costs steps and quietly changes what it learns; set it too loose and a spike gets through. A false skip costs {{step_s}}, so even 500 of them cost under 20 minutes; the skip count per day is watched, and more than a few a day means the bound is too tight.</li>
+<li><b>The baseline moves.</b> Early in training the norm and the loss fall fast and a median over a few hundred steps lags. The bound is relative to the median and the window is short, and the first steps of the warm-up have their own wider bound.</li>
+<li><b>No save from before the first sign.</b> If the trouble began more than a save interval before it was seen, the newest save is already damaged. The controller keeps saves from the last several hours, for exactly this, and goes back to one from before the first flag.</li>
+<li><b>Leaving out data adds up.</b> Every rewind removes data the mixture counted on. The run's totals per source are reported against the mixture's, and a run that has left out more than a small share calls a person.</li>
+<li><b>The monitor goes down.</b> Skipping an update is decided inside each step on the workers, so updates past the bound are still left out. Going back waits for a new monitor, as {{fig:monitor-down}} in step 3 shows.</li>
+</ul>
+
+<h3>Feeding the run from a fixed mixture</h3>
+<p>The corpus is three sources of very different size and value. Sampled in proportion to their size, the web would fill most of every batch, and the books, papers and mathematics, the smallest and most useful source, only a few sequences in a hundred. So the mixture is a decision, made in tokens. The plan sets how many tokens the run draws from each source, and how many times that reads each token. {{fig:epochs}} shows the result for each source.</p>
+<figure data-figure="epochs"></figure>
+<p>Code is read {{code_epochs}} times, {{code_tokens}} in all. Curated text is read {{curated_epochs}} times, {{curated_tokens}}, which is a cap, not a target: repeating text helps for a few passes, then the model starts to memorise it and its held-out loss on that source stops falling while its training loss still does. The web gives the rest of the run, {{web_tokens}}, which is {{web_epochs}} of what there is, so no web token is read twice and the lowest-scoring part of the filtered web is never read at all. In each batch of {{global_seqs}}, that is {{web_per_batch}} from the web, {{code_per_batch}} of code and {{curated_per_batch}} of curated text.</p>
+
+<h4>Option 1: sample in proportion to size</h4>
+<p>Each sequence is drawn from the whole corpus at random. No decision needed, and nothing is repeated. But the useful small source is starved, and the share of code the model sees is whatever happened to be collected.</p>
+
+<h4>Option 2: weights, with each worker shuffling its own shards</h4>
+<p>Each copy reads its own set of shards for each source, shuffles through a buffer in memory, and picks a source for each slot by the weights. It is easy and it streams well. But a batch can't be rebuilt: what a copy reads depends on what it read before, so after a restart the order is different, the buffer's contents are lost, and nobody can say which rows a batch held. Each batch's share of each source wanders, and how many times a small source is read is only known afterwards.</p>
+
+<h4>Option 3: a fixed budget per source, and every batch a pure function</h4>
+<p>The mixture fixes each source's token budget and epoch count. Every batch is then worked out from three numbers: the mixture id, the run's seed and the batch number. {{fig:batch-pick}} traces one batch.</p>
+<figure data-figure="batch-pick"></figure>
+<p>First, how many slots each source gets. Each source should get, on average, a number of slots a batch that is not a whole number. In batch number b it gets the whole part of (average &times; (b + 1)) minus the whole part of (average &times; b). The rounding is carried from batch to batch, so over the run each source's total comes out exact, and any batch's counts follow from its number alone. Second, which sequence fills a slot. The number of that source's sequences drawn before the slot also follows from the batch number. That draw number divided by the source's size in sequences gives the pass over it, and the remainder is a place in that pass's shuffle. The shuffle is a keyed permutation of the source's sequences, set by the seed, the source and the pass: it maps any place to a sequence without storing a table. A sorted index of how many sequences each shard holds then turns the sequence into a shard and a row. So any rank can work out any batch without asking anyone, and a restart, a rewind or a researcher asking which rows were in any batch all get the same answer. Each copy reads only its own {{micro}} slots of the batch, and inside a copy only the first stage reads the tokens and the last stage the targets. Reading is no strain: the whole run takes {{batch_tokens}} every {{step_s}}, a few megabytes a second of token ids across the cluster.</p>
+<figure id="mix-options"><table class="compare">
+<thead><tr><th>In proportion to size</th><th>Weights, each worker shuffling</th><th class="picked">Fixed budgets, batches as a function<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No decision, nothing repeated</li></ul></td><td><ul><li>Simple, streams well</li><li>Shares set on purpose</li></ul></td><td class="picked"><ul><li>Any batch rebuilt from its number</li><li>Each source's total and passes exact</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The best source a few sequences in a hundred</li></ul></td><td><ul><li>A restart changes the order</li><li>Can't say what a batch held</li></ul></td><td class="picked"><ul><li>An index of every shard needed at start</li><li>A new mixture is a new id</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to feed the run</figcaption></figure>
+<p>{{fig:mix-options}} compares them. <b>We choose fixed budgets with every batch a pure function</b>, because only that makes the third deep dive's records exact: a range left out is a list of rows anyone can rebuild, and the run's totals per source are known before it starts. Leaving batches out does not move anything after them, since a batch's contents depend on its number, not on what was trained before it. The few batches read past the planned end to make up for the ones left out shift each source's total by a share no larger than the share of batches left out.</p>
+
+<h4>Judging the run while it goes</h4>
+<p>The loss on training batches says the run is learning, not that it is learning well. Researchers need held-out loss for each source, from text the corpus pipeline set aside and kept out of the training shards, and a suite of benchmark tasks. Scoring the training run itself for that would pause {{accelerators}}. Instead one machine apart from the run scores every save the platform commits, every {{ckpt_interval_s}}. One pass is {{eval_tokens}}, and we count it at a training step's cost per token, three times a forward pass, as room for the tasks that generate text, which run far below peak. It takes {{eval_s}}, less than the interval between saves, so the evaluator keeps up. If one pass runs long, the newest waiting save takes the place of any older one in the queue. Each score is plotted against the tokens trained when its save was taken, beside the curve the small runs predicted. A held-out loss for any source that sits above that curve for several saves in a row is flagged to the researchers. Early benchmark scores near chance are noisy, so the decision to stop or change course leans on the held-out losses until the benchmarks rise well above chance.</p>
+<div class="talk"><p><b>Interviewer:</b> Two weeks in, researchers want more mathematics for the last part of the run. Can you?</p><p><b>You:</b> Yes, as a new mixture with its own id that starts at a stated batch, recorded on the run. Before that batch nothing changes; after it the sampler uses the new budgets. I'd check the sum first: the curated source is already read {{curated_epochs}} times, so more mathematics means more passes over the same text unless new text is added, and I'd show the held-out curve for it before and after.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A shard is missing or damaged at read time.</b> The loader checks each shard's checksum against the index when it first opens it. A shard that can't be read stops the run at once rather than quietly filling slots from elsewhere, which would break the batch's exactness.</li>
+<li><b>Held-out text leaks into training.</b> Then held-out loss looks better than it is. Keeping it out is the corpus pipeline's job; the evaluator also scores a sample of training rows, and a held-out loss below the training loss on the same source is a sign of a leak.</li>
+<li><b>The evaluator falls behind.</b> If a pass takes longer than the interval, the queue keeps only the newest save, so scores thin out but never fall hours behind. The time per pass is watched.</li>
+<li><b>Packed sequences cross documents.</b> Each sequence holds several documents end to end. Attention is masked at their joins, so one document never reads another, and a rebuilt batch reproduces the same joins.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this plan is weakest. {{fig:breaks}} lists what gives way first, how you would see it and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The utilisation the plan assumed</td><td>Measured utilisation per step below {{mfu}} in the first day</td><td>Re-plan the days and cost then, find the stage or link that is slow</td></tr>
+<tr><td>Spikes more often than planned</td><td>Rewinds and skipped updates per day against {{rewinds}} rewinds for the run</td><td>Lower the learning rate for good, find the layer group that rises first</td></tr>
+<tr><td>Memory at a longer context</td><td>Activations grow in step with the sequence length, against {{mem_left}}</td><td>Recompute the attention part of the activations, then all, or split each sequence</td></tr>
+<tr><td>A small source read too often</td><td>Held-out loss on it flat while its training loss falls</td><td>Lower its passes and give the tokens to the web</td></tr>
+<tr><td>The quality curve off the plan</td><td>Held-out loss above the predicted curve for several saves</td><td>Researchers decide; the run can go on, change mixture or stop</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<ul>
+<li><b>Three times past the compute-optimal tokens.</b> A model cheaper to serve, for {{overtrain_extra}} more training and {{wall_days}} on the cluster.</li>
+<li><b>Five slices of layers on each accelerator.</b> Idle slots down to {{bubble_s}}, for five times the sends between stages and more activations held.</li>
+<li><b>Nothing recomputed.</b> A third less arithmetic than recomputing everything, while memory allows; it is the first thing given back for a longer context.</li>
+<li><b>A ladder that leaves data out.</b> Spikes answered in seconds without a person, for {{skipped_tokens}} of data never learned from.</li>
+<li><b>Every batch a pure function.</b> Exact records and restarts, for a shard index built before the run and a new id for any change of mixture.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Utilisation per step, and the days left at the measured rate.</li>
+<li>Loss, gradient norm and each layer group's update size against their baselines.</li>
+<li>Skipped updates and rewinds per day, and the share of data left out.</li>
+<li>Tokens drawn from each source against the mixture's budget.</li>
+<li>Held-out loss per source against the predicted curve, and the evaluator's time per pass.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A short test of the full layout on the whole cluster before every run, to measure utilisation instead of trusting a small one.</li>
+<li>Automatic slicing of the pipeline by measured stage time, not by layer count.</li>
+<li>A check that replays the batch that set off a spike from the save before it, on spare machines, to tell bad data from a fragile state before choosing a rung.</li>
+<li>Attention counted in the operation sum, for longer contexts.</li>
+</ul>
+</section>

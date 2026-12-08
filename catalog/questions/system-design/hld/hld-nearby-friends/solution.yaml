@@ -1,0 +1,72 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: active_users, label: Users with the feature open at the evening peak, value: 10000000, unit: users}
+    - {id: update_interval_s, label: Seconds between position updates from one phone, value: 30, unit: s}
+    - {id: friends_visible, label: Friends per user who share and are online, value: 40, unit: friends}
+    - {id: near_share, label: Share of visible friends inside the alert distance, value: 5, unit: '%'}
+    - {id: ttl_s, label: Seconds a stored place lives without an update, value: 90, unit: s}
+    - {id: session_starts_hour, label: Times a user opens the feature in an hour, value: 2, unit: opens}
+    - {id: msg_bytes, label: Bytes of one update message, value: 100, unit: bytes}
+    - {id: sub_bytes, label: Bytes kept for one subscription, value: 100, unit: bytes}
+    - {id: entry_bytes, label: Bytes of one stored place, value: 120, unit: bytes}
+    - {id: bus_msgs_cap, label: Deliveries one channel bus node can make, value: 500000, unit: msgs/s}
+    - {id: ws_msgs_cap, label: Deliveries one socket server can handle, value: 200000, unit: msgs/s}
+    - {id: ws_conn_cap, label: Phones one socket server can hold open, value: 100000, unit: phones}
+    - {id: store_ops_cap, label: Operations one location store node can serve, value: 100000, unit: ops/s}
+    - {id: target_util, label: Share of a node we plan to use, value: 50, unit: '%'}
+    - {id: spare_servers, label: Spare nodes kept beyond the need, value: 1, unit: nodes}
+    - {id: change_share, label: Users who change a sharing choice in an hour, value: 2, unit: '%'}
+    - {id: crossings_hour, label: Times an hour a friend comes inside the distance for one user, value: 0.2, unit: crossings}
+    - {id: drive_speed, label: Speed of a person in a car, value: 15, unit: m/s}
+    - {id: radius_m, label: Default alert distance, value: 1600, unit: m}
+    - {id: neighbours, label: Users in the grid cells around one user in a dense city, value: 3000, unit: users}
+    - {id: max_friends, label: Most sharing friends one user can have, value: 1000, unit: friends}
+  formulas:
+    - {id: update_qps, label: Position updates per second, formula: active_users / update_interval_s, unit: updates/s}
+    - {id: deliveries, label: Deliveries per second to friends of each update, formula: update_qps * friends_visible, unit: msgs/s}
+    - {id: pushes, label: Messages per second that reach a phone, formula: deliveries * near_share / 100, unit: msgs/s}
+    - {id: subscriptions, label: Subscriptions held across all socket servers, formula: active_users * friends_visible, unit: subs}
+    - {id: sub_bytes_total, label: Memory for those subscriptions, formula: subscriptions * sub_bytes, unit: bytes}
+    - {id: bus_nodes, label: Channel bus nodes with headroom and a spare, formula: ceil(deliveries / (bus_msgs_cap * target_util / 100)) + spare_servers, unit: nodes}
+    - {id: ws_by_conn, label: Socket servers needed to hold the phones, formula: ceil(active_users / ws_conn_cap), unit: servers}
+    - {id: ws_by_msgs, label: Socket servers needed for the deliveries, formula: ceil(deliveries / (ws_msgs_cap * target_util / 100)), unit: servers}
+    - {id: ws_servers, label: Socket servers with a spare, formula: 'max(ws_by_conn, ws_by_msgs) + spare_servers', unit: servers}
+    - {id: ws_load, label: Deliveries per second on each socket server, formula: deliveries / ws_servers, unit: msgs/s}
+    - {id: bus_bytes, label: Bytes per second the bus delivers, formula: deliveries * msg_bytes, unit: bytes}
+    - {id: update_bytes, label: Bytes per second of updates arriving, formula: update_qps * msg_bytes, unit: bytes}
+    - {id: start_reads, label: Place reads per second when users open the feature, formula: active_users * session_starts_hour / HOUR * friends_visible, unit: reads/s}
+    - {id: store_ops, label: Location store operations per second, formula: update_qps + start_reads, unit: ops/s}
+    - {id: store_nodes, label: Location store nodes with headroom and a spare, formula: ceil(store_ops / (store_ops_cap * target_util / 100)) + spare_servers, unit: nodes}
+    - {id: store_bytes, label: Memory for every stored place, formula: active_users * entry_bytes, unit: bytes}
+    - {id: ttl_misses, label: Updates a phone can miss before it expires, formula: ttl_s / update_interval_s, unit: x}
+    - {id: change_events, label: Sharing change messages per second to socket servers, formula: active_users * change_share / 100 / HOUR * friends_visible, unit: msgs/s}
+    - {id: alerts_qps, label: Arrival alerts per second, formula: active_users * crossings_hour / HOUR, unit: alerts/s}
+    - {id: cell_deliveries, label: Deliveries per second if everyone in the cells hears each update, formula: update_qps * neighbours, unit: msgs/s, aside: true}
+    - {id: cell_over_friends, label: Cell deliveries against friend deliveries, formula: cell_deliveries / deliveries, unit: x, aside: true}
+    - {id: poll_store_nodes, label: Store nodes if every phone polled its friends' places, formula: ceil(deliveries / (store_ops_cap * target_util / 100)), unit: nodes, aside: true}
+    - {id: hot_rate, label: Deliveries per second from one user with the most friends, formula: max_friends / update_interval_s, unit: msgs/s, aside: true}
+    - {id: drive_move_m, label: Distance a car covers between two updates, formula: drive_speed * update_interval_s, unit: m, aside: true}
+    - {id: drive_over_radius, label: That distance against the alert distance, formula: drive_move_m / radius_m, unit: x, aside: true}
+rubric:
+  strong:
+    - Works out the deliveries to friends and sees that each update fans out, not the update rate itself, is the load
+    - Sends an update only to the friends allowed to see it, and compares that with searching a grid for everyone nearby
+    - Removes a silent phone by a lifetime on its stored place plus a last-heard check, since a crashed phone sends nothing
+    - Checks permission on every delivery and every read, and handles a revoke while a message is in flight
+    - Alerts once on crossing the distance and keeps state so a friend at the edge does not repeat it
+    - Sizes the message servers and the store with headroom and a spare, and names what breaks first
+  weak:
+    - Draws a grid index of every user and never uses the friend list to cut the work
+    - Has each phone poll for its friends' places and does not count the reads
+    - Checks privacy only when a friend is added or when the app opens
+    - Marks a phone offline only when it says goodbye
+    - Sends exact coordinates to the friend's phone
+commonMistakes:
+  - Searching a map grid for all users and then filtering by friendship, so most deliveries are wasted
+  - Letting phones poll the store for forty friends each, which multiplies reads by the number of phones
+  - Checking sharing choices once at subscribe time, so a revoke leaves positions flowing
+  - Waiting for a goodbye message to mark a phone offline, so a dead battery shows a friend for ever
+  - Alerting on every update that is inside the distance, so a friend at the edge triggers repeats
+  - Giving friends exact coordinates when a rounded distance is all the feature needs
+vocabulary: [pub/sub, channel, fan-out, TTL, heartbeat, presence, WebSocket, grid cell, geohash, haversine distance, hysteresis, consent, multi-get, N+1]

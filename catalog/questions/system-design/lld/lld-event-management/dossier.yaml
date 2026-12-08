@@ -1,0 +1,253 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do we take payment or send confirmations?
+    answer: No. Payment, emails and notifications are out of scope. The platform only records who has a place.
+  - question: Are there dates, times or venues as records of their own?
+    answer: No. An event is a name and a number of places, and nothing reads a clock.
+  - question: Can an organiser rename or delete an event?
+    answer: No. Events stay once they are created.
+  - question: How many events and attendees can there be?
+    answer: A few thousand events at most, with a few hundred places each. A scan over one event's list is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two people taking the last place, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the EventPlatform class directly.
+
+entities:
+  - class: EventPlatform
+    responsibility: The front door the tests call. It passes each call along and turns nothing into each method's empty answer, and holds no rule of its own.
+  - class: Registry
+    responsibility: Owns the events and every registration by id, makes the ids, and hands each request to the right event.
+  - class: Event
+    responsibility: The one place a rule is checked. It owns the registrations that hold a place, checks every limit before it changes anything, and gives each back on cancel.
+  - class: Registration
+    responsibility: One place held by one attendee. It remembers what it took, so a cancel can give each part back.
+  - class: TicketType
+    responsibility: A kind of ticket with a price and a limit on how many may be sold. It says whether it is used up.
+    optional: true
+  - class: SeatMap
+    responsibility: The seats of one hall in the order they are given out, with which are taken. It gives the first free seat and takes or frees one by name.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: EventPlatform keeps maps of events and registrations, and each method does its own checks inline.
+    keyInsight: It passes the first stage, which is why people stop here. Each later limit is copied into every method that gives out a place.
+    commonMistakes:
+      - The capacity check copied into more than one sign-up path.
+      - A counter of places left kept next to the list and not kept in step.
+  - id: class-per-noun
+    name: A class for every noun
+    idea: Organiser, Venue, Attendee, Ticket and Seat classes, drawn before any rule is known.
+    keyInsight: Many boxes, but the one decision that matters, whether a request may take a place, has no home and ends up inside the sign-up call.
+    commonMistakes:
+      - An Attendee class that is only a name.
+      - A class for every seat, each holding one yes or no.
+  - id: event-admits
+    name: One event checks everything, and a registration remembers what it took
+    strong: true
+    idea: A registry makes ids and finds the event. The event owns its registrations and checks every limit in one method before changing anything. Each registration carries what it took.
+    keyInsight: Every limit is checked in one place, and the places left are always the capacity minus the registrations that hold one, so nothing drifts. Because a registration remembers what it took, a cancel is the sign-up undone.
+    commonMistakes:
+      - The seat taken before the other checks have passed.
+      - A cancelled registration removed from the registry, so its id can be made again.
+
+wrongApproaches:
+  - id: rules-in-front
+    idea: Keep the capacity check in the class the tests call, and let each method do its own.
+    whyWrong: Every new way of getting a place has to remember the check, and one will forget it.
+    counterexample: A second way of getting a place is added next week. Count the methods that must each repeat the capacity check.
+    probe: If the capacity rule changed tomorrow, which methods would you open?
+    figures: ['classes:base']
+  - id: separate-counter
+    idea: Keep a number for places left and add or subtract one on each sign-up and cancel.
+    whyWrong: The number must be kept in step by every path, and a path that runs twice, such as a repeated cancel, moves it past the capacity.
+    counterexample: Cancel the same registration twice on an event with one place. What does your places-left show afterwards?
+    probe: Can your count ever disagree with the list of who holds a place?
+    figures: [registration]
+  - id: change-then-check
+    idea: Add the registration first, then check the other rules and take it back if one fails.
+    whyWrong: A refused request has already changed something, and taking it back can fail or use up an id.
+    counterexample: Sign ann up for an event twice. After the second call returns the empty string, what has changed in your platform, and which id does the next person get?
+    probe: After a sign-up that is refused, what is different in your code?
+    figures: ['checks:base']
+  - id: reuse-ids
+    idea: Remove a registration from the registry when it is cancelled.
+    whyWrong: Ids come from the size of the map, so the next id repeats an old one, and an old id now points at a new person.
+    counterexample: Cancel R-1 and sign someone else up. What does asking about R-1 return now?
+    probe: After a cancel, which id does the next sign-up get, and why?
+    figures: [registration]
+
+hints:
+  - level: 1
+    text: Which single class knows how many places an event has left, and where is that checked?
+    when: Their classes are drawn but the checks are spread over several methods.
+  - level: 2
+    text: Imagine one more rule for getting a place arriving next week. How many methods would you have to open?
+    when: They answered level 1 but still see no reason to gather the checks.
+  - level: 3
+    text: Run every check before the first change, so a refused request leaves nothing to put back.
+    when: A refused request changes something or uses up an id.
+  - level: 4
+    text: Do you need a stored count of places left, or can it always be worked out from what you already hold?
+    when: They keep a number that must be updated on every sign-up and cancel.
+  - level: 5
+    text: A cancel only has to undo what the sign-up did. What would the registration have to remember for that?
+    when: Cancel searches or recomputes what the sign-up took.
+
+deepDives:
+  - question: Walk me through a sign-up for an event that is full. What has changed when it returns?
+    goodAnswer: Nothing. The event checks the attendee, the places left and the repeat name before it adds anything, so a refused call changes no list and uses no id, and the outer class turns nothing into the empty string.
+    stage: sign-up
+    push: The same attendee then tries to sign up again for an event with room. Which check answers, and what id does the next attendee get?
+    figures: ['checks:base']
+  - question: How do you know how many places are left, and how could that number ever be wrong?
+    goodAnswer: It is the capacity minus the size of the list of registrations that hold a place. There is no stored count, so it cannot drift, however often a cancel is asked.
+    stage: sign-up
+    push: A registration is cancelled twice. What does places left say after each cancel, and why?
+    figures: [registration]
+  - question: Two people ask for the last place at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both see one place left and both add a registration, passing the capacity. The check and the change must be one step, which is the event's admit, so one lock on the event around admit, release and the reads is enough. The id needs care too, since two requests can read the same size.
+    stage: sign-up
+    push: Your lock is on each event. Two sign-ups for different events arrive together. Does the registry's next id need its own care?
+    figures: [signup]
+  - question: A ticket type has a quota of one and the event has three places left. Walk me through two sign-ups for that type.
+    goodAnswer: The first passes every check, takes a place and uses the quota. The second finds the type used up, so it is refused and changes nothing, even though the event has room. A plain sign-up still works.
+    stage: tickets
+    push: The registration of that type is cancelled. Can a third sign-up for the type now get in, and what made room?
+    figures: ['checks:tickets']
+  - question: Why does the registration store the price instead of looking it up when asked?
+    goodAnswer: The price is fixed when it is made, so price and revenue read what was charged, and a later cancel gives back exactly what was taken, with no second lookup that could disagree.
+    stage: tickets
+    push: The organiser lowers the type's price after some sign-ups. What do price and revenue say for the earlier ones?
+    figures: ['classes:tickets']
+  - question: Two attendees ask for the same seat. What decides who gets it, and what does the other one see?
+    goodAnswer: The first call takes the seat in the seat map. The second finds it taken in its checks, so it is refused with nothing changed, and may ask for another seat.
+    stage: seats
+    push: The first one cancels. Is the seat free for the second now, and which class knew it was taken?
+    figures: [signup, 'checks:seats']
+  - question: In what order are seats given out, and where does that order live?
+    goodAnswer: Row A by number, then row B, so A10 follows A9. The order is how the seat map was built, so the first free seat is one scan. Sorting the names as text would be wrong.
+    stage: seats
+    push: A hall gets a row with more than ten seats. Does anything in the scan change, and why?
+    figures: [seat-order]
+
+followUps:
+  - question: When an event is full, people should join a waiting list, and a cancelled place goes to the first of them. What changes?
+    goodAnswer: The event keeps a queue of names and its release hands the freed place to the first name that passes the checks. A person on the list is not a registration yet. The rule lives where the capacity check lives, so the other classes barely change.
+    twist: waitlist
+    figures: [registration]
+  - question: A group of five signs up together at a lower price, and either all five get a place or none do. What changes?
+    goodAnswer: The event checks room for the whole group once, before any change, the same check-then-change move as today. A price rule becomes its own replaceable part, so a group price is a new class and not a branch in sign-up.
+    twist: group-booking
+    figures: [checks]
+  - question: An event has several sessions, each with its own capacity. What changes?
+    goodAnswer: The capacity, ticket types and seats move from the event to the session, which is the thing that has places. An attendee may hold one place per session, and the event becomes a group of sessions.
+    twist: sessions
+    figures: [classes-map]
+  - question: A seat should be held for ten minutes while the attendee pays. How do you add that?
+    goodAnswer: A seat gets a third state between free and taken, with an end time that comes in as an argument. A hold that has run out is released at the start of the next call, before any check, so no seat stays stuck.
+    twist: seat-hold
+    figures: [seat-order]
+  - question: A cancelled ticket is refunded in full until a week before the event and by half after that. Where does that go?
+    goodAnswer: A replaceable rule that takes the registration and a time. The amount comes from the price the registration already carries, which is why it was kept. The cancel call needs a time, so its signature widens.
+    twist: refunds
+    figures: ['classes:tickets']
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused sign-up changes nothing and uses no id, a cancel asked twice returns false the second time, and a sign-up for the last place after a cancel works. Each guards a rule that is easy to break silently.
+    figures: [checks, seat-order]
+
+rubric:
+  - dimension: modelling
+    strong: Finds an event that owns its places and registrations, a registry for ids, and a registration that remembers what it took. Keeps the attendee as a name.
+    weak: A class for every noun with no behaviour, or one class that does everything.
+  - dimension: extensibility
+    strong: Every limit is checked in one method, so a new limit or a new way of getting a place is one small change, and they can say which classes stay untouched.
+    weak: Each new rule edits every method that gives out a place.
+  - dimension: correctness
+    strong: Refused requests change nothing and use no id, places left can never drift, a cancel gives back exactly what was taken, and tests pass stage by stage.
+    weak: A seat used by a refused request, a counter that passes the capacity, or an id made twice.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, one place for each rule, and sentinels only at the outer class.
+    weak: Long methods with copied checks, and empty strings or -1 passed between inner classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that decide whether someone gets a place first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws organisers and venues nobody asked for while the main flow is unbuilt.
+
+neverReveal:
+  - strategy
+  - waitlist
+  - waiting list
+  - refund
+  - revenue
+  - Registry
+  - SeatMap
+  - TicketType
+safeWords:
+  - {for: strategy, say: the part that can be swapped}
+  - {for: waitlist, say: a line for a full event}
+  - {for: waiting list, say: a line for a full event}
+  - {for: refund, say: money given back}
+  - {for: revenue, say: the money taken}
+  - {for: Registry, say: the part that keeps events and registrations}
+  - {for: SeatMap, say: the seats of an event}
+  - {for: TicketType, say: a kind of ticket}
+
+interviewerNotes: >-
+  The marks are in two places: whether one class checks every limit before it changes anything, and whether a registration
+  remembers what it took so a cancel is the sign-up undone. Most candidates start with Organiser, Venue and Attendee classes; let
+  them say it, then ask what an attendee does that a name does not, and move on. Save ten minutes for twists: the waiting list
+  shows whether the capacity rule has one home, and the sessions change shows whether they see where the places really live.
+  In an implementation round, keep to the stage that is open: do not hint at ticket types or seats early, and when a stage's
+  tests pass, give the next stage in a sentence or two. If their code passes but the capacity is checked in more than one
+  method, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is
+  told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from the promise: never give out more than there is. A place, a limited type of ticket and a seat are all the same kind
+    of limit, so check them together, in one place, before anything changes. If every check passes first, a refused request
+    leaves nothing behind and there is nothing to undo. Then keep places left as capacity minus the people who hold one, and
+    nothing can drift. Last, let a registration remember what it took, so cancelling is only the sign-up run backwards.
+  prerequisites:
+    - Composition, one object owning a list of others and asking them questions
+    - Maps and lists, and the cost of scanning a list
+    - Why a refused request must not change anything
+  analogies:
+    - A box office with one clerk who checks the hall, the ticket kind and the seat before stamping anything. The stamp is the last step.
+    - A coat check ticket that says exactly what was handed in, so the same coat comes back.
+  practiceVariants:
+    - change: A waiting list for a full event.
+      teaches: Where a freed place goes, and keeping the capacity rule in one home.
+    - change: A group of people signing up together, all or none.
+      teaches: Checking room for many before changing anything.
+    - change: A seat held for a few minutes while someone pays.
+      teaches: A state between free and taken, with time as an argument.
+  lesson:
+    - ask: Ann signs up for an event with a place left. Follow that one call through the classes.
+      goal: Traces the front door passing the call to the part that keeps every event, which works out the next id, the event doing the checks and the change, and the registration filed only after it came back.
+      figures: [signup]
+    - ask: Open the event. The one promise is never to give out more than there is. Where is the check for a full event, and how do you know how many places are left without a number that can drift?
+      goal: Puts the checks in the event, run before anything changes, so a refused sign-up changes nothing and uses no id, and works places left out as the capacity minus the registrations that hold a place, with no stored count.
+      figures: [signup]
+    - ask: Open the part that keeps every registration. What does a sign-up check, and in what order do its changes run?
+      goal: Runs every check first and then changes that cannot fail, and says why that leaves nothing to undo.
+      figures: ['checks:base']
+    - ask: What can happen to one registration id, call by call?
+      goal: Draws not made, placed and cancelled, and says a cancelled one answers every question as if it was never there.
+      figures: [registration]
+    - ask: Ticket types arrive, each with a price and a quota. What did that change touch, and what does a registration remember?
+      goal: Adds the type's quota as one more check with the others, and has the registration keep the price it was charged.
+      figures: ['classes:tickets', 'checks:tickets']
+    - ask: Seats arrive. What did that change touch, and who takes the seat?
+      goal: Has the event ask the seat map for the first free seat, check it and take it, with the registry filing only what came back.
+      figures: ['classes:seats', 'signup:seated', 'checks:seats']
+    - ask: Where does A10 come in the order seats are given out, and where is that order kept?
+      goal: Builds the seat map in the order seats are given out, so the first free seat is one scan and A10 follows A9.
+      figures: [seat-order]

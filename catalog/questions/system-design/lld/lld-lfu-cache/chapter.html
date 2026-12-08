@@ -1,0 +1,219 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A cache that evicts the least used entry sounds like one data structure, and the famous answer is exactly that. But the marks are not for reciting it. They go to the person who finds the few rules that make the behaviour exact, such as what counts as a use and who loses a tie, and who then keeps the choice of a victim apart from the storing of values.</p>
+<p formats="classic">The prompt is only "Design a cache that throws out the least used entry." Nothing below is on the table until you ask. Ask the questions that change the answers first, and leave the file format for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What if the capacity is 0, and what values can be stored?</p><p><b>Interviewer:</b> A capacity of 0 or less holds nothing, so every put is ignored. Values are 0 or more, and a negative value is ignored. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> Does reading a key count as using it?</p><p><b>Interviewer:</b> Yes. Every read that finds the key is one use. A read that finds nothing returns -1 and changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> What does writing a key that is already there do to its count?</p><p><b>Interviewer:</b> It replaces the value and counts as one more use. Nothing is evicted, because the key already has its place.</p></div>
+<div class="talk"><p><b>You:</b> Which entry goes when the cache is full?</p><p><b>Interviewer:</b> The one used the fewest times. The new key is stored after the eviction, so it never evicts itself.</p></div>
+<div class="talk"><p><b>You:</b> How is a tie between equally used entries broken?</p><p><b>Interviewer:</b> The one that was used longest ago goes first. Storing a key counts as a use, and everything about a key is forgotten once it has left.</p></div>
+<div class="talk"><p><b>You:</b> What does removing a key do to its place and its count?</p><p><b>Interviewer:</b> It frees the place with no eviction, and the count is gone. A later put of that key is a fresh key.</p></div>
+<div class="talk"><p><b>You:</b> What happens to the entries when the capacity changes?</p><p><b>Interviewer:</b> A smaller capacity evicts the usual victims one by one and says which. A bigger one evicts nothing. A negative one is ignored, and counts stay as they are.</p></div>
+<p>Two of those answers carry more weight than they seem to. "Oldest last use first among equals" is a rule about order, and it decides that each group of equally used entries must remember the order its members were used in. "The new key never evicts itself" decides the order of the steps inside a put: make room first, then store. The question about capacity is easy to forget, and in this design it costs almost nothing, because shrinking is only the usual eviction repeated.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Store whole-number values under string keys, up to a fixed capacity.</li>
+<li>Count every store, read and rewrite of a key as one use, and evict the least used entry when a new key needs room, breaking ties by the oldest last use.</li>
+<li>Show an entry's count, remove an entry, and list every key in the order it would be evicted.</li>
+<li>Later: change the capacity while the cache is in use.</li>
+</ul>
+<p class="note">Left out, and said out loud: other value types, saving to disk, time and expiry, entries of different sizes, and other rules for choosing a victim. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: cache, entry, key, value, count, group, tie, capacity, eviction rule. Then drop every noun that has no behaviour of its own. A key is a string. A count is a number on the entry. A tie is not a thing, only an order inside a group. What is left is the entry, the part that stores entries, the part that chooses a victim, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>LfuCache</b></td><td>One cache</td><td>Passes each call along, so the tests see seven methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Cache</b></td><td>The entries by key, the capacity, and the rule it was handed</td><td>Stores, reads, removes and resizes. It tells the rule about every store, use and removal, and asks it who goes next.</td><td>Count uses, or know how a victim is chosen</td></tr>
+<tr><td><b>Entry</b></td><td>Its key, its value and its count of uses</td><td>Carries one stored value</td><td>Change its own count. The rule does that.</td></tr>
+<tr><td><b>EvictionPolicy</b></td><td>Nothing</td><td>The shape of a rule: told of stores, uses and removals, it names the next victim and lists the whole order</td><td>Store a value or change the capacity</td></tr>
+<tr><td><b>LfuPolicy</b></td><td>One group of entries for each count, and the lowest count that has a group</td><td>Moves an entry up one group on each use, and names the first entry of the lowest group as the victim</td><td>Look up a value, or decide when to evict</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The cache decides <i>when</i> someone must leave and does the storing. The rule decides <i>who</i>. Neither reaches into the other's data, and that split is what keeps a second rule cheap.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>LfuCache</code> owns a <code>Cache</code>. The cache owns its entries and is handed a rule through the <code>EvictionPolicy</code> interface. <code>LfuPolicy</code> is the one rule we write, and it implements that interface. What the later stages added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines do most of the work. The first is the hollow diamond from <code>Cache</code> to <code>EvictionPolicy</code>: the cache is handed its rule and never makes one, so a new way of choosing a victim never edits the cache. The second is the dashed line from <code>LfuPolicy</code> to <code>Entry</code>. The rule arranges entries in groups but doesn't own them. The cache owns them, and the rule only holds references to the ones it is told about.</p>
+<p>One detail is worth saying aloud. The count lives on the entry, and the frequency rule is the one that changes it. The cache reads it for <code>frequency</code>, but never writes it. That is a convention the code keeps, not something the types enforce.</p>
+<p>In Python there is no <code>EvictionPolicy</code> class. <code>LfuPolicy</code> has the five methods, and that is enough for the cache to call it. In Java the interface says the same thing in a form the compiler checks. The thin class builds the cache with a new <code>LfuPolicy</code> inside its constructor, and keeps no field for it.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:put}} follows <code>put(c, 3)</code> on a full cache of 2 that holds a, used twice, and b, used once. Watch the order. The cache turns away the cases it can see at once, asks the rule for a victim, takes the victim out of its own map, tells the rule it has gone, and only then stores the new entry and tells the rule about it. The new key is stored last, so it can never be the one evicted.</p>
+<figure data-figure="put"></figure>
+<p>If the value is negative, or the capacity is 0, the cache returns before it touches anything. If the key is already here, it replaces the value and tells the rule that the entry was used, and nothing is evicted. A <b>get</b> that finds the key is the same single message, <code>used</code>, and then it returns the value. A get that finds nothing returns -1 and changes nothing. That one rule in one place is why no method throws.</p>
+<p>A key has a short life, and {{fig:key}} draws all of it. A key is either not here or stored. Every call has an answer in both states. A get or a frequency on a key that is not here finds nothing, and the state's note says so. The one loop is the call that adds a use. Leaving always wipes the count. A key that comes back starts again at 1, as if it had never been here.</p>
+<figure data-figure="key"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>EvictionPolicy</code>, with <code>LfuPolicy</code></td><td>A different rule for choosing a victim is a new class. Storing, reading and the thin class don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>LfuCache</code></td><td>Callers see seven methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="good">Hash map plus ordered lists</td><td>The groups inside <code>LfuPolicy</code></td><td>Every use, store, removal and next victim is a lookup and a move, with no scan over the entries</td></tr>
+<tr><td class="bad">A hand-written linked list</td><td>Left out</td><td>Nothing. Java's <code>LinkedHashMap</code> and Python's dict already keep insertion order and remove in constant time.</td></tr>
+<tr><td class="bad">A heap of entries</td><td>Left out</td><td>Nothing. Every use must change an item inside the heap, and ties need a clock. See the choices.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh cache for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Choosing a victim is one replaceable part</td><td>A new rule changes only that part, and the cache never learns how a count works</td><td>Counting inside the cache mixes storage with one rule, and a second rule means copying the cache</td></tr>
+<tr><td class="picked">One insertion-ordered group for each count</td><td>An entry that is used leaves its group and joins the end of the next one, so each group is already in the order of last use and ties break themselves</td><td>A single map with a timestamp on each entry needs a scan to find the minimum, which is slow on every eviction</td></tr>
+<tr><td class="picked">Remember the lowest count that has a group</td><td>The victim is the first entry of that group, found without looking at the others</td><td>Taking the smallest key of the groups on every eviction costs the number of different counts each time</td></tr>
+<tr><td class="picked">The cache tells the rule about every store, use and removal</td><td>The rule sees every event, so its groups can never drift from the entries</td><td>Letting the rule peek at the cache's map couples the two classes, and the cache could forget to ask</td></tr>
+<tr><td class="picked">Eviction happens before the new key is stored</td><td>The new key can never be its own victim, even in a cache of 1</td><td>Storing first and then evicting the lowest would throw away the key just stored, which has the lowest count</td></tr>
+<tr><td class="picked">Shrinking is the same eviction in a loop</td><td>The victims go by the same rule as a put, with no second code path to get wrong</td><td>Sorting every entry and cutting the tail would copy the rule a second time</td></tr>
+<tr><td class="picked">Sentinels (-1, false, an empty list) come straight from the cache</td><td>They are plain values with one meaning each, so there is nothing to translate in the thin class</td><td>Returning null inside and translating at the top would add a layer with no rule in it</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask about many threads. The first surprise is that a read is a write: <code>get</code> moves an entry from one group to another and bumps its count. Two gets of one key can both read the count 1, and both try to take the entry out of group 1. The second finds it gone, and the groups no longer match the map. A put that evicts is worse: two puts can ask for the same victim, so one entry goes twice and the cache ends up one too big.</p>
+<p>The fix is to make each public call one step. Put one lock on the cache and take it in every method: <code>get</code>, <code>put</code>, <code>remove</code> and <code>resize</code> change the map and the groups, and <code>size</code>, <code>frequency</code> and <code>order</code> must read a consistent picture, not one taken half way through a move. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies.</p>
+<p>The rule needs no lock of its own. It is only ever called from inside a cache method that holds the lock. A read-write lock does not help, because the most common call, <code>get</code>, is a write. Splitting the cache into shards, each with a lock, keeps calls apart, but each shard then evicts its own least used entry, not the least used of all. So the counts stay exact and the victim is not exactly the global one. Say that trade-off aloud before you offer it.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per cache is enough at this size, and the shards only come up if the interviewer pushes on the throughput.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   LfuCache, the class the tests call
+cache.py      Cache: the entries, the capacity, the calls
+models.py     Entry
+policy.py     LfuPolicy</code></pre>
+<pre data-lang="java"><code>LfuCache.java
+Cache.java
+Entry.java
+EvictionPolicy.java
+LfuPolicy.java</code></pre>
+<p>Java has the interface that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that fills a cache of 3, reads a few keys, stores a fourth and prints the eviction order before and after. It runs from one command, and it is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty. A cache that stores, reads and evicts correctly at forty-five minutes beats a beautiful half of everything. Minutes left after the last stage are for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a different rule for choosing a victim?" Point at the interface, and show that the cache doesn't change.</li>
+<li>"Why does the cache not count uses itself?" Because counting is part of one rule. A rule that ignores counts would carry dead weight.</li>
+<li>"What does get return for a missing key?" -1, and it changes nothing.</li>
+<li>"How would you test the rule alone?" Make entries, call <code>added</code> and <code>used</code>, and ask for the victim. No cache needed.</li>
+<li>"Which entry goes in a tie?" The one whose last use is oldest, because each group is kept in that order.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries what later stages add. Leave those parts out until their stage.</p>
+
+<h4 data-stage="get-put"></h4>
+<p>Keep the entries in one map from key to entry, so every call starts with one lookup. Next to it, the rule keeps one group of entries for each count, and each group remembers the order its members were used in. {{fig:groups}} shows what a use does: the entry leaves its group and joins the end of the next one. Because it goes to the end, the front of any group is always the entry whose last use is oldest, which is the tie rule for free.</p>
+<figure data-figure="groups"></figure>
+<p>The rule also remembers the lowest count that has a group. The victim is then the first entry of that group. Here is the move a use makes:</p>
+<pre data-code="LfuPolicy.used"></pre>
+<p>And this is the way in, with every early return that keeps a refused request from changing anything:</p>
+<pre data-code="Cache.put"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>get</code></td><td>O(1)</td><td>One lookup, then one removal from a group and one insert into the next</td></tr>
+<tr><td><code>put</code>, key here</td><td>O(1)</td><td>The same move as a get</td></tr>
+<tr><td><code>put</code>, new key</td><td>O(1) usually</td><td>One victim, one insert. The one exception is when the victim was alone in the lowest group. Then the rule looks for the smallest count that is left, which costs the number of different counts.</td></tr>
+<tr><td><code>size</code></td><td>O(1)</td><td>The size of the map</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a capacity of 0 or below, a negative value (on a new key and on one already here), a put of an existing key that must count as a use and evict nothing, a tie between entries used once, a capacity of 1, a key that comes back after eviction and starts again at 1, and a value of 0, which is a value, not a miss.</p>
+
+<h4 data-stage="inspect"></h4>
+<p><code>frequency</code> reads the count off the entry, or answers 0 for a key that is not here. <code>remove</code> takes the entry out of the map, tells the rule, and returns true, or returns false when the key is missing. The freed place is a free place, so the next put of a new key evicts nothing.</p>
+<p>Removal is where the lowest count can go stale. If the entry that leaves was alone in the lowest group, no group has that count any more, and the rule must look again, as {{fig:lowest}} shows. It takes the smallest count that still has a group, or 0 if nothing is left.</p>
+<figure data-figure="lowest"></figure>
+<pre data-code="LfuPolicy.removed"></pre>
+<p>The same bookkeeping runs when an entry is used and its old group empties, and when an eviction removes a victim. All three paths go through the rule, so there is one place to get it right. <code>eviction_order</code> is the groups read from the lowest count up, each from front to back, as {{fig:order}} shows. It only reads, so asking for it counts as no use.</p>
+<figure data-figure="order"></figure>
+<pre data-code="LfuPolicy.victim"></pre>
+<p>The order is a list of every key, so it costs O(n + g log g) to build, where g is the number of different counts. <code>frequency</code> and <code>remove</code> are O(1) apart from the case above.</p>
+<p><b>Tests that catch people:</b> a key removed and put again (it starts at 1), removing a key that is not here, removing the only entry with the lowest count and then evicting, a key that was evicted and now has no count, asking for the order twice (nothing may change), and a failed get that must leave no trace.</p>
+
+<h4 data-stage="resize"></h4>
+<p>Resizing adds one method to the cache and nothing to the rule. A negative capacity changes nothing. Otherwise the cache stores the new capacity, and while the size is above it, evicts one entry at a time through the same path a put uses, collecting the keys in the order they went.</p>
+<pre data-code="Cache.resize"></pre>
+<p>Growing evicts nothing and returns an empty list. Counts and ages survive every change, so the eviction order after a resize is the order before it, with the victims gone. A capacity of 0 holds nothing, the same as in the constructor, and the cache can grow back out of it. Shrinking by k costs k evictions, so it is O(k) plus the cost of any lowest-count lookup that comes up on the way.</p>
+<p><b>Tests that catch people:</b> shrinking to 0 and growing again, a negative capacity (it is ignored, nothing is evicted), the same capacity, victims that come from different counts, a tie among the victims, counts that are kept (an entry that stays still has its count, one that went has 0), and two shrinks in a row.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="resize">"The capacity must change while the cache is running."</h4>
+<div class="strip">
+<div class="cls changed"><b>Cache</b> <span>a resize that evicts in a loop</span></div>
+<div class="cls changed"><b>LfuCache</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>EvictionPolicy, LfuPolicy, Entry</b> <span>same</span></div>
+</div>
+<p>Shrinking is the same eviction as a full put, repeated until the size fits. Counts and ages are kept, so the order after the change is the order before it, minus the victims.</p>
+
+<h4 data-twist="other-policy">"Some callers want plain least recently used instead of least frequently used."</h4>
+<div class="strip">
+<div class="cls new"><b>LruPolicy</b> <span>a new rule: one insertion-ordered map, a use moves the key to the end</span></div>
+<div class="cls changed"><b>LfuCache</b> <span>a second way to build it, with the new rule</span></div>
+<div class="cls"><b>Cache, EvictionPolicy</b> <span>same</span></div>
+<div class="cls"><b>LfuPolicy</b> <span>same</span></div>
+</div>
+<p>The cache already talks to its rule through five methods, so a second rule is a new class and one new place where the thin class builds it. The bookkeeping that only one rule needs stays inside that rule: the new one keeps no groups, and the old one keeps no recency list. The constructor of the thin class keeps its parameters, so the choice arrives as a second way to build it. Say one honest thing: the count on an entry is written by the frequency rule, so under the new rule <code>frequency</code> would stay at 1 unless the counting moves into the cache or the method is documented as meaningful for one rule only.</p>
+
+<h4 data-twist="expiry">"Entries should also expire after a time to live."</h4>
+<div class="strip">
+<div class="cls changed"><b>Entry</b> <span>gets an expiry time</span></div>
+<div class="cls changed"><b>Cache</b> <span>reads the time passed in, and treats an expired entry as missing</span></div>
+<div class="cls changed"><b>LfuCache</b> <span>each call takes the current time</span></div>
+<div class="cls"><b>EvictionPolicy, LfuPolicy</b> <span>same</span></div>
+</div>
+<p>Time comes in as a whole number on each call, never from a clock, so a test can say exactly when. An expired entry is removed through the same path an eviction uses, by taking it out of the map and telling the rule, so no group is left holding a stale entry. Ask whether an expired entry counts toward the size until someone touches it. Cleaning up on each call is the simple answer.</p>
+
+<h4 data-twist="sized-entries">"Entries now have different weights, and the cache holds a total weight."</h4>
+<div class="strip">
+<div class="cls changed"><b>Entry</b> <span>gets a weight</span></div>
+<div class="cls changed"><b>Cache</b> <span>keeps a total weight, and evicts in a loop until the new entry fits</span></div>
+<div class="cls changed"><b>LfuCache</b> <span>put takes a weight</span></div>
+<div class="cls"><b>EvictionPolicy, LfuPolicy</b> <span>same</span></div>
+</div>
+<p>A put may now have to evict several entries, so the single eviction in <code>put</code> becomes a loop, the same loop <code>resize</code> already has. An entry heavier than the whole cache needs a stated answer: the simple one is to refuse it and change nothing. The rule still only names a victim, so it doesn't learn about weights.</p>
+
+<h4 data-twist="many-threads">"Many threads share this cache."</h4>
+<div class="strip">
+<div class="cls changed"><b>Cache</b> <span>one lock, taken in every public method</span></div>
+<div class="cls"><b>LfuCache, Entry</b> <span>same</span></div>
+<div class="cls"><b>EvictionPolicy, LfuPolicy</b> <span>same, only ever called under the lock</span></div>
+</div>
+<p>A read changes counts, so even <code>get</code> is a write and needs the lock. One lock around each public call is enough, because every call is one step through the cache. The concurrency part above has the details and the cost.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Finding the victim by scanning every entry for the lowest count, which makes every put on a full cache cost the size of the cache.</li>
+<li>A heap of entries keyed by count, which needs an update inside the heap on every use and leaves stale items behind.</li>
+<li>Storing the new key before evicting, so a cache of 1 throws away the key it just stored.</li>
+<li>No tie rule, or one that depends on map order, so equal entries go in a different order in each language.</li>
+<li>Counting a put of an existing key as nothing, or evicting something when the key is already here.</li>
+<li>Forgetting to find the lowest count again when its only entry is used or removed, so the next victim is looked up in a group that is gone.</li>
+<li>Keeping a count after a key has left, so a key that comes back does not start again at 1.</li>
+<li formats="machine-coding implementation">Throwing on a miss or a bad value. The spec asks for -1, false or an empty list.</li>
+<li formats="classic machine-coding">No answer for two threads using the cache at once.</li>
+</ul>
+</section>

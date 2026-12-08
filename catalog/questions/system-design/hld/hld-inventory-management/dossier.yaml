@@ -1,0 +1,236 @@
+schema: 1
+scale:
+  - 'Stock changes come to {{movements_per_day}}, which is {{write_qps}} on average and {{peak_write_qps}} at peak.'
+  - 'Counts are read {{read_write_ratio}} as often as they change: {{read_qps}} on average and {{peak_read_qps}} at peak.'
+  - 'There are {{stock_rows}} in all, which take {{stock_bytes}}, and a cache of all of them takes {{cache_bytes}}.'
+  - 'The history grows by {{ledger_year_bytes}} a year, {{ledger_total_bytes}} over {{retention_years}}, with {{ledger_online_bytes}} kept on the primary.'
+  - 'Peak writes use {{db_load_share}} of what one primary takes at {{primary_txn}}, with {{growth_room}} of room before passing {{target_util}}.'
+  - 'One promo row takes {{hot_rate}} while a locked row allows {{row_limit}}, which is {{hot_over_row}} too much. It takes {{hot_slots}} sharing the load to stay at plan.'
+  - 'The cache runs {{cache_lag_s}} behind, so a hot row can move {{stale_units}} in that time.'
+  - 'Counts overlap a movement on that row {{overlap_share}} of the time, which is {{overlap_counts_day}}, against {{mismatches_day}} that are real.'
+  - 'Rebuilding replays one day of history in {{replay_day_s}} and a year in {{replay_year_s}}.'
+clarifications:
+  - question: How many products and places are there?
+    answer: 'About {{skus}}, across {{locations}}. A place stocks about {{stocked_share}} of them.'
+  - question: How many stock changes are there, and how often is a count read?
+    answer: 'About {{movements_per_day}}: sales, arrivals, transfers, returns and damage. Counts are read about {{read_write_ratio}} as often as they change.'
+  - question: Can a count ever go below zero?
+    answer: No. A shipment that would take it below zero is refused or flagged for a person.
+  - question: How fresh must a count be?
+    answer: Seconds old is fine for display. A decision to pick or ship must be exact.
+  - question: Who counts the stock, and when?
+    answer: Staff count bins on a cycle, about twice a year for every row, while the shop keeps trading.
+    figures: [overlap:case]
+  - question: How does a reorder work?
+    answer: When what is on hand plus what is on order falls to a reorder point, one supplier order line is raised. Supplier ordering itself is a service we call.
+  - question: Do some products sell much faster than others?
+    answer: 'Yes. A promo product at one warehouse can see {{hot_rate}}.'
+    figures: [hot:case]
+  - question: Do devices send a movement again when they get no reply?
+    answer: Yes, and you decide what that does to the count.
+  - question: Can a device be offline?
+    answer: Yes, for a while. It sends what it kept when the network returns.
+  - question: What is left out?
+    answer: Pricing, picking routes, demand forecasting, supplier contracts, and tracking batches and expiry.
+approaches:
+  - id: count-only
+    name: One table of counts
+    idea: Keep a number for each product and place, and add to it for every change.
+    keyInsight: It is the simplest sketch, and it keeps nothing that explains a change, so a mismatch can never be traced and a repeat is counted twice.
+    commonMistakes:
+      - Updating the count in place with no movement row, so a mismatch can never be explained
+  - id: sum-history
+    name: History only, added up on every read
+    idea: Record every change as a row and sum the rows when a count is asked for.
+    keyInsight: The history is the truth, but a count read is far more frequent than a change, so the work lands on the wrong side.
+    commonMistakes:
+      - Summing the whole history on every read
+  - id: history-and-count
+    name: History and count together, a cache to read, a gap to correct
+    idea: Each change is a history row with a unique key made by the device, written in one transaction with the count row, which refuses anything below zero. A busy row is shared across parts. Display reads come from a cache fed by the committed changes, and decisions use the store. A physical count is applied as the gap to the history position seen when counting began.
+    keyInsight: Each piece answers one failure. One transaction means the two records cannot drift, the key means a repeat is one change, the cache serves reads without touching the primary, and the gap means a count taken while stock moves is still right.
+    strong: true
+    commonMistakes:
+      - Showing the cached count as the one that decides whether a shipment can go
+wrongApproaches:
+  - id: no-history
+    idea: Keep only a count and change it in place.
+    whyWrong: When a physical count disagrees, nothing says whether a sale was lost, counted twice or never recorded.
+    counterexample: Staff find three fewer than the system says, and nobody can tell why.
+    probe: A month from now, how do you tell where this number came from?
+  - id: sum-on-read
+    idea: Add up the history for a product and place whenever a count is asked for.
+    whyWrong: A count sits on thousands of rows over years, and reads outnumber changes many times over, so the store reads a huge number of rows every second at peak.
+    counterexample: Peak reads arrive while every one of them sums years of history.
+    probe: How many rows does one read touch for a product that moves all year, and what does that come to at peak?
+    figures: [load:history]
+  - id: two-steps
+    idea: Write the history row, then change the count in a second step.
+    whyWrong: A crash between the two leaves them apart for good, and two sales can read the same last unit before either writes.
+    counterexample: The server dies right after the first write.
+    probe: The service dies between the two writes. What do the history and the count say after it restarts?
+    figures: [record]
+  - id: no-key
+    idea: Let a device send a sale again with nothing to tell it from a new one.
+    whyWrong: A lost reply makes the device try again, and one sale is counted twice, every time that happens.
+    counterexample: The reply to a sale is lost and the device sends it again.
+    probe: A device never hears back about a sale and sends it again. What does your count do?
+    figures: [retry]
+  - id: overwrite-count
+    idea: Set the count to what staff found.
+    whyWrong: Counting takes half an hour while the shop trades, so a sale made after the bin was looked at is undone, and that happens about as often as there are real mismatches to fix.
+    counterexample: A bin is counted at the moment a sale goes through.
+    probe: Staff count a bin while a sale goes through. What does the count say afterwards, and what is really there?
+    figures: [overlap]
+  - id: reorder-each-low
+    idea: Raise a supplier order each time a low count is seen.
+    whyWrong: One shortage is seen many times before the supplier answers, so it places many orders.
+    counterexample: Three more sales arrive before the first order is confirmed.
+    probe: The count is low and three more sales arrive before the supplier answers. How many orders go out?
+    figures: [reorder-flow]
+  - id: cache-decides
+    idea: Decide a shipment from the cached count, because it is fast.
+    whyWrong: The cache is a couple of seconds behind, and a busy row moves hundreds of units in that time.
+    counterexample: A promo row sells out while the cache still shows stock.
+    probe: A promo row is selling fast. How many units can the cache show that are already gone?
+    figures: [behind]
+hints:
+  - level: 1
+    text: How does a person later find out why a count is what it is?
+    when: They keep only a count.
+  - level: 2
+    text: A device never hears back and sends the same sale again. What should happen?
+    when: They have no answer for a retry.
+  - level: 3
+    text: What is the busiest single row in the system, and what can one row take?
+    when: They meet a busy product by adding servers.
+  - level: 4
+    text: Which reads can be a little old, and which cannot?
+    when: They use one source for every read.
+  - level: 5
+    text: Staff count for half an hour while sales go through. What does the count mean?
+    when: They set the count to the counted number.
+deepDives:
+  - question: How do you record a stock change so it counts exactly once, and what happens to one very busy product?
+    goodAnswer: 'Rejects updating only a count and adding up history on every read, since reads would touch thousands of rows each. Writes a history row and changes the count in one transaction, with a unique key made by the device so a repeat is refused and gets the first result, and a check that refuses anything below zero. Touches rows in product order, and commit waits for a standby so a failover loses nothing, at a few milliseconds a write. Works out that one locked row takes {{row_limit}} against {{hot_rate}} on a promo product, and shares that count across {{hot_slots}} that a server tries in turn, summing them for an exact read. Says what is left: a movement bigger than any part, and a primary that outgrows its plan.'
+    push: 'Two devices send a sale for the last unit at the same moment, and one of them sends its sale twice. What does each device see, and what does the count read?'
+    figures: [retry, hot, load:history, failover]
+  - question: How do you serve counts fast and raise a supplier order at low stock?
+    goodAnswer: 'Serves display reads from a cache filled from the committed changes, which take {{cache_bytes}}, and reads the store for any decision to pick or ship, since the cache runs {{cache_lag_s}} behind and a hot row can move {{stale_units}} in that time. The movement that takes on hand plus on order to the reorder point opens the order line in the same transaction, and a unique index allows one open line per product and place. The reorder worker only sends that line, keyed by its id, so a repeated change or a retry is one order. Each cache entry keeps the newest position it has seen, so a late or repeated change cannot put an old count back. Says what a stalled stream does. Says a cache node restart is carried by the spare node while the restarted one loads a snapshot and the stream after it, with misses to the store capped.'
+    push: 'The cache restarted while a promo row is moving. For its first few seconds, what does a display read return, what does a shipment read, and what does the store see?'
+    figures: [count-path, behind, diagram:reads, cache-restart, stall, supplier-down]
+  - question: Staff count a bin while stock moves. How do you correct the count, and how do you know counts stay right?
+    goodAnswer: 'Sees that about {{overlap_share}} of counts overlap a movement, about as many as the {{mismatch_pct}} that find a real mismatch, so overwriting undoes a real sale as often as it fixes a real gap. The device sends the history position it saw at the start, the service takes the count now minus the movements since that position, which is what the count was then, and the gap is applied as a correction through the normal write path keyed by the count session. A large gap waits for a person. A nightly audit adds a day of history to the last snapshot, which takes {{replay_day_s}}, and compares each row at its own position. A row that fails is rebuilt, and a full rebuild takes {{replay_year_s}}, which is why snapshots are kept. Says a late movement can fake a gap.'
+    push: 'A sale was recorded eleven minutes after the count began, but the item left the shelf before staff reached the bin. What does your correction do?'
+    figures: [overlap, session, replay, audit]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: 'The primary past its plan, one promo row if its rate grows, the stream of changes, counts that overlap movements, and the audit as history grows. For each, says how they would see it and what they would do.'
+  - question: What changes if you serve several regions?
+    goodAnswer: 'Split the store by location, since a movement only touches one place. A transfer between regions becomes two movements with a shared reference, and the cache is filled per region.'
+  - question: How would you stop one shortage placing many supplier orders?
+    goodAnswer: 'Open the line in the same transaction as the movement that crosses the reorder point, counting what is on order with what is on hand, with a unique index allowing one open line per product and place. The worker only sends that line, keyed by its id. Cancel an open line if stock recovers.'
+  - question: How would you track expiry dates?
+    goodAnswer: 'A count then belongs to a batch, so rows are kept for each product, place and batch, and a sale takes from the oldest batch. History and corrections work the same way, with a batch added.'
+  - question: How long is history kept, and where does it live?
+    goodAnswer: 'Years, as the question said. The last months stay on the primary, which takes {{ledger_online_bytes}}, and older months move to cheap storage, where a rebuild across them is planned and slower.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks how many products, places and changes there are, how fresh a count must be, whether it may go negative, and who counts stock and how. Says what is left out.'
+    weak: 'Starts drawing a table of counts without asking what moves or who counts it.'
+  - dimension: estimation
+    strong: 'Works out writes and reads per second at peak, sizes the counts and the history, and sees that volume is small and correctness is the hard part. Sizes one busy row from its lock time.'
+    weak: 'Works out totals and never uses them, or sizes for volume and misses the busy row.'
+  - dimension: architecture
+    strong: 'One write path into one store holding history and counts, a cache filled from the committed changes, a reorder worker on the same stream, and a count service. Walks a movement, a read, a reorder and a count through every part.'
+    weak: 'One service and one table, or a cache that is also where decisions are made.'
+  - dimension: deepDive
+    strong: 'Writes history and count in one transaction with a unique key, refuses below zero, and shares a busy row. Corrects a count by a gap at a history position. Says how counts are checked and rebuilt, and what that costs in time.'
+    weak: 'Names a queue or a lock with no mechanism, and stays at the surface when pushed on a retry or a count taken while stock moves.'
+  - dimension: tradeoffs
+    strong: 'States what each choice cost, such as a few milliseconds a write, a display a little old, and a ceiling on one primary. Names what breaks first and what they would watch.'
+    weak: 'Presents each choice as simply right, and cannot say what would break first.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - append-only ledger
+  - movement ledger
+  - materialized
+  - projection
+  - idempotency key
+  - outbox
+  - adjustment movement
+  - slots
+safeWords:
+  - {for: append-only ledger, say: a record of every change that is never edited}
+  - {for: movement ledger, say: the record of every change}
+  - {for: materialized, say: worked out ahead of time and kept}
+  - {for: projection, say: a number kept up to date from the changes}
+  - {for: idempotency key, say: something the device makes so a repeat can be spotted}
+  - {for: outbox, say: how a change reaches other parts without being lost}
+  - {for: adjustment movement, say: how a mismatch is written down}
+  - {for: slots, say: the parts one count is shared across}
+interviewerNotes: >-
+  Most candidates draw a table of counts and a cache and say they update the count. The round is about four moments. A device sends the same sale twice: push until a repeat is one change and something makes that safe. A crash between recording a change and changing the count: ask where both happen. One promo product: ask for the numbers and see whether they work out what one row can take. And a count taken while stock moves: see whether they set the count to what was found, and what that does. Leave time for how counts are checked and rebuilt, since many forget it. Supplier ordering is a service, so do not let the round become its design. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Every count is the sum of what happened, so the first thing to keep is what happened. Keep a count beside it so reads are cheap, and change both together so they cannot disagree. Then ask what could go wrong at each moment: a reply is lost, one row is too busy, a cache is behind, and a count is taken while stock moves. Each piece of the design answers one of those.
+  prerequisites:
+    - What a database transaction does
+    - That a request can be lost and sent again
+    - What a cache is, and what it means for one to be behind
+    - What a row lock is
+  analogies:
+    - A cash book and a till total. The book says what happened and the total is quick to read, and the two are only trusted if they are changed together.
+    - Counting a shelf in a shop that stays open. You note the time you start, and what you find is compared with what the books said then, not now.
+  lesson:
+    - ask: A till records one sale. Follow it box by box. Where is the change to stock decided?
+      goal: Follows the sale from the device through the gateway to the stock service and the store, and says every change goes through that one service, so nothing else can change stock.
+      figures: [diagram:start]
+    - ask: What must the store keep so every count can be explained a month from now?
+      goal: Keeps a row for every change with its device's key, the product, the place and signed units, and a count row for each product at each place, both in one database.
+      figures: [diagram:data]
+    - ask: How much traffic does it take, and which number says what is hard?
+      goal: 'Works out writes and reads per second at peak, and says volume is small so correctness is the hard part.'
+      figures: [load:rates]
+    - ask: A sale must change the history and the count. How do you keep them from disagreeing, and why not just add up the history on each read?
+      goal: Changes both in one transaction that refuses a count below zero, so a crash can't leave them apart and two sales can't take the last unit, and says adding up history on each read touches far too many rows.
+      figures: [diagram:data, load:history, schema:ledger, schema:levels]
+    - ask: A device never hears back about a sale and sends it again. What happens?
+      goal: Gives each movement a unique key made by the device, so a repeat is refused by the store and gets the first result, and nothing is counted twice.
+      figures: [diagram:start, retry]
+    - ask: The store's primary dies right after a sale commits. Is the sale lost, and what does the till's second send do?
+      goal: Says commit waits for the standby, so the standby has the sale and the key when it takes over, and the second send gets the first result; writes pause for the takeover's seconds.
+      figures: [diagram:start, failover]
+    - ask: One promo product takes far more movements than the rest. What does one row take, and what do you do?
+      goal: Works out what a locked row takes from its lock time, compares it with the promo rate, and shares the count across parts that a server tries in turn, summing them for an exact read.
+      figures: [diagram:data, hot]
+    - ask: Reads are far more frequent than changes. How do you serve them, and which reads must be exact?
+      goal: Serves display from a cache filled from the changes written with each commit, keeps a change only if it is newer than what it holds, and decides a shipment on the store because the cache is seconds behind.
+      figures: [diagram:reads, read, count-path, behind]
+    - ask: Walk one sale through every part now, including a repeat. Where does the change leave the store, and why can't it be lost?
+      goal: Walks the sale hop by hop and says the change for the cache is written in the same transaction as the sale, so a committed sale always goes out and an uncommitted one never does.
+      figures: [diagram:reads, record]
+    - ask: A cache node restarts, or the stream of changes stalls, while a promo row moves. What does a display show, and what does a shipment use?
+      goal: Says the other node carries displays while the restarted one loads a snapshot and the stream since, a stall shows old counts and late reorders while shipments still read the store, and the backlog goes out in order.
+      figures: [diagram:reads, cache-restart, stall]
+    - ask: Stock runs low. How does a supplier order get raised, once?
+      goal: Opens the line in the transaction of the movement that crosses the point, counting what is on order, refuses a second open line with a unique index, and has a worker send it with the line's id as the key, so a repeat or an outage still makes one order.
+      figures: [diagram:reorder, reorder-flow, schema:orders, supplier-down]
+    - ask: Staff count a bin while a sale goes through. What do you do with the number they found?
+      goal: Applies the gap to the history position seen at the start instead of setting the count, since positions on a row follow commit order, sends it through the normal write path keyed by the count session, and sends a large gap for approval.
+      figures: [diagram:counting, overlap, count-flow, session, schema:sessions]
+    - ask: How do you know the counts still match the history, and what if they do not?
+      goal: Audits counts against history each night from the last good snapshot, compares each row at its own position so new changes raise no false alarm, rebuilds a bad row by replay, says what a full rebuild costs, and moves old months to cheap storage.
+      figures: [diagram:history, audit, replay]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names the primary, one busy row, the stream of changes, counts that overlap movements and the audit, with a signal for each.
+      figures: [diagram:history]
+  practiceVariants:
+    - change: Products now have batches with expiry dates.
+      teaches: A count belongs to a batch, and a sale must take from the oldest, while history and corrections still work the same way.
+    - change: Stock is reserved for an order before it ships.
+      teaches: A reservation is a movement too, and the check that refuses below zero must count it.
+    - change: The store is split across regions.
+      teaches: A transfer between regions is two movements that must both happen, and each region keeps its own history.

@@ -1,0 +1,87 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: users, label: People using it daily, value: 300000, unit: people}
+    - {id: msgs_per_user_day, label: Messages one person posts in a day, value: 40, unit: messages}
+    - {id: peak_factor, label: Peak rate over average, value: 4}
+    - {id: online_share, label: Share of people online at peak, value: 50, unit: '%'}
+    - {id: devices_per_user, label: Connected devices per online person, value: 2, unit: devices}
+    - {id: channels_per_user, label: Channels one person belongs to, value: 40, unit: channels}
+    - {id: msg_bytes, label: Bytes of one stored message with its fields, value: 500, unit: bytes}
+    - {id: history_years, label: Years of history kept and searchable, value: 7, unit: years}
+    - {id: days_per_year, label: Days in a year, value: 365, unit: days}
+    - {id: index_ratio, label: Search index size as a share of message bytes, value: 60, unit: '%'}
+    - {id: index_shard_bytes, label: Bytes one search shard holds, value: 200000000000, unit: bytes}
+    - {id: searches_per_user_day, label: Searches one person makes in a day, value: 3, unit: searches}
+    - {id: big_members, label: Members of the biggest channel, value: 20000, unit: members}
+    - {id: busy_msgs_min, label: Messages in that channel in its busiest minute, value: 3000, unit: messages}
+    - {id: minute_s, label: Seconds in a minute, value: 60, unit: s}
+    - {id: gateway_conns, label: Connections one gateway can hold, value: 50000, unit: connections}
+    - {id: gateway_util, label: Share of a gateway we plan to fill, value: 60, unit: '%'}
+    - {id: spare_gateways, label: Spare gateways kept for a failure, value: 1, unit: gateways}
+    - {id: gateway_push_cap, label: Pushes one gateway can send in a second, value: 200000, unit: pushes/s}
+    - {id: log_partition_cap, label: Messages one log partition can take in a second, value: 5000, unit: messages/s}
+    - {id: kv_write_cap, label: Writes one key-value node can take in a second, value: 50000, unit: writes/s}
+    - {id: cursor_updates_day, label: Read marks one person sends in a day, value: 200, unit: updates}
+    - {id: cursor_bytes, label: Bytes of one read mark with its keys, value: 64, unit: bytes}
+    - {id: app_opens_day, label: Times one person opens the app in a day, value: 10, unit: opens}
+    - {id: heartbeat_s, label: Seconds between presence beats from a device, value: 30, unit: s}
+    - {id: flips_per_user_day, label: Times one person's presence changes in a day, value: 10, unit: changes}
+    - {id: presence_watchers, label: People who have one person on screen, value: 100, unit: watchers}
+    - {id: reconnect_window_s, label: Seconds over which lost connections come back, value: 30, unit: s}
+    - {id: dedupe_window_s, label: Seconds the writer remembers each send's id, value: 600, unit: s}
+  formulas:
+    - {id: msgs_per_day, label: Messages posted per day, formula: 'users * msgs_per_user_day', unit: messages/day}
+    - {id: write_qps, label: Messages per second on average, formula: 'msgs_per_day / DAY', unit: messages/s}
+    - {id: peak_write_qps, label: Messages per second at peak, formula: 'write_qps * peak_factor', unit: messages/s}
+    - {id: busy_qps, label: Messages per second in the busiest channel, formula: 'busy_msgs_min / minute_s', unit: messages/s}
+    - {id: busy_headroom, label: One partition's capacity against the busiest channel, formula: 'log_partition_cap / busy_qps', unit: x}
+    - {id: online_users, label: People online at peak, formula: 'users * online_share / 100', unit: people}
+    - {id: peak_connections, label: Connections at peak, formula: 'online_users * devices_per_user', unit: connections}
+    - {id: gateways, label: Gateways needed with headroom and a spare, formula: 'ceil(peak_connections / (gateway_conns * gateway_util / 100)) + spare_gateways', unit: gateways}
+    - {id: big_online, label: Members of the biggest channel who are online, formula: 'big_members * online_share / 100', unit: members}
+    - {id: big_deliveries, label: Pushes per second if each online device is sent to directly, formula: 'busy_qps * big_online * devices_per_user', unit: pushes/s}
+    - {id: gateway_sends, label: Sends per second if the router sends once per gateway, formula: 'busy_qps * gateways', unit: sends/s}
+    - {id: fanout_saving, label: Direct pushes against sends per gateway, formula: 'big_deliveries / gateway_sends', unit: x}
+    - {id: per_gateway_pushes, label: Pushes per second one gateway makes for that channel, formula: 'big_deliveries / gateways', unit: pushes/s}
+    - {id: push_headroom, label: A gateway's push capacity against that load, formula: 'gateway_push_cap / per_gateway_pushes', unit: x}
+    - {id: naive_counter_writes, label: Counter writes per second if every member's count is bumped, formula: 'busy_qps * big_members', unit: writes/s, aside: true}
+    - {id: naive_over_cap, label: Those writes against what one store node takes, formula: 'naive_counter_writes / kv_write_cap', unit: x, aside: true}
+    - {id: cursor_qps, label: Read marks written per second, formula: 'users * cursor_updates_day / DAY', unit: writes/s}
+    - {id: cursor_total_bytes, label: Bytes of every read mark of every person, formula: 'users * channels_per_user * cursor_bytes', unit: bytes}
+    - {id: head_lookups, label: Channel head lookups per second from app opens, formula: 'users * app_opens_day * channels_per_user / DAY', unit: lookups/s}
+    - {id: heartbeat_qps, label: Presence beats per second, formula: 'online_users / heartbeat_s', unit: beats/s}
+    - {id: flip_qps_peak, label: Presence changes per second at peak, formula: 'users * flips_per_user_day / DAY * peak_factor', unit: changes/s}
+    - {id: presence_pushes, label: Presence pushes per second to watchers only, formula: 'flip_qps_peak * presence_watchers', unit: pushes/s}
+    - {id: presence_naive, label: Presence pushes per second if sent to everyone online, formula: 'flip_qps_peak * online_users', unit: pushes/s, aside: true}
+    - {id: msgs_total, label: Messages kept over the history, formula: 'msgs_per_day * days_per_year * history_years', unit: messages}
+    - {id: storage, label: Bytes of all messages, formula: 'msgs_total * msg_bytes', unit: bytes}
+    - {id: index_bytes, label: Bytes of the search index, formula: 'storage * index_ratio / 100', unit: bytes}
+    - {id: index_shards, label: Search shards needed, formula: 'ceil(index_bytes / index_shard_bytes)', unit: shards}
+    - {id: search_qps_peak, label: Searches per second at peak, formula: 'users * searches_per_user_day / DAY * peak_factor', unit: searches/s}
+    - {id: shard_queries, label: Shard queries per second if each search asks every shard, formula: 'search_qps_peak * index_shards', unit: queries/s}
+    - {id: lost_conns, label: Connections lost when one gateway fails, formula: 'peak_connections / gateways', unit: connections}
+    - {id: reconnect_rate, label: Reconnects per second over the window, formula: 'lost_conns / reconnect_window_s', unit: reconnects/s}
+    - {id: reconnect_lookups, label: Head lookups per second from those reconnects, formula: 'reconnect_rate * channels_per_user', unit: lookups/s}
+rubric:
+  strong:
+    - Gives each channel one order from one writer, and uses a number per channel that devices can sort and check for gaps
+    - Makes a retried send safe with a key the client makes, kept unique per channel
+    - Sends once per connection server for a big channel, and works out the pushes saved
+    - Keeps unread as a position against the channel head, not a counter bumped for every member
+    - Sends presence only to people who have the person on screen, and lets a missed beat expire it
+    - Sizes the history and its index, and says what lag and what access check search has
+  weak:
+    - Orders by sender clock or arrival time at many servers
+    - Pushes each message to every member straight from the service that took it
+    - Bumps a counter for every member on every message
+    - Broadcasts presence to the whole workspace
+    - Puts search in the message database with a scan, or never checks who may see a result
+commonMistakes:
+  - Ordering by timestamps from different servers, so two devices show different orders
+  - No key on a send, so a retry after a lost acknowledgement posts twice
+  - Fanning a big channel out to each member from the service that took the message
+  - Writing an unread counter for every member on every message
+  - Broadcasting presence changes to everyone online
+  - Searching without filtering by the channels the user may read
+vocabulary: [sequence number, partition, persistent connection, fan-out, gateway, pub/sub, idempotency key, catch-up, read cursor, heartbeat, TTL, inverted index, shard, backpressure]

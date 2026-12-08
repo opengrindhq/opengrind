@@ -1,0 +1,502 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  run_ids: ['pt70-r2', 'pt70-r1']
+  mix_ids: ['mix-14', 'mix-11']
+  layouts: ['8 x 4 x 64', '8 x 8 x 32']
+  seeds: [5521, 4410]
+  attempts: [187, 1]
+  save_attempt: 186
+  save_steps: [411540, 412080]
+  save_states: ['committed', 'void']
+  tests: ['held-out code', 'held-out web']
+  test_scores: ['1.412', '1.903']
+  skip_attempts: [131, 187]
+  shard_sets: ['web-v7', 'code-v3', 'cur-v2']
+  skip_from: [288114, 412297]
+  skip_to: [288213, 412396]
+  spike_batches: [412301, 412302, 412303, 412304, 412305]
+  losses: ['1.874', '1.871', '2.416', '2.302', '2.351']
+  norms: ['0.24', '0.25', '1.62', '1.21', '1.34']
+  ratios: ['0.9', '2.1', '3.8', '3.6', '3.9']
+  rewind_to: 411540
+  batch: 518720
+  slot: 17
+  epoch: 2
+  position: 88412907
+  shard: 'code-0412'
+  row: 3118
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one run from the researcher to the accelerators}
+  - {id: layout, role: answer, label: how the model is split}
+  - {id: slices, role: answer, label: more slices on each accelerator}
+  - {id: plan, role: answer, label: a record of the run and its numbers}
+  - {id: health, role: answer, label: 'watching each step''s numbers'}
+  - {id: recovery, role: answer, label: going back and leaving data out}
+  - {id: mixture, role: answer, label: what each source gives}
+  - {id: evals, role: answer, label: judging the run while it goes}
+  network:
+    style: system
+    nodes:
+    - {id: researcher, label: Researcher, kind: client, layer: 0, note: plans and follows it}
+    - {id: api, label: Run API, kind: service, lane: write, layer: 1, note: 'checks the plan''s sums', hover: 'Takes a run plan, checks its sums and starts it'}
+    - {id: controller, label: Controller, kind: service, lane: write, layer: 2, note: starts and steers it, hover: 'Owns the run while it runs: starts, stops and sends it back to a save'}
+    - {id: evals, label: Evaluator, kind: service, lane: read, layer: 3, reveal: evals, note: scores each save, hover: 'One machine apart from the run, so scoring never slows a step'}
+    - id: workers
+      label: Workers
+      kind: worker
+      lane: write
+      layer: 3
+      note: do the training
+      hover: 'Every accelerator of the run, in one layout'
+      compartments:
+      - title: the layout
+        lines:
+        - {text: 'each layer split {{tp}} inside a machine', reveal: layout}
+        - {text: 'the layers cut into {{pp}} across machines', reveal: layout}
+        - {text: '{{dp}} side by side', reveal: layout}
+        - {text: 'each accelerator holds {{chunks}}', reveal: slices}
+    - {id: monitor, label: Monitor, kind: service, lane: read, layer: 3, reveal: health, note: says when a step is off, hover: 'Reads what recent steps looked like from the metrics and keeps nothing of its own'}
+    - id: registry
+      label: Registry
+      kind: database
+      layer: 3
+      reveal: plan
+      note: the run's record
+      hover: 'Every write carries the attempt, so a rank of an older attempt can change nothing'
+      compartments:
+      - title: for each run
+        lines:
+        - {text: 'the plan, its layout and seed', reveal: plan}
+        - {text: 'the attempt, raised at every restart', reveal: plan}
+        - {text: 'tokens and passes per source', reveal: mixture}
+        - {text: batches left out and why, reveal: recovery}
+        - {text: 'saves by attempt and step', reveal: recovery}
+        - {text: scores of each save, reveal: evals}
+    - {id: ckpt, label: Checkpoints, kind: storage, layer: 4, note: states to go back to, hover: 'Written and loaded by the training platform'}
+    - {id: corpus, label: Corpus, kind: storage, layer: 4, note: the text to learn from, hover: 'Token shards of each source, packed into sequences, read-only'}
+    - {id: metrics, label: Metrics, kind: database, layer: 4, reveal: plan, note: 'every step''s numbers', hover: 'Loss, gradient norm, change sizes and time of every step'}
+    edges:
+    - {from: researcher, to: api, label: sends a plan}
+    - {from: api, to: controller, label: starts the run}
+    - {from: controller, to: workers, label: starts and stops them}
+    - {from: workers, to: corpus, label: reads each batch}
+    - {from: workers, to: ckpt, label: saves and loads}
+    - {from: api, to: registry, label: records the plan, reveal: plan}
+    - {from: controller, to: registry, label: records attempts and saves, reveal: plan}
+    - {from: workers, to: metrics, label: 'sends each step''s numbers', reveal: plan}
+    - {from: monitor, to: metrics, label: reads recent steps, reveal: health}
+    - {from: controller, to: monitor, label: asks for a verdict, reveal: health}
+    - {from: controller, to: evals, label: asks for a score, reveal: evals}
+    - {from: evals, to: ckpt, label: loads a save, reveal: evals}
+    - {from: api, to: metrics, label: reads the curves, reveal: evals}
+
+- id: step
+  form: sequence
+  title: One training step
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: corpus, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: metrics, of: diagram}
+    - {id: ckpt, of: diagram}
+    frames:
+    - {id: far-off, label: 'no update if the norm is far off, otherwise update', kind: alt}
+    - {id: at-save, label: at a checkpoint step}
+    messages:
+    - {from: workers, to: corpus, label: read batch, detail: 'Each copy reads its share of the batch and leaves out any range in the list it loaded at start.'}
+    - {from: corpus, to: workers, label: sequences, reply: true, detail: 'The packed sequences come back, {{batch_tokens}} across the whole step, cut into {{micro}} for each copy.'}
+    - {from: workers, label: 'forward, backward', detail: 'The micro-batches flow through the four stages of each copy; each layer is split over the eight accelerators of a machine. This takes {{compute_s}} of compute.'}
+    - {from: workers, label: 'reduce, norm', detail: 'Gradients are reduced between the {{dp}}, taking {{dp_traffic_s}}, and the gradient norm of the whole model is summed in the same pass, so every rank holds the same number.'}
+    - {from: workers, label: no update, frame: far-off, detail: 'Every rank compares that one norm with the same bound, worked out from recent steps, and all of them leave the weights and moments as they were. The batch is counted as skipped.'}
+    - {from: workers, label: update, frame: far-off, detail: 'Otherwise each copy updates its share of the optimizer state and the new weights are gathered back. The step took {{step_s}} in all.'}
+    - {from: workers, to: metrics, label: numbers, async: true, detail: 'Each step sends its loss, its gradient norm, the size of each layer group''s change next to its weights, its time and the batch number. Nobody waits for this.'}
+    - {from: workers, to: ckpt, label: save, frame: at-save, detail: 'Every {{ckpt_interval_s}} the platform saves the state, with the batch number, both seeds and the running baselines the skip bound uses inside. The controller records it by run, attempt and step, only if that attempt is still current.'}
+
+- id: rewind
+  form: sequence
+  title: A spike that does not settle
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workers, of: diagram}
+    - {id: metrics, of: diagram}
+    - {id: monitor, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ckpt, of: diagram}
+    messages:
+    - {from: workers, to: metrics, label: numbers, detail: 'Three steps in a row arrive with a gradient norm past its bound and their updates left out, and the loss has not come back.'}
+    - {from: monitor, to: metrics, label: read, detail: 'The monitor reads the last few hundred steps of every signal, from the current attempt only.'}
+    - {from: metrics, to: monitor, label: window, reply: true, detail: 'It finds the change in each layer group''s update size started rising some steps before the loss moved.'}
+    - {from: controller, to: monitor, label: verdict, detail: 'The controller asks the monitor for its verdict, as it does every step.'}
+    - {from: monitor, to: controller, label: 'go back, skip', reply: true, detail: 'The verdict: go back to the newest save from before the rise began, and leave out batches {{given.skip_from[1]}} to {{given.skip_to[1]}}, {{skip_batches}} around it.'}
+    - {from: controller, to: workers, label: stop, detail: 'The controller stops every rank.'}
+    - {from: controller, to: registry, label: 'skip, attempt', detail: 'In one write, before anything loads, it records the range to leave out, raises the attempt and voids every save after the one to load. A retry adds nothing.'}
+    - {from: registry, to: controller, label: the save, reply: true, detail: 'The registry names the save to load, the newest committed one before the first sign: attempt {{given.save_attempt}}, taken at batch {{given.rewind_to}}, and where it is.'}
+    - {from: controller, to: workers, label: restart, detail: 'Every rank restarts under attempt {{given.attempts[0]}}, with the list of ranges to leave out.'}
+    - {from: workers, to: ckpt, label: load, detail: 'Each rank loads its part of that save, the running baselines with it.'}
+    - {from: workers, to: controller, label: ready, reply: true, detail: 'Training resumes. The loader reads the same batches as before, except the ones left out, so nothing else about the data changes.'}
+
+- id: monitor-down
+  form: sequence
+  title: The monitor goes down mid-run
+  reveal:
+  - {id: down, role: answer, label: the run steps on without it}
+  - {id: back, role: answer, label: a new monitor comes back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workers, of: diagram}
+    - {id: metrics, of: diagram}
+    - {id: monitor, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: ckpt, of: diagram}
+    messages:
+    - {from: workers, label: no update, detail: 'At batch {{given.spike_batches[2]}} every rank compares the one norm with its bound and leaves the update out. That happens inside the step and needs no monitor.'}
+    - {from: workers, to: metrics, label: numbers, async: true, detail: 'Every step''s numbers still arrive, the updates left out among them.'}
+    - {from: controller, to: monitor, label: verdict, lost: true, detail: 'No verdict comes. After some minutes the controller calls a person and lets the run go on stepping.'}
+    - {from: monitor, to: metrics, label: read, reveal: back, detail: 'A new monitor keeps nothing of its own. It reads the window the old one missed, from the current attempt only.'}
+    - {from: metrics, to: monitor, label: window, reply: true, reveal: back, detail: 'It finds the first sign, as the old one would have.'}
+    - {from: controller, to: monitor, label: verdict, reveal: back, detail: 'The controller asks again.'}
+    - {from: monitor, to: controller, label: 'go back, skip', reply: true, reveal: back, detail: 'The same verdict, a few minutes late.'}
+    - {from: workers, to: ckpt, label: load, reveal: back, detail: 'The controller records the range and the new attempt in one write, as in any rewind. The ranks load the newest save from before the first sign, which the kept saves still cover. At most the steps of the gap are lost on top.'}
+
+- id: evaluate
+  form: sequence
+  title: Scoring a save while the run goes on
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: researcher, of: diagram}
+    - {id: api, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: evals, of: diagram}
+    - {id: ckpt, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: controller, to: evals, label: score save, detail: 'Each time a save of the current attempt commits, here the one at step {{given.save_steps[0]}}, the controller hands it to the evaluator. If one is still being scored, the newest waiting save replaces any older one in the queue.'}
+    - {from: evals, to: ckpt, label: load, detail: 'The evaluator loads the save''s weights onto its own machine. It never touches the running workers.'}
+    - {from: ckpt, to: evals, label: weights, reply: true, detail: 'The sixteen-bit weights come back, rebuilt from the saved master weights.'}
+    - {from: evals, label: score, detail: 'It runs the held-out text of each source and the benchmark set, {{eval_tokens}} in all, in at most {{eval_s}}.'}
+    - {from: evals, to: controller, label: scores, reply: true, detail: 'The scores go back to the controller, tagged with the save''s attempt and step.'}
+    - {from: controller, to: registry, label: record, detail: 'The controller writes each score keyed by run, attempt, step and test, so a pass that is retried overwrites itself.'}
+    - {from: researcher, to: api, label: curves, detail: 'A researcher asks for the run''s curves.'}
+    - {from: api, to: registry, label: read, detail: 'The API reads every save''s scores here, and the loss of every step from the metrics.'}
+    - {from: registry, to: api, label: scores, reply: true, detail: 'Held-out loss per source and each benchmark for the current attempt''s chain of saves, against the tokens trained when each was taken.'}
+    - {from: api, to: researcher, label: curves, reply: true, detail: 'The researcher compares them with the curve the plan predicted.'}
+
+- id: memory
+  form: chart
+  title: 'One accelerator''s memory, to scale'
+  reveal:
+  - {id: parts, role: answer, label: what one accelerator holds}
+  - {id: others, role: answer, label: 'several slices, and two other layouts'}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Memory on one accelerator, value: '{{hbm_bytes}}'}
+      - {label: Weights and gradients, value: '{{wg_per_chip}}', tone: accent}
+      - {label: 'Optimizer state, its share', value: '{{opt_per_chip}}', tone: accent}
+      - {label: Activations kept, value: '{{act_per_chip}}', tone: accent}
+      - {label: Left free, value: '{{mem_room}}', tone: good}
+      - {label: Extra in flight, value: '{{interleave_act}}', tone: accent, reveal: others}
+      - {label: Left free with five slices, value: '{{mem_left}}', tone: good, reveal: others}
+      - {label: Needed with no pipeline, value: '{{mem_flat}}', tone: muted, reveal: others}
+      - {label: Needed with optimizer state whole, value: '{{mem_unsharded}}', tone: muted, reveal: others}
+
+- id: registry
+  form: network
+  title: What the run registry keeps
+  caption: 'The run plan and its mixture, with example rows'
+  reveal:
+  - {id: runs, role: answer, label: a run and its plan}
+  - {id: mixture, role: answer, label: what each source gives}
+  - {id: skipped, role: answer, label: data left out on purpose}
+  - {id: saves, role: answer, label: saves and scores by attempt}
+  network:
+    style: tables
+    nodes:
+    - id: runs
+      label: runs
+      note: 'One row per run. Only its attempt and its state change once it starts.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The run}
+        - {text: layout, sub: text, note: 'Ways a layer is split, stages, copies'}
+        - {text: mixture_id, sub: text, ref: mixtures.mixture_id, note: The fixed mixture it reads}
+        - {text: seed, sub: int, note: Fixed for the run}
+        - {text: attempt, sub: int, note: 'Raised at every restart; older attempts are refused'}
+        - {text: state, sub: text, note: 'running, going back or done'}
+      - title: example rows
+        columns: [run_id, layout, mixture_id, seed, attempt]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', '{{given.layouts[0]}}', '{{given.mix_ids[0]}}', '{{given.seeds[0]}}', '{{given.attempts[0]}}']
+        - cells: ['{{given.run_ids[1]}}', '{{given.layouts[1]}}', '{{given.mix_ids[1]}}', '{{given.seeds[1]}}', '{{given.attempts[1]}}']
+    - id: mixtures
+      label: mixtures
+      note: 'Written once. A change of mixture is a new id, started at a stated batch.'
+      reveal: mixture
+      compartments:
+      - title: columns
+        lines:
+        - {text: mixture_id, sub: text, badge: pk, note: The mixture}
+        - {text: source, sub: text, badge: pk, note: One source of text}
+        - {text: shard_set, sub: text, note: 'The read-only shards it reads'}
+        - {text: tokens, sub: bigint, note: Tokens the run draws from it}
+        - {text: epochs, sub: real, note: Times each token is read}
+      - title: example rows
+        columns: [source, shard_set, tokens, epochs]
+        lines:
+        - cells: [web, '{{given.shard_sets[0]}}', '{{web_tokens}}', '{{web_epochs}}']
+        - cells: [code, '{{given.shard_sets[1]}}', '{{code_tokens}}', '{{code_epochs}}']
+        - cells: [curated, '{{given.shard_sets[2]}}', '{{curated_tokens}}', '{{curated_epochs}}']
+    - id: skipped
+      label: skipped_ranges
+      note: 'Written before the restart that leaves them out, so a crash can''t forget one.'
+      reveal: skipped
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: runs.run_id, note: The run}
+        - {text: from_batch, sub: bigint, badge: pk, note: First batch left out}
+        - {text: to_batch, sub: bigint, note: Last batch left out}
+        - {text: attempt, sub: int, note: The attempt that wrote it}
+        - {text: reason, sub: text, note: What the monitor saw}
+      - title: example rows
+        columns: [from_batch, to_batch, attempt, reason]
+        lines:
+        - cells: ['{{given.skip_from[0]}}', '{{given.skip_to[0]}}', '{{given.skip_attempts[0]}}', loss spike]
+        - cells: ['{{given.skip_from[1]}}', '{{given.skip_to[1]}}', '{{given.skip_attempts[1]}}', update size rising]
+    - id: saves
+      label: saves
+      note: 'A rewind voids every save after the one it loads, in the same write.'
+      reveal: saves
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: runs.run_id, note: The run}
+        - {text: attempt, sub: int, badge: pk, note: The attempt that took it}
+        - {text: step, sub: bigint, badge: pk, note: The step it was taken at}
+        - {text: batch, sub: bigint, note: The next batch to read}
+        - {text: state, sub: text, note: committed or void}
+      - title: example rows
+        columns: [attempt, step, state]
+        lines:
+        - cells: ['{{given.save_attempt}}', '{{given.save_steps[0]}}', '{{given.save_states[0]}}']
+        - cells: ['{{given.save_attempt}}', '{{given.save_steps[1]}}', '{{given.save_states[1]}}']
+    - id: scores
+      label: scores
+      note: 'One row per test of a scored save; a retried pass overwrites its own rows.'
+      reveal: saves
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: runs.run_id, note: The run}
+        - {text: attempt, sub: int, badge: pk, note: The save's attempt}
+        - {text: step, sub: bigint, badge: pk, note: The save's step}
+        - {text: test, sub: text, badge: pk, note: A held-out source or a benchmark}
+        - {text: score, sub: real, note: Its loss or score}
+      - title: example rows
+        columns: [attempt, step, test, score]
+        lines:
+        - cells: ['{{given.save_attempt}}', '{{given.save_steps[0]}}', '{{given.tests[0]}}', '{{given.test_scores[0]}}']
+        - cells: ['{{given.save_attempt}}', '{{given.save_steps[0]}}', '{{given.tests[1]}}', '{{given.test_scores[1]}}']
+
+- id: days
+  form: chart
+  title: Days on the cluster for two token counts
+  reveal:
+  - {id: optimal, role: answer, label: training to the compute-optimal point}
+  - {id: planned, role: answer, label: the planned run}
+  chart:
+    x: {kind: number, label: days on the cluster}
+    bands:
+    - id: opt
+      label: Compute-optimal tokens
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{optimal_days}}', label: training}
+    - id: plan
+      label: Three times past it
+      ends: half
+      reveal: planned
+      spans:
+      - {start: '{{given.zero}}', end: '{{ideal_days}}', label: training at plan}
+      - {start: '{{ideal_days}}', end: '{{wall_days}}', label: lost}
+
+- id: step-time
+  form: chart
+  title: Seconds of a step spent not computing
+  reveal:
+  - {id: flat, role: answer, label: copies only beside the in-machine split}
+  - {id: plain, role: answer, label: a pipeline of four stages}
+  - {id: chosen, role: answer, label: several slices of layers on each accelerator}
+  chart:
+    x: {kind: number, label: seconds of one step not computing}
+    bands:
+    - id: no-pipe
+      label: No pipeline
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{flat_exposed_s}}', label: waiting on traffic}
+    - id: plain-pipe
+      label: 'Four stages, one slice'
+      ends: half
+      reveal: plain
+      spans:
+      - {start: '{{given.zero}}', end: '{{plain_bubble_s}}', label: pipeline fills and drains}
+      - {start: '{{plain_bubble_s}}', end: '{{plain_idle_s}}', label: traffic}
+    - id: sliced
+      label: 'Four stages, five slices'
+      ends: half
+      reveal: chosen
+      spans:
+      - {start: '{{given.zero}}', end: '{{bubble_s}}', label: fill}
+      - {start: '{{bubble_s}}', end: '{{idle_s}}', label: traffic}
+
+- id: spike-trace
+  form: row
+  title: Five batches of a run, by the numbers
+  reveal:
+  - {id: reported, role: example, label: five batches as the run reports them}
+  - {id: size, role: answer, label: the size of each change}
+  - {id: verdict, role: answer, label: what the run does at each}
+  row:
+    strips:
+    - label: Batch
+      cells:
+      - {text: '{{given.spike_batches[0]}}'}
+      - {text: '{{given.spike_batches[1]}}'}
+      - {text: '{{given.spike_batches[2]}}'}
+      - {text: '{{given.spike_batches[3]}}'}
+      - {text: '{{given.spike_batches[4]}}'}
+    - label: Loss
+      cells:
+      - {text: '{{given.losses[0]}}'}
+      - {text: '{{given.losses[1]}}'}
+      - {text: '{{given.losses[2]}}'}
+      - {text: '{{given.losses[3]}}'}
+      - {text: '{{given.losses[4]}}'}
+    - label: Gradient norm
+      cells:
+      - {text: '{{given.norms[0]}}'}
+      - {text: '{{given.norms[1]}}'}
+      - {text: '{{given.norms[2]}}'}
+      - {text: '{{given.norms[3]}}'}
+      - {text: '{{given.norms[4]}}'}
+    - label: Proposed change, thousandths of the weights
+      reveal: size
+      cells:
+      - {text: '{{given.ratios[0]}}'}
+      - {text: '{{given.ratios[1]}}'}
+      - {text: '{{given.ratios[2]}}'}
+      - {text: '{{given.ratios[3]}}'}
+      - {text: '{{given.ratios[4]}}'}
+    - label: What the run does
+      reveal: verdict
+      cells:
+      - {text: update, tone: good}
+      - {text: update, sub: flagged}
+      - {text: skip, tone: bad}
+      - {text: skip, tone: bad}
+      - {text: go back, tone: bad}
+      then: 'Load the save taken at batch {{given.rewind_to}} and leave out batches {{given.skip_from[1]}} to {{given.skip_to[1]}}'
+
+- id: ladder
+  form: network
+  title: 'Judging one step''s numbers'
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: signals, label: 'A step''s numbers arrive', kind: state}
+    - {id: high, label: 'Norm past its bound?', kind: decision}
+    - {id: skip, label: Skip this update}
+    - {id: drift, label: 'Loss or change size off?', kind: decision}
+    - {id: flag, label: Flag the step}
+    - {id: carry, label: Carry on, kind: end, tone: good}
+    - {id: repeat, label: 'Several in a short window?', kind: decision}
+    - {id: settle, label: Carry on, kind: end, tone: good}
+    - {id: again, label: 'Gone back here before?', kind: decision}
+    - {id: back, label: 'Go back, leave the data out', kind: end, tone: accent}
+    - {id: lower, label: 'Go back, lower the rate', kind: end, tone: bad}
+    edges:
+    - {from: signals, to: high}
+    - {from: high, to: skip, label: 'yes'}
+    - {from: high, to: drift, label: 'no'}
+    - {from: drift, to: flag, label: 'yes'}
+    - {from: drift, to: carry, label: 'no'}
+    - {from: skip, to: repeat}
+    - {from: flag, to: repeat}
+    - {from: repeat, to: settle, label: 'no'}
+    - {from: repeat, to: again, label: 'yes'}
+    - {from: again, to: back, label: 'no'}
+    - {from: again, to: lower, label: 'yes'}
+
+- id: epochs
+  form: chart
+  title: How many times the run reads each source
+  reveal:
+  - {id: reads, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Web text, value: '{{web_epochs}}', tone: good}
+      - {label: Code, value: '{{code_epochs}}', tone: accent}
+      - {label: 'Books, papers, mathematics', value: '{{curated_epochs}}', tone: bad}
+
+- id: batch-pick
+  form: row
+  title: Which sequences go into one batch?
+  reveal:
+  - {id: batch, role: example, label: one batch of the run}
+  - {id: counts, role: answer, label: how many from each source}
+  - {id: one, role: answer, label: one slot traced to a sequence}
+  row:
+    strips:
+    - label: 'Batch {{given.batch}}'
+      cells:
+      - {text: '{{global_seqs}}', sub: slots to fill}
+    - label: Slots per source
+      reveal: counts
+      cells:
+      - {text: '{{given.mix_ids[0]}}', sub: the mixture}
+      - {text: 'seed {{given.seeds[0]}}', sub: 'the run''s seed'}
+      - {text: '{{web_per_batch}}', sub: web}
+      - {text: '{{code_per_batch}}', sub: code}
+      - {text: '{{curated_per_batch}}', sub: curated}
+      then: 'Rounding is carried from batch to batch, so each source''s total is exact'
+    - label: 'Code slot {{given.slot}}'
+      reveal: one
+      cells:
+      - {text: draw number, sub: code drawn before it}
+      - {text: 'pass {{given.epoch}}', sub: draw over source size}
+      - {text: '{{given.shard}}, row {{given.row}}', sub: 'place {{given.position}} in the shuffle'}
+      then: Any rank works out any batch from these numbers alone

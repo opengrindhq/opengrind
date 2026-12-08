@@ -1,0 +1,227 @@
+<section step="1">
+<p>A build platform looks like a queue and a pile of machines, and on a quiet day it is. It gets hard when hundreds of teams share it. One team can flood the queue and make everyone wait. Code from a stranger's fork runs on the same fleet that holds the keys to production. A release must not go out without its checks, and an approval must not be reused for code nobody reviewed. A weak answer draws a queue and some workers. A strong one says who gets the next free machine, what a job from a fork can read, what an approval is bound to, and what happens when a machine dies halfway through a job. So we start by asking how big it is, and what we are allowed to assume.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many teams and engineers share it, and how much do they run?</p><p><b>Interviewer:</b> {{teams}} are on it and {{engineers}} push code. Each starts about {{pipelines_per_eng}} a day, and a pipeline has about {{jobs_per_pipeline}} in it.</p></div>
+<div class="talk"><p><b>You:</b> How long does a job take, and is there a peak?</p><p><b>Interviewer:</b> About {{job_s}} on average, each on one isolated machine slot, and no job may run past {{job_timeout_s}}. Working hours run at about {{peak_factor}} times the daily average.</p></div>
+<div class="talk"><p><b>You:</b> Can one team flood the queue?</p><p><b>Interviewer:</b> Yes. A dependency bump can queue {{burst_jobs}} at once. Other teams must not feel it.</p></div>
+<div class="talk"><p><b>You:</b> Which code is not trusted?</p><p><b>Interviewer:</b> Pipelines from forks and unreviewed branches, about {{untrusted_share}} of all jobs. They must never see a secret.</p></div>
+<div class="talk"><p><b>You:</b> Which stages are there, and who approves?</p><p><b>Interviewer:</b> Build and test, then deploys through staging, canary and production. About {{approval_share}} of deploys need a person to approve, and that person is not the author.</p></div>
+<div class="talk"><p><b>You:</b> How long do we keep what a job produces?</p><p><b>Interviewer:</b> Logs for {{log_retention_days}} and artifacts for {{artifact_retention_days}}.</p></div>
+
+<h3>What we will build</h3>
+<p>A platform that turns a push into a finished release. It must do five things:</p>
+<ul>
+<li>Start a pipeline when code is pushed, and run its jobs in the order their dependencies allow.</li>
+<li>Share the build machines between teams, so a burst from one does not starve the rest.</li>
+<li>Record every state change, every log line and every artifact, and show logs while a job is still running.</li>
+<li>Keep secrets away from untrusted code.</li>
+<li>Gate a release on its required checks and approvals, deploy one stage at a time, and roll back when a stage is unhealthy.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>No team starves another.</b> A burst slows the team that made it, not its neighbours.</li>
+<li><b>No secret for untrusted code.</b> Not by policy alone: there is no path to one.</li>
+<li><b>No skipped step.</b> A release never goes out without its checks and approval.</li>
+<li><b>No silent loss.</b> A job whose machine dies is run again, and someone can see that it was.</li>
+<li><b>Every decision is auditable.</b> We can say later who approved what, and why a release was allowed.</li>
+</ul>
+<p>We leave out the source host itself, the language pipelines are written in, billing, the runtime of the apps we deploy, and analysis of flaky tests.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Look at the two ends. Triggering a pipeline is only {{trigger_qps}} at peak, which one small service handles without effort. The hard part is the machines. Jobs start at {{peak_jobs_s}}, but each holds a slot for {{job_s}}, so {{peak_slots}} are busy at once. We never plan to run hot, so the fleet is {{fleet_slots}}, which keeps peak at {{target_util}}. An average team uses about {{team_slots}} at peak, and its even share of the fleet is {{fair_slots}}. {{fig:load}} draws these to scale, on a log axis because they differ so much. The system is a scheduler for a large fleet with a small control plane in front of it.</p>
+<figure data-figure="load"></figure>
+<p>Storage is large but simple. Logs are {{log_day}} a day, so {{log_stored}} are held over the retention, and they arrive at {{log_ingest}} at peak. Artifacts held come to {{artifact_stored}}. Both end in object storage and are read by key. A running job's lines first go to the log store's live tail, which the viewer follows, and are written to object storage in chunks every few seconds, so the object store sees a few writes per job rather than one per line. The records are small by comparison: {{events_day}} state changes a day, and {{job_bytes_year}} of job rows in a year, which one partitioned database takes.</p>
+
+<h3>The API</h3>
+<p>Five calls are enough. The first is called by the source host, and the last two guard a release.</p>
+<pre><code>POST /pipelines
+  body:    repository, commit, branch, author
+  returns: pipelineId</code></pre>
+<p class="note">The source host sends a delivery id with it, so a repeated delivery is one pipeline.</p>
+<pre><code>GET /pipelines/:id
+  returns: state of the pipeline and each of its jobs</code></pre>
+<pre><code>GET /jobs/:id/log
+  returns: the log so far, then new lines as they are written</code></pre>
+<pre><code>POST /builds/:digest/approve
+  returns: approved until a time, or refused</code></pre>
+<pre><code>POST /deploys
+  body:    digest, stage, key
+  returns: deployId and its state</code></pre>
+<p class="note">A build is named by its digest, the fingerprint of its exact contents. The key makes a repeated step one step.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the run store. A <code>pipelines</code> row says which team owns the push and whether its code is trusted. A <code>jobs</code> row carries the pool the job must run in, its state, its attempt number and a lease time that every heartbeat pushes forward. <code>job_events</code> is only ever appended to, and it is the audit trail. <code>approvals</code> is keyed by the digest of one build, never by a branch. Team ids come from the company's directory, and the platform never lets anyone create one, which matters for fairness later. The run store is the truth. The job queue is only a list of the jobs whose state there is queued, so if the queue is lost it is rebuilt from the table.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the developer. A push reaches the trigger service, which writes the pipeline and its jobs to the run store before anything else, then puts the jobs that are ready on the job queue. A job is ready when everything it depends on has finished. The scheduler picks the next job from the queue and starts it on a runner. Jobs from forks and unreviewed code go to a separate untrusted pool, and only the trusted pool can ask the secret broker for a secret. Runners stream logs and upload artifacts as they go. The deploy service never decides for itself whether a release may continue: it asks the policy service, which reads the checks and approvals recorded in the run store. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Running a pipeline</h3>
+<p>This is the path that carries the load. {{fig:run}} walks it message by message, and each number in the picture matches the list below. Notice that the pipeline is written to the run store in step 2, before the queue hears of it. If the trigger service dies between the two, a small job finds queued rows that are missing from the queue and puts them back, and the queue ignores a job id it already holds. So a crash costs a delay and never a job.</p>
+<figure data-figure="run"></figure>
+<p>{{fig:requeue}} draws that crash, and the repair job that puts the lost job back.</p>
+<figure data-figure="requeue"></figure>
+
+<h3>Running a job from a fork</h3>
+<p>{{fig:untrusted-run}} shows the other path. The only difference is where the job goes and what it is allowed to touch, and that is the whole point. The scheduler decides from the pipeline's source flag, which the trigger service set from the repository and not from anything the pipeline says about itself.</p>
+<figure data-figure="untrusted-run"></figure>
+
+<h3>Releasing one stage</h3>
+<p>{{fig:release}} is the path from a built artifact to a stage. The framed steps run only when the health check fails. Watch who decides: the deploy service asks, and the policy service answers from recorded facts, never from a flag the pipeline could set. Each answer goes into the audit trail with its reason.</p>
+<figure data-figure="release"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Sharing the machines fairly is where the numbers say the risk is. Keeping secrets from untrusted code is where a mistake costs the most. And making a release unable to skip a step is where the rules are easy to say and hard to enforce.</p>
+
+<h3>Scheduling fairly when one team floods the queue</h3>
+<p>A dependency bump queues {{burst_jobs}} at once. The fleet is {{fleet_slots}} and {{teams}} share it. {{fig:burst}} sets out the case, and then what each way of scheduling does with it.</p>
+<figure data-figure="burst"></figure>
+
+<h4>Option 1: one plain queue</h4>
+<p>Jobs run in the order they arrive. It is simple, and it is exactly wrong for this case: every job that arrives behind the burst waits for all of it. At the fleet's full rate that is {{fifo_wait_s}} before a single other team's job starts, for a job that takes only {{job_s}}.</p>
+
+<h4>Option 2: each team confined to its own slots</h4>
+<p>Give each team a fixed slice of {{fair_slots}} and nothing more. No team can hurt another, and the slice is more than the {{team_slots}} an average team uses at peak. But the burst team is now confined too. Its jobs would take {{static_drain_s}} to drain, which is days, while machines sit idle beside a long queue. Most of the time the idle machines belong to teams with nothing to run.</p>
+
+<h4>Option 3: a guaranteed share, with idle slots lent out</h4>
+<p>Each team is guaranteed {{fair_slots}}, measured in slots, not jobs, since a job's length varies a great deal. A slot nobody has a claim on is lent to whoever is waiting. {{fig:pick}} is the rule when a slot frees up. First look for a team that is under its guaranteed slots and has a job waiting, and take from the one furthest under. Only when no team is under its share, lend the slot to the next waiting team in turn. A slot is left idle only when nobody is waiting at all. Lent slots are never taken back from a running job, they are only not refilled. A dependency bump runs in the trusted pool, and the two pools never lend to each other, so the burst gets only the trusted pool's part of the {{fleet_slots}} minus the {{peak_slots}} busy at peak. On those it drains in {{heavy_drain_s}}, and every other team, being under its share, is picked first. {{fig:waits}} puts the three side by side on a log axis.</p>
+<figure data-figure="pick"></figure>
+<figure data-figure="waits"></figure>
+<figure id="fair-options"><table class="compare">
+<thead><tr><th>One plain queue</th><th>Each team in its own slots</th><th class="picked">Guaranteed share, idle slots lent<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to configure</li><li>Machines never idle while jobs wait</li></ul></td><td><ul><li>One team cannot touch another</li><li>Easy to explain</li></ul></td><td class="picked"><ul><li>Other teams do not feel a burst</li><li>Idle machines are used</li><li>The burst still drains in about the time the idle capacity allows</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A burst starves everyone</li></ul></td><td><ul><li>A burst takes days</li><li>Capacity stranded beside a queue</li></ul></td><td class="picked"><ul><li>A scheduler that tracks running slots per team</li><li>A returning team waits for a slot to free</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share the fleet</figcaption></figure>
+<p>{{fig:fair-options}} compares them. <b>We choose a guaranteed share with idle slots lent out</b>, because it is the only one that protects the small teams and still lets a big one use the machines nobody else wants. The scheduler keeps a count of running slots for each team, and picking the next job is a lookup of the team with the lowest count among those with a job waiting. At the rate of {{peak_jobs_s}} starts, one scheduler with a standby has plenty of room, and each pool, trusted and untrusted, is scheduled on its own.</p>
+<div class="talk"><p><b>Interviewer:</b> The burst team is using every idle slot. A different team now pushes. How long until it gets machines?</p><p><b>You:</b> It is under its share, so it is picked first for each slot that frees. We do not stop running jobs, so it waits for a slot to free. With {{peak_slots}} busy at peak and an average job of {{job_s}}, a slot frees many times a second, so the wait is usually a fraction of a second. The worst case is one job length, and that is at most {{job_timeout_s}}, because no job runs longer.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A returning team waits up to one job length.</b> Since the longest job is {{timeout_over_avg}} the average, a few long jobs can hold lent slots for a while. If that matters, keep a small reserve of idle slots that lending never touches.</li>
+<li><b>A small team with very long pipelines.</b> It is within its share and still slow. Cap the jobs in one pipeline and the time one job may run.</li>
+<li><b>Gaming the shares.</b> A team could make many teams to get many guarantees. Team ids come from the company's directory, and the platform has no call that makes one.</li>
+<li><b>The queue grows without bound.</b> A runaway script could queue millions of jobs. Cap the jobs one team may have queued and refuse the rest with a clear error.</li>
+</ul>
+
+<h3>Keeping secrets away from untrusted code</h3>
+<p>About {{untrusted_share}} of jobs run code nobody on the team has reviewed. A fork's author can write a job that prints every secret it can reach. The design must leave nothing for it to reach, and nothing behind for the next job to find. {{fig:paths}} shows where a job goes, and what a trusted job gets that the other does not.</p>
+<figure data-figure="paths"></figure>
+
+<h4>Option 1: reuse runners</h4>
+<p>Keep machines up and run job after job on them. It is fast to start. But a job can leave a file, a process or a changed setting that the next job, from another team, will meet. A reused runner is a place where one team's mistakes become another's secrets.</p>
+
+<h4>Option 2: containers on shared hosts</h4>
+<p>Each job gets its own container, but the hosts are shared. It is cheaper than a machine for each job and starts fast. The weakness is that containers share a kernel, so one bug in a job's tooling can reach the host and every job on it. For code we trust, that risk is acceptable. For code from a fork it is not.</p>
+
+<h4>Option 3: a fresh machine per job, in separate pools</h4>
+<p>Every job runs on a new virtual machine that is destroyed when the job ends, so nothing is left behind. Untrusted jobs run in their own pool, where the network gives no route to the secret broker and no secret is ever placed on the machine. The cost is boot time. If every job booted cold, {{boot_overhead}} of each slot would be lost to it. So the scheduler keeps ready machines for the trusted and untrusted pools: {{warm_pool}} cover the boot time at peak, as {{fig:pools}} shows. They are kept on top of the slots the scheduler hands out and are never lent to a burst, or a burst would use them up and every other team would boot cold. The pool sizes follow the share of untrusted jobs, {{untrusted_fleet}} and {{trusted_fleet}}.</p>
+<figure data-figure="pools"></figure>
+<figure id="iso-options"><table class="compare">
+<thead><tr><th>Reuse runners</th><th>Containers on shared hosts</th><th class="picked">Fresh machine per job, two pools<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Starts at once</li><li>Cheapest</li></ul></td><td><ul><li>Fast to start</li><li>Cheaper than a machine each</li></ul></td><td class="picked"><ul><li>Nothing left for the next job</li><li>Untrusted code has no path to a secret</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Files and processes leak between teams</li></ul></td><td><ul><li>A shared kernel is a shared risk</li></ul></td><td class="picked"><ul><li>Boot time, hidden only by ready machines</li><li>Two pools cannot lend to each other</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to isolate a job</figcaption></figure>
+<p>{{fig:iso-options}} compares them. <b>We choose a fresh machine per job in separate pools</b>. A trusted job on a protected branch gets a short-lived token, valid for that job alone, and it exchanges the token with the secret broker for the few secrets it needs. At peak that is {{secret_reads_s}}, which is small. A job from a fork gets no token, so there is nothing to ask with. The scheduler signs the token when it starts the job. The token names the job, its trusted pool and its machine, and expires {{job_timeout_s}} after the start. The broker checks the signature, refuses any token from the untrusted pool, and serves only the machine the token names, so a token copied out of a log is useless anywhere else and dead after the hard stop.</p>
+<div class="talk"><p><b>Interviewer:</b> Cannot you just mask secrets in the logs and share one pool?</p><p><b>You:</b> Masking only matches the text we know. A job can encode a secret, split it, or send it out over the network, and the mask sees none of that. So we keep masking as a last layer, and the real defence is that the untrusted job never held a secret.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A trusted job leaks its own token.</b> It may print it, in a form the mask misses. The token dies with the job, and no job runs past {{job_timeout_s}}, so the window is at most that long.</li>
+<li><b>The warm pool is empty at peak.</b> Jobs then boot cold and each waits for the boot. Size the pool from {{warm_pool}} and refill it as machines are used.</li>
+<li><b>The pools cannot lend.</b> A burst of fork jobs fills the untrusted pool while trusted slots sit idle. Each pool has its own headroom and its own fair scheduling.</li>
+<li><b>A trusted branch is changed by someone untrusted.</b> Which branches are protected is set by the repository's owners, and a push to one needs review first.</li>
+</ul>
+
+<h3>Releases that cannot skip steps</h3>
+<p>A release may go out only after its required checks pass, and some need a person to approve. Who enforces that? {{fig:lifecycle}} shows the life of one release: checks, a possible wait for approval, then one stage at a time, with a rollback when a stage is not healthy.</p>
+<figure data-figure="lifecycle"></figure>
+
+<h4>Option 1: check the branch at deploy time</h4>
+<p>Ask whether the branch has passed its checks. It is easy, and it has a hole. {{fig:stale}} shows it: a build is approved, someone pushes a new build to the same branch, and a check by branch name still says yes.</p>
+<figure data-figure="stale"></figure>
+
+<h4>Option 2: a step in the pipeline that checks</h4>
+<p>Add a job to the pipeline that refuses to continue unless checks pass. But the pipeline is written by the team shipping the code, and the author can edit the check away in the same push.</p>
+
+<h4>Option 3: a policy service on the exact build</h4>
+<p>The pipeline records what it did and the deploy service asks the policy service before every stage. It reads the checks and approval that name the digest of this one build. An approval holds the digest, the approver and an expiry, and it counts only if the approver is not the author. Checks run by untrusted jobs are marked as such and never count.</p>
+<figure id="gate-options"><table class="compare">
+<thead><tr><th>Check the branch name</th><th>A check step in the pipeline</th><th class="picked">A policy service on the exact build<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td><ul><li>Lives next to the code</li><li>Teams can adjust it</li></ul></td><td class="picked"><ul><li>A later push cannot reuse an approval</li><li>The author cannot edit the rule</li><li>Every decision is recorded</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A new build inherits an old approval</li></ul></td><td><ul><li>The author can skip it</li></ul></td><td class="picked"><ul><li>One more service on the release path</li><li>Rules change only by review</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to enforce a release</figcaption></figure>
+<p>{{fig:gate-options}} compares them. <b>We choose the policy service on the exact build</b>, because the check and the thing shipped are then the same object. Each stage asks again, so an approval that lapses between staging and production stops production. Approvals are valid for {{approval_valid_s}}, so about {{live_approvals}} are live at any moment from {{approvals_day}} a day, and looking them up costs nothing.</p>
+<p>A deploy goes one stage at a time with a health check before the next. When the check fails, the deploy service fetches the last good build and redeploys it, and records the rollback as its own step. That happens about {{rollbacks_day}} a day. A rollback does not need a new approval, since that build was already approved and has run.</p>
+<p>A deploy step can be sent twice, for instance when a worker dies after changing the stage and before saying so. {{fig:retry}} shows it. Each step carries an idempotency key, and the step first claims that key in the run store, where it is unique. A repeat finds the claim, looks at the stage to see whether the change was made, and only marks it done. Only one deploy at a time may hold a stage.</p>
+<figure data-figure="retry"></figure>
+<div class="talk"><p><b>Interviewer:</b> The approver clicks approve, then the author pushes a fix to the same branch. What ships?</p><p><b>You:</b> The new build has a new digest, and the approval names the old one. The policy service refuses the new build until someone else approves it. The old build can still ship if its approval has not expired.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An approval expires while a deploy waits.</b> The next stage asks again and is refused. The release goes back to waiting, and the approver is asked again. Nothing is half-applied, because a stage moves only after the policy says yes.</li>
+<li><b>The last good build is gone.</b> Artifacts are kept for {{artifact_retention_days}}, and a service that has not shipped in that long could lose its rollback target. The build running in each stage is pinned and never expired.</li>
+<li><b>A rollback fails its own health check.</b> The deploy stops, leaves the stage as it is, and pages a person. It does not loop.</li>
+<li><b>A worker holding a claim dies.</b> The claim has its own lease, and the next worker checks the stage before it acts. A worker that was only slow may still act after its lease ran out, so each claim carries a number that rises with every claim. The deploy service sends it with each change, and the stage refuses a change with a lower number than the last it took.</li>
+<li><b>The policy service is down.</b> Releases stop. That is the safe failure: running jobs and already deployed software are not affected.</li>
+</ul>
+
+<h4>When a machine is lost</h4>
+<p>Roughly {{lost_runner_pct}} of jobs lose their machine, which is {{lost_jobs_day}} a day. A job holds a lease that each heartbeat pushes forward, and the runner beats every {{heartbeat_s}}, which at a full fleet is {{heartbeats_s}}. The scheduler keeps leases in memory and writes to the run store only when a state changes. A lease lasts three missed beats. If a lease lapses, the job is marked lost and goes back on the queue with its attempt number raised. A standby that takes over has no leases in memory, so before it expires anything it gives every running job a fresh lease, and only a runner that stays silent after that is lost. A runner that was slow, not dead, may still finish after its job was handed on. Every result, log chunk and artifact it writes carries its attempt number, and the run store accepts a result only for the job's current attempt, so the late one is dropped. The scheduler starts a job only after moving its row from queued to running for that attempt in one conditional write, so a job that reached the queue twice is started once. Jobs that publish or deploy are not retried this way, since they are not safe to repeat. Those carry the idempotency keys described above.</p>
+<p>{{fig:lost}} follows one job whose machine goes silent: it is taken back after three missed reports, run again as its second attempt, and the first machine's late result is refused.</p>
+<figure data-figure="lost"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as use grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The scheduler, if its view of running slots falls behind</td><td>Teams over their share while others wait, picks per second falling</td><td>Rebuild counts from the run store; shard the scheduler by pool</td></tr>
+<tr><td>The warm pool at peak</td><td>Boot waits climbing, ready machines at zero</td><td>Raise the pool toward the peak boot load; refill faster</td></tr>
+<tr><td>The log store</td><td>Ingest falling behind, log lines late in the viewer</td><td>Buffer on the runner and spread logs over more partitions</td></tr>
+<tr><td>The untrusted pool in a flood of forks</td><td>Fork jobs waiting while trusted slots idle</td><td>Give that pool its own headroom; cap what one fork may queue</td></tr>
+<tr><td>The policy service</td><td>Releases waiting for answers</td><td>Run copies; reads are cheap and can be cached for a moment</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Lending idle slots.</b> A burst uses the spare machines, and a returning team may wait for one job to end.</li>
+<li><b>A fresh machine for every job.</b> Nothing leaks, at the cost of a ready pool of machines and two pools that cannot lend to each other.</li>
+<li><b>A policy service on the release path.</b> The author cannot skip a step, and a release stops if the service does.</li>
+<li><b>Approvals that expire.</b> An old approval cannot be abused, and some deploys must be approved again.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from ready to started, for each team, and how far each team is from its share.</li>
+<li>Ready machines left in each pool, and the boot wait.</li>
+<li>Jobs lost and retried, and lease timeouts.</li>
+<li>Log ingest lag, and the age of the oldest unshipped log line.</li>
+<li>Policy refusals by reason, and approvals that lapse before use.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Weights, so a larger team can be guaranteed more than a smaller one.</li>
+<li>A cache for repeated build steps, so identical work is not run twice.</li>
+<li>Several regions, with a trusted pool in each and one place that decides policy.</li>
+<li>Automatic canary analysis in place of a fixed health check.</li>
+</ul>
+</section>

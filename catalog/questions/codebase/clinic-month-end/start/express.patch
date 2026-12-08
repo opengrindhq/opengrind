@@ -1,0 +1,100 @@
+--- a/README.md
++++ b/README.md
+@@ -256,9 +256,9 @@
+ `400` for any invalid field, a line's included; `403`; `404`; `409` if the visit isn't completed or already has
+ an invoice.
+ 
+-#### `GET /api/invoices/{id}` (own patient, own doctor, ADMIN) and `GET /api/invoices/mine` (PATIENT)
+-
+-`200` the invoice, or the patient's invoices, newest first.
++#### `GET /api/invoices/{id}` (own patient, own doctor, ADMIN)
++
++`200` the invoice.
+ 
+ #### `POST /api/invoices/{id}/issue` (ADMIN), `/pay` (own patient, ADMIN), `/void` (ADMIN)
+ 
+--- a/src/repositories/invoices.js
++++ b/src/repositories/invoices.js
+@@ -18,13 +18,6 @@
+ 
+   async idForAppointment(appointmentId) {
+     return this.table.find((i) => i.appointmentId === appointmentId)?.id ?? null;
+-  }
+-
+-  async forPatientNewestFirst(patientId) {
+-    return this.table
+-      .where((i) => i.patientId === patientId)
+-      .sort((a, b) => b.createdAt - a.createdAt || b.id - a.id)
+-      .map((row) => this.full(row));
+   }
+ 
+   async count() {
+@@ -58,7 +51,7 @@
+       subtotal: sum('subtotal'),
+       discounts: sum('discount'),
+       insurance: sum('insuranceShare'),
+-      patientDue: sum('patientDue'),
++      patientDue: sum('insuranceShare'),
+     };
+   }
+ 
+--- a/src/routes/invoices.js
++++ b/src/routes/invoices.js
+@@ -14,12 +14,6 @@
+     })
+     .all(methodNotAllowed('POST'));
+ 
+-  router.route('/mine')
+-    .get(async (req, res) => {
+-      res.json(await invoiceService.mine(req.currentUser));
+-    })
+-    .all(methodNotAllowed('GET'));
+-
+   router.route('/:id')
+     .get(async (req, res) => {
+       res.json(await invoiceService.get(req.currentUser, Number(req.params.id)));
+@@ -32,7 +26,7 @@
+     })
+     .all(methodNotAllowed('POST'));
+ 
+-  router.route('/:id/pay')
++  router.route('/:invoiceId/pay')
+     .post(async (req, res) => {
+       res.json(await invoiceService.pay(req.currentUser, Number(req.params.id)));
+     })
+--- a/src/security/access.js
++++ b/src/security/access.js
+@@ -20,7 +20,7 @@
+   rule(ANY_METHOD, ['/api/admin/**', '/api/reports/**'], [Role.ADMIN]),
+   rule(['POST'], ['/api/appointments/*/complete', '/api/appointments/*/no-show'], [Role.DOCTOR, Role.ADMIN]),
+   rule(['POST'], ['/api/invoices'], [Role.DOCTOR, Role.ADMIN]),
+-  rule(['POST'], ['/api/invoices/*/issue', '/api/invoices/*/void'], [Role.ADMIN]),
++  rule(['POST'], ['/api/invoices/*/issue'], [Role.ADMIN]),
+   rule(ANY_METHOD, ['/**'], SIGNED_IN),
+ ];
+ 
+--- a/src/services/invoices.js
++++ b/src/services/invoices.js
+@@ -51,11 +51,6 @@
+       throw ApiError.forbidden('not your invoice');
+     }
+     return toResponse(invoice);
+-  }
+-
+-  async mine(actor) {
+-    const patient = await actor.patient();
+-    return (await this.invoices.forPatientNewestFirst(patient.id)).map(toResponse);
+   }
+ 
+   async issue(invoiceId) {
+--- a/src/services/reports.js
++++ b/src/services/reports.js
+@@ -48,7 +48,7 @@
+   async revenue(first, last) {
+     checkRange(first, last);
+     const row = await this.invoices.revenue([InvoiceStatus.ISSUED, InvoiceStatus.PAID],
+-      this.clinicTime.startOfDay(first), this.clinicTime.startOfDay(addDays(last, 1)));
++      this.clinicTime.startOfDay(first), this.clinicTime.startOfDay(last));
+     return {
+       from: formats.day(first),
+       to: formats.day(last),

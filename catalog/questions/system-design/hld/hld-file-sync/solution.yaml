@@ -1,0 +1,91 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: accounts, label: 'Accounts, most of them rarely used', value: 500000000, unit: accounts}
+    - {id: daily_users, label: People who use the service on a given day, value: 100000000, unit: users}
+    - {id: devices, label: Linked devices per daily user, value: 3, unit: devices}
+    - {id: online_share, label: Share of those devices connected at the evening peak, value: 50, unit: '%'}
+    - {id: files_per_account, label: Files in an average account, value: 2000, unit: files}
+    - {id: file_bytes, label: Average size of a stored file, value: 500000, unit: bytes}
+    - {id: changes_per_user, label: 'Files a daily user adds, edits, moves or deletes in a day', value: 30, unit: changes}
+    - {id: peak_factor, label: Peak over the day's average, value: 3, unit: x}
+    - {id: saved_file_bytes, label: 'Average size of a file when it is saved, since big files are saved more', value: 4000000, unit: bytes}
+    - {id: new_share, label: Share of saves that are new files rather than edits, value: 30, unit: '%'}
+    - {id: chunk_bytes, label: Average block size the cutter aims for, value: 1000000, unit: bytes}
+    - {id: edit_blocks, label: Blocks an average edit changes, value: 1.5, unit: blocks}
+    - {id: dup_own, label: 'Share of a new file''s bytes its own account, or a folder it shares, already has', value: 15, unit: '%'}
+    - {id: dup_all, label: Share of a new file's bytes some account already has, value: 30, unit: '%'}
+    - {id: avg_block_bytes, label: 'Average stored block, since most files are smaller than one block', value: 400000, unit: bytes}
+    - {id: block_record_bytes, label: 'One block''s record: its hash, size, place and references', value: 100, unit: bytes}
+    - {id: entry_bytes, label: One file record or journal entry with its list of block hashes, value: 400, unit: bytes}
+    - {id: shard_bytes, label: Bytes one metadata shard holds before it splits, value: 2000000000000, unit: bytes}
+    - {id: shard_commits, label: Commits one shard's leader takes a second with room to spare, value: 2000, unit: commits/s}
+    - {id: journal_keep_days, label: How long journal entries are kept before compaction, value: 30, unit: days}
+    - {id: conns_per_server, label: Idle device connections one notification server holds with room to spare, value: 500000, unit: connections}
+    - {id: poll_s, label: How often a device would ask for changes if nothing told it, value: 30, unit: s}
+    - {id: team_members, label: People in the largest shared company folder, value: 5000, unit: members}
+    - {id: team_commits, label: Changes per second in that folder at its busiest, value: 20, unit: commits/s}
+    - {id: big_account_bytes, label: A heavy user's account, value: 200000000000, unit: bytes}
+    - {id: big_account_files, label: Files in that heavy account, value: 100000, unit: files}
+    - {id: link_mb, label: Download speed of a good home connection, value: 12.5, unit: MB/s}
+    - {id: account_block_bytes, label: 'One row saying an account has a block: the account, the hash and a count', value: 50, unit: bytes}
+    - {id: small_chunk_bytes, label: A smaller block size to weigh against the chosen one, value: 64000, unit: bytes}
+    - {id: block_server_gbs, label: Bytes per second one block server takes in with room to spare, value: 2, unit: GB/s}
+    - {id: floor_s, label: How often a connected device checks its numbers even with no ping, value: 300, unit: s}
+    - {id: big_file_bytes, label: 'A large file someone edits often, such as a project file', value: 400000000, unit: bytes}
+  formulas:
+    - {id: logical_bytes, label: Bytes in every account's files, formula: accounts * files_per_account * file_bytes, unit: bytes}
+    - {id: stored_bytes, label: Bytes kept once each block is stored only once, formula: logical_bytes * (1 - dup_all / 100), unit: bytes}
+    - {id: block_index_bytes, label: The index of every block by its hash, formula: stored_bytes / avg_block_bytes * block_record_bytes, unit: bytes}
+    - {id: account_index_bytes, label: The index of which account has which block, formula: logical_bytes / avg_block_bytes * account_block_bytes, unit: bytes}
+    - {id: meta_bytes, label: The current file table, formula: accounts * files_per_account * entry_bytes, unit: bytes}
+    - {id: meta_shards, label: Metadata shards to hold it, formula: ceil(meta_bytes / shard_bytes), unit: shards}
+    - {id: changes_day, label: Changes committed in a day, formula: daily_users * changes_per_user, unit: changes}
+    - {id: journal_bytes, label: The journal entries kept before compaction, formula: changes_day * journal_keep_days * entry_bytes, unit: bytes}
+    - {id: peak_commits, label: Commits per second at peak, formula: changes_day / DAY * peak_factor, unit: commits/s}
+    - {id: shard_load, label: Commits per second on an average shard at peak, formula: peak_commits / meta_shards, unit: commits/s}
+    - {id: whole_day, label: Bytes uploaded in a day if every save sent the whole file, formula: '(changes_day * saved_file_bytes) / PB', unit: PB}
+    - {id: blocks_day, label: Bytes uploaded in a day if a save sends only new or changed blocks, formula: '(changes_day * (new_share / 100 * saved_file_bytes + (1 - new_share / 100) * edit_blocks * chunk_bytes)) / PB', unit: PB}
+    - {id: sent_day, label: 'The same, also skipping blocks the account already has', formula: '(changes_day * (new_share / 100 * saved_file_bytes * (1 - dup_own / 100) + (1 - new_share / 100) * edit_blocks * chunk_bytes)) / PB', unit: PB}
+    - {id: stored_day, label: 'New bytes stored in a day, each block kept once across accounts', formula: '(changes_day * (new_share / 100 * saved_file_bytes * (1 - dup_all / 100) + (1 - new_share / 100) * edit_blocks * chunk_bytes)) / PB', unit: PB}
+    - {id: peak_in, label: Bytes per second arriving at the block service at peak, formula: sent_day * PB / DAY * peak_factor / GB, unit: GB/s}
+    - {id: block_servers, label: Block servers for the peak with one spare, formula: ceil(peak_in / block_server_gbs) + 1, unit: servers}
+    - {id: count_writes, label: 'Count changes a second in the block index at peak, one for each block of a save', formula: peak_commits * saved_file_bytes / chunk_bytes, unit: writes/s}
+    - {id: small_sent_day, label: 'Bytes sent in a day with the smaller blocks, skipping blocks the account has', formula: '(changes_day * (new_share / 100 * saved_file_bytes * (1 - dup_own / 100) + (1 - new_share / 100) * edit_blocks * small_chunk_bytes)) / PB', unit: PB}
+    - {id: small_index_bytes, label: The block index with the smaller blocks, formula: stored_bytes / small_chunk_bytes * block_record_bytes, unit: bytes}
+    - {id: online_devices, label: Devices connected at peak, formula: daily_users * devices * online_share / 100, unit: devices}
+    - {id: notify_servers, label: Notification servers with one spare, formula: ceil(online_devices / conns_per_server) + 1, unit: servers}
+    - {id: poll_qps, label: Requests per second if every connected device polled instead, formula: online_devices / poll_s, unit: requests/s}
+    - {id: pings, label: 'Pings per second at peak to a user''s other devices', formula: peak_commits * (devices - 1), unit: pings/s}
+    - {id: team_pings, label: Pings per second from the busy company folder if every change pings every device, formula: team_members * devices * team_commits, unit: pings/s}
+    - {id: team_pings_capped, label: 'The same, with at most one ping a second to each device', formula: team_members * devices, unit: pings/s}
+    - {id: floor_qps, label: Checks per second from connected devices asking with no ping, formula: online_devices / floor_s, unit: checks/s}
+    - {id: first_sync_s, label: Time to download an average account to a new device, formula: files_per_account * file_bytes / (link_mb * MB), unit: s}
+    - {id: big_sync_h, label: Time to download the heavy account to a new device, formula: big_account_bytes / (link_mb * MB) / HOUR, unit: h}
+    - {id: snapshot_bytes, label: The heavy account's whole file list, formula: big_account_files * entry_bytes, unit: bytes}
+    - {id: big_file_blocks, label: Blocks in the large file, formula: big_file_bytes / chunk_bytes, unit: blocks}
+    - {id: fixed_resent, label: Bytes resent after an insert halfway into the large file with fixed-size blocks, formula: big_file_bytes / 2, unit: bytes}
+    - {id: cdc_resent, label: Bytes resent for the same insert when the content picks the boundaries, formula: edit_blocks * chunk_bytes, unit: bytes}
+rubric:
+  strong:
+    - Cuts files into blocks named by their hash, picks boundaries from the content so an insert changes one block, and sends only blocks the server lacks
+    - Keeps an ordered journal of changes for each folder and lets every device say how far it has read, so catching up after a week offline is one request
+    - Pushes a small hint that something changed and makes the journal the truth, so a lost push costs nothing
+    - Checks each commit against the version the device edited from, and keeps both versions when two offline edits collide
+    - Makes a shared folder its own journal that each member mounts, and checks access on every block read, not only on the file list
+    - Works out bytes sent a day, commits per second and connections held, and says which one sizes each part
+  weak:
+    - Uploads the whole file on every save
+    - Finds changes by comparing timestamps from the devices' own clocks
+    - Lets the last upload win, so one of two offline edits is silently lost
+    - Has every device poll for changes every few seconds
+    - Copies a shared file into each member's folder, so edits never meet
+    - Tells a client whether any account already holds a block, so a hash becomes a way to read other people's files
+commonMistakes:
+  - Cutting files at fixed offsets, so a byte inserted near the start changes every block after it
+  - Ordering changes by device clocks instead of a sequence the server assigns
+  - Saving how far a device has read before the change is applied, so a crash skips it for ever
+  - Putting file names or content in the push itself, which leaks to a device that lost access and fails when pushes are lost
+  - Skipping the upload of any block any account has, which lets anyone holding a hash read the file
+  - Deleting a block as soon as nothing seems to use it, while a commit is about to name it
+vocabulary: [block, content hash, content-defined chunking, rolling hash, deduplication, delta upload, journal, sequence number, cursor, snapshot, long poll, conflicted copy, parent version, namespace, mount, garbage collection]

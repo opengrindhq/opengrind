@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: hbm_gb, label: High-bandwidth memory of one accelerator, value: 80, unit: GB}
+    - {id: hbm_bw_eff, label: 'Memory bandwidth a decode step really reaches, about 70% of 3.35 TB/s', value: 2350, unit: GB/s}
+    - {id: peak_flops, label: Dense 16-bit compute of one accelerator, value: 990000000000000, unit: flops/s}
+    - {id: mfu, label: 'Model flops utilisation of a busy copy, as a share of peak', value: 0.45}
+    - {id: acc_per_machine, label: Accelerators in one machine, value: 8, unit: accelerators}
+    - {id: pool_machines, label: Machines in the fixed pool, value: 32, unit: machines}
+    - {id: price, label: Price of one accelerator-hour, value: 3, unit: $/accelerator-hour}
+    - {id: host_cache_gb, label: Host memory of one machine kept for weights, value: 1000, unit: GB}
+    - {id: host_bw, label: 'Host memory to one accelerator, over its own link', value: 25, unit: GB/s}
+    - {id: disk_bw, label: 'Local disk read of one machine, shared by its accelerators', value: 6, unit: GB/s}
+    - {id: remote_bw, label: Remote weight store read into one machine, value: 2, unit: GB/s}
+    - {id: warm_s, label: 'Warm-up once weights are in: set aside the cache, run a test prompt', value: 2, unit: s}
+    - {id: small_params, label: Parameters of a small model, value: 8000000000, unit: parameters}
+    - {id: large_params, label: Parameters of a large model, value: 70000000000, unit: parameters}
+    - {id: large_accs, label: Accelerators that hold one copy of a large model, value: 4, unit: accelerators}
+    - {id: runtime_per_model, label: 'Memory each loaded model keeps for activations and workspace', value: 3, unit: GB}
+    - {id: kv_small, label: 'Attention cache a token of a small model, 32 layers of 8 heads of 128', value: 131072, unit: bytes/token}
+    - {id: seq_tokens, label: 'Tokens a sequence holds at its end, prompt and answer', value: 1300, unit: tokens}
+    - {id: output_tokens, label: Answer of an average request, value: 300, unit: tokens}
+    - {id: tpot_target, label: Target time per output token, value: 0.05, unit: s}
+    - {id: small_models, label: 'Small models in the catalogue, 8B or under, sized as 8B', value: 142, unit: models}
+    - {id: busy_small_models, label: 'Small models that carry the busy traffic; all large ones are busy at peak', value: 20, unit: models}
+    - {id: large_models, label: Large models in the catalogue, value: 8, unit: models}
+    - {id: small_hot_tps, label: 'Tokens a second at peak, prompt and answer, the busy small models together', value: 1200000, unit: tokens/s}
+    - {id: large_hot_tps, label: 'Tokens a second at peak, prompt and answer, the busy large models together', value: 300000, unit: tokens/s}
+    - {id: session_models, label: Quiet small models someone is trying at the peak hour, value: 40, unit: models}
+    - {id: packed_seqs, label: Sequences of cache a packed model reserves, value: 16, unit: sequences}
+    - {id: pack_headroom, label: Share of each accelerator's memory left free when packing, value: 10, unit: '%'}
+    - {id: target_util, label: Share of a copy's throughput we plan to use, value: 0.75}
+    - {id: idle_timeout, label: Idle time before a model may be taken out of accelerator memory, value: 600, unit: s}
+    - {id: team_share, label: Guaranteed share of the pool of the largest team, value: 0.3}
+    - {id: avg_load, label: 'Average demand over a day, as a share of the peak', value: 35, unit: '%'}
+  formulas:
+    - {id: pool_accs, label: Accelerators in the pool, formula: 'pool_machines * acc_per_machine', unit: accelerators}
+    - {id: small_weight, label: Weights of a small model at 16 bits, formula: 'small_params * 2 / GB', unit: GB}
+    - {id: large_weight, label: Weights of a large model at 16 bits, formula: 'large_params * 2 / GB', unit: GB}
+    - {id: catalog_tb, label: 'Weights of the whole catalogue, one version of each', formula: '(small_models * small_weight + large_models * large_weight) * GB / TB', unit: TB}
+    - {id: packed_cache, label: Attention cache a packed small model reserves, formula: 'packed_seqs * seq_tokens * kv_small / GB', unit: GB}
+    - {id: packed_slot, label: 'Memory of one packed small model: weights, cache and runtime', formula: 'small_weight + packed_cache + runtime_per_model', unit: GB}
+    - {id: per_acc_pack, label: Small models that fit on one accelerator with headroom, formula: 'floor(hbm_gb * (1 - pack_headroom / 100) / packed_slot)', unit: models}
+    - {id: small_step_s, label: 'One decode step of a small model, a read of its weights', formula: 'small_weight / hbm_bw_eff', unit: s}
+    - {id: packed_step_s, label: 'Time until each packed model has had a step, all of them busy', formula: 'per_acc_pack * small_step_s', unit: s}
+    - {id: ded_cache_start, label: Where the cache starts in a small model's own accelerator, formula: 'small_weight + runtime_per_model', unit: GB, aside: true}
+    - {id: ded_mem_batch, label: Sequences of full length a small model's own accelerator holds, formula: 'floor((hbm_gb - ded_cache_start) * GB / (seq_tokens * kv_small))', unit: sequences, aside: true}
+    - {id: pack_end_3, label: Where the third packed model ends, formula: 'per_acc_pack * packed_slot', unit: GB, aside: true}
+    - {id: small_copy_tps, label: 'Tokens a second a small copy gives at full use, two operations a weight', formula: 'peak_flops * mfu / (2 * small_params)', unit: tokens/s}
+    - {id: large_copy_tps, label: Tokens a second one copy of a large model gives at full use, formula: 'peak_flops * large_accs * mfu / (2 * large_params)', unit: tokens/s}
+    - {id: prefill_s, label: 'Reading an average prompt of a small model in one pass', formula: '(seq_tokens - output_tokens) * 2 * small_params / (peak_flops * mfu)', unit: s, aside: true}
+    - {id: attn_share, label: 'Attention work against the weights'' work, average prompt, 32 layers of 4096', formula: '100 * 4 * 32 * 4096 * (seq_tokens / 2) / (2 * small_params)', unit: '%', aside: true}
+    - {id: small_streams, label: 'Answering streams a full small copy carries, at the average mix', formula: 'floor(small_copy_tps * tpot_target * output_tokens / seq_tokens)', unit: streams, aside: true}
+    - {id: large_mem_batch, label: 'Sequences a large copy holds; a token caches 80 layers to a small one''s 32', formula: 'floor((large_accs * hbm_gb - large_weight - large_accs * runtime_per_model) * GB / (seq_tokens * kv_small * 80 / 32))', unit: sequences, aside: true}
+    - {id: large_streams, label: 'Answering streams a full large copy carries, at the average mix', formula: 'floor(large_copy_tps * tpot_target * output_tokens / seq_tokens)', unit: streams, aside: true}
+    - {id: large_vs_small, label: Accelerator-seconds a large model's token costs against a small one's, formula: 'large_accs * small_copy_tps / large_copy_tps', unit: x}
+    - {id: small_copies, label: 'Accelerators the busy small models need at peak, a copy on each', formula: 'ceil(small_hot_tps / (small_copy_tps * target_util))', unit: accelerators}
+    - {id: large_hot_accs, label: 'Accelerators the busy large models need at peak, four to a copy', formula: 'ceil(large_hot_tps / (large_copy_tps * target_util)) * large_accs', unit: accelerators}
+    - {id: session_accs, label: Accelerators the models being tried take when packed, formula: 'ceil(session_models / per_acc_pack)', unit: accelerators}
+    - {id: peak_accs, label: Accelerators in use at peak, formula: 'small_copies + large_hot_accs + session_accs', unit: accelerators}
+    - {id: spare_accs, label: Accelerators free at peak, formula: 'pool_accs - peak_accs', unit: accelerators}
+    - {id: cost_floor, label: 'Dollars a million tokens, prompt and answer, the pool as busy as at peak', formula: 'pool_accs * price * 1000000 / (HOUR * (small_hot_tps + large_hot_tps))', unit: $/M tokens}
+    - {id: cost_real, label: Dollars a million tokens on an average day, formula: 'cost_floor * 100 / avg_load', unit: $/M tokens}
+    - {id: dedicated_peak, label: 'Accelerators at peak with every model on accelerators of its own', formula: '(small_models - busy_small_models) + small_copies + large_hot_accs', unit: accelerators}
+    - {id: small_host_xfer, label: Copying a small model from host memory, formula: 'small_weight / host_bw', unit: s, aside: true}
+    - {id: small_host_s, label: 'Cold start of a small model from host memory, with warm-up', formula: 'small_host_xfer + warm_s', unit: s}
+    - {id: small_disk_s, label: 'Cold start of a small model from local disk, with warm-up', formula: 'small_weight / disk_bw + warm_s', unit: s}
+    - {id: small_remote_s, label: 'Cold start of a small model from the remote store, with warm-up', formula: 'small_weight / remote_bw + warm_s', unit: s}
+    - {id: large_host_s, label: 'Cold start of a large model from host memory, shards side by side', formula: 'large_weight / large_accs / host_bw + warm_s', unit: s, aside: true}
+    - {id: large_disk_s, label: 'Cold start of a large model from one machine''s disk', formula: 'large_weight / disk_bw + warm_s', unit: s, aside: true}
+    - {id: large_remote_s, label: 'Cold start of a large model from the remote store', formula: 'large_weight / remote_bw + warm_s', unit: s, aside: true}
+    - {id: host_small_fit, label: Small models one machine's host memory holds, formula: 'floor(host_cache_gb / small_weight)', unit: models}
+    - {id: tail_freed, label: Accelerators freed at peak by unloading quiet small models, formula: 'ceil((small_models - busy_small_models) / per_acc_pack) - session_accs', unit: accelerators}
+    - {id: all_loaded_peak, label: 'Accelerators at peak with every model kept loaded, small ones packed', formula: 'peak_accs + tail_freed', unit: accelerators}
+    - {id: idle_cost_small, label: 'What a packed small model''s idle wait costs, once a session ends', formula: 'packed_slot / hbm_gb * price * idle_timeout / HOUR', unit: $}
+    - {id: stream_s, label: How long an average answer takes to stream, formula: 'output_tokens * tpot_target', unit: s}
+    - {id: packed_req_s, label: Requests a second a packed model's cache budget carries, formula: 'packed_seqs / stream_s', unit: requests/s}
+    - {id: team_accs, label: The largest team's guaranteed accelerators, formula: 'floor(pool_accs * team_share)', unit: accelerators}
+    - {id: others_accs, label: Guaranteed accelerators of every other team together, formula: 'pool_accs - team_accs - acc_per_machine', unit: accelerators, aside: true}
+    - {id: others_peak, label: What every other team uses at peak, formula: 'small_copies + session_accs', unit: accelerators, aside: true}
+    - {id: search_borrow, label: What the largest team borrows at peak, formula: 'large_hot_accs - team_accs', unit: accelerators, aside: true}
+    - {id: search_copies_share, label: Large copies that fit in the largest team's guarantee, formula: 'floor(team_accs / large_accs)', unit: copies, aside: true}
+    - {id: search_busy, label: 'Share of the largest team''s demand turned away, held to its guarantee', formula: '100 * (1 - search_copies_share * large_copy_tps * target_util / large_hot_tps)', unit: '%'}
+    - {id: step_rows_day, label: 'Step-log rows a day, about a row a step for every accelerator', formula: 'pool_accs * DAY / tpot_target', unit: rows/day}
+rubric:
+  strong:
+    - 'Sizes each model as weights plus a cache budget plus runtime, packs small ones several to an accelerator with headroom, and shows memory binds before time does'
+    - Works out load time from each tier for each model size and keeps every model in host memory on more than one machine so a cold start is seconds
+    - 'Sets copies per model from tokens a second against one copy''s throughput at a target, with separate rules and delays for adding and removing copies'
+    - 'Unloads a quiet model only after a stated idle time, prices that wait and the pool in dollars a million tokens, and parks before it evicts'
+    - 'Shares the pool in accelerator-seconds with guaranteed and borrowed parts, takes back borrowed copies by draining, and measures use from step logs'
+    - Moves a model by loading the new copy before the old one stops taking work
+  weak:
+    - Gives every model its own accelerators, so most of the pool holds idle weights
+    - Treats a cold start as one number without saying where the weights come from
+    - Scales on one threshold with no delay, so a model hovering near it loads and unloads all day
+    - Shares capacity in requests or tokens across models whose tokens cost nine times each other
+    - Moves or reclaims a copy by stopping it, cutting the answers in flight
+commonMistakes:
+  - Counting only weights when packing, so a packed model has no room for its attention cache
+  - Giving each model a fixed hardware slice, which wastes a slice's bandwidth whenever its model is idle
+  - Loading every cold start from the remote store, so a large model takes over a minute to answer
+  - Scaling down the moment load drops, so a model near the line loads and unloads every few minutes
+  - Counting fairness in requests or tokens when a token of one model costs many times another's
+  - Reclaiming borrowed capacity by killing the copy instead of draining it
+vocabulary: [cache budget, bin-packing, headroom, anti-affinity, hardware partition, host memory cache, cold start, parked copy, scale to zero, idle timeout, hysteresis, make-before-break, accelerator-seconds, guaranteed share, borrowed capacity, step log]

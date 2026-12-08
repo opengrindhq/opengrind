@@ -1,0 +1,78 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: listings, label: Homes listed, value: 7000000, unit: listings}
+    - {id: bookings_per_day, label: Bookings per day, value: 1000000, unit: bookings/day}
+    - {id: nights_per_booking, label: Nights in an average stay, value: 4, unit: nights}
+    - {id: searches_per_booking, label: Searches for each booking made, value: 300, unit: searches}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: calendar_days, label: Days ahead a guest can book, value: 365, unit: days}
+    - {id: night_row_bytes, label: Bytes of one night row with its indexes, value: 100, unit: bytes}
+    - {id: search_doc_bytes, label: Bytes of one listing in the search index, value: 2000, unit: bytes}
+    - {id: area_listings, label: Listings in the area of an average search, value: 5000, unit: listings}
+    - {id: result_page_size, label: Listings shown on one page of results, value: 20, unit: listings}
+    - {id: node_qps, label: Searches one index node answers at most, value: 500, unit: searches/s}
+    - {id: target_util, label: Share of a node's capacity we plan to use, value: 50, unit: '%'}
+    - {id: spare_nodes, label: Spare index nodes kept for a failure, value: 1, unit: nodes}
+    - {id: shard_bytes, label: Bytes of night rows one database holds, value: 50000000000, unit: bytes}
+    - {id: host_blocks_per_day, label: Date blocks hosts make per day, value: 1000000, unit: blocks/day}
+    - {id: nights_per_block, label: Nights in an average block, value: 7, unit: nights}
+    - {id: index_lag_s, label: Longest an index update takes to appear, value: 5, unit: s}
+    - {id: pay_pct, label: Share of holds that end paid, value: 70, unit: '%'}
+    - {id: hold_s, label: How long a hold lasts before payment starts, value: 600, unit: s}
+    - {id: pay_grace_s, label: How long a hold is kept once payment has started, value: 120, unit: s}
+    - {id: auth_timeout_s, label: Longest the payment system takes before it answers or says pending, value: 30, unit: s}
+    - {id: event_guests, label: Guests chasing one city's homes on a holiday weekend, value: 50000, unit: guests}
+    - {id: event_listings, label: Homes in that city, value: 5000, unit: listings}
+    - {id: ical_share, label: Share of listings that sync a calendar from another site, value: 30, unit: '%'}
+    - {id: sync_interval_s, label: Time between pulls of a synced calendar, value: 900, unit: s}
+    - {id: review_pct, label: Share of stays that get a review, value: 50, unit: '%'}
+  formulas:
+    - {id: book_qps, label: Bookings per second, formula: bookings_per_day / DAY, unit: bookings/s}
+    - {id: peak_book_qps, label: Bookings per second at peak, formula: book_qps * peak_factor, unit: bookings/s}
+    - {id: search_qps, label: Searches per second, formula: book_qps * searches_per_booking, unit: searches/s}
+    - {id: peak_search_qps, label: Searches per second at peak, formula: search_qps * peak_factor, unit: searches/s}
+    - {id: night_rows, label: Night rows kept for every home, formula: listings * calendar_days, unit: rows}
+    - {id: night_bytes, label: Bytes of those rows, formula: night_rows * night_row_bytes, unit: bytes}
+    - {id: ticket_rows_year, label: Ticket rows written in a year, formula: 'bookings_per_day * nights_per_booking * YEAR / DAY', unit: rows}
+    - {id: ticket_bytes_year, label: Bytes of a year of tickets, formula: 'ticket_rows_year * night_row_bytes', unit: bytes}
+    - {id: shards, label: 'Databases for the night rows and a year of tickets, at the planned fill', formula: 'ceil((night_bytes + ticket_bytes_year) / (shard_bytes * target_util / 100))', unit: databases}
+    - {id: bitmap_bytes, label: Bytes of one home's free-night bitmap, formula: calendar_days / 8, unit: bytes}
+    - {id: index_bytes, label: Bytes of the search index with its bitmaps, formula: listings * (search_doc_bytes + bitmap_bytes), unit: bytes}
+    - {id: rows_scan_per_search, label: Night rows read to check a whole area for one search, formula: area_listings * nights_per_booking, unit: rows, aside: true}
+    - {id: naive_reads, label: Night rows read per second at peak if search read the store, formula: peak_search_qps * rows_scan_per_search, unit: rows/s}
+    - {id: page_check_rows, label: Night rows read to recheck one page of results, formula: result_page_size * nights_per_booking, unit: rows, aside: true}
+    - {id: recheck_reads, label: Night rows read per second at peak if each page were rechecked, formula: peak_search_qps * page_check_rows, unit: rows/s, aside: true}
+    - {id: night_changes_s, label: Nights changed per second by bookings and host blocks, formula: (bookings_per_day * nights_per_booking + host_blocks_per_day * nights_per_block) / DAY, unit: nights/s}
+    - {id: peak_changes_s, label: Nights changed per second at peak, formula: night_changes_s * peak_factor, unit: nights/s}
+    - {id: stale_nights, label: Nights changed within one index lag at peak, formula: peak_changes_s * index_lag_s, unit: nights}
+    - {id: search_replicas, label: Index nodes for peak search with headroom and one spare, formula: 'ceil(peak_search_qps / (node_qps * target_util / 100)) + spare_nodes', unit: nodes}
+    - {id: holds_per_day, label: Holds made per day, formula: bookings_per_day * 100 / pay_pct, unit: holds/day}
+    - {id: holds_open, label: Holds open at any moment, formula: holds_per_day / DAY * hold_s, unit: holds}
+    - {id: held_nights, label: Nights kept out of sale by open holds, formula: holds_open * nights_per_booking, unit: nights}
+    - {id: grace_over_timeout, label: The paying time against the payment system's longest answer, formula: pay_grace_s / auth_timeout_s, unit: x}
+    - {id: guests_per_listing, label: Guests chasing each home in the holiday rush, formula: event_guests / event_listings, unit: guests}
+    - {id: sync_fetches, label: Calendar pulls per second from other sites, formula: listings * ical_share / 100 / sync_interval_s, unit: pulls/s}
+    - {id: reviews_per_day, label: Reviews written per day, formula: bookings_per_day * review_pct / 100, unit: reviews/day}
+rubric:
+  strong:
+    - Works out that search outnumbers booking by a wide margin and keeps date search off the store that decides bookings
+    - Keeps one row for each night of each home and takes every night of a stay in one all-or-nothing statement
+    - Makes host blocks and guest holds take the same rows, so they cannot overlap
+    - Makes a hold end by its own time in the row, checked on the database clock, so no lost timer keeps a night
+    - Sets money aside before the sale and takes it only once the nights are sold
+    - Says how stale a search result may be, and what a guest sees when a hold finds the night gone
+  weak:
+    - Checks that the dates are free in one call and writes the booking in another
+    - Stores a listing with a list of booked date ranges and edits it from two places
+    - Searches by reading every home's calendar from the booking store
+    - Charges the card in full before the nights are confirmed
+    - Relies on a timer or a cleanup job to free a night
+commonMistakes:
+  - Reading that the dates are free then writing the booking, with nothing to stop another guest between the two
+  - Letting host edits and guest bookings write the calendar by different paths, so they can both win
+  - Answering date searches from the booking store and sizing it only for bookings
+  - Taking the money before the nights are sold, so a lost race means a refund
+  - Freeing held nights with a timer that can be lost, so a night stays held for ever
+  - Trusting a synced outside calendar as if it were exact
+vocabulary: [night row, conditional write, row lock, unique constraint, hold expiry, idempotency key, card authorization, capture, void, inverted index, availability bitmap, change stream, payout, geo shard, N+1]

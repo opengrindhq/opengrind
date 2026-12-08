@@ -1,0 +1,55 @@
+--- a/ledger/ledger.js
++++ b/ledger/ledger.js
+@@ -58,10 +58,12 @@
+         const found = this._shipments[shipment - 1];
+         if (!found.canReturn(item, quantity)) return -1;
+         const stock = this._stockOf(item);
+-        const lot = new Lot(day, quantity, stock.receiptMills, 'return');
+-        stock.add(lot);
++        let cost = 0;
++        for (const piece of found.comingBack(item, quantity)) {
++            stock.add(new Lot(day, piece.units, piece.lot.unitMills, 'return'));
++            cost += piece.cost();
++        }
+         found.returned.set(item, found.returned.get(item) + quantity);
+-        const cost = money.pieceCost(quantity, lot.unitMills);
+         this._historyOf(item).record(day, -cost);
+         this._lastDay = day;
+         return cost;
+--- a/ledger/shipments.js
++++ b/ledger/shipments.js
+@@ -1,5 +1,6 @@
+ 'use strict';
+ // Shipments: what each one took from the shelf, so that returns can be checked against it.
++const { Piece } = require('./lots.js');
+ 
+ class Shipment {
+     constructor(number, day) {
+@@ -28,6 +29,27 @@
+         return quantity <= this.shipped(item) - this.returned.get(item);
+     }
+ 
++    /** What a return of quantity units brings back, one piece per lot. Units taken last come back first. */
++    comingBack(item, quantity) {
++        let skip = this.returned.get(item);
++        const taken = this.pieces.get(item);
++        const out = [];
++        for (let i = taken.length - 1; i >= 0 && quantity > 0; i--) {
++            const piece = taken[i];
++            if (skip >= piece.units) {
++                skip -= piece.units;
++                continue;
++            }
++            const units = Math.min(piece.units - skip, quantity);
++            skip = 0;
++            const last = out[out.length - 1];
++            if (last && last.lot === piece.lot) out[out.length - 1] = new Piece(piece.lot, last.units + units);
++            else out.push(new Piece(piece.lot, units));
++            quantity -= units;
++        }
++        return out;
++    }
++
+     cost() {
+         let total = 0;
+         for (const taken of this.pieces.values()) {

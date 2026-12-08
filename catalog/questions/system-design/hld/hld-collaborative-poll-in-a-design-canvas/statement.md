@@ -1,0 +1,3 @@
+Design a poll feature that lives inside a shared design file, so a team can ask a question about a layout and collect votes from everyone who has the file open. A designer creates a poll attached to a frame or a set of objects, and collaborators vote from the canvas without leaving it.
+
+A file can have dozens of active viewers, so votes must be counted correctly even when people vote at the same moment or from flaky connections. Walk me through how a poll is created and attached to canvas objects, how votes are recorded once and only once, how results are pushed to viewers in near real time, and how the poll stays correct if a user votes twice or the object it is attached to moves or is deleted.

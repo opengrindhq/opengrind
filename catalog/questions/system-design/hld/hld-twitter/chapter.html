@@ -1,0 +1,304 @@
+<section step="1">
+<p>This problem shares its core with the News Feed question: posts go out to followers, and opening the app reads a list prepared ahead of time. What makes it harder is the shape of the follow graph. Following is one way, so a single account can gather tens of millions of followers who never follow back, and those accounts post exactly when everyone else does: during a match, an election or a disaster. A design that is fine on an average day can fall over in the ten minutes that matter most. So the interview is about numbers at the extremes: the biggest account, the hottest post, the busiest minute.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people read, and how often?</p><p><b>Interviewer:</b> {{dau}} read their timeline each day, about {{reads_per_user}} each, counting every refresh and every page scrolled.</p></div>
+<div class="talk"><p><b>You:</b> How many posts, and how big is the biggest account?</p><p><b>Interviewer:</b> About {{posts_per_day}}, and in a major news event posts come in at {{event_factor}} times the daily average for a while. The biggest account has {{celeb_followers}}.</p></div>
+<div class="talk"><p><b>You:</b> What order is the timeline in, and how fresh must it be?</p><p><b>Interviewer:</b> Newest first, no ranking for now. A new post should reach followers within {{deliver_s}}. The author must see their own post at once.</p></div>
+<div class="talk"><p><b>You:</b> What do replies, reshares and mentions need?</p><p><b>Interviewer:</b> A reply links to the post it answers and you can open the whole thread. A reshare shows the original post. A mention puts the post on the mentioned person's mentions tab.</p></div>
+<div class="talk"><p><b>You:</b> Can posts be edited or deleted?</p><p><b>Interviewer:</b> Deleted, not edited. A deleted post should disappear from every timeline within seconds.</p></div>
+<div class="talk"><p><b>You:</b> Are like counts shown, and how exact must they be?</p><p><b>Interviewer:</b> Every post shows its likes, reshares and replies. A second or two behind is fine, but a like must never count twice.</p></div>
+<div class="talk"><p><b>You:</b> Is there a list of what is popular right now?</p><p><b>Interviewer:</b> Yes, a short list of trending topics. It should show what people are suddenly talking about.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do these things:</p>
+<ul>
+<li>Post a short text, as a new post, a reply to a post, or a reshare of one, with mentions of other people.</li>
+<li>Follow and unfollow an account, one way.</li>
+<li>Read a home timeline of followed accounts' posts, newest first, refresh it for new posts, and scroll back through older ones.</li>
+<li>Like a post, and show each post's likes, reshares and replies.</li>
+<li>Show a list of trending topics.</li>
+</ul>
+<p>And it must keep these promises:</p>
+<ul>
+<li><b>Fast to read.</b> A timeline page comes back in about 200 ms at the slowest, at any time of day.</li>
+<li><b>Fresh.</b> A post reaches followers within {{deliver_s}}, and its author sees it straight away.</li>
+<li><b>Fair.</b> No single account, however large, and no single post, however hot, slows the system for everyone else.</li>
+<li><b>Up during the news.</b> Reading keeps working in the busiest minutes of the year, even if some posts arrive late.</li>
+</ul>
+<p>We leave out a ranking model, ads, direct messages, storing images and video, full-text search of posts, and how notifications are delivered. Search and notifications would read the same event log we build here.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>These round numbers come from the conversation, plus a few of our own about machines.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the four rates that matter to scale. Posts are small next to reads: {{post_qps}} against {{peak_read_qps}} at peak. But if every post were copied into every follower's timeline, those posts would become {{fanout_qps}}, far more than the reads. That multiplication is the price of fast reads, and the rest of the design is about paying it without letting the biggest accounts make it unpayable. One post from the biggest account, with {{celeb_followers}}, needs an insert for each of them, which would keep the whole fan-out fleet busy for {{celeb_push_s}}.</p>
+<figure data-figure="load"></figure>
+<p>Two other numbers are worth keeping in mind. Every page shows {{page_posts}}, each with a body and three counts, so the system makes {{page_lookups}} at peak. And a year of posts is only {{yearly_post_bytes}} without media. Storing posts is not the hard part; serving and spreading them is.</p>
+
+<h3>The API</h3>
+<p>Five calls cover what we promised.</p>
+<pre><code>POST /v1/posts
+  body:    text, replyTo (optional), reshareOf (optional)
+  returns: 201 with the post's id</code></pre>
+<p class="note">Sent with an idempotency key, so a retry on a bad connection does not post twice.</p>
+<pre><code>GET /v1/timeline/home?newerThan=…&amp;limit=20
+GET /v1/timeline/home?olderThan=…&amp;limit=20
+  returns: a page of posts with their counts, and the ids at its top and bottom</code></pre>
+<p class="note">The cursor is a post id, sent as a string. Our ids use 64 bits, more than a number in a browser holds exactly, so a client that parsed them as numbers would round them.</p>
+<pre><code>PUT /v1/posts/:id/like          (DELETE takes it back)
+  returns: 204</code></pre>
+<p class="note">A like is a fact about one person and one post, so sending it twice changes nothing.</p>
+<pre><code>PUT /v1/follows/:accountId      (DELETE unfollows)
+  returns: 204</code></pre>
+<pre><code>GET /v1/trends?place=…
+  returns: a short ranked list of terms</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what we store. A post links back to what it answers or passes on through <code>reply_to_id</code> and <code>reshare_of_id</code>, and every post in a thread carries the id of the thread's first post, so opening a thread is one read of that index. Mentions are read from the text when the post is saved and written to a small index of person and post, which the mentions tab reads. Notice that <code>posts</code> has no time column: the id holds the time, which is the third deep dive. <code>timeline_entries</code> lives only in memory and holds ids, not posts; what each entry holds, and why it is three ids, is the second. <code>likes</code> is partitioned by the person who liked, not by the post, and the fourth deep dive says why.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. It has a write side and a read side that meet only in stored data. On the write side, the post service saves a post, puts it in the author's own timeline, and writes an event to a log. Everything else happens off that log, out of the author's way: fan-out workers copy the post's id into followers' ready timelines, counters add up likes for each post and terms for trends. On the read side, the timeline service asks the timeline cache for a person's ready list, with posts from the few very large accounts they follow already merged in, and loads bodies and counts. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>Follow requests go to a small follow service in front of the follow graph, which the drawing leaves out. The graph is stored both ways, so the fan-out can list an account's followers and the timeline service can list who a person follows.</p>
+
+<h3>Posting</h3>
+<p>{{fig:publish}} walks through one post. The author gets an answer at step 8, after two writes: the post itself and one entry in their own timeline. That second write gives the author read your writes: they reload and see their post even though followers will only get it a few seconds later. The event is written as an outbox row in the same write as the post, and a relay copies it to the log, so a post can never be saved without its event.</p>
+<figure data-figure="publish"></figure>
+
+<h3>Getting a post to its followers</h3>
+<p>{{fig:spread}} is what the fan-out workers do with each event. The first question they ask is whether the author is over the line. For an ordinary account, they read its followers page by page and insert the post's id into each follower's ready timeline, batched by cache node. For an account over the line, they do almost nothing: one append to that account's list of recent posts, sent to every cache node. Where the line sits, and why the second branch is so cheap, is the first deep dive. A reply follows an extra rule: it goes only to followers of the author who also follow the account being answered, so people are not shown half of a conversation they are not part of.</p>
+<figure data-figure="spread"></figure>
+
+<h3>Reading a page of the timeline</h3>
+<p>{{fig:read}} is the path that runs {{peak_read_qps}} at peak, so every step stays in memory or in one batched call. Every cache node keeps a copy of the big accounts' recent posts, and beside each person's list it keeps the short list of big accounts they follow, which the follow service updates. So the node that holds the list does the merge at step 4, and the ready ids and the big accounts' posts come back in one call. Filtering happens on ids before anything is loaded. A delete marks the post row and also adds its id to a small set of recent deletes, kept for a few days, which every timeline server holds; the filter drops any id in that set, and a delete older than that has aged out of nearly every list. Then the bodies and counts for one page come back in a single batch, and a body that comes back deleted is dropped there too. A profile page, the user timeline of one account, is simpler still: one read of the author index, newest first.</p>
+<figure data-figure="read"></figure>
+<h3>Deleting a post</h3>
+<p>A delete is a change, so it goes the way posts are made. {{fig:delete}} shows it, and what a follower's next page sees. The post row is marked deleted and the delete goes on the log, which brings it to every timeline server's set of recent deletes. The entry stays in millions of lists, since chasing every copy buys nothing, and the filter drops it on the next page.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="4">
+<p>Six questions shape this system, and an interviewer can push on any of them. Where pushing stops and pulling starts. What a ready timeline holds and how much memory that takes. Why the ids sort by time, and the trap that comes with it. How a viral post's likes are counted. What trending means. And what happens in the busiest ten minutes of the year.</p>
+
+<h3>Where pushing stops and pulling starts</h3>
+<p>The News Feed question splits accounts into ones that are pushed and ones that are pulled. Here the numbers force us to say exactly where the line goes and why the pulled side stays cheap. First, how a push uses the fleet: the worker that takes a post's event does not insert for every follower itself. It splits the follower list into pages and puts one task per page on a second queue, so one post spreads over every worker. Order between tasks doesn't matter, because a list sorts by id wherever an entry lands. Even spread like that, one post from the biggest account would take the whole fleet {{celeb_push_s}}, against a delivery promise of {{deliver_s}}, and every other post would wait behind it.</p>
+
+<h4>Options 1 and 2: push everything, or pull everything</h4>
+<p>Push alone fails on that one post, as above. Pull alone makes each page read the recent posts of all {{avg_follows}} a reader follows, {{pull_all_lookups}} at peak, each a call to a different place, and a page is only as fast as the slowest of those calls.</p>
+
+<h4>Option 3: a line in follower count</h4>
+<p>Push accounts below {{push_limit}}, and pull the {{big_accounts}} above it. This is often called hybrid fan-out. The numbers on each side of the line explain why this works. Pushed lists are many and each is read by one person, so they are partitioned across the timeline cache. Pulled lists are few and each is read by millions, so the opposite is right: keep the ids of each big account's last {{big_recent}} and copy all of them onto every timeline cache node. That is only {{big_lists_bytes}}, next to the {{node_memory}} each node gives to lists. On average a reader follows {{big_followed}} that are big, so the merge is {{merge_lookups}} at peak, every one a read of memory on the node that already holds the reader's list, and the merge compares ids without loading a single post. {{fig:merge}} shows one page being built.</p>
+<figure data-figure="merge"></figure>
+<p>Why {{push_limit}}? At peak the fleet is already making {{peak_inserts}}, and what is left over finishes {{line_pushes}} at the line within the {{deliver_s}} promise. That is the margin for several accounts near the line posting in the same moment. A line five times higher would let one or two posts use up that whole margin. A lower line costs on the read side instead: every account moved to pull is one more list in the merge of each of its followers, so the merge lookups per page grow with how many big accounts a reader follows, and the busiest side of the system pays for it. The line sits where pushes still fit the promise at peak and readers follow only a handful of pulled accounts. The graph flips an account's flag at a higher mark and back at a lower one, so an account near the line doesn't switch every hour; entries already pushed stay valid. An account that drops back to being pushed keeps its big list on the cache nodes until its last pulled post is older than any ready list reaches, or its followers would lose those posts.</p>
+<figure id="fanout-options"><table class="compare">
+<thead><tr><th>Push every post</th><th>Pull every post</th><th class="picked">A line in follower count<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>A page is one list read</li></ul></td><td><ul><li>A post is one write</li><li>Nothing wasted on people who never read</li></ul></td><td class="picked"><ul><li>A page is one list read and a merge in memory</li><li>No post can tie up the fleet for long</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The biggest post takes {{celeb_push_s}} of the whole fleet</li></ul></td><td><ul><li>{{pull_all_lookups}} at peak, across the network</li></ul></td><td class="picked"><ul><li>Two paths to build and test</li><li>Accounts crossing the line must be handled</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a post to reach its followers</figcaption></figure>
+<p>{{fig:fanout-options}} compares them. <b>We choose a line in follower count.</b> It keeps the read path to one list read and an in-memory merge, and it caps what any one post costs the fan-out. The pulled side is cheap precisely because it is small enough to copy everywhere.</p>
+<div class="talk"><p><b>Interviewer:</b> A big account replies to someone. Who sees the reply?</p><p><b>You:</b> The same people who would see an ordinary reply: followers of the author who also follow the account answered. For an ordinary author the worker checks that for a whole page of followers at once, one batched question to the graph per page. A big account's reply is never pushed, so the check moves to the read: a reply is never a reshare, so its big-list entry carries the answered account's id where a reshare carries the original post's. The cache node only knows which big accounts a reader follows, not the rest, so it returns such replies marked, and the timeline service asks the graph about the answered accounts of the page in one batched call before it drops the ones the reader doesn't follow. A page holds only a few of them, so that is one small call, made only on pages that have one.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An append reaches one cache node late.</b> That node's readers see a big account's post a little after everyone else. Appends carry the post id, so a retried append is harmless, and a node that falls behind is reported and caught up from the log.</li>
+<li><b>A cache node restarts empty.</b> Besides its lists, it must load the big accounts' recent posts, {{big_lists_bytes}}, from the post store's author index before it takes reads, or its readers see pages missing their big accounts.</li>
+<li><b>A big list doesn't reach as far back as the pushed list.</b> A big account posting hundreds of times a day fills {{big_recent}} in hours, while a pushed list holds {{days_held}}. When a page reaches below the oldest id in a followed big list, the node stops merging from memory and reads that account's older posts from its author index, so nothing is silently skipped.</li>
+<li><b>An account just under the line posts in a burst.</b> Fifty posts in a minute is fifty pushes. Each author gets a cap on how many follower pages it may have queued at once, so its burst waits behind itself and not in front of everyone else.</li>
+</ul>
+
+<h3>What a ready timeline holds, and how much memory</h3>
+<p>Every active person has a ready list of {{timeline_len}}, and {{timeline_users}} have one. That is {{timeline_entries}} in all, so each byte added to an entry adds that many bytes to every copy. The size of one entry is the most expensive decision in the cache. {{fig:memory}} shows what the choices cost.</p>
+<figure data-figure="memory"></figure>
+<p>Whole posts in every timeline would take {{full_copy_bytes}} for one copy, and an edit or a delete would have to find every copy. So an entry holds ids only. The question is which ids. The post's own id is needed: it is the pointer and the sort order. We also keep two more, eight bytes each.</p>
+<ul>
+<li><b>The author's id,</b> so the timeline service can drop muted and blocked accounts before it loads anything, and so an unfollow can remove that account's entries from a list without reading a single post.</li>
+<li><b>The original post's id,</b> for reshares. When three people you follow reshare the same post, all three entries carry the same original id, and the page shows the post once. When the original is deleted, its reshares are dropped by the same id.</li>
+</ul>
+<p>Those bytes only hold if a list is stored packed: one block of fixed-size entries per person, kept in id order. A sorted structure with pointers for every entry would cost several times the entry itself, and the fleet would grow with it. At {{entry_bytes}} an entry, one copy of every timeline is {{timeline_bytes}}, and two copies are {{fleet_bytes}}. With {{node_memory}} of each node given to lists, that is {{cache_nodes}} counting one spare. Two copies because losing a node without one would mean rebuilding millions of timelines at once, each by reading the recent posts of all {{avg_follows}} the person follows.</p>
+<p>Two more choices keep the total down. Only people active in the last month have a ready timeline; a fan-out insert for anyone else is skipped by the cache, and when they come back their list is rebuilt by reading the last few days from the author index of each account they follow and merging by id, at a capped rate. And {{timeline_len}} is about {{days_held}} of pushed posts for an average reader, which covers nearly all scrolling. Older pages are built the slow way, from the followed accounts' author indexes, and that is rare enough not to matter.</p>
+<figure id="entry-options"><table class="compare">
+<thead><tr><th></th><th>The whole post</th><th>The post id only</th><th class="picked">Post, author and original ids<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>One copy of every timeline</b></td><td class="bad">{{full_copy_bytes}}</td><td class="good">A third of the chosen size</td><td class="picked">{{timeline_bytes}}</td></tr>
+<tr><td><b>Edits and deletes</b></td><td class="bad">Must reach every copy</td><td class="good">Nothing to change</td><td class="picked good">Nothing to change</td></tr>
+<tr><td><b>Mutes, blocks and unfollows</b></td><td>Filtered from the copy</td><td class="bad">Each post loaded first</td><td class="picked good">Filtered on ids</td></tr>
+<tr><td><b>The same post reshared three times</b></td><td>Shown three times unless loaded</td><td class="bad">Shown three times unless loaded</td><td class="picked good">Shown once</td></tr>
+</tbody></table><figcaption>What one timeline entry can hold</figcaption></figure>
+<p>{{fig:entry-options}} compares the three. <b>We choose three ids per entry.</b> The post id alone would save memory, but then a page with muted authors or repeated reshares would load posts only to throw them away, and fetch more to fill the page. Sixteen bytes more per entry buys a page that is right before anything is loaded.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone mutes an account they follow. What changes in the cache?</p><p><b>You:</b> Nothing. The mute list is small and read with the page, and the timeline service drops entries by their author id. If mutes ever left a page too short, it would read further down the list to fill it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A new follow shows nothing old.</b> Following someone adds only their future posts. A background job copies their recent posts into the follower's list, in id order, so the list stays sorted.</li>
+<li><b>A cache node dies.</b> Its people are read from their second copy while a replacement fills. If both copies are lost, those people's lists are rebuilt as they come back, at a capped rate, while the page is served from a short pull.</li>
+<li><b>Active people grow faster than memory.</b> Shorten the list before buying nodes: each step down in length is a straight cut in memory, and few people scroll that far.</li>
+</ul>
+<p>{{fig:node-down}} draws a node dying: reads and new posts move to the second copy at once, and the replacement is filled from it at a capped rate before it takes reads.</p>
+<figure data-figure="node-down"></figure>
+
+<h3>Ids that sort by time</h3>
+<p>The timeline is newest first, a page is asked for from a cursor, and the merge interleaves two kinds of list. All three need posts in time order. Where the order comes from is a real choice.</p>
+
+<h4>Option 1: one counter in the database</h4>
+<p>Ids from one sequence are ordered, but every post in the world waits on one counter, and a store partitioned over many machines has no single sequence to give.</p>
+
+<h4>Option 2: random ids</h4>
+<p>Any server can make one alone. But they carry no order, so every entry needs a time beside it, eight more bytes across {{timeline_entries}}, and a cursor needs both.</p>
+
+<h4>Option 3: ids that start with the time</h4>
+<p>A 64-bit id made of the time in milliseconds, then the number of the machine that made it, then a counter within that millisecond. The Unique ID Generator question builds that service, and we use it as it is. Each post server makes ids alone, and sorting by id is sorting by time. The cursor is just an id. The merge compares numbers. And the time of any post can be read from its id, with no lookup.</p>
+<p>Such time-sorted ids are what the rest of this design leans on. There is one trap, and it is the one an interviewer looks for. Ids are in the order posts were made, but entries land in a timeline in the order the fan-out gets to them. A post made a moment earlier can land a moment later. {{fig:late}} shows a reader who refreshed in between.</p>
+<figure data-figure="late"></figure>
+<p>A refresh that asks only for ids above the newest one the app has will never return post A, because A sorts below B. So a refresh asks instead for everything from {{deliver_s}} before the newest post it has, and the app drops the ones it already shows. Because the time is inside the id, the timeline service works out that starting point from the cursor itself. The cost is a few repeated posts on each refresh, which the app discards.</p>
+<figure id="id-options"><table class="compare">
+<thead><tr><th>One database counter</th><th>Random ids</th><th class="picked">Ids that start with the time<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Strict order</li></ul></td><td><ul><li>Made anywhere, no coordination</li></ul></td><td class="picked"><ul><li>Made on each server, in time order</li><li>Sort, cursor and merge on one number</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One counter for every post</li><li>Doesn't fit a partitioned store</li></ul></td><td><ul><li>A time stored beside every entry</li><li>Twice the size to be safely unique</li></ul></td><td class="picked"><ul><li>Order only as good as the clocks</li><li>Landing order still differs</li></ul></td></tr>
+</tbody></table><figcaption>Three places an order can come from</figcaption></figure>
+<p>{{fig:id-options}} compares them. <b>We choose ids that start with the time.</b> One 8-byte number does the work of an id, a timestamp and a cursor, and it is made with no coordination. The order is only roughly right, a few milliseconds of clock difference between servers and a few seconds of fan-out delay, and the overlap on refresh covers both.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not make the cursor a position in the person's list instead?</p><p><b>You:</b> Positions move. An insert that lands in the middle shifts everything below it, trimming shifts the end, and the second copy or a rebuilt list numbers things differently. A post id means the same thing on every copy and after any rebuild.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The fan-out falls further behind than the overlap.</b> In a news event a post can land a minute late, and a refresh with a {{deliver_s}} overlap skips it. The timeline service knows the fan-out's current delay from the log, so it widens the overlap to that delay while it lasts.</li>
+<li><b>A server's clock jumps back.</b> Its ids could go backwards. The id service refuses to make ids until its clock passes the last time it used, which is covered in its own question.</li>
+</ul>
+
+<h3>Counting likes on a viral post</h3>
+<p>Across the system, {{engage_qps}} of likes, reshares and replies is an easy rate. The hard case is one post: a viral one gets {{viral_likes}}, and one database row takes about {{row_updates}}. Adding one to that row per like asks far more of it than it can do. And the count is read too: it is shown on every page that shows the post. The Distributed Counter question goes deep on this; here is the shape of it for one post.</p>
+
+<h4>Option 1: add one to a count row per like</h4>
+<p>Simple and exact, and it fails at the first viral post. The row's lock becomes a queue, and likes time out.</p>
+
+<h4>Option 2: split the count into pieces</h4>
+<p>Spread a post's count over {{hot_shards}} and add the pieces up on read. Writes spread, but a page now reads every piece of each of its posts, and nobody knows in advance which post needs splitting.</p>
+
+<h4>Option 3: add up first, then write once</h4>
+<p>The count is not the record of who liked; the <code>likes</code> table is. So each like does two things. It inserts a row for that person and that post, partitioned by the person, so a viral post's likes spread over every partition. In the same write it adds an outbox row, as a post does, so a crash between the two can't lose the plus one. Only a write that turns the row to liked sends a plus one, so a second tap or a retry finds it liked already and counts nothing. An unlike is the same in reverse: it does not delete the row but marks it unliked, and sends a minus one only if the row was liked. Because like and unlike set a state rather than add, each request carries the time the person acted, the row keeps the state and the latest time applied, and an older request that arrives late is ignored. That is why an unlike keeps its row: a deleted row would forget the time, and a like sent before the unlike but arriving after it would count again. A counter reads the log, keyed by post, so all of one post's plus ones reach one counter, which adds them up in memory and adds that sum to the stored count in one write every {{flush_s}}. That is write batching; splitting a row into pieces is a sharded counter, and here only the batch is needed. {{fig:like-burst}} shows the path.</p>
+<figure data-figure="like-burst"></figure>
+<figure id="count-options"><table class="compare">
+<thead><tr><th>One row, one add per like</th><th>Many rows per post</th><th class="picked">Add up, write once<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Exact at every moment</li></ul></td><td><ul><li>Writes spread over rows</li></ul></td><td class="picked"><ul><li>One write per post per {{flush_s}}</li><li>Each like counted once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Far more than a row takes</li></ul></td><td><ul><li>{{hot_shards}} read per post shown</li><li>Which posts to split?</li></ul></td><td class="picked"><ul><li>Counts a second or two behind</li><li>A counter to run</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a post's like count</figcaption></figure>
+<p>{{fig:count-options}} compares them. <b>We choose adding up first and writing once.</b> The interviewer allowed counts a second or two behind, and that allowance turns {{viral_likes}} into one write a second. The person who liked sees their own like at once anyway: the app shows it, and whether they liked each post on a page comes from their own partition of <code>likes</code>, one read.</p>
+<div class="talk"><p><b>Interviewer:</b> How do reshare and reply counts work?</p><p><b>You:</b> The same way. A reshare and a reply are both posts, saved with the id they point to, and the post event carries that id, so the counter adds one to the parent's reshares or replies. A deleted reply sends a minus one.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Reading the count of the hottest post.</b> Its count is read with every page that shows it. Each timeline server keeps the hottest posts' counts and bodies in memory for a second or two, which the news-event dive needs anyway.</li>
+<li><b>The counter restarts.</b> It must neither lose a batch nor add one twice. It stores its place in the log in the same write as the totals, so after a restart it carries on from exactly what it last wrote.</li>
+<li><b>Bots liking in bulk.</b> Rate limits stop most. Counts can be checked against the <code>likes</code> table, which is the truth. Since it is partitioned by person, that is an offline scan of every partition, grouped by post, run nightly, and a total that disagrees is corrected.</li>
+<li><b>A viral thread.</b> Thousands of replies land on one <code>conversation_id</code>, a hot key in its index. Thread pages are cached for a few seconds, and the first page of replies is read from that cache.</li>
+</ul>
+
+<h3>What is trending</h3>
+<p>Trending sounds like a ranking of the most used terms, and that is the mistake. The most used terms are the same every day. Trending is what people are talking about more than usual, right now. The Top K question counts the heaviest items in a window; here the counting is the easy half, and the score is the hard half.</p>
+<p>Start with the counting. Each post gives about {{terms_per_post}}, so the term counter counts {{term_qps}}, and {{event_factor}} times that in a news event. The Top K question needed small approximate tables because it counted millions of events a second. This rate is far lower. An hour of exact counts takes {{term_hour_bytes}}, and keeping them in minute buckets so the hour can slide costs a few times that, still small once terms are split by hash over a few nodes. Each node keeps its terms' counts per minute for the last hour, and the nodes send their best candidates to be merged every minute, as in Top K. Each author counts once per term per window, so one account posting a term a thousand times adds one. The set of term and author pairs grows by at most one pair per term counted, so an hour of it is at most {{term_pairs_bytes}}, about twice the counts, split over the same nodes by term.</p>
+<p>Then the score. {{fig:trend}} shows three terms in the same quarter hour.</p>
+<figure data-figure="trend"></figure>
+<h4>Option 1: rank by count</h4>
+<p>The everyday term wins every time. Nothing ever trends that wasn't already common.</p>
+<h4>Option 2: rank by growth since the last window</h4>
+<p>It finds rises, but a term going from one post to five has grown five times, so the list fills with noise. And daily rhythms, such as everyone saying good morning at eight, look like rises.</p>
+<h4>Option 3: rank by now over usual</h4>
+<p>The trending score compares each term's count with its usual count for the same quarter hour of the week, averaged over the past four weeks, plus a fixed floor. The floor stops a term with almost no history from scoring huge on a handful of posts. A term must also pass a minimum count before it is scored at all.</p>
+<figure id="trend-options"><table class="compare">
+<thead><tr><th>Rank by count</th><th>Rank by growth</th><th class="picked">Rank by now over usual<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple, stable</li></ul></td><td><ul><li>Finds sudden rises</li></ul></td><td class="picked"><ul><li>Finds what is unusual for this time</li><li>Daily rhythms cancel out</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The same words every day</li></ul></td><td><ul><li>Tiny terms jump the most</li><li>Every morning looks like news</li></ul></td><td class="picked"><ul><li>A usual count to keep per term</li><li>A floor and a minimum to tune</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide what is trending</figcaption></figure>
+<p>{{fig:trend-options}} compares them. <b>We choose now over usual, with a floor.</b> It puts the eclipse first and Monday last, and the floor keeps a small local term from taking over. The usual counts are a small table, kept only for terms seen often, and rebuilt each night from the past four weeks. Lists for each country and city are the same counts kept per place.</p>
+<div class="talk"><p><b>Interviewer:</b> A term trends all day. Should it still be trending at night?</p><p><b>You:</b> Probably not. Its usual count comes from past weeks, so it keeps scoring high all day. So the score also compares the term with its own last few hours, and it falls as the term becomes the new normal. Fresh rises win over old ones.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Many accounts working together.</b> Counting each author once doesn't stop a thousand accounts made for it. Count only accounts older than a few days and with a normal history, and flag terms whose authors follow each other in a tight cluster.</li>
+<li><b>One topic, many spellings.</b> Fold case and strip punctuation before counting, so the same tag in different spellings adds up to one term.</li>
+</ul>
+
+<h3>A major news event</h3>
+<p>The statement asks how timelines stay fast during a major news event, and the numbers show what changes. Posts run at {{event_post_qps}}, and pushing all of them would need {{event_inserts}}. The fleet makes {{fanout_capacity}}. {{fig:event}} draws it.</p>
+<figure data-figure="event"></figure>
+<p>After {{event_minutes}} of that, a backlog of {{event_backlog}} is still waiting. In a queue served in order, a post written as the burst ends reaches followers {{event_lag_min}} late, and that includes the posts about the event. Reads are the other half. Timelines are in memory, so reading a list is fine, but one post can suddenly be on everyone's page. This post is a hot key: if it is in {{hot_share}} of page lookups, it gets {{hot_post_reads}}, which is {{hot_over_node}} what one cache node serves.</p>
+
+<h4>Option 1: add fan-out machines when the burst starts</h4>
+<p>Workers take minutes to start and the burst is over in {{event_minutes}}, so machines added during the event arrive as it ends. Headroom bought ahead would work, but the event needs {{event_over_fleet}} the fleet, a fleet that sits mostly idle every other day of the year, on the chance of a few bursts.</p>
+
+<h4>Option 2: let the queue grow</h4>
+<p>Nothing breaks, and the fleet catches up in about {{drain_min}} after the burst. But every timeline is late by the same amount, up to {{event_lag_min}}, including those of the people refreshing every few seconds to follow the news.</p>
+
+<h4>Option 3: push to people online first</h4>
+<p>Only {{online_share}} of timelines belong to people online during the event. Insert for them first: that is {{event_online_inserts}}, which fits with room to spare, so their posts arrive on time. The fleet still runs flat out, and spends what is left on everyone else. The same {{event_backlog}} remain at the end, but all of them now belong to people who are not reading, and it is done in about {{drain_min}} after the burst. Someone who opens the app before their inserts are done is not left with a stale list: each timeline whose inserts were put off is marked with the id from which it is incomplete, and the timeline service fills that gap for that one person by pulling the recent posts of the accounts they follow.</p>
+<figure id="event-options"><table class="compare">
+<thead><tr><th>Add machines</th><th>Let the queue grow</th><th class="picked">Online people first<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No change to the design</li></ul></td><td><ul><li>Nothing to build</li></ul></td><td class="picked"><ul><li>People reading now get posts on time</li><li>Fits the fleet as it is</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Too slow to start for a short burst</li><li>Too costly to hold all year</li></ul></td><td><ul><li>Everyone late, readers most of all</li></ul></td><td class="picked"><ul><li>A gap to fill for late arrivals</li><li>A way to know who is reading</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get through a burst of posts</figcaption></figure>
+<p>{{fig:event-options}} compares them. <b>We choose online people first.</b> The people who feel lateness are the ones reading, and there are far fewer of them than there are timelines. Two more levers go with it. The timeline service keeps the hottest posts' bodies and counts in its own memory for a second or two, which takes the hottest post off any one cache node. When that post is deleted, the delete event reaches every timeline server and drops its hot copy at once; at worst the copy expires within its second or two. And the line from the first deep dive can be lowered for the length of the event, so more large accounts are pulled and fewer inserts are made at all.</p>
+<div class="talk"><p><b>Interviewer:</b> How does the fan-out know who is online?</p><p><b>You:</b> From the timeline cache. Each node served every page read for its lists, so it knows who read in the last few minutes. Every few seconds the nodes publish that as one bit per person, small enough for each worker to hold. A worker reading a page of followers inserts at once for those whose bit is set and writes the rest to a second, slower queue that gets whatever capacity is left. Order within one person's list doesn't suffer, since entries sort by id wherever they land.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The event lasts hours, not minutes.</b> The put-off inserts never catch up. They can be dropped after a while: anyone who opens the app gets the gap filled by a pull, which is what an incomplete list is for.</li>
+<li><b>Many people come back at once.</b> Each gap fill is a small pull, and a wave of them is a wave of reads on the author indexes. Cap fills per second and serve a shorter first page while one runs.</li>
+<li><b>The overlap on refresh is too short.</b> Delivery is late for offline people only, but a widened overlap covers online people whose inserts were still delayed.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by saying where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The fan-out, in a burst of posts</td><td>Log delay rising past {{deliver_s}}, inserts queued on cache nodes</td><td>Online people first, lower the line for a while, widen the refresh overlap</td></tr>
+<tr><td>Timeline cache memory, as active people grow</td><td>Memory per node near full, lists trimmed early</td><td>Shorten lists, tighten who counts as active, then add nodes</td></tr>
+<tr><td>One cache node, under the hottest post</td><td>One node's reads far above the rest</td><td>Keep hot bodies and counts on each timeline server for a second or two</td></tr>
+<tr><td>The pulled side, if the line is set too low</td><td>Merge time per page rising, big lists' memory growing</td><td>Raise the line, keep fewer recent ids per big account</td></tr>
+<tr><td>The follow graph, for the biggest account's follower list</td><td>One partition's reads far above the rest during its pushes and follower pages</td><td>Split a big account's followers over many partitions by follower id, so its page tasks read many partitions at once</td></tr>
+<tr><td>A famous person's mentions tab</td><td>Writes to one mention index partition spiking when everyone mentions them</td><td>Split that person's mentions by time bucket, and read the newest bucket from a short cache</td></tr>
+<tr><td>Trends, under a coordinated campaign</td><td>Terms rising with few distinct, new or connected authors</td><td>Count only trusted authors, review clusters</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, each with what it cost.</p>
+<ul>
+<li><b>A line in follower count.</b> Two paths to build, in exchange for no post costing the fleet more than a fraction of a second.</li>
+<li><b>Three ids per entry.</b> Three times the memory of the post id alone, so a page is filtered and deduplicated before anything is loaded.</li>
+<li><b>Order from the id.</b> A refresh repeats a few posts, so one number serves as id, time and cursor.</li>
+<li><b>Counts a second behind.</b> A viral post costs one write a second, not tens of thousands.</li>
+<li><b>Some people's timelines late in a news event.</b> Only those not reading, so the ones reading get posts on time.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from a post to its first and its last follower's timeline, and the log's delay.</li>
+<li>Page time at p50 and p99, split by pages merged with big accounts and pages with a gap fill.</li>
+<li>Timeline cache memory and trims per node, and gap fills per second.</li>
+<li>Reads per cache node, to catch one hot post.</li>
+<li>The counter's delay behind the log, and the gap between counts and a recount of <code>likes</code>.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A ranker that reorders a page's candidates, fed by the same ready list.</li>
+<li>Search over posts, fed from the event log.</li>
+<li>Notifications for mentions and replies, read from the mention index.</li>
+<li>Several regions, each with its own timeline cache, with posts copied between them.</li>
+</ul>
+</section>

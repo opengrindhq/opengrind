@@ -1,0 +1,256 @@
+<section step="1">
+<p>A leaderboard looks like one sorted list, and the first answer most people give is a table of scores with an index on the score column. That answer is right for the top ten and wrong for everyone else. The hard parts are a player's own place among tens of millions, a result that arrives twice, two players on the same total, what midnight means, and a score that was never really earned. A weak answer draws a database and a cache. A strong one can say how a place is found without counting, why a retried result can't count twice, and what the board does at the end of a season. So we start with what players see, and what a wrong rank costs.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many players, and how often do they play?</p><p><b>Interviewer:</b> About {{season_players}} have a score this season. On a given day {{daily_players}} play, and each finishes about {{matches_per_day}}.</p></div>
+<div class="talk"><p><b>You:</b> What does a player see on the board?</p><p><b>Interviewer:</b> The top {{top_k}}, their own place, and the {{neighbours}} on each side of them. Most views are the screen right after a match: about {{opens_per_day}} a day for each player.</p></div>
+<div class="talk"><p><b>You:</b> What is the score? Best match, or points added up?</p><p><b>Interviewer:</b> Points added up. Every match earns points, and the board ranks the total for the period. There is a daily board and a season board of {{season_days}}, each global and for the player's region.</p></div>
+<div class="talk"><p><b>You:</b> How fresh must it be, and how exact?</p><p><b>Interviewer:</b> A result should show within {{freshness_s}}. Places must be exact, because rewards at the end of a season go by place. Two players on the same total need a fair rule.</p></div>
+<div class="talk"><p><b>You:</b> Where is a match played, and who decides its result?</p><p><b>Interviewer:</b> Ranked matches run on our game servers. Some solo modes run on the phone. Cheating is a real problem, and a cheater at the top ruins the board for everyone.</p></div>
+
+<h3>What we will build</h3>
+<p>A leaderboard service for one game. It must do five things:</p>
+<ul>
+<li>Record each match result once, however many times it is sent.</li>
+<li>Keep a total for each player for the day and for the season, and rank it globally and in the player's region.</li>
+<li>Show the top list, a player's exact place, and the players around them.</li>
+<li>Start a fresh board for each day and season, and keep final standings of the old one for rewards.</li>
+<li>Check each result before it can move anyone's place.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fresh.</b> A result shows on the board within {{freshness_s}}, and the player sees their new place on the screen after the match.</li>
+<li><b>Exact.</b> A place is a count of the players truly above, not an estimate, and a total never counts a match twice.</li>
+<li><b>Fast.</b> Opening a board takes tens of milliseconds, whoever you are.</li>
+<li><b>Hard to cheat.</b> A result that could not have happened never reaches the board, and a doubtful one waits until it is checked.</li>
+</ul>
+<p>We leave out matchmaking, the rewards themselves, friends' boards and payments. Friends' boards come back at the end, as a follow-up.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus a few numbers about the machines.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The rates are small. At peak there are {{results_peak}} and {{opens_peak}}. A result changes {{boards_per_result}}, the day and the season, globally and in the region, so the boards take {{write_ops}} between them. The busiest single board is the global season one: every result writes to it, and every view reads it twice, once for the player's place and once for the rows around it. That is {{board_ops}}, about {{board_share}} of what one node serves. Reads go to replicas, so the primary holding the boards sees only the writes. {{fig:load}} draws these next to the {{plan_ops}} we plan to use of a node, and next to the season board's writes at ten times the size, which is where one machine stops being enough.</p>
+<figure data-figure="load"></figure>
+<p>Memory is small too. One player on one board takes about {{entry_bytes}}, so the season board is {{board_bytes}}, and every board together is {{all_bytes}}, about {{memory_share}} of one node. So the whole leaderboard fits on one machine with room to spare, and a replica or two take the reads. That is worth saying out loud early, because it changes the rest of the design: we shard only when the numbers make us, and the sharding deep dive says when.</p>
+<p>The record behind the boards is bigger. Each result is stored with its indexes in about {{record_bytes}}, which is {{stored_season}} over a season. That lives in a database, split by player, because it is the truth and must survive anything. The boards are only an index of it, kept in memory, and can be built again from it.</p>
+<p>Two more sums shape the design. A database that counts the players above you, even with an index on the total, has to walk {{median_count}} for a player in the middle, which takes about {{count_s}}. At {{opens_peak}} that is hopeless. A ranked index finds the same place in about {{index_steps}}. And if every view read the top list from the board, it would read {{top_rows}}, though the list is the same for everyone.</p>
+
+<h3>The API</h3>
+<p>Two calls write and two read. Game servers call the first one; the phone calls the others through the gateway.</p>
+<pre><code>POST /results
+  { match_id, player_id, points, mode, ended_at, signature }
+  returns: the player's new day and season totals</code></pre>
+<p class="note">The match and the player together are the key. Sending the same result again changes nothing and returns the player's current totals.</p>
+<pre><code>POST /solo-results
+  { ticket, points, inputs }
+  returns: the new totals, or held for a check</code></pre>
+<p class="note">A solo match starts by asking for a ticket, which carries the match id, the player, a seed and the start time. The phone sends its inputs back with the result.</p>
+<pre><code>GET /boards/{period}/{scope}?around=me
+  returns: the top list, your place and total, and the rows around you</code></pre>
+<pre><code>GET /boards/{period}/{scope}/standings?from=place&amp;count=n
+  returns: final places of a closed period, for rewards</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>results</code> holds one row per player per match, keyed by both, so the same result can never be stored twice. <code>totals</code> holds each player's total for each period, written in the same transaction as the result, with a version that goes up on every change. Together they are the truth. The board entries are a copy of the totals, held in memory and ordered by score, one board per period and scope. Each entry's score packs the total and the time it was reached into one number, so ties are already broken when the board sorts. The ties deep dive says how. The <code>status</code> of a result says whether it counted, or is waiting for a check.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the phone. A ranked match runs on a game server, which knows the true result and sends it to the score service, signed. A solo result comes from the phone through the gateway, with its ticket. The score service checks the result, using the player's recent counters and each board's cut-off for the top, both kept in the board store, and records it, with the new totals, in one transaction of the score database. Every change to a total also goes into the database's outbox, and a relay publishes it on the result log, in order for each player. The board updater reads the log and sets each new total on the boards the player is on. Views go the other way: the rank service answers them from the board store's replicas, and keeps every top list in memory. Two other workers run as well. The match checker plays held results through again, and the period closer freezes a finished day or season and saves its standings. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The promise of {{freshness_s}} has to be shared out along that path. The relay tails the database's change stream rather than polling the outbox table, so a change reaches the log within a tenth of a second or so. The updater applies it within another tenth. A total is then on the board well under a second after its match ends. The top list adds up to {{top_refresh_s}} on top, which still fits. The player's own row needs none of this, because the rank service counts it from the new total the score service returned.</p>
+<p>The first real choice is where the board lives, and {{fig:where}} compares the three common answers.</p>
+<figure id="where"><table class="compare">
+<thead><tr><th>Rank in the database</th><th class="picked">A ranked index beside it<span>chosen</span></th><th>Ranks worked out in a batch</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One store, no copy to keep in step</li></ul></td><td class="picked"><ul><li>A place in about {{index_steps}}, for anyone</li><li>The whole leaderboard in {{all_bytes}}</li></ul></td><td><ul><li>Reads are a plain lookup</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A place in the middle takes {{count_s}} to count</li></ul></td><td class="picked"><ul><li>A second copy that must follow the first</li><li>Memory, so it must be rebuildable</li></ul></td><td><ul><li>Stale between runs, so the screen after a match is wrong</li></ul></td></tr>
+</tbody></table><figcaption>Three places for the board</figcaption></figure>
+<p>The index beside the database wins because it is the only one that is both fast and fresh. Its cost, a copy to keep in step, is what the outbox and the updater are for, and the second deep dive is about getting that right.</p>
+
+<h3>Recording a result</h3>
+<p>{{fig:record}} is the write path, at {{results_peak}} at peak. Notice that the score service answers the game server as soon as the transaction commits, steps 4 and 5, and the boards are updated after, steps 6 to 8. The player is never kept waiting for the board, and the board is never written by anyone but the updater. The database's answer carries the new totals, so the phone can show the new total at once, and ask for the new place straight away.</p>
+<figure data-figure="record"></figure>
+
+<h3>Opening the board</h3>
+<p>{{fig:view}} is the read path, at {{opens_peak}} at peak. The top list costs nothing, step 3, because each rank server read it from the board less than {{top_refresh_s}} ago. The player's place and the rows around it are two quick reads of a replica, steps 4 and 6. Names and pictures come from a profile cache, so the board itself holds only ids and scores.</p>
+<figure data-figure="view"></figure>
+
+<h3>When a board is lost, a total goes down, or a day ends</h3>
+<p>The boards are only a copy, so losing them loses nothing for good. {{fig:rebuild}} shows a rebuild after the boards' node and its replica are both lost, with a result arriving in the middle of it: the load reads a total just before it goes up, and the live change lands first, yet the board ends on the higher total.</p>
+<figure data-figure="rebuild"></figure>
+<p>A total can also go down, when a match that already counted is voided. {{fig:correct}} shows that path: the lower total goes through the log, the updater removes and sets it, and an old higher change that arrives later is dropped by its version.</p>
+<figure data-figure="correct"></figure>
+<p>Every day and season ends, and its board is frozen. {{fig:close}} walks one day's close: the late result still counts on Monday, then the closer reads the board in ranges, saves the standings and drops it.</p>
+<figure data-figure="close"></figure>
+<p>The deep dives say why each works this way.</p>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Finding one player's place among tens of millions. Recording a result exactly once. Ties, days and seasons. A board that no longer fits one machine. And results that can't be trusted.</p>
+
+<h3>Finding one place among tens of millions</h3>
+<p>A player at the top and a player in the middle both expect their place at once, and these are different questions. The top list is the same for everyone. A player's place is a count of everyone above them, and it is different for every player and changes with every result. A database index on the total keeps players in order, but it can't say how many come before a given one without walking them: {{median_count}} for a player in the middle, about {{count_s}} each time.</p>
+<h4>What a place needs</h4>
+<p>What we need is an ordered structure that also knows counts. A skip list does it: players sit in score order in the bottom lane, and a few sit in higher lanes too, each link saying how many players it passes over. {{fig:walk}} shows eight players. To find ivo's place, go along the top lane while you stay above ivo, adding what each link passes, and drop a lane when the next step would pass ivo. Three hops add up to seven, and that is ivo's place. With {{season_players}}, the walk takes about {{index_steps}}, and an update moves one entry and fixes a few counts. The in-memory sorted sets of common key-value stores are built this way, and give a player's place, a range of places, and a count of scores above a value, each in a few dozen steps.</p>
+<figure data-figure="walk"></figure>
+<h4>Three reads, three costs</h4>
+<p>The view needs three things, and each is served differently. The top list is read once a second by each rank server, the top {{top_k}}, instead of {{top_rows}} if every view read it. A player's place is one walk of the index on a replica. The rows around them are a range read starting {{neighbours}} above that place. The screen right after a match needs one more trick. The updater may not have set the new total yet, so the rank service asks the board how many scores are above the new one, which it already knows from the score service's answer. That count is the new place, even before the board holds it, and the player's own old entry is below it, so it isn't counted.</p>
+<figure id="rank-options"><table class="compare">
+<thead><tr><th></th><th>Count in the database</th><th>Store each player's rank</th><th class="picked">A ranked index in memory<span>chosen</span></th><th>Counts per score value</th></tr></thead>
+<tbody>
+<tr><td><b>A place in the middle</b></td><td class="bad">{{count_s}}</td><td class="good">One lookup</td><td class="picked good">About {{index_steps}}</td><td class="good">A sum over counts</td></tr>
+<tr><td><b>Cost of one result</b></td><td class="good">One row</td><td class="bad">Every player it passes</td><td class="picked good">One entry</td><td class="good">Two counters</td></tr>
+<tr><td><b>The players around you</b></td><td>A slow range</td><td>A range by rank</td><td class="picked good">A range by place</td><td class="bad">Not without a second index</td></tr>
+<tr><td><b>Memory</b></td><td class="good">Already stored</td><td class="good">Already stored</td><td class="picked">{{all_bytes}}</td><td class="good">One counter per total</td></tr>
+</tbody></table><figcaption>Four ways to answer what place a player is in</figcaption></figure>
+<p>{{fig:rank-options}} compares the four. <b>We choose a ranked index in memory.</b> It is the only one that answers all three reads in a few dozen steps and costs one entry per result. Storing ranks fails the moment a player climbs: a jump of forty thousand places rewrites forty thousand rows. Counts per score value find a place cheaply but can't say who your neighbours are.</p>
+<div class="talk"><p><b>Interviewer:</b> The top list is a second old. Isn't that a problem for the player at number one?</p><p><b>You:</b> Only if their own screen disagrees with it. So the page draws the cached list and then puts the player's own row in at their fresh place. If they just took first place, they see themselves first, even though the list everyone else sees catches up within {{top_refresh_s}}. Everyone else can't tell a second's delay.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A replica lags.</b> A player reads their place from a replica that hasn't seen their result. The post-match screen counts above their new total, so it is right anyway. A view a moment later could still find the old entry and show a worse place, so the phone sends the total it was last given and the rank service counts above whichever is higher. The rows around come from that replica too and may hold the old entry, so the page drops it and draws the player's own row at the counted place. The total the phone sends is trusted only for that player's own screen and never reaches a board.</li>
+<li><b>Big range reads.</b> A request for thousands of rows at once blocks a single-threaded node. The API caps a page at {{top_k}}, and standings for rewards come from the frozen copy, not the live board.</li>
+</ul>
+
+<h3>Recording a result exactly once</h3>
+<p>Everything between a match and the board can repeat. A game server that times out sends the result again. The log delivers each change at least once, and the updater can restart after it applied a change but before it said so. The board must end up the same however many times each step happens.</p>
+<h4>Two deliveries of one result</h4>
+<p>The database does the first half. A result's key is its match and player, so a second insert finds the row and changes nothing, and the score service answers with the player's current totals. The totals are changed in the same transaction, so a result is never stored without its points, nor its points counted without the result. The change to each total, the season one and both day ones, is written to an outbox table in that transaction too, and a relay publishes it. Writing the board straight from the score service would be simpler, but a crash between the commit and that write would leave the board missing a result for good.</p>
+<p>The board does the second half, and here the choice is between adding points and setting a total. {{fig:repeat}} shows why it matters. The updater applies a change, restarts before it says so, and is given the same change again. Adding the points counts the match twice. Setting the total from the database writes the same value again and changes nothing. Setting it only if higher also handles changes arriving out of order: a total only grows in normal play, so an older, lower total can never overwrite a newer one.</p>
+<figure data-figure="repeat"></figure>
+<figure id="once-options"><table class="compare">
+<thead><tr><th>Score service writes the board</th><th>Add points from the log</th><th class="picked">Set the total from the log, if higher<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fewest parts</li></ul></td><td><ul><li>Nothing lost on a crash</li></ul></td><td class="picked"><ul><li>Nothing lost, nothing doubled</li><li>Order between changes doesn't matter</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A crash after the commit loses the board write</li></ul></td><td><ul><li>Every repeat counts again</li></ul></td><td class="picked"><ul><li>A total that must go down needs its own path</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a result to reach the board</figcaption></figure>
+<p>{{fig:once-options}} compares them. <b>We choose to record once and set the total, keeping the higher.</b> It is exactly once where it matters, in the totals, and harmless to repeat everywhere else. The database takes one transaction per result, {{results_peak}} at peak, spread over its parts by player.</p>
+<p>Because the boards are only an index, any board can be rebuilt. The updater reads the period's totals from the database and loads them, while the log keeps delivering live changes. Both set totals only if higher, so the two can overlap in any order and the board still ends right. The season board loads in about {{rebuild_s}}. A lost node is normally replaced by promoting its replica, so a rebuild is only for losing both. The primary does not wait for its replica, so the replica can miss the last writes before the failure. The updater then replays the log from a little before the failover, which is safe because every write only sets higher.</p>
+<div class="talk"><p><b>Interviewer:</b> The score service commits, then crashes before anything is published. Is the result lost?</p><p><b>You:</b> No. The change is in the outbox, inside the same commit, so the relay publishes it as soon as it reads that commit from the change stream. The game server got no answer, so it retries, and the retry finds the result already there and answers with the same totals. The player sees the result once.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A total that must go down.</b> Voiding a cheater's matches lowers their total, which a set that keeps the higher refuses. Corrections go through their own path. The lowered total is written in the database with a new version, and travels through the same log in the player's order, marked as a correction, so no change in flight can pass it. The updater removes the player from the period's boards, then sets the corrected total. A later repeat of an old, higher change would put the old total back, so the updater keeps the small list of corrected players and the version of each correction, saved in the database rather than in its own memory, and drops older changes for them.</li>
+<li><b>The relay falls behind.</b> Results are safe but late. Watch its lag against {{freshness_s}}; the post-match screen still shows the right place, since it counts from the new total.</li>
+</ul>
+
+<h3>Ties, days and seasons</h3>
+<p>Two problems hide in the word "rank". Many players share a total, so who is ahead? And a board belongs to a period, so what happens at midnight, and to a match that ends one second before it?</p>
+<h4>Ties</h4>
+<p>A sorted index orders equal scores by player id, which is fair to nobody. The usual rule in games is that whoever reached the total first ranks higher, since they did it sooner. The board holds one number per player, so the time goes inside the score: the total in the high bits, and the seconds left in the season in the low bits. A later arrival has fewer seconds left, so a smaller score. {{fig:ties}} shows kai and nora, both on the same total, kai first.</p>
+<figure data-figure="ties"></figure>
+<p>The score is a double, which holds whole numbers exactly up to {{double_bits}}. The highest total the rules allow needs {{total_bits}} and a second of the season needs {{time_bits}}, so together they take {{key_bits}}, with {{spare_bits}} to spare. Milliseconds would need {{key_bits_ms}}, more than a double holds, and two near totals would start to round into each other. A finer tick than a second would fit: a sixteenth of a second needs {{key_bits_tick}}. We keep seconds and the spare bits as a margin, in case the rules ever raise the highest total. Two players who reach the same total in the same second fall back to player id. At low totals that happens often, but it only matters near a reward's cut-off, where totals are high and spread out.</p>
+<h4>Days and seasons</h4>
+<p>A result counts in the period its match ended in, by our clock, never by the phone's. Each period gets its own board, named by period and scope, so midnight needs no work at all: the first result of the new day creates the new board. The old one keeps taking results that ended in it for {{late_s}}, the case in {{fig:ties}}. Held results are often the ones near the top, so the closer also waits until every held result of the period is released or voided; a released result counts in the period its match ended in. Then the closer freezes the board, saves the final standings to the database and drops the board. Anyone who looks back at an old day reads its saved standings. It saves them by reading the board from a replica in ranges, at about the rate a rebuild loads, so the season board takes about {{rebuild_s}}. Rewards are paid from the saved standings, never from a live board. Regional daily boards close at local midnight in each of the {{regions}}, and the global daily board is a fixed day by universal time. So a result adds to two day totals, which can belong to different days, and each feeds its own board. A player's region is fixed for a whole season, so nobody can move to an easier board halfway through.</p>
+<p>A season's close needs more care, because rewards hang on it. A match that ends after the close counts in the new season, since its end time decides. So ranked matches that could not finish in time stop being started shortly before the close. The season's window for late results is longer than a day's, as long as results can take to arrive, because rewards can wait an hour. And rewards are paid only after a review window, so a cheat found in the last days is removed before anything is paid.</p>
+<figure id="reset-options"><table class="compare">
+<thead><tr><th>Clear the board at midnight</th><th>Set every score to zero</th><th class="picked">A new board for each period<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One board name to know</li></ul></td><td><ul><li>Players stay listed</li></ul></td><td class="picked"><ul><li>Nothing to do at midnight</li><li>Late results still find their day</li><li>The old board stays for standings</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Deleting {{season_players}} at once stalls the node</li><li>Late results land on the wrong day</li></ul></td><td><ul><li>A write for each of {{season_players}} at one moment</li><li>Ties all collapse together</li></ul></td><td class="picked"><ul><li>Old boards take memory until they expire</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to start a new period</figcaption></figure>
+<p>{{fig:reset-options}} compares them. <b>We choose a new board for each period, and break ties by who reached the total first.</b> A reset becomes a change of name, the old board is still there for its standings, and ties need no second lookup because the board has already sorted them.</p>
+<div class="talk"><p><b>Interviewer:</b> A player wants to see that they are joint fortieth, not fortieth and forty-first. Can you?</p><p><b>You:</b> Yes, from the same board. Count the scores above the highest score that total can have, which is one count, add one, and show that as the joint place. Rewards still use the strict order, because a cut-off for a reward needs one rule for who is in.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A result later than the window.</b> It is recorded in its period's totals but misses the frozen board and the standings. Keep the window longer than a game server's retries can last, and count those results so the window can be widened.</li>
+<li><b>Old boards pile up.</b> A day's boards are the size of that day's players, and every board in {{all_bytes}} counts only one day of them. So each one is dropped once its standings are saved, deleted in the background so no node stalls.</li>
+</ul>
+
+<h3>When one board no longer fits</h3>
+<p>At our size there is nothing to shard: the season board is {{board_bytes}} and {{board_share}} of a node. But a successful game grows, and the interviewer will ask what happens at ten times the size. Then the season board is {{big_bytes}} and takes {{big_writes}}, so at the {{fill_pct}} of a node we plan to use, it needs {{shards}}. A board is one key in a key-value store, and one key lives on one node, so splitting it is our job.</p>
+<h4>What if one board is too big?</h4>
+<p>Each player is hashed to one half, and each half is a board of its own. Writes spread evenly and a player never moves. The top list is each half's top {{top_k}}, merged: a small sum once a second. A player's place is the number of players above them in every half, added up, as {{fig:shards}} shows for kai. The rows around them are a range from each half near their score, merged and cut to {{neighbours}} on each side. Every view now asks every shard, so reads grow to {{big_read_ops}}, which takes {{read_replicas}} spread over the shards. A bigger machine would hold {{big_bytes}}, but not the writes: one board is one key, served by one thread, and {{big_writes}} is past the {{plan_ops}} we plan for one.</p>
+<figure data-figure="shards"></figure>
+<h4>The other way to split</h4>
+<p>The other way gives each node a range of scores, so a place is the counts of the ranges above plus one walk in your own. It reads less, but a player who climbs past a boundary must move nodes, which is a delete on one and an add on another that can fail halfway. Most players sit at low scores, so the ranges must be cut by count, not by width, and cut again as the season goes on.</p>
+<figure id="shard-options"><table class="compare">
+<thead><tr><th></th><th class="picked">By player<span>chosen</span></th><th>By score range</th><th>Rough counts for the rest</th></tr></thead>
+<tbody>
+<tr><td><b>Finding a place</b></td><td class="picked">A count on every shard, added</td><td class="good">Counts above, plus one walk</td><td class="good">One sum, approximate</td></tr>
+<tr><td><b>A write</b></td><td class="picked good">One shard, never moves</td><td class="bad">Moves when a player crosses a range</td><td class="good">Two counters</td></tr>
+<tr><td><b>Balance</b></td><td class="picked good">Even by hash</td><td class="bad">Ranges recut as scores grow</td><td class="good">Even</td></tr>
+<tr><td><b>Exact places for everyone</b></td><td class="picked good">Yes</td><td class="good">Yes</td><td class="bad">Only for the top</td></tr>
+</tbody></table><figcaption>Three ways to split one board</figcaption></figure>
+<p>{{fig:shard-options}} compares them. <b>We choose to split by player.</b> Writes stay simple and nothing ever moves, and the cost, one count per shard per view, is small while shards are few. If the count grew to dozens, we would keep exact places for the top of the board and show everyone else a share of the board, such as the top tenth, from counts per score value.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not put the daily and regional boards on other nodes instead, and keep the season board whole?</p><p><b>You:</b> We do that first, and at our size it is all we need. Boards are separate keys, so they spread over nodes for free. It only stops working when one board alone is too big, and at ten times the size the season board is.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>One slow shard.</b> A view waits for the slowest shard. Ask a second replica if the first is slow, and if one still doesn't answer, show the place from the player's last view, marked as a moment old.</li>
+<li><b>Ties across shards.</b> Each shard breaks ties the same way, since the time is inside the score, so counts add up without double counting.</li>
+</ul>
+
+<h3>Results that can't be trusted</h3>
+<p>The score is the one input a cheater controls. A phone can be made to send any number, a solo game can be changed to play itself, and a stolen session can send results for someone else. A cheater at the top is seen by everyone, so the board must stop impossible results before they count, and hold doubtful ones until they are checked.</p>
+<h4>Where the result comes from</h4>
+<p>A ranked match runs on our servers, so its result is signed by the game server and the phone never sends a score at all. A solo match is the hard case. It starts with a ticket from us, carrying the match id, the player, a random seed and the start time, and the phone sends back its inputs with the result. The ticket is signed by us, so it needs no store of its own. It can be used once because its match id becomes the result's key, only its own player can send it, and its start time says how long the match really took.</p>
+<h4>What to check, and when</h4>
+<p>{{fig:checks}} shows the order. Cheap checks run on every result: is it signed or ticketed, and is it possible, by the most points the mode can give, the time it took, and how many matches this player sent in the last hour? An impossible result is refused. A result that is possible but odd, far above what this player usually scores, or high enough to reach the top of a board, is recorded as held. It counts nowhere until the match checker plays it through again from its seed and inputs and gets the same points. About {{flagged_pct}} of results are held, {{held_peak}} at peak, and playing each one again takes {{replay_cpu_s}} of CPU, so the checker needs about {{replay_cores}}.</p>
+<figure data-figure="checks"></figure>
+<figure id="trust-options"><table class="compare">
+<thead><tr><th>Trust and clean up later</th><th>Play every match again</th><th class="picked">Checks in layers, hold the odd ones<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fast, nothing waits</li></ul></td><td><ul><li>Catches every changed solo match</li></ul></td><td class="picked"><ul><li>Impossible results never show</li><li>Only {{held_peak}} need the expensive check</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A cheater sits at the top until someone notices</li></ul></td><td><ul><li>A thousand times the CPU of the checker</li><li>Every result waits</li></ul></td><td class="picked"><ul><li>An honest great match waits a few minutes</li><li>Slow, careful cheats pass the per-result checks</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep cheats off the board</figcaption></figure>
+<p>{{fig:checks}} and {{fig:trust-options}} together make the case. <b>We choose checks in layers, holding the odd results.</b> The cheap checks stop the crude cheats at no cost, the expensive check runs only where a wrong result would matter, and an honest player with a great match waits minutes, not forever.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone pulls the signing key out of the app. What then?</p><p><b>You:</b> That is why solo results are never signed by the phone. The ticket comes from us, and the proof is the inputs, which the checker plays again. A forged result with made-up inputs either fails the limits or plays out to different points. Ranked results are signed by servers, whose keys never leave them.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A cheat that is slow and careful.</b> Results just under every limit, climbing steadily, pass each check. Look across a player's history, and play again every result that moves anyone into the top places, whatever the flags say. Standings are frozen and paid out only after a review window.</li>
+<li><b>A game made to play itself.</b> Playing a match again proves the inputs give those points, not that a person gave the inputs. So the checks also look at the inputs' timing, which a person's thumbs make uneven, at the player's history, and at every result that reaches the top places. That catches most bots but not all, and a careful bot can only be made expensive, never impossible.</li>
+<li><b>Voiding after the fact.</b> A cheater found later loses those matches, and their totals go down through the correction path from the second deep dive.</li>
+<li><b>The checker falls behind.</b> Held results wait longer. Scale it with the held queue, and keep it apart from the write path so a backlog never slows recording.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design gives way first. {{fig:breaks}} lists what breaks as the game grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The season board outgrows its node</td><td>Memory past {{fill_pct}}, or writes past {{fill_pct}} of {{node_ops}}</td><td>Move other boards off it first, then split it by player</td></tr>
+<tr><td>Freshness, when the relay or updater falls behind</td><td>Log lag nearing {{freshness_s}}</td><td>Add updater workers by player partition</td></tr>
+<tr><td>Season end, when everyone plays at once</td><td>Results at several times the normal peak in the last hour</td><td>Size the score database for it, and widen the late window</td></tr>
+<tr><td>The match checker, after a new cheat spreads</td><td>The held queue growing</td><td>Scale it, and tighten the cheap checks</td></tr>
+<tr><td>Rank reads, if the board is split into many shards</td><td>Slowest view times rising with the shard count</td><td>Exact places for the top, shares for the rest</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A board in memory beside the database.</b> Fast, exact places for anyone, at the cost of a copy to keep in step and to rebuild.</li>
+<li><b>Set the total, never add.</b> Repeats are harmless, at the cost of a separate path when a total must go down.</li>
+<li><b>Seconds, not milliseconds, to break ties.</b> The score stays exact in a double, at the cost of rare ties falling back to player id.</li>
+<li><b>Hold doubtful results.</b> Cheats rarely reach the board, at the cost of an honest great match waiting minutes.</li>
+<li><b>No sharding until a board doesn't fit.</b> One node is simpler to run and faster to read, and we know the number at which that stops.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from a match's end to its total on the board, against {{freshness_s}}.</li>
+<li>Memory and operations on the node holding the season board.</li>
+<li>Results repeated, refused and held, per mode and per game server version.</li>
+<li>The held queue, how long a held result waits, and held results older than their period's close.</li>
+<li>Results arriving after a period closed.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Friends' boards, read from the season board by each friend's score and sorted in the rank service.</li>
+<li>Tournaments, each a small board of its own with its own period.</li>
+<li>A share for the long tail, such as the top tenth, for players far from the top.</li>
+<li>An all-time board, which needs more bits for its time or a coarser clock.</li>
+</ul>
+</section>

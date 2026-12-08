@@ -1,0 +1,225 @@
+schema: 1
+scale:
+  - The fleet is {{fleet_vehicles}}, and together it drives {{frames_per_day}}.
+  - Cars can upload {{upload_bytes_per_day}}, which is {{upload_share}} of what they produce, so each car chooses what to send.
+  - A pedestrian in braking range appears in {{critical_frames_per_day}}, about {{encounters_per_day}}, and people can verify {{human_frames}}.
+  - The stages add up to {{perception_ms}} of {{latency_budget}}, and the car needs to see {{needed_range_m}} ahead.
+  - Showing the target miss rate takes {{needed_encounters}} with no miss, and the whole fleet covers every condition in about {{validation_days}}.
+clarifications:
+  - question: What must the system output?
+    answer: A list of tracked objects at every frame, with position, size, speed and class, plus the lane lines.
+  - question: What is the failure we cannot accept?
+    answer: A pedestrian inside the car's braking range going undetected for more than a few frames in a row. The target is {{target_miss_pct}} missed among such encounters.
+    figures: [range:case]
+  - question: How fast must it be, and where does it run?
+    answer: Within {{latency_budget}} from capture to object list, on the car's own computer, at {{frame_rate}}.
+  - question: Which sensors are there?
+    answer: Several cameras, radar and lidar, all synchronised in time.
+  - question: How big is the fleet, and how much can a car send back?
+    answer: The fleet is {{fleet_vehicles}}, each driving about {{drive_hours}} a day, and a car can upload about {{upload_gb}} a day.
+  - question: Is there an existing system?
+    answer: A detector per sensor, with simple late fusion of their boxes.
+  - question: Can we test on real cars?
+    answer: Yes. A new model may run on cars without steering, and may be rolled out in stages. Never expose drivers at random to an untested model.
+  - question: How are frames labelled today?
+    answer: There is a team of reviewers who can check about {{human_frames}}. Anything beyond that you must design.
+    figures: [pedestrian:walk]
+  - question: Should I design the planner or the update channel?
+    answer: No. Assume the planner reads your object list and the update channel exists. Say where you would use them.
+approaches:
+  - id: per-sensor
+    name: A detector per sensor with merged boxes
+    idea: Each sensor finds objects alone and rules merge the boxes. It is the system in use, and it is the baseline.
+    keyInsight: A real baseline that needs no new training. It drops faint evidence that no single sensor is sure of, and every later model must beat it on the fleet.
+    commonMistakes:
+      - Presenting it as the final design
+  - id: camera-model
+    name: One camera model for everything
+    idea: Train one network on images to find every object, and use it for every decision.
+    keyInsight: Cheap and easy to train, but depth at range is weak and one sensor is one point of failure.
+    commonMistakes:
+      - Never working out the range the car needs
+  - id: fused
+    name: A fused model, a second path and a monitor
+    idea: All sensors are turned into features on one top-down grid and joined by attention, with a short memory of past frames. Heads predict boxes, class, velocity and lanes. A radar and lidar detector runs beside it, and a monitor compares the two. Labels come from an offline model, people on critical cases and a random slice. Proof is a silent run on the whole fleet before a staged rollout.
+    keyInsight: Fusing before deciding finds faint pedestrians, the second path fails differently, and the proof follows from how rare the event is.
+    strong: true
+    commonMistakes:
+      - Using the old detector's output as the label
+      - Calling a small rollout proof of a rare rate
+wrongApproaches:
+  - id: old-output-label
+    idea: Train on the old detector's own outputs, since they are free for every frame.
+    whyWrong: The model learns the old detector's misses. A pedestrian it saw late is labelled as background in the early frames, so the new model is late too.
+    counterexample: A person walks toward the car and lidar sees them early, but the old detector only reports them in the last frames. Those early frames become negatives.
+    probe: Your labels come from the system you are replacing. What does the new model learn about a pedestrian that system saw late?
+    figures: [pedestrian]
+  - id: frame-split
+    idea: Split train and test at random by frame.
+    whyWrong: Neighbouring frames are near copies, so the same scene sits on both sides and the score is far better than the road will be.
+    counterexample: Two frames a tenth of a second apart land one in training and one in test.
+    probe: Frames come ten a second. Where could the neighbours of a test frame be?
+    figures: [pipeline]
+  - id: hard-only
+    idea: Upload only the frames where the model is unsure or the driver took over.
+    whyWrong: The set shows only what the model already finds hard, so a blind spot it does not know about never reaches the lab.
+    counterexample: A pedestrian type the model is confidently wrong about triggers no rule at all, so it is never uploaded.
+    probe: Which frames would a confidently wrong model never send?
+    figures: [kept]
+  - id: ramp-proof
+    idea: Release to a small share of cars and call the rate shown once nothing goes wrong.
+    whyWrong: A small share meets only a few pedestrian encounters a day, so a rare rate cannot be shown that way, and the new model is steering meanwhile.
+    counterexample: A first stage of {{ramp_vehicles}} needs {{ramp_days_to_prove}} just to count enough encounters for the pooled claim.
+    probe: How many encounters does your first stage see in a day, and how many does your claim need?
+    figures: [proof]
+  - id: no-second-path
+    idea: Pass the model's list straight to the planner.
+    whyWrong: One fault in the model, a covered sensor or a bad calibration, becomes one fault in the car with nothing to catch it.
+    counterexample: A sensor is blocked by mud and the model confidently reports nothing ahead.
+    probe: The model reports nothing ahead and is wrong. What notices?
+    figures: [disagree]
+hints:
+  - level: 1
+    text: Before the model, which single failure is the one this system must not have, and how would you count it?
+    when: They pick a network or a metric without naming the safety event.
+  - level: 2
+    text: Where do the labels for millions of driving frames come from?
+    when: They assume labels exist or that people can draw them all.
+  - level: 3
+    text: Which frames reach your lab, and which never do?
+    when: They upload only the frames the model finds hard.
+  - level: 4
+    text: How far ahead must the car see, given its speed and how long you take?
+    when: They never work out the time or the range.
+  - level: 5
+    text: How many pedestrian encounters would you need to see with no miss to claim the target rate?
+    when: They propose to show the rate with a small rollout or a test set.
+deepDives:
+  - question: Where do the labels come from, and how could they lead the model astray?
+    goodAnswer: >-
+      Rejects the old detector's output as a label because it copies its misses, and people alone because only {{human_frames}} can be checked a day.
+      Uses a large offline model that sees before and after and all sensors to draft boxes and tracks, with people verifying the critical encounters first and then a random audit.
+      Names the delay, since about {{waiting_frames}} wait for labels, and trains on verified days only. Names reviewer noise on far and hidden pedestrians, and uses two reviewers on critical cases.
+      Names selection, since the rules pick only what the model finds hard, and keeps a random slice with its chance logged so it can be used as weights. States that the offline labeller must never be an input. For the push, it reports agreement by distance. Where agreement falls before {{needed_range_m}}, it labels far frames from the whole track, since a person becomes clear once near and the offline model sees the future, and it claims no recall beyond the distance where labels are trusted.
+    push: Reviewers keep disagreeing about pedestrians beyond a certain distance, and those cases are exactly the ones the planner needs. What does that do to your labels and to your claim about range?
+    figures: [pedestrian, kept, pipeline]
+  - question: How should the sensors be combined, and why not simply merge each sensor's boxes?
+    goodAnswer: >-
+      Explains that merging boxes drops evidence too faint for any one sensor to report, and that a camera alone is weak at range.
+      Puts every sensor on one top-down grid, joins them with attention, adds a short memory of past frames, and uses one backbone with a head per output inside the {{model_ms}} it has.
+      Trains with whole sensors dropped at random. Names limits: calibration drift, and a grid whose reach must cover {{needed_range_m}} with margin.
+    push: Lidar degrades in heavy rain and the camera is glared out. What does your model rely on, and how would you know it had degraded?
+    figures: [diagram:fuse, fusion]
+  - question: How do you meet the deadline, and what do you do when the model may be wrong?
+    goodAnswer: >-
+      Adds the stages to {{perception_ms}} of {{latency_budget}} and spends none of the {{budget_headroom}} left on a bigger model. Works out the range from speed, perception time and braking.
+      Runs an independent radar and lidar path and a cheap monitor that compares them, and tells the planner to degrade when they disagree across a few frames.
+      Names limits: ghost returns, the second path's weak far range, and the monitor's own time. Counts the frames waited to confirm a person in the range, {{needed_range_m}} in all. For the push, it degrades rather than ignores, since a missed person costs more than a slow-down, and counts each such event against the phantom-brake guardrail. If it recurs every evening, it looks at which objects the second path confuses and tunes that path, never the rule that a person either path reports in the braking path is acted on.
+    push: A plastic bag blows across the lane at dusk. The radar and lidar path calls it a person for several frames and the model reports nothing. What does the car do, and what does it cost if this happens every evening?
+    figures: [budget, range, diagram:safety, disagree, outage]
+  - question: How do you show a miss rate for an event this rare?
+    goodAnswer: >-
+      Counts encounters, not frames, since one walk is many near copies. Uses the rule of three to get {{needed_encounters}} with no miss for the pooled target, and multiplies it across conditions to get about {{validation_days}} of a silent run on the whole fleet.
+      Shows that a first stage with {{ramp_vehicles}} would need {{ramp_days_to_prove}}, so a ramp checks for breakage but cannot prove the rate. Mines rare conditions and adds closed-track tests. Counts an encounter only once it is labelled without the model under test, from every window any path on the car flagged, with hard brakes and takeovers kept for the people every path misses.
+      Splits data by vehicle and region and names limits: rare slices, correlated encounters, a scene mix that moves.
+    push: The fleet's drivers move mostly in one city, and a rare condition shows up in a different region you have few cars in. How many encounters do you have for that condition, and what can you honestly claim?
+    figures: [proof, range]
+followUps:
+  - question: One camera is covered in mud. What happens?
+    goodAnswer: The model was trained with whole sensors dropped, so it leans on the others with lower confidence. The second path and the monitor see more disagreement and tell the planner to degrade.
+    figures: [disagree]
+  - question: A new city has a different style of crossing. What do you do?
+    goodAnswer: Watch class share, confidence and the share of picks by region. Mine the new scenes, put critical encounters first in review, and retrain sooner than the usual weeks.
+  - question: The team wants a new output, such as where a pedestrian will walk. What changes in the release?
+    goodAnswer: A new output is not a routine refresh. It needs new labels, every gate including the closed track, and a fresh silent run before any rollout.
+  - question: The new model has fewer misses but more phantom brakes. What ships?
+    goodAnswer: Nothing until the guardrail holds. A rate bought by braking at everything is not an improvement. Inspect which conditions the extra brakes come from.
+  - question: What breaks first as the fleet grows?
+    goodAnswer: Review and upload, before the car. Prioritise critical encounters, and raise the random share instead of adding more rules.
+rubric:
+  - dimension: framing
+    strong: Asks what failure must never happen, turns it into a miss rate on pedestrians in braking range with phantom brakes as a guardrail, and says what the model predicts and what a positive is.
+    weak: Optimizes average accuracy over all objects and never names the safety event.
+  - dimension: dataAndFeatures
+    strong: Makes labels from an offline model, people on critical cases and a random slice. Names delay, noise and selection by triggers. Logs the exact inputs and preprocessing version, with a daily replay check.
+    weak: Uses the old detector's output as the label, uploads only hard frames, or rebuilds inputs later.
+  - dimension: modelChoice
+    strong: Starts from a baseline, adds a time sum that fits the model, fuses before deciding for a stated reason, keeps a second path, and trains with sensors dropped.
+    weak: Names a network from memory, ignores the deadline, or has no fallback.
+  - dimension: evaluation
+    strong: Splits by vehicle and region, counts encounters not frames, works out the rule-of-three sum, proves the rate in a silent run on the whole fleet, and knows a small ramp cannot. Knows what the logs cannot show and why the random slice matters.
+    weak: Judges by offline average accuracy, splits by frame, or calls a small rollout proof.
+  - dimension: servingAndMonitoring
+    strong: Meets the budget with a stage sum, runs a monitor against the second path, names drift sources with a signal for each, retrains on a cadence, and has a way back at the gate.
+    weak: Treats the model as finished once released, with no drift signals or fallback.
+  - dimension: communication
+    strong: Leads from the safety goal to labels, model, proof and updates, and keeps the board and the talk in step.
+    weak: Jumps between training and the car, or talks long without a check-in.
+neverReveal:
+  - bird's-eye view
+  - shared transformer
+  - auto-labelling
+  - shadow mode
+  - trigger mining
+safeWords:
+  - {for: bird's-eye view, say: one common top-down picture that every sensor feeds}
+  - {for: shared transformer, say: one network that joins all the sensors}
+  - {for: auto-labelling, say: drafting labels with a large model offline}
+  - {for: shadow mode, say: running the model beside the planner without steering}
+  - {for: trigger mining, say: searching the logs for rare scenes}
+interviewerNotes: >-
+  Most candidates jump to a network. Let them, then see whether they come back to the failure that must not happen. Spend about six minutes on framing and
+  the safety target, about nine on data and labels, and about ten on the model and the time sum. Keep about eleven for the deep dive, which is where this
+  round is decided: how a rare rate is proved. Leave about six for evaluation and monitoring, because weak answers stop at training.
+  The strongest signals are labels that do not copy the old detector, the random slice, the stage sum, the second path, and the encounter count that shows a small
+  rollout cannot prove the rate. Do not drill on architecture past the idea of joining the sensors before deciding.
+teaching:
+  intuition: >-
+    Start from the one failure that must never happen, a missed pedestrian, and work backwards. It forces a miss rate, a label that does not copy the old
+    detector, and a model that finds faint evidence. The time sum fixes how far the car can see. And because the event is rare, the proof is a count of encounters,
+    which is why the whole fleet must run the model silently before anything steers.
+  prerequisites:
+    - What a label and a training example are
+    - What a bounding box and a class prediction are
+    - Why neighbouring frames are near copies
+    - What a rate and a count of events are
+  analogies:
+    - A lifeguard who also has a spotter. Two people who watch differently catch what one misses.
+  lesson:
+    - ask: One frame reaches the car's sensors with a pedestrian ahead. What does each part do with it, and which single failure can never be allowed?
+      goal: Follows the frame from the sensors through sync, the model and the tracker to the planner's object list, names a missed pedestrian in braking range as the safety event because one miss cannot be undone, and asks about speed, sensors and the fleet.
+      figures: [diagram:start]
+    - ask: A car cannot send everything it sees. What should it keep, and what does that choice hide?
+      goal: Works out that only {{upload_share}} can be sent, so each car picks frames, names that rule-picked frames show only the cases the model already finds hard, and keeps a random pick with its chance written down so blind spots the rules never pick still reach the lake.
+      figures: [diagram:keep, load, kept]
+    - ask: Here is one pedestrian walking toward the car. How would each of two labels treat the first frames?
+      goal: Rejects the old detector's output as a label because it copies that detector's late sight, and drafts labels with a large offline model that sees before and after, with people checking critical encounters first since only {{human_frames}} can be verified.
+      figures: [diagram:labels, pedestrian]
+    - ask: How do the uploaded frames become examples a model can learn from?
+      goal: Joins verified labels to the exact inputs and versions the car used, by frame id, says inputs are never rebuilt later because training must see what the car saw, and splits by vehicle and region since neighbouring frames are near copies.
+      figures: [diagram:data, pipeline, example]
+    - ask: How far ahead must the car see, and how is the time for one frame spent?
+      goal: Adds the stage times to {{perception_ms}} of {{latency_budget}}, works out the range of {{needed_range_m}} from speed, perception, confirming and braking, and keeps the headroom for the monitor instead of a bigger model.
+      figures: [diagram:start, budget, range]
+    - ask: How do three different sensors become one answer inside the model?
+      goal: Joins the sensors on one grid before deciding, so evidence too faint for any one sensor adds up, with one output per label column, and drops whole sensors at random in training so a covered camera is no surprise.
+      figures: [diagram:fuse, fusion]
+    - ask: What if the model is wrong, or stops answering?
+      goal: Runs a second path that shares only the frame set, so its mistakes differ, with a monitor that never drops a pedestrian either path reports and tells the planner to slow down when the lists differ for a few frames, and sends the fallback list when the model misses its time.
+      figures: [diagram:safety, disagree, outage]
+    - ask: Walk one frame through the car, then one day of learning from the fleet.
+      goal: Walks both flows and says the two halves meet only at the log, the registry and the gate.
+      figures: [diagram:data, serve, learn]
+    - ask: How would you show the target miss rate, and how long would it take?
+      goal: Counts encounters, not frames, uses the rule of three to need {{needed_encounters}} with no miss, and says a first stage of {{ramp_vehicles}} would take {{ramp_days_to_prove}} while a silent run on the whole fleet takes about {{validation_days}}.
+      figures: [diagram:release, proof]
+    - ask: A new model passes everything. What happens before it steers, and what would you watch afterwards?
+      goal: Orders the gates and a staged rollout that only checks for breakage, keeps the old model in the registry so the way back is a pointer change, and names the first drift signals, such as the disagreement rate and class share by region.
+      figures: [diagram:release, release]
+  practiceVariants:
+    - change: The car has no lidar.
+      teaches: Range and depth lean on cameras and radar, the budget and the labels change, and the proof needs new conditions.
+    - change: The same system runs on delivery robots on pavements.
+      teaches: The safety event, the braking range and the slices change, and the rare cases are different.
+    - change: A new sensor is added to the next car model.
+      teaches: A new input is a full release, with new labels, closed-track tests and a fresh silent run.

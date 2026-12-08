@@ -1,0 +1,275 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: "Does an alert carry a title or a message body?"
+    answer: "No. An alert is only an id. Text, templates and languages are out of scope."
+  - question: "Do we call real email, push or text services?"
+    answer: "No. A channel stands in for its provider, and the tests say when it fails."
+  - question: "Do users have time zones?"
+    answer: "No. There is one clock for everyone, and quiet hours are minutes of that day."
+  - question: "Can a user be removed, or can an alert be cancelled?"
+    answer: "No. Users and accepted alerts stay."
+  - question: "How many users and alerts can there be?"
+    answer: "Thousands of users and a few thousand alerts at most. A walk over the waiting list is fine."
+  - question: "Will calls come from several threads at once?"
+    answer: "The tests call one method at a time. Be ready to say what would break with two senders, but do not build for it."
+  - question: "Should I write a main program or a demo?"
+    answer: "Not for the tests. They call the Notifier class directly."
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: Notifier
+    responsibility: The front door the tests call. It passes each call on and holds no rule of its own.
+  - class: Dispatcher
+    responsibility: Turns an accepted alert into one delivery per wanted channel, remembers every alert id it accepted, and keeps the deliveries that must wait in one list.
+  - class: Recipients
+    responsibility: Every user's preferences by name. It adds users and applies the changes a user makes.
+    optional: true
+  - class: Preferences
+    responsibility: One user's choices. It answers whether a channel is wanted and whether a delivery must wait now, and nothing else.
+  - class: QuietHours
+    responsibility: The window of each day when push and text must not buzz. It says whether a time falls inside it, including a window that runs past midnight.
+    optional: true
+  - class: Channels
+    responsibility: The channels in delivery order, found by name. A new channel is one more entry.
+  - class: Channel
+    responsibility: One way to reach a user. It has a name, a flag for whether quiet hours hold it, and a count of how many next attempts fail.
+    optional: true
+  - class: Delivery
+    responsibility: One alert on one channel for one user, with its attempts and its due time, so it can wait, fail or be given up on its own.
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: Notifier keeps the users and a list of sent lines, and send checks each channel inline.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in send.
+    commonMistakes:
+      - The alert id recorded only when something was sent.
+      - Channel names written into the send path.
+  - id: class-per-channel
+    name: A class for each channel that checks the user itself
+    idea: Email, Push and Text classes each read the user's flags and decide whether to send.
+    keyInsight: The rule about a user's choices is copied into every channel, and a new channel is a new copy. The alert is still one unit, so a failure has no home.
+    commonMistakes:
+      - Subclasses that differ only by a name.
+      - Each channel tracking its own failures with no shared record of what went out.
+  - id: delivery-per-channel
+    name: One delivery for each alert and channel, and one place for each rule
+    strong: true
+    idea: A user's preferences answer the questions about their choices. Each wanted channel gets a delivery of its own, tracked from made to sent or given up. One part remembers accepted alert ids and keeps the deliveries that must wait.
+    keyInsight: Once an alert is split into deliveries, waiting, failing and being sent twice are all about one delivery, never the alert. Channels are a list the send path walks, and a user keeps channel names, so a new channel needs no change to users.
+    commonMistakes:
+      - The delivery tried again as a new send, which sends the other channels twice.
+      - The hold test written in more than one place.
+
+wrongApproaches:
+  - id: channel-if-chain
+    idea: Write an if for email, one for push and one for text inside send.
+    whyWrong: Every new channel edits the send path, and the checks for a user's choices are copied into each branch.
+    counterexample: A new way of reaching users arrives next month, and another after it. Count the methods you have to open for each.
+    probe: If the list of channels changed tomorrow, which methods would you edit?
+    figures: [fanout]
+  - id: alert-as-unit
+    idea: Track an alert as one thing that is sent, or not sent, to a user.
+    whyWrong: One channel can fail while another has gone out, so a repeat of the whole alert sends the first channel twice.
+    counterexample: Email goes out and push fails. What does your code send when it tries the push again?
+    probe: What is the smallest thing you can say has succeeded or failed?
+    figures: [delivery]
+  - id: flags-in-channels
+    idea: Let each channel read the user's flags and decide for itself.
+    whyWrong: The rule about a user's choices lives in many places and drifts apart, and the dispatching code cannot say why a delivery was not made.
+    counterexample: A user turns a channel off after the alert came in. Which part of your code knows that, and which one was asked?
+    probe: Where is the single place that says whether a channel is wanted?
+    figures: [send]
+  - id: forget-unsent-ids
+    idea: Remember only the alert ids that were sent.
+    whyWrong: An alert that found no channel on is forgotten and can come in again once a channel is on. The second send then delivers an alert the first one accepted.
+    counterexample: A user has every channel off, an alert arrives, the user turns email on, and the same alert id arrives again. What should happen?
+    probe: When exactly does an alert id count as used?
+    figures: [fanout]
+  - id: sleep-for-retry
+    idea: Wait ten minutes inside the code and then try again.
+    whyWrong: Time is a value the caller gives. A test cannot wait ten minutes, and the code blocks every other caller while it sleeps.
+    counterexample: A test sends an alert at minute 0 and expects a later attempt at minute 10 in the same run. How does your code get there?
+    probe: How would a test make ten minutes pass without waiting?
+    figures: [attempts]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single place in your code decides which channels an alert goes to?
+    when: Their classes are drawn but the choice of channels is mixed into send.
+  - level: 2
+    text: When an alert goes out on three channels and one of them fails, what is the smallest thing you can say has failed?
+    when: They treat the alert as one thing that is sent or not.
+  - level: 3
+    text: Try making one thing for each channel the user has on, so each can be tracked on its own.
+    when: They see the problem but not how to split it.
+  - level: 4
+    text: Where do you keep the question of whether you have seen this alert id before, and when does an id count as used?
+    when: A repeated send goes out again, or an alert with nothing on can come back.
+  - level: 5
+    text: Keep a user's choices in one object that answers questions about a channel, so nothing else reads the flags.
+    when: The same check is copied into more than one class.
+
+deepDives:
+  - question: Walk me through send for a user with email and text on. What has changed when it returns, and what has it returned?
+    goodAnswer: The alert id is remembered, one delivery is made for each channel the user has on, in the order email then text, and each goes to the outbox. The count is how many went out at once.
+    stage: send
+    push: Your user turns text on a moment after send returns. Does that alert reach them by text, and why?
+    figures: [fanout]
+  - question: Send the same alert id twice, and then send it to a different user. What happens each time, and why?
+    goodAnswer: Both return 0 and send nothing. The id is used across all users, from the moment the first send accepted it, even if no channel was on.
+    stage: send
+    push: The first send found every channel off. The user turns email on and the same id arrives again. What happens, and which line decides it?
+    figures: [classes:base]
+  - question: Two features send the same alert id at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both could find the id unused and both send. The check and the record must be one step, so one lock around the part that accepts an alert, and around whatever it reads, is enough.
+    stage: send
+    push: Your lock covers the whole step that accepts an alert. What does a slow provider do to the other features waiting to send?
+    figures: [send]
+  - question: How do you decide whether a time falls in a window that runs past midnight, and is the end minute quiet?
+    goodAnswer: Take the time modulo 1440. If the start is below the end it is quiet from the start up to but not including the end. If the start is above the end it is quiet at or after the start or before the end. The end minute is free, and equal minutes mean no quiet hours.
+    stage: quiet-hours
+    push: The start and the end are the same minute. What does your check say, and does that match what the requirement means?
+    figures: [window]
+  - question: The user's quiet hours change after a push was held. When are they read, and when were the channels chosen?
+    goodAnswer: The hold test runs again when flush is called, with the quiet hours in force then. The channels were chosen when the alert was sent, so a held push still goes out if the user turned push off since.
+    stage: quiet-hours
+    push: The user turns push off while the held push is waiting. Does it still go out, and where in your code is that decided?
+    figures: [send, delivery]
+  - question: A delivery fails, then falls due during quiet hours. What happens, and does it use an attempt?
+    goodAnswer: A held delivery uses no attempt and keeps waiting in its place. It goes out, or is tried, once the hold ends and its due time has come.
+    stage: retries
+    push: A push fails once, waits through a night of quiet hours, then works. How many attempts did it use, and which line keeps a held try from counting?
+    figures: [delivery, attempts]
+  - question: Email went out and push failed. What does the retry send, and how do you know the email is not sent again?
+    goodAnswer: Only the push delivery. Each channel has its own delivery with its own attempts, and the email delivery has already left the waiting list.
+    stage: retries
+    push: The push fails a third time. Where does its line end up, and what does a repeated send of the same id do after that?
+    figures: [attempts, delivery]
+  - question: What did adding a channel change in your code, and what did it leave alone?
+    goodAnswer: One more entry in the list of channels and one more call on the front class. The send path walks the list, users keep names so the new channel is off for everyone, and nothing else changed.
+    stage: new-channels
+    push: The new channel must also wait during quiet hours. Which object holds that fact, and which single method reads it?
+    figures: [classes:new-channels]
+
+followUps:
+  - question: Product wants chat as a fourth channel, and more may follow. What changes?
+    goodAnswer: One entry in the channel list, with a name and a flag saying whether quiet hours hold it. The send path walks the list and names no channel, and users store names, so the channel is off for everyone to start.
+    twist: new-channels
+    figures: [classes:new-channels]
+  - question: Security alerts must reach the user even during quiet hours. Where does that go?
+    goodAnswer: The alert gets a priority that its deliveries carry, and the one rule that decides whether a delivery waits reads it. Callers still say only what happened and to whom, plus how much it matters, and a second send keeps today's callers working.
+    twist: urgent
+    figures: [send]
+  - question: Users want one email a day that sums up their low-priority alerts. How would you add it?
+    goodAnswer: A bucket of alert ids for each user. Low-priority alerts go into the bucket instead of making a delivery, and the waiting walk turns a full bucket into one delivery. Each alert id is still used once, however many end up in one message.
+    twist: digest
+    figures: [delivery]
+  - question: No user should get more than five texts an hour. Where does that rule live?
+    goodAnswer: Next to quiet hours, as another reason a delivery waits, decided in the one place that decides it. It needs the times of the user's recent texts, and time is still an argument, so it can be tested.
+    twist: rate-limit
+    figures: [send]
+  - question: The service restarts between a failed attempt and its retry. How do you avoid losing the alert or sending it twice?
+    goodAnswer: Store the used alert ids and the waiting deliveries, and load them when it starts. A send that went out but was not recorded can repeat, so hand the provider a key made of the alert id and the channel name, and it ignores a resend.
+    twist: restart
+    figures: [attempts]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: The same alert id twice sends once, a failed channel is tried again without resending the others, and a window past midnight holds at its start and frees at its end. Each guards a rule that is easy to break silently.
+    figures: [window, attempts]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a delivery for each alert and channel, preferences that answer questions, and a list of channels. Keeps the alert as an id and the provider as a stand-in.
+    weak: A class for each channel that differs only by a name, or the alert tracked as one unit, or one class that does everything.
+  - dimension: extensibility
+    strong: A new channel is one entry in a list. The rule that holds a delivery is in one place, so a new reason to wait lands there, and they can say which classes stay untouched.
+    weak: Each new channel or rule edits send, and the checks are copied into each branch.
+  - dimension: correctness
+    strong: An id is used once accepted, a retry sends only what failed, a hold uses no attempt, the end minute of quiet hours is free, and the tests pass stage by stage.
+    weak: A refused send that uses an id, an email sent twice on a retry, a held delivery counted as an attempt, or a window that breaks past midnight.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, one place for each rule, and the answer for a bad request decided in one place.
+    weak: Long send with copied checks, channel names written in many places, and flags read from several classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that change the classes first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or talks about templates and providers nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stage's and twists' words: those unlock when the room shows them.
+neverReveal:
+  - idempotent
+  - Dispatcher
+  - flush
+  - pending
+  - digest
+  - urgent
+  - rate limit
+  - restart
+safeWords:
+  - {for: idempotent, say: harmless to repeat}
+  - {for: Dispatcher, say: the part that makes the deliveries}
+  - {for: flush, say: the later pass over waiting deliveries}
+  - {for: pending, say: how many are waiting}
+  - {for: digest, say: one message that sums up many}
+  - {for: urgent, say: an alert that must get through}
+  - {for: rate limit, say: a cap on how many go out}
+  - {for: restart, say: the service stopping and coming back}
+
+interviewerNotes: >-
+  The marks are in three places: whether an alert is split into one delivery for each channel, whether a user's choices are
+  answered by one object instead of flags read in many places, and whether an alert id is remembered from the moment it is
+  accepted. Most candidates start with a class for each channel and an alert that is sent or not; let them say it, then ask
+  what one channel failing does to the others. Save time for the twists: a new channel shows whether the send path names
+  channels, and the rule that holds a delivery shows whether the checks sit in one place. In an implementation round keep to
+  the stage that is open: do not hint at waiting, failures or new channels early, and when a stage's tests pass give the next
+  stage in a sentence or two. If their code passes but the hold test is copied into several classes, the twists are where they
+  find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what can go wrong for one user on one channel. An alert is a message to many, but delivery is always one alert
+    on one channel, and that is the thing that can wait, fail or be sent. So split the alert into those pieces as soon as it
+    arrives, and every later question, a retry, a hold, a repeat, is about one piece. Keep the user's choices in one object that
+    answers two questions, is this channel wanted and must it wait now, so nothing else reads a flag. Remember every alert id
+    from the moment it is accepted, and a repeated send is harmless.
+  prerequisites:
+    - Composition, one object holding another and asking it a question
+    - A set that answers whether a value is new in the same step that adds it
+    - Modulo on whole numbers, to turn a time into a minute of the day
+  analogies:
+    - A post room opens one envelope for each address on a letter, so a lost envelope is sent again and the others are not.
+    - A guest's card at the front desk says which doors they use and when not to knock. The desk reads the card and the doors know nothing about guests.
+  practiceVariants:
+    - change: A new channel such as chat is added while the framework runs.
+      teaches: A list the send path walks, and a flag on the channel instead of a class for each one.
+    - change: Some alerts must get through quiet hours.
+      teaches: Keeping a rule in one place, so a new input to the rule is one change.
+    - change: The service can stop between an attempt and its retry.
+      teaches: What must be stored, and a key that makes a resend harmless.
+  lesson:
+    - ask: A push comes in for ann during her quiet hours. Follow that one send through the classes.
+      goal: Says the part that makes the deliveries remembers the alert id before anything else, asks whether the channel is wanted and held, puts a held delivery on one waiting list without using an attempt, and leaves it out of the count.
+      figures: [send]
+    - ask: Open the user's settings. An alert arrives for a user with email and push on and text off. What does the framework need to know about that user, what goes out, and in what order?
+      goal: Keeps each user's channels and quiet hours in one object that answers whether a channel is wanted, so nothing else reads the flags, and walks the channel list in its fixed order making one delivery for each channel the user has on.
+      figures: [fanout]
+    - ask: Open the part that makes the deliveries. The same alert id comes in twice, the first time with every channel off. What should the second send do?
+      goal: Remembers an alert id the moment send accepts it, whatever went out, so a repeat sends nothing and returns 0.
+      figures: [fanout]
+    - ask: Email went out and push failed. What can happen to one alert on one channel for one user, and what does a retry send?
+      goal: Tracks each alert on each channel as its own delivery, so a retry sends only the push and the email never goes twice.
+      figures: [delivery]
+    - ask: Quiet hours can run past midnight, and a held delivery goes out later. What did that change touch, how does your code decide whether a time is quiet, and is the end minute quiet?
+      goal: Takes the time modulo a day, treats a start above the end as two stretches, keeps the end minute free, holds only the channels that interrupt, and says the later pass reads the quiet hours in force when it runs, but the channels were fixed when the alert was sent.
+      figures: [classes:quiet-hours, window]
+    - ask: A channel fails on every attempt. What did retries touch, and what happens call by call until the delivery is given up?
+      goal: Keeps the attempts and a due time on the delivery, retries ten minutes after a failure, gives up after the third and lists it in failed.
+      figures: [classes:retries, attempts]
+    - ask: Product wants chat as a fourth channel, and more may follow. What changes?
+      goal: Adds one entry to the channel list with a flag for quiet hours, off for every user, and says the send path and users stay as they are.
+      figures: [classes:new-channels]

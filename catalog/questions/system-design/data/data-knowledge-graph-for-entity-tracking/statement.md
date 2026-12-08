@@ -1,0 +1,3 @@
+Build a store that keeps track of real-world things such as people, companies, and products, along with the relationships between them, pulled from many upstream sources that describe the same things in different ways. Analysts and product teams query it to find everything known about one entity and how it connects to others.
+
+Sources disagree, arrive late, and sometimes contain duplicates, so correctness of merges and the ability to explain where each fact came from matter as much as query speed. Cover how records from different sources are matched to one entity, how the graph is updated as new data arrives, how you keep history so a wrong merge can be undone, and how queries stay fast as the graph grows.

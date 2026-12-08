@@ -1,0 +1,227 @@
+<section step="1">
+<p>Stories look like a small feature: post a picture, it goes away tomorrow. The difficulty is in three places. Nearly everything is a read, so a lookup for each friend every time the app opens would drown the stores. A story must stop playing at one exact moment, even from a copy kept near the viewer. And a few accounts have tens of millions of followers, so any number that scales with followers gets very large for them. We start by asking how big it is.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people use it, and how often do they post and watch?</p><p><b>Interviewer:</b> About {{dau}} a day. A fifth of them post, about two stories each. Each person watches about thirty stories a day and opens the tray of friends about eight times.</p></div>
+<div class="talk"><p><b>You:</b> How many friends, and how many have a story at once?</p><p><b>Interviewer:</b> About three hundred, and about a seventh of them have a live story at any moment. A few accounts have tens of millions of followers.</p></div>
+<div class="talk"><p><b>You:</b> When exactly does a story end?</p><p><b>Interviewer:</b> {{story_hours}} after it was posted. It must not play after that, even from a copy near the viewer. Freeing the space can happen a little later.</p></div>
+<div class="talk"><p><b>You:</b> Who sees the views?</p><p><b>Interviewer:</b> Only the owner, as a list and a count, while the story lives.</p></div>
+<div class="talk"><p><b>You:</b> How fresh must the tray be?</p><p><b>Interviewer:</b> A new story should show up within a minute or so. The owner should see their own at once.</p></div>
+<div class="talk"><p><b>You:</b> Photos and videos, and what about bad connections?</p><p><b>Interviewer:</b> Both, kept short. An upload must survive a bad connection.</p></div>
+
+<h3>What we will build</h3>
+<p>The feature must do five things:</p>
+<ul>
+<li>Post a photo or a short video as a story.</li>
+<li>Show a viewer a tray of the friends who have live stories, with the ones not yet watched first.</li>
+<li>Play a friend's stories in order.</li>
+<li>Remove each story at its own end time.</li>
+<li>Show the owner who viewed it.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> The tray opens in about two hundred milliseconds, and playback starts quickly.</li>
+<li><b>Never stale.</b> An ended story is never shown or played.</li>
+<li><b>Never lost.</b> Once a post is confirmed, it stays until its end.</li>
+<li><b>Eventually right.</b> Views may lag by a few seconds.</li>
+</ul>
+<p>We leave out making and editing media, filters, replies, close-friend lists, highlights and archives, ads, moderation, and the design of the friend graph itself, which we use as it is.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the peak rates to scale. Posting is {{peak_post_qps}} at peak, tray opens are {{peak_tray_qps}}, and watching is {{peak_view_qps}}. Reads outnumber writes by {{read_write_ratio}}, so this is a system for reading, with a smaller system for writing attached. The last bar is the odd one: one very large account posting gets {{hot_view_qps}} in its first minutes, from a single story. Most of the design is about those two facts, many reads and one hot story.</p>
+<figure data-figure="load"></figure>
+<p>Media is the other big number. Stories are removed, so the media store holds about a day's worth and not a growing archive, which is {{daily_media_bytes}} written and removed each day, or {{peak_upload_bps}} arriving at peak. The edge sends {{peak_egress}} at peak, and the media store itself only sees {{origin_egress}} of that, because the edge answers all but {{cdn_miss_pct}}. Rows are small by comparison: view rows come to {{view_bytes_day}} in a day.</p>
+
+<h3>The API</h3>
+<p>Five calls are enough. Media is fetched from the edge with a link the tray hands out, so it is not one of them.</p>
+<pre><code>POST /v1/stories
+  header:  Idempotency-Key
+  body:    media, sent in parts
+  returns: 201 with storyId and endsAt</code></pre>
+<p class="note">Sent with a key, so a retry after a bad connection does not make a second story.</p>
+<pre><code>GET /v1/tray
+  returns: friends with a live story, each with the newest story and a media link</code></pre>
+<pre><code>GET /v1/users/:id/stories
+  returns: that friend's live stories, oldest first, each with a media link</code></pre>
+<pre><code>GET {media link}
+  returns: the bytes, or 410 once the story has ended</code></pre>
+<pre><code>POST /v1/stories/:id/views
+  returns: 200 at once</code></pre>
+<pre><code>GET /v1/stories/:id/viewers
+  returns: viewers and their count, owner only</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows three tables. <code>stories</code> has one row per story and carries its end time. It is partitioned by <code>owner_id</code>, with <code>story_heads</code> on the same key, so a new story and its owner's head commit in one transaction. <code>story_heads</code> has one row per user with a live story, pointing at the newest, and it is the only thing the tray reads. <code>story_views</code> holds one row per viewer, spread over partitions by a bucket chosen from the viewer, so that no single story puts all its writes on one partition. The primary key there also refuses a viewer who is recorded twice.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. The app talks to a gateway for everything but media, and to a CDN for media. The story service takes uploads and records views. The tray service builds the row of friends, using a cache of finished trays, the friend graph and the story store. Views go onto a queue and a recorder writes them into the view store, so playing never waits for a write. An expiry sweeper frees the bytes of ended stories. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Posting a story</h3>
+<p>{{fig:post}} is the write path. Notice that the post is confirmed only after the bytes and the row are both stored, and that the end time is set by the database, not by the app. The story service passes upload parts through to the media store and keeps none of them itself. The story row stores the app's idempotency key under a unique constraint, so a retried post finds the same row and a second one is refused.</p>
+<figure data-figure="post"></figure>
+
+<h3>Opening the tray</h3>
+<p>{{fig:tray-open}} is the path that runs {{peak_tray_qps}} at peak. The framed part runs only on a cache miss. Notice how few stories it reads: only the friends with a live story, not every friend. The tray comes back newest first. The app keeps the ids of stories it has played and moves friends whose newest story it has already played to the end, so putting unwatched stories first needs no state on our side.</p>
+<figure data-figure="tray-open"></figure>
+
+<h3>Playing a story and recording the view</h3>
+<p>{{fig:play}} shows two separate things. The media comes from the edge with no server of ours in the path, unless the edge has no copy. The view goes a different way, to the story service, which puts an event on a queue and answers at once. The framed part runs only when the edge has no copy.</p>
+<figure data-figure="play"></figure>
+</section>
+
+<section step="4">
+<p>Three problems deserve more time. Building the tray from {{peak_tray_qps}}. Ending each story at its exact moment, wherever a copy sits. And recording views for a story that {{celebrity_followers}} could watch.</p>
+
+<h3>Building the tray fast</h3>
+<p>Every open must show the friends who have a story. A user has {{friends}} in the list, and only {{tray_entries}} of them have a live story at any moment. {{fig:tray-options}} puts three ways to build a tray side by side, by the load each puts on the stores at peak.</p>
+<figure data-figure="tray-options"></figure>
+
+<h4>Option 1: push each post into every follower's tray</h4>
+<p>When someone posts, write the story into each follower's stored tray, so opening is one read. It looks fast for the viewer. But at peak it is {{write_fanout_peak}} into trays, about as many as the newest-story reads that building at read time costs, so on average it saves nothing. A very large account is worse: pushing one post to {{celebrity_followers}} at {{tray_write_rate}} of spare capacity takes {{celeb_push_s}}, during which the followers' trays are half updated, and most of those writes go to people who will not open the app for hours.</p>
+
+<h4>Option 2: look up every friend on every open</h4>
+<p>Build the tray when it is opened, by asking the story store about each friend. Nothing is stored in advance and nothing is stale. But it is a lookup per friend on every open, which at peak is {{naive_head_reads}}. Almost all of those lookups find no story, since most friends have none.</p>
+
+<h4>Option 3: build on read, from live friends only, and cache the tray</h4>
+<p>Each tray server keeps in memory the ids of users who have a live story, which at {{active_posters}} takes {{active_set_bytes}} and fits on one machine. On a miss the builder takes the friend list and keeps only the friends in that set. It then reads the newest story of each of them. {{fig:tray-build}} shows the steps, and {{fig:one-open}} shows how little is read for a viewer with {{friends}}.</p>
+<figure data-figure="tray-build"></figure>
+<figure data-figure="one-open"></figure>
+<p>The finished tray is cached per viewer for a minute at most, and never past the earliest end time among its entries. A hit still drops any entry whose end has passed, so a cached tray never shows an ended story. We assume {{tray_miss_pct}} of opens miss, which is {{tray_builds_peak}} at peak. Each build reads {{tray_entries}}, so the story store sees {{head_reads_peak}} of newest-story reads. At half a node's {{head_node_reads}} plus a spare that is {{head_nodes}}. The builds take {{build_cpu}} of processor time each second, so the tray needs {{tray_servers}} at half load, with a spare. Kept for every user, the trays would take {{tray_cache_bytes}}. With a minute's lifetime only the trays opened in the last minute are held, a small part of that, spread over a cluster. The {{tray_miss_pct}} miss rate rests on people coming back to the tray within a minute, between stories. If it measures higher, the build fleet and the story store grow with it.</p>
+<figure id="tray-compare"><table class="compare">
+<thead><tr><th>Push into every tray</th><th>Look up every friend</th><th class="picked">Live friends only, cached tray<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Opening is one read</li></ul></td><td><ul><li>Always exact</li><li>No extra state</li></ul></td><td class="picked"><ul><li>Reads only friends who have something</li><li>A cache hit is one read</li><li>A large account costs no extra writes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>As many writes as the read side</li><li>A large account takes {{celeb_push_s}} to push</li></ul></td><td><ul><li>A lookup per friend at {{naive_head_reads}}</li></ul></td><td class="picked"><ul><li>A tray can be a minute behind</li><li>The in-memory set must be kept right</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to build a tray</figcaption></figure>
+<p>{{fig:tray-compare}} compares them. <b>We choose building on read from live friends, with a cached tray</b>, because a viewer's tray changes only when a friend posts or a story ends, ends are checked on every read, and a minute of staleness is within what the interviewer allowed. The owner's own app shows their new story at once. A very large account is no special case on the write side. On the read side its newest story is read about {{celeb_head_reads}} at peak, far below what one node answers, and its media comes from the edge.</p>
+<div class="talk"><p><b>Interviewer:</b> A friend posted a story, but I still can't see it. Why?</p><p><b>You:</b> Two reasons, both bounded. My cached tray may be up to a minute old. And the change that adds the friend to the in-memory set may not have reached my tray server yet, so the builder skips them until it does. Neither loses a story. The cached tray expires within a minute. Each tray server reads the store's change stream from its own saved position, so a change it missed while slow or restarting arrives late and is never dropped. We watch each server's lag behind the stream.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A tray server restarts with an empty set.</b> It copies the set from a peer, {{active_set_bytes}} of ids, takes the peer's stream position with it, and replays the changes since. It stays out of the gateway's pool until then, because a build from the whole friend list reads a head for each of {{friends}} rather than {{tray_entries}}.</li>
+<li><b>A user stays in the set after their story ended.</b> This is harmless: the builder reads the head and drops it because its end time has passed. When the sweeper removes a user's last story it deletes their head, and that change takes them out of every server's set, so the set holds only users with a live story.</li>
+<li><b>The cache cluster is lost.</b> Every open becomes a build, which is {{peak_tray_qps}}, against the {{tray_builds_peak}} we planned for. Keep replicas, and merge concurrent builds for one viewer so one open does one build. Even so, the fleets are sized for the planned misses, so after a total loss shed load and warm the cache before taking full traffic.</li>
+</ul>
+<p>{{fig:cold-tray}} shows the merge: two opens of one viewer's tray arrive while the cache is cold, and the tray server builds once and answers both.</p>
+<figure data-figure="cold-tray"></figure>
+
+<h3>Ending each story exactly</h3>
+<p>A story lives {{story_hours}}, which is {{story_window_s}}. It must stop at that moment in the row, in the tray, and on a copy of the media near the viewer. {{fig:lifecycle}} shows one story: it is posted, it lives, and after its end time no read answers, while its bytes are freed a little later.</p>
+<figure data-figure="lifecycle"></figure>
+
+<h4>Option 1: a delete job</h4>
+<p>Run a job that finds ended stories and deletes them. It is simple, but a job can be late, stopped or overloaded, and every minute it is late is a minute an ended story still plays. A nightly job leaves stories visible for hours.</p>
+
+<h4>Option 2: a lifetime on the storage</h4>
+<p>Give each stored object a time to live and let the store remove it. This is better, but removal in a store is lazy, and an edge copy has its own lifetime that the store knows nothing about. The story's end is still in several places.</p>
+
+<h4>Option 3: the end time in the row and in the link, checked on every read</h4>
+<p>The story row carries <code>expires_at</code>, set from the database's clock when it is written. Every read of the row refuses a story past that time. The media link in the tray is signed with the same end time, and the edge checks it on every request, even when it holds a copy. A sweeper then frees the bytes soon after. It finds ended stories through an index on <code>expires_at</code>, about {{post_qps}} on average since each story ends a day after it is posted. It deletes their media copies, then the row, and the owner's head if it was their last. If it lags, only space is held longer, never a story shown. {{fig:expiry-states}} shows the two stages, and {{fig:late-play}} follows a play that comes after the end.</p>
+<figure data-figure="expiry-states"></figure>
+<figure data-figure="late-play"></figure>
+<p>{{fig:sweep}} shows the same end from the store's side. A tray build a minute after the end still finds the row, and leaves the story out because its end time has passed. Later the sweeper finds it, removes its bytes, then the row and the owner's newest story, which takes the owner out of every tray server's list.</p>
+<figure data-figure="sweep"></figure>
+<figure id="expire-compare"><table class="compare">
+<thead><tr><th>A delete job only</th><th>A lifetime on the storage</th><th class="picked">End time in the row and the link<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Frees space</li></ul></td><td><ul><li>The store does the work</li></ul></td><td class="picked"><ul><li>A story stops at its second</li><li>The edge refuses too</li><li>No job needed for correctness</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A late job keeps stories playable</li><li>Edge copies are untouched</li></ul></td><td><ul><li>Removal is lazy</li><li>Edge copies keep their own lifetime</li></ul></td><td class="picked"><ul><li>Every read must compare the time</li><li>A sweeper still runs for space</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to end a story</figcaption></figure>
+<p>{{fig:expire-compare}} compares them. <b>We choose the end time in the row and the link</b>, because then nothing has to run for a story to end. The end time is set once, by the database's clock, never the app's. Each reader, the tray server or the edge, compares it with its own clock, so an edge whose clock drifts ends a story early or late by that drift. Those clocks are kept synchronised, with an alert when one drifts past a second.</p>
+<div class="talk"><p><b>Interviewer:</b> The edge cached a video a minute before the end. Someone asks for it a minute after. What happens?</p><p><b>You:</b> The edge checks the end time in the link before it serves, even from its own copy, and answers that it is gone. The edge's copy lifetime is also set no longer than the link's, so the copy is dropped soon after in any case.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A story playing at its end.</b> A video already being fetched finishes playing. The link only decides whether a new request is served.</li>
+<li><b>The sweeper lags.</b> Ended bytes use space longer. The row refuses reads and the link refuses the edge, so nothing ended can play.</li>
+<li><b>A crash between storing the bytes and writing the row.</b> The media has no row, and no link for it was ever issued. The sweeper also removes media older than a day that has no row.</li>
+<li><b>The edge lifetime is set longer than the link.</b> The link check still refuses, but keep the lifetime shorter so the copy is dropped on its own.</li>
+</ul>
+
+<h3>Views of a story that millions watch</h3>
+<p>Every play reports a view, and the owner wants the list. In general that is {{peak_view_qps}} of writes at peak, spread over many stories, which a partitioned store takes. The hard case is one story. A very large account posts, and in the first {{hot_window_s}}, {{hot_view_pct}} of its {{celebrity_followers}} watch, which is {{hot_view_qps}} of rows for one story. {{fig:hot-crowd}} lays out what that means against what a partition takes.</p>
+<figure data-figure="hot-crowd"></figure>
+<p>A partition plans for {{partition_writes}} at {{target_util}}, so the list of one such story needs {{hot_buckets}} partitions to share it. {{fig:view-path}} shows where the write happens: not in the play request, but behind a queue.</p>
+<figure data-figure="view-path"></figure>
+
+<h4>Option 1: write a row in the play request</h4>
+<p>The story service writes the row itself before answering. It is simple and exact, but the play now waits on a store at {{peak_view_qps}}, and a slow view store slows every play.</p>
+
+<h4>Option 2: one counter for each story</h4>
+<p>Keep one row per story and add one on each view. It gives a count but no list of viewers, and it puts every view of the hot story on one row.</p>
+
+<h4>Option 3: events on a queue, rows in buckets</h4>
+<p>The story service drops an event on the queue and answers. A recorder reads the queue and writes one row per viewer, with the bucket taken from a hash of the viewer id, as {{fig:viewer-buckets}} shows. The key is the story, the bucket and the viewer, so a viewer is recorded once.</p>
+<figure data-figure="viewer-buckets"></figure>
+<p>Queues deliver at least once, so the same event can arrive twice. {{fig:dedupe}} shows that the second one is refused by the key and changes nothing. The queue is keyed by the story and the bucket, not the story alone, so the hot story's {{hot_view_qps}} spread over {{hot_buckets}} queue partitions and recorders. The owner reads every bucket and merges the lists. For the count, the recorder writes a second's views of one bucket in one transaction on that bucket's partition: it inserts only rows that are absent and adds the number inserted to the bucket's count row. A repeat or a replay after a crash never counts twice, and the count is the sum of the buckets' count rows.</p>
+<figure data-figure="dedupe"></figure>
+<figure id="view-compare"><table class="compare">
+<thead><tr><th>A row in the play request</th><th>One counter per story</th><th class="picked">Events, then rows in buckets<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Exact at once</li></ul></td><td><ul><li>One write per view</li><li>A small row</li></ul></td><td class="picked"><ul><li>Playing never waits</li><li>The hot story is spread</li><li>A repeat is refused</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A slow store slows playing</li><li>A hot story hits one partition</li></ul></td><td><ul><li>No list of viewers</li><li>All views on one row</li></ul></td><td class="picked"><ul><li>Counts lag by seconds</li><li>Owners merge several reads</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to record views</figcaption></figure>
+<p>{{fig:view-compare}} compares them. <b>We choose events and rows in buckets</b>, because a view that arrives a few seconds late costs nothing, while a play that waits costs the viewer. How many buckets a story gets is set when it is posted, from the owner's follower count: most stories need one, and the largest accounts get {{hot_buckets}}.</p>
+<div class="talk"><p><b>Interviewer:</b> What if the view store is down for a while?</p><p><b>You:</b> Plays carry on, since they only drop an event. The queue keeps the events and the recorder catches up when the store returns. The limit is the queue's retention: if the store is down longer than events are kept, those views are lost, so retention is set well above any outage we plan for, and we watch the queue's lag. Catching up has its own limit. Each minute down leaves a minute of events at up to {{peak_view_qps}}, and recorders drain them only with the headroom left at {{target_util}}, so at peak a backlog takes about as long to drain as it took to build. Plays never wait on any of it.</p></div>
+<p>{{fig:view-outage}} follows two views through such an outage: the plays are answered, the views wait on the queue, and the recorder writes them once the store is back.</p>
+<figure data-figure="view-outage"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Too few buckets.</b> A very large account's story still heats one partition. Set the count from followers, and watch writes on each partition.</li>
+<li><b>The queue lags.</b> The owner sees counts a few seconds or more behind. Nothing is lost while events are still kept.</li>
+<li><b>A view report that fails.</b> The app's call can fail after the play started. The app keeps the report and retries it, and the key of story and viewer makes a retry safe. A view is lost only if the app is closed before any retry succeeds, which we accept and say so.</li>
+<li><b>After the end.</b> The list is only read while the story lives. Each view row is written with a time to live a little past the story's end, so the store drops it while compacting. A delete job would have to remove as many rows as are written, {{view_qps}} on average.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The tray cache, when it goes cold after a restart</td><td>Hit rate falls, and newest-story reads leave the planned {{head_reads_peak}}</td><td>Warm it before taking traffic, merge builds for one viewer, cap reads</td></tr>
+<tr><td>The in-memory set of live users, on a restarted tray server</td><td>Trays built slowly, or missing friends</td><td>Copy it from a peer and replay the stream before serving, and restart servers one at a time</td></tr>
+<tr><td>One partition of the view store, under a very large account</td><td>One partition's writes far above the others, queue lag rising</td><td>Give the story more buckets, and add recorders</td></tr>
+<tr><td>Uploads at peak, through the story service</td><td>Upload bytes near {{peak_upload_bps}}, slow parts, retries</td><td>Add servers, and later let the app write parts straight to the media store</td></tr>
+<tr><td>The expiry sweeper</td><td>Age of the oldest ended story whose bytes remain</td><td>Add workers; reads stay correct meanwhile</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Building on read over pushing.</b> A tray can be a minute behind, and in return a large account costs no extra writes.</li>
+<li><b>The end time checked on every read.</b> Every read compares a time, and in return no copy anywhere can play an ended story.</li>
+<li><b>Views through a queue.</b> Counts lag by seconds, and in return playing never waits on the view store.</li>
+<li><b>Buckets for a hot story.</b> The owner merges several reads, and in return no partition takes the whole crowd.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Tray latency at the median and the tail, and the cache hit rate.</li>
+<li>Newest-story reads per second against the plan, and reads per story store node.</li>
+<li>The age of the oldest ended story whose bytes remain.</li>
+<li>View queue lag, and the writes of the busiest view partition.</li>
+<li>Edge answers that say a story is gone, which should match ends and not errors.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Let the app upload parts straight to the media store with a short-lived upload link.</li>
+<li>Replies to a story, which need a new table and a quiet path to the owner.</li>
+<li>Highlights that outlive the end time, kept as copies with their own rows.</li>
+<li>Several regions, with the story store and the tray cache close to viewers.</li>
+</ul>
+</section>

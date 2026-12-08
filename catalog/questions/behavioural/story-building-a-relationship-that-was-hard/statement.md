@@ -1,0 +1,1 @@
+Tell me about a time it was hard to build a working relationship with someone important to your work, such as a stakeholder or a colleague who was hard to get along with. What did you do to turn it around?

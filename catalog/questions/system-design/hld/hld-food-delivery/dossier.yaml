@@ -1,0 +1,236 @@
+schema: 1
+scale:
+  - "About {{orders_per_day}} in the city, with {{dinner_share}} of them in a dinner window of {{dinner_window_s}}. That is {{rate_avg}} on average and {{burst_rps}} in the busiest minutes."
+  - "An order is open for {{delivery_s}}, so about {{active_orders}} are open at the average."
+  - "{{couriers_online}} are online and each sends a location every {{ping_s}}, which is {{ping_rate}}. The index of them is {{index_bytes}}, so it fits one node."
+  - "A courier is busy {{courier_task_s}} for one order. Sent so they arrive as food is ready, {{busy_jit}} are busy, which is {{util_jit}}. Sent at placing, {{busy_early}} are busy, which is {{util_early}}."
+  - "To stay at {{target_util}} busy the city needs {{couriers_needed}}."
+  - "A busy matching window of {{match_window_s}} holds {{batch_orders}}, about {{zone_orders}} in each zone, and {{border_orders}} sit near a zone edge. Open offers hold {{offers_locked}} at most."
+  - "Checking arrival times on every update would need {{ping_routes}} against {{routing_qps}} at most. Matching plus refreshes needs {{routing_load}} against {{routing_usable}} planned."
+  - "Tracking checks reach {{track_reads}}, answered from the ETA service's memory and never from routing."
+  - "Orders never delivered come to {{undelivered_day}}. Capture calls that get no answer come to {{unknown_day}}. Order events are {{events_year_bytes}} a year."
+clarifications:
+  - question: How many orders are there, and when do they come?
+    answer: "About {{orders_per_day}} in one big city. {{dinner_share}} of them fall in a dinner window of {{dinner_window_s}}, and the busiest minutes run at {{burst_factor}} the window average."
+  - question: How many couriers are there, and how do we hear from them?
+    answer: "About {{couriers_online}} online at the peak, each sending a location every {{ping_s}}."
+  - question: Who decides when a courier sets off for the restaurant?
+    answer: "We do. A kitchen takes about {{prep_s}} and a courier needs about {{pickup_travel_s}} to reach it. When to send one is yours to decide."
+  - question: How do we take money?
+    answer: A card provider can set money aside, take it later, release it, and accept a key that makes a retried call safe. Card details never reach us.
+  - question: What does the customer see while waiting?
+    answer: An arrival time that stays current, and a dot on a map.
+  - question: What goes wrong in real life?
+    answer: "A courier can drop out after accepting, for about {{reassign_pct}} of orders. An order can fail to arrive, and a refund can be partial."
+  - question: Can one courier carry several orders?
+    answer: No. One order at a time. Carrying several is left out.
+  - question: Two orders and two couriers are close by. How should the couriers be chosen?
+    answer: Choose what you think best and say why.
+    figures: [greedy:case]
+  - question: What if the card provider does not answer a call?
+    answer: That does happen. You decide what the customer and the restaurant see, but nobody may be charged twice.
+    figures: [unknown:call]
+  - question: What is left out?
+    answer: Restaurant search and ranking, menus and prices, courier pay rules, several orders for one courier, ratings, and other cities.
+approaches:
+  - id: nearest-at-once
+    name: The nearest courier, as each order arrives
+    idea: Each order goes to the nearest free courier the moment it is placed, and the card is charged at once.
+    keyInsight: It works for one order. In a rush it gives later orders what is left, keeps couriers waiting for kitchens, and says nothing about two orders choosing one courier.
+    commonMistakes:
+      - Matching each order to the nearest free courier as it arrives
+      - Sending a courier when the order is placed
+  - id: split-and-index
+    name: A courier index, a matcher for each zone, and money set aside
+    idea: Couriers are kept in an index by place, a matcher for each zone picks couriers, and the card is authorized at placing and captured later.
+    keyInsight: Right parts, but the timing and the contention are still open. Matching starts too early, and two zones can still choose one courier.
+    commonMistakes:
+      - Offering one courier to two orders with the check and the mark as two steps
+  - id: delayed-windows-offers
+    name: Start late, decide a window together, offer in one step, record each step of the money
+    idea: Matching starts so the courier arrives as the food is ready, a window of due orders is decided together, an offer is one conditional step with an end time from the database clock, arrival times advance along the route and are routed again on a trigger, and money is set aside, captured after delivery and recorded in an append-only record with a key for each step.
+    keyInsight: Each part answers one problem. Late starts use fewer couriers, a window gives a better total, the single step keeps a courier from two orders, progress keeps routing in its limit, and asking by key keeps money exact.
+    strong: true
+    commonMistakes:
+      - Recomputing every arrival time on each location update
+      - Taking the card in full at placing, then refunding undelivered orders
+wrongApproaches:
+  - id: greedy-nearest
+    idea: Give each order the nearest free courier as it arrives.
+    whyWrong: The first order takes what suits it and later orders are left with farther couriers, so the total travel is worse than deciding together.
+    counterexample: Two orders and two couriers where the nearest choice for the first order leaves the second a long trip.
+    probe: Two orders are placed a moment apart and two couriers are free. How do you know the total travel is as small as it can be?
+    figures: [greedy]
+  - id: send-at-placing
+    idea: Send a courier the moment an order is placed so they arrive early.
+    whyWrong: A kitchen takes far longer than the trip, so the courier waits at the restaurant and is not free for other orders.
+    counterexample: A courier reaches a kitchen several minutes before the food is ready, while other orders have nobody.
+    probe: The kitchen needs a quarter of an hour and the courier five minutes. Where is the courier for the other ten?
+    figures: [couriers:early]
+  - id: check-then-mark
+    idea: Check a courier is free in one call and mark them offered in another.
+    whyWrong: Two matchers can both see the courier free before either marks them, and both offer them an order.
+    counterexample: Two zone matchers choose the same courier near the border at the same moment.
+    probe: Two matchers pick the same courier at the same moment. What decides which one wins?
+    figures: [border]
+  - id: route-each-ping
+    idea: Ask for a new route on every location update.
+    whyWrong: Every order on the move asks for a route every few seconds, which is several times what the routing service can give.
+    counterexample: The dinner rush starts and routing slows for every order in the city.
+    probe: How many route requests a second is that, and how many can the routing service take?
+    figures: [routes]
+  - id: charge-at-placing
+    idea: Charge the card in full when the order is placed, and refund if it fails.
+    whyWrong: Every undelivered order becomes a charge and a refund, and a customer is charged for food that never arrives.
+    counterexample: A courier cannot be found and the order is cancelled after the card was charged.
+    probe: An order is cancelled before any food leaves the kitchen. What has the customer already paid?
+    figures: [money]
+  - id: blind-retry
+    idea: When a payment call times out, send it again.
+    whyWrong: The first call may have worked, so the second takes the money twice.
+    counterexample: A capture call times out after the provider has already taken the money.
+    probe: The call timed out. How do you know whether the money moved?
+    figures: [unknown]
+hints:
+  - level: 1
+    text: Which number in your estimates says how many couriers the design really needs?
+    when: They are drawing boxes without using the courier count.
+  - level: 2
+    text: The kitchen takes a quarter of an hour and the courier five minutes. When should the courier set off?
+    when: They send a courier at once.
+  - level: 3
+    text: Two orders are due at the same moment. What do you lose by looking at them one at a time?
+    when: They match each order alone.
+  - level: 4
+    text: Two parts of your system want the same courier. Where does one of them find out it lost?
+    when: They offer a courier without a single place that decides.
+  - level: 5
+    text: A payment call times out. What do you know about the money, and how could you find out?
+    when: They retry without knowing what happened.
+deepDives:
+  - question: How do you match orders to couriers during the dinner rush, and what stops two matchers offering the same courier?
+    goodAnswer: Works out that sending at placing keeps {{busy_early}} busy, {{util_early}}, against {{busy_jit}}, {{util_jit}}, when couriers arrive as the food is ready. Starts matching about {{dispatch_delay_s}} after the kitchen accepts. Gathers the due orders for {{match_window_s}}, times the nearest {{route_candidates}} for each, and solves one assignment for the window so the total travel is smallest. Says the zones are for isolation and growth, since a zone has only about {{zone_orders}} in a busy window, and that {{border_orders}} sit near an edge. Makes an offer one conditional update on the courier row, free to offered with an end time from the database clock, so only one matcher wins. The accept works only while the offer is live. Names the limits, which are offers holding up to {{offers_locked}}, a spare matcher re-reading due orders, an index that refills in about {{ping_s}}, and a late kitchen leaving the courier waiting.
+    push: The courier accepts an offer one second after its end time, just as the order was offered to the next courier. Who has the order, and what does the first courier's app show?
+    figures: [couriers, window, greedy, border]
+  - question: How do you keep arrival times current without asking the routing service for more than it can give?
+    goodAnswer: Works out that routing on every update asks for {{ping_routes}} against {{routing_qps}}. Routes once for each leg and advances the courier along it by progress, routing again every {{eta_refresh_s}}, when the courier leaves the route, or when the restaurant reports a delay. Matching plus refreshes comes to {{routing_load}}, within the {{routing_usable}} planned. Answers the {{track_reads}} tracking checks from the arrival time held in memory, since each order has one watcher and a shared cache would rarely be hit twice. Names the limits, which are a rush that passes the plan so the refresh lengthens, routing down so speed falls back to a straight line and is marked rough, with the moving orders routed again on its return spread over one refresh interval rather than all at once, and a wrong prep time that moves the estimate.
+    push: The routing service is down for ten minutes in the middle of the rush. What does a customer watching an order see, and what happens when routing comes back?
+    figures: [routes, eta-rule, late-kitchen]
+  - question: How do you make sure a customer is never charged for food that did not arrive and a repeated call never charges twice?
+    goodAnswer: Rejects charging at placing, which means a refund for each of the {{undelivered_day}} left undelivered, and charging with nothing set aside. Sets money aside at placing, with the order id as the key, and captures only after the delivered event. The authorization stays valid for {{auth_days}}, {{auth_cover}} the order's life. Records every movement in an append-only double-entry record with a unique key on order, step and account, so a partial refund is new rows. For a capture that gets no answer, which happens {{unknown_day}}, asks the provider by key and never repeats it blind. Writes the order, its event and an outbox row in one transaction so a crash between steps loses nothing, and checks each late or reordered event against the order's state with a conditional update.
+    push: The order service crashed just after it wrote the delivered event, before it called the payment service. When the call finally goes out, it times out with no reply. What state is the money in, and what moves it forward?
+    figures: [money, unknown, entries, schema:money]
+followUps:
+  - question: What breaks first as the city grows?
+    goodAnswer: The routing service in a bigger rush, one zone's matcher, the courier index after a restart, too few couriers, and the card provider when answers go missing. For each says how they would see it and what they would do.
+  - question: What changes if one courier may carry two orders?
+    goodAnswer: The assignment now chooses pairs of orders and routes for each courier, so matching grows and a courier stays busy longer. The same single-step offer still protects the courier.
+  - question: A restaurant cancels after a courier has accepted. What happens?
+    goodAnswer: The order moves to failed by a conditional update on its state, the courier is freed and paid for the trip by the pay rules, the authorization is released, and nothing is captured.
+  - question: How would you serve several cities?
+    goodAnswer: Each city has its own zones, matchers, index and order store. Payments and the record of money can be shared by city or kept apart, and no courier ever belongs to two cities.
+rubric:
+  - dimension: requirements
+    strong: Asks about orders and their peak, the couriers, who decides when a courier is sent, what the card provider offers, what goes wrong, and says what is left out.
+    weak: Draws a map and a database without asking about the rush or the timing of couriers.
+  - dimension: estimation
+    strong: Works out the rate, the busy couriers with the two ways of sending, the routing load against its limit, and the routes for a refresh, and uses each to decide something.
+    weak: Works out only daily totals, or never connects the numbers to a choice.
+  - dimension: architecture
+    strong: A gateway, an order service that keeps nothing, an order store, a courier index, a matcher for each zone, an ETA service with routing, and a payment service with a record of money. Walks an order through every part.
+    weak: One service and one database, or boxes named from memory with no reason.
+  - dimension: deepDive
+    strong: Starts matching late, decides a window together, makes an offer one conditional step, advances estimates by progress, sets money aside and captures after delivery, and asks about a call by key. Says what each does when it fails.
+    weak: Says nearest courier and retry, and stays at the surface when pushed on timing or a lost reply.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as orders waiting for a window or estimates that are rougher between refreshes. Names what breaks first and what they would watch.
+    weak: Presents each choice as simply right and cannot say what it costs.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - batched matching
+  - time window
+  - just-in-time dispatch
+  - lease
+  - compare-and-set
+  - idempotency key
+  - ledger
+  - outbox
+  - grid cell
+  - double entry
+safeWords:
+  - for: batched matching
+    say: deciding for many orders together
+  - for: time window
+    say: a short stretch of time
+  - for: just-in-time dispatch
+    say: sending a courier so they arrive as the food is ready
+  - for: lease
+    say: how long an offer stays open
+  - for: compare-and-set
+    say: where the check and the change happen
+  - for: idempotency key
+    say: something that makes a repeated call count once
+  - for: ledger
+    say: the record of money movements
+  - for: outbox
+    say: making sure a follow-up step is not lost
+  - for: grid cell
+    say: how couriers are found by place
+  - for: double entry
+    say: each movement has two sides that add to zero
+interviewerNotes: >-
+  Most candidates find the nearest courier and charge the card. The round is about four moments. When the courier is sent, and what that does to how many couriers are busy. How a rush of orders is decided, and what stops two parts offering one courier. How an arrival time stays fresh without asking routing for more than it gives. And what happens to money when a call gets no answer. Ask for numbers before the design. Let them lead, and push once they have a sketch. Save a few minutes for what breaks first. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A courier is one person, and an order is a promise, so every part of the design is about a moment when two things could both happen. Send a courier when the food is nearly ready and fewer couriers are needed. Decide the whole rush together and the total trip is smaller. Make an offer one step in one place and two matchers cannot both win. Move an estimate along its route and ask for a new route only when something changes. And take money only after the food arrives, with every step recorded, so a call that gets no answer can be asked about, never sent again blind.
+  prerequisites:
+    - What a load balancer and a gateway do
+    - What a transaction and a conditional update are
+    - That a call can time out and be sent again
+    - That a card can be approved first and taken later
+  analogies:
+    - A taxi rank where cars are called when the passenger is almost at the door, not when they start to dress.
+    - A shop till where each sale is written as two sides that add to zero, and a page is never rubbed out.
+  lesson:
+    - ask: One customer places an order. What does each part do with it, and when is it confirmed?
+      goal: Follows the order from the customer's app through the gateway to the order service, which keeps nothing itself and writes to the order store, the one place that holds the truth, and says the kitchen's accept is what confirms it.
+      figures: [diagram:start]
+    - ask: What does the order store keep for each order, and how does its history stay right?
+      goal: Says each order is one row changed only by conditional updates, with an event for every change written in the same transaction, and a key made on the phone so a retried order is the same order.
+      figures: [diagram:data]
+    - ask: How many orders a second does dinner bring, and how many couriers does that keep busy?
+      goal: Works out the rate and the busy couriers, says whether the city has enough at the planned busy share, and keeps where couriers are in memory, fed by their location updates.
+      figures: [diagram:couriers, couriers:now]
+    - ask: A kitchen takes a quarter of an hour and a courier needs five minutes. When should the courier set off, and what does it cost to send at placing?
+      goal: Works out that sending at placing keeps far more couriers busy, and starts matching at a time stored with the order, so the courier arrives as the food is ready.
+      figures: [diagram:match, couriers:early, window:wait]
+    - ask: Many orders are due at once. Is the nearest courier for each order the best way?
+      goal: Sees that deciding orders one at a time costs total travel, and decides the due orders together in short rounds with a few timed candidates each, inside what routing can take.
+      figures: [diagram:match, greedy, window:gather, window:solve]
+    - ask: Two zone matchers want the same courier at the same moment. Who gets them, and what if a matcher stops?
+      goal: Makes the offer one step in the store that changes only a free courier, with an end time from the database clock, so only one matcher wins; a spare that takes over a zone reads the store and a repeat offer changes nothing.
+      figures: [diagram:offer, border, schema:couriers, failover]
+    - ask: A customer watches the arrival time. When should it be worked out again?
+      goal: Works out that routing on every update is far over what routing gives, and moves along the route with a new route on a refresh, a wrong path or a late kitchen; when routing is down it shows a rough time and later routes the oldest first, spread out.
+      figures: [diagram:eta, routes, eta-rule, late-kitchen, routing-down]
+    - ask: When should the card be charged, and what happens if the order never arrives?
+      goal: Sets money aside at placing, takes it only after delivery, releases it when the order fails so nothing ever moved, and writes refunds as new rows in a record that is only added to.
+      figures: [diagram:pay, money, release, schema:money]
+    - ask: A call to take the money times out with no reply. What now?
+      goal: Asks the provider about the order by its key before anything else, never repeats the call blind, and checks late events against the order's state, so a step that arrives late changes nothing.
+      figures: [diagram:pay, unknown, entries, schema:orders, schema:events]
+    - ask: Walk one order from placing to the money taken, through every part.
+      goal: Walks placing, matching, the offer and the delivery hop by hop, including a declined offer and a capture with no reply.
+      figures: [diagram:start, place, match, offer, deliver]
+    - ask: What breaks first as the city grows, and what would you watch?
+      goal: Names the routing service, a zone's matcher, the courier index and the card provider, with a signal and an action for each, including why matchers pause while a restarted index fills again.
+      figures: [diagram:couriers, index-restart]
+  practiceVariants:
+    - change: One courier may carry two orders from nearby kitchens.
+      teaches: How the assignment chooses pairs and routes, and why the single-step offer still protects the courier.
+    - change: Restaurants and couriers are in several cities.
+      teaches: Which parts can be kept apart for each city and which are shared.
+    - change: Orders can be scheduled for later.
+      teaches: How the start time of matching moves with the chosen delivery time, and how money is set aside for longer.

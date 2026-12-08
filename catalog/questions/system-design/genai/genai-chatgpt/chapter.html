@@ -1,0 +1,279 @@
+<section step="1">
+<p>A chat assistant looks like a text box in front of a model, and a weak answer stops there. Three things make it hard. First, the model is slow and dear. It writes one token at a time, and every token it reads is paid for, so a conversation that runs for hundreds of turns gets slower and costlier on every turn unless someone decides what the model reads. Second, the servers that run the model are the scarce resource, and at the evening peak free and paid users want them at once. Third, a reply takes seconds to write, so it streams, and a stream can be cut by a stop button, a train going into a tunnel or a server that dies. So we start by asking how big each of those is, and what the model is for.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people, and how many messages?</p><p><b>Interviewer:</b> About {{dau}} on an average day, each sending about {{msgs_per_user}}. The evening peak is {{peak_factor}} times the average.</p></div>
+<div class="talk"><p><b>You:</b> How long do conversations get?</p><p><b>Interviewer:</b> Most are short. Some run to {{long_chat_turns}} and are picked up again weeks later. The model's context window is {{context_window}}.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a reply start, and how long is it?</p><p><b>Interviewer:</b> The first words within about a second for paid users, even at the peak. Free users may wait a little longer when we are busy. A typical reply is about {{reply_tokens}}.</p></div>
+<div class="talk"><p><b>You:</b> Do we run the model ourselves, or call someone else's?</p><p><b>Interviewer:</b> Ourselves: our own large model on our own GPU replicas, at {{replica_hour_price}}, and a small model beside it.</p></div>
+<div class="talk"><p><b>You:</b> How are free and paid users limited?</p><p><b>Interviewer:</b> Each gets a daily allowance, larger for paid, counted in what the model actually processed. At the peak, paid traffic comes first.</p></div>
+<div class="talk"><p><b>You:</b> Who may see a conversation?</p><p><b>Interviewer:</b> Only its owner. Nothing is shared between users, in any form.</p></div>
+<div class="talk"><p><b>You:</b> How does a new model version reach people?</p><p><b>Interviewer:</b> Only once it has been shown to be better, and never to everyone at once.</p></div>
+
+<h3>What we will build</h3>
+<p>From those answers, the assistant must let a person:</p>
+<ul>
+<li>Send a message and watch the reply stream in.</li>
+<li>Open any of their conversations, however old, and carry on.</li>
+<li>Stop a reply halfway.</li>
+<li>Lose the connection, come back, and get the rest of the reply.</li>
+<li>See how much of their allowance is left.</li>
+</ul>
+<p>And it keeps these promises, each one a number or a rule we can be held to:</p>
+<ul>
+<li><b>A fast start.</b> The first words appear within about a second for paid users at the peak, and a typical reply finishes in {{gen_seconds}}.</li>
+<li><b>A bounded cost per message.</b> Every request stays under a fixed budget of input however long the chat, so a message costs about {{cost_per_msg}} on average, and that does not grow because a chat is old.</li>
+<li><b>Never complete by accident.</b> A reply is stored as complete only when the model ended it. A stopped or cut reply says so, for good.</li>
+<li><b>No leaks.</b> No one's conversation reaches anyone else, through a page, a cache, a stream or a log.</li>
+<li><b>Fair at the peak.</b> Capacity is shared in tokens processed, not in requests, and paid users keep their fast start.</li>
+<li><b>Proven changes.</b> No new model version and no change to the instructions reaches everyone until it has beaten the current one by more than the margin of error, {{golden_margin}}, on a fixed set of prompts, and then held up on a small share of real users.</li>
+</ul>
+<p>It is worth saying what the model must not decide. It writes replies and summaries. Who owns a chat, how much allowance is left and whether a reply finished all come from our own records. If someone asks the assistant how much they have left today, the page shows the number our quota service holds; the model is never the source of it.</p>
+<p>We leave out search over the web or over documents, tools the model can call, memory that carries between conversations, images and voice, billing, and the inner design of the safety classifiers, which appear here as one box.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the interviewer's numbers and a few of our own. The ones about the model, its size, its speeds and its memory, are this design's assumptions to measure on our own hardware, not facts about any product.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The day brings {{msgs_per_day}}, and the evening peak {{peak_msg_rate}}. On their own those say little, because a message is not a unit of work for a model. Tokens are, and they come in two kinds that cost very differently. Reading the prompt, called prefill, runs all of its tokens through the model together, and one replica gets through about {{prefill_speed}}. Writing the reply, called decode, makes one token at a time for each sequence, about {{decode_speed}}, so a typical reply of {{reply_tokens}} takes {{gen_seconds}} to finish. Nobody should stare at an empty page for that long, which is why replies stream.</p>
+<p>{{fig:tokens}} breaks one average request into its parts. Notice that the input is about ten times the reply, and that most of the input is not the new message at all. It is the instructions that open every request and the history the model needs to follow the chat. The last band is what is actually new to the replica: the end of the prompt, once the front it has already read is reused, which the first deep dive explains.</p>
+<figure data-figure="tokens"></figure>
+<p>Input dominates by count, but not by cost per token. A replica decodes {{seqs_per_replica}} together, and even so it writes far fewer tokens a second than it reads: at our numbers one output token takes {{output_weight}} the replica time of one fresh input token. Per message, decoding takes {{decode_replica_s}} and prefill {{prefill_replica_s}}, so the two matter about equally. The fleet this needs is worked out in the second deep dive: {{fleet_replicas}}, costing {{fleet_cost_day}}, or {{cost_per_msg}}.</p>
+<p>Storage, by contrast, is not the hard part. Messages add {{stored_per_day}} of text a day, and the buffer that holds every live reply at the peak only {{stream_buffer}}, small enough to keep in memory.</p>
+
+<h3>The API</h3>
+<p>Six calls do the work. The first is the one that matters, and it answers with a stream.</p>
+<pre><code>POST /conversations/:id/messages
+  body:    clientId (made by the app), text
+  returns: the reply's messageId, then a stream of events,
+           each with an id that only grows:
+           delta (some text), done, stopped or failed</code></pre>
+<p class="note">The clientId makes a retried send one message: a second try finds the same reply instead of starting another.</p>
+<pre><code>GET /messages/:id/events?after=:eventId
+  returns: every event after that id, then the live ones</code></pre>
+<p class="note">How a dropped connection gets the rest of a reply. Only the reply's owner may ask.</p>
+<pre><code>POST /messages/:id/stop
+  returns: the reply as stopped, with its text so far</code></pre>
+<pre><code>GET /conversations/:id
+  returns: its messages in order, each reply with its state</code></pre>
+<pre><code>POST /messages/:id/feedback
+  body:    up or down, and an optional note</code></pre>
+<pre><code>GET /me/allowance
+  returns: tokens left today, and when the allowance refills</code></pre>
+<p class="note">Every reply carries its own message id, which is what stop, resume and feedback all point at.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the chat service keeps. <code>conversations</code> is one row per chat, read only by its owner. <code>messages</code> holds every message in order. A reply's row is written before its first token, with a state that says whether it is still streaming, complete, stopped or failed, and once it ends, the tokens it processed and the version that wrote it. <code>client_id</code> is unique, so a send retried after a timeout finds its row instead of making a second one. <code>summaries</code> holds what stands in for a long chat's older turns, versioned, so a request always reads one whole summary and never half of a new one. <code>usage_records</code> adds up what each person processed each day, for their own history and for ours; the allowance itself is a counter in the quota service. Everything of one user sits together, partitioned by user id, because every read starts from an owner and checks it.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the app. Every request comes through a gateway, which signs the person in, reads their tier from the sign-in token, checks they have allowance left, and holds the streaming connection. The chat service does the work of a turn and keeps nothing itself: it saves the message, reads the history, builds the prompt under a budget, asks the scheduler to generate, writes each batch of the reply as an event into the stream buffer, and stores the reply's state. The scheduler is the only way to the models. It queues work by tier, sends a conversation to the replica that served its last turn, and moves free users' overflow to the small model. A summarizer folds old turns into a short summary off the request path, using the small model. The checks look at what goes in and what comes out. Every request leaves a record in the usage log, which feeds the evaluation service, the gate every new version passes. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>One choice comes before the flows: serving the model ourselves rather than calling a hosted model API. The interviewer settled it, and the design leans on what it gives us: control of which version runs where, of how replicas keep what they have read, and of how a busy fleet is shared between tiers. The price is running GPUs ourselves, which the second deep dive sizes.</p>
+
+<h3>Sending a message</h3>
+<p>{{fig:send}} is the path of every turn. Notice the third step: the reply's row exists, marked streaming, before the model has made a single token, so there is always a record of what state the reply is in. Notice the fifth: the prompt is built under a budget with the instructions first, which is what lets a replica reuse the part it has already read. And notice the last: the reply is stored as complete only when the model says it has ended, with the tokens processed and the model's version, and the quota service is debited by those tokens, fresh input plus output at its weight. The checks run on the message before the request goes to the scheduler, and on each batch of the reply before it goes out; they are left out of the picture to keep it readable.</p>
+<figure data-figure="send"></figure>
+
+<h3>A dropped stream, and stop</h3>
+<p>{{fig:resume}} picks up a reply already being written. Each batch goes into the stream buffer first, under the reply's message id and with an event id that only grows, and only then toward the app. In the fifth step the phone's connection drops. Generation does not notice, and the buffer keeps filling. When the app comes back it says which event it showed last, and whichever chat server takes the request sends everything after it. The framed steps run only if the person presses stop: the scheduler cancels the sequence on the replica, which stops making tokens and stops counting them, and the reply is stored as stopped with the text so far.</p>
+<figure data-figure="resume"></figure>
+
+<h3>A model replica dies</h3>
+<p>{{fig:replica-down}} shows a replica dying in the middle of its replies, and what the person gets next. Each reply it was writing is stored as failed, never as complete, the app offers a retry, and the retry goes to a replica that is still up. The fleet's headroom, sized in the second deep dive, takes the load.</p>
+<figure data-figure="replica-down"></figure>
+
+<h3>Proving a new version</h3>
+<p>{{fig:rollout}} is how a new model version, or a new set of instructions, reaches people. The golden set of {{golden_size}} runs through both the current version and the candidate, on replicas set aside for it, and a judge model compares each pair twice, once each way round. Only a candidate that wins by more than the margin reaches users, and then only a small share of them, chosen by user, while the evaluation service compares that share's guardrails with everyone else's every hour. The fourth deep dive explains the numbers.</p>
+<figure data-figure="rollout"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Keeping a long chat within a budget, and reusing what the replica has already read. Sharing the model servers at the peak. Replies that stop halfway. And knowing that a new version is better before everyone has it.</p>
+
+<h3>A long chat within a budget</h3>
+<p>The plainest way to give the model a conversation is to send all of it, every turn. It works for a short chat and fails for a long one in three ways at once. {{fig:prompt}} sets out the case: a chat of {{long_chat_turns}}, whose very first turn said what the person wanted, picked up again weeks later with a new message.</p>
+<figure data-figure="prompt"></figure>
+<p>Resending everything, that new message's request is {{naive_last_input}}. {{fig:window}} puts it beside the model's window of {{context_window}}: it no longer fits, so something gets dropped anyway, only by accident and usually from the start, where the goal was. Even below the window, prefill on that request alone takes {{naive_prefill_s}}, far past a first word within a second. And the cost adds up over the chat. Each turn resends every turn before it, so the input of a whole chat grows with the square of its length.</p>
+<figure data-figure="window"></figure>
+<p>{{fig:growth}} shows one long chat both ways: {{naive_chat_input}} resending everything against {{capped_chat_input}} under a budget, {{chat_input_ratio}} as much, and that counts every budgeted turn at its full cap, which flatters the first way.</p>
+<figure data-figure="growth"></figure>
+
+<h4>Option 1: resend everything</h4>
+<p>The model sees every word, and there is nothing to build. It is fine while a chat is short, and fails exactly where this question points: in cost, in time to the first word, and at the window. A bigger window only moves the wall; the cost and the prefill still grow with every turn, and a model attends less well to the middle of a very long prompt.</p>
+
+<h4>Option 2: drop the oldest turns</h4>
+<p>Keep as many recent turns as fit, and let the rest go. The cost per request is bounded and nothing new is needed. But in a long chat the first turns are often the ones that matter most: what the person is writing, for whom, under which rules. Dropping them makes the assistant forget the goal while remembering the small talk.</p>
+
+<h4>Option 3: a summary of older turns, and recent turns, under a budget</h4>
+<p>Every request is built from four parts, each with its own share: the instructions, {{system_tokens}}; a summary of everything older, at most {{summary_tokens}}; the recent turns word for word, at most {{recent_tokens}}; and the new message. That is at most {{capped_input}} however long the chat, and {{avg_input}} on average. When the recent turns pass their share, the chat service asks the summarizer, off the request path, to fold the oldest half of them into the summary. The summarizer runs on the small model, is told to keep names, numbers, decisions and any rule the person set, and writes a new version of the summary with the last turn it covers. The next request reads the newest version and the turns after it. Until a new version lands, a request keeps the newest turns that fit and leaves out the rest, so it is never over budget.</p>
+<figure id="context-options"><table class="compare">
+<thead><tr><th>Resend everything</th><th>Drop the oldest turns</th><th class="picked">A summary and recent turns, under a budget<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>The model sees every word</li><li>Nothing to build</li></ul></td><td><ul><li>Cost bounded</li><li>Simple</li></ul></td><td class="picked"><ul><li>Cost and prefill bounded</li><li>The goal from the first turn survives</li><li>A stable start the replica can reuse</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Cost grows with the square of the turns</li><li>Passes the window in a long chat</li><li>First word seconds late</li></ul></td><td><ul><li>Forgets the goal and the rules</li><li>Forgets them silently</li></ul></td><td class="picked"><ul><li>A summary loses detail</li><li>A worker to run and to measure</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to fit a long chat</figcaption></figure>
+<p>{{fig:context-options}} compares them. <b>We choose a summary of older turns and recent turns under a budget</b>, because it is the only one that bounds both the cost and the time to the first word while keeping what the first turns said. Its loss of detail is real, so we measure it, with a slice of long chats in the golden set.</p>
+<p>The budget bounds what a request holds. Reuse bounds what it costs. A replica that has just read a turn's prompt still holds its key-value cache for a while, and the next turn's prompt starts with the same tokens: the same instructions, the same summary, the same recent turns, now followed by the last reply and a new message. If the scheduler sends the next turn to that replica and the cache is still there, only the new part is computed. {{fig:cache-hit}} shows which part of a turn the replica has already seen.</p>
+<figure data-figure="cache-hit"></figure>
+<p>The instructions are the same for everyone, so they are always held. The conversation's own part is reused on {{prefix_hit_rate}} of turns, our assumption, and GPU memory alone can't give it. The kept half holds as many conversations as the live half, and the live half turns over every {{gen_seconds}}, so a conversation kept only there is gone about {{gen_seconds}} after its reply ends, before most people have read it. So each replica also keeps finished conversations in its server's own memory, {{host_memory}}, and copies one back to the GPU when its next turn arrives instead of prefilling it again; a copy uses the link between them, not the GPU's compute. That memory holds a conversation for about {{keep_seconds}} before newer ones push it out, long enough for most next turns in an active chat, and a turn after a longer pause pays its prefill in full. The reuse rate is our estimate of the share of turns that come back within that time, and it is measured from the first day, since the fleet is sized on it. That brings fresh input from {{avg_input}} down to {{avg_fresh}}, and at the peak it keeps {{busy_replicas}} busy instead of {{nocache_busy}}. This is why order matters: the stable parts go first, and the summary changes rarely, because folding half the recent turns at a time means a rewrite only every several turns, and only that one turn misses.</p>
+<p>Reuse must never cross people. A cached block is found by a key made from the tokens before it, so two people who typed the same words would share one. For the instructions that is intended. For anything after them, the key also mixes in the user's id, so no other person's identical text ever matches. That matters even though nobody sees the other's text: a first word that comes back unusually fast would tell someone that another person's prompt began with the words they guessed.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone pastes a document of {{big_paste_tokens}} into one message. What happens to it, and to the budget?</p><p><b>You:</b> The new message sits outside the history budget, so it goes whole into that turn's request. It fits the window, and its prefill takes a little over a second, which the person can see coming. The quota service meters it at {{paste_over_avg}} an average message, since it really is that much more work. On the following turns it is part of the recent turns and overflows them on its own, so it is folded into the summary at once, and a question about its fourth paragraph on the very next turn meets only a summary. We say so on the page; keeping a long paste word for word across turns would need search over it, which is out of scope. Anything longer than the window is refused with a clear note before any prefill is spent.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The summary drops a detail.</b> A name or a limit from an early turn may be missing. The summarizer is told to keep them, and the long-chat slice of the golden set measures how often it fails.</li>
+<li><b>The summarizer falls behind.</b> Requests leave out the older recent turns they can't fit, so the chat forgets more for a while. Nothing breaks, and we watch the lag.</li>
+<li><b>Reuse falls.</b> Replicas restarted by a deploy, or memory squeezed by long sequences, push busy replicas toward {{nocache_busy}}, which is more than the whole fleet. The reuse rate is one of the first numbers we watch.</li>
+</ul>
+
+<h3>Sharing the model servers at the peak</h3>
+<p>Two questions here: how many replicas the peak needs, and who gets them when they are full. Start with one replica, the top strip of {{fig:fleet}}. It has {{replica_memory}} of GPU memory, and the weights of a model of {{model_params}}, at {{bytes_per_value}} a value, take {{weight_bytes}}. What is left holds the key-value cache. For every token of a sequence it keeps a key and a value for each of {{kv_heads}} in each of {{layers}}, each {{head_dim}} long at {{bytes_per_value}}, which comes to {{kv_bytes_per_token}}. An average sequence, {{avg_input}} of prompt and {{reply_tokens}} of reply, holds {{seq_cache_bytes}}. We give half the memory after the weights, {{active_share}}, to live sequences and keep the other half for conversations likely to come back next turn, so a replica writes {{seqs_per_replica}} at once.</p>
+<figure data-figure="fleet"></figure>
+<p>At the peak, {{peak_msg_rate}} arrive and each reply lives {{gen_seconds}}, so {{concurrent_seqs}} are being written at any moment. Decoding takes {{decode_replica_s}} and prefill {{prefill_replica_s}}, which keeps {{busy_replicas}} busy. Planned at {{target_util}} busy, to leave room for a failed replica, an uneven minute and a deploy rolling through, the fleet is {{fleet_replicas}}. It costs {{fleet_cost_day}}, which is {{cost_per_msg}}. Off the peak most of it is idle, and that is when it runs the golden set. With nothing reused it would need {{nocache_busy}} busy, more than the whole fleet, which is why reuse is part of the sizing and not a bonus.</p>
+<p>Now who gets them. Paid users bring {{paid_share}} of the peak's work. On a launch day, demand can be {{surge_factor}} times the usual peak. {{fig:surge}} sets that day against the fleet.</p>
+<figure data-figure="surge"></figure>
+
+<h4>Option 1: a pool for each tier</h4>
+<p>Paid users get replicas of their own and never wait behind free ones. But each pool must be sized for its own peak, the paid pool sits partly idle while free users queue next door, and capacity can't move between them on the day it is needed.</p>
+
+<h4>Option 2: one queue, first come first served</h4>
+<p>Simple, and every replica is used. At overload, though, free traffic is most of the queue and paid users wait behind it, and a long paste waits the same as a hello and then costs eight times as much.</p>
+
+<h4>Option 3: one pool, a scheduler that counts in tokens</h4>
+<p>One fleet, and a scheduler in front of it. {{fig:overload}} is what happens to one message at the peak. The allowance is checked first, in tokens: each person has a token bucket in the quota service that refills through the day and is debited by fresh input plus output at its weight. Then paid work goes to the large model ahead of any waiting free work. Free work waits for a slot only as long as its first word can still arrive in time; past that, it goes to the small model if that has room, marked so the person knows, and otherwise gets a short note to try again in a moment. Each tier's share of the fleet is measured in replica time, so a tier that sends long prompts uses its share faster.</p>
+<figure data-figure="overload"></figure>
+<figure id="serve-options"><table class="compare">
+<thead><tr><th>A pool for each tier</th><th>One queue, in order</th><th class="picked">One pool, counted in tokens, overflow to the small model<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Paid never waits on free</li></ul></td><td><ul><li>Simple</li><li>Every replica used</li></ul></td><td class="picked"><ul><li>Capacity moves to where it is needed</li><li>Paid keeps its fast start</li><li>Free users get an answer before a refusal</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Idle paid replicas while free users wait</li><li>Each pool sized for its own peak</li></ul></td><td><ul><li>Free floods paid at overload</li><li>A paste counts the same as a hello</li></ul></td><td class="picked"><ul><li>A scheduler to build and tune</li><li>Some free answers come from a weaker model</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share the model servers</figcaption></figure>
+<p>{{fig:serve-options}} compares them. <b>We choose one pool with a scheduler that counts in tokens</b>, because capacity then follows demand and the numbers hold on a bad day. On the launch day of {{fig:surge}}, paid work needs only {{paid_need}}, well inside the fleet. The free work past the whole fleet, run flat out, is {{free_overflow}} of large-model work; at {{small_cost_share}} of the large model's cost per message, the small model serves it with {{small_pool}}. Only free users past that see the wait note.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not stop a free user's reply halfway when a paid user needs the slot?</p><p><b>You:</b> Because the tokens already made are paid for and thrown away, and the free user sees a reply cut off for no reason of theirs. It also buys little. Each replica finishes about {{seqs_per_replica}} every {{gen_seconds}}, so slots free up many times a second, and a paid request at the head of the queue waits a fraction of a second for one, not a reply's length.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The small model's answers are worse.</b> It passes the same gate as any version, its replies are marked, and the share of free traffic it serves is a number we watch.</li>
+<li><b>A client claims to be paid.</b> The tier comes from the signed sign-in token at the gateway, never from anything the app sends.</li>
+<li><b>Long sequences squeeze memory.</b> When live sequences outgrow their half, the kept conversations go first, which raises fresh input and pushes busy replicas up. The fleet's headroom absorbs it for a while.</li>
+<li><b>A replica dies.</b> Its live replies, up to {{seqs_per_replica}}, end failed and the app offers a retry. The fleet's headroom takes the load.</li>
+<li><b>Several tabs send at once near the end of an allowance.</b> Each passes the check, since the bucket is debited only when a reply ends. So the gateway also caps live replies per user, one for free and a few for paid, and the bucket goes below zero by at most that many replies. The next send waits for the refill.</li>
+</ul>
+
+<h3>Replies that stop halfway</h3>
+<p>A reply lives for {{gen_seconds}}, and in that time a phone can lose signal, a person can press stop, and a chat server can die. Whatever happens, the reply must say truthfully what it is, now and when the chat is opened next month. So a reply has a state. {{fig:lifecycle}} shows the life of one reply.</p>
+<figure data-figure="lifecycle"></figure>
+<p>A reply is pending from the moment its row is written until the first token, and streaming after that. It becomes complete only when the model itself ends it. A stop makes it stopped, with the text so far. A lost writer makes it failed. Each change is a write that succeeds only from the state before it, so a server that was slow rather than dead can't later turn a failed reply into a complete one.</p>
+<p>The hard part is a dropped connection, since generation goes on without the person.</p>
+
+<h4>Option 1: generate again on reconnect</h4>
+<p>Nothing to store. But the reply is paid for twice, and the person sees a different text from the one they were halfway through reading.</p>
+
+<h4>Option 2: keep the events in the chat server's memory</h4>
+<p>Cheap and fast. But the reconnect has to reach the same server, and the events die with it.</p>
+
+<h4>Option 3: a shared stream buffer, by message id</h4>
+<p>The chat server appends each batch to a shared buffer under the reply's message id, with an event id that only grows, before sending it. The app remembers the newest event id it showed. On reconnect, any chat server reads every event after that id, then follows the live ones. Each event goes out with its id, so nothing is shown twice. At the peak the buffer holds {{stream_buffer}}, which is memory, not storage. It keeps a reply's events for a few minutes after the reply ends; after that, the app reads the stored message instead.</p>
+<figure id="stream-options"><table class="compare">
+<thead><tr><th>Generate again</th><th>In the server's memory</th><th class="picked">A shared buffer, by message id<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to store</li></ul></td><td><ul><li>Cheap</li><li>No extra hop</li></ul></td><td class="picked"><ul><li>Any server can resume</li><li>The same words, paid for once</li><li>Nothing shown twice</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Pays for the reply twice</li><li>A different text from the one half read</li></ul></td><td><ul><li>Must reach the same server</li><li>Lost when it dies</li></ul></td><td class="picked"><ul><li>Another store to run</li><li>Events kept only for minutes</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to survive a dropped connection</figcaption></figure>
+<p>{{fig:stream-options}} compares them. <b>We choose a shared buffer keyed by message id</b>, because a dropped connection is the common case on phones, and this is the only one that resumes the same words, from any server, without paying twice.</p>
+<p>A dead chat server needs one more piece. The server writing a reply renews a lease on its row every few seconds. {{fig:drop}} shows a server dying in the middle of a reply. The app reconnects, another server finds nothing new in the buffer, sees the lease has lapsed, and marks the reply failed, so the app can offer a retry. Meanwhile the scheduler sees its connection to the dead server close and cancels the sequence, so the replica stops spending on a reply nobody will read. A sweep does the same for leases that lapse with nobody asking.</p>
+<figure data-figure="drop"></figure>
+<p>Two more paths end a reply. Stop cancels the sequence on the replica, which frees its memory and stops counting, and stores the reply as stopped. And the output check reads each batch, with the reply so far, before the batch is appended to the buffer, so nothing unchecked can be resumed; if one fails, generation is cancelled, a final stopped event replaces the text with a short notice on every device following the reply, and the reply is stored as stopped with the reason. A send retried after a timeout carries the same client id, finds the reply already started, and follows its stream instead of starting a second one. Resume checks that the reply belongs to the person asking before it reads the buffer.</p>
+<div class="talk"><p><b>Interviewer:</b> The person presses stop just as the model writes its last token. What is stored?</p><p><b>You:</b> Whichever reaches the chat service first decides, because both are writes that only succeed from streaming. If the end came first, the reply is complete and the stop does nothing. If the stop came first, it is stopped, and the tokens already made are counted, since the model really processed them.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A buffer node dies mid-stream.</b> The events it held are gone, so its live replies end failed and a retry generates them again. We accept that cost rather than copy every event.</li>
+<li><b>The app comes back after the buffer let go.</b> It reads the stored message, which says complete, stopped or failed, and never a half reply dressed as whole.</li>
+<li><b>A chat server crash still costs a reply.</b> The tokens made since its last event are lost, and the person must retry. Letting the scheduler write straight to the buffer would close that gap.</li>
+</ul>
+
+<h3>Knowing a new version is better</h3>
+<p>A new model version, or an edit to the instructions, can be better on average and worse at something that matters, and a chat reply has no single right answer to compare against. So we compare versions against each other, on prompts we chose, and then on people. {{fig:judge}} shows one golden prompt judged two ways.</p>
+<figure data-figure="judge"></figure>
+<p>The golden set holds {{golden_size}}, drawn from consented real traffic and sliced by what matters: the task, such as questions, writing and code; the language; long chats resumed through a summary, which also measures the summarizer; and prompts that should be refused next to prompts that only look as if they should. People who know each domain label a sample. The set is versioned, and a share of it is replaced each month from fresh traffic, so it doesn't go stale.</p>
+<p>Not every prompt needs a judge. Where an answer can be checked, it is scored against the check: code slices run against their tests, arithmetic and factual questions against a reference answer labelled by people. A confident wrong answer then counts as wrong however well it reads, and the share of checked prompts answered wrongly is a gate of its own, beside the win rate.</p>
+<p>A judge model compares the current version's reply with the candidate's, twice, once each way round. A judge tends to favour the reply it reads first, and the longer one; two verdicts that disagree count as a tie. In the case of {{fig:judge}} the judge changed its mind with the order, and the people noticed the slip it missed. So the judge's version is pinned, and on every run people label a sample of pairs; where the judge's agreement with them falls on a slice, that slice is judged by people. A win rate over the set must clear one half by more than {{golden_margin}} to count, and no slice may get worse beyond its own margin, which is wider: a slice a tenth the size has a margin about three times as wide.</p>
+
+<h4>Option 1: the golden set alone</h4>
+<p>Fast, repeatable, and nobody sees a bad version. But the set is not real traffic, and the judge is not a person.</p>
+
+<h4>Option 2: a canary alone</h4>
+<p>Ship to a small share and watch. Real signals, but every regression is found by real people first, and small effects take days to see.</p>
+
+<h4>Option 3: the golden set, then a canary</h4>
+<p>The set catches most regressions before anyone sees them. Then a small share of users, chosen by user so each person sees one version and their signals are theirs, gets the candidate. Every hour the evaluation service compares that share's guardrails with everyone else's: regenerations, thumbs down, refusals, first-token time and cost per message. The share widens in steps, or goes to zero if a guardrail is crossed.</p>
+<figure id="ship-options"><table class="compare">
+<thead><tr><th>The golden set alone</th><th>A canary alone</th><th class="picked">The golden set, then a canary<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fast and repeatable</li><li>No user sees a bad version</li></ul></td><td><ul><li>Real people, real signals</li></ul></td><td class="picked"><ul><li>Most regressions caught offline</li><li>The rest caught on a small share</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Only as good as the set and the judge</li></ul></td><td><ul><li>People find every regression</li><li>Slow to see small effects</li></ul></td><td class="picked"><ul><li>Slower to ship</li><li>A set and a judge to keep honest</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to prove a new version</figcaption></figure>
+<p>{{fig:ship-options}} compares them. <b>We choose the golden set, then a canary</b>, because each covers the other's blind spot: the set sees what people would only find the hard way, and the canary sees what the set and the judge can't. A change to the instructions is code: reviewed, and run through the same gate.</p>
+<div class="talk"><p><b>Interviewer:</b> The candidate wins the golden set, and its replies are a third longer. What do you watch?</p><p><b>You:</b> Length is where a judge is weakest, so I check the win on a sample people labelled, and on pairs of about the same length. Length also costs: every output token weighs {{output_weight}} a fresh input token, so cost per message is a guardrail in the canary, and so is first-token time under the heavier decode. And regenerations tell me whether people wanted the extra words.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The judge and people drift apart.</b> Agreement on the labelled sample is checked on every run, and a slice where it falls goes to people.</li>
+<li><b>The set goes stale.</b> New kinds of use never appear in it. The monthly refresh from consented traffic, and slices added when a canary surprises us, keep it current.</li>
+<li><b>A rare harm hides.</b> A canary of hours can't see something that happens once in a million replies. Safety has its own adversarial set, gated on the classifiers' rates, never on the judge alone.</li>
+<li><b>Feedback is biased.</b> People press thumbs down when annoyed and rarely otherwise, so a regeneration, which is far more common, carries more weight.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including where it gets quietly worse. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Reuse of what replicas have read, after a deploy or under long sequences</td><td>Fresh input per message rising, first-token time rising</td><td>Roll deploys a few replicas at a time, give more memory to kept conversations</td></tr>
+<tr><td>The fleet on a launch day</td><td>Free requests near their deadline, the small model's pool full</td><td>Grow the small pool ahead of launches, show the wait note early</td></tr>
+<tr><td>Cost per message, as chats grow longer</td><td>Average input creeping toward the cap, the summarizer lagging</td><td>More summarizer capacity; the budget itself holds</td></tr>
+<tr><td>Quality, after a version or instructions change</td><td>Regenerations and thumbs down by version, slices of the golden set</td><td>The gate; roll back to zero</td></tr>
+<tr><td>The judge, as versions change</td><td>Its agreement with people's labels falling</td><td>Pin it, relabel, judge that slice by people</td></tr>
+<tr><td>A stream buffer node</td><td>Failed replies rising on one shard</td><td>Replace it; copy events if the rate stays high</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A summary over the full history.</b> Cost and the first word are bounded however long the chat, and the price is detail the summary may drop.</li>
+<li><b>Stable parts first, reuse kept per person.</b> Reuse halves the busy fleet, and the price is routing each conversation back to its replica and never sharing past the instructions.</li>
+<li><b>One pool counted in tokens.</b> Capacity follows demand, and the price is a scheduler to build, and some free answers from a weaker model.</li>
+<li><b>A shared stream buffer.</b> A dropped reply resumes word for word, and the price is another store, and a reply lost if its writer dies.</li>
+<li><b>A gate before every rollout.</b> Regressions are caught before most people see them, and the price is shipping more slowly.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>First-token time by tier at p50 and p99, every minute, and the time to finish a reply.</li>
+<li>The reuse rate and fresh input per message, every minute, since the fleet's size depends on them.</li>
+<li>Queue wait by tier, the share served by the small model, and wait notes shown, every minute at the peak.</li>
+<li>Replies ending failed or stopped, by cause, hourly.</li>
+<li>Regenerations, thumbs down and refusals by version and slice, hourly during a canary and daily after.</li>
+<li>The judge's agreement with people, on every run, and the summary's score on the long-chat slice, weekly.</li>
+<li>Cost per message and average input per request, weekly, as conversations lengthen.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Let the scheduler write straight into the stream buffer, so a chat server crash loses nothing.</li>
+<li>Move a conversation's kept cache to whichever replica has room, so a busy replica need not mean a miss.</li>
+<li>Send easy messages to the small model by choice, with a check that decides, measured on the golden set.</li>
+<li>Memory that carries between conversations, with its own consent and its own share of the budget.</li>
+</ul>
+</section>

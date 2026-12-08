@@ -1,0 +1,227 @@
+schema: 1
+scale:
+  - 'About {{candidates_dau}} use the board on a usual day, each asking for {{requests_per_candidate}} a day: {{rec_qps}} on average and {{peak_rec_qps}} at peak.'
+  - 'New postings come to {{new_jobs_per_day}}, each open about {{avg_open_days}}, so about {{open_jobs}} are open at any time.'
+  - 'A list must return within {{latency_budget}}, shows {{shown_per_request}}, and the ranker has {{rank_budget_ms}}.'
+  - 'Each day shows {{impressions_per_day}}, with {{applications_per_day}} and {{interviews_per_day}}; {{waiting_applications}} are still waiting on an outcome.'
+clarifications:
+  - question: What should go up if this works?
+    answer: Applications that lead to an interview, for the candidate and for the employer. Clicks alone are not success.
+  - question: Who must be treated fairly?
+    answer: Candidates, who must not be steered by gender or age, and employers, small ones included, who must still be seen.
+  - question: Do we know a candidate gender or age?
+    answer: Only if the candidate chose to share it. It is kept in a separate audit table and is never a model input.
+  - question: Where are jobs shown?
+    answer: On the home feed, and in a similar-jobs list.
+  - question: How big is this?
+    answer: 'About {{candidates_dau}} a day, a few lists each, and {{new_jobs_per_day}} new postings, each open about {{avg_open_days}}.'
+  - question: How fast must a list come back?
+    answer: 'Within {{latency_budget}}, end to end.'
+  - question: Do we see what happens after someone applies?
+    answer: Yes. Employer tracking tools report interviews, with a delay of weeks.
+  - question: What runs today?
+    answer: The newest jobs in the candidate city and field.
+  - question: Can we run experiments?
+    answer: Yes, on candidates.
+  - question: What do we see in a typical week for one candidate?
+    answer: A mix of vague titles opened and left, real applications, some with interviews and some with no report, and a hide tap.
+    figures: [week:activity]
+  - question: What do impressions look like for different employers?
+    answer: Very uneven. Large employers get thousands for a job and small ones get a handful or none.
+    figures: [exposure:counts]
+  - question: What is outside this question?
+    answer: Checking postings, salary prediction, resume parsing and messaging. Assume a service marks which postings may be shown.
+approaches:
+  - id: newest
+    name: Newest jobs in the city and field
+    idea: Show the newest matching jobs, minus those already seen.
+    keyInsight: A baseline that needs no training. It is the fallback and the bar every model must beat in an experiment.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: one-click-model
+    name: One model on clicks over all open jobs
+    idea: Train one model to predict a click for a candidate and a job and score every open job.
+    keyInsight: Clicks reward vague titles, and the open jobs are far too many to score within the deadline.
+    commonMistakes:
+      - Never working out how many jobs the model can score in time
+  - id: staged-heads
+    name: Sources, a ranker with several heads, and rules
+    idea: 'Cheap sources narrow the open jobs to a few hundred. A ranker predicts an interview, an application, a click and a hide tap, combined into one score with weights tuned in experiments. Re-ranking applies caps, slots for new and small-employer jobs, a floor of impressions, and an open check. Features are logged as served, sensitive fields and their stand-ins are removed, and outcomes are audited by group.'
+    keyInsight: The label follows from the goal, the stages from the deadline, the fairness checks from what the features can reveal, and the exposure rules from what the logs cannot show.
+    strong: true
+    commonMistakes:
+      - Treating an application with no interview report as a failure
+      - Tuning the combined score weights by offline metrics instead of experiments
+wrongApproaches:
+  - id: click-label
+    idea: Train on clicks, since they are plentiful.
+    whyWrong: The model learns to recommend whatever gets opened, including vague or flashy titles that say nothing about fit.
+    counterexample: A job with a vague title is opened by many candidates who leave at once. A click model ranks it at the top.
+    probe: A job is opened a lot and nobody who opens it applies. What does your model learn from that?
+    figures: [week]
+  - id: drop-named-fields
+    idea: Remove gender and age from the inputs and call the system fair.
+    whyWrong: Other fields still carry the same information, and a model that predicts interviews will use anything that helps.
+    counterexample: A graduation year and a first name let a model recover age and gender closely, though neither field was named.
+    probe: Which of the remaining fields on a profile could still tell the model who the candidate is?
+    figures: [traits]
+  - id: no-report-bad
+    idea: Treat every application with no interview report as a failure.
+    whyWrong: Many employers never report, and the report rate differs by employer size. The model learns that small employers never interview.
+    counterexample: An employer tool is silent for a month. Its applications look like failures and its jobs stop being shown.
+    probe: An application has no interview report yet. What label does your next training run give it?
+    figures: [week]
+  - id: all-jobs
+    idea: Score every open job with the ranking model on each request.
+    whyWrong: Millions of scores per list do not fit the time allowed, whatever the hardware.
+    counterexample: At the numbers given, the ranker can afford a few hundred jobs per list.
+    probe: How many jobs can your model score within the time you have for one list?
+    figures: [funnel]
+  - id: trust-the-logs
+    idea: Train and judge only on the logged outcomes.
+    whyWrong: The logs hold only jobs the old system chose to show, so the model learns to prefer them and small employers stay unseen.
+    counterexample: One employer job has thousands of impressions and another has none. The data says the first is better.
+    probe: What labels do you have for a job that was never shown?
+    figures: [exposure]
+  - id: stale-index
+    idea: Serve straight from the job index.
+    whyWrong: The index is rebuilt every few minutes, so jobs that closed since still appear.
+    counterexample: A job closes minutes after a rebuild and is shown to candidates until the next one.
+    probe: A job closed four minutes after the last rebuild. What does the candidate see at seven minutes?
+    figures: [closing]
+hints:
+  - level: 1
+    text: Before the model, what exactly counts as a good match, and for whom?
+    when: They pick a model without saying what the label is.
+  - level: 2
+    text: How long does it take to know that an application worked?
+    when: They use applications or interviews with no mention of delay.
+  - level: 3
+    text: How many jobs could a large model score in the time you have?
+    when: They propose scoring everything, or never mention the deadline.
+  - level: 4
+    text: Which fields on a profile could tell a model more than you meant to give it?
+    when: They drop the named fields and stop.
+  - level: 5
+    text: Your logs only hold jobs the old system showed. What does that do to what a new model can learn?
+    when: They trust offline results without question.
+deepDives:
+  - question: Why is your label the right one, and what do you do while it is still unknown?
+    goodAnswer: 'Rejects clicks because they reward vague titles, and applications alone because easy applications win. Uses an interview as the true positive and the application as a fast, weaker one, so the heads train at their own speeds, with the interview head predicting the chance of an interview given an application and combined with the application chance in one score. An application with no report stays censored, not negative. Names that employers report unevenly, checks it on an audited sample, and notes the wait of {{label_wait_days}} delays learning about new job types. For the push, compares interview rates by employer size on the audited employers with complete reporting, so a reporting gap is not read as a weaker job, and weights or leaves out slices whose reporting falls short.'
+    push: Small employers report interviews half as often as large ones, and the interview head scores their jobs lower. Is that the jobs or the reporting, and how would you tell?
+    figures: [week, example, pipeline]
+  - question: How do you stop a profile from steering the model by gender or age?
+    goodAnswer: Keeps the traits out of the inputs, then drops or buckets proxy features such as a first name, graduation year, raw years of work and gaps in history. Trains a probe model to predict the traits from what is left and requires it to do no better than chance on the audit sample. Reports quality and exposure by group, and knows the sample is self-selected and the probe finds only what it shows. For the push, looks past the features to the label; interviews are employer decisions, so the interview head can learn their bias. Compares interview rates by group for matching skills and seniority, and the candidates own desired pay and applications, before changing the score.
+    push: The probe cannot guess gender, but well-paid jobs still go more often to one group. Where do you look?
+    figures: [traits]
+  - question: How do you get from the open jobs to a page, and which model ranks?
+    goodAnswer: Works out what the ranker can afford per job, then splits into retrieval, ranking and rules. Uses sources built from content, so a new job works at once. Starts with trees as the simpler model against a multi-output neural model, and picks the neural one only if it wins by a margin in an experiment. For the push, the index may not hold it yet, so the fresh source finds it, and the ranker scores it from content features with its counts at zero, which the floor and the new-job slots keep from burying it.
+    push: A job was posted ten minutes ago. Which of your sources can find it, and what scores it?
+    figures: [funnel, heads, serve]
+  - question: The logs show only what the old system showed. What does that do, and what do you do about it?
+    goodAnswer: 'Names selection: small employers and jobs that closed fast have few or no labels, and position is one case. Fixes it with position as a feature, set to one value at serving, caps and floors in re-ranking, and a small randomized slice whose chances are logged and used as weights. States the cost in lost applications and that floors can show a poor match.'
+    push: What does the model learn about a good job from a small employer that the old system always showed ninth or not at all?
+    figures: [exposure, heads]
+  - question: How do you decide whether to launch a new design, with jobs filling for both arms?
+    goodAnswer: Offline gates by group, a shadow run, then an experiment split by candidate that runs long enough for interviews, with guardrails for both sides. Compares per-job outcomes because arms share jobs, and splits by city if interference is large. Stops early on a guardrail, latency or group gap breach.
+    push: Interviews per candidate rose in the new arm, but the old arm now fills fewer jobs. What do you conclude?
+    figures: [arms, learn]
+followUps:
+  - question: A new candidate with no history opens the app. What do they see?
+    goodAnswer: The newest jobs in their city and field, updated quickly from the first jobs they open, through request-time features.
+  - question: Employers want a job promoted. Where does that go?
+    goodAnswer: A visible rule in re-ranking with a cap and a label, tested in an experiment. It is not a hidden change in the model.
+  - question: The group gap in exposure to senior jobs rises over two weeks. What do you check?
+    goodAnswer: Whether a new feature brought a proxy back, by rerunning the probe, and whether the job mix changed. Roll back if the gap passes the limit.
+  - question: How often do you retrain, and why differently for the two heads?
+    goodAnswer: Daily for the application head, since its labels are final in a day, and weekly for the interview head, whose labels settle only after weeks.
+  - question: What breaks first as the board grows?
+    goodAnswer: Ranking cost at peak, then the index rebuild and the closing stream. Cut candidates before shrinking the model, and refresh the index in parts.
+rubric:
+  - dimension: framing
+    strong: Turns success for candidates and employers into a prediction and a label that rewards interviews, with metrics offline, in an experiment and as guardrails. Rejects clicks for a reason.
+    weak: Starts with a model. Uses clicks, ignores the employer, or never asks what a good match is.
+  - dimension: dataAndFeatures
+    strong: Logs features as served under the request id and splits a fast application label from a slow interview label, with unreported outcomes censored. Keeps gender and age out, drops or buckets their stand-ins and probes for what is left.
+    weak: Lists features with no source. Drops the named fields and stops. Treats missing reports as failures.
+  - dimension: modelChoice
+    strong: Starts from a baseline, works out how many jobs can be scored, and splits retrieval, ranking and rules. Compares trees with a neural model for a reason tied to the data and the cost.
+    weak: One model over every open job, or a model named from memory.
+  - dimension: evaluation
+    strong: Separates offline gates by group from an experiment split by candidate that runs long enough for interviews, with guardrails for both sides. Knows the logs only show what the old system chose, and answers with floors and a logged random slice with weights.
+    weak: Judges a launch by offline accuracy, has no group report, or trusts logged data as if every job had the same chance.
+  - dimension: servingAndMonitoring
+    strong: Meets the deadline with stages, drops closed jobs with a request-time check, and names what drifts first and how it would be seen. Says how retraining differs by head, and what falls back to the baseline.
+    weak: Treats the model as finished once trained. No plan for closing jobs, drift or a missing feature.
+  - dimension: communication
+    strong: Leads from goal to label, features, stages and evaluation, and keeps the board and the talk in step.
+    weak: A long monologue or long silences, or a board that drifts from what is said.
+neverReveal:
+  - proxy
+  - censored
+  - two-sided
+  - group audit
+  - exploration
+safeWords:
+  - {for: proxy, say: a field that reveals something it was not meant to}
+  - {for: censored, say: an outcome we do not know yet}
+  - {for: two-sided, say: a product with two kinds of users who both need to win}
+  - {for: group audit, say: comparing outcomes for each kind of candidate}
+  - {for: exploration, say: showing some jobs the model would not have picked}
+interviewerNotes: >-
+  Most candidates jump to a model. Let them, then see whether they come back to the label and to who succeeds on their own. Spend about 6 minutes on framing and 9 on data, where the label delay and the hidden stand-in fields decide the round. Give about 10 to the model and stages, and about 11 to one deep dive, usually the exposure and what the logs cannot show. Keep about 6 for evaluation and monitoring, because weak answers stop at training. A candidate who says they removed gender and age has not finished: ask what is left. Do not drill on architecture past the choice of trees against a neural model; a clear reason beats a name.
+teaching:
+  intuition: >-
+    Start with who must win: the candidate and the employer, so a good recommendation is one that reaches an interview. That forces a label that arrives late, split by speed. Then ask what the profile can reveal, and what the old system chose to show, because both make the data lie. The deadline forces stages, and closing jobs force a check at request time.
+  prerequisites:
+    - What a label and a training example are
+    - What an embedding is
+    - The difference between offline evaluation and an A/B test
+    - What data leakage is
+  analogies:
+    - A shop window that only shows its best sellers learns nothing about the rest of the stock.
+  lesson:
+    - ask: A candidate opens the app. Walk the list through every part, and say what the board wants to move, and for whom.
+      goal: Follows the request from the app through the jobs API and retrieval to the job index and back, and says success is an application that reaches an interview, for the candidate and for the employer, not a click.
+      figures: [diagram:start]
+    - ask: Here is one candidate week. What would each label call a success?
+      goal: Rejects the click as the label because a vague title wins on clicks and says nothing about fit, and says an application with no report yet is unknown, not a failure.
+      figures: [diagram:labels, week]
+    - ask: How do the logs become examples a model can learn from?
+      goal: Joins each shown job to what happened next by request id, keeps the features as served so training sees what serving saw, and splits labels by speed, applications final after a day and interviews after weeks.
+      figures: [diagram:labels, pipeline, example]
+    - ask: How many jobs could a large model score in the time one list has?
+      goal: Works out from the sizes that scoring every open job would take far longer than the list's time, so cheap retrieval must cut the open jobs to a few hundred first.
+      figures: [diagram:start, load, funnel]
+    - ask: How do you find a few hundred jobs a candidate might like, and then order them?
+      goal: Uses several cheap sources side by side, one built from job content so a new job can be found before anyone applies, then a ranker that reads the facts in one batch from memory.
+      figures: [diagram:score]
+    - ask: What should the ranker predict, and how do several predictions become one order?
+      goal: Predicts several outcomes and multiplies the application chance by the interview chance given an application, with small weights for the rest, written once and tuned by the product without retraining.
+      figures: [diagram:score, heads]
+    - ask: Look at the fields on a profile. What could a model learn from them?
+      goal: Names fields that reveal who the candidate is, drops or buckets them, and checks what is left with a probe on the candidates who shared, because removing gender and age alone leaves fields that stand in for them.
+      figures: [diagram:score, traits]
+    - ask: A job closes a few minutes after the index was built. What keeps it off the next list?
+      goal: Streams closing events to the feature store within minutes and has the rules check every job on the page just before returning, because the index can be minutes old, and says how many can close between rebuilds.
+      figures: [diagram:rules, closing]
+    - ask: Two employers, two very different counts of impressions. What can the model learn from them?
+      goal: Says the logs only cover what was shown, and gives caps per employer, a small floor per job and a random slice whose chances are logged and used as weights, with its cost in applications.
+      figures: [diagram:rules, exposure]
+    - ask: Walk one request through every part, then one day of learning.
+      goal: Walks both flows and says where the two halves meet, in the feature store, the event log, the model registry and the job index.
+      figures: [diagram:learn, serve, learn]
+    - ask: The ranker stops answering. What does the candidate see?
+      goal: Falls back to the plain rule, newest jobs in the candidate city and field, still passed through the rules and the open check, so the list is plainer but never empty.
+      figures: [diagram:score, ranker-down]
+    - ask: Your new design wins offline. What happens before everyone gets it?
+      goal: Runs an experiment split by candidate, long enough for interviews to arrive, with guardrails for both sides, and says the arms share jobs because one job fills once.
+      figures: [diagram:learn, arms]
+    - ask: Six months on, what has quietly gone wrong, and what do you do when the ranker is slow, a release opens a gap between groups, or employers report differently?
+      goal: Names what drifts first and how it is seen, cuts the number of jobs scored rather than the model, rolls back to the earlier model and reruns the probe, holds the interview head while reports are wrong, and names the loop that piles applications on a few jobs.
+      figures: [diagram:learn, slow-peak, rollback, report-shift]
+  practiceVariants:
+    - change: The board adds contract work that closes in hours.
+      teaches: The request-time check and the index refresh matter more, and the fresh source grows.
+    - change: Employers pay for promoted jobs.
+      teaches: Promotion becomes a visible rule with a cap, and the guardrails must show its cost.

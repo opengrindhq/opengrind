@@ -1,0 +1,268 @@
+<section step="1">
+<p>A load balancer sounds like one box that deals requests out like cards, and drawing that box is where weak answers stop. The box raises every hard question at once. How do users reach it, when one machine can't carry the traffic? How does it choose a server when one request takes a millisecond and the next takes ten seconds?</p>
+<p>How fast does it notice a server going wrong, and which ways of going wrong does it miss? What happens to the work a server is doing when we take it away? And when the whole fleet is full, who waits and who is told no? A strong answer gives each of these a mechanism and a number. So we start with the traffic, and with what "no user notices" can really promise.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much traffic, and how fast does it change?</p><p><b>Interviewer:</b> About {{peak_rps}} at the daily peak and {{quiet_rps}} in quiet hours. A sale or a news story can take it from quiet to peak in about ten minutes.</p></div>
+<div class="talk"><p><b>You:</b> What does one web server handle, and how long does a request take?</p><p><b>Interviewer:</b> A server answers about {{server_rps}} before its latency starts to climb. The average request takes {{resp_ms}}, but some, like exports and uploads, take seconds.</p></div>
+<div class="talk"><p><b>You:</b> Do the servers keep sessions in their own memory?</p><p><b>Interviewer:</b> Most routes keep sessions in a shared store. A few older ones, like the cart, still keep them in the server's memory, and they need every request of a session to reach the same server.</p></div>
+<div class="talk"><p><b>You:</b> When a server dies, which requests may the balancer send again?</p><p><b>Interviewer:</b> Anything that can't change data twice, like reading a page. Never a payment or an order once it may have reached a server.</p></div>
+<div class="talk"><p><b>You:</b> Where does it run?</p><p><b>Interviewer:</b> One region, in {{zones}}. Losing a whole zone at the peak should not take the site down.</p></div>
+
+<h3>What we will build</h3>
+<p>A tier that sits between users and a fleet of web servers. It must:</p>
+<ul>
+<li>Give users one address, and send each request to a server that can answer it.</li>
+<li>Spread the work so no server is overwhelmed, even when requests take very different times.</li>
+<li>Notice a server that is failing and stop sending it work, and take it back once it is well.</li>
+<li>Add and remove servers while it runs, without cutting what a server is doing.</li>
+<li>Keep a session on one server for the routes that need it.</li>
+<li>Decide what happens to requests beyond what the fleet can answer.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Cheap.</b> Choosing a server adds well under a millisecond, and no network call.</li>
+<li><b>No single machine matters.</b> Losing any balancer machine, any server or a whole zone leaves the site up.</li>
+<li><b>Honest about failure.</b> A request that never reached a server is sent elsewhere, and the user never knows. A request that may have reached a dying server is retried only if repeating it is safe. Nothing can promise more than that.</li>
+<li><b>Fails fast under overload.</b> A request either gets an answer in time or a quick refusal with a time to retry, never a long wait for nothing.</li>
+</ul>
+<p>We leave out sign-in, caching of pages, protection against attacks beyond basic limits, and spreading traffic across regions. The balancer routes requests; it does not fix a bad release or make the database highly available.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few about our machines and our rules.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The peak over what one server answers is two hundred servers with nothing to spare. The fleet must survive losing a zone, which is a third of it, so we run {{servers}}, half as many again. In normal hours that keeps every server at two thirds of its limit. With a zone gone at the peak, the other two answer {{zone_lost_capacity}}, exactly the peak: every server runs at its limit, and anything above the peak is refused by the rules of the last deep dive.</p>
+<p>{{fig:load}} draws what arrives and what each fleet can answer, to scale. Notice the last two bars. In quiet hours the fleet is {{servers_quiet}}, which answers {{quiet_capacity}}. A surge climbs from quiet to peak in ten minutes, and arrivals pass what the quiet fleet answers less than two minutes in. A new server takes {{boot_s}} to start and pass its checks. So when the first new servers land, arrivals have been above the fleet for {{overload_s}}, and {{surge_demand}} are arriving. However good the autoscaler is, more arrives than the fleet can answer for a few minutes. That is the overload the question asks about, and the last deep dive is about it.</p>
+<figure data-figure="load"></figure>
+<p>The balancer tier itself is a fleet too. One node handles about {{lb_node_rps}} with TLS, so the peak needs ten, and with a zone's worth spare we run {{lb_nodes}}. No single balancer machine is special, and that is the first design decision the numbers make for us.</p>
+<p>Requests are not a node's only load. A browser sends about {{reqs_per_conn}} over a connection and keeps it {{conn_life_s}}. So each node accepts {{handshakes_per_node}}, each a TLS handshake that costs about a millisecond of one core: a few cores in all. It holds {{conns_per_node}} open, at a few kilobytes each, a couple of gigabytes of memory. And it sends {{node_bytes}} a second to users, {{nic_share}} of what its network card carries. None of these is near a limit, and with a zone lost each grows by half, which still fits.</p>
+<p>The most useful number is how much work is in flight. Requests arrive at {{peak_rps}} and each takes {{resp_ms}}, so at any moment {{inflight}} are being answered, about {{inflight_per_server}} on each server. A server at its limit holds {{server_cap_inflight}}. So the count of requests in flight on a server is a direct measure of how busy it is, and it is cheap to keep: add one when a request goes out, take one off when it comes back.</p>
+<p>Each balancer node sees only its own share of that, about {{inflight_per_lb}} for each server. Small numbers, but as the first deep dive shows, enough.</p>
+<p>The last sum is about health checks. If every balancer node probes every server every {{probe_s}}, probes are {{probe_share}} of a server's requests. Probing is cheap at this size, so each node can probe for itself and nothing needs to be shared on the request path.</p>
+
+<h3>The API</h3>
+<p>To users the balancer has no API of its own: it takes ordinary HTTPS and returns what the server returns. It adds the user's address and a request id as headers, so servers can log them. Its own interface is for the systems that change the fleet. The autoscaler and the deploy tools use the registry:</p>
+<pre><code>add(server, zone, address, weight)
+  returns: the list's new version; the server starts as warming</code></pre>
+<pre><code>set_state(server, state)
+  state: ready, draining
+  returns: the list's new version</code></pre>
+<pre><code>remove(server)
+  returns: the list's new version</code></pre>
+<p>Balancer nodes watch the list:</p>
+<pre><code>watch(after_version)
+  returns: the whole list as soon as its version is higher</code></pre>
+<p class="note">The whole list, not the changes: {{servers}} rows of a few hundred bytes is small enough to send whole, and a node that missed an update can't end up with a list that is half right.</p>
+<p>Each web server offers one endpoint for the balancer:</p>
+<pre><code>GET /ready
+  returns: 200 if it will take new work, 503 if it is starting, draining or sick
+  must answer within a second, or it counts as a failure</code></pre>
+<p class="note">Ready, not merely alive. A process can be running and still unable to answer: warming its caches, out of database connections, or told to drain.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the tier keeps. <code>servers</code> is the list in the registry, the one thing every node must agree on. Its <code>state</code> is what the operators want, warming, ready or draining, and the <code>version</code> lets a node tell a newer list from an older one. <code>server_view</code> lives only in one node's memory: its own count of requests in flight to each server, its run of errors, and whether it has taken a server out for now. Nothing in it is shared, so keeping it costs nothing on the request path. <code>routes</code> holds the rules for each kind of request: which servers may answer it, whether a session sticks to one server, and how long it may wait when the fleet is full.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the users. They know one name, which resolves to one public address held by the edge routers. The routers spread connections over the balancer nodes by hashing each connection's addresses and ports, so all of a connection reaches one node, and they stop sending new connections to a node that fails their checks.</p>
+<p>A balancer node ends TLS, since it must read the path and cookies to route, picks a web server for each request, and sends the request over a connection it keeps open to that server. It sends probes over the same path. Servers keep sessions in the session store where they can. The server registry holds the list of servers, and every balancer node keeps a copy in memory, so choosing a server never waits on the registry. The autoscaler starts and stops servers, and changes the list as it does.</p>
+<figure data-figure="diagram"></figure>
+<p>How users reach the balancer is the first real choice. {{fig:address}} compares three answers.</p>
+<figure id="address"><table class="compare">
+<thead><tr><th>Servers listed in DNS</th><th>One balancer pair</th><th class="picked">Edge routers over many nodes<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing extra to run</li></ul></td><td><ul><li>Simple: one machine, one standby</li><li>One place that sees every request</li></ul></td><td class="picked"><ul><li>Grows by adding nodes</li><li>Losing a node or a zone loses a share, not the site</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Clients keep old answers for minutes, so dead servers still get traffic</li><li>No choice per request, no draining</li></ul></td><td><ul><li>One machine handles {{lb_node_rps}}, a tenth of the peak</li><li>The standby takes over cold, and connections break</li></ul></td><td class="picked"><ul><li>Two tiers to run</li><li>Each node sees only its own share of traffic</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to give users one address</figcaption></figure>
+<p>The numbers decide it: the peak needs ten balancer machines, so no design with one machine at its centre can work. The two tiers do different jobs. An edge router works on packets, at layer 4: it reads only addresses and ports, never ends TLS, and forwards in hardware. That is why a few routers carry the whole peak, which at {{resp_bytes}} a response is about ten million packets a second. A balancer node works on requests, at layer 7: it ends TLS, reads paths and cookies, and chooses a server. That is costly, so it is the tier that grows by adding machines.</p>
+<p>The edge routers come in a pair in each zone, and every zone announces the same public address, which is what anycast means. If a zone's routers fail, the network stops sending to that zone within seconds and the other zones take its users.</p>
+<div class="talk"><p><b>Interviewer:</b> A balancer node dies. What do users see?</p><p><b>You:</b> The edge routers' checks fail within a few seconds and new connections go to the other nodes. The connections that were open on the dead node break, and the few thousand requests in flight on it fail; browsers reconnect, and a page load or a read is retried by the browser or the app. That is a small blip for a fifteenth of users, which is the cost of ending TLS on the node. Nothing else on the node needs saving: its counts rebuild themselves from the next requests.</p></div>
+<p>{{fig:node-lost}} draws that promise. The request on the dead node fails, the browser connects again, and the edge routers hand the new connection to a node that passes their checks, which picks a server at once from its own copy of the list.</p>
+<figure data-figure="node-lost"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Adding a balancer node reshuffles connections.</b> A plain hash over the list of nodes sends many open connections to a different node, which has no TLS state for them, so they break. The routers use a hash that moves only the new node's share, and remember where each open connection goes, so adding a node moves only new connections.</li>
+<li><b>Uneven connections.</b> Hashing spreads connections, not requests, and one busy connection can carry far more requests than another. Keeping connections to about a minute evens it out.</li>
+</ul>
+
+<h3>One request</h3>
+<p>{{fig:route}} is the path that runs {{peak_rps}} at the peak. Notice step 3: everything the node needs is in its memory, the route's rules, the server list and its own counts, so the choice costs microseconds. The framed step is the one safe retry. If the server refused the connection, no byte of the request reached it, so sending it to another server can't do anything twice, even for a payment. The same holds when a server at its limit turns a request away unread, as the last deep dive does. It does not hold for a held connection that breaks after the request was written down it: the server may have read the request and started on it before it died, so that request counts as one that may have reached a server. Any other retry is allowed only for a request that is safe to repeat, and only before any byte of the response has gone to the user. A node also caps retries at about one for every ten requests, so a fleet-wide problem can't double the load by retrying everything.</p>
+<figure data-figure="route"></figure>
+
+<h3>Replacing a server</h3>
+<p>{{fig:deploy}} is the other path: how a server joins and how one leaves. Every deploy and every autoscaling step is this, many times over. Notice that a new server gets no requests until it passes its readiness check a few times in a row, and then starts at a small weight. And notice the order on the way out: new work stops first, at every node, and the server is stopped only once nothing is in flight. The server also fails its own readiness check once it is told to drain, so a node that somehow missed the new list stops sending to it anyway. Why each of those steps matters is the third deep dive.</p>
+<figure data-figure="deploy"></figure>
+<p>{{fig:registry-down}} draws the one thing that can stall it. If the registry is down in the middle of a deploy, the nodes keep routing on the list they hold, and the drain waits for the registry to come back.</p>
+<figure data-figure="registry-down"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time: choosing a server for each request, noticing a server going wrong, changing the fleet while it runs, keeping a session on one server, and more traffic than the fleet can answer.</p>
+
+<h3>Choosing a server for each request</h3>
+<p>The simplest rule is to take turns. It is fair in requests, and that is its flaw: requests are not equal. Most take {{resp_ms}}, an export takes seconds, and a server that happens to get a few exports holds far more work than its neighbours while still getting its turn. {{fig:pick}} shows a moment from one balancer node. One server holds slow exports and has the most in flight, and taking turns gives it the next request anyway.</p>
+<figure data-figure="pick"></figure>
+<p>The better signal is how much each server is doing right now, and the count of requests in flight measures exactly that: a slow request stays in the count for as long as it runs. Sending each request to the server with the fewest in flight follows the real load. But checking every one of {{servers}} on every request costs time, and it has a worse habit: every node sends to whichever server looks emptiest, so a server that just joined, at zero, gets a rush from every node at once.</p>
+<p>The fix is to compare just two. Pick two ready servers at random and send the request to the one with fewer in flight, adjusted by weight. The random pick keeps nodes from all rushing to the same server, and the comparison keeps any server from piling up: a server with a lot in flight loses almost every comparison it is in. Comparing two gets most of the benefit of comparing all, at the cost of two lookups.</p>
+<figure id="choice"><table class="compare">
+<thead><tr><th></th><th>Take turns</th><th>At random</th><th>Fewest of all</th><th class="picked">Fewer of two at random<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Follows slow requests</b></td><td class="bad">No</td><td class="bad">No</td><td class="good">Yes</td><td class="picked good">Yes</td></tr>
+<tr><td><b>A hung server</b></td><td class="bad">Gets its turn: {{hung_round_robin}} before probes notice</td><td class="bad">The same</td><td class="good">Stops getting work as its count climbs</td><td class="picked good">Stops getting work as its count climbs</td></tr>
+<tr><td><b>A new server at zero</b></td><td class="good">Its fair share</td><td class="good">Its fair share</td><td class="bad">Every node rushes it</td><td class="picked good">At most twice its share</td></tr>
+<tr><td><b>Cost for each request</b></td><td class="good">A counter</td><td class="good">One random number</td><td class="bad">A scan of {{servers}}</td><td class="picked good">Two lookups</td></tr>
+</tbody></table><figcaption>Four ways to choose a server</figcaption></figure>
+<p>{{fig:choice}} puts them side by side. <b>We choose the fewer of two random servers, by requests in flight over weight.</b> It follows real load, it costs two lookups at {{peak_rps}}, and it degrades well: a stuck server pushes itself out of the choice without anyone deciding anything.</p>
+<div class="talk"><p><b>Interviewer:</b> Each node only counts its own requests. Isn't the choice wrong, without the real totals?</p><p><b>You:</b> It is approximate, and that is fine. Every node sees a random fifteenth of the traffic, so its counts are a fair sample of each server's load, about {{inflight_per_lb}} each. A server that is busy for one node is busy for all of them. Keeping exact totals would mean a shared counter on every request at {{peak_rps}}, which would be slower and less available than the servers it protects. The headroom in the fleet and the server's own limit, in the last deep dive, cover what the sample misses.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>One request is not one unit of work.</b> A video stream or a websocket counts as one in flight for an hour, and a big export uses far more memory than a page. Long-lived connections go to their own pool of servers, with their own counts, so they never compete with page loads.</li>
+<li><b>A cold server is slow at first.</b> Its caches are empty and its code isn't warmed up. It starts at a tenth of its weight and ramps up over a minute, as in {{fig:deploy}}.</li>
+<li><b>Servers of two sizes.</b> A machine twice as large has twice the weight in the list, and a node compares in-flight counts over weight, so the large one holds twice as many before it looks as busy.</li>
+<li><b>A server that fails fast looks idle.</b> An error takes a millisecond, so its count stays near zero and it wins every comparison it is in. This is the next deep dive.</li>
+</ul>
+
+<h3>Noticing a server going wrong</h3>
+<p>The question asks that a failing server stop getting traffic before users notice. The usual answer is a health probe, and probes alone are too slow and too narrow. {{fig:failures}} shows the three ways a server goes wrong, and what each looks like from a balancer node.</p>
+<figure data-figure="failures"></figure>
+<p>A crash is the easy one. New connections are refused, nothing reached the server, and the node sends those requests elsewhere at once. Requests already written down a held connection when it broke are the ones in flight, and are retried only if safe to repeat. A hang is worse: the server accepts connections and never answers. If servers took turns, it would get {{hung_round_robin}} in the {{detect_s}} probes take to notice. With the choice of two, its count climbs with every stuck request, so within a few dozen milliseconds it loses every comparison and holds only a few hundred stuck requests across the tier. Those end at the page route's timeout of two seconds, and the run of timeouts takes it out. Exports, which take seconds, run in their own pool with a longer timeout of their own.</p>
+<p>The broken server is the one that catches designs out. It answers every request with an error in a millisecond. Its count stays near zero, so the choice of two sends it twice its fair share, and probes may still pass if the probe doesn't touch whatever broke. So every node also watches real requests: after {{eject_errors}} in a row from one server, the node takes it out for a while. At twice its share the broken server reaches that in about {{eject_ms}} on each node, so each node sees about {{eject_errors}} before it stops, under a hundred across the tier, not thousands. Those it sent back an error are retried elsewhere when they are safe to repeat.</p>
+<p>Errors in a row miss a server that fails one request in five, since five failures in a row are rare. So every ten seconds each node also compares each server with its peers in the pool. A success rate well below the pool's middle, or a slowest tenth of answers several times slower than the pool's, takes it out. That also catches a server that is slow but still answering, which neither probes nor errors would. And each time a server is taken out again, it stays out twice as long as the last time, so a server that flaps between good and bad stops bouncing in and out.</p>
+<figure id="health"><table class="compare">
+<thead><tr><th>One central checker</th><th>Probes on each node only</th><th class="picked">Probes and real requests on each node<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One opinion, so every node agrees</li><li>Fewer probes</li></ul></td><td><ul><li>Each node sees its own network path</li><li>No extra system</li></ul></td><td class="picked"><ul><li>A crash or a broken server is out in milliseconds</li><li>Catches what the probe doesn't touch</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Slow to spread, and blind to a path only some nodes lose</li><li>Itself something to keep alive</li></ul></td><td><ul><li>{{detect_s}} to notice</li><li>Misses a server that answers probes but fails real work</li></ul></td><td class="picked"><ul><li>Nodes can briefly disagree</li><li>Needs limits, or a bad deploy empties the fleet</li></ul></td></tr>
+</tbody></table><figcaption>Where the decision that a server is unwell is made</figcaption></figure>
+<p>{{fig:health}} compares where that decision lives. <b>We choose probes and real requests, on each node.</b> At {{probe_share}} of a server's traffic the probes are nearly free, and each node judges the path it actually uses. A server is out after two probes that fail or {{eject_errors}} from real requests in a row, or when it falls well behind its peers, and back after three passes in a row. Taking a server out this way is local and temporary; only the registry removes a server for good, so a node's opinion can never delete one.</p>
+<div class="talk"><p><b>Interviewer:</b> A network fault cuts one zone's nodes off from a few servers. The other nodes reach them fine. What happens?</p><p><b>You:</b> Each node in that zone takes those servers out for itself, because they really are unreachable from there, and keeps sending to the rest. The other zones keep using them. That is the right answer for both, and it is why the decision is local. A central checker would either take the servers out for everyone or leave them in for the nodes that can't reach them.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A check that tests too much.</b> If <code>/ready</code> fails when the database is slow, one database problem makes every server fail at once, and the balancer has nowhere to send anything. The check covers only what this server alone can fix. And if more than half of a pool looks unwell, a node stops believing the checks and spreads over all of them: some answers beat none.</li>
+<li><b>A bad deploy that fails everything.</b> Taking servers out on errors would take out every new one. A node never takes out more than a tenth of a pool on errors alone; past that, it is a release to roll back, not a server to avoid.</li>
+<li><b>Requests already on a crashed server.</b> About {{inflight_per_server}} were in flight on it. The node retries the ones safe to repeat; the rest, such as an order being placed, return an error, and the app retries them with its own idempotency key. No balancer can do better, because it can't know what the server finished.</li>
+</ul>
+
+<h3>Changing the fleet while it runs</h3>
+<p>The fleet changes all day: the autoscaler goes from {{servers_quiet}} to {{servers}} and back, and every deploy replaces every server. Each change is a server joining or leaving, so both must be invisible. {{fig:drain}} shows a server at the moment we want it gone, and what stopping it at once would do.</p>
+<figure data-figure="drain"></figure>
+<p>Taking it off the list and stopping it in one step cuts everything it holds. So leaving has two steps. First, every node stops giving it new requests, and requests already on it carry on. Most finish within {{resp_ms}}. A long upload has a deadline of thirty seconds; longer uploads should go straight to file storage, not through a web server. Streams and websockets are told to reconnect, and land on another server. The node closes its idle connections to the server after their last reply, so no new request is sent down them. Only when the server reports nothing in flight, or the deadline passes, is it stopped and removed.</p>
+<p>Joining has two steps too. A new server is on the list as warming and gets probes but no requests. Once it passes three in a row it gets a small weight, which ramps to full over a minute. A cold server is slower at first, and without the ramp, its slow answers would show up as a spike of latency for whoever it served first.</p>
+<figure id="removal"><table class="compare">
+<thead><tr><th>Stop at once</th><th>Wait until it is idle</th><th class="picked">Stop new work, wait with a deadline<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Instant</li></ul></td><td><ul><li>Nothing is ever cut</li></ul></td><td class="picked"><ul><li>Nearly nothing is cut</li><li>A deploy takes a known time</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Cuts every request in flight, about {{inflight_per_server}}</li><li>Breaks uploads and streams</li></ul></td><td><ul><li>A stream that never ends blocks the deploy for ever</li></ul></td><td class="picked"><ul><li>Work longer than the deadline is cut</li><li>Streams must handle a reconnect</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take a server out</figcaption></figure>
+<p>{{fig:removal}} compares them. <b>We choose to stop new work, then wait up to a deadline.</b> The registry carries the change to every node with a new version, and the server's own readiness check fails too, so even a node holding an old list stops sending to it.</p>
+<div class="talk"><p><b>Interviewer:</b> The registry is down in the middle of a deploy. What happens?</p><p><b>You:</b> Nodes keep the last list they had and keep routing; the request path never needed the registry. Servers that crash meanwhile are still taken out by each node's probes and errors. What stops is change: no server joins and none is drained until the registry is back, so the deploy waits. A node that restarts while the registry is down loads the last list it saved on disk.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A server crashes mid-deploy.</b> The probes and errors take it out on every node. The registry still says it should exist, so the autoscaler starts a replacement rather than leaving a hole.</li>
+<li><b>Too many servers drain at once.</b> A deploy that drains a third of the fleet at the peak is a self-made zone loss. Deploys replace a small share at a time, and only when the fleet has the headroom.</li>
+<li><b>A server holding many streams.</b> Telling them all to reconnect at the same moment lands every reconnect on the other servers in one second. The server spreads its requests to reconnect over the deadline instead.</li>
+<li><b>Sessions kept in a drained server's memory are lost.</b> Draining moves new requests, not memory. This is the next deep dive.</li>
+</ul>
+
+<h3>Keeping a session on one server</h3>
+<p>The cart keeps its session in the server's memory, so every request of a session must reach the server that holds it. First, what identifies a session? Not the user's address: many users share one behind an office or a phone network, and one user's address changes as they move. The stable key is the session id the app issues at sign-in, a route served from the shared store. A request with no session id has nothing to keep, so it is chosen by load like any other. The cart's memory starts with the first cart request that carries an id.</p>
+<p>The first idea is to hash the session id over the current list of servers. Every node gets the same answer, but the answer hangs off the list. As the fleet grows from {{servers_quiet}} to {{servers}}, plain hashing sends {{moved_share}} of sessions to a server that doesn't have them, in the middle of the surge.</p>
+<p>So a hash only decides where a session starts, and a cookie remembers it. The response sets a signed cookie naming the server, and later requests follow the cookie while that server is ready. The cookie is what stops sessions moving as the fleet grows, whatever the hash is. The hash has one job left: when a session has no cookie yet, or its server has left, every node must pick the same server without talking. Several requests of one page arrive at once, over several connections, at different nodes, and if each node picked by load, one session would start on two servers.</p>
+<p>For that job a plain hash over the list has a flaw: nodes' lists are not always the same. Each node takes servers out for itself on errors, and during a surge new servers reach each node's list a moment apart. A hash by remainder of the list's length gives a different answer for nearly every session when two lists differ by one server. So each server takes about a hundred places on a circle of hash values, and a session goes to the first place clockwise from its id's hash. Two lists that differ by one server then disagree only about the sessions next to that server's places. {{fig:affinity}} shows it.</p>
+<figure data-figure="affinity"></figure>
+<figure id="sticky"><table class="compare">
+<thead><tr><th></th><th>Hash over the list</th><th>Hash over the list, then a cookie</th><th class="picked">Circle, then a cookie<span>chosen</span></th><th>Shared session store</th></tr></thead>
+<tbody>
+<tr><td><b>Sessions moved as the fleet grows</b></td><td class="bad">{{moved_share}}</td><td class="good">None</td><td class="picked good">None</td><td class="good">None, nothing to move</td></tr>
+<tr><td><b>Nodes agree on a new or orphaned session while their lists differ by one server</b></td><td class="bad">For few sessions</td><td class="bad">For few sessions</td><td class="picked good">For all but that server's neighbours</td><td class="good">Nothing to agree on</td></tr>
+<tr><td><b>Sessions lost when a server crashes</b></td><td class="bad">Up to {{sessions_per_server}}</td><td class="bad">Up to {{sessions_per_server}}</td><td class="picked bad">Up to {{sessions_per_server}}</td><td class="good">None</td></tr>
+<tr><td><b>Changes to the app</b></td><td class="good">None</td><td class="good">None</td><td class="picked good">None</td><td class="bad">Sessions move to the store</td></tr>
+</tbody></table><figcaption>Four ways to keep a session's requests together</figcaption></figure>
+<p>{{fig:sticky}} compares them. <b>We choose the circle to start a session and the cookie to keep it, on the routes that need it.</b> The cookie moves no session as the fleet grows, and the circle makes every node agree where a new session goes and where a leaving server's sessions go, even while their lists differ. The cookie names the server, never its address, and is signed, so a user can't steer themselves to a server of their choice and the address can change behind it.</p>
+<p>Affinity can't save a session from a crash. If every active session lived in server memory, that would be {{sessions_per_server}} on each server. Only sticky routes like the cart keep memory, so the real number is a fraction of that, but those users lose their cart. The real fix is the shared store, and every route that can should move there. Affinity is for the routes that can't yet.</p>
+<div class="talk"><p><b>Interviewer:</b> A new server joins during the surge. Does it get any sticky traffic?</p><p><b>You:</b> Only new sessions, through its places on the circle. Old sessions stay where their cookie says, so for a while the new server has fewer sticky sessions than the others. That's fine: sticky routes are a small share of traffic, and everything else is chosen by load, which sends the new server more of the rest until it catches up.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>One session is very busy.</b> A script reusing one session can pin a heavy load to one server. Sticky routes still count toward the server's limit, and past it, the session's requests are refused like anyone else's rather than pushed elsewhere.</li>
+<li><b>A client that keeps no cookies.</b> An app may send its session in a header instead. The node hashes that, and the session moves only if the list changes, which is acceptable for a client that chose to keep nothing.</li>
+<li><b>A server that comes back under the same name.</b> After a crash and a restart, old cookies name it again, but its memory is empty. The cookie also carries when the server started, and a node treats a cookie from before a restart like one whose server has left.</li>
+<li><b>A drained server.</b> Its sessions move when it leaves, with no warning to the user. Before draining a server, give its sessions time to end, or copy them to the store first.</li>
+</ul>
+
+<h3>More traffic than the fleet can answer</h3>
+<p>Go back to {{fig:load}}. Arrivals pass what the quiet fleet answers less than two minutes into the surge, and keep climbing. When the first new servers land, {{surge_demand}} arrive and the fleet answers {{quiet_capacity}}, so {{excess}} are left over every second, and no balancer makes servers faster. The only question is what happens to the excess, and {{fig:overload}} shows the two answers.</p>
+<figure data-figure="overload"></figure>
+<p>Letting every request wait its turn in one line seems kind, and it is the worst choice. The excess grows from nothing to {{excess}} over the {{overload_s}} before the new servers land, so by then {{backlog}} are waiting. A request arriving then waits {{wait_at_boot}}, already longer than a browser's ten seconds. Users give up while the servers work on requests nobody is waiting for: every server is busy and nothing useful comes out, just as help arrives. And the line keeps growing until the new servers catch up with the climb.</p>
+<p>So the waiting is bounded. Each server has a limit on requests in flight, {{server_cap_inflight}}, which is what it holds at full speed. Each node keeps to its share of that limit, the limit divided by the number of nodes, which comes with the server list, so the share changes when nodes join or leave. That share is a coarse guard. The server is the exact one: a server past its own limit refuses at once, and since it did no work, the node can safely try another.</p>
+<p>When neither server a node compares has room, a request waits up to a hundred milliseconds for a slot. After that it gets a <code>503</code> at once, with a time to retry. The wait is short because a request that can't be answered soon is better refused soon: the user can retry, and the node isn't holding thousands of waiting requests in memory.</p>
+<p>Not all requests are equal, so refusals have an order, set by each route's priority. Sign-in and checkout are {{critical_share}} of requests. At the worst moment of the surge they need {{critical_reserve}} of every server's slots, so that share is reserved for them, and they are never refused while it holds. Bulk work like exports goes to its own pool and is refused first; it never waits when the fleet is full. Exports are a small share, so most of the {{shed_share}} refused at the worst moment are ordinary page loads like the cart. That is the honest cost, and it falls as the new servers arrive.</p>
+<figure id="overload-options"><table class="compare">
+<thead><tr><th>An unbounded line</th><th>A long line, refuse when full</th><th>Only add servers</th><th class="picked">Short wait, priorities, fast refusal<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Nobody is refused</li></ul></td><td><ul><li>Memory is bounded</li></ul></td><td><ul><li>Fixes the cause</li></ul></td><td class="picked"><ul><li>The fleet answers at full speed</li><li>What matters most gets through</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>When new servers land, a request waits {{wait_at_boot}}</li></ul></td><td><ul><li>A long line still means waits past the timeout</li><li>Login waits behind exports</li></ul></td><td><ul><li>Takes {{boot_s}}, too late for the first minutes</li></ul></td><td class="picked"><ul><li>Some users see a refusal</li><li>Needs a priority on every route</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to meet more traffic than the fleet can answer</figcaption></figure>
+<p>{{fig:overload-options}} compares them. <b>We choose a short wait, priorities by route, and a fast refusal,</b> with the autoscaler adding servers behind it. Refusing a fifth of requests for a few minutes is bad; answering none of them in time is far worse.</p>
+<div class="talk"><p><b>Interviewer:</b> Refused users all retry. Doesn't that make it worse?</p><p><b>You:</b> It can. A refusal tells the client when to retry, and our own apps add a random spread to it, so retries don't all arrive in the same second. The balancer's own retries are capped at about one in ten requests, so it can't double the load either. And a refusal costs the node a tiny fraction of what an answer costs a server, so the balancer tier stays up even when it refuses a lot.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>One slow route takes every slot.</b> If exports shared a pool with pages, a burst of exports would hold every slot for seconds and starve sign-in. Separate pools and a cap on in-flight requests for each route keep one route from taking everything.</li>
+<li><b>The balancer tier itself is overwhelmed.</b> Ending TLS is the costly part. Nodes are sized with a zone spare, and the edge routers can limit new connections per node, but a flood far past the peak needs protection in front of the balancer, which we left out.</li>
+<li><b>An autoscaler that watches the wrong thing.</b> One that adds servers on average CPU, checked once a minute, adds its own delay to the {{boot_s}} start. Scale on the request rate and how fast it is climbing, and keep warm spare servers before known peaks.</li>
+<li><b>Losing a zone at the peak.</b> The rest answers exactly {{zone_lost_capacity}}, so any surge on top of it is refused by the same rules until servers are added in the other zones.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as traffic grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The fleet, in the first minutes of a surge</td><td>Refusals rising while the autoscaler's new servers are still starting</td><td>Scale on the rate of climb, not the level; keep warm spare servers before known peaks</td></tr>
+<tr><td>A server that fails real work but passes probes</td><td>One server's error rate far above the rest, servers taken out and coming back</td><td>Make the readiness check exercise what the server really does, without leaning on shared systems</td></tr>
+<tr><td>A deploy that breaks every new server</td><td>Errors rising with each batch of the deploy, the cap on servers taken out reached</td><td>Stop the deploy automatically and roll back</td></tr>
+<tr><td>Balancer nodes, under TLS handshakes</td><td>CPU on balancer nodes climbing while requests per connection fall</td><td>Add nodes, keep connections open longer, resume TLS sessions</td></tr>
+<tr><td>Sticky routes, under a crash or a drain</td><td>Users signed out after a server goes, sessions per server uneven</td><td>Move those routes' sessions to the shared store</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Counts kept by each node, not shared.</b> An approximate view of each server's load, in exchange for no network call on any request.</li>
+<li><b>A fleet sized for a lost zone.</b> Half as many servers again as the peak needs, so a zone can go at the peak. Then every server runs at its limit, and anything above the peak is refused.</li>
+<li><b>Each node judges health for itself.</b> Nodes can briefly disagree about a server, in exchange for noticing failures in milliseconds and seeing their own network paths.</li>
+<li><b>Refusing rather than queueing.</b> Some users see a quick refusal during a surge, so the rest get answers in time.</li>
+<li><b>Affinity by cookie, with a crash still costing sessions.</b> Sticky routes work as the fleet changes, but only the shared store makes a session survive a crash.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Requests in flight per server, and how even they are across the fleet.</li>
+<li>Refusals per second by route and priority, and time spent waiting for a slot.</li>
+<li>Servers taken out by errors and by probes, per node, and how often they come back.</li>
+<li>Retries per second against the retry cap.</li>
+<li>How long drains take, and how many requests a drain cut at its deadline.</li>
+<li>The list's version on every node, to catch a node stuck on an old list.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Preferring servers in the node's own zone while they have room, to save time and the cost of traffic between zones.</li>
+<li>Servers reporting their own load with each response, so a node can weigh memory and CPU, not only the count.</li>
+<li>Balancing across regions, so a whole region can be drained.</li>
+<li>Limits per user and per client, so one caller can't take a large share of the fleet.</li>
+</ul>
+</section>

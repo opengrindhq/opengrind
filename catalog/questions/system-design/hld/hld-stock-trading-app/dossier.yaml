@@ -1,0 +1,217 @@
+schema: 1
+scale:
+  - 'About {{orders_per_day}} are placed in a trading window of {{trading_s}}, which is {{avg_orders_s}} on average and {{peak_orders_s}} at the open.'
+  - 'Cancels add {{cancels_s}}, so {{order_msgs_s}} go to the exchange, which needs {{exchange_sessions}} with one spare.'
+  - 'Fills come at {{fills_s}}, booked straight from the exchange''s reports. The log carries only orders and cancels, so it needs {{log_partitions}} with one spare.'
+  - 'The ledger takes {{ledger_rows_s}}, which needs {{ledger_shards}} with one spare, and {{ledger_rows_day}} are written each day.'
+  - 'If the exchange stalls for {{ack_wait_s}}, about {{unknown_orders}} have no answer yet.'
+  - 'The feed sends {{feed_msgs_s}} over {{symbols}}. With {{viewers}} watching {{watched}} each, pushing every tick would be {{naive_out_s}}, and one push a second is {{throttled_out_s}}, which needs {{gateways}}.'
+  - 'The trail is kept {{retention_years}}: the ledger comes to {{ledger_bytes_total}} and the audit events to {{audit_bytes_total}}.'
+clarifications:
+  - question: 'How many orders a day, and how bursty?'
+    answer: 'About {{orders_per_day}}, almost all inside the trading window. The open is {{peak_factor}} times the average.'
+  - question: 'Which orders do we take?'
+    answer: 'Market and limit, buy and sell, whole shares, and a customer may cancel. No margin, options or short selling.'
+  - question: 'What does executed in the order received mean?'
+    answer: 'One customer''s orders are handled strictly in the order they arrived. The exchange sets priority between customers.'
+  - question: 'Who matches the orders?'
+    answer: 'One outside exchange, reached over sessions that number every message and cap the rate.'
+  - question: 'How exact must money be?'
+    answer: 'Exact to the cent, always. Nobody may spend cash or sell shares they do not have, even with two orders sent at once.'
+  - question: 'How live must prices be?'
+    answer: 'About {{viewers}} watching at peak, {{watched}} each. A price a second old is fine, and a phone must never be flooded.'
+  - question: 'What do we keep for regulators?'
+    answer: 'Every order, fill and balance change for {{retention_years}}, and any balance must be rebuildable from it.'
+  - question: 'What happens if the exchange sends a fill in pieces, or the same report twice?'
+    answer: 'It does both. You decide how the books come out right.'
+    figures: [repeat-fill:delivered]
+  - question: 'A customer buys one hundred shares and the exchange reports two fills, then the customer cancels the rest. What should the books show?'
+    answer: 'Exactly what happened, to the cent. Work out what is spent and what goes back.'
+    figures: [partial-fills:case]
+  - question: 'What is left out?'
+    answer: 'Onboarding and identity checks, deposits and withdrawals, margin, options, tax reports, charts and history, fractional shares and a second exchange.'
+approaches:
+  - id: check-and-send
+    name: Check the balance, then send the order
+    idea: 'The service reads the balance, and if there is enough it writes the order and sends it on, then updates the balance when fills come back.'
+    keyInsight: 'It is fine for one order at a time. Two orders sent at once both see the same balance, and a lost reply or a repeated fill is not handled at all.'
+    commonMistakes:
+      - 'Checking the balance and recording the order in two steps, so two orders both pass'
+  - id: queue-and-retry
+    name: Queue the orders and retry when no answer comes
+    idea: 'Orders go on a queue, a worker sends them, and unanswered orders are sent again.'
+    keyInsight: 'The queue gives order and the retry gives delivery, but with no id the exchange can run a resend as a new order, and nothing says how to book a fill that repeats.'
+    commonMistakes:
+      - 'Resending an unanswered order with a new id, so the exchange runs it twice'
+      - 'Booking a fill twice when the exchange repeats a message'
+  - id: reserve-sequence-ids
+    name: Set cash aside first, send in sequence by account, and make resends and repeats harmless
+    idea: 'One conditional ledger statement sets cash or shares aside and numbers the order for its account. The order is queued by account, the router sends it with the app''s order id, and each fill is booked once by the exchange''s execution id. Prices go out on a separate path, as the newest value once a second.'
+    keyInsight: 'Every unsafe event has a guard. The ledger decides the spend, the order id makes a resend one order, the execution id makes a repeat one booking, and the throttle sets the price load by phones and not by the feed.'
+    strong: true
+    commonMistakes:
+      - 'Releasing the whole reserve on a cancel while a partial fill is still being booked'
+      - 'Pushing every price tick to every device and calling it live'
+wrongApproaches:
+  - id: check-then-write
+    idea: 'Read the balance, and if it is enough, write the order.'
+    whyWrong: 'Two orders can both read the same balance before either writes, and both are accepted for money that only covers one.'
+    counterexample: 'A customer with cash for one buy taps buy twice in the same instant.'
+    probe: 'A customer has cash for one buy and two orders arrive at the same moment. What does each one read and write?'
+    figures: [race]
+  - id: new-id-resend
+    idea: 'When the exchange does not answer, send the order again as a new order.'
+    whyWrong: 'If only the reply was lost, the exchange now has two orders. The customer buys twice what they asked for.'
+    counterexample: 'The exchange gets an order and its acknowledgement is lost on the way back.'
+    probe: 'Your router sent an order and heard nothing for two seconds. What does it send next, and what if the first one had arrived?'
+    figures: [lost-ack]
+  - id: book-every-report
+    idea: 'Book every fill message that arrives.'
+    whyWrong: 'The exchange can repeat a message, for example after a session reset. Booking it again moves cash and shares twice.'
+    counterexample: 'The same execution is reported twice in a row.'
+    probe: 'The same fill report arrives a second time. What stops it moving the cash again?'
+    figures: [repeat-fill]
+  - id: release-all-on-cancel
+    idea: 'When the customer cancels, release everything set aside for the order.'
+    whyWrong: 'Part of the order may already have filled, and that cash is spent. Releasing all of it returns money that has been paid out.'
+    counterexample: 'An order is partly filled and then cancelled.'
+    probe: 'An order for one hundred shares has two fills and then a cancel. How much cash goes back?'
+    figures: [partial-fills, reserve-life]
+  - id: push-every-tick
+    idea: 'Send each price change to every customer watching that symbol.'
+    whyWrong: 'The feed is fast and the crowd is large, so the gateways would send far more than any phone can show, and slow phones fall behind for good.'
+    counterexample: 'A symbol ticks many times a second and thousands of phones watch it.'
+    probe: 'The feed sends a price change for a busy symbol. How many messages does that become, and what does a slow phone do with them?'
+    figures: [push-load]
+  - id: overwrite-balance
+    idea: 'Keep each balance as one number and overwrite it as things happen.'
+    whyWrong: 'After a crash, or a dispute, nothing says how the number got there and nothing can rebuild it.'
+    counterexample: 'A regulator asks why an account shows this cash today.'
+    probe: 'A month from now a customer disputes a balance. How do you show how it came to be?'
+    figures: [schema:ledger]
+hints:
+  - level: 1
+    text: 'Which number in your estimates is the one the design is for: the average or the open?'
+    when: 'They size everything from the daily total.'
+  - level: 2
+    text: 'Two orders arrive together for the same cash. Where is the check, and where is the change?'
+    when: 'They check a balance in one call and write in another.'
+  - level: 3
+    text: 'The exchange did not answer. What do you send, and what stops the exchange running it twice?'
+    when: 'They resend with nothing that says it is the same order.'
+  - level: 4
+    text: 'The exchange reports the same execution twice. How do you make sure the second one changes nothing?'
+    when: 'They book fills without a way to spot a repeat.'
+  - level: 5
+    text: 'A phone can show a handful of changes a second. What should the gateway send it?'
+    when: 'They push every tick or are unsure what a phone needs.'
+deepDives:
+  - question: 'Two orders for the same cash arrive at the same moment. How do you make sure only one is accepted, and in what order are one customer''s orders sent?'
+    goodAnswer: 'Rejects reading then writing, and rejects a lock in the order service because it lives in one server''s memory. Sets cash or shares aside with one conditional statement in the account ledger, which changes nothing if there is not enough, and which gives the order the next sequence number for its account and is unique on the order id. Appends the order to the log partition for its account, and the router sends each account''s orders in sequence order. A market buy holds the value plus a collar of {{collar_pct}}, {{extra_hold}} on an average order, and is sent capped at that price. Says an order service that dies between the two steps is covered by the unique order id on a retry, and by a conditional mark on the order''s row: the router marks it routed only while its cash is still set aside, and any release voids it only while it is unrouted, so exactly one of them wins. A partition failover never loses an acknowledged order, a hot account has its own rate limit, and a down ledger shard refuses orders rather than accept them unchecked.'
+    push: 'Two orders from one customer leave their phone a millisecond apart and land on two different order servers. Which does the exchange see first, and what does the second one''s cash check see?'
+    figures: [race, reserve-life]
+  - question: 'The exchange loses a reply, repeats a report and fills an order while it is being cancelled. How do the books stay exact?'
+    goodAnswer: 'Rejects sending once, and rejects resending with a new id. Uses the order id the app made as the exchange''s client order id, so a resend is the same order and the exchange refuses a repeat. Books fills in one transaction, with the fills table unique on the exchange''s execution id, so a repeated report books nothing. Each partial fill books its own cash and shares, and when the order is done the release returns everything set aside that was not spent. A fill that crossed a cancel is valid and booked. After a stall about {{unknown_orders}} may be unanswered, and they are resent at a paced rate, in sequence order, so the sessions stay under their cap. A session reset is covered by asking for a replay, and an end of day comparison with the exchange finds any break, which is corrected by new entries.'
+    push: 'The session drops just after a fill was sent and before you stored it. When it comes back, what do you do about that fill, and about the orders you sent in the last two seconds?'
+    figures: [lost-ack, partial-fills, repeat-fill, schema:fills]
+  - question: 'A million phones watch prices and the feed is very fast. How do prices reach them without flooding anyone?'
+    goodAnswer: 'Works out that the feed sends {{feed_msgs_s}}, so pushing every tick to every watcher would be {{naive_out_s}}. Rejects that and rejects polling. Keeps only the newest price of each symbol and pushes each phone the newest price of each watched symbol once a second, with its age, which is {{throttled_out_s}} and needs {{gateways}} with one spare. A slow phone gets only the newest. A thin symbol is pushed at its own rate. After a gateway fails, phones reconnect with a random delay. The displayed price is only a hint: an order is checked and filled against its own limit and the exchange''s real price.'
+    push: 'A phone was in a tunnel for a minute and has just reconnected. What does the gateway send it, and what happens at the gateways when a thousand phones do the same?'
+    figures: [push-load, price-flow]
+followUps:
+  - question: 'What breaks first as load grows?'
+    goodAnswer: 'The ledger shards at the open, a hot log partition, an exchange session near its cap, a stall at the exchange, books that disagree with the exchange, and the price gateways after a failure. For each, says how it would be seen coming and what would be done.'
+  - question: 'How would you add a second exchange?'
+    goodAnswer: 'One router for each venue with its own sessions and sequence, and a rule for choosing between them. The order id must be unique per venue, and fills are unique on the pair of venue and execution id.'
+  - question: 'How would you add fractional shares?'
+    goodAnswer: 'The unit the ledger counts in changes, so shares and cash both need a finer unit, and the exchange side may need whole shares, so the broker holds the leftover fractions itself.'
+  - question: 'How do you prove to a regulator that an old balance was right?'
+    goodAnswer: 'Rebuild it from the append-only entries up to that moment, and compare with the audit archive and the exchange''s reports. Corrections are new entries, so nothing in the history was changed.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks about order rate and burstiness, which orders are allowed, what in the order received means, who matches orders, how exact money must be, how live prices must be and what the audit needs. States what is left out.'
+    weak: 'Starts drawing at once, or treats this as a web app with a database.'
+  - dimension: estimation
+    strong: 'Works out the rate at the open, the cancels and fills that follow, and sizes the log, the ledger, the sessions and the price gateways from them, with a spare of each. Sketches the API and the tables.'
+    weak: 'Works out daily totals only, or never sizes the ledger or the price load.'
+  - dimension: architecture
+    strong: 'An order service that sets cash aside before accepting, a log split by account, a router to the exchange, a fill processor booking in the ledger, an audit archive, and a separate price path. Walks an order, a fill, a cancel and a price through every part.'
+    weak: 'One service and one database, or prices and orders sharing a path.'
+  - dimension: deepDive
+    strong: 'Sets cash aside in one conditional step, makes a resend one order and a repeated fill one booking, releases a reserve by what remains unfilled, and throttles prices per watched symbol. Says what happens when each part fails without being pushed.'
+    weak: 'Names a lock, a queue or a cache with no mechanism, and stays at the surface when pushed on a lost reply or a repeated fill.'
+  - dimension: tradeoffs
+    strong: 'States what each choice gave up, such as an extra ledger write, ticks that are never shown, and reliance on the exchange honouring the id. Names what breaks first and what to watch.'
+    weak: 'Presents choices as simply right, and cannot say what breaks first.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and the talk drift apart.'
+neverReveal:
+  - order log
+  - reserved balance
+  - buying power
+  - idempotency key
+  - conflation
+  - double-entry
+  - drop copy
+  - single writer
+safeWords:
+  - {for: order log, say: where accepted orders wait for the exchange}
+  - {for: reserved balance, say: cash or shares set aside for an open order}
+  - {for: buying power, say: how much a customer may still spend}
+  - {for: idempotency key, say: what makes a resend the same order}
+  - {for: conflation, say: keeping only the newest price}
+  - {for: double-entry, say: how every money move is written as entries}
+  - {for: drop copy, say: a second report of what the exchange did}
+  - {for: single writer, say: who may change one account at a time}
+interviewerNotes: >-
+  Most candidates draw an order service, a database and an exchange, and say they check the balance. The round is about four moments. Two orders for the same cash at the same instant: push until the check and the change are one step. An order whose reply is lost: ask what is sent next and what makes it one order. A fill that arrives twice, or an order that fills while it is cancelled: ask what the books show. And a million phones watching prices: ask for the numbers before the design. Leave time for what breaks first and the audit trail. The exchange is a given, so do not let the round turn into designing it. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Money and shares are exact, and the exchange is outside our control, so every part of the design guards one moment where two things could both happen. Two orders for one pot of cash: the ledger decides with one conditional step. A reply lost: the same order id makes a resend one order. A report repeated: the execution id makes a repeat one booking. A cancel that crosses a fill: release only what never filled. A crowd of phones: send the newest price at a pace the phone can take. And every change is an entry in an append-only trail, so any balance can be rebuilt.
+  prerequisites:
+    - What a database transaction and a row lock do
+    - That a message can be lost, repeated or arrive late
+    - What a limit order and a market order are
+    - What a persistent connection to a phone is
+  analogies:
+    - A cashier who puts your money in an envelope marked for one purchase before the goods are fetched. Whatever is not used comes back, and the envelope cannot be spent twice.
+    - A numbered ticket for a parcel. If the clerk does not hear back, handing over the same ticket again can never create a second parcel.
+  lesson:
+    - ask: 'One customer taps buy. What does each part do with the order, and what can come back?'
+      goal: 'Follows the order from the phone through the gateway to the order service, which asks the account ledger to set the cash aside, and names the two answers, accepted or refused for lack of cash, with the ledger the only part that decides.'
+      figures: [diagram:start]
+    - ask: 'What does the ledger keep for each account, so that any balance can be explained later?'
+      goal: 'Keeps cash and the cash set aside, shares and the shares held for sells, and every money move as a new entry that is never edited, so a balance is the sum of its entries.'
+      figures: [diagram:data]
+    - ask: 'How many orders, cancels and fills does the busiest second bring, and which part feels it most?'
+      goal: 'Works out the rate at the open rather than the average, then the cancel, fill and ledger rates that follow, and says the ledger is the busiest part, so it is spread over shards by account with one spare.'
+      figures: [diagram:data, load]
+    - ask: 'Two orders for the same cash arrive at the same instant. What stops both being accepted?'
+      goal: 'Makes the check and the setting aside one conditional step in the ledger, under the account''s row lock, so the second order sees only what is left, and gives each order the next number for its account.'
+      figures: [diagram:start, race, schema:orders, reserve-life:take]
+    - ask: 'The router sends an order to the exchange and hears nothing back. What does it send next, and how do one customer''s orders stay in order?'
+      goal: 'Queues orders split by account and sends each account''s orders by their number, resends an unanswered order with the same order id so the exchange runs it once, and paces the resends after a stall. If the order service dies after setting cash aside and before queuing, a retry with the same order id finds its own entry, and cash for an order never sent is freed only while it is unsent.'
+      figures: [diagram:sequence, crash-mid-order, lost-ack]
+    - ask: 'The exchange fills an order in pieces, repeats a report, and fills while a cancel is on its way. How do the books stay exact?'
+      goal: 'Books each fill once, in one transaction keyed by the exchange''s execution id, books each partial fill''s own cash and shares, and releases only what never filled, once the booked fills reach the exchange''s total, so cash is never released twice. A dropped session asks for what it missed, and the spare asks for an order''s status before it resends.'
+      figures: [diagram:fills, session-drop, repeat-fill, partial-fills, reserve-life, schema:fills]
+    - ask: 'A regulator, or you a month from now, wants to know why an account shows this cash. What do you have?'
+      goal: 'Keeps an append-only trail of every order, fill and balance change, from which any balance can be rebuilt, and puts right a disagreement with the exchange by new entries, never by editing old ones.'
+      figures: [diagram:audit, schema:ledger, schema:positions, books-check]
+    - ask: 'A million phones watch prices and the feed is very fast. What does each phone receive?'
+      goal: 'Works out the cost of sending every tick, then sends the newest price of each watched symbol at a set pace, with its age, so the load follows the phones and not the feed. After a gateway fails, phones come back after a random wait and get the newest price first.'
+      figures: [diagram:prices, push-load, gateway-down]
+    - ask: 'Walk an order, a fill, a cancel and a price through every part.'
+      goal: 'Walks each flow hop by hop, including a repeated fill and a cancel that arrives too late.'
+      figures: [diagram:sequence, place, fill-flow, cancel, price-flow]
+    - ask: 'What breaks first as load grows, and what happens when a ledger shard or a log copy fails?'
+      goal: 'Names the ledger shards at the open, a hot partition, an exchange session near its cap, a stall at the exchange and the price gateways after a failure, with a signal for each, and says a down shard refuses orders rather than accept them unchecked, while an order the log acknowledged survives its leader failing.'
+      figures: [diagram:start, store-down]
+  practiceVariants:
+    - change: 'The broker adds a second exchange.'
+      teaches: 'How order ids and execution ids stay unique across venues, and how a router for each venue keeps its own sequence.'
+    - change: 'Customers can buy fractions of a share.'
+      teaches: 'How the unit of the ledger changes, and who holds the leftover fractions when the exchange only trades whole shares.'
+    - change: 'Customers may borrow to buy.'
+      teaches: 'How the cash check stops being a fixed number and has to follow the value of what the customer holds.'

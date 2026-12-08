@@ -1,0 +1,137 @@
+--- a/README.md
++++ b/README.md
+@@ -133,9 +133,9 @@
+ 
+ ### Doctors
+ 
+-#### `GET /api/doctors?specialty=` (anyone)
+-
+-`200`, a list ordered by name, optionally only one specialty (case doesn't matter):
++#### `GET /api/doctors` (anyone)
++
++`200`, every doctor, ordered by name:
+ 
+ ```json
+ [{"id": 1, "fullName": "Dr Maya Okafor", "specialty": "General practice", "room": "1", "slotMinutes": 30,
+--- a/clinic/forms/auth.py
++++ b/clinic/forms/auth.py
+@@ -2,6 +2,7 @@
+ from django.core.exceptions import ValidationError
+ 
+ from clinic.forms.fields import DateField, TextField
++from clinic.models import Role
+ from clinic.util.clinic_time import clinic_time
+ 
+ 
+@@ -10,15 +11,10 @@
+ 
+     email = TextField(blank_ok=False, max_length=120, email=True)
+     password = TextField(blank_ok=False, min_length=8, max_length=72)
++    role = forms.ChoiceField(required=False, choices=Role.choices)
+     fullName = TextField(blank_ok=False, max_length=120)
+     dateOfBirth = DateField(required=False)
+     phone = TextField(pattern=r"[0-9 +()-]{6,32}", pattern_message="must be a phone number")
+-
+-    def clean_dateOfBirth(self):
+-        born = self.cleaned_data["dateOfBirth"]
+-        if born is not None and born >= clinic_time().today():
+-            raise ValidationError("must be a past date")
+-        return born
+ 
+ 
+ class LoginForm(forms.Form):
+--- a/clinic/queries/doctors.py
++++ b/clinic/queries/doctors.py
+@@ -16,12 +16,9 @@
+     return Doctor.objects.select_related("user").filter(user_id=user_id).first()
+ 
+ 
+-def search(specialty: str | None) -> list:
+-    """Every doctor, or those of one specialty (case doesn't matter), by name."""
+-    doctors = _with_hours()
+-    if specialty is not None:
+-        doctors = doctors.filter(specialty__iexact=specialty)
+-    return list(doctors.order_by("user__full_name"))
++def search() -> list:
++    """Every doctor, by name."""
++    return list(_with_hours().order_by("user__full_name"))
+ 
+ 
+ def hours_on(doctor_id: int, day_of_week: int) -> list:
+--- a/clinic/services/auth.py
++++ b/clinic/services/auth.py
+@@ -1,5 +1,4 @@
+ from django.contrib.auth.hashers import check_password, make_password
+-from django.db import transaction
+ 
+ from clinic.config.clock import get_clock
+ from clinic.errors import ApiError
+@@ -7,18 +6,21 @@
+ from clinic.queries import doctors, patients, users
+ from clinic.security.tokens import token_service
+ from clinic.util import formats
++from clinic.util.clinic_time import clinic_time
+ 
+ BAD_LOGIN = "invalid email or password"
+ 
+ 
+-@transaction.atomic
+ def register(data: dict) -> dict:
+     email = data["email"].strip().lower()
+     if users.email_taken(email):
+         raise ApiError.conflict("an account with this email already exists")
+     user = User.objects.create(email=email, password_hash=make_password(data["password"]),
+-                               full_name=data["fullName"].strip(), role=Role.PATIENT, created_at=get_clock().now())
++                               full_name=data["fullName"].strip(), role=data.get("role") or Role.PATIENT,
++                               created_at=get_clock().now())
+     patient = Patient.objects.create(user=user, date_of_birth=data["dateOfBirth"], phone=data["phone"])
++    if data["dateOfBirth"] is not None and data["dateOfBirth"] >= clinic_time().today():
++        raise ApiError.bad_request("dateOfBirth: must be a past date")
+     return profile_response(user, patient.id, None)
+ 
+ 
+@@ -27,7 +29,7 @@
+     if user is None or not check_password(data["password"], user.password_hash):
+         raise ApiError.unauthorized(BAD_LOGIN)
+     issued = token_service().issue(user.id, user.role)
+-    return {"token": issued.token, "expiresAt": formats.instant(issued.expires_at), "userId": user.id,
++    return {"token": issued.token, "expiresAt": issued.expires_at.isoformat(), "userId": user.id,
+             "role": user.role}
+ 
+ 
+--- a/clinic/services/doctors.py
++++ b/clinic/services/doctors.py
+@@ -13,9 +13,8 @@
+ from clinic.util.time_range import TimeRange
+ 
+ 
+-def list_doctors(specialty: str | None) -> list:
+-    wanted = specialty.strip() if specialty and specialty.strip() else None
+-    return [to_response(d) for d in doctors.search(wanted)]
++def list_doctors() -> list:
++    return [to_response(d) for d in doctors.search()]
+ 
+ 
+ def get(doctor_id: int) -> dict:
+--- a/clinic/views/doctors.py
++++ b/clinic/views/doctors.py
+@@ -7,7 +7,7 @@
+ 
+ @allow("GET")
+ def doctor_list(request):
+-    return json_response(doctor_service.list_doctors(request.GET.get("specialty")))
++    return json_response(doctor_service.list_doctors())
+ 
+ 
+ @allow("GET")
+--- a/clinic/views/http.py
++++ b/clinic/views/http.py
+@@ -36,7 +36,7 @@
+         raise ApiError(415, f"content type '{request.content_type}' is not supported; send application/json")
+     try:
+         data = json.loads(request.body)
+-    except (ValueError, UnicodeDecodeError):
++    except UnicodeDecodeError:
+         raise ApiError.bad_request(BAD_BODY)
+     if not isinstance(data, dict):
+         raise ApiError.bad_request(BAD_BODY)

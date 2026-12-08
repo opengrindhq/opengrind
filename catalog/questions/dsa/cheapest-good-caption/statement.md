@@ -1,0 +1,10 @@
+A caption is good when every run of equal letters in it is at least three letters long. For example, `xxxyyy` and `mmmmnnn` are good, while `pqqrr` and `ddddx` are not.
+
+In one operation you pick any position and move its letter one step through the alphabet: to the letter just before it, or to the letter just after it. A letter cannot move before `a` or after `z`.
+
+Turn the caption into a good caption using the fewest operations. If several good captions need that same fewest number of operations, return the one that comes first in dictionary order. If no good caption can be reached at all, return an empty string.
+
+## Constraints
+
+- `1 <= caption.length <= 5 * 10^4`
+- `caption` has only lowercase English letters.

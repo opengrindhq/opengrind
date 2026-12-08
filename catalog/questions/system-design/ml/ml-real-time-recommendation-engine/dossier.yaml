@@ -1,0 +1,209 @@
+schema: 1
+scale:
+  - '{{dau}} are active on a usual day. Each asks for {{lists_per_user}} a day and produces {{events_per_user}} a day: {{peak_rec_qps}} of requests at peak and {{peak_event_qps}} at peak.'
+  - 'The catalogue holds {{catalog}}. A list must come back within {{latency_budget}}, and shows {{shown_per_request}}.'
+  - 'An event must be usable within {{freshness_target}}. The planned path takes {{freshness_path}}, leaving {{freshness_headroom}}.'
+  - 'The four serving stages take {{serve_ms}}, leaving {{serve_headroom}}. Ranking keeps {{ranker_cores}} busy at peak.'
+  - 'A day shows {{impressions_per_day}}. Full features are logged for {{logged_pct}} of lists, and {{engaged_pct}} of logged items are engaged.'
+clarifications:
+  - question: What should go up if this works?
+    answer: Purchases, and visits where the person really engages. Clicks that end in a few seconds do not count.
+    figures: [visit:happened]
+  - question: Where are the suggestions shown?
+    answer: The home screen, search results, a product page and a strip in the cart. One engine serves all of them, and the surface is an input.
+  - question: What does fresh mean here?
+    answer: Something a person does must be usable in their features within {{freshness_target}}, so the next page reflects it.
+    figures: [minute:moment]
+  - question: How many people and items are there?
+    answer: '{{dau}} are active on a usual day, each asking for {{lists_per_user}} a day. The catalogue holds {{catalog}}.'
+  - question: How fast must a list come back?
+    answer: 'Within {{latency_budget}}, inside our servers.'
+  - question: Is there something to beat?
+    answer: Today lists come from a daily batch job, popular items plus what the person liked yesterday. Assume nothing better exists.
+  - question: Can we run experiments on real people?
+    answer: Yes, on a share of people, for as long as you need.
+  - question: What do we log today?
+    answer: Clicks, searches, purchases and hide taps, with times. You can add what you need, such as a request id on every list.
+    figures: [bias:items]
+  - question: Should I design ads, search ranking, pricing or stock?
+    answer: No. Assume a policy service marks what may be shown, and say where you would use it.
+approaches:
+  - id: daily-batch
+    name: Daily batch lists
+    idea: Show popular items in the person's category plus items related to the last one viewed, built once a day.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every model must beat in an experiment.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: score-everything
+    name: One model scoring the whole catalogue
+    idea: Train one model to predict clicks and score every item on every request.
+    keyInsight: Right idea for ranking, but the catalogue is far too large to score in time, and clicks are the wrong label.
+    commonMistakes:
+      - Never working out what a model can score within the deadline
+  - id: stream-staged
+    name: Stream state, merged retrieval, a ranker with several outputs
+    idea: Stream jobs update a compact session state within seconds. Cheap sources, one of them reading that state, cut the catalogue to a few hundred. A deep model with a small encoder over the last events predicts an engaged click, a purchase given engaged and a hide tap, and rules finish the page. The served vector is logged and becomes the example. A user-split experiment decides a new design.
+    keyInsight: The label follows from the goal, the stages from the deadline, the stream path from the freshness target, and the logging from wanting training to match serving.
+    strong: true
+    commonMistakes:
+      - Saying real time with no time for each hop
+      - Tuning the score weights offline instead of in an experiment
+wrongApproaches:
+  - id: click-label
+    idea: Train on clicks, since they are plentiful and immediate.
+    whyWrong: The model learns to recommend whatever gets opened, including bait that people leave after a few seconds.
+    counterexample: An item with a bright picture is clicked often and left after three seconds. A click model puts it first.
+    probe: An item is clicked a lot and read for three seconds. What does your model learn from that?
+    figures: [visit]
+  - id: features-later
+    idea: Build training examples later by looking up features in current tables.
+    whyWrong: The values then include what happened after the item was shown, and never include the stale or missing values serving meets, so the model looks better offline than it is.
+    counterexample: An item that sold out a minute after it was shown carries its later counts into an earlier example.
+    probe: When you build an example for a list shown last Tuesday, which day's counts does it carry?
+    figures: [pipeline]
+  - id: score-catalogue
+    idea: Score every item in the catalogue with the ranking model.
+    whyWrong: At the numbers given, even a few hundred candidates keep thousands of cores busy at peak. The whole catalogue is out of reach.
+    counterexample: Scoring the whole catalogue for one list costs thousands of core-seconds, however fast the model is.
+    probe: How many items could your model score within the time you have for one list?
+    figures: [funnel]
+  - id: daily-only
+    idea: Keep the daily batch features and make the model better.
+    whyWrong: A better model cannot use what it never sees. A person who searches now gets lists built from yesterday.
+    counterexample: A person searches for a particular item and the next list shows none of it.
+    probe: A person searched seconds ago. How does that reach their next list?
+    figures: [minute]
+  - id: before-after
+    idea: Ship the fresh path to everyone and compare with last month.
+    whyWrong: Sales, holidays and traffic moved in between. And the old logs only hold what the old lists chose to show.
+    counterexample: Purchases rise after launch because a sale started the same week.
+    probe: Purchases rose after launch. What would make you sure the fresh path caused it?
+    figures: [arms]
+hints:
+  - level: 1
+    text: Before the model, what exactly counts as a recommendation that worked?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: How many seconds pass between a click and the next list that can use it, hop by hop?
+    when: They say real time without a time for each hop.
+  - level: 3
+    text: How many items could a large model score within the time you have, and what throws the rest away?
+    when: They propose scoring the whole catalogue.
+  - level: 4
+    text: When you build a training example, when were its features computed, and by which code?
+    when: Their training data is assembled later from current tables.
+  - level: 5
+    text: Your logs only contain what the old lists chose to show. What does that do to what a new model can learn?
+    when: They trust offline results without question.
+deepDives:
+  - question: Why is your label the right one, and what do you do while a purchase can still be credited?
+    goodAnswer: Rejects the plain click because it rewards bait. Defines a positive as a click with real dwell, or a purchase within the window of that impression. Splits the label by how fast each part settles. The engaged head trains once final, about half an hour, and can refresh often. The purchase head trains on engaged examples older than the window and learns the chance of a purchase given engaged. At serving the score is a weight on the engaged chance, plus the engaged chance times the purchase chance scaled up a little by the capped and scaled item value, minus a hide penalty; the value only ever multiplies a purchase chance. A purchase with no engaged click on an impression never reaches the purchase head, which trains on engaged examples only; it still counts in the experiment's purchases per person, and the candidate says that gap is accepted. Names autoplay dwell and over-credited purchases as noise. Keeps every positive and samples negatives, weighted back.
+    push: 'A person saw an item in the cart strip, did not click it, and bought it from search before the purchase window closed. What does each of your labels say about that impression?'
+    figures: [visit, example, pipeline]
+  - question: How does a click reach the next list within seconds, and how does training see the same values?
+    goodAnswer: Gives each hop a time and a total against the target. Compares daily batch, a small batch every few minutes, and stream-updated state. Chooses stream state with dedupe by event id, ordering by event time, a capped state per person and counters kept as partial sums for hot keys. Logs the vector the ranker served under the request id and builds examples from it. A daily check compares a sample with a fresh computation, and compares stream state with a replay of the event log. Point-in-time rebuilding alone is weaker, since the stream and the rebuild are different code with different late-event handling. Falls back to long-term features and batch lists when lag passes the target.
+    push: Training and serving compute the same session count in two code paths. How would you find out that they disagree?
+    figures: [freshness, minute, pipeline]
+  - question: How do you get from the whole catalogue to a page, and what does the ranker read?
+    goodAnswer: Works out the time per candidate and the core time to score everything, so stages are forced. Uses several retrieval sources merged, one whose person side reads the session so the query changes within seconds against a daily item index, plus related, trending and search-word sources. Chooses a deep ranker with a capped encoder over the last events and several outputs over trees and a larger long-history model, for order of events and a bounded cost. Finds a new item through a small side list searched exactly, with a vector made from its content, until the daily index is rebuilt. Measures retrieval apart from ranking and cuts candidates before cutting the model.
+    push: An item was added ten minutes ago and is not in the daily index. Which of your sources can find it, and what does its vector rest on?
+    figures: [funnel, heads, budget]
+  - question: How do you prove that seconds-fresh beats minutes-fresh when your logs come from the old system?
+    goodAnswer: Says labels exist only for what the old lists showed, and a replay is a gate, not proof. Splits by person, with one arm at seconds and one refreshed every couple of minutes, over a period that covers weekly rhythm. Notes only lists soon after an event can differ, so the effect is diluted, and sizes the arms from that. Uses purchases and engaged visits per person as the metrics, with hide taps, variety, latency and timeouts as guardrails, and stop rules. Handles shared accounts by assigning at account level, and says shared trending counters carry the fast arm's events into the slow arm, so the test measures only the person's own signals and the result says so. Keeps a small randomized slice with logged chances used as weights, and a held-out group on the old system.
+    push: 'Both arms read the same trending counters, and the fast arm''s clicks now move them within seconds. What does that do to the difference you measure?'
+    figures: [bias, arms]
+followUps:
+  - question: A brand-new person opens the app. What do they see?
+    goodAnswer: Popular items by region and surface, then quickly updated by their first events through the session state, which is why the stream path helps most there.
+  - question: Merchandising wants fewer items from one category in a row. Where does that go?
+    goodAnswer: A re-ranking rule, not a retrained model, so it can be changed and tested quickly.
+  - question: The stream job is down for an hour. What happens to lists?
+    goodAnswer: Session values go stale and are marked so. The ranker leans on long-term features and the batch lists, and an alert fires on lag. No list is refused.
+  - question: How often do you retrain, and why not continuously?
+    goodAnswer: Daily at first, with the stream covering the gap. The engaged head can move to hourly once the pipeline and checks are trusted, since it settles fast.
+  - question: What breaks first as traffic grows?
+    goodAnswer: Stream lag at peak, then hot keys, then ranking cost. Add stream capacity, split hot counters, and cut candidates before shrinking the model.
+rubric:
+  - dimension: framing
+    strong: Asks what to move, turns it into a prediction, a positive and a label for a reason, and defines freshness as the time from event to usable signal with a target. Offline and online metrics and guardrails are stated.
+    weak: Starts with a model or a stream engine. Optimizes clicks. Says real time without a number.
+  - dimension: dataAndFeatures
+    strong: Joins shown items to later events by request id, splits the fast label from the slow one, samples negatives with weights, and logs served features. Separates batch, stream and request-time features, and checks stream state against a replay of the log.
+    weak: Lists features with no source or freshness. Rebuilds training data from current tables. Waits a day to train anything.
+  - dimension: modelChoice
+    strong: Starts from a baseline, works out why one model cannot score the catalogue, splits retrieval from ranking and rules, and picks a ranker that reads the order of recent events with a capped input, with reasons against trees and a larger model.
+    weak: One model over the whole catalogue, or a model named from memory with no cost or reason.
+  - dimension: evaluation
+    strong: Gates a refresh by offline checks, a shadow run and guardrails, and a new design by a user-split experiment long enough for the slow metric. Knows the logs only show what the old lists chose and handles it with a randomized slice and a held-out group. Notes dilution.
+    weak: Trusts offline accuracy. Splits by request. Has no guardrails or stop rules.
+  - dimension: servingAndMonitoring
+    strong: Shares the deadline across stages, names lag as the first thing to move in a spike and how it is watched, handles late and repeated events and hot keys, and has fallbacks to the batch lists. Names skew and narrowing feeds.
+    weak: Treats the system as finished once trained. No plan for lag, hot keys or a missing feature.
+  - dimension: communication
+    strong: Leads from goal to label to stages to the stream to evidence, with times and counts for each claim, and keeps the board and the talk in step.
+    weak: Names components without sizes, jumps between training and serving, or gives long monologues with no check-in.
+neverReveal:
+  - two towers
+  - two-tower
+  - session model
+  - exploration
+  - position bias
+  - interleaving
+safeWords:
+  - {for: two towers, say: a way to find items near a person's current visit}
+  - {for: two-tower, say: a model that finds similar items}
+  - {for: session model, say: a small model over the last few events}
+  - {for: exploration, say: showing some items the model would not pick}
+  - {for: position bias, say: where an item was shown}
+  - {for: interleaving, say: mixing two lists in front of one person}
+interviewerNotes: >-
+  Most candidates jump to a model or a stream engine. Let them, then see whether they come back on their own to what a positive is and to a number of seconds for each hop. Spend about six minutes on framing, about nine on data and the label, about ten on the model and the stages, about eleven on the deep dive where this problem is hardest, which is proving that fresh signals pay when the logs come from the old lists, and keep about six for evaluation and monitoring. Push on whichever of these they skip: the split of the label by how fast it settles, logging the served vector, the sum that forces stages, and dilution in the experiment. Do not drill on architecture past the multi-output idea: a clear reason beats a named network.
+teaching:
+  intuition: >-
+    Start from the goal and work backwards. The business wants purchases and real engagement, so a recommendation worked if it was acted on, not merely opened. Then take two clocks. Serving has a fraction of a second, which forces stages because the catalogue is huge. The event path has a few seconds, which forces a stream and a cap on how much state we keep. Everything else keeps the data honest: the vector the ranker saw, a label split by how fast it settles, and the fact that the logs only show what the old lists chose.
+  prerequisites:
+    - What a label and a training example are
+    - What an embedding is, and that close vectors mean similar things
+    - The difference between offline evaluation and an experiment
+    - What data leakage is
+  analogies:
+    - A waiter who hears the table change its mind. Seconds-fresh means the next dish reflects what was just said, not last week's order.
+    - A shop assistant who first fetches a trolley of likely items before the expert picks five. That is retrieval, then ranking.
+  lesson:
+    - ask: The app asks for a list for one person on the search results page. Walk that request through every part until the items come back in order. What should go up if this works?
+      goal: Follows the app asking the API, the API asking the ranking model for scores and the model reading each item's values from the feature store; says success is purchases and real engagement, not opens, and asks about surfaces, scale and the deadline.
+      figures: [diagram:start]
+    - ask: How would you know a recommendation worked, and what do you log to find out?
+      goal: Rejects the plain click because it rewards bait people leave in seconds; logs every list under a request id and every event with that id and its event time, and joins each shown item to what happened next.
+      figures: [diagram:label, visit]
+    - ask: Some of that is known within minutes and some only a day later. How does that change what you train?
+      goal: Splits the label by how fast it settles, trains the engaged head once final after about half an hour and the purchase head only on engaged examples whose window has closed, and multiplies the two chances at serving, so the slow label never holds back the fast one.
+      figures: [diagram:split, pipeline:logs, example]
+    - ask: How many items could a large model score in the time one list has?
+      goal: Works out the time per candidate and the core time for the whole catalogue, and puts retrieval in front of the ranker to cut the catalogue to a few hundred, because no number of cores scores everything within the deadline.
+      figures: [diagram:find, funnel, budget]
+    - ask: A person searches, and asks for a list seconds later. What has to happen in between?
+      goal: Gives each hop of the event path a time and sums them against the target; the stream drops repeated events by id and orders by event time, so a click sent twice counts once, a late event stays in the log for the replay, and the capped state keeps memory and read time bounded.
+      figures: [diagram:fresh, minute:moment, freshness, repeat]
+    - ask: How do you make sure training sees the same values the ranker saw?
+      goal: Logs the served vector under the request id and builds examples from it, because a later rebuild from tables is different code with different late-event handling, and checks a sample and the stream state against a fresh computation and a replay.
+      figures: [diagram:served, pipeline, example]
+    - ask: What should the ranker read and predict, how do several predictions become one order, and where do the page's rules go?
+      goal: Reads the capped recent events and predicts an engaged click, a purchase given engaged and a hide tap, combined by one score written once with each quantity scaled first; variety, stock and policy are rules after ranking, so they change without retraining.
+      figures: [diagram:score, heads, diagram:rules]
+    - ask: How would you prove that seconds-fresh beats minutes-fresh, when old logs only hold what old lists showed?
+      goal: Splits by person into two arms, names dilution, guardrails and stop rules, and swaps a small share of slots by chance with each chance logged and used as a weight, so the logs learn about items the old lists never showed.
+      figures: [diagram:proof, bias:items, arms]
+    - ask: Walk one request through every part, then one event through learning.
+      goal: Walks both flows and says where the two halves meet; a new model is stored and deployed only after it beats the serving one on a held-out day, first to a small share of traffic.
+      figures: [diagram:learn, serve, learn]
+    - ask: It is the busiest hour of the year. What breaks first, and how would you see it?
+      goal: Names stream lag first, says how it is watched each minute, and gives the fallback, where the ranker reads each value's age, leans on long-term features past the target and the batch lists fill in, so no list is refused; then names the other quiet failures.
+      figures: [diagram:fresh, load, lag]
+  practiceVariants:
+    - change: The cart strip needs a stricter deadline than the home screen.
+      teaches: A budget per surface, and which stage to shrink first.
+    - change: Events arrive from a partner feed with a long delay.
+      teaches: Event time against arrival time, and what the live state can still promise.
+    - change: Recommend for a grocery basket with fast-changing stock.
+      teaches: Fast item counters become a first-class signal and a hard filter.

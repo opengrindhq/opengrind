@@ -1,0 +1,70 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_rps, label: Requests per second at the daily peak, value: 800000, unit: requests/s}
+    - {id: quiet_rps, label: Requests per second in quiet hours, value: 200000, unit: requests/s}
+    - {id: ramp_s, label: How long traffic takes to climb from quiet to peak in a surge, value: 600, unit: s}
+    - {id: server_rps, label: Requests per second one web server answers before its latency climbs, value: 4000, unit: requests/s}
+    - {id: resp_ms, label: Average time a web server takes to answer, value: 50, unit: ms}
+    - {id: resp_bytes, label: Average size of a response, value: 20000, unit: bytes}
+    - {id: reqs_per_conn, label: Requests a browser sends over one connection, value: 20, unit: requests}
+    - {id: conn_life_s, label: How long a browser keeps a connection open, value: 60, unit: s}
+    - {id: zones, label: Zones the fleet runs in, value: 3, unit: zones}
+    - {id: lb_node_rps, label: 'Requests per second one balancer node handles with TLS, with room to spare', value: 80000, unit: requests/s}
+    - {id: boot_s, label: How long a new web server takes to start and pass its checks, value: 180, unit: s}
+    - {id: probe_s, label: Time between two health probes of one server, value: 2, unit: s}
+    - {id: detect_s, label: 'How long probes take to call a server dead (two misses in a row)', value: 4, unit: s}
+    - {id: eject_errors, label: Errors in a row from real requests before a server is taken out, value: 5, unit: errors}
+    - {id: sessions, label: 'Sessions active at the peak, on every route', value: 3000000, unit: sessions}
+    - {id: critical_share, label: 'Share of requests that are sign-in and checkout', value: 10, unit: '%'}
+    - {id: nic_bytes, label: Bytes a balancer node's network card carries each second, value: 3125000000, unit: bytes}
+  formulas:
+    - {id: servers, label: Web servers at the peak so that losing a zone still leaves enough, formula: ceil(ceil(peak_rps / server_rps) * zones / (zones - 1)), unit: servers}
+    - {id: zone_lost_capacity, label: What the peak fleet can answer with one zone lost, formula: servers * (zones - 1) / zones * server_rps, unit: requests/s}
+    - {id: inflight, label: 'Requests in flight across the fleet at the peak (rate times time)', formula: peak_rps * resp_ms / 1000, unit: requests}
+    - {id: inflight_per_server, label: Requests in flight on one web server at the peak, formula: inflight / servers, unit: requests}
+    - {id: server_cap_inflight, label: Requests in flight on one web server when it is at its limit, formula: server_rps * resp_ms / 1000, unit: requests}
+    - {id: lb_nodes, label: Balancer nodes so that losing a zone still leaves enough, formula: ceil(ceil(peak_rps / lb_node_rps) * zones / (zones - 1)), unit: nodes}
+    - {id: inflight_per_lb, label: Requests one balancer node has in flight on one web server, formula: inflight_per_server / lb_nodes, unit: requests}
+    - {id: handshakes_per_node, label: New TLS connections each balancer node accepts at the peak, formula: peak_rps / reqs_per_conn / lb_nodes, unit: connections/s}
+    - {id: conns_per_node, label: Connections open on each balancer node at the peak, formula: peak_rps / reqs_per_conn * conn_life_s / lb_nodes, unit: connections}
+    - {id: node_bytes, label: Bytes each balancer node sends to users each second at the peak, formula: peak_rps * resp_bytes / lb_nodes, unit: bytes}
+    - {id: probe_share, label: 'Probes as a share of a server''s requests, if every node probes it', formula: 100 * (lb_nodes / probe_s) / (peak_rps / servers), unit: '%'}
+    - {id: hung_round_robin, label: Requests sent to a hung server before probes notice if servers take turns, formula: peak_rps / servers * detect_s, unit: requests}
+    - {id: eject_ms, label: 'How long a server answering errors at once lasts, when it draws twice its share', formula: 1000 * eject_errors * lb_nodes / (2 * peak_rps / servers), unit: ms}
+    - {id: sessions_per_server, label: 'Sessions on one web server at the peak, at most', formula: sessions / servers, unit: sessions}
+    - {id: servers_quiet, label: Web servers in quiet hours on the same rule, formula: ceil(quiet_rps / server_rps * zones / (zones - 1)), unit: servers}
+    - {id: moved_share, label: Sessions moved by hash alone as the fleet grows from quiet to peak, formula: 100 * (1 - servers_quiet / servers), unit: '%'}
+    - {id: quiet_capacity, label: What the quiet-hours fleet can answer, formula: servers_quiet * server_rps, unit: requests/s}
+    - {id: surge_demand, label: Requests arriving when the first new servers are ready, formula: quiet_rps + (peak_rps - quiet_rps) / ramp_s * boot_s, unit: requests/s}
+    - {id: excess, label: Requests per second beyond what the fleet answers at that moment, formula: surge_demand - quiet_capacity, unit: requests/s}
+    - {id: shed_share, label: Share of arriving requests the fleet cannot answer at that moment, formula: 100 * excess / surge_demand, unit: '%'}
+    - {id: overload_s, label: How long arrivals have been above what the fleet answers when new servers land, formula: boot_s - (quiet_capacity - quiet_rps) * ramp_s / (peak_rps - quiet_rps), unit: s}
+    - {id: backlog, label: Requests waiting by then if every request waits its turn, formula: excess * overload_s / 2, unit: requests}
+    - {id: wait_at_boot, label: How long a request arriving then would wait in that line, formula: backlog / quiet_capacity, unit: s}
+    - {id: nic_share, label: What a balancer node sends against its network card, formula: 100 * node_bytes / nic_bytes, unit: '%'}
+    - {id: quiet_zone_lost, label: What the quiet-hours fleet answers with one zone lost, formula: servers_quiet * (zones - 1) / zones * server_rps, unit: requests/s}
+    - {id: shed_zone_lost, label: Share of arrivals refused when the first new servers land with a zone lost, formula: 100 * (surge_demand - quiet_zone_lost) / surge_demand, unit: '%'}
+    - {id: critical_reserve, label: Share of each server's slots that sign-in and checkout need in the surge, formula: critical_share * surge_demand / quiet_capacity, unit: '%'}
+rubric:
+  strong:
+    - Sizes the web fleet and the balancer tier for the peak with a zone lost, in requests, connections and bytes, and works out how many requests are in flight on each server
+    - Picks a server by comparing load, not by turns, and says why counts kept by each balancer node are enough
+    - Catches a failing server from real requests as well as from probes, and knows a fast-failing server attracts traffic
+    - Adds a server slowly and removes one by stopping new work first, so nothing in flight is cut
+    - Keeps sessions with a server in a way that survives the fleet growing, and says what a server's crash costs
+    - Bounds how long a request may wait, refuses the rest early, and keeps room for the requests that matter most
+  weak:
+    - Draws one balancer box and never says how users reach it or what happens when it dies
+    - Sends requests round robin and never asks how long each one takes
+    - Trusts a single ping to decide a server is healthy, and adds it back at full load
+    - Hashes the user's address or session onto the current server list, so every change of the fleet moves sessions
+    - Lets requests queue without a limit when the fleet is full
+commonMistakes:
+  - Taking turns between servers when requests take very different times
+  - Removing a server from the list and stopping it at once, cutting what it was doing
+  - Keeping one count of requests per server shared by every balancer node, which puts a network call on every request
+  - Retrying a payment or another request that may already have reached a server
+  - Letting a health check depend on the database, so one database problem takes out every server at once
+  - Queueing without a limit, so a burst turns into a timeout for everyone
+vocabulary: [L4 balancing, L7 balancing, anycast, health check, readiness, least connections, round robin, power of two choices, outlier detection, slow start, connection draining, sticky session, consistent hashing, load shedding, retry budget, Little's law]

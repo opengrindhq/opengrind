@@ -1,0 +1,90 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters of the model, value: 70000000000, unit: parameters}
+    - {id: bytes_per_weight, label: 'Bytes a value at 16 bits, a weight or a cached key or value', value: 2, unit: bytes}
+    - {id: layers, label: Layers of the model, value: 80, unit: layers}
+    - {id: q_heads, label: Query heads a layer, value: 64, unit: heads}
+    - {id: kv_heads, label: Key-value heads a layer with grouped heads, value: 8, unit: heads}
+    - {id: head_dim, label: Size of one head, value: 128, unit: values}
+    - {id: kv_pair, label: 'Tensors cached a head, a key and a value', value: 2, unit: tensors}
+    - {id: hbm_bytes, label: High-bandwidth memory of one accelerator, value: 80000000000, unit: bytes}
+    - {id: hbm_bw, label: Memory bandwidth of one accelerator, value: 3350000000000, unit: bytes/s}
+    - {id: peak_flops, label: Dense 16-bit compute of one accelerator, value: 990000000000000, unit: flops/s}
+    - {id: acc_per_copy, label: Accelerators that hold one copy of the model, value: 4, unit: accelerators}
+    - {id: acc_per_machine, label: Accelerators in one machine, value: 8, unit: accelerators}
+    - {id: runtime_per_acc, label: 'Memory an accelerator keeps for activations, workspace and link buffers', value: 8000000000, unit: bytes}
+    - {id: bw_eff, label: Share of memory bandwidth a decode step really reaches, value: 0.7}
+    - {id: mfu, label: 'Model flops utilisation in a mixed step, as a share of peak', value: 0.45}
+    - {id: flops_per_param, label: 'Operations a parameter a token, a multiply and an add', value: 2, unit: flops}
+    - {id: prompt_tokens, label: Prompt of an average request, value: 1200, unit: tokens}
+    - {id: output_tokens, label: Answer of an average request, value: 600, unit: tokens}
+    - {id: tpot_target, label: Target time per output token, value: 0.05, unit: s}
+    - {id: ttft_target, label: Target time to first token, value: 1, unit: s}
+    - {id: requests_per_day, label: Requests a day across all tenants, value: 50000000, unit: requests/day}
+    - {id: peak_factor, label: Peak traffic over average, value: 2, unit: x}
+    - {id: target_util, label: Share of fleet capacity we plan to use at peak, value: 0.75}
+    - {id: price, label: Price of one accelerator-hour, value: 3, unit: $/accelerator-hour}
+    - {id: million, label: 'Tokens in a million, for pricing', value: 1000000, unit: tokens}
+    - {id: long_factor, label: How many times longer than average a long prompt is, value: 100, unit: x}
+    - {id: big_share, label: Share of peak traffic from the largest tenant, value: 0.15}
+    - {id: surge_factor, label: How many times its usual traffic that tenant sends in a surge, value: 5, unit: x}
+    - {id: machine_mtbf, label: Mean time between failures of one machine, value: 2000, unit: hours}
+    - {id: output_weight, label: What an output token is charged in prompt tokens, value: 2, unit: x}
+    - {id: stop_cap, label: Most streams one copy may stop in an hour before it lends no more room, value: 60, unit: streams/hour}
+    - {id: probe_share, label: 'Share of the streams on every copy that are the prober''s tests', value: 0.02}
+  formulas:
+    - {id: weight_bytes, label: Memory for the weights at 16 bits, formula: 'params * bytes_per_weight', unit: bytes}
+    - {id: runtime_copy, label: Memory one copy keeps for its runtime, formula: 'runtime_per_acc * acc_per_copy', unit: bytes}
+    - {id: cache_room, label: Memory left in one copy for the attention cache, formula: 'hbm_bytes * acc_per_copy - weight_bytes - runtime_copy', unit: bytes}
+    - {id: kv_per_token, label: Attention cache for one token, formula: 'kv_pair * layers * kv_heads * head_dim * bytes_per_weight', unit: bytes/token}
+    - {id: seq_tokens, label: 'Tokens one sequence holds at its end, prompt and answer', formula: 'prompt_tokens + output_tokens', unit: tokens}
+    - {id: mem_batch, label: 'Sequences of full length one copy''s cache room can hold', formula: 'floor(cache_room / (kv_per_token * seq_tokens))', unit: sequences}
+    - {id: ridge_batch, label: Tokens a step where decoding stops being memory-bound, formula: 'peak_flops * bytes_per_weight / (hbm_bw * flops_per_param)', unit: tokens/step}
+    - {id: solo_step_s, label: Decode step for one sequence alone, formula: 'weight_bytes / (hbm_bw * acc_per_copy * bw_eff)', unit: s}
+    - {id: full_step_s, label: 'Decode step at the memory cap, weights and every cache read once', formula: '(weight_bytes + mem_batch * seq_tokens * kv_per_token) / (hbm_bw * acc_per_copy * bw_eff)', unit: s}
+    - {id: step_budget, label: Tokens one copy can process in a step of the per-token target, formula: 'tpot_target * peak_flops * acc_per_copy * mfu / (flops_per_param * params)', unit: tokens/step}
+    - {id: batch, label: Sequences decoding together in one copy at our mix, formula: 'floor(min(mem_batch, step_budget * output_tokens / seq_tokens))', unit: sequences}
+    - {id: prefill_per_step, label: Prompt tokens a step can take beside the decoding sequences, formula: 'step_budget - batch', unit: tokens/step}
+    - {id: copy_req_s, label: Requests one copy finishes per second, formula: 'batch / (output_tokens * tpot_target)', unit: requests/s}
+    - {id: prefill_s, label: Time to read an average prompt in slices, formula: 'prompt_tokens / prefill_per_step * tpot_target', unit: s}
+    - {id: peak_req_s, label: Requests per second at peak, formula: 'requests_per_day / DAY * peak_factor', unit: requests/s}
+    - {id: copies, label: Copies needed at peak with headroom, formula: 'ceil(peak_req_s / (copy_req_s * target_util))', unit: copies}
+    - {id: accelerators, label: Accelerators in the fleet, formula: 'copies * acc_per_copy', unit: accelerators}
+    - {id: cost_floor, label: 'Dollars a million tokens, prompt and answer, with every copy full', formula: 'acc_per_copy * price * million / (copy_req_s * seq_tokens * HOUR)', unit: $/M tokens}
+    - {id: cost_real, label: Dollars a million tokens at the real average load, formula: 'accelerators * price * million * DAY / (requests_per_day * seq_tokens * HOUR)', unit: $/M tokens}
+    - {id: fleet_mtbf_h, label: Time between machine failures across the fleet, formula: 'machine_mtbf * acc_per_machine / accelerators', unit: hours}
+    - {id: long_prompt, label: A prompt many times the average, formula: 'prompt_tokens * long_factor', unit: tokens}
+    - {id: long_cache_bytes, label: Attention cache that long prompt holds, formula: 'long_prompt * kv_per_token', unit: bytes}
+    - {id: long_attn_tokens, label: 'Attention to read that prompt, in tokens of weight work', formula: 'flops_per_param * layers * q_heads * head_dim * long_prompt * long_prompt / (flops_per_param * params)', unit: tokens}
+    - {id: long_whole_s, label: Stall of every decoding sequence if it is read in one pass, formula: '(long_prompt + long_attn_tokens) * flops_per_param * params / (peak_flops * acc_per_copy * mfu)', unit: s}
+    - {id: long_chunked_s, label: 'Its own wait for a first token at peak, read in the slice kept for it', formula: '(long_prompt + long_attn_tokens) / (prefill_per_step - prefill_per_step * target_util) * tpot_target', unit: s}
+    - {id: batch_beside_long, label: Streams of average length that fit beside one long prompt, formula: 'floor((cache_room - long_cache_bytes) / (seq_tokens * kv_per_token))', unit: sequences}
+    - {id: long_cost_ratio, label: What that request costs against an average one in weighted tokens, formula: '(long_prompt + output_tokens * output_weight) / (prompt_tokens + output_tokens * output_weight)', unit: x}
+    - {id: surge_ratio, label: Demand in that tenant's surge against fleet capacity, formula: '(peak_req_s - peak_req_s * big_share + peak_req_s * big_share * surge_factor) / (copies * copy_req_s)', unit: x}
+    - {id: search_busy_share, label: 'Share of the surging tenant''s requests answered busy', formula: '(peak_req_s * big_share * surge_factor - copies * copy_req_s + peak_req_s - peak_req_s * big_share) / (peak_req_s * big_share * surge_factor)'}
+    - {id: reread_share, label: 'Share of a copy''s work spent rereading, with stops at that cap', formula: 'stop_cap * seq_tokens * tpot_target / (step_budget * HOUR)'}
+    - {id: probe_gap_s, label: Time between test requests on one copy, formula: 'output_tokens * tpot_target / (batch * probe_share)', unit: s}
+    - {id: crossings_day, label: Crossings a day at which a month would show one sighting on average, formula: 'DAY / (probe_share * MONTH)', unit: crossings/day}
+rubric:
+  strong:
+    - Works out weights and the attention cache per token, and from the memory left says how many sequences one copy holds and why a copy needs four accelerators
+    - Shows decode is memory-bound, that batching shares the weight read, and sets a per-step token budget from the per-token target
+    - 'Reads long prompts in slices inside the step budget, counts attention that grows with the square of length, and sizes the first-token wait and the cache it takes'
+    - Measures fairness in weighted tokens, with guaranteed and borrowable shares, and admits only when cache blocks are free
+    - 'Proves isolation: memory owned per sequence and team, opening text shared only within a team, ids checked on every token, and a prober sized to bound what it could miss'
+    - Sizes the fleet with headroom and turns it into dollars a million tokens at the load really reached
+  weak:
+    - Sizes the fleet by requests a second, ignoring prompt and answer length
+    - Counts only the weights in memory and never the attention cache
+    - Uses static batches that wait to fill or hold until the longest sequence ends
+    - Says add more accelerators with no throughput a copy, utilisation or cost
+    - Claims no leak without saying what owns the cache or how a crossed stream would be caught
+commonMistakes:
+  - Sizing by requests a second when one request can cost fifty times another
+  - Fitting the weights in memory and forgetting the attention cache that caps the batch
+  - Reading a long prompt in one pass, so every decoding stream on that copy stalls for seconds
+  - Giving each tenant a queue but measuring fairness in requests, or not at all
+  - Sharing cached prompt prefixes across tenants, which leaks through content or timing
+  - Saying the accelerators stay busy with no measured utilisation or cost per token
+vocabulary: [attention cache, prefill, decode step, continuous batching, chunked prefill, time to first token, time per output token, tensor parallelism, memory-bound, model flops utilisation, weighted fair queuing, admission control, block table, prefix cache, canary request, preemption]

@@ -1,0 +1,224 @@
+schema: 1
+scale:
+  - "About {{publishers}} are collected, of which {{big_publishers}} post all day, and together they post about {{articles_per_day}}."
+  - "New articles come at {{article_qps}} on average and {{peak_article_qps}} at peak. Requests to publishers come to {{crawl_qps}} with feed checks and rechecks."
+  - "Readers number {{dau}} a day. Page loads are {{read_qps}} on average and {{peak_read_qps}} at peak."
+  - "With a cache, only {{miss_qps}} need ranking at peak, which takes {{cores_cached}}, so about {{ranker_cores}} are bought with headroom."
+  - "Ranking every load would take {{cores_no_cache}}, and ranking every reader ahead of time {{precompute_cores}}."
+  - "A busy publisher's post reaches a page in at most {{fresh_big_s}}, and a quiet one's in at most {{fresh_quiet_s}}."
+  - "Open stories number {{open_clusters}} and take {{cluster_bytes}}. The busiest language needs {{cluster_busy}} on one consumer."
+  - "Raw pages take {{raw_storage}} and the queue holds {{queue_bytes}}."
+clarifications:
+  - question: How many publishers and articles are there?
+    answer: About {{publishers}}, of which {{big_publishers}} post all day. Together they post about {{articles_per_day}}.
+  - question: How fresh must a story be?
+    answer: A new story on a reader's page within a few minutes, and for a busy publisher within about ten.
+  - question: How many readers are there?
+    answer: "{{dau}} a day, each opening the front page about {{loads_per_reader}} times a day."
+  - question: Do we host the article text?
+    answer: No. Keep a title, a snippet, an image link and the text needed for grouping. The reader clicks through to the publisher.
+  - question: What makes a front page personal?
+    answer: The reader's interests, plus how big and fresh a story is. A reader who is not signed in gets a shared page.
+  - question: What if a publisher removes or edits an article?
+    answer: A removed article must stop showing within about a quarter of an hour of us being told, and soon after we notice when nobody tells us. A publisher may also send a takedown call.
+  - question: Two outlets report the same event in their own words. What should a reader see?
+    answer: One story with both outlets, not two stories.
+    figures: [outlets:posts]
+  - question: What happens to a page that already lists a story that was removed?
+    answer: The reader must not see it. How you get there is yours to decide.
+    figures: [backfill:page]
+  - question: Which languages?
+    answer: Many. Stories are grouped within one language only.
+  - question: What is left out?
+    answer: Paywalls, comments, search, notifications, ad targeting, publisher accounts, translation across languages, and learning interests from clicks.
+approaches:
+  - id: one-box
+    name: One timer, title matching, ranking on every load
+    idea: A crawler visits every source on one timer, stories are matched by title, and each page load ranks the stories for that reader.
+    keyInsight: It works for a demo. The numbers show it wastes visits on quiet sources, misses most real matches and needs {{cores_no_cache}} for ranking against {{cores_cached}} on a miss.
+    commonMistakes:
+      - Checking every publisher at the same interval
+  - id: split-and-cache
+    name: Separate reading from collecting, with ranked pages kept in a cache
+    idea: A queue separates collecting from reading, vectors group articles, and ranked pages are cached for a few minutes.
+    keyInsight: The two halves have different loads and need not share a fate, and a reader's page need not be ranked twice in a few minutes.
+    commonMistakes:
+      - Running several clustering workers on one language
+  - id: ordered-rank-on-miss
+    name: Visits by activity, one ordered consumer for each language, ranking on a miss
+    idea: Each source is visited as often as it posts. Articles are grouped by meaning by one ordered consumer for each language. A page is ranked on a miss, kept for minutes, and removed stories are hidden on read.
+    keyInsight: Each choice answers one number. Visits follow activity, the race goes away with one writer, and cost follows the readers who really come.
+    strong: true
+    commonMistakes:
+      - Purging every cached page when one article is removed
+      - Fetching an article once and never looking again
+wrongApproaches:
+  - id: one-timer
+    idea: Visit every source on the same timer.
+    whyWrong: A quiet source is visited many times for nothing, or a busy one is noticed late. Both choices fail some publisher.
+    counterexample: One outlet posts all day and another posts twice a week, and both are on one timer.
+    probe: Some sources post all day and some twice a week. What does one timer do for each of them?
+    figures: [crawl-load]
+  - id: title-match
+    idea: Put articles in one story when their titles are the same.
+    whyWrong: Outlets word titles differently, so one event becomes many stories and the reader sees it repeated.
+    counterexample: Two outlets report one quake within seconds with different titles.
+    probe: Two outlets report one quake with different titles. Which stories does your design make?
+    figures: [outlets]
+  - id: parallel-clustering
+    idea: Run many workers that each search for a story and open one if there is none.
+    whyWrong: Two workers handling two articles about one event can both find nothing and each open a story.
+    counterexample: Two articles for one event reach two workers at the same moment.
+    probe: Two articles about one event reach two workers at the same moment. What does each one find, and what does each do next?
+    figures: [race]
+  - id: rank-everyone
+    idea: Rank every reader's page in the background every few minutes.
+    whyWrong: Each reader opens the page about ten times a day, so almost all of that ranking is for nobody, and it needs {{precompute_cores}}.
+    counterexample: A reader who opens the page twice a day is ranked every few minutes all day.
+    probe: A typical reader loads the page about ten times a day. How often do you rank for them, and what does that cost?
+    figures: [rank-cores]
+  - id: purge-on-removal
+    idea: When an article is removed, delete every cached page that lists its story.
+    whyWrong: A story near the top is on almost every live page, so one removal there empties nearly the whole cache, and every load goes to the ranker at {{cold_over}} what it was bought for.
+    counterexample: An article in the day's top story is pulled at the evening peak.
+    probe: An article in the day's top story is pulled at the evening peak. Which cached pages list that story, and what does purging them do to the ranker?
+    figures: [backfill]
+  - id: fetch-once
+    idea: Fetch an article once when it appears and never look at it again.
+    whyWrong: Edits and removals never show, so readers keep seeing a pulled article for as long as it stays on a page.
+    counterexample: A publisher deletes an article an hour after posting.
+    probe: A publisher deletes an article an hour after posting. How and when do you find out?
+    figures: [recheck]
+hints:
+  - level: 1
+    text: Which is bigger, the work of collecting or the work of showing pages, and which should shape the design more?
+    when: They draw a crawler first and never use the read numbers.
+  - level: 2
+    text: Some sources post all day and some rarely. Should they all be visited the same way?
+    when: They use one timer for every source.
+  - level: 3
+    text: Two articles about one event reach two workers at the same moment. What do they each see?
+    when: They cluster in parallel and have not thought about two at once.
+  - level: 4
+    text: Most readers load the page a few times a day. How much of your ranking work goes to readers who are not there?
+    when: They rank every page ahead of time, or on every load.
+  - level: 5
+    text: A story is removed while many pages still list it. What does the reader see, and what does it cost to make that true?
+    when: They treat a removal as one delete in one place.
+deepDives:
+  - question: How do you collect from thousands of publishers so stories are fresh without overloading any of them, and how do you notice that an article changed or went away?
+    goodAnswer: Works out that new articles are the small part and that feed checks and rechecks are most of the requests to publishers. Rejects one interval for every source, which wastes checks or notices late, and rejects waiting for pings, since many publishers send none. Gives each source its own interval set by how often it posts, between a short bound and a long one, checks only what changed since last time, keeps a rate cap for each publisher, and drops links by canonical address. Rechecks articles on a schedule that spreads out with age, faster for articles on pages now, and takes a signed takedown call straight to a gone event. Adds up the wait from post to page, {{fresh_big_s}} for a busy source and {{fresh_quiet_s}} for a quiet one. Names the limits. A quiet source is noticed late, an old article silently removed is found at its next recheck, a blocked publisher costs freshness so the crawlers back off, and a crash between storing a page and writing its event is covered by the next check and a unique canonical address.
+    push: A publisher quietly deletes an article two hours after posting, and it is in no story that is on pages today. Who notices, and when?
+    figures: [crawl-load, recheck, fresh, takedown]
+  - question: Two outlets post about the same event seconds apart. How do you give the reader one story, and what goes wrong when two articles are handled at once?
+    goodAnswer: Compares matching by title, matching by hash and nearest story by meaning, and chooses the vector search against open stories with a threshold. Sees that two parallel workers can both find no match and each open a story, so there is one ordered consumer for each language, with events placed by language, so the second article always finds the first one's story. Keeps the embedding step parallel and stateless, {{embed_workers}} at peak, and the ordered step cheap, {{cluster_busy}} for the busiest language, with {{cluster_bytes}} of open stories in memory. After an hour behind, the searches alone would take {{cluster_catchup_s}}, but the backlog must be embedded with the spare of the embedding fleet, so it catches up in about {{embed_catchup_s}}. Runs a merge job inside the same consumer for stories that drift together, leaving a pointer from the old id that pages follow. Names the limits. A loose threshold chains events, so compare to the average and cap a story's age at {{open_days}}. A failed consumer is replaced under a lease with a higher epoch that the story store checks on every write, so an old owner that was only slow can't still write. The new one resumes from the committed position, where a replay finds the article already in its story. A new embedding model needs a new index beside the old one.
+    push: The consumer for the busiest language was down for an hour and restarts. Two articles about one event are both waiting. What does each do, and could the event end up as two stories?
+    figures: [outlets, race, writer, failover]
+  - question: Thirty million readers each want their own page, over mostly the same stories. How do you build it, and what happens when a story is removed?
+    goodAnswer: Prices three ways. Ranking every load needs {{cores_no_cache}}, ranking everyone ahead of time needs {{precompute_cores}} for readers who are mostly not there, and ranking on a miss needs {{cores_cached}}. Chooses ranking on a miss against stories held in the ranker's memory, keeping the page for {{feed_ttl_s}}, and buys {{ranker_cores}} for headroom. Reads each reader's interest vector from the profile store, and gives a reader who is not signed in a shared page. Keeps more entries than a page shows, {{feed_entries}} against {{page_size}}, and checks each story row on every read, skipping removed ones, instead of purging the cache. Names the limits. A cold cache would need {{cold_over}} the fleet, so a full ranker is answered with a shared top page until the cache refills. A page can be {{feed_ttl_s}} old, a new interest shows on the next miss, a takedown wave that leaves fewer than a page makes the feed service rank again, and the row reads need a short-lived cache so a removal does not wait on it.
+    push: The cache was just emptied at the evening peak. Walk me through the first minute for the ranker and for a reader.
+    figures: [rank-cores, decide, backfill, memory]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: The ranker when the cache goes cold, a publisher that blocks the crawlers, a story that chains many events, a consumer falling behind for one language, a takedown wave and a quiet source that wakes up. For each, says how it would be seen and what to do.
+  - question: A language grows far past the others. What changes?
+    goodAnswer: Split the language into several partitions by topic, each with its own owner and its own open stories, so there is still no second writer for a story. An event that spans topics may open two stories, and the merge step joins them later.
+  - question: How would you send a notification for a breaking story?
+    goodAnswer: Watch for a story that grows fast, and send from the same story store, with its own limits so readers are not flooded. It does not change how pages are built.
+  - question: A publisher sends a ping when it posts. What do you do with it?
+    goodAnswer: Treat it as a hint that moves the next check earlier. Keep the interval by activity as the fallback, because pings can be lost or never sent.
+  - question: The embedding model is improved. How do you move to it?
+    goodAnswer: Build a new index of open stories with the new vectors beside the old one, catch it up from the queue, then switch the consumers over, since old and new vectors cannot be compared.
+rubric:
+  - dimension: requirements
+    strong: Asks how many sources and readers there are, how fresh a story must be, what happens to an edit or a removal, and whether the text is hosted. States what is left out.
+    weak: Starts drawing a crawler straight away, or never asks what a removed article should do.
+  - dimension: estimation
+    strong: Works out new articles, requests to publishers and page loads per second, sees that reading is far bigger, and uses the numbers to decide how often to rank. Adds up the wait from post to page.
+    weak: Works out only article counts, or never compares collecting with reading.
+  - dimension: architecture
+    strong: Separates reading from collecting with a queue, keeps a cache of ranked pages, groups articles by language, and walks a collection, a page load and a removal through every part.
+    weak: One service and one database for everything, or boxes with no reason for them.
+  - dimension: deepDive
+    strong: Visits sources by how often they post and keeps to a rate for each publisher, avoids the two-workers race with one ordered consumer for each language, ranks on a miss and hides removed stories on read. Says what each fix still gets wrong.
+    weak: Names a crawler, a cluster and a cache without saying what happens on a race, a cold cache or a removal.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as quiet sources noticed late or pages minutes old. Names what breaks first and what to watch.
+    weak: Presents choices as simply right, and cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - adaptive polling
+  - single writer
+  - tombstone
+  - candidate pool
+  - conditional fetch
+  - merge job
+safeWords:
+  - for: adaptive polling
+    say: how often each source is visited
+  - for: single writer
+    say: how many workers handle one language
+  - for: tombstone
+    say: how a removal is recorded
+  - for: candidate pool
+    say: the set of stories a page is picked from
+  - for: conditional fetch
+    say: asking for a feed only when it has changed
+  - for: merge job
+    say: what happens to two stories that turn out to be one
+interviewerNotes: >-
+  This one looks like a crawler and a ranker, and the round is about three small problems that must agree. Let the candidate lead, and push once they have a sketch. Watch for the one timer for every source, and ask what it does for a quiet and a busy publisher. Watch for parallel clustering, and ask what two workers see for one event at the same moment. Watch for ranking everyone ahead of time, and ask how often a reader comes back. Removals are where many answers stop at one delete, so ask about copies in caches and stories. Do not let requirements run on, and save time for what breaks first. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with the plainest thing: a crawler, a store of stories and a page. Then ask which side is bigger. Collecting is small and reading is large, so the two halves need not share a fate. Visiting every source the same way is wasteful or slow, since sources differ so much. Two articles about one event must end up in one story, and two workers cannot be trusted to do that at the same moment. A reader's page is the same stories ranked for them, so it need only be ranked when they actually come. And a removal must reach every copy without wiping anything, so copies are checked when they are read.
+  prerequisites:
+    - What a queue gives you when work can wait
+    - What a cache is, and what a hit and a miss are
+    - What a vector is, and what nearest means for two of them
+    - What a retry or a repeated message can do to a write
+  analogies:
+    - A newsroom wire desk. One editor sorts the incoming reports into stories, because two editors sorting at once would each start a file for the same event.
+    - A newsstand that remakes its display of papers only every few minutes, and quietly pulls a paper from the display when told it is recalled.
+  lesson:
+    - ask: One reader opens the front page. What does each part do with the load, and what is still missing?
+      goal: Follows the load from the feed service to the story store and back, and says nothing yet puts articles into the store.
+      figures: [diagram:start]
+    - ask: What does the store keep for each article and story, and what should a removal do to an article?
+      goal: Says each article is found by its address and points at its story, with a state of live or removed and a hash of its text, and that a removal only changes the state and is final, so a late recheck or a replayed event cannot bring it back.
+      figures: [diagram:data]
+    - ask: How many new articles a second come in, against page loads, and how do articles get in without ever slowing a page?
+      goal: Works out both rates, says reading is far bigger than collecting, and adds a scheduler, crawlers and a queue that meet reading only at the story store, so a slow publisher can never slow a page.
+      figures: [diagram:crawl, load]
+    - ask: Some sources post all day and some twice a week. How often should each one be visited?
+      goal: Sees that feed checks and rechecks are most of the requests, gives each source its own interval set by how often it posts, asks only for what changed, keeps a rate cap for each publisher, and adds up the wait from a post to a page for a busy and a quiet source.
+      figures: [diagram:crawl, crawl-load, fresh]
+    - ask: An article is fetched once. What can happen to it afterwards, and how do you find out in time?
+      goal: Rechecks articles on a schedule that spreads out with age and runs fastest for articles in stories on pages now, sends the article again when its hash changed and a gone event when the page is missing.
+      figures: [diagram:crawl, recheck, schema:articles]
+    - ask: Two outlets post about one event with different titles. What should a reader see, and how do you get there?
+      goal: Matches each article to the nearest open story by meaning, with a threshold, and not by title or a hash, comparing with the story's average vector so different events don't chain into one.
+      figures: [diagram:cluster, outlets]
+    - ask: Two articles about one event are handled at the same moment by two workers. What happens?
+      goal: Sees that both can find nothing and open a story each, and makes one ordered consumer for each language take the articles one at a time, so the second always finds the story the first one opened; joins stories that drift together inside that same consumer, so the join can't race either.
+      figures: [diagram:cluster, race, writer, schema:stories]
+    - ask: Thirty million readers each want their own page. How often do you rank, and what does it cost?
+      goal: Prices ranking every load, ranking everyone ahead of time and ranking on a miss, and chooses a ranker that scores stories held in its own memory with the reader's interest vector, only for readers who actually come.
+      figures: [diagram:rank, rank-cores, memory]
+    - ask: A reader loads twice in a minute. Where does the second page come from, and what happens if that store was just emptied at peak?
+      goal: Keeps each ranked page for a few minutes with spare entries, ranks only on a miss, and has the ranker refuse work when full so the overflow gets a shared page while the cache refills reader by reader.
+      figures: [diagram:cache, decide, schema:pages]
+    - ask: A story is removed while many kept pages still list it, and the publisher wants it gone now. What does the reader see?
+      goal: Hides removed stories when a page is read and fills the gap from the spare entries instead of purging the cache, and writes a takedown at once to a removed list the feed service reads, so it never waits behind a backed-up queue.
+      figures: [diagram:data, removal, takedown, backfill]
+    - ask: Walk a new article and a page load through every part, then say what breaks first, including an owner of a language that stalls.
+      goal: Walks both paths hop by hop, names a cold cache, a blocked publisher and a story that chains events, and says a stalled owner is replaced from the last committed position while the store refuses its late writes by their lower epoch.
+      figures: [diagram:crawl, collect, page, failover]
+  practiceVariants:
+    - change: Readers want a push alert for breaking stories.
+      teaches: How to watch a story grow fast from the same store, and how to limit alerts so readers are not flooded.
+    - change: Publishers must be paid by how many times each article is shown.
+      teaches: The difference between a count shown and a count billed, and why keeping raw events lets you recompute either.
+    - change: Serve readers from three regions.
+      teaches: Which parts can stay local, such as pages and caches, and which keep one owner, such as grouping a language.

@@ -1,0 +1,259 @@
+schema: 1
+scale:
+  - "Reads reach {{peak_reads}} at peak from {{app_servers}}, and the cache answers {{hit_rate}}, so the backend takes {{misses_normal}}, which is {{backend_use}} of what it serves."
+  - "A backend read takes {{backend_ms}} when healthy and about {{slow_s}} when ill, and the backend serves {{backend_qps}}, about {{backend_inflight}} at once."
+  - "The hottest key takes {{key_reads}}, which is {{key_per_server}} on each server and {{key_node_share}} of one cache node."
+  - "If every miss of that key reads the backend, one healthy reload makes {{herd}}, {{herd_over}} what the backend runs at once."
+  - "Merging misses inside each server still sends {{per_server_loads}} for each expiry, all identical, all to the one shard that holds the row, which runs {{shard_inflight}} at once. After an empty restart that is {{restart_herd}} at once for the hot keys. One load per key for the fleet costs {{one_load_rate}}."
+  - "The gates let ordinary loads use {{gate_share}} of the backend, {{gate_qps}}."
+  - "Values are fresh for {{fresh_s}} and loose ones may be served for {{stale_s}} more, so nothing loose is older than {{max_age}}."
+  - "A caller's deadline is {{deadline_ms}}, and a server can hold {{server_slots}} at once."
+clarifications:
+  - question: How many reads, and how many does the cache answer today?
+    answer: About {{peak_reads}} at peak, from {{app_servers}}. The cache answers {{hit_rate}} of them.
+  - question: What does a backend read cost, and how much can the backend take?
+    answer: About {{backend_ms}} when it is healthy, and much longer when it is not. It serves {{backend_qps}} at most.
+  - question: How uneven are the reads?
+    answer: Very. During a sale the hottest product page takes {{key_reads}} on its own, and a couple of hundred keys are far above the rest.
+    figures: [herd:case]
+  - question: How old may a value be when it is served?
+    answer: Most data, such as product pages, should be refreshed about every {{fresh_s}}, and a minute older than that is tolerable. A few kinds, such as stock counts, must never be served old once a write has been confirmed.
+    figures: [timeline:entry]
+  - question: How long will a caller wait?
+    answer: Each read has a deadline of {{deadline_ms}}. After that the caller has given up, and an answer is wasted.
+  - question: Is there a cache already, and what can I change?
+    answer: There is a shared cache fleet and a client library in every server, and you own both. The backend and the way values are built stay as they are.
+  - question: How do I learn that a value changed?
+    answer: The backend publishes each committed write with its key and the row's new version. Messages can arrive late, and very rarely one is lost.
+  - question: Does the backend ever slow down or fail?
+    answer: Yes. Under load its reads can take about {{slow_s}}, and sometimes it is down for minutes.
+    figures: [pileup:slow]
+  - question: How many requests can one server hold open?
+    answer: About {{server_slots}} at once. Past that it refuses new requests, cached or not.
+  - question: Are some keys read that don't exist?
+    answer: Yes. A product removed during a sale is still read as often as it was before.
+  - question: Can the shared cache lose its contents?
+    answer: Yes, after a restart or a lost node it comes back empty. Plan for that at peak.
+approaches:
+  - id: plain-cache
+    name: A cache with a time to live, every miss reads the backend
+    idea: Each server checks the cache, and on a miss reads the backend and stores the value with a fixed life.
+    keyInsight: Fine for keys read a few times a second. For the hottest key one reload makes {{herd}}, and the backend has room for {{backend_inflight}} at once.
+    commonMistakes:
+      - Giving every key the same life, so keys filled together all expire in the same second
+  - id: local-merge
+    name: Merge misses inside each server
+    idea: Each server lets one request per key load, and its other requests for that key wait on that load.
+    keyInsight: It helps each server, but the fleet still sends {{per_server_loads}} for each expiry, one from every server, all the same.
+    commonMistakes:
+      - Merging misses inside one server only, so a fleet of servers still sends one load each
+  - id: fleet-claim
+    name: One load per key for the fleet, old values within a bound, budgets on waiting, and a shared wait after failures
+    idea: The cache node hands out an expiring claim with a token on a miss, parks the other servers' gets, and stores only a set with the live token and a version no older than it knows. Loose values are served for a bounded time past their fresh life while one request refreshes them, hot keys are refreshed early and copied into each server, followers wait within a budget, and failures and missing keys are remembered on the entry.
+    keyInsight: Backend load follows keys, not requests. Each part closes one way the simpler designs fail, and every wait and every age has a number on it.
+    strong: true
+    commonMistakes:
+      - Taking a lock with no expiry, so a loader that dies leaves the key stuck
+      - Accepting a loader's write after its claim has passed to another
+      - Letting followers wait without a limit
+wrongApproaches:
+  - id: every-miss
+    idea: Let every miss read the backend, since the hit rate is already high.
+    whyWrong: The hit rate is an average. One hot key's expiry sends {{herd}} in one reload, all the same, {{herd_over}} what the backend runs at once, and the backend slowing makes the reload longer.
+    counterexample: The hottest product page expires at the evening peak.
+    probe: The entry for the hottest key expires. How many backend reads start before the first one comes back?
+    figures: [herd]
+  - id: local-lock
+    idea: Put a lock around the load inside each server, so only one request per server reads the backend.
+    whyWrong: With {{app_servers}} each reading the key, every server sends its own read, so one expiry still costs {{per_server_loads}}, all on the one shard that holds the row, {{row_over}} what it runs at once. It grows with the fleet, and after an empty restart every hot key does it together.
+    counterexample: The hottest key is read on every one of the servers when it expires.
+    probe: You have a lock in each server. How many reads reach the backend for one expiry of the hottest key?
+    figures: [herd]
+  - id: lock-forever
+    idea: Set a loading flag on the shared entry and clear it when the load is stored.
+    whyWrong: If the server that set the flag crashes, nobody clears it, and every request waits for a load that will never come.
+    counterexample: The server loading the key is restarted halfway through the load.
+    probe: The server that set the flag is restarted before it stores anything. What do the next requests for the key do?
+  - id: late-set
+    idea: Give the loading flag an expiry, and store whatever value a loader sends back.
+    whyWrong: A loader that stalls past its expiry can come back after a second loader has stored a newer value, and replace it with an older one.
+    counterexample: One loader pauses after reading the row, the row changes, and another loader stores the new version first.
+    probe: The first loader comes back after the second has stored a newer value. What does the cache hold now?
+    figures: [late]
+  - id: wait-forever
+    idea: Make followers wait for the load however long it takes, so every request gets the real value.
+    whyWrong: When the backend slows to {{slow_s}} a read, a server holds {{pile_per_key}} waiting for the hottest key, and {{keys_to_fill}} like it fill every slot, so requests for cached keys fail too.
+    counterexample: The backend slows down at peak while several hot keys are being loaded.
+    probe: Backend reads now take {{slow_s}}. How many requests does one server hold for the hottest key, and what happens to requests for other keys?
+    figures: [pileup]
+  - id: retry-now
+    idea: When a load fails, let the next request try again at once.
+    whyWrong: A down backend then gets one load per key for every miss, back to back, which keeps it down.
+    counterexample: The backend is down for a few minutes during the sale.
+    probe: The backend refuses every read. How many reads does it get for the hottest key in the next second?
+    figures: [decide]
+  - id: old-forever
+    idea: Keep serving the last value for as long as the backend is down.
+    whyWrong: Callers get answers that grow more wrong every minute, and nobody can tell an outage from a working system.
+    counterexample: The backend is down for an hour while prices and stock change underneath.
+    probe: The backend has been down for an hour. What is the oldest value a caller is getting, and does anyone know?
+  - id: long-life
+    idea: Make every value live much longer, so expiries are rare.
+    whyWrong: Each expiry still sends the same burst, only less often, and freshness becomes whatever the life happens to be.
+    counterexample: Values live an hour, and the hottest key expires at the peak anyway.
+    probe: Values now live an hour. What happens when the hottest one expires, and how old was it?
+hints:
+  - level: 1
+    text: The hottest key expires. Count the requests that miss before the first reload returns.
+    when: They draw a cache and move on without asking what one expiry costs.
+  - level: 2
+    text: You have stopped the copies inside one server. How many servers are there?
+    when: They merge misses in each process and call it done.
+  - level: 3
+    text: The request that is loading the key never comes back. What do the others wait for?
+    when: Their loading flag has no end.
+  - level: 4
+    text: Does every request have to wait for the new value?
+    when: Every expiry of a hot key makes all its callers wait.
+  - level: 5
+    text: The backend is slow, not down. How many requests are waiting on one server, and for how long?
+    when: Followers have no limit on how long they wait.
+  - level: 6
+    text: A load just failed. What should the next miss for that key do?
+    when: A failed load is retried at once by whoever misses next.
+deepDives:
+  - question: The hottest key expires. How do you make sure the backend sees one read for it, across every server, even when a loader fails?
+    goodAnswer: Works out that every miss reading the backend makes {{herd}}, and merging inside each server still {{per_server_loads}}, so the decision must be shared. Puts it on the cache node that owns the entry, which on a miss records a claim with a random token and an end time in one step, parks the other servers' gets and answers them all when the set arrives. Merges inside each server too, so the node sees one call per server. Gives the claim an end of {{fg_claim}}, long enough for the load's timeout and the round trips, since its clock starts on the node, and {{bg_claim}} for a background refresh, and frees it at once if the loader's connection drops. Stores a set only with the live token and a version no older than the node knows, so a stalled loader can't replace a newer value. If the node owning the key dies mid-load, the node taking it over already holds the entry's second copy, so only the claim is lost. Parked gets fail over to the new owner, a key with a value is served from the copy, a key without one gets a new claim on its first miss, and the old loader's set is refused for an unknown token, so the cost is at most one extra load.
+    push: The cache node that owns the hottest key restarts while every server is parked on one load. Walk me through the next half second.
+    figures: [herd, late, diagram:shared]
+  - question: How do you keep the hottest keys fresh without callers waiting, and how do you find out which keys are hot?
+    goodAnswer: Has the cache node count its keys in a small table of the heaviest each second, since it sees the whole fleet's rate while a server sees only {{threshold_per_server}} of a key at the threshold. Flags replies for keys above {{hot_threshold}}, and has servers keep those for {{near_s}}, so the node sees about {{near_node_reads}} for each. Sees that this would drop the key under the threshold and make the flag flap, so unflags only after a whole fresh life below {{hot_exit}}. Keeps flagged keys out of eviction, and after a node restart lets servers keep their last hot list until the node has counted again. Serves loose values past their fresh life while one request refreshes them, never past {{max_age}} from the node, plus {{near_s}} for a copy in a server. Refreshes flagged keys early, once their age passes {{early_at}}, so even a slow refresh lands in time and strict hot keys never wait. Spreads fresh lives over {{band_s}} while keeping the stale bound fixed from the store. Marks loose values old on a write. For strict keys the writer acts after the commit and before confirming. It deletes a key that is not hot, leaving a marker kept apart from entries, never evicted, for {{bg_claim}}, and sets the new value with its version on a hot one, so its readers never fall to the cold path. Answers a strict delete or write only once the key's second copy has it, so a failover never brings back an older value, and reads strict loads from the backend's primary. Knows that before the flag a key takes its full rate, {{key_node_share}} of a node for the hottest one, which fits, and that a key several times hotter would need marking in advance or splitting across nodes.
+    push: A sale starts and one product jumps from nothing to {{key_reads}} in a second. What does its cache node carry in that first second, and in the next?
+    figures: [timeline, diagram:near, schema:markers, schema:kinds]
+  - question: The backend slows down. What stops waiting requests from filling your servers?
+    goodAnswer: Works out that followers who wait as long as the load takes pile up to {{pile_per_key}} per server for the hottest key at a {{slow_s}} read, and {{keys_to_fill}} like it fill a server, failing cached keys too. Gives followers a budget of {{wait_ms}}, which covers a healthy load, so a key holds at most {{waiters_budget}} on a server, and caps all waiting on a server at {{wait_cap}}. Past either limit, gives the old value where allowed and otherwise a fast refusal with a retry time. Stops followers waiting at all while the slowest recent loads take longer than {{wait_ms}}. Nests the budgets so a follower gives up before the load's {{fg_timeout_ms}} timeout, which ends before the claim and the caller's {{deadline_ms}}. Lets ordinary loads use {{gate_share}} of the backend, {{per_server_budget}} for each server, refusing rather than queueing, and lets loads of flagged keys use the rest. For a strict key with nothing old, callers wait their budget and are refused, the loader times out and the failure sets a retry time, so the server holds at most {{waiters_budget}} for that key and callers come back after the retry time.
+    push: A strict key read on every server has no value, and the backend's reads now take {{slow_s}}. What does each caller of it get, and how many requests does each server hold for it?
+    figures: [pileup]
+  - question: The backend fails, or the shared cache comes back empty. What keeps that from becoming a second stampede?
+    goodAnswer: Records a failed load on the entry, so no claim is given until a retry time that doubles with each failure up to one fresh life, with randomness, and followers never retry on their own, so the backend sees one try per key per wait, about {{one_load_rate}} for all hot keys once the waits are at their longest. Serves loose values old until {{max_age}}, then refuses quickly, never serving past the bound. Stores a not-found for {{bg_timeout_s}}, since a removed hot key is still read {{key_reads}}, and without it the key is loaded back to back for as long as it is read, every reader waiting {{backend_ms}} for the same answer. After an empty restart, keys miss at about {{cold_key_misses}}, {{cold_over}} the backend, so the gates let ordinary loads through at {{gate_qps}} and refuse about {{refused_share}} quickly, while hot keys, loaded once each and allowed past the ordinary limit, come back first. Callers see refusals with a time to retry, since there is nothing old to serve. The client library retries once, after that time and with randomness, within each caller's retry budget, and nobody else retries. Sees that the keys stored come due again a fresh life later, at no more than the {{gate_qps}} the gates let through, so the repeat is never heavier than the refill and the gates hold it the same way, with loose keys served old when their refresh is refused. Spreads their lives over {{band_s}}, which blurs each repeat a little more rather than lowering the first one. Restarts cache nodes one at a time.
+    push: After an empty restart the gates refuse most misses for a while. What do callers see, and who retries?
+    figures: [decide, schema:failures]
+followUps:
+  - question: What changes if the backend could push new values for the hottest keys?
+    goodAnswer: Hot keys would be replaced on every write and never expire in normal running, so the early refresh becomes a safety net. The push must carry the version so it can't race a load, and keys that are not hot keep the same path.
+  - question: How would you warm a cache node that comes back empty?
+    goodAnswer: Let it copy its keys from the node holding their copies before it takes reads, or let it join while the old owner still answers, so the backend never sees its misses.
+  - question: Some data would rather be old than missing during a long outage. How do you allow that safely?
+    goodAnswer: A separate, longer window for errors only, set in that kind's rules by the team that owns it, and an answer that says the value is old, so callers can show it as such.
+  - question: What breaks first as load grows?
+    goodAnswer: A cache node under a key that turns hot faster than it is flagged, the backend after an empty restart, servers when many strict hot keys have nothing to serve, freshness when the change stream lags, and any kind whose reads per miss creep above one. For each, how they would see it and what they would do.
+  - question: The change stream drops a message. What does a reader see?
+    goodAnswer: A loose value stays until its fresh life ends, so it is wrong for at most one fresh life after the write, {{fresh_s}} plus its spread. For strict kinds the writer also deletes the key before confirming, so the stream is the second chance, not the only one.
+rubric:
+  - dimension: requirements
+    strong: Asks how old a value may be for each kind of data, the caller's deadline, what the backend can take, how uneven the reads are, and whether the backend can fail. States what is left out.
+    weak: Treats all data as equally fresh, or never asks what the backend can take.
+  - dimension: estimation
+    strong: Works out the misses of one hot key during one reload against what the backend runs at once, compares merging per server with merging for the fleet, and uses the slow backend's time to size how many requests would wait.
+    weak: Works out total reads and storage and never looks at one key or one reload.
+  - dimension: architecture
+    strong: A client library in each server that merges its misses and gates its backend reads, a cache node that decides who loads and parks the others, a copy of hot keys in each server, and a change stream that marks values old or deletes them. Walks a cold miss and an old-value read through every part.
+    weak: One box marked cache with a lock somewhere, and no path for a miss or a write.
+  - dimension: deepDive
+    strong: Gives the claim an end, a token and a version check and says why each is needed. Separates refreshing from waiting, finds hot keys where the whole rate is seen, bounds waiting by time and count, and stops failures and missing keys from stampeding.
+    weak: Names locking or stale serving with no mechanism, and has no answer for a loader that dies or a backend that is slow.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as old answers within a bound, refusals instead of queues, logic on cache nodes, and early loads for hot keys, and says what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - lease
+  - single flight
+  - stale-while-revalidate
+  - refresh ahead
+  - near cache
+  - fencing token
+  - jitter
+  - negative caching
+safeWords:
+  - for: lease
+    say: a claim on the key that ends by itself
+  - for: single flight
+    say: one load while the others wait
+  - for: stale-while-revalidate
+    say: answering with the old value meanwhile
+  - for: refresh ahead
+    say: reloading before the value runs out
+  - for: near cache
+    say: a copy kept inside each server
+  - for: fencing token
+    say: what tells the node which loader is current
+  - for: jitter
+    say: a random spread of expiry times
+  - for: negative caching
+    say: remembering that a key does not exist
+interviewerNotes: >-
+  The candidate will reach for a lock. The round is about what that lock has to survive. First see whether they count the misses of one key during one reload and compare them with the backend; if they don't, ask how many reads start before the first one returns. Then push on scope: a lock in each server still sends one read per server. Then on failure: the loader dies, then the loader stalls and comes back late. Strong candidates separate refreshing from waiting without being asked; if they don't, ask whether every caller has to wait. Leave time for the slow backend, which is where good designs still fail, by waiting without a limit. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A cache protects the backend only while it answers. The moment a popular value is missing, every request for it asks the backend the same question at once. So the layer makes sure one request asks, everyone else either gets the old answer or waits a little, nobody waits long, and a failure is remembered instead of retried by everyone. Every wait and every age has a number on it, so a slow backend gives old values or quick refusals, never a server full of waiting requests.
+  prerequisites:
+    - What a cache hit, a miss and a time to live are
+    - That an atomic compare-and-set lets one of many writers win
+    - That a process can pause for a long time and then carry on as if nothing happened
+    - What a deadline and a timeout are
+  analogies:
+    - A shop that runs out of a popular item. One clerk goes to the stockroom, and the queue either waits for that clerk or is offered the display model, rather than every customer walking into the stockroom.
+    - A relay baton with a number on it. A runner who comes back holding an old baton is not allowed to finish the race.
+  lesson:
+    - ask: One caller asks for a product page. What does each part do with the read, and when is the backend asked?
+      goal: Follows the read box by box, a hit answered from the cache and a miss read from the backend and stored, and asks how old a value may be, the caller's deadline, what the backend can take and how uneven the reads are.
+      figures: [diagram:start]
+    - ask: What does the cache keep for each key, and when does a value have to be replaced?
+      goal: Says each key holds its value, the version of the row it came from and the time it stays fresh until, and that the version lets the node refuse an older value.
+      figures: [diagram:data, timeline:entry]
+    - ask: The hottest key's entry expires at peak. How many reads reach the backend before the first one returns?
+      goal: Works out {{herd}} from the key's rate and the reload time, and compares it with the {{backend_inflight}} the backend runs at once.
+      figures: [diagram:start, herd:case, herd:every]
+    - ask: You let only one request per server load. How many reads reach the backend now, and where do they land?
+      goal: Says each server still sends its own read, {{per_server_loads}} for each expiry, all on the row's one shard and growing with the fleet, so the decision has to be shared by the fleet.
+      figures: [diagram:start, herd:merged, load:burst]
+    - ask: Where should the choice of which request loads a key be made, so the whole fleet agrees?
+      goal: Puts a cache client in each server and lets the cache node that owns the key record who is loading it, because the entry and that record must change together in one step.
+      figures: [diagram:shared]
+    - ask: Walk a miss through, step by step. What does the node do, and what do the other servers do meanwhile?
+      goal: Has the node check and claim in one step with a token, so two servers can never both be told to load, park the others and answer them all when the value is stored.
+      figures: [diagram:shared, miss]
+    - ask: The server holding the claim crashes, or stalls and comes back late. What happens to the key?
+      goal: Gives the claim an end time and frees it when the connection drops, and refuses a set whose token is not the live one or whose version is older, so a late loader can never put an older value back.
+      figures: [diagram:shared, late]
+    - ask: While one request reloads a product page, what do the other callers get?
+      goal: Serves a loose value past its fresh life while one request refreshes it, up to a fixed time after it was stored, and says strict kinds can't.
+      figures: [diagram:old, stale]
+    - ask: The hottest key takes {{key_node_share}} of its node. How do you find such keys, and what do you do with them?
+      goal: Counts the heaviest keys on the node, which sees the whole rate, flags them in replies, keeps them in each server for a second and refreshes them before they expire, and keeps the flag steady with a lower line and a delay once the copies work.
+      figures: [diagram:near, timeline:early, timeline:held]
+    - ask: A write changes a value. What does the cache do for a product page, and for a stock count?
+      goal: Marks a loose value old. For a strict key the writer acts after the commit and before confirming, deleting it and leaving a marker that lives as long as the longest claim, so any load that read the older row is refused, or setting the new value if the key is hot.
+      figures: [diagram:changes, strict-write, schema:kinds]
+    - ask: The backend slows to {{slow_s}} a read. What happens to the requests waiting on one server?
+      goal: Works out the pile-up without a limit, then bounds each follower's wait and the waiting on a server, with old values or fast refusals past the limit, and nests the wait inside the load's timeout and the timeout inside the claim.
+      figures: [diagram:shared, pileup]
+    - ask: A load fails. What should the next miss for that key do?
+      goal: Keeps the failure on the entry with a doubling wait, so the fleet sends one try per key per wait, serves old values up to the bound and then refuses, and stores a not-found for a short life.
+      figures: [diagram:failures, decide, timeline:failing]
+    - ask: The shared cache restarts empty at peak. What does the backend see, and what protects it?
+      goal: Works out {{cold_over}} the backend's capacity, caps ordinary loads in each server below it while hot keys come first, and says why the repeat a fresh life later can be no heavier than the refill.
+      figures: [diagram:start, load:restart]
+    - ask: What breaks first as load grows, and how would you see it?
+      goal: Names at least three weak points with a signal and an action for each, such as a key that turns hot too fast, an empty restart and a lagging change stream.
+      figures: [diagram:failures]
+  practiceVariants:
+    - change: Every kind of data is strict, so nothing may be served old.
+      teaches: How far early refreshing and budgets go on their own, and where refusals become the only safe answer.
+    - change: The calling service runs in three regions, each with its own cache fleet and one shared backend.
+      teaches: Why one load per key per region is the floor, and how regions share failure state so the backend is not hit three times as hard.
+    - change: Values are built from five backend calls instead of one.
+      teaches: How a claim covers a multi-step load, and what a version means when it comes from several rows.

@@ -1,0 +1,217 @@
+schema: 1
+scale:
+  - 'An ordinary day has {{daily_orders}}, which is {{orders_per_s}} on average and {{peak_orders}} at peak.'
+  - 'The biggest event has {{big_capacity}} on sale and {{fans_at_open}} on its page. If each reloads every {{refresh_s}}, that is {{rush_rps}}.'
+  - 'In the first seconds {{buyers_at_open}} try to buy, which is {{rush_tps}} against a counter that takes {{store_txn}}, so {{rush_over_store}} what it can take.'
+  - 'We plan for {{store_plan}}, which is {{target_util}} of that. At that rate the event sells out in {{sell_out_s}} and {{no_seat}} are told it is gone.'
+  - 'The edge answers {{cdn_hit}} of page reads, so {{origin_rps}} pass it.'
+  - 'Holds last {{hold_s}} and {{abandon_pct}} end unpaid, so about {{back_orders}} return to the count.'
+  - 'There are {{reminders_day}} to send a day, {{reminder_avg}} on average and {{reminder_peak_rate}} in the peak hour. One scan finds about {{due_per_scan}}.'
+  - 'One big event takes {{big_reminder_s}} of sending, and the late reminder is due {{lead_s}} before the event.'
+  - 'Check-in peaks at {{checkin_rps}} and a whole guest list is {{list_bytes}}.'
+  - 'Registrations come to {{rows_kept}} kept, which is {{store_bytes}}.'
+clarifications:
+  - question: How many orders a day, and how big is the biggest sale?
+    answer: 'About {{daily_orders}} on an ordinary day over many events. The biggest has {{big_capacity}} on sale, and about {{fans_at_open}} are on its page around the opening.'
+  - question: Are seats numbered?
+    answer: No. Each ticket type has a capacity, and a buyer asks for a count of one type.
+  - question: Free or paid, and how long may a buyer take to pay?
+    answer: 'Both. Paid orders go through our payment service, which makes a retried charge safe. A buyer has {{hold_s}} to pay.'
+  - question: How are reminders sent, and how exact must they be?
+    answer: By email and push, two for each attendee, a day before and an hour before. The hour-before one must arrive within minutes.
+  - question: How is check-in done?
+    answer: Staff scan a code at the door. The venue may have poor signal.
+  - question: What if a buyer retries after a reply is lost?
+    answer: It happens. A retry must never make a second hold or a second charge.
+    figures: [lost-reply:case]
+  - question: What does the opening look like?
+    answer: Most fans arrive in the minutes around it, and many try to buy in the first seconds. Most will not get a ticket.
+    figures: [sale:crowd]
+  - question: How many reminders are there, and how many are due at once?
+    answer: 'There are {{reminders_day}} a day over all events. A big event has many due at the same moment.'
+    figures: [find-due:load]
+  - question: What is left out?
+    answer: Seat maps, resale, refund rules, organizer payouts, event search, and accounts and billing.
+approaches:
+  - id: one-box
+    name: One service and one database
+    idea: A single service reads the remaining tickets, writes a lower count, charges the card, and serves the page from the same database.
+    keyInsight: It is a fine first sketch for an ordinary day, but the opening shows it fails twice, since two buyers can both pass the check and page reads land on the rows buyers need.
+    commonMistakes:
+      - Reading the remaining tickets, then writing the new count, so two buyers both succeed
+      - Letting every page view reach the database during a big sale
+  - id: cache-everything
+    name: Cache pages and counters, scan for reminders
+    idea: Pages and a remaining counter live in a cache, and a job scans registrations for reminders that are due.
+    keyInsight: The cache makes pages fast, but a counter that can be lost or reset cannot be the truth, and a scan reads everything at every look.
+    commonMistakes:
+      - Counting registrations with a cache counter that can be lost or reset
+      - Scanning every registration to find reminders that are due
+  - id: count-in-store
+    name: Count in the store, cached pages, ordered schedule
+    idea: One statement in one database per busy event checks and changes the count. Holds end by a time in the row. Pages are cached at the edge with the live count in a small file. Reminders come from a schedule ordered by due time, and every send is recorded so a repeat is skipped. Scanners keep a full copy of the guest list.
+    keyInsight: Each part keeps one promise, and each follows from a number. The single statement means no oversell, the edge makes the page free, the plan keeps the counter under its limit, and the ordered schedule reads only what is due.
+    strong: true
+    commonMistakes:
+      - Keeping held tickets with a timer that can be lost, so tickets stay held for ever
+      - Sending a reminder twice after a crash, or not at all
+wrongApproaches:
+  - id: read-then-write
+    idea: Read the remaining tickets, and if enough remain, write the new count.
+    whyWrong: Two buyers can both read enough before either writes, and both are told they have tickets.
+    counterexample: Two buyers ask for two of three remaining tickets in the same millisecond.
+    probe: Two buyers ask for two tickets each when three remain. Walk me through what each request reads and writes.
+    figures: [count-race]
+  - id: cache-counter
+    idea: Keep the remaining count in a cache and lower it for each order.
+    whyWrong: A cache can lose its data or fail over, so the count can come back higher than the truth and tickets are sold twice.
+    counterexample: The cache node restarts mid-sale with an old value.
+    probe: The cache node holding the count restarts at the opening. What does it say the count is, and who is right?
+  - id: lost-timer
+    idea: Set a timer for each hold, and put the tickets back when it fires.
+    whyWrong: A lost or late timer keeps tickets held long after the buyer left, and in a big sale those are tickets another fan wanted.
+    counterexample: The machine holding the timers restarts during the sale.
+    probe: The process that fires your timers restarts. What happens to the holds it was going to end?
+    figures: [lifecycle:take]
+  - id: retry-double
+    idea: Treat each buy call as new and make a hold for it.
+    whyWrong: A lost reply makes the app resend the call, and the second call takes a second set of tickets for the same buyer.
+    counterexample: A buyer asks for two tickets, the reply is lost, and the app asks again.
+    probe: The reply to a buy call is lost and the app sends it again. How many tickets does that buyer now hold?
+    figures: [lost-reply]
+  - id: scale-out
+    idea: Meet the opening by adding servers in front of the store.
+    whyWrong: Every attempt ends at one event's count, so more servers only send more attempts to the same row.
+    counterexample: A stadium sale opens with a hundred thousand buyers.
+    probe: At the opening this many buyers try in a few seconds. How many is that a second, and what can one event's counter take?
+    figures: [load:rush]
+  - id: scan-all
+    idea: Scan every registration at each look to find the reminders that are due.
+    whyWrong: Each look reads billions of rows to find a few thousand, and the cost grows every month.
+    counterexample: A look that takes longer than the time between looks.
+    probe: How many rows does one look read, and how many of them are due?
+    figures: [find-due]
+hints:
+  - level: 1
+    text: Which number in your estimates should shape this design most, the daily average or one minute?
+    when: They size only the daily totals.
+  - level: 2
+    text: Two buyers see tickets left. What decides which one gets them?
+    when: They take tickets without saying where the check and the change happen.
+  - level: 3
+    text: A buyer holds tickets and closes the tab. What has to happen, and what if that fails?
+    when: Holds end only by a timer or a job.
+  - level: 4
+    text: How many page reads and how many buying attempts does the opening bring, and what do they each reach?
+    when: They meet the spike with more servers.
+  - level: 5
+    text: How could you find the reminders that are due without reading anything that is not?
+    when: They scan registrations or set a timer for each.
+deepDives:
+  - question: Two buyers ask for the last tickets at the same moment. How do you make sure only one gets them, and what if a reply is lost?
+    goodAnswer: Rejects reading then writing, and rejects a lock in a cache because a failover can lose it. Takes tickets with one statement in the event's database that lowers the count only if enough remain, and adds the order as held in the same transaction, so the second buyer's statement re-checks the committed row and changes nothing. Keeps a unique key on event, attendee and ticket type behind it. Makes the order id with the page so a retry finds the same order. Ends holds by a time in the row, with a sweeper that adds the quantity back. Waits for one copy to confirm each transaction so a failover loses nothing. Sees that one count row is a hot spot, because its lock is held through a commit that waits for a copy, and splits a big type's count over {{count_rows}}. Before charging, turns the hold to paying with a grace longer than the payment service's slowest answer, so a slow charge doesn't race the sweeper. Refunds by order id only if the payment service misses even that.
+    push: A buyer asks for two tickets when exactly one is left, and the app retries after a timeout. What does each call return, and where does the count end?
+    figures: [count-race, lifecycle, lost-reply]
+  - question: A big sale opens. How do pages stay fast, and what reaches the store?
+    goodAnswer: Works out the page reads and the buying attempts against what one counter takes, and rejects reading the store each time and caching whole pages with a stale count. Caches the page at the edge for a short time and serves the live count and a sold-out signal as a small file rebuilt from the changes. Has the registration service refuse early when the signal is set, and let attempts through for each event only at half of the counter's limit, trimming on measured load. Says the count is seconds old so a buyer can find tickets gone and tickets can come back as holds end. Warms the cache after a deploy and merges concurrent misses.
+    push: The edge restarts at the opening with an empty cache. What reaches the store in the first second, and what do you do about it?
+    figures: [attempt, sale, load:after]
+  - question: How do reminders go out on time, once, and what if a worker dies mid-send?
+    goodAnswer: Rejects scanning every registration and a timer for each reminder. Writes one row per reminder with its due time in an index ordered by that time, scans it every few seconds, reads only due rows, and marks them claimed so a second scheduler skips them. Keys each send by registration and kind and records it at the notifier, so a repeat after a crash is skipped. Works out that sending a big event takes well under the lead time at the provider rate. Says a crash between sending and recording can still send twice, rarely, and accepts that over a missing reminder. Under the push, says the returning scheduler finds every row that fell due in the gap at once, plus any claims whose time passed. It sends the hour-before ones first and drains them at the provider's {{send_rate}}, so they go out minutes late but inside the {{lead_s}} lead. Nobody gets two unless a send was cut between sending and recording.
+    push: The scheduler stops for ten minutes just before the hour-before reminders. What happens when it returns, and which guests get two messages?
+    figures: [find-due, crash, lateness]
+followUps:
+  - question: What changes if seats are numbered?
+    goodAnswer: Each seat becomes a row, and a hold is one statement that changes only free seats, all or nothing, with the end time in the row. The unique key on event and seat stays as a second guard.
+  - question: What if the organizer moves the event?
+    goodAnswer: The change goes out like any other, a job moves the due time of every unsent reminder, and already sent ones stay sent. A short notice replaces them.
+  - question: What if the venue has no signal at all?
+    goodAnswer: Scanners hold the full guest list, mark scans locally, sync when signal returns, and pull new registrations whenever they can. They share marks over the venue's local network when they can. Two scanners cut off from everything can each admit the same code once, which shows up at sync, so that gap is bounded by how long they stay apart.
+  - question: What breaks first as load grows?
+    goodAnswer: One event's counter if the rate is set too high, the edge on a cold cache, the sweeper falling behind, the scheduler and the sending provider. For each says how they would see it and what they would do.
+rubric:
+  - dimension: requirements
+    strong: Asks how big the biggest sale is, whether seats are numbered, how long a buyer may take to pay, how reminders are sent and what check-in faces. Says what is left out.
+    weak: Treats every event the same, or never asks what happens when a crowd arrives.
+  - dimension: estimation
+    strong: Works out the opening's reads and attempts against one counter, sizes the plan from its limit, and works out reminder load and sending time for a big event. Sketches the calls and the tables.
+    weak: Works out only daily totals, which are small, and misses the minute that matters.
+  - dimension: architecture
+    strong: A registration service that keeps nothing, one store that decides counts, an edge for pages, a change queue feeding confirmations and a schedule, and a scanner with a local list. Walks a registration and a reminder through every part.
+    weak: One box for everything, or the count kept in a cache.
+  - dimension: deepDive
+    strong: Checks and changes the count in one statement with a unique key behind it, ends holds by a time in the row, splits the live count from the page, and finds reminders through an ordered schedule. Handles retries and a crash between two steps.
+    weak: Names locks, caches or queues with no mechanism, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a stale count, a ceiling on one event, or a rare duplicate reminder. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - conditional decrement
+  - sold-out flag
+  - admission rate
+  - due index
+  - outbox
+  - idempotency key
+  - delivery key
+safeWords:
+  - {for: conditional decrement, say: where the check and the change happen}
+  - {for: sold-out flag, say: a quick refusal before the store}
+  - {for: admission rate, say: how many attempts reach the store each second}
+  - {for: due index, say: how due reminders are found without reading everything}
+  - {for: outbox, say: how a change is announced with its commit}
+  - {for: idempotency key, say: what makes a retried request safe}
+  - {for: delivery key, say: what makes a repeated send harmless}
+interviewerNotes: >-
+  This one is easy to start and easy to leave shallow. Most candidates draw a service and a database and say they decrement a counter. The round is about three moments: the instant two buyers want the last tickets, the minute a big sale opens, and the time a reminder is due. Ask for numbers before the design, and see whether the rate they let through comes from what the counter can take. Push on a lost reply and on a crash between sending and recording. Let them lead, and do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with one service and one table. Then ask when two things could both happen. When two buyers want the last tickets, one statement in the store checks and changes the count, so only one can win. When a buyer walks away, a time in the row lets any sweeper return the tickets, with no timer to lose. When a crowd arrives, the page is made cheap and only a planned number of attempts reaches the counter. When a reminder is due, an ordered schedule means we read only what is due, and a record of each send makes a repeat harmless.
+  prerequisites:
+    - What a database transaction and a row lock do
+    - That a request can time out and be sent again
+    - What an edge cache does with a file many people read
+    - What a queue gives you when work can wait
+  analogies:
+    - A box office with one ledger. Whoever writes the line in the ledger first gets the tickets, and a held ticket not paid for goes back when its time is up.
+    - A diary of tasks sorted by date. You look at today's page only, not the whole year.
+  lesson:
+    - ask: One attendee asks for two tickets. What does each part do with the request, and what can come back?
+      goal: Follows the request box by box, says the registration service keeps nothing and the store alone decides the count, and names the two answers, held or too few left.
+      figures: [diagram:start]
+    - ask: What does the store keep for each event, and what is every buyer changing?
+      goal: Says each event has ticket types, each type a count of tickets left that every sale changes, and one ticket per guest and type, with all of one event's rows in one database so one transaction can change them together.
+      figures: [diagram:data]
+    - ask: How much traffic does the opening of the biggest sale bring, and what can one counter take?
+      goal: 'Works out {{rush_rps}} and {{rush_tps}} against {{store_txn}}, and says the opening, not the average, is what the design is for, because every attempt ends at the same count.'
+      figures: [load:rush, diagram:start]
+    - ask: Two buyers want the last tickets at the same moment. Who gets them, and what if a reply is lost or the store fails?
+      goal: Makes the check and the change one step in the store, so the second buyer's step re-checks the committed count and changes nothing, keeps a unique key behind it, lets a retry find the order made with the page, and has each change reach a copy before the buyer is told yes.
+      figures: [diagram:start, count-race, lost-reply, failover]
+    - ask: A buyer holds tickets and then pays, or walks away. How do the tickets come back, even if a worker is down?
+      goal: Writes the end time in the order row by the database clock, so any copy of a sweeper finds every lapsed hold and adds it back, and moves the end on before charging so a slow payment never races the sweeper.
+      figures: [diagram:pay, lifecycle, schema:orders]
+    - ask: How does a buyer hear the outcome, and how does the rest of the system learn of a sale?
+      goal: Writes each change in the same transaction as the sale, so a crash after the confirm cannot lose it, and has the notifier record the order so a repeated change sends nothing.
+      figures: [diagram:changes, register]
+    - ask: The big sale opens and everyone reloads. What reaches the page service and what reaches the counter?
+      goal: Caches the page at the edge since it is the same for everyone, serves the live count in a small file rebuilt from the changes, refuses early when it is gone, and lets through only half of what the counter can take, since the store, not the page, decides.
+      figures: [diagram:cache, load:after, page, attempt, sale]
+    - ask: How would you find the reminders that are due, and send each once?
+      goal: Writes one row for each reminder in an order by due time and reads only what is due, claims rows until a time so a dead scheduler's rows are taken again, and records each send so a repeat after a crash is skipped.
+      figures: [diagram:reminders, find-due, remind, lateness, crash]
+    - ask: The venue has poor signal. How does check-in still work?
+      goal: Keeps a full copy of the guest list on each scanner, marks scans locally so a second scan is refused, and syncs later.
+      figures: [diagram:door, checkin]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names one event's counter, the edge on a cold cache, the sweeper, the scheduler and the provider, with a signal for each.
+      figures: [diagram:start]
+  practiceVariants:
+    - change: Seats are numbered, with a map.
+      teaches: A hold becomes a statement over seat rows that changes only free seats, and the same end time and key still apply.
+    - change: Every reminder must reach the guest exactly once.
+      teaches: The difference between at least once and exactly once, and why a record of each send is the practical answer.
+    - change: Sales open in several regions at once.
+      teaches: Which events live where, and how a single count stays in one place.

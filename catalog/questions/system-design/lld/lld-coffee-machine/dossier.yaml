@@ -1,0 +1,308 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do we model temperature, grinding or the time a drink takes?
+    answer: No. A drink is a name and amounts of ingredients. How it is made is out of scope.
+  - question: Is there a screen, buttons or payment hardware to design?
+    answer: No. The machine is the class the tests call. Hardware and display are out of scope.
+  - question: Can a recipe be removed or edited once it is added?
+    answer: No. A recipe stays as it was added.
+  - question: How many drinks and ingredients can there be?
+    answer: A few dozen at most. A loop over a recipe or over all ingredients is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two customers at once, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the CoffeeMachine class directly.
+
+entities:
+  - class: CoffeeMachine
+    responsibility: The front door the tests call. It passes each call on and turns nothing into each method's answer, and holds no rule of its own.
+  - class: Recipe
+    responsibility: One drink as plain data, a name and a map from ingredient to amount. It knows nothing about the stock and cannot brew itself.
+  - class: Stock
+    responsibility: The units left of each ingredient. It names what a recipe is short of and takes a whole recipe in one step or nothing at all.
+  - class: Menu
+    responsibility: The recipes by name, each added once, and the prices beside them. It never touches the stock.
+  - class: Sales
+    responsibility: The money taken and the cups sold of each drink, recorded one sale at a time at the amount in force then.
+  - class: OrderDesk
+    responsibility: Joins the menu, the stock and the sales record for one brew or one sale. It checks everything before it changes anything and keeps nothing itself.
+    optional: true
+  - class: LowStockWatch
+    responsibility: The thresholds, kept apart from the amounts. It asks the stock for each level and names the watched ingredients that are at or below theirs.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: CoffeeMachine keeps maps of stock, recipes and prices and each method does its own checks inline.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule gets copied into brew and into the sale path, and the two drift apart.
+    commonMistakes:
+      - The stock check written once for brewing and again for selling.
+      - Using ingredients one at a time and stopping halfway.
+  - id: class-per-drink
+    name: A class for each drink
+    idea: Espresso, Latte and Mocha each have a method that uses its own ingredients.
+    keyInsight: The classes differ only by their amounts, which are values. A new drink or a new ingredient now means new code, which is what the question asks to avoid.
+    commonMistakes:
+      - A field for each ingredient, so a new ingredient edits a class.
+      - Brewing code copied into each drink.
+  - id: data-and-small-parts
+    name: Recipes as data, with the stock taking a whole recipe
+    strong: true
+    idea: A recipe is a map from ingredient to amount. A stock owns the amounts and takes a whole recipe or nothing. A menu holds recipes, and a small desk joins the parts for one request.
+    keyInsight: >-
+      The one rule that matters is all or nothing, and it belongs with the amounts. If the stock names what a recipe is short of
+      and takes the recipe only when that list is empty, brewing, selling and reporting what is missing all share one method.
+      New drinks and new ingredients are only new data.
+    commonMistakes:
+      - The sale recorded before the stock has said yes.
+      - Thresholds stored inside the stock, so every restock passes through a rule that only the owner needs.
+
+wrongApproaches:
+  - id: drink-subclasses
+    idea: Make Espresso and Latte subclasses of a Drink class that each brew themselves.
+    whyWrong: They have no behaviour of their own, only amounts. A value is not a type, and each new drink becomes new code.
+    counterexample: A new drink arrives on the menu tomorrow. How many files do you have to write or edit to offer it?
+    probe: What does a Latte object do that an Espresso object does not, apart from its amounts?
+    figures: [classes-map]
+  - id: field-per-ingredient
+    idea: Keep one field in the stock for water, one for milk and one for beans.
+    whyWrong: Every new ingredient edits the class, and each recipe repeats a check for each field.
+    counterexample: A new ingredient such as syrup arrives. Count the places in your code that have to change.
+    probe: How does your stock hold an ingredient nobody has mentioned yet?
+    figures: [classes:base]
+  - id: use-as-you-go
+    idea: Use the ingredients one at a time, and stop and report failure when one runs out.
+    whyWrong: A refused brew has already used some ingredients, and putting them back needs an undo that can be forgotten.
+    counterexample: A latte needs water, beans and milk, and there is no milk. After the brew returns false, how much water and how many beans are left?
+    probe: After a brew that is refused, what has changed in your stock?
+    figures: [take]
+  - id: record-before-checking
+    idea: Write the sale into the record first and then ask the stock whether it can be made.
+    whyWrong: A request that should change nothing has already been counted, and the totals no longer match the cups made.
+    counterexample: A request arrives for a drink with no stock left. It returns the failure value, but is anything in your machine different from before it?
+    probe: What has changed in your machine after a request that fails?
+    figures: [order]
+  - id: float-units
+    idea: Hold units and money as decimals.
+    whyWrong: Floats round differently in each language, and an amount a unit out fails a test.
+    counterexample: Several amounts are added and compared with exactly what a recipe needs. Does exactly enough still count as enough?
+    probe: What type holds an amount, and what does your code do when the stock equals the need?
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+    figures: [take]
+hints:
+  - level: 1
+    text: What is the smallest thing that makes one drink different from another?
+    when: They start drawing a class for each drink.
+  - level: 2
+    text: Who is the one owner of how much of each ingredient is left, and how do the others learn it?
+    when: The amounts are read and changed from several places.
+  - level: 3
+    text: If a recipe is data, what does a new drink cost you in code?
+    when: They still see a new drink as a new class.
+  - level: 4
+    text: Ask the stock whether it covers the whole recipe before anything is lowered, so a refusal leaves nothing to put back.
+    when: A refused brew still uses up some ingredients.
+  - level: 5
+    text: Let the stock name what a recipe is short of, and take the recipe only when that list is empty. Then one method serves more than one question.
+    when: They have a yes-or-no check and a separate loop that repeats the same rule.
+
+deepDives:
+  - question: Walk me through brew when the milk is missing. What has changed when it returns?
+    goodAnswer: Nothing. The stock compares every ingredient with the recipe first and lowers none of them unless all are covered, so the water and the beans are untouched and brew returns false.
+    stage: brewing
+    push: >-
+      Two ingredients are short, not one. Does your check stop at the first, and what would the owner want to know instead?
+    figures: [take]
+  - question: How does a recipe get checked, and where does that check live?
+    goodAnswer: In one place, the method that builds a recipe. It refuses an empty name, no ingredients, mismatched lists, an empty ingredient name, an amount of 0 or less, and an ingredient listed twice, so no other class re-checks them.
+    stage: brewing
+    push: >-
+      A recipe lists the same ingredient twice with different amounts. Where is that refused, and what would go wrong later if it weren't?
+    figures: [drink, classes:base]
+  - question: What does exactly enough stock do, and why does it matter?
+    goodAnswer: It brews and leaves 0. The test is that the level is below the need, not at or below it, so an off-by-one here refuses a drink that could be made.
+    stage: brewing
+    push: >-
+      Exactly enough water for one brew, then a second brew straight after. What does each return, and what does the stock read at the end?
+    figures: [take]
+  - question: Two customers reach the machine at the same moment with one cup of beans left. What goes wrong and how would you protect it?
+    goodAnswer: Both see enough and both lower the beans, leaving less than 0. The check and the change must be one step, so one lock on the machine around every public method, readers included, is enough.
+    stage: brewing
+    push: >-
+      You lock the whole machine, readers included. Why must a call that only reads the stock take the lock too?
+    figures: [take]
+  - question: A price changes after a sale. What happens to the total and to the count?
+    goodAnswer: Earlier sales keep the price they were made at, because each sale is recorded at the price read when it happened. Only later orders use the new one, and the count is unchanged.
+    stage: sales
+    push: >-
+      The owner wants the takings for each drink, not just the total. What does a recorded sale need, and which class changes?
+    figures: [order, classes:sales]
+  - question: In what order do the checks of an order happen, and what has changed if one fails?
+    goodAnswer: The recipe and price are read, the money is compared with the price, and only then does the stock take the recipe. The sale is recorded last. A failure at any step changes no stock and records nothing.
+    stage: sales
+    push: >-
+      The money is short and the drink is out of stock as well. Which answer does the caller get, and has the stock been asked anything?
+    figures: [order]
+  - question: How does your design keep the list of low ingredients current without a second copy of the amounts?
+    goodAnswer: The watch holds only thresholds and asks the stock for each level when it is asked. It never stores a level, so it cannot be out of date.
+    stage: alerts
+    push: >-
+      A limit is set for an ingredient the stock has never heard of. What does low_ingredients say about it, and why?
+    figures: [watch, classes:alerts]
+  - question: Why can the report of what a drink is missing and the refusal of a brew never disagree?
+    goodAnswer: They are one method. The stock names what a recipe is short of, and the take refuses exactly when that list is not empty.
+    stage: alerts
+    push: >-
+      A drink is short of two things. In what order are they named, and which class decides that order?
+    figures: [take, classes:alerts]
+
+followUps:
+  - question: The owner wants to know which ingredients are running low, and why a drink cannot be made. What changes?
+    goodAnswer: A part that holds thresholds apart from the amounts and asks the stock for levels, plus the stock's own list of what a recipe is short of. Brewing does not change.
+    twist: alerts
+    figures: [watch, classes:alerts]
+  - question: Drinks come in three cup sizes using one, one and a half and two times the recipe. What changes?
+    goodAnswer: A size is a multiplier applied to a recipe, not three recipes for each drink. The stock's all-or-nothing check is handed the scaled amounts and stays as it is. Keep amounts whole and ask how a half unit rounds.
+    twist: sizes
+    figures: [take]
+  - question: A drink has steps in order, and the machine can fail at one. What changes?
+    goodAnswer: Steps become data in the recipe, run in order by one part. Check the stock first, run the steps, and take the stock once at the end, so a failed step has used nothing. Taking first and putting back needs an undo.
+    twist: steps
+    figures: [order]
+  - question: After 50 cups the machine must be cleaned before it brews again. Where does that go?
+    goodAnswer: A count of cups in one small part with one rule in front of brewing. Every brew and sale goes through the desk, so both get it. A refused request must not count as a cup.
+    twist: cleaning
+    figures: [drink]
+  - question: The machine takes coins and must give change from the coins it holds. How would you add that?
+    goodAnswer: Coins become a stock too, with the same all-or-nothing rule. The desk checks that change can be given and that the ingredients are there before it lowers either, so a failed order changes nothing.
+    twist: coins
+    figures: [order]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A brew with one ingredient missing leaves every ingredient untouched, exactly enough stock brews and leaves 0, and a recipe with an ingredient listed twice is refused. Each guards a rule that is easy to break silently.
+    figures: [take, order, watch]
+
+rubric:
+  - dimension: modelling
+    strong: Sees a drink as data, gives the amounts one owner, and joins the parts in one small place. Keeps an ingredient as a name and leaves out a class for each drink.
+    weak: A class for each drink, a field for each ingredient, or one class that does everything.
+  - dimension: extensibility
+    strong: A new drink or ingredient is new data. New rules land as one new part or one changed part, and they can say which classes stay untouched.
+    weak: Each new drink or rule edits the brewing code and the stock together.
+  - dimension: correctness
+    strong: A refused request changes nothing, a recipe is taken whole or not at all, exactly enough is enough, and each sale is recorded at the amount in force then.
+    weak: Ingredients half used by a refused brew, a sale recorded before the stock agrees, or off-by-one on the need.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, each rule written once, the stock's check shared by brewing and reporting, and sorted lists wherever order could differ.
+    weak: Copied checks, lists in map order, and false or -1 passed between inner classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what makes a recipe valid and what happens when stock is short first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about screens and temperatures nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stages' and twists' words. Those unlock when the room shows them.
+neverReveal:
+  - facade
+  - mediator
+  - OrderDesk
+  - LowStockWatch
+  - Sales
+  - threshold
+  - price
+  - sizes
+  - cleaning
+  - coins
+safeWords:
+  - for: "facade"
+    say: "one class in front that passes calls on"
+  - for: "mediator"
+    say: "one part that brings the others together"
+  - for: "OrderDesk"
+    say: "the part that handles an order"
+  - for: "LowStockWatch"
+    say: "the part that watches for low stock"
+  - for: "Sales"
+    say: "the record of what was sold"
+  - for: "threshold"
+    say: "the level that counts as low"
+  - for: "price"
+    say: "what a drink costs"
+  - for: "sizes"
+    say: "cups that hold more or less"
+  - for: "cleaning"
+    say: "upkeep after many cups"
+  - for: "coins"
+    say: "paying with cash at the machine"
+
+interviewerNotes: >-
+  The marks are in two places, whether a drink is data rather than a class, and whether the stock takes a whole recipe or
+  nothing. Most candidates start with a class for each drink; let them say it, then ask what a Latte does that an Espresso does not,
+  and move on. A common slip is a brew that uses ingredients one at a time, which a test with a missing ingredient finds
+  at once. Save time for twists. The size twist shows whether they see a multiplier on a recipe, and the steps twist shows
+  whether they take the stock once at the end. In an implementation round, keep to the stage that is open. Do not hint at
+  money, reports or the later changes early, and when a stage's tests pass, give the next stage in a sentence or two. If their code passes
+  but the check of the stock is copied into two places, the twists are where they find out, so do not tell them before.
+  A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what makes drinks different. It is only how much of each ingredient they take, and that is data. So one map from
+    ingredient to amount describes any drink, and a new drink needs no new code. The one rule is that a drink is made whole or
+    not at all, so the owner of the amounts checks every ingredient before it lowers any. If the owner can also say which
+    ingredients are short, that one method answers both whether a brew may happen and what a drink is missing. Everything else,
+    money, counts and reports, hangs off that check without touching it.
+  prerequisites:
+    - Maps from a name to a number, and what a missing key reads as
+    - Composition, one object holding another and asking it a question
+    - Checking every condition before changing anything
+  analogies:
+    - A recipe card lists what is needed, and the pantry is checked against the whole card before anything is taken off a shelf.
+    - The kitchen has one shelf-keeper, so everyone asks the keeper how much is left instead of counting the jars themselves.
+  practiceVariants:
+    - change: Drinks come in three cup sizes that scale the recipe.
+      teaches: A size is a multiplier applied to data, and the all-or-nothing check is handed the scaled amounts.
+    - change: A drink has steps, and one may fail.
+      teaches: Check first, run the steps, then take the stock once, so a failure leaves nothing to put back.
+    - change: The machine must be cleaned after a number of cups.
+      teaches: A count kept in one place with one rule in front of every way of making a drink.
+  lesson:
+    - ask: >-
+        A customer orders an espresso and pays more than it costs, and there is enough stock. Follow that one call through the classes.
+      goal: >-
+        Says the desk looks up the recipe and the price on the menu, checks the money, asks the stock to take the recipe, records the sale, and gives back the change.
+      figures: [order]
+    - ask: >-
+        Open the stock. A latte needs milk and there is none. What does brew do, and what is left?
+      goal: >-
+        Compares every ingredient with its level first, and lowers none of them when any is short, so a refused brew changes nothing.
+      figures: [take]
+    - ask: >-
+        Open the recipe. A request comes in with a name, ingredients and quantities. What is a drink to your code, and where is a bad request caught?
+      goal: >-
+        Makes a drink plain data, a name with an amount for each ingredient, built by one function that gives back nothing for a bad request, so the menu never holds a bad one.
+      figures: [classes:base]
+    - ask: >-
+        What can happen to one drink name, call by call?
+      goal: >-
+        Says a name is either not on the menu or on it, that only an add is accepted before and an add again is refused after, and that a brew or an order is refused before and left to the stock after.
+      figures: [drink]
+    - ask: >-
+        Selling arrives. A drink gets a price and a sale is counted. What did that change touch, and where does the money go?
+      goal: >-
+        Adds a record of sales, and a desk that joins the menu, the stock and that record, so the stock and the menu never know about each other.
+      figures: [classes:sales]
+    - ask: >-
+        The owner wants to know which ingredients are running low. What did that change touch, where do the limits live, and where do the levels?
+      goal: >-
+        Keeps only the limits in a new part, asks the stock for each level, keeps those at or below their limit, and sorts them by name, with no limit meaning not watched.
+      figures: [classes:alerts, watch]
+    - ask: >-
+        A drink can't be made. How does the owner learn what it is missing, without a second check that could disagree?
+      goal: >-
+        Asks the stock for the short ingredients of the recipe, the same list that made the brew refuse, sorted by name, so there is one check.
+      figures: [classes:alerts]

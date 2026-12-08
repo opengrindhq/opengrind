@@ -1,0 +1,5 @@
+- Requirements: their questions and their own restatement (step 1).
+- Estimation and API: the rough numbers and what the main calls are (step 2). When they can say what the numbers decide, start with [TO_DESIGN].
+- High-level design: the simple picture and how it grows (steps 3 to 5). When they have a whole picture they can walk a request through, start with [TO_DEEP_DIVE].
+- Deep dive: compare, and break it (steps 5 to 7).
+- Trade-offs: start with [TO_TRADEOFFS] for what was given up and a follow-up from the notes, if they want one.

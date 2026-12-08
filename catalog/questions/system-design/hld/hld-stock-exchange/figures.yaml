@@ -1,0 +1,472 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+# One example runs through them: a buy for ACME meets the book in the matching figure, and the same
+# order, its sequence number and its trades are the rows of the tables.
+given:
+  symbol_type: char(8)
+  term: 12
+  new_term: 13
+  firm: "44"
+  buy_qty: 300
+  buy_limit: "101.00"
+  buy_seq: "90817731"
+  ask_qty_a: 100
+  ask_qty_b: 200
+  ask_qty_c: 700
+  ask_prices: ["100.50", "101.00", "101.50"]
+  ask_seqs: ["90816044", "90816500"]
+  bid_qty: [400, 900]
+  bid_prices: ["100.25", "100.00"]
+  trade_ids: [90817731-1, 90817731-2]
+  cancel_seq: "90817732"
+  cancelled_order: "90817102"
+  zeno_bid: "18.10"
+  zeno_bid_qty: 1500
+  zeno_ask: "18.20"
+  zeno_ask_qty: 300
+  run_seqs: [1, 2, 3, 4]
+  fail_seq: 90
+  fail_trade: 90-1
+  limit: 1000000
+  open_value: 900000
+  new_order: 150000
+  feed_seqs: [101, 102, 103, 104, 105]
+
+figures:
+- id: load
+  form: chart
+  title: Market load at peak, and the busiest symbol
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Messages per second on average, value: '{{avg_qps}}'}
+      - {label: Messages per second at peak, value: '{{peak_qps}}'}
+      - {label: The busiest symbol at peak, value: '{{hot_symbol_qps}}', tone: accent}
+      - {label: One engine thread can do, value: '{{engine_capacity}}', tone: good}
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: The three things kept, with example rows
+  reveal:
+  - {id: events, role: answer, label: what is written first}
+  - {id: book, role: answer, label: what the engine holds in memory}
+  - {id: trades, role: answer, label: what a match produces}
+  network:
+    style: tables
+    nodes:
+    - id: events
+      label: events
+      note: The one source of truth, kept in the journal. Everything else can be rebuilt from it.
+      compartments:
+      - title: columns
+        lines:
+        - {text: seq, sub: bigint, badge: pk, note: 'The one global order, given before anything else happens'}
+        - {text: term, sub: int, note: 'Which sequencer wrote it, to refuse an old one'}
+        - {text: type, sub: enum, note: 'new, cancel or replace'}
+        - {text: symbol, sub: '{{given.symbol_type}}', badge: index, note: The stock}
+        - {text: payload, sub: bytes, note: 'Side, quantity, price and who sent it'}
+      - title: example rows
+        columns: [seq, term, type, symbol, payload]
+        lines:
+        - cells: ['{{given.buy_seq}}', '{{given.term}}', new, ACME, 'buy {{given.buy_qty}} @ {{given.buy_limit}}, firm {{given.firm}}']
+        - cells: ['{{given.cancel_seq}}', '{{given.term}}', cancel, ZENO, 'order {{given.cancelled_order}}']
+    - id: order-book
+      label: order_book
+      note: 'In memory, one per symbol, worked out by applying events in order. It is never the source of truth.'
+      reveal: book
+      compartments:
+      - title: columns
+        lines:
+        - {text: symbol, sub: '{{given.symbol_type}}', badge: pk, note: The stock}
+        - {text: bids, sub: price levels, note: 'Buy orders, highest price first, then earliest'}
+        - {text: asks, sub: price levels, note: 'Sell orders, lowest price first, then earliest'}
+      - title: example rows
+        columns: [symbol, bids, asks]
+        lines:
+        - cells:
+          - ACME
+          - '{{given.bid_prices[0]}} × {{given.bid_qty[0]}}, {{given.bid_prices[1]}} × {{given.bid_qty[1]}}'
+          - '{{given.ask_prices[0]}} × {{given.ask_qty_a}}, {{given.ask_prices[1]}} × {{given.ask_qty_b}}, {{given.ask_prices[2]}} × {{given.ask_qty_c}}'
+        - cells:
+          - ZENO
+          - '{{given.zeno_bid}} × {{given.zeno_bid_qty}}'
+          - '{{given.zeno_ask}} × {{given.zeno_ask_qty}}'
+    - id: trades
+      label: trades
+      note: 'Every id comes from the sequence number, so running the events again produces exactly the same trade.'
+      reveal: trades
+      compartments:
+      - title: columns
+        lines:
+        - {text: trade_id, sub: text, badge: pk, note: 'Built from seq, so a repeat is recognised'}
+        - {text: symbol, sub: '{{given.symbol_type}}', badge: index, note: The stock}
+        - {text: price, sub: fixed point, note: 'Exact, never a float'}
+        - {text: quantity, sub: int, note: Shares traded}
+        - {text: buy_order, sub: bigint, note: "The buying order's seq"}
+        - {text: sell_order, sub: bigint, note: "The selling order's seq"}
+      - title: example rows
+        columns: [trade_id, symbol, price, quantity, buy_order, sell_order]
+        lines:
+        - cells: ['{{given.trade_ids[0]}}', ACME, '{{given.ask_prices[0]}}', '{{given.ask_qty_a}}', '{{given.buy_seq}}', '{{given.ask_seqs[0]}}']
+        - cells: ['{{given.trade_ids[1]}}', ACME, '{{given.ask_prices[1]}}', '{{given.ask_qty_b}}', '{{given.buy_seq}}', '{{given.ask_seqs[1]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one order from a broker to the engine and back}
+  - {id: book, role: answer, label: what the engine holds for each stock}
+  - {id: order, role: answer, label: one order for every message}
+  - {id: standby, role: answer, label: a second engine}
+  - {id: risk, role: answer, label: checking a firm's limits}
+  - {id: feed, role: answer, label: telling every subscriber}
+  network:
+    style: system
+    nodes:
+    - {id: firm, label: Broker systems, kind: client, note: send clients' orders}
+    - {id: gateway, label: Order gateway, kind: service, lane: write, note: holds brokers' lines, hover: 'Sessions and throttling, and it turns what the engine says into reports'}
+    - id: risk
+      label: Pre-trade risk
+      kind: service
+      lane: write
+      note: stops orders too big
+      hover: In-memory limits per firm, checked before anything else happens to an order
+      compartments:
+      - title: each firm
+        lines:
+        - {text: 'firm → its limit', reveal: risk}
+        - {text: value of its open orders, reveal: risk}
+    - {id: sequencer, label: Order decider, kind: service, lane: write, note: puts messages in line, hover: 'Assigns the one global order; a message''s number is its place in history', reveal: order}
+    - id: journal
+      label: Replicated journal
+      kind: storage
+      note: every message, kept
+      hover: Append only and acknowledged by a majority
+      reveal: order
+      compartments:
+      - title: each message
+        lines:
+        - {text: 'number → the message', reveal: order}
+        - {text: the term of whoever wrote it, reveal: standby}
+    - id: engine
+      label: Matching engine
+      kind: service
+      lane: write
+      note: matches buys, sells
+      hover: Matches the orders of a group of symbols
+      compartments:
+      - title: each stock's book
+        lines:
+        - {text: 'buys, highest price first', reveal: book}
+        - {text: 'sells, lowest price first', reveal: book}
+        - {text: "trade id from the order's number", reveal: order}
+    - {id: standby, label: Standby engine, kind: service, lane: write, note: ready to take over, hover: Reads the same journal, reveal: standby}
+    - {id: mdpub, label: Market data publisher, kind: service, lane: write, note: numbers the public news, reveal: feed}
+    - {id: feed, label: One-to-all feed, kind: edge, note: one send reaches all, reveal: feed}
+    - {id: subscriber, label: Data subscriber, kind: client, note: watches the market, reveal: feed}
+    - {id: replay, label: Replay service, kind: service, lane: write, note: resends missed messages, hover: 'Keeps the day''s feed, and re-sends gaps and snapshots', reveal: feed}
+    - {id: clearing, label: Clearing, kind: external, note: settles the trades}
+    edges:
+    - {from: firm, to: gateway, label: sends orders}
+    - {from: gateway, to: firm, label: reports fills}
+    - {from: gateway, to: risk, label: passes orders on}
+    - {from: risk, to: sequencer, label: passes good orders, reveal: order}
+    - {from: sequencer, to: journal, label: stores each with its number, reveal: order}
+    - {from: journal, to: engine, label: hands them over in order, reveal: order}
+    - {from: journal, to: standby, label: hands over the same, reveal: standby}
+    - {from: engine, to: gateway, label: confirms and fills}
+    - {from: engine, to: mdpub, label: tells of trades, reveal: feed}
+    - {from: engine, to: clearing, label: sends trades}
+    - {from: standby, to: clearing, label: once it takes over, async: true, reveal: standby}
+    - {from: standby, to: gateway, label: once it takes over, async: true, reveal: standby}
+    - {from: mdpub, to: feed, label: sends each once, reveal: feed}
+    - {from: feed, to: subscriber, label: same bytes to all, reveal: feed}
+    - {from: feed, to: replay, label: keeps a copy, reveal: feed}
+    - {from: subscriber, to: replay, label: asks for a gap, reveal: feed}
+
+- id: order
+  form: sequence
+  title: Placing an order
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: firm, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: risk, of: diagram}
+    - {id: sequencer, of: diagram}
+    - {id: journal, of: diagram}
+    - {id: engine, of: diagram}
+    messages:
+    - {from: firm, to: gateway, label: 'buy {{given.buy_qty}}', detail: 'Firm {{given.firm}} sends a limit order for ACME, at up to {{given.buy_limit}}, over its session.'}
+    - {from: gateway, to: risk, label: pass on, detail: 'The gateway checks the session, the format and the rate, and passes it on.'}
+    - {from: risk, to: sequencer, label: passed, detail: "Risk checks the firm's limits and the price band, in memory, and passes it on."}
+    - {from: sequencer, label: number, detail: The sequencer gives the order the next number. This is its place in history.}
+    - {from: sequencer, to: journal, label: store, detail: 'It writes the order to the journal, which copies it to a majority of replicas.'}
+    - {from: journal, to: sequencer, label: stored, reply: true, detail: Only now does anyone act on it. A confirmed order can no longer be lost.}
+    - {from: journal, to: engine, label: in turn, async: true, detail: The engine reads the journal in order.}
+    - {from: engine, label: match, detail: 'It applies the order to the book and matches it. Same input, same result, every time.'}
+    - {from: engine, to: gateway, label: fills, async: true, detail: 'It emits the acknowledgement and any fills, each carrying the number of the order that caused it.'}
+    - {from: gateway, to: firm, label: report, async: true, detail: The gateway turns those into execution reports for the broker.}
+
+- id: market
+  form: sequence
+  title: Market data going out
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: engine, of: diagram}
+    - {id: mdpub, of: diagram}
+    - {id: feed, of: diagram}
+    - {id: subscriber, of: diagram}
+    - {id: replay, of: diagram}
+    frames:
+    - {id: gap, label: only when a number is missing}
+    messages:
+    - {from: engine, to: mdpub, label: '{{given.ask_qty_a}} @ {{given.ask_prices[0]}}', async: true, detail: The engine emits each trade and book change.}
+    - {from: mdpub, label: 'no. {{given.feed_seqs[2]}}', detail: The publisher builds the public message and numbers it.}
+    - {from: mdpub, to: feed, label: sends it once, async: true, detail: 'It sends it once, to the multicast feed.'}
+    - {from: feed, to: subscriber, label: same bytes, async: true, detail: 'Every subscriber gets the same bytes at the same moment, however many there are.'}
+    - {from: feed, to: replay, label: same bytes, async: true, detail: 'The replay service hears the same feed, and keeps every message of the day.'}
+    - {from: subscriber, label: 'any number missing?', detail: 'Each subscriber applies messages in order, and notices if a number is missing.'}
+    - {from: subscriber, to: replay, label: send the gap, frame: gap, detail: 'If one is, it asks the replay service for that range.'}
+    - {from: replay, to: subscriber, label: the gap, reply: true, frame: gap, detail: 'It sends that range from its own copy, and the subscriber fills its gap. The live feed never paused for it.'}
+
+- id: matching
+  form: row
+  title: A buy order meets the sell side of the book
+  reveal:
+  - {id: book, role: example, label: the sell orders waiting and the buy arriving}
+  - {id: trades, role: answer, label: the trades it makes}
+  row:
+    strips:
+    - label: Sell orders waiting, in the order they arrived at each price
+      cells:
+      - {text: '{{given.ask_qty_a}} @ {{given.ask_prices[0]}}'}
+      - {text: '{{given.ask_qty_b}} @ {{given.ask_prices[1]}}'}
+      - {text: '{{given.ask_qty_c}} @ {{given.ask_prices[2]}}'}
+    - label: The buy that arrives
+      cells:
+      - {text: 'buy {{given.buy_qty}}', sub: 'at up to {{given.buy_limit}}', tone: accent}
+    - label: The trades that come out
+      reveal: trades
+      cells:
+      - {text: '{{given.ask_qty_a}} @ {{given.ask_prices[0]}}', sub: the best price first, tone: good}
+      - {text: '{{given.ask_qty_b}} @ {{given.ask_prices[1]}}', sub: then the next, tone: good}
+      - {text: '{{given.left}} left', sub: fully filled}
+      then: 'The sell at {{given.ask_prices[2]}} is above the limit, so it waits'
+  data:
+    derive:
+    - {name: left, formula: buy_qty - ask_qty_a - ask_qty_b}
+
+- id: sequencing
+  form: network
+  title: Orders from three gateways, for one book
+  reveal:
+  - {id: gateways, role: setup, label: three gateways and one engine}
+  - {id: order, role: answer, label: where the order is decided}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: g1, label: Gateway A}
+    - {id: g2, label: Gateway B}
+    - {id: g3, label: Gateway C}
+    - {id: sequencer, of: diagram, reveal: order}
+    - {id: journal, of: diagram, reveal: order}
+    - {id: engine, of: diagram}
+    edges:
+    - {from: g1, to: sequencer}
+    - {from: g2, to: sequencer}
+    - {from: g3, to: sequencer}
+    - {from: sequencer, to: journal}
+    - {from: journal, to: engine}
+
+- id: determinism
+  form: row
+  title: A second engine beside the first
+  reveal:
+  - {id: primary, role: setup, label: the journal and the first engine}
+  - {id: second, role: answer, label: what the second engine holds}
+  row:
+    strips:
+    - label: The journal
+      cells:
+      - {text: 'seq {{given.run_seqs[0]}}'}
+      - {text: 'seq {{given.run_seqs[1]}}'}
+      - {text: 'seq {{given.run_seqs[2]}}'}
+      - {text: 'seq {{given.run_seqs[3]}}'}
+    - label: Matching engine
+      cells:
+      - {text: book A}
+      - {text: book B}
+      - {text: a trade, sub: 'from seq {{given.run_seqs[2]}}', tone: accent}
+      - {text: book D}
+    - label: Standby engine
+      reveal: second
+      cells:
+      - {text: book A}
+      - {text: book B}
+      - {text: the same trade, sub: 'from seq {{given.run_seqs[2]}}', tone: accent}
+      - {text: book D}
+      then: 'Both read the journal in the same order, with no clock and no randomness'
+
+- id: quorum
+  form: sequence
+  title: Three replicas, and one does not answer
+  reveal:
+  - {id: append, role: setup, label: an order written to three replicas}
+  - {id: counts, role: answer, label: when the order counts}
+  sequence:
+    actors:
+    - {id: sequencer, of: diagram, label: Order numberer}
+    - {id: r1, label: Replica A, kind: storage}
+    - {id: r2, label: Replica B, kind: storage}
+    - {id: r3, label: Replica C, kind: storage}
+    messages:
+    - {from: sequencer, to: r1, label: 'append seq {{given.fail_seq}}'}
+    - {from: sequencer, to: r2, label: 'append seq {{given.fail_seq}}'}
+    - {from: sequencer, to: r3, label: 'append seq {{given.fail_seq}}', lost: true}
+    - {from: r1, to: sequencer, label: stored, reply: true, reveal: counts}
+    - {from: r2, to: sequencer, label: 'stored, two of three', reply: true, tone: good, reveal: counts}
+    - {from: sequencer, label: now the engine may act, reveal: counts}
+
+- id: term
+  form: sequence
+  title: A replaced order numberer wakes up
+  reveal:
+  - {id: replaced, role: setup, label: 'the old one pauses, a new one takes over'}
+  - {id: refused, role: answer, label: what happens to its late write}
+  sequence:
+    actors:
+    - {id: sequencer, of: diagram, label: Old numberer}
+    - {id: fresh, label: New numberer, kind: service}
+    - {id: journal, of: diagram}
+    messages:
+    - {from: sequencer, to: journal, label: 'seq {{given.fail_seq}}, term {{given.term}}'}
+    - {from: sequencer, label: pauses}
+    - {from: fresh, label: 'takes term {{given.new_term}}'}
+    - {from: fresh, to: journal, label: 'next seq, term {{given.new_term}}'}
+    - {from: sequencer, to: journal, label: 'next seq, term {{given.term}}', reveal: refused}
+    - {from: journal, to: sequencer, label: 'refused: term {{given.new_term}} leads', reply: true, tone: bad, reveal: refused}
+    - {from: sequencer, label: stops, reveal: refused}
+
+- id: failover
+  form: sequence
+  title: The primary dies after matching a trade
+  reveal:
+  - {id: lost, role: setup, label: 'a trade made, and lost on its way out'}
+  - {id: takeover, role: answer, label: what the standby does}
+  sequence:
+    actors:
+    - {id: journal, of: diagram}
+    - {id: engine, of: diagram}
+    - {id: standby, of: diagram}
+    - {id: clearing, of: diagram}
+    frames:
+    - {id: same-journal, label: the standby has read the same journal}
+    messages:
+    - {from: journal, to: engine, label: 'seq {{given.fail_seq}}'}
+    - {from: engine, label: 'trade {{given.fail_trade}}'}
+    - {from: engine, to: clearing, label: 'trade {{given.fail_trade}}', lost: true}
+    - {from: journal, to: standby, label: 'seq {{given.fail_seq}}', frame: same-journal, reveal: takeover}
+    - {from: standby, label: 'the same trade {{given.fail_trade}}', frame: same-journal, reveal: takeover}
+    - {from: standby, to: clearing, label: 'trade {{given.fail_trade}}', tone: good, reveal: takeover}
+    - {from: clearing, label: 'drop any repeat of {{given.fail_trade}}', reveal: takeover}
+
+- id: risk-path
+  form: network
+  title: Where a firm's limits are checked
+  reveal:
+  - {id: ends, role: setup, label: the gateway and the engine}
+  - {id: check, role: answer, label: where the check sits}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: gateway, of: diagram}
+    - {id: check, label: 'Within limits?', kind: decision, reveal: check}
+    - {id: sequencer, of: diagram, reveal: check}
+    - {id: journal, of: diagram, reveal: check}
+    - {id: engine, of: diagram}
+    - {id: reject, label: 'Rejected, no number taken', kind: end, tone: bad, reveal: check}
+    edges:
+    - {from: gateway, to: check}
+    - {from: check, to: sequencer, label: 'yes'}
+    - {from: check, to: reject, label: 'no'}
+    - {from: sequencer, to: journal}
+    - {from: journal, to: engine}
+
+- id: risk-state
+  form: row
+  title: One firm's limit as orders arrive
+  reveal:
+  - {id: firm, role: example, label: 'the firm, its open orders and a new one'}
+  - {id: result, role: answer, label: what risk does with it}
+  data:
+    derive:
+    - {name: free, formula: limit - open_value}
+  row:
+    strips:
+    - label: "Firm {{given.firm}}'s limit is {{given.limit}}"
+      cells:
+      - {text: '{{given.open_value}}', sub: open orders}
+      - {text: '{{given.free}}', sub: still free}
+      then: 'A new order for {{given.new_order}} arrives'
+    - label: Result
+      reveal: result
+      cells:
+      - {text: rejected, sub: it would go over the limit, tone: bad}
+      - {text: no sequence number taken, sub: the engine never sees it}
+
+- id: fanout
+  form: chart
+  title: What the sender pushes each second, by method
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Multicast, value: '{{peak_qps}}', tone: good}
+      - {label: One copy per subscriber, value: '{{unicast_qps}}', tone: bad}
+
+- id: gap
+  form: row
+  title: A subscriber misses one message
+  reveal:
+  - {id: arrives, role: example, label: what arrives}
+  - {id: applies, role: answer, label: 'what it applies, and in what order'}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: '{{given.feed_seqs[0]}}'}
+      - {text: '{{given.feed_seqs[1]}}'}
+      - {text: —, sub: lost, tone: bad}
+      - {text: '{{given.feed_seqs[3]}}'}
+      - {text: '{{given.feed_seqs[4]}}'}
+    - label: What it applies, in order
+      reveal: applies
+      cells:
+      - {text: '{{given.feed_seqs[0]}}'}
+      - {text: '{{given.feed_seqs[1]}}'}
+      - {text: '{{given.feed_seqs[2]}}', sub: from replay, tone: good}
+      - {text: '{{given.feed_seqs[3]}}', sub: held until then}
+      - {text: '{{given.feed_seqs[4]}}', sub: held until then}
+      then: 'It asked the replay service for {{given.feed_seqs[2]}}, and the feed never paused'

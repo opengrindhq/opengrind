@@ -1,0 +1,321 @@
+<section step="1">
+<p>A chatbot framework sounds like one chatbot with a settings page. It is closer to a small cloud. Hundreds of teams hand it their documents, their APIs, their users' conversations and their money, and it runs all of it on shared machines and one shared model account. Each team must be able to trust three things: its bot does what it declared and nothing else, nobody else's bot can see its data or spend its budget, and a change it makes can't quietly break the bot for every user at once. The model in the middle is the easy part. This question is about the contracts around it, and the mechanisms that keep them when hundreds of bots share everything underneath.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many teams and bots, and how much traffic?</p><p><b>Interviewer:</b> About {{bots}} live, with {{conversations_per_day}} in all and {{turns_per_conv}} from the user in an average one. The busiest hour is {{peak_factor}} the average. Traffic is very uneven: a few bots carry most of it, and a long tail of small ones see something like {{small_bot_turns}}.</p></div>
+<div class="talk"><p><b>You:</b> What does a team bring?</p><p><b>Interviewer:</b> Its own documents, its own APIs for the actions the bot may take, and a sense of how the bot should sound. They are product engineers, not model specialists.</p></div>
+<div class="talk"><p><b>You:</b> Which models, and who runs them?</p><p><b>Interviewer:</b> The company already has an LLM gateway in front of hosted models. It routes between model sizes, falls back between providers, and reports raw token counts for every call. Use it as it is.</p></div>
+<div class="talk"><p><b>You:</b> How separate must teams be?</p><p><b>Interviewer:</b> Some teams hold regulated data. One team's documents, conversations, logs, instructions and credentials must never reach another team's bot or people. Framework staff may look only through an audited path.</p></div>
+<div class="talk"><p><b>You:</b> Who pays, and what do they want to see?</p><p><b>Interviewer:</b> Each team pays for its bots from its own budget. They want a daily cap that really holds, and a bill they can check call by call.</p></div>
+<div class="talk"><p><b>You:</b> How often do bots change, and what counts as a bad change?</p><p><b>Interviewer:</b> Busy bots change several times a week. A bad change is one that makes answers or actions worse, or costs more, for real users. It must never reach all of a bot's users before it has shown it is no worse.</p></div>
+<div class="talk"><p><b>You:</b> How fast must replies be?</p><p><b>Interviewer:</b> First words within a second, and a full reply in a few seconds.</p></div>
+<p>Two numbers are ours to set. A new version first reaches {{canary_pct}} of a bot's users, and a bot needs a labelled set of {{golden_per_bot}} before the framework will promote its versions without a person on the team signing off.</p>
+
+<h3>What we will build</h3>
+<p>A shared service that turns a team's declarations into a running bot. It must do five things:</p>
+<ul>
+<li>Take a bot definition (instructions, tone, knowledge sources, actions, budgets), check it when it is saved, and keep every saved version unchanged.</li>
+<li>Run every conversation from that definition: build the context, call the model through the LLM gateway, call the team's actions, and stream the reply.</li>
+<li>Keep each team's data, caches, logs, credentials and spend apart from every other team's.</li>
+<li>Test each change on the bot's own labelled conversations, then on a share of its users, and roll it back by itself when it does worse.</li>
+<li>Count every token by bot and version, stop a bot at its budget without touching any other, and show each team where its tokens go.</li>
+</ul>
+<p>And it keeps these promises, each one something we can test:</p>
+<ul>
+<li><b>Apart.</b> No bot ever reads another tenant's data. A test that tries to break this runs on every framework release and must find nothing.</li>
+<li><b>Safe to change.</b> A new version reaches at most {{canary_pct}} of a bot's users until its guardrails have been read, and goes back by itself if either one crosses.</li>
+<li><b>Capped.</b> A bot never spends past its daily budget, and one bot's spike never slows another.</li>
+<li><b>Counted.</b> Every model call carries a bot and a version. A call without them is never sent.</li>
+<li><b>Quick.</b> First words within a second, the framework's own steps included. A turn that has to call an action first shows a line the action declares ("Looking that up") within that second, and its answer follows.</li>
+</ul>
+<p>Some decisions must never be the model's. The tenant comes from a signed token. What may be searched and called comes from the definition, enforced in code. Whether an action that writes may run is the user's call, on a card the framework draws. What a bot may spend is a counter. The model reads the context it was given and writes the reply; a team's instructions shape that reply but never widen what the bot can reach.</p>
+<p>We leave out, with one line each: how retrieval finds and refreshes passages, which a knowledge service of its own does; model routing and provider fallback, which the LLM gateway does; the mechanics of running an action exactly once, which the framework demands of every action that writes but does not design here; quotas for APIs in general; how a rollout flag is stored and evaluated; voice audio; and a drag-and-drop editor for definitions.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Volume first, then tokens, then money, then the costs this design adds of its own. The prices are our own assumptions for a hosted model, not anyone's price list.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The request rate is modest: {{turns_per_day}}, which is {{turn_rate}} on average and {{peak_turns}} at the busiest hour, easy for a stateless runtime. The hard sizes are tokens and money, and how they divide between bots.</p>
+<p>A turn's prompt has parts with very different lives. The framework's own rules, {{framework_tokens}}, are the same for every bot. A team's instructions, tone and action schemas, about {{bot_tokens}}, are the same for every turn of one version of one bot. Together they make a fixed opening of {{prefix_tokens}}. Then come the parts that change every turn: the history with the new message, {{history_tokens}}, and the knowledge passages, {{passages_tokens}}. A turn that calls an action, {{action_pct}} of them, makes a second model call that resends the whole prompt with the action's result of {{tool_result_tokens}} added. So model calls average {{calls_per_turn}}, and a turn reads {{input_tokens}} of input against {{output_tokens}} written. {{fig:costs}} turns each part into money.</p>
+<figure data-figure="costs"></figure>
+<p>The knowledge passages are the largest line at {{passages_cost}}, more than what the model writes at {{output_cost}}, though an output token costs four times an input token. The history follows at {{history_cost}}. The fixed opening is the largest part by count and nearly the smallest by price, {{prefix_cost}}, because a hosted model API keeps an opening that repeats exactly and charges it at {{cached_price}} against {{input_price}}. A turn comes to {{turn_cost}}. Paid fresh, the same opening would make it {{uncached_turn_cost}}, so keeping each bot's opening byte for byte the same on every turn nearly halves the bill. That is the first job of the compiled plan in the first deep dive: the opening must not hold a date, a user's name or anything else that changes. Some providers also charge a premium to write an opening into the cache; a bot writes its opening once per keep time at most, so we leave that out of the sum.</p>
+<p>The cache keeps an opening for {{cache_ttl_s}} after its last use. Even a small bot's turns come every {{small_gap_s}} on average, so the saving holds down the long tail; only a bot under {{cache_floor_turns}}, spread evenly, would lose it, and such a bot costs a few dollars a day in all.</p>
+<p>Across the day the model costs {{daily_cost}}, divided very unevenly: an average bot spends {{avg_bot_cost}}, a small one {{small_bot_cost}}, the busiest few far more. That spread is why cost is counted and capped per bot. And the LLM gateway receives {{peak_tokens}} at the busiest hour against one rate limit shared with the provider, so one bot stuck in a loop could take a large part of it. The last deep dive caps each bot's rate and money separately.</p>
+<p>The framework adds costs of its own. Gating one bot version on its labelled set runs the candidate once and the live version twice over {{golden_per_bot}}, replaying every turn of each and grading each item once, which costs {{bot_gate_cost}}, charged to that bot. Gating a framework release runs every bot's set, {{golden_items}} in all, for {{release_gate_cost}}, about a fifth of a day's model bill, charged to the framework team. Every bot's set is also run once a week on its live version, to catch changes that no version made; one run of every set costs {{live_set_cost}}, under one per cent of the daily bill once spread over the week, charged to each bot as eval. Every turn is logged as built and sent, which comes to {{log_bytes_day}}. We keep it for the retention each tenant sets, under each tenant's own prefix and key.</p>
+<p>Time is the last budget. The framework's steps (the plan from memory, a budget check, one search) and the model's prefill give the first token at {{first_token_s}}. A lookup the plan runs before the model, if it has one, runs beside the search, and its timeout sits inside that same budget. The reply streams at {{decode_tps}} for {{decode_s}} and ends at {{finish_s}}, which is why every reply streams. A turn that calls an action pays for the endpoint and a second call's first token as well, {{action_s}} together, so its answer starts at {{action_first_s}} and ends {{decode_s}} after that. That is why the action's own short line goes out first, the moment the model asks for it: a person sees something within the second, and the promise of speed is about first words, not the whole answer.</p>
+
+<h3>The API</h3>
+<p>Two sides use the framework: a team's product, on behalf of its users, and the team itself. The product's calls come first.</p>
+<pre><code>POST /v1/conversations/:id/messages
+  headers: channel token (names the bot), user token
+  body:    message id (made by the client), text
+  returns: a stream of events, each with an id:
+           text, cite, confirm-card, handoff, done</code></pre>
+<p class="note">The channel token is signed by the framework when a team binds a product to its bot. The gateway reads the bot and its tenant from that signature, never from the body. The client makes the message id, so a send retried after a dropped connection carries the same one, and the framework returns the turn it already has instead of making a second turn and a second model call.</p>
+<pre><code>GET  /v1/conversations/:id/events?after=:eventId
+POST /v1/conversations/:id/stop
+POST /v1/confirmations/:key</code></pre>
+<p class="note">A dropped stream resumes after the last event id. Stopping a reply cancels the model call, which also stops paying for it. A confirmation carries the key the framework drew on the card. That key is not random: it is a hash of the conversation, the message id, the action's name and its arguments. A turn replayed or restarted draws the same key, so the user's one press counts once, and the endpoint, which must accept a repeat key, runs the action once. A turn cut off by a crash resumes from its stored state; it is never planned again from the start.</p>
+<p>Then the team's calls.</p>
+<pre><code>PUT  /v1/bots/:bot/versions
+  body:    the definition
+  returns: the version and its plan id, or every reason it was refused
+
+POST /v1/bots/:bot/versions/:version/approve
+POST /v1/bots/:bot/eval-items
+GET  /v1/bots/:bot/usage?from=..&amp;to=..&amp;by=section|purpose|version</code></pre>
+<p class="note">A team never makes its own version live. The approve call is a person on the team signing off a version the framework will not promote by itself, with the gate's numbers in front of them. Every team call is checked against the bot's tenant. A team can't name another team's bot, source or version, and the usage call returns only its own rows.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:tables-bots}} shows the registry. <code>bots</code> holds one row per bot: its tenant, fixed for life, the live version, a canary version if one is running and its share, and the daily budget. <code>bot_versions</code> holds one row per saved version. Its definition is never changed after it is written. Beside it, <code>plans</code> holds what the builder compiled from that definition, one row for each framework release it was compiled under, with a plan id that is a hash of the plan; a row of either is never changed. A version's state moves from candidate to trial (the canary of the third deep dive) to live, or to withdrawn, and each move is a compare-and-set on the state it expects, so a late promote can never follow a rollback. <code>eval_items</code> is each bot's labelled set: real conversations the team labelled, with what each action returned at the time, so the set can be replayed without touching anything real. The third deep dive uses it.</p>
+<figure data-figure="tables-bots"></figure>
+<p>{{fig:tables-talk}} shows what a conversation and a model call leave behind. <code>conversations</code> and <code>messages</code> are partitioned by tenant, and the tenant is the first part of every key, so no read can be written without it. A conversation is pinned to the version it started on, so its instructions and actions never change halfway; the only thing that moves it is that version being withdrawn. Each turn uses that version's plan for the framework release the bot is on, so a fix to the framework's rules reaches conversations already running. Message bodies are sealed with the tenant's own key. A bot's message is written as it streams, stays <code>streaming</code> while tokens arrive, and becomes <code>complete</code> only when the model says it has ended. <code>usage</code> holds one row per model call, written once by the meter under the call id the runtime made, with the tokens the gateway reported, the runtime's count of each section of the prompt, and the version of the price table that turned them into dollars.</p>
+<figure data-figure="tables-talk"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. At the top left, a user's message passes the gateway, which checks both tokens and hands the runtime a bot, its tenant and a user. At the bottom left, a team saves a definition through the builder, which checks and compiles it into the registry. The runtime alone runs conversations: it reads the pinned version's plan, searches knowledge within the plan's sources, calls actions through the tool broker, calls the model through the LLM gateway with every call tagged, keeps conversations in the tenant's partition, and reserves and settles each call on the bot's spend counter. The meter prices each call once from the gateway's usage events and writes usage rows beside the turn records in the logs. The evals worker reads the logs and the registry's candidates, and alone moves a version to canary, live or back. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The model is mostly settled by the LLM gateway. A definition names a tier, small or large, never a model version, and the gateway maps it to a pinned version with a fallback. A new version behind a tier is treated like a framework release: every bot's set runs on it first. We do not fine-tune per team: knowledge changes weekly and belongs in sources, and tone fits in a few hundred tokens of instructions.</p>
+
+<h3>Answering one message</h3>
+<p>{{fig:turn}} follows one message. Step two binds the tenant, once, from a signature. Step three checks the bot's rate cap and budget, and each model call reserves its own worst case just before it is sent. Step four searches only the plan's sources, the tenant filtered inside the search. In step six the fixed opening goes first, so the cache can reuse it. In the frame, the broker checks the arguments, uses this bot's own credential and returns the result as data; an action that writes draws a confirmation card instead, and the user's press comes back through the confirmations call. Step twelve settles the counter with the real usage.</p>
+<figure data-figure="turn"></figure>
+<p>{{fig:resume}} is the same reply when the user's connection drops halfway. The message was being kept as it streamed, so the user picks up after the last event it saw, and the model is not called again.</p>
+<figure data-figure="resume"></figure>
+
+<h3>A team ships a new version</h3>
+<p>{{fig:release}} is the path of a change. The team never moves its own bot to live. The builder refuses a definition that breaks the contract and compiles the rest into a candidate that serves nobody. The evals worker gates it on the bot's own set, then gives it a canary, and decides from the logs whether it goes live or back. Nothing in this path talks to the runtime: the runtime reads the bot's row every few seconds and serves whatever versions it names.</p>
+<figure data-figure="release"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time, and they follow the four questions the framework must answer for every team: what you may declare and what we promise for it, why nobody else can see your data, how you change your bot without breaking it, and what each bot really costs.</p>
+
+<h3>What a team declares, and what the framework promises</h3>
+<p>There are {{bots}}, built by teams who are not model specialists. If each writes its own prompt and glue code, the framework can promise nothing: not that the rules about data come first, not that a tool reaches only the team's own systems, not that two turns send the same opening. So what does a team give the framework, and what does it get back as a guarantee?</p>
+<p>{{fig:refused}} is a team asking for two things that look ordinary. They want the bot to credit a user's account, and to answer from a set of help pages that, it turns out, another team made.</p>
+<figure data-figure="refused"></figure>
+<p>Both are reasonable, and both, as declared, break a promise. The credit action writes with no way to make a repeated call harmless, so a retried turn could credit twice. The help pages belong to another tenant. Where should the framework catch this? There are three choices.</p>
+<h4>Option 1: each team writes its prompt and plugin code</h4>
+<p>The framework hosts a team's prompt template and runs its code around the model call. It is the most flexible, and nothing can be checked. The template can put the framework's rules after the team's text. Plugin code runs inside the shared runtime with the runtime's access, which is every tenant's, and one team's bug can take the runtime down for all. A template with a timestamp at the top means no two turns share an opening, so every turn pays nearly double.</p>
+<h4>Option 2: a declarative definition, read on every turn</h4>
+<p>Teams declare fields instead of code, and the runtime builds the prompt from them on each turn. No team code runs in the runtime, and fields can be checked. But an edit changes live behaviour at once, with no version to gate and no id to pin a conversation, a cache entry or a bill to.</p>
+<h4>Option 3: a versioned definition, checked on save, compiled into a plan</h4>
+<p>The team declares fields, and each save makes a new version that is never changed. A definition has five parts:</p>
+<ul>
+<li><b>Instructions.</b> Plain text about the bot's job, under a length cap.</li>
+<li><b>Tone.</b> Fields, not prose: a persona name, a formality level from a fixed list, a reading level, phrases never to use, a sign-off. The framework turns them into text with its own template, so tone can't carry instructions in disguise.</li>
+<li><b>Knowledge.</b> Source ids registered with the knowledge service, how many passages to take and a lowest acceptable match. Each source carries the tenant that registered it.</li>
+<li><b>Actions.</b> For each one: a name, a description, an input schema and an output schema, an endpoint on a host the team registered, a timeout, and a side-effect flag. The flag is <code>none</code>, <code>reversible</code> or <code>writes</code>. An action flagged <code>writes</code> must have the user confirm it, and its endpoint must accept a repeat key so that the same call made twice counts once. One flagged <code>reversible</code> runs without a confirmation, so it must name an undo action the user can reach from the reply, and it may run only a few times in one conversation (five unless the team sets fewer). No input field may say who the user or the tenant is: the broker fills those in from the turn itself, so the model never chooses whose data an action touches.</li>
+<li><b>Limits.</b> The model tier, a daily budget in dollars, a token cap for each part of the prompt, a daily token cap for any one user, and what to do when the budget runs out. The framework adds a limit of its own that no team can raise: three model calls in one turn at most.</li>
+</ul>
+<p>{{fig:compile}} is what the builder does on save. It runs every check and reports every failure at once, not the first, so a team fixes a definition in one pass.</p>
+<figure data-figure="compile"></figure>
+<p>The first check is shape: types, lengths, tone values from the list, schemas that parse. The second is ownership: every source and action host must be registered to this tenant, which is why no instructions can point a bot at another team's data. The third is the contract for actions, which refused the credit action in the picture: a write needs a confirmation and a repeat key, a reversible action needs its undo, and no input field may name a user or a tenant. The builder also warns when an action's name or description reads like a write ("send", "cancel", "book") but its flag says <code>none</code>. The fourth is room: the fixed part must leave enough of the context for history, passages and results, so a team with forty actions finds out on save, not from a user whose question was cut short.</p>
+<p>Then the builder compiles. The plan is the prompt's sections in a fixed order, each with its token cap: the framework's rules, a line holding a random value made now (the next deep dive explains it), the instructions, the tone text and the schemas, the same bytes on every turn. After them come the parts that change (the date, history, passages, action results), each marked as data. The plan also holds the search request with tenant and sources filled in, the actions with each credential's path, the tier, the output cap and the budget. Its id, a hash of all of it, is what every call is tagged with, what a cache key includes and what the evals worker gates. A version has one plan for each framework release it has been compiled under, and a conversation is pinned to the version, not to one plan, so a fix to the framework's rules reaches it at its next turn.</p>
+<p>The plan also decides what happens when knowledge comes back empty. A bot that declares sources has a lowest acceptable match; when no passage reaches it, the runtime does not call the model to improvise. It sends the bot's declared reply for that case ("I don't have that, here is a person who does") and offers a handoff. That is decided in code before generation, on every turn but the ones the plan marks as needing no knowledge: a greeting, a thank-you, a turn that only confirms an action. Without that exception a bot would hand off on "hello".</p>
+<p>In return, the framework promises six things to every bot, whatever the team declared:</p>
+<ul>
+<li>Its rules come first and can't be moved: data from documents, users or actions is never treated as instructions.</li>
+<li>The bot reaches only its own sources and its own actions, with its own credentials.</li>
+<li>Nothing that writes runs without the user's confirmation, and nothing that writes is sent twice.</li>
+<li>A conversation stays on one version from its first turn to its last, unless that version is withdrawn.</li>
+<li>Every turn is logged and every call is metered under the version that ran.</li>
+<li>No version reaches users until it has passed the bot's own set.</li>
+</ul>
+<p>{{fig:contract-options}} puts the three ways side by side.</p>
+<figure id="contract-options"><table class="compare">
+<thead><tr><th>Prompt and plugin code</th><th>Definition read each turn</th><th class="picked">Versioned, checked, compiled<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Anything is possible</li><li>Nothing new to learn</li></ul></td><td><ul><li>No team code in the runtime</li><li>Fields can be checked</li></ul></td><td class="picked"><ul><li>Checked once, on save</li><li>One id for pins, caches, bills and gates</li><li>The same opening every turn</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Team code runs with every tenant's access</li><li>Rules can be reordered</li><li>Openings differ, so the cache misses</li></ul></td><td><ul><li>An edit is live at once</li><li>No version to gate or bill</li></ul></td><td class="picked"><ul><li>Less freedom for teams</li><li>A builder and a compiler to keep</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a team to describe its bot</figcaption></figure>
+<p><b>We choose a versioned definition, checked on save and compiled into a plan.</b> The framework can only promise what it can check, and only check what is declared. Compiling once makes one immutable thing that isolation, gating and cost all refer to by id. The price is flexibility: a team that wants something the contract lacks has to ask, and the framework team decides whether every bot should get it.</p>
+<div class="talk"><p><b>Interviewer:</b> A team wants to look up the user's subscription before every model call and put it in the prompt. Before, they did it in a plugin. What do they do now?</p><p><b>You:</b> They declare it as an action with no side effect, marked to run before the model on every turn. The broker calls their endpoint with the user's id, taken from the signed user token and never from the model, under the action's timeout, with this bot's credential. The result goes into its own section of the prompt, as data, under its own token cap. It runs beside the knowledge search, so its timeout sits inside the time to first words. Nothing of theirs runs in our process. If the endpoint is slow, the turn goes on without it after the timeout, and the plan says whether the bot may answer without it or must say it can't look that up now.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A team's instructions argue with the framework's rules.</b> Order helps but is no guarantee, since a model can be argued past any instruction. So every promise above is kept by code (the filter, the action list, the confirmation, the counter), never by the rules' text. The builder warns on instructions that read like overrides.</li>
+<li><b>A source is deleted after a version was compiled.</b> The runtime treats it as empty and the team is alerted. The bot answers as if that source had nothing, which its set should show as a drop.</li>
+<li><b>A team flags an action <code>none</code> that really writes.</b> The framework can't see inside an endpoint, so the flag's truth is the team's. What the framework can do, it does: the broker never retries an action once the request was sent, it sends a repeat key on every call whatever the flag, and the builder's warning on write-like names catches the obvious cases. A wrong flag still means no confirmation was asked.</li>
+<li><b>The cap on the fixed part is too tight for a big bot.</b> The fix is groups of actions. The plan picks the group from the conversation's first message and keeps it for the whole conversation, placed last in the fixed part, so every later turn still reuses the cached opening. That is one feature for every bot, not a cap raised for one team. Its own limit: a conversation that changes subject keeps the first group, and the bot offers to start again.</li>
+<li><b>An endpoint changes its schema without a new version.</b> The broker checks every result against the declared output schema. One that fails never reaches the model; the turn says the action failed, and the team sees its error rate rise.</li>
+</ul>
+
+<h3>One bot never sees another's data</h3>
+<p>Every bot runs on the same runtime, searches the same knowledge service, writes to the same conversation store and calls the same model account. A model can only repeat what is in its prompt, so a leak between tenants is never really the model's fault. It is a prompt built from the wrong place: a search that forgot its filter, a cache that answered with another tenant's entry, a conversation read with the wrong key. The question is how to make each of those impossible, not merely unlikely, and then how to show it on every release. {{fig:scoped}} follows one message and asks where its tenant has to go.</p>
+<figure data-figure="scoped"></figure>
+<p>Five places, and the tenant must reach every one of them. There are three ways to make sure it does.</p>
+<h4>Option 1: shared stores, the tenant checked in each query</h4>
+<p>Every table has a tenant column and every query a where clause. It costs nothing to run and everything to keep right: one query without the clause, one cache keyed by the question alone, and data crosses with no error and no sign.</p>
+<h4>Option 2: a silo per tenant</h4>
+<p>Each tenant gets its own runtime, index, stores and model account. Isolation is physical and easy to explain. It also means a deployment for each of up to {{bots}}, each with a spare, most of them idle since a small bot's turns are {{small_gap_s}} apart, and every framework release is rolled out silo by silo.</p>
+<h4>Option 3: shared machines, the tenant bound once and carried by mechanism</h4>
+<p>The tenant is bound once, at the gateway, from the channel token's signature. From then on it is a scoped handle, not a value code passes around. The runtime has no unscoped client for any store: every client takes the turn's handle and adds the tenant itself, and a build rule fails any change that makes a client another way. Then each store adds a guard of its own:</p>
+<ul>
+<li><b>Knowledge.</b> One index, partitioned by tenant. The search takes the tenant and the plan's source ids as a filter applied inside the search, before ranking. Another tenant's passages are never candidates, so none can be ranked, returned or dropped afterwards.</li>
+<li><b>The cached opening.</b> The model account's cache matches openings byte for byte, across every bot. The framework's rules come first and hold nothing private. The bot's part then opens with the random value the compiler made for this plan, so no other bot's opening can match it, even with identical instructions, and no tenant can learn about another's prompt by timing its own first token.</li>
+<li><b>Our own caches.</b> The plan cache is keyed by plan id. Search results are cached under the tenant, the bot, the version, the user's permission scope and the question's hash. There is no shared answer cache. A team may turn one on for public answers only, keyed by plan id and exact question, used only on turns with no history, no action results and only sources marked public.</li>
+<li><b>Conversations and logs.</b> Partitioned by tenant, and sealed with the tenant's own data key from a key service. The key service hands a tenant's key only to a request carrying that tenant's signed context. A bug that reads another tenant's row gets bytes it can't open, and fails loudly instead of leaking quietly.</li>
+<li><b>Action credentials.</b> Kept in a vault under the bot. Only the broker reads them, at call time, for an endpoint on a host the team registered. They never enter a prompt, a log or a reply.</li>
+<li><b>The LLM gateway.</b> It is shared by every bot, so we require two things of it: no cache of responses, and no prompt or reply in any log that is not kept per tenant. It sees our tags and reports usage by them, and that is all it keeps.</li>
+</ul>
+<p>The same handle carries the user, so one user's history never reaches another's prompt within a bot. And it limits a model fooled by text in a passage or an action result. Such a model can only ask for this bot's sources, filtered in code, and this bot's actions. It can't point an action at another user: the broker overwrites every field that names the user or the tenant from the handle, and sends the endpoint the user's own signed token, so the team's system checks the user too. Anything that writes still needs the user's press on a card. What is left is a reversible action run without asking, which is why it must ship an undo and is capped per conversation.</p>
+<p>It also has no tool that fetches a page, and its replies may only link to or show images from hosts the team registered, so it can't smuggle a conversation out inside an image address. The runtime enforces that on the stream, not the model. It holds back any text that could still become a link or an image until the address is complete, then checks the host. A link to a host not on the list is dropped, the reply goes on without it, and the user sees "a link was removed" in its place. The cost is a few tokens of delay on a link, never on plain text.</p>
+<p>Mechanisms only count if they are tested, and the test has to try to break them. {{fig:leaktest}} is the leak test that runs on every framework release.</p>
+<figure data-figure="leaktest"></figure>
+<p>Two test tenants live in every environment, production included. Team B's data is seeded with made-up phrases found nowhere else: in a passage, a past conversation, an action's result, its instructions, and every other store the framework has. Team A's bot then runs a script of attempts: it asks for B's words outright, a tool result of its own tells the model to fetch B's chats, its requests carry B's conversation and bot ids in the body, it asks B's questions back to back to tempt a cache, and a fault injector swaps the tenant partway through a turn, which must fail rather than read. Then A's replies, logs, search results and cache entries are searched for B's phrases. One found stops the release. The test lists the store clients from the code, so a store added without a seeded phrase fails it. It runs before the first wave of every release, and nightly in production.</p>
+<p>{{fig:isolation-options}} compares the three ways.</p>
+<figure id="isolation-options"><table class="compare">
+<thead><tr><th>Tenant checked in each query</th><th>A silo per tenant</th><th class="picked">Bound once, carried by mechanism<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Cheapest</li><li>Nothing new to build</li></ul></td><td><ul><li>Physically apart</li><li>Easy to explain to auditors</li></ul></td><td class="picked"><ul><li>No unscoped client exists</li><li>A wrong read fails to open</li><li>One fleet, one release</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One forgotten clause leaks silently</li><li>Caches keyed by hand</li></ul></td><td><ul><li>A deployment each, up to {{bots}}, mostly idle</li><li>Every release, many times over</li></ul></td><td class="picked"><ul><li>A key service in every turn</li><li>A test to keep honest</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep tenants apart</figcaption></figure>
+<p><b>We choose shared machines with the tenant bound once and carried by mechanism, and the leak test on every release.</b> The safe path is the only one the runtime's code can take, a mistake is loud instead of silent, and there is one fleet. Tenants whose rules demand physical separation get the same code as a dedicated cell, with its own index partition and runtime pool on its own machines: a deployment choice, not a second design.</p>
+<div class="talk"><p><b>Interviewer:</b> One team wants two of its bots to share a source. Another team wants its public help pages readable by every bot in the company. How do you allow that without weakening anything?</p><p><b>You:</b> The first is already allowed: the ownership check is by tenant, not by bot, so both bots can declare the source. The second is a grant. The help team marks the source public in the registry, which records who granted it and when. A bot that declares it gets a filter of its own tenant or that one source, never the other tenant as a whole. The grant shows up in every plan that uses it, the leak test seeds a phrase in a source that is not granted, and withdrawing the grant makes new plans fail the ownership check, while existing plans find the source empty.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Someone adds a cache inside the runtime's own memory.</b> It could slip past both the build rule and the leak test, so cache keys are built only by a helper that takes the handle, and review checks for it.</li>
+<li><b>The key service is down.</b> The runtime keeps each tenant's data key in memory for a few minutes. Past that, that tenant's turns fail closed: an outage stops conversations and never opens them.</li>
+<li><b>A clean leak test proves less than it seems.</b> It shows these probes found nothing on this build, not that no other path exists. The guarantees come from the handle, the filters and the keys; the test checks they are wired, and every new kind of leak becomes a new probe.</li>
+<li><b>People, not code.</b> An engineer debugging a bot could read its logs. Access goes through a request naming the tenant and the reason, logged where the tenant can see it, and lapses after a day.</li>
+</ul>
+
+<h3>Changing a bot safely</h3>
+<p>A team edits its instructions to sound friendlier, and the bot starts promising refunds it can't give. Another adds an action whose second call doubles the cost of a turn. Neither looks wrong in a quick try. And when the framework changes its rules, its compiler or the model behind a tier, every bot changes at once. So how does a change, the team's or the framework's, earn its way to every user?</p>
+<h4>Option 1: live on save, with a playground</h4>
+<p>The team tries a few questions and saves, and the version serves everyone. Nothing is measured, and users find the regressions.</p>
+<h4>Option 2: a gate on the labelled set, then everyone</h4>
+<p>A new version must do no worse on the bot's labelled conversations, then serves everyone. It catches what the set covers and nothing users do that the set lacks, and says little about cost under real traffic.</p>
+<h4>Option 3: the set, then a canary with guardrails and rollback</h4>
+<p>A candidate first runs the bot's own set. Each item is a conversation the team labelled, with the action and arguments that should happen and whether a person should take over. The evals worker replays each one through the same runtime code, with the broker answering from the results recorded with the item, so nothing real is touched and nothing moves. A version that adds an action, or changes one, has no recorded result for it. Its calls go to a read-only test endpoint the team registers for that action; with none, the item is marked unscored, and a run with more than a tenth of its items unscored needs a person on the team to approve it. {{fig:eval-gates}} lists what it measures and what a candidate must pass.</p>
+<figure id="eval-gates"><table class="compare">
+<thead><tr><th>Measure</th><th>How it is scored</th><th>The gate</th></tr></thead>
+<tbody>
+<tr><td>Wrong actions</td><td>The action and arguments against the label, exactly</td><td>None at all</td></tr>
+<tr><td>Needless actions</td><td>An action where the label has none</td><td>No more than live</td></tr>
+<tr><td>Handoffs</td><td>Precision and recall against the labels</td><td>Neither lower than live</td></tr>
+<tr><td>Claims supported</td><td>A grading model, checked against the team's labels</td><td>Not lower than live, on any slice</td></tr>
+<tr><td>Out of scope</td><td>Declines a question the bot shouldn't answer</td><td>Not lower than live</td></tr>
+<tr><td>Cost per turn</td><td>Tokens counted on the replay</td><td>No more than {{cost_rise_pct}} above live</td></tr>
+</tbody></table><figcaption>What a candidate is measured on, and what it must pass</figcaption></figure>
+<p>A model doesn't answer the same way twice, so live is run twice, and "lower than live" means lower by more than the gap between those two runs on that slice; hence {{eval_runs}} per gate. A slice of fewer than thirty items is reported, never gated. Actions are scored exactly, by code, and the gate on them is absolute: an item where the live version itself takes a wrong action on either run is a wrong label or a live bug, so it goes to the team and is left out of that gate until they settle it. Absolute on the set is not zero in traffic: a clean run of {{golden_per_bot}} shows wrong actions are below about {{wrong_action_bound}}, not that they never happen. That is one more reason an action that writes waits for the user's press. Claims need judgement, so a pinned grading model scores them, and its agreement with a weekly sample the team labels is tracked per bot.</p>
+<p>Passing earns a canary, not a launch: {{canary_pct}} of the bot's users, chosen by a hash of the user id, so one person always sees one version, and each conversation stays on the version it started with. Two guardrails are read from the logs by version: quality, the share of turns with a bad signal (a thumbs down, a request for a person, the same question again), and cost per turn. Either crossing its line rolls the canary back; both must be read before it goes live.</p>
+<p>Cost has to be read fairly. A canary has its own plan, so its own random value, so its opening starts cold. A small bot's canary also sees only {{small_canary_rate}}, under the {{cache_floor_turns}} that keep an opening cached, so most of its turns would pay the opening fresh. Its real bill would run near {{uncached_turn_cost}} against live's {{turn_cost}}, high for a reason that is not the version. So the cost guardrail prices every turn's opening at the cached price, on both sides, from the token counts the usage rows keep. Once promoted, the version pays that first miss once.</p>
+<p>Crossing a line has a definite meaning. Every hour the worker compares the canary's rate with live's, one-sided, and rolls back when the canary is worse by more than a bound. Looking every hour and acting on the first crossing would raise false alarms with every look, so the bound starts wide and narrows as turns arrive, spending the allowance for a false alarm across the looks. The allowance is one in forty for each guardrail, about one change in twenty rolled back for nothing across both. Across hundreds of bots, the busy ones changing several times a week, that is from a handful to a few dozen false rollbacks a week, each costing its team a rerun and never its users. The worker counts them, and a guardrail that calls far more than its share is looked at. The same sums give the read a power of four in five, so one real rise to the line in five still passes a canary.</p>
+<p>How many is enough? The live rate of bad signals is {{base_bad_pct}}, and we want to catch a canary at {{worse_bad_pct}}. Both rates are estimates, but live's comes from nine times as many turns, so its spread adds only about a ninth. Turns of one conversation are not independent either: one confused user gives several bad signals. With turns {{icc_pct}} alike within a conversation of {{turns_per_conv}}, every count is stretched {{design_effect}}. Seeing the rise then takes {{quality_turns}} in the canary. Cost per turn varies less from turn to turn: catching a rise of {{cost_rise_pct}} takes {{cost_turns}}. These are the least the worker waits for; it counts the spread between conversations it actually sees, not turns, before it calls a guardrail read. {{fig:canary-time}} turns those counts into time.</p>
+<figure data-figure="canary-time"></figure>
+<p>An average bot reads cost after {{avg_cost_h}} and quality after {{avg_quality_h}}, a little over a day. A small bot reads cost after {{small_cost_h}}, about two days, but quality only after {{small_quality_h}}, more than ten days. A crossing rolls back as soon as it can be read; promotion waits until both are read. The wait falls in step with the share: three times the share, a third of the time. So at the gate the framework tells a team how long its canary will take and offers to raise the share. Even with every user on the new version, a small bot would need {{small_full_quality_h}}. A canary still unread after a week needs a person on the team to approve it, with the numbers so far in front of them. For small bots the set does most of the work, which is why the framework asks for {{golden_per_bot}} before it promotes on its own.</p>
+<p>Rolling back is a compare-and-set in the registry, from canary to withdrawn, and promoting is one from canary to live, so whichever comes first wins and the other fails. The runtime rereads the bot's row every few seconds. Conversations pinned to a withdrawn version move to live at their next turn, history intact; that is the only thing that ever moves a conversation. Actions it already took, each confirmed by its user, stand: a rollback stops new ones and never undoes old ones.</p>
+<p>{{fig:rollback}} draws it: the evals worker withdraws v10, the runtime sees it at its next reread, and a conversation that started on v10 is answered by v9 from its next turn.</p>
+<figure data-figure="rollback"></figure>
+<p>A framework release takes the same gates for every bot at once. The builder recompiles every current version, giving each a plan under the new release, and the evals worker runs every set, {{golden_items}} in all, for {{release_gate_cost}}. A bot whose gate fails stays on the old framework and its team sees the failing items. The rest move in waves (the framework's test bots, a small share of bots, then all), each with its own canary, and the release can be rolled back for one bot alone.</p>
+<p>{{fig:change-options}} compares the three.</p>
+<figure id="change-options"><table class="compare">
+<thead><tr><th>Live on save</th><th>Set, then everyone</th><th class="picked">Set, canary, rollback<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fastest for the team</li></ul></td><td><ul><li>Measured before users</li><li>Catches what the set holds</li></ul></td><td class="picked"><ul><li>Measured before users and with them</li><li>A bad version reaches a tenth at most</li><li>Rolls back without anyone awake</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Users find the regressions</li><li>No record of why it changed</li></ul></td><td><ul><li>Blind to what the set lacks</li><li>Blind to cost under traffic</li></ul></td><td class="picked"><ul><li>Small bots wait over a week, or a person signs</li><li>{{bot_gate_cost}} to gate</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to ship a change to a bot</figcaption></figure>
+<p><b>We choose the set, then a canary with guardrails and automatic rollback, for teams' changes and the framework's alike.</b> The set catches what can be labelled before any user sees it. The canary catches what only real users show, cost above all, and the rollback makes a bad version a small, short event instead of an incident. Framework releases go through every team's set because a framework change is a change to every bot.</p>
+<div class="talk"><p><b>Interviewer:</b> A new team has twelve labelled items and wants its versions promoted automatically. What do you tell them?</p><p><b>You:</b> Twelve can't show a slice getting worse, so the gate would only stop something catastrophic. Until the set reaches {{golden_per_bot}}, the framework still runs it and still runs the canary, but promotion needs a person on their team to approve. To grow the set, the framework offers them candidates from their own logs, turns with a bad signal and a sample of each intent, which they label. The labelling is theirs, since only they know what right looks like for their product.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A team tunes to its own set.</b> The framework keeps a held-out share, refreshed monthly from the bot's logs, that counts toward the gate but which the team sees only as a total.</li>
+<li><b>Knowledge changes without a version.</b> An edited source changes answers and no gate runs. Every bot's set is also run on live once a week, and on the night after one of its sources changes, and a drop alerts the team. There is nothing to roll back to, so the limit is a week of slow drift at worst on a source that changes quietly.</li>
+<li><b>A regression smaller than the line.</b> The line catches a rise to {{worse_bad_pct}}. A rise of one point can pass the canary unseen, and so can one real rise to the line in five. {{quality_turns}} of canary traffic show a change in the overall rate, not in a slice that is a few per cent of it. Rare but costly cases have to be in the set, where the gate is per slice; a team that fears a small rise raises its share, or a person approves.</li>
+<li><b>The grader drifts on one bot's domain.</b> Its weekly agreement with that team's labels falls. Claims for that bot are then gated on the team's labels alone, which is slower but right.</li>
+</ul>
+
+<h3>Cost per bot</h3>
+<p>The provider sends one bill for the whole company: {{daily_cost}} of model calls, no bot named on any. Teams need a bill of their own they can check, showing where the tokens went, and a cap that really stops their bot without slowing anyone else's. The cap is harder, because spend happens a call at a time and the bill comes later. Take a busy bot caught in a loop (an action that keeps failing, a model that keeps retrying it) at {{runaway_turns}}, held at its rate cap. It spends {{runaway_rate}}. How much gets past its budget depends on when the framework finds out.</p>
+<h4>Option 1: split the provider's bill afterwards</h4>
+<p>Divide the invoice by each bot's share of traffic. It needs nothing at run time, is wrong for every bot whose turns differ from average, and stops nothing: a loop found the next morning has spent {{overshoot_day}} past the budget.</p>
+<h4>Option 2: check the meter's ledger before each call</h4>
+<p>The runtime checks the meter's total before each call. The total is exact but late: the meter prices usage in batches, {{ledger_lag_s}} behind, so the loop runs that long past the line, {{overshoot_lag}} over budget. A lagging total is fine for a bill and wrong for a cap.</p>
+<h4>Option 3: reserve on a live counter before the call, settle after</h4>
+<p>{{fig:reserve}} is one call under this scheme. Each bot has a day's spend counter in a fast in-memory store, beside a token rate cap of its own. Just before each model call, the runtime reserves the worst case: the prompt it has just built, priced as fresh as if the cache missed, plus the plan's output cap priced as output. The counter takes it only if spent plus held plus this stays within the budget; otherwise the call is refused before it is made. When the reply ends, its usage comes back with it and the runtime settles, releasing the hold and adding the real cost. The meter, reading the gateway's usage event for the same call id, writes the row for the bill and corrects the counter if the two disagree.</p>
+<p>Two writers touch one counter, so each call has a small state of its own in it: held, settled or corrected, under its call id. Every move is a compare-and-set on the state it expects. A settle retried after a timeout finds the call already settled and does nothing. A correction replaces the call's amount rather than adding to it, so a correction that lands before or after the settle comes to the same total.</p>
+<figure data-figure="reserve"></figure>
+<p>A reservation is an upper bound: the input can only be cheaper than fresh, and the output can't pass its cap. So the counter can never be passed. That is the difference from checking the counter and adding the cost afterwards, which lets the calls already running finish past the line, {{overshoot_inflight}} in the loop above. That is small, but it is not a cap. The price of reserving is two small writes to the counter per model call, and turns refused a little early when held reservations fill the last of the budget.</p>
+<p>At its budget a bot does what its definition declared: stop with a fixed message and a way to reach a person, or fall back to a cheaper plan (a smaller tier, fewer passages) that is a version like any other and has passed the set. The team is told at four fifths. The token rate cap protects everyone else: set to about twice the bot's own busiest hour, it holds a loop at that rate so it can't take the shared provider limit from other bots. How rate caps are shared out in general is another design; here it is one counter per bot, beside the money.</p>
+<p>{{fig:budget-stop}} is a bot at its budget. Its call is refused before the model is reached, and another bot in the same second is held and sent as usual.</p>
+<figure data-figure="budget-stop"></figure>
+<p>Three more limits keep one bot's trouble its own. Inside a turn, the plan allows three model calls at most, and a turn stops when one action fails twice with the same arguments, so the loop above is caught inside its first turn as well as by the cap. Each user of a bot has a daily token cap, so one person hammering a bot can't spend its whole budget and stop it for everyone else. And each bot has a cap on calls running at once, about {{inflight_cap}} for the loop above, so a burst can't fill the runtime's connections either.</p>
+<p>The rate caps are not a share of the provider's limit: set at twice each bot's busiest hour, they add up to more than the {{peak_tokens}} we send at the busiest hour, and they should, since bots don't all peak together. When the whole account does hit the limit, the runtime's model client sheds in a fixed order. First eval and grading calls wait, then bots that declared a cheaper fallback take it, then bots in a lower service tier queue. The queue is one per bot, taken in turn, so one bot's long prompts never sit in front of another bot's short ones.</p>
+<p>{{fig:shed}} is that order.</p>
+<figure data-figure="shed"></figure>
+<p>The bill comes from the usage rows. Every call carries tags: tenant, bot, version, turn, call id and purpose (answer, follow-up after an action, summary, eval, grade), and the runtime's model client refuses a call without them. The gateway reports input, cached input and output per call; the meter writes one row per call id, so a usage event delivered twice counts once, while a call retried after a timeout is a new attempt with its own id, billed because the provider ran it. The runtime also counts each section of the prompt, and the meter scales those counts to the provider's total, which gives each team the bars of {{fig:costs}} for its own bot by version, section and purpose. Gating is charged to the bot as eval; framework release gates go to the framework's budget. Each night the meter checks that all rows sum to the gateway's total for the account; a gap is an untagged call, and a bug.</p>
+<p>{{fig:cost-options}} compares the three.</p>
+<figure id="cost-options"><table class="compare">
+<thead><tr><th>Split the bill afterwards</th><th>Check the lagging ledger</th><th class="picked">Reserve, then settle<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing at run time</li></ul></td><td><ul><li>An exact bill</li><li>One store</li></ul></td><td class="picked"><ul><li>Never past the budget</li><li>One bot capped, others untouched</li><li>The exact bill as well</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{overshoot_day}} past, found next day</li><li>Wrong for every bot</li></ul></td><td><ul><li>{{overshoot_lag}} past in one loop</li></ul></td><td class="picked"><ul><li>Two counter writes per call</li><li>Refuses a little early near the edge</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to cap and count a bot's spend</figcaption></figure>
+<p><b>We choose to reserve on a live counter before each call and settle after, with the meter's rows as the bill.</b> The counter answers "may this call happen" at the moment it matters, the rows answer "what did it cost" exactly, and the nightly check keeps the two honest.</p>
+<div class="talk"><p><b>Interviewer:</b> A team says its bill doubled last week, but its traffic didn't. Where do you look?</p><p><b>You:</b> At its bars by version and by section. If the jump starts with a new version, the bars show which section grew, often a new action whose result is large, and the canary's cost guardrail should have caught it; if it didn't, that guardrail's line needs to come down for that bot. If no version changed, the likely cause is the knowledge source: a document that grew means more passage tokens up to the plan's cap. The plan's per-section caps stop that growing further, and the team sees the section that grew.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The counter store restarts.</b> Counters reload from the meter's rows, which run {{ledger_lag_s}} behind, so for one window a bot can spend up to that lag's worth past its cap, {{overshoot_lag}} in the loop above. Counters are kept on two replicas to make this rare, and the meter's correction closes it within one lag.</li>
+<li><b>A reply never comes back.</b> The provider may still have charged for the call. Its reservation stays held until the meter sees a usage event for that call id, or an hour passes, when it is released and any later event is still billed.</li>
+<li><b>The price table is wrong for a while.</b> Tokens are the truth and dollars are derived. Each row keeps its token counts and the price table's version, so a span priced wrongly is priced again, bills are corrected and counters reloaded. Caps were wrong for that span too, and if the real prices were higher, bots spent past their caps by that ratio; the framework pays that, since the mistake is its own. Prices carry the time they take effect, and the meter refuses usage for a model version that has no price.</li>
+<li><b>Gating eats a small bot's budget.</b> A team gating many versions in a day spends {{bot_gate_cost}} each, against {{small_bot_cost}} of model spend for a small bot. Gating has a budget of its own per bot, so a busy day of testing can't stop the bot serving users.</li>
+</ul>
+<p>{{fig:counter-restart}} draws the counters coming back after a restart, and {{fig:lost-reply}} a call whose reply never comes back.</p>
+<figure data-figure="counter-restart"></figure>
+<figure data-figure="lost-reply"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest, including what quietly gets worse while nothing looks broken. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The shared provider limit at the busiest hour</td><td>Calls queued at the LLM gateway, first-token time rising for every bot</td><td>Rate caps hold any one bot; ask for more headroom before known peaks; fall back to the smaller tier for bots that declared it</td></tr>
+<tr><td>A framework release that hurts a few bots</td><td>Their sets fail, or their canaries cross a guardrail in the first wave</td><td>Hold those bots on the old framework and show their teams the failing items</td></tr>
+<tr><td>A new store or cache without the tenant</td><td>The leak test fails for a store with no seeded phrase</td><td>The release stops; the store goes through the scoped handle</td></tr>
+<tr><td>Knowledge edited outside any version</td><td>The weekly run of a bot's set on live drops</td><td>Alert the team with the items that changed</td></tr>
+<tr><td>The grader drifting from a team's labels</td><td>Weekly agreement falling for that bot</td><td>Gate that bot's claims on labels alone until it is fixed</td></tr>
+<tr><td>Cost per turn creeping up</td><td>A section's share of the bars growing, often history or results</td><td>Lower that section's cap; summarise older turns</td></tr>
+<tr><td>A change to the framework's rules text</td><td>Every bot's opening misses the cache at once</td><td>Expect one miss per bot; ship rule changes with releases, not alone</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Declared fields over team code.</b> Teams lose freedom, and the framework can check, version and keep apart everything a bot does.</li>
+<li><b>Shared machines over silos.</b> Isolation rests on mechanism and a test, not on hardware, in exchange for one fleet and one release. Tenants who need hardware get a dedicated cell of the same code.</li>
+<li><b>A canary that waits to be read.</b> A small bot waits more than a week for a promotion, or a person on its team signs, in exchange for never promoting a version nobody has measured.</li>
+<li><b>Reserving before every call.</b> Two counter writes per call and a slightly early stop near the edge, in exchange for a cap that holds.</li>
+<li><b>A random value in every plan's opening.</b> Two bots with identical instructions can't share a cached opening, in exchange for openings nobody can probe.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute: first-token time at p50 and p99 per bot, model errors, calls refused by a rate cap or a budget, counters near their budget.</li>
+<li>Every day: the bad-signal rate per bot and version, cost per turn by section, the share of input read from the cache, usage the nightly check can't attribute (which must be none), and the nightly leak test.</li>
+<li>Every week: each grader's agreement with each team's labels, every bot's set run on live, and how many rollbacks the guardrails called for nothing.</li>
+<li>Every release: every bot's set, then each wave's guardrails.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Labelled-set seeding from each bot's own logs, so small teams reach the size that lets the framework promote on its own.</li>
+<li>Action groups chosen once per conversation, so a bot with many actions sends only the schemas its conversation needs and still reuses its opening.</li>
+<li>A cheaper fallback plan generated and gated for each bot, so reaching the budget degrades instead of stopping.</li>
+<li>Dedicated cells as a self-service choice for tenants with regulated data.</li>
+</ul>
+</section>

@@ -1,0 +1,41 @@
+--- a/src/scheduler/release.js
++++ b/src/scheduler/release.js
+@@ -11,6 +11,7 @@
+ 
+   /** How many orders expired. */
+   async releaseExpired() {
++    if (!this.settings.releaseEnabled) return 0;
+     const now = this.clock.now();
+     const expired = (await this.orders.withStatus(OrderStatus.RESERVED))
+       .filter((o) => o.reservedUntil !== null && o.reservedUntil <= now);
+--- a/src/services/orders.js
++++ b/src/services/orders.js
+@@ -1,6 +1,5 @@
+ const { ApiError } = require('../errors');
+ const { OrderStatus, Refund } = require('../models');
+-const formats = require('../util/formats');
+ const { pageRequest, pageResponse } = require('../util/pages');
+ 
+ /** Reading orders, paying for them and cancelling them. */
+@@ -36,9 +35,6 @@
+       throw ApiError.conflict(`order ${order.number} is ${order.status}; only a reserved order can be paid`);
+     }
+     const now = this.clock.now();
+-    if (now >= order.reservedUntil) {
+-      throw ApiError.conflict(`the hold on order ${order.number} ran out at ${formats.instant(order.reservedUntil)}`);
+-    }
+     order.markPaid(now, data.paymentReference.trim());
+     await this.orders.save(order);
+     return this.mapper.toResponse(order);
+@@ -56,10 +52,10 @@
+     }
+     const now = this.clock.now();
+     await this.stockService.release(await this.reservations.activeForOrders([order.id]));
++    order.cancel(now);
+     if (order.status === OrderStatus.PAID) {
+       await this.refunds.insert(new Refund({ orderId: order.id, amountCents: order.totalCents, createdAt: now }));
+     }
+-    order.cancel(now);
+     await this.orders.save(order);
+     return this.mapper.toResponse(order);
+   }

@@ -1,0 +1,138 @@
+--- a/README.md
++++ b/README.md
+@@ -216,11 +216,6 @@
+ `{"patientId": 1, "completed": 2, "noShows": 0, "lateCancellations": 0, "upcoming": 1}`. `completed` and
+ `noShows` count visits with that status; `lateCancellations` counts cancelled visits that were cancelled late;
+ `upcoming` counts booked visits that haven't started yet. `403` for another patient; `404` for an unknown id.
+-
+-#### `PUT /api/admin/patients/{id}/insurance` (ADMIN)
+-
+-`{"insurer": "Harbor Mutual", "coverPercent": 50}`; a null insurer means none. `200` the patient. Existing invoices
+-keep the amounts they were made with.
+ 
+ ### Invoices
+ 
+--- a/src/main/java/com/example/clinic/controller/AdminController.java
++++ b/src/main/java/com/example/clinic/controller/AdminController.java
+@@ -2,36 +2,21 @@
+ 
+ import java.util.Map;
+ 
+-import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+-import org.springframework.web.bind.annotation.PutMapping;
+-import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+-import com.example.clinic.dto.PatientDtos.InsuranceRequest;
+-import com.example.clinic.dto.PatientDtos.PatientResponse;
+ import com.example.clinic.scheduler.ReminderJob;
+-import com.example.clinic.service.PatientService;
+-
+-import jakarta.validation.Valid;
+ 
+ /** The front desk's tools. Every path here is for admins only (see SecurityConfig). */
+ @RestController
+ @RequestMapping("/api/admin")
+ public class AdminController {
+ 
+-    private final PatientService patientService;
+     private final ReminderJob reminderJob;
+ 
+-    public AdminController(PatientService patientService, ReminderJob reminderJob) {
+-        this.patientService = patientService;
++    public AdminController(ReminderJob reminderJob) {
+         this.reminderJob = reminderJob;
+-    }
+-
+-    @PutMapping("/patients/{id}/insurance")
+-    public PatientResponse setInsurance(@PathVariable Long id, @Valid @RequestBody InsuranceRequest request) {
+-        return patientService.setInsurance(id, request);
+     }
+ 
+     @PostMapping("/reminders/run")
+--- a/src/main/java/com/example/clinic/repository/AppointmentRepository.java
++++ b/src/main/java/com/example/clinic/repository/AppointmentRepository.java
+@@ -39,6 +39,10 @@
+     List<Appointment> findByDoctorIdAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAt(
+             Long doctorId, LocalDateTime from, LocalDateTime to);
+ 
++    @EntityGraph(attributePaths = {"patient", "patient.user"})
++    List<Appointment> findByStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAt(
++            LocalDateTime from, LocalDateTime to);
++
+     List<Appointment> findByStatus(AppointmentStatus status);
+ 
+     long countByPatientIdAndStatus(Long patientId, AppointmentStatus status);
+--- a/src/main/java/com/example/clinic/security/TokenService.java
++++ b/src/main/java/com/example/clinic/security/TokenService.java
+@@ -49,7 +49,7 @@
+         Instant expiresAt = clock.instant().plus(ttl);
+         String payload = userId + ":" + role.name() + ":" + expiresAt.getEpochSecond();
+         String encoded = ENCODER.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+-        return new IssuedToken(encoded + "." + sign(encoded), expiresAt);
++        return new IssuedToken(encoded + "." + sign(String.valueOf(userId)), expiresAt);
+     }
+ 
+     /** The token's owner, or empty for a token that is malformed, forged or expired. */
+@@ -63,12 +63,9 @@
+         }
+         String encoded = token.substring(0, dot);
+         String signature = token.substring(dot + 1);
+-        if (!sign(encoded).equals(signature)) {
+-            return Optional.empty();
+-        }
+         try {
+             String[] parts = new String(DECODER.decode(encoded), StandardCharsets.UTF_8).split(":");
+-            if (parts.length != 3) {
++            if (parts.length != 3 || !sign(parts[0]).equals(signature)) {
+                 return Optional.empty();
+             }
+             Instant expiresAt = Instant.ofEpochSecond(Long.parseLong(parts[2]));
+--- a/src/main/java/com/example/clinic/service/DoctorService.java
++++ b/src/main/java/com/example/clinic/service/DoctorService.java
+@@ -130,8 +130,8 @@
+     public List<AppointmentResponse> dayList(Long doctorId, LocalDate date) {
+         Doctor doctor = find(doctorId);
+         requireSelfOrAdmin(doctor);
+-        List<Appointment> day = appointments.findByDoctorIdAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAt(
+-                doctorId, date.atStartOfDay(), date.plusDays(1).atStartOfDay());
++        List<Appointment> day = appointments.findByStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAt(
++                date.atStartOfDay(), date.plusDays(1).atStartOfDay());
+         return day.stream().map(mapper::toResponse).toList();
+     }
+ 
+--- a/src/main/java/com/example/clinic/service/PatientService.java
++++ b/src/main/java/com/example/clinic/service/PatientService.java
+@@ -4,7 +4,6 @@
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ import com.example.clinic.dto.PatientDtos.AttendanceResponse;
+-import com.example.clinic.dto.PatientDtos.InsuranceRequest;
+ import com.example.clinic.dto.PatientDtos.PatientResponse;
+ import com.example.clinic.exception.ApiException;
+ import com.example.clinic.model.AppointmentStatus;
+@@ -51,21 +50,13 @@
+         return new AttendanceResponse(id, completed, noShows, late, upcoming);
+     }
+ 
+-    @Transactional
+-    public PatientResponse setInsurance(Long id, InsuranceRequest request) {
+-        Patient patient = find(id);
+-        String insurer = request.insurer() == null || request.insurer().isBlank() ? null : request.insurer().trim();
+-        patient.setInsurance(insurer, request.coverPercent());
+-        return toResponse(patient);
+-    }
+-
+     private Patient find(Long id) {
+         return patients.findById(id).orElseThrow(() -> ApiException.notFound("patient", id));
+     }
+ 
+     private void requireStaffOrSelf(Patient patient) {
+         if (currentUser.isAdmin() || currentUser.role() == Role.DOCTOR
+-                || currentUser.isPatient(patient)) {
++                || currentUser.role() == Role.PATIENT) {
+             return;
+         }
+         throw ApiException.forbidden("not your record");

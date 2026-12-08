@@ -1,0 +1,447 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  cart_key: "cart:u-1182"
+  session_key: "session:s-907"
+  places: 200
+  quorum_versions: [6, 7]
+  vv: ["kv-a:1", "kv-a:2 (saw kv-a:1)", "kv-c:1 (saw kv-a:1)", "kv-a:3 (saw kv-a:2, kv-c:1)"]
+  hint_until: "17:40"
+  read_at: "17:41"
+  tops: ["7c2e", "b91f"]
+  leaves_a: ["4a10", "91bc", "c3d7", "08ee"]
+  leaves_c: ["4a10", "91bc", "5f62", "08ee"]
+
+figures:
+- id: sizes
+  form: chart
+  title: What sets the number of nodes in one data centre
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Nodes to hold one copy of every key, value: '{{dc_nodes_disk}}', tone: accent}
+      - {label: Nodes to serve the copy reads and writes, value: '{{dc_nodes_ops}}'}
+      - {label: Nodes with a spare, value: '{{dc_nodes}}', tone: good}
+
+- id: schema
+  form: network
+  title: What each node keeps
+  caption: 'Stored values, the list of nodes, writes held for a down copy, versions, deletes and the rules for each kind, with rows'
+  reveal:
+  - {id: entries, role: answer, label: what a node stores for each key}
+  - {id: members, role: answer, label: the list every client routes by}
+  - {id: hints, role: answer, label: writes kept for a copy that is down}
+  - {id: versions, role: answer, label: what tells two versions apart}
+  - {id: rules, role: answer, label: rules for each kind of data}
+  - {id: deletes, role: answer, label: what a delete leaves}
+  network:
+    style: tables
+    nodes:
+    - id: entries
+      label: entries
+      note: 'One row per key and version, kept on disk on each of the key''s copies.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: key, sub: text, badge: pk, note: 'The kind of data, then its id'}
+        - {text: value, sub: bytes, note: 'What the calling service stored, a few kilobytes at most'}
+        - {text: versions, sub: text, note: 'This version''s own mark, and the marks its writer had seen', reveal: versions}
+        - {text: deleted, sub: bool, note: 'Yes for a delete. The row stays as a marker until it is safe to drop.', reveal: deletes}
+        - {text: expires_at, sub: time, note: 'For sessions. After this the row reads as missing.'}
+      - title: example rows
+        columns: [key, value, expires_at]
+        lines:
+        - cells: ['{{given.cart_key}}', 'charger, cable, case', none]
+        - cells: ['{{given.session_key}}', signed in, '{{given.hint_until}}']
+    - id: members
+      label: ring_members
+      note: 'Changed only by an operator adding or removing a node. A node that stops answering stays on it.'
+      reveal: members
+      compartments:
+      - title: columns
+        lines:
+        - {text: node, sub: text, badge: pk, note: The node's name}
+        - {text: data_centre, sub: text, note: 'A key takes one copy from each data centre'}
+        - {text: places, sub: int, note: How many places it takes on the ring}
+        - {text: state, sub: text, note: 'up, joining or leaving'}
+      - title: example rows
+        columns: [node, data_centre, places, state]
+        lines:
+        - cells: [kv-a, East, '{{given.places}}', up]
+        - cells: [kv-b, West, '{{given.places}}', up]
+        - cells: [kv-c, Central, '{{given.places}}', up]
+    - id: hints
+      label: hints
+      note: 'Kept by a stand-in, apart from its own data, and never read by callers.'
+      reveal: hints
+      compartments:
+      - title: columns
+        lines:
+        - {text: for_node, sub: text, badge: pk, note: The copy this write belongs to}
+        - {text: key, sub: text, badge: pk, note: The key written}
+        - {text: versions, sub: text, note: The version the coordinator gave it}
+        - {text: value, sub: bytes, note: The value itself}
+        - {text: until, sub: time, note: 'After this, the hint is dropped and repair catches the copy up'}
+      - title: example rows
+        columns: [for_node, key, versions, until]
+        lines:
+        - cells: [kv-b, '{{given.cart_key}}', '{{given.vv[1]}}', '{{given.hint_until}}']
+    - id: rules
+      label: namespaces
+      note: One row for each kind of data. The owning service sets it and the store applies it.
+      reveal: rules
+      compartments:
+      - title: columns
+        lines:
+        - {text: name, sub: text, badge: pk, note: The prefix of every key of this kind}
+        - {text: on_conflict, sub: text, note: 'merge returns every version to the caller; latest keeps one'}
+        - {text: when_cut_off, sub: text, note: 'accept keeps writing with the copies it can reach; refuse fails'}
+      - title: example rows
+        columns: [name, on_conflict, when_cut_off]
+        lines:
+        - cells: [cart, merge, accept]
+        - cells: [session, latest, accept]
+        - cells: [settings, latest, refuse]
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one save from a service to the node that keeps it}
+  - {id: data, role: answer, label: what a node keeps for each key}
+  - {id: spread, role: answer, label: the list that picks a key's nodes}
+  - {id: copies, role: answer, label: copies in the other data centres}
+  - {id: outage, role: answer, label: somewhere to keep writes for a down copy}
+  - {id: versions, role: answer, label: what tells two versions apart}
+  - {id: disk, role: answer, label: how a write reaches the disk}
+  - {id: deletes, role: answer, label: what a delete leaves}
+  - {id: repair, role: answer, label: a check that copies agree}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: Calling service, kind: client, note: saves carts and sessions, hover: 'Any service that saves small values by key, such as carts or sessions', layer: 0}
+    - {id: lib, label: Store client, kind: service, lane: write, note: finds the key's nodes, hover: 'A library inside each calling service. It hashes the key, finds its copies on the ring and sends the request to one of them.', layer: 1}
+    - {id: members, label: Membership list, kind: service, lane: read, note: which nodes there are, hover: 'The nodes, their data centres and their places on the ring. Changed only by operators.', reveal: spread, layer: 2}
+    - {id: repair, label: Repair scheduler, kind: worker, lane: write, note: has copies compare, hover: 'Has each pair of copies compare their hashes, range by range, so every range is checked within a week', reveal: repair, layer: 1}
+    - id: coord
+      label: Coordinator
+      kind: database
+      note: keeps the key
+      hover: 'The copy of the key in the caller''s data centre. It versions the write, stores its own copy and sends the others.'
+      layer: 2
+      compartments:
+      - title: each key
+        lines:
+        - {text: 'key → value, and an expiry for sessions', reveal: data}
+        - {text: 'this version''s mark, and the marks it saw', reveal: versions}
+        - {text: 'a delete''s marker', reveal: deletes}
+      - title: on disk
+        lines:
+        - {text: 'a log, memory and sorted files with filters', reveal: disk}
+        - {text: 'hashes of each range', reveal: repair}
+    - {id: standin, label: Stand-in node, kind: database, note: writes for a down copy, hover: 'Another node that keeps a write for a copy that is down, and hands it back when the copy returns', reveal: outage, layer: 3}
+    - {id: remote, label: Other copies, kind: database, note: the other two copies, hover: 'The key''s copies in the other two data centres. Every node is the coordinator for some keys and another copy for others.', reveal: copies, layer: 4}
+    edges:
+    - {from: app, to: lib, label: saves or fetches a key}
+    - {from: lib, to: members, label: keeps the list up to date, reveal: spread}
+    - {from: lib, to: coord, label: sends it to the key's node}
+    - {from: coord, to: remote, label: copies writes and asks too, reveal: copies}
+    - {from: coord, to: standin, label: holds writes if a copy is down, reveal: outage}
+    - {from: standin, to: remote, label: hands them back, reveal: outage}
+    - {from: repair, to: coord, label: has it compare, reveal: repair}
+    - {from: repair, to: remote, label: has it compare, reveal: repair}
+
+- id: put
+  form: sequence
+  title: Saving a cart
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: coord, of: diagram}
+    - {id: remote, of: diagram}
+    - {id: standin, of: diagram}
+    frames:
+    - {id: down, label: if a copy does not answer}
+    messages:
+    - {from: app, to: lib, label: 'put {{given.cart_key}}', detail: 'The cart service saves the new cart, with the version it read the old one at.'}
+    - {from: lib, label: find copies, detail: 'The library hashes the key and walks the ring it holds in memory to the first node in each data centre. No network call.'}
+    - {from: lib, to: coord, label: save it, detail: 'It sends the write to the copy in its own data centre, which coordinates it.'}
+    - {from: coord, label: version and log, detail: 'The coordinator adds one to its own counter in the version, appends the write to its log, waits for the log to reach disk, then adds it to its table in memory.'}
+    - {from: coord, to: remote, label: copy it, detail: 'It sends the versioned write to the copies in the other two data centres at once.'}
+    - {from: remote, to: coord, label: on disk, reply: true, detail: 'The nearer copy logs it and answers. With the coordinator''s own, that makes two copies on disk.'}
+    - {from: coord, to: lib, label: saved, reply: true, detail: 'Two copies are enough, so the coordinator confirms without waiting for the third.'}
+    - {from: lib, to: app, label: saved, reply: true, detail: 'The cart service tells the shopper the cart is saved.'}
+    - {from: coord, to: standin, label: hold it for kv-b, frame: down, detail: 'If a copy has not answered within a short timeout, the coordinator gives its write to a stand-in, with a note of which node it belongs to.'}
+    - {from: standin, to: remote, label: hand back, async: true, frame: down, detail: 'When the copy answers again, the stand-in sends it the writes it missed and drops them.'}
+
+- id: get
+  form: sequence
+  title: Reading a cart
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: coord, of: diagram}
+    - {id: remote, of: diagram}
+    frames:
+    - {id: stale, label: if one copy is behind}
+    messages:
+    - {from: app, to: lib, label: 'get {{given.cart_key}}', detail: 'The cart service asks for the cart.'}
+    - {from: lib, to: coord, label: fetch it, detail: 'The library sends it to the copy in its own data centre, found on the ring as for a write.'}
+    - {from: coord, label: read own copy, detail: 'The coordinator looks in its table in memory, then in the sorted files that may hold the key.'}
+    - {from: coord, to: remote, label: 'what do you hold?', detail: 'It asks the nearest other copy too, and the third only if that one is slow.'}
+    - {from: remote, to: coord, label: value and version, reply: true, detail: 'The other copy answers with every version it holds.'}
+    - {from: coord, label: compare versions, detail: 'A version that had seen another one''s mark replaces it. Two versions where neither had seen the other are both kept.'}
+    - {from: coord, to: lib, label: 'values, context', reply: true, detail: 'The coordinator returns what is left, with a context naming every version it saw.'}
+    - {from: lib, to: app, label: 'cart, context', reply: true, detail: 'The service gets the cart and keeps the context for its next write.'}
+    - {from: coord, to: remote, label: newer version, async: true, frame: stale, detail: 'If one copy was behind, the coordinator sends it the newer version after answering.'}
+
+- id: delete
+  form: sequence
+  title: Deleting a cart, and a session that runs out
+  reveal:
+  - {id: delete, role: answer, label: the cart service deletes the cart}
+  - {id: after, role: answer, label: the next read of the cart}
+  - {id: expiry, role: answer, label: a session read after its expiry}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: coord, of: diagram}
+    - {id: remote, of: diagram}
+    messages:
+    - {from: app, to: lib, label: 'delete {{given.cart_key}}', detail: 'After checkout, the cart service deletes the cart, with the context it read it at.'}
+    - {from: lib, to: coord, label: delete it, detail: 'It goes to the copy in the caller''s data centre, like any save.'}
+    - {from: coord, label: write a marker, detail: 'A delete is a write: a row with deleted set and a mark of its own, logged to disk before anything is confirmed. The older values stay in older files under it.'}
+    - {from: coord, to: remote, label: copy the marker, detail: 'The marker goes to the other copies, as a save would.'}
+    - {from: remote, to: coord, label: on disk, reply: true, detail: 'The nearer copy logs it. Two copies now hold the marker.'}
+    - {from: coord, to: lib, label: deleted, reply: true, detail: Two copies are enough to confirm.}
+    - {from: lib, to: app, label: deleted, reply: true, detail: The cart is gone for the shopper.}
+    - {from: app, to: lib, label: 'get {{given.cart_key}}', reveal: after, detail: 'A moment later, a page asks for the cart.'}
+    - {from: lib, to: coord, label: fetch it, reveal: after, detail: The library sends it to the same coordinator.}
+    - {from: coord, to: remote, label: 'what do you hold?', reveal: after, detail: 'It asks a second copy, as for any read.'}
+    - {from: remote, to: coord, label: the marker, reply: true, reveal: after, detail: 'The other copy holds the marker too.'}
+    - {from: coord, to: lib, label: nothing, reply: true, reveal: after, detail: 'The marker had seen every value it replaced, so the read answers that the key is missing.'}
+    - {from: lib, to: app, label: not found, reply: true, reveal: after, detail: 'The shopper sees an empty cart. The marker stays on disk until it is safe to drop.'}
+    - {from: app, to: lib, label: 'get {{given.session_key}}', reveal: expiry, detail: 'At {{given.read_at}}, a page asks for a session that expired at {{given.hint_until}}.'}
+    - {from: lib, to: coord, label: fetch it, reveal: expiry, detail: The library sends it to the session's coordinator.}
+    - {from: coord, label: 'past {{given.hint_until}}', reveal: expiry, detail: 'The row is still on disk, but its expiry has passed, so it reads as missing.'}
+    - {from: coord, to: lib, label: nothing, reply: true, reveal: expiry, detail: 'No delete was needed: an expired row answers like a deleted one.'}
+    - {from: lib, to: app, label: not found, reply: true, reveal: expiry, detail: The shopper is asked to sign in again.}
+
+- id: cutoff
+  form: sequence
+  title: Saving a cart while Central is cut off
+  reveal:
+  - {id: during, role: answer, label: a save in Central during the cut}
+  - {id: healed, role: answer, label: when the cut heals}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: coord, of: diagram}
+    - {id: standin, of: diagram}
+    - {id: remote, of: diagram}
+    messages:
+    - {from: app, to: lib, label: 'put {{given.cart_key}}', detail: 'The phone''s change, adding a case, reaches the cart service in Central.'}
+    - {from: lib, to: coord, label: save it, detail: 'It goes to the Central copy, which coordinates it.'}
+    - {from: coord, label: log it, detail: 'It gets the mark {{given.vv[2]}} and is logged to disk.'}
+    - {from: coord, to: remote, label: copy it, lost: true, detail: 'The East and West copies are across the cut, so nothing comes back.'}
+    - {from: coord, to: standin, label: hold it for them, detail: 'Carts keep writing when cut off, so the coordinator gives the missing copies'' write to another Central node. The write is on two disks.'}
+    - {from: coord, to: lib, label: saved, reply: true, detail: 'Two disks hold it, so the save is confirmed.'}
+    - {from: lib, to: app, label: saved, reply: true, detail: 'The shopper sees the case in the cart. A reader in Central reads this same copy, so it finds it too.'}
+    - {from: standin, to: remote, label: hand back, async: true, reveal: healed, detail: 'Once the link is back, the stand-in sends the held write to East and West and drops it.'}
+    - {from: remote, label: keep both, reveal: healed, detail: 'East already holds the laptop''s change, {{given.vv[1]}}. Neither had seen the other, so both are kept, and the next read hands both to the cart service to merge.'}
+
+- id: quorum
+  form: row
+  title: Which copies does a read reach after a write?
+  reveal:
+  - {id: write, role: setup, label: a write two copies confirmed}
+  - {id: one, role: answer, label: a read that asks one copy}
+  - {id: two, role: answer, label: a read that asks two copies}
+  row:
+    strips:
+    - label: 'Copies of {{given.cart_key}} after a write confirmed by {{read_asks}}'
+      cells:
+      - {text: 'v{{given.quorum_versions[1]}}', sub: 'kv-a, East', tone: good}
+      - {text: 'v{{given.quorum_versions[1]}}', sub: 'kv-b, West', tone: good}
+      - {text: 'v{{given.quorum_versions[0]}}', sub: 'kv-c, Central, behind', tone: muted}
+    - label: Asking one copy
+      reveal: one
+      cells:
+      - {text: kv-a, sub: 'v{{given.quorum_versions[1]}}', tone: good}
+      - {text: kv-b, sub: 'v{{given.quorum_versions[1]}}', tone: good}
+      - {text: kv-c, sub: 'v{{given.quorum_versions[0]}}, the old cart', tone: bad}
+    - label: Asking two copies
+      reveal: two
+      cells:
+      - {text: kv-a and kv-b, sub: 'v{{given.quorum_versions[1]}}', tone: good}
+      - {text: kv-a and kv-c, sub: 'v{{given.quorum_versions[1]}} wins', tone: good}
+      - {text: kv-b and kv-c, sub: 'v{{given.quorum_versions[1]}} wins', tone: good}
+      then: Any two of three copies include one that confirmed the write
+
+- id: conflict
+  form: row
+  title: One cart changed on both sides of a cut
+  reveal:
+  - {id: case, role: example, label: Central is cut off and both sides change the cart}
+  - {id: latest, role: answer, label: keeping only the later change}
+  - {id: both, role: answer, label: keeping both versions}
+  - {id: merged, role: answer, label: the merge written back}
+  row:
+    strips:
+    - label: Before the cut, the cart holds
+      cells:
+      - {text: charger}
+    - label: During the cut
+      cells:
+      - {text: adds cable, sub: 'laptop, through East'}
+      - {text: adds case, sub: 'phone, through Central'}
+    - label: Keeping the change with the later clock time
+      reveal: latest
+      cells:
+      - {text: 'charger, case', sub: kept, tone: muted}
+      - {text: cable, sub: lost without a trace, tone: bad}
+    - label: What the copies hold once the cut heals
+      reveal: both
+      cells:
+      - {text: 'charger, cable', sub: '{{given.vv[1]}}', tone: accent}
+      - {text: 'charger, case', sub: '{{given.vv[2]}}', tone: accent}
+      then: 'Neither version had seen the other, so a read returns both'
+    - label: The cart service merges them and writes back
+      reveal: merged
+      cells:
+      - {text: 'charger, cable, case', sub: '{{given.vv[3]}}', tone: good}
+      then: 'The new version had seen both, so both old ones are dropped'
+
+- id: writepath
+  form: network
+  title: One write and one read inside a node
+  reveal:
+  - {id: writing, role: answer, label: the path of a write}
+  - {id: reading, role: answer, label: the path of a read}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: w-in, label: A write arrives, kind: state}
+    - {id: w-log, label: Append to the log}
+    - {id: w-mem, label: Add to the table in memory}
+    - {id: w-ok, label: Confirm, kind: end, tone: good}
+    - {id: w-full, label: 'Table past {{memtable_bytes}}?', kind: decision}
+    - {id: w-file, label: Write it out as a sorted file, kind: end}
+    - {id: r-in, label: A read arrives, kind: state, reveal: reading}
+    - {id: r-mem, label: Look in the table in memory, reveal: reading}
+    - {id: r-filter, label: 'Ask each file''s filter', reveal: reading}
+    - {id: r-files, label: Read the files that may hold it, reveal: reading}
+    - {id: r-ok, label: Return every version not replaced, kind: end, tone: good, reveal: reading}
+    edges:
+    - {from: w-in, to: w-log}
+    - {from: w-log, to: w-mem, label: once on disk}
+    - {from: w-mem, to: w-ok}
+    - {from: w-mem, to: w-full, label: in the background}
+    - {from: w-full, to: w-file, label: 'yes'}
+    - {from: r-in, to: r-mem}
+    - {from: r-mem, to: r-filter}
+    - {from: r-filter, to: r-files, label: maybe}
+    - {from: r-files, to: r-ok}
+
+- id: compaction
+  form: row
+  title: What merging files does to a deleted session
+  reveal:
+  - {id: files, role: setup, label: one key across three files}
+  - {id: merged, role: answer, label: after a merge}
+  - {id: early, role: answer, label: if the marker goes too soon}
+  row:
+    strips:
+    - label: '{{given.session_key}} on kv-b, newest file first'
+      cells:
+      - {text: deleted, sub: today}
+      - {text: signed in, sub: yesterday}
+      - {text: signed in, sub: last week}
+    - label: After the three files are merged
+      reveal: merged
+      cells:
+      - {text: deleted, sub: 'only the marker is left', tone: accent}
+      then: The older values under the marker are gone for good
+    - label: 'The marker is dropped, but kv-c missed the delete'
+      reveal: early
+      cells:
+      - {text: nothing, sub: kv-b, tone: muted}
+      - {text: signed in, sub: kv-c, tone: bad}
+      then: Repair sees a value on one copy and nothing on the other, and copies it back
+
+- id: merkle
+  form: tree
+  title: A tree of hashes over one range
+  caption: 'Each copy hashes its range from the keys up; the two copies agree everywhere except one quarter'
+  reveal:
+  - {id: tops, role: setup, label: the top hash each copy holds}
+  - {id: leaves, role: answer, label: the hashes below the top}
+  tree:
+    style: binary
+    nodes:
+    - {id: top, label: whole range, value: 'kv-a {{given.tops[0]}}, kv-c {{given.tops[1]}}', tone: bad}
+    - {id: h1, label: first half, parent: top, tone: muted, reveal: leaves}
+    - {id: h2, label: second half, parent: top, tone: bad, reveal: leaves}
+    - {id: q1, label: first quarter, parent: h1, value: '{{given.leaves_a[0]}} = {{given.leaves_c[0]}}', tone: muted, reveal: leaves}
+    - {id: q2, label: second, parent: h1, value: '{{given.leaves_a[1]}} = {{given.leaves_c[1]}}', tone: muted, reveal: leaves}
+    - {id: q3, label: third, parent: h2, value: '{{given.leaves_a[2]}} vs {{given.leaves_c[2]}}', tone: bad, reveal: leaves}
+    - {id: q4, label: fourth, parent: h2, value: '{{given.leaves_a[3]}} = {{given.leaves_c[3]}}', tone: muted, reveal: leaves}
+
+- id: repair
+  form: row
+  title: Two copies compare one range of keys
+  reveal:
+  - {id: sent, role: answer, label: what is sent}
+  row:
+    strips:
+    - label: Sent between them
+      cells:
+      - {text: keys and versions, sub: third quarter only, tone: accent}
+      - {text: values that differ, sub: then, tone: good}
+      then: Three quarters of the range cost one hash each and nothing more
+
+- id: question
+  form: network
+  title: The question
+  caption: Who uses it, the unknown, and what it holds
+  reveal:
+  - {id: ask, role: setup, label: 'who uses it, and what the system must do'}
+  - {id: change, role: setup, label: what goes wrong}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: services, kind: many, label: Calling services, note: sessions and carts, reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'where does each key live?', reveal: ask}
+    - {id: values, kind: many, label: Small values, note: found again by key, reveal: ask}
+    - {id: cut, kind: event, label: a link between data centres is cut, tone: bad, reveal: change}
+    - {id: back, kind: event, label: a machine returns, tone: good, reveal: change}
+    - {id: keys, kind: chip, label: '{{keys}}', note: stored, reveal: ask}
+    - {id: reads, kind: chip, label: '{{peak_reads}}', note: at the peak, reveal: ask}
+    - {id: writes, kind: chip, label: '{{peak_writes}}', note: at the peak, reveal: ask}
+    - {id: outage, kind: chip, label: '{{outage_h}}', note: a common outage, reveal: change}
+    edges:
+    - {from: services, to: unknown, label: put or get, reveal: ask}
+    - {from: unknown, to: values, reveal: ask}
+    - {from: cut, to: unknown, reveal: change}
+    - {from: back, to: unknown, reveal: change}

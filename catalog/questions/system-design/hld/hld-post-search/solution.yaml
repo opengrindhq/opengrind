@@ -1,0 +1,88 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: posts_per_day, label: New posts per day, value: 500000000, unit: posts/day}
+    - {id: retention_years, label: Years of posts that stay searchable, value: 3, unit: years}
+    - {id: postings_per_post, label: Words and hashtags indexed per post, value: 20, unit: terms}
+    - {id: bytes_per_posting, label: Bytes of one compressed posting, value: 4, unit: bytes}
+    - {id: doc_bytes, label: 'Bytes of author, time, counts and audience per post', value: 40, unit: bytes}
+    - {id: searches_per_day, label: Searches per day, value: 2000000000, unit: searches/day}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: burst_factor, label: Post rate in a large burst over average, value: 10}
+    - {id: stress_factor, label: Post rate in a rare extreme burst over average, value: 20}
+    - {id: stress_s, label: Length of that extreme burst, value: 600, unit: s}
+    - {id: hot_days, label: Days of posts kept in the memory tier, value: 7, unit: days}
+    - {id: hot_shard_mem, label: Bytes of index one memory shard may hold, value: 30000000000, unit: bytes}
+    - {id: shard_write_cap, label: Posts one memory shard indexes at most, value: 5000, unit: posts/s}
+    - {id: shard_read_cap, label: Queries one memory shard replica answers at most, value: 6000, unit: queries/s}
+    - {id: target_util, label: Share of any limit we plan to use, value: 60, unit: '%'}
+    - {id: spare_replicas, label: Spare copies of each memory shard, value: 1, unit: replicas}
+    - {id: cold_shard_bytes, label: Bytes of one older shard on disk, value: 300000000000, unit: bytes}
+    - {id: cold_share, label: Share of searches that need older posts, value: 20, unit: '%'}
+    - {id: cold_touched, label: Older shards one such search reads, value: 10, unit: shards}
+    - {id: cold_read_cap, label: Queries one older shard replica answers at most, value: 300, unit: queries/s}
+    - {id: cold_min_copies, label: Copies of every older shard however quiet, value: 2, unit: copies}
+    - {id: slow_shard_pct, label: Share of shard answers that miss the deadline, value: 1, unit: '%'}
+    - {id: top_k, label: Candidates each shard returns, value: 100, unit: candidates}
+    - {id: rerank_pool, label: Merged candidates reranked for the viewer, value: 300, unit: candidates}
+    - {id: rerank_cost_s, label: Core seconds to rerank one candidate, value: 0.00002, unit: core-s}
+    - {id: delete_pct, label: Share of posts deleted or made private, value: 2, unit: '%'}
+    - {id: deny_days, label: Days a change stays on the fast list, value: 7, unit: days}
+    - {id: id_bytes, label: Bytes of one post id, value: 16, unit: bytes}
+    - {id: check_candidates, label: Ranked posts checked for visibility per search, value: 60, unit: posts}
+    - {id: protected_share, label: Share of posts only followers may see, value: 10, unit: '%'}
+    - {id: page_size, label: Results on one page, value: 20, unit: results}
+    - {id: queue_event_bytes, label: Bytes of one post event on the log, value: 1000, unit: bytes}
+  formulas:
+    - {id: write_qps, label: New posts per second, formula: posts_per_day / DAY, unit: posts/s}
+    - {id: burst_qps, label: New posts per second in a large burst, formula: write_qps * burst_factor, unit: posts/s}
+    - {id: search_qps, label: Searches per second, formula: searches_per_day / DAY, unit: searches/s}
+    - {id: peak_search_qps, label: Searches per second at peak, formula: search_qps * peak_factor, unit: searches/s}
+    - {id: total_posts, label: Posts kept, formula: posts_per_day * 365 * retention_years, unit: posts}
+    - {id: bytes_per_post, label: Index bytes for one post, formula: postings_per_post * bytes_per_posting + doc_bytes, unit: bytes}
+    - {id: index_bytes, label: Size of the whole index, formula: total_posts * bytes_per_post, unit: bytes}
+    - {id: hot_index_bytes, label: Size of the memory tier, formula: posts_per_day * hot_days * bytes_per_post, unit: bytes}
+    - {id: hot_shards_mem, label: Memory shards the data alone needs, formula: ceil(hot_index_bytes / hot_shard_mem), unit: shards, aside: true}
+    - {id: hot_shards_write, label: Memory shards a burst needs at the planned load, formula: ceil(burst_qps / (shard_write_cap * target_util / 100)), unit: shards, aside: true}
+    - {id: hot_shards, label: Memory shards we run, formula: 'max(hot_shards_mem, hot_shards_write)', unit: shards}
+    - {id: hot_shard_bytes, label: Index bytes on one memory shard, formula: hot_index_bytes / hot_shards, unit: bytes}
+    - {id: hot_replicas, label: Copies of each memory shard, formula: ceil(peak_search_qps / (shard_read_cap * target_util / 100)) + spare_replicas, unit: copies}
+    - {id: hot_nodes, label: Machines in the memory tier, formula: hot_shards * hot_replicas, unit: machines}
+    - {id: cold_index_bytes, label: Size of the older tier, formula: index_bytes - hot_index_bytes, unit: bytes}
+    - {id: cold_shards, label: Older shards, formula: ceil(cold_index_bytes / cold_shard_bytes), unit: shards}
+    - {id: cold_shard_qps, label: Older shard reads per second at peak, formula: peak_search_qps * cold_share / 100 * cold_touched, unit: reads/s}
+    - {id: cold_nodes, label: Machines in the older tier, formula: 'ceil(cold_shard_qps / (cold_read_cap * target_util / 100)) + cold_shards * cold_min_copies', unit: machines}
+    - {id: slow_query_pct, label: Searches that meet at least one slow memory shard, formula: 100 * (1 - (1 - slow_shard_pct / 100) ** hot_shards), unit: '%'}
+    - {id: merged_candidates, label: Candidates the query service merges, formula: hot_shards * top_k, unit: candidates}
+    - {id: rerank_cores, label: Cores to rerank at peak, formula: ceil(peak_search_qps * rerank_pool * rerank_cost_s / (target_util / 100)), unit: cores}
+    - {id: stress_qps, label: New posts per second in the extreme burst, formula: write_qps * stress_factor, unit: posts/s}
+    - {id: write_capacity, label: Posts per second all memory shards can index, formula: hot_shards * shard_write_cap, unit: posts/s}
+    - {id: backlog_posts, label: Posts waiting at the end of the extreme burst, formula: (stress_qps - write_capacity) * stress_s, unit: posts}
+    - {id: lag_end_s, label: Delay of the newest post at the end of that burst, formula: backlog_posts / write_capacity, unit: s}
+    - {id: queue_backlog_bytes, label: Log bytes that backlog holds, formula: backlog_posts * queue_event_bytes, unit: bytes}
+    - {id: log_bytes, label: Log bytes kept for the days in the memory tier, formula: posts_per_day * queue_event_bytes * hot_days, unit: bytes}
+    - {id: term_write_msgs, label: Messages per second if the index were split by term, formula: burst_qps * postings_per_post, unit: messages/s, aside: true}
+    - {id: deletes_per_day, label: Posts deleted or made private per day, formula: posts_per_day * delete_pct / 100, unit: posts/day}
+    - {id: deny_list_bytes, label: Bytes of the fast list of changed posts, formula: deletes_per_day * deny_days * id_bytes, unit: bytes}
+    - {id: visible_margin, label: 'Checked posts against the page, if the protected ones are hidden', formula: check_candidates * (100 - protected_share) / 100 / page_size, unit: x}
+rubric:
+  strong:
+    - Splits the index by age and by a hash of the post id, and shows why a split by term or by time alone fails at the burst
+    - Sizes the fan-out, sees that slow shards touch a large share of searches, and sets a deadline with partial results
+    - Puts a durable log in front of the indexers, so a burst delays freshness and never loses a post
+    - Ranks in two steps, a cheap score on each shard and a viewer-aware rerank on the merged few
+    - Removes deleted and private posts by a fast list checked at query time, then purges them for real later
+    - Says what degrades first under overload and how the system reports its own lag
+  weak:
+    - Puts everything in one database with a text search and never sizes the fan-out
+    - Indexes inside the post request, so a burst slows posting
+    - Rewrites the index for every delete or privacy change
+    - Ranks only by recency or engagement with no viewer in it
+    - Meets a burst by adding servers with no log or lag target
+commonMistakes:
+  - Splitting the index by time alone, so every new post lands on the newest shard
+  - Splitting by term, so one post becomes dozens of writes and a trending term overloads one shard
+  - Waiting for every shard with no deadline, so one slow shard slows many searches
+  - Filtering privacy only at index time, so a deleted or private post stays visible until a rewrite
+  - Dropping posts in a burst instead of letting freshness lag
+vocabulary: [inverted index, posting list, shard, replica, fan-out, tail latency, segment refresh, durable log, rerank, deny list, tombstone, hedged request, partial results, hot tier]

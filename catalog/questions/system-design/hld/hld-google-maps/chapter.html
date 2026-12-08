@@ -1,0 +1,248 @@
+<section step="1">
+<p>A map service is four systems that share one copy of the world. One draws the map at every zoom, for billions of views a day. One finds a place from a few typed words. One finds the fastest way between two points across every road on earth. And one listens to millions of moving phones and turns them into speeds. A weak answer draws a database of roads and runs a shortest-path search on it. A strong one knows that a plain search over the world's roads takes seconds, that pictures of the map at every zoom run to petabytes, and that live traffic changes the cost of a route every minute. So we start by asking what each part must do and how fresh it must be.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people, and doing what?</p><p><b>Interviewer:</b> Phones fetch about {{daily_tiles}} a day as people pan and zoom. People ask for about {{route_requests}} a day, and at the evening peak {{nav_sessions}} are navigating at once.</p></div>
+<div class="talk"><p><b>You:</b> Which ways of travelling?</p><p><b>Interviewer:</b> Driving. Walking, cycling and public transport can come later.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a route come back?</p><p><b>Interviewer:</b> Well under a second from tap to route on the screen, so the server has a few hundred milliseconds at most, at the slowest.</p></div>
+<div class="talk"><p><b>You:</b> Where does the traffic come from?</p><p><b>Interviewer:</b> From phones of people who agreed to share their position while navigating. They report about every {{ping_s}}.</p></div>
+<div class="talk"><p><b>You:</b> How often does the map itself change, and how quickly must a change show?</p><p><b>Interviewer:</b> Editors and surveys change roads, places and house numbers all day. A day's edits must be on the map and in routes by the next morning. A closed road must stop being used in routes within minutes.</p></div>
+<div class="talk"><p><b>You:</b> How big is the road network?</p><p><b>Interviewer:</b> About {{graph_edges}}, counting each direction of a two-way road on its own. The index of places, streets and addresses comes to about {{place_index_bytes}}.</p></div>
+
+<h3>What we will build</h3>
+<p>A worldwide map service that does four things:</p>
+<ul>
+<li>Draws the map at any zoom, from the whole world down to single streets, in any language and style.</li>
+<li>Finds a place, a street or an address from typed text, and the address at a point on the map.</li>
+<li>Returns the fastest driving route between two points, with an arrival time that counts live traffic.</li>
+<li>Takes in each day's edits to roads and places, and each minute's traffic.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> A tile in tens of milliseconds from a cache near the person. A route in well under a second.</li>
+<li><b>Correct routes.</b> No route through a closed road or against a one-way street, and close to the fastest one there is.</li>
+<li><b>Honest arrival times.</b> Most arrival times within a few minutes of the real one on an hour's drive.</li>
+<li><b>Fresh.</b> Edits by the next morning, closures within minutes, traffic within a couple of minutes.</li>
+</ul>
+<p>We leave out other ways of travelling, reviews and photos of places, offline maps, and the tools editors use. Turn-by-turn voice guidance runs on the phone from the route we send.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus a few numbers about tiles, machines and searches.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} puts the request rates side by side. Tiles lead: {{tile_rps}} at peak, sending {{edge_out}} a second. That is only possible from caches near people, and at a {{cdn_hit}} hit rate the tile store behind them sees {{origin_rps}}. Close behind is a surprise: {{ping_rps}} of position reports from navigating phones, far more than all route searches and place searches together. Matching them to roads keeps {{match_cores}} busy, so the traffic service is a fleet of its own, {{traffic_servers}} at a {{core_util}} busy share with a spare.</p>
+<figure data-figure="load"></figure>
+<p>Route searches are {{all_route_qps}}. New requests are {{route_qps}}, and each also searches for {{alts_per_route}} to offer, while navigating phones checking for a better route every {{recheck_s}} add {{recheck_qps}}. What each search costs decides the fleet. A plain search for a long drive settles about {{dijkstra_settled}}, which takes {{dijkstra_s}} on one core. At {{all_route_qps}} that would keep {{dijkstra_cores}} busy. A search over precomputed cells, with unpacking the path and timing it, reads about {{cell_settled}} and takes {{cell_ms}}, which needs {{busy_cores}}. Each server also sets aside {{recost_cores}} for re-costing, enough to re-cost every cell of the world each minute. A minute's changes touch far fewer cells, so the same allowance also covers the avoid options' sets, re-costed every few minutes, and the fleet is {{route_servers}} at a {{core_util}} busy share with a spare. The evening peak moves round the world, so these sit in several regions sized to each region's own peak, each region with at least one spare, and every server holds the whole graph. The precomputation is not an optimisation here; it is the difference between a fleet and a city of machines.</p>
+<p>The graph itself is small enough to copy. At {{edge_bytes}} per segment it takes {{graph_bytes}}. A typical speed for every quarter hour of the week on every segment would take {{profile_raw}}, too much for a route server, but most roads follow one of a few thousand weekly shapes, so each segment names its shape and a scale, and the curves take {{profile_small}}. Together that is {{route_memory}}, {{memory_share}} of a server's {{server_memory}}, so every route server can hold the whole world. A server also keeps more than one set of costs: the live set and the next one being built, one for each avoid option, and sets made from typical speeds for the next few hours. Each set is one number per segment, the same {{profile_small}} as the curves, plus a smaller share for its cells' crossing costs. About ten sets add some tens of gigabytes, which still fits in the room left, but it is memory, not the graph, that would stop a server from keeping many more.</p>
+<p>Tiles are where the zoom levels bite. Each zoom has four times the tiles of the one above, so zoom {{max_zoom}} alone has {{deep_tiles}} and the whole pyramid {{pyramid_tiles}}. Only {{land_share}} hold land, and every tile of open sea is the same tile, so {{stored_tiles}} are built and stored, {{pyramid_bytes}} in all. Ready-drawn pictures down to street detail at zoom {{raster_zoom}}, in {{raster_versions}} for languages, styles and screens, would take {{raster_store}}, {{raster_ratio}} as much. A day's edits change {{dirty_tiles}}, which one server rebuilds in {{dirty_build_min}}. That holds for the upper zooms too, because a tile there is built from its four children, never from the raw data of a whole region. Search requests reach {{search_rps}}, counting each letter typed, against an index of {{place_index_bytes}}.</p>
+
+<h3>The API</h3>
+<p>Four calls do the work. Tiles go to the edge caches, everything else to the gateway.</p>
+<pre><code>GET /tiles/{z}/{x}/{y}
+  returns: the map data inside one tile, compressed, with how long it may be cached</code></pre>
+<pre><code>GET /search?q=text&amp;near=lat,lon
+  returns: places and addresses, best first, each with a point
+GET /reverse?lat=..&amp;lon=..
+  returns: the address at that point</code></pre>
+<pre><code>POST /routes {from, to, leave_at, avoid}
+  returns: the route's path, its turns, its arrival time, and one or two other routes</code></pre>
+<p class="note"><code>avoid</code> takes a few fixed options, such as tolls, highways and ferries. Each has its own set of costs, re-costed like the main one but every few minutes rather than every minute. A <code>leave_at</code> more than an hour away is searched on a set of costs made from typical speeds for that hour of the week; servers keep the sets for the next few hours.</p>
+<pre><code>POST /trips/{trip}/positions [{lat, lon, time, speed, heading}, ...]
+  returns: accepted</code></pre>
+<p class="note">A tile's address never changes from build to build. A changed tile keeps its address, and the edge caches are told to drop it. The deep dive on tiles says why.</p>
+<p class="note">The trip id is new for every trip and is not tied to the person, so positions can't be joined into anyone's history.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>tiles</code> holds map data, not pictures: roads, areas and labels as lines and points that the phone draws. <code>segments</code> is the road graph, one row per direction of a road between two junctions, with its length and limit. Its <code>cell</code> says which piece of the graph a segment lies in, for the precomputation that makes routes fast, and its <code>curve</code> names the shared weekly shape of its typical speed. <code>live_speeds</code> is the minute's speed from phones. <code>places</code> and <code>address_ranges</code> are what search reads. Everything is rebuilt from <code>Map edits</code> each night, except the live speeds, which come from phones every minute.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the phone. Tiles come from edge caches near the person, which fall back to the tile store. Everything else goes through the API gateway. Routes go to the route servers, each of which holds the whole road graph in memory. Searches go to place search, which holds the place index in memory, split by region. Closures from editors and road authorities go through the gateway to the traffic service, and the traffic service also makes the weekly curves of typical speed from its month of crossings. Position reports go to the traffic service, which turns them into a speed for each segment every minute and sends the changes to every route server. Behind all of it, the map builder reads each day's edits at night and makes new tiles, a new road graph and a new place index. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>Whether to split the road graph between servers is the first real choice, and {{fig:graph-placement}} compares the answers.</p>
+<figure id="graph-placement"><table class="compare">
+<thead><tr><th>A server per region</th><th>The graph split across servers</th><th class="picked">The whole graph on every server<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Each server holds less</li><li>A region's load scales on its own</li></ul></td><td><ul><li>No server needs the whole graph</li></ul></td><td class="picked"><ul><li>Any server answers any route</li><li>No call between servers inside a search</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A route across a border needs two servers and a join</li></ul></td><td><ul><li>Every long search crosses servers many times, each a network hop</li></ul></td><td class="picked"><ul><li>{{route_memory}} on every server</li><li>A new graph is loaded {{route_servers}} times</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to place the road graph on route servers</figcaption></figure>
+<p><b>We choose the whole graph on every server.</b> At {{route_memory}} it fits in {{memory_share}} of one, and a search that never leaves its server's memory is what makes {{cell_ms}} possible. A search moves between pieces of the graph thousands of times, and each move to another server would be a network hop of a fraction of a millisecond, so a split graph would cost many times the search itself.</p>
+
+<h3>Asking for a route and driving it</h3>
+<p>{{fig:route}} is the path of every route. Notice that the third to the sixth steps happen inside one server's memory. Snapping each end to the nearest segment uses a grid over the segments. The search reads every street only near the two ends, and the precomputed costs across cells in between. Its answer is a path through cells, which is unpacked back into segments, and only then is the arrival time worked out, segment by segment, at the speed expected when the car reaches each one. The framed part runs while driving: positions every {{ping_s}}, new costs every minute, and a check for a better route every {{recheck_s}}.</p>
+<figure data-figure="route"></figure>
+
+<h3>A night's edits reach the map</h3>
+<p>{{fig:edit}} is how the map stays current. Edits are checked before anything is built, because a single bad edit, such as a one-way loop, can trap routes. The builder then works out which tiles the changed things touch, at every zoom, and rebuilds only those. They keep their addresses, and the tile store tells the edge caches which ones changed. The graph is rebuilt in full each night with its cells and their costs, off the serving path, and goes to one route server first, which must route a fixed set of test trips about as before. Only then does it reach the rest, a few servers at a time. Place search gets its new index the same way. A road closed during the day doesn't wait for this. An editor or a road authority marks it, the closure goes to the traffic service as a cost too high to use, and it reaches every route server with the next minute's costs.</p>
+<figure data-figure="edit"></figure>
+<p>{{fig:closure}} draws that closure, and the next route that would have used the road. It never touches the map builder, so the road stops being used within minutes, not by the next morning.</p>
+<figure data-figure="closure"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Drawing the map at every zoom from a pyramid of tiles. Finding a route across the whole road graph in milliseconds. Turning position reports into live speeds. Turning speeds into an honest arrival time. And finding a place, or an address that has no point of its own.</p>
+
+<h3>Map tiles and their pyramid</h3>
+<p>The world is cut into squares. At the top zoom one square holds the whole world, and each zoom in cuts every square into four, so zoom z has four to the power z. {{fig:split}} shows one tile and the four it splits into, and {{fig:tiles}} what zooming in past the last level asks for. A tile is named by its zoom, column and row, and its four children are the two columns and two rows that double its own. That naming is the whole index: a phone works out which tiles cover its screen with arithmetic, and asks for exactly those.</p>
+<figure data-figure="split"></figure>
+<figure data-figure="tiles"></figure>
+<p>What goes inside a tile is the big choice. The old way is a picture, drawn on a server. But a picture is fixed: one per language, per style, per dark mode, per screen density, and street detail needs zoom {{raster_zoom}}. That is {{raster_store}}, far too much to draw ahead of time, so picture maps draw deep zooms only when asked and cache them. The other way is to send map data: roads as lines, areas as shapes, labels as points with their names. A tile carries names in the local language and a few common ones; other languages come as a small label layer fetched once per language, and the letters of each script come as a font file the phone keeps. The phone draws it all. One tile then serves every style and language, can be rotated and tilted, and keeps labels upright.</p>
+<p>Map data also lets the pyramid stop early. By zoom {{max_zoom}} a tile holds every road and building there is, so deeper zooms add no new data, only a larger scale. The phone draws the zoom {{max_zoom}} tile larger and sharper, as the last strip of {{fig:tiles}} shows, and the pyramid stops at {{stored_tiles}}. Each zoom above holds simplified data: small roads dropped, shapes with fewer points, and only the labels that fit. A tile also holds a thin border of data beyond its edge, so a road or a label crossing two tiles isn't cut at the seam.</p>
+<figure id="tile-options"><table class="compare">
+<thead><tr><th></th><th>Pictures drawn ahead</th><th>Pictures drawn when asked</th><th class="picked">Map data to zoom {{max_zoom}}, drawn by the phone<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Stored</b></td><td class="bad">{{raster_store}}</td><td>The tiles people looked at</td><td class="picked good">{{pyramid_bytes}}</td></tr>
+<tr><td><b>A new language or style</b></td><td class="bad">Draw everything again</td><td class="bad">The cache starts cold</td><td class="picked good">Nothing on the server</td></tr>
+<tr><td><b>A first view of a rare place</b></td><td class="good">Already drawn</td><td class="bad">Waits for drawing</td><td class="picked good">Already built</td></tr>
+<tr><td><b>Work on the phone</b></td><td class="good">None</td><td class="good">None</td><td class="picked">Draws every frame, needs a recent phone</td></tr>
+</tbody></table><figcaption>Three ways to fill a tile</figcaption></figure>
+<p>{{fig:tile-options}} compares them. <b>We choose map data, stored to zoom {{max_zoom}} and drawn by the phone.</b> The whole pyramid is {{pyramid_bytes}}, small enough to rebuild in parts every night and to copy wherever it is needed, and the edge caches hold the busy part of it at {{cdn_hit}}. Old phones that can't draw get pictures, drawn when asked from the same tiles and cached at the edge. That fleet serves only the share of views from such phones, and only the places they look at, never the {{raster_store}} of every picture.</p>
+<p>Keeping tiles fresh is the other half. A day's edits change {{dirty_tiles}}, about {{dirty_share}} of them, and one server rebuilds those in {{dirty_build_min}}. The tempting way to publish them is to put the build number in every tile's address, so a new build needs no purging. But then every address changes every night and the edge caches start empty. Each edge misses once per tile it is asked for, so the tile store sees most of the full {{tile_rps}} for the first minutes of the morning, falling as each edge fills, instead of {{origin_rps}}. A version in the address of only the changed tiles avoids that, but the phone then needs a list of every tile's version for the area it shows, one more file to fetch and keep fresh. So a tile keeps its address, and the edge caches keep a tile for a few hours, then ask the tile store whether it changed, which costs a tiny reply when it hasn't. After a build, the tile store drops changed tiles by group rather than one address at a time: each tile is tagged with its zoom-ten area, and one drop per changed area replaces thousands of single ones.</p>
+<div class="talk"><p><b>Interviewer:</b> An edit changes one road. Which tiles does it touch?</p><p><b>You:</b> One or two at zoom {{max_zoom}}, and the tile above each of those at every zoom up to the top, since each zoom shows the road in a simpler form, until the road is too small to be drawn at all. So a busy day touches the top tiles every time, which is fine: there are few of them. The builder collects every touched tile first and builds each once, from the top of the list down, so a tile touched by a thousand edits is still built once.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A purge doesn't reach one edge.</b> That edge serves the old tile until it expires, a few hours at most. The phone also checks a tile's version when it asks again, so a stale tile can't live longer than that.</li>
+<li><b>Two neighbouring tiles from different builds.</b> For the minutes a purge takes, a new road can stop at a tile's edge. The border of data around each tile hides most of it.</li>
+<li><b>A dense city at zoom {{max_zoom}}.</b> A tile can grow far past {{tile_bytes}}. Cap its size, and drop the least important buildings and labels first.</li>
+</ul>
+<p>{{fig:stale-edge}} draws the first of these: the word that a tile changed is lost on the way to one edge, which serves the old tile until its copy runs out and then fetches the new one at the same address.</p>
+<figure data-figure="stale-edge"></figure>
+
+<h3>Routing across the whole road graph</h3>
+<p>The road graph is junctions joined by one-way segments, each with a cost in seconds. The fastest route is the cheapest path, and the classic way to find it, Dijkstra's search, is to grow a frontier out from the start, settling the nearest junction first, until the end is reached. For a short trip that is fine. For a drive of hundreds of kilometres the frontier grows in every direction, as {{fig:cells}} shows, and settles {{dijkstra_settled}} in {{dijkstra_s}}. Searching from both ends and leaning the frontier toward the goal helps a few times over, but it is still seconds per route, against a budget of a few hundred milliseconds.</p>
+<figure data-figure="cells"></figure>
+<p>The answer is to do most of the work before anyone asks. Two families of precomputation work. One ranks junctions by importance, removes the least important one at a time, and adds a shortcut wherever removing a junction would break a fastest path. A search then only climbs toward more important junctions from both ends, and reads a few hundred of them. It is the fastest there is. In its plain form the ranking depends on the costs, so when traffic changes them it must be worked out again, which takes hours for the world. A variant ranks junctions by the shape of the roads alone and then re-costs its shortcuts in seconds, keeping queries under a millisecond.</p>
+<p>The other splits the graph into cells: small cells inside town-sized ones inside country-sized ones. The split looks only at the roads, never their costs, so it is made once a night. Each cell then keeps the cost from every point where a road crosses its border to every other, through the cell. A search reads every street only in the small cells of the start and the end, and above them only the costs across cells, using the largest cells in the middle of the drive. That is about {{cell_settled}}, in {{cell_ms}}. When costs change, only the costs across cells need working out again, cell by cell from the smallest up, which takes {{custom_s}} on one server even if every cell in the world changed.</p>
+<figure id="route-options"><table class="compare">
+<thead><tr><th></th><th>Plain search</th><th>From both ends, toward the goal</th><th>Junctions ranked, with shortcuts</th><th class="picked">Cells, re-costed every minute<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>A long route</b></td><td class="bad">{{dijkstra_s}}</td><td class="bad">Seconds</td><td class="good">Under a millisecond</td><td class="picked good">{{cell_ms}}</td></tr>
+<tr><td><b>Costs change</b></td><td class="good">Nothing to redo</td><td class="good">Nothing to redo</td><td>Hours (plain form); seconds when ranked by roads alone</td><td class="picked good">{{custom_s}} to re-cost</td></tr>
+<tr><td><b>Memory beyond the graph</b></td><td class="good">None</td><td class="good">None</td><td>About as much again</td><td class="picked">A small share more</td></tr>
+<tr><td><b>Fleet at peak</b></td><td class="bad">{{dijkstra_cores}}</td><td class="bad">A few times fewer than plain</td><td class="good">A few servers</td><td class="picked good">{{route_servers}}</td></tr>
+</tbody></table><figcaption>Four ways to search the road graph</figcaption></figure>
+<p>{{fig:route-options}} compares them. <b>We choose cells re-costed every minute.</b> The roads-only ranking would also follow traffic, and its queries are faster. Cells win on being simpler to build, re-cost and check, on a split that is easy to cut short near the ends for the extra cost sets, and on {{cell_ms}} being far inside a budget of hundreds of milliseconds. Each route server re-costs its own copy: it applies the traffic service's changes to a second set of costs, re-costs the cells they touch, and switches to the new set in one step, so a search never sees half of each.</p>
+<p>Turns need care too. A no-left-turn rule, or the time a left turn takes across traffic, belongs to a pair of segments, not a junction. So the search moves from segment to segment, and a turn has its own cost, with a forbidden turn costing too much to take. Closures are the same: a closed road is a segment whose cost is too high to use, so it rides the minute's costs and never waits for a new graph.</p>
+<div class="talk"><p><b>Interviewer:</b> You also return other routes. How do you find one that isn't the same route with one street changed?</p><p><b>You:</b> Search again with the first route's segments made more expensive, and keep the result only if it shares less than about half its length with the first, is not much slower, and has no short detour that a driver would never take. Searching through a few well-placed points between the two ends is another way. Each extra search costs another {{cell_ms}}, and the fleet above already counts {{alts_per_route}} with every new route.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A slow re-cost.</b> If re-costing ever takes longer than the minute, servers fall behind. They keep serving the last finished set, and a busy minute only delays traffic, never breaks a route.</li>
+<li><b>Servers on different minutes.</b> Two requests can get slightly different routes for a minute. That is fine for a route. To keep a driver's route from flickering, the gateway sends a trip's rechecks to the server that answered it while that server is up; a new route may go to any.</li>
+<li><b>A server that missed some minutes.</b> The traffic service sends only what changed, so a server that restarts, or loads the new nightly graph, would start without today's jams and closures. Each minute's changes carry a number. A server that loads, or sees a gap in the numbers, first takes the full current set of live speeds and closures, a small part of {{live_segments}}, from the traffic service, then the changes after it. Closures are kept by segment id, and the builder keeps a road's segment ids from one build to the next, so a closure set yesterday still applies to tonight's graph.</li>
+<li><b>A bad graph.</b> A broken edit can disconnect an island or send routes through a car park. The test routes on one server first are what catch it, and the old graph stays loaded until the new one passes.</li>
+</ul>
+<p>{{fig:catchup}} draws a server coming back after a restart. It sees the gap in the numbers, takes the full current set before it serves, and a road closed while it was down is still closed on it.</p>
+<figure data-figure="catchup"></figure>
+
+<h3>Live traffic into travel times</h3>
+<p>At peak, {{ping_rps}} arrive. A position report says where a phone is, not which road it is on, and two roads can run side by side: a highway and its service road, or a bridge over a street. Matching each report to the nearest road alone puts cars on the wrong one. So the traffic service matches the whole run of a phone's reports at once, which is called map matching: it picks the sequence of segments that are near the reports and can actually be driven between them in the time between reports, at a believable speed. A car doing a hundred can't be on a service road with a stop sign every block.</p>
+<p>That gives the work two stages, keyed differently. The first is keyed by trip, because matching needs one phone's reports in order. It turns them into crossings: this phone crossed this segment in so many seconds. Those go into a stream split by segment, read by the second stage, which is keyed by segment, because a speed needs every phone that crossed it. It combines the minute's crossings of each segment into one speed. {{fig:speed}} shows one segment's minute.</p>
+<figure data-figure="speed"></figure>
+<p>One car stopped at the kerb to deliver something. Averaged in, it makes the road look much slower than it is. Taking the middle of the crossings ignores it. Count the phones, not the reports. A segment with data gets about {{pings_per_segment}} a minute, but a car takes about {{crossing_s}} to cross it and reports every {{ping_s}}, so that is about {{phones_per_segment}} a minute. A segment needs crossings from at least a few different phones before a live speed replaces the typical one. So most segments with any data in a minute still run on their typical speed for that quarter hour of the week. Only the busy roads, the highways and main streets where jams matter most, get a live speed each minute, and quieter roads get one over several minutes of crossings put together. A live speed is mixed with the typical one more strongly the fewer phones it has.</p>
+<figure id="traffic-options"><table class="compare">
+<thead><tr><th></th><th>Typical speeds only</th><th>Average of live crossings</th><th class="picked">Middle of live crossings, mixed with typical<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>A crash at the evening peak</b></td><td class="bad">Never seen</td><td class="good">Seen within a minute</td><td class="picked good">Seen within a minute</td></tr>
+<tr><td><b>One car stopped at the kerb</b></td><td class="good">No effect</td><td class="bad">Slows the whole road</td><td class="picked good">No effect</td></tr>
+<tr><td><b>A road with one phone at night</b></td><td class="good">Typical speed</td><td class="bad">That one driver's speed</td><td class="picked good">Typical speed</td></tr>
+<tr><td><b>Privacy</b></td><td class="good">No live data</td><td class="bad">One person's speed can be shown</td><td class="picked good">Never fewer than a few phones</td></tr>
+</tbody></table><figcaption>Three ways to give a segment its speed</figcaption></figure>
+<p>{{fig:traffic-options}} compares them. <b>We choose the middle of live crossings, mixed with the typical speed by how many phones there are.</b> The typical speeds come from the same crossings, months of them, grouped into the {{profile_buckets}} of the week, and stored as shared curves at {{profile_small}} instead of {{profile_raw}}. The traffic service remakes them each week from the month of crossings it keeps, and sends them to the route servers. Every minute, the traffic service sends only the segments whose speed changed noticeably, a small part of {{live_segments}}, to every route server.</p>
+<div class="talk"><p><b>Interviewer:</b> A road is closed and nobody drives on it. What speed does it get?</p><p><b>You:</b> No crossings looks the same as a quiet road, so silence alone can't close it, or every empty road at night would close. Closures come from three places: editors and road authorities marking it, phones whose routes went through it turning round in numbers, and a sudden stop of crossings on a road that is normally busy at that hour. The last two make it a suspect that a person confirms quickly. A confirmed closure is a cost too high to use, sent with the next minute's costs.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Too few phones.</b> With about {{phones_per_segment}} a minute on a typical segment with data, small roads and quiet hours run on typical speeds, which miss a crash. Reports of incidents from drivers help there.</li>
+<li><b>A late stage.</b> If the stage keyed by segment falls behind, speeds go stale. Each speed carries its minute, and a speed older than a few minutes is dropped back to typical rather than trusted.</li>
+<li><b>Re-identifying a phone.</b> A trip's first and last few hundred metres are dropped, trip ids change every trip, and no speed is ever made from fewer than a few phones.</li>
+</ul>
+
+<h3>Arrival times</h3>
+<p>The search finds a path using the costs of this minute. An arrival time needs more than that, because the car reaches the far end of an hour's drive an hour from now. {{fig:eta}} shows a drive leaving into the evening rush. At today's speeds the last leg is clear. By the time the car gets there, the rush will have reached it, and its typical speed for that time of a Friday is half today's.</p>
+<figure data-figure="eta"></figure>
+<p>So the server times the path segment by segment, in order, keeping a clock. Each segment is timed at the speed expected when the car reaches it. For the next fifteen minutes or so that is the live speed, because traffic now is the best guide to traffic soon. After that, the live speed fades and the typical speed for that quarter hour of the week takes over. A jam that is clearing fades faster than one still growing. Then a model learned from finished trips corrects the sum: how long turns and traffic lights really take, and how wrong this kind of road at this hour usually is.</p>
+<figure id="eta-options"><table class="compare">
+<thead><tr><th></th><th>Speeds now</th><th>Typical speeds for when each part is reached</th><th class="picked">Live for the near part, typical later, then a learned correction<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>A crash ahead now</b></td><td class="good">Counted</td><td class="bad">Missed</td><td class="picked good">Counted</td></tr>
+<tr><td><b>A rush that starts while you drive</b></td><td class="bad">Missed</td><td class="good">Counted</td><td class="picked good">Counted</td></tr>
+<tr><td><b>Turns, lights and stops</b></td><td class="bad">Missed</td><td class="bad">Missed</td><td class="picked good">Learned from finished trips</td></tr>
+<tr><td><b>Cost</b></td><td class="good">A sum along the path</td><td class="good">A sum along the path</td><td class="picked">The sum and one small model</td></tr>
+</tbody></table><figcaption>Three ways to turn speeds into an arrival time</figcaption></figure>
+<p>{{fig:eta-options}} compares them. <b>We choose live speeds for the near part, typical speeds later, and a learned correction.</b> The timing walks a few thousand segments and the model is small, so both fit in the server's few hundred milliseconds with room to spare. The phone's arrival time keeps changing on the way: each check every {{recheck_s}} times the rest of the route again from where the car is.</p>
+<p>One gap is left on purpose. The search chooses the path using this minute's costs, and only the timing looks ahead. For a long drive the fastest path at the time each road is reached can differ, around a city's rush hour for example. The cheap fix is to keep a second set of costs on each server, made from typical speeds an hour ahead, and to compare the best path under both for drives longer than an hour.</p>
+<div class="talk"><p><b>Interviewer:</b> How do you know your arrival times are any good?</p><p><b>You:</b> Every finished trip that followed its route is a test: what we said at the start against when it arrived. Track the share of trips within a few minutes, split by region, hour and trip length, and alert when a region slips. The same trips train the correction, and a new model must beat the old one on last week's trips before it serves.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Something the week has never seen.</b> A concert or a storm. Typical speeds don't know, so the near part's live speeds and the checks on the way are what catch it.</li>
+<li><b>Trips that didn't follow the route.</b> A driver who stopped for lunch isn't a wrong arrival time. Training and tracking use only trips that kept to the route without long stops.</li>
+<li><b>Everyone sent the same way.</b> If every phone takes the same clear road, it isn't clear for long. Spreading drivers over near-equal routes helps, and the minute's speeds correct it.</li>
+</ul>
+
+<h3>Finding places and addresses</h3>
+<p>A search is a few words typed in a box: a shop's name, a street, a full address. It has to work from the first letter, so at {{search_rps}} most requests are a prefix of what the person will type. Two things make it a map problem and not just a text search. The same name exists in hundreds of places, so where the person is looking matters as much as the words. And most houses have no surveyed point at all, only a street.</p>
+<p>The index holds every place's names, with every word's beginnings, its kind, its point and how well known it is. A query is split into what looks like a number, a street, a town and a postcode, and matched against all of them. Results are ranked by how well the words match, how close the place is to the map on the screen, and how well known it is, so a famous station far away can still beat an unknown shop next door.</p>
+<p>An address with no point is placed on its street. {{fig:address}} shows how. The index knows which segment of the street holds which house numbers on each side. The house goes the same share of the way along the segment as its number is between the segment's two end numbers, on the side its number belongs to.</p>
+<figure data-figure="address"></figure>
+<figure id="search-options"><table class="compare">
+<thead><tr><th></th><th>One index, split by a hash of the place</th><th>One index per region only</th><th class="picked">One per region, and a small worldwide one of famous places<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Servers one search asks</b></td><td class="bad">All of them</td><td class="good">One</td><td class="picked good">Two</td></tr>
+<tr><td><b>A famous place far away</b></td><td class="good">Found</td><td class="bad">Missed</td><td class="picked good">Found</td></tr>
+<tr><td><b>Ranking by nearness</b></td><td>After every server answers</td><td class="good">Inside one server</td><td class="picked good">Inside one server, then merged</td></tr>
+<tr><td><b>Index size</b></td><td>{{place_index_bytes}} spread thin</td><td>{{place_index_bytes}} in regions</td><td class="picked">{{place_index_bytes}} in regions, plus a small share</td></tr>
+</tbody></table><figcaption>Three ways to lay out the place index</figcaption></figure>
+<p>{{fig:search-options}} compares them. <b>We choose an index per region and a small worldwide one of famous places.</b> Most searches are for something near where the person is looking, and one region holds it, so the search asks two servers, the region of the screen and the worldwide one, and merges them. A region's index is a share of {{place_index_bytes}}, small enough to keep in memory with copies for the load.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone drops a pin in the middle of a car park. What address do you show?</p><p><b>You:</b> The reverse of search. A grid over segments and places finds those near the point. If a place's own area holds the point, such as a shopping centre, show that. Otherwise take the nearest segment someone can reach on foot, project the point onto it, and give the house number on that side by the same share along. Never snap to a highway the person couldn't stand on.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Numbers that don't run evenly.</b> A street where one block is all flats and the next all gardens puts the pin tens of metres off. Surveyed points, and the places where drivers stop for that address, correct it over time.</li>
+<li><b>A query that crosses regions.</b> Someone near a border types a town on the other side. The search asks the neighbouring region too when the screen is close to it.</li>
+<li><b>A new place.</b> It enters the index with the next night's build, so a shop that opened this morning can't be found until tomorrow. A small index of the day's additions, searched too, closes that gap if it matters.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Route servers, under rechecks from navigating phones</td><td>Searches per second rising faster than new routes, {{recheck_qps}} at peak</td><td>Check routes on the server when costs change, and tell only the phones whose route got worse</td></tr>
+<tr><td>The tile store, after a mass purge</td><td>Edge hit rate falling below {{cdn_hit}} after a build</td><td>Drop changed tiles by area and spread the drops over an hour, and never change many tile addresses at once</td></tr>
+<tr><td>Traffic, when the stage keyed by segment falls behind</td><td>Age of the newest speed on each server</td><td>Add workers to that stage, and drop old speeds back to typical</td></tr>
+<tr><td>Re-costing, as cells grow</td><td>Seconds a re-cost takes, against {{custom_s}} today</td><td>Re-cost only the cells whose segments changed, or split the busiest cells</td></tr>
+<tr><td>Arrival times, after a change in how people drive</td><td>Share of trips arriving within a few minutes of what was said, by region</td><td>Retrain the correction, and rebuild typical speeds from recent weeks</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Map data over pictures.</b> {{pyramid_bytes}} instead of {{raster_store}} and one tile for every language, at the cost of drawing on the phone.</li>
+<li><b>Cells over ranked junctions.</b> {{cell_ms}} a route instead of less than a millisecond, so traffic reaches routes within a minute.</li>
+<li><b>The whole graph on every server.</b> {{route_memory}} copied {{route_servers}} times, so no search ever leaves a server's memory.</li>
+<li><b>Stable tile addresses with purges.</b> A few hours of possible staleness at one edge, so a nightly build never empties the caches.</li>
+<li><b>Typical speeds over thin live data.</b> A crash on a quiet road can be missed, so no one person's speed is ever shown.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Edge hit rate for tiles, and tile store requests per second.</li>
+<li>Route search time at the slowest, the age of each server's costs, and how long a re-cost takes.</li>
+<li>The share of finished trips that arrived within a few minutes of the time we said, by region.</li>
+<li>Position reports matched to a road, and the lag of each traffic stage.</li>
+<li>Searches where the person picked nothing, or picked a result far down the list.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Walking, cycling and public transport, each with its own costs on the same graph, and timetables for transport.</li>
+<li>Maps kept on the phone for a region, with its tiles, a small graph and its addresses, for driving without a signal.</li>
+<li>Routes checked on the server when costs change, so phones no longer have to ask.</li>
+<li>Lane-level guidance, which needs lanes in the graph and more detail in tiles at the deepest zoom.</li>
+</ul>
+</section>

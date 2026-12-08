@@ -1,0 +1,215 @@
+schema: 1
+scale:
+  - "At peak, clients make {{peak_acquires}} and {{peak_releases}}."
+  - "{{active_locks}} are held at peak and renew every {{renew_interval}}, making {{renew_qps}}."
+  - "The service commits {{mutation_qps}}, planned as {{mutations_per_shard}} across {{shards}}."
+  - "Each group has {{replicas_per_shard}}, commits with {{quorum}}, and the fleet has {{replica_processes}}."
+  - "Live records take {{state_bytes}}, while retry results retain {{dedupe_bytes}} and snapshots bound log recovery."
+  - "With permanent token rows and the log, every replica of a shard keeps a copy: {{replicated_bytes}} across the fleet, about {{replica_bytes}} per replica process."
+clarifications:
+  - question: What does a lock protect, and can the protected thing reject an old writer?
+    answer: It protects jobs, configuration changes and writes to systems we control. Each one can atomically remember the greatest permission number it accepted for a resource.
+  - question: Is it acceptable to wait for ownership during a network split?
+    answer: Yes. Two owners are worse than waiting, so a side that cannot make a safe decision must wait.
+  - question: How quickly should a stopped holder unblock work?
+    answer: A short delay is fine, but a stopped holder must not block work forever, and a holder that finishes normally should hand over at once.
+  - question: How many resources and holders are active?
+    answer: About {{active_locks}} are held at peak. The important traffic is {{renew_qps}}, not only new acquires.
+  - question: Must a holder be able to do irreversible work outside our systems?
+    answer: No. Leave out a receiver that cannot compare a permission number. It would need a token-aware gateway or a different ownership design.
+  - question: Do clients need locks across regions?
+    answer: Start with one home region per resource. A global lock is a slower, separate problem and should not be hidden behind a local API.
+  - question: What happens when two clients ask at once?
+    answer: One request becomes the current holder and the other learns to wait. The service must never return two current holders.
+    figures: [contention:requests]
+  - question: What should a caller do when an acquire answer is lost?
+    answer: Retry with the same request id. The service returns the committed earlier result instead of making a second lease.
+approaches:
+  - id: single-row
+    name: A row with an expiry time
+    idea: Put one lock row in a database and let clients update it when its expiry time has passed.
+    keyInsight: It is a useful first sketch, but it does not say which replica's clock decides expiry, how a partition is handled, or how an old client is stopped from writing.
+    commonMistakes:
+      - Treating a timeout as proof that a holder is dead
+  - id: single-leader
+    name: One lock server
+    idea: Send every acquire and release to one server that remembers the current holder in memory.
+    keyInsight: It produces an order while it is healthy, but a crash loses that order and a failover cannot know which leases were already issued.
+    commonMistakes:
+      - Deleting a lock record before its last token is durable
+  - id: replicated-leases
+    name: Replicated leases with protected writes
+    idea: Route a resource to a replicated shard. It records grants, renewals, releases and expiry in one committed order, gives each grant a higher number, and makes protected systems reject old numbers.
+    keyInsight: The service gives one current permission and the protected resource closes the remaining late-process race. Shards scale unrelated resources while a split side without enough replicas waits.
+    strong: true
+    commonMistakes:
+      - Trusting a client to stop after its lease without fencing its writes
+      - Granting from a replica that cannot reach a quorum
+wrongApproaches:
+  - id: cache-lock
+    idea: Store the lock in a cache with a time to live and let whichever cache node answers first decide.
+    whyWrong: A cache failover or network split can expose different values to different clients. It has no one committed order for ownership.
+    counterexample: Two clients reach different sides of a cache split and each receives an empty value for the same resource.
+    probe: Two cache nodes cannot communicate. Which one is allowed to tell a client it owns the resource?
+    figures: [quorum-path]
+  - id: timeout-is-death
+    idea: Give the lock to a waiting client as soon as the current holder misses one heartbeat.
+    whyWrong: A delayed heartbeat or a paused client is not proof of death. The old holder may resume and continue work while the new holder starts.
+    counterexample: A client pauses briefly, misses one renewal, and then resumes its database write.
+    probe: Your heartbeat is delayed, not lost. What prevents the first holder from still working after you grant the second lease?
+    figures: [expiry]
+  - id: client-only-stop
+    idea: Tell every client to stop when its lease ends, with no check at the protected resource.
+    whyWrong: A paused or defective client can send a request after it should have stopped. The resource cannot tell that request from one made by the current holder.
+    counterexample: An old job wakes after a new job has already committed a configuration change.
+    probe: The old process resumes late and sends one write. What field makes the resource refuse it?
+    figures: [fence]
+  - id: serve-minority
+    idea: Keep the last known leader serving acquires and renewals even after it loses contact with its peers.
+    whyWrong: The other side can elect a new leader from a majority and issue a later owner. The old leader would create overlapping permissions.
+    counterexample: One old leader has one replica, while the other two elect a replacement.
+    probe: The isolated leader still hears from its clients. What evidence does it have that its renewal is safe?
+    figures: [quorum-path]
+  - id: reset-counter
+    idea: Delete all state for a released resource and start its next lease number from the beginning.
+    whyWrong: A delayed write from an old lease can then look newer than, or equal to, the first lease after reset. The protected resource loses the ordering proof.
+    counterexample: A release is compacted, the service restores, and an old client retries a write with its former number.
+    probe: Once a lock is free, why keep any record about its old holder at all?
+    figures: [schema:tokens, fence]
+hints:
+  - level: 1
+    text: If a process pauses after it got permission, can your service make that process stop?
+    when: They claim an expiry alone prevents two writers.
+  - level: 2
+    text: What does every live holder do much more often than a new caller arrives?
+    when: They size only the acquire path.
+  - level: 3
+    text: Which side of a network split is allowed to make a new ownership decision?
+    when: They let every replica keep granting.
+  - level: 4
+    text: A client sees a timeout on renewal. What fact did it learn, and what must it do next?
+    when: They treat a timeout as a successful renewal.
+  - level: 5
+    text: The old holder wakes after a new holder has started. Where can you reject its write?
+    when: They rely only on client behaviour.
+  - level: 6
+    text: When a lock is released, what state must outlive the live lease record?
+    when: They reuse a permission number after expiry or restore.
+deepDives:
+  - question: How do two concurrent acquire requests for one resource result in one holder?
+    goodAnswer: >-
+      Routes the resource key to one ordered shard and makes its leader propose a grant through a majority before answering. At apply in log order, checks the request id and argument digest before testing the live row and incrementing its counter; an identical in-flight duplicate returns the first result. A held answer is an advisory leader read and commits nothing. A live record makes the next distinct request wait. Unrelated resources go to other shards, so {{mutation_qps}} becomes {{shards}} running at planned load at {{mutations_per_shard}} rather than one global queue. If an answer was lost during a leader change, the client retries the same request id. Within the retention window, a new leader replays the committed result; an uncommitted proposal was never permission. After {{request_dedupe_seconds}} and compaction, the service cannot distinguish the retry from a fresh request. The client must abandon that id and reconcile its prior work before creating a new explicit intent; a status read alone gives no permission.
+    push: The first leader loses an acquire answer and a replacement is elected. The client retries after {{request_dedupe_seconds}} and compaction. Is the old request still safe to repeat?
+    figures: [contention, diagram:quorum, acquire]
+  - question: How do you unblock a resource after its holder disappears without declaring a delayed holder dead?
+    goodAnswer: >-
+      Returns a ttl of {{lease_seconds}}. The client counts {{client_work_window}} from the first attempt send time for that request id, never from reply receipt. Retries cannot extend it. A renewal success after the existing stop point leaves the client stopped; only a new acquire request may restart work. The leader refuses renewals past its local recorded timer even while expiry is awaiting commit. The log holds durations, with the serving leader arming local timers at apply. On election, each inherited row remains live for a full lease from the new leader's start plus {{failover_slack}} of slack before reuse; matching holders may renew and arm fresh timers. Empty keys need no wait. Expiry commits before the next grant. Bounded relative clock drift is {{drift_seconds}} over a lease, within {{client_margin}}; pauses and clock jumps still need protection at the resource.
+    push: The old leader grants a lease just before it crashes, and the new leader has caught up with the committed log. Why must it still wait before granting the same resource to somebody else?
+    figures: [expiry, renew-release]
+  - question: A process wakes late and sends a write. How does the write get rejected?
+    goodAnswer: >-
+      Gives every newly committed grant a larger durable number for that resource. Every protected mutation carries it. The resource atomically stores the greatest number it accepted and rejects a smaller number, even if the old client never learned its lease was lost. Before the resource has seen the new number it can still accept the old one. The new holder first atomically raises the stored number, then reads; read-modify-write either shares that transaction or checks data version and number at commit, retrying on conflict. Permanent token rows survive release, moves and restore; disaster recovery advances the durable epoch. A receiver that performs an external effect before making that comparison is not protected: move the comparison into its atomic write, or use a token-aware idempotent command or gateway before the effect. The lock service alone cannot repair an already emitted irreversible effect.
+    push: The new holder reads business data, the old holder writes before the new number is stored, and the new holder writes its computed result. Is either write rejected? Also, what if an external effect happens before the number is stored?
+    figures: [fence, schema:tokens]
+  - question: What happens when replicas are split and a new leader is elected?
+    goodAnswer: >-
+      Requires {{quorum}} of {{replicas_per_shard}} to commit every state change. The minority may report stale status but cannot grant, renew or expire a lease. The majority elects one leader, which catches up with the committed log and applies the inherited-row reuse window; matching renewals and grants on empty keys can proceed. Any two majorities intersect, so there cannot be two different committed histories for a resource. An isolated old leader that receives a renewal cannot commit it and must return unavailable or time out; the client does not extend its own deadline and stops protected work. Returning a local success would create an ownership claim the new majority did not record.
+    push: The isolated old leader receives a renewal from a client before that client's local deadline. It cannot reach enough peers. What does the client do, and why is that safer than returning success from the old leader?
+    figures: [quorum-path, failover, diagram:recovery]
+followUps:
+  - question: What changes if a resource must be owned across regions?
+    goodAnswer: Give the resource one home region and send ownership traffic there. A cross-region majority increases recovery time and makes partition unavailability more common, so use it only when the resource truly needs one global owner.
+  - question: How do you restore a replica without reusing old state?
+    goodAnswer: Install a snapshot that includes the last token for every resource, then replay the committed log to the leader's position before the replica votes or serves. Moves carry last_tokens and the recovery epoch with each key. Tokens are ordered epoch-and-counter pairs. A whole-shard restore missing committed log obtains a strictly higher epoch from an independent durable allocator, fences old groups and waits the reuse window before serving; without proof of the epoch high-water mark it stays unavailable. Never reconstruct live locks from client memory.
+    figures: [schema]
+  - question: What if a client needs to hold a lock while it processes a long job?
+    goodAnswer: Keep the protected critical section short. Renew while the client is healthy, checkpoint work by the token, and let a replacement resume only after old-token writes are rejected. A lease is not a substitute for a job scheduler.
+    figures: [renew-release]
+  - question: How do you make release safe when the answer is lost?
+    goodAnswer: Release carries the lease id, token and request id. The first committed release removes only that exact current lease; a retry returns released or already lost and cannot delete a later holder.
+  - question: What breaks first as usage grows?
+    goodAnswer: Renewal load grows with {{active_locks}}, a single resource can serialize one shard, and quorum loss makes a shard unavailable. Watch per-resource queues, election churn and stale-token rejections before adding capacity blindly.
+rubric:
+  - dimension: requirements
+    strong: Asks whether safety beats availability, what protected resources can compare, how quickly recovery is needed, and what failure domains exist. States that a lock cannot stop a paused process by itself.
+    weak: Treats a lock as a generic cache key, or never asks how a late writer is rejected.
+  - dimension: estimation
+    strong: Counts renewals as well as acquires, works out {{mutation_qps}}, and turns it into {{shards}} operating independently. Chooses a lease duration that explains recovery delay and client work time.
+    weak: Sizes only new requests, or uses a lease number without saying what the chosen time buys and costs.
+  - dimension: architecture
+    strong: Routes one resource to a replicated shard, commits the lease before answering, gives clients an explicit stop rule, and makes protected systems compare a durable number. Can walk acquire, renew and release end to end.
+    weak: Names consensus with no record or recovery story, or lets a follower grant a lock by itself.
+  - dimension: deepDive
+    strong: Explains quorum intersection, leader recovery, expiry ordering and a late writer without being pushed. Preserves the last token after a lease ends and identifies the atomic comparison at the resource.
+    weak: Treats a timeout as death, says clients should behave, or lets an old leader serve after it loses a majority.
+  - dimension: tradeoffs
+    strong: Says a minority waits, renewals create load, a shorter lease increases churn, and token-aware resources cost integration work. Names hot resources and lost quorum as different limits.
+    weak: Presents leases as both immediately recoverable and always available, or says every resource scales equally.
+  - dimension: communication
+    strong: Leads from safety requirements to numbers, then walks a failure at a time using the board. Separates what the lock service proves from what the protected resource must enforce.
+    weak: Gives a list of distributed-systems terms without deciding where ownership, expiry or stale writes are checked.
+neverReveal:
+  - quorum-replicated shard
+  - local stop timer
+  - token comparison
+  - conservative reuse window
+safeWords:
+  - for: quorum-replicated shard
+    say: the group that must agree before it answers
+  - for: local stop timer
+    say: when the client gives up work by itself
+  - for: token comparison
+    say: the check made beside the protected data
+  - for: conservative reuse window
+    say: a safety delay before a replacement can hand work over
+interviewerNotes: >-
+  The important distinction is between a lease the service granted and a process that continues to run. Let candidates state the safety requirement first, then ask where a late write is rejected. Strong candidates make the protected resource compare a durable number rather than trusting a client. The next separator is a partition: ask which side can renew and why. Do not let a candidate say consensus as a magic word; ask what is committed, when it is answered, and what a new leader does with a lease from its predecessor. The scale arithmetic should reveal renewal load, but correctness deserves most of the time. Numbers in these notes are for answers after the candidate has estimated.
+teaching:
+  intuition: >-
+    Start with one locked door and ask what happens when the key holder vanishes. A permanent key blocks everyone forever, so permission must end. But an ending permission cannot force a paused holder to stop, so the door itself must know which permission is newer. Then spread the lock service across machines: the machines that can agree write down one order, while an isolated machine waits. Each part handles one failure: a lease handles a crash, the client gives up work on time, the protected resource refuses an old writer, and the replica group preserves one history.
+  prerequisites:
+    - What a network partition means, and why a timeout does not prove a machine crashed
+    - What a database transaction can make atomic
+    - Why a process may pause and later resume with an old request
+    - That several replicas need an agreed order before they can act as one service
+  analogies:
+    - A theatre prop pass with an expiry time. A new pass can be issued when the old one expires, but the stage door checks the serial number before it lets a person move the prop.
+    - A signed shift log. A supervisor can hand work to somebody new only after enough staff agree on what the last signed handover said.
+  lesson:
+    - ask: One job asks to own tenant 87's export. What does each part do with the request, and what can come back?
+      goal: Follows the acquire from the application through its client to the shard leader, and names the two answers, a lease with a number and a time allowed, or held with when to try again.
+      figures: [diagram:start]
+    - ask: What does the leader keep for each resource, and what must stay after a lease ends?
+      goal: Says each resource has one live record of holder, lease id, number and time allowed, and that the last number is kept after a release or expiry, so the next holder always gets a larger one.
+      figures: [diagram:data]
+    - ask: How many changes does the service commit while many locks stay held, and why can't one machine decide them?
+      goal: Computes {{mutation_qps}} from grants, releases, renewals and expiries, splits it over {{shards}} by resource key, and gives each shard {{replicas_per_shard}}, of which {{quorum}} must store a change before it counts.
+      figures: [load, diagram:quorum, schema:log]
+    - ask: Two callers ask for the same resource together. What decides which one wins?
+      goal: Says the shard's agreed order holds one grant and makes the other request wait, because every change for a key goes through one leader's list.
+      figures: [diagram:quorum, contention]
+    - ask: Walk an acquire through the service. At what point can the client start work?
+      goal: Marks the moment {{quorum}} have stored the grant as the point at which an acquire may return, so a leader that has lost its majority can never hand out a second owner.
+      figures: [diagram:quorum, acquire]
+    - ask: A holder keeps working. How does it keep permission, and what does a renewal timeout mean?
+      goal: States that a renewal counts only once agreed, and that a timeout makes the client stop at its existing deadline rather than assume the service failed.
+      figures: [diagram:start, renew-release]
+    - ask: The holder becomes unreachable. When may somebody else take over?
+      goal: Places an agreed expiry before the later grant, while the silent holder has already stopped by its own deadline, so the two never work at once.
+      figures: [diagram:quorum, expiry]
+    - ask: An old job pauses, wakes after another holder took over, and sends its write. Which system has the final word?
+      goal: Has the protected resource compare the incoming number with the last one it accepted in the same atomic write and refuse a smaller one, with the new holder raising the stored number before it reads.
+      figures: [diagram:fence, fence, schema:tokens]
+    - ask: Replicas split into two groups. Which group can make a new decision, and what does a new leader do first?
+      goal: States that only the majority may change ownership because any two majorities share a machine, and that a new leader catches up on agreed changes and waits {{leader_wait}} before reusing a lease nobody renews.
+      figures: [diagram:quorum, quorum-path, failover]
+    - ask: What happens first when load or failures grow?
+      goal: Names renewal load, one hot resource and quorum loss as three distinct limits, with a signal and response for each.
+      figures: [diagram:recovery]
+  practiceVariants:
+    - change: Some protected writers are external systems that cannot store the permission number.
+      teaches: Why a lock service cannot solve an uncooperative receiver, and when a gateway or a different ownership boundary is needed.
+    - change: A tenant needs many related resources at once.
+      teaches: Ordering resource keys, avoiding deadlock, and deciding whether one coarser resource is safer than many fine-grained leases.
+    - change: Ownership must survive a region outage.
+      teaches: Home-region routing, cross-region quorum cost, and why an explicit failover policy is safer than silent multi-region grants.

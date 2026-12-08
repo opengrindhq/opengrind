@@ -1,0 +1,226 @@
+<section step="1">
+<p>A matchmaking service sounds like a line at a counter: players join, and when enough have gathered they are sent off to play. That is where a weak answer stops. The real work is in the questions it skips. How are ten compatible players found without looking at everyone? What happens in a quiet hour, when too few are close in rating? What if two matchers want the same player, or the player leaves at the very moment a match forms? And what if the worker that ends stale waits is down? So we start by asking how big the crowd is and what each player is promised.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many players wait at the peak, and for how long?</p><p><b>Interviewer:</b> About {{peak_waiters}} in the busiest hour, and a player waits {{mean_wait_s}} on average.</p></div>
+<div class="talk"><p><b>You:</b> How many make a match?</p><p><b>Interviewer:</b> {{match_size}}, as two teams. Parties are out of scope.</p></div>
+<div class="talk"><p><b>You:</b> Is there a limit to the wait?</p><p><b>Interviewer:</b> Yes, {{max_wait_s}} at most. After that the player is told no match was found.</p></div>
+<div class="talk"><p><b>You:</b> How fair must a match be?</p><p><b>Interviewer:</b> Close in rating, and closer in a busy hour. A player in a quiet hour should still get a match where one is possible. How is yours to decide.</p></div>
+<div class="talk"><p><b>You:</b> Can a player leave?</p><p><b>Interviewer:</b> At any time, including the moment a match forms. That has to resolve cleanly.</p></div>
+<div class="talk"><p><b>You:</b> How does a player learn the outcome?</p><p><b>Interviewer:</b> It is pushed to their open connection at once. A client that reconnects can ask for its state.</p></div>
+<div class="talk"><p><b>You:</b> What happens after a match is found?</p><p><b>Interviewer:</b> Out of scope: game servers, ready checks, rating updates and cheat checks.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that does five things:</p>
+<ul>
+<li>Take a player into a queue for a game mode.</li>
+<li>Let the player leave at any time.</li>
+<li>Find compatible players, same mode and region and close in rating, and group them.</li>
+<li>Tell each player the outcome: matched, cancelled or timed out.</li>
+<li>End every wait that goes on too long.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>One place at a time.</b> A player is in at most one queue entry and one match.</li>
+<li><b>Never both.</b> A player who is matched is never also told they were cancelled.</li>
+<li><b>No wait lasts for ever.</b> An entry ends by its deadline even if workers are down.</li>
+<li><b>Quick.</b> Every answer comes in about a second, and the peak load stays steady.</li>
+</ul>
+<p>We leave out parties, ready checks, server allocation, rating updates and failover between regions.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we choose and say aloud.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first number to find is the rate of joins. In the busiest hour the crowd is steady, so players leave the queue as fast as they enter it, and the rate is the crowd divided by the wait. At the peak the service takes {{join_rate}}. Most of those end in a match, {{matches_rate}} of them, and each match takes {{match_size}}. Players leaving first run at {{cancel_rate}}, and those who run out of time at {{timeout_rate}}.</p>
+<p>The second number is the matching pass. If every waiting player is looked at once a tick, the matchers examine {{scan_per_s}}. One matcher examines {{scan_rate}}, and we plan it at half load, so {{matchers}} are needed and {{matchers_total}} with one spare. The whole queue is small, only {{queue_bytes}} of entries, so reading it every tick is cheap. The third number is writes. A join causes several writes to the entry store, which comes to {{store_write_rate}}. One store node takes {{store_cap}}, so the total alone would fill a node. The store must be split, and {{fig:load}} draws these rates to scale.</p>
+<figure data-figure="load"></figure>
+<p>The split is by region, because a player is only ever matched inside one. An average region takes {{region_writes}}. Regions are not equal, and the busiest sits at several times the average, so it takes {{hot_region_writes}}, which is {{hot_region_util}} of one node. {{fig:store-load}} shows that against the limit. Each partition keeps a copy that can take over, and a write is answered only once that copy has it, so a failover never loses a match a player was told about. The matchers' scans read from that copy: the busiest region is scanned at {{hot_region_scan}}, far more than its writes, and a stale read costs nothing, because the claim checks every row again on the primary.</p>
+<figure data-figure="store-load"></figure>
+<p>{{fig:failover}} draws that failover: the match is answered only once the copy holds it, so when the primary fails the copy takes over with the match already in it.</p>
+<figure data-figure="failover"></figure>
+<p>Two more sizes. The players' open connections need {{gateway_total}} for connections, with one spare, at half of what each can hold. And the log of outcomes grows by {{log_bytes_day}} a day, which belongs in cheap storage, not in the entry store.</p>
+
+<h3>The API</h3>
+<p>Three calls and one pushed message are enough. The rating comes from the server, never from the client.</p>
+<pre><code>POST /v1/queue
+  body:    mode, region
+  returns: the entry, state waiting, and its deadline
+           (the same entry again if the player is already in)</code></pre>
+<p class="note">The client sends a key it made with each join, kept in the row, so a retry gets the same entry back whatever has happened to it since. A new join reuses the player's row only once its entry has ended, so a player can queue again after a match but never holds two entries.</p>
+<pre><code>DELETE /v1/queue
+  returns: cancelled, or matched if a match got there first</code></pre>
+<pre><code>GET /v1/queue/state
+  returns: waiting, matched with the match id, cancelled or timed out</code></pre>
+<p class="note">For a client that has just reconnected. The pushed message carries the same states.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>entries</code> has one row for each waiting player, keyed by the player so a player never holds two live entries. Its <code>state</code> moves from waiting to claimed to matched, or to cancelled or expired. The <code>deadline</code> and the time a claim runs out are set by the store's own clock, so no worker's clock matters. <code>matches</code> is written once and never changed. <code>outcomes</code> is the log of what each player was told, and each row has an event id so a duplicate can be spotted. Entries and matches of one region sit in the same database, so one transaction can change entries and write the match together.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the player. A join or a leave goes through the gateway to the queue service, which keeps nothing itself and writes to the entry store. A matcher scans the entries on a regular tick, claims compatible players and writes the match. An expiry sweeper ends entries that have run out of time. Every committed change also writes a row to an outbox table in the same transaction, and a relay copies those rows to the outcome events, so none is lost; after a crash the relay may send one twice, which the event id makes harmless. The notifier reads those and pushes the outcome to the connection node that holds the player's open connection. The event log keeps a copy for good. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Joining and being matched</h3>
+<p>{{fig:join}} walks the path from a click to a match. The first six messages are the join itself, and the answer goes back along the way it came. The framed messages belong to the matcher, and run on every tick whether or not a join has just arrived. Notice that the queue service never looks for a match: finding and joining are separate jobs, so a slow search can never hold up a join.</p>
+<figure data-figure="join"></figure>
+
+<h3>Leaving the queue</h3>
+<p>{{fig:leave}} is the shorter path. The leave is one statement that works only while the entry is still waiting. The framed messages show what happens instead when a match got there first, and the player is told the match, not a cancel.</p>
+<figure data-figure="leave"></figure>
+
+<h3>Telling the player the outcome</h3>
+<p>{{fig:push}} follows an outcome out to the player. Players are spread over the connection nodes by a hash of the player id, so the notifier works out which node to ask with no lookup. If the push is lost, or the client was offline, it reconnects and asks for its state, which is always in the entry store.</p>
+<figure data-figure="push"></figure>
+
+<h3>A wait that runs out</h3>
+<p>{{fig:timeout}} is the third path. The sweeper finds entries past their deadline, marks them expired and announces it, and the player is told that no match was found. We come back to why the sweeper is only a helper in the third deep dive.</p>
+<figure data-figure="timeout"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Finding compatible players without scanning everyone. Making sure no player is ever in two matches, and that a leave and a match resolve cleanly. And ending waits even when workers fail.</p>
+
+<h3>Finding compatible players</h3>
+<p>A match needs ten players in the same mode and region and close in rating. The crowd is {{peak_waiters}}, so two things go wrong. Looking at everyone for every join wastes work, and a fixed rating gap starves thin parts of the crowd. Split the crowd by mode, region and rating band and you get {{buckets}}. At the peak an average bucket holds {{per_bucket}}, which is enough for several matches. The top band is thinner, with {{tail_bucket}}, barely one match. In a quiet hour the average bucket holds {{offpeak_per_bucket}}, and a top band bucket {{tail_bucket_offpeak}}, not even one player. {{fig:thin}} puts these side by side.</p>
+<figure data-figure="thin"></figure>
+<p>So in a quiet hour no bucket can fill a match with a fixed gap. That is the problem the search has to solve.</p>
+
+<h4>Option 1: one global queue</h4>
+<p>Keep everyone in one list and scan it for each join. It is the simplest thing, and every player is visible. But the work grows with the whole crowd times the rate of joins, which is far out of reach of one matcher examining {{scan_rate}}.</p>
+
+<h4>Option 2: buckets with a fixed window</h4>
+<p>Split by mode, region and rating band, and match only players within a fixed rating gap. Each pass reads only a slice, and matches are always close. But in a quiet hour most buckets never hold ten, so players wait the full time and then time out.</p>
+
+<h4>Option 3: buckets with a gap that grows with waiting</h4>
+<p>The gap starts at {{initial_window}} and grows by {{widen_step}} every {{widen_every_s}}, until the longest wait of {{max_wait_s}} brings it to its cap of {{max_window}}. {{fig:window}} shows the gap allowed at three waits. A player who has waited the average time can be matched with anyone within {{mean_window}}. Bands are {{band_points}} wide, so in a quiet hour, counting only players on one side of a rating, about {{quiet_reach_mean}} sit inside the gap at the average wait and {{quiet_reach_cap}} by the cap: an average band fills a match well before the limit, and only the edges of the rating range run short. The gap is set by the oldest player in a match, and everyone chosen must sit within it of that player.</p>
+<figure data-figure="window"></figure>
+<p>A matcher owns every band of one mode and one region, so a gap that crosses a band edge never crosses to another matcher. Each tick it reads its slice, oldest first, as {{fig:tick}} shows. If enough players fit inside the gap, it claims them as one match. If the claim finds a gap, because someone left or was taken, it tries again on the next tick. If the oldest player can't be filled, the pass moves on to the next oldest as the anchor in the same tick, so one outlier never holds up the players behind them.</p>
+<figure data-figure="tick"></figure>
+<figure id="search-options"><table class="compare">
+<thead><tr><th>One global queue</th><th>Buckets, a fixed gap</th><th class="picked">Buckets, a gap that grows<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Every player is visible</li></ul></td><td><ul><li>A pass reads only a slice</li><li>Matches are always close</li></ul></td><td class="picked"><ul><li>A pass reads only a slice</li><li>Thin hours still make matches</li><li>The oldest player is served first</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Work grows with the whole crowd</li><li>Slower as the peak builds</li></ul></td><td><ul><li>Quiet buckets never fill</li><li>Players time out for nothing</li></ul></td><td class="picked"><ul><li>Later matches are less even</li><li>One more number to tune</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find compatible players</figcaption></figure>
+<p>{{fig:search-options}} compares them. <b>We choose buckets with a gap that grows with waiting</b>, because it keeps each pass small and lets a thin hour still match, and a player is never made to wait for a perfect match. The cap keeps the worst matches bounded.</p>
+<div class="talk"><p><b>Interviewer:</b> In a quiet hour, a top-rated player waits the whole time. What do they see?</p><p><b>You:</b> The gap reaches its cap and there are still not enough players near their rating, so the entry ends and they are told no match was found. That is the price of the cap. We would rather say so plainly than make a lopsided match for them.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A wide gap makes lopsided matches.</b> That is why it stops at {{max_window}}, and why we would watch how often matches are made near the cap.</li>
+<li><b>A matcher dies.</b> The spare takes its slices. If two matchers briefly think they own the same slice, the only cost is wasted scanning, because the claim in the next dive lets one of them win.</li>
+<li><b>One slice is far busier than the rest.</b> A single mode and region holds about one forty-eighth of the crowd on average, far less than one matcher examines in a second, so one matcher holds even a busy one with room to spare.</li>
+</ul>
+
+<h3>Never two matches, and a leave against a match</h3>
+<p>Two matchers can read the same waiting players and both decide to match them. A leave can arrive at the same moment as a claim. This is not rare: leaves that land while their player is being matched run at up to {{race_per_s}}, counting a whole tick as the time between a matcher's read and its claim, so it happens every second of the peak. {{fig:race}} shows two matchers going for the same set.</p>
+<figure data-figure="race"></figure>
+
+<h4>Option 1: read, then write</h4>
+<p>Read the players as waiting, then mark them matched in a separate call. Between the read and the write the second matcher does the same, and both think they have the players.</p>
+
+<h4>Option 2: a lock key in a shared cache</h4>
+<p>Take a lock key for each player in a cache before matching. It is fast, but a failover can lose a lock, and the lock and the entry store can disagree about who holds a player.</p>
+
+<h4>Option 3: one step that changes only waiting entries</h4>
+<p>Claim all ten in one statement that changes only entries still waiting, run by the store under the row locks. Either all ten change or none do. The second matcher's statement waits for the first, checks the committed rows, finds them claimed, and changes nothing. The matcher compares the rows changed with the ten it wanted, and tries another set if it is short. The claim also sets a match id the matcher made and a time the claim runs out.</p>
+<p>A leave is the same race with a player in place of a matcher. {{fig:leave-race}} shows both orders at one entry. If the leave goes first, the entry is marked cancelled, the claim finds a gap, and the player is told they left. If the claim goes first, the leave finds the entry claimed and changes nothing. One rule decides both, and no order can leave a player both cancelled and matched.</p>
+<figure data-figure="leave-race"></figure>
+<figure id="claim-options"><table class="compare">
+<thead><tr><th>Read, then write</th><th>A lock key in a cache</th><th class="picked">One step on waiting entries<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td><ul><li>Very fast</li></ul></td><td class="picked"><ul><li>Check and take are one step</li><li>All ten or none</li><li>The store alone decides</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Two matchers take one player</li></ul></td><td><ul><li>A failover can lose a lock</li><li>The cache and the store can disagree</li></ul></td><td class="picked"><ul><li>The loser still costs a statement</li><li>A set that fails is built again</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take ten players</figcaption></figure>
+<p>{{fig:claim-options}} compares them. <b>We choose one step on waiting entries</b>, because the store that keeps an entry is then the only thing that decides it, and there is no moment when two matchers can both be told yes.</p>
+<div class="talk"><p><b>Interviewer:</b> The matcher claims ten players and then dies. What happens to them?</p><p><b>You:</b> {{fig:crash}} shows it. The claim runs out after {{claim_s}}, much longer than a write takes, and the entries go back to waiting, so another matcher can pick them up. Nobody is lost.</p></div>
+<figure data-figure="crash"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The matcher dies after claiming.</b> Those players wait a few seconds longer. Their deadline does not move, so a claim never extends a wait.</li>
+<li><b>The matcher is slow, not dead.</b> Writing the match and marking the entries matched is one transaction that works only while the entries still carry this matcher's match id and the claim has not run out. If the claim has run out, it changes nothing and the match row is rolled back. A retry carries the same match id, so it writes the same match once.</li>
+<li><b>A leave finds an entry that is claimed.</b> The same statement records the leave on the entry, and the service answers that a match is forming. If the match is written, the push says matched. If the claim runs out, the entry turns cancelled instead of waiting, so a player who asked to leave is never put back in the queue. A repeated leave returns the state the entry ended in.</li>
+</ul>
+<p>{{fig:slow}} draws the slow matcher: its claim runs out, a second matcher claims the same players for a match of its own, and the first matcher's late write changes nothing, because the entries no longer carry its match id.</p>
+<figure data-figure="slow"></figure>
+
+<h3>Ending stale waits</h3>
+<p>A player must never wait past the limit, even if every worker is down. {{fig:lifecycle}} shows the life of one entry. The question is what ends a wait.</p>
+<figure data-figure="lifecycle"></figure>
+
+<h4>Option 1: a timer for each entry</h4>
+<p>Set a timer when a player joins and end the wait when it fires. Each wait ends on its second, but a timer lives in a process. If that process restarts, every timer it held is gone, and those players wait for ever.</p>
+
+<h4>Option 2: a sweeper alone</h4>
+<p>A job finds old entries and ends them. It is simple, but entries only end when it runs. While it is stopped, entries stay past their time, and matchers happily put them into matches.</p>
+
+<h4>Option 3: the end time in the entry, read by everyone, with a sweeper to tidy</h4>
+<p>The deadline is written into the entry when it is made, from the store's clock. Every reader treats an entry past its deadline as over: a matcher skips it, and a state check says timed out. The sweeper still runs every few seconds, marking those entries expired and announcing it, so the player is told and the log is complete.</p>
+<p>{{fig:sweep}} shows what happens when the sweeper is down. At the timeout rate, a sweeper outage of {{sweeper_outage_s}} leaves {{stuck_entries}} past their time, {{stuck_share}} of the whole crowd at the peak. Under this option the matchers skip them. The join returned each entry's deadline, so an app still waiting when it passes asks for its state and hears it timed out at once; only the push is late. Those rows still take space and are read by every pass until the sweeper returns, and then it expires them in one burst of {{stuck_entries}}, which the notifier pushes as fast as it can.</p>
+<figure data-figure="sweep"></figure>
+<figure id="expiry-options"><table class="compare">
+<thead><tr><th>A timer for each entry</th><th>A sweeper alone</th><th class="picked">The end time in the entry, a sweeper to tidy<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Ends on its second</li></ul></td><td><ul><li>Simple</li><li>One job to watch</li></ul></td><td class="picked"><ul><li>Over on its second with no worker</li><li>One clock, the store's</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A lost timer keeps a player waiting</li><li>A timer to store for every entry</li></ul></td><td><ul><li>Ends only when it runs</li><li>Ended entries can still be matched</li></ul></td><td class="picked"><ul><li>Every reader must compare the time</li><li>The notice can be late</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to end a wait</figcaption></figure>
+<p>{{fig:expiry-options}} compares them. <b>We choose the end time in the entry with a sweeper to tidy</b>, because nothing has to run for a wait to end, and the only clock that counts is the one in the store that decides.</p>
+<div class="talk"><p><b>Interviewer:</b> A matcher's clock runs ahead of the store's. What does it do to an entry?</p><p><b>You:</b> Nothing, because no one compares times except the store. The matcher's claim statement and the sweeper's statement both use the store's clock inside the store, so a fast clock cannot end a live wait early.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The store's own clock jumps.</b> Waits end early or late by the jump. Keep it synchronised, and refuse to start if it has drifted far.</li>
+<li><b>The sweeper is down for long.</b> Players hear late that they timed out, and a client that asks for its state gets the right answer at once. Watch the age of the oldest entry past its deadline.</li>
+<li><b>A push is lost or duplicated.</b> The change was written with the update, so it is replayed. A duplicate is dropped by its event id, and a client can always ask for its state.</li>
+</ul>
+<p>{{fig:reconnect}} draws a push that never arrives, because the player's line dropped or their connection node was lost: the app reconnects, asks for its state, and hears the match from the entry store.</p>
+<figure data-figure="reconnect"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The entry store partition of the busiest region</td><td>Write latency rising, its share of one node's limit climbing</td><td>Split that region by mode, and add copies</td></tr>
+<tr><td>A matcher falling behind its slices</td><td>Time from enough players to a match growing past a tick</td><td>Move slices to the spare, add matchers</td></tr>
+<tr><td>Connection nodes, after one is lost</td><td>Many clients reconnecting and asking for state at once</td><td>Keep the spare, spread reconnects out over time</td></tr>
+<tr><td>Thin hours, for top bands</td><td>A rising share of entries ending at the cap</td><td>Merge neighbouring regions for those bands, tell players plainly</td></tr>
+<tr><td>The expiry sweeper</td><td>Age of the oldest entry past its deadline</td><td>Restart it; players are told late, nothing is matched wrongly</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A looser search with waiting.</b> Thin hours still make matches, and the price is some less even matches, bounded by a cap.</li>
+<li><b>One step to take all ten.</b> No player is ever in two matches, and the price is that a losing matcher wastes a statement and builds a new set.</li>
+<li><b>An end time in each entry.</b> A dead worker cannot keep a player waiting, and the price is that every reader must check it.</li>
+<li><b>Push, with a state call as the backstop.</b> Players hear at once, and a lost push costs only a reconnect.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from joining to an outcome, at the median and at the tail, for each mode and region.</li>
+<li>The share of matches made near the cap of the gap, and the share of entries that time out.</li>
+<li>Claims that change nothing, and claims that run out, for each matcher.</li>
+<li>The age of the oldest entry past its deadline, and the lag of the outcome events.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Parties, where a group joins as one entry and must be matched together.</li>
+<li>A ready check after a match, with a return to the queue for those who decline.</li>
+<li>Matching across neighbouring regions when a bucket stays thin.</li>
+<li>Failover of a whole region for the entry store.</li>
+</ul>
+</section>

@@ -1,0 +1,441 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  versions: ['v-3f9a1c', 'v-8b27d4']
+  roots: ['c41e…9a', '07bd…e2']
+  chunk_hashes: ['5be0…11', 'a93f…c7']
+  idx: [0, 1]
+  zero: 0
+  written_at: '2026-11-23 10:42:07'
+  rec_to: 811
+  last_from: 812
+  last_to: 827
+  unrec_from: 828
+  unrec_to: 834
+  flight_from: 835
+  moved_next: 600
+  hot_chunk: 412
+  next_chunk: 413
+  generations: [7, 8]
+  deleted: '204'
+  serving: v-1d60e5
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one version onto one machine}
+  - {id: listing, role: answer, label: what a version is checked against}
+  - {id: pieces, role: answer, label: how a version is cut}
+  - {id: record, role: answer, label: what the machine writes down}
+  - {id: ready, role: answer, label: one step to ready}
+  - {id: cache, role: answer, label: one origin behind each region}
+  - {id: mirror, role: answer, label: a second place to fetch from}
+  network:
+    style: system
+    nodes:
+    - {id: scheduler, label: Scheduler, kind: service, lane: write, layer: 0, note: says which version where, hover: 'Decides which version each machine should hold, and sends it traffic only once it is ready'}
+    - {id: server, label: Model server, kind: service, lane: read, layer: 1, note: answers with the model, hover: 'Loads a version from the ready directory; loading is another system''s job'}
+    - {id: agent, label: Fetch agent, kind: worker, lane: write, layer: 1, note: fetches and checks it, hover: 'Runs on every serving machine: fetches a version, checks it and says when it is ready'}
+    - id: disk
+      label: Local disk
+      kind: storage
+      layer: 2
+      note: the machine's own copy
+      hover: 'Where the machine keeps its model files'
+      compartments:
+      - title: on the machine
+        lines:
+        - {text: 'staging: a version coming in', reveal: record}
+        - {text: which pieces are checked, reveal: record}
+        - {text: 'ready: checked versions', reveal: ready}
+    - id: registry
+      label: Model registry
+      kind: database
+      layer: 2
+      reveal: listing
+      note: lists what's published
+      hover: 'Each version by its id: its files, its pieces and their hashes, signed'
+      compartments:
+      - title: each version
+        lines:
+        - {text: 'version id → signed list', reveal: listing}
+        - {text: 'piece size, hash of all', reveal: pieces}
+        - {text: every piece's hash, reveal: pieces}
+    - {id: cache, label: Region cache, kind: cache, layer: 2, note: the region's shared copy, hover: 'One in each region: one fill from the origin per piece, however many machines ask'}
+    - {id: mirror, label: Mirror cache, kind: cache, layer: 2, reveal: mirror, note: another region's copy, hover: 'Another region''s cache, tried when this region''s cache stops making progress'}
+    - {id: origin, label: Origin store, kind: storage, layer: 3, reveal: cache, note: where versions start, hover: 'Where versions are published, in one region; it admits only so many requests at once'}
+    edges:
+    - {from: scheduler, to: server, label: says what to load}
+    - {from: scheduler, to: agent, label: asks for a version}
+    - {from: server, to: disk, label: reads ready versions}
+    - {from: agent, to: disk, label: writes and records}
+    - {from: agent, to: registry, label: gets the signed list, reveal: listing}
+    - {from: agent, to: cache, label: asks for pieces}
+    - {from: agent, to: mirror, label: tries it when stuck, reveal: mirror}
+    - {from: cache, to: origin, label: fills each piece once, reveal: cache}
+    - {from: mirror, to: origin, label: fills what it lacks, reveal: mirror}
+
+- id: fetch
+  form: sequence
+  title: Fetching one version onto a machine
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: disk, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: origin, of: diagram}
+    frames:
+    - {id: on-a-miss, label: on a cache miss}
+    messages:
+    - {from: scheduler, to: agent, label: want it, detail: 'The scheduler asks the agent for one version by its id, never by a name that can move.'}
+    - {from: agent, to: registry, label: '{{given.versions[0]}}?', detail: 'The agent asks the registry for that version''s list: its files, the chunk size and the hash of every chunk.'}
+    - {from: registry, to: agent, label: signed list, reply: true, detail: 'The list comes back signed. The agent checks the signature and that the list names the id it asked for.'}
+    - {from: agent, to: disk, label: claim space, detail: 'It checks there is room for the whole version, {{model_bytes}}, and claims that space by sizing the files in a staging directory.'}
+    - {from: agent, to: cache, label: 'get {{given.hot_chunk}}', detail: 'Each of its {{streams}} asks for the next chunk not yet fetched: one byte range of one file, naming the version id.'}
+    - {from: cache, to: origin, label: 'fill {{given.hot_chunk}}', frame: on-a-miss, detail: 'On a miss, the cache node that owns that chunk makes one request to the origin, however many machines are waiting for it.'}
+    - {from: origin, to: cache, label: the bytes, reply: true, frame: on-a-miss, detail: 'The origin sends the chunk, and the cache keeps it for every other machine in the region.'}
+    - {from: cache, to: agent, label: the bytes, reply: true, detail: 'The bytes reach the agent, about {{chunk_s}} on one connection.'}
+    - {from: agent, to: disk, label: 'check, write', detail: 'It hashes the chunk, and only if the hash matches writes it at its offset. Every {{state_every_s}} it flushes and records the verified chunks.'}
+    - {from: agent, to: disk, label: read back, detail: 'With every chunk recorded, it reads the version back, checks every chunk again and the hash of the whole list, in {{full_recheck_s}}.'}
+    - {from: agent, to: disk, label: to ready, detail: 'It renames the staging directory into the ready directory. That one step is the commit.'}
+    - {from: scheduler, to: agent, label: 'ready?', detail: 'The scheduler asks how the version is doing, as it has throughout.'}
+    - {from: agent, to: scheduler, label: ready, reply: true, detail: 'The agent answers ready. Only now does the scheduler have the model server load it and, once loaded, send it traffic.'}
+
+- id: give-up
+  form: sequence
+  title: A fetch that stops making progress
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: disk, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: mirror, of: diagram}
+    frames:
+    - {id: nothing-left, label: if no source finishes in time}
+    messages:
+    - {from: agent, to: cache, label: 'piece {{given.unrec_from}}', lost: true, detail: 'Requests to the region''s cache stop being answered, or answer slowly, or fail their hash.'}
+    - {from: agent, label: back off, detail: 'Each connection retries after a random wait that doubles each time. The agent counts only verified chunks as progress.'}
+    - {from: agent, label: stalled, detail: 'Once the cache is full, a chunk is verified about every {{region_chunk_gap_s}} even with the whole region pulling. After {{stall_s}} with none from the cache, the agent calls that source stalled for this version.'}
+    - {from: agent, to: mirror, label: what is still missing, detail: 'It asks the mirror for the chunks still missing, with {{mirror_streams}} for the longer round trip. The link between regions carries only about {{mirror_machines}} at full speed, so the mirror turns away the rest, and they back off.'}
+    - {from: mirror, to: agent, label: 'piece {{given.unrec_from}}', reply: true, detail: 'Chunks arrive, meet the same hashes and are recorded as before. A whole version from the mirror takes about {{mirror_s}}.'}
+    - {from: scheduler, to: agent, label: 'ready?', detail: 'Throughout, the scheduler asks, and the agent answers fetching, with its verified chunks, its rate and its source.'}
+    - {from: agent, to: disk, label: mark failed, frame: nothing-left, detail: 'If the version is still not checked {{give_up_s}} after it began, the agent records it as failed, with the reason.'}
+    - {from: agent, to: scheduler, label: failed, reply: true, frame: nothing-left, detail: 'The next answer is failed. The machine takes no traffic for that version, and the scheduler places it on another machine or asks again later.'}
+    - {from: agent, to: disk, label: keep or clean, frame: nothing-left, detail: 'It keeps the verified chunks for a retry while the space is not needed, and deletes them once the version is no longer wanted.'}
+
+- id: delete
+  form: sequence
+  title: The scheduler stops wanting a version
+  reveal:
+  - {id: remove, role: answer, label: the scheduler removes one}
+  - {id: refused, role: answer, label: the one serving is kept}
+  - {id: late, role: answer, label: an old request arrives late}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: disk, of: diagram}
+    messages:
+    - {from: scheduler, to: agent, label: 'remove {{given.versions[0]}}', detail: 'The scheduler no longer wants the half-fetched version, and says so with generation {{given.generations[1]}}.'}
+    - {from: agent, to: disk, label: delete its staging, detail: 'The agent stops the fetch and deletes that version''s staging directory and its record.'}
+    - {from: agent, to: scheduler, label: '{{given.deleted}}', reply: true, detail: 'Done. The space is free for a version that is wanted.'}
+    - {from: scheduler, to: agent, label: 'remove {{given.serving}}', reveal: refused, detail: 'A request to remove the version the machine is serving.'}
+    - {from: agent, to: scheduler, label: refused, reply: true, tone: bad, reveal: refused, detail: 'Refused: the agent never deletes the version serving or the one kept to roll back to.'}
+    - {from: scheduler, to: agent, label: 'want {{given.versions[0]}}', reveal: late, detail: 'A delayed message asks for the removed version again, carrying generation {{given.generations[0]}}.'}
+    - {from: agent, label: ignored, reveal: late, detail: 'It has already seen generation {{given.generations[1]}}, which it keeps on disk, so the late request starts nothing.'}
+
+- id: fetch-time
+  form: chart
+  title: 'Where a fetch''s time goes'
+  reveal:
+  - {id: alone, role: answer, label: one machine on its own}
+  - {id: check, role: answer, label: the read-back}
+  - {id: region, role: answer, label: a whole region at once}
+  - {id: fill, role: answer, label: the cache filling}
+  chart:
+    x: {kind: number, label: seconds after the first byte}
+    bands:
+    - id: alone
+      label: One machine alone
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{alone_s}}', label: fetch}
+      - {start: '{{alone_s}}', end: '{{alone_ready_s}}', label: check, tone: accent, reveal: check}
+    - id: region
+      label: A whole region at once
+      ends: half
+      reveal: region
+      spans:
+      - {start: '{{given.zero}}', end: '{{cold_pull_s}}', label: fetch}
+      - {start: '{{cold_pull_s}}', end: '{{region_ready_s}}', label: check, tone: accent, reveal: check}
+    - id: fill
+      label: That region's cache filling
+      ends: half
+      reveal: fill
+      spans:
+      - {start: '{{given.zero}}', end: '{{fill_s}}', label: fill, tone: muted}
+
+- id: records
+  form: network
+  title: What is kept, and where
+  caption: 'The signed list of a version, the record on the machine, and what the machine reports'
+  reveal:
+  - {id: listing, role: answer, label: what the signed list holds}
+  - {id: pieces, role: answer, label: what the list says of each piece}
+  - {id: progress, role: answer, label: what the machine records}
+  - {id: report, role: answer, label: what it tells the scheduler}
+  network:
+    style: tables
+    nodes:
+    - id: versions
+      label: versions
+      note: 'In the registry. Written once when a version is published, never changed.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, note: 'What every request names'}
+        - {text: model, sub: text, note: The model it is a version of}
+        - {text: signature, sub: bytes, note: Over everything the list holds}
+      - title: example rows
+        columns: [version_id, model]
+        lines:
+        - cells: ['{{given.versions[0]}}', chat-large]
+        - cells: ['{{given.versions[1]}}', chat-large]
+    - id: layout
+      label: layout
+      note: 'In the registry, one row per version: how it is cut.'
+      reveal: pieces
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, ref: versions.version_id, note: The version}
+        - {text: chunk_bytes, sub: bigint, note: Size of every chunk but the last of a file}
+        - {text: root_hash, sub: bytes, note: 'Hash of all the chunk hashes, in order'}
+      - title: example rows
+        columns: [version_id, chunk_bytes, root_hash]
+        lines:
+        - cells: ['{{given.versions[0]}}', '{{chunk_bytes}}', '{{given.roots[0]}}']
+        - cells: ['{{given.versions[1]}}', '{{chunk_bytes}}', '{{given.roots[1]}}']
+    - id: chunks
+      label: chunks
+      note: 'In the registry, one row per chunk, so {{chunks}} for a version.'
+      reveal: pieces
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, ref: versions.version_id, note: The version}
+        - {text: idx, sub: int, badge: pk, note: 'Its place in the version'}
+        - {text: file, sub: text, note: The file it belongs to}
+        - {text: offset, sub: bigint, note: Where in that file it starts}
+        - {text: sha256, sub: bytes, note: 'The hash its bytes must have'}
+      - title: example rows
+        columns: [version_id, idx, file, offset, sha256]
+        lines:
+        - cells: ['{{given.versions[0]}}', '{{given.idx[0]}}', weights-a, '{{given.zero}}', '{{given.chunk_hashes[0]}}']
+        - cells: ['{{given.versions[0]}}', '{{given.idx[1]}}', weights-a, '{{chunk_bytes}}', '{{given.chunk_hashes[1]}}']
+    - id: state
+      label: state
+      note: 'A small file beside the staging directory, replaced whole every {{state_every_s}}.'
+      reveal: progress
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, note: The version being fetched}
+        - {text: root_hash, sub: bytes, note: 'Ties the bytes on disk to one signed list'}
+        - {text: verified, sub: bitmap, note: 'One bit per chunk, set once its bytes are flushed'}
+        - {text: source, sub: text, note: Where chunks come from now}
+        - {text: started_at, sub: timestamp, note: 'When the fetch began; the deadline counts from it'}
+        - {text: written_at, sub: timestamp, note: When this record was written}
+        - {text: checksum, sub: bytes, note: Over every field above}
+      - title: example rows
+        columns: [version_id, root_hash, verified, source, written_at]
+        lines:
+        - cells: ['{{given.versions[0]}}', '{{given.roots[0]}}', '{{given.idx[0]}} – {{given.last_to}}', region cache, '{{given.written_at}}']
+    - id: status
+      label: status
+      note: 'What the agent answers each time the scheduler asks.'
+      reveal: report
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, note: The version asked for}
+        - {text: state, sub: text, note: 'fetching, checking, ready or failed'}
+        - {text: verified, sub: int, note: 'Chunks verified so far'}
+        - {text: reason, sub: text, note: 'Why it failed, when it did'}
+      - title: example rows
+        columns: [version_id, state, verified, reason]
+        lines:
+        - cells: ['{{given.versions[0]}}', fetching, '{{given.unrec_from}}', '—']
+        - cells: ['{{given.versions[1]}}', failed, '{{given.moved_next}}', no source in time]
+
+- id: write-order
+  form: network
+  title: What happens to one piece as it arrives
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrives, label: A piece arrives, kind: state}
+    - {id: matches, label: 'Hash matches?', kind: decision}
+    - {id: drop, label: 'Drop it, ask again', kind: end, tone: bad}
+    - {id: write, label: Write at its offset}
+    - {id: due, label: 'Record due?', kind: decision}
+    - {id: next, label: Fetch the next, kind: end}
+    - {id: flush, label: Flush the data}
+    - {id: swap, label: 'Write a new record, rename it in'}
+    - {id: kept, label: Recorded, kind: end, tone: good}
+    edges:
+    - {from: arrives, to: matches}
+    - {from: matches, to: drop, label: 'no'}
+    - {from: matches, to: write, label: 'yes'}
+    - {from: write, to: due}
+    - {from: due, to: next, label: 'no'}
+    - {from: due, to: flush, label: 'yes'}
+    - {from: flush, to: swap}
+    - {from: swap, to: kept}
+
+- id: crash
+  form: row
+  title: The agent dies partway through a fetch
+  reveal:
+  - {id: on-disk, role: setup, label: what is on disk when it dies}
+  - {id: after, role: answer, label: what the restart does}
+  row:
+    strips:
+    - label: Pieces on disk
+      cells:
+      - {text: '{{given.idx[0]}} – {{given.rec_to}}', sub: recorded earlier}
+      - {text: '{{given.last_from}} – {{given.last_to}}', sub: 'up to {{state_lag_chunks}}, in the last record'}
+      - {text: '{{given.unrec_from}} – {{given.unrec_to}}', sub: 'written, not recorded'}
+      - {text: '{{given.flight_from}} on', sub: '{{streams}} in flight, half written', tone: bad}
+      then: 'The agent dies; the pieces after those were never asked for'
+    - label: What the restart does
+      reveal: after
+      cells:
+      - {text: trusted, sub: not read, tone: good}
+      - {text: hashed again, sub: '{{recheck_s}}', tone: good}
+      - {text: fetched again, tone: accent}
+      - {text: fetched again, tone: accent}
+      then: 'At most {{crash_loss_bytes}} is fetched twice'
+
+- id: moved
+  form: row
+  title: The source changes in the middle of a fetch
+  reveal:
+  - {id: change, role: example, label: a name that moves mid-fetch}
+  - {id: by-name, role: answer, label: fetching by the name}
+  - {id: by-id, role: answer, label: fetching by the id}
+  row:
+    strips:
+    - label: The name prod-latest
+      cells:
+      - {text: '{{given.versions[0]}}', sub: what it names at the start}
+      - {text: the first part of the files, sub: fetched}
+      - {text: '{{given.versions[1]}}', sub: what it names now, tone: accent}
+    - label: Asking for prod-latest
+      reveal: by-name
+      cells:
+      - {text: 'chunks {{given.moved_next}} on', sub: from the new version, tone: bad}
+      - {text: 'one file, two versions', sub: every size still right, tone: bad}
+    - label: 'Asking for {{given.versions[0]}}'
+      reveal: by-id
+      cells:
+      - {text: 'chunks {{given.moved_next}} on', sub: 'still {{given.versions[0]}}', tone: good}
+      - {text: a chunk of the new one, sub: fails its hash, tone: good}
+      then: 'The scheduler asks for {{given.versions[1]}} as a new fetch, if it wants it'
+
+- id: region-load
+  form: chart
+  title: Seconds for a whole region to fetch one version
+  reveal:
+  - {id: cached, role: answer, label: through a cache in the region}
+  - {id: none, role: answer, label: with no cache}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: The whole region through its cache, value: '{{region_pull_s}}', tone: good}
+      - {label: 'The whole region, no cache', value: '{{no_cache_link_s}}', tone: bad, reveal: none}
+
+- id: merge
+  form: sequence
+  title: Three machines miss the same piece
+  reveal:
+  - {id: misses, role: setup, label: three requests miss at once}
+  - {id: one-fill, role: answer, label: what the cache sends the origin}
+  - {id: busy, role: answer, label: when the origin is full}
+  sequence:
+    actors:
+    - {id: m-a, label: Machine A, kind: worker}
+    - {id: m-b, label: Machine B, kind: worker}
+    - {id: m-c, label: Machine C, kind: worker}
+    - {id: cache, of: diagram}
+    - {id: origin, of: diagram}
+    messages:
+    - {from: m-a, to: cache, label: 'piece {{given.hot_chunk}}'}
+    - {from: m-b, to: cache, label: 'piece {{given.hot_chunk}}'}
+    - {from: m-c, to: cache, label: 'piece {{given.hot_chunk}}'}
+    - {from: cache, to: origin, label: one fill, reveal: one-fill}
+    - {from: origin, to: cache, label: bytes, reply: true, reveal: one-fill}
+    - {from: cache, to: m-a, label: bytes, reply: true, reveal: one-fill}
+    - {from: cache, to: m-b, label: bytes, reply: true, reveal: one-fill}
+    - {from: cache, to: m-c, label: bytes, reply: true, reveal: one-fill}
+    - {from: cache, to: origin, label: 'fill {{given.next_chunk}}', reveal: busy}
+    - {from: origin, to: cache, label: 'busy, wait', reply: true, tone: bad, reveal: busy}
+
+- id: lifecycle
+  form: network
+  title: A version on one machine, from asked for to ready
+  reveal:
+  - {id: life, role: answer}
+  network:
+    style: states
+    nodes:
+    - {id: fetching, label: Fetching, start: true}
+    - {id: checking, label: Checking}
+    - {id: ready, label: Ready, tone: good}
+    - {id: failed, label: Failed, tone: bad}
+    edges:
+    - {from: fetching, to: fetching, label: next source}
+    - {from: fetching, to: checking, label: all in}
+    - {from: checking, to: fetching, label: a chunk fails}
+    - {from: checking, to: ready, label: all match}
+    - {from: ready, to: fetching, label: 'read-back finds a bad piece'}
+    - {from: fetching, to: failed, label: 'no room, or out of time'}
+    - {from: failed, to: fetching, label: asked again}
+
+- id: disk
+  form: chart
+  title: 'One machine''s disk, to scale'
+  reveal:
+  - {id: space, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Disk for model files, value: '{{local_disk}}'}
+      - {label: Ready versions kept, value: '{{kept_bytes}}', tone: accent}
+      - {label: The new version, value: '{{model_bytes}}', tone: accent}
+      - {label: Free once it is claimed, value: '{{disk_free}}', tone: good}

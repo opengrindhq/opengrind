@@ -1,0 +1,315 @@
+<section step="1">
+<p>A scheduler for a shared cluster sounds like a queue in front of some machines. That picture hides the two things that make it hard. First, the chips are costly and always wanted. A chip that sits idle while work waits is money thrown away, and the scheduler is usually the reason it sits idle. Second, the biggest jobs need many machines at the same moment, close together on the network. A scheduler that hands machines out one at a time can leave two large jobs each holding half of what they need, for ever. A weak answer draws a queue and asks for more hardware. A strong one does four things. It prices an idle hour. It places a large job all at once or not at all. It says what unit a team's share is counted in. And it makes a stopped job lose minutes rather than days. So we start by asking how big the cluster is and what runs on it.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How big is the cluster, and how is it wired?</p><p><b>Interviewer:</b> {{accelerators}} in {{machines}} of eight. Machines hang off leaf switches, {{machines_per_leaf}} to a leaf, so there are {{leaves}}. Traffic within a leaf is fast. Traffic between leaves crosses a slower layer above them.</p></div>
+<div class="talk"><p><b>You:</b> What do the jobs look like?</p><p><b>Interviewer:</b> About {{jobs_per_day}} are submitted. A share of {{small_share}} are small: {{small_accels}} for {{small_hours}}. A share of {{medium_share}} are medium: {{medium_accels}} for {{medium_hours}}. The rest are tests that finish in minutes. On top of that, {{large_running}} of {{large_accels}} each are always going, each lasting {{large_days}}.</p></div>
+<div class="talk"><p><b>You:</b> How is each team's share set?</p><p><b>Interviewer:</b> An admin gives each org a guarantee in accelerators, and the org splits it among its teams. Guarantees add up to {{guaranteed_share}} of the cluster. What isn't guaranteed, and any guarantee a team isn't using, may be lent out.</p></div>
+<div class="talk"><p><b>You:</b> Can every job be stopped and resumed?</p><p><b>Interviewer:</b> Jobs must save a checkpoint when told to. A job that can't is run only inside its own team's guarantee, where nobody will stop it.</p></div>
+<div class="talk"><p><b>You:</b> What does an hour of one chip cost?</p><p><b>Interviewer:</b> Call it {{price}}. So an hour of the whole cluster costs {{cluster_hour_cost}}.</p></div>
+<div class="talk"><p><b>You:</b> How will we know the sharing is fair?</p><p><b>Interviewer:</b> That is part of the question. Teams will complain, and you need numbers to show them, both for fairness and for how busy the chips are.</p></div>
+
+<h3>What we will build</h3>
+<p>A scheduler that decides which job runs on which accelerators, and when. It must do five things:</p>
+<ul>
+<li>Take jobs into a line. Each job has a team, a size, the hours it expects to run, and a priority within its team.</li>
+<li>Give every team its guarantee when it has work, and lend what is idle to teams that want more.</li>
+<li>Start a job that needs many machines on all of them at once, close together on the network.</li>
+<li>Stop a job with a warning when its chips are needed elsewhere, and resume it later from its last save.</li>
+<li>Report how busy the chips were, and whether each team got its share.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Only what was granted.</b> A job never runs on a chip that was not granted to it, whatever crashes, pauses or retries.</li>
+<li><b>No half-started job.</b> A job that cannot start on all its machines lets go of all of them within a bounded time.</li>
+<li><b>No deadlock.</b> Two jobs can never each hold what the other is waiting for.</li>
+<li><b>Lent chips come back.</b> A team that wants its guarantee back gets it within {{reclaim_s}}.</li>
+<li><b>No idle chip by choice.</b> No chip sits idle while work that fits it waits. The one exception is a bounded wait before a large run starts.</li>
+</ul>
+<p>We leave out the training code itself, the inside of the checkpoint format, billing teams for their use, and serving models to users.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose and say out loud.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Count work in accelerators held, never in jobs. Most jobs are small, but one large run holds as many chips as hundreds of them. {{fig:demand}} draws what each size of job holds at any moment, against the whole cluster. Small jobs hold {{small_running_accels}}, medium jobs {{medium_running_accels}} and the large runs {{large_running_accels}}. Together they want {{demand_over_supply}} what the cluster has, so the line is never empty. If a chip is idle while something waits, the cause is a placement decision, and each idle hour costs {{price}}. The whole cluster costs {{cluster_hour_cost}}, so even a small share of it idle is a large bill.</p>
+<figure data-figure="demand"></figure>
+<p>Two other numbers shape the design. The first is the size of a large run. It needs {{large_machines}}, which is exactly {{large_leaves}} of the network. It fits well only if those leaves are empty at the same moment, and it costs {{large_run_cost}} to run once. The second is failure, which is routine. Across the fleet there are {{machine_failures_day}}. One large run has {{large_machines}}, any of which can fail, so it loses one about every {{job_mtbf_h}} and sees {{failures_per_run}} before it ends. Its training state is {{ckpt_bytes}}: {{model_params}} at {{state_bytes}} each. If every machine writes its own part at {{write_bw}}, the whole save takes {{save_s}}.</p>
+<p>Submissions, by contrast, are few: {{jobs_per_day}} is a handful a minute. The scheduler is not hard because of its rate of requests. It is hard because each decision ties up costly hardware for hours or weeks. Its measurements are small too. A sample from every accelerator every {{sample_s}} comes to {{samples_per_day}}, each a handful of numbers.</p>
+
+<h3>The API</h3>
+<p>Five calls do the work. None of them lets a job pick its own machines: a job says how many accelerators it needs, and the scheduler decides where.</p>
+<pre><code>POST /jobs
+  body:    team, accelerators, declaredHours, priority,
+           image and command, idempotencyKey
+  returns: jobId, state queued</code></pre>
+<p class="note">The key is unique in the store, so a submit retried after a lost reply returns the same job.</p>
+<pre><code>GET /jobs/:id
+  returns: state, attempt, machines granted, place in line</code></pre>
+<pre><code>POST /jobs/:id/cancel
+  returns: the job, now stopping</code></pre>
+<pre><code>GET /teams/:id/usage
+  returns: delivered and entitled accelerator-hours
+           over the fairness window, by day</code></pre>
+<pre><code>PUT /orgs/:id/guarantee
+  body:    accelerators, and the split among the org's teams
+  returns: the new guarantees (admins only)</code></pre>
+<p class="note">A running job hears of a preemption as a signal from its node agent, and has {{grace_s}} to save before it is stopped.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the scheduler keeps. <code>jobs</code> holds every job with its team, its size, the hours it declared and its state. <code>machines</code> has one row per machine, with its leaf and its free accelerators. A grant changes a job's row and its machines' rows in one transaction. Three columns make that safe: the <code>version</code> on each machine, the leader <code>epoch</code> that last wrote it, and the job's <code>attempt</code>. The first deep dive explains them. <code>teams</code> holds each team's guarantee and its use in accelerator-hours, decayed over {{fair_window_days}}. <code>usage</code> keeps granted and busy hours per team per hour, the raw material of the fairness report. The first three live in the state store, which is small: a row per job and a row per machine. <code>usage</code> lives in the usage store, apart, because placing a job never waits on it.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the researcher.</p>
+<ul>
+<li>A job goes to the job API, which checks the team and the size and writes the job into the state store.</li>
+<li>The state store is the one record of the cluster: every job, every machine's free chips, every grant and each team's share. It is kept by consensus over five replicas, so losing one machine loses nothing.</li>
+<li>The scheduler is a single copy that holds a leader key in that store. It reads the line and the free chips, decides, and writes grants. A standby copy waits to take the key if the leader stops renewing it.</li>
+<li>A node agent on every machine watches the store for grants to its machine. It starts and stops workers, checks health, and writes back what its machine is doing.</li>
+<li>Jobs save to the checkpoint store. Agents send utilisation samples to the usage store, which also takes the grant log, and the fair report reads it.</li>
+</ul>
+<p>Nothing talks to a machine except through the store, so there is no second path by which a chip could be handed out. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>One scheduler for the whole cluster is enough, and it is the right shape here. Decisions come a few a minute, so one copy keeps up easily. Placing a large run needs a view of every leaf at once, which a scheduler split by team would not have.</p>
+
+<h3>Submitting a small job</h3>
+<p>{{fig:submit}} walks the path most jobs take. Notice that the researcher's call ends at the fourth message. The job is written down there, and placed later by the scheduler's own watch. Then look at the seventh and eighth messages. The scheduler serves the team furthest below its share first, and within that team the job with the highest priority. It puts the job on the fullest machine it fits, and the grant commits only if nothing it read has changed since. Before it starts anything, the agent checks that the grant names its own machine, the job and the attempt.</p>
+<figure data-figure="submit"></figure>
+
+<h3>Placing a large run</h3>
+<p>{{fig:gang}} is the path of a run of {{large_machines}}. Notice that the run gets nothing until it gets everything. The leaves are first only held. Borrowed work on them is given notice and saves. Then the ninth message grants every machine in one transaction. While the leaves empty, only jobs declared to end before the run starts are placed there. The framed message runs only when some machine has not reported ready within {{start_timeout_s}}. Then the whole run lets go and joins the line again.</p>
+<figure data-figure="gang"></figure>
+
+<h3>When a machine fails</h3>
+<p>A large run sees {{failures_per_run}} in its life, so this path is not rare. {{fig:failure}} shows it. Notice that the whole attempt is stopped, not just the failed machine, since the other workers can make no progress without it. The run comes back with a new attempt number, from the newest whole save. The spare is one of {{spares_per_run}} kept in the leaf beside the run's own, a machine that was running only short borrowed jobs, never work inside its own team's guarantee, so freeing it breaks no promise. Its job's notice of {{grace_s}} runs while the other machines load their shards, so it fits inside the restart of {{restart_s}}. That is why the loss stays the crash's {{lost_crash_s}}.</p>
+<figure data-figure="failure"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. The first is keeping one record of every chip that no crash or pause can fool. The second is placing a large run all at once and close together, without stranding chips or deadlocking. The third is sharing the cluster among teams: lending idle chips, and getting them back without losing anyone's work. The fourth is making a stop or a crash cost a large run minutes, not days.</p>
+
+<h3>One record of every chip</h3>
+<p>The promise that a job never runs on a chip it was not granted is easy to state and easy to break. Four ordinary events break it:</p>
+<ul>
+<li>A scheduler restarts and forgets what it handed out.</li>
+<li>A standby takes over while the old leader is only slow, and both grant the same free machine.</li>
+<li>A grant commits but its reply is lost, and the scheduler grants again.</li>
+<li>A run is granted all its machines and one never comes up, so the rest sit held and idle.</li>
+</ul>
+<p>Each is a moment when two parts of the system believe different things about one chip. {{fig:fence}} shows the most dangerous of them. A leader reads that a machine is free, stalls, and wakes after a second copy has taken over.</p>
+<figure data-figure="fence"></figure>
+
+<h4>Option 1: the scheduler's memory is the record</h4>
+<p>The scheduler keeps the map of free chips in memory and tells agents directly what to start. It is fast and simple. But a restart forgets every grant. After a failover, two copies can each believe they own the free chips. In the case above, the old leader wakes with its map and grants a machine the new leader has just given away, and two jobs share its accelerators.</p>
+
+<h4>Option 2: a lock per machine</h4>
+<p>Each grant first takes a lock on every machine it needs, with an expiry so a dead holder can't keep it. One run needs {{large_machines}}, taken one by one. So a run can hold some locks and wait on others, which is the deadlock of the next deep dive. And an expiry does not stop a holder that paused past it. That holder wakes still believing it has the lock, and writes anyway.</p>
+
+<h4>Option 3: one store, and every grant checks what it read</h4>
+<p>The record lives in the state store, and a grant is one transaction with two conditions:</p>
+<ul>
+<li>Every machine it touches must still have the version the scheduler read.</li>
+<li>The store's leader key must still carry the scheduler's epoch.</li>
+</ul>
+<p>The leader key is a lease the scheduler renews every few seconds. Each time a copy takes it over, the epoch goes up by one. If either condition fails, nothing is written, and the scheduler reads again. In {{fig:fence}}, the standby takes the key at epoch eight and grants the machine. The old leader wakes and writes with epoch seven, and the store refuses it. The epoch acts as a fencing token, checked by the store itself, so a paused leader can never write over a new one, however long it slept.</p>
+<p>The same conditions make a lost reply harmless. The scheduler retries by reading again, finds the job already granted with its machines' versions moved on, and does nothing more. Each grant also raises the job's <code>attempt</code>. Every worker is started with that number, and the store refuses a report, a ready or a save from an attempt that is not current. So a slow worker from an earlier start can never speak for the job. An agent starts only what the store grants to its own machine under the current attempt, and stops any worker the store does not grant.</p>
+<p>The last moment is a run that never finishes starting. {{fig:half-start}} shows one machine of a run that never says ready.</p>
+<figure data-figure="half-start"></figure>
+<p>Waiting for that machine would hold every machine of the run idle, with no end. So a run has {{start_timeout_s}} from its grant to report ready on every machine. If it misses that, the scheduler does three things in one transaction. It releases every machine. It marks the silent one suspect, so the next placement leaves it out. It queues the run again with the next attempt. The leaves stay held for it and the silent machine is swapped for a spare, so a second start does not wait for the leaves to empty again. A start that hangs therefore wastes at most {{half_start_waste}}, and never holds chips for ever.</p>
+<figure id="record-options"><table class="compare">
+<thead><tr><th>The scheduler's memory</th><th>A lock per machine</th><th class="picked">One store, grants that check versions and epoch<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fastest</li><li>Nothing else to run</li></ul></td><td><ul><li>Survives a scheduler restart</li><li>Expiry frees a dead holder</li></ul></td><td class="picked"><ul><li>One record decides every chip</li><li>A paused leader's write is refused</li><li>A run's machines granted in one step</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A restart forgets every grant</li><li>Two copies can grant one chip</li></ul></td><td><ul><li>Locks taken one by one can deadlock</li><li>A holder that paused past expiry still writes</li></ul></td><td class="picked"><ul><li>A store kept by consensus to run</li><li>Placement stops while it is down</li></ul></td></tr>
+</tbody></table><figcaption>Three places to keep who holds which chip</figcaption></figure>
+<p>{{fig:record-options}} compares them. <b>We choose one store, with every grant checking the versions it read and the leader's epoch.</b> The store is then the only thing that decides a chip, and no crash, pause or retry can make it decide twice. The cost is small. Decisions come a few a minute, and a transaction that touches every machine of a large run is still one small write.</p>
+<div class="talk"><p><b>Interviewer:</b> The state store loses its quorum for a minute. What happens to the cluster?</p><p><b>You:</b> Nothing that is running stops. Agents keep running what they were last granted, since no grant can change while the store is down. What stops is new placement. A job that ends leaves its chips free until the store returns, and each idle hour of a chip costs {{price}}. So the store runs five replicas over different racks and power feeds. Placement resumes from the record as it was, with nothing to rebuild. There is one trap. Every machine's lease and the leader key went unrenewed for that minute. So when quorum returns, the store first extends every lease by one full lease length, and only then acts on any expiry. Otherwise the scheduler would mark every machine down and stop every run at once.</p></div>
+<p>{{fig:quorum}} draws that minute and what the store does first when it comes back.</p>
+<figure data-figure="quorum"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A machine is cut off from the store with its workers running.</b> Its lease runs out and it is marked down. The scheduler grants none of its chips again until the machine has been reset through its management network and has rejoined. Until then those chips are lost to everyone, which is the price of never sharing one.</li>
+<li><b>A start is slow on healthy machines.</b> A large image pulled by {{large_machines}} at once can take longer than {{start_timeout_s}}, and the run is released again and again. So images are copied to the held leaves while they empty. A run released twice on machines that are all healthy gets a longer limit.</li>
+<li><b>The store's writes slow down.</b> A wave of reclaims can mean many grants in a minute. Each is small, but we watch commit time, and the scheduler puts all the grants of one decision into one transaction.</li>
+</ul>
+
+<h3>Placing a large run</h3>
+<p>A run of {{large_machines}} must start on all of them at the same time. It runs best when they fill {{large_leaves}}, whole, because traffic within a leaf is fast and traffic between leaves is not. Three things go wrong if a large run is placed the way small jobs are:</p>
+<ul>
+<li>Two runs can each take half of what they need and wait for each other for ever.</li>
+<li>Small jobs scattered over many machines can leave no whole machine free, let alone a whole leaf.</li>
+<li>A run that waits for its leaves to empty leaves them idle while it waits.</li>
+</ul>
+<p>{{fig:deadlock}} shows the first.</p>
+<figure data-figure="deadlock"></figure>
+
+<h4>Option 1: take machines as they free</h4>
+<p>Each run waiting in line takes a machine whenever one frees, and starts once it has them all. It looks efficient, since no machine waits for a decision. But with two runs in line, both collect machines. Each ends up with half, and neither can start. Neither gives up what it holds, and nothing else frees those machines. Every machine they hold sits idle until a person steps in.</p>
+
+<h4>Option 2: all or nothing, wherever machines are free</h4>
+<p>A run is granted nothing until {{large_machines}} are free at once. Then it gets them all in one transaction, which the store of the first deep dive makes possible. The deadlock is gone. But the free machines are usually scattered over many leaves. A run spread that way has every step slowed by a share of {{topo_slowdown}}, which over its life costs {{topo_cost_run}}. Worse, if small jobs are spread one to a machine, {{large_machines}} may never be free at the same time at all. {{fig:pack}} shows where small jobs land.</p>
+<figure data-figure="pack"></figure>
+<p>A scheduler that puts each small job on an emptier machine, to spread the load, leaves half of each machine it touches. With {{small_running}} running at {{small_accels}} each, that leaves {{spread_stranded}} free in half-empty machines. Only another small job can use them, since a medium job of {{medium_accels}} or a large run wants whole machines. Those chips, worth {{stranded_cost_day}}, can only ever be filled by more small jobs. The whole machines left are fewer than the medium jobs and large runs need between them, so larger work waits while half-empty machines are about. Put each small job instead on the fullest machine it fits, and two of them share a machine, leaving whole machines, and whole leaves, for the jobs that need them. Medium jobs are packed the same way, into as few leaves as they fit.</p>
+
+<h4>Option 3: hold whole leaves, and fill the wait</h4>
+<p>When the run is next in line, the scheduler picks the {{large_leaves}} whose work ends soonest and marks them held for it, in one transaction, all of them or none. From then on nothing new that would outlast the wait is placed there. Borrowed work on those leaves gets notice at once. Work on its own team's guarantee runs to its declared end, since nobody promised to stop it sooner. The run is granted its machines when the last one is free. {{fig:drain}} prices the ways to start.</p>
+<figure data-figure="drain"></figure>
+<p>Starting at once on whatever is free spreads the run and costs {{topo_cost_run}} over its life. Holding the leaves and letting them empty leaves chips idle while the longest medium jobs finish: up to {{medium_hours}}, so about {{drain_idle}} on average, {{drain_idle_cost}} for each start. Most of that gap can be filled. Every job declares its hours, so the scheduler places on held leaves only jobs whose declared end comes before the run's expected start. Short jobs then fill all but {{backfill_left}} of the idle time, and a start costs about {{backfill_idle_cost}}. That is small beside a run that costs {{large_run_cost}}.</p>
+<p>One case needs no emptying at all. Large runs end too: with {{large_running}} going, each lasting {{large_days}}, one ends about every {{run_end_gap_days}}. When a run reaches the head of the line and a running large run's declared end comes within {{medium_hours}}, the longest a drain could take, the scheduler marks that run's leaves held for the next one. The old run keeps them busy until its last save. Then, in the same transaction that frees them, the next run is granted the same {{large_machines}}, already whole leaves. The only idle time is the new run's start, about {{restart_s}}, which costs {{handoff_cost}}, as the last strip of {{fig:drain}} shows. That beats even a filled drain at {{backfill_idle_cost}}. But it only pays when an end is close. A run that waited for whichever end came next would wait half of {{run_end_gap_days}} on average, days rather than hours. So when no end falls within {{medium_hours}}, the run holds the leaves whose work ends soonest and they empty as above. If the finishing run's team extends its declared end past {{medium_hours}} after the hold is set, the waiting run lets those leaves go and holds the leaves whose work ends soonest instead. Its wait so far was not idle time, since the old run was using the leaves.</p>
+<p>Medium jobs are gangs too, of {{medium_accels}} on whole machines, and they meet a quieter form of the same problem. {{fig:medium-wait}} shows one.</p>
+<figure data-figure="medium-wait"></figure>
+<p>Most medium jobs start on the whole machines another medium job has just freed. But packing works against the rest. When one of a machine's two small jobs ends, that half is the fullest place a waiting small job fits, so it is refilled at once, and with the line never empty a machine is rarely empty in both halves at the same moment. A medium job could wait behind small jobs for ever. So a medium job at the head of its team's line that has waited {{small_hours}} without finding whole machines gets the same treatment as a large run, at its own size. The scheduler holds the whole machines whose small jobs end soonest, places nothing there that would outlast the wait, and gives borrowers there notice. Small jobs run about {{small_hours}}, so the medium job waits at most {{medium_wait_h}} in all. While those machines empty they are idle for about half of the {{small_hours}} they take, about {{medium_hold_cost}} a hold, less where tests of a few minutes fill the gap. A medium hold takes machines outside the leaves held for a large run, so the two never compete for the same chips.</p>
+<figure id="place-options"><table class="compare">
+<thead><tr><th>Take machines as they free</th><th>All or nothing, wherever free</th><th class="picked">Hold whole leaves, fill the wait<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No machine waits for a decision</li></ul></td><td><ul><li>No deadlock</li><li>Starts as soon as enough are free</li></ul></td><td class="picked"><ul><li>No deadlock</li><li>Whole leaves, fast steps</li><li>The wait is filled by short jobs</li><li>A finishing run's leaves passed straight on</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Two runs can each hold half, for ever</li><li>Held machines idle while it collects</li></ul></td><td><ul><li>Spread over many leaves, slower steps</li><li>May never find enough free at once</li></ul></td><td class="picked"><ul><li>Leaves partly idle while long jobs finish</li><li>Relies on declared hours and declared ends</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to start a large run</figcaption></figure>
+<p>{{fig:place-options}} compares them. <b>We choose to hold whole leaves and fill the wait with jobs that end in time</b>, taking a finishing run's leaves straight on when its end is near, with small jobs packed onto the fullest machine they fit and medium jobs given whole machines after a bounded wait. The run gets nothing until it gets everything, so it can never hold half. It gets whole leaves, so every step runs at full speed. And its wait costs about {{backfill_idle_cost}}, or {{handoff_cost}} on a handoff, rather than {{topo_cost_run}}.</p>
+<div class="talk"><p><b>Interviewer:</b> A job placed in the gap said it would run two hours. The run's start comes and it is still going. What happens?</p><p><b>You:</b> It is treated as a borrower. When its declared end passes, it gets notice and has {{grace_s}} to save, then it stops and goes back into line. Its team loses a little time, never its work. A team whose jobs overrun often has its declared hours scaled up from its own history before the next placement, so its jobs stop landing in gaps they can't fit.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two large runs are next at once.</b> Each hold takes {{large_leaves}}, so at most two holds are allowed at a time, and they never share a leaf. A third run waits holding nothing. Otherwise held leaves could swallow much of the cluster while they empty.</li>
+<li><b>A machine in a held leaf fails while it empties.</b> The run cannot start on whole leaves. It starts with a spare from the nearest leaf, so one machine's traffic crosses the slower layer until the failed one is back.</li>
+<li><b>The finishing run's leaves have a machine down at the handoff.</b> The new run starts on the other machines of those leaves and a spare from the pool beside them, exactly as after a failure, and the repaired machine replaces the spare at the run's next stop.</li>
+<li><b>A team's own medium job on a held leaf runs past its declared hours.</b> The guarantee covers the hours it declared, not more, so it is then preempted like a borrower, and the start slips by at most a notice and a save.</li>
+</ul>
+
+<h3>Sharing among teams</h3>
+<p>Guarantees add up to {{guaranteed_share}} of the cluster, so {{unguaranteed_accels}} belong to nobody, and an average team is promised {{avg_team_guarantee}}. Teams rarely use exactly their guarantee. Some have little to run this week, others far more. Three things need deciding: what a share is counted in, where an idle share goes, and how it comes back. {{fig:lending}} shows three teams, their guarantees and what each wants right now.</p>
+<figure data-figure="lending"></figure>
+
+<h4>Option 1: turns by job count</h4>
+<p>Give each team turns in the line, one job at a time. It is simple, and it counts the wrong thing. A large run holds as many chips as hundreds of small jobs, so a team running one large run and a team running small ones get the same turns for very different amounts of hardware. A team could also split one job into many to move up.</p>
+
+<h4>Option 2: fixed quotas, no lending</h4>
+<p>Each team may use its guarantee and no more. Nobody ever waits for their own share, but an idle guarantee sits idle. In {{fig:lending}}, vision wants a quarter of its guarantee while speech wants three times its own, and the rest of vision's chips do nothing. Each of them still costs {{price}}.</p>
+
+<h4>Option 3: guarantees with lending, counted in accelerator-hours</h4>
+<p>A team's use is the accelerators it holds times the hours it holds them, decayed over {{fair_window_days}} so last week counts less than today. The line is ordered by use against guarantee: the team furthest below its share is served first, first among orgs and then among the teams of an org. A team whose work fits its own guarantee always gets it. What is idle is lent, first to other teams of the same org, then to anyone, and every borrowed grant is marked borrowed in the job's row. In {{fig:lending}}, vision runs its sixteen, speech runs its own thirty-two plus the forty-eight vision is not using, and robotics runs exactly its share. When vision asks for its guarantee back, speech's borrowed jobs get notice. They save within {{grace_s}} and go back into line, and vision has its chips within {{reclaim_s}}.</p>
+<p>{{fig:reclaim}} walks that call back over the parts of the system: the notice, the save, the freed machine, and vision's grant.</p>
+<figure data-figure="reclaim"></figure>
+<p>That bound is the grace plus the slowest start in the cluster. A machine of a small or medium job holds about {{accel_state_bytes}} per accelerator, so a borrower writes its save in {{job_state_s}}, well inside {{grace_s}}. The owner's job then starts on the freed machines from an image already there, and loads its own state at the same speed, in the same {{job_state_s}}. We bound that start by a large run's restart, {{restart_s}}, because nothing in the cluster starts more slowly: {{large_machines}} forming one group and loading {{ckpt_bytes}}. So {{reclaim_s}} holds for any owner's job, and a reclaim of small jobs is usually quicker.</p>
+<p>The bound also needs the chips to come back as whole machines. A team that wants {{medium_accels}} on its guarantee needs whole machines. If the borrowed work it calls back sat a few accelerators at a time beside other teams' guaranteed small jobs, stopping it would free only halves, and the team would wait for those guaranteed jobs to end, up to {{small_hours}} rather than {{reclaim_s}}. So every machine has a mode, set by its first job and cleared when it empties: own, for work inside a guarantee, or lent, for borrowed work. Small jobs are packed two to a machine within a mode, never across. A reclaim then stops whole lent machines, and they come back whole. The price is a little packing: each mode keeps its own half-full machines.</p>
+<p>Which job stops is the other half of the rule. {{fig:victims}} shows it.</p>
+<figure data-figure="victims"></figure>
+<p>A team under its share first takes free chips. Only if none fit does it call borrowed chips back, and then from the borrowers furthest over their own share, so the team that has had most gives back first. Among those, the scheduler picks the lent machines whose jobs lose least: the least work since their last save, and the fewest chips beyond what is needed. Only borrowed chips are ever called back. A job inside its own team's guarantee is never stopped for another team, which is why a job that can't save is run only there.</p>
+<figure id="share-options"><table class="compare">
+<thead><tr><th>Turns by job count</th><th>Fixed quotas</th><th class="picked">Guarantees, lending, accelerator-hours<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple to explain</li></ul></td><td><ul><li>A team never waits for its own share</li><li>Nothing to call back</li></ul></td><td class="picked"><ul><li>Fair in what chips really cost</li><li>Idle shares do work</li><li>A share comes back in bounded time</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A large run counts as one job</li><li>Splitting jobs buys turns</li></ul></td><td><ul><li>Idle guarantees stay idle</li><li>No team can run past its share</li></ul></td><td class="picked"><ul><li>Borrowed work is stopped and resumed</li><li>Every borrower must save on notice</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share the cluster</figcaption></figure>
+<p>{{fig:share-options}} compares them. <b>We choose guarantees with lending, counted in accelerator-hours</b>, because it is the unit chips are paid for in, it puts idle shares to work, and every lent chip comes back within {{reclaim_s}}.</p>
+<p>Fairness has to be shown, not claimed. For each team, over the window of {{fair_window_days}}, the fair report compares two numbers from the usage store. Entitled hours are, for each hour, the team's guarantee or what it wanted, whichever is less; for an average team that is up to {{team_window_hours}} over the window. Delivered hours are what it was granted. A team that wanted its guarantee and got less is owed only the reclaim waits, each at most {{reclaim_s}}, so any larger gap is a defect and raises an alarm. Utilisation is shown the same way: every idle chip-hour carries its cause, from the grant log and the samples every {{sample_s}}. The causes are a hold emptying, a start that timed out, a machine down, and no waiting work that fits. Busy hours against granted hours show each team how well its own jobs use what they hold.</p>
+<p>That measure stops at each guarantee. The lent chips need one of their own: were they shared fairly among the teams that wanted more? The rule that hands them out is the same order. The next lent chip goes to the wanting team with the least use against its guarantee, so over the window each borrower's lent hours grow in proportion to its guarantee, up to what it wants. {{fig:borrow-fair}} shows one hour of it, for two teams with the same history.</p>
+<figure data-figure="borrow-fair"></figure>
+<p>Vision's forty-eight idle accelerators go thirty-two to speech and sixteen to audio, because their guarantees stand two to one, and neither gets more than it asked for. The report works this out for every hour from the usage store. It takes the lendable chips, the idle guarantees plus the {{unguaranteed_accels}} promised to nobody, at least {{lendable_window_h}} over the window. It splits them among the teams that wanted more, by guarantee, each capped at what it wanted. Summed over the window, that is each borrower's fair lent hours, set beside the lent hours it was granted. Chips come in jobs, not hours, so a borrower can be ahead or behind by about one of its own jobs, and the largest borrowed job is {{borrow_lump_h}}. A gap bigger than a team's own largest job, held over the window, is a defect and raises an alarm. A clean week proves each borrower got its weighted part of the lent chips to within one job. It says nothing about how long a job waited, which the report shows apart, by job size.</p>
+<div class="talk"><p><b>Interviewer:</b> A team splits one big job into a hundred small ones to get ahead. What does it gain?</p><p><b>You:</b> Nothing. Its place in line comes from the accelerator-hours it has used against its guarantee, and a hundred small jobs use the same hours as one big one. Splitting only changes how they are packed. Anything beyond its guarantee is borrowed, and can be called back.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A team returns after a quiet week and wants everything at once.</b> Its decayed use is low, so it goes first and calls back many borrowed chips in one wave. Each borrower loses only a notice and a restart. A job called back is not chosen again until it has run for one save interval of its own, so nobody is stopped over and over.</li>
+<li><b>An admin cuts a guarantee while the team is using it.</b> The excess becomes borrowed at once, but it sits on machines in own mode, beside guaranteed work. Calling it back frees halves, so that one wave can take up to {{small_hours}} rather than {{reclaim_s}}. The scheduler moves those jobs to lent machines at their next save, and the fair report shows the slip.</li>
+<li><b>Borrowers fill every idle chip.</b> A team with many small jobs can take all of {{unguaranteed_accels}}. That is allowed, since it is all borrowed, and the next idle chip still goes to whichever wanting team is furthest below its share.</li>
+</ul>
+
+<h3>Stops and failures that lose little</h3>
+<p>Preemption and failure are both routine here. A large run sees {{failures_per_run}} in its life, one about every {{job_mtbf_h}}, and borrowed work is called back every day. What a stop costs depends on two things: how often a job saves, and whether the save it starts from is really whole. The scheduler does not write saves, but it owns the rules that make them safe: when a job is told to save, how long it has, which attempt may commit a save, and which save a restart loads. {{fig:shards}} shows one save of a large run.</p>
+<figure data-figure="shards"></figure>
+
+<h4>Option 1: save rarely, to local disks</h4>
+<p>Each machine writes its part to its own disk, once a day. It costs almost no pause. But a failed machine takes its part with it, so the save is useless exactly when it is needed, and a crash loses on average half a day of every chip in the run.</p>
+
+<h4>Option 2: pause, and write one copy to one place</h4>
+<p>The run stops, one worker gathers the whole state and writes {{ckpt_bytes}} through one link. The pause is long, so saves are rare. And a crash during the write leaves a file that looks like a save but is not one.</p>
+
+<h4>Option 3: every machine writes its shard, the manifest last</h4>
+<p>All {{large_machines}} write their own shard at once, under new names, at {{write_bw}} each, so a save takes {{save_s}}. The run's coordinator decides the step every machine saves at, so no machine saves alone. Once every shard is in, one writer adds the manifest: the checksum of every shard, the data loader's position and every random seed, so a restart neither repeats nor skips examples. The manifest's name is then recorded with the job in the state store, only if the attempt is still current. That write is the commit. A crash before it leaves shards that nothing points to; they are never loaded, and are cleaned up later. The last {{ckpt_keep}} are kept, so a bad save can be stepped back from.</p>
+<p>How often to save is a sum. Saving often wastes pauses; saving rarely loses more to each crash, half an interval on average. Balancing the two puts the interval at the square root of the save time times the run's mean time between failures, divided by that half, which here is {{ckpt_interval_s}}. A crash then loses half an interval plus a restart, {{lost_crash_s}}. A stop with notice loses only a save and a restart, {{lost_notice_s}}, and the grace of {{grace_s}} is far longer than a save needs. Over its life the run spends {{useful_fraction}} of its time on useful steps. {{fig:loss}} draws these times side by side. The restart, {{restart_s}}, is nearly all of a stop with notice and a large part of a crash, so images stay on the machines and shards are read in parallel.</p>
+<figure data-figure="loss"></figure>
+<figure id="save-options"><table class="compare">
+<thead><tr><th>Rare saves to local disks</th><th>Pause, one copy, one place</th><th class="picked">Shards in parallel, manifest last<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Almost no pause</li><li>Nothing shared to run</li></ul></td><td><ul><li>One file to find</li></ul></td><td class="picked"><ul><li>A save takes seconds</li><li>A half-written save is never loaded</li><li>A late attempt can't commit</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A dead machine takes its part with it</li><li>A crash loses hours</li></ul></td><td><ul><li>A long pause, so saves are rare</li><li>A half-written file looks whole</li></ul></td><td class="picked"><ul><li>A checkpoint store fast enough for every machine at once</li><li>Old shards to clean up</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to save a large run</figcaption></figure>
+<p>{{fig:save-options}} compares them. <b>We choose shards written in parallel, with the manifest last and the commit in the state store</b>, because a save then takes seconds, a half-written save can never be loaded, and the same attempt numbers that guard grants guard saves.</p>
+<p>That choice needs a store sized for it. It keeps the last {{ckpt_keep}} of every running job. For the large runs that is a few copies of {{ckpt_bytes}} each; most of the space goes to small and medium jobs, whose state is about {{accel_state_bytes}} per accelerator they hold. Together that is {{ckpt_store_bytes}}. A job's saves are deleted once it ends, and what it produced is the team's to keep elsewhere. The write rate matters more than the space, and {{fig:ckpt-load}} shows it.</p>
+<figure data-figure="ckpt-load"></figure>
+<p>One large run's save writes {{run_save_bw}} for {{save_s}}. If every large run saved at once, the store would need {{all_saves_bw}}, or every save would slow and the interval with it. So the scheduler gives each large run a slot in the interval, {{stagger_s}} apart, and each run's coordinator saves at the first step after its slot. Saves of {{save_s}} that far apart never overlap. The other burst is a wave of reclaims: borrowers on every unguaranteed chip saving within one grace write {{reclaim_save_bw}}. The store is built for one large save and such a wave together, {{store_peak_bw}}, about half of what overlapping saves would need.</p>
+<p>A crash also needs a machine to restart on. A large run fills its {{large_leaves}} whole, so its spares sit in the leaf beside them: {{spares_per_run}} beside each run, {{spare_machines}} in all. They are lent machines that run only borrowed short jobs, so they are never idle, and taking one costs that job a notice and nothing else. {{fig:spares}} sizes them.</p>
+<figure data-figure="spares"></figure>
+<p>A run loses a machine about every {{job_mtbf_h}}, so its spares cover {{spare_cover_days}} of failures before any comes back. Stragglers and machines marked suspect take spares too; even if they came as often as failures, the pool would last about half that, while a failed machine is reimaged or replaced and back within a day or two, when it joins the pool. A run on a spare has one machine's traffic crossing the slower layer, so once the repaired machine is back, the run moves onto it at its next stop.</p>
+<p>Not every failure is a crash, and judging the others needs a step time. A large run's step takes about {{step_s}}: about four million tokens a step, at six times the parameters in operations a token, on {{large_accels}} working at about two-fifths of a current accelerator's peak. Agents report each worker's step time, and the scheduler acts on three kinds of failure against it.</p>
+<ul>
+<li><b>A straggler.</b> One slow accelerator sets the pace of every synchronous step. A worker whose step time stays a tenth above the median of the others for a hundred steps, well under one interval, is marked. While it stays, the whole run is a tenth slower, a tenth of every hour of {{large_accels}}. Slow chips seldom recover by themselves, so the choice looks at what it will cost from now. It is swapped for a spare at the run's next planned save, at most {{ckpt_interval_s}} away, which costs only the restart of {{restart_s}}, since the save is made anyway.</li>
+<li><b>A hung collective.</b> Every worker waits on one that never answers. The longest normal gap between finished steps is a save and a step, so a watchdog calls a hang after {{watchdog_s}}, a save and two steps. The coordinator asks which worker never entered the collective, that machine is marked suspect, and the run restarts as after a crash. The watchdog adds little beside the restart of {{restart_s}}.</li>
+<li><b>Silent corruption.</b> Two checks, each with its rate and cost. Every step, each data-parallel copy logs its gradient norm before the gradients are combined: a few numbers a step, too small to measure. A copy out of line with the others, or a loss spike, names a suspect. And at every save, while the shards stream out, every machine runs a known-answer test: one step's worth of arithmetic on fixed inputs with a stored result, about {{step_s}}, inside the pause of {{save_s}}, so it costs no step time and tests every machine every {{ckpt_interval_s}}. A machine that fails is swapped for a spare, and the run steps back to the newest manifest written before the fault was seen.</li>
+</ul>
+<div class="talk"><p><b>Interviewer:</b> A worker of the old attempt was only slow. After the run has restarted, it finishes a save and tries to commit it. What does the next restart load?</p><p><b>You:</b> The save the record points to. The late worker's shards have new names, so they overwrite nothing. Its commit names an attempt that is no longer current, so the store refuses it, and the agent has already stopped that worker. Its orphan shards are cleaned up with the rest.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Failures bunch up near one run.</b> Several in a day can use up its {{spares_per_run}} before repairs return. The next restart then takes a lent machine from a leaf further away, crossing more of the slower layer, until repaired machines come back.</li>
+<li><b>A fault shows only on inputs the test never uses.</b> The known-answer test passes, and only the gradient checks can see it. If they see it more than {{ckpt_keep}} saves late, no clean manifest is left to step back to, which is why those checks run every step, not every save.</li>
+<li><b>A shard fails its checksum on load.</b> The restart falls back to the previous manifest and loses one more interval, {{ckpt_interval_s}}.</li>
+<li><b>A job ignores its notice.</b> After {{grace_s}} it is stopped and loses everything since its last save. A team whose jobs do this often loses the right to borrow.</li>
+<li><b>A save is whole but can't be loaded.</b> Every day a restore drill loads one recent manifest of each large run on a spare machine and checks a step, so a broken format is found before it is needed.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the cluster grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The state store, during a wave of reclaims</td><td>Commit time and grants per minute rising</td><td>One transaction per decision; more capacity for the store, never a second record</td></tr>
+<tr><td>Held leaves that empty slowly</td><td>Idle chip-hours from holds above {{backfill_left}} of each wait</td><td>Hold the leaves whose work ends soonest; take a finishing run's leaves when its end is near; scale declared hours from each team's history</td></tr>
+<tr><td>Restarts of large runs, as runs grow</td><td>Time lost per failure rising, useful share of time falling</td><td>Keep images and spares warm; read shards in parallel</td></tr>
+<tr><td>Fragmentation, as job sizes drift</td><td>Whole free machines and whole free leaves over time; medium jobs waiting near {{medium_wait_h}}</td><td>Pack at every placement; move small jobs at their next save</td></tr>
+<tr><td>The checkpoint store, when saves crowd together</td><td>Save time above {{save_s}}, write rate near {{store_peak_bw}}</td><td>Keep large saves {{stagger_s}} apart; add write speed before adding a large run</td></tr>
+<tr><td>The spares beside a large run</td><td>Spares in use against {{spares_per_run}}</td><td>Lend more machines in the leaf beside it as spares; speed up repairs</td></tr>
+<tr><td>Trust in fairness</td><td>Gaps between delivered and entitled hours beyond the reclaim waits, or lent hours off by more than a job</td><td>Alarm on any gap, and publish the report to every team</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>One leader and one store.</b> Placement pauses if the store loses its quorum, in exchange for one record that no crash, pause or retry can fool.</li>
+<li><b>Whole leaves for large runs.</b> The wait leaves some chips idle, about {{backfill_idle_cost}} a start, against {{topo_cost_run}} lost to slow steps over a spread run.</li>
+<li><b>Lending with recall.</b> Borrowed work is stopped and resumed, losing a notice and a restart, so that no guarantee sits idle.</li>
+<li><b>Lent and own work on separate machines.</b> A little packing is lost, so that a reclaim frees whole machines within {{reclaim_s}}.</li>
+<li><b>Declared hours trusted for the wait.</b> A wrong guess costs one preemption, never a deadlock.</li>
+<li><b>A save every {{ckpt_interval_s}}.</b> A pause of {{save_s}} each time, so that a crash loses only {{lost_crash_s}}.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Idle chip-hours by cause: a hold emptying, a start timed out, a machine down, nothing that fits.</li>
+<li>Delivered against entitled accelerator-hours per team, and lent hours against each borrower's fair part, over the window of {{fair_window_days}}.</li>
+<li>Time to get a lent share back, against {{reclaim_s}}.</li>
+<li>Start timeouts, and machines marked suspect.</li>
+<li>Each large run's failures, save time, spares in use and useful share of time.</li>
+<li>Commit time of the state store, and the checkpoint store's write rate.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Moving small jobs at their next save, to empty whole leaves without waiting.</li>
+<li>Run times learned from each team's history, in place of declared hours.</li>
+<li>Placement across several clusters, with large runs kept within one.</li>
+<li>A report for each team of busy against granted hours, so idle jobs are fixed by their owners.</li>
+</ul>
+</section>

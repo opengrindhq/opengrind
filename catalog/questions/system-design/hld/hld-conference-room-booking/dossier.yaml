@@ -1,0 +1,225 @@
+schema: 1
+scale:
+  - 'About {{rooms}} can be booked, and {{employees}} may book them. A room has {{slots_per_room_day}} in its bookable day.'
+  - 'On a working day about {{bookings_day}} are made: {{book_qps}} on average and {{peak_book_qps}} at the top of an hour.'
+  - 'Cancels and moves are {{change_share}} more, so writes peak at {{peak_write_qps}}.'
+  - 'People looking at free times make {{person_reads}}, wall screens polling every {{screen_refresh_s}} make {{screen_reads}}, and the peak is {{peak_read_qps}}.'
+  - 'Polling to look instant, every {{fast_poll_s}}, would be {{poll_fast_qps}}, which is {{fast_poll_load}} of the {{read_capacity}} one database copy takes.'
+  - 'A slow refresh every {{safety_refresh_s}} costs {{safety_qps}}.'
+  - 'Slot rows come to {{rows_year}} a year, {{storage_total}} over {{retention_years}}.'
+  - 'About {{conflicts_day}} are refused in a day because the slot was just taken.'
+clarifications:
+  - question: 'How many rooms and people, and which hours?'
+    answer: 'About {{rooms}}, with {{employees}} who may book. A room can be booked {{bookable_hours}} a day, in half-hour slots.'
+  - question: 'How full are rooms, and how long is a booking?'
+    answer: 'About {{booked_share}} of slots are taken on a working day. A booking is usually {{slots_per_booking}}, in a row, in one room.'
+  - question: 'Does a booking need approval?'
+    answer: 'No. First come, first served, and it shows at once.'
+  - question: 'Can a booking be changed?'
+    answer: 'The owner can cancel it or move it to a new time, in the same room or another one.'
+    figures: [move:case]
+  - question: 'Where do people see free times?'
+    answer: 'On laptops, and on a wall screen outside each room, which also lets people book.'
+    figures: [gaps:taken]
+  - question: 'How stale may a wall screen be?'
+    answer: 'A booking should show within a second or two. A screen that is behind must never cause a double booking.'
+    figures: [stale:shown]
+  - question: 'What if someone clicks Book twice, or the network retries?'
+    answer: 'It must still be one booking.'
+    figures: [double-click:clicks]
+  - question: 'What if a booking is for two slots and one is taken?'
+    answer: 'Then the person gets no booking, and sees the day as it is now.'
+    figures: [partial:wanted]
+  - question: 'Which time zones?'
+    answer: 'Each building has one zone. A booking never crosses midnight.'
+  - question: 'What is left out?'
+    answer: 'Recurring series, equipment and catering, check-in and releasing no-shows, finding a room for a group, calendar sync with outside tools, and accounts and sign-in. The directory is given.'
+approaches:
+  - id: check-then-write
+    name: One service, read then write
+    idea: 'The service reads that a slot is free, then writes the booking.'
+    keyInsight: 'It works for one person at a time. With two servers, both can read free before either writes.'
+    commonMistakes:
+      - 'Checking the slot is free, then inserting, with nothing to stop another booking in between'
+  - id: lock-and-poll
+    name: Lock the room and poll the store
+    idea: 'A lock on the room while deciding, and screens that ask for their day every few seconds.'
+    keyInsight: 'The lock is correct but slow and lives in code. Fast polling spends the store on answers that rarely change.'
+    commonMistakes:
+      - 'Polling from every wall screen every second and calling that instant'
+  - id: key-transaction-nudge
+    name: A key the database enforces, whole transactions, and a nudge to screens
+    idea: 'One row for each slot, keyed by room and start, written in one transaction in slot order. A move deletes old slots and inserts new ones in the same transaction. Each change is recorded with the booking and sent to screens, which fetch the day again.'
+    keyInsight: 'The database refuses a double booking for every caller, a move cannot leave a gap, and screens stay fresh with few reads. The load never needed more than one database.'
+    strong: true
+    commonMistakes:
+      - 'Meeting a tiny load with caches, queues and sharding'
+wrongApproaches:
+  - id: check-then-act
+    idea: 'Read the slot, and if it is free, write the booking.'
+    whyWrong: 'Two people can both read free before either writes, and both are told the room is theirs.'
+    counterexample: 'Two people press Book for the same room and slot within a millisecond, on two servers.'
+    probe: 'Two people ask for the same slot at the same moment. Walk me through what each request reads and writes.'
+    figures: [race]
+  - id: memory-lock
+    idea: 'Keep a lock in the booking service memory while deciding.'
+    whyWrong: 'As soon as there is a second booking server, the two servers do not share that memory, so both can decide yes.'
+    counterexample: 'Two servers each hold their own lock for the same room.'
+    probe: 'You run three copies of the booking service. Where does the lock live, and who else can see it?'
+  - id: slot-by-slot
+    idea: 'Write a long booking one slot at a time with no transaction.'
+    whyWrong: 'If the second slot is taken, the first is already written, and the person has half a booking.'
+    counterexample: 'A two-slot booking whose second slot was just taken by someone else.'
+    probe: 'A booking has two slots. The first goes in and the second is refused. What is stored?'
+    figures: [partial]
+  - id: cancel-rebook
+    idea: 'Move a booking by canceling it and booking the new time.'
+    whyWrong: 'Between the steps the old room is free for anyone, and if the new time is taken the owner has nothing.'
+    counterexample: 'Someone books the old slots in the gap, and the new time is then refused.'
+    probe: 'The owner moves a meeting to a time that is already taken. What does the owner hold afterwards?'
+    figures: [move]
+  - id: poll-fast
+    idea: 'Have every wall screen ask for its day every second or two.'
+    whyWrong: 'It looks instant but costs a large share of what a database copy takes, almost all of it answers that nothing changed.'
+    counterexample: 'Every screen in every building asks every two seconds, all day.'
+    probe: 'Work out how many reads a second that makes, and what one database copy takes.'
+    figures: [poll-load]
+  - id: trust-the-screen
+    idea: 'Trust what the screen shows, and book what it says is free.'
+    whyWrong: 'A screen can be behind. If the store does not decide, a stale screen causes a double booking.'
+    counterexample: 'A screen shows a slot free after someone has booked it.'
+    probe: 'A wall screen missed an update. A person presses Book on a slot that is taken. What happens?'
+    figures: [stale]
+hints:
+  - level: 1
+    text: 'Which numbers in your estimates should shape this design most?'
+    when: 'They draw boxes for a load that is tiny, or never size the screens.'
+  - level: 2
+    text: 'Two people ask for one slot at the same moment. Where is the question decided?'
+    when: 'They check free in one call and write in another.'
+  - level: 3
+    text: 'What could the database itself refuse, so no code has to remember to check?'
+    when: 'They are adding locks in the service.'
+  - level: 4
+    text: 'A person moves a booking and the new time is taken. What should they hold afterwards?'
+    when: 'They cancel and book again.'
+  - level: 5
+    text: 'How could a screen learn of a booking without asking all the time?'
+    when: 'They poll every second or two.'
+deepDives:
+  - question: 'Two people book the same room and slot at the same moment. How do you make sure only one gets it?'
+    goodAnswer: 'Rejects check then insert, which leaves a gap, and rejects a lock in the memory of one server. Inserts one row for each slot, where the room and the slot start are a key the database enforces, so the second insert is refused for every caller. A booking of several slots is one transaction, so it is every slot or none, and rows go in slot order so two overlapping bookings cannot wait on each other. A retry carries a tag that stays the same, and the booking is unique on the owner and the tag, so a retry or a double click returns the same booking; the booking row goes in before any slot, so a concurrent retry waits on the tag, not on a slot. Says the loser costs one failed transaction, about {{conflicts_day}} in a day, which is fine. Commit waits for the copy so a failover cannot lose a booking.'
+    push: 'Two retries of one click reach two servers at once, and a third person wants one of the same slots. What does each of the three end up with?'
+    figures: [race, partial, double-click, decide, schema:slots]
+  - question: 'An owner moves a meeting to a new time. What must never happen, and how do you make sure of it?'
+    goodAnswer: 'Rejects cancel then book again, since the old room is free to others in the gap and the owner can be left with nothing, and rejects editing step by step. Deletes the old slot rows and inserts the new ones in one transaction, in order of room and slot, so a move either succeeds fully or leaves the old booking as it was. Only the owner can do it, checked by booking id and owner together. Cancel twice is harmless, and an admin cancel handles an owner who left. Under the push, sees that each move deletes before it inserts, so a swap waits both ways; the database finds the deadlock and rolls one back, the other is then refused, and both keep their old times, so a swap needs one owner to free a time first.'
+    push: 'Two owners of one room swap: one moves from ten to eleven, the other from eleven to ten, at the same moment. What does each end up holding?'
+    figures: [move, cancel, schema:bookings]
+  - question: 'A booking should show on a wall screen within a second or two. How, without making the store do heavy work?'
+    goodAnswer: 'Works out that polling every {{screen_refresh_s}} costs {{screen_reads}} but is too stale, and polling every {{fast_poll_s}} costs {{poll_fast_qps}}, {{fast_poll_load}} of one copy, for answers that rarely change. Writes a change record in the same transaction as each booking, so it cannot be lost, and a relay sends it to a gateway that holds a connection to each screen. The note says only that one room and day changed, and the screen fetches the day, so a late or repeated note is harmless. Keeps a slow refresh every {{safety_refresh_s}}, costing {{safety_qps}}, as a net. Says a stale screen can only cause a refused booking, never a double one, because the store decides. After a gateway restart, screens reconnect after a random wait spread over {{screen_refresh_s}} and refetch their day on reconnecting, so a screen that missed a note is stale at most that long, and the store sees reads spread out, never all at once.'
+    push: 'One of three servers holding screen connections crashes, and soon after a meeting is booked in a room whose screen was on it. When does that screen show the booking, and what does the store see meanwhile?'
+    figures: [poll-load, reach, missed, reconnect, stale, diagram:instant, schema:changes]
+followUps:
+  - question: 'What breaks first as load grows?'
+    goodAnswer: 'Screens reconnecting together after a gateway restart, a primary failing over, a change feed falling behind, the directory being down, and reads creeping toward what a copy takes. For each, says how they would see it and what they would do.'
+  - question: 'How would you add recurring bookings?'
+    goodAnswer: 'Expand a series into slot rows for a window ahead, each through the same transaction, and decide what to do when one date is taken, such as booking the rest and telling the owner which date failed.'
+  - question: 'What changes with offices in many time zones?'
+    goodAnswer: 'Nothing about the key. Times stay in UTC, and each building has one zone for drawing the day and finding where midnight is. Clock changes cannot move or double a slot.'
+  - question: 'How do you keep mail from blocking bookings?'
+    goodAnswer: 'The mail is sent from the changes, after the booking commits. If the mail sender is down, changes wait, and bookings and reads carry on. The notifier records the change ids it sent so a repeat is skipped.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks about rooms, people, how long a booking is, what happens on a move, and how fresh a screen must be. States what is left out.'
+    weak: 'Starts drawing straight away, or never asks how a screen is kept current.'
+  - dimension: estimation
+    strong: 'Works out that writes are tiny and screens are most of the reads, and uses that to keep the design small.'
+    weak: 'Skips the numbers, or adds caches and sharding to a small load.'
+  - dimension: architecture
+    strong: 'A booking service that keeps nothing, one store that decides a slot, a change feed to screens and mail, and an honest note that one database is enough.'
+    weak: 'Many boxes with no number to justify them, or slot state spread over several places.'
+  - dimension: deepDive
+    strong: 'Stops a double booking with a rule the database enforces, makes bookings and moves whole, makes retries safe, and gets screens fresh with few reads.'
+    weak: 'Locks in code, or stays at the surface when pushed on a retry, a move or a lost note.'
+  - dimension: tradeoffs
+    strong: 'States what each choice gave up, such as a half-hour slot, a refused booking now and then, and a connection for each screen.'
+    weak: 'Presents choices as simply right and cannot say what breaks first.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step.'
+    weak: 'Long silences, or a monologue with no check-in.'
+neverReveal:
+  - unique constraint
+  - optimistic
+  - all or nothing
+  - request id
+  - outbox
+  - change feed
+  - push
+  - safety refresh
+safeWords:
+  - for: unique constraint
+    say: 'a rule the database enforces by itself'
+  - for: optimistic
+    say: 'trying the write and handling a refusal'
+  - for: all or nothing
+    say: 'every slot or no booking at all'
+  - for: request id
+    say: 'a tag that stays the same on a retry'
+  - for: outbox
+    say: 'a record written with the booking itself'
+  - for: change feed
+    say: 'a list of what changed for others to read'
+  - for: push
+    say: 'the server telling a screen first'
+  - for: safety refresh
+    say: 'a slow check that catches anything missed'
+interviewerNotes: >-
+  The load is small, and that is the point: a candidate who reaches for caches and sharding has not done the numbers. Let them lead. The round is about one moment, two people on one slot, so push until the check and the write are one step the database decides. Then ask about a booking of two slots, a retry and a move. Many cancel and rebook, so ask what the owner holds if the new time is taken. Leave time for screens: good candidates work out what polling costs. A stale screen causing only a refused booking is the answer to look for. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with a calendar for a room. The load is tiny, so the only real question is what happens when two people want the same half hour. If the database holds one row for each taken slot and refuses a second row for the same room and time, nobody has to remember to check. A booking of several slots is one transaction, so it is whole or it is not there. A move is the same transaction, so the old booking is kept if the new time is taken. Screens are most of the reads, so rather than ask all the time, they are told when their room changes, and a stale screen can only cause a refused booking.
+  prerequisites:
+    - 'What a database transaction is, and what it undoes on a failure'
+    - 'What a key on two columns means'
+    - 'That a request can be retried, and a button clicked twice'
+    - 'The difference between asking for updates and being told'
+  analogies:
+    - 'A paper sign-up sheet for a room, with one line for each half hour. Two people cannot write on the same line, and whoever gets the pen first has it.'
+  lesson:
+    - ask: 'A person opens one room''s day on a laptop. What does each part do with that, and who decides whether a slot is free?'
+      goal: 'Follows the look from the laptop through the gateway to a booking service that keeps nothing, so many copies can run, and says the store alone decides a slot.'
+      figures: [diagram:start]
+    - ask: 'What does the store keep for each booking, and what does it not keep?'
+      goal: 'Keeps one row for each booking with its owner, room and times, all in UTC so a clock change cannot shift or double a slot, and says free times are never stored.'
+      figures: [diagram:data]
+    - ask: 'Wall screens show each room''s day too. How many reads and writes does it all take, and where do the reads come from?'
+      goal: 'Works out that writes are tiny and the screens are most of the reads, and that one database with a copy is enough, so no cache, queue or sharding.'
+      figures: [diagram:screens, load]
+    - ask: 'How does a laptop or a screen turn what the store holds into free times?'
+      goal: 'Reads only the taken slots of one room day, a few rows at most, and works out the free times as the gaps between them.'
+      figures: [diagram:start, see, gaps]
+    - ask: 'Two people press Book for the same room and slot at the same instant. Who gets it, and what does the other see?'
+      goal: 'Stores one row for each slot taken, keyed by room and slot start, so the store refuses a second row for every caller and one person wins while the other is told to pick again; writes a long booking in one transaction so it is every slot or none, in slot order so two overlapping bookings wait instead of locking each other.'
+      figures: [diagram:slots, race, partial]
+    - ask: 'Now walk one booking from the click to the answer. What does a double click do?'
+      goal: 'Walks the booking hop by hop, asking the directory who books, and writes the booking row with its tag before any slot, so a retry waits on the tag and finds its own booking instead of seeing its own slots as taken.'
+      figures: [diagram:book, book, double-click, decide]
+    - ask: 'An owner moves a booking to a new time that is taken, or presses Cancel twice. What do they hold afterwards?'
+      goal: 'Deletes the old slots and inserts the new ones in one transaction, so a refused move leaves the old booking as it was; a cancel names the booking id and the owner together, so a second press finds nothing and never removes someone else''s new booking.'
+      figures: [diagram:slots, move, cancel]
+    - ask: 'The owner should get a mail for every change. How, without slowing the booking, and what if the mail sender is down?'
+      goal: 'Writes a change record in the same transaction as the booking, so it cannot be lost or invented, and mails from it afterwards; the notifier remembers each change it sent, so a change handed over twice makes one mail, and a dead mail sender only delays mail.'
+      figures: [diagram:mail, mail-once]
+    - ask: 'A booking should show on a wall screen within a second or two. How, and what if a screen is behind?'
+      goal: 'Compares the cost of polling with telling the screen, sends only which room day changed so a late or repeated note does no harm, keeps a slow refresh to catch a lost note, and says a stale screen can only cause a refused booking, because the store decides.'
+      figures: [diagram:instant, poll-load, reach, missed, stale]
+    - ask: 'What breaks first, and what happens when the store''s main copy, the screens'' connections or the directory fail?'
+      goal: 'Makes a commit wait for a copy so a failover loses no booking, has screens reconnect after a random wait so they don''t all read at once, keeps reads working when the directory is down, and names a signal and a fix for each.'
+      figures: [diagram:copy, failover, reconnect, directory-down]
+  practiceVariants:
+    - change: 'Rooms can be booked for ten-minute slots.'
+      teaches: 'More rows for the same load and the same key, and why a fixed slot keeps the rule simple.'
+    - change: 'Bookings repeat every week.'
+      teaches: 'How a series becomes slot rows through the same transaction, and what to do when one date is taken.'
+    - change: 'Rooms are shared between two buildings in two zones.'
+      teaches: 'Why UTC keeps the key the same, and where the zone matters, in drawing the day.'

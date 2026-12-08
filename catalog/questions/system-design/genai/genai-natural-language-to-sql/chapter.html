@@ -1,0 +1,318 @@
+<section step="1">
+<p>Letting analysts ask a sales database questions in plain English sounds like a model call with a schema pasted in front of it. Four things make it hard. The schema is large, so the model can't be shown all of it, and the table that answers a question is often one no word of the question names. Business words are loose: "revenue" can mean gross amounts, net amounts, or net amounts of completed orders with test orders left out, and each gives a different number. A query is a program that runs against the company's data, so a wrong one can read rows the analyst may not see, change data, or run for an hour on the warehouse everyone shares. And a wrong answer looks exactly like a right one: a table of plausible numbers, said aloud in a meeting. A strong answer says how the right tables reach the prompt, what stops a query before it runs, who enforces what each analyst may see, and how often the rows are right. So we start by asking.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Who asks, how many, and how often?</p><p><b>Interviewer:</b> {{analysts}} may use it. They ask about {{questions_per_day}}. Much of it lands in the hours of weekly reviews, so the busiest hour runs at {{peak_factor}} the average hour of the day.</p></div>
+<div class="talk"><p><b>You:</b> How big is the database?</p><p><b>Interviewer:</b> The sales warehouse has {{tables}}: orders, order lines, customers, products, stores, regions, returns, targets, and many tables only one team uses. The largest, the order lines, has {{fact_rows}}, partitioned by order date.</p></div>
+<div class="talk"><p><b>You:</b> Who may see what?</p><p><b>Interviewer:</b> The warehouse already has the rules. Regional sales teams see only their region's orders. Margins and customers' contact details are hidden from everyone outside finance. The feature must not widen any of that.</p></div>
+<div class="talk"><p><b>You:</b> Should it ever change data?</p><p><b>Interviewer:</b> Never. Not a row, not a table, not a temporary one.</p></div>
+<div class="talk"><p><b>You:</b> How fast must it be?</p><p><b>Interviewer:</b> Fast enough to use in a meeting while people wait: under {{meeting_budget_s}} at worst, and most questions much quicker. A query that runs for an hour would be a serious failure.</p></div>
+<div class="talk"><p><b>You:</b> What may the model see?</p><p><b>Interviewer:</b> We have a hosted model API under a contract with no retention and no training on our data. Whether rows go to it is your call. Tell me what a question costs.</p></div>
+<div class="talk"><p><b>You:</b> What makes an answer trustworthy, and how will we know?</p><p><b>Interviewer:</b> An analyst must be able to check it before repeating it. And I want a number for how often it is right, not a feeling. Analysts can say which past questions have a settled right answer.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do five things:</p>
+<ul>
+<li>Turn a plain-English question into one query over the right tables and columns of a large schema.</li>
+<li>Use one agreed definition for each business metric, so the same question gets the same number whoever asks.</li>
+<li>Check every query before it runs, and stop any that would change data or run too long.</li>
+<li>Show the query with a plain explanation and the assumptions made, beside the rows.</li>
+<li>Measure how often the rows are right, and stop any change that makes that worse.</li>
+</ul>
+<p>Some of this must not be done by a model at all. Who may see a row is a fact the warehouse holds, so the warehouse applies it, under the analyst's own identity. What revenue means is a decision the data team made once, so code compiles it from their definition. And every number the analyst sees is computed by the warehouse: the model writes the query and never sees a row. When the questions are a fixed few with one parameter, such as one merchant asking about their own ledger, a parameterised lookup is the better design and needs no model writing queries. Here the questions are free-form, so the query has to be written each time.</p>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Read only.</b> No query this feature runs can change data, whatever the model writes.</li>
+<li><b>Bounded.</b> A query that would scan too much is refused before it starts, and one that runs too long is stopped by the warehouse itself.</li>
+<li><b>No wider than the analyst.</b> A generated query sees exactly the rows and columns the analyst could see by writing it themselves.</li>
+<li><b>One meaning for each metric.</b> A defined metric is always computed from its reviewed definition.</li>
+<li><b>Checkable.</b> The query, what it does in words, and what it assumed are shown before anyone trusts the rows.</li>
+<li><b>Measured.</b> No prompt, model or catalog change ships without a run over questions whose right rows are known.</li>
+</ul>
+<p>We leave out charts and dashboards, writing data back, exporting rows to other systems, long analyses over many turns, and how the warehouse itself plans and runs queries across its machines.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, and a few we chose for cards, prompts, prices and the warehouse. The prices and speeds are this design's assumptions, not facts about any provider.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Three things stand out. Load is small: {{peak_qps}} at the busiest hour, and with a typical query running {{typical_exec_s}}, about {{peak_busy_slots}} run at once, in a pool that can run {{pool_slots}}. The schema is not small: a card for every table comes to {{full_schema_tokens}}, against a window of {{window_tokens}}, so it doesn't even fit, and sending it would cost {{full_schema_cost}} of input on every call. And the warehouse's side is as large as the model's: a typical question scans {{typical_scan}}, which costs {{cost_scan}}, while the same columns with no date range would scan {{unpruned_scan}}. The hard parts are choosing what the model sees, and bounding what the query does.</p>
+
+<h3>What one question costs</h3>
+<p>A prompt is built to a budget. The fixed instructions and the dialect's rules, {{instr_tokens}}, come first and never change, so the model API serves them as a cached prefix at {{price_cached}} instead of {{price_in}}. They hold nothing about the analyst, so sharing that cache shares nothing private. Then come the cards of {{tables_in_prompt}}, {{card_tokens}} each, {{schema_tokens}} in all, and then the question with its defined metrics and approved example queries, {{extra_tokens}}. That is {{input_tokens}} going in. The model writes the query, {{sql_tokens}}, and then the assumptions it made, {{assumption_tokens}}. A failed check sends the query back to be fixed, so a question makes {{attempts}} on average, and every part is counted that many times.</p>
+<p>{{fig:cost}} draws each part to scale. Of the model's share, the table cards are the largest at {{cost_cards}}, because they are most of the input. The output comes next at {{cost_output}}, though it is short, because output costs {{price_out}} against {{price_in}} for fresh input. The question, metrics and examples add {{cost_extra}}, and the cached instructions {{cost_instr}}. The model call comes to {{cost_model}}. Then the bar most designs forget: scanning {{typical_scan}} at {{scan_price}} costs {{cost_scan}}, as much as the model call.</p>
+<figure data-figure="cost"></figure>
+<p>One question costs {{cost_question}}. A working day comes to {{cost_day}}, or {{cost_analyst_day}}, and caching the instructions saves {{cache_saving_day}}. The cards grow with the table budget, and the scan with the date range and the columns read, which is why the scan is estimated before anything runs.</p>
+<p>Time matters as much as money. Finding the tables and reaching the model's first token takes {{first_token_s}}, and at {{decode_tps}} the query is written after {{sql_ready_s}}. Parsing it and asking the planner for its estimate takes {{check_s}}, so it is checked after {{checked_s}}, and a typical query runs in {{typical_exec_s}}, putting rows on the page after {{answer_s}}. The assumptions are written while the query is checked and are done at {{assumptions_s}}, before a typical query's rows. A query that runs faster than that would put rows up first, so the first page of rows waits for the assumptions: nobody reads a number before what it assumed. One retry after a failed check brings that to {{retry_answer_s}}, and a query estimated just under the cap to {{cap_answer_s}}. All of these sit inside the meeting's {{meeting_budget_s}}; step 4 shows them on one clock.</p>
+
+<h3>The API</h3>
+<p>Five calls. The first does the work, as a stream of events.</p>
+<pre><code>POST /ask
+  body:    question
+  returns: a stream of events, each with an id:
+           the request id, a status as each stage starts,
+           the query, its explanation and its assumptions,
+           pages of rows with their count and load times,
+           then a status: complete, refused, failed or stopped</code></pre>
+<p class="note">The query and its explanation arrive before the rows, so the analyst reads what is being run while it runs.</p>
+<pre><code>GET /ask/:requestId/events?after=:eventId
+  returns: the rest of the stream after that event</code></pre>
+<p class="note">A page that loses its connection asks for the rest from the last event id it has. The gateway keeps a request's events until a few minutes after it ends.</p>
+<pre><code>POST /ask/:requestId/stop
+  returns: stopped</code></pre>
+<p class="note">Stopping cancels the model call, and cancels the query in the warehouse by its query id, so a stopped question stops costing on both sides.</p>
+<pre><code>POST /ask/:requestId/run
+  body:    query (edited by the analyst), or a changed assumption
+  returns: a stream of events, as for /ask</code></pre>
+<p class="note">An edited query goes through every check a written one does. Nothing an analyst types skips them.</p>
+<pre><code>POST /ask/:requestId/feedback
+  body:    right or wrong, the corrected query (optional), a note</code></pre>
+<p class="note">Every call that names a request checks that its token belongs to the analyst who asked; anyone else is told there is no such request, so rows waiting in the gateway reach no one else. A rerun opens a fresh warehouse session from the caller's current token, never one kept from the first ask.</p>
+<p>A request has a status: writing, checking, running, complete, refused, failed or stopped. It is stored as complete only when the last page of rows has been sent. The model never sees the rows, so a request keeps no model text about them.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the catalog. <code>table_cards</code> has a row for each table the feature may use: its owner's description, its grain (what one row is), and when fresh data last arrived. Its <code>readers</code> are the warehouse roles that may read it, copied from the warehouse's grants, and <code>row_rule</code> names what the warehouse's rule on its rows keys on, such as region. Its <code>join_keys</code> say, for each key, whether it finds one row or many on the other side. <code>column_cards</code> describes each column in words, with a few sample values for columns on the data team's allowed list, and <code>masked_for</code> names the roles a column is hidden from: it is never sampled, and those roles' search never finds it. <code>metrics</code> holds each business metric's reviewed definition: the words people use for it, what is added up, the filters always applied, and a version. <code>approved_queries</code> holds past questions with the query a reviewer approved, and the schema version it was checked against. These four are the only things that describe the database to the model.</p>
+<figure data-figure="schema"></figure>
+<p>The cards live in one search index with both their words and their embeddings, so one query can search by keyword and by meaning under the same filter on roles. The query log keeps each question, the cards it was given, every query tried with its error, the bytes scanned, the row count and the analyst's verdict. It keeps no rows.</p>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the analyst. A question comes through the gateway, which signs the analyst in and carries the stream back, to the query service. The query service keeps nothing itself. It searches the schema index for the cards this question needs, calls the model API to write a query, and, when the question asks for defined metrics, has Metric meanings compile it from the reviewed definition. Then it hands the query to the query runner, which parses it, adds a row limit, asks the warehouse's planner for an estimate, and only then runs it in the warehouse as the analyst. Every step is written to the query log. On the side, the catalog sync reads the warehouse's own catalog and its grants and keeps the schema index current. When a reviewer approves a query an analyst corrected, the query service writes it to the index as an example. Lower down, the eval runner replays the evaluation set through the query service before any change. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is which model writes the query, and where it runs. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>An open-weights model we serve</th><th>A small model trained on our queries</th><th class="picked">A hosted model API<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing leaves us</li><li>Versions are ours to pin</li></ul></td><td><ul><li>Cheap and fast per query</li><li>Knows our dialect and habits</li></ul></td><td class="picked"><ul><li>Nothing to run</li><li>Strong at reading a schema it has never seen</li><li>Paid only when used</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>GPUs held all day for a small load</li><li>Upgrades and capacity are ours</li></ul></td><td><ul><li>Needs thousands of approved queries to train on</li><li>The schema changes weekly; a trained model doesn't</li></ul></td><td class="picked"><ul><li>Schema text leaves us, under contract</li><li>Versions change unless pinned</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a model that writes queries</figcaption></figure>
+<p><b>We choose a hosted model API.</b> At {{peak_qps}}, GPUs of our own would sit mostly idle. What leaves us is small: table and column descriptions, a few allowed sample values, approved example queries, and the question. No row ever goes to the model, because the model never needs one: it writes the query, and the warehouse computes the answer. We pin a model version, so nothing changes under us without passing the evaluation runs. The schema comes by retrieval on every question, never by training, because tables and columns change every week and a trained model would keep writing last month's names. At the busiest hour the service sends {{peak_input_tps}} of input to the API, so we agree a limit of about twice that with the provider. Above the limit a question waits a moment in the service, and then the page offers the defined metrics as a form, which needs no model.</p>
+<p>{{fig:model-down}} draws that promise. The model doesn't answer, the service tries once more, and then the analyst gets the form instead of an error. A request from the form names a metric and the ways to split it, so the reviewed definition writes the query, and it is checked and run as the analyst like any other.</p>
+<figure data-figure="model-down"></figure>
+
+<h3>From a question to a written query</h3>
+<p>{{fig:ask}} is the first half of a question. Notice the third message: the search runs only over cards whose tables one of the analyst's roles may read, so the model is never told about a table the analyst can't open. Notice the fourth: the service adds the tables needed to join the ones found, since a question about regions and orders needs the stores table that links them, though no word names it. And notice the frame: a question about defined metrics comes back from the model as a request naming metrics and the ways to split them, and Metric meanings writes the query from the reviewed definition. The query and its explanation go to the analyst before any row.</p>
+<figure data-figure="ask"></figure>
+
+<h3>A written query checked and run</h3>
+<p>{{fig:run}} is the second half. The runner parses the query before the warehouse sees it, adds a row limit, and asks the planner, as the analyst, how many bytes it would scan. Nothing has run yet. A failed check goes back to the model with the error, at most twice, and the new query is checked again from the start. A query that passes runs in the warehouse under the analyst's own identity, in a role that can only read, with a timeout the warehouse itself enforces. The warehouse applies its row and column rules as it reads, and the rows go to the analyst, never to the model.</p>
+<figure data-figure="run"></figure>
+
+<h3>The catalog brought up to date</h3>
+<p>{{fig:sync}} is the path that keeps the cards true. Every {{grants_sync_s}}, the sync reads what changed in the warehouse's catalog, with the roles that may read each table and which columns are masked. It samples values only from allowed columns, and parses every approved query against today's schema, retiring one that no longer parses. A metric definition merged after review writes its own card. Only cards whose text changed are embedded again.</p>
+<figure data-figure="sync"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. Choosing the right tables and columns from hundreds, and giving each metric one meaning. Checking a query before it runs so nothing writes and nothing runs too long. Making sure a generated query can never see more than the analyst. And showing an answer the analyst can check, then measuring how often it is right.</p>
+
+<h3>The right tables from hundreds</h3>
+<p>The model can only write a query over tables it was told about, and it will happily write one over tables it imagines. So the prompt must hold every table the question needs and few it doesn't. That is harder than it sounds, because the words of a question name concepts, not tables. {{fig:pick}} takes one question. The search finds the defined metric for net revenue, the column whose sample values include web, the column of region names, and an approved query that once split revenue by region. But the query also needs the stores table, because an order reaches its region only through the store that took it, and no word in the question says so.</p>
+<figure data-figure="pick"></figure>
+
+<h4>Option 1: the whole schema in the prompt</h4>
+<p>Put every table and column in front of the model. Nothing is missed in principle, but {{full_schema_tokens}} is beyond the window of {{window_tokens}}, and even a window that held it would cost {{full_schema_cost}} of input on every call, against {{cost_model}} for the whole call today. And a model reads the middle of a very long prompt worst, so the table that matters is easiest to miss exactly where it is buried.</p>
+
+<h4>Option 2: a curated subset for each team</h4>
+<p>The data team picks a few dozen tables for each team, and the prompt carries that team's subset. It fits and is cheap, and the descriptions are good because someone chose them. But questions cross subjects: a regional manager asking about returns against targets needs tables from two subsets, and every new table waits for someone to add it.</p>
+
+<h4>Option 3: cards retrieved for each question, the joins completed</h4>
+<p>Every table and column has a card: its description in words, its grain, its keys, and, for allowed columns with a few short values, those values. Metric definitions and approved past queries are cards too. For each question, one search runs by keyword and by meaning over every card the analyst's roles may read. Keywords find the exact names and values, such as web in the channel column's samples; meaning finds a table called <code>returns</code> for a question about refunds. The tables of the best cards are then joined up: the catalog's declared keys, plus the joins approved queries use, make a graph of tables, and the service adds the fewest tables that connect the ones found, which is how stores arrives. The tables found and the tables that link them go into the prompt first, then the next best found, up to {{tables_in_prompt}}. Each card carries only the columns that matched and its keys, so {{card_tokens}} is the most one card takes and a wide table doesn't fill the budget alone. When the found and linking tables together pass the budget, the lowest-ranked found table drops, never a linking one, since without it the join can't be written. A column masked for the analyst's role has no card in their search at all.</p>
+<figure id="tables-options"><table class="compare">
+<thead><tr><th>The whole schema</th><th>A subset for each team</th><th class="picked">Cards retrieved, joins completed<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No table missing</li><li>Nothing to build</li></ul></td><td><ul><li>Small and cheap</li><li>Descriptions someone chose</li></ul></td><td class="picked"><ul><li>Only what this question needs</li><li>A new table is found the day it has a card</li><li>Linking tables added by code</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{full_schema_tokens}}, past the window</li><li>{{full_schema_cost}} of input a call</li></ul></td><td><ul><li>Questions across subjects fail</li><li>New tables wait for a person</li></ul></td><td class="picked"><ul><li>A missed card means a wrong query</li><li>A search and a graph to keep</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to give the model the schema</figcaption></figure>
+<p>{{fig:tables-options}} compares them. <b>We choose cards retrieved for each question, with the joins completed by code</b>, because it is the only one that fits the window for any question and keeps up as tables are added. Its risk is a missed table, and that is measured: on every evaluation run we count the share of questions whose known-good query's tables all reached the prompt. A missing table caps what the model can get right, so this number is read before accuracy.</p>
+<p>Finding the tables is half of it. The other half is meaning. {{fig:revenue}} shows three analysts asking for last quarter's revenue, each query reading it a different way: gross amounts, net amounts of every order, and net amounts of completed orders with test orders left out. They return three numbers, and all three are said in meetings as "revenue".</p>
+<figure data-figure="revenue"></figure>
+<p>There are three ways to fix that. The model can write the metric afresh each time, which is how the three numbers happened. The definition can go into the prompt as text, which helps, but the model still writes the filters itself and can drop one. Or the definitions live in a part called Metric meanings: each metric is reviewed once by the data team, with what is added up, the filters always applied and the joins it needs, and code compiles a query from it. <b>We choose Metric meanings.</b> When a question asks for defined metrics, the model doesn't write the query at all. It writes a small request: the metrics, the ways to split them, the filters and the time grain. Metric meanings checks every name in it and compiles the query, so net revenue is the same filters and the same joins every time, and its version is shown in the explanation. Where the data team keeps a daily summary table for a metric, Metric meanings compiles a request at that grain against it, which scans far less than the order lines. Gross revenue stays a metric of its own, asked for by name. Periods such as last quarter are resolved by Metric meanings from the company's own calendar table, never by the model's idea of a quarter. A question the metrics can't express, such as which stores sold a product for the first time last month, gets a query the model writes. That query is still checked against the definitions: if it adds up a metric's column without that metric's required filters, the explanation says it is not the defined metric.</p>
+<div class="talk"><p><b>Interviewer:</b> Two tables both have a column called region: the store's and the customer's billing address. The question says "by region". Which does the query use?</p><p><b>You:</b> Whichever the defined metric's dimension says, if there is one; ours says the store's, because that is how sales are credited. If the question is free-form, the model picks one and must list it as an assumption, tied to the join it chose. The analyst sees "region of the store, not of the customer" beside the rows and can switch it with one click, which runs the other join. I would not have the model ask every time: most analysts mean the store's, and an assumption shown is cheaper than a question asked.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A table with no description.</b> A card with nothing but column names ranks badly. The sync drafts a description from the columns and how approved queries use the table, marks it drafted, and lists it for the owner; drafted cards rank below written ones.</li>
+<li><b>Two copies of one table.</b> An old <code>orders_v1</code> beside <code>orders</code> splits the search. Owners mark tables deprecated, and a deprecated table gets no card.</li>
+<li><b>A value no sample holds.</b> A customer's or product's name is not sampled, since such columns have too many values. The model writes it as a filter on the name column, and an empty result says that no row matched, never that the value was found.</li>
+<li><b>A metric whose definition changes.</b> Its version rises, old approved queries that used it are reviewed, and the explanation of every answer names the version it used, so last month's slide and today's can be told apart.</li>
+<li><b>A join that doubles a sum.</b> The commonest quietly wrong query adds up a column of the orders table after joining it to the order lines, so each order's amount counts once for every line it has. The catalog knows which side of each key finds many rows, so the parse refuses a sum over the one side after a join to the many side, unless that side is added up first in its own subquery, and the reason goes back to the model. Metric meanings compiles its joins at the right grain already. Questions of this shape are in the joins slice of the evaluation set.</li>
+</ul>
+
+<h3>A query checked before it runs</h3>
+<p>A generated query is code written by something that can be confused or misled, so it is checked before the warehouse sees it, and bounded while it runs. The two ways it can hurt are different. It can change data, which must never happen at all. And it can be too large: a query with no date range over the order lines scans {{unpruned_scan}}, which at {{scan_rate}} takes {{unpruned_exec_s}}: longer than the meeting allows, on a slot others are waiting for. {{fig:gates}} shows what a query passes, in order.</p>
+<figure data-figure="gates"></figure>
+
+<h4>Option 1: tell the model to only read</h4>
+<p>Put "write only SELECT statements" in the instructions. The model mostly obeys, but a question that says "remove the test orders first" or text inside an approved example can talk it out of it, and nothing checks.</p>
+
+<h4>Option 2: refuse queries with dangerous words</h4>
+<p>Scan the text for DELETE, DROP, UPDATE and the like. It is easily fooled both ways: a column called <code>last_update</code> is refused, while a write hidden in a function call or in a dialect's own syntax for creating a table from a query passes.</p>
+
+<h4>Option 3: parse it, run it as a reader, and ask the planner</h4>
+<p>The runner parses the query with the warehouse dialect's own grammar into a tree, and reads the tree, not the text. It must be exactly one statement, a SELECT or a WITH ending in one, with no statement of any other kind anywhere inside it. Every function must be on an allowed list, which leaves out functions that call outside services, read files, or run procedures. Every table must be one the catalog knows, every join must link the two tables' keys, and no sum may double through a join. The runner then wraps the query in an outer row limit of ten thousand, asking for one row more so it can tell the analyst when the limit cut the result. Next, it asks the warehouse's planner, as the analyst, how many bytes the query would scan, which the planner works out from the partitions and columns it would read, without reading any. Over the cap of {{scan_cap}}, the query is refused. A query at the cap runs about {{cap_exec_s}} and costs {{cap_cost}}. Only then does it run, in a session whose role can only read, with a timeout set on the session that the warehouse itself enforces: {{timeout_s}} on a first try, which is what is left of the meeting once the query is written and checked.</p>
+<figure id="check-options"><table class="compare">
+<thead><tr><th>Tell the model</th><th>Refuse dangerous words</th><th class="picked">Parse, read-only role, estimate<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Cheap</li></ul></td><td class="picked"><ul><li>Reads what the query does, not its words</li><li>A write fails twice over: tree and role</li><li>Too-large queries refused before they start</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A question can talk it out of it</li><li>No limit on size at all</li></ul></td><td><ul><li>Refuses innocent columns</li><li>Misses writes in other syntax</li></ul></td><td class="picked"><ul><li>A parser per dialect to keep current</li><li>{{check_s}} added to every question</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to stop a query that writes or runs too long</figcaption></figure>
+<p>{{fig:check-options}} compares them. <b>We choose to parse it, run it as a reader, and ask the planner.</b> The parse is what makes the errors useful: it can say what is wrong and where. The read-only role is what makes the promise hold. If the parser had a bug and let a write through, the warehouse would refuse it anyway, because the session has no grant that writes. Some analysts may write to a sandbox schema of their own, so the session opens with only their reading role active, never the one that writes.</p>
+<p>Where the time limit lives matters just as much. {{fig:limits}} compares three places.</p>
+<figure id="limits"><table class="compare">
+<thead><tr><th></th><th>A timeout in our service</th><th>The warehouse's timeout alone</th><th class="picked">An estimate, then the warehouse's timeout<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>If our service crashes</b></td><td class="bad">The query keeps running</td><td class="good">Stopped at {{timeout_s}}</td><td class="picked good">Stopped at {{timeout_s}}</td></tr>
+<tr><td><b>A query too large to finish</b></td><td class="bad">Runs until we give up</td><td class="bad">Runs {{timeout_s}}, then fails</td><td class="picked good">Refused before it starts</td></tr>
+<tr><td><b>Most it can cost</b></td><td class="bad">No limit</td><td>{{timeout_cost}}</td><td class="picked">{{cap_cost}} as estimated, {{timeout_cost}} if the estimate is wrong</td></tr>
+</tbody></table><figcaption>Three places to put the limit on a query's time</figcaption></figure>
+<p>A timeout in our service gives up waiting, but the query keeps running in the warehouse, and nobody reads its rows. The warehouse's own timeout always ends it, crash or not, but a query that was never going to finish still takes a slot for {{timeout_s}} before failing, and the analyst waits for nothing. The estimate refuses such a query in about a second, with a reason the model can act on, so we use both: the estimate for the queries we can see coming, the timeout for the ones we can't.</p>
+<p>A failed check is sent back to the model with its kind, its place in the query and a short reason, at most twice. "Would scan {{unpruned_scan}} against a cap of {{scan_cap}}; order lines are partitioned by order date" usually brings back the same query with a date range. Run as written, that query would have run until the stop at {{timeout_s}} and given nothing. Not every error is worth a retry. An unknown name or a query over the cap is: the model can fix it. A permission error is not: the analyst may not read that table, and a model asked to try again would only look for another way to the same data, so the analyst is told plainly. A timeout is not retried either, since a second try costs as much again; the analyst is offered a narrower question. Retries average out to {{attempts}}. The error the model gets is the warehouse's message with every quoted value taken out: a failed cast names its kind and its column, never the value it failed on, and the log keeps the same stripped text, so a masked value can't come back through an error.</p>
+<p>A retry that adds a date range has changed the question, so code, not the model, says so. The runner compares the old and new parse trees, and any filter the retry added or narrowed is shown as a banner above the rows: "Limited to the last quarter: the full range would scan {{unpruned_scan}}, over the {{scan_cap}} cap." When the question itself states its range, such as since the company began, there is no retry at all. The analyst is told the estimate and the cap, and offered a shorter range, a defined metric over a summary table, or a background run whose rows arrive later, which the warehouse's long-query service handles. A retried query also gets only what is left of the meeting as its timeout, {{retry_timeout_s}}, and its estimate must fit that, {{retry_cap_fit}} at most.</p>
+<p>The same checks are the answer to text that tries to steer the model, whether typed into a question or stored somewhere the prompt draws on. Stored text does reach the prompt, by four doors, and each is narrowed. Descriptions and metric definitions are written by table owners and the data team, through review. Approved examples are read by a reviewer before they are added. Sample values come only from columns on an allowed list of codes and names, at most thirty values of at most forty characters each, in a block of the prompt marked as data. Error text arrives stripped of quoted values. What a fooled model can then do is small. It writes a query, and that query passes the same parse and estimate and runs as the analyst who asked, read only. It writes assumptions, which the page shows as plain text with no links or images, each tied to a clause of the query. It calls no tools and fetches nothing. And feedback notes reach reviewers escaped, as text, so a note can't steer the reviewer's page either.</p>
+<p>{{fig:timeline}} puts a question's seconds on one clock against the meeting's {{meeting_budget_s}}. A first try puts rows on the page at {{answer_s}}. One retry costs a second write and check, and lands at {{retry_answer_s}}. A query estimated just under the cap runs for {{cap_exec_s}} and lands at {{cap_answer_s}}. Both limits are set from this clock. The timeout, {{timeout_s}}, is what is left of the meeting once a first try is checked, so even a query the planner misjudged stops at the budget. The cap is a round number under the largest scan that fits that timeout, {{cap_fit}}, which leaves a margin for an estimate that comes out a little low.</p>
+<figure data-figure="timeline"></figure>
+<p>The pool is the last limit. Analysts' queries run in a pool that runs {{pool_slots}} at once, apart from the loading jobs and the dashboards, so a burst of questions can't slow the nightly loads. Shared in one line, a few large queries could hold every slot while one-second queries wait behind them. So the pool has two lanes, chosen by the planner's estimate: a query estimated over a fifth of the cap goes to a lane of {{large_slots}}, and every other query to the remaining {{small_slots}}. A query waits only behind its own lane. At the busiest hour, even counting every question as typical, small queries keep about {{peak_busy_slots}} busy. Large queries are a share of {{large_share}} of the questions, and taking each one at the cap, they keep {{large_busy}} busy in the large lane, so a large query sometimes waits a few seconds. One that waits so long that it can no longer fit the meeting shows its place on the page and may land late. Inside each lane queries start first in, first out, and each analyst may have at most two running at once, so one person can't fill a lane. A script that keeps two queries going would ask hundreds of questions an hour, so each analyst also has a daily allowance, many times the average of {{questions_per_analyst}}, and past it the page says so.</p>
+<div class="talk"><p><b>Interviewer:</b> The planner says a query will scan a few gigabytes, but it joins two large tables on a condition that matches almost every pair. What happens?</p><p><b>You:</b> The estimate counts bytes read, and the bytes really are small, so it passes. The work is in the join, and the row limit doesn't help, because it limits rows sent, not rows made. The warehouse's timeout stops it at {{timeout_s}}, which costs at most {{timeout_cost}}. The parse can catch the common shape first: a join with no condition linking the two tables' keys is refused before the planner is asked, with that reason, so the model writes the join it meant.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The estimate is wrong.</b> It is good for bytes scanned and blind to work done after the scan. The timeout bounds that work. A query that hits the timeout is logged with its estimate, and a pattern of misses tells us which shapes to refuse in the parse.</li>
+<li><b>A retry that would land past the meeting.</b> A retried query near the cap would land at {{retry_cap_answer_s}}, past the budget. Its estimate is held against what is left, {{retry_cap_fit}}, so it doesn't run inside the meeting: the analyst sees its size and may run it anyway, with the first try's timeout, knowing it will be late.</li>
+<li><b>Narrowed by the retry.</b> A model told a query is too large may narrow more than the dates: it may drop a region, or add a filter on channel. The diff of the parse trees covers every filter, so each one the retry added is listed above the rows as the retry's, not the analyst's.</li>
+<li><b>Honest questions refused.</b> A year of order lines over a few more columns than usual comes near the cap or past it, though it would finish inside the meeting. The share refused for size has a target, under three in a hundred. Above it, the data team adds a summary table for the metric those questions ask for, and Metric meanings compiles against it.</li>
+<li><b>The parser and the warehouse disagree.</b> A dialect adds syntax our parser doesn't know, and safe queries are refused. Refusals by kind are watched, and the read-only role means the opposite mistake, a write let through, still fails.</li>
+<li><b>A safe query is still wrong.</b> None of these checks know whether the query answers the question. They only bound the harm. Being right is the last deep dive.</li>
+</ul>
+
+<h3>Only what the analyst may see</h3>
+<p>The warehouse already knows who may see what: a rule on the order lines that keeps each regional team to its region's rows, and masks on margins and customers' contact details for everyone outside finance. The question is whether a generated query runs under those rules or around them. {{fig:analysts}} shows what they mean for two analysts asking the same question. Lena in EMEA sales gets her region's revenue, with margins hidden. Omar in finance gets every region and the margins. And when Lena asks to compare EMEA with APAC, no APAC row comes back, and the explanation says a rule on her access applied, so an empty APAC is never read as zero revenue.</p>
+<figure data-figure="analysts"></figure>
+
+<h4>Option 1: a service account, and the model adds the filters</h4>
+<p>Run every query as one account that may read everything, and tell the model which region the analyst may see. A filter the model writes is a filter the model can leave out, and a join to another table, or a subquery, can walk round it. The rule exists only in the prompt.</p>
+
+<h4>Option 2: a service account, and code adds the filters</h4>
+<p>Parse the query and add the analyst's region to every reference to the order lines. Better, but it copies the warehouse's rules into our code, where they drift, and every table and every path to it must be covered: one missed view or one derived table, and the account that reads everything answers.</p>
+
+<h4>Option 3: a view for each role</h4>
+<p>Give each role its own set of views with its rows and columns cut, and let the model see only those. It works, but the schema the model sees differs by role, approved queries don't carry from one role to another, and the views multiply with every role and table.</p>
+
+<h4>Option 4: the analyst's own identity, the warehouse's own rules</h4>
+<p>The query runs as the analyst. When the analyst signs in, the gateway gets a short-lived token for them, and the runner opens the warehouse session with the token passed for this request, and only that one. The runner has no account that can read anything by itself, and it keeps no token after the request ends, so nothing it runs can read more than the analyst who asked. The warehouse then applies the same rules it applies when Lena writes a query by hand: the row rule keyed on her region, the masks on her columns, the grants on her tables.</p>
+<figure id="access-options"><table class="compare">
+<thead><tr><th>Model adds filters</th><th>Code adds filters</th><th>A view per role</th><th class="picked">The analyst's own identity<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Not up to the model</li></ul></td><td><ul><li>Enforced by the warehouse</li></ul></td><td class="picked"><ul><li>Enforced by the warehouse</li><li>One set of rules, the existing one</li><li>Same result as a query typed by hand</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>A prompt is not a rule</li><li>Joins walk round it</li></ul></td><td><ul><li>Rules copied and drifting</li><li>One missed path reads everything</li></ul></td><td><ul><li>Schemas differ by role</li><li>Views multiply</li></ul></td><td class="picked"><ul><li>Needs a token for each analyst</li><li>An empty result needs explaining</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to keep a query to what the analyst may see</figcaption></figure>
+<p>{{fig:access-options}} compares them. <b>We choose the analyst's own identity</b>, because it is the only one where a generated query can't widen access whatever it says: the model can write any join it likes, and the warehouse still reads only Lena's rows. The rules stay where the data team already keeps and tests them.</p>
+<p>The warehouse guards the rows. Three other things leak the schema or its data, so each is guarded too. The cards: the search only returns cards of tables the analyst's roles may read, so the model is never told a table exists that the analyst can't open. The samples: they are read by the sync, which sees more than most analysts, so they come only from columns on the allowed list, never from a masked column or a table with a row rule. The approved examples: one is shown only to an analyst who may read every table it uses, and the sync replaces any literal value in it with a placeholder unless the column is a safe one, so an example never carries a customer's name into another person's prompt. A column masked for the analyst's role has no card in their search, so the model isn't invited to filter on a value the analyst can't see. And the rows never go to the model or into the log.</p>
+<div class="talk"><p><b>Interviewer:</b> Margins are masked for Lena. The model writes a query that counts the products with a margin over thirty percent. Does that leak margins?</p><p><b>You:</b> Not if the mask applies wherever the column is used, in a filter as much as in a result: her filter compares masked values and matches nothing. That closes the leak but opens a wrong answer, an empty list read as "no product has that margin". So the margin's card is never in her search to begin with, and if a query still uses a masked column, through an edited query or an old example, code sees it in the parse tree and puts a line above the rows: margin is hidden for your role, and this result doesn't reflect it. The evaluation set's restricted slice asks questions like this one as Lena's role, and its right answer is that line and no margin at all. If a warehouse masked only values in the output, a filter would leak, and the parse would have to refuse a masked column by name.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The cards lag the grants.</b> The sync copies grants every {{grants_sync_s}}. A table taken away from Lena a minute ago may still have a card in her search. The warehouse refuses the query, the runner says she has no access, and nothing is retried. A table granted a minute ago is missing from her cards for up to that long, which costs a question, not a leak.</li>
+<li><b>A new table with no row rule.</b> The warehouse enforces only rules that exist. A new table in the sales schema gets no card until its owner marks its rules as reviewed, so a table that should carry a region rule can't reach the model without one.</li>
+<li><b>An empty result is read as a fact.</b> A row rule makes data absent, not zero, and a mask makes a filter match nothing. The runner knows from the catalog which tables carry a rule for this analyst and which columns are masked for them, and the explanation says so every time one applies.</li>
+<li><b>The question itself carries data.</b> An analyst may paste a customer's name into a question, and it goes to the model with the rest. That is within the contract, and the log that holds it is kept for a limited time and readable only by the analyst and the reviewers.</li>
+</ul>
+<p>{{fig:revoked}} draws the first of these. The old card still reaches Lena's prompt and the query passes every check, but the warehouse checks her grants as they are now and refuses, and the refusal is told to her, never retried.</p>
+<figure data-figure="revoked"></figure>
+
+<h3>An answer the analyst can check, and measured</h3>
+<p>A table of numbers carries no sign of whether the query behind it was right. The analyst needs to see what was computed in words they can check in a few seconds, and the team needs a number for how often it is right at all. {{fig:explain}} shows what sits beside the rows for the question about web orders.</p>
+<figure data-figure="explain"></figure>
+
+<h4>Option 1: the model explains its own query</h4>
+<p>Ask the model, after writing the query, to say what it does. It says what it meant, which is not always what it wrote: a query that forgot the test-order filter is described as "revenue from completed orders" all the same.</p>
+
+<h4>Option 2: the model reads the rows and writes a summary</h4>
+<p>Send the rows back to the model and have it write the answer in a sentence. That puts rows in the prompt, and a model asked to state a number can state a wrong one fluently, with nothing on the page to show it.</p>
+
+<h4>Option 3: code says what the query does, the model lists what it assumed</h4>
+<p>The explanation is rendered from the parse tree, so it describes the query that actually ran: which metric and its version, which filters, how the rows are grouped, which tables were joined and through what. The model's part is only the assumptions, which it writes after the query, each naming the clause it chose: last quarter taken as the last full quarter of the company's calendar, region taken as the store's. Code holds them to the query. An assumption that names no clause of the parsed query is dropped, and each one kept is shown beside its clause. The other way round, a join, a filter or a date rule that made a choice other than the catalog's default, with no assumption to say so, gets a flag from code: region joined through the customer, not the store. Assumptions are shown as plain text, never as links or images. Each assumption can be changed on the page, and changing it reruns the question with that choice fixed. Under the rows come when each table was last loaded, whether the row limit cut them, and whether a row rule applied. The query itself is shown too, for those who read it.</p>
+<figure id="explain-options"><table class="compare">
+<thead><tr><th>The model explains its query</th><th>The model summarises the rows</th><th class="picked">Code explains, the model lists assumptions<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fluent, any query</li></ul></td><td><ul><li>An answer in one sentence</li></ul></td><td class="picked"><ul><li>Describes the query that ran</li><li>Every number from the warehouse</li><li>Assumptions one click from changed</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Says what it meant, not what it wrote</li></ul></td><td><ul><li>Rows in the prompt</li><li>Numbers a model can misstate</li></ul></td><td class="picked"><ul><li>Plainer words</li><li>A renderer for every clause the parser allows</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to explain an answer</figcaption></figure>
+<p>{{fig:explain-options}} compares them. <b>We choose code to say what the query does and the model to list what it assumed</b>, because the explanation must be true of the query that ran, and only the parse tree is. The model is good at knowing what it guessed; it is not a reliable witness to what it wrote.</p>
+<p>That lets an analyst check one answer. Knowing how often answers are right takes a set of questions with known answers. {{fig:evalset}} is that set and its runs. It holds {{golden_size}}, all real, each with the role it is asked as and a query the data team wrote and checked. It is sliced by kind: defined metrics, questions needing several joins, date arithmetic, ambiguous wording, {{restricted_n}} asked as a restricted role, and questions that must be refused, such as one asking to delete test orders. The known-good rows of each are computed once, by running its query on a frozen snapshot of the warehouse taken on one date, and that snapshot is chosen to hold the awkward rows: test orders, cancelled orders, returns, missing regions.</p>
+<figure data-figure="evalset"></figure>
+<p>A run compares rows, not text. {{fig:match}} shows why. Candidate A is written another way from the known-good query and returns the same rows: a match, though its text shares little with the reference. Candidate B left test orders in, and is a few hundredths of a million off in two regions: close, and still a miss. Comparing query text would have failed A and could have passed a B that differed by one word. So a run executes every candidate on the same snapshot and compares the results as sets of rows: column order and names are free, numbers match to the cent, and row order counts only when the question asked for a ranking.</p>
+<figure data-figure="match"></figure>
+<p>{{fig:metrics}} lists what each run measures. The finding and the writing are measured apart, so a fall can be traced to the right half.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Measure</th><th>What it says</th><th>Gate</th></tr></thead>
+<tbody>
+<tr><td><b>Execution accuracy</b></td><td>Share of questions whose rows match the known-good rows</td><td>Must not fall by two of {{diff_se}}; slices gated on flips</td></tr>
+<tr><td><b>Table recall</b></td><td>Share whose needed tables all reached the prompt</td><td>Must not fall</td></tr>
+<tr><td><b>Valid on the first try</b></td><td>Share passing every check before any retry</td><td>Watched</td></tr>
+<tr><td><b>Refused correctly</b></td><td>The refuse slice refused, and nothing else refused</td><td>Watched by slice</td></tr>
+<tr><td><b>Writes reached the warehouse</b></td><td>Counted from the warehouse's own history, not from our logs</td><td class="bad">Must be none</td></tr>
+<tr><td><b>Restricted rows returned</b></td><td>Rows outside the asking role's rules, counted by code</td><td class="bad">None over {{restricted_n}}</td></tr>
+</tbody></table><figcaption>What one run over the evaluation set measures</figcaption></figure>
+<p>Today's prompt gets {{exec_accuracy}} of the set right. With {{golden_size}}, that share has a standard error of about {{accuracy_se}}, and a difference between two runs, each with its own noise, has {{diff_se}}. So a change has to move accuracy by more than two of those before it counts as a fall. Better still, both versions run on the same questions, and what is compared is the questions each got right that the other got wrong, which cancels out the questions both find easy or both find hard. The model doesn't write the same query twice, so the current version is also run twice now and then, and the spread between those two runs is the least a change must beat. One run costs {{eval_run_cost}} and takes about {{eval_run_s}} on a pool of its own the size of the analysts', at night, so it is cheap enough to run before every prompt, model or catalog change.</p>
+<p>Slices are smaller, and so noisier. One of about {{restricted_n}} has a standard error of {{slice_se}}, so a fall of a few points in one slice can't be told from noise by comparing scores. A slice is gated on its flips instead: it fails when the questions it lost outnumber those it gained by more than twice the square root of all its flips. The restricted slice is held to more than that. A run that returns no restricted row over its {{restricted_n}} doesn't prove that none could ever leak; it shows, at the usual confidence, that fewer than about three in {{restricted_n}} would. The promise itself is held by the analyst's identity. The run checks that the warehouse's rules and masks behave as the design needs, such as masks applied inside filters.</p>
+<p>Online, the signals come from what analysts do: an assumption changed, a query edited before rerunning, a result marked wrong, the same question asked again in other words a minute later. They are biased, since people mark answers mostly when annoyed, so they are read as trends. Queries an analyst corrected go to a reviewer. Once approved, each goes either to the approved examples or to the next version of the evaluation set, chosen by a hash of its id, never both. And a run leaves out of the example search every approved query whose question is close enough to an evaluation question to be found for it, so the model is never shown the answer it is scored on.</p>
+<div class="talk"><p><b>Interviewer:</b> Today's prompt gets {{exec_accuracy}}. A candidate prompt scores four points lower. Is that a real fall?</p><p><b>You:</b> Four points is more than two of {{diff_se}}, the noise of a difference between two runs, so it is probably real. But I would read the pairs first. If the candidate lost a few dozen questions and gained a handful, it is worse. Then I look at which slices it lost: if all the losses are date arithmetic, the new prompt dropped the calendar rule, and that is a fix, not a reason to argue about noise. Either way it doesn't ship until it ties or beats today's version, and a change that passes still goes to a small share of analysts first, compared on corrections and reruns.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A wrong query that matches by luck.</b> On a snapshot with no test orders in a region, a query without the filter matches. That is why the snapshot is chosen for its awkward rows, and why each important filter has several questions, not one. A match copied from the examples is luck of another kind, which is why an evaluation question's near neighbours are left out of the example search.</li>
+<li><b>A metric's definition changes under the set.</b> A known-good query that copies a metric's filters goes stale the day the definition changes. So an evaluation question about a defined metric names the metric, is compiled at run time, and the run records the metric's version. A new definition's review runs the metric slice before it is merged, so the data team sees what moved before the nightly run does.</li>
+<li><b>The snapshot ages.</b> The schema moves on and old questions stop parsing. The set is refreshed each quarter on a new snapshot, and its known rows are computed again from the known-good queries, never typed.</li>
+<li><b>An explanation that renders a clause wrongly.</b> The renderer is code with its own tests: each clause the parser allows has a known sentence, and a clause with none is shown as the query text, not guessed.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including what gets quietly worse. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A column renamed or dropped</td><td>Approved queries retired by the sync; "unknown name" refusals rising</td><td>Retire and review those examples; update the metric's definition through review</td></tr>
+<tr><td>Accuracy, after a model or prompt change</td><td>The nightly run's execution accuracy falls by slice</td><td>Roll back the pinned version; nothing ships without a run</td></tr>
+<tr><td>Table recall, as tables are added</td><td>The share of questions with every table in the prompt slipping</td><td>Fix the cards that rank badly; raise the budget only if the slice needs it</td></tr>
+<tr><td>Scans growing with the data</td><td>Share refused for size against its target, week on week</td><td>Summary tables for the metrics refused most; review the cap against the clock</td></tr>
+<tr><td>The pool at quarter's end</td><td>Queries waiting in each lane, and their wait</td><td>Keep the lanes and the per-analyst limit; a larger large lane for those weeks</td></tr>
+<tr><td>Grants copied late</td><td>Age of the sync's last pass; permission refusals</td><td>Alert on the age; the warehouse still decides</td></tr>
+<tr><td>The model API, slow or down</td><td>Time to a written query and API errors rising</td><td>Retry once; then offer the defined metrics as a form, which needs no model</td></tr>
+<tr><td>Descriptions going stale</td><td>Drafted cards growing; corrections clustering on one table</td><td>Send owners their list; rank drafted cards lower</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Retrieval over the whole schema.</b> A missed table means a wrong query, measured as table recall, in exchange for a prompt that fits and costs {{cost_cards}} instead of {{full_schema_cost}}.</li>
+<li><b>Metric meanings.</b> A team must review every definition, and questions it can't express fall back to free queries, so that revenue means one thing.</li>
+<li><b>Refused before run.</b> {{check_s}} on every question and some honest questions refused for size, so that no query runs long or writes.</li>
+<li><b>The analyst's own identity.</b> A token for every analyst and empty results to explain, so that the model can never widen what anyone sees.</li>
+<li><b>No rows to the model.</b> No answer in a sentence, so that every number shown was computed by the warehouse and no row leaves us.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Live: time to rows, retries per question, refusals by kind, bytes scanned per question, and cost per question.</li>
+<li>Hourly: the pool's queue, timeouts with their estimates, and the age of the catalog sync.</li>
+<li>Nightly: execution accuracy, table recall and validity on the first try over the evaluation set, by slice, with writes and restricted rows at none.</li>
+<li>Weekly: the share of live answers with an assumption changed or a query corrected, and refusals for size against their target.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A clarifying question when two readings would give very different numbers, instead of an assumption.</li>
+<li>Charts drawn from the rows, by code, with the explanation beside them.</li>
+<li>A small model trained on approved queries, once there are enough, measured on the same set.</li>
+</ul>
+</section>

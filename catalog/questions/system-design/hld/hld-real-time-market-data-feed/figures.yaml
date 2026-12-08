@@ -1,0 +1,381 @@
+# The figures of this question, in figure format 1.
+format: 1
+
+given:
+  counts: [8841, 8842, 8843, 8844, 8845]
+  prices: ['101.25', '101.30', '42.10']
+  qty: [200, 50]
+  clients: ['c-4471', 'c-9082']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one price from an exchange to a screen}
+  - {id: data, role: answer, label: what the log keeps}
+  - {id: routing, role: answer, label: only what was asked for}
+  - {id: order, role: answer, label: one owner for each instrument}
+  - {id: repair, role: answer, label: asking again for what was missed}
+  - {id: split, role: answer, label: spreading the burst over the log}
+  - {id: slow, role: answer, label: a queue for each reader}
+  network:
+    style: system
+    nodes:
+    - {id: exchange, label: Exchange, kind: external, note: where prices start}
+    - {id: collector, label: Collector, kind: worker, lane: read, note: tidies each feed, hover: Turns each exchange format into one format and drops the exchange's own resends}
+    - {id: sequencer, label: Sequencer, kind: service, lane: write, note: lines updates up, hover: 'Gives each instrument its next number. One owner for each instrument.'}
+    - id: log
+      label: Update log
+      kind: queue
+      note: every update, for now
+      hover: Split by instrument and kept for the replay window
+      compartments:
+      - title: each update
+        lines:
+        - {text: instrument and its count, reveal: data}
+        - {text: 'quote or trade, price, size', reveal: data}
+        - {text: the exchange's own number, reveal: order}
+        - {text: which owner wrote it, reveal: order}
+      - title: split
+        lines:
+        - {text: 'by instrument, busy ones alone', reveal: split}
+    - {id: gateway, label: Gateway, kind: service, lane: read, note: sends readers updates, hover: Holds the connections and decides who gets each update}
+    - {id: subs, label: Subscription registry, kind: database, note: who watches what, hover: Each gateway keeps a copy in memory, reveal: routing}
+    - {id: buffers, label: Subscriber buffers, kind: queue, note: a queue for each reader, hover: 'A bounded queue for each connected subscriber, so one slow reader holds back nobody', reveal: slow}
+    - id: snapshot
+      label: Latest states
+      kind: cache
+      note: each price right now
+      hover: Replaced as updates are applied, for starting and for repair
+      reveal: repair
+      compartments:
+      - title: each instrument
+        lines:
+        - {text: 'instrument → latest price', reveal: repair}
+        - {text: the count it was taken at, reveal: repair}
+    - {id: replay, label: Replay service, kind: service, lane: read, note: resends what was lost, hover: Serves a missed range from the log at a capped rate, reveal: repair}
+    - {id: client, label: Subscriber, kind: client, note: watches a few names}
+    edges:
+    - {from: exchange, to: collector, label: sends prices}
+    - {from: collector, to: sequencer, label: passes clean updates}
+    - {from: sequencer, to: log, label: adds each in order}
+    - {from: log, to: gateway, label: streams updates}
+    - {from: gateway, to: client, label: sends what it watches}
+    - {from: gateway, to: subs, label: finds who watches, reveal: routing}
+    - {from: gateway, to: buffers, label: queues each reader's copy, reveal: slow}
+    - {from: log, to: snapshot, label: keeps the latest, reveal: repair}
+    - {from: gateway, to: snapshot, label: reads the starting state, reveal: repair}
+    - {from: client, to: replay, label: asks for what it missed, reveal: repair}
+    - {from: replay, to: log, label: reads the missed range, reveal: repair}
+    - {from: replay, to: snapshot, label: reads the latest if too old, reveal: repair}
+
+- id: load
+  form: chart
+  title: Updates in, deliveries out, and one partition
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Updates entering at the burst, value: '{{peak_msgs}}', tone: accent}
+      - {label: Deliveries leaving at the burst, value: '{{peak_deliveries}}', tone: bad}
+      - {label: One partition planned rate, value: '{{partition_usable}}'}
+
+- id: schema
+  form: network
+  title: What the feed keeps
+  caption: The log entry, the subscriptions and the latest state, with example rows
+  reveal:
+  - {id: updates, role: answer, label: what one update holds}
+  - {id: watches, role: answer, label: who watches what}
+  - {id: latest, role: answer, label: the latest state of each instrument}
+  network:
+    style: tables
+    nodes:
+    - id: updates
+      label: updates
+      note: 'One entry of the log. Split by instrument, so one instrument is never spread over two partitions.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: instrument, sub: text, badge: pk, note: The name of the instrument}
+        - {text: count, sub: bigint, badge: pk, note: The number each instrument counts. Given by its one owner.}
+        - {text: kind, sub: text, note: quote or trade}
+        - {text: price, sub: decimal, note: The new price}
+        - {text: qty, sub: int, note: Size of a trade. Empty for a quote.}
+        - {text: source, sub: text, note: 'The exchange and its own number for the update, so a resend is never counted twice'}
+      - title: example rows
+        columns: [instrument, count, kind, price, qty]
+        lines:
+        - cells: [ACME, '{{given.counts[0]}}', quote, '{{given.prices[0]}}', …]
+        - cells: [ACME, '{{given.counts[1]}}', trade, '{{given.prices[1]}}', '{{given.qty[0]}}']
+        - cells: [BOLT, '{{given.counts[3]}}', quote, '{{given.prices[2]}}', …]
+        - cells: [BOLT, '{{given.counts[4]}}', trade, '{{given.prices[2]}}', '{{given.qty[1]}}']
+    - id: subscriptions
+      label: subscriptions
+      note: Read by the gateway to find the watchers of an instrument.
+      reveal: watches
+      compartments:
+      - title: columns
+        lines:
+        - {text: client_id, sub: text, badge: pk, note: The subscriber}
+        - {text: instrument, sub: text, badge: pk, note: One row for each instrument watched}
+        - {text: gateway, sub: text, note: The node holding the connection}
+      - title: example rows
+        columns: [client_id, instrument, gateway]
+        lines:
+        - cells: ['{{given.clients[0]}}', ACME, gw-a]
+        - cells: ['{{given.clients[0]}}', BOLT, gw-a]
+        - cells: ['{{given.clients[1]}}', ACME, gw-b]
+    - id: snaps
+      label: snapshots
+      note: One row for each instrument, replaced as updates are applied.
+      reveal: latest
+      compartments:
+      - title: columns
+        lines:
+        - {text: instrument, sub: text, badge: pk, note: The name of the instrument}
+        - {text: count, sub: bigint, note: The count of the last update applied}
+        - {text: price, sub: decimal, note: The latest price}
+      - title: example rows
+        columns: [instrument, count, price]
+        lines:
+        - cells: [ACME, '{{given.counts[1]}}', '{{given.prices[1]}}']
+        - cells: [BOLT, '{{given.counts[4]}}', '{{given.prices[2]}}']
+
+- id: update
+  form: sequence
+  title: An update going out
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: exchange, of: diagram}
+    - {id: collector, of: diagram}
+    - {id: sequencer, of: diagram}
+    - {id: log, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: client, of: diagram}
+    messages:
+    - {from: exchange, to: collector, label: a tick, detail: The exchange sends a price change or a trade for one instrument.}
+    - {from: collector, label: tidy it, detail: It puts the update in the common format and drops a repeat of something it has already passed on.}
+    - {from: collector, to: sequencer, label: pass on, detail: It hands the clean update to the sequencer that owns this instrument.}
+    - {from: sequencer, label: '{{given.counts[0]}}', detail: The owner gives the instrument its next number. Nobody else numbers this instrument.}
+    - {from: sequencer, to: log, label: adds it, detail: 'The update goes into the partition for its instrument, so all of an instrument stays in one place and in order.'}
+    - {from: log, to: gateway, label: streams it, async: true, detail: The gateways read the log in order and do not wait for anyone.}
+    - {from: gateway, label: 'watchers?', detail: 'It looks up who watches this instrument, about {{subs_per_instr}} on average, in the registry copy it keeps in memory.'}
+    - {from: gateway, to: client, label: sends it, detail: 'It puts a copy in each watcher buffer and sends it as fast as that subscriber reads. The subscriber expects the previous number plus one, and anything else means an update was missed.'}
+
+- id: subscribe
+  form: sequence
+  title: Subscribing to instruments
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: snapshot, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'watch ACME, BOLT', detail: The subscriber lists the instruments it wants.}
+    - {from: gateway, to: subs, label: saves the watches, detail: 'The gateway records who watches what, so every gateway can find the watchers.'}
+    - {from: gateway, to: snapshot, label: 'where do they stand?', detail: It asks for the latest state of each instrument and the count it was taken at.}
+    - {from: snapshot, to: gateway, label: 'ACME {{given.prices[1]}} at {{given.counts[1]}}', reply: true, detail: The store answers with a price and a count for each instrument.}
+    - {from: gateway, to: client, label: starting prices, reply: true, detail: The subscriber starts from a known price and a known count.}
+    - {from: gateway, to: client, label: live updates, async: true, detail: 'Updates after that count follow, so the subscriber can tell at once if one is missing.'}
+
+- id: repair
+  form: sequence
+  title: Repairing a missed update
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: replay, of: diagram}
+    - {id: log, of: diagram}
+    - {id: snapshot, of: diagram}
+    frames:
+    - {id: range-gone, label: only when the range is gone}
+    messages:
+    - {from: client, to: replay, label: 'ACME {{given.counts[2]}}, please', detail: The subscriber saw a jump in an instrument count and asks for the counts it missed.}
+    - {from: replay, to: log, label: 'reads {{given.counts[2]}}', detail: The replay service reads that range from the partition of the instrument.}
+    - {from: log, to: replay, label: the missed entry, reply: true, detail: The log returns them in order.}
+    - {from: replay, to: client, label: 'ACME {{given.counts[2]}}', reply: true, detail: The subscriber fills the hole and carries on in order.}
+    - {from: replay, to: snapshot, label: 'too old: the latest?', frame: range-gone, detail: 'The log keeps only {{replay_window_s}}. If the range is older, the replay service asks for the latest state instead.'}
+    - {from: snapshot, to: replay, label: price and count, reply: true, frame: range-gone, detail: The store returns the latest price and its count.}
+    - {from: replay, to: client, label: the latest price, reply: true, frame: range-gone, detail: The subscriber replaces what it holds and resumes from that count. The in-between prices are gone.}
+
+- id: heartbeat
+  form: sequence
+  title: The last update of a quiet instrument goes missing
+  reveal:
+  - {id: lost, role: setup, label: the last trade never arrives}
+  - {id: found, role: answer, label: the heartbeat each second}
+  sequence:
+    actors:
+    - {id: log, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: client, of: diagram}
+    - {id: replay, of: diagram}
+    messages:
+    - {from: log, to: gateway, label: 'BOLT {{given.counts[4]}}', detail: 'A trade of BOLT, the last one for a while.'}
+    - {from: gateway, to: client, label: 'BOLT {{given.counts[4]}}', lost: true, detail: 'It is lost on the way. The subscriber still holds {{given.counts[3]}}, and nothing comes after to show a jump.'}
+    - {from: gateway, to: client, label: 'BOLT is at {{given.counts[4]}}', reveal: found, detail: 'Within a second the heartbeat arrives, behind what was waiting, with the latest count of each watched instrument that moved.'}
+    - {from: client, label: '{{given.counts[3]}} held, one missing', reveal: found, detail: The subscriber compares it with what it holds and sees the hole.}
+    - {from: client, to: replay, label: 'asks for {{given.counts[4]}}', reveal: found, detail: It repairs it like any other hole.}
+    - {from: replay, to: client, label: 'the trade', reply: true, reveal: found, detail: 'The trade arrives, and the price on the screen is right.'}
+
+- id: gap
+  form: row
+  title: Updates as one subscriber receives them
+  reveal:
+  - {id: arrived, role: example, label: what reaches the subscriber}
+  - {id: found, role: answer, label: what the subscriber can tell}
+  row:
+    strips:
+    - label: Instrument ACME, as received
+      cells:
+      - {text: '{{given.counts[0]}}'}
+      - {text: '{{given.counts[1]}}'}
+      - {text: '{{given.counts[3]}}'}
+      - {text: '{{given.counts[4]}}'}
+    - label: Checked against the one before
+      reveal: found
+      cells:
+      - {text: '{{given.counts[0]}}', sub: in order, tone: good}
+      - {text: '{{given.counts[1]}}', sub: in order, tone: good}
+      - {text: '{{given.counts[2]}}', sub: never arrived, tone: bad}
+      - {text: '{{given.counts[3]}}', sub: arrived after a jump}
+      - {text: '{{given.counts[4]}}', sub: in order, tone: good}
+      then: Asks again for the missed range, then carries on
+
+- id: failover
+  form: sequence
+  title: A new owner takes over an instrument
+  reveal:
+  - {id: change, role: setup, label: the owner has just changed}
+  - {id: resume, role: answer, label: before it takes writes}
+  sequence:
+    actors:
+    - {id: collector, of: diagram}
+    - {id: sequencer, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: sequencer, label: takes over}
+    - {from: collector, to: sequencer, label: update arrives}
+    - {from: sequencer, to: log, label: reads the end, reveal: resume}
+    - {from: log, to: sequencer, label: last count, reply: true, reveal: resume}
+    - {from: sequencer, label: next is one more, reveal: resume}
+    - {from: sequencer, to: log, label: adds it, reveal: resume}
+
+- id: partition-load
+  form: chart
+  title: Two busy instruments on one partition
+  reveal:
+  - {id: plan, role: answer, label: what a partition is planned for}
+  - {id: busy, role: answer, label: two busy instruments together}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Planned rate, value: '{{partition_usable}}', tone: accent}
+      - {label: Real capacity, value: '{{partition_cap}}'}
+      - {label: Two hot instruments, value: '{{two_hot_load}}', tone: bad, reveal: busy}
+
+- id: route
+  form: network
+  title: Which partition an update lands on
+  reveal:
+  - {id: choice, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: An update arrives, kind: state}
+    - {id: pinned, label: 'Is the instrument pinned apart?', kind: decision}
+    - {id: own, label: Its own partition, kind: end, tone: good}
+    - {id: spread, label: Pick by the instrument name}
+    - {id: shared, label: 'A shared partition, always the same', kind: end}
+    edges:
+    - {from: arrive, to: pinned}
+    - {from: pinned, to: own, label: 'yes'}
+    - {from: pinned, to: spread, label: 'no'}
+    - {from: spread, to: shared}
+
+- id: drain
+  form: chart
+  title: Sent to one subscriber against what it can read
+  reveal:
+  - {id: feed, role: answer, label: the feed and two slow readers}
+  - {id: shrunk, role: answer, label: after keeping only the latest quote}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Sent at the burst, value: '{{sub_peak_msgs}}', tone: accent}
+      - {label: A slow reader takes, value: '{{slow_drain}}'}
+      - {label: A very slow reader takes, value: '{{very_slow_drain}}', tone: bad}
+      - {label: Left after the latest quotes only, value: '{{conflated_rate}}', tone: good, reveal: shrunk}
+
+- id: buffer
+  form: network
+  title: What happens as a subscriber buffer fills
+  reveal:
+  - {id: normal, role: setup, label: a subscriber that keeps up}
+  - {id: lag, role: answer, label: when it starts to lag}
+  - {id: cut, role: answer, label: when even that is too much}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: live, label: Buffer has room, kind: state}
+    - {id: trim, label: 'Keep the latest quote, keep every trade', tone: accent, reveal: lag}
+    - {id: reads, label: 'Reads as fast as it is sent?', kind: decision, reveal: lag}
+    - {id: back, label: Back to live, kind: end, tone: good, reveal: lag}
+    - {id: cutoff, label: 'Cut off, then resync', kind: end, tone: bad, reveal: cut}
+    edges:
+    - {from: live, to: trim, label: a backlog builds}
+    - {from: trim, to: reads}
+    - {from: reads, to: back, label: 'yes'}
+    - {from: reads, to: cutoff, label: 'no'}
+
+- id: storm
+  form: row
+  title: A crowd reconnecting after a fault
+  reveal:
+  - {id: fault, role: example, label: a fault and the crowd that returns}
+  - {id: replay, role: answer, label: replaying it all at once}
+  - {id: window, role: answer, label: how far back the log can repair}
+  row:
+    strips:
+    - label: After a short fault
+      cells:
+      - {text: '{{outage_s}}', sub: each is cut off}
+      - {text: '{{storm_subs}}', sub: come back together}
+      - {text: '{{gap_bytes}}', sub: missed by each}
+    - label: Replaying it for all of them
+      reveal: replay
+      cells:
+      - {text: '{{storm_bytes}}', sub: to send, tone: accent}
+      - {text: '{{storm_s}}', sub: at the replay limit, tone: bad}
+    - label: What the log keeps
+      reveal: window
+      cells:
+      - {text: '{{replay_window_s}}', sub: of updates kept}
+      - {text: '{{log_bytes}}', sub: held for it}

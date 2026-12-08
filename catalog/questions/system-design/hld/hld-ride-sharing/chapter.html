@@ -1,0 +1,206 @@
+<section step="1">
+<p>Ride sharing is really two systems pretending to be one. One is a flood of positions from phones, where losing an update does not matter because another comes seconds later. The other is matching and trips, where a single mistake puts one driver on two rides or charges someone the wrong amount. The design works once you stop treating them alike.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many drivers and rides?</p><p><b>Interviewer:</b> At peak {{online_drivers}} are online, and there are {{rides_per_day}} a day.</p></div>
+<div class="talk"><p><b>You:</b> How often does a driver's phone send its position?</p><p><b>Interviewer:</b> Every {{location_interval}}, more often when the car moves fast.</p></div>
+<div class="talk"><p><b>You:</b> Do we need road-accurate arrival times?</p><p><b>Interviewer:</b> Yes, from a routing service you can call. Straight-line distance is only for the first filter.</p></div>
+<div class="talk"><p><b>You:</b> Is the price fixed?</p><p><b>Interviewer:</b> Dynamic. Busy places cost more, and the price is shown first and honoured.</p></div>
+<div class="talk"><p><b>You:</b> Worldwide, or one city?</p><p><b>Interviewer:</b> Design one city, and say how the design scales to many.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do three things:</p>
+<ul>
+<li>Let a rider request a ride and see a price, then a matched driver and the car's live position.</li>
+<li>Give a nearby driver an offer to accept or decline.</li>
+<li>Start a trip, track it to the destination, and charge for it.</li>
+</ul>
+<p>And it must keep these promises:</p>
+<ul>
+<li><b>No double booking.</b> A driver is never on two trips, and a trip never has two drivers.</li>
+<li><b>The price is the price.</b> What is shown before the request is what is charged, unless the route changes a lot.</li>
+<li><b>Quick to match.</b> A rider is matched within seconds.</li>
+<li><b>Tolerant of bad signal.</b> Positions keep flowing from phones that drop in and out.</li>
+<li><b>Contained.</b> One busy city must not slow the others.</li>
+</ul>
+<p>We leave out shared rides, scheduling rides in advance, driver onboarding, and the payment processor itself, which we call as a service.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>These round numbers come from the conversation, plus a few of our own.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the rates to scale. Ride requests, at {{peak_ride_qps}} even at peak, could be served by an ordinary database. Positions are the problem: {{location_qps}}, every second, all day. But look at the other number from the sums. All the live positions fit in {{index_size}} of memory. So the data is small and only its rate is large, and that points straight at the design.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>The rider first gets a price, then asks for a ride with it.</p>
+<pre><code>POST /v1/quotes
+  body:    pickup, destination
+  returns: price, ETA, quoteId valid for a few minutes</code></pre>
+<pre><code>POST /v1/ride-requests
+  body:    pickup, destination, quoteId
+  returns: requestId and status</code></pre>
+<p class="note">The quote pins the price, and it also makes a retry safe: a quote can start only one trip, so a request resent after a lost answer gets back the trip it already made.</p>
+<pre><code>POST /v1/offers/:id/accept
+  returns: success, or a clear refusal if it expired or was taken</code></pre>
+<p>Positions and live updates do not fit requests. They run over a connection each phone keeps open.</p>
+<pre><code>Driver connection, sends:   location(lat, lng, heading, ts)
+Rider connection, receives: driver position, status, arrival time</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the three tables, and they live in very different places. <code>trips</code> and <code>drivers</code> must be correct, so they sit in a strongly consistent store. <code>positions</code> is only ever a recent guess, so it lives in memory and nobody minds if it is lost.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system, and the two halves from the start are easy to find. Along the bottom, positions pour through a stream into an in-memory index, and all those lines are dashed because nobody waits. Above them, the ride and matching services do careful work against the strongly consistent store. They touch at one point: matching reads the index to find who is nearby.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>A driver's position comes in</h3>
+<p>{{fig:position}} is the path that runs {{location_qps}}. Its arrows have open heads, meaning nobody waits for an answer. A lost update costs nothing, because the next is seconds away.</p>
+<figure data-figure="position"></figure>
+
+<h3>Requesting a ride</h3>
+<p>{{fig:request}} is the careful side. The rider's price is checked and a trip is stored before anything else happens, so from step 5 on, a crash cannot lose this ride. A crash just after the trip is stored would leave the trip waiting with nobody matching it, so a sweeper looks for trips that have waited too long in one state and hands them back to matching.</p>
+<figure data-figure="request"></figure>
+
+<h3>Matching a driver</h3>
+<p>{{fig:match}} carries on from there. Notice the order of the work: a fast, cheap search first, then an expensive one for only a few, and last the one write that really matters, at step 6.</p>
+<figure data-figure="match"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Finding who is nearby, at this update rate. Making sure a driver is claimed only once. Moving all those positions in and out. And keeping the promise about the price.</p>
+
+<h3>Finding drivers near a point</h3>
+<p>{{location_qps}} arrive, and each ride request needs the nearest drivers in a fraction of a second. A geospatial database would answer the question beautifully, but every update would be a write to indexed storage. Since the live data is small, we can do far better by keeping it in memory, in a grid. {{fig:grid}} shows the lookup. Divide the map into cells and keep a list of drivers per cell. To serve a rider, look in their cell and the eight around it.</p>
+<figure data-figure="grid"></figure>
+<p>Why the neighbours? Because the closest driver may be just across a cell's edge. Each entry also carries the driver's status, updated when the store changes it, so matching skips drivers already on a trip; the store still has the final say. And distance is only a first filter. {{fig:narrowing}} shows how the search narrows, so that the costly road-time lookup runs for only a few drivers.</p>
+<figure data-figure="narrowing"></figure>
+<p>{{fig:geo-options}} compares the grid with the alternatives.</p>
+<figure id="geo-options"><table class="compare">
+<thead><tr><th>A geospatial database</th><th class="picked">A grid in memory, by region<span>chosen</span></th><th>Scan every driver</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Distance queries off the shelf</li></ul></td><td class="picked"><ul><li>{{index_size}} fits in memory</li><li>An update just overwrites an entry</li><li>A cell lookup is fast</li></ul></td><td><ul><li>No index at all</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>An indexed write per update, at {{location_qps}}</li><li>Old rows need cleaning up</li></ul></td><td class="picked"><ul><li>Cell size must suit dense and sparse areas</li><li>Lost state must be rebuilt</li></ul></td><td><ul><li>Work grows with drivers, on every request</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find who is nearby</figcaption></figure>
+<p><b>We choose a grid in memory, split by region.</b> Keeping only the newest position per driver means the write rate never turns into a pile of data, and splitting by region means no node takes the whole load. Entries expire when updates stop, so a driver whose phone has died simply drops out.</p>
+<div class="talk"><p><b>Interviewer:</b> A rider stands on the edge of a cell. What goes wrong, and how do you fix it?</p><p><b>You:</b> The closest driver may be in the next cell. So we query the rider's cell and its neighbours, sort by distance, and then ask routing for road times for only the best few, because straight distance across a river or a motorway misleads.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An index node is lost.</b> Every driver reports again within one interval, so it rebuilds from the stream in seconds, or a hot standby takes over.</li>
+<li><b>One cell gets very dense after an event.</b> Split cells adaptively, and cap the candidates considered per request.</li>
+<li><b>A rider stands near a region's edge.</b> Some of the cells around them live on another region's node, so the lookup asks both nodes and merges the answers.</li>
+</ul>
+<p>{{fig:index-lost}} draws the first of these: for a moment the new node knows nobody, then every phone's next update fills it again. Nothing about the trips lived in memory, so nothing that matters is lost.</p>
+<figure data-figure="index-lost"></figure>
+
+<h3>One driver, one trip</h3>
+<p>Two rides may pick the same nearby driver at the same moment, and a driver can accept after the offer has gone. Money and trust ride on this. The way to make it safe is to give a driver one record with a small set of states, as {{fig:states}} shows, where each arrow is a write that succeeds only if the driver is still in the state it expects. The claim is one transaction over two rows: the driver goes from available to offered for this trip, and the trip goes from requested to offered to this driver. If either row has moved on, nothing is written. Checking only the driver would let two matching servers, one of them merely slow, each claim a different driver for the same trip. The load is small: at peak {{peak_ride_qps}} trips need claims, a few each when drivers decline, which one consistent store handles easily. Trouble comes only when many trips chase the same few drivers.</p>
+<figure data-figure="states"></figure>
+<p>{{fig:race}} shows that record doing its job. Two matching servers try to claim one driver at the same instant. The store takes them in turn, the first write changes the state, and the second no longer finds the driver available.</p>
+<figure data-figure="race"></figure>
+<p>{{fig:claim-options}} compares this with the other ways to offer a ride.</p>
+<figure id="claim-options"><table class="compare">
+<thead><tr><th>Offer to many, first accept wins</th><th class="picked">One at a time, atomic claim<span>chosen</span></th><th>A lock in the server's memory</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fast to fill</li></ul></td><td class="picked"><ul><li>State changes only by conditional write</li><li>A clear offer window</li></ul></td><td><ul><li>Very fast</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Drivers lose races and get annoyed</li><li>Needs a tie-break anyway</li></ul></td><td class="picked"><ul><li>Slower if drivers decline</li></ul></td><td><ul><li>The lock dies with the process</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to offer a ride</figcaption></figure>
+<p><b>We choose one offer at a time, with an atomic claim.</b> It is a little slower when drivers decline, and it can never double-book. The expiry sits in the store too, so an offer lapses even if the server that made it dies. A claim treats an offer past its expiry as free, an accept must land before it, and both are judged by the store's clock. The sweeper sends a trip whose offer lapsed back to matching.</p>
+<div class="talk"><p><b>Interviewer:</b> A driver taps accept after the offer expired. What happens?</p><p><b>You:</b> The conditional write fails, because the offer's expiry, read by the store's clock, has passed, or the driver has already been released. The app says the offer ended, and matching has already moved on. Time is checked on the server, never trusted from the phone.</p></div>
+<p>{{fig:lapse}} draws that late accept, and what happens to the trip next: the sweeper finds it waiting and hands it back to matching. It finds it the same way if the matching server that made the offer has died.</p>
+<figure data-figure="lapse"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The matching service dies mid-offer.</b> The offer expires by itself, the trip record is durable, and the sweeper hands the trip to another instance.</li>
+<li><b>The rider's request is sent twice.</b> A quote starts only one trip, so the second request returns the existing trip.</li>
+</ul>
+
+<h3>Moving locations in and out</h3>
+<p>{{location_qps}} flow in, and {{trip_push_qps}} flow back out to riders watching a car. Several systems need those same positions, each for its own reason. {{fig:stream}} shows the shape we want: write each update once to a stream, and let every consumer read it at its own speed, so a slow one holds up nobody else.</p>
+<figure data-figure="stream"></figure>
+<p>{{fig:stream-options}} compares it with the alternatives.</p>
+<figure id="stream-options"><table class="compare">
+<thead><tr><th>A request per update, to a database</th><th class="picked">Open connection into a stream<span>chosen</span></th><th>Phones talk directly</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td class="picked"><ul><li>Consumers read independently</li><li>A short outage only delays them</li></ul></td><td><ul><li>No server cost</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Heavy connection and storage cost</li><li>A slow database slows the phones</li></ul></td><td class="picked"><ul><li>More moving parts</li></ul></td><td><ul><li>Neither secure nor reliable</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to carry positions</figcaption></figure>
+<p><b>We choose a stream behind open connections.</b> It is partitioned by region and driver. Phones also send less when the car is slow or still, and keep only the latest points when offline, which trims the load at its source.</p>
+<div class="talk"><p><b>Interviewer:</b> A car goes through a tunnel and sends nothing for two minutes. What do the rider and the fare see?</p><p><b>You:</b> The rider's map holds the last point and marks it stale. The phone sends its buffered points on reconnect, so the recorded route has no gap.</p></div>
+<p>{{fig:tunnel}} draws the tunnel: the updates stop, the rider's map marks the last point old, and on the way out the kept points go in by the phone's time, with the index taking only those newer than what it holds.</p>
+<figure data-figure="tunnel"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The stream falls behind.</b> The index serves slightly old positions, so alert on lag and have matching widen its search a little while it recovers.</li>
+<li><b>A phone sends a burst after reconnecting.</b> Order by the device's timestamp, and ignore any point older than the index entry.</li>
+</ul>
+
+<h3>The price shown is the price charged</h3>
+<p>A busy minute can change the price between the quote and the end of the trip. We promised the rider that would not matter. {{fig:quote}} shows how: the price is stored as a quote with an expiry when it is first shown, the request has to carry that quote, and the charge at the end uses it.</p>
+<figure data-figure="quote"></figure>
+<p>{{fig:price-options}} compares the ways of settling a price.</p>
+<figure id="price-options"><table class="compare">
+<thead><tr><th>Compute the fare at the end</th><th class="picked">Lock a quote, and charge it<span>chosen</span></th><th>Show a range</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always matches the real distance</li></ul></td><td class="picked"><ul><li>No surprises</li><li>The expiry stops it being exploited</li></ul></td><td><ul><li>Fair to both sides</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The rider can be surprised, or overcharged</li></ul></td><td class="picked"><ul><li>We absorb some risk on long detours</li></ul></td><td><ul><li>A weaker promise</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to settle the price</figcaption></figure>
+<p><b>We choose locking a quote.</b> The fare is that price unless the destination changes or the route differs a lot, and even then it is a recorded adjustment and not a fresh calculation.</p>
+<div class="talk"><p><b>Interviewer:</b> The charge fails at the end of the trip. What happens?</p><p><b>You:</b> The trip is still complete, and the driver is paid by the platform. The charge is retried with the same idempotency key, and the rider cannot request another ride until the debt is settled.</p></div>
+<p>{{fig:charge}} draws the end of a trip whose first charge gets no answer. The charge waiting to be sent was written with the end of the trip, so the worker finds it and sends it again with the same key, and the rider pays once.</p>
+<figure data-figure="charge"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Pricing is down.</b> Fall back to the last published price per cell, with a small markup limit, rather than blocking requests.</li>
+<li><b>A charge is sent twice.</b> The idempotency key, the trip's id, makes the processor ignore the second.</li>
+<li><b>The ride service crashes after ending the trip, before charging.</b> Ending the trip writes a pending charge in the same transaction, and a worker sends every pending charge until the processor confirms it, so a charge is never forgotten and never doubled.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The index and stream partition of a city with a big event</td><td>Index lag climbing in one region</td><td>Split that region's cells and partitions, and give it its own cluster</td></tr>
+<tr><td>The state store, if conditional writes contend on a hot set of drivers</td><td>Failed claims per second rising</td><td>Spread candidates across more drivers, and cap retries</td></tr>
+<tr><td>Matching latency, if ETA lookups are not limited</td><td>Request to offer time growing</td><td>Hold ETA calls to the closest few, and cache them per cell</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents.</p>
+<ul>
+<li><b>One offer at a time.</b> Slower than broadcasting, and it never double-books a driver.</li>
+<li><b>Soft state in memory.</b> Fast, and rebuilt in seconds, but lost if a whole region fails.</li>
+<li><b>A locked quote.</b> Certainty for the rider, at some risk to the company.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from request to accepted offer, and the offer acceptance rate.</li>
+<li>Index lag, between a phone sending and the index showing it.</li>
+<li>Drivers with conflicting trips, which must always be zero.</li>
+<li>The difference between quote and charge, per trip.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Shared rides, which turn matching into route planning.</li>
+<li>Scheduled rides that reserve a driver ahead of time.</li>
+<li>Heavy city regions on their own clusters.</li>
+<li>Fraud checks on fake locations.</li>
+</ul>
+</section>

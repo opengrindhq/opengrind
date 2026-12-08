@@ -1,0 +1,257 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A cache looks like a map with a timer, and that is the trap. The marks are in three small rules: the exact moment an entry is gone, who may load a key that is missing, and which entry leaves a full cache. A candidate who finds those three early has most of the design.</p>
+<p formats="classic">The prompt is only a cache that many threads share, where entries expire. None of the rules is on the table until you ask. Ask the ones that change the classes first, and leave statistics and persistence for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What unit is time in, and at which moment exactly does an entry expire?</p><p><b>Interviewer:</b> Whole numbers, passed in on each call, in order. An entry is live while now is below its store time plus its time to live, so it is gone at exactly that moment.</p></div>
+<div class="talk"><p><b>You:</b> What happens when I put a key that is already there, and what does get give for one that is not?</p><p><b>Interviewer:</b> The new value replaces the old one and the clock starts again from that put. A missing or expired key gives the empty string. An empty key or value is ignored.</p></div>
+<div class="talk"><p><b>You:</b> What should remove say about an entry that has already expired?</p><p><b>Interviewer:</b> False, as for a missing key. The entry is dropped either way.</p></div>
+<div class="talk"><p><b>You:</b> Is there a thread that removes expired entries?</p><p><b>Interviewer:</b> No. Expiry is noticed when a call touches the entry, or when purge runs. The count of entries held includes expired ones nobody has touched.</p></div>
+<div class="talk"><p><b>You:</b> If two threads need the same missing key, who loads it, and what do the others do?</p><p><b>Interviewer:</b> The first to ask loads it. The others are told to wait and are kept in the order they asked. A live value is a hit and needs no load.</p></div>
+<div class="talk"><p><b>You:</b> What happens to the waiters if the load fails?</p><p><b>Interviewer:</b> Nothing is stored and they are told to ask again. The first to ask again becomes the loader.</p></div>
+<div class="talk"><p><b>You:</b> Which entry goes when the cache is full, and what counts as a use?</p><p><b>Interviewer:</b> Expired ones go first. Then the one used longest ago, where storing it, or a get or begin_load that finds it live, is a use.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Gone at exactly that moment" is a rule about one comparison, and it must be written once, or two methods will disagree by one tick. "The others wait, in order" says a load is a small piece of state with a list in it, and that it is not part of the entries. "Used longest ago" says every read changes something, so a read is also a write.</p>
+<p>The runner calls the class from one thread, one call at a time. So a thread is a name you pass in (<code>t1</code>), time is a whole number you pass in, and a call that would have to wait returns the word wait and leaves the thread on a list. Nothing in the reference ever blocks or sleeps. The lock is still there, and the concurrency part says where it sits.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Store a value under a key for a time, and never return it once that time has passed.</li>
+<li>Give an entry its own time to live, and find expired entries only when something touches them or when asked to purge.</li>
+<li>Keep one load in flight for each missing key, with the other threads waiting in the order they asked.</li>
+<li>Later: a maximum number of entries, pushing out the one used longest ago.</li>
+</ul>
+<p class="note">Left out, and said out loud: saving to disk, a background thread that sweeps, hit and miss counts, callbacks when an entry goes, values that are not strings, and more than one cache sharing a limit. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: cache, key, value, entry, time to live, clock, loader, thread, lock, policy. Then drop every noun with no behaviour of its own. A key and a value are strings. A clock is a number handed to every call, so there is no clock class. The loader function belongs to the caller: the cache only tracks who is loading. A thread is a name. What is left is an entry that knows when it dies, a store that holds entries, a record of one load in progress and the class that tracks all of them, a rule for who leaves a full cache, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>TtlCache</b></td><td>A store and a load coordinator</td><td>Passes each call along to one of them</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>CacheStore</b></td><td>The entries by key, the default time to live, the size limit, the use counter and one lock</td><td>Stores, reads, removes, counts, purges and trims, each as one step under the lock</td><td>Know who is loading a key</td></tr>
+<tr><td><b>Entry</b></td><td>Its key, value, the time it expires and when it was last used</td><td>Says whether it is live at a given time</td><td>Remove itself from the store</td></tr>
+<tr><td><b>LoadCoordinator</b></td><td>One flight for each key being loaded, and its own lock</td><td>Says hit, load or wait, and hands a finished value to the store</td><td>Hold entries, or run the load</td></tr>
+<tr><td><b>Flight</b></td><td>The loader's name and the waiting names in order</td><td>Records one load in progress</td><td>Decide who may finish it</td></tr>
+<tr><td><b>EvictionPolicy</b></td><td>Nothing</td><td>The shape of a rule that picks the entry to push out</td><td>Remove anything itself</td></tr>
+<tr><td><b>LeastRecentlyUsed</b></td><td>Nothing</td><td>Picks the entry whose last use is the lowest</td><td>Know about time to live or loads</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The store never learns that loads exist, so the coordinator can sit on top of it. The policy only reads a list and names a victim, so the store stays in charge of every removal. An entry answers one question, and it never reaches back into the store.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>TtlCache</code> owns a <code>CacheStore</code> and a <code>LoadCoordinator</code>. The coordinator is handed the store and never makes one, which is why its line to the store is a hollow diamond. The store owns the entries and its policy, and the coordinator owns one flight for each key being loaded. What each later stage added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first runs from <code>LoadCoordinator</code> to <code>CacheStore</code>: the coordinator writes a loaded value through the store's own <code>put</code>, so a loaded entry gets the same clock, the same size check and the same lock as any other entry. There is no second path into the map. The second is the line from <code>CacheStore</code> to <code>EvictionPolicy</code>. The store asks the policy for a victim and does the removal itself, so a new rule is a new class and the store does not change.</p>
+<p>The line that is missing matters too: nothing runs from the store to the coordinator. A store that knew about loads would need the coordinator to be made first, and the two would not be readable alone.</p>
+<p>In Python there is no <code>EvictionPolicy</code> class. <code>LeastRecentlyUsed</code> has a <code>victim</code> method, and that is enough for the store to call it. In Java the interface says the same thing in a form the compiler checks. Both languages keep real locks, a <code>threading.Lock</code> in Python and a plain object used with <code>synchronized</code> in Java.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:put}} follows a <code>put</code> of v under k. The store takes its lock, works out the time the entry expires, which is the time of the call plus the default time to live, and replaces any entry already under that key.</p>
+<figure data-figure="put"></figure>
+<p>{{fig:finish}} follows <code>finishLoad</code> for key k, where t1 is the loader, t2 and t3 are waiting, and the default time to live is 10. Watch the order inside the coordinator. It checks who is calling and that the value is not empty, then writes the value through the store, then removes the flight, then returns the waiters in the order they arrived. All of that is under the coordinator's lock, so a thread that asks right afterwards sees a hit and never a gap with no value and no loader.</p>
+<figure data-figure="finish"></figure>
+<p>If the caller is not the loader, or nobody is loading that key, or the value is empty, the coordinator returns an empty list and changes nothing, and the load goes on. <code>fail_load</code> is the same path without the store: it removes the flight and hands back the waiters. The waiters then ask again, and whichever asks first becomes the loader.</p>
+<p><b>A read</b> is shorter. <code>get</code> takes the store's lock and finds the entry. A missing key gives the empty string. An entry that is not live is removed and gives the empty string. A live entry gets a new last-used number and gives its value. A read therefore writes, which is why it holds the same lock as a put. <b>A put</b> bumps the counter, replaces the entry, and trims if a limit is set.</p>
+<p>One key's load has a short life, and {{fig:flight}} draws all of it. A key either has a load in progress or it does not. Every call has an answer in both states, and the notes under the states are the answers that change nothing. A stranger who finishes or fails someone else's load changes nothing either. Drawing it early answers "what if the wrong thread hands in the value?" before the interviewer asks it.</p>
+<figure data-figure="flight"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>EvictionPolicy</code>, with <code>LeastRecentlyUsed</code></td><td>A new rule for who leaves a full cache is a new class. The store does not change.</td></tr>
+<tr><td class="good">Single flight</td><td><code>LoadCoordinator</code> and <code>Flight</code></td><td>Many threads wanting one missing key cause one load, and the others wait in order</td></tr>
+<tr><td class="good">Lazy expiry</td><td><code>Entry.live</code></td><td>No timer and no sweeping thread. Every check asks the entry, so the rule is written once.</td></tr>
+<tr><td class="good">Facade</td><td><code>TtlCache</code></td><td>Callers see the methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="bad">A timer for each entry</td><td>Left out</td><td>Nothing. A timer can be late, so every read must check the time anyway.</td></tr>
+<tr><td class="bad">Observer, for removal callbacks</td><td>Left out until asked</td><td>Nothing yet. It earns its place only when something must react to an entry going.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh cache for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">An entry keeps one number, the time it expires, and answers <code>live(now)</code></td><td>The boundary is one comparison in one place, so get, size, keys, remove and purge cannot disagree</td><td>Keeping the store time and the time to live and adding them in each method repeats the sum and invites an off-by-one</td></tr>
+<tr><td class="picked">Expiry is noticed when something touches the entry, or on purge</td><td>No thread, no timer, and a read can never return a dead value, because it checks first</td><td>A sweeper thread can run late, so reads must check anyway, and then the sweeper is only extra work</td></tr>
+<tr><td class="picked">Loads live in a coordinator that holds the store</td><td>The store stays about entries. The waiting list and the loader are state of their own, with their own lock.</td><td>Flights inside the store mix two jobs, and the store's lock would then guard loads that have nothing to do with entries</td></tr>
+<tr><td class="picked">A wait is state: a name on a list, and the word wait</td><td>A test can script who asks and when, and the order is plain data</td><td>Blocking a real thread in the reference makes a test depend on timing, and it has no single right answer</td></tr>
+<tr><td class="picked">A load is two calls: begin, then finish or fail</td><td>The slow work happens between them, outside every lock, so one slow load never blocks other keys</td><td>One call that takes a loader function would run it inside the lock, or need a thread to run it</td></tr>
+<tr><td class="picked">Recency is a counter that only goes up, not the time on the call</td><td>Two calls can carry the same time, but never the same counter value, so "used longest ago" always has one answer</td><td>Using the time breaks ties by the order the map happens to be walked, and that order is not defined between languages</td></tr>
+<tr><td class="picked">Who leaves a full cache is a policy object</td><td>A new rule is one new class, and the store only asks for a victim</td><td>An <code>if</code> inside the trim loop grows with every new rule</td></tr>
+<tr><td class="picked">Entries kept in a map that remembers insertion order</td><td>Walks give the same order in every language, and <code>keys</code> is sorted anyway before it is returned</td><td>A plain hash map or set walked in its own order gives answers that differ between Python and Java</td></tr>
+<tr><td class="picked">The empty string means "nothing", and empty values are refused</td><td>Every method has an empty answer and nothing throws</td><td>If an empty value were allowed, a stored empty and a miss would look the same</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This is the heart of the question, so say where the lock goes before you are asked. Picture two threads calling <code>get</code> on an entry that has just expired. Without a lock, both find it, both see it is dead, and one removes it while the other is mid-way through reading it. Picture a <code>put</code> racing a <code>trim</code>: two threads each see the cache one under the limit, and each adds an entry, leaving it one over. Picture two threads asking for the same missing key at the same moment: both see no value, both see no loader, and both become the loader.</p>
+<p>The fix in each case is to make the check and the change one step. <code>CacheStore</code> has one lock, and every one of its methods takes it, readers included, because a read changes the last-used number and because a reader must not see a purge half done. The check and the change happen inside it: <code>get</code> finds, tests and removes or touches under one hold, and <code>putFor</code> adds and trims under one hold. In Java that is <code>synchronized</code> on the lock object. In Python it is <code>with self.lock</code>.</p>
+<p><code>LoadCoordinator</code> has its own lock, and <code>begin</code> holds it for the whole decision: look for a live value, look for a flight, then become the loader or join the waiters. Two threads cannot both become the loader, because the second finds the flight the first made. <code>finish</code> holds it while it writes the value through the store and removes the flight, so there is no moment when the value is missing and nobody is loading.</p>
+<p>Two locks raise the question of order. The coordinator takes the store's lock inside its own, in <code>begin</code> and in <code>finish</code>, and the store never calls the coordinator. So the order is always coordinator first and store second, and the two can never wait for each other. The slow part, the load itself, runs between <code>begin_load</code> and <code>finish_load</code>, with no lock held. That is why a load is two calls.</p>
+<p>The locks do not make everything one step, and it helps to say where. A <code>put</code> that goes straight to the store does not take the coordinator's lock. It can land between <code>begin</code>'s check and its answer, so a thread may be told to load a key that just got a value. That does no harm, because <code>finish_load</code> overwrites the entry. A guarantee kept only by agreement is that a thread told to wait really does wait. The cache returns the word and keeps the name, and it can't stop a thread from loading anyway.</p>
+<p>Expect the follow-up about one lock being the bottleneck. Every call on the store waits for every other, and <code>size</code>, <code>keys</code> and <code>purge</code> walk everything while holding it. The next step is to split the map into several parts, each with its own lock, and choose the part by the key's hash. Anything that spans keys then takes every lock, always in the same order of part number, so two such calls can't each hold one and wait for the other. The striping twist below goes through it.</p>
+<p>A real blocking version would have the waiting threads sleep on a condition and wake when <code>finish_load</code> or <code>fail_load</code> returns their names. The reference's waiting list is the same logic made visible, so a test can read it.</p>
+<p class="note">The reference does hold these locks, because a lock that is taken and released inside one call can't block a single thread. One lock per store is right at this size. Splitting it only comes up if the interviewer pushes on many threads and many keys.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   TtlCache, the class the tests call
+store.py      CacheStore: entries, clocks, limit, one lock
+loading.py    LoadCoordinator: one load for each key
+models.py     Entry, Flight
+policy.py     LeastRecentlyUsed</code></pre>
+<pre data-lang="java"><code>TtlCache.java
+CacheStore.java
+Entry.java
+LoadCoordinator.java
+Flight.java
+EvictionPolicy.java
+LeastRecentlyUsed.java</code></pre>
+<p>Java has the interface that Python goes without, and each class is in its own file with no package line. Add a small demo that puts a few keys, lets one expire, and walks three named threads through one load. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get entries that expire working before you touch loads. A boundary that is exactly right at thirty minutes beats a clever coordinator on top of a store that returns dead values. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"At what moment exactly is an entry gone?" Point at <code>Entry.live</code>, and say it is one comparison used everywhere.</li>
+<li>"Why no timer?" A timer can be late, so reads must check anyway. Checking on touch makes the timer unnecessary.</li>
+<li>"Where does the lock go?" Every store method takes it, and the coordinator has its own, always taken before the store's.</li>
+<li>"Where would I add a new rule for what leaves a full cache?" A new class beside <code>LeastRecentlyUsed</code>, and the store doesn't change.</li>
+<li>"How would you test a load with three threads?" Call <code>begin_load</code> with three names and read <code>waiting</code>. No real threads needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries things later stages add, such as the trim after a put. Leave those out until their stage.</p>
+
+<h4 data-stage="entries"></h4>
+<p>An entry keeps one number for its life: the time it expires, which is the store time plus the time to live. It is live while the call's time is below that number, and {{fig:boundary}} shows the exact edge. Because the entry holds an absolute time, no other method does any sums. Entries sit in one map from key to entry, in insertion order.</p>
+<figure data-figure="boundary"></figure>
+<pre data-code="Entry.live"></pre>
+<p>Every operation starts with one lookup in the map and takes the store's lock. A read finds the entry and tests it. A dead one is removed and the read gives the empty string, which is what makes lazy expiry safe.</p>
+<pre data-code="CacheStore.get"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>put</code>, <code>get</code>, <code>remove</code></td><td>O(1)</td><td>One lookup in the map, one comparison. Once a size limit is set, a put may also trim, which the capacity stage costs.</td></tr>
+<tr><td><code>size</code></td><td>O(entries)</td><td>A count of live entries over the whole map. Nothing is removed.</td></tr>
+<tr><td><code>keys</code></td><td>O(n log n)</td><td>The live keys, sorted</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the last live moment and the first dead one, a put that restarts the clock, a put on a key after it expired, remove on an expired entry (false, and it is dropped), size that counts only live entries, an empty key or value, times beyond 32 bits (keep them as a <code>long</code>), and a default time to live below 1, which counts as 1.</p>
+
+<h4 data-stage="expiry"></h4>
+<p>An entry can have its own time to live. <code>put</code> is then only <code>put_for</code> with the default, so there is one place that stores. A time to live below 1, an empty key or an empty value do nothing at all, and they are checked before the lock is taken.</p>
+<pre data-code="CacheStore.putFor"></pre>
+<p>Nothing watches the clock. An expired entry stays in the map until a <code>get</code> or <code>remove</code> on its key finds it, or <code>purge</code> removes it. {{fig:lazy}} shows the difference between what is live and what is held: <code>size</code> says 1 and <code>stored</code> says 3. Then <code>get</code> drops one, and <code>purge</code> drops the other.</p>
+<figure data-figure="lazy"></figure>
+<pre data-code="CacheStore.purge"></pre>
+<p>Purge walks the map once and removes every entry that is not live, so it costs O(entries) and returns how many it removed. <code>size</code> and <code>keys</code> still remove nothing.</p>
+<p><b>Tests that catch people:</b> size that must not remove, remove that does drop an expired entry, purge twice (the second returns 0), purge on an empty cache, a time to live of 0 or below, a shorter time that replaces a longer one, a huge time to live, and several entries that expire at the same moment.</p>
+
+<h4 data-stage="loading"></h4>
+<p>Loading gets its own class on top of the store. A <code>Flight</code> is one load in progress: the loader's name and a list of waiting names. The coordinator keeps one flight in a map from key to flight, so "is this key being loaded?" is one lookup. {{fig:queue}} shows three threads asking for one key.</p>
+<figure data-figure="queue"></figure>
+<pre data-code="LoadCoordinator.begin"></pre>
+<p>The first thing <code>begin</code> does is ask the store for a live value, which also counts as a use and drops an expired entry. If there is one, the answer is hit. Otherwise the caller becomes the loader, or joins the end of the waiting list. A name already on the list is not added twice, and a loader that asks again is told to load again and nothing changes.</p>
+<pre data-code="LoadCoordinator.finish"></pre>
+<p><code>finish</code> returns an empty list and changes nothing when the caller is not the loader, when nobody is loading, or when the value is empty. Otherwise it stores the value through the store, removes the flight and returns the waiting names in order. <code>fail</code> does the same without storing. <code>waiting</code> and <code>loader</code> give back copies, so a caller can't change the real list.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>begin_load</code></td><td>O(waiters)</td><td>One lookup, one store read, and a check whether the name is already waiting</td></tr>
+<tr><td><code>finish_load</code>, <code>fail_load</code></td><td>O(waiters)</td><td>A copy of the waiting list</td></tr>
+<tr><td><code>waiting</code>, <code>loader</code></td><td>O(waiters), O(1)</td><td>A copy, and one lookup</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a stranger who hands in a value or fails the load, an empty value that must leave the load going, a waiter that asks twice and holds one place, a loader that asks again, a live value (hit) and an expired one (load), waiters returned in the order they arrived, the new loader after a failure, empty key or thread names, and a put during a load that finish overwrites.</p>
+
+<h4 data-stage="capacity"></h4>
+<p>The store gets a limit, and a policy that names the entry to push out. Every entry already carries a last-used number, set from a counter that only goes up, and that is the whole record the policy needs. {{fig:evict}} shows put a, put b, get a and put c with a limit of 2: the scan finds b, the lowest number, and removes it.</p>
+<figure data-figure="evict"></figure>
+<pre data-code="LeastRecentlyUsed.victim"></pre>
+<p>After a put, or when the limit is set lower, the store trims. It does nothing if the limit is not set or the map is within it. Otherwise it removes expired entries first, and then asks the policy for a victim again and again until it holds exactly the limit.</p>
+<pre data-code="CacheStore.setMaxSize"></pre>
+<p>Each victim costs a scan, O(entries). A map that keeps its order of use would make that O(1), but it would tie the store to one rule. Storing over an existing key adds no entry, so it never evicts. A get that finds nothing is no use and changes no number. Loaded values go through the store's put, so they count too.</p>
+<p><b>Tests that catch people:</b> a replacing put that must not evict, a put that counts as a use, a hit from begin_load that counts as a use, a limit of 0 or below that is ignored, lowering the limit that evicts at once and drops expired entries first, raising it that evicts nothing, and a limit of 1.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="capacity">"The cache is using too much memory. Put a maximum on how many entries it holds."</h4>
+<div class="strip">
+<div class="cls new"><b>EvictionPolicy, LeastRecentlyUsed</b> <span>the rule for who leaves, as a replaceable part</span></div>
+<div class="cls changed"><b>CacheStore</b> <span>a limit, a use counter and a trim after each put</span></div>
+<div class="cls changed"><b>Entry</b> <span>gets a last-used number</span></div>
+<div class="cls changed"><b>TtlCache</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>LoadCoordinator, Flight</b> <span>same</span></div>
+</div>
+<p>Which entry goes is its own replaceable rule, and recency is state on the entry that every read and write updates. The finished reference already carries the last-used number on every entry.</p><p> The coordinator needs no change, because loaded values go through the same put.</p>
+
+<h4 data-twist="sliding-expiry">"A read should keep an entry alive, so it expires only after a time with no reads."</h4>
+<div class="strip">
+<div class="cls changed"><b>Entry</b> <span>remembers its time to live, and its expiry time can move</span></div>
+<div class="cls changed"><b>CacheStore</b> <span>a live read moves the expiry time forward</span></div>
+<div class="cls"><b>LoadCoordinator, Flight</b> <span>same</span></div>
+<div class="cls"><b>EvictionPolicy, LeastRecentlyUsed</b> <span>same</span></div>
+<div class="cls"><b>TtlCache</b> <span>same</span></div>
+</div>
+<p>The expiry time is state on the entry, and a read moves it. Nothing else needs to learn about it, because every check already asks the entry whether it is live. Ask whether an entry that is read forever should ever go: a fixed upper age fixes that.</p>
+
+<h4 data-twist="negative-caching">"When a load fails, remember the failure for a short time so that threads do not all try again at once."</h4>
+<div class="strip">
+<div class="cls changed"><b>Entry</b> <span>can say it holds a failure, not a value</span></div>
+<div class="cls changed"><b>LoadCoordinator</b> <span>fail stores a failure through the store with a short time to live</span></div>
+<div class="cls changed"><b>CacheStore</b> <span>reads must tell a failure from a value</span></div>
+<div class="cls changed"><b>TtlCache</b> <span>begin_load has a new answer to pass along</span></div>
+<div class="cls"><b>Flight, EvictionPolicy</b> <span>same</span></div>
+</div>
+<p>A failure is an entry with its own short time to live, so the same expiry covers it, and the policy and the limit treat it like any entry. The new answer is the cost: begin_load today says hit, load or wait, so a fourth word widens what callers must handle. Say that the old answers stay as they are.</p>
+
+<h4 data-twist="waiter-timeout">"A waiting thread should give up after some time instead of waiting for ever."</h4>
+<div class="strip">
+<div class="cls changed"><b>Flight</b> <span>each waiter is a name and the time it began waiting</span></div>
+<div class="cls changed"><b>LoadCoordinator</b> <span>drops waiters that are too old, in place, whenever a call carries the time</span></div>
+<div class="cls"><b>CacheStore, Entry</b> <span>same</span></div>
+<div class="cls"><b>TtlCache</b> <span>same, unless waiting takes a time</span></div>
+</div>
+<p>Dropping a waiter must not change the order of the others, so the list is edited in place. The <code>waiting</code> call carries no time today, so a waiter that has timed out stays listed until a call with the time arrives. Say which you pick: a time on <code>waiting</code>, or accept that it is exact only after the next call.</p>
+
+<h4 data-twist="striping">"One lock around the whole cache is now the bottleneck. How do you split it?"</h4>
+<div class="strip">
+<div class="cls changed"><b>CacheStore</b> <span>several parts of the map, each with its own lock, chosen by the key's hash</span></div>
+<div class="cls changed"><b>LoadCoordinator</b> <span>may split its flights the same way</span></div>
+<div class="cls"><b>Entry, Flight</b> <span>same</span></div>
+<div class="cls"><b>TtlCache</b> <span>same</span></div>
+</div>
+<p>Keys spread over locks mean two keys rarely wait for one another. A call that spans keys, such as <code>size</code>, <code>purge</code> or a new limit, takes every lock in part order. The cost is the size limit: one policy over one part's entries is no longer one cache-wide rule, so say whether the limit is per part or global, and what that does to "used longest ago".</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A timer or a thread for each entry, with reads that trust it, so a late timer lets a dead value out.</li>
+<li>Using "now is at most the expiry" instead of below it, so an entry lives one tick too long.</li>
+<li>A <code>size</code>, <code>keys</code> or <code>remove</code> that forgets the live check, so expired entries are counted or reported removed.</li>
+<li>Finding an entry and removing it in two separate steps, so another thread slips between them.</li>
+<li>Running the load while holding the lock, so one slow key blocks all the others.</li>
+<li>Letting two threads both become the loader, because the check for a flight and the making of one are not one step.</li>
+<li>Letting a thread that is not the loader finish the load, or losing the order the waiters arrived in.</li>
+<li>Using the call's time as the recency, so ties are broken by whatever order the map is walked in.</li>
+<li>Evicting when a put only replaces an existing key.</li>
+<li formats="machine-coding implementation">Returning keys in map order, which differs between languages. Sort them.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false, 0 or an empty list.</li>
+<li formats="classic machine-coding">No answer for one lock being the bottleneck.</li>
+</ul>
+</section>

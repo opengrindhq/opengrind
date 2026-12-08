@@ -1,0 +1,267 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>An online shop looks like a question about products and carts, but the marks are in two promises: a unit is never sold twice, and the total a shopper pays is exact. Everything else is bookkeeping around those two. Find the one place where the shelf changes and the one place where a price is worked out, and the rest of the design follows.</p>
+<p formats="classic">The prompt is only <i>Design an online shop</i>. None of what follows is on the table until you ask. Ask first about the rules that decide whether a unit may be sold, because they decide the classes. Payment and delivery can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What unit is money in, and what happens to a request that can't be carried out?</p><p><b>Interviewer:</b> Whole cents and whole units. A request that fails changes nothing and says so with false, an empty string, 0 or an empty list. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> Can a shopper put more in a cart than the shop has, and does a cart keep units for them?</p><p><b>Interviewer:</b> No more than the shelf holds right now, counting what is already in their cart. A cart is only a wish, so it takes nothing off the shelf, and two shoppers may both carry the last unit.</p></div>
+<div class="talk"><p><b>You:</b> What if one item in the cart has sold out by checkout, and how are orders named?</p><p><b>Interviewer:</b> The whole checkout fails and nothing changes, cart and shelf both. Orders are O-1, O-2 and so on, and a failed checkout uses no id.</p></div>
+<div class="talk"><p><b>You:</b> If a price changes after someone has bought, what do they owe?</p><p><b>Interviewer:</b> What the order said when it was made. A new price only reaches later checkouts and cart totals.</p></div>
+<div class="talk"><p><b>You:</b> How does a percentage discount round, and can a product have two rules?</p><p><b>Interviewer:</b> The discount is rounded down to whole cents, so the shopper pays the rounding. A product has one rule at a time, and setting a new one replaces the old.</p></div>
+<div class="talk"><p><b>You:</b> What does cancelling an order do, and can it be done twice?</p><p><b>Interviewer:</b> A paid order goes to cancelled and its units go back on the shelf. A second cancel does nothing.</p></div>
+<p>Three of those answers shape the design more than they seem to. "The whole checkout fails and nothing changes" says the shelf must be checked for every line before any unit is taken. "A cart takes nothing off the shelf" says a cart is only names and counts, with no stock of its own. And "what the order said when it was made" says an order must keep its total as a number, not work it out again each time it is read.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Products with a price and units on a shelf, and carts that name a product and a count.</li>
+<li>Checkout that turns a cart into an order, all or nothing, and cancel that puts the units back.</li>
+<li>Discounts: a percentage off a product, every group of some units with one free, and an amount off a whole order.</li>
+<li>Later: setting a cart's units aside for a few minutes, which the shelf must respect.</li>
+</ul>
+<p class="note">Left out, and said out loud: payment, delivery and addresses, tax, logins for shoppers, search, product variants such as sizes, and returns of single items. A shopper here is only a name on a cart. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: shop, product, shelf, cart, line, order, price, discount, rule. Then drop every noun that has no behaviour of its own. A shelf is only a stock number on a product. A line is a sku and a count, so it stays an entry in a map. A shopper is a name. What is left is a product, a cart, an order, the rules that price a cart, and two classes that do the work, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Shop</b></td><td>One store</td><td>Passes each call along and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Store</b></td><td>A catalog, the pricing, the carts by shopper and the orders by id</td><td>Runs every check, and is the one place where carts, orders and the shelf change</td><td>Know how a discount is worked out, or how stock is counted</td></tr>
+<tr><td><b>Catalog</b></td><td>The products by sku</td><td>Adds products, changes prices, and reserves or releases a whole list of lines in one step</td><td>Know about carts, orders or discounts</td></tr>
+<tr><td><b>Product</b></td><td>Its sku, price and units on the shelf</td><td>Records one product</td><td>Know who wants it</td></tr>
+<tr><td><b>Cart</b></td><td>The shopper's name and the lines, sku to count, in the order added</td><td>Says how many units of a sku it holds</td><td>Take anything off the shelf, or know a price</td></tr>
+<tr><td><b>Order</b></td><td>Its id, a copy of the lines, the total and the status</td><td>Records one purchase</td><td>Work out its own total again</td></tr>
+<tr><td><b>Pricing</b></td><td>A rule for each product, and the one rule for a whole order</td><td>Turns a cart into an exact total in whole cents</td><td>Change a cart or the shelf</td></tr>
+<tr><td><b>DiscountRule</b></td><td>Nothing</td><td>The shape of a rule that prices one line from a price and a count</td><td>Know which product it is for</td></tr>
+<tr><td><b>PercentOff</b></td><td>The percentage</td><td>Takes that share off a line, rounded down to whole cents</td><td>Know about free units</td></tr>
+<tr><td><b>BuyGetOne</b></td><td>The size of the group that earns a free unit</td><td>Makes one unit in every group free</td><td>Know about percentages</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The catalog never sees a cart, a cart never sees a price, and pricing never changes anything. The store is the only class that knows all of them, and it only asks each one a question.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Shop</code> owns a <code>Store</code> and nothing else. The store owns the <code>Catalog</code>, the <code>Pricing</code>, every <code>Cart</code> and every <code>Order</code>. The catalog owns the products. Pricing holds the rules it is handed, one for each product, and two classes implement the rule interface. What each later stage added is marked, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture do most of the work. The first is that no line joins a <code>Cart</code> to a <code>Product</code>. A cart line is a sku and a count, and the store looks the product up when it needs a price or a stock number, so a price lives in exactly one place. The second is the pair of rule classes under <code>DiscountRule</code>. Only the store's two set methods name them. Pricing sees only the interface, so a new kind of discount is a new class and one more way to set it.</p>
+<p>Pricing is also given the cart and the catalog when it works out a total, but it keeps neither. That is why it can be tested with a hand-made cart and no store at all.</p>
+<p>In Python there is no <code>DiscountRule</code> class. Both rule classes have a <code>cost</code> method, and that is enough for pricing to call either one. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:checkout}} follows <code>checkout("ann")</code> for a cart of two pens at 150 with five pens on the shelf. Watch the order. The store turns away an empty cart at once, asks the catalog to reserve every line, and only after that does it price the cart and make the order. The catalog checks all the lines first and takes the units second, so a refusal has changed nothing.</p>
+<figure data-figure="checkout"></figure>
+<p>If the cart is empty, or any line is more than the shelf has, the store returns nothing, the shelf is as it was, the cart keeps its lines, and no order id is used. <code>Shop</code> turns that nothing into the empty string. The order gets a copy of the lines, so emptying the cart afterwards does not empty the order, and it gets the total as a number, so a later price change cannot reach it.</p>
+<p><b>Cancelling</b> is shorter. Only a paid order can be cancelled. The store hands the order's lines back to the catalog, which adds the units to the shelf, and marks the order cancelled. Its total stays as it was. <b>A cart total</b> is the same pricing call as checkout makes, run on the cart as it is now, which is why the number a shopper sees and the number they pay are never two different sums.</p>
+<p>A cart has a short life, and {{fig:cart-life}} draws all of it. A cart is open, or held while its units are set aside. Every call has an answer in both states, and the note on Held says what a held cart refuses. Drawing it early answers "what can a shopper do while we keep their units?" before the interviewer asks.</p>
+<figure data-figure="cart-life"></figure>
+<p>An order is simpler still, and {{fig:order-life}} shows it. It starts paid and can only go to cancelled, once. A price change leaves a paid order's total alone.</p>
+<figure data-figure="order-life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>DiscountRule</code>, with <code>PercentOff</code> and <code>BuyGetOne</code></td><td>A new kind of discount is a new class. The cart, the checkout and the total don't change.</td></tr>
+<tr><td class="good">Check all, then change all</td><td><code>Catalog.reserve</code></td><td>A checkout with one bad line fails with nothing to put back</td></tr>
+<tr><td class="good">Snapshot</td><td><code>Order</code> keeps a copy of the lines and the total</td><td>Later price or discount changes never reach an order already made</td></tr>
+<tr><td class="good">Facade</td><td><code>Shop</code></td><td>Callers see seventeen methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh shop for each case.</td></tr>
+<tr><td class="bad">A Product hierarchy</td><td>Left out</td><td>Nothing. Subclasses for books and shirts would differ only by values the product already holds.</td></tr>
+<tr><td class="bad">Observer, for low stock alerts</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once someone needs to be told.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One class changes the shelf, carts and orders</td><td>A rule like "a held cart can't be edited" is added in one class and holds for every call</td><td>Carts that adjust the shelf themselves spread the checks over many classes, and a new way to take units forgets one</td></tr>
+<tr><td class="picked">Reserving a list checks every line, then takes every unit</td><td>A failure leaves the shelf exactly as it was, with nothing to undo</td><td>Taking line by line and giving back on failure needs an undo, and the undo can fail too</td></tr>
+<tr><td class="picked">A cart line is a sku and a count</td><td>The price and stock live on the product only, so a price changes in one place</td><td>A copy of the product on each line goes out of date the moment a price changes</td></tr>
+<tr><td class="picked">Carts are ordered maps</td><td><code>cart_lines</code> must list lines in the order they were added, and a removed line that returns goes last</td><td>A plain hash map gives an order that differs between Java and Python</td></tr>
+<tr><td class="picked">An order keeps its total as a number</td><td>It is worked out once, at checkout, so nothing later can change what was paid</td><td>Working it out on each read charges a past order at today's prices</td></tr>
+<tr><td class="picked">An order keeps a copy of the cart's lines</td><td>The cart is emptied at checkout, and cancel needs the lines to give the units back</td><td>Sharing the cart's map would empty the order along with the cart</td></tr>
+<tr><td class="picked">One rule per product, and one rule for the order</td><td>Pricing is two plain steps: each line by its own rule, then the order rule on the subtotal</td><td>A list of stacked rules per product makes the order of the rules matter, and the spec doesn't ask for it</td></tr>
+<tr><td class="picked">Money in whole cents, discounts rounded down</td><td>Integer division is exact and the same in every language</td><td>Floats round differently, and a total a cent out fails a test</td></tr>
+<tr><td class="picked">A held cart is a flag and an end time on the cart</td><td>The units come off the shelf through the same reserve call, so the shelf has one way to change</td><td>A separate table of holds copies the quantities and must be kept in step</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about the last unit. Two shoppers each have the last pen in their carts, and both press checkout at the same moment. Both calls ask the catalog to reserve, both see a stock of 1, both pass the check, and both take a unit. The shelf now says minus 1, and two orders own one pen. The same race lets two checkouts read the same order count and hand out one id twice.</p>
+<p>The fix is to make the check and the taking one step, and that step already exists: it is <code>reserve</code>, which checks every line and then takes every unit. What it needs is for nobody to run between those two loops. Put one lock on the store and take it in every one of its methods. The writers need it because they check and then change. The readers, <code>stock</code>, <code>cart_lines</code> and <code>cart_total</code>, need it too, or they see a checkout with half of its lines taken. In Java that is <code>synchronized</code> on the store's methods. In Python it is a lock held around their bodies.</p>
+<p>The catalog and pricing need no lock of their own. They are only called from inside a store method that already holds it. An order's lines are a copy that nothing changes after it is made, and its total never changes. Only its status changes, and only inside the store.</p>
+<p>The cost of one lock is that every shopper waits behind every other, even for different products. When that is too slow, the next step is a lock for each product. Then a checkout must take several, and two checkouts that want the same two products in opposite order can each hold one and wait for the other forever. Always take the locks in the order of the skus, and they can't. The check-then-take step still has to run with all of a cart's product locks held.</p>
+<p>Compare-and-set is the other answer an interviewer may want. Keep each stock as an atomic number, and take units by reading it, checking, and writing the new value only if it is still what was read. That is fine for one product, but a cart is several products that must succeed together, so it doesn't replace the lock for a whole cart.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. The all-or-nothing check is right in one thread, and it is the lock that makes it hold across threads. One lock per store is right at this size.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py  Shop, the class the tests call
+store.py     Store: carts, orders, every check
+catalog.py   Catalog: products and the shelf
+models.py    Product, Cart, Order
+pricing.py   Pricing, PercentOff, BuyGetOne</code></pre>
+<pre data-lang="java"><code>Shop.java
+Store.java
+Catalog.java
+Product.java
+Cart.java
+Order.java
+Pricing.java
+DiscountRule.java   what both rules share
+PercentOff.java
+BuyGetOne.java</code></pre>
+<p>Java has one file for each type, and the interface that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that adds two products, fills a cart, sets a discount, checks out and prints the order's total and the shelf. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get carts and checkout passing before you make anything pretty: a checkout that is truly all or nothing beats a clever set of discounts on a shelf that goes negative. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new kind of discount?" Point at the rule classes. Show that pricing and the store don't change except for one more way to set it.</li>
+<li>"Why is there no Customer class?" Because it would have no behaviour. A shopper's name on a cart is enough.</li>
+<li>"What if one item sells out during checkout?" Every line is checked before any unit is taken, so the call fails and nothing has changed.</li>
+<li>"Why does the order copy the lines?" The cart is emptied at checkout, and cancel needs the lines to put the units back.</li>
+<li>"How would you test pricing alone?" Make a cart and a catalog and call <code>Pricing.total</code>. No store needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries checks that later stages add, such as <code>held</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="cart"></h4>
+<p>Keep the products in one map from sku to product, and the carts in one map from shopper to cart. Each cart keeps its lines in an ordered map from sku to count, so the order added is the order listed. Every call starts with a lookup, and a missing sku or shopper is simply "nothing found". A cart takes nothing off the shelf. It only checks that the count it would hold is no more than the shelf has right now.</p>
+<pre data-code="Store.addToCart"></pre>
+<p>The total is a sum over the lines at the product's current price. Put the price in the product only, so there is nothing to keep in step.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_product</code>, <code>restock</code>, <code>stock</code></td><td>O(1)</td><td>One lookup in the products map</td></tr>
+<tr><td><code>add_to_cart</code>, <code>remove_from_cart</code></td><td>O(1)</td><td>One lookup for the product, one for the cart, one for the line</td></tr>
+<tr><td><code>cart_lines</code>, <code>cart_total</code></td><td>O(lines)</td><td>One pass over the cart's lines</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an empty sku, a price of 0 or below, a stock of 0 (it is allowed), a quantity of 0 or below, adding to a line already there (the count adds up and is checked as a whole), a line removed and added again (it goes last), two carts that both carry the last unit, and prices past a 32-bit number. In Java keep money as a <code>long</code>.</p>
+
+<h4 data-stage="checkout"></h4>
+<p>Checkout is the heart of the question. The rule is check everything, then change everything, and the catalog's <code>reserve</code> does both in that order. {{fig:reserve}} shows a cart whose second line has sold out: the first loop finds it and the call returns false before the second loop has taken a single unit.</p>
+<figure data-figure="reserve"></figure>
+<pre data-code="Catalog.reserve"></pre>
+<p>The store then prices the cart, makes the order with a copy of the lines, and empties the cart. The id is the next number after the orders map's size, which works because orders are never removed. A refused checkout returns before it reaches the map, so it uses no id.</p>
+<pre data-code="Store.checkout"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>checkout</code></td><td>O(lines)</td><td>Two passes over the lines, one to check and one to take, then one price</td></tr>
+<tr><td><code>cancel_order</code></td><td>O(lines)</td><td>One pass putting units back</td></tr>
+<tr><td><code>order_total</code>, <code>order_status</code></td><td>O(1)</td><td>One lookup by id</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an empty cart, an unknown shopper, a cart with one line that has sold out (nothing may change, cart and shelf both), a failed checkout that must use no id, a price change after checkout (the order keeps its total), cancelling twice, and an unknown order id.</p>
+
+<h4 data-stage="discounts"></h4>
+<p>Add <code>Pricing</code>'s rules beside the cart. It keeps a map from sku to a rule object, and one order rule as two numbers. A line is priced by its own rule if it has one, and otherwise price times count. Then the order rule looks at the subtotal. {{fig:free}} shows how the free units are counted for a product that gives one free in every group of three.</p>
+<figure data-figure="free"></figure>
+<pre data-code="BuyGetOne.cost"></pre>
+<p>The percentage rule works out the discount with whole numbers and drops the remainder, so the shopper pays the rounding.</p>
+<pre data-code="PercentOff.cost"></pre>
+<p>The order rule is the one place where order matters. {{fig:spend}} shows that it looks at the subtotal after the line rules, so a line rule can push a cart under the minimum. The total never goes below 0.</p>
+<figure data-figure="spend"></figure>
+<pre data-code="Pricing.total"></pre>
+<p>Setting a percentage or a group rule replaces whichever one the product had, and a value of 0 removes it. Both cart total and checkout read the rules when they are called, so a rule changed after checkout never reaches the order.</p>
+<p><b>Tests that catch people:</b> a percentage that rounds down to a cent less than a float would give, a percentage of 0 and of 100, a percentage of 101 or below 0, a new rule replacing the old, groups that are not yet complete, an order rule with a minimum of 0, a minimum tested before the line rules instead of after, and a discount set after checkout that must not change the order.</p>
+
+<h4 data-stage="holds"></h4>
+<p>A held cart is a flag and an end time on the cart. Holding it calls the same <code>reserve</code> checkout uses, so the shelf still has one way to lose units, and then it marks the cart. While the flag is set, adding to the cart or removing from it is refused, and reading still works.</p>
+<pre data-code="Store.holdCart"></pre>
+<p>Checkout on a held cart skips the reserve, because its units are already off the shelf, and clears the flag. {{fig:hold}} shows the two ways a hold can end, and the shelf each one leaves. Whichever comes first wins: a checked-out cart is no longer held, so the expiry call leaves it alone and nothing is put back twice.</p>
+<figure data-figure="hold"></figure>
+<pre data-code="Store.releaseExpired"></pre>
+<p>The call gives back the units of every hold whose end is at or before the time given, leaves the cart's lines as they were, and counts the holds that ended. A cart whose hold ended is an ordinary cart again, and its checkout must find every unit on the shelf. The scan visits every cart. If there are many, keep the held carts in a queue ordered by end time and look only at the front.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>hold_cart</code></td><td>O(lines)</td><td>The same two passes as checkout</td></tr>
+<tr><td><code>release_expired</code></td><td>O(carts)</td><td>One scan, and one pass over the lines of each hold that ended</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a hold of 0 or fewer minutes, a hold on an empty or unknown cart, a hold twice, a hold when one line can't be filled (nothing changes), edits refused while held, checkout that works when the shelf is at 0, a cancel after a held checkout (the units go back once), a hold that ends exactly on the given time, and times past a 32-bit number.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="holds">"Shoppers want the items in their cart kept for a few minutes while they pay."</h4>
+<div class="strip">
+<div class="cls changed"><b>Cart</b> <span>gets a held flag and an end time</span></div>
+<div class="cls changed"><b>Store</b> <span>two new methods, and checkout skips the reserve for a held cart</span></div>
+<div class="cls changed"><b>Shop</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Catalog</b> <span>same: reserve and release already exist</span></div>
+<div class="cls"><b>Pricing, Order</b> <span>same</span></div>
+</div>
+<p>Setting units aside takes them off the shelf with the same all-or-nothing call checkout makes, so the shelf still has one place that changes it. What happens when a hold ends is its own rule, kept in one method.</p>
+
+<h4 data-twist="coupon-codes">"A coupon code takes 10 percent off a whole order, and each shopper may use it once."</h4>
+<div class="strip">
+<div class="cls new"><b>CouponRule</b> <span>an order rule with a code and the shoppers who used it</span></div>
+<div class="cls changed"><b>Pricing</b> <span>keeps a list of order rules, and the existing one becomes the first</span></div>
+<div class="cls changed"><b>Store</b> <span>marks a shopper as having used a code when checkout succeeds</span></div>
+<div class="cls changed"><b>Shop</b> <span>a call to set the code, and one for a shopper to apply it</span></div>
+<div class="cls"><b>Catalog, Cart, Order, DiscountRule</b> <span>same</span></div>
+</div>
+<p>It is one more order rule next to the existing one, and the total asks the rules in a fixed order. Ask whether it comes before or after the amount off, because the answer changes the total. Who used the code is state, so it is written only when a checkout succeeds, never when a total is shown. An order keeps its total once made.</p>
+
+<h4 data-twist="returns">"Shoppers can return one product from an order and get money back."</h4>
+<div class="strip">
+<div class="cls new"><b>OrderLine</b> <span>a sku, a count and what was charged for the line</span></div>
+<div class="cls changed"><b>Order</b> <span>keeps lines with their charges, not only a total</span></div>
+<div class="cls changed"><b>Pricing</b> <span>shares an order-level amount off over the lines</span></div>
+<div class="cls changed"><b>Store</b> <span>a return that refunds a line and gives its units back</span></div>
+<div class="cls"><b>Catalog</b> <span>same: release already puts units back</span></div>
+<div class="cls"><b>Cart, DiscountRule</b> <span>same</span></div>
+</div>
+<p>A single total can't say what one line cost. The order must keep what each line was charged, and an amount taken off the whole order has to be shared out over the lines, with a rule for who gets the odd cent. Then the refund is that line's charge, and the units go back on the shelf the same way a cancel returns them.</p>
+
+<h4 data-twist="last-item-race">"Two shoppers check out for the last unit at the same moment."</h4>
+<div class="strip">
+<div class="cls changed"><b>Store</b> <span>takes one lock in every method</span></div>
+<div class="cls"><b>Catalog</b> <span>same: reserve is already check then take</span></div>
+<div class="cls"><b>Pricing, Cart, Order, Shop</b> <span>same</span></div>
+</div>
+<p>The check and the taking are one step, so the second shopper sees the shelf at 0 and is turned away with nothing to put back. One lock around the store is enough. The concurrency part has the details, and the per-product version with its fixed order.</p>
+
+<h4 data-twist="warehouses">"Stock is kept in several warehouses, and one order may ship from more than one."</h4>
+<div class="strip">
+<div class="cls new"><b>Warehouse</b> <span>holds its own stock for each sku</span></div>
+<div class="cls changed"><b>Catalog</b> <span>reserves across warehouses in a fixed order, and says where each unit came from</span></div>
+<div class="cls changed"><b>Product</b> <span>no longer holds the stock number</span></div>
+<div class="cls changed"><b>Order</b> <span>records where each unit came from</span></div>
+<div class="cls changed"><b>Store</b> <span>hands that record back to the catalog on cancel</span></div>
+<div class="cls"><b>Pricing, Cart, DiscountRule</b> <span>same</span></div>
+</div>
+<p>Stock becomes a number for each place, and reserving walks the places in a fixed order, still checking everything before taking anything. The order records where each unit came from, so a cancel returns it to the right place. Carts and prices don't change at all.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A cart that takes units off the shelf when they are added, so an abandoned cart empties the shop.</li>
+<li>Taking units line by line during checkout, so a failed checkout leaves half of the shelf gone.</li>
+<li>A copy of the product, with its price, on each cart line, so a price change is missed.</li>
+<li>Working an order's total out again on every read, so a price change rewrites a past order.</li>
+<li>Sharing the cart's map with the order, so emptying the cart empties the order.</li>
+<li>A chain of <code>if</code>s for each discount inside the total, so every new discount edits it.</li>
+<li>Checking an order rule against the subtotal before the line rules, instead of after.</li>
+<li>Using an id for a failed checkout, so order ids have gaps.</li>
+<li formats="machine-coding implementation">Money as a float, or a discount rounded with floats. Cents are whole numbers, and integer division rounds down.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, an empty string, 0 or an empty list.</li>
+<li formats="classic machine-coding">No answer for two shoppers buying the last unit at once.</li>
+</ul>
+</section>

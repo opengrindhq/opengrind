@@ -1,0 +1,237 @@
+schema: 1
+scale:
+  - "Images and pages peak at {{web_rps}}, averaging {{web_bytes}}, and {{viewers}} watch video at about {{viewer_bytes}} a second each."
+  - "Video segments add {{segment_rps}}, so all requests come to {{total_rps}}."
+  - "The edges send {{total_out}}: {{video_out}} of video and {{web_out}} of images and pages."
+  - "At {{target_use}} of a {{node_link}} link that takes {{servers}}, about {{per_region}} in each of {{regions}}. Each answers only {{server_rps}}, so bytes decide, not requests."
+  - "An edge answers {{video_hit}} of segment requests and {{web_hit}} of image and page requests, so {{shield_rps}} reach the shields, carrying {{shield_out}}; at {{shield_hit}} there, {{origin_rps}} reach origins, carrying {{origin_out}}."
+  - "A region asks for {{daily_bytes}} of different files a day. Its hot set, {{hot_bytes}}, fits on each edge server's {{edge_disk}} disk. Its shield needs {{shield_servers}} to send {{shield_region_out}}, and their disks hold {{shield_held}} of a day's files."
+  - "On a new connection, a first byte takes {{near_first}} from an edge in the viewer's metro, {{far_first}} from another continent, and about {{miss_first}} on a miss at both layers."
+  - "A takedown must stop every edge within {{takedown_s}}. Routing answers live for {{dns_ttl}}."
+  - "A dark region moves {{moved_rps}} and {{region_out}} onto its {{neighbours}}, which rise to about {{use_after}}."
+clarifications:
+  - question: What is served, and how much of it?
+    answer: Images, web pages and video for many publishers. At peak about {{web_rps}} for images and pages, averaging {{web_bytes}}, and {{viewers}} watching video at about four megabits each.
+  - question: Is anything private or different for each viewer?
+    answer: Treat everything as public for now. Logged-in pages stay with the publisher.
+  - question: When a publisher changes a file, how soon must viewers see it?
+    answer: A page may be a minute old. A photo or a video, once replaced, should not be served in its old form for long either.
+    figures: [versions:change]
+  - question: And when a file is withdrawn for legal reasons?
+    answer: No edge may serve it more than {{takedown_s}} after we accept the request. That one is a promise, not a target.
+  - question: How often are files withdrawn?
+    answer: Rarely, compared with everything else. A few hundred a day, sometimes a whole folder at once.
+  - question: What does losing a region look like?
+    answer: Every server in one metro area goes dark at once. Viewers there should keep watching, maybe after a short pause.
+  - question: How fast must a file arrive?
+    answer: The first byte in tens of milliseconds when it is cached, and a whole image well under a second even when it is not.
+  - question: How many places do we have servers in?
+    answer: Assume {{regions}}, each a metro area. How many servers each needs is yours to work out. A server's link sends about {{node_link}}.
+  - question: How is video delivered?
+    answer: As small files of {{segment_s}} each, at several qualities. The player asks for them one after another and keeps a few seconds buffered.
+  - question: Who owns the origin?
+    answer: The publisher. It is sized for their own needs, often in one place, and they will not be happy if we send it the world's traffic.
+  - question: Can we recall files viewers already have?
+    answer: No. Whatever is already in a browser or a player is out of our reach. The promise is about what our servers send.
+approaches:
+  - id: one-place
+    name: One big cache in front of the origin
+    idea: Put a large cache in one data centre near the origin and send every viewer to it.
+    keyInsight: It protects the origin, but a viewer on another continent pays {{far_first}} before the first byte, and one site has to send {{total_out}}.
+    commonMistakes:
+      - Drawing one cache and stopping at a hit rate
+  - id: push-everywhere
+    name: Copy every file to every region ahead of time
+    idea: When a publisher uploads, push the file to every region, and delete it everywhere when it is withdrawn.
+    keyInsight: Every region pays for every file, most of which nobody near it watches, and a delete that misses a region leaves the file served there.
+    commonMistakes:
+      - Treating a takedown as a best-effort delete
+  - id: regions-shields-log
+    name: Steered regions, a shield per region, new names for new bytes, and an ordered takedown log
+    idea: A routing DNS sends each viewer to a nearby healthy region with room. Edges fill on demand through a shield in each region, with waiting at both. Files that change get new names, and pages get short lives with a cheap check. Takedowns go through an ordered log every server must keep up with, and a server that can't hear it stops serving. Regions keep headroom for a neighbour going dark.
+    keyInsight: Each part answers one requirement. Steering gives speed, shields and waiting protect origins, new names make freshness free, the log and a stop rule on every server make the takedown deadline arithmetic, and headroom makes a dark region survivable.
+    strong: true
+    commonMistakes:
+      - Forgetting that resolvers keep routing answers, so a failover reaches only new lookups
+      - Sizing edges by requests per second when video bytes decide
+wrongApproaches:
+  - id: same-name
+    idea: Replace a file under the same name and give it a long life, so it is cached well.
+    whyWrong: Every edge holding the old bytes keeps serving them until they expire, and photos are given long lives because they are big and popular.
+    counterexample: A shop replaces a product photo, and some viewers see the old one for days.
+    probe: The shoe photo is replaced at the origin under the same name. What do viewers in another region see tomorrow?
+    figures: [versions:change]
+  - id: wait-for-expiry
+    idea: Withdraw a file by letting its cached copies expire.
+    whyWrong: A file cached for a year stays up for a year. Even short lives break a deadline of {{takedown_s}} for any file kept longer than that.
+    counterexample: A video segment cached with a year's life is withdrawn for legal reasons.
+    probe: An episode is withdrawn. Its segments were cached with a long life. When does the last edge stop serving them?
+  - id: best-effort-delete
+    idea: Send a delete to every server when a file is withdrawn.
+    whyWrong: A server that can't be reached at that moment never hears it, keeps serving, and nothing tells it later what it missed. Nobody can say which servers applied it.
+    counterexample: One region's link to the control service is down for two minutes while an episode is withdrawn.
+    probe: One region can't hear the control service while you send the deletes. What is it serving when the link comes back?
+    figures: [lagging]
+  - id: map-distance
+    idea: Send each viewer to the region nearest on a map, by the location of their resolver.
+    whyWrong: Networks connect cities unevenly, so the nearest region is not always the fastest, and a resolver can be far from its viewers. A near region can also be full or broken.
+    counterexample: A viewer uses a resolver in another country, and the nearest region to it is at its limit.
+    probe: The nearest region to a viewer's resolver is full and in another country. Where should the viewer go, and how would you know?
+    figures: [steering:lookup]
+  - id: dns-only-failover
+    idea: When a region goes dark, change the DNS and treat the failover as done.
+    whyWrong: Resolvers keep answers for {{dns_ttl}}, some for much longer, so viewers keep trying the dead address after the change.
+    counterexample: A region loses power, and a large resolver keeps its old answer for ten minutes.
+    probe: You changed the DNS the moment the region went dark. What does a viewer whose resolver keeps answers for ten minutes see?
+    figures: [blackout:dark]
+  - id: no-shield
+    idea: Let every edge miss go straight to the publisher's origin.
+    whyWrong: Origins take {{shield_rps}} instead of {{origin_rps}}, and a new popular file is fetched once by every server that misses it.
+    counterexample: A new episode comes out and viewers in every region start it within the same minute.
+    probe: A new episode starts in every region at once. How many requests for its first segment reach the publisher?
+    figures: [premiere:rush]
+  - id: run-hot
+    idea: Size each region to its own peak with little to spare.
+    whyWrong: A dark region's viewers land on its neighbours, which then run past their links.
+    counterexample: A region at its evening peak loses power, and its neighbours were already near full.
+    probe: A region goes dark at its peak. Its neighbours were at ninety percent. What happens next?
+hints:
+  - level: 1
+    text: Before drawing servers, what dominates the traffic, requests or bytes?
+    when: They size the edges from requests per second alone.
+  - level: 2
+    text: A viewer types a name. What decides which of your regions answers, and how quickly can you change that decision?
+    when: They never say how a viewer reaches a nearby server, or say a DNS change moves everyone at once.
+  - level: 3
+    text: A photo is replaced but keeps its name. How long do copies of the old one live?
+    when: They rely on purging or short lives for every change.
+  - level: 4
+    text: One region can't hear you when a file is withdrawn. What is it serving a minute later?
+    when: They send deletes and assume they arrive.
+  - level: 5
+    text: A new episode starts everywhere at once. Count the requests that reach the publisher.
+    when: They have no layer between edges and origins, or no answer for many misses at once.
+deepDives:
+  - question: A viewer looks up a publisher's name. How do you send them to a region that is near, healthy and not full?
+    goodAnswer: Compares answering by DNS, announcing one address everywhere and redirecting from a central server, and picks DNS because only it can steer by load and drain a region. Knows the DNS sees the resolver, uses part of the viewer's address when the resolver passes it, and learns where each resolver's viewers really are from their own timings. Ranks regions by measured delay, never hands out one that fails probes or is behind on takedowns, and skips one close to the limit of its links, which sits well above its planned use. Says answers live for {{dns_ttl}}, so new lookups move first, and gives the DNS servers themselves one address announced from many places. For a full region, new lookups go to the next one, while viewers already there keep their connections until they end, and video can drop a quality to shed load.
+    push: A region is close and healthy but at its limit in the evening peak. A lookup arrives from its own metro. What do you answer, and what happens to the viewers already connected there?
+    figures: [steering, diagram:routing]
+  - question: A publisher changes a photo, a page and a video. How do viewers everywhere see the change without you asking the origin on every request?
+    goodAnswer: Rejects short lives for everything, which load origins and are still stale for a whole life, and rejects same names with purges, which need a message to every server for every change. Gives files that change new names made from their bytes, cached for a year, so a change needs no message. Gives pages a short life and an edge check that sends the tag it holds and gets a tiny not-modified reply when nothing changed. Has deploys upload files before the page that names them, and caches errors only briefly. Lets an edge serve a page a few seconds past its life while one request checks, and much longer if the origin is down, but never a withdrawn file. Keeps refresh by tag, through the same log, for the rare file changed in place. When the origin dies just after an edit, each edge keeps serving whichever version it last checked, so regions can disagree for the outage, old headline in some and new in others, and no viewer gets an error; the next successful check brings them all to the new page.
+    push: A news site edits a headline on a page with a one-minute life, and ten seconds later its origin goes down for five minutes. What do viewers in different regions see during those five minutes?
+    figures: [versions, schema:entries]
+  - question: A file must stop being served everywhere within {{takedown_s}}, including by servers you can't reach right now. How?
+    goodAnswer: Rejects waiting for expiry and best-effort deletes. Writes each takedown under the next number in a log kept on several machines before accepting it, streams the log to a relay in every region, and has every server apply it in order, check a refuse list before every answer, and report its number, so a publisher can see which regions are done. Has the control service send a heartbeat every second with the newest number and its own time, which relays pass on and never make. Has each server keep the time of the newest heartbeat it has fully applied, and stop serving {{lease_s}} after it, redirecting viewers elsewhere, so a takedown must spread and be applied inside {{lease_s}}, and the other {{spread_s}} of the deadline is margin for clock error and responses under way. Only the log's leader sends heartbeats, since a machine cut off from the majority could vouch for a server that missed a takedown. So a server that hears heartbeats but whose replay is stuck stops too. Takes a region whose time is aging out of routing, but knows that alone can't keep the deadline because answers live for {{dns_ttl}}. Notes the normal path takes about a second, so the deadline is about failures. Matches folder-wide entries with a tree of path parts, cuts responses already under way at their next chunk, retires an entry only once the origin no longer has the file, and lifts a block with a new entry, never a deletion, and checks each takedown with probes that expect a refusal. Says plainly that bytes already in browsers can't be recalled. A server that restarts reads its refuse list and its last number from its own disk, and serves nothing until it has asked its relay for every entry after that number; while its region is cut off it can't, so it only redirects, even though the episode is still on its disk.
+    push: Every server in one region hears heartbeats every second, but one log entry names a path its software can't read, so replay stops there. Three more takedowns follow. Walk me through that region for the next minute.
+    figures: [takedown, lagging, cutoff, schema:takedowns]
+  - question: A new episode comes out and viewers everywhere start it in the same minute. What reaches the publisher's origin?
+    goodAnswer: Works out that origins see {{origin_rps}} on average with a shield in each region and {{shield_rps}} without. Has an edge that is already fetching a key make later requests for it wait, and the shield do the same for every edge in its region, so each new segment reaches the origin at most once per region. Gives every edge its own copy of the hot set, admits a file to an edge only on its second request, and has the shield, with its larger disks, hold the region's long tail once, split over its servers. Compares a shield per region with one per continent. Fetches a video's next segments ahead, within each origin's cap on fetches in flight. When a whole season lands on full shields, each shield admits every first request and drops the least recently used of its long tail, so the origin sees one fetch per segment per region, spread over the minutes viewers take to start, and yesterday's rarely watched files are what go. Bounds a stuck fetch with short waits after which a few waiters fetch on their own, caps fetches in flight per origin, and keeps only the query parts a publisher says matter in the cache key.
+    push: A publisher releases a whole season of ten episodes at once, and every shield's disks are already full of yesterday's long tail. What does the origin see in the first ten minutes, and what does the shield throw away?
+    figures: [premiere, load, diagram:start]
+  - question: A whole region loses power at the evening peak. What happens to its viewers?
+    goodAnswer: Has probes from several regions agree before marking it down, then the DNS stops handing it out. Knows resolvers keep answers for {{dns_ttl}} or longer, so has the region's address also announced by its neighbours at lower preference, each a different part of the range, which catches the viewers still using it and splits them across the neighbours. Works out that an average region carries {{region_out}} and {{moved_rps}}, and that spread over {{neighbours}} each rises from {{target_use}} to about {{use_after}}, which is why regions keep headroom, and that steering skips a region only above {{skip_use}}, so neighbours never cross it and no cascade starts; no neighbour may run above {{max_before}} at peak. Neighbours already at eighty-four percent would rise past their links, not only past the threshold, be skipped, and push viewers on to further regions, so the fix is more neighbours in the plan and lower video quality at once. Knows routes take about {{route_s}} to move, against {{buffer_s}} buffered in a player under way. Plans more neighbours for a big region, and lowers video quality before anyone is refused. Expects a burst of misses on the neighbours' cold disks, bounded by waiting and per-origin caps. When the region comes back it replays every takedown it missed before it serves, its pages are checked again as they expire, and the DNS gives it a growing share of its viewers over several minutes rather than all at once, so its shield and the origins never see the whole region miss together.
+    push: The region goes dark at the evening peak, and its three neighbours were already at eighty-four percent. Walk me through the next five minutes.
+    figures: [blackout, diagram:routing]
+followUps:
+  - question: Some files are for paying viewers only. What changes?
+    goodAnswer: Links are signed by the publisher for one viewer with a short life, and the edge checks the signature itself without asking anyone. The cache key leaves the signature out, so every viewer's request shares one cached copy.
+  - question: A player asks for part of a large file, or for a different quality. How do you keep those apart in the cache?
+    goodAnswer: Each quality is its own set of segment files with its own names, so the key already holds it. For a large file read in parts, the edge fetches and stores fixed-size pieces, so a part request is a set of whole pieces and is never confused with the whole file.
+  - question: A takedown is retired a year later, but the origin still has the file. What happens?
+    goodAnswer: If the entry were simply dropped, the next miss would fetch the file and serve it again. So an entry is retired only after the origin has answered not found for it for a long time, checked by the control service, and a block written by our own staff for a legal order is never retired that way.
+  - question: What breaks first as traffic grows?
+    goodAnswer: Edge links at the evening video peak, one origin at a big release, the takedown deadline in a region with a poor link, steering for viewers behind far resolvers, and a neighbour after a big region goes dark. For each, says how they would see it coming and what they would do.
+  - question: A publisher wants to resize images for each screen at the edge. Where does that go?
+    goodAnswer: A small program run on the edge before the cache, which turns the request into a key that names the size, so each size is fetched or made once and then cached like any file.
+  - question: How would you serve a live event with millions watching?
+    goodAnswer: The same segments, but a new one every few seconds and a list that changes as often. The list gets a life shorter than a segment, edges and shields wait on each other for every new segment, and the shield is fed straight from the encoder's output rather than a far origin.
+rubric:
+  - dimension: requirements
+    strong: Asks what is served and how big, how fresh each kind must be, how fast a takedown must land and whether it is a promise, and what losing a region means. Says what a network can't do, such as recall bytes already delivered.
+    weak: Treats every file the same, or never separates an update from a withdrawal.
+  - dimension: estimation
+    strong: Works out requests and bytes, sees that video decides the fleet, sizes servers with headroom, and works out what reaches origins with and without a second layer. Says how much being near saves before the first byte. Sketches the viewer's request and the takedown call.
+    weak: Sizes by requests alone, or works out numbers and never uses them.
+  - dimension: architecture
+    strong: A routing DNS, edges in regions, a shield per region, a control service with an ordered log, and a relay per region. Can walk a fetch and a takedown through every part.
+    weak: One box marked edge, or edges with no story for how a viewer reaches one or how a takedown reaches them.
+  - dimension: deepDive
+    strong: Explains steering by delay, health and load and what resolvers do to it. Uses new names for new bytes. Makes the takedown deadline hold for servers that can't hear, with a log and a limit on how long a server may serve without it. Protects origins with waiting at both layers. Plans the move off a dark region, including old answers and headroom.
+    weak: Names a mechanism with no detail, and stops at the surface when pushed on a cut-off region or a dark one.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as rebuilt pages, regions that stop serving when cut off, servers kept at {{target_use}}, and answers that live for {{dns_ttl}}. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - origin shield
+  - request collapsing
+  - tombstone
+  - anycast
+  - client subnet
+  - stop rule
+  - backup announcement
+  - content hash
+safeWords:
+  - {for: origin shield, say: a second layer between edges and the origin}
+  - {for: request collapsing, say: what other requests for the same file do meanwhile}
+  - {for: tombstone, say: what a server keeps for a withdrawn file}
+  - {for: anycast, say: one address announced from many places}
+  - {for: client subnet, say: what a resolver can pass along about the viewer}
+  - {for: stop rule, say: how long a server may serve without keeping up}
+  - {for: backup announcement, say: what catches viewers still using a dead address}
+  - {for: content hash, say: a name that changes when the bytes change}
+interviewerNotes: >-
+  Most candidates can draw edges and a cache, so the round is about the three things a single cache never faces. First, how a viewer reaches a near region, and what resolvers do to that: many think a DNS change moves everyone at once. Second, freshness, where the strong move is new names for new bytes, not purging. Third, and richest, the takedown: many stop at sending deletes, so ask what a region that can't hear you is serving a minute later, and see whether they find a way for the deadline to hold without that region's help. Good candidates notice video bytes decide the fleet without being asked; if they don't, ask what limits one server. Leave a few minutes for a dark region and the neighbours' headroom. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A content delivery network is a promise made in many places at once. Speed comes from being near, so every viewer must be steered to a near region that is healthy and has room. Freshness comes from naming, so a changed file is a new file and nothing has to chase old copies. Origins survive because a second layer and waiting turn millions of misses into a few dozen. A withdrawal is the one promise that can't rely on anyone being reachable, so every server must prove it is up to date before it may serve. And losing a region is survivable only if its neighbours kept room for it.
+  prerequisites:
+    - What DNS does, and that resolvers keep answers for a time
+    - What a cache hit and a miss are, and what a time to live does
+    - That a connection takes round trips before any data flows
+    - That video is played as a series of small files
+  analogies:
+    - A chain of local libraries with a central archive. Each branch keeps what its readers borrow, and asks the regional depot before the archive.
+    - A recall notice for a product. Posting it is easy; knowing every shop has taken the item off the shelf is the hard part.
+  lesson:
+    - ask: One viewer opens a product page and asks for its photo. What does each part do with the request, and where can the photo come from?
+      goal: Follows the request from the viewer to an edge server, then to the region's shield and the origin only on a miss, and says most requests end at the edge in a few milliseconds.
+      figures: [diagram:start]
+    - ask: What does an edge server keep for each file, and what happens if it loses all of it?
+      goal: Says each file is kept under its name and quality with how long it may be kept, and that losing it costs misses, never data.
+      figures: [diagram:data]
+    - ask: What limits how many edge servers you need, and why not run them near full?
+      goal: Works out that video is most of the bytes, so a server's link, not its requests, sets the fleet at about {{servers}}, and says the spare room is for a neighbour going dark.
+      figures: [load:edges]
+    - ask: Viewers are spread over the world. How does a viewer find a region that is near, healthy and not full, and what can that choice not see?
+      goal: Adds a routing DNS that ranks regions by measured delay and drops ones that fail probes, are behind or are near their limit, and says it sees the resolver, not the viewer, and its answers live for {{dns_ttl}}.
+      figures: [diagram:routing, steering]
+    - ask: Walk one photo request through every part, including a miss at both layers. What reaches the origins?
+      goal: Walks the lookup and the fetch hop by hop, says the edge checks for withdrawals before it serves, and works out what reaches origins with the shield and without it.
+      figures: [diagram:start, fetch, load:misses]
+    - ask: A publisher replaces the photo on a product page. How do viewers everywhere see the new one without the origin being asked on every request?
+      goal: Gives changed files new names so no copy has to be chased, gives pages a short life with a check that costs no bytes when nothing changed, and says why purging every change is worse.
+      figures: [diagram:fresh, versions, schema:entries]
+    - ask: A publisher withdraws an episode for legal reasons. What must happen, and how do they know it happened?
+      goal: Separates a withdrawal from an ordinary update, writes it under the next number in an ordered log before accepting it, sends the log to every region, and has each server apply it in order, refuse the path before every answer and report its number.
+      figures: [diagram:purge, takedown, schema:takedowns]
+    - ask: One region can't hear the log when the withdrawal goes out. How does the deadline still hold?
+      goal: Has each server stop serving {{lease_s}} after the newest heartbeat time it has fully applied, even if heartbeats still arrive, so a server that missed a takedown can't be serving, and says why taking the region out of routing alone fails, since answers live for {{dns_ttl}}.
+      figures: [diagram:cutoff, lagging, cutoff, schema:regions]
+    - ask: A new episode starts everywhere in the same minute. What reaches the origin?
+      goal: Makes later requests for a file wait for the one fetch at the edge and at the shield, so each segment reaches the origin once per region.
+      figures: [diagram:start, premiere]
+    - ask: A whole region loses power at its peak. What happens to its viewers?
+      goal: Marks it down after several probes agree, catches old answers with the neighbours announcing its addresses, and shows the neighbours rise to about {{use_after}}, which stays under the point where steering would skip them.
+      figures: [diagram:routing, blackout]
+    - ask: What breaks first as traffic grows, and how would you see it?
+      goal: Names edge links at the video peak, an origin at a release, the takedown deadline on a poor link and a neighbour after a big region goes dark, each with a signal.
+  practiceVariants:
+    - change: Serve a live sports event to ten times today's video viewers for two hours.
+      teaches: How segments that appear every few seconds change caching, waiting and how far ahead to plan capacity.
+    - change: Some files are for paying viewers only.
+      teaches: Signed links checked at the edge, and keeping the signature out of the cache key so copies are shared.
+    - change: Takedowns must land within three seconds instead.
+      teaches: Why a deadline shorter than the routing answer's life forces every server to stop serving on its own much sooner after losing the log, and what that costs when links wobble.

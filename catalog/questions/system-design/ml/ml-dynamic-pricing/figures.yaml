@@ -1,0 +1,443 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  quote_ids: [q-7f3a, q-7f3b, q-7f3c]
+  intent_ids: [i-4410, i-4410, i-5521]
+  quoted_at: ['2026-11-12 18:40', '2026-11-12 18:42', '2026-11-12 18:47']
+  prices_cents: [2250, 2250, 1800]
+  slice_chance: 0.07
+  final_net: [0, 2250, 1620]
+  zone_name: z-0417
+  trip_text: 6 km trip
+  ladder_prices: [1800, 2250, 2700]
+  quiet_price: 1800
+  quiet_n: 20
+  quiet_booked: 6
+  busy_price: 2700
+  busy_n: 20
+  busy_booked: 11
+
+figures:
+- id: diagram
+  form: network
+  title: The whole pricing system
+  reveal:
+  - {id: start, role: setup, label: one quote from the app to a price}
+  - {id: logs, role: answer, label: what every quote writes down}
+  - {id: data, role: answer, label: what one example keeps}
+  - {id: coin, role: answer, label: a few prices set by a coin}
+  - {id: read, role: answer, label: fresh demand and the next slots}
+  - {id: price, role: answer, label: chances that become a price}
+  - {id: check, role: answer, label: checks before a rider sees it}
+  - {id: learn, role: answer, label: new models from what riders did}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: where a rider asks}
+    - {id: gateway, label: Pricing API, kind: edge, note: answers with one price, hover: 'Today it quotes the base fare times a multiplier from the zone''s ratio of demand to free drivers'}
+    - {id: features, label: Feature store, kind: cache, note: demand and drivers now, hover: Fresh demand and supply values for serving}
+    - id: ledger
+      label: Quote ledger
+      kind: storage
+      note: keeps every quote shown
+      hover: Stores each quote in whole cents before the reply
+      reveal: logs
+      compartments:
+      - title: each quote
+        lines:
+        - {text: 'quote id → price shown', reveal: logs}
+        - {text: 'zone, time and base fare', reveal: logs}
+        - {text: trip intent id, reveal: data}
+        - {text: features as served, reveal: data}
+        - {text: random draw and its chance, reveal: coin}
+        - {text: 'price in whole cents', reveal: check}
+        - {text: model and policy versions, reveal: check}
+    - {id: events, label: Event log, kind: queue, note: what riders did next, reveal: logs}
+    - {id: examples, label: Training examples, kind: storage, note: each quote and its end, hover: 'Built from the features the model served, never looked up later', reveal: data}
+    - {id: stream, label: Stream jobs, kind: worker, lane: write, note: counts within minutes, hover: Counts updated within minutes, reveal: read}
+    - {id: forecast, label: Demand forecast, kind: service, lane: write, note: demand in the next slots, hover: Demand per zone and slot for the next slots, reveal: read}
+    - {id: scorer, label: Conversion model, kind: service, lane: read, note: how riders take a price, hover: Chance of booking and of completing at each candidate price, reveal: price}
+    - {id: optimizer, label: Price optimizer, kind: service, lane: read, note: picks the best price, hover: Picks the best price from the candidates, reveal: price}
+    - {id: guard, label: Guardrails, kind: service, lane: read, note: stops a bad price, hover: 'Cap, floor, step and sanity checks in whole cents', reveal: check}
+    - {id: trainer, label: Training pipeline, kind: worker, lane: write, note: trains the models, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps models that passed, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: asks for a quote}
+    - {from: gateway, to: features, label: reads demand and drivers}
+    - {from: gateway, to: ledger, label: saves the quote, reveal: logs}
+    - {from: client, to: events, label: says what the rider did, async: true, reveal: logs}
+    - {from: events, to: examples, label: joins what happened, async: true, reveal: data}
+    - {from: ledger, to: examples, label: gives each quote, reveal: data}
+    - {from: events, to: stream, label: passes events on, async: true, reveal: read}
+    - {from: stream, to: features, label: updates fresh counts, reveal: read}
+    - {from: forecast, to: features, label: adds the next slots, reveal: read}
+    - {from: gateway, to: scorer, label: asks chances at each price, reveal: price}
+    - {from: scorer, to: optimizer, label: gives the chances, reveal: price}
+    - {from: optimizer, to: guard, label: hands over the best price, reveal: check}
+    - {from: guard, to: gateway, label: returns a checked price, reveal: check}
+    - {from: examples, to: trainer, label: gives finished examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores models that passed, reveal: learn}
+    - {from: registry, to: scorer, label: sends it out, reveal: learn}
+    - {from: trainer, to: forecast, label: refreshes the forecast, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Quoting one request
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: optimizer, of: diagram}
+    - {id: guard, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: gateway, to: features, label: '{{given.trip_text}}', detail: 'A rider asks for a quote. The API reads the trip, the zone''s recent demand, the forecast for the next slots and the free drivers near the pickup.'}
+    - {from: features, to: gateway, label: values, reply: true, detail: 'The feature store answers from memory. A value that timed out comes back as an explicit default, with its reason.'}
+    - {from: gateway, to: scorer, label: chances at each price, detail: 'The API sends the request and a grid of {{candidate_prices}} to the conversion model.'}
+    - {from: scorer, to: optimizer, label: the chances, detail: 'For each candidate the model gives the chance of a booking and the chance the trip completes. The optimizer combines them into one expected net revenue per price.'}
+    - {from: optimizer, to: guard, label: best price, detail: 'The optimizer picks the best price. Pickup delay is a penalty in its score, so a price that books riders drivers cannot serve loses.'}
+    - {from: guard, to: gateway, label: '{{given.prices_cents[1]}} cents', reply: true, detail: 'Guardrails round to whole cents, then apply the cap, the floor, the step limit and a sanity check against the base fare table. A price that fails falls back to the table.'}
+    - {from: gateway, to: ledger, label: 'saves {{given.quote_ids[1]}}', detail: 'The API stores the quote id {{given.quote_ids[1]}}, the cents, the model and policy versions and the served features, then waits for the commit.'}
+    - {from: ledger, to: gateway, label: saved, reply: true, detail: 'Only a committed quote may be shown. The path is planned at {{online_ms}} inside {{quote_budget}}, and the API returns the quote to the app.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what riders did
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    messages:
+    - {from: events, to: examples, label: '{{given.quote_ids[1]}}', async: true, detail: 'Bookings, cancels, completed trips and refunds join to each quote by its id, as each part of the label matures.'}
+    - {from: ledger, to: examples, label: '{{given.prices_cents[1]}} cents', detail: 'Each stored quote brings the price shown in cents, the served features and whether its price was a random draw, with its chance.'}
+    - {from: examples, to: trainer, label: examples, detail: 'The trainer reads examples whose label parts are final, with repeated quotes for one trip grouped together.'}
+    - {from: trainer, to: registry, label: passed, detail: 'It trains the conversion model, refreshes the demand forecast, checks calibration on a later day and stores the model only if it passes.'}
+    - {from: registry, to: scorer, label: sends it out, detail: 'A model that passed runs in shadow, then takes a small share of traffic, then everyone.'}
+
+- id: load
+  form: chart
+  title: A day of quotes, and what is rare in it
+  caption: Volumes that shape the design, on a log scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Quotes asked for, value: '{{quotes_per_day}}'}
+      - {label: Booked quotes, value: '{{bookings_per_day}}'}
+      - {label: Completed trips, value: '{{completed_per_day}}'}
+      - {label: Randomly priced quotes, value: '{{explore_quotes_per_day}}', tone: accent}
+      - {label: Raw prices to catch, value: '{{raw_bad_per_day}}', tone: accent}
+
+- id: example
+  form: network
+  title: One quote as a training example
+  caption: One row for each quote shown, with every label column
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: quotes
+      label: quote_examples
+      note: One row per quote shown. Features are the values the model served, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: quote_id, sub: string, badge: pk, note: The quote shown}
+        - {text: intent_id, sub: string, badge: index, note: 'The trip the rider wants, so repeats group together'}
+        - {text: quoted_at, sub: timestamp, note: When the price was shown}
+        - {text: price_cents, sub: int, note: The price shown in whole cents}
+        - {text: slice_chance, sub: float, note: 'Chance of that random draw, empty if the price was chosen by the model'}
+        - {text: features, sub: 'map<string,float>', note: 'Trip, demand and supply values as served'}
+        - {text: booked, sub: boolean, note: Label for the booking chance}
+        - {text: cancelled_after_booking, sub: boolean, note: 'Booked, then cancelled'}
+        - {text: completed, sub: boolean, note: Label for the completion chance}
+        - {text: final_net_cents, sub: int, note: 'Fare after refunds, used only for final evaluation'}
+      - title: example rows
+        columns: [quote_id, intent_id, quoted_at, price_cents, slice_chance, features, booked, cancelled_after_booking, completed, final_net_cents]
+        lines:
+        - cells: ['{{given.quote_ids[0]}}', '{{given.intent_ids[0]}}', '{{given.quoted_at[0]}}', '{{given.prices_cents[0]}}', none, '{…}', 'false', 'false', 'false', '{{given.final_net[0]}}']
+        - cells: ['{{given.quote_ids[1]}}', '{{given.intent_ids[1]}}', '{{given.quoted_at[1]}}', '{{given.prices_cents[1]}}', none, '{…}', 'true', 'false', 'true', '{{given.final_net[1]}}']
+        - cells: ['{{given.quote_ids[2]}}', '{{given.intent_ids[2]}}', '{{given.quoted_at[2]}}', '{{given.prices_cents[2]}}', '{{given.slice_chance}}', '{…}', 'true', 'false', 'true', '{{given.final_net[2]}}']
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels joined as they mature}
+  - {id: features, role: answer, label: features as served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: ledger, of: diagram, label: Quote record}
+    - {id: served, label: Served features, kind: storage}
+    - {id: events, of: diagram, label: Outcome events}
+    - {id: join, label: Join by quote id, kind: step, reveal: labels}
+    - {id: booking, label: Booking label, kind: storage, reveal: labels}
+    - {id: completion, label: Completion label, kind: storage, reveal: labels}
+    - {id: net, label: Net revenue after refunds, kind: end, tone: muted, reveal: labels}
+    - {id: check, label: Daily check against a fresh computation, kind: step, reveal: features}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    edges:
+    - {from: ledger, to: served}
+    - {from: ledger, to: join}
+    - {from: events, to: join}
+    - {from: join, to: booking}
+    - {from: join, to: completion}
+    - {from: join, to: net}
+    - {from: booking, to: train}
+    - {from: completion, to: train}
+    - {from: served, to: check}
+
+- id: ladder
+  form: row
+  title: One request at three prices
+  caption: One request, the prices it could have been quoted, and what the logs hold
+  reveal:
+  - {id: request, role: example, label: the request and the prices it could get}
+  - {id: logged, role: answer, label: what the logs hold for each price}
+  row:
+    strips:
+    - label: The request
+      cells:
+      - {text: '{{given.zone_name}}'}
+      - {text: '{{given.quoted_at[1]}}'}
+      - {text: '{{given.trip_text}}'}
+    - label: Prices it could be quoted, in cents
+      cells:
+      - {text: '{{given.ladder_prices[0]}}'}
+      - {text: '{{given.ladder_prices[1]}}'}
+      - {text: '{{given.ladder_prices[2]}}'}
+    - label: What the logs hold
+      reveal: logged
+      cells:
+      - {text: reaction unknown, tone: muted}
+      - {text: booked, tone: good}
+      - {text: reaction unknown, tone: muted}
+      then: Only the price the old system chose has a reaction
+
+- id: tangle
+  form: row
+  title: Prices set while demand was already high
+  caption: Two hours of old logs, priced by the old rules
+  reveal:
+  - {id: hours, role: example, label: a quiet hour and a busy hour}
+  - {id: reading, role: answer, label: what a fit on these logs would read}
+  row:
+    strips:
+    - label: Quiet hour
+      cells:
+      - {text: 'price {{given.quiet_price}}'}
+      - {text: '{{given.quiet_booked}} of {{given.quiet_n}} booked'}
+      - {text: '{{given.quiet_rate}} booked', tone: muted}
+    - label: Busy hour
+      cells:
+      - {text: 'price {{given.busy_price}}'}
+      - {text: '{{given.busy_booked}} of {{given.busy_n}} booked'}
+      - {text: '{{given.busy_rate}} booked', tone: accent}
+    - label: A fit on these hours
+      reveal: reading
+      cells:
+      - {text: 'higher price, more bookings', tone: bad}
+      - {text: demand is not in the fit, tone: muted}
+      then: Price and demand moved together before we ever tried a price
+  data:
+    derive:
+    - {name: quiet_rate, formula: 'quiet_booked / quiet_n'}
+    - {name: busy_rate, formula: 'busy_booked / busy_n'}
+
+- id: forecast
+  form: network
+  title: Demand in one zone and slot
+  caption: Where the forecast of the next slots gets its evidence
+  reveal:
+  - {id: sparse, role: setup, label: how thin one cell is}
+  - {id: pool, role: answer, label: where the forecast borrows evidence}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: sparse, label: 'Quotes in one zone and slot, on average: {{quotes_per_cell}}', kind: state}
+    - {id: own, label: This zone's last few slots, kind: state, reveal: pool}
+    - {id: near, label: Neighbouring zones, kind: state, reveal: pool}
+    - {id: history, label: Longer history by weekday and hour, kind: state, reveal: pool}
+    - {id: merge, label: Pool and forecast the next slots, kind: step, reveal: pool}
+    - {id: forecast, of: diagram, label: Forecast for each zone and slot, reveal: pool}
+    edges:
+    - {from: sparse, to: merge}
+    - {from: own, to: merge}
+    - {from: near, to: merge}
+    - {from: history, to: merge}
+    - {from: merge, to: forecast}
+
+- id: heads
+  form: network
+  title: What should the model predict?
+  caption: What the model reads, what it predicts, and how one score is built for each price
+  reveal:
+  - {id: inputs, role: setup, label: what the model reads}
+  - {id: outputs, role: answer, label: what it predicts and how the score is built}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Request, candidate price and local signals', kind: state}
+    - {id: pbook, label: Chance of booking, kind: step, reveal: outputs}
+    - {id: pdone, label: Chance the trip completes, kind: step, reveal: outputs}
+    - {id: penalty, label: Pickup delay penalty from a set weight, kind: step, reveal: outputs}
+    - {id: score, label: One score for each price, kind: end, tone: good, hover: 'Price in cents over the base fare, times the chance of booking, times the chance of completion, minus the weighted scaled pickup delay times the chance of booking', reveal: outputs}
+    edges:
+    - {from: inputs, to: pbook}
+    - {from: inputs, to: pdone}
+    - {from: inputs, to: penalty}
+    - {from: pbook, to: score}
+    - {from: pdone, to: score}
+    - {from: penalty, to: score}
+
+- id: guardrails
+  form: network
+  title: From a raw price to a quote
+  caption: The checks a price passes before a rider sees it
+  reveal:
+  - {id: raw, role: setup, label: the optimizer's output}
+  - {id: checks, role: answer, label: the checks in order}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: optimizer, of: diagram, label: Raw price from the optimizer}
+    - {id: cents, label: Round to whole cents, kind: step, reveal: checks}
+    - {id: cap, label: 'Cap at {{price_cap_multiple}} times base fare', kind: step, reveal: checks}
+    - {id: floor, label: Floor from the base fare table, kind: step, reveal: checks}
+    - {id: step, label: 'Move at most {{price_step_pct}} from the last slot', kind: step, reveal: checks}
+    - {id: sane, label: 'Close enough to the baseline?', kind: decision, reveal: checks}
+    - {id: ledger, of: diagram, label: Commit the quote, reveal: checks}
+    - {id: fallback, label: Use the base fare table, kind: end, tone: bad, reveal: checks}
+    edges:
+    - {from: optimizer, to: cents}
+    - {from: cents, to: cap}
+    - {from: cap, to: floor}
+    - {from: floor, to: step}
+    - {from: step, to: sane}
+    - {from: sane, to: ledger, label: passes}
+    - {from: sane, to: fallback, label: fails}
+
+- id: labelparts
+  form: row
+  title: When each part of the label is known
+  reveal:
+  - {id: parts, role: setup, label: the parts of the label}
+  - {id: timing, role: answer, label: when each is known and what it trains}
+  row:
+    strips:
+    - label: Label part
+      cells:
+      - {text: booked}
+      - {text: completed}
+      - {text: net after refunds}
+    - label: Known after
+      reveal: timing
+      cells:
+      - {text: the quote's validity ends}
+      - {text: the trip ends}
+      - {text: '{{refund_days}}'}
+    - label: Used for
+      reveal: timing
+      cells:
+      - {text: training the booking chance, tone: good}
+      - {text: training the completion chance, tone: good}
+      - {text: final evaluation only, tone: accent}
+
+- id: blocks
+  form: row
+  title: Who sees which pricing in a zone
+  caption: Two ways to share one pool of drivers between pricing designs
+  reveal:
+  - {id: shared, role: example, label: 'two riders, one pool of drivers'}
+  - {id: schedule, role: answer, label: how a test assigns pricing}
+  row:
+    strips:
+    - label: Two riders asking in one zone
+      cells:
+      - {text: rider one, sub: new pricing}
+      - {text: rider two, sub: current pricing}
+      - {text: the same free drivers, tone: muted}
+    - label: Zone A over a day
+      reveal: schedule
+      cells:
+      - {text: new, tone: accent}
+      - {text: current}
+      - {text: new, tone: accent}
+      - {text: current}
+    - label: Zone B over a day
+      reveal: schedule
+      cells:
+      - {text: current}
+      - {text: new, tone: accent}
+      - {text: current}
+      - {text: new, tone: accent}
+      then: 'Over the whole test: {{test_blocks}}'
+
+- id: commit
+  form: sequence
+  title: When a quote cannot be saved
+  reveal:
+  - {id: fail, role: answer, label: the save does not finish in time}
+  - {id: saved, role: answer, label: the next try is saved}
+  - {id: again, role: answer, label: the same quote asked for again}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: '{{given.trip_text}}', detail: 'A rider asks for a quote. The model, the optimizer and the checks have already settled on {{given.prices_cents[1]}} cents.'}
+    - {from: gateway, to: ledger, label: 'saves {{given.quote_ids[1]}}', lost: true, detail: 'The ledger does not confirm the save within {{commit_budget}}.'}
+    - {from: gateway, to: client, label: try again, reply: true, detail: 'The API answers unavailable and shows no price, because a price that is not stored may never be shown.'}
+    - {from: client, to: gateway, label: asks again, reveal: saved}
+    - {from: gateway, to: ledger, label: 'saves {{given.quote_ids[1]}}', reveal: saved, detail: 'The quote id, {{given.prices_cents[1]}} cents and the model and policy versions are written.'}
+    - {from: ledger, to: gateway, label: saved, reply: true, reveal: saved}
+    - {from: gateway, to: client, label: '{{given.prices_cents[1]}} cents', reply: true, reveal: saved, detail: Only now does the rider see a price.}
+    - {from: client, to: gateway, label: same quote again, reveal: again, detail: 'The reply was slow, so the app asks for the same quote once more.'}
+    - {from: gateway, to: ledger, label: 'reads {{given.quote_ids[1]}}', reveal: again}
+    - {from: gateway, to: client, label: '{{given.prices_cents[1]}} cents', reply: true, reveal: again, detail: 'The retry gets the stored quote back, not a new price, so what the rider sees is what the charge reads.'}
+
+- id: tablezone
+  form: sequence
+  title: A zone moved to the safe table
+  reveal:
+  - {id: fails, role: answer, label: the checks keep failing in one zone}
+  - {id: moved, role: answer, label: the zone is moved to the table}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: guard, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: '{{given.trip_text}}', detail: 'A rider in {{given.zone_name}} asks for a quote. The model has priced it and the checks run.'}
+    - {from: gateway, to: guard, label: 'price for {{given.zone_name}}', detail: 'This is one of many requests in the zone whose model price the checks have had to correct.'}
+    - {from: guard, to: gateway, label: fails the checks, reply: true, detail: 'When the checks fire on more than a set share of the zone''s requests, the model is probably wrong there, not the rider.'}
+    - {from: gateway, to: client, label: base fare from the table, reply: true, reveal: moved, detail: 'The API moves {{given.zone_name}} to the base fare table and quotes from it. The zone stays there until someone looks, and other zones are untouched.'}
+

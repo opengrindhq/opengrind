@@ -1,0 +1,508 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+given:
+  device_ids: ['d-2041', 'd-2042']
+  coords: ['51.507, -0.128', '51.510, -0.121']
+  squares: ['x4-y7', 'x4-y8', 'x5-y7']
+  square_counts: [38, 12, 51]
+  viewport_reads: 3
+  latest_seq: 840
+  seq_b: 612
+  late_first: 700
+  late_last: 719
+  late_count: 20
+  contacts: ['09:14:07', '09:14:12']
+  one_alert: 1
+  zero: 0
+  boots: [7, 3]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one batch from a device to the log}
+  - {id: latest, role: answer, label: where each device is now}
+  - {id: board, role: answer, label: the board a dispatcher watches}
+  - {id: history, role: answer, label: every route kept for review}
+  - {id: silence, role: answer, label: spotting a quiet device}
+  network:
+    style: system
+    nodes:
+    - {id: device, label: Device, kind: client, layer: 0, note: takes positions}
+    - {id: gateway, label: Ingest gateway, kind: edge, layer: 1, note: takes batches in, hover: Answers once the log has the points so a slow store never slows a device}
+    - {id: log, label: Position log, kind: queue, layer: 2, note: every point in order, hover: Keeps each device in one order and lets every reader work at its own pace}
+    - {id: dispatcher, label: Dispatcher, kind: client, layer: 2, note: watches the board, reveal: board}
+    - {id: updater, label: Latest updater, kind: worker, lane: write, layer: 3, note: keeps the newest point, hover: Refuses a point older than the one it holds, reveal: latest}
+    - {id: map, label: Map service, kind: service, lane: read, layer: 3, note: draws boards and routes, reveal: board}
+    - {id: archiver, label: History writer, kind: worker, lane: write, layer: 3, note: files every point once, hover: Reads the same log apart from the updater so a slow history store never slows the board, reveal: history}
+    - {id: watcher, label: Silence watcher, kind: worker, lane: write, note: flags devices gone quiet, hover: Goes by our own clock and never the device's, layer: 3, reveal: silence}
+    - id: latest
+      label: Latest positions
+      kind: cache
+      layer: 4
+      note: where each device is now
+      hover: Small enough to hold in memory on every copy
+      reveal: latest
+      compartments:
+      - title: each device
+        lines:
+        - {text: 'device → where it is now', reveal: latest}
+        - {text: how new that point is, reveal: latest}
+        - {text: its grid square, reveal: board}
+        - {text: 'last heard, by our clock', reveal: silence}
+      - title: each grid square
+        lines:
+        - {text: 'square → devices in it', reveal: board}
+    - id: history
+      label: History store
+      kind: database
+      layer: 4
+      note: every route, for a year
+      reveal: history
+      compartments:
+      - title: each position
+        lines:
+        - {text: 'device, power-up, count → where', reveal: history}
+        - {text: 'the device''s time, for show', reveal: history}
+    edges:
+    - {from: device, to: gateway, label: sends a batch}
+    - {from: gateway, to: log, label: stores the batch}
+    - {from: log, to: updater, label: passes points on, reveal: latest}
+    - {from: log, to: archiver, label: passes points on, reveal: history}
+    - {from: updater, to: latest, label: writes only newer, reveal: latest}
+    - {from: archiver, to: history, label: keeps each point once, reveal: history}
+    - {from: watcher, to: latest, label: marks quiet devices, reveal: silence}
+    - {from: watcher, to: updater, label: checks how far behind, reveal: silence}
+    - {from: updater, to: history, label: fills in after a rebuild, reveal: history}
+    - {from: dispatcher, to: map, label: asks for the board, reveal: board}
+    - {from: map, to: latest, label: reads the squares on screen, reveal: board}
+    - {from: map, to: history, label: reads one day's route, reveal: history}
+
+- id: load
+  form: chart
+  title: What the system has to carry, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Positions per second on average, value: '{{ingest_qps}}'}
+      - {label: Positions per second at a shift start, value: '{{peak_ingest_qps}}', tone: accent}
+      - {label: Positions per second after an outage, value: '{{catchup_qps}}', tone: bad}
+      - {label: Board entries read per second, value: '{{entry_reads}}'}
+
+- id: schema
+  form: network
+  title: What the system keeps
+  caption: 'Latest positions, history points and silence state, with example rows'
+  reveal:
+  - {id: latest, role: answer, label: the position shown on the board}
+  - {id: points, role: answer, label: every position kept for review}
+  - {id: state, role: answer, label: when a device was last heard}
+  network:
+    style: tables
+    nodes:
+    - id: latest-positions
+      label: latest_positions
+      note: One row per device. Read by the board.
+      compartments:
+      - title: columns
+        lines:
+        - {text: device_id, sub: text, badge: pk, note: The device}
+        - {text: lat_lon, sub: text, note: Where it last was}
+        - {text: boot_id, sub: int, note: Goes up by one each time the device starts}
+        - {text: seq, sub: int, note: Counts positions within one boot}
+        - {text: cell, sub: text, note: The grid square it sits in}
+      - title: example rows
+        columns: [device_id, boot_id, seq, cell]
+        lines:
+        - cells: ['{{given.device_ids[0]}}', '{{given.boots[0]}}', '{{given.latest_seq}}', '{{given.squares[0]}}']
+        - cells: ['{{given.device_ids[1]}}', '{{given.boots[1]}}', '{{given.seq_b}}', '{{given.squares[2]}}']
+    - id: points
+      label: points
+      note: One row per position ever kept. Read by route replay only.
+      reveal: points
+      compartments:
+      - title: columns
+        lines:
+        - {text: device_id, sub: text, badge: pk, note: The device}
+        - {text: boot_id, sub: int, badge: pk, note: Part of the key}
+        - {text: seq, sub: int, badge: pk, note: 'Part of the key, so a repeat is refused'}
+        - {text: lat_lon, sub: text, note: Where it was}
+        - {text: at, sub: time, note: When the device says}
+      - title: example rows
+        columns: [device_id, boot_id, seq, lat_lon]
+        lines:
+        - cells: ['{{given.device_ids[0]}}', '{{given.boots[0]}}', '{{given.latest_seq}}', '{{given.coords[0]}}']
+        - cells: ['{{given.device_ids[1]}}', '{{given.boots[1]}}', '{{given.seq_b}}', '{{given.coords[1]}}']
+    - id: device-state
+      label: device_state
+      note: One row per device. Changes with each batch that arrives.
+      reveal: state
+      compartments:
+      - title: columns
+        lines:
+        - {text: device_id, sub: text, badge: pk, note: The device}
+        - {text: last_contact, sub: time, badge: index, note: 'By our clock when a batch arrived, never the device''s'}
+        - {text: state, sub: text, note: 'live, stale or lost'}
+      - title: example rows
+        columns: [device_id, last_contact, state]
+        lines:
+        - cells: ['{{given.device_ids[0]}}', '{{given.contacts[0]}}', live]
+        - cells: ['{{given.device_ids[1]}}', '{{given.contacts[1]}}', stale]
+
+- id: report
+  form: sequence
+  title: Reporting positions
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: device, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: log, of: diagram}
+    - {id: updater, of: diagram}
+    - {id: latest, of: diagram}
+    frames:
+    - {id: no-ack, label: 'if no acknowledgment arrives'}
+    messages:
+    - {from: device, to: gateway, label: '{{given.device_ids[0]}} sends a batch', detail: 'The device sends its buffered positions, each with its boot id and sequence number.'}
+    - {from: gateway, to: log, label: store these, detail: 'The gateway checks the batch and appends every point to the log, keyed by device.'}
+    - {from: log, to: gateway, label: stored, reply: true, detail: 'The log confirms only once the points are stored.'}
+    - {from: gateway, to: device, label: got them, reply: true, detail: 'Only now does the device drop those points from its buffer.'}
+    - {from: log, to: updater, label: 'point {{given.latest_seq}}', async: true, detail: 'The updater reads the log in order for each device.'}
+    - {from: updater, to: latest, label: write if newer, detail: 'It replaces the latest position only if the point is newer than the one stored. An old point changes nothing.'}
+    - {from: device, to: gateway, label: same batch again, frame: no-ack, detail: 'The device sends the batch again. The history store refuses rows it already has, so a repeat adds nothing.'}
+
+- id: keep
+  form: sequence
+  title: Keeping every position
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: log, of: diagram}
+    - {id: archiver, of: diagram}
+    - {id: history, of: diagram}
+    messages:
+    - {from: log, to: archiver, label: points, async: true, detail: 'The history writer reads the same log, at its own pace, apart from the updater.'}
+    - {from: archiver, to: history, label: keep it once, detail: 'It writes each point under the key of device, boot id and sequence number. A point seen before is left as it is.'}
+    - {from: history, to: archiver, label: kept, reply: true, detail: 'About {{history_bytes_day}} a day is written, and the log keeps its copy for {{queue_retention_h}}.'}
+
+- id: board
+  form: sequence
+  title: Watching the board
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: dispatcher, of: diagram}
+    - {id: map, of: diagram}
+    - {id: latest, of: diagram}
+    frames:
+    - {id: refresh, label: every refresh, kind: loop}
+    messages:
+    - {from: dispatcher, to: map, label: 'what''s on screen?', detail: 'The dispatcher asks for the part of the map on screen.'}
+    - {from: map, to: latest, label: read the squares, detail: 'The map service reads the grid squares that cover the screen, a few reads and not one for each device.'}
+    - {from: latest, to: map, label: positions and age, reply: true, detail: 'The cache returns each position with how long ago the device was last heard.'}
+    - {from: map, label: mark stale, detail: 'A device quiet for longer than {{silent_after_s}} is drawn as stale.'}
+    - {from: map, to: dispatcher, label: the board, reply: true, detail: 'The board is about {{view_bytes}} for {{board_devices}}.'}
+    - {from: dispatcher, to: map, label: ask again, frame: refresh, detail: 'The page asks again after {{map_refresh_s}}. Nothing is pushed.'}
+
+- id: replay
+  form: sequence
+  title: Replaying a route
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: dispatcher, of: diagram}
+    - {id: map, of: diagram}
+    - {id: history, of: diagram}
+    messages:
+    - {from: dispatcher, to: map, label: '{{given.device_ids[0]}}, one day', detail: 'The dispatcher picks one device and one day.'}
+    - {from: map, to: history, label: read that day, detail: 'The map service reads that device''s day and puts it in boot id and sequence order.'}
+    - {from: history, to: map, label: points, reply: true, detail: 'A full day is about {{route_points_day}}, which is {{route_bytes_day}}.'}
+    - {from: map, to: dispatcher, label: route line, reply: true, detail: 'The map draws the line from the points.'}
+
+- id: shed
+  form: sequence
+  title: A surge bigger than the gateway can take
+  reveal:
+  - {id: full, role: answer, label: the gateway is full}
+  - {id: later, role: answer, label: the device comes back later}
+  sequence:
+    actors:
+    - {id: device, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: device, to: gateway, label: '{{given.device_ids[0]}} sends a batch', detail: 'The device sends what it buffered in the tunnel, along with thousands of others.'}
+    - {from: gateway, to: device, label: try later, reply: true, detail: 'Every server is past its planned load, so it answers try later, with a wait.'}
+    - {from: device, label: keeps holding its points, detail: 'The device adds a random spread to the wait and keeps buffering, so the devices refused together do not all come back in the same second.'}
+    - {from: device, to: gateway, label: 'same batch, a little later', reveal: later, detail: 'After its own wait it sends again, now with a few more points.'}
+    - {from: gateway, to: log, label: store these, reveal: later, detail: 'The gateway appends them to the log.'}
+    - {from: log, to: gateway, label: stored, reply: true, reveal: later}
+    - {from: gateway, to: device, label: got them, reply: true, reveal: later, detail: 'Only now does the device drop the points. Nothing was lost, only delayed.'}
+
+- id: resend
+  form: sequence
+  title: A lost answer and the same batch again
+  reveal:
+  - {id: lost, role: answer, label: the answer never arrives}
+  - {id: again, role: answer, label: the device sends again}
+  sequence:
+    actors:
+    - {id: device, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: log, of: diagram}
+    - {id: updater, of: diagram}
+    - {id: archiver, of: diagram}
+    - {id: history, of: diagram}
+    messages:
+    - {from: device, to: gateway, label: 'up to {{given.latest_seq}}', detail: 'The device sends a batch whose newest point is the one shown on the board.'}
+    - {from: gateway, to: log, label: store these, detail: 'The log stores them, and both readers will see them.'}
+    - {from: log, to: gateway, label: stored, reply: true}
+    - {from: gateway, to: device, label: got them, reply: true, lost: true, detail: 'The connection drops before the answer arrives, so the device still holds the points.'}
+    - {from: device, to: gateway, label: same batch again, reveal: again, detail: 'It sends the same batch again, perhaps to another gateway server.'}
+    - {from: gateway, to: log, label: store these, reveal: again, detail: 'The log now holds every point twice.'}
+    - {from: log, to: updater, label: 'point {{given.latest_seq}}', async: true, reveal: again}
+    - {from: updater, label: not newer, reveal: again, detail: 'It is not newer than the point already held, so the latest position stays where it is.'}
+    - {from: log, to: archiver, label: 'point {{given.latest_seq}}', async: true, reveal: again}
+    - {from: archiver, to: history, label: keep it once, reveal: again, detail: 'The row with that device, boot and count is already there.'}
+    - {from: history, to: archiver, label: already kept, reply: true, reveal: again, detail: 'Nothing changes, so history holds the point once.'}
+
+- id: restart
+  form: sequence
+  title: A copy of the latest positions restarts
+  reveal:
+  - {id: one-copy, role: answer, label: one copy comes back empty}
+  - {id: all-lost, role: answer, label: every copy is lost}
+  sequence:
+    actors:
+    - {id: latest, of: diagram}
+    - {id: fresh, label: Restarted copy, kind: cache}
+    - {id: log, of: diagram}
+    - {id: updater, of: diagram}
+    - {id: history, of: diagram}
+    messages:
+    - {from: fresh, to: latest, label: send every entry, detail: 'The other copies keep serving, and the restarted one takes no reads yet, so no board is drawn from an empty copy. It copies every entry from the others, which is quick for {{cache_bytes}}.'}
+    - {from: latest, to: fresh, label: every entry, reply: true, detail: 'Once it has caught up it takes reads again.'}
+    - {from: log, to: updater, label: recent points again, async: true, reveal: all-lost, detail: 'If every copy is lost, the updater reads the last {{offline_s}} of the log again, about {{replay_points}}.'}
+    - {from: updater, to: latest, label: write if newer, reveal: all-lost, detail: 'The board fills in as it runs.'}
+    - {from: updater, to: history, label: 'quiet devices?', reveal: all-lost, detail: 'Devices quiet for longer than the log reaches back are read once from history. They are stale or lost anyway.'}
+    - {from: history, to: updater, label: their last points, reply: true, reveal: all-lost}
+
+- id: pipeline-quiet
+  form: sequence
+  title: When our own side falls behind
+  reveal:
+  - {id: behind, role: answer, label: the updater falls behind the log}
+  - {id: restarts, role: answer, label: the watcher restarts}
+  sequence:
+    actors:
+    - {id: dispatcher, of: diagram}
+    - {id: map, of: diagram}
+    - {id: watcher, of: diagram}
+    - {id: updater, of: diagram}
+    - {id: latest, of: diagram}
+    messages:
+    - {from: watcher, to: updater, label: 'how far behind?', detail: 'Before it marks anything lost, the watcher reads how far the updater is behind the log.'}
+    - {from: updater, to: watcher, label: 'more than {{silent_after_s}}', reply: true, detail: 'Last contact is only as fresh as the updater that writes it, so good devices look quiet.'}
+    - {from: watcher, label: marks nothing lost, detail: 'It holds back the alert for each device.'}
+    - {from: watcher, label: one alert for the pipeline, detail: 'It raises one alert, with the gateway''s receive rate and the log''s lag beside it.'}
+    - {from: dispatcher, to: map, label: 'any alerts?'}
+    - {from: map, to: dispatcher, label: one pipeline alert, reply: true, detail: 'The dispatcher is told once that the trouble is on our side, and the board still shows the devices stale.'}
+    - {from: watcher, to: latest, label: quietest devices first, reveal: restarts, detail: 'A restarted watcher reads from the oldest last contact again.'}
+    - {from: latest, to: watcher, label: '{{given.device_ids[1]}} at {{given.contacts[1]}}', reply: true, reveal: restarts}
+    - {from: watcher, label: already raised, reveal: restarts, detail: 'Each alert is keyed by device and the last contact it was raised for, so a restart does not alert twice.'}
+
+- id: surge
+  form: row
+  title: An outage ends and devices reconnect
+  reveal:
+  - {id: case, role: example, label: devices coming back together}
+  - {id: load, role: answer, label: what reaches the gateway}
+  row:
+    strips:
+    - label: After the outage
+      cells:
+      - {text: '{{reconnect_devices}}', sub: back together}
+      - {text: '{{buffered_pings}}', sub: buffered each}
+      - {text: '{{catchup_window_s}}', sub: to upload}
+    - label: At the gateway
+      reveal: load
+      cells:
+      - {text: '{{catchup_qps}}', sub: arriving, tone: bad}
+      - {text: '{{surge_over_steady}}', sub: against steady}
+      - {text: '{{ingest_servers}}', sub: with one spare, tone: good}
+
+- id: late
+  form: row
+  title: Old points arriving after newer ones
+  reveal:
+  - {id: case, role: example, label: a late batch against what is shown}
+  - {id: plain, role: answer, label: the last arrival winning}
+  - {id: guarded, role: answer, label: only a newer point applying}
+  row:
+    strips:
+    - label: Already shown
+      cells:
+      - {text: '{{given.latest_seq}}', sub: latest point held}
+    - label: The late batch
+      cells:
+      - {text: '{{given.late_first}}', sub: first old point}
+      - {text: '{{given.late_last}}', sub: last old point}
+    - label: Latest, last arrival wins
+      reveal: plain
+      cells:
+      - {text: '{{given.late_last}}', sub: shown now, tone: bad}
+      - {text: jumps back, sub: the truck on the map, tone: bad}
+    - label: Latest, only a newer point applies
+      reveal: guarded
+      cells:
+      - {text: '{{given.latest_seq}}', sub: stays, tone: good}
+      - {text: '{{given.late_count}}', sub: 'added to history, once', tone: good}
+
+- id: newer
+  form: network
+  title: What the updater does with one point
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: A point arrives from the log, kind: state}
+    - {id: newer, label: 'Newer than the stored one?', kind: decision}
+    - {id: write, label: Replace the latest position, kind: end, tone: good}
+    - {id: skip, label: Leave the latest position, kind: end, tone: muted}
+    edges:
+    - {from: arrive, to: newer}
+    - {from: newer, to: write, label: 'yes'}
+    - {from: newer, to: skip, label: 'no'}
+
+- id: read-load
+  form: chart
+  title: Board reads against one cache node
+  reveal:
+  - {id: reads, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Board refreshes per second, value: '{{map_reads}}'}
+      - {label: Entries read per second, value: '{{entry_reads}}', tone: accent}
+      - {label: Entries one cache node reads, value: '{{cache_ops}}'}
+
+- id: lag
+  form: chart
+  title: Where the seconds go
+  reveal:
+  - {id: budget, role: answer}
+  chart:
+    x: {kind: number, label: seconds after a position is taken}
+    bands:
+    - id: path
+      label: From a position to a screen
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{ping_s}}', label: until it is sent}
+      - {start: '{{ping_s}}', end: '{{sent_and_piped_s}}', label: pipeline}
+      - {start: '{{sent_and_piped_s}}', end: '{{worst_lag_s}}', label: until the next refresh, tone: accent}
+
+- id: squares
+  form: row
+  title: Reading one viewport
+  reveal:
+  - {id: view, role: setup, label: what a dispatcher has on screen}
+  - {id: reads, role: answer, label: how the board is read}
+  row:
+    strips:
+    - label: One viewport covers
+      cells:
+      - {text: '{{given.squares[0]}}', sub: a grid square}
+      - {text: '{{given.squares[1]}}', sub: a grid square}
+      - {text: '{{given.squares[2]}}', sub: a grid square}
+    - label: Devices listed under each
+      reveal: reads
+      cells:
+      - {text: '{{given.square_counts[0]}}', sub: listed there}
+      - {text: '{{given.square_counts[1]}}', sub: listed there}
+      - {text: '{{given.square_counts[2]}}', sub: listed there}
+      then: A few reads for the whole board
+    - label: Reads for the board
+      reveal: reads
+      cells:
+      - {text: '{{given.viewport_reads}}', sub: not one for each truck, tone: good}
+
+- id: states
+  form: network
+  title: The states of a device
+  reveal:
+  - {id: live, role: setup, label: a device in contact}
+  - {id: stale, role: answer, label: a short silence}
+  - {id: lost, role: answer, label: a long silence}
+  network:
+    style: states
+    nodes:
+    - {id: live, label: In contact, kind: state, start: true}
+    - {id: stale, label: Stale, kind: state, tone: accent, reveal: stale}
+    - {id: lost, label: Lost, kind: state, tone: bad, reveal: lost}
+    edges:
+    - {from: live, to: stale, label: '{{silent_after_s}} quiet'}
+    - {from: stale, to: lost, label: '{{lost_after_s}} quiet'}
+    - {from: stale, to: live, label: contact}
+    - {from: lost, to: live, label: contact}
+
+- id: mass
+  form: row
+  title: A fleet that goes quiet together
+  reveal:
+  - {id: case, role: example, label: many devices quiet at once}
+  - {id: alerts, role: answer, label: what the dispatcher is told}
+  row:
+    strips:
+    - label: Signal lost together
+      cells:
+      - {text: '{{mass_silent_devices}}', sub: quiet at once}
+      - {text: '{{mass_silent_share}}', sub: of those connected}
+    - label: One alert for each device
+      reveal: alerts
+      cells:
+      - {text: '{{mass_silent_devices}}', sub: alerts at once, tone: bad}
+    - label: One alert for the pipeline
+      reveal: alerts
+      cells:
+      - {text: '{{given.one_alert}}', sub: alert, tone: good}
+      - {text: '{{stale_flags_per_s}}', sub: stale marks a second on an ordinary day, tone: muted}
+
+- id: history-size
+  form: chart
+  title: History by tier, to scale
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: The position log, value: '{{queue_bytes}}', tone: muted}
+      - {label: 'Every position, hot days', value: '{{hot_bytes}}', tone: accent}
+      - {label: 'Thinned positions, rest of the year', value: '{{cold_bytes}}'}
+      - {label: All history, value: '{{history_total}}'}

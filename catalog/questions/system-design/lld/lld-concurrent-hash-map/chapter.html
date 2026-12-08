@@ -1,0 +1,281 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A map that many threads share looks like a data structure question, and it is really a question about waiting. The buckets and lists are easy. The marks go to the person who decides which calls may wait for which, keeps that apart from the table code, and can say what a reader sees while the table grows.</p>
+<p formats="classic">The prompt is only that the map must work for many threads. None of what follows is on the table until you ask. Ask first about what must never happen: a half-written key, a lost change, a reader that waits. Those decide the classes.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What are keys and values, and how do I know who is calling?</p><p><b>Interviewer:</b> Keys are non-empty ASCII strings, values are whole numbers from 0 up to 2147483647, and every call that changes the map names its thread.</p></div>
+<div class="talk"><p><b>You:</b> What does a missing key look like, and what about a bad request?</p><p><b>Interviewer:</b> It is -1 from get and remove, and put returns -1 when the key was new. A stored 0 is a value. Nothing throws: a refused request returns -3 and a blocked one returns -2, and neither changes anything.</p></div>
+<div class="talk"><p><b>You:</b> Which keys share a lock?</p><p><b>Interviewer:</b> Keys whose hash gives the same number when divided by the stripe count. That number does not change when the table changes size.</p></div>
+<div class="talk"><p><b>You:</b> What does asking for a lock that someone else holds do?</p><p><b>Interviewer:</b> It returns waiting, and the thread joins a queue, first come, first served, once only. Nothing blocks. Reads never wait at all.</p></div>
+<div class="talk"><p><b>You:</b> Can the map be used while it grows, and when does it grow?</p><p><b>Interviewer:</b> Yes. When a new key makes the keys more than three quarters of the buckets, the buckets double. Reads look in both tables, writes go to the new one, and a background thread moves whole buckets when a test says so.</p></div>
+<div class="talk"><p><b>You:</b> Why an atomic add, and not a get followed by a put?</p><p><b>Interviewer:</b> A get and a put are two calls, and another thread can fall between them. An atomic add is one call, so every change lands.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Threads are names in the calls" says a wait is state: a thread that must wait gets an answer at once, and the map remembers it in a queue. Nothing in the reference sleeps, blocks or starts a thread. "Stripes depend on the hash and the stripe count only" says the lock for a key must not be found through the table, because the table moves. And "reads never wait" says the read path must not call the lock code at all.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>A table of buckets, with put, get, remove, a key count and a sorted list of keys.</li>
+<li>A small number of locks, each guarding every key that hashes to it, with a queue of waiting threads.</li>
+<li>A table that doubles when it fills, and moves its entries a bucket at a time while reads carry on.</li>
+<li>Put-if-absent and an atomic add, each one call.</li>
+</ul>
+<p class="note">Left out, and said out loud: shrinking, null keys and values, a walk over the entries while others write, expiry, a cap on size, and real threads. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: map, bucket, entry, table, hash, stripe, lock, thread, queue, resize. Then drop every noun that has no behaviour of its own. A thread is only a name, so it stays a string in a call. A bucket is a list inside a table, not a class. A resize is not a thing but a time when the store holds two tables. What is left is seven small classes, one of which is the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>StripedMap</b></td><td>One safe map</td><td>Passes each call along, so the tests see sixteen methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>SafeMap</b></td><td>A store and the stripes</td><td>Checks the input, then the lock rule, in that order, and then lets the store work. Builds put-if-absent and the atomic add from one read and one write.</td><td>Know how a table is laid out</td></tr>
+<tr><td><b>Stripes</b></td><td>A holder and a queue of waiting threads for each stripe</td><td>Says whether a thread is blocked, grants a stripe, queues a thread, and hands the stripe on, first come, first served</td><td>Touch the table, or know that it grows</td></tr>
+<tr><td><b>Store</b></td><td>The table in use, the old table during a resize, how far the move has got, and the count of keys</td><td>Reads from both tables, writes to the new one, starts the doubling, moves buckets</td><td>Check input or locks</td></tr>
+<tr><td><b>Table</b></td><td>An array of buckets, each a chain of entries</td><td>Finds, adds, replaces and removes a key, empties one bucket, says where a key goes</td><td>Know about threads, locks or a second table</td></tr>
+<tr><td><b>Entry</b></td><td>One key and its value</td><td>Holds them together</td><td>Know which bucket it is in</td></tr>
+<tr><td><b>Hashing</b></td><td>Nothing</td><td>Turns a key into one number, the same in both languages</td><td>Know a bucket count or a stripe count</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The table knows nothing about threads, and the stripes know nothing about the table. Both ask the same hash function, and that is all they share. The safe map is the only class that talks to both, so it is the only place where a rule about waiting meets a rule about storing.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>StripedMap</code> owns a <code>SafeMap</code> and nothing else. The safe map owns a <code>Store</code> and the <code>Stripes</code>. The store owns the table in use and, during a resize, a second one. A table makes its entries. What the later stages added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the pair of lines from <code>Stripes</code> and <code>Table</code> down to <code>Hashing</code>. Both work out their number from the same function, a stripe by one divisor and a bucket by another. They never ask each other. That is why a stripe does not move when the table doubles: its number does not depend on the table at all.</p>
+<p>The second is what is missing. No line runs from <code>Stripes</code> to <code>Store</code> or back. The safe map asks the stripes whether a write is allowed, and only then asks the store to do it. So the storage code has no idea that locks exist, and the lock code has no idea that a table does. A new rule about who may write touches the safe map and the stripes. A new way to lay out a table touches the store and the table.</p>
+<p>In Python there are no declared types, so a field such as the holders list is a plain list. Python also has no separate files for the thin class's parts beyond the modules, and each class has its own module, imported by bare name.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:put-one}} follows the plainest call, <code>put("t1", "a", 7)</code> into an empty table of 8 buckets: the safe map checks the input, the store looks for an old value and finds none, the table puts the entry in its bucket, and the store counts the new key.</p>
+<figure data-figure="put-one"></figure>
+<p>{{fig:put}} follows <code>put("t1", "g", 7)</code> as the seventh key goes into a table of 8 buckets. Watch the order. The safe map checks the input first, then asks the stripes whether this thread is blocked, and only then lets the store write. The store finds the old value in whichever table has it, writes the new one, counts the key, and then decides whether the table is too full.</p>
+<figure data-figure="put"></figure>
+<p>If the key is empty or the value is below 0, the safe map returns -3 before it looks at any lock. If another thread holds the key's stripe, it returns -2 and the store never hears of the call. Either way nothing has changed. The same two checks, in the same order, guard <code>remove</code>, <code>put_if_absent</code> and <code>update_add</code>. <code>get</code>, <code>contains_key</code>, <code>size</code> and <code>keys</code> skip both checks and go straight to the store, which is what "reads never wait" means in code.</p>
+<p>A stripe has a short life, and {{fig:stripe}} draws all of it. It is free, held by one thread, or held with others waiting. A thread that asks again for a stripe it already holds is granted it and nothing changes. A thread already in the queue that asks again stays where it is, once only. Unlocking by a thread that is not the holder changes nothing and returns an empty list. When the holder lets go, the first waiter holds the stripe at once, and the call returns that thread.</p>
+<figure data-figure="stripe"></figure>
+<p>The table has a life too, and {{fig:resize}} draws it. It has one table most of the time. A new key that tips the count starts a resize: a new table of twice the buckets is made, and the old one keeps its entries. Only <code>migrate</code> moves them, a whole bucket at a time, lowest number first. When the last old bucket has moved, the old table is dropped. While two tables exist, a get looks in the new one and then the old one. A put writes to the new table and removes the key from the old one, so a key is never in both and never counted twice. A remove clears both.</p>
+<figure data-figure="resize"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Lock striping</td><td><code>Stripes</code></td><td>Threads on keys of different stripes never wait for each other, and the number of locks stays small however many keys there are</td></tr>
+<tr><td class="good">Incremental rehash</td><td><code>Store</code> and <code>migrate</code></td><td>The table grows with no long pause, because the work is cut into buckets and readers look in both tables</td></tr>
+<tr><td class="good">A fair queue</td><td>The waiting list of each stripe</td><td>No thread starves, and the order of wake-ups is the same in every language</td></tr>
+<tr><td class="good">One call as the atomic unit</td><td><code>put_if_absent</code> and <code>update_add</code></td><td>No other call falls between the read and the write, so no change is lost</td></tr>
+<tr><td class="good">Facade</td><td><code>StripedMap</code></td><td>Callers see sixteen methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">A read-write lock on the whole map</td><td>Left out</td><td>Nothing. Readers would wait for every writer, which is what the spec rules out.</td></tr>
+<tr><td class="bad">Copy the whole table on every write</td><td>Left out</td><td>Nothing. Reads would be easy, but every write would cost the size of the map.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh map for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The stripe comes from the hash and the stripe count only</td><td>A key keeps its stripe when the table doubles, so two threads always meet at the same lock for the same key</td><td>Using the bucket number moves a key to another lock mid-resize, and two writers of one key could hold different locks</td></tr>
+<tr><td class="picked">A fixed, small number of stripes</td><td>Memory stays small, and the number is a knob: more stripes mean less sharing</td><td>One lock for each bucket needs a lock table that grows with the map, and one lock for all keys makes every writer wait</td></tr>
+<tr><td class="picked">Reads never touch the stripes</td><td>A reader waits for nobody, and the read path is a short walk down one chain, or two during a resize</td><td>Reading under the lock is simpler to reason about, but every read then waits for a writer on its stripe</td></tr>
+<tr><td class="picked">Growth is a second table and a moved cursor</td><td>Each call stays short, and no key is lost, because every read looks in both tables</td><td>Rebuilding in one call is shorter code, but every reader and writer waits for the whole move</td></tr>
+<tr><td class="picked">The key count is kept in the store</td><td>size is one read, and a key being moved is never counted twice</td><td>Adding up the bucket sizes costs the size of the table, and counts a key in both tables twice mid-move</td></tr>
+<tr><td class="picked">Atomic operations are single calls</td><td>The thread that holds the stripe, or no thread at all, makes one change with nothing between its read and its write</td><td>Asking callers to loop on get and put pushes the race into every caller</td></tr>
+<tr><td class="picked">A wait is state in a queue</td><td>A test can script who holds what, and the order of wake-ups is stated</td><td>A real blocking call cannot be tested with one right answer</td></tr>
+<tr><td class="picked">Three answers for "no": -1, -2, -3</td><td>-1 is a missing key, -2 is a thread that must wait, -3 is a request that is not allowed, so a caller can tell them apart</td><td>One failure value hides whether to retry later or to fix the request</td></tr>
+<tr><td class="picked">Keys come back sorted</td><td>The answer never depends on the layout, which differs between languages and between table sizes</td><td>Returning them in bucket order makes a test depend on the hash and on a resize</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This whole question is about concurrency, so the reference models it with state, and this part says what the real thing is. Start with what breaks without any lock. Two threads add a new key that lands in the same bucket. Both walk the chain, both find nothing, and both append, so the key is in the chain twice and the count is off by one. Two threads add 1 to the same counter by reading it and writing it back: both read 5, both write 6, and one change is lost. Two threads both see that the table is too full, and both start a resize.</p>
+<p>The fix for the first two is one lock for each stripe, taken around every write of a key. Only threads that write keys of the same stripe wait for each other. In the reference the stripes are plain state, because the tests call one method at a time. In a real version, the safe map takes the stripe's lock around the call to the store:</p>
+<pre data-lang="java"><code>private final Object[] stripeLocks;   // one for each stripe, made in the constructor
+
+int put(String key, int value) {
+    synchronized (stripeLocks[stripes.stripeOf(key)]) {
+        return store.put(key, value);
+    }
+}</code></pre>
+<pre data-lang="python"><code># in the constructor
+self.stripe_locks = [threading.Lock() for _ in range(count)]
+
+def put(self, key, value):
+    with self.stripe_locks[self.stripes.stripe_of(key)]:
+        return self.store.put(key, value)</code></pre>
+<p>Put-if-absent and the atomic add are the same shape, with the read and the write inside the one lock. That is all "one call" means in a real version.</p>
+<p>Three things do not fit under a stripe, and an interviewer will ask about them. <b>The count of keys</b> is shared by every stripe, so it must be an atomic number, or be added up from a count for each stripe. <b>The decision to start a resize</b> must be claimed in one step, such as a compare-and-set on a flag, so that only one thread builds the new table. In the reference, the store's check that no resize is running does this job, and it is safe only because one call runs at a time. <b>Moving a bucket</b> must keep out writers of the keys in it. A bucket can hold keys of several stripes when the bucket count and the stripe count do not divide evenly, so the mover takes the lock of each key's stripe while it moves that key, one at a time, and never holds two. The reference's <code>migrate</code> takes no lock, since it runs between calls. That is a simplification, and the tests do not hide it.</p>
+<p>Reads need no lock, but only if a reader can never see a half-built chain. The reference edits a chain in place, which is fine for one thread. A real version either swaps in a new copy of the chain on each write, or links entries so a new one becomes visible only after it is complete, and keeps the table references where every thread sees the newest one. Say it as a guarantee the real code must provide, not one the reference gives by itself.</p>
+<p>Last, deadlock. With one lock taken at a time, a thread cannot wait for itself. The danger starts when one call needs two stripes, which is the second twist below.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. Threads are names, and a thread that would have to wait is put in a queue and answered at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   StripedMap, the class the tests call
+safe.py       SafeMap: the input rules and the lock rules
+stripes.py    Stripes: holders and queues
+store.py      Store: the table in use and the old one
+table.py      Table: the buckets
+models.py     Entry
+hashing.py    Hashing</code></pre>
+<pre data-lang="java"><code>StripedMap.java
+SafeMap.java
+Stripes.java
+Store.java
+Table.java
+Entry.java
+Hashing.java</code></pre>
+<p>Add a small demo that puts a few keys from two named threads, takes a lock, shows a refused write, grows the table and moves it. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything clever: a table that gives the right answers beats a half-built set of locks. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I change how a key is hashed?" Point at <code>Hashing</code>. Both the stripes and the table call it, so nothing else changes.</li>
+<li>"Why does the lock code not know about the table?" So the stripe never moves when the table does.</li>
+<li>"What does a reader see during a resize?" A key in the new table or else in the old one, and never a missing or doubled key.</li>
+<li>"Why is there no Bucket class?" It would be a list with no behaviour of its own.</li>
+<li>"How would you test the table alone?" Make a <code>Table</code> and call put, find and remove. No threads and no stripes are needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things that later stages add, such as the second table. Leave those out until their stage.</p>
+
+<h4 data-stage="basic"></h4>
+<p>One function turns a key into a number, and the table is a list of buckets, each a short list of entries. The hash starts at 0, and for each character becomes the hash times 31 plus the character's code, keeping the lowest 31 bits. The same function must run in both languages, so it masks the result rather than trusting the language's overflow.</p>
+<pre data-code="Hashing.of"></pre>
+<p>The bucket is the hash divided by the bucket count, keeping the remainder. {{fig:buckets}} shows four keys. The keys a and i both land in bucket 1, so they share a chain and a search must compare keys, not just buckets. The figure also shows the stripe row, which a later stage uses.</p>
+<figure data-figure="buckets"></figure>
+<p>Finding a key is one walk down one chain, and put and remove both use it, so the search lives in one place.</p>
+<pre data-code="Table.find"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>put</code>, <code>get</code>, <code>remove</code></td><td>O(chain)</td><td>One hash, one walk down one bucket. The chain stays short while the table is not too full.</td></tr>
+<tr><td><code>size</code></td><td>O(1)</td><td>A count kept as keys come and go</td></tr>
+<tr><td><code>keys</code></td><td>O(n log n)</td><td>Every bucket is read, and the keys are sorted so the order never depends on the layout</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a stored 0, which is a value and not a missing key, a negative value or an empty key, which are refused with -3 and change nothing, a remove from an empty map, two keys in one bucket where removing one keeps the other, capital letters that are different keys, the largest value, and a bucket count of 0, which is taken as 1.</p>
+
+<h4 data-stage="locks"></h4>
+<p>Add <code>Stripes</code> beside the store. For each stripe it keeps the holder, which is a thread name or nothing, and a queue of waiting thread names. The stripe of a key is its hash divided by the stripe count, keeping the remainder, so it never reads the table. Writers ask it one question, and it answers from the holder alone.</p>
+<p>Asking for a stripe has three outcomes: it is free and the thread takes it, the thread already holds it and nothing changes, or another thread holds it and this one joins the queue unless it is already there.</p>
+<pre data-code="Stripes.acquire"></pre>
+<p>Releasing hands the stripe straight to the first waiter, so there is no moment when the stripe is free and a waiter is queued. A thread that does not hold the stripe changes nothing. {{fig:stripe}} draws these states.</p>
+<pre data-code="Stripes.release"></pre>
+<p>The safe map is where the order of the checks lives. Input that is not allowed is refused first, then a write by a thread that is not the holder, and only then does the store run.</p>
+<pre data-code="SafeMap.put"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>lock_key</code>, <code>unlock_key</code></td><td>O(waiters)</td><td>One lookup of the stripe, then a scan or a removal in a short queue</td></tr>
+<tr><td><code>holder</code>, <code>stripe_of</code></td><td>O(key length)</td><td>One hash, one array read</td></tr>
+<tr><td>A write's check</td><td>O(key length)</td><td>One hash and one compare. The store is not called when it fails.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> two keys that share a stripe, so a write to either is blocked, unlocking by a thread that does not hold it, locking again by the holder, a waiter that asks three times and queues once, four threads that must be woken in the order they asked, a refused input that is answered -3 before the lock is looked at, a remove that is blocked like a put, reads that never wait, and one stripe only, which blocks every key.</p>
+
+<h4 data-stage="growth"></h4>
+<p>Now the store keeps a second table. After a put adds a new key, it compares the key count times 4 with the bucket count times 3. {{fig:grow}} shows the edge: six keys in 8 buckets give 24 against 24, which is not more, and the seventh gives 28. If no resize is running, the store keeps the full table as the old one, makes a new table of twice the buckets, and sets the cursor to 0. An overwrite never counts as a new key, so it never starts a resize.</p>
+<figure data-figure="grow"></figure>
+<pre data-code="Store.put"></pre>
+<p>Nothing moves by itself. <code>migrate</code> takes the next old bucket, empties it, and puts each entry into the new table, and then moves the cursor. When the cursor reaches the end, the old table is dropped. {{fig:tables}} shows a map after three buckets have moved: the keys a and b already sit in the new table at the places 16 buckets give them, and the rest are read from the old one.</p>
+<figure data-figure="tables"></figure>
+<pre data-code="Store.migrate"></pre>
+<p>A put during a resize removes the key from the old table and writes it to the new one, so the later move finds nothing to overwrite it with. A remove clears both tables, and the key count goes down once. Neither the stripes nor any value changes while a bucket moves.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>get</code>, <code>contains_key</code></td><td>O(chain), twice at most</td><td>The new table, then the old one only if needed</td></tr>
+<tr><td><code>migrate(n)</code></td><td>O(entries moved)</td><td>Each bucket moves whole, and a call is as long as the number it was given</td></tr>
+<tr><td><code>pending</code></td><td>O(1)</td><td>The old bucket count minus the cursor</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the exact threshold, six keys against seven, a second doubling that waits until the first is finished, an overwrite or a remove while two tables exist, <code>migrate</code> with 0 or a negative number or with nothing to move, a count that never changes while buckets move, <code>bucket_of</code> following the new table, locks that still work during a resize, and a bucket count of 0, which starts as 1 and doubles on the first key.</p>
+
+<h4 data-stage="atomic"></h4>
+<p>Two new methods, and both live in the safe map, under the same two checks as a put. Put-if-absent reads the key and writes only if it was missing, and returns -1 when it wrote, or the value that was already there. A stored 0 counts as there.</p>
+<pre data-code="SafeMap.putIfAbsent"></pre>
+<p>The atomic add treats a missing key as 0, adds the delta, and stores the result. It does the sum in a wider number so a result past 2147483647 is caught instead of wrapping. A result below 0 or above the largest value changes nothing and returns -3.</p>
+<pre data-code="SafeMap.updateAdd"></pre>
+<p>Neither method needs a new idea. Each is one call, so with the stripe's lock around it in a real version, nothing falls between its read and its write. Both go through the store's put, so the growth rules apply with no change.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>put_if_absent</code></td><td>O(chain)</td><td>One get, and at most one put</td></tr>
+<tr><td><code>update_add</code></td><td>O(chain)</td><td>One get and one put</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an existing 0 that must be reported and kept, a delta of 0 that creates the key, a sum that reaches the largest value and one that passes it, a sum that goes below 0, the order of the refusals (an empty key, then a blocked thread, then a bad result), the holder of a stripe using both calls, another key of the same stripe being blocked, and both calls during a resize.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">None of these is a stage. The stages above are the whole build, and any of these may be given to talk through if time is left.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="snapshot-walk">"Callers want to walk every entry while other threads keep writing. What do you promise them?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Table</b> <span>copies one bucket's entries on request</span></div>
+<div class="cls changed"><b>Store</b> <span>walks the buckets one at a time, in both tables</span></div>
+<div class="cls changed"><b>SafeMap</b> <span>takes the stripe while a bucket is copied, never the whole map</span></div>
+<div class="cls"><b>Stripes, Hashing, Entry</b> <span>same</span></div>
+</div>
+<p>Do not freeze the map. Copy one bucket at a time, each under its stripe, and hand out the copies. The promise is weak and honest: every entry that stays in the map for the whole walk is seen once, and one that changes during the walk may or may not show its change.</p>
+
+<h4 data-twist="move-between-keys">"A caller needs to take an amount from one key and add it to another as one step."</h4>
+<div class="strip">
+<div class="cls changed"><b>SafeMap</b> <span>a new call that checks both keys, then changes both</span></div>
+<div class="cls changed"><b>Stripes</b> <span>asks for two stripes in a fixed order</span></div>
+<div class="cls changed"><b>StripedMap</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Store, Table, Hashing, Entry</b> <span>same</span></div>
+</div>
+<p>Two stripes must be held at once. Two keys may share a stripe, so it is taken only once. Always take the lower stripe number first, and two callers going opposite ways cannot wait for each other forever. As with a bank transfer, check every condition before the first change.</p>
+
+<h4 data-twist="expiry">"Entries should disappear after a time to live."</h4>
+<div class="strip">
+<div class="cls changed"><b>Entry</b> <span>gets a deadline</span></div>
+<div class="cls changed"><b>Table</b> <span>drops an expired entry when it meets one</span></div>
+<div class="cls changed"><b>Store, SafeMap</b> <span>carry the time that comes in with each call</span></div>
+<div class="cls"><b>Stripes, Hashing</b> <span>same</span></div>
+</div>
+<p>Time comes in as a whole number on each call, never from a clock. A reader treats an expired entry as missing without waiting for a cleaner, and the count of keys has to agree with that.</p>
+
+<h4 data-twist="bounded">"The map may hold at most a fixed number of entries, and the oldest should be dropped to make room."</h4>
+<div class="strip">
+<div class="cls new"><b>An age order</b> <span>a list of keys, oldest first</span></div>
+<div class="cls changed"><b>Store</b> <span>drops the oldest key when a new one would pass the limit</span></div>
+<div class="cls changed"><b>SafeMap</b> <span>holds one more shared thing every writer touches</span></div>
+<div class="cls"><b>Table, Entry, Hashing</b> <span>same</span></div>
+</div>
+<p>A global order of age is shared state that every writer must update, which brings back the waiting that striping removed. A limit for each stripe is cheaper, at the price of a less exact rule. Say which you would pick, and what it costs.</p>
+
+<h4 data-twist="replace-if">"A caller wants to replace a value only if it is still the one they read."</h4>
+<div class="strip">
+<div class="cls changed"><b>SafeMap</b> <span>one more atomic call beside put-if-absent</span></div>
+<div class="cls changed"><b>StripedMap</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Stripes, Store, Table, Entry, Hashing</b> <span>same</span></div>
+</div>
+<p>It has the same shape as the other atomic calls: the same two checks, one read, and one write only if the value matches. Existing callers and the tests of earlier operations do not change.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>One lock on the whole map, so a reader waits for a writer of a different key.</li>
+<li>Finding a key's lock through the bucket number, so it changes when the table doubles.</li>
+<li>Callers asked to add to a counter with a get and then a put, which loses a change when two threads overlap.</li>
+<li>Rebuilding the whole table in one call, so every reader waits for the move.</li>
+<li>Reading only the new table during a resize, so a key that has not moved yet looks missing.</li>
+<li>Writing a key to the new table but leaving it in the old one, so it is found twice and counted twice.</li>
+<li>Treating a stored 0 as a missing key.</li>
+<li>Starting a resize when a key is overwritten, or when one is already running.</li>
+<li formats="machine-coding implementation">Listing keys in bucket order, which depends on the hash and on the table size. The spec asks for alphabetical order.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for -1, -2 or -3.</li>
+<li formats="classic machine-coding">No answer for two writers on one key, or a resize that starts twice.</li>
+</ul>
+</section>

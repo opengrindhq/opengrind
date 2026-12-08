@@ -1,0 +1,452 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  request_id: r-3f81
+  impression_ids: [im-7a20, im-7a21, im-7a22]
+  ad_ids: ["50217", "88412", "61090"]
+  slots: [1, 2, 3]
+  shown_at: "2026-11-15 19:04"
+  clicked_at: "2026-11-15 19:05"
+  scores: ["0.021", "0.012", "0.008"]
+  click_weight: 1
+  unseen_ad: "73318"
+  seen_common: 2.4M
+  seen_rare: "37"
+  bucket: "3817204"
+  hours: ["10:00", "11:00", "12:00", "13:00"]
+  now: "13:40"
+  pred_all: 10100
+  obs_all: 10000
+  pred_new: 780
+  obs_new: 520
+  pred_slot: 420
+  obs_slot: 600
+  ctr_top: 2.4%
+  ctr_fourth: 0.9%
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one slot to fill and the ads that may fill it}
+  - {id: log, role: answer, label: what was shown and what was clicked}
+  - {id: sample, role: answer, label: which rows training keeps}
+  - {id: score, role: answer, label: a chance for each candidate}
+  - {id: hash, role: answer, label: where each weight lives}
+  - {id: learn, role: answer, label: learning from the newest hours}
+  - {id: slices, role: answer, label: chances right in every slice}
+  - {id: random, role: answer, label: where each ad was shown}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App or page, kind: client, note: 'shows ads, takes clicks'}
+    - {id: adserver, label: Ad server, kind: edge, note: runs each auction, hover: Runs the auction for each slot}
+    - {id: targeting, label: Targeting index, kind: search, note: finds ads allowed here, hover: 'Live ads by audience, with budget left and not paused'}
+    - {id: campaigns, label: Campaign store, kind: database, note: 'ads, bids and budgets', hover: 'Ads, bids, budgets and targeting, as advertisers set them'}
+    - {id: clicks, label: Click server, kind: edge, note: notes the click, hover: 'Records the click, then sends the person on', reveal: log}
+    - {id: events, label: Event log, kind: queue, note: 'what was shown, clicked', hover: 'Impressions with the features as served, and clicks, both under the impression id', reveal: log}
+    - {id: joiner, label: Label joiner, kind: worker, lane: write, note: 'waits, then labels', hover: 'Waits out the click window, then writes labelled rows', reveal: log}
+    - id: examples
+      label: Example store
+      kind: storage
+      note: rows to learn from
+      hover: One row per viewable impression kept, written once its click window has closed
+      reveal: log
+      compartments:
+      - title: each viewable impression
+        lines:
+        - {text: 'impression id → a click within the window', reveal: log}
+        - {text: features as served, reveal: log}
+        - {text: 'every click, one non-click in {{neg_keep}}, with a weight', reveal: sample}
+        - {text: 'a twentieth held out, never learned from', reveal: learn}
+        - {text: 'the slot it was shown in, and the chance of a random winner', reveal: random}
+    - id: predictor
+      label: Click predictor
+      kind: service
+      lane: read
+      note: gives each ad a chance
+      hover: 'Holds the weights and every live ad''s row; scores, then corrects the chance'
+      reveal: score
+      compartments:
+      - title: for each candidate
+        lines:
+        - {text: 'adds one weight per feature value, and turns the sum into a chance', reveal: score}
+        - {text: weights kept in a fixed table, reveal: hash}
+        - {text: takes off the non-clicks left out, reveal: score}
+        - {text: a map by slice that keeps the order, reveal: slices}
+        - {text: scored as if in the top slot, reveal: random}
+    - {id: features, label: Feature store, kind: cache, note: person and ad facts, hover: 'Person, ad and counter rows, in memory', reveal: score}
+    - {id: counters, label: Counter jobs, kind: worker, lane: write, note: keeps counts fresh, hover: 'Impressions and clicks per ad, advertiser and person, every few minutes', reveal: score}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: learns every hour, hover: 'Tests each hour first, then learns from it, starting from the last weights', reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: models that passed, hover: 'Keeps each version, so a bad one can be rolled back', reveal: learn}
+    edges:
+    - {from: client, to: adserver, label: asks for an ad}
+    - {from: adserver, to: targeting, label: asks which ads may run}
+    - {from: targeting, to: campaigns, label: loads live ads}
+    - {from: client, to: clicks, label: sends the click, reveal: log}
+    - {from: adserver, to: events, label: logs what it showed, async: true, reveal: log}
+    - {from: clicks, to: events, label: logs the click, async: true, reveal: log}
+    - {from: events, to: joiner, label: passes both on, async: true, reveal: log}
+    - {from: joiner, to: examples, label: writes labelled rows, reveal: log}
+    - {from: adserver, to: predictor, label: asks for chances, reveal: score}
+    - {from: predictor, to: features, label: reads features, reveal: score}
+    - {from: events, to: counters, label: passes events on, async: true, reveal: score}
+    - {from: counters, to: features, label: updates counts, reveal: score}
+    - {from: examples, to: trainer, label: feeds an hour, reveal: learn}
+    - {from: trainer, to: registry, label: stores a model that passed, reveal: learn}
+    - {from: predictor, to: registry, label: loads the weights, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Choosing the ad for one slot
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: adserver, of: diagram}
+    - {id: targeting, of: diagram}
+    - {id: predictor, of: diagram}
+    - {id: features, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: client, to: adserver, label: an ad, detail: 'The page asks for an ad for slot {{given.slots[0]}}, as request {{given.request_id}}, with the page''s topic, the device and what the person has agreed to.'}
+    - {from: adserver, to: targeting, label: eligible, detail: 'The index returns the live ads whose audience matches, that have budget left, are not paused and have not hit this person''s cap: about {{candidates}}.'}
+    - {from: targeting, to: adserver, label: candidates, reply: true, detail: 'Each candidate comes back with its bid.'}
+    - {from: adserver, to: predictor, label: score all, detail: 'The ad server sends every candidate to the predictor in one call, with the request''s context.'}
+    - {from: predictor, to: features, label: features, detail: 'One batched read: the person''s row and each ad''s fresh counts. Each ad''s own row is already in the predictor''s memory.'}
+    - {from: features, to: predictor, label: values, reply: true, detail: 'The store answers from memory. A missing value comes back empty, and the model gets a flag that says so.'}
+    - {from: predictor, label: score, detail: 'For each ad it hashes about two hundred feature values into the weight table, adds the weights, turns the sum into a chance, corrects it for the non-clicks training left out, and applies the latest per-slice adjustment.'}
+    - {from: predictor, to: adserver, label: chances, reply: true, detail: 'One chance of a click per candidate, with the model version: {{given.scores[0]}} for ad {{given.ad_ids[0]}}. Past its deadline the ad server uses each ad''s smoothed past click rate instead.'}
+    - {from: adserver, label: auction, detail: 'It ranks by bid times chance, drops ads under the quality floor, and sets each winner''s price per click from the ad below it.'}
+    - {from: adserver, to: client, label: the ad, reply: true, detail: 'Ad {{given.ad_ids[0]}} goes back with impression id {{given.impression_ids[0]}} inside its click link.'}
+    - {from: adserver, to: events, label: log, async: true, detail: 'Off the request path, it logs the impression: the features as served, the chance, the model version, the slot, and the chance of being picked when the winner was drawn at random.'}
+
+- id: learn
+  form: sequence
+  title: Turning an hour of logs into a new model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: joiner, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: predictor, of: diagram}
+    messages:
+    - {from: events, to: joiner, label: join, async: true, detail: 'The {{given.hours[2]}} hour''s impressions and clicks meet by impression id. Each impression waits {{click_window}} for its click; duplicate clicks and clicks flagged as invalid are dropped, and so are impressions that were never on screen.'}
+    - {from: joiner, to: examples, label: rows, detail: 'Every click is kept. One non-click in {{neg_keep}} is kept, chosen by a hash of its impression id, and carries a weight of {{neg_keep}}.'}
+    - {from: examples, to: trainer, label: an hour, detail: 'Once an hour''s labels are final, the trainer gets that hour''s rows: about {{examples_per_hour}}.'}
+    - {from: trainer, label: update, detail: 'The live model first scores the new hour, which it has never seen, by slice. Then it learns from the hour, starting from its current weights, except for one row in twenty, picked by a hash of the impression id, that no update learns from.'}
+    - {from: trainer, to: registry, label: store, detail: 'The new weights are stored if the hour''s data checks pass (rows, click rate, missing features against the same hour last week) and the live model''s loss on the hour looks normal.'}
+    - {from: registry, to: predictor, label: deploy, detail: 'The weights the hour changed go out as a delta to a small share of servers. They reach all servers once they beat the old weights on the next hour''s held-out twentieth. A new design or feature set waits for the tests of step four.'}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels made after the window}
+  - {id: features, role: answer, label: features at three speeds}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: shown, label: 'Impressions, with features served', kind: queue}
+    - {id: clicks, label: Clicks with their impression ids, kind: queue}
+    - {id: join, label: 'Wait out the window, join by impression id', kind: step, reveal: labels}
+    - {id: drop, label: Drop unseen impressions and invalid clicks, kind: step, reveal: labels}
+    - {id: keep, label: 'Keep every click, a share of the rest', kind: step, reveal: labels}
+    - {id: examples, of: diagram, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: daily, label: 'Daily history of ads and people', kind: worker, reveal: features}
+    - {id: counters, of: diagram, reveal: features}
+    - {id: features, of: diagram, reveal: features}
+    - {id: request, label: 'Slot, page and device at request time', kind: worker, reveal: features}
+    - {id: serve, label: Serving, kind: end, reveal: features}
+    edges:
+    - {from: shown, to: join}
+    - {from: clicks, to: join}
+    - {from: join, to: drop}
+    - {from: drop, to: keep}
+    - {from: keep, to: examples}
+    - {from: examples, to: train}
+    - {from: daily, to: features}
+    - {from: counters, to: features}
+    - {from: features, to: serve}
+    - {from: request, to: serve}
+    - {from: serve, to: shown, label: features as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: An impression as it was served, and the label joined to it later
+  reveal:
+  - {id: served, role: answer, label: an impression as served}
+  - {id: labelled, role: answer, label: the label joined later}
+  network:
+    style: tables
+    nodes:
+    - id: impressions
+      label: impressions
+      note: 'One row per ad shown, written by the ad server as it answers. Features are the ones the model used, never looked up later.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: impression_id, sub: string, badge: pk, note: Also inside the ad's click link}
+        - {text: request_id, sub: string, note: 'The ad decision it came from, which holds the context'}
+        - {text: ad_id, sub: bigint, note: The ad shown}
+        - {text: slot, sub: int, note: 'Its place among the ads on the page, from {{given.slots[0]}} at the top'}
+        - {text: shown_at, sub: timestamp, note: When it was shown}
+        - {text: viewable, sub: boolean, note: Whether it was on screen long enough to be seen}
+        - {text: features, sub: 'map<string,float>', note: As the model used them at shown_at}
+        - {text: chance, sub: float, note: The corrected chance the auction used}
+      - title: example rows
+        columns: [impression_id, ad_id, slot, shown_at, viewable, features, chance]
+        lines:
+        - cells: ['{{given.impression_ids[0]}}', '{{given.ad_ids[0]}}', '{{given.slots[0]}}', '{{given.shown_at}}', 'true', '{…}', '{{given.scores[0]}}']
+        - cells: ['{{given.impression_ids[1]}}', '{{given.ad_ids[1]}}', '{{given.slots[1]}}', '{{given.shown_at}}', 'true', '{…}', '{{given.scores[1]}}']
+        - cells: ['{{given.impression_ids[2]}}', '{{given.ad_ids[2]}}', '{{given.slots[2]}}', '{{given.shown_at}}', 'false', '{…}', '{{given.scores[2]}}']
+    - id: labels
+      label: labels
+      note: 'One row per viewable impression kept for training, written once the click window has closed. Request {{given.request_id}} gave all three.'
+      reveal: labelled
+      compartments:
+      - title: columns
+        lines:
+        - {text: impression_id, sub: string, badge: pk, note: The impression it labels}
+        - {text: clicked, sub: boolean, note: A valid click before the window closed}
+        - {text: clicked_at, sub: timestamp, note: Empty with no click}
+        - {text: weight, sub: float, note: 'How many impressions the row stands for: {{given.click_weight}} for a click, {{neg_keep}} for a kept non-click'}
+      - title: example rows
+        columns: [impression_id, clicked, clicked_at, weight]
+        lines:
+        - cells: ['{{given.impression_ids[0]}}', 'true', '{{given.clicked_at}}', '{{given.click_weight}}']
+        - cells: ['{{given.impression_ids[1]}}', 'false', '', '{{neg_keep}}']
+    edges:
+    - {from: labels, to: impressions, label: impression_id}
+
+- id: sampling
+  form: row
+  title: What a day of impressions gives training
+  reveal:
+  - {id: day, role: setup, label: one day as logged}
+  - {id: kept, role: answer, label: what training keeps and what it predicts}
+  row:
+    strips:
+    - label: Logged in a day
+      cells:
+      - {text: '{{clicks_per_day}}'}
+      - {text: '{{nonclicks_per_day}}', sub: no click}
+    - label: Share clicked, in %
+      cells:
+      - {text: '{{base_rate}}'}
+    - label: Kept for training
+      reveal: kept
+      cells:
+      - {text: '{{clicks_per_day}}', sub: every click, tone: good}
+      - {text: '{{kept_nonclicks}}', sub: 'one in {{neg_keep}}, weight {{neg_keep}}'}
+    - label: Share clicked in training, in %
+      reveal: kept
+      cells:
+      - {text: '{{sampled_rate}}', sub: what the model learns, tone: bad}
+    - label: After the correction, in %
+      reveal: kept
+      cells:
+      - {text: '{{corrected_rate}}', sub: the real rate again, tone: good}
+      then: Each predicted chance is corrected for the non-clicks left out
+
+- id: hashing
+  form: row
+  title: Two feature values and the table of weights
+  reveal:
+  - {id: values, role: setup, label: two values the model meets}
+  - {id: shared, role: answer, label: where each one's weight lives}
+  row:
+    strips:
+    - label: Feature value
+      cells:
+      - {text: 'ad {{given.ad_ids[0]}} on a cycling page'}
+      - {text: 'ad {{given.ad_ids[2]}} in a small town'}
+    - label: Seen in a month
+      cells:
+      - {text: '{{given.seen_common}} times'}
+      - {text: '{{given.seen_rare}} times'}
+    - label: Hashed to weight
+      reveal: shared
+      cells:
+      - {text: '{{given.bucket}}', tone: accent}
+      - {text: '{{given.bucket}}', tone: accent}
+    - label: What the shared weight learns
+      reveal: shared
+      cells:
+      - {text: this value's effect, tone: good}
+      - {text: the other value's effect, tone: muted}
+      then: 'About {{values_per_bucket}} share each weight; the common one sets it'
+
+- id: timesplit
+  form: row
+  title: Four hours of logs, split for testing
+  reveal:
+  - {id: hours, role: setup, label: 'four hours, and their labels'}
+  - {id: splits, role: answer, label: two ways to split them}
+  row:
+    strips:
+    - label: Hour shown
+      cells:
+      - {text: '{{given.hours[0]}}'}
+      - {text: '{{given.hours[1]}}'}
+      - {text: '{{given.hours[2]}}'}
+      - {text: '{{given.hours[3]}}'}
+    - label: 'Labels at {{given.now}}'
+      cells:
+      - {text: final}
+      - {text: final}
+      - {text: final}
+      - {text: still open, tone: muted}
+    - label: Rows split at random
+      reveal: splits
+      cells:
+      - {text: train and test, tone: bad}
+      - {text: train and test, tone: bad}
+      - {text: train and test, tone: bad}
+      - {text: false non-clicks, tone: bad}
+    - label: Split by time
+      reveal: splits
+      cells:
+      - {text: train, tone: good}
+      - {text: train, tone: good}
+      - {text: test, tone: accent}
+      - {text: wait, tone: muted}
+      then: The test hour comes after everything the model learned from
+
+- id: calibration
+  form: row
+  title: Clicks expected and clicks seen, by slice
+  reveal:
+  - {id: slices, role: example, label: one day's report}
+  - {id: verdict, role: answer, label: what each gap does to the auction}
+  data:
+    derive:
+    - {name: ratio_all, formula: pred_all / obs_all}
+    - {name: ratio_new, formula: pred_new / obs_new}
+    - {name: ratio_slot, formula: pred_slot / obs_slot}
+  row:
+    strips:
+    - label: Slice
+      cells:
+      - {text: all traffic}
+      - {text: new ads, sub: under a day old}
+      - {text: new slot, sub: added this week}
+    - label: Clicks the model expected
+      cells:
+      - {text: '{{given.pred_all}}'}
+      - {text: '{{given.pred_new}}'}
+      - {text: '{{given.pred_slot}}'}
+    - label: Clicks that happened
+      cells:
+      - {text: '{{given.obs_all}}'}
+      - {text: '{{given.obs_new}}'}
+      - {text: '{{given.obs_slot}}'}
+    - label: Expected over seen
+      reveal: verdict
+      cells:
+      - {text: '{{given.ratio_all}}', tone: good}
+      - {text: '{{given.ratio_new}}', tone: bad}
+      - {text: '{{given.ratio_slot}}', tone: bad}
+    - label: In the auction
+      reveal: verdict
+      cells:
+      - {text: fair}
+      - {text: wins too often, sub: pays too little}
+      - {text: sells too cheap, sub: fewer clear the floor}
+
+- id: positions
+  form: row
+  title: One ad at two slots, and one never shown
+  reveal:
+  - {id: places, role: example, label: what the logs hold}
+  - {id: reading, role: answer, label: what each one tells us}
+  row:
+    strips:
+    - label: Shown in the top slot
+      cells:
+      - {text: 'ad {{given.ad_ids[0]}}'}
+      - {text: 'clicked by {{given.ctr_top}}', tone: accent}
+    - label: Shown in the fourth slot
+      cells:
+      - {text: 'ad {{given.ad_ids[0]}}'}
+      - {text: 'clicked by {{given.ctr_fourth}}', tone: muted}
+    - label: Never won an auction
+      cells:
+      - {text: 'ad {{given.unseen_ad}}'}
+      - {text: no rows at all}
+    - label: What the gap is made of
+      reveal: reading
+      cells:
+      - {text: the slot, tone: accent}
+      - {text: nothing about the ad}
+    - label: What the missing rows say
+      reveal: reading
+      cells:
+      - {text: unknown, tone: accent}
+      - {text: not unwanted}
+      then: 'The slot goes in as a feature; a few random winners, chances logged, fill the gap'
+
+- id: fallback
+  form: sequence
+  title: When the predictor is late or the counts stall
+  reveal:
+  - {id: late, role: answer, label: the predictor misses its deadline}
+  - {id: stale, role: answer, label: the counter jobs stall}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: adserver, of: diagram}
+    - {id: targeting, of: diagram}
+    - {id: predictor, of: diagram}
+    - {id: features, of: diagram}
+    - {id: counters, of: diagram}
+    messages:
+    - {from: client, to: adserver, label: an ad, detail: 'Request {{given.request_id}} asks for an ad for slot {{given.slots[0]}} at the evening peak.'}
+    - {from: adserver, to: targeting, label: eligible}
+    - {from: targeting, to: adserver, label: candidates, reply: true, detail: 'About {{candidates}} come back, each with its bid.'}
+    - {from: adserver, to: predictor, label: score all}
+    - {from: predictor, to: features, label: features, lost: true, detail: 'The feature store is slow at the peak, and no chances come back within {{rank_budget}}.'}
+    - {from: adserver, label: past rates, detail: 'The ad server does not wait. It ranks by bid times each ad''s smoothed past click rate, scaled by the slot: the baseline, which needs no model.'}
+    - {from: adserver, to: client, label: the ad, reply: true, detail: 'A little worse, and on time. Each fallback is counted, and an alarm goes off when their share climbs.'}
+    - {from: counters, to: features, label: updates counts, lost: true, reveal: stale, detail: 'Another day the counter jobs stall, and the newest count per ad grows old.'}
+    - {from: predictor, to: features, label: features, reveal: stale}
+    - {from: features, to: predictor, label: last counts, reply: true, reveal: stale, detail: 'The store still answers with the last counts, so serving goes on.'}
+    - {from: predictor, to: adserver, label: chances, reply: true, reveal: stale, detail: 'Chances come back on time. New ads lean on fresh counts most, so an alarm fires once the counts are a few minutes old.'}
+
+- id: badhour
+  form: sequence
+  title: An hour whose clicks were lost
+  reveal:
+  - {id: held, role: answer, label: the hour's check}
+  - {id: back, role: answer, label: if a bad model got out}
+  sequence:
+    actors:
+    - {id: events, of: diagram}
+    - {id: joiner, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: predictor, of: diagram}
+    messages:
+    - {from: events, to: joiner, label: few clicks, async: true, detail: 'A logging fault loses the clicks of the {{given.hours[1]}} hour. The impressions still arrive.'}
+    - {from: joiner, to: examples, label: rows, detail: 'After the window, almost every row of that hour is a non-click.'}
+    - {from: examples, to: trainer, label: an hour}
+    - {from: trainer, label: checks it, detail: 'Before learning, the hour''s click rate is compared with the same hour last week. It is far below, so the hour is held back and nothing new goes to the registry.'}
+    - {from: examples, to: trainer, label: again, detail: 'Once its clicks are restored and joined again, the trainer learns from it.'}
+    - {from: trainer, to: registry, label: new model, reveal: back, detail: 'Had the check missed it, the update would have learned that nobody clicks.'}
+    - {from: registry, to: predictor, label: deploys, reveal: back, detail: 'Chances and prices drop from that update on, and clicks expected over clicks seen falls in every slice.'}
+    - {from: registry, to: predictor, label: rolls back, reveal: back, detail: 'The registry puts back the model from before that hour, and the hour is replayed once its clicks are restored.'}

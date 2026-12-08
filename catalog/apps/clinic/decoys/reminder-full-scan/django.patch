@@ -1,0 +1,42 @@
+--- a/clinic/queries/appointments.py
++++ b/clinic/queries/appointments.py
+@@ -36,6 +36,14 @@
+                 .order_by("starts_at"))
+ 
+ 
++def due_for_reminder(start, end) -> list:
++    """Booked visits starting in [start, end] that haven't had a reminder, with their doctors."""
++    return list(Appointment.objects
++                .filter(status=AppointmentStatus.BOOKED, reminder_sent_at__isnull=True,
++                        starts_at__gte=start, starts_at__lte=end)
++                .select_related("doctor__user"))
++
++
+ def with_status(status: str) -> list:
+     return list(Appointment.objects.filter(status=status).select_related("doctor__user"))
+ 
+--- a/clinic/scheduler/reminders.py
++++ b/clinic/scheduler/reminders.py
+@@ -7,7 +7,6 @@
+ 
+ from clinic.config import clinic_settings
+ from clinic.config.clock import get_clock
+-from clinic.models import AppointmentStatus
+ from clinic.queries import appointments
+ from clinic.util.clinic_time import clinic_time
+ 
+@@ -20,13 +19,8 @@
+     now = clinic_time().now()
+     horizon = now + clinic_settings().reminder_lead_time
+     sent_at = get_clock().now()
+-    booked = appointments.with_status(AppointmentStatus.BOOKED)
+     sent = 0
+-    for appointment in booked:
+-        if appointment.reminder_sent_at is not None:
+-            continue
+-        if appointment.starts_at < now or appointment.starts_at > horizon:
+-            continue
++    for appointment in appointments.due_for_reminder(now, horizon):
+         log.info("reminder: appointment %s with %s at %s", appointment.id, appointment.doctor.full_name,
+                  appointment.starts_at)
+         appointment.mark_reminder_sent(sent_at)

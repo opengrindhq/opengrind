@@ -1,0 +1,214 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Build a playlist by mixing songs from two sources in a set proportion, leaving out what a user has asked not to hear.
+
+scenario:
+  opener: Design a playlist mixer.
+  brief: >-
+    A music service has two places to take songs from: a list curated by people and a list from a recommendation service.
+    A playlist is a mix of the two, equal by default, and the same song never appears in it twice. When one source has
+    nothing left to give, the other fills the rest. Build the classes behind the PlaylistMixer class described below.
+    How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: PlaylistMixer
+  constructor: []
+  methods:
+    - name: add_song
+      params:
+        - {name: source, type: string}
+        - {name: song, type: string}
+        - {name: genre, type: string}
+        - {name: language, type: string}
+      returns: bool
+      stage: mix
+      about: Adds a song to the end of a source's list. False if nothing was changed.
+    - name: build
+      params:
+        - {name: count, type: int}
+      returns: "list<string>"
+      stage: mix
+      about: Builds a playlist of up to count song ids, mixing the two sources.
+    - name: set_mix
+      params:
+        - {name: curated_parts, type: int}
+        - {name: recommended_parts, type: int}
+      returns: bool
+      stage: ratio
+      about: Sets how many parts of the mix each source gets. False if nothing was changed.
+    - name: block_genre
+      params:
+        - {name: user, type: string}
+        - {name: genre, type: string}
+      returns: bool
+      stage: filters
+      about: Leaves a genre out of this user's playlists. False if nothing was changed.
+    - name: block_language
+      params:
+        - {name: user, type: string}
+        - {name: language, type: string}
+      returns: bool
+      stage: filters
+      about: Leaves a language out of this user's playlists. False if nothing was changed.
+    - name: build_for
+      params:
+        - {name: user, type: string}
+        - {name: count, type: int}
+      returns: "list<string>"
+      stage: filters
+      about: Like build, for one user, leaving out what that user has blocked.
+    - name: mute_song
+      params:
+        - {name: user, type: string}
+        - {name: song, type: string}
+      returns: bool
+      stage: mute
+      about: Keeps one song out of this user's playlists. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: sources
+    stage: mix
+    text: >-
+      There are two sources, named curated and recommended, in lower case. add_song puts the song at the end of that source's
+      list and returns true. It returns false and changes nothing if the source is neither name, if the song id is empty, or if
+      that source already has the id. The genre and the language may be any text, even empty. The same id may be in both sources.
+    ask: What sources are there, and what makes an add fail?
+    answer: Two, curated and recommended. An add fails for any other name, an empty id, or an id that source already has. The same id in both sources is fine.
+    volunteer: true
+  - id: equal-mix
+    stage: mix
+    text: >-
+      build(count) takes songs alternately from curated and from recommended, starting with curated. Each source gives its songs
+      in the order they were added. build only reads: it changes nothing, so calling it again gives the same playlist.
+    ask: How are the two sources mixed, and in what order inside a source?
+    answer: One from each in turn, curated first, and each source in the order its songs were added. Building doesn't change anything.
+  - id: run-short
+    stage: mix
+    text: >-
+      When the source whose turn it is has no song left to give, the other source gives the song instead. The playlist stops
+      at count songs or when neither source has one left. A count of 0 or less gives the empty list.
+    ask: What happens when a source runs out?
+    answer: The other source fills the rest. The playlist stops at count songs, or earlier if both are empty. A count of 0 or less gives an empty list.
+    volunteer: true
+  - id: no-repeats
+    stage: mix
+    text: >-
+      A song id appears in a playlist once. A song whose id is already in the playlist is passed over when its turn comes, and it
+      does not use up that turn: the source gives its next song instead.
+    ask: Can the same song appear twice in a playlist?
+    answer: No. If the other source already gave it, it is passed over and the source gives its next song.
+  - id: parts
+    stage: ratio
+    text: >-
+      set_mix gives curated and recommended a number of parts each, from 1 to 100. Anything outside that range returns false
+      and leaves the mix as it was. Until it is set, the mix is 1 part and 1 part.
+    ask: How is a different proportion given, and what are the limits?
+    answer: As a number of parts for each source, from 1 to 100, such as 3 and 1. Anything else is refused and the old mix stays. It starts at 1 and 1.
+  - id: which-next
+    stage: ratio
+    text: >-
+      While building, count how many songs each source has put in the playlist. The next song is due from curated when
+      curated_count times recommended_parts is at most recommended_count times curated_parts. Otherwise it is due from
+      recommended. So a tie goes to curated, and 3 and 1 gives curated, recommended, curated, curated, curated, recommended and so on.
+    ask: How is the proportion kept as songs are picked, and who goes first on a tie?
+    answer: The source that is further behind its share goes next, measured as songs taken times the other source's parts against the other's songs taken times its own parts. A tie goes to curated.
+  - id: counts
+    stage: ratio
+    text: >-
+      Only a song that is put in the playlist counts for its source. A song passed over because it is already in the playlist
+      does not count. When the source that is due has nothing to give, the other gives the song and that song counts for the other.
+    ask: Do passed-over songs, or songs from the fallback source, count towards the share?
+    answer: Passed-over songs don't count. A song from the fallback source counts for that source.
+  - id: blocking
+    stage: filters
+    text: >-
+      block_genre and block_language add a genre or a language to what one user does not want to hear, and return true. They
+      return false and change nothing if the user or the value is empty, or if it is already blocked. Values match exactly,
+      capital letters included. Any non-empty name is a user.
+    ask: What can a user block, and how do values match?
+    answer: Genres and languages, matched exactly, capitals included. Blocking an empty value, or one already blocked, or for an empty user name, changes nothing and returns false.
+  - id: build-for
+    stage: filters
+    text: >-
+      build_for(user, count) builds like build, but a song is passed over if the user has blocked its genre or its language.
+      A blocked song is passed over without counting for its source, so the proportion holds among the songs that remain, and a
+      source whose songs are all blocked simply runs short. The block applies to the copy in that source, so the same id in the
+      other source may still be used. A user with no blocks gets the same as build, and so does a name never seen. An empty user
+      gives the empty list. build itself ignores every block. Blocks are read when the playlist is built.
+    ask: How do blocks affect a playlist, the proportion, and a source that is mostly blocked?
+    answer: Blocked songs are passed over as if they were not there, and don't count for their source, so the proportion holds among what remains. A source that is all blocked runs short. build ignores blocks, and an empty user gets an empty list.
+  - id: muting
+    stage: mute
+    text: >-
+      mute_song(user, song) keeps that song id out of that user's playlists, whichever source it comes from, and returns true.
+      It returns false and changes nothing if the user or the id is empty, or if the id is already muted for that user. The id
+      does not have to exist yet. A muted song is passed over without counting, like a blocked one, and only for that user.
+    ask: Can a user hide one single song, and what if the song isn't there yet?
+    answer: Yes, by id, for that user only, from both sources. It may be muted before it exists. It is passed over without counting, like a blocked song. Empty values and repeats return false.
+
+stages:
+  - id: mix
+    title: Mix two sources
+    goal: A playlist alternates between the two sources, never repeats a song, and copes when one source is short.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: ratio
+    title: A different proportion
+    goal: The mix can favour one source, and the proportion holds as songs are picked.
+    minutes: {machine-coding: 25, implementation: 15}
+  - id: filters
+    title: Preferences
+    goal: Each user can leave genres and languages out of their playlists.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: mute
+    title: Muting a song
+    goal: A user can keep one song out of their playlists.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: mute
+    say: A user wants to hide one particular song for good, whichever source it comes from. What changes?
+    listenFor:
+      - It is one more rule of the same kind as the others, so the code that mixes doesn't change.
+      - The rule keys on the song, where the others key on a genre or a language.
+    stage: mute
+  - id: third-source
+    say: A third source arrives, trending songs, with its own share of the mix. What changes?
+    listenFor:
+      - The mixing takes a list of sources and shares instead of exactly two.
+      - A source only needs to list its songs, so a new one is a new class and one name where sources are set up.
+  - id: listening-history
+    say: Songs a user heard in the last week should not come back. How would you add that?
+    listenFor:
+      - Another rule next to the existing ones, which asks a record of what each user heard.
+      - The time comes in as a value, and the record lives outside the mixing.
+  - id: genre-spread
+    say: No more than two songs of one genre should come in a row. Where does that go?
+    listenFor:
+      - It depends on the playlist so far, so it is not a rule about one song alone.
+      - The mixing needs one place to ask whether a song may come next.
+  - id: per-user-mix
+    say: Each user should get their own proportion. What changes?
+    listenFor:
+      - The proportion moves from the service to the user's profile.
+      - The mixing already takes the proportion as an argument, so it doesn't change.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A studio owns the two song lists and each user's profile. Mixing is its own part:
+    it reads from one cursor for each source, asks a ratio which source is due, and passes over any song that a filter refuses
+    or that is already in the playlist. A user's filters are small rules that all answer the same question about one song, and
+    they are chained, so a new kind of rule is a new class and the mixing never changes.
+
+hints:
+  - level: 1
+    text: Who owns the song lists, and who decides which song comes next? Try to make those two different parts.
+    when: stuck on where to start
+  - level: 2
+    text: Reading a source needs a place that remembers how far you have got in this one playlist, without changing the source.
+    when: building a playlist changes the lists themselves
+  - level: 3
+    text: Decide which source is due next in one place, and keep the loop that fills the playlist free of that rule.
+    when: the loop that builds the playlist has grown many branches

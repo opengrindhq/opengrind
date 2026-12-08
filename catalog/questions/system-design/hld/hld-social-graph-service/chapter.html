@@ -1,0 +1,231 @@
+<section step="1">
+<p>A follow graph looks like one table of pairs, and for a small product it is. The trouble starts with the questions asked of it. Who follows this person is a different question from who this person follows, and one table can only answer one of them quickly. A few accounts are followed by a huge share of everyone else. And every follow must survive a crash, though the two sides of it live on different machines. A weak answer keeps one table and counts rows. A strong one says where each copy of an edge lives, how both copies stay in step, and what a famous account does to a count. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many accounts are there, and how many does each follow?</p><p><b>Interviewer:</b> About {{users}} in all, and each follows about {{avg_follows}} on average.</p></div>
+<div class="talk"><p><b>You:</b> How often do connections change, and how often is the graph read?</p><p><b>Interviewer:</b> About {{follow_changes_day}} follows and unfollows a day. {{dau}} are active each day, and each one causes about {{reads_per_user}} graph checks.</p></div>
+<div class="talk"><p><b>You:</b> Which questions must it answer?</p><p><b>Interviewer:</b> Does A follow B, who does A follow, who follows B, the counts of both, and do two people follow each other. Lists are always paged.</p></div>
+<div class="talk"><p><b>You:</b> How big does one account get?</p><p><b>Interviewer:</b> The biggest has {{top_followers}}. In a viral moment one account can gain {{hot_follow_peak}}.</p></div>
+<div class="talk"><p><b>You:</b> How stale may an answer be?</p><p><b>Interviewer:</b> A count or a follower list may be a few seconds behind. A person must see their own follow at once. A follow must never silently disappear.</p></div>
+<div class="talk"><p><b>You:</b> Is a friend link something different?</p><p><b>Interviewer:</b> No. A follow points one way. A friend link is two follows that match, and both are read from the same store.</p></div>
+
+<h3>What we will build</h3>
+<p>The conversation gives us the things the service must do:</p>
+<ul>
+<li>Record a follow and an unfollow.</li>
+<li>Say whether one account follows another, and whether two follow each other.</li>
+<li>List who an account follows and who follows it, a page at a time.</li>
+<li>Give both counts for any account.</li>
+</ul>
+<p>And these are the promises about how well it does them:</p>
+<ul>
+<li><b>Fast reads.</b> A check is one lookup by key, and a page is one short range.</li>
+<li><b>Durable writes.</b> Once the person is told ok, the follow is not lost, whatever fails next.</li>
+<li><b>Partial failure survivable.</b> One dead shard hurts the accounts on it, not the product.</li>
+<li><b>Hot accounts hurt nobody else.</b> A famous account's counts and lists must not slow the rest.</li>
+</ul>
+<p>We leave out recommendations, feeds, blocking and privacy rules, search, spam detection and profile data.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Two results shape the design. The first is storage. Each edge is kept twice, once by follower and once by followee, so {{edges}} become {{entries}} that take {{total_bytes}}. At the planned fill that is {{primaries}}, and with every copy {{nodes}}. The second is the rate of reads. At peak, {{peak_read_qps}} ask about the graph, and that is {{read_write_ratio}} as many as the changes. {{fig:load}} draws them to scale. With nothing in front, the peak is {{no_cache_over}} the load the nodes are planned for, which leaves no room for uneven load or a failed node. Caches answer all but {{cache_miss}}. That needs the answers of a day's active accounts in memory: at {{cached_per_user}} each and {{answer_bytes}} an answer, {{cache_bytes}}, or {{cache_servers}}. That is real hardware, but without it the reads alone would be {{no_cache_over}} what the nodes are planned for. So the shards see {{store_read_qps}}, which is {{store_util}} of the plan. So storage, not reads, sets the number of nodes, and the caches keep the reads off them. Writes are small: {{peak_write_qps}} at peak, and {{entry_writes}} once both sides are counted. One viral account can bring more than that by itself, and with it the peak is {{burst_write_qps}}. That is why its count gets a deep dive of its own, and why the applier is sized at {{applier_rate}}, above that burst.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>Six calls are enough. A friend check is two lookups of the first call, one each way.</p>
+<pre><code>PUT /v1/follows/:from/:to
+  returns: 204, the same if it already holds
+DELETE /v1/follows/:from/:to
+  returns: 204, the same if it is already gone</code></pre>
+<p class="note">Both are safe to retry: the pair is the key, so a repeat changes nothing.</p>
+<pre><code>GET /v1/follows/:from/:to
+  returns: whether :from follows :to
+GET /v1/accounts/:id/following?after=:lastId&amp;limit=
+GET /v1/accounts/:id/followers?after=:lastId&amp;limit=
+  returns: one page of ids, and the last id seen
+GET /v1/accounts/:id/counts
+  returns: followers and following</code></pre>
+<p class="note">A page starts after the last id the client saw, never after a number of skipped rows.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables. <code>edges_out</code> sits on the follower's shard and answers who a person follows. <code>edges_in</code> sits on the followee's shard and answers who follows a person. They hold the same edges, so each question is a read of one shard by key. <code>counts</code> keeps a count in parts, so a famous account's count can be written in many places. <code>change_log</code> is written in the same transaction as the out-edge, and it is how the second side gets built. Each edge carries a number that grows with every change, so a late write can be told from a newer one.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the client: a request goes through the gateway to a graph service, which keeps no data of its own. Counts and hot lookups are answered by the cache first. Everything else goes through a router, which knows which shard holds an account, to the edge shards. A shard sends every committed change to the log, and the in-list applier reads the log and writes the other side of each edge. A repair job compares the two sides in the background. Each graph server also keeps a tiny copy of the hottest counts in its own memory, which we come back to. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Following an account</h3>
+<p>{{fig:follow}} is the write path. Notice that only one shard is touched before the person is answered: step 4 writes the out-edge, a change row and the follower's own count in one transaction. The other side comes later, from the log, in step 9.</p>
+<figure data-figure="follow"></figure>
+
+<h3>Unfollowing an account</h3>
+<p>An unfollow is a change, so it takes the same path. {{fig:unfollow}} shows it. The follower's shard marks the edge gone and keeps the row, with a newer number, and the applier marks the other side gone a few seconds later, only because that number is newer than the one it holds. Why the row stays, and when it is finally cleared, is in the first deep dive.</p>
+<figure data-figure="unfollow"></figure>
+
+<h3>Asking whether one account follows another</h3>
+<p>This is the common read, at {{peak_read_qps}} at peak. {{fig:check}} shows it. The framed steps run only on a cache miss, which is {{cache_miss}} of reads, and they read one row by key. Nothing is scanned.</p>
+<figure data-figure="check"></figure>
+
+<h3>One page of a famous account's followers</h3>
+<p>{{fig:famous-page}} is the path that must never scan. The count comes from the cache, and the page is a short read after the last id the client saw, in each piece of a list that has been split. How that works is the second thing we go deep on.</p>
+<figure data-figure="famous-page"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Writing an edge that lives in two places without ever losing it. The few accounts that are far bigger than the rest. And how the data is spread over machines and copied.</p>
+
+<h3>Writing across two shards without losing a follow</h3>
+<p>An edge lives on two shards, because a follower and a followee hash to different places. A crash between the two writes leaves a follow visible from one side only: the person sees they follow, and the other account never sees a follower. The question is how to make both sides true, or at least make the second one certain to arrive.</p>
+
+<h4>Option 1: one transaction over both shards</h4>
+<p>A distributed transaction writes both sides or neither. It is correct, and every follow then waits for two shards to agree. If either shard is down, the follow fails, so a dead shard blocks follows for every account that wants to follow into it.</p>
+
+<h4>Option 2: write each side in its own call</h4>
+<p>The service writes the out-edge, then the in-edge. It is fast, and {{fig:half-write}} shows the catch: if the second call is lost, nothing remembers that it was owed. The follow is durable on one side and invisible on the other, and no part of the system knows.</p>
+<figure data-figure="half-write"></figure>
+
+<h4>Option 3: one side, plus a change row, then apply the rest</h4>
+<p>One transaction on the follower's shard writes the out-edge and a change row. The change row is the promise. A reader sends committed rows to the log, and the applier writes the in-edge on the followee's shard and adds to its count. This is the outbox idea: the intent to do the second write is saved in the same commit as the first. If the applier or the log fails, the change row is still there, and the log is kept for {{retention_h}}.</p>
+<figure id="write-options"><table class="compare">
+<thead><tr><th>One transaction on both shards</th><th>Two calls, one after the other</th><th class="picked">One side and a change row, then apply<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Both sides agree at once</li></ul></td><td><ul><li>Simple</li><li>Fast</li></ul></td><td class="picked"><ul><li>One shard decides the answer</li><li>The second side is certain to arrive</li><li>A dead shard blocks only its own accounts</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Slow, and every follow waits for two shards</li><li>Blocks while a shard is down</li></ul></td><td><ul><li>A lost second call is never noticed</li><li>Needs a sweep to find the gaps</li></ul></td><td class="picked"><ul><li>The in-list lags by seconds</li><li>The applier must cope with repeats</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to write an edge kept twice</figcaption></figure>
+<p>{{fig:write-options}} compares them. <b>We choose one side and a change row, then apply the rest.</b> A follow is durable the moment one shard commits, and the person is told ok then. The price is that the followee's list is a few seconds behind, which the interviewer accepted.</p>
+<p>The applier gets two kinds of trouble. It can get the same change twice, and it can get changes in the wrong order. {{fig:replay}} shows the first: a change is delivered, the applier fails before it writes, and the same change comes again. Each edge carries a number that grows with every change, taken on the follower's shard where all changes to that edge are serialised. The applier writes an in-edge only if the change's number is higher than the one stored, and it bumps the count in the same transaction, only when the edge really changed. A repeat is then ignored, and so does not count twice.</p>
+<figure data-figure="replay"></figure>
+<p>The second kind is shown in {{fig:order}}. An unfollow made later can reach the applier before the follow made earlier. An applier that writes what arrives ends with a live edge for a person who unfollowed. One that ignores anything not newer keeps it gone. For that to work, an unfollow must leave a row marked gone, and not delete the row, because without it the late follow has nothing to be older than. That row must outlive the log: it is only purged after the log can no longer hold an older change for it, so after more than {{retention_h}}, and the repair job must not run its comparison against a row that is purged sooner. The number itself must never go back once a gone row is purged, so it is not a count kept in the row. It is the piece's own sequence of changes, kept with the piece and moved with it, so a new follow after a purge still outranks any old row left on the other side.</p>
+<figure data-figure="order"></figure>
+<div class="talk"><p><b>Interviewer:</b> The applier is down for half an hour. What happens?</p><p><b>You:</b> Follows carry on, because they never wait for it. Changes pile up in the log: about {{backlog_events}} after an outage of {{outage_s}} at peak. The applier clears them at {{applier_rate}} while new ones still arrive, so the backlog is gone in about {{drain_s}}. Meanwhile in-lists and follower counts lag, and a person still sees their own follow, because their own list is read from their own shard.</p></div>
+<p>{{fig:applier-down}} draws that half hour: the follow is saved and answered as always, the change waits on the log, and the applier works through the backlog when it comes back.</p>
+<figure data-figure="applier-down"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The applier is down longer than the log is kept.</b> The log holds {{retention_h}}, which is {{log_over_outage}} the outage we plan for, and takes {{log_bytes}}. Beyond that, the repair job rebuilds the missing in-edges from the out-edges, and that is a slow pass over all {{entries}}, so it is a recovery, not a way to keep up.</li>
+<li><b>The in-list is behind.</b> A person can follow someone and not yet appear in that account's followers. This is accepted, and the page says nothing false: it only lacks the newest.</li>
+<li><b>A count drifts after a bug or a lost change.</b> The repair job compares both sides and recounts. It is slow, so it finds what the log missed, not everyday lag.</li>
+<li><b>A person follows and unfollows quickly.</b> Both changes carry their own numbers, so the applier ends on the later one even when they arrive swapped.</li>
+</ul>
+
+<h3>Famous accounts: counts and pages</h3>
+<p>One account has {{top_followers}}. Three things go wrong for it at once: counting, listing, and being read. {{fig:count-rates}} puts the rates against what one node takes.</p>
+<figure data-figure="count-rates"></figure>
+
+<h4>Counting followers</h4>
+<p>Counting by scanning the list takes {{count_scan_s}} at the rate a node scans, and that is for each ask. A single stored count is fast to read, but in a viral moment {{hot_follow_peak}} arrive, which is {{single_row_over}} what one row can take, so follows queue on one lock. The third way splits the count into parts. A follow adds to one part chosen at random, and a read adds the parts up, with the sum held for a few seconds.</p>
+<figure id="count-options"><table class="compare">
+<thead><tr><th>Count by scanning</th><th>One stored count</th><th class="picked">A count in parts, held briefly<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always exact</li><li>Nothing extra to keep</li></ul></td><td><ul><li>One cheap read</li></ul></td><td class="picked"><ul><li>Writes spread over many rows</li><li>A read is a few small rows, and cached</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Takes {{count_scan_s}} for the top account</li></ul></td><td><ul><li>Follows queue on one row at the peak</li></ul></td><td class="picked"><ul><li>A few seconds stale</li><li>Parts must be added up</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to count followers</figcaption></figure>
+<p>{{fig:count-options}} compares them. <b>We choose a count in parts.</b> {{fig:stripes}} shows both sides. With {{stripes}}, each part takes {{stripe_load}}, half of what a row takes, and ordinary accounts keep one part. Reading adds the parts, but only when the held sum is older than a few seconds.</p>
+<figure data-figure="stripes"></figure>
+
+<h4>Reading one count a hundred thousand times a second</h4>
+<p>The count of a famous account is read at {{hot_key_reads}}, which is {{hot_over_node}} what one node takes. Caching it in the shared cache helps only if the cache is not itself one node holding the key. So each graph server also keeps the hottest counts in its own memory for {{local_ttl_s}}. Then the {{app_servers}} each refresh once in that time, and the shards see about {{hot_refill}} for that count, whatever the crowd does. The count is a few seconds stale, which was agreed.</p>
+
+<h4>Listing followers</h4>
+<p>The top account's follower list is {{top_in_bytes}}. Kept as one list on one shard it is too heavy to move and too hot to read, so it is split into {{buckets}}, each near {{bucket_mb}}, spread over shards by a hash of the follower. Each piece is sorted by account id. Each piece also keeps the count parts of its own followers, so the applier writes an in-edge and adds to a part on the same shard, in one transaction. A follow lands in the piece its follower hashes to, which spreads follows as evenly as a random part would, and {{buckets}} give more parts than the {{stripes}} the rate needs. {{fig:buckets}} shows a page: read the next ids after the last one seen from every piece, merge them in order and keep one page.</p>
+<figure data-figure="buckets"></figure>
+<p>How the page starts matters as much. Paging by a skipped number of rows makes a deep page pass over everything before it. {{fig:paging}} sets the two ways side by side for a page far down a list.</p>
+<figure data-figure="paging"></figure>
+<figure id="page-options"><table class="compare">
+<thead><tr><th>Skip rows, then read</th><th class="picked">Start after the last id seen<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="2">Good</td></tr>
+<tr><td><ul><li>A person can jump to any page</li></ul></td><td class="picked"><ul><li>Every page costs the same</li><li>A new follow does not shift the page</li></ul></td></tr>
+<tr class="label"><td colspan="2">Bad</td></tr>
+<tr><td><ul><li>A deep page passes over millions of rows</li><li>A new follow moves every later page</li></ul></td><td class="picked"><ul><li>No jump to page nine thousand</li><li>Pages come in id order</li></ul></td></tr>
+</tbody></table><figcaption>Two ways to start a page</figcaption></figure>
+<p>{{fig:page-options}} compares them. <b>We choose to start after the last id seen</b>, because the cost of a page must not grow with its depth, and nobody needs page nine thousand.</p>
+<div class="talk"><p><b>Interviewer:</b> A star's count shows {{top_followers}} while the follower list seems shorter. A fan reports it. Is that a bug?</p><p><b>You:</b> Partly lag, partly drift. Lag clears in seconds as the applier catches up. Drift comes from a lost or repeated change, and the repair job recounts and fixes the parts. We never promise an exact count for a famous account, only a close one.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Counts are a few seconds old</b>, and the held sum can be older than that on a server that was slow to refresh. Fine for a display, wrong for anything that must be exact.</li>
+<li><b>A lost change leaves a part wrong</b> until the repair job recounts the parts from the in-list rows.</li>
+<li><b>A page merges {{buckets}}</b>, so a slow piece slows the page. Each piece is read with a short limit, and a page that misses one is returned a little short with a note, rather than failing.</li>
+<li><b>The local copy refills at about {{hot_refill}}</b> for one count. That is small beside what a node takes, but many hot accounts at once add up, so only the hottest are kept.</li>
+</ul>
+
+<h3>Sharding and replication</h3>
+<p>{{primaries}} hold the data at the planned fill, and every one must have copies. Two questions: how accounts map to shards, and how a shard is copied.</p>
+
+<h4>Where an account lives</h4>
+<p>Cutting by ranges of ids keeps neighbours together, and a range that holds a famous account is hot while others sit idle. Hashing straight onto nodes spreads load, but adding a node moves a large share of everything. The third way hashes each account into one of {{logical_shards}}, fixed for ever, and keeps a small map from piece to node. Each primary shard holds about {{shards_per_node}}, and the count is not whole because the pieces are spread unevenly by a few. To add capacity, move whole pieces. {{fig:pieces}} shows both the layout and a move: the piece is copied while writes carry on, and the map changes once the copy has caught up.</p>
+<figure data-figure="pieces"></figure>
+<figure id="shard-options"><table class="compare">
+<thead><tr><th>By range of ids</th><th>Hash straight onto nodes</th><th class="picked">Hash into fixed pieces, map to nodes<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Neighbours stay together</li></ul></td><td><ul><li>Even spread</li><li>No map to keep</li></ul></td><td class="picked"><ul><li>Even spread</li><li>A move shifts whole pieces only</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A busy range stays busy</li></ul></td><td><ul><li>Adding a node reshuffles many accounts</li></ul></td><td class="picked"><ul><li>A map to keep correct</li><li>Pieces cap the shard count</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to place an account</figcaption></figure>
+<p>{{fig:shard-options}} compares them. <b>We choose fixed pieces mapped to nodes</b>, because growth then means moving a piece, not rehashing accounts. The ceiling is {{logical_shards}}, far above the {{primaries}} we need now. Past that, one piece would have to be split.</p>
+
+<h4>Copies of a shard</h4>
+<p>Each shard sits on {{replicas}}. One is the leader and takes every write. A write is done once the leader and one copy have it, so losing the leader loses nothing that was acknowledged. The third copy catches up behind. Reads for lists and checks may go to any copy, and that is what lets all the nodes share the read load. {{fig:replicas}} shows the catch: a person who has just followed should see it, but a copy may be a moment behind. So reads of a person's own list go to the leader, or carry a token of the last change they made, and a copy that is not at least that far along passes them on. The follow also has to reach the cache, or a cached no could hide it for as long as its lifetime. Clearing the entry is not enough: a miss that read a copy just behind could fill the old no back a moment later. So the follow writes the new answer, with the edge's version, into the cache. A fill from a copy only lands if its version is newer. A person's own check, which carries a token, skips the cache.</p>
+<figure data-figure="replicas"></figure>
+<div class="talk"><p><b>Interviewer:</b> A shard's leader dies in the middle of the evening peak. What do people see?</p><p><b>You:</b> For a few seconds, follows on the accounts of that shard fail or wait, and reads carry on from the copies, perhaps a little stale. The two copies left elect a new leader by majority, and only one whose log holds every acknowledged write can win, so nothing acknowledged is lost. Each leader has a term number, and the copies refuse a write from an older term, so a leader that was only slow, not dead, can't keep accepting follows. Then writes resume. Accounts on other shards never notice.</p></div>
+<p>{{fig:failover}} shows it: a follow fails while the leader is gone, a copy is elected, the retried follow lands on it, and a late write from the old leader is refused.</p>
+<figure data-figure="failover"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A leader election takes seconds</b>, and follows fail in that time. The client retries, which is safe, because the pair is the key.</li>
+<li><b>A copy lags</b> and shows an old list. Only a person's own reads need to be fresh, and they are routed to be.</li>
+<li><b>Moving a piece</b> copies its data while writes continue, so the copy must catch up on the writes made during the move before the map changes. The last step is a pause of a moment: the old node stops taking writes for that piece, the new one applies the last few, and the map's version goes up. The old node then refuses any write that carries the old version, so a write is either done before the pause or retried on the new node. Change rows not yet sent, and the piece's sequence, move with it. The pause blocks that piece's follows for a moment, and a client retry covers it.</li>
+<li><b>The map is wrong on one server.</b> A write to the old node is refused, and the server refreshes the map and retries.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the graph grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The applier, after a long stop</td><td>Log lag rising, the oldest unapplied change getting older</td><td>Add appliers, drain faster, and rebuild from the out-edges if the log has expired</td></tr>
+<tr><td>One famous account's count or list</td><td>One piece's load far above the rest, count refreshes climbing</td><td>More parts, more pieces, a local copy for it</td></tr>
+<tr><td>Cache misses after a restart</td><td>Reads reaching the shards well above plan</td><td>Warm the cache first, and keep the local copies</td></tr>
+<tr><td>A shard's leader</td><td>Failed follows on one shard, election time</td><td>Faster failover, and retries in the client</td></tr>
+<tr><td>Both sides drifting apart</td><td>Repair job finding more differences each pass</td><td>Find the cause, then recount</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Two copies of every edge.</b> Both questions are one lookup, and the price is twice the storage and a second side to keep in step.</li>
+<li><b>Durable on one shard, the other side later.</b> No blocking on a dead shard, and the price is a few seconds of lag on followers.</li>
+<li><b>Counts in parts, held briefly.</b> A viral account cannot stop the system, and its count is a few seconds old.</li>
+<li><b>Pages after a known id.</b> Every page costs the same, and nobody can jump to a page by number.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>The age of the oldest change the applier has not applied.</li>
+<li>Cache hit rate, and reads reaching the shards against the plan.</li>
+<li>Load on the busiest piece against the average.</li>
+<li>Differences the repair job finds on each pass.</li>
+<li>Time to elect a leader, and the lag of each copy.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Newest-first lists, which need a time in the key.</li>
+<li>Privacy and blocking rules applied while reading.</li>
+<li>Several regions, with a home region for each account's writes.</li>
+<li>Splitting a piece, for growth past the fixed number.</li>
+</ul>
+</section>

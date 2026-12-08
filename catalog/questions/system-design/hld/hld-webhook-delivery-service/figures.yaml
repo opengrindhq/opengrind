@@ -1,0 +1,601 @@
+# The figures of this question, in figure format 1.
+format: 1
+
+given:
+  accepted: '202'
+  ok: '200'
+  bad: '503'
+  idem: key-k7
+  events: [evt-a1, evt-b2]
+  deliveries: [dlv-x4, dlv-y9]
+  endpoints: [ep-m3, ep-n8]
+  customers: [cus-q2, cus-r6]
+  created: ['2026-11-05 09:20:11', '2026-11-05 09:20:12']
+  next_at: '2026-11-05 09:21:11'
+  attempt_ids: [att-1a, att-2b]
+  latencies: ['412 ms', '10 s']
+  body_ref: [obj-8f1, obj-3c7]
+  event_types: [order.paid, order.shipped]
+  secrets: [sec-v1, sec-v2]
+  plain_waits: [30, 30, 30]
+  spread_waits: [24, 31, 38]
+  sent_s: 100
+  now_ok: 111
+  now_late: 520
+  sig_a: '5be1…a9'
+  sig_b: 'c02f…71'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one event from the sender to storage}
+  - {id: match, role: answer, label: turning an event into jobs}
+  - {id: deliver, role: answer, label: delivering one job}
+  - {id: data, role: answer, label: what each try leaves behind}
+  - {id: retry, role: answer, label: trying again after a failure}
+  - {id: see, role: answer, label: seeing attempts and replaying}
+  network:
+    style: system
+    nodes:
+    - {id: sender, label: Sender, kind: client, note: posts events, layer: 0}
+    - {id: ingest, label: Ingest, kind: service, lane: write, note: takes events in, hover: Answers the sender only once the body and the id are both stored, layer: 1}
+    - {id: eventlog, label: Event log, kind: queue, note: event ids in order, hover: Durable and small because it holds ids and not bodies, layer: 2}
+    - {id: matcher, label: Matcher, kind: worker, lane: write, note: finds who wants it, layer: 3, reveal: match}
+    - {id: portal, label: Delivery API, kind: service, lane: write, note: 'shows tries, replays', layer: 3, reveal: see}
+    - {id: subs, label: Subscription store, kind: database, note: who wants which events, hover: Small enough for the matcher to hold in memory, layer: 4, reveal: match}
+    - {id: lanes, label: Lanes, kind: queue, note: jobs split by address, hover: 'Split by endpoint, and each lane read by one worker, so one place counts what is open to an endpoint', layer: 4, reveal: match}
+    - {id: workers, label: Delivery workers, kind: worker, lane: write, note: send the requests, hover: 'Sized by connections held open, not by events', layer: 5, reveal: deliver}
+    - {id: payloads, label: Payloads, kind: storage, note: every event body, hover: Kept apart so the log and the rows stay small, layer: 6}
+    - {id: endpoint, label: Customer endpoint, kind: external, note: 'the customer''s address', hover: 'We do not control it: it may be slow, down or hanging', layer: 6, reveal: deliver}
+    - id: retries
+      label: Waiting room
+      kind: database
+      note: failures waiting
+      hover: 'A wait costs a row here, not a worker, and survives a restart'
+      layer: 6
+      reveal: retry
+      compartments:
+      - title: each waiting try
+        lines:
+        - {text: 'due time → delivery', reveal: retry}
+        - {text: which try is next, reveal: retry}
+        - {text: claimed until, reveal: retry}
+    - id: attempts
+      label: Attempt log
+      kind: database
+      note: every try kept
+      hover: The largest store, because every try is a row
+      layer: 6
+      reveal: deliver
+      compartments:
+      - title: each try
+        lines:
+        - {text: 'delivery → its tries', reveal: data}
+        - {text: answer or timeout, reveal: data}
+        - {text: time it took, reveal: data}
+        - {text: when it ran, reveal: data}
+    - {id: scheduler, label: Retry scheduler, kind: worker, lane: write, note: puts due tries back, layer: 7, reveal: retry}
+    edges:
+    - {from: sender, to: ingest, label: sends an event}
+    - {from: ingest, to: payloads, label: keeps the body}
+    - {from: ingest, to: eventlog, label: adds the event id}
+    - {from: eventlog, to: matcher, label: passes events on}
+    - {from: matcher, to: subs, label: finds who wants it}
+    - {from: matcher, to: lanes, label: one job for each endpoint}
+    - {from: lanes, to: workers, label: hands out jobs}
+    - {from: workers, to: payloads, label: reads the body}
+    - {from: workers, to: endpoint, label: 'sends it, signed'}
+    - {from: workers, to: attempts, label: writes down the try}
+    - {from: workers, to: retries, label: parks a failure}
+    - {from: retries, to: scheduler, label: hands over due ones}
+    - {from: scheduler, to: lanes, label: puts jobs back, async: true}
+    - {from: portal, to: attempts, label: shows the tries}
+    - {from: portal, to: lanes, label: sends one again}
+
+- id: load
+  form: chart
+  title: Rates and open connections at the peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Events accepted per second, value: '{{peak_event_qps}}', tone: accent}
+      - {label: First tries per second, value: '{{peak_first_qps}}'}
+      - {label: All attempts per second, value: '{{peak_attempt_qps}}', tone: bad}
+      - {label: Open requests needed, value: '{{slots_needed}}'}
+
+- id: storage
+  form: chart
+  title: What the service has to store
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Event bodies, value: '{{payload_store}}'}
+      - {label: Attempt records, value: '{{log_store}}', tone: accent}
+      - {label: Waiting retries, value: '{{pending_bytes}}'}
+      - {label: Subscriptions, value: '{{sub_bytes}}'}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: Four tables, with example rows
+  reveal:
+  - {id: events, role: answer, label: the events}
+  - {id: subs, role: answer, label: who wants which events}
+  - {id: deliveries, role: answer, label: one row per event and endpoint}
+  - {id: attempts, role: answer, label: what each try did}
+  network:
+    style: tables
+    nodes:
+    - id: events
+      label: events
+      note: The body lives in the payload store. This row points to it.
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: Chosen by the sender or made at ingest}
+        - {text: body_ref, sub: text, note: Where the body is kept}
+        - {text: created_at, sub: timestamp, note: When it was accepted}
+      - title: example rows
+        columns: [event_id, body_ref, created_at]
+        lines:
+        - cells: ['{{given.events[0]}}', '{{given.body_ref[0]}}', '{{given.created[0]}}']
+        - cells: ['{{given.events[1]}}', '{{given.body_ref[1]}}', '{{given.created[1]}}']
+    - id: subscriptions
+      label: subscriptions
+      note: Read on every match, so kept in memory next to the matcher.
+      reveal: subs
+      compartments:
+      - title: columns
+        lines:
+        - {text: endpoint_id, sub: text, badge: pk, note: One registered address}
+        - {text: customer_id, sub: text, badge: index, note: Who owns it}
+        - {text: url, sub: text, note: Where requests go}
+        - {text: secret_ref, sub: text, note: Which secret signs requests}
+        - {text: event_types, sub: text, note: What it wants}
+        - {text: paused_until, sub: timestamp, note: Empty unless paused}
+      - title: example rows
+        columns: [endpoint_id, customer_id, url, secret_ref, event_types]
+        lines:
+        - cells: ['{{given.endpoints[0]}}', '{{given.customers[0]}}', …/orders, '{{given.secrets[0]}}', '{{given.event_types[0]}}']
+        - cells: ['{{given.endpoints[1]}}', '{{given.customers[1]}}', …/shipping, '{{given.secrets[1]}}', '{{given.event_types[1]}}']
+    - id: deliveries
+      label: deliveries
+      note: One row for each event and matching endpoint.
+      reveal: deliveries
+      compartments:
+      - title: columns
+        lines:
+        - {text: delivery_id, sub: text, badge: pk, note: Sent with every try}
+        - {text: event_id, sub: text, badge: fk, ref: events.event_id, note: The event}
+        - {text: endpoint_id, sub: text, badge: fk, ref: subscriptions.endpoint_id, note: The target}
+        - {text: state, sub: text, note: 'queued, delivered, waiting or failed'}
+        - {text: next_at, sub: timestamp, note: When the next try is due}
+      - title: example rows
+        columns: [delivery_id, event_id, endpoint_id, state, next_at]
+        lines:
+        - cells: ['{{given.deliveries[0]}}', '{{given.events[0]}}', '{{given.endpoints[0]}}', delivered, …]
+        - cells: ['{{given.deliveries[1]}}', '{{given.events[0]}}', '{{given.endpoints[1]}}', waiting, '{{given.next_at}}']
+    - id: attempts
+      label: attempts
+      note: One row per try. Customers read it.
+      reveal: attempts
+      compartments:
+      - title: columns
+        lines:
+        - {text: attempt_id, sub: text, badge: pk, note: One try}
+        - {text: delivery_id, sub: text, badge: fk, ref: deliveries.delivery_id, note: The delivery tried}
+        - {text: status, sub: text, note: The answer code or timeout}
+        - {text: latency, sub: text, note: How long it took}
+        - {text: at, sub: timestamp, note: When it was tried}
+      - title: example rows
+        columns: [attempt_id, delivery_id, status, latency, at]
+        lines:
+        - cells: ['{{given.attempt_ids[0]}}', '{{given.deliveries[0]}}', '{{given.ok}}', '{{given.latencies[0]}}', '{{given.created[0]}}']
+        - cells: ['{{given.attempt_ids[1]}}', '{{given.deliveries[1]}}', timeout, '{{given.latencies[1]}}', '{{given.created[1]}}']
+
+- id: accept
+  form: sequence
+  title: Accepting an event
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: sender, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: payloads, of: diagram}
+    - {id: eventlog, of: diagram}
+    - {id: matcher, of: diagram}
+    - {id: lanes, of: diagram}
+    messages:
+    - {from: sender, to: ingest, label: post, detail: 'The sending system posts the event with its own key, {{given.idem}}, so a repeated post is spotted.'}
+    - {from: ingest, label: 'key seen?', detail: A key already seen returns the first answer and stops here.}
+    - {from: ingest, to: payloads, label: body, detail: The body is written to the payload store and confirmed.}
+    - {from: ingest, to: eventlog, label: append, detail: The event id is appended to the event log and confirmed.}
+    - {from: ingest, to: sender, label: '{{given.accepted}}', reply: true, detail: Only now does the sender hear accepted. Nothing earlier could be lost.}
+    - {from: eventlog, to: matcher, label: next, detail: The matcher reads the next event id from the log.}
+    - {from: matcher, label: match, detail: 'It finds the endpoints that want this event type, mostly from memory.'}
+    - {from: matcher, to: lanes, label: jobs, detail: It writes one delivery job for each matching endpoint.}
+
+- id: ingest-crash
+  form: sequence
+  title: Ingest dies before the sender hears back
+  reveal:
+  - {id: died, role: setup, label: a post and a crash}
+  - {id: again, role: answer, label: what the sender does next}
+  sequence:
+    actors:
+    - {id: sender, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: payloads, of: diagram}
+    - {id: eventlog, of: diagram}
+    messages:
+    - {from: sender, to: ingest, label: 'post, {{given.idem}}'}
+    - {from: ingest, to: payloads, label: keep the body}
+    - {from: ingest, label: dies before answering, tone: bad}
+    - {from: sender, to: ingest, label: 'post again, {{given.idem}}', reveal: again}
+    - {from: ingest, label: 'same key, so {{given.events[0]}}', reveal: again}
+    - {from: ingest, to: payloads, label: 'same body, same place', reveal: again}
+    - {from: ingest, to: eventlog, label: 'add {{given.events[0]}}', reveal: again}
+    - {from: ingest, to: sender, label: '{{given.accepted}}', reply: true, reveal: again}
+
+- id: matcher-crash
+  form: sequence
+  title: The matcher dies halfway through an event
+  reveal:
+  - {id: died, role: setup, label: one job written and a crash}
+  - {id: again, role: answer, label: what the next matcher writes}
+  sequence:
+    actors:
+    - {id: eventlog, of: diagram}
+    - {id: matcher, of: diagram}
+    - {id: lanes, of: diagram}
+    messages:
+    - {from: eventlog, to: matcher, label: '{{given.events[0]}}'}
+    - {from: matcher, to: lanes, label: 'job {{given.deliveries[0]}}'}
+    - {from: matcher, label: dies before moving its place, tone: bad}
+    - {from: eventlog, to: matcher, label: '{{given.events[0]}} again', reveal: again}
+    - {from: matcher, to: lanes, label: 'job {{given.deliveries[0]}} again', reveal: again}
+    - {from: matcher, to: lanes, label: 'job {{given.deliveries[1]}}', reveal: again}
+    - {from: matcher, label: moves its place, reveal: again}
+
+- id: deliver
+  form: sequence
+  title: Delivering one event
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: lanes, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: payloads, of: diagram}
+    - {id: endpoint, of: diagram}
+    - {id: attempts, of: diagram}
+    - {id: retries, of: diagram}
+    frames:
+    - {id: on-failure, label: on a failure}
+    messages:
+    - {from: lanes, to: workers, label: next job, detail: A worker takes the next job whose endpoint has room.}
+    - {from: workers, to: payloads, label: read body, detail: It reads the event body by its reference.}
+    - {from: payloads, to: workers, label: body, reply: true, detail: The body comes back.}
+    - {from: workers, label: sign, detail: It signs the timestamp and body with the endpoint secret.}
+    - {from: workers, to: endpoint, label: signed POST, detail: It posts the body with the event id and delivery id in headers.}
+    - {from: endpoint, to: workers, label: '{{given.ok}}', reply: true, detail: A success code inside the timeout means delivered.}
+    - {from: workers, to: attempts, label: record, detail: It records the status and latency of the try.}
+    - {from: workers, to: retries, label: schedule retry, frame: on-failure, detail: 'Any other answer, such as {{given.bad}}, or a timeout, writes a retry with a due time.'}
+
+- id: retry
+  form: sequence
+  title: Trying a failed delivery again
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: retries, of: diagram}
+    - {id: lanes, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: endpoint, of: diagram}
+    - {id: attempts, of: diagram}
+    frames:
+    - {id: after-the-window, label: when the window has passed}
+    messages:
+    - {from: scheduler, to: retries, label: scan due, detail: The scheduler asks for retries whose due time has come.}
+    - {from: retries, to: scheduler, label: due rows, reply: true, detail: Each due row is claimed with a short lease so a second scheduler skips it.}
+    - {from: scheduler, to: lanes, label: job back, async: true, detail: The scheduler puts the job back in its endpoint queue.}
+    - {from: lanes, to: workers, label: next job, detail: A worker takes it like any other job.}
+    - {from: workers, to: endpoint, label: signed POST, detail: It sends the same event id with a fresh timestamp and signature.}
+    - {from: endpoint, to: workers, label: '{{given.ok}}', reply: true, detail: A success ends the delivery.}
+    - {from: workers, to: attempts, label: record, detail: The try is recorded either way.}
+    - {from: workers, to: retries, label: mark failed, frame: after-the-window, detail: 'Past the window, the delivery is marked failed instead of waiting again. The customer can replay it.'}
+
+- id: replay
+  form: sequence
+  title: Replaying a failed delivery
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: portal, of: diagram}
+    - {id: attempts, of: diagram}
+    - {id: lanes, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: endpoint, of: diagram}
+    messages:
+    - {from: portal, to: attempts, label: read attempts, detail: The customer opens a delivery and the portal reads its attempts.}
+    - {from: attempts, to: portal, label: attempts, reply: true, detail: 'Status, latency and next retry time come back.'}
+    - {from: portal, to: lanes, label: new job, detail: The customer picks replay and the portal puts a new job in the endpoint queue with the same event id.}
+    - {from: lanes, to: workers, label: next job, detail: A worker takes it like any other job.}
+    - {from: workers, to: endpoint, label: signed POST, detail: It posts with a fresh timestamp and signature.}
+    - {from: endpoint, to: workers, label: '{{given.ok}}', reply: true, detail: The answer is recorded as one more attempt.}
+
+- id: hog-bars
+  form: chart
+  title: Open requests wanted against what the fleet holds
+  reveal:
+  - {id: fleet, role: answer, label: the fleet and its usual load}
+  - {id: hog, role: answer, label: one customer that hangs}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Fleet can hold, value: '{{fleet_slots}}', tone: good}
+      - {label: Usual need at peak, value: '{{slots_needed}}'}
+      - {label: Hanging customer wants, value: '{{hog_slots}}', tone: bad, reveal: hog}
+      - {label: Usual plus hanging, value: '{{shared_demand}}', tone: bad, reveal: hog}
+      - {label: Hanging customer when limited, value: '{{capped_slots}}', tone: accent, reveal: hog}
+
+- id: hog-case
+  form: row
+  title: One customer whose endpoints all hang
+  reveal:
+  - {id: crowd, role: example, label: the customer and its endpoints}
+  - {id: shared, role: answer, label: everyone drawing on one pool}
+  - {id: limited, role: answer, label: each endpoint limited}
+  row:
+    strips:
+    - label: The customer
+      cells:
+      - {text: '{{hog_share_pct}}', sub: of all deliveries}
+      - {text: '{{hog_endpoints}}', sub: owned by one customer}
+      - {text: '{{timeout_s}}', sub: each request hangs}
+    - label: One shared pool
+      reveal: shared
+      cells:
+      - {text: '{{hog_slots}}', sub: wanted by the hog}
+      - {text: '{{shared_demand}}', sub: wanted in all}
+      - {text: '{{shared_over}}', sub: the fleet size, tone: bad}
+    - label: Each endpoint limited
+      reveal: limited
+      cells:
+      - {text: '{{capped_slots}}', sub: the most it can hold}
+      - {text: '{{isolated_util}}', sub: of the fleet in use, tone: good}
+      - {text: '{{hog_backlog_hour}}', sub: waiting after an hour, tone: muted}
+      then: 'It clears about {{hog_catchup_s}} after the endpoints recover'
+
+- id: lane-path
+  form: network
+  title: How a job reaches an endpoint
+  reveal:
+  - {id: path, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: job, label: A job for one endpoint, kind: state}
+    - {id: room, label: 'Room under its limit?', kind: decision}
+    - {id: send, label: Send the request}
+    - {id: waits, label: Job waits its turn, kind: end, tone: muted}
+    - {id: result, label: 'Answered with success?', kind: decision}
+    - {id: done, label: Record success, kind: end, tone: good}
+    - {id: streak, label: 'Failures in a row?', kind: decision}
+    - {id: pause, label: Pause it and probe later, kind: end, tone: bad}
+    - {id: again, label: Schedule a retry, kind: end}
+    edges:
+    - {from: job, to: room}
+    - {from: room, to: send, label: 'yes'}
+    - {from: room, to: waits, label: 'no'}
+    - {from: send, to: result}
+    - {from: result, to: done, label: 'yes'}
+    - {from: result, to: streak, label: 'no'}
+    - {from: streak, to: pause, label: too many}
+    - {from: streak, to: again, label: few}
+
+- id: resume
+  form: sequence
+  title: A paused endpoint answers again
+  reveal:
+  - {id: paused, role: setup, label: an endpoint paused with tries waiting}
+  - {id: back, role: answer, label: what happens when it answers}
+  sequence:
+    actors:
+    - {id: workers, of: diagram}
+    - {id: endpoint, of: diagram}
+    - {id: retries, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: lanes, of: diagram}
+    messages:
+    - {from: workers, label: '{{given.endpoints[0]}} paused'}
+    - {from: workers, to: retries, label: 'park {{given.deliveries[1]}}'}
+    - {from: workers, to: endpoint, label: one probe, reveal: back}
+    - {from: endpoint, to: workers, label: '{{given.ok}}', reply: true, reveal: back}
+    - {from: workers, label: 'resume {{given.endpoints[0]}}', reveal: back}
+    - {from: scheduler, to: retries, label: 'its rows due now', reveal: back}
+    - {from: retries, to: scheduler, label: '{{given.deliveries[1]}} and the rest', reply: true, reveal: back}
+    - {from: scheduler, to: lanes, label: jobs back, async: true, reveal: back}
+    - {from: lanes, to: workers, label: '{{endpoint_cap}} open at most', reveal: back}
+
+- id: lifecycle
+  form: network
+  title: The life of one delivery
+  reveal:
+  - {id: first, role: setup, label: a delivery that works}
+  - {id: failing, role: answer, label: a delivery that fails}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: queued, label: Queued, kind: state}
+    - {id: sending, label: Sending, kind: state}
+    - {id: delivered, label: Delivered, kind: end, tone: good}
+    - {id: waiting, label: Waiting, kind: state, tone: accent, reveal: failing}
+    - {id: failed, label: Failed, kind: end, tone: bad, reveal: failing}
+    edges:
+    - {from: queued, to: sending, label: taken}
+    - {from: sending, to: delivered, label: success}
+    - {from: sending, to: waiting, label: failure}
+    - {from: waiting, to: sending, label: due}
+    - {from: waiting, to: failed, label: window over}
+
+- id: backoff
+  form: row
+  title: Waits between tries
+  reveal:
+  - {id: grow, role: answer, label: how the wait grows}
+  - {id: herd, role: answer, label: many deliveries failing together}
+  - {id: spread, role: answer, label: 'the same waits, moved'}
+  row:
+    strips:
+    - label: One failing delivery
+      cells:
+      - {text: '{{backoff_base_s}}', sub: first wait}
+      - {text: '{{backoff_factor}}', sub: times longer each time}
+      - {text: '{{backoff_cap_s}}', sub: longest wait}
+      - {text: '{{max_retries}}', sub: in the whole window}
+    - label: A fixed wait for every one
+      reveal: herd
+      cells:
+      - {text: '{{given.plain_waits[0]}}', sub: seconds, tone: bad}
+      - {text: '{{given.plain_waits[1]}}', sub: seconds, tone: bad}
+      - {text: '{{given.plain_waits[2]}}', sub: seconds, tone: bad}
+      then: They all come back at the same moment
+    - label: Each wait moved by a random amount
+      reveal: spread
+      cells:
+      - {text: '{{given.spread_waits[0]}}', sub: seconds, tone: good}
+      - {text: '{{given.spread_waits[1]}}', sub: seconds, tone: good}
+      - {text: '{{given.spread_waits[2]}}', sub: seconds, tone: good}
+
+- id: crash
+  form: sequence
+  title: A crash between the request and its record
+  reveal:
+  - {id: sent, role: setup, label: a request that succeeded}
+  - {id: again, role: answer, label: what happens next}
+  sequence:
+    actors:
+    - {id: lanes, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: endpoint, of: diagram}
+    - {id: attempts, of: diagram}
+    messages:
+    - {from: lanes, to: workers, label: job}
+    - {from: workers, to: endpoint, label: signed POST}
+    - {from: endpoint, to: workers, label: '{{given.ok}}', reply: true}
+    - {from: workers, label: crashes before recording, tone: bad}
+    - {from: lanes, to: workers, label: job returns, reveal: again}
+    - {from: workers, to: endpoint, label: 'POST again, same event id', reveal: again}
+    - {from: endpoint, to: workers, label: '{{given.ok}}', reply: true, reveal: again}
+    - {from: workers, to: attempts, label: record, reveal: again}
+
+- id: scheduler-dies
+  form: sequence
+  title: The scheduler dies after putting a job back
+  reveal:
+  - {id: died, role: setup, label: a claimed row and a crash}
+  - {id: after, role: answer, label: when its claim runs out}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: retries, of: diagram}
+    - {id: lanes, of: diagram}
+    - {id: next, label: Next one, kind: worker}
+    - {id: workers, of: diagram}
+    - {id: endpoint, of: diagram}
+    messages:
+    - {from: scheduler, to: retries, label: claim due}
+    - {from: retries, to: scheduler, label: '{{given.deliveries[1]}}', reply: true}
+    - {from: scheduler, to: lanes, label: 'job {{given.deliveries[1]}}', async: true}
+    - {from: scheduler, label: 'dies, unmarked', tone: bad}
+    - {from: lanes, to: workers, label: next job}
+    - {from: workers, to: endpoint, label: '{{given.events[0]}}'}
+    - {from: next, to: retries, label: claim, reveal: after}
+    - {from: retries, to: next, label: due again, reply: true, reveal: after}
+    - {from: next, to: lanes, label: 'job {{given.deliveries[1]}}', async: true, reveal: after}
+    - {from: lanes, to: workers, label: next job, reveal: after}
+    - {from: workers, to: endpoint, label: '{{given.events[0]}} again', tone: bad, reveal: after}
+
+- id: repeat
+  form: row
+  title: An event that arrives twice
+  reveal:
+  - {id: arrived, role: example, label: what the receiver gets}
+  - {id: kept, role: answer, label: what the receiver acts on}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: '{{given.events[0]}}', sub: first try}
+      - {text: '{{given.events[0]}}', sub: a repeat, tone: bad}
+      - {text: '{{given.events[1]}}', sub: first try}
+    - label: What is acted on
+      reveal: kept
+      cells:
+      - {text: '{{given.events[0]}}', tone: good}
+      - {text: '{{given.events[1]}}', tone: good}
+
+- id: signing
+  form: row
+  title: A signed request and three arrivals
+  reveal:
+  - {id: request, role: example, label: the request as sent}
+  - {id: check, role: answer, label: what the receiver decides}
+  data:
+    derive:
+    - {name: age_ok, formula: now_ok - sent_s}
+    - {name: age_late, formula: now_late - sent_s}
+  row:
+    strips:
+    - label: As sent
+      cells:
+      - {text: '{{given.events[0]}}', sub: event id}
+      - {text: '{{given.sent_s}}', sub: seconds on the sender clock, reveal: check}
+      - {text: '{{given.sig_a}}', sub: signature}
+    - label: The same request, soon after
+      reveal: check
+      cells:
+      - {text: '{{given.now_ok}}', sub: seconds on the receiver clock}
+      - {text: '{{given.age_ok}}', sub: seconds old}
+      - {text: '{{sign_tolerance_s}}', sub: is the most accepted}
+      - {text: accepted, tone: good}
+    - label: The same request, captured and sent later
+      reveal: check
+      cells:
+      - {text: '{{given.now_late}}', sub: seconds on the receiver clock}
+      - {text: '{{given.age_late}}', sub: seconds old}
+      - {text: rejected, sub: too old, tone: bad}
+    - label: The body changed on the way
+      reveal: check
+      cells:
+      - {text: '{{given.sig_b}}', sub: what the receiver works out}
+      - {text: rejected, sub: does not match the one sent, tone: bad}

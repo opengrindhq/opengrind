@@ -1,0 +1,378 @@
+schema: 1
+scale:
+  - >-
+    About {{teams}} use the platform. Each tests about {{changes_per_team}} on an average day and ships {{releases_per_team}} a month, so the platform sees {{changes_per_day}} and {{releases_per_day}}.
+  - >-
+    A team's full set is {{full_cases}}, and the fast subset run on every change is {{subset_cases}}. Each team gates on {{key_slices}}, each holding at least {{slice_floor}} in the full set and {{subset_slice_cases}} in the subset.
+  - >-
+    One case reads {{gen_in_tokens}} and writes {{gen_out_tokens}} on the model being tested, which costs {{gen_cost}}. Judging the answer reads {{judge_in_tokens}} and writes {{judge_out_tokens}} on a cheaper model, {{judge_cost}}. Comparing two answers both ways round costs {{pair_cost}}. A case generated and judged is {{case_cost}}.
+  - >-
+    Running the full set on every change, one run would cost {{naive_run_cost}}, and all of them {{naive_day}}.
+  - >-
+    An average change touches about {{changed_share}} of the subset, so it generates {{change_new_cases}} afresh and costs {{change_cost}}, which comes to {{change_day}}. A release run over the full set with pairs costs {{release_cost}}, or {{release_day}} across teams.
+  - >-
+    A nightly rerun of each team's subset on its baseline costs {{noise_day}}, and people's labels {{label_day}}. The whole platform spends {{platform_day}}, {{saving}} less than the full set on every change; {{team_month}} is one team's share.
+  - >-
+    When about {{flip_share}} of verdicts differ between candidate and baseline, the margin on the whole set's pass rate is {{overall_margin}}, on a slice at its floor {{slice_margin}}, and on a slice of the subset, where about {{subset_flip_share}} flip because half its cases are the most changeable, {{subset_margin}}. One slice at its floor falling by {{slice_drop}} moves the whole set by only {{avg_drop}}.
+  - >-
+    The training data we hold is {{train_tokens}}. A filter over every run of tokens in it takes {{filter_bytes}}, and a vector index of its chunks {{vector_index_bytes}}. Checking a full set is {{suite_lookups}}.
+  - >-
+    With {{run_concurrency}} in flight per run at {{decode_speed}}, a change's new answers are generated and judged in about {{change_seconds}}, and a release run in about {{release_hours}}. Spread over the day, change runs keep about {{busy_calls}} in flight.
+clarifications:
+  - question: >-
+      Who uses it, and how often?
+    answer: >-
+      About {{teams}}, each building a product on models. Each tests about {{changes_per_team}} on an average day, whenever a prompt, a setting or a model version changes, and ships {{releases_per_team}} a month.
+  - question: >-
+      How big are the test sets, and what is in them?
+    answer: >-
+      A team's full set is about {{full_cases}}, drawn from its product. Some cases have a checkable answer, many are open-ended.
+    figures: [rubric-case:case]
+  - question: >-
+      Are there groups of users a release must never hurt?
+    answer: >-
+      Yes. Each team names about {{key_slices}}: the languages it serves, groups of users such as new accounts, and hard cases. A release that hurts any of them must be stopped.
+  - question: >-
+      Which models, and who pays for the calls?
+    answer: >-
+      Mostly hosted model APIs at versions that stay fixed, at about {{model_in_price}} for input and {{model_out_price}} for output, and a few the teams serve themselves. The platform pays from one budget.
+  - question: >-
+      How fast must a result come back?
+    answer: >-
+      On a change, within about ten minutes, so it fits a code review. Before a release, within an hour or two.
+  - question: >-
+      What happens when quality drops?
+    answer: >-
+      The release is stopped. A named owner may override a block, with a written reason that stays on record.
+  - question: >-
+      What do we know about what the models were trained on?
+    answer: >-
+      Our own tuning data, product logs included, is ours: about {{train_tokens}}. For a hosted model we know only the date its training data ends.
+    figures: [leak-paths:case]
+  - question: >-
+      Who may see the test cases?
+    answer: >-
+      Only the team that owns them. Sets never leave the platform.
+  - question: >-
+      Does a change usually touch every case?
+    answer: >-
+      It depends on the change. A team has several prompts, each used by part of its cases.
+    figures: [cache-key:change]
+  - question: >-
+      Is there a cost target?
+    answer: >-
+      The bill must stay small next to the features it protects, on every change. Work out what it is.
+  - question: >-
+      What is left out?
+    answer: >-
+      Adversarial safety testing and the red-team workflow, comparing prompts side by side while writing them, agent benchmarks in code repositories, the company-wide store of run metadata, and experiments on live traffic.
+approaches:
+  - id: full-set-average
+    name: The whole set on every change, judged by a score, gated on the average
+    idea: >-
+      Every change runs every case through the model, a judge model gives each answer a score out of ten, and the change passes if the average holds.
+    keyInsight: >-
+      It is easy to build, and the numbers sink it: {{naive_day}} across teams, scores that drift with nothing to check them against, and a group that collapses inside an average that barely moves.
+    commonMistakes:
+      - Gating on one average
+      - Trusting a judge's bare score
+  - id: rubric-and-slices
+    name: A rubric judge and required groups, still the whole set every time
+    idea: >-
+      Open-ended answers are judged criterion by criterion against a rubric, code checks what can be checked, and each team's named groups get a pass rate of their own.
+    keyInsight: >-
+      Scores now mean something and a failing group shows, but the bill is unchanged, the groups have no size behind their margins, and nothing says the cases are new to the model.
+    commonMistakes:
+      - Groups too small to tell a fall from noise
+      - Test cases taken from public pages
+  - id: clean-measured-sliced-reused
+    name: Clean private sets, a measured judge, a gate per required group, and reuse of unchanged answers
+    idea: >-
+      Cases are dated, private, checked against training data both ways and marked. Code scores what it can; a pinned rubric judge scores the rest, checked against people per task, with pairs both ways round at release. Each required group holds enough cases for a margin of a few points and is gated on its own, with a second look on fresh draws before blocking. A subset drawn group by group runs on every change, answers whose exact inputs are unchanged are reused, and the full set runs before each release.
+    keyInsight: >-
+      Each piece answers one of the four problems with a number: the leak checks make a score measure skill, the people's labels say whether to believe the judge, the floors make each group's margin about three points, and reuse brings the bill to {{platform_day}}.
+    strong: true
+    commonMistakes:
+      - Comparing scores across judge or set versions
+      - Reusing answers by similar meaning
+wrongApproaches:
+  - id: public-cases
+    idea: >-
+      Build the test set from public examples and the product's logs, since they are realistic and free.
+    whyWrong: >-
+      A large model has likely read anything public, and logs later become tuning data, so a high score can measure memory, not skill.
+    counterexample: >-
+      Half a team's refund cases were copied from a public help page, and the new model scores far better on them than on cases written last week.
+    probe: >-
+      The new model is much better on your older cases than on the ones written last week. What does that tell you?
+    figures: [leak-paths:case]
+  - id: bare-score
+    idea: >-
+      Ask a judge model to rate each answer from one to ten, and gate on the mean.
+    whyWrong: >-
+      A bare score drifts, can't say why, leans toward longer answers and whichever it reads first, and nobody has checked it against people.
+    counterexample: >-
+      The same answer gets a seven one week and an eight the next, and a wordier answer outscores a correct short one.
+    probe: >-
+      The same answer scored seven last week and eight today. Which run got better?
+    figures: [rubric-case:case]
+  - id: average-gate
+    idea: >-
+      Block a release when the whole set's pass rate falls past its margin.
+    whyWrong: >-
+      One group's collapse is diluted by every other case, so the average moves less than its own noise.
+    counterexample: >-
+      Spanish answers for new users fall nine points; the whole set moves by about four tenths of a point.
+    probe: >-
+      Spanish answers for new users fall nine points. How far does the whole set's pass rate move, and does your gate notice?
+    figures: [hidden-drop:fall]
+  - id: every-tag
+    idea: >-
+      Compute a pass rate for every tag and combination, and block on any fall.
+    whyWrong: >-
+      Hundreds of small groups each have a wide margin, so some group falls past it by chance on almost every release, and the gate is soon overridden by habit.
+    counterexample: >-
+      A group of sixty cases falls six points on a change that touched nothing it uses.
+    probe: >-
+      This group has sixty cases and fell six points. Is that a regression?
+  - id: full-set-always
+    idea: >-
+      Run every case through the model on every change, so each change gets the strongest signal.
+    whyWrong: >-
+      Most of the money buys answers that didn't change, and the bill is {{naive_day}}.
+    counterexample: >-
+      A change edits only the refund prompt, and every case using the other prompts is generated again.
+    probe: >-
+      This change edited one prompt. What does it cost to test, and what did most of that buy?
+    figures: [case-cost, cache-key:change]
+  - id: one-series
+    idea: >-
+      Plot each team's score as one line over months, whatever judged it.
+    whyWrong: >-
+      A new judge version, an edited rubric or a new set version changes the ruler, so a step in the line can be the ruler moving, not quality.
+    counterexample: >-
+      The judge model's version is retired and the replacement passes more answers; every team's line steps up the same week.
+    probe: >-
+      Every team's score rose three points the same week. What changed?
+    figures: [schema]
+hints:
+  - level: 1
+    text: >-
+      What does testing one case cost, in calls and tokens, and which part costs most?
+    when: >-
+      They never count tokens or dollars.
+  - level: 2
+    text: >-
+      The model scores beautifully on your cases. How do you know it hasn't seen them?
+    when: >-
+      Their test set comes from anywhere, with no check.
+  - level: 3
+    text: >-
+      Two correct answers are worded differently. What scores them the same, and how do you know it is right?
+    when: >-
+      They compare answers word for word, or trust a judge without checking it.
+  - level: 4
+    text: >-
+      One language breaks and the rest are fine. What does the average show?
+    when: >-
+      They gate on one number.
+  - level: 5
+    text: >-
+      How many cases does a group need before a fall of three points means something?
+    when: >-
+      They gate on groups with no thought for their size.
+  - level: 6
+    text: >-
+      This change edited one prompt. Which answers could it have changed?
+    when: >-
+      They run the whole set through the model on every change.
+deepDives:
+  - question: >-
+      A score is only worth something if the model meets the cases for the first time. How do you keep test sets clean of what it has already read?
+    goodAnswer: >-
+      Names the ways in: a case copied from a public page, a log later used for tuning, a set's file copied where a training job reads, and a team tuning by hand against the same cases {{changes_per_team}} a day. Rejects public sets as a gate and private sets taken on trust. Dates each case by when its content was written and reports the pass rate on cases written after each model's date beside the rest. For the data we hold, keeps a filter over every run of thirteen tokens, {{filter_bytes}}, strips template text, and drops a case when more than a fifth of its runs hit, far above the three false hits a clean case of {{case_tokens}} expects; holds a case for a person when its nearest chunk in the vector index, {{vector_index_bytes}}, is very close. Filters every tuning job against every team's sets before it trains, by the same rule turned round: template text stripped, an example dropped only when more than a fifth of its runs of thirteen tokens are in a test case, and the job stopped for a person when more than one example in a hundred is dropped; this stops rather than finds a leak. Writes a canary of its own into every stored file of each set version and decoy cases, scanned before training and probed monthly. Keeps a fifth of each set held out, scored only at release and only as a rate. Says paraphrases, wrong dates, stripped markers and ageing sets are what still go wrong. Under the push, says the check against our training text sees only our own data, so it can't clear a hosted model; splits the jump by cases written before and after the model's date, and a jump confined to the older ones points to the provider's data; checks those cases' sources and runs the continuation probe on them against recent ones; gates that slice on its newer cases if they still meet the floor of {{slice_floor}}, or holds the release until fresh cases fill it; and freezes a new set version without the suspect cases, running the baseline on it once.
+    push: >-
+      After the provider's update, a team's refund slice jumps eight points, and the check against training text finds nothing. What do you check, and what do you do before this release?
+    figures: [leak-paths, overlap]
+  - question: >-
+      Most answers are open-ended and right in many wordings. How do you score them so a score means the same thing next month, and how do you know it's right?
+    goodAnswer: >-
+      Rejects word overlap with a reference for open answers and a judge's bare score. Routes each case: code scores what can be checked, a date, a number, a field, tests that run; the rest goes to a judge at a pinned model version, instructions and rubric version, returning pass or fail per criterion with a reason at a temperature of zero, the case passing when every required criterion passes, verdicts stored and reused so the judge's own variance isn't scored twice. Uses a judge other than the tested model where possible. Keeps the answer and the case input in marked blocks to be graded, not obeyed, with a fixed verdict shape and no tools, so a fooled judge reaches only its own verdicts, and plants wrong answers carrying such text in the labelled sample, which the judge must fail. Compares runs only under the same versions and rescores the kept baseline when one changes, {{rejudge_cost}}. At release compares the candidate with the last release in both orders, a win only when both orders agree, reported per slice and holding a release for an owner when losses clearly beat wins. Measures the judge per task against people's labels, {{label_sample}} for each team a month at {{label_day}}, about two hundred a task, two people per answer and a third on disagreement, with a bar near people's own agreement. Measures failure recall too, how many of the answers people failed the judge also failed, drawing about seventy judge-failed and a hundred and thirty judge-passed answers a task and weighting back, enough to pin a miss rate of about three in a hundred to three points; a task gates only when agreement clears the bar and the low end of its recall is seven in ten. A task under the bar is scored by people. Under the push, asks what changed in the answers, their length and which criteria rose; says the agreement was measured on answers like the baseline's, and a judge leans toward longer answers, so it may not carry over to a new kind of answer; compares length-matched pairs; labels a fresh sample of about two hundred of the candidate's summaries and checks agreement and failure recall on them before the summaries task may gate; and turns any length limit the product has into a criterion that code checks.
+    push: >-
+      Your judge agrees with people eighty-eight times in a hundred on summaries, and a candidate prompt's summaries pass four points more often. Do you ship?
+    figures: [rubric-case]
+  - question: >-
+      Scores look fine on average. How do you make sure a release that hurts one group of users is stopped, without a gate that blocks on noise?
+    goodAnswer: >-
+      Shows that one slice of {{slice_floor}} falling {{slice_drop}} in a set of {{full_cases}} moves the whole set by {{avg_drop}}, inside its margin of {{overall_margin}}, while on the slice it is about three margins of {{slice_margin}}. Derives the margin from paired verdicts: about two standard errors of the square root of the share that flipped over the cases, so half the margin takes four times the cases. Rejects the average and every tag. Has each team declare required slices in a reviewed file, each with a floor of {{slice_floor}}; holds a release on a slice below its floor; compares with the last release on the same set version under the same judge; on a fall past the margin reruns the slice on fresh draws on both the candidate and the baseline and blocks only when both looks fall past it; says the rerun redraws only generation noise, {{noise_flip}} of the {{flip_share}} that flip, so the looks are not independent and a harmless release is still blocked about one time in twenty-three, four times fewer than with one look; says the floor counts the held-out part; gates the whole set too, allows an absolute floor for a weak slice, and on change runs, whose slices flip more because half their cases are the most changeable, blocks only past twice the subset margin of {{subset_margin}}, so a fall of {{slice_drop}} there usually only warns. Says undeclared intersections, wider margins under a new model, wrong tags and routine overrides still go wrong. Under the push, says a real fall near one margin crosses both looks only about one time in three, so the rule passed it as designed; a slice that crossed once is flagged for its owner; pooling both looks barely helps, since most of the spread is in which cases the slice holds, which a rerun can't redraw; the fix for a group that matters this much is a finer margin, four times the cases for half the margin, or an absolute floor, or blocking that slice on one look and accepting its false blocks; and the complaints become new cases in that slice.
+    push: >-
+      A slice fell past its margin on the first run, the repeat reading came out just inside, and the release shipped. Two weeks later that group's complaints have doubled. What did your rule do, and what would you change for this slice?
+    figures: [hidden-drop, gate-flow]
+  - question: >-
+      Every case is a paid call, and the platform tests {{changes_per_day}}. How do you make testing cheap enough to run on every one?
+    goodAnswer: >-
+      Prices one case at {{case_cost}} and the full set on every change at {{naive_day}}. Rejects a random sample, which leaves small slices with no cases and pays again for unchanged answers. Runs a fixed subset of {{subset_cases}} drawn slice by slice, {{subset_slice_cases}} each, half the cases that flipped most and half random, redrawn monthly and never from the held-out part. Keys each answer on the exact model version, the prompt as rendered, the settings and a sample number, never by similar meaning, and each verdict on the answer, judge and rubric versions, so an average change generates {{change_new_cases}} for {{change_cost}} in about {{change_seconds}}. Stores an answer only if its key is absent, with a pending row and a short lease so two runs missing one key pay once, and keeps only answers that ended normally, never errors, refusals or cut-off answers; a run with too many cases unanswered after retries returns rerun. Runs the full set with pairs before release, {{release_cost}}. Reruns each subset nightly on its baseline, {{noise_day}}, to mark unsteady cases and catch a model changed under its name; then raises a provider epoch in the key rather than dropping kept answers, rebuilds baselines overnight a few teams at a time, and returns rerun until they exist. Refuses cases whose prompts read anything outside the case. Totals {{platform_day}}, {{saving}} less. Under the push, says the busy hour runs two or three times the average of {{busy_calls}} against rate limits bought for that hour; change runs go ahead of release runs, which move overnight; each team gets a fair share of the calls in flight, so a run that switched model and misses every key can't starve the rest; refused calls are retried with backoff, and since answers are stored by their key as they arrive, a retried call writes the same entry and a restarted run resumes from what it already has; the build shows the run pending, and nothing is cut short to save time.
+    push: >-
+      Thursday afternoon, every team merges before a freeze. Change runs pile up and the provider starts refusing calls. What does a team waiting on its change see, and what does the platform do?
+    figures: [cache-key]
+followUps:
+  - question: >-
+      Two branches push identical prompts in the same minute. What do you pay?
+    goodAnswer: >-
+      One draw per key. The first miss writes a pending row with a short lease, the second run waits on it, the store takes an answer only if the key is absent, and both runs read back the one stored answer. A crashed run's lease lapses and the next run takes the key over.
+  - question: >-
+      Every slice falls two points, each inside its margin. Does anything block?
+    goodAnswer: >-
+      Yes: the whole set is gated on its own margin of {{overall_margin}}, and a two-point fall across every slice is a two-point fall of the whole set, far past it. Slices catch a fall in one group; the whole-set gate catches a small fall everywhere.
+  - question: >-
+      A team tests {{changes_per_team}} a day against the same subset, for months. What still means anything?
+    goodAnswer: >-
+      The held-out fifth, scored only at release and only as a rate, which day-to-day tuning can't reach; a release that passes the visible cases by much more than the held-out part has been tuned to them. The subset is redrawn monthly and the full set runs before every release.
+  - question: >-
+      Spanish is fine and new users are fine, but Spanish new users fall. Does the gate see it?
+    goodAnswer: >-
+      Not as a gate, since only declared slices gate. The results page shows every tag and pair of tags with enough cases as information, and a fall there prompts a new required slice.
+  - question: >-
+      What breaks first as use grows?
+    goodAnswer: >-
+      Sets ageing past new models' dates, the judge drifting from people, noise rising after a silent model change, slices too small to gate, cost creeping from something that changes the key every time, and overrides becoming routine. For each, a signal and an action.
+  - question: >-
+      What would you build next?
+    goodAnswer: >-
+      A subset chosen by how much each case tells, stopping a change run early once its verdict is certain, slices suggested from groups that fall together, and new cases drafted from fresh logs for people to review.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how many teams and changes, how big the sets are, which groups must never be hurt, which models and who pays, how fast a verdict must come, and what is known of training data. Says the verdict is arithmetic, checkable answers are scored by code and leaks are looked up, not asked of a model, and names what is left out.
+    weak: >-
+      Starts drawing a runner and a dashboard without asking about groups, cost or training data.
+  - dimension: estimation
+    strong: >-
+      Prices one case in tokens and dollars, multiplies out the full set on every change, works the margin on a pass rate from the cases behind it, and sizes the training index. Sketches a run API with an id that makes a retried hook one run, and a verdict per slice.
+    weak: >-
+      Counts runs but never tokens or dollars, or treats a pass rate as exact whatever the number of cases.
+  - dimension: architecture
+    strong: >-
+      An API, a runner, versioned test sets, a leak check against a training index, scorers with code and a judge, labelling by people, an answer store keyed by exact inputs, a results store and a gate. Walks a change, a scoring and a new set version through every part.
+    weak: >-
+      One box that calls the model and stores scores, with no gate, no reuse and no path for new cases.
+  - dimension: deepDive
+    strong: >-
+      Keeps sets clean by date, overlap both ways and markers; scores with code and a pinned rubric judge measured against people per task, with pairs both ways round; gates each required slice above a floor with a second look; and reuses unchanged answers on a subset drawn slice by slice.
+    weak: >-
+      Names contamination, a judge, slices or caching without a mechanism or a number, and stays at the surface when pushed on a lenient judge or a slice's size.
+  - dimension: tradeoffs
+    strong: >-
+      Says what each choice gives up, such as an index to keep, labels at about three in ten dollars of the bill, small falls that pass, and change runs that see only large falls. Names what quietly gets worse, the judge drifting, sets ageing, noise rising, and what they would watch, with cadence.
+    weak: >-
+      Presents choices as simply right, or watches only run times and errors.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - overlap check
+  - second look
+  - pinned
+  - held out
+  - canary
+  - n-gram
+  - swapped
+  - stratified
+  - sample number
+safeWords:
+  - for: overlap check
+    say: a lookup of each case against training text
+  - for: second look
+    say: a repeat check on fresh answers
+  - for: pinned
+    say: fixed from run to run
+  - for: held out
+    say: a part the team never sees
+  - for: canary
+    say: a marker of each set's own
+  - for: n-gram
+    say: shared runs of words
+  - for: swapped
+    say: how the judge's pull toward one answer is handled
+  - for: stratified
+    say: a subset drawn group by group
+  - for: sample number
+    say: what makes a fresh draw
+interviewerNotes: >-
+  Most candidates draw a runner that calls the model and a dashboard of averages. The round is about four problems, each with a number: whether the cases are new to the model, whether a score for an open answer can be believed, whether one group's failure can hide in an average, and what it all costs per change. Ask early what one case costs and what {{changes_per_day}} add up to; a strong candidate finds that generating answers, not judging them, is the cost, and that most answers didn't change. Push on the judge: a candidate who trusts it without people's labels per task, or never mentions order or length, is at the surface. On slices, ask how many cases a group needs before a fall of three points means something; many name slices and never size them. On clean sets, see whether they separate the data we hold, which can be checked directly, from a hosted model's, which can only be probed. Adversarial testing, prompt comparison while writing, agent benchmarks and run metadata are other questions, so steer back if they wander there. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Testing a model is testing with a noisy, expensive, possibly cheating instrument, and the design makes each of those measurable. Cases are dated, checked against what the model could have read, and marked so a leak shows. Answers that can be checked are checked by code; the rest are judged criterion by criterion by a pinned judge that people check, task by task. Every pass rate comes with a margin set by how many cases sit behind it, so each group that matters gets enough cases to be gated on its own. And since a change touches only some answers, only those are paid for, while the full set waits for the release.
+  prerequisites:
+    - What a token is, and that model calls are priced per token, output dearer than input
+    - That a model may reproduce text it was trained on
+    - What a standard error is, and that it shrinks with the square root of the sample
+    - What a regression test in a build pipeline does
+  analogies:
+    - An exam whose questions leaked. A class that scores well on last year's paper may have memorised the answers, so the paper is new each year, kept locked, and checked against what was handed round.
+    - A panel of tasting judges. Each one is trained on a scoring sheet, checked now and then against a head judge, and never asked to rate their own cooking.
+  lesson:
+    - ask: >-
+        A team's build sends a changed prompt to be tested. What does each part do with it, and what comes back?
+      goal: >-
+        Follows the run from the build through the API to the runner, which reads the cases of one frozen set version, asks the model for answers, and says the build gets a run id at once and waits for pass, block or rerun, so a slow model never holds a connection open.
+      figures: [diagram:start]
+    - ask: >-
+        What do the two stores keep, for each case and for each run?
+      goal: >-
+        Says each case holds what the model is given, a right answer or a rubric, the groups it belongs to and the frozen set version, and each run names the model and prompts tested and the set version it ran on, since only runs on the same version can be compared.
+      figures: [diagram:data]
+    - ask: >-
+        What does testing one case cost, and which part costs most? What if every change ran the whole set?
+      goal: >-
+        Prices a case at {{case_cost}}, says generating costs several times judging, and multiplies the full set on every change out to {{naive_day}}.
+      figures: [diagram:start, case-cost:parts]
+    - ask: >-
+        The model scores beautifully on your cases. How would it have seen them, and how would you know?
+      goal: >-
+        Names at least three ways a case reaches training data, and gives a check for each: dates against the model's date, a lookup both ways by runs of words and by meaning, a marker in every stored file, and a part kept back from the team. Says the same lookup runs on our own tuning data before training, so a leak there is stopped rather than found, and a job that matches too much stops for a person.
+      figures: [diagram:clean, leak-paths, overlap, tuning-filter, schema:clean]
+    - ask: >-
+        Two correct answers are worded differently, and a third is fluent but invents a policy. How do you score all three, and how do you know the scores are right?
+      goal: >-
+        Scores checkable answers by code and the rest criterion by criterion with a judge whose version and rubric stay the same from run to run, compares pairs in both orders at release, and checks the judge against people per task, including how many failures it catches, because people's labels are the only thing that says the judge is right.
+      figures: [diagram:scoring, rubric-case, case-cost:pairs, schema:scoring]
+    - ask: >-
+        Spanish answers for new users fall nine points. What does the whole set's pass rate show?
+      goal: >-
+        Works out that the whole set moves by {{avg_drop}}, inside its margin of {{overall_margin}}, while the slice's fall is about three of its margins of {{slice_margin}}.
+      figures: [diagram:gating, hidden-drop]
+    - ask: >-
+        How many cases does a group need, and what rule decides on it without blocking on noise?
+      goal: >-
+        Gives each required slice a floor of {{slice_floor}}, gates each on its margin against the last release, and makes a repeat check on fresh answers on both sides before blocking, since a baseline that happened to draw well would otherwise show the same false fall twice.
+      figures: [diagram:gating, gate-flow, schema:gating]
+    - ask: >-
+        A change edits one prompt. Which answers could it have changed, and what should the run pay for?
+      goal: >-
+        Runs a subset drawn group by group on every change, reuses answers keyed by everything that reaches the model, so only cases whose prompt changed are paid for, gets an average change to {{change_cost}}, and keeps the full set for release. Says two runs missing the same answer at once score one draw, because the store takes an answer only if its key is absent.
+      figures: [diagram:cost, cache-key]
+    - ask: >-
+        Walk a change from the build's call to its verdict, then a new set of cases joining.
+      goal: >-
+        Walks the three flows hop by hop, including the run id returned at once, the lookup before any model call, the comparison under the same versions, and the draft that no run may use until checked.
+      figures: [diagram:start, test-change, score-gate, add-cases]
+    - ask: >-
+        The judge model's version is retired, and a team's history chart steps up three points the same week. What do you tell them?
+      goal: >-
+        Checks the new judge against people's labels before it gates, says runs compare only under the same set, judge and rubric versions, rescores the kept baseline at {{rejudge_cost}} without generating anything again, and shows a break in the history rather than one line.
+      figures: [diagram:scoring, rejudge]
+    - ask: >-
+        What gets quietly worse while every check is green, and what would you watch?
+      goal: >-
+        Names sets ageing, the judge drifting from people, noise rising after a silent model change and overrides becoming routine, each with a signal and a cadence.
+      figures: [diagram:gating]
+  practiceVariants:
+    - change: Teams also test agents that take several steps with tools.
+      teaches: How a case freezes the tools' results so a kept answer stays valid, and why a whole trajectory is scored, not only the final answer.
+    - change: A team's product answers in thirty languages, most with few users.
+      teaches: How floors and margins force a choice between writing many cases, pooling small languages into one slice, and watching rather than gating some of them.
+    - change: The platform must also compare two candidates on live traffic before release.
+      teaches: Where an offline gate ends and an online experiment begins, and which signals people give without being asked.

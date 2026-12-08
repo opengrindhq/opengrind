@@ -1,0 +1,75 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: signups_per_day, label: New accounts created on a usual day, value: 5000000, unit: accounts/day}
+    - {id: active_accounts, label: Accounts that are live on the platform, value: 1500000000, unit: accounts}
+    - {id: peak_factor, label: Peak sign-up traffic over the average, value: 3}
+    - {id: fake_signup_pct, label: New accounts eventually confirmed fake or automated, value: 8, unit: '%'}
+    - {id: signup_budget, label: Time the sign-up screen waits for a decision, value: 300, unit: ms}
+    - {id: feature_ms, label: p99 time to read features at sign-up, value: 60, unit: ms}
+    - {id: light_model_ms, label: p99 time for the light model, value: 10, unit: ms}
+    - {id: policy_ms, label: p99 time for policy and the decision commit, value: 10, unit: ms}
+    - {id: checkpoints, label: Scored snapshots kept per new account, value: 4, unit: snapshots}
+    - {id: example_bytes, label: Bytes kept for one snapshot with its features, value: 3000, unit: bytes}
+    - {id: label_wait_days, label: Days before an ordinary account label settles, value: 30, unit: days}
+    - {id: negative_ratio, label: Honest snapshots sampled for each fake in training, value: 5, unit: honest/fake}
+    - {id: review_capacity, label: Cases the review team can finish each day, value: 30000, unit: cases/day}
+    - {id: review_utilization, label: Share of review capacity planned for use, value: 80, unit: '%'}
+    - {id: limit_share_pct, label: New accounts limited in their first weeks, value: 6, unit: '%'}
+    - {id: appeal_pct, label: Limited accounts that appeal, value: 3, unit: '%'}
+    - {id: audit_pct, label: New accounts allowed and then sampled for audit, value: 0.05, unit: '%'}
+    - {id: honest_fp_cap_pct, label: Honest new accounts we may limit at most, value: 0.1, unit: '%'}
+    - {id: heavy_core_ms, label: Core time to score one account with its links, value: 250, unit: core-ms}
+    - {id: young_days, label: Days an account counts as young, value: 30, unit: days}
+    - {id: links_per_account, label: Shared device or network links per account, value: 8, unit: links}
+    - {id: control_pct, label: New accounts kept on the live policy in a test, value: 5, unit: '%'}
+    - {id: experiment_days, label: Days a new policy test runs before broad release, value: 14, unit: days}
+    - {id: probe_pct, label: Would-be limited accounts left unlimited and watched, value: 1, unit: '%'}
+  formulas:
+    - {id: signup_qps, label: Sign-ups per second on average, formula: 'signups_per_day / DAY', unit: sign-ups/s}
+    - {id: peak_signup_qps, label: Sign-ups per second at peak, formula: 'signup_qps * peak_factor', unit: sign-ups/s}
+    - {id: fake_per_day, label: Confirmed fake accounts per day, formula: 'signups_per_day * fake_signup_pct / 100', unit: accounts/day}
+    - {id: honest_per_day, label: Honest new accounts per day, formula: 'signups_per_day - fake_per_day', unit: accounts/day}
+    - {id: sync_ms, label: Features plus light model plus policy, formula: 'feature_ms + light_model_ms + policy_ms', unit: ms}
+    - {id: sync_headroom, label: Sign-up time left after the decision path, formula: 'signup_budget - sync_ms', unit: ms}
+    - {id: young_accounts, label: Young accounts at any time, formula: 'signups_per_day * young_days', unit: accounts}
+    - {id: full_rescore_cores, label: Cores to rescore every live account each day, formula: 'active_accounts * heavy_core_ms / 1000 / DAY', unit: cores}
+    - {id: young_rescore_cores, label: Cores to rescore only young accounts each day, formula: 'young_accounts * heavy_core_ms / 1000 / DAY', unit: cores}
+    - {id: stage_ratio, label: Live accounts over young accounts, formula: 'active_accounts / young_accounts', unit: to one}
+    - {id: waiting_accounts, label: Accounts still inside the label window, formula: 'signups_per_day * label_wait_days', unit: accounts}
+    - {id: snapshot_bytes_per_day, label: Snapshot data written each day, formula: 'signups_per_day * checkpoints * example_bytes', unit: bytes/day}
+    - {id: limited_per_day, label: Accounts limited per day, formula: 'signups_per_day * limit_share_pct / 100', unit: accounts/day}
+    - {id: wrong_limit_cap, label: Most honest accounts we may limit per day, formula: 'honest_per_day * honest_fp_cap_pct / 100', unit: accounts/day}
+    - {id: appeals_per_day, label: Appeals per day, formula: 'limited_per_day * appeal_pct / 100', unit: appeals/day}
+    - {id: audit_per_day, label: Accounts audited per day, formula: 'signups_per_day * audit_pct / 100', unit: accounts/day}
+    - {id: review_target, label: Review cases planned per day, formula: 'review_capacity * review_utilization / 100', unit: cases/day}
+    - {id: review_new_cases, label: Review cases left after appeals and audit, formula: 'review_target - appeals_per_day - audit_per_day', unit: cases/day}
+    - {id: sampled_honest_per_day, label: Honest accounts sampled for training each day, formula: 'review_new_cases * negative_ratio', unit: accounts/day}
+    - {id: review_fake_share, label: Review target over fakes per day, formula: '100 * review_target / fake_per_day', unit: '%'}
+    - {id: graph_links, label: Links in the account graph, formula: 'active_accounts * links_per_account', unit: links}
+    - {id: control_signups, label: New accounts in the fixed control over a test, formula: 'signups_per_day * control_pct / 100 * experiment_days', unit: accounts}
+    - {id: control_fakes, label: Nominal fakes in that control, formula: 'control_signups * fake_signup_pct / 100', unit: accounts}
+    - {id: probe_per_day, label: Watched but unlimited accounts per day, formula: 'limited_per_day * probe_pct / 100', unit: accounts/day}
+rubric:
+  strong:
+    - Turns fewer live fakes and fewer honest users harmed into a calibrated risk per account at each checkpoint, with graded actions chosen by a policy
+    - Builds signals along the account timeline and across linked accounts, and logs the served features at each checkpoint so training matches serving
+    - Treats the label as late and noisy, splits fast reviewer labels from slow survival labels, and corrects selection with a random audit and logged probabilities
+    - Splits cheap sign-up scoring from heavy rescoring of young accounts, and shows the core sum that forces it
+    - Sizes review from its capacity after appeals and audit, and uses appeals as honest labels while knowing they come only from limited accounts
+    - Tests by device cluster so a ring stays in one arm, with guardrails on honest harm, and expects probing and drift
+  weak:
+    - Treats every reported account as fake, or every unreported one as honest
+    - Scores each account once at sign-up and ignores how behaviour builds up
+    - Ignores links between accounts, or treats a big shared network as a ring
+    - Sends every uncertain account to review with no capacity limit
+    - Trusts labels that exist only for what the old rules let through
+    - Launches on an offline score alone against adversaries who change tactics
+commonMistakes:
+  - Using user reports as the fake label
+  - Building training examples later from current account and cluster tables, so the model sees behaviour that came after the snapshot
+  - Scoring all live accounts with the heavy model every day
+  - Splitting a test by account so one ring lands in both arms
+  - Reporting honest harm only on accounts the old rules allowed
+  - Putting a fixed threshold in the open so attackers can probe it
+vocabulary: [fake account, bot, account graph, cluster, behavioral signal, label delay, selection bias, appeal, manual review, risk band, calibration, false positive, point-in-time feature, concept drift, shadow scoring, audit sample]

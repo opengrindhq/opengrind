@@ -1,0 +1,477 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  digests: ['d-41c9e0', 'd-9be273']
+  snapshots: ['payments-2026-11-09', 'payments-2026-11-16']
+  table_versions: [42, 47]
+  stopped_table: 43
+  other_table: 17
+  event_seqs: [880, 881]
+  event_times: ['2026-11-18 10:02', '2026-11-18 10:03']
+  approved_at: ['2026-11-18 09:15', '2026-11-18 10:02']
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one version from trainer to store}
+  - {id: data, role: answer, label: what the store keeps for a version}
+  - {id: vouch, role: answer, label: a part that vouches for each version}
+  - {id: approve, role: answer, label: who may release one}
+  - {id: audit, role: answer, label: a history nobody can quietly edit}
+  - {id: serve, role: answer, label: answering predictions}
+  - {id: rollout, role: answer, label: how a version reaches users}
+  network:
+    style: system
+    nodes:
+    - {id: trainer, label: Trainer, kind: client, layer: 0, note: hands in trained models, hover: 'A training job, or the data scientist who ran it'}
+    - {id: approver, label: Approver, kind: client, layer: 0, reveal: approve, note: says a version may ship, hover: 'A person who may approve a release, by role'}
+    - {id: caller, label: Caller, kind: client, layer: 0, reveal: serve, note: asks for predictions, hover: 'A product service asking a model for predictions'}
+    - {id: registry, label: Registry, kind: service, lane: write, layer: 1, note: records every version, hover: 'The system of record: versions, lineage, approvals and stages'}
+    - {id: artifacts, label: Artifact store, kind: storage, layer: 2, note: keeps versions' files, hover: 'Files stored under a name made from their own bytes, never overwritten'}
+    - id: metadb
+      label: Metadata
+      kind: database
+      layer: 2
+      note: 'versions, approvals'
+      hover: 'Versions, lineage, roles, approvals and the chained history of changes, with transactions'
+      compartments:
+      - title: each version
+        lines:
+        - {text: model and number, reveal: data}
+        - {text: name made from its bytes, reveal: data}
+        - {text: 'data, code, config, run', reveal: data}
+        - {text: evaluation report, reveal: data}
+        - {text: state, reveal: data}
+      - title: each approval
+        lines:
+        - {text: 'who, under which role', reveal: approve}
+        - {text: the report they read, reveal: approve}
+      - title: each change of state
+        lines:
+        - {text: 'from, to, by whom', reveal: audit}
+        - {text: hash of the entry before, reveal: audit}
+      - title: each model's traffic
+        lines:
+        - {text: share per version, reveal: rollout}
+        - {text: a number that only rises, reveal: rollout}
+    - {id: signer, label: Voucher, kind: service, lane: write, layer: 2, reveal: vouch, note: vouches for each version, hover: 'Holds the keys that vouch for versions and releases; they never leave it'}
+    - {id: controller, label: Controller, kind: worker, lane: write, layer: 2, reveal: rollout, note: moves traffic in steps, hover: 'Drives each rollout step by step, reads each replica''s counters for its gates, and decides where requests go'}
+    - {id: router, label: Router, kind: edge, layer: 3, reveal: serve, note: picks a version per call, hover: 'Places each request by the latest table it was sent, held in memory'}
+    - {id: servers, label: Model servers, kind: service, lane: read, layer: 4, reveal: serve, note: answer predictions, hover: 'Replicas that check and load versions, answer predictions and count errors, latency and scores per version'}
+    edges:
+    - {from: trainer, to: registry, label: registers a version}
+    - {from: approver, to: registry, label: approves a version, reveal: approve}
+    - {from: caller, to: router, label: asks for a prediction, reveal: serve}
+    - {from: registry, to: signer, label: has it vouched for, reveal: vouch}
+    - {from: registry, to: metadb, label: writes the version}
+    - {from: registry, to: artifacts, label: stores the files}
+    - {from: registry, to: controller, label: hands over a release, reveal: rollout}
+    - {from: controller, to: router, label: says where requests go, reveal: rollout}
+    - {from: controller, to: servers, label: 'loads versions, reads counts', reveal: rollout}
+    - {from: controller, to: metadb, label: saves each rollout's step, reveal: rollout}
+    - {from: router, to: servers, label: passes requests on, reveal: serve}
+    - {from: artifacts, to: servers, label: sends the files, reveal: serve}
+
+- id: register
+  form: sequence
+  title: A trained model is registered
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: artifacts, of: diagram}
+    - {id: signer, of: diagram}
+    - {id: metadb, of: diagram}
+    messages:
+    - {from: trainer, to: registry, label: register, detail: 'The trainer sends the model name, its files and the lineage: run id, data snapshot, code commit, config and evaluation report.'}
+    - {from: registry, to: artifacts, label: put by digest, detail: 'The registry streams each file in, hashing it as it goes, and stores it under that digest only if no file has it yet.'}
+    - {from: registry, label: check lineage, detail: 'It builds the manifest, the list of files and digests with the lineage, and checks that every lineage field resolves to something that cannot change.'}
+    - {from: registry, to: metadb, label: write version, detail: 'It writes the version, unique on model and number and on model and digest, in state pending. The unique number is taken here.'}
+    - {from: registry, to: signer, label: sign manifest, detail: 'It sends the manifest''s digest, the model name and that number to the voucher.'}
+    - {from: signer, to: registry, label: signature, reply: true, detail: 'The voucher signs them with a key that never leaves it.'}
+    - {from: registry, to: metadb, label: registered, detail: 'It stores the signature and moves the version from pending to registered. A pending row left by a crash is signed on retry or swept.'}
+    - {from: registry, to: trainer, label: 'number, digest', reply: true, detail: 'The trainer gets the version number and the digest that names it for good.'}
+
+- id: release
+  form: sequence
+  title: A version is approved for production
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: approver, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: metadb, of: diagram}
+    - {id: signer, of: diagram}
+    - {id: controller, of: diagram}
+    messages:
+    - {from: approver, to: registry, label: approve, detail: 'An approver approves one version by its digest, naming the evaluation report they read.'}
+    - {from: registry, to: metadb, label: check rules, detail: 'The registry checks the approver''s role, that they did not register or train this version, and records the approval.'}
+    - {from: metadb, to: registry, label: tier met, reply: true, detail: 'The approvals now on record are as many as the model''s risk tier needs, from the groups it needs.'}
+    - {from: registry, to: metadb, label: stage change, detail: 'In one transaction it moves the version to approved, only if it is still in the state the check read, and appends the change to the audit chain.'}
+    - {from: registry, to: signer, label: sign release, detail: 'Only after that commits, it asks for a release record: this digest, approved by these people, valid until the approvals lapse.'}
+    - {from: signer, to: registry, label: release, reply: true, detail: 'The voucher rechecks each approver''s signed statement against the tier, then returns the signed release record.'}
+    - {from: registry, to: controller, label: start rollout, detail: 'The controller is nudged to start. It also scans for approved versions with no rollout, so a nudge lost in a crash loses nothing.'}
+    - {from: registry, to: approver, label: approved, reply: true, detail: 'The approver sees the version approved and its rollout started.'}
+
+- id: rollout
+  form: sequence
+  title: A new version takes over traffic
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: controller, of: diagram}
+    - {id: servers, of: diagram}
+    - {id: artifacts, of: diagram}
+    - {id: router, of: diagram}
+    frames:
+    - {id: steps, label: at each step, kind: loop}
+    messages:
+    - {from: controller, to: servers, label: load beside, detail: 'Every replica of the model is told to load the new version next to the one serving, with the signed release record.'}
+    - {from: servers, to: artifacts, label: fetch, detail: 'Each replica fetches the files it has no copy of on local disk.'}
+    - {from: artifacts, to: servers, label: files, reply: true, detail: 'The files come back by digest.'}
+    - {from: servers, label: 'check, warm', detail: 'The replica checks both signatures and every file''s digest, loads the version, and warms it with recorded requests, in {{ready_s}} with its build.'}
+    - {from: servers, to: controller, label: ready, reply: true, detail: 'It reports ready only after the checks and the warm-up pass.'}
+    - {from: controller, to: router, label: shadow, detail: 'The controller copies {{shadow_share}} of requests to the new version, whose answers are compared and dropped, for {{shadow_s}}.'}
+    - {from: controller, to: servers, label: read counters, frame: steps, detail: 'At the end of each step the controller reads every replica''s counters for both versions over the same window: errors, latency and a histogram of scores.'}
+    - {from: servers, to: controller, label: counters, reply: true, frame: steps, detail: 'The controller adds them up and checks each gate: errors, latency and the score shift are inside their limits.'}
+    - {from: controller, to: router, label: next share, frame: steps, detail: 'It moves the new version to the next share: {{canary_share}}, then {{step2_share}}, then half, then all but a holdback of {{holdback_share}}.'}
+    - {from: controller, to: servers, label: hold, detail: 'After the last step passes, the old version stays loaded for {{hold_h}}, still answering the holdback.'}
+
+- id: canary-size
+  form: chart
+  title: One step, three cases
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Typical model, first step', value: '{{step1_s}}', tone: accent}
+      - {label: 'Small model, first step', value: '{{small_step1_s}}', tone: bad}
+      - {label: 'Small model, shadow on all traffic', value: '{{small_shadow_s}}', tone: good}
+
+- id: fixed-step
+  form: row
+  title: One step on two models
+  reveal:
+  - {id: models, role: example, label: two models and one step}
+  - {id: counts, role: answer, label: what the step sees}
+  row:
+    strips:
+    - label: Model
+      cells:
+      - {text: Typical, sub: '{{model_rps}}'}
+      - {text: Small, sub: '{{small_rps}}'}
+    - label: 'Requests in a step of {{min_step_s}}'
+      reveal: counts
+      cells:
+      - {text: '{{fixed_typ_n}}', tone: bad}
+      - {text: '{{fixed_small_n}}', tone: bad}
+      then: 'needed: {{gate_n}}'
+
+- id: schema
+  form: network
+  title: What the registry keeps
+  caption: 'Four tables, with example rows'
+  reveal:
+  - {id: versions, role: answer, label: a version and where it came from}
+  - {id: routing, role: answer, label: where traffic goes}
+  - {id: approvals, role: answer, label: who approved it}
+  - {id: events, role: answer, label: every change of stage}
+  network:
+    style: tables
+    nodes:
+    - id: model-versions
+      label: model_versions
+      note: 'One row per version, written once. Only state changes.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: model, sub: text, badge: pk, note: 'The model''s name, such as fraud'}
+        - {text: number, sub: int, badge: pk, note: 'v1, v2, and so on, never reused'}
+        - {text: digest, sub: text, badge: unique, note: 'Digest of the manifest: files, their digests, lineage'}
+        - {text: run_id, sub: text, note: The training run that made the files}
+        - {text: data_snapshot, sub: text, note: The training data snapshot}
+        - {text: code_commit, sub: text, note: The code that trained it}
+        - {text: config_digest, sub: text, note: Digest of the training config}
+        - {text: eval_report, sub: text, note: 'The evaluation report, which names this digest'}
+        - {text: state, sub: text, note: Where it is in its life}
+      - title: example rows
+        columns: [model, number, digest, data_snapshot, state]
+        lines:
+        - cells: [fraud, v7, '{{given.digests[0]}}', '{{given.snapshots[0]}}', live]
+        - cells: [fraud, v8, '{{given.digests[1]}}', '{{given.snapshots[1]}}', rolling out]
+    - id: routing-rows
+      label: routes
+      reveal: routing
+      note: 'One row per model, replaced whole with a higher table version.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: model, sub: text, badge: pk, note: The model}
+        - {text: table_version, sub: int, note: 'Rises by compare-and-set with every change; routers keep the highest'}
+        - {text: shares, sub: map, note: 'Each version and its share of traffic'}
+        - {text: shadow, sub: map, note: 'A version that gets copies, and their share'}
+      - title: example rows
+        columns: [model, table_version, shares]
+        lines:
+        - cells: [fraud, '{{given.table_versions[0]}}', 'v8: {{canary_share}}, v7: the rest']
+        - cells: [search, '{{given.other_table}}', 'v3: all']
+    - id: approval-rows
+      label: approvals
+      reveal: approvals
+      note: 'One row per approver per version. A row is never changed.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: digest, sub: text, badge: pk, note: The version approved}
+        - {text: approver, sub: text, badge: pk, note: Who approved}
+        - {text: role, sub: text, note: 'The role they approved under, as held then'}
+        - {text: report, sub: text, note: The evaluation report they read}
+        - {text: statement, sub: text, note: 'The approver''s signed statement, rechecked by the voucher'}
+        - {text: approved_at, sub: timestamp, note: When}
+      - title: example rows
+        columns: [digest, approver, role, approved_at]
+        lines:
+        - cells: ['{{given.digests[1]}}', teammate, reviewer, '{{given.approved_at[0]}}']
+        - cells: ['{{given.digests[1]}}', risk lead, risk reviewer, '{{given.approved_at[1]}}']
+    - id: stage-events
+      label: stage_events
+      reveal: events
+      note: 'Appended only, each entry holding the hash of the one before.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: seq, sub: bigint, badge: pk, note: Order of the entry}
+        - {text: digest, sub: text, note: The version that changed stage}
+        - {text: change, sub: text, note: From one state to the next}
+        - {text: actor, sub: text, note: 'A person, or the controller'}
+        - {text: reason, sub: text, note: 'A gate, an approval, a trigger'}
+        - {text: prev_hash, sub: text, note: 'Hash of the entry before, so an edit shows'}
+        - {text: at, sub: timestamp, note: When it changed}
+      - title: example rows
+        columns: [seq, change, actor, at]
+        lines:
+        - cells: ['{{given.event_seqs[0]}}', registered to approved, risk lead, '{{given.event_times[0]}}']
+        - cells: ['{{given.event_seqs[1]}}', approved to rolling out, controller, '{{given.event_times[1]}}']
+
+- id: refuse
+  form: row
+  title: Four registrations reach the registry
+  reveal:
+  - {id: attempts, role: example, label: what four trainers send}
+  - {id: verdicts, role: answer, label: what the registry does with each}
+  row:
+    strips:
+    - label: Sent
+      cells:
+      - {text: 'data: latest', sub: a moving path}
+      - {text: a report, sub: on other files}
+      - {text: v8 again, sub: other bytes}
+      - {text: all fields, sub: each resolves}
+    - label: The registry
+      reveal: verdicts
+      cells:
+      - {text: refused, sub: no snapshot, tone: bad}
+      - {text: refused, sub: wrong digest, tone: bad}
+      - {text: refused, sub: v8 is taken, tone: bad}
+      - {text: v9, sub: 'stored, signed', tone: good}
+
+- id: approvers
+  form: row
+  title: Four people could press approve
+  reveal:
+  - {id: people, role: example, label: a high-risk model and four people}
+  - {id: counts, role: answer, label: whose approval counts}
+  row:
+    strips:
+    - label: High-risk model, v8
+      cells:
+      - {text: Trainer, sub: registered v8}
+      - {text: Teammate, sub: same team}
+      - {text: Risk lead, sub: risk group}
+      - {text: Admin, sub: platform team}
+    - label: Counts?
+      reveal: counts
+      cells:
+      - {text: refused, sub: own model, tone: bad}
+      - {text: counts, sub: team review, tone: good}
+      - {text: counts, sub: risk review, tone: good}
+      - {text: refused, sub: roles only, tone: bad}
+      then: 'The tier needs two, one from the risk group'
+
+- id: lifecycle
+  form: network
+  title: The life of one model version
+  reveal:
+  - {id: born, role: setup, label: a version is registered}
+  - {id: forward, role: answer, label: the way into production}
+  - {id: after, role: answer, label: leaving production}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: registered, label: Registered, kind: state}
+    - {id: approved, label: Approved, kind: state, reveal: forward}
+    - {id: rolling, label: Rolling out, kind: state, tone: accent, reveal: forward}
+    - {id: live, label: Live, kind: state, tone: good, reveal: forward}
+    - {id: held, label: Held, kind: state, reveal: forward}
+    - {id: rolledback, label: Rolled back, kind: end, tone: bad, reveal: after}
+    - {id: previous, label: Previous, kind: state, reveal: after}
+    - {id: archived, label: Archived, kind: end, tone: muted, reveal: after}
+    edges:
+    - {from: registered, to: approved, label: approvals met}
+    - {from: approved, to: rolling, label: controller starts}
+    - {from: rolling, to: live, label: every gate passes}
+    - {from: rolling, to: held, label: a gate fails}
+    - {from: held, to: rolledback, label: owner drops it}
+    - {from: live, to: rolledback, label: trigger fires}
+    - {from: live, to: previous, label: a newer one is live}
+    - {from: previous, to: archived, label: hold ends}
+    - {from: previous, to: live, label: back}
+
+- id: timeline
+  form: chart
+  title: Where a rollout's minutes go
+  caption: 'A typical model, from the load to the end of the last step'
+  reveal:
+  - {id: before, role: setup, label: before any user sees it}
+  - {id: live, role: answer, label: steps on live traffic}
+  chart:
+    x: {kind: number, label: seconds after the rollout starts}
+    bands:
+    - id: prepare
+      label: No live answers
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{ready_s}}', label: load and warm}
+      - {start: '{{ready_s}}', end: '{{t_shadow}}', label: copies only, tone: muted, reveal: live}
+    - id: steps
+      label: Live answers
+      ends: half
+      reveal: live
+      spans:
+      - {start: '{{t_shadow}}', end: '{{t_step1}}', label: first share, tone: accent}
+      - {start: '{{t_step1}}', end: '{{t_step2}}', label: a quarter}
+      - {start: '{{t_step2}}', end: '{{t_step3}}', label: half}
+      - {start: '{{t_step3}}', end: '{{t_end}}', label: all but a few}
+
+- id: rollback-time
+  form: chart
+  title: 'Seconds from a fault to the old version, three ways'
+  reveal:
+  - {id: again, role: setup, label: releasing the old one again}
+  - {id: ways, role: answer, label: two faster ways back}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Release the old one again, value: '{{rollback_pipeline_s}}', tone: bad}
+      - {label: Reload from local disk, value: '{{rollback_reload_s}}', reveal: ways}
+      - {label: Change the routing table, value: '{{rollback_flip_s}}', tone: good, reveal: ways}
+
+- id: inflight
+  form: sequence
+  title: A request is out when traffic moves
+  reveal:
+  - {id: flip, role: setup, label: a request is out when the table changes}
+  - {id: after, role: answer, label: where each request ends up}
+  sequence:
+    actors:
+    - {id: caller, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: router, of: diagram}
+    - {id: servers, of: diagram}
+    messages:
+    - {from: caller, to: router, label: request A}
+    - {from: router, to: servers, label: A to v8}
+    - {from: controller, to: router, label: 'table {{given.table_versions[1]}}: v7 only'}
+    - {from: caller, to: router, label: request B}
+    - {from: router, to: servers, label: B to v7, reveal: after}
+    - {from: servers, to: router, label: 'A answered, tagged v8', reply: true, reveal: after}
+    - {from: servers, to: router, label: 'B answered, tagged v7', reply: true, reveal: after}
+    - {from: router, to: caller, label: answers A and B, reply: true, reveal: after}
+
+- id: stopped
+  form: sequence
+  title: The first step fails a gate
+  reveal:
+  - {id: fail, role: answer, label: the gate fails and traffic goes back}
+  - {id: after, role: answer, label: what is left waiting}
+  sequence:
+    actors:
+    - {id: controller, of: diagram}
+    - {id: servers, of: diagram}
+    - {id: metadb, of: diagram}
+    - {id: router, of: diagram}
+    messages:
+    - {from: controller, to: servers, label: read counters, detail: 'The first step of fraud v8, at {{canary_share}} of traffic, has seen its count. The controller reads every replica''s counters for v7 and v8 over the same window.'}
+    - {from: servers, to: controller, label: counters, reply: true, detail: 'Errors, latency and score histograms for both versions.'}
+    - {from: controller, label: errors gate fails, tone: bad, detail: 'v8''s failing share is past v7''s by more than the z-value allows. The gates decide only now, at the step''s end.'}
+    - {from: controller, to: metadb, label: 'held, table {{given.stopped_table}}', detail: 'One compare-and-set under the controller''s lease: the rollout becomes held and takes the next table version.'}
+    - {from: controller, to: router, label: 'table {{given.stopped_table}}: v7 only', detail: 'v8''s share goes to zero at once. Nobody stays on a version that failed a gate while a person is paged.'}
+    - {from: servers, label: v8 stays loaded, reveal: after, detail: 'v8 is still in memory beside v7, with no traffic.'}
+    - {from: controller, label: waits for the owner, reveal: after, detail: 'The owner reruns the failed step or drops the release. A false alarm costs a step''s time, never a bad release.'}
+
+- id: rollback
+  form: sequence
+  title: A bad version is sent back in seconds
+  reveal:
+  - {id: trip, role: answer, label: the fast trigger trips}
+  - {id: back, role: answer, label: traffic is back on the old version}
+  sequence:
+    actors:
+    - {id: controller, of: diagram}
+    - {id: servers, of: diagram}
+    - {id: metadb, of: diagram}
+    - {id: router, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: controller, to: servers, label: read the last window, detail: 'fraud v8 is live, with v7 still loaded and keeping a small share. Every few seconds the controller reads v8''s last {{fast_window_s}} of counts.'}
+    - {from: servers, to: controller, label: counters, reply: true, detail: 'v8''s failing share is past the ceiling, {{fast_ceiling}} the usual rate.'}
+    - {from: controller, label: v7 still healthy, detail: 'Before acting it looks at v7 over the same window. v7 is fine, so the cause is the model, not an upstream outage.'}
+    - {from: controller, to: metadb, label: 'rolled back, table {{given.table_versions[1]}}', detail: 'A compare-and-set under the lease. A rolled-back rollout can''t advance again.'}
+    - {from: controller, to: router, label: 'table {{given.table_versions[1]}}: v7 only', detail: 'Every router has the new table within {{route_push_s}}. v7 never left memory, so nothing loads.'}
+    - {from: router, to: servers, label: requests to v7, reveal: back, detail: 'From the fault to the old version took {{rollback_flip_s}}.'}
+    - {from: controller, to: registry, label: the bad window, reveal: back, detail: 'The registry records v8''s window, from its first live request to the switch, so its predictions can be kept out of training and its actions reviewed.'}
+
+- id: outage
+  form: sequence
+  title: The registry goes down
+  reveal:
+  - {id: down, role: answer, label: what still works}
+  - {id: back, role: answer, label: a rollback while it is down}
+  sequence:
+    actors:
+    - {id: metadb, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: caller, of: diagram}
+    - {id: router, of: diagram}
+    - {id: servers, of: diagram}
+    messages:
+    - {from: metadb, label: down, tone: bad, detail: 'The registry, its metadata and the voucher are all down. New registrations and releases wait.'}
+    - {from: caller, to: router, label: predict, detail: 'Nothing on a prediction''s path calls the registry.'}
+    - {from: router, to: servers, label: to v8, detail: 'The router places it by the table it holds in memory, on a replica that loaded v8 from checked files long ago.'}
+    - {from: servers, to: router, label: answered, reply: true, detail: 'The replica answers with v8.'}
+    - {from: router, to: caller, label: answered, reply: true, tone: good, detail: 'Every model keeps answering.'}
+    - {from: controller, label: rollouts wait, detail: 'A rollout in progress can''t advance while the store is down.'}
+    - {from: controller, to: router, label: 'table {{given.table_versions[1]}}: v7 only', reveal: back, detail: 'A rollback still works: it needs no new signed record, since v7 is still loaded and approved.'}
+    - {from: controller, to: metadb, label: writes it down, reveal: back, detail: 'Once the store returns, the controller writes the rollback down, and registrations go on.'}

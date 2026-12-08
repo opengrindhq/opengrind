@@ -1,0 +1,226 @@
+<section step="1">
+<p>An ads platform looks like a box that picks an ad and a counter that adds up money. The trouble starts when you ask how many pages ask at once, how long the pick may take, and what happens when two servers spend the same budget in the same second. Money is involved, so a mistake is a wrong bill. We start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much traffic do we serve?</p><p><b>Interviewer:</b> Ad requests come in at about {{requests_per_day}}, and each answer carries {{ads_per_page}}. The busiest hours run {{peak_factor}} times the average.</p></div>
+<div class="talk"><p><b>You:</b> How are advertisers charged?</p><p><b>Interviewer:</b> Per click, at the price the auction sets. Shows are logged and reported but not billed.</p></div>
+<div class="talk"><p><b>You:</b> What is a budget, and how strict is it?</p><p><b>Interviewer:</b> Each campaign has a daily budget. No advertiser may be billed past it. If we serve too much, we absorb the excess and bill only up to the budget, and we keep that excess tiny.</p></div>
+<div class="talk"><p><b>You:</b> How fast must an ad be chosen, and how fresh must an edit be?</p><p><b>Interviewer:</b> Choosing gets {{latency_ms}} on our side, before the page loads. A new or edited campaign may take about a minute to show. A pause or a removal must take effect within seconds.</p></div>
+<div class="talk"><p><b>You:</b> What if a data center fails?</p><p><b>Interviewer:</b> We run {{regions}} of them. Losing one must not stop serving, and no confirmed money may be lost.</p></div>
+<div class="talk"><p><b>You:</b> Are all clicks real?</p><p><b>Interviewer:</b> No. {{invalid_pct}} are repeats or bots, and those are not billed.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do five things:</p>
+<ul>
+<li>Let advertisers create and change campaigns: targeting, bid, daily budget and ads.</li>
+<li>Choose and show ads for each request, by auction, inside the time allowed.</li>
+<li>Count shows and clicks.</li>
+<li>Bill each valid click once, and spread a budget over the day.</li>
+<li>Keep serving when a data center is lost.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never overspend.</b> A campaign is never billed past its daily budget.</li>
+<li><b>Never overcharge.</b> A click is billed once, however often its event arrives.</li>
+<li><b>Never off target.</b> An ad is not shown to anyone its targeting excludes.</li>
+<li><b>On time.</b> Choosing ads fits in the time budget, even with a data center down.</li>
+</ul>
+<p>We leave out the advertiser's screens, review of the ads themselves, tools that set bids for people, search relevance, reports beyond a daily count, and invoices and tax.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose and will defend.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the three rates that matter to scale. The peak is {{peak_rps}}, and with {{ads_per_page}} on each, {{peak_imps}} shows. Clicks are far rarer, {{peak_clicks}} at peak, but each one is money. So two problems pull apart: serving is a huge, fast, read-heavy job, and counting clicks is a smaller job that must be exactly right.</p>
+<figure data-figure="load"></figure>
+<p>One more number decides the budget design. Take one busy campaign that could win {{hot_share_pct}} of peak shows. It could win {{hot_imps}}, and with nothing slowing it, it spends {{hot_unpaced}}. Its budget of {{hot_budget_cents}} is gone in {{hot_gone_s}}, and clicks for shows already made keep arriving for {{click_window_s}} after. {{fig:hot-rate}} puts that rate beside the rate we will hold it to.</p>
+<figure data-figure="hot-rate"></figure>
+<p>Storage for serving is small. {{ads_total}} take {{index_bytes}} in the index, so a copy fits in memory on every server. The campaign store sees only {{edit_rate}}. The big storage is the raw event log, about {{raw_store}} over {{raw_days}}, mostly shows.</p>
+
+<h3>The API</h3>
+<p>Two calls serve people and two serve advertisers.</p>
+<pre><code>GET /ads?placement=&amp;context=...
+  returns: up to four ads, each with a signed click link</code></pre>
+<pre><code>GET /click/:clickId
+  returns: a redirect to the advertiser's page</code></pre>
+<p class="note">The click id is made when the ad is shown, and the link is signed, so a made-up link is turned away.</p>
+<pre><code>POST /v1/campaigns, PATCH /v1/campaigns/:id
+  body:    targeting, bid, dailyBudget, status, ads
+  returns: the campaign with its new version</code></pre>
+<pre><code>GET /v1/campaigns/:id/stats
+  returns: shows, clicks and spend per day</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what advertisers set up. Every edit makes a new version of the campaign, and the index holds the ads rows. Money is kept apart, in {{fig:money-schema}}: a running spend for each campaign and day, and a ledger with one row for each billed click. The ledger's key is the click id, which is what makes a double bill impossible. Both are partitioned by campaign, so a campaign's counter and its ledger rows sit on one node and can change in one transaction. At peak clicks the counters would need {{counter_shards}} at full use, which leaves no headroom, so we run {{counter_nodes}}, each at {{target_util}} at peak, with a copy of each in a second data center.</p>
+<figure data-figure="schema"></figure>
+<figure data-figure="money-schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the browser. Every call comes through the gateway, which sends ad requests and clicks to the ad servers and edits to the campaign service. An ad server does the hard work: it matches ads from its own in-memory index, scores them, asks the budget service whether each winner may still serve, and records what happened on the event log without waiting. The campaign store holds the truth about campaigns, and an index builder turns changes into snapshots and revocations for the index. A click worker reads clicks from the log and bills them, writing the spend counter and the ledger together. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Showing ads on a page</h3>
+<p>This is the path that has to be fast, and it runs {{peak_rps}} at peak. {{fig:show}} walks it. Notice that the index is on the server itself and the budget check is one call inside the same data center, so nothing on the path crosses data centers or touches a database. Only the impression event leaves, and nobody waits for it.</p>
+<figure data-figure="show"></figure>
+
+<h3>Following a click</h3>
+<p>{{fig:click}} is short on purpose. The click is checked for its signature, logged and answered with a redirect. Nothing is billed here, so the person never waits for money to be counted.</p>
+<figure data-figure="click"></figure>
+
+<h3>Billing a click</h3>
+<p>Billing runs later, off the request path. {{fig:bill}} shows the worker taking a click from the log, dropping repeats and bots, cutting the cost to the cap if the budget is nearly used, and writing counter and ledger in one step. The last two messages are one transaction, so both happen or neither.</p>
+<figure data-figure="bill"></figure>
+
+<h3>Saving a campaign edit</h3>
+<p>{{fig:edit}} shows an edit. The advertiser is told it is saved as soon as the store has it. The index builder then picks the change up in its own time. A new campaign goes out in the next snapshot, within about a minute. A pause or a narrowed targeting goes out at once as a revocation, because showing a paused ad is a promise broken.</p>
+<figure data-figure="edit"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Choosing ads inside the time allowed, even with a data center gone. Keeping a budget from being overspent by many servers at once. And billing every click exactly once.</p>
+
+<h3>Choosing ads in the time allowed</h3>
+<p>Each request matches about {{candidates}}, and the answer is due in {{latency_ms}} on our side. {{fig:select}} shows the order we work in: match by targeting, give every match a cheap score, keep the best {{finalists}}, score only those in full, then run the auction, with a check on the clock before the last step.</p>
+<figure data-figure="select"></figure>
+<p>The sums are in {{fig:cpu-bars}}. A cheap score costs {{cheap_score_us}} and a full one {{full_rank_us}}, so filtering first brings the work to {{cpu_ms}} of server time. That leaves {{latency_room}} for waiting and the network.</p>
+<figure data-figure="cpu-bars"></figure>
+
+<h4>Option 1: score every match in full</h4>
+<p>The best ranking for every match, with no shortcuts. But a full score costs {{full_rank_us}} for each ad against {{cheap_score_us}} for the cheap pass, so the time goes where it changes the answer least.</p>
+
+<h4>Option 2: rank from a cache</h4>
+<p>Keep ranked lists for common contexts and read them back. This is fast, but a cached list does not know a campaign was paused a second ago, or that its budget is gone, and it misses rare contexts. It shows ads it should not.</p>
+
+<h4>Option 3: filter cheaply, then score a few in memory</h4>
+<p>Hold the whole index in memory on every server, since {{index_bytes}} fits. Match, score cheaply, keep a few, score those fully. No call to a database is needed, and the time is bounded by the {{candidates}} and {{finalists}} we chose.</p>
+<figure id="select-options"><table class="compare">
+<thead><tr><th>Score every match in full</th><th>Rank from a cache</th><th class="picked">Filter, then score a few in memory<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>The best ranking</li></ul></td><td><ul><li>Very fast</li></ul></td><td class="picked"><ul><li>Bounded time</li><li>No database call on the path</li><li>Fresh targeting</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Spends the time budget on ads that will not win</li></ul></td><td><ul><li>Stale: paused ads still shown</li><li>Misses rare contexts</li></ul></td><td class="picked"><ul><li>Memory on every server</li><li>A cheap score can miss a good ad</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose ads</figcaption></figure>
+<p>{{fig:select-options}} compares them. <b>We choose to filter, then score a few in memory</b>, with a deadline: if the clock runs out before the auction, the server returns the best so far, which may be fewer ads or a coarser order, never a late page. The index is copied to every server group, not split across them, because splitting it would add network hops inside {{latency_ms}}.</p>
+<div class="talk"><p><b>Interviewer:</b> Why does the cheap score not throw away the ad that would have won?</p><p><b>You:</b> Sometimes it does, and that is the price. We keep {{finalists}} of {{candidates}} so the cheap score only has to be roughly right, and we measure how often the full score would have chosen differently, then widen the filter if it climbs.</p></div>
+<p>Losing a data center is the other half of this dive. {{fig:region-loss}} shows it: with {{regions}} serving, one lost leaves {{surviving_regions}}, and each must take {{loss_factor}} the load, which is {{peak_per_region_after}}. One server takes {{server_rps}} at full use. We plan for {{target_util}} of that even after a loss, so each data center runs {{servers_per_region}}, {{servers_total}} in all. That is N+1 headroom: the others stay under full use at the worst moment.</p>
+<figure data-figure="region-loss"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A paused or narrowed ad keeps showing.</b> A revocation can be lost on one server group. Revocations carry a sequence number, so a group that sees a gap asks again for what it missed. Each slice also carries the campaign's version, returned with every budget answer, and a server will not show an ad whose index version is older. So even a missed revocation stops within {{lease_s}}, for a narrowed targeting as well as a pause.</li>
+<li><b>Servers cannot be added in seconds.</b> A loss at peak runs the survivors hotter than planned until more arrive, so the deadline matters more: they return fewer ads rather than late ones.</li>
+<li><b>The lost data center holds budget.</b> Its slices expire on their own, as the budget dive explains.</li>
+</ul>
+<p>{{fig:missed-revoke}} draws the first of these: the change never reaches one group, yet the budget answer carries the newer version, so the ad stops, and the group asks again for the number it missed.</p>
+<figure data-figure="missed-revoke"></figure>
+
+<h3>Never exceeding a budget</h3>
+<p>Many servers in {{regions}} data centers spend the same budget, and the money only becomes known later, when clicks arrive. {{fig:hot-case}} follows the busy campaign. With nothing slowing it, its budget of {{hot_budget_cents}} lasts {{hot_gone_s}}, and clicks for shows already made overshoot it by {{hot_over_unpaced_share}} of the budget, since they keep arriving for {{click_window_s}}. Held to a set rate, the same campaign spends {{hot_paced}}, and the overshoot falls to {{hot_over_paced_share}}.</p>
+<figure data-figure="hot-case"></figure>
+
+<h4>Option 1: one central counter, checked on every request</h4>
+<p>Exact, and simple to say. But the check runs for every show, {{peak_imps}} at peak, and a node takes {{counter_node_wps}}. The campaign's row is also one row, so adding nodes does not help, and if the counter is down, nothing can be shown.</p>
+
+<h4>Option 2: local counters, synced late</h4>
+<p>Each server counts its own spend and shares it every so often. It is fast, but in the gap every server believes there is budget left, so the more servers, the larger the overshoot.</p>
+
+<h4>Option 3: a set spend rate, shared out in small slices</h4>
+<p>The budget service works out a spend rate for each campaign, so its budget lasts the day, with at most {{pace_burst}} the even pace for a short time. It hands each data center a short slice of that rate, and only while the day's slices so far plus the new one stay under the budget. A show is paid from the slice at its expected cost, its price times its chance of a click, because the real cost is known only if a click comes. The budget service inside that data center keeps the slice in memory, so an ad request makes one call there for all its winners, {{peak_per_region_after}} for a region after a loss, and never a call across data centers. The slice can't be split over the servers, because {{lease_cents}} over {{servers_per_region}} is less than one click each. What the slices spend at expected cost is written beside the counter, so a slow click worker can't make room that isn't there. Once a slice's clicks have had {{click_window_s}} to arrive, its expected cost is replaced by what was billed. {{fig:lease}} shows a slice being taken. Here a slice is about {{lease_cents}} and lasts {{lease_s}}.</p>
+<figure data-figure="lease"></figure>
+<figure id="budget-options"><table class="compare">
+<thead><tr><th>One central counter</th><th>Local counters, synced late</th><th class="picked">A set rate, shared in short slices<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Exact at every show</li></ul></td><td><ul><li>No call on the path</li></ul></td><td class="picked"><ul><li>No call across data centers per show</li><li>Overspend bounded by the slice</li><li>Budget lasts the day</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A bottleneck and a single point of failure</li></ul></td><td><ul><li>Overshoot grows with servers</li><li>A budget can be gone in minutes</li></ul></td><td class="picked"><ul><li>A new service to run</li><li>A dead region strands a slice</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to guard a budget</figcaption></figure>
+<p>{{fig:budget-options}} compares them. <b>We choose a set rate shared in short slices</b>. It turns a rule that needs every server to agree into one each can follow alone, and the most any data center can overspend is its slice.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not give each data center a quarter of the budget for the whole day?</p><p><b>You:</b> Traffic is uneven, so one would run dry while another sat on money it cannot use. If a data center died, its quarter would be stuck until morning. A short slice is returned or reclaimed in half a minute, so nothing waits long.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A data center dies, or is cut off but still serving, holding a slice.</b> Its budget service stops paying from a slice when the slice ends by its own clock. The budget service that gave the slice waits {{lease_s}} plus a margin for clock drift before reusing that money, so a cut-off data center can't spend money that has been given out again. Until then the slice counts as spent in full. Clicks on shows it already made keep arriving for {{click_window_s}}, and once they have, only what they billed counts. The most the campaign can pass its budget by this way is one slice, {{lease_cents}}, and the cap on the bill absorbs it.</li>
+<li><b>Clicks in flight.</b> Even at the set rate, {{click_window_s}} of clicks for past shows arrive after, so the budget can be passed by {{hot_over_paced_share}}. The click worker cuts the cost to the budget, so we bill only up to it and absorb the rest.</li>
+<li><b>The budget service is down.</b> Servers run out of slices and stop showing that campaign, which is a loss of revenue, never an overcharge.</li>
+</ul>
+<p>{{fig:dead-region}} draws the first case: the slice ends by the lost data center's own clock, the money is held until it could no longer be spent, and only what its late clicks billed is kept. The last part of {{fig:lease}} draws the third: no answer, so the server shows another ad.</p>
+<figure data-figure="dead-region"></figure>
+
+<h3>Billing every click exactly once</h3>
+<p>A bill must be right even though events can arrive twice, bots click, and a worker can crash between two writes. {{fig:dup-case}} shows the case, and the money at stake: {{dup_clicks_day}} are delivered twice each day, worth {{dup_overcharge}} if billed, and repeats or bots add {{invalid_cents}}.</p>
+<figure data-figure="dup-case"></figure>
+
+<h4>Option 1: bill during the click</h4>
+<p>The person's click would wait for a database write at {{peak_clicks}}, and a failure there loses the click or the redirect. A retry of the click also bills twice.</p>
+
+<h4>Option 2: count from logs overnight</h4>
+<p>Easy and cheap to make exact, but spend is a day old, so a budget cannot be guarded at all.</p>
+
+<h4>Option 3: an event log and a worker that writes counter and ledger together</h4>
+<p>The click becomes an event. The worker drops what it has billed, drops bots, cuts to the cap, and in one transaction adds to the counter and writes a ledger row keyed by the click id. {{fig:click-path}} lays this out.</p>
+<figure data-figure="click-path"></figure>
+<figure id="bill-options"><table class="compare">
+<thead><tr><th>Bill during the click</th><th>Count from logs overnight</th><th class="picked">Event log, then a worker with one transaction<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Exact at once</li></ul></td><td><ul><li>Nothing on the hot path</li></ul></td><td class="picked"><ul><li>The click never waits</li><li>A repeat is refused by the key</li><li>Counter and ledger cannot disagree</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A write on every click</li><li>A retry bills twice</li></ul></td><td><ul><li>Budgets are overrun all day</li></ul></td><td class="picked"><ul><li>Spend lags by seconds</li><li>Late events need a correction run</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to bill clicks</figcaption></figure>
+<p>{{fig:bill-options}} compares them. <b>We choose the event log with one transaction</b>. The click id, made when the ad was shown, is the idempotency key. The ledger refuses a second row with the same id, and because the counter is changed in the same transaction, a refused row changes nothing. A crash between the two writes cannot leave them disagreeing, since there is no gap between them.</p>
+<div class="talk"><p><b>Interviewer:</b> A click event reaches you after midnight, for a show from before it. Which day is it billed to?</p><p><b>You:</b> The day of the show, if that day is still open. Once it has closed, the event goes to a correction run, and the advertiser sees it as an adjustment, not a change to a closed day.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The worker is down for a while.</b> The log keeps events until they are processed, so nothing is lost, but spend lags and the budget guard sees old numbers. That lag is part of the overshoot.</li>
+<li><b>A bug or a lost event.</b> Once a day we compare the raw events, which we keep for {{raw_days}}, with the ledger, and fix any gap.</li>
+<li><b>The counter store near its limit.</b> {{counter_shards}} would run at full use at peak, so we run {{counter_nodes}}, and split a campaign that grows hot over several counter rows.</li>
+<li><b>The data center holding a campaign's counter and ledger is lost.</b> A transaction commits only once a copy in a second data center has it, so no billed click is lost and the copy takes over in seconds. That costs a round trip between data centers on each commit, which slows billing but never a person. Click events still waiting in the lost data center's log are copied to a second one too, so they are billed late, not lost, and spend lags until they are.</li>
+</ul>
+<p>{{fig:worker-down}} draws the worker's return: the log sends everything again, and the ledger refuses the clicks it already holds, so each is billed once. {{fig:failover}} draws the lost data center: the copy already holds every billed click and takes over.</p>
+<figure data-figure="worker-down"></figure>
+<figure data-figure="failover"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Servers, when a data center is lost at peak</td><td>Time to choose ads rising, more answers cut by the deadline</td><td>Add servers ahead of known peaks; keep the headroom</td></tr>
+<tr><td>The counter store, as clicks grow</td><td>Write latency up on the nodes of busy campaigns</td><td>Add nodes, batch adds, split a hot campaign's row</td></tr>
+<tr><td>The budget service</td><td>Servers out of slices, campaigns dropping out early</td><td>Run copies in every data center; lengthen slices a little</td></tr>
+<tr><td>The event log, if the click worker falls behind</td><td>Age of the oldest unprocessed click</td><td>Add workers; check how late the budget guard is</td></tr>
+<tr><td>Fraud, as bots adapt</td><td>The share of dropped clicks changing</td><td>Update the rules; correct past days in a correction run</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents.</p>
+<ul>
+<li><b>A full index on every server.</b> Choosing needs no network call, and we pay memory on every server.</li>
+<li><b>A cheap filter before the full score.</b> We meet the time budget and may miss a good ad.</li>
+<li><b>A set spend rate in short slices.</b> A budget cannot be overspent by much, and a dead data center strands a little money for a short time.</li>
+<li><b>Billing after the click.</b> The person never waits, and spend lags by seconds.</li>
+<li><b>Absorbing the overshoot.</b> The advertiser is never overcharged, and we sometimes show an ad nobody pays for.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time to choose ads at p50 and p99, and the share of answers cut by the deadline.</li>
+<li>Spend against budget for each campaign, and the excess we absorbed.</li>
+<li>The age of the oldest click event not yet billed.</li>
+<li>Repeats refused by the ledger, and the daily difference between raw events and the ledger.</li>
+<li>How long a pause takes to stop an ad from showing.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A learned filter that replaces the cheap score.</li>
+<li>Spend limits across a whole advertiser, not only each campaign.</li>
+<li>Reports from the raw events, with a delay that is stated.</li>
+<li>Faster detection of bots, with automatic correction of past days.</li>
+</ul>
+</section>

@@ -1,0 +1,248 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A log writer looks like a few lines of file code, and that is why it is asked. The hard part is not writing to a file. It is knowing when you may say a write has happened, and what is left on the disk when the power goes in the middle of one. The marks go to the person who keeps what was accepted apart from what is safe, and builds the smallest model that can tell the two apart.</p>
+<p formats="classic">The prompt is only: design a component that writes events to a log on disk. None of what follows is on the table until you ask. Ask first about the promise: when is an event safe, and how does a reader know where the good part of the log ends? Those answers decide the classes. File names and sizes can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are events numbered, and can the order change?</p><p><b>Interviewer:</b> Numbers start at 1 and follow the order of the calls. The number is the event's place in the log, and the order never changes.</p></div>
+<div class="talk"><p><b>You:</b> What if the payload is empty, and does a refused call use a number?</p><p><b>Interviewer:</b> An empty payload returns -1, uses no number and changes nothing. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> When is an event safe, and what does sync return?</p><p><b>Interviewer:</b> Only once sync has written it to the disk. sync returns how many events it wrote, 0 if none were waiting, and the durable count includes nothing that is only buffered.</p></div>
+<div class="talk"><p><b>You:</b> What does a record look like, and how does a reader decide where the log ends?</p><p><b>Interviewer:</b> Length, colon, check number, colon, payload, newline. The reader trusts the disk only up to the first record that is incomplete or fails its check.</p></div>
+<div class="talk"><p><b>You:</b> What does a crash lose, and can half a record be left behind?</p><p><b>Interviewer:</b> The whole buffer is lost. The first buffered record may leave a partial prefix on the disk, never a complete record. Synced records are safe.</p></div>
+<div class="talk"><p><b>You:</b> What can the writer do between a crash and the restart?</p><p><b>Interviewer:</b> It refuses new events and writes nothing. You can still read the disk. Another crash does nothing.</p></div>
+<div class="talk"><p><b>You:</b> How does a caller learn that its event is durable?</p><p><b>Interviewer:</b> The caller is acknowledged when a sync writes its event, and the acknowledgements are listed in event order. A caller whose event was lost is never acknowledged.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Safe only once written" says the writer holds two different piles, the events it has accepted and the events on the disk, and every call moves events from one to the other or doesn't. "Trusts the disk only up to the first bad record" says a record must be able to prove itself, so the code that writes a record and the code that reads one must be one thing. And "acknowledged when a sync writes it" says the acknowledgement is released inside the same step that writes, and nowhere else.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Accept events in order, give each one its place in the log, and keep them in a buffer until a sync writes them.</li>
+<li>Write each event as a record that can be checked, and read the log back up to the first bad record.</li>
+<li>Lose the buffer on a crash, find the end of the good log on restart, and cut the damage off.</li>
+<li>Acknowledge each caller once its event is durable, and let one sync cover many callers.</li>
+</ul>
+<p class="note">Left out, and said out loud: real files and the real cost of a flush, several log files, compaction, encryption, compression, and readers that follow the log. The disk here is a string that stands for the file. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: event, writer, buffer, log, disk, record, check number, caller, acknowledgement. Then drop every noun that has no behaviour of its own. An event is only a payload and a number, so it stays a string and a counter. The buffer is a plain list. A record is text made by one method. What is left is a class that owns the piles, a disk, a queue of waiting callers, a pair of methods that write and read records, and a small scan, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>EventWriter</b></td><td>One journal</td><td>Passes each call along, so the tests see ten methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Journal</b></td><td>The buffer, the disk, the waiting callers, the durable count and the down flag</td><td>Numbers and buffers events, writes them in one step, releases acknowledgements after the write, loses the buffer on a crash and restarts</td><td>Know what a record looks like, or how callers are listed</td></tr>
+<tr><td><b>Disk</b></td><td>The text that survives a crash</td><td>Appends, reads back, cuts to a size, and damages one character</td><td>Know that the text is records</td></tr>
+<tr><td><b>AckQueue</b></td><td>The callers waiting by event number, and the acknowledgements ready to take</td><td>Releases every waiting caller up to a number, hands over what is ready, and forgets the waiting on a crash</td><td>Know whether anything is on the disk</td></tr>
+<tr><td><b>RecordCodec</b></td><td>Nothing</td><td>The shape of a record format: payload to record, and record at a position back to a payload</td><td>Touch the disk</td></tr>
+<tr><td><b>TextCodec</b></td><td>Nothing</td><td>Writes length, check number, payload and a newline, and checks all of it when reading</td><td>Know where in the log it is reading</td></tr>
+<tr><td><b>LogScan</b></td><td>The payloads it found and where the good log ends</td><td>Reads records from the start and stops at the first one that is not good</td><td>Change the disk</td></tr>
+<tr><td><b>Frame</b></td><td>One payload and the position just after its record</td><td>Carries the answer of one read</td><td>Do anything</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The disk has no idea it holds records, and the codec has no idea there is a disk. The journal is the only class that knows both piles and the order they are touched in, and that order is the whole promise.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>EventWriter</code> owns a <code>Journal</code> and nothing else. The journal owns the <code>Disk</code> and the <code>AckQueue</code>, and it is handed a <code>RecordCodec</code> that it never makes. Recovery and acknowledgements added what is drawn in colour, so you can see how little they touched the rest.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the hollow diamond from <code>Journal</code> to <code>RecordCodec</code>. The journal is given its codec and asks it to write and read, so a new record format is a new class and the journal does not change. Only <code>EventWriter</code> names <code>TextCodec</code>, where it builds the journal. The second is the dashed line from <code>Journal</code> to <code>LogScan</code>. Reading the log and finding where it ends are the same loop, so one small class does both, and the journal uses it twice: once to show the log and once to restart.</p>
+<p>The line that is missing matters as well. Nothing runs from <code>Disk</code> to the codec. The disk stores text and can damage a character, and it never decides what is a good record. That decision is made in one place, <code>decode</code>.</p>
+<p>In Python there is no <code>RecordCodec</code> class. <code>TextCodec</code> has <code>encode</code> and <code>decode</code>, and that is enough for the journal to use it. In Java the interface says the same thing in a form the compiler checks. Python keeps <code>Frame</code> in <code>codec.py</code> and <code>LogScan</code> in <code>journal.py</code>, beside the classes that use them.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:sync}} follows <code>sync()</code> with two events buffered, a from the caller t1 and b from t2. Watch the order. The journal turns each buffered payload into a record through the codec, writes all the records to the disk in one call, and only then raises the durable count, empties the buffer and tells the queue to release. The caller hears nothing until the write has returned.</p>
+<figure data-figure="sync"></figure>
+<p><b>An append</b> is shorter. If the writer is down or the payload is empty it returns -1 and changes nothing. Otherwise the payload goes into the buffer, the event's number is the durable count plus the size of the buffer, and the caller is queued to wait for that number. The number is never stored on its own, so it cannot drift from the two piles it is made of.</p>
+<p>{{fig:record}} shows the record that sync writes, for the payload ab. The length says where the payload ends, so the payload may hold colons and newlines. The check number says whether the payload is the one that was written. A reader needs both: the length alone cannot tell a flipped character from a good one, and the check alone cannot say where the record stops.</p>
+<figure data-figure="record"></figure>
+<p>The writer has a short life of its own, and {{fig:writer}} draws all of it. It is up or down. A crash takes it down and throws away the buffer. While it is down every append says -1 and every sync says 0, and only a restart brings it back. A restart on a writer that never crashed is allowed, and it simply loses the buffer and keeps the disk.</p>
+<figure data-figure="writer"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>RecordCodec</code>, with <code>TextCodec</code></td><td>A new record format is a new class. Callers, the buffer and the order of the steps don't change, and recovery reads through the same interface.</td></tr>
+<tr><td class="good">Write-ahead log</td><td><code>Journal</code>: write first, release after</td><td>Nobody is told an event is safe before it is on the disk, so a crash can only lose what no caller was promised</td></tr>
+<tr><td class="good">Checksummed records</td><td>The length and check number in <code>TextCodec</code></td><td>A damaged or half-written record is found by the record itself, with no side file</td></tr>
+<tr><td class="good">Facade</td><td><code>EventWriter</code></td><td>Callers see ten methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="bad">An Event class</td><td>Left out</td><td>Nothing. It would hold a payload and a number that the journal already works out.</td></tr>
+<tr><td class="bad">Observer, for acknowledgements</td><td>Left out</td><td>Nothing yet. Callers poll <code>take_acks</code>, and a callback list adds ordering questions the spec doesn't ask.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh writer for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A buffer apart from the disk, and durable means on the disk</td><td>Two piles give the words accepted and safe two different meanings, and a crash can only touch the first</td><td>Writing every event straight to the disk makes the two the same, but costs one write for each event and leaves no place to say when a write has happened</td></tr>
+<tr><td class="picked">Acknowledgements are released inside <code>sync</code>, after the write</td><td>An acknowledgement can't come early, because the only code that releases one runs after the disk call returns</td><td>Acknowledging on append tells the caller success for something a crash can still take</td></tr>
+<tr><td class="picked">A record carries its length and a check number</td><td>The length finds the end of the record whatever the payload holds, and the check finds damage</td><td>One record for each line splits on a newline, which a payload may hold, and can't tell a half line from a whole one</td></tr>
+<tr><td class="picked">Encode and decode in one class behind an interface</td><td>The two can't disagree, and a new format changes one class</td><td>Writing in the journal and reading in the scan means two copies of the layout that drift apart</td></tr>
+<tr><td class="picked">The log ends at the first bad record</td><td>Everything before it was written in order, and nothing after it can be trusted to be in place</td><td>Skipping a bad record and going on leaves a gap in the numbers, and hunting for the next record can mistake a payload for one</td></tr>
+<tr><td class="picked">Recovery cuts the disk after the last good record</td><td>New records follow good ones, so the next scan reaches them</td><td>Appending after the damage hides every new record behind the bad one</td></tr>
+<tr><td class="picked">An event's number is the durable count plus the buffer's size</td><td>Nothing is stored twice, so a crash and a restart can't leave a counter out of step</td><td>A separate counter must be reset in every place the piles change, and one place is always forgotten</td></tr>
+<tr><td class="picked">Waiting callers kept by event number, released up to a number</td><td>One sync covers any number of callers, and the list comes out in event order because numbers only grow</td><td>One callback for each event needs the journal to know who is waiting and how</td></tr>
+<tr><td class="picked">The check number is a sum of codes times positions, modulo 65521</td><td>It is exact in whole numbers and the same in every language</td><td>A real log uses a stronger check. This one can miss some damage, such as changes in two places that cancel out in the sum, which is fine for a model and said here so no one is surprised.</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about many threads. Picture two threads calling <code>append</code> at the same moment. Both read the buffer's size as 0, both compute the number 1, and one event overwrites or follows the other with the same number. The order the spec promises is gone, and so is the rule that a number is the event's place in the log.</p>
+<p>The fix is to make taking a number and buffering the event one step, and that step already exists: it is <code>append</code> in the journal. Put one lock on the journal and take it in every method. <code>append</code> and <code>sync</code> change the two piles, <code>crash</code> and <code>recover</code> change both and the flag, and <code>read_log</code>, <code>durable_count</code> and <code>take_acks</code> read what those write, so a reader never sees a record half written. In Java that is <code>synchronized</code> on the methods. In Python it is a lock held around their bodies.</p>
+<p>Sync is where the cost is. With one lock, every append waits while the disk call runs, and a real disk call is the slowest thing in the whole component. The usual answer is that one sync should cover every event buffered before it. Under the lock the sync takes the whole buffer and notes how many events that is, then writes outside the lock while new appends fill a fresh buffer. Two syncs must still write in order, so only one runs at a time, and a thread that finds a sync already running waits for it and is covered by it if its event was in that buffer. That is the same idea as a batch, and it is why one sync can acknowledge many callers.</p>
+<p>The order of the acknowledgement is the part you can't skip. A caller is released only after the write has returned, inside the same sync, so adding threads can't make an acknowledgement come early. The waiting list needs the journal's lock, because appends add to it while syncs remove from it.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time, and it never blocks or sleeps. It writes in one step by keeping sync a single method. That the codec writes what it can read is true only by agreement, which is why they sit in one class. One lock per journal is right at this size.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py  EventWriter, the class the tests call
+journal.py   Journal and LogScan
+codec.py     TextCodec, Frame and the check number
+disk.py      Disk
+acks.py      AckQueue</code></pre>
+<pre data-lang="java"><code>EventWriter.java   the class the tests call
+Journal.java
+Disk.java
+AckQueue.java
+RecordCodec.java   what every record format shares
+TextCodec.java
+LogScan.java
+Frame.java</code></pre>
+<p>Java has the interface that Python goes without, and it has one file for each class, where Python puts <code>LogScan</code> beside the journal and <code>Frame</code> beside the codec. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that appends three events, syncs, simulates a crash with a few characters torn off, restarts and prints what survived. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a buffer and a sync that write a readable record beat a clever recovery that has nothing to read. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new record format?" Point at the codec. Show that only <code>EventWriter</code> names the old one.</li>
+<li>"When is a caller told its event is safe?" Inside sync, after the disk write returns, and nowhere else.</li>
+<li>"Why is there no Event class?" Because it would have no behaviour. A payload and a number are enough.</li>
+<li>"What if the last record is half written?" It fails its length or its check, the scan stops there, and recovery cuts it off.</li>
+<li>"How would you test the record format alone?" Encode a payload and decode it back, with no disk and no journal.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things later stages add, such as the down flag, the waiting callers and the batch. Leave those out until their stage.</p>
+
+<h4 data-stage="append-and-sync"></h4>
+<p>Keep two piles: a list of payloads that are accepted but not written, and the disk. The number of an event is the count of durable events plus the buffer's size after it is added, so nothing else needs to be counted. A refused event returns before it reaches the buffer, so it uses no number.</p>
+<pre data-code="Journal.append"></pre>
+<p>Sync turns every buffered payload into a record and writes them all with one call. Only then does it raise the durable count and clear the buffer. With an empty buffer it does nothing and returns 0.</p>
+<pre data-code="Journal.sync"></pre>
+<p>The record is the part to get right now, because everything later reads it. The record starts with the payload's length, then the check number, then the payload, then a newline.</p>
+<pre data-code="TextCodec.encode"></pre>
+<p>Reading is the same layout in reverse. It finds the first colon for the length, the second for the check number, then takes exactly that many characters as the payload and requires a newline after them. It returns nothing when any step fails, including a payload cut short and a check number that doesn't match.</p>
+<pre data-code="TextCodec.decode"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>append</code></td><td>O(1)</td><td>One check and one add to the buffer</td></tr>
+<tr><td><code>sync</code></td><td>O(characters written)</td><td>Each buffered payload is encoded once and the disk is written once</td></tr>
+<tr><td><code>durable_count</code></td><td>O(1)</td><td>A stored number</td></tr>
+<tr><td><code>read_log</code></td><td>O(disk)</td><td>One scan from the start of the disk</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an empty payload that must use no number, a payload holding colons that the length has to cope with, duplicate payloads that must all be kept, a sync with nothing to write, a log read before any sync (it is empty), and a second sync that must return 0.</p>
+
+<h4 data-stage="crash-recovery"></h4>
+<p>A crash is three changes: the writer goes down, the buffer is dropped, and a prefix of the first buffered record may reach the disk. The prefix is capped at one character short of the whole record, so a crash can never leave a complete record that was not synced. A crash while already down does nothing.</p>
+<pre data-code="Journal.crash"></pre>
+<p>{{fig:tail}} shows what is left: a good record and half of the next. The reading loop stops where the next record is not good, and it also remembers where it stopped.</p>
+<figure data-figure="tail"></figure>
+<pre data-code="LogScan"></pre>
+<p>Recovery runs the same scan, cuts the disk to the position where the good log ended, empties the buffer and the waiting callers, sets the durable count to the number of survivors and brings the writer back up. The next event is numbered one above that count, with no other change.</p>
+<pre data-code="Journal.recover"></pre>
+<p>Damage in the middle is the case people forget. {{fig:damaged}} shows a flipped character in the second record of three. The scan stops there, so the third record is no longer read although it is fine, and recovery cuts it off with the rest. The durable count only changes when recovery runs.</p>
+<figure data-figure="damaged"></figure>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>crash</code></td><td>O(record)</td><td>One record is encoded to cut a prefix of it</td></tr>
+<tr><td><code>recover</code></td><td>O(disk)</td><td>One scan, one cut</td></tr>
+<tr><td><code>damage</code></td><td>O(1) in Java, O(disk) in Python</td><td>Java sets one character in place. Python builds a new string.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a crash with 0 or a negative count (nothing reaches the disk), a count larger than the record (it is capped), a crash with nothing buffered, a second crash while down, an append and a sync while down, damage on the first record, the middle and the last, a position out of range, and recovery on a writer that never crashed, which is a restart.</p>
+
+<h4 data-stage="acknowledgements"></h4>
+<p>Callers who give a name are queued by event number as they are accepted. A caller with an empty name is anonymous and is never queued, which is what <code>append</code> uses. The queue keeps its waiting callers in insertion order, and numbers only grow, so the order is the event order for free.</p>
+<pre data-code="AckQueue.release"></pre>
+<p>{{fig:acks}} shows one sync releasing three callers. Everything up to the new durable count moves from waiting to ready in one pass, and taking the ready list empties it. A crash forgets the waiting callers but leaves the ready list alone, so an acknowledgement released before the crash is still there to take.</p>
+<figure data-figure="acks"></figure>
+<p>The batch is one line in <code>append</code>, the method shown in the first stage. After an accepted event, if the batch is on and the buffer has reached it, the journal runs <code>sync</code> itself. A refused event never reaches that line, and a writer that is down refuses everything, so nothing triggers. The batch counts only the buffer, so a manual sync resets the count.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>submit</code></td><td>O(1), or a sync when the batch fills</td><td>One add to the queue, then the same append</td></tr>
+<tr><td><code>take_acks</code></td><td>O(ready)</td><td>A copy of the list, then it is cleared</td></tr>
+<tr><td>release inside <code>sync</code></td><td>O(waiting)</td><td>One pass over the waiting callers</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an anonymous caller that must never be listed, a refused submit that must queue nothing, a caller whose event was lost in a crash, an acknowledgement released before a crash that must still be taken, a batch of 0 that turns it off, a batch counted on the buffer only, and numbers that carry on after recovery.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">If time is left after the last stage, you may get one of these to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="new-format">A team wants the log in a different record format.</h4>
+<div class="strip">
+<div class="cls new"><b>BinaryCodec</b> <span>a new class that writes and reads the new layout</span></div>
+<div class="cls changed"><b>EventWriter</b> <span>builds the new codec instead of the old one</span></div>
+<div class="cls changed"><b>Disk</b> <span>only if the new layout is raw bytes rather than text</span></div>
+<div class="cls"><b>Journal</b> <span>same</span></div>
+<div class="cls"><b>LogScan, Frame, AckQueue</b> <span>same</span></div>
+</div>
+<p>Encoding and decoding already sit behind one interface, so the journal never learns the layout. Recovery reads through the same codec, so it still finds the end of the log. Ask what happens to logs already written in the old layout: a marker at the start of the disk, or a reader that tries the old codec first, answers it, and callers still notice nothing.</p>
+
+<h4 data-twist="rotation">The log file must not grow forever.</h4>
+<div class="strip">
+<div class="cls new"><b>Segment</b> <span>one piece of the log, with its own text</span></div>
+<div class="cls changed"><b>Disk</b> <span>holds a list of segments and writes only to the last</span></div>
+<div class="cls changed"><b>Journal</b> <span>scans only the last segment on restart, and keeps the count of the older ones</span></div>
+<div class="cls"><b>EventWriter, AckQueue</b> <span>same</span></div>
+<div class="cls"><b>RecordCodec, TextCodec, LogScan, Frame</b> <span>same</span></div>
+</div>
+<p>When the last segment is large, a new one is started and the old one is closed. Event numbers keep running across segments, so the number is still the event's place in the whole log. Older segments were closed cleanly, so only the last one can have a damaged tail, and recovery needs to scan only that one.</p>
+
+<h4 data-twist="many-writers">Fifty threads append at the same time.</h4>
+<div class="strip">
+<div class="cls changed"><b>Journal</b> <span>a lock around each method, and a sync that takes the buffer in one step</span></div>
+<div class="cls"><b>EventWriter</b> <span>same</span></div>
+<div class="cls"><b>Disk, AckQueue</b> <span>same, reached only under the journal's lock</span></div>
+<div class="cls"><b>RecordCodec, TextCodec, LogScan, Frame</b> <span>same</span></div>
+</div>
+<p>Taking a number and buffering the event must be one step under one lock, or two threads get the same number. A sync waits for no one: it covers every event buffered before it takes the buffer, and a thread whose event is in that buffer is acknowledged by it. The concurrency part above has the details.</p>
+
+<h4 data-twist="reader-while-writing">A reader tails the log while it is being written.</h4>
+<div class="strip">
+<div class="cls new"><b>Reader</b> <span>remembers a position and returns the records after it</span></div>
+<div class="cls changed"><b>LogScan</b> <span>can start at a given position, not only at the start</span></div>
+<div class="cls changed"><b>Journal</b> <span>says where the durable end of the disk is</span></div>
+<div class="cls"><b>Disk, AckQueue, EventWriter</b> <span>same</span></div>
+<div class="cls"><b>RecordCodec, TextCodec, Frame</b> <span>same</span></div>
+</div>
+<p>A reader may only trust records up to the durable end, since the buffer is not on the disk at all. A partly written tail is skipped by the same length and check test that recovery uses, so the reader needs no new rule. It remembers the position after the last record it returned, and the next call carries on from there.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Acknowledging a caller when its event is accepted, or when the write is called, instead of after the write has returned.</li>
+<li>Counting buffered events as durable, so the durable count runs ahead of the disk.</li>
+<li>Writing records one to a line with no length, so a payload holding a newline breaks the log.</li>
+<li>Writing the record in one class and reading it in another, so the two drift apart.</li>
+<li>Reading past a bad record, which leaves a gap in the numbers and hides the order.</li>
+<li>Leaving the torn tail on the disk after a restart, so every later record sits behind it and is never read.</li>
+<li>Letting a refused append use a number, or queue a caller to be acknowledged.</li>
+<li>Letting a crash that tears a record write the whole record, which makes an event durable that was never synced.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for -1, 0 or false.</li>
+<li formats="classic machine-coding">No answer for two threads appending at once.</li>
+</ul>
+</section>

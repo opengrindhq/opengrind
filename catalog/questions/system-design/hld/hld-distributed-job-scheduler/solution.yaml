@@ -1,0 +1,89 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: tenants, label: Teams that use the scheduler, value: 2000, unit: teams}
+    - {id: schedules, label: Recurring jobs registered, value: 1000000, unit: jobs}
+    - {id: runs_per_schedule, label: Runs of an average recurring job in a day, value: 10, unit: runs/day}
+    - {id: oneoff_day, label: One-off runs added in a day, value: 5000000, unit: runs/day}
+    - {id: top_share, label: 'Share of an hour''s recurring runs set for its first minute', value: 40, unit: '%'}
+    - {id: strict_share, label: 'Share of those runs that must start on the minute, the most allowed', value: 5, unit: '%'}
+    - {id: strict_window_s, label: How soon after its time a strict run must start, value: 3, unit: s}
+    - {id: spread_s, label: Window the other runs may start in after their time, value: 300, unit: s}
+    - {id: avg_run_s, label: How long an average run takes, value: 60, unit: s}
+    - {id: slot_util, label: How full we let the worker slots get at the peak, value: 80, unit: '%'}
+    - {id: slots_per_worker, label: Runs one worker machine runs at once, value: 8, unit: slots}
+    - {id: heartbeat_s, label: How often a running worker reports it is alive, value: 30, unit: s}
+    - {id: lease_s, label: How long a claim lasts without a heartbeat, value: 90, unit: s}
+    - {id: reap_s, label: How often the dispatcher looks for claims that ran out, value: 10, unit: s}
+    - {id: writes_per_run, label: 'Store writes for one run: create, claim, finish, next time', value: 4, unit: writes}
+    - {id: make_writes, label: 'Store writes to make one run ahead: the insert and the next-time move', value: 2, unit: writes}
+    - {id: store_writes, label: Writes per second one store primary takes with room to spare, value: 10000, unit: writes/s}
+    - {id: run_bytes, label: Bytes of history for one run with its attempts, value: 1000, unit: bytes}
+    - {id: history_days, label: How long run history is kept, value: 90, unit: days}
+    - {id: disp_claims, label: Claims per second one dispatcher hands out, value: 5000, unit: claims/s}
+    - {id: lookahead_s, label: How far ahead a scheduler makes the runs it must start, value: 60, unit: s}
+    - {id: retry_base_s, label: Wait before the first retry, value: 30, unit: s}
+    - {id: backoff, label: How much each wait grows over the last, value: 2, unit: x}
+    - {id: max_attempts, label: Tries a run gets before it is marked failed, value: 4, unit: tries}
+    - {id: downstream_down_min, label: How long a team's own database is down in a bad outage, value: 20, unit: min}
+    - {id: hold_max_min, label: Longest a team's retries are held before their tries are spent, value: 60, unit: min}
+    - {id: release_start, label: 'Share of a team''s quota let out in the first minute after a hold', value: 10, unit: '%'}
+    - {id: outage_h, label: How long the whole scheduler is down in the worst case we plan for, value: 6, unit: hours}
+    - {id: burst_runs, label: One-off runs one team adds at once for a backfill, value: 1000000, unit: runs}
+  formulas:
+    - {id: runs_day, label: All runs in a day, formula: schedules * runs_per_schedule + oneoff_day, unit: runs/day}
+    - {id: avg_rate, label: Runs starting per second on average, formula: runs_day / DAY, unit: runs/s}
+    - {id: top_runs, label: 'Recurring runs set for the first minute of an hour', formula: schedules * runs_per_schedule * HOUR / DAY * top_share / 100, unit: runs}
+    - {id: unspread_rate, label: 'Runs starting per second in that minute, if all start on time', formula: top_runs / 60 + avg_rate, unit: runs/s}
+    - {id: peak_rate, label: 'Runs starting per second over the first minutes of the hour, the rest spread', formula: 'top_runs * (strict_share / 100 / 60 + (1 - strict_share / 100) / spread_s) + avg_rate', unit: runs/s}
+    - {id: peak_running, label: Runs going at once at the peak, formula: peak_rate * avg_run_s, unit: runs}
+    - {id: slots, label: Worker slots for the peak at the target fill, formula: ceil(peak_running / (slot_util / 100)), unit: slots}
+    - {id: workers, label: Worker machines for those slots, formula: ceil(slots / slots_per_worker), unit: workers}
+    - {id: unspread_slots, label: Worker slots needed if every run started on its minute, formula: ceil(unspread_rate * avg_run_s / (slot_util / 100)), unit: slots}
+    - {id: spread_saving, label: Slots without the window against slots with it, formula: unspread_slots / slots, unit: x}
+    - {id: strict_burst, label: Strict runs set for the first second of an hour, formula: top_runs * strict_share / 100, unit: runs}
+    - {id: burst_rate, label: 'Runs starting per second in the strict window: strict, spread and average', formula: 'strict_burst / strict_window_s + top_runs * (1 - strict_share / 100) / spread_s + avg_rate', unit: runs/s}
+    - {id: burst_claim_headroom, label: What one dispatcher hands out against that, formula: disp_claims / burst_rate, unit: x}
+    - {id: heartbeats, label: Heartbeats per second at the peak, formula: peak_running / heartbeat_s, unit: writes/s}
+    - {id: burst_writes_naive, label: 'Store writes per second in the strict window, strict runs made at their time', formula: burst_rate * writes_per_run + heartbeats, unit: writes/s}
+    - {id: burst_writes, label: 'Store writes per second in the strict window, strict runs made a minute ahead', formula: 'strict_burst / strict_window_s + (burst_rate - strict_burst / strict_window_s) * writes_per_run + heartbeats', unit: writes/s}
+    - {id: burst_write_headroom, label: What one store primary takes against that, formula: store_writes / burst_writes, unit: x}
+    - {id: premake_writes, label: 'Store writes per second in the minute before the hour, making its runs evenly', formula: top_runs * make_writes / lookahead_s + heartbeats, unit: writes/s}
+    - {id: premake_headroom, label: What one store primary takes against that, formula: store_writes / premake_writes, unit: x}
+    - {id: history_bytes, label: Run history kept, formula: runs_day * run_bytes * history_days, unit: bytes}
+    - {id: restart_delay, label: Longest a dead worker's run waits before it is handed out again, formula: lease_s + reap_s, unit: s}
+    - {id: retry_wait_2, label: Wait before the second retry, formula: retry_base_s * backoff, unit: s, aside: true}
+    - {id: retry_wait_3, label: Wait before the third retry, formula: retry_base_s * backoff ** 2, unit: s, aside: true}
+    - {id: retry_span, label: 'Time from the first failure to the last try, with no random spread', formula: retry_base_s * (backoff ** (max_attempts - 1) - 1) / (backoff - 1), unit: s}
+    - {id: down_over_span, label: The outage of a team's database against the retry span, formula: downstream_down_min * 60 / retry_span, unit: x}
+    - {id: missed, label: Recurring runs whose time passes while the scheduler is down, formula: schedules * runs_per_schedule * outage_h * HOUR / DAY, unit: runs}
+    - {id: catchup_runs, label: 'Runs to make up: each job''s latest missed time, and every one-off run due', formula: 'min(schedules, missed) + oneoff_day * outage_h * HOUR / DAY', unit: runs}
+    - {id: catchup_writes, label: 'Store writes to make up: a row for each skipped time, and each run made up', formula: 'missed - min(schedules, missed) + catchup_runs * writes_per_run', unit: writes}
+    - {id: capacity_rate, label: Runs the fleet can start per second when every slot is used, formula: slots / avg_run_s, unit: runs/s}
+    - {id: spare_rate, label: Starts per second left over at the average load, formula: capacity_rate - avg_rate, unit: runs/s}
+    - {id: drain_latest_min, label: 'Time for the fleet to start those runs, at the average load', formula: catchup_runs / spare_rate / 60, unit: min}
+    - {id: write_drain_min, label: 'Time for the store to write them, at the average load', formula: catchup_writes / (store_writes - avg_rate * writes_per_run) / 60, unit: min}
+    - {id: drain_all_min, label: 'Time for the fleet to make up every missed run, one-off ones too', formula: (missed + oneoff_day * outage_h * HOUR / DAY) / spare_rate / 60, unit: min}
+    - {id: fifo_wait_min, label: How long others wait behind a backfill if the oldest run goes first, formula: burst_runs / capacity_rate / 60, unit: min}
+rubric:
+  strong:
+    - Works out the start rate at the top of the hour, not just the average, and lets most jobs start within a window so the fleet isn't sized for one minute
+    - Makes a run's id from its job and its time, so two schedulers firing the same time make one run, not two
+    - Hands each run out with a claim that expires unless the worker keeps reporting, and says what happens when the worker comes back late
+    - Says runs are at least once, and gives the job a stable run id and an attempt number so its own writes can be made safe to repeat
+    - Gives each job a rule for missed runs after an outage, and makes up the backlog without flooding the fleet
+    - Shares the fleet between teams by quota, so one team's backlog can't hold up another's on-time runs
+  weak:
+    - Runs a single cron box, or a loop that reads the whole job table every second
+    - Promises exactly once without saying what happens to a worker that pauses and comes back
+    - Retries at once and without limit, so a team's outage turns into a flood
+    - Starts every missed run the moment the scheduler is back
+    - Puts every team's runs in one queue, oldest first
+commonMistakes:
+  - Using a lock taken by a worker with no expiry, so a dead worker holds its run for ever
+  - Firing runs from a timer kept only in memory, so a restart loses every time it held
+  - Retrying a job whose work isn't safe to repeat, with no run id for the job to check
+  - Sizing the worker fleet from the average start rate and forgetting the top of the hour
+  - Advancing a job's next time before its run is written, so a crash in between loses a run
+  - Computing schedules in one fixed zone and ignoring the hour that repeats or vanishes when clocks change
+vocabulary: [cron expression, lease, heartbeat, fencing token, idempotency key, at-least-once, exponential backoff, jitter, catch-up policy, dead letter, fair share, quota, look-ahead window, time zone]

@@ -1,0 +1,402 @@
+schema: 1
+scale:
+  - >-
+    About {{daily_devs}} use it on a day. In the busiest hour {{peak_share}} of them edit at once, and each spends about {{active_hours}} editing.
+  - >-
+    Keys inside a word come {{key_gap_ms}} apart, longer than the pause of {{pause_ms}}, so a pause alone would fire on every gap. A request waits for the end of an edit and then the pause, and goes once more after each accept: {{req_per_hour}} each, about one every {{req_gap_s}}. The service sees {{req_peak}} at peak and {{req_day}} in all.
+  - >-
+    A prompt has no instructions, since the model was trained on its layout. It is {{defs_tokens}} of definitions, an edit log of up to {{hist_high_tokens}}, {{regions}} of {{region_tokens}} each and {{excerpt_tokens}} around the cursor: {{prompt_tokens}} in all. Only {{fresh_tokens}} are new since the session's last request. The edit written is {{out_tokens}}.
+  - >-
+    The log reaches back about {{log_span_s}}. The raw keys over that span would be {{raw_log_tokens}}, and the edited files whole, before and after, {{snapshot_tokens}}.
+  - >-
+    The times are at peak, with others sharing the GPU, and {{budget_ms}} holds nineteen times in twenty. Cached, the edit is on screen at {{warm_shown_ms}}: pause {{pause_ms}}, trip and wait for a GPU {{net_ms}}, reading {{warm_prefill_ms}}, writing {{decode_ms}}, leaving {{slack_ms}}. Read whole, {{cold_prefill_ms}} of reading brings it to {{cold_shown_ms}}. Rewriting a whole site would bring it to {{rewrite_ms}}. After an accept, the next step of a chain is ready at {{jump_ms}}.
+  - >-
+    The log is cut from {{hist_high_tokens}} to {{hist_low_tokens}} every {{trim_every}}. Read on the developer's time, the cut prompt would bring the edit to {{cut_shown_ms}}; read ahead of need, the definitions and the shorter log are {{warm_cut_tokens}}, so a request reads {{avg_fresh}} on average and takes {{gpu_s_per_req}}. That needs {{gpus}} at {{target_util}} of capacity, {{cost_day}} if run all day, {{cost_dev_day}}.
+  - >-
+    With nothing of a session cached it would need {{nocache_gpus}}; working out each next edit ahead would need {{prefetch_gpus}}. A hosted model at {{hosted_req_price}}, nothing reused, would cost {{hosted_cost_dev_day}}.
+  - >-
+    A session holds {{kv_per_session}} of attention cache. About {{sessions_per_gpu}} per GPU need {{cache_need_gpu}} of the {{gpu_cache_bytes}} left after the weights, live prompts only. Unfreed, the dead tails of requests would fill the rest in {{dead_tail_s}}. A prompt copied back from host memory takes {{restore_ms}}.
+  - >-
+    A developer who keeps typing presses about {{keys_during}} before the edit arrives, and {{moved_share}} of returned edits arrive against a changed file. With {{edit_share}} of requests answered by an edit and {{rebase_keep}} of moved edits still valid, {{shown_per_hour}} are shown against {{shown_drop_per_hour}} if late ones were dropped, and {{accepted_per_hour}} accepted, about {{accepted_per_day}} per developer.
+clarifications:
+  - question: >-
+      How many developers, and how much do they edit?
+    answer: >-
+      About {{daily_devs}} on a day. In the busiest hour {{peak_share}} of them edit at once, and each spends about {{active_hours}} editing.
+  - question: >-
+      How fast must a predicted edit appear, and how is it taken?
+    answer: >-
+      Within {{budget_ms}} of the developer stopping, for nineteen requests in twenty. One key takes it; if it is elsewhere, one key goes there first.
+  - question: >-
+      Can the next edit be far from the cursor, even in another file?
+    answer: >-
+      Yes, and those are the ones developers value most. Here is a typical case.
+    figures: [rename:case]
+  - question: >-
+      What does the editor know about recent activity?
+    answer: >-
+      Everything the developer did, key by key, like this. What to do with it is yours to decide.
+    figures: [trail:keys]
+  - question: >-
+      Does the editor know where a name is defined and used?
+    answer: >-
+      For the main languages, yes, including unsaved changes. For the rest, only the text.
+  - question: >-
+      May code leave the machine, and may we keep it?
+    answer: >-
+      It comes to our service with each request. Nothing with code in it is kept unless the organisation opted in to sharing traces, and then only for a limited time. Some organisations list files that must never be sent.
+  - question: >-
+      Do we run the model or call one?
+    answer: >-
+      Your call. We have GPUs, about {{gpu_hour_cost}} each, owned and run, and the company wants a cost per developer per day.
+  - question: >-
+      Does the developer stop typing while we work?
+    answer: >-
+      No. Answers often arrive after a few more keys, like these.
+    figures: [moved:case]
+  - question: >-
+      What makes a prediction good?
+    answer: >-
+      One the developer keeps. Here is what became of four of them; you decide how to count.
+    figures: [counted:case]
+  - question: >-
+      What is left out?
+    answer: >-
+      Completing the line being typed, chat questions, search over the whole repository, and the inside of the GPU serving engine. The short pause before a request and cancelling stale ones work as they do for completions.
+approaches:
+  - id: cursor-completion
+    name: >-
+      A completion model sent the code around the cursor
+    idea: >-
+      Treat edit prediction as a completion: send the code around the cursor after each pause and let the model change something near it.
+    keyInsight: >-
+      It sees where the developer is, not what they are changing, and it can never reach another line or file.
+    commonMistakes:
+      - >-
+        Building context from the file around the cursor alone, which shows where the developer is but not what they are changing
+  - id: history-anywhere
+    name: >-
+      The edit history in full, and the model names the place
+    idea: >-
+      Send every recent keystroke or the edited files before and after, and let the model answer with a file, a line and the new text.
+    keyInsight: >-
+      The history costs two to ten times the budget, and the model is asked to edit text it never saw, by a line number that may have moved.
+    commonMistakes:
+      - >-
+        Feeding raw keystrokes or whole files before and after into the prompt, so the history costs two to ten times the tokens
+      - >-
+        Asking the model for a line number anywhere in the project, when it can only edit text it was shown
+  - id: diff-log-sites-placed-warm
+    name: >-
+      A log of recent diffs, sites from the editor, edits placed by their text, sessions kept warm
+    idea: >-
+      The editor keeps a short log of joined diffs across files, oldest first, cut to a budget in steps, with the definitions they touched. It sends a few sites the language tooling finds for what changed. A fine-tuned small model answers with a site, the text to replace and the new text. The editor places the answer on the current text by that replaced text, dropping it when it no longer fits. Every request of a session goes to the server holding its prompt, and a cut prompt is read ahead of need. Edits still there after a minute, edits typed by hand that were predicted, a replay set from held-out developers and an experiment by developer say whether it helps.
+    keyInsight: >-
+      The intent is in the trail of edits, the places are known by the editor, and an answer survives more typing only if it carries the text it replaces; the deadline holds only because the front of the prompt repeats on the same server.
+    strong: true
+    commonMistakes:
+      - >-
+        Applying a prediction to the file as it was when the request left, or dropping every prediction that arrives late
+      - >-
+        Cutting one old diff off the front of the log on every request, so no prompt ever repeats and every read starts cold
+      - >-
+        Counting accepted suggestions, which ignores edits undone a minute later and edits the developer typed that were predicted
+wrongApproaches:
+  - id: cursor-only
+    idea: >-
+      Send the code around the cursor and let the model change something near it.
+    whyWrong: >-
+      A file halfway through a change looks like ordinary code with one odd name, and the uses in other files are never seen.
+    counterexample: >-
+      The developer renames a parameter; a keyword call in another file will break.
+    probe: >-
+      The developer just renamed this parameter. A file they don't have open calls the function with the old name as a keyword. Where does your design see that call?
+    figures: [rename]
+  - id: raw-history
+    idea: >-
+      Send every keystroke of the last few minutes, or every edited file before and after.
+    whyWrong: >-
+      Over the log's span the keys come to {{raw_log_tokens}} and the files to {{snapshot_tokens}}, against a budget of {{hist_high_tokens}}, mostly typos and unchanged lines, and the file snapshots lose the order.
+    counterexample: >-
+      Five minutes of typing with typos and undos, across three files.
+    probe: >-
+      How many tokens is five minutes of a developer's typing in your prompt, and how much of it says what they are doing?
+    figures: [trail]
+  - id: model-names-line
+    idea: >-
+      Give the model the list of files and let it answer with any file and line.
+    whyWrong: >-
+      It edits text it was never shown, by a line number that may have moved, and where a name is used is a fact the editor already knows.
+    counterexample: >-
+      The model answers with line eighty-eight of a file it never read.
+    probe: >-
+      Your model says the next edit is at line eighty-eight of another file. What is on that line, and how does the model know?
+    figures: [rename]
+  - id: stale-or-dropped
+    idea: >-
+      Show the edit against the file as it was when the request left, or drop it whenever the file has changed.
+    whyWrong: >-
+      Shown as it is, it lands on the wrong text; dropped, it throws away {{moved_share}} of the answers, most of which still fit.
+    counterexample: >-
+      A line was added above the edit's place while the request was out.
+    probe: >-
+      The developer added a line above while the request was out. What does your editor do with the answer?
+    figures: [moved]
+  - id: any-server
+    idea: >-
+      Balance requests over whichever model server is free.
+    whyWrong: >-
+      No server sees a session's earlier prompt, so every request reads it whole, the edit arrives at {{cold_shown_ms}} against {{budget_ms}}, and it takes {{nocache_gpus}} instead of {{gpus}}.
+    counterexample: >-
+      Two requests of one developer, a few seconds apart, land on two servers.
+    probe: >-
+      Two requests of the same developer, seconds apart, go to different servers. What does the second one read, and when does its edit arrive?
+    figures: [timing]
+  - id: acceptance-rate
+    idea: >-
+      Judge the model, and every new version, by the share of shown edits accepted.
+    whyWrong: >-
+      It counts an edit undone twenty seconds later as a success, rises when only safe edits are shown, and never sees an edit we had and didn't show.
+    counterexample: >-
+      An accepted edit is undone; another is never shown and then made by the developer themselves.
+    probe: >-
+      Your acceptance rate went up with the new model. Name two ways it could be worse.
+    figures: [counted]
+hints:
+  - level: 1
+    text: >-
+      Look at a file halfway through a rename. What can the model tell from the file alone, and what can't it?
+    when: >-
+      Their context is the code around the cursor.
+  - level: 2
+    text: >-
+      How many tokens would the last few minutes of keys be? What is the shortest record that still says what changed, and in what order?
+    when: >-
+      They send raw keystrokes or whole files.
+  - level: 3
+    text: >-
+      The next edit is in a file the model hasn't seen. Who already knows where a name is used?
+    when: >-
+      The model names a line anywhere, or edits only near the cursor.
+  - level: 4
+    text: >-
+      The developer typed two more keys while you worked. How does the editor know whether your answer still fits?
+    when: >-
+      They show answers as they arrive, or drop every late one.
+  - level: 5
+    text: >-
+      Between two requests of one developer, how much of the prompt changed? Where would the rest have to be for it not to be read again?
+    when: >-
+      Their edit misses the deadline, or requests go to any server.
+  - level: 6
+    text: >-
+      What can a developer do with an edit after taking it, and what about the edits you never showed?
+    when: >-
+      They measure acceptance alone.
+deepDives:
+  - question: >-
+      The model has to know what the developer is in the middle of doing, and the prompt has a budget of {{hist_high_tokens}} for it. How do you turn the last few minutes of editing into context?
+    goodAnswer: >-
+      Rejects the code around the cursor alone, which shows a half-done rename as ordinary code. Rejects raw keys, {{raw_log_tokens}} over the log's span and mostly typos, and whole files before and after, {{snapshot_tokens}} with no order. Builds a log of diffs in the editor. An edit joins the newest hunk if it is in the same file and close to it; otherwise it opens a new one. A hunk whose net effect is nothing is removed. Older hunks never change, because a hunk is written with its file and function and never its line number. Orders all files by time, oldest first, so the newest change sits next to the cursor. Shortens pastes and formatter rewrites and marks them, skips generated and forbidden files, and keeps accepted edits marked. Adds the signatures of the names in the hunks the log holds, from the editor's language tooling, built by that one rule and only at a cut; later names are appended to the log. Leaves out definitions from forbidden files. Cuts the log from {{hist_high_tokens}} to {{hist_low_tokens}} by whole hunks, in one step, which keeps about {{log_span_s}} of history. Names the limits: joining only the newest hunk can split a change, an undo can empty a hunk mid-log, a rename older than the log's span drops out with its definition, and a branch switch clears the log. Under the push, says every new line sits next to the last, so it joins the newest hunk, and only the end of that hunk changes, so each request still reads little. Says a hunk closes at a set size, so the new function becomes a run of hunks. Without that, one hunk would grow past what a cut back to {{hist_low_tokens}} can keep, and a cut that drops only whole hunks would have to drop it all, or none. With it, the cut drops the oldest part of the function and keeps the newest lines and the definitions of the names they use.
+    push: >-
+      The developer types a new function from scratch for four minutes, a line or two at each pause, each line just below the last. What does the log hold at the end, and what happens when it is cut?
+    figures: [trail, prompt:parts]
+  - question: >-
+      The next edit is often in another function or another file. How does the design predict where it lands as well as what it is, and carry a change through several places?
+    goodAnswer: >-
+      Rejects edits near the cursor only, which miss every use in another file. Rejects the model naming any file and line, which edits text it never saw. Has the editor ask its language tooling, after each edit, for the places that use what the newest hunks changed: uses of a renamed name, callers of a changed function, places that build a type that gained a field. Falls back to searching open files for the removed text. Ranks them, same function, then open files, then the rest, and sends {{regions}} of {{region_tokens}} each. The model answers with a site, the exact text it replaces and the new text, or none; it writes an edit on only {{edit_share}} of requests. It leaves a positional call alone where a find-and-replace would not. Explains the answer's shape. A file's line number moves. Lines counted inside the site are safer, but a miscounted line replaces the wrong text and passes the check, where a miscopied text fails it. A whole site rewritten misses the deadline. The replaced text lets the service check the edit and the editor place it. Tries each edit on a scratch copy and drops it on a new error from the editor's tooling. For a chain, sends the next request at each accept with no pause. A jump waits as a marker until its key, and a rejection goes into the log. Rejects working out the next edit ahead, which costs GPUs for edits mostly never taken, and all sites in one answer. Hands a long rename to the editor's own refactoring. Says what a fooled model can reach: a link, a command, a dependency or a copied key in new text. Flags those, shows them as a full diff, never on the chain's key, and pauses a chain after three accepts. Under the push, says the first request sends the three best-ranked builders, those in the open file, and the model picks one, likely the nearest. After each accept the next request asks for sites again, so the one just edited is gone and the fourth in the open file comes into view. Once the open file is done, the next is a jump into another file. A new field has no exact refactoring as a rename does, so the chain stays one key at a time. Each builder may need a different value, which is why the model writes each one. After three accepts the chain pauses for a fresh look, then goes on.
+    push: >-
+      The developer adds a field to a type. The language tooling finds eleven places that build that type, four of them in the open file. What goes into the first request, and how does the developer get through all eleven?
+    figures: [diagram:sites, rename, chain]
+  - question: >-
+      The developer keeps typing while a request is out, and the edit must still arrive within the budget. How does an answer stay valid against a file that moved on, and how does it arrive in time?
+    goodAnswer: >-
+      Works out about {{keys_during}} typed before the edit arrives, and {{moved_share}} of answers against a changed file. Rejects dropping them, which shows {{shown_drop_per_hour}} instead of {{shown_per_hour}}. Rejects asking again, which never catches up, and keeping documents on the server. Has each request carry its file versions, and the editor keep the changes since. Maps the edit's place through them and looks for its replaced text. Untouched, it is shown where it now is. Typed over, it is trimmed and the rest shown if the typing starts the new text, and dropped if not. Gone, it is dropped. It is checked again at accept and withdrawn after a few more edits. For time, works the sum at peak: the trip includes the wait for a GPU nineteen times in twenty, and {{warm_shown_ms}} leaves only {{slack_ms}} of {{budget_ms}}. Fixes each session's server once, at its first request, by a consistent hash, and returns it as a route the editor sends back, so instances don't disagree. Then only {{fresh_tokens}} are read, against {{cold_shown_ms}} read whole. Orders the prompt so only the end changes. Cuts the log in one step every {{trim_every}}, since a hunk each time would cache nothing. Reads the cut prompt ahead, keyed by session and cutFrom, so it is held before the next request. Frees memory by block, oldest unused first, so dead tails go before live prompts, and keeps evicted prompts in host memory, copied back in {{restore_ms}} rather than read in {{cold_prefill_ms}}. Keys reuse by organisation. Under the push, says the place maps up through the deletion, and the replaced text is found there. The two letters typed where the replaced text begins are not the start of the new text, so the edit is dropped; had they been its first letters, the rest would be shown. The next pause sends a request that reads only its new end on the same server, the deletion included, so the next answer still arrives in time.
+    push: >-
+      An edit for line fifty-two comes back after the developer deleted twenty lines above it and then typed two letters of a different word just where its replaced text begins. What does the editor do, and what does the next request cost?
+    figures: [diagram:moved, moved, diagram:warm, timing, prompt:fresh, prompt:cut, failover]
+  - question: >-
+      How would you know predicted edits help, and that a new model or prompt is better before everyone gets it?
+    goodAnswer: >-
+      Says acceptance counts an edit undone seconds later, and rises when only safe edits are shown. Follows each accepted edit with a marker for a minute and counts the characters still there. Steers by the number of such edits per hour of editing, a total that showing less can't raise, with characters kept per hour beside it so tiny edits don't count as much as large ones. Watches partial accepts, jumps taken, and edits the developer made that matched a prediction held back or dropped, which is the recall the shown numbers miss. Builds a replay set from opted-in traces of developers never trained on, split once by a hash of the developer. Each case is a trace cut at an edit, labelled with everything done in the next minute, so order doesn't count against the model. Slices by in place, jump and chain step, and by language. A slice fails only when its loss is beyond the range two equal models would show; small slices are pooled. Runs an experiment split by developer, not request, because accepted edits become the next request's context. Ships only if kept edits rise and undos within the minute rise by less than half a point, with guardrails on time to the edit and jumps not taken. Names the limits: traces lean to opted-in organisations, the model's own accepted edits are in its training data, and short edits match by chance. Under the push, does not ship. The kept count already leaves out undone edits, so the gain is real somewhere. But undos rose by a point and a half, three times the limit, and jumps taken fell. Looks at the jump slice in replay to see whether jumps got worse, and sends the change back until that slice is no worse, rather than shipping the average.
+    push: >-
+      In the experiment, edits still there after a minute rise, per hour, by about three in a hundred for the new model, but undos within the minute go from six in a hundred to seven and a half, and fewer jumps are taken. Do you ship it?
+    figures: [diagram:learn, counted, learn, schema:replays]
+followUps:
+  - question: >-
+      What breaks first as use grows?
+    goodAnswer: >-
+      GPU memory as prompts or sessions grow, GPUs at a busier peak, more dropped edits as typing gets faster, quality quietly after a model or prompt change, sites after a language tooling update, and cost per developer creeping. For each, says how they would see it and what they would do.
+  - question: >-
+      A model server fails at peak. What do its developers notice?
+    goodAnswer: >-
+      About {{sessions_per_gpu}} lose their prompts, and the host-memory copies on that machine go too. Their routes name a server that is gone, so the service places them again by the hash; they scatter over many servers, since each has many places on the ring, and each answer carries the new route. Each pays one request at {{cold_shown_ms}}, then is warm again. Planned at {{target_util}} with room in memory, the others absorb them. Placement is unaffected, since it depends on the editor's versions.
+  - question: >-
+      Why not call a hosted model?
+    goodAnswer: >-
+      The deadline depends on sending each session to the server that holds its prompt and cutting the prompt where we choose, which a hosted service doesn't let us do. A hosted model at {{hosted_req_price}}, nothing of the prompt reused, would cost {{hosted_cost_dev_day}}, against {{cost_dev_day}} on our GPUs. And the edit format needs a fine-tuned model.
+  - question: >-
+      Could the next step of a chain be ready before the developer accepts?
+    goodAnswer: >-
+      Working out every next edit ahead needs {{prefetch_gpus}} instead of {{gpus}}, mostly thrown away since only {{accept_share}} are taken. Worth it only inside a chain where accepts run higher, measured first.
+  - question: >-
+      A developer works with no language tooling for their language. What changes?
+    goodAnswer: >-
+      No definitions, so that share goes to the log; sites come from searching open files for the removed text, so fewer jumps are right; the replay slice for that language shows the gap.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how fast, how the edit is taken, whether it can be far away, what the editor knows, what may be sent and kept, and who pays. Says which facts come from the editor and the rules, not the model, and what is left out.
+    weak: >-
+      Treats it as a completion near the cursor and never asks about edits elsewhere, the developer typing on, or what may be kept.
+  - dimension: estimation
+    strong: >-
+      Works out requests against keystrokes, the prompt by part and the share new each time, the time to the edit cached and not, the GPUs with headroom, the cache each GPU holds and the cost per developer per day.
+    weak: >-
+      No tokens, no requests per second, no memory, so the deadline and the cost are guesses.
+  - dimension: architecture
+    strong: >-
+      An editor that keeps the log, finds sites and places answers; a gateway with each organisation's rules; a prediction service that builds the prompt, routes by session and checks the edit; a fine-tuned small model; and outcomes, opted-in traces and a replay gate. Walks a prediction and an outcome hop by hop.
+    weak: >-
+      An editor calling a model with the current file, with no checks, no routing and no path that learns.
+  - dimension: deepDive
+    strong: >-
+      Builds a budgeted log of joined diffs with the definitions touched, predicts a site and an edit from places the editor finds, places late answers by their replaced text, keeps each session warm through routing and stepped cuts, and measures what is still there after a minute.
+    weak: >-
+      Names history, retrieval or caching without a mechanism, and stops at the surface when pushed on a late answer, a jump or what to measure.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: joining rules that split changes, sites only where the tooling looks, a trained format, versions kept in the editor, a cold request when a server fails, a slower metric. Names what breaks first and what quietly gets worse.
+    weak: >-
+      Presents choices as simply right, or can't say which quality signal they would watch.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - merged diff
+  - rebase
+  - session affinity
+  - prefix cache
+  - language service
+  - kept edits
+  - replay set
+  - consistent hash
+  - typed by hand
+  - candidate site
+safeWords:
+  - for: merged diff
+    say: a short record of each change
+  - for: rebase
+    say: fitting an answer to newer text
+  - for: session affinity
+    say: where a developer's requests are sent
+  - for: prefix cache
+    say: keeping the part of the prompt that repeats
+  - for: language service
+    say: the editor's knowledge of where names are used
+  - for: kept edits
+    say: how an accepted edit fared
+  - for: replay set
+    say: recorded sessions a new model is scored on
+  - for: consistent hash
+    say: a way to pick a server that survives servers coming and going
+  - for: typed by hand
+    say: edits the developer made themselves that we had predicted
+  - for: candidate site
+    say: places the editor thinks the next edit may land
+interviewerNotes: >-
+  Most candidates design a completion near the cursor and stop. The round turns on four things a completion never faces: what the model is shown of the recent edits, how an edit far from the cursor is placed, what happens to an answer when the developer has typed on, and what to count. Ask for requests against keystrokes, the prompt's tokens and the share new each time, and the time to the edit, before they settle the design; see whether the GPUs and memory follow. Bring in a rename with a call in an unopened file, and an answer that arrives after a line was added above. Leave time for measurement, since most stop at acceptance. The short pause and cancelling stale requests are the completion design's; don't let the round become them. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    The cursor shows where the last change ended, not where the next one starts. What says where it starts is the trail of recent changes, so the editor keeps a short record of them, in order, and the model reads that. The next change is usually where a changed name is used, which the editor already knows, so the editor names a few places and the model chooses one and writes the change, as the text to replace and its replacement. By the time the answer arrives the developer may have typed on, so the editor finds that text again in the file as it now is, and shows the answer only if it still fits. All of this has to arrive in under half a second, which works only because, between two requests, just the end of the prompt changes and the same server still holds the rest. And the measure of help is what is still in the file a minute later, plus what the developer typed that we had.
+  prerequisites:
+    - What a token is, and that a model reads its prompt before it writes
+    - What a diff is, and how an editor tracks changes for undo
+    - That a model server can keep the attention cache of a prompt it has read
+    - What an experiment split by user is, and why units must not cross arms
+  analogies:
+    - >-
+      A colleague watching over your shoulder who has seen your last few changes, not just the line you are on, and says "and the caller in the other file too" as you finish the first.
+    - >-
+      A note left for someone that quotes the sentence it corrects, so it still finds its place after others have edited the page.
+  practiceVariants:
+    - change: >-
+        Predictions must work on a laptop with no connection.
+      teaches: >-
+        A smaller model on the machine with a shorter log, sites only from the editor, and how to measure the gap.
+    - change: >-
+        Several developers edit the same file at once in a shared session.
+      teaches: >-
+        Whose edits go into whose log, and placing answers against changes that came from someone else.
+    - change: >-
+        The product starts offering changes across a whole repository from one instruction.
+      teaches: >-
+        Why that is a different, slower path with planning and checks, and where it should borrow the edit log.
+  lesson:
+    - ask: >-
+        A developer renames a parameter and pauses. Follow that one request through each part: what goes in, and what can come back?
+      goal: >-
+        Follows the request from the editor through the way in to the service that builds the prompt and the model that writes; names the three answers, an edit in place, a jump to another line or file taken with one key, or nothing; says the next edit may be far from the cursor.
+      figures: [diagram:start]
+    - ask: >-
+        What does the way in need to know before anything reaches a model, and why a model of our own?
+      goal: >-
+        Has the gateway look up the organisation's rules, refuse a request carrying a file that must never be sent, and keep code only for organisations that opted in; puts a small model on our own GPUs because the deadline leaves no room for someone else's queue and every request of a session has to reach the server that holds its prompt.
+      figures: [diagram:rules, rename:case]
+    - ask: >-
+        Developers press keys all day. How many requests should reach the service at peak?
+      goal: >-
+        Works out {{req_peak}} from {{req_per_hour}} per developer, a request when an edit ends and a short pause follows, and after each accept, not one per key; says why a pause alone would fire on every gap between keys, so the trigger is the end of an edit.
+      figures: [diagram:start]
+    - ask: >-
+        Here is what the developer did in the last few minutes, key by key. What should the editor remember, and what should the model be shown of it?
+      goal: >-
+        Rejects the cursor alone, raw keys at {{raw_log_tokens}} and whole files at {{snapshot_tokens}}; builds a log of joined diffs across files, oldest first, cut by whole hunks from {{hist_high_tokens}} to {{hist_low_tokens}}, with the definitions the edits touched.
+      figures: [diagram:log, trail, schema:log]
+    - ask: >-
+        The rename has to reach a call in a file the model has never seen. How does the next edit get there?
+      goal: >-
+        Has the editor find the places that use what changed and send a few with the request; the model answers with one of them, the text it replaces and the new text, or none; says why not a line number, and that a whole place rewritten would miss the deadline.
+      figures: [diagram:sites, rename]
+    - ask: >-
+        Now put it together: what goes into one prompt, and which part costs the most?
+      goal: >-
+        Lists the parts in order, definitions, the log, the places sent and the cursor, to {{prompt_tokens}} against {{out_tokens}} written, and says reading dominates.
+      figures: [diagram:start, prompt:parts]
+    - ask: >-
+        The developer takes that edit. How do they get through the rest of the rename?
+      goal: >-
+        Sends the next request at the accept with no pause; a jump waits for its key; a rejection ends the chain; says working out each next edit ahead costs GPUs for edits mostly never taken; hands a long rename to the editor's refactoring.
+      figures: [diagram:sites, chain]
+    - ask: >-
+        The developer typed a few more keys while the request was out. What do you do with the answer?
+      goal: >-
+        Rejects dropping it and asking again; has the editor keep each file's version and the changes since, map the edit through them and find its replaced text: shown, trimmed to what is left, or dropped, which shows {{shown_per_hour}} against {{shown_drop_per_hour}}.
+      figures: [diagram:moved, moved]
+    - ask: >-
+        The edit must be on screen in {{budget_ms}}. Add up where the time goes, and say what must be true for it to fit.
+      goal: >-
+        Adds pause, trip and wait, reading and writing, at peak, to {{warm_shown_ms}} cached against {{cold_shown_ms}} read whole, {{rewrite_ms}} for a whole place rewritten and {{jump_ms}} for a chain's next step; fixes each session's server at its start and decides it once, so two instances never send one session to two servers; orders the prompt so only the end changes; cuts the log in steps and reads the cut ahead of need.
+      figures: [diagram:warm, timing, prompt:fresh, prompt:cut]
+    - ask: >-
+        How many GPUs does that take, does every session's prompt fit in memory, and what happens when it doesn't, or a server dies?
+      goal: >-
+        Works out {{gpus}} at {{target_util}} against {{nocache_gpus}} with nothing cached and {{prefetch_gpus}} working out each next edit ahead, {{cost_dev_day}} against {{hosted_cost_dev_day}} hosted, and {{cache_need_gpu}} of {{gpu_cache_bytes}} per GPU, freed by block; a prompt pushed out is copied back from host memory in {{restore_ms}}; a lost server's sessions scatter over the others, each read cold once at {{cold_shown_ms}}, with room because of the headroom.
+      figures: [diagram:warm, failover]
+    - ask: >-
+        Here is what became of four predictions. Which of them helped, and how would you know a new model is better before everyone gets it?
+      goal: >-
+        Counts what is still there after a minute per hour of editing, in edits and characters, partial accepts and edits made by the developer that we had predicted; gates on recorded sessions from held-out developers sliced by kind and language, with a size for "worse"; runs an experiment split by developer with guardrails; deletes shared traces when their organisation's time is up.
+      figures: [diagram:learn, counted, rollback, schema:records, schema:replays]
+    - ask: >-
+        Walk one prediction from a pause to the screen, and one outcome to the next model.
+      goal: >-
+        Walks both hop by hop, including the rules lookup and a refused file, the routing by session, the check on the edit, placing it in the editor, a cancel, the replay gate and old traces deleted.
+      figures: [diagram:rules, predict, learn]
+    - ask: >-
+        What breaks first as use grows, and what gets worse without anyone noticing?
+      goal: >-
+        Names memory as prompts grow, GPUs at a busier peak, more dropped edits as typing speeds up, a quiet drop after a model or prompt change, and the places sent after a tooling update, with a signal and a cadence for each.
+      figures: [diagram:warm]

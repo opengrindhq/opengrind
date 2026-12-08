@@ -1,0 +1,281 @@
+schema: 1
+clarifications:
+- question: Does the machine print receipts or show a screen?
+  answer: No. Only the calls in the spec matter. Nothing is printed or displayed.
+- question: Can a customer change a PIN?
+  answer: No. A PIN is set when the card is registered and never changes.
+- question: Is the bank a separate system we must call?
+  answer: No. Treat the accounts as part of the model, held in memory, found by card number.
+- question: Does the machine hold coins or give change?
+  answer: No. Only notes, in whole dollars.
+- question: How many cards can there be?
+  answer: A few hundred at most. A lookup by card number is all you need.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two machines sharing one account, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the ATM class directly.
+entities:
+- class: ATM
+  responsibility: The front door the tests call. It passes each call along and turns nothing into each method's empty answer, and holds no rule of its own.
+- class: Bank
+  responsibility: The accounts by card number. It registers a card when it is valid and finds an account, and knows nothing about the machine.
+- class: Account
+  responsibility: The record for one card, with its PIN, balance, wrong tries and whether the card is kept. It checks a PIN and counts the tries, so the count outlives any one visit.
+- class: Session
+  responsibility: Holds the card in the machine and the situation the machine is in. It hands card actions to that situation and runs a customer action only when a right PIN is in.
+- class: SessionState
+  responsibility: The shape of one situation, with a way to answer a card going in, a PIN and an eject. In Python it can be duck typing rather than a class.
+  optional: true
+- class: Idle
+  responsibility: No card in the machine. It takes a known card that has not been kept and refuses everything else.
+- class: AwaitingPin
+  responsibility: A card is in. It asks the account to check the PIN, moves on when it is right, and lets go of a card that has just been kept.
+- class: Ready
+  responsibility: The right PIN is in. It allows customer actions and gives the card back on eject.
+- class: CashBox
+  responsibility: The notes by value. It loads and totals them, makes a complete plan for an amount before anything moves, and takes the planned notes out.
+- class: Transaction
+  responsibility: The shape of one thing a customer does once the PIN is right, so a new thing is a new class behind the same gate.
+  optional: true
+- class: Withdrawal
+  responsibility: Checks the account, asks for a plan, and only then takes the notes and the money, so a refusal changes nothing.
+- class: Transfer
+  responsibility: Moves money between two accounts with no notes involved.
+  optional: true
+approaches:
+- id: one-class
+  name: Flags in the class the tests call
+  idea: ATM keeps a card, a count and a couple of booleans like hasCard and pinOk, and every method checks them inline.
+  keyInsight: It passes the first tests, which is why people stop here. Every new rule becomes another condition in every method, and the flags can disagree.
+  commonMistakes:
+  - The wrong-try count kept in the visit, so an eject starts it again.
+  - A PIN typed with no card in counted as a try.
+- id: state-only
+  name: A class for each situation, with the rest inline
+  idea: Idle, awaiting-pin and ready are objects, but each customer action is a method of the session or the ATM with its own copy of the ready check.
+  keyInsight: The card actions are cleaner, but each new thing a customer can do must remember the check, and one will forget it.
+  commonMistakes:
+  - The ready check copied into balance, withdraw and deposit.
+  - Notes taken before it is known that the amount can be made.
+- id: states-and-actions
+  name: States answer card actions, actions are objects behind one gate
+  strong: true
+  idea: A session holds a state object that answers each card action. Each customer action is its own object, and the session runs it only when the state says a right PIN is in. The bank owns the accounts and their wrong tries, and the cash box plans before it moves.
+  keyInsight: The same call means different things in different situations, so each situation owns its answer. The check that a right PIN is in is written once, in the gate. A refusal changes nothing because the full plan is made before any note or balance moves.
+  commonMistakes:
+  - Wrong tries stored on the session instead of the account.
+  - Each action object checking the state itself.
+wrongApproaches:
+- id: boolean-flags
+  idea: Track the machine with booleans like hasCard and pinOk and an if chain in each method.
+  whyWrong: Each new rule edits every method, and two flags can say things that cannot both be true.
+  counterexample: A new rule arrives about when a card may go in. Count the methods you have to open to add it.
+  probe: If the machine could be in a fourth situation tomorrow, which methods would you edit?
+  figures: [session]
+- id: tries-per-visit
+  idea: Count wrong PINs in the session and clear the count when the card comes out.
+  whyWrong: The count must belong to the card, so one card cannot be tried again and again by taking it out between guesses.
+  counterexample: Insert a card, type two wrong PINs, eject, insert it again, type one more wrong PIN. What does your machine do?
+  probe: Where does the count of wrong PINs live, and what happens to it when the card is taken out?
+  figures: [tries]
+- id: copied-pin-check
+  idea: Put the check that a right PIN is in at the top of each action that needs it.
+  whyWrong: It is the same check written many times, and the next action someone adds will leave it out.
+  counterexample: A new kind of action arrives. What stops it from running before the PIN is entered?
+  probe: How many places say that a right PIN must be in, and what happens when there is one more action?
+  figures: [classes]
+- id: change-before-plan
+  idea: Take the amount from the balance first, then work out the notes, and put the money back if they cannot be made.
+  whyWrong: A refused request has already changed something, and the repair can go wrong as well.
+  counterexample: The balance is 1000 and the machine holds one 50 and three 20s. Ask for 60. After the call returns an empty list, what is the balance?
+  probe: After a refused withdrawal, what has changed in your machine?
+  figures: [plan]
+- id: note-fields
+  idea: Keep a separate field for the number of 100s, 50s and 20s.
+  whyWrong: A new note value means a new field and an edit to the choosing code.
+  counterexample: The machine is loaded with 25s for the first time. What do you have to change?
+  probe: Where in your code is the list of note values written down?
+  figures: [classes]
+- id: float-money
+  idea: Hold balances and amounts as decimals.
+  whyWrong: Amounts are whole dollars, and a balance can pass what a 32-bit number holds.
+  counterexample: A balance of nine billion dollars is stored and read back. What does your code give?
+  probe: What type holds a balance, and how big can it be?
+hints:
+- level: 1
+  text: List what the machine can be doing between two calls. What does the same call mean in each?
+  when: Their classes are drawn but every method checks a pile of conditions itself.
+- level: 2
+  text: Where does the count of wrong PINs live? What happens to it when the card comes out and goes back in?
+  when: They keep the count in the visit.
+- level: 3
+  text: Let each situation answer a card action itself, so no method holds a chain of ifs about what the machine is doing.
+  when: They see the situations but still branch on flags.
+- level: 4
+  text: Put the check that a right PIN is in in one place, and have everything a customer does go through it.
+  when: The same check is copied into several methods.
+- level: 5
+  text: Work out the full answer before changing anything, so a refusal leaves nothing to put back.
+  when: A refused request changes a balance or a count of notes.
+deepDives:
+- question: Walk me through three wrong PINs spread over two visits. Where is the count, and what happens on the third?
+  goodAnswer: The count is on the account, which the bank owns, so an eject does not clear it. The third wrong PIN marks the card as kept, the awaiting-PIN state sees that and moves to idle with no card, and the card is refused from then on, though its account still exists. Only a right PIN sets the count to zero.
+  stage: session
+  push: >-
+    The right PIN comes on the first try of a third visit. What is the count then, and which object set it back?
+  figures: [tries]
+- question: What happens when a PIN is typed with no card in, or after the right PIN is already in?
+  goodAnswer: The state for that situation refuses it and changes nothing, and it is not counted as a try. Each state answers the call itself, so there is no flag to check.
+  stage: session
+  push: >-
+    The third wrong PIN has just kept the card. What does the next PIN typed do, and which class decides it?
+  figures: [session]
+- question: Where is the check that a right PIN is in, and how many places write it?
+  goodAnswer: In one place, the gate the session runs every customer action through. The action objects do not check it, so a new action cannot forget it.
+  stage: session
+  push: >-
+    Someone adds a new action and never reads your gate. Show me the line that still stops it running before the PIN.
+  figures: [classes]
+- question: Walk me through a withdrawal that the machine cannot make exactly. What has changed when it returns?
+  goodAnswer: Nothing. The account is checked and a full plan is made from the notes before anything moves. An empty plan means an empty answer, and neither the balance nor the box has been touched.
+  stage: cash
+  push: >-
+    The plan is made and the notes are taken, then the debit fails. What did you change first, and is that order safe?
+  figures: [withdraw]
+- question: Why can the machine refuse 60 when it could pay three 20s?
+  goodAnswer: The rule takes the largest value first and never goes back, so the 50 is used and 10 is left. That is what the spec says, and it is simple to reason about. Paying whenever any mix works is a different rule and a search.
+  stage: cash
+  push: >-
+    Now the box holds two fifties and three twenties. Ask for 110. Is it paid, and would another mix of notes pay it?
+  figures: [plan]
+- question: Two machines withdraw from one account at the same moment. What goes wrong and how do you protect it?
+  goodAnswer: Both can see the balance and both can take the money. The check and the debit must be one step under the account's lock, and the plan and the take one step under the box's lock, always taken in the same order.
+  stage: cash
+  push: >-
+    You lock the account and the box. Which do you take first, and what happens if another call takes them the other way round?
+  figures: [withdraw]
+- question: What did sending money between cards change in your code, and what did it leave alone?
+  goodAnswer: One new action class and one more call on the outer class. The session, the states and the cash box did not change, because no notes move and the gate already covers the new action.
+  stage: transfer
+  push: >-
+    The card you send to has been kept by a machine. Does the money go, and which class decides?
+  figures: [classes:transfer]
+followUps:
+- question: Customers want to send money to another card from the machine. What changes?
+  goodAnswer: A new action class beside the others, run behind the same gate, so it cannot skip the PIN. No notes move, so the cash part is untouched. The outer class gains one call.
+  twist: transfer
+  figures: [classes:transfer]
+- question: The machine holds one 50 and three 20s, and it refuses 60. Make it pay whenever some mix of notes adds up. What changes?
+  goodAnswer: Choosing notes becomes a replaceable part that the withdrawal asks for a plan. A search over counts replaces the largest-first rule, with a stated rule for which mix wins, such as the fewest notes. The plan is still made before anything moves.
+  twist: any-mix
+  figures: [plan]
+- question: The bank adds a limit on how much one card may take out in a day. Where does that go?
+  goodAnswer: The running total belongs to the account, since it outlives the visit, and time comes in as an argument. The check sits in the withdrawal beside the balance check, not in the states.
+  twist: daily-limit
+  figures: [withdraw]
+- question: When the machine has no notes left, it should refuse cards until it is loaded again. What changes?
+  goodAnswer: A new state that refuses card actions. The session moves into it when the box is empty and back out when notes are loaded, so the cash part and the session must talk in one place.
+  twist: out-of-service
+  figures: [session]
+- question: The accounts now live at the bank, over a network that can fail after the notes are counted but before they come out. What do you do?
+  goodAnswer: Hold the money first, pay the notes, then confirm the hold, or release it if the notes did not come out. Each request carries an id, so a retry is recognised and not paid twice.
+  twist: bank-link
+  figures: [withdraw]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: Three wrong PINs across two visits keep the card, a refused withdrawal changes neither balance nor notes, and a PIN typed outside the awaiting-PIN state is not counted. Each guards a rule that is easy to break silently.
+  figures: [tries]
+rubric:
+- dimension: modelling
+  strong: Finds the situations the machine can be in as objects that answer card actions, puts the wrong tries on the account, and makes each customer action its own object behind one gate.
+  weak: Booleans and an if chain in every method, a Customer class with no behaviour, or one class that does everything.
+- dimension: extensibility
+  strong: A new action is a new class, a new situation is a new state, and a new note value is a new key. They can say which classes stay untouched for each.
+  weak: Each new rule edits every method, and a new action must remember the PIN check by hand.
+- dimension: correctness
+  strong: Refused requests change nothing, the lockout count survives an eject, a PIN typed in the wrong state is not counted, and notes are planned before anything moves.
+  weak: A balance changed before the notes are known to work, the count reset on eject, or a stray PIN counted as a try.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, each rule written once, the gate shared by every action, and refused answers handed in only at the outer class.
+  weak: Copied checks, flags that can disagree, and false or empty lists passed between inner classes.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks what the machine can be doing and what a wrong PIN costs first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or talks about receipts and screens nobody asked for while the card flow is unbuilt.
+neverReveal:
+- command
+- transfer
+- daily
+- network
+- greedy
+- CashBox
+- SessionState
+- BalanceInquiry
+interviewerNotes: The marks are in three places. Whether the situations of the machine are separate objects rather than flags, whether the count of wrong PINs lives with the card instead of the visit, and whether a withdrawal is fully planned before anything moves. Most candidates start with booleans and an if chain, and many keep the count in the visit. Let them say it, then ask what an eject does to the count. In an implementation round keep to the stage that is open. Do not hint at notes or sending money early, and when a stage's tests pass, give the next stage in a sentence or two. Save time for the twists. Sending money shows whether the PIN check is in one place, and the out-of-service twist shows whether a new state is really one new class. If their code passes but the ready check is copied into each action, the twists are where they find out, so do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+teaching:
+  intuition: Start from what the machine can be doing. The same call, a card going in or a PIN being typed, means something different when idle, when waiting for a PIN, and when ready. So give each situation its own small class that answers the call, and the session only passes calls along. Put the check that a right PIN is in in one gate, so every action behind it is safe. Keep the wrong tries with the card, since a visit ends and the card does not. Last, make any change in two steps, plan first and move second, so a refusal leaves nothing to put back.
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  - Whole-number division and taking as many as fit
+  analogies:
+  - A bank counter with three windows, where the same customer is greeted differently at each, and the sign on the window is the current situation.
+  - A cashier counts out the whole pile onto the counter first, and only hands it over once the count matches what was asked.
+  practiceVariants:
+  - change: Customers can send money to another card.
+    teaches: A new action is one new class behind the same gate.
+  - change: The machine pays whenever any mix of notes adds up.
+    teaches: Choosing notes as a replaceable part, with a stated rule for which mix wins.
+  - change: The machine refuses cards when it has no notes.
+    teaches: A new situation is a new state, and loading notes moves the machine back.
+  lesson:
+    - ask: >-
+        A customer at a ready machine withdraws cash. Follow that one call through the classes.
+      goal: >-
+        Follows the withdrawal from the machine to the session, the withdrawal, the account and the box and back, and says the session runs it only when the machine is ready.
+      figures: [withdraw]
+    - ask: >-
+        Open the session. Between two calls, what can the machine be doing, and what does a card going in mean in each?
+      goal: >-
+        Names no card, waiting for a PIN and ready, and says what a card, a PIN and an eject do in each, including the calls that change nothing.
+      figures: [session]
+    - ask: >-
+        Open the situations of a session. A PIN is typed with no card in. Where in your code is it decided what happens?
+      goal: >-
+        Gives each situation its own small class that answers the card actions, so the session only passes the call to the one it holds.
+      figures: [session]
+    - ask: >-
+        Open the account. Three wrong PINs come over two visits, with an eject between. Is the card kept?
+      goal: >-
+        Says yes, because the count lives on the account, an eject doesn't clear it, and only a right PIN sets it back.
+      figures: [tries]
+    - ask: >-
+        Cash out and cash in arrive. Balance, withdraw and deposit all need a right PIN in. What did that change touch, and how many places say so?
+      goal: >-
+        Makes each customer action its own object, run through one gate on the session, so no action checks the PIN itself.
+      figures: [classes:cash]
+    - ask: >-
+        Open the cash box. It holds one fifty and three twenties. Can it pay 60? Can it pay 70?
+      goal: >-
+        Takes as many of the largest note as fit, then the next, refuses when anything is left after the smallest, and says why 60 is refused.
+      figures: [plan]
+    - ask: >-
+        A short stop. A withdrawal that can't be paid returns empty. What must not have changed, and how does your order of steps make sure?
+      goal: >-
+        Checks the balance and makes the whole plan before any note or dollar moves, so a refusal touches nothing.
+      figures: [withdraw]
+    - ask: >-
+        Customers want to send money to another card from the machine. What did that change touch, and what stays?
+      goal: >-
+        Adds one new action class behind the same gate and one call on the outer class, and says the session, its situations and the notes stay as they are.
+      figures: [classes:transfer]
+safeWords:
+  - {for: "command", say: "an action made into an object of its own"}
+  - {for: "transfer", say: "sending money to another card"}
+  - {for: "daily", say: "a limit over a stretch of time"}
+  - {for: "network", say: "a link to the bank that can fail"}
+  - {for: "greedy", say: "taking the largest note first"}
+  - {for: "CashBox", say: "the part that holds the notes"}
+  - {for: "SessionState", say: "the situation the machine is in"}
+  - {for: "BalanceInquiry", say: "reading the balance"}

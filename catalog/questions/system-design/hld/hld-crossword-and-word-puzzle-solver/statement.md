@@ -1,0 +1,3 @@
+Design a service that solves word puzzles on request. A person sends in a grid with some letters filled in, or a set of letters with a length pattern, and gets back the most likely answers. The service must support both crossword-style fill-ins and letter-tile games.
+
+Many people may use it at once, and the word list is large while each request needs answers in well under a second. Walk me through how the dictionary is stored and searched, how candidate words are ranked and pruned, how multiple clues that cross each other are kept consistent, and how you would scale the service as request volume grows.

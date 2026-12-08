@@ -1,0 +1,48 @@
+# The approaches, and the tempting wrong ones.
+# Every approach must agree with the reference on every dataset; every wrong approach must get its dataset wrong.
+approaches:
+  - id: count-by-day-name
+    name: One pass with a conditional count for each total
+    idea: For each job, test whether its date is a Saturday or a Sunday. Count the jobs that pass, and count the rest in the same pass, using a conditional count so an empty table still gives zero.
+    optimal: true
+    keyInsight: The day of the week is read from the date part of the timestamp, and the time of day does not matter. A conditional count gives 0 for an empty group, where a SUM would give NULL.
+    commonBugs:
+      - Summing ones and zeros with SUM, which gives NULL on an empty table instead of 0.
+      - Testing the timestamp against date literals with BETWEEN, which drops Sunday jobs sent in after midnight.
+      - Counting Friday evening jobs as weekend jobs.
+    file: count-by-day-name.sql
+
+  - id: label-then-count
+    name: Label each job, then count the labels
+    idea: Give each job a label of weekend or working, then count the jobs under each label with a scalar subquery for each total.
+    optimal: false
+    keyInsight: Labelling every job first makes each total a plain count, and COUNT over an empty set is 0.
+    commonBugs:
+      - Leaving out the ELSE branch, so a job with no label drops out of both totals.
+      - Selecting SUM in the subqueries instead of COUNT, which gives NULL when a group is empty.
+    file: label-then-count.sql
+
+wrongApproaches:
+  - id: group-by-day-kind
+    idea: Label each job as weekend or working, then group by the label and count each group.
+    whyWrong: The query returns one row per group, in columns kind and n, not one row with weekend_tasks and working_tasks. A group with no jobs gets no row at all, so when there are no weekend jobs the weekend count is missing instead of 0.
+    counterexample: no-weekend-tasks
+    say: Try a table where every job is on a working day.
+    probe: How many rows come back when a group has no jobs?
+    file: group-by-day-kind.sql
+
+  - id: friday-evening-weekend
+    idea: Count Friday evening jobs as weekend jobs, treating the weekend as starting at 18:00 on Friday.
+    whyWrong: The statement says a Friday evening job is a working job. This query moves those jobs into the weekend count.
+    counterexample: friday-night-evening
+    say: Try jobs sent in on a Friday evening and just after midnight.
+    probe: Which day does a job sent in at 19:00 on a Friday belong to?
+    file: friday-evening-weekend.sql
+
+  - id: day-of-month-rule
+    idea: Decide the weekend from the day of the month alone, using a fixed pattern of day numbers that repeats every seven.
+    whyWrong: The day of the month does not give the day of the week across a change of month, so the first of February comes out as a working day.
+    counterexample: month-boundary-week
+    say: Try jobs on the last day of January and the first day of February.
+    probe: What does the day number 1 tell you, and is that always the same day of the week?
+    file: day-of-month-rule.sql

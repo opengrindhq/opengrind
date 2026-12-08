@@ -1,0 +1,138 @@
+schema: 1
+formats: [code-reading, on-your-own]
+signature:
+  kind: class
+  name: FolderSync
+  constructor: []
+  methods:
+    - name: load_source
+      params:
+        - {name: text, type: string}
+      returns: void
+      about: Takes the whole text of the working folder's snapshot, in place of the last one.
+    - name: load_target
+      params:
+        - {name: text, type: string}
+      returns: void
+      about: Takes the whole text of the backup's snapshot, in place of the last one.
+    - name: plan
+      params: []
+      returns: list<string>
+      about: The lines that make the target match the source, in the order they are carried out.
+    - name: fingerprints_read
+      params: []
+      returns: int
+      about: How many fingerprints the last plan read, or 0 before any plan.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 512}
+
+names:
+  folder: sync
+  files:
+    compare: TreeDiff.java
+    fingerprints: FingerprintReader.java
+    paths: PathNames.java
+    plan: SyncPlan.java
+    renames: Renames.java
+    snapshot: Snapshot.java
+    tool: FolderSync.java
+
+phases:
+  - id: explain
+    title: Explain the code
+    brief: >-
+      Before you change anything, say what the code does now. Answer the three questions about
+      {{file:fingerprints}} and {{file:renames}} in a few sentences each.
+    minutes: {code-reading: 10, on-your-own: 10}
+  - id: fix
+    title: Fix the plans
+    brief: >-
+      Users report two wrong plans. "I renamed a photo inside its folder, and the plan moved a
+      different copy of it in from another folder instead." And "Some edited files never reach the
+      backup." Fix them, and anything else you find wrong on the way.
+    minutes: {code-reading: 20, on-your-own: 20}
+  - id: speed-up
+    title: Speed it up
+    brief: >-
+      The team wants to sync whole drives, where reading every fingerprint takes hours, and where
+      thousands of files move at once, which today runs out of time. Make each plan read only the
+      fingerprints that can change it, and remember what it read, so the next plan reads only what
+      changed. These are the rules {{id:fingerprints_read}} is judged by. A file at the same path on both
+      sides is read on both sides only when the two have the same size. A file only in the source,
+      or only in the target, is read only when a file only on the other side has the same size. A
+      file of size 0 is never read: two empty files always hold the same content. The tool
+      remembers every fingerprint it reads, by side and by path, ignoring case, for as long as the
+      tool lives, even while a snapshot leaves the file out. It remembers only the last fingerprint
+      it read for each file, with that file's size and time then. A later plan reads a file again
+      when its size, time or fingerprint differs from what it had at that last read. A file is read at most once
+      in a plan. Don't change any plan.
+    minutes: {code-reading: 20, on-your-own: 20}
+
+bugs:
+  - id: R1
+    reported: "I renamed a photo inside its folder, and the plan moved a different copy of it in from another folder instead."
+    what: "{{id:find_renames}} ranks a pair first when its two files have the same name; the rule ranks first the pairs whose files are in the same folder."
+    tests: [a-photo-renamed-in-its-folder, r1-a-file-at-the-top, r1-a-folder-inside-is-not-the-same-folder, r1-pairs-in-one-folder-come-first, r1-three-copies-of-one-file, r1-moved-to-another-folder]
+    neverReveal: [same name, file name, basename]
+  - id: R2
+    reported: "Some edited files never reach the backup."
+    what: differs calls a file unchanged when its size and modified time match, without reading the fingerprints, so a file edited within one second, or with its time kept, is never copied.
+    tests: [edited-notes-reach-the-backup, r2-three-files-of-one-size, r2-edited-in-a-folder, r2-an-edit-and-a-rename]
+    neverReveal: [quick check, skips reading, trusts the time]
+  - id: B3
+    reported: null
+    what: A snapshot adds only the folder a file is directly in, and only the listed folder itself, so a folder that holds only folders is never made or removed.
+    tests: [b3-copy-two-folders-down, b3-an-empty-folder-four-down, b3-a-whole-branch-removed, b3-rename-into-a-new-branch, b3-capitals-on-the-way-down]
+    neverReveal: [grandparent, every ancestor, only the parent, one level up]
+  - id: B4
+    reported: null
+    what: "{{id:folder_changes}} compares the two sides' folders as they are spelled, so a folder whose case differs is made again and removed."
+    tests: [b4-a-folder-spelled-another-way, b4-a-new-file-in-a-folder-spelled-another-way, b4-empty-folders-spelled-another-way, b4-a-folder-kept-as-the-backup-spells-it]
+    neverReveal: [folder case, spelled differently, case of a folder]
+
+wrong:
+  - id: name-then-folder
+    idea: Fixes the rename choice by ranking the same folder first but keeping the same name as the next choice, before the paths.
+    caughtBy: [r1-a-folder-inside-is-not-the-same-folder]
+  - id: first-free-candidate
+    idea: Pairs each new file, in order of path, with a free gone file in its folder if there is one and else the first free one, instead of taking every same-folder pair first.
+    caughtBy: [r1-pairs-in-one-folder-come-first]
+  - id: copies-when-time-differs
+    idea: Fixes the change check by copying whenever the size, the time or the fingerprint differs, so a touched file is copied.
+    caughtBy: [a-touched-file-stays]
+  - id: two-folders-up
+    idea: Fixes the folders by adding the folder above a file's folder as well, which is enough for two levels and no more.
+    caughtBy: [b3-an-empty-folder-four-down, b3-a-whole-branch-removed]
+  - id: folders-made-only
+    idea: Fixes the case of folders when deciding what to make, but still removes folders by their spelling.
+    caughtBy: [b4-empty-folders-spelled-another-way, b4-a-folder-kept-as-the-backup-spells-it]
+  - id: reads-every-file
+    idea: The starting project with the four fixes, reading every file that is only on one side and pairing renames over every pair of copies.
+    caughtBy: [big-tree, many-copies]
+  - id: forgets-between-plans
+    idea: Reads only the sizes that match and pairs renames by content, but makes a new reader for every plan.
+    caughtBy: [remembered-across-plans, big-tree]
+  - id: remembers-by-path
+    idea: Keeps one reader for the tool's life, keyed by side and path as the starting reader is, so an edit that keeps a file's size and time returns the old fingerprint.
+    caughtBy: [an-edit-that-keeps-size-and-time, big-tree]
+  - id: pairs-sorted-per-content
+    idea: Reads and remembers by the rules, but still makes every pair of files with one content and sorts them.
+    caughtBy: [many-copies]
+  - id: reads-empty-files
+    idea: Reads by the rules but treats empty files like any other, reading two empty files at one path.
+    caughtBy: [empty-files-are-not-read, two-empty-files-differ-in-print]
+  - id: raw-case-folder
+    idea: Fixes the rename choice by comparing the two files' folders as they are spelled, so a folder whose case differs between the sides doesn't count as the same.
+    caughtBy: [folders-match-ignoring-case-for-renames]
+  - id: ancestors-lowercased
+    idea: Fixes the folders by walking up to the top, but adds the folders above in lower case, so they are made with the wrong spelling and out of order.
+    caughtBy: [b3-capitals-on-the-way-down]
+  - id: folders-sorted-as-spelled
+    idea: Fixes the case of folders, but puts the folders to make and remove in order as spelled, so capitals come before lower case.
+    caughtBy: [b3-capitals-on-the-way-down]
+  - id: remembers-every-stamp
+    idea: Remembers a fingerprint for every size, time and fingerprint a file has had, so a file edited and then put back is not read again.
+    caughtBy: [a-file-edited-and-reverted]
+  - id: remembers-without-size
+    idea: Remembers fingerprints by path, time and fingerprint, so a file whose size alone changed is not read again.
+    caughtBy: [a-size-change-after-a-read]

@@ -1,0 +1,63 @@
+{
+  "engine": "SQLite 3.37 or newer with FTS5 and JSON functions, for catalog.db, user.db and shards alike. A client brings its own if the OS lacks it.",
+  "idHash": {
+    "input": "the text id, as UTF-8",
+    "take": "SHA-256, first 8 bytes read big-endian, top bit cleared",
+    "why": "rid and cid are the same on every machine, so shards published at different times still join and parallel work can't clash over a registry. A build fails if two ids in one table get the same number."
+  },
+  "fileHash": {
+    "input": "the file's bytes as served",
+    "take": "SHA-256, first 32 hex characters",
+    "why": "128 bits is enough to name a file. The signature covers latest.json, which names the shards; core names the test files. That chain is what lets test code run."
+  },
+  "urls": {
+    "pointer": "https://<host>/v<schema>/latest.json, or <fallback>/v<schema>/latest.json. Both serve the same signed file. fallback is a base URL on another provider and may include a path, with no trailing slash.",
+    "shard": "<shardBase>/s/<hash>",
+    "tests": "<shardBase>/t/<hash>",
+    "api": "<apiBase>/v1/...",
+    "cachePointer": "no-cache, with an ETag",
+    "cacheFiles": "immutable, one year",
+    "keep": "every file the current pointer and the last good pointer name, so a rollback and a client mid-download still work"
+  },
+  "pointerRules": {
+    "sync": "On launch and hourly, never in front of a page. Clients ignore payload fields, app fields and shard names they don't know.",
+    "unusable": "A network error, an answer other than 200 or 304, a body that won't parse, an unknown key, a bad signature, or a payload.schema that isn't this path's. Keep the current data, try the fallback once, say nothing to the person, change no floor, and try again at the next sync.",
+    "expires": "Publishers re-sign at least weekly, with expires 14 days on. Once the accepted pointer's expires has passed, each sync also reads the fallback and takes the higher valid seq. The app never blocks on the clock: data stays usable, and Settings shows when it last updated.",
+    "seq": "One counter across all schemas: a run that publishes /v2/ and /v3/ gives both the same seq. A client ignores a pointer with a lower seq than its floor, and its floor is the highest seq it has accepted. It keeps the floor in its own small file beside the databases, never in catalog.db, which is disposable. The bundled pointer's seq is the floor if the file is lost. Going back to a good version is a new pointer with a higher seq that names the old files.",
+    "floorReset": "server.json names rescueKey, a second key kept offline and never used to publish. A pointer signed by it is accepted whatever its seq, and its seq becomes the floor. Nothing else can lower a floor.",
+    "keyRotation": "Add the new key in a release. Raise that platform's min to that release. Switch the signer. Remove the old key in a later release.",
+    "missingFile": "A 404 for a named file means read the pointer once more. If it still names that file, stop and try at the next sync."
+  },
+  "shardFile": {
+    "codec": "xz, preset 6",
+    "contents": "a SQLite file, page size 4096, holding only that shard's tables, with no indexes",
+    "repeatable": "Same rows, same bytes, so nothing is downloaded again: rows go in ordered by primary key, or by every column for a table with none, all in one write transaction, then VACUUM. The Publisher builds each shard twice and stops if the two differ. Moving the Publisher to other tool versions can change the bytes once, which only costs one download.",
+    "apply": [
+      "Fetch the file, check its hash against the signed pointer, decompress it, ATTACH it.",
+      "In one transaction: replace the rows as the shard's mode says, naming the columns both sides have; after core, rebuild question_fts and company_fts; record the hash in shard_state. A crash leaves the old data and the old hash, so the next launch applies it again."
+    ],
+    "compatibility": "Columns and tables an app doesn't know are skipped. A table an app knows and the file lacks keeps its rows. A shard is applied only if the file's user_version equals the app's schema number."
+  },
+  "modes": {
+    "replace": "delete every row in the shard's tables, then copy all of the shard's rows",
+    "replaceBucket": "delete and copy only the rows where rid % 64 is the shard's number",
+    "evidencePair": "evidence and evidence-delta apply as a pair. A client keeps the last full evidence file on disk. When the pointer's pair of hashes differs from the applied pair, it replaces the rows from the full file and then applies the delta, in one transaction, and records both hashes, or clears the delta's row if there is none. So a row the next delta no longer names goes away, and a rollback takes effect.",
+    "delta": "for each rid in the file's _changed(rid) table, delete that rid's rows from the rid tables and copy the file's rows for it; c_stats is replaced whole. Named `base` in the pointer: it holds every change since that full shard, so there is never a chain."
+  },
+  "shards": {
+    "core": {"mode": "replace", "when": "the catalog changes", "tables": ["category", "track", "topic", "question", "question_topic", "question_former", "company", "role_family", "level_band", "ladder", "stage", "round_kind", "named_round", "theme"]},
+    "content-NN": {"mode": "replaceBucket", "count": 64, "when": "a question in the bucket changes", "tables": ["question_page"]},
+    "evidence": {"mode": "evidencePair", "when": "weekly", "tables": ["q_stats", "qc", "qc_level", "sighting", "c_stats"]},
+    "evidence-delta": {"mode": "delta", "when": "daily, if anything changed", "tables": ["q_stats", "qc", "qc_level", "sighting", "c_stats"]},
+    "lists": {"mode": "replace", "when": "weekly", "tables": ["list", "list_group", "list_item", "list_change"]},
+    "loops": {"mode": "replace", "when": "weekly", "tables": ["loop", "loop_stage", "loop_round", "loop_question", "loop_theme"]},
+    "feed": {"mode": "replace", "when": "hourly, if anything changed", "tables": ["post", "post_round", "post_question"]}
+  },
+  "localOnly": ["shard_state", "question_fts", "company_fts"],
+  "page": "question_page.page matches formats/page.schema.json.",
+  "testsFile": {
+    "contents": "the question's tests.hidden array as JSON, then xz, preset 6. Decompressed when a run needs them.",
+    "size": "question.tests_bytes is the served size, which is what the download and the 500 MB limit count"
+  },
+  "bundle": "The app carries a full shard set and its pointer, and applies them the same way, so first launch and a repair use the same code."
+}

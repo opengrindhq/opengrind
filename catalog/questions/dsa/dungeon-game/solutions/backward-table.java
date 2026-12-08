@@ -1,0 +1,17 @@
+class Solution {
+    public int calculateMinimumHP(int[][] dungeon) {
+        int rows = dungeon.length, cols = dungeon[0].length;
+        // need[i][j]: least health on arriving at room (i, j) that still gets the hero to the end alive
+        int[][] need = new int[rows + 1][cols + 1];
+        for (int[] row : need) {
+            Arrays.fill(row, Integer.MAX_VALUE);
+        }
+        for (int i = rows - 1; i >= 0; i--) {
+            for (int j = cols - 1; j >= 0; j--) {
+                int leave = (i == rows - 1 && j == cols - 1) ? 1 : Math.min(need[i + 1][j], need[i][j + 1]);
+                need[i][j] = Math.max(1, leave - dungeon[i][j]);
+            }
+        }
+        return need[0][0];
+    }
+}

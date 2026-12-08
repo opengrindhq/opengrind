@@ -1,0 +1,214 @@
+schema: 1
+scale:
+  - 'About {{searchers_per_day}} search on a usual day, {{searches_per_day}} in all, which is {{average_qps}} on average and {{peak_qps}} at peak.'
+  - 'The library holds {{videos}}, cut into {{segments_total}}, an index of {{index_bytes}}, or {{index_served_bytes}} with every serving copy. New uploads come to {{uploads_per_day}}.'
+  - 'A page must come back within {{latency_budget}} inside our servers and shows {{results_per_page}}.'
+  - 'Scoring every segment with the heavy model would need {{full_scan_cores}}, so stages are forced. Ranking costs {{ranking_wall_ms}} of wall time and about {{ranker_cores_peak}} at peak, planned as {{ranker_cores_planned}} at {{target_util}}.'
+  - 'Each day shows {{impressions_per_day}}, and about {{good_click_pct}} are watched long enough to count. Raters grade {{rated_pairs_per_day}}.'
+clarifications:
+  - question: What is a good result?
+    answer: The person lands at the right second of the right video and keeps watching, or at least does not search again.
+    figures: ['session:search']
+  - question: What does the results page show?
+    answer: 'A page of {{results_per_page}}, each with a thumbnail, a title and a start time.'
+  - question: How many people, videos and uploads are there?
+    answer: 'About {{searchers_per_day}} search each day, about {{searches_per_searcher}} each, over {{videos}}. New uploads come to {{uploads_per_day}}.'
+  - question: How fast must a page come back?
+    answer: 'Within {{latency_budget}}, inside our servers.'
+  - question: How soon must a new upload be searchable?
+    answer: Speech search within minutes and visual search within the hour.
+  - question: Which languages and what audio quality?
+    answer: Many languages, and poor audio is common. For some uploads the speech text is not reliable, so on-screen text, the title and visuals must carry them.
+    figures: ['quality:uploads']
+  - question: Is there an existing system to beat?
+    answer: Today we search titles and descriptions over whole videos. Assume nothing better exists.
+  - question: Can anyone grade results?
+    answer: A small team grades pairs of a query and a moment every day. You may ask for more, within reason.
+  - question: Can we run experiments on real searchers?
+    answer: Yes, on a share of searchers, for as long as you need.
+  - question: What is outside this question?
+    answer: Ads, recommendations, the upload pipeline, policy checks, which a service already marks, and building the speech model itself.
+approaches:
+  - id: title-search
+    name: Word search over titles and descriptions
+    idea: Match the query against titles, descriptions and transcripts, ranked by a word-match score with a popularity prior.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every model must beat in an experiment, but it returns videos, not moments.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: one-model
+    name: One model over every segment
+    idea: Cut videos into segments and score each segment for each query with one large model.
+    keyInsight: The right unit, but the library is far too big to score in time, and a click on the video is the wrong label.
+    commonMistakes:
+      - Never working out how many segments a model could score in the time allowed
+  - id: staged-moments
+    name: Segment index, two retrieval paths, two ranking stages, page rules
+    idea: Cut videos into segments by sentences and shots, and index speech text, on-screen text and a visual vector. A word path and a meaning path each return a thousand, merged and deduplicated. A light ranker cuts to a few hundred, a heavy ranker scores the best, and page rules add variety. The label is a watch after landing, joined to the features as served, plus rater grades, and swapped-in moments with logged chances teach the model about what it never showed.
+    keyInsight: The unit follows from the goal, the stages follow from the deadline, and the label design follows from what the logs cannot show.
+    strong: true
+    commonMistakes:
+      - Waiting for visual features before an upload can be searched
+      - Trusting speech text for every language and audio quality
+wrongApproaches:
+  - id: video-click
+    idea: Train on clicks on the video, since they are plentiful and immediate.
+    whyWrong: A click says only that the thumbnail worked. It says nothing about where the person landed, so the model learns to rank attractive videos, not matching moments.
+    counterexample: A person opens a result, leaves after a few seconds and searches again. The click label calls it a success.
+    probe: A person opens a result and leaves after four seconds. What does your model learn from that?
+    figures: [session]
+  - id: score-all
+    idea: Score every segment in the library with the best model.
+    whyWrong: Tens of millions of cores would be needed for one search, whatever the hardware.
+    counterexample: At the numbers given, the heavy model could afford a few hundred candidates per search.
+    probe: How many segments could your model score inside the time you have for one page?
+    figures: [funnel]
+  - id: features-later
+    idea: Build training examples later by looking up each video's features in the current tables.
+    whyWrong: The features then include what happened after the search, such as later view counts, so the model learns from the future and looks far better offline than live.
+    counterexample: A video that went viral after the search carries its later view count into an example from before it happened.
+    probe: When you build an example for a search from last Tuesday, which day's view count does it carry?
+    figures: [pipeline]
+  - id: wait-all
+    idea: Make an upload searchable only when every feature has been computed.
+    whyWrong: A new video is invisible until its slowest part is done, though its transcript is ready in minutes.
+    counterexample: A news clip uploaded now is wanted now, and the visual vectors take most of the hour.
+    probe: A video was uploaded ten minutes ago. Which of your features exist yet, and does it appear?
+    figures: [ready]
+  - id: trust-speech
+    idea: Treat the speech text as equally reliable for every upload.
+    whyWrong: For a share of uploads the text is wrong, so exact matches are missed and wrong matches rank high.
+    counterexample: An upload with poor audio is transcribed into nonsense, and its on-screen text is ignored.
+    probe: The speech model is unsure of every word in this upload. What carries the match?
+    figures: ['quality:uploads']
+hints:
+  - level: 1
+    text: What exactly counts as a result that worked, and what is the unit the person wants back?
+    when: They name a model or an index without saying what is being returned.
+  - level: 2
+    text: How many segments could a large model score within the time you have?
+    when: They propose scoring every segment, or never mention the deadline.
+  - level: 3
+    text: Could a cheap step throw most of the library away, and could two cheap steps find different things?
+    when: They see the deadline problem but have one way to find candidates.
+  - level: 4
+    text: When you build a training example, when were its features computed?
+    when: Their training data is assembled later from current tables.
+  - level: 5
+    text: Your logs only hold moments the old system chose to show. What can a new ranker learn about the rest?
+    when: They trust clicks or offline results without question.
+deepDives:
+  - question: Which signal tells you the person found the moment, and how could it mislead the model?
+    goodAnswer: >-
+      Rejects a click on the video, which says nothing about where the person landed. Uses a watch after landing with no new search in the session, counting only watches the person started, with rater grades as a small clean set that also judges moments nobody saw. Names autoplay noise, rater disagreement (two raters, a third on conflict) and the ratio of good watches to rated pairs, about {{clicks_per_rated_pair}}, as the limits. Knows the label is joined after the session closes.
+    push: A search for a person's name is answered in seconds by the right moment. What does your thirty-second rule say about it, and what would you change?
+    figures: [session, example]
+  - question: How do you get from the whole library to ten moments within the deadline?
+    goodAnswer: >-
+      Works out that heavy-scoring all segments would need {{full_scan_cores}}, then splits the work. Two retrieval paths, one on words and one on meaning, each return {{path_candidates}}, merged and deduplicated to {{merged_candidates}}. A light tree ranker cuts to {{rerank_count}} for a heavy model, then page rules add variety. Shows the sums for each stage ({{light_core_ms}} and {{heavy_core_ms}}), measures recall per path and merged, and only keeps the heavy stage if it beats the trees in an experiment. Names the merge and misses by both paths as limits.
+    push: Your two paths each return a thousand, but a third of the best moments come from only one of them, and the light ranker cuts that path's moments hard. What do you look at?
+    figures: [funnel, paths, serve]
+  - question: How does a new upload become searchable, and what do you do when the audio is poor?
+    goodAnswer: >-
+      Transcribes first, in chunks, since it costs {{speech_work_s}} of accelerator time per video and leaves {{speech_slack_s}} of slack, then embeds frames later, with {{visual_slack_s}} of slack. Cuts segments by sentences and shots. Carries speech confidence as a feature, so low confidence leans on on-screen text, the title and visuals. Plans {{speech_accels_planned}} against the average of {{speech_accels}}, for the upload peak at {{target_util}}, and watches queue age and fresh-upload coverage. Puts new segments in a small fresh index, {{fresh_index_bytes}} a day, that every search asks until the nightly rebuild, because the large vector index is built in batch. Keeps the model version on each segment, since redoing the library takes the upload fleet {{backfill_days}}.
+    push: A surge doubles uploads for a day and the speech queue grows. What do you protect first, and what does the person see in the meantime?
+    figures: [ready, quality, upload]
+  - question: Your logs only show what the old system chose. What does that do, and what do you do about it?
+    goodAnswer: >-
+      Names the slot effect and selection: clicks exist only for shown moments. Gives the model the slot when training and fixes it in serving, keeps a small randomized slice of swapped-in moments with logged chances used as weights, and has raters grade pairs drawn from the whole merged list. Says what each costs, reports the unsupported part apart, and keeps the variety guardrail against a feedback loop.
+    push: What does the model learn about a good moment that the old ranker always returned but never put in the top ten?
+    figures: [positions, unseen]
+followUps:
+  - question: A brand-new language has almost no speech text. What do searchers get?
+    goodAnswer: Title, description and on-screen text carry the match at first, with a low weight on speech. Rater grades by language show how bad it is, and the baseline word search is the fallback.
+  - question: The product team wants fewer moments from the same video on a page. Where does that go?
+    goodAnswer: A page rule, not a retrained model, so it can be changed and tested quickly.
+  - question: Offline NDCG rose but successful searches per searcher did not. What happened?
+    goodAnswer: The rated pairs may favour what the old system showed, the gain may sit in a slice the experiment barely covers, or training may have seen features serving does not. Check slices and the daily comparison of served and fresh features.
+  - question: How often do you retrain, and why not continuously?
+    goodAnswer: Weekly, with features refreshed daily. Continuous training risks a bad update reaching everyone fast, so it comes once the checks and the small-share rollout are trusted.
+  - question: What breaks first as the library and traffic grow?
+    goodAnswer: Ranking cost at peak, then upload queue time for speech. Cut candidates before shrinking the model, and add speech capacity before slowing the target.
+rubric:
+  - dimension: framing
+    strong: Defines the result as a moment, not a video, and turns the goal into a prediction, a label that needs a watch after landing, and metrics offline and online. Rejects the click for a reason.
+    weak: Searches titles only, or uses clicks or accuracy without asking what a good result is.
+  - dimension: dataAndFeatures
+    strong: Explains how a shown moment becomes a labelled example joined after the session closes, logs the features as served under the request id, and checks them daily against a fresh computation. Names autoplay noise and rater disagreement.
+    weak: Lists features with no source or freshness. Builds training data from current tables. Never says where labels come from.
+  - dimension: modelChoice
+    strong: Starts from a baseline, shows why scoring every segment fails, merges two retrieval paths, then uses a light ranker and a heavy one, keeping the heavy one only if it earns its cost in an experiment.
+    weak: One model over every segment, or one retrieval path, or a model named from memory with no reason.
+  - dimension: evaluation
+    strong: Gates on recall per path, NDCG at ten, start offsets and slices by language and audio, then an experiment split by searcher with guardrails. Knows the logs only show what the old system chose, and answers with a randomized slice with logged chances and rater pairs from the whole list.
+    weak: Judges by offline averages on pairs the old system picked, has no slices or guardrails, or trusts clicks as if every moment had an equal chance.
+  - dimension: servingAndMonitoring
+    strong: Shares the deadline between stages with the sums, makes uploads searchable speech first and visuals later, handles poor audio by speech confidence, names drift with a cadence, and has a fallback for when the index or ranker is down.
+    weak: Treats the model as finished once trained, waits for every feature before an upload appears, or has no plan for drift or failure.
+  - dimension: communication
+    strong: Leads from the goal to the label, the data, the stages and the evaluation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a monologue with no check-in. The board and the talk drift apart.
+neverReveal:
+  - hybrid retrieval
+  - rank fusion
+  - position bias
+  - exploration
+  - contrastive
+  - learning to rank
+safeWords:
+  - {for: hybrid retrieval, say: finding candidates in more than one way}
+  - {for: rank fusion, say: combining the lists the paths return}
+  - {for: position bias, say: where a moment was shown}
+  - {for: exploration, say: showing some moments the model would not pick}
+  - {for: contrastive, say: training on matching and non-matching pairs}
+  - {for: learning to rank, say: a model trained to order results}
+interviewerNotes: >-
+  Most candidates jump to an index or a model. Let them, and see whether they come back to the unit on their own: if they reach the model without saying that the result is a moment, that is the first thing the report should say. Spend about six minutes on framing, about nine on data and the label, about ten on the model and the stages, and about eleven on the deep dive, where this problem is hardest: what the logs cannot show, and new uploads and poor audio. Keep the last six minutes or so for evaluation and monitoring, because weak answers stop at training. The strongest signals are the label, the sum that forces stages, logging features as served, speech first and visuals later, and knowing that the logs reflect the old system. Push on whichever they skip. Do not drill on model architecture past two paths and two stages: a clear reason beats a named network.
+teaching:
+  intuition: >-
+    Start from what a person wants: a second inside a video, not the video. That makes the segment the unit and a watch after landing the label. Then work out how many segments a large model could score in the time allowed, and the sum forces stages: cheap paths that find candidates in different ways, then a light and a heavy ranker. Uploads are a cost problem of their own, so the cheap and early part, speech, comes first. Everything else keeps the data honest: features as served, and the fact that logs only show what the old system showed.
+  prerequisites:
+    - What a label and a training example are
+    - What an inverted index and an embedding are
+    - The difference between offline evaluation and an experiment
+    - What data leakage is
+  analogies:
+    - A library with an index at the back of every book. Finding the page is a different job from finding the book.
+    - A restaurant that only ever serves its best sellers learns nothing about new dishes. Putting a new dish on a few tables is how it finds out.
+  lesson:
+    - ask: A person types "fix a bike chain". Follow the search box by box. What do they want back, and how would you know a result worked?
+      goal: Follows the search from the app through the search API and retrieval to the word index, which points at a second inside a video, and says the result is a moment, not a video, and success is landing there and watching; asks about scale, deadline, languages and uploads.
+      figures: [diagram:start]
+    - ask: Here is one search. What would each label call a success?
+      goal: Rejects the click on the video, which says only that the thumbnail worked, and picks a watch after landing with no new search, which is why the event log keeps the second each moment opened at and how long it was watched; keeps rater grades beside it.
+      figures: [diagram:logs, session]
+    - ask: How do the logs become examples a model can learn from?
+      goal: Joins each shown moment to what happened next by request id once the session has closed, with the features as the ranker served them rather than looked up later, so no example carries what happened after the search.
+      figures: [diagram:logs, pipeline, example, load]
+    - ask: How many segments could a large model score in the time one page has?
+      goal: Works out that heavy-scoring every segment needs millions of cores, and splits the work into retrieval, a light ranker and a heavy one reading fresh facts from memory, and page rules that keep variety, so the costly model only sees the few hundred left.
+      figures: [diagram:score, diagram:rules, funnel]
+    - ask: How do you find a thousand candidates, if some moments are said and others are only shown?
+      goal: Adds a second index that matches meaning beside the word index, merges and deduplicates their lists, and measures recall for each path and merged, since a moment neither path returns can never be ranked.
+      figures: [diagram:find, paths]
+    - ask: The same moment does well in the first slot and badly in the eighth. What has the model learned, and what about moments never shown?
+      goal: Names the slot as a cause, gives it to the model in training and fixes it in serving, and swaps a few lower-ranked moments into a small share of pages with the chance of each swap logged and used as a weight, plus rater pairs from the whole list.
+      figures: [diagram:swaps, positions, unseen]
+    - ask: A video is uploaded now, and its audio is poor. How does it become searchable?
+      goal: Processes speech first and visuals later into a small fresh part of each index that every search asks until the nightly rebuild, and leans on on-screen text, the title and visuals when speech confidence is low.
+      figures: [diagram:index, ready, quality, upload]
+    - ask: Walk one search through every part, then one round of learning.
+      goal: Walks both flows, and says a new encoder goes live only with an index rebuilt from it, switched in one step, since numbers from two encoders can't be compared.
+      figures: [diagram:learn, serve, learn, switch]
+    - ask: Your new ranker wins offline. What happens before everyone gets it?
+      goal: Runs offline gates by slice, a shadow run and an experiment split by searcher with guardrails, the arms drawn once by a stable hash so each person sees one version throughout.
+      figures: [diagram:learn]
+    - ask: The embedding index stops answering at peak. What breaks first, and what drifts without breaking?
+      goal: Lets retrieval stop waiting and serve word matches alone, ordered by the baseline if the ranker is down too, counted and alarmed; names query drift, speech model updates and the feedback loop, each with a daily check and a fallback.
+      figures: [diagram:find, fallback]
+  practiceVariants:
+    - change: Search inside a single long video, such as a lecture.
+      teaches: The candidate set is small, so retrieval can be skipped and the ranker's cost shifts to the transcript.
+    - change: The platform adds live streams.
+      teaches: Segments appear while the stream runs, so index freshness and the deadline for new segments become the hard part.
+    - change: Searchers ask spoken questions.
+      teaches: The query needs its own speech step, and its errors add to the matching errors.

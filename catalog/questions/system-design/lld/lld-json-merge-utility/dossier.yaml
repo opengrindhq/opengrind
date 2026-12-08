@@ -1,0 +1,298 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do I have to read JSON text, or write it to a file?
+    answer: No. Documents are built with put and push, and show writes them out. Reading text and files are out of scope.
+  - question: Can numbers have fractions, and can a text contain escapes?
+    answer: No. A number is a whole number, and a text has no double quote or backslash inside it.
+  - question: Can an array hold objects or other arrays?
+    answer: Not here. Arrays hold single values only, and a path never goes into an array.
+  - question: Can a document be deleted, or a key removed?
+    answer: No. Documents and keys are only added to or replaced, and a merge makes a new document.
+  - question: How large can a document be?
+    answer: A few hundred keys at most, and a few levels deep. A walk over all of it is fine.
+  - question: Will calls come at the same time from many callers?
+    answer: The tests call one method at a time. Be ready to say what would break if many callers shared documents, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the JsonMerger class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: JsonMerger
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: Workspace
+    responsibility: The named documents, and the only code that changes them. It checks a call completely before it changes anything, so a refused call leaves nothing behind.
+  - class: Merger
+    responsibility: Builds the merged copy of two objects by walking the update's keys, and asks for a decision on each pair of values found on both sides.
+  - class: Rules
+    responsibility: Looks up the way of combining a pair by the key's exact path from the top, with a default for every other path.
+  - class: MergeRule
+    responsibility: One way of combining a base value and an update value, as a single replaceable part. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: Overwrite
+    responsibility: The usual way. Two objects are merged key by key, and otherwise the update's copy wins.
+  - class: Append
+    responsibility: Joins two lists, base first, and hands anything else to another way of combining, without repeating it.
+    optional: true
+  - class: Value
+    responsibility: The shape of anything a document holds, so any part can copy itself and write itself. In Python it can be duck typing.
+    optional: true
+  - class: Scalar
+    responsibility: A value that holds nothing else. It keeps its JSON text, checks a literal, and never changes once made.
+  - class: Obj
+    responsibility: An object with its keys in the order they were added. It copies and writes itself, and walks a list of keys, making missing objects.
+  - class: Arr
+    responsibility: An array of values that copies and writes itself.
+
+approaches:
+  - id: one-function
+    name: One recursive function over everything
+    idea: Documents are nested maps and lists, and one merge function checks the types, the mode and the path inline.
+    keyInsight: It passes the first merges, which is why people stop here. Each new way of combining a pair becomes another branch, and copying is a second function of type checks.
+    commonMistakes:
+      - A shallow copy of the base, so the result shares inner objects with it.
+      - The mode checked inside the walk, so every new mode edits the walk.
+  - id: textbook-classes
+    name: A class for every noun
+    idea: Document, Node, Key, Path, Merge, Strategy and Context, drawn before it is clear what changes.
+    keyInsight: Many boxes, but the one decision that keeps changing, how a pair of values is combined, still lives inside the walk.
+    commonMistakes:
+      - A Document class that only wraps an object.
+      - A class for each scalar type that differ only by the text they hold.
+  - id: copy-then-decide
+    name: Values that copy themselves, and one part that decides each pair
+    strong: true
+    idea: >-
+      Every kind of value can copy and write itself. A workspace keeps the named documents and changes them only after
+      checking everything. A merger copies the base, walks the update's keys, and for a key found on both sides asks a
+      table for the way of combining chosen by the key's exact path. The ways are small classes that share one interface.
+    keyInsight: >-
+      The walk and the decision are different jobs. Keep the walk over the keys in one class and the choice for a pair in
+      small replaceable classes, so a new way of combining is a new class. Because the result starts as a copy, nothing is
+      shared with an input and no check for it is needed.
+    commonMistakes:
+      - The way of combining chosen by a prefix of the path, so it reaches keys the caller did not name.
+      - The decision asked for a key that only one side has.
+
+wrongApproaches:
+  - id: merge-in-place
+    idea: Start from the base object itself and write the update's values into it.
+    whyWrong: The base changes, and so does everything that shares it. The spec says the inputs stay as they were.
+    counterexample: Merge a and b into c, then put a new key into c. What does show of a say now?
+    probe: After a merge, which of the objects in the result are the same objects as in the inputs?
+    figures: [merge-call]
+  - id: shallow-copy
+    idea: Copy the top level of the base and keep the inner objects as they are.
+    whyWrong: The result and the base share their inner objects, so a later change to one shows in the other.
+    counterexample: Merge two documents that both have an object at x. Then put x.y into the result. What does the base show at x.y?
+    probe: Which parts of your result are new objects, and which are the ones the inputs hold?
+    figures: [merge-call]
+  - id: mode-switch-in-walk
+    idea: Keep a mode on each path and switch on it inside the walk over the keys.
+    whyWrong: Every new way of combining edits the walk, and the walk gets harder to test.
+    counterexample: A new way of combining two values arrives. How many methods do you have to open to add it?
+    probe: If the choice for a pair changed tomorrow, which methods would you edit?
+    figures: [classes:rules]
+  - id: prefix-reach
+    idea: Apply the choice for a path to every key below it as well.
+    whyWrong: The caller named one path. Keys deeper down with the same name are different places and must keep the default.
+    counterexample: A caller asks for lists to be joined at one path only. Does your code also join the lists at the same key one level lower?
+    probe: How does your code find the choice for a path, and which paths can it match?
+    figures: [exact]
+  - id: null-as-missing
+    idea: Treat a null in the update as no value, and keep the base.
+    whyWrong: Null is a value like any other. The update wins on a clash, so null replaces and is replaced.
+    counterexample: The base has n as 1 and the update has n as null. What does the result hold at n?
+    probe: How does your code tell a null value from a key that is missing?
+    figures: [modes]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: How many kinds of value can a document hold, and which of them hold other values?
+    when: They start with maps and lists of unknown types, or with one big function.
+  - level: 2
+    text: Can each kind of value copy itself and write itself, so the code that merges never asks which kind it has?
+    when: The merge is full of type checks.
+  - level: 3
+    text: Start the result as a copy of the base, so nothing in it can be one of the inputs' own objects.
+    when: A change to the result shows up in an input.
+  - level: 4
+    text: Keep the walk over the keys apart from the decision about a pair of values found at one key. Which of the two changes more often?
+    when: The decision about a pair is written inside the walk.
+  - level: 5
+    text: Make the decision a small object with one method, and ask a table for it by the key's path from the top of the document.
+    when: They see the split but not the shape of it.
+
+deepDives:
+  - question: Walk me through put when the path runs into a number. What has changed when it returns false?
+    goodAnswer: Nothing. The document, the path and the literal are all checked before the walk, and the walk can only meet a value before it has made anything, because once it makes one object every key below is missing too.
+    stage: documents
+    push: 'Now the path runs into a list, not a number. Is that the same check, and what does push do at the same place?'
+    figures: [document, classes:base]
+  - question: Why does replacing a value keep its key where it was, and how do you get that?
+    goodAnswer: Output order is the order keys were first added. A map that keeps insertion order does this when an existing key is written again, so no code moves anything.
+    stage: documents
+    push: 'In Java, which map type gives you that order, and what goes wrong with a plain hash map on the same test?'
+    figures: [classes:base]
+  - question: Walk me through a merge where both documents have an object at x. What is copied, and what is shared with the inputs?
+    goodAnswer: The result starts as a copy of the base. For x the merger asks for the way of combining, and for two objects it calls itself one level down. Every value taken from the update is a copy. Only scalars are shared, and they never change.
+    stage: merge
+    push: 'You copy the whole base and then copy x''s base side again one level down. What does that cost on a deep document, and how would you avoid it?'
+    figures: [merge-call, classes:merge]
+  - question: Merge a document with itself, or into the name of the base. Does it work, and why?
+    goodAnswer: Yes. The result is built from copies and is stored under the target's name only at the end, so it never aliases an input and an old document with that name is simply replaced.
+    stage: merge
+    push: 'The result is stored under the update''s own name. What happens to the update while you are still reading it?'
+    figures: [merge-call]
+  - question: Two callers put into one document at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both can find a missing object, make one, and the second replaces the first, losing a put. Walk and change must be one step. One lock on the class that changes documents, held in every method including show and merge, is enough.
+    stage: merge
+    push: 'Your one lock is held through a whole merge. A merge of two large documents is running. Who waits, and does anything need to?'
+    figures: [classes:merge]
+  - question: How is the way of combining found for a path, and why by the exact path?
+    goodAnswer: A map from the path joined with dots, built as the walk goes down, with a default for the rest. The spec names a path, and a prefix match would reach keys the caller did not name and need a second rule for which match wins.
+    stage: rules
+    push: 'A caller wants a rule for every list under one key, at any depth. What would that cost the lookup, and what rule settles two matches?'
+    figures: [exact]
+  - question: What do the three ways do to two objects, two lists and two numbers?
+    goodAnswer: Overwrite merges two objects and otherwise the update wins. Append joins two lists base first and otherwise acts like overwrite. Keep returns the base whole, even for objects.
+    stage: rules
+    push: 'Append meets a list in the base and a number in the update. What comes out, and which rule decided it?'
+    figures: [modes, classes:rules]
+  - question: A rule is set after a merge was done. What happens to the earlier result?
+    goodAnswer: Nothing. Rules are read when a merge runs, so only later merges see them, and a finished result is a document of its own.
+    stage: rules
+    push: 'The default is changed to keep, and then one path is set to overwrite. What does a merge do to two objects at that path?'
+    figures: [modes, exact]
+
+followUps:
+  - question: A null in the update should now remove the key instead of replacing the value. What changes?
+    goodAnswer: A new way of combining that removes the key on a null and otherwise hands the pair to another one, so the walk changes only by leaving out a key when the answer is nothing. Ask what happens to a null in a key only the update has, because that key never reaches the decision.
+    twist: null-removes
+    figures: [classes:rules]
+  - question: Lists of objects should merge by an id field. How do you add it?
+    goodAnswer: A new way of combining two lists, chosen per path. It carries the field's name, so the table must build a rule from a mode and a parameter. The documents must also be able to hold objects inside lists, which they cannot now.
+    twist: merge-by-key
+    figures: [modes]
+  - question: Callers want to plug in their own function for a path. What changes?
+    goodAnswer: The way of combining is already one small interface, so a caller's function is another implementation, registered in the table by path. The contract is that it changes no input and returns a value nothing else holds.
+    twist: custom-rule
+    figures: [classes:rules]
+  - question: Documents can be thousands of levels deep. What breaks, and what do you do?
+    goodAnswer: Merging, copying and writing recurse, so the call stack is the limit. Name a depth, refuse deeper input with false, or walk with an explicit stack of pairs and rewrite copy and write the same way.
+    twist: very-deep
+    figures: [merge-call]
+  - question: Many services call it at once, sharing rules and documents. What makes that safe?
+    goodAnswer: A merge changes no input, so the merge needs no lock of its own. What is shared is the document map, the documents and the rules table. Lock the class that changes documents, and give the rules a lock or a new map swapped in on each change. Immutable documents avoid locking the readers.
+    twist: many-threads
+    figures: [classes:merge]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A merge followed by a change to the result, then a look at the inputs. A clash between an object and a number, in both directions. A rule for one path that must not reach the same key deeper down. Each guards a rule that is easy to break silently.
+    figures: [order, exact]
+
+rubric:
+  - dimension: modelling
+    strong: Finds values that copy themselves, a workspace that changes documents, a walk, and a small part that decides each pair. Keeps the scalars as one class.
+    weak: Maps and lists of unknown types, a Document class that wraps an object, or one class that does everything.
+  - dimension: extensibility
+    strong: A new way of combining is a new class and one more name in the table, and they can say which classes stay untouched.
+    weak: Each new way of combining is another branch in the walk, and a twist means editing the walk and the copy together.
+  - dimension: correctness
+    strong: The inputs never change, nothing is shared with them, key order follows the spec, null is a value, and a refused call leaves nothing behind.
+    weak: A shallow copy, a base changed in place, a key moved when replaced, or a path half made before a refusal.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, one place for each decision, and false or the empty string only in the checks at the edge.
+    weak: Long methods with type checks, copied behaviour between ways of combining, and names that don't say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what a merge returns and who wins first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or talks about parsers and files nobody asked for while the first stage is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stage's and twists' words: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - decorator
+  - composite
+  - MergeRule
+  - Workspace
+  - Scalar
+  - PathText
+  - thread
+  - lock
+  - recursion
+  - stack
+safeWords:
+  - {for: strategy, say: one small part for each way of combining}
+  - {for: decorator, say: a rule that hands the rest to another rule}
+  - {for: composite, say: values that hold other values}
+  - {for: MergeRule, say: the way of combining a pair}
+  - {for: Workspace, say: the documents by name}
+  - {for: Scalar, say: a single value}
+  - {for: PathText, say: the path as text}
+  - {for: thread, say: several callers at once}
+  - {for: lock, say: letting one caller in at a time}
+  - {for: recursion, say: going one level down}
+  - {for: stack, say: the calls still open}
+
+interviewerNotes: >-
+  The marks are in three places: whether every kind of value copies itself so the result shares nothing with an input,
+  whether the walk over the keys is kept apart from the decision about a pair of values, and whether a refused call leaves
+  nothing behind. Most candidates start with maps and a single recursive function, or with a Document and a Node class; let them
+  say it, then ask how a new way of combining two values would be added. In an implementation round, keep to the stage that is
+  open: do not hint at choices for a path early, and when a stage's tests pass, give the next stage in a sentence or two. If
+  their code passes but the decision for a pair sits inside the walk, the later stage and the twists are where they find out;
+  do not tell them before. Save time for the twists: removing a key on a null shows whether the decision is its own part, and
+  depth shows whether they know what recursion costs. A candidate who asks for a parser, a demo or a main program is told the
+  tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start with what a document is: a tree whose leaves hold nothing and whose branches hold other values. If every kind of
+    value can copy itself, a merge can start from a copy of the base and never touch an input. Then notice that a merge is two
+    jobs. One is walking the keys of the update, and that never changes. The other is deciding what to do when both sides have
+    a key, and that changes all the time: the update wins, lists are joined, the base stays. Give the second job its own small
+    part and ask for it by the key's path, and a new way of combining is a new class. The last idea is to check everything
+    before changing anything, so a refused call has nothing to undo.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Recursion on a tree, and why a copy of a tree must copy its branches too
+    - A map that keeps the order keys were added in
+  analogies:
+    - Two forms are laid side by side and a clean third is filled in field by field. The originals stay in the drawer.
+    - A clerk walks both forms and, for each field written on both, looks up a rule card for that exact field. The cards decide, and the clerk only walks.
+  lesson:
+    - ask: A caller puts the number 1 at x.y in document a, where a already holds an object at x. Follow that one call through the classes.
+      goal: Follows the call from the outer class to the part that keeps the documents by name, which finds the document, has the path cut into keys, reads the value, walks down the keys making missing objects and sets the last key, and says the outer class only passes the call on.
+      figures: [put-call]
+    - ask: Open the object. A document is built one put at a time. What does an object keep, so that show writes keys in the right order?
+      goal: Keeps each object as a map that remembers the order keys were first added, so replacing a value leaves its key in place.
+      figures: ['classes:base']
+    - ask: What can each call do to one document name, and what is refused?
+      goal: Says put and push walk the keys, making missing objects, and are refused with nothing changed when a key leads into a value that is not an object.
+      figures: ['document:states']
+    - ask: Merging arrives. What did that change touch, and for a with x and y and b with z, x and w, in what order do the result's keys come?
+      goal: Adds a merger that builds the result from a copy of the base, with the base's keys in the base's order, then the update's new keys in the update's order, and a merge into a name that is there replaces it.
+      figures: ['classes:merge', order, 'document:merged']
+    - ask: After the merge someone changes the result. What must not change, and how do you make sure?
+      goal: Builds the result from a copy of the base and copies every value taken from the update, sharing only values that never change.
+      figures: ['classes:merge']
+    - ask: Now a caller can choose how a pair at one path is combined. What did that change touch, where does that choice live, and which paths does it reach?
+      goal: Keeps one small part for each way of combining, found by the exact path joined with dots, with a default for every other path.
+      figures: ['classes:rules', exact]
+    - ask: Follow a merge where x is an object in both documents. Who decides what happens to each pair?
+      goal: Traces the merger copying the base, asking for the way of combining at each key found on both sides, and going one level down for two objects.
+      figures: [merge-call]
+    - ask: What do the three modes give for a pair of lists and for a pair of numbers?
+      goal: Says overwrite takes the update, append joins two lists base first and otherwise acts as overwrite, and keep returns the base whole.
+      figures: [modes]
+  practiceVariants:
+    - change: A null in the update removes the key.
+      teaches: A new way of combining a pair, and a walk that can leave a key out.
+    - change: Lists of objects merge by an id field.
+      teaches: A rule that carries data, and documents that can hold objects inside lists.
+    - change: Documents become thousands of levels deep.
+      teaches: What recursion costs, and how an explicit stack changes the limit.

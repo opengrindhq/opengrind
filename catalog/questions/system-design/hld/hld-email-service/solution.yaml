@@ -1,0 +1,82 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: users, label: Accounts, value: 50000000, unit: users}
+    - {id: sent_per_user, label: Outgoing deliveries per account per day, value: 4, unit: mails/day}
+    - {id: received_per_user, label: Wanted mails per account per day, value: 20, unit: mails/day}
+    - {id: legit_pct, label: Share of arriving mail that is wanted, value: 20, unit: '%'}
+    - {id: early_reject_pct, label: Share of unwanted mail turned away before its body, value: 70, unit: '%'}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: message_bytes, label: Bytes of an average message, value: 50000, unit: bytes}
+    - {id: storage_overhead, label: Bytes stored per byte kept, value: 1.5}
+    - {id: scan_core_ms, label: Core time to scan one message, value: 30, unit: core-ms}
+    - {id: target_util, label: Share of a server we plan to use, value: 60, unit: '%'}
+    - {id: domain_share, label: Share of outgoing mail for the biggest destination, value: 25, unit: '%'}
+    - {id: outage_hours, label: Hours that destination is down, value: 6, unit: hours}
+    - {id: domain_limit, label: Most mails a second we send one destination, value: 3000, unit: mails/s}
+    - {id: base_retry_s, label: Wait before the first retry, value: 300, unit: s}
+    - {id: retry_cap_s, label: Longest wait between retries, value: 14400, unit: s}
+    - {id: backoff_factor, label: Growth of the wait after each failure, value: 2}
+    - {id: give_up_days, label: Days we keep trying before we bounce, value: 5, unit: days}
+    - {id: crashes_per_day, label: Delivery worker crashes a day across the fleet, value: 20, unit: crashes/day}
+    - {id: inflight_per_worker, label: Mails a worker has in flight, value: 50, unit: mails}
+    - {id: actions_per_user, label: Reads and moves and deletes per account per day, value: 60, unit: changes/day}
+    - {id: devices_per_user, label: Devices per account, value: 3, unit: devices}
+    - {id: online_pct, label: Share of devices connected at a time, value: 20, unit: '%'}
+    - {id: conn_per_gateway, label: Connections one gateway holds at most, value: 100000, unit: connections}
+    - {id: sync_days, label: Days of changes kept for catching up, value: 30, unit: days}
+    - {id: change_bytes, label: Bytes of one change record, value: 100, unit: bytes}
+    - {id: bounce_pct, label: Share of outgoing mail that bounces, value: 3, unit: '%'}
+    - {id: queue_entry_bytes, label: Bytes of one queue entry without the body, value: 1000, unit: bytes}
+  formulas:
+    - {id: outbound_per_day, label: Outgoing deliveries per day, formula: users * sent_per_user, unit: mails/day}
+    - {id: outbound_qps, label: Outgoing deliveries per second, formula: outbound_per_day / DAY, unit: mails/s}
+    - {id: inbound_legit_qps, label: Wanted mails arriving per second, formula: users * received_per_user / DAY, unit: mails/s}
+    - {id: arriving_qps, label: All mail arriving per second, formula: inbound_legit_qps / (legit_pct / 100), unit: mails/s}
+    - {id: early_rejected_qps, label: Mails per second turned away before the body, formula: '(arriving_qps - inbound_legit_qps) * early_reject_pct / 100', unit: mails/s}
+    - {id: scanned_qps, label: Mails per second whose body is scanned, formula: arriving_qps - early_rejected_qps, unit: mails/s}
+    - {id: scan_cores, label: Cores to scan at peak with early rejection, formula: scanned_qps * peak_factor * scan_core_ms / 1000 / (target_util / 100), unit: cores}
+    - {id: no_early_cores, label: Cores to scan at peak with no early rejection, formula: arriving_qps * peak_factor * scan_core_ms / 1000 / (target_util / 100), unit: cores, aside: true}
+    - {id: storage_year, label: Bytes stored for a year of mail, formula: users * (received_per_user + sent_per_user) * 365 * message_bytes * storage_overhead, unit: bytes}
+    - {id: domain_qps, label: Mails per second for the biggest destination, formula: outbound_qps * domain_share / 100, unit: mails/s}
+    - {id: peak_domain_qps, label: That destination at peak, formula: domain_qps * peak_factor, unit: mails/s}
+    - {id: backlog_msgs, label: Mails queued for it when it comes back, formula: domain_qps * outage_hours * HOUR, unit: mails}
+    - {id: backlog_queue_bytes, label: Queue bytes for that backlog, formula: backlog_msgs * queue_entry_bytes, unit: bytes}
+    - {id: backlog_body_bytes, label: Body bytes for that backlog in the object store, formula: backlog_msgs * message_bytes, unit: bytes}
+    - {id: drain_s, label: Time to send the backlog at our limit with peak traffic, formula: backlog_msgs / (domain_limit - peak_domain_qps), unit: s}
+    - {id: flat_retry_qps, label: Retry rate if every queued mail retried at the first wait, formula: backlog_msgs / base_retry_s, unit: mails/s, aside: true}
+    - {id: flat_over_limit, label: That rate against our limit, formula: flat_retry_qps / domain_limit, unit: x}
+    - {id: capped_retry_qps, label: Retry rate when waits have grown to the cap, formula: backlog_msgs / retry_cap_s, unit: mails/s}
+    - {id: doublings, label: Doublings from the first wait to the cap, formula: ceil(log2(retry_cap_s / base_retry_s)), unit: retries}
+    - {id: ramp_s, label: Seconds spent while the wait is still growing, formula: base_retry_s * backoff_factor ** doublings, unit: s}
+    - {id: capped_attempts, label: Retries at the longest wait before we give up, formula: (give_up_days * DAY - ramp_s) / retry_cap_s, unit: retries}
+    - {id: total_attempts, label: Tries over the whole time we keep trying, formula: doublings + capped_attempts, unit: tries}
+    - {id: flat_attempts, label: Tries if we retried at the first wait throughout, formula: give_up_days * DAY / base_retry_s, unit: tries, aside: true}
+    - {id: dup_candidates, label: Mails a day that a crash could send twice, formula: crashes_per_day * inflight_per_worker, unit: mails/day}
+    - {id: bounces_per_day, label: Bounces a day, formula: outbound_per_day * bounce_pct / 100, unit: bounces/day}
+    - {id: change_qps, label: Mailbox changes per second, formula: users * (actions_per_user + received_per_user) / DAY, unit: changes/s}
+    - {id: changelog_bytes, label: Bytes of changes kept for catching up, formula: users * (actions_per_user + received_per_user) * sync_days * change_bytes, unit: bytes}
+    - {id: connections, label: Device connections open at once, formula: users * devices_per_user * online_pct / 100, unit: connections}
+    - {id: gateways, label: Gateways needed at the planned load, formula: ceil(connections / (conn_per_gateway * target_util / 100)), unit: servers}
+rubric:
+  strong:
+    - Accepts a message only after it is stored on several machines, and splits accepting from delivering
+    - Says a retried submit and a crashed worker are different cases, and names what makes each safe
+    - Spaces retries out, caps the wait, paces each destination and gives up with a bounce after days
+    - Turns away most spam before reading its body and sizes the scanning from the numbers
+    - Gives each mailbox one ordered list of changes so any device can catch up from where it was
+    - Says what is still not safe, such as a duplicate after a crash or a device offline past the kept changes
+  weak:
+    - Sends from inside the request that accepts the mail, so a slow remote server blocks the user
+    - Retries at a fixed interval forever, or never gives up
+    - Calls delivery exactly once without saying where a crash can still resend
+    - Resolves two devices by clock time and loses a delete or a read mark
+    - Scans every inbound body and never asks what spam costs
+commonMistakes:
+  - Saying sent before the message is stored durably, so a crash loses an accepted mail
+  - Retrying every queued mail at a fixed short interval, so a recovering server is hit by the whole backlog
+  - Treating a temporary refusal like a permanent one, or the reverse, so mail is bounced early or never
+  - Bouncing a bounce, or bouncing mail for addresses we know are refused, which floods innocent senders
+  - Merging devices by last write time, so a delete on one device is undone by an older read mark on another
+  - Sizing for the wanted mail and forgetting the far larger flow of spam that arrives
+vocabulary: [mail submission, outbound queue, exponential backoff, jitter, bounce, deferral, idempotency key, lease, per-domain pacing, suppression list, change log, long poll, sender reputation, tombstone]

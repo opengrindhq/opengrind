@@ -1,0 +1,491 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  model_hashes: ['a91f…e2', '7c04…9b']
+  recipe_hashes: ['r-5d1e', 'r-08b3']
+  runtimes: ['rt-41', 'rt-42']
+  candidate_ids: ['c-1207', 'c-1208']
+  eval_set: 'eval-v7'
+  attempts: [1, 2]
+  dis_whole: 0.011
+  dis_chat: 0.007
+  dis_code: 0.031
+  dis_long: 0.012
+  self_floor: 0.003
+  kl_steps: [0.001, 0.002, 0.004, 0.86]
+  loads: [6, 8, 10, 11, 12, 14]
+  p99_s: [0.021, 0.023, 0.026, 0.029, 0.034, 0.055]
+  last_tput: 5600
+  new_tput: 5320
+  rel_first: 5600
+  rel_next: 5460
+  rel_fourth: 5060
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from a team to the results}
+  - {id: data, role: answer, label: what the results store keeps}
+  - {id: search, role: answer, label: 'planning candidates and building them'}
+  - {id: quality, role: answer, label: checking that answers did not change}
+  - {id: bench, role: answer, label: measuring on each kind of hardware}
+  - {id: store, role: answer, label: what a result is kept under}
+  - {id: gate, role: answer, label: blocking a slower or changed release}
+  network:
+    style: system
+    nodes:
+    - {id: teams, label: Teams, kind: client, layer: 0, note: own the models, hover: 'The teams that own models and say what each must meet'}
+    - {id: registry, label: Model registry, kind: external, layer: 0, note: ships new versions, reveal: gate, hover: 'Holds every model version and rolls out approved ones; owned elsewhere'}
+    - {id: api, label: Optimiser API, kind: edge, layer: 1, note: takes requests in, hover: 'Takes a model version and its targets, and answers with the plan and the results'}
+    - {id: gate, label: Release gate, kind: service, lane: read, layer: 1, note: stops a slower release, reveal: gate, hover: 'Compares a release with the last good result and the fixed starting point before it may ship'}
+    - {id: planner, label: Planner, kind: service, lane: write, layer: 2, note: decides what to try, hover: 'Decides which recipes to try, and is the only writer of results'}
+    - {id: queue, label: Job queue, kind: queue, layer: 3, note: holds work to do, reveal: search, hover: 'Build, check and measure jobs, each with its candidate and attempt number'}
+    - id: results
+      label: Results store
+      kind: database
+      layer: 3
+      note: every result, for good
+      hover: 'Every check and measurement, keyed by model hash, recipe, hardware and runtime; a recheck adds a row'
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'one row per weights hash, recipe, hardware kind; a recheck adds one', reveal: data}
+        - {text: a verdict for every group of prompts, reveal: quality}
+        - {text: 'speed at the target, with its spread', reveal: bench}
+        - {text: 'runtime, prompt set, mix, target', reveal: store}
+        - {text: 'last good and where it started', reveal: gate}
+    - {id: builder, label: Builder, kind: worker, lane: write, layer: 4, note: makes each candidate, reveal: search, hover: 'Applies a recipe to the weights and compiles the step for one hardware kind and runtime'}
+    - {id: checker, label: Quality checker, kind: worker, lane: write, layer: 4, note: compares the answers, reveal: quality, hover: 'Scores a candidate against the original on the frozen set, group by group'}
+    - {id: bench, label: Bench runners, kind: worker, lane: write, layer: 4, note: times each candidate, reveal: bench, hover: 'A pool of dedicated machines for each kind of hardware, held at one steady speed and checked against a reference'}
+    - {id: objects, label: Object store, kind: storage, layer: 5, note: weights and builds, reveal: search, hover: 'Original weights; optimised artifacts under the hash of what made them; frozen eval sets and calibration sets'}
+    edges:
+    - {from: teams, to: api, label: 'sends a model, reads results'}
+    - {from: api, to: planner, label: passes it on}
+    - {from: planner, to: results, label: 'looks up, saves results'}
+    - {from: planner, to: queue, label: queues the work, reveal: search}
+    - {from: queue, to: builder, label: hands out builds, reveal: search}
+    - {from: builder, to: objects, label: 'reads weights, saves the build', reveal: search}
+    - {from: queue, to: checker, label: hands out checks, async: true, reveal: quality}
+    - {from: checker, to: objects, label: 'reads the build and prompts', reveal: quality}
+    - {from: queue, to: bench, label: hands out timing, async: true, reveal: bench}
+    - {from: bench, to: objects, label: reads the build, reveal: bench}
+    - {from: registry, to: gate, label: asks before shipping, reveal: gate}
+    - {from: gate, to: results, label: reads the last good, reveal: gate}
+    - {from: gate, to: planner, label: asks for a recheck, reveal: gate}
+
+- id: optimise
+  form: sequence
+  title: Planning and building the candidates for one model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: teams, of: diagram}
+    - {id: api, of: diagram}
+    - {id: planner, of: diagram}
+    - {id: results, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: builder, of: diagram}
+    messages:
+    - {from: teams, to: api, label: submit, detail: 'A team names a model version by the hash of its weights, the hardware kinds to serve on, its latency target and its length mix.'}
+    - {from: api, to: planner, label: plan, detail: 'The API checks the request and hands it to the planner with the budget for each hardware kind.'}
+    - {from: planner, to: results, label: look up, detail: 'The planner asks for every result already kept under this model hash, for each recipe and hardware kind on the current runtime.'}
+    - {from: results, to: planner, label: past results, reply: true, detail: 'A result made with the same eval set and length mix is reused as it is; nothing is measured twice.'}
+    - {from: planner, label: 'predict, order', detail: 'For each recipe left, the planner predicts the gain at the target from the bytes a step reads and the work it does, then orders them by gain over risk.'}
+    - {from: planner, to: results, label: save plan, detail: 'It writes every candidate with its predicted gain, risk and state to the candidates table before answering, so a planner that restarts finds the plan where it left it.'}
+    - {from: planner, to: api, label: plan id, reply: true, detail: 'The planner returns a plan id and the predicted order, so the team can follow it.'}
+    - {from: api, to: teams, label: accepted, reply: true, detail: 'The team gets the plan id at once; results arrive as each candidate finishes.'}
+    - {from: planner, to: queue, label: build, detail: 'It queues a build job for the first candidate, with a new attempt number. At most {{candidates_in_budget}} fit the budget on one kind, one after another.'}
+    - {from: queue, to: builder, label: build, detail: 'A builder takes the job, reads the weights and the calibration set, applies the recipe and compiles the step for that hardware and runtime.'}
+    - {from: builder, to: queue, label: built, reply: true, detail: 'It writes the artifact to the object store under the hash of model, recipe, hardware, runtime and its attempt, and reports done with the artifact''s content hash. The planner records that hash for the current attempt only.'}
+
+- id: measure
+  form: sequence
+  title: Checking and then measuring one candidate
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: planner, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: checker, of: diagram}
+    - {id: bench, of: diagram}
+    - {id: results, of: diagram}
+    frames:
+    - {id: passed, label: only if every slice passed}
+    messages:
+    - {from: planner, to: queue, label: check, detail: 'The quality check runs first, since it costs {{eval_hours}} against {{bench_hours}} for a benchmark.'}
+    - {from: queue, to: checker, label: check, detail: 'A checker takes the job with its attempt number.'}
+    - {from: checker, label: score slices, detail: 'It loads the artifact by its content hash and the frozen set from the object store, reads each prompt, replays the original''s answer as decode steps, and compares choices and distributions, slice by slice.'}
+    - {from: checker, to: queue, label: verdict, reply: true, detail: 'It reports the disagreement and divergence of every slice, with the set''s version.'}
+    - {from: queue, to: planner, label: verdict, reply: true, detail: 'The planner takes the report only if its attempt is the current one.'}
+    - {from: planner, to: results, label: save, detail: 'It writes the verdict once, as a new row, under model, recipe, hardware, runtime, set, mix, target and attempt.'}
+    - {from: planner, to: queue, label: measure, frame: passed, detail: 'A candidate that passed is queued for a bench runner of its hardware kind.'}
+    - {from: queue, to: bench, label: measure, frame: passed, detail: 'The runner loads the same artifact by hash, so the thing measured is the thing checked.'}
+    - {from: bench, label: 'calibrate, sweep', frame: passed, detail: 'It checks its machine against a reference model, then raises the offered load until the tail misses the target, repeating each load, and checks its attempt is still current before each one.'}
+    - {from: bench, to: queue, label: result, reply: true, frame: passed, detail: 'It reports the throughput read where the tail crosses the target, the repeats, their spread, its machine and its calibration run.'}
+    - {from: queue, to: planner, label: result, reply: true, frame: passed, detail: 'The planner takes it only from the current attempt.'}
+    - {from: planner, to: results, label: save, frame: passed, detail: 'It writes the measurement as a new row, then moves on to the next candidate in its order.'}
+
+- id: release
+  form: sequence
+  title: Two releases at the gate
+  reveal:
+  - {id: blocked, role: answer, label: a new runtime with no result yet}
+  - {id: shipped, role: answer, label: a small release that passes and ships}
+  sequence:
+    numbered: true
+    actors:
+    - {id: registry, of: diagram}
+    - {id: gate, of: diagram}
+    - {id: planner, of: diagram}
+    - {id: results, of: diagram}
+    messages:
+    - {from: registry, to: gate, label: 'may {{given.runtimes[1]}} ship?', detail: 'The registry wants to move model {{given.model_hashes[0]}} with recipe {{given.recipe_hashes[0]}} to runtime {{given.runtimes[1]}}, and asks first.'}
+    - {from: gate, to: results, label: looks it up, detail: 'The gate needs a result for exactly that model hash, recipe, hardware kind and runtime.'}
+    - {from: results, to: gate, label: none yet, reply: true, detail: 'Every result for this recipe names {{given.runtimes[0]}}, so none fits.'}
+    - {from: gate, to: planner, label: asks for a recheck, detail: 'Rather than guess, the gate asks the planner to rebuild, check and measure the chosen recipe on the new runtime.'}
+    - {from: planner, to: results, label: saves the recheck, detail: 'The recheck is written as a new row: every group of prompts passed, and the throughput at the target is {{given.new_tput}} tokens a second.'}
+    - {from: gate, to: results, label: reads the last good, detail: 'The last good result for this model and kind is {{given.last_tput}} tokens a second.'}
+    - {from: gate, to: registry, label: blocked, reply: true, tone: bad, detail: 'The new result is slower by more than {{detect_band}}, more than noise explains, so the gate answers blocked and names the result it compared with. The model stays on {{given.runtimes[0]}}.'}
+    - {from: registry, to: gate, label: 'may this release ship?', reveal: shipped, detail: 'Later a small release of the summariser comes, already measured at {{given.rel_next}} tokens a second.'}
+    - {from: gate, to: results, label: reads the last good, reveal: shipped, detail: 'Its last good result is {{given.rel_first}}, and the fixed starting point is the same.'}
+    - {from: gate, to: registry, label: pass, reply: true, tone: good, reveal: shipped, detail: 'Slower by less than the band, and well inside the allowed drift of {{drift_allow}}, so it passes. It is not the last good yet.'}
+    - {from: registry, to: gate, label: now in service, reveal: shipped, detail: 'The registry rolls it out and reports it in service.'}
+    - {from: gate, to: planner, label: passes it on, reveal: shipped, detail: 'The gate hands the report to the planner, the one writer of the store.'}
+    - {from: planner, to: results, label: makes it the last good, reveal: shipped, detail: 'Only now does this result become the one the next release is held to, so a release that passed and never shipped can''t become the bar.'}
+
+- id: retry
+  form: sequence
+  title: A lost checker, then a bench machine that drifted
+  reveal:
+  - {id: lost, role: answer, label: a checker stops halfway}
+  - {id: drift, role: answer, label: a bench machine fails its own check}
+  sequence:
+    numbered: true
+    actors:
+    - {id: planner, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: checker, of: diagram}
+    - {id: bench, of: diagram}
+    - {id: results, of: diagram}
+    messages:
+    - {from: queue, to: checker, label: 'attempt {{given.attempts[0]}}', detail: 'A checker takes the job to check {{given.candidate_ids[0]}} and holds a lease on it, renewed every minute.'}
+    - {from: checker, label: stalls, lost: true, detail: 'Its machine stalls. It stops renewing the lease, though it may still be working.'}
+    - {from: queue, label: lease ends, detail: 'No renewal came, so the queue gives the job up.'}
+    - {from: queue, to: checker, label: 'attempt {{given.attempts[1]}}', detail: 'Another checker gets the same job with a new attempt number.'}
+    - {from: checker, to: queue, label: verdict, reply: true, detail: 'It scores every group of prompts and reports.'}
+    - {from: queue, to: planner, label: passes it on, reply: true, detail: 'The planner sees the current attempt.'}
+    - {from: planner, to: results, label: saves it once, tone: good, detail: 'The verdict is written as one new row.'}
+    - {from: checker, to: queue, label: late verdict, reply: true, detail: 'The stalled checker wakes and finishes after all.'}
+    - {from: queue, to: planner, label: passes it on, reply: true, detail: 'The late report reaches the planner.'}
+    - {from: planner, label: drops it, tone: bad, detail: 'It is not the current attempt, so it is never written over the retry''s row. Only the time of the lost job was spent.'}
+    - {from: bench, label: reads low, reveal: drift, detail: 'Before a session a bench machine measures a reference model, and this time it reads well below the other machines of its kind.'}
+    - {from: bench, to: queue, label: leaves the pool, reveal: drift, detail: 'It leaves the pool until someone tests it.'}
+    - {from: queue, to: planner, label: failed check, reveal: drift, detail: 'The planner hears which machine failed and when it last passed.'}
+    - {from: planner, to: results, label: voids its rows, reveal: drift, detail: 'Every row that machine wrote since its last good check is marked invalid by a new row; nothing is changed in place.'}
+    - {from: planner, to: queue, label: measure again, reveal: drift, detail: 'Each of those candidates is measured again, with a new attempt number, on another machine of the same kind.'}
+
+- id: reads
+  form: chart
+  title: What one decode step reads at the target
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Weights at sixteen bits, value: '{{w16_bytes}}', tone: accent}
+      - {label: 'Cache of the batch, at sixteen bits', value: '{{cache_base}}', tone: bad}
+      - {label: If the weights were eight bits, value: '{{w8_bytes}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'Candidates, results and what was last released, with example rows'
+  reveal:
+  - {id: candidates, role: answer, label: a row for every candidate}
+  - {id: results, role: answer, label: a row for every measurement}
+  - {id: released, role: answer, label: what each model last shipped}
+  network:
+    style: tables
+    nodes:
+    - id: candidates
+      label: candidates
+      note: 'One row for each recipe the planner queued for a model version and a hardware kind.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: candidate_id, sub: text, badge: pk, note: Made by the planner}
+        - {text: model_hash, sub: text, badge: index, note: Hash of the original weights}
+        - {text: recipe_hash, sub: text, note: 'Hash of the recipe: each step and its settings'}
+        - {text: hardware, sub: text, note: The kind of accelerator}
+        - {text: predicted_gain, sub: number, note: 'Throughput at the target over the original, predicted'}
+        - {text: risk, sub: text, note: 'low, medium or high, from the recipe''s steps'}
+        - {text: state, sub: text, note: 'queued, built, checked, measured, dropped'}
+        - {text: artifact, sub: text, note: 'Content hash of the accepted attempt''s artifact'}
+      - title: example rows
+        columns: [candidate_id, recipe_hash, hardware, risk, state]
+        lines:
+        - cells: ['{{given.candidate_ids[0]}}', '{{given.recipe_hashes[0]}}', large, medium, measured]
+        - cells: ['{{given.candidate_ids[1]}}', '{{given.recipe_hashes[1]}}', large, high, dropped]
+    - id: results
+      label: results
+      note: 'One row for each check or measurement. Never changed once written; a recheck adds a row.'
+      reveal: results
+      compartments:
+      - title: columns
+        lines:
+        - {text: result_id, sub: text, badge: pk, note: 'One for each row; the row is unique on everything it was made from'}
+        - {text: model_hash, sub: text, badge: index, note: The original weights}
+        - {text: recipe_hash, sub: text, badge: index, note: The recipe applied}
+        - {text: hardware, sub: text, badge: index, note: The kind it ran on}
+        - {text: runtime, sub: text, badge: index, note: 'Runtime, compiler and driver, as one version'}
+        - {text: eval_set, sub: text, note: The frozen set it was scored on}
+        - {text: mix, sub: text, note: The length mix it was measured with}
+        - {text: target, sub: number, note: The latency target it was judged at}
+        - {text: kind, sub: text, note: 'check, measurement or recheck, with its attempt'}
+        - {text: machine, sub: text, note: 'The machine and the calibration run it followed'}
+        - {text: tput_at_target, sub: number, note: 'Median tokens a second where the tail crosses the target, with its spread'}
+        - {text: worst_slice, sub: number, note: Highest disagreement of any slice}
+        - {text: artifact, sub: text, note: Content hash of what was checked or measured}
+        - {text: measured_at, sub: time, note: When the row was written}
+      - title: example rows
+        columns: [model_hash, recipe_hash, runtime, eval_set, worst_slice]
+        lines:
+        - cells: ['{{given.model_hashes[0]}}', '{{given.recipe_hashes[0]}}', '{{given.runtimes[0]}}', '{{given.eval_set}}', '{{given.dis_long}}']
+        - cells: ['{{given.model_hashes[0]}}', '{{given.recipe_hashes[1]}}', '{{given.runtimes[0]}}', '{{given.eval_set}}', '{{given.dis_code}}']
+    - id: released
+      label: releases
+      note: 'One row for each model and hardware kind: the recipe in service and the results it is held to.'
+      reveal: released
+      compartments:
+      - title: columns
+        lines:
+        - {text: model_id, sub: text, badge: pk, note: The model as teams name it}
+        - {text: hardware, sub: text, badge: pk, note: The kind it serves on}
+        - {text: model_hash, sub: text, note: The weights now in service}
+        - {text: recipe_hash, sub: text, note: The recipe now in service}
+        - {text: last_check, sub: text, badge: fk, ref: results, note: The check of the release now in service}
+        - {text: last_good, sub: text, badge: fk, ref: results, note: The measurement the next release is compared with}
+        - {text: anchor, sub: number, note: 'Throughput when the recipe was chosen, never moved'}
+      - title: example rows
+        columns: [model_id, hardware, recipe_hash, anchor]
+        lines:
+        - cells: [assistant, large, '{{given.recipe_hashes[0]}}', '{{given.last_tput}}']
+        - cells: [summariser, large, '{{given.recipe_hashes[0]}}', '{{given.rel_first}}']
+
+- id: step-split
+  form: chart
+  title: 'One decode step, part by part'
+  caption: 'Two recipes: the parts of a step one after another, and where the weight read falls within them'
+  reveal:
+  - {id: split, role: answer}
+  chart:
+    x: {kind: number, label: seconds into one decode step}
+    bands:
+    - id: base
+      label: As submitted
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{step_overhead}}', label: gaps}
+      - {start: '{{step_overhead}}', end: '{{base_gemm_end}}', label: 'matrix work of {{batch_base}}'}
+      - {start: '{{base_gemm_end}}', end: '{{tpot_target}}', label: cache reads}
+    - id: base-weights
+      label: Its weight read
+      ends: half
+      spans:
+      - {start: '{{step_overhead}}', end: '{{solo16}}', label: 'weights, under the matrix work'}
+    - id: best
+      label: 'Compiled, all at eight bits'
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{kv8_gemm_end}}', label: 'matrix work of {{batch_kv8}}'}
+      - {start: '{{kv8_gemm_end}}', end: '{{tpot_target}}', label: cache reads}
+    - id: best-weights
+      label: Its weight read
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{w8_end}}', label: weights}
+
+- id: search
+  form: network
+  title: How the search spends one model's budget
+  reveal:
+  - {id: list, role: setup, label: the recipes that could apply}
+  - {id: rank, role: answer, label: putting them in order}
+  - {id: loop, role: answer, label: trying them one at a time}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: recipes, label: Recipes for one model and kind, kind: state}
+    - {id: predict, label: Predict the gain at the target, kind: step, reveal: rank}
+    - {id: order, label: Order by gain over risk, kind: step, reveal: rank}
+    - {id: budget, label: 'Budget left?', kind: decision, reveal: loop}
+    - {id: stop, label: Keep the best that passed, kind: end, tone: good, reveal: loop}
+    - {id: check, label: 'Every slice agrees?', kind: decision, reveal: loop}
+    - {id: drop, label: 'Drop it and riskier kin, try the next', kind: end, tone: bad, reveal: loop}
+    - {id: measure-it, label: 'Measure at the target, try the next', kind: end, tone: accent, reveal: loop}
+    edges:
+    - {from: recipes, to: predict}
+    - {from: predict, to: order}
+    - {from: order, to: budget, label: next}
+    - {from: budget, to: stop, label: 'no'}
+    - {from: budget, to: check, label: 'yes'}
+    - {from: check, to: drop, label: 'no'}
+    - {from: check, to: measure-it, label: 'yes'}
+
+- id: forced
+  form: row
+  title: Comparing two models on the same answer
+  reveal:
+  - {id: answer, role: example, label: 'the original''s answer, a token at a time'}
+  - {id: compare, role: answer, label: what the candidate chooses at each position}
+  row:
+    strips:
+    - label: 'The original''s answer'
+      cells:
+      - {text: The}
+      - {text: total}
+      - {text: is}
+      - {text: twelve}
+    - label: 'Candidate, fed the same prefix'
+      reveal: compare
+      cells:
+      - {text: The, tone: good}
+      - {text: total, tone: good}
+      - {text: is, tone: good}
+      - {text: eleven, tone: bad}
+    - label: Divergence at each position
+      reveal: compare
+      cells:
+      - {text: '{{given.kl_steps[0]}}', sub: nats}
+      - {text: '{{given.kl_steps[1]}}', sub: nats}
+      - {text: '{{given.kl_steps[2]}}', sub: nats}
+      - {text: '{{given.kl_steps[3]}}', sub: nats, tone: bad}
+
+- id: slices
+  form: row
+  title: 'One candidate''s disagreement with the original'
+  reveal:
+  - {id: measured, role: example, label: what was measured for each group}
+  - {id: verdict, role: answer, label: what the gate says}
+  row:
+    strips:
+    - label: Whole set
+      cells:
+      - {text: '{{given.dis_whole}}', sub: of tokens differ}
+      - {text: passes, sub: 'margin {{set_margin}}', tone: good, reveal: verdict}
+    - label: Chat
+      cells:
+      - {text: '{{given.dis_chat}}', sub: of tokens differ}
+      - {text: passes, tone: good, reveal: verdict}
+    - label: Code
+      cells:
+      - {text: '{{given.dis_code}}', sub: of tokens differ}
+      - {text: fails, sub: 'over {{pass_line}}', tone: bad, reveal: verdict}
+    - label: Long documents
+      cells:
+      - {text: '{{given.dis_long}}', sub: of tokens differ}
+      - {text: passes, sub: 'under {{pass_line}}', tone: good, reveal: verdict}
+    - label: The original against itself
+      reveal: verdict
+      cells:
+      - {text: '{{given.self_floor}}', sub: 'of tokens differ, batches mixed'}
+      - {text: the floor, sub: no candidate can beat it, tone: muted, reveal: verdict}
+
+- id: sweep
+  form: row
+  title: One candidate under rising load
+  reveal:
+  - {id: loads, role: example, label: the loads tried and the tail at each}
+  - {id: reported, role: answer, label: the number we keep}
+  row:
+    strips:
+    - label: Requests a second offered
+      cells:
+      - {text: '{{given.loads[0]}}'}
+      - {text: '{{given.loads[1]}}'}
+      - {text: '{{given.loads[2]}}'}
+      - {text: '{{given.loads[3]}}'}
+      - {text: '{{given.loads[4]}}'}
+      - {text: '{{given.loads[5]}}'}
+    - label: Slowest one percent per token, s
+      cells:
+      - {text: '{{given.p99_s[0]}}'}
+      - {text: '{{given.p99_s[1]}}'}
+      - {text: '{{given.p99_s[2]}}'}
+      - {text: '{{given.p99_s[3]}}', tone: good, reveal: reported}
+      - {text: '{{given.p99_s[4]}}', tone: bad, reveal: reported}
+      - {text: '{{given.p99_s[5]}}', tone: bad, reveal: reported}
+    - label: Kept
+      reveal: reported
+      cells:
+      - {text: '{{given.loads[3]}} to {{given.loads[4]}}', sub: 'read where the tail crosses {{tpot_target}}', tone: good}
+      - {text: 'not {{given.loads[5]}}', sub: 'the far end, tail {{given.p99_s[5]}} s', tone: bad}
+
+- id: reuse
+  form: network
+  title: What a new request can take from the store
+  reveal:
+  - {id: asked, role: setup, label: a request for a recipe}
+  - {id: chain, role: answer, label: what changed decides the work}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: asked, label: A model and a hardware kind, kind: state}
+    - {id: weights, label: 'Weights hash new?', kind: decision, reveal: chain}
+    - {id: full, label: Search within the budget, kind: end, tone: accent, reveal: chain}
+    - {id: runtime, label: 'Runtime new?', kind: decision, reveal: chain}
+    - {id: recheck, label: Recheck the chosen recipe, kind: end, tone: good, reveal: chain}
+    - {id: data, label: 'Eval set, mix or target new?', kind: decision, reveal: chain}
+    - {id: rerun, label: 'Rerun the check, or the sweep and order', kind: end, tone: good, reveal: chain}
+    - {id: same, label: Reuse the result, kind: end, tone: good, reveal: chain}
+    edges:
+    - {from: asked, to: weights}
+    - {from: weights, to: full, label: 'yes'}
+    - {from: weights, to: runtime, label: 'no'}
+    - {from: runtime, to: recheck, label: 'yes'}
+    - {from: runtime, to: data, label: 'no'}
+    - {from: data, to: rerun, label: 'yes'}
+    - {from: data, to: same, label: 'no'}
+
+- id: regress
+  form: row
+  title: Two releases held against what came before
+  reveal:
+  - {id: runs, role: example, label: the throughput measured}
+  - {id: rule, role: answer, label: what the gate decides}
+  data:
+    derive:
+    - {name: drop_new, formula: '(last_tput - new_tput) / last_tput'}
+    - {name: slip_once, formula: '(rel_first - rel_next) / rel_first'}
+    - {name: drift, formula: '(rel_first - rel_fourth) / rel_first'}
+  row:
+    strips:
+    - label: A new runtime
+      cells:
+      - {text: '{{given.last_tput}}', sub: 'last good, tokens a second'}
+      - {text: '{{given.new_tput}}', sub: 'new, tokens a second'}
+      - {text: '{{given.drop_new}}', sub: 'share slower, over {{detect_band}}: blocked', tone: bad, reveal: rule}
+    - label: Four small releases
+      cells:
+      - {text: '{{given.rel_first}}', sub: 'at the start'}
+      - {text: '{{given.rel_fourth}}', sub: 'after four'}
+      - {text: '{{given.drift}}', sub: 'share slower, over {{drift_allow}}: blocked', tone: bad, reveal: rule}
+    - label: Each of those four
+      reveal: rule
+      cells:
+      - {text: '{{given.slip_once}}', sub: 'share slower than the one before, under the band', tone: accent}

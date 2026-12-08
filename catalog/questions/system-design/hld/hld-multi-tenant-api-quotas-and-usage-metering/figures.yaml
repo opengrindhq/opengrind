@@ -1,0 +1,553 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  tenant: t-17
+  other_tenant: t-40
+  big_tenant: t-903
+  other_rate: 30
+  request: r-81
+  hold: h-19
+  usage_id: "t-17:r-81"
+  grant: g-552
+  ok: "200"
+  refused: "429"
+  over_cap: "402"
+  plan_version: 7
+  price_version: p-3
+  units: 525
+  tokens: 212
+  refilled_at: "10:04:59.120"
+  in_flight: 3
+  grant_expires: "10:05:40"
+  hold_until: "10:05:30"
+  minutes: ["10:02", "10:03"]
+  minute_calls: [5974, 6011]
+  minute_refused: [120, 0]
+  minute_cost: ["125.45", "126.23"]
+  now: "10:05"
+  complete_through: "10:03"
+  spent: "714.22"
+  held_now: "8.00"
+  late_minute: "10:04"
+  later_spent: "716.10"
+  meter_mark: "10:04:58"
+  timeout_s: 30
+  unavailable: "503"
+  terms: [4, 5]
+  new_grant: g-553
+  lowered_cap: "700.00"
+  month: "2026-11"
+
+figures:
+- id: load
+  form: chart
+  title: Calls per second at peak, and what one part takes
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Every tenant together, value: '{{peak_rps}}', tone: accent}
+      - {label: What one quota node serves, value: '{{quota_ops}}'}
+      - {label: What one gateway node serves, value: '{{node_rps}}'}
+      - {label: One broken script, value: '{{spike_rps}}', tone: bad}
+      - {label: The largest tenant at its rate, value: '{{big_rate}}'}
+
+- id: schema
+  form: network
+  title: What the quota layer keeps
+  caption: 'Buckets, holds, grants of credit, usage events and minute totals, with example rows'
+  reveal:
+  - {id: buckets, role: answer, label: each tenant's count of calls}
+  - {id: money, role: answer, label: money set aside for calls}
+  - {id: usage, role: answer, label: what each call used}
+  network:
+    style: tables
+    nodes:
+    - id: buckets
+      label: buckets
+      note: 'On the quota node that owns the tenant, in memory, with a copy. Lost state costs at most one burst.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant, sub: text, badge: pk, note: The tenant the API key belongs to}
+        - {text: tokens, sub: float, note: 'Calls it may send now, never above its burst'}
+        - {text: refilled_at, sub: time, note: 'When tokens were last added, by the node''s own clock'}
+        - {text: in_flight, sub: int, note: Its calls running now}
+        - {text: grant, sub: text, note: 'The credit this node may spend for it', reveal: money}
+        - {text: grant_left, sub: decimal, note: 'What is left of it, after what is held', reveal: money}
+      - title: example rows
+        columns: [tenant, tokens, refilled_at, in_flight]
+        lines:
+        - cells: ['{{given.tenant}}', '{{given.tokens}}', '{{given.refilled_at}}', '{{given.in_flight}}']
+    - id: holds
+      label: holds
+      note: 'Next to the buckets. One for each call running, gone once it is settled or past its time.'
+      reveal: money
+      compartments:
+      - title: columns
+        lines:
+        - {text: request, sub: text, badge: pk, note: 'The tenant and its request id, so a resend finds the same row'}
+        - {text: amount, sub: decimal, note: The most this call can cost}
+        - {text: grant, sub: text, note: The grant it was taken from}
+        - {text: until, sub: time, note: 'The API''s timeout. Past it, the slot is freed'}
+      - title: example rows
+        columns: [request, amount, grant, until]
+        lines:
+        - cells: ['{{given.usage_id}}', '{{max_cost}}', '{{given.grant}}', '{{given.hold_until}}']
+    - id: grants
+      label: grants
+      note: 'In the balance service''s database, one row a grant, beside one row per tenant and month with its cap.'
+      reveal: money
+      compartments:
+      - title: columns
+        lines:
+        - {text: grant, sub: text, badge: pk, note: Made by the balance service}
+        - {text: tenant, sub: text, note: Whose credit it is}
+        - {text: amount, sub: decimal, note: 'Credit handed over. Counted as spent until the grant is closed'}
+        - {text: spent, sub: decimal, note: 'Known when it closes, from the usage events that name it'}
+        - {text: expires_at, sub: time, note: 'Renewed while its node is alive'}
+      - title: example rows
+        columns: [grant, tenant, amount, expires_at]
+        lines:
+        - cells: ['{{given.grant}}', '{{given.tenant}}', '{{grant_dollars}}', '{{given.grant_expires}}']
+    - id: events
+      label: usage_events
+      note: 'Stored by the API in the usage log before it answers, then in files by tenant and day. Never changed.'
+      reveal: usage
+      compartments:
+      - title: columns
+        lines:
+        - {text: usage_id, sub: text, badge: pk, note: 'The tenant and the call''s request id'}
+        - {text: units, sub: int, note: 'What the API reported it used'}
+        - {text: price_version, sub: text, note: The price list in force when the call was let in}
+        - {text: cost, sub: decimal, note: Units at that price}
+        - {text: grant, sub: text, note: The grant its money was held from}
+        - {text: admitted_at, sub: time, note: 'Sets the month it is billed in'}
+      - title: example rows
+        columns: [usage_id, units, price_version, cost]
+        lines:
+        - cells: ['{{given.usage_id}}', '{{given.units}}', '{{given.price_version}}', '{{avg_cost}}']
+    - id: totals
+      label: minute_totals
+      note: 'Beside the files, in a database. Built from the events, and rebuilt from them if ever wrong.'
+      reveal: usage
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant, sub: text, badge: pk, note: The tenant}
+        - {text: minute, sub: time, badge: pk, note: The minute the calls were let in}
+        - {text: calls, sub: int, note: Calls that ran}
+        - {text: refused, sub: int, note: 'Calls refused, for the page, never billed'}
+        - {text: cost, sub: decimal, note: What the calls cost}
+        - {text: log_offset, sub: bigint, note: 'The last event in this row, written with it'}
+      - title: example rows
+        columns: [minute, calls, refused, cost]
+        lines:
+        - cells: ['{{given.minutes[0]}}', '{{given.minute_calls[0]}}', '{{given.minute_refused[0]}}', '{{given.minute_cost[0]}}']
+        - cells: ['{{given.minutes[1]}}', '{{given.minute_calls[1]}}', '{{given.minute_refused[1]}}', '{{given.minute_cost[1]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one call from a tenant to the API}
+  - {id: limits, role: answer, label: one count of calls per tenant}
+  - {id: money, role: answer, label: a cap that can't be passed}
+  - {id: records, role: answer, label: a record of every call}
+  - {id: heavy, role: answer, label: a limit on calls running at once}
+  - {id: views, role: answer, label: the usage page and the invoice}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Tenant app, kind: client, note: calls the API, hover: 'A paying tenant''s code, calling the API with its API key', layer: 0}
+    - {id: lb, label: Load balancer, kind: edge, note: spreads the calls, hover: Spreads calls over the gateway nodes, layer: 1}
+    - {id: gateway, label: Gateway node, kind: service, lane: write, note: lets calls in or not, hover: 'Finds the tenant and plan from the key, checks its quota, forwards the call and settles what it cost', layer: 2}
+    - {id: api, label: Shared API, kind: service, lane: write, note: does the paid work, hover: 'The service every tenant pays for. Shares its room between tenants by weight, and records what each call used before it answers', layer: 3}
+    - id: quota
+      label: Quota store
+      kind: cache
+      note: counts calls and credit
+      hover: 'In-memory nodes, each owning a share of the tenants, with a copy, so one step can check the rate, the calls running and the money together'
+      reveal: limits
+      layer: 3
+      compartments:
+      - title: each tenant
+        lines:
+        - {text: calls it may send now, reveal: limits}
+        - {text: calls running now, reveal: heavy}
+        - {text: credit left from its grant, reveal: money}
+        - {text: money set aside per call, reveal: money}
+    - {id: log, label: Usage log, kind: queue, note: keeps what calls used, hover: 'Every usage event, kept on three machines, split by tenant', reveal: records, layer: 3}
+    - {id: meter, label: Meter, kind: worker, lane: write, note: adds up usage, hover: 'Reads the log, drops repeats, writes event files and minute totals, and reports what each grant spent', reveal: records, layer: 4}
+    - id: accounts
+      label: Balance service
+      kind: database
+      note: keeps caps, gives credit
+      hover: 'Plans, caps and the credit handed out, per tenant and month, in a database that never loses a write'
+      reveal: money
+      layer: 5
+      compartments:
+      - title: each tenant and month
+        lines:
+        - {text: the cap, reveal: money}
+        - {text: credit handed out, reveal: money}
+        - {text: what is settled, reveal: records}
+    - {id: ledger, label: Usage ledger, kind: storage, note: 'every record, by day', hover: 'Every event in files by tenant and day, and minute totals beside them', reveal: records, layer: 5}
+    - {id: viewer, label: Tenant's browser, kind: client, note: looks at this month, hover: 'Someone at the tenant looking at this month''s usage', reveal: views, layer: 5}
+    - {id: usage, label: Usage page, kind: service, lane: read, note: shows spend so far, hover: 'Shows a tenant its calls and spend this month, and how far they are complete', reveal: views, layer: 6}
+    - {id: invoice, label: Invoice job, kind: worker, lane: read, note: works out each bill, hover: 'At the end of a month, works out each bill again from the raw events', reveal: views, layer: 6}
+    edges:
+    - {from: client, to: lb, label: sends a call}
+    - {from: lb, to: gateway, label: passes it on}
+    - {from: gateway, to: api, label: passes the call on}
+    - {from: gateway, to: quota, label: checks and sets money aside, reveal: limits}
+    - {from: api, to: log, label: writes what it used, reveal: records}
+    - {from: quota, to: accounts, label: asks for credit, reveal: money}
+    - {from: accounts, to: gateway, label: sends the plans, async: true, reveal: money}
+    - {from: log, to: meter, label: passes records on, reveal: records}
+    - {from: meter, to: ledger, label: files and adds them up, reveal: records}
+    - {from: meter, to: accounts, label: reports what each grant spent, async: true, reveal: records}
+    - {from: viewer, to: usage, label: opens the page, reveal: views}
+    - {from: ledger, to: usage, label: gives minute totals, reveal: views}
+    - {from: accounts, to: usage, label: gives the cap and what is held, reveal: views}
+    - {from: ledger, to: invoice, label: gives the month's records, reveal: views}
+
+- id: admit
+  form: sequence
+  title: One call let in, run and recorded
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: quota, of: diagram}
+    - {id: api, of: diagram}
+    - {id: log, of: diagram}
+    frames:
+    - {id: refusal, label: when it is refused}
+    messages:
+    - {from: client, to: lb, label: '{{given.request}}', detail: 'Tenant {{given.tenant}} calls the API with its key and its own request id {{given.request}}.'}
+    - {from: lb, to: gateway, label: pass it on, detail: 'The load balancer hands the call to any gateway node.'}
+    - {from: gateway, label: its plan, detail: 'The node finds the tenant, its plan (version {{given.plan_version}}) and the price list from memory, and works out the most this call can cost: {{max_cost}}. No call out.'}
+    - {from: gateway, to: quota, label: check, detail: 'One call to the quota node that owns the tenant: refill the bucket, take one token, take a slot for calls at once, and hold {{max_cost}} of the tenant''s credit, all in one step, keyed by the request id.'}
+    - {from: quota, to: gateway, label: 'ok, {{given.hold}}', reply: true, detail: 'The node answers within {{check_ms}} at the slowest, with the hold''s id and the tokens left.'}
+    - {from: gateway, to: api, label: pass on, detail: 'The call goes on with the tenant and the most units it may use, so the API stops at what was held for.'}
+    - {from: api, to: log, label: store usage, detail: 'Before it answers, the API appends the usage record (usage id, units, outcome, price list {{given.price_version}}) to the log, and keeps the result under the request id.'}
+    - {from: log, to: api, label: stored, reply: true, detail: 'The log has it on three machines, within {{log_s}} at the slowest. Only now may the result go out.'}
+    - {from: api, to: gateway, label: '{{given.units}} units', reply: true, detail: 'The answer, with the units this call used.'}
+    - {from: gateway, to: lb, label: '{{given.ok}}', reply: true, detail: 'The gateway prices the units and answers, with headers for the rate left and what the call cost.'}
+    - {from: lb, to: client, label: '{{given.ok}}', reply: true, detail: The tenant gets its answer.}
+    - {from: gateway, to: quota, label: real cost, async: true, detail: 'In the next batch, the gateway tells the quota node the real cost. The rest of the hold and the slot go back.'}
+    - {from: quota, to: gateway, label: 'no, retry', reply: true, frame: refusal, detail: 'Out of tokens or slots: the node says how long until one is free. Nothing is held.'}
+    - {from: gateway, to: lb, label: '{{given.refused}}', reply: true, frame: refusal, detail: 'A rate refusal, with a time to retry. If credit was what ran out, it is a {{given.over_cap}} with its own code instead, since waiting won''t help.'}
+    - {from: lb, to: client, label: refused, reply: true, frame: refusal, detail: 'The API did no work, and nothing is billed. The refusal is counted for the usage page.'}
+
+- id: record
+  form: sequence
+  title: From a usage event to the usage page
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: viewer, of: diagram}
+    - {id: usage, of: diagram}
+    - {id: accounts, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: meter, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: log, to: meter, label: records, detail: 'The meter that owns this part of the log reads the next batch, in order, with each event''s offset.'}
+    - {from: meter, label: skip repeats, detail: 'It skips any usage id it has already seen, within the time a resend can arrive.'}
+    - {from: meter, to: ledger, label: add up, detail: 'It adds the batch to each tenant''s minute totals and writes them with the last offset in the same write, and appends the events to the day''s files.'}
+    - {from: meter, to: accounts, label: grant spend, async: true, detail: 'It reports what each grant has spent so far, so a grant can be closed and its unspent credit freed.'}
+    - {from: viewer, to: usage, label: open, detail: 'At {{given.now}}, tenant {{given.tenant}} opens its usage page.'}
+    - {from: usage, to: ledger, label: minutes, detail: 'One read of this month''s minute totals for the tenant, and the minute they are complete through.'}
+    - {from: usage, to: accounts, label: 'cap, held', detail: 'The cap and what is held for calls running now.'}
+    - {from: usage, to: viewer, label: spent, reply: true, detail: 'Spent through {{given.complete_through}}, held now, and what is left. Marked provisional until the invoice.'}
+
+- id: bucket
+  form: row
+  title: A standard tenant's script goes wrong
+  reveal:
+  - {id: sends, role: example, label: what two tenants send}
+  - {id: pernode, role: answer, label: a count kept on each gateway node}
+  - {id: outcome, role: answer, label: one count for each tenant}
+  row:
+    strips:
+    - label: 'Tenant {{given.tenant}}: {{plan_rate}} steady, a burst of {{plan_burst}}, quiet until now'
+      cells:
+      - {text: '{{spike_rps}}', sub: 'from its broken script'}
+    - label: 'Tenant {{given.other_tenant}}, on the same API'
+      cells:
+      - {text: '{{given.other_rate}}', sub: calls a second}
+    - label: 'A count on each of {{gateways}}'
+      reveal: pernode
+      cells:
+      - {text: '{{split_rate}}', sub: 'let in for {{given.tenant}}', tone: bad}
+      then: 'Each node allows the full rate, so the plan counts once per node'
+    - label: 'What {{given.tenant}} gets'
+      reveal: outcome
+      cells:
+      - {text: '{{first_admit}}', sub: in the first second, tone: accent}
+      - {text: '{{plan_rate}}', sub: after that, tone: good}
+      - {text: '{{spike_refused}}', sub: refused, tone: bad}
+      then: 'After {{burst_s}} of quiet, its bucket is full again'
+    - label: 'What {{given.other_tenant}} gets'
+      reveal: outcome
+      cells:
+      - {text: '{{given.other_rate}}', sub: 'every one, as before', tone: good}
+      then: Its count is its own, so the script takes nothing from it
+
+- id: cap
+  form: row
+  title: A tenant near its cap starts a burst of calls
+  reveal:
+  - {id: near, role: example, label: a tenant just under its cap}
+  - {id: after, role: answer, label: counting spend when calls finish}
+  - {id: totals, role: answer, label: checking the usage totals}
+  - {id: before, role: answer, label: setting the most aside first}
+  row:
+    strips:
+    - label: 'Tenant {{given.tenant}}, cap {{cap_dollars}}'
+      cells:
+      - {text: '{{left_dollars}}', sub: left this month}
+      - {text: '{{plan_burst}}', sub: sent at once}
+      - {text: '{{max_cost}}', sub: the most each can cost}
+    - label: Spend counted when each call finishes
+      reveal: after
+      cells:
+      - {text: '{{plan_burst}}', sub: 'all see room, all run', tone: bad}
+      then: 'Up to {{burst_charge}} spent, {{burst_over}} past the cap'
+    - label: 'Checked against totals {{rollup_lag_s}} behind'
+      reveal: totals
+      cells:
+      - {text: '{{lag_over}}', sub: 'past the cap, at its full rate', tone: bad}
+      then: The totals say it still has room until they catch up
+    - label: The most a call can cost set aside before it runs
+      reveal: before
+      cells:
+      - {text: '{{fit_calls}}', sub: 'fit, {{max_cost}} each', tone: good}
+      - {text: the rest, sub: 'refused, {{given.over_cap}}', tone: muted}
+      then: 'Each call that finishes at {{avg_cost}} gives {{released}} back'
+
+- id: retry
+  form: row
+  title: One call sent twice, and recorded twice
+  reveal:
+  - {id: twice, role: example, label: how one call arrives twice}
+  - {id: once, role: answer, label: what each part keeps}
+  row:
+    strips:
+    - label: 'Tenant {{given.tenant}}'
+      cells:
+      - {text: '{{given.request}}', sub: sent}
+      - {text: no answer, sub: in time}
+      - {text: '{{given.request}}', sub: sent again}
+    - label: 'The API node''s append to the log'
+      cells:
+      - {text: a record, sub: sent to the log}
+      - {text: no answer, sub: in time}
+      - {text: the record, sub: sent again}
+    - label: What each part keeps
+      reveal: once
+      cells:
+      - {text: '{{given.hold}}', sub: 'one hold, one run', tone: good}
+      - {text: '{{given.usage_id}}', sub: one event, tone: good}
+      - {text: one line, sub: on the invoice, tone: good}
+      then: The invoice counts each usage id once over the whole month
+
+- id: neighbor
+  form: row
+  title: The largest tenant's calls turn heavy
+  reveal:
+  - {id: heavy, role: example, label: a large tenant sends heavy work}
+  - {id: rate, role: answer, label: with a limit on rate alone}
+  - {id: atonce, role: answer, label: with a limit on calls at once}
+  row:
+    strips:
+    - label: 'Tenant {{given.big_tenant}} keeps to its rate'
+      cells:
+      - {text: '{{big_rate}}', sub: its plan's rate}
+      - {text: '{{call_s}}', sub: a typical call}
+      - {text: '{{slow_call_s}}', sub: its heavy calls}
+    - label: A limit on rate alone
+      reveal: rate
+      cells:
+      - {text: '{{big_slow_inflight}}', sub: its calls running, tone: bad}
+      - {text: '{{spare_slots}}', sub: room the API had spare, tone: muted}
+      then: 'It fills the API, and every tenant''s calls wait'
+    - label: 'A limit of {{big_conc}} running'
+      reveal: atonce
+      cells:
+      - {text: '{{big_capped_rate}}', sub: let in while calls are heavy, tone: good}
+      - {text: '{{big_conc}}', sub: 'running at most', tone: good}
+      then: The rest are refused with a time to retry; every other tenant keeps its share
+
+- id: dashboard
+  form: row
+  title: What a tenant's usage page shows mid-morning
+  reveal:
+  - {id: open, role: example, label: a tenant opens its page}
+  - {id: parts, role: setup, label: what each part has written}
+  - {id: shown, role: answer, label: what the page shows}
+  - {id: later, role: answer, label: the same page a little later}
+  row:
+    strips:
+    - label: 'Tenant {{given.tenant}} opens its usage page'
+      cells:
+      - {text: '{{given.now}}', sub: the time now}
+    - label: What each part has written
+      reveal: parts
+      cells:
+      - {text: '{{given.meter_mark}}', sub: the meter has read through}
+      - {text: '{{given.timeout_s}}', sub: seconds a call may run}
+      - {text: '{{given.late_minute}}', sub: totals still filling}
+    - label: The page
+      reveal: shown
+      cells:
+      - {text: '{{given.spent}}', sub: 'dollars spent, through {{given.complete_through}}', tone: accent}
+      - {text: '{{given.held_now}}', sub: dollars held for calls running, tone: muted}
+      then: 'Marked provisional, and complete through {{given.complete_through}}'
+    - label: A few minutes later
+      reveal: later
+      cells:
+      - {text: '{{given.later_spent}}', sub: 'dollars spent, through {{given.now}}', tone: good}
+      then: 'The minutes after {{given.complete_through}} filled in; nothing before it changed'
+
+- id: failover
+  form: sequence
+  title: A quota node stops while it holds a tenant's credit
+  reveal:
+  - {id: stops, role: answer, label: the node stops answering}
+  - {id: after, role: answer, label: its copy takes over}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: quota, of: diagram}
+    - {id: accounts, of: diagram}
+    - {id: meter, of: diagram}
+    messages:
+    - {from: gateway, to: quota, label: 'check {{given.tenant}}', lost: true, detail: 'The quota node that owns tenant {{given.tenant}}, in term {{given.terms[0]}}, stops answering.'}
+    - {from: gateway, label: 'answer {{given.unavailable}}', detail: 'For the seconds the takeover takes, the gateway refuses that node''s billable calls with a {{given.unavailable}} rather than let a call run with nothing set aside.'}
+    - {from: quota, label: 'copy takes over, term {{given.terms[1]}}', reveal: after, detail: 'Its copy takes over with term {{given.terms[1]}}. Gateways and the balance service refuse anything from term {{given.terms[0]}}, so the old node can''t go on answering after a pause.'}
+    - {from: quota, to: accounts, label: a new grant please, reveal: after, detail: 'The copy may be behind on what was held, so it does not trust {{given.grant}}. It asks for a new grant; {{given.grant}} stays counted as spent.'}
+    - {from: accounts, to: quota, label: '{{given.new_grant}}', reply: true, reveal: after, detail: 'A new grant, only if what is settled plus what is out stays within the cap.'}
+    - {from: meter, to: accounts, label: '{{given.grant}} spent', async: true, reveal: after, detail: 'Once the longest a call may run has passed, the meter reports what the calls of {{given.grant}} really spent. The grant is closed and the rest freed.'}
+
+- id: balance-down
+  form: sequence
+  title: The balance service goes down
+  reveal:
+  - {id: down, role: answer, label: calls go on out of the grant}
+  - {id: past, role: answer, label: once the grant runs out}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: quota, of: diagram}
+    - {id: accounts, of: diagram}
+    messages:
+    - {from: quota, to: accounts, label: 'renew {{given.grant}}', lost: true, detail: 'The balance service is down, so the renewal of {{given.grant}} never arrives.'}
+    - {from: gateway, to: quota, label: check, detail: 'Calls go on. The quota node sets money aside out of the grant it already has, which lasts at least {{grant_s}} at full rate.'}
+    - {from: quota, to: gateway, label: 'ok, {{given.hold}}', reply: true, detail: 'The call runs as usual; the tenant sees nothing.'}
+    - {from: quota, label: grace is over, reveal: past, detail: 'Past the grant''s expiry and a grace after it, the node sets nothing more aside for this tenant.'}
+    - {from: gateway, to: quota, label: check, reveal: past, detail: The next call asks as usual.}
+    - {from: quota, to: gateway, label: no credit to hold from, reply: true, reveal: past, detail: 'It has no grant to hold from, and none can be had.'}
+    - {from: gateway, to: lb, label: '{{given.unavailable}}', reply: true, reveal: past, detail: 'An outage of ours, a {{given.unavailable}}, never a cap refusal: the tenant has not reached its cap.'}
+    - {from: lb, to: client, label: '{{given.unavailable}}', reply: true, reveal: past, detail: 'That is why the balance service keeps copies that never lose a write.'}
+
+- id: cap-cut
+  form: sequence
+  title: A tenant lowers its cap below what it has spent
+  reveal:
+  - {id: cut, role: answer, label: the cap comes down}
+  - {id: next, role: answer, label: the next call}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: quota, of: diagram}
+    - {id: accounts, of: diagram}
+    messages:
+    - {from: accounts, label: 'cap now {{given.lowered_cap}}', detail: 'Tenant {{given.tenant}} has spent {{given.spent}} and lowers its cap to {{given.lowered_cap}}. The balance service stops granting past it at once.'}
+    - {from: accounts, to: quota, label: 'drop {{given.grant}}', detail: 'It takes back the open grant, and the quota node drops what is left of it. A grant also ends within seconds unless renewed, so a lost message still ends it. Calls that already hold money finish.'}
+    - {from: client, to: lb, label: '{{given.request}}', reveal: next, detail: 'The tenant''s next call.'}
+    - {from: lb, to: gateway, label: pass it on, reveal: next, detail: The load balancer hands it to a gateway node.}
+    - {from: gateway, to: quota, label: check, reveal: next, detail: 'The gateway asks as usual.'}
+    - {from: quota, to: accounts, label: a grant please, reveal: next, detail: 'The node has no credit for the tenant, so it asks for some.'}
+    - {from: accounts, to: quota, label: none, reply: true, reveal: next, detail: 'Spent is already past the new cap, so there is nothing to grant. The cap can''t undo calls that ran.'}
+    - {from: quota, to: gateway, label: no credit, reply: true, reveal: next, detail: 'Nothing is set aside.'}
+    - {from: gateway, to: lb, label: '{{given.over_cap}}', reply: true, reveal: next, detail: 'The cap refusal, with no time to retry.'}
+    - {from: lb, to: client, label: '{{given.over_cap}}', reply: true, reveal: next, detail: 'Refused from now on, until the month turns or the cap goes up.'}
+
+- id: log-down
+  form: sequence
+  title: The usage log can't store a record
+  reveal:
+  - {id: down, role: answer, label: the record can't be stored}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: api, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: gateway, to: api, label: pass on, detail: 'A billable call has money set aside and goes on to the API.'}
+    - {from: api, to: log, label: store usage, lost: true, detail: 'The log is slow or down, so the record can''t be stored.'}
+    - {from: api, to: gateway, label: '{{given.unavailable}}', reply: true, detail: 'No result goes out without its record, so the API fails the call rather than hand back work nobody will bill.'}
+    - {from: gateway, to: lb, label: '{{given.unavailable}}', reply: true, detail: 'An outage of ours, never a {{given.refused}} or a {{given.over_cap}}.'}
+    - {from: lb, to: client, label: '{{given.unavailable}}', reply: true, detail: 'The tenant sends {{given.request}} again later, with the same id, and it is run and billed once.'}
+
+- id: lost-gateway
+  form: sequence
+  title: A gateway node dies while its call runs
+  reveal:
+  - {id: dies, role: answer, label: the answer never reaches the gateway}
+  - {id: after, role: answer, label: the slot and the money come back}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: quota, of: diagram}
+    - {id: api, of: diagram}
+    - {id: log, of: diagram}
+    - {id: meter, of: diagram}
+    - {id: accounts, of: diagram}
+    messages:
+    - {from: gateway, to: quota, label: check, detail: 'The call takes a token, a slot for a call running and {{max_cost}} of credit.'}
+    - {from: quota, to: gateway, label: 'ok, {{given.hold}}', reply: true, detail: 'The hold lasts until {{given.hold_until}}, the API''s own timeout.'}
+    - {from: gateway, to: api, label: pass on, detail: The call runs.}
+    - {from: api, to: log, label: store usage, detail: 'The record of {{given.units}} units is stored, naming {{given.grant}}.'}
+    - {from: api, to: gateway, label: '{{given.units}} units', reply: true, lost: true, detail: 'The gateway node has died, so the answer never arrives and nothing is settled.'}
+    - {from: quota, label: free the slot, reveal: after, detail: 'Past the hold''s time, the quota node frees the slot, so the tenant is held below its limit only until then. The money stays set aside, because the call may have run.'}
+    - {from: meter, to: accounts, label: '{{given.grant}} spent', async: true, reveal: after, detail: 'When the grant closes, the meter''s report of what its calls really spent, this call''s {{given.units}} units included, frees the rest.'}
+
+- id: invoice-check
+  form: sequence
+  title: The invoice is checked against the page's totals
+  reveal:
+  - {id: count, role: answer, label: the bill from the raw records}
+  - {id: differ, role: answer, label: when the two disagree}
+  sequence:
+    actors:
+    - {id: invoice, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: invoice, to: ledger, label: '{{given.month}} records of {{given.tenant}}', detail: 'Once every grant of the month is closed and the API''s timeout has passed after midnight, the invoice job reads every record of the month.'}
+    - {from: invoice, label: count each id once, detail: 'Each usage id counts once over the whole month, so a repeat that slipped past the meter is caught here.'}
+    - {from: invoice, to: ledger, label: the minute totals, detail: 'It reads the totals the page showed, for the same tenant and month.'}
+    - {from: invoice, label: 'they differ: hold the bill', reveal: differ, detail: 'A difference holds that bill; nothing goes out.'}
+    - {from: invoice, to: ledger, label: rebuild the totals, reveal: differ, detail: 'The tenant''s totals are rebuilt from the records, and the part that lost or doubled records is found.'}

@@ -1,0 +1,75 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: daily_tickets, label: Tickets sold on an ordinary day across all events, value: 1000000, unit: tickets/day}
+    - {id: seats_per_order, label: Seats in an average order, value: 2.5, unit: seats}
+    - {id: venue_seats, label: Seats on sale for one big stadium event, value: 60000, unit: seats}
+    - {id: fans_at_open, label: Fans who want that event in the minutes around the opening, value: 2000000, unit: fans}
+    - {id: refresh_s, label: How often a fan reloads when nothing holds them back, value: 2, unit: s}
+    - {id: store_txn, label: Seat transactions one event's database can take at most, value: 5000, unit: transactions/s}
+    - {id: target_util, label: Share of that we plan to use, value: 50, unit: '%'}
+    - {id: txn_per_shopper, label: Seat transactions that do something on one shopper's visit, value: 4, unit: transactions}
+    - {id: losing_attempts, label: Hold statements per shopper that lose to another buyer, value: 3, unit: transactions}
+    - {id: shop_s, label: Time a shopper who is let in has to make a hold, value: 180, unit: s}
+    - {id: map_refresh_s, label: How often a shopper's seat map refreshes, value: 5, unit: s}
+    - {id: poll_s, label: How often a waiting fan's page checks its turn, value: 10, unit: s}
+    - {id: join_window_s, label: How long before the opening fans can join the line, value: 1800, unit: s}
+    - {id: hold_s, label: How long a hold lasts before payment starts, value: 600, unit: s}
+    - {id: pay_grace_s, label: How long a hold is kept once payment has started, value: 180, unit: s}
+    - {id: auth_timeout_s, label: Longest the payment system takes before it answers or says pending, value: 30, unit: s}
+    - {id: hold_share, label: Share of shoppers let in who hold seats, value: 80, unit: '%'}
+    - {id: abandon_pct, label: Share of holds that end unpaid, value: 25, unit: '%'}
+    - {id: max_per_buyer, label: Most tickets one buyer may have for one event, value: 4, unit: tickets}
+    - {id: bot_accounts, label: Accounts one reseller's scripts control, value: 5000, unit: accounts}
+    - {id: events_per_year, label: Events listed in a year, value: 300000, unit: events}
+    - {id: seats_per_event, label: Seats of an average event, value: 3000, unit: seats}
+    - {id: row_bytes, label: Bytes of one seat's row with its indexes, value: 200, unit: bytes}
+  formulas:
+    - {id: normal_orders, label: Orders per second on an ordinary day, formula: daily_tickets / seats_per_order / DAY, unit: orders/s}
+    - {id: orders_flash, label: Orders it takes to sell the big event, formula: venue_seats / seats_per_order, unit: orders}
+    - {id: fans_per_seat, label: Fans for each seat of the big event, formula: fans_at_open / venue_seats, unit: fans/seat}
+    - {id: rush_rps, label: Requests per second at the opening with nothing in front, formula: fans_at_open / refresh_s, unit: requests/s}
+    - {id: rush_over_store, label: That rush against what the event's database can take, formula: rush_rps / store_txn, unit: x}
+    - {id: admit_rate, label: Shoppers let in per second so the database stays at plan, formula: store_txn * target_util / 100 / (txn_per_shopper + losing_attempts), unit: shoppers/s}
+    - {id: store_load, label: 'Seat transactions per second from those shoppers, losers included', formula: admit_rate * (txn_per_shopper + losing_attempts), unit: transactions/s}
+    - {id: first_wave, label: Shoppers let in before every seat is held, formula: orders_flash / (hold_share / 100), unit: shoppers}
+    - {id: held_out_s, label: Time from the opening until every seat is held, formula: first_wave / admit_rate, unit: s}
+    - {id: map_reads, label: Seat map reads per second at most during the sale, formula: first_wave / map_refresh_s, unit: reads/s}
+    - {id: map_bytes, label: 'Bytes for one event''s free seats, one bit a seat', formula: venue_seats / 8, unit: bytes}
+    - {id: map_egress, label: Seat map bytes sent each second at most, formula: map_reads * map_bytes, unit: bytes}
+    - {id: status_reads, label: Turn checks per second from fans in line, formula: fans_at_open / poll_s, unit: reads/s}
+    - {id: joins, label: Fans joining the line per second before the opening, formula: fans_at_open / join_window_s, unit: joins/s}
+    - {id: admitted_share, label: Share of fans in line let in before every seat is held, formula: 100 * first_wave / fans_at_open, unit: '%'}
+    - {id: back_seats, label: Seats whose holds end unpaid and come back, formula: venue_seats * abandon_pct / 100, unit: seats}
+    - {id: second_wave, label: Shoppers let in for the seats that come back, formula: back_seats / seats_per_order / (hold_share / 100), unit: shoppers}
+    - {id: told_no, label: Fans in line who are never let in, formula: fans_at_open - first_wave - second_wave, unit: fans}
+    - {id: grace_over_timeout, label: The paying time against the payment system's longest answer, formula: pay_grace_s / auth_timeout_s, unit: x}
+    - {id: bot_fifo_s, label: Time to let in every scripted account if they are at the front, formula: bot_accounts / admit_rate, unit: s}
+    - {id: bot_fifo_seats, label: Seats the scripts buy if the line is by arrival time, formula: 'min(bot_accounts * max_per_buyer, venue_seats)', unit: seats}
+    - {id: bot_fifo_share, label: Share of the venue that is, formula: 100 * bot_fifo_seats / venue_seats, unit: '%'}
+    - {id: bot_random_seats, label: Seats the same accounts expect by chance in the first wave, formula: bot_accounts * admitted_share / 100 * max_per_buyer, unit: seats}
+    - {id: bot_accounts_needed, label: Accounts the scripts would need for the same seats by chance, formula: bot_fifo_seats / max_per_buyer / (admitted_share / 100), unit: accounts}
+    - {id: seat_rows_year, label: Seat rows written in a year, formula: events_per_year * seats_per_event, unit: rows}
+    - {id: seat_bytes_year, label: Bytes of those rows, formula: seat_rows_year * row_bytes, unit: bytes}
+rubric:
+  strong:
+    - Works out the opening rush against what one event's database takes, and uses the gap to justify a line in front
+    - Takes a seat with one statement that changes only free seats, all or nothing, with a unique ticket key behind it
+    - Makes a hold end by its own time, checked on the database's clock, so no lost timer can keep a seat
+    - Closes the gap between payment and expiry with a paying state, and only takes money once the seats are sold
+    - Sets the admission rate from the database's capacity, pauses it when no seat is free, and resumes as holds lapse
+    - Says why speed must not decide places, and limits each account, each card and each pass
+  weak:
+    - Checks a seat is free in one call and marks it held in another
+    - Keeps holds only as locks in a cache that can lose them
+    - Lets a hold expire while the card is being charged, then refunds or sells twice
+    - Meets the rush by adding servers, or by dropping requests at random
+    - Gives places by arrival time, so the fastest scripts win
+commonMistakes:
+  - Reading that a seat is free, then writing that it is held, with nothing to stop another buyer in between
+  - Holding seats with a lock in a cache, so a failover lets two buyers hold the same seat
+  - Relying on a timer or a sweeper to free a seat, so a lost timer keeps it held for ever
+  - Charging the card in full before the seats are confirmed as sold
+  - Letting the whole crowd reach the booking service and hoping autoscaling keeps up
+  - Telling fans a sale is over while thousands of unpaid holds can still come back
+vocabulary: [seat hold, hold expiry, conditional update, row lock, unique constraint, idempotency key, card authorization, capture, void, waiting room, admission rate, signed pass, outbox, change stream, best available]

@@ -1,0 +1,15 @@
+def num_steps(s: str) -> int:
+    # Wrong on purpose: forgets the extra step when a carry is left over at the leading digit.
+    steps = 0
+    carry = 0
+    for i in range(len(s) - 1, 0, -1):
+        total = int(s[i]) + carry
+        if total == 0:
+            steps += 1
+        elif total == 1:
+            steps += 2
+            carry = 1
+        else:
+            steps += 1
+            carry = 1
+    return steps

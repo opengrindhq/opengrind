@@ -1,0 +1,229 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>This question looks like arithmetic, and the arithmetic is the easy part. The marks are in three places the statement points at. The first is "changed without a release": rates are data on a card that changes while the program runs, never constants in the code. The second is "broken down for the customer" together with "money must be exact": every line is whole cents and the lines must add up to the total, which decides where rounding happens. The third is "in what order": a tax on brokerage has to be worked out after brokerage, and after the customer's plan has changed it, or the customer pays tax on money they were never charged.</p>
+<p formats="classic">The prompt is only "Design the calculator that works out what a trader is charged for a trade." Ask first about the rules a test would check: how money is written, which kinds of charge there are, what the customer sees, and how plans and taxes meet.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How exact must money be, and how are rates written and rounded?</p><p><b>Interviewer:</b> Whole cents throughout. Rates are parts per million, and each amount rounds to the nearest cent with halves going up.</p></div>
+<div class="talk"><p><b>You:</b> Where do rates live, and how do they change?</p><p><b>Interviewer:</b> In a rate card that is changed while it runs, per segment and charge. Setting a charge again replaces its rule in place; nothing needs a release.</p></div>
+<div class="talk"><p><b>You:</b> What does the customer see, and in what order?</p><p><b>Interviewer:</b> One line per charge, like "brokerage 300", in the order the charges were set up, then the total. Each line is rounded by itself, so they always add up.</p></div>
+<div class="talk"><p><b>You:</b> How does a tax on other charges work?</p><p><b>Interviewer:</b> It is a rate on the sum of other charges of the same trade, worked out after them. It may only name charges set up before it.</p></div>
+<div class="talk"><p><b>You:</b> In what order are a plan's changes and the taxes applied?</p><p><b>Interviewer:</b> Each charge is changed by the plan as it is worked out, so a tax on brokerage is on the plan's brokerage.</p></div>
+<p>Three of those answers decide the design. "Changed while it runs" says a segment's charges are a list of objects built from data, not a method per segment. "Each line is rounded by itself" says a charge rule answers whole cents and the total is only a sum. And "a tax on brokerage is on the plan's brokerage" says the charges are worked out one at a time, in order, each seeing the finished lines before it.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>A rate card of segments, each with its charges in order, set and replaced while the program runs.</li>
+<li>Two kinds of charge to start with: a share of the trade's value with an optional cap, and a flat fee.</li>
+<li>A breakdown of one trade, one line per charge and a total, exact to the cent.</li>
+<li>Later: charges for one side of a trade only, taxes on other charges, and customer plans that fix or cap a charge.</li>
+</ul>
+<p class="note">Left out, and said out loud: a minimum charge, fees per lot or per contract, rates that start on a date, several plans for one customer, currencies, and storing rates in a database. Each has a home in the design, which the twists show. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: trade, segment, side, value, charge, rate, cap, tax, plan, breakdown, line, total. Drop the ones without behaviour. A side is a word. A value is a number. A line is a name and some cents. What is left is a rate card of segments, a charge with its rule, the kinds of rule, the breakdown that collects lines, and a plan.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>ChargeCalculator</b></td><td>The rate card and the plans by name</td><td>Checks each request, builds the rule it describes, and passes it on</td><td>Work out any amount itself</td></tr>
+<tr><td><b>RateCard</b></td><td>Each segment's charges, in the order they were first set</td><td>Sets or replaces a charge, limits it to one side, checks what a tax may name, and prices a trade</td><td>Know what kind of rule a charge has</td></tr>
+<tr><td><b>Charge</b></td><td>A name, a rule and the side it applies to</td><td>Says whether it applies to a trade's side</td><td>Work out its own amount: its rule does</td></tr>
+<tr><td><b>FeeRule</b></td><td>Nothing: it is the one question every rule answers</td><td>Gives the cents of one charge on a trade, given the lines worked out so far</td><td>Round anything but its own answer</td></tr>
+<tr><td><b>FlatFee</b></td><td>A number of cents</td><td>Answers it on every trade</td><td>Look at the trade</td></tr>
+<tr><td><b>PercentFee</b></td><td>A rate in parts per million</td><td>Answers that share of the value, rounded once, halves up</td><td>Cap itself: a cap wraps it</td></tr>
+<tr><td><b>CappedFee</b></td><td>Another rule and a cap</td><td>Answers the other rule's amount, never more than the cap</td><td>Care what kind of rule it wraps</td></tr>
+<tr><td><b>TaxFee</b></td><td>A rate and the names of the charges it is on</td><td>Adds those charges' lines on this trade and takes its share</td><td>Know how those charges were worked out</td></tr>
+<tr><td><b>Breakdown</b></td><td>The lines of one trade, in order</td><td>Adds a line, reads one back for a tax, totals them, and writes them as text</td><td>Round: every line arrives whole</td></tr>
+<tr><td><b>Plan</b></td><td>A fixed amount or a cap for some segment and charge pairs</td><td>Gives the rule to use for a charge, given the card's rule</td><td>Decide whether a charge applies to a side</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The rate card never asks what kind of rule it has, so a new kind of charge never touches it. The breakdown never rounds, so the lines and the total can't disagree. And the plan changes how much a charge is, never whether it applies, so the rules about sides stay in one place.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. <code>ChargeCalculator</code> owns the <code>RateCard</code>, and from the third stage the plans. The card owns each segment's <code>Charge</code> objects, and each charge holds a <code>FeeRule</code>. The four rules at the bottom are the kinds of charge; the second stage added <code>TaxFee</code>, and the third added <code>Plan</code>.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is from <code>Charge</code> to <code>FeeRule</code>: a charge is a name with a rule, and every rule answers one question, how many cents on this trade. That is what lets a new instrument be data and a new kind of charge one class. The second is from <code>FeeRule</code> to <code>Breakdown</code>. A rule is given the lines worked out so far, so a tax reads the brokerage of this very trade instead of working it out again.</p>
+<p>Notice that <code>CappedFee</code> both is a rule and holds one. A cap is not a field on the percentage rule; it wraps any rule, which is how the card's cap in the first stage and a plan's cap in the third are the same small class. In Python <code>FeeRule</code> is left to duck typing: every rule has an <code>amount</code> method, and nothing checks more.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:pricing}} follows one quote under a plan: a sell of 10,000,000 cents in a segment with brokerage at 300 per million and a tax of 18 percent on brokerage, for a customer whose plan caps brokerage at 2000. The card walks the segment's charges in order. For each one that applies to a sell, it asks the plan which rule to use, works the amount out, and adds the line. When the tax's turn comes, its rule reads the brokerage line already in the breakdown, so it is 18 percent of 2000, not of 3000.</p>
+<figure data-figure="pricing"></figure>
+<pre data-code="RateCard.price"></pre>
+<p>That loop is the design in a few lines. Whether a charge applies is the card's question. Which rule to use is the plan's. How much it is, is the rule's. Each line is whole before the next is worked out, so a later charge can always read an earlier one.</p>
+<p><b>Rounding</b> happens once per line and nowhere else. A share of a value is rarely a whole number of cents, and the customer is shown lines that must add up. {{fig:rounding}} shows three charges of 1.5 cents each: rounded one by one they are 2, 2 and 2, so the total is 6. Rounding the exact sum, 4.5, would print a total of 5 under lines that add up to 6.</p>
+<figure data-figure="rounding"></figure>
+<pre data-code="PercentFee.share"></pre>
+<p>The sum is taken in whole numbers, base times rate plus half a million, divided by a million, so no floating point ever touches money. A trade of the largest value at the largest rate is a 1 followed by 17 zeros, well inside a long.</p>
+<p><b>The order of a plan and a tax</b> is the question the statement asks outright. {{fig:plan-order}} compares three ways for the same trade. Without a plan the customer pays 3540. The plan caps brokerage as it is worked out, and the tax then reads 2000, for 2360. Capping the finished breakdown instead leaves a tax on brokerage that was never charged.</p>
+<figure data-figure="plan-order"></figure>
+<pre data-code="Plan.adjust"></pre>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>FeeRule</code> and its four kinds</td><td>A new kind of charge is one class; the card, the breakdown and the plans don't change</td></tr>
+<tr><td class="good">Decorator</td><td><code>CappedFee</code> around any rule</td><td>A cap on the card and a cap in a plan are one class, and a minimum would be another wrapper</td></tr>
+<tr><td class="good">Rules as data</td><td><code>RateCard</code>, set while running</td><td>A new instrument, a new charge or a new rate is a call, never a release</td></tr>
+<tr><td class="good">Facade</td><td><code>ChargeCalculator</code></td><td>Callers see requests and breakdowns, none of the parts</td></tr>
+<tr><td class="bad">Chain of responsibility</td><td>Left out</td><td>Nothing here. Every charge is worked out, so there is no handler that stops the chain; a plain loop over a list says it better.</td></tr>
+<tr><td class="bad">A class per segment</td><td>Left out</td><td>Nothing. Segments differ only in their charges, which are data; a class per segment needs a release for every new instrument.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative an interviewer may push for. Say why you didn't take it.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Whole cents and rates in parts per million</td><td>Every sum is exact, the same in every language</td><td>Floating point, where 0.1 + 0.2 is not 0.3 and two machines can disagree by a cent</td></tr>
+<tr><td class="picked">Round each line, total the rounded lines</td><td>The lines the customer reads always add up to the total</td><td>Rounding only the total, which prints lines that don't add up</td></tr>
+<tr><td class="picked">A charge's lines in the order they were set</td><td>A tax always comes after what it is on, so one pass prices a trade</td><td>Sorting by name, which can put a tax before its base, or working out dependencies on every quote</td></tr>
+<tr><td class="picked">A tax may only name earlier charges, checked when it is set</td><td>No cycle can ever be stored, so pricing never needs to look for one</td><td>Allowing any names and sorting at quote time, which turns a bad setting into a failed quote much later</td></tr>
+<tr><td class="picked">A cap is a wrapper, not a field of the percentage</td><td>Any rule can be capped, by the card or by a plan, with one class</td><td>A cap field on each rule, copied into every new kind</td></tr>
+<tr><td class="picked">A plan changes a rule just before it is used</td><td>Taxes follow the plan, and a later change of rate still reaches plan customers</td><td>Copying the card per plan, which goes stale when a rate changes, or adjusting the finished breakdown, which taxes the wrong amount</td></tr>
+<tr><td class="picked">A missing line counts as 0 for a tax</td><td>A tax on a sell-only charge just works on a buy</td><td>Refusing such a tax, which forbids a common real setup</td></tr>
+<tr><td class="picked">A bad request returns false or an empty list</td><td>The caller can always tell why nothing happened, and nothing half changes</td><td>Throwing, which the tests can't express, or storing a bad rule and failing on the next quote</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>A real calculator serves many quotes at once while an operator changes rates. If a quote walks a segment's charges while another thread replaces brokerage and its tax, the quote can see the new brokerage and the old tax, a breakdown that was never true at any moment. Worse, a thread adding a charge to a segment's ordered map while a quote iterates it can fail the quote outright.</p>
+<p>Quotes are many and changes are few, so make the card cheap to read and careful to write. Each change builds a new card, a copy of the old one with the change made, and swaps one reference to it. A quote reads that reference once at the start and prices the whole trade against the card it got. One lock, held only by writers, keeps two changes from both copying the same old card and losing one. Quotes take no lock at all.</p>
+<p>Plans work the same way: they are read on every quote and changed rarely, so the map of plans is swapped whole too. The rules themselves need nothing, because none of them changes after it is made. <code>Charge</code> does change in place in the reference, its rule and side; under a copied card that holds by agreement, so say that a change is always made on the copy, never on the card being read.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    ChargeCalculator, the class the tests call
+rates.py       RateCard and Charge
+fees.py        FlatFee, PercentFee, CappedFee, TaxFee
+breakdown.py   Breakdown: the lines of one trade
+plans.py       Plan</code></pre>
+<pre data-lang="java"><code>ChargeCalculator.java
+RateCard.java
+Charge.java
+FeeRule.java
+FlatFee.java
+PercentFee.java
+CappedFee.java
+TaxFee.java
+Breakdown.java
+Plan.java</code></pre>
+<p>Python keeps the four rules in one file, since each is a few lines and they are read together. The Java files have no package line and sit side by side, the way the Python files do.</p>
+<p>Add a small demo that sets up two segments with real-looking rates and prints a buy and a sell in each, then the same trades on a plan. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. In the first stage, get the breakdown and its rounding right before the validation: lines that add up beat a perfect set of refusals.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"How do I add a new instrument?" Set its charges on the card. No code changes.</li>
+<li>"How do I add a new kind of charge?" One class with an <code>amount</code> method, and one way to set it. Nothing else changes.</li>
+<li>"Why do the lines always add up?" Each rule returns whole cents and the total is their sum.</li>
+<li>"What stops a tax on a tax on itself?" A tax may only name charges before it, checked when it is set.</li>
+<li>"Why isn't the cap on the percentage rule?" Because a plan caps any rule, and one wrapper does both.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage adds to the last and never rewrites it. The code shown is the finished reference, so the first stage's pricing loop already asks a plan and a side; in the first stage those two lines are not there yet.</p>
+
+<h4 data-stage="rates"></h4>
+<p>Keep a map from segment to an insertion-ordered map from charge name to <code>Charge</code>. Setting a charge either makes a new one at the end or swaps the rule of the one there, which is what keeps its place. A percentage with a cap is a <code>PercentFee</code> inside a <code>CappedFee</code>; a cap of -1 leaves it bare. Pricing walks the charges, asks each rule for its cents and adds the line.</p>
+<pre data-code="RateCard.put"></pre>
+<pre data-code="CappedFee"></pre>
+<pre data-code="Breakdown.text"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_percent</code>, <code>set_flat</code></td><td>O(1)</td><td>One map lookup and one rule made</td></tr>
+<tr><td><code>quote</code></td><td>O(c)</td><td>One rule per charge c of the segment, each O(1)</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> half a cent, which must round up; three lines of 1.5 that must total 6, not 5; a cap of 0 and a rate of 0, which still print a line; replacing a charge, which keeps its place; lines in the order set, not by name; a value of 0 or one past the largest; and a charge called total.</p>
+
+<h4 data-stage="conditions"></h4>
+<p>A charge gains a side, both by default, and the loop skips a charge that doesn't apply, so it has no line. A tax is a fourth kind of rule that holds the names it is on and reads their lines from the breakdown so far; a name with no line counts as 0. The check that makes one pass enough runs when the tax is set: every name must be a charge that comes before the tax's place.</p>
+<pre data-code="TaxFee"></pre>
+<pre data-code="RateCard.comesBefore"></pre>
+<pre data-code="ChargeCalculator.setTax"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_side</code></td><td>O(1)</td><td>One lookup</td></tr>
+<tr><td><code>set_tax</code></td><td>O(c × n)</td><td>Each of n names looked for among the c charges before it</td></tr>
+<tr><td><code>quote</code></td><td>O(c + t)</td><td>One rule per charge, and each tax reads its t names in all</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a tax on a sell-only charge on a buy (that charge counts 0), a tax on a tax, a tax whose base is capped (the tax is on the capped amount), a tax naming a later charge or itself or a name twice, replacing a rule that must keep its side, and a segment where nothing applies to this side, which gives "total 0" rather than an empty list.</p>
+
+<h4 data-stage="plans"></h4>
+<p>A plan keeps two maps keyed by segment and charge, one of fixed amounts and one of caps, and setting either removes the other, so a charge has at most one change. Pricing passes the plan to the card, and the card asks it for the rule of each charge just before working it out: a fixed amount becomes a new <code>FlatFee</code>, a cap wraps the card's own rule in a <code>CappedFee</code>. Quoting without a plan passes an empty one, so there is one pricing loop.</p>
+<pre data-code="Plan.adjust"></pre>
+<pre data-code="ChargeCalculator.quotePlan"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>plan_flat</code>, <code>plan_cap</code></td><td>O(1)</td><td>One map write, one removal</td></tr>
+<tr><td><code>quote_plan</code></td><td>O(c + t)</td><td>The same pricing, with one map lookup more per charge</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a cap before a tax (the tax follows the plan), a fixed amount then a cap on the same charge (the last one wins), a cap above the amount (no change), a change for a charge the segment doesn't have yet (kept until it does), a rate changed after the plan was set (the cap reads the new rule), a plan on a one-side charge (still absent on the other side), and a plan nobody set.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="plans">"Customers now pick a plan. One pays nothing for delivery brokerage, another caps brokerage per order."</h4>
+<div class="strip">
+<div class="cls new"><b>Plan</b> <span>a fixed amount or a cap per segment and charge</span></div>
+<div class="cls changed"><b>RateCard</b> <span>asks the plan for each charge's rule while pricing</span></div>
+<div class="cls"><b>Charge, Breakdown, the rules</b> <span>same: a cap is the existing wrapper</span></div>
+</div>
+<p>A plan changes a charge's rule, by replacing it with a fixed amount or wrapping it in a cap, and the rate card keeps its own rules. The change is made as each charge is worked out, so a tax on brokerage sees the plan's brokerage. The plan never decides which side a charge applies to.</p>
+
+<h4 data-twist="per-lot">"Options will now pay a fee per lot traded, not a share of the value."</h4>
+<div class="strip">
+<div class="cls new"><b>PerLotFee</b> <span>cents times the number of lots</span></div>
+<div class="cls new"><b>Trade</b> <span>value, side and lots, passed to every rule</span></div>
+<div class="cls changed"><b>FeeRule</b> <span>takes the trade instead of the value</span></div>
+<div class="cls"><b>RateCard, Breakdown, Plan</b> <span>same</span></div>
+</div>
+<p>The new kind of charge is one class. The only wider change is that a rule now needs more than the value, so the trade becomes a small object passed to every rule. Each existing rule reads its value from it, and the card, the breakdown and the plans never notice.</p>
+
+<h4 data-twist="effective-dates">"Rates change on the first of next month, and a trade made before then must still be priced at today's rates."</h4>
+<div class="strip">
+<div class="cls changed"><b>RateCard</b> <span>keeps each rule with the date it starts and picks the one in force</span></div>
+<div class="cls changed"><b>ChargeCalculator</b> <span>quotes take the trade's date</span></div>
+<div class="cls"><b>The rules, Breakdown, Plan</b> <span>same</span></div>
+</div>
+<p>Each charge keeps a short list of rules, each with the date it starts, and pricing picks the latest one that started on or before the trade's date. The date comes in with the trade, never from a clock, so the same quote gives the same answer next year.</p>
+
+<h4 data-twist="live-updates">"The operations team changes rates while thousands of quotes are running."</h4>
+<div class="strip">
+<div class="cls changed"><b>ChargeCalculator</b> <span>holds the current card in one reference and swaps it on a change</span></div>
+<div class="cls changed"><b>RateCard</b> <span>copied for a change, never changed while read</span></div>
+<div class="cls"><b>The rules, Breakdown</b> <span>same: they never change once made</span></div>
+</div>
+<p>Without care a quote can read a new brokerage and an old tax. Building each change on a copy of the card and swapping it in whole means a quote prices against one card from start to end, and quotes never wait for a lock.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Money in floating point, so two runs or two languages disagree by a cent.</li>
+<li>Rounding the total instead of each line, so the breakdown doesn't add up.</li>
+<li>A method or a branch per segment, so a new instrument needs a release.</li>
+<li>A switch on the kind of charge inside the pricing loop, so a new kind of charge touches it.</li>
+<li>A tax that works brokerage out again from the value, so it ignores the cap and the plan.</li>
+<li>Applying a plan to the finished breakdown, so the tax is on money never charged.</li>
+<li>Sorting lines by name, or keeping them in a hash map, so a tax can come before its base and the order changes between runs.</li>
+<li formats="machine-coding implementation">Refusing nothing when a tax names a later charge or itself, and then looping or reading 0 on every quote.</li>
+<li formats="classic machine-coding">A quote reading the card while a change is half made, and printing a breakdown that never existed.</li>
+</ul>
+</section>

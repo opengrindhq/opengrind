@@ -1,0 +1,69 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: riders_per_day, label: Riders who ask for a quote on a usual day, value: 8000000, unit: riders}
+    - {id: quotes_per_rider, label: Quotes asked for per rider per day, value: 3, unit: quotes}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 4}
+    - {id: zones, label: Pickup zones in the market, value: 20000, unit: zones}
+    - {id: slot_seconds, label: Length of one demand time slot, value: 300, unit: s}
+    - {id: candidate_prices, label: Candidate prices tried for one quote, value: 15, unit: prices}
+    - {id: quote_budget, label: Time allowed for one quote inside our servers, value: 150, unit: ms}
+    - {id: feature_budget, label: Time for reading features, value: 20, unit: ms}
+    - {id: model_budget, label: Time for scoring and choosing a price, value: 15, unit: ms}
+    - {id: guardrail_budget, label: Time for the guardrail checks, value: 5, unit: ms}
+    - {id: commit_budget, label: Time for the durable quote commit, value: 10, unit: ms}
+    - {id: book_pct, label: Quotes that are booked, value: 25, unit: '%'}
+    - {id: complete_pct, label: Bookings that become completed trips, value: 90, unit: '%'}
+    - {id: fare_cents, label: Average fare in cents, value: 1800, unit: cents}
+    - {id: example_bytes, label: Bytes kept per logged quote with its features, value: 1500, unit: bytes}
+    - {id: refund_days, label: Days until refunds and disputes settle, value: 14, unit: days}
+    - {id: explore_pct, label: Quotes priced at random inside a narrow band, value: 2, unit: '%'}
+    - {id: explore_loss_pct, label: Fare lost on average on a random quote, value: 1, unit: '%'}
+    - {id: price_cap_multiple, label: Highest price as a multiple of the base fare, value: 3}
+    - {id: price_step_pct, label: Largest price move between slots as share of fare, value: 15, unit: '%'}
+    - {id: raw_bad_pct, label: Raw model prices that fall outside the sane band, value: 0.05, unit: '%'}
+    - {id: test_zones, label: Zones taking part in a pricing test, value: 2000, unit: zones}
+    - {id: block_hours, label: Length of one test block in a zone, value: 2, unit: hours}
+    - {id: experiment_days, label: Days a new pricing design is tested, value: 14, unit: days}
+  formulas:
+    - {id: quotes_per_day, label: Quotes asked for per day, formula: riders_per_day * quotes_per_rider, unit: quotes/day}
+    - {id: quote_qps, label: Quotes per second on average, formula: quotes_per_day / DAY, unit: quotes/s}
+    - {id: peak_quote_qps, label: Quotes per second at peak, formula: quote_qps * peak_factor, unit: quotes/s}
+    - {id: scores_per_sec, label: Price scores per second at peak, formula: peak_quote_qps * candidate_prices, unit: scores/s}
+    - {id: per_score_us, label: Time per candidate price if the model had its whole budget, formula: model_budget * 1000 / candidate_prices, unit: µs}
+    - {id: online_ms, label: Planned time of the quote path, formula: feature_budget + model_budget + guardrail_budget + commit_budget, unit: ms}
+    - {id: headroom_ms, label: Time left inside the quote deadline, formula: quote_budget - online_ms, unit: ms}
+    - {id: slots_per_day, label: Demand slots per day, formula: DAY / slot_seconds, unit: slots/day}
+    - {id: zone_slots_per_day, label: Zone and slot cells per day, formula: zones * slots_per_day, unit: cells/day}
+    - {id: quotes_per_cell, label: Quotes in one zone and slot on average, formula: quotes_per_day / zone_slots_per_day, unit: quotes}
+    - {id: bookings_per_day, label: Booked quotes per day, formula: quotes_per_day * book_pct / 100, unit: bookings/day}
+    - {id: completed_per_day, label: Completed trips per day, formula: bookings_per_day * complete_pct / 100, unit: trips/day}
+    - {id: revenue_cents_per_day, label: Fare revenue per day before refunds, formula: completed_per_day * fare_cents, unit: cents/day}
+    - {id: training_bytes_per_day, label: Logged quotes per day in bytes, formula: quotes_per_day * example_bytes, unit: bytes/day}
+    - {id: waiting_quotes, label: Quotes still inside the refund window, formula: quotes_per_day * refund_days, unit: quotes}
+    - {id: explore_quotes_per_day, label: Randomly priced quotes per day, formula: quotes_per_day * explore_pct / 100, unit: quotes/day}
+    - {id: explore_cost_cents, label: Fare given up on randomly priced quotes per day, formula: explore_quotes_per_day * fare_cents * explore_loss_pct / 100, unit: cents/day}
+    - {id: max_quote_cents, label: Highest allowed quote in cents, formula: fare_cents * price_cap_multiple, unit: cents}
+    - {id: max_step_cents, label: Largest allowed move between slots in cents, formula: fare_cents * price_step_pct / 100, unit: cents}
+    - {id: raw_bad_per_day, label: Raw prices the guardrails must catch per day, formula: quotes_per_day * raw_bad_pct / 100, unit: quotes/day}
+    - {id: blocks_per_day, label: Test blocks per zone per day, formula: DAY / (block_hours * HOUR), unit: blocks/day}
+    - {id: test_blocks, label: Zone blocks in a pricing test, formula: test_zones * blocks_per_day * experiment_days, unit: blocks}
+rubric:
+  strong:
+    - Turns revenue without lost buyers into a booking and completion chance per price, with an optimizer and guardrails on top
+    - Knows the logs show one price per quote and fixes it with a small randomized price slice whose chances are logged and used as weights
+    - Treats the quote as exact integer cents, stored before the reply, with caps and sanity checks that run before any buyer sees a price
+    - Splits the label by delay so booking trains first and refunds only settle the final revenue
+    - Tests by market and time block because prices change supply, and sets guardrails and early stops
+  weak:
+    - Maximizes revenue per sale or the booking rate alone
+    - Learns the demand curve from past surges and concludes that higher prices raise bookings
+    - Lets the model output the final price with no cap, floor or step limit
+    - Splits an experiment by rider although drivers are shared
+commonMistakes:
+  - Reading the demand curve straight from logs where high prices were set when demand was already high
+  - Using floating point money or rounding in the model instead of integer cents in the pricing service
+  - Optimizing the booking rate, which rewards cheap bait prices that cancel
+  - Splitting a pricing test by rider when drivers and supply are shared
+  - Having no fallback to the base fare table when a feature or the model fails
+vocabulary: [price elasticity, demand forecast, conversion model, monotone constraint, price optimizer, guardrail, randomized price slice, selection bias, switchback test, interference, shadow run, calibration, base fare table, concept drift, circuit breaker]

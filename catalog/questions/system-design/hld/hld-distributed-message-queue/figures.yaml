@@ -1,0 +1,484 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  topic: payments
+  keys: [acct-17, acct-42, acct-9]
+  hash_17: 2914
+  hash_42: 1507
+  hash_9: 868
+  parts_before: 4
+  parts_after: 6
+  broker_names: [b-14, b-27, b-40]
+  offs: [0, 1, 2, 3, 4, 5]
+  epochs: [7, 8]
+  amounts: ["18.20", "4.75"]
+  row_offsets: [5017, 5018]
+  row_times: ["10:41:07.112", "10:41:07.118"]
+  producer_id: 88213
+  seq: 41
+  groups: [billing, fraud]
+  committed: 5000
+  processed: 5230
+  fraud_offset: 5180
+  seg_newest: ["9 Nov 08:23", "9 Nov 08:36"]
+  active_from: "16 Nov 08:21"
+  now: "16 Nov 08:30"
+  stopped_at: "9 Nov 08:15"
+
+figures:
+- id: load
+  form: chart
+  title: What the brokers send and receive at peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Arriving from producers, GB/s', value: '{{ingress}}', tone: accent}
+      - {label: Leaders to followers, value: '{{copy_out}}'}
+      - {label: Out to consumer groups, value: '{{read_out}}', tone: bad}
+      - {label: What one broker can send, value: '{{broker_net}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the brokers keep
+  caption: 'A partition''s log, who holds each partition, where each group has read to, and what each producer last sent'
+  reveal:
+  - {id: log, role: answer, label: a partition's log}
+  - {id: copies, role: answer, label: who holds each partition}
+  - {id: positions, role: answer, label: where each group has read to}
+  - {id: dedupe, role: answer, label: what each producer last sent}
+  data:
+    derive:
+    - {name: p_row, formula: hash_17 % parts_before}
+    - {name: p_other, formula: hash_42 % parts_before}
+  network:
+    style: tables
+    nodes:
+    - id: log
+      label: partition_log
+      note: 'Records appended to the end of files on disk, one log per partition copy. Never changed in place.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: offset, sub: bigint, badge: pk, note: 'Its place in the partition, counting up from zero'}
+        - {text: timestamp, sub: time, note: When the producer sent it}
+        - {text: key, sub: bytes, note: 'Picks the partition. Empty when order does not matter'}
+        - {text: value, sub: bytes, note: 'The message itself, which the broker never reads'}
+        - {text: producer_id, sub: bigint, note: The sender's id, reveal: dedupe}
+        - {text: sequence, sub: int, note: 'The sender''s count for this partition', reveal: dedupe}
+      - title: example rows
+        columns: [offset, timestamp, key, value]
+        lines:
+        - cells: ['{{given.row_offsets[0]}}', '{{given.row_times[0]}}', '{{given.keys[0]}}', 'charge {{given.amounts[0]}}']
+        - cells: ['{{given.row_offsets[1]}}', '{{given.row_times[1]}}', '{{given.keys[0]}}', 'refund {{given.amounts[1]}}']
+    - id: parts
+      label: partitions
+      note: 'Kept by the controller, which raises the epoch on every change of leader. Every broker holds a copy.'
+      reveal: copies
+      compartments:
+      - title: columns
+        lines:
+        - {text: topic, sub: text, badge: pk, note: The stream's name}
+        - {text: partition, sub: int, badge: pk, note: Its number within the topic}
+        - {text: leader, sub: text, note: The broker that takes writes and reads}
+        - {text: replicas, sub: list, note: Every broker holding a copy}
+        - {text: in_sync, sub: list, note: The copies that are keeping up}
+        - {text: leader_epoch, sub: int, note: 'Goes up by one each time the leader changes'}
+      - title: example rows
+        columns: [topic, partition, leader, in_sync, leader_epoch]
+        lines:
+        - cells: ['{{given.topic}}', '{{given.p_row}}', '{{given.broker_names[0]}}', '{{given.broker_names[0]}} {{given.broker_names[1]}}', '{{given.epochs[0]}}']
+        - cells: ['{{given.topic}}', '{{given.p_other}}', '{{given.broker_names[1]}}', '{{given.broker_names[1]}} {{given.broker_names[2]}} {{given.broker_names[0]}}', '{{given.epochs[1]}}']
+    - id: offsets
+      label: group_offsets
+      note: 'Saved as records of an internal topic, so they are copied like any message. Only the latest per key matters.'
+      reveal: positions
+      compartments:
+      - title: columns
+        lines:
+        - {text: group, sub: text, badge: pk, note: The reading service's name}
+        - {text: topic, sub: text, badge: pk, note: The topic it reads}
+        - {text: partition, sub: int, badge: pk, note: One row for each partition}
+        - {text: offset, sub: bigint, note: 'The next message to read. Everything before it is done.'}
+        - {text: generation, sub: int, note: 'The group''s membership version. A save from an older one is refused.'}
+      - title: example rows
+        columns: [group, topic, partition, offset]
+        lines:
+        - cells: ['{{given.groups[0]}}', '{{given.topic}}', '{{given.p_row}}', '{{given.committed}}']
+        - cells: ['{{given.groups[1]}}', '{{given.topic}}', '{{given.p_row}}', '{{given.fraud_offset}}']
+    - id: senders
+      label: producer_state
+      note: 'Kept by each partition''s leader beside its log, and rebuilt from the log after a restart.'
+      reveal: dedupe
+      compartments:
+      - title: columns
+        lines:
+        - {text: producer_id, sub: bigint, badge: pk, note: 'Handed to a producer when it starts'}
+        - {text: partition, sub: int, badge: pk, note: Sequences count per partition}
+        - {text: last_sequence, sub: int, note: The last batch written}
+        - {text: last_offset, sub: bigint, note: 'Where it went, returned again for a resend'}
+      - title: example rows
+        columns: [producer_id, partition, last_sequence, last_offset]
+        lines:
+        - cells: ['{{given.producer_id}}', '{{given.p_row}}', '{{given.seq}}', '{{given.row_offsets[0]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one message from producer to reader}
+  - {id: log, role: answer, label: what a partition keeps}
+  - {id: parts, role: answer, label: partitions by key}
+  - {id: copies, role: answer, label: copies on other brokers}
+  - {id: control, role: answer, label: who decides the leaders}
+  - {id: groups, role: answer, label: sharing partitions among readers}
+  - {id: once, role: answer, label: catching a resend}
+  - {id: keep, role: answer, label: how long files stay}
+  network:
+    style: system
+    nodes:
+    - {id: producer, label: Producer, kind: client, note: sends messages, hover: 'A service sending messages, through a client library that batches them and picks each one''s partition', layer: 0}
+    - {id: controller, label: Controller, kind: service, lane: write, note: picks who leads, hover: 'Three of them, keeping the cluster''s metadata in a replicated log. One leads, picks each partition''s leader and gives each new one a higher number.', reveal: control, layer: 0}
+    - id: leader
+      label: Partition leader
+      kind: queue
+      note: keeps messages in order
+      hover: 'The broker that holds the main copy of a partition. Every broker leads some partitions and follows others.'
+      layer: 1
+      compartments:
+      - title: each partition
+        lines:
+        - {text: 'offset → message, only added to', reveal: log}
+        - {text: 'one key''s messages, in order', reveal: parts}
+        - {text: how far readers may read, reveal: copies}
+        - {text: each sender's last batch number, reveal: once}
+        - {text: 'old files deleted whole', reveal: keep}
+    - {id: follower, label: Follower copy, kind: queue, note: a spare in another zone, hover: 'A copy of the partition on a broker in another zone. It pulls from the leader and takes over if the leader dies.', reveal: copies, layer: 2}
+    - id: coordinator
+      label: Group coordinator
+      kind: service
+      lane: write
+      note: shares partitions out
+      hover: 'A role one broker takes for each group. It hands out partitions and saves positions in an internal topic.'
+      reveal: groups
+      layer: 2
+      compartments:
+      - title: each group
+        lines:
+        - {text: 'partition → who reads it', reveal: groups}
+        - {text: 'partition → next offset', reveal: groups}
+    - {id: consumer, label: Consumer, kind: client, note: reads and does the work, hover: 'An instance of a reading service. Instances of one service form a group and share the partitions.', layer: 3}
+    edges:
+    - {from: producer, to: leader, label: adds messages}
+    - {from: controller, to: leader, label: says who leads, reveal: control}
+    - {from: controller, to: follower, label: says who leads, reveal: control}
+    - {from: leader, to: follower, label: copies new messages, reveal: copies}
+    - {from: leader, to: consumer, label: sends from its place}
+    - {from: coordinator, to: consumer, label: 'hands out partitions, keeps places', reveal: groups}
+
+- id: journey
+  form: sequence
+  title: One message from producer to consumer
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: producer, of: diagram}
+    - {id: leader, of: diagram}
+    - {id: follower, of: diagram}
+    - {id: consumer, of: diagram}
+    - {id: coordinator, of: diagram}
+    messages:
+    - {from: producer, label: pick partition, detail: 'The client library hashes the key to pick the partition, and adds the message to that partition''s batch. No network call.'}
+    - {from: producer, to: leader, label: send batch, detail: 'When the batch is full, or a few milliseconds have passed, it goes to the partition''s leader with the producer''s id and sequence.'}
+    - {from: leader, label: append, detail: 'The leader checks the sequence, writes the batch to the end of the log and gives each message the next offset. It does not wait for the disk.'}
+    - {from: follower, to: leader, label: fetch, detail: 'Each follower is already waiting on a fetch from its own log end. The new batch answers it.'}
+    - {from: leader, to: follower, label: new records, reply: true, detail: The follower appends the same records at the same offsets.}
+    - {from: follower, to: leader, label: fetch next, detail: 'Its next fetch starts past the batch, which tells the leader it has it. Once every copy in step has it, the leader moves the mark readers may read up to.'}
+    - {from: leader, to: producer, label: 'ack, offset', reply: true, detail: 'Only then does the producer hear the batch is safe, with the offset it got.'}
+    - {from: consumer, to: leader, label: fetch from offset, detail: 'A consumer of the group asks for its partition from the next offset it has not processed.'}
+    - {from: leader, to: consumer, label: records, reply: true, detail: 'The leader sends records up to the mark, never past it, straight from memory when they are recent.'}
+    - {from: consumer, label: process, detail: 'The consumer does its work: a charge, an email, a row in its own database.'}
+    - {from: consumer, to: coordinator, label: save offset, detail: 'Every few seconds it saves the next offset to read, so a replacement knows where to start.'}
+
+- id: keys
+  form: row
+  title: Where each account's messages go, and when the count changes
+  reveal:
+  - {id: sent, role: example, label: messages for three accounts}
+  - {id: four, role: answer, label: 'the partition of each, out of four'}
+  - {id: six, role: answer, label: the same keys out of six}
+  data:
+    derive:
+    - {name: p17_before, formula: hash_17 % parts_before}
+    - {name: p42_before, formula: hash_42 % parts_before}
+    - {name: p9_before, formula: hash_9 % parts_before}
+    - {name: p17_after, formula: hash_17 % parts_after}
+    - {name: p42_after, formula: hash_42 % parts_after}
+    - {name: p9_after, formula: hash_9 % parts_after}
+  row:
+    strips:
+    - label: Messages in the order they were sent
+      cells:
+      - {text: '{{given.keys[0]}}', sub: opened}
+      - {text: '{{given.keys[1]}}', sub: opened}
+      - {text: '{{given.keys[0]}}', sub: charged}
+      - {text: '{{given.keys[2]}}', sub: opened}
+      - {text: '{{given.keys[0]}}', sub: refunded}
+    - label: 'Hash of the key, remainder by {{given.parts_before}}'
+      reveal: four
+      cells:
+      - {text: 'partition {{given.p17_before}}', sub: '{{given.keys[0]}}, hash {{given.hash_17}}', tone: good}
+      - {text: 'partition {{given.p42_before}}', sub: '{{given.keys[1]}}, hash {{given.hash_42}}', tone: good}
+      - {text: 'partition {{given.p9_before}}', sub: '{{given.keys[2]}}, hash {{given.hash_9}}', tone: good}
+      then: 'All three messages of {{given.keys[0]}} sit in one partition, in the order sent'
+    - label: 'The topic grows to {{given.parts_after}} partitions'
+      reveal: six
+      cells:
+      - {text: 'partition {{given.p17_after}}', sub: '{{given.keys[0]}}, was {{given.p17_before}}', tone: bad}
+      - {text: 'partition {{given.p42_after}}', sub: '{{given.keys[1]}}, was {{given.p42_before}}', tone: bad}
+      - {text: 'partition {{given.p9_after}}', sub: '{{given.keys[2]}}, was {{given.p9_before}}', tone: bad}
+      then: 'A new message of {{given.keys[0]}} can be read before older ones still waiting in partition {{given.p17_before}}'
+
+- id: failover
+  form: row
+  title: Three copies of a partition when its leader dies
+  reveal:
+  - {id: logs, role: setup, label: 'three copies, one behind'}
+  - {id: acked, role: answer, label: what the producer was told is safe}
+  - {id: after, role: answer, label: a new leader and the old one's return}
+  row:
+    index: true
+    strips:
+    - id: leader
+      label: 'Leader {{given.broker_names[0]}}, epoch {{given.epochs[0]}}'
+      cells:
+      - {text: 'm'}
+      - {text: 'm'}
+      - {text: 'm'}
+      - {text: 'm'}
+      - {text: 'm'}
+      - {text: 'm'}
+    - id: follower-1
+      label: 'Follower {{given.broker_names[1]}}, keeping up'
+      cells:
+      - {text: 'm'}
+      - {text: 'm'}
+      - {text: 'm'}
+      - {text: 'm'}
+      - {text: 'm'}
+    - id: follower-2
+      label: 'Follower {{given.broker_names[2]}}, far behind for a while'
+      cells:
+      - {text: 'm'}
+      - {text: 'm'}
+      - {text: 'm'}
+    - id: safe
+      label: Acknowledged to producers, and visible to consumers
+      reveal: acked
+      cells:
+      - {text: 'm', tone: good}
+      - {text: 'm', tone: good}
+      - {text: 'm', tone: good}
+      - {text: 'm', tone: good}
+      - {text: 'm', tone: good}
+      - {text: 'm', sub: waiting, tone: muted}
+      then: '{{given.broker_names[2]}} was dropped from the copies in step, so a write waits for the other two'
+    - id: new-leader
+      label: '{{given.broker_names[0]}} dies. {{given.broker_names[1]}} leads, epoch {{given.epochs[1]}}'
+      reveal: after
+      cells:
+      - {text: 'm', tone: good}
+      - {text: 'm', tone: good}
+      - {text: 'm', tone: good}
+      - {text: 'm', tone: good}
+      - {text: 'm', tone: good}
+      - {text: '', tone: accent}
+      then: 'Only {{given.broker_names[1]}} is in step now, so writes wait for a second copy: {{given.broker_names[2]}} once it catches up, or {{given.broker_names[0]}} after its cut'
+    - id: old-leader
+      label: '{{given.broker_names[0]}} returns and asks where epoch {{given.epochs[0]}} ended'
+      reveal: after
+      cells:
+      - {text: 'm', tone: muted}
+      - {text: 'm', tone: muted}
+      - {text: 'm', tone: muted}
+      - {text: 'm', tone: muted}
+      - {text: 'm', tone: muted}
+      - {text: 'm', sub: cut, tone: bad}
+      then: 'It drops its own entry {{given.offs[5]}}, which nobody was told was safe, and copies from the new leader'
+
+- id: rebalance
+  form: row
+  title: A consumer of the group crashes
+  reveal:
+  - {id: shared, role: setup, label: six partitions and three consumers}
+  - {id: crash, role: setup, label: how far one partition got}
+  - {id: moved, role: answer, label: who takes the partitions}
+  - {id: resume, role: answer, label: where the new owner starts}
+  row:
+    strips:
+    - label: Six partitions shared by three consumers
+      cells:
+      - {text: p0, sub: c1}
+      - {text: p1, sub: c1}
+      - {text: p2, sub: c2}
+      - {text: p3, sub: c2}
+      - {text: p4, sub: c3}
+      - {text: p5, sub: c3}
+    - label: 'On p2, just before c2 crashes'
+      reveal: crash
+      cells:
+      - {text: '{{given.committed}}', sub: last saved}
+      - {text: '{{given.processed}}', sub: processed to, tone: accent}
+    - label: After c2's session runs out
+      reveal: moved
+      cells:
+      - {text: p0, sub: c1, tone: muted}
+      - {text: p1, sub: c1, tone: muted}
+      - {text: p2, sub: c1, tone: accent}
+      - {text: p3, sub: c3, tone: accent}
+      - {text: p4, sub: c3, tone: muted}
+      - {text: p5, sub: c3, tone: muted}
+      then: Only the crashed consumer's two partitions change hands
+    - label: c1 starts p2 at the saved offset
+      reveal: resume
+      cells:
+      - {text: '{{given.committed}}', sub: starts here, tone: accent}
+      - {text: …, sub: processed again, tone: bad}
+      - {text: '{{given.processed}}', sub: where c2 got to, tone: bad}
+      then: Everything c2 processed after its last save is handed out a second time
+
+- id: dedupe
+  form: sequence
+  title: A lost answer, then a consumer crash
+  reveal:
+  - {id: trouble, role: setup, label: a resend and a replay}
+  - {id: caught, role: answer, label: what catches each repeat}
+  sequence:
+    actors:
+    - {id: producer, of: diagram}
+    - {id: leader, of: diagram}
+    - {id: consumer, of: diagram}
+    - {id: ledger, label: Ledger database, kind: database}
+    messages:
+    - {from: producer, to: leader, label: 'batch, seq {{given.seq}}'}
+    - {from: leader, to: producer, label: ack, reply: true, lost: true}
+    - {from: producer, to: leader, label: 'resend, seq {{given.seq}}'}
+    - {from: leader, to: producer, label: 'seen, offset {{given.row_offsets[0]}}', reply: true, tone: good, reveal: caught}
+    - {from: consumer, to: leader, label: 'fetch from {{given.committed}}'}
+    - {from: leader, to: consumer, label: records, reply: true}
+    - {from: consumer, to: ledger, label: 'apply {{given.row_offsets[0]}}'}
+    - {from: consumer, label: 'crash, nothing saved', tone: bad}
+    - {from: consumer, to: leader, label: 'fetch from {{given.committed}}'}
+    - {from: consumer, to: ledger, label: 'apply {{given.row_offsets[0]}}'}
+    - {from: ledger, to: consumer, label: 'already applied, skip', reply: true, tone: good, reveal: caught}
+
+- id: segments
+  form: row
+  title: One partition's files a week on
+  reveal:
+  - {id: files, role: setup, label: 'the files, and a group that stopped'}
+  - {id: expired, role: answer, label: what the cleaner removes}
+  - {id: keyed, role: answer, label: keeping only the latest per key}
+  row:
+    strips:
+    - label: 'Files, by their newest message, oldest first'
+      cells:
+      - {text: '{{given.seg_newest[0]}}', sub: closed}
+      - {text: '{{given.seg_newest[1]}}', sub: closed}
+      - {text: …, sub: many more}
+      - {text: '{{given.active_from}}', sub: 'open, being written'}
+    - label: 'It is {{given.now}}. A group stopped reading here at {{given.stopped_at}}'
+      cells:
+      - {text: '{{given.stopped_at}}', sub: its next message}
+    - label: 'Keep {{retention_days}}'
+      reveal: expired
+      cells:
+      - {text: '{{given.seg_newest[0]}}', sub: 'deleted, whole file', tone: bad}
+      - {text: '{{given.seg_newest[1]}}', sub: kept, tone: good}
+      - {text: …, sub: kept, tone: good}
+      then: 'The group that stopped at {{given.stopped_at}} finds its next message gone'
+    - label: A topic of account states, as written
+      reveal: keyed
+      cells:
+      - {text: '{{given.keys[0]}}', sub: open}
+      - {text: '{{given.keys[1]}}', sub: open}
+      - {text: '{{given.keys[0]}}', sub: frozen}
+      - {text: '{{given.keys[2]}}', sub: open}
+      - {text: '{{given.keys[1]}}', sub: empty value}
+    - label: The same topic after cleaning by key
+      reveal: keyed
+      cells:
+      - {text: '{{given.keys[0]}}', sub: frozen, tone: good}
+      - {text: '{{given.keys[2]}}', sub: open, tone: good}
+      - {text: '{{given.keys[1]}}', sub: 'empty, kept a while', tone: muted}
+      then: 'Only the latest value of each key stays. An empty value marks a key as gone.'
+
+- id: overload
+  form: sequence
+  title: The brokers can't keep up for a minute
+  reveal:
+  - {id: trouble, role: setup, label: a producer over its share}
+  - {id: slowed, role: answer, label: what slows it and what its service sees}
+  sequence:
+    actors:
+    - {id: producer, of: diagram}
+    - {id: leader, of: diagram}
+    messages:
+    - {from: producer, to: leader, label: '{{given.topic}} batch, over its share', detail: 'A producer sends more bytes a second than its quota.'}
+    - {from: leader, to: producer, label: 'ack, held back', reply: true, tone: good, reveal: slowed, detail: 'The broker answers, but late, so the producer slows down without an error.'}
+    - {from: producer, to: leader, label: 'batch, seq {{given.seq}}', detail: 'Then the brokers are full for a minute and stop answering.'}
+    - {from: leader, to: producer, label: no answer, reply: true, lost: true}
+    - {from: producer, label: buffer fills, tone: bad, detail: 'Unsent messages pile up in the library''s buffer of a few tens of megabytes.'}
+    - {from: producer, label: 'send waits, then fails', tone: good, reveal: slowed, detail: 'Once the buffer is full, a send blocks briefly and then fails, so the service can return a clear error instead of running out of memory.'}
+    - {from: producer, to: leader, label: 'retry after a pause', reveal: slowed, detail: 'The service retries after a pause, never in a tight loop.'}
+
+- id: catchup
+  form: chart
+  title: The busiest topic's group after a long stop
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Still arriving at peak, per second', value: '{{big_topic}}', tone: accent}
+      - {label: 'Processed, consumers for today''s need', value: '{{capacity_min}}', tone: bad}
+      - {label: 'Processed, a consumer on every partition', value: '{{capacity_full}}', tone: good}
+
+- id: question
+  form: network
+  title: The question
+  caption: Who sends, the unknown, and who reads
+  reveal:
+  - {id: ask, role: setup, label: 'who sends, who reads, and what the system must do'}
+  - {id: change, role: setup, label: what can go wrong}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: producers, kind: many, label: Producing services, note: sending all day, reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'in order, kept {{retention_days}}', reveal: ask}
+    - {id: readers, kind: many, label: Reading services, note: '{{read_groups}}', reveal: ask}
+    - {id: slow, kind: event, label: a reader lags for hours, reveal: change}
+    - {id: dies, kind: event, label: a machine dies, tone: bad, reveal: change}
+    - {id: peak, kind: chip, label: '{{peak_msgs}}', note: at the peak, reveal: ask}
+    - {id: size, kind: chip, label: '{{msg_bytes}}', note: each message, reveal: ask}
+    - {id: kept, kind: chip, label: '{{retention_days}}', note: kept, reveal: ask}
+    - {id: stopped, kind: chip, label: '{{outage_h}}', note: a group may stop, reveal: change}
+    edges:
+    - {from: producers, to: unknown, label: a message, reveal: ask}
+    - {from: unknown, to: readers, reveal: ask}
+    - {from: slow, to: readers, reveal: change}
+    - {from: dies, to: unknown, reveal: change}

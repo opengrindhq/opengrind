@@ -1,0 +1,436 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen example value lives here. Scale belongs to solution.yaml.
+given:
+  payment_id: p-4k2m
+  event_time: '2026-11-16 19:42'
+  amount: 4800
+  amount_currency: INR
+  device_age_hours: 2
+  attempts_hour: 5
+  fraud_score: 0.006
+  fraud_loss: 85
+  challenge_cost: 0.02
+  challenge_residual: 65
+  review_cost: 0.08
+  review_residual: 45
+  good_decline_cost: 1
+  disputed_at: '2026-11-19'
+  confirmed_at: '2026-11-28'
+  lower_score: 0.0005
+  higher_score: 0.03
+  middle_score: 0.002
+  second_payment_id: p-7q9d
+  live_model: m-1104
+  candidate_model: m-1118
+  category: electronics
+
+figures:
+- id: diagram
+  form: network
+  title: The whole payment decision system
+  reveal:
+  - {id: start, role: setup, label: one payment and the answer checkout gets}
+  - {id: outcomes, role: answer, label: what happened to each payment later}
+  - {id: record, role: answer, label: 'what checkout saw, kept with it'}
+  - {id: signals, role: answer, label: recent activity at the moment of payment}
+  - {id: learn, role: answer, label: learning from settled outcomes}
+  - {id: act, role: answer, label: turning a risk into an action}
+  network:
+    style: system
+    nodes:
+    - {id: checkout, label: Checkout, kind: client, note: where the person pays}
+    - {id: gateway, label: Decision API, kind: edge, note: decides in time, hover: Coordinates one decision and returns one action}
+    - {id: scorer, label: Model, kind: service, lane: read, note: gives a fraud risk, hover: 'Returns a risk and its model version, never an action'}
+    - id: events
+      label: Decisions
+      kind: storage
+      note: keeps each decision
+      hover: Fast durable decision store with an analytical outbox
+      compartments:
+      - title: each payment decision
+        lines:
+        - {text: 'decision id → action'}
+        - {text: 'values the model saw, gaps marked', reveal: record}
+        - {text: model and policy versions, reveal: record}
+        - {text: the review place it holds, reveal: act}
+    - {id: outcomes, label: Results, kind: storage, note: what happened later, hover: 'Disputes, investigations and repayment outcomes', reveal: outcomes}
+    - id: examples
+      label: Data
+      kind: storage
+      note: settled rows to learn
+      hover: Mature payment examples with served features and outcomes
+      reveal: outcomes
+      compartments:
+      - title: each settled payment
+        lines:
+        - {text: 'payment id → fraud, cleared or still open', reveal: outcomes}
+        - {text: 'counts only after {{label_wait_days}}', reveal: outcomes}
+        - {text: values copied from its decision, reveal: record}
+        - {text: 'every fraud, and sampled clears: {{negative_ratio}}', reveal: learn}
+    - {id: features, label: Online features, kind: cache, note: recent activity counts, hover: 'Recent account, card, device and merchant signals', reveal: signals}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: learns a new model, hover: Trains on settled payments only, reveal: learn}
+    - {id: registry, label: Models, kind: storage, note: keeps every version, hover: 'Candidate and serving model versions; going back is a pointer change', reveal: learn}
+    - {id: policy, label: Action policy, kind: service, lane: read, note: picks what to do, hover: Applies hard rules and score bands, reveal: act}
+    - {id: reviewer, label: Review queue, kind: worker, lane: read, note: people check held ones, hover: 'Holds a payment pending review, never approves first', reveal: act}
+    edges:
+    - {from: checkout, to: gateway, label: sends the payment}
+    - {from: gateway, to: scorer, label: asks for a risk}
+    - {from: gateway, to: events, label: saves before answering}
+    - {from: outcomes, to: examples, label: adds settled outcomes, reveal: outcomes}
+    - {from: events, to: examples, label: copies what checkout saw, reveal: record}
+    - {from: gateway, to: features, label: reads recent activity, reveal: signals}
+    - {from: examples, to: trainer, label: feeds settled payments, reveal: learn}
+    - {from: trainer, to: registry, label: stores a new model, reveal: learn}
+    - {from: registry, to: scorer, label: loads the live model, reveal: learn}
+    - {from: scorer, to: policy, label: passes the risk, reveal: act}
+    - {from: policy, to: gateway, label: returns an action, reveal: act}
+    - {from: events, to: reviewer, label: sends held payments, async: true, reveal: act}
+
+- id: serve
+  form: sequence
+  title: Deciding one payment
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: gateway, label: payment, detail: 'Checkout sends payment {{given.payment_id}} at {{given.event_time}}: {{given.amount}} {{given.amount_currency}}, with the card token, account, merchant and a device first seen {{given.device_age_hours}} hours ago.'}
+    - {from: gateway, to: features, label: features, detail: 'The API reads bounded-time aggregates and device signals. A missing value and its reason stay in the feature vector.'}
+    - {from: features, to: gateway, label: vector, reply: true, detail: 'The store returns the versioned values it had at this instant, {{given.attempts_hour}} attempts on this card in the last hour among them, or explicit defaults when a source timed out.'}
+    - {from: gateway, to: scorer, label: score, detail: 'The model returns a calibrated probability that this payment will become confirmed fraud.'}
+    - {from: scorer, to: gateway, label: risk, reply: true, detail: 'The response carries the model version and a risk of {{given.fraud_score}}, not an action.'}
+    - {from: gateway, to: policy, label: policy, detail: 'Policy applies required blocks, the score bands, customer history and the remaining review capacity.'}
+    - {from: policy, to: gateway, label: action, reply: true, detail: '{{given.fraud_score}} falls in the review band, so it proposes a hold pending review and ranks it for admission; no capacity is spent before the durable commit.'}
+    - {from: gateway, to: events, label: commit, detail: 'Commit decision id {{given.payment_id}}, the frozen vector, the action and the review reservation in one transaction with the outbox. Reuse an existing committed result on retry.'}
+    - {from: events, to: gateway, label: committed, reply: true, detail: 'A successful durable commit permits the reply; a deadline failure returns retryable unavailable rather than an unrecorded action.'}
+    - {from: gateway, label: reply, detail: 'Checkout receives the committed action, pending, and decision id {{given.payment_id}} before timeout. Analytical export follows asynchronously.'}
+
+- id: learn
+  form: sequence
+  title: Turning outcomes into a new model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: outcomes, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: events, to: examples, label: decisions, async: true, detail: 'Decision {{given.payment_id}} contributes the served features, missingness, its score of {{given.fraud_score}}, the review action, the policy version and its event time, {{given.event_time}}.'}
+    - {from: outcomes, to: examples, label: outcomes, async: true, detail: 'A dispute on {{given.disputed_at}} and an investigation confirmed on {{given.confirmed_at}} join by payment id. Positives and negatives share the {{label_wait_days}} cutoff, so this confirmed fraud waits too; unknown outcomes stay censored.'}
+    - {from: examples, to: trainer, label: mature set, detail: 'The trainer selects time-separated, mature examples and preserves the real outcome rate for evaluation.'}
+    - {from: trainer, to: registry, label: candidate, detail: 'Store the trained model package and its data, feature and label versions. Customer treatment has not changed.'}
+
+- id: pipeline
+  form: network
+  title: From decision records to training examples
+  reveal:
+  - {id: records, role: setup, label: what the decision records}
+  - {id: labels, role: answer, label: outcomes after they mature}
+  - {id: features, role: answer, label: values as checkout saw them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram}
+    - {id: served, label: Served feature vector, kind: storage}
+    - {id: outcomes, of: diagram}
+    - {id: wait, label: Wait for outcome, kind: step, reveal: labels}
+    - {id: label, label: Outcome label, kind: storage, reveal: labels}
+    - {id: join, label: Join by payment id, kind: step, reveal: features}
+    - {id: examples, of: diagram, reveal: features}
+    - {id: train, label: Train and evaluate, kind: end, reveal: features}
+    edges:
+    - {from: events, to: served}
+    - {from: outcomes, to: wait}
+    - {from: events, to: wait}
+    - {from: wait, to: label}
+    - {from: served, to: join}
+    - {from: label, to: join}
+    - {from: join, to: examples}
+    - {from: examples, to: train}
+
+- id: example
+  form: network
+  title: One payment training example
+  caption: The decision-time inputs, later outcome, and fields needed to audit a prediction
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: payments
+      label: payment_examples
+      note: One row per payment decision. Features are the values returned to the scorer, not values looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: decision_id, sub: string, badge: pk, note: The payment decision}
+        - {text: event_time, sub: timestamp, note: Decision time}
+        - {text: vector, sub: 'map<string,float>', note: Served values and missingness}
+        - {text: risk, sub: float, note: Model output}
+        - {text: decision, sub: enum, note: Checkout action}
+        - {text: outcome, sub: enum, note: 'Confirmed, cleared or unresolved'}
+      - title: example rows
+        columns: [decision_id, event_time, vector, risk, decision, outcome]
+        lines:
+        - cells: ['{{given.payment_id}}', '{{given.event_time}}', '{…}', '{{given.fraud_score}}', review, confirmed]
+
+- id: labels
+  form: row
+  title: One payment, before and after its outcome
+  reveal:
+  - {id: case, role: example, label: the payment and later reports}
+  - {id: result, role: answer, label: the label used for learning}
+  row:
+    strips:
+    - label: At payment time
+      cells:
+      - {text: '{{given.payment_id}}'}
+      - {text: '{{given.amount}} {{given.amount_currency}}'}
+      - {text: '{{given.device_age_hours}} h device'}
+      - {text: '{{given.attempts_hour}} tries'}
+    - label: Later events
+      cells:
+      - {text: 'disputed {{given.disputed_at}}'}
+      - {text: 'investigated {{given.confirmed_at}}'}
+    - label: Training label
+      reveal: result
+      cells:
+      - {text: confirmed fraud, tone: bad}
+      - {text: 'shared cutoff: {{label_wait_days}}', tone: good}
+      then: Unresolved payments are not silently called good
+
+- id: bands
+  form: row
+  title: Payment scores and policy costs
+  reveal:
+  - {id: scores, role: example, label: payment scores}
+  - {id: actions, role: answer, label: action bands and hard rules}
+  row:
+    strips:
+    - label: Risk score
+      cells:
+      - {text: '{{given.lower_score}}'}
+      - {text: '{{given.middle_score}}'}
+      - {text: '{{given.fraud_score}}'}
+      - {text: '{{given.higher_score}}'}
+    - label: Policy action
+      reveal: actions
+      cells:
+      - {text: approve}
+      - {text: challenge, tone: accent}
+      - {text: review, tone: accent}
+      - {text: decline, tone: bad}
+    - label: Score boundaries
+      reveal: actions
+      cells:
+      - {text: 'approve < {{given.approve_cut}}'}
+      - {text: 'challenge < {{given.challenge_cut}}'}
+      - {text: 'review < {{given.decline_cut}}'}
+      - {text: 'decline >= {{given.decline_cut}}'}
+      then: Lower bounds are the previous cut; review also requires ranked admission
+    - label: Illustrative costs
+      reveal: actions
+      cells:
+      - {text: 'approve {{given.fraud_loss}}p'}
+      - {text: 'challenge {{given.challenge_cost}} + {{given.challenge_residual}}p'}
+      - {text: 'review {{given.review_cost}} + {{given.review_residual}}p'}
+      - {text: 'decline {{given.good_decline_cost}}(one minus p)'}
+  data:
+    derive:
+    - {name: approve_cut, formula: 'challenge_cost / (fraud_loss - challenge_residual)'}
+    - {name: challenge_cut, formula: '(review_cost - challenge_cost) / (challenge_residual - review_residual)'}
+    - {name: decline_cut, formula: '(good_decline_cost - review_cost) / (review_residual + good_decline_cost)'}
+
+- id: model-path
+  form: network
+  title: From payment signals to a score
+  reveal:
+  - {id: inputs, role: setup, label: payment and recent signals}
+  - {id: score, role: answer, label: a score with a probability meaning}
+  - {id: policy, role: answer, label: policy turns risk into action}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: payment, label: Payment context, kind: state}
+    - {id: recent, label: Recent activity, kind: state}
+    - {id: history, label: Account history, kind: state}
+    - {id: tree, label: Weighted tree model, kind: step, reveal: score}
+    - {id: calibrate, label: Calibration by recent period, kind: step, reveal: score}
+    - {id: risk, label: Probability of confirmed fraud, kind: end, reveal: score}
+    - {id: policy, of: diagram, reveal: policy}
+    edges:
+    - {from: payment, to: tree}
+    - {from: recent, to: tree}
+    - {from: history, to: tree}
+    - {from: tree, to: calibrate}
+    - {from: calibrate, to: risk}
+    - {from: risk, to: policy}
+
+- id: shift
+  form: row
+  title: A familiar payment pattern and a changed one
+  reveal:
+  - {id: cases, role: example, label: two batches of payments}
+  - {id: response, role: answer, label: what monitoring compares}
+  row:
+    strips:
+    - label: Earlier batch
+      cells:
+      - {text: known devices}
+      - {text: usual merchants}
+      - {text: few attempts}
+    - label: New batch
+      cells:
+      - {text: new devices}
+      - {text: new merchant pattern}
+      - {text: many small attempts}
+    - label: What changes first
+      reveal: response
+      cells:
+      - {text: feature distribution}
+      - {text: action rate}
+      - {text: confirmed fraud later}
+      then: Alert before the mature label arrives
+
+- id: evaluation
+  form: row
+  title: A candidate and the current payment policy
+  reveal:
+  - {id: case, role: example, label: two policies on the same payment mix}
+  - {id: verdict, role: answer, label: the checks before broader treatment}
+  row:
+    strips:
+    - label: Current policy
+      cells:
+      - {text: current score}
+      - {text: current action}
+      - {text: current checkout time}
+    - label: Candidate policy
+      cells:
+      - {text: candidate score}
+      - {text: candidate action}
+      - {text: candidate checkout time}
+    - label: Promotion checks
+      reveal: verdict
+      cells:
+      - {text: mature fraud loss}
+      - {text: good-payment harm}
+      - {text: action rates}
+      - {text: latency}
+      then: A gain needs every guardrail to hold
+
+- id: timeout
+  form: sequence
+  title: When a signal read runs out of time
+  reveal:
+  - {id: missing, role: answer, label: the read gets no answer}
+  - {id: stale, role: answer, label: the read answers with old counts}
+  sequence:
+    actors:
+    - {id: checkout, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    messages:
+    - {from: checkout, to: gateway, label: payment, detail: 'Payment {{given.payment_id}}, {{given.amount}} {{given.amount_currency}}, arrives at the evening peak.'}
+    - {from: gateway, to: features, label: account history, lost: true, detail: 'The account-history read gets no answer within {{feature_budget}}.'}
+    - {from: gateway, label: marks it missing, detail: 'The vector carries an explicit missing value and its reason, a timeout. No normal-looking default stands in for it.'}
+    - {from: gateway, to: scorer, label: risk, detail: 'The model was trained with that condition, so it still scores.'}
+    - {from: scorer, to: gateway, label: risk, reply: true}
+    - {from: gateway, to: policy, label: action, detail: 'Policy does not decline because a source failed. It asks for an extra check only when other evidence supports it.'}
+    - {from: policy, to: gateway, label: action, reply: true, detail: 'Timeouts are counted by feature. Past {{feature_timeout_pct}} of reads, policy changes pause and an alarm goes off.'}
+    - {from: gateway, to: features, label: recent counts, reveal: stale, detail: 'Another day the velocity counters fall behind.'}
+    - {from: features, to: gateway, label: old counts, reply: true, reveal: stale, detail: 'The store still answers, but its counts are older than {{stale_feature_seconds}}, and it says how old.'}
+    - {from: gateway, label: flags them stale, reveal: stale, detail: 'The vector carries a stale flag, and policy takes its degraded path. A flag cannot repair a late value.'}
+
+- id: retry
+  form: sequence
+  title: When checkout asks again
+  reveal:
+  - {id: again, role: answer, label: a retry after the answer was saved}
+  - {id: nosave, role: answer, label: the save does not finish in time}
+  sequence:
+    actors:
+    - {id: checkout, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    - {id: reviewer, of: diagram}
+    messages:
+    - {from: checkout, to: gateway, label: payment, detail: 'Payment {{given.payment_id}} comes in. Its risk of {{given.fraud_score}} falls in the review band.'}
+    - {from: gateway, to: policy, label: action}
+    - {from: policy, to: gateway, label: review, reply: true, detail: 'Policy proposes a hold pending review and ranks it for one of the day''s places. Nothing is spent yet.'}
+    - {from: gateway, to: events, label: save, detail: 'Decision id {{given.payment_id}}, the frozen values, the action and the review place are saved in one transaction with the outbox.'}
+    - {from: events, to: gateway, label: saved, reply: true}
+    - {from: gateway, to: checkout, label: pending, reply: true, lost: true, detail: 'The answer is lost on the way back, and checkout times out.'}
+    - {from: events, to: reviewer, label: held payment, async: true, detail: 'The outbox sends the held payment to the review queue once.'}
+    - {from: checkout, to: gateway, label: same payment again, detail: 'Checkout retries with the same decision id, {{given.payment_id}}.'}
+    - {from: gateway, to: events, label: looks up the id}
+    - {from: events, to: gateway, label: already decided, reply: true, detail: 'The saved decision is found: no new score and no second review place.'}
+    - {from: gateway, to: checkout, label: pending, reply: true, detail: 'Checkout gets the recorded answer.'}
+    - {from: checkout, to: gateway, label: payment, reveal: nosave, detail: 'Another time, payment {{given.second_payment_id}} comes in, and its save runs past the {{policy_budget}} it has.'}
+    - {from: gateway, to: events, label: save, lost: true, reveal: nosave}
+    - {from: gateway, to: checkout, label: try again, reply: true, reveal: nosave, detail: 'Checkout gets a retryable "unavailable", never an action that no record holds.'}
+
+- id: reviewfull
+  form: sequence
+  title: When review is full or a hold runs out
+  reveal:
+  - {id: expire, role: answer, label: a held payment nobody reaches}
+  - {id: full, role: answer, label: the day's review places run low}
+  sequence:
+    actors:
+    - {id: checkout, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    - {id: reviewer, of: diagram}
+    messages:
+    - {from: events, to: reviewer, label: held payment, async: true, detail: 'Payment {{given.payment_id}} waits in the review queue, held, not approved.'}
+    - {from: reviewer, label: queue is long, detail: 'Nobody reaches it within {{review_hold_minutes}}.'}
+    - {from: gateway, to: events, label: hold ran out, detail: 'The hold expires, and the record says so.'}
+    - {from: gateway, to: checkout, label: extra check, detail: 'If the payment is eligible, the customer is asked for an extra check. If not, checkout gets a retryable pending-expired answer, and no money is taken.'}
+    - {from: checkout, to: gateway, label: payment, reveal: full, detail: 'Halfway through the evening, payment {{given.second_payment_id}} scores {{given.fraud_score}}, in the review band.'}
+    - {from: gateway, to: policy, label: action, reveal: full}
+    - {from: policy, label: raises the bar, reveal: full, detail: 'This hour''s share of the {{review_target}} target is nearly spent, so the admission threshold rises with the quota left. A reserve stays for high-value cases.'}
+    - {from: policy, to: gateway, label: extra check, reply: true, reveal: full, detail: 'Not admitted, the payment takes the documented challenge route. The miss in the forecast raises an alarm.'}
+    - {from: gateway, to: events, label: save, reveal: full}
+    - {from: gateway, to: checkout, label: extra check, reply: true, reveal: full}
+
+- id: rollback
+  form: sequence
+  title: When a new model moves one category's actions
+  reveal:
+  - {id: pause, role: answer, label: actions move in one category}
+  - {id: back, role: answer, label: putting the old model back}
+  sequence:
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: trainer, to: registry, label: new model, detail: 'Candidate {{given.candidate_model}} is stored beside live {{given.live_model}}. The live pointer does not move.'}
+    - {from: registry, to: scorer, label: loads it beside, detail: 'For {{shadow_days}} the candidate scores every payment next to the live model. Only the live risk reaches customers.'}
+    - {from: scorer, to: policy, label: both risks, detail: 'Policy works out the action each risk would get.'}
+    - {from: policy, label: compares both, detail: 'Totals look steady, but for {{given.category}} merchants the candidate would ask for an extra check twice as often.'}
+    - {from: policy, label: pauses it, detail: 'An unexplained move above {{action_rate_limit_pct}} stops the candidate before any payment gets its treatment.'}
+    - {from: registry, to: scorer, label: candidate goes live, reveal: back, detail: 'Had it passed and gone out, first to {{ramp_start_pct}} of eligible payments, the same check runs on every step of the ramp.'}
+    - {from: policy, label: harm shows, reveal: back, detail: 'Good customers fail more checkouts in one slice: a guardrail breach.'}
+    - {from: registry, to: scorer, label: points back, reveal: back, detail: 'Going back to {{given.live_model}} is a pointer change, not a rebuild. Decisions made meanwhile keep the version that made them.'}

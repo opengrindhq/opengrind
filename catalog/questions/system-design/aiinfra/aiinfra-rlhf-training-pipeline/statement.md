@@ -1,0 +1,3 @@
+Design a pipeline that tunes a language model using human preference judgments, so the model learns to produce answers people rank higher. Raters compare pairs of model responses, and those judgments steer further training. Several teams will run experiments at once, and each run consumes costly accelerator time.
+
+Cover how preference data is collected and cleaned, how the reward model and policy training stages connect and share data, how you keep the policy from drifting too far from its starting behavior, and how you tell whether a new model is actually better before it is released. Also explain how runs are scheduled, checkpointed and recovered after failures, and how cost stays under control as experiments multiply.

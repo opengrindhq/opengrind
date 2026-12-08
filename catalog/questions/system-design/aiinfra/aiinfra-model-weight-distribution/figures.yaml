@@ -1,0 +1,481 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  versions: ['v-41c9e2', 'v-3a77d0', 'v-2b08f5']
+  hashes: ['e3b1a7…', '9c40d2…', '51fa8e…', '07d6c3…']
+  files: ['layers-00.bin']
+  idx: [0, 1, 3140]
+  machine_ids: ['m-0412', 'm-0977']
+  rollouts: ['r-118']
+  epochs: [7, 8]
+  wave_no: 2
+  held: 3140
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one version from the store to a server}
+  - {id: publish, role: answer, label: publishing a version}
+  - {id: spread, role: answer, label: machines passing the copy on}
+  - {id: waves, role: answer, label: rolling out in stages}
+  - {id: pause, role: answer, label: watching and stopping a region}
+  - {id: takeover, role: answer, label: a stalled coordinator replaced}
+  network:
+    style: system
+    nodes:
+    - {id: operator, label: Operator, kind: client, layer: 0, note: starts and pauses it, reveal: waves, hover: 'Plans a rollout, pauses or resumes a region'}
+    - {id: registry, label: Registry, kind: external, layer: 0, note: approves versions, reveal: publish, hover: 'Approves a version and decides which machines serve it; another system'}
+    - {id: controller, label: Controller, kind: service, lane: write, layer: 1, note: runs the rollout, reveal: waves, hover: 'Runs a rollout stage by stage, region by region, and pauses a failing region'}
+    - {id: publisher, label: Publisher, kind: worker, lane: read, layer: 1, note: cuts the weights up, reveal: publish, hover: 'Cuts the weights into chunks, hashes them and signs the list'}
+    - id: rolloutdb
+      label: Rollout DB
+      kind: database
+      layer: 2
+      note: where rollouts stand
+      reveal: waves
+      hover: 'Each rollout, its stages per region and where each machine stands'
+      compartments:
+      - title: each rollout
+        lines:
+        - {text: 'region, stage → state', reveal: waves}
+        - {text: 'machine → version, chunks checked', reveal: waves}
+        - {text: 'a pause and its reason', reveal: pause}
+        - {text: 'region → epoch, command number', reveal: pause}
+    - {id: coordinator, label: Coordinator, kind: service, lane: write, note: plans who feeds whom, layer: 2, reveal: spread, hover: 'One per region: plans who feeds whom and moves a machine away from a slow parent'}
+    - id: store
+      label: Central store
+      kind: storage
+      layer: 2
+      note: every version's chunks
+      hover: 'An object store in one region holding every version of the weights'
+      compartments:
+      - title: each version
+        lines:
+        - {text: 'chunks, each named by its hash', reveal: publish}
+        - {text: 'a list of every chunk hash, signed', reveal: publish}
+        - {text: 'version id = hash of that list', reveal: publish}
+    - {id: relay, label: Region intake, kind: storage, layer: 3, note: brings it into a region, hover: 'One fleet machine that takes each version into its region once and keeps the last few'}
+    - {id: heads, label: Rack seeds, kind: worker, lane: write, layer: 4, note: feed the other racks, reveal: spread, hover: 'The first machine of each rack, which also feeds other racks'}
+    - {id: machines, label: Machines, kind: worker, lane: write, layer: 5, note: 'check, keep, pass on', hover: 'Serving machines, each with an agent that fetches the weights'}
+    - {id: server, label: Model server, kind: service, lane: read, layer: 6, note: serves the ready version, hover: 'Loads a version from local disk; owned by the serving platform'}
+    - {id: metrics, label: Metrics, kind: database, layer: 6, note: copy and serving health, reveal: pause, hover: 'Copy progress, hash failures and serving health, per region'}
+    edges:
+    - {from: store, to: relay, label: sends missing chunks}
+    - {from: relay, to: machines, label: 'sends chunks, fills gaps'}
+    - {from: machines, to: server, label: hand over ready versions}
+    - {from: registry, to: publisher, label: sends a new version, reveal: publish}
+    - {from: publisher, to: store, label: uploads chunks and the list, reveal: publish}
+    - {from: coordinator, to: relay, label: tells it to fetch, reveal: spread}
+    - {from: coordinator, to: machines, label: says who to read from, reveal: spread}
+    - {from: relay, to: heads, label: passes chunks on, reveal: spread}
+    - {from: heads, to: machines, label: pass chunks on, reveal: spread}
+    - {from: operator, to: controller, label: plans or pauses, reveal: waves}
+    - {from: registry, to: controller, label: asks for a rollout, reveal: waves}
+    - {from: controller, to: rolloutdb, label: records where it stands, reveal: waves}
+    - {from: controller, to: coordinator, label: starts each stage, reveal: waves}
+    - {from: machines, to: metrics, label: report progress, reveal: pause}
+    - {from: server, to: metrics, label: reports serving health, reveal: pause}
+    - {from: coordinator, to: metrics, label: reads region health, reveal: pause}
+    - {from: coordinator, to: rolloutdb, label: keeps its lease, reveal: takeover}
+
+- id: publish
+  form: sequence
+  title: Publishing a version
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: registry, of: diagram}
+    - {id: publisher, of: diagram}
+    - {id: store, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: rolloutdb, of: diagram}
+    messages:
+    - {from: registry, to: publisher, label: publish, detail: 'An approved checkpoint goes to the publisher, with its model name and the version it follows.'}
+    - {from: publisher, label: 'cut, hash', detail: 'It cuts each weight file at the start of every tensor into chunks of at most {{chunk_bytes}}, about {{chunks}} in all, and hashes each one.'}
+    - {from: publisher, to: store, label: 'have these?', detail: 'It asks which of those hashes the store already holds. A fine-tuned release finds most of them there.'}
+    - {from: store, to: publisher, label: missing ones, reply: true, detail: 'The store answers with the hashes it lacks.'}
+    - {from: publisher, to: store, label: new chunks, detail: 'It uploads only those, each named by its own hash, so a chunk is stored once however many versions hold it.'}
+    - {from: publisher, to: store, label: 'list, signed', detail: 'Last, it writes the list of every chunk hash with its file and offset, {{manifest_bytes}}, signed with the publishing key. A crash before this leaves only chunks no list names.'}
+    - {from: publisher, to: registry, label: version id, reply: true, detail: 'The version id is the hash of that list, so the id alone pins every byte of the version.'}
+    - {from: registry, to: controller, label: roll out, detail: 'The registry asks for a rollout of that version id.'}
+    - {from: controller, to: rolloutdb, label: plan waves, detail: 'The controller records the rollout, its id and its waves in every region.'}
+
+- id: wave
+  form: sequence
+  title: One region's copy
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: controller, of: diagram}
+    - {id: coordinator, of: diagram}
+    - {id: store, of: diagram}
+    - {id: relay, of: diagram}
+    - {id: heads, of: diagram}
+    - {id: machines, of: diagram}
+    messages:
+    - {from: controller, to: coordinator, label: start wave, detail: 'For one region, the controller sends the rollout id, the version id and the machines of this wave.'}
+    - {from: coordinator, to: machines, label: parents, detail: 'Each machine of the wave gets the version id and two parents: the one it reads from, and a standby in another branch of the tree.'}
+    - {from: coordinator, to: relay, label: seed it, detail: 'The region intake is told to take the version in, if it does not hold it already.'}
+    - {from: relay, to: store, label: missing chunks, detail: 'It reads the signed list, checks it, then reads only the chunks it lacks, once for the whole region.'}
+    - {from: store, to: relay, label: chunks, reply: true, detail: 'Chunks come back in list order at {{hop_rate}}, what the intake''s own disks take, so its intake finishes with the stream it feeds.'}
+    - {from: relay, to: heads, label: chunks, detail: 'The intake checks each chunk''s hash and passes it on at once to the first racks, without waiting for the rest.'}
+    - {from: heads, to: machines, label: chunks, detail: 'Every machine does the same: check a chunk, keep it, pass it on to at most {{fanout}}, at {{hop_rate}} a hop.'}
+    - {from: machines, to: coordinator, label: ready, reply: true, detail: 'Once every chunk on the list checks, the machine writes its ready marker and reports the version id and the hash of the list it checked.'}
+    - {from: coordinator, to: controller, label: wave copied, reply: true, detail: 'With all but a share of {{late_share}} ready, about {{tree_s}} after the start, the coordinator reports the wave copied.'}
+
+- id: pause
+  form: sequence
+  title: A region starts to fail
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: machines, of: diagram}
+    - {id: server, of: diagram}
+    - {id: metrics, of: diagram}
+    - {id: coordinator, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: rolloutdb, of: diagram}
+    frames:
+    - {id: on-resume, label: once the cause is fixed}
+    messages:
+    - {from: machines, to: metrics, label: progress, async: true, detail: 'Every second each machine sends its chunk count, its rate, any chunk that failed its hash, and a counter that only grows.'}
+    - {from: server, to: metrics, label: health, async: true, detail: 'The model servers send latency and errors, so the copy''s effect on serving shows too.'}
+    - {from: coordinator, to: metrics, label: read gates, detail: 'Through the soak, the coordinator reads its region''s gates against the baseline taken before the wave.'}
+    - {from: metrics, to: coordinator, label: p99 up, reply: true, detail: 'Here serving p99 has risen by more than {{p99_margin}} of the baseline, so the gate fails.'}
+    - {from: coordinator, to: controller, label: failing, reply: true, detail: 'The coordinator reports the failed gate and its reason.'}
+    - {from: controller, to: rolloutdb, label: paused, detail: 'The controller takes the region''s next command number by compare-and-set on its row and records the pause: the wave and the reason.'}
+    - {from: controller, to: coordinator, label: pause, detail: 'It tells that region to hold, with that number. Other regions'' waves go on, each against its own gates.'}
+    - {from: coordinator, to: machines, label: hold, detail: 'The hold carries (epoch, number). Machines stop asking for chunks and keep every chunk that checked; ready ones serve what they served.'}
+    - {from: controller, to: coordinator, label: resume, frame: on-resume, detail: 'The controller lifts the pause with the next number. Machines refuse a lower (epoch, number), so a late pause can''t undo it.'}
+    - {from: coordinator, to: machines, label: missing only, frame: on-resume, detail: 'Parents are planned again, and each machine asks only for the chunks its list still lacks.'}
+
+- id: dead-parent
+  form: sequence
+  title: A parent stops answering
+  reveal:
+  - {id: stop, role: setup, label: the parent goes quiet}
+  - {id: move, role: answer, label: what the child does}
+  sequence:
+    actors:
+    - {id: heads, of: diagram}
+    - {id: machines, of: diagram}
+    - {id: spare, label: Its second parent}
+    - {id: coordinator, of: diagram}
+    messages:
+    - {from: heads, to: machines, label: 'chunks up to {{given.held}}', detail: 'Machine {{given.machine_ids[1]}} has {{given.held}} chunks that checked when its parent, a rack''s first machine, dies.'}
+    - {from: machines, to: heads, label: 'next chunk?', lost: true, detail: 'Nothing answers. A parent that stops answering is not a judgement call, so the child does not wait for anyone.'}
+    - {from: machines, to: spare, label: the chunks still missing, reveal: move, detail: 'It asks the second machine it was given, in another branch of the tree, for every chunk its list still lacks. Chunks are named by their hash, so any machine can send them.'}
+    - {from: spare, to: machines, label: 'chunk {{given.idx[2]}} on', reply: true, reveal: move, detail: 'The copy goes on from where it stopped; nothing that checked is fetched again.'}
+    - {from: machines, to: coordinator, label: moved off a dead parent, async: true, reveal: move, detail: 'It tells the coordinator, which plans a new second parent for it and gives the dead machine''s other children the same.'}
+
+- id: takeover
+  form: sequence
+  title: A new coordinator takes over a region
+  reveal:
+  - {id: stall, role: setup, label: the coordinator stalls}
+  - {id: take, role: answer, label: a replacement takes over}
+  - {id: late, role: answer, label: the old one comes back}
+  sequence:
+    actors:
+    - {id: coordinator, of: diagram}
+    - {id: rolloutdb, of: diagram}
+    - {id: newcoord, label: Replacement coordinator}
+    - {id: machines, of: diagram}
+    messages:
+    - {from: coordinator, to: rolloutdb, label: keep my lease, lost: true, detail: 'The region''s coordinator stalls and its lease runs out. Copies go on, since every machine already knows who it reads from; only planning stops.'}
+    - {from: newcoord, to: rolloutdb, label: 'lease, epoch {{given.epochs[1]}}', reveal: take, detail: 'A replacement takes the lease and raises the region''s epoch from {{given.epochs[0]}} to {{given.epochs[1]}} by compare-and-set, so two can''t both win.'}
+    - {from: rolloutdb, to: newcoord, label: 'paused or not', reply: true, reveal: take, detail: 'It reads the stored pause state and applies it before it plans anything, so a pause never needs a live planner.'}
+    - {from: newcoord, to: machines, label: 'plan, epoch {{given.epochs[1]}}', reveal: take, detail: 'Its plans carry the new epoch. A machine that has not heard it yet follows the old plan, which is safe, since any parent serves chunks by hash.'}
+    - {from: coordinator, to: machines, label: 'plan, epoch {{given.epochs[0]}}', reveal: late, detail: 'The old coordinator wakes up and sends a plan it made before the stall.'}
+    - {from: machines, to: coordinator, label: refused, reply: true, reveal: late, detail: 'Machines refuse a lower epoch than the last they applied, so the stale plan changes nothing.'}
+
+- id: intake-fails
+  form: sequence
+  title: A region's first copy is lost
+  reveal:
+  - {id: lost, role: setup, label: the region intake stops}
+  - {id: moved, role: answer, label: the second intake takes over}
+  sequence:
+    actors:
+    - {id: coordinator, of: diagram}
+    - {id: relay, of: diagram}
+    - {id: heads, of: diagram}
+    - {id: second, label: Second region intake}
+    messages:
+    - {from: relay, to: heads, label: 'chunks up to {{given.held}}', lost: true, detail: 'The region intake stops answering while the first racks are still copying from it.'}
+    - {from: coordinator, to: second, label: be their source, reveal: moved, detail: 'The coordinator names the second intake in the region, which holds the same versions, copied inside the region.'}
+    - {from: second, to: heads, label: chunks still missing, reveal: moved, detail: 'The rack machines it fed ask it for only the chunks their list still lacks. Chunks are named by their hash, so it can send them.'}
+    - {from: second, to: coordinator, label: nothing crossed the link again, reply: true, reveal: moved, detail: 'The version still crossed the region''s link once, since the second intake copied from the first.'}
+
+- id: fill-times
+  form: chart
+  title: Seconds to copy the weights
+  reveal:
+  - {id: one, role: answer, label: one machine's disks}
+  - {id: central, role: answer, label: every machine from the central store}
+  - {id: seed, role: answer, label: a copy over a region's link}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'One machine, its disks'' limit', value: '{{stream_floor_s}}', tone: good}
+      - {label: Every machine from the central store, value: '{{central_s}}', tone: bad, reveal: central}
+      - {label: 'One copy over a region''s link, link alone', value: '{{seed_wan_s}}', tone: good, reveal: seed}
+
+- id: records
+  form: network
+  title: What proves a version and tracks a rollout
+  caption: 'What a version is made of, then where a rollout stands, with example rows'
+  reveal:
+  - {id: lists, role: answer, label: what a version is}
+  - {id: rollout, role: answer, label: where a rollout stands}
+  network:
+    style: tables
+    nodes:
+    - id: versions
+      label: versions
+      note: 'One signed list per version, kept in the central store and the registry.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, note: 'Hash of the list itself'}
+        - {text: model, sub: text, note: The model it is a version of}
+        - {text: parent, sub: text, note: The version it follows}
+        - {text: chunk_count, sub: int, note: Chunks in the list}
+        - {text: total_bytes, sub: bigint, note: Bytes of the whole set}
+        - {text: signature, sub: bytes, note: 'The publishing key''s signature over the list'}
+      - title: example rows
+        columns: [version_id, parent, chunk_count, total_bytes]
+        lines:
+        - cells: ['{{given.versions[0]}}', '{{given.versions[1]}}', '{{chunks}}', '{{weight_bytes}}']
+        - cells: ['{{given.versions[1]}}', '{{given.versions[2]}}', '{{chunks}}', '{{weight_bytes}}']
+    - id: entries
+      label: version_chunks
+      note: 'The list itself, in load order. A chunk is stored once under its hash.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, ref: versions.version_id, note: The version}
+        - {text: idx, sub: int, badge: pk, note: Place in the list}
+        - {text: chunk_hash, sub: text, note: 'Hash of the chunk''s bytes, and its name in every store'}
+        - {text: file, sub: text, note: Weight file it belongs to}
+        - {text: offset, sub: bigint, note: Where in that file it starts}
+        - {text: length, sub: int, note: 'Bytes, at most the chunk size'}
+      - title: example rows
+        columns: [idx, chunk_hash, file, offset, length]
+        lines:
+        - cells: ['{{given.idx[0]}}', '{{given.hashes[0]}}', '{{given.files[0]}}', '{{given.zero}}', '{{chunk_bytes}}']
+        - cells: ['{{given.idx[1]}}', '{{given.hashes[1]}}', '{{given.files[0]}}', '{{chunk_bytes}}', '{{chunk_bytes}}']
+    - id: wavestab
+      label: waves
+      note: 'In the rollout DB. One row per region and wave.'
+      reveal: rollout
+      compartments:
+      - title: columns
+        lines:
+        - {text: rollout_id, sub: text, badge: pk, note: The rollout}
+        - {text: region, sub: text, badge: pk, note: The region}
+        - {text: wave, sub: int, badge: pk, note: 'Canary rack, then a tenth, then the rest'}
+        - {text: machines, sub: int, note: Machines in this wave here}
+        - {text: state, sub: text, note: 'copying, soaking, passed or paused'}
+        - {text: reason, sub: text, note: Why it paused}
+      - title: example rows
+        columns: [rollout_id, region, wave, machines, state]
+        lines:
+        - cells: ['{{given.rollouts[0]}}', east, '{{given.wave_no}}', '{{wave2}}', soaking]
+        - cells: ['{{given.rollouts[0]}}', west, '{{given.wave_no}}', '{{wave2}}', copying]
+    - id: held
+      label: machine_versions
+      note: 'From each machine''s reports. What the coordinator plans from.'
+      reveal: rollout
+      compartments:
+      - title: columns
+        lines:
+        - {text: machine, sub: text, badge: pk, note: The machine}
+        - {text: version_id, sub: text, badge: pk, ref: versions.version_id, note: The version}
+        - {text: rollout_id, sub: text, note: The rollout that asked for it}
+        - {text: state, sub: text, note: 'fetching, held, ready, serving or kept'}
+        - {text: chunks_held, sub: int, note: Chunks that checked so far}
+      - title: example rows
+        columns: [machine, version_id, state, chunks_held]
+        lines:
+        - cells: ['{{given.machine_ids[0]}}', '{{given.versions[0]}}', ready, '{{chunks}}']
+        - cells: ['{{given.machine_ids[1]}}', '{{given.versions[0]}}', held, '{{given.held}}']
+
+- id: tree
+  form: network
+  title: Who feeds whom inside one region
+  reveal:
+  - {id: racks, role: setup, label: machines in four racks}
+  - {id: feeds, role: answer, label: who passes chunks to whom}
+  - {id: standby, role: answer, label: when one parent slows down}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: seed, label: Region intake, kind: state, reveal: feeds}
+    - {id: a1, label: 'A, first'}
+    - {id: d1, label: 'D, first'}
+    - {id: a2, label: 'A, second'}
+    - {id: b1, label: 'B, first'}
+    - {id: c1, label: 'C, first'}
+    - {id: d2, label: 'D, second'}
+    - {id: a3, label: 'A, third'}
+    - {id: b2, label: 'B, second'}
+    - {id: d4, label: 'D, last'}
+    edges:
+    - {from: seed, to: a1, label: '{{hop_rate}}', reveal: feeds}
+    - {from: seed, to: d1, reveal: feeds}
+    - {from: a1, to: a2, label: in rack, reveal: feeds}
+    - {from: a1, to: b1, label: '{{hop_rate}}', reveal: feeds}
+    - {from: a1, to: c1, reveal: feeds}
+    - {from: d1, to: d2, label: in rack, reveal: feeds}
+    - {from: a2, to: a3, label: in rack, reveal: feeds}
+    - {from: b1, to: b2, label: in rack, reveal: feeds}
+    - {from: d2, to: d4, label: in rack, reveal: feeds}
+    - {from: d4, to: b2, label: 'second parent if B, first slows', tone: good, reveal: standby}
+
+- id: ready-times
+  form: chart
+  title: Seconds until a region's last machine is ready
+  reveal:
+  - {id: relay, role: answer, label: two ways to pass the set on}
+  - {id: slow, role: answer, label: below a slow parent}
+  chart:
+    x: {kind: number, label: seconds after the wave starts}
+    bands:
+    - id: whole
+      label: Whole set a hop
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{saf_s}}', label: each hop waits}
+    - id: chunked
+      label: Chunk by chunk
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{tree_s}}', label: streamed}
+    - id: stuck
+      label: Slow parent, kept
+      ends: half
+      reveal: slow
+      spans:
+      - {start: '{{given.zero}}', end: '{{slow_s}}', label: at its pace}
+    - id: moved
+      label: Slow parent, left
+      ends: half
+      reveal: slow
+      spans:
+      - {start: '{{given.zero}}', end: '{{routed_s}}', label: moved}
+
+- id: bad-chunk
+  form: row
+  title: One chunk arrives wrong
+  reveal:
+  - {id: arrive, role: setup, label: a machine part way through the copy}
+  - {id: act, role: answer, label: what the machine does}
+  - {id: ready, role: answer, label: when it may say ready}
+  row:
+    strips:
+    - label: 'Machine {{given.machine_ids[1]}}, chunk {{given.idx[2]}}'
+      cells:
+      - {text: '{{given.hashes[2]}}', sub: the list says}
+      - {text: '{{given.hashes[3]}}', sub: what arrived, tone: bad}
+      then: Its parent sent the wrong bytes
+    - label: What it does
+      reveal: act
+      cells:
+      - {text: dropped, sub: not kept or sent, tone: good}
+      - {text: asked again, sub: from standby}
+      - {text: sender named, sub: out after two}
+    - label: When the server may load it
+      reveal: ready
+      cells:
+      - {text: '{{given.held}} checked', sub: 'no marker, never loaded', tone: bad}
+      - {text: 'all {{chunks}}', sub: 'checked, marker written last', tone: good}
+      then: The server loads by version id and hashes each chunk as it reads
+
+- id: states
+  form: network
+  title: A version's life on one machine
+  reveal:
+  - {id: copy, role: answer, label: getting the version}
+  - {id: keep, role: answer, label: serving it and keeping it}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: fetching, label: Fetching, kind: state}
+    - {id: held, label: 'Held, serving the old', kind: state}
+    - {id: ready, label: Ready on disk, kind: state}
+    - {id: serving, label: Serving, kind: state, reveal: keep}
+    - {id: kept, label: Kept for rollback, kind: state, reveal: keep}
+    - {id: dropped, label: Space freed, kind: end, reveal: keep}
+    edges:
+    - {from: fetching, to: held, label: pause}
+    - {from: held, to: fetching, label: resume}
+    - {from: fetching, to: ready, label: every hash checks}
+    - {from: ready, to: serving, label: switched}
+    - {from: serving, to: kept, label: a newer one serves}
+    - {from: kept, to: serving, label: rolled back}
+    - {from: kept, to: dropped, label: 'past the last {{keep_versions}}'}
+    - {from: held, to: dropped, label: abandoned}
+
+- id: egress
+  form: chart
+  title: Dollars that cross regions in one rollout
+  reveal:
+  - {id: pull, role: answer, label: two ways to pull}
+  - {id: delta, role: answer, label: changed chunks only}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Every machine pulls, value: '{{egress_machine}}', tone: bad}
+      - {label: Once per region, value: '{{egress_region}}', tone: good}
+      - {label: 'Once per region, changed chunks', value: '{{egress_delta}}', tone: good, reveal: delta}
+
+- id: dedupe
+  form: row
+  title: A fine-tuned release that adds a few tokens
+  reveal:
+  - {id: change, role: example, label: what changed in the weights}
+  - {id: fixed, role: answer, label: cutting at fixed sizes}
+  - {id: aligned, role: answer, label: cutting where each block of numbers starts}
+  row:
+    strips:
+    - label: 'What changed in {{given.versions[0]}}'
+      cells:
+      - {text: embeddings, sub: a few rows added}
+      - {text: lower layers, sub: unchanged}
+      - {text: top layers, sub: fine-tuned}
+    - label: 'Cuts every {{chunk_bytes}}'
+      reveal: fixed
+      cells:
+      - {text: embeddings, sub: new hashes, tone: bad}
+      - {text: lower layers, sub: 'new hashes, shifted', tone: bad}
+      - {text: top layers, sub: new hashes, tone: bad}
+      then: Every later offset moved, so nearly the whole set moves again
+    - label: Cuts at tensor starts
+      reveal: aligned
+      cells:
+      - {text: embeddings, sub: new hashes}
+      - {text: lower layers, sub: 'same hashes, not moved', tone: good}
+      - {text: top layers, sub: new hashes}
+      then: 'Only {{changed_bytes}} moves, in about {{delta_s}} a region'

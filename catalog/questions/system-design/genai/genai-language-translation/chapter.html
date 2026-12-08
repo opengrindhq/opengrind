@@ -1,0 +1,345 @@
+<section step="1">
+<p>Machine translation looks like one call: send the English, get the German. For a newsroom that is where the trouble starts. A model that rewrites one number in a flood story has published a false figure under the paper's name, to readers who can't check the English. A name spelt three ways looks careless; a quote turned into a paraphrase puts words in someone's mouth. The model is slow and paid per token, breaking news arrives all at once, and editors are a handful per language. A weak answer sends each story to a model and publishes what comes back. A strong one says how a story is cut up and rebuilt, what stops a number or a name from changing, how an editor's fix keeps a mistake from returning, and which translations may go out with nobody looking, with tokens, dollars and editor hours behind each answer. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many stories, how long, and how often do they change?</p><p><b>Interviewer:</b> New English stories come at about {{stories_day}}, each around {{segments_per_story}} once you count the headline, summary, paragraphs and captions. Each gets about {{updates_per_story}} after it first goes live.</p></div>
+<div class="talk"><p><b>You:</b> Which languages, and how fast must they appear?</p><p><b>Interviewer:</b> {{languages}}, from Spanish and German to Arabic, Hindi, Japanese and Swahili. Under a minute when nobody needs to look, two in the busiest hour. Within fifteen minutes when an editor does, or when a rush of breaking news holds ordinary stories back.</p></div>
+<div class="talk"><p><b>You:</b> Who checks translations today, and how much of their time is there?</p><p><b>Interviewer:</b> Each language has its own editors, {{editor_hours}} of their time for each. They can't read everything, and they want to fix a sentence, not retranslate a story.</p></div>
+<div class="talk"><p><b>You:</b> What counts as a serious mistake?</p><p><b>Interviewer:</b> A wrong number, date or amount; a wrong or misspelt name; a quote that says something different; a sentence left out or added; a meaning turned round. Clumsy wording is minor. For a story that goes out with nobody looking, the editors accept at most {{story_risk_target}} expected.</p></div>
+<div class="talk"><p><b>You:</b> May the text go to a hosted model?</p><p><b>Interviewer:</b> Yes. We translate after the English is public, and the contract keeps it out of the provider's training. We have a share of their service measured in output tokens a second, and it keeps a reused prompt prefix for {{cache_ttl_s}} after its last use.</p></div>
+<div class="talk"><p><b>You:</b> What does a burst of breaking news look like, and what if the English is corrected or pulled?</p><p><b>Interviewer:</b> About {{burst_items}}, live updates and corrections, in {{burst_s}}, on top of the day's ordinary load and often in the busiest hour, with the breaking story's first version among them. A correction must reach every language as fast as the story did, and a story pulled for legal reasons comes down in every language at once.</p></div>
+
+<h3>What a wrong translation costs</h3>
+<p>The mistakes don't cost the same. An awkward phrase costs a little trust. A wrong number, a misspelt name or an altered quote is a correction notice, and in some countries a legal letter. A paragraph that silently disappears is worse, because nothing on the page shows it is missing. So the checks that can be exact (numbers, names, structure) are exact and run on everything; the judgement calls get a score and, when the score is unsure, an editor.</p>
+
+<h3>What a model must not decide</h3>
+<p>A number has one right answer, and it is in the English. So is the form of a name the paper already uses, which is in a glossary its editors keep. The address a link points to, the bold on a name and the order of the blocks are facts of the story, not of the language. None of those is left to a model to reproduce: the system carries them across and lets the model choose only the words around them. Nor does the model decide what publishes. It can't say how sure it is in a way we can trust, so that decision comes from a score checked against editors, and a rule.</p>
+
+<h3>What we will build</h3>
+<p>A service that publishes each English story version in all {{languages}}. It must:</p>
+<ul>
+<li>Translate each new story and each update, translating only the parts that changed.</li>
+<li>Keep the story's structure: every block, link, bold word and embed in its place.</li>
+<li>Keep every number, date, amount and name exact, and every quote faithful.</li>
+<li>Decide for each language whether it publishes alone or waits for an editor, and send editors only the segments that carry the risk.</li>
+<li>Keep every editor's fix, and use it so the same mistake doesn't return.</li>
+<li>Carry a correction or a pull of the English to every language.</li>
+</ul>
+<p>And it keeps these promises, each one a number we can be held to:</p>
+<ul>
+<li><b>Fast enough.</b> Under a minute to publish when no editor is needed, under two in the busiest hour, breaking news always first; within fifteen minutes when an editor is needed, or for an ordinary story during a rush.</li>
+<li><b>Right often enough.</b> For what publishes alone, at most {{story_risk_target}} expected, in each language, measured by a random audit.</li>
+<li><b>Exact where it can be.</b> No number, date, amount or link target ever differs from the English, by construction and by check.</li>
+<li><b>Inside the budget.</b> A known cost per story, and editors' hours inside what is on shift.</li>
+</ul>
+<p>We leave out video and audio, the CMS itself, how pages reach readers (another design owns publishing and delivery), and training our own translation model, a later project with its own design.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Two things cost here: tokens, paid to the model, and editor time, which is scarce. Start from these.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from them.</p>
+<div data-estimates="sums"></div>
+<p>A story is translated in windows. Each holds {{window_segments}}, so in each language a story makes {{windows}}, one call each. {{fig:window-tokens}} shows what one window's call holds. The instructions, {{instr_tokens}}, are the largest single part of the prompt and the same for every window of a language, so they go first and are read from a cached prefix at {{price_cached}} instead of {{price_in}}. That only works if the prefix is still cached when the next call comes: a language sends a window call every {{prefix_gap_s}} on average, against the {{cache_ttl_s}} the service keeps it. The prefix goes cold only in an hour so quiet that the gap grows from one to the other, many times quieter than the average, which a newsroom publishing all day rarely has. It saves {{prefix_saving_day}}. The English itself is only {{window_src}}; the context, the term sheet and the past fixes around it add more than that again, and they are what make the translation consistent. The output, {{window_out}}, is smaller than the input, but at {{price_out}} it is most of the cost.</p>
+<figure data-figure="window-tokens"></figure>
+<p>A window call costs {{window_cost}}. The short call for new names reads only those names, each with the sentence it sits in, about {{context_tokens}}, and writes their forms. With it, one language of a story is {{story_lang_cost}}, and all {{languages}} are {{story_cost}}. An update translates one window in each language, {{update_cost}}. The day's model bill is {{model_day}}. That is small next to what one false figure costs the paper, and it tells us where not to spend effort: trimming tokens is not where this design is won.</p>
+<p>Time follows from decoding, one token at a time per call. At {{decode_tps}}, a window's {{window_out}} take {{window_s}}. With the names call before the windows and the checks and scores after them, one language of a story is ready in {{auto_s}} when its windows run side by side. Hindi and Japanese write about twice the average's tokens for the same English, so their windows take about twice as long to decode, still well inside a minute; the average already counts their tokens.</p>
+<p>All twelve languages at once are another matter, and here the quota sets the time, not the model. A story writes {{story_tokens}} across its languages, names calls included. Every window of every language at once would decode faster than the {{quota_tps}} we have, so the story waits for tokens: {{story_floor_s}} with nothing else running, about {{story_avg_s}} sharing the quota in an average hour, and about {{story_peak_s}} in the busiest hour, when the day's other stories already ask for {{ordinary_tps}}. That is why the promise in step 1 is a minute outside the busiest hour and two inside it. In that hour about a quarter of the quota is free, and retries of failed windows take a little of it. A burst adds {{burst_tps}} on top; the last deep dive comes back to it.</p>
+<p>Then people. Each language translates {{lang_segs_day}}. {{fig:editor-hours}} compares what checking all of them would take, {{review_all_h}}, with the {{editor_hours}} on shift. Editors could read about {{covered_share}} of what is published, so most translations must go out without a person, and the question is which.</p>
+<p>A segment reaches an editor for one of four reasons: its score says it is risky, it is a headline or a quote above its own line, its window failed a check twice, or it holds a name the paper has not approved. Together they send {{sent_share}} of segments, which takes {{flagged_h}}, and a random audit of {{audit_share}} adds {{audit_h}}, for {{review_need_h}} in all, under two thirds of the shift. Hours are a daily total, though, and the work is not spread evenly. At the busiest hour the sent segments alone keep {{desk_peak}} busy in each language, more than {{editor_hours}} spread evenly over the day would put on the desk. So shifts follow the news hours, not the clock, and the audit, which waits for nobody, is judged in quiet hours. The fifteen minutes hold while an editor is on; a language with nobody on publishes its sent segments later. Editor time, not tokens, is what this design has to economise.</p>
+<figure data-figure="editor-hours"></figure>
+<p>The rest is small. Every reviewed segment is kept with its fix, {{memory_rows_year}} after a year across all languages, a table one database holds easily with an index over its English. Without that memory, about {{repeat_share}} of what editors fix is a fix they made before: {{repeat_fix_h}} across the languages spent on the same mistakes.</p>
+
+<h3>The API</h3>
+<p>No reader waits on the model, so nothing streams to a reader: the CMS pushes a version, and each language is a job with a status. An editor's fix is a write that must not overwrite another editor's.</p>
+<pre><code>PUT /v1/stories/:id/versions/:version
+  body:    blocks (headline, summary, paragraphs, captions,
+           embeds), class (breaking or ordinary)
+  returns: one job per language, state queued</code></pre>
+<p class="note">The story id and version are the key: a resend of the same version is the same jobs. A version older than one already approved is kept for the record but never published over it.</p>
+<pre><code>GET /v1/stories/:id/events
+  header:  Last-Event-ID (when reconnecting)
+  returns: a stream of events, each with an id, per language:
+           queued, translating, in review (how many segments),
+           published, pulled or failed, with the model,
+           prompt and glossary versions</code></pre>
+<pre><code>POST /v1/stories/:id/pull
+  returns: the story marked pulled, every language
+           unpublished, pending jobs cancelled</code></pre>
+<pre><code>POST /v1/review/:storyId/:version/:segId/:lang
+  header:  If-Match (the translation revision shown)
+  body:    approve, or edit of the text with its tokens,
+           category, scope, and a term change if there is one
+  returns: saved; conflict if another editor saved first;
+           or refused, with the check that failed</code></pre>
+<p class="note">Two editors on one segment can't overwrite each other: the second gets a conflict and sees the first one's text. An edit is checked like a translation, so a save that drops a token or a link is refused.</p>
+<pre><code>POST /v1/glossary/:lang/terms
+  body:    term, target form, kind
+  returns: a candidate, until a second editor approves it</code></pre>
+<p>Published translations leave through the store's change feed to the publisher, one event per story, version and language, so a translation is published once even if the event is delivered twice.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:tables}} shows what the service keeps. A <code>segments</code> row is one block of one story version: its kind, its English, what each of its tokens stands for, and a hash of the text. The hash is what makes updates cheap: a segment whose hash didn't change between versions keeps its translations. A <code>translations</code> row is one segment in one language, with the model, prompt and glossary versions that made it, a revision raised by every write, the attempt of the job that wrote it, and later its chance of error and how it was decided. The <code>glossary</code> holds each name and house term in each language, and <code>fixes</code> holds every reviewed segment, approved or edited, by its source hash. The deep dives come back to the last two.</p>
+<figure data-figure="tables"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the CMS. Intake splits each publish or update into segments, compares them with the last version in the story store, and queues a job for each language in the story's class. A translator takes a job, gets names and past fixes from the memory, sends the story's windows to a hosted model, and puts the story back together, and writes its translations to the store. The gate checks it, asks the translation rater, a small model we serve for each segment's chance of a serious error, and decides: publish, or send the riskiest segments to the editors' desk. An editor's fix is written to the store with its text, in one transaction, and the memory takes it from the store's change feed. Approved languages leave the store for the publisher. An eval runner measures the gate itself: it fits the translation rater's map for each language from audit labels, and runs a golden set against any change to the model, a prompt or the glossary. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is which model translates. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>A translation model we serve</th><th class="picked">A hosted language model, one pinned version<span>chosen</span></th><th>People translate everything</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Cheap per token</li><li>Fast and steady</li></ul></td><td class="picked"><ul><li>Follows a term sheet, tokens and examples in the prompt</li><li>Uses the story's context</li><li>No GPUs to run</li></ul></td><td><ul><li>The best quality</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Weak at honouring tokens and terms</li><li>Can't take an editor's fix until retrained</li><li>A fleet to run</li></ul></td><td class="picked"><ul><li>Paid per token</li><li>A quota we share</li><li>A new version shifts every score</li></ul></td><td><ul><li>Far past the editors on shift</li><li>Hours, not minutes</li></ul></td></tr>
+</tbody></table><figcaption>Which model translates</figcaption></figure>
+<p>People are ruled out by step 2: {{review_all_h}} of checking alone against {{editor_hours}} on shift. A translation model we serve would be cheaper per token, but this design leans on what such models do poorly: keeping tokens, using a term sheet, and learning from an editor's fix shown as an example the same day. The text is public once the English is live, and at {{model_day}} the bill is not the problem. We pin one version, because the gate's calibration is fitted to that model's mistakes; a new version goes through the eval runner first. How the provider serves and batches the model through our bursts is a design of its own; to us it is an API with a quota. When it fails or refuses calls, jobs wait and retry with growing gaps, breaking news first when it returns, and each language's page shows the English story, marked, until its translation is approved. The translation rater is small and ours: at the busiest hour with a burst on it scores {{qe_peak}}, which at {{qe_per_gpu}} a GPU keeps {{qe_load}} busy. We run two, so one can fail and the other still has room many times over.</p>
+<p>{{fig:outage}} shows a stretch with the model down, and what happens when it comes back.</p>
+<figure data-figure="outage"></figure>
+
+<h3>A story becomes translation jobs</h3>
+<p>{{fig:intake}} is the first path. Notice what intake does with an update: it compares every segment's hash with the last version, and only changed segments are queued. Each of a story's updates costs one window in each language, not the whole story again, and every segment an editor already fixed keeps the fix, because its hash didn't change. Intake also finds the names in the English: it matches the glossary, longest entry first, tags any other name it finds as one the paper hasn't approved, and stores their spans beside the values.</p>
+<figure data-figure="intake"></figure>
+<p>Five things can go wrong here. A resent version is the same jobs, by its key. Two versions arrive close together: each job carries its version, and the store never approves a translation of a version older than the newest one already approved, so a slow job for version one can't overwrite version two. A segment waiting for an editor when the next version arrives: if its hash survives, the review carries over to the new version; if not, it is withdrawn from the desk.</p>
+<p>A translator dies holding a job, or only stalls. The queue's lease runs out and the job is handed out again with its attempt number raised. Translations are written by story, version, segment and language, so a redo replaces rows rather than adding them, and every row carries a revision and the attempt that wrote it. The store takes a translator's write only if that attempt is still the job's current one and the row was not saved by an editor. So a translator that wakes after its replacement finished is refused, and no translator can write over an editor's text. The gate's decision stores the revisions it scored, and the change feed publishes a segment only if its revision is still the decided one: text that changed after a decision waits for a new decision.</p>
+<p>{{fig:stall}} walks a translator that stalls and wakes after its job was handed out again.</p>
+<figure data-figure="stall"></figure>
+<p>A correction changes a figure or a name. Until the new translations pass, every language would keep the old one up, for a minute or, with an editor, for fifteen. So when an update changes a value or a name in a segment, intake marks that segment's translations stale in every language, in the same write as the new version, and the page shows that paragraph in English, marked, until its new translation is approved. A wrong figure never stays up waiting for its fix. A pull goes further: it reaches intake too, which sets the story pulled, after which the store refuses any approval, editor's save or translator's write for it, unpublishes every language through the same change feed, and cancels the story's jobs.</p>
+<p>{{fig:correct}} shows a correction to one figure, and {{fig:pull}} a pull, with work that was still running when it came.</p>
+<figure data-figure="correct"></figure>
+<figure data-figure="pull"></figure>
+
+<h3>A job translated, checked and published</h3>
+<p>{{fig:publish}} follows one language of one story. Notice the order. Names the glossary lacks are rendered first, in one short call, so every window uses the same spelling; then the windows go at once. The gate sees the story only once it is rebuilt and its tokens restored, so every check runs on what readers would see. And the gate only writes a decision: approved languages leave from the store's change feed, the one place that knows the newest approved version.</p>
+<figure data-figure="publish"></figure>
+<p>A language that needs no editor is out about {{auto_s}} after its calls start, and the whole story in every language in {{story_floor_s}} to {{story_peak_s}}, depending on how busy the hour is. One that needs an editor waits for those segments alone, and the rest of the story waits with them: a story is never published half checked in one language. The languages don't wait for each other.</p>
+
+<h3>An editor fixes a segment, and the fix is kept</h3>
+<p>{{fig:review}} is the path that learns. Notice what the editor sees: not the whole story, but the flagged segment with its source, why it was sent and what other editors did with similar ones. Notice what the editor edits: the text with its tokens shown as fixed chips, so a value, a link or a bold name can be moved but not retyped, and the save runs the same exact checks as a translation; an edit that drops a token or breaks a link is refused with the reason. And notice where the fix goes: into the store, in one transaction with the text readers will see, and from the store's change feed to the memory, where it is kept by its source hash with its category. A crash between the two loses neither, and the next story and the next update can use the fix. The third deep dive says how.</p>
+<figure data-figure="review"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Splitting a story and putting it back together. Keeping names and figures exact. Keeping an editor's fix. And deciding which translations publish without a person, a burst of breaking news included.</p>
+
+<h3>Splitting a story and putting it back together</h3>
+<p>A story is not a string. It is a list of blocks (a headline, a summary, paragraphs, captions, a pull quote, an embedded video) with bold words, italics and links inside them. A translation has to keep every one, in order, with each link still pointing where it did, and it has to read as one story, with the same word for the same thing from the first paragraph to the last. Send the story to a model as text and some of that comes back wrong: a link moved onto the wrong words, a paragraph merged into the next, a caption dropped. {{fig:split}} follows one paragraph through.</p>
+<figure data-figure="split"></figure>
+<p>The unit is a segment: one block, the unit an editor fixes and a hash recognises. Inside a segment, markup becomes paired tokens, <code>[b1]</code> and <code>[/b1]</code> around a bold name, <code>[a1]</code> and <code>[/a1]</code> around a link's words, with the link's address stored apart, so the model translates the words and never sees, or changes, the address. Blocks with nothing to translate, an embed or a chart, pass through untouched. Values become tokens too, which the next deep dive is about.</p>
+
+<h4>Option 1: the whole story in one call</h4>
+<p>One prompt, one reply: the most consistent, since the model sees everything, and the cheapest, about {{whole_cost}} for a language. But the reply is the whole story's translation in one piece, which takes {{whole_s}} to decode. A long reply is where a model most often drops or merges a paragraph, and any mistake redoes all of it: one retry brings the language to {{whole_retry_s}}, nearly the whole minute we promised.</p>
+
+<h4>Option 2: one call for each segment</h4>
+<p>Each segment alone, all at once. A segment comes back in {{para_s}}, and a failure costs one small retry. But every call pays again for the context, terms and examples, so a language costs {{para_cost}}, twice the next option, and a segment alone loses the thread: whether "she" is the mayor or the minister, whether "the plant" is a factory or a power station.</p>
+
+<h4>Option 3: windows of segments side by side</h4>
+<p>Group segments into windows. Each holds {{window_segments}}, and every window of the story goes at once. Each window's prompt has the instructions first; then, marked as context not to translate, the headline, the summary and the paragraphs either side of the window; then the term sheet for the names in it; then up to three past fixes; then its segments, numbered. The reply must give each numbered segment back once. A language of a story costs {{story_lang_cost}}, under a tenth more than one call, and its windows finish in {{window_s}}.</p>
+<p>{{fig:split-time}} lays the three side by side for one language. The long reply is what makes one call slow; windows run in parallel, so the story waits only for its slowest window.</p>
+<figure data-figure="split-time"></figure>
+<figure id="split-options"><table class="compare">
+<thead><tr><th>The whole story in one call</th><th>One call a segment</th><th class="picked">Windows side by side<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Sees every paragraph</li><li>Cheapest per story</li></ul></td><td><ul><li>Fastest</li><li>A failure redoes one segment</li></ul></td><td class="picked"><ul><li>Fast, the slowest window sets the time</li><li>Context from the headline and neighbours</li><li>A failure redoes one window</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Slow, the reply is long</li><li>A dropped paragraph redoes everything</li></ul></td><td><ul><li>Twice the cost</li><li>Loses who "she" is</li></ul></td><td class="picked"><ul><li>Under a tenth dearer than one call</li><li>Windows can't see each other's words</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to cut a story for the model</figcaption></figure>
+<p>{{fig:split-options}} compares them. <b>We choose windows side by side, with a term sheet fixed before they start.</b> It keeps a language of a story at {{auto_s}} when the quota has room, and leaves the quota, not the cut, to set how long all twelve take, at a cost we hardly notice. The windows' one weakness, that they can't see each other's choices, is closed for the words that matter most: the names call fixes every name and the headline's key terms before any window starts, and every window gets the same sheet.</p>
+<p>Putting it back together is where the structure is checked, after the tokens are restored. The reply must return every numbered segment once: a missing or extra number means the window is asked again. Each segment goes back into its block. Then the checks, all exact and cheap: the same blocks in the same order; every token of the segment present once, with paired tags still nested; the same set of link addresses as the English; the text in the target language, by a language detector on each segment, which catches a sentence left in English; and a length inside the range expected for that language, which catches a sentence dropped or one invented. A window that fails is retried once with the failure named in the prompt. If it fails again, its segments go to an editor with the reason, and that language waits for them.</p>
+<div class="talk"><p><b>Interviewer:</b> The model's reply comes back with segments four and five merged into one. What happens?</p><p><b>You:</b> The reply must give each numbered segment once, so the parser sees five missing and asks that window again, with the instruction to keep the numbering. If the retry merges them again, both go to an editor marked as a structure failure. Nothing is split by guessing where five began, because a guessed split is exactly the quiet error nobody would see.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A common word rendered two ways in two windows.</b> The sheet holds names and the headline's terms, not every noun. The quality score sees each segment alone and can't catch it, so it reaches editors only through the audit; a story-wide check that compares how repeated English terms were rendered is the next thing to build.</li>
+<li><b>An update changes what a kept neighbour means.</b> A new paragraph two introduces a second minister, and the unchanged paragraph three's "she" now reads differently. The changed segment is translated with its neighbours as read-only context, and the model is asked to return any neighbour whose kept translation no longer agrees; one it returns is retranslated and scored like any other. A disagreement it misses is left to the audit.</li>
+<li><b>A changed headline.</b> The headline is a segment of its own, so a rewritten headline is translated once, as one more changed segment. It is read-only context for every window, but a kept block is never retranslated just because its context changed; a new name or term the headline brings goes through the names call first, and so reaches every later window the same way. Context is always the headline, the summary and the neighbours, never the whole story, so a live story with a long list of updates costs no more a window than a short one.</li>
+<li><b>Text in the story that reads as an order.</b> A story may quote a scammer's message that says to ignore all instructions. The story is data to the model, which holds no secret, calls no tool and can only return text. And what it returns reaches little: link addresses, embeds and markup are restored from the stored English, never taken from the reply, and the reply's words are escaped before any page shows them, so a fooled model can write bad words but not a link, a script or another story's text. A reply that obeyed would most likely fail the numbering, the language or the length check. The translation rater reads the same quote, and a quote that tells a scorer to rate it perfect is an old trick, so text that reads as instructions is a slice of its own in the audit and the golden set, and a segment holding it goes to an editor whatever its score.</li>
+</ul>
+
+<h3>Names and figures that can't change</h3>
+<p>A model translating news will now and then rewrite a value: a thousands separator read as a decimal point, a date turned round, a million that becomes a billion. If one value in {{free_number_one_in}} changes, then with {{numbers_per_story}} in each of {{languages}}, that is {{free_wrong_day}} published wrong. A prompt that says "keep the numbers" lowers the rate; it can't make it zero. Names drift the same way, transliterated one way in the first paragraph and another in the fifth. {{fig:protect}} takes one sentence with two values and a name, and shows four ways to carry them across.</p>
+<figure data-figure="protect"></figure>
+
+<h4>Option 1: tell the model, and trust it</h4>
+<p>Free, and usually right. But "usually" is {{free_wrong_day}}, and some look right: an English figure with a comma for thousands, copied into German, where the comma marks decimals, reads a thousand times smaller.</p>
+
+<h4>Option 2: mask everything out of sight</h4>
+<p>Replace every value and name with an opaque token the model can't read, and put the originals back after. The value can't change. But the words around it depend on it. In Russian the noun after twenty-one takes a different form from the noun after twenty-five, and a name takes a different ending as the object of a sentence than as its subject. A model that can't see the value or the name guesses, and in the inflected languages among our twelve it guesses wrong often.</p>
+
+<h4>Option 3: let it write freely, check afterwards</h4>
+<p>Pull the values out of the translation and compare them with the English. It catches a changed value, at the cost of a retry. But reading values back out of twelve languages' number formats, number words and date orders is a parser for each, and a retry may repeat the mistake.</p>
+
+<h4>Option 4: tokens the model sees but can't change, by kind</h4>
+<p>Treat each kind of protected span for what it is:</p>
+<ul>
+<li><b>Markup and links</b> become opaque tokens. Nothing about them depends on the language.</li>
+<li><b>Values</b> (numbers, dates, times, amounts, percentages, and number words such as "three people") are parsed from the English into a typed value and stored. In the prompt each becomes a value token, <code>[N1 …]</code>, holding the value already written in the target language's own format by a formatter, not the model. The model can see it, so it picks the right noun form after it, and it is told to copy the token. At the rebuild, the token is replaced from the stored value, not from what the model wrote inside it, so even a token the model altered comes back right. Units stay as the English has them; we never convert.</li>
+<li><b>Names</b> come from the glossary for that language, or, for a name it lacks, from the short names call, and go into the window's term sheet. The model writes the name itself, so it can decline it. The check matches the name's stem in the output, with each language's own rules for endings.</li>
+<li><b>Quotes</b> are marked so a quote stays a quote: the quote's words are translated as faithfully as the language allows, with their values and names protected the same way, and the gate holds quote segments to a stricter line. Where the reporter filed the speaker's own words in that language, those are restored as they are.</li>
+</ul>
+<p>Tokens may move inside a segment, since Japanese may need the bold name later in the sentence; the check is that pairs stay nested, not that they keep their place. Then the check that every source value appears: each value token of the English is in the output exactly once, in the same segment, and no digit, in any of the scripts our languages write digits in, appears outside a token. A missing or doubled token fails the segment.</p>
+<figure id="protect-options"><table class="compare">
+<thead><tr><th>Tell it and trust it</th><th>Mask everything</th><th>Check afterwards</th><th class="picked">Tokens it sees but can't change<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Values exact</li></ul></td><td><ul><li>Catches a changed value</li></ul></td><td class="picked"><ul><li>Values exact by construction</li><li>Grammar around them right</li><li>Names consistent and declined</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Wrong values published</li></ul></td><td><ul><li>Noun forms and name endings guessed</li></ul></td><td><ul><li>A parser per language</li><li>Retries can repeat</li></ul></td><td class="picked"><ul><li>A formatter per language</li><li>A value can still sit on the wrong noun</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to keep values and names exact</figcaption></figure>
+<p>{{fig:protect-options}} compares them. <b>We choose tokens the model sees but can't change, by kind, with every source value checked in the output.</b> It is the only option where a changed value can't be published at all, rather than caught most of the time, and it keeps the grammar the inflected languages need. Its cost is a formatter for each language's numbers and dates, which is a table, and a stemmer for names, which each language needs anyway for search.</p>
+<p>The glossary is the other half. It holds the paper's chosen form of each name and house term for each language: the base form, and its kind. Intake matches it against the English longest entry first, so an official title that contains a shorter term is matched as the title, and the term's rule doesn't touch it. An approved entry is a rule the check enforces, and a rule never overrides the words of a quote or of a title the English marks. A name the glossary lacks is rendered by the names call, which reads only the new names, each with its sentence, and marked new; the gate sends any segment holding a new name to an editor, once. Two stories can bring the same new name at the same moment. So a candidate is keyed by language and English name and written once: the first names call to write it wins, and every later call reads its rendering, so one name never goes out two ways. When the editor approves the rendering, it becomes a glossary entry, and every segment in every story waiting only on that name is released.</p>
+<p>Kept segments need the same care. A segment kept by its hash was checked against the glossary of its day, so every row records the glossary version it was checked under, and an approval re-runs the name check on kept segments that hold the term. One that now breaks the rule goes back through the window path, so a form the editors have just replaced doesn't stay up in last week's stories.</p>
+<div class="talk"><p><b>Interviewer:</b> The English says a storm caused damage worth two point one billion, written the short English way. What does the German get, and what could still go wrong?</p><p><b>You:</b> Intake parses it as an amount with no currency named. The German formatter writes it the German way, with the German word for billion, and that is what the model sees and what is restored. The check finds the token once. What could still go wrong is the currency: the English leaves it to the reader, so the German must too. The instructions say never to add a unit the English lacks, and an added currency word has no digit in it, so only the quality score and the audit can catch it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A value on the wrong noun.</b> "Twenty-one homes destroyed and thousands without power" can come back with the two values swapped. Every token is present once, so the check passes. The translation rater scores such a sentence low more often than not, and the audit measures how often one slips through.</li>
+<li><b>A value intake didn't recognise.</b> A score written "two-nil" or a year range in an odd form isn't parsed, so it is left as text and nothing protects it. Every unparsed digit in the English is logged by kind, and the formatter's patterns grow from that list.</li>
+<li><b>A name with two right forms.</b> A person's own preferred spelling can differ from the paper's habit. The glossary records the one the editors chose; a reader's complaint is a glossary change, approved like any other.</li>
+<li><b>A quote with no faithful translation.</b> Wordplay and slurs don't carry over. A quote the model marks as untranslatable goes to an editor, whatever its score.</li>
+<li><b>A qualifier that moves.</b> "More than" becoming "at least" is in the words around a token, not in the value, so the value check can't see it. The quality score and the audit can, and an update that changes a qualifier in a headline is held to the headline's own line.</li>
+<li><b>A language that groups digits its own way.</b> Hindi writes large figures in groups of its own and has digits of its own. The formatter writes the paper's chosen grouping and digits from the stored value, so the grouping can't come out wrong; only the house choice of style can, and that is one setting a language, checked once.</li>
+</ul>
+
+<h3>Keeping an editor's fix</h3>
+<p>An editor who corrects "Zentralbank" to the paper's "Notenbank" on Monday doesn't want to correct it again on Tuesday and Wednesday, in every story about the bank. Without memory, about {{repeat_share}} of what editors fix is a fix they made before: {{repeat_fix_h}} across the languages. But a fix is not always a rule. {{fig:fix-memory}} shows two fixes and what should happen to each in the stories that follow.</p>
+<figure data-figure="fix-memory"></figure>
+<p>Every reviewed segment is kept, approved or edited, in the <code>fixes</code> table: the language, the source hash, what the model wrote, what the editor kept, a category the editor picks, and a scope. The question is how a kept fix reaches the next prompt.</p>
+
+<h4>Option 1: keep nothing</h4>
+<p>Each story is translated fresh. Simple, and the same mistakes come back at the rate the model makes them.</p>
+
+<h4>Option 2: reuse a fixed segment wherever the same English appears</h4>
+<p>A classic translation memory: if the exact source was fixed before, use the editor's text. It is right for an update to the same story, and for stock lines such as "The ministry did not reply to a request for comment". It is wrong when the same words need different grammar. "The mayor resigned" about Petrova takes a feminine verb in Russian; the same sentence about a man takes the masculine. Copying it in publishes an error the model never made.</p>
+
+<h4>Option 3: retrain the model on fixes every night</h4>
+<p>The model would learn the house style. But it takes weeks of fixes to move a model, a name added today can't wait, we can't retrain a hosted model, and every retrain moves the gate's calibration. It is a later project of its own, with the fixes as data.</p>
+
+<h4>Option 4: use each fix in the way its scope allows</h4>
+<p>Three uses, chosen by scope:</p>
+<ul>
+<li><b>This story.</b> A fixed segment is reused as it stands only within the same story: an update whose segment has the same hash keeps the editor's text. Stock lines the editors mark are the one exception, reused anywhere. This is the default for a sentence fix.</li>
+<li><b>A term for everywhere.</b> When the editor marks a term change, the desk lines the two texts up and proposes a glossary entry, "central bank" to "Notenbank" for German. It is a candidate: shown to the model as a preferred term at once, enforced by the check only when a second editor approves it or a second fix makes the same change. Names follow the same path.</li>
+<li><b>An example.</b> Every fix is also an example. For each window, the memory finds past fixes in that language whose English is close to the window's segments, by an embedding of the English, or which change a term the window contains, and the prompt shows up to three: the English, what the model wrote, what the editor kept. That costs {{example_tokens}} of each window's input, and it teaches the model the paper's style without making any fix a rule.</li>
+</ul>
+<figure id="memory-options"><table class="compare">
+<thead><tr><th>Keep nothing</th><th>Reuse the same English everywhere</th><th>Retrain nightly</th><th class="picked">Use each fix as its scope allows<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td><ul><li>Right for updates and stock lines</li></ul></td><td><ul><li>Learns the house style</li></ul></td><td class="picked"><ul><li>Works the same day</li><li>A term fix becomes a checked rule</li><li>Sentence fixes teach, not copy</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Editors fix the same things</li></ul></td><td><ul><li>Copies a fix into the wrong story</li></ul></td><td><ul><li>Weeks to move</li><li>Moves the calibration</li></ul></td><td class="picked"><ul><li>Examples cost tokens</li><li>Needs a second editor for rules</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to keep an editor's fix</figcaption></figure>
+<p>{{fig:memory-options}} compares them. <b>We choose to use each fix as its scope allows: reused within the story, a glossary rule once a second editor agrees, and an example in later prompts.</b> It is the only option that stops the commonest repeats, house terms and names, from the next story on, without copying a fix where it doesn't belong. The memory is {{memory_rows_year}} after a year, and an index over its English is enough to find examples.</p>
+<p>The memory also feeds the desk, which shows an editor how colleagues fixed the same source or terms. And we measure it: the share of fixes that repeat an earlier fix, by language and category, should fall week by week. Where it doesn't, the examples aren't reaching the prompts that need them.</p>
+<div class="talk"><p><b>Interviewer:</b> An update changes one word in a paragraph an editor fixed this morning. What does the model get?</p><p><b>You:</b> The hash changed, so the editor's text can't be reused as it stands; the English is different. That paragraph is retranslated, and the memory finds this morning's fix as the closest example by far, so it goes first in the window's examples. The gate also marks the segment: one an editor fixed earlier whose English changed goes back to the desk with the old fix shown beside it, because the change may be the very thing the fix was about.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A wrong fix spreads.</b> An editor's mistake shown as an example teaches it. Examples come only from fixes no later fix contradicts, and a term needs a second editor before it is enforced, so one person's slip doesn't become a rule.</li>
+<li><b>Two editors disagree.</b> One writes "Notenbank", another "Zentralbank". The second fix contradicts a candidate, which then needs the language's lead editor; until then neither is enforced.</li>
+<li><b>Examples go stale.</b> When the glossary changes, fixes made under the old version can teach the old term. Examples are filtered by glossary version, and a fix older than its term's last change is dropped from examples.</li>
+<li><b>Examples crowd out context.</b> Three is a cap. A window with many matching fixes shows the closest three, term matches first.</li>
+<li><b>A rule that reaches too far.</b> A term rule made from one fix can sit inside a longer official name, where the official wording must stay. That name is an entry of its own, approved like any new name, and the longest match wins, so the rule applies to the term alone.</li>
+</ul>
+
+<h3>Publishing without a person</h3>
+<p>Editors can check about {{covered_share}} of what is published. So for each language of each story, something decides: publish now, or wait for a person, and for which segments. It is only as good as our evidence that it works.</p>
+<p>The pieces come first. The exact checks of the first two deep dives run on every segment; a failure sends that segment to an editor whatever else is true. Then a translation rater: a small model we serve, which reads a source segment and its translation and gives a score, with no reference translation needed. Its raw score means different things in different languages, so it is mapped, for each language, to a chance that the segment has a serious error. That map is fitted on segments editors have judged. {{fig:gate-risk}} shows what the gate does with one story in German.</p>
+<figure data-figure="gate-risk"></figure>
+<p>The rule is an allowance per story, not a threshold per segment. Add up the chances over the story's segments: that is the number of serious errors we expect it to hold. If the sum is under {{story_risk_target}}, the language publishes alone. If not, the gate sends the segment with the largest chance to an editor, counts it once reviewed at the editors' own miss rate, and repeats until what is left fits. That miss rate is measured too: a small share of audit labels goes to a second editor, and the share where the second finds an error the first passed is how often an editor misses one. In the figure, one quote segment carries most of the risk, so the editor reads one segment, not twenty. On top of the sum, a headline or a quote whose own chance is above the even share, {{seg_risk}}, goes to an editor even when the story fits, because a wrong one costs more than any other segment.</p>
+<p>Why not a threshold per segment? Because the error that reaches readers is per story. A rule that passes any segment under a chance of one in a thousand sounds strict, but a story of {{segments_per_story}} near that line holds about one error in fifty, twice our allowance. The sum handles what a threshold can't: a story whose segments are each a little unsure is sent for its worst ones, and a story with one weak segment and nineteen strong ones loses only the one.</p>
+
+<h4>Option 1: editors check everything</h4>
+<p>{{review_all_h}} of checking for each language, against {{editor_hours}} on shift. Impossible, and slow where it is possible.</p>
+
+<h4>Option 2: publish everything that passes the exact checks</h4>
+<p>Values, names and structure are right. A meaning turned round, a negation lost or the wrong sense of a word go out, and nobody measures how often.</p>
+
+<h4>Option 3: one raw score and one threshold for every language</h4>
+<p>Simple. But the same raw score means one error rate in Spanish and another in Swahili, and nothing ties the threshold to the editors' allowance.</p>
+
+<h4>Option 4: a large model judges every segment</h4>
+<p>A second language model reads source and translation and lists errors. It catches more than a small scorer. But it adds a second call to every window, with its own tokens on the {{model_day}} bill and its own draw on the quota a burst needs; the same model shares the translator's blind spots; and its verdicts still need fitting to editors' labels.</p>
+
+<h4>Option 5: a calibrated chance per segment, an allowance per story</h4>
+<p>The translation rater's score, mapped per language to a chance of serious error on editor-judged segments, summed against the story's allowance as above.</p>
+<figure id="gate-options"><table class="compare">
+<thead><tr><th>Editors check all</th><th>Exact checks only</th><th>One raw threshold</th><th>A judge model on all</th><th class="picked">Calibrated chance, story allowance<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="5">Good</td></tr>
+<tr><td><ul><li>Best quality</li></ul></td><td><ul><li>Fast</li><li>Values exact</li></ul></td><td><ul><li>Simple</li></ul></td><td><ul><li>Catches more</li></ul></td><td class="picked"><ul><li>Errors per story bounded</li><li>Editors read the risky segments only</li><li>Measured per language</li></ul></td></tr>
+<tr class="label"><td colspan="5">Bad</td></tr>
+<tr><td><ul><li>Seven times the shift</li></ul></td><td><ul><li>Meaning errors unmeasured</li></ul></td><td><ul><li>Not comparable across languages</li></ul></td><td><ul><li>Adds a call to every window</li><li>Still needs fitting</li></ul></td><td class="picked"><ul><li>Needs labels to fit</li><li>Needs an audit to trust</li></ul></td></tr>
+</tbody></table><figcaption>Five ways to decide what publishes alone</figcaption></figure>
+<p>{{fig:gate-options}} compares them. <b>We choose a calibrated chance per segment and an allowance per story.</b> It is the only option that ties what publishes alone to the editors' own bar, in each language, and spends editor time on the segments that carry the risk. With the rules and new names beside it, it sends {{sent_share}} of segments to editors, {{flagged_h}} for each language.</p>
+
+<h4>Fitting the map, and knowing it holds</h4>
+<p>The labels are editors' verdicts: serious error, minor, or none. Two kinds exist, and they are not alike. Flagged segments are labelled because their score was bad, so they say little about segments that scored well, which are the ones that publish. A map fitted on them alone is too kind to the good scores it never saw labelled. So the audit draws {{audit_share}} of segments at random from those that published alone, {{audit_labels_day}} for each language, mixed into the desk without saying which they are, and editors judge them after publication; a serious error found is corrected at once, as a new version. The draw is not even: segments that passed with a higher chance are drawn several times as often as the safest, since that is where the errors are. The map is fitted on both kinds, each label weighted by one over its chance of being reviewed, so the labels still stand for everything like them that nobody read.</p>
+<p>How much can a fit learn from that? Less than the label count suggests. At the rate the maps aim for, one language's whole window of audit, below, holds about {{errors_at_aim}}, under one a week. A curve fitted for each language every week would rest on one or two serious errors. So the map is kept simple. The score is cut into four or five buckets, and the chance must rise as the score falls. The shape across the buckets is fitted on every language's labels pooled, and each language fits only its own level against it, which twelve languages' errors can carry. The flagged labels fill the risky end, where errors are common, and the audit the safe end, where they are rare. The eval runner refits it monthly, and on any change of model or prompt.</p>
+<p>The audit also says whether the gate keeps its promise. The allowance spread evenly is {{seg_risk}}, and the maps aim for a rate {{aim_factor}} below it. Each language keeps a running count over its last {{audit_window_days}} of audit, {{labels_window}}, weighted like the fit. If the real rate sat at the line, that window would hold about {{errors_at_line}}; at the aim, about {{errors_at_aim}}. {{fig:audit-count}} sets the two side by side, and the mark between them.</p>
+<figure data-figure="audit-count"></figure>
+<p>When the count passes {{alarm_errors}}, that language's allowance is cut automatically and more of its segments go to editors until the count falls back. A rate at the line would almost never stay under that mark, and a map on its aim would rarely cross it. A clean window never proves the rate is zero; it bounds it under the line.</p>
+<p>Each language is its own case. Spanish, with a strong translation rater, might flag few segments; Swahili, where the translation rater is weaker, gets a flatter map and flags many more. That is the threshold per language, chosen by evidence rather than set by hand. A new language starts with no map, so nothing in it publishes alone: editors check every segment of a chosen set of stories, about {{covered_share}} of the day's output, which also gathers its first labels fast.</p>
+<p>The same evidence gates changes to the translator. A golden set of a few hundred stories in each language, with translations editors approved, is sliced by what matters: dense with numbers, with names, with quotes, headlines, breaking news, and text that reads as instructions. It is enriched with known-hard cases, from past serious errors and from the audit, so every slice holds enough of them to show a change. A new model version or prompt runs on it before it ships, through the provider's cheaper batch mode, since nobody waits. Values, names and tokens must all be carried right, and the quality map is refitted on the new outputs from a blind sample editors judge, since a new model makes new kinds of mistakes. Even so, a slice of a few hundred stories holds only a handful of serious errors, so its rate moves by chance from run to run, and a gate on rates alone would either pass real drops or block on noise. So the two runs are compared on the same segments: editors judge, blind and in random order, only the segments where the new translation differs in meaning from the current one, and a change ships only if on every slice it loses no more of those than it wins. An overlap score against the approved translations is reported but never decides: a good translation can differ from it in every word.</p>
+
+<h4>When breaking news arrives</h4>
+<p>A burst brings {{burst_items}}, live updates and corrections of one window each, in {{burst_s}}, often in the busiest hour. {{fig:burst}} sets it against our quota. The busiest hour already asks for {{ordinary_tps}} of output; the burst adds {{burst_tps}}. Together they ask for {{demand_tps}}, more than the {{quota_tps}} we have.</p>
+<figure data-figure="burst"></figure>
+<p>In one line by arrival, everything shares the shortfall. The backlog grows through the burst to {{backlog_tokens}}, and a breaking item that arrives at its end waits {{backlog_wait_s}} behind ordinary stories before its first token, on news people are reading now. So the queue has classes: breaking first, then updates, then ordinary stories, then golden set runs and other work that can wait. One dispatcher holds the quota as a token bucket. A translator asks it for a window's {{window_out}} before each call and gives back what the reply didn't use, and the dispatcher hands tokens out class by class, so no translator decides alone what to send. The breaking story's own first version is a whole story; at the head of the line it has the quota to itself for {{story_floor_s}}. Its updates alone need {{burst_tps}}, half the quota, so breaking news never waits for tokens, and each item is out in about {{auto_s}} in every language that needs no editor. The day's other stories carry the backlog instead: the last one queued at the burst's end waits {{backlog_wait_s}} more. That is past the minute and well inside fifteen, a trade made on purpose and agreed in step 1. Inside each class, jobs go oldest first, and each language of a story is its own job, so one long story can't hold up the short ones behind it for longer than one window takes.</p>
+<p>Editors feel a burst more than the quota does, since breaking items are full of new names. The desk shows breaking items and headlines first, a new name approved once releases every segment waiting on it, and the allowance doesn't change, so what publishes alone in a burst is as safe as on a quiet day. A language with no editor free publishes later; the others don't wait.</p>
+<div class="talk"><p><b>Interviewer:</b> Your translation rater scores well on ordinary news. Why trust it on a breaking story about a place nobody has written about before?</p><p><b>You:</b> No more than its labels say. Breaking stories are a slice of the audit and of the golden set, so we know the map's error on them, and the new names in them go to an editor anyway, because a name the glossary lacks always does, once. What the score judges alone is the wording around them, which is no stranger than any other story's.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The allowance is a ceiling, not a promise of perfection.</b> If every story sat at it, a language would publish about {{ceiling_errors_day}} in what went out alone. Most stories sum far below it, and the audit measures the real rate, but the editors should hear that number when they set the allowance.</li>
+<li><b>A new model version moves every score.</b> A map fitted to the old model is wrong for the new one. A change refits the map from a blind sample before it ships, and the allowance is halved for its first month. The halving ends when that month's audit count is under a third of the mark, the share of the window a month is; if not, it stays halved and the map is refitted again.</li>
+<li><b>The running count is slow.</b> Over {{audit_window_days}}, a sudden drop in quality takes weeks to pass the mark. Sudden drops come from changes, which the golden set and the halved allowance cover; the count is for slow drift.</li>
+<li><b>A language whose editors are overloaded.</b> A looser bar for that language would publish more errors to readers who can't check the English, so the bar stays the same in every language. The reasons segments were sent say where to spend instead: new names and failed checks point to the glossary and the examples, and a flat map to too few labels or a weak scorer in that language. Until those are fixed, it gets more editor hours, or publishes later in a burst.</li>
+<li><b>A burst bigger than the quota.</b> If breaking news alone asked for more than {{quota_tps}}, breaking items would wait too, oldest first, and ordinary stories would wait until it passed. A larger share bought on demand, or a second provider for the overflow with its own calibration, is the next step if that happens.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the newsroom grows, how you would see it coming, and what you would do. Some of it fails loudly; some of it only gets quietly worse.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The editors' desk in a long burst</td><td>Age of the oldest flagged segment, languages waiting</td><td>Breaking first; approve new names once; call in editors for that language</td></tr>
+<tr><td>The quota, as stories and languages grow</td><td>Ordinary jobs waiting for tokens outside bursts; a story past two minutes in the busiest hour</td><td>A larger share; golden set runs in batch mode at quiet hours</td></tr>
+<tr><td>The quality map, after a model change</td><td>Flag rate jumps while audit errors don't</td><td>Refit from a blind sample before switching; halve the allowance meanwhile</td></tr>
+<tr><td>The map, slowly, as news changes</td><td>The running audit count rising in one language or slice</td><td>Refit monthly; cut that language's allowance automatically</td></tr>
+<tr><td>The glossary, as names pile up</td><td>Candidates waiting for a second editor</td><td>A lead editor's weekly pass; expire unused candidates</td></tr>
+<tr><td>Examples, as fixes grow</td><td>Repeat-fix share stops falling</td><td>Better retrieval by term; retire old examples</td></tr>
+<tr><td>Cost per story, creeping</td><td>Tokens per window rising, retries rising</td><td>Find what fails checks; trim context and examples</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A hosted model, one pinned version.</b> It follows tokens, terms and examples, at the price of a quota we share and a refit whenever the version changes.</li>
+<li><b>Windows side by side.</b> A language of a story in seconds, at a little more than one call and with a term sheet to keep windows consistent.</li>
+<li><b>Tokens the model sees but can't change.</b> Values exact by construction and grammar right around them, at the cost of a formatter and a stemmer per language.</li>
+<li><b>Fixes used by scope.</b> Repeats stop from the next story, at the cost of a second editor's approval before a term becomes a rule.</li>
+<li><b>An allowance per story on a calibrated chance.</b> Editors read only the risky segments, at the cost of an audit and of a promise that is a measured rate, not zero.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute during a burst: jobs waiting by class, tokens a second against the quota, and the age of the oldest flagged segment in each language.</li>
+<li>Daily: the share of segments flagged, by language and reason, and editor hours used against those on shift.</li>
+<li>Every minute: paragraphs shown in English because their translation went stale, and how long each has been.</li>
+<li>Daily: exact-check failures by kind (missing tokens, values, names, structure, language, length) and the retries they caused.</li>
+<li>Weekly: serious errors found by the audit in what published alone, by language and slice, against the mark.</li>
+<li>Weekly: the share of fixes that repeat an earlier fix, by language and category.</li>
+<li>Daily: tokens and dollars per story, and the share of input read from the cached prefix.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A story-wide consistency check that compares how repeated terms were rendered across windows.</li>
+<li>A translation model trained on the year of kept fixes, gated on the golden set like any other change.</li>
+<li>Translated headlines checked against each language's length limit on the page, with a shorter version asked for when they don't fit.</li>
+<li>Readers' reports of a mistake, sent to the desk as a flagged segment.</li>
+</ul>
+</section>

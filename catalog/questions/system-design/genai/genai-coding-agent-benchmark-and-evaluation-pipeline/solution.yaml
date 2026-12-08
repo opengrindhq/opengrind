@@ -1,0 +1,362 @@
+schema: 1
+estimation:
+  assumptions:
+    - id: linked_month
+      label: Merged changes a month that close an issue and change both code and tests
+      value: 960
+      unit: changes/month
+    - id: repos
+      label: Repositories the tasks come from
+      value: 200
+      unit: repositories
+    - id: admit_share
+      label: 'Share of those that build at their base commit and pass every stability run'
+      value: 0.2
+    - id: set_months
+      label: Months of newly fixed issues the active set keeps
+      value: 10
+      unit: months
+    - id: cutoff_months
+      label: Months since the data cutoff of the newest model being scored
+      value: 4
+      unit: months
+    - id: admit_runs
+      label: Times each test runs before and after the fix to be admitted
+      value: 10
+      unit: runs
+    - id: test_s
+      label: Time to run one task's tests once
+      value: 240
+      unit: s
+    - id: subtle_pass
+      label: Chance a slightly flaky test passes one run
+      value: 0.98
+    - id: repeats
+      label: Attempts at each task in one evaluation
+      value: 3
+      unit: attempts
+    - id: attempt_s
+      label: Average time of one agent attempt in its sandbox
+      value: 900
+      unit: s
+    - id: eval_hours
+      label: Time by which a whole evaluation must be scored
+      value: 6
+      unit: hours
+    - id: evals_at_once
+      label: Evaluations running at once in the busiest hours
+      value: 3
+      unit: evaluations
+    - id: target_util
+      label: Share of sandbox capacity we plan to use at that peak
+      value: 0.7
+    - id: steps
+      label: Model calls in an average attempt
+      value: 40
+      unit: calls
+    - id: step_fresh
+      label: 'Input tokens per call not read from the cache: new text or a lapsed prefix'
+      value: 6000
+      unit: tokens
+    - id: step_cached
+      label: 'Input tokens per call read from the cached prefix of earlier calls'
+      value: 24000
+      unit: tokens
+    - id: step_output
+      label: Output tokens per call
+      value: 500
+      unit: tokens
+    - id: million
+      label: 'Tokens in a million, for prices quoted per million'
+      value: 1000000
+      unit: tokens
+    - id: price_in
+      label: Price of fresh input tokens
+      value: 3
+      unit: dollars/M tokens
+    - id: price_cached
+      label: Price of input tokens read from the cached prefix
+      value: 0.3
+      unit: dollars/M tokens
+    - id: price_out
+      label: Price of output tokens
+      value: 15
+      unit: dollars/M tokens
+    - id: container_hour_cost
+      label: What one sandbox or scoring container costs for an hour
+      value: 0.05
+      unit: dollars/h
+    - id: infra_share
+      label: 'Share of attempts the infrastructure breaks: a pull, a start, the model API'
+      value: 0.05
+    - id: api_cap_tps
+      label: Input tokens a second the model API grants us
+      value: 500000
+      unit: tokens/s
+    - id: pass_rate
+      label: Share of tasks a typical agent version resolves
+      value: 40
+      unit: '%'
+    - id: percent
+      label: 'Points in a whole, to show shares as percentage points'
+      value: 100
+      unit: points
+    - id: z95
+      label: Standard errors either side for a 95% interval
+      value: 1.96
+    - id: within_var
+      label: 'Run-to-run variance of one task''s result for one version, averaged over tasks'
+      value: 0.1
+    - id: diff_var
+      label: 'Variance over tasks of the true difference between two versions'
+      value: 0.05
+    - id: repo_corr
+      label: 'Correlation of two tasks'' differences when both come from one repository'
+      value: 0.1
+    - id: target_delta
+      label: Smallest change in pass rate a researcher must be able to see
+      value: 2
+      unit: points
+    - id: flake_fail_share
+      label: 'Share of correct patches failed by a flaky test or a sick node, with no triage'
+      value: 0.04
+  formulas:
+    - id: tasks_month
+      label: Tasks admitted each month
+      formula: 'linked_month * admit_share'
+      unit: tasks/month
+    - id: active_tasks
+      label: Tasks in the active set
+      formula: 'tasks_month * set_months'
+      unit: tasks
+    - id: clean_tasks
+      label: Tasks fixed after the newest model's data cutoff
+      formula: 'tasks_month * cutoff_months'
+      unit: tasks
+    - id: tasks_per_repo
+      label: Tasks from one repository, on average
+      formula: 'active_tasks / repos'
+      unit: tasks
+    - id: admission_hours
+      label: 'Container time for the stability runs of every candidate, at most'
+      formula: 'linked_month * (admit_runs + admit_runs) * test_s / HOUR'
+      unit: container-hours/month
+    - id: slip_share
+      label: Chance a test that fails one run in fifty passes every admission run
+      formula: 'subtle_pass ** admit_runs'
+    - id: fail_share
+      label: Share of attempts that fail
+      formula: '(percent - pass_rate) / percent'
+      aside: true
+    - id: pass_share
+      label: Share of attempts that pass
+      formula: 'pass_rate / percent'
+      aside: true
+    - id: attempts_eval
+      label: Attempts in one evaluation
+      formula: 'active_tasks * repeats'
+      unit: attempts
+    - id: sandboxes_eval
+      label: Sandboxes one evaluation keeps busy to finish in time
+      formula: 'attempts_eval * attempt_s / (eval_hours * HOUR)'
+      unit: sandboxes
+    - id: scorers_eval
+      label: Scoring containers one evaluation keeps busy
+      formula: 'attempts_eval * (test_s + test_s * fail_share) / (eval_hours * HOUR)'
+      unit: containers
+      aside: true
+    - id: sandboxes_planned
+      label: 'Containers planned for the busiest hours, sandboxes and scorers'
+      formula: 'ceil((sandboxes_eval + scorers_eval) * evals_at_once / target_util)'
+      unit: containers
+    - id: attempt_input
+      label: Input tokens of one attempt, cached and fresh
+      formula: 'steps * (step_fresh + step_cached)'
+      unit: tokens
+    - id: attempt_output
+      label: Output tokens of one attempt
+      formula: 'steps * step_output'
+      unit: tokens
+    - id: fresh_cost
+      label: Fresh input of one attempt
+      formula: 'steps * step_fresh * price_in / million'
+      unit: dollars/attempt
+    - id: cached_cost
+      label: Cached input of one attempt
+      formula: 'steps * step_cached * price_cached / million'
+      unit: dollars/attempt
+    - id: output_cost
+      label: Output of one attempt
+      formula: 'steps * step_output * price_out / million'
+      unit: dollars/attempt
+    - id: sandbox_cost
+      label: Sandbox time of one attempt
+      formula: 'attempt_s * container_hour_cost / HOUR'
+      unit: dollars/attempt
+    - id: score_cost
+      label: Scoring one attempt
+      formula: '(test_s + test_s * fail_share) * container_hour_cost / HOUR'
+      unit: dollars/attempt
+    - id: attempt_cost
+      label: Cost of one attempt
+      formula: 'fresh_cost + cached_cost + output_cost + sandbox_cost + score_cost'
+      unit: dollars/attempt
+    - id: eval_cost
+      label: Cost of one evaluation
+      formula: 'attempt_cost * attempts_eval'
+      unit: dollars/evaluation
+    - id: model_tps
+      label: Input tokens a second sent to the model API in the busiest hours
+      formula: 'sandboxes_eval * evals_at_once * attempt_input / attempt_s'
+      unit: tokens/s
+    - id: eval_tps
+      label: Input tokens a second one evaluation sends at full speed
+      formula: 'sandboxes_eval * attempt_input / attempt_s'
+      unit: tokens/s
+      aside: true
+    - id: eval_hours_capped
+      label: 'Time to finish when the busiest hours'' evaluations share the granted rate'
+      formula: 'eval_hours * model_tps / api_cap_tps'
+      unit: hours
+      aside: true
+    - id: rerun_infra_cost
+      label: Running again only the attempts the infrastructure broke
+      formula: 'attempts_eval * infra_share * attempt_cost'
+      unit: dollars/evaluation
+    - id: rerun_all_cost
+      label: Running again every attempt that failed
+      formula: 'attempts_eval * fail_share * attempt_cost'
+      unit: dollars/evaluation
+    - id: rescore_cost
+      label: Scoring every failed attempt a second time
+      formula: 'attempts_eval * fail_share * test_s * container_hour_cost / HOUR'
+      unit: dollars/evaluation
+    - id: infra_shift
+      label: Pass rate lost if broken attempts counted as agent failures
+      formula: 'infra_share * pass_rate'
+      unit: points
+    - id: flake_shift
+      label: Pass rate lost to flaky tests and sick nodes with no triage
+      formula: 'flake_fail_share * pass_rate'
+      unit: points
+    - id: rerun_gap
+      label: 'Gap between two evaluations of one version that 95% of pairs stay within'
+      formula: 'z95 * sqrt((within_var + within_var) / attempts_eval) * percent'
+      unit: points
+    - id: unpaired_ci
+      label: 'Interval on a difference, two headline scores read as independent'
+      formula: 'z95 * sqrt((pass_share * fail_share + pass_share * fail_share) / active_tasks) * percent'
+      unit: points
+    - id: paired_one_ci
+      label: 'Interval on a difference, task by task, one attempt each'
+      formula: 'z95 * sqrt((diff_var + within_var + within_var) / active_tasks) * percent'
+      unit: points
+    - id: paired_ci
+      label: 'Interval on a difference, task by task, every attempt'
+      formula: 'z95 * sqrt((diff_var + (within_var + within_var) / repeats) / active_tasks) * percent'
+      unit: points
+    - id: cluster_ci
+      label: 'Interval on a difference, task by task, with repositories counted'
+      formula: 'paired_ci * sqrt((repos + (active_tasks - repos) * repo_corr) / repos)'
+      unit: points
+    - id: task_var
+      label: 'Spread over tasks of one version''s true chance to pass'
+      formula: 'pass_share * fail_share - within_var'
+      aside: true
+    - id: unpaired_rep_ci
+      label: 'Interval on a difference, two scores read apart, every attempt'
+      formula: 'z95 * sqrt((task_var + within_var / repeats + task_var + within_var / repeats) / active_tasks) * percent'
+      unit: points
+      aside: true
+    - id: clean_ci
+      label: 'The same, on the tasks fixed after the newest cutoff only'
+      formula: 'z95 * sqrt((diff_var + (within_var + within_var) / repeats) / clean_tasks) * percent'
+      unit: points
+    - id: floor_ci
+      label: 'Interval on a difference, task by task, however many attempts'
+      formula: 'z95 * sqrt(diff_var / active_tasks) * percent'
+      unit: points
+      aside: true
+    - id: repo_ci
+      label: 'Interval on a difference within one repository'
+      formula: 'z95 * sqrt((diff_var + (within_var + within_var) / repeats) / tasks_per_repo) * percent'
+      unit: points
+      aside: true
+    - id: month_ci
+      label: 'Interval either side on one month''s pass rate, from its tasks alone'
+      formula: 'z95 * sqrt(pass_share * fail_share / tasks_month) * percent'
+      unit: points
+      aside: true
+    - id: admission_cost
+      label: Cost of the admission runs each month
+      formula: 'admission_hours * container_hour_cost'
+      unit: dollars/month
+      aside: true
+    - id: step_new
+      label: 'New tokens a call adds, for a conversation growing evenly to twice its average'
+      formula: '(step_cached + step_cached) / steps'
+      unit: tokens
+      aside: true
+    - id: lapse_share
+      label: 'Share of calls that resend the whole prefix, the cache lapsed during a test run'
+      formula: '(step_fresh - step_new) / step_cached'
+      aside: true
+    - id: score_run_cost
+      label: Scoring one attempt once
+      formula: 'test_s * container_hour_cost / HOUR'
+      unit: dollars/run
+      aside: true
+    - id: ref_check_cost
+      label: 'Checking a task''s real fix: its tests run as many times as at admission'
+      formula: 'admit_runs * test_s * container_hour_cost / HOUR'
+      unit: dollars/check
+      aside: true
+    - id: nightly_hours
+      label: 'Container time to run every active task''s real fix each night, on two nodes'
+      formula: 'active_tasks * (test_s + test_s) / HOUR'
+      unit: container-hours/night
+      aside: true
+    - id: nightly_cost
+      label: Cost of that nightly check
+      formula: 'nightly_hours * container_hour_cost'
+      unit: dollars/night
+      aside: true
+rubric:
+  strong:
+    - Works out tasks a month from real fixes, attempts per evaluation, tokens and dollars per attempt, sandboxes at peak with headroom, and the interval on a difference, and uses them to decide
+    - 'Makes a task from an issue and its real fix: hidden tests that fail before and pass after, a pinned image cut at the base commit, and a date held against each model''s cutoff'
+    - Proves a task stable before admitting it, pins everything a run depends on, and cuts the network except a recorded route to the model
+    - Keeps the agent's run apart from its score, saves the patch, and classifies every failure, running again only what the infrastructure broke and scoring failures a second time on another node
+    - Compares versions task by task on the same tasks over repeated attempts, with an interval, slices large enough to read, and the set versioned so old and new scores meet only on common tasks
+    - Scores by tests, never by a model's opinion, and names what quietly drifts, from a hosted model's silent update to a task that leaks
+  weak:
+    - Runs a fixed public set once and reports one number with no interval
+    - Never counts tasks, attempts, tokens or dollars, so cost and precision are guesses
+    - Builds the environment at run time with the network on, so the score drifts with the dependencies
+    - Counts every failure against the agent, or reruns every failure until it passes
+    - Compares two headline scores as if independent, or reads a slice of ten tasks as a finding
+    - Lets the agent see the tests or the repository's later history, or ignores the model's data cutoff
+commonMistakes:
+  - Scoring with tests the agent could read or edit, so it can change the test instead of the code
+  - Leaving the repository's later history in the image, so the fix is one command away
+  - Admitting a task after one clean run, so a test that fails one run in fifty slips through most of the time
+  - Counting every broken container and model API error as the agent's failure, or rerunning every failure until it passes
+  - Comparing two scores from independent intervals when both ran on the same tasks
+  - Ignoring the model's data cutoff, so a high score can be a remembered fix
+vocabulary:
+  - fail-to-pass tests
+  - pass-to-pass tests
+  - reference fix
+  - base commit
+  - image digest
+  - dependency snapshot
+  - data cutoff
+  - contamination
+  - flaky test
+  - quarantine
+  - rescore
+  - infrastructure failure
+  - paired comparison
+  - confidence interval
+  - set version
+  - anchor agent

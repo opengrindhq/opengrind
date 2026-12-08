@@ -1,0 +1,23 @@
+def merge_two(a, b):
+    dummy = ListNode(0)
+    tail = dummy
+    while a is not None and b is not None:
+        if a.val <= b.val:
+            tail.next = a
+            a = a.next
+        else:
+            tail.next = b
+            b = b.next
+        tail = tail.next
+    tail.next = a if a is not None else b
+    return dummy.next
+
+
+def merge_k_lists(lists):
+    # Wrong on purpose: an unpaired list at the end of a round is dropped.
+    pending = [head for head in lists if head is not None]
+    if not pending:
+        return None
+    while len(pending) > 1:
+        pending = [merge_two(pending[i], pending[i + 1]) for i in range(0, len(pending) - 1, 2)]
+    return pending[0]

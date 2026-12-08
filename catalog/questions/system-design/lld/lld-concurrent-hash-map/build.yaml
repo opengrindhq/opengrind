@@ -1,0 +1,314 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Build a hash map that many threads share, with locks per group of keys, reads that never wait, growth while readers are active, and atomic updates.
+
+scenario:
+  opener: Design a hash map that many threads can use at once.
+  brief: >-
+    A service keeps counters and cached values in one big map, and many threads read and change it at the same time.
+    A thread must never wait for work on a key that is not its own, reads should never wait at all, and two threads
+    changing the same value must not lose each other's change. The map also has to grow as it fills, with readers still
+    using it. Threads are named in the calls, so a test is a script of who does what, in order. Build the classes behind
+    the StripedMap class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: StripedMap
+  constructor:
+    - {name: buckets, type: int}
+    - {name: stripes, type: int}
+  methods:
+    - name: put
+      params:
+        - {name: thread, type: string}
+        - {name: key, type: string}
+        - {name: value, type: int}
+      returns: int
+      stage: basic
+      about: Stores the value and returns the value it replaced, or -1 if the key was new. Refusals return -3 or -2.
+    - name: get
+      params:
+        - {name: key, type: string}
+      returns: int
+      stage: basic
+      about: The value stored for the key, or -1 if there is none.
+    - name: remove
+      params:
+        - {name: thread, type: string}
+        - {name: key, type: string}
+      returns: int
+      stage: basic
+      about: Takes the key out and returns the value it had, or -1 if it was not there.
+    - name: contains_key
+      params:
+        - {name: key, type: string}
+      returns: bool
+      stage: basic
+      about: Whether the key is in the map.
+    - name: size
+      params: []
+      returns: int
+      stage: basic
+      about: How many keys are in the map.
+    - name: keys
+      params: []
+      returns: "list<string>"
+      stage: basic
+      about: Every key, in alphabetical order.
+    - name: bucket_of
+      params:
+        - {name: key, type: string}
+      returns: int
+      stage: basic
+      about: The number of the bucket the key sits in, or -1 for an empty key.
+    - name: lock_key
+      params:
+        - {name: thread, type: string}
+        - {name: key, type: string}
+      returns: string
+      stage: locks
+      about: Takes the lock of the key's stripe for this thread. Returns granted or waiting, or the empty string for an empty key.
+    - name: unlock_key
+      params:
+        - {name: thread, type: string}
+        - {name: key, type: string}
+      returns: "list<string>"
+      stage: locks
+      about: Frees the key's stripe if this thread holds it, and returns the threads that now hold it.
+    - name: holder
+      params:
+        - {name: key, type: string}
+      returns: string
+      stage: locks
+      about: The thread holding the key's stripe, or the empty string if it is free.
+    - name: stripe_of
+      params:
+        - {name: key, type: string}
+      returns: int
+      stage: locks
+      about: The number of the stripe that guards the key, or -1 for an empty key.
+    - name: bucket_count
+      params: []
+      returns: int
+      stage: growth
+      about: How many buckets new keys are placed in.
+    - name: pending
+      params: []
+      returns: int
+      stage: growth
+      about: How many old buckets still wait to be moved, 0 when no resize runs.
+    - name: migrate
+      params:
+        - {name: count, type: int}
+      returns: int
+      stage: growth
+      about: Moves up to this many old buckets into the new table and returns how many it moved.
+    - name: put_if_absent
+      params:
+        - {name: thread, type: string}
+        - {name: key, type: string}
+        - {name: value, type: int}
+      returns: int
+      stage: atomic
+      about: Stores the value only if the key is new. Returns -1 if it stored, or the value already there.
+    - name: update_add
+      params:
+        - {name: thread, type: string}
+        - {name: key, type: string}
+        - {name: delta, type: int}
+      returns: int
+      stage: atomic
+      about: Adds delta to the key's value in one step and returns the new value. Refusals return -3 or -2.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: keys-values
+    stage: basic
+    text: >-
+      A key is a non-empty string of ASCII characters. A value is a whole number from 0 up to 2147483647. A thread is named
+      by a non-empty string, and each call that changes the map says which thread makes it.
+    ask: What are keys and values, and how do I know who is calling?
+    answer: Keys are non-empty ASCII strings, values are whole numbers from 0 up to 2147483647, and every call that changes the map names its thread.
+    volunteer: true
+  - id: put-get
+    stage: basic
+    text: >-
+      put stores the value and returns the value it replaced, or -1 if the key was not there. get returns the stored value,
+      or -1 if there is none. A stored 0 is a value, not a missing key.
+    ask: What do put and get return, and what is a missing key?
+    answer: put returns the old value, or -1 for a new key. get returns the value, or -1. A stored 0 counts as present.
+  - id: remove-size
+    stage: basic
+    text: >-
+      remove takes the key out and returns the value it had, or -1 if the key was not there. size counts the keys.
+      contains_key says whether the key is there. keys lists every key in alphabetical order, by plain character code.
+    ask: What do remove, size, contains_key and keys give back, and in what order are keys listed?
+    answer: remove returns the removed value or -1. size counts keys. keys come back in alphabetical order, so the order never depends on the layout.
+  - id: bad-input
+    stage: basic
+    text: >-
+      put with an empty key or with a value below 0 changes nothing and returns -3. remove with an empty key returns -3.
+      get of an empty key returns -1 and contains_key of it returns false. Nothing throws.
+    ask: What should happen on input that is not allowed?
+    answer: Nothing throws. put and remove answer -3 and change nothing, get answers -1, and contains_key answers false.
+    volunteer: true
+  - id: layout
+    stage: basic
+    text: >-
+      The map is an array of buckets, each a list of the entries whose keys land in it. The table starts with the
+      bucket count given to the constructor, and a count below 1 is taken as 1. The hash of a key starts at 0 and, for each
+      character in order, becomes the hash times 31 plus the character's code, keeping only the lowest 31 bits. A key sits in
+      bucket hash mod bucket count. bucket_of returns that number, or -1 for an empty key.
+    ask: How is a key turned into a bucket?
+    answer: By one fixed hash. Start at 0, and for each character take hash times 31 plus its code, keeping the lowest 31 bits. The bucket is the hash mod the bucket count.
+  - id: stripes
+    stage: locks
+    text: >-
+      The map has as many locks, called stripes, as the constructor says, and a count below 1 is taken as 1. stripe_of returns
+      the key's hash mod the stripe count, or -1 for an empty key. Keys with the same stripe share one lock. A stripe is free or
+      held by one thread. The stripe does not depend on the bucket count.
+    ask: Which keys share a lock?
+    answer: Keys whose hash gives the same number mod the stripe count. That number does not change when the table changes size.
+  - id: lock-key
+    stage: locks
+    text: >-
+      lock_key(thread, key) returns granted when the thread now holds the key's stripe: it was free, or the thread already held
+      it, in which case nothing changes. If another thread holds it, lock_key returns waiting and the thread joins the end of
+      that stripe's queue, once only however often it asks. An empty key returns the empty string.
+    ask: What does asking for a lock that someone else holds do?
+    answer: It returns waiting and the thread is queued first come, first served, once only. Nothing blocks.
+  - id: unlock-key
+    stage: locks
+    text: >-
+      unlock_key(thread, key) frees the stripe if this thread holds it, and the first thread in the queue, if any, now holds it.
+      It returns the list of threads that got the lock: that one thread, or an empty list. If this thread does not hold the
+      stripe, or the key is empty, nothing changes and the list is empty. holder(key) is the thread holding the stripe, or the
+      empty string if it is free or the key is empty.
+    ask: Who gets the lock when it is released, and what if a thread unlocks one it does not hold?
+    answer: The first thread in the queue gets it and is returned. A thread that does not hold it changes nothing and gets an empty list.
+  - id: writers-wait
+    stage: locks
+    text: >-
+      put and remove from a thread that is not the holder of the key's stripe change nothing and return -2. The holder may
+      change keys of its own stripe. The checks come in this order: input not allowed (-3), then blocked (-2). get, contains_key,
+      size and keys never wait, whoever holds a lock.
+    ask: What happens to a write on a locked stripe, and to a read?
+    answer: A write by another thread is refused with -2 and changes nothing. Reads never wait. A bad input is refused with -3 before the lock is looked at.
+  - id: grow-trigger
+    stage: growth
+    text: >-
+      After a put adds a new key, if the number of keys times 4 is more than the bucket count times 3, and no resize is running,
+      a resize starts: a new empty table with twice the buckets is made, and the old table keeps its entries until they are moved.
+      Overwriting a key never starts a resize. bucket_count is the bucket count of the new table while a resize runs.
+    ask: When does the table grow, and by how much?
+    answer: When a new key makes the keys more than three quarters of the buckets, the buckets double. One resize runs at a time.
+  - id: while-resizing
+    stage: growth
+    text: >-
+      While a resize runs, get and contains_key find a key in the new table or else in the old one. put writes the key into the
+      new table and removes it from the old one, and size counts it once. remove takes the key out of both. keys lists the keys
+      of both tables. bucket_of uses the new table.
+    ask: Can the map be used while it is growing, and where does a write go?
+    answer: Yes. Reads look in both tables, writes go to the new table, and no key is lost or counted twice.
+  - id: migrate
+    stage: growth
+    text: >-
+      migrate(count) moves up to count old buckets into the new table, lowest bucket number first, and returns how many
+      buckets it moved: 0 if count is 0 or less, or if no resize runs. When the last old bucket has moved, the resize is over and
+      the old table is gone. pending is how many old buckets have not moved, 0 when no resize runs. Nothing moves except by migrate.
+    ask: Who moves the entries, and how many at a time?
+    answer: A background thread calls migrate, which moves whole buckets, lowest first. A test decides when it is called.
+  - id: stripes-stay
+    stage: growth
+    text: >-
+      Growing never changes a key's stripe or who holds a stripe. Moving buckets does not wait for any lock and does not change
+      any value.
+    ask: Do locks care that the table is growing?
+    answer: No. Stripes depend on the hash and the stripe count only, and moving a bucket changes where an entry sits, never what it holds.
+  - id: put-if-absent
+    stage: atomic
+    text: >-
+      put_if_absent(thread, key, value) stores the value only if the key is not there, and returns -1. If the key is there it
+      changes nothing and returns the value already stored, even if that is 0. An empty key or a value below 0 returns -3,
+      and a thread that does not hold the key's locked stripe gets -2, in that order.
+    ask: What does put-if-absent return, and what are its refusals?
+    answer: -1 when it stored, the existing value when the key was there, and the same -3 and -2 refusals as put.
+  - id: update-add
+    stage: atomic
+    text: >-
+      update_add(thread, key, delta) adds delta, which may be negative, to the key's value as one step and returns the new value.
+      A missing key counts as 0 and the result is stored, so a delta of 0 creates the key with 0. An empty key returns -3, then a
+      thread blocked by another's lock gets -2, then a result below 0 or above 2147483647 returns -3 and changes nothing.
+    ask: What does an atomic add do on a missing key, and what stops it?
+    answer: A missing key counts as 0. The result must stay between 0 and 2147483647, or nothing changes and it returns -3. Empty key and lock refusals come first.
+  - id: one-call
+    stage: atomic
+    text: >-
+      put_if_absent and update_add are each one call, so no other call falls between their read and their write. The thread that
+      holds the key's stripe may use them, and they obey the growth rules of put.
+    ask: Why is update_add safer than a get followed by a put?
+    answer: A get and a put are two calls and another thread can fall between them. These are one call, so every change lands.
+
+stages:
+  - id: basic
+    title: Buckets and the basic operations
+    goal: Keys are hashed into buckets and put, get, remove and the rest work as one thread would expect.
+    minutes: {machine-coding: 28, implementation: 14}
+  - id: locks
+    title: Stripes of locks
+    goal: Writers on the same stripe take turns, writers on other stripes carry on, and readers never wait.
+    minutes: {machine-coding: 26, implementation: 14}
+  - id: growth
+    title: Growing while in use
+    goal: The table doubles when it fills, and its entries move over a bucket at a time while readers keep working.
+    minutes: {machine-coding: 28, implementation: 16}
+  - id: atomic
+    title: Atomic operations
+    goal: Put-if-absent and an atomic add change a value in one step, so no change is lost.
+    minutes: {machine-coding: 22, implementation: 12}
+
+twists:
+  - id: snapshot-walk
+    say: Callers want to walk every entry while other threads keep writing. What do you promise them?
+    listenFor:
+      - No lock over the whole map. Each bucket or stripe is copied while it is held, one at a time.
+      - Every entry is seen at most once, and an entry that changes during the walk may or may not show its change.
+  - id: move-between-keys
+    say: A caller needs to take an amount from one key and add it to another as one step. What changes?
+    listenFor:
+      - Two stripes must be held at once, and two keys may share one stripe, so it is taken only once.
+      - Always take the two locks in the same order, such as by stripe number, so two callers cannot wait on each other.
+  - id: expiry
+    say: Entries should disappear after a time to live. How do you add that?
+    listenFor:
+      - Time comes in as an argument, and each entry carries its own deadline.
+      - An expired entry is dropped when it is met, and readers treat it as missing without waiting for a cleaner.
+  - id: bounded
+    say: The map may hold at most a fixed number of entries, and the oldest should be dropped to make room. What does that cost?
+    listenFor:
+      - A global order of age is shared state that every writer touches, which gives back the waiting striping removed.
+      - A limit for each stripe is cheaper, at the price of a less exact rule.
+  - id: replace-if
+    say: A caller wants to replace a value only if it is still the one they read. Where does that go?
+    listenFor:
+      - It is one more atomic operation next to put-if-absent, one call under the stripe.
+      - Existing callers and the tests of earlier operations do not change.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A safe map checks the input and the lock rules for each call, and then lets a store
+    do the work. The store holds the table in use and, during a resize, the old table, and a table is an array of buckets of
+    entries. The locks are a separate small part keyed by a hash that does not change when the table grows. Reads skip the
+    locks and look in both tables, writes go to the new table, and the atomic operations are single calls under the stripe's rule.
+
+hints:
+  - level: 1
+    text: Start with an array of lists and one function that turns a key into a bucket number. Everything else builds on those two.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the search of one bucket for a key in a single small method, and let put and remove both use it.
+    when: put and remove each search a bucket in their own way
+  - level: 3
+    text: Decide first what missing looks like for get, put and remove, and give the same answer everywhere.
+    when: the answers for a missing key differ from method to method

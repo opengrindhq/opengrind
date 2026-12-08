@@ -1,0 +1,342 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+given:
+  product_url: /product/wool-coat
+  locale: en
+  device: mobile
+  tracking: utm_source=mail
+  session_header: session=amber
+  price_values: ['39.00', '42.00']
+  stock_values: ['12', '11']
+  versions: [72, 73]
+  etags: [coat-v72, coat-v73]
+  tags: ['product:wool-coat', 'price:wool-coat', 'category:winter']
+  event_id: change-73
+  times: ['10:00', '10:00:30']
+  response_status: '503'
+  page_parts: [description, images, price, stock]
+  size_values: ['5 MB', '60 KB']
+
+figures:
+- id: load
+  form: chart
+  title: Which requests reach the origin
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: All browser requests, value: '{{peak_qps}}', tone: muted}
+      - {label: Public requests, value: '{{cacheable_qps}}', tone: accent}
+      - {label: Edge hits, value: '{{edge_hits}}', tone: good}
+      - {label: Regional hits, value: '{{regional_hits}}', tone: accent}
+      - {label: Requests reaching origin, value: '{{origin_qps}}', tone: bad}
+
+- id: objects
+  form: network
+  title: What a public response and a change event carry
+  reveal:
+  - {id: response, role: answer, label: a response that is safe to retain}
+  - {id: revalidation, role: answer, label: fields used when a response is checked again}
+  - {id: stale, role: answer, label: the extra limit for an eligible shell}
+  - {id: event, role: answer, label: a committed change that names its affected content}
+  network:
+    style: tables
+    nodes:
+    - id: response
+      label: cached_response
+      note: 'One public representation, stored only when its route and headers allow shared reuse.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: cache_key, sub: text, badge: pk, note: 'Normalized route and approved variation'}
+        - {text: body, sub: bytes, note: The compressed response body}
+        - {text: source_version, sub: bigint, note: The committed source snapshot that rendered this response}
+        - {text: policy_revision, sub: text, note: The policy version that allowed this representation}
+        - {text: etag, sub: text, note: 'Used only for a conditional request, never ordered against a change.', reveal: revalidation}
+        - {text: fresh_until, sub: time, note: When the cache must contact origin before serving it, reveal: revalidation}
+        - {text: stale_until, sub: time, note: The final time an eligible shell may be served, reveal: stale}
+        - {text: tags, sub: text, note: The public content names a change may remove, reveal: event}
+    - id: event
+      label: change_event
+      note: 'Published after the writer commits. Receivers remember its id, so retries are harmless.'
+      reveal: event
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: The change delivery identity}
+        - {text: tags, sub: text, note: Affected public content names}
+        - {text: source_version, sub: bigint, note: Monotonic version committed by the origin}
+        - {text: committed_at, sub: time, note: When the authoritative write committed}
+
+- id: diagram
+  form: network
+  title: The web cache and the authoritative origin
+  reveal:
+  - {id: start, role: setup, label: one page request from browser to origin}
+  - {id: data, role: answer, label: what a cache keeps for each page}
+  - {id: policy, role: answer, label: the rules both caches follow}
+  - {id: fresh, role: answer, label: how long each copy may be used}
+  - {id: refresh, role: answer, label: one refresh for a page many want}
+  - {id: purge, role: answer, label: committed changes reaching cached copies}
+  network:
+    style: system
+    nodes:
+    - {id: browser, label: Browser, kind: client, note: asks for pages, hover: A shopper asking for a public page or a private purchase path.}
+    - id: edge
+      label: Edge cache
+      kind: edge
+      note: keeps pages near you
+      hover: 'Answers safe public responses close to the browser, and makes the policy decision before a request travels on.'
+      compartments:
+      - title: each stored page
+        lines:
+        - {text: 'page key → stored page', reveal: data}
+        - {text: version it was made from, reveal: data}
+        - {text: rule version that allowed it, reveal: policy}
+        - {text: fresh until, reveal: fresh}
+        - {text: usable stale until, sub: shell only, reveal: fresh}
+        - {text: tags it belongs to, reveal: purge}
+      - title: beside the pages
+        lines:
+        - {text: 'who is refreshing a page, till when', reveal: refresh}
+        - {text: newest change seen per tag, reveal: purge}
+    - {id: regional, label: Regional cache, kind: cache, note: a second shared copy, hover: 'Takes the edge sites'' misses before the origin and repeats the same checks before it stores anything.'}
+    - {id: origin, label: Origin site, kind: service, lane: write, note: has the true prices, hover: 'Renders the authoritative response and owns price, stock and checkout.'}
+    - {id: policy, label: Cache policy, kind: service, lane: read, note: what may be kept, hover: 'Defines keys, freshness classes, route safety, size caps and who may purge. Private is the default.', reveal: policy}
+    - {id: events, label: Change log, kind: queue, note: 'changes, in order', hover: 'Durable committed change records from origin writers.', reveal: purge}
+    - {id: purger, label: Purge worker, kind: worker, lane: write, note: clears changed pages, hover: 'Expands a changed item into tags and retries their delivery to both cache layers, regional first.', reveal: purge}
+    edges:
+    - {from: browser, to: edge, label: asks for a page}
+    - {from: edge, to: regional, label: asks if it lacks it}
+    - {from: regional, to: origin, label: asks for a fresh copy}
+    - {from: edge, to: policy, label: checks what it may keep, reveal: policy}
+    - {from: regional, to: policy, label: checks what it may keep, reveal: policy}
+    - {from: origin, to: events, label: records a change, async: true, reveal: purge}
+    - {from: events, to: purger, label: passes changes on, async: true, reveal: purge}
+    - {from: purger, to: regional, label: clears old copies, async: true, reveal: purge}
+    - {from: purger, to: edge, label: clears old copies, async: true, reveal: purge}
+
+- id: serve
+  form: sequence
+  title: Serving a public product page
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: browser, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: regional, of: diagram}
+    - {id: origin, of: diagram}
+    frames:
+    - {id: stale, label: eligible shell is stale}
+    - {id: miss, label: no usable response}
+    messages:
+    - {from: browser, to: edge, label: 'GET {{given.product_url}}', detail: 'The browser asks for a public page. Cookies do not enter the shared key.'}
+    - {from: edge, to: browser, label: fresh hit, reply: true, detail: 'A fresh public response returns immediately with its age recorded.'}
+    - {from: edge, to: browser, label: stale shell, reply: true, frame: stale, detail: 'Within the shell window, the cache returns the eligible shell and starts one background refresh.'}
+    - {from: edge, to: regional, label: fetch, frame: miss, detail: 'Without a usable edge entry, the edge asks the regional cache using the same normalized key.'}
+    - {from: regional, to: origin, label: 'still {{given.etags[0]}}?', frame: miss, detail: 'A conditional fetch carries the prior ETag when it has one.'}
+    - {from: origin, to: regional, label: 'version {{given.versions[0]}}, tagged', reply: true, frame: miss, detail: 'Origin returns a public response only when route and headers permit shared storage.'}
+    - {from: regional, to: edge, label: response, reply: true, frame: miss, detail: 'The regional cache stores the permitted response, then the edge can store and return it.'}
+    - {from: edge, to: browser, label: response, reply: true, frame: miss, detail: 'The browser gets the newly fetched page or a clear unavailable response when no safe copy exists.'}
+
+- id: change
+  form: sequence
+  title: A committed price change reaches cached responses
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: origin, of: diagram}
+    - {id: events, of: diagram}
+    - {id: purger, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: regional, of: diagram}
+    messages:
+    - {from: origin, to: events, label: 'commit {{given.event_id}}', detail: 'The writer commits the new price or stock value and makes a durable change record naming the affected tags.'}
+    - {from: events, to: purger, label: '{{given.event_id}}', detail: 'The worker reads the committed event and remembers its id for retries.'}
+    - {from: purger, to: regional, label: '{{given.tags[1]}}', detail: 'The regional cache goes first. It removes matching older responses or marks them stale, and raises its floor.'}
+    - {from: purger, to: edge, label: '{{given.tags[1]}}', detail: 'Each edge site performs the same idempotent action, so an edge refill cannot fetch the old regional copy.'}
+    - {from: edge, to: regional, label: fetch anew, detail: 'The next browser request fetches a representation at least as new as the committed version.'}
+
+- id: late-fill
+  form: sequence
+  title: A refresh that started just before a price change
+  reveal:
+  - {id: race, role: answer, label: the change is cleared while an older render is still on its way}
+  - {id: refused, role: answer, label: the older copy is turned away}
+  sequence:
+    numbered: true
+    actors:
+    - {id: purger, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: regional, of: diagram}
+    - {id: origin, of: diagram}
+    messages:
+    - {from: edge, to: regional, label: refresh the coat, detail: 'Just before {{given.times[0]}}, the edge starts a refresh of the coat page.'}
+    - {from: regional, to: origin, label: fetch, detail: 'The regional cache asks the origin, whose renderer reads a replica that has not seen the new price yet.'}
+    - {from: purger, to: regional, label: '{{given.tags[1]}}', detail: 'Change {{given.event_id}} commits version {{given.versions[1]}}. The regional cache removes its copy and raises the tag''s newest version to {{given.versions[1]}}.'}
+    - {from: purger, to: edge, label: '{{given.tags[1]}}', detail: 'Each edge site does the same, and raises its own newest version to {{given.versions[1]}}.'}
+    - {from: origin, to: regional, label: 'version {{given.versions[0]}}', reply: true, reveal: refused, detail: 'The slow render comes back, stamped with version {{given.versions[0]}} and the old price {{given.price_values[0]}}.'}
+    - {from: regional, label: too old, reveal: refused, detail: 'Version {{given.versions[0]}} is older than {{given.versions[1]}}, so the regional cache does not store it.'}
+    - {from: regional, to: origin, label: fetch again, reveal: refused, detail: 'It asks again, and the origin reads a source that has caught up.'}
+    - {from: origin, to: regional, label: 'version {{given.versions[1]}}', reply: true, reveal: refused, detail: 'The new render carries the price {{given.price_values[1]}}.'}
+    - {from: regional, to: edge, label: 'version {{given.versions[1]}}', reply: true, reveal: refused, detail: 'The edge checks it against its own newest version, stores it and serves it. The change was never undone.'}
+
+- id: composition
+  form: row
+  title: Same page, two kinds of facts
+  reveal:
+  - {id: page, role: example, label: one public product response}
+  - {id: classes, role: answer, label: different lifetimes for stable and volatile parts}
+  row:
+    strips:
+    - label: 'Response for {{given.product_url}}'
+      cells:
+      - {text: '{{given.page_parts[0]}}', sub: product text}
+      - {text: '{{given.page_parts[1]}}', sub: product media}
+      - {text: '{{given.page_parts[2]}}', sub: '{{given.price_values[0]}}'}
+      - {text: '{{given.page_parts[3]}}', sub: '{{given.stock_values[0]}} available'}
+    - label: Stable shell
+      reveal: classes
+      cells:
+      - {text: '{{given.page_parts[0]}}', sub: '{{shell_ttl_s}} fresh', tone: good}
+      - {text: '{{given.page_parts[1]}}', sub: '{{shell_ttl_s}} fresh', tone: good}
+      - {text: stale use, sub: '{{shell_stale_s}} at most', tone: accent}
+    - label: Volatile purchase facts
+      reveal: classes
+      cells:
+      - {text: '{{given.page_parts[2]}}', sub: '{{price_ttl_s}} maximum age', tone: bad}
+      - {text: '{{given.page_parts[3]}}', sub: '{{price_ttl_s}} maximum age', tone: bad}
+      - {text: checkout, sub: origin authority, tone: accent}
+
+- id: stampede
+  form: sequence
+  title: Requests arriving as a viral page expires
+  reveal:
+  - {id: arrivals, role: setup, label: several callers find no fresh page}
+  - {id: leader, role: answer, label: one refresh works while other callers wait or use an eligible shell}
+  sequence:
+    actors:
+    - {id: first, label: Browser A, kind: client}
+    - {id: second, label: Browser B, kind: client}
+    - {id: edge, of: diagram}
+    - {id: regional, of: diagram}
+    - {id: origin, of: diagram}
+    messages:
+    - {from: first, to: edge, label: 'GET {{given.product_url}}'}
+    - {from: second, to: edge, label: 'GET {{given.product_url}}'}
+    - {from: edge, to: first, label: lead, reply: true, reveal: leader}
+    - {from: edge, to: second, label: wait, reply: true, reveal: leader}
+    - {from: edge, to: regional, label: one fetch, reveal: leader}
+    - {from: regional, to: origin, label: fetch, reveal: leader}
+    - {from: origin, to: regional, label: response, reply: true, reveal: leader}
+    - {from: regional, to: edge, label: response, reply: true, reveal: leader}
+    - {from: edge, to: second, label: response, reply: true, reveal: leader}
+
+- id: repair
+  form: row
+  title: A price changes at {{given.times[0]}}
+  reveal:
+  - {id: change, role: example, label: a product change is committed}
+  - {id: purge, role: answer, label: the normal path after a known change}
+  - {id: expiry, role: answer, label: the bound when a delivery is missed}
+  row:
+    strips:
+    - label: A price changes
+      cells:
+      - {text: '{{given.price_values[0]}}', sub: before}
+      - {text: '{{given.price_values[1]}}', sub: 'committed at {{given.times[0]}}'}
+      - {text: '{{given.tags[1]}}', sub: affected content}
+    - label: Normal delivery
+      reveal: purge
+      cells:
+      - {text: '{{given.event_id}}', sub: change record}
+      - {text: purge, sub: both cache layers, tone: good}
+      - {text: fetch, sub: '{{given.etags[1]}} version {{given.versions[1]}}', tone: good}
+    - label: Delivery is retried too late
+      reveal: expiry
+      cells:
+      - {text: old entry, sub: age grows}
+      - {text: expired, sub: '{{price_ttl_s}} bound', tone: bad}
+      - {text: fetch, sub: origin version, tone: good}
+
+- id: key
+  form: row
+  title: Inputs to a shared response key
+  reveal:
+  - {id: request, role: example, label: one browser request and its headers}
+  - {id: safe, role: answer, label: the allowed public variation}
+  - {id: bypass, role: answer, label: request properties that prevent shared storage}
+  row:
+    strips:
+    - label: Browser request
+      cells:
+      - {text: 'GET {{given.product_url}}', sub: public route}
+      - {text: '{{given.locale}}', sub: locale}
+      - {text: '{{given.device}}', sub: approved device}
+      - {text: '{{given.tracking}}', sub: tracking query}
+      - {text: '{{given.session_header}}', sub: private header}
+    - label: Public cache key
+      reveal: safe
+      cells:
+      - {text: '{{given.product_url}}', sub: normalized route, tone: good}
+      - {text: '{{given.locale}}', sub: selected variation, tone: good}
+      - {text: '{{given.device}}', sub: selected variation, tone: good}
+      - {text: tracking removed, sub: not a variation, tone: muted}
+    - label: Shared cache is bypassed
+      reveal: bypass
+      cells:
+      - {text: session header, sub: private response, tone: bad}
+      - {text: write method, sub: origin only, tone: bad}
+      - {text: '{{given.response_status}}', sub: short error or no store, tone: bad}
+
+- id: admission
+  form: row
+  title: Objects competing for finite cache space
+  reveal:
+  - {id: objects, role: example, label: a large object and repeatedly requested smaller responses}
+  - {id: decision, role: answer, label: admission and size rules decide what can enter}
+  row:
+    strips:
+    - label: Candidates at one cache machine
+      cells:
+      - {text: product shell, sub: '{{given.size_values[1]}}'}
+      - {text: image bundle, sub: '{{given.size_values[0]}}'}
+      - {text: price fragment, sub: small and volatile}
+    - label: Admission decision
+      reveal: decision
+      cells:
+      - {text: product shell, sub: repeated use, tone: good}
+      - {text: price fragment, sub: bounded class share, tone: good}
+      - {text: image bundle, sub: size cap or separate store, tone: bad}
+      then: 'A cache counts bytes, expires dead entries, and avoids admitting a one-off object that would evict useful responses.'
+
+- id: degraded
+  form: row
+  title: A request while a downstream cache is unavailable
+  reveal:
+  - {id: request, role: example, label: a browser reaches an edge during a downstream failure}
+  - {id: outcomes, role: answer, label: the response depends on its freshness class}
+  row:
+    strips:
+    - label: Downstream cannot answer
+      cells:
+      - {text: public shell, sub: cached response}
+      - {text: price fragment, sub: purchase fact}
+      - {text: cache miss, sub: no response}
+    - label: Edge decision
+      reveal: outcomes
+      cells:
+      - {text: eligible shell, sub: return or probe, tone: good}
+      - {text: price fragment, sub: origin or unavailable, tone: bad}
+      - {text: origin path, sub: bounded admission, tone: accent}
+      then: 'The edge does not use a downstream failure as permission to serve every stored response.'

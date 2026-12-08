@@ -1,0 +1,75 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: subs, label: 'Active paying subscriptions', value: 20000000, unit: subscriptions}
+    - {id: yearly_pct, label: 'Share of subscriptions billed yearly', value: 20, unit: '%'}
+    - {id: days_per_month, label: 'Days in a billing month', value: 30, unit: days}
+    - {id: days_per_year, label: 'Days in a year', value: 365, unit: days}
+    - {id: peak_day_pct, label: 'Share of monthly subscriptions renewing on the busiest day', value: 6, unit: '%'}
+    - {id: peak_hour_pct, label: 'Share of that day renewals due in its busiest hour', value: 50, unit: '%'}
+    - {id: pay_rate, label: 'Charges the payment system takes at most', value: 400, unit: charges/s}
+    - {id: target_util, label: 'Share of that we plan to use', value: 50, unit: '%'}
+    - {id: serial_rate, label: 'Charges one sequential job makes', value: 20, unit: charges/s}
+    - {id: charge_latency_s, label: 'Typical time for one charge call', value: 2, unit: s}
+    - {id: worker_conc, label: 'Charges one worker has in flight', value: 20, unit: charges}
+    - {id: charge_timeout_s, label: 'Longest wait for a charge answer before pending', value: 30, unit: s}
+    - {id: decline_pct, label: 'Share of first attempts that are declined', value: 8, unit: '%'}
+    - {id: retry_recover_pct, label: 'Share of still unpaid renewals each retry recovers', value: 30, unit: '%'}
+    - {id: retry_attempts, label: 'Retries after the first failed attempt', value: 4, unit: retries}
+    - {id: change_pct, label: 'Share of subscriptions that change plan each month', value: 3, unit: '%'}
+    - {id: renew_window_s, label: 'Time a renewal is being worked on', value: 300, unit: s}
+    - {id: new_per_day, label: 'New subscriptions a day', value: 100000, unit: subscriptions}
+    - {id: trial_pct, label: 'Share of new subscriptions that start with a trial', value: 40, unit: '%'}
+    - {id: trial_conv_pct, label: 'Share of trials that become paying', value: 50, unit: '%'}
+    - {id: invoice_bytes, label: 'Bytes of one invoice with its lines', value: 3000, unit: bytes}
+    - {id: pdf_bytes, label: 'Bytes of one invoice file', value: 60000, unit: bytes}
+    - {id: retention_years, label: 'Years invoices are kept', value: 7, unit: years}
+  formulas:
+    - {id: monthly_subs, label: 'Monthly subscriptions', formula: 'subs * (100 - yearly_pct) / 100', unit: subscriptions}
+    - {id: yearly_subs, label: 'Yearly subscriptions', formula: 'subs * yearly_pct / 100', unit: subscriptions}
+    - {id: avg_renewals_day, label: 'Renewals on an average day', formula: 'monthly_subs / days_per_month + yearly_subs / days_per_year', unit: renewals/day}
+    - {id: avg_renewals_s, label: 'Renewals per second on average', formula: 'avg_renewals_day / DAY', unit: renewals/s}
+    - {id: peak_day_renewals, label: 'Renewals on the busiest day', formula: 'monthly_subs * peak_day_pct / 100 + yearly_subs / days_per_year', unit: renewals/day}
+    - {id: peak_hour_renewals, label: 'Renewals due in the busiest hour', formula: 'peak_day_renewals * peak_hour_pct / 100', unit: renewals}
+    - {id: peak_charge_rps, label: 'Charges per second in the busiest hour', formula: 'peak_hour_renewals / HOUR', unit: charges/s}
+    - {id: charge_budget, label: 'Charges per second we plan to send', formula: 'pay_rate * target_util / 100', unit: charges/s}
+    - {id: budget_headroom, label: 'Plan against the busiest hour', formula: 'charge_budget / peak_charge_rps', unit: x}
+    - {id: drain_s, label: 'Time to charge the whole busiest day at the plan', formula: 'peak_day_renewals / charge_budget', unit: s}
+    - {id: serial_hours, label: 'Hours for one sequential job to charge the busiest day', formula: 'peak_day_renewals / serial_rate / HOUR', unit: hours}
+    - {id: worker_rate, label: 'Charges one worker makes', formula: 'worker_conc / charge_latency_s', unit: charges/s}
+    - {id: workers, label: 'Charge workers, with one spare', formula: 'ceil(charge_budget / worker_rate) + 1', unit: workers}
+    - {id: in_doubt, label: 'Charges in flight across the fleet, all in doubt if every worker dies', formula: 'workers * worker_conc', unit: charges}
+    - {id: first_fail_per_day, label: 'Declined first attempts a day', formula: 'avg_renewals_day * decline_pct / 100', unit: declines/day}
+    - {id: retry_charges_day, label: 'Retry charges a day', formula: 'first_fail_per_day * (1 - (1 - retry_recover_pct / 100) ** retry_attempts) / (retry_recover_pct / 100)', unit: charges/day}
+    - {id: left_after_1, label: 'Still unpaid after the first retry', formula: 'first_fail_per_day * (1 - retry_recover_pct / 100)', unit: renewals/day, aside: true}
+    - {id: left_after_2, label: 'Still unpaid after the second retry', formula: 'first_fail_per_day * (1 - retry_recover_pct / 100) ** 2', unit: renewals/day, aside: true}
+    - {id: left_after_3, label: 'Still unpaid after the third retry', formula: 'first_fail_per_day * (1 - retry_recover_pct / 100) ** 3', unit: renewals/day, aside: true}
+    - {id: involuntary_cancel_day, label: 'Subscriptions cancelled for non payment a day', formula: 'first_fail_per_day * (1 - retry_recover_pct / 100) ** retry_attempts', unit: cancels/day}
+    - {id: dunning_emails_day, label: 'Payment notices a day, first failure and cancel', formula: 'first_fail_per_day + involuntary_cancel_day', unit: emails/day}
+    - {id: change_day, label: 'Plan changes a day', formula: 'subs * change_pct / 100 / days_per_month', unit: changes/day}
+    - {id: change_collisions_day, label: 'Plan changes a day that land in a renewal', formula: 'change_day * renew_window_s / (days_per_month * DAY)', unit: changes/day}
+    - {id: trial_ends_day, label: 'Trials ending a day', formula: 'new_per_day * trial_pct / 100', unit: trials/day}
+    - {id: trial_charges_day, label: 'First charges from trials a day', formula: 'trial_ends_day * trial_conv_pct / 100', unit: charges/day}
+    - {id: invoices_year, label: 'Invoices made in a year', formula: 'avg_renewals_day * days_per_year', unit: invoices}
+    - {id: invoice_db_bytes, label: 'Bytes of invoice rows over the retention period', formula: 'invoices_year * retention_years * invoice_bytes', unit: bytes}
+    - {id: pdf_total_bytes, label: 'Bytes of invoice files over the retention period', formula: 'invoices_year * retention_years * pdf_bytes', unit: bytes}
+rubric:
+  strong:
+    - Works out the busiest day and hour against what the payment system takes, and sizes the charge workers with a spare
+    - Makes one charge per subscription and period impossible to repeat, with a unique row and the same key sent on every retry
+    - Handles a crash between the charge and its record by asking the payment system about the unknown charge
+    - Prorates a plan change from a versioned plan, so each invoice shows the price in force for its days
+    - Gives failed payments a timed retry schedule that stops on a hard decline, and tells the customer at set points
+  weak:
+    - Runs one nightly job that charges everyone in a loop
+    - Checks whether a period was charged, then charges, in two steps
+    - Edits the plan in place so old invoices change
+    - Retries forever or never tells the customer
+commonMistakes:
+  - Checking whether a period is charged and then charging, so two workers or a retry charge twice
+  - Recording the charge result in a separate write, so a crash between them loses the answer
+  - Editing the subscription plan in place, so an invoice no longer matches the plan it was made for
+  - Treating a slow or pending payment answer as a failure and charging again
+  - Charging everything in one midnight batch that cannot finish before the next one
+  - Retrying on a fixed timer with no stop on a hard decline
+vocabulary: [idempotency key, billing period, proration, plan version, invoice line, unique constraint, lease, outbox, retry schedule, hard decline, grace period, trial, ledger, pending charge, N+1]

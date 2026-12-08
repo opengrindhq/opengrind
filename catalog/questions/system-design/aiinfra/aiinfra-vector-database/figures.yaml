@@ -1,0 +1,414 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  ack_ms: 10
+  apply_ms: 100
+  recall_at: [0.71, 0.96, 0.99]
+  doc_ids: ['doc-4821', 'doc-9077', 'doc-1350']
+  positions: [62200412, 62200413, 62200414]
+  merge_at: 62200000
+  copy_from: 62150000
+  p99_share: 0.99
+  seg_ids: ['s-17', 's-18', 's-31']
+  seg_rows: [41, 7, 1093]
+  seg_small: '1M'
+  seg_ranges: ['0-61200000', '61200001-62200000']
+  shard_id: 'shard-2'
+  created: ['2026-11-02', '2026-11-20']
+  versions: [5, 6]
+  check_at: 62180000
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one search from the app to the shards}
+  - {id: shards, role: answer, label: the collection split into shards}
+  - {id: index, role: answer, label: what a shard holds in memory}
+  - {id: durable, role: answer, label: writes kept safe before the yes}
+  - {id: fresh, role: answer, label: new vectors and deletes}
+  - {id: compact, role: answer, label: keeping parts few and clean}
+  - {id: filters, role: answer, label: filters inside a shard}
+  - {id: check, role: answer, label: measuring recall}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: App, kind: client, layer: 0, note: stores and asks, hover: 'A product service, sending vectors made elsewhere and searching them'}
+    - {id: router, label: Query router, kind: service, lane: write, layer: 1, note: 'sends out, merges back', hover: 'Sends writes to the log, asks every shard on a search and merges their answers, since any shard can hold any of the nearest'}
+    - {id: coord, label: Coordinator, kind: database, layer: 2, reveal: shards, note: knows where shards are, hover: 'Shard map, the copies of each shard, and each shard''s list of parts'}
+    - {id: log, label: Write log, kind: queue, layer: 2, reveal: durable, note: keeps every write, hover: 'Every write in order, on three nodes in three zones, for each shard, so a search node can die without losing a write'}
+    - {id: checker, label: Recall checker, kind: worker, lane: read, note: checks answers, layer: 3, reveal: check, hover: 'Builds a frozen copy of each shard and runs sampled searches on it both approximately and exactly'}
+    - id: shards
+      label: Shard copies
+      kind: search
+      layer: 3
+      note: search the vectors
+      hover: 'Search nodes, each holding one shard; three copies of each shard in three zones'
+      compartments:
+      - title: each shard
+        lines:
+        - {text: a graph of near neighbours, reveal: index}
+        - {text: every vector kept small, reveal: index}
+        - {text: full vectors on flash, reveal: index}
+        - {text: sealed parts that never change, reveal: fresh}
+        - {text: a small part for new vectors, reveal: fresh}
+        - {text: a bit for each deleted row, reveal: fresh}
+        - {text: which rows match each filter value, reveal: filters}
+    - {id: builder, label: Builder, kind: worker, lane: write, layer: 3, reveal: compact, note: merges parts aside, hover: 'Merges sealed parts into large ones off the search nodes, so a rebuild never slows a search'}
+    - {id: segstore, label: Segment store, kind: storage, layer: 4, reveal: fresh, note: sealed parts as files, hover: 'An object store holding every sealed part''s files, so a new copy is filled from files instead of a busy node'}
+    edges:
+    - {from: app, to: router, label: searches and writes}
+    - {from: router, to: coord, label: looks up the shards, reveal: shards}
+    - {from: router, to: log, label: adds the write, reveal: durable}
+    - {from: router, to: checker, label: copies a few searches, async: true, reveal: check}
+    - {from: router, to: shards, label: asks every shard}
+    - {from: coord, to: shards, label: lists their parts, reveal: shards}
+    - {from: coord, to: builder, label: says what to merge, reveal: compact}
+    - {from: log, to: shards, label: passes new writes on, reveal: durable}
+    - {from: log, to: checker, label: replays the writes, reveal: check}
+    - {from: checker, to: segstore, label: reads the files, reveal: check}
+    - {from: shards, to: segstore, label: saves sealed parts, reveal: fresh}
+    - {from: builder, to: segstore, label: saves merged parts, reveal: compact}
+
+- id: write
+  form: sequence
+  title: A vector is written
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: router, of: diagram}
+    - {id: log, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: app, to: router, label: upsert, detail: 'The app sends an id, its vector of {{dims}} and its filter values. A delete is the same call with no vector.'}
+    - {from: router, to: log, label: add it, detail: 'The router picks the shard by a hash of the id and appends the record to that shard''s log.'}
+    - {from: log, label: two of three, detail: 'The log writes the record on two of its three nodes, each in its own zone, before it answers.'}
+    - {from: log, to: router, label: position, reply: true, detail: 'It answers with the record''s position in the shard''s log, a number that only grows.'}
+    - {from: router, to: app, label: 'ok, position', reply: true, detail: 'The write is now safe. The app gets the position back, and may pass it with a search to wait for its own write.'}
+    - {from: log, to: shards, label: new writes, detail: 'Each copy of the shard reads new records in order. It marks the id''s old row deleted, adds the new vector to its growing segment, and moves its applied position on.'}
+
+- id: search
+  form: sequence
+  title: A search with a filter
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: router, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: coord, of: diagram}
+    frames:
+    - {id: uncached, label: when the map is not cached}
+    - {id: late, label: when a shard is late}
+    messages:
+    - {from: app, to: router, label: search, detail: 'The app sends a query vector, how many results it wants, {{top_k}} here, and a filter such as a category and a date range.'}
+    - {from: router, to: coord, label: shard map, frame: uncached, detail: 'The router reads which copies hold each shard. It keeps the map in memory and watches it, so this call is rare.'}
+    - {from: coord, to: router, label: copies, reply: true, frame: uncached, detail: 'The coordinator returns each shard''s copies and which are ready.'}
+    - {from: router, to: shards, label: ask every shard, detail: 'It sends the search to one copy of each of the {{shards}}, all at once.'}
+    - {from: shards, label: 'plan, search', detail: 'Each copy counts the filter''s matches in every segment, picks a plan for each, and searches its segments side by side on separate cores.'}
+    - {from: shards, label: recheck, detail: 'It reads its best {{rerank}} at full precision from local flash, sorts them by true distance and keeps the best ten.'}
+    - {from: router, to: shards, label: ask another, frame: late, detail: 'A shard still silent at its usual p95 is asked again on another copy, and the first answer wins.'}
+    - {from: shards, to: router, label: 'ten, position', reply: true, detail: 'Each shard returns its ten with their distances and the log position it had applied.'}
+    - {from: router, label: merge, detail: 'The router merges the shards'' lists by distance and keeps the best ten.'}
+    - {from: router, to: app, label: results, reply: true, detail: 'It returns ids and distances, inside {{p99_ms}} at p99, filtered searches included.'}
+
+- id: delete
+  form: sequence
+  title: A vector is deleted, and an old update arrives late
+  reveal:
+  - {id: delete, role: answer, label: the app deletes an item}
+  - {id: late, role: answer, label: an older update is retried after it}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: router, of: diagram}
+    - {id: log, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: app, to: router, label: 'delete {{given.doc_ids[1]}}', detail: 'The app deletes the item, at version {{given.versions[1]}}. A delete is the write call with no vector.'}
+    - {from: router, to: log, label: add it, detail: 'The router appends it to the shard''s log, like any write.'}
+    - {from: log, to: router, label: '{{given.positions[1]}}', reply: true, detail: 'Two of three log nodes have it, and it answers with its position.'}
+    - {from: router, to: app, label: ok, reply: true, detail: 'The delete is safe now.'}
+    - {from: log, to: shards, label: new writes, detail: 'Each copy reads the record and finds the item''s one live row through its id map.'}
+    - {from: shards, label: 'row {{given.seg_rows[0]}}: deleted', detail: 'It sets that row''s bit in {{given.seg_ids[0]}}''s deleted rows. The graph is not touched: searches still step through the row but never return it.'}
+    - {from: app, to: router, label: 'upsert {{given.doc_ids[1]}}, version {{given.versions[0]}}', reveal: late, detail: 'A retry of an older update, held up on the way, arrives after the delete.'}
+    - {from: router, to: log, label: add it, reveal: late, detail: 'The log takes records in the order they arrive, so it lands after the delete.'}
+    - {from: log, to: shards, label: new writes, reveal: late, detail: 'Each copy reads it in turn.'}
+    - {from: shards, label: 'older, skipped', reveal: late, detail: 'The id map still holds the deleted item''s last version, {{given.versions[1]}}, so version {{given.versions[0]}} is skipped and the deleted vector never comes back.'}
+
+- id: check-run
+  form: sequence
+  title: One day's recall check on one shard
+  reveal:
+  - {id: freeze, role: answer, label: a frozen copy of the shard}
+  - {id: compare, role: answer, label: each search run two ways}
+  sequence:
+    actors:
+    - {id: router, of: diagram}
+    - {id: checker, of: diagram}
+    - {id: segstore, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: router, to: checker, label: a sample of searches, async: true, detail: 'All day the router copies {{check_queries}} with their filters, spread over five bands of filter share.'}
+    - {from: checker, to: segstore, label: 'files of {{given.shard_id}}', detail: 'The checker downloads the shard''s part files, as a restore does.'}
+    - {from: segstore, to: checker, label: graphs and full vectors, reply: true}
+    - {from: checker, to: log, label: 'replay up to {{given.check_at}}', detail: 'It replays the log up to one position and stops, so every search sees the same rows and the same deleted bits.'}
+    - {from: log, to: checker, label: the records, reply: true}
+    - {from: checker, label: the live way, reveal: compare, detail: 'It runs the day''s sample with the search the live copies run, at the same settings.'}
+    - {from: checker, label: the exact way, reveal: compare, detail: 'It runs it again exactly, every distance at full precision, in one pass over the full vectors.'}
+    - {from: checker, label: compare the two tens, reveal: compare, detail: 'Merged across shards as the router merges, the two top tens give recall per filter band, about half a point either way.'}
+
+- id: size
+  form: chart
+  title: One copy of the collection against one node
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Every vector at full precision, value: '{{raw_bytes}}', tone: bad}
+      - {label: What we fill on one node, value: '{{node_usable}}', tone: accent}
+
+- id: schema
+  form: network
+  title: What a shard keeps
+  caption: 'The log, the segment list, the rows of a segment and its deleted rows, with example rows'
+  reveal:
+  - {id: writes, role: answer, label: what a write is}
+  - {id: segs, role: answer, label: where vectors live}
+  - {id: dels, role: answer, label: how a delete is kept}
+  network:
+    style: tables
+    nodes:
+    - id: log-records
+      label: log_records
+      note: 'One log per shard, on three nodes. Appended, never changed.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: position, sub: bigint, badge: pk, note: Grows by one with every write to the shard}
+        - {text: op, sub: text, note: upsert or delete}
+        - {text: id, sub: text, note: 'The app''s id for the item'}
+        - {text: vector, sub: bytes, note: 'At full precision, empty for a delete'}
+        - {text: filters, sub: bytes, note: 'The filter values: category, language, date'}
+      - title: example rows
+        columns: [position, op, id, filters]
+        lines:
+        - cells: ['{{given.positions[0]}}', upsert, '{{given.doc_ids[0]}}', 'shoes, en, {{given.created[1]}}']
+        - cells: ['{{given.positions[1]}}', delete, '{{given.doc_ids[1]}}', '']
+    - id: segments
+      label: segments
+      reveal: segs
+      note: 'Kept by the coordinator. A shard searches every segment listed for it.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: segment, sub: text, badge: pk, note: The segment's name}
+        - {text: shard, sub: text, badge: index, note: Which shard it belongs to}
+        - {text: state, sub: text, note: 'growing, sealed or merged away'}
+        - {text: positions, sub: text, note: The range of log positions it holds}
+        - {text: vectors, sub: bigint, note: Rows written into it}
+        - {text: files, sub: text, note: 'Where its graph and vectors sit in the segment store'}
+      - title: example rows
+        columns: [segment, state, positions, vectors]
+        lines:
+        - cells: ['{{given.seg_ids[0]}}', sealed, '{{given.seg_ranges[0]}}', '{{max_segment}}']
+        - cells: ['{{given.seg_ids[1]}}', sealed, '{{given.seg_ranges[1]}}', '{{given.seg_small}}']
+    - id: rows
+      label: segment_rows
+      reveal: segs
+      note: 'Inside one segment, in memory. The graph links rows, not ids.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: row, sub: int, badge: pk, note: Its place in the segment}
+        - {text: id, sub: text, badge: index, note: 'The app''s id; a map finds an id''s one live row'}
+        - {text: code, sub: bytes, note: 'The vector at a byte a dimension'}
+        - {text: links, sub: bytes, note: Rows of its nearest neighbours in the graph}
+        - {text: filters, sub: bytes, note: 'Filter values'}
+      - title: example rows
+        columns: [row, id, filters]
+        lines:
+        - cells: ['{{given.seg_rows[0]}}', '{{given.doc_ids[1]}}', 'books, en, {{given.created[0]}}']
+        - cells: ['{{given.seg_rows[2]}}', '{{given.doc_ids[2]}}', 'shoes, de, {{given.created[0]}}']
+    - id: deleted
+      label: deleted_rows
+      reveal: dels
+      note: 'One bitmap per segment. A set bit means skip this row in results.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: segment, sub: text, badge: pk, note: Whose rows}
+        - {text: row, sub: int, badge: pk, note: The row deleted or replaced}
+        - {text: position, sub: bigint, note: The log position that deleted it}
+      - title: example rows
+        columns: [segment, row, position]
+        lines:
+        - cells: ['{{given.seg_ids[0]}}', '{{given.seg_rows[0]}}', '{{given.positions[1]}}']
+        - cells: ['{{given.seg_ids[1]}}', '{{given.seg_rows[1]}}', '{{given.positions[2]}}']
+
+- id: per-vector
+  form: chart
+  title: Memory for one vector, three ways to index
+  reveal:
+  - {id: bytes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Graph over full vectors, value: '{{graph_full_bytes}}', tone: bad}
+      - {label: Graph over a byte a dimension, value: '{{graph_sq_bytes}}', tone: accent}
+      - {label: Partitions of short codes, value: '{{pq_mem_bytes}}'}
+
+- id: curve
+  form: row
+  title: Recall against time at three settings
+  reveal:
+  - {id: lists, role: answer, label: the setting that moves it}
+  - {id: costs, role: answer, label: what each costs and finds}
+  row:
+    strips:
+    - label: As short as the answer
+      cells:
+      - {text: '{{top_k}}', sub: kept, reveal: lists}
+      - {text: '{{given.recall_at[0]}}', sub: 'recall at ten, {{search_k_ms}}', tone: bad, reveal: costs}
+    - label: The setting we run
+      cells:
+      - {text: '{{ef_mid}}', sub: kept, reveal: lists}
+      - {text: '{{given.recall_at[1]}}', sub: 'recall at ten, {{search_ms}}', tone: good, reveal: costs}
+    - label: A long list
+      cells:
+      - {text: '{{ef_high}}', sub: kept, reveal: lists}
+      - {text: '{{given.recall_at[2]}}', sub: 'recall at ten, {{search_high_ms}}', reveal: costs}
+      then: 'Each step up the list buys less recall for the extra time'
+
+- id: compact
+  form: sequence
+  title: Two segments are merged while writes go on
+  reveal:
+  - {id: steps, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: coord, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: segstore, of: diagram}
+    messages:
+    - {from: coord, to: builder, label: 'merge at {{given.merge_at}}'}
+    - {from: builder, to: segstore, label: 'read {{given.seg_ids[0]}}, {{given.seg_ids[1]}}'}
+    - {from: builder, label: rebuild}
+    - {from: builder, to: segstore, label: 'write {{given.seg_ids[2]}}'}
+    - {from: builder, to: coord, label: done, reply: true}
+    - {from: coord, to: shards, label: new list}
+    - {from: shards, to: segstore, label: 'download {{given.seg_ids[2]}}'}
+    - {from: shards, label: 'redo deletes, swap'}
+
+- id: visible
+  form: chart
+  title: From a write to a search that finds it
+  caption: 'Milliseconds after the app sends a write'
+  reveal:
+  - {id: times, role: answer}
+  data:
+    derive:
+    - {name: visible_ms, formula: 'ack_ms + apply_ms'}
+  chart:
+    x: {kind: number, label: ms after the app sends a write}
+    bands:
+    - id: safe
+      label: Safe
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{given.ack_ms}}', label: on two of three}
+    - id: found
+      label: Searchable
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{given.ack_ms}}', label: logged}
+      - {start: '{{given.ack_ms}}', end: '{{given.visible_ms}}', label: applied on every copy, tone: accent}
+
+- id: plans
+  form: row
+  title: 'A filter matches few rows: three ways to search'
+  reveal:
+  - {id: filter, role: setup, label: one large segment and a filter}
+  - {id: ways, role: answer, label: what each way costs and finds}
+  row:
+    strips:
+    - label: The case
+      cells:
+      - {text: '{{max_segment}}', sub: in the segment}
+      - {text: '{{seg_cross}}', sub: of them match}
+    - label: Search, then filter
+      reveal: ways
+      cells:
+      - {text: '{{post_recall}}', sub: recall at ten, tone: bad}
+    - label: Scan only the matches
+      reveal: ways
+      cells:
+      - {text: '{{cross_ms}}', sub: 'exact, split across cores'}
+    - label: Filter inside the walk
+      reveal: ways
+      cells:
+      - {text: '{{cross_ms}}', sub: 'approximate, on one core'}
+      then: 'The same core time; only the scan can be split'
+
+- id: rebuild
+  form: sequence
+  title: A new copy of a shard after a node dies
+  reveal:
+  - {id: steps, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: coord, of: diagram}
+    - {id: log, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: segstore, of: diagram}
+    messages:
+    - {from: coord, to: shards, label: 'copy {{given.shard_id}}: list as of {{given.copy_from}}'}
+    - {from: shards, to: segstore, label: download segments}
+    - {from: segstore, to: shards, label: '{{restore_s}} of files', reply: true}
+    - {from: shards, to: log, label: 'read after {{given.copy_from}}'}
+    - {from: log, to: shards, label: newer records, reply: true}
+    - {from: shards, label: apply to its position}
+    - {from: shards, to: coord, label: ready, reply: true}
+
+- id: tail
+  form: row
+  title: One search asks every shard
+  reveal:
+  - {id: fan, role: setup, label: one search and its shards}
+  - {id: odds, role: answer, label: how often all answer in time}
+  row:
+    strips:
+    - label: One search
+      cells:
+      - {text: '{{shards}}', sub: asked at once}
+      - {text: '{{given.p99_share}}', sub: answers inside its p99}
+    - label: Every shard in time
+      reveal: odds
+      cells:
+      - {text: '{{all_fast}}', sub: our design, tone: accent}
+      - {text: '{{all_fast_full}}', sub: 'full vectors, {{shards_full}}', tone: bad}
+      then: A search waits for its slowest shard
+    - label: A late shard asked again
+      reveal: odds
+      cells:
+      - {text: '{{hedged_late}}', sub: still waiting on one, tone: good}

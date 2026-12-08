@@ -1,0 +1,281 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Take buy and sell orders at a price, match them by best price and then arrival order, and keep every partly filled order exact.
+
+scenario:
+  opener: Design the order book of a stock exchange.
+  brief: >-
+    Traders place buy and sell orders for one share, each with a price and a quantity, both whole numbers. When a buy and a
+    sell can trade, they do: the best price always goes first, and among orders at one price the one that arrived first goes
+    first. An order that is not used up waits in the book until it trades or is cancelled. Build the classes behind the
+    Exchange class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: Exchange
+  constructor: []
+  methods:
+    - name: place
+      params:
+        - {name: id, type: string}
+        - {name: side, type: string}
+        - {name: price, type: long}
+        - {name: quantity, type: long}
+      returns: long
+      stage: place-and-match
+      about: Places a limit order and returns how much of it traded in this call, or -1 if the request is not valid.
+    - name: trades
+      params: []
+      returns: "list<string>"
+      stage: place-and-match
+      about: Every trade so far, oldest first, as lines like B1 S1 5@100.
+    - name: best_bid
+      params: []
+      returns: long
+      stage: place-and-match
+      about: The highest price among waiting buy orders, or 0 if there are none.
+    - name: best_ask
+      params: []
+      returns: long
+      stage: place-and-match
+      about: The lowest price among waiting sell orders, or 0 if there are none.
+    - name: depth
+      params:
+        - {name: side, type: string}
+        - {name: levels, type: int}
+      returns: "list<string>"
+      stage: place-and-match
+      about: One line like 100x5 for each price on this side that has waiting quantity, best price first, at most this many lines.
+    - name: cancel
+      params:
+        - {name: id, type: string}
+      returns: bool
+      stage: cancel-and-amend
+      about: Removes what is left of a waiting order. False if nothing was changed.
+    - name: status
+      params:
+        - {name: id, type: string}
+      returns: string
+      stage: cancel-and-amend
+      about: The order's state as one word, or the empty string if the id was never accepted.
+    - name: remaining
+      params:
+        - {name: id, type: string}
+      returns: long
+      stage: cancel-and-amend
+      about: The quantity still waiting, 0 for a finished order, -1 for an unknown id.
+    - name: filled_qty
+      params:
+        - {name: id, type: string}
+      returns: long
+      stage: cancel-and-amend
+      about: The quantity that has traded so far, or -1 for an unknown id.
+    - name: reduce_to
+      params:
+        - {name: id, type: string}
+        - {name: quantity, type: long}
+      returns: bool
+      stage: cancel-and-amend
+      about: Lowers the waiting quantity of an order, keeping its place in the queue. False if nothing was changed.
+    - name: place_typed
+      params:
+        - {name: id, type: string}
+        - {name: side, type: string}
+        - {name: price, type: long}
+        - {name: quantity, type: long}
+        - {name: kind, type: string}
+      returns: long
+      stage: order-types
+      about: Like place, for an order of the named kind. Returns how much traded in this call, or -1 if the request is not valid.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: units
+    stage: place-and-match
+    text: >-
+      A side is the word buy or the word sell, in lower case. A price and a quantity are whole numbers above 0. A price is in
+      paise, so nothing is ever fractional. Orders arrive in the order of the calls, and that order is their arrival order.
+    ask: What are the sides, what unit is a price in, and what decides which order arrived first?
+    answer: Buy or sell in lower case. Price and quantity are whole numbers above 0, with price in paise. The order of the calls is the order of arrival.
+    volunteer: true
+  - id: ids
+    stage: place-and-match
+    text: >-
+      An order id is any non-empty string. An id is used once for good: placing an id that was ever accepted before, even one
+      whose order has finished, is not valid.
+    ask: Can an id come back once its order has finished?
+    answer: No. An id that was ever accepted is never accepted again.
+  - id: bad-requests
+    stage: place-and-match
+    text: >-
+      Nothing throws. place returns -1 and changes nothing when the side is not buy or sell, the price or the quantity is not
+      above 0, the id is empty, or the id was used. depth returns an empty list for a side that is not buy or sell and for a
+      number of levels below 1.
+    ask: What should happen on a request that can't be met?
+    answer: Nothing throws. place returns -1 and changes nothing, and depth returns an empty list.
+    volunteer: true
+  - id: crossing
+    stage: place-and-match
+    text: >-
+      A buy order trades with waiting sell orders priced at or below its own price, and a sell order with waiting buy orders
+      priced at or above its own. The best price goes first: the lowest sell for a buy, the highest buy for a sell. At one price the
+      order that arrived first goes first.
+    ask: Which waiting orders does a new order trade with, and in what order?
+    answer: Those whose price is good enough for it. Best price first, and at one price the earliest arrival first.
+  - id: trade-price
+    stage: place-and-match
+    text: >-
+      Each trade is for the smaller of the two quantities left, at the price of the order that was already waiting. A new
+      order keeps trading until it is used up or nothing waiting suits its price.
+    ask: At whose price does a trade happen, and how much trades?
+    answer: At the price of the waiting order, for the smaller of the two quantities. The new order carries on until it is used up or nothing suits it.
+  - id: resting
+    stage: place-and-match
+    text: >-
+      What is left of a new order waits in the book at its own price, behind the orders already at that price. place returns
+      the total quantity the new order traded in this call, 0 if it only waited.
+    ask: What happens to what is left of an order, and what does place return?
+    answer: It waits at its own price, last in line at that price. place returns the quantity traded by this call.
+  - id: trade-log
+    stage: place-and-match
+    text: >-
+      trades lists each trade as the buy id, the sell id, then the quantity, an at sign and the price, like B1 S1 5@100,
+      separated by spaces, in the order the trades happened. With no trades it is an empty list.
+    ask: What does a trade look like in the list, and in what order?
+    answer: Buy id, sell id, quantity@price, like B1 S1 5@100, in the order they happened.
+  - id: best-and-depth
+    stage: place-and-match
+    text: >-
+      best_bid is the highest price among waiting buy orders and best_ask the lowest among waiting sells, each 0 when that side
+      is empty. depth gives one line for each price on a side that has waiting quantity, written price, the letter x and the
+      total waiting quantity at that price, like 100x5. The best price comes first, which is the highest for buy and the lowest
+      for sell, and at most the asked number of lines are given.
+    ask: How do I read the state of the book?
+    answer: best_bid and best_ask give the best price on each side, or 0. depth lists price x quantity for each price, best first, up to the number asked.
+  - id: cancel-rule
+    stage: cancel-and-amend
+    text: >-
+      cancel removes what is left of an order that still has quantity waiting, and returns true. It returns false and changes
+      nothing for an id that was never accepted, an order that has traded fully, and an order that was cancelled. Trades that
+      already happened stay as they are, and a cancelled order's id stays used.
+    ask: What can be cancelled, and what stays when it is?
+    answer: Any order with quantity still waiting. Anything else returns false. Trades already made stay, and the id stays used.
+  - id: cancel-race
+    stage: cancel-and-amend
+    text: >-
+      Calls are handled one at a time in the order they come. If a trade used an order up before the cancel came, the cancel finds
+      nothing waiting and returns false. If the cancel came first, the order takes no part in later trades.
+    ask: What if a cancel arrives for an order that is just trading?
+    answer: Whichever call came first wins. After a full trade the cancel returns false, and after a cancel the order trades no more.
+  - id: status-words
+    stage: cancel-and-amend
+    text: >-
+      status is open for an order waiting with nothing traded, partial for one waiting with part traded, filled for one that
+      has traded its whole quantity, and cancelled for one that was cancelled, even if part of it had traded. An unknown id
+      gives the empty string.
+    ask: What states can an order be in?
+    answer: open, partial, filled or cancelled, and the empty string for an id never accepted. Cancelled wins over partial.
+  - id: remaining-and-filled
+    stage: cancel-and-amend
+    text: >-
+      remaining is the quantity waiting, which is 0 for a filled or cancelled order and -1 for an unknown id. filled_qty is the
+      quantity traded so far, which stays as it was after a cancel, and is -1 for an unknown id.
+    ask: How do I see how much of an order is done?
+    answer: remaining is what still waits, 0 once finished, and filled_qty is what has traded. Both give -1 for an unknown id.
+  - id: reduce-rule
+    stage: cancel-and-amend
+    text: >-
+      reduce_to sets the waiting quantity of an order to the given number, and the order keeps its place in the queue at its
+      price. It works only if the order has quantity waiting and the number is at least 1 and below what is waiting now. In any
+      other case it returns false and changes nothing.
+    ask: Can an order's quantity be changed, and does it lose its place?
+    answer: It can be lowered to a smaller whole number above 0 while it waits, and it keeps its place. Anything else returns false.
+  - id: kinds
+    stage: order-types
+    text: >-
+      place_typed takes a kind that is limit, ioc or fok, in lower case. A limit order is the same as place. A request that is not
+      valid, including an unknown kind, returns -1, changes nothing and does not use up the id.
+    ask: What kinds of order are there, and what is a bad one?
+    answer: limit, ioc and fok. limit is just place. A bad request returns -1 and leaves the id unused.
+  - id: ioc
+    stage: order-types
+    text: >-
+      An ioc order trades what it can at once, in the usual price and arrival order, and what is left is cancelled. It never
+      waits in the book. It returns the quantity traded, which may be 0. Its status is filled if it traded everything, and
+      cancelled otherwise.
+    ask: What does an immediate-or-cancel order do with what it can't trade?
+    answer: The rest is cancelled at once and never waits. It returns the quantity traded, and its status is filled or cancelled.
+  - id: fok
+    stage: order-types
+    text: >-
+      A fok order trades its whole quantity at once or not at all. If the waiting orders at prices that suit it hold at least
+      its quantity, it trades like a limit order and ends filled. Otherwise there are no trades and the book is unchanged, the
+      order is cancelled, and the call returns 0.
+    ask: What does a fill-or-kill order do when the whole quantity is not there?
+    answer: Nothing trades and nothing in the book changes. The order is cancelled and the call returns 0.
+  - id: used-ids
+    stage: order-types
+    text: An id accepted as ioc or fok is used, even when the order traded nothing. A later place or place_typed with that id returns -1.
+    ask: Is the id of an order that traded nothing free again?
+    answer: No. Once an order is accepted its id is used, whatever came of it.
+
+stages:
+  - id: place-and-match
+    title: Place and match
+    goal: Orders trade by best price and then arrival, and what is left waits in the book.
+    minutes: {machine-coding: 45, implementation: 24}
+  - id: cancel-and-amend
+    title: Cancel and amend
+    goal: Waiting orders can be cancelled or reduced, and every order's progress can be read.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: order-types
+    title: Order types
+    goal: Orders can be immediate-or-cancel or fill-or-kill, and still use the same matching.
+    minutes: {machine-coding: 25, implementation: 14}
+
+twists:
+  - id: order-types
+    say: Some traders want an order that never waits, and some want all or nothing. What changes?
+    listenFor:
+      - Matching stays one routine, and what happens to the rest of an order is decided by a part chosen for the kind.
+      - A check that the whole quantity is there must not change the book until it passes.
+    stage: order-types
+  - id: stop-orders
+    say: A stop order sleeps until the price of the last trade reaches its trigger, then becomes a normal order. How do you add it?
+    listenFor:
+      - Sleeping orders live outside the book, keyed by trigger, so matching never sees them.
+      - After every trade the trigger check runs, and a woken order can cause more trades and more wakes.
+  - id: iceberg
+    say: A large order should show only a slice of its quantity and refill the slice as it trades. What changes?
+    listenFor:
+      - The order behind a queue slot holds a hidden quantity, and the slot shows only the slice.
+      - A refilled slice goes to the back of the queue at its price, so time priority is kept honest.
+  - id: accounts
+    say: Traders have cash and shares, and an order must be covered. Where does that go?
+    listenFor:
+      - Cover is reserved when an order is accepted and released when it is cancelled or used up.
+      - A trade settles both accounts together, and the book itself does not change.
+  - id: cancel-race
+    say: A cancel and a match arrive from two threads at the same moment. How do you decide who wins?
+    listenFor:
+      - Matching and cancelling are changes to one book, so one lock around the book gives them a single order.
+      - Whichever takes the lock first wins, and the loser sees an honest answer such as false.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns nothing into the answer each method gives. An order book owns two sides,
+    one for buys and one for sells, and each side keeps its prices in order with a first-in first-out line of orders at every
+    price, so the best order is always the first one looked at. Matching is one routine on the book. What happens to the rest
+    of an order is a small replaceable part chosen by the order's kind, so a new kind of order is a new class and matching never changes.
+
+hints:
+  - level: 1
+    text: What must be true of the waiting orders so that the best one is always the first one you look at?
+    when: stuck on where to start
+  - level: 2
+    text: Give each price its own first-in first-out line, and keep the prices themselves in order, best first.
+    when: choosing the order of trades has many branches
+  - level: 3
+    text: Write the loop for one new order alone first. Take the best opposite price, trade, and repeat until it is used up or nothing suits it.
+    when: the matching code is hard to start

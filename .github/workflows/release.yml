@@ -1,0 +1,134 @@
+name: Release
+
+# The Release button: Actions, Release, Run workflow, with the tag to release. It never runs on its own.
+# It builds the Mac release with jobs/local/local.sh release (mac/scripts/release.sh) and uploads the DMG and the appcast
+# to the GitHub release for the tag. docs/releasing.md says the rest: apps.json and the publish that follow.
+# With dry_run it does all of that but the upload: the DMG and the appcast are kept as this run's artifact instead.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to release, v<X.Y.Z>. Push it first."
+        required: true
+      dry_run:
+        description: "Build, sign and notarize, but upload nothing to a release: keep the DMG as the run's artifact."
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-26
+    # The keys are secrets of this environment, which only runs started from main can use.
+    environment: release
+    env:
+      TAG: ${{ inputs.tag }}
+      # "Developer ID Application: <name> (<team id>)", a variable of the release environment.
+      OPENGRIND_SIGN_IDENTITY: ${{ vars.OPENGRIND_SIGN_IDENTITY }}
+      OPENGRIND_NOTARY_PROFILE: opengrind
+      OPENGRIND_RELEASE_URL: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: The tag is a version
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must be v<X.Y.Z>, not '$TAG'"; exit 1; }
+          [ -n "$OPENGRIND_SIGN_IDENTITY" ] || { echo "the release environment has no OPENGRIND_SIGN_IDENTITY variable"; exit 1; }
+
+      # The whole history: release.sh reads the tag, and the parity check needs origin/main.
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+
+      - name: Set up the checks
+        run: jobs/local/local.sh setup
+
+      # A failed check stops the release here, before any key is touched.
+      - name: Checks
+        run: jobs/local/local.sh check
+
+      # A keychain of this run's own, the default for the rest of the job, deleted at the end.
+      - name: Import the keys
+        env:
+          DEVID_KEY_B64: ${{ secrets.OPENGRIND_DEVID_KEY_B64 }}
+          DEVID_CER_B64: ${{ secrets.OPENGRIND_DEVID_CER_B64 }}
+          ASC_KEY_B64: ${{ secrets.OPENGRIND_ASC_KEY_SR6UL3DZTS_B64 }}
+          SPARKLE_KEY_B64: ${{ secrets.OPENGRIND_SPARKLE_UPDATE_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          keys="$RUNNER_TEMP/keys"; mkdir -m 700 "$keys"
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -d user -s "$keychain"
+
+          # The Developer ID identity: its private key and its certificate.
+          printf '%s' "$DEVID_KEY_B64" | base64 --decode > "$keys/devid.key"
+          printf '%s' "$DEVID_CER_B64" | base64 --decode > "$keys/devid.cer"
+          security import "$keys/devid.key" -k "$keychain" -t priv -f openssl -T /usr/bin/codesign
+          security import "$keys/devid.cer" -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          identities="$(security find-identity -v -p codesigning "$keychain")"
+          grep -qF "\"$OPENGRIND_SIGN_IDENTITY\"" <<<"$identities" \
+            || { echo "the Developer ID identity is not valid in the keychain:"; echo "$identities"; exit 1; }
+
+          # The notarytool profile, from the App Store Connect key.
+          printf '%s' "$ASC_KEY_B64" | base64 --decode > "$keys/AuthKey_SR6UL3DZTS.p8"
+          xcrun notarytool store-credentials "$OPENGRIND_NOTARY_PROFILE" --key "$keys/AuthKey_SR6UL3DZTS.p8" \
+            --key-id SR6UL3DZTS --issuer a59bea2d-41f1-4409-a52f-3f8c6f2332a5 --keychain "$keychain"
+
+          # Sparkle's update key. Its tools come with the app's build, which release.sh would do anyway.
+          (cd mac && swift build -c release --product OpenGrindApp >/dev/null)
+          printf '%s' "$SPARKLE_KEY_B64" | base64 --decode > "$keys/sparkle.key"
+          mac/.build/artifacts/sparkle/Sparkle/bin/generate_keys --account opengrind -f "$keys/sparkle.key"
+
+          rm -rf "$keys"
+
+      # The appcast keeps the last few versions, so it starts from the one already out, if there is one.
+      - name: The appcast so far
+        run: |
+          mkdir -p mac/build/release
+          latest="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
+          if [ -n "$latest" ]; then
+            gh release download "$latest" --pattern appcast.xml --dir mac/build/release || echo "no appcast in $latest"
+          fi
+
+      - name: Build, sign and notarize
+        run: jobs/local/local.sh release
+
+      - name: Upload to the GitHub release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          version="${TAG#v}"
+          gh release create "$TAG" --verify-tag --title "OpenGrind $version" \
+            "mac/build/release/OpenGrind-$version.dmg" mac/build/release/appcast.xml
+          echo "Released $TAG. Next: set jobs/publish/apps.json's mac.latest to $version and publish (docs/releasing.md)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the DMG for inspection (dry run)
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenGrind-${{ inputs.tag }}-dry-run
+          path: |
+            mac/build/release/OpenGrind-*.dmg
+            mac/build/release/appcast.xml
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove the keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/keys"

@@ -1,0 +1,23 @@
+class MyQueue:
+    def __init__(self):
+        self.inbox = []   # new values land here, newest on top
+        self.outbox = []  # the oldest value is on top, ready to pop or peek
+
+    def push(self, x):
+        self.inbox.append(x)
+
+    def _refill(self):
+        if not self.outbox:
+            while self.inbox:
+                self.outbox.append(self.inbox.pop())
+
+    def pop(self):
+        self._refill()
+        return self.outbox.pop()
+
+    def peek(self):
+        self._refill()
+        return self.outbox[-1]
+
+    def empty(self):
+        return not self.inbox and not self.outbox

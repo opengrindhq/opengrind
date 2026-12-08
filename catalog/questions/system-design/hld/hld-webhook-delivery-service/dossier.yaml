@@ -1,0 +1,227 @@
+schema: 1
+scale:
+  - 'About {{events_per_day}} are accepted, which is {{event_qps}} on average and {{peak_event_qps}} at peak.'
+  - 'Each event matches {{subs_per_event}} on average, so {{deliveries_day}} are made a day, {{peak_first_qps}} at peak.'
+  - '{{fail_pct}} of first tries fail, and with {{retries_per_failed}} on average that makes {{attempts_day}} a day, {{peak_attempt_qps}} at peak.'
+  - 'At {{avg_latency_s}} an answer, the peak needs {{slots_needed}} open at once, so {{workers}} with a spare and headroom, holding {{fleet_slots}}.'
+  - 'One customer with {{hog_share_pct}} of deliveries, whose endpoints hang for {{timeout_s}}, wants {{hog_slots}}. Together that is {{shared_demand}}, {{shared_over}} what the fleet holds.'
+  - 'Limited to {{endpoint_cap}} for each of {{hog_endpoints}}, that customer holds {{capped_slots}} and the fleet runs at {{isolated_util}}.'
+  - 'That customer''s backlog grows by {{hog_backlog_hour}} an hour and clears about {{hog_catchup_s}} after the endpoints recover.'
+  - 'Event bodies kept {{payload_retention_days}} take {{payload_store}}, attempt records kept {{log_retention_days}} take {{log_store}}, {{pending_retries}} wait at once in {{pending_bytes}}, and subscriptions take {{sub_bytes}}.'
+  - 'Waits start at {{backoff_base_s}}, grow by a factor of {{backoff_factor}} to a cap of {{backoff_cap_s}}, so {{max_retries}} fit in {{retry_window_h}}.'
+  - 'A signed request is accepted up to {{sign_tolerance_s}} old.'
+clarifications:
+  - question: How many events come in, and how many endpoints does each reach?
+    answer: 'About {{events_per_day}}, each matching {{subs_per_event}} on average. {{endpoints}} are registered.'
+  - question: What do once and quickly mean?
+    answer: Delivery should be fast on the first try. Exactly once is not promised, but every request carries an event id so a receiver can drop a repeat.
+    figures: [repeat:arrived]
+  - question: How long do we keep trying a failing endpoint?
+    answer: 'For {{retry_window_h}}, with growing waits. After that the delivery is marked failed and the customer can replay it by hand.'
+  - question: How does a customer know a request is ours?
+    answer: Each endpoint has its own secret and requests are signed with it. Secrets can be rotated.
+    figures: [signing:request]
+  - question: What do customers see?
+    answer: Each delivery's attempts, with the answer, how long it took and when the next try is due. They can replay a delivery.
+  - question: What counts as success?
+    answer: 'Any success code within {{timeout_s}}. Anything else is a failure and is tried again.'
+  - question: Does order matter?
+    answer: No, order is not promised. Events carry a created time and an id.
+  - question: Are some customers much bigger than others, and do some have slow endpoints?
+    answer: Yes. A few customers own a large share of deliveries, and any endpoint can be slow, down or hanging. Decide what that does to everyone else.
+    figures: [hog-case:crowd]
+  - question: What is left out?
+    answer: How senders build events, changing payloads on the way, delivery in order, billing, and what the customer does after it receives an event.
+approaches:
+  - id: post-and-loop
+    name: Post from a queue and retry in a loop
+    idea: One queue of jobs, one pool of workers. A worker posts and, on a failure, waits and tries again.
+    keyInsight: It works until the first endpoint hangs. Workers sleeping through waits cannot cover the retries waiting at once, and one slow customer takes the shared pool.
+    commonMistakes:
+      - One shared worker pool, so one hanging customer holds every connection
+      - Retrying at a fixed short interval
+  - id: stored-and-split
+    name: Store first, retry from a table
+    idea: The event is stored before the sender is answered. Failures are written as rows with due times and put back by a scheduler.
+    keyInsight: Nothing accepted is lost, and a wait costs a row instead of a worker. It still lets one slow customer take the fleet.
+  - id: lanes-store-signing
+    name: Limited lanes, a due-time store and signed timestamps
+    idea: Jobs are split by endpoint and each endpoint has a small limit on open requests, with a pause after a run of failures. Retries wait in a store of due times with exponential waits moved by a random amount. Every request carries the event id and a signature over the timestamp and body.
+    keyInsight: Each part answers one danger. The limit keeps a slow customer to itself, the store makes waits cheap and survives restarts, the ids make a repeat visible, and the timestamp makes a capture go stale.
+    strong: true
+    commonMistakes:
+      - Claiming exactly once delivery while a crash after sending repeats the request
+      - Signing the body without a timestamp
+wrongApproaches:
+  - id: ack-first
+    idea: Answer the sender as soon as the request arrives and store the event afterwards.
+    whyWrong: A crash after the answer loses an event the sender believes is safe, and it will never send it again.
+    counterexample: The ingest server dies a moment after answering and before writing.
+    probe: The sender has been told accepted and the server dies. Where is the event?
+    figures: [accept]
+  - id: shared-pool
+    idea: Every worker takes the next job from one shared queue.
+    whyWrong: A customer whose endpoints hang holds connections for the whole time limit, takes more than the spare room, and every other customer's jobs wait behind it.
+    counterexample: One big customer's endpoints all stop answering at the busiest hour.
+    probe: One customer with a twentieth of all deliveries has endpoints that never answer. How many connections does it want, and what happens to everyone else?
+    figures: [hog-case]
+  - id: sleep-retry
+    idea: A worker waits out the delay and tries again.
+    whyWrong: Far more deliveries wait than there are workers, and a restart loses every one of them.
+    counterexample: A worker restarts while holding many waiting retries.
+    probe: How many retries are waiting at any moment, and how many workers do you have?
+    figures: [backoff]
+  - id: fixed-wait
+    idea: Retry every failing delivery after the same short wait.
+    whyWrong: A down endpoint is hit again and again, and when it recovers everything waiting returns at the same moment.
+    counterexample: An endpoint with many waiting deliveries comes back up.
+    probe: An endpoint recovers and a great many deliveries all have the same due time. What does it receive in that second?
+    figures: [backoff:herd]
+  - id: exactly-once
+    idea: Promise exactly once by marking a delivery done as soon as the request succeeds.
+    whyWrong: The worker can die between the success and the mark, or the reply can be lost, and the request is sent again.
+    counterexample: A worker crashes just after the endpoint answered with success.
+    probe: The worker dies after a success and before it writes anything down. What happens next, and what does the receiver see?
+    figures: [crash]
+  - id: body-only-signature
+    idea: Sign the body and send the signature in a header.
+    whyWrong: A captured request stays valid for ever, so anyone who saw it once can send it again at any time.
+    counterexample: A request is captured today and sent again next month.
+    probe: Someone recorded one of your requests last month. What can they do with it today?
+    figures: [signing]
+hints:
+  - level: 1
+    text: Which number in your estimates should shape the delivery fleet most?
+    when: They size delivery by events per second and ignore how long each request waits.
+  - level: 2
+    text: A customer's endpoints stop answering. What does that do to the connections you have, and to other customers?
+    when: They have one shared pool and have not thought about a customer who hangs.
+  - level: 3
+    text: Where does a delivery wait between tries, and who is holding anything while it waits?
+    when: They retry by sleeping in a worker or by retrying at once.
+  - level: 4
+    text: A worker dies after the endpoint says success. What does the next try look like to the receiver, and how does it know?
+    when: They claim exactly once, or have not thought about a crash between sending and recording.
+  - level: 5
+    text: Someone saw one of your requests go by. What stops them sending it again next week?
+    when: Their signing covers the body only, or they have no signing.
+deepDives:
+  - question: One customer's endpoints all hang. How do you keep everyone else's deliveries moving?
+    goodAnswer: 'Works out that connections needed are rate times time to answer, so the fleet needs {{slots_needed}} and holds {{fleet_slots}}. A customer with {{hog_share_pct}} of deliveries that hang for {{timeout_s}} wants {{hog_slots}} more, {{shared_over}} the fleet together, so a shared pool slows everyone. Rejects a worker set for each customer as wasteful and still unfair inside a customer. Splits jobs into lanes by endpoint, starts a job only when its endpoint is under a small limit of {{endpoint_cap}}, and pauses an endpoint after a run of failures with a probe to resume. The hung customer then holds {{capped_slots}} and the fleet runs at {{isolated_util}}. Says its own backlog grows by {{hog_backlog_hour}} an hour, clears in about {{hog_catchup_s}}, and that bodies are kept long enough. Bounds what a worker parks for each endpoint so a hung endpoint cannot block healthy ones, and counts each endpoint''s open requests in one place by giving each lane to one worker. Under the push, says fast errors hold no connections for long but trip the pause sooner, and that on resume the waiting retries of that endpoint are pulled forward so they drain at the limit instead of sitting out waits as long as {{backoff_cap_s}}.'
+    push: A customer's endpoints start returning errors at once instead of hanging. What does your design do differently, and what happens to their queued events when they come back?
+    figures: [hog-bars, hog-case, lane-path]
+  - question: A delivery fails. How does it get retried, and what if a worker dies mid-way?
+    goodAnswer: 'Rejects sleeping in the worker, since {{pending_retries}} wait at once against the {{fleet_slots}} the fleet holds, and rejects requeueing with a delay, which blocks or churns the queue. Writes a row with a due time and lets a scheduler put the job back, claiming rows with a lease so two schedulers do not collide. Waits start at {{backoff_base_s}}, grow by a factor of {{backoff_factor}} to a cap of {{backoff_cap_s}}, each moved by a random amount, so {{max_retries}} fit in {{retry_window_h}}. Says a crash after a success and before the record means the request is sent again, so delivery is at least once, every request carries an event id and a delivery id, and the receiver drops repeats. Says a dead scheduler delays retries by the lease plus a scan period.'
+    push: Your scheduler claimed a great many due rows, put their jobs back on the queue, and died before marking any of them. What does the receiver see, and what does the next scheduler do?
+    figures: [lifecycle, backoff, crash, repeat]
+  - question: How does a customer know a request really came from you, and not from someone who copied one?
+    goodAnswer: 'Rejects a shared token, which a single capture gives away and which says nothing about the body, and a signature over the body alone, which stays valid for ever. Signs the timestamp joined to the body with the endpoint secret, so the receiver recomputes it, compares in constant time and refuses anything older than {{sign_tolerance_s}}. Gives every try a fresh timestamp and signature so a retry is not refused for age. Allows two secrets at once for rotation and sends a signature for each. Says a capture still works inside the tolerance and is caught by the event id.'
+    push: 'A receiver''s clock runs ten minutes slow. What do they see, what do you see, and what do you tell them?'
+    figures: [signing]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: The delivery fleet when many endpoints slow down together, one customer's backlog, the scheduler, and the attempt log as the largest store. For each, says how they would see it and what they would do.
+  - question: A customer needs events in order. What changes?
+    goodAnswer: Give that endpoint a lane that sends one request at a time and holds a failing event at the front, accepting that a stuck event now blocks the ones behind it.
+  - question: A customer asks for a delivery from three weeks ago. Can you replay it?
+    goodAnswer: 'Not the body. Bodies are kept {{payload_retention_days}} and attempt records {{log_retention_days}}, so the record is there but the body is not. Longer retention costs storage, so offer it only where asked.'
+  - question: How would you stop one sender flooding the service?
+    goodAnswer: Limit ingest for each sender by rate, answer with a clear refusal so the sender can back off, and keep that limit apart from the limits on delivery.
+  - question: How would a customer test its endpoint?
+    goodAnswer: A test button sends a sample event and, on request, a deliberate repeat, so the customer can check that it verifies signatures and drops repeats.
+rubric:
+  - dimension: requirements
+    strong: Asks about event volume, how many endpoints each reaches, what delivery guarantee is wanted, how long to keep trying and what customers must see. States what is left out.
+    weak: Starts drawing a queue and workers without asking what happens when an endpoint is down.
+  - dimension: estimation
+    strong: Works out first tries and attempts with retries, sizes open connections from rate times time to answer with headroom and a spare, and sizes the stores that matter. Sketches the API and what is kept.
+    weak: Counts events but never the connections each request holds, or never uses the numbers again.
+  - dimension: architecture
+    strong: Stores before answering, a log, a matcher, jobs split by endpoint, workers, a store of due times with a scheduler, and an attempt log with a portal. Walks accept, deliver, retry and replay through every part.
+    weak: One queue and one worker pool, with retries as a sleep.
+  - dimension: deepDive
+    strong: Shows with numbers that one hanging customer starves a shared pool, and limits open requests for each endpoint. Keeps retries in a store with waits moved by a random amount, and says what a crash between sending and recording causes. Signs the timestamp with the body.
+    weak: Names backoff and signing with no mechanism, and stops at the surface when pushed on a crash or a captured request.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a customer's own delay, repeats the receiver must drop, and no order. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right and cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - per-endpoint cap
+  - jittered backoff
+  - dedupe key
+  - circuit breaker
+  - signature over timestamp
+  - retry store
+safeWords:
+  - for: per-endpoint cap
+    say: a small limit on how much one address can have open at once
+  - for: jittered backoff
+    say: waits that grow and are not all the same
+  - for: dedupe key
+    say: something the receiver can use to spot a repeat
+  - for: circuit breaker
+    say: stopping sends to an address that keeps failing
+  - for: signature over timestamp
+    say: proof that also goes stale
+  - for: retry store
+    say: the waiting room, where a failed delivery waits for its next try
+interviewerNotes: >-
+  A weak answer is a queue, some workers and a retry loop, finished in ten minutes. The round is about three things. What a customer who never answers does to everyone else: ask for the connection numbers before the design, and see whether the candidate limits the damage or just adds workers. What happens between sending and recording: push until they say a repeat is possible and that the receiver needs an id. And what proves a request is ours: push on a captured request. Let them lead. Don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with a queue, some workers and a loop that posts. Then ask what the other end does. If it hangs, a worker is stuck for the whole time limit, so connections, not events, are the thing to count, and one bad customer can take a shared pool. If it fails, a wait must cost a row and not a worker. If the worker dies after a success, the request goes out again, so every request must say which event it is. And a receiver that can't tell our request from a forged or old one has to be given proof that also goes stale. Each part of the design answers one thing the other end can do.
+  prerequisites:
+    - What a queue gives you when work can wait
+    - That a request can time out and be sent again
+    - What a hash of a message with a secret proves
+    - That a database can keep rows ordered by a time
+  analogies:
+    - A post office counter. Each customer may have only a few parcels at the counter at once, so one person with a mountain of them cannot stop the queue behind.
+    - A sealed letter with a date. The seal shows nobody changed it and the date shows it is not an old one sent again.
+  lesson:
+    - ask: A sending system posts one event. What does each part do with it, and when can it tell the sender the event is safe?
+      goal: Follows the event through ingest, writes the body and the event id durably first, and answers accepted only after both are stored, so nothing the sender was told is safe can be lost.
+      figures: [diagram:start]
+    - ask: Ingest dies just before it answers. What does the sender do, and what stops the event being kept twice?
+      goal: Says the sender never heard accepted so it posts again with the same key, and that the event id is made from the sender and the key, so the second post lands on the same row and the same body.
+      figures: [diagram:start, ingest-crash]
+    - ask: How does one event become jobs for the endpoints that want it, and what if the matcher dies halfway?
+      goal: Reads the log, looks up subscriptions from memory and writes one job for each endpoint, and says a matcher crash writes the same jobs again with the same delivery id, made from the event and the endpoint, so it can repeat a request but never make a second delivery.
+      figures: [diagram:match, accept, matcher-crash]
+    - ask: Walk one delivery from a job to a recorded answer.
+      goal: Walks the job, the body read, the signed request, the answer and the record, and says a worker never waits for a retry, it writes a row and moves on.
+      figures: [diagram:deliver, deliver]
+    - ask: How many requests a second does the fleet make at peak, and how many connections does that hold open?
+      goal: Works out the attempt rate with retries, multiplies it by the time an answer takes to get the connections needed, and sizes the workers from connections with headroom and a spare.
+      figures: [diagram:deliver, load]
+    - ask: What does each try leave behind, and which store grows largest?
+      goal: Says the attempt log keeps one row per try by delivery, with the answer, the time it took and when, and is the largest store because every try is a row; sizes bodies, waiting retries and subscriptions, and keeps one delivery row for each event and endpoint.
+      figures: [diagram:data, storage, schema]
+    - ask: A delivery fails. Where does it wait, and for how long?
+      goal: Writes a row with a due time that a scheduler claims with a short lease and puts back, so a wait costs a row and not a worker and survives a restart, and grows the waits with a random shift so the deliveries of a recovering endpoint do not all come back at once.
+      figures: [diagram:retry, lifecycle, backoff, retry]
+    - ask: A worker dies after the endpoint said success, or the scheduler dies after putting a job back. What does the receiver see?
+      goal: Accepts that the request goes out again, since a crash after a success looks like a lost reply, so delivery is at least once; every request carries the event id and the delivery id so the receiver drops the repeat, and a dead scheduler's rows come due again when its lease ends.
+      figures: [diagram:deliver, crash, repeat, scheduler-dies]
+    - ask: One customer's endpoints all hang. What does that do to the fleet, and how do you stop it?
+      goal: Works out the connections the customer wants against the fleet, shows a shared pool is overloaded, and limits open requests for each endpoint, counted by the one worker that reads its lane, with a pause after a run of failures; says a probe resumes a paused endpoint and its waiting tries are pulled forward to drain at the limit.
+      figures: [diagram:deliver, hog-bars, hog-case, lane-path, resume]
+    - ask: How does a customer know a request is ours?
+      goal: Signs the time with the body using the endpoint secret, accepts a short age so an old capture is refused, gives every try a fresh time and signature, and relies on the event id for a repeat inside the age.
+      figures: [diagram:deliver, signing]
+    - ask: How do customers see what happened and try again?
+      goal: Reads attempts for a delivery from the log and queues a replay with the same event id through the same lanes and limits, so a replay can never overwhelm an endpoint.
+      figures: [diagram:see, replay]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names the fleet under many slow endpoints, one customer's backlog, the scheduler and the attempt log, with a signal for each.
+      figures: [diagram:retry]
+  practiceVariants:
+    - change: A customer needs its events in order.
+      teaches: How a lane that sends one request at a time keeps order, and what a stuck event then does to the ones behind it.
+    - change: Senders send in large bursts rather than a steady stream.
+      teaches: How the log absorbs a burst and how the matcher and the limits keep the fleet steady.
+    - change: Customers want to be told before an endpoint is paused.
+      teaches: How the failure streak becomes a signal and how to warn without hiding the delay.

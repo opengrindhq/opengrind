@@ -1,0 +1,1 @@
+- The moment you say "let's fill", "let's trace" or "let's build", show the figure from the menu that holds it. Then it grows one step per sentence as they answer: add the part they just worked out, move the pointer. Never write a value yourself.

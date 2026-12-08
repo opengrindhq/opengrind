@@ -1,0 +1,32 @@
+/**
+ * @param {number} n
+ * @param {number} k
+ * @param {number} row
+ * @param {number} column
+ * @return {number}
+ */
+function knightProbability(n, k, row, column) {
+    const dr = [1, 2, 2, 1, -1, -2, -2, -1];
+    const dc = [2, 1, -1, -2, -2, -1, 1, 2];
+    let chance = Array.from({length: n}, () => new Array(n).fill(0));
+    chance[row][column] = 1;
+    for (let step = 0; step < k; step++) {
+        const after = Array.from({length: n}, () => new Array(n).fill(0));
+        for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+                const here = chance[r][c];
+                if (here === 0) continue;
+                for (let m = 0; m < 8; m++) {
+                    const nr = r + dr[m], nc = c + dc[m];
+                    if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
+                        after[nr][nc] += here / 8;
+                    }
+                }
+            }
+        }
+        chance = after;
+    }
+    let total = 0;
+    for (const line of chance) for (const v of line) total += v;
+    return total;
+}

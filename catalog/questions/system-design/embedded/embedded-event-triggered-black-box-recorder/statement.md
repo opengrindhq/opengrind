@@ -1,0 +1,3 @@
+Design a recorder for a fleet of battery-powered devices in the field that keeps a rolling window of sensor history and saves it only when something abnormal happens. Each device writes continuously to a small local store, and when its own checks flag an anomaly, the recent history must be preserved and sent to a central service for an engineer to review. Devices often lose connectivity, have little memory, and cannot afford to drain their batteries.
+
+Cover how the device keeps and trims its rolling history, how it decides an event has occurred and what it captures, how the saved data is queued and uploaded reliably, and how the central side stores and indexes events so engineers can find them later.

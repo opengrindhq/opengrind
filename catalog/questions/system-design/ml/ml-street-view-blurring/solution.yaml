@@ -1,0 +1,66 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: panos_per_day, label: Panoramas processed on a usual day, value: 5000000, unit: panoramas}
+    - {id: objects_per_pano, label: Faces and plates per panorama on average, value: 4, unit: objects}
+    - {id: pano_width, label: Width of one panorama, value: 8192, unit: px}
+    - {id: tile_px, label: Side of one detector tile, value: 1536, unit: px}
+    - {id: overlap_px, label: Overlap between neighbouring tiles, value: 256, unit: px}
+    - {id: tile_rows, label: Rows of tiles over a panorama, value: 2, unit: rows}
+    - {id: whole_passes, label: Extra passes over the whole shrunk panorama, value: 1, unit: passes}
+    - {id: smallest_face_px, label: Smallest face that can still identify someone, value: 40, unit: px}
+    - {id: tile_ms, label: Detector time for one tile on one accelerator, value: 30, unit: ms}
+    - {id: ms_per_s, label: Milliseconds in a second, value: 1000, unit: ms}
+    - {id: window_hours, label: Time allowed to process a day of images, value: 12, unit: hours}
+    - {id: accel_util_pct, label: Share of accelerator time doing useful work, value: 60, unit: '%'}
+    - {id: review_pct, label: Panoramas sent to a person for low confidence, value: 1, unit: '%'}
+    - {id: audit_pct, label: Panoramas drawn at random for a full hand check, value: 0.1, unit: '%'}
+    - {id: review_seconds, label: Time for a person to check one image, value: 30, unit: s}
+    - {id: shift_hours, label: Review hours one person works in a day, value: 7, unit: hours}
+    - {id: miss_target_pct, label: Identifiable objects allowed to stay unblurred, value: 0.05, unit: '%'}
+    - {id: rule_of_three, label: Factor for a bound after a clean sample, value: 3}
+    - {id: per_thousand, label: Images in one thousand, value: 1000, unit: images}
+    - {id: labelled_per_week, label: New images labelled by hand each week, value: 20000, unit: images/week}
+    - {id: label_seconds, label: Time to draw every box on one image, value: 120, unit: s}
+    - {id: request_pct, label: Published images that draw a blur request, value: 0.003, unit: '%'}
+  formulas:
+    - {id: tiles_across, label: Tiles needed across one panorama, formula: 'ceil(pano_width / (tile_px - overlap_px))', unit: tiles}
+    - {id: tiles_per_pano, label: Tiles cut from one panorama, formula: 'tiles_across * tile_rows', unit: tiles}
+    - {id: shrink_ratio, label: How far a whole panorama shrinks to fit one input, formula: 'pano_width / tile_px', unit: to one}
+    - {id: face_px_shrunk, label: Smallest face after shrinking the whole panorama, formula: 'smallest_face_px / shrink_ratio', unit: px}
+    - {id: sensitive_per_day, label: Faces and plates to find each day, formula: 'panos_per_day * objects_per_pano', unit: objects/day}
+    - {id: tile_scans_per_day, label: Detector inputs scanned each day, formula: 'panos_per_day * (tiles_per_pano + whole_passes)', unit: inputs/day}
+    - {id: accel_seconds, label: Accelerator time needed for one day of tiles, formula: 'tile_scans_per_day * tile_ms / ms_per_s', unit: core-s}
+    - {id: accelerators, label: Accelerators needed to finish inside the window, formula: 'ceil(accel_seconds / (window_hours * HOUR * accel_util_pct / 100))', unit: accelerators}
+    - {id: review_images_per_day, label: Images a person checks for low confidence, formula: 'panos_per_day * review_pct / 100', unit: images/day}
+    - {id: audit_images_per_day, label: Images fully hand checked at random, formula: 'panos_per_day * audit_pct / 100', unit: images/day}
+    - {id: audit_misses_per_day, label: Misses a day's audit turns up at the target, formula: 'audit_images_per_day * objects_per_pano * miss_target_pct / 100', unit: objects/day}
+    - {id: reviewers, label: People needed for review and the full audit, formula: 'ceil((review_images_per_day * review_seconds + audit_images_per_day * label_seconds) / (shift_hours * HOUR))', unit: people}
+    - {id: manual_reviewers, label: People needed to check every image by hand, formula: 'ceil(panos_per_day * review_seconds / (shift_hours * HOUR))', unit: people}
+    - {id: misses_per_thousand_images, label: Objects missed per thousand images at the target, formula: 'per_thousand * objects_per_pano * miss_target_pct / 100', unit: objects}
+    - {id: audit_objects_needed, label: Objects a clean check needs to show the target, formula: 'rule_of_three * 100 / miss_target_pct', unit: objects}
+    - {id: city_check_images, label: Images hand checked before a new city, formula: 'ceil(audit_objects_needed / objects_per_pano)', unit: images}
+    - {id: labelled_objects_per_week, label: Objects drawn by hand each week, formula: 'labelled_per_week * objects_per_pano', unit: objects/week}
+    - {id: label_hours_per_week, label: Labelling hours each week, formula: 'labelled_per_week * label_seconds / HOUR', unit: hours/week}
+    - {id: requests_per_day, label: Blur requests from the public each day, formula: 'panos_per_day * request_pct / 100', unit: requests/day}
+rubric:
+  strong:
+    - Makes recall the goal, with a low threshold chosen on a hand-checked sample and misses counted per thousand images
+    - Splits large panoramas into overlapping pieces because a small face disappears when the whole image is shrunk
+    - Draws labels from a random audit as well as from what the old system flagged, so misses can be seen
+    - Checks each new city and country on its own, since plates and scenes differ, and says what the first miss triggers
+    - Builds the blur to be irreversible, padded and robust to boxes cut at piece edges, and sends doubtful images to a person
+  weak:
+    - Optimizes overall accuracy or a balanced F1 and hides misses in an average
+    - Shrinks the whole panorama to the model input and never asks how small the faces get
+    - Trains and evaluates only on images the old detector chose to flag
+    - Treats one global score as proof for a city the model has not seen
+    - Applies a light blur that can be reversed, or publishes before any check
+commonMistakes:
+  - Picking the threshold for the best F1 instead of for a miss target
+  - Scoring on reviewer-flagged images only, so the misses never show
+  - Shrinking a huge panorama until a face is a few pixels
+  - Assuming plates in a new country look like the ones in training
+  - Blurring with a light filter or without padding around the box
+  - Calling a clean sample proof of zero misses
+vocabulary: [object detector, bounding box, recall, miss rate, confidence threshold, tiling, non-maximum suppression, hard negative, random audit, human review, irreversible blur, domain shift, annotation, shadow run, intersection over union]

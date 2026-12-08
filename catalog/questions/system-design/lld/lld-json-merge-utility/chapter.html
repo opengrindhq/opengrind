@@ -1,0 +1,261 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Merging two documents looks like a ten-line recursive function, and that is why it is asked. The marks go to the person who sees two decisions hiding in it. A document is a tree whose parts can copy themselves, so the result never shares anything with the inputs. And how a pair of values is combined is a choice made for each path, so it must not be buried in the walk.</p>
+<p formats="classic">The prompt is only "Design a JSON merge library." None of what follows is on the table until you ask. Ask first what a merge returns and who wins on a clash, because those decide the classes. Parsing can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are documents named, and what happens when one is missing?</p><p><b>Interviewer:</b> Any non-empty name, used once. A missing document refuses every call and show gives the empty string. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> What can a value look like?</p><p><b>Interviewer:</b> Null, true, false, a whole number, or a text in double quotes. Anything else is refused and changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> How is a place in a document named, and what if the path runs into a value?</p><p><b>Interviewer:</b> Keys joined by dots. Missing objects are made on the way. A path through a number, text, null or list is refused and changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> What does merge produce, and can the inputs be touched?</p><p><b>Interviewer:</b> A new document with nothing shared with the inputs. Missing inputs or an empty target are refused. An existing target is replaced.</p></div>
+<div class="talk"><p><b>You:</b> How are two objects combined, and who wins when values disagree?</p><p><b>Interviewer:</b> Key by key, going down into objects found on both sides. Base keys come first in base order, then new keys from the update. On a clash the update wins, null counts as a value, and lists are replaced whole.</p></div>
+<div class="talk"><p><b>You:</b> Can a caller choose something else for a path?</p><p><b>Interviewer:</b> Yes: overwrite, append or keep. An empty path sets the default, which starts as overwrite. A choice is for one exact path only, and only for keys found on both sides.</p></div>
+<div class="talk"><p><b>You:</b> What does append do when the values are not both lists?</p><p><b>Interviewer:</b> It acts like overwrite. Only two lists are joined, base first, with nothing removed.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Nothing shared with the inputs" decides that every kind of value can copy itself. "One exact path" decides how a choice is looked up, with a plain map and no patterns. And "append acts like overwrite on anything else" says one way of combining may lean on another, which shapes the third class of rule.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Documents kept under a name, built one value at a time with put and push, and shown as compact JSON.</li>
+<li>A merge that builds a new document from a base and an update, and leaves both as they were.</li>
+<li>A choice for each path, or for every path: overwrite, append or keep.</li>
+<li>A path that runs into a value, a bad literal or a missing name is refused, and nothing changes.</li>
+</ul>
+<p class="note">Left out, and said out loud: reading JSON text, numbers with fractions, escapes inside texts, arrays that hold objects, merging lists by position, files, and a clock. Documents are built with put and push because it keeps the tests free of a parser. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: document, object, array, number, text, path, rule, merge, library. Then ask which of them do anything. A number, a text, true, false and null are all one idea here, a value that holds nothing else, so they share one class that keeps the JSON text it was given. An object and an array hold other values, and each one can copy and write itself. A rule is the part that has a choice to make. What is left is thirteen small classes, most of them a few lines long.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>JsonMerger</b></td><td>A workspace, the rules and one merger</td><td>Passes each call along</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Workspace</b></td><td>The named documents, each an object</td><td>Creates, fills, shows and merges documents, and checks everything before it changes anything</td><td>Know how a pair of values is combined</td></tr>
+<tr><td><b>Merger</b></td><td>Nothing; it is handed the rules</td><td>Builds the merged copy of two objects, key by key, and asks the rules about each pair</td><td>Decide whose value wins</td></tr>
+<tr><td><b>Rules</b></td><td>The rule for each exact path, the default, and the mode names</td><td>Sets a rule by mode name and looks one up by path</td><td>Walk a document</td></tr>
+<tr><td><b>MergeRule</b></td><td>Nothing</td><td>The shape of one way of combining a base value and an update value</td><td>Know which document it is in</td></tr>
+<tr><td><b>Overwrite</b></td><td>Nothing</td><td>Merges two objects, and otherwise lets the update win</td><td>Look at lists</td></tr>
+<tr><td><b>Append</b></td><td>The rule to fall back on</td><td>Joins two lists, base first, and hands anything else to the other rule</td><td>Repeat what overwrite does</td></tr>
+<tr><td><b>Keep</b></td><td>Nothing</td><td>Returns the base value whole</td><td>Look at the update</td></tr>
+<tr><td><b>Value</b></td><td>Nothing</td><td>The shape of anything in a document: copy itself and write itself</td><td>Say what is inside it</td></tr>
+<tr><td><b>Scalar</b></td><td>Its JSON text</td><td>Checks a literal, and copies and writes itself</td><td>Change once it is made</td></tr>
+<tr><td><b>Obj</b></td><td>Its fields, in the order they were added</td><td>Copies and writes itself, and walks down a list of keys, making objects as it goes</td><td>Know about rules</td></tr>
+<tr><td><b>Arr</b></td><td>Its items</td><td>Copies and writes itself</td><td>Let a path walk into it</td></tr>
+<tr><td><b>PathText</b></td><td>Nothing</td><td>Splits a dotted path into keys, checks it, and joins a key onto a path</td><td>Hold any state</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The merger decides which keys to visit and never whose value wins. A rule decides a pair and never which keys exist. The workspace is the only code that changes a document, and every value looks after its own copy and its own text.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>JsonMerger</code> owns a <code>Workspace</code>, the <code>Rules</code> and a <code>Merger</code>. The merger is handed the rules and holds on to them. The workspace owns the documents, each an <code>Obj</code>, and an object owns the values inside it, which may be objects, arrays or scalars.</p>
+<figure data-figure="classes"></figure>
+<p>Two groups in the picture carry the design. The first is the family under <code>Value</code>. Because all three kinds can copy and write themselves, no other class asks which kind it holds, except where a rule must know whether it has two objects or two lists. The second is the family under <code>MergeRule</code>. The rules table knows the interface and nothing about the three rules except the place where it makes them. <code>Append</code> is handed another rule and falls back on it, so "join lists, otherwise do what overwrite does" never repeats overwrite.</p>
+<p>One line is missing on purpose: nothing points from a value to the rules. A document is plain data, so it can be copied, shown and merged without knowing how it will be combined. The rules table uses <code>PathText</code> to check a path before it stores a rule, and the workspace uses it to split a path before a put.</p>
+<p>In Python there is no <code>Value</code> and no <code>MergeRule</code> class. The three values all have <code>copy</code> and <code>render</code>, the three rules all have <code>combine</code>, and that is enough for the callers. In Java the two interfaces say the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:put-call}} follows the plainest call, <code>put("a", "x.y", "1")</code>, when document a already holds an object at x. The workspace finds the document, has the path cut into keys, reads the literal, and only then walks down the keys and sets the last one. A refused put leaves the document as it was.</p>
+<figure data-figure="put-call"></figure>
+<p>{{fig:merge-call}} follows <code>merge(a, b, c)</code> where both documents have an object at x, and both x objects have a key q. Watch who does what. The workspace checks that both inputs exist and that the target is not empty, and only then asks the merger. The merger starts from a copy of the base, so everything it keeps is already its own. For each key of the update that is also in the result, it asks the rules for the rule at that exact path and lets the rule decide. Overwrite sees two objects and calls back into the merger for the next level, so the same question is asked again for x.q.</p>
+<figure data-figure="merge-call"></figure>
+<p>Nothing is stored until the merged object is back. The workspace then puts it in the map under the target's name, replacing any document that was there. If either input is missing or the target is empty, the call returns false before the merger is even asked, so no half-built result exists.</p>
+<p><b>Put</b> follows the same shape in the other direction. It finds the document, splits the path, reads the literal, and returns false if any of them is bad. Only then does it walk down the keys. The walk creates a missing object only when a key is not there, and once it has made one, every key below it is missing too, so the walk can run into a value only before it has made anything. That is why a refused put leaves the document as it was. <b>Push</b> does the same walk, then adds to the array at the last key, or makes the array if nothing is there.</p>
+<p>A document name has a short life, and {{fig:document}} draws all of it. A name is either without a document or has one. A put or a push changes what its document holds but not whether the name has one, and a merge can bring a document into being or replace one, which is why the target need not exist first.</p>
+<figure data-figure="document"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>MergeRule</code>, with <code>Overwrite</code>, <code>Append</code> and <code>Keep</code></td><td>A new way of combining a pair is a new class. The walk over the keys doesn't change.</td></tr>
+<tr><td class="good">Composite</td><td><code>Value</code>, with <code>Obj</code>, <code>Arr</code> and <code>Scalar</code></td><td>Copying and writing a whole document is one call, however deep it is, and no code asks which kind it holds</td></tr>
+<tr><td class="good">Decorator</td><td><code>Append</code> wraps another rule</td><td>"Join lists, otherwise as usual" without a copy of the usual behaviour</td></tr>
+<tr><td class="good">Facade</td><td><code>JsonMerger</code></td><td>Callers see six methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">Visitor</td><td>Left out</td><td>Nothing yet. Two operations on three kinds are two short methods on each, and a visitor adds a class for each operation.</td></tr>
+<tr><td class="bad">Singleton, for the rules</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh merger for each case.</td></tr>
+<tr><td class="bad">Builder, for documents</td><td>Left out</td><td>Nothing. A document is filled by put and push, which are already the steps a builder would have.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Every kind of value copies and writes itself</td><td>A merge result is built from copies, so nothing is shared with an input, and no code needs a chain of type checks</td><td>One copy function with a check for each kind has to be edited for every new kind of value</td></tr>
+<tr><td class="picked">The result starts as a copy of the base, then the update is walked in</td><td>Keys keep base order, new keys follow in update order, and the base is never touched</td><td>Merging in place changes the input. Copying both inputs first does twice the work for the same result.</td></tr>
+<tr><td class="picked">A pair of values is combined by a rule found by exact path</td><td>The walk only asks, and each way of combining is one small class</td><td>A switch on the mode inside the walk grows with every new mode, and every mode is then tested through the walk</td></tr>
+<tr><td class="picked">The rule is looked up only when a key is in both documents</td><td>A key in one document needs no decision, so it is copied as it is</td><td>Asking the rules for every key makes each rule handle a missing side</td></tr>
+<tr><td class="picked">A rule belongs to one exact path</td><td>The lookup is one map read, and the spec says a rule for list does not reach x.list</td><td>Prefix or pattern matching needs a rule for which rule wins, and the spec has no such thing</td></tr>
+<tr><td class="picked">Append is handed the rule to fall back on</td><td>Two objects under append are merged exactly as under overwrite, with no copied code</td><td>Copying overwrite's body into append means a fix in one is forgotten in the other</td></tr>
+<tr><td class="picked">A scalar keeps its JSON text and is shared on copy</td><td>It never changes after it is made, so sharing it is safe, and it is written back exactly as it was given</td><td>Parsing into numbers and texts adds cases the spec leaves out, such as fractions and escapes</td></tr>
+<tr><td class="picked">The workspace is the only code that changes a document</td><td>The checks before a change are written once, so a refused call leaves nothing behind</td><td>Letting values change one another spreads those checks over many classes</td></tr>
+<tr><td class="picked">Keys with no quote or backslash</td><td>Writing a document needs no escaping, and the spec's paths can't hide a dot inside a key</td><td>Escaping keys adds a second grammar to the paths for a case no test needs</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when many services share one library. Start with what can go wrong. Two puts on the same document can both find a missing object, both make one, and the second replaces the first, so one put is lost. A show or a merge that reads a document while a put changes it can see half of the change. Two merges that name the same target both store a document, and the last one wins. A rule set during a merge can leave one half of the result built with the old rule and the other half with the new.</p>
+<p>The fix for the documents is one lock on the workspace, taken in every one of its methods. The writers need it because each one walks and then changes. The readers, show and merge, need it too, because they walk a tree that a writer may be changing. A merge holds it while it copies the inputs and stores the target, so it sees both documents as they were at one moment. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies.</p>
+<p>The rules need their own care, because <code>setRule</code> reaches the rules table without passing through the workspace. Either give the table a small lock of its own, or build a new map for each change and swap it in, so a reader sees the old table or the new one and never a half-written one. To give one merge one consistent set of rules, the merger takes a snapshot of the table when it starts.</p>
+<p>There is a way to avoid locking the readers. Make documents immutable: a put builds new objects along the path and swaps in a new root, and shares everything else. Then a merge reads a root that can never change, needs no lock, and cannot see half a change. The cost is a copy of the path for every put, which is cheap for a shallow path and the reason this is a choice.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock on the workspace is right at this size. Immutable documents and snapshots of the rules only come up if the interviewer pushes on many services writing at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    JsonMerger, which the tests call
+workspace.py   Workspace: the documents
+merger.py      Merger: the walk
+rules.py       Rules, Overwrite, Keep, Append
+models.py      Scalar, Arr, Obj
+pathtext.py    PathText</code></pre>
+<pre data-lang="java"><code>JsonMerger.java
+Workspace.java
+Merger.java
+Rules.java
+MergeRule.java    what the three rules share
+Overwrite.java
+Append.java
+Keep.java
+Value.java        what the three values share
+Scalar.java
+Obj.java
+Arr.java
+PathText.java</code></pre>
+<p>Python keeps the three values in one file and the three rules beside the table, because each is a few lines, and it goes without the two interfaces. Java has a file for each type. The Java files have no package line, and they sit side by side the way the Python files do.</p>
+<p>Add a small demo that builds two documents, merges them, sets a rule and merges again, printing each result. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get documents passing before you make anything pretty: a document you can fill and show is the base of every later test. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new way of combining two values?" Point at the rules. Show that the merger and the values don't change.</li>
+<li>"Why is there no Document class?" Because it would add nothing. A document is an object, and the workspace keeps it under a name.</li>
+<li>"Can a merge change an input?" No: the result starts as a copy, and every value that is added is a copy too.</li>
+<li>"What does a refused put leave behind?" Nothing. Every check runs before the walk, and the walk can only be refused before it makes anything.</li>
+<li>"How would you test the merger alone?" Build two objects by hand, give it a rules table, and call it. No workspace needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries what later stages add, such as the call to the rules. Leave that out until its stage.</p>
+
+<h4 data-stage="documents"></h4>
+<p>A document is an object, and an object is a map that keeps the order keys were added in, because the output order is part of the spec. The workspace keeps the documents in one map from name to object, so every call starts with one lookup, and a missing name is simply "nothing found". Put and push share one walk down the keys, and it is the part to get right.</p>
+<pre data-code="Obj.walk"></pre>
+<p>It returns the object at the end of the keys, making missing objects on the way, or nothing when a key leads into a value that is not an object. Replacing a value in a map that keeps insertion order leaves its key where it was, which is what the spec asks for. Push uses the same walk, and then looks at what is at the last key:</p>
+<pre data-code="Workspace.push"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>new_doc</code></td><td>O(1)</td><td>One lookup and one insert</td></tr>
+<tr><td><code>put</code>, <code>push</code></td><td>O(depth of the path)</td><td>One lookup for each key, and the path is checked once</td></tr>
+<tr><td><code>show</code></td><td>O(size of the document)</td><td>Every value is written once</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a number with a leading zero or a minus zero, a fraction, an empty path or one with an empty key, a put through a value, a push to a place that holds an object or a single value, a put that replaces a value and must keep its key's place, and a number too big for 32 bits. In Java keep a scalar as its text, and nothing needs a number type at all.</p>
+
+<h4 data-stage="merge"></h4>
+<p>The merge builds a new object: copy the base, then walk the keys of the update. A key the result doesn't have is copied from the update. A key it does have is a clash, and for now the answer to a clash is the same everywhere: if both values are objects, merge them the same way, and otherwise the update's copy wins. {{fig:order}} shows the key order that comes out, which is the base's order and then the update's new keys.</p>
+<figure data-figure="order"></figure>
+<pre data-code="Merger.mergeObjects"></pre>
+<p>In this stage the clash can be a plain <code>if</code> inside the walk. The reference already hands it to a rule, and this is the rule that does what this stage needs:</p>
+<pre data-code="Overwrite"></pre>
+<p>The copy is what keeps the inputs safe. The result starts from a copy of the base, every value added from the update is a copy, and a scalar is shared only because it can't change. Merging a document with itself works for the same reason, since the result never aliases an input. The workspace stores the result under the target's name, so an old document with that name is replaced.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>merge</code></td><td>O(size of both, times depth)</td><td>The base is copied at the top, and each pair of objects found on both sides copies its base side again, so a deep document is copied once for each level. Each key of the update is visited once, copied or recursed into</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> key order with a new key between old ones, a list replaced whole, an object replaced by a number and a number by an object, null replacing a value and being replaced, changing the result afterwards and checking the inputs, merging into the base's own name, merging a document with itself, a missing input, an empty target, and a target that already exists.</p>
+
+<h4 data-stage="rules"></h4>
+<p>Now the answer to a clash depends on the path. The rules table keeps one map from an exact path to a rule, and a default for every other path. A path is built as the walk goes down, keys joined by dots from the top, so the lookup is one map read. The table starts with overwrite as its default.</p>
+<pre data-code="Rules.ruleFor"></pre>
+<p>{{fig:exact}} shows what "exact" means. A rule set for list is used for the key list at the top and for nothing below it. A rule is only asked for when a key is in both documents, and only merges made after the call can see it. A new rule for a path replaces the old one, and an empty path replaces the default.</p>
+<figure data-figure="exact"></figure>
+<p>There are three rules. Overwrite is the one from the last stage. Keep returns the base value whole, even when both values are objects, so none of the update's keys inside it are added:</p>
+<pre data-code="Keep"></pre>
+<p>Append joins two lists, base items first, and hands anything else to the rule it was given:</p>
+<pre data-code="Append.combine"></pre>
+<p>{{fig:modes}} puts the three side by side. Append gives the same answer as overwrite for two numbers, and for two objects it merges them, because it falls back on overwrite. It copies every item, so a later change to the result can't reach the inputs. A mode that is not one of the three, or a path that is not valid, makes <code>set_rule</code> return false.</p>
+<figure data-figure="modes"></figure>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_rule</code></td><td>O(length of the path)</td><td>The path is checked, and one map is written</td></tr>
+<tr><td><code>merge</code></td><td>O(size of both)</td><td>One extra map read for each key found on both sides</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a rule for one path that must not reach the same key deeper down, append on two numbers or two objects, keep on a whole object, a default for every key and an exact path that beats it, a rule set after a merge that must not change it, the latest rule replacing an earlier one, a mode in capitals, an invalid path, lists with repeated items, and a key that only one side has.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">There is no twist stage here, so these are all for talking through once the last stage passes.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="null-removes">"A null in the update should now remove the key instead of replacing the value."</h4>
+<div class="strip">
+<div class="cls new"><b>DropNull</b> <span>a new rule that removes the key on a null and otherwise hands the pair to another rule</span></div>
+<div class="cls changed"><b>Merger</b> <span>leaves a key out when a rule answers with nothing</span></div>
+<div class="cls changed"><b>Rules</b> <span>knows one more mode name</span></div>
+<div class="cls"><b>Overwrite, Append, Keep</b> <span>same</span></div>
+<div class="cls"><b>Obj, Arr, Scalar, Workspace</b> <span>same</span></div>
+</div>
+<p>This is one more way of combining a pair, so it is a rule next to the others. Ask what happens to a null in a key that only the update has. That key never reaches a rule, because it is copied, so say whether it is kept or dropped. The rule is where the first answer lives and the walk is where the second does, and the walk changes only by that one check.</p>
+
+<h4 data-twist="merge-by-key">"Lists of objects should merge by an id field, so two items with the same id become one."</h4>
+<div class="strip">
+<div class="cls new"><b>MergeById</b> <span>a new rule that carries the name of the field</span></div>
+<div class="cls changed"><b>Rules</b> <span>builds a rule from a mode and its parameter, not from a name alone</span></div>
+<div class="cls changed"><b>Workspace</b> <span>lets an array hold objects, which this model can't yet</span></div>
+<div class="cls changed"><b>JsonMerger</b> <span>a way to name the field when a path is set</span></div>
+<div class="cls"><b>Merger, Overwrite, Append, Keep</b> <span>same</span></div>
+</div>
+<p>It is a new way of combining two lists, chosen for a path like append. Two things are new. A rule now carries data, the field's name, so the table can no longer hold one shared object for each mode name. And the documents must be able to hold objects inside lists, which today's push can't make. Say which of those you would do first.</p>
+
+<h4 data-twist="custom-rule">"Callers want to plug in their own function for a path."</h4>
+<div class="strip">
+<div class="cls changed"><b>Rules</b> <span>a way to register a rule object for a path</span></div>
+<div class="cls changed"><b>JsonMerger</b> <span>one more call, handing a rule in</span></div>
+<div class="cls"><b>MergeRule</b> <span>same: a caller's function is another implementation</span></div>
+<div class="cls"><b>Merger, Workspace, values</b> <span>same</span></div>
+</div>
+<p>The rule is already a one-method interface, and the table already stores rules by path, so a caller's rule slots in beside the built-in ones. The new question is the contract. The rule must not change its inputs and must return a value that nothing else holds, or the guarantee of a merge that shares nothing is lost.</p>
+
+<h4 data-twist="very-deep">"Documents can be thousands of levels deep."</h4>
+<div class="strip">
+<div class="cls changed"><b>Workspace</b> <span>refuses a path deeper than an agreed limit</span></div>
+<div class="cls changed"><b>Merger, Overwrite</b> <span>or walk with a stack of pairs instead of calls</span></div>
+<div class="cls changed"><b>Obj, Arr</b> <span>copy and render the same way</span></div>
+<div class="cls"><b>Rules, Append, Keep, Scalar</b> <span>same</span></div>
+</div>
+<p>The merger calls a rule, and overwrite calls the merger back, so every level costs two calls, and copy and render recurse as well. The limit is the depth of the call stack. The simple answer is to name a depth, refuse deeper input with false, and say so. The other is to walk with an explicit stack, which moves the limit to memory, but copy and render must be rewritten the same way or the problem moves there.</p>
+
+<h4 data-twist="many-threads">"Many services call it at once, sharing rules and documents."</h4>
+<div class="strip">
+<div class="cls changed"><b>Workspace</b> <span>one lock around every method, or immutable documents</span></div>
+<div class="cls changed"><b>Rules</b> <span>its own lock, or a new map swapped in on each change</span></div>
+<div class="cls changed"><b>Merger</b> <span>takes a snapshot of the rules when a merge starts</span></div>
+<div class="cls"><b>JsonMerger, MergeRule, values</b> <span>same</span></div>
+</div>
+<p>A merge builds new values and changes no input, so the merge itself needs no lock. What is shared is the document map, the documents it holds, and the rules table, and a merge reads all three. The concurrency part above has the details, including the choice between a lock and immutable documents.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Merging into the base object, or copying only the top level, so a later change to the result shows up in an input.</li>
+<li>A switch on the mode name inside the walk, so every new way of combining edits the walk.</li>
+<li>A rule that applies to everything below its path, when the spec says one exact path.</li>
+<li>Asking the rules for a key that only one side has, or treating a null in the update as "no value".</li>
+<li>Letting a put make objects and then fail on a value further down, which leaves a half-made path behind.</li>
+<li>Sorting the keys, or moving a replaced key to the end, when the order is the order they were added.</li>
+<li>Treating a list as something a path can walk into, or merging two lists key by key.</li>
+<li formats="machine-coding implementation">Throwing on a bad name, path or literal. The spec asks for false or the empty string.</li>
+<li formats="classic machine-coding">No answer for two puts on one document at once.</li>
+</ul>
+</section>

@@ -1,0 +1,204 @@
+<section step="1">
+<p>A payment system is not hard because of its traffic. It is hard because it must be right when things fail halfway: a browser retries after a timeout, a server dies just after the card was charged, and a network call ends with no answer at all. Every part of the design is an answer to one question: what happens if this fails right here?</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many payments?</p><p><b>Interviewer:</b> About {{payments_per_day}} a day, with peaks of {{peak_factor}} times the average on sale days.</p></div>
+<div class="talk"><p><b>You:</b> How long can a customer wait for a result?</p><p><b>Interviewer:</b> A few seconds. After that we show pending, and tell them when it settles.</p></div>
+<div class="talk"><p><b>You:</b> How many card processors?</p><p><b>Interviewer:</b> One now, and the design should not rule out a second.</p></div>
+<div class="talk"><p><b>You:</b> Do refunds matter?</p><p><b>Interviewer:</b> Yes, full and partial, and they go through the same record.</p></div>
+<div class="talk"><p><b>You:</b> How long are records kept?</p><p><b>Interviewer:</b> {{retention_years}}, for audit.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do three things:</p>
+<ul>
+<li>Charge a customer's saved payment method for an order, and report the result.</li>
+<li>Refund a payment, fully or partly.</li>
+<li>Keep an exact, auditable record of every movement of money, and report what each seller is owed.</li>
+</ul>
+<p>And it must keep these promises:</p>
+<ul>
+<li><b>Never twice.</b> A payment is never charged twice, whatever the client or our services retry.</li>
+<li><b>Never lost.</b> No payment disappears, and its final outcome is eventually known.</li>
+<li><b>Auditable.</b> Every change is recorded and can be examined years later.</li>
+<li><b>Open for business.</b> Checkout still accepts orders when the processor is slow or down.</li>
+<li><b>No card data.</b> Raw card numbers never touch our systems.</li>
+</ul>
+<p>We leave out fraud scoring, currency conversion and tax, storing card numbers (the processor gives us tokens), and paying sellers out to their banks.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>These round numbers come from the conversation, plus a few of our own.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} is the useful surprise. {{ledger_write_qps}} at peak, with each node kept to {{target_util}} of what it can do, is {{ledger_shards}} of an ordinary relational database with transactions. Over {{retention_years}} the ledger grows to {{ledger_storage}}, about {{shard_storage}} a shard, and {{ledger_disk}} with {{ledger_copies}} of each. That is small. So do not spend the interview on scale: say the numbers out loud and move on to what is actually hard. Two numbers do matter. The workers must hold {{in_flight}} open at once, with room to spare. And if only {{timeout_pct}} of calls end with no answer, that is still {{timeouts_per_day}}, so retries and timeouts are routine here, not rare accidents.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>The key design choice is visible in the first call: the client supplies an idempotency key.</p>
+<pre><code>POST /v1/payments
+  header:  Idempotency-Key
+  body:    orderId, amount, currency, paymentMethodToken
+  returns: paymentId, and status: succeeded, failed, pending or requires_action</code></pre>
+<p class="note">The same key with the same body returns the first result. The same key with a different body is refused.</p>
+<pre><code>GET /v1/payments/:id
+  returns: status and history</code></pre>
+<pre><code>POST /v1/payments/:id/refunds
+  header:  Idempotency-Key
+  body:    amount
+  returns: refundId and status</code></pre>
+<pre><code>POST /hooks/processor
+  body:    a signed event from the processor
+  returns: 200 once stored</code></pre>
+<p class="note">The signature is checked, and the event id is used to ignore repeats.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the three tables. Look at two details. Amounts are whole numbers of the smallest unit, never floats, because floats cannot hold money exactly. And <code>ledger_entries</code> has no balance column at all, which is the third deep dive.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Its central idea is the dashed line from the payment store to the queue. The API never calls the processor. It only records what is owed, and a worker does the risky part later, retrying as needed. So a slow or failed processor cannot stop checkout, and a crash cannot forget a payment.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Accepting a payment</h3>
+<p>{{fig:accept}} is the part the customer waits for, and it contains no outside call at all. Step 4 is the important one: the payment, the key and the outbox row are saved together or not at all.</p>
+<figure data-figure="accept"></figure>
+
+<h3>Charging the card</h3>
+<p>{{fig:charge}} happens after that, in the background. Any of these steps may crash and run again, so each is written to be safe to repeat. The relay marks an outbox row sent only after the queue has it, so a crash in between publishes it twice. The worker acknowledges the command only after its last step, so a crash anywhere delivers it again, and a slow worker can see its command handed to a second one. Each repeat is harmless: the processor's key returns the first answer, the ledger refuses a second posting of one transaction id, the status only moves forward, and the order service ignores a payment it has already been told about.</p>
+<figure data-figure="charge"></figure>
+
+<h3>The processor calls back</h3>
+<p>The processor also tells us things by itself, sometimes days later. {{fig:webhook}} shows how we take them in. Webhooks can arrive late, out of order, or twice, which is why step 3 only ever moves a payment forward.</p>
+<figure data-figure="webhook"></figure>
+</section>
+
+<section step="4">
+<p>Four questions go to the heart of this system. How do we never charge twice? What do we do when we do not know what happened? How is money recorded so it can be trusted? And how do we notice when our records and the processor's disagree?</p>
+
+<h3>Never charging twice</h3>
+<p>A browser retries after a timeout, a customer taps twice, and a worker may crash right after the processor said yes. All of these send a second request for the same payment. We cannot stop them, so we make a repeat harmless. That needs protection in two places. The first is at our own door, shown in {{fig:double-tap}}: the key is stored in the same transaction as the payment, so seeing the key proves the payment exists.</p>
+<figure data-figure="double-tap"></figure>
+<p>The second is at the processor. {{fig:crash}} shows the most dangerous moment in the system: the card has been charged and we have no record of it, because the worker just died. The retry carries the same key, so the processor returns its first answer and charges nothing new.</p>
+<figure data-figure="crash"></figure>
+<p>{{fig:twice-options}} compares this with the simpler ideas.</p>
+<figure id="twice-options"><table class="compare">
+<thead><tr><th>Ask clients not to retry</th><th class="picked">Idempotency keys, both ends<span>chosen</span></th><th>One payment per order</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td class="picked"><ul><li>A repeat returns the first result</li><li>A crash after the charge is safe</li></ul></td><td><ul><li>Simple</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Clients retry on every timeout anyway</li></ul></td><td class="picked"><ul><li>Keys and hashes must be stored durably</li></ul></td><td><ul><li>Blocks retries after a real failure, and part payments</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to prevent a double charge</figcaption></figure>
+<p><b>We choose idempotency keys at both ends.</b> With {{timeouts_per_day}} and every one of them a candidate for a retry, retries are normal, so they have to be safe by construction and not by hoping.</p>
+<div class="talk"><p><b>Interviewer:</b> A client sends the same key with a different amount. What do you do?</p><p><b>You:</b> Refuse it with a clear error. The stored request hash differs from the new one, and quietly returning the old result would hide a bug in the client. Keys leave the lookup after some days, but the payment record stays.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The worker crashes after the processor accepted.</b> The command is delivered again, the same key returns the first result, and the worker records it.</li>
+<li><b>Two copies arrive at the same instant.</b> The unique constraint lets one insert succeed, and the other waits for and returns its result.</li>
+<li><b>A retry comes after its key has left the lookup.</b> It would make a new payment, with a new payment id and so a new key at the processor. So keys are kept far longer than any client retries, and the API also refuses a new payment for an order that already has one succeeded or unknown for the full amount. A retry after a real failure still goes through.</li>
+<li><b>The processor forgets keys too, after about a day.</b> After an outage the backlog can be older than that. So a worker never sends a charge for an old command blind: it first asks the processor about the payment id, and charges only if the processor has no record of it.</li>
+</ul>
+<p>{{fig:outage}} walks a processor that is down for two days: checkout carries on, the charge waits on the queue, and when the processor is back the worker asks before it charges, so the old charge is made once.</p>
+<figure data-figure="outage"></figure>
+
+<h3>When the answer is unclear</h3>
+<p>The call to the processor times out. Was the card charged? We do not know, and there is no way to know from here. Most systems get into trouble by forcing this into success or failure. {{fig:states}} shows the alternative: <b>unknown</b> is a real state, with its own way out.</p>
+<figure data-figure="states"></figure>
+<p>{{fig:unknown-options}} shows why each guess is dangerous.</p>
+<figure id="unknown-options"><table class="compare">
+<thead><tr><th>Treat a timeout as failure</th><th>Treat a timeout as success</th><th class="picked">Mark it unknown, then ask<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td><ul><li>Never loses a sale</li></ul></td><td class="picked"><ul><li>No guess is ever recorded as fact</li><li>The same key makes asking safe</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>If it did succeed, the customer may pay twice</li></ul></td><td><ul><li>Ships goods nobody paid for</li></ul></td><td class="picked"><ul><li>The customer waits in pending</li></ul></td></tr>
+</tbody></table><figcaption>Three responses to a timeout</figcaption></figure>
+<p><b>We choose marking it unknown.</b> Money state must never be guessed. A worker asks the processor about that key, with backoff, and the webhook may settle it first. Only a definite answer moves the payment on.</p>
+<p>{{fig:timeout}} follows one charge that gets no answer, and what happens when the worker's question and the callback both bring the answer: the first moves the payment on, and the second finds it already moved and changes nothing.</p>
+<figure data-figure="timeout"></figure>
+<div class="talk"><p><b>Interviewer:</b> How long may a payment stay unknown, and what does the customer see?</p><p><b>You:</b> They see pending, with a promise to confirm. We keep asking for a bounded time, then hand the case to the daily check and, if needed, a person. The order is held, never shipped, until the status is known.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The processor is down.</b> Accept the payment, queue it, and tell the customer it is processing. The queue absorbs the outage.</li>
+<li><b>The webhook and our status check disagree, or land at once.</b> Both write the status with one conditional update that only succeeds from an earlier state, so the first definite answer wins, the second changes nothing, and a disagreement is logged for a person.</li>
+</ul>
+
+<h3>Recording money in the ledger</h3>
+<p>Every payment writes {{entries_per_payment}}, and the numbers must always add up. The method is older than computers: double entry. Money is never created or destroyed in the records, only moved between accounts. {{fig:entries}} shows a payment and its refund, and what makes them trustworthy: each transaction sums to zero, and a refund adds entries without changing any old one.</p>
+<figure data-figure="entries"></figure>
+<p>{{fig:ledger-options}} compares it with the alternatives.</p>
+<figure id="ledger-options"><table class="compare">
+<thead><tr><th>Balance columns, updated in place</th><th class="picked">Append-only double entry<span>chosen</span></th><th>Only an event log</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Reads are trivial</li></ul></td><td class="picked"><ul><li>Entries sum to zero, so errors show</li><li>Any balance can be recomputed</li></ul></td><td><ul><li>Flexible</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>History is lost</li><li>Two updates can overwrite each other</li></ul></td><td class="picked"><ul><li>Balances take work to read</li></ul></td><td><ul><li>Two sources of truth to keep in step</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to record money</figcaption></figure>
+<p><b>We choose append-only double entry.</b> A transaction's entries are written together in one database transaction, and a mistake is fixed by a reversing transaction, never an edit. {{ledger_write_qps}} needs only {{ledger_shards}}, so correctness is the hard part, not volume. But the shard key matters. The ledger is split by transaction id, never by account, so all entries of one transaction land on one shard and commit together. Split by account, a payment's entries would cross shards and could half commit, and the fee account, which every one of the {{peak_payment_qps}} touches, would put all of them on one shard.</p>
+<div class="talk"><p><b>Interviewer:</b> Every payment touches the platform's fee account. How do you avoid a hot row?</p><p><b>You:</b> Do not keep a balance row for it. Append entries and compute the balance as a sum: each shard keeps a periodic snapshot per account plus the entries since, and a balance read adds up the {{ledger_shards}}. Reports can lag a little; nothing on the payment path reads it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A ledger write fails after the processor charged.</b> The payment stays charged but unposted, and a retry posts the entries. The transaction id is made from the payment id and the kind of movement, the charge or a given refund, and is unique, so a second posting of the same movement is refused by the database, whoever sends it.</li>
+<li><b>Entries do not add up.</b> A check refuses the transaction before commit, and a nightly job proves every transaction balances.</li>
+</ul>
+
+<h3>Finding and fixing mismatches</h3>
+<p>Webhooks get lost, processors raise disputes later, and our state can drift from theirs. The strongest check available is two independent records that must agree. So the daily check matches our records against the processor's settlement file, and {{fig:recon}} shows what each outcome means.</p>
+<figure data-figure="recon"></figure>
+<p>{{fig:recon-options}} shows why neither record can be trusted alone.</p>
+<figure id="recon-options"><table class="compare">
+<thead><tr><th>Trust only our records</th><th>Trust only the processor's</th><th class="picked">Match both every day<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td><ul><li>They hold the money</li></ul></td><td class="picked"><ul><li>Finds missing, extra and wrong amounts</li><li>Known patterns repair themselves</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Misses what happened on their side</li></ul></td><td><ul><li>No audit trail of our own</li><li>Can't spot our own bugs</li></ul></td><td class="picked"><ul><li>Needs a settlement file and matching rules</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to know the records are right</figcaption></figure>
+<p><b>We choose matching both every day.</b> A lighter run happens during the day. It matches by processor reference and amount, repairs known patterns by posting corrections, and sends the rest to people.</p>
+<div class="talk"><p><b>Interviewer:</b> A week later you find we showed a payment as failed, but the customer was charged. What do you do?</p><p><b>You:</b> Post a correcting transaction, and never edit the old one. Refund or complete the order, tell the customer, and add a rule or a test for the cause, which is often a lost webhook.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The settlement file is late or incomplete.</b> The daily check reports a gap and does not declare mismatches, and runs again when the file arrives.</li>
+<li><b>A chargeback arrives months later.</b> It enters as a new event and posts reversing entries, with the original payment untouched.</li>
+<li><b>The daily check and a worker act on one payment at once,</b> say one still unknown. Both go through the same conditional status update and the same transaction id in the ledger, so whichever is second changes nothing.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The command queue and the processor's limits, on a sale day</td><td>Queue age rising, and the processor returning rate limits</td><td>Pace the workers, and let the queue absorb the peak</td></tr>
+<tr><td>Hot accounts in the ledger, if balances are kept in rows</td><td>Lock waits on a few accounts</td><td>Keep no balance rows, and split into sub-accounts</td></tr>
+<tr><td>The unknown state, when many calls time out together</td><td>The age of the oldest unknown payment climbing</td><td>Pause new charges to that processor, and work through the backlog</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents.</p>
+<ul>
+<li><b>Store before calling the processor.</b> It adds latency, and it means no payment is ever forgotten.</li>
+<li><b>Honest pending states.</b> They frustrate some customers, and they never tell one a lie.</li>
+<li><b>An append-only ledger.</b> It costs read work, and it buys trust.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Payments by state, and the age of the oldest unknown one.</li>
+<li>Processor latency and error rate, per call type.</li>
+<li>Differences the daily check finds, per day, which should be close to zero.</li>
+<li>Transactions that do not balance, which must always be zero.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A second processor, with routing and failover.</li>
+<li>Payouts to sellers on a schedule.</li>
+<li>Fraud screening before the charge.</li>
+<li>Multiple currencies, with exchange-rate entries in the ledger.</li>
+</ul>
+</section>

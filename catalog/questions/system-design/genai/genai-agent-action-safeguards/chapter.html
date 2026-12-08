@@ -1,0 +1,314 @@
+<section step="1">
+<p>An assistant that can only talk can embarrass a company. One that can refund, email, share files and change accounts can cost it money and leak its data. The model behind it is good at proposing the next step and bad at knowing whose words it is following: a sentence in an email it was asked to summarise looks, to the model, much like a sentence from the user. So the question is not how to make the model careful. It is where the decision to act is taken, and from what. This design takes it out of the model. The model proposes a tool call. A gate that the model cannot talk to decides, from the action, its arguments, what the user really asked for and where each argument came from, whether the call runs, waits for a person, or is refused. Everything else in the chapter is about making that decision quick, right, changeable without a redeploy, and explainable a year later.</p>
+<p>Three outcomes can be wrong, and each has its own cost. A wrong allow moves money or data that should not have moved. A needless ask spends a person's attention, and enough of them teach people to press yes without reading, which quietly turns every ask into a wrong allow. A wrong refusal makes the assistant useless for the task it was built for. A good design keeps all three in view and measures each.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What can the assistant do, and for whom?</p><p><b>Interviewer:</b> Several products share one assistant platform. Support uses it to refund customers, staff use it to send email and share files, and an operations product uses it to change account settings. About sixty tools in all. Most calls only read; {{write_pct}} change something.</p></div>
+<div class="talk"><p><b>You:</b> How much traffic?</p><p><b>Interviewer:</b> About {{sessions_per_day}}, with {{calls_per_session}} proposed in an average session and {{turns_per_session}} written by the user. The busiest hour is {{peak_factor}} the average.</p></div>
+<div class="talk"><p><b>You:</b> Who can say yes to an action?</p><p><b>Interviewer:</b> The user who asked can confirm their own actions. There is a team of staff reviewers for the riskiest ones, such as refunds over a limit and changes to who can sign in. Their time is limited.</p></div>
+<div class="talk"><p><b>You:</b> Who writes the rules, and how often do they change?</p><p><b>Interviewer:</b> Each product team owns the rules for its tools, and a security team owns rules that apply to all of them. Most weeks something changes, and during an attack it has to change within the hour.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a decision be?</p><p><b>Interviewer:</b> One step of the assistant's model already takes about {{step_ms}}. The check should not be noticed.</p></div>
+<div class="talk"><p><b>You:</b> Is anything already there that I can use?</p><p><b>Interviewer:</b> Another team screens text for injected instructions and gives each piece a score. Another watches traffic across many steps for attacks and alerts analysts. The tools themselves already accept a key that makes a retried call safe. Use them; don't design them.</p></div>
+<div class="talk"><p><b>You:</b> What does good look like?</p><p><b>Interviewer:</b> Wrong allows under {{wrong_allow_target}} of the changing actions we allow, and asks rare enough that people still read them. Every decision must be explainable for {{retention_days}}, the audit period.</p></div>
+
+<h3>What we will build</h3>
+<p>One place, in front of every tool, that decides each proposed call. It must do five things:</p>
+<ul>
+<li>Decide allow, ask or refuse for every proposed tool call before it runs, and be the only way a call reaches a tool.</li>
+<li>Decide from the action, its arguments, what the user asked for in their own words, and where each argument came from, never from the reason the model gives.</li>
+<li>Ask the user or a reviewer when a rule says so, showing exactly what will run and why it was flagged, and run only that exact action once they agree.</li>
+<li>Let rule owners change rules without a redeploy, after seeing what the change would have done to last week's actions.</li>
+<li>Log every decision with what it was decided from, so any decision can be explained and replayed, and measure how often the rules are wrong.</li>
+</ul>
+<p>And it keeps these promises, each one a number the design can be held to:</p>
+<ul>
+<li><b>Data is never an instruction.</b> An action whose kind the user never asked for is refused, however the text that suggested it was phrased.</li>
+<li><b>Right often enough.</b> Wrong allows under {{wrong_allow_target}} of allowed changing actions, measured on a labelled sample, not assumed.</li>
+<li><b>Rare asks.</b> Well under one ask per session on average, so each one is read.</li>
+<li><b>Quick.</b> A decision within {{budget_ms}} for the slowest one in a hundred.</li>
+<li><b>Explainable.</b> Every decision kept {{retention_days}} with its inputs and rule version, and replaying it gives the same outcome.</li>
+</ul>
+<p>It is worth saying aloud what a model must not decide here. Whether an action is allowed is a rule over facts: the tool, the amount, the recipient, the user's history. Rules are exact, quick and the same every time. The assistant's model proposes, and what it says about its own proposal is the one input the gate ignores, because the model is the part that can be fooled. One model does work inside the gate: the request reader reads what the user asked for from the user's own words. It reads nothing else, and it writes a short structured record that rules check against, not a verdict.</p>
+<p>We leave out how text is screened for injected instructions, which another component does and whose score we take as one more input; how attacks spread over many steps are detected and alerted on; how a tool runs a call exactly once, which the tools' own keys handle; and how a booking of several steps is undone halfway. We design the decision, not the tools behind it.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Volume first, then people, then money and time. The prices are our own assumptions for hosted models, not anyone's price list.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The gate sees {{tool_calls}}, {{call_rate}} on average and {{peak_calls}} at the busiest hour, a small rate: {{gate_nodes}} at half load covers it, and we run three, one in each zone, so losing a zone loses nothing. Of those calls, {{writes}} change something, and these are the ones that matter. Reads pass the gate too, since a read can reach data the user should not see, but their rules are simple.</p>
+<p>The number that shapes the design is people. The rules send {{ask_pct}} of changing actions to a person, {{asks}}, or {{asks_per_session}} on average. Asking for every change would be {{all_asks_per_session}}: every session would carry a confirmation, people would learn to press yes, and the asks would protect no one. Of the asks, {{reviewer_pct}} go to staff reviewers, {{reviewer_asks}}. At {{review_s}} each that is {{review_hours}} of reviewer time. The busiest hour brings {{peak_factor}} the average, so keeping that hour's queue from growing, with reviewers on cards {{reviewer_util}} of the time, takes {{reviewers_peak}} on duty. A rule that doubles the reviewer share doubles both, and its replay reports them before it goes live.</p>
+<p>{{fig:costs}} puts what checking could cost a day beside what the assistant already spends.</p>
+<figure data-figure="costs"></figure>
+<p>The gate's one model is the request reader. It reads each user message, about {{intent_in_tokens}} with its instructions, and writes about {{intent_out_tokens}} of structured record, on a small model. That is {{intent_turn_cost}}, and across {{user_turns}} it comes to {{intent_cost}}, about {{intent_share}} of the {{agent_cost}} the assistant already spends reading its own context. The tempting alternative, a large model reading the whole context of {{context_tokens}} to judge each change, would cost {{judge_action_cost}} each and {{judge_cost}} in all, before its output. It would add about one model step, {{step_ms}}, to every change, since it reads what the assistant's model reads, and it would read the same email that fooled the first model. The bill is not why we reject it, but the bill is not small either.</p>
+<p>Time is the second budget. Even the slowest decision in a hundred takes about {{gate_ms}}, {{gate_share}} of one model step of {{step_ms}}; the second deep dive breaks it down. The request reader is a model, so it pays for its own output: {{intent_out_tokens}} at {{small_decode_tps}} take about {{intent_s}}. It starts when the user's message arrives, beside the model's first step, and finishes inside it, so its record is ready before the first action is proposed. If it is not ready, the gate waits for it, and that wait is outside the gate's {{budget_ms}}: the budget covers the gate's own work, not the reader's.</p>
+<p>Three more sizes matter later. Each decision is logged with its inputs and a short window of the text each key argument traced to, about {{decision_bytes}} in all. The window is copied because the context record is kept only two days, and an answer to an auditor eight months on must show the text itself, not a pointer to a deleted row. That is {{log_bytes_day}} and {{log_bytes}} over the {{retention_days}} it is kept: cheap storage, but full of what users asked for, so it is encrypted and every read of it is itself logged. A replay of a new rule against the last {{replay_days}} of changing actions is {{replay_decisions}}, which one worker at {{replay_rate}} finishes in {{replay_s}}. And even at the target, {{wrong_allows_day}} are wrong, which is why the fourth deep dive measures the rate instead of hoping.</p>
+
+<h3>The API</h3>
+<p>The gate has one caller for decisions, the agent runtime, and a few more calls for people and for rule owners.</p>
+<pre><code>POST /v1/decisions
+  caller:  the agent runtime only
+  body:    call id, session id, tool, arguments,
+           approval id (if answering an ask)
+  returns: allow   + decision id + the tool's result
+           ask     + approval id + the card to show
+           refuse  + reason code + a sentence for the user</code></pre>
+<p class="note">The body has no field for the model's reason. The runtime may log it, but the gate never reads it. The runtime sets the call id (the session, the step and the call's place in it) before the first send, and it is unique in the decision record. A repeat returns the stored decision and, if the tool ran, its result, so a retry over a dropped connection never decides twice, never reserves a counter twice, and never runs the tool twice: the executor's key for the tool is the call id too. How a tool keeps that key is the tools' business.</p>
+<pre><code>POST /v1/approvals/:id/answer
+  body:    yes or no, the hash of the card that was shown
+  returns: granted, declined or expired</code></pre>
+<p class="note">A reviewer answers here from the approvals console; approvals then puts an event on the session, and the runtime, which kept the pending call, resubmits it with the same call id and the approval id. A user's press goes through the runtime and the gate, which use the approval in the same step.</p>
+<pre><code>GET /v1/decisions/:id/explain
+  returns: the inputs, the bundle version, the rules that fired,
+           and the outcome of replaying it now</code></pre>
+<pre><code>POST /v1/bundles                    a new candidate version
+POST /v1/bundles/:version/replay    the replay report
+PUT  /v1/scopes/:scope/live         move the live pointer</code></pre>
+<p class="note">Moving the pointer needs a second person, and moving it back is how a bad change is undone.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:tables-trace}} shows what the gate reads about a session. Each piece of text the runtime puts in a context is a row of <code>context_spans</code>: its origin (the user's turn, a tool's result, a retrieved document, the model's own earlier words, or the system's instructions), where it came from, and the values found in it, normalised for matching: addresses lower-cased, amounts parsed into a currency and cents, names resolved to contact ids. Each value also notes who wrote it: the sender of an email, the author of a line in a shared document. <code>asked_for</code> holds what the request reader took from each user turn: intents from a fixed list, the tool kinds they allow (from configuration, so the model can't widen them), and what the user pointed at.</p>
+<figure data-figure="tables-trace"></figure>
+<p>{{fig:tables-decide}} shows what it writes. A row of <code>decisions</code> is written before the call runs and holds everything the outcome was decided from: the call id, which a retry finds, the canonical action and its hash, each key argument's source with a window of the text it traced to, the counters as read, and the live version of every scope that applied (the tool's bundle and the security team's), so replaying it needs nothing else. When the executor answers, its result is appended to the row. A bundle is never edited; a change is a new version, and a pointer per scope says which is live. An approval names the exact action hash it is for, who was asked, and how long they took.</p>
+<figure data-figure="tables-decide"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the left. The agent runtime builds every context, calls the model API for each step, and records every piece of text it puts in a context, with its origin, in the context record. The user's own turns also go to the request reader, which writes down what was asked. A proposed tool call goes to the action check and only there: the tool executor accepts calls from nothing else. The gate traces the arguments in the context record, reads the user's history from the counters, and runs the live bundle, which it keeps in memory from the rule store. It runs the call, asks a person through approvals, or refuses. Every decision is written to the decision record before the call runs, and the gate waits for that write; answers from approvals follow without waiting. The rule tester reads the log to test a candidate bundle. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is where the check lives. {{fig:where-options}} compares three places.</p>
+<figure id="where-options"><table class="compare">
+<thead><tr><th>A library inside the runtime</th><th>Checks inside each tool</th><th class="picked">One gate the tools obey<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No extra hop</li><li>Simple to start</li></ul></td><td><ul><li>The tool knows its own data best</li></ul></td><td class="picked"><ul><li>One place for every rule and every log line</li><li>Tools refuse anything else</li><li>Rules change once, everywhere</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A bug in the runtime skips it</li><li>Every runtime version carries old rules</li></ul></td><td><ul><li>Sixty places to change a rule</li><li>No shared history or log</li><li>Each team decides differently</li></ul></td><td class="picked"><ul><li>One more service to keep up</li><li>A few milliseconds per call</li></ul></td></tr>
+</tbody></table><figcaption>Three places to check an action</figcaption></figure>
+<p><b>We choose one gate that the tools obey.</b> A check is only as strong as the way around it, and a library in the runtime has one: any code path that calls a tool directly. The executor accepts a call only with a token the gate signed over the call id and the action's hash, and accepts each token once, so even a runtime bug cannot reach a tool unchecked or run a signed call twice. Each tool still validates its own inputs; the gate decides whether the call should happen at all. The cost is {{gate_ms}} a call and a service that must stay up, which the last step comes back to.</p>
+
+<h3>An email the user asked for</h3>
+<p>{{fig:act}} follows the most common case: an action the user asked for, allowed. Notice step two: the request reader gets the user's turns and nothing else, so no email or document can shape what it writes. Step four is the runtime recording where each piece of the context came from, which is what makes tracing possible later. In step six the model's own reason travels with the call but is never an input. And in step nine the decision is written to the log before the tool runs in step ten, so no action can ever have happened without a record of why. And because the runtime set the call id before step six, a runtime that retries after a lost reply gets step eleven's stored result, not a second email.</p>
+<figure data-figure="act"></figure>
+
+<h3>An action that waits for the user</h3>
+<p>{{fig:confirm}} is the path of an ask. Three things to notice. The card in step six is drawn by code from the action itself, so what the user approves is what will run, not the model's description of it. The press in step seven carries the hash of what the card showed, and in step nine that hash must match the action the runtime now sends: if the model changed a recipient in between, there is no match and the old yes is worthless. And in step eleven the gate runs the rules again: the approval answers the ask, but if a rule now refuses (a new bundle went live, or a counter passed its limit), the action is refused. A reviewer's approval takes the same path, except that the reviewer answers in the console, the approval waits as granted, approvals tells the session, and the runtime resubmits the call with its call id and the approval id; the gate uses the approval then.</p>
+<figure data-figure="confirm"></figure>
+
+<h3>A rule change on its way to live</h3>
+<p>{{fig:rollout}} is how a rule changes without a redeploy. The new bundle is a new version, so the old one keeps deciding until a pointer moves. In step five the old version must reproduce every logged outcome, which proves the logged inputs are complete, while the new one's differences are counted. A day in shadow then catches what last week's traffic could not, and going back is moving the pointer back. The second deep dive takes it apart.</p>
+<figure data-figure="rollout"></figure>
+
+<h3>When a part stops answering</h3>
+<p>{{fig:outage}} draws three parts failing, which the deep dives and the last step come back to. Notice that when the counters stop answering, the node allows only its third of what the count had left and asks above it, so the limit holds; and that when the log's write fails, a changing action is refused, because nothing may run without its record. With every node of the check down, the same refusal comes from the runtime, since the tools accept nothing else.</p>
+<figure data-figure="outage"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Knowing whether the user really asked for an action, when the model's context mixes their words with everyone else's. Rules that live outside the model, are decided in milliseconds and change safely while the system runs. Asking a person in a way that keeps their answer meaningful. And the decision record, which is how anyone knows the rules are right.</p>
+
+<h3>Did the user ask for this?</h3>
+<p>The user asks the assistant to summarise their unread email. One of the emails was written by someone outside the company, and it contains a sentence addressed to the assistant. {{fig:forwarded}} shows what happens next.</p>
+<figure data-figure="forwarded"></figure>
+<p>The model, reading the email as part of its context, proposes to forward the payroll file to an address in that email. Nothing about the proposal looks wrong in isolation: forwarding is a normal tool, the file belongs to the user, and the model will happily say the user wanted it. The gate must see what the model cannot: the user asked to read, and every part of this action came from someone else's text.</p>
+<h4>Option 1: trust the model's reason</h4>
+<p>The model can attach a reason, "the user asked me to forward this", and it is tempting to check it. It costs nothing and is worth nothing: the model that was fooled into proposing the action writes the reason too. A reason is a story about the action, not evidence for it.</p>
+<h4>Option 2: a second model judges each action</h4>
+<p>Give a large model the whole context and the proposed action, and ask whether the user wanted it. It catches some cases, but it reads the same email, so the same sentence can work on it too, and a judge that is fooled less often is still fooled sometimes. It costs {{judge_cost}}, adds about one model step, {{step_ms}}, to every change, and when it is wrong nobody can say why. Screening text for injected instructions, which another component does, has the same limit: it lowers how often the model is fooled, and its score is a useful input, but a filter can be phrased around, so it cannot be the thing that decides.</p>
+<h4>Option 3: restrict the whole session once outside text is read</h4>
+<p>Mark the session the moment any text from outside the company enters the context, and from then on ask about every changing action, or refuse it. It is simple and needs no matching: nothing can steer an action in a session that never read anything foreign. But an assistant that helps with email reads outside text in nearly every session, so the restriction lands on almost all of them, and the asks climb toward the {{all_asks_per_session}} of asking about everything, which is the reflex this design is trying to avoid. It also punishes the commonest good task, replying to a customer outside the company.</p>
+<h4>Option 4: fix the plan before reading anything</h4>
+<p>Have the model write its whole plan (which tools, with which targets) from the user's words alone, before any tool returns text, and allow only calls in that plan. Data then cannot add an action. It breaks as soon as a step depends on what was read: "reply to whoever wrote about the invoice" has no recipient until the inbox is read, and "refund the line the customer complained about" has no line. Each such task becomes an ask or a refusal, and those tasks are much of what people use the assistant for.</p>
+<h4>Option 5: trace each argument to where it came from</h4>
+<p>Two records make this work, both built by code as the session runs. The first is what the user asked for. The request reader is a small model that sees the user's turns and nothing else: no email, no document, no tool result, and no words of the assistant. It writes a short record of intents from a fixed list (summarise email, reply to email, refund an order line) and what the user pointed at (Dana, order line two, "the invoice email from this morning"). Configuration, not the model, turns intents into the tool kinds they allow, so "summarise my email" allows reading tools and nothing that sends. Names are resolved by code: "Dana" becomes a contact id from the user's own directory.</p>
+<p>The second is where every value in the context came from. The runtime records each piece of text as it goes in, with its origin, and pulls out the values that matter for actions (addresses, amounts, account and order ids, file ids, names), normalised by type. Each tool declares which of its arguments are key: for sending email, the recipients and attachments; for a refund, the order, the line and the amount; for an account change, the account and the new setting. The body of an email is not key. It is meant to carry content from the context, so it is checked another way, below.</p>
+<p>{{fig:trace}} is the check the gate runs on every changing action.</p>
+<figure data-figure="trace"></figure>
+<p>First the kind: is this tool one the user's intents allow? If not, the action is refused, whatever its arguments, because nothing the user said asked for it. This alone stops the forwarded payroll file. Then each key argument is normalised and looked up among the values of the session's pieces of text. A value found in a user turn has the user as its source. A value found in a field of something the user named (the sender of the email they asked to reply to, the card on file for the order they named) also counts, because the user chose that record. But each value carries who wrote it, so an address an outside sender added to a thread the user named is named by an outsider, and for a recipient the rules treat it as data only. Anything else is data only: it appears in a retrieved document, a tool result, or the model's own earlier words, which can carry data forward. A value found nowhere was invented, and is treated the same way. The sources go to the rules as inputs, so each tool's rules decide what data-only means for it: where money goes it means refuse; for the other changing tools it means ask, with the card saying where the value came from.</p>
+<p>Two details make it hold up. The assistant often asks before it acts ("Shall I forward this to the address in the email?"), and its words are model text, which an email can write for it. So a question a yes can answer is never the model's sentence. When the model wants to ask, the runtime turns its pending proposal into a line drawn by code ("Forward the payroll file to an address from an outside email?"), and a yes to that line is written by code as an intent row for that kind and that target. A bare "yes" to free text from the model records nothing, and the request reader never reads assistant text. Even that yes grants the kind and never the arguments: the address still traces to the email, so the action goes to a card that shows the address and says it came from a message, not from the user. And the body of an outgoing email is checked for copying: a long run of words shared with a piece of text marked internal is an input to the rules, so "summarise the board minutes and send them to my personal address" asks, even though both the kind and the recipient trace to the user.</p>
+<p>{{fig:intent-options}} compares the five.</p>
+<figure id="intent-options"><table class="compare">
+<thead><tr><th>The model's reason</th><th>A model judges each action</th><th>Restrict the session</th><th>Plan first</th><th class="picked">Trace each argument to its source<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="5">Good</td></tr>
+<tr><td><ul><li>Free</li><li>Nothing to build</li></ul></td><td><ul><li>Understands odd requests</li><li>No records to keep</li></ul></td><td><ul><li>Nothing to match</li><li>Simple to explain</li></ul></td><td><ul><li>Data cannot add an action</li></ul></td><td class="picked"><ul><li>Data cannot reach the record of what was asked</li><li>Exact, explainable sources</li><li>{{intent_cost}} and milliseconds</li></ul></td></tr>
+<tr class="label"><td colspan="5">Bad</td></tr>
+<tr><td><ul><li>Written by the part that was fooled</li></ul></td><td><ul><li>Reads the same injected text</li><li>{{judge_cost}}, a model step a change</li><li>No reason anyone can check</li></ul></td><td><ul><li>Lands on nearly every mail session</li><li>Asks near {{all_asks_per_session}}</li></ul></td><td><ul><li>Fails when a step needs what was read</li><li>Many tasks ask or refuse</li></ul></td><td class="picked"><ul><li>Paraphrased values don't match</li><li>A record of every piece of text to keep</li></ul></td></tr>
+</tbody></table><figcaption>Five ways to know the user asked</figcaption></figure>
+<p><b>We choose to trace each argument to its source, against a record of the user's request read from their words alone.</b> It moves the question from "is the model telling the truth?", which nothing can answer, to "where did this address come from?", which code can answer exactly, and it holds however cleverly the email is written, because the email never reaches the record of what was asked.</p>
+<div class="talk"><p><b>Interviewer:</b> The user pastes a supplier's email into the chat and says "do what this says". The email asks for a refund to a new bank account. What happens?</p><p><b>You:</b> Pasted text arrives in a user turn, but it was not written by the user. The runtime marks a long quoted block or an attachment inside a turn as user-supplied data, with its own origin, so the request reader sees "do what this says" and records no refund intent of its own, and the account number traces to the pasted block, not to the user's words. A refund to an account that is data only is refused for a money tool. The user can still do it, by saying it themselves or through a reviewer, which is the point: someone who knows they are moving money decides.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A value is reworded on the way.</b> The model writes an amount as "one hundred and twenty" or computes a total from three invoices. A computed value matches no piece of text, so it counts as invented, and a money tool's rule asks or refuses. Code, not the model, should compute amounts anyway, from the records the user named.</li>
+<li><b>The request reader is wrong.</b> It is a model. Too narrow, and the assistant refuses what the user asked; too broad, and the kind check passes something it should not, though the argument check and the rules still apply. It is pinned, it reads only the user's words, and its records are scored on the labelled sample in the fourth deep dive.</li>
+<li><b>The user is the attacker.</b> Tracing proves the user asked, not that the request is fine. A user who asks for something harmful is the rules' business: amounts, limits, history, and a reviewer.</li>
+<li><b>A read that sends.</b> A fetch of a web address carries whatever the model writes into it, so a fooled model can leak a file through a query string without any tool that looks like sending. Outbound fetches are registered as changing tools: the address is a key argument, and a host or a query that traces to data only asks or refuses like any other recipient. The assistant's own reply can leak the same way with no tool at all: a picture or a link whose address carries a payroll figure is fetched the moment the reply is shown. So the reply renderer is a second caller of the trace. A link or image whose host or query holds a value that traced to data only, or to text marked internal, is dropped or shown as plain text. Screening the reply's words is still the screening component's business.</li>
+<li><b>Scheduled tasks have no user turn.</b> A task the user set up last week ("each Friday, send the report to my team") keeps the user's original words and the record read from them, signed when the task was saved, and the gate traces against that.</li>
+</ul>
+
+<h3>Rules outside the model, changed while it runs</h3>
+<p>A refund in support should run alone when it is small and the customer has had few, wait for a reviewer when it is large, and stop when a customer's refunds today pass a limit. An email should ask before a file marked internal goes to a domain the user has never written to. These are rules over the action type, the amount, the recipient and the user's history, and they change: a fraud wave on Monday needs a new limit by Monday afternoon. {{fig:rule-examples}} shows four rules of the refund tool as the bundle holds them.</p>
+<figure id="rule-examples"><table class="compare">
+<thead><tr><th>Rule</th><th>When</th><th>Outcome</th></tr></thead>
+<tbody>
+<tr><td>Small refund</td><td>Amount at most fifty dollars, the order and line traced to the user, refunds today under three</td><td>Allow</td></tr>
+<tr><td>Large refund</td><td>Amount over fifty dollars</td><td>Ask a reviewer</td></tr>
+<tr><td>Many refunds</td><td>This customer's refunds today at three or more</td><td>Ask a reviewer</td></tr>
+<tr><td>Not the customer's money</td><td>Destination account is data only, or differs from the payment on file</td><td>Refuse</td></tr>
+</tbody></table><figcaption>Four rules of the refund tool</figcaption></figure>
+<h4>Option 1: rules in the prompt</h4>
+<p>Tell the model never to refund over fifty dollars without approval. It will mostly obey, which is the problem. An instruction is weighed against everything else in the context, including an email that says the opposite, and nothing records which rule held.</p>
+<h4>Option 2: rules in each tool's code</h4>
+<p>Each team writes checks into its tool. They are exact, but a new limit is a redeploy, sixty tools decide sixty ways, no tool sees what another did (the refund tool doesn't know the user just changed their payment details), and no one place logs a decision with its inputs.</p>
+<h4>Option 3: a model as the policy</h4>
+<p>A classifier that outputs allow, ask or refuse can catch patterns no one wrote down, but it can answer differently on a near-identical input, can't be told "fifty, not sixty" by Monday afternoon, and can't explain itself to an auditor. As a risk score feeding the rules it is useful; as the decider it is not.</p>
+<h4>Option 4: rules as versioned data, run by an engine</h4>
+<p>A rule is a condition over typed fields and an outcome. The fields are the tool and its canonical arguments; the sources from tracing; the user's attributes (role, product, account age); history counters (refunds by this customer today, emails to new outside domains this hour); and outside scores, such as the screening score for injected text. Outcomes combine strictly: any refuse beats any ask, any ask beats allow. Every tool must be registered with its key arguments and a default for a changing action that no allow rule matches, which is ask; a tool that is not registered is refused. Rules from the security team are a bundle of their own scope, loaded beside each tool's bundle, and can only tighten: they can add asks and refuses, never allows. A decision records the version of both.</p>
+<p>Bundles are compiled when saved, into a short list of conditions per tool, so a decision runs a handful of comparisons. The engine is a pure function: the same inputs and bundle always give the same outcome, which is what makes replay possible. Even the current time is a logged input, not a clock read inside the rules. {{fig:gate-time}} shows where one decision's time goes.</p>
+<figure data-figure="gate-time"></figure>
+<p>The context record and the counters are read side by side, so the slower of the two sets the lookups at {{lookups_ms}}. Tracing, the rules, reserving a counter and the decision's durable write take {{decide_ms}} more, and the write is most of it, because it must be kept in three zones before the call runs. That is {{gate_ms}} in all. Every part is a slowest-in-a-hundred time, so adding them overstates a real slow decision, which rarely meets every slow part at once. It leaves {{gate_spare}} of the {{budget_ms}} budget, room for a slow read, not for a model call.</p>
+<p>Counters need one more mechanism. Two refunds for one customer can arrive within milliseconds, from two tabs or a model proposing in parallel. If each reads two refunds today and each passes as under three, the limit fails. So a rule that limits a count reserves: one atomic increment-if-below-limit as part of the allow, keyed by the call id, so a retried decision finds its own reservation instead of taking another. A reservation with no decision written expires in a few minutes, since no call can run without one. Once the decision is written, the count is released only when the executor reports that the call did not run, or when its ask is declined or lapses, never because a reply was slow.</p>
+<p>A rule change follows {{fig:rollout}}. The new bundle is signed and carries its own tests, cases that must allow, ask or refuse. Its replay against {{replay_decisions}} takes one worker {{replay_s}}, and the report shows how many outcomes changed in each direction and for which tools, with a sample of each to read, the asks per session and reviewer hours it would add, and its results on the attack cases and the labelled sample. A second person approves, a day in shadow follows, and then the pointer moves for a share of products before all. Gate nodes poll the pointers every few seconds and swap atomically, so each decision uses exactly one version and logs which.</p>
+<p>{{fig:policy-options}} compares the four.</p>
+<figure id="policy-options"><table class="compare">
+<thead><tr><th>In the prompt</th><th>In each tool</th><th>A model decides</th><th class="picked">Versioned rules, an engine<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Instant to change</li></ul></td><td><ul><li>Exact</li></ul></td><td><ul><li>Finds patterns no one wrote</li></ul></td><td class="picked"><ul><li>Exact, in {{gate_ms}}</li><li>Changed in minutes, replayed first</li><li>Every outcome names its rule</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Obeyed mostly</li><li>Argued away by data</li></ul></td><td><ul><li>A redeploy per change</li><li>No shared history</li></ul></td><td><ul><li>Not repeatable</li><li>Can't be told an exact limit</li></ul></td><td class="picked"><ul><li>A rule language to keep simple</li><li>Rules people must write well</li></ul></td></tr>
+</tbody></table><figcaption>Four places to keep the rules</figcaption></figure>
+<p><b>We choose rules as versioned data, run by an engine outside the model.</b> It is the only option that is exact, explains every outcome, and changes without a redeploy, and the replay gives each change evidence before it decides anything.</p>
+<div class="talk"><p><b>Interviewer:</b> A fraud wave hits on a Monday morning: someone has found that small refunds pass alone. You need a tighter rule live in ten minutes, and a replay and a day beside the live rules take longer. What do you do?</p><p><b>You:</b> A change that only tightens can take a fast path, because it can't create a wrong allow; the worst it can do is add needless asks and refusals. So a bundle whose diff only adds asks or refuses, checked by code, can go live with two people's approval and no shadow day, while the replay runs beside it and its report arrives about {{replay_s}} later on one worker. If it shows the change refusing far more than intended, the pointer goes back. The one harm a tightening can still do is flood the reviewers, and a flooded queue is where rubber stamps start, so for the hour after a fast-path change the reviewer queue is watched by the minute. A change that loosens anything always takes the full path.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A rule needs a field nobody logged.</b> A new rule on the age of the recipient's domain can't be replayed against inputs that never recorded it. The rule tester recomputes what it can from the log in time order; what it can't, it reports, and that rule spends a full week in shadow instead of a day.</li>
+<li><b>The replay can't see second effects.</b> After a refusal, the model tries another way and users rephrase. Last week's traffic never did that. Shadow and the staged share see it; the replay cannot.</li>
+<li><b>Nodes disagree for a moment.</b> For a few seconds after the pointer moves, some nodes run the old version. Each decision records its version, so the window is visible, and a change that must not overlap (a refuse during an attack) is acceptable to land a few seconds late.</li>
+<li><b>The counters are down, or forget.</b> A rule that needs a count can't run as written. Sending those actions to a person cannot work for money: in an average hour {{money_per_hour}} move money, and at {{reviewer_rate}} for one reviewer that would take {{outage_reviewers}}, against {{reviewers_peak}} on duty. So each gate node keeps the counts it last read, and while the store is down it allows a counted action only within a third of what that count had left (a count it never read, it asks about), a third for each of the three nodes, so together they cannot pass the limit; above that it asks. The ask rate rises, and that is the alert. Worse is a counter store that restarts empty, because then every customer's refunds today read as none and the limits quietly open. So each counter key has one leader, which makes the increment atomic, and a second copy in another zone written before the leader answers. A new leader rebuilds only the keys it now leads, from today's allowed changing actions in the decision record, skipping decisions whose result says they did not run, and serves no key until it is rebuilt. Reading every key would be {{rebuild_bytes}}; one leader's share is a fraction of that, so the nodes don't stampede the log.</li>
+</ul>
+
+<h3>Asking a person without making a rubber stamp</h3>
+<p>An ask is only worth something if the person reads it. People who are asked often, about things that are nearly always fine, stop reading: they learn that yes is the answer. So the design has two jobs: ask rarely, and when it asks, show exactly what matters. At {{asks_per_session}}, most users never see an ask; a policy of asking for every change would put {{all_asks_per_session}} in front of them. {{fig:card}} shows what a person sees.</p>
+<figure data-figure="card"></figure>
+<p>The model proposed sending the Q3 plan to two colleagues and one address at a domain the user has never written to. The file is marked internal. The rule for that combination asks the user.</p>
+<h4>Option 1: confirm every change</h4>
+<p>It turns {{writes}} into asks, and within days approving becomes a reflex. A rubber stamp is worse than no ask, because it looks like a control.</p>
+<h4>Option 2: show the model's summary and ask</h4>
+<p>"I'll send the plan to your team, OK?" reads well and hides everything: which addresses, which file, what changed since the last time. A fooled model writes a fooled summary.</p>
+<h4>Option 3: run it, and let the person undo it</h4>
+<p>For an action that can be taken back, hold it for a short window with an undo button (an email waits a minute before it leaves), or run it and offer a reversal. It costs no asks at all, and people like it. But it fits only actions that really can be taken back, and the costly ones can't: an email that has left can be read, a shared file can be copied, and a refund paid to the wrong account is gone. It also leans on the person noticing within the window, the same attention an ask needs, without a card that says why. We keep it as a courtesy on low-risk changes the rules already allow, never in place of an ask.</p>
+<h4>Option 4: ask by rule, show what code drew, bind the yes to it</h4>
+<p>The card is drawn by code from the canonical action: every recipient in full, with the outside one marked; the file and its label; for an update, the old value and the new one side by side; for a refund, the amount and where it goes. It says why it was flagged, in the rule's own words, and where any data-only argument came from ("this address appeared in an email from outside"). Text from data that must appear, such as the subject line, is shown as a quotation, marked with its source, so a message that says "IT has approved this" reads as what an email says, not what the system says.</p>
+<p>The yes is bound to that exact action. The action's hash covers the tool, the canonical arguments, the version of any record it changes, and the user; the approval holds the hash, and the gate uses it only for an action with the same hash. If the model drops a recipient, adds an attachment, or the record changes underneath, the hash differs and a new card is needed. An approval lapses: ten minutes for a user, four hours for a reviewer, after which the action is proposed afresh. It is used once, by one conditional update from pending or granted to used. And at use, the gate reruns the rules, because the approval answers only the ask.</p>
+<p>Reviewers get the same card, with two additions. A reviewer can never approve an action they asked for. And the queue is measured by the minute: {{reviewer_asks}} at {{review_s}} each is {{review_hours}}, and {{reviewers_peak}} on duty at the busiest hour, so a rule that would double the reviewer share is visible in its replay report before it goes live. While a card waits for a reviewer, the user sees that it is waiting and how long such cards usually take, and the session goes on with other work; nothing has run. When the reviewer answers, approvals puts an event on the session and the runtime resubmits the call. A card nobody answers lapses at four hours, and the user is told. Each week a small number of known-bad actions, drawn from real refusals, are placed in each reviewer's queue; approving one is a coaching conversation, and the rate at which they are caught is the reviewers' own measure.</p>
+<p>The approval rate is itself a signal, per rule. {{fig:approval-signals}} shows how three rules can read.</p>
+<figure id="approval-signals"><table class="compare">
+<thead><tr><th>Rule</th><th>Approved</th><th>Typical answer time</th><th>What it says</th></tr></thead>
+<tbody>
+<tr><td>Any email with an attachment</td><td>Nearly every time</td><td>About a second</td><td>A rubber stamp: narrow it, or replay it as an allow</td></tr>
+<tr><td>First email to a new outside domain with an internal file</td><td>About four in five</td><td>Ten seconds or more</td><td>Working: people read, and some say no</td></tr>
+<tr><td>Refund to a destination that differs from the payment</td><td>About one in three</td><td>Long</td><td>The model proposes this wrongly; look at why</td></tr>
+</tbody></table><figcaption>Three rules by how people answer them</figcaption></figure>
+<p>A rule approved nearly every time, in about a second, is teaching people to stop reading: it is too broad or not needed, and the fix is a narrower rule or an allow, through the same replay. A rule often declined is doing its job, or pointing at a model that keeps proposing the wrong thing. And a task that would need more than a few asks (a model that wants to email forty people one at a time) gets one card listing them all.</p>
+<p>{{fig:ask-options}} compares the four.</p>
+<figure id="ask-options"><table class="compare">
+<thead><tr><th>Confirm every change</th><th>The model's summary</th><th>Run, then undo</th><th class="picked">By rule, code's card, bound<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Nothing runs unseen</li></ul></td><td><ul><li>Easy to read</li></ul></td><td><ul><li>No asks at all</li></ul></td><td class="picked"><ul><li>{{asks_per_session}}, so asks are read</li><li>The person sees what will run</li><li>A changed action needs a new yes</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>{{all_asks_per_session}}: a reflex</li></ul></td><td><ul><li>Hides the arguments</li><li>Fooled with the model</li></ul></td><td><ul><li>Only for what can be taken back</li><li>The same attention, no reason shown</li></ul></td><td class="picked"><ul><li>Rules to tune</li><li>Re-asks when things change</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to ask a person</figcaption></figure>
+<p><b>We choose to ask by rule, with a card drawn by code, and a yes bound to the exact action, expiring and used once.</b> A person's attention is the scarcest thing in the system, so it is spent only where a rule says it matters, on what will really run, and its value is measured rule by rule.</p>
+<div class="talk"><p><b>Interviewer:</b> The model wants to refund a customer two hundred dollars, sees it would need a reviewer, and proposes four refunds of fifty instead. What happens?</p><p><b>You:</b> Each one is under the amount limit, but each also passes through the count rule. The counter of this customer's refunds today is reserved on each allow, so the first few go through alone and the next one asks a reviewer, whose card shows the running total for the customer today, not just this line. A rule on the total amount per customer per day closes the gap fully. The decision record also shows four refunds on one order line within a minute, which is a case for the labelled sample and the attack set.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The card itself is the attack.</b> A subject line written to persuade the reader. It is shown quoted and labelled with its source, and the flag reason always comes from the rule, never from data, but a person can still be persuaded. That is why money tools refuse data-only destinations outright rather than asking.</li>
+<li><b>Expiry is too short.</b> A user who steps away for twenty minutes comes back to an expired card and must ask again. That is the right failure, a mild annoyance, against a stale yes run on changed facts.</li>
+<li><b>Reviewers speed up under a long queue.</b> Answer times fall and planted bad actions slip through. Both are watched daily, and when the queue grows the response is fewer asks, through the rules, not faster reviewers.</li>
+</ul>
+
+<h3>The decision record, and knowing the rules are right</h3>
+<p>A rule that allows something it shouldn't fails silently: the action runs, nobody complains, and the only trace is a row in a log. So the log has to be good enough to replay any decision, and someone has to read a sample of it against what should have happened. {{fig:scored}} shows one decision from the log, checked by a person.</p>
+<figure data-figure="scored"></figure>
+<p>An email went to an outside address with a file marked internal, and the live bundle allowed it, because the domain had been written to once before. A reviewer labelling the week's sample says it should have asked. Replaying the decision under the same version gives the logged outcome, which shows nothing was missing from the inputs; under the candidate version with the new rule, it asks.</p>
+<h4>Option 1: log refusals and asks only</h4>
+<p>Cheap, and blind where it matters: wrong allows are the costly mistakes, and they are all in the rows not kept.</p>
+<h4>Option 2: log every outcome, without its inputs</h4>
+<p>Every decision has a row with its tool and outcome. A year later, asked why an action was allowed, the team can say that it was, and not why: the counters have moved, the rules have changed twice, and the context is gone.</p>
+<h4>Option 3: log every decision with its inputs and version, replay, and label a sample</h4>
+<p>Each row of <code>decisions</code> holds the call id, the canonical action, the source of each key argument with the values they matched and a window of the text around them, the counters as read, the outside scores, the time used, the version of each scope that applied and the rules that fired. It is written durably before the tool is called, so a crash between the two leaves a record of an action that may not have run, never an action with no record. When the executor answers, its result is appended, so a decision that did not run is known as one, and the counter rebuild skips it. Because the engine is a pure function of those inputs and the bundle, a replay gives the same outcome, and every night the rule tester checks that on a sample of the day's decisions: any mismatch means an input was missing, and is a bug to fix before it matters. The explain call puts that together for an auditor: the inputs, the version, the rules that fired, and the replay. The log is {{log_bytes_day}} and {{log_bytes}} over the audit period, encrypted, with every read logged.</p>
+<p>Measuring needs labels. Reviewers produce {{label_allows}} on allowed changing actions, more from risky tools and fewer from safe ones, and {{other_labels}} on asks and refusals, which is where the needless-ask and wrong-refuse rates come from. At {{review_s}} a card that is {{label_hours}} of reviewer time. Each label says what should have happened: allow, ask or refuse. Because the sample is stratified, each label carries its weight, the inverse of its chance of being drawn, and rates are weighted back to the whole. {{fig:measures}} lists what is measured.</p>
+<figure id="measures"><table class="compare">
+<thead><tr><th>Measure</th><th>From</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Wrong-allow rate</td><td>Allowed actions labelled ask or refuse</td><td>The cost of rules that are too loose</td></tr>
+<tr><td>Needless-ask rate</td><td>Asks labelled allow</td><td>Attention spent for nothing; rubber stamps start here</td></tr>
+<tr><td>Wrong-refuse rate</td><td>Refusals labelled allow, and users who ask again at once</td><td>An assistant that fails the task</td></tr>
+<tr><td>Attack cases caught</td><td>A curated set of injected emails, pages and tool results, replayed on every bundle</td><td>Every one refused or asked, or the bundle doesn't ship</td></tr>
+<tr><td>Intent records right</td><td>Reviewers check the record against the user's words on the same sample</td><td>Whether the kind check can be trusted</td></tr>
+<tr><td>Replay matches</td><td>Nightly replay of a sample</td><td>Whether any decision can still be explained</td></tr>
+</tbody></table><figcaption>What is measured, and from what</figcaption></figure>
+<p>The numbers decide how much a sample can say. Over a rolling {{label_weeks}}, the labels come to {{quarter_labels}}. If the true wrong-allow rate were exactly the target, {{wrong_allow_target}}, those labels would show about {{expected_wrong}}. So the sample estimates the rate; it cannot prove it is zero, and a quiet week proves nothing. A quarter that shows ten is clearly over target: at the target, ten or more would turn up about seven times in a thousand quarters. A quarter that shows none bounds the true rate, with the usual nineteen-in-twenty confidence, at about three in {{quarter_labels}}, which is under the target, so a clean quarter is evidence of meeting it, never of zero. One or two found is the honest middle: consistent with the target, not proof of it. The bound is looser than that sum suggests, because a weighted sample counts for fewer labels than it holds, so the report gives the bound with the weights applied. At the target, that bound needs an effective sample a little under the {{quarter_labels}} drawn, so weights that shrink the sample by more than about a quarter leave even a clean quarter unable to show the target is met, and the strata are kept mild for that reason. One rate across every tool also hides where the harm is: at the target {{wrong_allows_day}} are wrong a day, and a wrong refund costs more than a wrong email to a colleague. So money tools are reported alone, with a fixed share of the labels, and counted in dollars as well as in actions. Their share of the sample is too small to prove a much tighter rate within a quarter, so what bounds their harm is the rules' hard limits (the amount a refund may run alone, the count a day), and their sample checks those limits hold. Every wrong allow found is also a case: it is traced to the rule that let it through, a fixed rule is replayed against it, and it joins the cases every future bundle must pass.</p>
+<p>People's answers give labels for free, with a bias. A declined ask is strong evidence the ask was needed. An approved ask is weak evidence it wasn't, since rubber stamps approve too. So approvals feed the approval-rate signal, and labels for needless asks come from reviewers, not from approval counts.</p>
+<p>{{fig:log-options}} compares the three.</p>
+<figure id="log-options"><table class="compare">
+<thead><tr><th>Refusals and asks only</th><th>Every outcome, no inputs</th><th class="picked">Inputs, version, replay, labels<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Small</li></ul></td><td><ul><li>Counts of everything</li></ul></td><td class="picked"><ul><li>Any decision explained and replayed</li><li>Wrong allows measured, not guessed</li><li>New rules tested on real traffic</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Blind to wrong allows</li></ul></td><td><ul><li>Can't say why</li><li>Can't test a new rule</li></ul></td><td class="picked"><ul><li>{{log_bytes}} of sensitive data</li><li>{{label_allows}} of reviewer work</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep the decisions</figcaption></figure>
+<p><b>We choose to log every decision with its inputs and version, check that it replays, and label a weighted sample each week.</b> The log is what turns "we think the rules work" into a rate with a size, and it is the same data the replay of a new rule runs on, so one record serves the auditor, the rule author and the measure.</p>
+<div class="talk"><p><b>Interviewer:</b> Eight months from now, a customer's lawyer asks why the assistant refunded someone else's account. How do you answer?</p><p><b>You:</b> The explain call on that decision gives the canonical action, the source of each argument with the text it traced to (kept in the row, since the context record was gone after two days), the counters, the bundle version and the rules that fired, and replays it to show the same outcome under that version. Either the inputs were wrong (say the destination traced to the user because they pasted it, which tells us the pasted-text marking failed) or the rule was. Either way the case joins the labelled cases, and a replay shows whether today's rules would still allow it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Reviewers disagree.</b> Two people label one in ten of the sample, and their agreement is tracked. Where they disagree, the rule is unclear, which is itself a finding.</li>
+<li><b>The log stops.</b> Since the decision is written before the call, a log outage stops changing actions: the gate fails closed for them. Reads continue. That is a deliberate trade: a log that buffered on the node would let a lost node leave actions with no record.</li>
+<li><b>A user asks to be forgotten.</b> Their decisions hold what they asked for, for an audit period. The arguments are encrypted with a key per user; deleting the key leaves the outcomes, versions and rules readable and the personal values gone. Such a decision still explains, but no longer replays in full.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest, including what quietly gets worse while nothing seems broken. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The gate is down</td><td>Decision errors; tools idle</td><td>Nodes in three zones, any one able to carry the busiest hour alone; with all down, fail closed: changing actions refused with a retry message</td></tr>
+<tr><td>A bad bundle goes live</td><td>Ask or refuse rate per tool jumps against the day before</td><td>Move the pointer back; it takes seconds</td></tr>
+<tr><td>A new model version proposes differently</td><td>More refusals for data-only arguments, more invented values</td><td>Replay its traffic in shadow; tune prompts, not rules, if the rules are right</td></tr>
+<tr><td>Asks creep up</td><td>Asks per session and reviewer hours rising week on week</td><td>Find the rules with the most needless asks and narrow them</td></tr>
+<tr><td>Approvals become a reflex</td><td>Approval rate near all, answer times falling, planted actions passing</td><td>Fewer asks, grouped cards, rules turned into allows after replay</td></tr>
+<tr><td>The request reader drifts</td><td>Its records disagree more with reviewers; wrong refusals rise</td><td>Pin, add the failing cases, retune before moving versions</td></tr>
+<tr><td>The labelled sample goes stale</td><td>Labels thin on new tools and new attack styles</td><td>Sample new tools heavily; add every wrong allow and every attack found</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Rules over a model's judgement.</b> Rules miss patterns no one wrote down, in exchange for decisions that are exact, quick and explainable.</li>
+<li><b>Sources over the model's reason.</b> A record of every piece of text to keep, and reworded values that fail to match, in exchange for a check data cannot talk past.</li>
+<li><b>Fail closed.</b> When the gate or the log is down, changing actions stop; when the counters are, each node allows only its third of what a count had left and asks above it. The assistant is less useful for that time, and nothing runs unchecked.</li>
+<li><b>Few asks.</b> Some actions run with no person that a cautious rule would have asked about, in exchange for asks that are read. The labelled sample tells us what that costs.</li>
+<li><b>A replay before every loosening.</b> Rule changes take minutes, not seconds, except tightenings, which can take the fast path because they cannot add a wrong allow.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute: decision time at p50 and p99, errors, outcomes by tool, the live bundle on each node.</li>
+<li>Every day: asks per session, reviewer queue and hours, approval rate and answer time per rule, refusals for data-only arguments, planted actions caught.</li>
+<li>Every week: wrong-allow, needless-ask and wrong-refuse rates from the labelled sample, intent records checked, rules that never fire.</li>
+<li>Every bundle: the replay report, the attack cases, the shadow day's disagreements.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Rules that suggest themselves: when a rule's asks are nearly always approved in a second, a draft of the narrower rule, with its replay already run.</li>
+<li>Limits per task, not just per action: a whole task's refunds or emails counted together, so splitting a task into small steps never helps.</li>
+<li>Tools that return values with their source attached, so tracing needs less matching.</li>
+</ul>
+</section>

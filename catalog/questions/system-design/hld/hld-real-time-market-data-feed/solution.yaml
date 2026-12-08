@@ -1,0 +1,69 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: instruments, label: Instruments on the feed, value: 100000, unit: instruments}
+    - {id: avg_msgs_s, label: Updates per second on an ordinary day, value: 200000, unit: updates/s}
+    - {id: burst_factor, label: Burst at the open over the average, value: 20}
+    - {id: msg_bytes, label: Bytes of one update on the wire, value: 100, unit: bytes}
+    - {id: subscribers, label: Connected subscribers, value: 20000, unit: subscribers}
+    - {id: instr_per_sub, label: Instruments each subscriber watches, value: 100, unit: instruments}
+    - {id: gateway_cap, label: Deliveries one gateway node can push at most, value: 500000, unit: deliveries/s}
+    - {id: target_util, label: Share of capacity we plan to use, value: 60, unit: '%'}
+    - {id: partition_cap, label: Updates one log partition can take at most, value: 50000, unit: updates/s}
+    - {id: partition_util, label: Share of a partition we plan to use, value: 50, unit: '%'}
+    - {id: hot_instr_peak, label: Updates per second of one hot instrument in a burst, value: 15000, unit: updates/s}
+    - {id: buffer_bytes, label: Buffer kept for each subscriber, value: 4000000, unit: bytes}
+    - {id: slow_drain_pct, label: Share of its feed a slow subscriber can read, value: 50, unit: '%'}
+    - {id: very_slow_pct, label: Share of its feed a very slow subscriber can read, value: 10, unit: '%'}
+    - {id: quote_share, label: Share of updates that are quotes, value: 90, unit: '%'}
+    - {id: conflate_hz, label: Quote refreshes per second kept for a lagging subscriber, value: 10, unit: updates/s}
+    - {id: replay_window_s, label: Seconds of updates the log keeps for repair, value: 300, unit: s}
+    - {id: outage_s, label: Length of a typical subscriber disconnect, value: 10, unit: s}
+    - {id: reconnect_pct, label: Share of subscribers that reconnect together after a fault, value: 10, unit: '%'}
+    - {id: replay_cap, label: Bytes per second the replay service may send, value: 2000000000, unit: bytes/s}
+  formulas:
+    - {id: peak_msgs, label: Updates per second at the burst, formula: avg_msgs_s * burst_factor, unit: updates/s}
+    - {id: ingest_bw, label: Bytes per second entering at the burst, formula: peak_msgs * msg_bytes, unit: bytes/s}
+    - {id: subs_per_instr, label: Subscribers watching an average instrument, formula: subscribers * instr_per_sub / instruments, unit: watchers}
+    - {id: avg_deliveries, label: Deliveries per second on an ordinary day, formula: avg_msgs_s * subs_per_instr, unit: deliveries/s}
+    - {id: peak_deliveries, label: Deliveries per second at the burst, formula: peak_msgs * subs_per_instr, unit: deliveries/s}
+    - {id: gateways, label: Gateway nodes with one spare, formula: 'ceil(peak_deliveries / (gateway_cap * target_util / 100)) + 1', unit: nodes}
+    - {id: log_read_bw, label: Bytes per second the log sends when every gateway reads it all, formula: 'ingest_bw * gateways', unit: bytes/s}
+    - {id: partition_usable, label: Updates per second one partition is planned for, formula: partition_cap * partition_util / 100, unit: updates/s}
+    - {id: partitions, label: Log partitions for the burst, formula: ceil(peak_msgs / partition_usable), unit: partitions}
+    - {id: two_hot_load, label: Load if two hot instruments share a partition, formula: 2 * hot_instr_peak, unit: updates/s, aside: true}
+    - {id: two_hot_over_plan, label: That load against the planned rate, formula: two_hot_load / partition_usable, unit: x, aside: true}
+    - {id: hot_over_capacity, label: That load against the real capacity, formula: two_hot_load / partition_cap, unit: x, aside: true}
+    - {id: sub_peak_msgs, label: Updates per second to one subscriber at the burst, formula: peak_deliveries / subscribers, unit: updates/s}
+    - {id: sub_peak_bytes, label: Bytes per second to one subscriber at the burst, formula: sub_peak_msgs * msg_bytes, unit: bytes/s}
+    - {id: slow_drain, label: Updates per second a slow subscriber reads, formula: sub_peak_msgs * slow_drain_pct / 100, unit: updates/s}
+    - {id: slow_fill_s, label: Time for a slow subscriber's buffer to fill, formula: buffer_bytes / ((sub_peak_msgs - slow_drain) * msg_bytes), unit: s}
+    - {id: full_lag_s, label: How far behind the newest update in a full buffer of a slow reader is, formula: 'buffer_bytes / (slow_drain * msg_bytes)', unit: s}
+    - {id: conflated_rate, label: Updates per second left after keeping only the latest quote, formula: instr_per_sub * conflate_hz + sub_peak_msgs * (100 - quote_share) / 100, unit: updates/s}
+    - {id: very_slow_drain, label: Updates per second a very slow subscriber reads, formula: sub_peak_msgs * very_slow_pct / 100, unit: updates/s}
+    - {id: gap_msgs, label: Updates one subscriber misses in a disconnect, formula: sub_peak_msgs * outage_s, unit: updates}
+    - {id: gap_bytes, label: Bytes of that gap, formula: gap_msgs * msg_bytes, unit: bytes}
+    - {id: storm_subs, label: Subscribers that reconnect together, formula: subscribers * reconnect_pct / 100, unit: subscribers}
+    - {id: storm_bytes, label: Bytes to replay for all of them, formula: storm_subs * gap_bytes, unit: bytes}
+    - {id: storm_s, label: Time to replay it at the replay cap, formula: storm_bytes / replay_cap, unit: s}
+    - {id: log_bytes, label: Bytes the log keeps for the replay window, formula: ingest_bw * replay_window_s, unit: bytes}
+rubric:
+  strong:
+    - Works out ingest and deliveries separately and sees that fan-out, not ingest, is the heavy part
+    - Gives each instrument its own counter with one owner, so a subscriber detects a gap by a jump and asks for the missing range
+    - Partitions by instrument so one instrument never splits, and pins hot instruments apart
+    - Gives each subscriber a bounded buffer, keeps only the latest quote when it lags, never drops a trade, and cuts off one that cannot keep up
+    - Limits replay by rate and by retention, and falls back to the latest state when the range is gone
+  weak:
+    - Sends every update to every subscriber and filters at the client
+    - Orders by arrival time or by timestamp across the whole feed
+    - One shared queue that a slow subscriber can fill
+    - Treats gaps as rare and has no way to find or repair one
+commonMistakes:
+  - Ordering by timestamp, so equal or skewed clocks reorder one instrument
+  - One global counter, which becomes the bottleneck and says nothing about which instrument lost an update
+  - Blocking the sender when one subscriber is slow, so everyone waits
+  - Dropping any update for a lagging subscriber, trades included
+  - Replaying from the log with no rate limit, so a mass reconnect becomes a second burst
+  - Sizing for the average day and not the burst at the open
+vocabulary: [pub-sub, fan-out, partition, sequence number, gap detection, replay, snapshot, conflation, backpressure, slow consumer, hot key, retention, normalizer, N+1]

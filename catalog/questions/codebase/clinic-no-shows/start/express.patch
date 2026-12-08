@@ -1,0 +1,141 @@
+--- a/src/security/access.js
++++ b/src/security/access.js
+@@ -18,7 +18,7 @@
+   rule(['POST'], ['/api/auth/register', '/api/auth/login'], ANYONE),
+   rule(['GET'], ['/api/doctors', '/api/doctors/*', '/api/doctors/*/slots'], ANYONE),
+   rule(ANY_METHOD, ['/api/admin/**', '/api/reports/**'], [Role.ADMIN]),
+-  rule(['POST'], ['/api/appointments/*/complete', '/api/appointments/*/no-show'], [Role.DOCTOR, Role.ADMIN]),
++  rule(['POST'], ['/api/appointments/*/complete', '/api/appointments/*/noshow'], [Role.DOCTOR, Role.ADMIN]),
+   rule(['POST'], ['/api/invoices'], [Role.DOCTOR, Role.ADMIN]),
+   rule(['POST'], ['/api/invoices/*/issue', '/api/invoices/*/void'], [Role.ADMIN]),
+   rule(ANY_METHOD, ['/**'], SIGNED_IN),
+--- a/src/routes/appointments.js
++++ b/src/routes/appointments.js
+@@ -50,7 +50,7 @@
+     .all(methodNotAllowed('POST'));
+ 
+   router.route('/:id/no-show')
+-    .post(jsonBody, async (req, res) => {
++    .post(async (req, res) => {
+       const data = validate(noShowForm, readBody(req, { optional: true }));
+       res.json(await visitOutcomes.markNoShow(req.currentUser, Number(req.params.id), data.note, data.chargeFee));
+     })
+--- a/src/services/visit-outcomes.js
++++ b/src/services/visit-outcomes.js
+@@ -21,8 +21,8 @@
+   /** Records that the patient didn't come. With `chargeFee`, also issues an invoice for the missed-appointment fee. */
+   async markNoShow(actor, appointmentId, note, chargeFee) {
+     const appointment = await this.loadForOutcome(actor, appointmentId);
+-    if (appointment.status !== AppointmentStatus.BOOKED) {
+-      throw ApiError.conflict('only a booked appointment can be marked as a no-show');
++    if (appointment.status === AppointmentStatus.COMPLETED) {
++      throw ApiError.conflict('a completed appointment can\'t be marked as a no-show');
+     }
+     appointment.markNoShow(blankToNull(note));
+     const saved = await this.appointments.save(appointment);
+--- a/src/repositories/appointments.js
++++ b/src/repositories/appointments.js
+@@ -48,25 +48,11 @@
+     return this.table.where((a) => a.status === status).map((row) => this.joined(row));
+   }
+ 
+-  async countForPatient(patientId, status) {
+-    return this.table.count((a) => a.patientId === patientId && a.status === status);
+-  }
+-
+-  async countLateCancellations(patientId) {
+-    return this.table.count((a) => a.patientId === patientId && a.status === AppointmentStatus.CANCELLED &&
+-      a.lateCancellation);
+-  }
+-
+-  async countBookedFrom(patientId, start) {
+-    return this.table.count((a) => a.patientId === patientId && a.status === AppointmentStatus.BOOKED &&
+-      a.startsAt >= start);
+-  }
+-
+   /** No-shows and late cancellations that started in [start, end), with their doctors. */
+   async missed(start, end) {
+     return this.table
+       .where((a) => a.startsAt >= start && a.startsAt < end &&
+-        (a.status === AppointmentStatus.NO_SHOW || a.lateCancellation))
++        a.status === AppointmentStatus.NO_SHOW || a.lateCancellation)
+       .sort(byStart)
+       .map((row) => this.joined(row));
+   }
+--- a/README.md
++++ b/README.md
+@@ -219,13 +219,6 @@
+ 
+ `200` `{"id": 1, "fullName": "Ana Silva", "email": "...", "dateOfBirth": "1988-04-12", "phone": null,
+ "insurer": "Bluefield Health", "insuranceCoverPercent": 80}`; `403`; `404`.
+-
+-#### `GET /api/patients/{id}/attendance` (the patient, DOCTOR, ADMIN)
+-
+-How the patient has kept their appointments: `200`
+-`{"patientId": 1, "completed": 2, "noShows": 0, "lateCancellations": 0, "upcoming": 1}`. `completed` and
+-`noShows` count visits with that status; `lateCancellations` counts cancelled visits that were cancelled late;
+-`upcoming` counts booked visits that haven't started yet. `403` for another patient; `404` for an unknown id.
+ 
+ #### `PUT /api/admin/patients/{id}/insurance` (ADMIN)
+ 
+--- a/src/routes/patients.js
++++ b/src/routes/patients.js
+@@ -11,12 +11,6 @@
+     })
+     .all(methodNotAllowed('GET'));
+ 
+-  router.route('/:id/attendance')
+-    .get(async (req, res) => {
+-      res.json(await patientService.attendance(req.currentUser, Number(req.params.id)));
+-    })
+-    .all(methodNotAllowed('GET'));
+-
+   return router;
+ }
+ 
+--- a/src/services/patients.js
++++ b/src/services/patients.js
+@@ -1,29 +1,16 @@
+ const { ApiError } = require('../errors');
+-const { AppointmentStatus, Role } = require('../models');
++const { Role } = require('../models');
+ const formats = require('../util/formats');
+ 
+ class PatientService {
+-  constructor({ patients, appointments, clinicTime }) {
+-    Object.assign(this, { patients, appointments, clinicTime });
++  constructor({ patients }) {
++    this.patients = patients;
+   }
+ 
+   async get(actor, patientId) {
+     const patient = await this.find(patientId);
+     requireStaffOrSelf(actor, patient);
+     return toResponse(patient);
+-  }
+-
+-  /** How a patient has kept their appointments: for the doctors, the desk and the patient. */
+-  async attendance(actor, patientId) {
+-    const patient = await this.find(patientId);
+-    requireStaffOrSelf(actor, patient);
+-    return {
+-      patientId: patient.id,
+-      completed: await this.appointments.countForPatient(patient.id, AppointmentStatus.COMPLETED),
+-      noShows: await this.appointments.countForPatient(patient.id, AppointmentStatus.NO_SHOW),
+-      lateCancellations: await this.appointments.countLateCancellations(patient.id),
+-      upcoming: await this.appointments.countBookedFrom(patient.id, this.clinicTime.now()),
+-    };
+   }
+ 
+   async setInsurance(patientId, data) {
+--- a/src/app.js
++++ b/src/app.js
+@@ -56,7 +56,7 @@
+     appointmentService,
+     visitOutcomes,
+     invoiceService,
+-    patientService: new PatientService({ patients, appointments, clinicTime }),
++    patientService: new PatientService({ patients }),
+     reportService: new ReportService({ appointments, invoices, clinicTime }),
+     reminders: new ReminderJob({ appointments, settings, clock, clinicTime, log }),
+   };

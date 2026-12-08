@@ -1,0 +1,286 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Keep values for a fixed time, load a missing one once however many threads ask, and push old entries out when the cache is full.
+
+scenario:
+  opener: Design a cache that many threads share, where entries expire.
+  brief: >-
+    A service keeps recent results in memory so it does not have to compute them again. Many threads read and write the cache.
+    Every entry lives for a set time and is then gone. When a key is missing, only one thread should load it while the others wait
+    for that result. Later the cache must also stay under a maximum size. The runner calls the class from one thread, one call at a
+    time, so a thread is a name you pass in, and time is a whole number you pass in. Build the classes behind the TtlCache class
+    described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: TtlCache
+  constructor:
+    - {name: default_ttl, type: int}
+  methods:
+    - name: put
+      params:
+        - {name: key, type: string}
+        - {name: value, type: string}
+        - {name: now, type: long}
+      returns: void
+      stage: entries
+      about: Stores the value under the key for the default time to live, replacing any value there.
+    - name: get
+      params:
+        - {name: key, type: string}
+        - {name: now, type: long}
+      returns: string
+      stage: entries
+      about: The value if it is still live, or the empty string.
+    - name: remove
+      params:
+        - {name: key, type: string}
+        - {name: now, type: long}
+      returns: bool
+      stage: entries
+      about: Removes the entry. True only if a live entry was removed.
+    - name: size
+      params:
+        - {name: now, type: long}
+      returns: int
+      stage: entries
+      about: How many live entries there are.
+    - name: keys
+      params:
+        - {name: now, type: long}
+      returns: list<string>
+      stage: entries
+      about: The keys of the live entries, sorted from low to high.
+    - name: put_for
+      params:
+        - {name: key, type: string}
+        - {name: value, type: string}
+        - {name: ttl, type: long}
+        - {name: now, type: long}
+      returns: void
+      stage: expiry
+      about: Like put, with its own time to live.
+    - name: stored
+      params: []
+      returns: int
+      stage: expiry
+      about: How many entries are held, including expired ones nobody has touched yet.
+    - name: purge
+      params:
+        - {name: now, type: long}
+      returns: int
+      stage: expiry
+      about: Removes every expired entry and returns how many it removed.
+    - name: begin_load
+      params:
+        - {name: key, type: string}
+        - {name: thread, type: string}
+        - {name: now, type: long}
+      returns: string
+      stage: loading
+      about: A thread asks to load a missing key. Returns hit, load or wait.
+    - name: finish_load
+      params:
+        - {name: key, type: string}
+        - {name: thread, type: string}
+        - {name: value, type: string}
+        - {name: now, type: long}
+      returns: list<string>
+      stage: loading
+      about: The loading thread hands in the value. Returns the threads that were waiting, in order.
+    - name: fail_load
+      params:
+        - {name: key, type: string}
+        - {name: thread, type: string}
+      returns: list<string>
+      stage: loading
+      about: The loading thread gives up. Returns the threads that were waiting, in order.
+    - name: waiting
+      params:
+        - {name: key, type: string}
+      returns: list<string>
+      stage: loading
+      about: The threads waiting for this key, oldest first.
+    - name: loader
+      params:
+        - {name: key, type: string}
+      returns: string
+      stage: loading
+      about: The thread loading this key, or the empty string.
+    - name: set_max_size
+      params:
+        - {name: max_size, type: int}
+        - {name: now, type: long}
+      returns: void
+      stage: capacity
+      about: Limits how many entries the cache holds, and evicts at once if it holds more.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: time-ttl
+    stage: entries
+    text: >-
+      Every time is a whole number and every call carries it. Calls come in time order. An entry stored at time t with a time to live
+      of d is live while now is less than t plus d, so at exactly t plus d it is already gone. put uses the constructor's default
+      time to live. A default below 1 is treated as 1.
+    ask: What unit is time in, and at which moment exactly does an entry expire?
+    answer: Whole numbers, passed in on each call, in order. An entry is live while now is below the store time plus the time to live, so it is gone at exactly that moment.
+    volunteer: true
+  - id: put-get
+    stage: entries
+    text: >-
+      put stores a string value under a string key. Putting the same key again replaces the value and starts its clock again.
+      get returns the value while it is live, and the empty string for a missing or expired key. put with an empty key or an empty
+      value does nothing.
+    ask: What happens when I put a key that is already there, and what does get give for a key that is not?
+    answer: The new value replaces the old one and the time to live starts again from that put. A missing or expired key gives the empty string. An empty key or value is ignored.
+  - id: remove-rule
+    stage: entries
+    text: >-
+      remove returns true if it removed a live entry. For a missing key, or one that has expired, it returns false. An expired
+      entry that remove finds is dropped too.
+    ask: What should remove say about an entry that has already expired?
+    answer: False, as for a missing key. It is dropped from the cache either way.
+  - id: size-keys
+    stage: entries
+    text: >-
+      size counts only live entries. keys lists the keys of live entries sorted from low to high by their characters.
+      Neither one removes anything.
+    ask: Do expired entries count, and in what order are the keys?
+    answer: Only live entries count. Keys come sorted from low to high.
+  - id: bad-requests
+    stage: entries
+    text: Nothing throws. Every request that cannot be carried out changes nothing and returns the empty string, false, 0 or an empty list.
+    ask: What should happen on a request that can't be met?
+    answer: Nothing throws. It changes nothing and returns the empty value of that method.
+    volunteer: true
+  - id: put-for
+    stage: expiry
+    text: >-
+      put_for stores like put but with the time to live it is given, which replaces any earlier value and clock for that key.
+      A time to live below 1 does nothing at all, and neither does an empty key or value.
+    ask: Can one entry have its own time to live, and what is a bad one?
+    answer: Yes, with put_for. A time below 1 is refused and changes nothing.
+  - id: lazy-expiry
+    stage: expiry
+    text: >-
+      Nothing watches the clock. An expired entry stays held until a get or remove on its key finds it, or purge removes it.
+      stored counts every entry held, expired ones included. purge removes every expired entry and returns how many.
+    ask: Is there a thread that removes expired entries, and how do I see what is held?
+    answer: No. Expiry is noticed lazily when a call touches the entry or when purge runs. stored counts all entries held, expired or not.
+  - id: single-flight
+    stage: loading
+    text: >-
+      A thread is a name given on the call. begin_load first looks for a live value and returns hit if there is one. Otherwise,
+      if no thread is loading that key, the caller becomes its loader and gets load. If another thread is loading it, the caller
+      is added to the end of that key's waiting list and gets wait. A loader that asks again gets load and nothing changes.
+      A thread already waiting that asks again stays where it is and gets wait. Different keys load independently.
+    ask: If two threads need the same missing key, who loads it, and what do the others do?
+    answer: The first one to ask loads it. The others are told to wait, and are kept in the order they asked. A live value is a hit and needs no load.
+  - id: finish-load
+    stage: loading
+    text: >-
+      finish_load by the loader of that key stores the value as put would, with the default time to live, ends the load and returns
+      the waiting threads in the order they arrived. Called by any other thread, for a key nobody is loading, or with an empty
+      value, it returns an empty list and changes nothing, and the load goes on. A put on the key during a load is allowed
+      and is overwritten by finish_load.
+    ask: What if someone other than the loader hands in a value, or the value is empty?
+    answer: It is ignored and the load carries on. Only the loader can finish it.
+  - id: fail-load
+    stage: loading
+    text: >-
+      fail_load by the loader ends the load without storing anything and returns the waiting threads in order. They are expected
+      to ask again, and whichever calls begin_load first becomes the new loader. Called by any other thread, or for a key
+      nobody is loading, it returns an empty list and changes nothing.
+    ask: What happens to the waiters if the load fails?
+    answer: Nothing is stored and they are told to try again. The first to ask again becomes the loader.
+  - id: load-inspection
+    stage: loading
+    text: >-
+      waiting lists the threads waiting for a key, oldest first. loader returns the loading thread's name, or the empty string.
+      begin_load with an empty key or an empty thread name returns the empty string and changes nothing. A key nobody loads
+      has no waiters and no loader.
+    ask: How can I see who is loading and who is waiting?
+    answer: waiting gives the waiting names oldest first, and loader gives the loader's name or the empty string.
+  - id: max-size
+    stage: capacity
+    text: >-
+      The cache starts with no limit. set_max_size sets the most entries it may hold, expired ones included. A value below 1 is
+      ignored. If the cache already holds more, it evicts at once by the rule below, using the time on the call.
+    ask: Is there a limit on how many entries the cache holds?
+    answer: Not at first. It can be set, and a limit below 1 is ignored.
+  - id: eviction
+    stage: capacity
+    text: >-
+      When a put, a put_for or a finished load leaves the cache holding more entries than the limit, expired entries are removed
+      first. If it still holds more, the entry used longest ago is removed, again and again, until it holds exactly the limit.
+      An entry is used when it is stored or when a get or a begin_load finds it live. Storing over an existing key does not add an
+      entry. A get that finds nothing counts as no use.
+    ask: Which entry goes when the cache is full, and what counts as a use?
+    answer: Expired ones go first. Then the one used longest ago, where storing it, or a get or a begin_load that finds it live, is a use.
+
+stages:
+  - id: entries
+    title: Entries that expire
+    goal: Values are stored for a time and are never returned after it ends.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: expiry
+    title: Own time and lazy expiry
+    goal: Entries can have their own time to live, and expired ones are found only when touched or purged.
+    minutes: {machine-coding: 25, implementation: 12}
+  - id: loading
+    title: One load for each key
+    goal: When many threads ask for one missing key, one of them loads it and the rest wait for it.
+    minutes: {machine-coding: 35, implementation: 20}
+  - id: capacity
+    title: A size limit
+    goal: The cache holds at most a set number of entries and pushes out the least recently used.
+    minutes: {machine-coding: 20, implementation: 13}
+
+twists:
+  - id: capacity
+    say: The cache is using too much memory. Put a maximum on how many entries it holds. What changes?
+    listenFor:
+      - Which entry to push out is its own replaceable rule, so the store does not hard-code it.
+      - Recency is state on the entry, and every read and write updates it.
+    stage: capacity
+  - id: sliding-expiry
+    say: A read should keep an entry alive, so it expires only after a time with no reads. What changes?
+    listenFor:
+      - The expiry time is state on the entry, and a read moves it.
+      - Nothing else needs to learn about it, because every check already asks the entry whether it is live.
+  - id: negative-caching
+    say: When a load fails, remember the failure for a short time so that threads do not all try again at once. How?
+    listenFor:
+      - A failure is an entry with its own short time to live, so the same expiry covers it.
+      - Readers must be able to tell a failure from a value.
+  - id: waiter-timeout
+    say: A waiting thread should give up after some time instead of waiting for ever. What changes?
+    listenFor:
+      - A waiter is a name with the time it began, and the coordinator drops the ones that are too old.
+      - A waiter that gives up must leave the list without changing the order of the others.
+  - id: striping
+    say: One lock around the whole cache is now the bottleneck. How do you split it?
+    listenFor:
+      - Keys are spread over several locks by their hash, so two keys rarely wait for one another.
+      - Anything that spans keys, such as size, purge or a size limit, needs all the locks, taken in one fixed order.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A store owns the entries, each with its expiry time and the last time it was used,
+    and does every read and write under one lock. An entry says whether it is live at a given time, so expiry is noticed
+    when something touches it and no thread watches the clock. A load coordinator, which holds the store, keeps one load in
+    flight for each key with its waiting threads in arrival order, and writes the loaded value through the store. Which entry
+    leaves a full cache is a small replaceable rule, so a new eviction rule is a new class.
+
+hints:
+  - level: 1
+    text: Decide how an entry can tell whether it is still live, and make that the only place that decides it.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the entries apart from the code that tracks who is loading, so each can be read on its own.
+    when: the first class is getting long
+  - level: 3
+    text: Every read and every write goes through one place that takes the lock, so the checks are never split across callers.
+    when: unsure how to keep reads and writes safe together

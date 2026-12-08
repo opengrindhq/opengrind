@@ -1,0 +1,231 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Shared expenses sound like a sum and a list. The marks go to the person who sees the two places money goes wrong: a split that loses or makes up a cent, and a deleted expense that leaves part of itself behind in a balance. Both are rules about bookkeeping, and both decide the classes.</p>
+<p formats="classic">The prompt is only "Design an app where friends share expenses and settle up." It names users, groups, splits and simplified payments, and it is easy to start drawing all four. Ask first which of them carry rules, and leave the rest for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and the one about leftover cents is the easiest to skim past.</p>
+<div class="talk"><p><b>You:</b> What unit is money in, and do people have to be added before an expense can use them?</p><p><b>Interviewer:</b> Whole cents. No sign-up step; a name exists when it first appears.</p></div>
+<div class="talk"><p><b>You:</b> When the amount does not divide evenly, who carries the extra cents? Can the payer be one of the people?</p><p><b>Interviewer:</b> Everyone gets the rounded-down share and the first people in the list take one extra cent each until none is left. The payer can be in the list.</p></div>
+<div class="talk"><p><b>You:</b> What does balance mean, and which sign is which?</p><p><b>Interviewer:</b> Positive means the group owes the person, negative means the person owes the group. All balances sum to zero.</p></div>
+<div class="talk"><p><b>You:</b> Should owes net two people's debts against each other, and does it route through other people?</p><p><b>Interviewer:</b> Net the two against each other and report what is left, never below 0. Debts through third people do not count.</p></div>
+<div class="talk"><p><b>You:</b> What does deleting an expense do to balances, and what if I delete it twice?</p><p><b>Interviewer:</b> Everything goes back as if it had never been logged. A second delete, or an unknown id, returns false. Ids are not reused.</p></div>
+<div class="talk"><p><b>You:</b> What should happen with an expense that doesn't make sense?</p><p><b>Interviewer:</b> Turn it away with -1 and change nothing. Nothing throws.</p></div>
+<p>Three of those answers do most of the work. "No sign-up step" means a person is only a name, so there is no User class to build. "The first people in the list take the extra cents" is a rule for rounding, and it is what keeps every split adding up to the amount. "As if it had never been logged" means an expense must remember exactly what it did, so it can be undone exactly. The owes answer matters too: it says the app keeps two kinds of total, one per person and one per pair, and they answer different questions.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Log an expense split equally, with the leftover cents handed out in list order.</li>
+<li>Say what the group owes each person, and what one person owes another after the two are netted.</li>
+<li>Later: splits by exact amounts and by percentages, taking an expense back, and a short list of payments that settles everyone.</li>
+</ul>
+<p class="note">Left out, and said out loud: sign-up and friend lists, groups, currencies, receipts and comments, and payments actually being made. Groups and currencies are the likely twists, so it helps to say where they would go.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the prompt: user, group, expense, split, balance, payment. Then drop every noun that has no behaviour of its own. A user is a name and nothing else, because nobody signs up. A group is out of scope. A payment is one line of text that settling produces. What is left is an expense, the rules that split it, the books that add it up, and the step that settles, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>ExpenseBook</b></td><td>One ledger</td><td>Picks the split rule for each call, and turns "nothing" into -1</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Splits</b></td><td>Nothing</td><td>Turns an amount and some people into whole-cent shares that add up, or says the request is bad</td><td>Touch a balance</td></tr>
+<tr><td><b>Ledger</b></td><td>The expenses by id, each person's total, and the debt of each pair</td><td>Records an expense, takes one back, and answers balance and owes</td><td>Know how the shares were worked out</td></tr>
+<tr><td><b>Expense</b></td><td>Its id, payer, amount, finished shares, and whether it is live</td><td>Remembers exactly what one logged expense did</td><td>Change its shares after it is made</td></tr>
+<tr><td><b>Settlement</b></td><td>Nothing</td><td>Turns the balances into a list of payments</td><td>Change a balance</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The split rules never see the books, and the books never see a percent or a rounding rule. They meet in one place: a map from person to cents that adds up to the amount. Anything that produces such a map can be logged, and anything that is logged can be undone.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. <code>ExpenseBook</code> owns a <code>Ledger</code>, and the ledger owns every <code>Expense</code> it records. The split rules and the settling step sit side by side just under the book, and neither is inside the ledger. The book asks <code>Splits</code> for shares before anything is written, and hands the ledger's balances to <code>Settlement</code> when asked to settle. What the later stages added is drawn in colour.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture matter most. The first is that both dashed lines start at the book. <code>Splits</code> and <code>Settlement</code> have no fields and no state. They are pure sums, so neither can leave the books in a bad state, and either can be tested with no ledger at all. The second is the <code>shares</code> field on <code>Expense</code>. It holds the finished cents, not the rule or the percents that made them. That one field is why taking an expense back needs no rounding and no knowledge of how it was split.</p>
+<p>The ledger keeps two totals for two questions. <code>totals</code> answers balance, one number per person. <code>debt</code> answers owes, one number for each ordered pair of debtor and creditor. Only one way round can be worked out. A person's total is what the pair debts owe them minus what they owe, because both change by the same shares and a payer's own share is in neither. But a total hides who the money came from, so the pair debts can't be rebuilt from totals. Keeping both is for speed: balance is one lookup instead of a scan over every pair, and settling reads the totals as they are.</p>
+<p><code>Splits</code> and <code>Settlement</code> are classes of static methods in both languages. A shares map is a <code>LinkedHashMap</code> in Java, which keeps the order the people were listed in, as a Python dict does.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:logging}} follows <code>add_expense("ann", 1000, ["ann", "bo", "cy"])</code> on an empty book. Watch the order. The shares are worked out and checked first, and only a finished, valid map reaches the ledger. 1000 cents among three is 333 each with 1 cent over, and ann, listed first, takes it.</p>
+<figure data-figure="logging"></figure>
+<p>If the request is bad, <code>Splits</code> returns nothing and the book returns -1 at once. The ledger is never called, so no id is used and no balance moves. That one rule in one place is why an invalid expense leaves no trace, whichever split it asked for.</p>
+<p>Inside the ledger, recording is two kinds of sum. The payer's total goes up by the whole amount, and each person's total goes down by their share. Then each share owed by someone other than the payer is added to the debt from that person to the payer. {{fig:books}} draws both totals after each of two expenses, and how owes nets one pair while ignoring cy. Add up the debt into and out of each person and you get their total.</p>
+<figure data-figure="books"></figure>
+<p>Ann's own share of 334 goes into her total but not into any debt, which is why her balance is +666 and not +1000. That is the "payer in the list" rule, and it falls out of the sums without a special case.</p>
+<p><b>Taking an expense back</b> runs the same sums with the sign turned round, from the shares the expense kept. Then the expense is marked not live, and stays in the map. {{fig:expense}} draws the life of one id. Only a valid add gives it out, and only one delete takes it back. A delete before the id is given, or after it is taken back, answers false and changes nothing. An invalid add never touches an id at all.</p>
+<figure data-figure="expense"></figure>
+<p><b>Settling</b> copies the balances that are not 0 and works on the copy. Each round it takes the person owed the most and the person who owes the most, ties going to the earlier name, and has one pay the other as much as settles one of them. {{fig:settle}} shows four balances settled in three payments.</p>
+<figure data-figure="settle"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Facade</td><td><code>ExpenseBook</code></td><td>Callers see seven methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="good">Strategy, kept light</td><td>The three rules on <code>Splits</code>, which all answer with a shares map</td><td>A new way of splitting is one more rule. The ledger, delete and settling don't change. An interface waits until rules need state of their own.</td></tr>
+<tr><td class="good">Compensating entry</td><td><code>Expense</code> keeps its shares, and the ledger applies them again with the sign flipped</td><td>Taking back any kind of expense is one method. It can't drift from the way in, because both go through the same <code>apply</code> with a sign of +1 or -1. Nothing is replayed and there is no event log; the books just add the opposite of what they added.</td></tr>
+<tr><td class="bad">A Split class per person</td><td>Left out</td><td>Nothing. EqualSplit, ExactSplit and PercentSplit objects make the ledger know every kind. A shares map is all it needs.</td></tr>
+<tr><td class="bad">User and Group classes</td><td>Left out until asked</td><td>Nothing yet. A user is only a name, and groups are out of scope. A group comes back as a twist.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, and it blocks the groups twist, where there is one ledger per group.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Shares are worked out and checked before anything is recorded</td><td>A bad request can't leave a half-written expense behind, and every split shares one way into the ledger</td><td>Writing into the balances while splitting leaves wrong numbers behind when a later check fails</td></tr>
+<tr><td class="picked">The expense keeps its finished shares</td><td>Taking it back subtracts exactly what was added, whatever rule made it, and no rounding is repeated</td><td>Working the split out again on delete repeats the rounding, and any change to a rule would leave stale cents</td></tr>
+<tr><td class="picked">Money in whole cents, with leftover cents handed out in list order</td><td>Shares add up to the amount exactly, so balances always sum to 0</td><td>Floats drift, and rounding each share on its own loses a cent: 1000 among three rounds to 999</td></tr>
+<tr><td class="picked">Running totals, kept up to date on every record and reverse</td><td>balance and owes are one lookup each</td><td>Adding up every live expense on each question is simple, but O(expenses) for every call</td></tr>
+<tr><td class="picked">A separate total for each ordered pair, beside each person's total</td><td>owes nets two people and nobody else, as the spec says. The pair map is the extra information: totals could be rebuilt from it, so keeping them too is only so balance is O(1)</td><td>Working owes out from net balances routes debts through third people, which the spec rules out. Keeping only the pair map makes balance scan every pair</td></tr>
+<tr><td class="picked">No name twice in one expense</td><td>The shares map is keyed by name, so a repeated name would quietly merge two shares into one and the split would no longer add up</td><td>Summing repeats into one share hides what is almost always a typo</td></tr>
+<tr><td class="picked">Money as a 64-bit whole number</td><td>Tests use amounts like 9,000,000,000 cents, and percent splits multiply the amount before dividing</td><td>A 32-bit int overflows past about 2.1 billion cents, silently, in Java</td></tr>
+<tr><td class="picked">A deleted expense is marked, not removed</td><td>A second delete finds it and returns false, and ids only count up, so none is reused</td><td>Removing it and using the map's size for the next id gives out an id twice</td></tr>
+<tr><td class="picked">Settling is its own class, and works on a copy of the balances</td><td>The ledger stays simple, simplify changes nothing, and a better matching rule can replace this one</td><td>Settling inside the ledger tangles reading balances with changing them</td></tr>
+<tr><td class="picked">Greedy matching, biggest against biggest, ties by name</td><td>Same answer every time, and at most n − 1 payments for n people with a balance</td><td>The true fewest payments needs a search over groups of people whose balances add up to 0, which grows very fast</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>Two friends log a dinner from two phones at the same moment. Both calls read <code>nextId</code> as 4, so two expenses get id 4 and the second replaces the first in the map. Worse, both add into <code>totals</code> at once, and an update can be lost. Now the balances no longer sum to 0, and nothing will ever put them right.</p>
+<p>The fix is one lock on the ledger, taken in every one of its methods. <code>record</code> and <code>reverse</code> change the id, the map and both totals together, so each must be one step. <code>balance</code> and <code>owes</code> read what those write. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies.</p>
+<p>Settling needs care. In the reference, <code>balances</code> hands out the ledger's own map, and <code>Settlement.payments</code> copies it later, outside the ledger. If an expense is recorded during that copy, the copy can mix two states and stop summing to 0. In Java it is worse: iterating a <code>HashMap</code> while another thread writes it can throw <code>ConcurrentModificationException</code>. So make <code>balances</code> return a snapshot, copied while it holds the ledger's lock, and settle from that snapshot after letting go.</p>
+<p>Reads need the lock too. In Java a <code>long</code> read on one thread is not sure to see another thread's write without a lock or <code>volatile</code>, and here the totals live in a map anyway, so <code>balance</code> takes the same lock as the writers.</p>
+<p>Notice what needs no lock. <code>Splits</code> works only on what it is handed and returns a new map. An expense's shares never change once it is made; only <code>live</code> flips, and that happens inside <code>reverse</code>, under the lock.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per ledger is enough here. With groups, each group's ledger gets its own lock, so two trips never wait on each other.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py     ExpenseBook, the class the tests call
+splits.py       Splits: equal, exact and percent
+ledger.py       Ledger: the expenses, totals and pair debts
+models.py       Expense
+settlement.py   Settlement: the payments that settle everyone</code></pre>
+<pre data-lang="java"><code>ExpenseBook.java
+Splits.java
+Ledger.java
+Expense.java
+Settlement.java</code></pre>
+<p>Add a small demo that logs three expenses, prints every balance, deletes one, and prints the payments. It is what the reviewer runs first, and it shows the balances summing to 0.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get equal splits and the two totals right before anything else. The later stages lean on them: other splits only make new shares maps, and take back runs the same sums with the sign turned round, and settling only reads what the ledger already keeps. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add splitting by shares?" One more rule on <code>Splits</code> and one more call on the book. Show that the ledger doesn't change.</li>
+<li>"Why is there no User class?" Because a user is a name with no behaviour, and nobody signs up.</li>
+<li>"How do you know a delete leaves nothing behind?" It subtracts the shares the expense kept, from the same two totals it added them to.</li>
+<li>"Do your balances always sum to 0?" Yes, because every shares map adds up to its amount. Show the line in each rule that makes it so.</li>
+<li>"Is this the fewest payments?" Not always. It is at most n − 1 payments for n people with a balance, and the same every time.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly.</p>
+
+<h4 data-stage="equal-split"></h4>
+<p>Two maps carry this stage. <code>totals</code> maps a person to what the group owes them. <code>debt</code> maps a debtor and a creditor, in that order, to what the first owes the second before the pair is netted. A counter gives out ids. The reference also files each expense by id from the start, which stage 3 needs; here nothing reads it yet.</p>
+<p>An equal split is one division and one remainder. Everyone gets the rounded-down share, and the first few people in the list get one cent more, until the remainder is used up. {{fig:equal}} shows 1002 cents among four.</p>
+<figure data-figure="equal"></figure>
+<pre data-code="Splits.equal"></pre>
+<p>Recording is the sums in {{fig:books}}, written once, with a sign so stage 3 can use them backwards:</p>
+<pre data-code="Ledger.apply"></pre>
+<p>And owes is the pair netted, floored at 0:</p>
+<pre data-code="Ledger.owes"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_expense</code></td><td>O(k)</td><td>k people: one check for repeats, one pass to split, one pass to record</td></tr>
+<tr><td><code>balance</code></td><td>O(1)</td><td>One lookup in totals, 0 for a name never seen</td></tr>
+<tr><td><code>owes</code></td><td>O(1)</td><td>Two lookups in debt, one each way</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the extra cents going to the first people listed, not the payer; a payer who isn't in the list; a payer who is; someone alone splitting with themselves; a pair whose debts net out; owes that must skip a third person; an invalid request between two valid ones, which must use no id; and amounts too big for a 32-bit number, so in Java keep money as a <code>long</code>.</p>
+
+<h4 data-stage="other-splits"></h4>
+<p>Two new rules on <code>Splits</code>, and nothing else changes. Both share the first stage's checks on the payer, the amount and the people, then add their own: one value per person, none negative, and either the shares add up to the amount or the percents add up to 100.</p>
+<pre data-code="Splits.peopleOk"></pre>
+<p>An exact split is already finished cents, so it only has to be checked. A percent split rounds each share down and hands out what is left, one cent each in list order, but only to people whose percent is above 0. Someone at 0 percent owes nothing, not even a stray cent. {{fig:percent}} shows the cent skipping dan.</p>
+<figure data-figure="percent"></figure>
+<pre data-code="Splits.percent"></pre>
+<p>Multiply before dividing, so the rounding happens once. In Java the amount is a <code>long</code>, so the product stays exact even for large amounts. Both rules cost O(k), and the ledger sees only a shares map, as before.</p>
+<p><b>Tests that catch people:</b> a share of 0, exact shares a cent short or a cent over, a negative share, percents that add up to 99 or 101, a leftover that must skip a 0 percent person, three leftover cents, all three kinds counting from one set of ids, and a payer whose exact share is their own.</p>
+
+<h4 data-stage="take-back"></h4>
+<p>Now the map from id to expense earns its place, and an expense gets a <code>live</code> flag. Taking back is a lookup, the same sums as recording with the sign turned round, and the flag turned off. {{fig:takeback}} takes back the first expense of {{fig:books}}: what is left is what the second expense alone would leave.</p>
+<figure data-figure="takeback"></figure>
+<pre data-code="Ledger.reverse"></pre>
+<p>It costs O(k), for the k people the expense was split among. The expense stays in the map after it is taken back, so a second delete finds it, sees it is not live, and returns false. An id that was never given finds nothing and returns false too. Because ids come from a counter that only goes up, the next expense never reuses a deleted id.</p>
+<p><b>Tests that catch people:</b> taking back each kind of split, taking back one expense and leaving the others, a pair whose netted owes must come back too, deleting everything until every balance is 0, deleting twice, ids that were never given, and an invalid expense before a valid one, which must not use an id.</p>
+
+<h4 data-stage="simplify"></h4>
+<p>One new class, and it reads the ledger without writing to it. Copy the balances that are not 0. Then, until the copy is empty, find the person owed the most and the person who owes the most, breaking ties by the name that comes first, and settle the smaller of the two amounts between them. {{fig:settle}} showed it on four people.</p>
+<pre data-code="Settlement.payments"></pre>
+<p>Each payment brings at least one person to 0, so with n people holding a balance there are at most n − 1 payments. Each round scans the copy, so the whole is O(n²). That is fine for a trip. A heap of creditors and one of debtors makes it O(n log n), if the interviewer asks about a very large group.</p>
+<p>The ties need care in Java. A <code>HashMap</code> gives names in no fixed order, so the reference compares names whenever two amounts are equal, rather than taking whichever came first.</p>
+<p><b>Tests that catch people:</b> nothing to settle, which is an empty list; a group already even; ties broken by name; one debt paid to two creditors; settling twice, which must give the same list because nothing changed; settling after a take back; and an uneven split, where ann is owed 666 and the other two pay her 333 each.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="simplify">"The trip is over. Can the app suggest a short list of payments?"</h4>
+<div class="strip">
+<div class="cls new"><b>Settlement</b> <span>matches the biggest debtor with the biggest creditor</span></div>
+<div class="cls changed"><b>Ledger</b> <span>hands out its balances</span></div>
+<div class="cls changed"><b>ExpenseBook</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Splits</b> <span>same</span></div>
+<div class="cls"><b>Expense</b> <span>same</span></div>
+</div>
+<p>Settling works from each person's net balance, so who paid whom stops mattering. It reads the ledger and never changes it, and the matching rule is one replaceable part.</p>
+
+<h4 data-twist="new-split">"Split by shares: two shares for the couple, one for the single friend."</h4>
+<div class="strip">
+<div class="cls changed"><b>Splits</b> <span>one more rule: amount times shares over total shares, leftover cents in list order</span></div>
+<div class="cls changed"><b>ExpenseBook</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Ledger</b> <span>same</span></div>
+<div class="cls"><b>Expense</b> <span>same</span></div>
+<div class="cls"><b>Settlement</b> <span>same</span></div>
+</div>
+<p>The ledger only ever sees finished shares, so a new way of splitting never reaches it. Taking back a shares split works with no extra code.</p>
+
+<h4 data-twist="groups">"People now belong to several groups, each with its own balances."</h4>
+<div class="strip">
+<div class="cls new"><b>Group</b> <span>a name, its members and its own ledger</span></div>
+<div class="cls changed"><b>ExpenseBook</b> <span>holds groups by name, and every call says which group</span></div>
+<div class="cls"><b>Ledger</b> <span>same, one per group</span></div>
+<div class="cls"><b>Splits</b> <span>same</span></div>
+<div class="cls"><b>Settlement</b> <span>same, run on one group's balances</span></div>
+</div>
+<p>A person is the same name everywhere, but a balance only means something inside one group. Because the ledger was never a singleton, having several is a map. An expense id can stay unique across groups if the book gives them out.</p>
+
+<h4 data-twist="money-type">"Some trips use two currencies."</h4>
+<div class="strip">
+<div class="cls new"><b>Money</b> <span>whole cents and a currency, and adding two of different currencies fails</span></div>
+<div class="cls changed"><b>Expense</b> <span>its amount and shares are Money</span></div>
+<div class="cls changed"><b>Ledger</b> <span>totals and debt keyed by currency as well</span></div>
+<div class="cls"><b>Splits</b> <span>same: it still splits a whole number of cents</span></div>
+<div class="cls"><b>Settlement</b> <span>same, run once for each currency</span></div>
+</div>
+<p>Amounts carry their currency, so cents can't be mixed up. Settling never mixes currencies; turning one into another is a rate and a rounding rule the interviewer has to give you.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Money as a float, or a split that rounds each share on its own, so 1000 among three becomes 999.</li>
+<li>Taking an expense back by working the split out again, instead of from the shares it kept.</li>
+<li>Writing to the balances before every check has passed, so a rejected expense leaves part of itself behind.</li>
+<li>Working owes out from net balances, which routes a debt through people who weren't part of it.</li>
+<li>Removing a deleted expense and giving out the next id from the map's size, so an id comes round twice.</li>
+<li>Settling by changing the ledger's balances, so a second call to simplify finds nothing to settle.</li>
+<li>User, Group and Split class hierarchies drawn before anyone asked, each with nothing to do.</li>
+<li formats="machine-coding implementation">Breaking ties by the order a hash map happens to give, which differs from run to run and between languages.</li>
+<li formats="classic machine-coding">No answer for two people logging an expense at once.</li>
+</ul>
+</section>

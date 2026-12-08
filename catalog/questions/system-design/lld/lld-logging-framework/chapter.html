@@ -1,0 +1,272 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A logging library looks like the easiest question in the set: write a line somewhere. What it really tests is whether you notice that most messages are thrown away, so the first thing a call does decides how cheap the library is. The marks go to the person who answers 'is this message wanted?' before doing any other work, and who keeps 'where does it go' and 'what does the line look like' as separate parts.</p>
+<p formats="classic">The prompt is only 'Design a logging library.' None of what follows is on the table until you ask. Ask the questions that change the classes first, and leave the colour of the console for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What levels are there, which messages get through, and what is the level at first?</p><p><b>Interviewer:</b> Debug, info, warning and error, lowest first. A message at or above the level is written. The level starts at info and can be changed at any time.</p></div>
+<div class="talk"><p><b>You:</b> Where do messages go, and can one message go to several places?</p><p><b>Interviewer:</b> To every destination that was added. Each keeps its own lines, and log says how many destinations it wrote to.</p></div>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be met?</p><p><b>Interviewer:</b> Nothing throws. An unknown level gives false or 0 and writes nothing, and an unknown destination has no lines.</p></div>
+<div class="talk"><p><b>You:</b> How are loggers named, and how do they relate to each other?</p><p><b>Interviewer:</b> By dotted names. A logger's parent is its name without the last part, and a one-part name hangs under root. A name with an empty part is refused.</p></div>
+<div class="talk"><p><b>You:</b> If a logger has no level of its own, which level applies, and is a message checked again further up?</p><p><b>Interviewer:</b> The nearest ancestor's own level, and in the end the root's. The message is checked once, against the logger it was written to.</p></div>
+<div class="talk"><p><b>You:</b> Which destinations does a named logger's message reach, and what if one is attached twice on the way up?</p><p><b>Interviewer:</b> Those of the logger and of all its ancestors up to root, each once. The line shows the logger the call named.</p></div>
+<div class="talk"><p><b>You:</b> Can one destination take only the serious messages while another takes everything, and what if a message happens to contain a pattern word?</p><p><b>Interviewer:</b> Yes, each destination has its own lowest level, checked after the logger's. The pattern is read once, so text inside a message is never replaced.</p></div>
+<p>Three of those answers carry more weight than they seem to. 'A message is checked once, against the logger it was written to' says the cheap check comes first and stops there, so nothing has been built when a message is dropped. 'Each destination has its own lowest level' says a destination is more than a place to write: it makes its own decisions. And 'each once' says the list of destinations must be built without repeats, because a destination can be reachable by several paths.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Four levels in a fixed order, a level in force that can change while the program runs, and a cheap drop for anything below it.</li>
+<li>Destinations that keep the lines written to them, and fan-out: one call, one line in every destination it reaches.</li>
+<li>Named loggers in a tree, with levels taken from above and destinations collected all the way up.</li>
+<li>A line format and a lowest level for each destination.</li>
+<li>Later: destinations that hold lines and write them in batches, but never hold back an error.</li>
+</ul>
+<p class="note">Left out, and said out loud: real files and consoles (the tests keep lines in memory), settings files, stack traces, removing a destination, and time from a clock. The time comes in as a number on each call. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: logger, level, message, destination, format, event, console, file, buffer. Then drop every noun that has no behaviour of its own. A message is only a text, so on its own it needs no class. The pieces left are the ones that decide something: whether a message is wanted, which destinations get it, how a line looks, and where a line ends up. Add a small value that carries one message between them, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>LoggingFramework</b></td><td>One hub</td><td>Passes each call along, so the tests see eleven methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>LogHub</b></td><td>Every logger by name, every destination by name, and the memory behind each</td><td>Checks the level first, makes one event, hands it to each destination that should have it, and counts the ones that wrote it</td><td>Know how a line looks, or when a destination writes</td></tr>
+<tr><td><b>Logger</b></td><td>Its name, its parent, its own level if set, and the destinations attached to it</td><td>Finds the level that applies and the destinations to send to, by walking up</td><td>Write anything or format anything</td></tr>
+<tr><td><b>Destination</b></td><td>Its layout, lowest level, buffer and the lines it holds</td><td>Decides whether to take an event, makes its line, and writes it now or later</td><td>Know which logger the event came from</td></tr>
+<tr><td><b>Layout</b></td><td>Nothing</td><td>The shape of a rule that turns an event into a line</td><td>Write the line anywhere</td></tr>
+<tr><td><b>PatternLayout</b></td><td>Its pattern</td><td>Reads the pattern once, left to right, and puts in the time, level, logger and message</td><td>Know about levels or destinations</td></tr>
+<tr><td><b>Sink</b></td><td>Nothing</td><td>The shape of a place that takes finished lines</td><td>Decide what a line says</td></tr>
+<tr><td><b>MemorySink</b></td><td>The lines written to it</td><td>Keeps them in order, where a console or a file would print them</td><td>Filter or format</td></tr>
+<tr><td><b>LogEvent</b></td><td>The time, level, logger name and message of one call</td><td>Carries one message that passed its logger's level</td><td>Change once it is made</td></tr>
+<tr><td><b>Level</b></td><td>The four names in order</td><td>Turns a name into a rank, or -1 for a name that is no level</td><td>Hold any state</td></tr>
+</tbody></table>
+<p>The 'Doesn't' column is the one to say aloud. The logger answers questions about the tree and never writes. The destination decides what to do with an event and never looks at the tree. The layout makes a line and the sink stores it, and neither knows why. That split is the whole design: three questions, three owners.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>LoggingFramework</code> owns a <code>LogHub</code> and nothing else. The hub owns the loggers, the destinations and the memory behind each one. A logger holds the destinations attached to it, but never makes one. Each destination owns its layout and is handed its sink. What held lines added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two pairs of lines carry the design. The first is <code>Layout</code> and <code>Sink</code>: both are interfaces with one method, and a destination sits in front of one of each. A new line format is a new class that implements <code>Layout</code>, and a new place to write is a new class that implements <code>Sink</code>. The destination, the hub and the loggers don't change for either. The second is <code>Logger</code> holding <code>Destination</code>: a logger only keeps a list of the destinations attached to it. It is the hub that makes destinations, so a logger can be built, dropped or rearranged without touching one.</p>
+<p>Notice what is missing. No line runs from <code>Destination</code> to <code>Logger</code>, so a destination never learns where an event came from beyond the name inside the event. And <code>LogEvent</code> is a plain value that nothing changes after it is made, so one event can go to any number of destinations. <code>Level</code> stands apart: it is a list of four names and one function, used wherever a name must become a rank.</p>
+<p>In Python there is no <code>Layout</code> class and no <code>Sink</code> class. <code>PatternLayout</code> has a <code>format</code> method and <code>MemorySink</code> has a <code>write</code> method, and that is enough for a destination to use them. In Java the interfaces say the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:delivery}} follows one call, <code>logAs("app.db", "warning", "slow query", 2)</code>, where app has the level warning and a console destination is attached to root. Watch the order. The hub turns the level name into a rank, asks the logger for the level that applies, and stops right there if the message is too low. Only then does it make an event, ask the logger for its route, and hand the event to each destination in it.</p>
+<figure data-figure="delivery"></figure>
+<p>If the level name is not one of the four, or the logger name has an empty part, the hub returns 0 before it makes anything. If the rank is below the logger's level, it returns 0 at the same point. In both cases no event, no line and no destination has been touched. That is why a dropped message is nearly free: one lookup, one walk up a short chain, one comparison.</p>
+<p>The destination does the rest. It compares the event's rank with its own lowest level, makes the line with its layout, and either writes it or holds it. It answers true when it took the event, whether it wrote the line or is still holding it, and the hub counts the trues. The thin class never sees any of this. It passes the call along and returns the count.</p>
+<p>A single call has a short life, and {{fig:message}} draws all of it. A call is dropped by its logger, turned down by one destination, held, or written. The same call can be turned down by one destination and written by another, because each destination makes its own choice. Drawing it early answers 'what does log return when one destination refuses?' before the interviewer asks.</p>
+<figure data-figure="message"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Layout</code> and <code>Sink</code>, with <code>PatternLayout</code> and <code>MemorySink</code></td><td>A new line format or a new place to write is a new class. The hub, the loggers and the destinations don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>LoggingFramework</code></td><td>Callers see eleven methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Value object</td><td><code>LogEvent</code></td><td>One event goes to many destinations and none can change it for the others</td></tr>
+<tr><td class="good">A chain of parents</td><td><code>Logger</code>, by its parent link</td><td>The level and the route are both one walk up, so a change to a parent reaches every child with nothing copied</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh framework for each case.</td></tr>
+<tr><td class="bad">A subclass for each level</td><td>Left out</td><td>Nothing. Four levels differ only by a rank, which is already a value.</td></tr>
+<tr><td class="bad">An event bus with listeners</td><td>Left out</td><td>Nothing yet. A list of destinations on a logger is all the fan-out there is.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Levels are ranks, from their place in a list</td><td>At or above is one comparison of whole numbers, and an unknown name is -1 in one place</td><td>Comparing the names as text puts error below info. A chain of ifs on names repeats itself in every method.</td></tr>
+<tr><td class="picked">The level is checked before anything is built</td><td>A dropped message costs a lookup, a short walk and one comparison</td><td>Making the line first and then filtering does the work of formatting for every message that is thrown away</td></tr>
+<tr><td class="picked">A message is checked only against the logger it names</td><td>It is what the spec says, and it keeps the check to one walk</td><td>Checking every ancestor again is slower and means a parent can silence a child that has its own level</td></tr>
+<tr><td class="picked">Format, lowest level and buffer belong to the destination</td><td>One destination can be quiet and terse while another is loud and detailed, from the same call</td><td>One format or one level on the logger forces every destination to look the same</td></tr>
+<tr><td class="picked">One event, a line for each destination</td><td>The event is shared and never changes, and each destination formats it its own way</td><td>Making one string and sharing it means every destination has the same format</td></tr>
+<tr><td class="picked">Loggers are made on first use, found by full name in a map</td><td>A call needs no set-up, and a lookup is one step. Only the parent link is kept, no list of children.</td><td>A tree of child lists must be walked down by name parts, and nothing ever asks for the children</td></tr>
+<tr><td class="picked">The line is made when the event is logged, not when it is written</td><td>A held line shows the format and the time it had when it was logged, however long it waited</td><td>Keeping events and formatting at write time makes a later change of format rewrite old lines</td></tr>
+<tr><td class="picked">The pattern is read once, left to right</td><td>Text put in is never read again, so a message that contains a placeholder stays as written</td><td>Replacing one word after another turns a message like {level} into the level</td></tr>
+<tr><td class="picked">Bad input answers false or 0 inside the hub</td><td>The spec says nothing throws, and the hub knows which input was bad</td><td>Throwing needs a handler at every call, and the tests have no way to expect it</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when many threads log at once. Start with the cheap path. Dropping a message reads one number, the level in force, and walks up a short chain of loggers. If that number is one field that is written whole, a reader sees either the old level or the new one, and that is acceptable. So the dropped path takes no lock, and a dropped message stays nearly free.</p>
+<p>Then look at what writes. Two threads that both write to one destination append to one list. Without a lock, two appends can overwrite each other and lose a line. With a buffer it is worse: <code>accept</code> adds a line to the held list and then <code>flush</code> writes the list and clears it, so two threads can write the same held lines twice, or clear a line that was never written. Take one lock on each destination and hold it for the whole of <code>accept</code>, <code>flush</code> and <code>setBuffer</code>. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. Two threads then take their turns, and the lines come out in the order the locks were taken.</p>
+<p>The hub has one race of its own. <code>logger</code> makes a logger the first time a name is used. Two threads can both find a name missing and both make one, and an attach goes to the copy that loses. Fix it with a map built for many threads and a make-if-missing call, or with one lock around the lookup and the making.</p>
+<p>Why a lock for each destination and not one for the hub? One lock for everything makes a slow destination hold up every logger. With a lock for each, a slow file only holds up the callers that are writing to it. Even then a caller waits for a slow destination, and the answer to that is a twist below.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock for each destination is the first thing to say, and a queue in front of a slow one is the second.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py     LoggingFramework, the class the tests call
+hub.py          LogHub: loggers, destinations, the call path
+logger.py       Logger: level and route, by walking up
+destination.py  Destination: threshold, buffer, writing
+layout.py       PatternLayout
+models.py       Level, LogEvent
+sinks.py        MemorySink</code></pre>
+<pre data-lang="java"><code>LoggingFramework.java
+LogHub.java
+Logger.java
+Destination.java
+Layout.java         what every layout shares
+PatternLayout.java
+Sink.java           what every place to write shares
+MemorySink.java
+LogEvent.java
+Level.java</code></pre>
+<p>Java has the two interface files that Python goes without, and one type for each file. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that adds two destinations, sets a level, logs four messages at different levels and prints each destination's lines. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a level check and a fan-out that work beat a clever tree that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>'Where would I add a new line format?' Point at <code>Layout</code>, and show that only the place that picks a layout learns the new name.</li>
+<li>'What does a dropped message cost?' One lookup, a walk up the parents and one comparison. Nothing is built.</li>
+<li>'Why doesn't a logger write anything?' Because writing is the destination's job, and a logger only answers questions about the tree.</li>
+<li>'What if one destination is attached at several loggers?' The route collects it once, so it writes one line.</li>
+<li>'How would you test a layout alone?' Make an event and call <code>format</code>. No hub needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things later stages add, such as the lowest level of a destination. Leave those out until their stage.</p>
+
+<h4 data-stage="levels"></h4>
+<p>Give the levels an order by keeping their names in one list, lowest first, and use the place in the list as the rank. A name that is not in the list has rank -1, which is how every method spots bad input. {{fig:levels}} shows the rule: the level in force is a rank, and a message gets through when its rank is at least that.</p>
+<figure data-figure="levels"></figure>
+<pre data-code="Level"></pre>
+<p>Keep the destinations in a map from name to destination, with the lines each one has written kept in memory. The log call has a fixed order: turn the level name into a rank, return 0 if it is unknown or too low, and only then make the event and hand it to every destination, counting the ones that took it.</p>
+<pre data-code="LogHub.log"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_level</code></td><td>O(1)</td><td>One rank and one write</td></tr>
+<tr><td><code>log</code>, dropped</td><td>O(1)</td><td>One comparison, nothing built</td></tr>
+<tr><td><code>log</code>, written</td><td>O(destinations)</td><td>One event and one line for each destination</td></tr>
+<tr><td><code>lines</code></td><td>O(lines)</td><td>A copy of the destination's list, so a caller can't change the real one</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a level in capitals (it is not one of the four), a message exactly at the level, the level lowered while running, a destination name used twice, an empty destination name, an empty message, no destinations at all, and a time too large for a 32-bit number. In Java keep time as a <code>long</code>.</p>
+
+<h4 data-stage="loggers"></h4>
+<p>Loggers form a tree by their names, but only the link upward is stored. Each logger has a name, a parent and an optional level of its own. The hub keeps a map from full name to logger, and makes a logger, with all its missing parents, the first time a name is used. A name with an empty part is refused before anything is made.</p>
+<pre data-code="LogHub.logger"></pre>
+<p>The level that applies is found by walking up until a logger has a level. {{fig:climb}} shows the walk for a logger deep in the tree. Root always has a level, so the walk always ends.</p>
+<figure data-figure="climb"></figure>
+<pre data-code="Logger.effectiveLevel"></pre>
+<p>The route is a second walk up, collecting the destinations attached at each logger. A destination is added only if it is not in the list yet, so one that is attached at several loggers on the way up is written once. {{fig:route}} shows it for a message from app.db.</p>
+<figure data-figure="route"></figure>
+<pre data-code="Logger.route"></pre>
+<p>Nothing from stage one changes. <code>add_destination</code> now attaches its destination to root, and the stage-one <code>log</code> is a call as the logger named root.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>A known logger</td><td>O(1)</td><td>One lookup in the map</td></tr>
+<tr><td>A new logger</td><td>O(depth)</td><td>Its missing parents are made first</td></tr>
+<tr><td>Level and route</td><td>O(depth)</td><td>One walk up each</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a child that inherits its parent's level, the nearest ancestor winning over a farther one, a change to a parent that reaches children made before it, an ancestor's level that must not be checked again, a destination attached at three loggers that writes one line, siblings that must not see each other's destinations, and names with an empty part.</p>
+
+<h4 data-stage="formats"></h4>
+<p>Each destination gets two more things: a layout and its own lowest level. The layout is read once, left to right. At each place it checks whether one of the four tokens starts there. If it does, it puts in that token's value and jumps past it. If not, it copies one character. Because it never goes back, text that was put in is never looked at again. {{fig:pattern}} shows a message that contains tokens staying whole.</p>
+<figure data-figure="pattern"></figure>
+<pre data-code="PatternLayout.format"></pre>
+<p>The destination's lowest level is checked after the logger's. The destination turns an event down by returning false, and the hub counts only the destinations that took it.</p>
+<pre data-code="Destination.accept"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_format</code>, <code>set_threshold</code></td><td>O(1)</td><td>One lookup and one write</td></tr>
+<tr><td>Making a line</td><td>O(pattern + message)</td><td>One pass over the pattern, with each token's text put in once</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> tokens inside a message that must stay, text that looks like a token but isn't one, an empty pattern, a new pattern that must not change old lines, a low destination level that must not let through what the logger dropped, and an unknown level or destination name.</p>
+
+<h4 data-stage="buffering"></h4>
+<p>A destination gets a list of held lines and a buffer size. Making a line is the same as before, but the line goes into the held list first. It is written when there is no buffer, when the list has reached the size, or when the event is an error. Writing always takes the whole list, oldest first, so an error never leaves older lines behind it. {{fig:buffer}} shows a buffer of 3 with an error in the middle.</p>
+<figure data-figure="buffer"></figure>
+<pre data-code="Destination.flush"></pre>
+<p>Changing the size first writes everything held and only then takes the new size, so no line is stuck under a size that no longer applies. A size of 0 means no holding. A destination that turned the event down never holds it, because the check comes before the line is made.</p>
+<pre data-code="Destination.setBuffer"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>A held line</td><td>O(1)</td><td>One append to the list</td></tr>
+<tr><td><code>flush</code></td><td>O(held lines)</td><td>Each held line is written once and the list is cleared</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a line that waits until the buffer is full, an error that takes older lines out with it, a flush by hand and a second flush that writes nothing, a format change that must not touch a held line, a size changed or set to 0 with lines held, a negative size, and a destination that turned the message down and so holds nothing.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="buffering">"Writing every line straight to disk is slow. Lines should be held and written in batches, but an error must never wait."</h4>
+<div class="strip">
+<div class="cls changed"><b>Destination</b> <span>a held list, a size, and writing in a batch</span></div>
+<div class="cls changed"><b>LogHub</b> <span>two calls to set the size and to flush</span></div>
+<div class="cls changed"><b>LoggingFramework</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Logger, Layout, PatternLayout</b> <span>same</span></div>
+<div class="cls"><b>Sink, MemorySink, LogEvent</b> <span>same</span></div>
+</div>
+<p>Holding belongs to a destination, not to a logger, so a slow file can batch while the console writes at once. The line is made when it is logged, so a held line doesn't change when the format does. An error writes everything held, in order, so urgent news never waits behind a full buffer.</p>
+
+<h4 data-twist="structured-output">"One team wants each line as a record with named fields for a search tool."</h4>
+<div class="strip">
+<div class="cls new"><b>JsonLayout</b> <span>a new layout that writes the event's fields by name</span></div>
+<div class="cls changed"><b>Destination</b> <span>takes any layout, not only a pattern</span></div>
+<div class="cls changed"><b>LogHub</b> <span>one call to choose a layout by name</span></div>
+<div class="cls changed"><b>LoggingFramework</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>LogEvent, PatternLayout, Logger</b> <span>same</span></div>
+</div>
+<p>The event already carries its fields apart, so a new layout reads them directly and never parses a finished string. A destination is handed a different layout and nothing else notices.</p>
+
+<h4 data-twist="slow-destination">"A network destination sometimes takes a second to answer. Callers must never wait for it."</h4>
+<div class="strip">
+<div class="cls new"><b>QueueSink</b> <span>a sink that wraps another, with a bounded queue and a worker that drains it</span></div>
+<div class="cls changed"><b>LogHub</b> <span>wraps the slow destination's sink when it is made</span></div>
+<div class="cls"><b>Destination, Layout, Logger</b> <span>same</span></div>
+<div class="cls"><b>MemorySink, LogEvent</b> <span>same</span></div>
+</div>
+<p>A caller only adds a line to the queue and goes on. Say what happens when the queue is full: drop the oldest line, drop the new one, or make the caller wait, and each is a trade between losing lines and slowing the program. Whatever is still queued must be written when the program shuts down.</p>
+
+<h4 data-twist="rolling-file">"A file destination should start a new file once the current one passes a certain size."</h4>
+<div class="strip">
+<div class="cls new"><b>RollingSink</b> <span>a sink that counts what it wrote and opens the next file</span></div>
+<div class="cls changed"><b>LogHub</b> <span>can make a destination with this sink</span></div>
+<div class="cls"><b>Destination, Layout, Logger, LogEvent</b> <span>same</span></div>
+</div>
+<p>It is a new place to write lines and nothing more. Loggers, levels and formats never learn that a file was rolled.</p>
+
+<h4 data-twist="request-context">"Every line a request writes should carry its request id, without every call passing it in."</h4>
+<div class="strip">
+<div class="cls new"><b>LogContext</b> <span>holds the id, set once when a request starts and read by each call</span></div>
+<div class="cls changed"><b>LogEvent</b> <span>gains the context fields</span></div>
+<div class="cls changed"><b>LogHub</b> <span>copies the context into the event it makes</span></div>
+<div class="cls changed"><b>PatternLayout</b> <span>one more token for the id</span></div>
+<div class="cls"><b>Logger, Destination, Sink</b> <span>same</span></div>
+</div>
+<p>The context lives where each thread can find its own, because two requests at once must not see each other's id. The event gets the id when it is made, and a layout reads it like any other field.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Making the whole line before checking the level, so every dropped message pays for formatting.</li>
+<li>Comparing level names as text, which puts error below info.</li>
+<li>A logger subclass for each kind of destination, so the call that writes a message knows where it ends up.</li>
+<li>Checking the level at every ancestor again, so a parent silences a child that set its own level.</li>
+<li>Writing to a destination once for each path that reaches it, so one message makes two lines.</li>
+<li>Replacing tokens one after another, so a message that contains a token is changed.</li>
+<li>Letting a destination's low level override the logger's, so it sees messages that were dropped upstream.</li>
+<li formats="machine-coding implementation">Holding an error behind a full buffer, or making held lines at write time so a later format change rewrites them.</li>
+<li formats="machine-coding implementation">Throwing on a bad level or name. The spec asks for false, 0 or an empty list.</li>
+<li formats="classic machine-coding">No answer for many threads writing to one destination.</li>
+</ul>
+</section>

@@ -1,0 +1,710 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  chats: [8812, 9040]
+  people: [1002, 3307, 5120, 7741]
+  seqs: [41, 42]
+  client_ids: ["a41f…", "c07b…"]
+  sent_at: ["09:14:02", "09:14:09"]
+  busy_last_seq: 1288
+  busy_delivered: 1270
+  gateways: [3, 17]
+  next_seq: 43
+
+figures:
+- id: load
+  form: chart
+  title: Messages, deliveries and heartbeats, to scale
+  reveal:
+  - id: rates
+    role: answer
+  chart:
+    x:
+      kind: category
+    y:
+      scale: linear
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - label: Messages sent per second
+        value: '{{send_qps}}'
+        tone: accent
+      - label: Deliveries per second
+        value: '{{delivery_qps}}'
+      - label: Sent per second at peak
+        value: '{{peak_send_qps}}'
+      - label: Presence heartbeats per second
+        value: '{{heartbeat_qps}}'
+        tone: bad
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: The three tables, with example rows
+  reveal:
+  - id: messages
+    role: answer
+    label: the messages of each chat
+  - id: chats
+    role: answer
+    label: who is in each chat
+  - id: received
+    role: answer
+    label: what each person has received
+  network:
+    style: tables
+    nodes:
+    - id: messages
+      label: messages
+      note: Partitioned by conversation_id and ordered by seq, so reading a chat is one range scan.
+      compartments:
+      - title: columns
+        lines:
+        - text: conversation_id
+          sub: bigint
+          badge: pk
+          note: The chat it belongs to
+        - text: seq
+          sub: bigint
+          badge: pk
+          note: Its place in the chat, given by the owner
+        - text: sender_id
+          sub: bigint
+          note: Who wrote it
+        - text: client_msg_id
+          sub: uuid
+          badge: unique
+          note: Made by the phone, unique within its chat, so a retry is recognised
+        - text: body
+          sub: text
+          note: What it says
+        - text: sent_at
+          sub: timestamp
+          note: For display only, never for order
+      - title: example rows
+        columns: [conversation_id, seq, sender_id, client_msg_id, body, sent_at]
+        lines:
+        - cells: ['{{given.chats[0]}}', '{{given.seqs[0]}}', '{{given.people[0]}}', '{{given.client_ids[0]}}', On my way, '{{given.sent_at[0]}}']
+        - cells: ['{{given.chats[0]}}', '{{given.seqs[1]}}', '{{given.people[1]}}', '{{given.client_ids[1]}}', See you soon, '{{given.sent_at[1]}}']
+    - id: conversations
+      label: conversations
+      note: Who is in each chat, and how far its numbering has got.
+      reveal: chats
+      compartments:
+      - title: columns
+        lines:
+        - text: conversation_id
+          sub: bigint
+          badge: pk
+          note: The chat
+        - text: member_ids
+          sub: bigint[]
+          note: 'Up to {{max_group}}'
+        - text: last_seq
+          sub: bigint
+          note: A hint only. A new owner reads the top of messages to be sure
+      - title: example rows
+        columns: [conversation_id, member_ids, last_seq]
+        lines:
+        - cells: ['{{given.chats[0]}}', '[{{given.people[0]}}, {{given.people[1]}}]', '{{given.seqs[1]}}']
+        - cells: ['{{given.chats[1]}}', '[{{given.people[0]}}, {{given.people[1]}}, {{given.people[2]}}, {{given.people[3]}}]', '{{given.busy_last_seq}}']
+    - id: delivery-cursors
+      label: delivery_cursors
+      note: Everything after the cursor is what this person still has to receive.
+      reveal: received
+      compartments:
+      - title: columns
+        lines:
+        - text: person_id
+          sub: bigint
+          badge: pk
+          note: The recipient
+        - text: conversation_id
+          sub: bigint
+          badge: pk
+          ref: conversations.conversation_id
+          note: The chat
+        - text: delivered_seq
+          sub: bigint
+          note: The last message they acknowledged
+      - title: example rows
+        columns: [person_id, conversation_id, delivered_seq]
+        lines:
+        - cells: ['{{given.people[1]}}', '{{given.chats[0]}}', '{{given.seqs[1]}}']
+        - cells: ['{{given.people[2]}}', '{{given.chats[1]}}', '{{given.busy_delivered}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one message from phone to store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: connections, role: answer, label: sending down to the phone}
+  - {id: finding, role: answer, label: finding the gateway that holds someone}
+  - {id: offline, role: answer, label: reaching someone offline}
+  - {id: repeats, role: answer, label: spotting a message sent twice}
+  - {id: catchup, role: answer, label: how far each person has got}
+  - {id: online, role: answer, label: who is online}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Phone app, kind: client, note: sends and shows messages}
+    - {id: lb, label: Load balancer, kind: edge, note: spreads the phones}
+    - {id: gateway, label: Connection gateway, kind: service, lane: write, note: keeps phones' lines open, hover: 'Holds the open connections and nothing else, so it grows apart from the chat service'}
+    - {id: chat, label: Chat service, kind: service, lane: write, note: puts messages in order, hover: 'Each chat has one owner, which numbers its messages and passes them on'}
+    - id: msgdb
+      label: Message store
+      kind: database
+      note: every message, in order
+      compartments:
+      - title: each chat
+        lines:
+        - {text: 'chat, place → message', reveal: data}
+        - {text: 'who wrote it, what it says', reveal: data}
+        - {text: who is in the chat, reveal: data}
+        - {text: the phone's mark on each, reveal: repeats}
+        - {text: how far each person has got, reveal: catchup}
+    - {id: push, label: Push notifications, kind: external, note: wakes up sleeping phones, reveal: offline, layer: 5}
+    - {id: registry, label: Who is where, kind: cache, note: which gateway holds whom, hover: 'Person to gateway. Each entry lasts only while heartbeats renew it', reveal: finding}
+    - {id: presence, label: Presence store, kind: cache, note: who is online now, hover: 'One key per person that heartbeats keep alive', reveal: online}
+    edges:
+    - {from: client, to: lb, label: connects}
+    - {from: lb, to: gateway, label: passes it on}
+    - {from: gateway, to: client, label: sends new messages down, reveal: connections}
+    - {from: gateway, to: chat, label: hands over the message}
+    - {from: gateway, to: presence, label: says the phone is still there, reveal: online}
+    - {from: chat, to: msgdb, label: saves the message}
+    - {from: chat, to: registry, label: asks where someone is, reveal: finding}
+    - {from: chat, to: gateway, label: gives it to deliver, reveal: connections}
+    - {from: chat, to: push, label: wakes someone offline, async: true, reveal: offline}
+    - {from: push, to: client, label: shows a notice, async: true, reveal: offline}
+    - {from: gateway, to: registry, label: notes who is here, reveal: finding}
+
+- id: send
+  form: sequence
+  title: Sending a message
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: client
+      of: diagram
+    - id: gateway
+      of: diagram
+    - id: chat
+      of: diagram
+    - id: msgdb
+      of: diagram
+    messages:
+    - from: client
+      to: gateway
+      label: send, client id
+      detail: The app sends the message over its open connection, with a fresh client message id.
+    - from: gateway
+      to: chat
+      label: send
+      detail: The gateway passes it to the chat service that owns this conversation.
+    - from: chat
+      label: next seq
+      detail: The owner checks the client id is new in this chat, then gives it the conversation's next sequence number. This is what fixes the order.
+    - from: chat
+      to: msgdb
+      label: append
+      detail: It stores the message before anyone is told, so nothing acknowledged can be lost. The insert succeeds only if that number is still free.
+    - from: msgdb
+      to: chat
+      label: ok
+      reply: true
+      detail: The store confirms.
+    - from: chat
+      to: gateway
+      label: 'ack, seq {{given.seqs[1]}}'
+      reply: true
+      detail: The chat service acknowledges to the sender's gateway.
+    - from: gateway
+      to: client
+      label: 'ack, seq {{given.seqs[1]}}'
+      reply: true
+      detail: The sender's app shows the message as sent. Delivery comes next, and the sender does not wait for it.
+
+- id: deliver
+  form: sequence
+  title: Delivering a message
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: chat
+      of: diagram
+    - id: registry
+      of: diagram
+    - id: gateway
+      of: diagram
+    - id: client
+      of: diagram
+    - id: push
+      of: diagram
+    frames:
+    - id: for-anyone-offline
+      label: for anyone offline
+    messages:
+    - from: chat
+      to: registry
+      label: where are they?
+      detail: The chat service asks where each recipient is connected.
+    - from: registry
+      to: chat
+      label: 'gateway {{given.gateways[1]}}'
+      reply: true
+      detail: The registry answers with a gateway for each person online.
+    - from: chat
+      to: gateway
+      label: deliver
+      detail: It hands the message to those gateways.
+    - from: gateway
+      to: client
+      label: message
+      detail: The gateway writes it to the recipient's open connection.
+    - from: chat
+      to: push
+      label: if offline
+      async: true
+      frame: for-anyone-offline
+      detail: For anyone offline it sends a push notification. The message itself waits in the store.
+
+- id: reconnect
+  form: sequence
+  title: Reconnecting and catching up
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: client
+      of: diagram
+    - id: lb
+      of: diagram
+    - id: gateway
+      of: diagram
+      label: Gateway
+    - id: registry
+      of: diagram
+    - id: chat
+      of: diagram
+    - id: msgdb
+      of: diagram
+    messages:
+    - from: client
+      to: lb
+      label: connect
+      detail: A phone reconnects after a drop, with the last sequence number it has for each conversation.
+    - from: lb
+      to: gateway
+      label: any gateway
+      detail: The load balancer picks any gateway. No gateway is special.
+    - from: gateway
+      to: registry
+      label: register
+      detail: The gateway records that this person is now connected here.
+    - from: gateway
+      to: chat
+      label: cursors
+      detail: It passes the cursors to the chat service.
+    - from: chat
+      to: msgdb
+      label: after cursor
+      detail: The chat service looks up everything newer than each cursor.
+    - from: msgdb
+      to: chat
+      label: missed ones
+      reply: true
+      detail: The store returns the missing messages, in order.
+    - from: chat
+      to: gateway
+      label: batch
+      reply: true
+      detail: They go back as one batch.
+    - from: gateway
+      to: client
+      label: batch
+      detail: The gateway streams them down, and the app acknowledges its new cursor.
+
+- id: routing
+  form: network
+  title: Alice and Bob on different gateways
+  reveal:
+  - id: apart
+    role: setup
+    label: each phone on its own gateway
+  - id: across
+    role: answer
+    label: how a message gets across
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: client, of: diagram, label: Alice}
+    - id: g1
+      label: 'Gateway {{given.gateways[0]}}'
+    - {id: chat, of: diagram, reveal: across}
+    - {id: registry, of: diagram, reveal: across}
+    - {id: gateway, of: diagram, label: 'Gateway {{given.gateways[1]}}', tone: accent}
+    - id: bob
+      label: Bob
+      kind: client
+    edges:
+    - {from: client, to: g1}
+    - {from: g1, to: chat}
+    - {from: chat, to: registry, label: 'where is Bob?'}
+    - {from: chat, to: gateway}
+    - {from: gateway, to: bob}
+
+- id: stale
+  form: sequence
+  title: The registry names a gateway that has just died
+  reveal:
+  - id: failed
+    role: setup
+    label: a delivery to a dead gateway
+  - id: later
+    role: answer
+    label: what becomes of the message
+  sequence:
+    actors:
+    - id: client
+      of: diagram
+    - id: gateway
+      of: diagram
+    - id: chat
+      of: diagram
+    - id: registry
+      of: diagram
+    - id: msgdb
+      of: diagram
+    frames:
+    - id: later
+      label: when Bob reconnects
+    messages:
+    - from: chat
+      to: msgdb
+      label: append
+    - from: msgdb
+      to: chat
+      label: ok
+      reply: true
+    - from: chat
+      to: registry
+      label: where is Bob?
+    - from: registry
+      to: chat
+      label: 'gateway {{given.gateways[1]}}'
+      reply: true
+    - from: chat
+      to: gateway
+      label: deliver
+      lost: true
+    - from: client
+      to: gateway
+      label: reconnect
+      frame: later
+      reveal: later
+    - from: gateway
+      to: chat
+      label: his cursor
+      frame: later
+      reveal: later
+    - from: chat
+      to: msgdb
+      label: after it
+      frame: later
+      reveal: later
+    - from: msgdb
+      to: chat
+      label: the missed message
+      reply: true
+      frame: later
+      reveal: later
+    - from: chat
+      to: gateway
+      label: the missed message
+      reply: true
+      frame: later
+      reveal: later
+    - from: gateway
+      to: client
+      label: the missed message
+      tone: good
+      frame: later
+      reveal: later
+
+- id: ordering
+  form: row
+  title: Two people write at the same moment
+  reveal:
+  - id: arrive
+    role: example
+    label: the two messages, in the order they arrive
+  - id: numbered
+    role: answer
+    label: what every device shows
+  row:
+    strips:
+    - label: Written at the same instant, arriving in this order
+      cells:
+      - text: Bob
+        sub: See you soon
+      - text: Alice
+        sub: On my way
+    - label: What every device shows
+      reveal: numbered
+      cells:
+      - text: '{{given.seqs[0]}}'
+        sub: 'Bob: See you soon'
+        tone: accent
+      - text: '{{given.seqs[1]}}'
+        sub: 'Alice: On my way'
+        tone: accent
+
+- id: retry
+  form: sequence
+  title: The ack is lost and the phone sends again
+  reveal:
+  - id: lost
+    role: setup
+    label: a send whose ack never arrives
+  - id: again
+    role: answer
+    label: what the second send does
+  sequence:
+    actors:
+    - id: phone
+      label: Alice's phone
+      kind: client
+    - id: chat
+      of: diagram
+    - id: msgdb
+      of: diagram
+    frames:
+    - id: retry
+      label: the phone hears nothing and sends again
+    messages:
+    - from: phone
+      to: chat
+      label: 'send, client id {{given.client_ids[0]}}'
+    - from: chat
+      to: msgdb
+      label: append
+    - from: msgdb
+      to: chat
+      label: 'seq {{given.seqs[1]}}'
+      reply: true
+    - from: chat
+      to: phone
+      label: 'ack, seq {{given.seqs[1]}}'
+      lost: true
+    - from: phone
+      to: chat
+      label: 'send again, {{given.client_ids[0]}}'
+      frame: retry
+    - from: chat
+      to: msgdb
+      label: 'look up {{given.client_ids[0]}}'
+      frame: retry
+      reveal: again
+    - from: msgdb
+      to: chat
+      label: 'already there, seq {{given.seqs[1]}}'
+      reply: true
+      frame: retry
+      reveal: again
+    - from: chat
+      to: phone
+      label: 'ack, seq {{given.seqs[1]}}'
+      reply: true
+      tone: good
+      frame: retry
+      reveal: again
+
+- id: presence
+  form: row
+  title: A phone's heartbeats, and what a contact sees
+  reveal:
+  - id: beats
+    role: setup
+    label: heartbeats that stop
+  - id: seen
+    role: answer
+    label: what a contact sees
+  row:
+    strips:
+    - label: 'Heartbeat every {{heartbeat_seconds}}'
+      cells:
+      - text: beat
+        tone: good
+      - text: beat
+        tone: good
+      - text: beat
+        tone: good
+      - text: nothing
+        tone: muted
+      - text: nothing
+        tone: muted
+      - text: nothing
+        tone: muted
+    - label: What a contact sees
+      reveal: seen
+      cells:
+      - text: online
+        tone: good
+      - text: online
+        tone: good
+      - text: online
+        tone: good
+      - text: online
+        tone: good
+      - text: online
+        tone: good
+      - text: offline
+        sub: key expired
+
+- id: storm
+  form: sequence
+  title: Every phone comes back in the same minute
+  reveal:
+  - {id: rush, role: setup, label: a blip drops every phone at once}
+  - {id: capped, role: answer, label: what a full gateway does}
+  sequence:
+    actors:
+    - {id: client, of: diagram, label: Phone let in}
+    - {id: late, label: Phone turned away, kind: client}
+    - {id: lb, of: diagram}
+    - {id: gateway, of: diagram, label: Gateway}
+    - {id: chat, of: diagram}
+    frames:
+    - {id: later, label: after a longer wait}
+    messages:
+    - {from: client, to: lb, label: connect}
+    - {from: lb, to: gateway, label: pass on}
+    - {from: gateway, to: chat, label: catch it up}
+    - {from: late, to: lb, label: 'connect, same second'}
+    - {from: lb, to: gateway, label: pass on}
+    - {from: gateway, to: late, label: 'full, wait longer', reply: true, tone: bad, reveal: capped}
+    - {from: late, to: lb, label: connect again, frame: later, reveal: capped}
+    - {from: lb, to: gateway, label: pass on, frame: later, reveal: capped}
+    - {from: gateway, to: chat, label: catch it up, tone: good, frame: later, reveal: capped}
+
+- id: registry-lost
+  form: sequence
+  title: The note of who is where loses its entries
+  reveal:
+  - {id: empty, role: setup, label: a message while the entries are gone}
+  - {id: refilled, role: answer, label: the next heartbeat}
+  sequence:
+    actors:
+    - {id: chat, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: push, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: client, of: diagram, label: Bob's phone}
+    frames:
+    - {id: beat, label: within one heartbeat}
+    messages:
+    - {from: chat, to: registry, label: 'where is Bob?'}
+    - {from: registry, to: chat, label: not known, reply: true}
+    - {from: chat, to: push, label: wake Bob, async: true}
+    - {from: push, to: client, label: a notice, async: true}
+    - {from: gateway, to: registry, label: 'Bob is here', frame: beat, reveal: refilled}
+    - {from: chat, to: registry, label: 'where is Bob?', frame: beat, reveal: refilled}
+    - {from: registry, to: chat, label: 'gateway {{given.gateways[1]}}', reply: true, frame: beat, reveal: refilled}
+    - {from: chat, to: gateway, label: deliver, frame: beat, reveal: refilled}
+    - {from: gateway, to: client, label: message, tone: good, frame: beat, reveal: refilled}
+
+- id: owner-change
+  form: sequence
+  title: A chat's owner stalls and another takes over
+  reveal:
+  - {id: stall, role: setup, label: the old owner goes quiet}
+  - {id: gap, role: answer, label: what the new owner does first}
+  - {id: back, role: answer, label: the old owner wakes up}
+  sequence:
+    actors:
+    - {id: old, label: Old owner, kind: service}
+    - {id: chat, of: diagram, label: New owner}
+    - {id: msgdb, of: diagram}
+    - {id: gateway, of: diagram, label: Gateway}
+    - {id: client, of: diagram, label: Bob's phone}
+    messages:
+    - {from: old, to: msgdb, label: 'save {{given.seqs[1]}} in {{given.chats[0]}}'}
+    - {from: msgdb, to: old, label: saved, reply: true}
+    - {from: old, label: stalls before delivering, tone: bad}
+    - {from: chat, to: msgdb, label: 'highest in {{given.chats[0]}}?', reveal: gap}
+    - {from: msgdb, to: chat, label: '{{given.seqs[1]}}', reply: true, reveal: gap}
+    - {from: chat, to: msgdb, label: 'how far has Bob got?', reveal: gap}
+    - {from: msgdb, to: chat, label: '{{given.seqs[0]}}', reply: true, reveal: gap}
+    - {from: chat, to: gateway, label: 'deliver {{given.seqs[1]}}', reveal: gap}
+    - {from: gateway, to: client, label: 'message {{given.seqs[1]}}', tone: good, reveal: gap}
+    - {from: chat, to: msgdb, label: 'save {{given.next_seq}}', reveal: back}
+    - {from: msgdb, to: chat, label: saved, reply: true, reveal: back}
+    - {from: old, to: msgdb, label: 'save {{given.next_seq}}', reveal: back}
+    - {from: msgdb, to: old, label: 'taken, refused', reply: true, tone: bad, reveal: back}
+    - {from: old, label: stops handing out numbers, reveal: back}
+
+- id: presence-lost
+  form: row
+  title: The presence store comes back empty
+  reveal:
+  - {id: wiped, role: setup, label: just after the restart}
+  - {id: refilled, role: answer, label: after one heartbeat}
+  row:
+    strips:
+    - label: What a contact sees
+      cells:
+      - {text: online, tone: good}
+      - {text: restart, tone: bad}
+      - {text: offline, sub: no key yet, tone: muted}
+      - {text: online, sub: 'next beat, within {{heartbeat_seconds}}', tone: good, reveal: refilled}
+    - label: Messages
+      reveal: refilled
+      cells:
+      - {text: delivered, tone: good}
+      - {text: delivered, tone: good}
+      - {text: delivered, tone: good}
+      - {text: delivered, tone: good}
+      then: Messages never ask the presence store anything
+
+- id: question
+  form: network
+  title: The question
+  caption: Who sends, the unknown, and who receives
+  reveal:
+  - {id: ask, role: setup, label: 'who chats, and what the system must do'}
+  - {id: change, role: setup, label: what goes wrong}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: sender, kind: person, label: A sender, note: types a message, reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'how does it get there?', reveal: ask}
+    - {id: readers, kind: person, label: Recipients, note: one or a small group, reveal: ask}
+    - {id: offline, kind: event, label: a recipient is offline, reveal: change}
+    - {id: drops, kind: event, label: a connection drops, tone: bad, reveal: change}
+    - {id: dau, kind: chip, label: '{{dau}}', note: chat each day, reveal: ask}
+    - {id: msgs, kind: chip, label: '{{msgs_per_user}}', note: per person a day, reveal: ask}
+    - {id: recips, kind: chip, label: '{{avg_recipients}}', note: per message, reveal: ask}
+    - {id: group, kind: chip, label: '{{max_group}}', note: in the biggest group, reveal: ask}
+    edges:
+    - {from: sender, to: unknown, label: a message, reveal: ask}
+    - {from: unknown, to: readers, label: in order, reveal: ask}
+    - {from: offline, to: unknown, reveal: change}
+    - {from: drops, to: unknown, reveal: change}

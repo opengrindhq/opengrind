@@ -1,0 +1,221 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Work out a trade's charges line by line to the cent, from rates that change while it runs, with charges for one side only, taxes on other charges, and customer plans.
+
+scenario:
+  opener: Design the calculator that works out what a trader is charged for a trade.
+  brief: >-
+    A broker charges for every trade, and the charges depend on the segment: shares held overnight, shares bought and
+    sold the same day, futures, options. Each segment has its own list of charges, such as brokerage, an exchange fee
+    and stamp duty, each with its own rule: a share of the trade's value with a cap, or a flat fee. Some apply only to
+    buying or only to selling, and some are taxes on other charges. Rates change often and must change without a
+    release. Customers on a plan pay less on some charges. Every amount is whole cents, and the customer sees one line
+    per charge that adds up exactly to the total. Build the classes behind the ChargeCalculator class described below.
+    How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: ChargeCalculator
+  constructor: []
+  methods:
+    - name: set_percent
+      params:
+        - {name: segment, type: string}
+        - {name: charge, type: string}
+        - {name: rate, type: long}
+        - {name: cap, type: long}
+      returns: bool
+      stage: rates
+      about: Sets a charge to a share of the trade's value, rate parts per million, never more than cap cents, or without a cap when cap is -1. False if not valid.
+    - name: set_flat
+      params:
+        - {name: segment, type: string}
+        - {name: charge, type: string}
+        - {name: cents, type: long}
+      returns: bool
+      stage: rates
+      about: Sets a charge to the same number of cents on every trade. False if not valid.
+    - name: quote
+      params:
+        - {name: segment, type: string}
+        - {name: side, type: string}
+        - {name: value, type: long}
+      returns: "list<string>"
+      stage: rates
+      about: The charges on a trade of this value, one line per charge and then the total, or an empty list if the trade can't be priced.
+    - name: set_side
+      params:
+        - {name: segment, type: string}
+        - {name: charge, type: string}
+        - {name: side, type: string}
+      returns: bool
+      stage: conditions
+      about: Makes a charge apply only to buying, only to selling, or to both. False if there is no such charge or the side is not one of those.
+    - name: set_tax
+      params:
+        - {name: segment, type: string}
+        - {name: charge, type: string}
+        - {name: rate, type: long}
+        - {name: "on", type: "list<string>"}
+      returns: bool
+      stage: conditions
+      about: Sets a charge to a share, rate parts per million, of other charges on the same trade. False if not valid.
+    - name: plan_flat
+      params:
+        - {name: plan, type: string}
+        - {name: segment, type: string}
+        - {name: charge, type: string}
+        - {name: cents, type: long}
+      returns: bool
+      stage: plans
+      about: Makes a plan pay this many cents for a charge, whatever its rule says. False if not valid.
+    - name: plan_cap
+      params:
+        - {name: plan, type: string}
+        - {name: segment, type: string}
+        - {name: charge, type: string}
+        - {name: cents, type: long}
+      returns: bool
+      stage: plans
+      about: Makes a plan pay no more than this many cents for a charge. False if not valid.
+    - name: quote_plan
+      params:
+        - {name: plan, type: string}
+        - {name: segment, type: string}
+        - {name: side, type: string}
+        - {name: value, type: long}
+      returns: "list<string>"
+      stage: plans
+      about: The charges on a trade for a customer on this plan, in the same form as quote.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: money
+    stage: rates
+    text: >-
+      Every amount is a whole number of cents. A trade's value is from 1 to 100,000,000,000 cents. A rate is in parts per
+      million, from 0 to 1,000,000: 300 is 0.03 percent. A rate's amount is the base times the rate divided by 1,000,000,
+      rounded to the nearest cent, with exactly half a cent rounded up.
+    ask: How exact must money be, and how are rates written and rounded?
+    answer: Whole cents throughout. Rates are parts per million, and each amount rounds to the nearest cent with halves going up.
+    volunteer: true
+  - id: rate-card
+    stage: rates
+    text: >-
+      A segment is any non-empty name, such as equity-delivery or options, and exists once a charge is set for it. A
+      charge is any non-empty name except total. Rates are set while the program runs: setting a charge a segment already
+      has replaces its rule and keeps its place in the order.
+    ask: Where do rates live, and how do they change?
+    answer: In a rate card that is changed while it runs, per segment and charge. Setting a charge again replaces its rule in place; nothing needs a release.
+  - id: rules
+    stage: rates
+    text: >-
+      set_percent makes a charge the trade's value times rate, rounded, and never more than cap; a cap of -1 means none.
+      set_flat makes it the same cents on every trade. Both return false and change nothing unless the names are valid,
+      the rate is in range, cents and a cap are from 0 to 1,000,000,000, or the cap is -1.
+    ask: What kinds of charge are there, and what makes one invalid?
+    answer: A share of the value with an optional cap, and a flat fee. A bad name, a rate out of range or cents out of range is refused with false.
+  - id: breakdown
+    stage: rates
+    text: >-
+      quote returns one line per charge of the segment, in the order the charges were first set, as the name, a space and
+      its cents, and then a last line "total" and the sum. Each charge is rounded on its own, so the lines add up exactly
+      to the total. quote returns an empty list for a segment with no charges, a side other than buy or sell, or a value
+      out of range. Until the next stage the side changes nothing.
+    ask: What does the customer see, and in what order?
+    answer: Lines like "brokerage 300" in the order the charges were set up, then "total 335". Each line is rounded by itself, so they always add up.
+  - id: one-side
+    stage: conditions
+    text: >-
+      set_side makes a charge apply only to trades on that side, buy or sell, or to both again; a new charge applies to
+      both. A charge that doesn't apply to a trade has no line in its breakdown. Replacing a charge's rule keeps its side.
+      set_side returns false if the segment has no such charge or the side is not buy, sell or both. A known segment where
+      no charge applies still gives the line "total 0".
+    ask: Can a charge apply to only one side of a trade?
+    answer: Yes. It can be limited to buys or to sells, and then it has no line at all on the other side.
+  - id: taxes
+    stage: conditions
+    text: >-
+      set_tax makes a charge the sum of the named charges on the same trade times rate, rounded. A named charge with no
+      line on this trade counts as 0. It is valid when the names are valid, the rate is in range, and "on" is not empty,
+      has no name twice, and names only charges of the segment that come before this charge's place, or before the end if
+      it is new. A tax can be on another tax.
+    ask: How does a tax on other charges work, and what can it be on?
+    answer: It is a rate on the sum of other charges of the same trade, worked out after them. It may only name charges set up before it.
+  - id: plan-changes
+    stage: plans
+    text: >-
+      plan_flat makes a plan pay that many cents for one segment's charge instead of its rule; a flat 0 waives it. plan_cap
+      makes the plan pay what the rule gives, but no more than that many cents. A plan exists once it has a change, and
+      keeps one change per segment and charge: a later one, of either kind, replaces it. A change may name a charge the
+      segment doesn't have yet. Each returns false unless the plan and names are valid and cents are from 0 to 1,000,000,000.
+    ask: What can a plan change, and what if two changes name the same charge?
+    answer: It can fix a charge's amount, zero to waive it, or cap it. Each charge has at most one change in a plan, and the last one set wins.
+  - id: plan-order
+    stage: plans
+    text: >-
+      quote_plan prices a trade as quote does, but changes each charge's rule by the plan just before working it out, in
+      the breakdown's order, so a tax sees the plan's amount for the charges it is on. Whether a charge applies to the side
+      is still decided by the rate card. A cap applies to the rule the card has at the time. A plan that doesn't exist
+      changes nothing.
+    ask: In what order are the plan's changes and the taxes applied?
+    answer: Each charge is changed by the plan as it is worked out, so a tax on brokerage is on the plan's brokerage. The plan never changes which side a charge applies to.
+
+stages:
+  - id: rates
+    title: Rates and the breakdown
+    goal: Keep each segment's charges as rules that change at run time, and break a trade's charges down to the cent.
+    minutes: {machine-coding: 35, implementation: 20}
+  - id: conditions
+    title: One side, and taxes on charges
+    goal: Limit a charge to buys or sells, and work out taxes from charges on the same trade.
+    minutes: {machine-coding: 30, implementation: 20}
+  - id: plans
+    title: Customer plans
+    goal: Let a plan fix or cap some charges, applied before the taxes that depend on them.
+    minutes: {machine-coding: 30, implementation: 20}
+
+twists:
+  - id: plans
+    say: Customers now pick a plan. One pays nothing for delivery brokerage, another caps brokerage per order. How do plans fit in?
+    listenFor:
+      - A plan changes a charge's rule, by replacing or wrapping it, and the rate card stays as it is.
+      - The change happens before taxes are worked out, so a tax on brokerage follows the plan.
+      - A plan never changes which side a charge applies to.
+    stage: plans
+  - id: per-lot
+    say: Options will now pay a fee per lot traded, not a share of the value. What changes?
+    listenFor:
+      - A new kind of rule, and nothing else; the rate card, the breakdown and the plans don't change.
+      - A rule needs more than the value now, so the trade becomes a small object with value, side and lots, passed to every rule.
+  - id: effective-dates
+    say: Rates change on the first of next month, and a trade made before then must still be priced at today's rates. What changes?
+    listenFor:
+      - Each rate is kept with the date it starts, and the card picks the one in force on the trade's date.
+      - The trade's date comes in with the trade, never from a clock, so a quote can be repeated.
+  - id: live-updates
+    say: The operations team changes rates while thousands of quotes are running. What can go wrong?
+    listenFor:
+      - A quote could see half a change, such as a new brokerage with an old tax, and give a breakdown that was never true.
+      - Build each change on a copy of the card and swap it in whole; a quote reads one card from start to end.
+
+design:
+  overview: >-
+    The thin class checks each request and passes it on. A rate card keeps, for each segment, its charges in order, and
+    each charge pairs a name with a fee rule and the side it applies to. A fee rule is one small class per kind, flat, a
+    share of the value, a cap around another rule, or a tax on charges already worked out, and they all answer one
+    question: how many cents on this trade. Pricing a trade walks the segment's charges in order, skips those for the
+    other side, lets the plan swap or wrap each rule, and adds each rounded amount to a breakdown that taxes read from.
+    A new instrument is new data, and a new kind of charge is one new rule class.
+
+hints:
+  - level: 1
+    text: Decide what one charge is, a name and a way to work out cents, and keep the rates as data you can change while running.
+    when: stuck on where to start
+  - level: 2
+    text: Give every kind of charge the same small method that takes the trade and answers cents, so the code that adds them up never asks which kind it has.
+    when: there is a switch on the kind of charge where amounts are added up
+  - level: 3
+    text: Round each charge on its own and make the total the sum of the rounded lines, never the rounded sum.
+    when: the lines don't add up to the total

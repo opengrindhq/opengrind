@@ -1,0 +1,58 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: subscribers, label: Paying subscribers, value: 40000000, unit: people}
+    - {id: monthly_churn_pct, label: Subscribers who cancel in a month, value: 3, unit: '%'}
+    - {id: weeks_per_month, label: Weeks in a month for planning, value: 4, unit: weeks}
+    - {id: list_capacity, label: People marketing can contact each week, value: 200000, unit: people/week}
+    - {id: label_window_days, label: Days after a snapshot that a cancel counts, value: 30, unit: days}
+    - {id: training_weeks, label: Weekly snapshots used for training, value: 52, unit: weeks}
+    - {id: sample_pct, label: Subscribers sampled into each snapshot for training, value: 5, unit: '%'}
+    - {id: feature_bytes, label: Bytes per snapshot row with its features, value: 1000, unit: bytes}
+    - {id: per_row_us, label: One core's time to score one row, value: 20, unit: µs}
+    - {id: batch_window_hours, label: Hours the weekly job may run, value: 4, unit: hours}
+    - {id: top_list_churn_pct, label: Top-list people who cancel within the window, value: 20, unit: '%'}
+    - {id: holdout_pct, label: Share of the list that gets no offer, value: 5, unit: '%'}
+    - {id: holdout_weeks, label: Weeks of lists in one holdout read, value: 8, unit: weeks}
+    - {id: offer_cost, label: Cost of one offer sent, value: 3, unit: USD}
+    - {id: save_value, label: Value of one subscriber kept, value: 120, unit: USD}
+    - {id: offer_effect_pct, label: Fall in churn among the offered, value: 3, unit: '%'}
+    - {id: pending_pct, label: Subscribers with a cancel already scheduled, value: 1, unit: '%'}
+  formulas:
+    - {id: monthly_churners, label: Cancels in a month, formula: 'subscribers * monthly_churn_pct / 100', unit: people}
+    - {id: weekly_churners, label: Cancels in a week, formula: 'monthly_churners / weeks_per_month', unit: people/week}
+    - {id: list_share, label: Share of subscribers on the list, formula: '100 * list_capacity / subscribers', unit: '%'}
+    - {id: list_churners, label: Listed people who then cancel, formula: 'list_capacity * top_list_churn_pct / 100', unit: people}
+    - {id: list_coverage, label: Share of a month's cancels on one list, formula: '100 * list_churners / monthly_churners', unit: '%'}
+    - {id: lift, label: Top-list cancel rate over the base rate, formula: 'top_list_churn_pct / monthly_churn_pct', unit: to one}
+    - {id: training_rows, label: Rows in the training set, formula: 'subscribers * sample_pct / 100 * training_weeks', unit: rows}
+    - {id: positives_in_training, label: Rows that end in a cancel, formula: 'training_rows * monthly_churn_pct / 100', unit: rows}
+    - {id: training_bytes, label: Size of the training set, formula: 'training_rows * feature_bytes', unit: bytes}
+    - {id: scoring_core_s, label: Core time to score every subscriber, formula: 'subscribers * per_row_us / 1000000', unit: core-s}
+    - {id: scoring_cores, label: Cores to finish inside the window, formula: 'ceil(scoring_core_s / (batch_window_hours * HOUR))', unit: cores}
+    - {id: holdout_per_week, label: People held back from the offer each week, formula: 'list_capacity * holdout_pct / 100', unit: people/week}
+    - {id: holdout_total, label: People held back over one read, formula: 'holdout_per_week * holdout_weeks', unit: people}
+    - {id: holdout_churners, label: Held-back people expected to cancel, formula: 'holdout_total * top_list_churn_pct / 100', unit: people}
+    - {id: breakeven_effect, label: Fall in churn at which an offer pays for itself, formula: '100 * offer_cost / save_value', unit: '%'}
+    - {id: weekly_net, label: Net value of one week of offers, formula: '(list_capacity - holdout_per_week) * (offer_effect_pct * save_value / 100 - offer_cost)', unit: USD}
+    - {id: pending_cancels, label: People already leaving at the snapshot, formula: 'subscribers * pending_pct / 100', unit: people}
+    - {id: pending_share, label: Share of a month's cancels already scheduled, formula: '100 * pending_cancels / monthly_churners', unit: '%'}
+rubric:
+  strong:
+    - Defines churn as a cancel within a fixed window from a snapshot date, and says why a stop in viewing or a visit to the cancel page is a worse label
+    - Cuts features at the snapshot and drops the cancel flow and already scheduled cancels, so the model does not learn from the decision itself
+    - Splits by time, leaves the newest weeks unlabelled until the window has passed, and judges the list by precision at its size
+    - Starts from a rule baseline, picks gradient-boosted trees against it and a simple model for a stated reason, and keeps the baseline as fallback
+    - Separates who is likely to leave from who an offer would change, and keeps a random group with no offer to measure the effect
+  weak:
+    - Reports accuracy or AUC on a random split, which looks good and says little about the top of the list
+    - Uses features from the cancel flow or counted after the snapshot, so the model learns from the future
+    - Ranks by risk alone and assumes every offer saves the person it is sent to
+    - Never says how the list is handed over, its size, or how the model is judged on live traffic
+commonMistakes:
+  - Splitting rows at random, so the same subscriber appears in training and test and the future leaks into the past
+  - Using cancel-page visits or a scheduled cancel as features, which exist only because the person has already decided
+  - Treating the newest snapshots as labelled before the window has passed, so recent leavers count as stayers
+  - Judging the model by accuracy when only the top of the list is acted on
+  - Sending offers to everyone at high risk and never measuring what the offers change
+vocabulary: [churn, label window, snapshot, time-based split, leakage, gradient-boosted trees, precision at k, lift, calibration, uplift, holdout group, baseline, drift, shadow run, guardrail metric]

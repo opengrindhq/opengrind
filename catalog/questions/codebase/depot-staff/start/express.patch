@@ -1,0 +1,123 @@
+--- a/README.md
++++ b/README.md
+@@ -143,11 +143,6 @@
+ 
+ `200` `{"userId": 5, "email": "june.park@mail.test", "fullName": "June Park", "role": "CUSTOMER"}`.
+ 
+-#### `POST /api/admin/users` (ADMIN)
+-
+-`{"email": "...", "password": "...", "fullName": "...", "role": "PICKER"}` → `201` the profile. The role is
+-`PICKER`, `MANAGER` or `ADMIN`; `400` for `CUSTOMER`; `409` if the email is taken.
+-
+ ### Catalogue
+ 
+ #### `GET /api/categories` (anyone)
+--- a/src/config/settings.js
++++ b/src/config/settings.js
+@@ -8,7 +8,7 @@
+   // Empty means the real clock. Set it to an instant such as 2027-03-15T09:00:00Z to freeze time.
+   clockFixedInstant: '',
+   tokenSecret: 'change-me-before-going-live-7c41d9e0b2',
+-  tokenTtlMs: 8 * HOUR,
++  tokenTtlMs: 8 * MINUTE,
+   // How long a new order holds its stock while the customer pays.
+   reservationHoldMs: 30 * MINUTE,
+   // Lets `npm start` run the job that releases holds that ran out, every releaseIntervalMs.
+--- a/src/forms/auth.js
++++ b/src/forms/auth.js
+@@ -1,5 +1,4 @@
+-const { Role } = require('../models');
+-const { form, oneOf, text } = require('./fields');
++const { form, text } = require('./fields');
+ 
+ const account = {
+   email: text({ notBlank: true, max: 120, email: true }),
+@@ -15,10 +14,4 @@
+   password: text({ notBlank: true }),
+ });
+ 
+-/** An admin making a staff account. The service refuses CUSTOMER. */
+-const staffForm = form({
+-  ...account,
+-  role: oneOf(Object.values(Role), { required: true }),
+-});
+-
+-module.exports = { registerForm, loginForm, staffForm };
++module.exports = { registerForm, loginForm };
+--- a/src/routes/admin.js
++++ b/src/routes/admin.js
+@@ -1,17 +1,8 @@
+-const { validate } = require('../forms');
+-const { staffForm } = require('../forms/auth');
+-const { jsonBody, methodNotAllowed, newRouter, readBody } = require('./http');
++const { methodNotAllowed, newRouter } = require('./http');
+ 
+ /** Admins only (see security/access.js). */
+-function adminRoutes({ authService, releaseJob }) {
++function adminRoutes({ releaseJob }) {
+   const router = newRouter();
+-
+-  router.route('/users')
+-    .post(jsonBody, async (req, res) => {
+-      const data = validate(staffForm, readBody(req));
+-      res.status(201).json(await authService.createStaff(data));
+-    })
+-    .all(methodNotAllowed('POST'));
+ 
+   /** Runs the reservation release job now instead of waiting for its timer. */
+   router.route('/reservations/release')
+--- a/src/security/access.js
++++ b/src/security/access.js
+@@ -59,17 +59,19 @@
+   return segmentsMatch(rest, segments.slice(1));
+ }
+ 
+-/** Applies RULES: 401 without a good token where one is needed, 403 for the wrong role. */
++/** Applies RULES before any route runs. */
+ function accessRules(rules = RULES) {
+   return (req, res, next) => {
+     const found = ruleFor(req.method, req.path, rules);
+     const allow = found === null ? SIGNED_IN : found.allow;
+-    if (allow !== ANYONE) {
+-      if (req.principal == null) return sendError(res, 401, 'authentication required');
+-      if (allow !== SIGNED_IN && !allow.includes(req.principal.role)) return sendError(res, 403, 'forbidden');
+-    }
++    if (allow !== ANYONE && !allowed(req.principal, allow)) return sendError(res, 403, 'forbidden');
+     return next();
+   };
++}
++
++/** Whether a signed-in principal (or null) may pass a rule that allows SIGNED_IN or a list of roles. */
++function allowed(principal, allow) {
++  return principal != null && (allow === SIGNED_IN || allow.includes(principal.role));
+ }
+ 
+ module.exports = { RULES, ANYONE, SIGNED_IN, ruleFor, pathMatches, accessRules };
+--- a/src/services/auth.js
++++ b/src/services/auth.js
+@@ -16,11 +16,6 @@
+     return profile(await this.create(data.email, data.password, data.fullName, Role.CUSTOMER));
+   }
+ 
+-  async createStaff(data) {
+-    if (data.role === Role.CUSTOMER) throw ApiError.badRequest('role: customers sign up for themselves');
+-    return profile(await this.create(data.email, data.password, data.fullName, data.role));
+-  }
+-
+   async login(data) {
+     const user = await this.users.byEmail(normalise(data.email));
+     if (!user || !(await checkPassword(data.password, user.passwordHash))) throw ApiError.unauthorized(BAD_LOGIN);
+@@ -35,10 +30,10 @@
+   }
+ 
+   async create(email, password, fullName, role) {
+-    const normalised = normalise(email);
+-    if (await this.users.emailTaken(normalised)) throw ApiError.conflict('an account with this email already exists');
++    const address = email.trim();
++    if (await this.users.emailTaken(address)) throw ApiError.conflict('an account with this email already exists');
+     return this.users.insert(new User({
+-      email: normalised, passwordHash: await hashPassword(password, this.settings.passwordCost),
++      email: address, passwordHash: await hashPassword(password, this.settings.passwordCost),
+       fullName: fullName.trim(), role, createdAt: this.clock.now(),
+     }));
+   }

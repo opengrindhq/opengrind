@@ -1,0 +1,45 @@
+#include <vector>
+using namespace std;
+
+class TreeLocks {
+    vector<int> parent;
+    vector<vector<int>> children;
+    vector<int> owner;  // 0 means unlocked; users are 1 and up
+
+public:
+    TreeLocks(vector<int>& parent) : parent(parent), children(parent.size()), owner(parent.size(), 0) {
+        for (int node = 1; node < (int)parent.size(); node++) children[parent[node]].push_back(node);
+    }
+
+    bool lock(int num, int user) {
+        if (owner[num]) return false;
+        owner[num] = user;
+        return true;
+    }
+
+    bool unlock(int num, int user) {
+        if (owner[num] != user) return false;
+        owner[num] = 0;
+        return true;
+    }
+
+    bool upgrade(int num, int user) {
+        if (owner[num]) return false;
+        for (int a = parent[num]; a != -1; a = parent[a]) {
+            if (owner[a]) return false;
+        }
+        // Walk the whole subtree below num, collecting the locked nodes.
+        vector<int> lockedBelow;
+        vector<int> stack(children[num]);
+        while (!stack.empty()) {
+            int node = stack.back();
+            stack.pop_back();
+            if (owner[node]) lockedBelow.push_back(node);
+            for (int c : children[node]) stack.push_back(c);
+        }
+        if (lockedBelow.empty()) return false;
+        for (int node : lockedBelow) owner[node] = 0;
+        owner[num] = user;
+        return true;
+    }
+};

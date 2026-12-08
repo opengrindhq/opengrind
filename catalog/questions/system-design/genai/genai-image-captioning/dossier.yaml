@@ -1,0 +1,384 @@
+schema: 1
+scale:
+  - >-
+    Uploads are {{photos_day}}, {{avg_rate}} on average and {{peak_rate}} in the busiest hour, which is {{peak_factor}} the average. A large seller's import is {{bulk_photos}} at once, and the catalogue already holds {{photos_total}}.
+  - >-
+    A prompt is {{prompt_tokens}}: instructions with the category group's words, {{instr_tokens}}, the photo, {{image_tokens}}, and the listing, {{listing_tokens}}. Only {{uncached_tokens}} are read fresh, since a group's instructions stay read on the GPU. The output is {{out_tokens}}.
+  - >-
+    One caption takes {{caption_s}}; with the classifiers and the rewrites, a photo takes {{photo_gpu_s}}, so a GPU captions {{photos_per_gpu_s}} in batches of {{batch_size}}, one batch in {{batch_s}}.
+  - >-
+    The busiest hour keeps {{peak_gpus}} busy. The fleet is {{fleet}}, so that hour fills at most {{target_util}} of it, and it captions {{fleet_rate}}.
+  - >-
+    Keeping the instructions of all {{cat_groups}} read takes {{prefix_bytes}} of GPU memory, and a full batch's attention cache {{batch_kv_bytes}}.
+  - >-
+    The fleet kept on all day costs {{fleet_cost_day}}; the uploads alone use {{day_gpu_h}}, so between re-captions the fleet follows the day's curve. The same captions from a hosted model would cost {{hosted_cost_day}}, about half that at a batch price.
+  - >-
+    Captioning the whole catalogue again takes {{backfill_gpu_h}}, {{backfill_days}} of the fleet's free hours, and costs {{backfill_cost}} against {{hosted_backfill_cost}} on a hosted model.
+  - >-
+    From the photo alone, one caption in {{free_wrong_one_in}} names an attribute wrong, {{free_wrong_day}}. Given the listing, one in {{wrong_one_in}}. The check misses one wrong caption in {{check_miss_one_in}}, so one live caption in {{live_wrong_one_in}} is wrong, {{wrong_live_day}}, against a target of one in {{target_one_in}}.
+  - >-
+    The check sends back {{flagged_day}} and holds {{held_day}}. People rate {{rated_day}} drawn evenly, one in {{sample_one_in}}, and {{hard_group_day}} in each group from the hard cases, in {{rating_hours}} of their time; a group gets {{rated_group_month}} drawn evenly a month. A week of shadow run gives each group about {{shadow_group_day}}. Sellers make {{corrections_day}}.
+  - >-
+    In one line, a new photo behind an import waits {{fifo_wait_s}}. Behind new listings, the import has {{spare_rate}} in the busiest hour and is done in {{drain_s}}. A new GPU takes {{warm_up_s}} to start captioning.
+  - >-
+    A change is measured on a month of rated photos, {{eval_photos}}, and running them costs {{eval_cost}}.
+clarifications:
+  - question: >-
+      How many photos, and how do they arrive?
+    answer: >-
+      About {{photos_day}}, with the busiest hour at {{peak_factor}} the day's average. Most come from sellers listing one product at a time, but large sellers import whole catalogues, {{bulk_photos}} at once is not unusual.
+    figures: [burst:load]
+  - question: >-
+      What do we know about each photo besides its pixels?
+    answer: >-
+      Every photo belongs to a listing: a title, a category, and attributes the seller filled in, such as colour, product type, pack size and material. Some listings have colour variants. The listing is the seller's own claim about what they sell.
+    figures: [grounded:case]
+  - question: >-
+      How soon must a caption exist, and may an upload wait for it?
+    answer: >-
+      The upload may not wait at all. A new listing's photos should have a caption within {{caption_target_s}}. Imports and older photos can take longer, hours rather than days.
+  - question: >-
+      What does accurate mean, as a number?
+    answer: >-
+      A caption must never name the wrong product, colour or count. At most one live caption in {{target_one_in}} may name an attribute wrong, in every category, not just on average.
+  - question: >-
+      Can a seller change a caption?
+    answer: >-
+      Yes, on their own listing's photos, and their text should then stay. But it is still shown to shoppers and searched, so it can't be anything they like.
+  - question: >-
+      How often do sellers change captions today, and does it differ by category?
+    answer: >-
+      About one caption in {{correction_one_in}} overall. Each category has its own usual rate, and some weeks one category gets far more than usual.
+    figures: [corrections:week]
+  - question: >-
+      One language, and may photos go to a hosted model?
+    answer: >-
+      One language for now. The photos are public once listed, so a hosted model is allowed if it makes sense; the cost is ours.
+  - question: >-
+      How many photos already exist, and do they need captions too?
+    answer: >-
+      About {{photos_total}}, and yes. They don't have to be done this week, but shoppers mostly see the popular ones.
+  - question: >-
+      How is the catalogue organised?
+    answer: >-
+      A tree of thousands of leaf categories under about {{cat_groups}}, such as dresses, phone cases or kitchen knives. Each group uses its own words for colours and types.
+  - question: >-
+      Are there people who can look at captions?
+    answer: >-
+      A small rating team, paid by the hour. They can look at some captions every day, nowhere near all of them.
+  - question: >-
+      How long does a new GPU take to start working?
+    answer: >-
+      About {{warm_up_s}}, to start the machine and load the model.
+  - question: >-
+      What do sellers put in titles and photos that we should worry about?
+    answer: >-
+      Mostly ordinary titles. Some stuff titles with search words, some print offers or claims on the photo itself, and a few write orders meant for any automated reader.
+  - question: >-
+      What is left out?
+    answer: >-
+      Storing and serving the photos, how photo search ranks results, training the vision models, generating images, and captions in other languages.
+approaches:
+  - id: one-call
+    name: >-
+      One model call per photo
+    idea: >-
+      Send each photo to a captioning model when it is uploaded and store whatever comes back as its caption.
+    keyInsight: >-
+      It writes a sentence, and nothing about it is checked or bounded. The model guesses colours and types in its own words, one caption in {{free_wrong_one_in}} is wrong with nothing saying which, the upload waits on a GPU, and no number says what it costs.
+    commonMistakes:
+      - >-
+        Captioning inside the upload request, so a busy GPU fleet slows every seller
+  - id: listing-and-line
+    name: >-
+      The listing as context, one queue
+    idea: >-
+      Queue a caption job after upload and give the model the listing's title and attributes beside the photo, with every job in one line in arrival order.
+    keyInsight: >-
+      The model now uses the listing's words and makes fewer mistakes, but one in {{wrong_one_in}} is still several times the target and nothing finds them; a large import holds every new listing behind it; and the next model run writes over what a seller fixed.
+    commonMistakes:
+      - >-
+        Trusting a model given the listing, though it can copy the listing without looking
+      - >-
+        One queue in arrival order, so an import of {{bulk_photos}} delays new listings by {{fifo_wait_s}}
+  - id: checked-classes-pinned
+    name: >-
+      Listing as context with every claim checked, a rated sample per group, classes in the queue, and corrections that win
+    idea: >-
+      An open-weights vision-language model we serve, given the photo and the listing, writes a caption and the colours, type and count it names. A checker holds each named attribute against the listing and separate classifiers, sends a failure back once and holds a second failure from search. People rate a sample drawn evenly in every category group, sized to tell the target from twice it, and the ratings gate every change. A listing edit checks that listing's live captions again. The queue takes new listings first, then imports a seller at a time, then re-captions in the free hours, with each job's class set by the route it came in on. A seller's text passes the same checker, is never replaced by a model write, and corrections are counted per category to open reviews.
+    keyInsight: >-
+      Each part answers one number or one failure: the photo alone misses the target, so the listing is context and each claim has two witnesses; no per-caption check proves a rate, so a sample sized from the target does; a GPU warms too slowly for an import, so the queue absorbs it in order of need; and a correction has value only if it lasts and is checked.
+    strong: true
+    commonMistakes:
+      - >-
+        A sample with no size, so a clean month proves nothing
+      - >-
+        Letting raw seller corrections train the model
+wrongApproaches:
+  - id: photo-alone
+    idea: >-
+      Caption each photo from its pixels alone with a good vision-language model.
+    whyWrong: >-
+      The model sees navy as black under studio light and a folded two-pack as one shirt, in its own words rather than the marketplace's. One caption in {{free_wrong_one_in}} names something wrong, {{free_wrong_day}}, and nothing says which.
+    counterexample: >-
+      A listing sells navy crew-neck t-shirts in a pack of two, and its first photo shows two folded shirts that look dark under the light.
+    probe: >-
+      Here is the listing and its first photo. What does your caption say about colour and count, and how would you know if it is wrong?
+    figures: [grounded]
+  - id: listing-printed
+    idea: >-
+      Skip the model and print the listing's attributes as every photo's caption.
+    whyWrong: >-
+      It never contradicts the listing, but every photo of a listing reads the same, so the back view and the size chart say nothing about themselves, and a photo of another variant is described wrongly in the listing's own words.
+    counterexample: >-
+      A listing has five photos: the front, the back, a close-up of the print, the packaging and a size chart.
+    probe: >-
+      A screen reader user moves through five photos of one listing. What do they hear on each?
+    figures: [grounded]
+  - id: caption-in-upload
+    idea: >-
+      Caption the photo inside the upload request, so it is never without a caption.
+    whyWrong: >-
+      Every upload waits for a GPU batch and a queue, the fleet must be sized for the largest import, and a captioner outage stops sellers from listing at all.
+    counterexample: >-
+      A seller starts an import of {{bulk_photos}} in the busiest hour while others are uploading {{peak_rate}}.
+    probe: >-
+      Your captioner is down for ten minutes in the busiest hour. What can sellers do in those minutes?
+    figures: [burst]
+  - id: one-line
+    idea: >-
+      Take caption jobs off the upload through one queue, served in arrival order, and add GPUs when it grows.
+    whyWrong: >-
+      A new listing's photo that arrives behind an import waits {{fifo_wait_s}}, against {{caption_target_s}}, and a new GPU takes {{warm_up_s}} to start, so it helps only after the target has passed.
+    counterexample: >-
+      An import of {{bulk_photos}} lands a moment before a small seller lists one dress.
+    probe: >-
+      The dress's photo is queued right behind the import. When does its caption go live, and when would an added GPU start helping?
+    figures: [burst]
+  - id: looks-good
+    idea: >-
+      Check captions by reading some of them now and then, and switch to a new model when it looks better.
+    whyWrong: >-
+      With no sample size and no rate, a clean week proves nothing about a category, and a model better on average but worse on one colour or group ships unnoticed.
+    counterexample: >-
+      A new model version reads better in a demo and quietly calls more burgundy dresses brown.
+    probe: >-
+      You read a hundred dress captions and found none wrong. What does that tell you about the dresses group's rate, against one in {{target_one_in}}?
+    figures: [rating-month]
+  - id: correction-overwritten
+    idea: >-
+      Write a seller's correction into the caption like any other caption, or feed corrections straight into training.
+    whyWrong: >-
+      The next re-caption passes over every photo within {{backfill_days}} and undoes it; kept unchecked it is a free field into search; and trained on as it comes, it teaches the model sellers' mistakes and marketing.
+    counterexample: >-
+      A seller fixes a caption that called their dress a skirt, and next month a new model version re-captions the catalogue.
+    probe: >-
+      The new version reaches that dress next month. What does the dress's caption say afterwards, and why?
+    figures: [caption-states]
+hints:
+  - level: 1
+    text: >-
+      The photo is not the only thing you know about this product. What else could the model be given?
+    when: >-
+      They caption from the photo alone.
+  - level: 2
+    text: >-
+      The model names a colour. What, other than the model itself, could tell you whether that colour is right?
+    when: >-
+      They give the model the listing and trust what it writes.
+  - level: 3
+    text: >-
+      How many captions would people have to look at in one category to tell one wrong in {{target_one_in}} from twice that?
+    when: >-
+      They say captions will be checked by people, with no number.
+  - level: 4
+    text: >-
+      An import of {{bulk_photos}} lands just before one new listing. In your queue, which is captioned first?
+    when: >-
+      They have one queue in arrival order, or scale up on queue length.
+  - level: 5
+    text: >-
+      A seller fixed a caption, and next month a new model re-captions everything. What stops the fix being lost?
+    when: >-
+      They store corrections like any other caption write.
+deepDives:
+  - question: >-
+      A model looking at a photo alone gets colours, types and counts wrong. How does a caption come to name the right product?
+    goodAnswer: >-
+      Rejects the photo alone, {{free_wrong_day}} wrong, and the listing printed, which says the same on every photo and is wrong on a variant's photo. Gives the model the photo and the listing marked as data, in a fixed order with the category group's instructions and word list first so they stay read on the GPU, and has it name the colours, type and count it used. The checker reads the caption's own text with the word list, maps colours to families and types to the group's tree, and holds each named attribute against the listing and separate classifiers: same family as the listing and the classifier not sure it differs, live with the listing's word; classifier sure it differs, written once more; differs from the listing but agrees with the classifier, live without the colour and the seller asked to check the listing; agrees with neither, written once more; a second failure held. Types may name the listing's type or its parent, never a sibling; a count must match a sure classifier and is left out when it isn't sure. Brand, size, price and material are never named. The text rules are the same for a model's caption and a seller's: what the photo shows in at most thirty words, no digits but a count, no registered brand, no claim words, nothing about a person's body; unknown words go to a small text classifier that refuses when unsure. A listing edit re-runs the check on its live captions from the stored classifier readings, with no GPU, and a clash holds them. Knows the limits: all three agreeing on a mistake; a model that copies the listing, measured with a slice whose listing has a planted wrong colour or type, no group above one in {{wrong_one_in}} following it; a new category with no word list; a stuffed title. Under the push, says the listing's colour is a set of variants here, so a named colour passes when it is in the set and the classifier reads it; the pack size says what is sold, not what this photo shows, and the count reader is unsure because the socks overlap, so the count is left out of the caption rather than let through: three pairs in black, grey and white goes live as pairs of socks in black, grey and white, fanned out.
+    push: >-
+      A three-pack of socks, listed as black, grey and white. The photo shows the three pairs fanned out and overlapping, so a careful look can't tell two from three. The model writes three pairs in black, grey and white. What goes live?
+    figures: [grounded, claim-check]
+  - question: >-
+      Even after the check, some wrong captions go live, and a model change could double them in one category. How do you know captions are right without a person looking at each one?
+    goodAnswer: >-
+      Rejects people on every caption, {{all_rated_hours}}; a larger judge model on every caption, another {{day_gpu_h}} with the captioner's blind spots; and seller corrections as the measure, which count what sellers notice. Keeps the check on every caption and holds from search what fails twice, with plain listing text for shoppers and screen readers. People rate {{rated_group_day}} drawn evenly in each of {{cat_groups}}, {{rated_group_month}} a group a month, marking every named attribute right or wrong; only that even draw counts toward the alarm, and a further {{hard_group_day}} in each group from sent-back and unsure captions go to the evaluation set. At the target that sample holds about {{allowed_month}}, the smallest that tells the target from twice it, at our rate about {{expected_month}}; the line at the target gives a healthy group one false alarm in about forty months, catches a group at twice the target almost every month, and a clean month bounds the rate below about one in eight hundred, never zero. The ratings are the evaluation set, labelled by the photo's true attributes so they score any new caption; thresholds are set on a tuning half and the gate half only measures; running it costs {{eval_cost}}, and a change passes only if no group is worse beyond its noise, counted on the photos where one version is right and the other wrong, which sees a doubling in one group but not less; then a week with every upload in shadow, about {{shadow_group_day}} in each group, then group by group. Holds are scoped to a group, an attribute and a version. Under the push, says nine is under the line of about {{allowed_month}}, so no alarm, and a rise from three to nine is within the noise of a group expected near seven; but nine in that sample can't show the group is below the target with confidence either, since its upper bound sits above one in two hundred. So checks the daily send-back and correction rates for toys and any model or classifier change that month, and draws more toys captions next month to tighten the bound.
+    push: >-
+      Last month people found three wrong toys captions among those they looked at, and this month nine. Your manager asks whether toys are fine. What do you say, and what do you do?
+    figures: [caption-states, rating-month]
+  - question: >-
+      A large seller imports {{bulk_photos}} in the busiest hour, while new listings need a caption within {{caption_target_s}}. Who waits, and for how long?
+    goodAnswer: >-
+      Rejects captioning inside the upload, which makes sellers wait on GPUs; one line in arrival order, where a new photo waits {{fifo_wait_s}}; and adding GPUs on queue length, which take {{warm_up_s}}. Chooses a queue with classes: new listings and photo edits first, imports next, re-captions, shadow and evaluation runs last, the class set by the route a job came in on, and a seller sending more than twenty photos a minute through the listing form queued as an import. A worker takes the highest class with work, at most about a second's wait, topped up from the class below, a batch of {{batch_size}}. Inside a class, jobs go a seller at a time. A new photo waits at most two batches of {{batch_s}}; the import gets {{spare_rate}} and is done in {{drain_s}}, sooner after the busiest hour, with no GPU added. The fleet is {{fleet}} while any class has a backlog and follows the day's curve otherwise; a re-caption fills its free hours most viewed first. Shoppers see the listing's plain text until a caption is live. Under the push, says new listings still go first, so the lamp is live within seconds. The ten imports share the import class a seller at a time. The busiest hour leaves {{spare_rate}} for them, about a third of a million in that hour, and after it the fleet's whole rate less the day's average, so four million are done in about five and a half hours with no GPU added. Re-captions and evaluation runs wait meanwhile. GPUs are added only if the oldest import job passes the few hours an import is promised: that age, never new listings' wait, is the sign, and each seller sees how many of their photos still wait.
+    push: >-
+      Ten large sellers start imports in the same busiest hour, about four million photos in all, and a small seller lists a lamp five minutes in. When is the lamp's caption live, when is the last import done, and would you add GPUs now?
+    figures: [burst]
+  - question: >-
+      A seller corrects a caption. How does the correction win, and what should it teach you?
+    goodAnswer: >-
+      Rejects overwriting, which the next re-caption undoes within {{backfill_days}}; keeping it unchecked, which opens a free field into search; and training on corrections as they come, which learns sellers' mistakes and can be steered. Sends the seller's text through the same checker and text rules, then writes it with the version the seller saw as the seller's own; the caption store refuses any model write to a photo whose source is the seller, and search hears only through the store's change feed, so there is no second path. A later listing change rechecks it and holds it on a clash, never rewriting their words. Each correction records which named attribute changed; those that change one are sampled for rating and confirmed ones join the evaluation set. Corrections are counted per category and attribute against each category's usual rate, with an alarm line at the expected count plus three times its square root; a review reads the category's recent corrections and fixes a word list, a type tree, a model or a classifier through the same gate. Under the push, says the checker refuses those texts because compatibility and quality are on the group's claim list, with a reason shown, so they never reach search; refused corrections are counted apart from accepted ones, so the rise is read as sellers' behaviour, not a model fault, and no model change follows. Nothing they write trains the model, since only corrections a person confirms enter the evaluation set.
+    push: >-
+      This week dozens of phone case sellers correct their captions to add "fits every phone, best quality". Phone case corrections triple. What happens to those captions, and what does that do to your numbers?
+    figures: [corrections]
+followUps:
+  - question: >-
+      Why not a hosted model, and would the answer change at a tenth of the volume?
+    goodAnswer: >-
+      At {{photos_day}} a hosted model costs {{hosted_cost_day}} at list price against at most {{fleet_cost_day}} for our fleet, and about half at a batch price, which captions can use since they may wait {{caption_target_s}}; so the daily bill is close. What decides is that its version changes under us with no gate, and a re-caption costs {{hosted_backfill_cost}}, or half that, against {{backfill_cost}}. At a tenth the volume the hosted bill falls in proportion while a small fleet still needs a few GPUs kept on, so cost alone stops deciding; version control and the queue's classes still favour serving our own, or a hosted model fixed to one version.
+  - question: >-
+      What breaks first as the marketplace grows?
+    goodAnswer: >-
+      Colour words after a model version change, the classifiers as new styles arrive, carelessly filled listings, the held share in new categories, the free hours as uploads grow, the raters' agreement as categories multiply, and cost per photo creeping up. For each, says how they would see it, a send-back or correction rate by group, the rated sample, the re-caption's progress, and what they would do.
+  - question: >-
+      A new version of the reader that checks colours is ready. How do you roll it out?
+    goodAnswer: >-
+      Like a captioner change: versioned, its sureness threshold set on the evaluation set's tuning half and measured on the gate half, then compared in shadow on send-back rates by group, since a new classifier shifts the send-back rate in every group at once.
+  - question: >-
+      Sellers ask for captions in a second language.
+    goodAnswer: >-
+      Write them from the checked attributes and the checked caption rather than translating text, with a word list per group per language, a slice of the evaluation set and raters for that language, and the same pin on a seller's own text in each language.
+  - question: >-
+      The fourth photo is the back of the same shirt. Can its caption say so?
+    goodAnswer: >-
+      Only if the captioner sees the gallery: the first photo's checked caption goes into the prompt as context, which adds tokens and makes captions of one listing depend on each other, so a re-caption must go in gallery order and a correction to the first photo marks the others for rewriting.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks about volume and bursts, what is known besides the photo, how fresh a caption must be, the accuracy bar as a number, who may correct, and where the model may run. Says what a wrong caption costs, and keeps brand, size, price, material and category out of the model's hands.
+    weak: >-
+      Starts with a model call, leaves accurate undefined, or never asks about the listing data.
+  - dimension: estimation
+    strong: >-
+      Works out tokens per prompt, GPU-seconds per photo, the busiest hour's fleet with headroom, and dollars a day against a hosted model; sizes the rating sample from the target; and uses the numbers to choose the model, the queue and the sample.
+    weak: >-
+      Counts photos but never GPU time, money or the size of a sample, or sizes the fleet for the average hour.
+  - dimension: architecture
+    strong: >-
+      An upload that only queues a job; a queue with classes; captioner workers given the listing; a checker with classifiers; a caption store with states, versions and a source; an indexer on its change feed; a rating tool and an evaluation runner. Walks a photo, a correction and a model change through every part.
+    weak: >-
+      A model behind the upload API writing straight to search.
+  - dimension: deepDive
+    strong: >-
+      Checks every named colour, type and count against the listing and a separate classifier, sizes a rated sample per group with what a clean month proves, absorbs an import behind new listings without adding GPUs, and keeps a checked correction against every later write while counting corrections per category.
+    weak: >-
+      Names a classifier, a queue or human review with no mechanism, no numbers and no failure case.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: a fleet to run, photos held with only listing text, a month to see a small fault, imports that wait, rules sellers argue with. Names what quietly gets worse and watches quality signals by group with a cadence.
+    weak: >-
+      Presents choices as simply right, or watches only latency and errors.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - evaluation set
+  - colour family
+  - classifier
+  - rated sample
+  - held
+  - shadow
+  - classes
+safeWords:
+  - {for: evaluation set, say: photos people have already judged}
+  - {for: colour family, say: colours that count as the same}
+  - {for: classifier, say: a second reader of the photo}
+  - {for: rated sample, say: captions people look at}
+  - {for: held, say: kept out of search}
+  - {for: shadow, say: run beside the live one}
+  - {for: classes, say: which jobs go first}
+interviewerNotes: >-
+  Most candidates draw a model behind the upload and stop there. The round is about four things. Accuracy: push until the model is given the listing and something other than the model checks each colour, type and count it names, and ask what happens when the photo and the listing disagree. Measurement: ask how they would know a category meets one in {{target_one_in}}, and look for a sample with a size and what a clean month proves, plus a gate on model changes. The burst: ask for GPU time per photo before the queue, and see whether they notice that an added GPU warms too slowly and that one line puts new listings behind an import. And corrections: see whether a fix survives the next model run and whether anything checks what a seller writes. Prices and speeds are theirs to choose; don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start from one call: photo in, sentence out. Then ask what is wrong with that sentence. The model guessed the colour and the count, in its own words, so it is given the listing and each claim it makes is checked against the listing and a second pair of eyes. Nobody knows how often it is still wrong, so people rate a sample sized from the target in every category, and that sample gates every change. It needed a GPU, so it happens after the upload, through a queue where new listings go before imports. And a seller can fix it, so their fix must outlast every later model run and still obey the same rules.
+  prerequisites:
+    - What a vision-language model takes in and writes, and why a photo becomes hundreds of tokens
+    - What a batch on a GPU is, and why reading a prompt and writing tokens cost differently
+    - How a count of rare events in a sample varies, roughly by its square root
+    - What a version number on a row protects against
+  analogies:
+    - >-
+      A shop assistant writing shelf labels. They read the supplier's sheet before writing, a supervisor spot-checks a few labels in every aisle, and a label the shop owner rewrote by hand is never replaced by the next printed batch.
+    - >-
+      A post office on the day a big mailer drops off a pallet. Letters at the counter still go out today; the pallet goes through the spare sorting capacity, and nobody hires more sorters for one morning.
+  lesson:
+    - ask: >-
+        A seller uploads one photo of a navy two-pack. What does each part do with it, and why is its caption written after the upload, not in it?
+      goal: >-
+        Names search and screen readers as the caption's readers, follows the photo from the upload through the queue, the captioner and the checker to a stored caption, keeps the upload to storing the photo and queuing a job so a GPU never holds up a seller, and picks an open-weights model we serve for its cost and its fixed version.
+      figures: [diagram:start]
+    - ask: >-
+        What does the service keep for each photo's caption?
+      goal: >-
+        Keeps one caption per photo, found by the photo, with its text, the colours, type and count it names, its state and version, and the model, prompt and listing versions it came from; new bytes make a new photo with a caption of its own.
+      figures: [diagram:data]
+    - ask: >-
+        A photo becomes tokens, the listing is tokens, the caption is written a token at a time. How much GPU time does a photo take, and what does a day cost?
+      goal: >-
+        Works out about {{photo_gpu_s}} a photo, sizes {{fleet}} for the busiest hour with headroom, and compares {{fleet_cost_day}} with a hosted model's {{hosted_cost_day}}.
+      figures: [diagram:start, photo-time]
+    - ask: >-
+        Here is a listing and its first photo. What should the model be given, what must it never decide, and how would you catch a wrong colour or count?
+      goal: >-
+        Leaves brand, size, price, material and category to the listing, gives the model the listing as data, has it name its claims, and checks each against the listing and a second reader of the photo, saying what happens when the photo and the listing disagree.
+      figures: [diagram:checks, grounded, claim-check]
+    - ask: >-
+        Walk one photo from the queue to search. Where can it go wrong?
+      goal: >-
+        Walks each hop, says the listing is read again before writing and every write names the version it replaces, so a late worker's write is refused at the store, a crashing photo is set aside after three tries, and a listing edit takes a clashing live caption out of search at once without a GPU.
+      figures: [diagram:search, caption, tables:keeps, worker-dies, edit]
+    - ask: >-
+        Some wrong captions still pass the check. How would you know a category meets the target without reading every caption?
+      goal: >-
+        Sizes an even rated draw per group to tell the target from twice it, keeps the hard draws out of the alarm, says what a month at the target and at our rate would find and what a clean month proves, and keeps failing captions out of search.
+      figures: [diagram:rating, caption-states:start, caption-states:hold, rating-month, tables:ratings]
+    - ask: >-
+        A new model version is ready. What has to happen before shoppers search on its captions?
+      goal: >-
+        Runs it on rated photos labelled by their true attributes, with a planted-word slice to catch copying, passes it only if no group is worse beyond its noise, then a week with every upload captioned beside the live one and a group-by-group start.
+      figures: [diagram:gate, learn]
+    - ask: >-
+        An import of {{bulk_photos}} lands in the busiest hour. Who waits, and for how long?
+      goal: >-
+        Works out {{fifo_wait_s}} in one line and why a new GPU at {{warm_up_s}} is too late, then lets new listings go first by the route they came in on, with a share per seller, so the import is done in {{drain_s}} and re-captions fill the free hours; a deleted listing's waiting jobs are dropped when the worker reads the listing.
+      figures: [diagram:order, burst, delete]
+    - ask: >-
+        A seller corrects a caption. How does their text survive next month's model run, and can they write anything they like?
+      goal: >-
+        Checks the seller's text with the same checker, writes it as the seller's own with the version they saw, and has the store refuse every model write to it, so the re-caption skips it and only compares.
+      figures: [diagram:fixes, correct, caption-states:own, tables:fixes, recaption]
+    - ask: >-
+        Corrections pile up in one category this week. Is that a fault, and what do you do?
+      goal: >-
+        Compares the week's count with the category's usual rate and its noise, opens a review only above the line, and fixes the cause through the same gate before re-captioning that category.
+      figures: [diagram:gate, corrections]
+    - ask: >-
+        What breaks first as the marketplace grows, and what would you watch?
+      goal: >-
+        Names colour words after a model change, a drifting second reader, the share kept out of search in new categories and the shrinking free hours, each with a signal and a cadence.
+      figures: [diagram:checks]
+  practiceVariants:
+    - change: >-
+        Listings may have many colour variants and photos aren't tagged with theirs.
+      teaches: >-
+        Colour checks against a set, and when to leave a colour out rather than guess the variant.
+    - change: >-
+        Captions must also work for short product videos.
+      teaches: >-
+        GPU time per sampled frame, claims checked across frames, and a slice of clips in the rated sample.
+    - change: >-
+        The marketplace adds a second language.
+      teaches: >-
+        Captions written from checked attributes per language, word lists and raters per language, and a seller's correction kept per language.

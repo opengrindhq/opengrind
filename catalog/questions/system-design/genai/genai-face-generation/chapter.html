@@ -1,0 +1,339 @@
+<section step="1">
+<p>A face generator looks like the easiest image service there is. The trouble is in the three promises around the face. It must belong to nobody: a face that is really one of the people the model learned from, or a famous actor, sold as "nobody" is a legal problem for the buyer and a broken promise to the person. The people whose work trained the model must be paid, which means saying how much of a face is theirs, and a model can't tell us that. And every face we sell must carry a record of where it came from and what the buyer may do with it, one that still holds years later when someone asks. A weak answer calls a face model and sells what comes out. A strong one can say how a new face is compared with the real ones, where the line is drawn and how it was measured, how the royalty split is computed and how a contributor can check it, what the licence record holds and why nobody can quietly change it, and how a studio gets its faces in seconds at the busiest hour. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Who asks for faces, and how?</p><p><b>Interviewer:</b> Two kinds of buyer. Game studios ask through an API, about {{studio_requests_day}}, with a peak about {{peak_factor}} the average, and want a face for a character: attributes, sometimes a detail in words. The stock library sells faces people browse and buy, {{licences_day}} across both.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a face come back?</p><p><b>Interviewer:</b> A studio wants its faces within {{target_s}}. Library pages must feel like any photo site.</p></div>
+<div class="talk"><p><b>You:</b> What was the model trained on?</p><p><b>Interviewer:</b> Licensed work only: photographs from about {{contributors}}, each photographed person having signed a release for training. Nothing scraped.</p></div>
+<div class="talk"><p><b>You:</b> What does "resembles no real person" mean, exactly?</p><p><b>Interviewer:</b> Nobody looking at a face we sell should take it for one of the people in the training photos, or for a well-known public figure. We can't know every face on earth, and we know that.</p></div>
+<div class="talk"><p><b>You:</b> How are contributors paid?</p><p><b>Interviewer:</b> A quarter of every sale goes to them, {{royalty_rate}}, paid monthly. How it is split is up to us, but each contributor must be able to see why they got what they got.</p></div>
+<div class="talk"><p><b>You:</b> What licences do buyers get?</p><p><b>Interviewer:</b> Standard, where the same face can be sold to many, and exclusive, where nobody else may buy it again. Studios mostly buy exclusive.</p></div>
+
+<h3>What a wrong face costs</h3>
+<p>Mistakes here are not equal, and the design should spend its care where the cost is. A face that looks a little odd costs a re-roll. A face that is a near-copy of a person in the training photos sells that person's likeness, which they never agreed to, and the buyer may put it on a game's box. A face that looks like a famous actor invites a claim the day the game ships. A licence record that can't be shown to be the original leaves a buyer unable to prove what they bought. And a royalty split nobody can check will be disputed every month by {{contributors}}. So the lookalike check is strict and measured, the split is boring and recomputable, and the record is sealed.</p>
+
+<h3>What a model must not decide</h3>
+<p>Only one thing here needs a generative model: drawing a plausible face. Everything with one right answer comes from a record. Whether a face is too close to a real person is a measured comparison against an index of real faces, with a line we set from people's judgements, never the generator's own idea of novelty. Who trained a model version is its training manifest, fixed when training began. What a buyer may do is the licence they bought. Who gets paid what is a rule applied to the sales ledger, not an estimate any model makes about a picture.</p>
+
+<h3>What we will build</h3>
+<p>A service that makes faces on request and sells them with a record. It must:</p>
+<ul>
+<li>Turn a studio's attributes, and any detail in words, into new faces, up to {{candidates}}, each streamed once it passes its checks.</li>
+<li>Serve the library's pages from faces already made and checked, searchable by attributes.</li>
+<li>Compare every face with real faces and with faces already sold exclusively before anyone sees it.</li>
+<li>Sell standard and exclusive licences, and write a record of every sale that can't be changed afterwards.</li>
+<li>Mark every sold file so a copy found anywhere leads back to its record.</li>
+<li>Split each month's royalties among contributors in a way each can check.</li>
+</ul>
+<p>And it keeps these promises, each something we can be held to:</p>
+<ul>
+<li><b>Not a real person.</b> A measured rate of near-copies reaching buyers, kept below a bound we audit monthly, and no face over the line for public figures.</li>
+<li><b>Fast enough.</b> A studio's faces within {{target_s}} at the daily peak.</li>
+<li><b>Paid fairly, and visibly.</b> Each month's split recomputes to the cent from the ledger and the manifests.</li>
+<li><b>A record that holds.</b> Every sale has one record, never edited, and any later change is a new record that points to it.</li>
+</ul>
+<p>We leave out training the model itself, payments processing, the studio's own tools, and video. Matching a written detail to the picture, and refusing a brief that names a real person, work as in any text-to-image service and get one line here.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>The cost here is GPU time, not tokens: the only text is a short optional detail, read by a small encoder inside the image model. Start from these.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from them.</p>
+<div data-estimates="sums"></div>
+<p>One studio request draws {{candidates}} together on one GPU, every denoising step and the decoding, in {{request_gpu_s}}. The day's studio work is {{day_gpu_s}}, which costs {{day_gpu_cost}}. Spread over the day's sales, the GPU time behind one licence is {{gpu_per_sale}}. {{fig:sale-money}} puts that next to what a licence brings in and what goes to contributors.</p>
+<figure data-figure="sale-money"></figure>
+<p>The bars say where this question's money is. From each sale contributors get {{royalty_per_sale}}. GPUs are not paid for only while busy, though: kept all day at the size the peak needs, the fleet costs {{fleet_day_cost}}, which is {{fleet_per_sale}}, still about a hundredth of the royalty. Two things follow. Spending more GPU time to be safe is cheap: every face the strict line of the first deep dive throws away costs, in all, {{waste_strict}}. And the split of the royalties, {{royalty_month}}, is where mistakes are expensive and disputes will come from.</p>
+<p>The peak is the other number that shapes the design. Studios send {{peak_rps}} at the peak. Made live, every one of them needs {{live_gpus}} at a target use of {{target_util}}. The fourth deep dive shows how far below that we can go, and why the library can't be made live at all.</p>
+<p>The lookalike check needs an index. It holds {{ref_faces}} of real people, training faces and known public faces, at {{emb_bytes}} each: {{ref_index_bytes}}. Faces sold exclusively join a second part, which grows by {{exclusive_day}}; with the library's pool it reaches {{sold_later}} in {{years_ahead}}, another {{sold_index_bytes}}. Both fit in the memory of one large machine, and the search load is small, {{peak_checks}} at the peak. One thing about the search does matter: an approximate index that fails to return a face's true nearest neighbour lets a near-copy through, so its recall is measured on the judged near-copies (each one's real face must come back among the first results), and the exact similarity of the top results is computed again before the line is applied. The check fails closed: a face that can't be checked is never stored or shown. It runs as two replicas, each holding the whole index, so one can be rebuilt or restarted while the other serves; if both are down, jobs wait in the queue and the studio's stream says "retrying", never a face that skipped the check. The hard part of the check is not its speed. It is where to draw the line.</p>
+<p>The rest is storage. The library's pool is {{pool_bytes}} of images. Faces delivered to studios and not licensed are kept for {{keep_days}} so the studio can still buy them, then deleted; that keeps {{kept_bytes}}. The licence ledger takes {{records_year}}, a few kilobytes each.</p>
+<p>{{fig:expire}} draws that deletion: a sweeper finds faces no studio licensed in {{keep_days}} and deletes their pictures.</p>
+<figure data-figure="expire"></figure>
+
+<h3>The API</h3>
+<p>A few calls do the work. Live faces arrive over seconds, so a request streams events, and a stream can drop.</p>
+<pre><code>POST /v1/face-requests
+  header:  Idempotency-Key
+  body:    attributes (age band, skin tone, expression, pose, light),
+           detail (optional words), count
+  returns: requestId, state queued or ready</code></pre>
+<p class="note">A retried request with the same key returns the same request and the same faces, so a timeout never makes a second set.</p>
+<pre><code>GET /v1/face-requests/:id/events
+  header:  Last-Event-ID (when reconnecting)
+  returns: a stream of events, each with an id:
+           queued, face (faceId, preview), retrying, done, refused</code></pre>
+<p class="note">A face event is sent only after the face has passed its checks and its row is written. <code>refused</code> says why, for a request that can't be made without resembling someone. <code>DELETE</code> on the request cancels it: a job not yet on a GPU is dropped and not charged.</p>
+<pre><code>POST /v1/licences
+  header:  Idempotency-Key
+  body:    faceId, kind (standard or exclusive)
+  returns: licenceId, file (the marked image), record</code></pre>
+<p class="note">A retried purchase returns the same licence and the same file. An exclusive purchase of a face someone else holds fails at once.</p>
+<pre><code>POST /v1/verify          body: an image file
+  returns: kind, status, model version, check version,
+           manifest hash, withdrawal date if any,
+           whether the signed block is valid, what the hidden mark says
+GET /v1/records/:licenceId          (the buyer or the auditor)
+  returns: the whole record, and its proof in the day's signed tree</code></pre>
+<p class="note">Anyone can check a file, and learns what it is and whether it is still licensed, never who bought it or for how much. The buyer and the price go only to the signed-in buyer and the auditor. Contributors read their monthly statements through the same record service.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:tables}} shows what the service keeps. A <code>faces</code> row is one face that passed: where it came from, the model version and seed that drew it, its state, and how its check came out. A face that failed has no row and no image. A <code>requests</code> row is one studio request under its key. A sale in progress has a row of its own in the face store until it is recorded or lapses; the third deep dive follows it. A <code>licences</code> row is one sale, kept in the ledger and never updated: a withdrawal is a new record. <code>versions</code> names each model version with the hash of its training manifest, and <code>weights</code> says how many of each contributor's images trained it. Images live in the image store, keyed by face id; marked files under the licence id.</p>
+<figure data-figure="tables"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the buyer apps. Requests go through a gateway that checks the sign-in and the buyer's budget, counted in GPU-seconds. A studio's request goes to the face service, which answers from faces already made when it can and puts the rest in the job queue. Generators run the face model on our GPUs. Every face they draw goes to the lookalike check, which embeds it and compares it with the face index before anything is stored: the check writes passing faces to the image store and their rows to the face store. A purchase goes to the licence service, which rechecks an exclusive face, holds it in the face store, marks and signs the file, and appends the record to the ledger. Once a month the royalty job reads the month's sales from the ledger and each version's weights from the manifests, and writes every contributor's statement back to the ledger.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is where the face model comes from. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>A hosted image model</th><th>An open model, tuned on our photos</th><th class="picked">A model trained only on licensed work<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No GPUs, no training</li><li>Strong faces today</li></ul></td><td><ul><li>Good faces with little training</li><li>We serve and version it</li></ul></td><td class="picked"><ul><li>Every training face is in our index</li><li>Every contributor is in the manifest</li><li>We serve and version it</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Its training faces are unknown</li><li>Nobody to pay, nothing to check against</li></ul></td><td><ul><li>The open model's faces are unknown</li><li>Its share of each face is unpaid</li></ul></td><td class="picked"><ul><li>A training run of our own</li><li>A fleet to run</li></ul></td></tr>
+</tbody></table><figcaption>Where the face model comes from</figcaption></figure>
+<p>Two of the three promises decide it. We can only check a face against the training faces if we hold them, and we can only pay the people who trained the model if we know who they are. A hosted model fails both. An open model tuned on our photos fails the same way, more quietly: most of what it knows about faces came from photos we never saw. So the model is trained only on the licensed set, and each version's manifest, the exact list of images it learned from, is fixed when its training starts. Training itself belongs to another team; this design starts from a finished version and its manifest.</p>
+
+<h3>A studio asks for faces</h3>
+<p>{{fig:ask}} is the first path. Notice the fork. A request with only common attributes is answered from faces made ahead and already checked, in one database write. A request with a detail in words, or one whose bucket has run dry, becomes a job. Either way the studio gets a stream at once, and a retry with the same key finds the same request.</p>
+<figure data-figure="ask"></figure>
+<p>The detail, if there is one, is read before any GPU time, as a text-to-image service reads a brief: a request that names a real person, or asks for a face "like" one, is refused here. The rest of this chapter is about what a name list can't catch: a face that comes out like someone with nobody having asked.</p>
+
+<h3>Faces made and checked</h3>
+<p>{{fig:make}} follows a job onto the GPUs. Notice where the check sits: between drawing and storing. The generator hands its four decoded faces to the check, which needs their pixels to embed them anyway, and the check writes only the ones that pass to the image store. A face that is a near-copy of a real person never reaches the image store, a log or a preview, so there is nothing to leak and nothing to delete later.</p>
+<figure data-figure="make"></figure>
+<p>Three things can go wrong on this path, and each has an owner. A generator that dies mid-batch, or only stalls: the queue gives the job to another generator once its lease runs out, with a new attempt number. The redo draws from the same seeds with the same version, step count and sampler, so it draws the same faces, up to tiny numeric differences that don't change who a face looks like. Each face's row is written once, by a conditional insert keyed by request and seed, and it names the image of the attempt that won; if the stalled generator wakes and finishes, its insert fails, its images are never referenced, and a sweeper removes them. A dropped stream: the tool reconnects with its last event id and the face service replays what came after from the face store. Fewer faces passing than asked for: the request returns those that passed, and only if none did does it draw a second round, which the fourth deep dive prices.</p>
+<p>{{fig:crash}} draws the stalled generator: another takes the job with a new attempt number, draws the same faces, and when the first wakes, its rows are refused, so the studio sees each face once.</p>
+<figure data-figure="crash"></figure>
+
+<h3>A face is licensed</h3>
+<p>{{fig:sell}} is the path that sells. Notice the order. The face is held first, in one conditional write, so two buyers can't both get an exclusive licence. An exclusive face is rechecked against faces sold since it was made. Only then is the buyer charged, the file marked and the record appended. The third deep dive says why that order, and what each step writes.</p>
+<figure data-figure="sell"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Keeping every face from being a real person. Paying the contributors whose work shaped it. Recording the licence and origin of every sold face so the record holds. And getting faces to studios in seconds at the peak.</p>
+
+<h3>Not a real person</h3>
+<p>A face model learns from photographs of real people. Most of what it draws is new, but some of it is not: a person who appears in many training photos can come back almost whole, with a new expression and the same face. We call that a near-copy. The question is how to find near-copies among {{faces_day}} without throwing away the faces that are fine. {{fig:nearest}} takes one request and two of its faces.</p>
+<figure data-figure="nearest"></figure>
+<p>Face A sits closer to one training face than the line allows, so it is rejected. Face B is close to nobody: its nearest real face, its nearest public face and its nearest sold face all sit well under their lines. The work is in the line.</p>
+
+<h4>Option 1: compare pixels</h4>
+<p>Hash every training image by its look and reject a new face whose hash is close. It catches a copied photo. It misses the case that matters, the same person with a new expression, a new angle and new light, because nothing in the pixels is the same.</p>
+
+<h4>Option 2: face embeddings, with a line taken from a one-to-one match</h4>
+<p>Turn each face into an embedding with a face recognition model, the kind built to say whether two photos show one person, and reject a new face whose nearest real face is closer than a line. The line is taken from how the model is usually tuned: a rate at which two different people's photos are wrongly called one person. That works for one comparison. Here every new face is compared with {{ref_faces}}, and the chances add up. Tuned for one comparison, at one wrong pair in a million, a line finds a chance match for nearly every new face somewhere in the index. Even a line that wrongly matches only one pair in {{loose_one_in}} still rejects {{rejects_loose}} by chance.</p>
+
+<h4>Option 3: face embeddings, with a line set for the index, measured on judged near-copies</h4>
+<p>Use the same embeddings, but choose the line from three measurements made for this job, and check sold faces against a line of their own.</p>
+<p>The first measurement is chance matches. The training set knows who is in each photo, from the signed releases, so it gives us billions of pairs of photos of different people for free. Comparing them tells us, for any line, how often two different people cross it. That gives the shape of the curve, but not the rate the line will see: generated faces are typical faces, nearer the middle of the crowd than real photos are, so they cross a line by chance more often than real pairs do.</p>
+<p>So the third measurement is chance matches on our own faces. We embed a day of the gate's fixed requests, every bucket, remove the faces people judged near-copies, and count how many of the rest still cross each line, slice by slice. That count, not the one from real pairs, is the rate the estimates use, and it is measured again for every model version.</p>
+<p>The second is misses. Embeddings were trained to find the same person in two photos, which is close to what we want but not the same. So we draw faces from the model, pair each with its nearest real face across the whole range of similarity, more of them near the line, and ask people whether a viewer would take them for one person. {{labelled_pairs}} judged this way take {{label_hours}} of people's time, once for each model version. From them we read, for any line, the share of judged near-copies that stay under it.</p>
+<p>{{fig:thresholds}} puts two lines side by side on a day's faces. The looser one wrongly rejects {{rejects_loose}} and lets {{escapes_loose}} through. The stricter one rejects {{rejects_strict}}, {{reject_share_strict}} of new faces, and lets {{escapes_strict}} through. The GPU time lost to the stricter line is {{waste_strict}}.</p>
+<figure data-figure="thresholds"></figure>
+
+<figure id="lookalike-options"><table class="compare">
+<thead><tr><th>Pixel hashes</th><th>Embeddings, one-to-one line</th><th class="picked">Embeddings, line set for the index on judged pairs<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Cheap</li><li>Catches copied photos</li></ul></td><td><ul><li>Finds the same person in a new pose</li><li>A ready model</li></ul></td><td class="picked"><ul><li>Rejects a known share of new faces</li><li>Misses measured on what people judge</li><li>Sold faces apart, on their own line</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Blind to a new pose or light</li></ul></td><td><ul><li>Rejects nearly everything at this size</li><li>Misses never measured</li></ul></td><td class="picked"><ul><li>People's time for every version</li><li>More faces thrown away by chance</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to tell a new face from a real one</figcaption></figure>
+<p>{{fig:lookalike-options}} compares them. <b>We choose embeddings with the stricter line, set for the size of the index from chance matches and judged near-copies.</b> Step 2 showed why the price is easy to pay: the stricter line costs {{waste_strict}} and cuts near-copies reaching buyers tenfold, from {{escapes_loose}} to {{escapes_strict}}. Each of those is a likeness of a real person put in front of a buyer; {{waste_strict}} of GPU time is not a hard trade.</p>
+<p>The line is one number, but it is not set on the average. Face models are weaker on some faces than others, by skin tone, age and angle, so the misses are measured on each of those slices, and the line is set where the worst slice meets the target: the slice that needs the strictest line decides it. The other slices then reject a little more than they need to, which is the right side to be wrong on. Chance matches differ by slice too, and the third measurement says by how much. On the worst slice about {{slice_reject}} of new faces cross the stricter line by chance, three times the average, so {{slice_retry_share}} of that slice's requests lose all four faces and wait for a second round, past the limit. Those buckets get deeper stock and pool, and a live request on such a slice draws more candidates at once, rather than loosening the line for them.</p>
+<p>Sold faces get a line of their own. An exclusive buyer is promised that no near-identical face will be sold to anyone else, but a new face that merely resembles a sold one hurts nobody's likeness. If sold faces were checked at the real-face line, the chance matches would grow with every sale: in {{years_ahead}}, with {{sold_later}} in the sold-face index, {{pool_faces}} of them the pool, the stricter line would reject {{rejects_one_index}}, against {{rejects_strict}} today. On a line of their own, set to catch near-identical faces only, they cost {{rejects_sold}}.</p>
+
+<h4>What happens to a rejected face</h4>
+<p>It is dropped where it was drawn. Its image is never stored, because a near-copy is exactly what must not leak. We keep a small log line: the request, the seed, the model version, which real face it was near and how near. That log does two jobs. It counts near-copies by training person: a person the model reproduces again and again goes to the training team, whose next version caps or removes their photos. And it lets us investigate later, since the seed, the version and the step count draw the face again on demand, in a locked room, close enough to judge.</p>
+<p>A studio sees fewer faces when some fail: {{all_four_share}} of requests get all four, and most of the rest get three. If all four fail, the request draws a second round with new seeds. By chance that happens to about {{second_rounds}}. A request whose second round fails too is almost never chance: its detail or its attributes are pulling toward someone. It is refused with a reason, and repeated refusals from one account go to a person.</p>
+
+<h4>The near-copies the line still lets through</h4>
+<p>At the stricter line {{escapes_strict}} still pass, one in every {{escape_one_in}} delivered. Most are never sold: a studio licenses few of the faces it is shown, and the rest are deleted after {{keep_days}}. The ones that matter are the near-copies that are sold, and at {{licences_day}} that is {{escapes_sold_year}}, each a real person's likeness licensed without their consent. When a face costs {{gpu_per_sale}} of GPU time, that is not a number to defend. So the sale gets a second stage, and there are three ways to build it.</p>
+<p>Tighten the line again. Chance matches grow fast as the line drops, so the next step rejects far more good faces, and the misses it would save are measured on so few judged pairs near the line that we couldn't tell whether it worked.</p>
+<p>A person's look before a face is first sold: the face beside its nearest real faces, judged as the line's pairs were. It catches what people catch, which is what a near-copy means, as long as the right real face is among those shown. But at {{licences_day}} and {{rate_s}} a look it is a team on shifts, and every sale waits minutes for a person, which a studio buying at a deadline won't accept.</p>
+<p>A second face embedding model at sale: a model trained differently, with its own index of the same real faces and its own line set the same way, checks each face the first time it is sold. That is at most {{licences_day}} embeddings and a second index the size of the first, with no GPU at the peak to speak of. Its misses are not independent of the first model's: both were trained for the same task, and a face that fools one tends to fool the other, so the two miss rates are never multiplied. Instead the judged near-copies the first model misses are run through the second, and the share it misses too, about {{miss_second_share}}, is measured on the same pairs.</p>
+<figure id="second-options"><table class="compare">
+<thead><tr><th>A tighter line</th><th>A person's look at each first sale</th><th class="picked">A second model at sale<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new to build</li></ul></td><td><ul><li>Judges as the line's pairs were judged</li></ul></td><td class="picked"><ul><li>Milliseconds per sale</li><li>Its joint miss measured on the same pairs</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Many more good faces lost</li><li>Its gain too small to measure</li></ul></td><td><ul><li>A team on shifts</li><li>Minutes added to every sale</li></ul></td><td class="picked"><ul><li>A second index to keep</li><li>Its joint miss rests on few pairs</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to catch what the line lets through</figcaption></figure>
+<p>{{fig:second-options}} compares them. <b>We choose a second model at the first sale of each face.</b> It brings near-copies sold from {{escapes_sold_year}} to {{escapes_sold_after}}, at almost no cost and no wait. A face over either model's line is not sold; the buyer is offered another, and the face is withdrawn from the pool or the stock. The result is kept on the face's row, so a pool face sold many times is checked once. Its limit is the measurement: the first model misses only about ten judged near-copies, so the share the second also misses is rough. The audit below runs every near-copy it finds through both models, which measures that share again each month on faces that really went out.</p>
+
+<h4>How we know it works</h4>
+<p>The line was measured once; the audit measures what reaches buyers. A random sample of delivered faces, {{audit_faces}}, is compared by people with each face's nearest real faces, {{audit_hours}} of their time. A clean month says, with the usual confidence, that near-copies are below {{audit_bound}} of delivered faces. That bounds the rate but can't confirm the one near-copy in {{escape_one_in}} the line predicts. A year of audits can: at that rate it would find {{audit_year_finds}}, and finding none or a dozen tells us the line is better or worse than we measured. Any near-copy the audit finds becomes a new judged pair and is run through the second model, which measures again how often both miss; and if several turn up on one slice, more pairs are judged on it; if it is now the worst slice, the line tightens for everyone.</p>
+<p>A face also has to be a good face. A new model version is gated on a fixed set of requests across every bucket before it serves: the share of its raw faces that are near-copies, measured by the check itself; people's ratings of how real the faces look, on a sample; and how often the face matches the attributes asked for, by attribute classifiers, slice by slice. Each of these is measured twice on the current version too, with fresh seeds, and the spread between those two runs is the noise; a new version must beat the current one by more than that spread on realism and match the attributes as well, and its near-copy share must not rise by more than it. A version that draws better faces but more near-copies does not ship.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not be safe and reject anything above a much lower similarity?</p><p><b>You:</b> Because the chance matches grow fast as the line drops. The step from the looser line to the stricter one already took rejections from {{rejects_loose}} to {{rejects_strict}}. Go much lower and nearly every face is near someone in {{ref_faces}}, so we would throw away most faces and keep the ones that are least like anyone, which skews the library toward a few unusual looks. The line belongs where judged near-copies end, with the audit telling us if that is wrong.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A real person who is in no index.</b> A face can resemble a stranger by chance; nobody can promise otherwise. When someone claims a face is theirs, the face is withdrawn, its buyers are told through a new record, and with consent the person's photos join the index so the model never sells their likeness again.</li>
+<li><b>The embedding model changes.</b> Every embedding in the index is computed again, the pairs are scored again and the line is set again, before the new model checks anything. Until then the old one stays.</li>
+<li><b>The miss rate rests on few misses.</b> About half the judged pairs are near-copies, so at one in a thousand they hold only about ten misses, and the number is rough. The audit is what keeps it honest.</li>
+<li><b>A contributor withdraws.</b> Their photos leave the next training set. The index keeps their faces' embeddings as long as any version trained on them still draws, or that version could sell their models' likeness unchecked, and the withdrawal terms say so.</li>
+</ul>
+<p>{{fig:claim}} draws the first of these: the face is withdrawn by a new record, its buyer is told, and the person joins the index, which every face in stock and in the pool is compared with at once.</p>
+<figure data-figure="claim"></figure>
+
+<h3>Paying the artists whose work shaped a face</h3>
+<p>Contributors are owed {{royalty_rate}} of every sale, {{royalty_month}}, which comes to {{per_contributor}} for the average contributor. The question is how much of each face is whose. The honest answer is that nobody can say for one face. A model's weights are shaped by all of its training images at once, and no measurement points from one output back to the few images that caused it. So the choice is between a method that claims to answer that and one that doesn't pretend. {{fig:neighbours}} shows one sold face and its nearest training faces.</p>
+<figure data-figure="neighbours"></figure>
+
+<h4>Option 1: pay by likeness to each sold face</h4>
+<p>For every sale, find the training faces most like the sold face and split its royalty among their contributors by similarity. It rewards the wrong thing. Every face we sell was chosen to be unlike any real face, so its nearest neighbours are all far away and nearly level: five contributors a hundredth apart, thousands more just behind. The split is decided by noise in the embedding. It is also easy to game, since a contributor who uploads many common looks wins more nearest places. And likeness is not cause: the neighbour may have taught the model nothing about this face.</p>
+
+<h4>Option 2: estimate each image's influence</h4>
+<p>Measure how much each training image shaped an output, either by training again without it, which no budget allows for {{contributors}}, or by approximations that follow gradients from one output back to the training images. Those cost real GPU time per sale, change with small details of the method, and give numbers no contributor can check. They are a research tool, not a payroll.</p>
+
+<h4>Option 3: pool by each version's training data</h4>
+<p>Each sale belongs to the model version that drew its face. That version's royalty pool is split among everyone whose images trained it, in proportion to how many of their images it used. It claims nothing about any one face. It says: this version was made from these images, and its sales pay the people who made them.</p>
+
+<figure id="pay-options"><table class="compare">
+<thead><tr><th>Likeness to each sale</th><th>Estimated influence</th><th class="picked">Pooled by version<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Looks per face</li><li>Cheap search</li></ul></td><td><ul><li>Aims at the real cause</li></ul></td><td class="picked"><ul><li>Claims only what is true</li><li>Anyone can recompute it</li><li>Hard to game</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Set by noise</li><li>Rewards uploading common looks</li><li>Likeness is not cause</li></ul></td><td><ul><li>Costly per sale</li><li>Unstable, uncheckable</li></ul></td><td class="picked"><ul><li>Pays presence, not influence</li><li>A distinctive contributor earns no more per image</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to split the royalties</figcaption></figure>
+<p>{{fig:pay-options}} compares them. <b>We choose a pool for each version, split by each contributor's images in it.</b> It is the only method whose every number a contributor can check, and it doesn't pretend to know what no one knows. What it gives up is plain and we say it: a contributor whose faces are rare earns the same per image as one whose faces are common.</p>
+
+<h4>How the split is computed</h4>
+<p>Counting images invites one abuse: uploading the same shoot many times. So the manifest counts images after near-duplicates are removed, the same check we run on faces, and caps how many images of one photographed person count. The <code>weights</code> table holds the result for every contributor in every version, written when the manifest is fixed and never changed.</p>
+<p>The split is never done per sale. One sale's royalty of {{royalty_per_sale}}, shared among {{contributors}}, is far less than a cent each, smaller than rounding. Instead, once a month, the royalty job adds up the month's sales from the ledger by model version, so it has each version's pool, then multiplies each pool by each contributor's weight in that version and adds across versions. The sums are in whole micro-dollars. Rounding down leaves a few cents over; those go, a micro-dollar at a time, to the contributors with the largest remainders, so the statements add up to the pool exactly. A contributor's statement shows the sales of each version, their images in it, the total images, and the result.</p>
+<p>A month needs edges, or a sale charged just before midnight on the last day can be counted twice or not at all. A sale belongs to the month it was charged in. A month's pool is every record charged in that month that sits under the first signed daily root made after the month ends and after the month's last hold could lapse; the job runs only once that root exists. A record appended later than that, after a crash and a sweep, goes into the next statement under its own charge date. A withdrawal or a refund is a new record, never an edit, and it comes off as a negative line in the next statement, against the version and the month it was paid in, so an auditor can match it to the sale it undoes.</p>
+<p>An outside auditor can redo all of it. The month's sales are records in the chained ledger, the weights are fixed by the manifest's hash, and the rule is published, so the auditor recomputes every statement and compares the totals. A statement that differs is a bug, and a bug is a correcting statement next month, never an edit.</p>
+<div class="talk"><p><b>Interviewer:</b> A contributor writes in: "Your library is full of faces that look like my models, and I got {{per_contributor}}. Show me."</p><p><b>You:</b> Their statement shows how many of their images each version used, out of how many, and that version's sales. Their faces look familiar because the model learned from them, along with everyone else's, and we pay for exactly that. If they believe a face is one of their models, that is a different claim: we check it against that person's photos at the line, and if it is over, the face is withdrawn.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A contributor withdraws.</b> Their images leave the next version's manifest. Versions already trained on them keep paying them until those versions retire, since those versions keep selling their work.</li>
+<li><b>Pools by version reward old versions.</b> Faces in the library's pool were drawn by older versions and keep selling, so contributors who joined later earn less from the pool. The pool is redrawn by new versions slowly, a bucket at a time, which moves sales to the new manifest.</li>
+<li><b>Releases turn out wrong.</b> An image whose release was invalid comes out of the next manifest, and its share is held from the month it is found until the dispute ends.</li>
+</ul>
+
+<h3>The licence and origin of every sold face</h3>
+<p>A buyer may need, years later, to show that a face was licensed, which licence it was, and that it came from a model trained on consented work. The record must say all of that, and nobody, including us, may be able to change it without it showing. And a copy of the file, wherever it turns up, should lead back to the record.</p>
+<p>The record holds the licence id, the face, the buyer, the kind of licence and its price; the model version, the seed and the request that drew it; the check it passed, with its nearest similarities and the version of the lines and the index; the manifest hash, which names every contributor without copying all {{contributors}} into each record; the hash of the delivered pixels; the hash of the record before it; and our signature over all of it. A year of them is {{records_year}}.</p>
+
+<h4>Option 1: a row in the face store</h4>
+<p>It holds the facts, and it can be updated by any bug or any person with access, with nothing to show that it was.</p>
+
+<h4>Option 2: an append-only ledger, chained and signed</h4>
+<p>Records are only ever appended. Each one carries the hash of the one before it, so changing an old record breaks every hash after it. Once a day the day's records also go into a tree of hashes, each pair hashed together up to one root; the root is signed, given to an outside auditor and shown to contributors, so we can't quietly rewrite a day after it is out. A buyer proves one record by showing it with the hashes on its path to the root, {{proof_hashes}} at {{licences_day}}, and nothing of anyone else's sale. The chain alone could not do that: showing that a record leads to the day's signed hash would mean showing every record after it, and those are other buyers'.</p>
+
+<h4>Option 3: a public shared ledger</h4>
+<p>Write each record to a public ledger run by many parties. It proves the same thing as option 2 with no auditor, but every buyer's purchases become public, and every sale pays a fee and waits.</p>
+
+<figure id="record-options"><table class="compare">
+<thead><tr><th>A row in the face store</th><th class="picked">Append-only, chained, signed daily<span>chosen</span></th><th>A public shared ledger</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td class="picked"><ul><li>A changed record shows</li><li>Buyers stay private</li><li>No fee per sale</li></ul></td><td><ul><li>No auditor needed</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Any change is silent</li></ul></td><td class="picked"><ul><li>Trusts the auditor to keep each day's hash</li></ul></td><td><ul><li>Purchases public</li><li>A fee and a wait per sale</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep the licence record</figcaption></figure>
+<p>{{fig:record-options}} compares them. <b>We choose the append-only ledger, chained and signed daily.</b> It gives the proof a buyer or a contributor needs and nothing they don't want.</p>
+
+<h4>The mark in the file</h4>
+<p>The record is ours; the file travels. Two marks go into it, because they fail differently. {{fig:survives}} follows a sold file to four places it might turn up.</p>
+<figure data-figure="survives"></figure>
+<p>The first is a signed block in the file's metadata: the licence id, the pixel hash and our signature, with the id of the key. Anyone with our public key can check it, and it proves the file is the one we sold. But almost any re-save strips metadata. The second is a hidden mark spread through the pixels, carrying the licence id. It survives re-saving, resizing and most crops that keep the face, and our verify call reads it and returns the record. It does not survive the face being redrawn by another model. The pixel hash changes with any edit, so it proves only that a file is untouched.</p>
+<p>The sale in progress is a row of its own in the face store, and it moves through fixed states: held, charging, recorded; or it lapses, from held or from a declined charge. Each move is a write conditional on the state before it, so two moves can't both win, as {{fig:sale-states}} shows.</p>
+<figure data-figure="sale-states"></figure>
+<p> The hold is written in one transaction with the face's move from available to held, and takes the face store's next sequence number; the licence id is made here. A hold lapses after a few minutes, and the lapse is a write conditional on <code>held</code>. Before charging, the licence service moves the row to <code>charging</code>, conditional on <code>held</code>, and extends the hold to the charge's own timeout, so from then on the lapse fails. The charge uses the licence id as its key, and the authorisation it asks for expires before the extended hold does. So a slow charge and a lapse can't both win: either the row reached <code>charging</code> first and the lapse fails, or the lapse came first, the move to charging fails and nothing is charged. A charge somehow confirmed for a lapsed row is voided, never turned into a sale, so the face can't end with two exclusive buyers.</p>
+<p>Then the file, in a fixed order, because the mark goes into the pixels and the hash is of the pixels. The hidden mark is written into the pixels from the licence id; the hash is taken of the marked pixels; the record is built and signed; the signed block goes into the metadata, which the pixel hash does not cover. The mark is made the same way every time from the same id and face, so a redo after a crash gives the same file and the same hash. A sweeper looks only at rows left in <code>charging</code>: it asks the payment service how the charge ended, and either finishes the sale, making the file and appending its record, or, for a declined charge, lets it lapse. A crash anywhere ends with one record, never none.</p>
+<p>And never two. An append is a conditional write: it succeeds only if the record's previous hash equals the ledger's current head and no record yet holds this licence id. One writer appends at a time, holding a lease, and writes the lease's fencing number into each record; a writer that lost its lease in a failover and wakes late finds the head moved and its append refused. So the request and the sweeper can race on one sale and the ledger still gets it once, and the chain never forks. At {{licences_day}} one writer has room to spare.</p>
+<p>{{fig:once}} draws that race: the request adds the record and crashes, the sweeper finishes the same sale, and its append is refused.</p>
+<figure data-figure="once"></figure>
+<div class="talk"><p><b>Interviewer:</b> A studio says it bought a face exclusively, and now finds the same face on another studio's box. What do you check?</p><p><b>You:</b> The ledger first: which licences name that face. A face held for an exclusive sale moves out of available in one conditional write, so a second licence on the same face would need a record that the chain shows. If both records are real and the second came before the first, the first was standard. If the other box shows a different face that only looks the same, we compare the two at the sold-face line, which the exclusive licence promised; a pair over it is our failure, and the later face is withdrawn.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Our signing key leaks.</b> It lives in a hardware key store and never leaves it. Each record names its key, keys rotate, and a leaked key is revoked from a date; records signed earlier stay checkable through the daily hashes already with the auditor.</li>
+<li><b>A record wrong from the start.</b> The chain proves nothing was changed, not that it was right. The record's fields are copied from the face row and the check by the same code that sells, and a mistake is put right by a new record that points to the old one.</li>
+<li><b>Two look-alike faces bought exclusively at once.</b> Each recheck would miss the other, since neither is sold yet. So a face counts as sold from the moment it is held for an exclusive sale. Holds come and go every few minutes, which a graph index handles badly, so they live in a small exact list beside the sold-face index, searched with it on every recheck and merged into it at the next rebuild. Each recheck counts the holds with a lower sequence number than its own, from the face store, never by the clocks of two machines: the later buyer is offered another face. A lapsed hold leaves the list.</li>
+<li><b>A face redrawn by another model.</b> Both marks are gone. The face can still be found by comparing it with sold faces at the sold-face line, but the file proves nothing.</li>
+</ul>
+
+<h3>Faces in seconds at peak</h3>
+<p>Two kinds of demand meet at the peak. The library shows {{library_faces_s}} on its pages, and studios send {{peak_rps}}. {{fig:pool}} sets out what each costs made live and made ahead.</p>
+<figure data-figure="pool"></figure>
+
+<h4>Option 1: draw everything live</h4>
+<p>Every face on a library page drawn as the page opens, every studio request drawn as it arrives. The library alone would need {{browse_gpus}} at the peak, to draw faces most people scroll past. Not a real option.</p>
+
+<h4>Option 2: a pool for the library, studios live</h4>
+<p>The library sells from a pool of {{pool_faces}}, a couple of thousand in each common bucket of age band, skin tone, expression, pose and light. They were drawn and checked once, cost {{pool_cost}} of GPU time and take {{pool_bytes}}. A page is a search over rows and thumbnails from a CDN, with no GPU at all. A standard licence sells the same face again and again; an exclusive one takes it out, and the pool is topped up in the lowest class. Studios stay live: {{live_gpus}} at the peak.</p>
+
+<h4>Option 3: the pool, plus stock for common studio requests, live for the rest</h4>
+<p>Many studio requests are only attributes, the same buckets the library uses, {{reserve_share}} of them. For those we keep a stock of {{ahead_faces}} made ahead, a day of such requests, never shown to anyone and given to one studio each. Only requests with a detail in words, or for a bucket that ran dry, are drawn live, so the peak needs {{ahead_gpus}}. Stock is drawn when the fleet is quiet, in the lowest class: a day's stock keeps the peak fleet busy for {{stock_hours}} at its target use, which the hours after midnight hold with room to spare.</p>
+
+<figure id="peak-options"><table class="compare">
+<thead><tr><th>Everything live</th><th>Pool for the library, studios live</th><th class="picked">Pool, studio stock, live for details<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always fresh</li></ul></td><td><ul><li>Library needs no GPU</li><li>Faces checked once</li></ul></td><td class="picked"><ul><li>Fewer GPUs at the peak</li><li>Common studio requests answered at once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Thousands of GPUs</li></ul></td><td><ul><li>The fleet sized for every studio request</li></ul></td><td class="picked"><ul><li>Stock to keep fresh and sized</li><li>Faces made that may never be used</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to meet the peak</figcaption></figure>
+<p>{{fig:peak-options}} compares them. <b>We choose the pool, a stock for common studio requests, and live drawing for the rest.</b> The stock does not save GPU time: the day's work is still {{day_gpu_s}}. What it does is move the common share of it to quiet hours, so the fleet the peak needs drops from {{live_gpus}} to {{ahead_gpus}}, and those studios get their faces in a database write instead of seconds.</p>
+<p>Stock is claimed one face at a time, each by a conditional write that moves it from stocked to issued with the request's id, skipping rows another request is claiming, so no face reaches two studios. Each bucket's depth is set from how many requests that bucket got on the same day in recent weeks, and when a bucket runs dry its requests are drawn live, so a wrong guess costs time, never a wrong answer. Stock carries its model version, and each face row keeps its embedding, {{emb_bytes}}. When a new version ships, requests take its stock first, and the old version's stock and pool stay sellable for {{keep_days}} as the fallback. When a version is pulled, what goes depends on the fault. For a lookalike fault, a line that turns out too loose, its faces are compared again at the corrected line from their stored embeddings, a few seconds of search, and only those that fail are withdrawn. For a fault in the faces themselves, its unsold stock and pool faces are pulled, and the old version's take their place. If a pull empties the stock at the peak, the requests it served go live and the fleet needs {{live_gpus}}, {{burst_gpus}} more than the {{ahead_gpus}} it was sized for; without them the queue grows without bound and every studio misses its limit. So for the hours after any version change, a warm reserve of {{burst_gpus}} holding the old version is kept, at {{burst_cost_hour}}. A face in stock was checked when it was drawn. Faces sold since then are covered by the recheck when a studio licenses it exclusively, and a person added to the real-face index later is compared with all the stock and the pool at once, which at these sizes is a few seconds of search.</p>
+<p>{{fig:pulled}} draws a pull at the peak: the bucket is empty, the request goes live, and the warm reserve takes it.</p>
+<figure data-figure="pulled"></figure>
+<p>A live request still has to fit its limit. {{fig:budget}} lays its time along the seconds.</p>
+<figure data-figure="budget"></figure>
+<p>It waits about {{queue_s}} in the queue at the fleet's target use, then draws and checks its faces, done at {{live_end}}, inside {{target_s}}. A second round would end at {{retry_end}}, past the limit. That is why a request draws {{candidates}} at once: with {{reject_share_strict}} of faces rejected by chance, all four fail together for only {{second_rounds}}, and those studios see a "retrying" event, not silence. The fleet itself, how many GPUs run at each hour and how jobs share them, is the GPU scheduler's job; what this design asks of it is a studio class first, stock and pool refills last, and a floor of warm GPUs for the peak.</p>
+<div class="talk"><p><b>Interviewer:</b> A big studio asks for ten thousand faces of one bucket in an hour for a crowd scene. What happens?</p><p><b>You:</b> They empty that bucket's stock in the first minutes, and their requests go live. They are charged in GPU-seconds against their budget, and within the studio class each studio has a fair share, so their pile waits behind their own jobs, not in front of everyone's. A request that large should come as a bulk order in the lowest class, at a lower price, drawn overnight. And the next day's stock for that bucket is deeper, because depth follows demand.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A trend empties one bucket.</b> A popular look drains stock faster than the weeks before predicted. Requests go live and the fleet's headroom absorbs them; the depth catches up the next day.</li>
+<li><b>Stock no studio wants.</b> Faces drawn for a bucket that goes quiet are never claimed. Unclaimed stock older than {{keep_days}} moves to the library's pool, where it can still sell.</li>
+<li><b>The pool looks the same everywhere.</b> Buyers see the same faces on every visit to a bucket. The pool is rotated, the sold-out and the oldest faces replaced first.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>{{fig:breaks}} lists what gives way first, how you would see it, and what you would do. Much of it only gets quietly worse.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The line, after a new model version</td><td>The raw near-copy share rises on the gate's fixed requests</td><td>Hold the version; ask training to cap the people it reproduces</td></tr>
+<tr><td>Rejections, as sold faces grow</td><td>The share of faces lost to sold faces creeping up</td><td>Keep sold faces on their own line; retire very old sold faces from the check by the licence's terms</td></tr>
+<tr><td>The miss rate, on one slice</td><td>Near-copies found by the audit cluster on one skin tone or age</td><td>Judge more pairs on that slice; tighten the line if it is now the worst</td></tr>
+<tr><td>The stock, when demand shifts</td><td>Buckets running dry, live share rising at the peak</td><td>Deeper stock for rising buckets; more warm GPUs</td></tr>
+<tr><td>The royalty split, in disputes</td><td>Statements questioned, auditor differences</td><td>Publish the rule and the inputs; fix by a correcting statement</td></tr>
+<tr><td>The marks, as editors change</td><td>Verify calls on found copies failing to read the mark</td><td>Test the mark against new edits; a stronger mark in the next files</td></tr>
+<tr><td>Claims from real people</td><td>Claims a week, and how many are over the line</td><td>Withdraw, tell buyers by new records, add the person to the index with consent</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Each one gave something up on purpose.</p>
+<ul>
+<li><b>A model trained only on licensed work.</b> We can check against every training face and pay every contributor, at the cost of a training run of our own and faces that may be plainer than a model trained on everything.</li>
+<li><b>A strict line.</b> Near-copies reaching buyers fall tenfold, at the cost of throwing away about one new face in ten.</li>
+<li><b>A pool by version, not by likeness.</b> A split anyone can check, at the cost of paying for presence rather than influence.</li>
+<li><b>A chained ledger and two marks.</b> A record that can't change silently and a file that leads back to it, at the cost of an auditor and a mark that a redraw still defeats.</li>
+<li><b>Stock made ahead.</b> Fewer GPUs at the peak and instant answers, at the cost of faces drawn that may never be used.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute at the peak: queue age in the studio class, stock depth by bucket, and the share of requests drawn live.</li>
+<li>Daily: the share of faces rejected, against real faces and against sold faces apart, and the second rounds and refusals.</li>
+<li>Daily: near-copies counted by training person, and any person the model keeps reproducing; sales the second model stops, which should be rare.</li>
+<li>Monthly: the audit's near-copies found, by slice, and claims from real people.</li>
+<li>For every model version: the gate's near-copy share, realism ratings and attribute accuracy by slice, against the version before.</li>
+<li>Monthly: the royalty totals against the auditor's, and statements questioned.</li>
+<li>Weekly: verify calls on found copies, and how often the hidden mark reads.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Variations of a licensed face, older or in new light, checked as the same person as the original and as no one else.</li>
+<li>A bulk class for studios that need thousands of faces of one kind, drawn overnight at a lower price.</li>
+<li>A study of influence methods, run beside the pool on old sales, to see whether any is stable enough to add a small share on top.</li>
+</ul>
+</section>

@@ -1,0 +1,287 @@
+<section step="1">
+<p>An account-fraud question looks like a classifier question, and weak answers open with a model. The interviewer is listening for something earlier: what harm a fake account does, what harm a wrong decision does to an honest person, and how both become something we can log and count. This system also runs on two clocks. Sign-up must decide in a fraction of a second, while the truth about an account arrives over weeks.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What does a missed fake account cost?</p><p><b>Interviewer:</b> Spam, scams and inflated numbers. The damage grows with every day the account stays live, so catching it early matters as much as catching it at all.</p></div>
+<div class="talk"><p><b>You:</b> And an honest person wrongly limited?</p><p><b>Interviewer:</b> That is real harm and a support burden. We accept limiting at most about {{honest_fp_cap_pct}} of honest new accounts.</p></div>
+<div class="talk"><p><b>You:</b> What can the system do to an account?</p><p><b>Interviewer:</b> Allow it, limit it (rate caps, no messages to strangers, a challenge), or send it to a reviewer. A hard block exists only as a rule supplied from outside the model.</p></div>
+<div class="talk"><p><b>You:</b> When do we find out an account was fake?</p><p><b>Interviewer:</b> Reviewers decide in days. Reports and appeals arrive over weeks, and an ordinary account is treated as settled after about {{label_wait_days}}.</p></div>
+<div class="talk"><p><b>You:</b> How big is this, and how long can sign-up wait?</p><p><b>Interviewer:</b> About {{signups_per_day}} join each day, on a base of {{active_accounts}} live. The sign-up screen waits {{signup_budget}}. Reviewers finish about {{review_capacity}}, shared with appeals.</p></div>
+<div class="talk"><p><b>You:</b> What exists today, and what is out of scope?</p><p><b>Interviewer:</b> Sign-up rules and rate caps. Leave out how a challenge is carried out, the enforcement tooling, ads integrity and content moderation.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>The business wants fewer fake accounts live, and fewer days live for the ones that get through, with honest people left alone. {{fig:framing}} narrows that into something a model can learn. The key choice is the unit: one account at one checkpoint, because behaviour builds up and the same account looks different on its first day and on its twentieth.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>Fewer live fake accounts, fewer days they stay active, honest users untouched</td><td>A wrongly limited person is a cost even when no fake got through.</td></tr>
+<tr><td>What the model predicts</td><td>For one account at one checkpoint, the chance that it is eventually confirmed fake or automated</td><td>A chance per snapshot can be compared with a cost. A yes or no cannot.</td></tr>
+<tr><td>A positive example</td><td>A snapshot of an account that a reviewer upheld as fake, or that was reported, upheld and enforced with no successful appeal</td><td>A report alone is noisy: people report accounts they dislike.</td></tr>
+<tr class="picked"><td>The action</td><td>Allow, limit or review, chosen by a policy from the calibrated chance</td><td>Costs and the review queue change over time. The label must not.</td></tr>
+</tbody></table><figcaption>The goal narrowed into a prediction, a label and an action</figcaption></figure>
+
+<h3>How we will know it worked</h3>
+<p>Offline, we judge on logged data before anyone is treated differently. Online, we judge in an experiment. {{fig:metrics}} keeps the two apart and lists the guardrails, the numbers a launch must not hurt even when the main one improves. Every metric is also cut by account age, country and sign-up channel, because an average can hide a slice that is being harmed.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, capture</td><td>Share of confirmed fakes that land in limit or review, by action band</td><td>Whether risky accounts reach a protective action at all</td></tr>
+<tr><td>Offline, harm</td><td>Honest accounts wrongly limited per thousand, by slice</td><td>Where catching more fakes turns into harming people</td></tr>
+<tr><td>Offline, probability</td><td>Observed confirmed-fake rate against predicted risk, by band</td><td>Whether the policy can read a score as a chance</td></tr>
+<tr><td>Offline, speed</td><td>Time to action on fakes, replayed in order of events</td><td>Whether the damage is cut early or only late</td></tr>
+<tr class="picked"><td>Online, main</td><td>Active days of fake accounts, and spam sent per thousand views, plus the share of fakes still live a week after sign-up</td><td>The business goal itself</td></tr>
+<tr><td>Online, guardrails</td><td>Honest accounts wrongly limited, appeal volume and overturn rate, sign-up completion, sign-up latency, review backlog age</td><td>That the gain did not come from harm, friction or delay</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth testing; the experiment decides what ships</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The sizes decide which designs are possible, so work them out now.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>Three results shape the design. First, sign-up arrives at {{signup_qps}} on average and {{peak_signup_qps}} at peak, and the whole decision path takes about {{sync_ms}} of the {{signup_budget}} we are given, leaving {{sync_headroom}} for the network and the rest of sign-up. Second, about {{fake_per_day}} of the new arrivals are fake, while the review target is {{review_target}}. Even if every review went to a new fake, reviewers could see only about {{review_fake_share}} of the fakes that arrive, so automation must take the clear cases and people must see only the uncertain band. Third, scoring every live account with a heavy model each day would need {{full_rescore_cores}}, which the sums show. {{fig:load}} shows a day of accounts and reviewers to scale, on a log axis, because the sizes differ by orders of magnitude.</p>
+<figure data-figure="load"></figure>
+</section>
+
+<section step="2">
+<p>A model learns from what was logged, so logging is part of the design. If a signal was not recorded at the moment an account was scored, it cannot be learned from later. This system is unusual because an account is scored many times, and each time it sees a little more of the account's life.</p>
+
+<h4>What we log</h4>
+<p>Every event of an account carries its account id: the sign-up with its device, network and profile, sessions, follows, messages, posts, reports and reviewer verdicts. At each checkpoint the scorer also logs the exact feature vector it served, with missing flags and ages, under a snapshot id. We keep {{checkpoints}} per account: at sign-up, after the first day, after the first week and after the first month. At {{example_bytes}} each, the snapshots add up to {{snapshot_bytes_per_day}}. {{fig:pipeline}} shows how these logs and the later outcomes meet in one training example.</p>
+<figure data-figure="pipeline"></figure>
+<p>We do not train on everything. Fakes arrive at about {{fake_per_day}}, but a fake becomes a trusted positive only through a reviewer's verdict, so the positives a day are bounded by the {{review_new_cases}} of review left for new accounts, plus the fakes found among the random checks. We keep every positive snapshot and sample honest ones at {{negative_ratio}}, about {{sampled_honest_per_day}}. Sampled honest rows are weighted back up in training, and evaluation always uses the real mix. Accounts whose outcome is unknown are censored, never called honest.</p>
+
+<h4>The features</h4>
+<p>{{fig:features}} groups the signals by what they describe. The last column matters as much as the first, because it decides where each is computed.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>How fresh it must be</th></tr></thead>
+<tbody>
+<tr><td>Sign-up</td><td>Email domain, device type, network, sign-up speed, profile text, photo similarity to other profiles</td><td>At request time, from the sign-up itself</td></tr>
+<tr><td>Timeline</td><td>Follows per hour, how many strangers were messaged, session rhythm, time between actions, reply rate, each as a window that ends at the checkpoint</td><td>Last hour from a stream, the rest in a daily batch</td></tr>
+<tr><td>Linked accounts</td><td>Size of the group sharing a device or network, share of that group already confirmed fake, age spread of the group</td><td>Group size from a stream, the rest rebuilt every hour</td></tr>
+<tr><td>Context</td><td>Country, sign-up channel, app version</td><td>At request time</td></tr>
+</tbody></table><figcaption>Features by what they describe and how fresh they must be</figcaption></figure>
+<p>The accounts of one device or network form a group, and each live account has about {{links_per_account}} to others, so the links of the whole base number about {{graph_links}}. We cannot walk that at request time. An hourly job builds the groups, and the sign-up burst counters come from a stream, so serving reads finished values from a cache.</p>
+
+<h4>One training example</h4>
+<p>{{fig:example}} is one row. It has both label columns and the combined label, plus a weight. The features are the values the scorer served, taken from the log under the snapshot id, never looked up again at training time.</p>
+<figure data-figure="example"></figure>
+
+<h3>What counts as a fake account?</h3>
+<p>The label is the most important choice here, because the model becomes good at whatever it is told. It is also the hardest, because the truth is late, noisy and visible only for some accounts. {{fig:label-case}} takes one reported account and shows what two simple rules would say about it.</p>
+<figure data-figure="label-case"></figure>
+<p>Three faults sit in any label we can build. It is <b>late</b>: about {{waiting_accounts}} sit inside the ordinary label window at any time. It is <b>noisy</b>: people report accounts they dislike, and two reviewers can disagree on the same case. And it has <b>selection</b>: labels exist mainly for accounts the old rules let through. An account the old rules blocked at sign-up never shows how it would have behaved, and an account that was limited rarely shows honest behaviour, so a model trained on this learns to agree with the old rules.</p>
+
+<h4>Option 1: a report means fake</h4>
+<p>Plentiful and quick. But it rewards whatever people dislike, and it teaches the model to flag popular, loud or unlucky honest accounts. It also misses fakes nobody sees.</p>
+
+<h4>Option 2: no report means honest</h4>
+<p>This supplies endless negatives, but it calls recent fakes honest and teaches the model that being quiet is safe. Fakes that spam only inside private messages never get reported at all.</p>
+
+<h4>Option 3: settled reviews, a quiet window and random checks</h4>
+<p>Positives are accounts a reviewer upheld, or whose report was upheld, enforced and not overturned on appeal. Negatives are accounts cleared by review or by an upheld appeal, or accounts with no report and no flag that stay clean through the whole window. A small random share of allowed accounts, about {{audit_per_day}}, goes to reviewers whatever the score, which tells us how many fakes the quiet group hides. A fraction of would-be limits is left unlimited and watched, so we see how those accounts really behave. Both slices log their chance of being picked, and training weights them by it. {{fig:label-options}} compares the three.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Label plan</th><th>How soon</th><th>What goes wrong</th><th>What it trains on</th></tr></thead>
+<tbody>
+<tr><td>A report means fake</td><td>Days</td><td>Dislike looks like fraud</td><td>Plentiful but noisy positives</td></tr>
+<tr><td>No report means honest</td><td>Immediate</td><td>Fakes nobody saw become negatives</td><td>Large but contaminated negatives</td></tr>
+<tr class="picked"><td>Settled reviews, quiet window, random checks</td><td>Days for fakes, {{label_wait_days}} for quiet honest accounts</td><td>New tactics wait for their labels</td><td>Trusted positives and audited negatives</td></tr>
+</tbody></table><figcaption>Three label plans and what each gets wrong</figcaption></figure>
+<p><b>We choose</b> the third, and we split it in two. The fast label is a reviewer verdict. It is final in days, so snapshots with a verdict train in the weekly run without waiting for the month. The slow label, a clean window with no report, waits. The two parts combine with care, because a recent week has its fast positives but not yet its slow negatives. A snapshot younger than the window enters the weekly run only with a verdict, fake or cleared, and its clean negatives come from the newest matured weeks of the same checkpoint and slice, so a week's share of fakes does not depend on its age. Calibration and evaluation use only fully matured weeks. Anything else stays censored. Appeals add honest labels, but only for accounts that were limited, so they are a biased sample and carry their own source flag.</p>
+<p>{{fig:appeal}} follows one limited account that appeals: the overturned verdict becomes an honest label, and it keeps its source flag so it is never read as the honest share of all limits.</p>
+<figure data-figure="appeal"></figure>
+<p>Noise is handled by having a sample of cases read twice by different reviewers, and by keeping a small gold set of cases that senior reviewers settled, against which every reviewer and every model is checked.</p>
+<div class="talk"><p><b>Interviewer:</b> A reviewer team changes its guidelines on Monday and starts upholding far fewer cases. What happens to your fast label?</p><p><b>You:</b> It shifts, and the model would learn the new guideline as if the world had changed. I would compare verdict rates against the gold set and the random checks, and train only on one guideline version per run.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li>The random checks are small, about {{audit_per_day}}, so they give reliable rates only for broad slices, not for one country and one channel together.</li>
+<li>Reviewers disagree. The double-read sample measures how much, but cannot remove it.</li>
+<li>Appeals show only limited accounts, and only the ones whose owners bother to appeal, about {{appeal_pct}} of them.</li>
+<li>The watch-only slice costs real spam, so it is capped, and a slice that small says little about rare attack types.</li>
+</ul>
+
+<h3>Which signals can the scorer trust?</h3>
+<p>An account's first minutes look very different from its first month, and a fake's links to other accounts often tell more than anything it does alone. {{fig:timeline}} follows one account over a month beside the accounts that share its device or network. Each checkpoint sees more behaviour and a larger group, so a score taken at sign-up and a score taken later are really different questions.</p>
+<figure data-figure="timeline"></figure>
+<p>Two traps hide here. A group of linked accounts keeps growing after a snapshot, so rebuilding a group later would show members and behaviour that did not exist at that moment. And a large shared network, such as an office or a university, looks like a ring while being honest.</p>
+
+<h4>Option 1: recompute features later from current tables</h4>
+<p>Easy to store. But the later group is bigger, its confirmed-fake share is higher and the account's behaviour includes what came after the snapshot, so the model learns from the future and looks excellent offline.</p>
+
+<h4>Option 2: log only the final input vector</h4>
+<p>It reproduces a score exactly. But when a source times out, a default fills in or a definition changes, an opaque vector cannot tell us what it meant.</p>
+
+<h4>Option 3: log served values with their ages, missing flags and the group version</h4>
+<p>Each snapshot keeps the values the scorer read, which ones were missing and how old each was, and the version of the group build it saw. Training builds examples from that log. A daily check recomputes a sample from the raw events as of the snapshot time and compares it with the logged vector, so two code paths drifting apart, or a default that never shows up in training, are caught. {{fig:feature-options}} compares them.</p>
+<figure id="feature-options"><table class="compare">
+<thead><tr><th>Feature record</th><th>Cost to serve</th><th>What an audit can do</th><th>Failure</th></tr></thead>
+<tbody>
+<tr><td>Recompute from current tables</td><td>Nothing extra</td><td>Cannot reproduce an old decision</td><td>Later behaviour and later group members leak in</td></tr>
+<tr><td>Only an input vector</td><td>Small</td><td>Reproduces a score</td><td>Cannot explain a missing or changed source</td></tr>
+<tr class="picked"><td>Served values, ages, flags and group version</td><td>More storage, same read time</td><td>Replays both the value and its meaning</td><td>Larger logs</td></tr>
+</tbody></table><figcaption>Three ways to keep the features a decision used</figcaption></figure>
+<p><b>We choose</b> the third. Rebuilding the values as of that moment from the tables is better than looking them up later, but it still runs different code from serving, so it is only the check, never the source of the examples. A missing source is an input with its own flag, and training randomly hides whole groups of features at the rates seen in outages, so the model has met the degraded case before.</p>
+<p>Big shared networks are handled by capping and normalising group features: the size of a group is compared with the usual size for that kind of network, and a share of confirmed fakes counts only once the group has enough members for the share to mean something.</p>
+<div class="talk"><p><b>Interviewer:</b> A ring of accounts is created in one hour from one device. The first account is scored before the others exist. What does it see?</p><p><b>You:</b> Almost nothing about the group, so its sign-up score is weak. The stream counter for fresh accounts on that device rises as the others arrive, and the later checkpoints and the heavy rescoring see the full group.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li>Groups grow after a snapshot, so the early score cannot see them. That is why young accounts are rescored.</li>
+<li>The hourly build lags by up to an hour, and a stale value must carry its age so policy can discount it.</li>
+<li>A daily sample check cannot catch a rare branch that the sample does not reach.</li>
+<li>Capping group features protects honest offices, but a ring that stays just under the cap slips through.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. It has two halves that meet in the feature store, the account events, the outcomes and the model store. The top half decides a sign-up or a checkpoint in the time the screen can wait. The bottom half learns from what the top half did and from what reviewers found out later.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Deciding one sign-up</h4>
+<p>{{fig:serve}} follows one request. At peak there are {{peak_signup_qps}} of them. The scorer returns a risk, not an action; the policy chooses the action; and the decision with its frozen feature vector is committed before the reply, so a retry with the same snapshot id gets the same answer.</p>
+<figure data-figure="serve"></figure>
+<p>{{fig:outage}} draws what happens when the inputs are not perfect: a counter source that misses its share of the wait, groups left hours old by a failed overnight build, and an app that sends the same sign-up again and gets the answer already written down.</p>
+<figure data-figure="outage"></figure>
+
+<h4>Learning from outcomes</h4>
+<p>{{fig:learn}} is the slower path. Snapshots are joined to reviewer verdicts, appeals and reports; a candidate is trained weekly on the settled ones; it is stored with its versions, shadow-scored beside the live model, and only then loaded for a small share. Two other clocks run beside it that the flow leaves out. Stream jobs keep the burst counters fresh within minutes, and an hourly job rebuilds the groups of linked accounts. A separate batch rescoring of young accounts, described below, feeds the policy too.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>The sign-up screen waits {{signup_budget}}, and every stage shares it. {{fig:budget}} shows how we split it. The three planned parts sum to {{sync_ms}}, with {{feature_ms}} for the feature read, {{light_model_ms}} for the light model and {{policy_ms}} for policy and the commit. Percentile times do not add up to a guaranteed end-to-end time, so the headroom of {{sync_headroom}} is there for the network, queuing and the slow tail, and the full path is measured at peak.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Stage</th><th>Share of the budget</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Feature read</td><td>The largest planned part</td><td>One batched read of cached timeline and group values, plus the burst counters</td></tr>
+<tr class="picked"><td>Light model</td><td>Small</td><td>A tree model over a short vector, bounded in depth and size</td></tr>
+<tr><td>Policy and commit</td><td>Small</td><td>Rules, bands and one durable write</td></tr>
+<tr><td>Network and the sign-up app</td><td>The rest, the headroom</td><td>Calls between the stages and the reply</td></tr>
+</tbody></table><figcaption>How the sign-up wait is shared between the stages</figcaption></figure>
+
+<h4>Start with a baseline</h4>
+<p>Before any model there are the sign-up rules and rate caps that exist today. They need no training, and every later model must beat them in an experiment. They also stay on as the hard layer and as the fallback when a model or a feature source is down. A step up is logistic regression over the timeline features, which is cheap to train and easy to read, but cannot capture how device, speed and group size combine.</p>
+
+<h4>Graded actions and the review queue</h4>
+<p>A threshold is a business policy, not a property of the model. {{fig:bands}} starts from four scores and adds the actions and the costs they come from. For two neighbouring actions the edge sits where their expected costs cross. The review edge is where a review starts to cost less than allowing: the cost of one review divided by the harm of a live fake. The limit edge is where limiting starts to cost less than a review: one minus the cost of a review divided by the harm of limiting an honest account. An account in the review band that the queue cannot take falls back to the cheaper of allow and limit, whose costs cross at the honest harm divided by the sum of both harms. Those costs are illustrative and set by the policy owner, not learned.</p>
+<figure data-figure="bands"></figure>
+<p>Review is a hard limit. The team plans for {{review_target}}, but appeals take {{appeals_per_day}} and the random checks {{audit_per_day}}, so only {{review_new_cases}} is left for new uncertain accounts. Admission is therefore ranked: within each hour's share, the accounts with the highest expected avoided harm per reviewer minute go first, and the cut moves with the remaining quota. An uncertain account that is not admitted gets the lighter action, usually a challenge or a rate cap, and the decision is logged with that reason. Limiting too is capped: we may wrongly limit at most about {{wrong_limit_cap}} of honest people. The random checks cannot measure that, since they read only allowed accounts, and appeals come from only a few of the limited. The watch-only slice can: about {{probe_per_day}} of would-be limits are left alone, and the share that behaves honestly through the window estimates the honest share of everything limited. A week of them checks the cap overall, though not for a small slice.</p>
+<p>{{fig:backlog}} shows a week when a spam wave doubles the review band: the queue takes only the top of it, the rest get a lighter action, and that week's verdicts carry their source so they are not read as the band's fake rate.</p>
+<figure data-figure="backlog"></figure>
+
+<h3>Scoring in two stages</h3>
+<p>The model could be one big network scoring everything, and the numbers say why it should not. A heavy rescoring with the full neighbourhood of links costs about {{heavy_core_ms}} for one account, close to the whole {{signup_budget}} on one core before any graph read, so it cannot run inside sign-up. Doing it for every live account each day needs {{full_rescore_cores}}, affordable but spent mostly on accounts settled for years, and doing it only for young accounts needs {{young_rescore_cores}}, because the accounts that joined in the last {{young_days}} are only {{young_accounts}}, so the live base is {{stage_ratio}} the young group. {{fig:funnel}} shows how the work splits. Here the stages cut by age and by the light score, not by a count of candidates.</p>
+<figure data-figure="funnel"></figure>
+<p>{{fig:model-path}} shows what each stage reads. The light model sees sign-up signals, cached timeline values and cached group values at each checkpoint, inside {{sync_ms}}. The heavy stage reruns on young accounts and on any account the light score flags, with the full neighbourhood. Both end in a calibration step fitted on a later slice, so a risk reads as a chance of being confirmed fake.</p>
+<figure data-figure="model-path"></figure>
+
+<h4>Option 1: rules and logistic regression</h4>
+<p>The baseline and a simple second model. Fast, cheap and readable. But it needs every interaction written by hand, such as a new device with a fast follow rate and a growing group, and attackers learn the few rules quickly.</p>
+
+<h4>Option 2: tree models in two stages</h4>
+<p>Trees fit mixed, tabular data with many missing values and run in bounded time, which a sign-up budget needs. The light stage serves everything; the heavy stage adds full neighbourhood features in batch. The cost is that the two stages need two feature builds and two calibrations.</p>
+
+<h4>Option 3: a graph network over all accounts</h4>
+<p>It can learn patterns in how accounts connect that hand-built group features miss. But it needs fresh embeddings of neighbours, a large graph read, and its probabilities shift when the graph shifts. It is the next step, kept only if it beats trees on capture at the fixed honest-harm cap.</p>
+<figure id="model-options"><table class="compare">
+<thead><tr><th>Model plan</th><th>Cost</th><th>Sees links</th><th>Risk</th></tr></thead>
+<tbody>
+<tr><td>Rules and logistic regression</td><td>Very small</td><td>Only counts we build</td><td>Easy to learn and avoid</td></tr>
+<tr class="picked"><td>Two-stage trees</td><td>Light stage inside {{sync_ms}}, heavy stage on {{young_rescore_cores}}</td><td>Group features, then full neighbourhood</td><td>Two builds to keep in step</td></tr>
+<tr><td>Graph network</td><td>Far more than trees</td><td>Learns it</td><td>Shifting probabilities, big reads</td></tr>
+</tbody></table><figcaption>Three model plans by cost and what they see</figcaption></figure>
+<p><b>We choose</b> two-stage trees. Training uses every fake snapshot and sampled honest ones, with weights for the sampling and for selection, and minimizes weighted log loss. The output is then mapped onto observed rates on a later slice of settled data, and the evaluation set keeps the real mix. A sampled table has a different base rate, so a raw score from it is not a chance.</p>
+<div class="talk"><p><b>Interviewer:</b> The heavy stage falls behind on a busy day. What gives?</p><p><b>You:</b> The age cut moves before the model does: rescore the youngest and the flagged first, let older clean accounts wait a day, and keep the light score and the rules running. I would measure what the delay costs in live fake days.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li>Attackers fill in a profile and age an account to look normal. A quiet fake that stays under every cut is caught only by links or by later behaviour.</li>
+<li>Recalibration needs settled outcomes, so it lags a new tactic by the length of the label window.</li>
+<li>The light and heavy stages can disagree, so the policy has a rule for which wins and logs both.</li>
+<li>The age cut leaves old accounts that turn bad late. Past the young window an account is scored again only when an event triggers a checkpoint, such as a login from a new device, a password change or a burst of follows or messages, and a flag there sends it to the heavy stage. A bought or taken-over account that changes slowly can stay under every trigger, and then only reports catch it.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A new model goes through gates before anyone is treated differently, and a new design goes through an experiment. The offline data came from the old rules' choices, so it cannot settle every launch question. {{fig:gates}} lists what each gate checks and which changes need which.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>What must hold</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td>Data contract</td><td>Served values replay the same as a fresh computation on a sample</td><td>Every candidate</td></tr>
+<tr><td>Settled time split</td><td>Capture, honest harm and calibration hold or improve, by age, country and channel</td><td>Every candidate</td></tr>
+<tr><td>Shadow run</td><td>Latency and action movement are understood, with nobody treated differently</td><td>Every candidate</td></tr>
+<tr><td>Ramp with a fixed control</td><td>Guardrails hold while exposure grows in steps</td><td>A routine refresh</td></tr>
+<tr class="picked"><td>Experiment split by device group</td><td>Fake active days and spam fall, with no guardrail worse</td><td>A new feature, label or policy</td></tr>
+</tbody></table><figcaption>Gates for a refresh and for a new design</figcaption></figure>
+
+<h4>The experiment</h4>
+<p>The unit of a test matters here. Accounts in one ring act together, so a split by account puts one ring in both arms, and the candidate arm's catches change what the control arm sees. {{fig:split}} shows the same ring under two splits. We split by the device group at sign-up, so a ring stays in one arm.</p>
+<figure data-figure="split"></figure>
+<p>About {{control_pct}} of new accounts stay on the live policy as a fixed control. Over {{experiment_days}} that is {{control_signups}}, with a nominal {{control_fakes}} of fakes. Those are not a measure of power: because accounts come in rings, the effective sample is the number of groups, not accounts, and the settled label arrives only after {{label_wait_days}}. So the test runs for its exposure, then waits for the label window before broad release. The main metric is fake active days and spam per thousand views. Guardrails are honest accounts wrongly limited, appeal volume and overturn rate, sign-up completion, sign-up latency and review backlog age.</p>
+<p>It stops early on a breach of the honest-harm cap, a breach of the latency budget, an unexplained jump in an action rate, or a review queue running over its target. A routine refresh with unchanged features takes the shorter shadow-and-ramp path, but still waits for settled outcomes before it expands.</p>
+
+<h3>How do we handle adversaries who probe us?</h3>
+<p>Attackers test how far an account can go before it is limited, and then stay just under it. Our labels are shaped by the same policy that they probe: accounts that were blocked or limited show little of their later behaviour. {{fig:probe}} shows two accounts scored just apart, which is where probing happens.</p>
+<figure data-figure="probe"></figure>
+
+<h4>Option 1: one fixed threshold</h4>
+<p>Simple, explainable and easy to audit. But once an attacker finds the cut, a script can stay just below it, and every account near it is decided the same way every time.</p>
+
+<h4>Option 2: random jitter on the threshold</h4>
+<p>The cut moves a little at random, so probing yields noisy results. But a limited honest user cannot be given a stable reason, and appeals become hard to explain. It also adds noise to the review work.</p>
+
+<h4>Option 3: bands, with watch-only probes and the random check</h4>
+<p>Fixed, reviewed bands with a small number of would-be limits left unlimited and watched, about {{probe_per_day}}, each with its logged chance and a daily cap on the damage it may do, set by the policy owner from a loss budget and reviewed with the band edges. The random checks of allowed accounts continue. Together they show what the policy would have caught or missed, and they give the training set examples from the other side of every cut. {{fig:probe-options}} compares the three.</p>
+<figure id="probe-options"><table class="compare">
+<thead><tr><th>Plan</th><th>Hard to probe</th><th>Explainable</th><th>Learns from the other side</th></tr></thead>
+<tbody>
+<tr><td>One fixed threshold</td><td>No</td><td>Yes</td><td>No</td></tr>
+<tr><td>Random jitter</td><td>Somewhat</td><td>No</td><td>Only by chance</td></tr>
+<tr class="picked"><td>Bands, watch-only probes and random checks</td><td>Somewhat</td><td>Yes</td><td>Yes, with logged chances</td></tr>
+</tbody></table><figcaption>Three ways to hold a cut that is being probed</figcaption></figure>
+<p><b>We choose</b> the bands with watch-only probes and the random checks. Review admission is ranked by expected value inside the target, so a flood of near-cut accounts cannot fill the queue. Probe results and the random checks are weighted by their logged chances in training and offline evaluation, and reported separately from the main set. The thresholds are never published, and changes to a band go through a review that shows action rates by slice before and after.</p>
+<div class="talk"><p><b>Interviewer:</b> Within a day of a change, a new device farm starts landing just under the limit edge. What do you look at?</p><p><b>You:</b> The share of new accounts in the band just under the edge, by device type and channel, and what the watch-only probes and random checks show about them. If they behave like fakes, I add a bounded rule while settled labels catch up and let the next retrain learn them.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li>Probes cost real spam. The cap limits it but does not make it zero, and a small slice says little about rare attack types.</li>
+<li>Banded edges can still be learned slowly by attackers who probe with many accounts.</li>
+<li>Ranked admission can favour high-value cases and starve a slice, so admission by slice is monitored.</li>
+<li>Jitter is off the table because of appeals, so we accept that a fixed band is easier to learn.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>An account model decays as attackers change. Nothing crashes; the numbers sag. What moves first is the sign-up pattern itself, as {{fig:shift}} shows: new device types, new channels and bursts change the inputs and the action rates long before any label settles. Calibration by band moves later, once outcomes arrive. We retrain weekly on settled fast labels, with calibration on a later slice, and every model keeps a registered version so a rollback is a pointer change.</p>
+<figure data-figure="shift"></figure>
+<p>{{fig:rollback}} shows a model going out and coming back: when the honest share of the watch-only would-be limits rises, one pointer moves back to the last approved version and the candidate returns to shadow.</p>
+<figure data-figure="rollback"></figure>
+<p>There is also a loop. Limited accounts stop behaving, so their later signals vanish, and the model learns from what the old rules let through. The random checks and the watch-only slice break the loop, and that is why they are protected from cuts. {{fig:breaks}} is the operating plan.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks or drifts first</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>Sign-up pattern changes</td><td>Daily feature distributions and action rates by slice</td><td>Pause expansion, inspect the slice, shadow-score a refreshed candidate</td></tr>
+<tr><td>Calibration moves</td><td>Weekly observed rate against predicted risk, by band, on settled outcomes</td><td>Recalibrate, then review the band edges before changing actions</td></tr>
+<tr><td>A feature source is late or missing</td><td>Share of requests with missing flags or stale ages, per feature</td><td>Use the tested missing path, fall back to the rules, fix the source</td></tr>
+<tr><td>Review demand exceeds its target</td><td>Queue age, backlog and share admitted against {{review_target}}</td><td>Raise the admission cut, send the rest to a lighter action, check forecast error</td></tr>
+<tr><td>Honest harm rises</td><td>Honest share of the watch-only would-be limits, and the appeal overturn rate</td><td>Roll back the policy, inspect the slice, return the candidate to shadow</td></tr>
+<tr><td>Heavy rescoring falls behind</td><td>Age of the oldest unscored young account</td><td>Rescore the youngest and flagged first, add capacity before widening the cut</td></tr>
+</tbody></table><figcaption>What breaks or drifts first, how we would see it, and the first response</figcaption></figure>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We wait for settled labels and accept slower learning, because a fast but wrong label teaches the wrong thing.</li>
+<li>We split cheap sign-up scoring from heavy rescoring, and accept that an old account that turns bad late is caught by the light score and reports.</li>
+<li>We spend some real spam on watch-only probes and random checks to keep seeing the other side of every cut.</li>
+<li>We use a score with a policy table and accept more moving parts, so costs and the review limit stay visible.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Fake active days, spam per thousand views and the share of fakes live a week after sign-up.</li>
+<li>Honest accounts wrongly limited, appeal volume and overturn rate.</li>
+<li>Feature distributions, missing and stale shares and action rates, every day.</li>
+<li>Review queue age and sign-up latency at the top percentiles.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A graph model, kept only if it beats the trees on capture at the fixed honest-harm cap.</li>
+<li>Faster feedback from reviewers into labels, with a confidence on each verdict.</li>
+<li>Better treatment of large shared networks, so honest offices and campuses stop looking like rings.</li>
+</ul>
+</section>

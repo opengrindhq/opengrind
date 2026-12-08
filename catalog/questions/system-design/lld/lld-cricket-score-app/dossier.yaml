@@ -1,0 +1,271 @@
+schema: 1
+
+clarifications:
+  - question: "Is this one innings or a whole match?"
+    answer: "One innings. The class is built with its number of overs and records one side batting. The toss, teams and a second innings are out of scope."
+  - question: "Do I need squads, a batting order or who comes in next?"
+    answer: "No. The caller names the batter and the bowler on every delivery, and the app never chooses a player."
+  - question: "Do I track which batter is on strike, or which end they are at?"
+    answer: "No. That is the scorer's concern, and the call says who faced the ball."
+  - question: "Do fielders matter, for example who took a catch?"
+    answer: "No. A dismissal names only the batter, the bowler and how the batter is out."
+  - question: "Are there dates, a clock or commentary text?"
+    answer: "No. Nothing reads a clock, and nothing writes prose."
+  - question: "Will calls come from several threads at once?"
+    answer: "The tests call one method at a time. Be ready to say what would break with two scorers on one innings, but do not build for it."
+  - question: "Should I write a main program or a demo?"
+    answer: "Not for the tests. They call the CricketScorer class directly."
+
+entities:
+  - class: CricketScorer
+    responsibility: "The front door the tests call. It builds a delivery from its arguments, passes each call along and turns a refusal into false, and holds no rule of its own."
+  - class: Innings
+    responsibility: "Keeps the ordered list of deliveries and the current scorecard. It records a delivery when the scorecard accepts it and builds a fresh scorecard from the list when something earlier changes."
+  - class: Scorecard
+    responsibility: "Every total and each player's line. It says whether a delivery is accepted, applies it, and answers every question about the score. It keeps no list of deliveries."
+  - class: Delivery
+    responsibility: "One delivery as a value. It says who gets which runs from it and whether it is a legal ball, so no other class switches on its kind."
+  - class: Rules
+    responsibility: "The limits of one format as numbers the scorecard reads, so a new format is new numbers and not new branches."
+    optional: true
+  - class: BatterLine
+    responsibility: "One batter's runs, balls faced and whether out."
+    optional: true
+  - class: BowlerLine
+    responsibility: "One bowler's legal balls, runs charged and wickets."
+    optional: true
+
+approaches:
+  - id: one-class
+    name: "Running totals in the class the tests call"
+    idea: "CricketScorer keeps a few counters, a map of batters and a map of bowlers, and each method changes them directly."
+    keyInsight: "It passes the first stage, which is why people stop here. It keeps no record of what happened, so an earlier delivery cannot be fixed without guessing."
+    commonMistakes:
+      - "The bowler rules copied into each method that takes a delivery."
+      - "No list of deliveries, so a correction has nothing to work from."
+  - id: objects-for-everything
+    name: "A class for every noun"
+    idea: "Match, Team, Player with Batter and Bowler below it, Over and Ball objects, drawn before any rule is known."
+    keyInsight: "Many boxes, but the two decisions that matter, whether a delivery is allowed and how a total is worked out, have no home. They end up spread across the objects."
+    commonMistakes:
+      - "Batter and Bowler subclasses that differ only by a side."
+      - "An Over object per over that repeats the counts the scorecard already needs."
+  - id: log-and-scorecard
+    name: "An ordered list of deliveries, and a scorecard built from it"
+    strong: true
+    idea: "An innings keeps the ordered list of deliveries. A scorecard decides whether a delivery is accepted and holds every total. A delivery is a value that says who gets which runs. The limits of the format are a small object."
+    keyInsight: "The deliveries are the facts and the totals are worked out from them. Checking and applying are two separate steps, so the same check guards a new delivery and every step of a rebuild. A fix builds a fresh scorecard and swaps it in only if every delivery was accepted."
+    commonMistakes:
+      - "A separate set of checks for the rebuild, which then disagrees with the live one."
+      - "Swapping in a half-built scorecard when a delivery in the rebuild is refused."
+
+wrongApproaches:
+  - id: totals-only
+    idea: "Keep only the running totals and the players' lines, and change them as each delivery arrives."
+    whyWrong: "Nothing remembers what happened, so an earlier delivery cannot be changed. The totals are the only copy of the truth."
+    counterexample: "The scorer says the second ball was a 4 and not a 2. Which numbers do you change, and how do you know what the ball was?"
+    probe: "How would you fix a ball from three overs ago?"
+    figures: ['classes:base']
+  - id: patch-the-totals
+    idea: "Keep a list, but fix a ball by taking the old runs off the totals and adding the new ones."
+    whyWrong: "Runs are not the only thing a delivery changes. It also moves the over boundary, who may bowl, who is out and when the innings closes. A patch gets those wrong."
+    counterexample: "Ball 4 of the first over is changed to a delivery that is not a legal ball. What happens to the end of that over, and who may bowl the ball after it?"
+    probe: "Which numbers other than the runs depend on the ball you are changing?"
+    figures: [fix]
+  - id: change-then-check
+    idea: "Apply each delivery to the totals as it is read and test the rules afterwards, repairing the totals if one fails."
+    whyWrong: "A refused request has already changed something, and the repair can fail too, so nothing should be changed before the checks pass."
+    counterexample: "A fix makes the third ball of an over come from a different bowler. The call returns false. What are the total and the entries now?"
+    probe: "After a request that is refused, what has changed in your innings?"
+    figures: [ball]
+  - id: checks-in-two-places
+    idea: "Write the rules once for a new delivery and again, in a copy, for rebuilding after a fix."
+    whyWrong: "The two copies drift, so a delivery that was accepted live is refused when it is rebuilt, or the other way round."
+    counterexample: "A new rule about who may bowl arrives. You change the live check. What happens when someone then fixes an old ball?"
+    probe: "If a rule changed tomorrow, how many places would you edit?"
+    figures: [fix, ball]
+  - id: player-subclasses
+    idea: "Model Batter and Bowler as subclasses of Player."
+    whyWrong: "They have no behaviour of their own. A name stands on one side, which is a value, and a subclass per side adds types without meaning."
+    counterexample: "The same name is sent as a batter on one ball and as a bowler on the next. Which of your classes refuses it, and where is that written?"
+    probe: "What does a Bowler object do that a Batter object does not?"
+    figures: [classes-map]
+
+hints:
+  - level: 1
+    text: "After one delivery, which numbers change? And which single place decides whether the delivery is allowed at all?"
+    when: "Their classes are drawn or written but the rules are mixed into several methods."
+  - level: 2
+    text: "Are the totals the facts, or are they worked out from the facts? What do you keep so that you could start again?"
+    when: "They hold only running totals and have no record of what happened."
+  - level: 3
+    text: "Split the question 'is this allowed' from the step 'change the numbers', so the first can run on its own."
+    when: "A refused request leaves part of its work behind, or the checks sit inside the changes."
+  - level: 4
+    text: "An over is a count of balls plus the name of the bowler who opened it. Keep those two things where the balls are counted."
+    when: "The over boundary or the bowler rule is spread over several methods."
+  - level: 5
+    text: "Let the delivery itself answer who gets which runs, so the totals ask it and never switch on a name of a kind."
+    when: "Scoring has become a long chain of branches on the kind."
+
+deepDives:
+  - question: "Walk me through a delivery from a different bowler in the middle of an over. What has changed when it returns?"
+    goodAnswer: "Nothing. The check runs before any change. It sees that an over is open and that the bowler is not the one who opened it, so it returns false with no total, line or entry touched."
+    stage: balls
+    push: The same delivery comes after the sixth legal ball instead. Is it allowed now, and which two names decide?
+    figures: [bowlers]
+  - question: "Where does the end of an over live, and how do you know who may bowl the next one?"
+    goodAnswer: "In the scorecard, as a count of legal balls and two names: the bowler of the open over and the bowler of the last one. On the sixth legal ball the open one becomes the last and nothing is open. The next bowler must differ from the last."
+    stage: balls
+    push: A bowler is replaced mid-over because of an injury. What in your two names would have to change?
+    figures: [bowlers]
+  - question: "Two scorers send the sixth ball of an over at the same moment. What goes wrong in your code, and how would you protect it?"
+    goodAnswer: "Both pass the check and both apply, so the over has seven balls. The check and the change must be one step, and each is already one call on the innings, so one lock on the innings around its calls and the reads is enough."
+    stage: balls
+    push: Your lock is around the whole innings. Is a correction, which rebuilds everything, still safe to run under it, and what does a reader see meanwhile?
+    figures: [ball]
+  - question: "A wide is the first delivery of an over. Who owns the over, and does it count as a ball?"
+    goodAnswer: "Its bowler owns the over, because any delivery that opens an over fixes the bowler. It is not a legal ball, so it does not count toward the six."
+    stage: extras
+    push: The over then has two more wides. How many deliveries has it had when it ends, and how many legal balls?
+    figures: [credit]
+  - question: "How do you avoid a switch on the kind of delivery in every total?"
+    goodAnswer: "The delivery answers the four questions itself: runs for the side, for the batter, against the bowler, and whether it is legal. The scorecard only asks."
+    stage: extras
+    push: A new kind of delivery arrives tomorrow. Which classes do you open, and which stay shut?
+    figures: [credit, 'classes:extras']
+  - question: "Who is credited when a batter is run out, and what happens to the runs on that ball?"
+    goodAnswer: "No bowler is credited, but the side's wickets go up. The ball is legal and the batter faces it, and the runs completed count to the side, the batter and against the bowler."
+    stage: wickets
+    push: The batters complete two runs and one is then run out. Which totals move, and by how much?
+    figures: ['classes:wickets']
+  - question: "Walk me through a correction that would make a later delivery illegal. What does the caller see, and what has changed?"
+    goodAnswer: "The innings copies its list, swaps in the new delivery and feeds a fresh scorecard every delivery, checking each first. One is refused, so the fresh scorecard is dropped and the call returns false. The old scorecard and list were never touched."
+    stage: corrections
+    push: The correction is refused. Show me that the old scorecard was never touched, line by line.
+    figures: [fix]
+  - question: "Can a correction reopen a closed innings, and how?"
+    goodAnswer: "Yes. Closed is worked out from the counts, so a rebuild that has fewer legal balls or wickets simply reads as live. No flag has to be cleared."
+    stage: corrections
+    push: An undo takes back the last wicket of a closed innings. Which lines change, and is any extra code needed?
+    figures: [life, fix]
+
+followUps:
+  - question: "The scorer typed the wrong runs for a ball three overs ago. How do you fix it so the totals do not drift?"
+    goodAnswer: "Every figure comes from the ordered list, so a fix is a rebuild from it. The new scorecard is swapped in only after every delivery was accepted, so a fix that makes a later ball impossible is refused whole."
+    twist: corrections
+    figures: [fix]
+  - question: "After a no-ball the next delivery is a free hit, and the batter can only be run out on it. Where does that go?"
+    goodAnswer: "In the same check that decides whether a delivery is accepted. It needs to remember the previous delivery, and that memory is set when a delivery is applied, so a rebuild restores it for free."
+    twist: free-hit
+    figures: [credit]
+  - question: "In a 20 over game one bowler may bowl at most 4 overs, and a Test has no such limit. How do formats plug in?"
+    goodAnswer: "The limits of a format are one object the check reads, with no limit as a value. The bowler's own legal ball count is already in his line, so the rule sits beside the other bowler rules."
+    twist: bowler-limit
+    figures: [bowlers]
+  - question: "After the first innings the other side bats, and the match ends when they pass the target. What changes?"
+    goodAnswer: "A match holds two innings and hands the second its target. The innings is reused as it is, and only the match decides when it is over."
+    twist: chase
+    figures: [life]
+  - question: "Fans want a push after every ball. What changes?"
+    goodAnswer: "The innings tells listeners after a delivery is recorded, and the scoring code does not know who listens. After a rebuild the listeners get one fresh snapshot instead of a stream of old balls."
+    twist: live-feed
+    figures: [ball]
+  - question: "Which three tests would you write first, and why those?"
+    goodAnswer: "A refused delivery changes nothing, the bowler cannot change in the middle of an over, and a fix that would make a later ball illegal leaves everything as it was. Each guards a rule that is easy to break silently."
+    figures: [bowlers, fix]
+
+rubric:
+  - dimension: modelling
+    strong: "Finds an ordered list of deliveries and a scorecard built from it, keeps a delivery as a value, and keeps a player as a name on one side."
+    weak: "A Player hierarchy, an Over object per over, or one class holding counters and nothing to rebuild them from."
+  - dimension: extensibility
+    strong: "A new rule is one more test in the check. A new format is new numbers. They can say which classes stay untouched for each change."
+    weak: "Each new rule edits several methods, and a new format means branches on a number."
+  - dimension: correctness
+    strong: "A refused delivery changes nothing, the over boundary counts legal balls only, credit goes to the right side, and a fix is refused whole when the rebuild would fail."
+    weak: "Half-applied deliveries, a wide counted as one of the six, a total patched instead of rebuilt, or a stranger given a line."
+  - dimension: codeQuality
+    strong: "Small classes named for their jobs, the same check for live and rebuilt deliveries, no switch on the kind of a delivery, and a refusal turned into false only at the outer class."
+    weak: "Long methods with copied checks, magic numbers for the over and the wickets, and names that do not say what a thing does."
+  - dimension: testing
+    strong: "Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does."
+    weak: "Writes everything before the first run, or changes code until a test passes without saying why it failed."
+  - dimension: communication
+    strong: "Asks the questions that decide whether a delivery is accepted first, says what each class will not do, and names what is left out."
+    weak: "Codes in silence, or draws teams, squads and commentary nobody asked for while the main flow is unbuilt."
+
+neverReveal:
+  - event sourcing
+  - projection
+  - Scorecard
+  - BatterLine
+  - BowlerLine
+  - free hit
+  - chase
+  - target
+  - wide
+  - noball
+  - extras
+  - runout
+  - undo
+  - listener
+safeWords:
+  - {for: event sourcing, say: keeping the balls and working the numbers out from them}
+  - {for: projection, say: the numbers worked out from the balls}
+  - {for: Scorecard, say: the part that keeps the numbers}
+  - {for: BatterLine, say: one batter's figures}
+  - {for: BowlerLine, say: one bowler's figures}
+  - {for: free hit, say: a special ball after a fault}
+  - {for: chase, say: the second innings}
+  - {for: target, say: the score to pass}
+  - {for: wide, say: a ball out of the batter's reach}
+  - {for: noball, say: a ball the bowler delivered illegally}
+  - {for: extras, say: runs that come from the bowler's faults}
+  - {for: runout, say: a batter out while running}
+  - {for: undo, say: taking back the last ball}
+  - {for: listener, say: whoever wants to be told}
+
+interviewerNotes: "The marks are in three places: whether the ordered list of deliveries is the truth and the totals are worked out from it, whether checking a delivery and changing the numbers are two steps, and whether a fix is refused whole when the rebuild would fail. Most candidates start with Match, Team and Player classes and a running total; let them say it, then ask how they would fix the second ball after ten more have been bowled. In an implementation round keep to the stage that is open: do not hint at later stages, and when a stage's tests pass give the next stage in a sentence or two. Save time for the twists: the free hit shows whether the rules sit in one check, and the format limit shows whether a new format is new numbers. If their code passes but the live check and the rebuild check are two copies, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly."
+
+teaching:
+  intuition: "Start from what the screen shows. Every number is a sum over the deliveries so far, taken in order, so keep the deliveries and work the numbers out from them. Then ask what makes a delivery allowed: a few rules about names, bowlers and the end of the innings. Write those once, as a check that runs before any change. With the check and the change apart, a fix is easy: start a new scorecard, feed it the changed list, and keep it only if every delivery was accepted. An over is nothing more than six legal balls and the name of whoever bowled the first."
+  prerequisites:
+    - "Immutable values, and why a value that never changes is safe to share"
+    - "Composition, one object holding another and asking it a question"
+    - "Integer division and remainder for turning a count of balls into overs"
+  analogies:
+    - "A scorebook is the list of what happened, and the scoreboard is read off it. If a line in the book is wrong, you cross it out and add the board up again."
+    - "A copy of a document is rebuilt from its change history. Fixing an early change means playing the history again, and keeping the result only if every step still makes sense."
+  practiceVariants:
+    - change: "The next delivery after a penalty delivery may only be a certain kind of dismissal."
+      teaches: "A rule about whether a delivery is accepted belongs in the check, and its memory is rebuilt by the replay for free."
+    - change: "One bowler may bowl at most four overs in a short format."
+      teaches: "A format is an object of limits, and the rule reads the bowler's own count."
+    - change: "Listeners want to hear after each ball."
+      teaches: "The scoring code tells whoever is listening without knowing who that is, and a rebuild sends one fresh snapshot."
+  lesson:
+    - ask: Ann's ball for 4 runs comes in on a live innings. Follow that one ball through the classes. Which part checks it, which changes the totals, and when does it join the list?
+      goal: Traces the check, then the change, then the list, each in its own call, and says why the two are kept apart.
+      figures: [ball]
+    - ask: Open the innings. Every number on the screen comes from the balls bowled so far. What do you keep, and what do you work out?
+      goal: Keeps the deliveries in order and works every total and player line out from them, with no number stored twice.
+      figures: [ball]
+    - ask: Open the part that works out the totals. Which rules decide whether a delivery is allowed, and when do they run?
+      goal: Lists the names, sides, bowler and live checks, and runs them all before anything changes, as a check apart from the change.
+      figures: [ball]
+    - ask: An over has just ended. Who may bowl the next ball, and what do you keep to know that?
+      goal: Keeps a count of legal balls and two names, the open over's bowler and the last over's, and applies the rule from them.
+      figures: [bowlers]
+    - ask: Three deliveries are not plain runs. What did that change touch, and what does each give the side, the batter and the bowler?
+      goal: Gives each kind of delivery the same few answers as small methods, so the totals ask and never switch on a kind.
+      figures: ['classes:extras', credit]
+    - ask: When is an innings over, and what does a delivery after that get? What did wickets touch?
+      goal: Works closed out from the legal balls and the wickets, and refuses every delivery once it is closed.
+      figures: ['classes:wickets', 'life:states']
+    - ask: A ball three overs ago was typed wrong. How do you fix it so the totals never drift? What did corrections touch?
+      goal: Copies the list, swaps in the new delivery, rebuilds a fresh scorecard through the same check and change, and keeps it only if every delivery passes.
+      figures: ['classes:corrections', fix]
+    - ask: A short stop. Can a correction reopen a closed innings?
+      goal: Says yes, with no flag to clear, because closed is worked out from the counts of the rebuilt scorecard.
+      figures: [life]

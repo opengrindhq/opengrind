@@ -1,0 +1,66 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: fleet_vehicles, label: Vehicles in the fleet, value: 50000, unit: vehicles}
+    - {id: drive_hours, label: Driving hours per vehicle per day, value: 2, unit: hours}
+    - {id: frame_rate, label: Fused frames per second, value: 10, unit: frames/s}
+    - {id: frame_mb, label: Compressed sensor data in one frame set, value: 8, unit: MB}
+    - {id: upload_gb, label: Data a vehicle may upload per day, value: 2, unit: GB}
+    - {id: critical_pct, label: Frames with a pedestrian in braking range, value: 0.002, unit: '%'}
+    - {id: frames_per_encounter, label: Frames in one pedestrian encounter, value: 50, unit: frames}
+    - {id: speed, label: Vehicle speed in the hardest case, value: 25, unit: m/s}
+    - {id: decel, label: Braking deceleration, value: 6, unit: m/s2}
+    - {id: capture_ms, label: Time to capture and sync the sensors, value: 20, unit: ms}
+    - {id: prep_ms, label: Time to prepare the inputs, value: 10, unit: ms}
+    - {id: model_ms, label: Time for the fusion model, value: 40, unit: ms}
+    - {id: track_ms, label: Time for tracking and output, value: 10, unit: ms}
+    - {id: latency_budget, label: Time from capture to object list, value: 100, unit: ms}
+    - {id: confirm_frames, label: Frames a person must hold before the planner acts, value: 3, unit: frames}
+    - {id: human_frames, label: Frames people can verify per day, value: 100000, unit: frames/day}
+    - {id: target_miss_pct, label: Allowed misses among pedestrian encounters, value: 0.1, unit: '%'}
+    - {id: rule_events, label: Events scale for a zero-miss proof at high confidence, value: 3}
+    - {id: slice_count, label: Conditions that must each be proven, value: 12, unit: slices}
+    - {id: label_delay_days, label: Days before a verified label is ready, value: 3, unit: days}
+    - {id: ramp_start_pct, label: First share of the fleet in a rollout, value: 1, unit: '%'}
+  formulas:
+    - {id: frames_per_day, label: Frames driven by the fleet per day, formula: 'fleet_vehicles * drive_hours * HOUR * frame_rate', unit: frames/day}
+    - {id: raw_bytes_per_day, label: Sensor data produced per day, formula: 'frames_per_day * frame_mb * MB', unit: bytes/day}
+    - {id: upload_bytes_per_day, label: Data the fleet can upload per day, formula: 'fleet_vehicles * upload_gb * GB', unit: bytes/day}
+    - {id: upload_share, label: Share of produced data that can be kept, formula: '100 * upload_bytes_per_day / raw_bytes_per_day', unit: '%'}
+    - {id: uploaded_frames, label: Frames uploaded per day, formula: 'upload_bytes_per_day / (frame_mb * MB)', unit: frames/day}
+    - {id: critical_frames_per_day, label: Critical frames driven per day, formula: 'frames_per_day * critical_pct / 100', unit: frames/day}
+    - {id: encounters_per_day, label: Distinct pedestrian encounters per day, formula: 'critical_frames_per_day / frames_per_encounter', unit: encounters/day}
+    - {id: audit_frames, label: Frames left for a random audit, formula: 'human_frames - critical_frames_per_day', unit: frames/day}
+    - {id: audit_critical_frames, label: Audit frames expected to hold a pedestrian in braking range, formula: 'audit_frames * critical_pct / 100', unit: frames/day}
+    - {id: perception_ms, label: Stage times added up, formula: 'capture_ms + prep_ms + model_ms + track_ms', unit: ms}
+    - {id: budget_headroom, label: Time left in the budget, formula: 'latency_budget - perception_ms', unit: ms}
+    - {id: travelled_m, label: Distance driven during perception, formula: 'speed * perception_ms / 1000', unit: m}
+    - {id: braking_m, label: Braking distance, formula: 'speed ** 2 / (2 * decel)', unit: m}
+    - {id: confirm_m, label: Distance driven while a person is confirmed across frames, formula: 'speed * confirm_frames / frame_rate', unit: m}
+    - {id: needed_range_m, label: Detection range the car needs, formula: 'travelled_m + confirm_m + braking_m', unit: m}
+    - {id: needed_encounters, label: Encounters to show the target miss rate, formula: 'rule_events * 100 / target_miss_pct', unit: encounters}
+    - {id: validation_days, label: Fleet shadow days to cover every slice, formula: 'needed_encounters * slice_count / encounters_per_day', unit: days}
+    - {id: waiting_frames, label: Uploaded frames still waiting for a label, formula: 'uploaded_frames * label_delay_days', unit: frames}
+    - {id: ramp_vehicles, label: Vehicles in the first rollout stage, formula: 'fleet_vehicles * ramp_start_pct / 100', unit: vehicles}
+    - {id: ramp_encounters_per_day, label: Encounters seen by that stage per day, formula: 'encounters_per_day * ramp_start_pct / 100', unit: encounters/day}
+    - {id: ramp_days_to_prove, label: Days that stage needs to show the miss rate, formula: 'needed_encounters / ramp_encounters_per_day', unit: days}
+rubric:
+  strong:
+    - Turns the safety goal into a miss rate on pedestrians in braking range, with false braking as a guardrail
+    - Makes labels with an offline model plus human review, and says how delay, noise and selection by triggers distort them
+    - Fuses the sensors before deciding, and shows the time sum that fits the model inside the budget
+    - Keeps a simple fallback path and a monitor that compares it with the model
+    - Works out how many encounters a miss rate needs, and proves it in shadow on the whole fleet before a staged rollout
+  weak:
+    - Optimizes average detection accuracy and never names the safety event
+    - Trains on the old detector's own outputs as labels
+    - Splits train and test by frame, so near-copy frames sit on both sides
+    - Treats a small rollout as proof of a rare-event rate
+commonMistakes:
+  - Using average precision over all objects as the only metric, which hides missed pedestrians
+  - Uploading only frames the old model found hard, so the training set copies its blind spots
+  - Splitting by frame, so neighbouring frames leak across train and test
+  - Fusing late, which drops weak evidence from each sensor
+  - Launching to a few cars and calling the rare-event rate proven
+  - Forgetting a fallback path when one sensor or the model fails
+vocabulary: [sensor fusion, bird's-eye view, auto-labelling, 3D bounding box, tracking, LiDAR point cloud, radar, calibration, recall at range, shadow mode, staged rollout, trigger, false brake, occlusion, closed-track test, concept drift]

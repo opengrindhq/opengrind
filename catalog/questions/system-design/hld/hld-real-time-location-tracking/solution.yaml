@@ -1,0 +1,82 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: devices, label: Trucks and staff carrying a device, value: 20000, unit: devices}
+    - {id: active_share, label: Share of devices connected at any time, value: 70, unit: '%'}
+    - {id: ping_s, label: Seconds between positions while connected, value: 5, unit: s}
+    - {id: bytes_per_point, label: Bytes of one stored position, value: 50, unit: bytes}
+    - {id: peak_factor, label: Peak over average at a shift start, value: 2}
+    - {id: offline_s, label: Longest a device buffers while offline, value: 600, unit: s}
+    - {id: reconnect_share, label: Share of devices back inside one window after an outage, value: 30, unit: '%'}
+    - {id: catchup_window_s, label: Seconds in which those devices upload, value: 60, unit: s}
+    - {id: server_qps, label: Points one ingest server takes, value: 2000, unit: points/s}
+    - {id: target_util, label: Share of capacity we plan to use, value: 60, unit: '%'}
+    - {id: dispatchers, label: Dispatchers watching boards, value: 200, unit: people}
+    - {id: board_devices, label: Devices on one dispatcher board, value: 2000, unit: devices}
+    - {id: map_refresh_s, label: Seconds between board refreshes, value: 3, unit: s}
+    - {id: entry_bytes, label: Bytes of one latest position entry, value: 150, unit: bytes}
+    - {id: view_entry_bytes, label: Bytes sent per device on a board, value: 60, unit: bytes}
+    - {id: cache_ops, label: Entries one cache node reads per second, value: 100000, unit: entries/s}
+    - {id: pipeline_s, label: Seconds a point spends in the pipeline, value: 1, unit: s}
+    - {id: silent_after_s, label: Seconds without contact before a device shows stale, value: 30, unit: s}
+    - {id: lost_after_s, label: Seconds without contact before an alert, value: 900, unit: s}
+    - {id: mass_silent_share, label: Share of connected devices quiet at once that points at our side, value: 20, unit: '%'}
+    - {id: gaps_per_device_day, label: Signal gaps per device per day, value: 4, unit: gaps}
+    - {id: hot_days, label: Days every position is kept, value: 30, unit: days}
+    - {id: retention_days, label: Days history is kept in all, value: 365, unit: days}
+    - {id: cold_interval_s, label: Seconds between kept positions after the hot days, value: 60, unit: s}
+    - {id: queue_retention_h, label: Hours the position log keeps points, value: 24, unit: h}
+  formulas:
+    - {id: active_devices, label: Devices connected at a time, formula: devices * active_share / 100, unit: devices}
+    - {id: ingest_qps, label: Positions arriving per second on average, formula: active_devices / ping_s, unit: points/s}
+    - {id: peak_ingest_qps, label: Positions per second at a shift start, formula: ingest_qps * peak_factor, unit: points/s}
+    - {id: reconnect_devices, label: Devices uploading after an outage, formula: devices * reconnect_share / 100, unit: devices}
+    - {id: buffered_pings, label: Positions one device buffered, formula: offline_s / ping_s, unit: points}
+    - {id: catchup_points, label: Buffered positions arriving after an outage, formula: reconnect_devices * buffered_pings, unit: points}
+    - {id: catchup_qps, label: Positions per second while they upload, formula: catchup_points / catchup_window_s, unit: points/s}
+    - {id: surge_over_steady, label: That surge against the average rate, formula: catchup_qps / ingest_qps, unit: x}
+    - {id: worst_qps, label: Peak and surge together, formula: peak_ingest_qps + catchup_qps, unit: points/s}
+    - {id: ingest_servers, label: Ingest servers with one spare, formula: ceil(worst_qps / (server_qps * target_util / 100)) + 1, unit: servers}
+    - {id: points_day, label: Positions stored a day, formula: ingest_qps * DAY, unit: points}
+    - {id: history_bytes_day, label: Bytes of full history a day, formula: points_day * bytes_per_point, unit: bytes}
+    - {id: queue_bytes, label: Bytes the position log holds, formula: history_bytes_day * queue_retention_h / 24, unit: bytes}
+    - {id: hot_bytes, label: Bytes of every position for the hot days, formula: history_bytes_day * hot_days, unit: bytes}
+    - {id: cold_points_day, label: Positions a day after thinning, formula: active_devices * DAY / cold_interval_s, unit: points}
+    - {id: cold_bytes, label: Bytes of thinned history, formula: 'cold_points_day * (retention_days - hot_days) * bytes_per_point', unit: bytes}
+    - {id: history_total, label: Bytes of all history, formula: hot_bytes + cold_bytes, unit: bytes}
+    - {id: route_points_day, label: Positions in one device's day, formula: DAY / ping_s * active_share / 100, unit: points}
+    - {id: route_bytes_day, label: Bytes read to replay one device's day, formula: route_points_day * bytes_per_point, unit: bytes}
+    - {id: cache_bytes, label: Bytes of every latest position, formula: devices * entry_bytes, unit: bytes}
+    - {id: map_reads, label: Board refreshes per second, formula: dispatchers / map_refresh_s, unit: reads/s}
+    - {id: entry_reads, label: Cache entries read per second by boards, formula: map_reads * board_devices, unit: entries/s}
+    - {id: read_nodes, label: Cache nodes for board reads with one spare, formula: ceil(entry_reads / (cache_ops * target_util / 100)) + 1, unit: nodes}
+    - {id: view_bytes, label: Bytes of one board refresh, formula: board_devices * view_entry_bytes, unit: bytes}
+    - {id: map_egress, label: Board bytes sent each second, formula: map_reads * view_bytes, unit: bytes/s}
+    - {id: worst_lag_s, label: Seconds from a position to a dispatcher's screen at worst, formula: ping_s + pipeline_s + map_refresh_s, unit: s}
+    - {id: replay_points, label: Positions to replay to rebuild the latest cache, formula: ingest_qps * offline_s, unit: points}
+    - {id: stale_flags_per_s, label: Devices turning stale per second, formula: devices * gaps_per_device_day / DAY, unit: flags/s}
+    - {id: mass_silent_devices, label: Connected devices gone quiet that point at our side, formula: active_devices * mass_silent_share / 100, unit: devices}
+    - {id: delta_share, label: Share of a board that changes between refreshes, formula: '100 * min(1, map_refresh_s / ping_s)', unit: '%', aside: true}
+    - {id: scan_rate, label: Entries read per second to scan every device, formula: devices / ping_s, unit: entries/s, aside: true}
+    - {id: sent_and_piped_s, label: Seconds until a position leaves the pipeline at worst, formula: ping_s + pipeline_s, unit: s, aside: true}
+rubric:
+  strong:
+    - Works out the catch-up surge after an outage against the steady rate and sizes ingest for it
+    - Applies a position to the latest view only if it is newer, so a late batch never moves a truck back
+    - Makes a retried or repeated upload harmless with a unique key in the history store
+    - Serves the board from a small latest-position cache, not from the history store
+    - Detects silence from time of last contact, with a stale mark soon and an alert much later
+    - Raises one alert when a large share go silent together, since that points at the pipeline
+  weak:
+    - Writes every position straight to the history store and reads the board from it
+    - Lets the last arrival win, so old buffered points overwrite newer ones
+    - Treats the average rate as the load and ignores reconnect surges
+    - Alerts on every short signal gap, so dispatchers learn to ignore alerts
+commonMistakes:
+  - Ordering points by arrival time, so a late batch moves a truck back in time
+  - Reading the live board from the history store on every refresh
+  - Trusting the device clock to order points or to decide that a device is silent
+  - Dropping the buffered points of a reconnecting device, leaving a hole in the route
+  - Alerting at the first missed ping, when gaps of minutes are normal in tunnels
+  - Counting every device as lost when the ingest path itself is down
+vocabulary: [time-series store, latest position, log-structured queue, buffered upload, sequence number, idempotent write, map cell, stale mark, last contact, downsampling, retention, backpressure, hot tier, replay]

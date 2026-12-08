@@ -1,0 +1,201 @@
+<section part="clarify" formats="classic machine-coding">
+<p>Chess has more rules than any other game you are likely to get, and the trap is to start typing them. Nobody earns marks for remembering how a knight moves. The marks go to the person who finds the one idea that makes the hard rules easy: a move is legal when the piece can make it and, once it is made, your own king is not attacked. Everything else in this question, check, mate, pins, castling through an attacked square, falls out of that sentence if the model lets you try a move without breaking anything.</p>
+<p formats="classic">The prompt is only "Design a game of chess." Ask first about what decides whether a move is allowed and how the game ends, because those decide the classes. Ask which rules are in scope, because the full rule book is long and a fifty-minute round can't hold all of it.</p>
+<p formats="machine-coding">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> May a player make a move that leaves their own king attacked?</p><p><b>Interviewer:</b> No. That covers walking into an attack, moving a piece that was shielding the king, and ignoring a check.</p></div>
+<div class="talk"><p><b>You:</b> When is the game over, and what does status say on the way?</p><p><b>Interviewer:</b> Mate when the mover has no move and is attacked, stalemate when they have no move and aren't. While it goes on, check or playing.</p></div>
+<div class="talk"><p><b>You:</b> How do pawns move, and what happens on the last rank?</p><p><b>Interviewer:</b> Forward one onto an empty square, or two from the starting rank; diagonally forward only to capture. On the last rank it always becomes a queen.</p></div>
+<div class="talk"><p><b>You:</b> Are there moves that depend on what happened earlier?</p><p><b>Interviewer:</b> Yes. Castling needs a king and rook that have never moved, and a pawn that just moved two squares can be taken in passing on the next move only.</p></div>
+<div class="talk"><p><b>You:</b> What happens to a move that isn't allowed?</p><p><b>Interviewer:</b> It is refused with false and nothing changes. The same player is still to move. Nothing throws.</p></div>
+<p>Three of those answers shape the design. "No move may leave your own king attacked" says legality needs a look one move ahead, so the model must be able to play a move on the side. "No move and attacked" says mate and stalemate are both "the list of legal moves is empty", told apart by one question. And "depends on what happened earlier" says the state of the game is more than the board: which kings and rooks have moved, and which square a pawn just skipped, are part of it.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Every piece moves by its own rule, captures, and a pawn on the last rank becomes a queen.</li>
+<li>No move leaves its own king attacked, and the game knows check, mate and stalemate.</li>
+<li>A draw both players agree to, and a game started from any sensible position.</li>
+<li>Later: castling and taking in passing, which need the past, and taking a move back.</li>
+</ul>
+<p class="note">Left out, and said out loud: choosing what a pawn becomes (always a queen here), draws by repetition, by fifty moves or by too little material, clocks, notation, player accounts and a computer opponent. Each is a twist you can talk through, and none changes the core. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding">
+<p>Start from the nouns: game, board, square, piece, colour, move, turn, check, history. Then drop the nouns without behaviour of their own. A square is a number from 0 to 63, named a1 to h8 only at the edge. A colour is a letter. Check is a question, not a thing. What is left splits into four layers: the game over time, the position at one moment, the board of squares, and the pieces with the way each kind moves.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Chess</b></td><td>One game</td><td>Passes each call along, so the tests see eight methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Game</b></td><td>The position now, the positions before it, and the result</td><td>Plays a legal move, keeps the old position for undo, records how the game stands, accepts a draw and a setup</td><td>Know how any piece moves or what makes a move legal</td></tr>
+<tr><td><b>Position</b></td><td>A board, the side to move, the kings and rooks that never moved, and the square a pawn just passed</td><td>Lists the legal moves, makes the position after a move, and says whether the mover is in check, mated or stalemated</td><td>Change itself: a move makes a new position</td></tr>
+<tr><td><b>Move</b></td><td>Two squares and a kind</td><td>Says where a piece goes, and whether it is a castle or a capture in passing</td><td>Check anything</td></tr>
+<tr><td><b>Board</b></td><td>64 squares, each empty or holding a piece</td><td>Reads and writes squares, copies itself, finds a king, and says whether a square is attacked by a side</td><td>Know whose turn it is, or what happened before</td></tr>
+<tr><td><b>Piece</b></td><td>A colour, a kind and the way that kind moves</td><td>Names itself, like wK</td><td>Know where it stands: the board knows that</td></tr>
+<tr><td><b>Movement</b></td><td>Nothing</td><td>The shape of a way of moving: which squares a piece on a square attacks, and which it may move to</td><td>Think about check, castling or the past</td></tr>
+<tr><td><b>Slider</b></td><td>Its directions</td><td>Walks each direction until the edge or the first piece: rook, bishop, queen</td><td>Know which piece it serves</td></tr>
+<tr><td><b>Leaper</b></td><td>Its jumps</td><td>Lands on each fixed offset that is on the board: king, knight</td><td>Care what lies between</td></tr>
+<tr><td><b>PawnMoves</b></td><td>Nothing</td><td>Forward onto empty squares, two from the start, diagonally only to capture</td><td>Take in passing or promote, which need the position</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. A way of moving knows geometry and nothing else. The board answers questions about squares. The position is the only place that knows the rules about kings, and the game is the only place that knows time. Each change the statement names lands in one row: a new piece is a new movement, a new rule about the past is a field of the position, and undo is the game's.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding">
+<p>{{fig:classes}} is the whole model, read from the top. <code>Chess</code> owns a <code>Game</code>. The game holds the current <code>Position</code> and a stack of earlier ones. A position holds a <code>Board</code>, and the board holds the <code>Piece</code> on each square. Each piece holds the <code>Movement</code> of its kind, and the three ways of moving sit at the bottom. What the second stage added is drawn in colour: two fields of the position, the methods that read them, the stack and undo.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is from <code>Piece</code> to <code>Movement</code>. Six kinds of piece share three ways of moving: a queen is a slider with eight directions, a rook one with four, a king a leaper with eight one-square jumps. There is no class per piece, because a queen and a bishop differ only in data. The second is that <code>Game</code> holds positions rather than owning one that changes. <code>after</code> returns a new position and never touches the old one, so the same call tries a move to test it, plays it, and leaves the old position on the stack for undo.</p>
+<p>Notice what the position is: the board plus exactly what the next move depends on. The side to move, which kings and rooks have never moved, and the square a pawn just passed over. Nothing else from the past matters to a legal move, so the history of moves need not be read to decide one. In Java <code>Position</code>, <code>Move</code> and <code>Piece</code> are records. Python keeps one movement object per kind in a map in <code>pieces.py</code>, where Java makes one per piece; both work because a movement holds no state that changes.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding">
+<p>{{fig:move}} follows <code>move(e2, e4)</code> at the start of a game. The game asks the position for its legal moves. The position asks each of the mover's pieces where its movement can go, adds castling and taking in passing, and then plays every candidate on a copy and asks the board whether the mover's king is attacked there. Twenty candidates survive. The game finds e2 to e4 among them, pushes the current position onto the history, takes the position after the move, and asks it for its status.</p>
+<figure data-figure="move"></figure>
+<pre data-code="Game.move"></pre>
+<p>The method has no branch for check, pins or the king walking into danger. Each is the same question, asked once in one place: after this move, is my king attacked? That is the whole of <code>legalMoves</code>.</p>
+<pre data-code="Position.legalMoves"></pre>
+<p>{{fig:filter}} shows it on the pinned bishop from the examples. Ignoring check, the bishop on e2 has nine squares. Played on a copy, every one of them opens the e-file, so the rook on e8 attacks the king on e1, and all nine are dropped. No code knows the word "pin". The same filter refuses a king that steps onto an attacked square and any move that leaves a check unanswered.</p>
+<figure data-figure="filter"></figure>
+<p><b>Making the next position</b> is the one method that knows the special moves. It copies the board, moves the piece, takes the passed pawn or moves the rook when the move says so, turns a pawn on the last rank into a queen, and works out the two facts the next move needs: which kings and rooks still haven't moved, and which square a pawn just passed over.</p>
+<pre data-code="Position.after"></pre>
+<p>Asking whether a square is attacked runs the same movements backwards in spirit: for every piece of the other side, is the square among the squares it attacks? Sliders stop at the first piece, so a piece standing in the way blocks the attack, which is exactly what makes a pin.</p>
+<pre data-code="Board.attacked"></pre>
+<p><b>Castling</b> is the one move that asks the position about the past. {{fig:castle}} lists the four conditions for white's short castle and shows who answers each. Only the first needs memory; the rest are questions to the board, which already exist. Note that only the squares the king crosses must be safe: on the queen's side, b1 must be empty but may be attacked.</p>
+<figure data-figure="castle"></figure>
+<pre data-code="Position.castles"></pre>
+<p>A game's life is short to draw, and {{fig:game}} draws it. While the game is being played its status is playing or check, and every move, refused or not, stays there unless the player to move ends up with no legal move. Then the board decides between mate and stalemate by one question, whether that player is attacked. An agreed draw is the only ending that needs a call of its own. Undo leads back from mate and stalemate, because the position before is on the stack; it does not lead back from an agreed draw, which ended by the players' word rather than by a move.</p>
+<figure data-figure="game"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Movement</code>, with <code>Slider</code>, <code>Leaper</code> and <code>PawnMoves</code></td><td>A new piece is a new set of directions or jumps, or a new movement. Check, mate and the game don't change.</td></tr>
+<tr><td class="good">Immutable value, close to Memento</td><td><code>Position</code>, with <code>after</code> returning a new one</td><td>Trying a move, undoing one and comparing positions for repetition all come for free</td></tr>
+<tr><td class="good">Facade</td><td><code>Chess</code></td><td>Callers see eight methods and none of the parts</td></tr>
+<tr><td class="bad">A class per piece, King to Pawn</td><td>Left out</td><td>Little. Four of the six would differ only in their directions, which are data.</td></tr>
+<tr><td class="bad">Command with an undo method for each move</td><td>Left out</td><td>Nothing here. Reversing a castle or a capture in passing by hand is easy to get wrong, and the kept position already restores everything.</td></tr>
+<tr><td class="bad">State, for playing and the endings</td><td>Left out</td><td>Nothing. One result string, set in one place, does the job.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding">
+<p>Each choice below has an obvious alternative an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Legal means "the piece can go there, and afterwards my king is not attacked"</td><td>Check, pins and stepping into danger are one test, in one method</td><td>Separate rules for pins and for answering check, which miss the rare cases, like a capture in passing that opens a rank</td></tr>
+<tr><td class="picked">A move makes a new position</td><td>Trying a move needs no undo, and history is a stack of old values</td><td>Make and unmake on one board is faster, but every special move needs a reverse, and one slip corrupts the game</td></tr>
+<tr><td class="picked">Three ways of moving, configured by directions or jumps</td><td>Queen, rook and bishop share one walk; king and knight share one jump</td><td>Six piece classes each with a loop, where four loops are copies</td></tr>
+<tr><td class="picked">Castling and taking in passing live in the position, not the pieces</td><td>They depend on the past and on the king's safety, which a piece can't see</td><td>A king that knows about rooks and attacked squares, so the king class needs the whole board and the history</td></tr>
+<tr><td class="picked">The position keeps two facts from the past, not the move list</td><td>A legal move needs only "never moved" and "just passed"</td><td>Scanning the move list on every castle check works, but the rule hides in a loop, and setup has no moves to scan</td></tr>
+<tr><td class="picked">The result is worked out after each move and stored</td><td><code>status</code> and <code>turn</code> are one read</td><td>Working it out on each call repeats the legal-move search</td></tr>
+<tr><td class="picked">Squares are 0 to 63 inside, names only at the edge</td><td>A step is arithmetic, and the board is one array</td><td>Square objects with a file and a rank read well, but add a class with no behaviour</td></tr>
+</tbody></table>
+<p>The cost of the simple filter is speed: each candidate move copies 64 squares and scans the other side's pieces. A position has a few dozen moves, so the cost is small next to anything a player can notice, and a game is a few hundred moves. A chess engine that looks millions of moves ahead would make and unmake on one board instead. Say that you know the trade, and that a game server is not an engine.</p>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>Expect the interviewer to put the players on two devices. Two calls to <code>move</code> arrive at once for white, e2 to e4 and d2 to d4. Both read the same position and find their move legal. Both push that position onto the history and set a new one, and the second write wins: white has moved one pawn, the history holds the same position twice, and the first caller was told true for a move that is not on the board. A <code>status</code> read in the middle may see the new position with the old result.</p>
+<p>The fix is to make "check, play, record" one step, and that step is already one method. Put one lock on the game and take it in every method that reads or writes the position, the history or the result. In Java that is <code>synchronized</code> on the game's methods; in Python a lock held around their bodies. Positions, boards and pieces need no lock: a position is never changed after it is made, so any thread may read one it was handed.</p>
+<p>A server with many games gives each its own lock, since games share nothing that changes. Python's movement objects are shared across all games, and that is safe for the same reason: they are only read.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. The lock stops two moves landing at once, but not a move sent by the wrong player: the calls don't say who sent them. A real server would pass the player in and refuse a move from the one who isn't to move.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   Chess, the class the tests call
+game.py       Game: the position, history and result
+position.py   Position and Move: legal moves and the next position
+board.py      Board, and square names
+pieces.py     Piece, Movement, Slider, Leaper, PawnMoves, by kind</code></pre>
+<pre data-lang="java"><code>Chess.java
+Game.java
+Position.java
+Move.java
+Board.java
+Piece.java
+Movement.java
+Slider.java
+Leaper.java
+PawnMoves.java</code></pre>
+<p>Java has a file per class. Python puts the movements and the table of kinds in one file, because together they are the answer to "how does a piece move?" The Java files have no package line and sit side by side, the way the Python files do.</p>
+<p>Add a small demo that plays the quickest mate and prints the board after each move. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. The first stage is most of the work. Get the movements and the legal-move filter right before the endings, and the endings before setup: a game that moves every piece correctly and knows mate beats a perfect parser for setups.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where is the pin rule?" There isn't one. Show <code>legalMoves</code> and the copy it plays each move on.</li>
+<li>"How do I add a new piece?" One line in the table of kinds, with its directions or jumps, or a new movement for a new idea.</li>
+<li>"Why doesn't the king class know about castling?" Because castling needs the past and the attacked squares, which only the position has.</li>
+<li>"What does undo restore after a castle?" Everything: it takes back the whole earlier position, rook and rights included.</li>
+<li>"Isn't copying the board slow?" Not for a game; for a search engine, yes, and here is how make and unmake would work.</li>
+</ul>
+</section>
+
+<section part="twists" formats="classic machine-coding">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="new-piece">"A variant adds a piece that moves like a knight or like a rook, as it chooses."</h4>
+<div class="strip">
+<div class="cls new"><b>Combined</b> <span>a movement made of two others, attacking what either attacks</span></div>
+<div class="cls changed"><b>Piece</b> <span>one more kind letter in the table</span></div>
+<div class="cls"><b>Position, Board, Game</b> <span>same</span></div>
+<div class="cls"><b>Slider, Leaper</b> <span>same, reused</span></div>
+</div>
+<p>How a piece moves is a part of its own, so the new piece is a slider with four directions joined to a leaper with the knight's jumps. Check, mate and the turn order don't change, because the position only ever asks a piece where it can go. Setup and <code>piece_at</code> need the new letter.</p>
+
+<h4 data-twist="repetition">"The same position three times should be a draw."</h4>
+<div class="strip">
+<div class="cls changed"><b>Position</b> <span>equal when board, mover, rights and passed square are equal</span></div>
+<div class="cls changed"><b>Game</b> <span>counts the current position in its history after each move</span></div>
+<div class="cls"><b>Board</b> <span>compares squares</span></div>
+<div class="cls"><b>Piece, Movement</b> <span>same</span></div>
+</div>
+<p>The game already keeps every earlier position, so repetition is a comparison against them. Two positions are the same only with the same side to move and the same castling and passing rights, which are exactly the position's fields. A map from position to count avoids the scan if games get long.</p>
+
+<h4 data-twist="promotion-choice">"Players now choose what a pawn becomes on the last rank."</h4>
+<div class="strip">
+<div class="cls changed"><b>Move</b> <span>carries the kind it promotes to</span></div>
+<div class="cls changed"><b>Position</b> <span>lists four moves for each promotion, and after uses the kind</span></div>
+<div class="cls changed"><b>Chess, Game</b> <span>a move call that names the kind</span></div>
+<div class="cls"><b>Board, Movement</b> <span>same</span></div>
+</div>
+<p>The move list holds one entry for each choice, so the legal-move filter works as before. Only the code that plays a move and the call that names one change.</p>
+
+<h4 data-twist="clocks">"Each player now has a clock, and running out of time loses."</h4>
+<div class="strip">
+<div class="cls new"><b>Clock</b> <span>time left for each side, charged on each move</span></div>
+<div class="cls changed"><b>Game</b> <span>takes the time with each move and ends the game when a side runs out</span></div>
+<div class="cls"><b>Position, Board, pieces</b> <span>same</span></div>
+</div>
+<p>Time comes in as an argument with each move, never from a clock read inside the game, so a test still has one answer. The clock sits beside the position in the game; nothing about legal moves changes. A flag fall is one more ending, set where the others are.</p>
+
+<h4 data-twist="watchers">"A screen and a move log should follow the game as it happens."</h4>
+<div class="strip">
+<div class="cls new"><b>GameListener</b> <span>told the move and the new status after each move</span></div>
+<div class="cls changed"><b>Game</b> <span>keeps listeners and tells them after a move, undo or ending</span></div>
+<div class="cls"><b>Position, Board, pieces</b> <span>same</span></div>
+</div>
+<p>The game tells listeners after each change, and they only read. Nothing in the rules knows that anything is watching, so a broken screen can't break a game.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A class per piece with its own copy of the walking loop, so a bug fixed in the rook is still in the queen.</li>
+<li>Special code for pins, for check, and for the king's own moves, instead of one test after the move.</li>
+<li>Checking only whether the king is in check now, not after the move, so pinned pieces move and kings walk into attacks.</li>
+<li>Mate as "in check", without asking whether any move gets out of it, and stalemate forgotten entirely.</li>
+<li>A pawn that captures straight ahead, or moves diagonally onto an empty square.</li>
+<li>Castling allowed through an attacked square, or refused because b1 is attacked on the queen's side.</li>
+<li>"Has the king moved?" read from where it stands, so a king that left and came back still castles.</li>
+<li>Taking in passing allowed a move late, or the captured pawn left on the board.</li>
+<li>Undo that reverses a move by hand and forgets the rook of a castle, the taken pawn, or the lost castling right.</li>
+<li formats="classic machine-coding">No answer for two moves arriving at once.</li>
+</ul>
+</section>

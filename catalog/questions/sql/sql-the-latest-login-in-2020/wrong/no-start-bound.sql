@@ -1,0 +1,5 @@
+SELECT patron_id, MAX(logged_in_at) AS last_login
+FROM terminal_logins
+WHERE logged_in_at < '2021-01-01'
+GROUP BY patron_id
+ORDER BY patron_id;

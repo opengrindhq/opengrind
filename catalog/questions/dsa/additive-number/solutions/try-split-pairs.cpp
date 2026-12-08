@@ -1,0 +1,46 @@
+#include <algorithm>
+#include <string>
+using namespace std;
+
+class Solution {
+public:
+    bool isAdditiveNumber(string num) {
+        int n = num.size();
+        for (int firstLen = 1; firstLen < n; firstLen++) {
+            if (num[0] == '0' && firstLen > 1) break;
+            for (int secondLen = 1; firstLen + secondLen < n; secondLen++) {
+                if (num[firstLen] == '0' && secondLen > 1) break;
+                string x = num.substr(0, firstLen);
+                string y = num.substr(firstLen, secondLen);
+                int pos = firstLen + secondLen;
+                bool matched = false;
+                while (pos < n) {
+                    string sum = addDigits(x, y);
+                    if (num.compare(pos, sum.size(), sum) != 0) break;
+                    x = y;
+                    y = sum;
+                    pos += (int)sum.size();
+                    matched = true;
+                }
+                if (matched && pos == n) return true;
+            }
+        }
+        return false;
+    }
+
+private:
+    // Adds two non-negative decimal numbers written as strings.
+    static string addDigits(const string& a, const string& b) {
+        string out;
+        int i = (int)a.size() - 1, j = (int)b.size() - 1, carry = 0;
+        while (i >= 0 || j >= 0 || carry) {
+            int total = carry;
+            if (i >= 0) total += a[i--] - '0';
+            if (j >= 0) total += b[j--] - '0';
+            out.push_back(char('0' + total % 10));
+            carry = total / 10;
+        }
+        reverse(out.begin(), out.end());
+        return out;
+    }
+};

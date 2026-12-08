@@ -1,0 +1,505 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  ok: '250'
+  temp: '451'
+  perm: '550'
+  refused: '554'
+  req: r-4471
+  jobs: [j-9002, j-9003]
+  msgs: [m-88, m-89]
+  box: b-12
+  seqs: [4112, 4113, 4114]
+  v_old: 7
+  v_new: 8
+  tries: [0, 2]
+  next_try: ['2026-11-05 09:20', '2026-11-05 10:20']
+  claims: [3, 4]
+  stale_seq: 1207
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one send from the app to the stores}
+  - {id: data, role: answer, label: what a mailbox keeps}
+  - {id: outbound, role: answer, label: a queue between accepting and delivering}
+  - {id: retries, role: answer, label: tries and waits for each job}
+  - {id: bounces, role: answer, label: telling the sender it failed}
+  - {id: inbound, role: answer, label: receiving and filtering mail}
+  - {id: sync, role: answer, label: a mailbox that devices follow}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Mail app, kind: client, layer: 0, note: sends and shows mail}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: holds each device's line, hover: Holds the device connections and passes requests on}
+    - {id: submit, label: Submit service, kind: service, lane: write, layer: 2, note: takes outgoing mail, hover: Answers the app only once the mail is safe}
+    - {id: sync, label: Sync service, kind: service, lane: read, layer: 2, reveal: sync, note: tells devices of changes, hover: A waiting request costs a connection and almost nothing else}
+    - id: outq
+      label: Outbound queue
+      kind: queue
+      layer: 3
+      reveal: outbound
+      note: mail waiting to go out
+      hover: Kept on several machines, so an accepted mail survives one failing
+      compartments:
+      - title: each job
+        lines:
+        - {text: one mail to one destination, reveal: outbound}
+        - {text: the app's key for this send, reveal: outbound}
+        - {text: 'which worker holds it, till when', reveal: outbound}
+        - {text: tries so far and next try, reveal: retries}
+    - {id: sender, label: Delivery worker, kind: worker, lane: write, layer: 4, reveal: outbound, note: hands mail onward}
+    - {id: remote, label: Other mail servers, kind: external, layer: 5, reveal: outbound, note: everyone else's mail}
+    - {id: mx, label: Receiving server, kind: service, lane: read, layer: 6, reveal: inbound, note: takes mail from outside}
+    - {id: filter, label: Spam filter, kind: service, lane: write, layer: 7, reveal: inbound, note: turns unwanted mail away, hover: Judges the sender before the body is sent}
+    - id: mailstore
+      label: Mailbox store
+      kind: database
+      layer: 8
+      note: every mailbox, in order
+      hover: Spread by mailbox, so one mailbox has one leader
+      compartments:
+      - title: for each mailbox
+        lines:
+        - {text: 'each message: its place and body', reveal: data}
+        - {text: 'read, starred, moved', reveal: data}
+        - {text: a version that goes up, reveal: sync}
+        - {text: 'numbered changes, no gaps', reveal: sync}
+    - {id: blobs, label: Message store, kind: storage, layer: 9, note: 'each body, once', hover: Holds each message body once}
+    edges:
+    - {from: client, to: gateway, label: sends and asks}
+    - {from: gateway, to: submit, label: a new mail}
+    - {from: gateway, to: sync, label: 'what changed?', reveal: sync}
+    - {from: submit, to: blobs, label: saves the body first}
+    - {from: submit, to: outq, label: adds a job, reveal: outbound}
+    - {from: submit, to: mailstore, label: keeps a Sent copy}
+    - {from: sync, to: mailstore, label: reads the changes, reveal: sync}
+    - {from: outq, to: sender, label: hands out due jobs, reveal: outbound}
+    - {from: sender, to: blobs, label: reads the body, reveal: outbound}
+    - {from: sender, to: remote, label: delivers, reveal: outbound}
+    - {from: sender, to: mailstore, label: writes bounces back, reveal: bounces}
+    - {from: remote, to: mx, label: sends mail in, reveal: inbound}
+    - {from: mx, to: filter, label: 'asks: wanted?', reveal: inbound}
+    - {from: filter, to: mailstore, label: files wanted mail, reveal: inbound}
+    - {from: mx, to: blobs, label: saves the body, reveal: inbound}
+
+- id: send-mail
+  form: sequence
+  title: Sending a mail
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: submit, of: diagram}
+    - {id: outq, of: diagram}
+    - {id: sender, of: diagram}
+    - {id: remote, of: diagram}
+    frames:
+    - {id: temporary, label: on a temporary refusal}
+    messages:
+    - {from: client, to: gateway, label: send, detail: 'The app sends the mail with a key of its own, so a retry can be recognised.'}
+    - {from: gateway, to: submit, label: pass on, detail: The gateway passes it to a submit server.}
+    - {from: submit, to: outq, label: add a job, detail: The body is already in the message store. The submit service appends a job to the queue.}
+    - {from: outq, to: submit, label: copied, reply: true, detail: The queue confirms once the job is on several machines.}
+    - {from: submit, to: gateway, label: accepted, reply: true, detail: Only now does the service say the mail is accepted.}
+    - {from: gateway, to: client, label: accepted, reply: true, detail: The app shows the mail as sent.}
+    - {from: sender, to: outq, label: take job, detail: A delivery worker takes the next job that is due.}
+    - {from: sender, to: remote, label: deliver, detail: The worker connects to the other mail server and hands the mail over.}
+    - {from: remote, to: sender, label: '{{given.ok}}', reply: true, detail: 'The other server answers {{given.ok}}: it has taken responsibility for the mail.'}
+    - {from: sender, to: outq, label: done, detail: The worker marks the job done.}
+    - {from: remote, to: sender, label: '{{given.temp}}', reply: true, frame: temporary, detail: 'A temporary refusal, such as {{given.temp}}, means try again later.'}
+    - {from: sender, to: outq, label: try later, frame: temporary, detail: The job is set for a later try and nothing is lost.}
+
+- id: receive-mail
+  form: sequence
+  title: Receiving a mail
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: remote, of: diagram}
+    - {id: mx, of: diagram}
+    - {id: filter, of: diagram}
+    - {id: mailstore, of: diagram}
+    frames:
+    - {id: spam, label: 'instead, if the sender looks like spam'}
+    messages:
+    - {from: remote, to: mx, label: connect, detail: Another server connects and names the sender and the recipient.}
+    - {from: mx, to: filter, label: sender check, detail: 'The filter checks the sender''s reputation and its authentication, before any body is sent.'}
+    - {from: filter, to: mx, label: go on, reply: true, detail: 'The sender looks acceptable, so the receiving server asks for the body.'}
+    - {from: remote, to: mx, label: send body, detail: The other server sends the message body.}
+    - {from: mx, to: filter, label: scan body, detail: The filter scans the body and gives a verdict.}
+    - {from: filter, to: mailstore, label: store, detail: A wanted mail is written to the recipient's mailbox.}
+    - {from: mailstore, to: filter, label: ok, reply: true, detail: The store confirms the write.}
+    - {from: filter, to: mx, label: clean, reply: true, detail: The verdict goes back to the receiving server.}
+    - {from: mx, to: remote, label: '{{given.ok}}', reply: true, detail: 'It answers {{given.ok}} only now that the mail is stored.'}
+    - {from: filter, to: mx, label: refuse, reply: true, frame: spam, detail: 'A bad sender is refused at the sender check, so its body is never read.'}
+    - {from: mx, to: remote, label: '{{given.refused}}', reply: true, frame: spam, detail: 'The other server is told {{given.refused}} and the mail goes no further.'}
+
+- id: sync-mailbox
+  form: sequence
+  title: A device following its mailbox
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: sync, of: diagram}
+    - {id: mailstore, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'ask, since {{given.seqs[0]}}', detail: 'The app asks for changes after the last number it saw, {{given.seqs[0]}}, and holds the request open.'}
+    - {from: gateway, to: sync, label: pass on, detail: The gateway passes the request to a sync server.}
+    - {from: sync, to: mailstore, label: 'what changed?', detail: The sync service reads the mailbox's changes after that number.}
+    - {from: mailstore, to: sync, label: none yet, reply: true, detail: 'Nothing is newer, so the sync service keeps the request waiting.'}
+    - {from: mailstore, to: sync, label: 'change {{given.seqs[1]}}', reply: true, detail: 'A mail arrives, and the store gives the change the next number, {{given.seqs[1]}}.'}
+    - {from: sync, to: gateway, label: changes, reply: true, detail: The waiting request is answered with the new changes.}
+    - {from: gateway, to: client, label: changes, reply: true, detail: 'The app gets the changes and the new number, {{given.seqs[1]}}.'}
+    - {from: client, to: gateway, label: 'read, version {{given.v_old}}', detail: 'The user reads the mail, and the app sends the read mark with the version {{given.v_old}} it saw.'}
+    - {from: gateway, to: sync, label: pass on, detail: The gateway passes the mark on.}
+    - {from: sync, to: mailstore, label: check version, detail: The store checks the version sent against the message's version.}
+    - {from: mailstore, to: sync, label: applied, reply: true, detail: 'The versions match, so the mark is applied and a new change is recorded.'}
+
+- id: load
+  form: chart
+  title: Traffic by kind, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Outgoing deliveries, value: '{{outbound_qps}}'}
+      - {label: Wanted mail arriving, value: '{{inbound_legit_qps}}'}
+      - {label: All mail arriving, value: '{{arriving_qps}}', tone: bad}
+      - {label: Mail whose body is scanned, value: '{{scanned_qps}}', tone: accent}
+      - {label: Mailbox changes, value: '{{change_qps}}'}
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: Messages, jobs, mailbox changes and refused addresses, with example rows
+  reveal:
+  - {id: messages, role: answer, label: one row for every message}
+  - {id: jobs, role: answer, label: jobs waiting to be delivered}
+  - {id: changes, role: answer, label: 'what happened in a mailbox, in order'}
+  - {id: refused, role: answer, label: addresses that refuse mail}
+  network:
+    style: tables
+    nodes:
+    - id: messages
+      label: messages
+      note: The body is not here. It sits once in the message store.
+      compartments:
+      - title: columns
+        lines:
+        - {text: message_id, sub: text, badge: pk, note: One per message}
+        - {text: mailbox_id, sub: text, badge: index, note: Whose mailbox it is in}
+        - {text: body_ref, sub: text, note: Where the body is in the message store}
+        - {text: flags, sub: text, note: 'Read, starred and so on'}
+        - {text: version, sub: int, note: Goes up with every change to the message}
+      - title: example rows
+        columns: [message_id, mailbox_id, flags, version]
+        lines:
+        - cells: ['{{given.msgs[0]}}', '{{given.box}}', read, '{{given.v_new}}']
+        - cells: ['{{given.msgs[1]}}', '{{given.box}}', unread, '{{given.v_old}}']
+    - id: jobs
+      label: send_jobs
+      note: One row per mail to deliver to one destination.
+      reveal: jobs
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, note: Made when the mail is accepted}
+        - {text: request_key, sub: text, badge: unique, note: 'With destination, unique: a repeat of a send finds its jobs'}
+        - {text: message_id, sub: text, badge: fk, ref: messages.message_id, note: The mail to send}
+        - {text: destination, sub: text, badge: unique, note: 'With request_key, unique. Jobs are spread by it'}
+        - {text: state, sub: text, note: 'queued, claimed, waiting, done or bounced'}
+        - {text: attempts, sub: int, note: Tries so far}
+        - {text: next_try, sub: time, note: When it is next due}
+        - {text: claimed_until, sub: time, note: Until when a worker holds it}
+      - title: example rows
+        columns: [job_id, destination, state, attempts, next_try]
+        lines:
+        - cells: ['{{given.jobs[0]}}', big-mail, waiting, '{{given.tries[1]}}', '{{given.next_try[0]}}']
+        - cells: ['{{given.jobs[1]}}', small-mail, queued, '{{given.tries[0]}}', '{{given.next_try[1]}}']
+    - id: changes
+      label: mailbox_changes
+      note: One numbered entry per change, written in the same transaction as the change.
+      reveal: changes
+      compartments:
+      - title: columns
+        lines:
+        - {text: mailbox_id, sub: text, badge: pk, note: The mailbox}
+        - {text: seq, sub: int, badge: pk, note: 'One more than the one before, with no gaps'}
+        - {text: message_id, sub: text, badge: fk, ref: messages.message_id, note: The message changed}
+        - {text: kind, sub: text, note: 'arrived, read, moved or deleted'}
+      - title: example rows
+        columns: [seq, message_id, kind]
+        lines:
+        - cells: ['{{given.seqs[0]}}', '{{given.msgs[0]}}', arrived]
+        - cells: ['{{given.seqs[1]}}', '{{given.msgs[0]}}', read]
+        - cells: ['{{given.seqs[2]}}', '{{given.msgs[1]}}', deleted]
+    - id: refused
+      label: refused_addresses
+      note: Addresses that have said no for good, so we stop sending to them.
+      reveal: refused
+      compartments:
+      - title: columns
+        lines:
+        - {text: address, sub: text, badge: pk, note: The recipient address}
+        - {text: reason, sub: text, note: What the other server said}
+      - title: example rows
+        columns: [address, reason]
+        lines:
+        - cells: ['sam@oldmail', no such user]
+        - cells: ['lee@closed', mailbox disabled]
+
+- id: scan
+  form: chart
+  title: Cores to scan mail at peak
+  reveal:
+  - {id: cores, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Scanning every body, value: '{{no_early_cores}}', tone: bad}
+      - {label: Scanning after turning some away, value: '{{scan_cores}}', tone: good}
+
+- id: resend
+  form: row
+  title: A submit sent twice
+  reveal:
+  - {id: sends, role: example, label: 'the app sends, loses the reply, sends again'}
+  - {id: result, role: answer, label: what the queue holds}
+  row:
+    strips:
+    - label: First send
+      cells:
+      - {text: '{{given.req}}', sub: the app's own key}
+      - {text: reply lost, sub: the app sees nothing, tone: muted}
+    - label: Sent again
+      cells:
+      - {text: '{{given.req}}', sub: the same request}
+    - label: What the queue holds
+      reveal: result
+      cells:
+      - {text: '{{given.jobs[0]}}', sub: 'one job, found again', tone: good}
+      - {text: same job, sub: returned to the app, tone: good}
+
+- id: crash
+  form: sequence
+  title: A worker that dies after delivering
+  reveal:
+  - {id: died, role: setup, label: a worker that dies after delivering}
+  - {id: after, role: answer, label: what happens to the job}
+  sequence:
+    actors:
+    - {id: sender, of: diagram}
+    - {id: outq, of: diagram}
+    - {id: next, label: Another worker, kind: worker}
+    - {id: remote, of: diagram}
+    messages:
+    - {from: sender, to: outq, label: take job}
+    - {from: sender, to: remote, label: deliver}
+    - {from: remote, to: sender, label: '{{given.ok}}', reply: true, lost: true}
+    - {from: outq, to: next, label: job again, reveal: after}
+    - {from: next, to: remote, label: deliver, reveal: after}
+    - {from: remote, to: next, label: '{{given.ok}}', reply: true, reveal: after}
+    - {from: next, to: outq, label: done, reveal: after}
+
+- id: attempts
+  form: chart
+  title: Tries over the days we keep trying
+  reveal:
+  - {id: tries, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Retrying at the first wait throughout, value: '{{flat_attempts}}', tone: bad}
+      - {label: 'Waits that grow, then stop growing', value: '{{total_attempts}}', tone: good}
+
+- id: rates
+  form: chart
+  title: Retry rates for one big backlog
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Every job retrying at the first wait, value: '{{flat_retry_qps}}', tone: bad}
+      - {label: Our limit for that destination, value: '{{domain_limit}}', tone: accent}
+      - {label: Waits grown to the longest, value: '{{capped_retry_qps}}', tone: good}
+
+- id: lifecycle
+  form: network
+  title: The life of one delivery job
+  reveal:
+  - {id: taken, role: setup, label: a job taken and tried}
+  - {id: outcomes, role: answer, label: 'delivered, or tried again later'}
+  - {id: giveup, role: answer, label: giving up}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: queued, label: Queued, kind: state}
+    - {id: trying, label: Being tried, kind: state}
+    - {id: done, label: Delivered, kind: end, tone: good, reveal: outcomes}
+    - {id: waiting, label: 'Waits, then is tried again', kind: state, tone: accent, reveal: outcomes}
+    - {id: bounced, label: Bounced to the sender, kind: end, tone: bad, reveal: giveup}
+    edges:
+    - {from: queued, to: trying, label: a worker takes it}
+    - {from: trying, to: done, label: '{{given.ok}}'}
+    - {from: trying, to: waiting, label: '{{given.temp}}, or no answer'}
+    - {from: trying, to: bounced, label: '{{given.perm}}'}
+    - {from: waiting, to: bounced, label: 'after {{give_up_days}}'}
+
+- id: pacer
+  form: network
+  title: Sending to one destination
+  reveal:
+  - {id: start, role: setup, label: a worker and another server}
+  - {id: paced, role: answer, label: a limit for each destination}
+  - {id: probe, role: answer, label: testing a destination that is down}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: outq, of: diagram, reveal: paced}
+    - {id: pacer, label: Destination pacer, kind: service, reveal: paced}
+    - {id: sender, of: diagram}
+    - {id: probe, label: One probe mail, kind: step, reveal: probe}
+    - {id: remote, of: diagram}
+    edges:
+    - {from: outq, to: pacer, label: due jobs}
+    - {from: pacer, to: sender, label: 'up to {{domain_limit}}'}
+    - {from: sender, to: remote, label: deliver}
+    - {from: pacer, to: probe, label: when it looks down}
+    - {from: probe, to: remote, label: one try}
+
+- id: devices
+  form: row
+  title: Two devices change one message
+  reveal:
+  - {id: case, role: example, label: 'a delete on one device, a read mark on another'}
+  - {id: clock, role: answer, label: merged by the time of each write}
+  - {id: version, role: answer, label: merged by the version each device saw}
+  row:
+    strips:
+    - label: Laptop
+      cells:
+      - {text: 'deletes {{given.msgs[0]}}', sub: while online}
+    - label: Phone, offline for a while
+      cells:
+      - {text: 'marks {{given.msgs[0]}} read', sub: sent when it reconnects}
+    - label: Merged by the time of each write
+      reveal: clock
+      cells:
+      - {text: delete, sub: written earlier, tone: muted}
+      - {text: read mark, sub: 'written later, wins', tone: bad}
+      - {text: message back, sub: in the inbox again, tone: bad}
+    - label: Merged by the version each device saw
+      reveal: version
+      cells:
+      - {text: delete, sub: 'now version {{given.v_new}}'}
+      - {text: read mark, sub: 'sent from version {{given.v_old}}, refused', tone: accent}
+      - {text: phone catches up, sub: the message is gone, tone: good}
+
+- id: stall
+  form: sequence
+  title: A worker that stalls past its claim
+  reveal:
+  - {id: stalled, role: setup, label: a worker stalls while it holds a job}
+  - {id: late, role: answer, label: what its late write does}
+  sequence:
+    actors:
+    - {id: sender, of: diagram}
+    - {id: outq, of: diagram}
+    - {id: next, label: Another worker, kind: worker}
+    - {id: remote, of: diagram}
+    messages:
+    - {from: sender, to: outq, label: 'take {{given.jobs[0]}}, try {{given.claims[0]}}', detail: 'The worker claims the job for a while, and the claim makes this try number {{given.claims[0]}}.'}
+    - {from: sender, label: stalls, detail: 'It stalls before it hears back, and its claim runs out.'}
+    - {from: outq, to: next, label: 'job again, try {{given.claims[1]}}', reveal: late, detail: 'The job is due again. The new claim makes it try {{given.claims[1]}}.'}
+    - {from: next, to: remote, label: delivers, reveal: late, detail: The other worker hands the mail over.}
+    - {from: remote, to: next, label: '{{given.ok}}', reply: true, reveal: late, detail: The other server has it.}
+    - {from: next, to: outq, label: 'done, try {{given.claims[1]}}', reveal: late, detail: 'The job still holds try {{given.claims[1]}}, so done is applied.'}
+    - {from: sender, to: outq, label: 'try later, try {{given.claims[0]}}', reveal: late, detail: 'The first worker wakes and reports what it got before the stall.'}
+    - {from: outq, to: sender, label: refused, reply: true, reveal: late, detail: 'The job has moved on to try {{given.claims[1]}}, so the late write cannot set back a finished job.'}
+
+- id: resync
+  form: sequence
+  title: A phone back after weeks offline
+  reveal:
+  - {id: back, role: setup, label: the phone asks from an old number}
+  - {id: full, role: answer, label: one full catch-up}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: sync, of: diagram}
+    - {id: mailstore, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'ask, since {{given.stale_seq}}', detail: 'The phone asks for what came after the last number it saw, {{given.stale_seq}}.'}
+    - {from: gateway, to: sync, label: pass on, detail: The gateway passes it to a sync server.}
+    - {from: sync, to: mailstore, label: 'changes after {{given.stale_seq}}', detail: The sync service asks for the changes after that number.}
+    - {from: mailstore, to: sync, label: no longer kept, reply: true, detail: 'Changes are kept for {{sync_days}}, and those are older.'}
+    - {from: sync, to: gateway, label: start again, reply: true, detail: The phone is told its number is too old.}
+    - {from: gateway, to: client, label: start again, reply: true, detail: The phone cannot catch up change by change.}
+    - {from: client, to: gateway, label: whole mailbox, reveal: full, detail: 'It asks for the whole mailbox, once.'}
+    - {from: gateway, to: sync, label: pass on, reveal: full, detail: The gateway passes it on.}
+    - {from: sync, to: mailstore, label: read it all, reveal: full, detail: The sync service reads the mailbox as it is now.}
+    - {from: mailstore, to: sync, label: 'mailbox, at {{given.seqs[2]}}', reply: true, reveal: full, detail: 'The store returns it with the latest number, {{given.seqs[2]}}.'}
+    - {from: sync, to: gateway, label: the mailbox, reply: true, reveal: full, detail: The answer goes back.}
+    - {from: gateway, to: client, label: 'mailbox, from {{given.seqs[2]}}', reply: true, reveal: full, detail: 'The phone replaces what it held and follows from {{given.seqs[2]}} as usual.'}
+
+- id: failover
+  form: sequence
+  title: A mailbox's leader fails
+  reveal:
+  - {id: dies, role: setup, label: the leader numbers a change and dies}
+  - {id: after, role: answer, label: what a device sees next}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: sync, of: diagram}
+    - {id: mailstore, of: diagram}
+    - {id: copy, label: Copy that takes over, kind: database}
+    messages:
+    - {from: mailstore, to: copy, label: 'change {{given.seqs[1]}}', detail: 'The leader gives a change the number {{given.seqs[1]}} and copies it.'}
+    - {from: copy, to: mailstore, label: held, reply: true, detail: 'A majority of copies now hold it, so it counts.'}
+    - {from: mailstore, to: sync, label: 'change {{given.seqs[1]}}', detail: Only now can it be shown.}
+    - {from: sync, to: gateway, label: 'change {{given.seqs[1]}}', reply: true, detail: The waiting request is answered.}
+    - {from: gateway, to: client, label: 'change {{given.seqs[1]}}', reply: true, detail: 'The device now holds {{given.seqs[1]}}.'}
+    - {from: mailstore, to: copy, label: 'change {{given.seqs[2]}}', lost: true, detail: 'The leader numbers another change {{given.seqs[2]}} and dies before any copy holds it. It was never shown.'}
+    - {from: client, to: gateway, label: 'since {{given.seqs[1]}}', reveal: after, detail: 'The device asks for what came after {{given.seqs[1]}}.'}
+    - {from: gateway, to: sync, label: pass on, reveal: after, detail: The gateway passes it to a sync server.}
+    - {from: sync, to: copy, label: 'changes after {{given.seqs[1]}}', reveal: after, detail: 'The copy that took over holds every number a device could have seen.'}
+    - {from: copy, to: sync, label: 'change {{given.seqs[2]}}, a new one', reply: true, reveal: after, detail: 'It goes on after {{given.seqs[1]}}. Giving {{given.seqs[2]}} to another change is safe, since the old one was never shown.'}
+    - {from: sync, to: gateway, label: 'change {{given.seqs[2]}}', reply: true, reveal: after, detail: The answer goes back.}
+    - {from: gateway, to: client, label: 'change {{given.seqs[2]}}', reply: true, reveal: after, detail: 'No gap, and no number that now means a different change.'}

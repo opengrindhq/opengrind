@@ -1,0 +1,50 @@
+#include <string>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    string minInteger(string num, int k) {
+        int n = num.size();
+        vector<int> tree(n + 1, 0);
+        for (int i = 0; i < n; i++) {
+            update(tree, i, 1);
+        }
+        vector<vector<int>> where(10);
+        for (int i = 0; i < n; i++) {
+            where[num[i] - '0'].push_back(i);
+        }
+        vector<size_t> head(10, 0);
+        string out;
+        for (int step = 0; step < n; step++) {
+            for (int d = 0; d < 10; d++) {
+                if (head[d] < where[d].size()) {
+                    int p = where[d][head[d]];
+                    int cost = unplacedBefore(tree, p);
+                    if (cost <= k) {
+                        k -= cost;
+                        head[d]++;
+                        update(tree, p, -1);
+                        out.push_back(static_cast<char>('0' + d));
+                        break;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    void update(vector<int>& tree, int i, int delta) {
+        for (int j = i + 1; j < (int)tree.size(); j += j & -j) {
+            tree[j] += delta;
+        }
+    }
+
+    int unplacedBefore(const vector<int>& tree, int p) {
+        int total = 0;
+        for (int j = p; j > 0; j -= j & -j) {
+            total += tree[j];
+        }
+        return total;
+    }
+};

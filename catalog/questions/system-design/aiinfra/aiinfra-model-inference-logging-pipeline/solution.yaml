@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: models, label: Models in production that log their predictions, value: 400, unit: models}
+    - {id: avg_preds, label: Predictions per second across all models on average, value: 1000000, unit: predictions/s}
+    - {id: peak_factor, label: Peak traffic over average, value: 2, unit: x}
+    - {id: machines, label: Serving machines that run the models, value: 2500, unit: machines}
+    - {id: header_bytes, label: 'Bytes of a record without its inputs: ids, version, output, latency, times', value: 120, unit: bytes}
+    - {id: input_bytes, label: 'Bytes of a record''s inputs, about 150 numbers and categories encoded', value: 1500, unit: bytes}
+    - {id: personal_bytes, label: 'Bytes of a record''s inputs that are identifiers or personal fields', value: 150, unit: bytes}
+    - {id: heavy_share, label: Share of predictions that carry a large text or image payload, value: 0.05}
+    - {id: heavy_bytes, label: Average size of such a payload, value: 60000, unit: bytes}
+    - {id: inline_cap, label: Bytes of a large payload kept with every record, value: 4000, unit: bytes}
+    - {id: heavy_keep, label: Share of large payloads kept whole, value: 0.05}
+    - {id: batch_ratio, label: Compression of record batches on the machine and in the log, value: 2.5, unit: x}
+    - {id: column_ratio, label: Compression of the same records in columnar files, value: 4, unit: x}
+    - {id: hot_days, label: Days records stay in the standard tier, value: 30, unit: days}
+    - {id: keep_days, label: 'Days records are kept in all, for audit', value: 365, unit: days}
+    - {id: queue_hours, label: Hours the capture log keeps records, value: 24, unit: h}
+    - {id: queue_copies, label: Copies the capture log keeps of each record, value: 3, unit: copies}
+    - {id: hot_price, label: Standard object storage price, value: 0.02, unit: '$/GB-month'}
+    - {id: cold_price, label: Infrequent-access object storage price, value: 0.004, unit: '$/GB-month'}
+    - {id: disk_price, label: Disk price for the capture log, value: 0.08, unit: '$/GB-month'}
+    - {id: enqueue_ms, label: Time the request thread spends handing a record to the buffer, value: 0.002, unit: ms}
+    - {id: predict_ms, label: 'A prediction''s own latency at the 99th percentile', value: 30, unit: ms}
+    - {id: ring_bytes, label: Memory of the in-process buffer, value: 64000000, unit: bytes}
+    - {id: spool_bytes, label: Disk set aside on each machine for records not yet shipped, value: 20000000000, unit: bytes}
+    - {id: slim_reserve, label: Share of that disk kept for records without their inputs, value: 0.2}
+    - {id: slot_s, label: Length of one time slot of the index, value: 600, unit: s}
+    - {id: index_entry_bytes, label: 'Bytes of one index entry after compression: ids, model, file, row', value: 24, unit: bytes}
+    - {id: get_ms, label: Time to first byte of one ranged read from the object store, value: 50, unit: ms}
+    - {id: subjects, label: People whose data appears in records and who have a key, value: 300000000, unit: people}
+    - {id: key_bytes, label: Bytes of one person's key with its id and state, value: 100, unit: bytes}
+    - {id: writer_rate, label: 'Records one writer core opens, protects and writes as columns per second', value: 20000, unit: records/s}
+    - {id: headroom, label: Capacity provisioned over the measured load, value: 2, unit: x}
+  formulas:
+    - {id: peak_preds, label: Predictions per second across all models at peak, formula: 'avg_preds * peak_factor', unit: predictions/s}
+    - {id: preds_day, label: Predictions a day, formula: 'avg_preds * DAY', unit: predictions}
+    - {id: preds_kept, label: Predictions held at once over the whole retention, formula: 'preds_day * keep_days', unit: predictions}
+    - {id: record_raw, label: Bytes of an ordinary record before compression, formula: 'header_bytes + input_bytes', unit: bytes, aside: true}
+    - {id: heavy_avg, label: Bytes large payloads add per prediction on average, formula: 'heavy_share * heavy_bytes', unit: bytes}
+    - {id: full_record, label: Bytes per prediction on average with every payload whole, formula: 'record_raw + heavy_avg', unit: bytes}
+    - {id: heavy_kept_avg, label: 'Bytes large payloads add per prediction once cut and sampled', formula: 'heavy_share * (inline_cap + heavy_keep * heavy_bytes)', unit: bytes}
+    - {id: kept_record, label: Bytes per prediction on average as kept, formula: 'record_raw + heavy_kept_avg', unit: bytes}
+    - {id: kept_day, label: Bytes a day as kept before compression, formula: 'avg_preds * kept_record * DAY', unit: bytes/day}
+    - {id: sealed_record, label: 'Sealed bytes of a record: short fields as they are, payloads compressed first', formula: 'personal_bytes + heavy_kept_avg / batch_ratio', unit: bytes}
+    - {id: open_record, label: Bytes of a record's open fields once compressed in columns, formula: '(record_raw - personal_bytes) / column_ratio', unit: bytes}
+    - {id: stored_day, label: Bytes a day written as columnar files, formula: 'avg_preds * (open_record + sealed_record) * DAY', unit: bytes/day}
+    - {id: hot_store, label: Bytes in the standard tier, formula: 'stored_day * hot_days', unit: bytes}
+    - {id: cold_store, label: Bytes in the infrequent tier, formula: 'stored_day * (keep_days - hot_days)', unit: bytes}
+    - {id: store_cost, label: Object storage cost of the records per month, formula: '(hot_store * hot_price + cold_store * cold_price) / GB', unit: '$/month'}
+    - {id: naive_cost, label: 'Storage per month: every payload whole, row batches, one tier, a year', formula: 'avg_preds * DAY * ((full_record - personal_bytes) / batch_ratio + personal_bytes) * keep_days * hot_price / GB', unit: '$/month', aside: true}
+    - {id: full_tier_cost, label: 'Storage per month: every payload whole, columnar files, two tiers', formula: 'avg_preds * DAY * (open_record + personal_bytes + heavy_avg / batch_ratio) * (hot_days * hot_price + (keep_days - hot_days) * cold_price) / GB', unit: '$/month', aside: true}
+    - {id: all_hot_cost, label: 'Storage per month: payloads cut, columnar, all a year in the standard tier', formula: 'stored_day * keep_days * hot_price / GB', unit: '$/month', aside: true}
+    - {id: queue_store, label: Disk the capture log holds with its copies, formula: 'avg_preds * ((record_raw - personal_bytes) / batch_ratio + sealed_record) * queue_hours * HOUR * queue_copies', unit: bytes}
+    - {id: queue_cost, label: Capture log disk cost per month, formula: 'queue_store / GB * disk_price', unit: '$/month'}
+    - {id: index_day, label: Bytes of index written a day, formula: 'preds_day * index_entry_bytes', unit: bytes/day}
+    - {id: index_store, label: Bytes of index held over the retention, formula: 'index_day * keep_days', unit: bytes}
+    - {id: index_cost, label: Index storage cost per month in the same two tiers, formula: 'index_day * (hot_days * hot_price + (keep_days - hot_days) * cold_price) / GB', unit: '$/month'}
+    - {id: monthly_cost, label: 'Storage cost per month: records, capture log and index', formula: 'store_cost + queue_cost + index_cost', unit: '$/month'}
+    - {id: cost_per_model, label: That cost per model per month, formula: 'monthly_cost / models', unit: '$/model-month'}
+    - {id: model_hour, label: Bytes of columnar files one average model writes in an hour, formula: 'stored_day / models * HOUR / DAY', unit: bytes, aside: true}
+    - {id: model_slot, label: Bytes of columnar files one average model writes in one slot, formula: 'model_hour * slot_s / HOUR', unit: bytes, aside: true}
+    - {id: machine_peak, label: Predictions per second on one serving machine at peak, formula: 'peak_preds / machines', unit: predictions/s}
+    - {id: machine_bytes, label: 'Record bytes one machine hands to its buffer per second at peak, payloads whole', formula: 'machine_peak * full_record', unit: bytes/s}
+    - {id: spool_rate, label: Bytes per second one machine appends to its disk at peak, formula: 'machine_peak * ((record_raw - personal_bytes) / batch_ratio + sealed_record)', unit: bytes/s}
+    - {id: call_ratio, label: 'A prediction''s latency over the time capture adds to it', formula: 'predict_ms / enqueue_ms', unit: x}
+    - {id: capture_cores, label: 'Cores capture takes on one machine at peak: it seals once, half a writer''s work', formula: 'machine_peak / (writer_rate + writer_rate)', unit: cores}
+    - {id: ring_s, label: Seconds of records the in-process buffer holds at peak, formula: 'ring_bytes / machine_bytes', unit: s}
+    - {id: spool_h, label: Hours of full records the machine's disk holds at peak, formula: 'spool_bytes / spool_rate / HOUR', unit: h}
+    - {id: slim_ratio, label: A kept record over one without its inputs, formula: 'kept_record / header_bytes', unit: x, aside: true}
+    - {id: mark_h, label: Hours until the disk reaches the mark, formula: 'spool_h - spool_h * slim_reserve', unit: h, aside: true}
+    - {id: slim_h, label: Hours the reserve then holds records without inputs, formula: 'spool_h * slim_reserve * slim_ratio', unit: h, aside: true}
+    - {id: slim_end_h, label: 'Hours until a machine drops its first record, and the oldest it keeps', formula: 'mark_h + slim_h', unit: h, aside: true}
+    - {id: key_wait_h, label: 'Hours a sealed record can wait: the spool''s oldest, then the log''s', formula: 'slim_end_h + queue_hours', unit: h, aside: true}
+    - {id: writer_cores, label: Writer cores at peak with headroom, formula: 'peak_preds / writer_rate * headroom', unit: cores}
+    - {id: key_store, label: Bytes of every person's key, formula: 'subjects * key_bytes', unit: bytes}
+    - {id: slot_entries, label: Index entries in one time slot on average, formula: 'avg_preds * slot_s', unit: entries, aside: true}
+    - {id: slot_index, label: Bytes of one time slot's index, formula: 'slot_entries * index_entry_bytes', unit: bytes}
+    - {id: two_gets_ms, label: Time after two reads in a row, formula: 'get_ms + get_ms', unit: ms, aside: true}
+    - {id: lookup_ms, label: 'Time to find one prediction: three reads in a row', formula: 'two_gets_ms + get_ms', unit: ms}
+    - {id: cold_lookup_ms, label: 'The same with the manifest entry and file footer not cached: two reads more', formula: 'lookup_ms + two_gets_ms', unit: ms, aside: true}
+    - {id: kv_cost, label: 'The same entries in a replicated key-value store on disk, per month', formula: 'index_store * queue_copies / GB * disk_price', unit: '$/month', aside: true}
+    - {id: hour_bytes, label: Columnar bytes every model writes in one hour, formula: 'stored_day * HOUR / DAY', unit: bytes, aside: true}
+rubric:
+  strong:
+    - Hands each record to a bounded in-process buffer and a local disk, so a prediction never waits on the network, and works out the time added per call and the bytes a second per machine
+    - States the loss policy with numbers, sheds inputs before whole records, and counts every record shed or dropped by model and version
+    - Sizes a record from its inputs, finds that large payloads make most of the bytes, and turns compression and two storage tiers into dollars a month
+    - Classifies every input field in the model's schema, protects sensitive ones before they leave the process, and deletes a person by destroying their key
+    - Partitions columnar files by model, version and time, and finds one prediction among trillions with a sorted index per time slot in a few reads
+    - Gives every capture its own id, so retries and replays are removed by id and late records still land where a lookup finds them
+  weak:
+    - Sends each record over the network inside the request, or blocks when a buffer is full
+    - Logs full inputs and never works out the bytes or the bill
+    - Writes sensitive inputs in plain text, or plans deletion as a rewrite of every file
+    - Finds a prediction by scanning a day of files, or puts every id in a key-value store that costs more than the data
+    - Claims each record arrives exactly once with nothing that removes a copy
+commonMistakes:
+  - Sending each record to the log inside the request, so a slow or down log slows or fails predictions
+  - Blocking predictions when the buffer fills, or dropping records without counting them
+  - Logging full inputs without the arithmetic, so a few large payloads quietly make most of the bill
+  - Writing sensitive inputs as they came and planning to delete a person by rewriting petabytes of files
+  - Finding one prediction by scanning files, or indexing every id in a key-value store that costs more than the data
+  - Assuming each record arrives once, so retries and replays are counted twice
+vocabulary: [bounded buffer, local spool, drop count, slim record, capture id, columnar file, compression ratio, storage tier, field classification, envelope encryption, per-subject key, keyed token, partition pruning, sorted index file, late record, manifest commit]

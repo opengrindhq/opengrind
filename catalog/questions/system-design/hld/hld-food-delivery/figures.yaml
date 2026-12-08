@@ -1,0 +1,603 @@
+# The figures of hld-food-delivery, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  orders: ["o-5101", "o-5102"]
+  couriers: ["c-402", "c-871"]
+  events: ["ev-1", "ev-2"]
+  event_times: ["19:02:11", "19:02:14"]
+  offer_until: ["19:03:20"]
+  a_c1: 3
+  a_c2: 4
+  b_c1: 2
+  b_c2: 9
+  entry_ids: ["e-1", "e-2", "e-3", "e-4", "e-5", "e-6"]
+  cust_amt: -3900
+  rest_amt: 3000
+  courier_amt: 600
+  fee_amt: 300
+  refund_back: 1000
+  refund_out: -1000
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one order from customer to kitchen}
+  - {id: data, role: answer, label: what the order store keeps}
+  - {id: couriers, role: answer, label: where couriers are}
+  - {id: match, role: answer, label: finding a courier}
+  - {id: offer, role: answer, label: 'one courier, one offer'}
+  - {id: eta, role: answer, label: estimates that stay current}
+  - {id: pay, role: answer, label: money and the card provider}
+  network:
+    style: system
+    nodes:
+    - {id: customer, label: Customer app, kind: client, layer: 0, note: orders food}
+    - {id: restaurant, label: Restaurant tablet, kind: client, layer: 0, note: accepts and cooks}
+    - {id: courier, label: Courier app, kind: client, layer: 0, note: carries the food, reveal: couriers}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets every app in}
+    - {id: orders, label: Order service, kind: service, lane: write, layer: 2, note: takes and moves orders, hover: 'Takes orders and keeps nothing itself; many copies run'}
+    - {id: matcher, label: Matcher, kind: worker, lane: write, layer: 2, note: picks each courier, reveal: match, hover: 'One for each zone, with a spare held ready'}
+    - {id: eta, label: ETA service, kind: service, lane: read, layer: 2, note: keeps arrival times, reveal: eta, hover: 'Answers tracking from the times it holds, never by asking routing'}
+    - id: orderdb
+      label: Order store
+      kind: database
+      layer: 3
+      note: every order and courier
+      hover: 'The one place that says what state an order or a courier is in'
+      compartments:
+      - title: each order
+        lines:
+        - {text: 'order → state, courier', reveal: data}
+        - {text: an event for each change, reveal: data}
+        - {text: key made on the phone, reveal: data}
+      - title: each courier
+        lines:
+        - {text: 'free, offered or busy', reveal: offer}
+        - {text: when the offer ends, reveal: offer}
+    - {id: index, label: Courier index, kind: cache, layer: 3, note: where couriers are now, reveal: couriers, hover: 'Couriers by place, in memory, rebuilt from location updates'}
+    - {id: payments, label: Payment service, kind: service, lane: write, layer: 3, note: moves the money, reveal: pay}
+    - {id: routing, label: Routing service, kind: external, layer: 4, note: times trips by road, reveal: match, hover: 'Used as it is, and it takes only so many requests a second'}
+    - id: ledger
+      label: Money record
+      kind: database
+      layer: 4
+      note: every movement of money
+      reveal: pay
+      compartments:
+      - title: each movement
+        lines:
+        - {text: 'order, step, account → amount', reveal: pay}
+        - {text: 'only added to, never changed', reveal: pay}
+    - {id: provider, label: Card provider, kind: external, layer: 4, note: holds and takes money, reveal: pay}
+    edges:
+    - {from: customer, to: gateway, label: places an order}
+    - {from: restaurant, to: gateway, label: accepts orders}
+    - {from: courier, to: gateway, label: 'sends where it is, takes offers', reveal: couriers}
+    - {from: gateway, to: orders, label: passes orders on}
+    - {from: gateway, to: index, label: passes on where couriers are, reveal: couriers}
+    - {from: gateway, to: eta, label: asks when it arrives, reveal: eta}
+    - {from: orders, to: orderdb, label: saves each change}
+    - {from: orders, to: payments, label: 'holds, then takes money', reveal: pay}
+    - {from: payments, to: ledger, label: writes each movement, reveal: pay}
+    - {from: payments, to: provider, label: asks the card, reveal: pay}
+    - {from: matcher, to: orderdb, label: 'finds due orders, makes offers', reveal: match}
+    - {from: matcher, to: index, label: finds couriers nearby, reveal: match}
+    - {from: matcher, to: routing, label: times the trips, reveal: match}
+    - {from: eta, to: index, label: reads positions, reveal: eta}
+    - {from: eta, to: routing, label: asks for a route, reveal: eta}
+    - {from: eta, to: orderdb, label: reads the order, reveal: eta}
+
+- id: place
+  form: sequence
+  title: Placing an order
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: customer, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: orderdb, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: restaurant, of: diagram}
+    messages:
+    - {from: customer, to: gateway, label: order, detail: 'The customer places the order, with a client order key made on the phone, so a retry is the same order.'}
+    - {from: gateway, to: orders, label: pass on, detail: 'The gateway sends it to an order service.'}
+    - {from: orders, to: orderdb, label: placed, detail: 'One transaction writes the order, its placed event and an outbox row. The row makes sure the next steps are not lost if this server dies.'}
+    - {from: orders, to: payments, label: authorize, detail: 'The order service asks the payment service to set money aside, with the order id as the key.'}
+    - {from: payments, to: orders, label: set aside, reply: true, detail: 'The card provider has set the money aside and nothing is taken yet. The payment service records it first.'}
+    - {from: orders, to: gateway, label: new order, async: true, detail: 'The order is paid for in principle, so the kitchen is to be told.'}
+    - {from: gateway, to: restaurant, label: new order, async: true, detail: 'The tablet picks the order up through the gateway.'}
+    - {from: restaurant, to: gateway, label: accept, detail: 'The kitchen accepts and says how long it needs.'}
+    - {from: gateway, to: orders, label: pass on, detail: 'The gateway passes the answer on.'}
+    - {from: orders, to: orderdb, label: accepted, detail: 'The accepted event is written, with the time matching should start, worked out from the prep time.'}
+    - {from: orders, to: gateway, label: confirmed, reply: true, detail: 'The order service answers the kitchen''s accept, and sends the confirmation on for the customer.'}
+    - {from: gateway, to: customer, label: confirmed, reply: true, detail: 'The customer sees the order confirmed and an arrival time.'}
+
+- id: match
+  form: sequence
+  title: Finding couriers for the orders now due
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: matcher, of: diagram}
+    - {id: orderdb, of: diagram}
+    - {id: index, of: diagram}
+    - {id: routing, of: diagram}
+    frames:
+    - {id: taken-first, label: if another zone took the courier first}
+    messages:
+    - {from: matcher, to: orderdb, label: due orders, detail: 'Every few seconds the matcher asks which orders in its zone have reached their start time.'}
+    - {from: orderdb, to: matcher, label: the orders, reply: true, detail: 'It gets about this many orders in a busy window: {{zone_orders}}.'}
+    - {from: matcher, to: index, label: free couriers near, detail: 'For each order it asks the index for free couriers near the restaurant.'}
+    - {from: index, to: matcher, label: candidates, reply: true, detail: 'The index answers from memory, from its grid cells.'}
+    - {from: matcher, to: routing, label: time the top few, detail: 'The routing service times the nearest couriers for each order, {{route_candidates}} at most.'}
+    - {from: routing, to: matcher, label: travel times, reply: true, detail: 'It returns the travel time from each courier to each restaurant.'}
+    - {from: matcher, label: solve once, detail: 'The matcher solves one assignment for all the orders of the window together.'}
+    - {from: matcher, to: orderdb, label: offer, detail: 'Each offer is one conditional update that changes a courier from free to offered, with an end time taken from the database clock.'}
+    - {from: orderdb, to: matcher, label: won or lost, reply: true, detail: 'One row changed means the courier is this order''s to offer. None changed means another zone got there first.'}
+    - {from: matcher, label: next best, frame: taken-first, detail: 'The matcher tries its next best courier for that order.'}
+
+- id: offer
+  form: sequence
+  title: Offering an order to a courier
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: courier, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: orderdb, of: diagram}
+    frames:
+    - {id: declined, label: if the offer is declined}
+    messages:
+    - {from: courier, to: gateway, label: poll, detail: 'The courier app polls for an offer.'}
+    - {from: gateway, to: orders, label: pass on, detail: 'The gateway sends it to an order service.'}
+    - {from: orders, to: orderdb, label: read my offer, detail: 'The service looks for an offer made to this courier.'}
+    - {from: orderdb, to: orders, label: the offer, reply: true, detail: 'The row holds the order and the time the offer ends.'}
+    - {from: orders, to: gateway, label: offer, reply: true, detail: 'The offer goes back.'}
+    - {from: gateway, to: courier, label: offer shown, reply: true, detail: 'The courier has {{offer_timeout_s}} to answer.'}
+    - {from: courier, to: gateway, label: accept, detail: 'The courier accepts.'}
+    - {from: gateway, to: orders, label: pass on, detail: 'The gateway sends it on.'}
+    - {from: orders, to: orderdb, label: offered to assigned, detail: 'A conditional update that works only while the offer is still live by the database clock. A late accept changes nothing.'}
+    - {from: orderdb, to: orders, label: ok, reply: true, detail: 'The order is assigned to this courier and the customer is told.'}
+    - {from: courier, to: gateway, label: decline, frame: declined, detail: 'A decline, or no answer in time, ends the offer.'}
+    - {from: gateway, to: orders, label: pass on, frame: declined, detail: 'The gateway sends it on.'}
+    - {from: orders, to: orderdb, label: free again, frame: declined, detail: 'The courier is free again and the order goes into the next matching round.'}
+
+- id: deliver
+  form: sequence
+  title: Delivering and taking the money
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: courier, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: provider, of: diagram}
+    frames:
+    - {id: no-reply, label: if the capture gets no reply}
+    messages:
+    - {from: courier, to: gateway, label: delivered, detail: 'The courier marks the order delivered at the door.'}
+    - {from: gateway, to: orders, label: pass on, detail: 'The gateway sends it to an order service.'}
+    - {from: orders, label: record, detail: 'The service appends a delivered event to the order store. Nothing is taken yet.'}
+    - {from: orders, to: payments, label: capture, detail: 'Only now is money taken. The order id is the key, so a retry is the same capture.'}
+    - {from: payments, to: provider, label: capture, detail: 'The payment service asks the card provider to take the money it set aside.'}
+    - {from: provider, to: payments, label: captured, reply: true, detail: 'The card provider confirms.'}
+    - {from: payments, to: ledger, label: entries, detail: 'Entries are appended for the customer, the restaurant, the courier and the fee. None is ever changed.'}
+    - {from: payments, to: orders, label: done, reply: true, detail: 'The order service marks the money captured. The customer is told on the next tracking check.'}
+    - {from: payments, to: provider, label: ask, frame: no-reply, detail: 'With no answer, the payment service asks about this order by its key and never repeats the capture blind.'}
+    - {from: provider, to: payments, label: outcome, reply: true, frame: no-reply, detail: 'It says whether the money was taken, and the entries follow from that.'}
+
+- id: release
+  form: sequence
+  title: An order that never arrives
+  reveal:
+  - {id: failed, role: setup, label: the order ends without food}
+  - {id: released, role: answer, label: the money set aside goes back}
+  sequence:
+    actors:
+    - {id: orders, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: provider, of: diagram}
+    messages:
+    - {from: orders, label: '{{given.orders[1]}} failed', detail: 'The order ends without food reaching the door, and the order service writes it failed.'}
+    - {from: orders, to: payments, label: 'let the hold go', reveal: released, detail: 'It asks the payment service to give back the money set aside, with the order id as the key.'}
+    - {from: payments, to: provider, label: 'give it back', reveal: released, detail: 'The payment service asks the card provider to let the money go.'}
+    - {from: provider, to: payments, label: released, reply: true, reveal: released, detail: 'The money was only set aside, so none ever moved.'}
+    - {from: payments, to: orders, label: nothing taken, reply: true, reveal: released, detail: 'The customer is never charged for this order.'}
+
+- id: failover
+  form: sequence
+  title: A zone's matcher stops, and the spare takes over
+  reveal:
+  - {id: stops, role: setup, label: the matcher stops after an offer}
+  - {id: spare, role: answer, label: the spare picks up the zone}
+  sequence:
+    actors:
+    - {id: matcher, of: diagram}
+    - {id: spare, label: Spare matcher, kind: worker}
+    - {id: orderdb, of: diagram}
+    messages:
+    - {from: matcher, to: orderdb, label: 'offer {{given.couriers[1]}} {{given.orders[1]}}', detail: 'The matcher makes an offer, as one conditional update.'}
+    - {from: orderdb, to: matcher, label: changed one row, reply: true, detail: 'The offer is a row in the store now.'}
+    - {from: matcher, label: stops, tone: bad, detail: 'The matcher dies before the rest of its round.'}
+    - {from: spare, to: orderdb, label: due orders in the zone, reveal: spare, detail: 'The spare takes the zone and reads the orders still waiting. It never needed the old matcher''s memory.'}
+    - {from: orderdb, to: spare, label: the orders still waiting, reply: true, reveal: spare, detail: 'The offer already made is a row, so it stands.'}
+    - {from: spare, to: orderdb, label: 'offer {{given.couriers[1]}} again', reveal: spare, detail: 'Should the spare try the same courier, the update only works if the courier is free.'}
+    - {from: orderdb, to: spare, label: changed none, reply: true, tone: good, reveal: spare, detail: 'The courier is already offered, so nobody gets two offers, and the spare moves to its next best courier.'}
+
+- id: index-restart
+  form: sequence
+  title: The courier index restarts empty
+  reveal:
+  - {id: empty, role: setup, label: the index comes back with nothing in it}
+  - {id: refill, role: answer, label: the next updates fill it}
+  sequence:
+    actors:
+    - {id: courier, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: index, of: diagram}
+    - {id: matcher, of: diagram}
+    messages:
+    - {from: index, label: 'restarts, empty', tone: bad, detail: 'Positions live only in memory, so a restart loses them.'}
+    - {from: matcher, to: index, label: 'free couriers near?', detail: 'The matcher asks as usual.'}
+    - {from: index, to: matcher, label: none known yet, reply: true, detail: 'An empty map is not the same as no couriers.'}
+    - {from: matcher, label: waits one update, detail: 'So the matcher pauses for about {{ping_s}} rather than offer from an empty map.'}
+    - {from: courier, to: gateway, label: '{{given.couriers[0]}} is here', reveal: refill, detail: 'Every courier sends a location every {{ping_s}}.'}
+    - {from: gateway, to: index, label: '{{given.couriers[0]}} is here', reveal: refill, detail: 'Within one round of updates the index knows every courier again.'}
+    - {from: matcher, to: index, label: 'free couriers near?', reveal: refill, detail: 'The matcher asks again.'}
+    - {from: index, to: matcher, label: '{{given.couriers[0]}}', reply: true, tone: good, reveal: refill, detail: 'Matching goes on.'}
+
+- id: routing-down
+  form: sequence
+  title: Routing stops answering, then comes back
+  reveal:
+  - {id: down, role: setup, label: routing stops answering}
+  - {id: rough, role: answer, label: what the customer sees meanwhile}
+  - {id: back, role: answer, label: when routing returns}
+  sequence:
+    actors:
+    - {id: customer, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: eta, of: diagram}
+    - {id: routing, of: diagram}
+    messages:
+    - {from: eta, to: routing, label: 'route {{given.orders[0]}}', lost: true, detail: 'The routing service gives no answer.'}
+    - {from: eta, label: straight-line speed, reveal: rough, detail: 'The ETA service works the time out from distance and a usual speed.'}
+    - {from: customer, to: gateway, label: 'when does it arrive?', reveal: rough, detail: 'The customer checks the order.'}
+    - {from: gateway, to: eta, label: pass on, reveal: rough, detail: 'The gateway asks the ETA service.'}
+    - {from: eta, to: gateway, label: a rough time, reply: true, reveal: rough, detail: 'It answers from what it holds.'}
+    - {from: gateway, to: customer, label: marked rough, reply: true, reveal: rough, detail: 'The customer sees a time and that it is rough.'}
+    - {from: eta, to: routing, label: oldest estimates first, reveal: back, detail: 'When routing returns, all {{moving_orders}} need a new route, so they are spread over one refresh interval of {{eta_refresh_s}}, never sent all at once.'}
+    - {from: routing, to: eta, label: travel times, reply: true, tone: good, reveal: back, detail: 'Each estimate is exact again within one refresh.'}
+
+- id: couriers
+  form: chart
+  title: Couriers online against couriers busy
+  reveal:
+  - {id: now, role: answer, label: the couriers and the planned share}
+  - {id: early, role: answer, label: couriers sent at placing}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Couriers online, value: '{{couriers_online}}'}
+      - {label: Busy for the trips themselves, value: '{{busy_jit}}', tone: good}
+      - {label: Needed at the planned busy share, value: '{{couriers_needed}}', tone: accent}
+      - {label: Busy when sent at placing, value: '{{busy_early}}', tone: bad, reveal: early}
+
+- id: routes
+  form: chart
+  title: Route requests against what routing gives
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: If checked on every update, value: '{{ping_routes}}', tone: bad}
+      - {label: What routing can take at most, value: '{{routing_qps}}'}
+      - {label: What we plan to use, value: '{{routing_usable}}', tone: accent}
+      - {label: Matching plus refreshes, value: '{{routing_load}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the order and money tables keep
+  caption: 'Orders, their events, money entries and couriers, with example rows'
+  reveal:
+  - {id: orders, role: answer, label: the order itself}
+  - {id: events, role: answer, label: what happened to it}
+  - {id: money, role: answer, label: money entries}
+  - {id: couriers, role: answer, label: couriers and offers}
+  network:
+    style: tables
+    nodes:
+    - id: orders
+      label: orders
+      note: 'One row per order, changed only by conditional updates.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: order_id, sub: text, badge: pk, note: 'Made by the order service'}
+        - {text: client_key, sub: text, badge: unique, note: 'From the phone: a retried place is the same order'}
+        - {text: state, sub: text, note: 'placed, accepted, offered, assigned, picked up, delivered or failed'}
+        - {text: courier_id, sub: text, note: 'Set when a courier accepts'}
+        - {text: start_at, sub: time, note: 'When matching should begin', reveal: couriers}
+      - title: example rows
+        columns: [order_id, state, courier_id]
+        lines:
+        - cells: ['{{given.orders[0]}}', delivered, '{{given.couriers[0]}}']
+        - cells: ['{{given.orders[1]}}', offered, '…']
+    - id: order-events
+      label: order_events
+      note: 'Appended in the same transaction as each change to an order.'
+      reveal: events
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: 'One row per thing that happened'}
+        - {text: order_id, sub: text, badge: fk, ref: orders.order_id, note: 'The order it belongs to'}
+        - {text: kind, sub: text, note: 'placed, accepted, picked up, delivered'}
+        - {text: at, sub: time, note: 'When it happened'}
+      - title: example rows
+        columns: [event_id, order_id, kind, at]
+        lines:
+        - cells: ['{{given.events[0]}}', '{{given.orders[0]}}', placed, '{{given.event_times[0]}}']
+        - cells: ['{{given.events[1]}}', '{{given.orders[0]}}', accepted, '{{given.event_times[1]}}']
+    - id: money-entries
+      label: money_entries
+      note: 'Appended by the payment service, never updated.'
+      reveal: money
+      compartments:
+      - title: columns
+        lines:
+        - {text: entry_id, sub: text, badge: pk, note: 'One row per movement of money'}
+        - {text: order_id, sub: text, badge: unique, note: 'With step and account, unique: one entry per step'}
+        - {text: account, sub: text, badge: unique, note: 'Customer, restaurant, courier or fee'}
+        - {text: amount, sub: int, note: 'Minor units; takes away from one account and adds to another'}
+        - {text: step, sub: text, badge: unique, note: 'Authorize, capture, or a refund with its own refund id'}
+      - title: example rows
+        columns: [entry_id, account, amount]
+        lines:
+        - cells: ['{{given.entry_ids[0]}}', customer, '{{given.cust_amt}}']
+        - cells: ['{{given.entry_ids[1]}}', restaurant, '{{given.rest_amt}}']
+    - id: couriers
+      label: couriers
+      note: 'Where a courier is free, offered or busy. Position lives in the index.'
+      reveal: couriers
+      compartments:
+      - title: columns
+        lines:
+        - {text: courier_id, sub: text, badge: pk, note: 'The courier'}
+        - {text: state, sub: text, note: 'free, offered or busy'}
+        - {text: offer_order, sub: text, badge: fk, ref: orders.order_id, note: 'The order offered, if any'}
+        - {text: offer_until, sub: time, note: 'End of the offer, by the database clock'}
+      - title: example rows
+        columns: [courier_id, state, offer_order, offer_until]
+        lines:
+        - cells: ['{{given.couriers[0]}}', free, '…', '…']
+        - cells: ['{{given.couriers[1]}}', offered, '{{given.orders[1]}}', '{{given.offer_until[0]}}']
+
+- id: window
+  form: network
+  title: From an accepted order to an offer
+  reveal:
+  - {id: wait, role: answer, label: when matching starts}
+  - {id: gather, role: answer, label: collecting orders together}
+  - {id: solve, role: answer, label: choosing couriers together}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: accepted, label: Order accepted, kind: state}
+    - {id: delay, label: 'Wait about {{dispatch_delay_s}}', kind: step}
+    - {id: collect, label: 'Collect orders now due, for {{match_window_s}}', kind: step, reveal: gather}
+    - {id: timed, label: 'Time the nearest {{route_candidates}} for each', kind: step, reveal: gather}
+    - {id: pick, label: One assignment for all of them, kind: step, reveal: solve}
+    - {id: offers, label: Offer each courier its order, kind: end, tone: good, reveal: solve}
+    edges:
+    - {from: accepted, to: delay}
+    - {from: delay, to: collect}
+    - {from: collect, to: timed}
+    - {from: timed, to: pick}
+    - {from: pick, to: offers}
+
+- id: greedy
+  form: row
+  title: Two orders and two couriers
+  caption: Minutes from each courier to each restaurant
+  reveal:
+  - {id: case, role: example, label: how far each courier is from each order}
+  - {id: nearest, role: answer, label: each order takes the nearest courier}
+  - {id: together, role: answer, label: both orders decided together}
+  data:
+    derive:
+    - {name: greedy_total, formula: 'a_c1 + b_c2'}
+    - {name: together_total, formula: 'a_c2 + b_c1'}
+  row:
+    strips:
+    - label: Order A, placed first
+      cells:
+      - {text: '{{given.a_c1}} min', sub: from courier P}
+      - {text: '{{given.a_c2}} min', sub: from courier Q}
+    - label: Order B, a moment later
+      cells:
+      - {text: '{{given.b_c1}} min', sub: from courier P}
+      - {text: '{{given.b_c2}} min', sub: from courier Q}
+    - label: A is served first and takes the nearest
+      reveal: nearest
+      cells:
+      - {text: A takes P, sub: '{{given.a_c1}} min'}
+      - {text: B is left with Q, sub: '{{given.b_c2}} min'}
+      - {text: '{{given.greedy_total}} min', sub: in all, tone: bad}
+    - label: Both orders decided together
+      reveal: together
+      cells:
+      - {text: A takes Q, sub: '{{given.a_c2}} min'}
+      - {text: B takes P, sub: '{{given.b_c1}} min'}
+      - {text: '{{given.together_total}} min', sub: in all, tone: good}
+
+- id: border
+  form: sequence
+  title: Two zones want one courier at the border
+  reveal:
+  - {id: both, role: setup, label: two matchers choose the same courier}
+  - {id: outcome, role: answer, label: what each matcher gets}
+  sequence:
+    actors:
+    - {id: north, label: Matcher north, kind: worker}
+    - {id: south, label: Matcher south, kind: worker}
+    - {id: orderdb, of: diagram}
+    messages:
+    - {from: north, to: orderdb, label: offer courier P}
+    - {from: south, to: orderdb, label: offer courier P}
+    - {from: orderdb, label: 'free to offered, only if free', reveal: outcome}
+    - {from: orderdb, to: north, label: changed one row, reply: true, tone: good, reveal: outcome}
+    - {from: orderdb, to: south, label: changed none, reply: true, tone: bad, reveal: outcome}
+    - {from: south, to: orderdb, label: offer courier Q, reveal: outcome}
+
+- id: eta-rule
+  form: network
+  title: What an arrival time does on each location update
+  reveal:
+  - {id: rule, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: ping, label: Courier update arrives, kind: state}
+    - {id: check, label: 'Refresh due, off route or kitchen late?', kind: decision}
+    - {id: advance, label: Advance along the route by progress}
+    - {id: reroute, label: 'Ask routing again, refresh every {{eta_refresh_s}}'}
+    - {id: shown, label: New arrival time shown, kind: end, tone: good}
+    edges:
+    - {from: ping, to: check}
+    - {from: check, to: reroute, label: 'yes'}
+    - {from: check, to: advance, label: 'no'}
+    - {from: reroute, to: shown}
+    - {from: advance, to: shown}
+
+- id: late-kitchen
+  form: sequence
+  title: A kitchen reports it is running late
+  reveal:
+  - {id: report, role: setup, label: the kitchen reports a delay}
+  - {id: moves, role: answer, label: the estimate moves}
+  sequence:
+    actors:
+    - {id: restaurant, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: orderdb, of: diagram}
+    - {id: eta, of: diagram}
+    - {id: routing, of: diagram}
+    messages:
+    - {from: restaurant, to: gateway, label: running late}
+    - {from: gateway, to: orders, label: forward}
+    - {from: orders, to: orderdb, label: new prep time}
+    - {from: eta, to: orderdb, label: sees the change, reveal: moves}
+    - {from: eta, to: routing, label: route again, reveal: moves}
+    - {from: routing, to: eta, label: travel time, reply: true, reveal: moves}
+    - {from: eta, to: orderdb, label: new arrival time, reveal: moves}
+
+- id: money
+  form: network
+  title: The life of the money for one order
+  reveal:
+  - {id: start, role: setup, label: an order is placed}
+  - {id: aside, role: answer, label: money at placing}
+  - {id: delivered, role: answer, label: the order arrives}
+  - {id: failed, role: answer, label: the order never arrives}
+  - {id: refund, role: answer, label: a refund}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: placed, label: Placed, kind: state}
+    - {id: held, label: Held, kind: state, reveal: aside}
+    - {id: taken, label: Taken, kind: state, tone: good, reveal: delivered}
+    - {id: released, label: Released, kind: state, tone: bad, reveal: failed}
+    - {id: partly, label: Refunded, kind: state, reveal: refund}
+    edges:
+    - {from: placed, to: held, label: authorize}
+    - {from: held, to: taken, label: delivered}
+    - {from: held, to: released, label: not delivered}
+    - {from: taken, to: partly, label: refund}
+
+- id: unknown
+  form: row
+  title: A capture that gets no reply
+  reveal:
+  - {id: call, role: example, label: a capture call that times out}
+  - {id: blind, role: answer, label: sending it again}
+  - {id: asked, role: answer, label: asking what happened}
+  row:
+    strips:
+    - label: The capture call
+      cells:
+      - {text: capture sent, sub: to the card provider}
+      - {text: no reply, sub: the call timed out, tone: muted}
+      - {text: '{{unknown_day}}', sub: end this way}
+    - label: Send it again, with nothing to say it was done
+      reveal: blind
+      cells:
+      - {text: second capture}
+      - {text: the first had worked, tone: muted}
+      - {text: charged twice, tone: bad}
+      then: The customer pays twice for one order
+    - label: Ask the provider about this order by its key
+      reveal: asked
+      cells:
+      - {text: ask by order key}
+      - {text: it was captured, tone: good}
+      - {text: 'record it, send nothing', tone: good}
+      then: If it was not captured, the one capture is sent
+
+- id: entries
+  form: network
+  title: Entries for one captured order
+  caption: 'A capture and a later partial refund, as rows'
+  reveal:
+  - {id: captured, role: answer, label: the capture}
+  - {id: refunded, role: answer, label: a partial refund}
+  data:
+    derive:
+    - {name: capture_sum, formula: 'cust_amt + rest_amt + courier_amt + fee_amt'}
+  network:
+    style: tables
+    nodes:
+    - id: rows
+      label: money_entries
+      note: 'The first four add up to {{given.capture_sum}}. A refund adds rows and changes none.'
+      compartments:
+      - title: example rows
+        columns: [entry_id, account, amount, step]
+        lines:
+        - cells: ['{{given.entry_ids[0]}}', customer, '{{given.cust_amt}}', capture]
+        - cells: ['{{given.entry_ids[1]}}', restaurant, '{{given.rest_amt}}', capture]
+        - cells: ['{{given.entry_ids[2]}}', courier, '{{given.courier_amt}}', capture]
+        - cells: ['{{given.entry_ids[3]}}', fee, '{{given.fee_amt}}', capture]
+        - cells: ['{{given.entry_ids[4]}}', customer, '{{given.refund_back}}', refund, ]
+          reveal: refunded
+        - cells: ['{{given.entry_ids[5]}}', restaurant, '{{given.refund_out}}', refund]
+          reveal: refunded

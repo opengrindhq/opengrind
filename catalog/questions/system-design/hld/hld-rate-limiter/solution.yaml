@@ -1,0 +1,63 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_rps, label: API requests per second at the busiest hour, value: 600000, unit: requests/s}
+    - {id: api_servers, label: API servers behind the load balancer, value: 40, unit: servers}
+    - {id: active_keys, label: Customer and route pairs that send something in a minute, value: 1000000, unit: keys}
+    - {id: key_bytes, label: 'Memory for one key''s counts, with the store''s bookkeeping', value: 200, unit: bytes}
+    - {id: window_s, label: Length of the rolling window, value: 60, unit: s}
+    - {id: buckets, label: Buckets the window is split into, value: 6, unit: buckets}
+    - {id: shard_ops, label: 'Checks one counter node serves while about 70% busy, leaving room for spikes', value: 80000, unit: checks/s}
+    - {id: replicas, label: Copies of each counter node, value: 2, unit: copies}
+    - {id: check_ms, label: 'One check against a counter node, at the slowest (p99)', value: 1, unit: ms}
+    - {id: budget_ms, label: 'Time the limiter may add to a request, at the slowest (p99)', value: 2, unit: ms}
+    - {id: plan_limit, label: Requests a standard plan allows in one rolling minute, value: 600, unit: requests}
+    - {id: big_rps, label: 'The biggest customer''s requests per second on one route, at its limit', value: 30000, unit: requests/s}
+    - {id: lease_s, label: How much of its own traffic a server takes permits for at once, value: 0.1, unit: s}
+    - {id: flood_rps, label: Requests per second from one key that floods, value: 100000, unit: requests/s}
+    - {id: stamp_bytes, label: 'Memory for one stored request time, with the store''s per-entry overhead', value: 64, unit: bytes}
+    - {id: held_batches, label: 'Batches a server holds at most, counting the next one fetched at half used', value: 1.5, unit: batches}
+  formulas:
+    - {id: bucket_s, label: Length of one bucket, formula: window_s / buckets, unit: s}
+    - {id: span_safe, label: Longest span that can never hold more than the limit, formula: window_s - bucket_s, unit: s}
+    - {id: plan_rps, label: 'A standard plan''s limit, as a steady rate', formula: plan_limit / window_s, unit: requests/s}
+    - {id: plan_per_server, label: 'That rate, spread over every server', formula: plan_rps / api_servers, unit: requests/s}
+    - {id: req_gap, label: Time between two of that customer's requests on one server, formula: api_servers / plan_rps, unit: s}
+    - {id: split_admit, label: What a standard customer gets if each server counts alone, formula: plan_limit * api_servers, unit: requests}
+    - {id: shards, label: Counter nodes needed for one check per request, formula: ceil(peak_rps / shard_ops), unit: shards}
+    - {id: counter_nodes, label: Counter nodes with their copies, formula: shards * replicas, unit: nodes}
+    - {id: store_bytes, label: Memory for every active key's counts with copies, formula: active_keys * key_bytes * replicas, unit: bytes}
+    - {id: node_bytes, label: Memory each counter node uses, formula: store_bytes / counter_nodes, unit: bytes}
+    - {id: log_bytes_plan, label: Memory to keep every request time of one standard key, formula: plan_limit * stamp_bytes, unit: bytes}
+    - {id: fallback_split, label: 'Each server''s share of a standard limit, if the limit is split', formula: plan_limit / api_servers, unit: requests}
+    - {id: big_window, label: 'Requests the biggest customer''s plan allows in a minute', formula: big_rps * window_s, unit: requests}
+    - {id: log_bytes_big, label: Memory to keep every request time of the biggest key, formula: big_window * stamp_bytes, unit: bytes}
+    - {id: big_per_server, label: 'The biggest customer''s requests on each server', formula: big_rps / api_servers, unit: requests/s}
+    - {id: big_lease, label: Permits one server takes at once for the biggest customer, formula: big_per_server * lease_s, unit: permits}
+    - {id: lease_calls, label: 'Checks per second for a key taken in batches, whatever its rate', formula: api_servers / lease_s, unit: checks/s}
+    - {id: big_held, label: Permits held by servers for the biggest customer at most, formula: big_lease * held_batches * api_servers, unit: permits}
+    - {id: flood_over_shard, label: One flooding key against what a counter node serves, formula: flood_rps / shard_ops, unit: x}
+    - {id: flood_calls, label: Checks per second for a flooding key once servers remember a refusal, formula: api_servers / bucket_s, unit: checks/s}
+    - {id: outage_rps, label: The most a flooding key gets through while counts are local, formula: split_admit / window_s, unit: requests/s}
+rubric:
+  strong:
+    - Works out that counting on each server alone multiplies every limit by the number of servers, and keeps one shared count per key
+    - Sizes the counter store by checks per second, not memory, and keeps the check inside the latency budget
+    - Explains why a clock-minute window lets twice the limit through at the boundary, and bounds the error of the window it picks
+    - Stops a flooding key from overloading the node that holds its count, and limits unauthenticated callers by a trusted address
+    - Says what happens to honest customers and to floods when the counter store is down, with a number for each
+    - Versions plan limits, makes them take effect at a stated time, and can roll them back
+  weak:
+    - Keeps an in-memory counter on each API server and calls it done
+    - Counts per clock minute and calls it rolling
+    - Keeps a timestamp for every request of every customer without working out the memory
+    - Refuses every request when the counter store is unreachable, or lets every request through with no cap
+    - Trusts an address header the caller sent
+commonMistakes:
+  - Counting on each API server alone, so the real limit is the plan's limit times the number of servers
+  - Reading the count and then writing it in two steps, so two servers both see room for the last request
+  - Counting refused requests against the limit, so a caller that keeps retrying stays locked out for as long as it retries
+  - Returning a refusal when the limiter's own store is down, so customers are blamed for an outage they did not cause
+  - Sizing a token bucket to the whole limit, so any minute can hold nearly twice the limit
+  - Taking a batch of permits for every key, so a quiet customer's permits sit unused on forty servers
+vocabulary: [rate limit, rolling window, fixed window, token bucket, leaky bucket, permit, atomic increment, consistent hashing, hot key, Retry-After, 429 Too Many Requests, fail open, policy version, sliding window counter]

@@ -1,0 +1,3 @@
+Design a service that takes alerts raised by monitoring systems and delivers them to the many downstream teams and tools that need to act on them. Each alert must reach every subscriber that matches it, even when some consumers are slow or temporarily down.
+
+Alerts often arrive in bursts during an incident, and a missed or duplicated page can make an outage last longer. Walk me through how an alert is accepted and stored, how it is matched to the right consumers and fanned out to them, how failed deliveries are retried without flooding a recovering consumer, and how you would keep the system from dropping alerts during a spike.

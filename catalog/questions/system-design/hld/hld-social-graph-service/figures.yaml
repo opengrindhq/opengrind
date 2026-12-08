@@ -1,0 +1,520 @@
+# The figures of hld-social-graph-service, in figure format 1.
+format: 1
+
+given:
+  a: u-310
+  b: u-944
+  c: u-77
+  stamps: [3, 4]
+  change_ids: ['c-9001', 'c-9002']
+  parts: [0, 1]
+  part_counts: [41, 38]
+  offset: 3000000
+  page_size: 50
+  last_id: u-871
+  piece: p-0412
+  done: '204'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one check from the client to the shards}
+  - {id: data, role: answer, label: what the shards keep}
+  - {id: store, role: answer, label: accounts spread over shards}
+  - {id: cache, role: answer, label: a cache for counts and hot lookups}
+  - {id: write, role: answer, label: a log that builds the second side}
+  - {id: repair, role: answer, label: a job that checks both sides}
+  - {id: hot, role: answer, label: counts for a famous account}
+  - {id: copies, role: answer, label: copies of each shard}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Client, kind: client, note: asks about follows}
+    - {id: gateway, label: Gateway, kind: edge, note: lets requests in}
+    - {id: graph, label: Graph, kind: service, lane: read, note: answers graph questions, hover: 'Answers every graph question, and keeps no data of its own.'}
+    - {id: cache, label: Cache, kind: cache, note: recent answers in memory, reveal: cache}
+    - id: shardrouter
+      label: Router
+      kind: service
+      lane: write
+      note: finds an account's shard
+      hover: Maps an account to its shard
+      compartments:
+      - title: the map
+        lines:
+        - {text: 'account → one of {{logical_shards}}', reveal: store}
+        - {text: 'piece → node', reveal: store}
+    - id: shards
+      label: Shards
+      kind: database
+      note: every edge, kept twice
+      compartments:
+      - title: each edge
+        lines:
+        - {text: 'follower → who they follow', reveal: data}
+        - {text: 'followee → who follows them', reveal: data}
+        - {text: live or gone, reveal: write}
+        - {text: a number that only grows, reveal: write}
+      - title: beside the edges
+        lines:
+        - {text: changes still to send, reveal: write}
+        - {text: each count in parts, reveal: hot}
+        - {text: 'on {{replicas}}, one leads', reveal: copies}
+    - {id: log, label: Log, kind: queue, note: changes waiting to apply, reveal: write}
+    - {id: applier, label: In-list applier, kind: worker, lane: write, note: writes the second side, reveal: write}
+    - {id: repair, label: Repair job, kind: worker, lane: write, note: checks the two sides, reveal: repair}
+    edges:
+    - {from: client, to: gateway, label: asks}
+    - {from: gateway, to: graph, label: passes it on}
+    - {from: graph, to: cache, label: looks up counts and answers, reveal: cache}
+    - {from: graph, to: shardrouter, label: asks where it lives}
+    - {from: shardrouter, to: shards, label: reads and writes edges}
+    - {from: shards, to: log, label: sends each change, async: true, reveal: write}
+    - {from: log, to: applier, label: passes changes on, async: true, reveal: write}
+    - {from: applier, to: shards, label: writes the other side, reveal: write}
+    - {from: repair, to: shards, label: compares both sides, reveal: repair}
+
+- id: load
+  form: chart
+  title: Reads against what the shards take
+  reveal:
+  - {id: bare, role: answer, label: peak reads with nothing in front}
+  - {id: cached, role: answer, label: what gets past the caches}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Reads a second at peak, value: '{{peak_read_qps}}', tone: bad}
+      - {label: 'What every node takes at plan', value: '{{node_cap_total}}'}
+      - {label: Reads that reach the shards, value: '{{store_read_qps}}', tone: accent, reveal: cached}
+      - {label: Follow changes at peak, value: '{{peak_write_qps}}', reveal: cached}
+
+- id: schema
+  form: network
+  title: What the graph keeps
+  caption: Edges both ways, counts and the change log, with example rows
+  reveal:
+  - {id: edges, role: answer, label: 'who follows whom, kept both ways'}
+  - {id: changes, role: answer, label: the changes behind the second side}
+  - {id: newer, role: answer, label: which write is newer}
+  - {id: counts, role: answer, label: a count for each account}
+  network:
+    style: tables
+    nodes:
+    - id: edges-out
+      label: edges_out
+      note: 'Kept on the follower''s shard. Answers who a person follows.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: follower_id, sub: text, badge: pk, note: The account that follows}
+        - {text: followee_id, sub: text, badge: pk, note: The account followed}
+        - {text: state, sub: text, note: 'live, or gone after an unfollow'}
+        - {text: version, sub: int, note: 'Taken from the piece''s own sequence, so it never goes back', reveal: newer}
+      - title: example rows
+        columns: [follower_id, followee_id, state]
+        lines:
+        - cells: ['{{given.a}}', '{{given.b}}', live]
+        - cells: ['{{given.a}}', '{{given.c}}', gone]
+    - id: edges-in
+      label: edges_in
+      note: 'Kept on the followee''s shard. Answers who follows a person. Built from the log.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: followee_id, sub: text, badge: pk, note: The account followed}
+        - {text: follower_id, sub: text, badge: pk, note: The account that follows}
+        - {text: state, sub: text, note: 'live, or gone after an unfollow'}
+        - {text: version, sub: int, note: 'Copied from the change, so an old one is ignored', reveal: newer}
+      - title: example rows
+        columns: [followee_id, follower_id, state]
+        lines:
+        - cells: ['{{given.b}}', '{{given.a}}', live]
+        - cells: ['{{given.c}}', '{{given.a}}', gone]
+    - id: counts
+      label: counts
+      note: 'One row for each part of an account''s count. Read by adding the parts.'
+      reveal: counts
+      compartments:
+      - title: columns
+        lines:
+        - {text: account_id, sub: text, badge: pk, note: The account counted}
+        - {text: part, sub: int, badge: pk, note: Which part of the count}
+        - {text: followers, sub: bigint, note: Added to as follows arrive}
+        - {text: following, sub: bigint, note: Changed in the follower's own transaction}
+      - title: example rows
+        columns: [account_id, part, followers]
+        lines:
+        - cells: ['{{given.b}}', '{{given.parts[0]}}', '{{given.part_counts[0]}}']
+        - cells: ['{{given.b}}', '{{given.parts[1]}}', '{{given.part_counts[1]}}']
+    - id: change-log
+      label: change_log
+      note: 'Written in the same transaction as the out-edge, then read out to the log.'
+      reveal: changes
+      compartments:
+      - title: columns
+        lines:
+        - {text: change_id, sub: text, badge: pk, note: Names one change}
+        - {text: follower_id, sub: text, note: Who followed or unfollowed}
+        - {text: followee_id, sub: text, note: Who was followed}
+        - {text: op, sub: text, note: follow or unfollow}
+        - {text: version, sub: int, note: The edge's number for this change, reveal: newer}
+      - title: example rows
+        columns: [change_id, follower_id, followee_id, op]
+        lines:
+        - cells: ['{{given.change_ids[0]}}', '{{given.a}}', '{{given.b}}', follow]
+        - cells: ['{{given.change_ids[1]}}', '{{given.a}}', '{{given.c}}', unfollow]
+
+- id: follow
+  form: sequence
+  title: Following an account
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: shardrouter, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'follow {{given.b}}', detail: The client asks to follow another account.}
+    - {from: gateway, to: graph, label: pass on, detail: The gateway sends it to a graph server.}
+    - {from: graph, to: shardrouter, label: 'where?', detail: 'The service hashes the follower''s id to one of the fixed pieces and asks where that piece lives.'}
+    - {from: shardrouter, to: shards, label: save it, detail: 'On that one shard a single transaction writes the out-edge, a change row and the follower''s following count.'}
+    - {from: shards, to: shardrouter, label: saved, reply: true, detail: 'The write is durable once one copy confirms it.'}
+    - {from: shardrouter, to: graph, label: saved, reply: true, detail: The router passes the answer back.}
+    - {from: graph, to: gateway, label: '{{given.done}}', reply: true, detail: 'The service also writes the new answer for this pair, with its version, into the cache. The person sees their own follow at once, because their own reads go to this shard.'}
+    - {from: gateway, to: client, label: '{{given.done}}', reply: true, detail: The client shows the account as followed.}
+    - {from: shards, to: log, label: '{{given.change_ids[0]}}', async: true, detail: 'The change row goes onto the log, kept for {{retention_h}}. The applier then writes the in-edge on the followee''s shard and adds to that account''s count, a few seconds later.'}
+
+- id: unfollow
+  form: sequence
+  title: Unfollowing an account
+  reveal:
+  - {id: hops, role: answer, each: true, label: the unfollow step by step}
+  - {id: later, role: answer, label: long after the log has let go}
+  sequence:
+    numbered: true
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: shardrouter, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: log, of: diagram}
+    - {id: applier, of: diagram}
+    messages:
+    - {from: gateway, to: graph, label: 'unfollow {{given.c}}', detail: '{{given.a}} asks to stop following {{given.c}}, and the gateway sends it to a graph server.'}
+    - {from: graph, to: shardrouter, label: 'where?', detail: 'The service asks where the follower''s piece lives.'}
+    - {from: shardrouter, to: shards, label: 'gone, {{given.stamps[1]}}', detail: 'On {{given.a}}''s shard one transaction marks the out-edge gone, keeping the row, writes change {{given.change_ids[1]}} with number {{given.stamps[1]}} from the piece''s own sequence, and lowers the following count.'}
+    - {from: shards, to: shardrouter, label: saved, reply: true, detail: 'The write is durable once one copy confirms it.'}
+    - {from: shardrouter, to: graph, label: saved, reply: true, detail: 'The service writes the new answer, with its number, into the cache.'}
+    - {from: graph, to: gateway, label: '{{given.done}}', reply: true, detail: 'Done, and asking again changes nothing. The client shows the account as not followed.'}
+    - {from: shards, to: log, label: '{{given.change_ids[1]}}', async: true, detail: The change row goes onto the log.}
+    - {from: log, to: applier, label: pass on, async: true, detail: The applier picks it up a few seconds later.}
+    - {from: applier, to: shards, label: mark gone, detail: 'On {{given.c}}''s shard it marks the in-edge gone only because {{given.stamps[1]}} is newer than the {{given.stamps[0]}} it holds, and takes one off the follower count in the same transaction.'}
+    - {from: shards, label: clear it, reveal: later, detail: 'After more than {{retention_h}}, a gone row is cleared, only once the log can no longer hold an older change for it. The piece''s sequence is kept, so a new follow still gets a higher number.'}
+
+- id: check
+  form: sequence
+  title: Asking whether one account follows another
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: shardrouter, of: diagram}
+    - {id: shards, of: diagram}
+    frames:
+    - {id: on-a-miss, label: on a cache miss}
+    messages:
+    - {from: client, to: gateway, label: 'follows {{given.b}}?', detail: 'The client asks whether {{given.a}} follows {{given.b}}.'}
+    - {from: gateway, to: graph, label: pass on, detail: The gateway sends it to a graph server.}
+    - {from: graph, to: cache, label: 'held?', detail: 'The service asks the cache first. Only {{cache_miss}} of reads get past the caches.'}
+    - {from: cache, to: graph, label: if held, reply: true, detail: A hit holds the answer and the service replies at once.}
+    - {from: graph, to: shardrouter, label: 'where?', frame: on-a-miss, detail: On a miss the service asks the router for the follower's shard.}
+    - {from: shardrouter, to: shards, label: find the row, frame: on-a-miss, detail: The shard reads one row by its key. Nothing is scanned.}
+    - {from: shards, to: shardrouter, label: 'live', reply: true, frame: on-a-miss, detail: 'The row says live or gone, or there is no row.'}
+    - {from: shardrouter, to: graph, label: the row, reply: true, frame: on-a-miss, detail: 'The router passes it back, and the service fills the cache.'}
+    - {from: graph, to: gateway, label: 'yes', reply: true, detail: The service answers yes or no.}
+    - {from: gateway, to: client, label: 'yes', reply: true, detail: The client shows it.}
+
+- id: famous-page
+  form: sequence
+  title: One page of a famous account's followers
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: shardrouter, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'after {{given.last_id}}', detail: 'The client asks for the next page, carrying the last id it saw.'}
+    - {from: gateway, to: graph, label: pass on, detail: The gateway sends it to a graph server.}
+    - {from: graph, to: cache, label: 'how many?', detail: 'The count comes from the cache, a sum of parts kept for a few seconds. It is never a scan.'}
+    - {from: cache, to: graph, label: the count, reply: true, detail: The count may be a few seconds old.}
+    - {from: graph, to: shardrouter, label: 'next {{given.page_size}}', detail: 'The list is split into {{buckets}}. The service asks for the next ids after the last one seen, in the right piece.'}
+    - {from: shardrouter, to: shards, label: a short range, detail: Each shard reads a short range by its key.}
+    - {from: shards, to: shardrouter, label: the rows, reply: true, detail: Only the page's rows come back.}
+    - {from: shardrouter, to: graph, label: one page, reply: true, detail: 'Rows from different pieces are merged in order, and one page is kept.'}
+    - {from: graph, to: gateway, label: the page, reply: true, detail: The service sends the count and the page.}
+    - {from: gateway, to: client, label: the page, reply: true, detail: The client draws the page and keeps its last id.}
+
+- id: half-write
+  form: sequence
+  title: Writing each side of a follow in its own call
+  reveal:
+  - {id: first, role: setup, label: the first side is written}
+  - {id: second, role: answer, label: the second call is lost}
+  sequence:
+    actors:
+    - {id: graph, of: diagram}
+    - {id: shardrouter, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: graph, to: shardrouter, label: 'save {{given.a}} → {{given.b}}'}
+    - {from: shardrouter, to: shards, label: writes one side}
+    - {from: shards, to: shardrouter, label: saved, reply: true}
+    - {from: shardrouter, to: graph, label: saved, reply: true}
+    - {from: graph, to: shardrouter, label: 'save {{given.b}} ← {{given.a}}', lost: true, reveal: second}
+
+- id: replay
+  form: sequence
+  title: The applier stops, then starts again
+  reveal:
+  - {id: crash, role: setup, label: 'a change delivered, then a crash'}
+  - {id: again, role: answer, label: the same change delivered again}
+  sequence:
+    actors:
+    - {id: log, of: diagram}
+    - {id: applier, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: repair, of: diagram}
+    messages:
+    - {from: log, to: applier, label: '{{given.change_ids[0]}}', async: true}
+    - {from: applier, to: shards, label: writes the in-edge, lost: true}
+    - {from: log, to: applier, label: '{{given.change_ids[0]}} again', async: true, reveal: again}
+    - {from: applier, to: shards, label: writes the in-edge, reveal: again}
+    - {from: shards, to: applier, label: 'not newer, ignored', reply: true, reveal: again}
+    - {from: repair, to: shards, label: compare both sides, reveal: again}
+
+- id: applier-down
+  form: sequence
+  title: The applier is down for half an hour
+  reveal:
+  - {id: down, role: setup, label: follows carry on while it is down}
+  - {id: back, role: answer, label: it comes back and catches up}
+  sequence:
+    actors:
+    - {id: graph, of: diagram}
+    - {id: shardrouter, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: log, of: diagram}
+    - {id: applier, of: diagram}
+    messages:
+    - {from: graph, to: shardrouter, label: '{{given.a}} follows {{given.b}}', detail: A follow arrives while the applier is stopped.}
+    - {from: shardrouter, to: shards, label: save edge and change, detail: 'The follower''s shard saves it, as always. Nothing waits for the applier.'}
+    - {from: shards, to: shardrouter, label: saved, reply: true}
+    - {from: shardrouter, to: graph, label: saved, reply: true, detail: The person is told at once and sees their own follow.}
+    - {from: shards, to: log, label: '{{given.change_ids[0]}}', async: true, detail: 'The change joins the others on the log: about {{backlog_events}} after {{outage_s}} at peak.'}
+    - {from: log, to: applier, label: nobody takes it, lost: true, detail: In-lists and follower counts fall behind.}
+    - {from: log, to: applier, label: the waiting changes, async: true, reveal: back, detail: 'The applier starts again where it stopped, at {{applier_rate}} while new changes still arrive.'}
+    - {from: applier, to: shards, label: writes the in-edges, reveal: back, detail: 'The backlog is gone in about {{drain_s}}. The log is kept {{retention_h}}, so nothing was lost.'}
+
+- id: order
+  form: row
+  title: A follow and an unfollow that arrive in the wrong order
+  reveal:
+  - {id: arrivals, role: example, label: what reaches the applier}
+  - {id: kept, role: answer, label: what each applier keeps}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: unfollow, sub: made later}
+      - {text: follow, sub: made earlier}
+    - label: An applier that writes what arrives
+      reveal: kept
+      cells:
+      - {text: gone, sub: after the unfollow, tone: muted}
+      - {text: live, sub: after the follow, tone: bad}
+      then: The edge is live although the person unfollowed
+    - label: An applier that ignores anything not newer
+      reveal: kept
+      cells:
+      - {text: gone, sub: 'marked {{given.stamps[1]}}', tone: muted}
+      - {text: ignored, sub: 'marked {{given.stamps[0]}}, older', tone: good}
+      then: The edge stays gone
+
+- id: count-rates
+  form: chart
+  title: One account's traffic against one node
+  reveal:
+  - {id: writes, role: answer, label: follows against one stored count}
+  - {id: reads, role: answer, label: reads of one count against one node}
+  - {id: local, role: answer, label: after a short copy in each server}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Follows a second at the viral peak, value: '{{hot_follow_peak}}', tone: bad}
+      - {label: Updates one stored count takes, value: '{{row_update_cap}}'}
+      - {label: Reads of one count, value: '{{hot_key_reads}}', tone: bad, reveal: reads}
+      - {label: Reads one node takes, value: '{{node_read_cap}}', reveal: reads}
+      - {label: Reads left for the shards, value: '{{hot_refill}}', tone: good, reveal: local}
+
+- id: stripes
+  form: network
+  title: One hot count, written and read
+  reveal:
+  - {id: write, role: answer, label: a follow is added to one part}
+  - {id: read, role: answer, label: a read adds the parts up}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: follow, label: A follow of the hot account, kind: state}
+    - {id: pick, label: 'Pick one of {{stripes}} at random'}
+    - {id: add, label: Add one to that part, kind: end, tone: good}
+    - {id: ask, label: A count is asked for, kind: state, reveal: read}
+    - {id: held, label: 'Held a few seconds?', kind: decision, reveal: read}
+    - {id: sum, label: Add up the parts, reveal: read}
+    - {id: answer, label: Answer with the sum, kind: end, tone: good, reveal: read}
+    edges:
+    - {from: follow, to: pick}
+    - {from: pick, to: add}
+    - {from: ask, to: held, reveal: read}
+    - {from: held, to: answer, label: 'yes'}
+    - {from: held, to: sum, label: 'no'}
+    - {from: sum, to: answer}
+
+- id: buckets
+  form: network
+  title: Reading one page of a huge list
+  reveal:
+  - {id: split, role: answer, label: the list in pieces}
+  - {id: page, role: answer, label: a page from the pieces}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: list, label: 'The top account''s followers', kind: state}
+    - {id: pieces, label: 'Split into {{buckets}}, each near {{bucket_mb}}'}
+    - {id: read, label: Read each piece after the last id, reveal: page}
+    - {id: merge, label: Merge in order, reveal: page}
+    - {id: out, label: One page, kind: end, tone: good, reveal: page}
+    edges:
+    - {from: list, to: pieces}
+    - {from: pieces, to: read}
+    - {from: read, to: merge}
+    - {from: merge, to: out}
+
+- id: paging
+  form: row
+  title: A deep page of followers
+  reveal:
+  - {id: request, role: example, label: a request far down the list}
+  - {id: by-skip, role: answer, label: skipping rows}
+  - {id: by-position, role: answer, label: starting after a known id}
+  row:
+    strips:
+    - label: The request
+      cells:
+      - {text: '{{given.offset}}', sub: followers before the page}
+      - {text: '{{given.page_size}}', sub: wanted on the page}
+    - label: Skip, then read
+      reveal: by-skip
+      cells:
+      - {text: '{{given.offset}}', sub: rows passed over, tone: bad}
+      - {text: '{{given.page_size}}', sub: rows returned}
+      then: Each page deeper passes over more rows
+    - label: Start after the last id
+      reveal: by-position
+      cells:
+      - {text: '{{given.last_id}}', sub: the last id seen}
+      - {text: '{{given.page_size}}', sub: rows returned, tone: good}
+      then: Every page costs the same
+
+- id: pieces
+  form: row
+  title: From accounts to pieces to nodes
+  reveal:
+  - {id: map, role: answer, label: 'pieces fixed, nodes holding many'}
+  - {id: move, role: answer, label: one piece moved to another node}
+  row:
+    strips:
+    - label: How the accounts are cut up
+      cells:
+      - {text: '{{logical_shards}}', sub: fixed pieces}
+      - {text: '{{primaries}}', sub: primary shards, tone: accent}
+      - {text: '{{shards_per_node}}', sub: pieces on each primary shard}
+    - label: Moving one piece
+      reveal: move
+      cells:
+      - {text: '{{given.piece}}', sub: on node a}
+      - {text: copied, sub: writes carry on, tone: accent}
+      - {text: '{{given.piece}}', sub: on node b, tone: good}
+      then: The map is changed once the copy has caught up
+
+- id: replicas
+  form: sequence
+  title: A write and the first read back
+  reveal:
+  - {id: write, role: setup, label: a follow is accepted}
+  - {id: own, role: answer, label: the same person reads it back}
+  sequence:
+    actors:
+    - {id: graph, of: diagram}
+    - {id: shardrouter, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: graph, to: shardrouter, label: '{{given.a}} follows {{given.b}}'}
+    - {from: shardrouter, to: shards, label: the leader saves it}
+    - {from: shards, to: shardrouter, label: one copy confirms, reply: true}
+    - {from: shardrouter, to: graph, label: saved, reply: true}
+    - {from: graph, to: shardrouter, label: 'who {{given.a}} follows', reveal: own}
+    - {from: shardrouter, to: shards, label: asks the leader, reveal: own}
+    - {from: shards, to: shardrouter, label: fresh list, reply: true, reveal: own}
+    - {from: shardrouter, to: graph, label: fresh list, reply: true, reveal: own}
+
+- id: failover
+  form: sequence
+  title: A shard's leader dies at the evening peak
+  reveal:
+  - {id: dies, role: setup, label: the leader stops answering}
+  - {id: elect, role: answer, label: a copy takes over}
+  sequence:
+    actors:
+    - {id: graph, of: diagram}
+    - {id: shardrouter, of: diagram}
+    - {id: shards, of: diagram, label: Old leader}
+    - {id: copy, label: The copies, kind: database}
+    messages:
+    - {from: graph, to: shardrouter, label: '{{given.a}} follows {{given.b}}', detail: A follow for an account on that shard.}
+    - {from: shardrouter, to: shards, label: save it, lost: true, detail: The leader is gone. Reads carry on from the copies.}
+    - {from: shardrouter, to: graph, label: failed, reply: true, detail: 'For a few seconds, follows on this shard fail or wait.'}
+    - {from: copy, label: elect a new leader, reveal: elect, detail: 'The two copies left choose one by majority. Only one whose log holds every acknowledged write can win, and its term number goes up.'}
+    - {from: graph, to: shardrouter, label: same follow again, reveal: elect, detail: 'The client retries, which is safe because the pair is the key.'}
+    - {from: shardrouter, to: copy, label: save it, reveal: elect}
+    - {from: copy, to: shardrouter, label: saved, reply: true, reveal: elect}
+    - {from: shards, to: copy, label: 'a write, older term', reveal: elect, detail: 'If the old leader was only slow, its late write carries the old term.'}
+    - {from: copy, to: shards, label: refused, reply: true, reveal: elect, detail: 'So it cannot keep taking follows. Accounts on other shards never noticed.'}

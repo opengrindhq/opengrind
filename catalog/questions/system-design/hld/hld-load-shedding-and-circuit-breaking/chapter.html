@@ -1,0 +1,272 @@
+<section step="1">
+<p>Most outages that spread are not caused by the service that broke. They are caused by everything that kept calling it. A slow service holds its callers' threads, their callers wait on them, and a few seconds later the whole platform is waiting on one database. The opposite failure is quieter: a healthy service gets more calls than it can finish, works on all of them, and finishes none in time. This layer has two jobs. When a service is broken, its callers must stop leaning on it. When a service is merely full, it must say no to some calls quickly, and choose which. A weak answer draws one box marked circuit breaker. A strong one can say what opens it, what it counts, who gets refused first, how long anything waits, and how traffic comes back without knocking the service over again.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Which service should we design around, and how much does it take?</p><p><b>Interviewer:</b> Take inventory, which every shopping path calls. It runs {{inv_instances}}, each working on {{inv_workers}} at once, and a call takes about {{inv_service_s}} when it is healthy. At a normal peak it gets {{inv_peak}}.</p></div>
+<div class="talk"><p><b>You:</b> Who calls it, and do they matter equally?</p><p><b>Interviewer:</b> No. Checkout reserves stock, about {{crit_rps}} at peak, and losing one of those loses an order. Product pages read stock counts, {{normal_rps}}. A sync job reads stock lists for the warehouse, {{bg_rps}}, and it can wait an hour.</p></div>
+<div class="talk"><p><b>You:</b> What is the worst load we should plan for?</p><p><b>Interviewer:</b> A flash sale, when every kind of call runs at {{surge_x}} its normal peak. And separately, inventory's own database having a bad day.</p></div>
+<div class="talk"><p><b>You:</b> How long does a user wait for checkout?</p><p><b>Interviewer:</b> The app gives up after {{deadline_s}}. Anything that answers later than that is wasted.</p></div>
+<div class="talk"><p><b>You:</b> Can a call be repeated safely?</p><p><b>Interviewer:</b> Reads can. A reservation can be repeated only if it carries the same order key, which checkout already sends.</p></div>
+<div class="talk"><p><b>You:</b> How big is the platform this sits in?</p><p><b>Interviewer:</b> About {{instances}} make calls, each to about {{deps}}, and together they make {{platform_rps}}. The layer runs on all of them.</p></div>
+
+<h3>What we will build</h3>
+<p>A layer that wraps every call from one service to another, in the caller and in the service called. It must:</p>
+<ul>
+<li>Notice that a service it calls is failing or slow, and stop sending it calls for a while.</li>
+<li>Refuse calls a service can't finish in time, before any work is done on them, and refuse the least important first.</li>
+<li>Give each refused caller something to do: a fallback, an honest error, or try later.</li>
+<li>Bring traffic back to a recovered service gently, and keep retries from multiplying load.</li>
+<li>Show operators what it is doing, and let them change its rules during an outage.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Cheap when healthy.</b> A call that goes through costs a few counters in memory and no network call.</li>
+<li><b>Critical work survives.</b> Under any overload we planned for, checkout is served in full.</li>
+<li><b>Fast refusals.</b> A call that won't be served hears so in microseconds, never after a timeout.</li>
+<li><b>No new single point.</b> If the policy service or the metrics pipeline is down, every decision still works.</li>
+</ul>
+<p>We leave out making the services faster, autoscaling, and limits for outside clients, which belong to the gateway. This layer can't make a broken service work. It keeps a broken or full service from taking others down with it.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, and a few about the platform.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first two sums are the ones to know by heart. An instance that works on {{inv_workers}} at once, at {{inv_service_s}} each, completes {{inst_capacity}}: the calls in flight divided by the time each takes. The fleet completes {{inv_capacity}}. A normal peak of {{inv_peak}} keeps {{inst_inflight}} busy on each instance, so there is room. {{fig:load}} draws the two bad days next to that. The sale brings {{surge_rps}}, which is {{excess}} more than the fleet can complete. No design finishes those calls. The only choice is which calls they are, and whether the refusal is quick.</p>
+<figure data-figure="load"></figure>
+<p>The last bar is the other bad day, and it teaches the most important distinction in this question. When inventory's database is slow, each call takes {{slow_service_s}} instead of {{inv_service_s}}, and the same workers complete only {{slow_capacity}}. Even at a normal peak, {{slow_refused}} are more than it can finish. But the calls it does take still succeed. Inventory is not broken, it is full. Stopping all calls to it would be wrong, and so would sending all of them. That is a job for refusing some calls, not for a breaker, and the two must not be confused.</p>
+<p>On the caller's side, {{inv_callers}} call inventory, each sending {{per_caller}}. Against a healthy inventory, each caller has {{caller_inflight}} in flight. If inventory hangs at the sale's peak and every call waits out its {{attempt_s}} timeout, each caller holds {{hung_inflight}} open on a service that answers nothing. While inventory answers, a caller never needs more than {{caller_cap}}, even at the sale's peak on a slow-database day, when an admitted call takes at most {{worst_admitted_s}}. So that is its cap, and past it the caller refuses its own calls. A cap any lower would refuse checkout's own calls during the sale, which is the one thing the layer must not do. The rules set each route's cap the same way, from its own rate.</p>
+<p>Last, the layer must be cheap to watch. There are {{breakers}}, one in each caller for each service it calls. Sending every call's outcome to the metrics pipeline would be {{event_mb}}. Sending one summary per window from every breaker, and one from every instance's shedder, is {{summaries}}, {{summary_mb}}. Decisions use only local counters; the pipeline is for people.</p>
+
+<h3>The API</h3>
+<p>Callers don't call other services directly. They call through the guard, a library in every instance, which takes the call and the time left. The caller never says how important its call is: the guard looks that up in the rules.</p>
+<pre><code>guard.call(service, call, request)
+  request carries: time left, order key if any
+  the guard adds: the kind from the rules for this caller and call
+  returns: the answer, or a refusal with its reason</code></pre>
+<pre><code>refusal reasons:
+  overloaded    the service is full, no work was done
+  refusing      this caller's breaker for the service is open
+  too late      not enough time left for one attempt
+  cap full      this caller already has its cap in flight
+  failed        the service answered with an error, or timed out</code></pre>
+<p class="note">The reason matters as much as the refusal. A caller handles each one differently, and only failed counts against the breaker.</p>
+<pre><code>PUT /rules/{route}            new rules for a route, as a new version
+POST /overrides               a temporary change, with a reason and an expiry
+GET /health/{service}         breakers open, refusals by kind and reason, timings</code></pre>
+<p class="note">There is no call to ask permission for a single request. Every decision is made in memory, in the caller or in the service.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the layer keeps, and how little of it is stored. <code>route_rules</code> is the only real data: one row for each caller and call, saying its kind, its timeout, its cap, whether it may be retried and what to do when refused. The policy service owns it and pushes it as numbered versions. <code>breakers</code> lives in each caller's memory, one row for each service it calls, with a bucket of counts for each second of the window. <code>shedder_state</code> lives in each instance of the service, and changes on every call. Neither of the last two is ever written down: an instance that restarts starts them fresh, which is what we want. <code>order_keys</code> is inventory's own: it is what makes a repeated reservation safe, and the retry deep dive explains it.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the app. The edge gateway marks every request with its kind, from the route's rules, and with the time the user will wait. Both travel with the request through every service it reaches. A calling service sends each call through its guard, which checks the time left, the breaker and its cap, and either sends the call or refuses it on the spot. At the other end, the shedder in front of each inventory instance decides whether there is room, lets a few calls wait very briefly, and refuses the rest, least important first. The policy service pushes the rules to both. Every guard and shedder sends a summary to the metrics pipeline each window, and the operator watches the dashboards and changes rules through the policy service. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first real choice is where these decisions are made, and {{fig:placement}} compares three answers.</p>
+<figure id="placement"><table class="compare">
+<thead><tr><th>A central service decides</th><th>Only at the edge</th><th class="picked">In every caller and every service<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One view of everything</li><li>Exact counts</li></ul></td><td><ul><li>One place to build</li><li>Refuses before any work inside</li></ul></td><td class="picked"><ul><li>No network call to decide</li><li>Works when anything else is down</li><li>Sees every call between services</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A call to it on each of {{platform_rps}}</li><li>Down at the worst moment, and everything waits</li></ul></td><td><ul><li>Blind to calls between services</li><li>Can't see which service is failing</li></ul></td><td class="picked"><ul><li>Each caller sees only its own calls</li><li>A library in every service</li></ul></td></tr>
+</tbody></table><figcaption>Three places to decide whether a call may go</figcaption></figure>
+<p><b>We choose both ends of every call.</b> The caller is the only one who can stop calling a broken service and choose a fallback. The service is the only one who knows how full it is right now. A central decider would add a network call to {{platform_rps}} and fail exactly when it is needed. The edge still refuses outside traffic it can't serve, but most calls never pass it.</p>
+
+<h3>One call, start to finish</h3>
+<p>{{fig:call}} follows one reservation from checkout. Notice that steps 2 and 4 are decisions made in memory, and that nothing in the path waits on the policy service or the metrics pipeline. The guard sends the time left with the call, so the shedder can refuse a call that would finish too late, and each attempt's timer is the smaller of the route's timeout and the time left. The framed part shows the refusal: quick, with no work done, and not counted against inventory's breaker, because a full service is not a broken one.</p>
+<figure data-figure="call"></figure>
+<p>What a caller does with a refusal is decided in advance, per route, because only the owner of the call knows what is safe. {{fig:fallbacks}} shows the three kinds.</p>
+<figure id="fallbacks"><table class="compare">
+<thead><tr><th></th><th>Checkout reserves stock</th><th>A product page reads a count</th><th>The sync job reads a list</th></tr></thead>
+<tbody>
+<tr><td><b>Kind</b></td><td>Critical</td><td>Normal</td><td>Background</td></tr>
+<tr><td><b>When refused</b></td><td>An honest error: try again in a moment</td><td>The last count it saw, up to a minute old, and stock checked again at checkout</td><td>Its work stays in its own job queue, tried again later</td></tr>
+<tr><td><b>Never</b></td><td>Pretend the item is reserved</td><td>Show in stock when the count is unknown</td><td>Retry in a loop</td></tr>
+</tbody></table><figcaption>What each kind of caller does when a call is refused</figcaption></figure>
+</section>
+
+<section step="4">
+<p>Six problems deserve more time. Who is refused when there is too much. How long a call may wait. When to stop calling a failing service. How to come back without a second outage. Retries that don't multiply load. And how operators see and steer all this during an outage.</p>
+
+<h3>Who is refused when there is too much</h3>
+<p>At the sale's peak, inventory gets {{surge_rps}} and completes {{inv_capacity}}, so {{excess}} must be refused every second. {{fig:surge}} shows what arrives, by kind, and two ways to choose. Refusing at random is fair to calls and unfair to the business: every kind loses the same share, which costs checkout {{crit_refused_random}}, each one a lost order, while the sync job, which could have waited an hour, keeps most of its calls.</p>
+<figure data-figure="surge"></figure>
+<p>So the shedder refuses by kind. Each instance has a limit of {{inv_workers}} at once. When a worker is free, the next call starts. When none is, a call joins a short line for its kind, and a freed worker always takes from the most important line first. A background call is refused at once whenever the instance is more than three quarters full, so the sync job never takes the last workers. When the lines are full, the newest normal call is refused, and a critical call is refused only if no worker will be free in time. At the sale's peak this serves all {{crit_surge}} of checkout and {{normal_served}} of the pages, and refuses {{normal_refused}} of the pages and the sync job's {{bg_surge}}.</p>
+<figure id="refuse-options"><table class="compare">
+<thead><tr><th>At random</th><th>First come, first served</th><th class="picked">By kind, set by the rules<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to configure</li></ul></td><td><ul><li>Simple, and fair to each call</li></ul></td><td class="picked"><ul><li>Checkout keeps all of its {{crit_surge}}</li><li>The cost falls on work that can wait</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Checkout loses {{crit_refused_random}}</li></ul></td><td><ul><li>A burst from the sync job takes every worker</li><li>Checkout waits behind it</li></ul></td><td class="picked"><ul><li>Every route needs a kind</li><li>Background can be starved for the whole sale</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose which calls to refuse</figcaption></figure>
+<p>{{fig:refuse-options}} compares them. <b>We choose refusing by kind,</b> because the interviewer said availability of the platform matters more than serving every call, and the platform's availability is checkout. Starving the sync job for the length of a sale is the intended cost: its work waits in its own queue, not in inventory's.</p>
+<p>The kind comes from the rules, not from the caller. Every service has an identity of its own, proved by the certificate on its connection, so a caller can't claim to be checkout. The guard looks up the kind for its own identity and the call, and the shedder looks it up again from the identity it sees on the connection. The kind sent with the call is only a hint: the shedder uses the lower of it and the rules' kind, so a request the edge marked normal stays normal through checkout, and a sync job that sends critical is treated as background. Within one kind, each caller gets a share of the line, so one product page service in a loop can't take every normal worker from the others.</p>
+<div class="talk"><p><b>Interviewer:</b> Every team says its calls are critical. What stops that?</p><p><b>You:</b> Critical is a budget, not a label. The rules give each caller the most it may send, and the policy service refuses a change that would make critical traffic at a sale's peak more than inventory completes on its bad day, {{slow_capacity}}, since critical must survive the worst case. A team that wants more has to ask, and the owner of inventory says yes or no. And the dashboards show refusals by kind, so a caller whose critical calls are really page loads shows up.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Critical alone is more than the service can do.</b> Then checkout is refused too, newest first. No layer fixes that; only more instances do. The rules must keep critical well under what inventory completes on a bad day, {{slow_capacity}}.</li>
+<li><b>Refusing costs something too.</b> A refusal takes microseconds, but at {{storm_rps}} even that adds up. Callers that see mostly refusals send less, which the retry deep dive covers.</li>
+<li><b>One instance is full while others are idle.</b> The shedder only knows its own instance, so callers must spread calls by load, not by turn, or calls are refused while workers sit idle.</li>
+</ul>
+
+<h3>How long a call may wait</h3>
+<p>It seems kinder to let extra calls wait their turn than to refuse them. {{fig:queue}} shows what waiting does. The sale's extra {{excess}} pile up in one line, and {{window_s}} in, {{backlog}} are waiting. A call arriving then waits {{backlog_wait}} for a worker, against checkout's {{deadline_s}}. Every worker is busy, and every answer goes to a caller that has already given up. The service is at full speed and doing no useful work at all. That is the failure that turns a sale into an outage, and it gets worse every second the line grows.</p>
+<figure data-figure="queue"></figure>
+<p>So a call waits at most {{queue_wait_s}}, and less if its own time runs out first. That bounds each instance's line to {{inst_queue}}, a small fraction of a second's work. A call that arrives with less time left than the call takes is refused at once as too late, since even a free worker couldn't answer in time. Within each kind's line, under steady overload, the newest call is served first: the oldest are the ones whose callers are most likely to have given up already.</p>
+<p>The limit itself must be right. If it were the thread pool, {{big_limit}}, an instance would take that many calls at once while still completing only {{inst_capacity}}, because its cores and its database connections, not its threads, set the pace. Each call would then take {{big_latency}} instead of {{inv_service_s}}: four times slower for everyone and no more work done. The limit is set to what the instance completes at full speed, {{inv_workers}}, and the shedder watches the time calls take. If calls at the limit start taking much longer than their usual time, the instance is doing less than it thinks, and the limit is lowered by a few until the time comes back down.</p>
+<figure id="wait-options"><table class="compare">
+<thead><tr><th>One line, no bound</th><th>A long line, refuse when full</th><th class="picked">A short wait bounded by time<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nobody is refused</li></ul></td><td><ul><li>Memory is bounded</li></ul></td><td class="picked"><ul><li>Every answer reaches someone still waiting</li><li>Refusals are quick, so callers fall back at once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A {{backlog_wait}} wait, and no useful work</li></ul></td><td><ul><li>A long line is still a wait past the time left</li></ul></td><td class="picked"><ul><li>Some calls are refused that a longer wait would have served</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to handle calls beyond what a service completes</figcaption></figure>
+<p>{{fig:wait-options}} compares them. <b>We choose a short wait bounded by time and by the call's own time left.</b> A wait smooths a burst of a few milliseconds, which is common and harmless. It must never become a place where overload is stored.</p>
+<div class="talk"><p><b>Interviewer:</b> The sync job doesn't care about waiting. Why not let its calls queue for a minute?</p><p><b>You:</b> Because a call waiting holds memory, a connection and a slot in the caller, and the time it saves is time the job doesn't need. Work that can wait belongs in a durable job queue on the job's side, with workers that send at a steady rate and back off when refused. Inventory only ever sees a call when the job is ready to send it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Times that don't travel.</b> The time left only works if every service passes it on, less what it has used. A service that drops it starts a fresh full timeout, and the waits come back. The guard passes it on by itself.</li>
+<li><b>Clocks.</b> The time left travels as a length of time, not a clock time, so two machines whose clocks differ still agree.</li>
+<li><b>A limit that falls too far.</b> Lowering the limit when calls slow can chase a slow database down to almost nothing. The limit never goes below a floor set in the rules.</li>
+</ul>
+
+<h3>When to stop calling a failing service</h3>
+<p>Refusing by kind protects a full service. A broken one needs its callers to stop. Say inventory's database goes down, and every call fails. Each caller keeps sending {{per_caller}}, every one fails after a wait or an error, the callers' users wait for nothing, and the database, trying to come back, faces the full load the moment it does. The breaker is how a caller decides, on its own, that a service is failing. {{fig:breaker}} shows its states.</p>
+<figure data-figure="breaker"></figure>
+<p>Each caller keeps one breaker for each service it calls, with a bucket of counts for each second of a {{window_s}} window: calls that worked, calls that failed, and calls that worked but were slow. Every second it asks one question: of the calls in the window, did at least half fail or come back slow? And it only asks once the window holds at least twenty calls, so a quiet caller isn't cut off by two bad calls. A caller sending {{per_caller}} sees {{window_calls}} in a window, so it can judge, and if every call starts failing, the failures pass half after about half a window.</p>
+<p>What counts is as important as the threshold. A failure is a timeout, a broken connection, or an error the service says is its own. A refusal for overload is not a failure: inventory refusing pages during the sale is inventory working, and opening every page caller's breaker would cut off calls the shedder would have taken. An error caused by the caller, such as a bad request, isn't one either. Slow calls count too, and slow has a line of its own: a call slower than {{slow_s}}, which the rules set for each call from what its users can bear, here {{slow_x}} inventory's usual time. The line is set above anything overload alone can cause. An admitted call waits at most {{queue_wait_s}} for a worker, so even on the slow-database day it takes at most {{worst_admitted_s}}, under the line. A full service shows up as refusals, which don't count, and its admitted calls stay under the line. A call past it means the service is holding work it can't finish, a hang or a fault, and that is what the breaker is for.</p>
+<p>{{fig:outage}} follows one product page caller through that outage: its calls fail until half its window is bad, and from then on the guard refuses at once and the page shows the last count it saw.</p>
+<figure data-figure="outage"></figure>
+<figure id="open-options"><table class="compare">
+<thead><tr><th>Open on any error</th><th>Open after so many errors in a row</th><th class="picked">Open on a share of a window, with a minimum<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Reacts at once</li></ul></td><td><ul><li>Simple, works at low traffic</li></ul></td><td class="picked"><ul><li>Ignores the odd failure</li><li>Catches slow failures as well as errors</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One bad call stops all calls</li></ul></td><td><ul><li>A good call in between resets it, though most fail</li><li>Blind to slowness</li></ul></td><td class="picked"><ul><li>Needs enough calls to judge</li><li>Takes about half a window to open</li></ul></td></tr>
+</tbody></table><figcaption>Three rules for deciding a service is failing</figcaption></figure>
+<p>{{fig:open-options}} compares the rules. <b>We choose a share of a window with a minimum count,</b> and calls past the slow line counted as failures. Half a window to open is fine, because during it the cap of {{caller_cap}} already limits what a hung service can hold, and the time left already stops any call from waiting longer than its user. While open, the guard refuses at once with the reason, and the caller takes its fallback.</p>
+<div class="talk"><p><b>Interviewer:</b> One of the {{inv_instances}} is sick and the rest are fine. Does the breaker open?</p><p><b>You:</b> It shouldn't, and it doesn't: only the calls that land on one instance of {{inv_instances}} fail, far below half. That is the right answer, because the service is fine. The sick instance is the job of the caller's choice of instance, which stops sending to an instance whose own calls keep failing. The breaker is for the whole service; a bad instance is set aside by itself.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A caller with little traffic.</b> At one call a second, a window holds ten calls, below the minimum, so the breaker never judges. Such a caller leans on its timeout and its cap, and can also open after a run of timeouts in a row, which at low traffic means the same thing.</li>
+<li><b>Callers that disagree.</b> Each caller judges from its own calls, so for a few seconds some are open and some are not. That is fine: each is protecting itself, and none needs the others' view to do it.</li>
+<li><b>A network fault near one caller.</b> Its breaker opens though inventory is fine for everyone else. It refuses only its own calls, and its trial calls close it once the network is back.</li>
+</ul>
+
+<h3>Coming back without a second outage</h3>
+<p>A breaker that stays open for ever is an outage of its own. After a while it must try again, and the obvious way, wait a fixed time and then call as before, has two faults. Every caller saw the same failure at the same moment, so all {{inv_callers}} would come back at the same moment. And a service that has just recovered is often weaker than usual: caches cold, connections being opened, part of the fleet still starting. {{fig:ramp}} shows inventory coming back able to complete {{slow_capacity}}.</p>
+<figure data-figure="ramp"></figure>
+<p>If every caller starts again at once, {{inv_peak}} arrive in the first second, {{slow_refused}} more than inventory completes. With the shedder in front, the extra is refused and inventory survives. But many services have no shedder of their own: inventory's database, an outside payment provider, an old system nobody will change. There, the extra waits, calls slow past their timeouts, every breaker opens again, and the cycle repeats on a fixed beat.</p>
+<p>So coming back has three parts. The wait is spread: each caller waits a time drawn at random around {{window_s}}, so the {{inv_callers}} come back over several seconds, not in one. Then it lets a handful of trial calls through, chosen from calls that are safe to repeat, while the rest are still refused. If they all work and are fast, the caller lets a share of its calls through, first a tenth, and steps up only if the share stays healthy for a few seconds. Any step that brings failures or slow calls back opens the breaker again. Refusals for overload during a step are not failures: they mean the service is full, and the shedder is handling it.</p>
+<figure id="return-options"><table class="compare">
+<thead><tr><th>Fixed wait, then everything</th><th>Trial calls, then everything</th><th class="picked">A spread wait, trial calls, then steps<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest</li></ul></td><td><ul><li>Doesn't return to a service still down</li></ul></td><td class="picked"><ul><li>Callers come back spread out</li><li>Load grows only as fast as the service copes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>All callers return at once to a service that may still be down</li></ul></td><td><ul><li>A service that passes a few calls can still fail under all of them</li></ul></td><td class="picked"><ul><li>A slower return, a few seconds a step</li><li>More states to test</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to start calling a service again</figcaption></figure>
+<p>{{fig:return-options}} compares them. <b>We choose a spread wait, trial calls and then steps.</b> Coming back takes a few seconds longer, and in exchange a recovering service sees its load grow in proportion to what it can do, not all at once.</p>
+<div class="talk"><p><b>Interviewer:</b> The caller has a cached fallback. Every refused call is answered from the cache, so how does it know the trial calls worked?</p><p><b>You:</b> The breaker counts what the service did, not what the user saw. A trial call goes to inventory for real, and its outcome is counted before any fallback is chosen. Only calls the breaker refused go to the fallback, and those count for nothing.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Trial calls that change things.</b> A trial that reserves stock and times out leaves the caller unsure. Trials are taken only from calls that are safe to repeat, or that carry an order key.</li>
+<li><b>A service that is fine at a tenth and fails at half.</b> The caller stops at the step that fails and starts again from the bottom after its next wait. The dashboards show callers stuck stepping, which is the sign the service needs more instances, not patience.</li>
+<li><b>Very many callers.</b> Even a handful of trials each is a crowd if there are thousands of callers. Above a few hundred, only some callers try at all, chosen at random, and the rest wait for them.</li>
+</ul>
+
+<h3>Retries that don't multiply load</h3>
+<p>A retry is a second call for one piece of work, and when a service is failing, most calls fail, so retries come exactly when the service can least take them. A call to inventory passes through layers: the app, the edge, checkout. If each of {{layers}} retries twice when a call fails, each makes {{tries}} for every call it gets, and the layers multiply. {{fig:retries}} draws what that does. The {{inv_peak}} of first attempts become {{storm_rps}}, many times what inventory completes, on a service that was trying to recover.</p>
+<figure data-figure="retries"></figure>
+<p>So every guard keeps retries to a budget: a retry is allowed only while retries are under one in ten of its first attempts, counted over the window. Each first attempt adds a tenth of a token, each retry spends a whole one, and the tokens are capped so a quiet hour doesn't store up a burst. At that rate, even if every layer kept to it, inventory would see {{budget_rps}}, close to its first attempts and under what a healthy fleet completes. And the layers don't all retry: only the guard nearest the failure does. An error passed up the chain is marked as already retried, and a guard above never retries a marked error.</p>
+<p>A retry also has to be worth making. The guard retries only calls the rules mark safe to repeat. A reservation is one of them only because inventory keeps a record of each order key, described below. It retries only failures that may be passing, such as a timeout or a dropped connection, never an error that will happen again. It waits before retrying, a random time that grows with each attempt, so retries from many callers don't line up. And it retries only if the time left covers one more attempt.</p>
+<p>Passing a key along is not enough on its own: a reservation that timed out may have happened, and a second one with the same key would reserve twice unless inventory remembers. So inventory keeps <code>order_keys</code>, shown in {{fig:schema}}: the key, a fingerprint of the request, and the answer it gave. It writes that row in the same database transaction as the reservation, so either both exist or neither does. A call whose key is already there gets the stored answer back and reserves nothing. A call with the same key but a different request, say another item, is refused as a conflict, since the key was meant for something else. Two calls with one key arriving together meet at the key's unique index, and the second waits for the first's answer. Rows are kept for a day, far longer than any retry or any user pressing the button again, and then removed.</p>
+<p>{{fig:repeat}} draws that case: a reservation whose answer is lost, and the retry with the same key that gets the first answer back and reserves nothing.</p>
+<figure data-figure="repeat"></figure>
+<figure id="retry-options"><table class="compare">
+<thead><tr><th>Retry every failure a few times</th><th>Never retry</th><th class="picked">A budget, at one layer, for safe calls<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Rides out a single blip</li></ul></td><td><ul><li>Never adds load</li></ul></td><td class="picked"><ul><li>Rides out blips</li><li>At most a tenth more load in an outage</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{storm_rps}} on a failing service</li><li>Repeats a reservation twice</li></ul></td><td><ul><li>Every dropped connection reaches the user</li></ul></td><td class="picked"><ul><li>A token count in every guard</li><li>Some failures that one more try would fix reach the user</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to retry a failed call</figcaption></figure>
+<p>{{fig:retry-options}} compares them. <b>We choose a budget of one retry in ten, at the layer nearest the failure, for calls that are safe to repeat.</b> In a healthy hour almost no retries are needed, so the budget is never felt. In an outage it is the difference between a tenth more load and many times more.</p>
+<div class="talk"><p><b>Interviewer:</b> Inventory refuses a call as overloaded. Should the guard try another instance?</p><p><b>You:</b> Once, if the refusal came before any work, since another instance may have a free worker. That try counts against the budget like any other. But if most of a window's calls are refused, the service as a whole is full, and the guard starts refusing a share of its own calls before sending them, matching what inventory has been accepting. A refusal that comes back from the service costs it something; one the guard makes itself costs nothing.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Retries hidden in libraries.</b> A database driver or a client library that retries by itself adds attempts the guard can't see. They are turned off, or counted as the guard's.</li>
+<li><b>A caller's own users retrying.</b> People press the button again. The app waits longer between each, and inventory's key record makes a second reservation return the first one's answer.</li>
+<li><b>A budget per caller.</b> The {{inv_callers}} calling inventory each keep their own, so a burst of callers starting at once can briefly exceed a tenth in all. The window evens it out within seconds.</li>
+</ul>
+
+<h3>Seeing and steering during an outage</h3>
+<p>Everything above acts on its own, in seconds. Operators need two more things: to see what it is doing, and to change its mind. Seeing is the summaries: each guard and shedder sends one per window, {{summary_mb}} in all, and the dashboard for each service shows how many callers have a breaker open, refusals by kind and by reason, the time calls had left when they arrived, retries against their budget, and how often callers fell back. The one view that matters most during the sale is whether checkout is being served, and that is one number. {{fig:override}} shows an operator acting on it.</p>
+<figure data-figure="override"></figure>
+<p>Every change is a new version of the rules, made through the policy service, never by hand on a machine. It carries who made it, why, and when it ends. It goes to a couple of instances first, and the summaries show whether it did what was meant before it goes everywhere. When it expires, the previous version comes back. The changes an operator reaches for are few: take only critical calls for a while, stop all calls to a service being restored, lower or raise a limit, or lengthen a timeout during a known slow period.</p>
+<figure id="steer-options"><table class="compare">
+<thead><tr><th>Edit settings and redeploy</th><th>A switch on each machine</th><th class="picked">Numbered versions with an expiry<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Reviewed like code</li></ul></td><td><ul><li>Instant</li></ul></td><td class="picked"><ul><li>Seconds to reach every instance</li><li>Tried on a few first, undone by going back a version</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Minutes to hours, too slow for an outage</li></ul></td><td><ul><li>Machines disagree</li><li>Forgotten switches stay on</li></ul></td><td class="picked"><ul><li>One more service to run, and it must never be in the call path</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for an operator to change the rules</figcaption></figure>
+<p>{{fig:steer-options}} compares them. <b>We choose numbered versions with an expiry.</b> An outage is when people make hasty changes, so every change is easy to see, easy to undo and ends by itself.</p>
+<div class="talk"><p><b>Interviewer:</b> The policy service is down during the outage. What happens?</p><p><b>You:</b> Nothing changes on the call path. Every guard and shedder keeps the last version it had and goes on deciding. Operators can't change rules until it is back, so it runs in every zone and starts from its stored versions. An override that was in force still expires, because each instance knows its end time and goes back to the version beneath it by itself.</p></div>
+<p>{{fig:policy-down}} draws that outage: calls go on deciding from the rules each instance holds, and an override made earlier still ends on time.</p>
+<figure data-figure="policy-down"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A bad version.</b> A limit typed as a tenth of what was meant refuses most calls everywhere. The policy service refuses changes far outside the current values without a second person, and the first instances catch the rest.</li>
+<li><b>Metrics that go quiet.</b> If the pipeline is down, decisions still work, but nobody can see them. Its own silence raises an alert by a separate path.</li>
+<li><b>New instances.</b> An instance that starts while the policy service is down starts from the version shipped with its build, which may be old. It says so in its summaries.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design gives way first. {{fig:breaks}} lists what breaks as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Critical traffic outgrowing a bad day's capacity</td><td>Checkout's peak creeping toward {{slow_capacity}}</td><td>Add instances, or move some critical calls to a cheaper path</td></tr>
+<tr><td>Limits that no longer match the service</td><td>Calls at the limit taking longer than usual, or workers idle while calls are refused</td><td>Let the limit follow measured times, and review it after each release</td></tr>
+<tr><td>A caller that drops the time left</td><td>Calls arriving with a fresh full timeout from deep in a chain</td><td>Make the guard the only way to call, and refuse calls with no time left set</td></tr>
+<tr><td>Retries hidden in a library</td><td>Attempts at the service above what the guards report</td><td>Turn the library's retries off</td></tr>
+<tr><td>Breakers stuck stepping up and falling back</td><td>Many callers in the stepping state for minutes</td><td>The service is short of capacity: add instances or take only critical calls</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<ul>
+<li><b>Refusing by kind.</b> Checkout survives any overload we planned for, and background work is starved for as long as it lasts.</li>
+<li><b>A short wait.</b> Some calls are refused that a longer wait would have served, so no call is ever served after its caller gave up.</li>
+<li><b>Each caller judges alone.</b> No call waits on a shared view, and callers disagree for a few seconds.</li>
+<li><b>A slow, stepped return.</b> A recovered service gets its full load a little later, and doesn't fall over again.</li>
+<li><b>A retry budget.</b> A few failures one more try would have fixed reach the user, and an outage never multiplies its own load.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>For each service: callers with a breaker open, refusals by kind and reason, and checkout's share served.</li>
+<li>Time calls had left when they arrived, and calls refused as too late.</li>
+<li>Retries against their budget, for each caller.</li>
+<li>Fallbacks served, so a service quietly failing behind a fallback is still seen.</li>
+<li>Each instance's limit and how long calls at the limit take.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Limits that follow measured times on their own, within bounds set in the rules.</li>
+<li>A shedder in front of the databases, so a service without one is protected too.</li>
+<li>Rehearsals: making a service fail on purpose in a quiet hour, to see the breakers open and close as designed.</li>
+<li>Shares within a kind for each caller, set from what each one sends on a normal day.</li>
+</ul>
+</section>

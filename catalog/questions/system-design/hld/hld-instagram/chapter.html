@@ -1,0 +1,261 @@
+<section step="1">
+<p>A photo-sharing app looks like a news feed with pictures, and the feed is indeed a part of it. But the feed is a solved problem: the news feed design pushes post ids into followers' lists and merges in the biggest accounts when a feed is read, and that design is its own question, which we use here as it is. What this app adds is everything around the feed. Photos are large, so moving and storing their bytes is a different job from storing posts. Every photo is shown on screens of many sizes. The follow graph is billions of rows that must be read in both directions. A famous post gets more likes in a second than one database row can count. Stories vanish after a day. And people search for each other by name as they type. A strong answer names the feed design in one sentence and spends the interview on those.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people, and how often do they open the app?</p><p><b>Interviewer:</b> {{dau}} each day, and each opens the feed about {{opens_per_user}} a day.</p></div>
+<div class="talk"><p><b>You:</b> How many photos are posted, and is video in scope?</p><p><b>Interviewer:</b> About {{photos_per_day}} a day. Short videos exist too. Size it for photos and say what video changes.</p></div>
+<div class="talk"><p><b>You:</b> How big are the biggest accounts?</p><p><b>Interviewer:</b> The largest have {{celeb_followers}}, and a post from one of them gets likes faster than anything else in the system.</p></div>
+<div class="talk"><p><b>You:</b> How live must likes and comments be?</p><p><b>Interviewer:</b> Counts should move within a few seconds. Nobody checks whether a big number is exact. Your own like must show at once.</p></div>
+<div class="talk"><p><b>You:</b> Are stories in scope, and how long do they last?</p><p><b>Interviewer:</b> Yes. A story shows for {{story_life_h}} and then disappears for everyone but its author.</p></div>
+<div class="talk"><p><b>You:</b> What can people search for?</p><p><b>Interviewer:</b> Accounts by name, as they type, and tags.</p></div>
+
+<h3>What we will build</h3>
+<p>The app must do six things:</p>
+<ul>
+<li>Post one or more photos with a caption, from a phone on any network.</li>
+<li>Show each photo sharp on every screen without sending more bytes than the screen needs.</li>
+<li>Follow and unfollow accounts, and list who an account follows and who follows it.</li>
+<li>Show a feed of the followed accounts' posts, with like and comment counts.</li>
+<li>Post stories that show for {{story_life_h}}, and show a tray of the followed accounts with a live story.</li>
+<li>Find accounts by name while the name is typed, and posts by tag.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>A photo is never lost.</b> Once the app says a post is up, its photo survives the loss of a machine or a building.</li>
+<li><b>Fast to open.</b> A feed opens in a few hundred milliseconds, and its photos appear as fast as the network allows.</li>
+<li><b>Live enough.</b> A new post reaches followers within seconds, and counts move within a few seconds. The author sees their own post and like at once.</li>
+<li><b>Nothing shows after it is gone.</b> A deleted post or an expired story is not shown, even by an address someone kept.</li>
+<li><b>Fair.</b> An account with {{celeb_followers}} must not slow down anyone else.</li>
+</ul>
+<p>We leave out direct messages, notifications, ads, the ranking model, live video and recommending accounts. Ranking plugs in where the news feed design says it does.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>These round numbers come from the conversation, plus a few about photos and machines.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the request rates to scale, and one bar dwarfs the rest. Uploads are {{upload_qps}} at peak and feed opens {{peak_feed_qps}}, but each open loads about {{photos_per_open}}, so photo fetches reach {{image_qps}}. This system is mostly a machine for sending photo files. Even after the CDN answers {{cdn_hit}} of them, {{origin_qps}} still miss it, nearly as many as all the feed opens. A layer of regional caches, in the second deep dive, keeps most of those off the photo store.</p>
+<figure data-figure="load"></figure>
+<p>Bytes make the same point more strongly. Sending each fetch the photo as uploaded would mean {{egress_original}} a second at peak. Sending the size the feed shows is {{egress_sized}}, which is {{egress_ratio}} less. Storage grows by {{daily_storage}} a day, {{yearly_storage}} a year, and {{original_share}} of it is the uploaded copies that viewers never see. Video is where bytes really grow: at a fifth as many posts as photos, short videos add {{video_storage}} a day, more than photos do, so every storage choice below matters more for video. The follow graph, by contrast, is small: {{follow_edges}} take {{graph_bytes}} even kept twice. Its difficulty is shape, not size.</p>
+
+<h3>The API</h3>
+<p>Posting takes two calls, because the photo's bytes travel separately from the post.</p>
+<pre><code>POST /v1/uploads
+  body:    byteCount, hash
+  returns: mediaId, an upload address, partSize</code></pre>
+<p class="note">The phone then sends the bytes to the upload address in parts, straight to the photo store. The address works for one file, for a few minutes.</p>
+<pre><code>POST /v1/posts
+  body:    mediaIds, caption, kind (post or story)
+  returns: 201 with postId</code></pre>
+<p class="note">Both calls carry an idempotency key, so a retry on a bad network does not post twice.</p>
+<pre><code>GET /v1/feed?cursor=…           a page of posts, with photo addresses and counts
+PUT /v1/follows/:accountId      follow (DELETE unfollows)
+PUT /v1/posts/:postId/like      like it (DELETE takes it back)
+POST /v1/posts/:postId/comments
+GET /v1/stories/tray            accounts with a live story, in order
+GET /v1/search?q=ma             accounts and tags that start with it</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what is stored apart from the photo files. <code>posts</code> holds posts and stories alike, a story being a post with an <code>expires_at</code>. It is split by <code>author_id</code>, because a profile asks for one author's posts newest first, and then reads one shard. A feed loads posts by id, so each <code>post_id</code> holds the time it was made and its author's shard: a post found by id goes straight to its shard with no index, and ids still sort by time. <code>media</code> holds one row for each photo, but never its bytes: the row's <code>hash</code> names the files in the photo store. The follow graph is kept twice, in <code>following</code> and <code>followers</code>, and likes are kept apart from their counts. Why both of those are split that way is the third and fourth deep dives.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Start from the phone. Every call goes through the API gateway to the service that owns it, except photo bytes. Those go straight from the phone to the photo store on the way up, and come back through the CDN on the way down, so no app server ever carries them. A new photo goes to the resizer, which makes every size and then marks its post ready. That puts the post on the post events, and from there the feed service spreads it to followers exactly as the news feed design does, and the search service indexes its caption. Likes have their own service and store, stories theirs, and the follow graph is read by the feed and the story tray, and search keeps a person's following list for their session. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The feed service is the news feed design unchanged: post ids pushed into followers' lists for ordinary accounts, the biggest accounts merged in when a feed is read, and the author's own entry written first. Only its page changes. Each post in it comes with its photos' addresses for the phone's screen size and its counts, so the phone can fetch the photos from the CDN at once. Those counts are a load of their own: one for every post shown, as many as photo fetches, {{image_qps}} at peak, far more than likes are written. They are read from a cache in front of the like store's counts, never from the rows, and the fourth deep dive says how.</p>
+
+<h3>Posting a photo</h3>
+<p>{{fig:post}} is the path a photo takes. Notice that the photo is uploaded before the post exists. The post service only signs an address in step 4, and the bytes go to the photo store in step 6 without touching it. Step 10 saves the post hidden, and the author is answered in step 12, before any size has been made. The resize request of step 11 is written as an outbox row in the same write as the hidden post, so a post service that dies between the two cannot leave a post hidden for ever; a relay sends the request, and a request sent twice makes the same files under the same names. The resizer then works in the background. A follower can only see the post once step 15 has run, so nobody is ever sent an address for a size that doesn't exist yet. A post of several photos keeps the set of its photos still pending. Each photo's ready write removes its own id from that set in one conditional update, so a resizer that retries after a crash removes nothing the second time. A plain count would be lowered twice by that retry and show the post with a photo missing. The write that empties the set makes the post visible. That same write leaves a row in an outbox table of the post store, and a relay moves outbox rows onto the post events, so a post can never be visible without its event, or the other way round. Making the sizes takes a second or two, and the author never notices, because their app shows the photo from its own copy.</p>
+<figure data-figure="post"></figure>
+<p>Short video takes the same path. The upload is larger and is more often interrupted, which the first deep dive handles, and the resizer's job becomes making a few qualities of the video instead of a few widths. That takes longer, so a video post stays hidden for longer. Nothing else changes.</p>
+<h3>Deleting a post</h3>
+<p>A delete is a change, so it goes to the post service. {{fig:delete}} shows it, and what a stranger who kept an old address sees next. The post leaves the store with an outbox row, so the post events carry the delete to the feed, search and the story tray. Its files are removed from the photo store, and the regional caches and CDN sites are told to drop their copies, so the next fetch finds nothing. An address someone kept stops working anyway when its signature runs out, within hours. Why files can be cached for ever and still be stopped is in the deep dive on sizes.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="4">
+<p>Six problems deserve the time. Getting a photo's bytes safely into storage, and keeping them affordably. Sending each screen the right size. Keeping the follow graph readable both ways at billions of rows. Counting likes on a famous post. Making stories expire on time. And searching names as they are typed.</p>
+
+<h3>Uploading and keeping photos</h3>
+<p>At peak, {{upload_qps}} arrive, each about {{upload_bytes}}. That is {{upload_bytes_s}} of upload arriving every second. If those bytes went through the app servers, the fleet built for small, quick calls would also have to carry that much data, be sized by it, and expose a big upload path to anyone who wants to send it junk. Phones are often on weak networks too: at {{phone_bytes_s}}, one photo takes {{upload_seconds}} to send, and a connection dropped near the end would mean sending the whole photo again.</p>
+<p>So the bytes skip the app servers. The post service checks the request and signs an address in the photo store that accepts this one file, from this person, for a few minutes. The phone sends the bytes there in parts. {{fig:resume}} shows why the parts matter on a weak signal: when the signal drops, the parts already stored stay stored, and the phone sends only what is missing.</p>
+<figure data-figure="resume"></figure>
+<p>The store joins the parts and checks them against the hash the phone gave at the start, so a corrupted part is caught before any post points at it. The hash also makes a retry harmless. If the phone asks for a new upload with the same key and the same hash, the post service hands back the same pending media row instead of starting again.</p>
+<figure id="upload-options"><table class="compare">
+<thead><tr><th>Through the app servers</th><th>Straight to the store, in one piece</th><th class="picked">Straight to the store, in parts<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One place to check every byte</li></ul></td><td><ul><li>App servers never carry bytes</li><li>Simple for the phone</li></ul></td><td class="picked"><ul><li>App servers never carry bytes</li><li>A dropped signal costs one part</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{upload_bytes_s}} through machines built for small calls</li><li>A drop resends the whole photo</li></ul></td><td><ul><li>A drop near the end resends everything</li></ul></td><td class="picked"><ul><li>The store must keep unfinished parts</li><li>An address that can be misused for minutes</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a photo's bytes to reach storage</figcaption></figure>
+<p>{{fig:upload-options}} compares the ways up. <b>We choose sending straight to the photo store, in parts.</b> The app servers stay small and quick, a weak network costs a part instead of a photo, and the signed address limits the risk to one file for a few minutes. The store deletes unfinished parts after a day, so abandoned uploads don't pile up.</p>
+<p>Keeping the photos is the other half. The photo store is object storage that spreads each file's pieces over several buildings, writing {{store_overhead}} raw bytes for each byte kept, and that is what makes "never lost" true. At {{daily_storage}} a day, cost is the real problem. The uploaded copies are {{original_share}} of the bytes, and after the first days nobody reads them: viewers get sizes, and the uploads are read again only when a new size is added. So after a month the uploaded copies move to a cold tier that costs {{cold_price}} as much per byte, which cuts the cost of every photo older than a month by {{cold_saving}}. The sizes stay on the fast tier, since they are what viewers fetch.</p>
+<div class="talk"><p><b>Interviewer:</b> Why keep the uploaded copy at all, if nobody looks at it?</p><p><b>You:</b> Because sizes change. A new phone draws wider, or a better image format arrives, and every old photo needs a new size made from the best copy we have. Making it from our largest size would look worse. In the cold tier the copy costs little, and a batch job that adds a size can wait for it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The resizer falls behind.</b> Posts stay hidden longer, and authors notice when friends can't see them. Watch the time from upload to ready, keep the resizer fleet with spare room, and work on the newest uploads first in a backlog.</li>
+<li><b>An upload address leaks.</b> It accepts only the one file it was signed for, of the size and hash given, and only for minutes, so the most it allows is the upload that was already intended.</li>
+<li><b>The media row says ready but a file is missing.</b> The resizer writes every size before it marks the row, never after, so ready always means the files exist.</li>
+</ul>
+
+<h3>Sizes and delivery</h3>
+<p>One photo is shown in many places: a tiny preview in a notification, a tile in a profile grid, a feed on a small phone and on a large one, and full screen on a tablet. Sending each of them the upload would cost {{egress_original}} a second at peak, and a grid tile would get {{grid_ratio}} the bytes it can draw. Each place should get the smallest file at least as wide as it draws: never narrower, which would look blurred, and never much wider, which wastes bytes. {{fig:sizes}} shows the five places and the sizes they get.</p>
+<figure data-figure="sizes"></figure>
+<p>Those sizes could be made in two ways: all of them when the photo arrives, or each one the first time a screen asks for it, at the CDN, and kept there.</p>
+<figure id="size-options"><table class="compare">
+<thead><tr><th>Send the upload</th><th>Make a size when first asked</th><th class="picked">Make every size on arrival<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to make or store</li></ul></td><td><ul><li>Only sizes someone asks for are kept</li><li>A new size needs no batch job</li></ul></td><td class="picked"><ul><li>No viewer ever waits for a resize</li><li>Each photo read and decoded once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{egress_original}} a second at peak</li><li>Slow to load on phones</li></ul></td><td><ul><li>The first viewer in each region waits</li><li>Resizing work at every CDN site</li></ul></td><td class="picked"><ul><li>Stores sizes nobody may view</li><li>A new size means a batch job</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get each screen the right size</figcaption></figure>
+<p>{{fig:size-options}} compares them. <b>We choose making every size when the photo arrives.</b> A new photo goes to every follower's feed within seconds, so its sizes will be asked for almost at once, by many people in many regions together. Making them once, in one place, is cheaper than making them at each CDN site on its first request. The sizes take only the rest of the bytes after the upload's {{original_share}}, and the CDN then sends {{egress_sized}} a second at peak instead of {{egress_original}}.</p>
+<p>How a file is named decides how well it caches. Each size is named by the photo's id, the hash of its uploaded bytes and the width. A name then always means the same bytes, so the CDN and the phone may keep a file for as long as they like and never ask whether it changed. If a person edits a photo, the edit is a new upload with a new hash, and so new names, and no cached copy has to be found and replaced. That is what lets the CDN answer {{cdn_hit}} of fetches. A middle layer of regional caches sits between the CDN sites and the photo store, so when a famous account posts, the store sees one fetch per region for each new file, not one per CDN site, and of the {{origin_qps}} that miss the CDN most never reach it.</p>
+<div class="talk"><p><b>Interviewer:</b> Files are cached for ever. How does a deleted photo, or one on a private account, stop being seen?</p><p><b>You:</b> The address the phone gets carries a signature that runs out after a few hours, and the CDN checks it before it answers from its copy. The feed hands out fresh addresses every time it is read. When a post is deleted, its files are removed from the store, and the regional caches and the CDN sites are each told to drop their copies, and any address someone kept stops working when its signature runs out. A private account's photos are only ever handed out to approved followers.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A famous account posts and millions fetch one new file at once.</b> Each CDN site and regional cache sends only the first request for a file onward and holds the rest until it arrives, so the photo store sees a handful of fetches.</li>
+<li><b>Signed addresses defeat the phone's own cache</b> if the signature is part of the name. Keep the signature out of the cache key, so the phone and the CDN still match a file by its name.</li>
+<li><b>Too many sizes.</b> Each new size is another file for every future photo and a batch job over the old ones. Add one only when a common screen sits far from every size there is.</li>
+</ul>
+
+<h3>The follow graph at scale</h3>
+<p>The graph has {{follow_edges}}, and two questions are asked of it all day. Whom does this person follow? The feed asks that to merge in the biggest accounts, the story tray asks it on every open, and search asks it to put friends first. And who follows this account? The feed's fan-out asks that for every post. A single table split by follower answers the first from one shard, but the second would have to ask every shard, for every post. Split by the followed account instead, and the first question becomes the slow one.</p>
+<figure id="graph-options"><table class="compare">
+<thead><tr><th>One table, split by follower</th><th>One table with a second index</th><th class="picked">Two copies, each split by its owner<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Each follow written once</li></ul></td><td><ul><li>The database keeps both ways in step</li></ul></td><td class="picked"><ul><li>Either question reads one shard</li><li>Each copy split the way it is read</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Followers found only by asking every shard</li></ul></td><td><ul><li>A global index across shards is the same problem</li><li>Every follow waits on two shards</li></ul></td><td class="picked"><ul><li>{{graph_bytes}}, twice the rows</li><li>The second copy lags by seconds</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep the follow graph</figcaption></figure>
+<p>{{fig:graph-options}} compares them. <b>We choose two copies, each split by its owner.</b> <code>following</code> is split by follower and <code>followers</code> by the followed account, so each question reads one shard. The cost is storing every follow twice, which is only {{graph_bytes}}, and keeping the two copies in step without a transaction across shards. {{fig:follow}} shows how one follow is written.</p>
+<figure data-figure="follow"></figure>
+<p>The row in <code>following</code> is written first and is the truth, since it is what the person sees: the button turns to "following". That shard's change log then carries the change to the other copy within seconds. Both rows are keyed by the two ids, and each change carries the version of the follower's row, so the other copy ignores a change older than what it holds, and the log can safely retry. An unfollow takes the same path, but it does not remove the row in <code>followers</code>: it marks it removed and keeps its version, and the sweep clears such markers only after the log's retention has passed. Without the marker, a repeated older follow arriving after the unfollow would find no row to compare against and bring the follow back. The log is split by follower, so one person's follow and quick unfollow arrive in order. At {{follow_qps}}, the second write is cheap.</p>
+<p>The biggest accounts need one more step. One follower list of {{celeb_followers}} takes {{celeb_list_bytes}}, and when such an account is in the news, thousands of new follows a second land on the shard that holds it. So a long list is cut into pieces: each follower is put in a piece by a hash of their id, and each piece holds about {{piece_rows}} and lives on its own shard. The biggest list becomes {{celeb_pieces}}, spread over the fleet. Every account starts with one piece, and a list is cut when it grows past that. The news feed design never pushes these accounts' posts, so their lists are read in parallel only by background jobs and by people paging through followers. Follower counts are never worked out by counting rows. They are kept as numbers and added up the way like counts are, in the next deep dive.</p>
+<div class="talk"><p><b>Interviewer:</b> The change log falls behind for a minute. What does anyone notice?</p><p><b>You:</b> The person who followed sees it at once, since their own copy is the truth. For that minute the followed account's list is missing the new follower, so a post spread to followers in that minute misses them. When the news feed design reads their feed, it can merge in posts from accounts followed in the last few minutes, so the new follow still shows. And the lag is an alert long before it reaches a minute.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The two copies drift,</b> after a bug or a lost change. A background job compares them shard by shard, taking <code>following</code> as the truth, and repairs the other.</li>
+<li><b>Private accounts.</b> A follow request is a row in its own state, and only an accepted request writes the follow, so nothing reaches a private account's followers list before it is approved.</li>
+<li><b>One person follows a great many accounts.</b> Cap how many one account may follow, which also bounds the story tray's and search's work.</li>
+</ul>
+
+<h3>Likes and comments counts</h3>
+<p>Likes come at {{like_qps}} at peak, which a sharded store handles easily when they are spread out. They are not spread out. A post from one of the biggest accounts takes {{hot_likes}} in its first minutes, and one database row takes about {{row_writes}} before updates queue. A count row for that post would need {{hot_over_row}} what it can take.</p>
+<p>Two different things are being written, and they need different homes. A like is a fact: this person likes this post. It is read to draw a filled heart, so the question asked is "which of these posts has this person liked". A count is a total that people only look at. {{fig:likes}} shows a second of likes on a famous post, and where each part goes.</p>
+<figure data-figure="likes"></figure>
+<p>Each like row lives on the liker's own shard, split by <code>user_id</code>. The likes of a famous post then land on every shard, one each, and a feed page asks one shard which of its {{photos_per_open}} the person has liked. The write says whether the row is new. A second tap on the same post finds the row already there and changes nothing, and only a new row counts. The count is kept apart, and is never added to by the likes service itself. Each new like row, and each removed one, goes into its shard's change log in the same write, so a like that is saved is always in the log, even if the server crashes a moment later. The logs feed a stream split by post, and a summing job reads it and, every {{flush_s}}, writes one addition for each post: the famous post's row gets one write of {{hot_batch}} instead of that many.</p>
+<figure id="count-options"><table class="compare">
+<thead><tr><th>Add one to a count row</th><th>Split the count over many rows</th><th class="picked">Add likes up, then write<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always exact</li><li>Simple</li></ul></td><td><ul><li>Writes spread over many rows</li><li>Exact once they are summed</li></ul></td><td class="picked"><ul><li>One write a second for any post</li><li>Works for any number of likes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{hot_over_row}} what a row takes</li></ul></td><td><ul><li>Every read sums many rows</li><li>How many rows must be guessed ahead</li></ul></td><td class="picked"><ul><li>Counts are a second or two behind</li><li>A replay must not add a batch twice</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to count a famous post's likes</figcaption></figure>
+<p>{{fig:count-options}} compares them. <b>We choose adding likes up before writing.</b> It works for a post of any size without knowing in advance which posts will be famous, and the delay of a second or two is inside what the interviewer allowed. The liker never sees the delay: their app adds their own like at once, and their like row is already on their shard for the next load.</p>
+<p>The same change log also fills a second copy of the likes, split by post and cut into pieces like a long follower list, written in batches by the summing job. It answers "who liked this" when someone opens a post's likers. A feed's "liked by" line is cheaper than that. Looking each of the viewer's {{avg_following}} up in that copy, for every one of {{image_qps}} posts shown, is far too many reads. So the summing job also keeps, beside each post's count in the cache, its latest few hundred likers, and the feed server matches those against the viewer's following list, which it reads once per open. That is no read beyond the count's own, and it can only miss a friend who liked the post long ago, which a hint can afford. The copy is also how counts stay right. Exactness is repaired, not assumed: a job recounts busy posts from their pieces every few hours and corrects any drift a bug has left.</p>
+<p>Comments take the same path for their count. The comments themselves are split by post, since a post's comments are read together, newest first. At {{comment_qps}} they are far fewer than likes, and a famous post whose comments outgrow one shard is cut into pieces by time, the way a long follower list is cut by hash. The counts a person sees come from a cache in front of <code>post_counts</code>, since count reads, at {{image_qps}} at peak, outnumber likes written many times over; a famous post's count is copied to many cache nodes and held for a second in each feed server, so no single cache node takes all its reads. An open post asks for fresh counts every few seconds while it is on screen, and a feed shows the counts it was loaded with.</p>
+<div class="talk"><p><b>Interviewer:</b> The summing job crashes after writing some totals. When it restarts, does it add them again?</p><p><b>You:</b> Not if each write records where in the stream it read up to. The job writes the new total and that position together in the count row. On restart it reads from its last saved position, which can be earlier than what some rows hold. For each post it skips every like at or before the position in that post's row and adds only the ones after it, so a batch that straddles the old write is neither lost nor added twice. With the log as the source, a like is counted once.</p></div>
+<p>{{fig:recount}} walks that crash with real positions: the restart reads some likes again, and the count row's own position is what keeps them from being added twice.</p>
+<figure data-figure="recount"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The summing job falls behind.</b> Counts freeze while likes still save. Watch its lag, and add jobs, since the stream is split by post and they share it out.</li>
+<li><b>An unlike.</b> Removing a row that exists is a subtraction in the same log. A like and its unlike in one second cancel before anything is written.</li>
+<li><b>Bots.</b> A burst of likes from new accounts is counted the same way. Filtering them is a separate job, which can subtract later.</li>
+</ul>
+
+<h3>Stories that expire</h3>
+<p>About {{stories_per_day}} are posted, so {{live_stories}} are live at any moment, and the tray at the top of the app is built on every open, {{peak_feed_qps}} at peak. The tray needs only this: which accounts the person follows have a story from the last {{story_life_h}}, and which of those they haven't watched. {{fig:stories}} shows one person's tray being built.</p>
+<figure data-figure="stories"></figure>
+<p>The first idea is to treat stories like feed posts and push each one into every follower's tray list. That costs {{story_push}} at peak, more than the feed itself, plus the biggest accounts' {{celeb_followers}} each time, and every one of those copies has to be removed again when the story runs out. The opposite, asking a store at every open for each followed account's latest story, means {{tray_lookups}}, each a separate point read. Neither is needed, because the thing the tray asks about is tiny: for each account with a live story, its id and the time of its latest story. Even if every story came from a different account, that is {{story_map_bytes}}.</p>
+<figure id="tray-options"><table class="compare">
+<thead><tr><th>Push into every follower's tray</th><th>Ask a store at every open</th><th class="picked">A map in memory on every node<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>An open reads one list</li></ul></td><td><ul><li>Nothing written per follower</li></ul></td><td class="picked"><ul><li>A tray is one request to one node</li><li>Big accounts cost nothing extra</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{story_push}} at peak</li><li>Every copy must be removed later</li></ul></td><td><ul><li>{{tray_lookups}}, each a point read</li></ul></td><td class="picked"><ul><li>Still one following list read per open</li><li>Every node applies every new story</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to build the story tray</figcaption></figure>
+<p>{{fig:tray-options}} compares them. <b>We choose a map of latest story times, held whole in the memory of every story node.</b> A tray is then one request to a node chosen by hashing the person's id, so their following list is cached in one place. That node reads the person's following list, looks each account up in its own memory and sorts the result: unwatched first, then by how close the person is to the account. The following list is not free: it is {{avg_following}} on average, the same rows the rejected option reads. The difference is how they are read. In the graph's <code>following</code> copy they sit together on one shard, so they come back as one range read, {{peak_feed_qps}} of them at peak, against {{tray_lookups}} as separate point reads; the join with the map then happens in memory. The node keeps each list for a few minutes, since the graph's change log can tell it when a person follows someone, and that bounds how stale a tray can be. One node answers about {{tray_per_node}}, including waiting on that read, so {{tray_nodes}} cover the peak with one spare. Each node reads every new story from the post events and updates its map, which is {{story_qps}} at peak on every node, an easy load for a map in memory.</p>
+<p>Expiry is then a matter of reading, not deleting. The tray leaves out any account whose latest story is older than {{story_life_h}}, and when a person opens an account's stories, the post service returns only those whose <code>expires_at</code> is still ahead. So a story disappears at exactly the right moment, whatever any background job is doing. Deleting comes later, from a sweep that removes expired story rows and their files, or moves them to the author's private archive. The sweep can be hours behind and nobody sees an old story. Story files are handed out with signed addresses that run out when the story does, so a kept address stops working too. Which stories a person has watched is a small list per person, kept with the same life as the stories, so it empties itself.</p>
+<div class="talk"><p><b>Interviewer:</b> A story node restarts. Its map is empty. What happens?</p><p><b>You:</b> It doesn't take requests until it is full again. It loads the last saved copy of the map, which every node writes every few minutes, then reads the post events from the point that copy was saved at. Within a minute it has caught up and rejoins. Meanwhile its people are hashed to the other nodes, which hold the same map, and pay one more read of their following lists; that is why there is a spare.</p></div>
+<p>{{fig:story-restart}} shows that restart: the spare answers trays while the node loads its saved map and reads the post events since, and only then does it take requests again.</p>
+<figure data-figure="story-restart"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Stories grow far past today.</b> The map grows with stories posted. When it no longer fits one node, split it by account over a few nodes and ask each of them per tray: a few requests, still nothing per follower.</li>
+<li><b>A story is deleted early.</b> The map would still show the account. Deletes go through the post events too, and the node then looks up that account's latest remaining story.</li>
+<li><b>Clocks disagree.</b> Every node judges expiry by the story's own <code>expires_at</code>, set once when the story was saved, never by when the node happened to hear of it.</li>
+</ul>
+
+<h3>Search as you type</h3>
+<p>A search sends a request for each few letters typed, {{search_qps}} at peak, and each answer must come back before the next letter. People mostly look for someone they know, or someone famous. {{fig:search}} shows both being found for two typed letters.</p>
+<figure data-figure="search"></figure>
+<p>The personal part is easy, because it is small. The searcher's following list is a few hundred accounts, read once from the graph and kept for the session, and matching the typed letters against it takes microseconds. The rest of the world is harder: every account's name, with a score for how well known it is, takes {{name_index_bytes}}.</p>
+<figure id="search-options"><table class="compare">
+<thead><tr><th>A text match in the database</th><th>An index split by account</th><th class="picked">Names split by range, short prefixes ready<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new to build</li></ul></td><td><ul><li>Easy to add an account</li><li>Shards evenly loaded</li></ul></td><td class="picked"><ul><li>A request reads one shard</li><li>Short prefixes answered from memory everywhere</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A scan over every account</li></ul></td><td><ul><li>Every request asks every shard</li></ul></td><td class="picked"><ul><li>A busy range needs more copies</li><li>Ready lists are rebuilt in batches</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find an account by the start of its name</figcaption></figure>
+<p>{{fig:search-options}} compares them. <b>We choose names sorted and split into shards by range, with the top accounts for each short prefix worked out ahead.</b> A request goes to the one shard whose range holds its prefix. Once a prefix matches only a few thousand names, the shard reads them and returns the best scored. Until then it matches too many to rank on each keystroke, so a batch job keeps a ready list of the best few accounts for every prefix that still matches more than a few thousand names, however long it is: a common first name can need one at five or six letters. The ready lists for the shortest prefixes are copied to every search node, so the busiest requests, the first letters typed, never reach a shard. A name of several words is indexed once for each word, so typing a surname finds the person too. The two parts are merged with the accounts the person follows first.</p>
+<p>Tags use the same service with a different index: each tag points to its recent posts, best first. The indexer fills it from the post events within seconds of a post going live, and removes a post when its delete arrives. A tag on millions of posts keeps only its most recent and best. Every result is loaded through the post service before it is shown, so a post deleted a moment ago, or on an account that has turned private, is dropped even if the index hasn't caught up.</p>
+<div class="talk"><p><b>Interviewer:</b> An account changes its name. How soon can people find it by the new one?</p><p><b>You:</b> Within seconds on the shards, because the rename is an event the indexer applies at once: it removes the old name and adds the new one. The ready lists for short prefixes catch up at their next rebuild, and an account whose followers are growing fast is rebuilt more often. Results always show the account's current name, read when they are shown.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>One range gets busy,</b> say names starting with a word in the news. Add copies of that shard, or split its range in two.</li>
+<li><b>A new account becomes famous overnight.</b> It isn't in the ready lists until they are rebuilt. Rebuild the lists for accounts whose scores jump within the hour.</li>
+<li><b>Look-alike names.</b> Someone names an account to look like a famous one. Ranking by followers keeps the real one first, and a verified mark is shown beside it.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The photo store's reads, when the CDN's hit rate slips</td><td>Fetches missing the CDN rising past {{origin_qps}}, slow photo loads</td><td>Grow the regional cache layer, check for addresses that no longer match a cached name</td></tr>
+<tr><td>Storage cost, at {{yearly_storage}} a year</td><td>Cost per stored photo rising, cold moves falling behind</td><td>Move uploaded copies sooner, store fewer sizes, compress better</td></tr>
+<tr><td>The resizer, during a burst of uploads</td><td>Time from upload to ready rising, posts hidden for longer</td><td>Add workers, work newest first, make the feed sizes before the rest</td></tr>
+<tr><td>One count row, if the summing job lags</td><td>Counts frozen while likes are saved, the job's lag rising</td><td>Add summing jobs, and widen the time each batch covers</td></tr>
+<tr><td>The story map, as stories grow</td><td>Memory on story nodes near full, restarts slower</td><td>Split the map by account over a few nodes</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Bytes straight to the photo store.</b> The app servers stay small, at the cost of signed addresses and unfinished parts to clean up.</li>
+<li><b>Every size made on arrival.</b> No viewer waits for a resize, at the cost of storing sizes for photos nobody views.</li>
+<li><b>Files named by their bytes.</b> Caches keep them for ever, at the cost of signed addresses to stop a deleted photo being seen.</li>
+<li><b>The graph kept twice.</b> Both questions read one shard, at the cost of twice the rows and seconds of lag on the second copy.</li>
+<li><b>Counts a second or two behind.</b> A famous post costs one write a second, at the cost of counts that are never exactly live.</li>
+<li><b>Stories expired by reading, deleted later.</b> They vanish exactly on time, at the cost of storing them a little longer.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from upload to post ready, at the median and the slowest.</li>
+<li>The CDN's hit rate, and fetches reaching the photo store.</li>
+<li>How far the graph's change log, the summing job and the indexer are behind.</li>
+<li>Tray and search answer times, and story node memory.</li>
+<li>Photos served after their post was deleted, which should be none.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Video in several qualities, chosen by the viewer's network as it plays.</li>
+<li>Loading the next screen's photos before the person scrolls to them.</li>
+<li>Photo store copies in more regions, so the regional caches fill from near by.</li>
+<li>Searching places, and tags ranked for the person searching.</li>
+</ul>
+</section>

@@ -1,0 +1,464 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  mutual: [12, 3]
+  versions: [4, 7]
+  edge_ver: [1, 2]
+  count_before: 3
+  added: 1
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one page from the app to the stored list}
+  - {id: data, role: answer, label: what each stored list keeps}
+  - {id: build, role: answer, label: lists built ahead from the graph}
+  - {id: rank, role: answer, label: ordering the list}
+  - {id: refresh, role: answer, label: lists that follow new connections}
+  - {id: privacy, role: answer, label: a store of blocks}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Member app, kind: client, layer: 0, note: asks for people to meet}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: sends each request on}
+    - {id: suggest, label: Suggestion service, kind: service, lane: read, layer: 2, note: makes the list you see, hover: Builds each list a member sees from one stored list}
+    - {id: connections, label: Connection service, kind: service, lane: write, layer: 2, note: new contacts and blocks, hover: 'Takes new connections and blocks, apart from reads', reveal: refresh}
+    - {id: ranker, label: Ranker, kind: service, lane: read, layer: 3, note: puts the list in order, hover: 'Scores only the short stored list, never the whole graph', reveal: rank}
+    - id: blocks
+      label: Block store
+      kind: database
+      layer: 3
+      note: who must never appear
+      hover: Checked on every read, because a stored list is older than the newest block
+      reveal: privacy
+      compartments:
+      - title: for each member
+        lines:
+        - {text: 'blocks, both ways', reveal: privacy}
+        - {text: people dismissed, reveal: privacy}
+        - {text: hidden or deleted members, reveal: privacy}
+    - {id: events, label: Connection events, kind: queue, layer: 3, note: new connections waiting, hover: 'Kept for days, so an outage of the workers loses nothing', reveal: refresh}
+    - {id: features, label: Feature store, kind: cache, layer: 4, note: facts for scoring, reveal: rank}
+    - {id: refresher, label: Refresh worker, kind: worker, lane: write, note: keeps lists current, hover: Changes only the lists a new connection touches, layer: 4, reveal: refresh}
+    - {id: batch, label: Batch generator, kind: worker, lane: write, note: builds lists each night, hover: 'Builds only for members active lately, and leaves very large accounts out as middles', layer: 4, reveal: build}
+    - id: pool
+      label: Candidate store
+      kind: database
+      layer: 5
+      note: a short list per member
+      hover: Read by member alone, so a page costs one read
+      compartments:
+      - title: each member's list
+        lines:
+        - {text: 'member → up to {{candidates_kept}}', reveal: data}
+        - {text: mutual contacts for each, reveal: data}
+        - {text: shared workplace or school, reveal: data}
+        - {text: a short list for every member, reveal: build}
+        - {text: last change applied, reveal: refresh}
+    - {id: graph, label: Graph store, kind: database, layer: 5, note: who knows whom, hover: Never read by a page, reveal: build}
+    edges:
+    - {from: client, to: gateway, label: asks}
+    - {from: gateway, to: suggest, label: wants suggestions}
+    - {from: gateway, to: connections, label: connects or blocks, reveal: refresh}
+    - {from: suggest, to: pool, label: reads the member's list}
+    - {from: suggest, to: blocks, label: checks who to leave out, reveal: privacy}
+    - {from: suggest, to: ranker, label: asks for an order, reveal: rank}
+    - {from: ranker, to: features, label: looks up facts, reveal: rank}
+    - {from: connections, to: graph, label: saves the connection, reveal: refresh}
+    - {from: connections, to: blocks, label: saves the block, reveal: privacy}
+    - {from: connections, to: events, label: tells of it, async: true, reveal: refresh}
+    - {from: events, to: refresher, label: passes it on, async: true, reveal: refresh}
+    - {from: refresher, to: graph, label: reads both sides' contacts, reveal: refresh}
+    - {from: refresher, to: pool, label: changes nearby lists, reveal: refresh}
+    - {from: batch, to: graph, label: counts shared contacts, reveal: build}
+    - {from: batch, to: pool, label: writes the lists, reveal: build}
+
+- id: load
+  form: chart
+  title: Rates the design has to face
+  reveal:
+  - {id: rates, role: answer, label: a page against walking the graph}
+  - {id: work, role: answer, label: what a stored pool costs}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Suggestion requests at peak, value: '{{peak_view_qps}}', tone: accent}
+      - {label: List reads if each request walks the graph, value: '{{online_list_reads}}', tone: bad}
+      - {label: Candidate updates at peak, value: '{{incr_peak}}', reveal: work}
+      - {label: Candidates scored at peak, value: '{{rank_scores_s}}', reveal: work}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: Candidate pools, edges, blocks and dismissals, with example rows
+  reveal:
+  - {id: pools, role: answer, label: the stored pool of each member}
+  - {id: edges, role: answer, label: the edges of the graph}
+  - {id: privacy, role: answer, label: blocks and dismissals}
+  network:
+    style: tables
+    nodes:
+    - id: candidate-rows
+      label: candidates
+      note: One row per member and possible person. Read by member only.
+      compartments:
+      - title: columns
+        lines:
+        - {text: member_id, sub: bigint, badge: pk, note: Whose list it is}
+        - {text: candidate_id, sub: bigint, badge: pk, note: The person suggested}
+        - {text: mutual, sub: int, note: Contacts the two share}
+        - {text: signals, sub: text, note: 'Workplace, school or activity in common'}
+        - {text: version, sub: bigint, note: Last change applied to the row}
+      - title: example rows
+        columns: [member_id, candidate_id, mutual, signals, version]
+        lines:
+        - cells: [Ana, Ben, '{{given.mutual[0]}}', workplace, '{{given.versions[0]}}']
+        - cells: [Ana, Cy, '{{given.mutual[1]}}', school, '{{given.versions[1]}}']
+    - id: edge-rows
+      label: connection_edges
+      note: One row for each direction of a connection.
+      reveal: edges
+      compartments:
+      - title: columns
+        lines:
+        - {text: member_id, sub: bigint, badge: pk, note: One end}
+        - {text: other_id, sub: bigint, badge: pk, note: The other end}
+        - {text: state, sub: text, note: Connected or removed}
+        - {text: version, sub: bigint, note: Which change wrote it last}
+      - title: example rows
+        columns: [member_id, other_id, state, version]
+        lines:
+        - cells: [Ana, Ben, connected, '{{given.edge_ver[1]}}']
+        - cells: [Ana, Cy, removed, '{{given.edge_ver[0]}}']
+    - id: block-rows
+      label: blocks
+      note: Written in both directions, so either side can be checked by key.
+      reveal: privacy
+      compartments:
+      - title: columns
+        lines:
+        - {text: member_id, sub: bigint, badge: pk, note: Who is checking}
+        - {text: other_id, sub: bigint, badge: pk, note: Who must never appear}
+      - title: example rows
+        columns: [member_id, other_id]
+        lines:
+        - cells: [Ana, Cy]
+        - cells: [Cy, Ana]
+    - id: dismissal-rows
+      label: dismissals
+      note: People a member has chosen not to see again.
+      reveal: privacy
+      compartments:
+      - title: columns
+        lines:
+        - {text: member_id, sub: bigint, badge: pk, note: Who dismissed}
+        - {text: dismissed_id, sub: bigint, badge: pk, note: Who stays hidden from them}
+      - title: example rows
+        columns: [member_id, dismissed_id]
+        lines:
+        - cells: [Ana, Dee]
+        - cells: [Cy, Ben]
+
+- id: open
+  form: sequence
+  title: Opening the suggestions page
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: suggest, of: diagram}
+    - {id: pool, of: diagram}
+    - {id: blocks, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: Ana's page, detail: Ana opens the page and the app asks for her suggestions.}
+    - {from: gateway, to: suggest, label: pass on, detail: The gateway sends it to a suggestion server.}
+    - {from: suggest, to: pool, label: Ana's list, detail: The service reads Ana's one stored pool by key.}
+    - {from: pool, to: suggest, label: 'Ben, Cy, Dee', reply: true, detail: 'It returns up to {{candidates_kept}} stored for this member.'}
+    - {from: suggest, to: blocks, label: 'leave out?', detail: 'The service asks the live stores about blocks, hidden members and dismissals.'}
+    - {from: blocks, to: suggest, label: Cy blocked, reply: true, detail: 'It gets the people who must not appear, here Cy, and drops them from the pool.'}
+    - {from: suggest, to: ranker, label: 'Ben, Dee', detail: The rest go to the ranker to be scored.}
+    - {from: ranker, to: suggest, label: 'Dee, Ben', reply: true, detail: The ranker returns them in order.}
+    - {from: suggest, to: gateway, label: first page, reply: true, detail: The service keeps the first page of the list.}
+    - {from: gateway, to: client, label: the list, reply: true, detail: The app shows the list.}
+
+- id: connect
+  form: sequence
+  title: Accepting a connection
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: connections, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: events, of: diagram}
+    - {id: refresher, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: accept Ben, detail: Ana accepts Ben's invitation.}
+    - {from: gateway, to: connections, label: pass on, detail: The gateway sends it to the connection service.}
+    - {from: connections, to: graph, label: save it, detail: 'The service writes the edge on the accepting member''s shard, and the event for it in the same transaction. The reverse row is written later from the event.'}
+    - {from: graph, to: connections, label: saved, reply: true, detail: The store confirms.}
+    - {from: connections, to: events, label: connected, async: true, detail: 'The event goes out with an event id, so a retry can be spotted. Nobody waits for it.'}
+    - {from: connections, to: gateway, label: done, reply: true, detail: The service answers without waiting for any list to change.}
+    - {from: gateway, to: client, label: done, reply: true, detail: The app shows the new connection.}
+    - {from: events, to: refresher, label: pass it on, async: true, detail: A refresh worker picks the event up soon after.}
+
+- id: refresh
+  form: sequence
+  title: Changing the lists around a new edge
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: refresher, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: pool, of: diagram}
+    messages:
+    - {from: events, to: refresher, label: Ana and Ben connected, async: true, detail: The worker takes an event saying Ana and Ben connected.}
+    - {from: refresher, to: graph, label: 'whom do they know?', detail: It reads the connections of Ana and of Ben.}
+    - {from: graph, to: refresher, label: two lists, reply: true, detail: The store returns both lists.}
+    - {from: refresher, to: pool, label: change nearby lists, detail: 'It adds Ben to the pools of Ana''s contacts and Ana to those of Ben''s, and each end''s neighbours to the other end''s pool, skipping a middle over {{hub_cap}}. Each change carries the event id.'}
+    - {from: pool, to: refresher, label: changed, reply: true, detail: 'A change with an event id already seen is ignored, so a duplicate counts once.'}
+
+- id: block
+  form: sequence
+  title: Blocking someone
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: connections, of: diagram}
+    - {id: blocks, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: block Cy, detail: Ana blocks Cy.}
+    - {from: gateway, to: connections, label: pass on, detail: The gateway sends it to the connection service.}
+    - {from: connections, to: blocks, label: both ways, detail: The service writes the block in both directions.}
+    - {from: blocks, to: connections, label: saved, reply: true, detail: The store confirms.}
+    - {from: connections, to: graph, label: drop Ana–Cy, detail: 'Any connection between the two is removed, with a disconnect event written in the same transaction.'}
+    - {from: connections, to: events, label: they part, async: true, detail: 'The relay publishes the disconnect so the pools around them are corrected. A retried block writes the same rows again, which changes nothing.'}
+    - {from: connections, to: gateway, label: done, reply: true, detail: The service confirms the block.}
+    - {from: gateway, to: client, label: done, reply: true, detail: The app hides the person at once.}
+
+- id: walk-cost
+  form: chart
+  title: Two-step paths to count, by plan
+  reveal:
+  - {id: plans, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One average member, value: '{{paths_per_member}}'}
+      - {label: Active members in a day, value: '{{paths_active_day}}', tone: accent}
+      - {label: Every member a day on a weekly cycle, value: '{{weekly_paths_day}}'}
+      - {label: Every member at once, value: '{{paths_all}}', tone: bad}
+
+- id: hub
+  form: row
+  title: A very large account as the middle of paths
+  reveal:
+  - {id: members, role: example, label: three members and their connections}
+  - {id: pairs, role: answer, label: the pairs each one makes}
+  - {id: limit, role: answer, label: a limit on who may be the middle}
+  row:
+    strips:
+    - label: An average member
+      cells:
+      - {text: '{{avg_conn}}', sub: ids in its list}
+      - {text: '{{paths_per_member}}', sub: paths from it, reveal: pairs}
+    - label: A hub
+      cells:
+      - {text: '{{hub_degree}}', sub: ids in its list}
+      - {text: '{{hub_cost_ratio}}', sub: the pairs of an average member, tone: bad, reveal: pairs}
+    - label: The largest member left as a middle
+      reveal: limit
+      cells:
+      - {text: '{{hub_cap}}', sub: ids in its list}
+      - {text: '{{max_middle_ratio}}', sub: the pairs of an average member, tone: good}
+
+- id: batch
+  form: network
+  title: How a pool is built for one member
+  reveal:
+  - {id: stages, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pick, label: Pick an active member}
+    - {id: big, label: 'Middle over {{hub_cap}}?', kind: decision}
+    - {id: skip, label: Leave that middle out, kind: end, tone: muted}
+    - {id: count, label: Count mutual contacts}
+    - {id: top, label: 'Keep the top {{candidates_kept}}'}
+    - {id: write, label: Write the pool, kind: end, tone: good}
+    edges:
+    - {from: pick, to: big}
+    - {from: big, to: skip, label: 'yes'}
+    - {from: big, to: count, label: 'no'}
+    - {from: count, to: top}
+    - {from: top, to: write}
+
+- id: dupe
+  form: row
+  title: The same connection event delivered twice
+  data:
+    derive:
+    - {name: count_after, formula: count_before + added}
+  reveal:
+  - {id: delivered, role: example, label: what the queue delivers}
+  - {id: counted, role: answer, label: what the pool keeps}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: e1, sub: 'adds {{given.added}}'}
+      - {text: e1, sub: 'a retry, adds {{given.added}} again', tone: bad}
+    - label: Mutual count for one pair
+      reveal: counted
+      cells:
+      - {text: '{{given.count_before}}', sub: before}
+      - {text: '{{given.count_after}}', sub: after e1 once, tone: good}
+      - {text: '{{given.count_after}}', sub: 'after the retry, same', tone: good}
+
+- id: order
+  form: row
+  title: A connect and a disconnect that arrive out of order
+  reveal:
+  - {id: arrive, role: example, label: 'what arrives, and in which order'}
+  - {id: edge, role: answer, label: what the edge ends as}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: disconnect, sub: made second}
+      - {text: connect, sub: 'made first, arrives late'}
+    - label: The edge afterwards
+      reveal: edge
+      cells:
+      - {text: removed, sub: 'at version {{given.edge_ver[1]}}', tone: good}
+      - {text: unchanged, sub: the older event is ignored, tone: good}
+
+- id: recovery
+  form: chart
+  title: A refresh outage against the events kept
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Planned outage of the workers, value: '{{outage_h}}', tone: bad}
+      - {label: Time to catch up afterwards, value: '{{catch_up_h}}', tone: accent}
+      - {label: Time the events are kept, value: '{{retention_h}}'}
+
+- id: outage
+  form: sequence
+  title: The refresh workers stop for a while
+  reveal:
+  - {id: down, role: answer, label: pages while the workers are down}
+  - {id: back, role: answer, label: the workers come back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: suggest, of: diagram}
+    - {id: pool, of: diagram}
+    - {id: events, of: diagram}
+    - {id: refresher, of: diagram}
+    messages:
+    - {from: events, to: refresher, label: Ana–Ben, lost: true, detail: 'The workers are down, so the event waits in the queue, which keeps events {{retention_h}}.'}
+    - {from: client, to: gateway, label: Ana's page, detail: Ana opens the page as usual.}
+    - {from: gateway, to: suggest, label: pass on, detail: The gateway sends it to a suggestion server.}
+    - {from: suggest, to: pool, label: Ana's list, detail: 'The service reads Ana''s stored list, which does not wait on any worker.'}
+    - {from: pool, to: suggest, label: old list, reply: true, detail: 'It is the list from before the new connection. It is still checked for blocks and ordered as always.'}
+    - {from: suggest, to: gateway, label: first page, reply: true, detail: 'The page is a little old, never wrong.'}
+    - {from: gateway, to: client, label: the list, reply: true, detail: Ana sees her suggestions.}
+    - {from: events, to: refresher, label: the backlog, reveal: back, detail: 'The workers return and take the waiting events in order, with spare capacity beyond the live rate.'}
+    - {from: refresher, to: pool, label: update lists, reveal: back, detail: 'They catch up in {{catch_up_h}}. An outage longer than the events are kept means rebuilding the affected members in full.'}
+
+- id: block-case
+  form: row
+  title: A block made after the pool was built
+  reveal:
+  - {id: before, role: example, label: the pool and the block}
+  - {id: after, role: answer, label: the list the member sees}
+  row:
+    strips:
+    - label: Ana's pool, built this morning
+      cells:
+      - {text: Ben}
+      - {text: Cy}
+      - {text: Dee}
+    - label: At noon
+      cells:
+      - {text: Ana blocks Cy, sub: a new block}
+    - label: The list Ana is shown at once
+      reveal: after
+      cells:
+      - {text: Ben, tone: good}
+      - {text: Cy, sub: dropped when the list is read, tone: bad}
+      - {text: Dee, tone: good}
+
+- id: serve-path
+  form: network
+  title: What a read does with each person in a pool
+  reveal:
+  - {id: checks, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: read, label: Read the pool}
+    - {id: up, label: 'Block store answers?', kind: decision}
+    - {id: empty, label: Return an empty list, kind: end, tone: accent}
+    - {id: unwanted, label: 'Blocked, hidden, dismissed or deleted?', kind: decision}
+    - {id: drop, label: Leave the person out, kind: end, tone: muted}
+    - {id: keep, label: Keep and score, kind: end, tone: good}
+    edges:
+    - {from: read, to: up}
+    - {from: up, to: empty, label: 'no'}
+    - {from: up, to: unwanted, label: 'yes'}
+    - {from: unwanted, to: drop, label: 'yes'}
+    - {from: unwanted, to: keep, label: 'no'}
+
+- id: lag
+  form: row
+  title: Blocks made while a copy is behind
+  reveal:
+  - {id: rates, role: example, label: the rate and the lag}
+  - {id: inflight, role: answer, label: blocks a copy has not seen}
+  row:
+    strips:
+    - label: A block store copy
+      cells:
+      - {text: '{{block_writes_s}}', sub: new blocks each second}
+      - {text: '{{replica_lag_s}}', sub: longest it is behind}
+      - {text: '{{blocks_in_lag}}', sub: not yet seen by the copy, tone: bad, reveal: inflight}

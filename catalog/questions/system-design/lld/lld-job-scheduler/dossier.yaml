@@ -1,0 +1,287 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Does a job carry any work, such as a function or arguments?
+    answer: No. A job is a name and a schedule. The worker is told it has started and calls back when it ends.
+  - question: Do I start real threads or read a real clock?
+    answer: No. Workers are bookkeeping, and time comes in as a number on each call. Be ready to say what would break with several threads, but don't build for it.
+  - question: Can a job's schedule or name be changed after it is added?
+    answer: No. Once added, a job keeps its name and its schedule.
+  - question: Do I need calendar dates or time zones?
+    answer: No. Times are whole numbers and nothing else.
+  - question: Should jobs be saved so they survive a crash?
+    answer: Not for now. Everything lives in memory.
+  - question: How many jobs can there be?
+    answer: A few thousand at most, and a few workers. Ticks are frequent, so finding the next due job should not look at every job.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the JobScheduler class directly.
+
+entities:
+  - class: JobScheduler
+    responsibility: The front door the tests call. It passes each call on and turns 'nothing' into each method's empty answer, and holds no rule of its own.
+  - class: Scheduler
+    responsibility: The bookkeeping. It owns the jobs by name, the waiting line, the pool and the retry settings, starts due jobs when a worker is free, and decides what happens when a run ends.
+  - class: Job
+    responsibility: One job with its name, arrival order, schedule, state, due time, counts and results. It records that it started and works out its next regular time.
+  - class: Schedule
+    responsibility: "The rule for when a job is due as one replaceable part: valid or not, the first due time, and the next due time after a given time. In Python it can be duck typing."
+    optional: true
+  - class: Once
+    responsibility: A schedule that is due at one time and has no next time.
+  - class: Every
+    responsibility: A schedule that is due at a start and then once each interval, with the next time worked out in whole numbers.
+  - class: DueQueue
+    responsibility: The waiting jobs ordered by due time and then by arrival, so the earliest due job is found at once.
+    optional: true
+  - class: WorkerPool
+    responsibility: The workers as busy flags. It says whether one is free, gives the lowest-numbered, and takes one back.
+    optional: true
+  - class: RetryPolicy
+    responsibility: How many times a failed run is tried again and the delay, as a pair replaced whole. It says when the next try is, or that there is none.
+    optional: true
+
+approaches:
+  - id: scan-everything
+    name: One class that scans all jobs on each tick
+    idea: JobScheduler keeps a list of jobs and a list of worker flags, and each tick loops over every job to find the due ones.
+    keyInsight: It passes the first stage, which is why people stop here. The cost grows with jobs that are not due, and every new rule becomes another branch in tick.
+    commonMistakes:
+      - Ties broken by whatever order the list or map happens to give.
+      - The check for a free worker made after the job has been taken.
+  - id: kind-flags
+    name: A flag on the job for each kind of schedule
+    idea: Job has a kind and an interval, and the scheduler switches on the kind to decide the next time.
+    keyInsight: Each new kind of schedule edits the scheduler and the job together, and the date arithmetic is spread across both.
+    commonMistakes:
+      - A repeating job put back in the line while it still runs.
+      - The next time worked out from the due time, so missed times are made up.
+  - id: split-the-parts
+    name: Bookkeeping, order, workers and schedules as separate parts
+    strong: true
+    idea: >-
+      A scheduler owns the jobs by name. The waiting jobs sit in a queue ordered by due time and then by arrival. The workers
+      are a small pool. Each job holds a schedule that answers one question, its next due time after a given time. The class the
+      tests call only passes calls along.
+    keyInsight: >-
+      Every start happens inside one call that asks the pool first and the queue second, so no job is lost and no due time runs
+      twice. The next time is set when a run starts, so missed times are skipped without a loop. A new kind of schedule is a new
+      class and nothing else changes.
+    commonMistakes:
+      - The arrival number given again on each run, which sends a repeating job to the back of every tie.
+      - A job's failure count not cleared after a success.
+
+wrongApproaches:
+  - id: scan-all-jobs
+    idea: On each tick, loop over every job and start those that are due and fit a free worker.
+    whyWrong: The cost of a tick grows with every job, due or not, and the order of the loop has to be forced to break ties.
+    counterexample: Ten thousand jobs are waiting and only two are due. How much work does one tick do?
+    probe: How does tick find the earliest due job without looking at the others?
+    figures: [classes:base]
+  - id: start-on-finish
+    idea: When a worker is freed, start the next waiting job right away.
+    whyWrong: A start then happens outside a tick, and the same calls in a different order give different answers.
+    counterexample: A worker comes free between two ticks. What starts, and what does the next tick return?
+    probe: Which calls are allowed to start a job in your design?
+    figures: [tick]
+  - id: schedule-kind-switch
+    idea: Keep a kind name and an interval on the job and switch on them to work out the next time.
+    whyWrong: Every new kind of schedule edits the job and the scheduler, and the arithmetic is copied into each branch.
+    counterexample: A new kind of schedule arrives that depends on the calendar. How many places do you open?
+    probe: If the rule for when a job is due changed tomorrow, which classes would you edit?
+    figures: [classes:repeating]
+  - id: pop-before-checking
+    idea: Take the next due job off the line, then look for a free worker.
+    whyWrong: With no worker free the job has been taken off the line and is lost, or is put back with a different place.
+    counterexample: One worker is busy and two jobs are due. After the tick, where are the jobs, and in what order?
+    probe: In what order do you ask for a worker and for a job?
+    figures: [order]
+  - id: catch-up
+    idea: Work out a repeating job's next time from the time it was due, one interval at a time.
+    whyWrong: A job that was busy for a long while would start again and again to make up for every time it missed.
+    counterexample: A job repeats every 10 from 0 and is started at 36. What is its next due time?
+    probe: Which time does your next due time start from, and how many loops does it take?
+    figures: [skip]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single place in your code decides which job starts next?
+    when: Their classes are drawn or written but choosing the next job is spread across several methods.
+  - level: 2
+    text: How would that place find the earliest due job without looking at every job?
+    when: They loop over all jobs on each tick.
+  - level: 3
+    text: Two jobs are due at the same moment. What decides which one goes first, and is that the same on every run?
+    when: Ties depend on the order of a list or a map.
+  - level: 4
+    text: Keep the free workers apart from the jobs, and ask for a worker before you take a job off the line.
+    when: A job is lost, or waits in the wrong place, when no worker is free.
+  - level: 5
+    text: Let the job hold one part that answers when it is due next after a given time, so the scheduler never asks what kind of job it is.
+    when: They switch on the kind of schedule inside the scheduler.
+
+deepDives:
+  - question: Walk me through tick when three jobs are due and only one worker is free. What is left afterwards?
+    goodAnswer: The pool is asked first, so the earliest due job is taken and given W-1. The loop then stops because no worker is free, and the other two are still in the line in their old order for a later tick.
+    stage: run-once
+    push: 'Now no worker is free at all. What does tick do with the line, and does it look at any job?'
+    figures: [order, tick]
+  - question: Two jobs are due at the same time. How is the tie broken, and does it depend on the language?
+    goodAnswer: By the order they were scheduled, kept as a number on each job and used as the second part of the comparison. It does not depend on the names or on how a map iterates.
+    stage: run-once
+    push: 'Two jobs are scheduled under one name. What does the second schedule return, and why does that keep the tie rule simple?'
+    figures: [order]
+  - question: Two threads call tick at the same moment with one job due and one worker free. What goes wrong and how would you protect it?
+    goodAnswer: Both could take the job and both could start it. Taking the worker and the job must be one step, which is tick, so one lock on the scheduler around every method is enough. The work of a job runs outside the lock.
+    stage: run-once
+    push: 'The lock covers tick, finish and status. A status call arrives in the middle of a long tick. What does it see?'
+    figures: [tick, classes:base]
+  - question: A repeating job takes longer than its interval. What starts, and when?
+    goodAnswer: Nothing while it runs. It goes back in the line only when its run ends, with its next time set when it started, so the times it missed are skipped and it starts once at the first tick at or after that next time.
+    stage: repeating
+    push: 'The job is cancelled while it is running. What happens when that run ends?'
+    figures: [job, classes:repeating]
+  - question: How is the next due time worked out in whole numbers, and why when the run starts?
+    goodAnswer: If the time is before the start it is the start, otherwise the start plus the intervals that fit plus one more, with no loop. Working it out at the start skips missed times, and working it out at the end would make the job catch up.
+    stage: repeating
+    push: 'The run starts exactly on a due time, at a whole number of intervals. Is that time the next one, or the one after?'
+    figures: [skip]
+  - question: A running job fails and retries are left. Walk me through what happens to its worker, its count and its due time.
+    goodAnswer: The worker is freed at once, a failed entry is written, the count before this failure is below the retries so it goes up by one, and the job waits again due at now plus the delay. A success would clear the count.
+    stage: failures
+    push: 'A one-time job fails with tries left, and then succeeds. What is its count afterwards, and what does results show?'
+    figures: [retry, classes:failures]
+  - question: What does a repeating job do when its retries run out?
+    goodAnswer: Its count goes back to 0 and it waits for its next regular time, which its last start already set. A one-time job becomes failed instead.
+    stage: failures
+    push: 'The delay would put a repeating job''s next try after its next regular time. Which time wins in your code?'
+    figures: [retry, skip]
+
+followUps:
+  - question: A team wants rules like every weekday at nine, or the first day of each month. How do you add that?
+    goodAnswer: A new schedule class that answers the next due time after a given time. The queue, the pool and the way runs end don't change, and the first thing to ask is how a time maps to a date.
+    twist: cron-rule
+    figures: [classes:repeating]
+  - question: Some jobs are urgent. When more are due than workers are free, they should start first. What changes?
+    goodAnswer: A job gets a priority and the queue's comparison looks at it before the arrival number, so only the order of the line changes. The old order still breaks ties.
+    twist: priorities
+    figures: [order]
+  - question: Sometimes a worker dies and never reports. How do you stop its job holding a worker forever?
+    goodAnswer: A run gets a deadline when it starts, and tick fails any run past its deadline, from the time passed in. Failing it reuses the same rule that handles any other failure.
+    twist: timeouts
+    figures: [job]
+  - question: The scheduler process restarts. How do you make sure no due time runs twice and none is lost?
+    goodAnswer: Save each job's state and next due time before a run starts and when it ends, and rebuild the queue from them. A run that was going at the crash is counted as a failure, so the retry settings decide.
+    twist: restart
+    figures: [job]
+  - question: Two scheduler machines share one list of jobs. How do you stop both starting the same run?
+    goodAnswer: Make starting a run a claim, a conditional update of the job's due time that only one machine can win. The loser moves on to the next job. A lock in one process can't do it.
+    twist: two-machines
+    figures: [tick]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A tie between two jobs due together, a late tick that starts a job once, and a repeating job that is still running when its next time passes. Each guards a rule that is easy to break silently.
+    figures: [order, skip]
+
+rubric:
+  - dimension: modelling
+    strong: Finds the scheduler, job, schedule, queue and pool as parts with one job each, and keeps the work of a job and a worker as a name and a number.
+    weak: A class for every noun, a Worker class with no behaviour, or one class that does everything.
+  - dimension: extensibility
+    strong: The rule for when a job is due is one replaceable part, and the twists land as one new class or one changed class, with the untouched classes named.
+    weak: Each new kind of schedule or rule is another branch in tick and in the job.
+  - dimension: correctness
+    strong: Ties broken by arrival, jobs started only in tick, a repeating job never run twice at once, missed times skipped, and the retry count cleared after a success.
+    weak: A job lost when no worker is free, a start inside finish, missed times made up, or a count that carries over.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, a file each where the language allows it, one place for each rule, and sentinels only at the outer class.
+    weak: A long tick with copied checks, empty strings and -1 passed between inner classes, names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks about order, workers and what due means first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or draws threads and storage nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stages' and twists' words: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - heap
+  - priority
+  - priorities
+  - retry
+  - retries
+  - timeout
+  - restart
+  - DueQueue
+  - WorkerPool
+  - RetryPolicy
+safeWords:
+  - {for: strategy, say: a replaceable rule for when a job is due}
+  - {for: heap, say: a line kept in order}
+  - {for: priority, say: how urgent a job is}
+  - {for: priorities, say: urgent jobs first}
+  - {for: retry, say: trying again}
+  - {for: retries, say: tries allowed after a failure}
+  - {for: timeout, say: a deadline for a run}
+  - {for: restart, say: the process starting again}
+  - {for: DueQueue, say: the line of waiting jobs}
+  - {for: WorkerPool, say: the workers}
+  - {for: RetryPolicy, say: the rule for trying again}
+
+interviewerNotes: >-
+  The marks are in three places: whether the next job is found without a scan, whether ties are broken by a rule the candidate
+  can state, and whether the rule for when a job is due is its own part. Most candidates start with a list of jobs and a loop in
+  tick; let them say it, then ask how much work a tick does when most jobs are not due. Save ten minutes for twists: a new kind
+  of schedule shows the split, and the ordering twist shows whether the comparison is in one place. In an implementation round,
+  keep to the stage that is open: don't hint at repeating jobs or failures early, and when a stage's tests pass, give the next
+  stage in a sentence or two. If their code passes but a repeating job can run twice at once, or missed times are made up, the
+  tests of the second stage are where they find out; don't tell them before. A candidate who asks for a demo or a main program
+  is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from the questions the scheduler must answer. What is due now, and which of those goes first? Is a worker free? When
+    is this job due next? Each answer belongs to a different part: a queue ordered by due time and arrival, a pool of workers, and
+    a rule held by the job. Tick asks the pool first and the queue second, so a job is never taken off the line without a worker
+    for it. The second idea is about time: a repeating job's next time is worked out from when it starts, so the times it missed
+    are skipped instead of made up.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - How a queue ordered by a key gives the smallest key first
+    - Whole-number division that rounds down, without floats
+  analogies:
+    - A kitchen has tickets on a rail in order of when they are due, and a cook who is free takes the oldest one. The rail never cares what the dish is.
+    - A repeating alarm that you slept through does not ring ten times when you wake. It rings once and sets itself for the next time ahead.
+  lesson:
+    - ask: Jobs are due at given times and a worker is free. Follow one tick that starts job b through the classes.
+      goal: Traces the workers asked first, the due job taken from the line of waiting jobs, a worker taken and the job started with that worker, and says the outer class only passes the call on.
+      figures: [tick]
+    - ask: Open the line of waiting jobs. Jobs are due at given times and only a few workers exist. What does a tick have to find quickly, and what holds the waiting jobs?
+      goal: Keeps the waiting jobs in a line ordered by due time and then by the order they were scheduled, so the earliest due job is at the front.
+      figures: ['classes:base']
+    - ask: Open the workers. Two workers are free and four jobs wait. What does one tick start, and what is left?
+      goal: Asks for a free worker before taking a job, starts b then z, and stops when the workers run out, leaving a in its place.
+      figures: [order]
+    - ask: Open the job. What can happen to one job name, call by call?
+      goal: Names waiting, running and done, and says only tick starts a job and only finish ends one.
+      figures: ['job:once']
+    - ask: Some jobs repeat. What did that change touch, and where does the rule for the next due time live, so a new kind of schedule edits nothing else?
+      goal: Gives the job a schedule part that answers its next time after a given time, one class for once and one for every so often, and adds cancel to the life of a job.
+      figures: ['classes:repeating', 'job:repeating']
+    - ask: A job repeats every so often, but its run starts long after it was due. When is it due next?
+      goal: Works the next time out in whole numbers when the run starts, as the first due time after the start, so missed times are skipped.
+      figures: [skip]
+    - ask: A job fails. What happens to its worker, and when does it run again?
+      goal: Frees the worker at once, counts the failure, and makes the job due again after the delay while the failures before it are fewer than the tries allowed.
+      figures: [retry]
+    - ask: What did failures add to the classes and to the life of a job, and what stayed the same?
+      goal: Points at one small part holding the tries and the delay and a failed state, and says the line, the workers and the schedules did not change.
+      figures: ['classes:failures', 'job:failures']
+  practiceVariants:
+    - change: A new kind of schedule that depends on the calendar.
+      teaches: Adding a rule as a new class behind one question, instead of a branch.
+    - change: Urgent jobs start before others when more are due than workers are free.
+      teaches: Changing only the comparison of the line, and keeping the old order for ties.
+    - change: Two machines share one list of jobs.
+      teaches: Turning a start into a claim that only one machine can win.

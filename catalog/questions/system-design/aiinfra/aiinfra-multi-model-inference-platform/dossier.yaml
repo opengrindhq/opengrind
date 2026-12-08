@@ -1,0 +1,306 @@
+schema: 1
+scale:
+  - >-
+    The catalogue holds {{small_models}} at the small size, {{small_params}} each, and {{large_models}} at the large size, {{large_params}} each. One version of each is {{catalog_tb}} of weights.
+  - >-
+    The pool is {{pool_machines}} of {{acc_per_machine}}, {{pool_accs}} in all, each with {{hbm_gb}} of memory. It never grows, and an accelerator-hour costs {{price}} used or not.
+  - >-
+    A small model's weights are {{small_weight}} and a large one's {{large_weight}}, so a large copy spans {{large_accs}} of one machine. A small model's cache costs {{kv_small}}, so one with an accelerator of its own holds {{ded_mem_batch}} at full length.
+  - >-
+    A quiet small model reserves cache for {{packed_seqs}}, {{packed_cache}}, and needs {{packed_slot}} in all with its runtime, so {{per_acc_pack}} fit on one accelerator with {{pack_headroom}} of its memory left free. That budget carries {{packed_req_s}}, since an average answer streams for {{stream_s}}.
+  - >-
+    A small model's decode step reads its weights in {{small_step_s}}; with every packed neighbour busy, each gets a step every {{packed_step_s}}, against a target of {{tpot_target}}.
+  - >-
+    At {{mfu}} of peak a small copy gives {{small_copy_tps}}, prompt and answer together, while answering {{small_streams}} at a time, and a large copy gives {{large_copy_tps}}, answering {{large_streams}} at a time with room for {{large_mem_batch}}. Attention adds {{attn_share}} at an average prompt. A large model's token costs {{large_vs_small}} the accelerator time of a small one's.
+  - >-
+    Planned at {{target_util}} of each copy, the busy small models ({{busy_small_models}} of them) need {{small_copies}}, the busy large ones {{large_hot_accs}}, and the {{session_models}} being tried need {{session_accs}} packed: {{peak_accs}} at peak, leaving {{spare_accs}}. Every model on accelerators of its own would need {{dedicated_peak}} at peak. A million tokens cost {{cost_floor}} with the pool as busy as at peak and {{cost_real}} on an average day, at {{avg_load}} of the peak.
+  - >-
+    A small model wakes in {{small_host_s}} from host memory, {{small_disk_s}} from local disk and {{small_remote_s}} from the remote store; a large one in {{large_host_s}}, {{large_disk_s}} and {{large_remote_s}}. One machine's host memory holds the weights of {{host_small_fit}} at the small size.
+  - >-
+    A model idle for {{idle_timeout}} is parked. Keeping a packed small model that long costs {{idle_cost_small}}. Letting the quiet small models go frees {{tail_freed}} at peak; keeping every model loaded would take {{all_loaded_peak}}.
+  - >-
+    Search is guaranteed {{team_accs}} and borrows {{search_borrow}} at peak; the other teams are guaranteed {{others_accs}} and use {{others_peak}}. Held to its guarantee, search keeps {{search_copies_share}} and about {{search_busy}} of its demand is told busy.
+  - >-
+    The step log takes {{step_rows_day}}, a few terabytes a month.
+clarifications:
+  - question: 'How many models are there, how big, and how is the traffic spread?'
+    answer: >-
+      {{small_models}} of up to eight billion parameters, which you may size as eight, and {{large_models}} of seventy billion. A few are busy all day: at peak the busy small ones get {{small_hot_tps}} between them and the busy large ones {{large_hot_tps}}, prompt and answer tokens together, spread over {{busy_small_models}} of the small ones and all {{large_models}} large ones. About {{session_models}} of the quiet ones are being tried by someone in the peak hour. The rest sit idle for hours.
+  - question: 'How long are requests, and what speed do callers expect?'
+    answer: >-
+      A sequence ends at about {{seq_tokens}}, with {{output_tokens}} of answer. Every model should give {{tpot_target}} for each token after the first, and a first token within a second when it is loaded. A model nobody has called for hours may take a few seconds to wake, but say how many.
+  - question: 'What hardware is in the pool, and can it grow?'
+    answer: >-
+      It can't grow. {{pool_machines}} of {{acc_per_machine}}, each accelerator with {{hbm_gb}} of memory and about {{peak_flops}} of dense sixteen-bit compute; a decode step reaches about {{hbm_bw_eff}} of memory bandwidth. An accelerator-hour costs about {{price}}, used or not. Round numbers you may move.
+  - question: 'Where are the weights when a model is not loaded?'
+    answer: >-
+      Every version is published to a remote store, read into one machine at about {{remote_bw}}. Each machine has a local disk of many terabytes reading at {{disk_bw}}, shared by its accelerators, and {{host_cache_gb}} of host memory you may use for weights, which reaches each accelerator over its own link at {{host_bw}}.
+  - question: 'Who calls the models, and what were they promised?'
+    answer: >-
+      Dozens of teams. Each has a guaranteed share of the pool and may borrow what the others leave idle. The largest, search, holds {{team_share}} of the pool. A team may ask for a model to stay loaded if it pays for that.
+  - question: 'How does one model''s traffic move from minute to minute?'
+    answer: >-
+      It wavers. A busy model may sit around three copies' worth and swing a little above and below it every minute, and a quiet one may get a burst and then nothing for an hour.
+    figures: [scaling:demand]
+  - question: 'What should a caller see while a model is waking?'
+    answer: >-
+      Something at once, so it isn't left wondering, and its answer as soon as the model can give it. It may be told to try later if the wait would be long.
+  - question: 'Can a request be cut when a model moves or capacity is taken back?'
+    answer: >-
+      No. A stream that has started must finish, wherever its model goes.
+  - question: 'Does anything else run on this pool?'
+    answer: >-
+      Not training. A batch tier of work that can wait will take any idle accelerator and give it back when asked.
+  - question: 'What do teams want to see about their use?'
+    answer: >-
+      What they used, per model and per minute, and how fast they were served, the first token and the ones after it, at the median and the tail. Bills are made from it.
+  - question: 'What is left out?'
+    answer: >-
+      How one copy batches its streams, how one large model shares its cache between many tenants, how weights are copied out to every machine, and training.
+approaches:
+  - id: own-accelerators
+    name: An accelerator for every model, behind a balancer
+    idea: >-
+      Each model gets accelerators of its own, loaded all the time, and a balancer sends each request to one of its copies.
+    keyInsight: >-
+      It never has a cold start, but with the quiet models on accelerators of their own and the busy ones on all their copies it needs {{dedicated_peak}} at peak against {{pool_accs}}, most for models nobody is calling, and nothing shares the pool between teams.
+    commonMistakes:
+      - 'Holding every model loaded at every hour'
+      - 'Sizing by requests a second with no tokens or accelerator time'
+  - id: load-on-demand
+    name: Load on demand from the store, scale on a threshold, quotas by requests
+    idea: >-
+      Models are loaded from the remote store when called and unloaded when idle, copies follow load on one threshold, and each team has a quota of requests.
+    keyInsight: >-
+      It frees the pool, but every wake costs {{small_remote_s}} for a small model and {{large_remote_s}} for a large one, a model near the threshold loads and drains all day, and requests are the wrong unit when a large model's token costs {{large_vs_small}} a small one's.
+    commonMistakes:
+      - 'Treating a cold start as one number with no tier behind it'
+      - 'Scaling down the moment load drops'
+  - id: packed-tiered-fair
+    name: Packed by memory, tiered weights, scaled by load time, shares in accelerator time
+    idea: >-
+      A router keeps a queue per model and sends each request to a copy with room; a controller decides copies and places them. Quiet small models are packed {{per_acc_pack}} to an accelerator by weights plus a cache budget plus runtime, with headroom; busy ones get an accelerator each, and large ones {{large_accs}} of one machine. Every version is on every disk and every model in host memory on at least two machines, so a wake takes {{small_host_s}}; requests are held or sent to a sibling meanwhile. Copies are added as soon as the sum of tokens against one copy's throughput says so and removed one at a time only after {{idle_timeout}} of lower demand; a quiet model is parked and its weights unloaded only when the memory is wanted. Moves load the new copy before the old one drains. Teams have guaranteed and borrowable shares counted in accelerator time from a log of every step, and borrowed copies are taken back by draining.
+    keyInsight: >-
+      Every rule is a sum: memory per model sets how many share an accelerator, bandwidth per tier sets how long a wake takes, that wake time sets how much headroom and delay scaling needs, and accelerator time per step is the one unit that means the same for a small model and a large one.
+    strong: true
+    commonMistakes:
+      - 'Moving or reclaiming a copy by stopping it'
+      - 'Claiming utilisation with no measure of it'
+wrongApproaches:
+  - id: one-model-per-accelerator
+    idea: Give every model accelerators of its own, so none ever waits to load.
+    whyWrong: >-
+      With every quiet model on an accelerator of its own and the busy models on all the copies their peak needs, it takes {{dedicated_peak}} against a pool of {{pool_accs}}. Most of the held accelerators serve models called a few times a day.
+    counterexample: A small model gets one request a minute and holds an accelerator that could serve hundreds of streams.
+    probe: 'One of your small models gets a request a minute. What else could the accelerator it sits on be doing?'
+    figures: [demand]
+  - id: weights-only-packing
+    idea: Pack models onto an accelerator by the size of their weights alone.
+    whyWrong: >-
+      Four small models' weights and runtimes fit in {{hbm_gb}}, but leave each about a gigabyte of cache, room for a handful of sequences, so a model that gets a few requests at once makes the rest wait or runs out of memory. Sized as weights plus a budget of {{packed_cache}} plus runtime, a quiet model needs {{packed_slot}}, and {{per_acc_pack}} fit with headroom.
+    counterexample: Four small models are packed on one accelerator and each gets a dozen requests in the same minute.
+    probe: 'Each of the four models on that accelerator gets a dozen requests in the same minute. Where does each one keep what it is working on?'
+    figures: [pack]
+  - id: remote-cold-start
+    idea: Keep weights only in the remote store and fetch them whenever a model wakes.
+    whyWrong: >-
+      A small model then wakes in {{small_remote_s}} and a large one in {{large_remote_s}}, and a dozen wakes at once share the store's bandwidth into each machine.
+    counterexample: A large model nobody has called since last night gets its first request of the morning.
+    probe: 'A large model has had no request since last night. Its first caller of the morning arrives. How long until the first token, and what is that time spent on?'
+    figures: [loads]
+  - id: threshold-scaling
+    idea: Set each model's copies to what its current load needs, every minute, both ways.
+    whyWrong: >-
+      A model whose demand wavers around a whole number of copies loads and drains one again and again, and each change holds memory twice, uses a link and moves streams. A model that falls to zero and is called a minute later pays a whole wake for nothing.
+    counterexample: A model's demand goes from a little under three copies' worth to a little over and back, minute after minute.
+    probe: 'Here is one model''s demand for six minutes. How many copies do you run in each minute, and how many loads and drains is that?'
+    figures: [scaling]
+  - id: fair-by-tokens
+    idea: Give each team a share of requests or tokens, and let it borrow what others leave idle.
+    whyWrong: >-
+      A large model's token costs {{large_vs_small}} the accelerator time of a small model's, so a team that moves to a large model takes many times the pool for the same count, and a copy pinned and never called is charged nothing.
+    counterexample: Two teams send the same tokens a second, one to a small model and one to a large one.
+    probe: 'Two teams each send the same number of tokens, one to a small model and one to a large model. How much of the pool has each used?'
+    figures: ['schema:teams']
+  - id: kill-to-reclaim
+    idea: When a team needs its share back, stop the borrower's copies at once and hand over the accelerators.
+    whyWrong: >-
+      Every stream on a stopped copy is cut halfway through its answer, which the platform promised never to do, and those callers retry, adding load at the moment the pool is shortest.
+    counterexample: Search is borrowing at peak when the other teams start claiming their shares.
+    probe: 'Search is borrowing room when another team claims its share. What happens to the answers search''s copies are in the middle of?'
+    figures: [reclaim]
+  - id: fixed-slices
+    idea: Cut every accelerator into fixed hardware slices, one model to a slice, so neighbours are walled off.
+    whyWrong: >-
+      A quarter slice leaves about a gigabyte for cache after a small model's weights and runtime, a handful of sequences, so a few requests at once run it out of memory. It also has a quarter of the bandwidth at every moment, so each step takes four times {{small_step_s}} even while its neighbours are idle. Changing the cut empties the accelerator first.
+    counterexample: Three of the four models on an accelerator are idle and the fourth gets a burst.
+    probe: 'Three of the four models on that accelerator are idle and one is busy. How fast does the busy one go?'
+    figures: [pack]
+hints:
+  - level: 1
+    text: Before placing anything, how much memory does one model need besides its weights?
+    when: They size models by their weights alone, or not at all.
+  - level: 2
+    text: Most of the catalogue is idle most of the day. What does holding all of it loaded cost the pool?
+    when: They keep every model loaded on its own accelerators.
+  - level: 3
+    text: A model nobody has called for an hour gets a request. Where could its weights be, and how long from each place?
+    when: They treat a cold start as one number, or load from the store every time.
+  - level: 4
+    text: A model's demand wobbles around three copies' worth. What does your rule do minute by minute?
+    when: Their scaling rule has one threshold and no delay.
+  - level: 5
+    text: A token of the large model and a token of the small one. Do they cost the pool the same?
+    when: They share the pool by requests or tokens.
+deepDives:
+  - question: 'Memory is the pool''s scarcest thing. How do you lay models out on accelerators, and how do you move one?'
+    goodAnswer: >-
+      Sizes each model as weights plus a cache budget plus runtime: a busy small model gets an accelerator of its own, since its cache of {{ded_mem_batch}} at full length is what lets it batch, while a quiet one reserves {{packed_seqs}}, {{packed_cache}}, which carries {{packed_req_s}}, and needs {{packed_slot}}, so {{per_acc_pack}} fit with {{pack_headroom}} kept free. Checks time too: a small step reads the weights in {{small_step_s}}, so three busy neighbours each step every {{packed_step_s}}, under {{tpot_target}}, and memory binds first. Weighs an accelerator per model ({{dedicated_peak}} at peak, more than the pool) and fixed hardware slices (about a gigabyte of cache, a quarter of the bandwidth always, a recut empties the accelerator) against packing by memory with time shared, and picks packing, with one runtime process per shared accelerator that owns the models' memory budgets, runs their steps round-robin, reads a neighbour's prompt ({{prefill_s}} for an average one) in slices, and wipes memory before reuse: large copies first on machines kept for them, then busy small ones, then quiet ones into the fullest accelerator with room, on a machine that holds the weights in host memory, never two copies of one model on one machine. Moves by loading the new copy first, switching serving and draining in one write the router follows, letting the old streams finish within a minute or resending them with their text and a raised attempt number, then unloading only after every router has acknowledged the new placement. Says what can still go wrong: a fault takes all three packed models, free room scatters, a move needs room first, and a long prompt on a shared accelerator is read in slices. Under the push, sees the large copy needs four free accelerators on one machine joined by the fast link, so free room scattered over the pool is no use. The controller picks a machine kept for large copies that already holds the model's weights in host memory and has the fewest small models to move, ideally one accelerator of packed quiet models; it loads each of those elsewhere first, from host memory in about {{small_host_s}}, side by side, drains the old places within a minute, and only then loads the large copy in {{large_host_s}}. So the extra copy serves a little over a minute after it was asked for, and the drain is nearly all of that. Meanwhile the model's other copies take up to a third more traffic, which is what planning at {{target_util}} leaves, and anything beyond that queues and is told busy. If no such machine exists, it takes back borrowed room, which costs another drain.
+    push: 'At peak a large model needs one more copy. The pool has {{spare_accs}} free, but no machine has four free accelerators. What happens over the next minute, and how long do its callers wait?'
+    figures: [pack, move, diagram:placing]
+  - question: 'A model nobody has called for an hour gets a request. How long does the caller wait, and how do you make that short?'
+    goodAnswer: >-
+      Works the wake out per tier from the slowest link: a small model copies from host memory in {{small_host_xfer}} over the accelerator's own link and wakes in {{small_host_s}} with warm-up, from local disk in {{small_disk_s}} since the disk is shared by the machine, and from the remote store in {{small_remote_s}}; a large one in {{large_host_s}}, {{large_disk_s}} and {{large_remote_s}}. Rejects loading from the store every time, and keeping everything loaded, which fits now at {{all_loaded_peak}} at peak but holds {{tail_freed}} all day for models tried once a day and grows with every model added. Puts every version on every machine's disk when it is published, since the catalogue is only {{catalog_tb}}, keeps every model in host memory on at least two machines, since one machine holds the weights of {{host_small_fit}} at the small size and only a few large ones, and places a wake on a machine that holds the weights. While loading, sends requests to a sibling copy if there is one, else holds them, tells the caller at once how long to expect, and answers busy past a cap. Catches a damaged file by checksums on each shard as it enters host memory, and keeps warm-up, which compares the first greedy tokens of a fixed prompt with the version's, with a tolerance since kernels are not exactly repeatable. Says what can still go wrong: a machine back with empty host memory loads from one disk, so one at a time, hottest first; many wakes at once spread over machines; both host copies lost means a disk wake; a burst at a sleeping model waits for room beyond its budget. Under the push, says the second host copy of each of those models is on another machine, so the controller places each wake there or on a machine nearby that holds it, and spreads them; each wake uses its own accelerator's link, so they run side by side and each caller sees a waiting event and a first token after about {{small_host_s}}. Forty quiet models packed need {{session_accs}}, more than the reserve of {{acc_per_machine}}, so the rest comes from free room or from taking back borrowed copies, and those callers wait a drain longer. Meanwhile the controller refills a second host copy of each from disk on other machines, one at a time per machine, so a second loss doesn't push them to disk wakes.
+    push: 'At nine in the morning a machine dies that held, in host memory, one of the two copies of forty quiet models. A minute later their first callers of the day arrive. What does each of them see?'
+    figures: [loads, model-states:places, wake, diagram:tiers]
+  - question: 'How many copies should each model have, and when should that number change?'
+    goodAnswer: >-
+      Sets copies from the tokens a second the model is asked for, served and waiting, divided by one copy's throughput times {{target_util}}, rounded up, worked out every few seconds from the last thirty seconds. Sees that following the sum both ways thrashes a model that wavers around a whole number, and that a schedule by hour is wrong whenever today differs and useless for the tail. Adds as soon as the sum says so and removes one copy at a time only after {{idle_timeout}} of fitting in one fewer, a band a copy wide with a delay on one side. Sizes the headroom by the time until a new copy serves: serving copies can take a third more traffic meanwhile. Sees that the thirty-second window is the larger part of that time, so counts waiting tokens at once, and then the load, {{small_host_s}} for a small one from host memory and {{large_host_s}} for a large one. Parks a model idle for {{idle_timeout}}, which holds {{idle_cost_small}} of a packed small model's accelerator time, says that costs money only if someone else would use the room and that a wake costs about as much as ten seconds of holding, so the timeout is chosen for latency, one wake a session, not for dollars; unloads its weights only when the memory is wanted, freeing {{tail_freed}} at peak. Says what can still go wrong: a jump faster than a load still queues, a model called every twelve minutes wakes all day (so its idle time doubles), the pool may be full, and the counts lag. Under the push, says demand of six copies' worth against two copies saturates them in seconds, so requests queue in the router and those whose first token would pass a second are told busy with a time to retry. The router counts waiting tokens as demand, so within a few seconds the sum says six; the controller loads four copies at once. The weights are in host memory on three machines, the two running copies' and one more, and no new copy may go on a machine that runs one, so one loads from host memory in {{small_host_s}} and the other three from local disk in {{small_disk_s}}, taking free room, then the reserve, then borrowed room by draining. So callers see busy answers for roughly ten seconds where room was free, and up to a drain longer where room had to be taken back, and the copies then stay for at least {{idle_timeout}}.
+    push: 'A product launches at noon without telling anyone, and a small model running on two copies sees its traffic triple within ten seconds. What do its callers see in the first minute, and what does the controller do?'
+    figures: [scaling, model-states:sleep, model-states:room]
+  - question: 'One team''s model gets very busy. How do you keep it from starving everyone else, and how do you know what each team used?'
+    goodAnswer: >-
+      Rejects requests and tokens as the unit, since a large model's token costs {{large_vs_small}} a small one's, and counts accelerator time: every copy logs each step's time, its accelerators and each team's tokens, and the step's accelerator time is split by tokens, since they all went through the same weights in one pass; packed models step in turn so each step belongs to one model; memory held idle is charged too, pinned copies to their team, and a team is charged the larger of its share of a step's tokens and its share of the copy's cache. The meter keys rows by copy and step so repeats drop, and reconciles with the copies' own busy counts each hour; the log is {{step_rows_day}}. Gives each team a guaranteed share, shares adding up to the pool less a reserve of {{acc_per_machine}}, lends idle room in proportion to shares, and when a team within its share needs room takes back from the team furthest over by draining one of the copies it owns (the team that pinned it, else the one that sent most of its tokens lately), the copy whose loss hurts least, and only while the model keeps enough copies for teams inside their shares. Works the case: search is guaranteed {{team_accs}}, uses {{large_hot_accs}} at peak and borrows {{search_borrow}}; held to its guarantee it keeps {{search_copies_share}} and about {{search_busy}} of its demand is told busy. Weighs fixed quotas, which leave {{spare_accs}} idle while search turns work away. Says what can still go wrong: taking back takes a minute, borrow and take back can flap, a split by tokens is rough between prompt and answer, and step rows can be lost. Under the push, sees that a split by tokens charges the team for tokens, not for the cache it holds. Each of its requests holds fifteen times an average sequence's cache, so a large copy with room for {{large_mem_batch}} of average length holds only about two dozen of these, and the copy runs out of memory long before it runs out of compute: other teams' requests wait for cache while the steps are half empty. Adds a memory term: each step row records the cache each team held, and the team is charged the larger of its share of the step's tokens and its share of the copy's cache, scaled so a step's charges add to its time. The team's usage then shows it far over its share, it becomes a borrower whose copies are drained first at the next peak, and the router admits its requests only where a copy has free cache for the whole context. Says the limit: a team holding cache on a copy nobody else wanted is charged as if someone did.
+    push: 'One team''s requests each hold a twenty-thousand-token context, about fifteen times an average sequence, while its tokens per step look like anyone else''s. What does splitting each step by tokens charge it, and what does it really cost the pool?'
+    figures: [steplog, reclaim, schema:teams, diagram:metering]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: >-
+      The pool when every team claims its share at once, wakes when host memory is cold, free memory scattered so no machine has four free, a packed accelerator with three busy models near {{packed_step_s}} a step, the controller restarting, and a machine. For each, says how they would see it and what they would do.
+  - question: The controller restarts. What is lost?
+    goodAnswer: >-
+      Nothing that serves. Copies keep serving and the router keeps routing from the placement store. No new placements, wakes or reclaims happen until a standby takes over, reading the placement store and the agents' reports of what is loaded and free. A wake already half done is finished or cleaned up by its copy row's state.
+  - question: A router dies. What happens to the requests it was holding?
+    goodAnswer: >-
+      Its queues were in memory, so held and waiting requests are lost there. The gateway still holds each caller's connection and keeps one live stream per request id, so it resends each request to another router with the attempt number raised, cancels the old attempt on its copy, and passes on only tokens of the current attempt. A slow copy still producing the old attempt's tokens is ignored, and usage is billed by request id and attempt.
+  - question: How would you use the accelerators left free at peak and at night?
+    goodAnswer: >-
+      A batch tier on free room, always the first taken back, so the {{spare_accs}} free at peak and more at night do useful work. It never holds the reserve, and its copies are drained like any borrower's.
+  - question: Teams want dozens of fine-tuned variants of one base model. What changes?
+    goodAnswer: >-
+      Load the base once and the variants as small add-on weights over it, so a variant wakes by loading megabytes, not {{small_weight}}, and many variants share one copy's steps. The unit of placement becomes the base, and accelerator time is still split by tokens per team and variant.
+  - question: How do you show a team its latency and use?
+    goodAnswer: >-
+      From the step log and the router: hardware time and tokens per team, model and minute, first-token and per-token time at the median and the tail, with wakes counted apart so a cold start isn't hidden in the median.
+rubric:
+  - dimension: requirements
+    strong: Asks how many models and how big, how traffic is spread over them, the latency for loaded and sleeping models, the hardware and where weights live, and what teams were promised, and says what is left out.
+    weak: Asks only for requests a second, or never asks how long a sleeping model may take.
+  - dimension: estimation
+    strong: Works out memory per model with a cache budget, how many pack on an accelerator and the time check, one copy's throughput and the copies needed with headroom, the wake time from each tier, the cost of an idle wait, and why a large model's token costs more.
+    weak: Counts only weights, sizes by requests, or gives a cold start as one number.
+  - dimension: architecture
+    strong: A gateway, a router with a queue per model off the controller's path, a controller and a placement store, an agent per machine with host memory and disk tiers, and a step log the meter turns into use per team. Walks a warm request and a wake.
+    weak: A balancer over accelerators with no idea where weights wait, who decides placement or how use is counted.
+  - dimension: deepDive
+    strong: Packs by memory with headroom and moves a copy by starting the new one first, keeps weights warm in host memory and holds or redirects during a load, scales up fast and down slowly with a delay sized by load time, and shares the pool in accelerator time with borrowing taken back by draining, each with numbers and its limits.
+    weak: Names packing, caching, autoscaling or fairness with no mechanism and no number, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: Says what each choice gave up, such as neighbours sharing time and faults, host memory spent on cold models, copies held after traffic falls, a reserve never lent and a minute's wait for room taken back. Names what breaks first and what they would watch.
+    weak: Presents choices as free, or says the accelerators stay busy with no measure of it.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - hysteresis
+  - make-before-break
+  - best-fit
+  - accelerator-seconds
+  - cache budget
+  - parked copy
+  - reserve
+safeWords:
+  - {for: hysteresis, say: 'a gap between the rule to add and the rule to remove'}
+  - {for: make-before-break, say: 'starting the new copy before the old one stops'}
+  - {for: best-fit, say: 'filling the fullest accelerator that still has room'}
+  - {for: accelerator-seconds, say: 'how long the hardware was busy for a team'}
+  - {for: cache budget, say: 'memory set aside for the answers in flight'}
+  - {for: parked copy, say: 'a model kept in memory with no work'}
+  - {for: reserve, say: 'room kept back that is never lent'}
+interviewerNotes: >-
+  Most candidates draw a balancer over accelerators and give every model its own. The round is about four sums. Ask what one model needs in memory and listen for a cache budget, not just weights, then ask how many share an accelerator and whether time allows it. Put a model that has slept for an hour in front of them and ask how long its first caller waits; a strong candidate works it out per tier and makes host memory the normal case. Show them a model whose demand wavers and ask what their rule does each minute; listen for a delay on removal sized against load time. Ask what a team's share is counted in; requests and tokens are both wrong across models of different sizes. Ask how a copy moves or is taken back without cutting a stream. Leave time for measuring use and latency per team from what the accelerators did. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Every model costs memory before it does anything, and the pool is fixed, so the design is about holding only what is used. Size each model as weights plus a cache budget plus runtime, and the quiet ones pack several to an accelerator, with time to spare because a small model's step is short. A model let go must come back fast, and how fast depends only on where its weights are, so keep them in host memory on the machines that will load them. Then copies can follow demand: add as soon as it rises, since a wake is seconds, and remove slowly, since a needless wake costs more than a few idle minutes. Count what each team used in the one unit every model shares, the time the hardware spent on its work, and take borrowed room back by letting streams finish.
+  prerequisites:
+    - What an accelerator's memory and memory bandwidth are
+    - That a language model makes its answer one token at a time, reading all its weights each step
+    - That an attention cache grows with every token a sequence holds
+    - What a cache tier and a queue are
+  analogies:
+    - A small theatre with one stage and a hundred plays. Sets for the plays on tonight stand on stage, a few more wait in the wings ready to roll on in minutes, and the rest are in the warehouse across town. You decide what waits in the wings by what is likely to be asked for, because the warehouse takes an hour.
+    - A shared kitchen where each cook has a guaranteed number of burners and may borrow idle ones. When a cook wants a burner back, the borrower finishes the pan already on it rather than tipping it out.
+  lesson:
+    - ask: 'A team''s app calls a model by name, and a copy of it is loaded. What does each part do with the request?'
+      goal: >-
+        Follows the request box by box: the gateway checks the caller, tags its team and holds the stream; the router keeps a line of requests per model and sends this one to the copy with the most room; the copy adds it to its next step, and each step streams one more token back along the same hops.
+      figures: ['diagram:start']
+    - ask: 'What does one copy hold in memory, and what would holding every model loaded on its own cost the pool?'
+      goal: >-
+        Says a copy holds its weights, room for the answers in flight and its runtime, works out {{small_weight}} and {{large_weight}} of weights, says a large copy spans {{large_accs}}, works out the busy models' {{peak_accs}} at peak, and says every model on accelerators of its own would take {{dedicated_peak}} at peak, more than the {{pool_accs}} of the pool.
+      figures: ['diagram:memory', demand]
+    - ask: 'What does the platform keep about models, so the router knows where to send a request?'
+      goal: >-
+        Keeps a row per model version with its size, accelerators per copy and cache per token, in a small replicated store that the router follows, so it sees a new copy at once.
+      figures: ['diagram:data']
+    - ask: 'Most models are quiet. How many can share one accelerator, and do they still meet the per-token target?'
+      goal: >-
+        Sizes a quiet model as weights plus {{packed_cache}} set aside for its answers plus runtime, {{packed_slot}}, fits {{per_acc_pack}} with {{pack_headroom}} of memory kept free, and checks that three busy neighbours each step every {{packed_step_s}}, under {{tpot_target}}, since they step in turn and a small model's step is short.
+      figures: ['diagram:packing', pack]
+    - ask: 'Who decides where a copy goes, and how does a copy move without dropping a request?'
+      goal: >-
+        Adds a controller and an agent per machine, places large copies first, then busy small ones, then quiet ones into the fullest accelerator with room and never two copies of a model on a machine, and moves by loading the new copy before draining the old, unloading it only once every router has seen the change, so no request lands on a copy that is gone.
+      figures: ['diagram:placing', move]
+    - ask: 'A model nobody has called for an hour gets a request. How long does the caller wait?'
+      goal: >-
+        Works out {{small_host_s}} from host memory, {{small_disk_s}} from disk and {{small_remote_s}} from the store, keeps every model in host memory on at least two machines, places wakes where the weights are, and holds requests or sends them to a sibling meanwhile.
+      figures: ['diagram:tiers', loads, 'model-states:places']
+    - ask: 'Walk that request from the router until its first token.'
+      goal: >-
+        Walks hold, pick a place on a machine with the weights in host memory, load, warm with a fixed prompt, mark serving, and send the held requests, and says why warm-up stays: it catches a copy that loaded wrongly before it serves.
+      figures: ['diagram:tiers', wake]
+    - ask: 'A machine running copies dies. What happens to the streams it was answering and to the models it held?'
+      goal: >-
+        Says the controller marks its copies gone, the router stops sending to them and resends each stream to a sibling copy with its tokens so far and the attempt raised, and a model left with no copy wakes on another machine from host memory, which holds because no two copies of a model share a machine and every model is in host memory on two.
+      figures: ['diagram:placing', lost]
+    - ask: 'Here is one model''s demand over six minutes. How many copies should it have each minute?'
+      goal: >-
+        Sets copies from tokens against one copy's throughput at {{target_util}}, adds at once, removes one at a time only after {{idle_timeout}} of lower demand, and says the headroom must cover a load of {{small_host_s}}, since the serving copies carry the rise until the new one is warm.
+      figures: ['diagram:placing', scaling]
+    - ask: 'When does a quiet model leave accelerator memory, and what does waiting cost?'
+      goal: >-
+        Parks a model idle for {{idle_timeout}}, unloads its weights only when the memory is wanted, prices the wait at {{idle_cost_small}} for a packed small model, says it costs money only if someone else would use the room, chooses the timeout for latency, and keeps each copy's state and last request in its row.
+      figures: ['diagram:sleep', 'model-states:sleep', 'model-states:room', 'schema:copies']
+    - ask: 'How do you know what each team used and how fast it was served?'
+      goal: >-
+        Counts use in hardware time rather than requests or tokens, since a large model's token costs {{large_vs_small}} a small one's, logs every step's time, accelerators and tokens per team without waiting, splits each step's hardware time by tokens since they all went through the same weights in one pass, adds it up per team, model and minute, and sizes the log at {{step_rows_day}}.
+      figures: ['diagram:metering', steplog]
+    - ask: 'Search''s large models are busy and the other teams are quiet. What may search use, and what happens when the others want their room back?'
+      goal: >-
+        Gives shares with borrowing and room kept back that is never lent, takes back borrowed copies from the team furthest over its share by draining them so no stream is cut, and says search keeps {{search_copies_share}} with about {{search_busy}} told busy.
+      figures: ['diagram:shares', 'schema:teams', reclaim]
+    - ask: 'Walk a request to a model that is loaded, from the team''s app to its last token.'
+      goal: >-
+        Walks gateway, router picking the copy, tokens back along the same hops with their id and index, and the step rows logged without waiting, so counting never slows a token.
+      figures: ['diagram:start', serve]
+    - ask: 'What breaks first, and what would you watch?'
+      goal: >-
+        Names every team claiming its share at once, cold host memory, scattered free room, a crowded packed accelerator, a controller restart and a lost router, with a signal and an action for each, and says a standby controller's orders win because the store and the agents refuse an older epoch, and a router's streams go on because the gateway still holds each caller's connection.
+      figures: ['diagram:placing', takeover, router-lost]
+  practiceVariants:
+    - change: Most of the catalogue becomes fine-tuned variants of three base models.
+      teaches: How loading a base once with small add-on weights per variant changes packing, wake times and the unit of placement.
+    - change: The pool is halved for a quarter while new hardware is late.
+      teaches: Which guarantees can still be kept, how much borrowing is left, and which quiet models wait longer to wake.
+    - change: Weights are served at eight bits for models that pass a quality check.
+      teaches: How halving the weights changes how many pack on an accelerator, every wake time and the host memory each machine needs.

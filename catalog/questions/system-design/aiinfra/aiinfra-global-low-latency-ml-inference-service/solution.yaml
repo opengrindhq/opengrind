@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: global_avg_rps, label: Predictions a second worldwide on average, value: 3000000, unit: predictions/s}
+    - {id: regions, label: Regions that serve predictions, value: 9, unit: regions}
+    - {id: area_regions, label: 'Regions in one area, close enough to each other to share load', value: 3, unit: regions}
+    - {id: lost_regions, label: Regions lost at once in the failure we plan for, value: 1, unit: regions}
+    - {id: local_peak, label: A region's peak over its own daily average, value: 2.4, unit: x}
+    - {id: medium_share, label: Share of predictions made by medium models, value: 0.3}
+    - {id: hot_share, label: 'Share of medium predictions from models busy enough to fill accelerators', value: 0.7}
+    - {id: medium_gb, label: Memory one version of a medium model takes on an accelerator, value: 0.3, unit: GB}
+    - {id: target_ms, label: 'End-to-end target at the caller, 99th percentile', value: 50, unit: ms}
+    - {id: rtt_near_ms, label: 'Round trip to the nearest region through an edge, with the edge''s work', value: 17, unit: ms}
+    - {id: sibling_extra_ms, label: Extra round trip to another region of the same area, value: 10, unit: ms}
+    - {id: cross_extra_ms, label: Extra round trip to a region in another area, value: 80, unit: ms}
+    - {id: queue_ms, label: Most time a request may wait in a server's queue, value: 5, unit: ms}
+    - {id: window_ms, label: Batching window for a medium model on an accelerator, value: 2, unit: ms}
+    - {id: feature_ms, label: 'Fetching a request''s features, 99th percentile', value: 6, unit: ms}
+    - {id: compute_ms, label: 'Model time, 99th percentile, for the slowest kind of model', value: 8, unit: ms}
+    - {id: small_cpu_ms, label: 'Core time of one small-model prediction, request handling included', value: 0.5, unit: ms}
+    - {id: medium_cpu_ms, label: Core time of one medium-model prediction on a CPU, value: 6, unit: ms}
+    - {id: acc_step_ms, label: 'Fixed time of one accelerator step, whatever the batch', value: 1, unit: ms}
+    - {id: acc_item_ms, label: Accelerator time each medium-model prediction adds to a step, value: 0.02, unit: ms}
+    - {id: ms_per_s, label: Milliseconds in a second, value: 1000, unit: ms}
+    - {id: max_util, label: Busy share a server can run at and keep its queue short, value: 0.8}
+    - {id: core_price, label: Price of one CPU core-hour, value: 0.04, unit: $/core-hour}
+    - {id: acc_price, label: Price of one accelerator-hour, value: 3, unit: $/accelerator-hour}
+    - {id: hedge_share, label: 'Share of requests still unanswered at the hedge delay, its 95th percentile', value: 0.05}
+    - {id: hedge_delay_ms, label: 'Server time at the 95th percentile, when a hedge is sent', value: 6, unit: ms}
+    - {id: server_median_ms, label: 'Median server time, queue to reply', value: 4, unit: ms}
+    - {id: stall_share, label: Share of requests that land on a stalled server, value: 0.02}
+    - {id: stall_ms, label: How long a stalled server holds a request, value: 40, unit: ms}
+    - {id: burst, label: A local burst over the region's usual peak, value: 1.6, unit: x}
+    - {id: best_effort, label: Share of traffic its callers mark best-effort, value: 0.5}
+    - {id: log_row_bytes, label: 'Bytes of one prediction log row, model, version and epoch included', value: 100, unit: bytes}
+  formulas:
+    - {id: million, label: 'Predictions in a million, for pricing', formula: 'ms_per_s * ms_per_s', unit: predictions, aside: true}
+    - {id: global_day, label: Predictions a day worldwide, formula: 'global_avg_rps * DAY', unit: predictions/day}
+    - {id: region_avg_rps, label: Predictions a second one region serves on average, formula: 'global_avg_rps / regions', unit: predictions/s}
+    - {id: region_peak_rps, label: Predictions a second one region serves at its own peak, formula: 'region_avg_rps * local_peak', unit: predictions/s}
+    - {id: window_end_ms, label: Where the batching window ends in the budget, formula: 'rtt_near_ms + queue_ms + window_ms', unit: ms, aside: true}
+    - {id: feature_end_ms, label: Where the feature fetch ends in the budget, formula: 'window_end_ms + feature_ms', unit: ms, aside: true}
+    - {id: near_ms, label: 'Worst-case time of a request served in its nearest region', formula: 'feature_end_ms + compute_ms', unit: ms}
+    - {id: near_slack_ms, label: Time left over in the nearest region, formula: 'target_ms - near_ms', unit: ms}
+    - {id: server_ms, label: 'Time a server may take, queue, window, features and model', formula: 'queue_ms + window_ms + feature_ms + compute_ms', unit: ms, aside: true}
+    - {id: sibling_ms, label: Worst-case time of a request spilled to another region of its area, formula: 'near_ms + sibling_extra_ms', unit: ms}
+    - {id: sibling_slack_ms, label: Time left over for that spilled request, formula: 'target_ms - sibling_ms', unit: ms}
+    - {id: cross_ms, label: Worst-case time of a request sent to another area, formula: 'near_ms + cross_extra_ms', unit: ms}
+    - {id: failover_factor, label: 'Capacity a region holds against its own peak, areas of three', formula: 'area_regions / (area_regions - lost_regions)', unit: x}
+    - {id: pair_factor, label: 'The same, if areas were pairs', formula: '2 / (2 - lost_regions)', unit: x, aside: true}
+    - {id: spread_factor, label: 'The same, if a lost region''s load spread over every region', formula: 'regions / (regions - lost_regions)', unit: x, aside: true}
+    - {id: peak_util, label: 'Busy share at a region''s own peak with every region up', formula: 'max_util / failover_factor'}
+    - {id: medium_peak_rps, label: Medium-model predictions a second in one region at its peak, formula: 'region_peak_rps * medium_share', unit: predictions/s}
+    - {id: acc_rate, label: 'Medium-model predictions a second one accelerator takes, short window', formula: '(max_util - acc_step_ms / window_ms) * ms_per_s / acc_item_ms', unit: predictions/s}
+    - {id: wide_window_ms, label: 'A longer batching window, twice the short one, for comparison', formula: '2 * window_ms', unit: ms, aside: true}
+    - {id: acc_rate_wide, label: 'The same, with the longer window', formula: '(max_util - acc_step_ms / wide_window_ms) * ms_per_s / acc_item_ms', unit: predictions/s, aside: true}
+    - {id: batch_items, label: Predictions in one batch with the short window, formula: 'acc_rate * window_ms / ms_per_s', unit: predictions, aside: true}
+    - {id: cpu_cost_m, label: 'Dollars a million medium-model predictions on CPU cores', formula: 'core_price * medium_cpu_ms * million / (max_util * ms_per_s * HOUR)', unit: $/M predictions}
+    - {id: acc_cost_m, label: 'Dollars a million medium-model predictions on accelerators, short window', formula: 'acc_price * million / (acc_rate * HOUR)', unit: $/M predictions}
+    - {id: acc_cost_wide_m, label: 'The same, with the longer window', formula: 'acc_price * million / (acc_rate_wide * HOUR)', unit: $/M predictions, aside: true}
+    - {id: small_cost_m, label: 'Dollars a million small-model predictions on CPU cores', formula: 'core_price * small_cpu_ms * million / (max_util * ms_per_s * HOUR)', unit: $/M predictions, aside: true}
+    - {id: breakeven_rps, label: 'Medium-model traffic at which one accelerator costs what CPU cores would', formula: 'acc_price * max_util * ms_per_s / (core_price * medium_cpu_ms)', unit: predictions/s}
+    - {id: breakeven_two_rps, label: 'Medium-model traffic at which two accelerators cost what CPU cores would', formula: '2 * breakeven_rps', unit: predictions/s}
+    - {id: accels_region, label: Accelerators one region holds for the busy medium models, formula: 'ceil(medium_peak_rps * hot_share * failover_factor / acc_rate)', unit: accelerators}
+    - {id: accels_wide, label: 'Accelerators it would hold with the longer window', formula: 'ceil(medium_peak_rps * hot_share * failover_factor / acc_rate_wide)', unit: accelerators, aside: true}
+    - {id: cores_region, label: CPU cores one region holds for small models and handling, formula: 'ceil((region_peak_rps - medium_peak_rps) * failover_factor * small_cpu_ms / (max_util * ms_per_s))', unit: cores}
+    - {id: tail_cores_region, label: CPU cores one region holds for the other medium models, formula: 'ceil(medium_peak_rps * (1 - hot_share) * failover_factor * medium_cpu_ms / (max_util * ms_per_s))', unit: cores}
+    - {id: region_cost_h, label: Dollars an hour for one region's model-serving fleet, formula: 'accels_region * acc_price + (cores_region + tail_cores_region) * core_price', unit: $/hour}
+    - {id: fleet_year, label: Dollars a year for every region's model-serving fleet, formula: 'region_cost_h * regions * YEAR / HOUR', unit: $/year}
+    - {id: headroom_year, label: Dollars a year of that kept spare for a lost region, formula: 'fleet_year * lost_regions / area_regions', unit: $/year}
+    - {id: pair_year, label: 'Dollars a year for the fleet if areas were pairs', formula: 'fleet_year * pair_factor / failover_factor', unit: $/year, aside: true}
+    - {id: spread_year, label: 'Dollars a year for the fleet if a lost region spread over all', formula: 'fleet_year * spread_factor / failover_factor', unit: $/year, aside: true}
+    - {id: cost_per_m, label: 'Dollars a million predictions, the model-serving fleet at the real average load', formula: 'region_cost_h * regions * million / (global_avg_rps * HOUR)', unit: $/M predictions}
+    - {id: log_month_pb, label: The prediction log kept for a month, formula: 'global_avg_rps * MONTH * log_row_bytes / PB', unit: PB}
+    - {id: hedge_rescued_ms, label: When a hedged request stuck on a stalled server is answered, formula: 'hedge_delay_ms + server_median_ms', unit: ms}
+    - {id: both_stall, label: Share of all requests whose first server stalls and whose hedge stalls too, formula: 'stall_share * stall_share'}
+    - {id: hedge_room_share, label: Extra work if only critical requests are hedged, formula: 'hedge_share * (1 - best_effort)'}
+    - {id: hedge_extra_rps, label: Extra requests a second hedges add in one region at its peak, formula: 'region_peak_rps * hedge_share', unit: predictions/s, aside: true}
+    - {id: burst_util, label: Busy share of a region in a local burst at its peak, formula: 'peak_util * burst'}
+    - {id: spill_share, label: 'Share of that region''s traffic the edges move to a sibling', formula: '(burst_util - max_util) / burst_util'}
+    - {id: spill_sibling_util, label: Busy share of the sibling that takes it, formula: 'peak_util + burst_util - max_util', aside: true}
+    - {id: naive_util, label: 'Busy share of the next region if it takes all of a lost region''s traffic', formula: 'peak_util + peak_util'}
+    - {id: fail_burst_util, label: 'Busy share asked of the two left in an area, a burst on top of a lost region', formula: 'max_util * burst'}
+    - {id: fail_burst_shed, label: Share of their traffic shed then, formula: '(fail_burst_util - max_util) / fail_burst_util'}
+rubric:
+  strong:
+    - 'Splits the end-to-end target into network, queue, batching, features and model time, and works out the time left after a spill to the next region'
+    - 'Steers each request at an edge by measured round trip, health and load, spilling only within an area, with the penalty of each hop counted'
+    - 'Pins every request, and each session, to one global epoch, commits a new epoch only after every region has the versions loaded and warm, and rolls back by flipping to a version still loaded'
+    - 'Hedges within a region at the 95th percentile with a computed and capped extra load, and sheds best-effort work before a queue breaks the target'
+    - 'Chooses CPU or accelerator for each model by dollars a million predictions at the window the worst case allows'
+    - 'Sizes each region for one region of its area lost, spreads the moved traffic by spare room, and prices the headroom a year'
+  weak:
+    - Routes by DNS alone and calls failover solved, with no idea how long clients keep an old answer
+    - 'Flips each region to a new version on its own, so a user moving between regions, or one request calling two models, mixes versions'
+    - Sends every failed region's traffic to the single next region and never checks it fits
+    - Adds retries and hedges with no limit, so a slow moment doubles the load
+    - Puts every model on accelerators, or every model on CPU, without a cost per prediction
+commonMistakes:
+  - 'Leaving the network out of the latency budget, so a spill to the next region quietly breaks it'
+  - Switching versions region by region with no epoch, so one session sees two versions
+  - Unloading the old version at the flip, so a rollback means minutes of loading
+  - Hedging every slow request with no cap, which doubles load exactly when the servers are busiest
+  - Failing a whole region over onto its nearest neighbour, which then fails in turn
+  - Sizing the fleet for the average and not for each region's own peak with a region lost
+vocabulary: [anycast, edge point of presence, latency budget, spillover, health check, global epoch, prepare and commit, session pinning, hedged request, tail latency, batching window, load shedding, admission control, active-active, N+1 capacity, follow the sun]

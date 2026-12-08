@@ -1,0 +1,223 @@
+schema: 1
+scale:
+  - 'About {{mailboxes}} receive mail, and mail arrives at {{messages_per_day}}: {{average_qps}} on average and {{peak_qps}} at peak.'
+  - 'About {{spam_pct}} of it is spam, which is {{spam_per_day}}. The floor of {{lost_mail_floor}} allows about {{allowed_lost_per_day}} of real mail in the spam folder each day.'
+  - 'The sending side waits about {{delivery_budget}}. Features, scoring and policy take {{decision_ms}} together, leaving {{decision_headroom}}.'
+  - 'The big text model on everything would need {{all_heavy_cores}} at peak. A cheap pass first needs {{staged_cores}} for both stages.'
+  - 'Users report about {{reports_per_day}} and only {{report_right_pct}} of those are right. Reviewers label {{audit_per_day}}.'
+clarifications:
+  - question: What should go down if this works?
+    answer: Spam seen in the inbox, as long as real mail is not lost. A lost important message is far worse than one spam message in the inbox.
+  - question: Where is the filter applied, and what does it return?
+    answer: When a message arrives, before delivery. It returns inbox or spam folder.
+  - question: How many mailboxes and messages are there?
+    answer: 'About {{mailboxes}}, each getting about {{inbound_per_mailbox}} a day. Peak traffic is {{peak_factor}} times the average.'
+  - question: How long can the filter take?
+    answer: 'The sending side waits about {{delivery_budget}}, and the filter shares that with delivery.'
+  - question: Is there a limit on how much real mail may be lost?
+    answer: 'Yes. About {{lost_mail_floor}} of real messages may end in the spam folder.'
+  - question: What do we log today?
+    answer: Our decisions, and the spam and not-spam clicks people make. You may add what you need.
+  - question: What exists to beat?
+    answer: Blocklists and hand-written rules. Assume nothing better.
+  - question: Can we run experiments on real mail?
+    answer: Yes, on a share of mailboxes.
+  - question: Can people check labels by hand?
+    answer: 'Reviewers can label about {{audit_per_day}}. It cannot be the main path.'
+  - question: How do I know what a campaign of reports looks like?
+    answer: Take one campaign sent to many mailboxes. Some readers report it as spam and some accounts click not-spam.
+    figures: [reports:campaign]
+  - question: What did the old filter let us see?
+    answer: Only mail it delivered can be reported as spam, and only mail it moved can get a not-spam click.
+    figures: [selection:cases]
+  - question: What is outside this question?
+    answer: Blocking bad servers at connection time, outbound spam from our own users, virus scanning and the mail app design.
+approaches:
+  - id: rules
+    name: Blocklists and sender checks
+    idea: Use authentication checks, blocklists and a sender lookup with simple rules.
+    keyInsight: A real baseline that needs no training. It stays as the fallback and the bar every later model must beat.
+    commonMistakes:
+      - Presenting it as the finished answer
+  - id: one-model
+    name: One text model on everything
+    idea: Train one model on report clicks and score every message with it.
+    keyInsight: Right for reading words, but it costs too much at peak and the labels are noisy and open to gaming.
+    commonMistakes:
+      - Never working out the cores needed at peak
+  - id: staged
+    name: Cheap pass, text model for the rest, and a cut-off on a floor
+    idea: A cheap pass on sender, header and campaign features settles obvious mail. A text model reads the unsettled rest. One calibrated chance goes to a cut-off set as the lowest that keeps lost real mail under the floor. Labels are reports weighted by who sent them, a sample labelled by reviewers, and a few uncertain messages delivered at random with their chances logged. Served features are logged and examples built from that log.
+    keyInsight: The label follows from the cost of lost mail, the stages follow from the core sum, and the measurement of the floor follows from where the loss sits.
+    strong: true
+    commonMistakes:
+      - Spreading the review sample evenly over all mail
+      - Tuning the cut-off by accuracy
+wrongApproaches:
+  - id: raw-reports
+    idea: Label a message spam when someone reports it and good when someone clicks not-spam.
+    whyWrong: Reports are votes. People report mail they asked for, and senders can run accounts that click not-spam on their own campaigns or report a rival.
+    counterexample: A campaign sent to many mailboxes draws two reports from long-time users and two not-spam clicks from accounts made today, and the clicks cancel the reports.
+    probe: Two real readers report a campaign and two new accounts say it is fine. What does your label say?
+    figures: [reports]
+  - id: accuracy-cut
+    idea: Set the cut-off where accuracy is highest on held-out mail.
+    whyWrong: A lost important message costs far more than a spam message in the inbox, and accuracy counts them the same. The best-accuracy cut loses real mail.
+    counterexample: A cut that raises accuracy by sending a few more borderline messages to the spam folder also loses a receipt and a job offer.
+    probe: What does a lost job offer cost against one spam message in the inbox, and where does that show in your cut?
+    figures: [bands]
+  - id: current-counts
+    idea: Build training examples later, looking up each sender's counts from the tables as they are now.
+    whyWrong: The counts then include mail sent after the message trained on, so the model learns from the future and looks better offline than it is.
+    counterexample: A sender that began a campaign this morning carries its full-day count into an example from the first minute.
+    probe: For a message scored last Tuesday, which day's count does the example carry?
+    figures: [pipeline]
+  - id: big-model-all
+    idea: Score every message with the best text model.
+    whyWrong: At peak the cores needed are many times what a staged plan needs, and the heavy stage then fits no budget.
+    counterexample: At the numbers given, the heavy model alone needs {{all_heavy_cores}} at peak, against {{staged_cores}} for the staged plan.
+    probe: How many cores does your model need if every message goes through it at peak?
+    figures: [cores, funnel]
+  - id: random-audit
+    idea: Measure lost real mail with a small random sample of all mail.
+    whyWrong: Lost real mail is a tiny share of all mail, so a random sample of that size finds well under one lost message and says nothing.
+    counterexample: A week of labelling spread over all mail finds less than one lost message, though the floor allows thousands a day.
+    probe: How many lost real messages would your sample find in a week at the floor?
+    figures: [audit]
+  - id: offline-only
+    idea: Ship a model when it beats the live filter on held-out mail.
+    whyWrong: The held-out mail was delivered by the old filter, so loss near the new cut was never labelled and the gain may be an illusion.
+    counterexample: A model wins offline by agreeing with old choices and then loses real mail in a mailbox test.
+    probe: Your new model wins offline. What would make you sure it does not lose real mail?
+    figures: [selection]
+hints:
+  - level: 1
+    text: Before the model, what does a lost important message cost against one spam message in the inbox?
+    when: They pick a model or a cut-off without saying what the mistakes cost.
+  - level: 2
+    text: Who produces a report click, and could they be wrong or lying?
+    when: They use report clicks as labels without question.
+  - level: 3
+    text: How many cores would your best model need if every message went through it at peak?
+    when: They propose one heavy model on all mail.
+  - level: 4
+    text: When you build a training example, when were its sender counts computed?
+    when: Their examples are assembled later from current tables.
+  - level: 5
+    text: Your labels only exist for mail the old filter delivered. What does that hide about mail it moved?
+    when: They trust offline results or never mention what the logs cannot show.
+deepDives:
+  - question: Why are reports not enough as a label, and what do you add?
+    goodAnswer: 'Treats each report as a vote weighted by reporter trust, counted once per recipient and grouped by a near-duplicate fingerprint for a campaign. Adds an audit sample labelled by reviewers who never see the filter decision, concentrated near the cut-off, and a randomized slice that delivers a small share of the uncertain band with the chance logged and used as a weight. Negatives come from audited real mail, confirmed not-spam clicks and a weak sample of silent mail at low weight. Names the limits: trust can be built up and spent, the audit is small, and the slice costs real spam in inboxes. For the push, the reviewer label wins for training, because trusted readers can be wrong about mail they need. The rule for transactional mail keeps the next statement in the inbox meanwhile, and a sudden jump in reports on a known sender goes to the audit before it moves that sender''s counters.'
+    push: 'A bank''s statement mail is reported as spam by many long-time readers the week it changes its layout, while reviewers call it real mail. Which label trains the model, and what happens to the next statement?'
+    figures: [reports, selection]
+  - question: How do you keep what the model trains on the same as what it saw when serving?
+    goodAnswer: Logs the feature vector actually served under the message id with missing values marked, and builds examples from that log. Point-in-time rebuilding alone is weaker, because another code path or a default at serving never shows up in training. A daily check recomputes a sample and compares it with the log. Sender counters are fresh from a stream job, and campaign counts are computed at request time over all traffic. Names that new throwaway domains can poison counters.
+    push: A feature is computed by two code paths and one of them rounds differently. How would you find out?
+    figures: [pipeline, example]
+  - question: Why use two stages, and what does each cost?
+    goodAnswer: 'Works out the sum: the text model at its core cost on every message needs tens of thousands of cores at peak. A cheap pass on sender, header, link and campaign features settles most mail, and the text model reads the remaining share, so both stages together need far fewer cores. Names the limit that the cheap pass can settle a good message wrongly, so its cut is tighter and its settled mail is sampled for audit.'
+    push: The share of mail the cheap pass hands on doubles one afternoon. What breaks first and what do you do?
+    figures: [funnel, cores, serve]
+  - question: Which models do you choose, and how do they make one score?
+    goodAnswer: Starts from the baseline and a simple linear model on hashed word counts that retrains hourly. Chooses trees on sender, header, link and campaign features plus the linear text score, then a text encoder on the unsettled remainder to catch paraphrase. One output, the spam chance, calibrated on a later slice and checked after resampling. Retrains the trees and encoder daily, the linear part hourly, and moves counters and blocklist in minutes. For the push, near-duplicate counts miss it, but domain age, the age of linked domains and the stricter cut for new domains still hold in the first hour, and the encoder reads the meaning that rewording keeps.
+    push: 'A campaign sends every copy with different wording, from domains registered yesterday. Which of your signals still catch it in its first hour?'
+    figures: [model-path, diagram:stages]
+  - question: How do you set the cut-off and know how much real mail you lose?
+    goodAnswer: Sets the cut-off as the lowest that keeps estimated lost real mail under the floor, owned by trust and safety with product and reviewed weekly. Explains that the allowed loss is tiny against all mail, so a random audit finds almost none of it, while the loss sits near the cut-off. Stratifies the audit in that band so a week of labels finds a measurable number, and covers the rest with a small unstratified audit and not-spam clicks. Names the limit that this assumes the loss sits in the band. For the push, the receipts may be lost outside the band, settled by the fast pass with a confident score, where the band audit never looks. Check the share of that shop's mail the fast pass settles, add the shop to the audit's settled-mail slice, and lean on the transactional rule while it is fixed.
+    push: 'The weekly audit finds lost real mail under the floor, but support tickets about missing order receipts from one large shop double. What is your measurement not seeing?'
+    figures: [bands, audit]
+followUps:
+  - question: A new sender domain appears and sends a burst. How does the filter treat it?
+    goodAnswer: Domain age and campaign counters are features, and new domains get a stricter cut and more audit coverage. The counter store is updated in minutes so the burst is seen quickly.
+  - question: Real mail from a recipient's own contacts is landing in the spam folder. What changes?
+    goodAnswer: A rule above the score keeps mail from contacts and replies in the inbox, and contacts are a feature. The slice for contacts is checked offline and in the audit.
+  - question: The filter loses real mail in one language. How would you see it, and what would you do?
+    goodAnswer: Lost real mail is reported by slice, and a language slice above the floor blocks a release. Add audit coverage for that language and a stricter cut or a language-specific cut until labels improve.
+  - question: How often do you retrain, and why not continuously?
+    goodAnswer: The linear part hourly, the trees and encoder daily, counters in minutes. Continuous training of the heavy parts adds risk of a bad update reaching everyone, so it follows trusted checks.
+  - question: What breaks first as traffic grows?
+    goodAnswer: Cores for the text model at peak, then the counter store. Let the cheap pass settle more, batch reads, and keep the baseline as a fallback.
+rubric:
+  - dimension: framing
+    strong: Asks what should go down and what a lost message costs, turns it into a spam chance, a label and a cut-off on a floor, and gives offline, experiment and guardrail metrics.
+    weak: Starts with a model, uses accuracy, or never prices a lost important message.
+  - dimension: dataAndFeatures
+    strong: Says reports are noisy and gameable votes, weights them, adds an audit and a randomized slice with logged chances, logs served features under the message id and checks a sample against a fresh computation.
+    weak: Takes report clicks as truth, builds features later from current tables, or lists features with no source or freshness.
+  - dimension: modelChoice
+    strong: Starts from a baseline and a simple linear model, shows the core sum that forces a cheap pass before a text model, and ends in one calibrated chance.
+    weak: One heavy model on everything, or a model named from memory with no cost or reason.
+  - dimension: evaluation
+    strong: Knows offline sets are built from what the old filter delivered, measures lost real mail with an audit stratified where the loss sits, separates a routine refresh from a new design, and splits an experiment by mailbox with guardrails and early stops.
+    weak: Trusts offline scores, uses a random audit that finds almost nothing, or splits by message.
+  - dimension: servingAndMonitoring
+    strong: Meets the deadline with stages, falls back to the baseline, watches wording, new domains and the band for drift, retrains at the right speeds and names the loops spammers exploit.
+    weak: Treats the model as finished once trained, with no drift plan or fallback.
+  - dimension: communication
+    strong: Leads from goal to label, features, models, cut-off and evaluation, and keeps the board and the talk in step.
+    weak: Long silences or a monologue, or the board and the talk drift apart.
+neverReveal:
+  - sender reputation
+  - reporter trust
+  - loss floor
+  - audit sample
+  - shadow scoring
+  - randomized slice
+safeWords:
+  - {for: sender reputation, say: what is known about who sends the mail}
+  - {for: reporter trust, say: how far a person's clicks can be believed}
+  - {for: loss floor, say: the most real mail we may lose}
+  - {for: audit sample, say: a small set of messages labelled by reviewers}
+  - {for: shadow scoring, say: running a candidate beside the live filter without changing folders}
+  - {for: randomized slice, say: delivering a few uncertain messages at random on purpose}
+interviewerNotes: >-
+  Most candidates start with a text model. Let them, and see whether they come back to what a lost important message costs on their own. Spend about six minutes on framing, about nine on data and labels, about ten on the model, about eleven on the deep dive and about six on evaluation and monitoring. The strongest signals are the price of lost mail, reports treated as noisy votes, logging served features, the core sum behind the two stages, and knowing that the logs cannot show lost mail. Push on whichever they skip. Do not drill on model architecture past the two stages: a clear reason beats a named network. Keep the last minutes for evaluation and monitoring, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start with the cost. Losing a real message is far worse than letting one spam message through, so the cut-off is set on how much real mail we may lose. Then ask where the labels come from: people click, but people are wrong and some are lying, so clicks are weighed and checked against reviewers. The old filter only lets us see part of the mail, so we deliver a few uncertain messages on purpose. The core sum forces a cheap pass before a heavy model. And since the loss is tiny, it can only be measured where it sits.
+  prerequisites:
+    - What a label and a training example are
+    - The difference between a score and a decision cut-off
+    - What false positives and false negatives cost
+    - The difference between offline evaluation and an experiment
+  analogies:
+    - A post room sorting letters. A clerk who settles the obvious ones before an expert reads the odd ones is the two stages.
+  lesson:
+    - ask: 'A message arrives at the mail gateway. Where does it go today, what should improve if a filter works, and what does it cost when it is wrong?'
+      goal: 'Follows the message from the gateway, which decides today with blocklists and hand-written rules, the baseline every model must beat and the fallback, to one folder in the mailbox store, then says the goal is a clean inbox without losing real mail, that a lost message costs far more than a spam message, and asks about limits, size and deadline.'
+      figures: [diagram:start]
+    - ask: 'Every decision and every click is written down under the message id. Here is one campaign and the clicks it drew. What would each way of labelling call it?'
+      goal: 'Logs each decision and each spam or not-spam click under the same message id, rejects raw clicks as the label because people err and senders can run accounts that click, and weighs votes by who cast them, once per recipient and per campaign.'
+      figures: [diagram:logs, reports]
+    - ask: How do the logs become examples a model can learn from?
+      goal: 'Joins each scored message to its labels by message id after a wait, so late reports count, with the features as served when it was scored rather than looked up later, so training sees what serving saw.'
+      figures: [diagram:data, 'pipeline:logs', 'pipeline:labels', example, load]
+    - ask: How many cores would your best model need if every message went through it at peak?
+      goal: 'Works out the sum and splits the work into a fast pass on sender, header and campaign signals that settles the obvious mail only when it is sure, and a text model that reads the unsettled share, both ending in one calibrated spam chance.'
+      figures: [diagram:stages, funnel, cores, model-path]
+    - ask: Which signals would you use, which must be fresh, and what happens when they do not come back in time?
+      goal: 'Groups features by what they describe, counts senders within minutes from the event log and campaigns at request time, marks a count that times out as missing rather than filling it, and falls back to the baseline when the text model does not answer, so mail keeps flowing.'
+      figures: [diagram:fresh, 'pipeline:features', outage]
+    - ask: A score is high. Where do you put the cut-off, and what decides it?
+      goal: 'Prices a lost message against a spam message and sets the cut as the lowest that keeps lost real mail under a limit, with rules for mail from contacts and transactional mail above the score.'
+      figures: [diagram:rules, bands]
+    - ask: What can the logs never show you about the real mail you lose, and how would you find out?
+      goal: 'Names that labels exist only for what the old filter showed, delivers a few uncertain messages at random with their chances logged and used as weights, and has reviewers who never see the verdict label a set thickest near the cut, where the loss sits, so a week finds enough lost mail to measure.'
+      figures: [diagram:audit, selection, audit]
+    - ask: Walk one message through every part, then one day of learning.
+      goal: 'Walks both flows and says where the two halves meet: the event log, the training data and the models sent to both stages.'
+      figures: [diagram:learn, serve, learn]
+    - ask: A refreshed model wins offline. What must happen before every mailbox gets it?
+      goal: 'Orders offline gates on a later slice, a run beside the live filter with no folder changed, a ramp with guardrails and an instant rollback to the last model that passed, and says a new design needs a mailbox experiment.'
+      figures: [diagram:learn, ramp]
+    - ask: Spammers change their wording tomorrow. What moves first, and how do you see it?
+      goal: 'Names wording, new domains and the share near the cut as first movers, with a daily or hourly check for each, and says the counts and the hourly linear part move first.'
+      figures: [diagram:fresh]
+  practiceVariants:
+    - change: The service is a business email product where one lost message can cost a contract.
+      teaches: The floor drops and the cut moves, so the band is thinner and the audit must be thicker there.
+    - change: Filter messages in a chat app, where there is no folder and the action is a warning.
+      teaches: The action changes the costs of each mistake, so the cut-off policy and guardrails change.
+    - change: Reports become rare because the interface hides the button.
+      teaches: The audit and the randomized delivery carry more of the labels, and reporter checks matter less.

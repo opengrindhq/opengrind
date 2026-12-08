@@ -1,0 +1,3 @@
+Design the budgeting layer for an AI agent that works on a task over many steps, sometimes for hours, calling a language model again and again while it reads documents and uses tools. Each session has a spending limit and a response-time target that the product team has promised its customers, and the number of sessions running at once can spike without warning.
+
+Context grows with every step, so cost and delay can creep up. Cover how you track and cap spend per session and per customer, how you decide what to keep, summarize or drop as the history grows, how you keep latency bounded when the model is slow or busy, and how you tell the team when a session is drifting toward its limits.

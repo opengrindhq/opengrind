@@ -1,0 +1,3 @@
+Design a pipeline that takes raw text from many sources and turns it into a clean, versioned training corpus for a large language model. The corpus is measured in trillions of tokens and is re-cut often as sources change and filtering rules improve. Downstream training jobs read from it at high throughput, so the output must be consistently shaped and easy to reproduce.
+
+The team that owns it needs to trust every record, know exactly where each document came from, and be able to rebuild any past snapshot on demand. Walk me through how raw sources are fetched and normalized, how quality and deduplication filters are applied at scale, how the output is sharded and versioned for training readers, and how you would detect and recover from a bad batch of data.

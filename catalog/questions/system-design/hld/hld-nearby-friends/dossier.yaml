@@ -1,0 +1,207 @@
+schema: 1
+scale:
+  - 'About {{active_users}} have the feature open at the evening peak, and a phone reports every {{update_interval_s}}, which is {{update_qps}}.'
+  - 'Each update goes to about {{friends_visible}} who share, so deliveries come to {{deliveries}}. That is the hard number.'
+  - 'Only a small share of deliveries ends at a phone: {{pushes}}. Subscriptions come to {{subscriptions}}, which take {{sub_bytes_total}}.'
+  - 'Opening the app reads places at {{start_reads}}. With updates, the location store takes {{store_ops}} and needs {{store_nodes}} with headroom and a spare.'
+  - 'The bus needs {{bus_nodes}} and the socket tier {{ws_servers}}, both planned at {{target_util}} use, with each socket server carrying about {{ws_load}}.'
+  - 'A place lives {{ttl_s}}, which is {{ttl_misses}} the time between updates. Sharing changes arrive at {{change_events}} and arrival alerts at {{alerts_qps}}.'
+  - 'Reaching everyone around a sender would deliver {{cell_deliveries}}, {{cell_over_friends}} the friends figure, and polling would need {{poll_store_nodes}} in the store.'
+clarifications:
+  - question: How many people use it at once?
+    answer: 'About {{active_users}} have the feature open at the evening peak.'
+  - question: How often does a phone report its place?
+    answer: 'Every {{update_interval_s}} while moving. You may propose something smarter.'
+  - question: How many friends does one person see?
+    answer: 'About {{friends_visible}} who share and are online, out of hundreds of friends. Nobody has more than {{max_friends}} sharing.'
+  - question: What does nearby mean, and what does a friend see?
+    answer: 'Inside a distance the user sets, {{radius_m}} by default. A friend sees a rounded distance, never coordinates.'
+  - question: Is there an alert?
+    answer: One alert when a friend comes inside the distance. No repeats while they hover at the edge.
+    figures: [edge-alerts:readings]
+  - question: How is privacy decided?
+    answer: Sharing is opt-in for each friend. A revoke must stop delivery within seconds, and every answer must be checked, not only the first.
+    figures: [revoke-checks:case]
+  - question: What happens when a phone goes offline?
+    answer: It disappears from friends' screens within a couple of minutes, even if it never said goodbye.
+    figures: [quiet-phone:updates]
+  - question: How close to the truth must a friend's place be?
+    answer: Within about thirty seconds. A place one interval old is fine.
+  - question: What is left out?
+    answer: Strangers nearby, history and trails, maps and routing, chat, and sharing of exact positions.
+approaches:
+  - id: map-search
+    name: Index every user on a map and search around the sender
+    idea: Cut the map into squares, put each phone in one, and send each update to everyone in the squares around the sender, then filter by friendship.
+    keyInsight: It finds strangers, which we do not need, and the numbers show most deliveries would be thrown away by the friend filter.
+    commonMistakes:
+      - Searching a map grid for all users and then filtering by friendship, so most deliveries are wasted
+  - id: polling
+    name: Phones read their friends' places
+    idea: Each phone reads the stored places of its friends whenever it wants fresh data.
+    keyInsight: It is simple, but the reads multiply by the number of friends and phones, and most of them find nothing new.
+    commonMistakes:
+      - Letting phones poll the store for forty friends each, which multiplies reads by the number of phones
+  - id: streams-ttl-checks
+    name: A stream for each sender, a lifetime on places, a check on every delivery
+    idea: Friends subscribe to the stream of each friend who shares. An update is published once and the bus carries it to the socket servers that hold a friend. Places run out by themselves, socket servers keep a last-heard time, and every delivery is checked against a permission set that change messages keep current.
+    keyInsight: Each part answers one limit. Friend lists limit the work, a lifetime removes a phone that cannot speak, and a check at the last step stops a message already in flight.
+    strong: true
+    commonMistakes:
+      - Checking sharing choices once at subscribe time, so a revoke leaves positions flowing
+      - Waiting for a goodbye message to mark a phone offline, so a dead battery shows a friend for ever
+wrongApproaches:
+  - id: map-squares
+    idea: Put every user in a map square and send an update to everyone in the squares around the sender.
+    whyWrong: In a dense city thousands of people live in those squares, so each update reaches far more people than the few dozen friends who may see it. Nearly all of those deliveries are dropped.
+    counterexample: A city centre at the evening peak, where thousands of users share the squares around one sender.
+    probe: How many people live in the squares around one sender in a dense city, and how many of them can see that sender?
+    figures: [reach-options]
+  - id: poll-places
+    idea: Each phone reads the stored places of its friends on a timer.
+    whyWrong: Reads grow with phones times friends, and most find an unchanged place. The store would need a very large fleet.
+    counterexample: Every phone polls forty friends at the pace updates arrive.
+    probe: If each phone reads its friends' places at the pace they are written, how many reads a second is that, and how many store machines?
+    figures: [poll-nodes]
+  - id: goodbye-only
+    idea: Mark a phone offline when it sends a sign-off.
+    whyWrong: A dead battery or a crash sends nothing, so that friend is shown for ever.
+    counterexample: A phone loses power in a car park.
+    probe: A phone dies without a word. What does a friend see an hour later?
+    figures: [quiet-phone]
+  - id: check-once
+    idea: Check sharing when a friend is added or when the app opens, and trust it after that.
+    whyWrong: A revoke changes nothing until the next check, and a message already travelling is shown to someone no longer allowed.
+    counterexample: A friend turns sharing off a second after an update was sent.
+    probe: A friend revokes while an update to you is already on its way. What do you see?
+    figures: [revoke-checks]
+  - id: alert-always
+    idea: Send an alert on every update that is inside the distance.
+    whyWrong: A friend near the edge crosses back and forth between readings, so alerts repeat every few updates.
+    counterexample: Five readings of one friend, some just inside and some just outside the line.
+    probe: A friend walks along the edge of the distance for a few minutes. How many alerts do you send?
+    figures: [edge-alerts]
+hints:
+  - level: 1
+    text: Which number in your estimates is the real load, the updates or what each update causes?
+    when: They size the system from the update rate alone.
+  - level: 2
+    text: Who is allowed to see one person's place, and how large is that group compared with the people nearby?
+    when: They reach for a map index of every user.
+  - level: 3
+    text: A phone has died in a pocket. What message tells the system, and what could act without one?
+    when: They rely on a sign-off to remove a phone.
+  - level: 4
+    text: Where does a message sit between being sent and being shown, and when is permission last looked at?
+    when: They check sharing only at one point.
+  - level: 5
+    text: A friend stands right at the edge of the distance. What should your system remember about the pair?
+    when: They alert on each reading inside the distance.
+deepDives:
+  - question: Each update has to reach the friends who may see it. How do you do that without wasting messages?
+    goodAnswer: Works out that each update reaches about {{friends_visible}}, so deliveries are {{deliveries}}. Rejects searching map squares, which would be {{cell_over_friends}} that, and polling, which would need {{poll_store_nodes}} in the store. Gives each sender a stream that friends subscribe to when they open the app, so an update is published once and the bus carries it to the socket servers that hold a friend. Reads the friends' places in one batch on open. Says a bus node failing loses in-flight messages and the subscriptions it held, so socket servers subscribe again on the nodes that take over its senders, and a store version on each update stops a late one moving a friend backwards, that one sender with {{max_friends}} makes only {{hot_rate}} so no stream is hot, and that a socket server restart rebuilds its subscriptions from the friend service and the store.
+    push: A socket server restarted and has lost its subscriptions. Its phones have to reconnect. Walk me through the first minute for one phone.
+    figures: [reach-options, poll-nodes, update-path, bus-fail, socket-restart]
+  - question: A phone loses power and never says goodbye. How does a friend stop seeing it?
+    goodAnswer: Rejects waiting for a goodbye and a sweeper over all users. Saves each place with a lifetime of {{ttl_s}}, which is {{ttl_misses}} the update interval, renewed by every update, so one lost update is forgiven. Notes that the store's removal tells nobody, so each socket server keeps a last-heard time for each subscription on its own clock and removes and announces any friend not heard from in time. A restart loses the times, rebuilt from the store. A tunnel longer than the lifetime hides a friend briefly. Time comes from the store or from a server's own clock, never from a phone. Under the push, says a viewer already watching keeps the dead friend until the pass runs again, since the store's removal tells nobody, while a friend who opens now reads the store and never sees them; so the pass's lag is watched, and last-heard is checked again whenever a list is sent.
+    push: A friend's battery dies while you are watching them on screen, and your socket server's pass that removes quiet friends has been stuck for five minutes. What do you see, and what does another friend who opens the app right now see?
+    figures: [quiet-phone, offline-logic]
+  - question: A friend turns sharing off while an update is on its way. How do you make sure it is not shown?
+    goodAnswer: Rejects checking at publish, which misses messages already on the bus, and checking at subscribe, which ignores a later revoke. Keeps a permission set in each socket server for the viewers it holds, updated by change messages from the friend service at {{change_events}}, and checks every delivery against it. Drops late messages and tells the phone to remove the friend. Makes a lost change message harmless by carrying the sender's sharing version, bumped on every change and returned to the update service's check, on each published update, so a socket server that sees a newer version re-reads that pair before delivering, with a full rebuild every few minutes as a safety net. With the friend service down, the update service publishes nothing and socket servers fail closed, and the revoke waits in an outbox written with it, so friends vanish rather than leak. Sends only a rounded distance, never coordinates, and says that repeated rounded readings can still leak, so rounding is coarse.
+    push: The friend service is down for ten minutes. A friend revokes sharing just before. What does the viewer see, and what does your system do with the revoke?
+    figures: [revoke, revoke-checks, lost-change, friend-down]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: Bus nodes and socket servers, since deliveries are the biggest number, then the location store when many users open the app together, then permission sets drifting from the friend service. For each, says how they would see it and what they would do.
+  - question: How would you make updates smarter?
+    goodAnswer: A phone that stands still reports less often and keeps its place alive with a short message, and a fast phone reports more often. The lifetime must still be a few times the longest quiet interval, or still phones would vanish.
+  - question: What changes with several regions?
+    goodAnswer: Keep places near their owners, and carry streams between regions only for friends who live apart. Cross-region deliveries cost more, so keep the check at the viewer's own region.
+  - question: How do you stop alerts repeating for a friend at the edge?
+    goodAnswer: Remember inside or outside for each pair in the socket server, alert only on a change to inside, and count the friend as outside again only once they are some way beyond the distance. The margin trades repeats against missing a real second visit.
+  - question: How do you deal with a large restart of socket servers?
+    goodAnswer: Restart a few at a time, and have phones reconnect after a short random delay, so the friend service and the store see a spread of reads, not a burst.
+rubric:
+  - dimension: requirements
+    strong: Asks how many are online, how often phones report, how many friends are visible, what nearby means, how privacy and offline phones work, and states what is left out.
+    weak: Starts drawing a map straight away, or never asks about privacy.
+  - dimension: estimation
+    strong: Works out the update rate, then the deliveries to friends, and sees that the second is the load. Sizes message servers and the store with headroom and a spare.
+    weak: Counts only updates, or never sizes the delivery side.
+  - dimension: architecture
+    strong: A gateway, an update service, a location store, a bus that carries updates to socket servers, a friend service for permission, and a push path for closed apps. Walks an update, an open and an alert through the parts.
+    weak: One service and a map database, with no plan for delivery or for who may see what.
+  - dimension: deepDive
+    strong: Sends an update along friend lists and compares that with a map search. Removes silent phones with a lifetime and a last-heard check. Checks permission on every delivery and handles a revoke in flight.
+    weak: Stays at the surface when pushed. Says cache or queue without saying what happens to a lost message or a dead phone.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a friend one interval stale, a tunnel hiding a friend, or permission sets held in memory. Names what breaks first and what to watch.
+    weak: Presents choices as simply right, and cannot say what would break first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - channel per user
+  - pub/sub
+  - expiry key
+  - hysteresis
+  - grid cell
+  - fan-out
+safeWords:
+  - {for: channel per user, say: a way for friends to hear one person}
+  - {for: pub/sub, say: a way for friends to hear one person}
+  - {for: expiry key, say: how a place disappears by itself}
+  - {for: hysteresis, say: a margin so alerts do not repeat}
+  - {for: grid cell, say: a square of the map}
+  - {for: fan-out, say: how one update becomes many messages}
+interviewerNotes: >-
+  Most candidates draw a map index and a database and stop. The round is about the number after the first one: each update reaches a few dozen friends, so the load is deliveries, not updates. Let them work the numbers aloud, and see whether the design follows friend lists. Push on the phone that dies without a word, since many answers wait for a sign-off. Push on a revoke while a message is in flight, since many check permission once. Leave a few minutes for alerts at the edge of the distance. Numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with the simplest thing: phones send places, friends read them. Then count. Each place matters to a few dozen friends, so the work is in the deliveries, and it should follow friendship, not geography. A phone that dies cannot tell anyone, so something must act without a message: a place that runs out by itself. A position is private, so permission is checked at the last step, on every delivery. Last, an alert needs memory, or a friend at the edge repeats it. Each piece is the answer to one question.
+  prerequisites:
+    - What a message bus and a subscription are
+    - What a live connection is and how a server holds many
+    - What it means for stored data to run out after a time
+    - That a message can be lost or arrive late
+  analogies:
+    - A group phone tree. Each person calls only those who asked to hear from them, and anyone who asked to be dropped is skipped at the very moment of the call.
+    - A lost glove on a rail. If nobody picks it up, a note on it says take me away after a day, so the rail clears itself without anyone remembering.
+  lesson:
+    - ask: One phone sends its place. What does each part do with it, and what else must this feature do?
+      goal: Follows one update from the phone through the gateway and the update service into the location store, says the phone is answered without waiting, and names the other jobs, showing nearby friends, alerting, honouring each sharing choice and dropping silent phones.
+      figures: [diagram:start]
+    - ask: What does the store keep for each phone, and what is every read looking up?
+      goal: Says each phone has one row found by its user id, holding its last place and when it was saved by the store's clock, that coordinates never leave the server, and that who may see whom is kept apart.
+      figures: [diagram:data]
+    - ask: How many updates a second, and what does each update cause?
+      goal: Works out the update rate and the deliveries to friends, and says deliveries are the load, not updates.
+      figures: [diagram:start, load]
+    - ask: Each update matters to a few dozen friends. How does it reach them without wasting messages?
+      goal: Compares searching a map around the sender and polling with giving each sender a stream friends subscribe to, using the numbers, and says the update is announced once and the bus hands it only to socket servers that hold a friend.
+      figures: [diagram:fanout, reach-options, poll-nodes, update-path, update]
+    - ask: A phone dies without a word. How does a friend stop seeing it?
+      goal: Gives each place a lifetime of three intervals, renewed by every update, and keeps a last-heard time in the socket server, because the store's removal tells nobody and a dead phone sends no goodbye.
+      figures: [diagram:offline, quiet-phone, offline-logic, schema:places, schema:lifetime]
+    - ask: A friend turns sharing off while an update is on its way. What happens?
+      goal: Checks permission on every delivery against a set kept current by change messages, drops the late update and tells the phone to remove the friend, since only a check at the last step catches a message already travelling.
+      figures: [diagram:privacy, schema:shares, revoke, revoke-checks]
+    - ask: The change message is lost, or the friend service is down for ten minutes. Does anything leak?
+      goal: Says the next update carries the newer sharing version so the socket server asks again before delivering, and that with the friend service down nothing is announced and the waiting change goes out once it returns, so friends vanish rather than leak.
+      figures: [diagram:privacy, lost-change, friend-down]
+    - ask: A user opens the app. How does the list appear at once, and what happens when a bus node or a socket server goes down?
+      goal: Reads the friend list and all places in one batch before listening, says a socket server listens again after a bus node dies and drops a late copy by its version, and rebuilds a restarted socket server as each phone reconnects.
+      figures: [diagram:fanout, open, bus-fail, socket-restart]
+    - ask: A friend hovers at the edge of the distance. How many alerts do you send?
+      goal: Remembers inside or outside for each pair and alerts only on a change, with a margin before the friend counts as outside again, and sends the alert down the live link or through the push route when the app is closed.
+      figures: [diagram:alerts, edge-alerts, schema:near, arrive]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names the bus nodes, the socket servers, the location store and permission sets drifting, with a signal for each.
+      figures: [diagram:fanout, nodes]
+  practiceVariants:
+    - change: Users can share with groups of friends for one evening.
+      teaches: How a stream is subscribed to by a group, and how a permission set is built from a group's members.
+    - change: Phones report more often when they move fast.
+      teaches: How the lifetime of a place must follow the longest quiet interval, and how load grows with the update rate.
+    - change: Serve friends who live in different regions.
+      teaches: Which deliveries cross regions and where permission is checked.

@@ -1,0 +1,250 @@
+schema: 1
+scale:
+  - "About {{peak_rps}} come through the front door at peak, and {{day_requests}} in a day, about {{avg_rps}} on average."
+  - "A node serves {{node_rps}} at its target load, so the peak needs {{nodes_for_peak}}. Sized so any two of {{zones}} carry the peak, that is {{per_zone}} in each zone and {{nodes}} in all."
+  - "Each node serves {{node_peak}} on a normal evening and {{node_zone_down}} with a zone down."
+  - "With every service healthy a node holds {{inflight_normal}} open. If catalog, at {{catalog_rps}}, hangs until its {{route_timeout_s}} timeout, a node holds {{total_stuck}}, against the {{node_slots}} it can hold."
+  - "With a zone down a node takes {{catalog_zone}} for catalog and holds {{catalog_zone_open}} open, so catalog's cap is {{catalog_slots}}. While catalog hangs a node then holds {{held_with_slots}}, or {{held_zone_down}} with a zone down, and refuses {{refused_node}} at once."
+  - "Every service's caps set the same way add up to {{caps_sum}} on a node, under the {{node_slots}} it can hold."
+  - "Counting every request in a shared store would take an update for each of {{peak_rps}}, {{counter_nodes}} in the store at {{counter_node_ops}}. Settling every {{settle_s}} takes {{settle_batches}}. A public app client's share on one node is {{local_share}}."
+  - "There are {{routes}}. Trying each in turn would cost {{scan_checks}} on a node, and the whole table is only {{snapshot_bytes}}."
+  - "Logs come to {{log_day}} a day."
+clarifications:
+  - question: How much traffic comes through the front door?
+    answer: About {{peak_rps}} at the evening peak and {{day_requests}} in a day, from the apps and the website together.
+  - question: How many services and routes sit behind it?
+    answer: About sixty services from dozens of teams, and about {{routes}} between them. Teams add and change routes every day.
+  - question: Can two teams' paths look alike?
+    answer: Yes. One team's paths often sit inside another's, such as a search under the orders paths. Both must keep working.
+    figures: [match:requests]
+  - question: How do clients prove who they are?
+    answer: They sign in with our identity service and get an access token that lives {{token_life_min}}, sent with every request.
+  - question: What else can a client put in a request?
+    answer: Anything at all. Apps can be taken apart and their requests changed by hand, so assume any header may be made up.
+    figures: [headers:sent]
+  - question: Should the gateway combine answers from several services for one screen?
+    answer: No. One request goes to one service. A screen that needs several has its own service behind the gateway.
+  - question: How much time may the gateway add?
+    answer: A millisecond or two of its own work, not counting the service's time. It must never be the reason a request fails when the service was fine.
+  - question: How fast must a new route go live, and a bad one go away?
+    answer: Live within minutes and with no gateway release. A bad change must be undone in seconds and must never reach every node at once.
+  - question: Do services ever hang or slow down?
+    answer: Yes. Catalog takes {{catalog_rps}} at peak and usually answers in {{normal_s}}, but last month it hung for twenty minutes at peak. Its route's timeout is {{route_timeout_s}}.
+    figures: [slow:hang]
+  - question: How big is a gateway machine?
+    answer: Assume one serves {{node_rps}} at its target load and can hold {{node_slots}} open before it runs out of memory or sockets. How many you need is yours to work out.
+  - question: How many zones and regions?
+    answer: One region with {{zones}}. Losing a whole zone at peak must not hurt clients.
+    figures: [zone:lost]
+  - question: Do clients have limits on how much they may send?
+    answer: Yes. Each client application belongs to a class with a number of requests a minute, and partners pay by that number.
+approaches:
+  - id: direct
+    name: Clients call each service directly
+    idea: Every app knows every service's address and calls it, and each service checks tokens and limits itself.
+    keyInsight: It needs no gateway, but it shows the inside of the company to every client, and sixty teams each build the same checks, some of them wrong.
+    commonMistakes:
+      - Trusting a user id header the client sent
+  - id: smart-proxy
+    name: One proxy with a list of routes and a shared pool
+    idea: A fleet of proxies matches routes in the order they were added, asks the identity service about each token, reads routes from a database, and forwards from one shared pool with one timeout.
+    keyInsight: It routes, but every request makes calls the proxy could avoid, the order of the list decides who gets a path, and one hung service fills every node.
+    commonMistakes:
+      - Matching routes in the order they were added, so a broad pattern swallows a narrower one
+      - Using one timeout and one shared pool for every service
+      - Reading the route table from a database on every request
+  - id: memory-versions-caps
+    name: Nodes that decide from memory, with a cap for each service and routes published as versions
+    idea: Nodes in three zones hold the route table as a tree by segment, the signing keys and the service addresses in memory. They check signed tokens and remove client identity headers, count each client against its limit, keep a cap of open requests and a stop for each service, and load checked, numbered route versions that reach a few nodes first.
+    keyInsight: Each part answers one requirement. Memory keeps the request path free of calls, the tree gives every request one answer, the caps keep one service's trouble its own, versions make changes safe and undoable, and three zones make losing one a non-event.
+    strong: true
+    commonMistakes:
+      - Retrying a request that changes something after it reached the service
+      - Putting business logic or calls to many services into the gateway
+wrongApproaches:
+  - id: in-order
+    idea: Keep routes in a list and send a request to the first one whose pattern fits.
+    whyWrong: Which route wins depends on the order they were published, so a broad pattern published first swallows a narrower one published later, with no error anywhere. It also tries every one of the {{routes}} on each request.
+    counterexample: The orders team has a route for an order by id. The search team adds a route for search under the same prefix, and its service never receives a request.
+    probe: Your list has a route for an order by its id, then a team adds a search route under the same prefix. Where does a search go?
+    figures: [match]
+  - id: ask-identity
+    idea: Send every token to the identity service to ask whether it is good.
+    whyWrong: It puts a network call on every request, makes the identity service as big as the gateway, and stops all traffic when it is down.
+    counterexample: The identity service is slow for ten minutes at peak.
+    probe: The identity service slows down at peak. What happens to a request for the catalog, which has nothing to do with signing in?
+  - id: trust-header
+    idea: Let the client, or a service in front, send the user's id in a header, and pass it on.
+    whyWrong: Anyone can write any header, so anyone can claim to be anyone, and the services have no way to tell.
+    counterexample: A request arrives with a valid token for one user and a header naming another.
+    probe: A request carries a token for one user and a header saying it is someone else. What does the orders service see?
+    figures: [headers]
+  - id: shared-pool
+    idea: Forward every request from one shared pool of connections and workers, with a sensible timeout on each route.
+    whyWrong: A hung service holds its rate times its timeout. At peak that is more than a node can hold, so one service hanging fills every node and every other service fails with it.
+    counterexample: The catalog service hangs at the evening peak, and every call waits out its timeout.
+    probe: Catalog hangs at peak and every call to it waits out its timeout. How many requests does one node hold, and what happens to a request for orders?
+    figures: [slow, load]
+  - id: retry-all
+    idea: Retry any request that fails or times out, to hide a bad machine.
+    whyWrong: A request that changes something may already have been carried out, so a retry can do it twice. And retries pile extra load onto a service that is already struggling.
+    counterexample: An order is sent, the service creates it, and the answer is lost on the way back.
+    probe: A request to place an order times out after it was sent. Your gateway retries it on another copy. What has the customer bought?
+  - id: edit-and-restart
+    idea: Keep routes in a file in the gateway's code, and release the gateway for every change.
+    whyWrong: Every team waits on one team, a change takes hours to reach users, and one typo in the shared file breaks every route at once.
+    counterexample: A team needs a route changed tonight, and the gateway's release train leaves next week.
+    probe: A team's route is wrong in production right now. How long until it is fixed, and who can fix it?
+  - id: read-routes-live
+    idea: Keep routes in a database and look up the route on each request, so a change is live at once.
+    whyWrong: Every request now depends on the database, and a bad row is live on every node at the same instant.
+    counterexample: The route database fails over and is unreachable for a minute at peak.
+    probe: The route database is unreachable for a minute. What happens to requests?
+hints:
+  - level: 1
+    text: Before drawing anything, how many requests does one node hold open at once, and what changes that number?
+    when: They size the fleet by requests per second alone.
+  - level: 2
+    text: Two teams publish routes that could both fit one request. Who decides which one gets it?
+    when: They match routes in the order they were added, or never say how a path finds its service.
+  - level: 3
+    text: Which calls does a request make before it reaches its service, and which of those could the node answer from memory?
+    when: They ask the identity service or a route database on each request.
+  - level: 4
+    text: One service stops answering at peak. Walk me through what happens to a request for a different service.
+    when: They share one pool across services, or rely on timeouts alone.
+  - level: 5
+    text: A route change is wrong. How many users does it reach before anyone notices, and how do you take it back?
+    when: Route changes go live everywhere at once, or need a release.
+deepDives:
+  - question: A team adds a route whose path also fits another team's route. How does the gateway decide where a request goes, and how fast?
+    goodAnswer: Rejects trying patterns in order, because the order of publishing would decide and every request would try each of the {{routes}}. Builds a tree for each method with one level for each path segment, tries a fixed word before a parameter and a parameter before a catch-all, and steps back when a branch leads nowhere, so the cost is a few steps for each segment and never grows with the table. Has the publisher refuse two routes of the same shape, and lets a team publish only under prefixes it owns. Cleans the path before matching and forwards the cleaned path.
+    push: One team publishes a catch-all for everything under a files prefix. Later another team adds a route for the word recent under it. A request comes for recent, then one more word. Where does it go?
+    figures: [match]
+  - question: How does the gateway know who is calling, and what may it trust?
+    goodAnswer: Checks signed tokens on the node with public keys it fetched ahead, so there is no call on the request path. Removes every identity header the client sent and adds its own, which services accept only from the gateway's connections. Leaves resource checks, such as whether this order is this user's, to the service. Bounds a token's life to {{token_life_min}} and pushes revocations for urgent cases. Publishes the next key before using it, keeps the previous one until its tokens expire, and limits fetches for unknown key ids. If keys can't be fetched past a key's end date, refuses its tokens, since identity fails closed. That is why key end dates are weeks apart and a failed fetch is alerted on within minutes.
+    push: The key list can't be fetched for a day, and tomorrow the current key's end date passes. What happens, and what should?
+    figures: [headers, diagram:checks]
+  - question: Each client may send so many requests a minute. How does the gateway count that across the fleet without slowing requests?
+    goodAnswer: Sees that a shared counter updated on every request means an update for each of {{peak_rps}}, {{counter_nodes}} in the store, and a round trip inside a budget of a millisecond or two, and that a store answering in fifty milliseconds would add about {{inflight_normal}} to every node. Counts on each node and settles with the store every {{settle_s}}, {{settle_batches}} for the fleet, accepting about a second of slack. Rejects a fixed minute for its burst of twice the limit at the edge, and a token bucket because buckets on many nodes are hard to merge, and counts a sliding minute from two counts that simply add. When the store is down, gives a public app client its limit divided by the node count, {{local_share}} on each node, accepting that a client on one connection is refused early, and has partners, who pay by the number, fail closed. If settles slow down, requests still never wait; the slack grows, and after a few missed settles a node treats the store as down. Numbers each batch so a batch sent again after a lost answer is added only once.
+    push: The store doesn't fail, it slows down to fifty milliseconds a settle and keeps missing seconds. What happens to requests, and to the limits?
+    figures: [settle, schema:limits, diagram:checks]
+  - question: One service hangs at peak. What happens to everyone else's requests, and how do you stop it?
+    goodAnswer: Works out that a node holds rate times wait time, {{inflight_normal}} normally and {{total_stuck}} when catalog hangs until its timeout, more than the {{node_slots}} a node can hold, so a shared pool fails every service and a timeout alone doesn't help. Gives each service a cap of open requests on each node, sized from its rate with a zone down, {{catalog_slots}} for catalog, refuses at once past it, and keeps the node at {{held_with_slots}}, or {{held_zone_down}} with a zone down. Says the caps add up to {{caps_sum}}, under what a node holds. Adds a stop that refuses at once after many of the service's own failures, not counting the node's own refusals, and lets a few trial calls through later. Picks the less busy of two random copies and puts aside a copy that keeps failing, never more than a third of them. Sees that a copy failing in milliseconds looks the least busy and so draws more than its share, and that putting it aside after a few failures in a row stops that before its errors trip the stop for the whole service. Retries only what is safe, on another copy, within a small budget. After a stop, goes back to full rate a growing share at a time, with each node's timing spread at random, so a service that has just recovered isn't hit by every node in the same second.
+    push: Every copy of catalog is fine except one, which answers every request with an error in two milliseconds. What does each guard see, and what happens to catalog's callers?
+    figures: [slow, breaker, load]
+  - question: How do teams change routes without a gateway release, and what stops a bad change from hurting everyone?
+    goodAnswer: Treats routes as data in a publisher, separate from the gateway's code. Checks each change for prefix ownership, clashes, a known service and sane timeouts and caps. Saves the whole table as a new numbered version that is never edited. Sends it to a few nodes first, compares the routes it touched against nodes on the old version, then promotes or rolls back by loading a version number. Nodes build a new table to one side and swap it in whole, and refuse one that won't build. Saves a version only if the newest is still the one it was built from, so two publisher copies can't both win, and builds after a failed trial from the live version without the bad change. A down publisher stops changes, never traffic. After a promotion, going back is still one step, loading the version before in seconds, and each service's cap use at peak is watched so a cap set too low shows before it refuses.
+    push: A change sets a cap too low for the evening peak. It looks fine on the first nodes in the afternoon and is promoted. At peak the search route starts refusing requests. Walk me through the next few minutes.
+    figures: [rollout, publish, diagram:publish]
+  - question: The gateway is in front of everything. What happens when part of it fails?
+    goodAnswer: Runs nodes in {{zones}}, {{per_zone}} in each, so any two zones carry the peak at {{node_zone_down}} a node, the target. Load balancers in every zone drop a failed node within seconds. Releases its own code to one node, then one zone, then the rest. Drains a node before stopping it. Keeps serving from memory when the publisher, the identity service or the registry is down. Watches for a request that crashes nodes and refuses its shape. When a release goes wrong in one zone, takes that zone's nodes back to the previous build while the other two carry the peak.
+    push: A new gateway build crashes a node on one rare kind of request, and it has reached one zone. Walk me through the next ten minutes.
+    figures: [zone, diagram:front]
+followUps:
+  - question: A screen needs answers from four services. Where should that combining happen?
+    goodAnswer: Not in the gateway. A service made for that screen sits behind the gateway, calls the four in parallel with its own timeouts, and decides what to show when one fails. The gateway stays a predictable front door that knows nothing about any one screen.
+  - question: Could the gateway cache answers?
+    goodAnswer: Only for routes that say an answer is public and the same for everyone, with everything that changes the answer in the key, such as language. Never answers made for one signed-in user.
+  - question: What changes with a second region?
+    goodAnswer: A gateway fleet in each region with its own load balancers, route versions copied from one publisher, and clients sent to the nearest region. Limits are counted per region or settled between regions every few seconds.
+  - question: What breaks first as traffic grows?
+    goodAnswer: Spare capacity for a zone down, caps set for old traffic, the limit counters, the publisher as teams grow, and the log stream at {{log_day}} a day. For each, says how they would see it coming and what they would do.
+  - question: A client keeps a connection open for hours. What does that do to the fleet?
+    goodAnswer: Connections, not requests, are what the load balancer spreads, so long connections stay on whichever node they reached and the load drifts uneven, especially after a node is added. Nodes ask clients to reconnect after a while, a few at a time, so load evens out.
+rubric:
+  - dimension: requirements
+    strong: Asks how much traffic, how many services and routes, how clients prove who they are, whether the gateway combines answers, how much time it may add, and how fast routes must change. States that composition and business rules stay out.
+    weak: Starts drawing a list of gateway features without asking what the gateway must and must not do.
+  - dimension: estimation
+    strong: Sizes the fleet so any two zones carry the peak, and works out how many requests a node holds open, normally and when one service hangs. Uses those numbers to argue for caps per service. Sketches the client API and the publishing API.
+    weak: Sizes by requests per second only, or works out numbers and never uses them. No API for teams to publish routes.
+  - dimension: architecture
+    strong: Nodes in several zones behind load balancers, deciding from memory; a publisher with versions on the side; an identity service whose keys the nodes fetch; a registry of addresses; limit counters; logs sent without waiting. Can walk a request and a publish through every part.
+    weak: One gateway box with no word on where routes, keys or addresses come from, or a store on every request's path.
+  - dimension: deepDive
+    strong: Matches by segment with a fixed precedence and refuses clashes at publish. Checks tokens locally and removes client identity headers. Caps open requests for each service and stops calling one that keeps failing. Publishes routes as checked versions to a few nodes first. Says what each of these still can't handle, without being pushed.
+    weak: Names features such as rate limiting or auth with no mechanism, and stops at timeouts when one service hangs.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as nodes on two versions for minutes, tokens good until they expire, caps to maintain, or half again as many machines. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - bulkhead
+  - circuit breaker
+  - canary
+  - retry budget
+  - control plane
+  - prefix tree
+safeWords:
+  - {for: bulkhead, say: a limit that keeps one service's trouble its own}
+  - {for: circuit breaker, say: when to stop calling a service that keeps failing}
+  - {for: canary, say: how many nodes see a change first}
+  - {for: retry budget, say: how many tries again a service may get}
+  - {for: control plane, say: the side that changes routes}
+  - {for: prefix tree, say: a lookup that doesn't grow with the table}
+interviewerNotes: >-
+  Most candidates can list what a gateway does, so the round is about mechanisms. Let them sketch the front door, then push on four places it goes wrong: two routes that fit one request, a header the client made up, one service hanging at peak, and a route change that is wrong. The richest is the hung service. Many say timeouts and stop, so ask how many requests one node holds while catalog hangs and let them find that a timeout alone doesn't save the other services. Good candidates keep every call off the request path that memory can answer without being asked; if they call the identity service each time, ask what happens when it slows. Leave a few minutes for the gateway's own failures and releases. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A gateway is a front door that must be both fast and boring. Fast, because every request passes through it, so it decides everything from memory: the routes, the keys, the addresses. Boring, because it is the one place where a mistake stops everything, so each rule makes the result the same every time: a path is matched by its shape, not by who published first; a client's word about who it is counts for nothing until a signature proves it; one service in trouble gets a fixed number of places and no more; and a change reaches a few nodes before it reaches all of them.
+  prerequisites:
+    - What a reverse proxy does, and what a load balancer does
+    - How a signature lets anyone with a public key check a message without asking its author
+    - That the number of requests in flight is the rate times how long each waits
+    - Which HTTP methods are safe to repeat and which are not
+  analogies:
+    - The front desk of a large office. It checks your badge against a list it already has, not by phoning security each time, and sends you to the right floor. If one floor's meeting runs over, the desk stops sending visitors there instead of filling the lobby with them.
+    - A ship built with sealed compartments. A leak in one floods that compartment and no other, so the ship stays afloat.
+  lesson:
+    - ask: An app asks for one item. What does each part do with the request, and what must the gateway never do?
+      goal: Follows the request from the app through the load balancer and a gateway node to catalog and back, names matching, checking the caller, limits, keeping services apart and publishing without a release, and says combining answers and business rules stay out.
+      figures: [diagram:start]
+    - ask: What does a gateway node need to know to send a request on, and where does it keep it?
+      goal: Lists a route's method, path, service, scope, timeout and cap, and says every node holds the whole table in memory because it is only {{snapshot_bytes}}, so no lookup leaves the node.
+      figures: [diagram:routes, schema:routes]
+    - ask: How many gateway machines do you need, and what decides the number?
+      goal: Works out {{nodes_for_peak}} for the peak, then sizes so any two of {{zones}} carry it, {{per_zone}} each and {{nodes}} in all, so losing a zone needs no switch-over.
+      figures: [diagram:start, zone:lost]
+    - ask: How many requests does one node hold open at once, and what happens to that number when one service hangs?
+      goal: Uses rate times wait time to get {{inflight_normal}} normally and {{total_stuck}} with catalog hanging, and says that is more than the {{node_slots}} a node can hold.
+      figures: [diagram:start, load]
+    - ask: Catalog runs on many machines, and so does every other service. How does the node know where to send a request?
+      goal: Has the service registry feed the node the healthy copies from the side, picks the less busy of two copies at random, and keeps connections open, so the request path makes no call memory can answer.
+      figures: [diagram:front]
+    - ask: Walk one request through the gateway, step by step.
+      goal: Walks it from the client to the service and back, naming what happens inside the node and the one count it makes outside, without waiting for it.
+      figures: [diagram:front, request]
+    - ask: Two routes both fit one request. Which one gets it?
+      goal: Rejects first-in-the-list, matches by segment with fixed words before parameters, so every node gives the same answer whatever order routes were published in, and has the publisher refuse clashes and paths a team doesn't own.
+      figures: [diagram:routes, match]
+    - ask: How does the gateway know who is calling, and what should it ignore?
+      goal: Checks signed tokens with keys fetched ahead, so the identity service is never asked per request, removes client identity headers and adds its own, and leaves checks on the resource to the service.
+      figures: [diagram:checks, headers, schema:keys]
+    - ask: A client sends far more than it should. Where is it counted, and what if the counting store fails?
+      goal: Counts on each node and settles with a shared store every {{settle_s}}, so no request waits and counts from many nodes just add up, counts a sliding minute, and when the store is down gives a public app client {{local_share}} on each node while partners fail closed.
+      figures: [diagram:limits, settle, schema:limits, store-down]
+    - ask: Catalog hangs at the evening peak. What do you change so orders keeps working?
+      goal: Gives each service its own cap of open requests, works out {{catalog_slots}} for catalog, and shows a node stays at {{held_with_slots}}, because every service's caps together stay under what a node can hold.
+      figures: [diagram:isolate, slow, schema:guards]
+    - ask: Catalog keeps failing for minutes. Should the gateway keep sending it requests, and should it try them again?
+      goal: Stops calling after many failures and tries a few calls later, counts only the service's own failures, not its own refusals, and retries only what is safe to repeat, on another copy, within a small share.
+      figures: [diagram:isolate, breaker]
+    - ask: A team wants a new route tonight. How does it go live, and how is a bad one undone?
+      goal: Has a publisher check the change, save a numbered version that is never edited, send it to a few nodes, compare, then promote it or have the first nodes load the version before, still in their memory.
+      figures: [diagram:publish, publish, schema:versions, rollout, roll-back]
+    - ask: A zone goes down at peak, and later a gateway release is bad. What happens in each case?
+      goal: Shows the other zones carry the peak at {{node_zone_down}} a node, and releases gateway code one node, then one zone at a time.
+      figures: [diagram:start, zone]
+    - ask: What breaks first as traffic grows, and what would you watch?
+      goal: Names spare capacity for a zone, caps, the limit counters, the publisher and the logs at {{log_day}} a day, with what they would watch for each.
+      figures: [diagram:logs]
+  practiceVariants:
+    - change: Clients keep connections open for streaming updates for hours.
+      teaches: Why the load balancer spreads connections, not requests, and how to drain and rebalance long connections.
+    - change: Partners pay per request and their limits must never be exceeded, even during a store outage.
+      teaches: When a limit must fail closed instead of open, and how to count exactly across many nodes.
+    - change: Serve two regions, each able to take all traffic.
+      teaches: Copying route versions between regions, counting limits per region, and sizing each region for the other's loss.

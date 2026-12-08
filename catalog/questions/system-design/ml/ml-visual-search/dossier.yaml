@@ -1,0 +1,271 @@
+schema: 1
+scale:
+  - "About {{products}}, each with {{images_per_product}} on average: {{images}} to search."
+  - "About {{searches_per_day}}: {{qps}} on average and {{peak_qps}} in the busiest hour."
+  - "The servers get {{server_budget}} for one search once the photo has arrived, and the first screen shows {{shown}}."
+  - "One vector of {{dims}} is {{vector_bytes}}. Every image's vector comes to {{vectors_bytes}}, and {{index_bytes}} with the index's links: {{shards}}, {{index_machines}} with every copy."
+  - "Comparing one photo with every image takes {{brute_s}} on one core, {{brute_cores}} busy in the busiest hour. A graph search compares about {{ann_visited}} on each shard: {{ann_ms}}."
+  - "The re-ranker costs {{rerank_us}} a product: {{rerank_ms}} on the {{candidates}} found, {{rerank_all_s}} on the whole catalogue."
+  - "About {{new_products_per_day}} arrive, {{new_images}}, {{churn_pct}} of the catalogue. Stock moves {{stock_qps}} on average and {{stock_peak}} in the busiest hour, {{stock_ratio}} against new pictures."
+  - "Encoding the whole catalogue again takes {{reembed_hours}}; a day's new pictures take {{new_gpu_hours}}."
+  - "About {{consent_pct}} of shoppers let us keep the photo, {{kept_photos}}. People grade {{graded_pairs_per_week}}, and buyers have attached {{review_photos}} to reviews."
+clarifications:
+  - question: Does the shopper want that exact product, or anything like it?
+    answer: The exact product if we sell it, and it should come first. If we don't, or it's sold out, things that look like it.
+    figures: [pairs:photos]
+  - question: How big is the catalogue?
+    answer: About {{products}}, with {{images_per_product}} each on average.
+  - question: How many searches, and how fast must they be?
+    answer: About {{searches_per_day}}. The servers get {{server_budget}} once the photo has arrived.
+  - question: How many results do we show?
+    answer: The first screen shows {{shown}}, in a grid.
+  - question: How often does the catalogue change?
+    answer: About {{new_products_per_day}} arrive, and about as many leave.
+  - question: Is stock the same everywhere, and how fast does it change?
+    answer: It is held per warehouse, and a shopper can only buy what ships to their region. There are about {{stock_events_per_day}} across the catalogue.
+    figures: [stock:case]
+  - question: Can we keep shoppers' photos?
+    answer: Only if the shopper agrees, and about {{consent_pct}} do. A kept photo must be deleted when they ask.
+  - question: Do we have labelled matches today?
+    answer: No visual search exists yet. A small team can grade a photo against a product, about {{graded_pairs_per_week}}, and buyers have attached {{review_photos}} to their reviews.
+  - question: What do we log today?
+    answer: Every product page opened, saved, put in the basket and bought, with its time. You can add what you need.
+    figures: [unseen:search]
+  - question: Can a photo hold several items?
+    answer: Yes. A photo of a person may show a shirt, trousers and shoes. You decide how the shopper picks one.
+  - question: Which categories are in scope?
+    answer: Everything we sell that a shopper can photograph, from clothes to furniture. Groceries are out.
+  - question: Can we run experiments on real shoppers?
+    answer: Yes, on a random share of shoppers, for as long as you need.
+  - question: Should I design text search, checkout or the product page?
+    answer: No. Assume they exist. The catalogue supplies each product's pictures, category, colour and family, and a stock service knows the units in every warehouse.
+approaches:
+  - id: general-features
+    name: A general image model's features
+    idea: Take a model trained to name kinds of things, use its last layer as the vector for every catalogue picture and for the photo, and sort the catalogue by closeness, with sold-out products removed.
+    keyInsight: A real baseline that needs no labels. It finds the right kind of thing but not the right product, and breaks on dark and tilted photos.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: studio-scan
+    name: A model trained on catalogue pictures, compared with every image
+    idea: Train on pairs of studio pictures of one product, and compare the photo with every catalogue image at request time.
+    keyInsight: Training on pairs is right, but studio pairs never show a dark photo, and comparing with every image is far too slow.
+    commonMistakes:
+      - Never working out the cost of comparing with every image
+      - Never testing on a real shopper's photo
+  - id: pairs-graph-rerank
+    name: One encoder trained on real pairs, a graph search, a re-ranker, and stock read live
+    idea: One encoder for photos and catalogue pictures, trained on review photos, graded photos and changed studio pictures, with look-alikes as negatives and the split by product family. The catalogue's vectors sit in a graph index in shards, with a bit per product and region for whether it can ship; a search finds a few hundred images, merges them by product, reads live regional stock, and a re-ranker orders them by closeness, colour and category. New pictures are encoded within minutes, stock flips only those bits, a fixed rule refills a short list, and a new encoder ships only with a new index built from it. Graded deep lists judge every model.
+    keyInsight: The label follows from what the shopper wants, the graph search from the deadline, and the separate roads for pictures and stock from how differently they change.
+    strong: true
+    commonMistakes:
+      - Forgetting that a new encoder means re-encoding the whole catalogue
+      - Judging by opens alone
+wrongApproaches:
+  - id: studio-only
+    idea: Train on pairs of catalogue pictures, perhaps darkened and tilted by us, since there are pictures of every product.
+    whyWrong: A studio picture is bright, straight on and on white. Changes we make by hand don't make real lamplight, a side the camera never saw, or a sofa behind the item, so the model fails on the photos shoppers actually send.
+    counterexample: A dim photo, taken from above, of a lamp half behind a cushion with a sofa behind it, against its catalogue picture.
+    probe: Here is a shopper's photo and the catalogue's picture of one lamp. Which of their differences has your training ever shown the model?
+    figures: [pairs]
+  - id: random-split
+    idea: Split the pictures into training and test at random.
+    whyWrong: One product's pictures are nearly the same picture, so the test sees products it trained on and measures memory, not matching. Every day new products arrive that the model has never seen.
+    counterexample: Three studio shots of one lamp train the model and the fourth tests it; the test passes, and a lamp that arrived today is never found.
+    probe: Two pictures of the same lamp land on opposite sides of your split. What does the test then measure?
+    figures: [example:pairs]
+  - id: scan-everything
+    idea: Compare the photo with every catalogue image, or treat the nearest images as the final results.
+    whyWrong: Comparing with every image is seconds per photo and well over a thousand cores in the busiest hour. And the nearest images hold several pictures of one product and say nothing about stock or colour.
+    counterexample: Comparing one photo with all {{images}} takes {{brute_s}} on a core, against {{server_budget}} for everything.
+    probe: How long does comparing one photo with every catalogue image take?
+    figures: [funnel]
+  - id: stock-in-nightly-index
+    idea: Rebuild the index every night with what is in stock, or re-encode a product when its stock changes.
+    whyWrong: A product that sells out at noon is shown all afternoon. And stock has nothing to do with pictures, so re-encoding for each change is work that changes no vector, at {{stock_qps}} on average.
+    counterexample: The last lamp in the region sells a minute before a shopper photographs it, and it is still shown first.
+    probe: The last one of a lamp sells a minute before someone photographs it. What does your search show them?
+    figures: [stock]
+  - id: unopened-is-wrong
+    idea: Treat every result the shopper didn't open as a wrong match, and judge the system by opens.
+    whyWrong: Most results are never looked at, the exact product may sit below the first screen, and what the index never found leaves no trace in the logs at all.
+    counterexample: The exact lamp was ranked thirty-seven and never seen; the lamp the shopper opened first and left at once looks like a success.
+    probe: Here is one search and what the shopper did. What do the logs tell you about the exact lamp?
+    figures: [unseen]
+  - id: encoder-alone
+    idea: Deploy a better encoder for shoppers' photos as soon as it is trained.
+    whyWrong: Its vectors live in a different space from the ones in the index, so every distance is meaningless until the whole catalogue is encoded again with it.
+    counterexample: The new encoder answers a photo while the index still holds vectors from the old one, and the results are close to random.
+    probe: The index was built with last month's encoder. What happens when today's encoder answers a photo against it?
+    figures: [learn]
+hints:
+  - level: 1
+    text: Before the model, what would make a result a good answer for this shopper?
+    when: They pick a model without saying what a match is or how it is judged.
+  - level: 2
+    text: How is a shopper's photo different from the catalogue's picture of the same item?
+    when: They train on catalogue pictures alone.
+  - level: 3
+    text: Where could you find real photos tied to a known product?
+    when: They see the gap but have no source of real pairs.
+  - level: 4
+    text: How long would comparing one photo with every catalogue image take?
+    when: They compare with everything, or never mention the deadline.
+  - level: 5
+    text: How often do a product's pictures change, and how often does its stock?
+    when: They tie stock to the index or rebuild it for stock.
+  - level: 6
+    text: The shopper never scrolled past the first screen. What do you know about the products below it?
+    when: They judge the system by opens or treat an unopened result as wrong.
+deepDives:
+  - question: Where do training pairs come from, when every catalogue picture is a studio shot?
+    goodAnswer: Uses changed studio pictures to cover every product and start before any search exists, buyers' review photos as the main source of real pairs, and graded photos spent where the others are weakest, a held-out part of them the only test. Keeps saves out of the encoder's pairs, since a save follows price and taste and only what was shown; uses them as weak evidence for the re-ranker and to pick photos for grading. Mines look-alikes of other families from the current encoder's near misses as negatives. Splits by product family and slices every check by measured light, angle and category. To the push, says glare, reflections and see-through glass are not made by darkening a picture, so those categories need real graded photos, room shots from the catalogue team, and a retake prompt when quality is low.
+    push: Darkened studio pictures fixed dim photos of shirts, but glass vases still fail. Why, and what do you do?
+    figures: [pairs, example]
+  - question: How does one model make a phone photo and a studio picture of the same product land close?
+    goodAnswer: Rejects a general model's features and a classifier over products, and trains one encoder for both sides on pairs, started from a general model. The photo is cropped to the item first. In each batch a photo's own product is its positive and other products are negatives, with mined look-alikes from the same category; the loss wants the pair closer than any negative by a margin, on vectors of length one. Colours of one family are kept close on purpose, and the re-ranker orders them by colour. To the push, says the new encoder's vectors are not comparable with the old, so all {{images}} are encoded again, {{reembed_hours}}, into a new index version that is checked and run beside the old one, {{rollout_machines}}, and the encoder and index switch together by version; the search service never mixes them.
+    push: You have a better encoder. What must happen before it answers a single shopper's photo?
+    figures: [encoder, learn]
+  - question: How do you compare one photo with the whole catalogue within the deadline?
+    goodAnswer: Works out that comparing with every image takes {{brute_s}} on a core and {{brute_cores}} in the busiest hour, and searches a graph index in {{shards}}, about {{ann_visited}} compared on each, {{ann_ms}}. Keeps {{neighbours}}, merges them into about {{candidates}}, and re-ranks those in {{rerank_ms}} with trees over closeness, colour, category agreement and photo quality. To the push, compares the index with exact search over the same vectors on a sample to tell the index's misses from the encoder's; if the index loses it, lengthens the search's list or adds links, and if exact search misses it too, the fault is the encoder or the crop, so more pictures per product, several crops and more training on that slice.
+    push: Offline, the exact product is among the neighbours less often than when you compare with every image. Where is it lost, and what do you turn?
+    figures: [funnel]
+  - question: The catalogue changes daily and stock every minute. How do you keep results current and buyable?
+    goodAnswer: Keeps pictures and stock on separate roads. New pictures are encoded within minutes, {{new_gpu_hours}} a day, and added to live shards; removed ones are marked deleted, and a fresh index is built nightly from stored vectors and swapped in after checks. Stock flips a bit per product and region beside the index, {{region_bytes}} in all, only when the units there cross zero, so the search skips what can't ship; the {{candidates}} found get a live regional read, and a product without an answer is dropped. If fewer than half survive, one longer search runs, then in-stock best sellers of the category fill the screen. To the push, when the stock read fails as a whole, answers from the region bits alone, which may be seconds behind a sale, so the product page checks again before the basket and the failures are counted and alarmed; never shows a product whose stock is unknown above ones that are known.
+    push: The stock service stops answering for two minutes at the evening peak. What does the shopper see?
+    figures: [stock, serve]
+  - question: Shoppers only see the first screen. What can the logs tell you, and what can't they?
+    goodAnswer: Says the logs rate only what was shown, the top-left of the grid gets taps for being there, and what the index never found leaves no trace. Uses graded deep lists, with exact search and any model being tested in the pool, to judge every model, and small random swaps and moves with their chances logged so the re-ranker learns past the first screen, with capped weights. To the push, reports the share of ungraded results beside NDCG, sends the new encoder's ungraded top results to people before deciding, and lets the experiment settle it.
+    push: A new encoder brings up many products nobody has graded. How do you compare it with the live one fairly?
+    figures: [unseen]
+  - question: How do you decide a new model can go to every shopper?
+    goodAnswer: Offline gates on held-out graded photos from unseen families, by slice of light, angle, clutter, category and phone; an index check against the catalogue's count and exact search; a shadow run for latency and stock leaks; then an experiment split by shopper for at least a week, judged on searches ending in a save or a basket, with guardrails on sold-out results, retakes, no results and latency. A weekly re-ranker goes out after the gates, the shadow run and a day's canary watched only for guardrails; whether refreshes raise saves comes from a standing holdback of shoppers kept on an older re-ranker. To the push, a drop on one slice stops the launch even when the average rises; one encoder serves one index, so it can't be used for some photos only. Looks at whether training lost dark pairs, adds graded dark photos, and retrains.
+    push: The new encoder wins overall but loses on photos taken in the dark. What do you do?
+    figures: [learn]
+followUps:
+  - question: A shopper writes "this, but in green" with the photo. How would you use the words?
+    goodAnswer: Turn the words into a filter or a feature the re-ranker reads, such as a colour, so the photo still finds the shape and the words change the order. Later, a model that reads the words and the picture together.
+  - question: A photo shows a whole outfit. What does the shopper get?
+    goodAnswer: The detector finds each item and the app draws a dot on each; the search starts with the one nearest the centre, and a tap on another dot searches again. Each crop is its own search.
+  - question: Can a kept photo's vector be stored forever?
+    goodAnswer: No. It is made from the shopper's photo, so it follows the photo's consent and lifetime and is deleted with it, together with any pair made from it.
+  - question: The photo GPUs are full at the evening peak. What happens?
+    goodAnswer: Keep spare GPUs above what the busiest hour needs, about {{photo_gpus}}, and past the deadline ask the shopper to try again. A smaller encoder is no fallback, since its vectors would need an index of their own.
+  - question: New phones take brighter, sharper photos. Does anything change?
+    goodAnswer: The spread of brightness, blur and best closeness per phone is watched against training. A shift is a sign to grade photos from the new phones and retrain; the slices by phone in the gates show whether it matters.
+rubric:
+  - dimension: framing
+    strong: Asks whether the shopper wants the exact product or anything like it, and turns that into graded matches with the exact product first, only in stock. Separates retrieval's recall from the order's quality, and names online metrics with guardrails on sold-out results and latency.
+    weak: Starts with a model. Says "similar images" without saying what a good result is, or judges by opens.
+  - dimension: dataAndFeatures
+    strong: Gets real pairs from review photos and graded photos beside changed studio pictures, keeps saves out of the pairs, with look-alikes as negatives, splits by product family, logs features as served, and says which features must be fresh.
+    weak: Trains on studio pictures alone, splits at random, or builds examples from today's tables.
+  - dimension: modelChoice
+    strong: Starts from a general model as a baseline, trains one encoder on pairs for both sides, works out that comparing with every image is too slow, searches a graph index for a few hundred neighbours, and re-ranks the products with richer features.
+    weak: A model named from memory with no training plan, every image compared, or the nearest images taken as the final answer.
+  - dimension: evaluation
+    strong: Tests on real shoppers' photos from unseen families, by light, angle and category; grades deep lists with exact search in the pool; knows the logs only rate what was shown; and runs an experiment split by shopper, with a lighter path for a routine re-ranker.
+    weak: Judges on studio pictures or by one average, or treats every unopened result as a wrong match.
+  - dimension: servingAndMonitoring
+    strong: Keeps pictures and stock on separate roads, reads live stock for the products found, ships an encoder only with its index, falls back sensibly when a part fails, and watches drift by phone and category.
+    weak: Rebuilds vectors for stock, trusts a nightly index for stock, or swaps an encoder without its index.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - embedding
+  - nearest neighbour
+  - approximate
+  - contrastive
+  - hard negative
+  - augmentation
+  - metric learning
+  - selection bias
+  - position bias
+  - sellable flag
+safeWords:
+  - for: embedding
+    say: a picture turned into numbers
+  - for: nearest neighbour
+    say: the closest pictures
+  - for: approximate
+    say: a faster search that may miss a few
+  - for: contrastive
+    say: a loss that pulls pairs together
+  - for: hard negative
+    say: a different product that looks alike
+  - for: augmentation
+    say: pictures we change ourselves
+  - for: metric learning
+    say: training so distance means likeness
+  - for: selection bias
+    say: labels only for what was shown
+  - for: position bias
+    say: where a result sat in the grid
+  - for: sellable flag
+    say: a mark on products that can't be bought
+interviewerNotes: >-
+  Most candidates reach for a pretrained image model at once. Let them, and see whether they ask what a good match is
+  and notice that a shopper's photo looks nothing like a studio picture. Spend the first six minutes or so on framing
+  and the next nine on data: where real pairs come from and how they are split decide this round. The strongest signals
+  are real pairs beside changed studio pictures, a split by product family, the sum that rules out comparing with every
+  image, stock kept apart from the vectors with a live read, and knowing that a new encoder needs a new index. Push on
+  whichever they skip. Don't drill on the loss's formula or the index library: a clear reason beats a named method. Keep
+  the last six minutes for evaluation and monitoring, because weak answers stop at the model.
+teaching:
+  intuition: >-
+    Start from the shopper: they want that item, or one like it, that they can buy now. People's grades say what a match
+    is; saves are many but only for what was shown. The hard part of the data is that every catalogue picture is a studio
+    shot, so real photos tied to a product, from reviews and graded searches, teach what darkness and angles do. One
+    encoder turns both into numbers, so the same lamp lands close. Comparing with every picture is far too slow, so a
+    search through a graph finds a few hundred, and a re-ranker orders the products. Pictures change daily and stock
+    every minute, so they travel apart. And a new encoder means a new index, every time.
+  prerequisites:
+    - What a label and a training example are
+    - What a vector of numbers for a picture is, roughly
+    - The difference between an offline measure and an A/B test
+    - What data leakage is
+  analogies:
+    - A shop assistant shown a blurry phone photo. They first think of the few shelves where it could be, then walk them and pick the best few, and check the stockroom before promising anything.
+    - A face you know in a dark room. You learned it from seeing it in many lights, not from one passport photo.
+  lesson:
+    - ask: A shopper photographs a lamp. Follow the photo box by box. What would make the answer a good one?
+      goal: Follows the photo from the app to the search service, the encoder and the index of catalogue pictures, and says a good answer puts the exact product first and close look-alikes after, only what can be bought in their region, judged by people's grades; asks the scale, the deadline and how stock changes.
+      figures: [diagram:start]
+    - ask: Here is the shopper's photo beside the catalogue's picture of the same lamp. Where would you get pairs to train on?
+      goal: Names real photos tied to a product, from reviews and graded photos, beside changed studio pictures, says what each misses, and keeps saves out of the pairs, since a save follows price and taste and only what was shown.
+      figures: [diagram:pairs, pairs]
+    - ask: How would you split those pairs into training and test?
+      goal: Splits by product family so near-identical shots never sit on both sides, which is why the store keeps each pair's family, and tests on real dark and tilted photos by slice.
+      figures: [diagram:pairs, example:pairs]
+    - ask: How do the logs become examples for ordering the results?
+      goal: Joins each shown result to what followed by request id a day later, with the features as they were served rather than looked up later, and marks a new product's missing values as missing.
+      figures: [diagram:logs, pipeline, example]
+    - ask: How would one model make a phone photo and a studio picture of the same lamp land close?
+      goal: Trains one encoder for both sides on pairs, the photo cropped first, its own product pulled close and look-alikes pushed away, colours of one family kept close; the catalogue's pictures go through the same weights into the index, so photo and picture land in one space.
+      figures: [diagram:vectors, encoder]
+    - ask: How long would comparing one photo with every catalogue image take?
+      goal: Works out that it is seconds per photo and over a thousand cores in the busiest hour, and searches a graph of links between close pictures for a few hundred images, then merges them by product and re-ranks only those.
+      figures: [diagram:rank, funnel]
+    - ask: The last lamp in the region sells a minute before the shopper's search. What does your design show?
+      goal: Keeps stock off the vectors, keeps a bit per product and region beside the index that flips only when units cross zero, so no picture is encoded again for a sale, reads live stock in the region for the products found, refills once when too few survive, and drops any whose stock is unknown.
+      figures: [diagram:stock, stock]
+    - ask: Walk one photo through every part, then one round of learning.
+      goal: Walks both flows, and says a new encoder needs every image encoded again and a new index switched with it, since vectors from two encoders can't be compared.
+      figures: [diagram:learn, serve, learn]
+    - ask: Your new encoder wins offline. What happens before every shopper gets it?
+      goal: Reads the gates by slice with ungraded results counted, runs both indexes side by side through a week-long experiment split by shopper, and gives a routine re-ranker a canary watched for guardrails, with a standing holdback for its effect.
+      figures: [diagram:learn]
+    - ask: Here is one search and what the shopper did. What do the logs tell you about the four products?
+      goal: Says the logs rate only what was shown, judges models on graded deep lists with exact search in the pool, and learns past the first screen from small logged random swaps weighted by their chance.
+      figures: [diagram:logs, unseen]
+    - ask: The stock service stops answering at the evening peak. What breaks first, and what drifts without breaking?
+      goal: Answers from the region bits, at most seconds behind a sale, counts and alarms the failures, and lets the product page check before the basket; names a drift such as new phones or a new season, watched by slice.
+      figures: [diagram:stock, stock-down]
+  practiceVariants:
+    - change: Find songs from a few seconds of sound recorded in a noisy bar.
+      teaches: The same pairs and search over a different signal, with noise taking the place of bad light.
+    - change: Find a place in a city from a photo taken in the street.
+      teaches: A catalogue that barely changes and no stock, but pictures from every season and time of day.
+    - change: Find duplicate listings that sellers upload with slightly changed photos.
+      teaches: The same encoder used against people who try to fool it, and a threshold instead of a ranked list.

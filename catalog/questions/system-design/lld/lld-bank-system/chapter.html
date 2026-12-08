@@ -1,0 +1,269 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A bank sounds like a question about money, but it is really a question about rules. Money may only move in a few ways, each way has the same checks, and one of those checks depends on the kind of account. The marks go to the person who finds the one place where every rule lives, and keeps it from leaking into every method.</p>
+<p formats="classic">The prompt is only "Design a retail bank." None of what follows is on the table until you ask. Ask first about the rules that decide whether money may move, because they decide the classes. Statements and customers can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What unit is money in, and what happens to a request that can't be carried out?</p><p><b>Interviewer:</b> Whole cents, and an amount must be above 0. A request that fails changes nothing and says so with false, or an empty string for an open. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> How are accounts named, and can one customer have several?</p><p><b>Interviewer:</b> A-1, A-2 and so on, in the order they are opened. A customer can have as many as they like.</p></div>
+<div class="talk"><p><b>You:</b> Can an account go below zero?</p><p><b>Interviewer:</b> A plain account can be emptied to exactly 0, never below. An account that doesn't exist refuses everything and reads as 0.</p></div>
+<div class="talk"><p><b>You:</b> What kinds of account are there, and how do they differ?</p><p><b>Interviewer:</b> Checking and savings. Checking may go below zero, down to a limit that starts at 0. Savings never goes below zero.</p></div>
+<div class="talk"><p><b>You:</b> When can a transfer fail, and what has changed if it does?</p><p><b>Interviewer:</b> If either account is missing, if they are the same account, if the amount isn't above 0, or if the source couldn't withdraw it. Then nothing at all has changed.</p></div>
+<div class="talk"><p><b>You:</b> What stops interest and fees from being applied twice for one period?</p><p><b>Interviewer:</b> Each period number can be ended once. Ending it again does nothing and returns 0. Periods may be ended in any order.</p></div>
+<div class="talk"><p><b>You:</b> What if a checking account can't afford its fee?</p><p><b>Interviewer:</b> It pays nothing that period. The fee never pushes a balance past its limit.</p></div>
+<p>Three of those answers shape the design more than they seem to. "The source couldn't withdraw it" says a transfer uses the same test as a withdrawal, so that test must live in one place. "Checking may go below zero, savings never" says the floor belongs to the kind of account, so the kind must be something an account can ask. And "each period number once" says the bank must remember which periods it has ended, because a caller that retries will ask twice.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Open accounts, put money in and take it out, never below what the account allows.</li>
+<li>Move money between two accounts as one whole step, and keep a line for every change.</li>
+<li>Checking accounts with an overdraft limit, and savings accounts that never go below zero.</li>
+<li>Pay interest on savings and charge a fee on checking, once for each period.</li>
+<li>Later: freeze an account, so no money moves in or out until it is unfrozen.</li>
+</ul>
+<p class="note">Left out, and said out loud: customers as records of their own, logins, cards, currencies, dates and real time, statements, and more than one branch. A customer here is only the owner's name on an account. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: bank, customer, account, kind, transaction, limit, period, interest, fee, statement. Then drop every noun that has no behaviour of its own. A customer is only a name, so it stays a string on the account. A transaction is only a line in the history, because nothing reads it back except to show it. A limit is a number on the account. What is left is an account, its kind, the terms in force, and one class that moves the money, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Bank</b></td><td>One ledger</td><td>Passes each call along, so the tests see twelve methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Ledger</b></td><td>The accounts by id, the terms in force, and the periods already ended</td><td>Opens accounts, runs every check, and writes every history line. Every way money moves is one of its methods, so every change to a balance starts here.</td><td>Know how low any kind may go, or what a period pays</td></tr>
+<tr><td><b>Account</b></td><td>Its id, owner, kind, balance, limit, frozen flag and history</td><td>Says whether it can pay an amount, by asking its kind for the floor</td><td>Change its own balance. The ledger changes it, or the kind the ledger hands it to at the end of a period.</td></tr>
+<tr><td><b>AccountKind</b></td><td>Nothing</td><td>The shape of a kind's rules: whether it takes a limit, its lowest balance, and its end of period, which changes the balance of the account it is handed</td><td>Hold any account's numbers, or decide when a period ends</td></tr>
+<tr><td><b>Checking</b></td><td>Nothing</td><td>Lets the balance reach minus the limit, and charges the fee when the floor allows it</td><td>Pay interest</td></tr>
+<tr><td><b>Savings</b></td><td>Nothing</td><td>Keeps the balance at 0 or above, and pays interest on a balance above 0</td><td>Take a limit or charge a fee</td></tr>
+<tr><td><b>Terms</b></td><td>The interest rate and the fee</td><td>Carries the two numbers a period is closed with</td><td>Change once it is made</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The ledger doesn't know a kind's floor or what a period pays, and an account doesn't change its own balance. That split is the whole design: the ledger decides <i>when</i> money moves and writes it down, and the kind decides <i>how far</i> it may go, and at the end of a period <i>how much</i> moves. Only there does the kind touch the balance itself, and only on the one account the ledger hands it.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Bank</code> owns a <code>Ledger</code> and nothing else. The ledger owns every <code>Account</code> and the <code>Terms</code> in force. Each account holds its kind, and the two kinds sit at the bottom under the interface they share. What freezing added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Three lines carry the design. The first is the pair between <code>Account</code> and <code>AccountKind</code>. The hollow diamond says an account is handed its kind when it is opened and never makes one, so a new kind never edits the account. The dashed line back says the kind works on the account: <code>lowest</code> reads its limit, and <code>closePeriod</code> changes its balance. The two point at each other on purpose. The account asks its kind for the floor, and the kind needs the account's numbers to answer, because it holds none of its own.</p>
+<p>The second is the pair of dashed lines from <code>Ledger</code> down to <code>Checking</code> and <code>Savings</code>. In Java, <code>open</code> is the one place that makes a kind by name. In Python it looks the name up in the map in <code>kinds.py</code>, which holds one object of each kind. Either way, that is the only code that names a kind, so a new kind is a new class and one more name there. After <code>open</code>, the ledger reaches a kind only through the account's <code>kind</code> field, and never asks which one it is. The third is what is missing: no line runs from a kind to the ledger, because a kind only reads and changes the one account it is handed.</p>
+<p>Notice where the limit lives. It is a field of the account, not of <code>Checking</code>, because a kind holds no numbers of its own. <code>Checking.lowest</code> reads the limit off the account it is given. That is why one kind object can serve every account of its kind, and why setting a limit is a write to the account, guarded by asking the kind whether it takes one.</p>
+<p>In Python there is no <code>AccountKind</code> class. <code>Checking</code> and <code>Savings</code> both have <code>lowest</code> and <code>close_period</code>, and <code>takes_limit</code> is a plain class attribute, which is enough for the ledger to use either one. Python also keeps one object of each kind in a map and shares it between accounts. Java makes a new one for each account. Both work, because a kind holds no state.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:transfer}} follows <code>transfer("A-1", "A-2", 300)</code>, where A-1 is a checking account holding 500 with a limit of 0. Watch the order. Every check comes first, while nothing has changed. Only the last check needs the kind, and the account asks it for the floor. Then the ledger makes all four changes in a row, with no check between them, so there is no point at which half a transfer has happened.</p>
+<figure data-figure="transfer"></figure>
+<p>If any check fails, the ledger returns false before the first change, and both balances and both histories are as they were. That is how the transfer is kept whole: not by undoing a step, but by never starting one that might not finish. <b>A withdrawal</b> is the same path with one account: the same <code>canPay</code>, then one change and one line. <b>A deposit</b> needs no floor at all. It checks only that the account exists, isn't frozen and that the amount is above 0.</p>
+<p><b>The end of a period</b> is the one call that reaches every account, and {{fig:period}} shows it over a savings account A-1 holding 10000 and a checking account A-2 holding 1000 with a limit of 0. <code>Bank</code> passes the call along, and the ledger first records the period number, then hands each account that isn't frozen to its own kind, with the terms in force. The kind changes the balance and returns the line to write, or nothing. The ledger writes each line and counts the accounts that changed. It never asks which kind it is talking to.</p>
+<figure data-figure="period"></figure>
+<p>An account id has a short life, and {{fig:account}} draws all of it. Before it is opened, every call on it is refused and its balance reads as 0. Once open, money moves while the floor allows it. Frozen, no money moves in or out, but it can still be read and its limit changed. Drawing it early answers "what happens to a frozen account's interest?" before the interviewer asks: it is skipped, and a skipped period is never made up.</p>
+<figure data-figure="account"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>AccountKind</code>, with <code>Checking</code> and <code>Savings</code></td><td>A new kind of account, like a fixed deposit, is a new class. Transfers, history and the ledger's checks don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>Bank</code></td><td>Callers see twelve methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">A key that makes a retry safe</td><td>The period number, kept in <code>ended</code></td><td>Asking twice for one period does nothing, so a caller may retry without paying interest twice</td></tr>
+<tr><td class="good">Value object</td><td><code>Terms</code></td><td><code>set_terms</code> replaces the pair whole, so a period never reads a new rate beside an old fee</td></tr>
+<tr><td class="bad">Subclasses of Account</td><td>Left out</td><td>Nothing. <code>CheckingAccount</code> and <code>SavingsAccount</code> would copy the balance and history only to change one floor.</td></tr>
+<tr><td class="bad">State, for frozen accounts</td><td>Left out</td><td>Nothing yet. Two states and one check don't need a class each.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh bank for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Every way money moves is a method of one class</td><td>A rule like "frozen moves nothing" is added in one class, and holds for deposits, withdrawals, transfers and the end of a period alike</td><td>Each account changing itself spreads the checks over many methods, and a new way to move money forgets one</td></tr>
+<tr><td class="picked">At the end of a period the kind changes the balance and returns the line</td><td>The rule for how much a period pays, and the check that a fee fits the floor, stay in one method of the kind. The ledger still decides when it runs, skips frozen accounts, and writes every line.</td><td>The kind could return a signed amount and leave the change to the ledger. That keeps every write in the ledger, but the ledger must then be told whether the amount is interest or a fee to write the line. The statements twist moves to it, once a transaction carries the amount anyway.</td></tr>
+<tr><td class="picked">A kind is a rule object the account holds</td><td>A fixed deposit is a new class with its own floor and period rule. Only <code>open</code> learns its name, and transfers, history and the checks don't change.</td><td>A switch on the kind's name in every operation grows with each new kind. Subclasses of Account copy everything to change one number.</td></tr>
+<tr><td class="picked">A transfer is checked completely before anything changes</td><td>A failure leaves both accounts and both histories exactly as they were, with nothing to undo</td><td>Taking from the source first and repairing it on failure needs an undo, and the undo can fail too</td></tr>
+<tr><td class="picked">Ended periods are kept as a set of numbers</td><td>Any number is ended once, in any order, however often it is asked</td><td>Keeping only the last period ended refuses period 2 after period 3, which the spec allows. Trusting the caller breaks on the first retry.</td></tr>
+<tr><td class="picked">A plain account is a checking account with a limit of 0</td><td>The first stage's "never below 0" is just the checking floor, so the kinds stage adds no special case</td><td>A third, plain kind behaves like checking in every way but one, until someone sets a limit on it</td></tr>
+<tr><td class="picked">The limit is stored on the account</td><td>A kind holds no numbers, so one kind object serves many accounts, and changing a limit is one write</td><td>A limit inside each <code>Checking</code> object ties every kind object to one account, and Python's shared kinds would leak limits between accounts</td></tr>
+<tr><td class="picked">Money as whole cents, interest rounded down</td><td>Integer division is exact and the same in every language</td><td>Floats round differently, and an interest line a cent out fails a test</td></tr>
+<tr><td class="picked">History as the lines the spec asks for</td><td>Nothing reads the history except to show it, so a string per change is enough</td><td>A transaction class is right once statements need dates and filters, and the statements twist adds it then</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>Expect the interviewer to put two cash machines on one account. A plain account holds 500, and two withdrawals of 300 arrive at once. Both calls ask <code>canPay(300)</code>, both see 500, and both take 300 away. The account now holds minus 100, which no rule allowed. The same race lets two opens read the same map size and hand out one id twice, and lets two retries of <code>end_period(1)</code> both find the number unused and pay interest twice.</p>
+<p>The fix is to make the check and the change one step, and each of those steps is already a single method of the ledger. Put one lock on the ledger, and take it in every one of its methods. The writers need it because they check and then change. The readers, <code>balance</code> and <code>history</code>, need it too, or they see a transfer with one half done. In Java that is <code>synchronized</code> on the ledger's methods. In Python it is a lock held around their bodies. <code>end_period</code> must hold it for its whole loop, so the period number is recorded and every account is paid before anyone else moves money.</p>
+<p>Nothing outside the ledger needs a lock. A kind holds no state, and it is only ever called from inside a ledger method that already holds the lock. <code>Terms</code> can't be changed once it is made: its fields are <code>final</code> in Java, and the Python dataclass is frozen. <code>set_terms</code> swaps in a new one under the lock, so a period never reads a new rate beside an old fee.</p>
+<p>The cost of one lock is <code>end_period</code>. It holds the lock for its whole loop, so with a million accounts every deposit and every balance waits until the last account is paid. When that is too slow, the next step is a lock for each account. Then a transfer must take two, and two transfers going opposite ways, A-1 to A-2 and A-2 to A-1, can each hold one and wait for the other forever. Always take the two locks in the order of their ids, and they can't.</p>
+<p>Locks per account don't make a period run once. Two calls to <code>end_period(1)</code> could each find 1 unused, and then each pay every account, one account lock at a time. The claim on the number has to be its own single step: adding 1 to the set, under a small lock of its own or in a set built for many threads, where only one caller's add succeeds. That caller runs the loop, and closes each account under the account's lock. The others return 0 at once.</p>
+<p>Compare-and-set is the other answer an interviewer may want. Keep each balance as an atomic number, and have a withdrawal read it, check the floor, and write the new value only if the balance is still what it read, trying again if not. That needs no lock for one account. It doesn't cover a transfer, which must change two balances as one step, so a transfer still takes two locks.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per ledger is right at this size. Locks per account only come up if the interviewer pushes on many machines at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py  Bank, which the tests call
+ledger.py    Ledger, where all money moves
+models.py    Account, Terms
+kinds.py     Checking, Savings, by name</code></pre>
+<pre data-lang="java"><code>Bank.java         Bank, which tests call
+Ledger.java       Ledger; it makes kinds
+Account.java      Account, with canPay
+AccountKind.java  what both kinds share
+Checking.java     Checking
+Savings.java      Savings
+Terms.java        Terms</code></pre>
+<p>Java has no file like <code>kinds.py</code>, because <code>Ledger.open</code> makes each kind itself, and it has the interface that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that opens a checking and a savings account, moves money between them, ends a period and prints both histories. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first two stages passing before you make anything pretty: accounts and a whole transfer that work beat a clever set of kinds that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a fixed deposit?" Point at the kinds. Show that only the ledger's <code>open</code> learns the new name, and that the account, transfers and history don't change.</li>
+<li>"Why is there no Customer class?" Because it would have no behaviour. An owner's name on the account is enough.</li>
+<li>"What happens if a transfer fails halfway?" It can't: every check runs before the first change.</li>
+<li>"What if end_period is called twice for one period?" The second call finds the number in <code>ended</code> and returns 0.</li>
+<li>"How would you test interest alone?" Make an account and a <code>Terms</code>, and call the savings kind's period rule. No ledger needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries checks that later stages add, such as <code>frozen</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="accounts"></h4>
+<p>Keep the accounts in one map from id to account. Every call starts with one lookup there, and a missing id is simply "nothing found". The id is the next number after the map's size, which works because accounts are never removed. A refused open returns before it reaches the map, so it uses no id, as {{fig:ids}} shows.</p>
+<figure data-figure="ids"></figure>
+<pre data-code="Ledger.open"></pre>
+<p>Every request follows the same shape: find the account, return false on any check that fails, and only then change the balance and write the line. Put the floor test in one method on the account now, even though it is only "at or above 0" in this stage. The next stages call it from more places.</p>
+<pre data-code="Ledger.withdraw"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>open_account</code></td><td>O(1)</td><td>The map's size, then one insert</td></tr>
+<tr><td><code>deposit</code>, <code>withdraw</code></td><td>O(1)</td><td>One lookup, one sum, one line added</td></tr>
+<tr><td><code>balance</code></td><td>O(1)</td><td>One lookup</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> withdrawing one cent more than the balance, withdrawing exactly the balance (it leaves 0 and is fine), an amount of 0 or below, an id that was never opened, an empty owner that must not use up an id, and amounts too large for a 32-bit number. In Java keep money as a <code>long</code>.</p>
+
+<h4 data-stage="transfers"></h4>
+<p>A transfer is two accounts and one rule: check everything, then change everything. {{fig:checks}} lays the method out as it runs. There are five checks, and any one that fails returns false while nothing has changed. Then come four changes in a row, with nothing between them that can fail.</p>
+<figure data-figure="checks"></figure>
+<pre data-code="Ledger.transfer"></pre>
+<p>The source's test is <code>canPay</code>, the same one a withdrawal uses, so a transfer can never take an account lower than a withdrawal could. The history is a list on each account, oldest first, and each side of a transfer gets its own line naming the other account. <code>history</code> hands back a copy, so a caller can't add lines to the real one.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>transfer</code></td><td>O(1)</td><td>Two lookups, two sums, two lines</td></tr>
+<tr><td><code>history</code></td><td>O(lines)</td><td>A copy of the account's list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a transfer from an account to itself, either id unknown, a source that can't afford it (neither balance and neither history may change), a transfer that empties the source to exactly 0, a refused request that must leave no line, and a chain of transfers whose lines must come out in order on every account.</p>
+
+<h4 data-stage="kinds"></h4>
+<p>Now the floor depends on the kind. Each account holds a kind object, and the account's <code>canPay</code> asks it for the lowest balance allowed. Checking says minus the limit, and savings says 0. The ledger chose the kind by name in <code>open</code>, and <code>open_account</code> asks for checking, so the plain accounts of stage one are checking accounts whose limit was never raised. Nothing in stages one and two changes.</p>
+<pre data-code="Account.canPay"></pre>
+<pre data-code="Checking.lowest"></pre>
+<p>The limit is a number on the account, set by <code>set_limit</code>. That call asks the kind whether it takes a limit at all, so savings refuses one. The new limit replaces the old one and touches no balance. {{fig:floors}} shows why that matters: the limit is checked only when money leaves, so an account already below a lowered limit stays where it is. It still takes deposits, and it can't send any money while it is below the floor.</p>
+<figure data-figure="floors"></figure>
+<pre data-code="Ledger.setLimit"></pre>
+<p>The cost of every operation stays O(1). The kind adds one call and one read of the limit.</p>
+<p><b>Tests that catch people:</b> a kind in capitals or an unknown kind (the open fails and uses no id), ids shared across kinds, a withdrawal that lands exactly on minus the limit, a limit on savings, on an unknown id or below 0, a limit set twice, a lowered limit under an existing overdraft, and a transfer out of checking that uses the overdraft.</p>
+
+<h4 data-stage="periods"></h4>
+<p>Two new things live in the ledger: the terms in force, and a set of the period numbers already ended. A number below 1, or one in the set, returns 0 at once. Otherwise the number goes into the set before any account is paid, so it counts as used even when no account changes. {{fig:periods}} shows the set at work, with periods ended out of order.</p>
+<figure data-figure="periods"></figure>
+<pre data-code="Ledger.endPeriod"></pre>
+<p>Each kind owns what its accounts get at the end of a period. Savings pays the balance times the rate, divided by 10000 and rounded down, and only on a balance above 0. {{fig:interest}} shows how that rounds, and why an interest of 0 writes no line. Checking charges the fee only if it is above 0 and the balance after it is still at or above minus the limit. Otherwise it charges nothing at all, never part of the fee.</p>
+<figure data-figure="interest"></figure>
+<pre data-code="Savings.closePeriod"></pre>
+<p>And this is the checking kind's rule. It tests the fee against the same floor its own <code>lowest</code> gives a withdrawal.</p>
+<pre data-code="Checking.closePeriod"></pre>
+<p><code>set_terms</code> refuses a negative rate or fee and otherwise replaces both numbers at once. The ledger reads them when <code>end_period</code> runs, so new terms apply to every period ended after them, never to one already ended.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_terms</code></td><td>O(1)</td><td>One new pair of numbers</td></tr>
+<tr><td><code>end_period</code></td><td>O(accounts)</td><td>One lookup in the set, then one call to each account's kind</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a period ended twice, period 0 or below, periods ended out of order, a period that changed nothing and must still count as used, interest that rounds down to 0, an empty savings account, a fee that would break the limit, a fee that may use the overdraft, negative terms that must be ignored, and new terms that apply only to later periods.</p>
+
+<h4 data-stage="freeze"></h4>
+<p>A frozen account is a flag on the account and one check in each of the ledger's four ways of moving money: deposit, withdraw, transfer on both sides, and the loop at the end of a period. Every way money moves starts in the ledger, so those four are all there is, and no kind changes. {{fig:frozen}} sums up what the flag refuses and what it leaves alone.</p>
+<figure data-figure="frozen"></figure>
+<pre data-code="Ledger.setFrozen"></pre>
+<pre data-code="Ledger.deposit"></pre>
+<p>Freezing an account that is already frozen, or unfreezing one that isn't, returns false, so one unfreeze is enough after two freezes. Both calls are O(1). A period that skips a frozen account is still used, so unfreezing never pays it later.</p>
+<p><b>Tests that catch people:</b> a transfer into a frozen account (it is refused, not only a transfer out), a refused request that must leave no line, other accounts that carry on as normal, a period that skips the frozen account and is not made up, and <code>balance</code>, <code>history</code> and <code>set_limit</code>, which still work while frozen.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="freeze">"Support needs to lock an account when fraud is suspected."</h4>
+<div class="strip">
+<div class="cls changed"><b>Account</b> <span>gets a frozen flag</span></div>
+<div class="cls changed"><b>Ledger</b> <span>one check in each way money moves, and a call to set the flag</span></div>
+<div class="cls changed"><b>Bank</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>AccountKind, Checking, Savings</b> <span>same</span></div>
+<div class="cls"><b>Terms</b> <span>same</span></div>
+</div>
+<p>The lock is state on the account, not a new kind: a frozen checking account is still a checking account. And because every way money moves is a ledger method, the check goes in one class, where a new way of moving money sits beside the others and can't miss it.</p>
+
+<h4 data-twist="fixed-deposit">"A fixed deposit holds money until its term ends, and then pays a higher rate."</h4>
+<div class="strip">
+<div class="cls new"><b>FixedDeposit</b> <span>a new kind, with its own floor and period rule</span></div>
+<div class="cls changed"><b>Ledger</b> <span>makes one more kind in open, with its term, and takes a third number in setTerms</span></div>
+<div class="cls changed"><b>Terms</b> <span>gains the fixed deposit's rate</span></div>
+<div class="cls changed"><b>Bank</b> <span>an open that takes the term, and the new rate in setTerms</span></div>
+<div class="cls"><b>Account, AccountKind, Checking, Savings</b> <span>same</span></div>
+</div>
+<p>Until the term ends, the new kind's floor is the account's own balance, so <code>canPay</code> refuses every withdrawal and every transfer out with no new check anywhere. Its period rule counts periods and pays the higher rate once the term is over. The new kind must remember when its term ends, so each account needs its own object. Java already makes one per account. Python shares one object per kind from the map in <code>kinds.py</code>, so the fixed deposit stays out of that map, and <code>open</code> makes a new one for each account.</p>
+<p>The rate is the part that reaches the top. <code>set_terms</code> carries two numbers today, so a third rate means a third parameter, or a separate call for it, in <code>Bank</code> and in the ledger. Say which you would pick. A separate call keeps every caller of today's <code>set_terms</code> working.</p>
+
+<h4 data-twist="statements">"Customers want a monthly statement."</h4>
+<div class="strip">
+<div class="cls new"><b>Transaction</b> <span>an amount, what it was, the other account and when</span></div>
+<div class="cls new"><b>Statement</b> <span>a view over one account's transactions between two times</span></div>
+<div class="cls new"><b>Clock</b> <span>says what time it is, handed to the ledger</span></div>
+<div class="cls changed"><b>Account</b> <span>keeps transactions instead of lines</span></div>
+<div class="cls changed"><b>Ledger</b> <span>writes a transaction, stamped by the clock, where it wrote a line, and builds a statement</span></div>
+<div class="cls changed"><b>AccountKind, Checking, Savings</b> <span>return an amount, not a line</span></div>
+<div class="cls changed"><b>Bank</b> <span>a statement call for an account and two times, and the clock it hands the ledger</span></div>
+<div class="cls"><b>Terms</b> <span>same</span></div>
+</div>
+<p>A statement is a view over the record, not a second copy of it. Every change to a balance already passes through one ledger method, so each of them writes one transaction, and <code>history</code> becomes those transactions turned back into today's lines. With the kinds returning an amount, the ledger now makes every change itself, which the period choice above left to the kind.</p>
+<p>The calls carry no dates, so the time has to come from somewhere. Hand the ledger a clock when it is made, and stamp each transaction as it is written. A test hands in a clock it sets by hand, and the real bank hands in the system's. The other way is to add a time to every call, which changes all twelve of them. Ask what "monthly" means first: calendar months, or the periods <code>end_period</code> already counts. If it is periods, the transaction carries the period number and no clock is needed.</p>
+
+<h4 data-twist="half-done-transfer">"What if the machine stops after taking the money from the source, but before adding it to the target?"</h4>
+<div class="strip">
+<div class="cls new"><b>Journal</b> <span>a file of numbered entries, added to at the end and never changed</span></div>
+<div class="cls changed"><b>Ledger</b> <span>adds an entry before each change, and replays the journal when it starts</span></div>
+<div class="cls changed"><b>Bank</b> <span>hands the ledger its journal</span></div>
+<div class="cls"><b>Account</b> <span>same: the balance is still a field, filled in at start</span></div>
+<div class="cls"><b>AccountKind, Checking, Savings, Terms</b> <span>same</span></div>
+</div>
+<p>In memory this can't happen: every check runs first, and the four changes after them can't fail. It becomes real once the bank must survive a restart, because then the balances have to be saved, and saving two balances is two writes that a crash can split.</p>
+<p>So save one thing instead of two. The ledger runs its checks as today, then adds one entry to the journal, such as <code>7 transfer A-1 A-2 300</code>, and waits until it is on disk. Only then does it change the two balances in memory. The entry holds both halves, so there is no point at which one half is saved and the other is not. An entry cut short by the crash has a length or checksum that doesn't match, and is dropped on restart, so that transfer never happened and neither balance moved.</p>
+<p>On restart, the ledger loads the last saved copy of the balances, which records the number of the last entry it holds, and applies every later entry in order. Each entry is applied once because its number is above that mark exactly once. Deposits, withdrawals, opens and <code>end_period</code> go through the same journal, since each is one ledger method already. A period is one entry with its number and terms, and replaying it gives the same lines, because it reads only balances and terms. The locking side of this question, two machines at once, is the concurrency part above.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li><b>CheckingAccount</b> and <b>SavingsAccount</b> subclasses that each copy <code>withdraw</code> to change one comparison.</li>
+<li>A switch on the kind's name inside <code>withdraw</code>, <code>transfer</code> and the period loop, so a new kind edits all three.</li>
+<li>Taking money from the source before checking the target, so a refused transfer leaves half of its work behind.</li>
+<li>Writing a history line before the checks, or for a request that was refused.</li>
+<li>Remembering only the last period ended, which refuses periods ended out of order, or not counting a period that changed nothing as used.</li>
+<li>Charging the fee even when it breaks the limit, or charging whatever part of it the account can afford.</li>
+<li>Checking frozen on deposits and withdrawals, and forgetting the target of a transfer.</li>
+<li>Refusing a limit lower than the overdraft already used, or changing the balance to fit it. The limit is checked only when money leaves.</li>
+<li formats="machine-coding implementation">Money as a float, or interest rounded with floats. Cents are whole numbers, and integer division rounds down.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, an empty string or 0.</li>
+<li formats="classic machine-coding">No answer for two withdrawals from one account at once.</li>
+</ul>
+</section>

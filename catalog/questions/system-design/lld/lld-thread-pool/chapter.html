@@ -1,0 +1,238 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A thread pool sounds like a question about threads, and in a real server it is. Here the marks go to something else: who owns the waiting work, which worker gets which task, and what happens at the exact moment a worker finishes. The person who answers those three cleanly has the design.</p>
+<p formats="classic">The prompt is only "Design a thread pool." None of what follows is on the table until you ask. Ask first about how work is handed out and how it ends, because those decide the classes.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How many workers are there, and what are they called?</p><p><b>Interviewer:</b> As many as the constructor says, named W-1, W-2 and so on. Fewer than one still gives one worker.</p></div>
+<div class="talk"><p><b>You:</b> How does time work, and when has a task ended?</p><p><b>Interviewer:</b> Time is a whole number given on the call, and calls arrive in order. A task that starts at 3 with cost 4 has ended at time 7 and later.</p></div>
+<div class="talk"><p><b>You:</b> Which worker gets a task, and what happens when none is free?</p><p><b>Interviewer:</b> The lowest-numbered idle worker. Otherwise the task waits in line, and the worker that ends a task takes the next one at the moment it ends.</p></div>
+<div class="talk"><p><b>You:</b> What if two tasks end at the same moment?</p><p><b>Interviewer:</b> The lower-numbered worker ends its task first and takes the next waiting task first.</p></div>
+<div class="talk"><p><b>You:</b> What happens to a task that throws, and to its worker?</p><p><b>Interviewer:</b> It runs its full cost, then counts as failed. Its worker carries on at once with the next task, and nothing is tried twice.</p></div>
+<div class="talk"><p><b>You:</b> What does shutdown do to running and waiting tasks, and to new ones?</p><p><b>Interviewer:</b> New tasks are refused from then on. Everything already running or waiting still runs.</p></div>
+<div class="talk"><p><b>You:</b> What policies are there for picking the next task?</p><p><b>Interviewer:</b> fifo and priority. The pool starts with fifo, and the policy in force when a worker picks is the one used.</p></div>
+<p>Two of those answers carry more weight than they seem to. "The worker takes the next task at the moment it ended" means the pool cannot just look at the clock of the call it is in. It must work out each end time, and settle the endings in order. And "the policy in force when a worker picks" means the order is not baked into the queue: the queue holds the tasks, and something else chooses.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>A fixed set of workers, one shared queue, and each task run exactly once.</li>
+<li>Time as an argument: the pool settles every task that has ended up to the time it is given.</li>
+<li>Tasks that fail, and workers that carry on.</li>
+<li>Stopping the pool, either by letting the queue run out or by dropping it.</li>
+<li>Choosing the next task by a rule that can be swapped.</li>
+</ul>
+<p class="note">Left out, and said out loud: real threads, results returned from tasks, retries, cancelling, and a pool that grows or shrinks. A task here is a name and a cost in time units. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: pool, worker, task, queue, future, policy, thread. Then drop the ones with no behaviour here. A thread is not needed, because nothing runs for real. A future is a result handle, and tasks return no value, so it waits for a twist. What is left is a pool, the workers, one queue, a task, and the rule for choosing, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>ThreadPool</b></td><td>One pool</td><td>Passes each call along, and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Pool</b></td><td>The workers, the queue, the tasks by id, the two records of what ended, and the rule in force</td><td>Settles endings in order, hands tasks to free workers, stops the pool</td><td>Decide which waiting task is next</td></tr>
+<tr><td><b>Worker</b></td><td>Its name and the task it is running</td><td>Says whether it is busy</td><td>Know about the queue or other workers</td></tr>
+<tr><td><b>TaskQueue</b></td><td>The waiting tasks, in submission order</td><td>Adds a task, hands one over by asking the rule, empties itself, counts</td><td>Choose the order itself</td></tr>
+<tr><td><b>Task</b></td><td>Its id, name, cost, priority, whether it fails, its status, its worker and its end time</td><td>Records one task and where it is now</td><td>Run or schedule itself</td></tr>
+<tr><td><b>SchedulingPolicy</b></td><td>Nothing</td><td>The shape of a rule that picks one task from a list</td><td>Remove the task from the queue</td></tr>
+<tr><td><b>FifoPolicy</b></td><td>Nothing</td><td>Returns the task that has waited longest</td><td>Look at priorities</td></tr>
+<tr><td><b>PriorityPolicy</b></td><td>Nothing</td><td>Returns the highest priority, the earliest among equals</td><td>Change the list</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The queue keeps tasks and the rule chooses, so changing the order never edits the queue, and neither knows about workers. The pool is the only class that sees all of them.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>ThreadPool</code> owns a <code>Pool</code>. The pool owns its workers, the one queue, and the two rules it can choose between. A worker knows the one task it runs, and the queue knows the tasks that wait. What later stages added is drawn in colour, so you can see how little each touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines do most of the work. The dashed line from <code>TaskQueue</code> to <code>SchedulingPolicy</code> says the queue uses a rule in <code>take</code> but does not own one, so a new order is a new class and the queue stays as it is. The second is the pair of lines into <code>Task</code>. A task sits in the queue, then in a worker, and the same object moves between them, so there is never a copy that could run twice.</p>
+<p>In Python there is no <code>SchedulingPolicy</code> class. Both rules have a <code>pick</code> method, and that is enough for the queue to call either one. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:handover}} follows <code>advance(5)</code> when W-1 is running task a, which ends at 5, and b is waiting. Watch the order. The pool finds a task whose end time has come, marks it done, and only then asks the queue for the next one. The queue asks the rule, removes what it returns, and hands it back. The pool puts it on the worker with an end time of the moment a ended plus b's cost, not the time of the call.</p>
+<figure data-figure="handover"></figure>
+<p>Then the loop looks again. Another task may also have ended by now, so the pool repeats until no running task has an end time at or before the given time. Every public call that carries a time starts with this settling, so a submit at time 5 first lets everything that ended by 5 end, and then adds its task.</p>
+<p>A task has a short life, and {{fig:task}} draws all of it. It is queued, then running, then done or failed. A task that is dropped never ran, so it never has a worker. A task that has ended never moves again, which is how "exactly once" shows up in the picture: no arrow leads back to queued or running.</p>
+<figure data-figure="task"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>SchedulingPolicy</code>, with <code>FifoPolicy</code> and <code>PriorityPolicy</code></td><td>A new order for picking tasks is a new class. The workers, the queue and the way a task ends don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>ThreadPool</code></td><td>Callers see fourteen methods and none of the parts, so the parts can be split freely</td></tr>
+<tr><td class="good">Producer and consumer</td><td>Submitters add to <code>TaskQueue</code>, workers take from it</td><td>The two sides never meet except at the queue, so each can grow without the other changing</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh pool for each case.</td></tr>
+<tr><td class="bad">A subclass per kind of task</td><td>Left out</td><td>Nothing. A failing task differs from a normal one by one flag, which is a value.</td></tr>
+<tr><td class="bad">Observer, for task events</td><td>Left out until asked</td><td>Nothing yet. It earns its place when callers wait for a result.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One shared queue, kept in submission order</td><td>Any rule can read the same list, and the first come first served rule is the list's own order</td><td>A heap ordered by priority is faster to pick from, but it bakes one order in, and a switch of rule would have to rebuild it</td></tr>
+<tr><td class="picked">The rule picks, the queue removes</td><td>A rule only reads a list and returns a task, so it cannot lose or duplicate one</td><td>Letting a rule remove tasks itself spreads the bookkeeping over every rule</td></tr>
+<tr><td class="picked">Settle endings one at a time, earliest first</td><td>A worker that frees at time 4 takes its next task at 4, even if the call that noticed it came at 6, and ties go in worker order</td><td>Ending every finished task first and then refilling gives the wrong tasks to the wrong workers</td></tr>
+<tr><td class="picked">Time is an argument and every call settles first</td><td>The pool has no clock, so a test is a script with one right answer</td><td>Reading the system clock makes every test depend on when it runs</td></tr>
+<tr><td class="picked">A failing task ends as failed and is never queued again</td><td>Each task runs once, and the worker is free the moment it ends</td><td>Putting it back in the queue by default retries without being asked</td></tr>
+<tr><td class="picked">"Nothing" inside, answers only at the outer class</td><td>Each method has its own empty answer, and the pool returns null for a refusal</td><td>Returning empty strings from the pool spreads one method's answer through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This is the question about threads, so expect the interviewer to go straight here. Picture two real workers that both finish at once and both reach for the queue with one task left. Both see it, both take it, and it runs twice. Or one submitter adds a task while a worker is removing one, and the list is damaged. The promise "each task runs exactly once" is exactly the promise that the take is one step.</p>
+<p>The fix is to make finding the task, removing it and marking it running one step, and that step already exists: it is the dispatch inside <code>Pool</code>. Put one lock on the pool and take it in every method, readers included, so a count never sees half a hand-over. In Java that is <code>synchronized</code>. In Python it is a lock held around each body. The rule runs inside that step with the lock held, so it needs none of its own, and it must never block.</p>
+<p>A real worker also needs to wait when the queue is empty. It does not loop and look. It waits on a condition tied to the lock, and a submit wakes one waiter. Shutdown wakes all of them, so each can see the pool has stopped and leave once the queue is empty. The reference shows that logic without any thread: a free worker is state, and a task that cannot start waits in the queue until a worker frees.</p>
+<p>A task that throws is caught around the call to run it, and the worker goes on to its next task. Without that catch the worker thread dies, the pool quietly shrinks, and the last worker's death leaves the queue with nobody to take it. Shutdown that waits for running tasks means joining each worker, not interrupting it, and dropping the queue is only a matter of emptying the list under the same lock.</p>
+<p class="note">The reference has no lock and no thread, because the tests call it one call at a time. One lock on the pool is right at this size. Separate locks for the queue and for the counters only come up if the interviewer pushes on contention.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   ThreadPool, which the tests call
+pool.py       Pool: workers, queue, settling
+queueing.py   TaskQueue
+models.py     Task, Worker
+policies.py   FifoPolicy, PriorityPolicy</code></pre>
+<pre data-lang="java"><code>ThreadPool.java
+Pool.java
+TaskQueue.java
+Task.java
+Worker.java
+SchedulingPolicy.java
+FifoPolicy.java
+PriorityPolicy.java</code></pre>
+<p>Add a small demo that submits five tasks to two workers, advances time, and prints who ran what and when. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: tasks that run once on a shared queue beat a clever rule that has nothing to run. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new order for picking tasks?" Point at the rules, and show that the queue and the workers don't change.</li>
+<li>"How do you know a task runs once?" It is in the queue until one take removes it, and no state leads back to queued.</li>
+<li>"What if a task throws?" It ends as failed and its worker is free at once.</li>
+<li>"Why no real threads?" The tests need one right answer, so time is an argument and the lock is explained, not run.</li>
+<li>"How would you test the order rule alone?" Give it a list of tasks and read the one it returns. No pool needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries things later stages add, such as the stopped flag and the rule. Leave those out until their stage.</p>
+
+<h4 data-stage="run-tasks"></h4>
+<p>Keep the workers in a list, in name order, and the waiting tasks in one list in submission order. A submit first settles time up to its own, then makes the task, adds it to the queue, and hands out work. The id is the next number after the size of the tasks map, which works because tasks are never removed, and a refused submit returns before it reaches the map, so it uses no id.</p>
+<pre data-code="Pool.submit"></pre>
+<p>The part people get wrong is settling. Each running task has an end time. The pool looks for the running task with the earliest end that is at or before the given time, taking the lowest worker on a tie, ends it, and hands out work at that task's end time. Then it looks again. {{fig:ends}} shows two workers: b ends at 4, and W-2 takes c at 4, not at 6.</p>
+<figure data-figure="ends"></figure>
+<pre data-code="Pool.advance"></pre>
+<p>Taking from the queue is one step that removes the task the rule picks.</p>
+<pre data-code="TaskQueue.take"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>submit</code></td><td>O(workers × tasks that end + waiting)</td><td>It settles time first, then adds to the queue and scans the workers, and each hand-out removes from the waiting list</td></tr>
+<tr><td><code>advance</code></td><td>O(endings x workers)</td><td>Each ending scans the workers for the earliest end</td></tr>
+<tr><td><code>take</code></td><td>O(waiting)</td><td>The list's removal shifts the rest</td></tr>
+<tr><td><code>status</code>, <code>worker_of</code></td><td>O(1)</td><td>One lookup in the tasks map</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a task that starts when a worker frees, not when the call is made, tasks ending at the same moment, a task that ends exactly on the given time, a refused submit that must use no id, a pool made with fewer than one worker, and times past the largest 32-bit number, so in Java keep time as a <code>long</code>.</p>
+
+<h4 data-stage="failures"></h4>
+<p>A task gets a flag that says whether it fails. When it ends, the pool sets its status to failed instead of done and adds its id to a second list, and it does nothing else different. The worker is freed by the same lines that free it after any task, so nothing in the first stage changes. The finished list still holds every ended task, in the order they ended.</p>
+<pre data-code="Task"></pre>
+<p>Nothing is queued again, so a failed task cannot run twice. Both lists are copied on the way out, so a caller cannot change them. The cost stays the same, since a failure is one more write at the moment of an ending.</p>
+<p><b>Tests that catch people:</b> a worker that stays busy until the failing task's whole cost has run, tied ends in worker order, a failed task that must appear in both lists, refusals that follow the same rules as an ordinary submit, and a status that stays failed for good.</p>
+
+<h4 data-stage="shutdown"></h4>
+<p>One flag does most of it. Shutdown settles time up to its argument, then sets the flag, and returns false if it was already set. Every submit looks at the flag and refuses. Nothing else changes, because running and waiting tasks run out in the same loop as before.</p>
+<pre data-code="Pool.terminated"></pre>
+<p>The harder call drains the queue. It settles time, sets the flag even if shutdown did, empties the queue in one step, marks each task dropped and returns how many. Running tasks are left alone.</p>
+<pre data-code="Pool.shutdownNow"></pre>
+<p>Terminated is stopped, nothing waiting, and every worker idle, so a pool that nobody stopped is never terminated even when it is empty. Each call is O(workers) plus the queue's length for the drain.</p>
+<p><b>Tests that catch people:</b> shutdown settling time before it checks, a pool that was never stopped, the second shutdown, the drop count when nothing waits, a second drop after shutdown, and a dropped task that must never get a worker.</p>
+
+<h4 data-stage="policies"></h4>
+<p>Until now the queue handed over its first task. Now the pool holds a rule, and the queue asks it. Fifo returns the first in the list. Priority scans the list and keeps the best so far, replacing it only on a strictly higher priority, so the earliest among equals wins. {{fig:pick}} shows both over the same list.</p>
+<figure data-figure="pick"></figure>
+<pre data-code="PriorityPolicy.pick"></pre>
+<p>The pool picks its rule by name and starts on fifo. An unknown name changes nothing. The rule is read when a worker picks, so a switch affects tasks that are already waiting.</p>
+<pre data-code="Pool.setPolicy"></pre>
+<p>Plain submits carry a priority of 0, so they mix with priority tasks without a special case. The rule scans the waiting list once, so a pick is O(waiting).</p>
+<p><b>Tests that catch people:</b> equal priorities that must keep submission order, a switch of rule while tasks wait, a name in capitals, an unknown name that must keep the current rule, negative priorities, and plain submits that count as 0.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="priority">"Some tasks matter more than others. A worker should pick the most important one first."</h4>
+<div class="strip">
+<div class="cls new"><b>PriorityPolicy</b> <span>a new rule that picks the highest priority</span></div>
+<div class="cls changed"><b>Task</b> <span>gets a priority</span></div>
+<div class="cls changed"><b>Pool</b> <span>holds both rules and switches by name</span></div>
+<div class="cls changed"><b>ThreadPool</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>TaskQueue</b> <span>same</span></div>
+<div class="cls"><b>Worker</b> <span>same</span></div>
+</div>
+<p>Picking the next task is its own part, so the new order never touches the workers or the queue. The queue only keeps the waiting tasks, and the rule decides which one leaves.</p>
+
+<h4 data-twist="retries">"A failed task should be tried again, up to three times."</h4>
+<div class="strip">
+<div class="cls changed"><b>Task</b> <span>counts its attempts</span></div>
+<div class="cls changed"><b>Pool</b> <span>puts a failed task back in the queue while attempts remain</span></div>
+<div class="cls"><b>TaskQueue, Worker</b> <span>same</span></div>
+<div class="cls"><b>SchedulingPolicy and its rules</b> <span>same</span></div>
+</div>
+<p>A failure that still has attempts left is not an ending, so it must not enter the finished or failed lists yet. The question to ask back is where it goes: the back of the queue, which is fair to the others, or the front, which keeps the same worker busy. Either is one line, and the rule you pick must be stated.</p>
+
+<h4 data-twist="cancel">"A caller wants to cancel a task it submitted."</h4>
+<div class="strip">
+<div class="cls changed"><b>TaskQueue</b> <span>removes a waiting task by identity</span></div>
+<div class="cls changed"><b>Pool</b> <span>finds the task by id and decides by its status</span></div>
+<div class="cls changed"><b>Task</b> <span>gets one more final status</span></div>
+<div class="cls changed"><b>ThreadPool</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Worker, rules</b> <span>same</span></div>
+</div>
+<p>A waiting task is simple: take it out of the queue. The tasks map already finds a task from its id. A running task needs a rule of its own, such as letting it finish and saying so, because nothing is interrupted in a pool that never interrupts.</p>
+
+<h4 data-twist="resize">"The pool should grow when the queue is long and shrink when it is idle."</h4>
+<div class="strip">
+<div class="cls changed"><b>Pool</b> <span>adds workers, and marks workers to retire</span></div>
+<div class="cls changed"><b>Worker</b> <span>can be marked to leave when its task ends</span></div>
+<div class="cls changed"><b>ThreadPool</b> <span>a call to set the size</span></div>
+<div class="cls"><b>TaskQueue, Task, rules</b> <span>same</span></div>
+</div>
+<p>The number of workers becomes state that can change. Growing is more workers with the next names. Shrinking lets a worker finish its task before it goes, so the pool never drops running work, and the lowest-numbered idle worker rule still holds for those that stay.</p>
+
+<h4 data-twist="results">"Callers want the value a task returns, and want to wait for it."</h4>
+<div class="strip">
+<div class="cls new"><b>Future</b> <span>holds the result or the failure once the task ends</span></div>
+<div class="cls changed"><b>Task</b> <span>carries its future and a way to run</span></div>
+<div class="cls changed"><b>Pool</b> <span>fills the future at the task's end and wakes anyone waiting</span></div>
+<div class="cls changed"><b>ThreadPool</b> <span>submit returns a handle, not only an id</span></div>
+<div class="cls"><b>TaskQueue, Worker, rules</b> <span>same</span></div>
+</div>
+<p>A future is a handle that is empty until the task ends. A caller waiting on it is a waiter that is woken at the end of the task, not a loop that keeps checking. With a lock, it waits on a condition that the worker signals after filling the future.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Marking a task done or giving its worker the next task using the time of the call, not the task's end time.</li>
+<li>Ending every finished task first and refilling afterwards, so ties go to the wrong workers.</li>
+<li>Putting the choice of next task inside the queue or the workers, so a new order edits both.</li>
+<li>A failed task that leaves its worker busy, or is put back in the queue without being asked.</li>
+<li>Shutdown that doesn't settle time first, so a task that has already ended still counts as running.</li>
+<li>Treating an idle pool that nobody stopped as terminated.</li>
+<li formats="machine-coding implementation">Using the system clock or a random choice. Time is an argument and every tie has a rule.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false or 0.</li>
+<li formats="classic machine-coding">No answer for two workers taking the last task at once.</li>
+</ul>
+</section>

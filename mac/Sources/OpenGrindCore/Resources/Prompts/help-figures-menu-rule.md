@@ -1,0 +1,1 @@
+- A menu figure's example groups go up when a picture says it faster than words; its setup and answer groups wait until they have shown the solution, and what you work out with them goes up under a name of your own.

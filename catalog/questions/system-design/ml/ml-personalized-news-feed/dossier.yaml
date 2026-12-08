@@ -1,0 +1,291 @@
+schema: 1
+scale:
+  - "About {{readers}}, each loading the feed about {{loads_per_reader}} a day: {{loads_per_day}}, {{load_qps}} on average and {{peak_qps}} at peak."
+  - "About {{stories_per_day}} arrive, {{stories_per_hour}}. A story stays in the pool for {{pool_days}}, so the pool holds {{pool}}."
+  - "Scoring the whole pool for one reader would take {{pool_s}}. One full build of {{retrieved}} takes {{build_ms}}, against a load's budget of {{open_budget}}."
+  - "A load scores the cached {{cached_len}} and about {{fresh_scored}} that are new: {{open_scored}} in {{open_ms}}, and the rest of the load takes {{fixed_ms}}, {{load_ms}} in all. It could score at most {{most_scored}} within the budget. At peak, builds keep {{build_cores}} busy and scoring at load {{open_cores}}. Rebuilding every reader on a timer would be {{timer_builds}}, {{timer_ratio}} against builds after each load."
+  - "Every reader's list takes {{cache_bytes}}, a cache cluster, and every story's state row {{states_bytes}}, in every server."
+  - "Each load sends {{shown}}. Logging their features, {{sent_rows}}, plus every story scored on the {{explore_pct}} of loads with a random change, {{extra_rows}}, comes to {{log_bytes}}. Logging every story scored would be {{all_bytes}}."
+clarifications:
+  - question: Which part is mine, getting the stories in or ranking them?
+    answer: Ranking them. Outlets send their stories to us, and a trust team reviews them. Push alerts belong to another team.
+  - question: How many readers, and how often do they open the feed?
+    answer: About {{readers}} a day, each about {{loads_per_reader}}.
+  - question: How many stories arrive?
+    answer: About {{stories_per_day}}, new stories and real updates, at all hours.
+  - question: How fast must a load be?
+    answer: It should feel instant. Give it {{open_budget}} of server time at the top percentile.
+  - question: Who decides that a story is fake or harmful?
+    answer: The trust team, with a check that reads every story and reviewers for the hard ones. Each story is eligible, held for review, or blocked, and that can change at any time. Anything not eligible must never reach a reader.
+  - question: Who decides what is breaking news?
+    answer: Editors can mark an event as breaking for a region. Most of the time nobody does.
+  - question: Can readers follow topics, mute them, or hide a story?
+    answer: Yes to all three. New readers pick a few topics when they start, or skip it.
+  - question: What do we log today?
+    answer: Each load and the stories it returned, and each open with its time. You can add what you need.
+    figures: [reads:load]
+  - question: Do many outlets cover the same news?
+    answer: All the time. A big event can have dozens of versions within the hour.
+    figures: [events:top]
+  - question: Is there a feed today?
+    answer: Today the feed shows the newest stories in the reader's followed topics, by time.
+  - question: Can we run experiments on readers?
+    answer: Yes, on a share of readers, for as long as you need.
+  - question: Should I design how outlets send stories, or the story page?
+    answer: No. Assume each story arrives with its text, its outlet and its time, and that the story page exists.
+approaches:
+  - id: newest-followed
+    name: Newest stories in followed topics
+    idea: Show the newest eligible stories in the topics the reader follows, one per event, with a breaking slot and the region's most-read stories for readers who follow nothing.
+    keyInsight: A real baseline that needs no training and is safe. It is the fallback when the model or the lists fail, and the bar every model must beat.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: open-model-each-load
+    name: One model predicting opens, run over everything on each load
+    idea: Train one model to predict whether a story is opened, and on every load score the candidates and sort by it.
+    keyInsight: Learning from the logs is right, but opens reward headlines, a story minutes old has no history, and a full build on each load is over the budget.
+    commonMistakes:
+      - Never working out what a build costs against the load's budget
+      - Treating harm as something the model learns
+  - id: lists-ahead-fair-reads
+    name: Fair reads and hides, lists built after each load, new stories scored at open, trust as a rule
+    idea: The label is a read of fair length for the story, on seen stories only, with hides as a second label, and one network predicts both. New stories are scored from what they are about, their outlet and how fast their event grows. A builder makes each reader's list after their load, and the next load scores that list and what arrived since. Versions are folded into events at arrival, one card each, with outlet and topic rules. Only eligible stories are indexed, every server checks every story's state at each load, and unknown means not shown. Small random changes with their chances logged show what the old feed hid.
+    keyInsight: The label follows from what worth reading means, the cached list follows from the budget and the build's cost, the event fold from how news is written, and trust is a rule because a score can always be outbid.
+    strong: true
+    commonMistakes:
+      - Scoring the cached list with scores made hours ago beside fresh ones
+      - Reading one average that heavy readers dominate
+wrongApproaches:
+  - id: opens-label
+    idea: Train on opens, since every load gives many.
+    whyWrong: An open measures the headline. The model learns to rank stories built to be opened, which readers often leave in seconds.
+    counterexample: The top story is opened and left in four seconds; the third is read for a minute and a half. Both count as one open.
+    probe: Here is one load and what the reader did. Which stories does your label call good?
+    figures: [reads]
+  - id: unseen-negative
+    idea: Treat every story sent and not opened as one the reader didn't want.
+    whyWrong: Many were never on screen. A story the reader never scrolled to says nothing about the story.
+    counterexample: The ninth story was sent to the phone but the reader never scrolled that far; the label calls it bad.
+    probe: The reader never scrolled past the fourth card. What do you know about the ninth?
+    figures: [reads:load]
+  - id: harm-in-score
+    idea: Give the model a harm score as a feature, or subtract a penalty for risky stories.
+    whyWrong: A story likely enough to be read climbs past any penalty, and a story the check never saw scores as clean. The interviewer asked for never, which a score can't promise.
+    counterexample: A false story with a dramatic headline has a high chance of a read, and the penalty is smaller than the gap.
+    probe: Your harm penalty is set. Can any story still reach the top while it is flagged?
+  - id: wait-for-reads
+    idea: Rank new stories by how they are read, once they have been read enough.
+    whyWrong: A story is worth most in its first hour, and it has no reads then. Only stories the old feed showed early ever collect any.
+    counterexample: A story arrived five minutes ago. It has no reads, so it ranks below yesterday's stories for every reader.
+    probe: A story arrived five minutes ago. What does your model know about it?
+    figures: [pipeline]
+  - id: build-on-load
+    idea: Find and score candidates for every load from scratch, or rebuild every reader's feed on a timer.
+    whyWrong: A full build costs more than a load's whole budget and waits on its slowest source. A timer rebuilds readers who never open, many times over, and still misses the last minutes.
+    counterexample: One full build of the candidates takes longer than the load is allowed to take.
+    probe: How long does one full build take, against the load's budget?
+    figures: [timing]
+  - id: no-fold
+    idea: Rank by score alone and let the different sources keep the feed varied.
+    whyWrong: Every source finds the same big event, so the top of the feed is one event from many outlets.
+    counterexample: Four of the model's top six are the same storm from four outlets.
+    probe: Here are the model's top six for one reader. What does the reader see?
+    figures: [events:top]
+  - id: average-only
+    idea: Launch when fair reads go up on average.
+    whyWrong: Heavy readers and large regions dominate the average, so new readers, a smaller language or small outlets can get worse unseen.
+    counterexample: A model wins on average and quietly halves what local outlets get placed.
+    probe: Your new model wins on average. Who might it be worse for?
+hints:
+  - level: 1
+    text: Before the model, what would tell you a story in the feed was worth showing?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: Why might a reader open a story they didn't want, or skip one they did?
+    when: They use opens as the label without question.
+  - level: 3
+    text: A story arrived five minutes ago. What do you know about it?
+    when: Their features all come from reads, or new stories wait for history.
+  - level: 4
+    text: How long does finding and scoring candidates for one reader take, against the load's budget?
+    when: They build the whole feed on every load, or never mention the budget.
+  - level: 5
+    text: A story is blocked after it is already in a reader's list. When does that reader stop seeing it?
+    when: They filter only when lists are built, or treat harm as a score.
+  - level: 6
+    text: The top story is read far more than the eighth. How much of that is the story?
+    when: They trust read rates by place, or never mention where a story was shown.
+deepDives:
+  - question: What is your label, and how could the logs mislead the model about what was worth reading?
+    goodAnswer: Rejects opens because they measure the headline. Labels a read when the reader stayed for a fair share of the story's reading time, with a floor for short updates, counting only active time; only seen stories are rows; a hide is its own label. Predicts both and combines them as the read chance minus a weight times the hide chance, both calibrated so they share a scale, with the weight set by experiment. To the push, says the label moved, not the readers. Fair length and reading time are measured per page layout and app version, so a redesign gets its own threshold, the change is a slice in every gate, models are compared only on loads under the same layout, and the model is retrained once the new layout has enough data.
+    push: The story page is redesigned and reading time per story jumps by half overnight, with nothing about the stories changed. What happens to your labels and your model?
+    figures: [reads, example]
+  - question: A story arrived five minutes ago. How does it rank before anyone has read it?
+    goodAnswer: Scores it on what it is from arrival (topic, people and places, a text vector from a model trained on reads, length, outlet quality), adds each minute how many vetted outlets joined its event and its own reads, counted against its places and pulled towards its outlet's average while few. Age is a feature measured at serving, and a new version only comes from a real change of text. To the push, says a single first report reaches readers who follow the topic or the region through content and outlet quality, but the breaking slot waits for a second vetted outlet or an editor's mark. That is on purpose, so one unconfirmed report is never pushed to everyone, and an editor can mark it at once if it is real.
+    push: A small vetted outlet files the first report of an earthquake. No other outlet has it yet. Who sees it in the first ten minutes, and is that what you want?
+    figures: [pipeline]
+  - question: How do you find candidates for one reader in a pool this size, and what does the ranker learn from?
+    goodAnswer: >-
+      Narrows the pool in steps: several sources with quotas (vector search near the reader, newest in followed topics,
+      the region's breaking set and most-read, topics next door) give about {{retrieved}}, the build scores them and keeps
+      {{cached_len}}, and each load scores those with what is new. Reader and story vectors live in one space; the reader
+      side mixes long-term interests with the last hour's reads, trained with reads as positives and the other stories in
+      the batch as negatives, corrected for how often popular stories appear. The ranker is one network with a read and a
+      hide output, each trained with log loss on seen cards only, random placements weighted by one over their chance,
+      hides weighted up because they are rare and then calibrated again. The ranker is retrained nightly, the reader side
+      weekly, the text model every few weeks with every story vector and the index rebuilt with it. To the push, says
+      popular stories dominate reads, so without the correction for how often a story appears they win every search. Adds
+      that correction, a cap per event in the vector source, and a watch on that source's distinct stories against its
+      share of reads.
+    push: The vector source starts returning the same few big stories to almost every reader. Why, and what do you change?
+    figures: [funnel, 'diagram:score']
+  - question: How does a load feel instant when stories arrive every minute?
+    goodAnswer: Works out that a full build is over the load's budget and that rebuilding every reader on a timer costs many times the builds loads need. Builds each reader's list after their load, off the load path, then at the next load scores the cached list again with what arrived since, from each server's own table of the pool, within the budget. Scores old stories again because their age and counts moved. Falls back to the baseline for readers with no list or a very old one. To the push, says loads come from memory and stay fast, the breaking story is in every server's table so everyone gets it at once, scoring at load grows with loads and is the part to watch, builds queue and may lag without harm since the next load still adds what is new, the counts for the one hot story are read by everyone so they are kept near the servers, and if scoring saturates the API sheds builds first, then serves the overflow in the cached order with the breaking slot. Double pulls carry the same pull id and get the same answer.
+    push: A big story breaks at the evening peak and every reader opens the app in the same minute. Walk me through that minute.
+    figures: [timing, serve]
+  - question: A false or harmful story must never rank. How does your design keep that promise, before and after a story is in a reader's list?
+    goodAnswer: >-
+      Makes trust a rule, not a score. Only eligible stories are indexed; every API server holds every pooled story's state from the trust service's numbered stream and drops anything not eligible at each load, whatever the cached list holds; a story with no state is held; the app sends its last stream number and gets every removal since; a server that misses numbers reloads, and one that falls behind past a limit leaves service. A heartbeat on the stream shows when the trust service is gone; then cleared stories keep serving, new ones wait, and a kill switch editors and on-call write directly still removes stories. To the push, says the story was eligible, so it ranked like any other for those minutes: the rule can only be as good as the state. Reviewers take stories in order of how fast they are spreading, a story from a single source stays out of the breaking slot until confirmed, views of stories later blocked are a guardrail, and the block reaches every reader at their next load with removed ids sent to the app.
+    push: A false story from a vetted outlet stays eligible for forty minutes and spreads fast before a reviewer blocks it. What did your design do in those forty minutes, and what would you change?
+    figures: [revoke, diagram:trust, trustdown]
+  - question: The logs hold reads only for what the old feed showed, and where. What can't they tell you, and how do you learn it anyway?
+    goodAnswer: Says the top is read partly for being the top, and stories the old feed never placed have no rows. Swaps neighbours at random on a small share of loads and chains the ratios into a chance per place; fills one slot on a small share of first screens with a story drawn at random from the reader's own eligible candidates below the cut; logs every chance, weights reads by one over it, caps the weights, and keeps the place as a feature. Judges offline quality on those loads as well. To the push, says not yet. First weight those reads by their chance and compare with what the swaps say about that slot's place. Then check it is not a few heavy readers or one big sports day, and whether sport was rarely shown by the old feed, so the model had little to learn from. If it holds, train with the weighted rows and test the new model in an experiment.
+    push: Readers read sport stories in the random slot far more often than the model predicted. Does that mean the model is wrong about sport?
+    figures: [positions, example]
+followUps:
+  - question: How do you keep one event, or one unread story, from filling the screen?
+    goodAnswer: >-
+      Folds versions into events at arrival by text vector and the people and places named, gives each event one card led by the version this reader is most likely to read, then limits cards per outlet, penalizes repeated topics against the reader's own spread, and keeps a breaking slot. Measures events and outlets per screen beside reads. If two events merge, the reader sees one card, possibly led by the other country's version, and may miss their own storm. Finds it from a weekly human check of a sample of events, from readers opening the versions under a card much more than usual, and from reads per event by region. Fixes it by making places part of the match, so events in different places don't merge. An event shown three times without an open is not shown again that day, counted by event so every version counts, and a shown-count feature lets the model see repeats. Two storms merged into one event would show a reader one card, possibly led by the other countrys version; a weekly human check, unusually many opens of the versions under a card, and reads per event by region find it, and places become part of the match.
+    figures: [events]
+  - question: A new reader follows nothing and has never read a story. What do they see?
+    goodAnswer: The region's most-read stories and the breaking set, one per event, with a choice of topics to follow. Their session's reads feed the model within minutes, and their list is built after their first load.
+  - question: The feature store slows down at peak. What does the reader see?
+    goodAnswer: Scoring times out, and the API serves the cached list in its built order with new stories after the first screen, counted and alarmed. The load never waits past its budget.
+    figures: [fallback]
+  - question: A reader complains that the feed shows them the same outlet all the time. What do you check?
+    goodAnswer: Whether they follow or mostly read that outlet, which relaxes the outlet rule on purpose; the outlet's share of their first screens against their reads; and whether the fold leads every card with that outlet's version.
+  - question: How do you know the feed is fair to small outlets?
+    goodAnswer: Compare each outlet's share of first-screen places with its share of fair reads, using the random slot's weighted reads where the old feed's placement would bias the comparison. A small outlet read as often as a large one but placed far less is being held back by the feed.
+  - question: What would you build next?
+    goodAnswer: A fair read that fits live pages and video, reader controls that explain why a story is there, and saves and shares as more outputs once their weight can be tested.
+rubric:
+  - dimension: framing
+    strong: Asks what worth reading means, and turns it into a read of fair length, hides as a cost, online metrics with guardrails, and trust as a rule that is counted, not traded. Doubts opens for a reason.
+    weak: Starts with a model. Predicts opens, treats harm as a weight, and never asks how success is measured.
+  - dimension: dataAndFeatures
+    strong: Explains how a seen story becomes an example by request id with features as served, which features exist at arrival, each minute and daily, and how a story with no reads is scored from what it is and its event's growth.
+    weak: Lists features with no source or timing. Counts unseen stories as negatives. Builds examples from today's counts. New stories wait for reads.
+  - dimension: modelChoice
+    strong: Starts from a baseline, finds candidates from several sources, predicts read and hide in one network, works out that a full build is over the budget, and builds lists after each load with new stories scored at the next.
+    weak: One model run over everything on each load, or lists rebuilt on a timer, with no cost worked out. Variety left to chance.
+  - dimension: evaluation
+    strong: Separates offline gates, read by slice and with random changes weighted, from an experiment split by reader with guardrails and a long holdout; gates a nightly refresh more lightly than a new design; knows the logs only cover what the old feed showed and where.
+    weak: Judges by one average or by raw read rates by place, has no guardrails, or runs a two-week experiment for every nightly model.
+  - dimension: servingAndMonitoring
+    strong: Keeps loads within budget from the cached list, checks every story's state at each load with unknown as held, pushes removals to the app, falls back to the built order and then the baseline, and watches stream lag, views of later-blocked stories and drift during big events.
+    weak: Treats the feed as done once trained. Purges removed stories at the next rebuild, has no fallback when scoring or the cache fails.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - position bias
+  - selection bias
+  - exploration
+  - propensity
+  - training-serving skew
+  - multi-task
+  - fail closed
+  - cold start
+  - story cluster
+safeWords:
+  - for: position bias
+    say: where a story was shown
+  - for: selection bias
+    say: only what the old feed chose to show
+  - for: exploration
+    say: small random changes to the feed
+  - for: propensity
+    say: the chance a story was placed or looked at
+  - for: training-serving skew
+    say: training and serving seeing different values
+  - for: multi-task
+    say: one model with more than one output
+  - for: fail closed
+    say: not shown when in doubt
+  - for: cold start
+    say: a story or reader with no history yet
+  - for: story cluster
+    say: versions of the same event
+interviewerNotes: >-
+  Most candidates start with a recommender they know and predict opens. Let them, and see whether they doubt the label
+  on their own and whether they make trust a rule or a weight; a weight is the first thing the report should say.
+  Spend the first six minutes or so on framing and the next nine on data and labels, where this round is decided. The
+  strongest signals are a read of fair length on seen stories, scoring a story from what it is before it has reads,
+  the sum that puts a full build over the load's budget and the list built ahead that follows from it, one card per
+  event, and trust checked at every load with removals reaching cached lists. Push on whichever they skip. Don't drill
+  on the network's layers: a clear reason beats a named method. Keep the last six minutes for evaluation and
+  monitoring, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from what a good feed does for one reader: it shows stories they will really read, early in the story's life,
+    one card per event, and never a story the trust team hasn't cleared. Reading, not opening, is the label. A story
+    minutes old has no reads, so the model must judge it on what it is and on how fast its event is growing. A full
+    build of a reader's feed costs more than a load may take, so the build happens after each load and the next load
+    only adds what is new. Trust is a rule checked at every load, because any score can be outbid. And every read in
+    the logs came from the old feed's order, so a little randomness, with its chances written down, shows what the logs
+    can't.
+  prerequisites:
+    - What a label and a training example are
+    - What an embedding of text is, roughly
+    - The difference between an offline measure and an A/B test
+    - What a cache is and why it can go stale
+  analogies:
+    - A newspaper's front page. Editors put together the paper overnight, then remake the front page when news breaks, and one big event gets one headline with the rest inside.
+    - A shop window. Whatever sits in the window sells more, whether or not it is the best thing in the shop.
+  lesson:
+    - ask: A reader opens the app. Where does that load go, what would make this feed worth opening each day, and what must never happen?
+      goal: Follows the load from the app through the feed API to the reader's list in the cache, says the goal is stories readers really read, fresh and from their topics, asks who decides a story is fake or harmful, and asks the scale and the time a load may take, because the budget decides how much can be done while the reader waits.
+      figures: ['diagram:start']
+    - ask: Here is one load and what the reader did. Which stories were good, and how could you tell?
+      goal: Rejects opens as the label because they measure the headline, uses a read of fair length on seen stories only, since a card never on screen says nothing about the story, and makes a hide a label of its own.
+      figures: ['diagram:log', reads]
+    - ask: How does one load become examples a model can learn from?
+      goal: Joins seen stories to what the reader did by request id, with the features as they were served, because a value looked up later already knows how the story did, and logs how each story got its place.
+      figures: ['diagram:log', 'pipeline:logs', 'pipeline:labels', 'example:shown']
+    - ask: A story arrived five minutes ago. What does the model know about it?
+      goal: Names what is known at arrival from the text and the outlet, the event's growth each minute, and reads joining later, and says a changed time stamp is not a new story, because age must count from the first version or a resent story looks new.
+      figures: ['diagram:fresh', 'pipeline:features']
+    - ask: How many stories could one feed draw from, and could you score them all for every load?
+      goal: Works out that scoring the whole pool takes {{pool_s}} for one reader, and finds candidates from several sources with quotas first, from an index that holds only stories that may be shown.
+      figures: ['diagram:find']
+    - ask: Before any learning, what would you show? Then how would you find a few hundred good candidates for one reader, and what would the model learn from?
+      goal: Starts from the newest stories in followed topics as the baseline and the fallback, finds candidates from several sources with quotas including a search near the reader's recent reads, and trains the ranker on seen cards for reads and hides, both calibrated so they can be combined into one score.
+      figures: ['diagram:score', funnel]
+    - ask: A load may take {{open_budget}}. How long does one full build take, and how does the feed still load at once?
+      goal: Works out that a full build takes {{build_ms}}, over the budget, then compares building on every load, rebuilding on a timer and building after each load, chooses the last with new stories scored at the next load, and scores the old stories again because their age and counts moved since the build.
+      figures: ['diagram:build', 'timing:budget', 'timing:build', 'timing:cached']
+    - ask: Here are the model's top six for one reader. What should the reader see?
+      goal: Folds versions into events at arrival, once per story so it costs the load nothing, shows one card per event, and adds outlet and topic rules on the screen.
+      figures: ['diagram:fold', events]
+    - ask: A story is found false after it is already in many readers' lists. When does each of them stop seeing it, and what if the trust service itself goes quiet?
+      goal: Indexes only eligible stories, checks every story's state at each load from a numbered stream every server holds, whatever the cached list says, treats unknown as held, and sends removed ids to the app. When the heartbeat stops, keeps serving cleared stories, holds new ones, and still removes through the kill switch, so news is late but never unchecked.
+      figures: ['diagram:trust', revoke, trustdown]
+    - ask: Walk one load through every part, then one night of learning.
+      goal: Walks both flows and says where the load path and the learning path meet, the features the model logged at load becoming the next night's examples, so training sees what serving saw.
+      figures: ['diagram:learn', serve, learn]
+    - ask: Your new model wins offline. What happens before every reader gets it?
+      goal: Reads the gates by slice, runs an experiment split by reader with guardrails and a long holdout, and says a nightly refresh takes the lighter path through the registry, because a two-week test for every nightly model would never end.
+      figures: ['diagram:learn']
+    - ask: The top story is read four times as often as the eighth. What does that say about the stories?
+      goal: Names where a story was shown and what the old feed chose as causes, and learns them with small random changes whose chances are logged with each row and used as weights.
+      figures: ['diagram:random', positions, 'example:placed']
+    - ask: What breaks first, and what does the reader see when it does?
+      goal: Names a fallback for the feature store, the model, the cache and the trust stream, the cached list in built order and then the baseline, so a load never waits past its budget, and says which signals would show each.
+      figures: ['diagram:score', fallback]
+  practiceVariants:
+    - change: Rank posts from friends and pages in a social feed, where trust comes from reports, not a review team.
+      teaches: A label made of more reactions, slower and noisier trust states, and friends as a candidate source.
+    - change: Rank stories for a daily email sent once each morning.
+      teaches: No load budget at all, one chance per day, and opens that come hours after the ranking.
+    - change: Rank short videos of the news, watched without sound.
+      teaches: A fair watch instead of a fair read, and content features made from video.

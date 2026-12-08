@@ -1,0 +1,601 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  fare_type: decimal(10,2)
+  trip_ids: [55120, 55121, 55124]
+  riders: [1002, 3307]
+  driver_ids: [8841, 8850]
+  quote_ids: [30991, 30994]
+  cells: [62014, 62015]
+  coords: ["12.97, 77.59", "12.98, 77.60"]
+  seen_at: ["09:14:02", "09:14:01"]
+  offer_expires: "09:14:22"
+  late_accept: "09:14:25"
+  quote_price: "₹212.00"
+  shortlist: [10, 3, 1]
+  quote_minutes: 5
+
+figures:
+- id: load
+  form: chart
+  title: Ride requests against position updates, to scale
+  reveal:
+  - id: rates
+    role: answer
+  chart:
+    x:
+      kind: category
+    y:
+      scale: linear
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - label: Ride requests per second
+        value: '{{ride_qps}}'
+        tone: accent
+      - label: Requests per second at peak
+        value: '{{peak_ride_qps}}'
+      - label: Position pushes to riders
+        value: '{{trip_push_qps}}'
+      - label: Position updates per second
+        value: '{{location_qps}}'
+        tone: accent
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: The three tables, with example rows
+  reveal:
+  - id: trips
+    role: answer
+    label: the trips
+  - id: drivers
+    role: answer
+    label: where each driver is claimed
+  - id: positions
+    role: answer
+    label: where each driver is now
+  network:
+    style: tables
+    nodes:
+    - id: trips
+      label: trips
+      note: A state machine. Each change of status is a conditional write, so two can't both win.
+      compartments:
+      - title: columns
+        lines:
+        - text: trip_id
+          sub: bigint
+          badge: pk
+          note: The trip
+        - text: rider_id
+          sub: bigint
+          badge: index
+          note: Who asked
+        - text: driver_id
+          sub: bigint
+          badge: fk
+          ref: drivers.driver_id
+          note: Empty until matched
+        - text: status
+          sub: enum
+          note: requested, offered, accepted, started or completed
+        - text: quote_id
+          sub: bigint
+          note: The price the rider agreed. One trip per quote, so a resent request finds its trip
+        - text: fare
+          sub: '{{given.fare_type}}'
+          note: Filled in at the end
+      - title: example rows
+        columns: [trip_id, rider_id, driver_id, status, quote_id, fare]
+        lines:
+        - cells: ['{{given.trip_ids[0]}}', '{{given.riders[0]}}', '{{given.driver_ids[0]}}', started, '{{given.quote_ids[0]}}', —]
+        - cells: ['{{given.trip_ids[1]}}', '{{given.riders[1]}}', —, requested, '{{given.quote_ids[1]}}', —]
+    - id: drivers
+      label: drivers
+      note: The one place a driver is claimed, in a strongly consistent store.
+      reveal: drivers
+      compartments:
+      - title: columns
+        lines:
+        - text: driver_id
+          sub: bigint
+          badge: pk
+          note: The driver
+        - text: status
+          sub: enum
+          note: available, offered or on_trip
+        - text: current_trip
+          sub: bigint
+          note: The trip they hold, if any
+        - text: offer_expires
+          sub: timestamp
+          note: When an unanswered offer lapses
+      - title: example rows
+        columns: [driver_id, status, current_trip, offer_expires]
+        lines:
+        - cells: ['{{given.driver_ids[0]}}', on_trip, '{{given.trip_ids[0]}}', —]
+        - cells: ['{{given.driver_ids[1]}}', offered, '{{given.trip_ids[2]}}', '{{given.offer_expires}}']
+    - id: positions
+      label: positions
+      note: In memory, newest only, one entry per driver. It can be rebuilt from the stream in seconds.
+      reveal: positions
+      compartments:
+      - title: columns
+        lines:
+        - text: driver_id
+          sub: bigint
+          badge: pk
+          note: The driver
+        - text: cell
+          sub: bigint
+          badge: index
+          note: The grid cell they are in
+        - text: lat_lng
+          sub: float, float
+          note: Where they are
+        - text: ts
+          sub: timestamp
+          note: Older than a few intervals, and they drop out
+      - title: example rows
+        columns: [driver_id, cell, lat_lng, ts]
+        lines:
+        - cells: ['{{given.driver_ids[0]}}', '{{given.cells[0]}}', '{{given.coords[0]}}', '{{given.seen_at[0]}}']
+        - cells: ['{{given.driver_ids[1]}}', '{{given.cells[1]}}', '{{given.coords[1]}}', '{{given.seen_at[1]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one ride request from the rider to the store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: positions, role: answer, label: positions on a path of their own}
+  - {id: nearby, role: answer, label: finding who is near}
+  - {id: claim, role: answer, label: claiming a driver once}
+  - {id: price, role: answer, label: 'the price, and charging it'}
+  network:
+    style: system
+    nodes:
+    - {id: rider, label: Rider app, kind: client, note: asks for rides}
+    - {id: driver, label: Driver app, kind: client, note: sends where it is, reveal: positions}
+    - {id: gateway, label: Gateway, kind: edge, note: keeps phones connected}
+    - {id: location, label: Location service, kind: service, lane: write, note: checks each position, reveal: positions}
+    - {id: stream, label: Location stream, kind: queue, note: positions in order, hover: Split by region; every reader keeps its own place, reveal: positions}
+    - id: index
+      label: Live driver index
+      kind: cache
+      note: where drivers are now
+      hover: Squares of the map in memory, newest position only
+      layer: 5
+      reveal: positions
+      compartments:
+      - title: each driver
+        lines:
+        - {text: 'driver → newest position, time', reveal: positions}
+        - {text: 'square → drivers in it', reveal: nearby}
+        - {text: 'status, copied from the store', reveal: claim}
+    - {id: ride, label: Ride service, kind: service, lane: write, note: takes ride requests}
+    - {id: pricing, label: Pricing service, kind: service, lane: read, note: prices a trip, hover: Reads how many drivers each square has from the stream, reveal: price}
+    - {id: matching, label: Matching service, kind: service, lane: write, note: finds the best driver, reveal: nearby}
+    - {id: routing, label: Routing and ETA, kind: service, lane: read, note: road times, hover: Straight-line distance misleads across a river, reveal: nearby}
+    - {id: sweeper, label: Sweeper, kind: worker, lane: write, note: restarts stuck trips, hover: Finds trips that waited too long in one state, reveal: claim}
+    - id: trips
+      label: Trip and driver state
+      kind: database
+      note: trips, and who has whom
+      hover: Strongly consistent, so two changes can't both win
+      compartments:
+      - title: each trip
+        lines:
+        - {text: 'trip → rider, status', reveal: data}
+        - {text: 'driver, once matched', reveal: data}
+        - {text: the quote it was made from, reveal: price}
+        - {text: a charge still to send, reveal: price}
+      - title: each driver
+        lines:
+        - {text: 'driver → status', reveal: data}
+        - {text: the trip they hold, reveal: data}
+        - {text: when the offer ends, reveal: claim}
+    - {id: payments, label: Payments, kind: external, note: takes the money, reveal: price}
+    edges:
+    - {from: rider, to: gateway, label: asks for a ride}
+    - {from: driver, to: gateway, label: sends its position, reveal: positions}
+    - {from: gateway, to: location, label: passes positions on, reveal: positions}
+    - {from: location, to: stream, label: adds the good ones, reveal: positions}
+    - {from: stream, to: index, label: keeps the newest, async: true, reveal: positions}
+    - {from: stream, to: pricing, label: drivers per square, async: true, reveal: price}
+    - {from: gateway, to: ride, label: passes requests on}
+    - {from: ride, to: pricing, label: gets a price, reveal: price}
+    - {from: ride, to: matching, label: find a driver, reveal: nearby}
+    - {from: ride, to: trips, label: saves the trip}
+    - {from: matching, to: index, label: 'who is near?', reveal: nearby}
+    - {from: matching, to: routing, label: 'how long by road?', reveal: nearby}
+    - {from: matching, to: trips, label: claims the driver, reveal: claim}
+    - {from: sweeper, to: trips, label: finds stuck trips, reveal: claim}
+    - {from: sweeper, to: matching, label: hands them back, reveal: claim}
+    - {from: matching, to: gateway, label: sends the offer, reveal: claim}
+    - {from: gateway, to: driver, label: shows offers, reveal: claim}
+    - {from: gateway, to: rider, label: tells of the trip}
+    - {from: ride, to: payments, label: charges at the end, async: true, reveal: price}
+
+- id: position
+  form: sequence
+  title: A driver's position comes in
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - {id: driver, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: location, of: diagram}
+    - {id: stream, of: diagram}
+    - {id: index, of: diagram}
+    messages:
+    - {from: driver, to: gateway, label: '{{given.coords[0]}}', async: true, detail: 'Driver {{given.driver_ids[0]}}''s phone sends where it is, every few seconds, without waiting for any answer.'}
+    - {from: gateway, to: location, label: pass on, async: true, detail: The gateway holds the connection and passes the update on.}
+    - {from: location, label: 'does it make sense?', detail: 'The location service drops updates that are stale or impossible, like a car that jumped ten kilometres.'}
+    - {from: location, to: stream, label: add it, async: true, detail: 'It adds the update to the stream, split by region.'}
+    - {from: stream, to: index, label: 'newest for {{given.driver_ids[0]}}', async: true, detail: 'The index keeps only the newest position per driver, seen at {{given.seen_at[0]}}, in its square of the map. Older ones are overwritten.'}
+
+- id: request
+  form: sequence
+  title: Requesting a ride
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - {id: rider, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: ride, of: diagram}
+    - {id: pricing, of: diagram}
+    - {id: trips, of: diagram}
+    messages:
+    - {from: rider, to: gateway, label: 'ride, quote {{given.quote_ids[1]}}', detail: 'Rider {{given.riders[1]}} asks for a ride, carrying the quote they were shown.'}
+    - {from: gateway, to: ride, label: pass on, detail: The gateway passes it to the ride service.}
+    - {from: ride, to: pricing, label: 'still good?', detail: The ride service checks the quote is still valid.}
+    - {from: pricing, to: ride, label: 'yes, same price', reply: true, detail: Pricing confirms the price the rider was shown.}
+    - {from: ride, to: trips, label: 'save {{given.trip_ids[1]}}', detail: 'It saves the trip, which from now on survives anything. One quote makes one trip, so a resent request finds this one.'}
+    - {from: trips, to: ride, label: saved, reply: true, detail: The store confirms.}
+    - {from: ride, to: gateway, label: finding one, reply: true, detail: The rider is told a driver is being found. Matching carries on from here.}
+
+- id: match
+  form: sequence
+  title: Matching a driver
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - {id: ride, of: diagram}
+    - {id: matching, of: diagram}
+    - {id: index, of: diagram}
+    - {id: routing, of: diagram}
+    - {id: trips, of: diagram}
+    - {id: gateway, of: diagram}
+    messages:
+    - {from: ride, to: matching, label: 'match {{given.trip_ids[2]}}', detail: 'The ride service starts matching trip {{given.trip_ids[2]}}.'}
+    - {from: matching, to: index, label: 'nearby?', detail: Matching asks for drivers in the pickup square and the ones around it.}
+    - {from: index, to: matching, label: '{{given.shortlist[0]}} drivers', reply: true, detail: 'The index returns them at once, from memory.'}
+    - {from: matching, to: routing, label: 'times for {{given.shortlist[1]}}', detail: 'For only the closest few, it asks for road arrival times.'}
+    - {from: routing, to: matching, label: '{{given.driver_ids[1]}} best', reply: true, detail: 'The routing service answers, and matching takes the best.'}
+    - {from: matching, to: trips, label: 'claim {{given.driver_ids[1]}}', detail: 'In one transaction it claims that driver only if still available and the trip only if still unmatched, setting an offer expiry. This one write is what prevents double booking.'}
+    - {from: trips, to: matching, label: claimed, reply: true, detail: 'The store confirms the claim, with the offer ending at {{given.offer_expires}}.'}
+    - {from: matching, to: gateway, label: offer, async: true, detail: 'Matching sends the offer, and the gateway pushes it over the driver''s open connection.'}
+
+- id: grid
+  form: grid
+  title: A rider in cell E, and the cells around it
+  caption: The map in cells, each dot a driver
+  reveal:
+  - id: map
+    role: answer
+    label: the rider's cell, the cells around it, and their drivers
+  grid:
+    style: matrix
+    cells:
+    - ["•", "", "••"]
+    - ["•••", "E", "•"]
+    - ["", "••", "•"]
+    tones:
+    - {is: "E", tone: accent}
+
+- id: narrowing
+  form: row
+  title: From a whole city to one offer
+  reveal:
+  - id: city
+    role: setup
+    label: every driver online
+  - id: steps
+    role: answer
+    label: each narrower and costlier step
+  row:
+    strips:
+    - cells:
+      - text: '{{online_drivers}}'
+        sub: online in all regions
+        tone: muted
+      - text: '{{given.shortlist[0]}}'
+        sub: in nearby cells
+        reveal: steps
+      - text: '{{given.shortlist[1]}}'
+        sub: closest by distance
+        reveal: steps
+      - text: '{{given.shortlist[2]}}'
+        sub: best road ETA
+        tone: good
+        reveal: steps
+
+- id: states
+  form: network
+  title: The states a driver moves through
+  reveal:
+  - id: states
+    role: answer
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - id: available
+      label: Available
+      kind: state
+      tone: good
+    - id: offered
+      label: Offered
+      kind: state
+    - id: on-trip
+      label: On a trip
+      kind: state
+      tone: accent
+    edges:
+    - from: available
+      to: offered
+      label: claim
+    - from: offered
+      to: on-trip
+      label: accept
+    - from: offered
+      to: available
+      label: declined or expired
+    - from: on-trip
+      to: available
+      label: trip ends
+
+- id: race
+  form: sequence
+  title: Two matching servers pick the same driver
+  reveal:
+  - id: claims
+    role: setup
+    label: two claims at the same instant
+  - id: outcome
+    role: answer
+    label: what the store answers each
+  sequence:
+    actors:
+    - id: m1
+      label: First matching server
+      kind: service
+    - id: trips
+      of: diagram
+    - id: m2
+      label: Second matching server
+      kind: service
+    messages:
+    - from: m1
+      to: trips
+      label: 'claim {{given.driver_ids[1]}}, if available'
+    - from: m2
+      to: trips
+      label: 'claim {{given.driver_ids[1]}}, if available'
+    - from: trips
+      to: m1
+      label: claimed
+      reply: true
+      tone: good
+      reveal: outcome
+    - from: trips
+      to: m2
+      label: already offered
+      reply: true
+      reveal: outcome
+    - from: m2
+      label: try the next driver
+      reveal: outcome
+
+- id: stream
+  form: network
+  title: Who reads the drivers' positions
+  reveal:
+  - id: readers
+    role: setup
+    label: where positions come from, and who needs them
+  - id: carried
+    role: answer
+    label: how positions reach them
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: location, of: diagram}
+    - {id: stream, of: diagram, reveal: carried}
+    - {id: index, of: diagram}
+    - {id: pricing, of: diagram}
+    - {id: tracking, label: Trip tracking}
+    edges:
+    - {from: location, to: stream, label: adds it}
+    - {from: stream, to: index, label: newest, async: true}
+    - {from: stream, to: pricing, label: counts, async: true}
+    - {from: stream, to: tracking, label: shows, async: true}
+
+- id: quote
+  form: sequence
+  title: From the price shown to the price charged
+  reveal:
+  - id: shown
+    role: setup
+    label: a price shown to the rider
+  - id: kept
+    role: answer
+    label: how that price is kept to the end
+  sequence:
+    actors:
+    - {id: rider, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: ride, of: diagram}
+    - {id: pricing, of: diagram}
+    - {id: payments, of: diagram}
+    frames:
+    - id: at-the-end
+      label: at the end of the trip
+    messages:
+    - {from: rider, to: gateway, label: 'price this trip?'}
+    - {from: gateway, to: ride, label: pass on}
+    - {from: ride, to: pricing, label: price it}
+    - {from: pricing, to: ride, label: '{{given.quote_price}}, good {{given.quote_minutes}} min', reply: true}
+    - {from: ride, to: gateway, label: '{{given.quote_price}}, quote {{given.quote_ids[0]}}', reply: true}
+    - {from: gateway, to: rider, label: the price, reply: true}
+    - {from: rider, to: gateway, label: 'a ride, quote {{given.quote_ids[0]}}', reveal: kept}
+    - {from: gateway, to: ride, label: pass on, reveal: kept}
+    - {from: ride, to: pricing, label: 'still good?', reveal: kept}
+    - {from: pricing, to: ride, label: 'yes, same price', reply: true, reveal: kept}
+    - {from: ride, to: payments, label: 'charge {{given.quote_price}}', async: true, frame: at-the-end, reveal: kept}
+
+- id: lapse
+  form: sequence
+  title: An offer nobody answers in time
+  reveal:
+  - {id: offer, role: setup, label: an offer goes out}
+  - {id: late, role: answer, label: the driver taps accept too late}
+  - {id: again, role: answer, label: the trip goes back to matching}
+  sequence:
+    actors:
+    - {id: driver, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: ride, of: diagram}
+    - {id: matching, of: diagram}
+    - {id: trips, of: diagram}
+    - {id: sweeper, of: diagram}
+    messages:
+    - {from: matching, to: trips, label: 'claim {{given.driver_ids[1]}}', detail: 'Matching claims driver {{given.driver_ids[1]}} for trip {{given.trip_ids[2]}}, and the store keeps when the offer ends.'}
+    - {from: matching, to: gateway, label: 'offer {{given.trip_ids[2]}}', async: true, detail: The offer goes out over the driver's open connection.}
+    - {from: gateway, to: driver, label: the offer, async: true, detail: The driver's phone shows it.}
+    - {from: driver, to: gateway, label: 'accept {{given.late_accept}}', reveal: late, detail: 'The driver taps accept, but after the offer ended.'}
+    - {from: gateway, to: ride, label: pass on, reveal: late, detail: The gateway passes the accept on.}
+    - {from: ride, to: trips, label: 'accept {{given.driver_ids[1]}}', reveal: late, detail: 'The accept is a write that only lands before the offer''s end, read by the store''s clock, never the phone''s.'}
+    - {from: trips, to: ride, label: offer ended, reply: true, reveal: late, detail: 'The store refuses it, and driver {{given.driver_ids[1]}} is free again.'}
+    - {from: ride, to: gateway, label: too late, reply: true, reveal: late, detail: The ride service passes the refusal back.}
+    - {from: gateway, to: driver, label: offer ended, reply: true, reveal: late, detail: The app says the offer ended.}
+    - {from: sweeper, to: trips, label: 'stuck trips?', reveal: again, detail: 'The sweeper looks for trips that have sat too long in one state. It would find this one just the same if the matching server had died mid-offer, since the end time sits in the store.'}
+    - {from: trips, to: sweeper, label: '{{given.trip_ids[2]}}', reply: true, reveal: again, detail: The store returns the trip.}
+    - {from: sweeper, to: matching, label: match again, reveal: again, detail: Matching starts over and offers the trip to the next driver.}
+
+- id: index-lost
+  form: sequence
+  title: An index node is lost
+  reveal:
+  - {id: lost, role: setup, label: the index starts empty}
+  - {id: back, role: answer, label: every driver reports again}
+  sequence:
+    actors:
+    - {id: driver, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: location, of: diagram}
+    - {id: stream, of: diagram}
+    - {id: index, of: diagram}
+    - {id: matching, of: diagram}
+    messages:
+    - {from: index, label: empty again, detail: 'An index node dies, and its replacement holds no positions.'}
+    - {from: matching, to: index, label: 'near {{given.cells[0]}}?', detail: Matching asks for drivers near a pickup.}
+    - {from: index, to: matching, label: nobody yet, reply: true, detail: 'For a moment it knows no one, so matching waits or widens.'}
+    - {from: driver, to: gateway, label: '{{given.coords[0]}}', async: true, reveal: back, detail: 'Every phone sends its position again within {{location_interval}}, as it always does.'}
+    - {from: gateway, to: location, label: pass on, async: true, reveal: back, detail: The gateway passes it on.}
+    - {from: location, to: stream, label: add it, async: true, reveal: back, detail: Checked and added to the stream.}
+    - {from: stream, to: index, label: keep the newest, async: true, reveal: back, detail: 'The index fills again, a driver at a time.'}
+    - {from: matching, to: index, label: 'near {{given.cells[0]}}?', reveal: back, detail: Matching asks again.}
+    - {from: index, to: matching, label: '{{given.driver_ids[0]}}, more', reply: true, reveal: back, detail: 'Within seconds it answers as before. Nothing of the trips was in memory, so nothing that matters was lost.'}
+
+- id: tunnel
+  form: sequence
+  title: A car goes through a tunnel
+  reveal:
+  - {id: quiet, role: setup, label: the phone loses signal}
+  - {id: back, role: answer, label: the phone comes back}
+  sequence:
+    actors:
+    - {id: driver, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: location, of: diagram}
+    - {id: stream, of: diagram}
+    - {id: index, of: diagram}
+    - {id: rider, of: diagram}
+    messages:
+    - {from: driver, to: gateway, label: '{{given.coords[1]}}', lost: true, detail: The car enters a tunnel and its updates stop arriving.}
+    - {from: driver, label: keeps points, detail: The phone holds on to its latest points while it is offline.}
+    - {from: gateway, to: rider, label: 'last point, old', async: true, detail: 'The rider''s map holds the last point it had and marks it stale.'}
+    - {from: driver, to: gateway, label: kept points, reveal: back, detail: 'Back in signal, the phone sends what it kept, so the recorded route has no gap.'}
+    - {from: gateway, to: location, label: pass on, reveal: back, detail: The gateway passes them on.}
+    - {from: location, to: stream, label: by phone time, reveal: back, detail: 'They are ordered by the device''s timestamp.'}
+    - {from: stream, to: index, label: 'after {{given.seen_at[1]}}', async: true, reveal: back, detail: 'The index ignores any point older than the one it holds.'}
+    - {from: gateway, to: rider, label: the car again, async: true, reveal: back, detail: The rider sees the car move again.}
+
+- id: charge
+  form: sequence
+  title: The trip ends and is charged once
+  reveal:
+  - {id: end, role: answer, label: the trip ends}
+  - {id: retry, role: answer, label: the first charge gets no answer}
+  sequence:
+    actors:
+    - {id: driver, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: ride, of: diagram}
+    - {id: trips, of: diagram}
+    - {id: payments, of: diagram}
+    messages:
+    - {from: driver, to: gateway, label: trip over, detail: 'The driver ends trip {{given.trip_ids[0]}}.'}
+    - {from: gateway, to: ride, label: pass on, detail: The gateway passes it on.}
+    - {from: ride, to: trips, label: 'end {{given.trip_ids[0]}}, charge to send', detail: 'Ending the trip and writing a charge still to send happen in the same transaction, so the charge can''t be forgotten.'}
+    - {from: trips, to: ride, label: saved, reply: true, detail: The store confirms.}
+    - {from: ride, to: payments, label: 'charge {{given.quote_price}}, key {{given.trip_ids[0]}}', lost: true, detail: 'The charge goes out, carrying the trip''s id as its key, and no answer comes back.'}
+    - {from: ride, to: trips, label: 'charges still to send?', reveal: retry, detail: A worker reads every charge not yet confirmed.}
+    - {from: trips, to: ride, label: '{{given.trip_ids[0]}}', reply: true, reveal: retry, detail: This trip's charge is still waiting.}
+    - {from: ride, to: payments, label: 'charge {{given.quote_price}}, key {{given.trip_ids[0]}}', reveal: retry, detail: 'It sends the same charge with the same key.'}
+    - {from: payments, to: ride, label: charged once, reply: true, reveal: retry, detail: 'If the first one had landed, the processor sees the key and does not charge again.'}
+    - {from: ride, to: trips, label: '{{given.trip_ids[0]}} charged', reveal: retry, detail: The charge is marked done.}
+
+- id: question
+  form: network
+  title: The question
+  caption: Who asks, the unknown, and the drivers
+  reveal:
+  - {id: ask, role: setup, label: 'who asks, who drives, and what the system must do'}
+  - {id: change, role: setup, label: what must never happen}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: riders, kind: many, label: Riders, note: ask for a car, reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'who is near, who gets it?', reveal: ask}
+    - {id: drivers, kind: many, label: Drivers, note: send positions, reveal: ask}
+    - {id: twice, kind: event, label: 'two riders, one driver', tone: bad, reveal: change}
+    - {id: price, kind: event, label: 'price shown, then charged', tone: good, reveal: change}
+    - {id: rides, kind: chip, label: '{{rides_per_day}}', note: a day, reveal: ask}
+    - {id: online, kind: chip, label: '{{online_drivers}}', note: online at peak, reveal: ask}
+    - {id: every, kind: chip, label: '{{location_interval}}', note: between positions, reveal: ask}
+    edges:
+    - {from: riders, to: unknown, label: a ride request, reveal: ask}
+    - {from: unknown, to: drivers, label: an offer, reveal: ask}
+    - {from: twice, to: unknown, reveal: change}
+    - {from: price, to: unknown, reveal: change}

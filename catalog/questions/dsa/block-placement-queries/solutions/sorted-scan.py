@@ -1,0 +1,16 @@
+import bisect
+
+
+def get_results(queries: list[list[int]]) -> list[bool]:
+    obstacles = []
+    results = []
+    for query in queries:
+        if query[0] == 1:
+            bisect.insort(obstacles, query[1])
+            continue
+        x, block = query[1], query[2]
+        inside = obstacles[: bisect.bisect_right(obstacles, x)]
+        points = [0] + inside + [x]
+        widest = max(b - a for a, b in zip(points, points[1:]))
+        results.append(widest >= block)
+    return results

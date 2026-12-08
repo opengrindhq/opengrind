@@ -1,0 +1,249 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Booking a seat looks like a form with a grid on it. It is really a question about who owns a seat at each minute. A seat is free, held for a little while, or sold, and two buyers must never both believe they have it. The marks go to the person who finds the one place where a seat changes hands, and keeps every other class out of it.</p>
+<p formats="classic">The prompt is only "Design a movie ticket booking system." None of what follows is on the table until you ask. Ask first about holds and what happens when they end, because those answers decide the classes. Posters and reviews can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How is a screen laid out, and how are seats named?</p><p><b>Interviewer:</b> Rows lettered from A, seats numbered from 1 in each row, so A1, A2, B1. Each show has its own seats.</p></div>
+<div class="talk"><p><b>You:</b> Can a hold take some of the seats if others are gone?</p><p><b>Interviewer:</b> No. All the seats or none. A refused hold changes nothing and uses no id.</p></div>
+<div class="talk"><p><b>You:</b> How long does a hold last, and what happens at the exact minute it runs out?</p><p><b>Interviewer:</b> The number of minutes given when the system starts. At the exact minute it runs out it has already ended, and its seats are free.</p></div>
+<div class="talk"><p><b>You:</b> Does a paid seat ever free up by itself?</p><p><b>Interviewer:</b> Never. It stays sold until its booking is cancelled.</p></div>
+<div class="talk"><p><b>You:</b> If a price changes after someone has paid, what do they owe?</p><p><b>Interviewer:</b> What they paid. The total is fixed when the booking is made.</p></div>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be met?</p><p><b>Interviewer:</b> Nothing throws. It changes nothing and returns the empty string, false, 0 or -1, as each method says.</p></div>
+<p>Two of those answers carry more weight than they seem to. "At the exact minute it has already ended" is a rule about comparing times, and it decides how a hold expires: nobody has to clean it up. "All the seats or none" says a hold looks at every seat before it marks any. The pay answer matters for the opposite reason: a sold seat never expires, so a seat needs to remember a booking as well as a hold.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Shows with their own grids of seats, and holds that take seats for a set number of minutes.</li>
+<li>Holds that end by themselves, or when the buyer releases them.</li>
+<li>Paying a hold in time to make a booking, and cancelling a booking.</li>
+<li>Seat kinds and prices for each show, with the total kept at payment.</li>
+<li>Later: moving a paid booking to other seats in one step.</li>
+</ul>
+<p class="note">Left out, and said out loud: real card payments, users and logins, films and theatres as records, several screens with their own shapes, and a waiting list. A buyer here is only whoever holds the id. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: theatre, screen, show, seat, buyer, hold, booking, price, seat type. Then drop every noun that has no behaviour of its own. A theatre and a screen do nothing yet. A buyer is only the person holding an id. A seat type is a name on a seat. What is left is a show with its seats, the two claims on a seat, a price list, and one class that decides who has what, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Cinema</b></td><td>One box office</td><td>Passes each call along, and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>BoxOffice</b></td><td>The shows, the holds and the bookings, and how long a hold lasts</td><td>Runs every check, and is the only class that changes who has a seat</td><td>Work out a price, or lay out a show</td></tr>
+<tr><td><b>Show</b></td><td>Its seats by name, and its price list</td><td>Builds its grid, finds seats by name, counts the free ones, sets the kind of a row</td><td>Know about holds or bookings as things</td></tr>
+<tr><td><b>Seat</b></td><td>Its name, row and kind, and the hold and the booking that claim it</td><td>Says whether it is free at a time, and what state it is in</td><td>Change its own claims</td></tr>
+<tr><td><b>Hold</b></td><td>Its seats and the minute it ends</td><td>Says whether it is still on at a time, and what its seats would cost</td><td>Free a seat by itself</td></tr>
+<tr><td><b>Booking</b></td><td>Its seats and the cents it was charged</td><td>Records one sale, and lists its seat names</td><td>Work out its own price</td></tr>
+<tr><td><b>PriceList</b></td><td>The price of each seat kind for one show</td><td>Turns a list of seats into cents</td><td>Know how the seats were chosen</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The seat and the hold answer questions, and the box office is the only class that acts on the answers. A seat never frees itself and a hold never marks a seat, so there is one place to read when two buyers want the same seat.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Cinema</code> owns a <code>BoxOffice</code> and nothing else. The box office owns the shows, the holds and the bookings. Each show owns its seats and its price list. A seat points at the hold and the booking that claim it, and that is all a seat knows. What the later stages added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture do most of the work. The first is that a <code>Seat</code> points at its <code>Hold</code> and not the other way round for ownership: the hold is made by the box office, and the seat only asks it "are you still on?". That is why a seat whose hold has run out is free without anyone clearing it. The second is that nothing in the picture is a timer. A hold carries its end time, and every call brings the time it is made at.</p>
+<p>In both languages the box office has no interface above it, because there is only one way to hand out seats. The price list is a plain class for the same reason: nothing in the question needs two of them yet, and the twists part shows where one would go.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:hold-flow}} follows <code>hold("m1", ["A1", "A2"], 0)</code> on a show whose seats are free. Watch the order. The box office finds the show, asks it for the seats by name, and asks each seat whether it is free at this minute. Only when every answer is yes does it make the hold and set it on the seats.</p>
+<figure data-figure="hold-flow"></figure>
+<p>If the show is missing, the list is empty, a name is wrong or repeated, or any seat is not free, the box office returns nothing before it marks one seat, and uses no id. <code>Cinema</code> turns that nothing into the empty string. That is why no method throws. <b>A release</b> finds the hold only if it is still on, marks it done and returns true. It touches no seat: the seats are free because their hold is no longer on. <b>A pay</b> does the same lookup, marks the hold done, and then sets the new booking on each seat, so the seat is sold from then on.</p>
+<p>A seat has a short life, and {{fig:seat}} draws all of it. It is free, held or sold, and every call has an answer in each state. A seat goes from held to free in two ways, a release or the clock reaching the end time, and the second is not a call at all. The state is worked out when it is asked for, not stored.</p>
+<figure data-figure="seat"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Facade</td><td><code>Cinema</code></td><td>Callers see thirteen methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">A lease with an end time</td><td><code>Hold.until</code></td><td>A hold ends without a timer or a cleanup job, so a test only has to pass a time</td></tr>
+<tr><td class="good">Check everything, then change everything</td><td><code>BoxOffice.hold</code>, <code>changeSeats</code></td><td>A refused request leaves nothing to put back</td></tr>
+<tr><td class="bad">State classes for a seat</td><td>Left out</td><td>Nothing. Three states and one check don't need a class each.</td></tr>
+<tr><td class="bad">Observer, for a waiting list</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once someone listens for freed seats.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh cinema for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A hold keeps its end time, and each call compares it with its own time</td><td>A hold ends at the exact minute with no call, and a test only has to pass a time</td><td>A timer for each hold needs threads, and a seat is held or free depending on when the timer fired</td></tr>
+<tr><td class="picked">A seat points at its claims instead of holding a state</td><td>A state that depends on time can't go stale when it is worked out on each call</td><td>A stored state needs a sweep to move held seats back to free, and a missed sweep leaves seats showing held after their hold has ended</td></tr>
+<tr><td class="picked">Every way a seat changes hands is a method of one class</td><td>The rule "look at all seats before marking any" is written once and holds for holds, payments and moves</td><td>Each seat or hold changing itself spreads the checks over many classes, and a new way to take seats forgets one</td></tr>
+<tr><td class="picked">Ended holds stay in the map, and the next id is its size plus one</td><td>An id is never reused, and a refused request uses none</td><td>Dropping old holds saves memory but breaks the count of ids, so a sweep would need its own counter</td></tr>
+<tr><td class="picked">A booking keeps the cents it was charged</td><td>A later price change can't move a total that was paid</td><td>Working the total out from the seats each time changes what people owe when a price changes</td></tr>
+<tr><td class="picked">The price list belongs to the show</td><td>Two shows of one film can cost different amounts, and a price is looked up with no show-by-show search</td><td>One price list for the whole cinema ties every show to the same prices</td></tr>
+<tr><td class="picked">Seat kind is a name on the seat</td><td>Any name works, and a new kind needs no new class</td><td>A subclass of Seat per kind differs only by a name, so it adds types and no behaviour</td></tr>
+<tr><td class="picked">Money in whole cents</td><td>A sum of whole numbers is exact in every language</td><td>Floats round, and a total a cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>Expect the interviewer to put two buyers on the same seat. Both call <code>hold</code> for A1 at once. Both ask whether it is free, both hear yes, and both mark it. The seat now points at only the second hold, but the first buyer was told H-1 and thinks the seat is theirs. The same race lets two holds read the same map size and get one id, and lets a pay and a release of one hold both find it still on.</p>
+<p>The fix is to make the check and the change one step, and each of those steps is already a single method of the box office. Put one lock on the box office, and take it in every method, readers included, so a count never sees a hold half made. In Java that is <code>synchronized</code> on the methods. In Python it is a lock held around their bodies.</p>
+<p>Time needs one more rule. The box office never reads a clock; every call brings its time. With real threads, read the clock once inside the lock, so a call can't carry a time older than a call that already finished. The guarantee that times only go up is an agreement with the caller in the reference, not something the code enforces.</p>
+<p>Nothing outside the box office needs a lock. Seats, holds and bookings are only changed from inside its methods, and the price list only changes under the same lock. A lock for each show is the next step if one lock is too slow. A hold, a pay or a move touches only one show, so locks for each show never need to be taken together, and there is no order to get wrong. The ids are the catch: they count across all shows, so the counters need their own small lock or an atomic number.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per box office is right at this size. A lock per show only comes up if the interviewer pushes on many theatres at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    Cinema, the class the tests call
+box_office.py  BoxOffice: where seats change hands
+show.py        Show and Seat
+tickets.py     Hold and Booking
+pricing.py     PriceList</code></pre>
+<pre data-lang="java"><code>Cinema.java
+BoxOffice.java
+Show.java
+Seat.java
+Hold.java
+Booking.java
+PriceList.java</code></pre>
+<p>Python keeps the seat beside its show and the hold beside its booking, because each pair is read together. Java has one top-level type for each file, so it splits them. The classes and fields are the same.</p>
+<p>Add a small demo that adds a show, holds two seats, pays, prints the seats and a total, and runs from one command. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get holds and expiry passing before you make anything pretty: a hold that ends at the right minute beats a tidy set of classes that doesn't. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"How does a hold expire?" It carries its end time, and each call compares it with its own time. Nothing runs in the background.</li>
+<li>"Where would I add a new way to take seats?" As one more method of the box office, next to the others, using the same free check.</li>
+<li>"Why is there no Buyer class?" Because it would have no behaviour. An id is enough.</li>
+<li>"What does hold return when one seat is taken?" The empty string, and no seat has changed.</li>
+<li>"How would you test pricing alone?" Make seats and a price list, and call <code>priceOf</code>. No box office needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things later stages add, such as <code>booking</code> on a seat. Leave those out until their stage.</p>
+
+<h4 data-stage="holds"></h4>
+<p>Each show keeps its seats in a map from name to seat, built once when the show is added, in row order. A name lookup is one hash lookup, and the free count is one pass over the seats. A seat remembers the hold that claims it. The question "is this seat free?" is then not a stored flag: it asks the hold whether it is still on at this time. {{fig:expiry}} shows a hold made at minute 0 with 15-minute holds. The seat reads held up to minute 14 and free from minute 15, and no call happened between.</p>
+<figure data-figure="expiry"></figure>
+<pre data-code="Hold.activeAt"></pre>
+<pre data-code="Seat.isFree"></pre>
+<p>The way in checks every seat first. {{fig:all-or-none}} shows a request for three seats where the middle one is held: the answer is nothing, and no seat was marked. Only when every seat passes does the box office make the hold, with the next id and the end time, and set it on each seat.</p>
+<figure data-figure="all-or-none"></figure>
+<pre data-code="BoxOffice.hold"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>hold</code></td><td>O(k)</td><td>One lookup for each of the k seats named, then one mark each (Both languages also scan the picked list to catch a repeat, so it is O(k squared) for a large k)</td></tr>
+<tr><td><code>release</code></td><td>O(1)</td><td>One lookup in the holds map and one flag</td></tr>
+<tr><td><code>seat_state</code></td><td>O(1)</td><td>Two lookups and one comparison</td></tr>
+<tr><td><code>free_seats</code></td><td>O(seats)</td><td>One pass over the show's seats. Keep a counter only if it is called often.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the exact minute a hold ends (it is already over), a seat held by someone else in the middle of a list, the same name twice, a name in the wrong case, a show that doesn't exist, a failed hold that must use no id, a release after the hold ran out that must not free a seat a newer hold now has, a show of 26 rows by 50, and times beyond 32 bits, which need a <code>long</code> in Java.</p>
+
+<h4 data-stage="bookings"></h4>
+<p>A <code>Booking</code> is new, and a seat gets a second pointer to it. The seat is free only if no booking points at it and its hold is not on. Everything in stage one keeps working, because a seat that has never been paid for has no booking. Paying finds the hold only if it is still on, marks it done, and sets the booking on each seat. The hold is done, so it is never paid for twice, and the seats are sold for good, whatever time passes.</p>
+<pre data-code="BoxOffice.pay"></pre>
+<p>Cancelling clears the booking from every seat, and nothing else. The old hold is still done, so the seats are free at once, and a cancelled booking can't be paid for again or brought back. A failed pay uses no booking id, because the id is the size of the bookings map plus one, and nothing was added.</p>
+<pre data-code="BoxOffice.cancel"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>pay</code></td><td>O(k)</td><td>One lookup, then one pointer set for each seat</td></tr>
+<tr><td><code>cancel</code></td><td>O(k)</td><td>One lookup, then one pointer cleared for each seat</td></tr>
+<tr><td><code>seats_of</code></td><td>O(k)</td><td>A list of names, in the order the seats were held</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> paying at the exact minute the hold ends, paying twice, paying a released hold, cancelling twice, a sold seat that still can't be held a long time later, a cancelled booking that comes back by a release or a pay of its old hold, and seats listed in the order they were named, not in row order.</p>
+
+<h4 data-stage="pricing"></h4>
+<p>Every seat starts with the kind <code>regular</code>, and a row's kind is set on every seat in it. Each show owns a price list: one map from kind to cents. A kind with no price costs 0. The price of a list of seats is the sum of the prices of their kinds, as {{fig:prices}} shows. A quote is that sum for a hold that is still on, worked out each time, so it follows the prices in force at the call.</p>
+<figure data-figure="prices"></figure>
+<pre data-code="PriceList.priceOf"></pre>
+<p>The total is different. It is worked out once, when the booking is made, and stored on the booking, so a later price or kind change never moves it. Nothing in stages one or two changes: the pay method only passes one more number to the booking. Money is whole cents, and three prices of 2 billion cents add up past 32 bits, so keep the sum a <code>long</code>.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_price</code></td><td>O(1)</td><td>One map write</td></tr>
+<tr><td><code>set_row_kind</code></td><td>O(seats)</td><td>One pass over the show's seats to find the row. Keep a list of seats for each row only if it is called often.</td></tr>
+<tr><td><code>quote</code></td><td>O(k)</td><td>One lookup for each seat's kind</td></tr>
+<tr><td><code>total</code></td><td>O(1)</td><td>A number stored on the booking</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a kind with no price (it costs 0), a quote after a price change, a total after a price change (it stays), a kind change after paying, a row that the show doesn't have, a lower-case row letter, kind names where case matters, prices for each show kept apart, and a negative price.</p>
+
+<h4 data-stage="changes"></h4>
+<p>Moving a paid booking is a new method of the box office, and it is stage two's cancel and stage one's hold put together, with one rule added: a seat the booking already has counts as free for it. {{fig:moving}} shows a booking holding A1 and A2 that asks for A2 and A3. Every new seat is checked first, and any that is sold to someone else or held by a hold that is still on fails the move with nothing changed. Only then does the box office clear the old seats, set the booking on the new ones, and work the total out again.</p>
+<figure data-figure="moving"></figure>
+<pre data-code="BoxOffice.changeSeats"></pre>
+<p>The booking keeps its id. The show's <code>pick</code> method is the one hold already uses, so the same bad lists are refused for the same reasons: empty, repeated, or a name the show doesn't have. The new total uses today's prices, because it is a new set of seats. The cost is O(k) for the new seats and O(k) to clear the old ones.</p>
+<p><b>Tests that catch people:</b> a seat sold to someone else, a seat held by a hold that is still on and then the same move after the hold ends, a list with a seat from outside the show, an empty list, a cancelled booking, the same seats at a new price, and the old seats being free to hold afterwards.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="change-seats">"A buyer who has paid wants to move to other seats in the same show, and keep the old ones if the move fails."</h4>
+<div class="strip">
+<div class="cls changed"><b>BoxOffice</b> <span>one new method that checks every new seat, then changes</span></div>
+<div class="cls changed"><b>Cinema</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Seat, Hold, Booking</b> <span>same</span></div>
+<div class="cls"><b>Show, PriceList</b> <span>same: pick and priceOf are reused</span></div>
+</div>
+<p>It uses the same free check as a hold, with the booking's own seats counted as free for it. A refused move leaves the booking as it was, because nothing is changed until every seat has passed.</p>
+
+<h4 data-twist="pricing-rules">"Evening shows cost 20 percent more, and a group of six gets one seat free."</h4>
+<div class="strip">
+<div class="cls changed"><b>PriceList</b> <span>becomes a rule that can be wrapped</span></div>
+<div class="cls new"><b>EveningSurcharge, GroupDiscount</b> <span>each wraps another rule</span></div>
+<div class="cls changed"><b>Show</b> <span>builds the chain for its own price list</span></div>
+<div class="cls"><b>BoxOffice, Hold, Booking</b> <span>same</span></div>
+</div>
+<p>The rest of the code only asks for a number, so the new rules wrap the price for each kind instead of adding branches inside it. A booking still keeps what it paid, so old totals never move.</p>
+
+<h4 data-twist="slow-payment">"Payment goes to a provider that answers after a while, and may say no."</h4>
+<div class="strip">
+<div class="cls changed"><b>Hold</b> <span>gains a waiting-for-payment state, still on while it waits</span></div>
+<div class="cls changed"><b>BoxOffice</b> <span>one call to start payment, one to settle it with the answer</span></div>
+<div class="cls changed"><b>Cinema</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Seat, Show, Booking, PriceList</b> <span>same</span></div>
+</div>
+<p>The seats stay taken while the answer is awaited, because the seat only asks the hold. Whether a hold may run out while payment is pending is a rule to agree on, not to guess. The answer carries the hold's id, so one that comes twice finds the hold already settled and does nothing.</p>
+
+<h4 data-twist="screens">"The theatre has several screens with their own layouts, with aisles and missing seats."</h4>
+<div class="strip">
+<div class="cls new"><b>Screen</b> <span>a layout, with the seats it has</span></div>
+<div class="cls changed"><b>Show</b> <span>makes its seats from its screen's layout</span></div>
+<div class="cls changed"><b>BoxOffice</b> <span>adds screens, and a show names its screen</span></div>
+<div class="cls changed"><b>Cinema</b> <span>passes the new calls along</span></div>
+<div class="cls"><b>Seat, Hold, Booking, PriceList</b> <span>same</span></div>
+</div>
+<p>Who has a seat is still kept for each show, so two shows on one screen never share a hold. A missing seat is simply a name the show never made, which the free check and <code>pick</code> already refuse.</p>
+
+<h4 data-twist="waiting-list">"When a sold-out show has a cancellation, people on a waiting list get the seats first."</h4>
+<div class="strip">
+<div class="cls new"><b>WaitingList</b> <span>who is next for a show, in a stated order</span></div>
+<div class="cls changed"><b>BoxOffice</b> <span>tells the list when seats are freed, and offers them as a hold</span></div>
+<div class="cls changed"><b>Cinema</b> <span>a call to join the list</span></div>
+<div class="cls"><b>Seat, Hold, Booking, Show</b> <span>same</span></div>
+</div>
+<p>Freeing seats becomes an event that another part can listen to. The order of the list is a stated rule, and the offer is a hold with its own end time, so an offer nobody takes runs out like any other hold.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A timer or a background job to end holds, so a seat's state depends on when the job ran.</li>
+<li>Marking seats one at a time while checking, so a refused hold leaves some of them taken.</li>
+<li>Releasing a hold by id without asking whether it is still on, which frees a seat another hold now has.</li>
+<li>Treating the exact minute a hold ends as still held.</li>
+<li>A Seat subclass for each kind of seat, which differs only by a name.</li>
+<li>Working a booking's total out again from today's prices, so it moves after payment.</li>
+<li>Letting a sold seat free itself with time, or a cancelled booking come back.</li>
+<li formats="machine-coding implementation">Money as a float, or ids built from a counter that a refused request still advances.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false, 0 or -1.</li>
+<li formats="classic machine-coding">No answer for two buyers on one seat at once.</li>
+</ul>
+</section>

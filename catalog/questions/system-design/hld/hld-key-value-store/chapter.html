@@ -1,0 +1,257 @@
+<section step="1">
+<p>A key-value store sounds like the simplest database there is: put a value under a key, get it back. Spreading the keys over many machines is the same ring a cache uses. What is new is that this store is where the data lives, so nothing can rebuild a lost cart. Every copy has to be on disk before a write is confirmed, the copies have to agree, and they have to keep working when a machine dies or a whole data centre is cut off. So we start by asking what is stored, and what a reader and a cut-off data centre are promised.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What is stored, and how big is it?</p><p><b>Interviewer:</b> Small values: shopping carts, sessions, a user's settings. About {{keys}} in all, and with its key and bookkeeping each takes about {{entry_bytes}} on disk.</p></div>
+<div class="talk"><p><b>You:</b> How many reads and writes?</p><p><b>Interviewer:</b> About {{peak_reads}} and {{peak_writes}} at peak. Sessions are rewritten often, so writes are a big share.</p></div>
+<div class="talk"><p><b>You:</b> Is it only get and put by key, or do callers need queries over many keys?</p><p><b>Interviewer:</b> Get, put and delete by key. No queries, no transactions across keys.</p></div>
+<div class="talk"><p><b>You:</b> When a network link between data centres is cut, must both sides keep taking writes?</p><p><b>Interviewer:</b> For carts and sessions, yes. A shopper who can't add to a cart is lost money. Some kinds of data would rather fail than be wrong, and their owners will say so.</p></div>
+<div class="talk"><p><b>You:</b> After a write is confirmed, must every reader see it at once?</p><p><b>Interviewer:</b> The next reader should find it. A few seconds of lag between data centres during a fault is tolerable, but a confirmed write must never just vanish.</p></div>
+
+<h3>What we will build</h3>
+<p>A store that many services share. It must do four things:</p>
+<ul>
+<li>Get, put and delete a small value by key, with an optional expiry for sessions.</li>
+<li>Spread keys over many machines in {{dcs}}, so it grows by adding machines.</li>
+<li>Keep {{copies}} of every value, and keep them in step.</li>
+<li>Catch a machine up after it has been away, whether for a minute or for good.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Durable.</b> A confirmed write is on the disks of at least two machines.</li>
+<li><b>Always writable, where the owner asks for it.</b> One machine down, or one data centre cut off, doesn't stop carts and sessions being saved on either side.</li>
+<li><b>Found by the next reader.</b> On a healthy system, a read after a confirmed write returns it. During a cut, a reader on the same side as the writer finds it, and the other side finds it once the cut heals.</li>
+<li><b>Nothing silently lost.</b> If two sides change the same value, both changes reach the owner of the data, who decides.</li>
+<li><b>Fast.</b> A few milliseconds for a read or a write, and not far above that at the slowest.</li>
+</ul>
+<p>We leave out queries, range scans, transactions across keys and large files. Strict "only one can win" updates, such as taking the last seat, belong in a store built on agreement between nodes, not in this one.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the interviewer's numbers, plus a few about the machines and the network.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>One copy of the data is {{data_bytes}}, and with {{copies}} it is {{all_bytes}}. Since each data centre keeps one full copy, each needs {{dc_nodes_disk}} just to hold it. The traffic needs far fewer. Every write lands on {{copies}} and every read asks {{read_asks}}, so callers' traffic becomes {{copy_ops}} of copy work, and one data centre's share fits on {{dc_nodes_ops}}. {{fig:sizes}} draws the two side by side. Disk decides, which is the usual answer for a store and the opposite of a cache. With a spare in each data centre that makes {{dc_nodes}} there and {{nodes}} in all.</p>
+<figure data-figure="sizes"></figure>
+<p>The fleet is tighter on disk than it looks. Each node holds {{node_data}}, which is {{fill_share}} of the {{node_data_max}} we let it fill. The spare node is there for traffic, not space: if a data centre loses a node for good, its data spreads over the rest and each holds {{node_data_lost}}, still under the limit but with almost nothing left. So the next growth in keys means a node more in each data centre, ordered before the limit is reached, not after.</p>
+<p>One more number matters later. Each node takes in {{node_writes}}, which is {{node_write_mb}} of new data arriving all day. That steady stream is what the storage engine on each node is built around, and the third and fourth deep dives are about it.</p>
+
+<h3>The API</h3>
+<p>Three calls. A client library inside each calling service finds the right nodes, so callers never pick one.</p>
+<pre><code>get(key)
+  returns: one or more values, and a context</code></pre>
+<p class="note">Usually one value. More than one only when two changes were made that neither saw, and then the caller merges them.</p>
+<pre><code>put(key, value, context, write_id, expires_at?)
+  returns: saved, or failed</code></pre>
+<p class="note">The context is what the last get returned. It names the versions the caller has seen, and only those are replaced, so a change the caller never saw is kept beside the new one rather than overwritten. That is why a put carries the context from a get. The write id is made by the caller, one per change.</p>
+<pre><code>delete(key, context, write_id)
+  returns: deleted, or failed</code></pre>
+<p class="note">A failed write may still have reached one copy, so the caller retries with the same context and the same write id. Wherever two versions with the same write id meet, on a copy, at a coordinator comparing copies, or in repair, they are kept as one version that holds both marks as its own. So a retry never sits beside its own first try, even when the first try reached one copy and the retry another, and a writer that had seen either mark replaces it.</p>
+<p class="note">Keys are written as kind, then id, such as <code>cart:u-1182</code>. The kind picks the rules: whether two versions are merged or the latest kept, and whether a cut-off side keeps writing.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the store keeps. <code>entries</code> is the data itself, one row per key and version, held in sorted files on disk with the newest in a table in memory. Its <code>versions</code> column holds this version's own mark and the marks its writer had seen, which is what tells a newer value from a concurrent one. A delete doesn't remove a row: it writes one with <code>deleted</code> set, and the fourth deep dive is about how long that row must stay. <code>ring_members</code> is the small list every client routes by. <code>hints</code> holds writes a node keeps for another node that is down. And <code>namespaces</code> holds the two rules each kind of data chooses.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the calling service. Every request goes to the store client, a library inside the service. It hashes the key onto a ring where each node takes about two hundred places, and walks clockwise until it has met one node from each data centre. Those {{copies}} hold the key. This is the same ring a cache uses, with one change: the walk skips nodes in a data centre it already has, so a key's copies are always in three different buildings. The library sends the request to the copy in its own data centre, the coordinator, which stores its own copy and sends the request to the other copies. If a copy doesn't answer, the coordinator gives that copy's write to a stand-in node, which hands it back later. And a repair scheduler has each pair of copies compare what they hold, so anything missed is found.</p>
+<figure data-figure="diagram"></figure>
+<p>Two choices in that picture are deliberate. First, the coordinator is a copy in the caller's own data centre, so a read or a write pays only one trip between data centres, to the nearest other copy. A caller whose local copy is down sends to the next copy instead. Second, the membership list changes only when an operator adds or removes a node. A node that stops answering stays on the list, and its keys stay where they are. Most outages are restarts and short faults, and moving {{node_data}} because of a ten-minute fault would cost hours of copying and leave the data in worse shape. Instead, while a node is away, the others keep its writes and hand them back.</p>
+<p>So "is this node up?" is a different question from "is it on the list?", and nobody writes the answer down. Nodes send each other a small heartbeat every second, passed on node to node, and a node that has been silent for several seconds is treated as down by everyone soon after. Each sender also judges for itself: a request that times out marks the target down for that sender. Being treated as down only changes where a write goes (a stand-in) and which copies a read asks. It never moves data.</p>
+<p>The list itself carries a number, its epoch, that rises with every change. Clients watch the membership list and keep the latest in memory, so a client can briefly hold an older one. If it sends a key to a node that, under a newer epoch, no longer holds it, the node refuses with its epoch, and the client fetches the list and resends. While a node joins, writes for its ranges go to both the old and the new copies, so no client's list can miss one.</p>
+
+<h3>Saving a cart</h3>
+<p>{{fig:put}} is the write. Notice step 4: the coordinator doesn't confirm anything until its own log is on disk, and it doesn't confirm to the caller until a second copy has done the same. The third copy's answer is not waited for. That is what keeps a write fast and still durable: it costs one round trip to the nearer other data centre, a couple of milliseconds, plus a log write at each end. The framed part runs only when a copy is down.</p>
+<figure data-figure="put"></figure>
+
+<h3>Reading a cart</h3>
+<p>{{fig:get}} is the read. It asks two copies, not one, and compares their versions. That second copy is what lets the next reader find a write, as the first deep dive shows. If one copy is behind, the coordinator answers first and then sends the stale copy the newer version, so keys that are read keep themselves in step. If the versions are concurrent, both go back to the caller.</p>
+<figure data-figure="get"></figure>
+
+<h3>Deleting a key, and expiry</h3>
+<p>{{fig:delete}} shows a delete and the read after it, then a session read after its expiry. How long the marker stays on disk is the fourth deep dive.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. How many copies must answer, and what each side of a cut does. What to do when copies disagree. How a write reaches the disk on one node. How the files on disk are merged, and what a delete leaves behind. And how a node that missed writes catches up.</p>
+
+<h3>Copies, and how many must answer</h3>
+<p>Every key has {{copies}}, one in each data centre. The question is how many a write must reach before it is confirmed, and how many a read must ask. Call them the write count and the read count. If a write waits for two and a read asks two, then out of three copies they always share at least one, so the read always reaches a copy that has the write. {{fig:quorum}} shows it for a cart whose third copy is behind. A read of that one copy alone returns the old cart. A read of any two returns the new one, because the newer version wins the comparison.</p>
+<figure data-figure="quorum"></figure>
+<p>The rule is that the two counts must add up to more than the number of copies. Within it, the choice is how to split the cost between writes and reads.</p>
+<figure id="counts"><table class="compare">
+<thead><tr><th></th><th>Write to one, read one</th><th>Write to all three, read one</th><th class="picked">Write to two, read two<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Next reader finds the write</b></td><td class="bad">Only if it reads the same copy</td><td class="good">Yes</td><td class="picked good">Yes, through the shared copy</td></tr>
+<tr><td><b>A confirmed write is on</b></td><td class="bad">One disk</td><td class="good">Three disks</td><td class="picked good">Two disks, in two buildings</td></tr>
+<tr><td><b>A write waits for</b></td><td class="good">The local log only</td><td class="bad">The slower of two other data centres</td><td class="picked">The nearer other data centre, a couple of milliseconds away</td></tr>
+<tr><td><b>One data centre cut off</b></td><td class="good">Every side keeps writing</td><td class="bad">No write anywhere succeeds</td><td class="picked">The connected two carry on as normal</td></tr>
+</tbody></table><figcaption>Three ways to split the copies between writes and reads</figcaption></figure>
+<p>{{fig:counts}} compares them. <b>We choose to write to two and read two.</b> It is the only choice that is durable on two disks, lets the next reader find the write, and survives a whole data centre going away. Waiting for all three would make every write as slow as the worst of three buildings and stop all writes when any one is cut off, which the interviewer ruled out.</p>
+<p>That still leaves the cut itself. Say Central is cut off from East and West. On the East and West side nothing changes: every key has two copies there, so writes and reads find their two. On Central's side, every key has only its one Central copy. A strict count of two can't be met. There are two honest answers, and the owning service picks one per kind of data in <code>namespaces</code>.</p>
+<figure id="cut"><table class="compare">
+<thead><tr><th></th><th>Refuse on the cut-off side</th><th class="picked">Accept, with a stand-in<span>chosen for carts and sessions</span></th></tr></thead>
+<tbody>
+<tr><td><b>Writes in Central during the cut</b></td><td class="bad">Fail</td><td class="picked good">Saved on the Central copy and on a stand-in</td></tr>
+<tr><td><b>A reader in Central</b></td><td class="bad">Fails</td><td class="picked">Reads the one Central copy: finds what Central wrote, not what the other side wrote</td></tr>
+<tr><td><b>After the cut heals</b></td><td class="good">Nothing to reconcile</td><td class="picked">Stand-ins hand writes back, and changes made on both sides go to the owner to merge</td></tr>
+</tbody></table><figcaption>What a data centre cut off from the others does with a write</figcaption></figure>
+<p>{{fig:cut}} sets them side by side. <b>We choose to accept, with a stand-in, for carts and sessions,</b> because the interviewer said a shopper who can't save a cart is lost money. The Central coordinator writes its own copy and gives the missing copies' writes to another Central node, so the write is still on two disks. Reads there can't meet the rule of two either, since a stand-in's held writes are not read, so on the cut-off side the read count drops to one: the Central copy. Every Central write went to that same copy, so the guarantee there is "same side, same copy", and it holds. Settings, whose owner would rather fail than show two answers, are marked to refuse.</p>
+<p>{{fig:cutoff}} follows one save in Central during the cut, and what happens when the link comes back: the held write goes to East and West, where it meets the change made there, and both are kept for the owner to merge.</p>
+<figure data-figure="cutoff"></figure>
+<p>The connected side holds writes too. Every write in East and West has a copy that belongs in Central, and those go to stand-ins in East and West. Over the whole {{hint_window_h}} window they come to {{cut_hint_bytes}}, or {{cut_hint_per_node}} on each node of the connected side, which their free disk can take. Past the window, stand-ins stop keeping them and the trees of the last deep dive catch Central up.</p>
+<div class="talk"><p><b>Interviewer:</b> A node in West is down for a minute. Does a read in that minute still find a write made in it?</p><p><b>You:</b> Yes. The write reached the East and Central copies, two of three, so it was confirmed without West. A read asks two of the copies that answer, which are the same two. The stand-in's hint only exists to catch West up afterwards. The overlap breaks only on a side that has a single copy of the key.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A write that fails half way.</b> If the coordinator stored its own copy but no other copy answered in time, the caller is told the write failed, yet one copy has it and repair may spread it. So a failed write means "unknown", not "didn't happen". The retry gets a new mark of its own, so on its mark alone it would sit beside the first try as a second version. The caller's write id is what lets the store recognise it and keep one.</li>
+<li><b>A slow copy, not a dead one.</b> A read waiting for a slow second copy is slow too. After a short timeout the coordinator also asks the third copy and takes whichever answers first. That costs a few extra reads, and only for the slowest.</li>
+<li><b>Losing two disks during a cut.</b> On the cut-off side, the two disks are the home copy and a stand-in in the same building. If both die before the cut heals, that write is gone. It is the price of writing there at all.</li>
+</ul>
+
+<h3>When copies disagree</h3>
+<p>A cut that both sides keep writing through means the same key can change on both sides. {{fig:conflict}} is the case: a shopper's laptop adds a cable through East while their phone adds a case through Central. When the cut heals, the store holds two carts, and neither is wrong. Something has to decide what the cart now is, and the worst answer is the one that loses a change without anyone knowing.</p>
+<figure data-figure="conflict"></figure>
+<p>The obvious rule is to keep the change with the later clock time. It picks a cart, but it throws the other change away, and clocks on different machines are milliseconds apart anyway, so "later" is a guess. The cable is simply gone. The store needs a way to tell "this version replaced that one" from "these two were made without seeing each other".</p>
+<p>That is what the <code>versions</code> column is for. Every version gets a mark of its own from the node that coordinated it: the node's name and the next number from that node's counter for the key, such as <code>kv-a:2</code>. It also records every mark its writer had seen, which is the context the writer read. A version replaces another only if it had seen the other's own mark.</p>
+<p>Follow the cart through it. The laptop's change through East got the mark <code>kv-a:2</code>, having seen <code>kv-a:1</code>. The phone's change through Central got <code>kv-c:1</code>, having seen only <code>kv-a:1</code> too. Neither had seen the other's mark, so both are kept, and a read returns both with a context covering them. The cart service merges them and writes back through kv-a. That write had seen <code>kv-a:2</code> and <code>kv-c:1</code>, gets the mark <code>kv-a:3</code>, and replaces both.</p>
+<p>One rule makes this safe: a coordinator drops only the stored versions whose marks the writer had seen. It never decides by which number is higher. Marks come only from coordinating nodes, and coordinators are always copies of the key, so a version names at most three nodes.</p>
+<figure id="conflicts"><table class="compare">
+<thead><tr><th>Keep the later clock time</th><th>The store merges by a fixed rule</th><th class="picked">Keep every unseen version, the owner merges<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Callers always get one value</li><li>Nothing to store but a time</li></ul></td><td><ul><li>Callers always get one value</li></ul></td><td class="picked"><ul><li>No change is lost without the owner knowing</li><li>Each kind merges in the way that suits it</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Loses one of two concurrent changes</li><li>Trusts clocks between machines</li></ul></td><td><ul><li>The store must understand every kind of value</li><li>One rule rarely fits a cart and a profile</li></ul></td><td class="picked"><ul><li>Callers must handle two values</li><li>A version per key to store and compare</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to settle two versions of one key</figcaption></figure>
+<p>{{fig:conflicts}} compares them. <b>We choose to keep every version the writer didn't see, and let the owning service merge.</b> The store doesn't know what a cart means, and the cart service does. Sessions are marked "latest" instead: a session is rewritten by its own user's requests, and losing one of two near-simultaneous refreshes costs nothing. The cost falls only on kinds that ask for it, and only during faults, since on a healthy system the overlap means writes nearly always see the latest version.</p>
+<p>The cart service's merge has its own trap. Taking the union of two carts brings back an item removed on one side. So the cart stores each add and each remove as its own entry with an id, and the merge keeps an item only while it has an add that no remove has seen.</p>
+<div class="talk"><p><b>Interviewer:</b> Two browser tabs read the cart at the same moment and both save through kv-a. Does one change get lost?</p><p><b>You:</b> No. Both writes carry the same context, the one they read. The first gets the mark <code>kv-a:2</code>. The second gets <code>kv-a:3</code>, but its context holds only <code>kv-a:1</code>, so it hadn't seen the first one's mark, and kv-a keeps both. The next read returns two carts to merge. Comparing the numbers alone would have made the second look newer and silently dropped the first tab's change. That is why each version keeps its own mark apart from what its writer had seen.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An owner that never merges.</b> Every read returns more versions. The store caps the versions it keeps for a key, refuses writes past the cap, and alerts the owning team.</li>
+<li><b>Versions that outgrow their key.</b> When a key moves to new nodes, marks from the old nodes stay in the seen part of its versions. They are dropped only when a version is written, by its coordinator, and only once no copy still holds a version whose own mark is from that node. Repair never edits versions; it only copies them.</li>
+<li><b>"Latest" means a clock.</b> Two session refreshes a few milliseconds apart are ordered by machine clocks. That is fine for sessions, and it is why settings use "latest" only together with "refuse".</li>
+</ul>
+
+<h3>The write path on one node</h3>
+<p>Each node takes {{node_writes}}, {{node_write_mb}} of new data, and must not confirm one of them until it is on disk. It also serves reads, most of which ask for a key written hours or days ago. The question is how the node lays data out on disk so both stay cheap.</p>
+<p>The first idea is a tree of pages on disk, updated in place, as most databases do. Each write reads the key's page, changes it and writes it back, plus a log write. That is good for reads, since a key is in one place. At this rate it is also affordable: a page and a log entry for every write come to {{page_share}} of the disk's write rate. An in-place tree works on these disks, and it is a fair answer.</p>
+<p>The other idea never updates anything in place. {{fig:writepath}} shows it. A write is appended to a log, and once the log is on disk the write goes into a sorted table in memory and is confirmed. Many writes share one sync of the log, so the cost is about a millisecond whatever the rate. When the table passes {{memtable_bytes}}, which at peak takes {{flush_s}}, it is written out in one pass as a sorted file that is never changed again. A read looks in the table in memory, then in the files. Each file has a small filter that answers "certainly not here" or "maybe" for a key, wrong about one time in a hundred, so a read skips nearly every file that doesn't hold the key. At about ten bits a key, the filters for every key on a node take under a gigabyte, which fits in memory.</p>
+<figure data-figure="writepath"></figure>
+<p>Notice the read's last step: it returns every version not replaced, not the one in the newest file. In a single-machine database the newest file wins. Here it doesn't, because a stand-in's hint or a repair can deliver an older version after a newer one, and that older version lands in the newest file. So a read gathers the versions from every file that may hold the key and compares them, as the coordinator compares copies.</p>
+<figure id="engines"><table class="compare">
+<thead><tr><th>Pages updated in place</th><th class="picked">Log, then sorted files<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="2">Good</td></tr>
+<tr><td><ul><li>A key is in one place, so a read is one lookup</li><li>Fewer bytes written: {{page_share}} of the disk at peak</li></ul></td><td class="picked"><ul><li>A write never reads first, and many share one log sync</li><li>Files never change, so streaming them to a new node and hashing them for repair is simple</li><li>Several versions and a delete's marker are just more rows</li></ul></td></tr>
+<tr class="label"><td colspan="2">Bad</td></tr>
+<tr><td><ul><li>Every write reads and rewrites a page</li><li>Versions of a key must be kept inside its page and rewritten together</li></ul></td><td class="picked"><ul><li>A read may look in several files</li><li>Merging rewrites data: {{leveled_share}} of the disk at peak, the next deep dive</li></ul></td></tr>
+</tbody></table><figcaption>Two ways to lay out a node's data on disk</figcaption></figure>
+<p>{{fig:engines}} compares them. Disk bytes don't decide it: the tree writes fewer. <b>We choose a log, then sorted files,</b> for what a replicated store does besides reads and writes. Copies are streamed to joining nodes and compared for repair, and files that never change are easy to stream and to hash. Every key may hold several versions and a marker, which are plain rows here and a rewrite of a page there. And a write never has to read a page first, which keeps the slowest writes short. We pay for it in merging, which the next deep dive is about.</p>
+<div class="talk"><p><b>Interviewer:</b> A node loses power just after confirming a write. What survives?</p><p><b>You:</b> Everything it confirmed. A write is confirmed only once the log holding it is on disk, so on restart the node replays its log into a new table in memory. The sorted files were written whole and never change, so they are as they were. Anything not yet in the synced log was never confirmed to anyone, and the caller saw a timeout, which it treats as unknown and retries.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Writing out falls behind.</b> A node keeps a second table in memory to fill while the first is written out. If both fill, it slows writes down rather than lose them.</li>
+<li><b>A slow log disk.</b> Every write waits for the log's sync, so a sick disk shows first as slow writes. Watch each node's sync time and take a slow node out of service.</li>
+<li><b>Filters grow with keys.</b> Under a gigabyte a node fits today. If keys grow tenfold per node, they need more memory, or a coarser filter that skips fewer files.</li>
+<li><b>A disk that returns wrong bytes.</b> Disks fail silently now and then. Every log record and every block of a file carries a checksum, checked on each read. A block that fails is treated as missing, the read is answered from another copy, and the range is repaired from the copies that pass.</li>
+</ul>
+
+<h3>Merging files, and deletes</h3>
+<p>A node writes {{files_hour}} an hour. Left alone, a read would ask hundreds of filters, old versions of rewritten sessions would fill the disk, and nothing deleted would ever leave. So files are merged in the background: a few files are read together and written out as one, keeping for each key only the versions not replaced. The question is which files to merge, and when.</p>
+<p>The two common answers differ in how much they rewrite. Size-tiered merging waits until there are several files of a similar size and merges them into one bigger file. Each byte is rewritten about once per level it passes through, so with the log and the first file it is written about {{tiered_amp}} in all. But a key can sit in many files at once, and the last big merge needs free space as large as the files it merges, up to half the disk. Leveled merging keeps files in levels, each about ten times the one above, and within a level no two files share a key range. A key is then in at most one file per level, and space is used tightly. But each time a file moves down a level it is merged with the files below it that share its keys, about ten times its size, so a byte is rewritten about five times per level. This node's data needs four levels, so with the log and the first file each byte is written about {{leveled_amp}} in all.</p>
+<figure id="merging"><table class="compare">
+<thead><tr><th></th><th>Size-tiered</th><th class="picked">Leveled<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Disk writes per node at peak</b></td><td class="good">{{tiered_share}} of the disk</td><td class="picked bad">{{leveled_mb}}, {{leveled_share}} of the disk</td></tr>
+<tr><td><b>Wear on the drive</b></td><td class="good">About a quarter of leveled's</td><td class="picked bad">{{drive_writes}} a day at peak, about half that on an average day</td></tr>
+<tr><td><b>Files a read may look in</b></td><td class="bad">Several in each size</td><td class="picked good">At most one in each level</td></tr>
+<tr><td><b>Free space a merge needs</b></td><td class="bad">Up to half the disk</td><td class="picked good">About a tenth</td></tr>
+<tr><td><b>Old versions of a rewritten key</b></td><td class="bad">Linger until the big merge</td><td class="picked good">Dropped within a level or two</td></tr>
+</tbody></table><figcaption>Two ways to choose which files to merge</figcaption></figure>
+<p>{{fig:merging}} compares them, and it is a real trade-off. <b>We choose leveled merging,</b> with its cost stated. Reads are two thirds of the copy work, sessions are rewritten constantly, and each node is already {{fill_share}} full against its limit. Size-tiered's biggest merge can need free space as large as the data it merges, and these disks don't have {{node_data}} to spare. The price is close to half the disk's write rate at peak, and around ten full drive writes a day, so the nodes need drives made for heavy writing. If they can't have them, size-tiered is the answer, and it costs about two more nodes in each data centre to leave a node half its disk free. Either way the first level, where fresh files land, is merged size-tiered, so a burst of writes doesn't trigger a cascade.</p>
+<p>Deletes are where merging can do real harm. A delete can't just remove a key's row, because older versions of it sit in other files and on other copies, and they would look like the live value. So a delete writes a marker, a row with <code>deleted</code> set and its own version. {{fig:compaction}} follows a session through it. When the node merges its files, the older values under the marker go, and the marker stays. If the marker then went too, and one copy had missed the delete, the comparison between copies would see a value on one and nothing on the other, and copy the value back. The deleted session would sign in again.</p>
+<figure data-figure="compaction"></figure>
+<p>So a marker is kept for {{marker_days}}, and every range of keys is fully repaired at least every {{repair_days}}. Any copy that missed the delete is caught up while the marker still exists, with {{marker_margin}} to spare for a repair that runs late. A node that has been away longer than the marker's life is not allowed to rejoin with its old data: it is wiped and refilled from the other copies. Expiry needs no marker: <code>expires_at</code> travels with the value, so every copy agrees when it ends, and a merge drops it like a replaced version. Repair skips expired rows, since one copy may have merged them away and another not yet, and that is not a difference.</p>
+<p>A delete is a version like any other, with its own mark, so a delete and an update made without seeing each other are both kept. The owner's merge decides, as for any two versions: a cart keeps the update, and a "latest" kind keeps whichever has the later clock time.</p>
+<div class="talk"><p><b>Interviewer:</b> Once a merge reaches the bottom level, nothing older is left on that node. Why not drop the marker then?</p><p><b>You:</b> Because the bottom of this node isn't the bottom of the other copies. A copy that missed the delete still holds the value, and it is a perfectly valid version to the comparison. The marker has to outlive the slowest repair that could carry the delete to it, which is why its life is tied to the repair schedule and not to the merge.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Merging falls behind.</b> Under a long write burst, files pile up in the first level and every read asks more of them. Watch that count, and slow writes down before reads suffer.</li>
+<li><b>Many markers in a row.</b> A service that deletes keys in bulk leaves markers that a read must step over until they go. Deleting a whole kind is better done by dropping its files than key by key.</li>
+<li><b>Repair skipped for a week.</b> If a range goes unrepaired past {{marker_days}}, deleted values can return. The scheduler pages someone well before that.</li>
+</ul>
+
+<h3>A node comes back</h3>
+<p>A node that is away for a common outage of {{outage_h}} misses {{hint_count}}, {{hint_bytes}} of data. When it returns, its copies are behind, and reads that ask it may get old versions until it catches up. There are three ways to catch it up, and each covers a different case.</p>
+<p>The first is the stand-in's hints. While the node was away, coordinators gave its writes to stand-ins in its own data centre, spread over its neighbours. When it answers again, they send them over. However many stand-ins send, the returning node takes them in at {{stream_mb}} in all, so its live traffic isn't hurt, which takes {{replay_s}}. Hints are kept for at most {{hint_window_h}}, since a node away longer is probably not coming back soon.</p>
+<p>The second is the read path itself. Every read that sees two copies disagree sends the newer version to the stale one, as in {{fig:get}}. That fixes the keys people read, quickly, and does nothing for keys nobody reads.</p>
+<p>The third catches everything else. Each node keeps, for each range of keys it shares with other copies, a tree of hashes, one per range: each leaf is a hash of the keys and versions in a small slice of the range, and each parent a hash of its children. Two copies compare their top hashes first. Equal tops mean the whole range agrees, for the price of one hash. Different tops mean they compare the children, and so on down. {{fig:merkle}} shows one range where a single quarter differs, and {{fig:repair}} what is then sent, so only that quarter's keys are compared.</p>
+<figure data-figure="merkle"></figure>
+<figure data-figure="repair"></figure>
+<p>A node shares about {{node_ranges}} with its partners: its two hundred places, each held by three copies. Each range's tree has {{range_leaves}}, so a leaf covers {{keys_per_leaf}}. The leaf hashes of all its trees take {{leaf_hashes_bytes}}, against {{node_data}} for sending everything. Building them means reading the node's data once each repair cycle, {{build_mb}} spread over the week, which is small next to its live reads. So the trees are cheap to run over every range within {{repair_days}}, and they catch the write a hint lost or a dropped message.</p>
+<figure id="catch-up"><table class="compare">
+<thead><tr><th></th><th>Hints from stand-ins</th><th>Fix on read</th><th>Comparing trees of hashes</th></tr></thead>
+<tbody>
+<tr><td><b>Catches</b></td><td>Writes missed in an outage up to {{hint_window_h}}</td><td>Keys that are read</td><td>Any difference at all</td></tr>
+<tr><td><b>How soon</b></td><td class="good">Minutes after the node returns</td><td class="good">At the next read</td><td class="bad">Within {{repair_days}}</td></tr>
+<tr><td><b>Costs</b></td><td>Holding the writes on neighbours</td><td>A write for each stale read</td><td>Hashing, and a walk of every range</td></tr>
+<tr><td><b>Misses</b></td><td class="bad">Longer outages, a stand-in that dies</td><td class="bad">Keys nobody reads</td><td class="good">Nothing</td></tr>
+</tbody></table><figcaption>Three ways a copy catches up</figcaption></figure>
+<p>{{fig:catch-up}} compares the three. <b>We choose all three, each for its case:</b> hints for the common outage, because they bring a node back in minutes; fixing on read, because it costs nothing extra and keeps hot keys right; and the trees as the backstop that guarantees every range agrees within {{repair_days}}, which is also what makes the delete marker's life safe. A node that is gone for good is different again. An operator removes it from the list, and its ranges are copied to their new owners from the other copies. Its places are spread round the ring, so its ranges come from many senders at once, and the new owners each take in a slice.</p>
+<p>A node that joins is the same walk in reverse. An operator adds it to the list as joining, under a new epoch. Its places take ranges from their current copies, which stream those ranges' files to it at a capped rate, while every write for those ranges goes to both the old copies and the new one. Until it is marked up, only the old copies' answers count toward a write's two, since reads still ask only them; a write confirmed by the new node and one old copy could be missed by a read of the other two. Once its trees agree with the copies it is taking from, it is marked up, reads move to it, and the old copies drop the ranges they gave away.</p>
+<div class="talk"><p><b>Interviewer:</b> The stand-in holding a node's hints dies too. Are those writes lost?</p><p><b>You:</b> Not on a healthy side. Each of those writes was confirmed by two home copies, so the hint was only there to catch the third up sooner. The trees find the difference at the next repair, and a read finds it sooner. On a cut-off side it is different: there the stand-in was one of the two disks the write was confirmed on, which is the risk the first deep dive named.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The trees after a long outage.</b> After {{outage_h}} with the hints lost, there are about {{changed_per_leaf}} for each leaf, so nearly every leaf differs and the tree can skip almost nothing. The copies then swap a list of every key's version hash, {{list_bytes}}, and send only the values that differ, which is still a small part of the {{node_data}} a full copy would send.</li>
+<li><b>Repair floods the link between data centres.</b> A copy's other copies are in other buildings, so repair crosses the link that carries live traffic. Cap repair's rate, and catch up from the same data centre where a node holds hints there.</li>
+<li><b>A tree that goes stale.</b> When ranges move because a node joined, the trees for those ranges are rebuilt before they are trusted.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Disks, as merging takes more of their write rate</td><td>Merge backlog growing, files piling up in the first level, reads slowing</td><td>Slow writes down, add nodes, merge the newest levels size-tiered</td></tr>
+<tr><td>The link between data centres, during a rebuild or a long repair</td><td>Cross-site bytes per second near the link's limit, write times rising everywhere</td><td>Cap repair and rebuild rates, take catch-up data from the same building first</td></tr>
+<tr><td>Stand-ins, during a long cut</td><td>Held writes on each node of the connected side rising toward {{cut_hint_per_node}}</td><td>Stop at the window and leave the rest to the trees</td></tr>
+<tr><td>Disk space, as keys grow</td><td>Nodes past {{fill_share}} of their limit, and a lost node leaving {{node_data_lost}} on each</td><td>Add a node in each data centre before the limit, not after</td></tr>
+<tr><td>Deletes, if repair falls behind</td><td>Oldest unrepaired range approaching {{marker_days}}</td><td>Add repair capacity, page before the limit, never shorten the marker's life</td></tr>
+<tr><td>A key whose owner never merges</td><td>Versions returned per read, by kind</td><td>Cap versions per key and alert the owning team</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Two of three for writes and reads.</b> Two disks and an overlap, at the cost of a trip to another building on every request.</li>
+<li><b>Writing through a cut, for carts and sessions.</b> Shoppers keep shopping, and the price is two versions to merge later and a few writes on only one building's disks.</li>
+<li><b>Every unseen version kept.</b> No change is lost, and the owning service has to merge.</li>
+<li><b>A log, then sorted files, merged in levels.</b> Files that are easy to stream and compare, and about one disk read per get, paid for with nearly half of each disk's write rate at peak and drives made for heavy writing.</li>
+<li><b>Markers kept {{marker_days}}.</b> Deleted data stays on disk for that long, so it can never come back.</li>
+<li><b>Nodes stay on the list when they stop answering.</b> Short faults cost minutes of hand-back, not hours of copying, and only an operator moves data.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Read and write times as callers see them, per data centre, at the slowest.</li>
+<li>Hints held and handed back, per node.</li>
+<li>Versions returned per read, by kind, which shows how often changes really conflict.</li>
+<li>Merge backlog and first-level file count, per node.</li>
+<li>Age of the oldest unrepaired range, against the marker's life.</li>
+<li>Stale copies found and fixed on read, which shows how far behind copies run.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A strict "only if unchanged" write for kinds that need one, using agreement between a key's copies.</li>
+<li>Keys kept in order, so a service can read a range of them.</li>
+<li>A far region that receives copies after the fact, for disaster recovery, without slowing writes.</li>
+<li>Moving cold data to cheaper storage, keeping hot keys on the fast disks.</li>
+</ul>
+</section>

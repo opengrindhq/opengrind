@@ -1,0 +1,324 @@
+schema: 1
+scale:
+  - >-
+    About {{peak_req_s}} at the busiest minute, across all tenants. A request opens with {{prefix_tokens}} of the tenant's fixed text, then {{suffix_tokens}} from its user, and gets {{output_tokens}} of answer, so it ends at {{seq_tokens}}.
+  - >-
+    The weights take {{weight_bytes}}. A copy on {{acc_per_copy}} has {{cache_room}} left for the attention cache, which costs {{kv_per_token}}, so one opening is {{prefix_bytes}} of cache.
+  - >-
+    At {{mfu}} of peak a copy processes {{copy_tok_s}}, attention counted at full length, where it adds {{attn_share}} of the weights' work. In a step of {{tpot_target}}, {{batch}} answer while prompts are read at {{prefill_rate}}. Reading the weights and the streams' cache once takes {{decode_floor_s}} at {{hbm_bw}}, inside the step, so compute sets what a step holds.
+  - >-
+    With the opening kept, the first token comes in {{ttft_hit}}; read again, in {{ttft_miss}}, over the target of {{ttft_target}}. Fetched from another machine it takes {{peer_fetch_s}} first, from host memory {{host_fetch_s}}, and reading it again costs {{recompute_s}} of the copy's compute. At peak, with found openings read first, a found one's first token averages about {{ttft_queued}}.
+  - >-
+    At {{hit_share}} of requests finding their opening, a request makes a copy process {{work_hit}}, a copy finishes {{copy_req_s}}, and the peak needs {{copies}} at {{target_util}} of capacity. With nothing ever found the peak needs {{copies_no_cache}}.
+  - >-
+    The streams in flight hold {{active_bytes}}, leaving room for {{openings_fast}} in fast memory, and the host memory set aside holds {{openings_host}} more. An unused opening survives about {{turnover_s}}, and {{turnover_flood_s}} while one tenant floods the cache with openings that never repeat. About {{texts_in_use}} are in use; with one home copy each, a copy keeps at least {{homed_per_copy}}, and spread at random it could find at most {{random_hit_cap}} of the openings it is sent. Answers are clamped to {{answer_room_tokens}}, so every stream's reservation fits beside an opening of its own.
+  - >-
+    The largest tenant, {{tenant_share}} of the traffic, needs {{home_copies}} holding its opening. Its burst of {{burst_factor}} its usual rate adds {{burst_extra}}, and the fleet can add only {{safe_headroom_req_s}} before it passes {{burst_util_max}} of its capacity, the most at which found openings still start on time.
+  - >-
+    When {{burst_prompts}} of one tenant reach one copy together, another tenant's prompt read in arrival order waits {{fifo_ttft}}; with a cap of {{tenant_cap_share}} of each step it waits {{fair_ttft}}, and the burst's last prompt {{burst_own_ttft}}.
+  - >-
+    A new machine is useful after {{cold_ready_s}}, a warm one after {{warm_ready_s}}, both including {{fill_s}} to fill the cache from other machines. Carrying one burst at the target needs {{spare_copies}} kept warm, {{warm_cost_h}} if they ran nothing else, against {{deep_cost_h}} for enough serving copies to take two bursts.
+  - >-
+    A million tokens processed costs {{cost_work_m}}. A million sent costs {{cost_hit_m}} for a tenant whose opening is always found and {{cost_avg_m}} at the expected share. While memory is short, a kept opening earns its fast memory only when it is hit at least {{breakeven_hits_h}} on a copy.
+  - >-
+    The leak check sends three requests, each reading one new block of {{block_tokens}}, every {{probe_gap_s}} on every copy, {{probe_share}} of its work, {{checks_month}} across the fleet in a month.
+clarifications:
+  - question: 'How much traffic, and what does a request look like?'
+    answer: >-
+      About {{peak_req_s}} at the busiest minute, from thousands of customers whose fixed texts come to about {{texts_in_use}} in use at once. A typical request opens with {{prefix_tokens}} of the tenant's own fixed text, then {{suffix_tokens}} from its user, and gets {{output_tokens}} of answer.
+  - question: 'Which model, and on what hardware?'
+    answer: >-
+      One model of {{params}} with {{layers}}, {{q_heads}} for queries and {{kv_heads}} of keys and values in each layer, each of {{head_dim}}, served at sixteen bits. Each accelerator has {{hbm_usable}} free after its runtime, about {{peak_flops}} of dense sixteen-bit compute, and costs {{price}}. Round numbers you may move.
+  - question: 'What do customers notice, and what are the targets?'
+    answer: >-
+      The wait for the first token, then the pace. Aim for {{ttft_target}} to the first token and {{tpot_target}} for each token after it, at peak.
+  - question: 'Do customers tell us which part of the prompt is their fixed text?'
+    answer: >-
+      They can mark where it ends. Some mark it, some don't, and some put things in it that change every time, like a request id or the time. What you do with the mark is yours to decide.
+  - question: 'What else does a machine have besides its accelerators?'
+    answer: >-
+      Plenty of ordinary host memory, a link from it to each accelerator, and a network link to the weight store and to the other machines.
+  - question: 'Can two customers send the same fixed text?'
+    answer: >-
+      Yes. A popular template, a public set of tool descriptions, or a competitor's instructions that leaked. Either one can send anything it likes and time its own answers.
+    figures: [guess:sent]
+  - question: 'What must never happen?'
+    answer: >-
+      One customer learning anything about another customer's prompts, by any route, and you should be able to show it doesn't happen.
+  - question: 'How large is the largest customer, and how does its traffic move?'
+    answer: >-
+      It sends about {{tenant_share}} of the traffic, and it can jump to {{burst_factor}} its usual rate within a minute when it launches something. Many small customers send a request now and then.
+    figures: [budget:waiting]
+  - question: 'How fast can we add capacity?'
+    answer: >-
+      A new machine takes about {{boot_s}} to arrive and start its runtime, before it has any weights. Weights come over the network at about {{fetch_bw}} for each copy. What you keep ready is yours to decide.
+  - question: 'Do customers need to see what they used?'
+    answer: >-
+      Yes. Each wants its cost a million tokens, and wants to understand why it differs from another customer's.
+  - question: 'What is left out?'
+    answer: >-
+      How streams join a step inside one copy and how a long prompt is read inside it, keys, rate limits and the price list, serving several different models, and building a conversation's context. Take them as given.
+approaches:
+  - id: balancer-over-copies
+    name: Copies behind a load balancer, each keeping what it sees
+    idea: >-
+      Copies of the model behind a balancer that sends each request to the least loaded one. Each copy keeps the attention state of recent prompts and reuses it whenever the same text arrives, whoever sent it.
+    keyInsight: >-
+      It runs, but a request rarely lands where its opening is kept, so most openings are read again and the fleet drifts toward {{copies_no_cache}}; and reuse by content lets one tenant time another's text.
+    commonMistakes:
+      - 'Sizing by requests a second when most of each prompt could be found already read'
+      - 'Sharing kept openings between tenants because the text is the same'
+  - id: pinned-per-tenant
+    name: Kept openings per tenant, each opening pinned to a copy
+    idea: >-
+      Kept openings are keyed by tenant, and each opening is hashed to one copy, so every request finds its opening. Least recently used blocks leave when memory runs out, and copies are added when load rises.
+    keyInsight: >-
+      Nothing crosses tenants and openings are found, but the largest tenant needs {{home_copies}} holding its opening, so a fixed copy queues its burst, one-off openings push out valuable ones, and a copy added on load arrives after minutes with an empty cache.
+    commonMistakes:
+      - 'Evicting the least recently used block whatever it would cost to get back'
+      - 'Scaling on load alone when a new copy takes minutes to load and arrives with an empty cache'
+  - id: scoped-valued-routed-warm
+    name: 'Tenant keys checked on every hit, value-based eviction, routing by first token, a fair step, a ready pool and per-step costs'
+    idea: >-
+      The gateway keys each block from the tenant's secret, the version, the block before it and its tokens, and the copy checks tenant, tokens and version on every hit, with a prober that plants a secret as one test tenant and looks for it as another. Copies score kept blocks by hits times the cost to get them back over the bytes held, spill to host memory, keep an opening only when it is seen again, and evict first from the tenant furthest over its quota. The router sends each request to the copy with the soonest first token it can expect from where the opening is kept and what is queued, each step's prompt budget goes to the tenant served least for its share with a cap while another waits, and the gateway answers busy before a wait would miss. The pool follows a forecast, keeps headroom and a pool of ready machines sized to one burst, and the meter splits each step's time between tenants by tokens processed, or by memory held when memory was short.
+    keyInsight: >-
+      A kept opening is what lets the first token meet its target and cuts the fleet from {{copies_no_cache}} to {{copies}}, so every part of the design is about keeping it private, keeping the valuable ones, sending requests to them, and having them ready when copies arrive.
+    strong: true
+    commonMistakes:
+      - 'Sending every request to the least loaded copy, so the opening it needs is never there'
+      - 'Charging every tenant the same price a token whether its openings are found or not'
+wrongApproaches:
+  - id: size-by-requests
+    idea: Size the fleet from requests a second and the length of a whole prompt.
+    whyWrong: >-
+      Most of a request is the tenant's fixed opening. With it found a copy finishes {{copy_req_s}}; with nothing found every request makes a copy process all {{seq_tokens}}. Sizing without reuse asks for {{copies_no_cache}} where {{copies}} do, and says nothing about which tenant costs what.
+    counterexample: Two tenants send the same number of requests; one's opening is always the same, the other's changes every time.
+    probe: 'Two customers send the same number of requests a second. Do they cost you the same?'
+    figures: [first-token]
+  - id: shared-by-content
+    idea: Keep each opening once, found by its content, whichever tenant sent it, to save memory.
+    whyWrong: >-
+      A request whose opening is found starts in {{ttft_hit}} instead of {{ttft_miss}}, and the usage line says how many tokens were found. A tenant that sends a guess at another's text learns from one request whether the guess was right, and block by block how far it matches.
+    counterexample: One tenant sends what it thinks a competitor's instructions are, and times its first token.
+    probe: 'One customer sends a prompt that opens with text it guesses another customer uses. What can it learn from your answer?'
+    figures: [guess]
+  - id: least-recent
+    idea: When memory runs out, drop the block used least recently.
+    whyWrong: >-
+      It ignores what a block saves and what it costs to get back: one spilled to host memory comes back in {{host_fetch_s}}, one kept nowhere else costs {{recompute_s}} of compute. And a tenant whose openings never repeat makes every new block the newest, cutting how long a reused opening survives from {{turnover_s}} to {{turnover_flood_s}}.
+    counterexample: The largest tenant puts the time in the first line of its marked opening.
+    probe: 'The largest customer starts putting the time in the first line of its fixed text. What happens to everyone else''s first token?'
+    figures: [evict]
+  - id: least-loaded
+    idea: Send every request to the least loaded copy.
+    whyWrong: >-
+      Each copy keeps only {{openings_fast}} in fast memory and {{openings_host}} in host memory, so a request sent by load alone usually lands where its opening isn't, reads it again and starts after {{ttft_miss}} before any wait.
+    counterexample: A request arrives and three copies are idle, none holding its opening, while a fourth that holds it has a short queue.
+    probe: 'Your balancer is perfectly even. What share of requests find their opening, and what does their first token look like?'
+    figures: [route]
+  - id: pinned-copy
+    idea: Hash each opening to one fixed copy, so it is always found.
+    whyWrong: >-
+      The largest tenant sends {{tenant_share}} of the peak, which needs {{home_copies}} at the target, and {{burst_factor}} as many in a burst. One fixed copy can't serve either, and its queue becomes the first token of every request behind it.
+    counterexample: The largest tenant launches something and sends {{burst_factor}} its usual traffic.
+    probe: 'Every request with the largest customer''s fixed text goes to its one copy. What happens when it launches something?'
+    figures: [route]
+  - id: arrival-order
+    idea: Each copy reads waiting prompts in the order they arrived.
+    whyWrong: >-
+      When {{burst_prompts}} of one tenant land on a copy in the same second, another tenant's prompt behind them waits {{fifo_ttft}}, over the target, for a tenant that did nothing.
+    counterexample: A burst of one tenant reaches a copy a moment before another tenant's single prompt.
+    probe: 'Ten prompts of one customer reach a copy a moment before one prompt of another. When does the second customer see its first token?'
+    figures: [budget]
+  - id: scale-on-load
+    idea: Add copies when the ones there get busy, and remove them when they are quiet.
+    whyWrong: >-
+      A new machine is useful only after {{cold_ready_s}}, and a fresh copy does under a third of a filled copy's work until its cache is filled. A burst of {{burst_extra}} is over, or has missed its targets, before the copies it asked for arrive.
+    counterexample: The largest tenant bursts twice within ten minutes.
+    probe: 'Your autoscaler sees the copies busy and asks for more. When do they start helping, and what happens meanwhile?'
+    figures: [lead]
+  - id: flat-price
+    idea: Charge every tenant the same for each token it sends.
+    whyWrong: >-
+      A tenant whose opening is always found costs {{cost_hit_m}}; one whose opening is never found, {{cost_work_m}}. A flat price makes the careful tenant pay for the careless one, and nobody can check it against the fleet's bill.
+    counterexample: One tenant's fixed text changes every request and another's never does.
+    probe: 'Finance asks what each customer really cost last month. How do you answer, and how would you know the answer is right?'
+hints:
+  - level: 1
+    text: Before counting copies, how much of a request's work is the tenant's fixed text, and what if it were already read?
+    when: They size the fleet by requests a second with no reuse.
+  - level: 2
+    text: A request whose opening was already read starts much sooner. What could a customer learn by timing its own requests?
+    when: They reuse kept state by content, across customers.
+  - level: 3
+    text: Each copy keeps only a few hundred openings. Which ones are worth keeping, and what would each cost to get back?
+    when: They drop blocks by recency alone, or say keep everything.
+  - level: 4
+    text: A request lands on a copy that doesn't hold its opening. What does that cost, and how would you choose a copy where it is?
+    when: They send requests by load alone, or pin each opening to one copy.
+  - level: 5
+    text: A new copy takes minutes to arrive and starts with nothing kept. What would you have ready when a burst comes?
+    when: They scale on load as if a copy were ready in seconds.
+deepDives:
+  - question: 'Two customers may send the same fixed text. How do you share kept state without one learning about the other, and how would you show it?'
+    goodAnswer: >-
+      Sees the timing difference, {{ttft_hit}} against {{ttft_miss}} in one request, and that the found count in the usage line makes it exact, so content-only keys leak, and block by block a tenant can learn how far a guess matches. Rejects hiding hits by padding, since every request then waits {{ttft_miss}} and hiding must be perfect everywhere. Has the gateway key each block with a keyed hash of the tenant's secret, the model version, the key of the block before it and its tokens, so the same text from two tenants never meets, and has the copy check tenant, tokens and version on every hit, refusing and counting a mismatch. Shares within a tenant by default and adds the end user to the key when the tenant asks. Gives up memory for text two tenants share and measures it. Adds a prober: every {{probe_gap_s}} on every copy one test tenant sends a fresh random block after a fixed lead block twice, so the copy keeps it as it keeps any opening seen again, and a second test tenant sends the same blocks; anything found drains the copy. Sees that a check sent once would test nothing, since an opening seen once is freed when its request ends. Rotates the checks between fast memory, host memory and a fetch from another copy, since each is its own read path. Sizes it: {{probe_share}} of the work, and a clean month of {{checks_month}} bounds the crossing rate on each path without proving zero, while real lookups outnumber the checks by thousands of times, so the check on every hit is what stops a crossing and the prober notices when that check breaks. Names what can still go wrong: eviction pressure as a signal of a neighbour's volume, closed by quotas only inside a tenant's quota, freed blocks holding old data, and sharing within a tenant. Under the push, rotates the tenant's secret to a new version, which drops its kept blocks for new lookups; says requests already running keep reading the blocks they hold, since a block being read is never evicted and the tenant check does not depend on the key; new requests get keys from the new secret, find nothing and read the opening again, so for a short while that tenant's first requests on each of its copies take about {{ttft_miss}} and its old blocks fade by score and leave. Nothing crosses at any point, because a block's tenant is checked on every hit whatever its key, and the meter counts those rereads as the tenant's own choice of rotation.
+    push: 'At noon a customer''s security team asks that nothing kept for it before noon is ever used again, while hundreds of its requests a second are reading its kept openings. What happens to the requests running at noon and to the ones that follow, and is there any moment when something could cross?'
+    figures: [guess, schema:blocks, canary]
+  - question: 'Each copy keeps only a few hundred openings. When memory runs out, what leaves?'
+    goodAnswer: >-
+      Works out that per byte every opening saves the same for each hit, so what separates them is how often they are hit and where they would come back from: {{host_fetch_s}} from host memory with no compute, against {{recompute_s}} of the whole copy's compute to read again. Scores each unread block by expected hits times the cost to get it back over its bytes, never evicts a block being read, evicts a block only after those that follow it, decays hits over a few minutes, and spills to host memory when the score beats the lowest there. Sees that a tenant whose openings never repeat cuts how long a reused opening survives from {{turnover_s}} to {{turnover_flood_s}}, and that scoring by hits alone evicts a real new opening behind the flood. Puts a floor in money under the score: while memory is short an opening hit fewer than {{breakeven_hits_h}} on a copy saves less than its fast memory costs, so it lives in host memory. Keeps a marked opening past its request only on its second sight, remembering a key in a small table the first time, and evicts first from the tenant furthest over its quota, so a flood costs its own tenant. Names what can still go wrong: each new opening is read twice, the table of keys fills and forgets, and a lost machine takes both tiers. Under the push, says the first request on each copy reads the opening and the copy remembers its key; while that request is still running its blocks can be found by the same tenant, so a request arriving within that time shares them, and the second sight marks them kept, so each copy pays about one extra read, {{recompute_s}} of compute, once. The directory knows nothing yet, so the first requests go where the first token looks soonest and read the opening, missing the target at about {{ttft_miss}} for the first second or two; as copies report what they keep, the router sends requests to them and later ones start in {{ttft_hit}}. Says the cost of that minute falls on the launching tenant, which the meter shows as tokens read, not found.
+    push: 'At peak a customer starts using a brand-new fixed text, and within a second it is sending dozens of requests a second with it. Walk me through its first minute: what each copy does with the text, and what its users see.'
+    figures: [evict]
+  - question: 'Where should each request go, and what stops one customer''s burst from delaying everyone else''s first token?'
+    goodAnswer: >-
+      Rejects the least loaded copy, which reads openings again everywhere, and a fixed copy per opening, which can't carry the largest tenant's {{tenant_share}} of the peak, needing {{home_copies}}. Sees that spread at random a copy finds at most {{random_hit_cap}} of the openings it is sent. Has the router estimate, for the copies the directory says keep the opening and two picked at random, the queued prompt tokens over {{prefill_rate}}, plus getting the opening (nothing, {{host_fetch_s}}, {{peer_fetch_s}} or reading again), plus the user part, and pick the soonest, counting grants made since a copy's last report. Sees that a tenant's set of copies grows by itself during a burst and shrinks after. Within a copy, sees that {{burst_prompts}} of one tenant read in arrival order make another's prompt wait {{fifo_ttft}}, and shares each step's budget by a fair queue in prompt tokens: the tenant served least for its share over the last few seconds goes first, no tenant takes more than {{tenant_cap_share}} while another waits, found openings ahead of those read again inside a tenant and long prompts in slices, so the other tenant waits {{fair_ttft}} and the burst's last prompt {{burst_own_ttft}}, and a found opening's first token averages about {{ttft_queued}} at peak. Answers busy before a wait would pass {{ttft_target}}. Has the copy reserve memory for the whole answer before saying yes, with the gateway clamping answers to {{answer_room_tokens}} so {{batch}} each with an opening of its own still fit, and caps one tenant at {{tenant_cap_share}} of a copy's streams while another waits. Adds a fleet limit: past {{burst_util_max}} of the fleet's capacity found openings start late on every copy, so a tenant above its guaranteed share is answered busy rather than borrowing more. Under the push, says that splitting in proportion to shares would give the small tenant a sliver and seconds of wait, but the fair queue serves the tenant with the lowest count first, and the small one, having sent nothing lately, goes first and is read within its cap in about {{fair_ttft}}. The two bursting tenants share the rest of each step by their counts, their later prompts pass the target, and the gateway answers those busy with a time to try again while the router moves the rest to other copies.
+    push: 'Two large customers each put ten prompts on the same copy in the same second, and a small customer, with a tiny share of the fleet, puts one prompt there a moment later. When does each of the three see its first token?'
+    figures: [route, budget]
+  - question: 'A new copy takes minutes to be useful. How do you grow the pool, and how do you know what each customer cost?'
+    goodAnswer: >-
+      Works out the lead time: {{boot_s}} for a machine and its runtime, the weights over the network to {{cold_lead_s}}, and {{fill_s}} to fill the cache from other machines, about {{cold_ready_s}} in all, while a fresh copy does under a third of a filled copy's work. Sees that the fleet can add only {{safe_headroom_req_s}} of a burst of {{burst_extra}} before passing {{burst_util_max}} of its capacity, so the rest is answered busy for the bursting tenant until more copies join. Rejects holding the peak fleet all day, and deep headroom, which costs {{deep_cost_h}} of serving copies that can do nothing else. Follows a forecast, asking for machines {{cold_ready_s}} ahead, keeps headroom at {{target_util}}, and holds {{spare_copies}} on warm machines with weights in host memory, ready in {{warm_ready_s}}, at {{warm_cost_h}} if idle, lent to deferred work that is stopped first. Scales down slowly, the lowest-scoring copy first, draining its streams. Splits each step's time between tenants by tokens processed, found tokens counting as none, or by memory held when the step refused or evicted to admit a stream, so a tenant whose opening is always found costs {{cost_hit_m}} against {{cost_work_m}}, and checks that the hourly sum plus the platform's own overhead equals the fleet's bill. Under the push, says each step was logged keyed by request, attempt, copy and step number, so the steps the dead copy logged are charged once even if a line arrives twice, and steps it ran but never logged are lost to the bill, a few steps of {{tpot_target}}, and show as a gap the hourly check reports. Each stream resumes on another copy as a new attempt of the same request, and the gateway passes on tokens only from the current attempt: the new copy reads the opening, the user part and the tokens already sent again, and marks those steps as recovery, so the reread goes to the platform's overhead, not to the tenant. Only the tokens the new attempt makes are billed to the tenant; a late line from the old attempt is counted once, and its steps after the cancel go to overhead, since their tokens were dropped.
+    push: 'A machine dies halfway through an hour with dozens of streams of several customers on it, and they resume on other copies. What does each customer''s bill show for that hour, and who pays for reading their openings again?'
+    figures: [lead, add-copy, tenant-hours]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: >-
+      The share of opening tokens found as tenants grow, seen as found share under {{hit_share}} and survival under {{turnover_s}}; a burst on top of a burst, seen as the ready pool empty; the router when it restarts; a lost machine; a leak alarm; and the cost in quiet hours against {{cost_avg_m}}. For each, the signal and what they would do.
+  - question: The router restarts. What is lost, and what do customers see?
+    goodAnswer: >-
+      Streams already answering carry on, since the router never touches a token. A standby rebuilds the directory from the copies' reports in a few seconds. Until then requests go to the least loaded copies, read their openings again and start in about {{ttft_miss}}, and some are answered busy. Grants nobody used lapse with their lease.
+  - question: 'The usage line tells each customer how much of its prompt was already read. Why keep it?'
+    goodAnswer: >-
+      With keys per tenant it tells a tenant only about its own requests, and it explains the bill. Removing it protects nothing, since the first token shows the same thing, so the fix is that there is nothing of anyone else's to find.
+  - question: 'An app loses its connection halfway through an answer and sends the same request again. What happens?'
+    goodAnswer: >-
+      Closing the stream cancels the attempt within a step, the copy frees what the stream held, and the tenant pays only for the tokens made. A request id seen again within ten minutes joins the stream still running or is answered busy, and never starts a second answer, so nothing is made or billed twice.
+  - question: 'How would you show that one customer''s burst does not slow another customer''s first token?'
+    goodAnswer: >-
+      A test tenant sends one fixed request a second to each group of copies. While any tenant runs above twice its usual rate, the test tenant's tail first token is compared with its own in quiet hours, and if it stays a quarter higher for three minutes an alarm names the tenants that were bursting. Then lower the fleet limit below {{burst_util_max}} or the cap in each step below {{tenant_cap_share}}.
+  - question: How would you bring the cost of a million tokens down?
+    goodAnswer: >-
+      Raise the found share: show tenants which part of their fixed text changes so they can move it after the mark, and add host memory where survival is short. Keep openings at eight bits in host memory once a quality check passes. Read an opening shared by several streams once a step. Fill the ready machines with deferred work. Measure it per tenant from the meter, against {{cost_avg_m}} today.
+  - question: How do you roll out a new model version?
+    goodAnswer: >-
+      Weights are files that never change, with checksums. Copies of the new version start from the ready pool, check every shard and answer fixed prompts with recorded answers before taking work. Block keys include the version, so no copy ever reads cache another version made, and the new copies start with nothing kept and fill from each other. A small share of traffic goes first, then old copies drain.
+rubric:
+  - dimension: requirements
+    strong: Asks for prompt, fixed-text and answer lengths, both latency targets, the hardware, how large and bursty the largest customer is, how fast capacity arrives and what must never cross, and says what is left out.
+    weak: Asks only for requests a second, or never asks how much of each prompt is reused.
+  - dimension: estimation
+    strong: Works out the weights, the cache per token and an opening's size, the room for openings in each tier, the step budget, the first token with and without the opening kept, the copies needed with and without reuse, the lead time of a copy, and the cost a million tokens per kind of tenant.
+    weak: Sizes by requests a second, counts only the weights, or never ties reuse to the first token or the fleet.
+  - dimension: architecture
+    strong: A gateway that keys blocks and holds the stream, a router with a directory of where openings are kept, copies with a host tier, a pool manager, a meter off the request path and a prober. Says where each piece of state lives and what a crash loses.
+    weak: A load balancer over copies, with no idea where openings are kept or what a stale view costs.
+  - dimension: deepDive
+    strong: Keys kept state per tenant and checks every hit, scores eviction by what a block saves and costs to get back with protection against floods, routes by expected first token with a fair share of each step, and scales from a worked lead time with a ready pool and per-step costs, each with its limits.
+    weak: Names caching, routing or autoscaling with no mechanism and no number, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as text two tenants share kept twice, each new opening read twice, the bursting tenant's own wait, machines held ready, and logging every step. Names what breaks first and what they would watch.
+    weak: Presents reuse as free, or misses that it can leak and that it makes tenants cost very different amounts.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - side channel
+  - second hit
+  - warm pool
+  - scoped to the tenant
+  - fair queue
+  - leak check
+  - prefix-aware routing
+  - eviction score
+  - host tier
+  - found count
+safeWords:
+  - for: side channel
+    say: what a customer can learn by timing its own requests
+  - for: second hit
+    say: text that is sent once and never again
+  - for: warm pool
+    say: what is in place when a burst arrives
+  - for: scoped to the tenant
+    say: who can find a kept block
+  - for: fair queue
+    say: how a step's reading is divided between customers
+  - for: leak check
+    say: how you would notice a crossing
+  - for: prefix-aware routing
+    say: which copy a request goes to
+  - for: eviction score
+    say: what leaves when memory is full
+  - for: host tier
+    say: where else a kept block could live
+  - for: found count
+    say: what the usage line reports
+interviewerNotes: >-
+  Most candidates design a balancer over copies and say the cache will help. The round is about what a kept fixed text is worth and what it risks. Ask how much of a request is the customer's fixed text and listen for the first token with and without it kept, and for a fleet sized with reuse. Ask what a customer could learn by sending another customer's text: a strong candidate sees the timing and the found count, not just the content. Tell them a copy holds only a few hundred openings and see whether eviction considers what a block costs to get back and what a tenant that never repeats does to everyone else. Ask where a request goes during a burst, then put ten prompts of one customer on a copy ahead of another's. Ask how long a new copy takes to be useful; the answer is minutes, and a fresh copy has nothing kept. Push for a cost a million tokens per customer and how they would know it is right. Don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Most of each request is the customer's fixed text, and reading it is most of the work. Keep the attention state it leaves behind and the first token comes in a fraction of the time and the fleet shrinks to a third. Everything else follows from that saving: keep it private by naming every kept block with a key only that customer can make and checking it on every use; keep the blocks that would cost the most to get back, and never let a customer whose text never repeats push out the rest; send each request where its text is kept unless the queue there costs more than fetching it; share each step so a burst waits behind itself; and have copies ready ahead of need, since a new one takes minutes and arrives empty. Then charge each customer for what its requests really made the copies do.
+  prerequisites:
+    - That a language model leaves attention state behind for every token it reads
+    - What an accelerator's fast memory is, and that host memory is larger and slower
+    - What a cache and an eviction policy are
+    - That a hash can clash, so a match must be checked
+  analogies:
+    - A print shop that keeps each customer's letterhead plates. Plates are kept in the customer's own locked drawer, so nobody learns a rival's design by asking for the same one, and the shop clears out the plates nobody orders twice before the ones that took longest to make.
+    - A restaurant that seats a party at the table already set for it, unless that table's waiter is swamped, in which case another table is set for it.
+  lesson:
+    - ask: 'One customer''s app sends a prompt. What does each part do with it, and what comes back?'
+      goal: >-
+        Follows the prompt from the app to the gateway, which checks the key, tags the tenant and holds the stream, and on to a copy that holds the whole model on {{acc_per_copy}} and streams the answer back token by token, and asks how long the fixed text, the user's part and the answer are.
+      figures: [diagram:start]
+    - ask: 'What does one copy hold in memory, and how much room is left for kept fixed text?'
+      goal: >-
+        Works out {{weight_bytes}} of weights, {{kv_per_token}} of cache and {{prefix_bytes}} for one opening, takes the streams in flight, {{batch}}, from the next step's sum, and says a copy keeps about {{openings_fast}} in fast memory, so the kept openings, not the streams, fill it.
+      figures: [diagram:data, memory]
+    - ask: 'How long does the first token take with the fixed text kept, and without it? What does that do to the fleet?'
+      goal: >-
+        Says {{ttft_hit}} against {{ttft_miss}} against a target of {{ttft_target}}, and {{copies}} at {{hit_share}} found against {{copies_no_cache}} with nothing kept, so the first-token promise rests on where openings are kept and where requests go.
+      figures: [diagram:data, first-token]
+    - ask: 'Two customers send the same fixed text. What could one learn about the other, and how do you stop it?'
+      goal: >-
+        Names the timing gap and the found count as the leak, keys each block from the customer's secret, the version, the block before it and its tokens, and checks tenant, tokens and version on every hit. Says why it holds: only the gateway holds the secrets, so a copy can match a key but never make one for another tenant, and says what is given up.
+      figures: [diagram:private, guess, schema:blocks]
+    - ask: 'Memory is full and room is needed. Which kept text leaves first?'
+      goal: >-
+        Scores blocks by hits times the cost to get them back over bytes, uses host memory on the same machine as a second tier at {{host_fetch_s}} against {{recompute_s}}, never evicts a block being read, and keeps text only when it is seen again, so a flood of one-off text costs its own customer.
+      figures: [diagram:spill, evict]
+    - ask: 'A request could go to three copies. Which one, and how do you know?'
+      goal: >-
+        Estimates each copy's first token from what is queued and where the text is kept, picks the soonest, and says why neither the least loaded copy nor a fixed copy per text works. The copy, not the router, decides whether its memory is free and checks every block, so a stale directory costs a slower start, never a wrong answer.
+      figures: [diagram:route, route]
+    - ask: 'Ten prompts of one customer reach a copy just before another customer''s one. Who reads first?'
+      goal: >-
+        Shares each step's prompt budget by tokens served lately for each customer's share, caps one customer at {{tenant_cap_share}} while another waits, and gives {{fair_ttft}} against {{fifo_ttft}}, with busy answers before a wait would miss.
+      figures: [diagram:share, budget, busy]
+    - ask: 'A burst comes and a new copy takes minutes. What do you keep ready?'
+      goal: >-
+        Works out about {{cold_ready_s}} for a new machine and {{warm_ready_s}} for a ready one, follows a forecast, keeps headroom, sizes {{spare_copies}} ready for one more burst, and fills a new copy's openings before requests come, since it arrives empty.
+      figures: [diagram:scale, lead, add-copy]
+    - ask: 'What did each customer cost last hour, and how would you know it is right?'
+      goal: >-
+        Splits each step's time by tokens processed, or by memory held when memory was short, gives {{cost_hit_m}} against {{cost_work_m}}, keys each share by request, attempt, copy and step so a line sent twice counts once, and checks the hourly sum against the fleet's bill.
+      figures: [diagram:cost, tenant-hours]
+    - ask: 'If a change ever let one customer find another''s kept text, what would notice, and how soon?'
+      goal: >-
+        Counts mismatches on every hit, adds a prober that plants a secret as one test tenant and looks for it as another every {{probe_gap_s}} on every copy, and says what a clean month of {{checks_month}} proves and what it doesn't.
+      figures: [diagram:proof, canary]
+    - ask: 'Walk one request whose fixed text is kept, from the app to its last token.'
+      goal: >-
+        Walks keys made at the gateway, the router asking the directory, the reservation and grant, the copy checking every block, and tokens streamed through the gateway.
+      figures: [diagram:route, serve]
+    - ask: 'What breaks first as load grows, and what happens when a copy is lost in the middle of an answer?'
+      goal: >-
+        Names the found share falling, a burst on a burst, a router restart, a lost machine, a leak alarm and the cost in quiet hours, with a signal for each. Walks a lost copy: the router grants a new attempt elsewhere, the new copy goes on from the next token, and the gateway drops anything the old attempt still sends, so the app sees one unbroken answer.
+      figures: [diagram:route, lost-copy]
+  practiceVariants:
+    - change: Fixed texts grow to five times as long, as for customers sending whole manuals.
+      teaches: How each kept opening fills more memory, fewer fit on a copy, and the gap between a found and a lost opening widens past the first-token target.
+    - change: Half the customers require that kept state is never shared even between their own users.
+      teaches: How keys per end user shrink reuse, raise the fleet toward the no-reuse size, and change each customer's cost.
+    - change: Machines become available only in blocks of an hour, at a lower price.
+      teaches: How the lead time and the ready pool change when capacity is bought ahead, and how the forecast becomes the main control.

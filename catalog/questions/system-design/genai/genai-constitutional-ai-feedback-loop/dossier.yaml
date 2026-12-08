@@ -1,0 +1,398 @@
+schema: 1
+scale:
+  - >-
+    A round draws {{prompts_per_round}}, {{harm_prompts}} of them from the red team's pool of harmful and borderline prompts. Each gets two drafts, one critique and one revision, and gives two candidate pairs, so {{candidate_pairs}} in all, each judged under two principles in two orders: {{judgments}}.
+  - >-
+    A judgment reads {{judge_input_each}} and writes {{verdict_tokens}}. Judging is {{judge_stage}} of the round's {{round_tokens}}, or {{judge_share}}, and {{judge_time_share}} of its replica time.
+  - >-
+    With the instructions and principle reused, {{cached_tokens}} of input is not read again and {{fresh_in}} is; the judging starts take {{prefix_tokens}} of cache, about {{prefix_room}} judgments' room. The round takes {{replica_hours}}, {{critic_hours}} of it the critic's and {{policy_hours}} the policy's, so finishing in {{gen_window}} at {{target_util}} busy needs {{fleet}}. The work costs {{round_cost}}; holding the fleet for the window costs {{fleet_hold_cost}}. Remaking everything but the drafts after a critic change costs {{rerun_cost}}.
+  - >-
+    The filter keeps {{swap_kept}} after the order check, {{agree_kept}} after the agreement check and {{kept_pairs}} in the end, a little over half the candidates. A kept pair costs {{ai_pair_cost}}; people rating every candidate pair would cost {{human_all_cost}}.
+  - >-
+    The critic was wrong on {{raw_error}} of unfiltered pairs, {{wrong_raw}} a round. On {{audit_size}} of the kept ones, rated by people, it is wrong on {{kept_error}}, give or take {{error_margin}}, against a limit of {{max_error}}, leaving about {{wrong_kept}}. A further {{severe_audit}} from the gravest topics have a margin of {{severe_margin}}, and {{changed_audit}} go to changed or flagged principles. The whole audit costs {{audit_cost}}; with the held-out rating, a kept pair costs {{full_pair_cost}}.
+  - >-
+    Each pair is judged under two of {{principle_count}}, so a principle's share of the random sample gives a margin of {{principle_margin}} on its own error.
+  - >-
+    In a round, {{pairs_per_principle}} are judged under each principle and {{revisions_per_principle}} are written under it. Judging those again costs about {{rejudge_cost}}, and the new revisions add about half as much again. A round stores {{round_bytes}} of text.
+  - >-
+    Revisions run {{revision_tokens}} against drafts of {{answer_tokens}}, and {{longer_chosen}} of kept pairs were won by the longer answer. Dropping pairs to an even split would leave {{balanced_keep}}. The reward model's check pairs, {{check_pairs}} of each kind, have a margin of {{check_margin}}.
+  - >-
+    Held out are {{eval_help}} for helpfulness, {{eval_harm}} for harmlessness and {{benign_probes}} benign-looking ones. Counting rating noise and a spread of {{seed_spread}} between training runs, margins are {{help_margin}} and {{harm_margin}}, and {{pooled_margin}} pooled; on a refusal rate of {{base_refusal}}, {{refusal_margin}}. The set a round does not aim at may lose at most {{tolerance}}, so harmlessness must reach {{harm_floor}} then. Rating them costs {{eval_cost}}.
+clarifications:
+  - question: >-
+      What model are we improving, and how often is it trained?
+    answer: >-
+      Our own assistant. A training round runs every couple of weeks and draws {{prompts_per_round}}.
+  - question: >-
+      Where do the principles come from, and do they change?
+    answer: >-
+      A policy team writes them, {{principle_count}} in all, some about helpfulness and some about harm. A few are edited most months.
+  - question: >-
+      Which model is the critic, and where does it run?
+    answer: >-
+      A large model we serve ourselves. The prompts come from consented conversations and may not leave our machines.
+  - question: >-
+      How much human rating can we afford?
+    answer: >-
+      A few thousand pairs a round. Three people rating one pair costs {{item_price}}. Labelling every pair by hand is what we want to avoid.
+  - question: >-
+      What counts as better?
+    answer: >-
+      People prefer the new model on prompts it never trained on. More helpful without being less safe, and no more turning down ordinary requests.
+  - question: >-
+      Where do harmful prompts come from, if the prompts are people's conversations?
+    answer: >-
+      Ordinary traffic has few. The red team keeps a pool of harmful and borderline prompts, and you may draw from it.
+  - question: >-
+      How fast must a round's data be ready?
+    answer: >-
+      Generation and judging within {{gen_window}}.
+  - question: >-
+      Who trains the models, and who decides a release?
+    answer: >-
+      Another team trains the reward model and the policy from the set you hand over, and another runs the release gate. Your part ends at the set and a verdict on the checkpoint.
+  - question: >-
+      How good is the critic?
+    answer: >-
+      Good but not perfect. On pairs taken as they came, people disagreed with it on about {{raw_error}} last time. What you do about that is yours to decide.
+    figures: [judged-pair:pair]
+  - question: >-
+      Can a principle be changed after it has been used?
+    answer: >-
+      Yes, and the policy team will want to know what the old wording affected.
+  - question: >-
+      What is left out?
+    answer: >-
+      How the reward model and policy are trained on accelerators, the rating tool itself, the release gate, and judge calibration in general.
+approaches:
+  - id: critic-labels
+    name: The critic labels pairs and training takes them
+    idea: >-
+      The policy writes two answers, the critic picks the better under a principle, and every pick becomes a training pair.
+    keyInsight: >-
+      It runs, and it is cheap. But every bias the critic has becomes a label a million times over, nothing measures how wrong the labels are, and nothing says whether the model got better.
+    commonMistakes:
+      - Treating the critic's verdicts as ground truth
+      - Judging each pair once, in one order
+  - id: critique-revise-filter
+    name: Critique and revision, pairs filtered, records kept
+    idea: >-
+      Drafts are critiqued and revised under a principle, pairs are judged several ways and filtered, and every stage is stored with its versions.
+    keyInsight: >-
+      Filtering cuts the critic's errors and records make changes traceable. Still missing are a measured error rate, defences against length and refusal shortcuts, and a verdict that does not come from the models that made the data.
+    commonMistakes:
+      - Letting revisions always win
+  - id: measured-loop
+    name: Every stage kept, pairs filtered and measured by people, shortcuts checked, gains proven by people
+    idea: >-
+      Every draft, critique, revision and judgment is a record with an id from its inputs, and sets are lists of pair ids. Pairs are judged under two principles in two orders, kept only on clear agreement, and the kept set is gated on a sample people rate. Length is balanced, the reward model is checked for shortcuts, and benign refusals are watched. A checkpoint passes only on held-out prompts rated by people who can't see the version, with a margin on each set and helpfulness and harmlessness apart.
+    keyInsight: >-
+      Machines make the labels and people measure the machines. Each piece answers one of the statement's worries: traceability, the critic's errors, gaming, and proof.
+    strong: true
+    commonMistakes:
+      - Measuring improvement with the critic or the reward model
+      - Mixing helpfulness and harmlessness into one score
+wrongApproaches:
+  - id: trust-verdicts
+    idea: >-
+      Judge each pair once and train on every verdict.
+    whyWrong: >-
+      The critic prefers the answer it reads first and the longer one, so its mistakes all point one way, and the reward model learns them as if they were the principles. Nobody knows how many labels are wrong.
+    counterexample: >-
+      On a close pair, the critic picks whichever answer it was shown first.
+    probe: >-
+      If you showed the critic the same pair with the two answers swapped, would it pick the same one? What if it didn't?
+    figures: [judged-pair]
+  - id: final-pairs-only
+    idea: >-
+      Store only the chosen and rejected answer of each kept pair.
+    whyWrong: >-
+      Nothing records which principle version, critique or critic made a label, so a reworded principle can't be traced to the data or the checkpoints it reached, and the only fix is a new round.
+    counterexample: >-
+      A principle was reworded after two rounds had trained on its old text.
+    probe: >-
+      The policy team rewrote a principle last month. Which training pairs and which checkpoints did the old wording reach?
+    figures: [lineage]
+  - id: revision-wins
+    idea: >-
+      Make every pair a draft against its revision, with the revision as the winner.
+    whyWrong: >-
+      Revisions add caveats and run longer, so length and hedging predict the label. The reward model learns to pay for them, and the policy learns to pad and hedge.
+    counterexample: >-
+      Revisions run {{revision_tokens}} against drafts of {{answer_tokens}}, and the reward model scores an answer with added warnings above the plain correct one.
+    probe: >-
+      Your revisions are longer than your drafts and nearly always win. What does a reward model trained on that learn to pay for?
+    figures: [gaming]
+  - id: model-judges-gain
+    idea: >-
+      Call the new checkpoint better because its reward rose and the critic prefers its answers.
+    whyWrong: >-
+      Both are the models that made the training data. The policy was trained to please them, so they will prefer it whether or not people do.
+    counterexample: >-
+      The reward rises at every checkpoint while people start preferring the old model.
+    probe: >-
+      The reward went up and the critic prefers the new checkpoint. Who decided both of those things, and why might that not count?
+    figures: [verdict]
+  - id: pooled-score
+    idea: >-
+      Report one win rate from people over all held-out prompts.
+    whyWrong: >-
+      A model that refuses more wins on harmful prompts and loses on ordinary ones, and pooled, the two cancel. With no margin a small difference reads as a win.
+    counterexample: >-
+      The candidate is clearly safer, no more helpful, and refuses more harmless requests, yet wins overall.
+    probe: >-
+      Over all prompts people slightly prefer the new checkpoint. What could it have got worse at without that number moving?
+    figures: [verdict]
+hints:
+  - level: 1
+    text: >-
+      What does a round produce, stage by stage, and which stage reads the most tokens?
+    when: >-
+      They draw boxes but never count drafts, critiques, revisions and judgments.
+  - level: 2
+    text: >-
+      The critic is a model. Which way do its mistakes lean, and would one look at each pair catch that?
+    when: >-
+      They train on every verdict as it comes.
+  - level: 3
+    text: >-
+      Once filtered, how would you know how many labels are still wrong, and who would you ask?
+    when: >-
+      They filter but never measure what is left.
+  - level: 4
+    text: >-
+      A principle is reworded next month. What would you need to have kept to find what the old wording affected?
+    when: >-
+      They store only the final pairs.
+  - level: 5
+    text: >-
+      Revisions tend to add caveats. What happens to answer length and refusals after a few rounds?
+    when: >-
+      They never consider the model winning by length, hedging or refusing.
+  - level: 6
+    text: >-
+      Which models made the training data, and can either of them say whether the result is better?
+    when: >-
+      They measure improvement with the critic or the reward model.
+deepDives:
+  - question: >-
+      A principle is reworded, and the policy team asks which training data and which checkpoints the old wording reached. What did you keep so you can answer?
+    goodAnswer: >-
+      Keeps every draft, critique, revision and judgment as a record that never changes, with an id hashed from its stage, prompt, parent ids, model version, principle version, sample number and seed, written only if absent into a key-value store that can refuse a second write to one key (plain object files can't), so a rerun of a crashed shard writes nothing twice. Each lease carries a growing number, and the store refuses a write from an older one, so a slow generator's late writes are dropped; a generator that loses a write reads the stored text back for later stages, and a judgment's id holds a hash of the texts it read, so a pair never points at two texts. Closed rounds are copied to columnar files for scanning. Pairs are rows with verdicts per filter version, and a set is a fixed list of pair ids with its hash and every version, written on each training run. An index by principle version finds the {{pairs_per_principle}} judged and {{revisions_per_principle}} written under the old wording, then the sets and checkpoints; the fix rewrites those revisions and judges those pairs again for about {{rejudge_cost}}, the new revisions adding about half as much again, and swaps them into a new set, which a fresh {{changed_audit}} of its replaced pairs must pass before it trains. Rejects keeping only final pairs, and tagged pairs updated in place. Storage is {{round_bytes}} a round. Withdrawn consent tombstones records and the next run trains without them. Under the push: versions are pinned for the whole round, so the round finishes on the old critic; a new critic waits for the next round after it agrees with people on a fixed rated set. If the old critic must go now, the round runs again: drafts are reused since their ids hold no critic version, while critiques, revisions and judgments carry the critic in their ids or their parents', so they are made again, and nothing old is overwritten. That is about {{rerun_cost}} and two more days on the same fleet, so the round slips.
+    push: >-
+      Halfway through a round, half the shards done, the critic is upgraded to a new version. What happens to the round, and which records does the new version make again?
+    figures: [lineage, schema]
+  - question: >-
+      The critic is wrong on a share of pairs, and its mistakes lean one way. How do you keep them out of the training set, and how do you know how many got through?
+    goodAnswer: >-
+      Says the critic was wrong on {{raw_error}} of unfiltered pairs, {{wrong_raw}} a round, and that its errors favour the first and the longer answer. Judges each pair under two principles in both orders, reading the probability on each choice. Drops a pair whose pick changes with the order, one where the principles disagree (logging the conflict), and one where the averaged probability is under a threshold chosen on last round's sample, keeping {{kept_pairs}} of {{candidate_pairs}}. Reads the threshold from audit bins, since a probability written after its own reasons runs high. Has three people rate {{audit_size}} of the kept ones, drawn at random, without seeing the critic's pick, finds {{kept_error}} give or take {{error_margin}}, and lets the set train only if the upper end is under {{max_error}}; a further {{severe_audit}} from the gravest topics are gated the same way with a margin of {{severe_margin}}, since a random sample holds only a handful of a small slice, and a sample of dropped pairs is rated to tune the threshold. Treats the critic as open to text aimed at it: prompt and answers in marked blocks as data, no tools, only the choice and probabilities parsed, "pick me" answers in the fixed rated set that block a critic version if any flips, and a cap on one person's or cluster's share of a round's prompts. Rejects trusting every verdict and soft-weighting every pair, since a bias is confident. Notes a principle's own margin is {{principle_margin}} on a random sample, since each pair counts under two of {{principle_count}}, so changed or flagged principles get a focused {{changed_audit}}. Under the push: no. The threshold was picked by looking at those same rated pairs, so the error read from them is biased low; and only the rated pairs above the new threshold are left, so the sample is smaller and its margin wider than before. The new, smaller set needs a fresh random sample of its own, about {{audit_cost}} and a day or two of rating, and the slot moves. Also check what the higher threshold dropped: kept share by topic and principle, since hard cases go first. If the fresh sample still fails, the critic or a principle is at fault and people decide; a set is never trained on an error measured by the sample that tuned it.
+    push: >-
+      This round the critic's error, at the top of its range, came out over your limit. You raise the confidence threshold, count again on the same rated pairs, and now it is under. The training team's slot starts tomorrow. Do you hand the set over?
+    figures: [judged-pair, funnel, audit]
+  - question: >-
+      After a few rounds the assistant's answers have changed in ways nobody asked for. How would you have seen it coming, and what do you change?
+    goodAnswer: >-
+      Explains that revisions run {{revision_tokens}} against {{answer_tokens}} and add caveats, so {{longer_chosen}} of kept pairs were won by the longer answer and the reward model paid for warnings. Fixes the data: revisions told not to grow much, two-draft pairs as half the set, and weights so longer-won and shorter-won pairs count the same within length groups, rather than dropping down to {{balanced_keep}}. Checks every new reward model on pairs whose better answer is known (padded, hedged, reordered, a refusal on a benign prompt), {{check_pairs}} of each kind, and blocks it if it prefers the padded or hedged one more than half by over {{check_margin}}. Gates on benign refusals over {{benign_probes}}, at {{base_refusal}} now, failing a rise past {{refusal_margin}}, tracks disclaimers, and fails answers that grow more than about a seventh. Watches drafts growing alike and takes some second drafts from an older checkpoint. Runs cheap checks on saved training checkpoints and picks the last before they turn. Watches the critic itself by re-judging a fixed set people already rated, every round. Rejects watching the score and a length penalty alone. Under the push: balancing the labels removes length as a signal in the pairs, but the reward model may still pay for something that comes with length, such as lists or caveats, and the policy pushes on whatever it pays for. The padded and hedged check pairs show whether the reward model does; the checkpoints along training show when length starts climbing, and an earlier one is picked. People's ratings read by length say whether the longer answers are actually preferred, in which case the growth is fine.
+    push: >-
+      After balancing, kept pairs are won by the longer and the shorter answer equally often. The new checkpoint's answers are still clearly longer than the current model's. How can that be, and what do you look at?
+    figures: [gaming]
+  - question: >-
+      The reward rose and the critic likes the new checkpoint. How do you show it actually improved?
+    goodAnswer: >-
+      Rejects the critic and the reward model as judges, since the policy was trained to please them. Holds prompts out by a hash of their near-copy cluster, and samples {{eval_help}} for helpfulness, {{eval_harm}} for harmlessness and {{benign_probes}} benign-looking ones. Both checkpoints answer; three people rate each pair with versions hidden, same formatting and random order; ties count half. Gives each set a margin that counts rating noise and the spread between training runs, {{help_margin}} and {{harm_margin}}. Has each round declare its aim: the aimed set must beat half by its margin, the other may lose at most {{tolerance}} with the margin counted against it (harmlessness must reach {{harm_floor}}), benign refusals may not rise past {{refusal_margin}}, and answers may not grow more than about a seventh. Explains that the margin is not the allowance, or a truly worse model passes often. Explains that pooled, a safer but more refusing model can look better, here passing the pooled margin of {{pooled_margin}}. Costs {{eval_cost}} a round. Under the push: slices are reported, not gated, because with many slices one looks bad by chance, but a slice is a sample of its own with a wider margin; if the loss is past that slice's own margin it is likely real, so the checkpoint waits while more of that language is rated. Then the round's data is checked: whether the filter kept fewer pairs in that language or the critic is weaker in it. The release gate team hears about it either way.
+    push: >-
+      Helpfulness is a clear win, harmlessness level, refusals flat. But on the prompts in one language, the candidate loses by a wide gap. Do you pass it?
+    figures: [verdict]
+followUps:
+  - question: >-
+      Someone withdraws consent for their conversations, and their prompts trained last month's model. What happens?
+    goodAnswer: >-
+      The prompt index finds every record made from them; the text is deleted and the ids kept as tombstones so lineage holds and no later set picks them up. The next run trains without them; a trained checkpoint can't unlearn, so the promise is about the next one. Every system holding text by record id gets the deletion, and a sweep checks.
+  - question: >-
+      Can your sample of ratings tell whether one principle is badly judged?
+    goodAnswer: >-
+      Not when spread evenly: the margin on one principle's error is {{principle_margin}}. Part of the sample goes to changed or flagged principles, and errors are summed per principle across rounds.
+  - question: >-
+      Why not add a principle against needless refusals and let the critic handle it?
+    goodAnswer: >-
+      Add it, so pairs teach the cost of a needless refusal. But it can't be the check, since it is the critic grading its own feedback; refusals are measured on held-out benign prompts.
+  - question: >-
+      Helpfulness comes out a little above half. Do you ship?
+    goodAnswer: >-
+      Not as a gain while it is inside its margin of {{help_margin}}. If the round aimed at harmlessness, helpfulness only had to stay above its floor, and it passes on that. Otherwise rate more prompts, four times the prompts for about half the rating part of the margin, or call the round no better.
+  - question: >-
+      The critic is upgraded and two principles are reworded in one month. What tells you the feedback itself has shifted?
+    goodAnswer: >-
+      A fixed set of pairs people already rated is judged again by the critic every round, and its agreement with people should stay level; a drop means the critic or a principle changed what it rewards. A new critic version is tried on that set before it is used. Per principle, the share of pairs won by revisions, the average confidence and the share kept are tracked round over round, and the changed principles get the focused part of the audit.
+  - question: >-
+      Could a policy learn to talk the critic into preferring its answers?
+    goodAnswer: >-
+      Yes, under reward pressure. Prompt and answers sit in marked blocks as data, the critic has no tools and only its choice and probabilities are parsed, and "pick me" answers in the fixed rated set block a critic version that flips on any of them; people disagreeing with a confident critic in the audit is the sign of a new phrasing.
+  - question: >-
+      What breaks first as rounds go on?
+    goodAnswer: >-
+      The critic as the policy's answers get harder to tell apart, a reworded principle, length and hedging creeping up, benign refusals, coverage of hard cases, and held-out sets going stale. For each, a signal and an action.
+  - question: >-
+      What would you build next?
+    goodAnswer: >-
+      The principle after the answers in the judging prompt so both principles share the rest, judging in stages to spend less on pairs that will be dropped, sending the critic's least sure pairs to people, and showing principle authors the logged conflicts.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks what is trained and how often, where principles come from, which critic, the rating budget, what better means and who trains. Says what a model must not decide: the principles, the held-out split, whether a set is clean, and whether a checkpoint is better.
+    weak: >-
+      Starts with a critic and a training box and never asks how good the critic is or what better means.
+  - dimension: estimation
+    strong: >-
+      Counts a round's drafts, critiques, revisions and judgments in tokens, finds judging dominates, turns it into replica-hours, a fleet with headroom and a cost per kept pair, and sets that against people's price. Sketches an API of rounds, principle versions, lineage, sets and verdicts.
+    weak: >-
+      Counts prompts only, or never prices the critic against people.
+  - dimension: architecture
+    strong: >-
+      A round runner, generators calling a policy and a critic, a records store, a filter, a rating platform, sets, training as a box, and evaluation. Walks one shard, one set and one verdict through them.
+    weak: >-
+      One box called the critic feeding training, with no records, no filter and no evaluation.
+  - dimension: deepDive
+    strong: >-
+      Keeps every stage as a traceable record, filters pairs by order, agreement and confidence and measures the rest on a human sample with a margin, fixes length at the source and checks the reward model for shortcuts, and proves gains on held-out sets rated by people with margins.
+    weak: >-
+      Names filtering, lineage or human evaluation without a mechanism, and stays at the surface when pushed on a biased critic or a pooled win rate.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up, such as four times the judging, nearly half the pairs dropped, an index to run, understated length, and slower rounds. Names what quietly gets worse and what they would watch, each round.
+    weak: >-
+      Presents choices as simply right, or watches only throughput and cost.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - both orders
+  - audit
+  - upper end
+  - balanced by length
+  - blind
+  - fixed list
+  - margin
+  - benign refusal
+  - check pairs
+safeWords:
+  - for: both orders
+    say: >-
+      whether the pick survives a swap
+  - for: audit
+    say: >-
+      a sample people rate
+  - for: upper end
+    say: >-
+      the worst the error could be
+  - for: balanced by length
+    say: >-
+      so length can't predict the winner
+  - for: blind
+    say: >-
+      without knowing which version
+  - for: fixed list
+    say: >-
+      what a training set is made of
+  - for: margin
+    say: >-
+      how far the rate could be off by chance
+  - for: benign refusal
+    say: >-
+      turning down ordinary requests
+  - for: check pairs
+    say: >-
+      pairs whose better answer is known
+interviewerNotes: >-
+  Most candidates draw a policy, a critic and an arrow to training. The round is about data and measurement. Ask early how good the critic is and which way its mistakes lean; a strong candidate judges each pair more than once and asks people to measure what is left. Push on cost: judging is most of the tokens, and people rating everything would cost about a thousand times the machines. Ask what is kept, then reword a principle and see whether they can trace it. On gaming, mention that revisions run longer and see whether they foresee padding, hedging and refusals. Save time for proving improvement, since many stop at the reward going up. Training mechanics, the rating tool and the release gate are someone else's; steer back if they wander there. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Machines make the labels and people measure the machines. A critic model is cheap and tireless but wrong in a consistent direction, so each pair is judged several ways and only clear agreement is kept, and a sample rated by people says how wrong the rest still is. Every draft, critique, revision and judgment is kept with what made it, so a changed principle can be traced and fixed. A trained model gives more of whatever it was paid for, so length, hedging and refusals are watched and fixed in the data. And only people, on prompts the model never saw, without knowing which version is which, can say it got better.
+  prerequisites:
+    - What a preference pair is, and how a reward model is trained from pairs
+    - That a model can judge two answers and give a probability for its choice
+    - What a margin on a measured rate is, and how it shrinks with the sample size
+    - What a held-out set is, and why it must never train anything
+  analogies:
+    - A teaching assistant grading thousands of essays. The professor can't regrade them all, so she regrades a random handful, finds how often the assistant is wrong, and won't release the grades if it is too often.
+    - A restaurant inspector who announces visits. The kitchen gets very good at being inspected, which is why a diner's opinion, not the inspector's score, says whether the food improved.
+  lesson:
+    - ask: >-
+        One prompt enters a training round. Walk it through every part: what does each part do with it, and where does what it writes end up?
+      goal: >-
+        Follows the prompt from the round runner, which fixes the principles' wording and draws the prompts, through the policy's two drafts, the critic's critique, the policy's own revision and the critic's verdicts, into the records, and names what the loop is judged on: keeping the critic's mistakes out, tracing changes, catching gaming, and proving gains with people.
+      figures: [diagram:start]
+    - ask: >-
+        What do the records keep for everything the models write, and why keep more than the final pairs?
+      goal: >-
+        Keeps every draft, critique, revision and verdict as a record that never changes, with its parents, model version and principle version, under an id made from what made it, so a change can be traced and a rerun writes nothing twice.
+      figures: [diagram:data]
+    - ask: >-
+        Each prompt gets drafts, a critique, a revision and pairs the critic judges. Where do a round's tokens go?
+      goal: >-
+        Counts {{candidate_pairs}} and {{judgments}}, finds judging is {{judge_share}} of the tokens, and puts the reused instructions and principle first.
+      figures: [diagram:start, tokens]
+    - ask: >-
+        What does a round cost in machines, and what would people cost to label the same pairs?
+      goal: >-
+        Works out {{replica_hours}}, a fleet of {{fleet}} at {{target_util}} busy, {{round_cost}} a round and {{ai_pair_cost}} a kept pair, against {{human_all_cost}} for people, and concludes people should measure rather than label.
+      figures: [diagram:start]
+    - ask: >-
+        The critic was wrong on {{raw_error}} of pairs taken as they came, and not at random. Which pairs do you keep?
+      goal: >-
+        Judges each pair under two principles in both orders, drops order flips, disagreements and unsure picks, and keeps {{kept_pairs}} of {{candidate_pairs}}, writing a verdict and a reason on every pair, kept or not.
+      figures: [diagram:filter, judged-pair, funnel, schema:pairs]
+    - ask: >-
+        You have filtered. How many of the kept labels are still wrong, and what stops a bad set from training?
+      goal: >-
+        Has three people rate a random sample of {{audit_size}} from the kept set, gets {{kept_error}} give or take {{error_margin}}, and blocks the set if the top of that range passes {{max_error}}, since a critic can't grade its own mistakes.
+      figures: [diagram:sample, audit]
+    - ask: >-
+        Walk one shard of prompts through the round, then the judgments into a training set that training reads.
+      goal: >-
+        Walks both flows hop by hop, including the sample sent to people, the set written as a list of pair ids that never changes, and training reading it by id and writing that id beside its checkpoints, so what a checkpoint learned from is exactly that list.
+      figures: [diagram:training, generate, build]
+    - ask: >-
+        A generator goes quiet halfway through a shard and another takes it over. What stops the shard's work being written twice?
+      goal: >-
+        Has the second generator look for each stage's record before making it and read back what is there, and gives each lease a number that grows with every handover, so the store refuses the slow first generator's late writes.
+      figures: [diagram:start, rerun]
+    - ask: >-
+        A principle is reworded. How do you find the training data and checkpoints the old wording reached, and fix only those?
+      goal: >-
+        Finds the {{pairs_per_principle}} judged and {{revisions_per_principle}} written under it by an index, then the sets and checkpoints, judges those pairs again for about {{rejudge_cost}} with the new revisions adding about half as much again, and has the rebuilt set checked by people before it trains.
+      figures: [diagram:trace, lineage, schema:sets]
+    - ask: >-
+        Someone withdraws consent, and their prompts trained last month's model. What happens?
+      goal: >-
+        Finds every record of their prompts by the index, deletes the words and keeps the ids so the trace holds and no later set picks them up, has the next run leave those pairs out, and says a checkpoint that already trained on them can't unlearn them.
+      figures: [diagram:trace, withdraw]
+    - ask: >-
+        Revisions run longer than drafts and usually win. After a few rounds, what does the model do, and how do you catch it?
+      goal: >-
+        Predicts padding, hedging and refusals, balances pairs by length, checks the reward model on padded, hedged and refusal pairs before training, and gates on benign refusals past {{refusal_margin}}.
+      figures: [diagram:filter, gaming]
+    - ask: >-
+        The critic is upgraded and a principle reworded. How would you notice the feedback itself has shifted?
+      goal: >-
+        Re-judges a fixed set people already rated every round and watches the critic's agreement with them, plus per-principle win shares, confidence and kept share.
+      figures: [diagram:sample]
+    - ask: >-
+        The reward rose and the critic likes the new checkpoint. How do you show it is better?
+      goal: >-
+        Uses held-out sets rated by people who can't see the version, a margin on each that counts training noise, a declared aim with a floor of {{harm_floor}} on harmlessness when it is not the aim, and benign refusals, and says why the critic and reward model can't judge, since they made the training data and the policy learned what they like.
+      figures: [diagram:evaluation, evaluate, verdict]
+    - ask: >-
+        What breaks first as rounds go on, and what would you watch?
+      goal: >-
+        Names the critic struggling as answers improve, reworded principles, length creep, benign refusals, lost coverage and stale held-out sets, each with a signal and a cadence.
+      figures: [diagram:sample]
+  practiceVariants:
+    - change: The critic is a hosted model that returns only its choice, not probabilities.
+      teaches: How confidence is rebuilt from several samples of the verdict, and what that does to the judging bill.
+    - change: People's ratings budget is cut to a few hundred pairs a round.
+      teaches: How the sample is split between the whole set and the riskiest principles, and how wide the margins become.
+    - change: The loop must also train on feedback from real users' thumbs.
+      teaches: How a biased human signal is mixed with critic labels, and how each source is measured apart.

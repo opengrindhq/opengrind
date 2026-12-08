@@ -1,0 +1,232 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Battleship looks like a question about a game, but the marks are not in the game. They are in three small decisions: where one player's grid lives, what a ship is made of, and which class says whether a shot is allowed. Settle those before you draw anything else.</p>
+<p formats="classic">The prompt is only Design Battleship. None of what follows is on the table until you ask. Ask first about the rules that decide which requests are refused, because they decide the classes. Fleets and screens can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How big is the grid, who plays, and what happens on a request that cannot be met?</p><p><b>Interviewer:</b> Size by size, counted from 0, with players A and B. Anything else is refused with false or 0, nothing throws, and a refused request changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> How is a ship placed, and may ships touch?</p><p><b>Interviewer:</b> By its first cell, its length and a direction, right or down. Every cell must be on the grid and free. Ships may touch. Each player has their own grid and their own names.</p></div>
+<div class="talk"><p><b>You:</b> When does the game begin, and who goes first?</p><p><b>Interviewer:</b> Once both players have at least one ship. A fires first, and no ships can be placed after that.</p></div>
+<div class="talk"><p><b>You:</b> What does a shot answer, and does a hit give another shot?</p><p><b>Interviewer:</b> Miss, hit, sunk, or win for the shot that sinks the last ship. No extra shot: every accepted shot passes the turn.</p></div>
+<div class="talk"><p><b>You:</b> Which shots are refused, and does a refused shot cost the turn?</p><p><b>Interviewer:</b> Not started, game over, out of turn, unknown player, off the grid, or a cell this player already fired at. A refused shot changes nothing, and the turn stays.</p></div>
+<div class="talk"><p><b>You:</b> What may a player see of the enemy grid?</p><p><b>Interviewer:</b> Only what their own shots showed: misses, hits on ships still afloat, and every cell of a ship that has sunk.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Each player has their own grid" says the same coordinates are legal for both players, so one grid per player is simpler than one shared grid with owners. "A ship sinks when every cell is hit" says a ship must remember which of its cells were hit, and nothing about its direction. And "a refused shot changes nothing" says every check runs before the first write.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Place straight ships on a player's own grid, refusing anything that does not fit.</li>
+<li>Start the game, then take turns firing, with a result for every accepted shot and a winner at the end.</li>
+<li>Draw a grid for its owner, or for the enemy, showing only what each is allowed to see.</li>
+<li>Later: ships that cover any set of cells, not only a straight line.</li>
+</ul>
+<p class="note">Left out, and said out loud: a fixed fleet of named ships, random placement, a computer player, a screen, timers, saving a game, and more than two players. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: player, grid, ship, cell, shot, fleet, turn, game. Then drop every noun that has no behaviour of its own. A player is only a name, so it stays a string. A fleet is only the ships on one grid. A shot is a cell that has been fired at, so it is a set of cells on the grid, and its answer is returned, not kept. What is left is a game, a board for each player, a ship, a cell, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Battleship</b></td><td>One game</td><td>Passes each call along, builds a straight ship from its arguments, and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Game</b></td><td>A board for each player, whether play has started, whose turn it is, and the victor</td><td>Decides which shots and placements are allowed, passes the turn, and declares the win</td><td>Know where a ship is, or what a cell looks like</td></tr>
+<tr><td><b>Board</b></td><td>One player's ships by name, a map from cell to ship, and the cells fired at</td><td>Places a ship if it fits, answers a shot with miss, hit or sunk, counts ships afloat, and draws itself</td><td>Know about turns, or about the other player</td></tr>
+<tr><td><b>Ship</b></td><td>A name, its cells, and the cells hit</td><td>Records a hit and says whether it has sunk</td><td>Know its direction, or where on the grid it is allowed to be</td></tr>
+<tr><td><b>Cell</b></td><td>A row and a column</td><td>Is a value, equal to any cell with the same two numbers</td><td>Change once it is made</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. A board knows one player's grid and nothing about turns. The game knows both players but nothing about where a ship lies. A ship is cells and hits, and not a line, so every question about it has the same answer whatever its form.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Battleship</code> owns one <code>Game</code>. The game owns two boards, one for each player. A board holds the ships it was handed and talks about cells, and a ship is a list of cells and the cells hit. What each later stage added is marked, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the hollow diamond from <code>Board</code> to <code>Ship</code>. A board is handed a ship by the caller and never makes one, so what kind of ship it is, a straight one or any other, is not its business. The second is the dashed line from <code>Ship</code> to <code>Cell</code>. A ship covers cells and nothing more, which is why a ship of any form sinks by the same rule.</p>
+<p>The thin class does one more job, which the diagram leaves out to stay short: it builds the ship. <code>placeShip</code> turns a first cell, a length and a direction into a <code>Ship</code> with <code>Ship.line</code>, and hands it to the game. The game and the board only ever see a ship, never a length and a direction.</p>
+<p>There are no interfaces here, so Java and Python read the same. One difference is <code>Cell</code>: Java writes <code>equals</code> and <code>hashCode</code> by hand so cells work as keys in a map, and in Python a frozen dataclass gives the same for free.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:fire}} follows <code>fire("A", 1, 1)</code> when B has a ship on 1,1 and another ship elsewhere. Watch who does what. The game checks the three things it owns: play has started, nobody has won, and it is A's turn. The board of the player being shot at checks the cell and answers. The game never looks inside the ship, and the board never looks at the turn.</p>
+<figure data-figure="fire"></figure>
+<p>If the board refuses the cell, because it is off the grid or was fired at before, the game returns nothing at once. No cell was added and the turn stays, so a refused shot changes nothing. Only when the board answers does the game ask whether B has any ship left. If none, the victor is set, nobody is on turn, and the answer is win instead of sunk. Otherwise the turn passes to B. The thin class turns the "nothing" into the empty string. That one rule in one place is why no method throws.</p>
+<p><b>Placing</b> is the same shape. The game checks that the player is known and play has not started, and the board checks the name, the cells and the overlap. Only then is anything written. <b>A view</b> reads: the game finds the owner's board and asks it to draw itself, either for the owner or for the enemy.</p>
+<p>A game has a short life, and {{fig:game}} draws all of it. It is setting up, playing or won. Every call has an answer in each state. A placement or a shot that does not end the game leaves it in the same state, and the notes under the states say which calls change nothing: a start that comes too early, a refused shot, and every call after the win. Drawing it early answers "what if someone places a ship after the start?" before the interviewer asks it.</p>
+<figure data-figure="game"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Facade</td><td><code>Battleship</code></td><td>Callers see nine methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Value object</td><td><code>Cell</code></td><td>Two cells with the same numbers are the same cell, so a map or a set of cells needs no extra code</td></tr>
+<tr><td class="good">Static factory</td><td><code>Ship.line</code> and <code>Ship.ofPairs</code></td><td>A new way to describe a ship is one more method that returns a <code>Ship</code>. Nothing that uses a ship changes.</td></tr>
+<tr><td class="bad">A subclass for each kind of ship</td><td>Left out</td><td>Nothing. A destroyer and a carrier differ only by their cells, which is data.</td></tr>
+<tr><td class="bad">Observer, to tell players about results</td><td>Left out until asked</td><td>Nothing yet. Every shot returns its own answer.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh game for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One board for each player</td><td>The same coordinates are legal for both players, and the enemy's view is just a different way to draw the same board</td><td>One shared grid with an owner on each cell makes every rule filter by owner, and a mistake leaks one player's ships to the other</td></tr>
+<tr><td class="picked">A ship is a list of cells and a set of hits</td><td>A straight ship and any other form are the same thing, so shots, sinking and drawing never look at a shape</td><td>Storing a start, a length and a direction means every question rebuilds the cells, and a bent ship doesn't fit at all</td></tr>
+<tr><td class="picked">A map from cell to ship on the board</td><td>"What is at this cell?" is one lookup, and the overlap test while placing is one lookup for each cell</td><td>Scanning every ship for every cell is slower and says the same thing in more code</td></tr>
+<tr><td class="picked">Every check runs before the first write</td><td>A refused placement or shot leaves nothing behind, so there is no undo</td><td>Writing cells as you go and removing them on failure needs an undo, and the undo can be wrong</td></tr>
+<tr><td class="picked">The game owns the turn and the victor, the board owns the cells</td><td>A new rule about turns changes the game only, and a new look for the grid changes the board only</td><td>A board that knows whose turn it is must know about the other player</td></tr>
+<tr><td class="picked">"Nothing" inside, the empty string only in the thin class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Passing <code>""</code> between inner classes spreads one method's answer through all of them</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer may ask about two clients at once. Picture both players' devices sending a shot in the same instant. A's call reads that it is A's turn, B's call reads the same turn before A's call has passed it, and a second call from A arrives just behind. Both pass the turn check, both fire, and the turn passes twice. The same race lets a ship be placed just after <code>start</code> was checked, and a plain hash map or set is not safe to change from two threads at all.</p>
+<p>The fix is to make each call one step. All the state of one game is reached through its <code>Game</code>: the boards, the ships and the shots are never touched from outside it. So put one lock on the game and take it in every method: <code>place</code>, <code>start</code> and <code>fire</code> change things, and <code>turn</code>, <code>winner</code>, <code>remaining</code> and <code>view</code> read what those write, so they need it too or they see a shot half done. In Java that is <code>synchronized</code> on the game's methods. In Python it is a lock held around their bodies.</p>
+<p>The board needs no lock of its own. It is only called from inside a game method that already holds the lock. Cells never change once they are made. One lock for each game is enough, and many games can run side by side, because they share nothing.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. A lock for each board, or an atomic turn, is not worth the extra risk unless the interviewer pushes on thousands of games in one process.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   Battleship, the class the tests call
+game.py       Game: turns, the victor, which shots are allowed
+board.py      Board: one player's ships and shots
+models.py     Cell and Ship</code></pre>
+<pre data-lang="java"><code>Battleship.java
+Game.java
+Board.java
+Ship.java
+Cell.java</code></pre>
+<p>Python keeps the two small value classes in one file, and Java needs a file each. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that places two small fleets, fires a few shots and prints both players' views of one grid. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get placement passing before you make anything pretty: a board that refuses bad ships cleanly is worth more than a nice drawing on top of a broken one. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where do I add a ship that is not a straight line?" Point at <code>Ship</code>. Show that the board, the game and the views never look at a ship's direction.</li>
+<li>"Why is there no Player class?" Because it would have no behaviour. A name is enough, and the board holds the rest.</li>
+<li>"What happens when a shot is refused?" Nothing changes, not even the turn, and the thin class returns the empty string.</li>
+<li>"How would you test the board alone?" Make a board, place a ship, call <code>receive</code>. No game needed.</li>
+<li>"How does the enemy view avoid giving ships away?" A cell that was not fired at is a dot, whatever is under it.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries checks that later stages rely on, such as the test for a repeated cell in <code>Board.place</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="placement"></h4>
+<p>A board keeps three things: a map from name to ship in the order placed, a map from cell to the ship that covers it, and a set of cells fired at. The second map makes placing short: a ship fits only if every one of its cells is on the grid and not yet in that map. {{fig:overlap}} shows a boat refused because one of its two cells is taken.</p>
+<figure data-figure="overlap"></figure>
+<p>The ship comes from <code>Ship.line</code>, which turns a first cell, a length and a direction into a list of cells. From here on, nothing but the thin class knows about a direction.</p>
+<pre data-code="Ship.line"></pre>
+<p>Every refusal is checked before the first write. A length below 1 gives a ship with no cells, and a board refuses a ship with no cells, so no separate length check is needed.</p>
+<pre data-code="Board.place"></pre>
+<p>The game adds two checks of its own: the player is one of the two, and play has not started. <code>start</code> works once, when both boards have a ship, and A is first on turn.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>place_ship</code></td><td>O(length)</td><td>One lookup in the ships map, then one in the cells map for each cell</td></tr>
+<tr><td><code>ship_count</code></td><td>O(1)</td><td>The size of a map</td></tr>
+<tr><td><code>start</code></td><td>O(1)</td><td>Two players to check</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a ship that runs off the far edge or starts at a negative cell, a length of 0 or less, touching ships (allowed), a name reused by the same player (refused) and by the other player (fine), the same coordinates used by both players, a refused ship that must leave no cell behind, no placing after the start, and start with only one fleet.</p>
+
+<h4 data-stage="shots"></h4>
+<p>Now the game gets its own state: whether it has started, whose turn it is, and the victor. A shot goes through the gates the game owns, then to the board of the player being shot at. The board adds the cell to its set of shots and answers. {{fig:sinking}} shows how a ship of two cells sinks: it is sunk when its hits set is as large as its cells list, so the order of the hits never matters.</p>
+<figure data-figure="sinking"></figure>
+<pre data-code="Board.receive"></pre>
+<p>The board answers nothing for a cell that is off the grid or was fired at before, and it records the shot only after both checks pass. The game turns that nothing into a refused shot, with no turn change. Only an answer moves the game on.</p>
+<pre data-code="Game.fire"></pre>
+<p>The win is decided right after the answer, by asking the target's board whether any ship is still afloat. If none, the answer becomes win, and nobody is on turn again. Otherwise the turn passes, whatever the answer was.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>fire</code></td><td>O(ships)</td><td>One lookup for the cell, then a count of ships afloat. Keep a counter if ships are many.</td></tr>
+<tr><td><code>turn</code>, <code>winner</code></td><td>O(1)</td><td>Two fields</td></tr>
+<tr><td><code>remaining</code></td><td>O(ships)</td><td>A count over one player's ships</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a shot before the start, a shot out of turn, a repeat of a cell by the same player (refused) against the other player firing the same coordinates (fine), an off-grid cell, a hit that must still pass the turn, sunk against win when a ship is last, a refused shot that must leave the turn alone, every shot refused after the win, and cells hit in any order.</p>
+
+<h4 data-stage="views"></h4>
+<p>A view is the board drawing itself, and it is the one place the two players differ. The board has one drawing method with a flag for whether the viewer is the owner. {{fig:symbols}} lists what a cell can show to each. For the owner it is the full truth. For the enemy it is only what shots have shown, and a ship cell that was never hit is a dot.</p>
+<figure data-figure="symbols"></figure>
+<pre data-code="Board.render"></pre>
+<p>The game finds the owner's board and passes whether the viewer and the owner are the same. A name that is not one of the two players gives nothing, and the thin class makes that an empty list. The view works at any time, because it only reads. Cost is O(size squared): one lookup in the cells map and one in the shots set for each cell.</p>
+<p><b>Tests that catch people:</b> an enemy view that must not show an unhit ship, a ship partly hit (x) against fully sunk (every cell is #), the owner's view of the enemy's misses (o) and hits (x), a view before the start and after the win, an unknown name, a grid of one cell, and a refused shot that must leave no mark.</p>
+
+<h4 data-stage="shapes"></h4>
+<p>A ship was never a line in the board or the game. It was a list of cells, so the only new code is a way to make one from pairs. <code>Ship.ofPairs</code> turns each pair into a cell, and gives nothing back if a pair does not have exactly two numbers.</p>
+<pre data-code="Ship.ofPairs"></pre>
+<p>Everything else is already there. <code>Board.place</code> refuses an empty list and a repeated cell, because those checks are on the cells and do not care how the ship was made. Shots, sinking, counts and views read the cells. The thin class gets one more method, and the cells of a shape need not touch each other.</p>
+<p><b>Tests that catch people:</b> a pair with one number or three, the same cell twice, an empty list, cells that do not touch, a cell off the grid (the name must stay free for a later try), a name shared with a straight ship, no placing after the start, and a mixed game played to the win.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="shapes">"Some ships are L-shaped or T-shaped."</h4>
+<div class="strip">
+<div class="cls changed"><b>Ship</b> <span>one more way to make it, from a list of cells</span></div>
+<div class="cls changed"><b>Battleship</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Game</b> <span>same</span></div>
+<div class="cls"><b>Board</b> <span>same</span></div>
+<div class="cls"><b>Cell</b> <span>same</span></div>
+</div>
+<p>A ship is a set of cells, and a straight ship is only one way of making that set. Shots, sinking and views never look at a ship's form, so none of them changes.</p>
+
+<h4 data-twist="computer-opponent">"A computer should play one side."</h4>
+<div class="strip">
+<div class="cls new"><b>Player</b> <span>chooses the next cell from what it can see of the enemy</span></div>
+<div class="cls new"><b>Computer</b> <span>one way to choose, such as the next unfired cell</span></div>
+<div class="cls new"><b>Match</b> <span>asks whoever is on turn for a cell and fires it, until there is a winner</span></div>
+<div class="cls"><b>Battleship, Game, Board, Ship, Cell</b> <span>same</span></div>
+</div>
+<p>The game never asks who is playing. A small loop outside it reads <code>turn</code>, asks that side's player for a cell, and calls <code>fire</code>. The computer is given the enemy's view and nothing else, so it cannot cheat.</p>
+
+<h4 data-twist="salvo">"Each turn a player fires one shot for every ship they still have afloat."</h4>
+<div class="strip">
+<div class="cls changed"><b>Game</b> <span>holds the shots left this turn, and passes the turn only when it is spent</span></div>
+<div class="cls"><b>Board</b> <span>same</span></div>
+<div class="cls"><b>Ship, Cell</b> <span>same</span></div>
+<div class="cls"><b>Battleship</b> <span>same</span></div>
+</div>
+<p>Resolving one shot stays the same. Only the rule that passes the turn changes: when the turn starts, the shots left are the number of ships the player has afloat. Ask whether a refused shot costs one of them. Here it should not.</p>
+
+<h4 data-twist="hit-again">"A hit earns the same player another shot."</h4>
+<div class="strip">
+<div class="cls changed"><b>Game</b> <span>passes the turn only after a miss</span></div>
+<div class="cls"><b>Board, Ship, Cell</b> <span>same</span></div>
+<div class="cls"><b>Battleship</b> <span>same</span></div>
+</div>
+<p>The answer is known before the turn is decided, so this is one condition in one place. Say whether sunk counts as a hit, and note that this rewrites what the earlier tests expect, so it is a change of rules, not an addition.</p>
+
+<h4 data-twist="no-touching">"Ships may no longer touch, not even at a corner."</h4>
+<div class="strip">
+<div class="cls changed"><b>Board</b> <span>one more placement check on the cells around each cell</span></div>
+<div class="cls changed"><b>Cell</b> <span>may offer its eight neighbours</span></div>
+<div class="cls"><b>Game, Ship</b> <span>same</span></div>
+<div class="cls"><b>Battleship</b> <span>same</span></div>
+</div>
+<p>It is one more check, kept with the others in <code>Board.place</code>, and it runs before anything is written. It works for a shape as well as a line because it looks at cells. Shots and views are untouched.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>One grid for both players, with an owner on every cell, so each rule must filter by owner.</li>
+<li>A ship stored as a start, a length and a direction, so every question rebuilds its cells and another form of ship does not fit.</li>
+<li>A ship class for each kind of ship, whose subclasses differ only by their cells.</li>
+<li>Writing cells as you check them, so a refused ship leaves half of itself behind.</li>
+<li>Passing the turn before the shot is checked, so a refused shot costs a turn.</li>
+<li>An enemy view that draws ship cells that have not been hit.</li>
+<li>Counting hits to find a sunk ship, and forgetting which cells were hit.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, 0, an empty string or an empty list.</li>
+<li formats="classic machine-coding">No answer for two shots arriving at once.</li>
+</ul>
+</section>

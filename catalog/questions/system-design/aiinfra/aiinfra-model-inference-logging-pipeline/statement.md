@@ -1,0 +1,3 @@
+Design a pipeline that records every prediction a machine learning model makes in production, along with the inputs, the output, the model version, and how long the call took. Teams use these records to debug bad predictions, audit model behavior, and feed later analysis.
+
+The model serves a high volume of requests, and logging must never slow down or break the prediction path. Cover how each prediction is captured without adding visible latency, how records reach storage in a form people can query, how sensitive input fields are protected, how bursts and failures in the logging path are handled, and how a specific past prediction is found quickly.

@@ -1,0 +1,264 @@
+<section step="1">
+<p>Training one very large model sounds like running one program on many machines, and for a minute at a time it is. What makes it hard is the size and the length. A run on thousands of accelerators for weeks will see hardware fail several times a day. Every failure stops every worker, because in synchronous training each step waits for all of them. So the platform is judged less by how fast one step runs than by how much of the paid time becomes useful steps. And two things must never happen: a checkpoint that won't load when it is needed, and workers that quietly train on repeated, skipped or mismatched data. A weak answer draws a cluster and says it checkpoints every hour. A strong one works out the failure rate from the size of the run and sets the checkpoint interval from it. It can say exactly what a restart loads, from where, and how anyone knows it is right.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How big is the model, and how much data does it see?</p><p><b>Interviewer:</b> A dense model of {{params}}, trained on {{train_tokens}}.</p></div>
+<div class="talk"><p><b>You:</b> How many accelerators, and what are they like?</p><p><b>Interviewer:</b> {{accelerators}}, in machines of {{chips_per_machine}}, so {{machines}}. Use round numbers: each has {{hbm_bytes}} of memory and {{peak_flops}} of dense sixteen-bit compute. It gets {{net_bw}} to other machines and {{host_bw}} to its own machine's memory.</p></div>
+<div class="talk"><p><b>You:</b> Where do the data and the checkpoints live?</p><p><b>Interviewer:</b> The data is a pinned, read-only snapshot with an id. Checkpoints go to a shared object store that gives this run {{store_write_bw}} for writes and {{store_read_bw}} for reads.</p></div>
+<div class="talk"><p><b>You:</b> How often does hardware fail?</p><p><b>Interviewer:</b> One machine is interrupted about once every {{machine_mtbf_h}}: a crash, a lost link, a chip that stops answering. Work out what that means for the run.</p></div>
+<div class="talk"><p><b>You:</b> After a restart, must the run be exactly the same?</p><p><b>Interviewer:</b> No example may be repeated or skipped, and it must be the same run going on. Being identical bit for bit is not promised.</p></div>
+<div class="talk"><p><b>You:</b> What does the time cost, and is the cluster shared?</p><p><b>Interviewer:</b> {{price}}, spares included. Other groups use the cluster, but fair sharing between them is another question. Here you place this one run.</p></div>
+
+<h3>What we will build</h3>
+<p>A platform that runs one training job across its whole allocation for weeks. It must do six things:</p>
+<ul>
+<li>Place every machine of the run at once, on one network block, or none of them.</li>
+<li>Keep every worker on the same step and on its own slice of the right data.</li>
+<li>Save progress often, without stopping training for long.</li>
+<li>Find machines that crash, hang or run slow, and bring the run back with a replacement.</li>
+<li>Tell a healthy run from a sick one, and roll a sick one back.</li>
+<li>Record each run's lineage: the data snapshot, the code version, the config and every checkpoint.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Loadable.</b> A checkpoint marked committed always loads, and a half-written one is never mistaken for it.</li>
+<li><b>Each example once.</b> A restart neither repeats nor skips data, and anything left out on purpose is recorded.</li>
+<li><b>Measured.</b> The share of paid time spent on useful steps is measured, not claimed.</li>
+<li><b>Tested.</b> Recovery is proven on a schedule, not on the day it is needed.</li>
+</ul>
+<p>We leave out choosing the model's architecture, evaluation suites, serving the trained model, and fair sharing of the cluster between groups.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the model, the data and the hardware the interviewer gave, plus a few numbers we chose and say out loud.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Training costs about {{ops_per_param_token}} for each parameter and each token, forward and backward, so the whole run is {{train_ops}}. No accelerator runs at its peak. We assume a model flops utilisation of {{mfu}}: the share of the peak that goes into the model's own arithmetic, after the idle slots of the pipeline and the waits on the network. It is measured, not hoped for: each step's operations divided by its time, the number of accelerators and their peak. At that rate the run takes {{ideal_days}} if nothing ever failed, with a step of {{batch_tokens}} every {{step_s}}.</p>
+<p>That count leaves attention out, and attention grows with the length of the context. In training, attention costs each token about twelve times the context length times the width in every layer, while each layer holds about twelve times the width squared in weights. So attention adds the context length divided by six times the width: at {{seq_len}} a sequence and a width of {{hidden}}, that is {{attention_share}} of the count on top. That is small enough to leave out here. At a context many times longer it would not be, and the sum would have to include it.</p>
+
+<h3>Does it fit?</h3>
+<p>Training keeps {{per_param_bytes}} for each parameter: sixteen-bit weights and gradients, {{wg_bytes}} together, and for the optimizer thirty-two-bit master weights and two moments, {{opt_bytes}}. For this model that is many terabytes, so the model has to be split. Each layer is split {{tp}} inside a machine, over the fast link between its accelerators, and the layers are split into {{pp}} across machines, as a pipeline. One copy of the model then spans {{pp}}, a machine each, and the run holds {{dp_copies}}, each training on its own slice of the batch. {{fig:memory}} shows one accelerator's memory to scale.</p>
+<figure data-figure="memory"></figure>
+<p>Weights and gradients for its slice take {{wg_per_chip}}. Activations, with most of them recomputed in the backward pass rather than kept, take {{act_bytes}}. The optimizer state is the trap. Kept whole in each copy, an accelerator would need {{mem_unsharded}}, more than its {{hbm_bytes}}. Shared out across the copies, so that each copy keeps and updates only its own share, it is {{opt_per_chip}}, and {{mem_left}} is left free for buffers and spikes. Sharing it out adds no traffic. Instead of every copy receiving the whole averaged gradient, each copy receives the average for its own share, updates it, and sends the new weights back out, which moves the same bytes. Between copies that takes about {{dp_sync_s}} a step, overlapped with the backward pass of a {{step_s}} step. {{fig:layouts}} compares three ways to lay the model out.</p>
+<figure id="layouts"><table class="compare">
+<thead><tr><th>Copies only</th><th>Split layers, whole optimizer state</th><th class="picked">Split layers, optimizer state shared out<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest code</li><li>No waiting between machines inside a step</li></ul></td><td><ul><li>Weights and gradients fit</li><li>Each copy updates on its own</li></ul></td><td class="picked"><ul><li>Fits with {{mem_left}} to spare</li><li>No more traffic than a plain gradient average</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every accelerator would hold the whole model's state</li><li>Does not fit, by far</li></ul></td><td><ul><li>Needs {{mem_unsharded}} per accelerator</li><li>Does not fit</li></ul></td><td class="picked"><ul><li>A checkpoint is spread over every machine</li><li>Each share lives in one place until saved</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to lay the model out</figcaption></figure>
+
+<h3>How often does it fail?</h3>
+<p>One machine fails rarely. The run fails often, because any one of its machines stops every synchronous step. {{fig:failures}} works it out. The run is interrupted about every {{job_mtbf_h}}, which is {{failures_per_day}}. Over the whole run that is about three hundred interruptions. We hold {{spare_machines}} warm. Of those, {{replay_spares}} check steps while they wait, and the rest would cover {{spare_cover_days}} if no repaired machine ever came back. Machines do come back: a repair takes {{repair_h}}, so about {{in_repair}} are away at once and {{spare_floor}} stay free. This one failure rate decides the rest of the design: how often we save, how fast we must come back, and how much of the paid time is lost.</p>
+<figure data-figure="failures"></figure>
+<p>The first deep dive works the checkpoint interval out from it. With checkpoints that cost {{async_cost_s}} of training each and a restart of {{restart_s}}, a share of {{ckpt_goodput}} of the paid time goes into useful steps. The checks for silent faults in the third deep dive cost a little more, and leave a share of {{goodput}}. The run takes {{wall_days}} instead of {{ideal_days}}, and costs {{run_cost}} with the spares included.</p>
+
+<h3>The API</h3>
+<p>A researcher needs five calls. The first does most of the work.</p>
+<pre><code>POST /runs
+  body:    snapshotId, codeVersion, configId
+  returns: runId, once every machine is placed</code></pre>
+<p class="note">The config holds the layout, the batch, the learning rate and the seeds. None of them change once the run starts.</p>
+<pre><code>GET /runs/:id
+  returns: state, attempt, step, latest committed checkpoint,
+           model flops utilisation and goodput so far</code></pre>
+<pre><code>POST /runs/:id/rollback
+  body:    a checkpoint's step, and the batches to leave out
+  returns: the new attempt number</code></pre>
+<pre><code>GET /runs/:id/checkpoints
+  returns: each checkpoint's step, attempt and state:
+           committed, tested or bad</code></pre>
+<pre><code>POST /runs/:id/stop
+  returns: stopped, once a final checkpoint is committed</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:registry}} shows the run registry. A <code>runs</code> row pins what the run is: the data snapshot, the code version and the config. Only its attempt number and its state ever change. A <code>checkpoints</code> row is written only once a checkpoint is complete, and it holds what a restart needs besides the weights: the next batch the loader reads, and the seeds. <code>skipped_ranges</code> records batches left out on purpose after a rollback, so the data a run saw is known exactly. The shards themselves live in the object store.</p>
+<figure data-figure="registry"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the researcher. A run is submitted to the job API, which records it in the run registry and asks the scheduler for every machine at once. The scheduler places the workers, and a set of spares beside them. A run controller then owns the run: it starts and stops every rank, commits checkpoints, watches the run's metrics and brings the run back after a failure. Workers read the pinned data snapshot, send their heartbeats and step numbers to the metrics, and write checkpoint shards to an object store. Spares load from that store when they take a dead machine's place, and while they wait they recompute steps to check the workers' numbers.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Starting a run</h3>
+<p>{{fig:start}} is the path from a submitted spec to the first step. Notice the fourth and fifth messages: the scheduler reserves machines but starts nothing, and only commits the placement once it has every one of them.</p>
+<figure data-figure="start"></figure>
+<p>Why so careful? A run needs every machine before it can take a single step, and the cluster is shared. {{fig:gang}} shows what happens when two jobs each take machines as they free up: each holds part of what it needs, waits for the rest, and neither ever starts. So placement is all or nothing. The scheduler reserves the whole gang, the run's machines and its spares, on one network block. It commits only when every reservation holds, and releases them all if any is still missing at its timeout. Reservations on one block are taken in order, one gang at a time, so two gangs never each hold part of the block while waiting on each other. A gang that times out goes to the back of the order, and small jobs that will finish before the next gang's machines free up may run in the gaps. The scheduler keeps its reservations in its own store, so a scheduler that restarts reads them back and never hands the same machines out twice. Keeping the run on one block keeps the copies' gradient traffic off the slower links between blocks. Keeping the spares on the same block means a spare can take any rank without changing that.</p>
+<figure data-figure="gang"></figure>
+
+<h3>One step and one checkpoint</h3>
+<p>{{fig:step}} is the loop that runs every {{step_s}} for weeks. Two things to notice. Each copy works out its slice of the batch from the step number and the data seed alone, so a worker never depends on what it happened to read before. And at a checkpoint step, training pauses only for the copy into each machine's own memory. The write to the store, and the commit that makes it count, happen while training goes on.</p>
+<figure data-figure="step"></figure>
+
+<h3>A machine dies</h3>
+<p>{{fig:recover}} is what happens several times a day. Notice the third message: the attempt number goes up before anything is loaded. A process of the old attempt that is still alive can still send, and whatever it sends is refused by that number. The restart then loads the latest committed checkpoint, never anything newer, and resumes at its step and its place in the data.</p>
+<figure data-figure="recover"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time, and the numbers say why. Saving progress decides how much each failure loses, at a rate of {{failures_per_day}}. Finding and replacing bad machines decides how long each failure lasts. And a chip that computes wrong without crashing can waste hours of the whole run before anyone notices.</p>
+
+<h3>Saving progress without a long pause</h3>
+<p>A checkpoint is the master weights and the two moments, {{ckpt_bytes}}. The sixteen-bit weights are rebuilt from the masters when it loads, so they are not saved. Writing it to the store takes {{write_s}}. How often to save is a trade: save often and the saving costs time, save rarely and each failure throws away more. The balance is about the square root of twice the cost of one checkpoint times the run's time between failures. Then half an interval plus the restart is lost at each failure. So the real question is what one checkpoint costs the training. {{fig:seconds}} puts the times side by side.</p>
+<figure data-figure="seconds"></figure>
+
+<h4>Option 1: stop and write</h4>
+<p>Every rank stops, writes its shards and waits for the slowest. Each checkpoint costs the whole {{write_s}}, so the best interval stretches to {{block_interval_s}}. Each failure then loses more, and only {{block_goodput}} of the paid time is useful, counting saves and failures alone. Over the run that is {{block_extra_cost}} more than the option we choose.</p>
+
+<h4>Option 2: copy out, then write in the background</h4>
+<p>At a checkpoint step, after the optimizer update, each accelerator copies its share of the optimizer state into its machine's own memory. That share is {{opt_per_chip}}, so the copy takes {{snapshot_s}}. Training goes on at once, and the machine writes the copy to the store in the background. That costs a little speed while it writes, {{bg_slowdown}} of each step. One checkpoint then costs {{async_cost_s}} of training, the best interval falls to {{interval_s}}, and the useful share from saves and failures rises to {{ckpt_goodput}}.</p>
+
+<h4>Option 3: keep copies only in other machines' memory</h4>
+<p>Each machine sends its share to a partner's memory instead of the store. Saving and loading are fast. But a failure that takes a machine and its partner together, or the whole run, loses the copy. It can't be loaded on other hardware, and it keeps no history to roll back to, which the third deep dive needs.</p>
+<figure id="save-options"><table class="compare">
+<thead><tr><th>Stop and write</th><th class="picked">Copy out, write in the background<span>chosen</span></th><th>Partners' memory only</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest</li><li>Nothing in flight while training runs</li></ul></td><td class="picked"><ul><li>A pause of {{snapshot_s}}</li><li>Useful share of {{ckpt_goodput}}</li></ul></td><td><ul><li>Fastest save and load</li><li>No store bandwidth used</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{write_s}} lost at every checkpoint</li><li>{{block_extra_cost}} more over the run</li></ul></td><td class="picked"><ul><li>A copy held in each machine until written</li><li>Steps a little slower while it writes</li></ul></td><td><ul><li>Lost with its partner, or with the run</li><li>No history to roll back to</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to save a checkpoint</figcaption></figure>
+<p>{{fig:save-options}} compares them. <b>We choose to copy out and write in the background</b>, because the pause is a few milliseconds instead of most of a minute, and over this run that is worth {{block_extra_cost}}. The write finishes in {{write_s}}, well inside the {{interval_s}} before the next one, so two writes never overlap.</p>
+<p>A fast write is not yet a safe one. {{fig:ckpt-write}} follows one checkpoint message by message. Each shard is written under a new name made of the step and the attempt, never over an older file, and with a checksum. Each machine reports its shard names and checksums to the controller. Only when every shard is in does the controller write the manifest: the one file that lists every shard with its checksum, the step, the data position and the seeds. Then it records the checkpoint in the registry as the latest committed one. That write only succeeds if the run's attempt is still the one the controller holds. A process from an earlier attempt can still be alive and sending. Its shards land under names no manifest points to, and its reports are refused by attempt number.</p>
+<figure data-figure="ckpt-write"></figure>
+<p>{{fig:shards}} shows why the manifest goes last. A machine dies while the shards of one checkpoint are being written. Some are complete, one is half written, some never started. Because that checkpoint has no manifest, a restart never looks at it. It loads the newest checkpoint that does have one, and checks every shard against its checksum as it loads.</p>
+<figure data-figure="shards"></figure>
+<p>The weights are only half of what a restart needs. The other half is where the data stood. The loader works out each copy's slice from the step number, the data seed and the ranges left out, so the checkpoint only has to record the next batch and two seeds: one for the data order and one for the model's own randomness. {{fig:resume}} shows a machine dying between two checkpoints. A loader that starts afresh reads the first batches again and, with a new seed, never reads others. A loader that starts from the checkpoint's batch and seeds runs the lost steps again exactly as before. That repeats nothing the weights kept, since those steps died with the run.</p>
+<figure data-figure="resume"></figure>
+<p>We keep the most recent {{keep_recent}}, plus one an hour going back {{sweep_h}}, for the reason the third deep dive gives. That is {{ckpt_storage}} in all, and older ones are deleted. Every hourly checkpoint is then tested, since those are the ones a rollback reaches. One of the spares that check steps reads every shard back, checks each checksum against the manifest, rebuilds one pipeline stage's sixteen-bit weights and compares their checksum with the one the workers recorded at that step. Only then is the checkpoint marked tested. Reading one back uses about a tenth of the store's read bandwidth for a few minutes an hour, and the test pauses while the run itself is loading. The newer checkpoints in between are checked shard by shard as they load, and the run's own restarts, several a day, are the real drill: each must reproduce the loss recorded at its step, within a small tolerance.</p>
+<p>{{fig:ckpt-test}} follows one hourly test. Notice that a checkpoint is marked tested only after the rebuilt weights match what the workers held at that step, not when the checksums pass.</p>
+<figure data-figure="ckpt-test"></figure>
+<div class="talk"><p><b>Interviewer:</b> The controller dies when half the machines have reported their shards. What state is that checkpoint in?</p><p><b>You:</b> Uncommitted, and it stays that way. No manifest was written and the registry still points at the previous checkpoint, so a restart would load that one. The controller keeps its state in the registry, so a standby takes over with a newer term recorded there, and every registry write checks the term. If the old controller was only slow, it can commit nothing. The workers keep training meanwhile: they only need the controller at a checkpoint or a failure. The orphaned shards are removed by a cleaner that deletes any shard no manifest names once it is an hour old.</p></div>
+<p>{{fig:handover}} follows that handover. Notice the registry refuses the old controller's writes once the term is newer, so a controller that was only slow can commit nothing.</p>
+<figure data-figure="handover"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The store slows down.</b> The controller calls the next checkpoint step only once the previous checkpoint has committed. While a write is still running, every machine skips the save together. No machine stacks a second copy in memory, and no save is left with some shards missing because a few machines skipped it. Training goes on, but the last committed checkpoint is older, so a failure then loses more.</li>
+<li><b>Memory on each machine.</b> A machine holds one share per accelerator until the write ends, a couple of gigabytes, which its memory holds easily. A copy that never drains is a leak to watch.</li>
+<li><b>A checkpoint whose checksums pass but whose numbers are wrong.</b> A checksum proves the bytes are the ones written, not that they were right. That is the third deep dive's job.</li>
+<li><b>A late shard from an earlier attempt.</b> It lands under its own name, no manifest names it, and the cleaner removes it.</li>
+</ul>
+<p>{{fig:slow-store}} shows a skipped save. Notice no machine starts a second save while the first is still writing.</p>
+<figure data-figure="slow-store"></figure>
+
+<h3>Finding and replacing bad machines</h3>
+<p>A machine can fail in four ways, and only one of them is loud. It can crash, and its heartbeats stop. It can hang, alive but stuck inside a collective, so every other rank waits with it for ever. It can run slow, and since every synchronous step waits for its slowest rank, the whole run slows to its pace. Or it can get a notice that it is about to be taken for maintenance. Each needs its own way to be seen. Heartbeats every few seconds catch a crash, and a timeout on every collective catches a hang and names the rank that never arrived. The timeout is set many times a normal step of {{step_s}}, so a slow step never trips it, and well under the {{relaunch_s}} the restart allows for noticing, swapping and relaunching. Slowness is caught by timing. {{fig:step-times}} shows one step across four ranks of one pipeline stage.</p>
+<figure data-figure="step-times"></figure>
+<p>One rank's busy time is well above the others, and every rank waits for it. Comparing each rank's busy time with the median of its peers finds it. The step time alone can't, because every rank's step time is the same once they all wait for each other. While it stays slow, the whole run loses {{slow_frac}} of its speed, which costs {{straggler_cost_h}}. Swapping the machine costs one restart of the whole run, {{restart_s}}, so a swap pays for itself whenever the machine would otherwise stay slow for longer than {{straggler_breakeven_s}} from now. The time it has already spent slow is lost either way and plays no part in the choice. A one-off blip is not worth a restart, so a rank must stay slow over a few checkpoint intervals in a row. A chip that has done that rarely recovers on its own and is likely to stay slow far longer than the break-even. So we swap it at the next commit: nothing since the last checkpoint is lost, only the restart.</p>
+<p>A heartbeat can also go missing on a busy link while its machine trains on, and calling that machine dead would cost a restart for nothing. Synchronous training gives a cheap test. A step completes only if every rank took part, so while the run's step count still advances, every machine is alive, whatever its heartbeats say. The controller calls a machine dead only when its heartbeats have stopped and the run's step has stopped too. A lost heartbeat alone can't restart the run, and a run that has stopped is stuck anyway, so acting then costs nothing it hadn't already lost. A real crash still shows within a step or two, since every other rank waits on the dead one.</p>
+
+<h4>Option 1: wait for the machine to be repaired</h4>
+<p>Stop the run, fix or replace the machine, start again. No spares to pay for. But a repair takes {{repair_h}}, and some machine of the run fails every {{job_mtbf_h}}, so a failure costs many times the running time between failures. The run would sit idle a share of {{repair_wait_share}} of its time: nearly all of it.</p>
+
+<h4>Option 2: carry on with fewer copies</h4>
+<p>Drop the copy that held the dead machine and keep training on the others. No wait at all. But the global batch shrinks, each remaining copy's slice of the data changes, and the learning rate no longer matches the batch, so it is no longer the same run. It also wastes machines. A copy spans {{pp}}, a machine each, so one dead machine idles every other machine of its copy until the repair is done. With about {{in_repair}} away at any time, a share of {{shrink_idle_share}} of the run's machines would sit idle, and the run would rarely have all its {{dp_copies}}.</p>
+
+<h4>Option 3: warm spares, and a restart from the last commit</h4>
+<p>The {{spare_machines}} are placed with the run on the same block, with the code loaded and joined to nothing. A spare takes the dead machine's ranks, every rank loads the latest committed checkpoint, and the run goes on with the same layout, batch and data order. The restart takes {{restart_s}}: {{relaunch_s}} to notice, swap and relaunch, and the rest to read the checkpoint at {{store_read_bw}}.</p>
+<figure id="recover-options"><table class="compare">
+<thead><tr><th>Wait for repair</th><th>Carry on with fewer copies</th><th class="picked">Warm spares, restart from the last commit<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No spares to pay for</li></ul></td><td><ul><li>No wait for a machine</li><li>No spares to pay for</li></ul></td><td class="picked"><ul><li>Back in {{restart_s}}</li><li>Same batch, same data order</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Idle a share of {{repair_wait_share}} of the time</li><li>A repair of {{repair_h}} at each failure</li></ul></td><td><ul><li>Batch and data split change</li><li>A share of {{shrink_idle_share}} of machines idle</li></ul></td><td class="picked"><ul><li>Spares paid for while they wait</li><li>{{spare_cover_days}} of cover if repairs stop</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to bring the run back</figcaption></figure>
+<p>{{fig:recover-options}} compares them. <b>We choose warm spares and a restart from the last commit</b>, because it is the only option that keeps the run the same run and is back in minutes. The spares cost a few percent of the run, and they do useful checking while they wait. A maintenance notice is the cheap case: the controller takes a checkpoint at once and swaps at its commit, so only the restart is lost. That needs the notice to come at least one write, {{write_s}}, before the machine goes; a shorter notice is treated as a crash.</p>
+<p>{{fig:notice}} shows a notice. The save is called at once, and the swap waits for its commit, so the restart loads a checkpoint taken moments ago and only the restart is lost.</p>
+<figure data-figure="notice"></figure>
+<p>How many spares is enough? The pool does not drain, because repaired machines come back. {{fig:spare-pool}} shows it on an ordinary day. A failure comes every {{job_mtbf_h}} and a repair takes {{repair_h}}, so about {{in_repair}} are away at once, their places taken by spares. Of the {{spare_machines}}, {{replay_spares}} check steps for the third deep dive, and the hourly checkpoint test borrows one of those for a few minutes an hour, so it needs no machine of its own. That leaves {{spare_floor}} free to swap in. The checking spares are the last reserve: if the free ones run out, the controller stops the checks and swaps those machines in, and the sweep waits.</p>
+<figure data-figure="spare-pool"></figure>
+<p>Failures are not always one machine at a time. A leaf switch, or the power feed of its row, takes every machine behind it at once. We place each copy's {{pp}} behind one leaf switch, so traffic between pipeline stages never leaves it, and a switch that fails takes one whole copy. So when many machines go silent in the same second, the controller first looks for the part they share and treats the event as one fault of that part. A switch that comes back in minutes costs one restart on the same machines under a new attempt, and no spares. One that stays down has its machines replaced, and the {{spare_floor}} free on an ordinary day cover two such losses, but not a third before repairs catch up. Below a floor of one switch's worth of free spares, the controller borrows machines from lower-priority work on the block, or waits.</p>
+<p>{{fig:switch-down}} shows both endings. Notice the first steps are the same: the stop and the new attempt come before anyone knows whether the switch will return.</p>
+<figure data-figure="switch-down"></figure>
+<p>Recovery must not wait on the scheduler either. The spares belong to the run's own placement, which the registry records, so swapping one in needs only the controller and the registry. The scheduler is needed only to put a repaired machine back in the pool, or to lend machines from other work. Its view of which machines are free is its store of reservations, one per machine. When the scheduler restarts, it reads that store back, then asks each machine's agent which run and attempt it serves, and hands out nothing until the two agree. Where they differ, the store wins and the machine is drained before it is handed out. A repaired machine joins the pool with a write keyed by the machine and the run, so a retried request adds it once.</p>
+<p>Under all of this sits one rule: the attempt number. Each restart raises it in the registry before anything is loaded. Every rank is started with it, and every shard name, report and registry write carries it. A machine that was only slow and comes back, or a process that missed the stop, can still send, and whatever it sends with an old number is refused. Without that, a slow worker's late shard could end up in a checkpoint of the new attempt.</p>
+<div class="talk"><p><b>Interviewer:</b> The same step crashes the run twice, on two different machines. Do you swap in a third spare?</p><p><b>You:</b> No. Two crashes at one step on different hardware points at the data or the code, not a machine. After the second, the controller stops swapping and rolls back to the checkpoint before that step. It leaves the batches of that step out, records them as skipped, and tells the researchers. If it crashes again without those batches, it is the code, and a person takes over.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Repairs slow down.</b> Machines away at once grow in step with the repair time, and the free spares shrink by as many. The controller then stops the checks and takes their {{replay_spares}}, and the scheduler borrows from lower-priority work. Spares are watched in days of cover at the current rates, not as a count.</li>
+<li><b>A slow switch, not a slow machine.</b> Every rank behind one switch shows longer waits on the network, not longer busy time. Swapping a machine does nothing. The ranks are moved off it at the next restart if spares elsewhere on the block allow, and it is reported.</li>
+<li><b>The wrong machine named.</b> A run that has stopped stepping always has a culprit, and the collective's timeout names the rank that never arrived. When that rank and the silent heartbeats point at different machines, the controller swaps the one the collective names and sends the other to be checked, so a wrong call costs a check, not a second restart.</li>
+<li><b>A failure during the load.</b> The attempt is raised again and the load starts over from the same committed checkpoint. Back-to-back failures stack their restart times.</li>
+</ul>
+
+<h3>Telling a healthy run from a sick one</h3>
+<p>The hardest failures don't crash. At this size, a chip now and then computes a wrong number and carries on: a flipped bit in memory, a unit that goes wrong when hot. The run keeps going, and a wrong gradient spreads into every copy at the next average. How often? We assume one machine gives a silent wrong result about once every {{sdc_mtbf_h}}. Across {{machines}} that is one every {{sdc_interval_h}} for the run, about {{sdc_per_run}} over its length: rare for any one machine, close to certain for the run. {{fig:loss-trace}} shows four steps as the run reports them. Nothing in the loss or the gradient norm stands out.</p>
+<figure data-figure="loss-trace"></figure>
+
+<h4>Option 1: watch the loss and the gradient norm</h4>
+<p>Flag a value that is not a number at once, and a spike against the running median. It costs nothing and catches large faults. It misses small ones, like the steps above, and it can't say which machine was at fault.</p>
+
+<h4>Option 2: compare the copies after every step</h4>
+<p>Every copy holds the same sixteen-bit weights for each slice. Each rank hashes its own after the update, and the hashes for one slice must agree across all {{dp_copies}}. That catches a copy that has drifted: a flipped bit in memory, a bad receive. It costs one hash a step. It can't catch a wrong gradient, because the average puts that into every copy alike, so they still agree.</p>
+
+<h4>Option 3: recompute steps on spares</h4>
+<p>Capture one machine's step and check it elsewhere. The machine copies into its own memory the weights it starts the step with, what its pipeline neighbours send it, the gradients it produces, and the update of its optimizer share. That takes {{capture_s}}. We count it as a pause of every rank, since the step is synchronous, though much of it can overlap the step's own work. The machine writes the capture to the object store in the background, with a checksum, using {{capture_bw}} of the store's {{store_write_bw}}, so a checkpoint write runs a little longer and still ends well inside the interval. A spare loads the capture, recomputes the step and compares bit for bit. That catches wrong arithmetic and names the machine. {{replay_spares}} from the spares do this, taking {{replay_gap_s}} to check one machine, so a capture is taken every two or three steps and every machine is checked once every {{sweep_h}}. The pauses cost a share of {{capture_share}} of the run's time. That is the trade inside this option: more checking spares shorten the sweep and cost pauses in the same proportion.</p>
+<figure id="check-options"><table class="compare">
+<thead><tr><th>Watch the loss and norm</th><th>Compare the copies</th><th class="picked">Recompute on spares, with the other two<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Costs nothing</li><li>Catches big spikes at once</li></ul></td><td><ul><li>One hash a step</li><li>Catches a copy that drifted</li></ul></td><td class="picked"><ul><li>Names the machine</li><li>Catches wrong arithmetic</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Misses small errors</li><li>Can't name a machine</li></ul></td><td><ul><li>Misses a wrong gradient</li></ul></td><td class="picked"><ul><li>A share of {{capture_share}} of the time in pauses</li><li>Each machine checked once every {{sweep_h}}</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to check a step's numbers</figcaption></figure>
+<p>{{fig:check-options}} compares them. <b>We choose all three, in layers</b>, because each catches what the others miss: the loss catches big faults at once, the copies catch drift every step, and the recompute catches wrong arithmetic and says where it happened. {{fig:health}} is how the controller judges one step.</p>
+<figure data-figure="health"></figure>
+<p>When copies disagree, the hashes themselves name the machine. Every copy of that slice agrees but one, and the one out of step holds the bad memory or the bad receive. A recompute could not find it, since the captured inputs would carry the same flipped weights. That machine is swapped out. Comparing copies has one blind spot of its own. With the optimizer state shared out, each share of the thirty-two-bit master weights and moments lives on one copy only. A bit flipped there is gathered into every copy at the next update, and the copies agree on the wrong value. That state is {{opt_per_chip}} of an accelerator's {{hbm_bytes}}, a share of {{hash_blind_share}} of its memory, and we close most of it. Each rank hashes its share right after the update and checks the hash just before the next one, reading {{opt_per_chip}} once a step, nothing next to a {{step_s}} step. A flip while the share sits in memory is then caught. What is left is a mistake made inside the arithmetic itself, of the gradient or of the update, which no hash can see. Only the recompute catches that.</p>
+<p>Then the rollback. A fault the sweep finds began at some moment since that machine's last clean check, up to {{sweep_h}} earlier, and nothing says when. So the run goes back to the newest kept checkpoint from before that check, which is why checkpoints are kept an hour apart across {{sweep_h}}. {{fig:rollback-span}} lays out how far back that reaches. On average a rollback throws away {{rollback_lost_h}} of the whole run, which costs {{rollback_cost}}. With a fault every {{sdc_interval_h}}, rollbacks take a share of {{sdc_loss_share}} of the run's time. That counts every fault at the sweep's price; a fault the copies catch goes back only to the checkpoint before it. Together with the capture pauses, this cost is inside the {{goodput}} of step 2. The data of those hours is read again in the same order, since the data was not at fault, and nothing is recorded as skipped. A spike with clean copies is the data, not the hardware: the run rolls back and leaves those batches out, and <code>skipped_ranges</code> records them.</p>
+<p>{{fig:rollback}} follows one rollback. Notice the second look: a mismatch is recomputed on a second spare before anything is stopped, and the attempt number goes up before anything is loaded, as at any restart.</p>
+<figure data-figure="rollback"></figure>
+<figure data-figure="rollback-span"></figure>
+<p>A clean sweep proves less than it seems. It proves each machine computed one step right at the moment it was checked, not between checks. A fault that comes and goes can slip past one sweep, so sweeps never stop, and a machine flagged once is checked again at once. Bit-for-bit comparison also needs reproducible arithmetic, so reductions inside a machine run in a fixed order. A few kernels can't be made reproducible, and for those the comparison allows a relative difference of {{tol_rel}}, about the spread two honest runs of them show. A fault smaller than that passes. In one copy it moves the averaged gradient of its slice by only about {{tol_through}}, since that average is over {{dp_copies}}, far below the noise of sampling a batch. A fault that stays that small for good is never caught, and we accept that; one that grows past the tolerance is.</p>
+<div class="talk"><p><b>Interviewer:</b> The loss jumps for a few steps and comes back down by itself. Do you roll back?</p><p><b>You:</b> Not on that alone. The flag is set against the running median with a margin, and a jump that settles inside a few steps, with the copies agreeing, is logged with its batches, not acted on. If it crosses the margin, turns into a value that is not a number, or doesn't settle, we roll back to the checkpoint before it and leave those batches out, recorded.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A fault older than the kept checkpoints.</b> If it began more than {{sweep_h}} back, no clean checkpoint is left. The run stops, and a person decides between going on and going back further from an archived one.</li>
+<li><b>A bad chip among the spares doing the checking.</b> A mismatch is recomputed on a second spare before anything is swapped, since a rollback costs {{rollback_cost}}.</li>
+<li><b>A capture damaged on its way to the store.</b> It carries the checksum the worker recorded, checked before the recompute, so a broken capture is thrown away, not blamed on the worker.</li>
+<li><b>The checks stop.</b> When the free spares run out and the checking spares are swapped in, the sweep waits, and a fault found later may be older than one sweep. The controller keeps hourly checkpoints for as long as the sweep was stopped.</li>
+<li><b>Leaving out data.</b> Each rollback that skips batches changes what the model saw. The skipped ranges stay small and recorded, and a run that skips often goes to a person.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as runs grow, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The spares, if repairs fall behind</td><td>Spares left, and days until none at the current failure rate</td><td>Hold more spares, chase repairs, take machines from lower-priority work</td></tr>
+<tr><td>The checkpoint store, when other runs share it</td><td>Write time climbing toward the interval, saves skipped</td><td>Reserve store bandwidth for the run, keep a second copy in partners' memory</td></tr>
+<tr><td>Restart time, the largest loss at each failure</td><td>Time from a failure to the first step, split by stage</td><td>Keep processes warm, load from partners' memory, form collective groups faster</td></tr>
+<tr><td>Silent corruption between checks</td><td>Copies disagreeing, recomputes that don't match</td><td>More spares on checks, a screening run for machines back from repair</td></tr>
+<tr><td>A slow part of the network</td><td>Wait time rising for every rank behind one switch</td><td>Move the ranks off it at the next restart, and report it</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Optimizer state shared out across the copies.</b> The model fits with room to spare, and a checkpoint is spread over every machine.</li>
+<li><b>Saving in the background.</b> A pause of milliseconds instead of most of a minute, paid for with slower steps while a write runs and a copy held in each machine.</li>
+<li><b>A whole restart instead of shrinking.</b> The run stays the same run, at a cost of {{restart_s}} each time and spares paid for while they wait.</li>
+<li><b>Spares that check while they wait.</b> Corruption is found and named, but only within {{sweep_h}}, which means keeping {{ckpt_storage}} of checkpoints and pausing a share of {{capture_share}} of the time.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Model flops utilisation per step, and goodput per day worked out from the registry's attempts.</li>
+<li>Failures per day by kind: crash, hang, slow, notice.</li>
+<li>Checkpoint write time against the interval, and the age of the newest tested checkpoint.</li>
+<li>Spares left, and how long repairs take.</li>
+<li>Hours since each machine was last checked, and mismatches found.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A second copy of each share in a partner machine's memory, so most restarts don't read the store.</li>
+<li>A faster relaunch, with processes kept warm and collective groups formed once.</li>
+<li>A screening run for machines back from repair, before they become spares.</li>
+<li>Attention counted in the operation sum, for runs with much longer contexts.</li>
+</ul>
+</section>

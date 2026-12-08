@@ -1,0 +1,244 @@
+<section step="1">
+<p>Finding places near a person sounds like one database query: latitude between two numbers, longitude between two others, sort by distance. It works for a city's worth of places and stops working well before the world's. The hard parts are elsewhere. An index has to answer "what is inside this circle" without reading everything. A downtown block holds thousands of places and a farm road none, and one design must serve both. Ranking has to blend distance with quality, without being fooled by a place with one five-star review. And a place that closes this morning must stop showing up this morning, on every machine that answers searches. Places mostly stay where they are, which is what makes all of this cheaper than tracking things that move.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many places, and how many searches?</p><p><b>Interviewer:</b> About {{places}} worldwide. About {{daily_users}} search in a day, {{searches_per_user}} each on average, with the busiest hour about {{peak_factor}} the average.</p></div>
+<div class="talk"><p><b>You:</b> What does a search ask for?</p><p><b>Interviewer:</b> A location, a radius of {{radius_km}} unless the person widens it, optionally a kind of place, and filters such as open now. Results come sorted by a mix of distance and rating, or by distance only if they ask.</p></div>
+<div class="talk"><p><b>You:</b> What happens after a search?</p><p><b>Interviewer:</b> Each search leads to about {{views_per_search}} of place pages: details, hours, photos and reviews.</p></div>
+<div class="talk"><p><b>You:</b> How often do places change, and how fast must a change show?</p><p><b>Interviewer:</b> About {{daily_changes}} a day: openings, closures, new hours, moved addresses. A change should show in search within {{fresh_s}}. A closed place showing up an hour later sends people to a locked door.</p></div>
+<div class="talk"><p><b>You:</b> Who may change a place?</p><p><b>Interviewer:</b> Owners who have proved they run it, once. After that their changes go live without review. Reviews come from users, about {{daily_reviews}} a day.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that does four things:</p>
+<ul>
+<li>Find places within a radius of a point, or the nearest ones when few are close, with filters for kind and opening hours.</li>
+<li>Rank them by a mix of distance and quality, and return a page of results with enough on each to show a card.</li>
+<li>Show a place's full page, with photos and reviews.</li>
+<li>Let owners add, change, open and close places, and make each change show in search within {{fresh_s}}.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> A search answers in well under a tenth of a second at the server, downtown or in the country.</li>
+<li><b>Complete near you.</b> The nearest places are never missed because of where a grid line falls.</li>
+<li><b>Fresh.</b> A closed place stops appearing within {{fresh_s}}. A new one appears as quickly.</li>
+<li><b>Available.</b> Search keeps working if the database or the change pipeline is down, with slightly older data.</li>
+</ul>
+<p>Two things are kept small on purpose. Locations are private, so logs keep a point rounded to a few hundred metres, never the exact one. And search is rate limited for each app and account, since a catalog of every place is worth scraping.</p>
+<p>We leave out reviews' own storage and moderation, personal ranking, ads, maps and directions. The service starts in one region; the follow-ups say what changes for several.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few about machines and the shape of the index.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} puts the rates side by side. At peak there are {{peak_qps}}, and each returns a page of results, so the system hands out {{card_reads}}. Place pages add {{page_qps}}. Against that, places change about {{change_rate}}, and reviews arrive at {{review_rate}}. Over a day, searches outnumber changes to places by hundreds to one, and even every review together by tens to one, and the design leans on that: it can afford to copy every change to many machines, so that every read stays on one.</p>
+<figure data-figure="load"></figure>
+<p>The second number that shapes the design is size. One place's full record is {{record_bytes}}, so the database is {{db_bytes}}. But a search needs very little of that: a position, a quality score, a kind and a pointer to opening hours, {{entry_bytes}} in all, or {{index_bytes}} for every place. Add a compact card for each result, {{card_total}}, and each cell's best quality for the ranking dive, {{bound_bytes}}. Everything a search touches is {{node_total}}, which is {{node_share}} of one machine's memory. So the index is not split by area at all: every search machine holds all of it. At {{node_searches}} a machine, the peak needs {{nodes_needed}}, and one spare makes {{nodes}}. That rate is set low on purpose: scoring takes only a few cores, and the rest covers the walk, the reply and a slow minute.</p>
+<p>Two more sums show where the trouble is. Scoring every place for every search would take {{scan_all_s}}, so an index is not optional. And a {{radius_km}} circle in the densest centre holds {{dense_in_radius}}, which would take {{dense_scan_ms}} to score. At one machine's rate that is {{dense_cores}} busy, so even a perfect index can't simply return everything inside the circle. The ranking dive is about that.</p>
+
+<h3>The API</h3>
+<pre><code>search(lat, lng, radius, group?, open_now?, sort?, cursor?)
+  returns: a page of places, each with a card and its distance</code></pre>
+<p class="note">The sort is the mix of distance and quality by default, or distance only. The cursor carries the score and the id of the last place shown, so the next page is the next best below it, and two places with the same score are ordered by id, never shown twice or skipped. After about five pages the app offers a wider or narrower search instead, since few people page further.</p>
+<pre><code>get_place(place_id)
+  returns: the full page: details, hours, photo links, the first reviews</code></pre>
+<pre><code>upsert_place(place_id?, fields, version?)
+close_place(place_id, for_good)
+  returns: the place's new version</code></pre>
+<p class="note">Changes come from verified owners only. The version lets the service refuse an edit made against an older copy, so two people editing the same hours can't silently undo each other.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>places</code> is the truth, in the places database. A closed place keeps its row and changes its status, because its page should say it closed, and its reviews are still worth keeping. <code>index_entry</code> is what a search machine holds for each place not closed for good, small enough that all of them fit in memory with room to spare. <code>cell</code> is a node of the tree that files places by area, and the dense-areas dive is about how it is shaped. <code>place_changes</code> is the log every committed change passes through on its way to the search machines.</p>
+<figure data-figure="schema"></figure>
+<p>The place's <code>cell</code> column is its position written as a string, where each extra character narrows the area. It is worked out once when the place is saved, and it is what lets any store, a tree in memory or a sorted table on disk, file places by area. The first dive is about why this string and not two plain numbers.</p>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the phone. A search goes to the search service: a small fleet of identical machines, each holding every open place, its card and the tree of cells in memory, so any machine can answer any search with no other call. A place page goes to the place service, which reads it from a page cache and from the places database on a miss. Photos come from an edge cache close to the person. Owners' changes also go to the place service, which writes the database. The database's committed changes flow into a change log, and every search machine reads that log all the time, so a change reaches all of them within seconds. An index builder keeps its own copy of the index from the same log and saves it every hour, so a new machine can start from a saved copy instead of reading the database.</p>
+<figure data-figure="diagram"></figure>
+<p>The first real choice is where the index lives, and {{fig:where}} compares the three common answers.</p>
+<figure id="where"><table class="compare">
+<thead><tr><th>The database's own spatial index</th><th>Machines that each hold one area</th><th class="picked">Machines that each hold everything<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build or keep in step</li><li>Always exactly current</li></ul></td><td><ul><li>Grows past one machine's memory</li></ul></td><td class="picked"><ul><li>Any machine answers any search alone</li><li>Add machines for more searches, nothing else changes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{peak_qps}} of spatial queries on the database that also takes writes</li><li>Ranking still reads every row in the circle</li></ul></td><td><ul><li>The downtown machine gets far more searches than the rest</li><li>A search near an area's edge asks two machines</li></ul></td><td class="picked"><ul><li>Each change is applied {{nodes}} times</li><li>Machines can be a few seconds apart</li></ul></td></tr>
+</tbody></table><figcaption>Three places to keep the index</figcaption></figure>
+<p>At {{node_share}} of one machine's memory, splitting by area buys nothing and costs hot spots, so every search machine holds a full copy. Applying {{change_rate}} on each of {{nodes}} costs almost nothing. If the catalog grew tenfold the cards would leave memory first, into a cache beside the search service, and the index itself would still fit.</p>
+
+<h3>Searching near one person</h3>
+<p>{{fig:search}} is the path that runs {{peak_qps}} at peak, and all of it happens inside one machine. The tree and the scoring are explained in the deep dives below. In short, the machine starts from the top of its tree of cells and works out, for each cell that touches the circle, the best score any place inside it could have. It always opens the most promising cell next. In a leaf it tests each place for the kind, the circle and open now before it scores it. It stops when the page it holds beats every cell it has not opened, and returns that page with cards, all from memory.</p>
+<figure data-figure="search"></figure>
+
+<h3>Closing a place</h3>
+<p>{{fig:edit}} is the other path. The place service commits the change and deletes the cached page before it tells the owner the change is saved, so the next person to open the page sees it closed. Search catches up a moment later. The database's log of commits feeds the change log, and every search machine applies the change to its own tree. From commit to every machine is a few seconds, well inside {{fresh_s}}. The last four steps happen on their own, so an owner never waits on the search fleet, and a search machine that was down simply reads the change later.</p>
+<figure data-figure="edit"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Finding what is inside a circle. Serving dense centres and empty country with one structure. Ranking without scoring tens of thousands of places. Serving reads at this rate, and what to cache. And getting a change onto every search machine, quickly and safely.</p>
+
+<h3>Finding places inside a circle</h3>
+<p>A circle is a two-dimensional question, and most indexes are one-dimensional. Two ordinary indexes, one on latitude and one on longitude, each return a band around the whole planet: every place at your latitude, and every place at your longitude. The database intersects two huge sets to find the small one, and the work grows with the catalog, not with the answer.</p>
+<p>The fix is to give each place one value that keeps nearby places close together. Split the world in half by longitude and write a bit for which half the place is in, then split that half by latitude and write another bit, and keep going, alternating. Every extra bit halves the area. Written five bits to a character, six characters name a cell of about {{fixed_cell_km2}} at middle latitudes. Places in the same cell share a prefix, so "everything in this cell" becomes a prefix search, which any sorted store does well.</p>
+<p>It has one trap, shown in {{fig:edge}}. Two places across the street from each other can sit in cells whose strings share almost nothing, because the line between them is a high-level split. A search of your own cell finds the cafe a block away and misses the one across the street. So a search always covers the cell it is in and the eight around it, chosen at a size bigger than the radius, and then measures each place's true distance and drops those outside the circle.</p>
+<figure data-figure="edge"></figure>
+<figure id="indexes"><table class="compare">
+<thead><tr><th></th><th>Two plain indexes</th><th>One fixed grid of cells</th><th>Cells on a curve, from a library</th><th class="picked">A tree of cells, split by count<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Work for one search</b></td><td class="bad">A band around the planet, twice</td><td>Nine cells, whatever they hold</td><td class="good">A few cells sized to the circle</td><td class="picked good">Only the cells that touch the circle, nearest first</td></tr>
+<tr><td><b>Dense centres</b></td><td class="bad">Slow</td><td class="bad">{{fixed_nine}} in nine cells downtown</td><td>Needs a count kept per cell</td><td class="picked good">Leaves split until each is small</td></tr>
+<tr><td><b>Empty country</b></td><td>Fine</td><td class="bad">Nine empty cells, then a retry</td><td>Fine</td><td class="picked good">Leaves grow wide, the walk keeps going</td></tr>
+<tr><td><b>Cost</b></td><td class="good">Nothing to build</td><td class="good">A string per place</td><td>A library, less distortion near the poles</td><td class="picked">A tree in memory, rebuilt at start</td></tr>
+</tbody></table><figcaption>Four ways to find places near a point</figcaption></figure>
+<p>{{fig:indexes}} compares the options. <b>We choose a tree of cells whose ids are prefixes of that same string, split where places are many.</b> Each level of the tree takes two more bits, one of longitude and one of latitude, so a cell has four children, and a six-character cell is exactly a cell at level fifteen. The string is stored with each place, so the tree can be rebuilt from the database or a saved copy in a minute or two, and the same string serves a sorted table if one is ever needed. Cells cut from a cube and laid along a curve distort less near the poles, and would be a fine choice too. Few people search for coffee near the poles, so the simpler string wins.</p>
+<div class="talk"><p><b>Interviewer:</b> The circle is bigger than one cell and the person stands on a corner. Are nine cells always enough?</p><p><b>You:</b> Only if the cells are at least as wide as the radius. The tree doesn't fix a size, so it doesn't count cells at all: it starts at the top and descends into every child that touches the circle, which for any radius finds exactly the cells needed. The nine-cell rule is for a fixed grid, where you pick the precision from the radius first.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Cells are not square everywhere.</b> Toward the poles a cell's width in metres shrinks. The touch test and the distance use real distances on the globe, so results stay right; only the tree is a little deeper there.</li>
+<li><b>The line where longitude wraps.</b> A circle crossing it touches cells at both ends of the string. The walk tests cells by distance, not by string, so it finds both.</li>
+</ul>
+
+<h3>Dense centres and empty country</h3>
+<p>One cell size can't serve both ends, and {{fig:split}} shows how far apart they are. A six-character cell holds {{fixed_dense}} in the densest centre, {{fixed_suburb}} in a suburb and {{fixed_rural}} in farmland. Downtown, a search of nine such cells reads {{fixed_nine}} to show a page. In farmland the same nine cells are usually empty, and the search must start again with bigger cells, possibly several times.</p>
+<figure data-figure="split"></figure>
+<p>So the tree decides the size from the places. A leaf that would hold more than {{leaf_cap}} splits into its four children. Four sibling leaves that together fall under half of that join back into their parent; the gap between the two numbers stops a cell at the edge from splitting and joining over and over as places open and close. Leaves hold about {{avg_leaf}} on average, which makes {{leaves}} at the bottom of the tree and a third as many above them. A downtown leaf ends up about {{dense_leaf_m}} across, and a farmland leaf about {{rural_leaf_km}}, about eight levels apart.</p>
+<p>The search opens cells in order of promise, which near the person means nearest first, so the same code serves both. Downtown it stops after a few dozen small leaves, as the ranking dive works out. In farmland the walk simply keeps going: if the {{radius_km}} circle holds less than a page, the app offers a wider one, and a page of {{page_size}} needs a radius of about {{rural_radius}}. The cost of a search follows the number of places it reads, not the area it covers.</p>
+<figure id="density"><table class="compare">
+<thead><tr><th>One fixed cell size</th><th>A few fixed sizes, tried in turn</th><th class="picked">Cells that split by count<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest to build and to store</li></ul></td><td><ul><li>Works in most places with one or two tries</li></ul></td><td class="picked"><ul><li>Every leaf holds about the same</li><li>One walk for any radius and any density</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Thousands per cell downtown, nothing in the country</li></ul></td><td><ul><li>Several queries when the country is empty</li><li>Still {{fixed_dense}} in a downtown cell</li></ul></td><td class="picked"><ul><li>The tree changes as places open and close</li><li>Must be built in memory at start</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to size cells</figcaption></figure>
+<p>{{fig:density}} compares them. <b>We choose cells that split by count,</b> because they make the cost of a search the same everywhere, and the tree is small: {{leaves}} at the bottom fit easily beside the index. A change to the tree is local. Adding a place adds one entry to one leaf and may split that leaf; nothing else moves.</p>
+<div class="talk"><p><b>Interviewer:</b> A new mall opens and its owner adds four hundred shops at once. What happens to the tree?</p><p><b>You:</b> They all land in one or two leaves, which split as they pass {{leaf_cap}}, once or twice, while the changes are applied. Each split only touches that leaf and its new children, and the cells above update their best quality if a new shop beats it. Searches nearby see a deeper branch. Nothing elsewhere changes.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Hundreds of places at one point.</b> A tower whose shops share one address never splits apart, since every split puts them all in one child. The tree stops splitting at a set depth, and that leaf just holds more.</li>
+<li><b>Machines whose trees differ.</b> Two machines that applied changes in a slightly different order can have different splits. That is harmless: the cells differ, but the places found inside a circle are the same.</li>
+</ul>
+
+<h3>Ranking by distance and quality</h3>
+<p>The index finds what is inside the circle. Ranking decides the order, and it has two parts: a fair quality score, and a way to mix it with distance. {{fig:rank}} shows three cafes. Sorted by stars, the one with three reviews comes first. Sorted by distance, a mediocre one does.</p>
+<figure data-figure="rank"></figure>
+<p>Quality first. A place's average stars are pulled toward the overall average, as if it had a set number of extra reviews at that average. With two thousand reviews the pull disappears; with three it dominates. This is worked out in the place service whenever a review arrives, and stored on the row, so it travels with every other change. Then the score multiplies quality by a factor that falls with distance: the half-distance divided by the half-distance plus the place's distance. The half-distance is a fixed share of the radius searched, {{half_m}} for a {{radius_km}} search as in the figure, so in farmland, where the radius grows, an extra kilometre costs little, and downtown an extra block costs a lot.</p>
+<p>The harder problem is how many places to score. A circle downtown holds {{dense_in_radius}}, and scoring all of them takes {{dense_scan_ms}}. Taking only the nearest few hundred is fast but misses a great place a little further out. The answer is a bound. Every cell keeps the best quality of any place inside it, once for all places and once for each of eight broad groups, such as food, drink or shops. Multiply that by the distance factor at the cell's nearest point to the person, and no place inside the cell can score more. The search keeps cells in a queue by that bound, always opens the one with the highest, and scores the places of each leaf it reaches. Once it holds a page whose last score beats the bound of every cell left, nothing unopened can make the page, and it stops.</p>
+<p>How far does that reach downtown? Say the page's last place has quality {{page_quality}} at {{page_dist_m}}, a score of {{last_score}}. Even a cell whose best is {{top_quality}} can't beat that once it is more than {{prune_m}} away. So the search reads the places within about that distance, {{read_places}}, {{read_ms}} of work, and the rest of the circle is never opened. The order is exact. To be safe against a rare search where bounds stay loose, a search opens at most {{leaf_budget}}, {{budget_ms}} of work, and returns the best it has.</p>
+<figure id="ranking"><table class="compare">
+<thead><tr><th></th><th>Score everything in the circle</th><th>Score only the nearest</th><th class="picked">Open cells by the best they could hold<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Places scored downtown</b></td><td class="bad">{{dense_in_radius}}</td><td class="good">A few hundred</td><td class="picked good">About {{read_places}}</td></tr>
+<tr><td><b>Scoring time downtown</b></td><td class="bad">{{dense_scan_ms}}</td><td class="good">Under a millisecond</td><td class="picked good">About {{read_ms}}, at most {{budget_ms}}</td></tr>
+<tr><td><b>A great place a little further out</b></td><td class="good">Found</td><td class="bad">Missed, it is not among the nearest</td><td class="picked good">Found, its cell's bound is high</td></tr>
+<tr><td><b>Exact order</b></td><td class="good">Yes</td><td class="bad">Only for close places</td><td class="picked good">Yes, unless the cap is reached</td></tr>
+</tbody></table><figcaption>Three ways to choose what to score</figcaption></figure>
+<p>{{fig:ranking}} compares them. <b>We choose opening cells by the best they could hold,</b> because it gives the exact order while reading only the part of the circle that could matter, and the bounds cost just {{bound_bytes}}. The same walk serves the other sorts by changing the score. Sorting by distance alone makes the bound a cell's nearest distance, so it reads only the nearest leaves. Sorting by rating alone makes the distance factor one, so it follows the cells with the best quality straight down to their places.</p>
+<p>Filters are tested while collecting, never after. A place that is shut, or of the wrong kind, is skipped in the leaf and the walk goes on, so the page is the best places that pass. A kind with a group of its own also lowers the bound, since a cell keeps its best quality for each group. Open now can't be in the bound, because it changes every hour, so at three in the morning the walk opens more leaves to find open places. If it reaches the cap with a page still short, it returns what it has and the app offers a wider search.</p>
+<div class="talk"><p><b>Interviewer:</b> The person filters for bakeries, and downtown has few. How far does the walk go?</p><p><b>You:</b> Bakeries are not one of the eight groups, so the bound comes from the food group, which is looser. The walk skips every place that isn't a bakery and keeps opening cells until the page of bakeries beats every remaining bound. With few bakeries the page's last score is low, so the walk goes further, which is what the person wants. If bakery searches become common enough to hit the cap, bakery becomes a group of its own.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The best place in a cell closes.</b> Its cell's bound is now too high. That is still safe, since a bound may be too high but never too low, and it is recomputed from the leaf and up through the cells above it, about twenty, each taking the highest of its four children.</li>
+<li><b>Quality changes all the time.</b> Reviews arrive at {{review_rate}}, ten times the changes to places, and each can move the bounds above a place. That is cheap, but the service only sends a new quality when it moves by a visible amount, so most reviews never reach search, and searches still outnumber what does by hundreds to one.</li>
+<li><b>Fake reviews.</b> A burst of five-star reviews moves quality fast for a place with few. The pull toward the average slows that, and review checks, out of scope here, do the rest.</li>
+</ul>
+
+<h3>Serving reads at this rate</h3>
+<p>Reads come in three kinds, and each is served differently. Searches, {{peak_qps}}, are answered entirely from memory by the search machines. Place pages, {{page_qps}}, go through a cache. Photos, the largest by bytes, come from an edge cache close to the person and never reach these servers. {{fig:memory}} shows why the first works.</p>
+<figure data-figure="memory"></figure>
+<p>The full records are {{db_bytes}}, more than three machines' memory. What a search needs is {{node_total}}, about a third of one machine, and most of that is cards. The card is what makes a search one hop: the name, rating, price level and a thumbnail's address, enough to draw a result. Without cards in memory, each search would ask a cache for a record per result, {{card_reads}} in all. Spare memory also lets a machine build a new tree beside the old one when it reloads a saved copy. At a tenfold catalog, with the cards moved out, the index alone takes about half a machine, and a reload must then be applied in place, with the machine out of the load balancer.</p>
+<p>Place pages are cached whole, by place id, filled on a miss and deleted on a change, as in {{fig:edit}}. At a {{page_hit}} hit rate the database sees {{page_db_reads}}, which one database with a copy for reads handles easily. Popular places are opened again and again, so the hit rate is high without a large cache.</p>
+<p>A miss read from that copy has one race. A reader misses, reads the row from a copy that hasn't seen the closure yet, and fills the cache just after the delete, so the page shows the place open. So every page carries its row's version, a delete leaves a short-lived marker of the version it deleted at, and the cache refuses a fill older than the marker or than what it holds. Every page also expires after a few minutes, as a last bound on anything missed.</p>
+<p>{{fig:stale-fill}} walks that race for one closed cafe: the late fill carries an older version than the marker, so the cache refuses it.</p>
+<figure data-figure="stale-fill"></figure>
+<p>The cache that seems obvious is the wrong one: caching search results. A result depends on an exact point, and two people almost never search from the same one. Rounding the point to a small cell makes results repeat, but then every distance is off by up to the cell's width, and the order shifts with it. And a cached page of results keeps showing a closed place until it expires. Since a search costs about {{read_ms}} of work on a machine that already has everything, a cache in front would save little and cost freshness.</p>
+<figure id="serving"><table class="compare">
+<thead><tr><th>Cache results by rounded point</th><th>Cards in a cache beside search</th><th class="picked">Cards in each search machine's memory<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>A hit costs nothing to compute</li></ul></td><td><ul><li>Search machines stay small</li><li>Cards scale apart from the index</li></ul></td><td class="picked"><ul><li>One hop, no other call</li><li>Cards change with the index, from the same log</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Distances off by the rounding</li><li>Closed places shown until expiry</li></ul></td><td><ul><li>{{card_reads}} to the cache at peak</li><li>A second thing to keep fresh</li></ul></td><td class="picked"><ul><li>{{card_total}} on every machine</li><li>Moves out if the catalog grows tenfold</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to serve results</figcaption></figure>
+<p>{{fig:serving}} compares them. <b>We choose cards in each search machine's memory,</b> because at {{card_total}} they fit easily and they save a call on every search. The app does its own small caching: when a person pans the map a little, it filters and re-sorts what it already has, and only searches again when they press search here or move far.</p>
+<div class="talk"><p><b>Interviewer:</b> A festival puts a hundred thousand people in one square, all searching. What happens?</p><p><b>You:</b> The searches spread over every machine, since any machine answers any search, so there is no hot shard. Each one costs the same as any dense search, about {{read_ms}}. The pages they open are the same few dozen places, so the page cache gets better, not worse. If the whole fleet runs hot, add machines: a new one loads a saved index and is serving within a few minutes.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A slow machine.</b> Every machine is the same, so the load balancer sends less to one whose answers slow down, and a search that waits too long is retried on another.</li>
+<li><b>A fill from a lagging copy.</b> Without the version check, the closed place would show as open until the page expired. With it, the late fill is refused and the next read loads the new row.</li>
+<li><b>The place service dies between the commit and the delete.</b> The cached page still shows the place open, and nothing else will delete it. It stays until it expires, a few minutes at most, which is why every page expires even though deletes are the normal path.</li>
+<li><b>The page cache is lost.</b> The database then takes all {{page_qps}}. It is sized to survive that for the minutes a cache takes to refill, or pages are served from the read copies with a cap.</li>
+</ul>
+
+<h3>Getting a change onto every machine</h3>
+<p>The requirement is that a change shows within {{fresh_s}}. Rebuilding the index every night, the simplest way to keep it in step, shows a closed place until tomorrow. Asking the database at search time is always current, but puts the database back on the search path. So changes are pushed. Every commit to the places table appears in the change log, in order, with the whole new row. Every search machine reads the log, applies each change to its tree, its bounds and its cards, and records the offset it has reached.</p>
+<p>A machine changes its tree while it serves {{node_searches}}, so one writer thread applies changes in log order, and searches never see a half-done change. The writer copies the leaf it changes and the cells above it, about twenty, and then swaps one pointer to the new top. A search holds the top it started from, so it sees the tree before or after a change, never between, and old cells are freed when no search holds them.</p>
+<p>A change is a whole row, so applying one twice gives the same result, and a machine keeps a place's version and ignores a change older than the one it has. A moved place is removed from its old leaf and added to its new one. A place closed for good is removed. A place closed for now stays in the index with a flag that search skips, so reopening it is one flag, not a new insert.</p>
+<p>Opening hours are not changes at all. Storing an open-now flag would mean rewriting it for every place each time its doors open or close, {{open_writes}}, against {{change_rate}} of real changes. Instead each entry points at its hours, kept in local time with the place's time zone, and the search works out open now when it scores, using that zone's rules, so a change of clocks needs no change to any place. Special days, such as holidays, are part of the hours and arrive as a change ahead of time.</p>
+<p>A machine that starts, or restarts after a crash, has an empty memory. {{fig:catchup}} shows how it gets current before it serves.</p>
+<figure data-figure="catchup"></figure>
+<p>It loads the latest saved index, which says the log offset it holds up to, then reads the log from there and applies everything since. Saved copies are made every {{snapshot_min}}, so a new machine applies at most an hour of changes. With quality updates that is a few hundred thousand rows at most, seconds of work. Loading the saved copy and building the tree takes longer, a minute or two, so a new machine serves within a few minutes. Only when its lag is small does it tell the load balancer it is ready. A machine never reads the database to start, so starting ten machines at once costs the database nothing.</p>
+<figure id="updates"><table class="compare">
+<thead><tr><th>Rebuild every night</th><th>Ask the database each search</th><th class="picked">Push changes through a log<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to keep in step during the day</li></ul></td><td><ul><li>Always exactly current</li></ul></td><td class="picked"><ul><li>Seconds from commit to search</li><li>Search runs on if the database is down</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A closed place shown until tomorrow</li></ul></td><td><ul><li>{{peak_qps}} of queries on the database</li><li>Search fails when the database does</li></ul></td><td class="picked"><ul><li>A log to run and watch</li><li>Machines a few seconds apart</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep search current</figcaption></figure>
+<p>{{fig:updates}} compares them. <b>We choose pushing changes through a log,</b> because it meets {{fresh_s}} with a wide margin and keeps the database off the search path. The change log is read from the database's own log of commits, not written by the place service, so a change can't be committed and then lost on the way.</p>
+<div class="talk"><p><b>Interviewer:</b> The log stops for twenty minutes. What does the person see, and what happens when it comes back?</p><p><b>You:</b> Search keeps answering from what each machine has, so places closed in those twenty minutes still show, and their page, which reads the database, says closed. The log's delay behind the database is watched, and an alarm fires well before twenty minutes. No machine is taken out, since none is behind the log; they are all behind the database together, and serving slightly old places beats serving none. When the log is back, every machine applies the backlog in seconds, since twenty minutes of changes is at most tens of thousands of rows. If the log lost changes, rather than paused, the builder makes a fresh copy from the database and machines reload from it.</p></div>
+<p>{{fig:log-pause}} draws that stop for one closure: search still lists the place, its page says closed, and the backlog lands on every machine when the log returns.</p>
+<figure data-figure="log-pause"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Machines a few seconds apart.</b> Two searches a moment apart can land on machines with and without a change. That is within the promise. A machine whose lag behind the log's head passes a set limit is taken out of the load balancer until it catches up, but never more than one at a time. Lag is measured against the log, not the clock, so a stalled log, or a bulk import every machine is applying at once, takes none of them out.</li>
+<li><b>A page that still shows the place open.</b> The search fleet has dropped it, but a page filled from a lagging copy could bring it back. The version check on fills in the serving dive stops that.</li>
+<li><b>A bad change.</b> A bulk import with every place at zero latitude and longitude would be applied everywhere at once. The place service checks that an address and its point agree before it commits, and a large import goes through slowly enough to stop.</li>
+<li><b>The saved copies stop.</b> A machine then starts from an older copy and replays more of the log, which is kept for days, so starting is slower but still correct.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Memory, as the catalog grows</td><td>Index, bounds and cards rising past half of a machine</td><td>Move cards to a cache beside search, then split by area if the index alone outgrows a machine</td></tr>
+<tr><td>Dense searches, as filters multiply</td><td>Slowest searches downtown rising, more walks that reach the cap</td><td>Make a popular filter a group of its own, so its bound is tight</td></tr>
+<tr><td>Freshness, when the log falls behind</td><td>Each machine's lag in seconds, and changes not yet applied</td><td>Alert well before {{fresh_s}}, take lagging machines out, find the slow step</td></tr>
+<tr><td>Starting machines, if saved copies fail</td><td>Age of the latest saved copy, time for a machine to be ready</td><td>Fix the builder, keep the log long enough to replay from an older copy</td></tr>
+<tr><td>The database, if the page cache is lost</td><td>Page cache hit rate, database reads per second</td><td>Read copies for pages, a cap on misses, refill before taking traffic</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A full copy on every machine.</b> Every change is applied on all {{nodes}}, and machines are seconds apart, so that any machine answers any search alone and no area is a hot spot.</li>
+<li><b>Cells that split by count.</b> A tree to build at start and to change as places open, so that a search costs the same downtown and in the country.</li>
+<li><b>A bound in every cell.</b> {{bound_bytes}} of memory and a cap that can cut a rare search short, so that a downtown search scores about {{read_places}} instead of {{dense_in_radius}}.</li>
+<li><b>Opening hours at search time.</b> A little work in every search, so that nothing has to be written when doors open and close.</li>
+<li><b>No cache of results.</b> Every search is computed, so that distances are exact and closed places drop out within seconds.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Search time at the slowest, split by how dense the area is.</li>
+<li>Each machine's lag behind the log, in seconds and in changes.</li>
+<li>Places scored per search, and how often a walk reaches the cap.</li>
+<li>Searches that return fewer than a page, by area, to find empty regions.</li>
+<li>Page cache hit rate, and database reads per second.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Several regions, each with its own search fleet, all fed from one log copied between regions.</li>
+<li>Personal ranking, as a second scoring pass over the page of candidates.</li>
+<li>Search by name or dish near a point, with a text index whose results are filtered by cell.</li>
+<li>Searching along a route instead of around a point.</li>
+</ul>
+</section>

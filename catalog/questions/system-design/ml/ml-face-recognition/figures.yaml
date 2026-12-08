@@ -1,0 +1,494 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  pair_ids: [p-7a10, p-7a11, p-7a12]
+  image_a: [i-3301, i-3302, i-3303]
+  image_b: [i-5107, i-5108, i-5109]
+  identity_a: [u-1841, u-1841, u-0377]
+  identity_b: [u-1841, u-0902, u-4410]
+  sample_ids: [a-2201, a-2202, a-2203]
+  cut_bright: 0.44
+  cut_dim: 0.52
+  cut_glasses: 0.47
+  cut_older: 0.49
+
+figures:
+- id: diagram
+  form: network
+  title: The whole face check system
+  reveal:
+  - {id: start, role: setup, label: one face checked against the claimed person}
+  - {id: decide, role: answer, label: deciding and falling back}
+  - {id: labels, role: answer, label: what is kept to learn from}
+  - {id: picture, role: answer, label: checking the picture is real}
+  - {id: enrol, role: answer, label: storing and refreshing a face}
+  - {id: learn, role: answer, label: training and shipping models}
+  network:
+    style: system
+    nodes:
+    - {id: camera, label: Camera, kind: client, note: takes the face picture}
+    - {id: verify, label: Verifier, kind: edge, note: runs each check in turn, hover: 'Checks blur, light and pose itself, runs the stages in order and returns one answer'}
+    - {id: spoof, label: Spoof check, kind: service, lane: read, note: spots photos and masks, hover: 'Looks for a photo, a screen or a mask, before any match is tried', reveal: picture}
+    - {id: embedder, label: Embedder, kind: service, lane: read, note: makes face numbers, hover: Turns a face crop into one vector}
+    - {id: matcher, label: Matcher, kind: service, lane: read, note: compares with one person, hover: 'Compares with the template of the claimed person only, never a whole gallery'}
+    - id: templates
+      label: Templates
+      kind: database
+      note: each stored face
+      hover: On the device in protected hardware, or encrypted on the site controller
+      compartments:
+      - title: each person
+        lines:
+        - {text: 'person → stored face numbers', reveal: start}
+        - {text: who approved the enrolment, reveal: enrol}
+        - {text: last small refresh, reveal: enrol}
+        - {text: model that made it, reveal: learn}
+    - {id: policy, label: Threshold, kind: service, lane: read, note: says yes or no, hover: Applies the threshold and the lockout rule, reveal: decide}
+    - {id: fallback, label: Passcode or badge, kind: external, note: the other way in, hover: Absorbs the false rejects a strict threshold makes, reveal: decide}
+    - {id: results, label: Result log, kind: queue, note: scores and outcomes, hover: No image unless the person agreed, reveal: labels}
+    - id: data
+      label: Training data
+      kind: storage
+      note: pairs and attacks
+      hover: Cleaned, with a small random slice and a volunteer test set beside it
+      reveal: labels
+      compartments:
+      - title: each example
+        lines:
+        - {text: 'two images → same person?', reveal: labels}
+        - {text: where the pair came from, reveal: labels}
+        - {text: 'group, for reports only', reveal: labels}
+        - {text: 'recorded attempt → fake or real', reveal: picture}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains and tests models, hover: Refits the threshold on the worst group each release, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: approved models, reveal: learn}
+    edges:
+    - {from: camera, to: verify, label: sends a face and a claim}
+    - {from: verify, to: spoof, label: asks if it is real, reveal: picture}
+    - {from: verify, to: embedder, label: turns the face into numbers}
+    - {from: verify, to: matcher, label: compares with the claim}
+    - {from: matcher, to: templates, label: reads the claimed person's}
+    - {from: verify, to: templates, label: stores a checked face, reveal: enrol}
+    - {from: verify, to: policy, label: asks for a verdict, reveal: decide}
+    - {from: policy, to: fallback, label: offers it if refused, reveal: decide}
+    - {from: policy, to: results, label: logs the outcome, async: true, reveal: labels}
+    - {from: results, to: data, label: passes consented cases, async: true, reveal: labels}
+    - {from: data, to: trainer, label: feeds examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a model that passed, reveal: learn}
+    - {from: registry, to: embedder, label: ships the new model, reveal: learn}
+    - {from: registry, to: spoof, label: ships the new model, reveal: learn}
+    - {from: trainer, to: policy, label: sets the new threshold, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Checking one face
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: camera, of: diagram}
+    - {id: verify, of: diagram}
+    - {id: spoof, of: diagram}
+    - {id: embedder, of: diagram}
+    - {id: matcher, of: diagram}
+    - {id: policy, of: diagram}
+    messages:
+    - {from: camera, to: verify, label: 'face + claim', detail: 'The camera sends a frame with the claimed identity: the owner on a device, or the person named by a badge or an entered id at a gate.'}
+    - {from: verify, label: clear enough, detail: 'The quality check scores blur, light, pose and occlusion. A poor frame returns a request to retake it, and nothing else runs.'}
+    - {from: verify, to: spoof, label: 'is it real?', detail: 'The spoof check runs first among the models, because a perfect match on a held-up photo is still a false accept.'}
+    - {from: spoof, to: verify, label: how real, reply: true, detail: A score for how likely the frame shows a real face in front of the camera.}
+    - {from: verify, to: embedder, label: to numbers, detail: The face crop becomes one vector.}
+    - {from: embedder, to: verify, label: the numbers, reply: true, detail: 'The vector goes back to the service, not on to a search.'}
+    - {from: verify, to: matcher, label: compare, detail: 'The matcher reads the template of the claimed person only and compares the two vectors. It never searches a gallery.'}
+    - {from: matcher, to: verify, label: how close, reply: true, detail: One similarity score for this claim.}
+    - {from: verify, to: policy, label: 'yes or no?', detail: 'Policy applies the threshold, the spoof limit and the lockout rule. The stages take about {{decision_ms}} in all, inside {{latency_budget}} from capture.'}
+    - {from: policy, to: verify, label: accept, reply: true, detail: Accept or refuse.}
+    - {from: verify, to: camera, label: unlocked, reply: true, detail: 'A refusal offers the passcode or badge. The outcome is logged under a request id, with the scores and the model and threshold versions.'}
+
+- id: learn
+  form: sequence
+  title: Learning from outcomes
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: results, of: diagram}
+    - {id: data, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: embedder, of: diagram}
+    messages:
+    - {from: results, to: data, label: consented cases, async: true, detail: 'Gate logs keep scores and outcomes. A refusal followed within seconds by the correct PIN, from someone who agreed to share it, joins the data as a hard positive. The badge alone never counts, since it made the claim.'}
+    - {from: data, to: trainer, label: pairs and attacks, detail: 'The trainer reads the cleaned consented set, the new hard cases and impostor pairs built across identities.'}
+    - {from: trainer, label: test, detail: 'It trains, then tests on held-out people and the recorded attacks. The threshold is refitted on the worst group and its gap to the target is reported.'}
+    - {from: trainer, to: registry, label: passed, detail: 'The model is stored with its threshold only if every gate passes.'}
+    - {from: registry, to: embedder, label: few sites first, detail: 'A candidate first scores beside the live model, then goes to a small share of sites. Stored templates are re-embedded or people re-enrol.'}
+
+- id: pipeline
+  form: network
+  title: From logs to labelled pairs
+  caption: How logs, consent and cleaning become training pairs and test sets
+  reveal:
+  - {id: logs, role: setup, label: what the gates log}
+  - {id: labels, role: answer, label: labels and their faults}
+  - {id: pairs, role: answer, label: 'pairs, slice and test sets'}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: results, of: diagram, label: Gate log}
+    - {id: consent, label: 'Shared with consent?', kind: decision}
+    - {id: join, label: Passcode within seconds, kind: step, reveal: labels}
+    - {id: hardpos, label: Hard positives, kind: storage, reveal: labels}
+    - {id: source, label: Consented identity set, kind: storage, reveal: labels}
+    - {id: clean, label: Wrong identities removed, kind: worker, reveal: labels}
+    - {id: slice, label: Random second capture, kind: step, reveal: pairs}
+    - {id: builder, label: Pair builder, kind: worker, reveal: pairs}
+    - {id: train, label: Training, kind: end, reveal: pairs}
+    - {id: test, label: Held-out volunteers, kind: end, reveal: pairs}
+    edges:
+    - {from: results, to: consent}
+    - {from: consent, to: join, label: 'yes'}
+    - {from: join, to: hardpos}
+    - {from: source, to: clean}
+    - {from: hardpos, to: builder}
+    - {from: clean, to: builder}
+    - {from: slice, to: builder, label: logged chance}
+    - {from: builder, to: train}
+    - {from: builder, to: test}
+
+- id: example
+  form: network
+  title: One training pair and one spoof sample
+  caption: What a training example holds for each model that learns
+  reveal:
+  - {id: rows, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: pairs
+      label: pairs
+      note: One row per pair of images. The label says whether both show the same verified person.
+      compartments:
+      - title: columns
+        lines:
+        - {text: pair_id, sub: string, badge: pk, note: The pair}
+        - {text: image_a, sub: string, note: First image}
+        - {text: image_b, sub: string, note: 'Second image, taken on another occasion'}
+        - {text: identity_a, sub: string, badge: index, note: Verified person in the first image}
+        - {text: identity_b, sub: string, note: Verified person in the second image}
+        - {text: same_person, sub: boolean, note: Label for the match model}
+        - {text: source, sub: enum, note: Where the pair came from}
+        - {text: group, sub: enum, note: 'Group used for reporting only, never a model input'}
+      - title: example rows
+        columns: [pair_id, image_a, image_b, identity_a, identity_b, same_person, source, group]
+        lines:
+        - cells: ['{{given.pair_ids[0]}}', '{{given.image_a[0]}}', '{{given.image_b[0]}}', '{{given.identity_a[0]}}', '{{given.identity_b[0]}}', 'true', fallback pass, dim light]
+        - cells: ['{{given.pair_ids[1]}}', '{{given.image_a[1]}}', '{{given.image_b[1]}}', '{{given.identity_a[1]}}', '{{given.identity_b[1]}}', 'false', hard mined, glasses]
+        - cells: ['{{given.pair_ids[2]}}', '{{given.image_a[2]}}', '{{given.image_b[2]}}', '{{given.identity_a[2]}}', '{{given.identity_b[2]}}', 'false', random, bright light]
+    - id: attacks
+      label: attack_samples
+      note: One row per recorded attempt. The label trains the spoof model.
+      compartments:
+      - title: columns
+        lines:
+        - {text: sample_id, sub: string, badge: pk, note: The recorded attempt}
+        - {text: attack_type, sub: enum, note: 'Photo, screen, mask or a real face'}
+        - {text: is_attack, sub: boolean, note: Label for the spoof model}
+        - {text: source, sub: enum, note: Red team or volunteer}
+      - title: example rows
+        columns: [sample_id, attack_type, is_attack, source]
+        lines:
+        - cells: ['{{given.sample_ids[0]}}', printed photo, 'true', red team]
+        - cells: ['{{given.sample_ids[1]}}', screen replay, 'true', red team]
+        - cells: ['{{given.sample_ids[2]}}', live face, 'false', volunteer]
+
+- id: session
+  form: row
+  title: One evening at a gate, scored two ways
+  caption: Four attempts, and what each label would call a positive
+  reveal:
+  - {id: evening, role: example, label: what happened at the gate}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: owner, sub: accepted at once}
+      - {text: owner, sub: refused then passcode ok}
+      - {text: lookalike, sub: accepted by mistake}
+      - {text: stranger, sub: refused}
+    - label: Unlock success as the label
+      reveal: scored
+      cells:
+      - {text: positive, tone: good}
+      - {text: negative, tone: bad}
+      - {text: positive, tone: bad}
+      - {text: negative}
+    - label: Same verified person as the label
+      reveal: scored
+      cells:
+      - {text: positive, tone: good}
+      - {text: positive, tone: good}
+      - {text: negative, tone: good}
+      - {text: negative, tone: good}
+      then: The old system's choices decide the first label, not the truth
+
+- id: oneinn
+  form: chart
+  title: Attempts per false accept
+  caption: How many attempts pass for each false accept, to scale
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One claim checked, value: '{{far_one_in}}', tone: good}
+      - {label: Thief with the allowed tries, value: '{{attacker_one_in}}', tone: accent}
+      - {label: Whole site gallery searched, value: '{{search_one_in}}', tone: bad}
+
+- id: stages
+  form: network
+  title: From capture to answer, stage by stage
+  caption: Each stage and its share of the time
+  reveal:
+  - {id: frame, role: setup, label: the frame and the budget}
+  - {id: steps, role: answer, label: the stages and what each costs}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: frame, label: 'Frame captured: {{latency_budget}} to answer', kind: state}
+    - {id: q, label: 'Quality check: {{quality_ms}}', kind: step, reveal: steps}
+    - {id: s, label: 'Spoof check: {{liveness_ms}}', kind: step, reveal: steps}
+    - {id: e, label: 'Embed: {{embed_ms}}', kind: step, reveal: steps}
+    - {id: c, label: 'Compare: {{compare_ms}}', kind: step, reveal: steps}
+    - {id: p, label: 'Policy: {{policy_ms}}', kind: step, reveal: steps}
+    - {id: done, label: 'Answer: {{decision_ms}} used, {{decision_headroom}} left', kind: end, tone: good, reveal: steps}
+    edges:
+    - {from: frame, to: q}
+    - {from: q, to: s}
+    - {from: s, to: e}
+    - {from: e, to: c}
+    - {from: c, to: p}
+    - {from: p, to: done}
+
+- id: heads
+  form: network
+  title: What the models read and what decides
+  caption: Two models and one rule feed the decision
+  reveal:
+  - {id: inputs, role: setup, label: the face crop and the template}
+  - {id: outputs, role: answer, label: what each model outputs and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: crop, label: Face crop and its quality score, kind: state}
+    - {id: template, label: Template of the claimed person, kind: state}
+    - {id: embedder, of: diagram, label: Embedding network, kind: step, reveal: outputs}
+    - {id: spoof, of: diagram, label: Spoof model, kind: step, reveal: outputs}
+    - {id: sim, label: Similarity of the two vectors, kind: step, reveal: outputs}
+    - {id: verdict, label: 'Accept only if similarity clears the threshold and the spoof score passes', kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: crop, to: embedder}
+    - {from: crop, to: spoof}
+    - {from: embedder, to: sim}
+    - {from: template, to: sim}
+    - {from: sim, to: verdict}
+    - {from: spoof, to: verdict}
+
+- id: spoofcases
+  form: row
+  title: Four attempts at one gate
+  caption: What each kind of attempt looks like to each check
+  reveal:
+  - {id: attempts, role: example, label: four attempts claiming one person}
+  - {id: verdicts, role: answer, label: what each check says}
+  row:
+    strips:
+    - label: Attempt
+      cells:
+      - {text: printed photo}
+      - {text: screen replay}
+      - {text: mask}
+      - {text: the owner}
+    - label: Match score alone
+      reveal: verdicts
+      cells:
+      - {text: passes, tone: bad}
+      - {text: passes, tone: bad}
+      - {text: passes, tone: bad}
+      - {text: passes, tone: good}
+    - label: With the spoof check first
+      reveal: verdicts
+      cells:
+      - {text: refused, tone: good}
+      - {text: refused, tone: good}
+      - {text: refused, tone: good}
+      - {text: passes, tone: good}
+      then: Each kind of attack needs its own recorded samples to test
+
+- id: thresholds
+  form: row
+  title: One threshold over four groups
+  caption: The match score each group needs as its threshold to keep false accepts at the target
+  reveal:
+  - {id: cuts, role: example, label: each group's cutoff at the target rate}
+  - {id: choices, role: answer, label: where to set the one threshold}
+  row:
+    strips:
+    - label: Group
+      cells:
+      - {text: bright light}
+      - {text: dim light}
+      - {text: glasses}
+      - {text: older faces}
+    - label: Cutoff for the target
+      cells:
+      - {text: '{{given.cut_bright}}'}
+      - {text: '{{given.cut_dim}}'}
+      - {text: '{{given.cut_glasses}}'}
+      - {text: '{{given.cut_older}}'}
+    - label: Threshold choices
+      reveal: choices
+      cells:
+      - {text: 'set on the biggest group, {{given.cut_bright}}', tone: bad}
+      - {text: 'set on the worst group, {{given.worst_cut}}', tone: good}
+    - label: Effect on false accepts
+      reveal: choices
+      cells:
+      - {text: three groups run over the target, tone: bad}
+      - {text: every group within the target, tone: good}
+      then: The price is more false rejects for the other groups
+  data:
+    derive:
+    - {name: worst_cut, formula: 'max(cut_bright, cut_dim, cut_glasses, cut_older)'}
+
+- id: trials
+  form: chart
+  title: Impostor trials needed and held for each group
+  caption: Trials one group needs against what the test set gives it
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Needed to show the target, value: '{{impostor_trials_needed}}', tone: accent}
+      - {label: Held for each group, value: '{{impostor_trials_per_group}}'}
+
+- id: release
+  form: network
+  title: From a candidate model to every site
+  caption: The gates a candidate passes before more sites use it
+  reveal:
+  - {id: candidate, role: setup, label: a candidate model with its threshold}
+  - {id: gates, role: answer, label: the gates in order}
+  - {id: stop, role: answer, label: when a ramp stops}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: cand, label: Candidate model and threshold, kind: state}
+    - {id: offline, label: 'Held-out people, recorded attacks, real hardware', kind: step, reveal: gates}
+    - {id: shadow, label: Shadow run beside the live model, kind: step, reveal: gates}
+    - {id: ramp, label: Ramp to a few sites, kind: step, reveal: gates}
+    - {id: exp, label: 'Experiment split by site, {{experiment_days}} at least', kind: step, reveal: gates}
+    - {id: every-site, label: Every site, kind: end, tone: good, reveal: gates}
+    - {id: stop, label: 'Stop: treated sites go back to the live model', kind: end, tone: bad, reveal: stop}
+    edges:
+    - {from: cand, to: offline}
+    - {from: offline, to: shadow}
+    - {from: shadow, to: ramp}
+    - {from: ramp, to: exp}
+    - {from: exp, to: every-site}
+    - {from: exp, to: stop, label: a guardrail trips, reveal: stop}
+    - {from: ramp, to: stop, label: a guardrail trips, reveal: stop}
+
+- id: lockout
+  form: sequence
+  title: A thief keeps trying a stolen phone
+  reveal:
+  - {id: tries, role: answer, label: each try is refused}
+  - {id: locked, role: answer, label: the last allowed try}
+  sequence:
+    numbered: true
+    actors:
+    - {id: camera, of: diagram}
+    - {id: verify, of: diagram}
+    - {id: matcher, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: fallback, of: diagram}
+    messages:
+    - {from: camera, to: verify, label: 'face + claim', detail: 'The thief holds the owner''s phone up to their own face. The claim is still the owner.'}
+    - {from: verify, to: matcher, label: compare, detail: The face is compared with the owner's stored face only.}
+    - {from: matcher, to: verify, label: not close enough, reply: true, detail: 'A stranger''s face almost never clears the threshold: about once in {{far_one_in}}.'}
+    - {from: verify, to: policy, label: 'yes or no?', detail: Policy counts the failed tries as well as reading the score.}
+    - {from: policy, to: verify, label: refused, reply: true, detail: 'Refused, and one try is used up. The thief tries again.'}
+    - {from: camera, to: verify, label: last try, reveal: locked, detail: 'After {{attempts_before_lockout}} the face check stops counting as a way in.'}
+    - {from: verify, to: policy, label: 'yes or no?', reveal: locked, detail: The score is still too low.}
+    - {from: policy, to: fallback, label: passcode required, reveal: locked, detail: 'Only the passcode opens the phone now, so a thief gets in by face about once in {{attacker_one_in}}.'}
+    - {from: policy, to: verify, label: passcode only, reply: true, reveal: locked, detail: Face unlock is off until the passcode is entered.}
+    - {from: verify, to: camera, label: enter passcode, reply: true, reveal: locked, detail: 'The owner, who knows it, loses a few seconds. The thief is stuck.'}
+
+- id: enrol
+  form: sequence
+  title: Storing a face, refreshing it and taking it back
+  reveal:
+  - {id: store, role: answer, label: the owner enrols}
+  - {id: refresh, role: answer, label: a small refresh after a sure match}
+  - {id: revoke, role: answer, label: a bad enrolment is taken back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: camera, of: diagram}
+    - {id: verify, of: diagram}
+    - {id: spoof, of: diagram}
+    - {id: embedder, of: diagram}
+    - {id: templates, of: diagram}
+    messages:
+    - {from: verify, label: passcode checked first, detail: 'On a device enrolment starts only after the passcode, so the owner is already proven. At a gate an administrator checks an identity document before the badge is linked.'}
+    - {from: camera, to: verify, label: several poses, detail: Each capture goes through the same quality check as an unlock.}
+    - {from: verify, to: spoof, label: 'is it real?', detail: 'Each capture also goes through the spoof check, because a stored face made from a held-up photo would let that impostor in every day.'}
+    - {from: spoof, to: verify, label: a real face, reply: true, detail: Captures that fail either check are dropped.}
+    - {from: verify, to: embedder, label: face to numbers, detail: Each good capture becomes one vector.}
+    - {from: embedder, to: verify, label: the numbers, reply: true, detail: One vector for each capture that passed.}
+    - {from: verify, to: templates, label: 'keep {{templates_per_person}} for {{given.identity_a[0]}}', detail: 'They are kept with who approved the enrolment, so it can be traced and taken back.'}
+    - {from: verify, to: templates, label: a capped small update, reveal: refresh, detail: 'After a high-confidence match the stored face may move a little, never more than a cap. A slow thief can''t drag it toward their own face, and a fresh enrolment comes once a year.'}
+    - {from: verify, to: templates, label: 'remove {{given.identity_a[0]}}''s faces', reveal: revoke, detail: 'An enrolment made by the wrong person is revoked. The approval log says who let it in.'}
+    - {from: templates, to: verify, label: gone, reply: true, reveal: revoke, detail: The next try with that claim has nothing to match and is refused.}
+
+- id: newmodel
+  form: sequence
+  title: A new face model reaches a site
+  reveal:
+  - {id: ship, role: answer, label: the new model meets an old stored face}
+  - {id: remade, role: answer, label: the stored face is made again}
+  sequence:
+    numbered: true
+    actors:
+    - {id: registry, of: diagram}
+    - {id: verify, of: diagram}
+    - {id: embedder, of: diagram}
+    - {id: matcher, of: diagram}
+    - {id: templates, of: diagram}
+    messages:
+    - {from: registry, to: embedder, label: the new model, detail: A model that passed every gate reaches a few sites first.}
+    - {from: verify, to: embedder, label: 'face of {{given.identity_a[0]}}', detail: 'The owner tries to get in, as on any day.'}
+    - {from: embedder, to: verify, label: new numbers, reply: true, detail: The new model turns the face into numbers its own way.}
+    - {from: verify, to: matcher, label: compare, detail: The matcher reads the stored face.}
+    - {from: matcher, to: templates, label: 'read {{given.identity_a[0]}}', detail: The stored face records which model made it.}
+    - {from: templates, to: matcher, label: made by the old model, reply: true, detail: 'Numbers from two models don''t line up, so a score between them means nothing.'}
+    - {from: verify, to: templates, label: make it again, reveal: remade, detail: 'The stored face is made again with the new model: re-embedded from a protected image where one is kept, or the person enrols again.'}
+    - {from: matcher, to: verify, label: a real score, reply: true, reveal: remade, detail: Only then does the new model decide for this person.}

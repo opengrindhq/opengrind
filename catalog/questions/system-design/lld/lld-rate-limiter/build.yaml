@@ -1,0 +1,199 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Decide per caller whether one more request fits the limit, vary the limit by caller type, and swap the way requests are counted.
+
+scenario:
+  opener: Design a rate limiter.
+  brief: >-
+    A web service wants to stop any one caller from sending too many requests. For each request it asks the limiter whether
+    the caller may go ahead, and it needs to tell a refused caller how long to wait. Some callers get higher limits than
+    others, and the way requests are counted may need to change later. Build the classes behind the RateLimiter class
+    described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: RateLimiter
+  constructor:
+    - {name: limit, type: int}
+    - {name: window, type: long}
+  methods:
+    - name: allow
+      params:
+        - {name: key, type: string}
+        - {name: at, type: long}
+      returns: bool
+      stage: fixed-window
+      about: Whether this caller may make a request now. A request that is allowed is counted.
+    - name: remaining
+      params:
+        - {name: key, type: string}
+        - {name: at, type: long}
+      returns: int
+      stage: fixed-window
+      about: How many more requests this caller could make now. Asking does not count as a request.
+    - name: define_tier
+      params:
+        - {name: tier, type: string}
+        - {name: limit, type: int}
+      returns: void
+      stage: tiers
+      about: Creates a tier of callers with this limit, or changes the limit of a tier that exists.
+    - name: assign_tier
+      params:
+        - {name: key, type: string}
+        - {name: tier, type: string}
+      returns: bool
+      stage: tiers
+      about: Puts the caller in a tier. Returns false if the tier was never defined.
+    - name: retry_after
+      params:
+        - {name: key, type: string}
+        - {name: at, type: long}
+      returns: long
+      stage: retry
+      about: How many seconds the caller must wait before a request would be allowed. 0 if one is allowed now.
+    - name: set_algorithm
+      params:
+        - {name: name, type: string}
+      returns: bool
+      stage: sliding
+      about: Chooses how requests are counted from now on. Returns false for a name it does not know.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: limit-and-window
+    stage: fixed-window
+    text: >-
+      A caller may make at most limit requests in each window. Time is in whole seconds, never negative. The window is at
+      least 1 second long. Windows are fixed slots of that length that start at 0: with a window of 10 they are 0 to 9, 10 to 19,
+      and so on. A caller's count starts again at 0 in each slot.
+    ask: How is the window defined, and in what unit is time?
+    answer: Whole seconds. Slots of the window's length that start at 0, not at the caller's first request. The count starts over in every slot.
+  - id: refusals
+    stage: fixed-window
+    text: A refused request is not counted. A caller that is refused has used up nothing more, and allow returns false until the next slot.
+    ask: Does a refused request count towards the limit?
+    answer: No. Only requests that were allowed are counted.
+    volunteer: true
+  - id: callers
+    stage: fixed-window
+    text: >-
+      Callers are told apart by their key, any text. Each key has its own count. A key never seen before starts with nothing used.
+      A limit of 0 or less refuses every request, and remaining is then 0.
+    ask: How are callers told apart, and what if the limit is zero?
+    answer: By a text key, each with its own count. A limit of zero or less refuses everything.
+  - id: remaining-rule
+    stage: fixed-window
+    text: remaining is the limit minus the requests allowed in the current slot, and never below 0. It does not count as a request.
+    ask: Should a caller be able to ask how much is left without using any?
+    answer: Yes. remaining only looks.
+  - id: time-order
+    stage: fixed-window
+    text: Every call carries the time it is made at, and calls come in time order, so a later call never carries an earlier time.
+    ask: Where does the time come from, and can calls arrive out of order?
+    answer: It comes in with each call. Calls always arrive in order.
+    volunteer: true
+  - id: tier-limit
+    stage: tiers
+    text: >-
+      A key in a tier uses the tier's limit instead of the limit given to the constructor, and keeps the same window. Keys in no
+      tier use the constructor's limit. Two keys in one tier still have separate counts.
+    ask: Do all callers get the same limit, and who decides the limit for a caller?
+    answer: A caller can be placed in a named tier, and the tier holds its limit. Callers in no tier get the default. Counts stay per caller.
+  - id: tier-changes
+    stage: tiers
+    text: >-
+      define_tier on a name that exists changes the limit for every key in it from the next call on. The requests already counted
+      in the current slot stay counted. assign_tier moves a key to another tier, and its count stays too. assign_tier with a tier
+      that was never defined returns false and changes nothing.
+    ask: What happens to a caller's count when its limit or tier changes?
+    answer: The count stays. Only the limit it is compared with changes, from the next call on. A tier that was never defined cannot be assigned.
+  - id: retry-rule
+    stage: retry
+    text: >-
+      retry_after returns 0 if allow would succeed right now, and otherwise the whole seconds from now until the start of the
+      next slot. It returns -1 if the limit is 0 or less, since waiting will never help. It does not count as a request.
+    ask: What should a refused caller be told about when to come back?
+    answer: The number of seconds until the next slot starts, when it will be allowed again. If its limit is zero, -1.
+  - id: sliding-rule
+    stage: sliding
+    text: >-
+      set_algorithm accepts "fixed", which is the one described so far and the default, and "sliding". Under sliding there are
+      no slots. A request is allowed when fewer than limit requests were allowed at times after at minus window, up to and including
+      at. So a request made exactly window seconds after an earlier one no longer counts it. set_algorithm returns true for a name
+      it knows and false otherwise, and then nothing changes.
+    ask: What other ways of counting are wanted, and how does each one decide?
+    answer: A sliding window, for now. Look back one window from the moment of the request, and count the allowed requests in that stretch.
+  - id: sliding-effects
+    stage: sliding
+    text: >-
+      A switch applies from the next call on and keeps the requests already allowed. Under sliding, remaining is the limit minus the
+      requests in that look-back, not below 0, and retry_after is the whole seconds until enough old requests have left the look-back for
+      one to be allowed, or 0 if one is allowed now, or -1 if the limit is 0 or less.
+    ask: What happens to the history when the way of counting changes, and what do remaining and retry_after mean then?
+    answer: The history stays. They mean the same things, measured with the look-back instead of the slot.
+
+stages:
+  - id: fixed-window
+    title: Count in fixed windows
+    goal: Each caller gets a number of requests in every window, and can see how many are left.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: tiers
+    title: Limits by caller type
+    goal: Callers can be placed in tiers, and a tier has its own limit.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: retry
+    title: When to retry
+    goal: A refused caller can find out how long to wait.
+    minutes: {machine-coding: 20, implementation: 15}
+  - id: sliding
+    title: Sliding window
+    goal: The way requests are counted can be switched to a window that slides with the clock.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: sliding-window
+    say: A caller can send the whole limit at the end of one window and the whole limit again at the start of the next. How do you stop that?
+    listenFor:
+      - How requests are counted is its own part behind a small interface, so a second way is a new class and not another branch.
+      - The new way needs the times of recent requests, not just a count, so what is kept per caller changes.
+    stage: sliding
+  - id: token-bucket
+    say: Add a token bucket that lets a caller burst a little and then refills steadily. What changes?
+    listenFor:
+      - It is one more way of counting behind the same interface.
+      - It keeps a level and the time of the last refill per caller, which is less than a list of times.
+  - id: per-endpoint
+    say: Each endpoint needs its own limit as well as each caller. How would you do that?
+    listenFor:
+      - The key becomes caller plus endpoint, or there are several limiters, one per endpoint.
+      - The limits for each endpoint are data, not code.
+  - id: many-servers
+    say: The service runs on many machines, and the limit must hold across all of them. What now?
+    listenFor:
+      - The counts move to a store all machines share, and each check becomes one atomic step there.
+      - A small error may be accepted in return for fewer round trips to that store.
+  - id: threads
+    say: Many threads call the limiter at once. What can go wrong, and how do you stop it?
+    listenFor:
+      - Checking the count and adding to it must be one step, or two callers both see room for the last request.
+      - A lock per caller keeps callers from waiting on each other.
+
+design:
+  overview: >-
+    The thin class passes calls along to a Limiter. The Limiter keeps, for each caller, the times of the requests it allowed,
+    and the limit for a caller comes from its tier or from the default. How requests are counted is a small replaceable part:
+    a rule is given the recent times, the time now and the window, and answers how many count and how long until one would be
+    allowed. A new way of counting is one new rule and nothing else changes.
+
+hints:
+  - level: 1
+    text: What must be remembered about a caller so that the next request can be judged? Decide that before choosing any classes.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the rule for counting apart from the code that records requests, so each can be read on its own.
+    when: allow has grown long
+  - level: 3
+    text: Decide what has to be remembered about each allowed request so that remaining can be answered without touching the count.
+    when: unsure what to store

@@ -1,0 +1,240 @@
+schema: 1
+scale:
+  - "About {{services}} with {{instances}} run in a region, and they make {{calls}} between them at peak."
+  - "Each instance calls about {{deps}}, so callers keep {{watches}} open, about {{avg_watchers}} for an average service."
+  - "An instance runs about {{lifetime_h}} before it is replaced, so the registry sees about {{changes}} on an average day."
+  - "Renewing every {{renew_s}}, instances send {{renewals}}. A lookup on every call would be {{lookup_ratio}} that."
+  - "Every record together takes {{registry_bytes}}, and the busiest service's whole list is {{hot_list_bytes}}."
+  - "The busiest service has {{hot_instances}} and rolls out in {{deploy_s}}, about {{deploy_changes}}. Sending each change is {{delta_mb}}; sending the whole list each time is {{full_gb}}, {{full_over_delta}} as much."
+  - "Each payments instance gets about {{per_instance_calls}}, so a dead one left listed for {{lease_s}} would be sent about {{dead_calls}}."
+  - "One zone holds about {{zone_instances}}."
+clarifications:
+  - question: How many services and instances, and how much do they call each other?
+    answer: About {{services}} with {{instances}} running in a region. At peak they make {{calls}} between them, and each instance calls about {{deps}}.
+  - question: How often do instances come and go?
+    answer: All day. An instance runs about {{lifetime_h}} on average before a rollout or the autoscaler replaces it. The busiest service has {{hot_instances}} and rolls out in {{deploy_s}}.
+  - question: How quickly must callers stop calling an instance that has died?
+    answer: As fast as you can. A caller's request should not fail because of a dead instance, and the dead instance should be gone from every list within about half a minute.
+  - question: Can every service use a library we provide?
+    answer: Most can. Nearly every service links a shared library, and a few older ones need another way in.
+  - question: If the registry can't be reached, what matters more, a current list or calls that keep working?
+    answer: Calls that keep working. A list that is a little old is fine. Callers must never be sent to an address that now belongs to something else.
+  - question: How quickly should a new instance start getting calls?
+    answer: Within a second or two of being ready to serve, and not before it is ready.
+  - question: Do callers need anything besides an address?
+    answer: Yes. They prefer instances in their own zone, and during a rollout two versions of a service's interface can be running at once.
+  - question: How many zones, and can a zone lose its network?
+    answer: There are {{zones}} in the region. A zone can lose its link to the others, or to some machines, while its own machines carry on.
+  - question: Do I need several regions?
+    answer: Start with one region and say what you would change for several.
+  - question: Do instances ever stop on purpose?
+    answer: Constantly. Every rollout replaces every instance of a service, and a rollout must never fail a call.
+approaches:
+  - id: config-file
+    name: Addresses in a configuration file
+    idea: Each service lists the addresses of the services it calls, and a deploy updates the file.
+    keyInsight: It works for a few fixed machines, but with {{changes}} the file is wrong most of the time, and nothing removes a crashed instance.
+    commonMistakes:
+      - Removing an instance only when it says goodbye, so a crash leaves it listed
+  - id: central-lookup
+    name: A registry asked on every call
+    idea: Instances register in a database, and every call first asks it where to go.
+    keyInsight: The registry's own work is about {{renewals}}, but lookups would add {{calls}}, all on the path of live requests, and the registry going down would stop every call.
+    commonMistakes:
+      - Looking the address up in the registry on every call
+  - id: watched-lists
+    name: A strict registry with numbered changes, lists in every caller, renewals that expire and callers that set failing instances aside
+    idea: Instances register when ready and renew while ready, and their rows expire when renewals stop. A small group of registry machines agrees on one log, numbers each service's changes, and sends them to watching callers. Callers pick from their own list, set aside failing instances, use the whole list when fewer than half is usable, and keep their list through any fault.
+    keyInsight: The registry is off the call path, so it can be strict about writes. Expiry cleans up crashes, the callers' own failures protect requests at once, numbered changes keep every list mended, and a brake on mass expiry stops a split emptying the lists.
+    strong: true
+    commonMistakes:
+      - Expiring every instance the registry stops hearing from, even when the registry is the one cut off
+      - Letting one caller's failed calls remove an instance for everyone
+wrongApproaches:
+  - id: lookup-per-call
+    idea: Ask the registry for an address before every call.
+    whyWrong: It turns {{calls}} into registry lookups, adds a hop to every call, and makes every call fail when the registry is slow or unreachable.
+    counterexample: The registry's leader is being replaced for a few seconds at the evening peak.
+    probe: Every call asks the registry first. How many questions a second is that, and what happens to calls while the registry is busy choosing a new leader?
+    figures: [load]
+  - id: goodbye-only
+    idea: Instances add themselves when they start and remove themselves when they stop.
+    whyWrong: A crash, a killed process or a lost machine never says goodbye, so the instance stays listed and callers keep sending it calls.
+    counterexample: A host loses power with four payments instances on it.
+    probe: A machine loses power. Who removes its instances from the list, and when?
+    figures: [crash]
+  - id: short-name-records
+    idea: Publish each service as a name that resolves to its addresses, with a short life on every answer.
+    whyWrong: Callers and their libraries often keep answers longer than they are told to, nothing tells a caller when an address goes away, and a name says nothing about zone, state or interface version.
+    counterexample: An instance is removed, but a caller's runtime cached the answer at start and keeps it until it restarts.
+    probe: An instance is removed. How long until every caller stops using its address, and what makes them?
+  - id: whole-list-push
+    idea: Send every watching caller the whole list of a service whenever it changes.
+    whyWrong: During a rollout of a widely called service, each change is resent in full to nearly every instance, {{full_gb}} across the registry, {{full_over_delta}} what sending only the changes costs, and two big rollouts at once would not fit.
+    counterexample: The busiest service rolls out all {{hot_instances}} while every instance watches it.
+    probe: The busiest service rolls out. How many bytes a second does the registry send to callers?
+  - id: expire-all-silent
+    idea: Remove every instance whose renewals stop, without exception.
+    whyWrong: When the registry loses its link to a zone, every instance there looks dead at once, so the registry removes healthy instances callers can still reach, and lists shrink by a third.
+    counterexample: Zone-c loses its link to the registry while callers can still reach it.
+    probe: A whole zone stops being heard by the registry, but callers can still reach it. What does your design do to callers' lists?
+    figures: [partition]
+  - id: caller-removes
+    idea: When a caller's calls to an instance fail, it tells the registry to remove that instance.
+    whyWrong: One caller with a bad link, or a caller whose own fault breaks its calls, removes a healthy instance for every other caller.
+    counterexample: One orders instance has a broken network card and every call it makes fails.
+    probe: One caller sees every instance of payments fail. What should change for everyone else?
+    figures: [eject]
+  - id: renew-by-name
+    idea: Renewals and removals name the instance, such as payments slot 17.
+    whyWrong: A process that stalls, is replaced in the same slot and then wakes up keeps renewing, and its late goodbye removes the replacement.
+    counterexample: An old process wakes after a long pause, after its replacement has registered under the same name.
+    probe: An old process wakes up after its replacement started under the same name, and then shuts down cleanly. What happens to the replacement's row?
+    figures: [zombie]
+hints:
+  - level: 1
+    text: How many times a second would callers need to know where a service is, and how often does the answer change?
+    when: They put a registry lookup on every call.
+  - level: 2
+    text: A machine loses power. Nothing it runs gets to say anything. How does anyone find out?
+    when: They remove instances only on shutdown.
+  - level: 3
+    text: Your callers each keep a list. How does a caller know its list is complete?
+    when: They push changes but never say what happens to one that is lost.
+  - level: 4
+    text: The instance is registered and renewing, but calls to it fail. Who sees that first?
+    when: They treat registered as healthy.
+  - level: 5
+    text: The registry stops hearing a whole zone. Is it more likely the zone died, or the link?
+    when: They expire every silent instance with no exception.
+  - level: 6
+    text: Every instance shares one database, and it goes down. What do callers' lists look like a minute later?
+    when: Instances take themselves out of the lists with no limit on how many may go.
+deepDives:
+  - question: An instance's host loses power and never says goodbye. How does the registry find out, and how fast?
+    goodAnswer: Makes each registration live only for {{lease_s}} unless renewed every {{renew_s}}, so one or two lost renewals don't remove it. A crashed instance is removed exactly {{lease_s}} after its last renewal, which is {{expiry_min}} to {{lease_s}} after the crash. Keeps the timers in the leader's memory and writes only registrations, state changes and removals to the log. Sees that this is too slow to protect calls, about {{dead_calls}} for a dead instance, so callers retry elsewhere after a short connect timeout. Retries on its own only calls that never reached an instance, or methods marked safe to repeat; a sent call that timed out, such as a payment, goes back to its caller. Makes every renewal and goodbye name the registration's own id, so a stalled old process is refused and can't touch its replacement. Says a new leader restarts every timer from full, so if the leader fails just before an expiry the removal can take up to {{worst_removal}}, the one exception to the {{lease_s}} target; and a leader that stalls treats its own long gap the same way.
+    push: A payments host loses power in the middle of the peak. For the next half minute, what happens to the calls orders sends to the instance on it, including one that was already in flight?
+    figures: [crash, zombie, schema:leases]
+  - question: Every caller keeps its own list. How does a change reach all of them, and how does a caller know its list is right?
+    goodAnswer: Compares like with like. Asking on a timer with a version sends the same bytes as pushing changes, {{delta_mb}} in the busiest rollout, and costs {{poll_reads}} of mostly empty asks, but a change waits up to {{renew_s}} against about {{watch_delay_s}}, which lengthens every shutdown and removal. Pushing whole lists is {{full_gb}}, {{full_over_delta}} the cost of changes. Pushes each change, numbered by service. A client applies a change only if its number follows the last one, and otherwise fetches the whole list as of the newest number and watches on from there. Reconnects to any registry machine with its last number; a machine behind that number waits to catch up before answering, and the registry keeps an hour of changes. Gathers a rollout's changes for up to a second. Sends a quiet mark every few seconds with the current number, so a client can tell a quiet connection from a dead one.
+    push: A caller's connection has been quietly dead for ten minutes, with nothing to tell it so. How does it find out, and what does it fetch when it reconnects?
+    figures: [gap, schema:changes]
+  - question: An instance is registered and renewing, but calls to it fail. How do callers stop using it, and who decides?
+    goodAnswer: Separates being registered from being able to work. The instance registers only after its own readiness check, and sets itself unready when the check fails and ready when it passes, at most one change in {{lease_s}}. The check is narrow, covering only what the process owns. Each caller counts failures per instance and sets one aside after a few in a row, with a trial call later and a doubling time aside, never reporting this to the registry as fact. One rule bounds both judges. A caller uses the instances that are ready and not set aside unless they are fewer than {{usable_min}} of the list, and then it uses the whole list, so a shared database outage that makes every instance unready never empties a list. Picks the less busy of two random usable instances in its own zone, and spills to other zones when fewer than four in five of its zone's instances are usable. Knows the rule holds a broken rollout at half the list, so rolls out a few instances first and watches callers' failure counts.
+    push: A broken version rolls out. Every new instance passes its check and fails real calls. What do callers do, and what stops it reaching every instance?
+    figures: [eject]
+  - question: A whole zone stops being heard by the registry, but callers can still reach it. What should the registry do?
+    goodAnswer: Sees that {{zone_instances}} going silent at once looks like a split, not crashes, and that expiring them would remove a third of every list. Pauses removals when more than {{pause_at}} go silent at once and alerts. Gives the pause exits for a zone that really died. Counts missed renewals rather than expired leases, so the pause starts about {{pause_after_s}} after the zone goes quiet, before any of its leases runs out. Callers report the instances they set aside, and an instance that is silent and set aside by most of the callers reporting on it, never by one alone, is removed even during the pause, within seconds, since a dead zone is under half of each list. After {{brake_max_s}} removals resume at {{removal_pct}} of a service per renewal period, so a silent zone is gone at most {{zone_clear_s}} after it went quiet. An operator can hold or release. Callers on the cut-off side keep their last list, marked stale. Says the costs, that no new instance can register in the cut-off zone and dead instances stay listed until callers agree or the pause ends.
+    push: This time zone-c really lost power, and every instance in it is gone. Walk me through the first ten minutes, for callers and for the registry.
+    figures: [partition]
+  - question: The registry's own machines lose touch with each other, and the leader ends up with the smaller side. What happens to renewals, removals and watches?
+    goodAnswer: Puts the five machines two, two and one over the three zones, so losing any one zone leaves a majority. Writes need a majority, so the old leader can't remove anyone. Before acknowledging a renewal, a leader checks it heard from a majority within the election timeout; if not, it steps down and refuses, and instances retry another machine, which points them to the new leader. The larger side elects within about {{election_s}} and restarts every timer from full. Smaller-side machines stop serving watches, and clients reconnect to the larger side from their last version; a machine behind that version waits to catch up. When the split heals, the old leader catches up from the log as a follower, and nothing needs merging because only one side could write.
+    push: The old leader was not cut off at all; it froze for forty seconds and has just woken up. Every one of its timers looks overdue. What must it do before it removes anything?
+    figures: [deposed, diagram:copies]
+followUps:
+  - question: What changes with several regions?
+    goodAnswer: A registry in each region, so nothing in one waits on another. Each region may publish a read-only copy of its lists for services that choose to call another region when their own has no instances left. That choice belongs to the service, since crossing regions is slower and costs more.
+  - question: Some older services can't link your library. How do they find others?
+    goodAnswer: A small name server that answers from the same watched lists, with a life of a few seconds on every answer. They notice changes later and can't set failing instances aside, so their callers rely more on timeouts and retries.
+  - question: During a rollout, the new version of payments speaks a new interface that old callers can't use. How do you keep them apart?
+    goodAnswer: Each row carries the interface version it speaks, and a caller's library filters its list to the versions it understands before picking. The row holds only small, stable facts like this, never general configuration.
+  - question: A service has ten thousand instances. What changes?
+    goodAnswer: Every caller holding the whole list, and a connection to each, gets costly. Give each caller a fixed subset of the instances, chosen so every instance gets a fair share of callers, and send each caller only changes to its subset.
+  - question: What breaks first as load grows?
+    goodAnswer: Sending during rollouts of widely called services, the leader when thousands of instances start at once, lists going stale without anyone noticing, healthy instances removed in a split, and slow instances that pass their checks. For each, says how they would see it and what they would do.
+rubric:
+  - dimension: requirements
+    strong: Asks how fast a dead instance must stop getting calls, whether calls must keep working when the registry can't be reached, whether every service can use a library, and how often instances change. Leaves out deploys, configuration and checking that answers are correct.
+    weak: Designs a lookup table and never asks what happens when it is wrong or unreachable.
+  - dimension: estimation
+    strong: Works out lookups per call against renewals and sees the registry must be off the call path. Sees the data is tiny and the cost is sending, and sizes whole-list sending against change-only sending in a big rollout. Sketches register, renew, deregister and watch with a version.
+    weak: Sizes the registry as a database of addresses and stops, or works out numbers and never uses them.
+  - dimension: architecture
+    strong: A library in every instance that registers, renews, watches and picks. A small strict registry group with a leader holding the timers and every machine serving watches. Can walk an instance coming up and shutting down through every part.
+    weak: One registry box that every call goes through, or no story for how a caller learns about a change.
+  - dimension: deepDive
+    strong: Removes crashed instances by expiry and bounds how long it takes, refuses a stale process by the registration's own id, mends a caller's list when a change is missed, sets failing instances aside in each caller with a cap, and keeps a split from emptying the lists. Answers pushes with mechanisms and numbers.
+    weak: Says heartbeats or health checks with no timings, and has no answer when pushed on a missed change or a split.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a library in every caller, dead instances staying listed while removals are paused, and no new registrations on the small side of a split. Names what breaks first and what they would watch.
+    weak: Presents availability and consistency as a slogan, without saying what each part does in a split.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - lease
+  - fail static
+  - panic threshold
+  - self-preservation
+  - outlier
+safeWords:
+  - for: lease
+    say: a registration that runs out unless renewed
+  - for: fail static
+    say: what a caller does with its list when it can't reach the registry
+  - for: panic threshold
+    say: a limit on how much of a list a caller may set aside
+  - for: self-preservation
+    say: what the registry does when it suddenly hears far fewer instances
+  - for: outlier
+    say: an instance that fails while the others work
+interviewerNotes: >-
+  The statement names the four things to cover, so most candidates draw a registry and heartbeats quickly. The round is about the moments the list is wrong. Let them sketch, then push on four: a crash with no goodbye, a change that one caller misses, an instance that is registered but failing, and a network split. Good candidates take discovery off the call path without being asked, once they compare lookups with renewals; if they don't, ask how many lookups a second their design makes. The richest push is the split where the registry can't hear a zone: many candidates expire everything and empty the lists. Leave a few minutes for the stalled process that wakes after its replacement. The numbers are theirs to work out, so don't do the arithmetic for them.
+teaching:
+  intuition: >-
+    Discovery is a list of where things are, and the design is about the moments the list is wrong. A crash is caught by registrations that run out unless renewed, with each caller's own failed calls protecting requests in the meantime. A missed change is caught by numbering every change. A registered but broken instance is caught by its own readiness check and by callers' counts of failures. And a network split is survived because every caller keeps its own list, while the registry refuses to believe that a whole zone died at once.
+  prerequisites:
+    - What a heartbeat is, and that a missing one could mean death or a lost packet
+    - That a small group of machines can agree on one ordered log while a majority of them can talk
+    - That a process can pause for seconds without crashing
+    - That a network can split so that two sides each think the other is gone
+  analogies:
+    - A hotel front desk where every guest's key card stops working at noon unless it is renewed. Nobody has to report a guest who left; the card simply runs out.
+    - A newspaper delivered with numbered issues. A reader who gets issue 1884 after 1882 knows one is missing and asks for the full back copy, instead of assuming nothing happened.
+  lesson:
+    - ask: Orders needs to call payments. What happens on one call, and where does the address come from?
+      goal: Follows the call box by box and says the discovery client picks an address from a list it already holds in memory, so the call goes straight to the instance with no network hop, and that something else must keep that list current.
+      figures: [diagram:start]
+    - ask: If every call asked a central list where to go instead, how much work would that be next to instances saying every few seconds that they are still alive?
+      goal: Works out lookups at {{calls}} against {{renewals}}, and says callers must keep their own list and ask only for changes, because lookups would all sit on the path of a live request.
+      figures: [diagram:start, load]
+    - ask: Where does the list come from, and what is stored about each instance?
+      goal: Puts a registry that instances write themselves into, made of a few machines that agree on one log with one leader taking every write, and lists service, instance, address, zone, interface version and state.
+      figures: [diagram:registry, schema:records]
+    - ask: How does each caller get its own copy, and what happens when it can't reach the registry at all?
+      goal: Has every registry machine serve watches so each caller hears every change to the services it needs, and keeps calling from its last list, marked stale, when no machine answers, starting from a disk copy after a restart rather than an empty list.
+      figures: [diagram:copies, outage]
+    - ask: Walk a new payments instance from starting up to its first call.
+      goal: Has it pass its own readiness check before registering, the change committed through the log, pushed to watchers and swapped in whole, then renewals only while the check passes.
+      figures: [diagram:registry, join]
+    - ask: A rollout stops that instance. What has to happen so no call fails?
+      goal: Marks it draining first, keeps it listening longer than the slowest watcher takes to hear, moves long connections, lets calls finish, then deregisters and exits.
+      figures: [diagram:copies, stop]
+    - ask: Now its host loses power instead. Who notices, and how fast?
+      goal: Makes the registration run out {{lease_s}} after the last renewal, which is {{expiry_min}} to {{lease_s}} after the crash, by the leader's own clock kept in memory, and has callers retry elsewhere at once meanwhile.
+      figures: [diagram:timers, crash, schema:leases]
+    - ask: A process stalls past its time, is replaced, and wakes up. What stops it touching the new row?
+      goal: Makes every renewal and goodbye name the registration's own id, so the old process is refused and can't remove its replacement.
+      figures: [diagram:timers, zombie]
+    - ask: How should changes reach every caller, and what does each way cost in the busiest rollout?
+      goal: Compares asking on a timer with a version, pushing whole lists and pushing numbered changes on bytes and on delay, and picks pushed changes because they cost as little as asking and arrive many times sooner.
+      figures: [diagram:copies]
+    - ask: A caller misses one change. How does it know, and how does it recover?
+      goal: Refuses a change whose number doesn't follow the last one applied, fetches the whole list as of the newest number and watches on, so a missed change can't leave a list wrong for hours.
+      figures: [diagram:changes, gap, schema:changes]
+    - ask: An instance is registered and renewing, but its calls fail. What do callers do?
+      goal: Sets it aside after a few failures in each caller, with a trial call later, uses the whole list when fewer than {{usable_min}} is usable so a shared fault can't empty it, and keeps the instance's own check narrow.
+      figures: [diagram:aside, eject]
+    - ask: A zone loses its link to the registry, but callers can still reach it. What happens, and what if the zone really died?
+      goal: Pauses removals when more than {{pause_at}} go silent at once, since a split silences many while crashes are scattered, and gives the pause its exits, callers agreeing, a time limit and an operator.
+      figures: [diagram:registry, partition]
+    - ask: The registry's own machines split, and the leader is on the smaller side. What does each side do?
+      goal: Says only the majority side writes, the old leader steps down and refuses, the new leader restarts every timer from full rather than guessing, and clients reconnect from their version.
+      figures: [diagram:copies, deposed]
+  practiceVariants:
+    - change: Some calls are long-lived connections that stay open for hours.
+      teaches: Why removing an instance from lists doesn't move traffic already on it, and how a draining instance closes connections gently.
+    - change: Instances run in three regions, and a service with no local instances must still be reachable.
+      teaches: How regions stay independent, and when a service should choose to call another region.
+    - change: One service has fifty thousand instances.
+      teaches: Why every caller can't hold the whole list, and how a fixed subset per caller keeps lists and connections small.

@@ -1,0 +1,413 @@
+schema: 1
+scale:
+  - >-
+    About {{sessions_per_day}} start on a working day, and the busiest hour runs at {{peak_factor}} times the average. A session averages {{steps_per_session}}, each a model call and usually a tool.
+  - >-
+    A step writes {{output_tokens}} and its tool returns {{tool_tokens}}, so a history kept whole grows by {{step_raw}} a step and fills the {{context_window}} window after {{full_fill_step}}. The last step of an average session would read {{full_context_session}}.
+  - >-
+    Compacted, an average prompt is {{compact_context}}: {{prefix_tokens}} of instructions and tools, {{pinned_tokens}} pinned, {{summaries_avg}} of block summaries, {{block_avg}} of the open block, and the newest result whole. Only the last {{fresh_tokens}} change from step to step.
+  - >-
+    At {{price_in}} fresh, {{price_cached}} cached and {{price_out}} for output, the cached part costs {{cached_cost}}, the fresh tail {{fresh_cost}}, output {{output_cost}}, and closing a block {{compact_cost}}. A step costs {{step_cost}}, a session {{session_cost}}, and a working day about {{daily_cost}}, a high figure with every step priced on the large model.
+  - >-
+    Kept whole, a full window costs {{full_step_cost}} with the cache warm; keeping only the last block costs {{slide_step_cost}}, because the prompt changes near its start every step. A cold read of a compacted prompt costs {{miss_compact_cost}}; of a full window, about ten times the cost, and {{miss_full_s}} to read.
+  - >-
+    A step's model time is {{model_s}} and the whole step {{step_s}}; one that writes to its output limit takes {{long_step_s}}. At peak about {{running_sessions}} run at once and {{concurrent_calls}} are on the large model, against {{large_slots}} allowed.
+  - >-
+    The most one call can cost, its prompt at the fresh price and its output limit of {{step_max_output}}, is {{reserve_call}}. A spike of {{burst_sessions}} would spend {{burst_spend}} on one usual call each, and up to {{burst_holds}} if every call ran long, while sending a call from each of {{burst_sessions}} every {{step_s}} or so to one customer's budget.
+  - >-
+    With the provider {{slow_factor}} slower, a step takes {{slow_step_s}}. With a spike too, arrival order makes every step {{fifo_step_s}}; interactive first leaves background steps at {{bg_step_s}}. Routine steps on the small model bring the average to {{routed_step_s}} and the large model to {{routed_large}}, with {{routed_small}} on the small model, summaries included. Through a whole slow hour with no routing the large model would need {{slow_peak_calls}}.
+  - >-
+    A session spends {{burn_rate}} and would reach a cap of {{session_cap}} in {{cap_min_steady}}, or {{cap_bg_h}} at the background pace of a spike. A session reading a full window every step reaches it in {{cap_min_run}}.
+  - >-
+    Running one step in {{replay_every}} again with a fuller prompt costs at most {{replay_cost_day}} and measures a change in a week's agreement, about {{agree_rate}}, to within {{replay_noise}}. Running {{route_sample}} of each routine kind on both models a week measures that kind to within {{route_noise}}. Tool results kept for read-back come to {{tool_tokens_day}}.
+clarifications:
+  - question: >-
+      How many sessions, and how long is one?
+    answer: >-
+      About {{sessions_per_day}} on a working day, and the busiest hour runs at {{peak_factor}} times the average. A session averages {{steps_per_session}}, each a model call and usually a tool. Some run for hours.
+  - question: >-
+      Which models can we use, at what prices, and how much of them?
+    answer: >-
+      A large hosted model behind our model gateway. Fresh input costs {{price_in}}, input read from a cached prefix {{price_cached}}, and output {{price_out}}. A call takes at most {{context_window}}, and the gateway lets us run {{large_slots}} on it at once.
+  - question: >-
+      Is there a cheaper or faster model too?
+    answer: >-
+      Yes, a smaller one at the same gateway. It writes at {{small_decode_tps}} and costs a fraction as much, with slots of its own.
+  - question: >-
+      What exactly has been promised to customers?
+    answer: >-
+      Each session has a spending cap the customer sets, {{session_cap}} by default, and each customer has a monthly budget. A session a person is watching should finish each step within {{step_target}}; a background session within {{bg_step_target}}.
+  - question: >-
+      Can a cap be passed a little, if it is settled afterwards?
+    answer: >-
+      No. A cap is never passed, not even by a cent. Customers set them to control what they are billed.
+  - question: >-
+      What should happen to a session at its limit?
+    answer: >-
+      The work is never lost. The session stops where it is and the customer decides whether to extend it or stop it.
+  - question: >-
+      When does a customer's team want to hear about a session?
+    answer: >-
+      {{alert_lead}} before it reaches a limit, not after. They need time to look and decide.
+  - question: >-
+      Can sessions arrive in a rush?
+    answer: >-
+      Yes. A customer can start {{burst_sessions}} at once from a script, with no warning, and each one calls the model straight away.
+    figures: [race:spike]
+  - question: >-
+      How big is what a step adds to the history?
+    answer: >-
+      The model writes about {{output_tokens}} of reasoning and a tool call, and the tool sends back about {{tool_tokens}}: a file, a page, a command's output.
+    figures: [prompt-parts:adds]
+  - question: >-
+      If we shrink what the agent sees, how good must it stay?
+    answer: >-
+      It should act as it would have with everything in front of it. You tell me how you would show that.
+  - question: >-
+      Can the agent change its own budget?
+    answer: >-
+      No. Only the customer sets or extends a cap.
+  - question: >-
+      What is left out?
+    answer: >-
+      How agents plan and how tool side effects are kept from repeating, which another platform does; counting raw tokens and choosing a provider, which the model gateway does; the models' own serving; and invoicing.
+approaches:
+  - id: meter-loop
+    name: >-
+      A meter beside the loop
+    idea: >-
+      Each session sends its whole history to the model every step, and a meter adds up each call's cost and stops the session once it is over its cap.
+    keyInsight: >-
+      It works for one short session. But the history fills the window after {{full_fill_step}}, every step costs more than the last, and spend already in flight lands after the line is crossed, so the cap is a report.
+    commonMistakes:
+      - >-
+        Counting spend after each call, so many sessions of one customer pass the cap together
+  - id: check-and-trim
+    name: >-
+      Check the budget first, and trim the history
+    idea: >-
+      Before each call, read what is left and refuse a session that is over. Keep only the last steps, or a running summary, so the prompt stays in the window. Serve calls in arrival order and warn at a share of the cap.
+    keyInsight: >-
+      The prompt is bounded, but a read and a later write are two steps, so a spike all sees the same room. Trimming near the start of the prompt pays for the whole prompt fresh every step, {{slide_step_cost}} against {{step_cost}}. Arrival order makes every step late together in a spike.
+    commonMistakes:
+      - >-
+        Sliding the window every step, which throws away the cached part of the prompt
+      - >-
+        Warning at a fixed share of the cap, which gives a fast-spending session minutes
+  - id: holds-blocks-deadlines
+    name: >-
+      Most-cost holds, a prompt that changes only at its end, calls served by due time, and warnings by time left
+    idea: >-
+      Every call holds its most possible cost against the session and the customer in one atomic step and settles on the gateway's usage record. The prompt keeps a fixed start, pins the task and the user's words, turns old tool results into short references and folds steps into block summaries at fixed points, measured by rerunning sampled steps with fuller prompts. Calls are served by due time, with routine steps on a small model behind a check. A watcher works out time to the cap and the task's total, alerts with lead, and a refused hold pauses the session with its state saved.
+    keyInsight: >-
+      Each promise is kept by a mechanism rather than by watching: the cap by an atomic hold that bounds what a call can spend, the cost by a prompt shape the cache survives, the step time by choosing who waits, and the warning by a lead measured in minutes rather than dollars.
+    strong: true
+    commonMistakes:
+      - >-
+        Holding the expected cost instead of the most a call can cost, so a long or cold call spends past its hold
+      - >-
+        Summarising the user's own words with everything else, so an early constraint is gone later
+wrongApproaches:
+  - id: read-then-call
+    idea: >-
+      Before each call, read what the customer has left, and call if there is room.
+    whyWrong: >-
+      Reading and spending are two steps. Every session that reads between them sees the same room, so a spike spends {{burst_spend}} on usual calls, and up to {{burst_holds}} if they run long, before a single result comes back.
+    counterexample: >-
+      A customer with forty dollars left this month starts {{burst_sessions}} from a script, and each makes its first call in the same second.
+    probe: >-
+      Forty dollars left, two thousand sessions calling within one second. Walk me through what each one reads and what the month ends at.
+    figures: [race]
+  - id: meter-after
+    idea: >-
+      Add up each call's cost when it finishes, and stop the session once it is over.
+    whyWrong: >-
+      Everything in flight when the line is crossed still lands, so the overshoot is as big as the traffic, and the promise was never past.
+    counterexample: >-
+      A session's step and its own summarising call are both running when it crosses its cap.
+    probe: >-
+      Two of one session's calls are running when it crosses its cap. What does your meter do about the second one?
+    figures: [race:read-first]
+  - id: slide-window
+    idea: >-
+      Keep the instructions, the task and the last few steps, and drop the oldest step each time.
+    whyWrong: >-
+      Dropping the oldest step changes the prompt just after the task, so almost all of it is paid at the fresh price every step, {{slide_step_cost}} against {{step_cost}}, and anything decided before the window is gone.
+    counterexample: >-
+      A long session keeps its last twenty-five steps whole and drops one from the front each step.
+    probe: >-
+      Which tokens of that prompt are the same as at the step before, and what does that do to the price?
+    figures: [keep-cost]
+  - id: summarise-everything
+    idea: >-
+      Have a model summarise the whole history, the task and the user's messages included, whenever it grows too long.
+    whyWrong: >-
+      A summary keeps what seemed important when it was written. A constraint the user gave early can be dropped, and the agent then does exactly what it was told not to.
+    counterexample: >-
+      The user said at the start not to add retries. A hundred steps later the agent adds them.
+    probe: >-
+      The user said one thing at step three. How sure are you the agent still knows it at step two hundred?
+    figures: [replay-case]
+  - id: bigger-window
+    idea: >-
+      Use a model with a much larger window and keep everything.
+    whyWrong: >-
+      Every token in the window is read on every step. A full window already costs {{full_step_cost}} with the cache warm, about three of our steps, and {{miss_full_s}} to read when the cache is cold, and the middle of a long prompt is read less carefully.
+    counterexample: >-
+      A session reaches step two hundred and still sends every tool result whole.
+    probe: >-
+      What does step two hundred cost with everything kept, and what if the session paused and the cache went cold?
+    figures: [context]
+  - id: arrival-order
+    idea: >-
+      Serve model calls first come, first served.
+    whyWrong: >-
+      When a busy provider and a spike leave too few slots, the queue grows until every step takes {{fifo_step_s}}, interactive steps included, past their {{step_target}}.
+    counterexample: >-
+      The provider writes at half speed and one customer starts {{burst_sessions}} in the background from a script.
+    probe: >-
+      The provider is slow and a script floods the queue. What does a person watching their own session see?
+    figures: [step-time]
+  - id: share-warning
+    idea: >-
+      Warn the team when a session has spent a fixed share of its cap.
+    whyWrong: >-
+      The warning comes a fixed amount of money before the cap, which is a long time for a slow session and a few minutes for a fast one, and the session in trouble is the fast one.
+    counterexample: >-
+      One session spends at the usual pace; another stopped shrinking its prompt and reads a full window every step.
+    probe: >-
+      Both have the same cap. How many minutes does each team get between your warning and the cap?
+    figures: [drift]
+hints:
+  - level: 1
+    text: >-
+      Two thousand sessions of one customer all check the budget in the same second. What does each of them see?
+    when: >-
+      They check spend before calling, or meter after.
+  - level: 2
+    text: >-
+      Which part of the prompt is read cheaply, and what has to stay unchanged for that to keep working?
+    when: >-
+      They shrink the history without saying where in the prompt the change lands.
+  - level: 3
+    text: >-
+      What has the user said that must never be lost, however long the session runs?
+    when: >-
+      They summarise everything, the task and the user's messages included.
+  - level: 4
+    text: >-
+      Not every step is promised the same time. If someone has to wait, who should it be?
+    when: >-
+      They serve calls in arrival order, or only ask for more capacity.
+  - level: 5
+    text: >-
+      Many steps are routine: list a folder, read the next file, run the tests. Do they all need the same model?
+    when: >-
+      Their only answer to a slow provider is to order the queue.
+  - level: 6
+    text: >-
+      Two sessions with the same cap spend at very different speeds. How much time does each team get?
+    when: >-
+      They warn at a share of the cap.
+deepDives:
+  - question: >-
+      Many sessions of one customer call the model at the same moment, near the end of its budget. How do you make sure the cap is never passed?
+    goodAnswer: >-
+      Rejects metering after each call and reading the budget before calling, since a spike reads the same room and spends {{burst_spend}}. Rejects holding the expected cost, since a long or cold call spends past it. Before each call the scheduler asks the budget service to hold the worst case, the counted prompt at the fresh price plus the output limit at the output price, {{reserve_call}} for a usual {{step_cost}}, against the session and the customer in one atomic step on the customer's shard, writing a holds row per attempt with an expiry. The input is counted with the gateway's tokenizer plus a small margin. The gateway refuses a call without a live hold and enforces the output limit it was priced at, so the hold is a true bound. The gateway's usage record, keyed by hold id, settles the hold, so a crashed runtime can't leave spend uncounted and a duplicate record changes nothing; a retry is a new attempt with its own hold. A hold's clock restarts when the call is dispatched, and it expires after the gateway's hard limit on a call; an expired hold is not freed but presumed spent at its full amount until its usage arrives or the gateway's log shows the call never ran, then trued up. Near the cap, interactive sessions and then those with the most steps done, as the runtime counts them, get the last holds, and the rest pause with a checkpoint. What can still go wrong: refusals a few cents early, money locked longer by a lost usage record until the reconciler finds it, a store failover, after which the gateway's list of running calls and their hold amounts is held again before any new hold, and a customer far larger than one shard can serve. Under the push, says nothing can be spent twice, since an expired hold stays presumed spent; what changes is that each hold stays locked half a minute longer, so many more dollars sit held at once and far fewer of the last forty dollars' calls start, and more sessions wait or pause early. Doesn't shorten the expiry to free money sooner, alerts on the growing count of holds presumed spent, and tells the customer why sessions are paused below the cap.
+    push: >-
+      During an incident the gateway's usage records arrive in batches every thirty seconds instead of after each call. The same customer is down to its last forty dollars. What happens to its sessions, and to the cap?
+    figures: [race, schema:holds, diagram:budget, expiry, failover]
+  - question: >-
+      A session's history grows with every step. What does the prompt keep, summarise or drop, and how do you know the agent didn't get worse?
+    goodAnswer: >-
+      Works out that a history kept whole fills the window after {{full_fill_step}} and costs {{full_step_cost}} by then, and that the cache is read from the prompt's start, so any change near the start is paid fresh for the whole prompt. Rejects keeping only the last block ({{slide_step_cost}}) and a rolling summary rewritten every step, since both change the start every step. Keeps a fixed order: instructions and tools, then the pinned task, the user's messages word for word and kept decisions, then block summaries, then the open block, then the newest tool result whole. A tool result is whole for one step and then becomes a stub of {{stub_tokens}} with its id, the full result kept in the session store with a tool to read it back. A user message mid-block goes whole at the end of the prompt and into the pinned part at the block's close. Each decision keeps its source and the tool results behind it; one resting only on a tool result's text stays in the summary as material, never pinned, and the agent's decisions and the whole pinned part are capped, the user's words never dropping. Every {{block_steps}} the open block is folded into a summary of at most {{summary_tokens}} by the compactor on the small model, checked in code to name every stub id and leave the pinned lines alone, so the cache is rebuilt once a block from the pinned part on, {{compact_cost}} with the summary. Old summaries are merged four into one past a set size, never merged twice. Measures it by replaying one step in {{replay_every}} with a fuller prompt, comparing the next action, the same tool and target, with free-text arguments scored by a pinned judge that people check; agreement near {{agree_rate}} makes a week's noise {{replay_noise}}, the gate on any policy change; and a set of whole tasks with checkable results run three times for its own spread. Under the push, says a failed summary is written again on the large model, and while it fails the raw block stays as stubs, so the prompt grows by a block's worth of stubs, twice {{block_avg}}, each time. Three failed blocks add about forty thousand tokens, mostly cached, which raises a step's cost by about half and its cold read in proportion, while the prompt stays inside the window. Three in a row is a signal, not noise: the session is flagged and the failing check looked at, and where the summary keeps dropping stub ids, code appends the missing ids to it rather than asking a model again.
+    push: >-
+      The summary check fails three blocks in a row on one session. What does that session's prompt carry now, and what does it cost?
+    figures: [context, keep-cost, prompt-parts, replay-case, schema:blocks, diagram:context, diagram:replay]
+  - question: >-
+      The provider slows down and a spike arrives at the same time. How do you keep each step within its promise?
+    goodAnswer: >-
+      Works out that the provider at {{slow_factor}} slower makes a step {{slow_step_s}}, and that a session waits for each call before making the next, so with too few slots the queue grows until each step takes sessions times model time over slots: {{fifo_step_s}} in arrival order, past {{step_target}}. Rejects arrival order and fixed shares per customer. Gives each call a due time from its tier's target, serves the earliest first, so interactive steps take {{slow_step_s}} and background ones {{bg_step_s}}, within {{bg_step_target}}, at the moment the spike lands, and explains that a background call overtakes only after waiting the gap between the targets, so nothing starves. Sends routine steps to the small model only for step kinds whose replay agreement holds, checks every small-model call against the tool's schema and falls back to the large model, keeps decisions on the large model, and routes by kind so both caches stay warm, bringing the large model to {{routed_large}} against {{large_slots}}, with {{routed_small}} on the small model, block summaries included. Each routine kind is measured on both models, {{route_sample}} a week, to within {{route_noise}}. Limits each customer to a share of slots only when slots are short. Sees that the background number is a snapshot: a slow busiest hour is an overload rather than a moment, since sessions last longer and pile up until the large model would need {{slow_peak_calls}} against {{large_slots}}; interactive steps alone need {{interactive_share}} of that and stay on time, but only routing keeps background inside {{bg_step_target}}. Says the promise is for nine steps in ten, since a step that writes to its limit takes {{long_step_s}} and streams its progress. Notes that a session's time compounds over hundreds of steps: {{cap_min_steady}} to the cap becomes {{cap_bg_h}}. Under the push, works out that interactive calls alone would then fill most of the slots, leaving background steps past their own promise, and holds new background sessions at the door rather than slowing every running one, routes more step kinds to the small model where agreement allows, and tells customers background work is delayed.
+    push: >-
+      A product launch means that in the next spike most sessions have a person watching, not a third, and the provider is slow again. Both promises can't hold. Which gives, and what do you do?
+    figures: [step-time, stall, diagram:order]
+  - question: >-
+      How does a customer's team hear that a session is heading for its limit in time to act, and what does the session do when it gets there?
+    goodAnswer: >-
+      Shows that a warning at {{warn_share}} of the cap gives a usual session plenty of time but a session reading a full window every step only minutes, since it reaches the cap at {{cap_min_run}}. Projects time to the cap from the spend rate over the last ten steps and alerts when it is under {{alert_lead}}, so the fast session hears at {{alert_min_run}}; and projects the task's total from spend divided by the plan's progress, so a task too big for its cap is seen early, whichever fires first. Projects finish time the same way, and each customer's month. Alerts once per session with the choices, grouped when a spike sends many over. At the cap the refused hold, not the alert, stops it: running calls finish, the runtime saves a checkpoint of the pinned part, summaries, open block and next step, the session pauses and the customer is asked; a resume pays one cold read of {{miss_compact_cost}}. Says the lead holds only at the recent rate, and that progress is the agent's own estimate, so a growing plan is flagged, the rate stays on, and a third line flags progress that hasn't moved in many steps. Under the push, says the stall line fires: the team hears that the session has spent forty minutes without moving, with what those dollars bought, such as the same tests run again; the runtime's own count of repeated tool calls backs the agent's number; and the session goes on unless the customer stops it, since it is within its cap.
+    push: >-
+      A session has reported itself nine tenths done for the last forty minutes. Its spend rate is low and steady, and it is nowhere near its cap. Neither of your lines fires. Should anything?
+    figures: [drift, cap, resume, diagram:watch]
+followUps:
+  - question: >-
+      What breaks first as this grows?
+    goodAnswer: >-
+      The large model's slots on a slow day with a spike, then cost per step creeping up as tools return more, the cache breaking quietly after a prompt change, summaries getting worse after a model or prompt change, the small model drifting on a step kind, and holds that don't settle. For each, the signal they would watch and how often, and what they would do.
+  - question: >-
+      Why not just buy a model with a much bigger window?
+    goodAnswer: >-
+      Every token is read every step, so a full window already costs {{full_step_cost}} with the cache warm, about three of our steps, and {{miss_full_s}} to read when cold. A bigger window buys room for one huge tool result, not a reason to keep everything.
+  - question: >-
+      A customer keeps extending the same session. Anything to do?
+    goodAnswer: >-
+      Show what each extension bought in progress. If progress per dollar keeps falling, the session is probably going in circles, so flag it and tell the customer with the cost and progress of each extension.
+  - question: >-
+      One customer is a hundred times larger than today's biggest. What changes?
+    goodAnswer: >-
+      One row on one shard can't take every hold. Each session draws a small allowance from its customer's row and holds against that locally, and the allowance shrinks to a single call as the budget nears its end, so the cap still holds.
+  - question: >-
+      A call stalls and streams nothing. What do you do?
+    goodAnswer: >-
+      Cancel it and send it once more as a new attempt with its own hold; the cancelled attempt settles on whatever was billed. A call queued past its due time stays queued and is counted against the promise.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks about scale, prices, the promises per tier, what happens at a cap, spikes and the quality bar for a shrunk prompt. Says what is never a model's decision: whether a call may run, the user's words, and pausing at a cap. Turns never past, on time and as good into numbers.
+    weak: >-
+      Starts drawing straight away, or never asks what a cap promises or what a step is promised.
+  - dimension: estimation
+    strong: >-
+      Counts a step's tokens by part, sees the history fill the window after {{full_fill_step}}, prices the cached part, the fresh tail and the output to {{step_cost}}, and works out the worst case of a call, the calls in flight against the slots, and a step's time.
+    weak: >-
+      Counts requests but not tokens, never prices a step, or ignores the cache.
+  - dimension: architecture
+    strong: >-
+      A runtime, a context builder with a compactor and a session store, a scheduler every model call passes through, a budget service on an atomic store, the gateway settling usage, a watcher and a replay checker. Walks a step from prompt to settled cost.
+    weak: >-
+      A meter beside an agent loop, with nothing between the agent and the model.
+  - dimension: deepDive
+    strong: >-
+      Holds the worst case atomically against session and customer and settles on the gateway's record, keeps a prompt whose start the cache survives with stubs, block summaries and pinned words measured by replays, orders calls by due time with a checked small model, and projects time to the cap and the task's total.
+    weak: >-
+      Names budgets, summaries or priorities with no mechanism, and stops at the surface when pushed on a spike, the cache or a fast-spending session.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: holds four times a usual call and early refusals, summaries that can drop a detail, background sessions hours longer, trusting the agent's progress. Names what quietly gets worse, such as a broken cache or worse summaries, with signals and cadences.
+    weak: >-
+      Presents choices as simply right, or watches only latency and errors.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - worst case
+  - prefix cache
+  - stub
+  - deadline order
+  - block summary
+  - pinned decisions
+  - small model
+  - projection
+  - replay
+  - checkpoint
+safeWords:
+  - for: worst case
+    say: the most a call could possibly cost
+  - for: prefix cache
+    say: the cheap reading of a prompt's unchanged start
+  - for: stub
+    say: a short line standing in for an old tool result
+  - for: deadline order
+    say: serving the call that is due soonest
+  - for: projection
+    say: working out when the money will run out
+  - for: replay
+    say: running a sampled step again with more in front of it
+  - for: checkpoint
+    say: saving where a session stopped
+  - for: block summary
+    say: a short account of a run of earlier steps
+  - for: pinned decisions
+    say: what was settled earlier, kept word for word
+  - for: small model
+    say: a cheaper, faster one
+interviewerNotes: >-
+  Most candidates put a meter beside an agent loop and say the history will be summarised. The round is about four promises that a meter or a sentence can't keep. Push on each. Spend: describe the customer with forty dollars left and two thousand sessions calling at once, and wait for something atomic before the call that bounds what the call can cost. The prompt: ask what the last step of a long session reads and costs, then ask which part of the prompt is the same as at the step before; a candidate who trims from the front has thrown away the cheap part. Ask how they know the agent still acts as well. Latency: describe a slow provider and a spike together, and see whether they decide who waits rather than asking for more capacity. Warnings: give two sessions with the same cap and different speeds. Let them treat the model gateway, the agent's planning and side-effect safety as building blocks; don't let the round become a design of those. Make them multiply prices out themselves. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A cap, a step time and an agent's quality are promises, and each needs something that keeps it before the fact, not a meter that reports it after. Money is set aside for the most a call could cost before it runs, so racing calls can't spend the same dollar. The prompt is kept in an order where only its end changes, because the unchanged start is read at a tenth of the price. When the model can't serve everyone on time, the design chooses who waits by what was promised. And a team is warned by how soon the money runs out, not by how much has gone.
+  prerequisites:
+    - That a model reads its whole prompt on every call, and output tokens cost several times input
+    - That a cached prompt start is read cheaply only while nothing before it changes
+    - What an atomic check-and-update is, and why reading then writing races
+    - That a closed loop of clients that each wait for a reply makes queue time grow with the number of clients
+  analogies:
+    - >-
+      A hotel that takes a card hold for the largest bill a stay could run up at check-in, and charges the real bill at check-out, so no guest can spend money the card doesn't have.
+    - >-
+      A ship's log kept in volumes. The current page is written in full, each finished volume gets a summary page, and the captain's orders are copied word for word into the front of every volume.
+  lesson:
+    - ask: >-
+        A customer starts a session and its agent takes one step. What does each part do with it, and what must never be left to a model?
+      goal: >-
+        Follows one step box by box: the API starts the session, the runtime makes a model call, and the scheduler is the one place every call passes before the gateway and the models, so no call reaches a model unseen. Names the promises (never past a cap, each step on time for its tier, a small prompt that doesn't hurt quality, a warning with lead) and says whether a call may run is arithmetic on stored numbers, never the model's choice.
+      figures: [diagram:start]
+    - ask: >-
+        What does the budget store keep for each session and each customer, and why side by side?
+      goal: >-
+        Says each session is one row with its customer, tier, cap and spent, and each customer one row per month with its cap and spent, on one shard so one atomic step can check both, and that the gateway's record of what each call cost is what adds to spent.
+      figures: [diagram:data]
+    - ask: >-
+        A customer with forty dollars left starts two thousand sessions at once. How is the cap kept?
+      goal: >-
+        Shows that reading then calling spends {{burst_spend}}, and adds a budget service that holds the most a call can cost, {{reserve_call}}, against session and customer in one atomic step before the call, so racing calls see each other's holds; the gateway keeps the call to the output limit it was priced at, and its usage record settles the hold.
+      figures: [diagram:budget, race, schema:holds]
+    - ask: >-
+        A call's usage record never arrives, or the budget store fails over. Can the same dollar be spent twice?
+      goal: >-
+        Starts a hold's clock again at dispatch and, when it runs out, counts it as spent in full until the late record or the gateway's log puts the true cost in; after a failover counts the gateway's running calls again before answering any new hold. Money can be locked longer, never spent twice.
+      figures: [diagram:budget, expiry, failover]
+    - ask: >-
+        The last step of an average session would read far more than a call can take. What does the prompt keep, and in what order?
+      goal: >-
+        Works out that a history kept whole fills the window after {{full_fill_step}}, keeps a fixed start with the task and the user's words copied word for word, replaces old tool results by short references kept in the session store, folds blocks of {{block_steps}} into summaries, says the prompt only changes at its end except when a block closes, and prices a compacted step to {{step_cost}}, the fresh tail and output the largest parts.
+      figures: [diagram:context, context, prompt-parts, step-cost, schema:blocks]
+    - ask: >-
+        Why not keep the last few steps, or rewrite one summary every step?
+      goal: >-
+        Works out that a change near the start pays the whole prompt fresh, {{slide_step_cost}} against {{step_cost}}, because only an unchanged start is read cheaply, and that a summary rewritten every step drifts.
+      figures: [diagram:context, keep-cost]
+    - ask: >-
+        How would you know the shrunk prompt hasn't made the agent worse?
+      goal: >-
+        Runs a sample of steps again with a fuller prompt and no tools, compares the next action, explains a disagreement such as a dropped user constraint, and gates any change within {{replay_noise}}.
+      figures: [diagram:replay, replay-case]
+    - ask: >-
+        The provider writes at half speed and a spike arrives. What happens to a step's time, and who should wait?
+      goal: >-
+        Works out {{fifo_step_s}} for every step in arrival order, orders calls by due time so interactive steps stay at {{slow_step_s}} and background ones at {{bg_step_s}} when the spike lands, says that over a slow hour only routing routine steps to the faster model, behind a check, keeps background inside {{bg_step_target}}, and sends a call that goes quiet once more as a new attempt with its own hold.
+      figures: [diagram:order, step-time, stall]
+    - ask: >-
+        Two sessions have the same cap and spend at very different speeds. When should each team hear?
+      goal: >-
+        Shows a share-of-cap warning gives the fast one minutes, alerts on time to the cap at the recent rate and on the task's total from its progress, whichever comes first, so every session gets the same lead in minutes.
+      figures: [diagram:watch, drift]
+    - ask: >-
+        A session reaches its cap anyway. What stops it, and what happens when the customer extends it?
+      goal: >-
+        Says the refused hold, not the alert, keeps the cap: the call never reaches a model, the runtime saves where the session stopped and pauses it. An extension raises the cap and the session picks up from that saved point, paying one cold read of {{miss_compact_cost}}.
+      figures: [diagram:watch, cap, resume]
+    - ask: >-
+        Walk one step from prompt to settled cost, then a block being folded.
+      goal: >-
+        Walks the hold before the queue and the gateway's settle by hold id, so a crashed runtime leaves nothing uncounted, then the summary written while the session goes on and checked in code before it is used.
+      figures: [diagram:start, step, compact]
+    - ask: >-
+        What breaks first as this grows, and what gets worse without anyone noticing?
+      goal: >-
+        Names the slots on a slow day, cost per step creeping, the cache breaking after a prompt change, summaries or the faster model drifting, and unsettled holds, each with a signal and a cadence.
+      figures: [diagram:order]
+  practiceVariants:
+    - change: >-
+        The model is served on our own GPUs instead of a hosted API.
+      teaches: >-
+        How slots become GPU memory for each session's cached prompt, and how keeping that cache resident decides how many sessions run at once.
+    - change: >-
+        Customers are billed a fixed price per finished task instead of per token.
+      teaches: >-
+        How the cap moves from protecting the customer to protecting our margin, and why the task's projected total matters more than the rate.
+    - change: >-
+        A session may run for days, waiting on people between steps.
+      teaches: >-
+        Why the cache is cold on almost every resume, how a hold's expiry and a paused session's state work over long waits, and what a saved session must carry.

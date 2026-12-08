@@ -1,0 +1,4 @@
+SELECT m.full_name, s.amount_gbp
+FROM choir_members m
+JOIN stipends s ON s.member_id = m.member_id
+WHERE s.amount_gbp < 1000;

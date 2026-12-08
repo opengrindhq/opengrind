@@ -1,0 +1,252 @@
+schema: 1
+scale:
+  - "About {{upload_hours_day}} of video arrive a day, in videos of about {{avg_length}} each. An average original is {{video_bytes}}, and uploads peak at {{ingest}}."
+  - "On a weak mobile network at {{uplink}}, one average upload takes {{upload_s}}."
+  - "About {{watch_hours_day}} are watched a day, so {{viewers}} watch at peak, taking {{egress}}, several hundred times what arrives, in {{segment_rps}}."
+  - "The delivery network answers {{cache_hit}} of segment bytes, so storage is read at {{storage_reads}}."
+  - "Views start at {{views_s}} at peak. One viral video can take {{viral_views}}, {{viral_over_row}} what one database row can take."
+  - "The six rungs add up to {{ladder_mbit}}. Encoding every rung of one second takes {{encode_cost}}, so an average video takes {{serial_s}} on one core, and the peak needs {{encode_cores}}."
+  - "Each day adds {{day_orig}} of originals and {{day_ladder}} of rungs. In three full copies a year of uploads costs {{cost_hot}}."
+  - "About {{active_videos}} get a view in each window of {{flush_s}}, so the counts store takes {{count_writes}} at peak."
+clarifications:
+  - question: How much video arrives, and from what kind of devices?
+    answer: About {{upload_hours_day}} a day, averaging {{avg_length}} a video, mostly from phones at about {{source_mbit}}. Some creators upload films hours long.
+  - question: How much is watched?
+    answer: About {{watch_hours_day}} a day, in views of about {{avg_watch}} on average. Evenings run at about {{peak_factor}} the daily average.
+  - question: How slow are the networks?
+    answer: Many creators upload from phones on weak mobile networks, around {{uplink}} up. Many viewers watch on {{slow_link}} or less, and their speed changes while they watch.
+    figures: [resume:case, abr:speeds]
+  - question: How soon after an upload must a video be watchable?
+    answer: Within a few minutes for an ordinary video. Creators notice when it takes longer.
+  - question: How exact must views and likes be?
+    answer: A count on the page may be a few seconds behind, but a recorded view or like must never be lost or counted twice. Creators are paid by them.
+  - question: Which devices must play the video?
+    answer: Phones, computers and televisions, from small screens to large ones, and old devices as well as new.
+  - question: How long can a video be?
+    answer: Anything from a few seconds to several hours.
+  - question: Do I need to cover search, recommendations or live streams?
+    answer: No. Leave out search, recommendations, live streams, ads and payments to creators.
+  - question: Do I design the rights and safety checks?
+    answer: No. Say where they run and what they hold back, but not how they decide.
+  - question: Is the delivery network part of this?
+    answer: Assume one exists, with servers near viewers and a cache layer in each region. Say what video asks of it.
+  - question: What happens to a video nobody watches?
+    answer: It stays available for as long as its creator keeps it. The platform never deletes a video on its own.
+  - question: How busy can one video get?
+    answer: On the day it goes viral, one video can get {{viral_views}} at its height.
+approaches:
+  - id: one-box
+    name: One server that stores and streams files
+    idea: The app uploads the file to a server, which saves it and streams it back to viewers as it is.
+    keyInsight: It is a fine first sketch, but the original is one quality that suits nobody on a slow network, one long request loses everything on a drop, and {{egress}} can't come from one place.
+    commonMistakes:
+      - Making an upload one long request, so any drop throws away everything sent
+  - id: one-quality-cached
+    name: One quality, encoded once, behind a delivery network
+    idea: Uploads are encoded once into a single quality on one machine, served through a delivery network, and every view adds one to the video's row.
+    keyInsight: Delivery is now near viewers, but a slow network still stalls, a long film takes hours to encode, and one viral video overloads its count row.
+    commonMistakes:
+      - Encoding a long video as one task, so a three-hour upload takes most of a day
+      - Storing the view count in the video's own row and adding one for every view
+  - id: chunks-ladder-player-log-tiers
+    name: Chunked uploads, a ladder encoded in parallel, the player choosing, counted from a log, stored by how much it is watched
+    idea: Uploads arrive in acknowledged chunks that resume after a drop. The checked file is cut into short tasks encoded in parallel into six rungs with aligned segments, low rungs first. The player picks a rung for every segment. Views and likes go to a durable log and are added up per video before writing. Originals and unwatched videos live on cheaper storage.
+    keyInsight: Each part answers one promise. Chunks make a weak network finish an upload, short tasks make the wait independent of length, the player's choice keeps the picture moving, the log makes counts exact under a spike, and tiers keep storage from growing faster than the platform.
+    strong: true
+    commonMistakes:
+      - Cutting rungs at different moments, so the player can't switch quality without a stall
+      - Counting a view again when a crashed counter replays the log
+wrongApproaches:
+  - id: one-request
+    idea: Upload the whole file in one request.
+    whyWrong: The server can't keep half a request, so a drop near the end throws everything away, and the next try is as long and as likely to drop.
+    counterexample: A phone on a weak network is near the end of a long upload when it loses signal.
+    probe: A creator's phone is near the end of an upload that has taken most of an hour, and the signal drops. What has the server kept?
+    figures: [resume:case]
+  - id: one-machine-encode
+    idea: Give each upload to one encoder that writes every quality of the whole file.
+    whyWrong: The wait grows with the length, so an average video takes {{serial_s}} and a long film many hours, and long films hold up the queue for everyone.
+    counterexample: A creator uploads a three-hour film and waits to see it live.
+    probe: An average video takes {{serial_s}} to encode on one core. How long does a three-hour film take, and what can you do about it?
+  - id: unaligned-rungs
+    idea: Encode each rung on its own, letting the encoder choose where each segment starts.
+    whyWrong: Segment five of one rung no longer covers the same seconds as segment five of another, so switching quality jumps or waits for a fresh picture.
+    counterexample: The network slows mid-video and the player steps down one rung.
+    probe: The player switches from the top rung to a lower one between two segments. What must be true of the two rungs for that to be seamless?
+  - id: fixed-quality
+    idea: Send every viewer one quality, chosen when the video starts.
+    whyWrong: When the network falls below that quality, the buffer drains and the picture stops; at {{r720}} on {{slow_link}}, a full buffer lasts {{stall_s}}.
+    counterexample: A viewer on a train starts at a good speed, then the speed drops to {{slow_link}}.
+    probe: The viewer's speed falls to {{slow_link}} after the first segment. Walk me through the next minute of their video.
+    figures: [abr:speeds]
+  - id: row-increment
+    idea: Add one to the video's count row for every view.
+    whyWrong: A viral video sends {{viral_views}} to one row, {{viral_over_row}} what it can take, so writes queue and the page's reads time out.
+    counterexample: One video is shared everywhere and its views climb to {{viral_views}}.
+    probe: One video reaches {{viral_views}}. Where do those writes go, and what happens to that row?
+  - id: replay-twice
+    idea: Count from the log, and keep the counter's progress in a file saved now and then, apart from the totals.
+    whyWrong: A crash between writing totals and saving progress replays events whose views were already added, so they are counted twice.
+    counterexample: The counter writes a batch of totals and crashes before saving how far it got.
+    probe: The counter added up a batch, wrote the totals and crashed before it saved where it had got to. What happens when it starts again?
+  - id: all-hot
+    idea: Keep every original and every rung of every video in three fast copies, forever.
+    whyWrong: A year of uploads costs {{cost_hot}}, every year adds as much again, and most of it is never watched after its first month.
+    counterexample: A finance review asks what last year's uploads cost to keep this month.
+    probe: How many bytes does one year of uploads add, and what does keeping them cost each month?
+    figures: [cost]
+hints:
+  - level: 1
+    text: Before drawing, compare the bytes that arrive with the bytes that are watched. Which problem is which?
+    when: They draw boxes without sizing uploads, viewing and storage.
+  - level: 2
+    text: An upload takes most of an hour on a weak network. What should a dropped connection cost?
+    when: They upload in one request, or never mention drops.
+  - level: 3
+    text: One screen is a television on a fast line and another a phone on a train. Can one file suit both?
+    when: They store and send one quality.
+  - level: 4
+    text: The viewer's speed halves in the middle of the video. Who notices first, and what should change?
+    when: They pick a quality once, or let the server guess.
+  - level: 5
+    text: One video gets {{viral_views}}. What happens to the place its count is kept?
+    when: They add one to a row for every view.
+  - level: 6
+    text: Most videos stop being watched after a month. Does every byte of them need to stay where it is?
+    when: They keep everything in fast copies and never price it.
+deepDives:
+  - question: An upload takes most of an hour on a weak network, and drops are likely. How do you make sure it finishes?
+    goodAnswer: Rejects one long request, since a drop throws everything away. Opens a session that knows the file's size and whole-file checksum, then sends chunks of {{chunk_bytes}}, each naming where it starts and acknowledged only once stored and counted, so a drop wastes at most {{drop_loss_s}} and a resume is one question and one number. Accepts chunks only in order, answers a repeat with the current count without writing again, and checks the whole file before queuing it. Weighs sending parts straight to storage, which tracks parts itself and spares our servers {{ingest}}, against checks and quotas on every chunk and one count of progress on any storage, and pays for the second. Keeps a running checksum saved with the count, so a film needn't be read twice, and acknowledges the last chunk only once the file is stored durably. Handles abandoned sessions, edited files and duplicate uploads. On the push, says a chunk is accepted only when its start equals the session's count, as one conditional write, so of two senders one wins and the other gets the count and goes on from there, and a repeat is answered with the count. A file changed between them fails the whole-file checksum.
+    push: The acknowledgement of one chunk is lost, so the app sends that chunk again. At the same moment the creator opens the app on a tablet, which resumes the same session. What does the server do with each?
+    figures: [resume, upload, diagram:resume]
+  - question: One file must suit a phone on a train and a television on a fast line, and be ready in minutes. How is it encoded?
+    goodAnswer: Encodes a ladder of six rungs, from {{r144}} to {{r1080}}, never larger than the original. Sees that an average video takes {{serial_s}} on one core and grows with length, rejects one machine per video and one task per rung, and cuts the file at self-contained pictures into tasks of {{piece_s}}, {{pieces}} for an average video, so it is ready in about {{parallel_s}} whatever its length. Forces a fresh self-contained picture at every mark of {{segment_s}} in every rung, at a few percent of bits, so the player can switch rungs. Adds a sound track cut at the same marks, a widely supported format for old devices, and a newer format only for videos watched enough to pay for it. Encodes the three low rungs first and marks the video playable, then adds the higher rungs. Runs rights and safety checks beside the encoding. Leases tasks so a dead encoder's task is redone with the same output names. Sizes the fleet at {{encode_cores}} at {{encode_use}}. On the push, says the film becomes hundreds of tasks, that the queue gives every new upload's low-rung tasks priority over any upload's high rungs, and that each upload gets a fair share of cores, so the film is playable in about {{parallel_s}} once cores free up and nobody else waits behind it.
+    push: A creator uploads a three-hour film at the evening peak, when every core is busy. How long until it plays, and what does it do to everyone else's uploads?
+    figures: [pipeline, lease, diagram:encode]
+  - question: A viewer's network speed changes while they watch. How does the video keep playing?
+    goodAnswer: Rejects one fixed quality, which at {{r720}} on {{slow_link}} drains a full buffer in {{stall_s}}, and a server's choice, which can't see the buffer. Lets the player choose a rung before every segment from its measured speed, under {{safety}} of it, so on the slow network it takes at most {{slow_pick}}, the fourth rung. Starts on the second rung, since a first segment of the top rung takes {{start_high}} on a slow network and the second rung {{start_low}}. Uses the buffer too, climbing at most one rung at a time while it is low, since a late segment is a stall. Explains the trade in segment length and why edges then serve plain files. On the push, says one slow segment with a full buffer is ridden out, since the buffer has {{buffer_s}} and the average of several segments barely moves, and that if the speed stays halved the player steps down within a few segments, well before the buffer runs low.
+    push: The player is on the top rung with a full buffer, and the speed halves for one segment, then recovers. What should it do, and what if the speed stays halved?
+    figures: [abr]
+  - question: Creators are paid by views, and one video can get {{viral_views}}. How are views and likes counted, so none is lost or counted twice?
+    goodAnswer: Rejects adding one to a row per view, since the viral video is {{viral_over_row}} what a row can take, and many rows per video, since a retry still counts twice. Appends each view to a replicated log split by video and acknowledges it once stored, then a counter adds up {{flush_s}} of events per video and writes one total, carrying {{folded_views}} for the viral video. Counts each view once by three rules. The view id drops repeats. Each video's row keeps the place of its last event added, changed in the same single-row write as the totals and only if the row still holds the place the counter read, so a replay skips what was already added. And an acknowledged view is never lost. The view ids seen in the last {{dedupe_s}}, {{dedupe_ids}} at peak, are rebuilt from the log on restart before counting, so a repeat either side of a crash is still caught. Sends likes and unlikes only to the log, and lets the counter apply each to the like row and the total in one transaction in the same part, so a crash can't leave a row with no count. Keeps totals apart from the cached record, and sizes the counts store for {{count_writes}}, since the long tail gains little from adding up. On the push, says the write is conditional on the place each counter read, so whichever writes first wins, the other's write is refused, and it rereads the row and skips the events already in. The old counter's batch can't land later and add them again, since its place is now stale.
+    push: The log's parts are moved between counter machines. For a few seconds the old and the new counter both read the viral video's part from different places. What reaches its row?
+    figures: [counting, replay, like, schema:tallies, diagram:counts]
+  - question: Every day adds {{day_orig}} of originals and {{day_ladder}} of rungs. How do you keep that affordable?
+    goodAnswer: Prices the obvious design, three copies of everything, at {{cost_hot}} for one year of uploads, growing every year. Moves originals, read only to encode again, to split-and-parity storage at {{ec_overhead}} the bytes instead of {{replicas}}, for {{cost_cold_orig}}. Sees that only {{warm_share}} of videos are still watched after a month, and keeps only the three low rungs of the rest, {{low_share}} of the rungs' bytes, on parity disks, for {{cost_trimmed}}. Never trims the original, since a rung made from a rung loses quality, and keeps its pieces in different buildings. Re-encodes the higher rungs when a trimmed video comes back. On the push, says bringing back an average video's higher rungs costs about {{serial_s}} of one core, done in about {{parallel_s}} across tasks, which is cheap next to months of fast copies. Keeps full rungs for videos likely to come back, such as recent ones from creators with large audiences, and judges the threshold by how often trimmed videos are encoded again.
+    push: Trimming saves money only while videos stay unwatched. What does it cost when a trimmed video comes back, and which videos would you not trim?
+    figures: [cost, delete]
+followUps:
+  - question: What breaks first as the platform grows?
+    goodAnswer: Encoding in an upload burst, delivery at the evening peak, storage cost year on year, one part of the count log in a viral spike, and uploads on bad networks. For each, says how they would see it and what they would do.
+  - question: A viewer jumps to the middle of a long video. What happens?
+    goodAnswer: The manifest says which segment covers that moment, since segments are the same length in every rung. The player drops its buffer, fetches that segment on a low rung, and climbs again.
+  - question: How does a viral video's page stay fast?
+    goodAnswer: The record changes rarely, so it is cached for a minute. Totals are read apart and cached for a few seconds. The first page of comments is cached too, and the delivery network fetches each segment once per region while other requests wait.
+  - question: A creator deletes a video. What has to happen?
+    goodAnswer: The record goes first so pages stop showing it, then every rung and the original, and the delivery network is told to stop serving it everywhere.
+  - question: Should a creator see an exact view count live?
+    goodAnswer: The page shows the counter's totals, seconds behind. The creator's own numbers come later from the same log, after views that look automated are removed, so the count can drop a little.
+  - question: What would you build next?
+    goodAnswer: A ladder chosen for each video, a newer and more efficient encoding for the most watched videos, live streams, and captions from speech.
+rubric:
+  - dimension: requirements
+    strong: Asks how much arrives and is watched, how slow the networks are, how soon a video must play, and how exact counts must be. States what is left out, and that delivery is a separate system it relies on.
+    weak: Treats it as file storage, or never asks about networks or counts.
+  - dimension: estimation
+    strong: Works out upload, watch and storage bytes, sees that watching is hundreds of times uploading, that one upload takes most of an hour on a weak network, that encoding one video serially is too slow, and what a year of storage costs. Sketches an upload that resumes and the view report.
+    weak: Counts requests and never bytes, or works out numbers and never uses them.
+  - dimension: architecture
+    strong: An upload service, video storage, a task queue and encoders, a video service with a metadata store, a delivery network for segments, and a log, counter and counts store. Can walk an upload and a playback through every part.
+    weak: One server that stores and streams, or a box marked encoding with no say in how work is shared out.
+  - dimension: deepDive
+    strong: Explains resuming from acknowledged chunks, encoding short tasks in parallel with aligned segments and low rungs first, the player choosing a rung per segment, counting from a log with a place stored per video, and storage tiers by how much a video is watched, without being pushed.
+    weak: Names a ladder or a delivery network with no mechanism, and stops at the surface on drops, stalls or counts.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as servers for every chunk, cuts that must line up, a softer picture on bad networks, totals seconds behind, or an old video that comes back soft. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - resumable
+  - bitrate ladder
+  - adaptive bitrate
+  - keyframe
+  - erasure coding
+  - exactly once
+safeWords:
+  - for: resumable
+    say: an upload that carries on after a drop
+  - for: bitrate ladder
+    say: the set of qualities made from one file
+  - for: adaptive bitrate
+    say: who decides the quality, and when
+  - for: keyframe
+    say: where a video can be cut cleanly
+  - for: erasure coding
+    say: keeping a file safe with fewer than three copies
+  - for: exactly once
+    say: a view counted neither twice nor never
+interviewerNotes: >-
+  Most candidates draw upload, storage and a delivery network quickly, so the round is about what happens between and around those boxes. Push on four places. A drop near the end of a long upload. A long film and the encoding queue. A viewer whose network slows mid-video. One viral video and its count. Save a few minutes for storage cost, which strong candidates price without being asked. Delivery has its own question, so don't let them spend the round on edge servers; ask what video needs from it and move on. Good candidates work out bytes, not requests, and see that watching dwarfs uploading. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A video is uploaded once and watched many times, over networks nobody controls. So every step is built for a bad network or a bad day. An upload goes in small pieces that are each kept, so a drop costs one piece. Encoding is cut into short tasks done at once, so a long film is ready as fast as a short clip, and every quality starts its segments at the same moments. The player, which knows its own speed and buffer, picks the quality for each few seconds, so a slow network makes the picture softer rather than stopped. Views go to a durable log and are added up before they are written, so a viral video costs one write every few seconds. And bytes nobody watches move to cheaper disks.
+  prerequisites:
+    - What a video file holds, and that a higher quality needs more bits a second
+    - What a cache near the viewer does
+    - That a network connection can drop, and that a retried request may arrive twice
+    - That a database row can take only so many writes a second
+  analogies:
+    - Moving house with a van that may break down. Moving one box at a time, ticking each off, means a breakdown costs one trip, not the whole move.
+    - A road with lanes for different speeds. A driver changes lane at the next marking, which only works if every lane's markings are in the same places.
+  lesson:
+    - ask: A creator's phone sends one video. Where does it go, and where do its bytes end up?
+      goal: Follows one upload from the creator's app through the upload service into storage, and says the service keeps each piece as it arrives.
+      figures: [diagram:start]
+    - ask: What does the platform remember about each video, and how does it know how far the video has got?
+      goal: Says each video has a record found by its id, holding its title, owner and a state that moves from uploading to processing to ready, kept apart from the file's bytes.
+      figures: [diagram:data]
+    - ask: Compare the bytes that arrive with the bytes that are watched, and how long one upload takes on a weak phone network. What stands out?
+      goal: Works out upload and watch bytes at peak, says watching is hundreds of times uploading, and that one upload takes most of an hour on a weak network, so a drop along the way is likely.
+      figures: [diagram:start, load]
+    - ask: The phone loses signal near the end of a long upload. What should that cost?
+      goal: Sends the file in chunks, each acknowledged only once it is stored and the session's count has moved, resumes from that count after a drop, says a drop wastes at most {{drop_loss_s}}, and checks the whole file before it is queued.
+      figures: [diagram:resume, resume, schema:sessions]
+    - ask: The file has arrived. How does it become something every screen can play, within minutes?
+      goal: Encodes a set of qualities in short tasks run in parallel, so the wait no longer grows with the length, low qualities first, and says a dead encoder's task comes back to the queue when its time runs out and is redone under the same names, so no half-written piece is left.
+      figures: [diagram:encode, pipeline, schema:rungs, lease]
+    - ask: Walk the upload through the system, from the first chunk until the creator can close the app.
+      goal: Walks the upload hop by hop, including the resume after a drop and the check of the whole file before it is queued.
+      figures: [diagram:start, upload]
+    - ask: A viewer presses play on a slow network. Where do the bytes come from, and how fast does the picture start?
+      goal: Serves segments from a delivery network near the viewer that fetches a new video once per region, keeps the page apart from the bytes, and starts on a low quality.
+      figures: [diagram:watch]
+    - ask: The viewer's speed drops in the middle of the video. What happens next?
+      goal: Lets the player pick the quality for every segment from its speed and buffer, and says this needs every quality cut at the same moments so a switch is seamless.
+      figures: [diagram:watch, abr]
+    - ask: Walk one playback through the system, from the page to the view being reported.
+      goal: Walks the page, the manifest, the segments and the view report, saying which part answers each.
+      figures: [diagram:watch, watch]
+    - ask: One video gets {{viral_views}}. Where do those views go?
+      goal: Appends views to a durable log and adds them up per video before writing, so the viral video costs one write every {{flush_s}} instead of one per view.
+      figures: [diagram:counts, counting]
+    - ask: The counter crashes after writing a batch, and a player sends the same view twice. How is no view counted twice?
+      goal: Keeps the place of the last event added in each video's row, changed in the same write as the totals and only if the row still holds the place the counter read, so a replay skips what is in, and rebuilds the recent view ids before counting again.
+      figures: [diagram:replay, replay, schema:tallies]
+    - ask: Someone likes a video and the service crashes halfway. How do you make sure the like is counted, once?
+      goal: Sends the like only to the log, and lets the counter write the like row and the total together in one write in the same part, so a crash can't leave a row with no count and a repeat changes nothing.
+      figures: [diagram:likes, like]
+    - ask: A year of uploads is kept until creators delete them. What does that cost, and what does a delete have to do?
+      goal: Prices three copies of everything at {{cost_hot}}, brings it to {{cost_trimmed}} with parity disks for originals and trimming of unwatched videos, and walks a delete, the record first so no page shows it, then the files, and delivery told to stop serving it.
+      figures: [diagram:delete, cost, delete]
+    - ask: As the platform grows, what gives way first?
+      goal: Names encoding in a burst, delivery at peak, storage cost and the count log in a spike, with how they would see each.
+      figures: [diagram:encode]
+  practiceVariants:
+    - change: Add live streams, watched as they are filmed.
+      teaches: Encoding the ladder as the video arrives, short segments for a small delay, and a manifest that grows.
+    - change: Some videos are private, for invited viewers only.
+      teaches: Signed segment addresses with a short life, checked at the edge, and keeping private records out of shared caches.
+    - change: Most viewers are on very slow networks in a few countries.
+      teaches: Smaller lowest rungs, shorter segments, and where to put upload and delivery servers.

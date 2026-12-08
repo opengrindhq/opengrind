@@ -1,0 +1,282 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Let producer and consumer threads share a bounded queue, where a call that cannot finish waits its turn and is woken in order.
+
+scenario:
+  opener: Design a blocking queue.
+  brief: >-
+    Several producer threads put items into a queue and several consumer threads take them out. The queue holds a fixed
+    number of items. A producer that finds it full waits, and a consumer that finds it empty waits. Every item comes out
+    exactly once, in the order it went in, and a waiting thread is always woken when its turn comes. The runner calls
+    your class one call at a time, so nothing may really block. A call that would have to wait returns WAITING at once,
+    and the queue remembers which thread is waiting. Build the classes behind the BoundedQueue class described below.
+    How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: BoundedQueue
+  constructor:
+    - {name: capacity, type: int}
+  methods:
+    - name: put
+      params:
+        - {name: thread, type: string}
+        - {name: item, type: string}
+      returns: string
+      stage: fifo
+      about: Adds the item if there is room, and returns OK. Returns WAITING if the thread must wait, or BAD if the request is not valid.
+    - name: take
+      params:
+        - {name: thread, type: string}
+      returns: string
+      stage: fifo
+      about: Removes and returns the oldest item. Returns WAITING if the queue is empty, or BAD if the request is not valid.
+    - name: size
+      params: []
+      returns: int
+      stage: fifo
+      about: How many items are in the queue.
+    - name: waiting_threads
+      params: []
+      returns: "list<string>"
+      stage: fifo
+      about: The threads that are waiting now, in the order they started to wait.
+    - name: woken
+      params: []
+      returns: "list<string>"
+      stage: fifo
+      about: One line for each thread woken since the last call, oldest first. It forgets them once returned.
+    - name: consistent
+      params: []
+      returns: bool
+      stage: fifo
+      about: True when the queue and its waiting threads agree with each other.
+    - name: put_timed
+      params:
+        - {name: thread, type: string}
+        - {name: item, type: string}
+        - {name: now, type: long}
+        - {name: timeout, type: long}
+      returns: string
+      stage: timeouts
+      about: Like put, but a thread that would wait gives up after the timeout.
+    - name: take_timed
+      params:
+        - {name: thread, type: string}
+        - {name: now, type: long}
+        - {name: timeout, type: long}
+      returns: string
+      stage: timeouts
+      about: Like take, but a thread that would wait gives up after the timeout.
+    - name: advance
+      params:
+        - {name: now, type: long}
+      returns: "list<string>"
+      stage: timeouts
+      about: Makes the threads whose time is up stop waiting, and returns their names.
+    - name: interrupt
+      params:
+        - {name: thread, type: string}
+      returns: bool
+      stage: interrupts
+      about: Makes a waiting thread stop waiting. False if the thread was not waiting.
+    - name: close
+      params: []
+      returns: void
+      stage: close
+      about: Closes the queue to new items and wakes every waiting thread.
+    - name: is_closed
+      params: []
+      returns: bool
+      stage: close
+      about: Whether the queue has been closed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: calls
+    stage: fifo
+    text: >-
+      Every call names the thread that makes it, a non-empty string. Nothing ever blocks. put returns OK when the item was
+      accepted, WAITING when the thread must wait, and BAD for a request that is not valid. take returns the item, WAITING
+      or BAD. Nothing throws. These answers are written in capitals, and no item can look like one.
+    ask: How do threads appear in the calls, and what does a call that would block do?
+    answer: The call names the thread. A call that would block returns WAITING at once and the queue remembers the thread. A bad request returns BAD, and nothing throws.
+    volunteer: true
+  - id: items
+    stage: fifo
+    text: >-
+      An item is a non-empty string made only of lower case letters and digits. put with any other item returns BAD and
+      changes nothing. An empty thread name is BAD in put and in take.
+    ask: What can an item be?
+    answer: A non-empty string of lower case letters and digits. Anything else is BAD, and so is an empty thread name.
+  - id: capacity
+    stage: fifo
+    text: The queue holds at most capacity items. A capacity below 1 is treated as 1.
+    ask: What if the capacity is 0 or negative?
+    answer: Treat it as 1.
+  - id: order
+    stage: fifo
+    text: >-
+      Items come out in the order they were accepted, each exactly once. put adds to the back when there is room, and take
+      removes from the front.
+    ask: In what order do items come out?
+    answer: The order they went in, each exactly once.
+  - id: producers-wait
+    stage: fifo
+    text: >-
+      put on a full queue returns WAITING, and the thread waits holding its item, which is not in the queue yet. Waiting
+      producers are served oldest first. When take frees a place, the item of the oldest waiting producer goes to the back
+      of the queue and that producer is woken.
+    ask: What happens to a producer that finds the queue full, and who goes first when room appears?
+    answer: It waits with its item. When a take makes room, the producer that has waited longest has its item stored and is woken.
+  - id: consumers-wait
+    stage: fifo
+    text: >-
+      take on an empty queue returns WAITING. When a consumer is waiting, put hands its item straight to the consumer that
+      has waited longest, returns OK, and the size of the queue does not change.
+    ask: What happens to a consumer that finds the queue empty, and how does it get its item?
+    answer: It waits. The next put gives its item straight to the oldest waiting consumer, so the item never sits in the queue.
+  - id: woken-lines
+    stage: fifo
+    text: >-
+      woken returns one line for each thread woken since the last call to woken, oldest first, and then forgets them.
+      A consumer that was given an item is "c1 got apple", the thread, the word got and the item. A producer whose item
+      was stored is "p1 stored".
+    ask: How do we find out which threads were woken?
+    answer: Ask woken. It lists each wake-up once, oldest first, as c1 got apple or p1 stored, and then forgets them.
+  - id: one-wait
+    stage: fifo
+    text: >-
+      A thread that is waiting cannot put or take: the call returns BAD and changes nothing. A thread that has been woken
+      is not waiting any more, and may call again.
+    ask: Can a thread that is already waiting make another call?
+    answer: No. It gets BAD and nothing changes. Once it is woken it may call again.
+  - id: inspect
+    stage: fifo
+    text: >-
+      size is the number of items in the queue, not counting items held by waiting producers. waiting_threads lists every
+      waiting thread, producers and consumers together, in the order they started to wait, oldest first. consistent is
+      true when size is not above the capacity, no consumer waits while an item is queued, and no producer waits while
+      there is room. It is true for a correct queue after every call.
+    ask: How can I look at the state, and what must always hold?
+    answer: size counts queued items only. waiting_threads lists waiters oldest first. consistent checks that nobody waits when they could be served.
+  - id: timed-calls
+    stage: timeouts
+    text: >-
+      put_timed and take_timed work like put and take, and carry the time now and a timeout as whole numbers. If the call
+      can finish at once it does, and the timeout makes no difference. Otherwise, a timeout of 0 or less returns TIMEOUT
+      and changes nothing, and any larger timeout makes the thread wait with the deadline now plus timeout. The BAD rules
+      are the same as before.
+    ask: What do the timed calls do when they can finish at once, and when the timeout is 0?
+    answer: They finish as usual. If they cannot, a timeout of 0 or less returns TIMEOUT without waiting. Otherwise the thread waits until now plus timeout.
+  - id: advance
+    stage: timeouts
+    text: >-
+      advance(now) makes every waiting thread whose deadline is at or before now stop waiting, and returns their names in
+      the order they started to wait. A producer that times out loses its item. Nothing is added to woken. Threads that
+      waited in put or take have no deadline and never time out. The time never goes down from one call to the next.
+    ask: When does a waiting thread give up, and what happens to its item?
+    answer: When advance is called with a time at or after its deadline. The names come back oldest first, a producer's item is dropped, and plain waiters never give up.
+  - id: not-yet
+    stage: timeouts
+    text: >-
+      A thread whose deadline has passed keeps waiting until advance is called, and until then it can still be served by
+      a later call.
+    ask: Does a thread stop waiting by itself when its time is up?
+    answer: No. Only advance removes it. Until then another call may still serve it.
+  - id: interrupt
+    stage: interrupts
+    text: >-
+      interrupt(thread) returns true when that thread was waiting. It stops waiting, its deadline is forgotten, and a
+      producer's item is dropped. Nothing is added to woken. For a thread that is not waiting, including an empty name,
+      it returns false and changes nothing. An interrupted thread may call again, and goes to the end of the line if it waits.
+    ask: What does interrupting a waiting thread do, and what if the thread is not waiting?
+    answer: It stops waiting and a producer's item is dropped. False if nothing was waiting. The thread can call again and joins the end of the line.
+  - id: close
+    stage: close
+    text: >-
+      close closes the queue, and closing again does nothing. is_closed says whether it is closed. After close, put and
+      put_timed return CLOSED and change nothing, unless the request is BAD, which is checked first.
+    ask: What does a closed queue do with new items?
+    answer: It refuses them with CLOSED. A bad request is still BAD.
+  - id: closed-take
+    stage: close
+    text: >-
+      On a closed queue, take and take_timed return the oldest item while the queue has any. When it is empty they return
+      CLOSED instead of waiting.
+    ask: Can consumers still take what is left in a closed queue?
+    answer: Yes. They drain it, and then get CLOSED instead of waiting.
+  - id: close-wakes
+    stage: close
+    text: >-
+      close wakes every waiting thread, oldest first, and adds a line to woken for each. A consumer gives "c1 closed". A
+      producer gives "p1 refused" and its item is dropped. Nobody is waiting afterwards.
+    ask: What happens to the threads that are waiting when the queue closes?
+    answer: All are woken at once, oldest first. Consumers are told c1 closed, producers are told p1 refused and lose their items.
+
+stages:
+  - id: fifo
+    title: Put, take and waiting
+    goal: Items go in and out in order, and threads that cannot go on wait their turn and are woken in order.
+    minutes: {machine-coding: 30, implementation: 16}
+  - id: timeouts
+    title: Timeouts
+    goal: A waiting thread can give up after a time that the caller supplies.
+    minutes: {machine-coding: 28, implementation: 14}
+  - id: interrupts
+    title: Interrupts
+    goal: A waiting thread can be taken out of the line before it is served.
+    minutes: {machine-coding: 22, implementation: 12}
+  - id: close
+    title: Closing the queue
+    goal: A closed queue refuses new items, lets the rest drain, and wakes everyone who waits.
+    minutes: {machine-coding: 22, implementation: 12}
+
+twists:
+  - id: close
+    say: The producers are done. How do we tell the consumers that nothing more is coming?
+    listenFor:
+      - A closed flag that every entry point checks, so a new way in cannot forget it.
+      - Waiting threads must be woken, or they sleep forever.
+      - The queued items still drain.
+    stage: close
+  - id: priority
+    say: Some items are urgent and should come out first. What changes?
+    listenFor:
+      - Only the order items come out in changes, so the store of items is the part that is replaced.
+      - Waiting lists and wake-ups stay as they are.
+  - id: byte-capacity
+    say: The limit should be the total size of the items, not their number. What changes?
+    listenFor:
+      - Whether there is room becomes a question to ask, instead of a count compared with a number.
+      - A big item at the front of the waiting producers can block smaller ones behind it, and the answer says what to do.
+  - id: resize
+    say: The capacity can be raised while producers are waiting. What happens to them?
+    listenFor:
+      - Raising it makes room, so waiting producers must be served in order at that moment.
+      - Lowering it never drops queued items.
+  - id: batch-take
+    say: A consumer wants to take up to ten items in one call. How do you add it?
+    listenFor:
+      - The same check for room is run once for each item that moves, so every freed place serves a waiting producer.
+      - The call is all in one step, so no other thread sees it half done.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A channel owns the items in a double ended queue and two lists of waiting threads,
+    one for producers that hold an item and one for consumers, and every call that changes any of them is one of its methods,
+    so the rules are written once. A call that cannot go on adds a waiter and returns at once. A call that makes room or brings
+    an item serves the oldest waiter on the other side and writes a line to a small log that the tests read. Timeouts, interrupts
+    and closing only remove waiters from the lists, so each is a short method that leaves the rest alone.
+
+hints:
+  - level: 1
+    text: Decide what each call returns when the thread would have to wait, since a test cannot block.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the items and the lists of waiting threads together in one class, so they can never disagree.
+    when: the state is spread over several classes
+  - level: 3
+    text: Write down which call wakes which waiter, and in what order, before you write any code.
+    when: unsure how waiting threads get served

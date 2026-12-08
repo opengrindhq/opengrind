@@ -1,0 +1,275 @@
+<section step="1">
+<p>A forecast looks like a modelling question, and the weak answer starts by naming a model. The interviewer is listening for something earlier: what decision the forecast feeds, what a mistake costs in each direction, and what exactly the model is asked to predict. Get the costs wrong and a very accurate average still stocks the wrong amount.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What is decided from this forecast, and how often?</p><p><b>Interviewer:</b> Weekly purchase orders for each warehouse. Planners read a table of forecasts after the sales feed closes on Monday.</p></div>
+<div class="talk"><p><b>You:</b> How far ahead must it look, and how long does an order take to arrive?</p><p><b>Interviewer:</b> Each forecast reaches {{horizon_weeks}} ahead of its Monday. An order takes {{order_lead_weeks}} to arrive, so only the weeks after that can still change an order.</p></div>
+<div class="talk"><p><b>You:</b> What does a mistake cost?</p><p><b>Interviewer:</b> A missing unit costs {{shortage_cost}} and a spare unit costs {{excess_cost}}. Lost sales hurt more than extra stock.</p></div>
+<div class="talk"><p><b>You:</b> What do we know about the future that the sales history does not show?</p><p><b>Interviewer:</b> The promotion plan, the price plan and the holiday calendar, all planned ahead. Plans do change, and we keep what they said at each date.</p></div>
+<div class="talk"><p><b>You:</b> When a shelf is empty, do we know it?</p><p><b>Interviewer:</b> Yes. An inventory log gives the days each product was in stock in each store.</p></div>
+<div class="talk"><p><b>You:</b> Do new products appear, and how are they launched?</p><p><b>Interviewer:</b> About {{new_products_per_week}} a week, each with a planned list of launch stores and no sales history.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a week's forecasts be published?</p><p><b>Interviewer:</b> Within {{publish_window_hours}} after the sales feed closes.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>The goal is in business words: fewer lost sales and less stock sitting unsold. The first job is to turn it into something a model can learn and a count we can check. {{fig:framing}} walks from one to the other. Notice that no example here is a yes or no. The label is a count of units, so there is no positive class to balance, and the hard parts are elsewhere.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>Fewer lost sales and less excess stock</td><td>Both cost money, and they cost different amounts.</td></tr>
+<tr><td>What the model predicts</td><td>The spread of units demanded for one product, one store, one week, at one horizon</td><td>A single average hides which side of the error costs more.</td></tr>
+<tr><td>One example</td><td>A product and store, a forecast Monday and a horizon, with the units that later sold</td><td>Each example is one question the planner will actually ask.</td></tr>
+<tr class="picked"><td>The decision</td><td>The order level: the stock that covers {{target_quantile}} of weeks</td><td>It comes from the two costs, not from the average. The deep dive in step 3 shows why.</td></tr>
+</tbody></table><figcaption>The goal narrowed into a prediction, a label and an order level</figcaption></figure>
+
+<h3>How we will know it worked</h3>
+<p>Offline we judge forecasts against what later sold, on forecast dates the model never saw. Online we judge them by what stores lose and hold. {{fig:metrics}} keeps the two apart, and lists the guardrails, the metrics a launch must not hurt even if the main one improves.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, accuracy</td><td>Weighted loss for each of the three outputs, summed over rows and scaled by total sales</td><td>Whether each output is placed well, and comparable across products that sell very different amounts</td></tr>
+<tr><td>Offline, bias and coverage</td><td>Bias by category, and the share of weeks the order level covered, which should be near {{target_quantile}}, with a week that ran out of stock counted as a miss</td><td>Whether the order level really covers the share of weeks it claims to</td></tr>
+<tr class="picked"><td>Online, main</td><td>Lost sales plus holding cost, in cost units, in test stores</td><td>The business goal itself, with the two costs in it</td></tr>
+<tr><td>Online, guardrails</td><td>Fill rate, waste, order swing from week to week, availability of promoted items, planner overrides</td><td>That a gain was not bought with empty promoted shelves, spoiled stock or orders nobody trusts</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth testing; stores decide what ships</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The numbers decide which designs are possible, so work them out now.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>Three results shape the design. First, the run is large but light: {{forecast_rows}} are scored each week, about {{forecast_bytes}} published, and scoring takes only {{forecast_wall_s}} on the batch. The window of {{publish_window_hours}} is not a scoring problem. The slow part is building the features, so that is what we watch. Second, most series are thin: {{sparse_series}} sell in few weeks, so each has too little history to fit alone. Fitting every series alone would take {{per_series_core_h}}, which is {{per_series_wall_h}} even when spread over the batch: longer than the window, so the fits would have to run during the week on older data, with only a cheap update after the feed closes. The cost can be worked around; the thin history cannot. Third, the history is plentiful: {{history_rows}} of it, from which one training run takes a sample. {{fig:load}} shows the sizes that stand out.</p>
+<figure data-figure="load"></figure>
+<p>We leave out the pricing decisions, the ordering optimizer, supplier rules and the store replenishment system. We assume a planner tool already reads our table.</p>
+</section>
+
+<section step="2">
+<p>A model learns from what was logged, so the logging is part of the design. If a value was not recorded at the moment of the forecast, it cannot be learned from later.</p>
+
+<h4>What we log</h4>
+<p>Every forecast carries a forecast id. For each one we log the features as they were served, the promotion plan as it stood on that Monday, the model version and the three outputs. Sales come from the till, and the inventory log gives the days each shelf had stock. Joining them by product, store and week gives, for each forecast row, what actually sold and how many days it could have. {{fig:pipeline}} shows the join beside the weekly feature build. Notice the arrow that brings the served features back into the training rows.</p>
+<figure data-figure="pipeline"></figure>
+<p>A label for a forecast made h weeks ahead is final h weeks after its Monday, plus a few days for returns and late store feeds. So the newest Monday can train only its shortest horizons, and each horizon joins training once its week is final. The same delay means the latest weeks cannot yet be scored for accuracy.</p>
+
+<h4>The features</h4>
+<p>{{fig:features}} groups them by what they describe. The last column says how fresh each must be, which decides where it is computed. Because the forecast is weekly, batch is enough for almost everything.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>Series history</td><td>Sales one, two, four and eight weeks back and the same week last year, rolling means, the share of days in stock, a flag for a week cut short by a stockout</td><td>Weekly, once the sales feed closes</td></tr>
+<tr><td>Product</td><td>Category, brand, price, age in weeks</td><td>Weekly in batch</td></tr>
+<tr><td>Store</td><td>Region, format, size</td><td>Rarely changes, refreshed in batch</td></tr>
+<tr><td>Calendar and plan</td><td>Week of year, offset from a holiday, promotion depth and type, planned price</td><td>From the plan snapshot taken on the Monday of the forecast</td></tr>
+<tr><td>Forecast itself</td><td>Horizon, weeks ahead of the Monday</td><td>Known at request</td></tr>
+</tbody></table><figcaption>Features, by what they describe and how fresh they must be</figcaption></figure>
+<p>The promotion plan needs special care. Plans change after the Monday: a discount is deepened, a promotion is cancelled. If we trained on the plan as it finally ran, the model would learn from information that did not exist when the forecast was made, and it would look better offline than it can be in the weekly run. So the plan snapshot is logged under the forecast id, and training uses the snapshot. Rebuilding the old plan from tables is better than nothing but still risky, because a different piece of code produces it and a late edit never shows. We keep what was served, and a daily check compares a sample of logged features with a fresh computation to catch the two drifting apart.</p>
+<p>{{fig:example}} is the training example. One row is one series, one Monday and one horizon, with the features and plan as served and the actual units. Training does not need all {{history_rows}}. One run takes a sample of {{train_rows}}, keeping every promoted week and every new product, which are rare and matter most, and giving the rest weights that undo the sampling.</p>
+<figure data-figure="example"></figure>
+
+<h3>What counts as demand?</h3>
+<p>The label matters more than any model choice here. Sales are what the till recorded, and demand is what customers wanted. They are the same only when the shelf was full. Each week about {{censored_per_week}} sell out or run short, and their sales are only a floor on demand. {{fig:stock-week}} takes one shelf and reads it two ways.</p>
+<figure data-figure="stock-week"></figure>
+
+<h4>Option 1: use sales as they are</h4>
+<p>It is plentiful and needs no extra data. But a shelf that was empty for part of the week looks like a product nobody wanted. The model learns low numbers, the forecast falls, the order shrinks, and the next week runs out sooner. The error feeds itself.</p>
+
+<h4>Option 2: drop the weeks with a stockout</h4>
+<p>It removes the false low labels. But it also removes exactly the best sellers, and keeps only the weeks where the old system ordered enough. The model then learns about demand that the old system was already able to meet.</p>
+
+<h4>Option 3: a stock-aware label, plus a small randomized slice</h4>
+<p>For a week with some days in stock, scale the sales by the share of days the shelf was full, with a cap so a tiny sliver of stock cannot blow the label up. A week that sold everything it had is different: its sales are only a floor on demand. Where scaling would hit the cap, we train with a one-sided loss that penalizes a forecast under the sales and says nothing about a forecast above it. A week that was out of stock the whole time sold nothing, and a floor of nothing costs nothing, so that row is masked out of the loss; its flag still tells the next weeks' features that their history was cut short. The old system also shaped the logs in a second way: it stocked what planners expected to sell, so nothing was ever recorded above the stock level. For a small, random share of stores we raise the order, log the probability of that choice, and weight those rows by it in training. They show what happens above the usual stock level, whatever the planners thought.</p>
+<p>{{fig:labels}} compares the three.</p>
+<figure id="labels"><table class="compare">
+<thead><tr><th>Label</th><th>Plentiful</th><th>Matches demand</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Sales as they are</td><td>Very</td><td>Poorly after a stockout</td><td>The forecast and the stockouts feed each other</td></tr>
+<tr><td>Drop stockout weeks</td><td>Less</td><td>Only for what the old system stocked</td><td>Best sellers disappear from training</td></tr>
+<tr class="picked"><td>Scaled by in-stock days, one-sided when sold out, masked when empty, plus a randomized slice</td><td>Yes</td><td>Well, with limits</td><td>The scaling is a guess, and the slice costs excess stock</td></tr>
+</tbody></table><figcaption>Three ways to say what demand was</figcaption></figure>
+<p><b>We choose</b> the stock-aware label. It keeps the sold weeks that tell us the most and does not pretend an empty shelf means no customers. We flag the censored weeks as a feature too, so the model knows when its recent history was cut short.</p>
+<div class="talk"><p><b>Interviewer:</b> A product ran out of stock on its busiest day and sold well on the others. What does your label say?</p><p><b>You:</b> That scaling by in-stock days understates it, because the empty days were the busy ones. I would cap the scaling, compare it on weeks where we later learn the true demand from the randomized slice, and treat such weeks as a one-sided floor if the gap is large.</p></div>
+<ul>
+<li>The scaling assumes sales were spread evenly over the days. It is wrong when the empty days were the best days.</li>
+<li>The randomized slice costs real excess stock, so it has a budget and an owner, and covers only a few stores.</li>
+<li>Returns and late store feeds add noise to sales for a few days, so a label is final only after a short wait.</li>
+<li>Rows from the slice are few, so the weights on them are large and are capped.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. It has two halves. The publishing path publishes a week's forecasts on a schedule, and planners only read a table. The learning path learns from what sold, and checks how last weeks' forecasts did.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Publishing a week's forecasts</h4>
+<p>{{fig:serve}} follows one weekly run. Nobody waits on scoring: the planner's tool reads rows the scorer already wrote. That is why scoring has a window of {{publish_window_hours}} and not a request deadline.</p>
+<figure data-figure="serve"></figure>
+
+<h4>Learning from what sold</h4>
+<p>{{fig:learn}} is the slower half. Sales are joined to in-stock days and to the plan as it stood at the forecast, the trainer builds sets by forecast date, and a candidate is stored only after backtests. A second job, left out of the flow, rebuilds the weekly features from the sales feed and the plan, and the weekly recalibration of the order level reads the newest final weeks.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>The window is shared by the steps of the run. {{fig:budget}} shows the shares. Scoring all {{forecast_rows}} takes {{forecast_wall_s}} on the batch, so after it the window still has {{slack_s}} for the rest.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Step</th><th>Share of the window</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Waiting for the sales feed</td><td>Outside it</td><td>The window starts when the feed closes. A late feed is a monitored event.</td></tr>
+<tr class="picked"><td>Building features</td><td>The largest</td><td>It reads long histories for every series, and joins the plan snapshot.</td></tr>
+<tr><td>Scoring</td><td>A sliver</td><td>Trees are cheap to score, and the work splits across cores.</td></tr>
+<tr><td>Totals for warehouses</td><td>Small</td><td>Rows at warehouse level are far fewer than store rows.</td></tr>
+<tr><td>Writing and checking the table</td><td>Small, plus room for a retry</td><td>A failed run can be repeated before planners open the tool.</td></tr>
+</tbody></table><figcaption>How the weekly window is shared between steps</figcaption></figure>
+
+<h4>Start with a baseline</h4>
+<p>Before anything learned there is a forecast that needs no training: the average of the last four weeks times a seasonal index from last year. It is a fair first answer, every later model must beat it for each slice in an experiment, and it stays on as the fallback if the scorer or the feature table fails. Its weakness is plain: it knows nothing about promotions, nothing about a new product, and it gives one number, not a spread.</p>
+<p>There are no stages here. A recommender cannot score its whole library, but we can: all {{forecast_rows}} are scored in {{forecast_wall_s}}. So no cheap first pass is needed, and the work is one batch.</p>
+
+<h3>Why one global model, and how is the order level set?</h3>
+<p>Two questions are tied together. Which model forecasts, and which number out of its output goes into the order? Start with the second. {{fig:costs}} gives the two costs. Suppose we order one more unit. If demand will be above the current stock, the unit saves a missing unit worth {{shortage_cost}}. If not, it becomes a spare unit worth {{excess_cost}}. Keep adding units until the chance of demand exceeding stock falls to where the two balance, which here is one week in four. So the stock should cover {{target_quantile}} of weeks. That is a high level of the spread, and the average sits well below it.</p>
+<figure data-figure="costs"></figure>
+<p>{{fig:heads}} shows one model with three outputs, trained together: the expected units, the cost-ratio level and a high level. The expected units feed warehouse totals, because averages add up across stores and medians do not. The cost-ratio level is the order level, read the same way everywhere. The high level warns planners where demand might spike, as a risk flag. Each output is trained against the same units label with its own loss, The expected units use a loss for counts. Each level uses a quantile loss that charges a shortfall by the level and an excess by the level's complement, so the order level charges a shortfall and an excess in the ratio of the shortage cost to the excess cost, and the high level charges a shortfall more still. Every output has a label column, which is the one units column, and the label rule from step 2.</p>
+<figure data-figure="heads"></figure>
+
+<h4>Option 1: the seasonal baseline</h4>
+<p>Cheap and steady, and it already beats a naive forecast. But it ignores promotions, prices and new products, and it outputs one number.</p>
+
+<h4>Option 2: a smoother for each series</h4>
+<p>A smoother fits each series on its own history. It is easy to explain. But it cannot learn from other products, and most series are thin: {{sparse_series}} sell in few weeks. It is also costly: fitting every series takes {{per_series_wall_h}} on the batch, more than the window of {{publish_window_hours}}, so the fits would run during the week and only a cheap update would run after the feed closes. That is a workaround, not a reason to reject it; the thin series and the missing promotions are.</p>
+
+<h4>Option 3: one global gradient-boosted tree model</h4>
+<p>One model reads every series, with product, store, calendar, plan and horizon as features. A thin series borrows strength from similar products and stores. Trees handle mixed numbers and categories, accept a missing value, and score cheaply. Horizon is a feature, so one model serves every horizon.</p>
+
+<h4>Option 4: a deep sequence model</h4>
+<p>It can learn patterns across time and across products that hand-built lags miss. It needs far more tuning, costs more to score, and is harder to explain to a planner. It is the next step if the gain over trees justifies it.</p>
+<p>{{fig:models}} compares them.</p>
+<figure id="models"><table class="compare">
+<thead><tr><th>Model</th><th>Cost</th><th>Handles thin series</th><th>Handles promotions</th><th>Gives a spread</th></tr></thead>
+<tbody>
+<tr><td>Seasonal baseline</td><td>Almost none</td><td>Poorly</td><td>No</td><td>No</td></tr>
+<tr><td>Smoother for each series</td><td>{{per_series_core_h}} to fit them all</td><td>Poorly</td><td>No</td><td>Weakly</td></tr>
+<tr class="picked"><td>One global tree model</td><td>A sample of {{train_rows}} to train, {{forecast_wall_s}} to score</td><td>Well</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Deep sequence model</td><td>More to train and to score</td><td>Well</td><td>Yes</td><td>Yes</td></tr>
+</tbody></table><figcaption>Four ways to forecast, by cost and by what they can do</figcaption></figure>
+<p><b>We choose</b> the global tree model, with the seasonal baseline beside it as fallback. The thin series and the promotions both point to it, and the cost ratio comes straight out of one of its outputs. Each level is trained on its own loss, so the two levels can cross on some rows. We sort them before publishing, which keeps the order level under the high level.</p>
+<div class="talk"><p><b>Interviewer:</b> Planners say the order level is too high and they are ordering too much. What do you check first?</p><p><b>You:</b> Whether the share of weeks the order level covered is near the level it claims, counting a week that ran out as a miss, since its sales could never pass the shelf. If far more weeks are covered than that, the level is miscalibrated and a weekly recalibration fixes it. If coverage is right, the costs we assumed may be wrong, and that is a change to the cost ratio, which the business owns.</p></div>
+<ul>
+<li>Trees extrapolate poorly: a pattern with no precedent in the history, such as a product trend that has never happened before, is predicted badly.</li>
+<li>The level is only as good as the two costs. If the true shortage cost differs by store, one ratio is wrong for some of them.</li>
+<li>One model averages over series. A slice, such as a single category, may still need its own check and its own weight in training.</li>
+<li>Recalibration fixes a measured shift, but only after the labels it uses are final, and only if a stockout week counts as a miss. Read from raw sales, coverage looks high, recalibration lowers the level, and the stockout loop returns.</li>
+</ul>
+
+<h3>How do you get totals for warehouses, and forecast new products?</h3>
+<p>Warehouses order in totals over many stores. {{fig:levels}} shows the two levels we forecast: {{series}} of product by store, and {{warehouse_series}} of product by warehouse. The totals must be right, and they must agree with the stores beneath. The trap is that a spread does not add up. If every store's high level is summed, the total is far above the warehouse's own high level, because stores do not all spike in the same week.</p>
+<figure data-figure="levels"></figure>
+
+<h4>Option 1: add up the stores</h4>
+<p>It is consistent by construction. It is right for expected units, which add up, but the sum of store order levels overstates the warehouse's. Ordering to it piles up excess stock.</p>
+
+<h4>Option 2: forecast the warehouse, then split it down</h4>
+<p>The warehouse forecast is good. But splitting it by past shares fails for a new store or a store whose mix just changed, and it wastes what we know about promotions in one store.</p>
+
+<h4>Option 3: forecast each level, then make the expected units agree</h4>
+<p>Train a model at each level. For expected units, scale each store's so that stores add up to the warehouse's. Medians would not work: they do not add, and a thin store's median is often zero, which no scaling can lift. For the order level and the high level, read them from the warehouse model directly, and never from a sum. A planner then sees one table with rows for both levels that tell one story.</p>
+<p>{{fig:hierarchy}} compares them.</p>
+<figure id="hierarchy"><table class="compare">
+<thead><tr><th>Approach</th><th>Expected units add up</th><th>Warehouse order level</th><th>Weakness</th></tr></thead>
+<tbody>
+<tr><td>Add up the stores</td><td>Yes</td><td>Too high</td><td>Overstocks the warehouse</td></tr>
+<tr><td>Warehouse first, then split</td><td>Yes</td><td>Good</td><td>Poor for new or changed stores</td></tr>
+<tr class="picked"><td>Forecast each level, scale the expected units</td><td>Yes</td><td>Good</td><td>The two levels can disagree before scaling</td></tr>
+</tbody></table><figcaption>Three ways to get totals that agree with the stores</figcaption></figure>
+<p><b>We choose</b> forecasting each level and scaling the expected units. New products fit in the same table. About {{new_series_per_week}} of new products each week have no history, only {{new_share}} of the total but each high in stakes. For them the model uses category, price, brand, age and the planned launch stores, and picks up the first weeks' sales as they arrive. Their rows are kept in every training sample.</p>
+<div class="talk"><p><b>Interviewer:</b> A new product launches in a few stores and sells out in two days. What does the system do?</p><p><b>You:</b> The first forecast comes from similar products in the same category and price band. The sell-out is flagged as a cut-short week, so the next forecast treats it as a floor on demand. Planners also see the high level, which is wide for a product with no history.</p></div>
+<ul>
+<li>Scaling changes store expected units a little, and a big change is a signal: the two levels disagree, and someone should look.</li>
+<li>Warehouse order levels do not equal the sum of their stores' levels, which surprises planners, so the tool explains it.</li>
+<li>A new product's first forecast is weak by construction. A wide spread is honest, and a planner may cap the first order.</li>
+<li>A launch list that changes after the Monday makes the rows wrong, so the plan snapshot covers it too.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A new forecast goes through two kinds of gate. A routine refresh, the same features and the same label with new weeks of data, is checked offline, run beside the live forecast for a week, and watched against guardrails. A new design, such as a new feature or a new label rule, changes what future data looks like, so it also goes through a longer test in stores. {{fig:gates}} lists what each gate checks.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Offline, accuracy</td><td>Many forecast dates, scored on the weeks after each</td><td>Weighted loss and bias beat the baseline by horizon and by slice</td></tr>
+<tr><td>Offline, coverage</td><td>The same dates</td><td>The share of weeks covered, stockout weeks counted as misses, stays within a band around {{target_quantile}}</td></tr>
+<tr><td>Shadow run</td><td>A week of live data, scored beside the live forecast</td><td>Rows, run time and the gap from live forecasts are understood</td></tr>
+<tr class="picked"><td>Experiment</td><td>Test stores that follow the new forecast, and control stores that do not</td><td>Lost sales plus holding cost improve, and no guardrail gets worse</td></tr>
+</tbody></table><figcaption>What a forecast must pass before every store follows it</figcaption></figure>
+
+<h4>The experiment's unit and length</h4>
+<p>The unit is the store, not the product or the row, because a store follows one forecast for all its products and plans around it. We take {{test_stores}} as the test group, chosen at random within each warehouse so no warehouse is left out. A forecast only pays off when the order it set has arrived and sold, so the test runs {{experiment_weeks}} and then we wait out the lead time. {{fig:horizon}} lays this out against a forecast's weeks: a forecast covers {{horizon_weeks}}, an order takes {{order_lead_weeks}} to arrive, and only the remaining {{useful_horizon}} can still change it. The last order placed in the test arrives {{observe_weeks}} after the start.</p>
+<figure data-figure="horizon"></figure>
+<p>Guardrails are fill rate, waste, the swing of orders from one week to the next, availability of promoted items, and planner overrides, since a planner who keeps overriding is telling us something. We stop early if fill rate falls under a floor, or if excess stock passes a cap. The unit has a catch. The purchase order is placed for a warehouse, from the warehouse's own forecast, so a store test measures how store forecasts share out a warehouse's stock, and a test store can take stock from a control store on the same warehouse. A change to the warehouse model, or any sign of that pull, needs warehouses as the unit. That leaves only {{warehouses}} to split, so we pair warehouses that look alike before assigning them, and run longer to see a smaller effect.</p>
+
+<h3>How do you validate a forecast over time?</h3>
+<p>This is where the problem is hardest. A forecast is a claim about the future, and a test that lets the future leak in will always look good. {{fig:backtest}} shows the idea: pick a forecast date, train on the weeks before it, score the weeks after it, then roll the date forward and repeat. One date is a single draw, and demand moves with seasons and with promotions, so we use several.</p>
+<figure data-figure="backtest"></figure>
+
+<h4>Option 1: split the rows at random</h4>
+<p>It is quick and standard. But a week from last March and the week after it land on different sides of the split, so the model has seen the future of the weeks it is scored on. The error looks small and is not what a real forecast will get.</p>
+
+<h4>Option 2: one holdout period at the end</h4>
+<p>It respects time. But the end of the history may be a quiet season, or the busiest one, and one period cannot tell us which. It also says nothing about how error grows with horizon.</p>
+
+<h4>Option 3: forecast dates rolled over the history</h4>
+<p>Use {{backtest_origins}}, each trained only on weeks before it. Score each horizon apart, because a forecast one week out is far easier than eight weeks out, and report by slice: category, store format, promoted and not promoted, new and old. Scoring all dates costs {{backtest_core_h}}, which is {{backtest_wall_h}} on the batch. That covers scoring only. Training for each date is the larger part, and it runs on the sample of {{train_rows}}.</p>
+<p>{{fig:validation}} compares the options.</p>
+<figure id="validation"><table class="compare">
+<thead><tr><th>Plan</th><th>Leaks the future</th><th>Shows error by horizon</th><th>Shows seasons</th></tr></thead>
+<tbody>
+<tr><td>Random split</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>One holdout at the end</td><td>No</td><td>Yes</td><td>Only one</td></tr>
+<tr class="picked"><td>Forecast dates rolled over the history</td><td>No</td><td>Yes</td><td>Many</td></tr>
+</tbody></table><figcaption>Three ways to test a forecast against time</figcaption></figure>
+<p><b>We choose</b> rolled forecast dates, with the result shown by horizon and by slice, never as one average. An average can improve while promoted items or new products get worse, and those are the ones a store cannot afford to miss.</p>
+<p>Two limits remain, and both are about what the logs hold. The old system chose the stock levels, so actuals above them are mostly missing, except in the randomized slice. And past promotions differ from future ones: a deeper discount than any in the history has no precedent, so its error is the one we cannot measure offline. That is why the store test stays part of the gate for any change that touches promotions.</p>
+<div class="talk"><p><b>Interviewer:</b> The new model beats the baseline on every forecast date, and the store test is flat. What do you look at?</p><p><b>You:</b> First, whether the offline set contained mostly weeks where stock was enough, since those are the weeks the old system handled well. Then the slices, promoted weeks and new products especially, and whether the model's features at test time matched what the offline set used.</p></div>
+<ul>
+<li>A backtest uses the plan snapshots we logged. Dates before the logging began have only the final plan, so their promoted weeks are optimistic.</li>
+<li>Rolled dates share most of their history, so they are not independent draws. Agreement across them is weaker evidence than it looks.</li>
+<li>Coverage is measured on final weeks only, so the newest weeks are always missing from it.</li>
+<li>Lost sales are never observed. We estimate them from stock-aware labels, and the store test is the only place the real cost shows.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Demand does not stand still. A trend changes, a competitor opens, a supply problem ends, and a promotion calendar from last year stops fitting. Nothing crashes. The forecast gets a little worse, planners override it a little more, and the loss shows up months later. So most of this step is about noticing. {{fig:breaks}} lists what goes wrong first, how we would see it, and what we would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What goes wrong</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>The sales feed arrives late or incomplete</td><td>Feed lateness against the window of {{publish_window_hours}}, and the share of stores missing</td><td>Publish from the previous feed with a flag, or fall back to the baseline for the missing stores</td></tr>
+<tr><td>Coverage drifts</td><td>Weekly share of weeks covered, stockout weeks counted as misses, by category, against {{target_quantile}}</td><td>Recalibrate the level; retrain if bias persists</td></tr>
+<tr><td>Promotion uplift is wrong</td><td>Error on promoted weeks against unpromoted weeks</td><td>Check the plan snapshot, then retrain with newer promoted weeks</td></tr>
+<tr><td>New products are forecast badly</td><td>Error for the first weeks of the {{new_series_per_week}} of new products each week</td><td>Widen their spread, cap first orders, and add launch signals</td></tr>
+<tr><td>The stockout loop returns</td><td>Share of cut-short weeks, {{censored_per_week}} now, and forecasts that fall as it rises</td><td>Check the in-stock log and the flag; raise the uplift slice</td></tr>
+</tbody></table><figcaption>What breaks or drifts first, how we would see it, and what we would do</figcaption></figure>
+<p>{{fig:late-feed}} draws the first row. The scorer goes back to the last good week, fills the missing stores from the baseline, and flags every row, so planners always get a table on time and can see which rows are stale.</p>
+<figure data-figure="late-feed"></figure>
+<p>The loop is the one to respect. A low forecast leads to a small order, a stockout, low sales and a lower forecast. The censoring flag and the stock-aware label break it in the data, and the randomized slice keeps some evidence flowing from above the old stock levels. We retrain monthly and recalibrate the order level every week.</p>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We forecast a spread and order to a high level, and accept more stock on hand because a missing unit costs more than a spare one.</li>
+<li>We use one global model, and accept that it is weaker on brand-new patterns than a model built for one series.</li>
+<li>We spend some excess stock on a randomized slice, to keep learning what happens above the usual level.</li>
+<li>We retrain monthly rather than weekly, and recalibrate weekly. It is simpler and safer, at the cost of a lag that the recalibration partly covers.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Bias and coverage by category, every week, once labels are final.</li>
+<li>Error on promoted weeks and on new products.</li>
+<li>The share of weeks cut short by a stockout.</li>
+<li>Feed lateness and the time feature building takes, against the window.</li>
+<li>Planner overrides, by product group.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A deep sequence model, if its gain over trees justifies its cost in a backtest.</li>
+<li>Costs that differ by store or product, so the order level follows the real shortage cost.</li>
+<li>Better estimates of the effect of a stockout, from the randomized slice, in place of a flat scaling.</li>
+</ul>
+</section>

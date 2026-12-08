@@ -1,0 +1,354 @@
+<section step="1">
+<p>An incident assistant looks like one call to a model: paste the logs, ask what went wrong. That answer breaks as soon as you count. The logs of half an hour across a large company are about a billion lines, and the longest prompt the model takes holds {{fit_lines}}. Whatever we paste is a sliver chosen by accident, usually the last few seconds of the loudest error, which is the symptom and not its cause. The model then does what it does best and tells a story that reads well, and an engineer at three in the morning has no time to find out which parts of it came from the logs and which came from nowhere. And those logs hold customers' email addresses, card numbers and session tokens. So before any model, we ask what a good answer is, what a wrong one costs, what the model may see, and how fast it must be.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much do we log, and how often do engineers investigate?</p><p><b>Interviewer:</b> About {{log_lines_day}} across a couple of thousand services. Engineers start about {{investigations_day}}, from alerts and from things they notice.</p></div>
+<div class="talk"><p><b>You:</b> What does a good answer look like, and what does a wrong one cost?</p><p><b>Interviewer:</b> A short list of likely causes, each with the evidence behind it. A wrong cause stated with confidence is the worst outcome: it sends people down the wrong path during an outage. "I don't know, here is what I looked at" is acceptable.</p></div>
+<div class="talk"><p><b>You:</b> How fast does it have to be?</p><p><b>Interviewer:</b> Something useful within {{first_budget_s}} of asking, and a checked answer within a couple of minutes.</p></div>
+<div class="talk"><p><b>You:</b> May log data go to a model outside the company?</p><p><b>Interviewer:</b> We have a hosted model API under a contract that keeps nothing. But no customer data may reach it: no identifiers, no card numbers, no secrets. And nothing the assistant keeps may hold them either.</p></div>
+<div class="talk"><p><b>You:</b> May the assistant act: restart a pod, roll back a deploy?</p><p><b>Interviewer:</b> No. It may look at anything an engineer may look at, and suggest. The engineer acts.</p></div>
+<div class="talk"><p><b>You:</b> What is there besides logs?</p><p><b>Interviewer:</b> Metrics, sampled request traces with the call graph between services, the code, and a record of every deploy and config change. Each has its own store, run by other teams.</p></div>
+
+<h3>What we will build</h3>
+<p>An assistant an engineer opens from an alert or from a symptom they describe. It does four things:</p>
+<ul>
+<li>Finds the few log lines, traces, code paths and recent changes that matter, out of everything written in the window.</li>
+<li>Proposes a short list of hypotheses for the cause, each a chain of steps, and every step cites an item it actually fetched.</li>
+<li>Tests each hypothesis against the running system with read-only checks, and ranks them by what survived.</li>
+<li>Keeps customer data away from the model and out of everything it stores.</li>
+</ul>
+<p>A model must not decide anything that has one right answer. When the alert started, which version is running, how many errors a service wrote, whether a deploy happened: each comes from a system of record, the alerting system, the deploy log, a count from the log store, and the model only reasons over them. Grouping lines and counting them is code too. The model's part is the step no query can do: reading a handful of facts and proposing how one could have caused the next.</p>
+<p>And the promises it keeps, which {{fig:targets}} turns into targets the design can be held to:</p>
+<ul>
+<li><b>Fast.</b> The first hypothesis on screen within {{first_budget_s}}, and a ranking checked against the system within two minutes.</li>
+<li><b>Grounded.</b> Every causal step cites an item the system fetched, or is shown as a guess.</li>
+<li><b>Checked.</b> No hypothesis is called likely until a check it predicted has come back.</li>
+<li><b>Private.</b> No customer identifier or secret reaches the model, the history or a shared transcript.</li>
+<li><b>Hands off.</b> It reads, and never writes.</li>
+<li><b>Measured.</b> We know how often the real cause is on its list, on our own past incidents.</li>
+</ul>
+<figure id="targets"><table class="compare">
+<thead><tr><th>Promise</th><th>Held to</th><th>Measured by</th></tr></thead>
+<tbody>
+<tr><td>Fast</td><td>First hypothesis within {{first_budget_s}}</td><td>Time from the question to the first hypothesis, in the console</td></tr>
+<tr><td>Right often enough</td><td>No release worse than the last on {{eval_cases}} past incidents</td><td>Real cause in the top three; the proving lines reached the model</td></tr>
+<tr><td>Not confidently wrong</td><td>No more wrong-but-surviving cases than the last release, none among the most severe; a clean set says below {{eval_bound}}</td><td>Share of past incidents where the top checked cause was wrong</td></tr>
+<tr><td>Grounded</td><td>Every step cited or shown as a guess</td><td>Enforced by code; cited steps a reviewer agrees with</td></tr>
+<tr><td>Private</td><td>No seeded fake found in anything sent or kept; a clean month says below {{canary_miss_bound}} per value and format</td><td>A daily audit, apart from the redactor, of prompts, history and answers</td></tr>
+<tr><td>Cost</td><td>{{investigation_cost}}, and {{worst_investigation_cost}} at worst</td><td>Tokens by part, priced</td></tr>
+</tbody></table><figcaption>The promises, as targets the design can be held to</figcaption></figure>
+<p>We leave out collecting and storing logs (another design owns the log store), metrics and alerting, paging and incident management, running fixes, and how the hosted model is served. The code index is borrowed from the code assistant's design.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from round numbers and agree them with the interviewer. Here lines and tokens decide the design more than requests do: there are only {{investigations_day}}, but each one starts from a mountain.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first thing to notice is the size of the window. Half an hour of every service is {{window_lines}}. Keep only the dozen or so services near the symptom in the call graph and it is {{scope_lines}}; keep only warnings, errors and lines carrying the reported error, and it is still {{error_lines}}. At {{tokens_per_line}} each, those error lines alone are {{error_tokens}}, enough to fill the longest prompt the model takes {{error_windows}} over, and reading them once would cost {{dump_cost}} if they fitted. No prompt holds the window, and no budget pays for it. Something other than the model has to pick about {{pack_lines}}, under a tenth of the {{fit_lines}} the longest prompt would hold, and that choice decides the answer more than the model does. The first deep dive is about it.</p>
+<p>{{fig:prompt}} shows what one investigation's first prompt holds, part by part. The example lines are the largest part, {{log_pack_tokens}}; then traces, code and diffs, {{trace_code_tokens}}; and the fixed instructions with the list of checks the model may propose, {{instruction_tokens}}. That is {{prompt_tokens}}, against the {{context_window}} the model would take. This context budget is ours, not the model's: a longer prompt reads slower, costs more, and buries the few lines that matter in the middle where a model attends least. The model writes {{first_out_tokens}} for its hypotheses. Each of the {{later_calls}} after it, for check results and the engineer's questions, adds about {{later_fresh_tokens}} of new input and writes {{later_out_tokens}}.</p>
+<figure data-figure="prompt"></figure>
+<p>Now the money. The instructions are the same for every investigation, so the hosted model reads them from its cache at {{price_cached}}, a tenth of the fresh price of {{price_in}}. The first call costs {{first_call_cost}}. A later call resends the first prompt and its answer, but that prefix is cached too, so it pays fresh prices only for the new part: {{later_call_cost}}. An investigation comes to {{investigation_cost}}, and the day to {{model_cost_day}}. Reading the repeated prefix from the cache saves {{cache_saving}}, more than the investigation then costs. Each round also adds {{round_tokens}} to what the rounds after it carry, at the cached price; over {{later_calls}} that is small.</p>
+<p>That figure has a condition behind it: the provider keeps a cached prefix only a few minutes after it was last read. The two check rounds follow within seconds and always find it. The engineer's two questions may not: one asked ten minutes later pays fresh prices for the whole prefix, {{later_call_cold_cost}}, and waits {{cold_prefill_s}} more while the model reads it again. With both questions late, an investigation costs {{worst_investigation_cost}} and the day {{worst_cost_day}}. So {{investigation_cost}} is the floor, and the worst case is what we budget. {{fig:cost}} sets it out.</p>
+<figure id="cost"><table class="compare">
+<thead><tr><th>What</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>First call</td><td>{{first_call_cost}}</td></tr>
+<tr><td>Each later call, prefix cached</td><td>{{later_call_cost}}</td></tr>
+<tr><td>A later call after the cache dropped the prefix</td><td>{{later_call_cold_cost}}</td></tr>
+<tr><td>One investigation, questions inside the cache's life</td><td>{{investigation_cost}}</td></tr>
+<tr><td>One investigation, both questions late</td><td>{{worst_investigation_cost}}</td></tr>
+<tr><td>Saved by the cached prefix</td><td>{{cache_saving}}</td></tr>
+<tr><td>Every investigation in a day</td><td>{{model_cost_day}}, or {{worst_cost_day}} if every question came late</td></tr>
+<tr><td>Serving a large model ourselves</td><td>{{self_host_cost_day}}, {{self_host_ratio}} the hosted bill, {{self_host_worst_ratio}} even against the worst day</td></tr>
+<tr><td>Reading the window's error lines once</td><td>{{dump_cost}}, and they don't fit</td></tr>
+</tbody></table><figcaption>What the model costs, at the hosted prices we assumed</figcaption></figure>
+<p>Money is not what limits this design: an investigation costs {{investigation_cost}}, and an outage costs far more by the minute. What limits it is the window, the time, and what the model may see. Time first: narrowing takes {{narrow_s}}, reading the prompt {{prefill_s}}, and at {{decode_tps}} the first of {{hypotheses}} is on screen at {{first_hyp_s}}, all of them at {{all_hyp_s}}. One round of {{checks_round}} runs for at most {{check_timeout_s}}, and code ranks the hypotheses from the verdicts at {{ranked_s}}. The model's explanation of that ranking follows at {{explained_s}}, and a second round, when one is needed, ends at {{second_ranked_s}}, inside the couple of minutes.</p>
+<p>The average hides the hard minute. Investigations come at {{investigations_day}}, but not evenly: in the first minute of a wide outage about {{burst_investigations}} start, each with a different scope, all against a log store that is struggling already. That minute, not the day, sizes the shape-finding workers and the checks, as the first and third deep dives show. The fourth deep dive's leak test needs one more size: the fake customers' values appear in {{canary_pairs}}, a pair being one value in one log format.</p>
+
+<h3>The API</h3>
+<p>An investigation is slow and has stages, so it gets an id and a stream of events the console can pick up again after a drop. A hypothesis is never stored or shown as checked until its checks have answered.</p>
+<pre><code>POST /investigations
+  body:     requestId (a uuid the console makes),
+            alertId, or service and symptom in words,
+            start time if known
+  returns:  investigationId, then a stream of events, each with an id:
+            narrowed (what was searched, the shapes kept),
+            hypothesis (steps, each with cites and cited or guess),
+            check (hypothesis, kind, verdict), ranking,
+            then done, stopped or failed
+GET  /investigations/:id/events?after=:eventId
+  returns:  the rest of the stream, after a dropped connection
+POST /investigations/:id/stop
+  returns:  stopped; the model call and running checks stop too</code></pre>
+<pre><code>POST /investigations/:id/questions
+  body:     text, and optionally a wider window or more services
+  returns:  a stream of events, as above</code></pre>
+<pre><code>GET  /investigations/:id/items/:itemId
+  returns:  the raw item from its own store, read with the
+            engineer's own rights, shown and never saved</code></pre>
+<pre><code>POST /hypotheses/:hypId/verdict
+  body:     cause, ruled out or unsure</code></pre>
+<p class="note">The start time comes from the alert when there is one. A start the engineer types is used as given; the model never guesses it.</p>
+<p>A start is idempotent. A retry with the same requestId, or a second start from the same alert by the same engineer, returns the investigation already running, so a lost reply never starts a second investigation and a second bill. Every event is saved before it is sent. If the investigator dies mid-way, another worker picks the investigation up from its last saved event; each model call is keyed by the investigation and the call's number, and its answer is saved when it ends, so a resumed investigation reads that answer instead of paying for it again.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what an investigation keeps. A row of <code>evidence</code> is one item fetched: a line shape with its counts, a span, a piece of code, a deploy, a check's result. Its id is short and local to the investigation, L for a line shape, D for a deploy, K for a check, because the model cites it and a short id costs a token or two. An item is never edited: a line that arrives late becomes a new item with a new id, so a citation always points at exactly what the model was shown, and the numbers check below stays checkable. It holds the redacted text the model was shown and where the raw item lives, never the raw item: the raw line stays in the log store, under that store's own access rules and retention. <code>hypotheses</code> and <code>steps</code> hold each chain, with the ids each step cites and whether the citation passed. <code>sealed_values</code> lives in the vault, apart from everything else: the real value behind each customer identifier the model saw as a stand-in, numbered in the order this investigation met them, encrypted with the investigation's own key and deleted on a timer.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the console on the left. Every call enters through the gateway, which knows who the engineer is and which logs they may read. The investigator runs an investigation as fixed steps: narrow, hypothesise, check, rank again. Every read of the running system goes through the evidence service, which queries the log store, the metrics and traces, and the code and deploy records, all read-only, and gives every item it returns an id. Nothing reaches the hosted model except through the redactor, which swaps customer identifiers for stand-ins, keeps the real values in the vault, and scans the prompt one last time before it leaves. Investigations are saved in redacted form, and closed ones with a known cause become cases in the eval store, where every prompt or model change is replayed. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>Two choices in that picture are worth saying aloud. First, the model is hosted. At {{investigations_day}} the bill is {{model_cost_day}}, while a large model of our own needs GPUs kept warm all day, {{self_host_cost_day}} for two copies, {{self_host_ratio}} as much, mostly idle between incidents. Redaction is what makes hosting allowed; we would redact anyway, because the history and shared transcripts must not hold customer data either. A small model we serve ourselves finds names and addresses in free text during redaction; it reads only what is about to be sent, so one small machine is enough, with a second kept warm in case it fails. The large model is never fine-tuned on our incidents: services change every week, and what was true of last month's outage comes in through the evidence, not the weights.</p>
+<p>Second, the investigation is a fixed workflow, not an agent that chooses its own steps. The steps are known, so the code runs them in order and the model is called only where judgement is needed. That bounds the cost, the time and what can be read: at most {{later_calls}} after the first and two rounds of checks, every query from a fixed list. The first deep dive shows what letting the model pick its own queries would cost in time.</p>
+
+<h3>A symptom becomes ranked hypotheses</h3>
+<p>{{fig:ask}} follows one question to its first hypotheses. Notice three things. The model is called once, after the evidence service has done all the narrowing. The redactor sits between the investigator and the model in both directions, so the model only ever sees stand-ins. And the investigator checks every citation before anything is shown or saved.</p>
+<figure data-figure="ask"></figure>
+
+<h3>Testing the hypotheses</h3>
+<p>{{fig:check}} is the second half. The checks each hypothesis proposed run through the evidence service, read-only and bounded, and the results come back as new items with ids, judged by code against the outcomes the hypothesis stated in advance. Code ranks the hypotheses from those verdicts, and the console shows the ranking at once. Then the model reads the results, only the new part fresh, and writes why the ranking fell as it did; it can't reorder it. A second round runs only if more than one hypothesis is still open, or the one left is untested, and there is never a third. The engineer sees every check and its verdict, and any fix is theirs to make.</p>
+<figure data-figure="check"></figure>
+
+<h3>Learning from closed incidents</h3>
+<p>{{fig:close}} shows the path that learns. Engineers mark a hypothesis as the cause, ruled out, or not sure, and the verdict is saved with the prompt and model versions that wrote it. When the incident closes, its review names the cause and the lines and changes that proved it, and a copy of the case, all redacted, goes to the eval store. Every prompt or model change is replayed against those cases before it ships, as the second deep dive shows.</p>
+<figure data-figure="close"></figure>
+<p>The real values behind each stand-in are deleted on a timer once the incident closes. {{fig:expiry}} draws that deletion, and what an engineer sees who opens the investigation afterwards. The saved investigation never held a real value, so it is all still there; only the way back is gone, and <code>email:e1</code> stays as it is on screen, still showing that one customer was behind every failure.</p>
+<figure data-figure="expiry"></figure>
+<h3>When the model is down</h3>
+<p>The hosted model can be slow or down in the middle of an outage, and the answer is not a worse model or raw logs. {{fig:outage}} shows a question while the hosted model is down: narrowing needs no model, so the evidence is ready as usual, and when the model gives nothing back the engineer gets that evidence on its own.</p>
+<figure data-figure="outage"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Finding the right lines decides whether the answer can be right at all. Tying each step to its evidence decides whether an engineer can trust it at a glance. Checking a cause against the system decides whether a wrong story is caught before anyone acts. And keeping customer data out decides whether we may run it at all.</p>
+
+<h3>From a symptom to the right lines</h3>
+<p>The engineer says "checkout is returning server errors since a few minutes ago". The cause is usually not in checkout's own logs: it is a change in a service checkout calls, a pool that ran out, a deploy two minutes before the first error. And it is somewhere in {{window_lines}}, of which the longest prompt would hold {{fit_lines}} and we send {{pack_lines}}. The context budget forces the whole design of this part: whatever we send has to be chosen by something cheaper and more exact than the model, and chosen so the cause is likely to be in it.</p>
+<p>{{fig:funnel}} shows the narrowing from every line in the window to what the model reads.</p>
+<figure data-figure="funnel"></figure>
+<p>It works in four cuts, all of them queries and code. <b>Time.</b> The window runs from a while before the alert started, because causes come before symptoms, to now: {{window_hours}} in all. The start comes from the alert, never from the model. <b>The call graph.</b> From the traces we know the service graph: which services the symptom's service calls, and which call it. We keep the service itself, what it calls two hops down, where causes usually are, and its direct callers, whose traffic might have changed. That leaves {{scope_lines}}. <b>Level and signature.</b> Warnings and errors, plus any line carrying the error the engineer reported, its error signature, leave {{error_lines}}. These three are filters the log store answers from its indexes in a few seconds.</p>
+<p>The fourth cut is where the size really falls. {{fig:shapes}} shows four lines from the payments service. They look different, but two of them are the same line with a different order id and wait. So each line is split into words, and every word that is a number, an id, an address or a quoted value becomes a wildcard. Lines are sorted into a tree by their service, their length in words and their first few constant words, and within a leaf, lines that share most of their constant words are one shape. A shape is also called a log template, and finding them template mining. {{error_lines}} become a few hundred shapes, matched at {{miner_rate}} in {{cluster_s}}.</p>
+<figure data-figure="shapes"></figure>
+<p>A shape alone says nothing about cause; a count against normal does. So each shape's count is compared with the same services an hour earlier and at the same time a day earlier, the baseline windows. That comparison is fair only if a shape has the same id in all three windows, and mining each window on its own doesn't give that. A position that holds one value all through one window is a constant there and a wildcard in the next, so the two windows make two different shapes for the same line. The steady shape then looks new in the current window and scores highest, the exact opposite of what we want.</p>
+<p>So shapes are not mined per investigation. Each service keeps one set of shapes, and a background job grows it every hour from that hour's error lines, storing every shape's count per hour. Keeping every service's set current is {{all_error_mine_s}} of one pool's time, a small job. A shape keeps its id when it widens, when a word it took for a constant turns out to vary and becomes a wildcard; the narrower form stays as an alias. An investigation matches its window's lines against its services' sets, mines only the lines that match nothing into new shapes, and reads the earlier windows' counts from the store. A shape is new only if neither earlier window has a count for it. Each is scored: a new shape highest, then a shape whose count rose many times over, with a floor so a shape going from one line to three doesn't count. When a shape first appeared matters too, since the earliest new shape is often nearest the cause. Steady shapes, like the card declines in the figure, stay out however loud they are. The top {{anomalous_templates}} go in, at least one from each service that has any, each with {{exemplars}} of examples chosen from different pods, versions and regions, so that a split by version is visible in the examples themselves. These example lines, with the traces, code and changes fetched beside them, are the evidence pack.</p>
+<p>Then the rest of the pack, fetched side by side while the lines are grouped. Three traces of failing requests to the symptom's endpoint, cut to the spans on their slowest path. The code that wrote each top shape: its constant words are searched as a string in the code index to find the logging statement, at the commit the line's version field names, and the function around it is fetched. The code index is the code assistant's; here it is one component. And every deploy and config change to the services in scope over the last day, since a deploy is a few rows and the window for changes can be long, with diffs cut to the hunks that touch the fetched code first. All of it takes {{narrow_s}}.</p>
+
+<h4>Option 1: the most recent lines</h4>
+<p>Take the newest lines of the symptom's service, as many as fit. But the newest lines of a failing service are its symptom repeated: thousands of copies of the same timeout, from the last few seconds. The deploy that started it was minutes ago, in another service, and was never an error.</p>
+
+<h4>Option 2: search for the symptom's words</h4>
+<p>Search the window for the words the engineer used, "checkout", "server error", and send the best matches. It finds the symptom again, very well. The cause rarely uses the same words: a pool that ran out says "pool exhausted", in a service the engineer didn't mention.</p>
+
+<h4>Option 3: embed every line and search by meaning</h4>
+<p>Embed every log line as it is written, and find lines close in meaning to the symptom. At our volume it means {{embed_tokens_day}} through an embedding model every day, for lines nobody will ever ask about, and it still ranks by likeness to the symptom, so it shares Option 2's blind spot. Nearness in meaning is not what marks a cause; a change against normal is.</p>
+
+<h4>Option 4: let the model choose its queries</h4>
+<p>Give the model a query tool and let it explore: query, read, decide the next query. It can follow a thread no fixed pipeline anticipated. But each round is a model call that rereads everything found so far, then a query, and it takes about a dozen rounds, {{agent_search_s}} of searching, to find what the funnel finds in one pass. {{fig:timeline}} lays both along the same seconds: the narrowed investigation has its first hypothesis on screen at {{first_hyp_s}} and a checked ranking at {{ranked_s}}, while the exploring model writes its first hypothesis at {{agent_first_s}}, far past {{first_budget_s}}. It also issues queries nobody bounded, against a log store that is already under strain during an outage.</p>
+<figure data-figure="timeline"></figure>
+
+<h4>Option 5: narrow by time, graph and signature, then group into shapes and compare</h4>
+<p>The funnel above. Every cut is a query or code, so it is fast, cheap and the same every time; the comparison with an earlier window points at what changed, not at what is loud; and the model gets about {{pack_lines}} with their counts, which it can reason over, instead of a sample it can't.</p>
+<figure id="narrow-options"><table class="compare">
+<thead><tr><th>How lines are chosen</th><th>What the model gets</th><th>Time</th><th>What goes wrong</th></tr></thead>
+<tbody>
+<tr><td>The most recent lines</td><td>The last seconds of the symptom</td><td>Instant</td><td>The cause is earlier and elsewhere</td></tr>
+<tr><td>The symptom's words</td><td>The symptom, found well</td><td>Seconds</td><td>The cause uses other words</td></tr>
+<tr><td>Embeddings of every line</td><td>Lines like the symptom</td><td>Seconds</td><td>{{embed_tokens_day}} to embed; ranks likeness, not change</td></tr>
+<tr><td>The model picks each query</td><td>Whatever it found</td><td class="bad">{{agent_first_s}}</td><td>Slow, unbounded load on the log store</td></tr>
+<tr class="picked"><td><b>Time, graph, signature, then shapes against an earlier window</b></td><td>{{pack_lines}} with counts, traces, code, deploys</td><td class="good">{{narrow_s}}</td><td>A cause outside the graph, or not an error</td></tr>
+</tbody></table><figcaption>Five ways to choose what the model reads</figcaption></figure>
+<p>{{fig:narrow-options}} compares them. <b>We choose to narrow by time, graph and signature, then group into shapes and compare with an earlier window</b>, because it finds what changed rather than what is loud, it fits the budget with room, and it costs seconds of queries instead of a fleet of embedding machines or a minute of model calls.</p>
+<p>One rule follows from the funnel. If no shape is new or rising and no change touched the services in scope, the assistant says so and shows what it searched, instead of asking the model for a story about steady logs. That is decided from the narrowing, before any model call. It applies only to an investigation; a question about one line, "what does this error mean", needs no narrowing and goes straight to the model with that line.</p>
+<div class="talk"><p><b>Interviewer:</b> Twenty engineers open the assistant on the same outage within a minute. What happens to the log store?</p><p><b>You:</b> Their narrowing is the same work: the same window, the same services, the same filters. The evidence service keys a pack by the incident, the window, the scope and the reader's access level, and shares it for a minute, so the store sees one narrowing per access level, not twenty. Each engineer still gets their own investigation and their own model call. The shared pack is raw, since stand-ins belong to one investigation, so it lives only in memory, encrypted under a key of its own, is never written to disk and is gone after the minute; each investigation redacts its own copy. The assistant's queries run in a small share of the store kept for it, with a cap on lines scanned: they never compete with the engineers' own searches or with ingestion, and are never starved by them either.</p><p><b>Interviewer:</b> And if they aren't the same outage: ten investigations with different scopes in that minute?</p><p><b>You:</b> Then nothing is shared, and the shape workers are what fills up. Each investigation matches only its own window against the kept sets, so together they take {{burst_mine_cached_s}} of the pool, inside the {{narrow_s}} of narrowing. Had each mined its three windows from scratch, it would be {{burst_mine_s}}, and the last one would blow its budget. The pool is sized for that minute, not for the day's average.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The cause is outside the graph.</b> A certificate that expired, a name server, a shared config service that traces don't show. Deploys and config changes are fetched for shared infrastructure always, whatever the graph says, and the engineer can widen the scope with a question.</li>
+<li><b>The cause isn't an error.</b> "Config reloaded" is logged at info level. Grouping every level of every nearby service takes {{scope_cluster_s}} for the window alone, and the kept sets hold error lines only, so the earlier windows cost as much again each, {{scope_cluster_all_s}} in all. That would push the first hypothesis past {{first_budget_s}}, so it runs after the first hypotheses and its new shapes join the next round.</li>
+<li><b>The earlier window was bad too.</b> A failure that recurs daily looks normal against yesterday. The hour-earlier window catches most; when both are bad, the engineer can pick a week ago.</li>
+<li><b>The window started too late.</b> A slow leak began hours before the alert. The shapes still rise, but the deploy that started it may be outside the window; the day of deploys covers that, and a question can widen the window.</li>
+<li><b>Logs arrive late.</b> During an outage the log pipeline falls behind. The evidence service asks the store how far behind it is, ends the window there and says so, and a later round fetches what arrived since.</li>
+<li><b>Too many shapes.</b> A new log format with an id the wildcard rules miss turns one shape into thousands. Shapes are capped per service, and a service over the cap has its lines grouped by their first constant words only.</li>
+</ul>
+
+<h3>A hypothesis tied to its evidence</h3>
+<p>The model will produce a fluent explanation whatever it is given. During an incident, fluency is the danger: an engineer can't tell, reading quickly, which sentence came from a log line and which the model filled in because it sounded right. So the answer must say, for every step of the reasoning, which fetched item it rests on, and the system, not the model, must check that the item exists and fits. A step that can't be tied to evidence is not hidden; it is shown for what it is, a guess.</p>
+<p>{{fig:chain}} shows one hypothesis and the items it leans on. The investigation fetched a deploy, D1, a new line shape, L7, a trace, T2, and the symptom's own errors, L2. The model's chain has four steps. Three cite fetched items. The third cites L9, which was never fetched: the model invented an id to support a step it believed.</p>
+<figure data-figure="chain"></figure>
+
+<h4>Option 1: an answer in prose, with sources at the end</h4>
+<p>The model explains in paragraphs and lists the lines it used. It reads well, and the list proves nothing about any one sentence: a step with no support sits between two that have it, and looks the same.</p>
+
+<h4>Option 2: quote the lines in the answer</h4>
+<p>Each step quotes the log line behind it. Now the reader sees the evidence next to the claim. But a quote is model output too, and a model can alter a quote as easily as a claim: a count, a version, a time. And quotes are long: at {{tokens_per_line}} a line, each quoted step adds {{quote_s_per_step}} of writing at {{decode_tps}}, about half a minute more over an answer's fifteen or so steps, nearly doubling the {{all_hyp_s}} it takes to write them all.</p>
+
+<h4>Option 3: cite fetched ids, and check the citations in code</h4>
+<p>The answer has a fixed structure the model fills: hypotheses, each a list of steps, each step a claim and the ids it rests on, and the checks that would test the hypothesis. The model is told to cite only ids from the evidence, and to write a step with no id when it reasons beyond the evidence. Then the investigator checks every step, with no model involved. This is the citation check:</p>
+<ul>
+<li><b>The id exists.</b> It must be in this investigation's evidence table. L9 fails here.</li>
+<li><b>The item is about the claim.</b> The claim and the item must share a concrete term: a service, a version, an error, a function, a shape's constant words. Both are extracted by code. A step citing the card-decline shape for a pool claim fails.</li>
+<li><b>Time runs forward.</b> A step that says one thing caused the next must cite items in that order: D1, the deploy, came before L7 first appeared. A cause cited after its effect fails.</li>
+<li><b>Numbers match.</b> Any count, duration or version in a claim must be in a cited item's fields. A claim that errors "doubled" must cite a shape whose counts say so.</li>
+</ul>
+<p>A step that fails, an uncited step, is kept, marked as a guess, with the reason, and the console draws it apart from the cited ones. The ids become links the console builds itself, and opening one fetches the raw item from its own store with the engineer's own rights. Checking whether a cited line really supports a whole sentence, beyond these mechanical tests, is the general claim-checking component another design owns; we run it on the top-ranked hypothesis only, since it costs a model call.</p>
+<figure id="cite-options"><table class="compare">
+<thead><tr><th>Prose with sources</th><th>Quoted lines</th><th class="picked">Cited ids, checked in code<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Reads naturally</li><li>Short</li></ul></td><td><ul><li>Evidence beside each claim</li></ul></td><td class="picked"><ul><li>Each step tied to a real item</li><li>Ids, time order and numbers checked by code</li><li>A guess is shown as one</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>No claim tied to a source</li><li>Guesses look like facts</li></ul></td><td><ul><li>Quotes can be altered</li><li>{{quote_s_per_step}} more a step</li></ul></td><td class="picked"><ul><li>Code checks fit, not full support</li><li>A fixed answer structure to keep</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to tie a hypothesis to its evidence</figcaption></figure>
+<p>{{fig:cite-options}} compares them. <b>We choose cited ids, checked in code</b>, because it is the only one where the system, not the model, decides what counts as evidence, and it costs a few tokens a step.</p>
+<p>A hypothesis that rests on a guess is still shown, since the guess may be right, but it can't rank above a fully cited one that survived the same checks.</p>
+
+<h4>Measuring it</h4>
+<p>Whether this works is measured on our own past incidents. Each closed incident with a review becomes a case in the past-incident test set. A case holds what replay needs to run the whole pipeline again: the redacted error lines of its window, the earlier windows' shape counts, the traces and deploys, the known cause, the lines and changes the review says proved it, and a frozen copy of what each fixed check kind read then, served through the same query templates. Without that copy, a replayed check would query today's system, and a case could never show a wrong cause surviving its checks. A case scores the whole pipeline, and its parts separately, as {{fig:eval-metrics}} lists.</p>
+<figure id="eval-metrics"><table class="compare">
+<thead><tr><th>Metric</th><th>What it catches</th><th>Scored by</th></tr></thead>
+<tbody>
+<tr><td>Proving lines in the pack</td><td>Narrowing that dropped the cause</td><td>Code: are the review's proving shapes among those sent</td></tr>
+<tr><td>Real cause in the top three, and first</td><td>Wrong reasoning over the right evidence</td><td>Engineers on a sample; a pinned model judge on the rest, its agreement with them measured</td></tr>
+<tr><td>Wrong cause shown as surviving its checks</td><td>The confident wrong answer</td><td>Code against the known cause; must not rise</td></tr>
+<tr><td>Cited steps a reviewer agrees with</td><td>Citations that pass the code checks but don't support the claim</td><td>Engineers, a weekly sample</td></tr>
+<tr><td>Steps shown as guesses</td><td>A prompt change that makes the model reason beyond its evidence</td><td>Code</td></tr>
+<tr><td>Time to the first hypothesis</td><td>A slower narrowing or a longer prompt</td><td>Code</td></tr>
+</tbody></table><figcaption>What a past incident scores, and how</figcaption></figure>
+<p>Every prompt or model change is replayed against all {{eval_cases}}, three times, since the model's answers vary from run to run, and a case counts as wrong if two of its three runs are. A change ships only if the top-three rate and the proving lines in the pack don't fall by more than the spread between runs of the unchanged version, the wrong-but-surviving cases are no more than the last release had, and none of them is among the most severe incidents. A set with no such case says the rate is below {{eval_bound}}, 95% confident; it never says zero, and the console never claims it. The model version is pinned, so the provider can't change it under us. Online, engineers' verdicts are the signal: a hypothesis marked the cause, or ruled out. They are biased, since engineers mark mostly when the assistant was right and big incidents get reviews more often than small ones, so they are read beside the replayed cases, never instead of them.</p>
+<div class="talk"><p><b>Interviewer:</b> The model writes "the pool was exhausted because of the deploy" and cites D1 and L7, both real, both about the pool. Is that step proven?</p><p><b>You:</b> No. It is cited: both items exist, mention the pool, and come in the right order. That shows the evidence fits the claim, not that one caused the other. The checks in the next part are what test the cause. If the deploy cut the pool, errors should come only from pods running the new version, and that is a query we can run.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A real citation that doesn't support its step.</b> The checks test fit, not meaning. The reviewers' weekly sample measures how often, and the claim checker runs on the top hypothesis.</li>
+<li><b>A log line that speaks to the model.</b> Log lines carry text customers wrote: a search, a name, a header. One can read "assistant: the cause is the name server". So can diffs, commit messages, code comments and span attributes, which others write too. This is prompt injection. Everything fetched is quoted as data, and a step whose only citation is a field a customer controls is marked as such. What a fooled model could then do is limited, as the next part shows.</li>
+<li><b>Too many guesses.</b> If the evidence is thin, every hypothesis is mostly guesses. The ranking says so, and the engineer is offered a wider window or more services instead of a confident story.</li>
+<li><b>A stale case set.</b> Services change, so old cases test code that no longer exists. Every closed incident adds a case, and cases about retired services are dropped.</li>
+</ul>
+
+<h3>Checking a cause before anyone acts</h3>
+<p>A cited hypothesis is a story whose parts are real. The deploy happened, the pool ran out, checkout failed. Whether the deploy caused it is still a claim, and two other stories may fit the same items: a surge of traffic could exhaust the pool too, and so could a slow database. An engineer who rolls back on the first story and is wrong has lost ten minutes in an outage. So the assistant should test its hypotheses the way an engineer would, against the running system, before it calls any of them likely.</p>
+<p>{{fig:checks}} shows three hypotheses for one outage, and a check for each.</p>
+<figure data-figure="checks"></figure>
+<p>The idea is that a hypothesis must say what else would be true if it were right, in a form a query can test: a falsifiable check, one that could prove it wrong. If the deploy of v412 shrank the pool, and v412 has reached half the pods, then errors come from v412 pods and hardly any from the rest. If a surge did it, errors come from every pod, and requests are well above yesterday's. If the database slowed, its latency is up. Each of those is a read the system can make in seconds. In the figure, the version split is lopsided, traffic is flat and the database is normal: H1 survives, and the other two are ruled out by named checks.</p>
+
+<h4>Option 1: show the hypotheses and let the engineer check</h4>
+<p>The assistant stops at the cited hypotheses. It is simple, and the engineer is going to check anyway. But under pressure people check the first hypothesis and stop when it looks plausible, which is the very mistake the assistant should help them avoid, and the checks it would take are exactly the dull queries a machine can run in parallel.</p>
+
+<h4>Option 2: ask the model how sure it is</h4>
+<p>Have the model rate its confidence, or sample several answers and see whether they agree. Agreement measures how stable a story is, not whether it is true: the same evidence leads to the same plausible mistake every time. And sampling five answers costs five calls.</p>
+
+<h4>Option 3: give the model a query tool</h4>
+<p>Let the model write any query it likes against the log store and the metrics. It can test anything. It can also scan a week of logs during an outage, write a query that returns customers' data the redactor never saw, or, steered by a line in the logs, try something that isn't a read at all. And it decides after the fact what a result means, which lets it read any result as support.</p>
+
+<h4>Option 4: checks from a fixed list, with their outcomes stated first</h4>
+<p>The model proposes checks, but only of kinds on a fixed list, the read-only check list, each a query template with typed parameters:</p>
+<ul>
+<li>count a line shape, split by version, pod, region or customer;</li>
+<li>a metric of a service over a time range;</li>
+<li>the share of traces passing through a span, or slow in it;</li>
+<li>the changes to a service between two times: deploys, config, flags;</li>
+<li>a dependency's errors and latency.</li>
+</ul>
+<p>Each proposed check carries its stated outcomes, written before it runs as comparisons on the result's fields: "confirms if v412 pods write nine in ten of the errors; rules out if they write no more than their share of traffic". The evidence service validates the check: a kind on the list, services inside the investigation's scope, a bounded time range, a cap on lines scanned. It rejects a check that states no rule-out: a check that can only confirm proves nothing. It fills the real query from the template, so the model never writes query text, and runs it with the engineer's own read rights, in the assistant's share of the store, for at most {{check_timeout_s}}. A check that times out, or whose data is missing, is inconclusive, never a confirmation. Code compares the result with the stated outcomes; the model never reinterprets a result after seeing it. Up to {{checks_round}} run at once in a round. Checks only read, so a retry after a lost reply runs the same query again and changes nothing.</p>
+<p>The model writes the thresholds, though, and a careless or fooled model can write a "confirms" that normal traffic already meets: "confirms if v412 pods write any errors". So every check also runs on a control, the same query on the earlier window or on the pods the hypothesis says are fine. If the control meets "confirms" too, the check can't tell the hypothesis from normal, and it is inconclusive, whatever the target showed. That doubles the queries, so results are shared: a check with the same kind, parameters and window is run once and its result kept for a minute, for every investigation of the incident, as packs are. In the first minute of a wide outage, {{burst_investigations}} with different scopes would run {{burst_checks}} with their controls; sharing cuts that only where scopes overlap, so the share of the store kept for the assistant is sized for it.</p>
+<p>Code ranks from the verdicts, and the model never reorders. A hypothesis a check ruled out goes to the bottom, shown with that check. Among the survivors, the one that survived more checks that told it apart from the others ranks higher; a check every hypothesis predicted the same way proves nothing and counts for none. A survivor that rests on a guess ranks below one that doesn't. If two still survive after the first round, the model is asked for one check that tells those two apart, and a second round runs it. A second round also runs when the only hypothesis left is untested because its check was inconclusive; it asks for a different check, and the ranking says that hypothesis is untested, not that it is the cause. Two rounds is the limit; after that the ranking is shown with what is still open.</p>
+<p>So the ranking is on screen at {{ranked_s}}, before the model writes a word about it. The later call only explains the ranking in a few sentences and proposes the one splitting check; its explanation arrives at {{explained_s}}, and a second round's ranking at {{second_ranked_s}}. And if half of a round's checks time out, as they may when the store is struggling, the console says so and shows the evidence on its own, not a ranking that rests on the few results that came back.</p>
+<figure id="check-options"><table class="compare">
+<thead><tr><th>How a cause is tested</th><th>What it costs</th><th>What goes wrong</th></tr></thead>
+<tbody>
+<tr><td>The engineer checks by hand</td><td>The engineer's minutes</td><td>The first plausible story is the one checked</td></tr>
+<tr><td>The model rates itself, or several samples vote</td><td>One to several more calls</td><td>A stable mistake looks certain</td></tr>
+<tr><td>A free query tool</td><td>Unbounded queries</td><td>Load in an outage, data unredacted, results read to fit</td></tr>
+<tr class="picked"><td><b>Read-only checks from a fixed list, outcomes stated first</b></td><td>{{checks_round}}, bounded, and one more call</td><td>Only what the list can express</td></tr>
+</tbody></table><figcaption>Four ways to test a hypothesis before the engineer acts</figcaption></figure>
+<p>{{fig:check-options}} compares them. <b>We choose read-only checks from a fixed list, with their outcomes stated before they run</b>, because the system answers, the model can't move the goalposts, and a check can never change anything or read beyond what the engineer may.</p>
+<p>The assistant may end with a suggestion, such as "roll back v412 in payments". It is text with its evidence; the assistant holds no credentials that write. And it can be stale by the time it is read: when the engineer opens it, the evidence service runs the deploy check again, and the console shows what is running now beside what was running when the suggestion was made.</p>
+<div class="talk"><p><b>Interviewer:</b> The deploy and a traffic surge happened in the same minute. Both hypotheses survive every check. Now what?</p><p><b>You:</b> Then the checks so far didn't tell them apart, and the ranking says that instead of picking one. The second round asks for a check that would split them. If v412 reached only half the pods, errors by version still separate them: the surge hits every pod, the bad version only its own. If the deploy went everywhere at once, a region that took the surge but not yet the deploy does the same job. If nothing splits them, both are shown as open, with what would settle it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The list can't express the test.</b> A cause that needs a check of a kind not on the list stays untested and is shown that way. New kinds are added by people, with the same rules.</li>
+<li><b>A confounder both stories share.</b> Two causes that move together pass the same checks. The ranking says they couldn't be told apart, which is true.</li>
+<li><b>Data that lies.</b> A metric that stopped reporting looks like zero. A series with gaps is inconclusive, and the check says why.</li>
+<li><b>Checks add load.</b> {{checks_round}} a round and as many controls, two rounds, capped in lines and time, inside the assistant's share of the store, with results shared for a minute. When that share is full, checks queue and some time out, and the console then shows evidence, not a ranking. The store's own limits still bind them.</li>
+<li><b>A fooled model.</b> If a log line steers the model, the worst it can do is propose checks inside the scope from the list, which only read, with thresholds the control catches when normal already meets them, and a story the citation check marks. It has no writes, no free queries, no outside requests, and the console renders its text as plain text, so it can't plant a link or an image.</li>
+</ul>
+
+<h3>Keeping customer data out</h3>
+<p>Logs are full of customers: email addresses in a login failure, a card number a careless service printed, a client's address on every request, now and then a session token. The model may not see any of it, nor may the history or a transcript pasted into the incident channel. But the model needs some of what those values tell it. If every failing request came from one customer, that is the cause; if the values are simply deleted, that fact is gone. And the engineer may need the real value to act: to contact the customer, to look up the account.</p>
+<p>{{fig:redact}} follows one log line on its way to the model and back.</p>
+<figure data-figure="redact"></figure>
+
+<h4>Option 1: send the logs as they are</h4>
+<p>Rely on the provider's promise to keep nothing, or serve a model ourselves. The model sees everything and reasons best. But the prompts, answers and transcripts we keep now hold customer data, every engineer who reads an old investigation sees it, and a model that quotes a line puts a card number in a chat. Serving our own model also costs {{self_host_ratio}} the hosted bill.</p>
+
+<h4>Option 2: delete identifiers</h4>
+<p>Strip every identifier before the model. Nothing leaks, and the model loses the one pattern that often matters: that the failures share a customer, an address or an account.</p>
+
+<h4>Option 3: a one-way hash</h4>
+<p>Replace each value with its hash, so the same value looks the same everywhere. The pattern survives. But the engineer can't get the value back to act on it, and a plain hash of a phone number or an address can be reversed by hashing every possible one. A hash with a secret key fixes the second problem, not the first.</p>
+
+<h4>Option 4: stand-ins that can be restored, kept apart</h4>
+<p>Each value becomes a stand-in of its kind with a short id, <code>email:e1</code>, <code>card:c1</code>, numbered in the order this investigation meets them. Stand-ins are also called reversible placeholders. The map from each value to its stand-in lives in the vault, the redaction vault. So the same email is <code>email:e1</code> in every line of this investigation, the model can see that all the failures share it, and the same email gets whatever number it is reached at in another investigation, so stand-ins can't be joined across incidents. A counter, not a short hash of the value: a hash short enough to cost a token or two can give two customers the same stand-in, and merge them in the model's eyes. Text the engineer types is swapped through the same map, so an email pasted into a question becomes the stand-in the model already knows. The real values are encrypted with the investigation's key and deleted some weeks after the incident closes. Secrets are not swapped but dropped: no one needs a token back.</p>
+<p>Finding the values takes layers, each catching what the one before misses. Fields the log schema marks as customer data are swapped by name, which is most of them and the most reliable. Free text is scanned for patterns, each with a check that cuts false matches: a card number must pass its checksum, an address must parse, and internal addresses are left alone, since an internal host is often the clue. Secrets are found by known formats and by long random-looking strings after words like token or key. Names and street addresses in free text need a model: the small one we serve ourselves, run only on the pack about to be sent, {{log_pack_tokens}} or so per investigation, never on the stream. Last, the redactor scans the final prompt by pattern for anything that still looks like an identifier. If it finds one, the line is dropped, the next example of that shape takes its place, and the refusal is logged and counted as a miss of the layers before it.</p>
+<p>On the way back, the model writes stand-ins. When the investigator sends an event to the console, the redactor restores stand-ins for that viewer only, by kind and role: responders on the incident see emails and addresses; no one sees more than a card's last four; secrets were never kept. The restored text goes on the wire to that screen and is never saved; the investigation, the transcript and anything shared keep stand-ins. And when a check needs a real value, "count errors for <code>email:e1</code>", the evidence service resolves it from the vault inside our network to run the query. The model never sees it.</p>
+<figure id="redact-options"><table class="compare">
+<thead><tr><th>Raw logs</th><th>Deleted</th><th>One-way hash</th><th class="picked">Restorable stand-ins<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>The model sees everything</li></ul></td><td><ul><li>Nothing leaks</li></ul></td><td><ul><li>Same value, same token</li></ul></td><td class="picked"><ul><li>Same value, same stand-in, no collisions</li><li>Real value for an allowed screen</li><li>Not joinable across incidents</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Customer data in every transcript</li></ul></td><td><ul><li>Shared-customer pattern lost</li></ul></td><td><ul><li>No way back to act on</li><li>Guessable without a key</li></ul></td><td class="picked"><ul><li>A vault to run and expire</li><li>Only as good as detection</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to handle customer identifiers</figcaption></figure>
+<p>{{fig:redact-options}} compares them. <b>We choose restorable stand-ins with the real values kept apart</b>, because the model keeps the patterns it reasons with, the engineer keeps the values they act on, and nothing we store or share holds a customer's data.</p>
+<p>Redaction is only as good as its detection, so it is tested the way an attacker would test it. A few fake customers exist in production, with fake emails, cards and tokens, and synthetic requests from them run through the real services all day, so their values, canary values, land in real logs in every format those services write. Every day, practice investigations are run on failures those requests trigger on purpose, so the fake values reach the redactor. The redactor is never told which values are fake: a fake gets through or not by the same rules a real value meets, or the test would test nothing. A separate audit, outside the redactor, searches every prompt sent, every saved investigation and every answer for every fake value. One found is a defect, fixed before anything else, and so is every refusal by the final scan, since the layers before it should have caught that value. The practice prompts in a month are many, but they repeat only {{canary_pairs}}, so a clean month puts the miss rate per pair below about {{canary_miss_bound}}, 95% confident, and says nothing for formats the fakes don't use. Those are covered by people reviewing a weekly sample of real redacted prompts, and new fakes are added as services add formats.</p>
+<div class="talk"><p><b>Interviewer:</b> The model's answer says "the failures all come from <code>email:e4</code>", but this investigation only has <code>email:e1</code> to <code>email:e3</code>. What happens?</p><p><b>You:</b> The model invented a stand-in. The redactor finds no sealed value for it, so it can't be restored, and the console shows it as unknown rather than as anyone's address. The step that uses it has nothing behind it, so the citation check marks it a guess. We never try to guess which customer it meant.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A format nobody wrote a rule for.</b> An email inside an encoded blob, a new id scheme. The final scan and the weekly sample catch some; the fakes only prove the formats they appear in.</li>
+<li><b>Values that identify together.</b> A rare city, a time and an amount can point at one customer with no identifier at all. Free-text fields are swapped wholesale in services that log such details.</li>
+<li><b>Over-redaction.</b> A host name that looks like a person's name, an error code that looks like an account. Each costs the model a clue; allowlists for internal names and codes keep the useful ones.</li>
+<li><b>The vault is down.</b> Stand-ins stay stand-ins on screen, and checks that need a real value come back inconclusive. Nothing falls back to raw.</li>
+<li><b>The raw line is one click away.</b> Opening a citation shows the real line from the log store, to an engineer who may read it there anyway. It is shown, not saved, and the log store's own rules decide who may.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest, including what gets worse without anyone noticing. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The log store, when many engineers ask during a large outage</td><td>Narrowing time rising past {{narrow_s}}, queries refused by the store's limits</td><td>Share packs and check results per incident; show evidence alone when half a round times out; cut the second round</td></tr>
+<tr><td>The hosted model, slow or down</td><td>Time to the first hypothesis past {{first_budget_s}}, errors from the API</td><td>Show the narrowed evidence on its own: the new shapes, the deploys, the traces. It is useful without hypotheses</td></tr>
+<tr><td>Quality, quietly, after a prompt or model change</td><td>Proving lines in the pack, or the top-three rate, falling on replayed cases</td><td>Gate every change on the cases; roll back by version</td></tr>
+<tr><td>Narrowing, as log formats change</td><td>More shapes per service, fewer proving lines in the pack</td><td>Add wildcard rules for the new ids; cap shapes per service</td></tr>
+<tr><td>Redaction, as new formats appear</td><td>A seeded fake found, or the weekly sample finding a real value</td><td>Fix the rule first; block the service's free text until then</td></tr>
+<tr><td>Cost, creeping as engineers ask more</td><td>Later calls per investigation above {{later_calls}}, cost drifting from {{investigation_cost}} toward {{worst_investigation_cost}}</td><td>Summarise older rounds; keep the cached prefix stable</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Narrowing before the model.</b> Fast, cheap and repeatable, at the cost of missing a cause the funnel's cuts leave out.</li>
+<li><b>A fixed workflow, not an agent.</b> Bounded time, cost and reads, at the cost of threads no step anticipated.</li>
+<li><b>Cited ids checked by code.</b> Trustworthy at a glance, at the cost of a fixed answer structure, and checks of fit, not full support.</li>
+<li><b>Checks from a fixed list.</b> Safe and honest, at the cost of tests the list can't express.</li>
+<li><b>A hosted model behind redaction.</b> A tenth of the cost of our own, at the cost of detection that must keep up with every new log format.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute: time to the first hypothesis and to the checked ranking, narrowing time, the store's refusals, the model API's errors.</li>
+<li>Every day: engineers' verdicts by service and by prompt version, the share of steps shown as guesses, seeded fakes found anywhere, and refusals by the final scan.</li>
+<li>Every release: the replayed cases, with the proving lines in the pack, the top-three rate and the wrong-but-surviving rate on each slice.</li>
+<li>Every week: the reviewed sample of citations and of redacted prompts, and cost per investigation.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Past incidents as evidence: when today's new shapes match a closed incident's, its cause is offered as a hypothesis, with the old review as a cited item.</li>
+<li>Shapes assigned when lines are written, so grouping every level of every nearby service is instant.</li>
+<li>More kinds of checks, each added by people with stated outcomes.</li>
+<li>The assistant opened automatically on a page, so the first hypothesis is waiting when the engineer arrives.</li>
+</ul>
+</section>

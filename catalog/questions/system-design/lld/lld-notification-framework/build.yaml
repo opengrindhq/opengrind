@@ -1,0 +1,266 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Deliver the alerts other features raise by email, push and text, following each user's channels and quiet hours, and retry failures without sending anything twice.
+
+scenario:
+  opener: Design a notification framework.
+  brief: >-
+    Other parts of an app raise alerts for users: an order shipped, a password changed, a friend replied. They only say
+    which alert happened and for whom. The framework decides how and when to deliver it. Each user picks the channels
+    they want, email, push or text, and may set quiet hours when nothing should buzz their phone. A channel can fail,
+    and a failed delivery is tried again later, but no user may get the same alert twice on one channel. Time is given
+    to every call in whole minutes. Build the classes behind the Notifier class described below. How you split the work
+    between them is up to you.
+
+signature:
+  kind: class
+  name: Notifier
+  constructor: []
+  methods:
+    - name: add_user
+      params:
+        - {name: user, type: string}
+      returns: bool
+      stage: send
+      about: Adds a user who can receive alerts. False if nothing was changed.
+    - name: set_channel
+      params:
+        - {name: user, type: string}
+        - {name: channel, type: string}
+        - {name: "on", type: bool}
+      returns: bool
+      stage: send
+      about: Turns one of the user's channels on or off. False if nothing was changed.
+    - name: send
+      params:
+        - {name: alert_id, type: string}
+        - {name: user, type: string}
+        - {name: at, type: long}
+      returns: int
+      stage: send
+      about: Submits an alert for a user and returns how many deliveries went out at once.
+    - name: outbox
+      params:
+        - {name: user, type: string}
+      returns: "list<string>"
+      stage: send
+      about: Every delivery that reached the user, oldest first, as the channel and the alert id.
+    - name: set_quiet
+      params:
+        - {name: user, type: string}
+        - {name: start, type: int}
+        - {name: end, type: int}
+      returns: bool
+      stage: quiet-hours
+      about: Sets the user's quiet hours as minutes of the day. False if nothing was changed.
+    - name: flush
+      params:
+        - {name: at, type: long}
+      returns: int
+      stage: quiet-hours
+      about: Sends every waiting delivery that may go now and returns how many went out.
+    - name: pending
+      params:
+        - {name: user, type: string}
+      returns: int
+      stage: quiet-hours
+      about: How many of the user's deliveries are waiting.
+    - name: fail_next
+      params:
+        - {name: channel, type: string}
+        - {name: count, type: int}
+      returns: void
+      stage: retries
+      about: Makes the next attempts on a channel fail, to stand in for a provider that is down.
+    - name: failed
+      params:
+        - {name: user, type: string}
+      returns: "list<string>"
+      stage: retries
+      about: The user's deliveries that were given up, oldest first.
+    - name: add_channel
+      params:
+        - {name: channel, type: string}
+        - {name: interrupts, type: bool}
+      returns: bool
+      stage: new-channels
+      about: Adds a new channel, saying whether quiet hours hold it. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: users
+    stage: send
+    text: >-
+      add_user takes any non-empty name that has not been added yet and returns true. An empty name or a name already
+      added returns false and changes nothing. Users are never removed.
+    ask: Who can receive alerts, and what if the same user is added twice?
+    answer: Any non-empty name, added once. Adding an empty name or the same name again returns false and changes nothing.
+  - id: channels
+    stage: send
+    text: >-
+      There are three channels, email, push and text, always in that order. Names are exact and lower case. A new user has
+      email on and push and text off. set_channel turns one channel on or off for a user and returns true, even if it was
+      already that way. For a user not added, or a name that is not a channel, it returns false and changes nothing.
+    ask: Which channels are there, and which are on for a new user?
+    answer: Email, push and text, in that order. A new user has only email on, and can turn any of them on or off.
+  - id: fan-out
+    stage: send
+    text: >-
+      send makes one delivery for each channel the user has on when it is called, in channel order, and returns how many
+      went out at once. In this stage every delivery goes out at once. outbox lists what reached the user, oldest first,
+      one line each, as the channel's name, a space and the alert id, such as "push a1".
+    ask: When an alert comes in, which channels does it go to, and in what order?
+    answer: To every channel the user has on at that moment, in the order email, push, text. The outbox shows each delivery as the channel and the alert id.
+  - id: once
+    stage: send
+    text: >-
+      An alert id is used once across all users. send with an id that was used before returns 0 and sends nothing. An id
+      counts as used as soon as send accepts it, even if the user had no channel on. A send that is refused uses no id.
+    ask: What if a feature submits the same alert twice?
+    answer: The second time does nothing and returns 0. Once an alert id is accepted, it is used, for every user, even if nothing was sent.
+  - id: bad-requests
+    stage: send
+    text: >-
+      Nothing throws. send returns 0 and uses no id when the alert id is empty or the user was not added. outbox returns
+      an empty list for a user not added.
+    ask: What should happen on a request that can't be met?
+    answer: Nothing throws. A bad send returns 0 and an unknown user's outbox is empty.
+    volunteer: true
+  - id: time
+    stage: send
+    text: Every time is a whole number of minutes, 0 or more. Calls come in time order, so a later call never carries an earlier time.
+    ask: What unit is time in, and can calls arrive out of order?
+    answer: Whole minutes from 0, and always in order.
+  - id: quiet-window
+    stage: quiet-hours
+    text: >-
+      set_quiet gives a user quiet hours from minute start to minute end of each day, both from 0 to 1439. The minute of the
+      day is the time modulo 1440. When start is below end, the quiet hours run from start up to but not including end.
+      When start is above end they run past midnight: from start to the end of the day and from 0 up to but not including
+      end. When they are equal the user has no quiet hours. It replaces the old quiet hours and returns true. For a user not
+      added, or a minute outside 0 to 1439, it returns false and changes nothing. A new user has no quiet hours.
+    ask: How are quiet hours given, and can they run past midnight?
+    answer: As two minutes of the day. The start is quiet and the end is not, a start after the end runs past midnight, and equal minutes mean no quiet hours.
+  - id: interrupting
+    stage: quiet-hours
+    text: >-
+      Push and text interrupt and email does not. A delivery on a channel that interrupts, made while the user is in quiet
+      hours, waits instead of going out, and send's count leaves it out. Email goes out at once as before.
+    ask: Which channels do quiet hours stop?
+    answer: Push and text wait during quiet hours. Email still goes out at once.
+  - id: flush
+    stage: quiet-hours
+    text: >-
+      flush goes through the waiting deliveries in the order they began waiting, sends each one that may go out at this
+      time, and returns how many went out. The others keep waiting in their place. Quiet hours are read when flush is
+      called. The channels are chosen when send is called, so a waiting delivery still goes out if the user has since
+      turned that channel off.
+    ask: When does a held delivery go out, and what if the user's settings change meanwhile?
+    answer: When flush is called at a time it may go. The quiet hours in force at that call decide, but the channels were already chosen at send.
+  - id: pending
+    stage: quiet-hours
+    text: pending returns how many of the user's deliveries are waiting, and 0 for a user not added.
+    ask: Can I see what is still waiting for a user?
+    answer: pending counts the user's waiting deliveries, and is 0 for someone unknown.
+    volunteer: true
+  - id: fail-next
+    stage: retries
+    text: >-
+      fail_next makes the next count attempts on that channel fail, for any user, and replaces any count set before. A
+      count of 0 clears it. A name that is not a channel, or a count below 0, changes nothing. A delivery whose attempt
+      fails does not go out.
+    ask: How do we make a channel fail in a test?
+    answer: fail_next says how many of the channel's next attempts fail, across all users. A new call replaces the old count.
+  - id: attempts
+    stage: retries
+    text: >-
+      A delivery gets at most three attempts. When an attempt at time t fails and fewer than three were made, the delivery
+      waits, and flush tries it again once the time is t + 10 or later. When the third attempt fails it is given up, and its
+      line, such as "push a1", goes into failed for that user, oldest first. A delivery tried by flush keeps its place in
+      the waiting order, and flush tries each delivery at most once. A delivery held by quiet hours uses no attempt, and a
+      retry that falls due during quiet hours on a channel that interrupts keeps waiting.
+    ask: How often is a failed delivery retried, and when do we give up?
+    answer: Three attempts in all, each retry at least 10 minutes after the last failure, then it is given up and shown in failed. Quiet hours don't use up attempts.
+  - id: no-duplicates
+    stage: retries
+    text: >-
+      Only the delivery that failed is tried again. The alert's other channels that went out are never sent again. The alert
+      id stays used whether its deliveries went out, are waiting or were given up, so a repeated send still returns 0.
+      pending counts every waiting delivery, held or retrying. failed returns an empty list for a user not added.
+    ask: If push fails but email went out, what does the retry send?
+    answer: Only the push. Email is never sent twice, and sending the same alert id again still does nothing.
+  - id: add-channel
+    stage: new-channels
+    text: >-
+      add_channel adds a channel with a new non-empty name and returns true. New channels come after email, push and text,
+      in the order they are added. interrupts says whether quiet hours hold it, as for push and text. A new channel is off
+      for every user, those added before and after. From then on set_channel, fail_next and the rest treat it like the
+      others. An empty name or a name that is already a channel returns false and changes nothing.
+    ask: How is a new channel added, and who gets it?
+    answer: By name, with a flag for whether quiet hours hold it. It goes after the others and starts off for everyone.
+
+stages:
+  - id: send
+    title: Send by preference
+    goal: An alert reaches the user on every channel they have on, once.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: quiet-hours
+    title: Quiet hours
+    goal: Push and text wait while a user is in quiet hours, and go out later.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: retries
+    title: Retry without duplicates
+    goal: A failed delivery is tried again later, a few times, and nothing is sent twice.
+    minutes: {machine-coding: 35, implementation: 18}
+  - id: new-channels
+    title: New channels
+    goal: A new channel such as chat can be added while the framework runs.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: new-channels
+    say: Product wants chat as a fourth channel, and more may follow. What changes?
+    listenFor:
+      - Channels are a list the framework walks, not names written into the send path.
+      - Whether quiet hours hold a channel is a property of the channel, read by the one rule that decides.
+    stage: new-channels
+  - id: urgent
+    say: Security alerts must reach the user even during quiet hours. Where does that go?
+    listenFor:
+      - The alert gains a priority, and the single rule that holds deliveries reads it.
+      - The callers still say only what happened and to whom.
+  - id: digest
+    say: Users want one email a day that sums up their low-priority alerts, instead of one email each. How would you add it?
+    listenFor:
+      - Waiting deliveries already exist, so a digest is a bucket per user that flush turns into one delivery.
+      - Each alert id is still used once, even when many end up in one message.
+  - id: rate-limit
+    say: No user should get more than five texts an hour. Where does that rule live?
+    listenFor:
+      - Next to quiet hours, as another reason a delivery waits, decided in one place.
+      - Time is still an argument, so the count per hour can be tested.
+  - id: restart
+    say: The service restarts between a failed attempt and its retry. How do you avoid losing the alert or sending it twice?
+    listenFor:
+      - The used alert ids and the waiting deliveries must be stored, not only kept in memory.
+      - A key made of the alert id and the channel is handed to the provider, so a resend after a crash is ignored there.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A registry keeps the channels in delivery order, each knowing whether quiet hours
+    hold it and standing in for its provider. Each user's preferences, their channels and quiet hours, live in one object
+    that answers the only two questions a delivery asks: is this channel wanted, and must it wait now. A dispatcher turns an
+    accepted alert into one delivery per wanted channel, remembers every alert id it accepted, and keeps the deliveries that
+    must wait, held or retrying, in one list that flush walks, so a retry resends only the one channel that failed.
+
+hints:
+  - level: 1
+    text: Every alert raises three questions, which channels, now or later, and did it go. Try to give each one a single home.
+    when: stuck on where to start
+  - level: 2
+    text: Make one delivery for each channel the user has on, so each can be tracked on its own instead of the alert as a whole.
+    when: send has grown into one long method
+  - level: 3
+    text: Keep every alert id you have accepted. That one set makes a repeated send harmless, whatever the user's channels are.
+    when: a repeated send goes out again

@@ -1,0 +1,469 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  acl_versions: [812, 977]
+  set_versions: [41, 7]
+  sam_principals: 2
+  times: ['10:00:00', '10:00:05', '10:00:09', '10:00:12']
+  access_version: 'a-5530'
+  request_ids: ['q-7731', 'q-7731']
+  file_versions: [214, 213]
+  leo_sets: ['u-leo, team-design', 'u-leo, team-design, g-payments']
+  leo_set_versions: [19, 20]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one search from the designer to the index}
+  - {id: data, role: answer, label: what the index keeps}
+  - {id: index, role: answer, label: models that read the query}
+  - {id: ingest, role: answer, label: design files coming in}
+  - {id: access, role: answer, label: who may open what}
+  - {id: push, role: answer, label: how a change reaches the files}
+  - {id: learn, role: answer, label: checking results and quality}
+  network:
+    style: system
+    nodes:
+    - {id: designer, label: Designer, kind: client, layer: 0, note: types what they look for, hover: 'The search box in the design tool, and the page of results with their thumbnails'}
+    - {id: evals, label: Eval runner, kind: worker, lane: read, layer: 0, note: replays known searches, reveal: learn, hover: 'Replays a set of queries with known answers before any model or ranking change'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: checks who is asking, hover: 'Signs the person in and fixes their user id and organisation for the request'}
+    - {id: search, label: Search service, kind: service, lane: read, layer: 2, note: finds and vets results, hover: 'Runs a query over the shards, scores the best candidates, checks access, cuts snippets and serves thumbnails after a second check. Keeps no state of its own'}
+    - {id: principals, label: Principal sets, kind: cache, layer: 3, note: each person's groups, reveal: access, hover: 'For each user, every group, team and project they count as, nested groups included, with a version'}
+    - {id: oracle, label: Second checker, kind: worker, lane: read, layer: 4, note: rechecks what people saw, reveal: learn, hover: 'Checks sampled results, snippets and thumbnail links against the access service on its own path, never trusting the index'}
+    - {id: models, label: Query models, kind: service, lane: read, layer: 3, note: read the query and rank, reveal: index, hover: 'Our own GPUs for searches: the image-text model that embeds the query, and the cross-encoder'}
+    - {id: fanout, label: ACL fan-out, kind: worker, lane: write, layer: 3, note: takes changes to files, reveal: push, hover: 'Turns each access change into new reader rows for the files it reaches'}
+    - {id: indexer, label: Indexer, kind: worker, lane: write, layer: 3, note: turns edits into entries, reveal: ingest, hover: 'Waits for edits to settle, renders changed frames, has them captioned and embedded, and writes entries'}
+    - {id: iam, label: Access service, kind: external, layer: 5, note: says who may open what, reveal: access, hover: 'The source of truth for grants, groups and link visits. Answers may this user open this file, and publishes every change with a version'}
+    - id: shards
+      label: Index shards
+      kind: search
+      layer: 4
+      note: every frame, searchable
+      hover: 'Keyword and vector search over entries, with each file''s readers in an access column beside them'
+      compartments:
+      - title: each frame
+        lines:
+        - {text: 'frame → its words', reveal: data}
+        - {text: a sentence about its picture, reveal: data}
+        - {text: its picture as numbers, reveal: data}
+        - {text: the saved version it came from, reveal: data}
+      - title: each file
+        lines:
+        - {text: 'file → who may open it', reveal: access}
+        - {text: the access version read, reveal: push}
+    - {id: capmodels, label: Index models, kind: service, lane: read, layer: 4, note: describe each picture, reveal: ingest, hover: 'A separate GPU pool for indexing: the captioner and the same image-text model for thumbnails, so a backlog never queues ahead of a search'}
+    - {id: files, label: File service, kind: external, layer: 2, note: keeps the design files, reveal: ingest, hover: 'Holds the design files, renders frames, and reports every saved change'}
+    edges:
+    - {from: designer, to: gateway, label: searches}
+    - {from: gateway, to: search, label: passes on who asks}
+    - {from: evals, to: search, label: replays known searches, reveal: learn}
+    - {from: search, to: principals, label: reads the person's groups, reveal: access}
+    - {from: search, to: oracle, label: sends a sample, async: true, reveal: learn}
+    - {from: search, to: iam, label: asks before showing, reveal: access}
+    - {from: search, to: shards, label: looks up frames}
+    - {from: search, to: models, label: 'turns words to numbers, ranks', reveal: index}
+    - {from: principals, to: iam, label: copies memberships, reveal: access}
+    - {from: oracle, to: iam, label: asks again, reveal: learn}
+    - {from: fanout, to: iam, label: hears of changes, reveal: push}
+    - {from: fanout, to: shards, label: rewrites who may open, reveal: push}
+    - {from: indexer, to: shards, label: saves entries, reveal: ingest}
+    - {from: indexer, to: capmodels, label: has pictures described, reveal: ingest}
+    - {from: files, to: indexer, label: reports saved edits, async: true, reveal: ingest}
+
+- id: find
+  form: sequence
+  title: One search reaches the shards
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: designer, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: search, of: diagram}
+    - {id: principals, of: diagram}
+    - {id: models, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: designer, to: gateway, label: search, detail: 'Mia types "dark checkout with saved cards" into the search box.'}
+    - {from: gateway, to: search, label: forward, detail: 'The gateway checks the sign-in and passes the query on with her user id and organisation, both taken from the session, never from the page.'}
+    - {from: search, to: principals, label: principal set, detail: 'The search service reads the ids Mia counts as: her own, and every group, team and project she belongs to, nested groups included, with the set''s version.'}
+    - {from: principals, to: search, label: 'ids, version', reply: true, detail: 'For Mia that is {{heavy_principals}}; for most people a few dozen. It is read from memory while the query is embedded.'}
+    - {from: search, to: models, label: embed, detail: 'The image-text model turns the query into one vector, in the same space as the frames'' pictures, in {{embed_ms}}.'}
+    - {from: models, to: search, label: vector, reply: true, detail: The vector comes back.}
+    - {from: search, to: shards, label: search, detail: 'The query goes to every shard of her organisation that lists any of her ids, with her user id and set version. Each shard builds her filter, then runs keyword scoring and the vector search inside it.'}
+    - {from: shards, to: search, label: hits, reply: true, detail: 'Each shard returns its best entries. The two kinds of list are merged by rank, and the top {{rerank_candidates}} are kept.'}
+
+- id: page
+  form: sequence
+  title: The page is scored, checked and cut
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: designer, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: search, of: diagram}
+    - {id: models, of: diagram}
+    - {id: iam, of: diagram}
+    messages:
+    - {from: search, to: models, label: score, detail: 'The cross-encoder reads the query beside each candidate''s name, text and caption, and scores each pair.'}
+    - {from: models, to: search, label: scores, reply: true, detail: 'The scores come back in {{rerank_ms}}; across the fleet that is {{rerank_pairs}} at peak.'}
+    - {from: search, to: iam, label: check, detail: 'The top {{recheck_count}} go to the access service in one batched call: may this user open each file now?'}
+    - {from: iam, to: search, label: allowed, reply: true, detail: 'The answers come back with the organisation''s access version they were read at. A file that fails is dropped and the next one moves up.'}
+    - {from: search, label: snippets, detail: 'Snippets are cut from the result''s own file only. Thumbnail links are signed for this user; the thumbnail call asks the access service again before it sends a picture.'}
+    - {from: search, to: gateway, label: page, reply: true, detail: 'The page goes back whole, with no count of what was hidden.'}
+    - {from: gateway, to: designer, label: page, reply: true, detail: 'Mia sees it {{search_ms}} after she pressed enter.'}
+
+- id: share
+  form: sequence
+  title: An access change reaches the index
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: iam, of: diagram}
+    - {id: fanout, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: principals, of: diagram}
+    frames:
+    - {id: members, label: when a group's members change instead}
+    messages:
+    - {from: iam, to: fanout, label: changed, async: true, detail: 'The access service publishes an event: the agency group was removed from the Design team, at the organisation''s new access version.'}
+    - {from: fanout, to: iam, label: files under it, detail: 'A fan-out worker asks for the files whose readers come from the team: its projects, folders and files, stopping at any restricted folder.'}
+    - {from: iam, to: fanout, label: readers, reply: true, detail: 'For each file it gets the readers now, as principals never expanded into people, with the version the answer was read at, a page at a time.'}
+    - {from: fanout, to: shards, label: write rows, detail: 'It writes each file''s row in its shard''s access column, stamped with that version. A row that already has a newer one is left alone.'}
+    - {from: shards, to: fanout, label: applied, reply: true, detail: 'A file stops listing it in filters {{lag_s}} after the event; every file under the largest team, {{big_grant_s}}. The page check refuses those files from the first second.'}
+    - {from: iam, to: principals, label: members, async: true, frame: members, detail: 'No file row changes. The principal sets of the people affected are rebuilt and their version raised.'}
+
+- id: edit
+  form: sequence
+  title: An edited frame reaches the index
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: files, of: diagram}
+    - {id: indexer, of: diagram}
+    - {id: capmodels, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: files, to: indexer, label: changed, async: true, detail: 'The file service reports a saved change: the file, its version and the frames it touched.'}
+    - {from: indexer, label: wait, detail: 'The indexer waits until those frames have gone {{quiet_s}} without an edit, so an afternoon of small changes costs one pass.'}
+    - {from: indexer, to: files, label: render, detail: 'It asks for the current version of each touched frame: its names, text and component instances.'}
+    - {from: files, to: indexer, label: 'frame, image', reply: true, detail: 'It hashes each frame''s content, keeps only frames whose hash changed, and renders only those.'}
+    - {from: indexer, to: capmodels, label: 'caption, embed', detail: 'The captioner describes each picture in a sentence, and the image-text model embeds the thumbnail.'}
+    - {from: capmodels, to: indexer, label: 'caption, vector', reply: true, detail: 'A caption costs {{caption_s}} of GPU time. The entry can be written with its words and vector first, and the caption a few seconds later.'}
+    - {from: indexer, to: shards, label: write, detail: 'It writes the entries with the saved version they came from; a write older than the entry is refused. Readers are not on the entries.'}
+    - {from: shards, to: indexer, label: searchable, reply: true, detail: 'Search finds the new words and picture {{content_visible_s}} after the last edit.'}
+
+- id: delete
+  form: sequence
+  title: A deleted frame stays deleted
+  reveal:
+  - {id: delete, role: answer, label: the designer deletes a frame}
+  - {id: late, role: answer, label: a slow write for it arrives late}
+  sequence:
+    numbered: true
+    actors:
+    - {id: files, of: diagram}
+    - {id: indexer, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: files, to: indexer, label: frame deleted, async: true, detail: 'The file service reports that the frame Pay, dark was deleted in saved version {{given.file_versions[0]}} of checkout-flow.'}
+    - {from: indexer, to: shards, label: remove it, detail: 'The indexer removes the entry checkout-flow/pay-dark and leaves a marker with version {{given.file_versions[0]}} for an hour.'}
+    - {from: shards, to: indexer, label: removed, reply: true, detail: 'Searches stop finding the frame at once.'}
+    - {from: indexer, to: shards, label: write it again, reveal: late, detail: 'A slow retry from version {{given.file_versions[1]}}, made before the delete, tries to write the entry back.'}
+    - {from: shards, to: indexer, label: refused, reply: true, reveal: late, detail: 'The marker holds a newer version, so the old write is refused and the frame does not come back.'}
+
+- id: writes
+  form: chart
+  title: Index writes a second, by cause
+  caption: Writes for content changes and for access changes, to scale
+  reveal:
+  - {id: causes, role: answer, label: content against access}
+  - {id: every-entry, role: answer, label: if every entry carried its readers}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Frames with new content, value: '{{content_writes_per_s}}'}
+      - {label: Files with new readers, value: '{{acl_writes_per_s}}', tone: accent}
+      - {label: 'Entries, if each held its readers', value: '{{acl_entry_writes_per_s}}', tone: bad, reveal: every-entry}
+
+- id: schema
+  form: network
+  title: What the search keeps
+  caption: 'One row for each frame, component and file, with example rows'
+  reveal:
+  - {id: content, role: answer, label: what a frame becomes}
+  - {id: access, role: answer, label: who may read each file}
+  - {id: audit, role: answer, label: what each check leaves behind}
+  network:
+    style: tables
+    nodes:
+    - id: entries
+      label: entries
+      note: 'One row per frame, component or file, on the shard of its file.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: entry_id, sub: text, badge: pk, note: The file and the frame in it}
+        - {text: file_id, sub: text, badge: fk, ref: file_access.file_id, note: The file it belongs to}
+        - {text: kind, sub: text, note: 'frame, component or file'}
+        - {text: name, sub: text, note: 'Its name, its page and frame path'}
+        - {text: words, sub: text, note: 'Text on screen and component names, from this file only'}
+        - {text: caption, sub: text, note: A sentence describing the picture}
+        - {text: image_vec, sub: floats, note: Image-text embedding of the thumbnail}
+        - {text: content_hash, sub: text, note: An unchanged frame is not rendered again}
+        - {text: file_version, sub: int, note: 'The saved version it came from; an older write is refused'}
+      - title: example rows
+        columns: [entry_id, file_id, kind, name]
+        lines:
+        - cells: [checkout-flow/pay-dark, checkout-flow, frame, 'Pay, dark']
+        - cells: [brand-library/button, brand-library, component, 'Button / Primary']
+    - id: file-access
+      label: file_access
+      note: 'One row per file in each shard''s access column, written in place.'
+      reveal: access
+      compartments:
+      - title: columns
+        lines:
+        - {text: file_id, sub: text, badge: pk, note: The file}
+        - {text: readers, sub: list, note: 'Principals that may open it, never expanded into people'}
+        - {text: acl_version, sub: int, note: 'The organisation''s access version these readers were read at'}
+      - title: example rows
+        columns: [file_id, readers, acl_version]
+        lines:
+        - cells: [checkout-flow, 'team-design, g-payments', '{{given.acl_versions[0]}}']
+        - cells: [pricing-page, 'g-leads, u-sam', '{{given.acl_versions[1]}}']
+    - id: principal-sets
+      label: principal_sets
+      note: 'One row per user, rebuilt when a membership changes.'
+      reveal: access
+      compartments:
+      - title: columns
+        lines:
+        - {text: user_id, sub: text, badge: pk, note: The user}
+        - {text: principals, sub: list, note: 'Every id they count as, nested groups included'}
+        - {text: size, sub: int, note: How many}
+        - {text: set_version, sub: int, note: Raised on every change}
+      - title: example rows
+        columns: [user_id, principals, size, set_version]
+        lines:
+        - cells: [u-mia, 'team-design, g-payments, …', '{{heavy_principals}}', '{{given.set_versions[0]}}']
+        - cells: [u-sam, 'u-sam, g-agency', '{{given.sam_principals}}', '{{given.set_versions[1]}}']
+    - id: verdicts
+      label: oracle_verdicts
+      note: 'One row per thing a sampled response showed.'
+      reveal: audit
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: The search}
+        - {text: file_id, sub: text, badge: pk, note: The file the shown thing came from}
+        - {text: part, sub: text, badge: pk, note: 'result, snippet or thumbnail'}
+        - {text: access_version, sub: text, note: The version the check read}
+        - {text: verdict, sub: text, note: allowed or leak}
+      - title: example rows
+        columns: [request_id, file_id, part, access_version, verdict]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', pricing-page, result, '{{given.access_version}}', allowed]
+        - cells: ['{{given.request_ids[1]}}', brand-library, snippet, '{{given.access_version}}', leak]
+
+- id: flatten
+  form: row
+  title: Who may open two files
+  reveal:
+  - {id: grants, role: example, label: grants on the way down}
+  - {id: readers, role: answer, label: the readers of each file}
+  row:
+    strips:
+    - label: Grants above the files
+      cells:
+      - {text: 'Team Design', sub: its members view}
+      - {text: 'Project Checkout', sub: g-payments edit}
+    - label: A folder in the project
+      cells:
+      - {text: 'Pricing, restricted', sub: g-leads view}
+    - label: On the pricing page
+      cells:
+      - {text: Sam opened its link, sub: an agency guest}
+    - label: A file in Checkout
+      reveal: readers
+      cells:
+      - {text: team-design, sub: from the team, tone: good}
+      - {text: g-payments, sub: from the project, tone: good}
+    - label: The pricing page
+      reveal: readers
+      cells:
+      - {text: g-leads, sub: the folder, tone: good}
+      - {text: u-sam, sub: link opened, tone: good}
+    - label: Not on the pricing page
+      reveal: readers
+      cells:
+      - {text: team-design, sub: the folder stops it, tone: muted}
+
+- id: users
+  form: row
+  title: Three people search the largest organisation
+  reveal:
+  - {id: who, role: example, label: who searches and what they may read}
+  - {id: path, role: answer, label: how each shard searches for them}
+  row:
+    strips:
+    - label: 'Mia, design operations'
+      cells:
+      - {text: '{{heavy_principals}}', sub: reads most files}
+      - {text: Filtered walk, sub: 'on all {{big_org_shards}}', tone: accent, reveal: path}
+    - label: 'Leo, a product designer'
+      cells:
+      - {text: A few dozen ids, sub: reads two teams}
+      - {text: Filtered walk, sub: 'on all {{big_org_shards}}', tone: good, reveal: path}
+    - label: 'Sam, an agency guest'
+      cells:
+      - {text: '{{given.sam_principals}} ids', sub: reads a handful of files}
+      - {text: Exact comparison, sub: 'under {{scan_limit}}', tone: good, reveal: path}
+
+- id: latency
+  form: chart
+  title: One heavy search against the clock
+  caption: 'Where the time of one search goes, for two places to keep a file''s readers'
+  reveal:
+  - {id: per-file, role: answer, label: kept with the file}
+  - {id: per-entry, role: answer, label: kept on every frame}
+  chart:
+    x: {kind: number, label: ms after the query arrives}
+    bands:
+    - id: band-file
+      label: Kept with the file
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{t_shard}}', label: embed and shards, tone: accent}
+      - {start: '{{t_shard}}', end: '{{search_ms}}', label: 'score, check', tone: good}
+    - id: band-entry
+      label: Kept on every frame
+      ends: half
+      reveal: per-entry
+      spans:
+      - {start: '{{given.zero}}', end: '{{t_filter_entry}}', label: embed and filter, tone: bad}
+      - {start: '{{t_filter_entry}}', end: '{{search_entry_ms}}', label: 'walk, score, check'}
+
+- id: frame
+  form: row
+  title: What one frame gives the index
+  reveal:
+  - {id: frame, role: example, label: one frame and what is in it}
+  - {id: entry, role: answer, label: what its entry holds}
+  row:
+    strips:
+    - label: Words in the frame
+      cells:
+      - {text: 'Pay, dark', sub: its name}
+      - {text: Pay now, sub: text on screen}
+      - {text: Rectangle, sub: layer names}
+    - label: Its words, indexed
+      reveal: entry
+      cells:
+      - {text: kept, sub: as words, tone: good}
+      - {text: kept, sub: as words, tone: good}
+      - {text: left out, sub: noise, tone: muted}
+    - label: A button it uses
+      cells:
+      - {text: 'Button / Primary', sub: from the brand library}
+    - label: The button, indexed
+      reveal: entry
+      cells:
+      - {text: its name, sub: as stored here, tone: good}
+      - {text: not its notes, sub: another file, tone: muted}
+    - label: Its picture
+      cells:
+      - {text: Dark card form, sub: two saved cards}
+    - label: The picture, indexed
+      reveal: entry
+      cells:
+      - {text: caption, sub: one sentence, tone: good}
+      - {text: vector, sub: query's space, tone: good}
+
+- id: oracle
+  form: row
+  title: A run of changes, then a search
+  reveal:
+  - {id: run, role: example, label: a run of changes and a search}
+  - {id: shown, role: answer, label: what the search showed}
+  - {id: verdicts, role: answer, label: what the second checker says}
+  row:
+    strips:
+    - label: Sam's changes
+      cells:
+      - {text: '{{given.times[0]}}', sub: joins agency}
+      - {text: '{{given.times[1]}}', sub: opens a link}
+      - {text: '{{given.times[2]}}', sub: leaves agency}
+    - label: Then he searches
+      cells:
+      - {text: '{{given.times[3]}}', sub: for checkout}
+    - label: What it showed
+      reveal: shown
+      cells:
+      - {text: Result, sub: pricing page}
+      - {text: Snippet, sub: 'notes on its button'}
+      - {text: Hidden, sub: onboarding}
+    - label: 'The second checker, at {{given.access_version}}'
+      reveal: verdicts
+      cells:
+      - {text: allowed, sub: link opened, tone: good}
+      - {text: leak, sub: not his library, tone: bad}
+      - {text: right, sub: he left, tone: good}
+
+- id: outage
+  form: sequence
+  title: The access service stops answering
+  reveal:
+  - {id: down, role: setup, label: a search while the access service is down}
+  - {id: shown, role: answer, label: what the designer sees}
+  sequence:
+    actors:
+    - {id: designer, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: search, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: iam, of: diagram}
+    messages:
+    - {from: designer, to: gateway, label: searches}
+    - {from: gateway, to: search, label: passes on who asks}
+    - {from: search, to: shards, label: looks up frames}
+    - {from: shards, to: search, label: candidates, reply: true}
+    - {from: search, to: iam, label: 'may she?', lost: true}
+    - {from: search, label: no unchecked results, reveal: shown}
+    - {from: search, to: gateway, label: an error, reply: true, reveal: shown}
+    - {from: gateway, to: designer, label: an error, reply: true, reveal: shown}
+
+- id: sweep
+  form: sequence
+  title: A lost change is found the next day
+  reveal:
+  - {id: compare, role: answer, label: the daily sweep compares}
+  - {id: repair, role: answer, label: it repairs what differs}
+  sequence:
+    actors:
+    - {id: sweep, label: Daily sweep, kind: worker}
+    - {id: principals, of: diagram}
+    - {id: iam, of: diagram}
+    messages:
+    - {from: sweep, to: principals, label: "Leo's groups?"}
+    - {from: principals, to: sweep, label: '{{given.leo_sets[0]}}', reply: true, detail: 'His set, at version {{given.leo_set_versions[0]}}, misses g-payments: the event that added him was lost.'}
+    - {from: sweep, to: iam, label: "Leo's groups now?"}
+    - {from: iam, to: sweep, label: '{{given.leo_sets[1]}}', reply: true, detail: 'The access service, the source of truth, says he is in g-payments.'}
+    - {from: sweep, to: principals, label: rebuild his set, reveal: repair, detail: 'The sweep rebuilds the set and records the difference as a bug to chase.'}
+    - {from: principals, to: sweep, label: 'version {{given.leo_set_versions[1]}}', reply: true, reveal: repair, detail: 'Leo''s next search finds the payments files that were hidden from him.'}

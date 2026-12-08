@@ -1,0 +1,249 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A music app looks like a question about songs, but it is really a question about a place in a list. Everything the listener does is either adding to the list, moving the place, or changing the list around the place. The marks go to the person who sees that early, keeps the queue small, and keeps the rules for moving on out of it.</p>
+<p formats="classic">The prompt is only: design a music streaming app. None of the rules are on the table until you ask. Ask first about what the queue does, because it decides the classes. Ratings and radio can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What does a song consist of, and what if the same id is added twice?</p><p><b>Interviewer:</b> An id, an artist and an album, none of them empty. An id that is already there is refused and nothing changes.</p></div>
+<div class="talk"><p><b>You:</b> Can the same song be queued twice, and can I queue a song that is not in the catalog?</p><p><b>Interviewer:</b> The same song may be queued many times. A song that is not in the catalog is refused.</p></div>
+<div class="talk"><p><b>You:</b> What is current before anything plays, and what does upcoming show?</p><p><b>Interviewer:</b> Nothing is current before the first play, and upcoming is the whole queue. After that, upcoming is what comes after the current song.</p></div>
+<div class="talk"><p><b>You:</b> When exactly does a play go in the history?</p><p><b>Interviewer:</b> When the song starts, once. Reading the player, or a call that starts nothing, never records anything.</p></div>
+<div class="talk"><p><b>You:</b> What happens when the queue has run out?</p><p><b>Interviewer:</b> The empty string, and nothing changes. A song queued afterwards plays next.</p></div>
+<div class="talk"><p><b>You:</b> What happens to playlists, the queue and the history when a song leaves the catalog?</p><p><b>Interviewer:</b> Playlists lose it and keep the order of the rest. The queue and the history are left alone, so a queued song still plays.</p></div>
+<p>Three of those answers shape the design. "Songs that have played stay in the queue" says the queue is a list with a place in it, not a list that shrinks. "A play is recorded when the song starts" says the history is a second list with its own writer. And "the queue and the history are left alone" says the queue holds ids, not songs, so a removal elsewhere cannot reach into it.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>A catalog of songs, queued by id, played in exactly the order queued, with each play logged once.</li>
+<li>Albums, artists and playlists over the same catalog, and removal that leaves no hole.</li>
+<li>Moving, removing and shuffling the songs still to come, while the current song plays on.</li>
+<li>Later: repeat one song or the whole queue.</li>
+</ul>
+<p class="note">Left out, and said out loud: audio, song lengths, search, users and accounts, likes, and saving anything between runs. A song ends when the caller says it ended. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: song, album, artist, playlist, queue, history, listener, shuffle, repeat. Then drop every noun with no behaviour of its own. An album and an artist are only names on a song, so they stay strings, and "the songs of an album" is a question the catalog answers. A listener is not needed yet. What is left is a catalog, the playlists, a queue with a place, a history, and two small rules: how playback moves on, and how a shuffle orders songs.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>MusicPlayer</b></td><td>A library and a player</td><td>Passes each call along, and turns nothing into each method's empty answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Library</b></td><td>The catalog and the playlists</td><td>Adds songs, builds playlists, and on removal keeps both in step</td><td>Know about the queue or the history</td></tr>
+<tr><td><b>Catalog</b></td><td>The songs, in the order they were added</td><td>Adds, finds and removes songs, and lists an album or an artist</td><td>Know about playlists</td></tr>
+<tr><td><b>Playlists</b></td><td>Named lists of song ids</td><td>Creates lists, adds a song once, and forgets a song everywhere</td><td>Check that a song exists</td></tr>
+<tr><td><b>Song</b></td><td>An id, an artist and an album</td><td>Records one song</td><td>Change once made</td></tr>
+<tr><td><b>Player</b></td><td>The queue, the history, the shuffler and the modes</td><td>Starts a song: asks the mode where to go, moves the place, and logs the play</td><td>Know how any mode chooses, or how a shuffle orders</td></tr>
+<tr><td><b>PlayQueue</b></td><td>A list of song ids and the place in it</td><td>Adds, reports the current and upcoming songs, moves and removes the upcoming ones</td><td>Log plays, or decide what comes next</td></tr>
+<tr><td><b>History</b></td><td>The ids of songs that have started</td><td>Appends one id, and hands back a copy</td><td>Change an old entry</td></tr>
+<tr><td><b>PlaybackMode</b></td><td>Nothing</td><td>The shape of a rule that picks the next place from a place, a size and whether the song ended</td><td>Move the place or log anything</td></tr>
+<tr><td><b>Linear</b></td><td>Nothing</td><td>Goes to the next entry, and stops after the last</td><td>Repeat</td></tr>
+<tr><td><b>RepeatOne</b></td><td>The rule to fall back on</td><td>Stays on the current song when it ended, otherwise asks the fallback</td><td>Repeat a song the listener skipped</td></tr>
+<tr><td><b>RepeatAll</b></td><td>Nothing</td><td>Goes to the next entry, and back to the first after the last</td><td>Play an empty queue</td></tr>
+<tr><td><b>Shuffler</b></td><td>Nothing</td><td>Turns songs and a seed into one fixed order</td><td>Touch the queue</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The queue never logs, the history never moves a place, and a mode only answers a question. It returns a number and changes nothing, so the player stays the one place where a song starts.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>MusicPlayer</code> owns a <code>Library</code> and a <code>Player</code>. The library owns the catalog and the playlists. The player owns the queue, the history, the shuffler and the three modes, and it holds the library it was handed, only to ask whether a song exists. What repeating and shuffling added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture matter most. The first is that the queue is on the player's side and the songs are on the library's side, and the only line between them is the player asking <code>hasSong</code>. The queue holds ids, so a song removed from the catalog cannot corrupt it. The second is the hollow diamond from <code>RepeatOne</code> to <code>PlaybackMode</code>. A repeat-one rule is handed another rule when it is made, and asks it whenever the song did not just end. That is how one rule wraps another without copying it.</p>
+<p>In Python there is no <code>PlaybackMode</code> class. The three modes all have a <code>next</code> method, and that is enough for the player to call any of them. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:playnext}} follows <code>play_next()</code> with s1 and s2 queued, s1 playing and the mode off. The player asks the mode where to go and gets an index. A negative index means nothing starts, and then nothing at all changes. Otherwise the player moves the place, reads the song there, and logs it. Starting and logging sit in one method, so no path can start a song without logging it or log one without starting it.</p>
+<figure data-figure="playnext"></figure>
+<p><code>song_finished</code> is the same path with one difference: it tells the mode that the song ended on its own. Only <code>RepeatOne</code> cares. <code>play_next</code> passes false, so skipping on never repeats the current song, in any mode.</p>
+<p>{{fig:queue}} shows what the queue and the history hold after two plays. Upcoming is everything after the place, counted from 0. The played songs stay in the list, which is why the place is a number and not a pointer to the front.</p>
+<figure data-figure="queue"></figure>
+<p>The place has a short life of its own, and {{fig:place}} draws it. It starts on nothing, moves onto entries one at a time, and rests on the last one until something is added after it. Every call has an answer in every state, which answers "what if the queue has run out?" before the interviewer asks.</p>
+<figure data-figure="place"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>PlaybackMode</code>, with <code>Linear</code>, <code>RepeatOne</code> and <code>RepeatAll</code></td><td>A new way of moving on is a new class. The queue, the history and the way a song starts don't change.</td></tr>
+<tr><td class="good">Decorator</td><td><code>RepeatOne</code> wraps another mode</td><td>Repeat one song, otherwise as usual, without a copy of the usual rule</td></tr>
+<tr><td class="good">Facade</td><td><code>MusicPlayer</code></td><td>Callers see eighteen methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="good">Pure function</td><td><code>Shuffler</code></td><td>The same songs and seed always give the same order, so a test has one right answer and a second kind of shuffle sits beside it</td></tr>
+<tr><td class="bad">Observer, for the history</td><td>Left out</td><td>Nothing. One class starts songs, so it can write the log directly.</td></tr>
+<tr><td class="bad">A Song hierarchy</td><td>Left out</td><td>Nothing. Tracks, podcasts and ads would differ only by values the spec doesn't ask for.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, and it blocks a second listener.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The queue is a list and a place, and played songs stay</td><td>Upcoming is one slice, a move is one remove and insert, and nothing is ever lost</td><td>Deleting a song when it plays loses the way back, and repeating the whole queue would need a second copy</td></tr>
+<tr><td class="picked">The queue holds ids, not songs</td><td>Removing a song from the catalog can't leave a stale object in the queue</td><td>Storing songs duplicates data, and a queued song would drift from the catalog</td></tr>
+<tr><td class="picked">The history is its own list, written when a song starts</td><td>A skipped or refused call logs nothing, and a song that plays twice appears twice</td><td>Logging on enqueue records songs that never played. Logging in <code>current</code> records every read.</td></tr>
+<tr><td class="picked">A mode returns an index and changes nothing</td><td>Repeating is a new class, and starting and logging stay in one place</td><td>A mode that moves the place and logs itself copies that code into every mode</td></tr>
+<tr><td class="picked">The mode is told whether the song ended</td><td>Repeat one can tell a finished song from a skipped one without a second kind of call</td><td>A flag on the player is state that every mode must remember to read</td></tr>
+<tr><td class="picked">Shuffle is a function of the songs and a seed</td><td>One seed gives one order in every language, so tests need no chance</td><td>A random shuffle can't be tested, and the languages' generators disagree</td></tr>
+<tr><td class="picked">Playlists store ids and the library cleans them on removal</td><td>One method, <code>removeSong</code>, keeps the catalog and every playlist in step</td><td>Checking the catalog every time a playlist is read hides the hole instead of removing it</td></tr>
+<tr><td class="picked">Insertion order everywhere, from linked maps and lists</td><td>Albums, artists and playlists come back in the order the spec states in every language</td><td>A plain hash map or set has an order the languages disagree on</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer may ask about two taps on the skip button at once. Both calls read the place as 3, both ask the mode and get 4, and both log song 4. The listener heard one song and the history has two entries. Or the two interleave the other way, and one skip is lost. Either way a rule about exactly-once logging is broken.</p>
+<p>The fix is to make reading the place, moving it and logging one step. That step is already one method, <code>play</code> in the player. Put one lock on the player and take it in every one of its methods. The writers need it because they check and then change, and the readers, <code>current</code>, <code>upcoming</code> and <code>history</code>, need it too, or they see a play with the place moved and the log not yet written. In Java that is <code>synchronized</code>. In Python it is a lock held around the bodies.</p>
+<p>Shuffle is the subtle one. It reads the upcoming songs, orders them, and writes them back. If another thread enqueues a song between the read and the write, the write puts back the old list and the new song is lost. So <code>shuffleUpcoming</code> must hold the lock for the whole of read, order and replace.</p>
+<p>The library needs its own lock. <code>removeSong</code> changes the catalog and then every playlist, and a reader in between would see a playlist holding a song the catalog denies. One lock on the library around its methods fixes that. The player asks the library only short questions, <code>hasSong</code> and <code>playlist</code>, and takes the library's lock inside that call, never the other way round, so the two locks can't wait on each other.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per player and one per library are enough at this size. Several listeners need no more, because each has a player of its own.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    MusicPlayer, which the tests call
+library.py     Library, Catalog, Playlists
+models.py      Song
+player.py      Player
+playqueue.py   PlayQueue, History
+modes.py       Linear, RepeatOne, RepeatAll
+shuffler.py    Shuffler</code></pre>
+<pre data-lang="java"><code>MusicPlayer.java
+Library.java
+Catalog.java
+Playlists.java
+Song.java
+Player.java
+PlayQueue.java
+History.java
+PlaybackMode.java   what every mode shares
+Linear.java
+RepeatOne.java
+RepeatAll.java
+Shuffler.java</code></pre>
+<p>Java has one file for each class and the interface, and no package line. Python groups the small related classes in one file and goes without the interface.</p>
+<p>Add a small demo that adds four songs, queues them, plays two, shuffles the rest and prints the history. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the queue and the history passing before you make anything pretty. A queue that plays in order and logs once beats a clever set of modes on top of a broken place. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new way of moving on?" Point at the modes, and show that the queue and the history don't change.</li>
+<li>"Why does the queue hold ids?" So a removal from the catalog can't leave a stale object behind.</li>
+<li>"Why is there no Album or Artist class?" Because they would have no behaviour. A name on the song is enough.</li>
+<li>"How do you test the shuffle?" Call <code>Shuffler.shuffle</code> with a list and a seed. No queue needed.</li>
+<li>"What does play_next return at the end?" The empty string, and nothing changes.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries a mode that stage four adds. Until then, keep the player's rule as plain next-or-stop.</p>
+
+<h4 data-stage="play-queue"></h4>
+<p>Keep the songs in one map from id to song, so "is this song in the catalog?" is one lookup and a repeated id is refused at once. The queue is a list of ids and a number for the place, which starts at -1. Current is the entry at the place, and upcoming is the slice after it. {{fig:queue}} showed both. The history is a second list that grows only when a song starts.</p>
+<pre data-code="PlayQueue.current"></pre>
+<pre data-code="Player.enqueue"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_song</code>, <code>enqueue</code></td><td>O(1)</td><td>One lookup, one append</td></tr>
+<tr><td><code>play_next</code></td><td>O(1)</td><td>Move the place, read one entry, append one id</td></tr>
+<tr><td><code>upcoming</code>, <code>history</code></td><td>O(length)</td><td>A copy, so the caller can't change the real list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a blank artist or album, the same id added twice, a song that is not in the catalog, the same song queued twice, a play at the end of the queue (nothing changes), a song added after the end, and a read that must not log anything. Reading before the first play must give the empty string.</p>
+
+<h4 data-stage="library"></h4>
+<p>Add a library in front of the catalog and keep the playlists beside it. Albums and artists are filters over the catalog's map, which keeps insertion order, so a list comes back in the order songs were added. A playlist is a list of ids by name. Adding a song checks the catalog first, then asks the playlist to refuse a repeat.</p>
+<pre data-code="Library.removeSong"></pre>
+<p>Removal takes the song out of the catalog and then out of every playlist, and the others keep their order. It never touches the queue or the history, as the spec says. <code>album_songs</code> and <code>artist_songs</code> scan the catalog, so they are O(songs). Removal is O(playlists times their length). Queueing a playlist copies its ids to the end of the queue and leaves the playlist alone.</p>
+<p><b>Tests that catch people:</b> a song in two playlists removed from both, the order of the others after a removal, a removed song that still plays from the queue, an id added again after removal (it goes last), a duplicate in a playlist, and an empty or unknown playlist that queues nothing.</p>
+
+<h4 data-stage="reorder"></h4>
+<p>Positions count along upcoming from 0, so the queue turns a position into an index by adding the place and 1. A move removes the song at one position and inserts it at the other, and the rest keep their order. It checks both positions first, so a refused move changes nothing. The place never changes, so the current song is untouched.</p>
+<pre data-code="PlayQueue.move"></pre>
+<p>Shuffle is a separate class that knows nothing about the queue. It is given the upcoming songs and a seed, and walks from the end down to 1, swapping each position with one chosen by a fixed arithmetic step. {{fig:shuffle}} shows what it touches. The player hands the result back to the queue to replace the upcoming part, and that is the only write.</p>
+<figure data-figure="shuffle"></figure>
+<pre data-code="Shuffler.shuffle"></pre>
+<p>A move or a removal is O(upcoming). A shuffle is O(upcoming) too. In Java keep the state as a <code>long</code>, because the multiplication passes the largest 32-bit number.</p>
+<p><b>Tests that catch people:</b> a position out of range on either side, a move to the place it is already in (true, nothing changes), removing the current song (it can't be removed), a negative seed, a seed of 0, the same seed twice, the largest seed, and a shuffle with the played songs before it.</p>
+
+<h4 data-stage="modes"></h4>
+<p>Until now the player went to the next entry or stopped. Now that rule becomes a small object with one method, taking the place, the size and whether the song ended, and returning the index to start or -1. The player keeps the three modes in a map by name, and a mode starts as off. Setting a name that isn't in the map is refused and leaves the mode as it was.</p>
+<pre data-code="RepeatOne.next"></pre>
+<pre data-code="RepeatAll.next"></pre>
+<p>{{fig:modes}} lays out where each mode goes from the last entry. Repeat all wraps to index 0, and an empty queue still gives nothing. Repeat one acts only when the song ended on its own and something has started. Otherwise it asks the rule it wraps, so skipping on is exactly what it was. Nothing else in the player changes, and every call is still O(1).</p>
+<figure data-figure="modes"></figure>
+<pre data-code="Player.setRepeat"></pre>
+<p><b>Tests that catch people:</b> a song finished before anything has played, repeat one then a skip, repeat all on one song, repeat all on an empty queue, a bad mode name that must leave the mode alone, switching back to off after a wrap, and a reorder after the queue has wrapped.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="repeat-modes">"A listener wants one song on repeat, or the whole queue on repeat."</h4>
+<div class="strip">
+<div class="cls new"><b>RepeatOne, RepeatAll</b> <span>two new rules for moving on</span></div>
+<div class="cls changed"><b>Player</b> <span>keeps the rules by name, and sets one</span></div>
+<div class="cls changed"><b>MusicPlayer</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>PlayQueue</b> <span>same</span></div>
+<div class="cls"><b>History</b> <span>same</span></div>
+<div class="cls"><b>Library</b> <span>same</span></div>
+</div>
+<p>How the next song is chosen is its own part, so the queue knows nothing about repeating. A new way of moving on is a new class, and the way songs are started and logged stays the same.</p>
+
+<h4 data-twist="sleep-timer">"Playback should stop after a number of songs the listener picks."</h4>
+<div class="strip">
+<div class="cls new"><b>StopAfter</b> <span>a rule that wraps another and counts starts</span></div>
+<div class="cls changed"><b>Player</b> <span>builds it and resets the count when it is set</span></div>
+<div class="cls changed"><b>MusicPlayer</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>PlayQueue, History, Linear</b> <span>same</span></div>
+</div>
+<p>It is one more rule for moving on, counted at the point a song starts. Once the count is reached, it answers -1. The queue and the history are not touched, and it wraps the rule in force the way repeat one does.</p>
+
+<h4 data-twist="spread-shuffle">"Shuffle should avoid putting two songs by the same artist side by side when it can."</h4>
+<div class="strip">
+<div class="cls new"><b>SpreadShuffler</b> <span>a second kind of shuffle, beside the first</span></div>
+<div class="cls changed"><b>Catalog, Library</b> <span>answer which artist an id belongs to</span></div>
+<div class="cls changed"><b>Player</b> <span>chooses which shuffler to use, and hands it the artist lookup</span></div>
+<div class="cls changed"><b>Shuffler</b> <span>becomes one of two kinds of shuffle</span></div>
+<div class="cls"><b>PlayQueue, History</b> <span>same</span></div>
+</div>
+<p>Shuffling is a part of its own that takes songs and returns an order, so a second kind sits beside the first. The queue holds only ids, so the new part needs a way to look up a song's artist, which only the catalog knows. It still works from a seed, so a test keeps one right answer.</p>
+
+<h4 data-twist="two-listeners">"Two listeners share the catalog, and each has a queue, a history and a repeat mode of their own."</h4>
+<div class="strip">
+<div class="cls changed"><b>MusicPlayer</b> <span>holds one player for each listener</span></div>
+<div class="cls"><b>Player</b> <span>same, made once for each listener</span></div>
+<div class="cls"><b>Library, Catalog, Playlists</b> <span>same, shared</span></div>
+<div class="cls"><b>PlayQueue, History, the modes</b> <span>same, one set for each player</span></div>
+</div>
+<p>The catalog and the playlists are shared, and the queue, the history and the mode belong to a listener. The player was never a singleton, so having two is only a map from listener to player, each handed the same library.</p>
+
+<h4 data-twist="gone-songs">"A song removed from the catalog should be skipped when its turn in the queue comes."</h4>
+<div class="strip">
+<div class="cls changed"><b>Player</b> <span>asks the library before it starts a song, and skips on if it is gone</span></div>
+<div class="cls"><b>Library, Catalog</b> <span>same</span></div>
+<div class="cls"><b>PlayQueue</b> <span>same</span></div>
+<div class="cls"><b>History</b> <span>same</span></div>
+</div>
+<p>The check moves to the moment a song is about to start, which the player can check by asking the library, as it already does in enqueue. The history only records songs that really started, so a skipped one never appears.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Deleting a song from the queue when it plays, so the played songs and the way back are gone.</li>
+<li>Logging a play when a song is queued, or when <code>current</code> is read, instead of when it starts.</li>
+<li>Branches on a repeat flag inside <code>play_next</code>, so every new way of moving on edits the one method that starts songs.</li>
+<li>A shuffle that uses chance, which no test can check, or one that moves the song playing.</li>
+<li>Storing song objects in the queue, so a removed song lingers there as a copy.</li>
+<li>Removing a song from the catalog but not from the playlists, or reordering a playlist's other songs on removal.</li>
+<li>A move that changes the order before it has checked both positions, so a refused move leaves a mess.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, an empty string or an empty list.</li>
+<li formats="classic machine-coding">No answer for two skips at once.</li>
+</ul>
+</section>

@@ -1,0 +1,294 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do I need to draw the game, or play sound?
+    answer: No. The tests read the board one row at a time as text.
+    figures: [clear:settled]
+  - question: Does the piece fall by itself on a timer?
+    answer: Not in what you build. Falling a row is an input the tests call. Be ready to say where a timer would go.
+  - question: Is there a score or a level?
+    answer: No. Only the number of rows cleared is counted.
+  - question: Is there a delay before a landed piece settles, so the player can still slide it?
+    answer: No. A piece that can't fall settles at once.
+  - question: How many players, and do they play against each other?
+    answer: One player on one device. Each object is one game.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break if the player's keys and a timer called together, but don't build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the Tetris class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: Tetris
+    responsibility: The front door the tests call. It passes each call on to the game, and puts in the game a loaded save builds.
+  - class: Game
+    responsibility: The referee. It takes every input, keeps a moved or turned piece only if the board says it fits, settles pieces and brings the next one, and logs each input it takes.
+  - class: Board
+    responsibility: The grid of settled squares. It says whether squares fit, settles a piece, removes full rows and shows a row, but never knows what is falling.
+  - class: Piece
+    responsibility: The falling piece as a value of shape, turn and position. Moving or turning makes a new one, so a move can be tried and dropped.
+  - class: Shape
+    responsibility: One of the seven shapes, with its box size and its squares in each turn, worked out from one list by one rule.
+  - class: PieceBag
+    responsibility: Deals shapes seven at a time, each bag shuffled from the seed, so the order is fair and repeatable.
+  - class: SeededRandom
+    responsibility: The game's only source of chance, giving the same numbers from the same seed in any language.
+    optional: true
+  - class: Recording
+    responsibility: A saved game as the size, the seed and the inputs. It reads and writes the text and plays the inputs into a new game.
+
+approaches:
+  - id: one-grid
+    name: One grid holding everything
+    idea: The class the tests call keeps a single grid, writes the falling piece into it, erases it before each move and writes it back after, with a branch per shape for turning.
+    keyInsight: It runs, but every move has a moment when the grid is wrong, clearing a row can cut the falling piece, and turning is 28 pictures typed by hand.
+    commonMistakes:
+      - A collision found after the piece was already moved, and the move left half undone.
+      - Random pieces from a shared random source, so no game can be played again.
+  - id: piece-object
+    name: A piece object that moves itself and checks the board
+    idea: A Piece class with move and turn methods that change its own position and ask the board for collisions, undoing themselves when they hit something.
+    keyInsight: Better, because the piece and the board are apart. But undoing a move by hand is easy to get wrong, and the save file still has to capture the board, the bag and the generator.
+    commonMistakes:
+      - The piece knows the board, so the board and the piece both decide what fits.
+      - The save writes the grid, and forgets the bag, so the loaded game deals different pieces.
+  - id: values-and-log
+    name: Candidates checked by the board, chance from the seed, saves as inputs
+    strong: true
+    idea: >-
+      The falling piece is a value; moving or turning returns a new one, and the game keeps it only if the board says its
+      squares fit. Turns come from one list of squares per shape and one rule. A bag shuffles all seven shapes with a
+      generator started from the seed. Every input the game takes is logged as a letter, so a save is the size, the seed
+      and the letters, and loading builds a new game and presses them again.
+    keyInsight: >-
+      A refused input changes nothing because nothing was changed to try it. And since everything follows from the seed
+      and the inputs, saving those two is enough to rebuild the game exactly, on any machine.
+    commonMistakes:
+      - Loading by a separate path that sets the board directly, which drifts from the rules of play.
+      - Logging only inputs that moved something, so the log depends on answers it should reproduce.
+
+wrongApproaches:
+  - id: move-then-undo
+    idea: Move the piece, then check for a collision, and move it back if there is one.
+    whyWrong: For a moment the game is in a state that isn't allowed, and every input needs its own way back. A missed case leaves the piece inside a wall.
+    counterexample: A turn pushes one square of the piece past the left wall. Walk me through what your game holds between the turn and the check.
+    probe: What would it take to know a move fits before you make it?
+    figures: [turns, drop]
+  - id: piece-in-the-grid
+    idea: Write the falling piece into the same grid as the settled squares.
+    whyWrong: Every move must erase and redraw it, and clearing rows can't tell the falling squares from the settled ones.
+    counterexample: The falling piece is just above a row that becomes full. Which squares does your clear remove?
+    probe: Which squares can a full row be made of?
+    figures: [clear:settled, classes:base]
+  - id: shapes-by-hand
+    idea: Type each shape's four turns as separate pictures, or write a turning branch per shape.
+    whyWrong: Twenty-eight pictures or seven branches, and one wrong square is a bug only one shape shows.
+    counterexample: One of the J's turns has a square in the wrong place. How would you find it, and how many places would you check?
+    probe: Is there one rule that turns any shape inside its box?
+    figures: [turns]
+  - id: rows-one-by-one
+    idea: Find each full row and remove it, shifting everything above down by one, before looking for the next.
+    whyWrong: After the first removal the rows above have new numbers, so a second full row is easy to miss or remove twice.
+    counterexample: Two rows are full and the row between them is not. Step through your loop.
+    probe: Could you build the new board from the rows you keep instead?
+    figures: [clear]
+  - id: plain-random
+    idea: Choose each new piece at random from the seven, with a random source the whole program shares.
+    whyWrong: The same shape can come many times in a row or not at all for a long time, and nothing can play the game again the same way.
+    counterexample: The player asks for the game they just lost to be played back. Which pieces does your game deal the second time?
+    probe: What would have to be stored, or started the same way, for the pieces to come again in the same order?
+    figures: [bag]
+  - id: save-the-board
+    idea: Save the grid, the falling piece and the score, and load them back.
+    whyWrong: The pieces still to come depend on the generator, which is lost, and the save shows only the end, not how the game got there.
+    counterexample: After a load, the next piece differs from the one the saved game would have dealt. What else should the save have held?
+    probe: What is the smallest thing that decides everything in a game?
+    figures: [save]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which one class decides whether a piece fits, and does anything else need to?
+    when: The piece and the board each have collision checks.
+  - level: 2
+    text: What if moving a piece gave you a new piece to look at, instead of changing the one you have?
+    when: Moves are made and then undone by hand.
+  - level: 3
+    text: Write down how one square moves when the box turns a quarter clockwise. Does that work for every shape?
+    when: Turns are typed per shape.
+  - level: 4
+    text: Where does chance come from in your game, and could two runs from the same start deal the same pieces?
+    when: Pieces come from a shared random source.
+  - level: 5
+    text: If the seed and the player's inputs decide everything, what is the smallest thing you need to keep?
+    when: The save holds the board and the bag's state.
+
+deepDives:
+  - question: The player presses left against the wall. Walk me through what changes in your game.
+    goodAnswer: Nothing. The game makes the moved piece, the board says a square is off the board, and the new piece is dropped. The old piece is still the falling one.
+    stage: falling
+    push: >-
+      Every input now makes a new piece just to look at it. What does that cost, and when would it start to matter?
+    figures: [drop, classes:base]
+  - question: Two full rows have a row between them that isn't full. How does your code clear them?
+    goodAnswer: It keeps the rows that aren't full, in order, and puts as many empty rows on top as it removed. The row between ends up just above the old bottom. One pass, and the order of rows can't go wrong.
+    stage: falling
+    push: >-
+      Four rows clear at once at the top of a tall board. Does your one pass still hold, and what does it cost?
+    figures: [clear]
+  - question: How do you make sure the next piece is the same in Python and Java from the same seed?
+    goodAnswer: The bag owns a generator with a fixed formula, starts it from the seed, and shuffles each bag in a fixed way. Nothing uses the language's own random source, which differs.
+    stage: falling
+    push: >-
+      Someone changes the shuffle to draw two numbers for each swap instead of one. What breaks, and which test catches it?
+    figures: [bag]
+  - question: The player's keys and a falling timer call the game at the same moment. What can go wrong?
+    goodAnswer: Both read the same falling piece and each writes back its own candidate, so a move or a fall is lost, or a settled piece comes back. One lock on the game, or better one queue of inputs that a single thread takes from, makes each input one step and gives the log one order.
+    stage: falling
+    push: >-
+      You chose one queue of inputs. In what order do a key press and a tick land in the log, and does a replay agree?
+    figures: [drop, life]
+  - question: Why is a refused input written into the log?
+    goodAnswer: The log records what the player did, not what happened. Replaying it asks the game the same question and gets the same refusal. Logging only accepted inputs would need the answer before writing, and nothing is gained.
+    stage: replay
+    push: >-
+      A saved game was written by an older version whose turning rule differed. Does loading it give the same game, and what would you store to know?
+    figures: [save, classes:replay]
+  - question: A saved text has inputs after the point where the game ended. What does your load do?
+    goodAnswer: It presses them like any input. The game is over, so each is refused and not logged, and a new save holds only the inputs up to the end.
+    stage: replay
+    push: >-
+      Load is called while a game is paused. What does the new game start as, and what happens to the old game's log?
+    figures: [life, save]
+
+followUps:
+  - question: A player reports a bug in a saved game. How would you reproduce it?
+    goodAnswer: Load their saved text. The seed and the inputs decide everything, so it plays out the same on any machine. Stopping one input before the end shows the moment before the bug.
+    twist: replay-check
+    figures: [save]
+  - question: Pieces should now fall by themselves, faster as more lines are cleared. What changes?
+    goodAnswer: A tick input with the time, which moves the piece down when it is due, and a small rule for speed by lines cleared. The tick goes into the log, so replay still works. The timer making ticks sits outside the game.
+    twist: gravity
+    figures: [life, drop]
+  - question: Players want a turn against a wall to nudge the piece sideways rather than fail. What changes?
+    goodAnswer: The turn tries the turned piece at a short list of offsets and keeps the first that fits. Candidates already cost nothing, so it is the same check in a loop. The list can be per shape.
+    twist: wall-kicks
+    figures: [turns]
+  - question: Clearing rows should score points, more for several at once. Where does that go?
+    goodAnswer: A scoring rule given the number of rows each settle cleared, which the board already reports. The board doesn't change, and replay gives the same score.
+    twist: scoring
+    figures: [clear]
+  - question: Players can now set the falling piece aside once per piece and swap it back later. What changes?
+    goodAnswer: The game keeps one held shape and a flag cleared when a piece settles. Holding is a new input letter, so it is logged and replayed like the rest.
+    twist: hold
+    figures: [save, classes:base]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A turn against the wall that must be refused and change nothing, two full rows apart from each other, and the same seed giving the same pieces. Each breaks silently.
+    figures: [turns, clear, bag]
+
+rubric:
+  - dimension: modelling
+    strong: Separates the settled board, the falling piece as a value, the shapes as data and the bag, and keeps squares and inputs as plain values.
+    weak: One grid holds everything, or a class per shape with its own turning code.
+  - dimension: extensibility
+    strong: A new shape is data, a timer is an input, a scoring rule is its own part; they can say which classes stay untouched for each twist.
+    weak: Each new feature is a branch inside the move code, and the save format must change with every rule.
+  - dimension: correctness
+    strong: Refused inputs change nothing, rows apart clear together, turns stay inside their box, the bag repeats from the seed, and a loaded game matches the saved one.
+    weak: Pieces end up inside walls, the second full row is missed, or a loaded game deals different pieces.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, one method that decides what fits, turns from one rule, one path for play and replay.
+    weak: Long move methods with copied bounds checks, magic numbers for the board, separate code for loading.
+  - dimension: testing
+    strong: Runs early and often with a fixed seed, and names the cases that catch people, a wall turn, rows apart, a game that ends, before the interviewer does.
+    weak: Tests only a single drop, or depends on whatever pieces happen to come.
+  - dimension: communication
+    strong: Asks how the next piece is chosen and what a save must hold, says out loud why nothing reads a clock, and names what is left out.
+    weak: Talks about drawing and sound while the falling piece is unbuilt.
+
+# The reference's classes no one reads at the start, and the twists' words.
+neverReveal:
+  - command pattern
+  - PieceBag
+  - SeededRandom
+  - wall kick
+  - set the falling piece aside
+safeWords:
+  - {for: "command pattern", say: "keeping every input as a letter in a list"}
+  - {for: "PieceBag", say: "the part that deals the next shape"}
+  - {for: "SeededRandom", say: "the game's one source of chance"}
+  - {for: "wall kick", say: "nudging a turned piece sideways"}
+  - {for: "set the falling piece aside", say: "keeping one piece back for later"}
+
+interviewerNotes: >-
+  The marks are in two places: whether a move is tried on a candidate piece and kept only if the board says it fits, so a
+  refused input changes nothing; and whether everything follows from the seed and the inputs, so a save can be the inputs
+  and a load a replay. Most candidates write the falling piece into the grid; let them, then ask what clearing a row does to
+  it. Watch the row clear with two full rows apart. Save ten minutes for twists: gravity shows whether time is an input,
+  and reproducing a bug shows whether they understand why the log beats a saved board. In an implementation round, keep to
+  the stage that is open: don't mention pausing or saving early, and when a stage's tests pass, give the next stage in a
+  sentence or two. A candidate who asks for a demo is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Two ideas carry this game. First, never change the falling piece to see whether a move works: make the moved piece as
+    a new value, ask the board whether its squares are free, and keep it only if they are. Then a refused move is simply a
+    candidate thrown away. Second, make the game a machine whose output depends only on where it starts and what it is told.
+    The pieces come from a bag shuffled with a generator started from the seed, and time is an input. Then a saved game is
+    just the seed and the list of inputs, and loading it is pressing the same buttons again.
+  prerequisites:
+    - Two-dimensional grids and checking that a row and column are in range
+    - The difference between changing an object and making a new one
+    - What a seeded pseudo-random generator is, and why two runs from one seed agree
+  analogies:
+    - A tailor holding a garment up to you before cutting. The piece is tried against the board, and only cut into it when it fits.
+    - A recipe and a list of steps. Give someone the same ingredients and the same steps and they make the same cake; you don't need to send them the cake.
+  lesson:
+    - ask: >-
+        A hard drop sends an I to the last column of a board four wide. Follow that one call through the classes.
+      goal: >-
+        Makes each moved piece as a new value, asks the board whether its squares are free, keeps the last piece that fit, settles it, clears full rows and takes the next shape from the dealer.
+      figures: [drop]
+    - ask: >-
+        Open the game. The player presses left against the wall. How does your game find out the move fails, and what has changed?
+      goal: >-
+        Makes the moved piece as a new value, asks the board whether its squares are free, and drops it if not, so nothing has changed.
+      figures: [drop]
+    - ask: >-
+        Open the board and the falling piece. What does the board hold, and what does the falling piece hold?
+      goal: >-
+        Keeps the settled squares in the board and the falling piece apart from it, as a value of shape, turn and position, and says only the board decides what fits.
+      figures: [drop]
+    - ask: >-
+        Turn the T once inside its box. Where does each square go, and does the same rule turn every shape?
+      goal: >-
+        Gives one rule for a quarter turn clockwise, row r and column c going to row c and the box's last column minus r, and says each shape's turns come from one list.
+      figures: [turns]
+    - ask: >-
+        Two rows are full with a row between them that is not. What does the board look like after clearing?
+      goal: >-
+        Keeps the rows that aren't full in their order and puts one empty row on top for each removed row, in one pass.
+      figures: [clear]
+    - ask: >-
+        Open the part that deals the next shape. Where does the next shape come from, so the order is fair and the same game can be played again?
+      goal: >-
+        Deals bags of all seven shapes, each shuffled by a generator started from the seed, and uses no shared random source.
+      figures: [bag]
+    - ask: >-
+        The game can now be paused, saved and loaded. What did that change touch, and what can a game be doing?
+      goal: >-
+        Names playing, paused and over, says a piece with no room at the top ends the game and that only a load starts another, and adds the seed and a list of every input to the game.
+      figures: [classes:replay, life]
+    - ask: >-
+        What is the smallest thing a save must hold to rebuild the game exactly?
+      goal: >-
+        Says the size, the seed and every input taken, refused ones too, and that load builds a new game and presses them again.
+      figures: [save]
+  practiceVariants:
+    - change: Let a turn try one square left and one square right when it doesn't fit.
+      teaches: Reusing candidate pieces to search for a place that fits.
+    - change: Let pieces fall on a timer that speeds up.
+      teaches: Turning time into an input so tests and replays stay exact.
+    - change: Add a score for rows cleared together.
+      teaches: Keeping a rule apart from the board and feeding it what the board reports.

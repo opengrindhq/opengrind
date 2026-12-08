@@ -1,0 +1,272 @@
+using System.Text.Json;
+using OpenGrind.Core;
+using OpenGrind.Session;
+using OpenGrind.Speech;
+using static OpenGrind.Speech.Tests.Audio;
+
+namespace OpenGrind.Speech.Tests;
+
+/// The engines on the real model files: skipped, with the reason, where the files aren't. Never downloads. The
+/// clips are the bench's (windows/tools/voice-bench/make-clips.py): 24 lines the Mac's speech bench speaks, in two system voices.
+public class RealModelTests
+{
+    private static string? ClipsFolder()
+    {
+        var configured = Environment.GetEnvironmentVariable("OG_SPEECH_CLIPS");
+        var folder = configured is { Length: > 0 } ? configured
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "VMs", "opengrind-win11", "voice-clips");
+        return File.Exists(Path.Combine(folder, "clips.json")) ? folder : null;
+    }
+
+    private static string Clips() => ClipsFolder() ?? SkipClips();
+
+    private static string SkipClips()
+    {
+        Assert.Skip("the bench's clips aren't on this machine (set OG_SPEECH_CLIPS to a folder made by windows/tools/voice-bench/make-clips.py)");
+        return "";
+    }
+
+    private sealed record Clip(string File, string Id, string Text);
+
+    private static List<Clip> Load(string voice)
+    {
+        var folder = Clips();
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "clips.json")));
+        return document.RootElement.GetProperty("clips").EnumerateArray()
+            .Where(c => c.GetProperty("voice").GetString() == voice)
+            .Select(c => new Clip(Path.Combine(folder, c.GetProperty("file").GetString()!), c.GetProperty("id").GetString()!, c.GetProperty("text").GetString()!))
+            .ToList();
+    }
+
+    private static float[] Read16k(string path)
+    {
+        var (samples, rate) = WavFile.Read(path);
+        return StreamingResampler.Resample(samples, rate, 16_000);
+    }
+
+    private static string[] Words(string text) =>
+        new string(text.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) || c == '\'' ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    private static (int Errors, int Length) Wer(string reference, string hypothesis)
+    {
+        var r = Words(reference);
+        var h = Words(hypothesis);
+        var d = new int[r.Length + 1, h.Length + 1];
+        for (var i = 0; i <= r.Length; i++) d[i, 0] = i;
+        for (var j = 0; j <= h.Length; j++) d[0, j] = j;
+        for (var i = 1; i <= r.Length; i++)
+            for (var j = 1; j <= h.Length; j++)
+                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (r[i - 1] == h[j - 1] ? 0 : 1));
+        return (d[r.Length, h.Length], r.Length);
+    }
+
+    /// The Smart Turn fixture's synthetic input (`make_smart_turn_fixture.py`), regenerated sample for sample as the Mac's test does.
+    private static float[] FixtureSignal()
+    {
+        const int n = 32_000;
+        var duration = n / 16_000.0;
+        ulong state = 12345;
+        var output = new float[n];
+        for (var i = 0; i < n; i++)
+        {
+            var t = i / 16_000.0;
+            var envelope = Math.Min(1.0, t / 0.02) * Math.Min(1.0, (duration - t) / 0.02);
+            var tone = 0.30 * Math.Sin(2 * Math.PI * 150 * t) + 0.20 * Math.Sin(2 * Math.PI * 450 * t + 0.3) + 0.10 * Math.Sin(2 * Math.PI * 1200 * t + 1.1)
+                       + 0.05 * Math.Sin(2 * Math.PI * 2500 * t + 2.0) + 0.02 * Math.Sin(2 * Math.PI * 5000 * t);
+            state = (state * 1_103_515_245 + 12345) % 2_147_483_648;
+            var noise = (state / 2_147_483_648.0 - 0.5) * 0.02;
+            output[i] = (float)(envelope * tone + noise);
+        }
+        return output;
+    }
+
+    [Fact]
+    public void SmartTurnScoresTheMacsFixtureAsTheMacDoes()
+    {
+        using var detector = new SmartTurnDetector(Path.Combine(ModelsFolder.Require("smartturn", "smart-turn-v3.2-gpu.onnx"), "smart-turn-v3.2-gpu.onnx"));
+        var probability = detector.Predict(FixtureSignal());
+        // The fixture's score is ONNX Runtime's on the published file (0.3089932); Core ML matched it to 1e-7 on the Mac.
+        Assert.True(Math.Abs(probability - 0.3089932) < 1e-4, $"{probability}");
+    }
+
+    [Fact]
+    public void SmartTurnRefusesFeaturesOfTheWrongSize()
+    {
+        using var detector = new SmartTurnDetector(Path.Combine(ModelsFolder.Require("smartturn", "smart-turn-v3.2-gpu.onnx"), "smart-turn-v3.2-gpu.onnx"));
+        Assert.Throws<InvalidOperationException>(() => detector.Run(new float[80 * 799]));
+    }
+
+    [Fact]
+    public async Task SileroSeesSpeechInASpokenLineAndNothingInSilence()
+    {
+        var folder = ModelsFolder.Require("silero", "silero_vad.onnx");
+        using var model = new SileroVoiceModel(Path.Combine(folder, "silero_vad.onnx"));
+        var clip = Read16k(Load("samantha")[0].File);
+        var silent = await model.Probability(new float[4096], 0);
+        Assert.True(silent < 0.2f, $"silence scored {silent}");
+        var scores = new List<float>();
+        for (var at = 4096; at + 4096 <= clip.Length; at += 4096) scores.Add(await model.Probability(clip[at..(at + 4096)], 1));
+        Assert.True(scores.Count(s => s > 0.7f) >= scores.Count / 2, $"speech scored {string.Join(" ", scores.Select(s => s.ToString("F2")))}");
+    }
+
+    [Fact]
+    public async Task TheBatchRecogniserReadsTheBenchLinesBackAndSaysHowSureItIs()
+    {
+        var folder = ModelsFolder.Require("tdt", "encoder-model.int8.onnx");
+        using var tdt = new ParakeetTdtTranscriber(folder);
+        int errors = 0, length = 0;
+        foreach (var clip in Load("samantha").Take(6))
+        {
+            var turn = await tdt.Recognize(Read16k(clip.File));
+            var (e, n) = Wer(clip.Text, turn.Text);
+            errors += e;
+            length += n;
+            Assert.NotNull(turn.Confidence);
+            Assert.InRange(turn.Confidence!.Value, 0.3f, 1f);
+        }
+        Assert.True(errors / (double)length < 0.1, $"word error rate {errors}/{length}");
+        // A "yes" shorter than the model's minimum is padded, not refused; silence has no words and no confidence.
+        Assert.Null((await tdt.Recognize(new float[16_000])).Confidence);
+        _ = await tdt.Recognize(new float[1_000]);
+    }
+
+    [Fact]
+    public async Task TheStreamingRecogniserGivesPartialsAndTheEndOfTheUtterance()
+    {
+        var folder = ModelsFolder.Require("eou", "parakeet-eou-encoder.onnx");
+        using var eou = new ParakeetEouTranscriber(folder);
+        var clip = Load("samantha")[1];
+        var audio = Concat(Read16k(clip.File), Silence(1.0));
+        StreamingTranscript last = new("", false);
+        var partials = new List<string>();
+        // As the microphone delivers it: 10 ms blocks.
+        for (var at = 0; at < audio.Length; at += 160)
+        {
+            last = await eou.Append(audio[at..Math.Min(audio.Length, at + 160)]);
+            if (last.Text.Length > 0 && (partials.Count == 0 || partials[^1] != last.Text)) partials.Add(last.Text);
+        }
+        var (errors, length) = Wer(clip.Text, last.Text);
+        Assert.True(errors / (double)length <= 0.35, $"heard “{last.Text}” for “{clip.Text}”");
+        Assert.True(partials.Count >= 3);
+        Assert.True(last.EndOfUtterance);
+        await eou.Reset();
+        Assert.Equal("", (await eou.Append([])).Text);
+    }
+
+    [Fact]
+    public async Task PocketTtsSpeaksALineThatTheBatchRecogniserUnderstands()
+    {
+        var pocketFolder = ModelsFolder.Require("pocket", "flow_lm_main_int8.onnx");
+        var tdtFolder = ModelsFolder.Require("tdt", "encoder-model.int8.onnx");
+        if (!File.Exists(Path.Combine(pocketFolder, "mimi_encoder.onnx"))) Assert.Skip("the voice encoder isn't on this machine");
+        var reference = Path.Combine(Clips(), "reference.wav");
+        if (!File.Exists(reference)) Assert.Skip("the bench's reference recording isn't on this machine");
+
+        var root = Path.Combine(Path.GetTempPath(), "og-pocket-" + Guid.NewGuid());
+        try
+        {
+            var paths = new AudioPaths(root);
+            var files = new ClonedVoiceFiles(paths);
+            var id = Guid.NewGuid();
+            Directory.CreateDirectory(paths.ClonedVoices);
+            File.Copy(reference, files.Clip(id));
+            using var tts = new PocketTts(pocketFolder, seed: 7);
+            var engine = new PocketTtsEngine(tts, new PocketTtsEngine.Voice.Cloned(files.Clip(id)), paths);
+            Assert.Equal(ClonedVoiceFiles.Pack, engine.WeightsID);
+            Assert.StartsWith("clone-", engine.VoiceID);
+            await engine.Prepare();
+            // The embedding is kept, so the next time the encoder isn't needed.
+            Assert.True(File.Exists(ClonedVoiceFiles.EmbeddingFile(files.Clip(id), paths)));
+
+            var pieces = 0;
+            var samples = new List<float>();
+            await foreach (var piece in engine.Synthesize("Take your time, and tell me what you are thinking."))
+            {
+                pieces++;
+                samples.AddRange(piece);
+            }
+            Assert.True(pieces >= 2, "audio arrives in pieces, not all at the end");
+            Assert.InRange(samples.Count / 24_000.0, 1.5, 8);
+            using var tdt = new ParakeetTdtTranscriber(tdtFolder);
+            var heard = await tdt.Recognize(StreamingResampler.Resample([.. samples], 24_000, 16_000));
+            var (errors, length) = Wer("Take your time, and tell me what you are thinking.", heard.Text);
+            Assert.True(errors <= 2, $"spoken back as “{heard.Text}” ({errors} of {length} words wrong)");
+
+            // A cancelled synthesis stops.
+            using var cancel = new CancellationTokenSource();
+            var count = 0;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await foreach (var _ in engine.Synthesize("A long sentence that would take a while to say in full, so it is cut off part way through it.", cancel.Token))
+                {
+                    if (++count == 2) cancel.Cancel();
+                }
+            });
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public async Task EveryBuiltInVoiceFileOnDiskSpeaksALineThatTheBatchRecogniserUnderstands()
+    {
+        var pocketFolder = ModelsFolder.Require("pocket", "flow_lm_main_int8.onnx");
+        var tdtFolder = ModelsFolder.Require("tdt", "encoder-model.int8.onnx");
+        var voices = Directory.Exists(Path.Combine(pocketFolder, "voices")) ? Directory.GetFiles(Path.Combine(pocketFolder, "voices"), "*.safetensors") : [];
+        if (voices.Length == 0) Assert.Skip("no built-in voice files are on this machine");
+
+        var root = Path.Combine(Path.GetTempPath(), "og-pocket-" + Guid.NewGuid());
+        try
+        {
+            using var tts = new PocketTts(pocketFolder, seed: 7);
+            Assert.Equal(ClonedVoiceFiles.Pack, tts.Pack);
+            using var tdt = new ParakeetTdtTranscriber(tdtFolder);
+            foreach (var file in voices)
+            {
+                var name = Path.GetFileNameWithoutExtension(file);
+                var engine = new PocketTtsEngine(tts, PocketTtsEngine.Named(name), new AudioPaths(root), Path.GetDirectoryName(pocketFolder));
+                await engine.Prepare();
+                var samples = new List<float>();
+                await foreach (var piece in engine.Synthesize("Take your time, and tell me what you are thinking.")) samples.AddRange(piece);
+                Assert.InRange(samples.Count / 24_000.0, 1.5, 8);
+                var heard = await tdt.Recognize(StreamingResampler.Resample([.. samples], 24_000, 16_000));
+                var (errors, length) = Wer("Take your time, and tell me what you are thinking.", heard.Text);
+                Assert.True(errors <= 2, $"{name} spoken back as “{heard.Text}” ({errors} of {length} words wrong)");
+            }
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public async Task SpokenAnswersGoThroughTheWholeEarsWithTheRealModels()
+    {
+        var root = ModelsFolder.Root ?? SkipModels();
+        foreach (var (set, file) in new[] { ("silero", "silero_vad.onnx"), ("smartturn", "smart-turn-v3.2-gpu.onnx"), ("eou", "parakeet-eou-encoder.onnx"), ("tdt", "encoder-model.int8.onnx") })
+            ModelsFolder.Require(set, file);
+        using var manager = new SpeechModelManager(root);
+        var models = new SpeechModels(await manager.VadModel(), await manager.StreamingTranscriber(), await manager.SmartTurnModel(), await manager.TurnTranscriber());
+        var input = new FileSpeechInput(models);
+        var log = new EventLog<SpeechInputEvent>();
+        log.Follow(input.Events);
+        await input.Start();
+        var clip = Load("samantha")[2];
+        input.Inject(Concat(Silence(0.6), Read16k(clip.File), Silence(1.2)));
+        await input.WaitUntilIdle();
+        await log.CatchUp(input.EventsSent);
+        var events = log.Events.Where(e => e.Kind() is not "level").ToList();
+
+        Assert.Equal(["started", "paused"], events.Select(e => e.Kind()).Where(k => k is "started" or "paused").Take(2));
+        var transcript = events.OfType<SpeechInputEvent.Transcript>().Last();
+        var (errors, length) = Wer(clip.Text, transcript.Text);
+        Assert.True(errors / (double)length <= 0.15, $"“{transcript.Text}” for “{clip.Text}”");
+        var score = events.OfType<SpeechInputEvent.TurnScore>().Last().Probability;
+        Assert.InRange(score, 0, 1);
+        Assert.Contains(events, e => e is SpeechInputEvent.Evidence);
+        Assert.Contains(events, e => e is SpeechInputEvent.Partial);
+    }
+
+    private static string SkipModels()
+    {
+        Assert.Skip("the speech models aren't on this machine (set OG_SPEECH_MODELS)");
+        return "";
+    }
+}

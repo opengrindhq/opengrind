@@ -1,0 +1,221 @@
+schema: 1
+scale:
+  - '{{reachable_users}} can receive a push. Teams create about {{candidates_per_user}} for each person, and about {{sends_per_user}} go out today.'
+  - 'A decision is due within {{decision_budget}}. Sends peak at {{peak_send_qps}}.'
+  - 'In all, {{candidates_per_day}} are created, but only about {{send_share}} are sent, and about {{open_pct}} of delivered messages are opened within a day.'
+  - 'Return and mute labels settle after {{retention_days}}, so {{waiting_sends}} sit in the window.'
+clarifications:
+  - question: What should go up if this works?
+    answer: Return visits that help the user, and fewer mutes and opt-outs. Clicks alone are not the goal.
+  - question: Which channel, and who creates the candidates?
+    answer: Push first. Many teams create candidates as a steady stream, each with a type, a priority hint and an expiry.
+  - question: Can a team force a message out?
+    answer: Only rule-bound ones such as security alerts and receipts. They skip the model but count toward the contact total.
+  - question: How big is this?
+    answer: '{{reachable_users}} can receive a push, with about {{candidates_per_user}} each every day and about {{sends_per_user}} sent today.'
+  - question: How fast must a decision come back?
+    answer: Within {{decision_budget}} of a candidate arriving. A scheduled pass picks the time of day.
+  - question: Can users control what they get?
+    answer: Yes, they can mute per channel and per type, and that is a hard rule.
+  - question: What do we log today, and what outcomes do we see?
+    answer: Delivery receipts, opens and mutes. We see outcomes only for messages the old system sent and that reached a device.
+    figures: [bias:day]
+  - question: Can we run experiments and send some messages at random?
+    answer: Yes, on a share of users and a small random share of sends, within a loss budget someone owns.
+  - question: Is there something to beat today?
+    answer: Today there is a fixed cap per person and a priority order by team. Assume nothing better exists.
+  - question: Should I design content creation, the delivery provider or the consent flow?
+    answer: No. Assume they exist, and say where you call and log them.
+approaches:
+  - id: fixed-cap
+    name: A fixed cap and a priority order
+    idea: Send up to a fixed number of candidates per person per day, in priority order by team, at the usual hour.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every model must beat in an experiment.
+    commonMistakes:
+      - Presenting it as the answer rather than the baseline
+  - id: open-threshold
+    name: A model that predicts opens, with a threshold
+    idea: Train trees on delivered sends to predict an open, and send when the chance is above a threshold.
+    keyInsight: It is the right idea for a first model, but open is the wrong label, and the data only shows what the old system sent.
+    commonMistakes:
+      - Treating held candidates as negatives
+  - id: value-policy
+    name: Rules, a value model, and a policy with limits
+    idea: Cheap rules narrow the candidates, a value model predicts open, return gain and mute risk for each survivor and combines them with scaled weights, and a policy sends within the remaining sends and a hard cap. The served features are logged with the chance of each action, and a small random slice and a control group of users give labels for what was held.
+    keyInsight: The label follows from the goal, the stages follow from the deadline, and the logging follows from the need to learn about what the old system did not send.
+    strong: true
+    commonMistakes:
+      - Tuning the combined weights on offline open rate instead of an experiment
+      - Leaving the cap inside the model instead of in the policy
+wrongApproaches:
+  - id: open-label
+    idea: Train on opens, since they are plentiful and final within a day.
+    whyWrong: The model learns to send whatever gets tapped, including messages that people open and then mute. It also takes credit for people who would have returned anyway.
+    counterexample: A message is opened and the person mutes the app a week later. An open model counts it as a success.
+    probe: A person opens a message and mutes the app a week later. What does your model learn from that?
+    figures: [labels]
+  - id: held-negatives
+    idea: Treat every candidate that was never sent as a negative example.
+    whyWrong: A held candidate has no outcome at all. Calling it a negative teaches the model that whatever the old system held was not worth sending.
+    counterexample: A useful message was held only because the old cap was reached, and the model learns that it was worthless.
+    probe: A candidate was held yesterday. What outcome do you have for it, and where does it come from?
+    figures: [bias]
+  - id: score-all
+    idea: Score every candidate of every person with the rich model.
+    whyWrong: Scored one after another, the rich model would spend more than the whole deadline on one person. Spread over cores it fits, but each decision holds several cores, and the cost across the stream is several times larger than needed, mostly spent on candidates a rule forbids anyway.
+    counterexample: Scoring all of one person's candidates takes longer than the time allowed for the decision.
+    probe: How long would your model take to score everything one person has waiting, and how long do you have?
+    figures: [time]
+  - id: model-limits
+    idea: Let the model decide how often to contact each person, with no cap outside it.
+    whyWrong: A wrong reward or a drifted score turns straight into a flood for the people the model likes, and nothing bounds the load or the harm.
+    counterexample: A person who opens often is sent more and more, and mutes the app.
+    probe: What stops the system from sending too much to a person it thinks will respond?
+    figures: [bands]
+  - id: split-by-send
+    idea: Test a new policy by giving each send a random policy.
+    whyWrong: One person then sees both policies, so fatigue and returns mix, and neither policy is measured cleanly.
+    counterexample: A person gets some sends from each policy and mutes the app. Neither policy can be blamed.
+    probe: Your test gives each send its own random policy. Walk me through what one person's month looks like in it, and what you can conclude about either policy.
+    figures: [experiment]
+hints:
+  - level: 1
+    text: Before the model, what exactly counts as a send that worked, and what should not count?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: How many candidates could the rich model score in the time you have?
+    when: They score everything, or never mention the deadline.
+  - level: 3
+    text: For a candidate that was held, what outcome do you have?
+    when: They train on past sends as if every candidate had been seen.
+  - level: 4
+    text: What bounds how much one person can receive if your model is wrong?
+    when: They put the frequency limit only inside the model.
+  - level: 5
+    text: Your new policy wins offline. What would convince you it helps real people over a month?
+    when: They trust offline results, or split a test by send.
+deepDives:
+  - question: What counts as a good send, and how could your label mislead the model?
+    goodAnswer: Rejects the open alone because it rewards bait and credits returns that were coming anyway. Uses three labels split by speed, the open within a day, a return gain and a mute, with the slow ones joined only after the window settles. Combines them once, with each part scaled before it is added. Names noise from auto-opens and previews, and says the return gain needs random sends to estimate. For the push, the open label calls the type a success and the mute label sees nothing, so the fatigue shows only as fewer returns and falling opens; the return gain read from random sends catches it after the window, and the fatigue cost should also read the drop in the person's own recent open rate, which moves within days.
+    push: One message type is opened by most people who get it, and those who get it most often stop opening anything from the app within two weeks, without ever muting. What does each of your labels say about that type?
+    figures: [labels, example, pipeline]
+  - question: How do you get from a whole day of candidates to one decision within the deadline?
+    goodAnswer: Works out that scoring everything takes longer than the deadline, then puts cheap eligibility rules first, the rich model on what is left, and a policy last. Shows the time for each stage and the cost in cores, and says how a good candidate dropped by the rules would be found.
+    push: One team starts creating many more candidates. Which stage feels it first, and what do you do?
+    figures: [funnel, time, serve]
+  - question: What should the model predict, and how do the predictions become one order?
+    goodAnswer: Starts from the fixed cap, then trees on open, then a value per action inside a policy, with several outputs combined by weights the product can tune. Says the neural model must beat trees inside the time the scorer has, and that logged chances must stay on.
+    push: The product team wants more weight on returns and less on opens. What do you change, and what do you need before it ships?
+    figures: [heads, diagram:score]
+  - question: What do your logs fail to show, and what do you do about it?
+    goodAnswer: Says outcomes exist only for delivered sends the old system chose, so undelivered sends and held candidates have none. Fixes it with a small random slice whose chances are logged and used as weights, and a control group of users with no optional sends. Reports the effective sample size, clips weights, and knows a type with zero chance cannot be evaluated.
+    push: A candidate type was never sent by the old system. What can your model say about it?
+    figures: [bias, diagram:rules]
+  - question: How do you limit contact for one person while trading short clicks against long-term return?
+    goodAnswer: Puts a fatigue cost in the score from mute risk and contact load, then enforces the remaining sends and a hard cap in the policy, from exact contact counts. Names the cost on each side, mutes for too much and returns for too little, and watches the share of users who get nothing. For the push, the alerts went out regardless and count toward the cap of {{hard_cap}}, so one optional slot is left; the friend's message competes for it on its value like any other, and if such messages deserve more, making them rule-bound is a product decision, not a model one.
+    push: A security incident sends one person four alerts before noon, and that afternoon a friend's message for them arrives. What does your policy do with it, and is that what you want?
+    figures: [bands, diagram:limits]
+followUps:
+  - question: A brand-new user has no history. What happens?
+    goodAnswer: The baseline cap and priority order apply, with user history features left explicitly empty, and the random slice gives early evidence. The model is trained with that missing condition, so it handles it.
+  - question: The feature store is slow at peak. What reaches the model?
+    goodAnswer: An explicit missing value and a reason, trained for, and the baseline policy if the model's inputs are too thin. The contact count is different, since the cap needs it and the baseline cap needs it too, so if it cannot be read, optional sends are held until it can, and rule-bound alerts still go.
+    figures: [serve]
+  - question: Mutes rise in one cohort after a launch. What do you do?
+    goodAnswer: A mute guardrail stops the test, the policy for that cohort is pulled back, and the fatigue weight is retuned in a new experiment.
+    figures: [experiment]
+  - question: How often do you retrain, and why not everything daily?
+    goodAnswer: The open model daily, since its label is final in a day. The value model weekly, since return and mute labels need the whole window.
+  - question: What breaks first as volume grows?
+    goodAnswer: Scoring cost at peak, then the feature store reads. Tighten the rules pass first, batch more, and only then change the model.
+rubric:
+  - dimension: framing
+    strong: Asks what the business wants to move, then turns it into the extra value of one send, with open, return and mute as separate labels. Rejects the open alone for a reason.
+    weak: Starts with a model. Optimizes opens or clicks without asking about fatigue or return.
+  - dimension: dataAndFeatures
+    strong: Logs the decision with its served features and chance, joins outcomes by decision id, splits the label by speed, names noise and selection, and keeps contact counts fresh.
+    weak: Lists features with no source or freshness, treats held candidates as negatives, or looks features up later.
+  - dimension: modelChoice
+    strong: Starts from a fixed cap, works out why a cheap rules pass must come before the rich model, and chooses a value per action with a policy and logged chances, tied to this problem.
+    weak: One model over every candidate, or a model named from memory with no reason.
+  - dimension: evaluation
+    strong: Separates offline gates and a shadow run from an experiment split by user, long enough for the slow label, with mute guardrails and stop rules. Knows the logs only show what was sent, and uses a random slice and a control group.
+    weak: Judges a launch by offline open rate, splits by send, or trusts logged data as if every candidate had been tried.
+  - dimension: servingAndMonitoring
+    strong: Meets the deadline with stages, enforces the cap from exact counts, falls back to the fixed policy, and watches team volumes, open rate against predicted, mute rate and the starved share.
+    weak: Treats the model as finished once trained, with no plan for drift, a missing feature or a flooding team.
+  - dimension: communication
+    strong: Leads from goal to label, logs, stages, policy and experiment, checks assumptions, and keeps the board and the talk in step.
+    weak: Long silences, or a list of features and models with no thread, and a board that drifts from the talk.
+neverReveal:
+  - contextual bandit
+  - propensity
+  - uplift
+  - counterfactual
+  - holdout
+  - send budget
+safeWords:
+  - {for: contextual bandit, say: a policy that learns the value of each action}
+  - {for: propensity, say: the logged chance of the action}
+  - {for: uplift, say: the extra return caused by a send}
+  - {for: counterfactual, say: what would have happened without the send}
+  - {for: holdout, say: users kept on the current policy}
+  - {for: send budget, say: how many more messages a person may get today}
+interviewerNotes: >-
+  Most candidates jump to a model that predicts opens. Let them, and see whether they come back to what a good send
+  is without being asked. Save about six minutes for framing, nine for data and labels, ten for the model and the stages,
+  eleven for the deep dive, and six for evaluation and monitoring. The strongest signals are the label split by speed,
+  the point that outcomes exist only for what was sent and delivered, the sum that forces a cheap pass first, and a limit
+  on contact that lives in the policy. Push on whichever they skip. Do not drill on model architecture beyond one clear
+  reason. Weak answers stop at training, so keep the last minutes for the experiment and for what drifts.
+teaching:
+  intuition: >-
+    Start from the goal and work backwards. The business wants people to come back and not to mute, so a send worked
+    if it caused a useful return, not merely a tap. Then ask what outcomes we have: only for what the old system sent
+    and delivered. That fault shapes the logging, the random slice and the experiment. One sum, the time to score everything
+    against the deadline, forces the stages. Last, a limit on contact belongs in the policy, where it can be seen and changed.
+  prerequisites:
+    - What a label and a training example are
+    - The difference between offline evaluation and an experiment
+    - What a probability that is calibrated means
+    - Why logged data reflects the policy that produced it
+  analogies:
+    - A friend who texts you. A message is welcome while it is rare and useful, and it turns into noise as it becomes frequent.
+  lesson:
+    - ask: A team sends one candidate. What does each part do with it, and what should go up if this works?
+      goal: Follows the candidate from the API to the send policy, the timer and the push gateway, says useful return visits should rise and mutes fall rather than opens, and names the fixed cap with team priority as the baseline every model must beat.
+      figures: [diagram:start]
+    - ask: Here are four sends and what happened after each. What would each label call a success?
+      goal: Rejects the open alone because it rewards bait and credits returns that were coming anyway, and says the value of a send is the extra return minus the cost of a mute.
+      figures: [diagram:logs, labels]
+    - ask: How do the logs become examples, and when is each label final?
+      goal: Joins outcomes to the features the scorer served by decision id, so training never sees the future, and splits the label so the open trains after a day while only return and mute wait.
+      figures: [diagram:logs, pipeline, example, load]
+    - ask: For one person's candidates, what outcomes do we ever see?
+      goal: Says outcomes exist only for delivered sends the old system chose, and fixes it with a small random share whose chance is logged and used as a weight, since only a random send shows what a held candidate would have done.
+      figures: [diagram:logs, bias]
+    - ask: How many candidates can the rich model score in the time one decision has?
+      goal: Works out that scoring everything takes longer than the deadline, and puts cheap exact rules with contact counts kept fresh in seconds before the rich model, which then scores only what is allowed.
+      figures: [diagram:rules, funnel, time]
+    - ask: What should the model predict, and how do several predictions become one order?
+      goal: Predicts open, return gain and mute risk, scales each part before combining them into one score, and keeps the weights as a product dial changed by experiment, not by retraining.
+      figures: [diagram:score, heads]
+    - ask: This person has already been sent some today. What does the system do with the rest, and with a security alert?
+      goal: Enforces the sends left, a fatigue cost and a hard cap in the policy so a wrong reward can never flood one person, counts alerts toward the cap but never holds them, and names the cost of sending too much and of holding too much.
+      figures: [diagram:limits, bands, alert]
+    - ask: Walk one candidate through every part, then one day of learning. What happens when the team sends the same candidate twice?
+      goal: Walks both flows, says where the two halves meet, commits the decision before the reply so a retry gets the same answer and spends no second send, and rescores a held candidate at the next decision unless it has expired.
+      figures: [diagram:learn, serve, learn, retry, held]
+    - ask: Your new policy wins offline. What happens before everyone gets it?
+      goal: Runs an experiment split by person for long enough for the slow label, with mute guardrails and stop rules, after offline gates and a shadow run.
+      figures: [diagram:learn, experiment]
+    - ask: A month in, what would change first, how would you see it, and what happens when features go missing or mutes rise after a release?
+      goal: Names team volumes, open rate against predicted and mute rate per cohort as signals that move before the slow labels settle, falls back to the fixed policy when features are missing and holds optional sends without the contact count, and rolls back by moving the model pointer.
+      figures: [diagram:rules, shift, features-down, rollback]
+  practiceVariants:
+    - change: The product has a second channel, email.
+      teaches: The choice of channel joins the decision, and contact load must be counted across channels.
+    - change: Only a tiny share of users may ever be sent a random message.
+      teaches: The random slice shrinks, weights grow large, and the effective sample size becomes the limit.
+    - change: Messages must be sent in real time with no scheduling pass.
+      teaches: The time of day can no longer be chosen, so the hold decision carries more of the weight.

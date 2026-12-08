@@ -1,0 +1,71 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: products, label: Products in the range, value: 40000, unit: products}
+    - {id: stores, label: Stores that sell them, value: 1500, unit: stores}
+    - {id: range_pct, label: Share of products a store carries, value: 25, unit: '%'}
+    - {id: horizon_weeks, label: Weeks ahead each forecast covers, value: 8, unit: weeks}
+    - {id: order_lead_weeks, label: Weeks an order takes to arrive, value: 2, unit: weeks}
+    - {id: quantiles, label: Values forecast for each series week, value: 3, unit: values}
+    - {id: value_bytes, label: Bytes for one forecast value, value: 8, unit: bytes}
+    - {id: history_weeks, label: Weeks of history kept for training, value: 104, unit: weeks}
+    - {id: train_sample_pct, label: Share of history rows used in one training run, value: 10, unit: '%'}
+    - {id: shortage_cost, label: Cost of one unit short, value: 3, unit: cost units}
+    - {id: excess_cost, label: Cost of one unit left over, value: 1, unit: cost units}
+    - {id: stockout_pct, label: Series weeks with a stockout, value: 8, unit: '%'}
+    - {id: intermittent_pct, label: Series that sell in few weeks, value: 60, unit: '%'}
+    - {id: new_products_per_week, label: New products launched each week, value: 400, unit: products}
+    - {id: warehouses, label: Warehouses that order, value: 40, unit: warehouses}
+    - {id: publish_window_hours, label: Time allowed to publish a week's forecast, value: 6, unit: h}
+    - {id: score_us, label: Core time to score one series week, value: 200, unit: µs}
+    - {id: batch_cores, label: Cores in the weekly batch run, value: 400, unit: cores}
+    - {id: per_series_fit_s, label: Core time to fit one series alone, value: 2, unit: core-s}
+    - {id: backtest_origins, label: Forecast dates in one backtest, value: 12, unit: dates}
+    - {id: test_pct, label: Stores that follow the new forecast in a test, value: 20, unit: '%'}
+    - {id: experiment_weeks, label: Weeks a new forecast is tested in stores, value: 12, unit: weeks}
+    - {id: retention_weeks, label: Weeks published forecasts are kept, value: 156, unit: weeks}
+  formulas:
+    - {id: series, label: Product and store pairs forecast, formula: 'products * stores * range_pct / 100', unit: pairs}
+    - {id: forecast_rows, label: Series weeks forecast in one run, formula: 'series * horizon_weeks', unit: rows}
+    - {id: forecast_bytes, label: Bytes published each week, formula: 'forecast_rows * quantiles * value_bytes', unit: bytes}
+    - {id: retained_bytes, label: Bytes of forecasts kept for accuracy checks, formula: 'forecast_bytes * retention_weeks', unit: bytes}
+    - {id: history_rows, label: Series weeks in the full history, formula: 'series * history_weeks', unit: rows}
+    - {id: train_rows, label: Rows in one training sample, formula: 'history_rows * train_sample_pct / 100', unit: rows}
+    - {id: target_quantile, label: Level the stock is set at, formula: '100 * shortage_cost / (shortage_cost + excess_cost)', unit: '%'}
+    - {id: censored_per_week, label: Series weeks cut short by a stockout each week, formula: 'series * stockout_pct / 100', unit: series weeks}
+    - {id: sparse_series, label: Pairs that sell in few weeks, formula: 'series * intermittent_pct / 100', unit: pairs}
+    - {id: new_series_per_week, label: New pairs with no history each week, formula: 'new_products_per_week * stores * range_pct / 100', unit: pairs}
+    - {id: new_share, label: Share of pairs that are new, formula: '100 * new_series_per_week / series', unit: '%'}
+    - {id: useful_horizon, label: Weeks that can still change an order, formula: 'horizon_weeks - order_lead_weeks', unit: weeks}
+    - {id: warehouse_series, label: Product and warehouse pairs for totals, formula: 'products * warehouses', unit: pairs}
+    - {id: score_core_s, label: Core time to score one weekly run, formula: 'forecast_rows * score_us / 1000000', unit: core-s}
+    - {id: forecast_wall_s, label: Time to score one weekly run on the batch, formula: 'score_core_s / batch_cores', unit: s}
+    - {id: slack_s, label: Window left after scoring, formula: 'publish_window_hours * HOUR - forecast_wall_s', unit: s}
+    - {id: per_series_core_h, label: Core time to fit every series alone, formula: 'series * per_series_fit_s / HOUR', unit: core-h}
+    - {id: per_series_wall_h, label: Time to fit every series alone on the batch, formula: 'per_series_core_h / batch_cores', unit: h}
+    - {id: backtest_core_h, label: Core time to score a backtest, formula: 'forecast_rows * backtest_origins * score_us / 1000000 / HOUR', unit: core-h}
+    - {id: backtest_wall_h, label: Time to score a backtest on the batch, formula: 'backtest_core_h / batch_cores', unit: h}
+    - {id: test_stores, label: Stores in the test group, formula: 'stores * test_pct / 100', unit: stores}
+    - {id: observe_weeks, label: Weeks until the last order placed has arrived, formula: 'experiment_weeks + order_lead_weeks', unit: weeks}
+rubric:
+  strong:
+    - Turns the stock cost into a forecast of a distribution and sets the order level from the cost ratio, not from the average
+    - Knows sales are not demand when a shelf is empty and handles the stockout weeks and what the old system stocked
+    - Treats promotions and holidays as known future inputs and logs the plan as it stood at forecast time
+    - Validates by rolling the forecast date over time, by horizon and slice, and never with a random split
+    - Explains why one model fits all series and how new products and warehouse totals are handled
+    - Tests a new forecast with stores as the unit and guardrails, and says what drifts first and how it is seen
+  weak:
+    - Predicts one average number and orders it without pricing shortage against excess
+    - Treats sales as demand and trains on stockout weeks as they are
+    - Splits history at random so later weeks leak into training
+    - Fits one model per product and store without checking time or data
+    - Calls the forecast done once an offline error falls
+commonMistakes:
+  - Using the average as the order level when shortage costs more than excess
+  - Reading zero sales in a stockout week as zero demand
+  - Splitting the history at random instead of by forecast date
+  - Training on the promotion calendar as it ran, not as it was planned when the forecast was made
+  - Adding stores' high-level forecasts to get a warehouse total
+  - Giving a new product the average of nothing
+vocabulary: [quantile forecast, pinball loss, censored demand, rolling origin, backtest, forecast reconciliation, intermittent demand, cost ratio, known future input, global model, cold start, service level, bias, coverage, shadow run, A/B test]

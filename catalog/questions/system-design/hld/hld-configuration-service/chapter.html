@@ -1,0 +1,239 @@
+<section step="1">
+<p>A configuration service sounds like a key-value store with a web page in front of it. It isn't, because of two facts that pull in opposite directions. Settings are read on nearly every request of every service, so reading them must be as cheap and as reliable as reading a variable. And a setting is live code: one wrong timeout reaches every machine in seconds and can take a service down faster than any deploy. So the design has two halves that barely touch. The read side must work even when everything else is broken. The change side must be slow and careful on purpose, and able to undo itself in seconds. A weak answer builds a fast store and has services call it. A strong one never lets a request wait on the network, and treats every change like a release.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many services use it, and how many running copies of them?</p><p><b>Interviewer:</b> About {{services}}, which run as about {{instances}} in all. Some have two or three instances, some have hundreds.</p></div>
+<div class="talk"><p><b>You:</b> How often are settings read, and how often do they change?</p><p><b>Interviewer:</b> The fleet serves {{peak_requests}} at peak, and a request reads a handful of settings. Engineers make about {{changes_per_day}} a day.</p></div>
+<div class="talk"><p><b>You:</b> What kinds of settings are they?</p><p><b>Interviewer:</b> Timeouts, retry counts, pool sizes, limits, the addresses of other systems, and simple on and off switches. Passwords and keys live in a separate secrets store.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a change arrive?</p><p><b>Interviewer:</b> A normal change can take a while, if that makes it safe. Undoing a bad change must take seconds, not minutes.</p></div>
+<div class="talk"><p><b>You:</b> What should a service do if the configuration service is down?</p><p><b>Interviewer:</b> Keep running on the settings it had. Nobody may be paged because the configuration service is having a bad day, though changes can wait until it is back.</p></div>
+
+<h3>What we will build</h3>
+<p>A service where teams keep the settings of their services, and where running processes pick up changes without a redeploy. It must do five things:</p>
+<ul>
+<li>Store each service's settings in a namespace, with a type and allowed range for each setting.</li>
+<li>Keep every change as a new numbered version, with who made it and when.</li>
+<li>Deliver a change to running processes within seconds of it being released to them.</li>
+<li>Release a change to a few instances first, and widen it only while they stay healthy.</li>
+<li>Undo a change, all of it, in seconds.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Reads never fail.</b> A service reads a setting from its own memory. No outage of this system makes a read slow or empty.</li>
+<li><b>A process always has one whole, checked set.</b> Never a mix of two versions, never a half-applied change.</li>
+<li><b>Every change is checked, staged and recorded.</b> Nothing reaches every instance without having run on a few first, except an undo.</li>
+<li><b>Changes stop safely.</b> If the store is down, nothing changes, and everything keeps running.</li>
+</ul>
+<p>We leave out secrets, which need encryption and access rules of their own; experiments that assign users to groups and measure them; and code deploys. A switch can live here, but measuring what it did is another system's job.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus a few numbers about settings and the example service we will follow, checkout.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first three sums decide the shape of the whole design. The fleet makes {{setting_reads}} of settings, while engineers make {{change_rate}}, so there are {{read_ratio}} for every change. No store should answer the reads: even if one could, it would put a network call and a shared dependency inside every request of every service. The reads belong in each process's memory, and the store only has to handle changes.</p>
+<p>The sizes say the same thing from the other side. One namespace is {{namespace_bytes}}, and an instance that reads its own and a few shared ones holds {{instance_bytes}}, which is nothing next to a process's memory. Every service's current settings together are {{store_bytes}}, small enough for every distribution node to hold all of it. Keeping each version whole costs {{history_year}} a year, or {{history_copies}} across the store's {{store_replicas}}, which a small database holds without trouble once versions older than a year move to cheaper storage, and whole versions make an undo a matter of pointing at one.</p>
+<p>{{fig:sizes}} puts the sizes side by side. A year of history is the largest, and it sits on one disk with no hurry. The ones to worry about are bursts, sent in seconds. A change to a shared namespace sent whole to every instance is {{full_push}}, and the streams of one distribution node all reloading everything after it restarts is {{reconnect_full}}. Sending only the changed setting is {{delta_push}}. So the stream carries changes, and every message says which version it starts from.</p>
+<figure data-figure="sizes"></figure>
+<p>Two more numbers come back in the deep dives. A change goes out in {{waves}}, each watched for {{bake_min}}, so a normal change takes about {{rollout_min}} to reach everything. And the first wave of checkout is {{wave1_instances}}, few enough that a mistake hurts a small share of its traffic.</p>
+
+<h3>The API</h3>
+<p>Engineers and scripts use five calls. Each one is recorded in the audit log.</p>
+<pre><code>propose(namespace, base_version, changes)
+  returns: the new version, or refused: base is not the newest, or a rule is broken</code></pre>
+<p class="note">The base version is the one the engineer edited. If someone saved after it, the change is refused, so nobody overwrites a change they never saw.</p>
+<pre><code>approve(namespace, version)
+  returns: an approval row, or refused: the approver is the author, or not on the owning team</code></pre>
+<pre><code>start_rollout(namespace, version)
+  returns: a rollout id, or refused: no approval row, or another rollout of this namespace is running</code></pre>
+<pre><code>roll_back(namespace)
+  returns: done once every instance has been sent the stable version</code></pre>
+<p class="note">Refused when no rollout of the namespace is running. Then there is no stable version that ran everywhere minutes ago, and the undo is a revert.</p>
+<pre><code>revert(namespace, version)
+  returns: a new version with that version's changes undone</code></pre>
+<p>Running processes see two calls, both through the agent library inside them.</p>
+<pre><code>watch(instance, service, held: {namespace: version})
+  returns: a stream of changes, each with its base version, its new version and a hash</code></pre>
+<pre><code>settings.get("checkout", "request_timeout_ms")
+  returns: a typed value from memory; never makes a network call</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the store keeps. <code>versions</code> has one row for each version of a namespace, and a row is never changed after it is written: a change is always a new row whose <code>parent</code> is the version it was made from. The values are kept whole, with a hash of them, so an agent can check that what it built matches what was meant. <code>setting_rules</code> is what each setting must be: its type, its range and how it can be reloaded. <code>rollouts</code> says, for a namespace on its way out, which version is stable, which is the candidate and how far it has got. <code>audit_log</code> records every save, approval, wave and undo.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. It has two halves. The change side is on top: an engineer edits through the change API, which checks the change and saves it as a new version in the config store, a small database on five replicas where a write counts once a majority holds it. The rollout controller moves each change out wave by wave, and compares the health of each wave with the rest using the metrics every instance already reports, tagged with the version it runs. The read side is below: a config agent, a library inside every service process, holds the settings in memory and keeps the last good set on the local disk. Joining them is the distribution service. It watches the store, holds one open stream to every agent, and sends each one the versions it should run. A request in checkout reads a setting from the agent's memory and never leaves the process.</p>
+<figure data-figure="diagram"></figure>
+<p>How a change travels to {{instances}} is the first real choice, and {{fig:delivery}} compares the three common answers.</p>
+<figure id="delivery"><table class="compare">
+<thead><tr><th>Each read asks the store</th><th>Each instance asks for changes now and then</th><th class="picked">The service holds a stream to each instance<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always the newest value</li><li>Nothing kept in the process</li></ul></td><td><ul><li>Simple to build</li><li>Reads stay in memory</li></ul></td><td class="picked"><ul><li>A change arrives in about a second</li><li>Nothing sent when nothing changes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{setting_reads}} at the store</li><li>A store outage is every service's outage</li></ul></td><td><ul><li>{{poll_rate}} asking, nearly all for nothing</li><li>A change takes up to {{poll_s}} to arrive, too slow for an undo</li></ul></td><td class="picked"><ul><li>{{instances}} open streams to keep</li><li>A dropped stream must catch up correctly</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a process to learn about a change</figcaption></figure>
+<p>The stream wins because the interviewer wants an undo in seconds. At {{streams_per_node}} on each node, {{dist_nodes}} hold every stream with one to spare. Each agent opens one stream for all the namespaces it reads, so the count is one per instance, not one per setting.</p>
+<p>Three rules sit around all of this. <b>Access:</b> each agent proves which service it is with the identity the platform gives every process, and may read only its own namespaces and the shared ones granted to that service. Only the owning team may change a namespace, and only someone other than the author may approve. <b>Environments:</b> staging and production are separate namespaces. A change reaches production as its own proposal, after it ran in staging, never by sharing one row. <b>Changes across namespaces:</b> a version belongs to one namespace, so two namespaces never change together in one step. Settings that must change together go in one namespace. A change that spans two goes out as two rollouts, the one that works with both old and new first.</p>
+
+<h3>Changing two timeouts</h3>
+<p>{{fig:change}} follows one change. Checkout's payment provider has become slow, so an engineer raises its connect timeout from half a second to one and a half, and its request timeout from one second to two. Look at step 3. The save only happens if the version the engineer started from is still the newest. That is how two engineers editing at once can't silently undo each other. Saving and releasing are also separate. v74 exists after step 4. No process runs it until step 6, when the rollout controller assigns it to the first wave. Steps 8 to 10 happen on each of the wave's instances.</p>
+<figure data-figure="change"></figure>
+
+<h3>An instance starts</h3>
+<p>{{fig:start}} is the other path: a checkout instance starting, which happens all day as services deploy and scale. It is ready to serve after step 4, from its own disk, before it has talked to anyone. Only then does it open its stream and catch up. The last step is what runs {{setting_reads}} across the fleet: a read from memory, which costs well under a microsecond and can't fail.</p>
+<figure data-figure="start"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. Keeping reads working when everything else is broken. Getting a change into thousands of processes without ever leaving one half changed. Making a change safe before it is everywhere. And undoing one.</p>
+
+<h3>Reads that never wait on the store</h3>
+<p>The interviewer said nobody may be paged because this system is down. Holding the settings in memory covers a running process: once it has a set, the store, the distribution service and the network can all fail, and it carries on. The hard moment is a process that starts while they are down, because it has nothing in memory yet. Restarts are routine, and an outage of the configuration service mustn't turn every deploy and every crash into a service that can't come back.</p>
+<p>So the agent keeps the last set it applied on the local disk, and a starting process has more than one place to look. {{fig:startup}} shows the order. A whole file on disk comes first, because it is what this machine last ran and needs no network. Then the distribution service, for a machine that has never run this service. Then a copy of the settings bundled into the service's own deploy package when it was built, which is old but was checked when it was made. If even that is missing or too old, the process refuses to start.</p>
+<figure data-figure="startup"></figure>
+<p>Refusing sounds harsh, but it is the safe end. The instances already running are still serving on their own sets, so one instance failing to start costs a little capacity, and the deploy system sees a failed start and stops. A process that starts on defaults written in its code might point at a test database or have every switch off, and serve wrong answers while looking healthy.</p>
+<figure id="startup-options"><table class="compare">
+<thead><tr><th>Defaults in the code</th><th>Wait for the store</th><th class="picked">Disk, then the service, then the bundle<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always starts</li></ul></td><td><ul><li>Always the newest settings</li></ul></td><td class="picked"><ul><li>Starts with the store down</li><li>Every source was checked when it was made</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Defaults drift from what production really runs</li><li>Starts wrong and looks healthy</li></ul></td><td><ul><li>A store outage stops every deploy and every restart</li></ul></td><td class="picked"><ul><li>May start on settings hours or days old</li><li>A bundle to build into every package</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a starting process to get its first settings</figcaption></figure>
+<p>{{fig:startup-options}} compares the choices. <b>We choose disk first, then the distribution service, then the bundled copy.</b> A process may start on older settings, but they were all valid once, and it catches up the moment its stream connects. The agent reports the age of what it runs, so a fleet on old settings is visible.</p>
+<div class="talk"><p><b>Interviewer:</b> v74 makes checkout crash a minute after it applies it. The process restarts and loads its last good file. What does it load?</p><p><b>You:</b> If the file were written the moment a version is applied, it would load 74 and crash again, for ever. So the agent keeps two sets on disk: the one it is running and the one before. A version only becomes the last good one after the process has served on it for a few minutes. A process that restarts within that time after a change starts on the earlier set and reports that it did, and the rollout controller sees the crash and halts the change.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The outage is long.</b> Processes run for hours on what they had, which is fine, but nothing can change, including an undo. The store runs its five replicas across three zones so it survives losing a zone. For the worst case there is an emergency tool that tells the distribution service to send one stored version, recorded in the audit log once the store is back.</li>
+<li><b>Code that copies a setting once.</b> A service that reads a timeout into a variable at boot never sees a change. The library returns the current value on every call, and settings that really are read once are declared as needing a restart.</li>
+<li><b>The file is old.</b> A machine that was off for a week has a week-old file. The age limit that guards the bundled copy guards the file too: past it, the agent waits a few seconds for the distribution service before falling back.</li>
+<li><b>A version crashes the process after the last wave.</b> Then nothing is left to halt, and v74 is still the version every instance should run. A restarted process would start on v73, catch up to v74 and crash again. So the agent remembers on disk a version that crashed it within its first minutes, refuses to apply it again until a newer version arrives, stays on the set before, and reports why. Those refusals raise an alarm and show in the count of versions per namespace.</li>
+<li><b>The file is damaged.</b> The hash catches it, and the agent moves on to the next source in the order.</li>
+</ul>
+<p>{{fig:crash}} draws that last case for one instance. It crashes on v74, restarts on v73, hears that v74 is the newer version, and refuses it.</p>
+<figure data-figure="crash"></figure>
+
+<h3>Getting a change into every process</h3>
+<p>Releasing a change to {{instances}} raises three questions: what is sent, what an agent does with it while requests are reading, and how an agent that missed something catches up.</p>
+<p>What is sent is the changed settings, never the whole namespace. {{fig:sizes}} showed the difference: {{delta_push}} against {{full_push}} for a shared namespace. Every message names its base version, its new version and a hash of the whole new version. An agent applies a message only if its base is exactly what the agent holds, and keeps the result only if its hash matches.</p>
+<p>What an agent does with it matters more. Requests are reading settings the whole time, and two settings often belong together. {{fig:swap}} shows what goes wrong when a change is written into the live map one key at a time.</p>
+<figure data-figure="swap"></figure>
+<p>A request that reads between the two writes sees a connect timeout above its request timeout, a pair the rules would have refused and that no version ever held. So the agent never edits the live set. It copies the current set, applies the change to the copy, checks the hash and the types, runs any check the service registered for its namespace, and then replaces one pointer. A request already running keeps the set it started with, and the next one sees the whole new set. A rule falls out of this: settings that must change together go in one namespace, because a version is the unit that is swapped.</p>
+<p>Not every setting can be swapped. A timeout can, because the next call reads it. A database address can't simply be replaced, because connections are already open, so the service opens new ones before it closes the old. A thread pool size read at boot needs a restart. Each setting declares which it is in <code>setting_rules</code>, and the agent only reports a version as applied once it really is.</p>
+<figure id="apply-options"><table class="compare">
+<thead><tr><th>Write each key into the live map</th><th>Restart the process for every change</th><th class="picked">Build a new set, then swap it in<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No copy needed</li></ul></td><td><ul><li>Every setting is read fresh</li><li>Nothing special in the code</li></ul></td><td class="picked"><ul><li>A request sees one checked version</li><li>A refused change leaves nothing behind</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Requests can see a mix nobody checked</li><li>A failure halfway leaves a broken set</li></ul></td><td><ul><li>A change becomes a deploy</li><li>Restarts drop work and warm-up costs capacity</li></ul></td><td class="picked"><ul><li>Two copies in memory for a moment, {{instance_bytes}} each</li><li>Restart settings still need a restart</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a process to take in a change</figcaption></figure>
+<p>{{fig:apply-options}} compares them. <b>We choose building a new set and swapping it in.</b> The copy costs {{instance_bytes}} for a moment, and in return no request ever sees a set that wasn't checked. Settings that need a restart are marked as waiting in the agent's report, and the rollout controller restarts those instances in waves through the deploy system instead of pretending the change is live.</p>
+<p>Catching up is the last question. A stream drops when a network blips, a machine sleeps or a distribution node restarts. {{fig:gap}} shows an agent that held v73 while v74 and v75 were made. When it reconnects, it says what it holds, and the distribution node sends one message from v73 to v75. The node keeps the recent versions of every namespace in memory, which is easy at {{store_bytes}} for all current settings, and if the agent's version is too old to diff from, it sends the whole of v75 instead. A message whose base doesn't match is refused, and the agent asks for the whole version. No sequence of lost or repeated messages can leave an agent on a set that is not one of the store's versions.</p>
+<figure data-figure="gap"></figure>
+<div class="talk"><p><b>Interviewer:</b> A distribution node dies. What happens to its streams?</p><p><b>You:</b> Its streams, up to {{streams_per_node}}, reconnect to the other nodes. If each reloaded everything, that would be {{reconnect_full}} in a burst. Instead each says what it holds, nearly all are already current, and they get a one-line answer. Agents also wait a random second or two before reconnecting, so the other nodes see a ramp, not a wall. The spare node is what absorbs them.</p></div>
+<p>{{fig:failover}} draws it for one agent. The heartbeat stops, the agent waits a random moment, tells another node which version it holds, and is told it is already current.</p>
+<figure data-figure="failover"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An agent refuses a change.</b> Its own check fails, perhaps because this host has less memory. It stays on its set, reports why, and the rollout controller counts refusals as a reason to halt.</li>
+<li><b>A shared namespace changes.</b> A namespace read by every service reaches every service at once. Its rollout waves take instances from all of them, and its rules are stricter.</li>
+<li><b>Agents fall behind silently.</b> Each agent reports the version it runs, so a version count per namespace shows any instance that isn't where it should be.</li>
+<li><b>A stream that looks open but is dead.</b> A connection can stay open on one side after the other has gone. The distribution service sends a heartbeat every few seconds that carries, for each namespace the agent reads, the version this agent should run. That is not the newest version: during a rollout an instance outside the wave should stay on the stable one, and a heartbeat naming the newest would send it reconnecting for nothing. An agent that hears nothing for a while, or is told a version it doesn't hold, reconnects and asks again.</li>
+</ul>
+
+<h3>Making a change safe</h3>
+<p>Two kinds of change are bad. Some are wrong on their face: a timeout of zero, a pool size that is text, a connect timeout above the request timeout. The change API refuses those before they are saved, by checking the type and range of each setting and the rules between settings that the owning team declared. The other kind is valid and still harmful: a timeout that is fine in general but too short for this provider today. No rule catches that. Only live traffic does.</p>
+<p>So a change goes out in waves, and {{fig:rollout}} shows its life after it is saved. The first wave is {{wave1_share}} of instances, which for checkout is {{wave1_instances}}. The second is {{wave2_share}}, or {{wave2_instances}}, and the third is all {{service_instances}}. Instances are picked zone by zone: in each zone, those whose hash of their id and the rollout falls lowest. A hash alone could leave a zone out of a small wave, and this way every zone is in it, so the wave is a fair sample. The rollout controller watches each wave for {{bake_min}}. It compares it with the instances still on v73 at the same moment, so the same traffic, the same hour and the same provider are on both sides. It compares error rate, latency, crashes and agents that refused the change. The comparison runs every few seconds through the whole watch, not only at its end. As soon as the wave is clearly worse, the controller halts the rollout and sends the wave back to v73 at once. If not, the next wave gets v74, until every instance has it. An instance that starts mid-rollout, as services scale, gets the stable v73 unless its hash puts it in a wave already reached, so the waves keep their share as the service grows.</p>
+<figure data-figure="rollout"></figure>
+<p>{{fig:halt}} shows that halt on the map's own boxes. The controller compares the first wave with the rest every few seconds, and when the wave is worse it halts the rollout with one write on its row and the wave swaps back to v73. Nobody is paged before the damage stops.</p>
+<figure data-figure="halt"></figure>
+<p>The waves are worth their {{rollout_min}}. Suppose v74 breaks every checkout call, and health checks take {{detect_s}} to notice. Sent to every instance at once, it fails {{failed_all}} before anyone can react. Sent to the first wave, it fails {{failed_wave}}, and the controller undoes it without waiting for a person.</p>
+<figure id="rollout-options"><table class="compare">
+<thead><tr><th></th><th>Every instance at once</th><th>Waves on a timer</th><th class="picked">Waves compared with the rest<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Failed checkout requests from one bad change</b></td><td class="bad">{{failed_all}}</td><td>{{failed_wave}}, if someone notices</td><td class="picked good">{{failed_wave}}, then undone by itself</td></tr>
+<tr><td><b>Time to reach every instance</b></td><td class="good">Seconds</td><td>{{rollout_min}}</td><td class="picked">{{rollout_min}}</td></tr>
+<tr><td><b>Who stops a bad change</b></td><td class="bad">The person paged</td><td class="bad">The person paged</td><td class="picked good">The controller</td></tr>
+<tr><td><b>A slow day mistaken for a bad change</b></td><td>No check at all</td><td>No check at all</td><td class="picked good">Rare, since both sides see the same day</td></tr>
+</tbody></table><figcaption>Three ways to release a change</figcaption></figure>
+<p>For a service with only a few instances the comparison is weak, since one instance against three says little. Those services get a longer watch and lean on hard signals such as crashes and refusals.</p>
+<p>{{fig:rollout-options}} compares them. <b>We choose waves compared with the instances that haven't changed.</b> A normal change takes {{rollout_min}} instead of seconds, which the interviewer allowed, and a bad one is stopped on a small share of traffic by the system itself. Only one rollout runs for a namespace at a time, so the comparison always has a clean other side, and a second change waits its turn.</p>
+<div class="talk"><p><b>Interviewer:</b> A service has only four instances. What is its first wave?</p><p><b>You:</b> {{wave1_share}} of four rounds up to one instance, and every wave has at least one. One instance against three is a weak comparison, so small services get a longer watch and lean more on hard signals like crashes and refusals. For most of them the point of the first wave is that a crash costs a quarter of capacity, not all of it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A change that only hurts later,</b> at the evening peak or at month end. No wave can see it. The version history and metrics tagged by version make it quick to find, and the undo makes it quick to fix.</li>
+<li><b>Emergencies.</b> Sometimes a change must reach everything now. A fast path skips the waves, but needs a second approver, still passes every rule, and is marked in the audit log.</li>
+<li><b>The controller itself fails.</b> It may die halfway through a wave, or the metrics store may stop answering. The controller holds no state of its own: the <code>rollouts</code> row says which wave and since when, so a replacement picks up where it was. Every move it makes, to the next wave or back, is one conditional write on that row from the wave and state it read, so an old controller that was only stalled, and wakes after its replacement has halted the rollout, can't push the wave on. With no metrics there is nothing to compare, so the rollout holds where it is and alerts a person. It never moves to the next wave on missing data, and a hold that lasts too long becomes a halt.</li>
+<li><b>A rule that is too loose.</b> Rules are themselves changes, owned by the team, and go through review like any other.</li>
+</ul>
+
+<h3>Undoing a change</h3>
+<p>The interviewer wants an undo in seconds. Typing the old values back in is the slow and risky way: someone has to remember them, under pressure, and the result is a new, unchecked change. Because every version is kept whole and never edited, an undo during a rollout is a pointer move. The rollout's stable version, v73, ran on every instance minutes ago. The controller assigns it to the wave's instances, the distribution service sends one message, and they swap back. There are no waves for an undo, because the version being returned to is the one that was running everywhere.</p>
+<p>Later is harder. {{fig:rollback}} shows a bad v74 found after the rollout finished and after another engineer released v75, which changed retries. Pointing back at v73 would quietly undo v75 too.</p>
+<figure data-figure="rollback"></figure>
+<p>{{fig:undo}} walks both undos through the boxes. During the rollout, the wave is pointed back at v73 and swaps in about a second. After v75, the change API makes v76 from v75 with only v74's settings set back, and on the fast path every instance gets it at once.</p>
+<figure data-figure="undo"></figure>
+<p>So a late undo is a revert: a new version v76, made from v75 with only v74's settings set back to what they were in v73. It is checked by the rules like any change. During an incident it takes the emergency fast path from the previous deep dive: a second approver, every rule, no waves, so it reaches every instance in seconds. Outside an incident it goes through a short first wave. That is the trade-off: the fast path has no wave to catch a mistake in the revert itself, so it is kept for when the bad version is hurting now. If one of v74's settings has been changed again since, the revert is refused and a person decides.</p>
+<figure id="undo-options"><table class="compare">
+<thead><tr><th>Type the old values back</th><th>Redeploy the service</th><th class="picked">Point back, or revert<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No extra mechanism</li></ul></td><td><ul><li>Brings back code and settings together</li></ul></td><td class="picked"><ul><li>Seconds during a rollout</li><li>Returns to a version that already ran</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Relies on memory under pressure</li><li>A new, unchecked change</li></ul></td><td><ul><li>Takes as long as a deploy</li><li>The live settings aren't in the package any more</li></ul></td><td class="picked"><ul><li>Every version kept, {{history_year}} a year</li><li>A late undo is fast only on the emergency path</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to undo a bad change</figcaption></figure>
+<p>{{fig:undo-options}} compares them. <b>We choose pointing back during a rollout, and a revert after one.</b> Keeping every version whole costs {{history_year}} a year, and buys an undo that is one message and a swap.</p>
+<div class="talk"><p><b>Interviewer:</b> The undo sends checkout back to a version from three weeks ago. Is that safe?</p><p><b>You:</b> Not by default. A pointer move is only fast for the stable version of the running rollout, which ran everywhere minutes ago. An older version may name a database that has since been retired, so it is treated as a new change: rechecked against today's rules and sent through waves.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Code and settings out of step.</b> A new setting may be read by code that isn't deployed everywhere yet, and a code rollback can leave the settings ahead of the code. So each rule in <code>setting_rules</code> says which code version first reads the setting, and gives a default in the library. Old code ignores settings it doesn't know, and new code without the setting gets the declared default. A setting is removed only once no running code asks for it, which the agents report.</li>
+<li><b>Changes that the setting can't undo.</b> A switch that made a service write a new data format can be turned off, but the data it wrote stays. Such switches are marked as one-way in their rules and need a plan of their own.</li>
+<li><b>Settings that need a restart.</b> Their undo also waits for a restart, so they are the ones to stage most carefully.</li>
+<li><b>An undo while the store is down.</b> It needs the store to record it, which is why the store spans three zones, and why the emergency tool exists.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design gives way first. {{fig:breaks}} lists what fails as it grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Distribution nodes, as instances grow past {{instances}}</td><td>Streams per node near {{streams_per_node}}, reconnect bursts taking longer to settle</td><td>Add nodes, and keep one spare so a node's streams always have somewhere to go</td></tr>
+<tr><td>Rollouts queuing, as one namespace gets busy</td><td>Changes waiting behind a running rollout, engineers batching changes to skip the queue</td><td>Split the namespace by what changes together, so each has its own queue</td></tr>
+<tr><td>The comparison, for services with few instances</td><td>Rollouts halted with no real fault, or bad changes passing</td><td>Longer watches and hard signals like crashes for small services</td></tr>
+<tr><td>Old settings in the fleet</td><td>Instances reporting a version older than the stable one, or settings days old</td><td>Find the agents whose streams fail, and alarm on the age of what each runs</td></tr>
+<tr><td>Rules, as teams add them</td><td>Changes refused by rules nobody remembers, or rules loosened to get a change through</td><td>Give each rule an owner and a reason, and review the ones that refuse most</td></tr>
+<tr><td>History, as versions pile up</td><td>The store growing by {{history_year}} a year</td><td>Move versions older than a year to cheaper storage; keep the recent ones and every audit row</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Reads from memory, not the store.</b> A read can't fail or wait, at the cost of a library in every service and a second or so before a change arrives.</li>
+<li><b>Waves for every change.</b> A bad change hurts {{failed_wave}} instead of {{failed_all}}, at the cost of {{rollout_min}} for a normal change.</li>
+<li><b>Whole versions, never edited.</b> An undo is a pointer move and the history is complete, at the cost of {{history_year}} a year.</li>
+<li><b>Refusing to start without a checked set.</b> No process runs on guessed settings, at the cost of a failed start during a long outage on a machine with nothing on disk.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>For each namespace, how many instances run each version, and how long they took to get there.</li>
+<li>Changes refused by agents, and why.</li>
+<li>Halted rollouts and undos, and how long from the bad change to the undo.</li>
+<li>Open streams per distribution node, and reconnects per second.</li>
+<li>The age of the settings each instance runs, and instances that started from the bundled copy.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A preview that shows which instances a change would reach, and its diff, before it is released.</li>
+<li>Settings that differ by zone or by region, kept as layers over one namespace.</li>
+<li>A check that runs a candidate version against one live instance's own validation before it is saved.</li>
+<li>Rollouts that wait for a quiet hour on their own for settings marked risky.</li>
+</ul>
+</section>

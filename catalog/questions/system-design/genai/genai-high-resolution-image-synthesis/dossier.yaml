@@ -1,0 +1,415 @@
+schema: 1
+scale:
+  - >-
+    About {{orders_day}} end in a finished file, each after about {{preview_rounds}} of previews. The busiest hour is {{peak_factor}} the day's average.
+  - >-
+    The finished image is {{px8}} on a side. The model works on {{tile_px}} at a time, and tiles overlap by {{overlap_px}}, so the three doublings hold {{tiles2}}, {{tiles4}} and {{tiles8}}.
+  - >-
+    A preview round is {{candidates}} at {{preview_steps}} each, {{preview_round_s}} on one GPU, against a target of {{preview_target_s}}.
+  - >-
+    A tile at the standard setting takes {{tile_s}}. The last doubling is {{stage8_s}} of a {{render_s}} render, and an average order with its previews is {{order_gpu_s}}.
+  - >-
+    A GPU costs {{gpu_hour_price}}. At a paid busy share of {{paid_util}}, a second of order work costs {{paid_s_price}}, so an average order costs {{order_cost}} against a budget of {{budget}}, which buys {{budget_gpu_s}}. An average order stays inside its budget only while the paid busy share stays above {{breakeven_util}}.
+  - >-
+    The detail render alone takes {{detail_s}}, over the budget before any preview. A fast last doubling brings an order to {{fast_order_s}}. Beside a standard render, {{free_rounds}} of previews fit, and a standard order leaves room for {{repairs}}, each of {{repair_tiles_n}}.
+  - >-
+    Decoding the whole image at once needs {{mem_full}} for the decoder alone, against {{gpu_mem}} on a GPU; a tile needs {{mem_tile}} with both models' weights loaded.
+  - >-
+    The whole image at once has sixty-four times a tile's pixels, and attention grows with the square of that, so the last doubling in one pass would take {{one_pass_s}} and cost {{one_pass_cost}}.
+  - >-
+    Sized for the busiest hour at a busy share of {{target_util}}, previews need {{preview_pool}} and renders {{render_pool}}. Kept at that size all day they cost {{peak_fleet_cost_day}}, against {{revenue_day}} of orders and {{work_cost_day}} of work at list price. Lending idle preview GPUs to renders puts {{lent_value_day}} of GPU time to use.
+  - >-
+    The print file is {{file_bytes}}, uploaded in parts, and takes {{download_s}} at {{link_bytes_s}}. Print files alone add {{files_day}}. The whole image's latent is {{latent_bytes}}.
+  - >-
+    A crash at the last doubling loses at most {{step_loss_s}}. A preview round that pauses a render is done in {{wait_pause_s}}, checks and hand-back included; at worst, waiting for a last doubling to end, {{wait_stage_s}}. With every lent GPU in a last doubling, one comes free every {{free_gap_s}} on average. The preview pool takes {{burst_room}} the busiest hour's rate of rounds. A render, its assembly, one repair and one lost step take {{finish_s}} of the {{render_target_s}}.
+  - >-
+    The evaluation set holds {{golden_renders}}, and one run costs {{golden_cost}}. People look closely at one delivered file in {{sample_one_in}}, {{look_hours}} of their time.
+clarifications:
+  - question: >-
+      How big is the finished image, and in what form does a print shop want it?
+    answer: >-
+      About {{px8}} on each side, square for now. Print shops want a file in their own colour profile, with four inks, and designers want a screen copy too.
+  - question: >-
+      How fast must it be?
+    answer: >-
+      A round of previews within {{preview_target_s}}, since designers try several prompts. The finished file within {{render_target_s}} of approving a preview.
+  - question: >-
+      How many orders, and when?
+    answer: >-
+      About {{orders_day}} that end in a finished file, each with about {{preview_rounds}} of previews first. The busiest hour is about {{peak_factor}} the day's average.
+  - question: >-
+      What does an order pay, and how much may compute take?
+    answer: >-
+      An order pays {{order_price}}, when the designer starts it, so one that stops at previews has still paid. Compute may take a share of {{compute_share}} of it. Today some renders cost more than that.
+  - question: >-
+      May we use a hosted image model?
+    answer: >-
+      Your call. Say what you need from it.
+  - question: >-
+      Does the finished picture have to be the preview the designer approved?
+    answer: >-
+      Yes. The same composition, the same subject in the same place, with the detail a print needs. A designer who approved one picture and gets another will ask for their money back.
+  - question: >-
+      How bad is a faint line across a clear, flat part of the picture?
+    answer: >-
+      Invisible on a screen, and the first thing anyone sees on a printed wall. Clear skies and smooth gradients are where it shows most. A shop that finds one sends the print back.
+    figures: [seams:sky]
+  - question: >-
+      What GPUs do we have?
+    answer: >-
+      One kind for now, with {{gpu_mem}} of memory, at {{gpu_hour_price}}. A faster kind may arrive later. The fleet can grow and shrink over the day.
+  - question: >-
+      What about the picture matching the prompt, and forbidden content?
+    answer: >-
+      Assume a component that checks a prompt and a picture and says pass or fail. It is its own question; here it is one box.
+  - question: >-
+      What kind of connection does a designer have?
+    answer: >-
+      Ordinary office or home connections, about {{link_bytes_s}}, and sometimes a phone or a train. Downloads do drop.
+  - question: >-
+      What is left out?
+    answer: >-
+      Editing tools, printing itself, training the models, sizes other than square, and payments, which belong to the billing service.
+approaches:
+  - id: one-call
+    name: >-
+      One call at full size
+    idea: >-
+      Ask an image model for the finished size in one call and send the result.
+    keyInsight: >-
+      It fails on three numbers at once: the decode doesn't fit in a GPU, attention over the whole image costs several times what the order pays, and the model repeats the subject when asked for far more space than it was trained on.
+    commonMistakes:
+      - >-
+        Asking for the full-size image in one pass, though its decode needs more memory than a GPU has and its attention grows with the square of the pixels
+  - id: tiles-one-queue
+    name: >-
+      Tiles each denoised alone, one queue
+    idea: >-
+      Enlarge the approved preview, cut it into tiles, denoise each on its own and feather the overlaps, with previews and renders in one line.
+    keyInsight: >-
+      It fits in memory and costs what the order can pay, but the tiles disagree in their overlaps and leave ghost edges, and a preview can sit minutes behind a render.
+    commonMistakes:
+      - >-
+        Denoising tiles one at a time and feathering the overlaps at the end, which leaves ghost edges where two tiles drew different detail
+      - >-
+        One queue by arrival, so a preview waits minutes behind a render
+  - id: staged-and-priced
+    name: >-
+      Doublings in tiles joined as they are drawn, previews on their own pool, every stage priced, and checked delivery in parts
+    idea: >-
+      Approve a small base, then double it three times, each stage in overlapping tiles whose predictions are averaged into one canvas at every step under one prompt, one starting noise and the stage before as a guide. Previews have their own queue and pool; renders fill idle preview GPUs and stop at a tile when a round arrives, with a checkpoint every step. Each stage is estimated before it starts and recorded per attempt. The finished tiles are checked for seams and structure, converted to the shop's profile, uploaded in parts and delivered through a link that resumes.
+    keyInsight: >-
+      Each part answers one number: the decode and attention force tiles, the overlaps must agree while being drawn or they leave a line, a preview round is seconds against a render of minutes, the detail setting costs more than the order allows, and a file of hundreds of megabytes will meet a dropped connection.
+    strong: true
+    commonMistakes:
+      - >-
+        Pausing a render only between stages, so a preview can wait for the whole last stage
+      - >-
+        Starting a render with no estimate, then finding halfway that it costs more than the order pays
+wrongApproaches:
+  - id: one-pass
+    idea: >-
+      Ask the model for the finished size in one pass.
+    whyWrong: >-
+      Decoding the whole image needs {{mem_full}} for the decoder alone against {{gpu_mem}}, the last doubling in one pass would cost {{one_pass_cost}}, more than the order pays, and the model repeats the subject.
+    counterexample: >-
+      A designer approves a preview of one red shoe and asks for the print size.
+    probe: >-
+      Before any cost, how much GPU memory does turning the finished latent into pixels take?
+    figures: [memory]
+  - id: feather-after
+    idea: >-
+      Denoise each tile on its own and feather the overlaps once every tile is done.
+    whyWrong: >-
+      Two tiles drew two different textures in the same overlap, and feathering blends them into a soft band that shows on a print.
+    counterexample: >-
+      Two tiles meet in the middle of a clear, pale sky.
+    probe: >-
+      Each of these two tiles drew its own clouds in the strip they share. What does the strip look like after you feather it, printed a metre wide?
+    figures: [seams]
+  - id: one-line
+    idea: >-
+      Put preview rounds and render stages in one queue on one pool, by arrival.
+    whyWrong: >-
+      A round takes {{preview_round_s}} and a render {{render_s}}, so a round that lands behind a render waits, at worst, {{wait_render_s}} against a target of {{preview_target_s}}.
+    counterexample: >-
+      At the busiest hour a designer asks for a round while every GPU is in the middle of a render.
+    probe: >-
+      Every GPU is in the middle of a render when a round arrives. How long until the designer sees a picture?
+    figures: [waits]
+  - id: between-stages
+    idea: >-
+      Let previews go first, but only take a GPU from a render between its stages.
+    whyWrong: >-
+      The last doubling alone is {{stage8_s}}. With every lent GPU in one, the next comes free every {{free_gap_s}} on average, more than the room a round has under {{preview_target_s}} after its own {{wait_pause_s}}, and at worst a round waits {{wait_stage_s}}.
+    counterexample: >-
+      A round arrives just after every GPU has started a render's last doubling.
+    probe: >-
+      Every GPU has just started a last doubling. When does the next one free up for the round?
+    figures: [waits]
+  - id: no-estimate
+    idea: >-
+      Render what the designer asked for, then add up what it cost.
+    whyWrong: >-
+      A detail render alone takes {{detail_s}} against a budget of {{budget_gpu_s}}, and the service learns it only after the money is spent. Stopping at the budget instead throws the work away and delivers nothing.
+    counterexample: >-
+      A designer picks the detail setting and approves a preview.
+    probe: >-
+      They picked the detail setting. At what moment does your service know this order will lose money?
+    figures: [budget]
+  - id: one-download
+    idea: >-
+      Write the finished file once and give the designer a plain download link.
+    whyWrong: >-
+      The file is {{file_bytes}}, {{download_s}} on a good connection and much longer on a poor one, so a drop is expected, and a plain download starts again from the first byte. Nothing checked the file for seams or colour before it left.
+    counterexample: >-
+      A designer on a train loses the connection three quarters of the way through the download.
+    probe: >-
+      The connection drops three quarters of the way through. What does the designer's next attempt download?
+    figures: ['tables:files']
+hints:
+  - level: 1
+    text: >-
+      How many pixels is the finished image, and how many is the model used to drawing?
+    when: >-
+      They reach for one model call at full size.
+  - level: 2
+    text: >-
+      Where does the GPU time of a render go, stage by stage?
+    when: >-
+      They design the stages without counting what each costs.
+  - level: 3
+    text: >-
+      Two tiles both draw the strip they share. What decides that they draw the same thing there?
+    when: >-
+      They cut the image into tiles and say nothing about where tiles meet.
+  - level: 4
+    text: >-
+      A round takes seconds and the last doubling takes minutes. What does a round arriving at a busy GPU wait for?
+    when: >-
+      Previews and renders share GPUs with no rule for who goes first.
+  - level: 5
+    text: >-
+      The designer picks the most expensive setting. When do you find out what that costs?
+    when: >-
+      They bill after the render, or never compare a render with the order's price.
+  - level: 6
+    text: >-
+      The file is hundreds of megabytes and the connection drops halfway. What happens next?
+    when: >-
+      Delivery is a single link with no check and no resume.
+deepDives:
+  - question: >-
+      The model draws {{tile_px}} pictures and the print needs {{px8}}. How does the approved preview become the full-size image without a visible line where pieces meet?
+    goodAnswer: >-
+      Works out why pieces are forced: the decoder alone needs {{mem_full}} for the whole image against {{gpu_mem}}, attention over sixty-four times a tile's pixels makes the last doubling in one pass {{one_pass_s}}, {{one_pass_cost}}, and the model repeats the subject at sizes it never saw. Rejects one jump of eight times, which is either soft or a new composition, and a fast upscaler alone, which adds no detail. Chooses three doublings, each enlarging the stage before, noising it partway and denoising {{tile_steps}} in tiles of {{tile_px}} overlapping by {{overlap_px}}. The tiles share the prompt's encoding, noise drawn once for the whole canvas from a seed fixed per order and stage, and the stage before as a guide. At every step each tile's prediction is added to a canvas-sized sum, weighted to fade towards a neighbour and kept full at the canvas edge, and the sum is divided by the weights, so an overlap holds one latent and nothing is left to blend. Decodes a tile at a time with a margin. Knows the price: {{overlap_cost}} the pixels denoised, and a stage on one GPU. Measures seams on a sliced set of {{golden_renders}} with a seam score at tile edges, a continuity score for lines that cross them, a structure score against the preview and people's blind side-by-side crops, and gates on the paired change per item in each slice against seed-to-seed noise. Repairs a failed edge by redrawing two tiles and a ring round them, the ring held to the finished latent at every step. Under the push, says this is not a seam: the overlaps agree, but a line one pixel wide in the preview is an eight-pixel blur by the last stage, and the noise lets each tile redraw it where its centre decides. So the guide must hold thin structure: a stronger guide from the enlarged base's edges, a later start in the schedule for line art, and the slice of thin lines in the evaluation set with this case. The structure score at preview size can't see a shift of a few pixels, so the continuity score's threshold is set on that slice, and the tiles' disagreement in each overlap, logged per step, sends crops where it runs high to a person.
+    push: >-
+      A designer approves a preview with one thin power line running across the whole sky. In the finished file the line is broken into short pieces that don't quite line up, about a tile apart, and the check at the tile edges passed. What happened, and what do you change?
+    figures: [memory, seams, stage-loop]
+  - question: >-
+      A preview round takes seconds and a render takes minutes on the same kind of GPU. How does a designer get a round within {{preview_target_s}} at the busiest hour?
+    goodAnswer: >-
+      Shows one line by arrival makes a round wait up to {{wait_render_s}}, and never interrupting a render on the lent GPUs leaves a round waiting for one to come free, every {{free_gap_s}} on average when they hold last stages, more than the room under {{preview_target_s}}, and up to {{wait_stage_s}}. Budgets the round: {{wait_pause_s}} with the pause, the checks and the hand-back, and the pool takes {{burst_room}} the busiest hour's rate before render GPUs pause for rounds too. Rejects a preview pool kept to previews, idle most of the day. Chooses two queues and two pools, {{preview_pool}} and {{render_pool}} at the peak, with renders filling idle preview GPUs. When a round arrives, the GPU finishes the tile it is on, at most one decode of {{vae_tile_s}}, keeps the render's canvas and sums in memory, runs the round with both models already loaded, and resumes as the same attempt with its lease renewed. A render writes its canvas latent, {{latent_bytes}}, after every full step, replacing the one before, so a lost machine costs at most {{step_loss_s}}. A render paused too long moves to the render queue as a new attempt. A stale attempt's checkpoint writes and acks are both refused, so it stops at its next save. After an outage of the order service, leases are extended by its length before any expiry is acted on. Lending is worth {{lent_value_day}} of GPU time. Leaves cluster-wide scheduling to the cluster scheduler. Under the push: with notice, the GPU finishes the round, {{preview_round_s}}, and stops; the render's last full step is already in the store, so a new attempt on another GPU loses at most one step, and the order service refuses anything the old attempt sends later. Without notice, the round's lease runs out and it is queued again, so that designer waits about two rounds and may miss the target; the page says so. The lost step is the service's cost, recorded on the old attempt's row from its lease, never charged against the designer's choices.
+    push: >-
+      A preview GPU is taken back with thirty seconds' notice while it is running a round and holds a paused render at its last doubling. What does each of the two designers see, and what does each order pay?
+    figures: [waits, pause]
+  - question: >-
+      An order pays {{order_price}} and compute may take {{budget}}. How do you keep every render inside that?
+    goodAnswer: >-
+      Prices an order at {{paid_s_price}}, idle time included, so the budget buys {{budget_gpu_s}} and a standard order, {{order_gpu_s}}, fits while the paid busy share stays above {{breakeven_util}}. Shows the detail render alone, {{detail_s}}, doesn't, and that rendering and billing after, or stopping at the budget, both lose. Estimates a stage as tiles times steps times step time plus encodes and decodes, all known from the size and setting. Sets the standard render aside first, so {{free_rounds}} of previews fit beside it. At approval checks the chosen setting against what is left and, when it doesn't fit, offers what does: standard, a fast last doubling at {{fast_order_s}}, the file at {{px4}}, or detail as a paid extra through billing. Reserves in the same transaction as the first stage's row. Records GPU-seconds per stage attempt, pauses left out, from the lease when a worker dies. Treats retries and repairs as the service's cost, which never stop a delivery, and lets a started stage finish. Keeps step times per GPU type from the week's rows, and estimates high on a new type. Under the push: what is left after fourteen rounds still covers a standard render, so the first approval reserves it; the two tabs send different keys, so idempotency alone doesn't merge them; the reservation is a conditional write on the order's state, previewing to rendering, in the same transaction as the first stage's row, so the second approval finds the order already rendering and gets that render back.
+    push: >-
+      A designer on the standard setting uses fourteen preview rounds, then clicks approve in two browser tabs a second apart. What does each click get back?
+    figures: [budget, stage-cost, tables:stages]
+  - question: >-
+      The last stage leaves its tiles in the store. How does a print shop end up with one correct file, and how does a designer on a poor connection get it?
+    goodAnswer: >-
+      The assembler writes the tiles row by row into a tiled print format, never holding the whole picture, and runs the seam score on every tile edge and the structure score against the preview. It has no model, so a failed edge goes back as a repair task on the render queue: the two tiles on either side and a ring of tiles round them, {{repair_tiles_n}}, blended step by step, the ring reset at every step to the finished latent noised from the order's noise field, the inner tiles from fresh noise, and only the inner region kept; failing twice, or failing structure, sends the file to a person and tells the designer it is late. It converts to the shop's profile and embeds it; the out-of-gamut share was measured on the preview at approval with a proof and a warning. It uploads in parts with a checksum each, under an upload of its own assembly attempt, recording parts in on the files row so a replacement sends only the rest, and completes only when all are in and its attempt is current. It also writes a screen copy. The link names one immutable file, lasts a week, serves byte ranges, and comes with the whole file's checksum; a repaired file is a new key and a new tag. People look closely at one in {{sample_one_in}}, {{look_hours}}. Under the push: every drop resumes with a range request from the last byte and the file's tag. When the link expires mid-way, the request is refused; the designer's tool asks the order service for a new link, which names the same file with the same tag, so the range still resumes from the last byte and the checksum checks the whole. Nothing is rendered or uploaded again. Only if the file had been deleted after its week and grace would it be rendered again from the approved preview and the settings.
+    push: >-
+      A designer starts the download on a train an hour before the link expires. The connection drops every few minutes, and the train arrives after the link has expired. What happens to the half they already have?
+    figures: [deliver-checks, tables:files]
+followUps:
+  - question: >-
+      A render takes {{render_s}} on one GPU. Why not spread its last stage over several and deliver faster?
+    goodAnswer: >-
+      Every tile of a stage must finish a step before the canvas moves, so split across GPUs each step sends the overlaps between them and waits for the slowest, and one lost GPU stops them all. With a render about a third of {{render_target_s}}, one GPU per stage is enough; split only an order that has already lost its slack in the queue.
+  - question: >-
+      The GPU price falls by a third next month. What changes?
+    goodAnswer: >-
+      The budget is a share of the order price, so it stays at {{budget}} but buys more GPU-seconds, and the detail render, {{detail_s}}, with its previews then fits. Nothing in the code changes, since the order service reads the price and the step times. Watch whether detail renders then crowd the render pool at the busy hour.
+  - question: >-
+      A print shop says the deep blue sky came out a dull purple-grey. What happened?
+    goodAnswer: >-
+      Most likely the blue was outside what their inks can make and the conversion moved it. The approval step measured that share and showed a proof, so we can see whether the designer was warned. A wrong profile in the order means converting again from the kept stage output, with no new render. A right one points to offering a choice of rendering intent.
+  - question: >-
+      What breaks first as orders grow?
+    goodAnswer: >-
+      Preview waits at a busier hour than planned, renders crawling on borrowed GPUs, seams after a model or setting change, estimates on a new GPU type, cost per order creeping up as repairs and idle time grow, the image store filling at {{files_day}}, and colour complaints by profile. A signal and an action for each.
+  - question: >-
+      What gets quietly worse without anyone noticing?
+    goodAnswer: >-
+      Seam and structure scores drifting after a model or setting change while previews look as good as ever, the seam score's agreement with people, the gap between estimate and use per GPU type, and the paid busy share falling from {{paid_util}} towards {{breakeven_util}}, where an average order costs more than its budget. Each is a daily or weekly number with a threshold, and the close looks of one file in {{sample_one_in}} are the check on the checks.
+  - question: >-
+      Designers now want sizes other than square.
+    goodAnswer: >-
+      The tile count per stage follows from each side separately, so the estimate and the budget change with the shape; very long panoramas raise the chance of a repeated subject, which gets a slice of its own in the evaluation set.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks the size and print format, the preview and render targets, the volume, what an order pays and how much compute may take, and whether the full image must be the approved preview. Says what a seam costs on a wall, and keeps the budget, the size and the seam check out of a model's hands.
+    weak: >-
+      Starts with a model call, never asks what an order pays, or leaves "the same picture" undefined.
+  - dimension: estimation
+    strong: >-
+      Works out tiles and GPU-seconds per stage, sees the last doubling dominates, prices an order with idle time against its budget, sizes two pools with headroom, and does the memory and attention arithmetic that forces tiles.
+    weak: >-
+      Counts orders but never GPU time, memory or dollars per order, or sizes the fleet for the average hour.
+  - dimension: architecture
+    strong: >-
+      An order service that owns budgets and stages; separate queues and pools for previews and renders; render stages as tasks with attempts and leases; checkpoints in the image store; an assembler that checks and uploads in parts; signed links that resume; an eval runner. Walks a prompt to a file through every part.
+    weak: >-
+      An image model behind an API, with no stages, no queues and nothing after the model.
+  - dimension: deepDive
+    strong: >-
+      Keeps tiles seamless by joining them at every step under shared conditioning and measures it, keeps previews within seconds with a stop at a tile and a checkpoint, prices every stage before it starts with choices that fit, and delivers a checked file in parts through a resumable link.
+    weak: >-
+      Names tiling, a priority queue or a budget with no mechanism, no numbers and no failure case.
+  - dimension: tradeoffs
+    strong: >-
+      Says what each choice gave up: a fleet to run, overlaps denoised twice and one GPU per stage, both models on every GPU, a cheaper file than asked for sometimes, and a late file when checks fail twice. Names what breaks first and what quietly gets worse, with a cadence.
+    weak: >-
+      Presents choices as simply right, or watches only latency and errors.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - noise field
+  - blended at every step
+  - pause at a tile
+  - fast upscaler
+  - byte ranges
+  - soft proof
+  - overlapping tiles
+  - image guide
+  - checkpoint
+  - seam score
+  - signed link
+safeWords:
+  - for: noise field
+    say: where each tile's starting noise comes from
+  - for: blended at every step
+    say: how neighbouring pieces agree where they meet
+  - for: pause at a tile
+    say: how soon a busy GPU can take a round
+  - for: fast upscaler
+    say: a cheaper way to do the last doubling
+  - for: byte ranges
+    say: picking a download up where it stopped
+  - for: soft proof
+    say: showing the designer how the print's colours will look
+  - for: overlapping tiles
+    say: how the picture is cut up for the model
+  - for: image guide
+    say: what keeps each piece true to the picture before
+  - for: checkpoint
+    say: what is saved so a lost machine costs little
+  - for: seam score
+    say: a number for how visible the joins are
+  - for: signed link
+    say: how the designer fetches the file
+interviewerNotes: >-
+  Most candidates either ask the model for the whole size or cut the picture into tiles and stop. The round is about four things. The stages and the seams: ask why tiles are needed at all and look for the memory or attention arithmetic, then put two tiles over a clear sky and ask what makes them agree; feathering at the end is the common answer and it is wrong. The previews: ask what a round arriving at a busy GPU waits for, and push past "a priority queue" to the moment a GPU can be taken from a render. The budget: ask for the GPU-seconds of a render before they design the money, and see whether they price idle time and decide before the render starts. Delivery: a file of hundreds of megabytes on a train, and what checks it before it leaves. Matching the prompt and forbidden content are another question's; don't let the round drift there. Prices and speeds are theirs to choose; don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start from one call at full size and ask why it fails: the decode doesn't fit, attention grows with the square of the pixels, and the model was never shown that much space. So the picture grows in doublings, a piece at a time, and the pieces must agree while they are drawn, not be glued after. A round of previews is seconds and a render minutes, so previews need GPUs they can reach at once, which means a render must be able to stop at the end of any piece. Every stage's cost is known from its pieces and steps before it starts, so the order is never surprised. And a file this big will meet a dropped connection, so it is checked, sent in parts and fetched from where the last attempt stopped.
+  prerequisites:
+    - What a diffusion model does step by step, and why the step count sets the cost
+    - What a latent is, and that a decoder turns it into pixels
+    - Why attention's cost grows with the square of its input
+    - What a lease and an attempt number do for a task that may be retried
+    - What a colour profile is, and that printers make fewer colours than screens
+  analogies:
+    - >-
+      A mural painted by several painters on scaffolding. If each paints their own panel and they sand the joins at the end, the sky has lines. If they all work one coat at a time, each stroke near a join seen by both, the wall is one sky.
+    - >-
+      A print shop's proofing desk. A quick proof is run off while the big job is on the press, and the press stops between sheets, never in the middle of one.
+  lesson:
+    - ask: >-
+        A designer types a prompt and wants a few small pictures back in seconds. What does each part do with it, and what do you need to know before going further?
+      goal: >-
+        Follows the prompt part by part, checked before any GPU time, queued as one round, drawn on a preview GPU and kept in the image store, and asks how big the finished file is, how fast previews and renders must be, and what one order may spend.
+      figures: [diagram:start]
+    - ask: >-
+        What does the order store keep about an order and its previews?
+      goal: >-
+        Keeps each order with its prompt, setting, budget and the approved preview, previews by order, round and seed, and says the order service is the only writer, which is what later lets it refuse a stale write.
+      figures: [diagram:data]
+    - ask: >-
+        The designer approves one. The render grows a {{tile_px}} preview to {{px8}} in doublings, each piece {{tile_px}} sharing {{overlap_px}} with the next. Which parts do that, and where does its GPU time go?
+      goal: >-
+        Adds a render queue and render GPUs that run a render stage by stage, says why a hosted model that returns a whole picture can't do the stages, works out each stage's tiles, {{tile_s}} a tile and {{render_s}} a render, and says the last doubling, {{stage8_s}}, is most of it because each doubling has four times the pixels.
+      figures: [diagram:renders, stage-cost]
+    - ask: >-
+        What does an average order cost, and is that inside what it pays?
+      goal: >-
+        Prices a GPU-second with idle time included at {{paid_s_price}}, an order at {{order_cost}} against a budget of {{budget}}, and says a standard order fits only while the paid busy share stays above {{breakeven_util}}.
+      figures: [diagram:data, 'budget:limit', 'budget:standard']
+    - ask: >-
+        Why not ask the model for the full size in one pass?
+      goal: >-
+        Shows the decoder alone needs {{mem_full}} against {{gpu_mem}}, that one pass at the last doubling costs {{one_pass_cost}} because attention grows with the square, and that the model repeats the subject, so the render GPUs work in pieces of the trained size.
+      figures: [diagram:renders, memory]
+    - ask: >-
+        Two pieces of the picture meet in a clear sky. What makes them agree there?
+      goal: >-
+        Rejects feathering after and one tile after another, and lands on predictions averaged into one canvas at every step, with shared prompt, one starting noise and the stage before as a guide, decoded a tile at a time with a margin, so no tile ever moves on alone.
+      figures: [diagram:renders, 'seams:sky', 'seams:tiles', 'seams:wrong', 'seams:right', stage-loop]
+    - ask: >-
+        How do you know a change to the model or the settings leaves no seams?
+      goal: >-
+        Adds an eval runner that sends a sliced set of approved previews through the render path as orders of its own, scores tile edges, lines across them and structure against the preview, adds people's blind side-by-side crops, and ships only when each slice's paired loss is bounded below its seed-to-seed noise.
+      figures: [diagram:learning]
+    - ask: >-
+        A round takes seconds and a render minutes. What does a round arriving at a busy GPU wait for?
+      goal: >-
+        Compares the waits, budgets the round's own time, chooses two pools with renders filling idle preview GPUs and stopping after the current tile, and says what keeps that safe: both models loaded, the paused state in memory, a save every step and a lease renewed while paused.
+      figures: [diagram:sharing, 'waits:ways', 'waits:fix', pause]
+    - ask: >-
+        A render GPU stops answering halfway through the last doubling, then comes back. What is lost, and what stops it overwriting the work?
+      goal: >-
+        Lets the lease run out, gives the stage to another GPU as the next attempt from the last saved step, losing at most {{step_loss_s}}, and refuses the old machine's saves and acks because they name an attempt that is no longer current; after an outage of the queue, extends every lease first so running work isn't redone.
+      figures: [diagram:renders, lost-gpu, lease-lapse]
+    - ask: >-
+        The designer picks the most detailed setting. When do you find out it doesn't fit, and what then?
+      goal: >-
+        Estimates each stage from tiles and steps before it starts, sets the standard render aside for previews, offers the settings that fit at approval, reserves in the same transaction that writes the first stage's row so two approvals can't spend the same budget, and records GPU-seconds per attempt.
+      figures: [diagram:budget, budget, 'tables:stages']
+    - ask: >-
+        The last stage is done. How does a correct file reach a designer on a poor connection?
+      goal: >-
+        Checks seams and structure before delivery with repairs on the render queue, converts to the shop's profile, uploads in parts with checksums under the current attempt, and gives a link to a file that never changes, which carries on from the last byte, sends a changed file whole, and runs out after a week.
+      figures: [diagram:delivery, deliver-checks, 'tables:files', download]
+    - ask: >-
+        Walk one order from the prompt to the downloaded file.
+      goal: >-
+        Walks each hop of both paths, saying where a retried request, a dropped page, a cancel, a dead GPU and a stale attempt are made safe.
+      figures: [diagram:start, preview, render, stream]
+    - ask: >-
+        What breaks first as orders grow, and what gets quietly worse?
+      goal: >-
+        Names preview waits at a busier hour, renders crawling on borrowed GPUs, seams after a change, estimates on a new GPU type and cost per order creeping up, with a signal and a cadence for each.
+      figures: [diagram:sharing]
+  practiceVariants:
+    - change: >-
+        Prints may be any shape, including long panoramas.
+      teaches: >-
+        Tile counts per side, estimates that follow the shape, and a slice for repeated subjects across a long image.
+    - change: >-
+        A designer may mark a region of the finished file to redraw.
+      teaches: >-
+        The seam repair used as a feature: a region redrawn with its neighbours held fixed, priced and checked like a stage.
+    - change: >-
+        Previews must arrive within two seconds.
+      teaches: >-
+        A round split across GPUs or fewer steps, and what that does to the preview pool's size.

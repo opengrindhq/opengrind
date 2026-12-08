@@ -1,0 +1,239 @@
+<section step="1">
+<p>Live video looks like the video platform with the upload taken away, and that picture hides where the work moves. On demand, a video is encoded once, at leisure, and its files sit in caches for a year. Live, the video is being made while people watch it. Every second the creator's camera makes a new second of video, and it has to be taken in over the creator's own network, encoded, cut into files and carried to everyone watching, within a few seconds, every second, for hours. Nothing can wait: a piece that arrives late is a moment lost. And the audience is not spread over millions of old videos; it can be millions of people on one broadcast, all asking for the same newest piece in the same instant. A weak answer reuses the on-demand design and says nothing about how far behind live the viewers are. A strong one can say what sets the delay, how a creator's bad connection is survived, why the newest piece is always a miss, and how chat in a room of millions stays in one order. So we start by asking how many are live, how many watch, and how far behind is too far.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many channels are live at once, and how many people watch?</p><p><b>Interviewer:</b> About {{live_channels}} at the evening peak, with {{peak_viewers}} watching in all. Most channels have a handful of viewers.</p></div>
+<div class="talk"><p><b>You:</b> How big can one broadcast get, and how fast?</p><p><b>Interviewer:</b> The biggest events reach {{big_viewers}}, and most of them arrive in the first {{surge_s}} after it starts. Some of those are announced; some are a famous creator going live with no warning.</p></div>
+<div class="talk"><p><b>You:</b> How far behind the real moment may a viewer be?</p><p><b>Interviewer:</b> A few seconds. Creators talk to their chat, and if the answer to a question arrives half a minute later the conversation dies.</p></div>
+<div class="talk"><p><b>You:</b> What do creators send from, and over what?</p><p><b>Interviewer:</b> Streaming software on a computer, or our phone app, at about {{source_mbit}}. Many are on home connections or mobile networks that dip and drop.</p></div>
+<div class="talk"><p><b>You:</b> How must chat behave?</p><p><b>Interviewer:</b> Everyone in a broadcast's chat should see messages in the same order, and see their own message at once. In the biggest rooms nobody can read every message anyway.</p></div>
+
+<h3>What we will build</h3>
+<p>A service where creators broadcast live and viewers watch and chat. It must do five things:</p>
+<ul>
+<li>Take a broadcast in from the creator's app, over whatever network they have.</li>
+<li>Turn it, as it arrives, into rungs of quality that suit every screen and network.</li>
+<li>Deliver it to every viewer a few seconds behind the real moment, whether a broadcast has ten viewers or millions.</li>
+<li>Run a chat for each broadcast, in one order for everyone.</li>
+<li>Keep a broadcast going through a short drop at the creator's end, and record it for replay.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Close to live.</b> A viewer is a few seconds behind the camera, not half a minute.</li>
+<li><b>Smooth.</b> A slow viewer gets a softer picture, not a stopped one.</li>
+<li><b>Forgiving of the creator.</b> A dip in the creator's network lowers the quality for a moment; a short drop shows a pause, not the end.</li>
+<li><b>Ready for a crowd.</b> A broadcast that goes from nothing to {{big_viewers}} in minutes must not hurt it or anyone else's.</li>
+</ul>
+<p>The video platform question already covers turning a finished file into a ladder of qualities, the player choosing a rung for each piece, and serving old videos from storage. We use all of that and don't repeat it; a broadcast's recording becomes an ordinary video there when it ends. We leave out payments, ads, recommendations and the rights checks, and calls with a few guests on screen, which need a different, two-way design.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus a few facts about encoding, players and machines.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows.</p>
+<div data-estimates="sums"></div>
+<p>The first thing to see is how the traffic fans out. Creators send {{ingest}} in all, and the transcoders write {{origin_in}}, but viewers take {{egress}}, about sixty times what creators send. {{fig:load}} draws the four to scale. The biggest broadcast alone takes {{big_egress}}, {{big_share}} of all live viewers on one stream. Sending the peak takes {{edge_servers}} at the edge at {{edge_use}} busy, and that one broadcast takes {{big_servers}} of them. So the delivery network is the system's largest part, and a single broadcast can move a fifth of its load in ten minutes.</p>
+<p>The rest is small by comparison but must be sized. The ingest side takes {{ingest_servers}}. The origin holds the last {{origin_keep_s}} of every rung of every broadcast, in {{origin_copies}}, which is {{origin_memory}} of memory across its machines. And recording every broadcast at the source's bitrate adds {{record_hour}} to storage each hour at peak, which the video platform's storage tiers then take over.</p>
+<figure data-figure="load"></figure>
+<p>The second is the encoding. A full ladder of {{rungs}} adds up to {{ladder_mbit}} and takes {{cores_per_ladder}} for each channel, all the time it is live. Doing that for every live channel would take {{all_ladder_cores}}. Most channels have a handful of viewers on the same few kinds of network, and only {{ladder_share}} have enough for a ladder to matter. Giving those a ladder and passing the rest through takes {{transcode_cores}}, a quarter of the bill.</p>
+<p>The third is the delay, which comes almost entirely from the size of the pieces. A piece can't be sent until it is finished, and a player holds {{held}} before it starts showing them. With the classic segments of {{seg_long_s}}, viewers are {{delay_long}} behind. With parts of {{part_s}}, they are {{delay_parts}} behind, at the price of {{edge_rps}} instead of {{edge_rps_long}}. That trade is the third deep dive.</p>
+<p>The last is chat. In the biggest room, {{chat_rate}} are sent. Sending each to every viewer would be {{chat_naive}}, which no fleet does and no person reads. Capped at {{shown_rate}} a viewer, it is {{chat_shown}}. A full chat server whose viewers are all in that room sends {{chat_per_server}}, which only works because it builds one batch and writes the same bytes to every connection. That room takes {{chat_servers_big}}, and everyone takes {{chat_servers}}.</p>
+
+<h3>The API</h3>
+<p>Creators and viewers each have a small control API. The video itself moves on other paths: a stream from the creator, and plain file requests from the player.</p>
+<pre><code>POST /channels/{channel_id}/key
+  returns: a new stream key, shown once</code></pre>
+<pre><code>stream to the nearest ingest address, naming the key
+  the broadcast is live while video arrives</code></pre>
+<pre><code>GET /channels/{channel_id}/live
+  returns: broadcast id, state, main playlist address, chat room</code></pre>
+<pre><code>GET {playlist}?part={n}
+  returns: the playlist once part n exists, held open until then</code></pre>
+<p class="note">A request for the playlist as of a given part has one answer for ever, so edges can keep it and share it like a file.</p>
+<pre><code>chat connection: send {room, text, client_msg_id}
+  receives: batches of numbered messages</code></pre>
+<p class="note">The client's message id lets a resend after a lost answer count once.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the service keeps. <code>channels</code> holds each creator's hashed stream key and the broadcast now live. <code>broadcasts</code> has one row each time a channel goes live, with the transcoder doing its work. Its epoch and last part are what let a broadcast survive a reconnect, the first deep dive. <code>parts</code> is held by the origin, in memory, for the last minute only: each broadcast's pieces by rung and number, whether a player may start at one, and whether it follows a break. <code>chat_messages</code> is a log split by room, where the room's own number is the order.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the creator. The creator's app sends one stream to the nearest ingest server, which checks the stream key with the broadcast service and passes the video on to a transcoder that the service assigned. The transcoder decodes the stream once, encodes each rung, cuts the rungs into parts and segments, and writes them with their playlists to the origin, which holds the last minute of every broadcast in memory. It also records the broadcast to storage for replay. A viewer's player asks the broadcast service what is live, then fetches playlists and pieces from a nearby edge site. An edge site asks a regional shield for what it lacks, and the shield asks the origin. Beside all that, each viewer holds a connection to a chat server, which sends messages to the broadcast's room and subscribes to it. The room numbers every message, appends it to the chat log and sends it to every chat server that holds the room's viewers. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>A few words are used from here on. A <b>segment</b> is a file of {{seg_s}} of one rung, and it starts with a <b>fresh picture</b>, one that can be decoded alone, so a player can start or switch rungs there. A segment is cut into <b>parts</b> of {{part_s}}, {{parts_per_seg}} to a segment, each published as soon as it is done; only the first begins with a fresh picture. A rung's <b>playlist</b> lists its newest segments and parts, and the <b>main playlist</b> lists the rungs. A player keeps a small <b>buffer</b> of pieces ahead of what it shows. Why the pieces are this small is the third deep dive.</p>
+<p>Two things differ from the video platform at once. The origin is not storage: it holds seconds, not years, and it is written to every {{part_s}} for every rung of every channel. And the edges can't warm up, because the piece everyone wants next didn't exist a moment ago.</p>
+
+<h3>Going live</h3>
+<p>{{fig:golive}} is the creator's path. The third step is where the broadcast gets its id and its first epoch, which every later step carries. The seventh is the transcoder's work: the rungs are encoded with a fresh picture at every segment boundary, so a player can switch between them there. From the eighth step the broadcast is watchable. The framed steps run when the creator ends on purpose. A connection that simply goes quiet is treated differently, as the first deep dive shows.</p>
+<figure data-figure="golive"></figure>
+
+<h3>Watching a broadcast</h3>
+<p>{{fig:watch}} is the viewer's path, which runs {{edge_rps}} at peak, almost all of it from the fifth step on. Notice that fifth step: the player asks for the next part before it exists, and the edge holds the request until it does. So a part reaches the viewer the moment it reaches the edge, with no polling delay. The framed steps run once for each part in each site and each region, whatever the number of viewers, because every other request waits for the first one. The main playlist in the fourth step changes only when a ladder is added, so edges keep it for a few seconds. A rung's playlist changes with every part, so it is asked for by part number, and each answer is kept like a part.</p>
+<figure data-figure="watch"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Taking a broadcast in from a creator whose network dips and drops. Encoding thousands of channels as fast as they play. Choosing the size of the pieces against the delay. Delivering one broadcast to a sudden crowd of millions. And running a chat for that crowd in one order.</p>
+
+<h3>Taking a broadcast in from a weak network</h3>
+<p>The creator's network is the one link we don't run, and it fails in two ways. It slows: a home line shared with a download, a phone moving between masts. And it drops. When it slows, the question is what the creator's app sends. Suppose the link falls from {{source_mbit}} to {{weak_uplink}} for {{dip_s}}. An app that keeps sending the full bitrate over a connection that delivers everything in order falls behind: the dip adds {{dip_delay}}, more than the whole delay of {{delay_parts}} we aim for. It stays behind for as long as the link gives no spare room above the bitrate, and viewers get it on top of everything else. Most streaming programs, once their send buffer fills, start dropping frames, which shows as stutter instead.</p>
+<p>Where the stream lands is the first choice.</p>
+<figure id="ingest-options"><table class="compare">
+<thead><tr><th>One central region</th><th>The nearest ingest server, in-order delivery</th><th class="picked">The nearest ingest server, a window for repairs<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One place to run</li></ul></td><td><ul><li>A short first hop, then our network</li><li>Every streaming program can send it</li></ul></td><td class="picked"><ul><li>A lost packet is resent only while it can still be used</li><li>The app can see loss and lower its bitrate</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A long, lossy path for most creators</li><li>Every loss costs a long round trip</li></ul></td><td><ul><li>A loss holds up everything behind it</li><li>A dip becomes delay that stays</li></ul></td><td class="picked"><ul><li>Fewer programs support it</li><li>A packet past its window is gone, a glitch on screen</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take a broadcast in</figcaption></figure>
+<p>{{fig:ingest-options}} compares them. <b>We choose the nearest ingest server, with a protocol that repairs losses only within a fixed window</b>, because a live stream would rather lose a packet than be late. Ingest servers sit in many regions, and a creator is sent to the nearest healthy one. The app watches its own send queue and the loss it is told about, and lowers its encoder's bitrate when the link slows, so the dip costs quality for {{dip_s}}, not delay for the rest of the broadcast. We still accept the older in-order protocol, because most streaming programs speak it, and tell those creators to send a little under their line's speed.</p>
+<p>A drop is the other failure. {{fig:reconnect}} shows a connection that goes quiet mid-broadcast. Players hold only {{buffer_s}}, so within a couple of seconds viewers would see an error, and a broadcast that ended on every drop would lose its viewers each time.</p>
+<figure data-figure="reconnect"></figure>
+<p>So a silent stream is not an end. The broadcast service marks the broadcast held and keeps it open for {{grace_s}}. The transcoder keeps writing parts on time, filled with a still picture that says the creator is reconnecting, so every player keeps playing and nobody leaves on an error. The app reconnects with the same key, maybe to another ingest server. The service finds the held broadcast, raises its epoch and tells any old connection to close: only the highest epoch may send, so a half-dead connection that wakes up can't mix its frames in. The transcoder is what enforces it: every frame an ingest server passes on carries its connection's epoch, and the transcoder drops any frame below the highest it has been told of, so a lost close message to the old ingest server changes nothing. The new frames go to the same transcoder, which marks the next part as following a break, because the creator's timestamps start again, and carries on numbering from <code>last_part</code>. The broadcast id, the playlists and every viewer's place stay the same. Only after {{grace_s}} of silence does the broadcast end.</p>
+<div class="talk"><p><b>Interviewer:</b> The creator is gone for five minutes and comes back. Same broadcast?</p><p><b>You:</b> No. After {{grace_s}} it ended: its playlists got an end mark, players showed that it ended, and the recording was closed and handed to the video platform. Coming back starts a new broadcast with a new id, and viewers still on the channel page are moved to it when the page asks what is live.</p></div>
+<p>{{fig:ends}} draws that case: the silence outlasts the grace time, the broadcast gets its end mark, and the creator's return opens a new broadcast with a new id.</p>
+<figure data-figure="ends"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A stolen stream key.</b> Someone else can go live as the creator. Keys are kept only hashed, can be reset at once, and a key used from a new place for the first time can need the creator's confirmation.</li>
+<li><b>An ingest server dies.</b> To the creator it is a drop like any other; the app reconnects to another address. Ingest holds nothing that the broadcast store doesn't.</li>
+<li><b>A long held broadcast.</b> Viewers watch a still picture for up to {{grace_s}}. That is the price of not losing them; a creator can end it at once from the app.</li>
+</ul>
+
+<h3>Encoding as fast as it plays</h3>
+<p>On demand, the video platform cuts a video into tasks and encodes them on many machines at once. Live, there is nothing to cut ahead: the next second doesn't exist yet. So each channel's encoding is one long job that must keep pace with the clock, on one machine, for as long as the broadcast lasts. A full ladder needs {{cores_per_ladder}} without pause; if it falls behind, the delay grows by the shortfall every second. {{fig:transcode}} shows what the transcoder does with each channel.</p>
+<figure data-figure="transcode"></figure>
+<figure id="encode-options"><table class="compare">
+<thead><tr><th>Every rung for every channel</th><th>The source only</th><th class="picked">Rungs for channels with an audience<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Every viewer gets a rung that fits</li></ul></td><td><ul><li>Almost free</li><li>No encoding delay</li></ul></td><td class="picked"><ul><li>{{transcode_cores}}, a quarter of the full bill</li><li>Rungs where there are viewers to use them</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{all_ladder_cores}}, mostly for channels with a handful of viewers</li></ul></td><td><ul><li>A viewer slower than {{source_mbit}} can't watch</li></ul></td><td class="picked"><ul><li>A small channel's slow viewers stall</li><li>A channel that grows must change over live</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share out the encoding</figcaption></figure>
+<p>{{fig:encode-options}} compares them. <b>We choose rungs only for channels with an audience</b>, because the full bill would be four times larger for viewers who mostly aren't there. Every channel is first passed through: the source is cut into parts as it is, for a fraction of a core. The creator's app is told to put a fresh picture every {{seg_s}}, and the ingest server checks, since a part can only begin a segment at one. Once a channel has more than a few dozen viewers, or belongs to a creator whose broadcasts usually do, the broadcast service moves it to a machine with room and gives it a ladder. The new rungs start at the next segment boundary and are added to the main playlist, which edges keep for only a few seconds, so players see them at once. The top rung changes there from the creator's own encoding to ours, so that segment carries a break mark too, and players reset their decoder at it.</p>
+<p>Within a ladder, two things make it cheap and correct. The stream is decoded once and scaled to each size from the same pictures, so the costly decode isn't repeated for every rung. And every rung starts a fresh picture at exactly the same instants, every {{seg_s}}, so segment twelve of the top rung covers the same moment as segment twelve of the lowest, and a player can switch between them at any boundary. The top rung is encoded again at the source's bitrate rather than passed through, because the creator's fresh pictures don't always land where ours do. Machines with hardware encoders carry most ladders, since they encode many streams on a fraction of the power, and general cores take the rest.</p>
+<div class="talk"><p><b>Interviewer:</b> A transcoder dies in the middle of a broadcast. What do viewers see?</p><p><b>You:</b> For most channels, a short pause. The broadcast service misses the machine's heartbeat within a couple of seconds, assigns another, and tells the ingest server to send the frames there. The assignment carries a number that goes up with each new transcoder, and the origin refuses parts written under an older one, so a machine that was only slow, not dead, can't write over its replacement. The new transcoder takes the last part number from the origin's playlist, carries on the numbering after a break mark, and the players, which see a gap of a few seconds, stall briefly or skip forward. For the biggest {{twin_channels}} that pause is too costly, so a second transcoder in another zone encodes the same stream all the time.</p></div>
+<p>{{fig:transcoder-dies}} draws that restart. Notice the last two steps: the old machine, only slow, tries to write under the older number, and the origin refuses it.</p>
+<figure data-figure="transcoder-dies"></figure>
+<p>The second transcoder costs {{twin_cores}}, a few percent more cores, and it needs one rule to be safe. Two encoders never make exactly the same bytes, and a part after a segment's first depends on the pictures before it, so pieces from two encoders can't be mixed inside a segment. Both encoders take their timestamps from the ingest server's clock, not their own, and use the same settings, so their segments cover the same instants. The origin accepts the first writer of each segment's first part, and takes the rest of that segment only from the same writer. If that writer dies mid-segment, the rest of that segment is missing; the playlist skips to the other encoder's next segment with a break mark, so viewers lose less than a segment instead of the seconds a restart takes.</p>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A machine runs hot.</b> An encoder that falls behind adds delay every second, slowly. Each transcoder reports how far behind the clock it is, and a channel that slips is moved, at a segment boundary, before viewers notice.</li>
+<li><b>A rush of new ladders.</b> When a big event starts, many channels grow at once. Machines are kept about {{encode_use}} busy, so there is room to take them, and passing through stays the fallback, never a stall.</li>
+<li><b>A creator who ignores the fresh-picture setting.</b> Their source can't be cut cleanly into segments, so it gets a ladder from the start, or the app sets it for them.</li>
+</ul>
+
+<h3>The size of the pieces against the delay</h3>
+<p>Viewers are behind live for three reasons that add up. The camera, the creator's network, the encoding and the delivery take about {{pipeline_s}}. A piece can't be sent until it is finished, so it waits its own length. And the player holds {{held}} before it shows them, so a slow piece doesn't stop the picture. Two of those three are multiples of the piece's length. {{fig:delay}} shows what that makes the delay for three sizes.</p>
+<figure data-figure="delay"></figure>
+<figure id="piece-options"><table class="compare">
+<thead><tr><th></th><th>Segments of {{seg_long_s}}</th><th>Segments of {{seg_s}}</th><th class="picked">Parts of {{part_s}}, inside segments of {{seg_s}}<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Delay to the screen</b></td><td class="bad">{{delay_long}}</td><td>{{delay_short}}</td><td class="picked good">{{delay_parts}}</td></tr>
+<tr><td><b>Requests at peak</b></td><td class="good">{{edge_rps_long}}</td><td>Three times as many</td><td class="picked bad">{{edge_rps}}</td></tr>
+<tr><td><b>What the player holds</b></td><td class="good">Plenty</td><td>A few seconds</td><td class="picked bad">{{buffer_s}}</td></tr>
+<tr><td><b>Encoding</b></td><td class="good">Fewest fresh pictures</td><td>One every {{seg_s}}</td><td class="picked">One every {{seg_s}}, as before</td></tr>
+</tbody></table><figcaption>Three sizes of piece</figcaption></figure>
+<p>{{fig:piece-options}} puts them side by side. <b>We choose parts of {{part_s}} inside segments of {{seg_s}}</b>, because only parts reach a delay of a few seconds while every piece is still a plain file that edges can keep and share. A segment holds {{parts_per_seg}}, and only its first begins with a fresh picture, so encoding costs no more than with segments of {{seg_s}}. A part is published the moment it is done. A player that is behind fetches whole segments; one at the live edge fetches parts. And the player names the next part before it exists, which the edge holds open, so no time is lost asking again.</p>
+<p>The cost is the request count, {{edge_rps}} at peak, twelve times what classic segments need, and half of it is playlists. Each playlist request names its part, so its answer is fixed once written and is kept and shared like a part. Spread over {{edge_servers}} at the edge it is tens of thousands of small requests each second per server, which they serve easily. The bigger cost is the thin buffer. A viewer who joins starts at the newest segment start, up to a segment behind, and plays slightly faster for a while to catch up. A viewer whose network falters stalls sooner than with a deep buffer, so a player that stalls lets itself fall a little further behind live, and climbs back only once the network has been steady.</p>
+<div class="talk"><p><b>Interviewer:</b> Why stop at {{part_s}}? Why not a tenth of a second?</p><p><b>You:</b> The pipeline's {{pipeline_s}} doesn't shrink with the parts, so the gain gets smaller with every cut. Requests grow in proportion, and a tiny part carries more overhead per byte. Below a second or so of delay, files are the wrong tool: you push each frame over a held connection to each viewer, which is what a call with guests does. That costs a stateful session per viewer and can't be shared by caches, so we keep it for the few people on screen, not the audience.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Players disagree on how far behind they are.</b> Two viewers watching one broadcast can be a few seconds apart, which shows in chat. The playlist says how far behind live a player should aim to be, and players steer toward it by playing slightly faster or slower.</li>
+<li><b>A held request that never ends.</b> If a broadcast stalls, edges would hold millions of open requests. Edges answer a held request after a few part lengths with the playlist as it stands, marked not to be kept, so it is never stored as the answer for that part, and the player asks again.</li>
+<li><b>Old players.</b> Some devices can't fetch parts. They read the same playlists as segments of {{seg_s}}, {{delay_short}} behind, with nothing extra to build.</li>
+</ul>
+
+<h3>A sudden crowd of millions</h3>
+<p>For on-demand video, a crowd is the easy case: a popular video's files are cached at every edge, and the crowd is served from there. Live, the crowd is the hard case. Every {{part_s}} there is a new part, and every viewer asks for it within the same fraction of a second, at every edge at once, before any edge has it. The cache is always cold at the one point everyone wants. For the biggest broadcast that is {{big_rps}}; if each edge server passed its misses on, they would all reach the origin. {{fig:herd}} shows three viewers in one site asking for a part not yet written.</p>
+<figure data-figure="herd"></figure>
+<figure id="crowd-options"><table class="compare">
+<thead><tr><th>Every edge asks the origin</th><th>Viewers share pieces with each other</th><th class="picked">Tiers, one request up at each<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Viewers carry some of the bytes</li></ul></td><td class="picked"><ul><li>The origin sees {{origin_reqs}} for a broadcast of any size</li><li>Every viewer gets a part as soon as its site does</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{big_rps}} at the origin for one broadcast</li></ul></td><td><ul><li>Phones and home uploads are slow and unreliable</li><li>Each hop between viewers adds delay</li></ul></td><td class="picked"><ul><li>A part waits for each tier in turn</li><li>The tiers must be up and sized</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to carry a part to millions</figcaption></figure>
+<p>{{fig:crowd-options}} compares them. <b>We choose tiers that each send one request up for each part, and make everyone else wait for it.</b> Within an edge site, each part's name picks one server of the site to fetch it, so the site sends one request however many of its servers have viewers. Each of the {{edge_sites}} asks its region's shield, {{site_reqs}} for the whole broadcast across every rung, and each of the {{shields}} asks the origin, {{origin_reqs}} in all. The origin's load depends on the number of rungs and shields, not on the number of viewers. And nobody waits for a whole part: the origin sends bytes as they are written, and each tier passes them on as they arrive. Waiting costs a few tens of milliseconds a tier, against a delay of {{delay_parts}}.</p>
+<p>The other half is capacity. The broadcast needs {{big_servers}} of the {{edge_servers}} at the edge, and viewers arrive at {{joins_s}}. Edges hold nothing worth warming, so what matters is where viewers are sent. The fleet is sized for the evening peak, and a big event moves load rather than adding it. Viewers are steered to a nearby site that has room, not simply the nearest, and each site reports how full its links are every few seconds. An announced event gets more: before it starts, every shield, and the server in each site that its parts' names pick, opens a subscription to the broadcast, and the origin pushes each part down as it is cut, so the first viewer's request is already a hit, and other heavy work, such as filling caches with new on-demand videos, is moved away from that hour.</p>
+<div class="talk"><p><b>Interviewer:</b> What happens when the crowd is bigger than the fleet can carry?</p><p><b>You:</b> We lower what each viewer costs before anyone stalls. New viewers get a main playlist without the top rung, which halves the bytes of anyone who would have taken it, and players already watching step down as their own measured speed falls, which the player's rule does anyway. Past that, new joins wait briefly in a queue with a message, so the people already watching keep watching.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A shield fails at the peak.</b> Its sites move to another region's shield, which then carries two regions. Each shield is sized for that, and sites in one region spread over two shields.</li>
+<li><b>The origin of one broadcast fails.</b> It holds only a minute and has a copy on a second machine, which the transcoder writes to as well, so the shields switch to it within a part or two.</li>
+<li><b>The playlist hides the crowd.</b> A playlist kept too long at an edge sends players to parts they already have and they fall behind live. It is asked for by part, so it never needs a guessed lifetime.</li>
+</ul>
+<p>{{fig:origin-copy}} draws the origin failing: the transcoder writes every part to both machines, so the shield's next fetch is answered by the copy.</p>
+<figure data-figure="origin-copy"></figure>
+
+<h3>Chat for a room of millions</h3>
+<p>Chat seems easy until the biggest room. {{chat_rate}} arrive there. A viewer's chat connection is placed by room: small rooms share servers, and a big room gets a set of its own, so its viewers sit on {{chat_servers_big}} and not on all {{chat_servers}}. Two questions decide the design: who decides the order, and who gets what. {{fig:order}} shows two viewers on two servers sending in the same instant.</p>
+<figure data-figure="order"></figure>
+<p>No clock can decide the order. Each server's clock is a little off, and two messages sent together arrive in different orders at different servers. So each room has one owner, the room in {{fig:diagram}}, chosen by hashing the room id and held under a lease. Every message goes to it, and it gives each the next number and appends it to the chat log before sending it on. Every server shows messages by number, so every viewer sees the same order. At {{chat_rate}}, a single owner keeps up easily.</p>
+<figure id="chat-options"><table class="compare">
+<thead><tr><th>Each server broadcasts what it gets</th><th>Every message to every viewer</th><th class="picked">One numbering, then a capped share<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No central part</li></ul></td><td><ul><li>Nobody misses a message</li></ul></td><td class="picked"><ul><li>One order for everyone</li><li>{{chat_shown}} in the biggest room</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Viewers on different servers see different orders</li></ul></td><td><ul><li>{{chat_naive}} in the biggest room</li><li>A screen that scrolls too fast to read</li></ul></td><td class="picked"><ul><li>A viewer of a huge room sees a small share of it</li><li>A room's owner is one place to fail</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to run a big room</figcaption></figure>
+<p>{{fig:chat-options}} compares them. <b>We choose one numbering for each room, and a capped share for each viewer.</b> The room sends each numbered message once to each chat server that has viewers in it, so in the biggest room each message costs the owner one send to each of {{chat_servers_big}}, not one to each of {{big_viewers}}. Each chat server then sends its viewers batches a few times a second. In a room under the cap of {{shown_rate}}, that is every message. Above it, the server picks one sample for each batch and sends the same batch to all its viewers in the room: moderators' and the creator's messages always, and an even sample of the rest. A viewer's own message is added to their copy only. The order never changes; a viewer just sees gaps in the numbers, which are on purpose. A gap the server didn't choose, from a lost batch, shows the same way, and the server fetches the missing numbers from the log.</p>
+<p>A viewer sees their own message at once because the app shows it the moment it is sent, under its client id, and replaces it with the numbered copy when that arrives a moment later. If the owner refuses it, for a send limit or a ban, the app marks it as not sent.</p>
+<p>The owner is one place to fail, so it holds the room under a lease with a number that goes up on every change of owner. When it dies, the lease runs out within a few seconds and another machine takes the room with the next lease number. It reads the last message number and the recent client ids from the chat log and goes on from the next number, and the log refuses an append under an older lease, so a slow old owner can't write a clashing number. Chat servers keep what they sent until it comes back numbered, and resend it to the new owner with its client id, so nothing counts twice. Viewers see chat pause for a few seconds, never in a different order.</p>
+<p>{{fig:owner-dies}} draws the change of owner. Notice the end: the old owner, only slow, tries to add a message under its older lease, and the log refuses it.</p>
+<figure data-figure="owner-dies"></figure>
+<div class="talk"><p><b>Interviewer:</b> A moderator removes a message. How does it disappear for everyone?</p><p><b>You:</b> The removal is itself a numbered entry in the room, naming the message's number. It goes the same way as a message, so every server applies it in order and tells its viewers to drop that line. A viewer who joins later reads recent history from the log, removals included, so they never see it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Chat runs ahead of the picture.</b> Chat is near real time, while the video is {{delay_parts}} behind, so viewers read reactions to a goal before they see it. Each message carries the broadcast's clock, and the player can hold chat back by its own delay.</li>
+<li><b>A flood in one room.</b> Every viewer has a send limit, and the creator can slow the room so each viewer may send once every few seconds. The owner refuses past both before numbering.</li>
+<li><b>Reactions.</b> A burst of hearts is not a message to order. Chat servers add them up and send the room a count every second or so, and the room sends back the totals.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Edge links in one region, under a sudden crowd</td><td>Sites' links near full, players stepping down rungs</td><td>Steer new viewers to other regions, drop the top rung for new joins</td></tr>
+<tr><td>Delay creeping up</td><td>Transcoders behind the clock, players further from live than the playlist asks</td><td>Move slipping channels at a segment boundary, add encoders</td></tr>
+<tr><td>Transcoding room, when many channels grow at once</td><td>Channels waiting for a ladder</td><td>Keep passing them through, add machines, give ladders by audience</td></tr>
+<tr><td>Ingest in one region</td><td>Creators' loss and reconnects rising there</td><td>Send creators to the next region, check the network path</td></tr>
+<tr><td>The owner of the biggest room</td><td>Its queue of unnumbered messages growing</td><td>Slow the room's senders, move other rooms off that machine</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Parts of {{part_s}}.</b> A delay of {{delay_parts}} instead of {{delay_long}}, for twelve times the requests and a thin buffer.</li>
+<li><b>Ladders only where there is an audience.</b> A quarter of the encoding bill, at the cost of slow viewers of small channels.</li>
+<li><b>One request up at each tier.</b> The origin's load stops depending on the crowd, at the cost of a short wait at each tier.</li>
+<li><b>Holding a dropped broadcast open.</b> Viewers stay through a drop, at the cost of a still picture for up to {{grace_s}}.</li>
+<li><b>One numbering for each room, and a share for each viewer.</b> One order for everyone, and a screen people can read, at the cost of most messages in huge rooms going unseen.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>How far behind live each player is, as players report it, by region and rung.</li>
+<li>How far behind the clock each transcoder is, and channels waiting for a ladder.</li>
+<li>Stalls per viewer-hour and rung changes, by region.</li>
+<li>Requests reaching the origin for each broadcast, which should stay near {{origin_reqs}}.</li>
+<li>Creators' loss, bitrate changes and reconnects, by ingest region.</li>
+<li>Each room owner's queue, and gaps chat servers had to fetch.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Rewinding a live broadcast: the origin keeps a minute, so a longer rewind reads from the recording.</li>
+<li>Clips made by viewers from the last minute, cut from parts the origin already holds.</li>
+<li>Guests on a creator's broadcast, joined over a two-way call and mixed before the transcoder.</li>
+<li>A newer encoding for the top rungs of the biggest channels, where the bytes saved pay for the extra encoding.</li>
+</ul>
+</section>

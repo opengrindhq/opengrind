@@ -1,0 +1,71 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: uploads_per_day, label: Uploads started per day, value: 1000000, unit: uploads/day}
+    - {id: avg_file_mb, label: Size of an average file, value: 500, unit: MB}
+    - {id: max_file_gb, label: Size of the largest file allowed, value: 50, unit: GB}
+    - {id: part_mb, label: Size of one part, value: 16, unit: MB}
+    - {id: small_part_mb, label: A small part size we compare against, value: 5, unit: MB}
+    - {id: max_parts, label: Most parts the object store allows in one file, value: 10000, unit: parts}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: client_mb_s, label: Speed of a typical client link, value: 2.5, unit: MB/s}
+    - {id: drop_every_s, label: Time between connection drops on a poor link, value: 1200, unit: s}
+    - {id: interrupted_pct, label: Share of uploads interrupted at least once, value: 20, unit: '%'}
+    - {id: lost_pct, label: Share of the file already sent when a drop comes, value: 50, unit: '%'}
+    - {id: control_per_part, label: Control calls per part including retries, value: 1.1, unit: calls}
+    - {id: abandon_pct, label: Share of uploads never finished, value: 5, unit: '%'}
+    - {id: sent_pct, label: Share of an abandoned file already sent, value: 40, unit: '%'}
+    - {id: ttl_days, label: Days a paused upload is kept, value: 7, unit: days}
+    - {id: api_server_rps, label: Control calls one API server can take, value: 2000, unit: calls/s}
+    - {id: target_util, label: Share of a server we plan to use, value: 50, unit: '%'}
+    - {id: spare_servers, label: Spare servers kept for a failure, value: 1, unit: servers}
+    - {id: nic_gb_s, label: Network speed of one server if it carried the bytes, value: 1.25, unit: GB/s}
+    - {id: entry_bytes, label: Bytes of one part entry in the record, value: 64, unit: bytes}
+    - {id: verify_mb_s, label: Speed of re-reading a stored file to check it, value: 500, unit: MB/s}
+    - {id: scrub_pct, label: Share of ingest re-read each day by the background check, value: 2, unit: '%'}
+  formulas:
+    - {id: upload_rate, label: Uploads started per second, formula: 'uploads_per_day / DAY', unit: uploads/s}
+    - {id: avg_upload_s, label: Time an average upload is open, formula: 'avg_file_mb / client_mb_s', unit: s}
+    - {id: concurrent, label: Uploads open at once, formula: 'upload_rate * avg_upload_s', unit: uploads}
+    - {id: ingest_bps, label: Bytes arriving per second on average, formula: 'uploads_per_day * avg_file_mb * MB / DAY', unit: bytes/s}
+    - {id: peak_ingest_bps, label: Bytes arriving per second at peak, formula: 'ingest_bps * peak_factor', unit: bytes/s}
+    - {id: proxy_servers, label: Servers needed if they carried every byte, formula: 'ceil(peak_ingest_bps / (nic_gb_s * GB * target_util / 100)) + spare_servers', unit: servers}
+    - {id: parts_avg, label: Parts in an average file, formula: 'ceil(avg_file_mb / part_mb)', unit: parts}
+    - {id: parts_max, label: Parts in the largest file, formula: 'ceil(max_file_gb * GB / (part_mb * MB))', unit: parts}
+    - {id: parts_small, label: Parts in the largest file with small parts, formula: 'ceil(max_file_gb * GB / (small_part_mb * MB))', unit: parts, aside: true}
+    - {id: max_upload_s, label: Time to send the largest file, formula: 'max_file_gb * GB / (client_mb_s * MB)', unit: s}
+    - {id: drops_max, label: Drops expected while sending the largest file, formula: 'max_upload_s / drop_every_s', unit: drops}
+    - {id: waste_share, label: Share of ingest wasted if every drop restarted the file, formula: 'interrupted_pct * lost_pct / 100', unit: '%'}
+    - {id: lost_no_parts_mb, label: Data lost by an average drop without parts, formula: 'avg_file_mb * lost_pct / 100', unit: MB, aside: true}
+    - {id: part_rps, label: Control calls per second for parts on average, formula: 'upload_rate * parts_avg * control_per_part', unit: calls/s}
+    - {id: peak_part_rps, label: Control calls per second for parts at peak, formula: 'part_rps * peak_factor', unit: calls/s}
+    - {id: api_servers, label: API servers with headroom, formula: 'ceil(peak_part_rps / (api_server_rps * target_util / 100)) + spare_servers', unit: servers}
+    - {id: abandoned_per_day, label: Uploads abandoned per day, formula: 'uploads_per_day * abandon_pct / 100', unit: uploads/day}
+    - {id: orphan_bytes_day, label: Orphan bytes made per day, formula: 'abandoned_per_day * avg_file_mb * MB * sent_pct / 100', unit: bytes/day}
+    - {id: orphan_bytes_year, label: Orphan bytes in a year if never freed, formula: 'orphan_bytes_day * 365', unit: bytes}
+    - {id: session_store_bytes, label: Bytes of all open upload records, formula: '(abandoned_per_day * ttl_days + concurrent) * parts_avg * entry_bytes', unit: bytes}
+    - {id: manifest_bytes_max, label: Bytes of the record of the largest file, formula: 'parts_max * entry_bytes', unit: bytes}
+    - {id: verify_s_max, label: Time to re-read the largest file, formula: 'max_file_gb * GB / (verify_mb_s * MB)', unit: s}
+    - {id: scrub_bps, label: Bytes re-read per second by the background check, formula: 'ingest_bps * scrub_pct / 100', unit: bytes/s}
+    - {id: ttl_over_max, label: Paused time allowed against the longest upload, formula: 'ttl_days * DAY / max_upload_s', unit: x, aside: true}
+rubric:
+  strong:
+    - Does the maths on bytes and drops and sees that bandwidth and lost work are hard here, not request rates
+    - Sends parts straight to storage so the control servers never carry the bytes, and sizes the part against the part-count limit
+    - Keeps upload progress in a durable record and resumes from what storage actually holds
+    - Checks every part on write and proves the whole file at finish without re-reading it inside the call
+    - Makes retries and a repeated finish safe, and says which component enforces it
+    - Frees abandoned parts with a lease and a backstop, and says what a late finish does
+  weak:
+    - Streams the whole file through one server and restarts it from zero after a drop
+    - Keeps progress only in server memory
+    - Trusts the connection and never checks that the bytes arrived intact
+    - Leaves abandoned parts in storage for ever
+commonMistakes:
+  - Sending every byte through the application servers and sizing for requests, not bandwidth
+  - Picking a tiny part size and hitting the part-count limit on a large file
+  - Keeping upload progress only in memory, so a restart loses every open upload
+  - Declaring the file intact because the last part arrived, with no check of the pieces
+  - Re-reading the whole file inside the finish call so it times out on large files
+  - Never cleaning up abandoned uploads so orphan parts fill storage
+vocabulary: [multipart upload, part, resumable, presigned URL, checksum, composite checksum, manifest, idempotent, lease, TTL, lifecycle rule, orphan part, scrub, backpressure]

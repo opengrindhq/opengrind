@@ -1,0 +1,24 @@
+class Solution {
+    public int[] exclusiveTime(int n, String[] logs) {
+        long[] times = new long[n];
+        int[] running = new int[logs.length];
+        int top = 0;
+        long free = 0;  // the first time not yet charged to any call
+        for (String log : logs) {
+            String[] parts = log.split(":");
+            int fid = Integer.parseInt(parts[0]);
+            long t = Long.parseLong(parts[2]);
+            if (parts[1].equals("start")) {
+                if (top > 0) times[running[top - 1]] += t - free;
+                running[top++] = fid;
+                free = t;
+            } else {
+                times[running[--top]] += t - free + 1;
+                free = t + 1;
+            }
+        }
+        int[] result = new int[n];
+        for (int i = 0; i < n; i++) result[i] = (int) times[i];
+        return result;
+    }
+}

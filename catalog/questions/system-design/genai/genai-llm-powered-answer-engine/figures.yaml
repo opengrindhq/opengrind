@@ -1,0 +1,557 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  fetch_done: [0.34, 2.4]
+  conv_id: 'c-7f3a'
+  turns: [1, 2]
+  fetched_at: ['2026-11-23 07:58', '2026-11-16 10:12']
+  published_at: ['2026-11-23 07:40', '2025-03-02']
+  etags: ['e-91c', 'e-4b0']
+  quality: [0.92, 0.71, 0.18]
+  item_ids: ['g-1042', 'g-0317']
+  item_asked: ['2026-11-22 21:30', '2026-11-01 09:00']
+  valid_until: ['2026-11-29', '2027-05-01']
+  prompt_versions: ['p-12', 'p-12', 'p-13']
+  correct: [0.88, 0.87, 0.84]
+  supported: [0.95, 0.95, 0.95]
+  lone_low: [0.004, 0.004, 0.03]
+  fresh: [0.97, 0.97, 0.97]
+  best_pages: ['g-1042-p1', 'g-0317-p4']
+  fetch_ms: [310, 1240]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one question from a person to the model}
+  - {id: data, role: answer, label: what a conversation keeps}
+  - {id: plan, role: answer, label: from a conversation to searches}
+  - {id: fetch, role: answer, label: pages fetched and cached}
+  - {id: trust, role: answer, label: passages scored and weighed}
+  - {id: learn, role: answer, label: measured quality}
+  network:
+    style: system
+    nodes:
+    - {id: user, label: Person, kind: client, layer: 0, note: asks and reads, hover: The page where someone asks and reads the streamed answer with its sources}
+    - {id: evals, label: Eval runner, kind: worker, lane: read, note: checks every change, layer: 0, reveal: learn, hover: 'Replays the evaluation questions every night and before any prompt, model or ranking change'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets people in, hover: 'Signs the person in, limits their rate, and carries the stream of events back'}
+    - {id: answer, label: Answer service, kind: service, lane: write, layer: 2, note: runs one answer, hover: 'Runs one answer from question to stream. Keeps no state of its own'}
+    - {id: fetcher, label: Fetcher, kind: worker, lane: write, layer: 3, note: gets pages in time, reveal: fetch, hover: 'Fetches pages side by side under a deadline and keeps only their main text'}
+    - {id: ranker, label: Ranker, kind: service, lane: read, note: picks the best passages, layer: 3, reveal: trust, hover: 'Cuts pages into passages, scores them against the question on our GPUs, folds copies together and weighs each source'}
+    - {id: planner, label: Query planner, kind: service, lane: read, layer: 3, note: decides what to search, reveal: plan, hover: 'Has the small model turn the question and the last turn into searches, checks the plan, and runs the searches'}
+    - id: logs
+      label: Answer log
+      kind: database
+      layer: 3
+      note: every turn of every chat
+      reveal: data
+      hover: 'Each turn of each conversation as asked, as rewritten and as answered, with the pages it read, and each stream''s events while it runs'
+      compartments:
+      - title: each turn
+        lines:
+        - {text: the question as typed, reveal: data}
+        - {text: pages the answer cited, reveal: data}
+        - {text: 'status: streaming, complete, stopped', reveal: data}
+        - {text: the question made to stand on its own, reveal: plan}
+        - {text: 'kind: live, news or reference', reveal: plan}
+    - id: pagecache
+      label: Page cache
+      kind: cache
+      layer: 4
+      note: recent copies of pages
+      reveal: fetch
+      hover: 'Main text of pages by their normalised address, with when each was fetched'
+      compartments:
+      - title: each page
+        lines:
+        - {text: 'address → main text', reveal: fetch}
+        - {text: when we fetched it, reveal: fetch}
+        - {text: when it says it was written, reveal: fetch}
+        - {text: 'the site''s version tag', reveal: fetch}
+        - {text: a fingerprint copies share, reveal: trust}
+    - {id: quality, label: Source quality, kind: database, layer: 4, note: how much to trust a site, reveal: trust, hover: 'How far each site and section is trusted, rated offline and loaded each week'}
+    - {id: search, label: Search index, kind: search, layer: 4, note: finds pages for words, reveal: plan, hover: 'Our index of the web, built by its own crawler. Returns addresses, titles and snippets'}
+    - {id: model, label: Model API, kind: external, layer: 4, note: writes and checks words, hover: 'A hosted model API with a large model and a small one'}
+    - {id: web, label: Web sites, kind: external, layer: 5, note: other people's servers, reveal: fetch, hover: 'Anyone''s server: fast, slow, down, or hostile'}
+    edges:
+    - {from: user, to: gateway, label: asks}
+    - {from: gateway, to: answer, label: passes it on}
+    - {from: evals, to: answer, label: replays old questions, reveal: learn}
+    - {from: evals, to: logs, label: samples answers, reveal: learn}
+    - {from: evals, to: model, label: asks it to grade, reveal: learn}
+    - {from: answer, to: logs, label: 'reads the last turn, saves this one', reveal: data}
+    - {from: answer, to: planner, label: asks what to search, reveal: plan}
+    - {from: answer, to: fetcher, label: asks for the pages, reveal: fetch}
+    - {from: answer, to: ranker, label: asks for the best passages, reveal: trust}
+    - {from: answer, to: model, label: has it write the answer}
+    - {from: planner, to: model, label: has it make a plan, reveal: plan}
+    - {from: planner, to: search, label: runs the searches, reveal: plan}
+    - {from: fetcher, to: pagecache, label: 'reuses and keeps copies', reveal: fetch}
+    - {from: fetcher, to: web, label: fetches the rest, reveal: fetch}
+    - {from: ranker, to: quality, label: looks up each site, reveal: trust}
+
+- id: plan
+  form: sequence
+  title: A follow-up turned into searches
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: user, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: answer, of: diagram}
+    - {id: logs, of: diagram}
+    - {id: planner, of: diagram}
+    - {id: search, of: diagram}
+    frames:
+    - {id: first-turn, label: first turn}
+    messages:
+    - {from: user, to: gateway, label: ask, detail: 'The page sends the question with its conversation id and opens a stream.'}
+    - {from: gateway, to: answer, label: passes it on, detail: 'The gateway checks the sign-in and the person''s token budget, then passes it on.'}
+    - {from: answer, to: logs, label: history, detail: 'The answer service reads the last turn: its rewritten question, a short form of its answer and the pages it cited.'}
+    - {from: logs, to: answer, label: last turn, reply: true, detail: 'Only the last turn comes back, never the whole conversation.'}
+    - {from: answer, to: planner, label: plan, detail: 'The question and the last turn go to the planner.'}
+    - {from: planner, to: search, label: as typed, frame: first-turn, detail: 'With no history to resolve, the planner sends the question as typed at once, while the small model plans.'}
+    - {from: planner, label: plans, detail: 'The small model writes a question that stands alone, up to four searches and a kind: live, news or reference. Code checks the plan before anything is sent.'}
+    - {from: planner, to: answer, label: plan, reply: true, detail: 'The checked plan goes back to the answer service while the planner sends its searches.'}
+    - {from: answer, to: gateway, label: searching, reply: true, detail: 'An event tells the page what is being searched, so the wait is not blank.'}
+    - {from: gateway, to: user, label: searching, reply: true, detail: 'The person sees the searches as words, before any source is read.'}
+    - {from: planner, to: search, label: searches, detail: 'The searches go out side by side, about ten results each.'}
+    - {from: search, to: planner, label: results, reply: true, detail: 'Addresses, titles, snippets and dates come back within {{search_s}}.'}
+    - {from: planner, to: answer, label: candidates, reply: true, detail: 'The planner merges the lists, drops repeated addresses, and returns them with the kind of question.'}
+
+- id: gather
+  form: sequence
+  title: Pages fetched and passages chosen
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: answer, of: diagram}
+    - {id: fetcher, of: diagram}
+    - {id: pagecache, of: diagram}
+    - {id: web, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: quality, of: diagram}
+    frames:
+    - {id: stale, label: when a copy is missing or too old}
+    messages:
+    - {from: answer, to: fetcher, label: fetch, detail: 'The best {{pages_read}} candidates go to the fetcher, with how old a copy may be for this kind of question, and the deadline.'}
+    - {from: fetcher, to: pagecache, label: 'any copy?', detail: 'Each address is normalised and looked up by key.'}
+    - {from: pagecache, to: fetcher, label: copies, reply: true, detail: 'Copies young enough for this question are used at once: {{cache_hit}} of pages on average.'}
+    - {from: fetcher, to: web, label: get the page, frame: stale, detail: 'The rest are fetched side by side. A stale copy is asked for only if it changed, so an unchanged page costs a short reply.'}
+    - {from: web, to: fetcher, label: pages, reply: true, frame: stale, detail: 'Pages arrive until the deadline of {{fetch_deadline_s}}; the fetcher shard that owns each site keeps its cap, and the fetcher keeps each page''s main text and drops menus, adverts and comments.'}
+    - {from: fetcher, to: pagecache, label: store, async: true, frame: stale, detail: 'Every page that arrives is stored, even one that missed the deadline, so the next person asking gets it.'}
+    - {from: fetcher, to: answer, label: texts, reply: true, detail: 'The texts that arrived in time come back with their fetch times and publish dates.'}
+    - {from: answer, to: ranker, label: rank, detail: 'The ranker cuts each page into passages and scores all {{pairs_per_answer}} against the question.'}
+    - {from: ranker, to: quality, label: 'how trusted?', detail: 'It reads how far each site and section is trusted.'}
+    - {from: quality, to: ranker, label: weights, reply: true, detail: 'Each passage''s score is weighed by its source, and copies of one story are folded into one. Cached pages were scored while the fetch ran, so only the late arrivals wait.'}
+    - {from: ranker, to: answer, label: passages, reply: true, detail: 'The best {{passages_in_prompt}} come back, each with its page, its source and its group of copies.'}
+
+- id: write
+  form: sequence
+  title: Writing an answer with its sources
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: user, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: answer, of: diagram}
+    - {id: model, of: diagram}
+    - {id: logs, of: diagram}
+    messages:
+    - {from: answer, to: gateway, label: sources, reply: true, detail: 'The list of sources goes out first, as an event.'}
+    - {from: gateway, to: user, label: sources, reply: true, detail: 'The person sees which pages the answer will draw on, before any of its words.'}
+    - {from: answer, to: model, label: write, detail: 'Fixed instructions first, so they are a cached prefix; then the last turn, the passages as quoted data under their ids, and the question.'}
+    - {from: model, to: answer, label: tokens, reply: true, detail: 'Tokens stream back, the first after about {{first_token_s}}, each sentence citing passage ids.'}
+    - {from: answer, to: model, label: check, detail: 'As each sentence ends, the small model reads it with the passages it cites.'}
+    - {from: model, to: answer, label: verdicts, reply: true, detail: 'Code then applies the trust rule to the verdicts: keep, say as one site''s claim, or leave out.'}
+    - {from: answer, to: gateway, label: text, reply: true, detail: 'Each checked sentence is appended to the stream''s log under the answer id and its place, then goes out as an event, so a page that reconnects asks for the rest.'}
+    - {from: gateway, to: user, label: text, reply: true, detail: 'The first words appear after {{ttft_s}}, the last after {{answer_s}}.'}
+    - {from: answer, to: logs, label: save turn, detail: 'Once the model has ended and every sentence is checked, the turn is saved as complete, with its rewritten question, searches, page keys and versions.'}
+
+- id: cost
+  form: chart
+  title: Dollars per answer, by part
+  caption: Each part of the cost of one answer, to scale
+  reveal:
+  - {id: model-parts, role: answer, label: the large model's tokens}
+  - {id: around, role: answer, label: 'searching, checking and planning'}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Passages in the prompt, value: '{{cost_passages}}', tone: bad}
+      - {label: 'The answer''s tokens', value: '{{cost_output}}', tone: accent}
+      - {label: Last turn and question, value: '{{cost_context}}'}
+      - {label: 'Instructions, cached', value: '{{cost_instr}}'}
+      - {label: Searches, value: '{{cost_search}}', reveal: around}
+      - {label: Checking sentences, value: '{{cost_check}}', reveal: around}
+      - {label: Planning, value: '{{cost_plan}}', reveal: around}
+
+- id: schema
+  form: network
+  title: What the engine keeps
+  caption: 'Conversation turns, cached pages and how far each source is trusted, with example rows'
+  reveal:
+  - {id: turns, role: answer, label: what a conversation keeps}
+  - {id: pages, role: answer, label: what the page cache keeps}
+  - {id: plan, role: answer, label: what a follow-up becomes}
+  - {id: fresh, role: answer, label: asking a site if a page changed}
+  - {id: trust, role: answer, label: how far each source is trusted}
+  network:
+    style: tables
+    nodes:
+    - id: turns
+      label: turns
+      note: 'One row per question in a conversation, in the answer log.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: conversation_id, sub: text, badge: pk, note: The conversation}
+        - {text: turn, sub: int, badge: pk, note: Its place in the conversation}
+        - {text: asked, sub: text, note: The question as typed}
+        - {text: rewritten, sub: text, note: The question as it stands alone, reveal: plan}
+        - {text: kind, sub: text, note: 'live, news or reference', reveal: plan}
+        - {text: cited, sub: list, note: Page keys the answer cited}
+        - {text: status, sub: text, note: 'streaming, complete, stopped or failed'}
+      - title: example rows
+        columns: [conversation_id, turn, asked]
+        lines:
+        - cells: ['{{given.conv_id}}', '{{given.turns[0]}}', 'Who won last night''s cup final?']
+        - cells: ['{{given.conv_id}}', '{{given.turns[1]}}', 'Who scored for them?']
+      - title: as rewritten
+        columns: [turn, rewritten]
+        reveal: plan
+        lines:
+        - cells: ['{{given.turns[0]}}', the same]
+        - cells: ['{{given.turns[1]}}', 'Who scored for Northfield in last night''s final?']
+    - id: pages
+      label: pages
+      note: 'One row per normalised address, in the page cache. Fetched with no cookies, so nothing in it is anyone''s.'
+      reveal: pages
+      compartments:
+      - title: columns
+        lines:
+        - {text: url_key, sub: text, badge: pk, note: 'Host in lower case, tracking parameters gone, the rest sorted'}
+        - {text: fetched_at, sub: time, note: When we last read it}
+        - {text: etag, sub: text, note: 'The site''s version tag, for asking if it changed', reveal: fresh}
+        - {text: published_at, sub: time, note: When the page says it was written}
+        - {text: copy_group, sub: text, note: 'A fingerprint of its text, shared by copies of one story', reveal: trust}
+        - {text: main_text, sub: text, note: The text with menus and adverts removed}
+      - title: example rows
+        columns: [url_key, fetched_at, published_at]
+        lines:
+        - cells: [city-news/bridge-vote, '{{given.fetched_at[0]}}', '{{given.published_at[0]}}']
+        - cells: [rail-guide/passes, '{{given.fetched_at[1]}}', '{{given.published_at[1]}}']
+      - title: their version tags
+        columns: [url_key, etag]
+        reveal: fresh
+        lines:
+        - cells: [city-news/bridge-vote, '{{given.etags[0]}}']
+        - cells: [rail-guide/passes, '{{given.etags[1]}}']
+    - id: sources
+      label: sources
+      note: 'One row per site, or per section where a section differs. Rated offline.'
+      reveal: trust
+      compartments:
+      - title: columns
+        lines:
+        - {text: site, sub: text, badge: pk, note: The host}
+        - {text: section, sub: text, badge: pk, note: 'A path such as a forum, or the whole site'}
+        - {text: tier, sub: text, note: 'high, mid, low or blocked'}
+        - {text: weight, sub: float, note: What a passage's score is multiplied by}
+      - title: example rows
+        columns: [site, section, tier, weight]
+        lines:
+        - cells: [wire-agency, whole site, high, '{{given.quality[0]}}']
+        - cells: [city-news, whole site, mid, '{{given.quality[1]}}']
+        - cells: [deals-blog, whole site, low, '{{given.quality[2]}}']
+
+- id: followup
+  form: row
+  title: The second question of a conversation
+  reveal:
+  - {id: chat, role: example, label: the conversation so far}
+  - {id: naive, role: answer, label: two ways that fail}
+  - {id: resolved, role: answer, label: what the search should be}
+  row:
+    strips:
+    - label: Turn one
+      cells:
+      - {text: 'Who won last night''s cup final?'}
+      - {text: 'Northfield, two goals to one', sub: the answer given}
+    - label: Turn two
+      cells:
+      - {text: 'Who scored for them?'}
+    - label: Searched as typed
+      reveal: naive
+      cells:
+      - {text: who scored for them, sub: 'no team, no match', tone: bad}
+    - label: The whole chat searched
+      reveal: naive
+      cells:
+      - {text: 'who won last night''s cup final … who scored for them', sub: the old question drowns the new one, tone: bad}
+    - label: Searched after rewriting
+      reveal: resolved
+      cells:
+      - {text: 'Who scored for Northfield in last night''s final?', sub: 'one search, news', tone: good}
+      then: 'The team comes from the last answer, not from the last question'
+
+- id: deadline
+  form: chart
+  title: Pages read for one answer
+  caption: 'A fast site and a slow one, on one clock'
+  reveal:
+  - {id: pages, role: example, label: when each page is ready}
+  - {id: cut, role: answer, label: what the answer waits for}
+  chart:
+    x: {kind: number, label: seconds after the fetches start}
+    bands:
+    - id: cached
+      label: Cached copy
+      reveal: cut
+      spans:
+      - {start: '{{given.zero}}', end: '{{given.zero}}', label: ready, tone: good}
+    - id: fast
+      label: Fast site
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{given.fetch_done[0]}}', label: loading}
+    - id: slow
+      label: Slow site
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{given.fetch_done[1]}}', label: loading}
+      - {start: '{{fetch_deadline_s}}', end: '{{given.fetch_done[1]}}', label: into the cache only, tone: muted, reveal: cut}
+    - id: answer
+      label: The answer
+      ends: half
+      reveal: cut
+      spans:
+      - {start: '{{given.zero}}', end: '{{fetch_deadline_s}}', label: waits, tone: bad}
+      - {start: '{{fetch_deadline_s}}', end: '{{given.fetch_done[1]}}', label: goes on with what it has, tone: good}
+
+- id: hang
+  form: sequence
+  title: A popular site stops answering
+  reveal:
+  - {id: hang, role: answer, label: its fetches hang}
+  - {id: next, role: answer, label: the next answer that needs it}
+  sequence:
+    actors:
+    - {id: answer, of: diagram}
+    - {id: fetcher, of: diagram}
+    - {id: web, of: diagram}
+    - {id: pagecache, of: diagram}
+    messages:
+    - {from: answer, to: fetcher, label: get rail-guide/passes, detail: 'A reference answer needs the rail guide''s page. The cached copy, fetched {{given.fetched_at[1]}}, is now older than a week.'}
+    - {from: fetcher, to: web, label: get the page, lost: true, detail: 'The shard that owns the rail guide''s site sends the fetch. The site has stopped answering, so it holds a connection until its hard limit.'}
+    - {from: fetcher, to: answer, label: not in time, reply: true, detail: 'At {{fetch_deadline_s}} the answer goes on without the page.'}
+    - {from: fetcher, label: stop sending for a minute, detail: 'More than a quarter of the site''s last fifty fetches ran late, so the shard''s breaker opens. It counts lateness, not only errors, so a site that turns slow trips it too.'}
+    - {from: answer, to: fetcher, label: get rail-guide/passes, reveal: next, detail: 'Seconds later another reference answer asks for the same page.'}
+    - {from: fetcher, to: pagecache, label: the older copy, reveal: next, detail: 'With the breaker open nothing goes to the site. A reference question may use a copy older than a week while its site is down.'}
+    - {from: pagecache, to: fetcher, label: '{{given.fetched_at[1]}}', reply: true, reveal: next, detail: 'The copy comes back with the day it was fetched.'}
+    - {from: fetcher, to: answer, label: the copy and its date, reply: true, reveal: next, detail: 'The answer cites it with its date shown. A news question would go without that site.'}
+    - {from: fetcher, to: web, label: one probe, reveal: next, detail: 'Now and then the shard alone sends one probe. When the site answers again, the breaker closes.'}
+
+- id: reconnect
+  form: sequence
+  title: The page loses its connection mid-answer
+  reveal:
+  - {id: drop, role: answer, label: the connection drops}
+  - {id: resume, role: answer, label: the page asks for the rest}
+  sequence:
+    actors:
+    - {id: user, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: answer, of: diagram}
+    - {id: logs, of: diagram}
+    messages:
+    - {from: answer, to: logs, label: adds each sentence, detail: 'Each checked sentence is appended to the stream''s log under the answer id and its place, before it goes out.'}
+    - {from: answer, to: gateway, label: text, lost: true, detail: 'The connection to the person drops part-way, so the next ones go nowhere.'}
+    - {from: user, to: gateway, label: 'everything after my last sentence', reveal: resume, detail: 'The page opens a new stream and gives the last place it has. Any node can take it.'}
+    - {from: gateway, to: answer, label: passes it on, reveal: resume, detail: 'Any answer node can take it, not only the one that was writing.'}
+    - {from: answer, to: logs, label: reads the rest, reveal: resume, detail: 'The log is read from that place on.'}
+    - {from: logs, to: answer, label: the missing sentences, reply: true, reveal: resume, detail: 'Nothing is written twice and nothing is missed.'}
+    - {from: answer, to: gateway, label: the missing sentences, reply: true, reveal: resume, detail: 'They go back down the new stream.'}
+    - {from: gateway, to: user, label: the missing sentences, reply: true, reveal: resume, detail: 'The page fills in and carries on with the live stream.'}
+
+- id: cachedown
+  form: sequence
+  title: The page cache's store is down
+  reveal:
+  - {id: down, role: answer, label: nothing is kept}
+  sequence:
+    actors:
+    - {id: answer, of: diagram}
+    - {id: fetcher, of: diagram}
+    - {id: pagecache, of: diagram}
+    - {id: web, of: diagram}
+    messages:
+    - {from: answer, to: fetcher, label: get the pages, detail: 'The best {{pages_read}} candidates go to the fetcher, as always.'}
+    - {from: fetcher, to: pagecache, label: 'any copy?', lost: true, detail: 'The store does not answer, so every page counts as missing.'}
+    - {from: fetcher, to: web, label: get every page, detail: 'All {{pages_read}} are fetched live for an answer instead of {{live_fetches}}. The fetcher''s caps hold, so sites are not hammered.'}
+    - {from: web, to: fetcher, label: pages, reply: true, detail: 'More of them miss the deadline, and the answer goes on without those.'}
+    - {from: fetcher, to: answer, label: texts, reply: true, detail: 'Answers lose more pages at the deadline until the store is back.'}
+
+- id: copies
+  form: row
+  title: Four pages found for one news question
+  reveal:
+  - {id: found, role: example, label: the pages found}
+  - {id: grouped, role: answer, label: how many sources they are}
+  - {id: said, role: answer, label: what the answer says}
+  row:
+    strips:
+    - label: Pages found
+      cells:
+      - {text: Wire story, sub: approved}
+      - {text: City-news, sub: approved}
+      - {text: Regional site, sub: approved}
+      - {text: Deals blog, sub: cancelled}
+    - label: Sources after folding copies
+      reveal: grouped
+      cells:
+      - {text: The wire story, sub: 'high, three pages', tone: good}
+      - {text: Deals blog, sub: 'low, alone', tone: bad}
+    - label: In the answer
+      reveal: said
+      cells:
+      - {text: 'Approved, citing the wire story', tone: good}
+      - {text: Cancelled, sub: left out, tone: muted}
+      then: 'Three pages that agree are one source when they share one text'
+
+- id: gate
+  form: network
+  title: Whether a sentence may stay
+  reveal:
+  - {id: written, role: setup, label: a sentence just written}
+  - {id: support, role: answer, label: do its pages say it}
+  - {id: count, role: answer, label: how many sources say it}
+  - {id: alone, role: answer, label: when only one weak page says it}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: sentence, label: A sentence and its citations, kind: state}
+    - {id: says, label: 'Do the cited passages say it?', kind: decision, reveal: support}
+    - {id: reword, label: Left out, kind: end, tone: bad, reveal: support}
+    - {id: tally, label: 'Sources, copies folded', kind: step, reveal: count}
+    - {id: enough, label: 'One high, or two mid?', kind: decision, reveal: count}
+    - {id: keep, label: Shown with its citations, kind: end, tone: good, reveal: count}
+    - {id: onemid, label: 'One mid, no low?', kind: decision, reveal: alone}
+    - {id: credited, label: 'Shown, naming the site', kind: end, reveal: alone}
+    - {id: about, label: 'Asked about that site?', kind: decision, reveal: alone}
+    - {id: credit, label: 'Said as that site''s claim', kind: end, reveal: alone}
+    - {id: drop, label: Left out, kind: end, tone: bad, reveal: alone}
+    edges:
+    - {from: sentence, to: says}
+    - {from: says, to: reword, label: 'no'}
+    - {from: says, to: tally, label: 'yes'}
+    - {from: tally, to: enough}
+    - {from: enough, to: keep, label: 'yes'}
+    - {from: enough, to: onemid, label: 'no'}
+    - {from: onemid, to: credited, label: 'yes'}
+    - {from: onemid, to: about, label: 'no'}
+    - {from: about, to: credit, label: 'yes'}
+    - {from: about, to: drop, label: 'no'}
+
+- id: budget
+  form: chart
+  title: Where the time to first words goes
+  caption: 'Each stage of one answer, end to end, for a follow-up and for a new question'
+  reveal:
+  - {id: followup, role: answer, label: a follow-up}
+  - {id: fresh, role: answer, label: a new question searched as typed}
+  chart:
+    x: {kind: number, label: seconds after the question is sent}
+    bands:
+    - id: follow
+      label: Follow-up
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{plan_s}}', label: plan}
+      - {start: '{{plan_s}}', end: '{{t_searched}}', label: search}
+      - {start: '{{t_searched}}', end: '{{t_fetched}}', label: fetch, tone: bad}
+      - {start: '{{t_fetched}}', end: '{{t_first}}', label: 'rank, first token', tone: accent}
+      - {start: '{{t_first}}', end: '{{t_written}}', label: first sentence}
+      - {start: '{{t_written}}', end: '{{ttft_s}}', label: check}
+    - id: new
+      label: New question
+      ends: half
+      reveal: fresh
+      spans:
+      - {start: '{{given.zero}}', end: '{{plan_s}}', label: plan}
+      - {start: '{{given.zero}}', end: '{{search_s}}', label: search, tone: good}
+      - {start: '{{plan_s}}', end: '{{t_new_fetched}}', label: fetch, tone: bad}
+      - {start: '{{t_new_fetched}}', end: '{{t_new_first}}', label: 'rank, first token', tone: accent}
+      - {start: '{{t_new_first}}', end: '{{t_new_written}}', label: first sentence}
+      - {start: '{{t_new_written}}', end: '{{ttft_new_s}}', label: check}
+
+- id: goldset
+  form: network
+  title: The evaluation questions and their runs
+  caption: 'Questions with the facts a right answer holds and until when, and two runs over them, with example rows'
+  reveal:
+  - {id: items, role: answer, label: questions with answers true until a date}
+  - {id: runs, role: answer, label: one run over them}
+  network:
+    style: tables
+    nodes:
+    - id: eval-items
+      label: eval_items
+      note: 'Real questions, labelled by people, each with when it was asked and how long its answer holds.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: item_id, sub: text, badge: pk, note: Its id in this version of the set}
+        - {text: question, sub: text, note: As a person asked it}
+        - {text: asked_at, sub: time, note: When the answer was labelled true}
+        - {text: kind, sub: text, note: 'live, news or reference'}
+        - {text: facts, sub: list, note: What a right answer must say}
+        - {text: must_name, sub: list, note: 'For a follow-up, what its rewrite must hold, and must not'}
+        - {text: best_pages, sub: list, note: Pages a right answer rests on}
+        - {text: fetch_ms, sub: list, note: How long each stored page took when it was labelled}
+        - {text: valid_until, sub: date, note: 'After this, labelled again or retired'}
+        - {text: slice, sub: text, note: 'follow-up, comparison, contested, no answer'}
+      - title: example rows
+        columns: [item_id, kind, asked_at, valid_until]
+        lines:
+        - cells: ['{{given.item_ids[0]}}', news, '{{given.item_asked[0]}}', '{{given.valid_until[0]}}']
+        - cells: ['{{given.item_ids[1]}}', reference, '{{given.item_asked[1]}}', '{{given.valid_until[1]}}']
+      - title: their best pages
+        columns: [item_id, best_pages, fetch_ms]
+        lines:
+        - cells: ['{{given.item_ids[0]}}', '{{given.best_pages[0]}}', '{{given.fetch_ms[0]}}']
+        - cells: ['{{given.item_ids[1]}}', '{{given.best_pages[1]}}', '{{given.fetch_ms[1]}}']
+    - id: eval-runs
+      label: eval_runs
+      note: 'One row per run. A gate run reads stored copies of the pages, so only the change differs.'
+      reveal: runs
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The run}
+        - {text: prompt_version, sub: text, note: The prompt it ran}
+        - {text: correct, sub: float, note: Share of answers holding every fact}
+        - {text: supported, sub: float, note: Share of sentences their pages say}
+        - {text: lone_low, sub: float, note: Share of sentences that rest on one low-tier page alone}
+        - {text: fresh, sub: float, note: 'Share of news answers citing a page young enough'}
+      - title: example rows
+        columns: [run_id, prompt_version, correct, supported, lone_low, fresh]
+        lines:
+        - cells: [current, '{{given.prompt_versions[0]}}', '{{given.correct[0]}}', '{{given.supported[0]}}', '{{given.lone_low[0]}}', '{{given.fresh[0]}}']
+        - cells: ['current, again', '{{given.prompt_versions[1]}}', '{{given.correct[1]}}', '{{given.supported[1]}}', '{{given.lone_low[1]}}', '{{given.fresh[1]}}']
+        - cells: [candidate, '{{given.prompt_versions[2]}}', '{{given.correct[2]}}', '{{given.supported[2]}}', '{{given.lone_low[2]}}', '{{given.fresh[2]}}']

@@ -1,0 +1,265 @@
+schema: 1
+clarifications:
+- question: Do we need the ad itself, its picture or any targeting?
+  answer: No. An ad is just its campaign's name. Content, targeting and payment are out of scope.
+- question: Can a slot or a campaign be removed once it is added?
+  answer: No. Nothing is ever removed.
+- question: Do the counts ever start again?
+  answer: Not for now. Treat a campaign's count as only going up.
+- question: How many slots and campaigns can there be?
+  answer: A few dozen slots and a few hundred campaigns at most. A scan over a slot's list is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two callers at once, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the AdScheduler class directly.
+entities:
+- class: AdScheduler
+  responsibility: The front door the tests call. It passes each call along and turns nothing into the empty string, and holds no rule of its own.
+- class: Schedule
+  responsibility: Owns the slots and the campaigns by name, and checks every request completely before it changes anything.
+- class: Slot
+  responsibility: One banner slot. It owns its window and its campaigns in the order added, checks the window first, asks for the next campaign and counts the impression.
+- class: Campaign
+  responsibility: One paid campaign with a quota, a count and a weight. It answers whether it can be shown at a minute, so the quota stays exact.
+- class: Window
+  responsibility: A start and an end, and whether a minute is inside. Slots and campaigns use the same one.
+  optional: true
+- class: Rotation
+  responsibility: The rule for choosing the next campaign as one replaceable part with a single method. In Python it can be duck typing rather than a class.
+  optional: true
+- class: BlockRotation
+  responsibility: The usual rule. It scans from the front for the first campaign that can be shown and moves the front on after a full run.
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: AdScheduler keeps maps of slots and counts and does the whole scan inline in next_ad.
+  keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in next_ad.
+  commonMistakes:
+  - The quota test copied into each place that picks an ad.
+  - The front moved before it is known that something can be shown.
+- id: count-per-slot
+  name: Slots that own their campaigns and counts
+  idea: Each slot holds its own entries with a quota and a count, and the rotation reads them.
+  keyInsight: It works while a campaign sits in one slot. As soon as a campaign appears in two places its count splits, and the quota stops being exact.
+  commonMistakes:
+  - A campaign with one quota but a count in every slot.
+  - Rotation code that reads quotas directly.
+- id: owner-and-rule
+  name: The campaign answers, the rotation chooses, the slot combines
+  strong: true
+  idea: A schedule owns the slots and the campaigns by name. A campaign owns its quota, count and window and answers whether it can be shown. A slot checks its window, asks its rotation for a campaign from its list, and counts the impression. The rotation is one small replaceable part with a single method.
+  keyInsight: Give each question one owner. Keep the campaigns in a list in the order added with a front position, so taking turns is a scan that wraps. A refused or empty call returns before anything is changed, so it costs nobody a turn.
+  commonMistakes:
+  - The rotation counts the impression, so an answer that is thrown away has already changed something.
+  - A run of turns is not started again after a campaign is skipped.
+wrongApproaches:
+- id: count-in-slot-entry
+  idea: Keep each campaign's count and quota inside the slot's entry for it.
+  whyWrong: A campaign that appears in more than one place has one promised quota but several counts, so it can be shown more often than it was paid for.
+  counterexample: A campaign with a quota of 3 is somehow listed in two places, and each place shows it 3 times. How many impressions has it, and how many were promised?
+  probe: Where does the count of a campaign live, and who else could read it?
+  figures: [classes:windows]
+- id: rules-inside-next-ad
+  idea: Choose the next campaign with a chain of if statements inside the slot or the method that serves an ad.
+  whyWrong: Every new way of choosing edits the same method, and the quota test is copied into each branch.
+  counterexample: A new rule for choosing arrives, where one campaign is shown until it is used up and then the next starts. Count the methods you must open.
+  probe: If the rule for who goes next changed tomorrow, which methods would you edit?
+  figures: [classes]
+- id: move-front-then-check
+  idea: Move the front or count the turn first, then find out whether anything can be shown.
+  whyWrong: A call that returns nothing has already changed state, so a closed slot or a slot with nothing left costs a campaign its turn.
+  counterexample: A slot is open from minute 10 to 20. Call it at minute 5, then at minute 10. Which campaign should be served, and which does your code serve?
+  probe: After a call that returns the empty string, what has changed?
+  figures: [serving]
+- id: map-order-turns
+  idea: Keep the campaigns of a slot in a map by name and take turns in its order.
+  whyWrong: The order of a map is not the order added and differs between languages, so the same calls give different answers.
+  counterexample: Add B, then A to one slot. Which should be served first, and in what order does your map hand them out?
+  probe: How do you know your turns are in the order the campaigns were added?
+  figures: [scan]
+- id: repeat-in-list
+  idea: Give a heavier campaign a bigger share by listing it several times.
+  whyWrong: It interleaves the campaigns instead of giving a run, it breaks when a campaign is in two lists, and a cut short run has no meaning.
+  counterexample: A has a share of 2 and B a share of 1. Should the turns be A, A, B or A, B, A, and what does your list give?
+  probe: What happens to the share when the same campaign is added to a second slot?
+  figures: [blocks]
+hints:
+- level: 1
+  text: Which single place in your code decides whether a campaign may be shown right now?
+  when: Their classes are drawn or written but the quota test is repeated in several places.
+- level: 2
+  text: Imagine a different rule for who goes next arriving next week. What would you have to open?
+  when: They answered level 1 but still see no reason to separate the rule.
+- level: 3
+  text: Try keeping the rule for who is next apart from the code that keeps the lists and counts, so each can change on its own.
+  when: They see the problem but not how to split it.
+- level: 4
+  text: Keep each slot's campaigns in a list in the order added, with a front position. Taking turns is then a scan from the front that wraps round.
+  when: The rule is split out but the scan is still a tangle of special cases.
+- level: 5
+  text: Check everything before you change anything, so a call that returns nothing leaves no mark.
+  when: A closed slot or a refused request still changes a count or the front.
+deepDives:
+- question: Walk me through next_ad for a slot that is closed at this minute. What has changed when it returns?
+  goodAnswer: Nothing. The slot checks its window before it asks anyone, so no front has moved and no count has changed, and the outer class returns the empty string.
+  stage: rotation
+  push: >-
+    The slot is open but every campaign has used its quota. What has moved, and what has been counted, by the time it returns?
+  figures: [serving, campaign]
+- question: How does your rotation skip a campaign that has used its quota, and where is that decided?
+  goodAnswer: The campaign answers whether it can be shown, and the scan from the front steps over any that cannot. The rotation holds no quota rule, so it cannot get it wrong.
+  stage: rotation
+  push: >-
+    The scan comes back round to where it started without finding anyone. How does it know to stop, and where is the front left?
+  figures: [scan]
+- question: Two callers ask for the next ad at the same instant, and a campaign has one impression left. What goes wrong and how would you protect it?
+  goodAnswer: Both see one left and both count it, so the campaign passes its quota. Choosing and counting must be one step. Guarding the whole schedule with one mutual exclusion is enough at this size. A finer guard per slot needs the check and the count on the campaign to be one step as well.
+  stage: rotation
+  push: >-
+    You guard the whole schedule with one guard. What does a slow call on one slot then do to calls on every other slot?
+  figures: [serving]
+- question: How do you give a campaign a bigger share, and what happens to its run when it is skipped halfway?
+  goodAnswer: A weight is the length of a run, counted by the rotation. When the front campaign cannot be shown, the scan lands on the next one and that serve is the first turn of a fresh run.
+  stage: weights
+  push: >-
+    A is on turn 2 of 3 when its own window closes. When the front comes back to it, which turn is it on, and who counts that?
+  figures: [blocks]
+- question: Why not list a heavy campaign several times in the slot's list?
+  goodAnswer: It gives A, B, A instead of A, A, B, and a campaign in two slots would carry two copies. A run counter in the rotation keeps the list plain.
+  stage: weights
+  push: >-
+    Where is the count of the current run kept, and what happens to it when a campaign is added to the slot halfway through a run?
+  figures: [blocks, classes:weights]
+- question: A campaign runs in two slots. Where does its quota live and why?
+  goodAnswer: On the campaign, which the schedule owns once. Both slots hold the same object, so there is one count and the quota stays exact.
+  stage: windows
+  push: >-
+    Each slot has its own rotation. Does serving A in one slot move the front in the other, and should it?
+  figures: [classes:windows]
+- question: How does a campaign's own run time meet the slot's window?
+  goodAnswer: Both must be open at the same minute. The slot checks its own, and the campaign's can-be-shown test checks the other, so the rotation learns nothing new and a campaign outside its window is skipped.
+  stage: windows
+  push: >-
+    The campaign's window and the slot's never overlap. What does every call answer, and is anything wrong with that?
+  figures: [run-times]
+followUps:
+- question: Campaigns need their own run times, and one campaign may appear in several slots. What changes?
+  goodAnswer: The campaign gets an optional window and its can-be-shown question covers it, and a slot can be handed an existing campaign. The count stays on the campaign, and the rotation does not change.
+  twist: campaign-windows
+  figures: [run-times]
+- question: One advertiser wants a sequential rule, where their campaign is shown until its quota is used before the next one starts. How do you add it?
+  goodAnswer: A new class with one pick method that returns the first campaign that can be shown. The slot must be handed its rotation instead of making one itself. The window check and the counting stay as they are.
+  twist: sequential
+  figures: [classes]
+- question: At midnight every count starts again from zero. Where does that go?
+  goodAnswer: One method on the schedule that resets every campaign once and every slot's front and run. A campaign in two slots is reset once because it is owned once.
+  twist: new-day
+  figures: [campaign]
+- question: An advertiser wants the impressions spread evenly over the day. What changes?
+  goodAnswer: The campaign's can-be-shown question gets a test against the minute, next to the quota test. It only holds ads back, so the quota stays exact and the rotation does not change. Ask what evenly means, since it needs a start and an end for the day.
+  twist: even-pacing
+  figures: [blocks]
+- question: Two web servers ask for the next ad at the same instant. What goes wrong?
+  goodAnswer: A campaign can pass its quota because checking and counting are two steps. Make them one step on the campaign, guard each slot's list and front with the slot's lock, and take a campaign's lock after the slot's, always in that order.
+  twist: two-servers
+  figures: [serving]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A closed slot changes nothing, a campaign is never shown past its quota, and a skipped campaign does not cost the next one its turn. Each guards a rule that is easy to break silently.
+  figures: [scan]
+rubric:
+- dimension: modelling
+  strong: Finds the schedule, slot, campaign and window as parts with one job each, keeps the count on the campaign, and makes the rule for who is next its own part.
+  weak: A class for advertisers and ads with no behaviour, counts kept in each slot, or one class that does everything.
+- dimension: extensibility
+  strong: A new rule for choosing is a new class, a new condition for showing is one more test on the campaign, and they can say which classes stay untouched.
+  weak: Each new rule is another branch in the method that serves an ad, and a twist edits the slot, the campaign and the count together.
+- dimension: correctness
+  strong: Quotas are exact, a call that returns nothing changes nothing, skipped campaigns start a fresh run, and the tests pass stage by stage.
+  weak: A campaign shown past its quota, a front that moves on a closed slot, or turns that depend on a map's order.
+- dimension: codeQuality
+  strong: Small classes named after their jobs, a file each where the language allows it, one place for each rule, and the empty string only at the outer class.
+  weak: Long methods with the quota test copied, null and empty strings passed between inner classes, names that do not say what a thing does.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks the questions that decide whether an ad may be shown first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or talks about billing and targeting nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- BlockRotation
+- shared quota
+- run time
+- midnight
+- pacing
+- server
+- lock
+- in a row
+interviewerNotes: 'The marks are in two places: whether the count and quota live on the campaign so they stay exact, and whether the rule for who goes next gets a home of its own. Most candidates start with classes for advertisers and ads; let them say it, then ask what an ad does that a name does not, and move on. A common slip is a call that returns nothing but has already moved the front, so listen for it. Save time for twists: the new rule for choosing shows the split, and the count reset shows whether the state is in one place. In an implementation round, keep to the stage that is open: do not hint at bigger shares or run times early, and when a stage''s tests pass, give the next stage in a sentence or two. If their code passes but the quota test is copied into the rotation, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from what must never go wrong: a campaign must not be shown one time past what was paid for. So give the count and the quota one owner, the campaign, and let it answer one question, can I be shown now. Taking turns is then a separate job: keep the campaigns in a list in the order added with a front position, scan from the front, skip what cannot be shown, and wrap round. Because the rule for who is next is its own part, a different rule is a different class. Last, check everything before changing anything, so a call that returns nothing leaves no mark.'
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  - A list scan with a start position that wraps round with the remainder
+  analogies:
+  - A conductor with a list of performers calls on the next one who is ready and skips anyone who has finished their piece. The list and the conductor are different jobs.
+  - A ticket book where each ad has a fixed number of tickets. Whoever holds the book is the one who knows how many are left.
+  practiceVariants:
+  - change: One campaign is shown until its quota is used before the next one starts.
+    teaches: Adding a rule for choosing as a new part, without touching the slot's checks.
+  - change: All counts start again each day.
+    teaches: Keeping state in one owner so a reset is one method.
+  - change: A campaign may only be shown a few times each hour.
+    teaches: Adding a condition to the campaign's own can-be-shown question, without changing the rotation.
+  lesson:
+    - ask: >-
+        A slot is asked for its next ad, and its first campaign can be shown. Follow that one call through the classes.
+      goal: >-
+        Follows the call from the front door to the schedule, the slot and the rotation and back, says the slot checks its own window first and the front moves on only once a campaign is found.
+      figures: [serving]
+    - ask: >-
+        Open the slot. It has three campaigns, each with a quota. Who should each call for an ad serve?
+      goal: >-
+        Says calls go round in the order the campaigns were added, a used-up campaign is skipped, and a call with nobody left gives the empty answer and changes nothing.
+      figures: [scan]
+    - ask: >-
+        Open the campaign. Where does its count live, and who decides whether it can be shown?
+      goal: >-
+        Puts the count and the quota on the campaign, which answers whether it can be shown, so the part that chooses holds no quota rule.
+      figures: [campaign]
+    - ask: >-
+        Open the part that chooses the next campaign. When does the front move on, before or after a campaign is found?
+      goal: >-
+        Names a rotation, handed the slot's list, that scans from the front, and moves the front and counts the impression only once a campaign is found, so a call that serves nobody changes nothing.
+      figures: [serving]
+    - ask: >-
+        One campaign should get several turns for each turn the others get. What did that change touch?
+      goal: >-
+        Makes the weight the length of a run, counted by the rotation, and keeps each campaign in the list once.
+      figures: [classes:weights, blocks]
+    - ask: >-
+        A short stop. A heavy campaign is used up halfway through its run. What happens on the next call?
+      goal: >-
+        Says the scan moves on to the next campaign that can be shown, and that serve is the first turn of a fresh run.
+      figures: [blocks]
+    - ask: >-
+        A campaign now has its own hours. What did that change touch, and what does the part that chooses have to learn?
+      goal: >-
+        Says both windows must be open, the campaign's own test checks its hours, and the rotation learns nothing new.
+      figures: [classes:windows, run-times]
+    - ask: >-
+        One campaign is shown in two slots and must stay within one quota. Where is its count?
+      goal: >-
+        Keeps it on the campaign, which the schedule owns once and both slots hold, so there is one count and the quota stays exact.
+      figures: [run-times]
+safeWords:
+  - {for: "strategy", say: "a part behind one method that can be swapped"}
+  - {for: "BlockRotation", say: "the part that chooses the next campaign"}
+  - {for: "shared quota", say: "one quota for several slots"}
+  - {for: "run time", say: "a campaign's own hours"}
+  - {for: "midnight", say: "the start of a new day"}
+  - {for: "pacing", say: "spreading impressions over the day"}
+  - {for: "server", say: "a second caller"}
+  - {for: "lock", say: "a guard around choosing and counting"}
+  - {for: "in a row", say: "one after another"}

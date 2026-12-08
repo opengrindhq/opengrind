@@ -1,0 +1,252 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A text editor looks like a question about strings, and it is really a question about reversing things. Every way of changing the text has to be something you can take back exactly, and the cursor and the selection have to come back with it. The marks go to the person who finds the one small idea behind all the edits, and builds the undo around it.</p>
+<p formats="classic">The prompt is only 'Design a text editor.' None of what follows is on the table until you ask. Ask first about what the text is and what the cursor is, because those decide the classes. Fonts and colours can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How is the text held, and what is a cursor?</p><p><b>Interviewer:</b> One string with line breaks in it. The cursor is an offset from 0 to the length, and it starts at 0 on an empty document.</p></div>
+<div class="talk"><p><b>You:</b> Where does typed text go, and what does backspace delete?</p><p><b>Interviewer:</b> Typed text goes at the cursor, and the cursor ends right after it. Backspace deletes the character before the cursor, a line break included. At the very start it does nothing.</p></div>
+<div class="talk"><p><b>You:</b> What counts as one thing to undo?</p><p><b>Interviewer:</b> Each edit that worked, one call one step. Refused calls and cursor moves are not steps.</p></div>
+<div class="talk"><p><b>You:</b> What exactly does undo put back, and when can I redo?</p><p><b>Interviewer:</b> The text and the cursor as they were just before the step. Once there are selections, the selection comes back too. You can redo after an undo, until a new edit works.</p></div>
+<div class="talk"><p><b>You:</b> What is a valid selection, and what do typing and backspace do over one?</p><p><b>Interviewer:</b> A non-empty stretch inside the text, with the cursor at its end. Typing replaces the selection and backspace deletes it, each as one step.</p></div>
+<div class="talk"><p><b>You:</b> Does undo touch the clipboard?</p><p><b>Interviewer:</b> Never. Copy and cut need a selection, paste needs something on the clipboard, and cut is one step.</p></div>
+<div class="talk"><p><b>You:</b> What if a request can't be carried out?</p><p><b>Interviewer:</b> Nothing throws. The call returns false, or 0 for replace all, and changes nothing.</p></div>
+<p>Three of those answers shape the design more than they seem to. 'Each edit that worked is one step' says a refused call must never reach the history, so the checks come before anything is recorded. 'Undo puts back the cursor and the selection' says reversing the text alone is not enough. And 'cut is one step' says the history counts steps and not characters, so one step must be able to hold a whole edit, however it was made.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Type, delete and move the cursor in a document of many lines.</li>
+<li>Take back and repeat any edit exactly, with the cursor and the selection.</li>
+<li>Select a stretch, copy, cut and paste it, and type over it.</li>
+<li>Later: change the selected text to capitals, and replace every match of a word, each as one step.</li>
+</ul>
+<p class="note">Left out, and said out loud: drawing the text, key presses, files, fonts, syntax colours, several documents, and several people editing at once. The model is text, cursor and selection. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: document, line, cursor, selection, clipboard, edit, history, command. Then ask which have behaviour of their own. A line does nothing, because it is only a piece of the string between two breaks, so it stays something the document can find. A cursor is a number. A selection is two numbers. What is left is the document that holds them, one object for each edit, a history that keeps the edits in order, and the class that checks requests.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>TextEditor</b></td><td>One editor</td><td>Passes each call along, so the tests see the whole editor and none of its parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Editor</b></td><td>The document, the history and the clipboard</td><td>Checks each request, builds the right edit for it, and hands the edit to the history</td><td>Change the text itself, or remember how to reverse anything</td></tr>
+<tr><td><b>Document</b></td><td>The text, the cursor and the selection</td><td>Replaces a range of text, finds lines, and saves and restores the cursor and selection</td><td>Decide whether an edit is allowed</td></tr>
+<tr><td><b>Command</b></td><td>Nothing</td><td>The shape of an edit: apply itself to a document, and undo itself</td><td>Know about the cursor or the history</td></tr>
+<tr><td><b>ReplaceRange</b></td><td>A start, the text it removes and the text it puts in</td><td>Swaps one stretch of text for another, and swaps it back</td><td>Check anything, or touch the cursor</td></tr>
+<tr><td><b>Batch</b></td><td>A list of other edits</td><td>Applies them in order and undoes them in reverse, so many edits count as one</td><td>Know what its parts do</td></tr>
+<tr><td><b>History</b></td><td>The undo stack and the redo stack</td><td>Runs an edit, records the state around it, and moves steps between the stacks</td><td>Know what any edit does to the text</td></tr>
+<tr><td><b>Entry</b></td><td>An edit and the state before and after it</td><td>Records one step</td><td>Run anything</td></tr>
+<tr><td><b>Snapshot</b></td><td>A cursor and a selection</td><td>Carries the state that undo and redo put back</td><td>Hold the text</td></tr>
+<tr><td><b>Selection</b></td><td>A start and an end</td><td>Names a stretch of text</td><td>Change once it is made</td></tr>
+</tbody></table>
+<p>The 'Doesn't' column is the one to say aloud. The document never decides, the edits never check, and the history never looks inside an edit. The editor decides what may happen, an edit knows how to do one thing and take it back, and the history keeps the order and the state around each step. Because each part has a single job, the part that is hardest to get right, undo, lives in two small classes.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>TextEditor</code> owns an <code>Editor</code> and nothing else. The editor owns the <code>Document</code> and the <code>History</code>. The history owns its entries, and each entry holds the edit it ran and two snapshots. What each later stage added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture carry the design. The first is <code>Command</code> with its two implementations at the bottom. <code>ReplaceRange</code> is the only edit that really changes text. <code>Batch</code> holds a list of commands of its own, and is itself a command, so a history that runs one command never learns whether it ran one edit or fifty. The second is the line from <code>Entry</code> to <code>Snapshot</code>. The history records the cursor and the selection before and after each step, so a command only has to deal with text. That is why a command is so small.</p>
+<p>Notice what has no line. Nothing points from the document up to the editor or the history, because the document only holds state. Nothing points from a command to the history either. A command is handed a document when it is told to apply or undo, and it uses nothing else.</p>
+<p>In Python there is no <code>Command</code> class. <code>ReplaceRange</code> and <code>Batch</code> both have <code>apply</code> and <code>undo</code>, and that is enough for the history to run either. In Java the interface says the same thing in a form the compiler checks. The three small records, <code>Selection</code>, <code>Snapshot</code> and <code>Entry</code>, share one file in Python.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:insert}} follows an insert of one letter with the cursor at 1 in abc. Watch who does what. The editor checks that the text is not empty, works out the range the edit covers, and builds a <code>ReplaceRange</code> that remembers what that range held. Here the range is empty, so it removes nothing. The history takes the state before, applies the edit, sets the state after, and keeps the step. The edit itself only calls <code>replace</code> on the document.</p>
+<figure data-figure="insert"></figure>
+<p>If the text is empty, the editor returns false before it builds anything, so no edit and no step exist. That one early return is what keeps refused calls out of the history. <b>Backspace</b> is the same path: the editor builds a range of one character, with nothing put in. <b>Typing over a selection</b> is the same path again, with the range the selection covers. <b>Move</b> and <b>select</b> change only the cursor and the selection, so they build no edit and make no step.</p>
+<p>That sameness is the main idea. {{fig:edits}} lists five edits that look different to a user, and every one is a start, a stretch of text taken out and a stretch put in. Cut is a copy followed by an edit that puts in nothing. Paste is an insert of the clipboard's text. Change case swaps a stretch for the same stretch in capitals. One kind of edit, remembering what it took out, can undo all of them.</p>
+<figure data-figure="edits"></figure>
+<p><b>Undo</b> pops the newest entry, tells its command to undo itself, restores the snapshot taken before it, and puts the entry on the redo stack. <b>Redo</b> pops the redo stack, applies the command again, restores the snapshot taken after it, and puts the entry back on the undo stack. A new edit that works clears the redo stack, because the future it led to no longer exists.</p>
+<p>The selection has a short life, and {{fig:selection}} draws all of it. Either nothing is selected or a stretch is. A valid select starts it. A move that works, or any edit that works, ends it. Copy and change case leave it alone, and a refused move or select changes nothing. Undo and redo also set it, to whatever the snapshot says.</p>
+<figure data-figure="selection"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Command</td><td><code>Command</code>, with <code>ReplaceRange</code> and <code>Batch</code></td><td>Every edit can apply and undo itself, so the history is one small class and a new kind of edit never changes it</td></tr>
+<tr><td class="good">Composite</td><td><code>Batch</code> is a command made of commands</td><td>Replacing every match is one step, with no special case in the history</td></tr>
+<tr><td class="good">Memento</td><td><code>Snapshot</code>, kept in each <code>Entry</code></td><td>Undo puts back the cursor and the selection without any command knowing they exist</td></tr>
+<tr><td class="good">Facade</td><td><code>TextEditor</code></td><td>Callers see the editor's methods and none of its parts, so the parts can change freely</td></tr>
+<tr><td class="bad">A class for each kind of edit</td><td>Left out</td><td>Nothing. Insert, delete, cut and paste would differ only by what they remove and add, which are two values.</td></tr>
+<tr><td class="bad">A piece table or a rope</td><td>Left out</td><td>Nothing at this size. It speeds up very large documents and leaves every rule as it was.</td></tr>
+<tr><td class="bad">Observer, for views</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once something must be drawn.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Every edit is one replaced range</td><td>One class reverses all of them, and a new command that is a mix of edits needs no new way to undo</td><td>An edit class for each user action repeats the same swap and the same undo, and each new action adds another</td></tr>
+<tr><td class="picked">An edit remembers the text it removed</td><td>Undo needs only that text, the start and the text put in. The cost grows with the edit, not the document.</td><td>A copy of the whole document before each step is simple, but a long document edited a thousand times keeps a thousand copies</td></tr>
+<tr><td class="picked">The history records the cursor and selection around each step</td><td>The commands deal with text only, and undo restores the exact state, including a selection</td><td>Each command computing its own cursor puts the same arithmetic in every one of them, and one of them gets it wrong</td></tr>
+<tr><td class="picked">The editor checks, and the document decides nothing</td><td>A refused request has built no edit, so it is never a step and nothing needs to be undone</td><td>Letting commands refuse themselves means a step may exist for a request that did nothing</td></tr>
+<tr><td class="picked">Two stacks, with a new edit clearing the redo stack</td><td>Undo and redo are each a pop and a push, and the spec's rule about redo is one line</td><td>One list with a position works too, but the cut-off after a new edit is easy to forget</td></tr>
+<tr><td class="picked">Replace all is a batch of edits applied right to left</td><td>Each start is still right when its turn comes, and undo reverses the order, so one step covers every match</td><td>Applying left to right shifts every later start whenever the replacement has a different length</td></tr>
+<tr><td class="picked">Text is one string and a position is one offset</td><td>Lines are found by splitting, so a line break is an ordinary character and backspace joins lines with no special case</td><td>A list of lines makes joins and splits a case of their own in every edit</td></tr>
+<tr><td class="picked">The clipboard belongs to the editor</td><td>It is not part of the text, and undo never touches it, as the spec says</td><td>Putting it in the document or the history would tie it to the steps it must outlive</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer may ask what happens when two threads use one editor. Picture one thread typing at the cursor while another calls undo. The typing thread reads the cursor, builds an edit that remembers the text in that range, and applies it. If the other thread changed the text in between, the edit remembers the wrong text. Undo later puts that wrong text back, and the document is corrupted with no error anywhere.</p>
+<p>The fix is to make each request one step. Put one lock on the editor and take it in every one of its methods. That covers checking, building the edit, running it, and the history moving steps between its stacks. The readers need the lock as well, or they see a document with half an edit in it. In Java that is <code>synchronized</code> on the editor's methods. In Python it is a lock held around their bodies. One detail to say honestly: in the reference, <code>TextEditor</code> reads the document's text and cursor directly, so a locked version moves those two reads into editor methods that take the lock.</p>
+<p>Nothing else needs a lock of its own. The document, the history and the commands are only reached from inside an editor method, which already holds it. A command is not changed once it is made, so a step can be shared safely.</p>
+<p>The cost is that every request waits for every other. That is right at this size, and a single person types far slower than a lock is taken. Real shared editing, where two people change one document, is a different problem. Each person's edits must be moved over the other's before they are applied, and that is not what one lock buys.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per editor is enough here. Anything finer only comes up if the interviewer pushes on many documents or many people.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   TextEditor, which the tests call
+editor.py     Editor: checks requests, builds edits
+document.py   Document: text, cursor, selection
+history.py    History: the two stacks
+commands.py   ReplaceRange, Batch
+models.py     Selection, Snapshot, Entry</code></pre>
+<pre data-lang="java"><code>TextEditor.java
+Editor.java
+Document.java
+History.java
+Command.java      what every edit shares
+ReplaceRange.java
+Batch.java
+Entry.java
+Snapshot.java
+Selection.java</code></pre>
+<p>Java has one file for each class, and the interface that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that types two lines, selects a word, copies and pastes it, then undoes everything and prints the text at each step. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get typing and undo passing before you make anything pretty: an editor whose undo is exact beats a clever one that loses the cursor. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>'Where would I add a new command?' Point at the commands. It is one class with apply and undo, and the history doesn't change.</li>
+<li>'Why is there no Insert class and no Delete class?' Because both are one replaced range, with different text taken out and put in.</li>
+<li>'What happens when a request is refused?' The editor returns false before it builds an edit, so nothing is recorded.</li>
+<li>'Where does undo put the cursor?' Where it was before the step, from the snapshot the history took.</li>
+<li>'How would you test an edit alone?' Make a document, apply the edit, then undo it. No editor needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries parts that later stages add, such as the history. Leave those out until their stage.</p>
+
+<h4 data-stage="typing"></h4>
+<p>Keep the text as one string and the cursor as one number. Insert is a replace of an empty range at the cursor, then moving the cursor past the new text. Backspace is a replace of the one character before the cursor with nothing. Both come down to a single method on the document.</p>
+<pre data-code="Document.replace"></pre>
+<p>A line break is a character like any other, so backspace across one joins two lines with no extra code. Lines are found only when asked, by splitting the text at each break and keeping the empty pieces at the end, so an empty document has one empty line and a text ending in a break has an empty last line.</p>
+<pre data-code="Document.line"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>insert</code>, <code>backspace</code></td><td>O(length)</td><td>The text is copied around the change</td></tr>
+<tr><td><code>move</code>, <code>cursor</code></td><td>O(1)</td><td>One comparison and one number</td></tr>
+<tr><td><code>line</code>, <code>line_count</code></td><td>O(length)</td><td>A split of the whole text. Keep a list of line starts only if they are called often.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> backspace at offset 0, an empty insert (it returns false and the cursor stays), a move past either end, backspace that joins two lines, a line number below 0 or past the last line, and typing in the middle of the text.</p>
+
+<h4 data-stage="undo"></h4>
+<p>Now every change becomes a command. A <code>ReplaceRange</code> holds the start, the text it removes and the text it puts in. Applying it swaps the first for the second, and undoing it swaps them back, using the length of what was put in.</p>
+<pre data-code="ReplaceRange"></pre>
+<p>The history keeps two stacks of entries. Each entry holds the command and a snapshot of the cursor and selection from before and from after. {{fig:stacks}} shows the stacks through two inserts, an undo and a new insert. The undo moves the top entry across. The new insert that works empties the redo stack, so redo has nothing to repeat.</p>
+<figure data-figure="stacks"></figure>
+<pre data-code="History.run"></pre>
+<pre data-code="History.undo"></pre>
+<p>Moving a cursor is never a step, and a refused call is never a step, because the editor returns before it reaches the history. A refused insert also leaves the redo stack alone. Undo and redo are both O(1) in the stacks, plus the cost of the edit they run.</p>
+<p><b>Tests that catch people:</b> undo with nothing to undo, undo of a backspace (the character and the cursor come back), a refused edit that must leave no step, a refused insert that must keep the redo steps, a cursor move that is not a step, and undo and redo across a line break.</p>
+
+<h4 data-stage="selection"></h4>
+<p>A selection is a start and an end, kept on the document next to the cursor. A select is valid only for a non-empty range inside the text, and it moves the cursor to the end. The clipboard is a string on the editor, and nothing else reads it.</p>
+<pre data-code="Editor.select"></pre>
+<p>Typing over a selection needs no new kind of edit. The editor works out the range from the selection when there is one and from the cursor when there is not, then builds the same <code>ReplaceRange</code>. Insert, paste, backspace and cut all go through that one method. The state after the step is the cursor at the start of the range plus the length of the new text, and no selection.</p>
+<pre data-code="Editor.cut"></pre>
+<p>Because the snapshot taken before the step holds the selection, undo brings the selection back with the text, and redo puts back the state after, which has none. Copy changes only the clipboard, so it is not a step, and undo never changes the clipboard either.</p>
+<p><b>Tests that catch people:</b> a selection of length 0 or one past the end (refused, and the old selection stays), a move that clears the selection, copy and paste with nothing to work on, backspace over a selection deleting all of it, undo of a cut bringing the selection back, and a clipboard that must survive undo.</p>
+
+<h4 data-stage="commands"></h4>
+<p>Two new commands join the same history without changing it. Change case is one <code>ReplaceRange</code> over the selection, with the same stretch in capitals put in. Only the letters a to z change. If nothing would change, the editor returns false before it builds anything, so it is not a step. The selection and cursor stay as they were.</p>
+<pre data-code="Editor.upper"></pre>
+<p>Replace all finds every match first, left to right on the original text, with no overlap and without searching the replacement again. Then it builds one <code>ReplaceRange</code> for each match and wraps them in a <code>Batch</code>. {{fig:rightleft}} shows why the order matters: the commands are applied from the last match to the first, so changing a later part never moves an earlier start.</p>
+<figure data-figure="rightleft"></figure>
+<pre data-code="Editor.replaceAll"></pre>
+<p>The batch applies its parts in order and undoes them in reverse, and to the history it is one command, so one undo takes back every match. The cursor stays where it was, but never past the new end of the text, and the selection is cleared. An empty find or no match returns 0 before any of this, and is not a step.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>upper</code></td><td>O(length)</td><td>One pass over the selection, then one replace</td></tr>
+<tr><td><code>replace_all</code></td><td>O(matches times length)</td><td>One scan to find them, then one replace for each, each copying the text</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> matches that overlap (aa in aaaaa is two), a replacement that contains the search text, an empty find, no match (not a step), a selection that change case leaves in place, replace all clearing the selection, a cursor that must stay inside the shortened text, and one undo for all matches.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The last one is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="typing-groups">'Typing a word letter by letter makes one undo for each letter. One undo should take back the whole word.'</h4>
+<div class="strip">
+<div class="cls changed"><b>History</b> <span>decides when a new edit joins the last step</span></div>
+<div class="cls changed"><b>ReplaceRange</b> <span>can absorb a following edit that starts where it ended</span></div>
+<div class="cls changed"><b>Entry</b> <span>keeps the state from before the first letter</span></div>
+<div class="cls"><b>Editor, Document, Batch</b> <span>same</span></div>
+<div class="cls"><b>Snapshot, Selection</b> <span>same</span></div>
+</div>
+<p>The history decides, not the commands. When a new insert arrives right after the last one, the history joins them into one step and keeps the state from before the first. Undo still restores the exact state from before the step. Ask what ends a word: a space, a pause, a move. That is the rule the history needs.</p>
+
+<h4 data-twist="multiple-cursors">'Users want several cursors, each typing at once.'</h4>
+<div class="strip">
+<div class="cls changed"><b>Document</b> <span>holds a list of cursors and selections</span></div>
+<div class="cls changed"><b>Snapshot</b> <span>holds that list</span></div>
+<div class="cls changed"><b>Editor</b> <span>builds one batch with an edit for each place</span></div>
+<div class="cls"><b>History, Entry, Batch, ReplaceRange</b> <span>same</span></div>
+</div>
+<p>One keystroke with three cursors is three edits, and a batch already makes many edits one step. The new work is position. An edit at an earlier offset moves every later cursor, so the editor applies the edits from the last place to the first, as replace all does, and sets every cursor afterwards.</p>
+
+<h4 data-twist="find-next">'Add a find command that selects the next match after the cursor.'</h4>
+<div class="strip">
+<div class="cls changed"><b>Editor</b> <span>one more method that sets the selection</span></div>
+<div class="cls changed"><b>TextEditor</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Document, History, commands, Snapshot</b> <span>same</span></div>
+</div>
+<p>Find only changes the selection, so it builds no edit and makes no step, exactly like select. It reuses the search that replace all uses, so the rule for matches is written once.</p>
+
+<h4 data-twist="line-and-column">'The cursor should show as a line and a column, and a person can jump to one.'</h4>
+<div class="strip">
+<div class="cls changed"><b>Document</b> <span>converts between an offset and a line and column</span></div>
+<div class="cls changed"><b>Editor</b> <span>a move that takes a line and column</span></div>
+<div class="cls"><b>History, commands, Snapshot, Selection</b> <span>same</span></div>
+</div>
+<p>The offset stays the one real position. A line and a column are a conversion kept in the document, which already knows how to find lines. Nothing in the commands or the history needs to hear about lines.</p>
+
+<h4 data-twist="new-commands">'New commands keep arriving, like changing case or replacing text.'</h4>
+<div class="strip">
+<div class="cls new"><b>A new command</b> <span>one class with apply and undo, or a batch of the old ones</span></div>
+<div class="cls changed"><b>Editor</b> <span>one method that checks and builds it</span></div>
+<div class="cls changed"><b>TextEditor</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>History, Entry, Document, Snapshot</b> <span>same</span></div>
+</div>
+<p>Adding a command costs a method on the editor and, at most, one new class. The history never changes, and a command made of several edits is one step. Change case and replace all are the proof, and they are the stage that built this twist.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A separate class for insert, delete, cut and paste, each with its own undo, when all four are one replaced range.</li>
+<li>Undo that restores the text and forgets the cursor or the selection.</li>
+<li>A copy of the whole document for every step, so memory grows with the document and not with the edit.</li>
+<li>Recording a step before the checks, so a refused call can be undone and does nothing.</li>
+<li>Counting a cursor move or a copy as a step.</li>
+<li>A new edit that leaves the redo steps in place, so redo brings back text from a future that no longer exists.</li>
+<li>Replacing matches from left to right, so every start after the first is wrong when the replacement has a different length.</li>
+<li>A cursor left past the end of the text after a replace all that made it shorter.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false or 0.</li>
+<li formats="classic machine-coding">No answer for two threads using one editor.</li>
+</ul>
+</section>

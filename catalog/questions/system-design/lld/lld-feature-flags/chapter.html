@@ -1,0 +1,255 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A feature flag library looks like a lookup in a map, and that is the trap. The real question is what the answer is when the lookup finds little: no flag, no rule that fits, no user. The marks go to the person who finds the one walk that answers every request, and keeps each kind of rule out of it.</p>
+<p formats="classic">The prompt is only: design a feature flag library. None of what follows is on the table until you ask. Ask first about the answer a caller gets when we know nothing, and about the order rules are tried in, because those two decide the classes.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What is a flag, and what if a name is defined twice?</p><p><b>Interviewer:</b> A name and a default, on or off. The name can be any non-empty text and case matters. Defining a name twice is refused, and the first default stays.</p></div>
+<div class="talk"><p><b>You:</b> What does the caller get for a flag nobody has defined?</p><p><b>Interviewer:</b> Off. A flag we don't know about is never turned on by accident.</p></div>
+<div class="talk"><p><b>You:</b> What do we know about the caller, and what if we don't know it?</p><p><b>Interviewer:</b> A user and a tenant, as text. Either can be empty when it isn't known. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> In what order are the rules applied, and what if two of them match?</p><p><b>Interviewer:</b> In the order they were added. The first match decides and the rest are ignored. With no match, the default.</p></div>
+<div class="talk"><p><b>You:</b> How do we decide which users fall inside a percentage, and does it stay the same?</p><p><b>Interviewer:</b> Each user gets a fixed bucket from 0 to 99, worked out from the flag name and the user by the formula given. The same user always gets the same bucket for a flag.</p></div>
+<div class="talk"><p><b>You:</b> How is a rule on a request detail matched, and where does it go in the order?</p><p><b>Interviewer:</b> Exact key and exact value, in the same list and the same order as every other rule.</p></div>
+<p>Three of those answers carry more weight than they seem to. Off for an unknown flag says the evaluator must turn nothing into a value in one place. First match decides says a flag is a list that is walked, not a map that is probed. And a bucket worked out from the flag name and the user alone says a rollout holds no memory: nothing is stored per user, so the same answer comes back after a restart.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Define a flag with a default, and answer on or off for a user and a tenant. An unknown flag is off.</li>
+<li>Rules for one user, for one tenant, and for a share of users, tried in the order they were added.</li>
+<li>A rollout that puts the same user on the same side every time.</li>
+<li>Rules on a detail of the request, such as a plan.</li>
+</ul>
+<p class="note">Left out, and said out loud: loading flags from files or a server, saving them, a dashboard, flag values that are not on or off, an audit trail, and a way to delete a flag. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: flag, rule, user, tenant, context, percentage, bucket, default, detail. Then ask which of them do something. A user and a tenant are only text, so they stay text inside a context. A percentage is a number inside a rule. A flag does something: it owns a default and a list, and it answers. A rule does something: it says whether it fits. What is left is a handful of small classes, one for each kind of match, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>FeatureFlags</b></td><td>One store</td><td>Passes each call along, builds the context and the condition a call needs, and returns the answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>FlagStore</b></td><td>The flags by name</td><td>Defines a flag, finds one by name, and turns an unknown flag into off</td><td>Walk the rules, or know what any kind of rule checks</td></tr>
+<tr><td><b>Flag</b></td><td>Its name, its default and its rules in the order they were added</td><td>Walks the rules and stops at the first that fits</td><td>Know how any rule decides</td></tr>
+<tr><td><b>Rule</b></td><td>A condition and the value it gives</td><td>Asks its condition whether a request fits</td><td>Know what the condition looks at</td></tr>
+<tr><td><b>Condition</b></td><td>Nothing</td><td>The shape of one question about a request: does it fit</td><td>Hold a value, or change anything</td></tr>
+<tr><td><b>UserIs</b></td><td>One user</td><td>Fits the request of exactly that user</td><td>Look at the tenant</td></tr>
+<tr><td><b>TenantIs</b></td><td>One tenant</td><td>Fits the requests of exactly that tenant</td><td>Look at the user</td></tr>
+<tr><td><b>InRollout</b></td><td>A flag name and a percent</td><td>Fits a known user whose bucket is below the percent</td><td>Work out the bucket itself</td></tr>
+<tr><td><b>HasAttribute</b></td><td>One key and one value</td><td>Fits a request that carries exactly that detail</td><td>Split the details</td></tr>
+<tr><td><b>Bucketer</b></td><td>Nothing</td><td>Turns a flag name and a user into a bucket from 0 to 99</td><td>Know about percents or rules</td></tr>
+<tr><td><b>Context</b></td><td>The user, the tenant and the details of one request</td><td>Splits the details once and answers a lookup by key</td><td>Change after it is made</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The store doesn't walk rules and a flag doesn't know any kind of rule. Each condition answers one question and looks at one part of the context. That is the whole design: the walk is written once, and what a rule means lives in its own small class.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>FeatureFlags</code> owns a <code>FlagStore</code> and nothing else. The store owns the flags, and each flag holds its rules in order, as the store hands them in. A rule holds a condition that it is handed and never makes. Four classes implement the condition, and the one that rolls out a share of users uses a small <code>Bucketer</code>. What the later steps added is drawn in colour, so you can see how little each touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is from <code>Rule</code> to <code>Condition</code>. A rule holds an interface, so a new kind of match is a new class and the flag never edits. The second is the line from <code>Flag</code> to <code>Context</code>: a flag hands the context to each rule in turn and reads nothing in it itself. A context is made once for each call and is never changed afterwards.</p>
+<p>The thin class also uses <code>Context</code> and the four conditions, which the picture leaves out to keep it readable. It builds a context for each question and a condition for each rule added. The conditions are made through a static <code>of</code> that returns nothing for a bad input, such as an empty user or a percent of 101. The store turns that nothing into false, so no class has to throw.</p>
+<p>In Python there is no <code>Condition</code> class. All four conditions have a <code>test</code> method, and that is enough for a rule to call any of them. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:walk}} follows <code>isOnWith("f", "ann", "acme", ["plan=pro"])</code> on a flag whose first rule looks for that plan. Watch who does what. The thin class builds the context and nothing more. The store finds the flag, or answers off if there is none. The flag walks its list, and each rule asks its own condition. The first yes ends the walk and returns the rule's value.</p>
+<figure data-figure="walk"></figure>
+<p>If no rule fits, the walk reaches the end of the list and returns the flag's default. That is also what happens with an empty list, so a flag with no rules needs no special case. An unknown flag never reaches the walk: the store returns false first. That one rule in one place is why no method throws.</p>
+<p>A flag name has a short life, and {{fig:flag}} draws all of it. A name is not defined, defined without rules, or defined with some. Every call has an answer in every state, and the note under a state names the answers that change nothing. A second define, a rule on a name nobody defined, and a question about an unknown flag all fall out of the picture. Drawing it early answers them before the interviewer asks.</p>
+<figure data-figure="flag"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Condition</code>, with its four classes</td><td>A new kind of rule is a new class. The flag's walk and the store don't change.</td></tr>
+<tr><td class="good">Ordered list, first match wins</td><td><code>Flag.evaluate</code></td><td>Order is data, not code. Rules can be added, cleared and reordered without touching the walk.</td></tr>
+<tr><td class="good">Factory method</td><td>The static <code>of</code> on each condition</td><td>A bad input is refused in one place, as nothing, before a rule is ever made</td></tr>
+<tr><td class="good">Facade</td><td><code>FeatureFlags</code></td><td>Callers see eight methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">A rule language with a parser</td><td>Left out</td><td>Nothing. Four kinds of match are four small classes, and no one has asked for and, or and not.</td></tr>
+<tr><td class="bad">Observer, to tell callers a flag changed</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once flags change while the program runs.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh library for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A rule is a condition plus a value</td><td>The walk asks one question of every rule, so a new kind of rule never edits it</td><td>An if for each kind inside the walk repeats the loop and grows with every new kind</td></tr>
+<tr><td class="picked">Rules in one ordered list for each flag</td><td>First match wins is a plain loop, and order is whatever order they were added in</td><td>A map from user to value is quicker, but it cannot say which of two matching rules came first</td></tr>
+<tr><td class="picked">The default waits at the end of the walk</td><td>An empty list and a list with no match are the same case</td><td>A rule list that always ends with a catch-all rule must keep that rule last as others are added</td></tr>
+<tr><td class="picked">A bucket is worked out from the flag name and the user</td><td>Nothing is stored for each user, the answer survives a restart, and two flags pick different users</td><td>A random draw gives the same user a different answer on every call, and storing draws grows with the users</td></tr>
+<tr><td class="picked">Bucket below the percent, not at or below</td><td>Zero is nobody, 100 is everyone, and raising the percent only adds users</td><td>Comparing with at or below makes 0 percent match one bucket in a hundred</td></tr>
+<tr><td class="picked">An empty user is never inside a rollout</td><td>With no user there is nothing stable to hash, so the request gets the default</td><td>Hashing the empty text puts every unknown caller in one fixed bucket, all in or all out together</td></tr>
+<tr><td class="picked">A condition is made by a static <code>of</code> that may return nothing</td><td>Validation sits beside the class it protects, and the store only has to check for nothing</td><td>Constructors that throw break the rule that nothing throws</td></tr>
+<tr><td class="picked">The context splits the details once, up front</td><td>Every condition then does one lookup, and the odd entries are handled in one place</td><td>Each condition scanning the raw list repeats the splitting and can disagree on odd entries</td></tr>
+<tr><td class="picked">The thin class builds the context and the conditions</td><td>The store and the flag only ever see finished parts</td><td>Passing the raw text down lets every inner class parse it again</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when requests are being answered while someone adds a rule. In Java, a thread walking a flag's list while another thread adds to it can throw, because the list was changed under the loop. In Python it may skip a rule or see one half-built. Neither is a rule the library keeps, so this needs an answer.</p>
+<p>Two defines of one name at once are a second race. Both see the name is free, and both put a flag in the map, so the first default is lost and both callers were told true. Checking and putting must be one step. One lock on the store, taken in <code>define</code>, in <code>addRule</code> and <code>clearRules</code>, and in <code>isOn</code> around the lookup, closes it.</p>
+<p>Holding the lock for the whole walk makes every question wait for every other. The cheaper design is the one the changes already point at: never change a list that a reader may be walking. A change builds a new copy of the flag's rules, and swaps it in as one step. A reader that started on the old copy finishes on it, and sees a list that was true at one moment.</p>
+<p>Nothing else needs a lock. A context never changes after it is made. A condition holds only values given when it was made. The bucket is a pure sum of its two inputs, so any number of threads may compute it at once and always get the same number.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. The lock, or the copy and swap, would go where the store changes a flag's list or the map.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    FeatureFlags, the class the tests call
+flags.py       Flag, FlagStore
+models.py      Rule, Context
+conditions.py  Bucketer, UserIs, TenantIs, InRollout, HasAttribute</code></pre>
+<pre data-lang="java"><code>FeatureFlags.java
+FlagStore.java
+Flag.java
+Rule.java
+Context.java
+Condition.java
+UserIs.java
+TenantIs.java
+InRollout.java
+HasAttribute.java
+Bucketer.java</code></pre>
+<p>Python keeps the four conditions and the bucketer together in one file, and has no interface. Java gives each its own file, as it must for a top-level type. Java files have no package line and sit side by side.</p>
+<p>Add a small demo that defines a flag, adds a tenant rule and a rollout, and prints the answer for a few users. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get flags and rules in order passing before you touch the rollout: a walk that stops at the first match beats a clever hash on a broken list. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>Where would I add a new kind of rule? Point at the conditions, and show that the flag and the store don't change.</li>
+<li>Why is there no Rule subclass for each kind? Because the kinds differ only in their question, and that is the condition.</li>
+<li>What does is_on return for an unknown flag? False, and nothing throws.</li>
+<li>Why does the same user get the same answer? The bucket comes from the flag name and the user alone.</li>
+<li>How would you test a rollout alone? Make an <code>InRollout</code> and a context and call <code>test</code>. No store is needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries things later stages add, such as the context's details. Leave those out until their stage.</p>
+
+<h4 data-stage="flags"></h4>
+<p>Keep the flags in one map from name to flag. Every question starts with one lookup there, and a missing name is simply nothing found. The store turns nothing into false, which is the safe answer for a flag nobody defined. The map is a <code>LinkedHashMap</code> in Java and a dict in Python, so nothing depends on the order a hash map happens to give.</p>
+<pre data-code="FlagStore.define"></pre>
+<p>A flag at this stage is a name and a default, and answering is returning the default. Write the answering as a method on the flag from the start, even if it only returns the default, because the next stage fills it in.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>define_flag</code></td><td>O(1)</td><td>One lookup, one insert</td></tr>
+<tr><td><code>is_on</code></td><td>O(1)</td><td>One lookup, then the default</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an empty name, a name defined twice (the first default stays), two names that differ only by case, a flag nobody defined, and a user or tenant that is empty, which must change nothing for a flag with no rules.</p>
+
+<h4 data-stage="rules"></h4>
+<p>A flag now keeps a list of rules, and a rule is a condition and a value. Answering is one walk: try each rule from the first, return the value of the first that fits, and return the default when the end of the list is reached. {{fig:order}} shows it with two rules that both fit ann: the first one added decides, and the second is never looked at.</p>
+<figure data-figure="order"></figure>
+<pre data-code="Flag.evaluate"></pre>
+<p>The user rule and the tenant rule are two classes that answer one question each. They are made by a static <code>of</code> that returns nothing for an empty user or tenant, and the store refuses to add a rule when it is handed nothing or when the flag is not defined. <code>clear_rules</code> empties the list and keeps the default.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_user_rule</code>, <code>add_tenant_rule</code></td><td>O(1)</td><td>One lookup, one append</td></tr>
+<tr><td><code>is_on</code></td><td>O(rules)</td><td>One lookup, then a walk that ends at the first match</td></tr>
+<tr><td><code>clear_rules</code></td><td>O(rules)</td><td>One lookup, then the list is emptied, which touches each rule</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the same two rules added in the opposite order, three rules for one user where only the first counts, no match so the default answers, a rule that turns a flag off, an empty user or tenant in a rule, a rule for a flag nobody defined, a rule that belongs to one flag only, and exact case.</p>
+
+<h4 data-stage="rollout"></h4>
+<p>A rollout is a rule like any other, so the walk doesn't change. Only a new condition comes in: it fits a known user whose bucket is below the percent. The bucket is worked out by folding the characters of the flag name, a slash and the user into one number. {{fig:bucket}} shows the shape of the sum. Do it with whole numbers, and keep the running number below the modulus on every step, so a long name can't overflow.</p>
+<figure data-figure="bucket"></figure>
+<pre data-code="Bucketer.bucket"></pre>
+<p>The characters are UTF-16 units, so the number matches in both languages for every character. Python encodes the text to UTF-16 first for that reason. The condition is short, and it is where a user with no name is kept out.</p>
+<pre data-code="InRollout.test"></pre>
+<p>Because the bucket sits below the percent, 0 matches nobody and 100 matches every known user. {{fig:percent}} shows why raising the percent only adds users: the buckets of the first group are a prefix of the buckets of the second. The flag name is part of what is hashed, so two flags at the same percent pick different users.</p>
+<figure data-figure="percent"></figure>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_percent_rule</code></td><td>O(1)</td><td>One check of the range, one append</td></tr>
+<tr><td>The rollout's <code>test</code></td><td>O(length)</td><td>One pass over the characters of the flag name and the user</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a percent of 0, of 100, of -1 and of 101, an empty user (never inside), the same user asked many times and from other tenants, raising the percent and checking that no user drops out, two flags at one percent that pick different users, and a rollout that sits in the order between other rules.</p>
+
+<h4 data-stage="attributes"></h4>
+<p>A request now carries details written as key=value, and the context splits them once when it is made. Each entry is cut at its first equals sign, an entry with no key is dropped, and the last of a repeated key wins. {{fig:details}} shows the odd cases. A plain <code>is_on</code> builds a context with no details, so a rule on a detail never fits there.</p>
+<figure data-figure="details"></figure>
+<pre data-code="Context.of"></pre>
+<p>The new condition looks up one key in the context and compares the value exactly. It is one more class beside the other three, and the store and the flag don't change at all. That is the proof of the split: only the thin class gained a method that passes calls along.</p>
+<pre data-code="HasAttribute"></pre>
+<p>The cost of a walk stays O(rules), and each detail rule adds one map lookup.</p>
+<p><b>Tests that catch people:</b> a key repeated with two values in both orders, a value that itself holds an equals sign, entries with no key or no equals sign, an exact case on the key and the value, <code>is_on</code> never matching a detail rule, an empty key or value in a rule, a detail rule mixed with the other kinds in one order, and an empty list that acts as a plain question.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="attributes">Some flags should depend on a detail of the request, like the customer's plan.</h4>
+<div class="strip">
+<div class="cls new"><b>HasAttribute</b> <span>a new condition that looks up one detail</span></div>
+<div class="cls changed"><b>Context</b> <span>carries the details of the request</span></div>
+<div class="cls changed"><b>FeatureFlags</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>FlagStore, Flag, Rule</b> <span>same</span></div>
+<div class="cls"><b>UserIs, TenantIs, InRollout, Bucketer</b> <span>same</span></div>
+</div>
+<p>A rule is a condition plus a value, so a new kind of condition is a new class and the walk is never opened. The one thing that moves is the context, because a condition can only read what the context holds.</p>
+
+<h4 data-twist="kill-switch">Support needs to turn one flag off everywhere at once, whatever its rules say.</h4>
+<div class="strip">
+<div class="cls changed"><b>Flag</b> <span>gets a switch that is checked before the walk</span></div>
+<div class="cls changed"><b>FlagStore</b> <span>a call to set the switch by name</span></div>
+<div class="cls changed"><b>FeatureFlags</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Rule, Condition and its classes, Context</b> <span>same</span></div>
+</div>
+<p>The switch is checked first, on the flag, and not added as a rule at the head of the list. A rule at the head would need to be found and removed again, and a new rule added later would sit behind it. With a switch, turning it back on restores the rules exactly as they were, because nothing was deleted.</p>
+
+<h4 data-twist="live-reload">New configuration arrives while requests are being answered.</h4>
+<div class="strip">
+<div class="cls new"><b>Snapshot</b> <span>one finished set of flags that is never changed</span></div>
+<div class="cls changed"><b>FlagStore</b> <span>holds the current snapshot and swaps it as one step</span></div>
+<div class="cls"><b>Flag, Rule, Condition and its classes, Context</b> <span>same</span></div>
+<div class="cls"><b>FeatureFlags</b> <span>same</span></div>
+</div>
+<p>Build the new set off to the side, then swap it in with one write. Each question reads the current snapshot once at its start and finishes on it, so it never sees half of an update. The walk is the same code, because it already only reads.</p>
+
+<h4 data-twist="tenant-rollout">A rollout should move whole tenants at once, so every user of a tenant gets the same answer.</h4>
+<div class="strip">
+<div class="cls new"><b>BucketKey</b> <span>says what is hashed: the user, or the tenant</span></div>
+<div class="cls changed"><b>InRollout</b> <span>asks a key for the text, not the user</span></div>
+<div class="cls changed"><b>FeatureFlags</b> <span>says which key a rollout uses</span></div>
+<div class="cls"><b>FlagStore, Flag, Rule, Bucketer</b> <span>same</span></div>
+</div>
+<p>Only what is hashed changes. The bucket sum stays as it is and the walk and the order don't move. Decide first what a request with no tenant does: like an empty user, it is never inside.</p>
+
+<h4 data-twist="string-values">A flag should be able to return a name, like a layout, and not only on or off.</h4>
+<div class="strip">
+<div class="cls new"><b>FlagValue</b> <span>the value of a flag and of a rule, on or off or a name</span></div>
+<div class="cls changed"><b>Flag, Rule</b> <span>hold a value of that type instead of a boolean</span></div>
+<div class="cls changed"><b>FlagStore</b> <span>answers a value, and names the safe one for an unknown flag</span></div>
+<div class="cls changed"><b>FeatureFlags</b> <span>new calls that take and return the value</span></div>
+<div class="cls"><b>Condition and its classes, Bucketer, Context</b> <span>same</span></div>
+</div>
+<p>The conditions never look at the value, so they don't change. The question to ask is what an unknown flag answers when its value is a name. The safe answer for a boolean was off, and a name needs its own stated default.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>An if for each kind of rule inside the evaluator, so every new kind edits the walk.</li>
+<li>Rules kept in a map from user to value, which loses the order and so cannot say which of two matches came first.</li>
+<li>Picking rollout users with a random number, so the same user gets a different answer on the next call.</li>
+<li>A bucket that leaves out the flag name, so every flag at 50 percent picks the same half of the users.</li>
+<li>Comparing the bucket with at or below the percent, so 0 percent still lets one bucket in a hundred through.</li>
+<li>Hashing an empty user, so every unknown caller lands in one fixed bucket.</li>
+<li formats="machine-coding implementation">Throwing on an unknown flag or a bad rule. The spec asks for off or false.</li>
+<li formats="machine-coding implementation">Splitting a detail at the last equals sign, or at every one, so a value holding an equals sign is cut short.</li>
+<li formats="classic machine-coding">No answer for a rule added while a request is walking the list.</li>
+</ul>
+</section>

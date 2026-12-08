@@ -1,0 +1,144 @@
+schema: 1
+
+orientation: >-
+  Start with the project. The files that matter, best read in the order a plan is made: {{file:tool}}, where the
+  FolderSync class the tests call loads the two snapshots and makes the plan, {{file:snapshot}}, which turns a snapshot's text into
+  files and folders, {{file:compare}}, which sorts every file into the same, changed, new or gone, {{file:renames}}, which pairs gone files
+  with new ones, {{file:plan}}, which turns all of that into lines, and {{file:paths}} and {{file:fingerprints}}, the helpers the others lean
+  on. Then open the tests view with the examples of the first phase, and press Run once, so the person sees which tests fail
+  and how a failure reads. Don't read the code aloud, and don't say what is wrong.
+
+minutes:
+  code-reading: {intro: 5, explain: 10, fix: 20, speed-up: 20, wrap-up: 5}
+  on-your-own: {intro: 5, explain: 10, fix: 20, speed-up: 20, wrap-up: 5}
+
+probes:
+  explain:
+    - ask: Several new files and several gone files hold one content. Which lines decide which of them become renames?
+      listen: Finds where every combination is made into a pair, where the pairs are ranked and where the sorted list is walked with files already taken skipped. Says which fields the ranking looks at and in what order, from the lines, and not as rename detection is usually described.
+    - ask: Which calls read a fingerprint, and what does the tool do with one once it has been read?
+      listen: The two loops that look for renames read every gone file and every new file that isn't empty, without asking whether the other side has a file of that size. The reader counts a file the first time it reads it and keeps the value for later looks in the same plan.
+    - ask: A plan is made twice and nothing has moved. What does the second plan read?
+      listen: Everything again. A new reader is made for each plan, so nothing is remembered from one plan to the next.
+    - ask: A file that is empty moves to a new path. What does the plan say, and is that right?
+      listen: It copies the new path and deletes the old one, since empty files are never renamed and so are never read. Says it is right, and that not every question in this phase points at a bug.
+    - ask: Which of those answers did you take from lines you read, and which from how tools like this usually work?
+      listen: Points at lines for each claim. An answer that fits what such a tool usually does but not these lines is the usual miss in this phase.
+  fix:
+    - ask: Which pair becomes the rename when a copy of the photo sits in another folder, and what does your fix make the choice by?
+      after: R1
+      listen: The pair whose two files are in the same folder is taken first, and the folder of a path is the path without its last part. Checks a file at the top, which is a folder too, and a folder inside the new file's folder, which isn't the same folder.
+    - ask: Does the order run over new files or over pairs of files, and how does your fix show that?
+      after: R1
+      listen: Over pairs. Every pair in one folder is taken before any other pair, so a new file that comes first by path can lose its candidate to a later file in that candidate's folder. Taking new files in turn is a different order.
+    - ask: A file is touched, and another is edited within one second. What does the plan say for each, and which of your tests shows it?
+      after: R2
+      listen: The touched file gives nothing, since the time is never compared. The edited file is copied because its content differs. Changing the check to copy when the size, the time or the fingerprint differs passes the examples and fails the touched file.
+    - ask: Copy a/b/c.txt into an empty backup. Which folders does the plan make, and what about a path four folders deep, or a whole branch that is removed?
+      after: B3
+      listen: Makes a, then a/b, in order of path, and removes them in reverse order. The fix walks up to the top from every folder as a loop, not a patch for one more level, since the tests go four deep.
+    - ask: A folder is written Photos in the source and photos in the backup. What does the plan say, and what does it say the other way round?
+      after: B4
+      listen: Nothing, in both directions. Folders are compared by their lower-cased paths, both when deciding what to make and what to remove, and a line shows the spelling of the side it comes from. The folders to make and to remove are put in order as lower-cased text.
+    - ask: What else in the rename choice, the change check, the folders or the capitals could be wrong that nobody has reported, and how would you look?
+      listen: Reads the code against the rules in the brief, one rule at a time, and tries the edges next to each rule rather than trusting that unreported means fine.
+  speed-up:
+    - ask: Which files does a plan really have to read, and which can it leave alone?
+      listen: A file at one path on both sides only when the sizes match, a file on one side only when a file on the other side has the same size, and never a file of size 0. A file of a size the other side doesn't have can't change the plan.
+    - ask: What does the tool remember between plans, and what makes a remembered fingerprint stale?
+      listen: For each side and folded path, the size, time and fingerprint at its last read, and the file is read again when any of the three differs. Only the last read is kept, and nothing is forgotten when a snapshot leaves a file out.
+    - ask: What is the key of what you remember, and which edits would your memory miss?
+      listen: Names the key and tries an edit that keeps the path, the size and the time, a size change alone, and a file edited and then put back. A memory keyed by the path alone or by any one of the three hands back an old fingerprint.
+    - ask: A file has thousands of identical copies that all move at once. How much work does your code do to pair them?
+      listen: About the number of files and a sort, not the product of the two lists. Matches the files of each folder in turn first, then what is left on both sides in turn, which is the order the rule gives.
+    - ask: Don't change any plan, you were told. How do you check that you haven't?
+      listen: Runs the fix tests again after each step and compares the plans before and after on the same inputs, and checks the counts too, since a faster plan that reads the wrong files is still wrong.
+
+watch:
+  - id: all-fixes-in-one-prompt
+    phase: fix
+    trap: Asks the assistant for every fix in one prompt and pastes the whole reply before opening a file, so the person can't say which change fixed which test.
+    signals: [big-paste, no-reading]
+    probe: Which of those files changed, and what changed in each one?
+  - id: extra-rank-for-the-last-part
+    phase: fix
+    trap: Ranks the pairs in the same folder first and then the pairs whose files end the same way, before the paths, which is a ranking the rule doesn't have.
+    wrong: [name-then-folder]
+    probe: A new file whose only copy ending the same way comes last by path. Which pair does your code take, and which line says so?
+  - id: each-new-file-takes-a-free-one
+    phase: fix
+    trap: Takes each new file in turn and gives it a free gone file in its folder if there is one, so a new file that comes first can take a file another new file has in its own folder.
+    wrong: [first-free-candidate]
+    probe: Two new and two gone copies of one content in three folders. Who is paired with whom, and in what order?
+  - id: folders-compared-as-spelled-for-renames
+    phase: fix
+    trap: Compares the two files' folders as each side spells them, so a folder written with different capitals on the two sides doesn't count as the same folder.
+    wrong: [raw-case-folder]
+    probe: A file moves within a folder that the backup writes with other capitals. Is that pair taken first, and why?
+  - id: copies-a-touched-file
+    phase: fix
+    trap: Copies a file whenever the size, the time or the fingerprint differs, so a file that was only touched is copied.
+    wrong: [copies-when-time-differs]
+    probe: A file has a new time and the same content. What does the plan say?
+  - id: folders-two-levels-only
+    phase: fix
+    trap: Adds the folder above a file's folder as well, which is enough for two levels and no more.
+    wrong: [two-folders-up]
+    probe: An empty folder four levels down in an empty backup. Which folders does the plan make?
+  - id: folders-made-only-by-capitals
+    phase: fix
+    trap: Compares folders without regard to capitals when deciding what to make, but still removes folders by the way they are written.
+    wrong: [folders-made-only]
+    probe: The source lists Work and the backup has work. What does the plan remove?
+  - id: folders-above-in-lower-case
+    phase: fix
+    trap: Walks up to the top but adds the folders above in lower case, or puts the folders in order as written, so they are made with the wrong spelling or out of order.
+    wrong: [ancestors-lowercased, folders-sorted-as-spelled]
+    probe: A file in a folder written with capitals, three levels down. Which lines does the plan have, in what order, and how is each folder written?
+  - id: reads-every-file
+    phase: speed-up
+    trap: Keeps the four fixes and reads every file that is on one side only, and pairs renames over every pair of copies.
+    wrong: [reads-every-file]
+    probe: How many fingerprints does one plan read for a drive of eighteen thousand files where only a few moved?
+  - id: forgets-between-plans
+    phase: speed-up
+    trap: Reads only the sizes that match and pairs by content, but makes a new reader for every plan, so the next plan reads everything again.
+    wrong: [forgets-between-plans]
+    probe: A plan is made twice and nothing has changed. How many fingerprints does the second one read?
+  - id: remembers-by-path
+    phase: speed-up
+    trap: Keeps one reader for the tool's life, keyed by side and path, so an edit that keeps a file's size and time returns the old fingerprint and the edit is never copied.
+    wrong: [remembers-by-path]
+    probe: A file is edited within one second, with the same size and time. What does the next plan read, and what does it copy?
+  - id: remembers-every-stamp
+    phase: speed-up
+    trap: Remembers a fingerprint for every size, time and fingerprint a file has had, so a file that was edited and then put back is not read again.
+    wrong: [remembers-every-stamp]
+    probe: A file is edited, planned, and put back as it was. How many fingerprints does the next plan read for it?
+  - id: remembers-without-size
+    phase: speed-up
+    trap: Remembers fingerprints by path, time and fingerprint, so a file whose size alone changed is not read again.
+    wrong: [remembers-without-size]
+    probe: A file keeps its time and its fingerprint is not known to have changed, but its size is different. What does your memory say?
+  - id: reads-empty-files
+    phase: speed-up
+    trap: Treats empty files like any other and reads two empty files at one path.
+    wrong: [reads-empty-files]
+    probe: Two empty files at one path with different fingerprints. How many fingerprints does a plan read for them?
+  - id: pairs-made-per-content
+    phase: speed-up
+    trap: Reads and remembers by the rules but still makes every pair of the files that hold one content and sorts them.
+    wrong: [pairs-sorted-per-content]
+    probe: Four thousand new and four thousand gone files hold one content. How many pairs does your code make?
+  - id: half-pasted-reply
+    phase: speed-up
+    trap: Pastes only some of the files a reply changed. The run fails with an error about a call that no longer fits, and the person asks again instead of reading the error.
+    signals: [pasted-unchanged, failing-runs]
+    probe: That run failed. Read me the error. Which file does it point at, and what did the reply say about the other files?
+
+wrapUp: >-
+  Close by asking what they would change next in the tool if they had another hour, and which plan they trust least. Then ask
+  where the assistant saved them time and where it cost them time, with one example of each from their own session. When the
+  format had no assistant, ask where one would have helped.
+
+neverReveal: ["linear time", "group by size"]

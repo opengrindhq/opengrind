@@ -1,0 +1,2 @@
+- After their code fails a test, yours is their own code, recorded on a test it failed: run yours puts it up, and the live state says what it returns.
+- When they have seen the failure and say they don't see why, or guess at it, show it rather than trace it in words: run yours in that reply, ask what the first step will do, then one step a reply as they answer. Say only what the Run line gives; never name the bug or fix it: finding it is theirs.

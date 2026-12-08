@@ -1,0 +1,432 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  req: ['r1402-7f3a91', 'r1405-7c0e44']
+  caps: ['c-19ab', 'c-55d0']
+  made: ['14:02', '14:05']
+  arrive_late: '23:40'
+  slots: ['14:00']
+  outputs: [0.91, 0.12]
+  latencies: ['18 ms', '22 ms']
+  versions: ['v14', 'v3']
+  files: ['f-0412', 'f-0097']
+  rows: [18233, 5120]
+  minutes: ['14:02', '14:03']
+  shed: [0, 4810]
+  dropped: [0, 0]
+  person: 'p-7731'
+  forget_at: ['12:00', '09:40']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one prediction from the model to a file}
+  - {id: data, role: answer, label: what each record keeps}
+  - {id: payloads, role: answer, label: a rule for large payloads}
+  - {id: losses, role: answer, label: counting what is lost}
+  - {id: query, role: answer, label: reading months of records}
+  - {id: protect, role: answer, label: keeping sensitive fields safe}
+  - {id: delete, role: answer, label: deleting a person}
+  - {id: find, role: answer, label: finding one prediction}
+  network:
+    style: system
+    nodes:
+    - {id: users, label: Engineers, kind: client, layer: 0, reveal: query, note: look back at predictions, hover: 'Model owners, analysts and the privacy team: they look up one prediction, run analysis, or ask for a person to be deleted'}
+    - {id: servers, label: Model servers, kind: service, lane: write, layer: 0, note: answer and hand off, hover: 'Serve every model version. Each answer goes back to the caller as soon as the model has it.'}
+    - {id: query, label: Query engine, kind: service, lane: read, layer: 1, reveal: query, note: runs analysis, hover: 'Runs analysis over the columnar files, reading only the partitions and columns a query needs'}
+    - {id: access, label: Access service, kind: service, lane: write, layer: 1, reveal: delete, note: finds and deletes, hover: 'Finds one prediction by request id, checks the role, opens sealed fields one record at a time, and takes deletion requests'}
+    - {id: spool, label: Disk on the machine, kind: queue, layer: 1, note: waits out log outages, hover: 'A file on each serving machine''s own disk where sealed batches wait until the capture log has them'}
+    - {id: monitor, label: Monitoring, kind: external, layer: 2, reveal: query, note: checks for drift, hover: 'Another system: reads these files to check drift and to join late outcomes onto predictions'}
+    - {id: log, label: Capture log, kind: queue, layer: 2, note: keeps a day of records, hover: 'A partitioned, replicated log that keeps records for a day, so the writers can stop and catch up'}
+    - {id: indexer, label: Indexer, kind: worker, lane: write, layer: 3, reveal: find, note: puts ids in order, hover: 'When a time slot closes, sorts its ids into one index file, marks copies to skip, and folds late records in'}
+    - {id: writers, label: Writers, kind: worker, lane: write, layer: 3, note: turn records into files, hover: 'Read the log and write columnar files by model, version and hour'}
+    - id: keys
+      label: Key store
+      kind: database
+      layer: 4
+      reveal: protect
+      note: a key for each person
+      hover: 'Opens the capture keys machines wrap for it, and holds one key for each person'
+      compartments:
+      - title: what it holds
+        lines:
+        - {text: one key for each person, reveal: protect}
+        - {text: opens what each machine locked, reveal: protect}
+        - {text: 'destroyed keys, with the time', reveal: delete}
+    - {id: registry, label: Schema registry, kind: database, layer: 4, reveal: payloads, note: rules for each version, hover: 'Each model version''s input schema, with a class for every field and the payload rule for large fields'}
+    - id: store
+      label: Object store
+      kind: storage
+      layer: 5
+      note: every record, for a year
+      hover: 'Columnar files, large payloads, index files and the table manifest, in a standard and an infrequent tier'
+      compartments:
+      - title: each prediction
+        lines:
+        - {text: 'request id, model, version', reveal: data}
+        - {text: 'inputs, output, latency', reveal: data}
+        - {text: 'large payload: first part, a hash', reveal: payloads}
+        - {text: 'what was lost, by machine and minute', reveal: losses}
+        - {text: 'files by model, version and hour', reveal: query}
+        - {text: 'person''s fields, locked with their key', reveal: protect}
+        - {text: 'each slot''s ids, in order', reveal: find}
+    edges:
+    - {from: servers, to: spool, label: puts records on disk, async: true}
+    - {from: spool, to: log, label: ships them on, async: true}
+    - {from: log, to: writers, label: hands records on}
+    - {from: writers, to: registry, label: reads the schema, reveal: payloads}
+    - {from: writers, to: store, label: writes files}
+    - {from: servers, to: registry, label: reads each version's rules, reveal: payloads}
+    - {from: writers, to: keys, label: gets each person's key, reveal: protect}
+    - {from: indexer, to: store, label: writes the id lists, reveal: find}
+    - {from: users, to: access, label: asks to find or delete, reveal: delete}
+    - {from: users, to: query, label: runs analysis, reveal: query}
+    - {from: access, to: store, label: reads the index and the row, reveal: find}
+    - {from: access, to: keys, label: opens or destroys a key, reveal: delete}
+    - {from: query, to: store, label: reads only some columns, reveal: query}
+    - {from: monitor, to: store, label: reads the files, reveal: query}
+
+- id: capture
+  form: sequence
+  title: One prediction, from the model to a file
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: servers, of: diagram}
+    - {id: spool, of: diagram}
+    - {id: log, of: diagram}
+    - {id: writers, of: diagram}
+    - {id: keys, of: diagram}
+    - {id: store, of: diagram}
+    frames:
+    - {id: once-an-hour, label: first batch of a new hour}
+    messages:
+    - {from: servers, label: hand off, detail: 'The model answers first. Then the request thread claims room in the in-process buffer, copies the record in whole with a new capture id and returns, in about {{enqueue_ms}}. If there is no room it adds one to a drop count and returns.'}
+    - {from: servers, to: spool, label: sealed batch, detail: 'A background thread drops secret fields, cuts large payloads by the model''s rule, seals sensitive fields with the machine''s capture key for the hour, compresses a batch and appends it to the spool on local disk.'}
+    - {from: spool, to: log, label: ship, async: true, detail: 'The shipper sends spool segments, the newest first after an outage, and deletes one only after the log acknowledges it. A lost acknowledgement means a resend, so the log can hold a copy.'}
+    - {from: log, to: writers, label: records, detail: 'A writer reads its partitions of the log. They are keyed by model, then request id, so a model reaches few writers and copies of one capture reach the same one.'}
+    - {from: writers, to: keys, label: keys, frame: once-an-hour, detail: 'It asks the key store to open the machine''s capture key for that hour, and fetches the keys of the people in the batch it has not cached.'}
+    - {from: keys, to: writers, label: opened, reply: true, frame: once-an-hour, detail: 'The key store answers. A person seen for the first time gets a new key, created with a write that succeeds only once.'}
+    - {from: writers, label: protect, detail: 'It opens the sealed fields, turns identifiers into tokens keyed by the person''s key, seals personal fields and large payloads with it, and drops any capture id it has already written in the last minutes.'}
+    - {from: writers, to: store, label: files, detail: 'It writes columnar files under model, version and hour, then commits them to the table manifest together with the log offsets they cover, in one conditional write.'}
+
+- id: close
+  form: sequence
+  title: A time slot closes and is indexed
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: writers, of: diagram}
+    - {id: store, of: diagram}
+    - {id: indexer, of: diagram}
+    frames:
+    - {id: late, label: a record for a slot already indexed}
+    messages:
+    - {from: writers, to: store, label: last files, detail: 'Two minutes after a slot of {{slot_s}} ends, the writers commit its last files and mark the slot closed in the manifest.'}
+    - {from: indexer, to: store, label: id columns, detail: 'The indexer reads only the request id and capture id columns of every file of the slot, with each row''s file and position.'}
+    - {from: store, to: indexer, label: ids, reply: true, detail: 'The store returns them: {{slot_entries}} on average, a small share of the slot''s bytes.'}
+    - {from: indexer, label: 'sort, find copies', detail: 'It sorts by request id and capture id, split by id range across its workers. Two rows with the same capture id are one prediction sent twice: the first is kept and the other goes on a skip list.'}
+    - {from: indexer, to: store, label: 'index, skip list', detail: 'It writes one sorted index file for the slot, {{slot_index}}, with a directory of its blocks at the end, and commits it with the skip list in the manifest.'}
+    - {from: writers, to: store, label: late file, frame: late, detail: 'A record whose id falls in a closed slot is written to a late file in that slot''s partition.'}
+    - {from: indexer, to: store, label: delta index, frame: late, detail: 'Each hour the indexer indexes the slot''s late files as a small delta, skipping any capture id the slot already holds, and commits it beside the main index.'}
+
+- id: find
+  form: sequence
+  title: Finding one prediction by its request id
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: users, of: diagram}
+    - {id: access, of: diagram}
+    - {id: store, of: diagram}
+    - {id: keys, of: diagram}
+    frames:
+    - {id: allowed, label: only for a role that may open fields}
+    messages:
+    - {from: users, to: access, label: request id, detail: 'An engineer asks for the prediction behind one request id, with a reason.'}
+    - {from: access, label: 'role, slot', detail: 'The access service checks the engineer''s role for that model, and reads the slot from the time inside the id.'}
+    - {from: access, to: store, label: manifest, detail: 'It finds the slot''s index in the manifest, which it keeps in memory, and reads the directory at the end of the index file.'}
+    - {from: store, to: access, label: 'index, deltas', reply: true, detail: 'The store returns where the slot''s index and any deltas are.'}
+    - {from: access, to: store, label: index block, detail: 'It reads the one block of the index that can hold the id.'}
+    - {from: store, to: access, label: 'file, row', reply: true, detail: 'The block gives each capture of that request: capture id, model, file and row.'}
+    - {from: access, to: store, label: row pages, detail: 'From the data file''s footer, kept in memory, it reads in parallel the one page of each column that holds the row.'}
+    - {from: store, to: access, label: record, reply: true, detail: 'The pages return the record: inputs, output, version and latency, with personal fields still sealed.'}
+    - {from: access, to: keys, label: open, frame: allowed, detail: 'For a role allowed to see personal fields, it asks the key store to open them with the person''s key, and writes an audit row.'}
+    - {from: keys, to: access, label: fields, reply: true, frame: allowed, detail: 'The key store opens them, or says the key is destroyed.'}
+    - {from: access, to: users, label: prediction, reply: true, detail: 'The engineer gets the record, about {{lookup_ms}} after asking.'}
+
+- id: parts
+  form: chart
+  title: Where the bytes of one record go
+  reveal:
+  - {id: whole, role: answer, label: a record as it comes}
+  - {id: kept, role: answer, label: large payloads once cut}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Ids, output, latency', value: '{{header_bytes}}'}
+      - {label: Inputs, value: '{{input_bytes}}'}
+      - {label: 'Large payloads, averaged', value: '{{heavy_avg}}', tone: bad}
+      - {label: 'Large payloads, cut', value: '{{heavy_kept_avg}}', tone: accent, reveal: kept}
+
+- id: schema
+  form: network
+  title: What is kept for each prediction
+  caption: Rows as stored, with examples
+  reveal:
+  - {id: records, role: answer, label: one row per prediction}
+  - {id: losses, role: answer, label: what the library could not keep}
+  - {id: payloads, role: answer, label: what is kept of a large payload}
+  - {id: protected, role: answer, label: fields kept for a person}
+  - {id: index, role: answer, label: where each prediction is}
+  network:
+    style: tables
+    nodes:
+    - id: predictions
+      label: predictions
+      note: 'Columnar files under model, version and hour, kept {{keep_days}}.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: 'Made at the gateway, starting with the time; the trace id too'}
+        - {text: capture_id, sub: text, badge: pk, note: 'Made by the library for each prediction; copies share it'}
+        - {text: model_id, sub: text, note: 'A partition: which model'}
+        - {text: version, sub: text, note: 'A partition: which version'}
+        - {text: made_at, sub: timestamp, note: 'When it was served; picks the hour'}
+        - {text: inputs, sub: a column each, note: Plain fields as the model saw them}
+        - {text: output, sub: float, note: What the model answered}
+        - {text: latency, sub: ms, note: How long the call took}
+        - {text: payload, sub: bytes, note: 'A large payload''s first part, its length and a keyed hash', reveal: payloads}
+        - {text: person_token, sub: bytes, note: 'The identifier, keyed by the person''s key', reveal: protected}
+        - {text: sealed, sub: bytes, note: 'Personal fields, sealed with that key', reveal: protected}
+      - title: example rows
+        columns: [request_id, capture_id, model_id, version, output, latency]
+        lines:
+        - cells: ['{{given.req[0]}}', '{{given.caps[0]}}', fraud-score, '{{given.versions[0]}}', '{{given.outputs[0]}}', '{{given.latencies[0]}}']
+        - cells: ['{{given.req[0]}}', '{{given.caps[1]}}', search-rank, '{{given.versions[1]}}', '{{given.outputs[1]}}', '{{given.latencies[1]}}']
+    - id: losses
+      label: losses
+      note: 'Sent by the library, a row per model, version, machine and minute.'
+      reveal: losses
+      compartments:
+      - title: columns
+        lines:
+        - {text: model_id, sub: text, badge: pk, note: The model}
+        - {text: version, sub: text, badge: pk, note: The version}
+        - {text: machine, sub: text, badge: pk, note: Which serving machine}
+        - {text: minute, sub: timestamp, badge: pk, note: The minute counted}
+        - {text: shed, sub: int, note: Records kept without their inputs}
+        - {text: dropped, sub: int, note: Records not kept at all}
+      - title: example rows
+        columns: [model_id, minute, shed, dropped]
+        lines:
+        - cells: [fraud-score, '{{given.minutes[0]}}', '{{given.shed[0]}}', '{{given.dropped[0]}}']
+        - cells: [fraud-score, '{{given.minutes[1]}}', '{{given.shed[1]}}', '{{given.dropped[1]}}']
+    - id: slot-index
+      label: slot_index
+      note: 'One sorted file per slot of {{slot_s}}, about {{slot_index}}.'
+      reveal: index
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: The sort key}
+        - {text: capture_id, sub: text, badge: pk, note: One entry for each prediction of that request}
+        - {text: model_id, sub: text, note: Which model}
+        - {text: file, sub: text, note: The file that holds it}
+        - {text: row, sub: int, note: Its row in that file}
+      - title: example rows
+        columns: [request_id, capture_id, model_id, file, row]
+        lines:
+        - cells: ['{{given.req[0]}}', '{{given.caps[0]}}', fraud-score, '{{given.files[0]}}', '{{given.rows[0]}}']
+        - cells: ['{{given.req[0]}}', '{{given.caps[1]}}', search-rank, '{{given.files[1]}}', '{{given.rows[1]}}']
+
+- id: per-call
+  form: row
+  title: What capture costs one machine at peak
+  reveal:
+  - {id: machine, role: example, label: the fleet at peak}
+  - {id: thread, role: answer, label: on the request thread}
+  - {id: behind, role: answer, label: behind the request}
+  - {id: disk, role: answer, label: onto the disk}
+  row:
+    strips:
+    - label: The fleet
+      cells:
+      - {text: '{{peak_preds}}', sub: across it}
+      - {text: '{{machines}}', sub: serving}
+      - {text: '{{predict_ms}}', sub: 'a call''s p99'}
+    - label: Request thread
+      reveal: thread
+      cells:
+      - {text: '{{machine_peak}}', sub: served}
+      - {text: '{{full_record}}', sub: each record}
+      - {text: '{{enqueue_ms}}', sub: to hand off}
+      - {text: '{{call_ratio}}', sub: the call over that, tone: good}
+    - label: Behind it
+      reveal: behind
+      cells:
+      - {text: '{{machine_bytes}}', sub: into the buffer}
+      - {text: '{{capture_cores}}', sub: to seal and pack}
+    - label: To disk
+      reveal: disk
+      cells:
+      - {text: '{{spool_rate}}', sub: compressed}
+
+- id: outage
+  form: chart
+  title: The capture log is down. How long until records are lost?
+  reveal:
+  - {id: whole, role: answer, label: whole records until the disk fills}
+  - {id: shed, role: answer, label: inputs shed past a mark}
+  chart:
+    x: {kind: number, label: hours after the capture log goes down}
+    bands:
+    - id: whole-only
+      label: Whole records
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{spool_h}}', label: until the disk is full, tone: bad}
+    - id: shed-first
+      label: Shed inputs at the mark
+      ends: half
+      reveal: shed
+      spans:
+      - {start: '{{given.zero}}', end: '{{mark_h}}', label: whole}
+      - {start: '{{mark_h}}', end: '{{slim_end_h}}', label: 'ids and outputs only, then dropped', tone: accent}
+
+- id: cost
+  form: chart
+  title: Storage per month for a year of predictions
+  reveal:
+  - {id: whole, role: answer, label: every payload kept whole}
+  - {id: cut, role: answer, label: large payloads cut}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Row batches, one tier', value: '{{naive_cost}}', tone: bad}
+      - {label: 'Columns, two tiers', value: '{{full_tier_cost}}'}
+      - {label: 'Payloads cut too', value: '{{store_cost}}', tone: accent, reveal: cut}
+
+- id: heavy
+  form: row
+  title: One prediction with a large payload
+  reveal:
+  - {id: payload, role: example, label: a large text or image}
+  - {id: rule, role: answer, label: what is kept of it}
+  row:
+    strips:
+    - label: The payload
+      cells:
+      - {text: '{{heavy_bytes}}', sub: on average}
+      - {text: '{{heavy_share}}', sub: of predictions carry one}
+    - label: Every record
+      reveal: rule
+      cells:
+      - {text: '{{inline_cap}}', sub: the first part}
+      - {text: length, sub: and a keyed hash}
+    - label: Kept whole
+      reveal: rule
+      cells:
+      - {text: '{{heavy_keep}}', sub: 'of them, by capture id'}
+    - label: Per prediction
+      reveal: rule
+      cells:
+      - {text: '{{heavy_avg}}', sub: before, tone: bad}
+      - {text: '{{heavy_kept_avg}}', sub: after, tone: good}
+
+- id: fields
+  form: row
+  title: Five fields of a fraud model's input
+  reveal:
+  - {id: inputs, role: example, label: the fields one record carries}
+  - {id: classes, role: answer, label: the class each one is given}
+  - {id: stored, role: answer, label: what reaches storage}
+  row:
+    strips:
+    - label: Field
+      cells:
+      - {text: user_id}
+      - {text: card_number}
+      - {text: income}
+      - {text: note_text}
+      - {text: amount}
+    - label: Class
+      reveal: classes
+      cells:
+      - {text: identifier}
+      - {text: secret, tone: bad}
+      - {text: personal}
+      - {text: personal}
+      - {text: plain}
+    - label: Stored as
+      reveal: stored
+      cells:
+      - {text: token, sub: keyed per person}
+      - {text: nothing, sub: never leaves, tone: bad}
+      - {text: sealed, sub: 'person''s key'}
+      - {text: sealed, sub: 'person''s key'}
+      - {text: as is, tone: good}
+
+- id: arrivals
+  form: row
+  title: Four records arrive
+  reveal:
+  - {id: arrive, role: example, label: what arrives and when}
+  - {id: outcome, role: answer, label: what is kept and where}
+  row:
+    strips:
+    - label: Arrives
+      cells:
+      - {text: '{{given.req[0]}}', sub: 'made {{given.made[0]}}'}
+      - {text: '{{given.req[0]}}', sub: 'sent again, reply lost'}
+      - {text: '{{given.req[0]}}', sub: scored again}
+      - {text: '{{given.req[1]}}', sub: 'made {{given.made[1]}}, came {{given.arrive_late}}'}
+    - label: Kept
+      reveal: outcome
+      cells:
+      - {text: 'slot {{given.slots[0]}}', tone: good}
+      - {text: skipped, sub: same capture id, tone: muted}
+      - {text: kept, sub: new capture id, tone: good}
+      - {text: late file, sub: 'of slot {{given.slots[0]}}', tone: accent}
+
+- id: forget
+  form: sequence
+  title: A person asks to be deleted
+  reveal:
+  - {id: destroy, role: answer, label: the key is destroyed}
+  - {id: after, role: answer, label: a record from that morning arrives}
+  sequence:
+    numbered: true
+    actors:
+    - {id: access, of: diagram}
+    - {id: keys, of: diagram}
+    - {id: log, of: diagram}
+    - {id: writers, of: diagram}
+    messages:
+    - {from: access, label: 'delete {{given.person}}', detail: 'The privacy team asks the access service for one person to be deleted, at {{given.forget_at[0]}}.'}
+    - {from: access, to: keys, label: destroy key, detail: 'The key store marks the person''s key destroyed, erases it and their rows in the identity map, and writes the time to a destroy log.'}
+    - {from: keys, to: access, label: 'gone at {{given.forget_at[0]}}', reply: true, detail: 'Nothing is rewritten. Their tokens can''t be computed and their sealed fields can''t be opened, in every file of both tiers.'}
+    - {from: access, label: done in a month, detail: 'The answer gives the date deletion is complete: once the writers'' cache, the machines'' hourly keys and the key store''s backups have aged out.'}
+    - {from: log, to: writers, label: morning record, reveal: after, detail: 'A machine cut off since the morning ships a record of that person made at {{given.forget_at[1]}}. The machine''s hourly key still opens its sealed fields.'}
+    - {from: writers, to: keys, label: 'whose key?', reveal: after, detail: 'It asks for the key of {{given.person}}, as for any record.'}
+    - {from: keys, to: writers, label: 'gone at {{given.forget_at[0]}}', reply: true, reveal: after, detail: 'The key store answers with the time of destruction and never makes a new key.'}
+    - {from: writers, label: drops fields, reveal: after, detail: 'The record was made before that time, so the writer drops its identifiers, personal fields and payloads, and writes only the plain columns, under no token anyone can compute.'}

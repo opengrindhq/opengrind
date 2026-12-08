@@ -1,0 +1,84 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: auctions_per_s, label: Auctions per second on an average day, value: 2000000, unit: auctions/s}
+    - {id: peak_factor, label: Peak traffic over average, value: 1.5}
+    - {id: bidders_per_auction, label: Bidders invited to each auction, value: 8, unit: bidders}
+    - {id: bid_pct, label: Share of invited bidders that send a bid, value: 30, unit: '%'}
+    - {id: fill_pct, label: Share of auctions that end with a winner, value: 60, unit: '%'}
+    - {id: render_pct, label: Share of wins whose ad is shown, value: 90, unit: '%'}
+    - {id: deadline_ms, label: Time the page gives the whole auction, value: 100, unit: ms}
+    - {id: bidder_timeout_ms, label: Longest we wait for bidders, value: 60, unit: ms}
+    - {id: own_work_ms, label: Time our own steps take with nothing waited on, value: 15, unit: ms}
+    - {id: slow_pct, label: Share of bid requests a bidder answers too late, value: 2, unit: '%'}
+    - {id: request_bytes, label: Bytes of one bid request, value: 600, unit: bytes}
+    - {id: avg_price_micro, label: Average price charged for one shown ad, value: 2000, unit: micro-$}
+    - {id: lease_micro, label: Money moved to a server in one lease, value: 200000, unit: micro-$}
+    - {id: big_share_pct, label: Share of all spend from the biggest advertiser, value: 5, unit: '%'}
+    - {id: row_txn, label: Changes one advertiser row can take, value: 2000, unit: changes/s}
+    - {id: tail_win_pct, label: Share of wins from advertisers too low on budget to lease to, value: 5, unit: '%'}
+    - {id: shard_txn, label: Changes one ledger shard can take, value: 20000, unit: changes/s}
+    - {id: target_util, label: Share of a server or shard we plan to use, value: 60, unit: '%'}
+    - {id: server_auctions, label: Auctions one auction server can run at most, value: 12000, unit: auctions/s}
+    - {id: zones, label: Zones the servers run in, value: 3, unit: zones}
+    - {id: zones_after_loss, label: Zones left when one is lost, value: 2, unit: zones}
+    - {id: log_bytes, label: Bytes of one auction record, value: 300, unit: bytes}
+    - {id: log_days, label: Days the auction records are kept, value: 7, unit: days}
+    - {id: advertisers_per_server, label: Advertisers one server holds leases for at a time, value: 5000, unit: advertisers}
+    - {id: lease_ttl_s, label: Time before an unused lease goes back, value: 30, unit: s}
+    - {id: beacon_window_s, label: Time we wait for a shown-ad signal before giving the money back, value: 300, unit: s}
+    - {id: active_advertisers, label: Advertisers spending at any moment, value: 50000, unit: advertisers}
+    - {id: settle_batch_s, label: Seconds of unshown wins the settler adds up per advertiser, value: 10, unit: s}
+  formulas:
+    - {id: peak_auctions, label: Auctions per second at peak, formula: auctions_per_s * peak_factor, unit: auctions/s}
+    - {id: bid_requests_s, label: Bid requests sent per second at peak, formula: peak_auctions * bidders_per_auction, unit: requests/s}
+    - {id: bids_s, label: Bids coming back per second at peak, formula: bid_requests_s * bid_pct / 100, unit: bids/s}
+    - {id: request_egress, label: Bytes of bid requests sent each second at peak, formula: bid_requests_s * request_bytes, unit: bytes/s}
+    - {id: servers_needed, label: Auction servers for peak at the planned use, formula: ceil(peak_auctions / (server_auctions * target_util / 100)), unit: servers}
+    - {id: servers, label: Auction servers with one zone lost, formula: ceil(servers_needed * zones / zones_after_loss), unit: servers}
+    - {id: peak_wins, label: Wins per second at peak, formula: peak_auctions * fill_pct / 100, unit: wins/s}
+    - {id: slack_ms, label: Time left for the network after our steps and the wait, formula: deadline_ms - bidder_timeout_ms - own_work_ms, unit: ms}
+    - {id: wait_and_work_ms, label: Where the wait and our own steps end together, formula: bidder_timeout_ms + own_work_ms, unit: ms, aside: true}
+    - {id: stall_share, label: Auctions a wait for every bidder would hold up, formula: '100 - 100 * ((100 - slow_pct) / 100) ** bidders_per_auction', unit: '%', aside: true}
+    - {id: late_requests_s, label: Bid requests answered too late each second at peak, formula: bid_requests_s * slow_pct / 100, unit: requests/s}
+    - {id: spend_s, label: Money charged per second on average, formula: auctions_per_s * fill_pct / 100 * avg_price_micro, unit: micro-$/s}
+    - {id: peak_spend_s, label: Money charged per second at peak, formula: peak_wins * avg_price_micro, unit: micro-$/s}
+    - {id: wins_per_lease, label: Wins one lease pays for, formula: lease_micro / avg_price_micro, unit: wins, aside: true}
+    - {id: lease_used_pct, label: Share of a lease one server spends before it expires, formula: '100 * peak_wins * avg_price_micro * lease_ttl_s / (servers * advertisers_per_server * lease_micro)', unit: '%', aside: true}
+    - {id: refills_s, label: 'Lease takes per second at peak, by spend or by expiry, whichever is more', formula: 'max(peak_spend_s * (100 - tail_win_pct) / 100 / lease_micro, servers * advertisers_per_server / lease_ttl_s)', unit: leases/s}
+    - {id: tail_tps, label: Win-by-win budget changes per second at peak, formula: peak_wins * tail_win_pct / 100, unit: changes/s}
+    - {id: settle_tps, label: Batched ledger changes per second from the settler, formula: active_advertisers / settle_batch_s, unit: changes/s}
+    - {id: budget_tps, label: Ledger changes per second at peak, formula: refills_s + tail_tps + settle_tps, unit: changes/s}
+    - {id: ledger_shards, label: Ledger shards for those changes at the planned use, formula: ceil(budget_tps / (shard_txn * target_util / 100)), unit: shards}
+    - {id: direct_shards, label: Shards if every win changed the ledger, formula: ceil(peak_wins / (shard_txn * target_util / 100)), unit: shards, aside: true}
+    - {id: big_direct_tps, label: Changes a second on the biggest row if every win called the ledger, formula: peak_wins * big_share_pct / 100, unit: changes/s, aside: true}
+    - {id: big_refills, label: Lease requests per second on the biggest advertiser row, formula: peak_spend_s * big_share_pct / 100 / lease_micro, unit: leases/s}
+    - {id: hot_row_util, label: Share of that row's capacity used, formula: 100 * big_refills / row_txn, unit: '%'}
+    - {id: held_by_server, label: Money a crashed server holds in leases, formula: advertisers_per_server * lease_micro, unit: micro-$}
+    - {id: held_share, label: That money against all spend in the lease time, formula: 100 * held_by_server / (spend_s * lease_ttl_s), unit: '%'}
+    - {id: refund_s, label: Money for unshown wins given back per second, formula: spend_s * (100 - render_pct) / 100, unit: micro-$/s}
+    - {id: held_unrendered, label: Money held at any moment for unshown wins, formula: refund_s * beacon_window_s, unit: micro-$}
+    - {id: log_day, label: Bytes of auction records a day, formula: auctions_per_s * DAY * log_bytes, unit: bytes}
+    - {id: log_total, label: Bytes of auction records kept, formula: log_day * log_days, unit: bytes}
+rubric:
+  strong:
+    - Works out the bid fan-out and the deadline, and cuts the wait at a fixed time so a slow bidder cannot delay the page
+    - Picks the price rule for a reason, sets one best bid per bidder, and removes invalid or unaffordable bids before the price is set
+    - Keeps money in integer units and breaks ties the same way every time
+    - Moves budget to servers ahead of spending so no win calls the ledger, and shows overspend cannot happen
+    - Charges once per auction id and gives money back for ads never shown
+    - Says what each fix costs, such as late bids lost or money held on a crashed server
+  weak:
+    - Waits for every bidder, or retries slow bidders inside the deadline
+    - Calls one shared budget counter on every win
+    - Uses floating point for prices or lets two equal bids be settled by arrival order
+    - Charges when the auction is won and never checks the ad was shown
+    - Draws boxes before working out requests per second and the time budget
+commonMistakes:
+  - Waiting for the slowest bidder, so some auctions miss the page deadline
+  - Setting the price from a bid that is later dropped for budget or validity
+  - Subtracting budget with a read then a write, so two servers spend the same money
+  - Calling the ledger on every win and sizing for the average instead of the peak
+  - Charging again when a beacon or an ad request is retried
+  - Using floating point money, so prices drift by a fraction on every win
+vocabulary: [second-price auction, bid floor, fan-out, deadline, circuit breaker, budget lease, integer money, tie-break, impression beacon, idempotency key, settlement, sharding, pacing, win record]

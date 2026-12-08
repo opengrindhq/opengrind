@@ -1,0 +1,309 @@
+<section step="1">
+<p>A benchmark for coding agents looks like a loop: for each task, start a container, let the agent work, run the tests, count the passes. That answer gives a number. It doesn't give a number anyone should act on. Run it twice and the score moves: the model samples, some tests fail now and then, containers die. Run it next month and a dependency has a new release. Run it on a newer model and it may jump because that model was trained on the very fixes the tasks ask for. A researcher reading "up a point and a half" can't tell which of these happened. So before any container, we ask what decision the score drives, how small a change it must show, what may leak, and who pays for the tokens.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Who reads the scores, and what do they decide with them?</p><p><b>Interviewer:</b> Researchers and the teams that build agents. They decide whether a new version ships, and they track progress month to month. A change of {{target_delta}} in the share of tasks resolved matters to them, so they must be able to see one.</p></div>
+<div class="talk"><p><b>You:</b> Where do the tasks come from?</p><p><b>Interviewer:</b> From {{repos}} that we may use, in several languages. Across them, about {{linked_month}} close an issue and change both code and tests. We want tasks that look like real work: an issue someone filed and the change that fixed it.</p></div>
+<div class="talk"><p><b>You:</b> How often is an agent scored, and how fast must the result come back?</p><p><b>Interviewer:</b> About a dozen a week, each on the whole set. A result is wanted the same working day, so within {{eval_hours}} of submitting.</p></div>
+<div class="talk"><p><b>You:</b> What does an agent need from outside its container?</p><p><b>Interviewer:</b> Its model, behind a hosted API. Nothing else. It must not reach the internet, the repository's host, or anything shared with other runs.</p></div>
+<div class="talk"><p><b>You:</b> Do we know what each model was trained on?</p><p><b>Interviewer:</b> Each agent version declares its model's data cutoff, a date. We can't see the training data itself.</p></div>
+<div class="talk"><p><b>You:</b> Who pays for the model's tokens?</p><p><b>Interviewer:</b> We do, from a research budget. We want the cost of one evaluation and of a week.</p></div>
+
+<h3>What we will build</h3>
+<p>Four things, each needed for the next to mean anything:</p>
+<ul>
+<li><b>Tasks</b> made from real issues and the changes that fixed them, each with tests that fail before the fix and pass after it, an environment pinned for good, and a date.</li>
+<li><b>Runs</b> of an agent version on every task of a set, several attempts each, in isolated containers, in parallel.</li>
+<li><b>Scores</b> from the tests alone, with every failure classified as the agent's, a flaky test's or the infrastructure's.</li>
+<li><b>Comparisons</b> between versions, with an interval, on the same tasks, by slice and over time.</li>
+</ul>
+<p>Two things here must not be decided by a model. Whether a task is resolved is decided by tests, since a test run is a fact where a model's opinion of a patch is not; open-ended judging belongs to a general evaluation platform, and every task here can be checked. And whether a failure was the agent's or the infrastructure's is decided by what the harness saw, never by looking at the result. The only model in the system is the agent's own, which we call but don't choose.</p>
+<p>{{fig:targets}} turns the promises it keeps into targets. The first is the one the rest serve: two evaluations of one version on one set differ only by the agent's own randomness, under {{rerun_gap}} apart nineteen times in twenty. No failure caused by a broken container, a flaky test or the model API counts against the agent. The agent never sees the tests that score it, the fix, or the repository's later history. And a difference between two versions comes with an interval that says honestly how small a change it can show, aiming at {{target_delta}}.</p>
+<figure id="targets"><table class="compare">
+<thead><tr><th>Promise</th><th>Held to</th><th>Measured by</th></tr></thead>
+<tbody>
+<tr><td>The same score</td><td>Two evaluations of one version within {{rerun_gap}}</td><td>A fixed agent scored again on every new set version</td></tr>
+<tr><td>Fair to the agent</td><td>No infrastructure failure counted</td><td>Each attempt's class, and the share of each class by node and by day</td></tr>
+<tr><td>No answers</td><td>Hidden tests, no later history, dates against cutoffs</td><td>Audits of images, and pass rate by the month a task was fixed</td></tr>
+<tr><td>Comparable</td><td>Interval on a difference near {{target_delta}}, repositories counted</td><td>The interval each comparison reports</td></tr>
+<tr><td>Fast and costed</td><td>Scored within {{eval_hours}}; {{eval_cost}}</td><td>Time from submit to the last outcome; tokens recorded by the gateway</td></tr>
+</tbody></table><figcaption>The promises, as targets the design can be held to</figcaption></figure>
+<p>We leave out how an agent works inside (that is its builders' problem), how a container is isolated from its host (a sandboxed execution environment is its own design; here it is one component), judging open-ended answers, a general store for experiments and their files, and how a cluster places containers. Each appears as a box with one job.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from round numbers and agree them with the interviewer. Three kinds matter here: how many tasks we can make, what an evaluation costs in tokens and containers, and how much the score wobbles.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Start with the tasks. Across the repositories, about {{linked_month}} close an issue and change both code and tests; most merged changes are features with no issue, refactors or dependency bumps. Of those, a share of {{admit_share}} build at their base commit and behave the same on every stability run, so {{tasks_month}} are admitted. The set keeps the last {{set_months}} of them, {{active_tasks}}. That number is small on purpose: every task costs an attempt on every evaluation, and an old task is more likely to be in some model's training data. It also means a single repository holds only about {{tasks_per_repo}}, which matters when we slice.</p>
+<p>Now an evaluation. With {{repeats}} at each task, one evaluation is {{attempts_eval}}, and a week holds about a dozen evaluations. An attempt takes about {{attempt_s}} in its sandbox, so finishing one evaluation in {{eval_hours}} keeps {{sandboxes_eval}} busy, and scoring, with a second run for every failure, keeps another {{scorers_eval}} busy. Up to {{evals_at_once}} run together on a busy day, and we plan at {{target_util}} of capacity, so the fleet is {{sandboxes_planned}}. Placing that many containers is a job scheduler's work; what matters here is that the count follows from the deadline and the repeats, and that the order of starts keeps the deadline. An attempt may run to its wall clock, three times the average, so the orchestrator starts the tasks whose attempts took longest before first, and they don't start last and run past the deadline.</p>
+<p>The tokens decide the money. An agent makes about {{steps}}, and every call resends the conversation so far. On average {{step_cached}} of it is a prefix the model API cached from the call before. The other {{step_fresh}} are paid as fresh input. Only about {{step_new}} of that is new text, mostly tool output such as a test log or a file the agent opened. The rest is the whole prefix sent again: while the agent waits minutes for its own test run, the API's cache can lapse, and a share of {{lapse_share}} of the calls pay for the whole conversation once more. Each call writes {{step_output}}. So one attempt reads {{attempt_input}} and writes {{attempt_output}}.</p>
+<p>The conversation grows from the issue alone to about twice the average by its last call, so the input of an attempt grows with the square of its calls. An agent that takes three times the calls reads about nine times the input. So the gateway caps each attempt at three times the average input and output, a cap declared with the evaluation. An attempt that reaches it ends as the agent's failure, and no evaluation can cost more than three times its estimate.</p>
+<p>Of the {{attempt_s}}, the model's own time is about half. Each call takes a second or two to read its prompt and some ten seconds to write {{step_output}} at about fifty tokens a second. The rest is the agent's own commands and test runs. That split matters when a slow model API eats the clock, as the third deep dive shows.</p>
+<p>{{fig:cost}} prices each part. Fresh input is {{fresh_cost}}, cached input {{cached_cost}}, output {{output_cost}}. The sandbox's time is {{sandbox_cost}} and scoring {{score_cost}}. One attempt costs {{attempt_cost}}, one evaluation {{eval_cost}}, and a week of about a dozen evaluations twelve times that.</p>
+<figure data-figure="cost"></figure>
+<p>The design leans on two things in that figure. Tokens are nearly the whole cost, fresh input most of all, so running an attempt again is expensive, while running the tests again on a saved patch costs about a third of a cent ({{score_run_cost}}) against {{attempt_cost}}. So a failure is scored again freely, and an attempt runs again only when the infrastructure broke it. And the cached prefix matters: read as fresh input, the {{step_cached}} per call would cost ten times what they do, so we record the cached share per attempt to see when an agent's harness stops keeping its prefix stable.</p>
+<p>The last numbers are about precision, and {{fig:week}} gathers them. Two evaluations of one version can differ by up to {{rerun_gap}} from the agent's own randomness, so anything else that moves the score by that much hides a real change. Two things do, if left alone. Counting the attempts the infrastructure breaks, a share of {{infra_share}}, as failures lowers the score by {{infra_shift}}, as much as the smallest change a researcher cares about. Flaky tests and sick nodes failing a correct patch, {{flake_fail_share}} of them with no triage, lower it by {{flake_shift}}, and by a different amount each time. And the model API has a limit. At the busiest hours, {{evals_at_once}} at once would send {{model_tps}} of input, and the API grants us {{api_cap_tps}}. One evaluation alone needs {{eval_tps}} and finishes in time. At the cap, {{evals_at_once}} at once take {{eval_hours_capped}}, so the gateway splits the cap evenly across running evaluations, and the progress stream gives each its new finish time. Until the API grants more, the cap, not the containers, sets the pace; the cluster hands containers out per attempt, so the ones the cap leaves idle are not paid for.</p>
+<figure id="week"><table class="compare">
+<thead><tr><th>Quantity</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Two evaluations of one version apart</td><td>{{rerun_gap}}</td><td>The noise a real change must beat</td></tr>
+<tr><td>Broken attempts counted as failures</td><td class="bad">{{infra_shift}}</td><td>As large as the smallest change that matters</td></tr>
+<tr><td>Flaky tests with no triage</td><td class="bad">{{flake_shift}}</td><td>Larger than the noise, and different every run</td></tr>
+<tr><td>Interval on a difference, task by task, repositories counted</td><td>{{cluster_ci}}</td><td>A real change of {{target_delta}} shows about half the time</td></tr>
+<tr><td>Input to the model API, busiest hours</td><td class="bad">{{model_tps}}</td><td>Above the {{api_cap_tps}} granted, so the gateway shares it out</td></tr>
+</tbody></table><figcaption>The numbers that decide the design</figcaption></figure>
+
+<h3>The API</h3>
+<p>An evaluation is long and has stages, so it gets an id and a stream of progress the researcher can pick up again after a drop. A comparison is a read over two finished evaluations.</p>
+<pre><code>POST /evaluations
+  body:     agentImage (by digest), modelCutoff, setId,
+            repeats, budget (model calls, tokens, wall clock)
+  returns:  evalId
+GET  /evaluations/:evalId/events?after=:eventId
+  returns:  a stream of events, each with an id: attempts queued,
+            running, scored by class, then done or cancelled
+POST /evaluations/:evalId/cancel</code></pre>
+<p class="note">Cancelling stops new attempts and destroys running sandboxes, which stops paying for their tokens. Attempts already scored stay.</p>
+<pre><code>GET  /compare?base=:evalId&amp;candidate=:evalId&amp;slice=clean|repo|kind
+  returns:  difference in pass rate, its interval, tasks paired,
+            tasks left out and why, each version's own score</code></pre>
+<pre><code>GET  /attempts/:attemptId
+  returns:  patch, transcript, each named test's outcome,
+            how it ended, its class, its tries</code></pre>
+<p class="note">The agent's side is a contract, not a call: its image gets the issue text and a working tree, may call one address for its model, and stops when it says so or its budget ends. The harness takes the diff of the working tree as the patch, so an agent can't forget to hand one in.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:task-table}} shows what a task is. A row of <code>tasks</code> carries the repository and the kind of change, for slicing; the date the fix was merged, which is held against each model's cutoff; the base commit the agent starts from; the image's digest, which never changes; and two lists of test names. <code>fail_to_pass</code> are tests the fix made pass: the task is resolved only if they pass. <code>pass_to_pass</code> are tests that passed before and after: they must still pass, so a patch that fixes the issue by breaking something else is not a pass. The task has two images: the agent's, and a scoring image that is the same with one more layer holding the hidden test files, each named by its own digest. Only the scorer is ever started from the second. <code>set_versions</code> freezes a list of tasks each month, with the test lists as they stood, so every score names exactly what it was made on.</p>
+<figure data-figure="task-table"></figure>
+<p>{{fig:run-tables}} shows what an evaluation records. An <code>evaluations</code> row is one agent version on one set version, with the cutoff its builders declared. An <code>attempts</code> row is one task and one attempt number in that evaluation, keyed by all three, so creating the rows twice changes nothing. When the infrastructure breaks an attempt, it runs again as a new try of the same row, so an attempt can never be counted twice. Every write about an attempt carries its try, and the results store takes it only if it matches the row's current try, so a slow first try that reports after its replacement started is ignored rather than counted. The row keeps the saved patch, the model version the API reported, how the run ended, and its class. A row keeps counts and names; the transcript goes to the experiment store under the attempt id and try. Stored once, not as resent, a transcript is about a megabyte of text, so a week's attempts are tens of gigabytes: small next to the images.</p>
+<figure data-figure="run-tables"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system, read from the researcher on the left. The orchestrator turns an evaluation into attempts, starts each in an agent sandbox, has it scored by the scorer, and records everything in the results store. A sandbox is a container started from the task's image by digest, and its only route out is the model gateway, which forwards the agent's calls to the model API, holds the API key so no sandbox does, and records what each call cost under the attempt and its try; the orchestrator reads that usage, and the gateway's push-back, to pace its starts. The scorer is a different container, started from the task's scoring image: the agent's image with one more layer holding the hidden tests. The image store hands that image only to the scorer's nodes, so no sandbox is ever started from it. To the side, the task builder turns merged changes into tasks, and the report service computes scores, intervals and comparisons. How each sandbox is isolated from its host, and how a cluster places {{sandboxes_planned}}, are other designs; here each is one box.</p>
+<figure data-figure="diagram"></figure>
+<p>Two choices in that picture are worth saying aloud. The agent and its score are split into two containers: the sandbox ran code a model chose and may have changed any file, so the scorer starts clean and takes only the saved patch. The agent can't see or edit what scores it, and its attempt can be scored again without running it again. And the model gateway is the one way out: it keeps the network closed while the agent thinks, counts tokens, paces the model API, and notices when the model behind an API changed.</p>
+<p>The issue text and the repository's files are written by strangers, so they are untrusted, and an agent can be steered by them. A fooled agent reaches only its own container, the gateway with the token issued for its attempt, and its own patch. Transcripts shown to researchers are plain text, with links and images stripped, so a planted link can't reach a reader either.</p>
+
+<h3>An evaluation, end to end</h3>
+<p>{{fig:evaluate}} follows one evaluation from submit to a comparison. Notice two things. The attempts are written as rows before any runs, keyed by evaluation, task and attempt number, so a crashed orchestrator that writes them again creates nothing new and picks up where the rows say it was. And a comparison pairs only tasks both evaluations scored: a task suspended in one is left out of both, and the reply says how many and why.</p>
+<figure data-figure="evaluate"></figure>
+
+<h3>One attempt</h3>
+<p>{{fig:attempt}} follows one attempt. When the agent stops, or its budget of calls runs out, the harness takes the working tree's diff and the orchestrator saves it. Then the scorer, in a fresh container from the scoring image, applies the patch, reverts anything it did to test files or test settings, puts the hidden tests back, and runs the two lists. Every named test must run and pass; a test that was skipped or never collected counts as failed, so an agent can't pass by making the tests disappear. The framed messages run only when a test fails: the same patch is scored again on another node. That second run costs one more run of the tests and no tokens at all, which is why every failure gets one.</p>
+<figure data-figure="attempt"></figure>
+
+<h3>A fixed issue becoming a task</h3>
+<p>{{fig:admit}} shows the path that feeds the set. Each night the builder takes the day's merged changes that close an issue and touch both code and tests, splits each into a reference fix and hidden tests, builds the agent's image and the scoring image, and pushes both by digest. Then it runs the tests many times, before and after the fix, and admits the task only if they behave the same every time; the second deep dive says how. After that, the builder runs every active task's reference fix again each night, so a task that breaks with time is found the same day. A model may help here, as a first filter on issues too vague to act on, but it decides nothing: the test runs do.</p>
+<figure data-figure="admit"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Making a task decides whether a pass means the agent solved a real problem it hadn't seen. Pinning everything decides whether a score repeats. Classifying failures decides whether the score counts only the agent. And the comparison decides whether a difference is real.</p>
+
+<h3>Making a task</h3>
+<p>A task has to do three things at once. It must look like real work, so a score predicts how the agent does on a team's backlog. It must be checkable by a machine, with no person reading the patch. And the agent must not already know the answer, either because it can see it at run time or because its model was trained on it. The obvious ways each give up one of these.</p>
+
+<h4>Option 1: tasks written by our own engineers</h4>
+<p>Engineers plant a bug in a repository and write tests for it. The answer is private, so nothing can have been trained on it. But it takes an engineer-day or more per task, and the bugs are the kind people think of planting: one file, a clear symptom, no vague report. A few dozen a month can't keep a set of {{active_tasks}} fresh.</p>
+
+<h4>Option 2: a fixed set of past fixes</h4>
+<p>Collect a few thousand fixed issues once and keep them. It is cheap, large and real, and after a year it is inside the training data of every new model, since the issues and fixes are public. A high score on it can be a remembered fix, and nothing in the score says which.</p>
+
+<h4>Option 3: mined continuously from recent fixes, each with a date</h4>
+<p>Every night, take the changes merged that day that close an issue and change both code and tests, and turn each into a task with a date. {{fig:split}} shows how one merged change is split. The issue's text becomes the prompt, but only what was written before work on the fix began: later comments often paste the fix, name the function, or link the change. The code part becomes the reference fix, which proves the task can be passed and is never shown. The test part becomes the hidden tests. Running them decides the two lists. A test in the change that fails on the base commit and passes with the fix goes in <code>fail_to_pass</code>; a test that passes on both goes in <code>pass_to_pass</code>. A task with no test that flips is not a task: the tests don't check the issue.</p>
+<figure data-figure="split"></figure>
+<p>The image is where answers leak at run time, so it is built to hold none. It has the repository at the base commit and nothing after it: the history is cut there, other branches and tags are dropped, and the packed objects are rebuilt so no later commit can be dug out of them. It has none of the hidden test files, since the change added or edited them; those exist only in the scoring image, which no sandbox's node may pull. Its dependencies are copied in from the lockfile as it stood at the base commit, and one is always left out: the repository's own package, because a later release of it would contain the fix. And the sandbox has no network, so the fix can't be fetched from the code host or a package mirror.</p>
+<p>The date answers the other leak, the model's memory. {{fig:cutoff}} lays the active set along the months before today. For a model whose data cutoff was {{cutoff_months}} ago, the tasks fixed since then could not have been in its training; the rest may have been. That clean slice holds {{clean_tasks}} of the {{active_tasks}}. Every score is reported on both, and a claim that a new model is better is made on the clean slice of the later of the two cutoffs, since only there neither has seen the answers.</p>
+<figure data-figure="cutoff"></figure>
+<p>The funnel is narrow for reasons: most merged changes are features without an issue, refactors or dependency bumps, and most of the rest don't build offline at their base commit, have no test that flips, or have tests that misbehave, which the next deep dive is about. A reviewer reads a quarter of each week's admitted tasks, about a dozen, looking for one thing the runs can't see: an issue whose text doesn't say enough to pass the tests, such as a test that calls a function by a name only the fix chose. About forty-five read in a month with none found says fewer than about one task in fifteen is that vague, not that none is; a vague task found sends the whole week's tasks from that repository back for reading.</p>
+<figure id="task-options"><table class="compare">
+<thead><tr><th>Written by engineers</th><th>A fixed set of past fixes</th><th class="picked">Mined from recent fixes, dated<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Private, so never trained on</li><li>Tests as good as the writer</li></ul></td><td><ul><li>Large at once, and cheap</li><li>Real issues and real fixes</li></ul></td><td class="picked"><ul><li>Real work, {{tasks_month}}</li><li>A date to hold against each cutoff</li><li>Checked by the project's own tests</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Slow, a few dozen a month</li><li>Planted bugs, not real ones</li></ul></td><td><ul><li>Inside every new model's training</li><li>A pass may be memory</li></ul></td><td class="picked"><ul><li>Only {{clean_tasks}} clean for the newest model</li><li>Some issues too vague for their tests</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get tasks</figcaption></figure>
+<p>{{fig:task-options}} compares them. <b>We choose tasks mined from recent fixes, each with its date</b>, because they are real work, the project's own tests check them, and the date lets every comparison leave out what a model could have seen.</p>
+<div class="talk"><p><b>Interviewer:</b> An agent's builders won't say what their model's cutoff is, or the date they give looks wrong. What do you do?</p><p><b>You:</b> Read it from the scores. Group the version's pass rate by the month each task was fixed. A model that has seen the fixes passes older tasks far more often than recent ones; the month where the rate steps down is its real cutoff. We report the version on tasks after the later of the declared date and that step, and we flag the declared date as doubtful. It only works with enough tasks per month: one month's {{tasks_month}} give its pass rate an interval of {{month_ci}} either side, so a step smaller than that can't be told from chance, and a model that remembered only a few fixes passes as clean.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An issue too vague for its tests.</b> The tests may check a name the issue never mentions, or assert the fix's exact error message, so a correct fix fails. A task whose reference fix adds a public name the issue doesn't give is rejected by a rule, string-equality asserts on messages are flagged for the reviewer, and the weekly sample catches the rest of the pattern.</li>
+<li><b>The fix public before its merge.</b> A fix discussed in a fork or a mailing list weeks before it was merged may be in a model's training though the merge date is after the cutoff. The date we hold is the earliest we can see, the issue's first linked change, and the step in pass rate by month shows the rest.</li>
+<li><b>A repository that dominates.</b> A busy repository can supply a large share of a month's tasks. Each repository is capped at a twentieth of each set version, ten times its fair share among {{repos}}, so one project's habits can't become the score; its extra tasks wait in the archive.</li>
+<li><b>A weak test that passes a wrong patch.</b> Reviewers read tasks, not passes, so a test too loose to notice a wrong fix stays invisible. Each month a reviewer reads a hundred passing patches picked at random across versions. None wrong says false passes are fewer than three in a hundred, never that there are none; one wrong sends that task's tests back and suspends the task until they are fixed.</li>
+<li><b>A search through the model API.</b> Some hosted model APIs can run a web search or fetch a page on the model's behalf, which would reach the fix with no network in the sandbox. The gateway forwards only plain model calls and refuses any request that turns on a tool the API runs itself.</li>
+<li><b>Few clean tasks for a new model.</b> {{clean_tasks}} is the whole clean slice {{cutoff_months}} after a cutoff, and it starts near zero the day a model with a recent cutoff arrives. The next deep dives show what that does to precision.</li>
+</ul>
+
+<h3>The same score every time</h3>
+<p>Two evaluations of the same agent version on the same set should differ only because the agent's model samples: under {{rerun_gap}}, nineteen times in twenty, at {{repeats}} per task. Everything else that varies adds to that: an image built from a tag gets a new base layer, a dependency resolved at run time gets a new release, tests run in another order or seed or on more cores find other races, a date test breaks next year, a hosted model is updated behind its name, and some tests just fail now and then. None of these has anything to do with the agent.</p>
+
+<h4>Option 1: build each environment when it runs</h4>
+<p>Clone the repository at the base commit and install its dependencies at the start of each attempt. Nothing to store. It is also never the same twice: the install resolves today's releases, needs the network the sandbox mustn't have, and fails whenever a package host is slow.</p>
+
+<h4>Option 2: a pinned image per task, tests trusted as they are</h4>
+<p>Build each task's image once and keep it by digest. That removes most of the drift: the same files, the same dependencies, every run. But the tests are trusted as written, and real test suites have flaky tests. With no triage they fail {{flake_fail_share}} of correct patches, which lowers the score by {{flake_shift}}, more than the noise we promised, and by a different amount each evaluation.</p>
+
+<h4>Option 3: pin everything, and prove each task steady before admitting it</h4>
+<p>Pin every input a run has, then test the task itself before it joins the set. {{fig:reproduce}} lists each source of variation and how it is held.</p>
+<figure id="reproduce"><table class="compare">
+<thead><tr><th>What varies</th><th>How it is held</th><th>What is left</th></tr></thead>
+<tbody>
+<tr><td>The environment</td><td>One image per task, named by digest, never by tag, never rebuilt</td><td>Nothing, while the image is kept</td></tr>
+<tr><td>Dependencies</td><td>Copied into the image from the lockfile at the base commit; no network in the sandbox or the scorer</td><td>Nothing</td></tr>
+<tr><td>Test order and seeds</td><td>A fixed order and a fixed seed for every test runner and hash</td><td>Tests that depend on each other still do, the same way every time</td></tr>
+<tr><td>Machine</td><td>Fixed cores, memory, time zone and locale; one processor family</td><td>Timing on a busy host</td></tr>
+<tr><td>Time</td><td>Admission runs the tests again with the clock a year ahead; the clock itself is not faked</td><td>Dates further out than a year, and windows the jump skips</td></tr>
+<tr><td>Flaky tests</td><td>{{admit_runs}} before and after the fix at admission; a second scoring run for every failure</td><td>Tests that fail rarely, until they are caught</td></tr>
+<tr><td>The model</td><td>The version the API reports is recorded per call; a fixed agent on our own model is scored again on each set version</td><td>A hosted model that changes and reports the same version</td></tr>
+</tbody></table><figcaption>What could make a score move, and how each is pinned</figcaption></figure>
+<p>A random seed fixes the harness and the tests, not the agent. A hosted model sampling at a temperature above zero gives different answers to the same prompt, and a seed doesn't change that. So we don't pretend to remove the agent's randomness; we measure it, with {{repeats}} at every task, and the interval carries it. The clock is the one input we leave real. Setting every container's clock to the task's date would end time bombs, but a library that intercepts time calls misses languages that read the clock directly, and a clock that lies breaks certificates, caches and timeouts in ways harder to see than a failing date test. So the task is tested against the clock instead.</p>
+<p>{{fig:admission}} shows the checks a candidate passes before it joins the set. The image must build with the network off. The new tests must fail on every one of {{admit_runs}} on the base commit and pass on every one of {{admit_runs}} with the fix; one exception and the task is rejected, because a test that only sometimes flips can't say whether a patch worked. The old tests must pass on every run in both states; one that doesn't is dropped from <code>pass_to_pass</code>, since a test that fails on its own would fail correct patches. Then the tests run once more each way with the clock set a year ahead, and a task whose result changes is rejected: it would rot inside the set. The stability runs cost at most {{admission_hours}}, about {{admission_cost}}, and the clock runs add a tenth to that, against {{eval_cost}} for a single evaluation. Most candidates that fail are cut by the first check, before any test runs, so the real figure is lower.</p>
+<figure data-figure="admission"></figure>
+<p>Ten clean runs are not proof. A test that fails one run in fifty passes all {{admit_runs}} with a chance of {{slip_share}}: admission catches the tests that fail often, and the rare ones get in. Fifty runs would cost five times as much and still miss a test that fails one run in five hundred. So admission is the first net, and scoring is the second: every failure is scored again on another node, and a test whose result flips there is checked against the reference fix and set aside if the fix is unsteady too, as the next deep dive shows. A test caught that way leaves the task's list in the next set version, and every saved patch is scored again on the new lists, which costs scoring runs only.</p>
+<p>Admission is one moment, and a task lives in the set for {{set_months}}. A test can rot in that time: a date window the year-ahead run jumped over, a certificate in a fixture that expires. So each night the builder runs every active task's reference fix again on two nodes, {{nightly_hours}} for about {{nightly_cost}}. A task whose fix fails on both is suspended in the task store, for every evaluation, until someone looks. A test that breaks with time then costs at most a day of attempts, not one evaluation after another, and triage reads the night's result instead of running the fix itself.</p>
+<figure id="repro-options"><table class="compare">
+<thead><tr><th>Built when it runs</th><th>Pinned image, tests trusted</th><th class="picked">Pinned, proven steady, checked again<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to store</li><li>Always current</li></ul></td><td><ul><li>Same files every run</li><li>No network needed</li></ul></td><td class="picked"><ul><li>Drift held at each source</li><li>Flaky tests found twice</li><li>Time-bound tasks kept out</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Different every month</li><li>Needs the network</li></ul></td><td><ul><li>Flaky tests cost {{flake_shift}}</li><li>Different each run</li></ul></td><td class="picked"><ul><li>{{admission_hours}} of runs</li><li>An image kept per task</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a score steady</figcaption></figure>
+<p>{{fig:repro-options}} compares them. <b>We choose to pin every input and prove each task steady before admitting it</b>, because a score can only mean the same thing every time if nothing but the agent changes between runs, and the cost of proving it is a rounding error next to an evaluation.</p>
+<div class="talk"><p><b>Interviewer:</b> A version's score fell by three times the usual gap between runs from one week to the next, and nobody changed the agent. Where do you look?</p><p><b>You:</b> Three places, in order. The set version: if the comparison crossed versions, compare on the tasks both weeks share. The infrastructure: the share of attempts in each class by node and by day, where a bad node or a bad day at the model API shows first. Then the model: the gateway recorded the version the API reported on every call, and our fixed agent, on a model we serve ourselves with pinned weights, is scored on every set version. If ours held steady and this one fell with the same reported version, the hosted model probably changed behind its name, and we say so on the score.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Images take space and time to pull.</b> Images of one repository share their lower layers, so a task adds its own top layers, about a gigabyte with its dependencies, and the scoring image adds only its test files. Two years of tasks at {{tasks_month}} is a few terabytes, a small bill next to one evaluation. Pulls matter more: {{evals_at_once}} pulling every image cold within {{eval_hours}} is close to a gigabyte a second across the fleet. The orchestrator places a task's {{repeats}} on one node, so each image is pulled once per node, which cuts that to a third, and nodes keep the images of the tasks they ran last. An image is deleted only when no kept score refers to its task, and a base layer only when no image uses it.</li>
+<li><b>Timing on a busy host.</b> A test with a short timeout can fail on a crowded node. The second scoring run lands on another node, and sandboxes and scorers get fixed shares of a host, never all of it.</li>
+<li><b>A silent model change.</b> If the API reports the same version for different weights, the record can't show it. Our fixed agent can't either, since it runs on our own model. Only a version scored twice, weeks apart, moving by more than {{rerun_gap}}, shows it, so a version that matters is scored again before a decision.</li>
+<li><b>One processor family.</b> Native code built on one family can behave differently on another. The whole fleet uses one; moving it means scoring a fixed agent on both first.</li>
+</ul>
+
+<h3>A failure or the infrastructure</h3>
+<p>At {{attempts_eval}} per evaluation, the infrastructure breaks a few hundred, a share of {{infra_share}}. An image pull times out, a node runs out of disk, the model API errors for a minute or slows until the agent's clock runs out, a test fails on a correct patch. In a results table each looks exactly like an agent that didn't solve the task. If they count, the score falls by {{infra_shift}} on an ordinary day and more on a bad one, and a regression report on a Tuesday may only mean Tuesday's cluster was worse. If instead every failure is simply run again, an agent gets extra chances, and the score rises for the wrong reason.</p>
+
+<h4>Option 1: count every failure against the agent</h4>
+<p>Simple, but a failure caused by the cluster says nothing about the agent and varies with the cluster's day, and the {{infra_shift}} it costs on average is as large as the smallest change a researcher is looking for.</p>
+
+<h4>Option 2: run every failed attempt again</h4>
+<p>Any attempt that didn't resolve runs again, once. That covers infrastructure failures, and agent failures too: an agent that resolves a task one time in three gets two tries and resolves it more often, with nothing in the score to say so. It costs {{rerun_all_cost}} in tokens, since every failed attempt runs the agent again.</p>
+
+<h4>Option 3: classify every ending, run again only what the infrastructure broke</h4>
+<p>The attempt splits into a part that costs tokens, the agent's run, which leaves a saved patch, and a part that doesn't, scoring that patch, which can be repeated for {{score_run_cost}}. So "was it the agent?" is asked at two moments, each with evidence the harness collected, never with the result in hand. {{fig:triage}} shows the order.</p>
+<figure data-figure="triage"></figure>
+<p>Before scoring, the orchestrator looks at how the sandbox ended. If one of the harness's own steps failed, the attempt never got a fair start: the image didn't pull, the container didn't start, the node's health check failed in that window, or the model gateway gave up after its retries. That is the infrastructure's, and the attempt runs again as a new try of the same row. If the wall clock, three times the average attempt of {{attempt_s}}, ran out, the gateway's record says why. It keeps, for every call, how long the reply took beyond the usual time and how long the call sat in its retries. When that lost time is more than the attempt ran over, the agent was waiting on the model API, not working, so the attempt runs again too; an agent that spent its time running its own commands is scored as it is. The agent's budget is counted in model calls, not minutes, for the same reason: a slow afternoon at the model API doesn't spend it. Anything else is scored as it is, including an agent that crashed its own container or ran out of calls.</p>
+<p>When scoring finds a failing test, the same patch is scored again on another node. If both runs fail the same way, one more check separates the agent from the environment: the night's run of the reference fix. If the fix failed there too, the task itself is broken, perhaps a time bomb the clock check missed, and it is suspended for every evaluation and left out of every comparison that uses it. If the fix passed, the patch was wrong, and it is the agent's failure. Triage runs the fix itself only when the night's result is more than a day old.</p>
+<p>{{fig:nightly}} draws a task whose real fix stops passing: the night that finds it, and the next day's failed attempt that is not blamed on the agent.</p>
+<figure data-figure="nightly"></figure>
+<p>If the two runs disagree, the disagreement was seen on the agent's patch, and that patch may have a race of its own, or one node may be sick. So it marks only this attempt as unsteady on that test, and the test itself is judged on the reference fix: the fix goes through {{admit_runs}} on two nodes whose health checks were clean, for {{ref_check_cost}}. If the fix ever fails, the test is flaky; it is set aside for the rest of the set version, and every attempt is scored without it. A test that disagreed on attempts of three or more agent versions is set aside the same way. Otherwise the test is steady with the real fix, so the patch made it unsteady, and the attempt fails on it. A patch changes only its own verdict, since no test list moves unless the reference fix also shows the instability. An attempt runs again at most twice; one the infrastructure breaks three times is left unscored, counted apart, and its task is left out of the pairs.</p>
+<p>{{fig:setaside}} draws the case where the two scorings disagree and the real fix shows the test is flaky.</p>
+<figure data-figure="setaside"></figure>
+<figure id="triage-options"><table class="compare">
+<thead><tr><th>How failures are handled</th><th>Extra cost per evaluation</th><th>Effect on the score</th></tr></thead>
+<tbody>
+<tr><td>Every failure counts</td><td>None</td><td class="bad">Lower by {{infra_shift}}, more on a bad day</td></tr>
+<tr><td>Every failed attempt runs again</td><td class="bad">{{rerun_all_cost}}</td><td class="bad">Higher: the agent gets a second try</td></tr>
+<tr class="picked"><td><b>Infrastructure runs again; failures scored again</b></td><td>{{rerun_infra_cost}} plus {{rescore_cost}}</td><td class="good">Counts only the agent</td></tr>
+</tbody></table><figcaption>Three ways to handle a failed attempt, for one evaluation</figcaption></figure>
+<p>{{fig:triage-options}} compares them. <b>We choose to classify every ending from what the harness saw, run again only what the infrastructure broke, and score every failure a second time</b>, because it is the only one that counts the agent's failures and nothing else, and its extra cost is small: running the agent again is limited to the share the cluster breaks, {{infra_share}}: {{rerun_infra_cost}}, plus the tokens the broken attempts had already spent before they broke, at most as much again. Scoring every failure again costs {{rescore_cost}} in all.</p>
+<div class="talk"><p><b>Interviewer:</b> The model API pushes back for twenty minutes in the middle of an evaluation. What happens to the attempts that were running?</p><p><b>You:</b> The gateway holds each call and retries it with growing waits, and none of that waiting spends the agent's budget of calls. The gateway also tells the orchestrator the API is pushing back, and the orchestrator stops starting new attempts until it eases: at the busiest hours we would send {{model_tps}} against {{api_cap_tps}} granted, so starting more would only queue them. Attempts whose calls run past the gateway's last retry, or whose wall clock runs out while waiting, are marked infrastructure and run again later as a new try. None of them counts against the agent, and the evaluation finishes late rather than wrong. The progress stream says so.</p></div>
+<p>{{fig:pushback}} draws it, with the first try's patch arriving after its row has moved on to a second try.</p>
+<figure data-figure="pushback"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A failure the classes don't cover.</b> An agent that loops on a command which hangs the container looks like a node problem. The node's health check is what decides: if other containers on the node were fine, it was the agent.</li>
+<li><b>Runs again that aren't independent.</b> A try that runs again lands later, when the model API may be less busy. The agent's answer doesn't depend on load, so this is a small effect, but the share of attempts that needed a second try is reported per version, and a version with many is read with care.</li>
+<li><b>Tests set aside change the set.</b> A test set aside mid-version would make early and late attempts scored on different lists. Within a set version the lists are frozen; the orchestrator writes a set-aside test to the version's list in the task store, every report reads that one list, and the test is dropped for good in the next version. Since every test's outcome is kept, a comparison reads both evaluations on the latest list at no cost, and a published score names the list it used. If the test was the task's only one that flips, the task is suspended.</li>
+<li><b>A patch that cheats inside the scorer.</b> The patch's code runs in the same process as the tests, so a patch could rewrite the test runner's verdicts when it is imported. Reverting test files and settings doesn't stop that, and a filter that looks for it can be got round. So the scorer never applies a hunk to the runner's configuration paths, wherever they sit in the tree. The verdicts are read by a parent process outside the patched tree, from a file the test process can't write. And one pass in fifty is scored again with a runner installed outside the repository, never imported from it; a disagreement is read by a person, and the version is named in its report. A patch that fools both runners the same way is not caught, and the sample bounds how often that can happen unseen. The scorer has no network and no credentials.</li>
+<li><b>A late try.</b> An orchestrator that gave up on a silent sandbox and started a second try may then hear from the first. The results store takes a patch or an outcome only for the row's current try, as step 2 says, and the gateway bills tokens by attempt and try, so the cost of both is counted though only one is scored.</li>
+<li><b>A sick node fails reference fixes too.</b> Suspending a task because of one bad node would drop it unfairly. The nightly check runs each fix on two nodes and suspends a task only when both fail, and a node whose reference fixes fail is drained.</li>
+<li><b>Unscored attempts that cluster.</b> If the infrastructure keeps breaking one large repository's attempts, those tasks drop out of the pairs and the score quietly loses a repository. The report lists unscored tasks by repository, and above one task in fifty the evaluation is marked incomplete.</li>
+</ul>
+
+<h3>Comparing versions over time</h3>
+<p>A researcher's question is never "what is this version's score?" It is "is the new version better than the old one, by enough to matter, and where?" A pass rate alone can't answer it. {{fig:paired}} shows why the way two scores are read matters as much as the scores. It shows five tasks, each attempted {{repeats}} by two versions. Two tasks come out the same for both: one always passes, one never does. Only the other three say anything about the difference.</p>
+<figure data-figure="paired"></figure>
+
+<h4>Option 1: compare two headline scores</h4>
+<p>Give each version its pass rate with an interval, and call them different if the intervals don't overlap. That reads the two scores as if they came from different tasks, so each carries the spread of which tasks were chosen: the interval on their difference is {{unpaired_ci}}, wider than the {{target_delta}} a researcher wants to see, and most real improvements read as "no difference". Even with {{repeats}} at every task it is {{unpaired_rep_ci}}, still over {{target_delta}}, because the spread of which tasks were chosen stays in both scores.</p>
+
+<h4>Option 2: task by task, one attempt each</h4>
+<p>Both versions ran the same tasks, so subtract task by task and take the interval of the mean difference. Tasks both versions always pass or always fail add nothing, which removes most of the spread. With one attempt each, the agent's own randomness on the tasks in between is still large: the interval is {{paired_one_ci}}, just over {{target_delta}}.</p>
+
+<h4>Option 3: task by task, several attempts each</h4>
+<p>With {{repeats}} at every task, each version's result on a task is an average, and its randomness shrinks with the number of attempts. Read as independent tasks, the interval on the difference becomes {{paired_ci}}, under {{target_delta}}. More attempts help less and less: the part that remains is real disagreement between the versions on which tasks they solve, and however many attempts we run, that interval never gets below {{floor_ci}}.</p>
+<p>But the tasks are not independent. Tasks from one repository move together: a change to how the agent reads one project's build or test layout helps or hurts all its tasks at once. At a correlation of {{repo_corr}} between two tasks of one repository, with about {{tasks_per_repo}} each, the interval widens to {{cluster_ci}}, and more where one repository holds many. So the report resamples whole repositories, not single tasks, when it computes the interval. At that width a real change of {{target_delta}} shows only about half the time; a change about one and a half times as large shows four times in five. {{fig:intervals}} sets these against the smallest change that matters.</p>
+<figure data-figure="intervals"></figure>
+<figure id="compare-options"><table class="compare">
+<thead><tr><th>How two versions are compared</th><th>Interval on the difference</th><th>Sees {{target_delta}}?</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Two headline scores, read apart</td><td class="bad">{{unpaired_ci}}</td><td>No</td><td>A third of {{eval_cost}}</td></tr>
+<tr><td>Task by task, one attempt</td><td>{{paired_one_ci}}</td><td>No</td><td>A third of {{eval_cost}}</td></tr>
+<tr><td>Task by task, {{repeats}} per task, tasks read as independent</td><td>{{paired_ci}}</td><td>Seems to, but the interval is too narrow</td><td>{{eval_cost}}</td></tr>
+<tr class="picked"><td><b>The same, resampling whole repositories</b></td><td>{{cluster_ci}}</td><td>About half the time</td><td>{{eval_cost}}</td></tr>
+<tr><td>The same, clean tasks only</td><td class="bad">{{clean_ci}}</td><td>No</td><td>No more; fewer tasks count</td></tr>
+</tbody></table><figcaption>Ways to compare two versions, and what each can see</figcaption></figure>
+<p>{{fig:compare-options}} compares them. <b>We choose to compare task by task on the same tasks, with {{repeats}} at each</b>, because it gives the narrowest honest interval this set allows at this cost. It sees {{target_delta}} about half the time, not always, and the report says so. The repeats triple the token bill; one attempt each would cost a third and miss most real changes of {{target_delta}}. Seeing {{target_delta}} reliably needs more repositories, not more attempts: the same number of tasks spread over more projects is what shrinks the repository effect.</p>
+<p>A reading still needs a rule before anyone acts on it. A new version ships when the interval's lower end is above minus one point: it may be no better, but it is very unlikely to be a point worse. A claimed win needs more. About a dozen evaluations a week, each read at nineteen chances in twenty, give a false difference every week or two by chance alone. So a win is announced only after a second evaluation, with fresh attempts on the same tasks, agrees.</p>
+<p>The last row is the hard one. On the clean slice alone, {{clean_tasks}}, the interval is {{clean_ci}}, too wide for the smallest change. So the report gives both, and says which question each answers. Did this change to the agent help? Use the whole set: both versions share the model, so neither has seen more of it than the other. Is the new model better? Use the clean slice of the later cutoff, and accept that it can only see larger changes until enough months of tasks pile up.</p>
+<p>Slices follow the same arithmetic. One repository holds about {{tasks_per_repo}}, and the interval on a difference within it is {{repo_ci}}: a repository-level "regression" is noise. The report slices only where the tasks are many, by language, by kind of change and by groups of repositories, and gives each slice its own interval. Each slice looks different by chance one time in twenty, so among a dozen slices one often will; a slice can explain an overall change but is never a finding on its own.</p>
+<p>Over time, the set changes under the scores. Each new set version adds about {{tasks_month}} and drops the oldest, and tasks also leave early when they leak. Three signs say a task has leaked: patches from several versions that match the reference fix almost line for line, a jump in pass rate on that task alone across versions with later cutoffs, and the fix turning up word for word in public places a model trains on. A leaked task is retired from the next set version and kept in an archive. Scores are only ever compared on one set version, or on the tasks two versions share. And a fixed agent on our own model is scored on every new set version, so a trend across a year is drawn against it: if its score on the new tasks differs from its score on the old ones, the set got harder or easier, and the others are read relative to it. Its first and last scores of a year are never compared directly, since after {{set_months}} the two set versions share no tasks. Each month's link compares it on the tasks the new version shares with the last, and the year is those links chained.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not run ten attempts at every task and be done with it?</p><p><b>You:</b> Because the interval stops shrinking long before ten. The part the attempts remove is the agent's own randomness; what's left is the real disagreement between versions on which tasks they solve, and that sets a floor of {{floor_ci}} however many we run. Ten would cost more than three times {{eval_cost}} for a small gain; even a fourth attempt narrows the interval by under a tenth for a third more tokens. If a decision needs a narrower interval, more tasks from more repositories help where more attempts don't: we'd add repositories, add the recent tasks held back by the cap on each one, or wait for the next month's.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Peeking.</b> A researcher who checks the interval after every hundred attempts and stops when it excludes zero will find differences that aren't there. The report gives the interval only once every attempt is scored or given up on.</li>
+<li><b>Different set versions.</b> Two evaluations a month apart may be on different sets. The comparison runs only on the tasks both have, and says how many that is.</li>
+<li><b>Tasks dropped from one side.</b> A task unscored or suspended in one evaluation is dropped from both. If one version breaks the infrastructure more often, the pairs shrink in a biased way, so the report lists the dropped tasks and their share.</li>
+<li><b>Variance that isn't what we assumed.</b> The interval uses the spread measured from the attempts themselves, task by task, not the round numbers here. A version that is very erratic gets a wider interval, which is the honest answer.</li>
+<li><b>A slice that shrinks.</b> The clean slice of a model with a recent cutoff may hold only a few hundred tasks for months. Its interval is reported, never hidden, and a claim waits for it.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest, including what gets worse without anyone noticing. {{fig:breaks}} lists what gives way first as use grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The model API's rate, at the busiest hours</td><td>Busy days' evaluations taking {{eval_hours_capped}}, past the deadline; push-backs rising</td><td>Share the cap evenly and give each its finish time; spread evaluations over the day; ask for a higher rate</td></tr>
+<tr><td>Token cost, as agents take more steps</td><td>Fresh tokens per attempt rising, the cached share falling; input grows with the square of the calls</td><td>Report cost per resolved task beside the score; the token cap per attempt holds an evaluation under three times its estimate</td></tr>
+<tr><td>The clean slice, after a model with a recent cutoff</td><td>Its interval wider than {{target_delta}}</td><td>Say so; score more months as they arrive; add the recent tasks the cap held back</td></tr>
+<tr><td>The set, quietly, as tasks leak</td><td>Pass rate by month flattening; patches matching reference fixes</td><td>Retire leaked tasks in the next set version</td></tr>
+<tr><td>Steadiness, as images and hosts age</td><td>The fixed agent's score, on the tasks it shares with its last run, moving by more than {{rerun_gap}}</td><td>Find the class that moved; fix the host or retire the task</td></tr>
+<tr><td>Sandboxes, as evaluations grow</td><td>Attempts waiting to start; evaluations past {{eval_hours}}</td><td>Add capacity; we planned at {{target_util}}, so there is warning</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Recent, dated tasks.</b> Clean for each model and real, at the cost of a set that only grows by {{tasks_month}} and a clean slice that starts small.</li>
+<li><b>Tests as the only judge.</b> Facts, not opinions, at the cost of leaving out work no test can check.</li>
+<li><b>Pinned images and proven tasks.</b> A score that repeats, at the cost of storage and {{admission_hours}} of runs.</li>
+<li><b>The agent apart from its score.</b> Failures scored again for almost nothing, at the cost of a second container per attempt.</li>
+<li><b>{{repeats}} at each task.</b> An interval of {{cluster_ci}} that sees {{target_delta}} about half the time, at three times the tokens; more repositories, not more attempts, would narrow it.</li>
+<li><b>Two answers, not one.</b> The whole set for changes to an agent, the clean slice for a new model, at the cost of a report that needs reading.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute: the gateway's push-backs and errors, attempts waiting to start, and node health.</li>
+<li>Every evaluation: the share of attempts in each class, by node and repository; tries per attempt; tokens and cost per attempt and per resolved task.</li>
+<li>Every set version: the fixed agent's score against its last, on the tasks both share, and the tasks set aside or retired.</li>
+<li>Every night: every active task's reference fix, and the tasks it suspended.</li>
+<li>Every month: pass rate by the month tasks were fixed, for each version scored; tasks admitted against the funnel; and a hundred passing patches read for false passes.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>More repositories, each giving fewer tasks, since that narrows the interval where more attempts can't.</li>
+<li>A cost line beside every score: resolved tasks per dollar, since two versions with the same pass rate can differ several times in tokens.</li>
+<li>Tasks with no tests yet: issues where the project added tests later, scored on those later tests, which widens the funnel.</li>
+<li>Bigger tasks that span several issues, for agents that work for hours, with partial credit from tests that flip one at a time.</li>
+<li>A private archive of tasks from repositories never made public, which no model can have trained on.</li>
+</ul>
+</section>

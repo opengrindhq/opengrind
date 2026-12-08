@@ -1,0 +1,13 @@
+import math
+
+
+def winner_square_game(n):
+    wins = [False] * (n + 1)
+    for i in range(1, n + 1):
+        # Tries every number of stones from 1 to i, and keeps the ones that are perfect squares.
+        found = False
+        for k in range(1, i + 1):
+            if math.isqrt(k) ** 2 == k and not wins[i - k]:
+                found = True
+        wins[i] = found
+    return wins[n]

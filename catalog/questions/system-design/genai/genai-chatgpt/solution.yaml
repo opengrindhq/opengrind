@@ -1,0 +1,92 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: dau, label: People who chat on an average day, value: 30000000, unit: people}
+    - {id: msgs_per_user, label: Messages each of them sends a day, value: 10, unit: messages}
+    - {id: peak_factor, label: Evening peak over the average, value: 3}
+    - {id: system_tokens, label: Instructions at the start of every request, value: 1500, unit: tokens}
+    - {id: summary_tokens, label: Most the summary of older turns may take, value: 1000, unit: tokens}
+    - {id: recent_tokens, label: Most the recent turns may take, value: 6000, unit: tokens}
+    - {id: user_msg_tokens, label: A typical new message, value: 200, unit: tokens}
+    - {id: reply_tokens, label: A typical reply, value: 500, unit: tokens}
+    - {id: avg_fill, label: Share of the history budget an average request fills, value: 0.5}
+    - {id: context_window, label: The model's context window, value: 128000, unit: tokens}
+    - {id: long_chat_turns, label: Turns in a long conversation, value: 200, unit: turns}
+    - {id: half_share, label: 'Share of the final history an average turn resends, sending it all', value: 0.5}
+    - {id: prefix_hit_rate, label: Share of turns whose conversation prefix is still cached, value: 0.6}
+    - {id: prefill_speed, label: Fresh input tokens one replica prefills per second, value: 30000, unit: tokens/s}
+    - {id: decode_speed, label: Tokens per second one sequence decodes in a full batch, value: 50, unit: tokens/s}
+    - {id: replica_memory, label: GPU memory of one replica of the large model, value: 640000000000, unit: bytes}
+    - {id: model_params, label: Parameters of the large model, value: 70000000000, unit: parameters}
+    - {id: bytes_per_value, label: Bytes per stored value, value: 2, unit: bytes}
+    - {id: layers, label: Layers of the large model, value: 80, unit: layers}
+    - {id: kv_heads, label: Key-value heads per layer, value: 8, unit: heads}
+    - {id: head_dim, label: Size of one head, value: 128, unit: values}
+    - {id: k_and_v, label: 'Tensors cached per layer and token, a key and a value', value: 2, unit: tensors}
+    - {id: active_share, label: Share of memory after weights kept for sequences being generated, value: 0.5}
+    - {id: target_util, label: Share of the fleet busy at the evening peak, value: 0.7}
+    - {id: replica_hour_price, label: What one replica of the large model costs an hour, value: 20, unit: dollars/replica-hour}
+    - {id: big_paste_tokens, label: A long document pasted into one message, value: 30000, unit: tokens}
+    - {id: paid_share, label: Share of peak model work that comes from paid users, value: 0.2}
+    - {id: surge_factor, label: Demand on a launch day over the usual peak, value: 2}
+    - {id: small_cost_share, label: Small model's serving cost per message against the large one's, value: 0.15}
+    - {id: golden_size, label: Prompts in the golden set, value: 3000, unit: prompts}
+    - {id: chars_per_token, label: Characters per token of English text, value: 4, unit: characters}
+    - {id: host_memory, label: Host memory beside one replica kept for conversations, value: 4000000000000, unit: bytes}
+  formulas:
+    - {id: msgs_per_day, label: Messages a day, formula: 'dau * msgs_per_user', unit: messages/day}
+    - {id: peak_msg_rate, label: Messages per second at the evening peak, formula: 'msgs_per_day / DAY * peak_factor', unit: messages/s}
+    - {id: capped_input, label: Most input one request carries, formula: 'system_tokens + summary_tokens + recent_tokens + user_msg_tokens', unit: tokens}
+    - {id: avg_input, label: Input of an average request, formula: 'system_tokens + user_msg_tokens + avg_fill * (summary_tokens + recent_tokens)', unit: tokens}
+    - {id: naive_last_input, label: 'Input of a long chat''s last turn, resending everything', formula: 'system_tokens + (user_msg_tokens + reply_tokens) * long_chat_turns', unit: tokens}
+    - {id: naive_prefill_s, label: Prefill time of that last turn, formula: 'naive_last_input / prefill_speed', unit: s}
+    - {id: naive_chat_input, label: 'Input over a whole long chat, resending everything', formula: 'long_chat_turns * (system_tokens + half_share * (user_msg_tokens + reply_tokens) * long_chat_turns)', unit: tokens}
+    - {id: capped_chat_input, label: 'Input over a whole long chat, under the budget', formula: 'long_chat_turns * capped_input', unit: tokens}
+    - {id: chat_input_ratio, label: Resending everything against the budget, formula: 'naive_chat_input / capped_chat_input', unit: x}
+    - {id: avg_fresh, label: 'Fresh input per request, the instructions always cached', formula: 'avg_input - system_tokens - prefix_hit_rate * (avg_input - system_tokens - user_msg_tokens)', unit: tokens}
+    - {id: before_msg, label: Where the new message starts in an average request, formula: 'avg_input - user_msg_tokens', unit: tokens, aside: true}
+    - {id: fresh_from, label: Where the part read fresh starts in an average request, formula: 'avg_input - avg_fresh', unit: tokens, aside: true}
+    - {id: kv_bytes_per_token, label: Cache bytes one token takes over all layers, formula: 'k_and_v * layers * kv_heads * head_dim * bytes_per_value', unit: bytes}
+    - {id: weight_bytes, label: Memory for the model's weights, formula: 'model_params * bytes_per_value', unit: bytes}
+    - {id: seq_cache_bytes, label: Cache memory of one average sequence, formula: '(avg_input + reply_tokens) * kv_bytes_per_token', unit: bytes}
+    - {id: seqs_per_replica, label: Sequences one replica generates at once, formula: 'floor((replica_memory - weight_bytes) * active_share / seq_cache_bytes)', unit: sequences}
+    - {id: gen_seconds, label: Time to finish a typical reply, formula: 'reply_tokens / decode_speed', unit: s}
+    - {id: concurrent_seqs, label: Replies being generated at once at peak, formula: 'peak_msg_rate * gen_seconds', unit: sequences}
+    - {id: decode_replica_s, label: Replica time per message spent decoding, formula: 'gen_seconds / seqs_per_replica', unit: replica-s/message}
+    - {id: prefill_replica_s, label: Replica time per message spent on prefill, formula: 'avg_fresh / prefill_speed', unit: replica-s/message}
+    - {id: busy_replicas, label: Replicas busy at peak, formula: 'peak_msg_rate * (decode_replica_s + prefill_replica_s)', unit: replicas}
+    - {id: fleet_replicas, label: Replicas of the large model with headroom, formula: 'ceil(busy_replicas / target_util)', unit: replicas}
+    - {id: nocache_busy, label: Replicas busy at peak with no cached prefix, formula: 'peak_msg_rate * (decode_replica_s + avg_input / prefill_speed)', unit: replicas}
+    - {id: fleet_cost_day, label: What the fleet costs a day, formula: 'fleet_replicas * replica_hour_price * DAY / HOUR', unit: dollars/day}
+    - {id: cost_per_msg, label: Serving cost of one message, formula: 'fleet_cost_day / msgs_per_day', unit: dollars/message}
+    - {id: output_weight, label: Replica time of an output token over a fresh input token, formula: 'prefill_speed / (seqs_per_replica * decode_speed)', unit: x}
+    - {id: paste_over_avg, label: Metered tokens of a long paste against an average message, formula: '(big_paste_tokens + reply_tokens * output_weight) / (avg_fresh + reply_tokens * output_weight)', unit: x}
+    - {id: paid_need, label: Replicas paid traffic needs on a launch day, formula: 'busy_replicas * surge_factor * paid_share', unit: replicas}
+    - {id: free_overflow, label: Large-model work past the fleet on a launch day, formula: 'busy_replicas * surge_factor - fleet_replicas', unit: replicas}
+    - {id: small_pool, label: Small-model replicas that overflow needs, formula: 'ceil(free_overflow * small_cost_share)', unit: replicas}
+    - {id: golden_margin, label: Rough margin of error on a win rate over the golden set, formula: 'sqrt(golden_size) / golden_size'}
+    - {id: stored_per_day, label: Message text stored each day, formula: 'msgs_per_day * (user_msg_tokens + reply_tokens) * chars_per_token', unit: bytes}
+    - {id: stream_buffer, label: Stream buffer for every live reply at peak, formula: 'concurrent_seqs * reply_tokens * chars_per_token', unit: bytes}
+    - {id: keep_seconds, label: How long that host memory keeps a finished conversation, formula: 'floor(host_memory / seq_cache_bytes) * gen_seconds / seqs_per_replica', unit: s}
+rubric:
+  strong:
+    - Counts one request's tokens by part and works out what resending the whole history does to a long chat's cost, prefill time and window
+    - 'Builds each prompt under a budget: instructions, a summary of older turns, recent turns, the new message, with the stable part first so it is cached'
+    - Sizes the fleet from each sequence's cache memory and decode speed at peak, with headroom, and counts what reusing a prefix saves
+    - 'Shares capacity between tiers in tokens, protects paid first-token time, and moves free overflow to a cheaper model before refusing anyone'
+    - 'Gives a reply states, resumes a dropped stream from its last event, stops generation on stop, and never stores a partial reply as complete'
+    - Gates a new version on a golden set judged in pairs both ways round by a judge checked against people, then a canary with guardrails
+  weak:
+    - Sends the whole conversation every turn, or cuts it short, with no count of tokens or cost
+    - 'Treats the model as one API call: no fleet, no memory per sequence, no peak arithmetic'
+    - Limits users by requests, so a long paste costs the same as a hello
+    - Streams but stores whatever arrived as the answer, or has no way to resume or cancel
+    - Ships a new version because it looks better on a few prompts, with no judge check and no canary
+commonMistakes:
+  - Resending the whole history every turn, so a long chat's cost grows with the square of its turns and its last turns no longer fit the window
+  - Sizing GPUs by requests per second, without the cache memory each sequence holds or how long a reply takes to decode
+  - Counting allowance in requests, so a free user pasting a long document costs many times a short question
+  - Saving a reply as done when the connection drops, or letting generation run on after the person pressed stop
+  - Sharing cached conversation text across users, so one person's words can reach, or be detected by, another
+  - Trusting a model judge with no check against people and no order swap, then rolling out to everyone at once
+vocabulary: [time to first token, prefill, decode, key-value cache, prefix caching, context window, rolling summary, continuous batching, token bucket, load shedding, server-sent events, event id, golden set, pairwise judging, canary, guardrail metric]

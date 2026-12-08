@@ -1,0 +1,294 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A blocking queue is a small class with a hard idea inside it. Everyone knows that a producer waits when the queue is full and a consumer waits when it is empty. The marks go to the person who sees that waiting is state the class must hold, that every wake-up has an owner and an order, and that no item is ever lost or delivered twice.</p>
+<p formats="classic">The prompt is only "Design a blocking queue." None of what follows is on the table until you ask. Ask first what a call does when it cannot finish, because a test cannot block, and then who is served first when room or an item appears.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How do threads appear in the calls, and what does a call that would block do?</p><p><b>Interviewer:</b> Every call names its thread. A call that would block returns WAITING at once, and the queue remembers the thread. A bad request returns BAD, and nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> What can an item be?</p><p><b>Interviewer:</b> A non-empty string of lower case letters and digits. Anything else is BAD, and so is an empty thread name.</p></div>
+<div class="talk"><p><b>You:</b> What happens to a producer that finds the queue full, and who goes first when room appears?</p><p><b>Interviewer:</b> It waits holding its item. When a take makes room, the producer that has waited longest has its item stored and is woken.</p></div>
+<div class="talk"><p><b>You:</b> What happens to a consumer that finds the queue empty, and how does it get its item?</p><p><b>Interviewer:</b> It waits. The next put hands its item straight to the oldest waiting consumer, so the item never sits in the queue.</p></div>
+<div class="talk"><p><b>You:</b> How do we find out which threads were woken?</p><p><b>Interviewer:</b> Ask woken. It lists each wake-up once, oldest first, as c1 got apple or p1 stored, and then forgets them.</p></div>
+<div class="talk"><p><b>You:</b> Can a thread that is already waiting make another call?</p><p><b>Interviewer:</b> No. It gets BAD and nothing changes. Once it is woken it may call again.</p></div>
+<p>Three of those answers shape the design more than they seem to. "A call that would block returns WAITING" turns a wait into a fact the class stores, so the waiting threads must be a list inside it. "The producer that has waited longest" says each list has an order, and that the order is part of the rules. And "a producer waits holding its item" says the item is not in the queue yet, so a waiting producer carries something that must be stored at the right moment or dropped.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>A queue with a fixed capacity, where items come out in the order they went in, each exactly once.</li>
+<li>Producers that wait when it is full and consumers that wait when it is empty, served oldest first.</li>
+<li>A log of wake-ups, and a check that the queue and its waiting threads agree.</li>
+<li>Later: waiting that ends by itself at a time the caller supplies, waiting that ends when the thread is interrupted, and a queue that can be closed.</li>
+</ul>
+<p class="note">Left out, and said out loud: real threads that block, a lock inside the reference, a Producer or Consumer class, callbacks, and any type of item but a short string. The runner calls the class one call at a time, so the waiting is shown as data. The concurrency part below shows the real version. Saying this stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: queue, producer, consumer, item, capacity, waiting list, wake-up, timeout. Then drop every noun that has no behaviour of its own. A producer and a consumer are only thread names passed into a call, so they stay strings. An item is a string. Capacity is a number. What is left is one class that holds the items and the waiting lists, a list that keeps its order, the record of one waiting thread, and the log of wake-ups, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>BoundedQueue</b></td><td>One channel</td><td>Passes each call along, and supplies "no time limit" for the plain put and take</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Channel</b></td><td>The items, the capacity, two waiting lists, the log, the closed flag and a counter for arrival order</td><td>Runs every put and take, serves the oldest waiter on the other side, and answers the checks. Every call that changes the items or a waiting list is one of its methods.</td><td>Keep the order of a list itself, or build the text of a log line anywhere but where the wake-up happens</td></tr>
+<tr><td><b>WaitList</b></td><td>The waiting threads of one side, oldest first</td><td>Adds a waiter, hands out the oldest, finds one by thread, removes one, and removes those whose time is up</td><td>Know what a waiter is waiting for, or write to the log</td></tr>
+<tr><td><b>Waiter</b></td><td>The thread, the item a producer holds, the arrival number and the deadline</td><td>Records one waiting thread</td><td>Change once it is made</td></tr>
+<tr><td><b>WakeLog</b></td><td>The lines for threads woken and not yet read</td><td>Adds a line, and hands over all lines once</td><td>Decide who is woken</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The channel decides who is served and when. The list only keeps an order. The waiter is a record, and the log is a notebook. Because the items and both lists live in one class, no call can change one of them and forget another.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>BoundedQueue</code> owns a <code>Channel</code> and nothing else. The channel owns the items, two <code>WaitList</code> objects, one for producers and one for consumers, and a <code>WakeLog</code>. Each list knows its <code>Waiter</code> records, and the channel makes them. What the later stages added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the line from <code>Channel</code> down to the lists, labelled two lists. They are the same class twice, because the two sides of the queue have the same shape: someone waits, and the oldest is served first. What differs is only what a waiter holds. A producer holds an item and a consumer holds none. The second is the dashed line to <code>Waiter</code>. The channel makes the record when a call cannot finish, and the list only keeps it, so a list never needs to know why a thread waits.</p>
+<p>Notice what is missing. No line runs from a list to the log or to the channel. A list never wakes anyone. It hands a waiter to the channel, and the channel writes the wake-up line. That is why a timeout, an interrupt and a close can each be a short method that only removes waiters from a list.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:take}} follows <code>take("c1")</code> on a queue of capacity 1 that holds a, while p2 waits holding b. Watch what a single take does. It removes the front item, and because that freed a place it also serves the oldest waiting producer: p2's item goes to the back, and the log gets "p2 stored". The caller gets a. The producer was never asked to come back and try again.</p>
+<figure data-figure="take"></figure>
+<p><b>A put</b> is the mirror. It first checks the request, then looks for a waiting consumer. If one is there, the item goes straight to the oldest consumer, the log gets "c1 got x", and the queue does not change size. Only if no consumer waits does the put look for room. If there is room the item goes to the back. If not, the thread joins the producers' list holding its item, and the call returns WAITING.</p>
+<p>A waiting consumer exists only while the queue is empty, and a waiting producer only while it is full. With a capacity of at least 1 those cannot both be true, so only one list holds waiters at any moment. That is exactly what <code>consistent</code> checks: nobody waits when they could be served.</p>
+<p>A thread name has a short life, and {{fig:thread}} draws all of it. A thread is either not waiting or waiting. While it waits, any put or take from it is turned away and changes nothing. Four things end the wait: it is served, its time is up, it is interrupted, or the queue closes. After any of them it may call again, and if it waits again it goes to the end of the line.</p>
+<figure data-figure="thread"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Bounded buffer</td><td><code>Channel</code>, with its items and capacity</td><td>The rule that a producer waits when full and a consumer waits when empty is written once, beside the data it protects</td></tr>
+<tr><td class="good">Direct handoff</td><td>A put gives the item to a waiting consumer</td><td>An item can never be taken twice, because it is never in the queue for a second consumer to find</td></tr>
+<tr><td class="good">First come, first served</td><td><code>WaitList</code></td><td>Waiters are served in a known order, so a test has one right answer</td></tr>
+<tr><td class="good">Facade</td><td><code>BoundedQueue</code></td><td>Callers see twelve methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">Observer, with callbacks for wake-ups</td><td>Left out</td><td>Nothing here. A log that the tests read is simpler, and a callback would run code in the middle of a call.</td></tr>
+<tr><td class="bad">Producer and Consumer classes</td><td>Left out</td><td>Nothing. They would hold a name and no behaviour.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh queue for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A wait is state, not a block</td><td>The runner calls one call at a time, so a call that would block returns WAITING and the thread goes into a list. A test can then read who waits and who was woken.</td><td>Really blocking a thread cannot be tested with one right answer, and a test that sleeps would be slow and depend on the machine</td></tr>
+<tr><td class="picked">The items and both lists live in one class</td><td>No call can change one and forget another, and <code>consistent</code> can check them together</td><td>A queue class and a separate waiting class need two lines of code to stay in step on every call, and one of them is forgotten</td></tr>
+<tr><td class="picked">Two lists, one for each side</td><td>A put looks at consumers and a take looks at producers, so each asks only its own list for the oldest</td><td>One mixed list needs a scan to find the right kind, and a put must skip every producer</td></tr>
+<tr><td class="picked">A waiting producer holds its item</td><td>The item is stored at the moment a place opens, and dropped if the producer leaves, so nothing in the queue ever belongs to a thread that gave up</td><td>Putting the item in the queue first would let it be taken while its producer is still told to wait</td></tr>
+<tr><td class="picked">A put hands its item straight to a waiting consumer</td><td>The item is delivered once, and the queue length stays right</td><td>Queueing it and then waking the consumer lets another thread take it first, and the woken one finds nothing</td></tr>
+<tr><td class="picked">The wake-up is a line in a log</td><td>The tests read it, and it says which thread got which item</td><td>A return value cannot name a thread that is not the caller</td></tr>
+<tr><td class="picked">Time is a number the caller passes in</td><td>Tests are repeatable, and the class never reads a clock</td><td>Reading the system clock makes each run different</td></tr>
+<tr><td class="picked">An arrival number on each waiter</td><td>Names come back in the order threads started to wait, whatever list they were in</td><td>Comparing deadlines would put a late arrival with a short timeout ahead of an earlier one</td></tr>
+<tr><td class="picked">Plain lists, scanned</td><td>Waiting lists are short, and removing from the middle is what a timeout or an interrupt needs anyway</td><td>A linked structure with a map is faster for many thousands of waiters, and is worth it only if the interviewer asks for that scale</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This whole question is about threads, but the reference has none of them. Nothing in it blocks, sleeps or starts a thread, and it holds no lock, because the tests call it one call at a time. Here is what the real version needs, and where each piece goes.</p>
+<p>Picture two producers calling put at the same moment on a queue with one place left. Both read the size, both see room, and both add. The queue now holds one item too many. The same race lets two consumers take the one item, or lets a consumer check that the queue is empty, and go to wait just after a producer added an item and found nobody to wake. That last one is the lost wakeup: the consumer sleeps with an item sitting in the queue.</p>
+<p>The fix is one lock around every method of the channel, readers included, so a check and the change that follows it are one step. The two lists, the log and the closed flag are used only inside channel methods, so they need no lock of their own. A waiter never changes after it is made: its fields are <code>final</code> in Java, and the Python record is frozen. In the reference, a call that cannot finish adds a waiter and returns. In the real version it parks the thread instead. Here is that version for Python.</p>
+<pre data-lang="python"><code>class BlockingChannel:
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.items = deque()
+        self.lock = threading.Lock()
+        self.not_full = threading.Condition(self.lock)
+        self.not_empty = threading.Condition(self.lock)
+
+    def put(self, item):
+        with self.lock:
+            while len(self.items) &gt;= self.capacity:
+                self.not_full.wait()
+            self.items.append(item)
+            self.not_empty.notify()
+
+    def take(self):
+        with self.lock:
+            while not self.items:
+                self.not_empty.wait()
+            item = self.items.popleft()
+            self.not_full.notify()
+            return item</code></pre>
+<pre data-lang="java"><code>class BlockingChannel {
+    private final int capacity;
+    private final Deque&lt;String&gt; items = new ArrayDeque&lt;&gt;();
+    private final ReentrantLock lock = new ReentrantLock();
+    private final Condition notFull = lock.newCondition();
+    private final Condition notEmpty = lock.newCondition();
+
+    BlockingChannel(int capacity) {
+        this.capacity = capacity;
+    }
+
+    void put(String item) throws InterruptedException {
+        lock.lock();
+        try {
+            while (items.size() &gt;= capacity) {
+                notFull.await();
+            }
+            items.addLast(item);
+            notEmpty.signal();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    String take() throws InterruptedException {
+        lock.lock();
+        try {
+            while (items.isEmpty()) {
+                notEmpty.await();
+            }
+            String item = items.pollFirst();
+            notFull.signal();
+            return item;
+        } finally {
+            lock.unlock();
+        }
+    }
+}</code></pre>
+<p>Three details earn the marks. The wait sits in a <code>while</code> loop that checks the condition again, because a thread can wake when nothing has changed for it, and because another thread may have used the place first. The check and the wait are one step under the lock, which closes the lost wakeup: a producer cannot add an item between a consumer's check and its wait. And each side has its own condition, so a put wakes a consumer and a take wakes a producer, instead of waking everyone to find out who can go.</p>
+<p>Notice what the real version gives up. A condition variable wakes some waiting thread, and promises no order. The reference serves the oldest waiter first, because its lists say so. To get that order with real threads you need a fair lock or a ticket for each waiter, and a woken thread takes its item at the moment it is woken, as the reference does. That is the reason the reference is written the way it is: its explicit lists are the same logic made visible.</p>
+<p class="note">One lock per channel is right at this size. A lock per side, or a lock-free queue, only comes up if the interviewer pushes on very many threads.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   BoundedQueue, the class the tests call
+channel.py    Channel: items, capacity, the rules
+waiting.py    Waiter, WaitList, WakeLog</code></pre>
+<pre data-lang="java"><code>BoundedQueue.java
+Channel.java
+WaitList.java
+Waiter.java
+WakeLog.java</code></pre>
+<p>Java has one file for each type, and none has a package line. Python keeps the three small classes of waiting together in one file, because each is a few lines and they are always read together.</p>
+<p>Add a small demo that puts three items into a queue of two, shows the third producer waiting, takes one, and prints the wake-up line. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: put, take and the two waiting lists are most of the work. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where does a thread wait?" In a list inside the channel, as a record with its item. Nothing blocks.</li>
+<li>"What if a put arrives when a consumer waits?" The item goes straight to the oldest consumer, and the queue does not change.</li>
+<li>"Why is there no Producer class?" Because it would have no behaviour. A name is enough.</li>
+<li>"Who is woken first, and how do you know?" The oldest waiter on the other side, and the woken log says so.</li>
+<li>"Where would the lock go?" One lock around every channel method. The lists and the log are only used inside them.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things that later stages add, such as a deadline or a closed check. Leave those out until their stage.</p>
+
+<h4 data-stage="fifo"></h4>
+<p>Keep the items in a double ended queue, so the front and the back are both O(1). Keep two lists of waiters, each with the oldest first. A put checks the request, then looks for a waiting consumer, then for room. A take removes the front item and, if that freed a place, stores the item of the oldest waiting producer. {{fig:handoff}} shows the first of those: a waiting consumer gets the item without it ever entering the queue.</p>
+<figure data-figure="handoff"></figure>
+<pre data-code="Channel.put"></pre>
+<p>Take is the same idea from the other side. The item comes off the front first, and only then is the oldest producer's item added at the back, so the queue is never over its capacity.</p>
+<pre data-code="Channel.take"></pre>
+<p>Every request ends in one of the same few answers, and each rule that returns BAD runs before any state changes. A thread that is already waiting is BAD, so a thread can only be in one list, once. The plain put and take pass a timeout that means no time limit, which is the only difference the next stage will need.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>put</code>, <code>take</code></td><td>O(waiters)</td><td>The check that the thread isn't waiting scans both lists, and handing out the oldest waiter removes the front of a list. The queue itself is O(1).</td></tr>
+<tr><td><code>size</code></td><td>O(1)</td><td>The length of the items</td></tr>
+<tr><td><code>waiting_threads</code></td><td>O(waiters)</td><td>A copy of both lists, ordered by arrival</td></tr>
+<tr><td><code>woken</code></td><td>O(lines)</td><td>A copy of the log, which is then cleared</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a producer waiting with its item while the queue is full, waiting producers served in the order they arrived, a put that hands its item to a waiting consumer and leaves the size unchanged, a waiting thread calling again (BAD, nothing changes), a capacity of 0 or below that counts as 1, bad names and bad items, and <code>woken</code> read twice.</p>
+
+<h4 data-stage="timeouts"></h4>
+<p>A waiter gains a deadline: the time it started plus its timeout, or none for a plain call. A timed call that can finish at once finishes and ignores the timeout. If it cannot, a timeout of 0 or below returns TIMEOUT and nobody waits. Otherwise the thread joins the list with its deadline. Nothing leaves the list by itself. {{fig:deadline}} shows a thread whose deadline is 15: <code>advance</code> removes it only when it is called with a time of 15 or more.</p>
+<figure data-figure="deadline"></figure>
+<pre data-code="WaitList.expire"></pre>
+<p>The channel runs it on both lists, puts the names in the order the threads started to wait, and returns them. A producer that gives up loses its item with its waiter. Nothing is written to the log, since nobody was served.</p>
+<pre data-code="Channel.expire"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>put_timed</code>, <code>take_timed</code></td><td>O(waiters)</td><td>The same as put and take, with one number added</td></tr>
+<tr><td><code>advance</code></td><td>O(waiters)</td><td>One pass over each list to split those whose time is up from the rest</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a deadline reached exactly (it counts), a thread whose time has passed but who is served by a call before <code>advance</code>, two threads that expire together (oldest arrival first, not earliest deadline), plain waiters that never time out, an expired producer's lost item, a timeout of 0 or below, and times larger than 32 bits. In Java keep every time as a <code>long</code>.</p>
+
+<h4 data-stage="interrupts"></h4>
+<p>An interrupt takes a thread out of the line. Look for it in the producers' list, then in the consumers', and remove it if found. The method returns whether anything was removed. A producer's item goes with its waiter, and a deadline goes with it too, so a timed thread can no longer expire. Nothing is written to the log.</p>
+<pre data-code="Channel.interrupt"></pre>
+<p>The other waiters keep their order, and queued items are never touched. A thread that is interrupted and then waits again gets a new arrival number, so it goes to the end of the line. The cost is O(waiters), because a thread is found by scanning.</p>
+<p><b>Tests that catch people:</b> a thread in the middle of the line, interrupting twice (the second is false), a thread that is not waiting or an empty name, a timed thread that is interrupted and never expires, the next consumer in line getting the next item, and an interrupt that must leave queued items alone.</p>
+
+<h4 data-stage="close"></h4>
+<p>The channel gains a closed flag and three rules. First, a put on a closed queue returns CLOSED, but only after the BAD checks pass. Second, a take on a closed queue still returns the oldest item while there is one, and returns CLOSED only when it is empty, so a consumer drains what is left. Third, closing wakes every waiter. Closing a second time does nothing. {{fig:closing}} shows what the woken lines say.</p>
+<figure data-figure="closing"></figure>
+<pre data-code="Channel.close"></pre>
+<p>A waiter that holds an item is a producer, so it is told "refused" and its item is dropped. One that holds none is a consumer, so it is told "closed". The waiters are sorted by arrival first, so the lines come out oldest first. After a close nobody waits, and the consistency check now fails if anyone does.</p>
+<p>Putting the closed checks after the BAD checks is deliberate: a bad request stays BAD whatever state the queue is in. Everything is O(waiters) once, at the close itself.</p>
+<p><b>Tests that catch people:</b> a put after close that is refused while earlier items still drain, a bad request on a closed queue (still BAD), closing twice, waiting producers told they were refused, timed waiters woken by the close and never expiring afterwards, an interrupt after close (false), and closing an empty queue.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="close">"The producers are done. How do we tell the consumers that nothing more is coming?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Channel</b> <span>a closed flag, a check after the BAD rules in put and take, and a close that wakes everyone</span></div>
+<div class="cls changed"><b>WaitList</b> <span>a way to hand over every waiter at once</span></div>
+<div class="cls changed"><b>BoundedQueue</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Waiter, WakeLog</b> <span>same</span></div>
+</div>
+<p>A consumer that waits forever on a queue nobody will fill is the bug this prevents, so the waiters must be woken, not only refused later. The queued items still come out. And because the flag is checked in the channel, in front of every way in, a new way to add items cannot forget it.</p>
+
+<h4 data-twist="priority">"Some items are urgent and should come out first."</h4>
+<div class="strip">
+<div class="cls new"><b>PriorityStore</b> <span>keeps items by urgency, then by arrival</span></div>
+<div class="cls changed"><b>Channel</b> <span>asks a store to add, remove the front and count, instead of using the deque</span></div>
+<div class="cls changed"><b>BoundedQueue</b> <span>one more put that says how urgent the item is, so the constructor stays</span></div>
+<div class="cls"><b>WaitList, Waiter, WakeLog</b> <span>same</span></div>
+</div>
+<p>Only the order items come out in changes, so the store of items is the part that is replaced. Waiting lists and wake-ups stay as they are. Say what happens to items of equal urgency: they keep the order they arrived in.</p>
+
+<h4 data-twist="byte-capacity">"The limit should be the total size of the items, not their number."</h4>
+<div class="strip">
+<div class="cls new"><b>Limit</b> <span>says whether an item fits, given what is stored</span></div>
+<div class="cls changed"><b>Channel</b> <span>asks the limit instead of comparing a count with the capacity</span></div>
+<div class="cls changed"><b>Waiter</b> <span>carries the size of its item, or it is worked out from the item</span></div>
+<div class="cls"><b>WaitList, WakeLog, BoundedQueue</b> <span>same</span></div>
+</div>
+<p>"Is there room" becomes a question to ask, not a number to compare. The new problem is the front of the line: a big item may not fit while a smaller one behind it would. Serving in strict order is simplest and keeps the first come first served rule, so say that you take it. And an item bigger than the whole limit would wait forever, so it must be refused as a bad request.</p>
+
+<h4 data-twist="resize">"The capacity can be raised while producers are waiting."</h4>
+<div class="strip">
+<div class="cls changed"><b>Channel</b> <span>the capacity can change, and raising it serves waiting producers in order</span></div>
+<div class="cls changed"><b>BoundedQueue</b> <span>one more call to set the capacity</span></div>
+<div class="cls"><b>WaitList, Waiter, WakeLog</b> <span>same</span></div>
+</div>
+<p>Raising the capacity makes room, so at that moment the oldest waiting producers are stored, one for each new place, each with its "stored" line. Lowering it never drops queued items: the queue is simply over the new capacity until takes bring it down, and producers wait until the size is below it.</p>
+
+<h4 data-twist="batch-take">"A consumer wants to take up to ten items in one call."</h4>
+<div class="strip">
+<div class="cls changed"><b>Channel</b> <span>a method that runs the single take step up to ten times and stops when the queue is empty</span></div>
+<div class="cls changed"><b>BoundedQueue</b> <span>one more call that returns a list</span></div>
+<div class="cls"><b>WaitList, Waiter, WakeLog</b> <span>same</span></div>
+</div>
+<p>The step that moves one item also serves one waiting producer, so every place a batch frees goes to the next producer in line, in order. It is one call from start to finish, so no other thread sees it half done. Say what it does on an empty queue: it returns what it got, and the thread waits only if it got nothing.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Putting a waiting producer's item into the queue before a place is free, so a consumer can take an item whose producer was told to wait.</li>
+<li>Queueing an item and then waking a consumer, instead of handing it over, so the woken consumer finds nothing.</li>
+<li>Waking every waiting thread to let them fight, so order is lost and each call costs the number of waiters.</li>
+<li>One list for both sides, so a put must skip over producers to find a consumer.</li>
+<li>Keeping the items and the waiting lists in different classes, so a call can change one and forget the other.</li>
+<li>Letting a waiting thread call again and wait twice, so one thread is in a list twice.</li>
+<li>Ordering timeouts by deadline instead of by arrival, so the returned names come in the wrong order.</li>
+<li formats="machine-coding implementation">Reading a real clock, or sleeping in the class. Time is an argument and nothing blocks.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for BAD.</li>
+<li formats="classic machine-coding">Checking the size and adding in two separate steps, with no lock around them.</li>
+</ul>
+</section>

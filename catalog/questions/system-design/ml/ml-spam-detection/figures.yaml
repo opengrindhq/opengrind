@@ -1,0 +1,466 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  message_ids: [m-7c41, m-2e90, m-b813]
+  received_at: ['2026-11-12 08:15', '2026-11-12 09:40', '2026-11-12 11:02']
+  scores: [0.92, 0.004, 0.97]
+  weights: [100, 1]
+  band_scores: [0.003, 0.4, 0.93, 0.995]
+  cut_off: 0.9
+  campaign_size: 1800
+  trust_high: 0.9
+  trust_low: 0.1
+  spam_cost: 1
+  lost_cost: 100
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one message from the gateway to a folder}
+  - {id: logs, role: answer, label: what every decision and click writes down}
+  - {id: data, role: answer, label: what one example keeps}
+  - {id: stages, role: answer, label: a fast pass and a text model}
+  - {id: fresh, role: answer, label: counts about senders kept fresh}
+  - {id: rules, role: answer, label: the cut-off before the mailbox}
+  - {id: audit, role: answer, label: labels the old filter cannot give}
+  - {id: learn, role: answer, label: new models from the labels}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Mail app, kind: client, note: where people read mail}
+    - {id: mta, label: Mail gateway, kind: edge, note: takes in each message, hover: 'Asks for a verdict before delivery. Today it decides with blocklists and hand-written rules, the baseline every model must beat and the fallback'}
+    - {id: mailbox, label: Mailbox store, kind: database, note: keeps inbox and spam, hover: Each message lands in one folder for one recipient}
+    - {id: events, label: Event log, kind: queue, note: decisions and clicks, hover: Decisions and clicks carry the same message id, reveal: logs}
+    - id: examples
+      label: Training data
+      kind: storage
+      note: messages with labels
+      hover: 'Built from the features as served, joined to labels after a wait'
+      reveal: data
+      compartments:
+      - title: each message
+        lines:
+        - {text: 'message id → label', reveal: data}
+        - {text: features as served, reveal: data}
+        - {text: 'score, action, model', reveal: data}
+        - {text: votes weighed by who cast them, reveal: data}
+        - {text: reviewer label, reveal: audit}
+        - {text: weight for random delivery, reveal: audit}
+    - {id: cheap, label: Fast filter, kind: service, lane: read, note: settles the obvious mail, hover: Settles the obvious messages from sender and header signals, reveal: stages}
+    - {id: textmodel, label: Text model, kind: service, lane: read, note: reads the words, hover: Reads the words of the messages the fast filter could not settle, reveal: stages}
+    - id: reputation
+      label: Reputation store
+      kind: cache
+      note: counts about senders
+      hover: Counts and history for senders and domains
+      reveal: fresh
+      compartments:
+      - title: each sender
+        lines:
+        - {text: 'mail sent, by minute', reveal: fresh}
+        - {text: age of the domain, reveal: fresh}
+        - {text: copies in the last hour, reveal: fresh}
+    - {id: policy, label: Cut-off policy, kind: service, lane: read, note: picks the folder, hover: Turns a spam chance into inbox or spam folder, reveal: rules}
+    - {id: audit, label: Audit labels, kind: worker, lane: write, note: reviewers label a few, hover: Reviewers label a small stratified set of messages, reveal: audit}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains the models, reveal: learn}
+    - {id: registry, label: Models, kind: storage, note: keeps models that passed, reveal: learn}
+    edges:
+    - {from: mta, to: mailbox, label: puts it in a folder}
+    - {from: client, to: mailbox, label: opens the inbox}
+    - {from: client, to: events, label: reports spam or not spam, async: true, reveal: logs}
+    - {from: mta, to: events, label: writes down each decision, async: true, reveal: logs}
+    - {from: events, to: examples, label: joins labels after a wait, async: true, reveal: data}
+    - {from: mta, to: cheap, label: asks for a quick verdict, reveal: stages}
+    - {from: mta, to: textmodel, label: sends what is unsettled, reveal: stages}
+    - {from: cheap, to: reputation, label: reads sender counts, reveal: fresh}
+    - {from: events, to: reputation, label: updates counts in minutes, async: true, reveal: fresh}
+    - {from: mta, to: policy, label: asks which folder, reveal: rules}
+    - {from: events, to: audit, label: picks a sample, reveal: audit}
+    - {from: audit, to: examples, label: adds reviewer labels, reveal: audit}
+    - {from: examples, to: trainer, label: gives finished examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores models that passed, reveal: learn}
+    - {from: registry, to: cheap, label: sends it out, reveal: learn}
+    - {from: registry, to: textmodel, label: sends it out, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Filtering one arriving message
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: mta, of: diagram}
+    - {id: cheap, of: diagram}
+    - {id: reputation, of: diagram}
+    - {id: textmodel, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: mailbox, of: diagram}
+    frames:
+    - {id: heavy, label: only if the quick check cannot settle it, kind: opt}
+    messages:
+    - {from: mta, to: cheap, label: 'sees {{given.message_ids[2]}}', detail: 'Message {{given.message_ids[2]}} arrives at {{given.received_at[2]}} for one recipient. The gateway sends its sender, headers, links and campaign signals to the fast filter.'}
+    - {from: cheap, to: reputation, label: sender counts, detail: 'The fast filter reads the sender and domain counts in one batched read, inside a budget of {{feature_budget}}.'}
+    - {from: reputation, to: cheap, label: counts, reply: true, detail: 'The store answers from memory. A source that times out is marked missing, never filled with a normal value.'}
+    - {from: cheap, to: mta, label: unsure, reply: true, detail: 'The fast filter returns a clear verdict, or passes, as it does here. About {{heavy_share_pct}} of mail is passed on.'}
+    - {from: mta, to: textmodel, label: 'reads {{given.message_ids[2]}}', frame: heavy, detail: 'The gateway sends the message text and the fast filter score to the text model.'}
+    - {from: textmodel, to: mta, label: 'chance {{given.scores[2]}}', reply: true, frame: heavy, detail: 'The model returns one spam chance, calibrated on a later slice, within {{model_budget}}.'}
+    - {from: mta, to: policy, label: 'cut {{given.cut_off}}?', detail: 'The gateway asks the policy to apply the cut-off of {{given.cut_off}}, together with rules for mail from contacts and for transactional mail.'}
+    - {from: policy, to: mta, label: spam folder, reply: true, detail: 'The chance is at or above the cut-off, so the policy answers spam folder. The three stages together take about {{decision_ms}}.'}
+    - {from: mta, to: mailbox, label: to spam, detail: 'The gateway delivers the message to the chosen folder and logs the decision, with the served features, in the background.'}
+    - {from: mailbox, to: mta, label: stored, reply: true, detail: 'The store confirms, inside the {{delivery_budget}} the sending side will wait.'}
+
+- id: learn
+  form: sequence
+  title: Turning reports into a new model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: audit, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: client, to: events, label: 'spam {{given.message_ids[0]}}', async: true, detail: 'A recipient clicks spam or not spam. About {{reports_per_day}} come in, and only {{report_right_pct}} of them are right.'}
+    - {from: events, to: audit, label: sample, detail: 'A stratified sample of messages, thickest near the cut-off, goes to reviewers who never see what the filter did.'}
+    - {from: audit, to: examples, label: 'ham {{given.message_ids[1]}}', detail: 'Reviewer labels are stored by message id, at a rate of {{audit_per_day}}.'}
+    - {from: events, to: examples, label: 'spam {{given.message_ids[0]}}', async: true, detail: 'After the wait of {{label_wait_days}}, each logged decision is joined to its reports, with the features served when it was scored.'}
+    - {from: examples, to: trainer, label: examples, detail: 'The trainer reads the newest days of labelled and sampled rows, with their weights.'}
+    - {from: trainer, to: registry, label: candidate, detail: 'It trains, checks the candidate on a later slice, and stores it. A candidate reaches mail only through the offline gates, a shadow run and a ramp.'}
+
+- id: load
+  form: chart
+  title: A day of mail, to scale
+  caption: What a day of mail gives us to learn from, on a log scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Messages delivered, value: '{{delivered_per_day}}'}
+      - {label: Weak negatives sampled, value: '{{weak_negatives_per_day}}'}
+      - {label: User reports, value: '{{reports_per_day}}'}
+      - {label: Correct reports, value: '{{right_reports_per_day}}'}
+      - {label: Delivered at random, value: '{{explored_per_day}}'}
+      - {label: Real mail allowed lost, value: '{{allowed_lost_per_day}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features, in batch and at request time
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels made after a wait}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram, label: Decision log}
+    - {id: votes, label: User reports and audit labels, kind: queue}
+    - {id: wait, label: 'Wait for late reports: {{label_wait_days}}', kind: step, reveal: labels}
+    - {id: weigh, label: Weigh reports into one label, kind: step, reveal: labels}
+    - {id: label, label: Message labels, kind: storage, reveal: labels}
+    - {id: batch, label: Daily batch features, kind: worker, reveal: features}
+    - {id: stream, label: Stream counters, kind: worker, reveal: features}
+    - {id: reputation, of: diagram, label: Feature store, reveal: features}
+    - {id: served, label: Served feature vector, kind: storage, reveal: features}
+    - {id: join, label: Join by message id, kind: step, reveal: features}
+    - {id: examples, of: diagram, label: Training example, reveal: features}
+    - {id: trainer, of: diagram, label: Train and check, reveal: features}
+    edges:
+    - {from: votes, to: wait}
+    - {from: events, to: wait}
+    - {from: wait, to: weigh}
+    - {from: weigh, to: label}
+    - {from: events, to: batch}
+    - {from: events, to: stream}
+    - {from: batch, to: reputation}
+    - {from: stream, to: reputation}
+    - {from: reputation, to: served, label: read when scoring}
+    - {from: served, to: join}
+    - {from: label, to: join}
+    - {from: join, to: examples}
+    - {from: examples, to: trainer}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: messages
+      label: message_examples
+      note: One row per message scored. Features are the ones logged when it was scored, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: message_id, sub: string, badge: pk, note: The message as it arrived}
+        - {text: received_at, sub: timestamp, note: When it arrived}
+        - {text: vector, sub: 'map<string,float>', note: 'Features as served, with missing values marked'}
+        - {text: score, sub: float, note: The spam chance the filter gave}
+        - {text: action, sub: enum, note: inbox or spam folder}
+        - {text: spam_report, sub: boolean, note: A recipient clicked spam}
+        - {text: ham_click, sub: boolean, note: A recipient clicked not spam}
+        - {text: audit_label, sub: enum, note: 'ham, spam or none, from a reviewer'}
+        - {text: label, sub: enum, note: 'The final label: spam, ham or unknown'}
+        - {text: weight, sub: float, note: 'One over the logged chance of delivery for a message delivered at random, one otherwise'}
+      - title: example rows
+        columns: [message_id, received_at, vector, score, action, spam_report, ham_click, audit_label, label, weight]
+        lines:
+        - cells: ['{{given.message_ids[0]}}', '{{given.received_at[0]}}', '{…}', '{{given.scores[0]}}', inbox, 'true', 'false', none, spam, '{{given.weights[0]}}']
+        - cells: ['{{given.message_ids[1]}}', '{{given.received_at[1]}}', '{…}', '{{given.scores[1]}}', inbox, 'false', 'false', ham, ham, '{{given.weights[1]}}']
+        - cells: ['{{given.message_ids[2]}}', '{{given.received_at[2]}}', '{…}', '{{given.scores[2]}}', spam folder, 'false', 'true', none, unknown, '-']
+
+- id: reports
+  form: row
+  title: One campaign's reports, scored two ways
+  caption: One campaign, and what each way of labelling would conclude
+  reveal:
+  - {id: campaign, role: example, label: the reports one campaign drew}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: 'Campaign sent to {{given.campaign_size}} mailboxes'
+      cells:
+      - {text: spam report, sub: long-time user}
+      - {text: spam report, sub: long-time user}
+      - {text: not-spam click, sub: account made today}
+      - {text: not-spam click, sub: account made today}
+    - label: Each report as the label
+      reveal: scored
+      cells:
+      - {text: spam, tone: good}
+      - {text: spam, tone: good}
+      - {text: ham, tone: bad}
+      - {text: ham, tone: bad}
+      then: Two throwaway accounts cancel two real readers
+    - label: Votes weighted by who cast them
+      reveal: scored
+      cells:
+      - {text: 'spam, weight {{given.trust_high}}', tone: good}
+      - {text: 'spam, weight {{given.trust_high}}', tone: good}
+      - {text: 'ham, weight {{given.trust_low}}', tone: muted}
+      - {text: 'ham, weight {{given.trust_low}}', tone: muted}
+      then: The campaign counts as spam
+
+- id: funnel
+  form: network
+  title: From all arriving mail to one folder
+  caption: Each stage sees less mail and spends more on each message
+  reveal:
+  - {id: ends, role: setup, label: the mail and the folders}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: mail, label: 'All mail: {{messages_per_day}}', kind: state}
+    - {id: fast, label: 'Fast pass: {{cheap_core_ms}} each', kind: step, reveal: stages}
+    - {id: heavy, label: 'Text model: {{heavy_core_ms}} each, on {{heavy_share_pct}} of mail', kind: step, reveal: stages}
+    - {id: cut, label: Cut-off policy, kind: step, reveal: stages}
+    - {id: folders, label: Inbox or spam folder, kind: end, tone: good}
+    edges:
+    - {from: mail, to: fast}
+    - {from: fast, to: heavy, label: unsettled}
+    - {from: fast, to: cut, label: settled}
+    - {from: heavy, to: cut}
+    - {from: cut, to: folders}
+
+- id: cores
+  form: chart
+  title: Cores needed at peak, plan by plan
+  caption: Cores at peak for each way of running the two models
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Text model on every message, value: '{{all_heavy_cores}}'}
+      - {label: Text model on the unsettled share, value: '{{staged_heavy_cores}}'}
+      - {label: Fast pass on every message, value: '{{cheap_cores}}'}
+      - {label: Both stages together, value: '{{staged_cores}}', tone: accent}
+
+- id: model-path
+  form: network
+  title: From message features to one spam chance
+  caption: What each model reads, and how the outputs become one calibrated score
+  reveal:
+  - {id: inputs, role: setup, label: what each model reads}
+  - {id: stages, role: answer, label: the two models}
+  - {id: score, role: answer, label: one calibrated score}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: sendf, label: 'Sender, header and campaign features', kind: state}
+    - {id: textf, label: Message words and links, kind: state}
+    - {id: cheap, of: diagram, label: Fast trees, reveal: stages}
+    - {id: textmodel, of: diagram, label: Text encoder, reveal: stages}
+    - {id: calib, label: Calibration on a later slice, kind: step, reveal: score}
+    - {id: chance, label: Spam chance, kind: end, tone: good, reveal: score}
+    edges:
+    - {from: sendf, to: cheap}
+    - {from: textf, to: cheap, label: linear score}
+    - {from: textf, to: textmodel}
+    - {from: cheap, to: calib}
+    - {from: textmodel, to: calib, label: if unsettled}
+    - {from: calib, to: chance}
+
+- id: selection
+  form: row
+  title: What the old filter let us see
+  caption: Four messages, what the filter did with each, and what each can teach
+  reveal:
+  - {id: cases, role: example, label: four messages and what the filter did}
+  - {id: labels, role: answer, label: what each one teaches}
+  - {id: fix, role: answer, label: what fills the gap}
+  row:
+    strips:
+    - label: What the filter did
+      cells:
+      - {text: delivered, sub: reported}
+      - {text: delivered, sub: no report}
+      - {text: moved, sub: not-spam click}
+      - {text: moved, sub: no click}
+    - label: What we can learn
+      reveal: labels
+      cells:
+      - {text: a spam label, tone: good}
+      - {text: weak ham at best, tone: muted}
+      - {text: ham if it holds up, tone: good}
+      - {text: nothing at all, tone: bad}
+      then: Silent mail in the spam folder is never labelled
+    - label: Delivered at random from the uncertain band
+      reveal: fix
+      cells:
+      - {text: '{{explored_per_day}} delivered at random', tone: accent}
+      - {text: chance logged as a weight, tone: accent}
+      then: Their labels tell us about mail the filter would have moved
+
+- id: bands
+  form: row
+  title: Scores, actions and the price of a wrong call
+  caption: Four scores, the action each gets, and what a wrong call costs
+  reveal:
+  - {id: scores, role: example, label: four spam chances}
+  - {id: actions, role: answer, label: the action each gets and what a mistake costs}
+  row:
+    strips:
+    - label: Spam chance
+      cells:
+      - {text: '{{given.band_scores[0]}}'}
+      - {text: '{{given.band_scores[1]}}'}
+      - {text: '{{given.band_scores[2]}}'}
+      - {text: '{{given.band_scores[3]}}'}
+    - label: Action
+      reveal: actions
+      cells:
+      - {text: inbox, tone: good}
+      - {text: inbox, tone: good}
+      - {text: spam folder, tone: accent}
+      - {text: spam folder, tone: accent}
+    - label: Cut-off
+      reveal: actions
+      cells:
+      - {text: 'below {{given.cut_off}}', tone: good}
+      - {text: 'at or above {{given.cut_off}}', tone: accent}
+      then: Set as the lowest cut that keeps lost real mail within its allowance
+    - label: Illustrative cost of a wrong call
+      reveal: actions
+      cells:
+      - {text: 'spam in the inbox: {{given.spam_cost}}'}
+      - {text: 'real mail lost: {{given.lost_cost}}', tone: bad}
+      then: 'One lost message costs as much as {{given.cost_ratio}} spam messages in the inbox'
+  data:
+    derive:
+    - {name: cost_ratio, formula: 'lost_cost / spam_cost'}
+
+- id: audit
+  form: row
+  title: Measuring lost real mail
+  caption: How little real mail may be lost, and where a week of labelling looks
+  reveal:
+  - {id: volume, role: example, label: the mail and the allowance}
+  - {id: where, role: answer, label: where the loss sits and how it is read}
+  row:
+    strips:
+    - label: Each day
+      cells:
+      - {text: '{{messages_per_day}} arrive'}
+      - {text: '{{allowed_lost_per_day}} may be lost'}
+    - label: Mail near the cut-off
+      reveal: where
+      cells:
+      - {text: '{{band_messages_per_day}} score near it', tone: accent}
+      - {text: most of the loss sits here, tone: accent}
+    - label: A week of labelling there
+      reveal: where
+      cells:
+      - {text: '{{audit_per_day}} labelled'}
+      - {text: '{{weekly_audit_lost}} found', tone: good}
+      then: Enough lost mail to measure, if the loss sits in the band
+
+- id: outage
+  form: sequence
+  title: When a part of the filter does not answer
+  reveal:
+  - {id: missing, role: answer, label: the counts do not come back in time}
+  - {id: down, role: answer, label: the text model does not answer}
+  sequence:
+    numbered: true
+    actors:
+    - {id: mta, of: diagram}
+    - {id: cheap, of: diagram}
+    - {id: reputation, of: diagram}
+    - {id: textmodel, of: diagram}
+    - {id: mailbox, of: diagram}
+    messages:
+    - {from: mta, to: cheap, label: 'checks {{given.message_ids[1]}}', detail: 'Message {{given.message_ids[1]}} arrives at {{given.received_at[1]}}, at peak.'}
+    - {from: cheap, to: reputation, label: reads sender counts, lost: true, detail: 'The counts do not come back inside {{feature_budget}}.'}
+    - {from: cheap, to: mta, label: counts marked missing, reply: true, detail: 'The fast filter scores with the counts marked missing, never filled with a normal value. The model was trained with such gaps, and the share of mail that arrives with one is watched.'}
+    - {from: mta, to: textmodel, label: 'reads {{given.message_ids[1]}}', lost: true, reveal: down, detail: 'The text model does not answer inside {{model_budget}}.'}
+    - {from: mta, to: mailbox, label: inbox by the baseline rules, reveal: down, detail: 'The gateway falls back to the baseline: authentication checks, blocklists and the simple sender rules. With a spam chance of {{given.scores[1]}} the message goes to the inbox, and mail keeps flowing while the model is fixed.'}
+
+- id: ramp
+  form: sequence
+  title: A refreshed model on its way to every mailbox
+  reveal:
+  - {id: beside, role: answer, label: it runs beside the live filter first}
+  - {id: share, role: answer, label: it takes a small share of mail}
+  - {id: back, role: answer, label: a guardrail trips and it is taken back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: textmodel, of: diagram}
+    - {id: mta, of: diagram}
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: trainer, to: registry, label: candidate, detail: 'The candidate passed the offline gates on a later slice: spam caught at the cut that meets the floor holds or improves, and its scores are calibrated.'}
+    - {from: registry, to: textmodel, label: runs beside, reveal: beside, detail: 'It scores real mail next to the live model, and no folder changes. Its scores and the live ones are compared.'}
+    - {from: registry, to: textmodel, label: small share, reveal: share, detail: 'It now decides for a small share of mail, with spam in the inbox, not-spam clicks and lost real mail as guardrails.'}
+    - {from: mta, to: textmodel, label: 'reads {{given.message_ids[0]}}', reveal: share}
+    - {from: client, to: events, label: 'not spam {{given.message_ids[0]}}', async: true, reveal: back, detail: 'In the share on the new model, more people rescue real mail from the spam folder, and the not-spam clicks guardrail trips.'}
+    - {from: registry, to: textmodel, label: old model back, reveal: back, detail: 'The rollback is instant, because the last model that passed is still stored. The candidate goes back to the trainer with the slice that failed.'}

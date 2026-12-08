@@ -1,0 +1,308 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Does a song have just one genre and one language?
+    answer: Yes, one of each, given when the song is added. They are the only facts a song carries besides its id.
+  - question: Can songs be removed from a source or moved around?
+    answer: No. Songs are only added at the end of a list.
+  - question: How many songs can a source hold?
+    answer: A few thousand at most. A scan over a source is fine.
+  - question: Does the service keep the playlists it builds?
+    answer: No. A playlist is returned and nothing about it is stored.
+  - question: Do we play the songs, rate them or learn what users like?
+    answer: No. Only the choice of songs is in scope. The recommendation service is just another list of ids.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break if songs were added while a playlist is built, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the PlaylistMixer class directly.
+
+entities:
+  - class: PlaylistMixer
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: Studio
+    responsibility: Owns the two song lists, the proportion and every user's preferences. It chooses the rule for a playlist and hands the work to the mixing, but never decides which song comes next.
+  - class: Song
+    responsibility: One song with its id, genre and language, the facts a rule may ask about.
+  - class: SongSource
+    responsibility: The shape of anything that can list its songs in order, so a new source is a new class. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: ListSource
+    responsibility: Keeps one source's songs in the order added and refuses an empty id or a repeated one.
+  - class: Cursor
+    responsibility: Reads one source from the front for one playlist only, so building never changes a source. It passes over songs a rule refuses or that are already used.
+  - class: Mixer
+    responsibility: Fills a playlist from two cursors, asking one small question which source is due. It knows neither how sources store songs nor what any rule says.
+  - class: Ratio
+    responsibility: Holds the two numbers of the proportion and answers whether the first source is due, with whole numbers and a tie to the first.
+  - class: Filter
+    responsibility: One rule about a single song, allowed or not, as a single replaceable part. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: Blocklist
+    responsibility: Refuses songs whose genre, language or id is in a set. One class with three instances covers all three facts.
+  - class: FilterChain
+    responsibility: Allows a song only if every rule it holds does, and is a rule itself so the mixing asks one question.
+    optional: true
+  - class: Profile
+    responsibility: Everything one user has asked to leave out, and the chain made from it.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: PlaylistMixer keeps two lists and a flag for whose turn it is, and one method loops over them with the checks inline.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in the loop, and the flag cannot do a different proportion.
+    commonMistakes:
+      - A flag that flips each turn between the two sources.
+      - The checks for a repeated song copied into each branch.
+  - id: consume-the-lists
+    name: Take songs off the lists as they are used
+    idea: Building a playlist removes each chosen song from its source so it cannot be picked again.
+    keyInsight: It makes repeats impossible within one build and ruins everything else. The next build is shorter, and a user's preferences would change the lists for everyone.
+    commonMistakes:
+      - A second build that gives a different answer from the first.
+      - Songs passed over for one user lost for all users.
+  - id: split-the-parts
+    name: An owner, a reader, a due rule and one question for each preference
+    strong: true
+    idea: >-
+      A studio owns the lists and each user's profile. Each build makes a cursor for each source, so the lists never change.
+      A small ratio class says which source is due, and the loop only asks it. Every reason to skip a song is a filter, one
+      question about one song, and a user's filters are chained so the loop asks one rule.
+    keyInsight: >-
+      The things that change are the reasons to skip a song and the choice of who goes next. Give each its own small part and
+      keep the loop free of both. A new rule is a new class and the loop never changes.
+    commonMistakes:
+      - Counting a passed-over song as a turn used.
+      - Comparing shares with division, so ties go to the wrong source.
+      - Stopping the loop after count tries instead of when both sources are empty.
+
+wrongApproaches:
+  - id: remove-as-you-read
+    idea: Build a playlist by removing songs from the lists as they are taken.
+    whyWrong: A build must change nothing. The second call sees shorter lists, and one user's preferences would remove songs other users should still get.
+    counterexample: Add c1 to curated and r1 to recommended. Build 2, then build 2 again. What does the second build return?
+    probe: After a build, what has changed in your two lists?
+    figures: [song]
+  - id: rules-in-the-loop
+    idea: Check genre and language with if statements inside the loop that fills the playlist.
+    whyWrong: Every new kind of preference edits the loop that picks songs, and the checks tangle with the alternating.
+    counterexample: A new kind of rule arrives that looks at some other fact about a song. Count the places you must open to add it.
+    probe: If a new reason to leave out a song came tomorrow, which methods would you edit?
+    figures: [chain]
+  - id: count-the-skips
+    idea: When a source passes over a song, count that as its turn used.
+    whyWrong: A source with many refused or repeated songs then loses turns it never got, and the mix drifts away from what was asked.
+    counterexample: Curated has s1 then s2, and recommended has s1 then s3. Curated gives s1. What should recommended give next, and does skipping its own s1 cost it the turn?
+    probe: When a source passes over a song, whose turn is it afterwards?
+    figures: [passed]
+  - id: flip-flop
+    idea: Keep one flag that flips between the two sources on every song.
+    whyWrong: It can only do an equal mix. A different proportion, or a source that has run short, breaks it.
+    counterexample: The service wants three songs from one source for each song from the other. What does your flag do? And what does it do when one source is empty?
+    probe: How does your code know which source is behind in its share?
+    figures: [turns]
+
+hints:
+  - level: 1
+    text: Who owns the lists of songs, and who decides which song comes next? Try to give those two jobs to different classes.
+    when: Their classes are drawn but the lists and the loop that picks songs are in one class.
+  - level: 2
+    text: If you built two playlists in a row, what must be true of the lists in between? Where does your code remember how far it has read?
+    when: Building a playlist changes the lists or leaves state behind.
+  - level: 3
+    text: Give each build its own way of reading each source from the front, so that reading never changes the source.
+    when: They see the problem but not how to split it.
+  - level: 4
+    text: Decide which source is due next in one small place, so the loop that fills the playlist has no arithmetic in it.
+    when: The loop has a flag or branches about whose turn it is.
+  - level: 5
+    text: Make each reason to skip a song a small object with one question, whether this song is allowed, and let the loop ask it.
+    when: The checks for genres and languages sit inside the loop and a new kind of rule would mean editing it.
+
+deepDives:
+  - question: Walk me through build when the source whose turn it is has run out. Who gives the next song, and what has changed in your lists afterwards?
+    goodAnswer: The other source gives it. The lists have not changed, because each build reads from its own position and writes nothing to a source.
+    stage: mix
+    push: Build the same playlist twice in a row. Point to the line that makes the second build start from the front of each list.
+    figures: [song, classes-map]
+  - question: The same song id sits in both sources. What does your playlist do with it, and does a skipped song cost its source the turn?
+    goodAnswer: It is used once. The set of used ids makes the second copy be passed over, and the source goes straight on to its next song in the same turn, so the turn is not lost.
+    stage: mix
+    push: Recommended gives s1 first and curated reaches its own s1 later. Which set stops the second copy, and when is the id put in it?
+    figures: [passed]
+  - question: A song is added while another thread is building a playlist. What can go wrong, and where would a lock go?
+    goodAnswer: The reader looks at the live list, so it may see the new song or a half-written one, and plain lists and sets can be corrupted by two writers. One lock on the class that owns the lists, taken in every method including the build, fixes it. A build can copy each list at the start to hold the lock for less time.
+    stage: mix
+    push: Your build copies each list at the start. What does a song added a moment later do to a build that is already running?
+    figures: [classes:base]
+  - question: With three parts to one, who is due after curated, recommended and curated? Show me the sum.
+    goodAnswer: Curated is due while its count times the other's parts is at most the other's count times its own parts. After 2 and 1 that is 2 times 1 against 1 times 3, so curated again. Whole numbers only, and a tie goes to curated.
+    stage: ratio
+    push: Why multiply instead of dividing the counts by the shares, and what would a decimal get wrong on a tie?
+    figures: [turns]
+  - question: Does a song passed over, or one from the fallback source, count towards its source's share?
+    goodAnswer: A passed-over song does not count. A song from the fallback source counts for the source that gave it. Only songs really in the playlist count.
+    stage: ratio
+    push: Curated is due but has nothing left, so recommended gives the song. Whose count goes up, and who is due next?
+    figures: [turns]
+  - question: A user has left out most of one source. How does the playlist keep its proportion?
+    goodAnswer: A left-out song is passed over without counting, so the proportion holds among the songs that remain. A source that is all left out simply runs short and the other fills the rest.
+    stage: filters
+    push: Every curated song is left out for this user. What does the playlist look like, and does the loop know why?
+    figures: [build]
+  - question: Where does a new kind of rule go, and what in the mixing changes?
+    goodAnswer: A new class that answers whether one song is allowed, added to the user's chain. The mixing and the cursor ask one question and do not change.
+    stage: filters
+    push: A rule must now see the playlist so far, not one song alone. Does it fit the same one-question shape, and if not, where does it go?
+    figures: [chain, classes:filters]
+  - question: What did hiding one single song change in your code, and what did it leave alone?
+    goodAnswer: One more list in the user's chain, keyed on the id, and one more method in the studio and the outer class. The mixing, the cursor and the due rule did not change.
+    stage: mute
+    push: The song is hidden before anyone has added it. What does your code store, and what happens when it is added later to both sources?
+    figures: [chain:muted, classes:mute]
+
+followUps:
+  - question: A user wants to hide one particular song for good, whichever source it comes from. What changes?
+    goodAnswer: One more rule of the same kind, keyed on the song id instead of a genre or a language. It hides both copies, may be set before the song exists, and the code that mixes does not change.
+    twist: mute
+    figures: [chain:muted, classes:mute]
+  - question: A third source arrives, trending songs, with its own share of the mix. What changes?
+    goodAnswer: A new source class that lists its songs, and the mixing takes a list of sources and shares instead of two, picking the one most behind. A separate call sets the third share, so today's callers keep working.
+    twist: third-source
+    figures: [classes-map]
+  - question: Songs a user heard in the last week should not come back. How would you add that?
+    goodAnswer: Another rule next to the existing ones, which asks a record of what each user heard and when. The time comes in as a whole number on the calls, and the record lives outside the mixing.
+    twist: listening-history
+    figures: [chain]
+  - question: No more than two songs of one genre should come in a row. Where does that go?
+    goodAnswer: It depends on the playlist so far, so it is not a rule about one song alone. Give the mixing one place to ask whether a song may come next, with a second small interface for rules that see the playlist so far, and leave the existing rules as they are.
+    twist: genre-spread
+    figures: [chain]
+  - question: Each user should get their own proportion. What changes?
+    goodAnswer: The proportion moves to the user's profile, with the service's as the fallback. The mixing already takes the proportion as an argument, so it does not change.
+    twist: per-user-mix
+    figures: [turns]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: Building twice gives the same playlist, a source that runs out is filled by the other, and a repeated id is passed over without costing a turn. Each guards a rule that is easy to break silently.
+    figures: [passed, song]
+
+rubric:
+  - dimension: modelling
+    strong: Separates owning the lists, reading them, choosing who is due and judging one song. Keeps the playlist as a plain list and a preference as a small rule.
+    weak: One class that owns the lists and loops over them, or a class for every noun including a Playlist with no behaviour.
+  - dimension: extensibility
+    strong: A new reason to skip a song is a new class and the loop does not change. They can say which classes stay untouched when a source or a proportion changes.
+    weak: Each new rule or source is another branch in the loop, and a twist means editing the loop and the checks together.
+  - dimension: correctness
+    strong: Building changes nothing, a skipped song costs no turn, ties go to curated, shares are compared with whole numbers, and the loop stops when both sources are empty.
+    weak: Songs removed as they are used, skips counted as turns, decimals for shares, or a loop that stops after count tries.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, one place for each rule, the same name for the same idea in both languages, and answers like false only at the outer class.
+    weak: Long methods with copied checks, names that do not say what a thing does, and flags passed between classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what decides the next song first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws players, ratings and accounts nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stages' and twists' words: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - composite
+  - iterator
+  - chain
+  - ratio
+  - parts
+  - block
+  - blocklist
+  - mute
+  - muted
+  - trending
+  - heard
+  - Studio
+  - Cursor
+  - Ratio
+  - Profile
+  - Blocklist
+  - FilterChain
+  - AllowAll
+  - ListSource
+safeWords:
+  - {for: strategy, say: a piece that can be swapped}
+  - {for: composite, say: many rules asked as one}
+  - {for: iterator, say: a reader that walks a list}
+  - {for: chain, say: the rules asked in turn}
+  - {for: ratio, say: the share of each source}
+  - {for: parts, say: each source's share}
+  - {for: block, say: leave out}
+  - {for: blocklist, say: a list of what to leave out}
+  - {for: mute, say: hide one song}
+  - {for: muted, say: hidden}
+  - {for: trending, say: a third source}
+  - {for: heard, say: played before}
+  - {for: Studio, say: the owner of the lists}
+  - {for: Cursor, say: the reader of one source}
+  - {for: Ratio, say: the shares}
+  - {for: Profile, say: one user's preferences}
+  - {for: Blocklist, say: a list of what to leave out}
+  - {for: FilterChain, say: the rules asked as one}
+  - {for: AllowAll, say: the rule that lets everything through}
+  - {for: ListSource, say: a list of songs}
+
+interviewerNotes: >-
+  The marks are in three places: whether the lists and the loop that picks songs are different parts, whether reading a source
+  leaves it unchanged so that building twice gives one answer, and whether every reason to skip a song is one small question
+  that the loop asks. Most candidates start with a flag that flips between the two lists; let them say it, then ask what it does
+  when the proportion is not equal. Save time for the twists, since the new kind of rule shows whether the loop is really
+  untouched, and the shared lists show whether they see the same split again. In an implementation round keep to the stage that
+  is open. Do not hint at proportions, preferences or hiding a song early, and when a stage's tests pass, give the next stage
+  in a sentence or two. If their code passes but the checks sit inside the loop, the twists are where they find out, so do not
+  tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what changes. A mixer that alternates between two lists needs one loop. But the questions that follow are all
+    about choosing differently, a different share, a skipped song, a new kind of rule. So give each decision its own small
+    home and keep the loop free of them. Reading the lists with a reader that belongs to one playlist keeps the lists safe, so
+    building twice gives one answer. Each reason to skip a song is one question about one song, and many of them are asked as
+    one. The last idea is about counting. Only songs that really go into the playlist count for their source, and the share is
+    compared with whole numbers, so ties are exact.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it a question
+    - Comparing two fractions by multiplying instead of dividing
+  analogies:
+    - A radio host with two crates of records. A bookmark in each crate marks how far this show has got, and the crates are never touched.
+    - A doorman with a list of rules, each of which looks at one guest. The host asks the doorman one question and never reads the rules.
+  practiceVariants:
+    - change: A third source with its own share of the mix.
+      teaches: The mixing should take a list of sources, and a source only needs to list its songs.
+    - change: Songs a user heard recently should not come back.
+      teaches: A new rule of the same kind, with the record kept outside the mixing and the time passed in.
+    - change: No more than two songs of one genre in a row.
+      teaches: A rule that needs the playlist so far is a different question, so it gets its own small interface.
+  lesson:
+    - ask: Two lists of songs and a loop that picks from them. Follow one build of a playlist. Which of those jobs should live apart, and why?
+      goal: Keeps owning the lists apart from building a playlist, so a build only reads the lists and changes nothing.
+    - ask: Open the part that reads a list. You build the same playlist twice. What must be true of the lists in between, and where does a build remember how far it has read?
+      goal: Gives each build its own reader per source that starts at the front, so building twice gives the same answer.
+      figures: [song]
+    - ask: Open the part that keeps a list. Curated and recommended both hold the same song. What does the playlist do with it, and does that cost a turn?
+      goal: Passes over an id already in the playlist and lets the same source give its next song in the same turn.
+      figures: [passed]
+    - ask: Curated runs out halfway through. What fills the rest, and when does the loop stop?
+      goal: Lets the other source give the song when the one due is empty, and stops at count songs or when both are empty.
+    - ask: The service wants three curated songs for each recommended one. What did that touch, and how does your code know who is due next?
+      goal: Compares each source's count times the other's share in whole numbers, gives a tie to curated, and keeps that sum in one small place.
+      figures: [classes:ratio, turns]
+    - ask: Which songs count towards a source's share?
+      goal: Counts only songs that go into the playlist, for the source that gave them, so skips never count and a fallback song counts for its giver.
+      figures: [turns:due]
+    - ask: A user never wants to hear rock. What did that touch, where is it decided so the loop that fills the playlist does not change, and who asks what for one playlist of two?
+      goal: Makes each reason to skip a song a small object with one question about one song, asked as one by the reader, and traces the user's rule handed to the mixing, the share asked who is due, and the reader passing over what the rule refuses without counting it.
+      figures: [classes:filters, chain, build]
+    - ask: A user wants to hide one particular song for good, from both sources. What changes?
+      goal: Adds one more rule of the same kind keyed on the song id, and says the mixing and the readers stay untouched.
+      figures: [chain:muted, classes:mute]

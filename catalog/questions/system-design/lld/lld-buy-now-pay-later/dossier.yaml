@@ -1,0 +1,293 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do we take a real payment method, send receipts or arrange delivery?
+    answer: No. The service only records what is bought and what is paid. Payment methods, receipts and delivery are out of scope.
+  - question: Can an order be cancelled?
+    answer: No. Once an order is made it stays until it is paid.
+  - question: Can the stock of an item be topped up later?
+    answer: Not for now. Items are loaded once with their count.
+  - question: Is there interest or any charge for buying on credit?
+    answer: No. The user owes the price and nothing more.
+  - question: Do I need to keep a history of past payments?
+    answer: No. Only what is still owed and the state of each order matter.
+  - question: How many users and orders can there be?
+    answer: A few thousand at most. A loop over a user's orders, or over all orders, is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two buyers at once, but don't build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the PayLater class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: PayLater
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: Shop
+    responsibility: The one place where stock, accounts and orders change. It runs every check before any change, so every rule is written once.
+  - class: Account
+    responsibility: One user's limit, orders and default count. It adds up what is owed and says how much credit is left, and it keeps no second number for dues.
+  - class: Order
+    responsibility: One purchase with its total, due day and unpaid amount. It takes a payment up to what it owes and says its own status.
+  - class: Item
+    responsibility: A name, a price and the units left. It holds the stock and nothing else.
+  - class: BlockPolicy
+    responsibility: The rule for whether an account may not buy, as one replaceable part with a single method. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: MaxDefaults
+    responsibility: The first blocking rule. It blocks an account once its defaults reach a number.
+    optional: true
+  - class: FeePolicy
+    responsibility: The rule that gives the fee for an order that has just defaulted, as one replaceable part. Python can leave it to duck typing.
+    optional: true
+  - class: FlatFee
+    responsibility: The first fee rule. It gives the same amount for every order.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: PayLater keeps maps of users, items and orders and does every check inline in each method.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule is another branch in buy, and the amount owed is worked out in several places.
+    commonMistakes:
+      - The credit sum copied into buy and into the code that reports credit, so the two drift apart.
+      - The stock taken before the credit has been checked.
+  - id: user-does-everything
+    name: A User class that buys and pays for itself
+    idea: A User object holds its limit and orders, checks its own credit, places orders and takes payments.
+    keyInsight: The stock is shared between users, so a user can't change it alone. The purchase ends up split between the user and whoever holds the items, with no single place for the checks.
+    commonMistakes:
+      - A running dues counter on the user that every change must remember to update.
+      - Rules about blocking written inside the user's own methods.
+  - id: one-class-moves-everything
+    name: One class makes every change, with small answerers around it
+    strong: true
+    idea: A shop owns the stock, the accounts and the orders, and every purchase, payment and default check is one of its methods. An account adds up what its orders owe. An order tracks its own unpaid amount and a flag for a default. Two small replaceable parts answer who is blocked and what fee applies.
+    keyInsight: Keep the unpaid amount only on the order and let the account add up, so credit has one source. Check everything before the first change, so a refusal leaves nothing behind. The questions that change get their own class with one method, so a new rule is a new class and the purchase flow never moves.
+    commonMistakes:
+      - The blocking rule read as a constant instead of asked of a small part.
+      - Defaults worked out from dates each time, so paying late would forget one.
+
+wrongApproaches:
+  - id: rules-inside-buy
+    idea: Decide who may buy with a chain of if statements inside buy.
+    whyWrong: Every new rule for who may buy edits the purchase flow, and the same condition gets copied into each branch.
+    counterexample: A different rule arrives for who may buy, based on something other than a count. Count the methods you have to open.
+    probe: If the rule for who may buy changed tomorrow, which methods would you edit?
+    figures: [buy, classes:defaults]
+  - id: dues-counter
+    idea: Keep a number for what each user owes and update it on every purchase and payment.
+    whyWrong: There are now two sources of truth, the number and the orders, and the first path that forgets to update the number leaves the credit wrong.
+    counterexample: A payment of 350 spreads over two orders. Then another change touches the balance of an order. Is your number still equal to the sum of the orders?
+    probe: Where does the amount owed come from, and how many places change it?
+    figures: [spread]
+  - id: take-stock-first
+    idea: Take the units from the stock, then check the credit, and put the units back if the credit is short.
+    whyWrong: A refused request has already changed something, and the repair can be forgotten.
+    counterexample: Ann has 100 cents of credit and asks for one unit costing 150, with 5 in stock. After the call returns the empty string, how many are in stock?
+    probe: After a purchase that is refused, what has changed in your service?
+    figures: [checks]
+  - id: count-every-check
+    idea: Add one to the user's default count every time the check finds a late order.
+    whyWrong: The same late order is found again by every later check, so one missed deadline counts many times and blocks a user too soon.
+    counterexample: One order is late. The check runs on day 40, then on day 41, then on day 42. How many defaults does the user have?
+    probe: How does your code know that an order has already been counted?
+    figures: [days]
+  - id: float-money
+    idea: Hold money as decimals.
+    whyWrong: Floats round differently in each language, and every amount here is a whole number of cents.
+    counterexample: A price of 3000000000 cents times a quantity of 3 is larger than a 32-bit number. What type holds the total?
+    probe: What type holds a price and a total, and what happens at nine billion?
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+    figures: [checks]
+hints:
+  - level: 1
+    text: Which single place in your code decides whether a purchase may go through?
+    when: Their classes are drawn or written but the checks are spread over several methods.
+  - level: 2
+    text: What would you want an account to be able to tell you, so the purchase check can ask instead of calculating?
+    when: They answered level 1 but the buy method still adds things up itself.
+  - level: 3
+    text: Put every check before the first change, so a refused purchase leaves the stock and the account as they were.
+    when: A refused request leaves part of its work behind.
+  - level: 4
+    text: Keep the amount still owed on each order and let the account add them up, so there is one number to keep right.
+    when: They keep a separate total for each user that has to be updated everywhere.
+  - level: 5
+    text: Keep the stock and the orders where one method can reach them, so one method does the check and the change together.
+    when: The change is split between classes that can't see each other's data.
+
+deepDives:
+  - question: Walk me through a purchase the user can't afford. What has changed when it returns?
+    goodAnswer: Nothing. The lookups, the quantity check, the stock check and the credit check all run before the stock or any order is touched, so a refused call leaves no mark and uses no order number.
+    stage: purchases
+    push: >-
+      The item is now out of stock as well as the credit being short. Which check answers first, and does that order matter to the caller?
+    figures: [checks]
+  - question: Where does the credit a user has left come from, and how many places change it?
+    goodAnswer: The limit minus the sum of what the user's orders still owe. Only the orders hold an amount, so one place is the source and the account just adds it up.
+    stage: purchases
+    push: >-
+      A later change alters what one order owes. How many places must change for the credit to stay right, and why?
+    figures: [classes:base]
+  - question: Two purchases by one user arrive at the same moment, with credit for only one. What goes wrong and how would you protect it?
+    goodAnswer: Both see enough credit and both go ahead, so the user ends over the limit. The check and the change must be one step, which is the shop's buy. One lock on the shop is correct, and a lock for each user lets different users buy at once, with the stock needing its own lock taken after the user's.
+    stage: purchases
+    push: >-
+      You chose a lock for each user. Two users buy the last pen at the same moment. What protects the stock, and in what order are the locks taken?
+    figures: [checks]
+  - question: How does a payment of 350 spread over an order owing 300 and one owing 200, and what if it were 600?
+    goodAnswer: The oldest order takes 300 and the next takes the remaining 50, so the call returns 350. With 600 the two orders take 500, the call returns 500, and the rest is not taken.
+    stage: payments
+    push: >-
+      The payment covers both orders exactly. What do the two orders show afterwards, and what does the next payment of any amount return?
+    figures: [spread]
+  - question: How do you make sure a late order counts as a default only once?
+    goodAnswer: The order has a flag that the check sets when it marks the order, and the check skips orders already marked. A payment later clears the debt but never clears the flag or the count.
+    stage: defaults
+    push: >-
+      The user pays the marked order in full later. What happens to its status, its flag and the user's count?
+    figures: [days, order]
+  - question: On which day is an order bought on day 1 late, and what does a user with enough defaults still get to do?
+    goodAnswer: The due day is 31 and it is late from 32, strictly after the due day. A blocked user can't buy but can still pay, because the payment path never asks the blocking rule.
+    stage: defaults
+    push: >-
+      The block count is lowered while a user already has that many defaults. When does the block take effect, and which call reads it?
+    figures: [days, buy]
+  - question: How does a late fee fit in without touching the purchase flow, and what does it do to the credit?
+    goodAnswer: A small rule gives the fee, and the check adds it to the order's unpaid amount when it marks the order. Credit, dues and payments already read that amount, so the fee counts against the limit and payments clear it, and the credit can go below zero.
+    stage: fees
+    push: >-
+      The extra cost pushes a user's credit below zero. What does available_credit report, and what happens to the next purchase?
+    figures: [classes:fees, order]
+
+followUps:
+  - question: A late order should now cost extra. What changes?
+    goodAnswer: A fee rule with one method that the default check asks, and the fee lands on the order's balance, so credit and payments need no change. The purchase flow never moves.
+    twist: late-fees
+    figures: [classes:fees]
+  - question: Block a user when the money overdue passes a limit, not when the defaults pass a count. How would you add that?
+    goodAnswer: A new class that implements the blocking rule, chosen where the count rule is today. It reads the account, so the account must say how much of what it owes is overdue. The buy flow only asks yes or no and doesn't change.
+    twist: new-block-rule
+    figures: [classes:defaults]
+  - question: Two purchases by one user arrive at the same moment. How do you keep them within the limit?
+    goodAnswer: Make the credit check and the recording of the order one step for that user, with a lock for each user so others buy at once. The stock needs a lock for each item taken after the user's, so two calls can't wait on each other.
+    twist: simultaneous-buys
+    figures: [checks]
+  - question: A user returns an item before paying. What changes?
+    goodAnswer: The order's unpaid amount goes down and the stock goes up through the same parts buying uses, and the credit comes back by itself. Settle what happens to money already paid on a part-paid order, and to an order already late.
+    twist: returns
+    figures: [order]
+  - question: An order may be paid in three equal parts due a month apart. How do you add it?
+    goodAnswer: An order holds several parts, each with an amount and a due day, and the default check looks at each one. Settle first whether one missed part is one default or the whole order counts once. A payment goes to the oldest unpaid part first.
+    twist: installments
+    figures: [spread]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused purchase changes nothing, spending exactly the credit left works and one cent more does not, and a payment spreads oldest first. Each guards a rule that is easy to break silently.
+    figures: [checks, spread, days]
+
+rubric:
+  - dimension: modelling
+    strong: Finds one class that makes every change, an account that adds up what its orders owe, and an order that holds its own unpaid amount. Keeps the question of who is blocked, and what a fee is, as small replaceable parts.
+    weak: A User class that does everything, a separate dues number beside the orders, or classes for things with no behaviour.
+  - dimension: extensibility
+    strong: A new blocking rule or fee rule is a new class and one place that chooses it. They can say which classes stay untouched when a twist arrives.
+    weak: Each new rule is another branch in buy, and a twist means editing the purchase flow, the account and the order together.
+  - dimension: correctness
+    strong: Refused requests change nothing, a payment goes oldest first and never takes more than is owed, a default counts once, the due day is not late, and the sums are whole numbers in a long.
+    weak: Stock used by a refused purchase, a default counted on every check, the due day treated as late, or money as floats.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, each rule written once, and sentinels only in the outer class.
+    weak: Copied credit sums, empty strings and false passed between inner classes, and names that don't say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that decide whether a purchase may happen first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or talks about cards and delivery nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stage's and twists' words, held back until the room shows them.
+neverReveal:
+  - strategy
+  - BlockPolicy
+  - FeePolicy
+  - FlatFee
+  - MaxDefaults
+  - installment
+  - refund
+safeWords:
+  - for: "strategy"
+    say: "a part that can be swapped for another"
+  - for: "BlockPolicy"
+    say: "the rule for who may not buy"
+  - for: "FeePolicy"
+    say: "the rule for what a late order costs"
+  - for: "FlatFee"
+    say: "the same extra amount on every late order"
+  - for: "MaxDefaults"
+    say: "the rule that counts defaults"
+  - for: "installment"
+    say: "paying in parts"
+  - for: "refund"
+    say: "money given back"
+
+interviewerNotes: The marks are in three places. Whether the amount owed has a single source on the orders, whether a purchase checks everything before it changes anything, and whether the questions that change get their own small class. Most candidates start with a User class that holds a dues number; let them say it, then ask who updates that number on a payment and on every other change. In an implementation round keep to the stage that is open. Don't hint at payments, deadlines or fees early, and when a stage's tests pass, give the next stage in a sentence or two. Save time for the twists. The new blocking rule shows whether the buy flow only asks a question, and the fee shows whether credit and payments needed any change at all. If their code passes but the rule for who may buy sits inside buy, the twists are where they find out, so don't tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from what must be true before a purchase happens, and put all of it in one method, checked before anything changes. The amount owed is the key idea. Keep it on each order and let the account add it up, and credit, dues, payments and fees all read the same number. A payment is a loop over orders oldest first, and a default is an order that is late, still owes something and has not been counted, which a flag on the order records once. The questions that keep changing, who is blocked and what a fee is, deserve a small home each, so a new rule is a new class and the purchase flow does not move.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it a question
+    - Whole-number sums that stay exact, and what overflows a 32-bit number
+  analogies:
+    - A shop till is the only place where goods leave and debts are written, so every rule is checked at one till.
+    - A tab at a bar is the sum of the unpaid slips. Nobody keeps a second total, they just add up the slips.
+  practiceVariants:
+    - change: Block a user when the money overdue passes a limit.
+      teaches: A new rule is a new class with one method, and the account must be able to say what is overdue.
+    - change: Two purchases by one user at the same moment.
+      teaches: Making the check and the change one step, and a lock for each user with the stock locked after it.
+    - change: Pay an order in three parts, each with its own due day.
+      teaches: Moving from one due day to several, and settling what counts as one default.
+  lesson:
+    - ask: >-
+        Ann buys three pens on credit, and the shop is asked whether she is blocked. Follow that one call through the classes.
+      goal: >-
+        Says the shop turns away what it can see at once, asks the rule whether the account is blocked, asks the account for its credit, checks stock and the total, and only then changes the stock and makes the order.
+      figures: [buy]
+    - ask: >-
+        Open the shop. Ann asks for three pens. What must be true before anything changes, and what changes after?
+      goal: >-
+        Lists every check first, while nothing has changed, user, item, quantity, not blocked, stock and credit, then makes all the changes in a row with no check between them.
+      figures: [checks]
+    - ask: >-
+        Open the account. Where does the credit a user has left come from?
+      goal: >-
+        Works the credit out as the limit minus what the account's orders still owe, so no second number is kept in step.
+      figures: [checks]
+    - ask: >-
+        Payments arrive. Ann pays more than her oldest order owes. What did that change touch, and where does the money go?
+      goal: >-
+        Applies a payment to the user's orders oldest first, each taking the smaller of the money offered and what it owes, and passes the rest on.
+      figures: [classes:payments, spread]
+    - ask: >-
+        What can happen to one order, from the purchase until it is paid?
+      goal: >-
+        Names unpaid, partial, overdue and paid, says a payment short of the rest keeps an order partial, and that a missed due day makes it overdue.
+      figures: [order]
+    - ask: >-
+        The check for defaults runs on several days around the due day. What did that change touch, when is an order late, and how often is it counted?
+      goal: >-
+        Marks an order that still owes only when the day is strictly after its due day, and counts it only once.
+      figures: [classes:defaults, days]
+    - ask: >-
+        A user with too many defaults may not buy. Where does that rule live, so a different rule can replace it?
+      goal: >-
+        Keeps the rule as a small replaceable part the shop asks before a purchase, so a different rule changes nothing in the shop.
+      figures: [classes:defaults, buy]
+    - ask: >-
+        A late order should now cost extra. What did that change touch, and what does the extra do to the credit?
+      goal: >-
+        Asks a fee rule for the extra when an order is marked late, adds it to what the order owes, and so lowers the credit left.
+      figures: [classes:fees]

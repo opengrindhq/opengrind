@@ -1,0 +1,369 @@
+<section step="1">
+<p>People You May Know looks like the recommendation questions you have seen: find candidates, rank them, show the top few. Three things make it its own problem. The candidates live in a graph, and walking that graph two steps out explodes for well-connected members. The thing being recommended is a person who has a say: a suggestion only succeeds if the other side accepts. And the system feeds itself: the friendships it creates become the graph, the features and the labels it learns from next. On top of that sits a hard promise in the question. Some people must never be suggested, and some reasons must never be shown.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How big is the network, and how often do people see suggestions?</p><p><b>Interviewer:</b> About {{members}}, and {{dau}} visit on a usual day. A visiting member opens a list of suggestions about {{lists_per_member}} a day, as a page of its own or as a card in the feed, and each list shows {{shown}}.</p></div>
+<div class="talk"><p><b>You:</b> What does a good suggestion achieve? A click on the card, a sent request, or something more?</p><p><b>Interviewer:</b> The business wants members to build a network they use, because people with friends on the network come back. A request nobody accepts isn't worth much, and one that annoys the receiver is worse than nothing.</p></div>
+<div class="talk"><p><b>You:</b> What do we know about the graph? Only friendships, or also groups, schools and workplaces?</p><p><b>Interviewer:</b> Friendships, the groups people join, schools and workplaces from profiles, and address books for members who chose to upload them. Members make about {{new_edges_per_day}}, and the graph store takes them in every hour.</p></div>
+<div class="talk"><p><b>You:</b> What are the privacy rules exactly?</p><p><b>Interviewer:</b> Members can turn off being found by phone number or by email, or turn off being suggested at all. Blocks work both ways. Nothing we show may reveal someone's private contacts or a hidden friend list.</p></div>
+<div class="talk"><p><b>You:</b> What about someone who joined today?</p><p><b>Interviewer:</b> About {{new_members_per_day}} join. They have no friends yet, and they are the members who most need good suggestions.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>"Help members build a network they use" is a business goal. A model needs a prediction for one viewer and one candidate, and a label to learn it from. {{fig:framing}} narrows one into the other.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>Members build friendships they use, and keep coming back because of them</td><td>The interviewer said so. A large network nobody talks to is not the goal.</td></tr>
+<tr><td>What the model predicts</td><td>For a viewer and a candidate: will the viewer send a request, will the candidate accept it, will the candidate report it, and will the two talk once connected</td><td>A friendship needs both sides. One number for the viewer alone ignores the person who must say yes.</td></tr>
+<tr><td>The positive</td><td>A request sent from the suggestion's card and accepted within {{label_window}} of the send; talking within {{use_window}} of connecting is a further label</td><td>A send is half of it. The deep dive in step 2 tests why sends alone mislead.</td></tr>
+<tr class="picked"><td>The task</td><td>Order each member's candidates by expected friendships made, worth more when likely to be used, less a cost for requests the receiver reports</td><td>Only the top {{shown}} are seen, and a suggestion's worth depends on both people.</td></tr>
+</tbody></table><figcaption>The goal, narrowed step by step into something a model can learn</figcaption></figure>
+<p>Note what this rules out. We don't want to predict clicks on the card: people tap a familiar face out of curiosity. And we don't want sends on their own: the easiest way to raise sends is to suggest well-known people, who rarely accept.</p>
+
+<h3>How we will know it worked</h3>
+<p>Offline, we judge two things apart: whether the candidates contain the people a member goes on to befriend, and whether the ranker puts the right ones at the top. Online, we judge friendships made and used. {{fig:metrics}} lists them, with the guardrails a launch must not hurt.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, candidates</td><td>Of the friendships members made in the next week by any route, the share whose other person was in the member's stored list</td><td>Whether the candidate step can find the right people at all, whatever the ranker does</td></tr>
+<tr><td>Offline, ranking</td><td>On a held-out week: each head's log loss and calibration on its own rows; how high the accepted friendships sat among the suggestions shown; and, on lists with a random slot, the friendships a new order would have made there, weighted by one over the slot's chance. By country and for new members</td><td>Whether the chances can be multiplied, whether the order puts friendships first, and a fair estimate for candidates the old order didn't favour</td></tr>
+<tr class="picked"><td>Online, main</td><td>Friendships made from suggestions and used within {{use_window}} of connecting, counted for both members, per member per week</td><td>The goal: friendships that are used, not only accepted. Both members gain one, so both are credited</td></tr>
+<tr><td>Online, guardrail</td><td>Reports of "I don't know this person" per request, requests left unanswered, requests received per member per day, blocks within a week of connecting, new members' friends after two weeks, latency</td><td>That the gain didn't come from pestering receivers, from strangers, or from leaving new members behind</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth testing; the experiment decides what ships</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The numbers decide where candidates can be found and how much the model may cost, so work them out now.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>Four of them shape the design. Members ask for {{peak_qps}} at peak, and see {{impressions_per_day}}. Those lead to {{requests_per_day}} and {{accepts_per_day}}, which is {{suggested_share}} of all new friendships: the system makes over half the edges of the graph it reads, which step 4 comes back to. Two hops from an average member reach {{avg_paths}}, and from a best-connected one {{heavy_paths}}; step 3 shows why that rules out walking the graph on every request. And labels are plentiful: unlike a search engine, we have tens of millions of positives a day, so the hard part is not how many labels there are but what they mean.</p>
+<p>We leave out the graph store itself, how members send and accept requests, notifications, people search, and the policy that decides who is a minor. We assume the graph store gives us each member's friends, groups, schools, workplaces and uploaded contacts, and that a settings service holds each member's choices.</p>
+</section>
+
+<section step="2">
+<p>A suggestion system learns from what was logged when a suggestion was shown and what happened after. Two things make the logging harder here than for a feed. The label arrives late, because the receiver may answer days later. And the graph the features come from keeps moving, partly because of the suggestions themselves.</p>
+
+<h4>What we log</h4>
+<p>Every list gets an id. When it is shown, we log each suggestion, its place in the list, which sources found it, and the features the ranker used. When the viewer sends a request or dismisses a card, the event carries the list's id. When the receiver accepts, ignores or reports the request, that event carries the request's id, which points back to the list. A send counts for a suggestion only if it is made from that card, so the send label is known once the list is gone. The accept and report labels close {{label_window}} after the send, and the use label {{use_window}} after the two connect. Until its window closes a label is missing, not zero, and the head that needs it doesn't train on the row. A small share of slots hold a candidate picked at random from below the top, with the chance logged; the deep dive in step 4 says why.</p>
+
+<h4>The features</h4>
+<p>{{fig:features}} groups them by what they describe. The last column says how fresh each must be, which decides where it is computed.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>The pair in the graph</td><td>Mutual friends; the same count with each shared friend weighted down by how many friends they have; shared groups; the same school or workplace in overlapping years; one has the other's number</td><td>Hourly, from the friendships the graph store took in</td></tr>
+<tr><td>The pair as vectors</td><td>How close the two members' graph vectors are</td><td>Vectors trained weekly; a member whose friends changed gets a quick update hourly</td></tr>
+<tr><td>The viewer</td><td>Friend count, how long they have been a member, how many requests they sent and had accepted lately, country, language</td><td>Daily</td></tr>
+<tr><td>The candidate</td><td>Friend count, how many requests they received and accepted lately, how often they were suggested today, account age</td><td>Daily, and the suggested-today count in seconds</td></tr>
+<tr><td>The request's state</td><td>Already friends, pending, dismissed, blocked either way, opted out</td><td>At request time, from the privacy filters</td></tr>
+</tbody></table><figcaption>Features, by what they describe and how fresh they must be</figcaption></figure>
+<p>The weighted count deserves a word. A mutual friend who has {{heavy_friends}} says little about whether two of them know each other; a mutual friend with thirty friends says a lot. So each shared friend counts one over the log of their friend count. That one feature does much of the work of a far bigger model.</p>
+
+<h4>One example</h4>
+<p>{{fig:example}} shows four rows of one list. The first became a friendship that was used, the second was ignored, the third was reported, and the fourth was never sent. The third was placed at random below the ranker's top, and its chance was logged. Beside them sit the features the ranker was served for each row, kept in their own table; the second deep dive below says why they are never looked up later.</p>
+<figure data-figure="example"></figure>
+<p>Rows with no send far outnumber the rest: at a {{send_rate}} send rate, ninety-eight of every hundred rows are suggestions nobody acted on. We keep every row with a send and a sample of the others, weighting the sample back up in training so the chances stay true.</p>
+<p>The place matters too. A list is a row of cards, and the first few are seen by nearly everyone while the last are seen by few, so a card earns sends partly for being first. The place is a feature in training and set to the first slot for every candidate at serving, so candidates are compared as if shown in the same spot. The random slots, which land at random places, let us check how much the place alone is worth.</p>
+
+<h3>What counts as a good suggestion</h3>
+<p>The label decides what the ranker becomes good at. {{fig:labels}} takes four suggestions to one member and judges them two ways. Ana sent requests to a school friend, a friend's coworker and a name everyone in town knows, and scrolled past a member of one of her groups. The school friend accepted and they talked. The coworker ignored it. The well-known person said they didn't know her.</p>
+<figure data-figure="labels"></figure>
+
+<h4>Option 1: sends</h4>
+<p>Quick to arrive, and plentiful: {{requests_per_day}}. But a send only measures the viewer's wish. A model trained on sends learns to suggest people the viewer finds interesting, and well-known people are always interesting. Their inboxes fill with requests they ignore.</p>
+
+<h4>Option 2: accepted friendships</h4>
+<p>Both sides said yes, which is the goal. But the label waits up to {{label_window}}, it only exists for requests that were sent, and an accepted friendship nobody uses is still a weak success.</p>
+
+<h4>Option 3: the two sides apart, with the receiver's reply as its own label</h4>
+<p>Split the event into its steps. Did the viewer send? Given a send, did the receiver accept? Given a send, did the receiver report it? Each is a label with its own data: the send label exists for every row, and the accept and report labels for every sent row. The product of the first two is the chance of a friendship, and the third lets us charge for the harm a request does. Given an accept, whether the two talk within {{use_window}} is a fourth label, so a friendship likely to be used can count for more in the score.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Label</th><th>How much there is</th><th>Matches the goal</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Card clicks</td><td>Most of all</td><td>Poorly</td><td>Rewards familiar faces and curiosity</td></tr>
+<tr><td>Sends</td><td>{{requests_per_day}}</td><td>Half of it</td><td>Rewards well-known people who don't accept</td></tr>
+<tr><td>Accepted friendships</td><td>{{accepts_per_day}}</td><td>Well</td><td>Late, and blind to how a receiver felt about a request they declined</td></tr>
+<tr class="picked"><td>Send; accept and report given a send; use given an accept</td><td>All of the above</td><td>Well, and sees the receiver</td><td>Four chances that must be calibrated, since they are multiplied</td></tr>
+</tbody></table><figcaption>Four ways to say a suggestion was good</figcaption></figure>
+<p>{{fig:label-options}} puts them side by side. <b>We choose</b> the split labels. The send and accept labels make the friendship, the use label says how likely it is to be used, and the report label carries the receiver's cost. Each is a plain event, and the only weights in training are the ones that undo our sampling, so each head's output stays a chance that can be multiplied. Each head trains only on rows whose window has closed: the send head on yesterday's rows, the accept and report heads a week after the send, the use head two weeks after the accept.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not just maximize sends? They are the viewer's own choice.</p><p><b>You:</b> Because a send is a cost to someone else. Ranking by sends puts the well-known person in Ana's town into everyone's list; she gets thousands of requests and accepts almost none. Our score asks whether the friendship will happen, and charges for requests the receiver reports.</p></div>
+<ul>
+<li>A request can be accepted out of politeness and never used; the use head prices that in, rather than a weight on the accept label, which would stop the accept head being a chance.</li>
+<li>An unanswered request is simply not accepted within the window. Some receivers never open their requests, so the receiver's features, such as how often they answer at all, let the model learn that, rather than a softer label.</li>
+<li>The window cuts late accepts. If accepts after {{label_window}} grow, the window was too short for that kind of member.</li>
+<li>Reports are rare and noisy; some members report anyone they don't recognise, so the report head is checked per country.</li>
+</ul>
+
+<h3>Features from a graph that keeps changing</h3>
+<p>A pair's graph features are not fixed facts. They change every hour, and the suggestion we are learning from changes them most. Once Ana and Ben become friends, Ana's friends start meeting Ben, and their mutual friends climb. Ben joins her groups. A graph vector trained after the friendship places them side by side, because the edge itself is in the graph it was trained on. {{fig:leak}} reads one pair's features at two times.</p>
+<figure id="leak"><table class="compare">
+<thead><tr><th>Feature of Ana and Ben</th><th>When the suggestion was shown</th><th>Read from the graph a month later</th></tr></thead>
+<tbody>
+<tr><td>Mutual friends</td><td>Three</td><td>Eleven</td></tr>
+<tr><td>Shared groups</td><td>None</td><td>Two</td></tr>
+<tr><td>Closeness of their graph vectors</td><td>Middling</td><td>Very close: the friendship is in the graph</td></tr>
+<tr><td>Already friends</td><td>No</td><td>Yes</td></tr>
+</tbody></table><figcaption>One pair's features, read when shown and read later</figcaption></figure>
+<p>{{fig:leak}} shows the trap. An example built later carries effects of the friendship as if they were its causes. The model learns that eleven mutual friends predict an accept, and at serving it only ever sees three. It looks excellent offline and disappoints live. {{fig:pipeline}} shows the fix: the features the ranker used are logged with the suggestion, and the training examples are built from that log.</p>
+<figure data-figure="pipeline"></figure>
+
+<h4>Option 1: read features from the graph when training</h4>
+<p>Simple, and wrong for this problem more than for most: the label itself changes the features.</p>
+
+<h4>Option 2: log every feature as served, vectors included</h4>
+<p>Exact. But two vectors of {{emb_dim}} with every suggestion shown is {{vector_log_per_day}} a day, most of it for suggestions nobody acted on.</p>
+
+<h4>Option 3: log the counts as served, and the vectors by version</h4>
+<p>Counts are a few numbers per row, so we log them. Vectors are retrained weekly; we log which version the ranker read and keep each version's table, {{embed_memory}} a week, so training reads the exact vectors served. The quick hourly updates of a member's vector are kept as their own small versions.</p>
+<figure id="feature-options"><table class="compare">
+<thead><tr><th>Option</th><th>Matches serving</th><th>Cost</th><th>Risk</th></tr></thead>
+<tbody>
+<tr><td>Read from the graph at training time</td><td>No</td><td>None</td><td>Learns from the friendship's own effects</td></tr>
+<tr><td>Log every feature, vectors included</td><td>Yes</td><td>{{vector_log_per_day}} a day</td><td>Pays to store vectors for rows that will be sampled away</td></tr>
+<tr class="picked"><td>Log counts as served; vectors by version, with each version kept</td><td>Yes</td><td>{{embed_memory}} a week</td><td>A version lost or overwritten breaks the join</td></tr>
+</tbody></table><figcaption>Three ways to give training the features serving saw</figcaption></figure>
+<p>{{fig:feature-options}} compares them. <b>We choose</b> logging counts as served and vectors by version, because it matches serving exactly at a small part of the cost. A daily job recomputes a sample of served features from the graph as it stood at that hour and compares, to catch the serving and training code drifting apart.</p>
+<p>Freshness is the other half. Counts are rebuilt hourly from the new friendships, so a member who added forty coworkers this morning has new mutual counts by the next hour. Vectors are retrained weekly, which is too slow for that member, so every hour a member whose friends changed gets a quick vector: the average of their friends' vectors, which needs no training. A member who joined today gets one the same way as soon as they have a friend.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not compute mutual friends at training time? It's one query.</p><p><b>You:</b> Because the answer depends on when you ask. A month later the pair is connected, and the count includes friends they met through each other. The training count must be the one the ranker saw, so we log it.</p></div>
+<ul>
+<li>A feature added later has no logged history. We backfill it from graph snapshots taken at the hour, never from today's graph, or wait for weeks of logs.</li>
+<li>The quick vector is only as good as the friends' vectors; a member whose friends are all new has nothing to average until the weekly run.</li>
+<li>A friendship removed later still sits in old logs; that is right for training, and the privacy filters make sure it never shows.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Its two halves meet in the candidate store, the feature store, the event log and the model registry. The serving half answers a member's request in time. The jobs keep the candidates and features close to the graph, and the learning half learns from what was shown and how both sides replied.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Answering one request</h4>
+<p>{{fig:serve}} follows one request. Nothing in it walks the graph: the candidates were found ahead of time, and the request only filters, scores and orders them. The privacy filters run before the ranker, so a blocked or opted-out member is never even scored.</p>
+<figure data-figure="serve"></figure>
+
+<h4>Learning from requests and replies</h4>
+<p>{{fig:learn}} is the slow half. Suggestions are joined to the replies once the window closes, the model is retrained daily on the weeks before, checked, and rolled out. Two jobs run beside it that the flow leaves out: the candidate jobs rebuild every list daily and update them hourly, and the graph feature jobs refresh the pair counts hourly and retrain the graph vectors weekly.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>Ranking has {{rank_budget}} of a request. {{fig:budget}} shows how it is shared.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Stage</th><th>Share of the budget</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Read the stored list</td><td>Small</td><td>One key lookup, about {{stored}}</td></tr>
+<tr><td>Privacy filters</td><td>Small</td><td>One batched lookup against state kept in memory</td></tr>
+<tr class="picked"><td>Feature read and ranking</td><td>The largest</td><td>{{rank_ms}} of core time for the whole list, split over a few cores so the slowest part stays well inside the budget</td></tr>
+<tr><td>Rules and the reply</td><td>What is left</td><td>A short list, then the network</td></tr>
+</tbody></table><figcaption>How ranking's time is shared between its stages</figcaption></figure>
+<p>At peak that is {{rank_cores}} busy ranking, a modest fleet. The expensive work is finding the candidates, and it happens away from the request.</p>
+
+<h4>Start with a baseline</h4>
+<p>Before any learning there is a formula: count mutual friends, weight each by one over the log of their friend count, add a bonus for a shared school, workplace or group, and suggest the highest. It is a good first answer, it needs no labels, and it stays on as the fallback if the ranker fails. Every learned model must beat it in an experiment.</p>
+<p>{{fig:ranker-down}} shows that fallback: when the ranker doesn't answer, the list still comes back in time, ordered by friends in common.</p>
+<figure data-figure="ranker-down"></figure>
+
+<h4>A member with no friends yet</h4>
+<p>About {{new_members_per_day}} join each day, and two hops from someone with no friends reach nobody. Yet a new member's first week decides whether they stay. {{fig:cold}} lists what can find people for them.</p>
+<figure id="cold"><table class="compare">
+<thead><tr><th>Source</th><th>Works from</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td>Their uploaded contacts</td><td>Minute one, if they upload</td><td>Only members who allow being found by phone or email</td></tr>
+<tr><td>Who invited them, and that person's friends</td><td>Minute one</td><td>Only for invited members</td></tr>
+<tr><td>School and workplace from the profile</td><td>Once they fill it in</td><td>Large schools give thousands of names; overlapping years narrow it</td></tr>
+<tr class="picked"><td>Two hops, after the first friend</td><td>The first accepted request</td><td>The list is computed on demand until the next rebuild</td></tr>
+</tbody></table><figcaption>Where a new member's first suggestions come from</figcaption></figure>
+<p>The first friendship changes everything: from then on the graph sources work. So the first suggestions favour the candidates most likely to accept, even over ones the member is most eager to add. A new member's list is built on demand, with the same caps as the rebuild, and kept until the next daily run.</p>
+<p>{{fig:new-member}} follows one new member's first open, from an empty stored list to suggestions built on the spot.</p>
+<figure data-figure="new-member"></figure>
+
+<h3>Finding candidates when two hops explode</h3>
+<p>Friends of friends is the strongest source, so start there and do the sum. An average member has {{avg_friends}}, and their friends have more: {{friend_friends}} each on average, because well-connected members sit in many friend lists. Two hops from an average member are {{avg_paths}}. From a best-connected member with {{heavy_friends}} they are {{heavy_paths}}. {{fig:timing}} puts those in time on one core.</p>
+<figure data-figure="timing"></figure>
+<p>Walking two hops on every request takes {{avg_ms}} for an average member, which looks fine, and {{heavy_ms}} for a best-connected one, three times ranking's whole {{rank_budget}}. Across the fleet it reads {{online_read}} of friend lists at peak, to recompute the same answer a member got that morning. Doing it in batch instead, for every member with no limit, is {{full_paths}} a day: {{full_cores}} busy all day, reading {{full_read_per_day}} of friend lists. That is affordable, but two thirds of that work exists only because friends have more friends than average, so it flows through the hubs, whose shared friendship is the weakest evidence.</p>
+
+<h4>Option 1: walk the graph on every request</h4>
+<p>Always fresh. But the best-connected members set the latency, every request reads the friend lists of all {{avg_friends}}, spread over the graph store's shards, and the work repeats every visit.</p>
+
+<h4>Option 2: expand every member in full, daily</h4>
+<p>Keeps requests cheap. But its {{full_read_per_day}} a day is mostly paths through hubs, the lists are up to a day behind the graph, and most of the output is thrown away: we keep {{stored}} of the tens of thousands found.</p>
+
+<h4>Option 3: capped expansion, rebuilt daily, updated hourly</h4>
+<p>Start from each member's {{top_friends}} strongest and newest friends, and take {{per_friend}} from each of their lists, sampled by tie strength. That is {{capped_paths}} per member and {{capped_total}} over {{active_members}}: {{capped_cores}} busy all day, or under an hour on a hundred, reading {{capped_read_per_day}}. The graph engine keeps every member's capped friend list in memory, {{graph_memory}}, so the rebuild is a scan, not a join. The other sources run beside it, each bounded: members of the viewer's groups and of their schools and workplaces in overlapping years, sampled by activity to at most {{per_friend}} per group or place; contacts, at most one member per number; and the {{per_friend}} nearest members by graph vector, one search per member, which finds people three hops out in the same circle. Together they cost less than the two-hop source. The merge gives each source a reserved share of the {{stored}}, set by experiment: within its share a source's candidates go in by its own score, the rest fills by the baseline score, and a candidate found by several sources keeps one row listing all of them. So a vector-only candidate with no mutual friends still reaches the ranker, which then decides. That is {{candidate_store}} in all.</p>
+<p>Between rebuilds, the graph moves. The expansion is not symmetric: Cal may expand through Ana while Ana doesn't expand through Cal. So the jobs keep a reverse index: for each member, who expands through them. On average {{reverse_avg}} do, and never more than that member's friends. When Ana and Ben connect, four sets of lists change. Everyone who expands through Ana gains Ben, and everyone who expands through Ben gains Ana. Ana, whose newest friend Ben now is, gains {{per_friend}} of Ben's friends, and Ben gains as many of Ana's. Each is an update that raises one pair's mutual count: {{updates_per_edge}} per friendship on average, {{delta_per_s}} in all, an ordinary stream job. A best-connected member's new friendship sends {{hub_updates}}, a burst the stream absorbs. Updates are summed per pair within the hour before they are written, so a pair touched twice is written once, and an ended friendship sends the same updates with the counts lowered, dropping a pair whose count reaches nothing. An update enters a list only if it beats the lowest score there, so the lists drift a little, and the daily rebuild puts them right.</p>
+<p>{{fig:friendship-end}} shows an ended friendship: Ana and Ben stop being friends, and Cal had Ben in his list only through Ana. Ben leaves Cal's list within the hour, and the reason shown is built at serving from what Cal can see now, so it never names Ana.</p>
+<figure data-figure="friendship-end"></figure>
+<p>Why not recompute every list a friendship touches? One hour touches {{touched_per_hour}}, repeats included. Recomputing each would be {{recompute_per_hour}} an hour; unless most of those were repeats, that is about the whole daily rebuild of {{capped_total}}, every hour. The updates do the same job for a fraction of it.</p>
+<figure id="plans"><table class="compare">
+<thead><tr><th>Plan</th><th>Cost</th><th>Freshness</th><th>Risk</th></tr></thead>
+<tbody>
+<tr><td>Walk two hops on every request</td><td>{{online_read}} at peak; {{heavy_ms}} for the best-connected</td><td>Exact</td><td>Hubs set the latency; the same work every visit</td></tr>
+<tr><td>Capped expansion on every request</td><td>{{capped_live_cores}} at peak; {{capped_online_read}}</td><td>Exact</td><td>A hundred reads across the graph store on every request set the slow tail; the other sources still need a store</td></tr>
+<tr><td>Expand every member in full, daily</td><td>{{full_cores}} all day; {{full_read_per_day}} read daily</td><td>Up to a day old</td><td>Mostly paths through hubs; most of it thrown away</td></tr>
+<tr class="picked"><td>Capped expansion daily, updates hourly, filters at serving</td><td>{{capped_cores}} all day; {{capped_read_per_day}} read daily; updates at {{delta_per_s}}</td><td>An hour; blocks and opt-outs from the moment they are saved</td><td>The caps miss some weak ties; updates drift until the rebuild</td></tr>
+<tr><td>Graph vectors only, nearest members</td><td>One search per member</td><td>A week, or an hour with quick updates</td><td>No reason to show, and weak on the closest ties</td></tr>
+</tbody></table><figcaption>Ways to find each member's candidates</figcaption></figure>
+<p>{{fig:plans}} compares the plans. <b>We choose</b> capped expansion, rebuilt daily and updated hourly, beside the other sources, with the privacy filters at serving for anything that must hold in seconds. The caps take a twelfth of the paths per member, cut where the evidence is weakest, and keeping lists only for active members takes the work down twenty-fold in all. The caps, not the precompute, are what make the cost small: capped expansion on every request would keep only {{capped_live_cores}} busy at peak. We still precompute for three reasons. Each request would read the lists of {{top_friends}} spread over the graph store's shards, and the slowest of those reads sets the request's tail. Every burst of traffic would land on the graph store, which serves the rest of the app too. And the other sources, the vector search above all, would have to run inside the request as well. So ordinary requests don't touch the graph, and the live capped expansion, {{capped_ms}} of core time, is kept for a member with no stored list, such as one back after a month away or one who joined today.</p>
+<div class="talk"><p><b>Interviewer:</b> A member with {{heavy_friends}} opens the page. What happens?</p><p><b>You:</b> Nothing special at request time: their list was built ahead, and their expansion was capped at {{capped_paths}} like everyone's, starting from their strongest and newest friends. They cost the same as anyone to serve.</p></div>
+<ul>
+<li>The caps favour strong ties. Someone two hops away only through weak ties is missed by this source, and must come from groups, schools or vectors.</li>
+<li>Choosing the strongest friends by how much two people interact would drop new friends, who have no history yet. So the newest friends are always among those expanded.</li>
+<li>The reserved shares are a guess until an experiment sets them; too large a share for a weak source fills lists with candidates the ranker always places last.</li>
+<li>The reverse index must change when a member's strongest friends change, or updates go to the wrong lists until the rebuild.</li>
+<li>A member whose list was built on demand keeps it until the next rebuild, so it may miss the first hours of their new friendships' effects.</li>
+</ul>
+
+<h3>Scoring both sides of a request</h3>
+<p>The ranker sees about {{stored}} for a viewer and must say which are worth one of the {{shown}} slots. The question it answers is the label's: will the viewer send, will the candidate accept, will the candidate report it, and will the two talk. {{fig:heads}} shows what the model reads and what it predicts.</p>
+<figure data-figure="heads"></figure>
+
+<h4>Option 1: the baseline formula</h4>
+<p>No training, easy to explain, and it shows its reason. But it can't tell a mutual friend who is a sibling from one met once, and it knows nothing of who accepts.</p>
+
+<h4>Option 2: one tree model of a friendship from a suggestion</h4>
+<p>Gradient-boosted trees on the graph features, with the label "an accepted friendship" over every row shown. Strong on counts and fast. But it blends the two sides into one number, so after a launch we can't tell whether more people sent or more people accepted, and its positives are under one in a hundred rows.</p>
+
+<h4>Option 3: a model with one head per reply</h4>
+<p>A network with shared layers and four heads: the viewer sends; the receiver accepts, given a send; the receiver reports, given a send; the two talk, given an accept. The send head trains on every row, the accept and report heads on sent rows, and the use head on accepted rows, each where its label exists and has matured. It reads the graph features as numbers and the two graph vectors directly. The chance of a friendship is the chance of a send times the chance of an accept. The score multiplies that by one plus a weight times the chance of use, and takes off a weight times the chance of a send and a report: expected friendships, worth more when they will be used, less a cost for requests that hurt.</p>
+
+<h4>Option 4: a graph network at request time</h4>
+<p>A model that reads each member's neighbourhood when scoring. Rich, but it walks the graph per request, the cost step 3 just removed. We get most of its value from the weekly graph vectors, which such a network can train offline.</p>
+<figure id="models"><table class="compare">
+<thead><tr><th>Model</th><th>Sees the receiver</th><th>Cost per candidate</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Baseline formula</td><td>No</td><td>Tiny</td><td>No learning at all</td></tr>
+<tr><td>Trees on one friendship label</td><td>Blended in</td><td>Small</td><td>Can't tell which side moved after a change</td></tr>
+<tr class="picked"><td>Shared layers, a head per outcome, graph vectors as input</td><td>Yes, as its own heads</td><td>{{rank_us}}, features included</td><td>The heads must be calibrated, since they are multiplied</td></tr>
+<tr><td>Graph network at request time</td><td>Yes</td><td>Large, and it walks the graph</td><td>Over the budget for the best-connected members</td></tr>
+</tbody></table><figcaption>Four rankers, by what they see and what they cost</figcaption></figure>
+<p>{{fig:models}} compares them. <b>We choose</b> the model with a head per outcome. It puts the receiver into the score where we can weigh it, and a launch can be read side by side: did sends rise, did accepts per send hold, did reports fall. The trees stay as the first learned model and the fallback. Each head is calibrated weekly against what happened on matured rows, bucket by bucket, with the sampling weights undone, because a product of chances is only right if each one is. The two weights are policy, not chances, and are set by experiment.</p>
+<p>Two rules sit on top. A cap on how often one member is suggested in a day, across all viewers, so the well-connected aren't flooded even when every viewer's model likes them. And a mix of sources, so a list isn't ten coworkers when the viewer also has a school.</p>
+<div class="talk"><p><b>Interviewer:</b> Why four heads? Predict the friendship directly and you're done.</p><p><b>You:</b> The friendship is the product of two, so one model can learn it. But the accept head learns from requests that were sent, where the receiver's answer exists, the report head prices the harm to the receiver, and the use head waits two weeks longer than the rest; one friendship number can't do any of that. And when a change moves the result, the heads say which side moved.</p></div>
+<ul>
+<li>The accept head learns only from pairs someone chose to send. For pairs nobody sends, its chance is a guess; the random slots keep some of those in the data.</li>
+<li>The report and use weights are policy choices, set by an experiment on the guardrails, not learned.</li>
+<li>Calibration drifts when the mix of candidates changes, such as after a new source; a miscalibrated head skews every product.</li>
+<li>The daily cap per member pushes popular members down for everyone, including the friends who would truly know them; it is set high enough to touch only the most suggested.</li>
+</ul>
+
+<h3>Never suggesting someone who doesn't want to be found</h3>
+<p>The interviewer's hardest promise is not about ranking. Some suggestions must never appear, however well they would score. {{fig:privacy}} is the case that catches most designs. Eli and Fay don't know each other. Each has Dana's number in their address book. Dana has turned off being found by phone.</p>
+<figure data-figure="privacy"></figure>
+<p>A graph that treats an uploaded contact like a friendship finds Fay two hops from Eli, through Dana. Suggesting her tells each of them that they share a contact, which can say a great deal when Dana is a doctor or a lawyer. And suggesting Dana to Eli ignores her setting. Neither is a ranking mistake. Both are data that should never have been used for that purpose.</p>
+
+<h4>Option 1: let the ranker learn it from reports</h4>
+<p>Reports do push bad suggestions down, eventually. But a privacy breach happens the first time it is shown, and the model only learns after many.</p>
+
+<h4>Option 2: filter at serving only</h4>
+<p>Exact and fresh. But the banned data still shaped the stored lists and the features, so its traces show in what ranks high, and every filter outage shows everything.</p>
+
+<h4>Option 3: rules on what data may be used, applied where it enters, and again at serving</h4>
+<p>Decide, per source, what it may be used for. A contact is a one-way, one-hop source: if Eli's book holds Dana's number and Dana allows being found by phone, Dana may be suggested to Eli, and nothing else follows from it. No path ever runs through someone's address book, and numbers of people who aren't members are never matched or kept. The candidate jobs apply these rules when they build lists, so banned data never reaches a list or a feature. The serving filters apply blocks, opt-outs and dismissals, because the lists are up to an hour old. A setting or a block is saved to the filters before the member is told it is saved, so from that moment no new list includes them. A list already on someone's phone is the one gap: the app shows a list for a few minutes at most before asking again, a send from a card is checked again before the request goes out, and emails or notifications of suggestions are checked when they are sent, not when they were built. And the reason shown with a suggestion is built only from facts the viewer can already see: mutual friends whose friend lists are visible to them. A contact match shows no reason at all.</p>
+<figure id="privacy-options"><table class="compare">
+<thead><tr><th>Option</th><th>Stops the first breach</th><th>Fresh</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Ranker learns from reports</td><td>No</td><td>Slow</td><td>Every breach is shown first</td></tr>
+<tr><td>Filters at serving only</td><td>Mostly</td><td>Seconds</td><td>Banned data still shapes lists and features; an outage shows all</td></tr>
+<tr><td>Rules where data enters only</td><td>Yes</td><td>Up to an hour</td><td>A block made now waits for the next update</td></tr>
+<tr class="picked"><td>Rules where data enters, filters written before a change is confirmed, checks at send, reasons from visible facts, a daily audit</td><td>Yes</td><td>Every list made after the change; minutes for a list already shown</td><td>Two places to keep in step</td></tr>
+</tbody></table><figcaption>Ways to enforce who may be suggested, and why</figcaption></figure>
+<p>{{fig:privacy-options}} compares them. <b>We choose</b> both places, outside the model, plus an audit. The promise we can keep is exact: no list made after a change is saved breaks it, and no list on a screen outlives it by more than a few minutes. A rule is not a feature: no learned weight can outscore it. A daily job draws a sample of suggestions shown and checks each against the rules and the settings as they stood; the target is none, and any hit is treated as an incident. If the filters can't be reached, the service shows no suggestions rather than unfiltered ones.</p>
+<p>Some safety rules follow the same path. An adult is never suggested to a minor, or a minor to an adult, without friends in common. A member who blocked someone never sees them suggested, and nor does the blocked member see the blocker, including under a new account found through the same phone number.</p>
+<div class="talk"><p><b>Interviewer:</b> A member blocks someone. How fast does it apply, and where?</p><p><b>You:</b> For every list made after the block is saved, both ways, because it is written to the filters before the member is told it is saved. A list already on a screen is gone within minutes, and a request sent from it is checked and refused. The next hourly update removes the pair from both stored lists, and the daily rebuild never adds it back.</p></div>
+<p>{{fig:block}} draws that answer: the block reaches the filters before Ana hears it is saved, and the stored lists catch up within the hour.</p>
+<figure data-figure="block"></figure>
+<ul>
+<li>What isn't shown can still say something: a member who notices someone missing from every list may guess a block. We accept that; the alternative is showing them.</li>
+<li>Reasons are the easiest leak. Counting a mutual friend whose friend list is hidden would reveal the friendship, so hidden lists are left out of every reason shown.</li>
+<li>Rules live in two places, the jobs and the filters, so a change to one without the other is a bug; the audit is what catches it.</li>
+<li>A contact deleted by its uploader must leave the graph store, every list and every feature within a day, and the filters stop using it at once.</li>
+</ul>
+<p>{{fig:contact-deleted}} follows one deleted contact out of the filters at once, and out of the stored lists and features within a day.</p>
+<figure data-figure="contact-deleted"></figure>
+</section>
+
+<section step="4">
+<p>A new ranker passes gates offline and online. {{fig:gates}} lists them in order, with what each one checks.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Offline, candidates</td><td>Friendships made in the next week by any route, against the lists of the week before</td><td>The share found in the lists goes up, overall and for new members</td></tr>
+<tr><td>Offline, ranking</td><td>The newest week whose windows have closed, held out</td><td>Each head's log loss falls and it stays calibrated; accepted friendships sit higher among the suggestions shown; the estimate from random slots doesn't fall; no country or kind of member gets worse beyond chance</td></tr>
+<tr><td>Offline, privacy</td><td>A set of cases that must never be suggested</td><td>None of them appears</td></tr>
+<tr><td>Shadow</td><td>Live requests, scored but not shown</td><td>Latency fits the budget, and lists change by a sane amount</td></tr>
+<tr class="picked"><td>Experiment</td><td>Groups of members cut along the graph: two weeks of suggestions, read once the last week's friendships have had {{use_window}} to be used</td><td>Used friendships, counted for both members and compared cluster by cluster, go up, and no guardrail gets worse beyond chance</td></tr>
+</tbody></table><figcaption>What a ranker must pass before everyone gets it</figcaption></figure>
+<p>Not every model takes every gate. The same design retrained on a new day passes the offline gates and the shadow run, then serves a small share for a day under the guardrails, then everyone. A new design, a new source or a new head goes through the experiment too. Guardrails such as reports and requests received are read daily while it runs and can stop it early; the launch decision waits for the used-friendship count, which needs its own window to close.</p>
+<p>The offline ranking checks have limits worth saying. How high accepted friendships sat among the shown suggestions only judges reordering what the old system chose to show. The random slots give a fair estimate beyond that, but only within the pool they draw from, the next {{explore_pool}} below the shown ones; a pair outside that pool had no chance of being shown and has no evidence offline, so it is judged only in the experiment.</p>
+<p>The offline candidate metric has a useful twist. Friendships made through suggestions were chosen by the old system, so measuring against them rewards agreeing with it. Friendships made by other routes, through search, a profile visit or an invite, were not; they are the fairer test of whether the lists hold the right people, and we report the two apart.</p>
+
+<h3>The model makes the edges it learns from</h3>
+<p>Suggestions make {{suggested_share}} of new friendships. Those friendships become mutual counts, graph vectors and labels for the next model. Three things follow. The training data holds labels only for pairs the old system showed. The graph drifts toward what the ranker likes: dense circles close more triangles and get denser, and members with few friends get fewer candidates. And the experiment that should judge a new ranker is bent by the same network. {{fig:spill}} shows how, for one request in a test split by member.</p>
+<figure data-figure="spill"></figure>
+<p>Gil is in the new ranker's group and sends a request to Hana, who is in the old one's. She accepts. Our main metric counts a friendship for both members, since both gain it, so both groups gain a friendship, so the friendship the new ranker made also raises the old ranker's numbers, and the gap between them is smaller than the launch's true effect. Or the other way: if the new ranker floods the old group's members with requests, their guardrails worsen and the old ranker takes the blame.</p>
+
+<h4>Option 1: split by member, as for any other test</h4>
+<p>Many units, so tight intervals. But every request crosses the split as often as not, so both effects and harms leak.</p>
+
+<h4>Option 2: split by clusters of the graph</h4>
+<p>Cut the graph into clusters, groups of members with most of their friendships inside, and assign whole clusters. Most requests then stay inside one group. Fewer units, so wider intervals and a longer test.</p>
+
+<h4>Option 3: clusters, plus a long holdback</h4>
+<p>Split by clusters for the launch decision, and keep a small share of clusters on the old system for months. The network effects that build slowly, such as new members' second-month friend counts and how many friendships cross between circles, only show up there.</p>
+<figure id="test-options"><table class="compare">
+<thead><tr><th>Design</th><th>Leaks across groups</th><th>Units</th><th>Sees slow effects</th></tr></thead>
+<tbody>
+<tr><td>Split by member</td><td>A lot</td><td>Every member</td><td>No</td></tr>
+<tr><td>Split by time, all members switched together</td><td>Into the next period: friendships last</td><td>A handful of periods</td><td>No</td></tr>
+<tr><td>Split by graph clusters</td><td>Only across cluster edges, which are measured</td><td>Thousands of clusters</td><td>No</td></tr>
+<tr class="picked"><td>Clusters, and a holdback for months</td><td>As above</td><td>As above</td><td>Yes</td></tr>
+</tbody></table><figcaption>Ways to test a ranker when members affect each other</figcaption></figure>
+<p>{{fig:test-options}} compares them. <b>We choose</b> graph clusters with a long holdback. Each cluster is one unit: we compare cluster averages, not members, so the intervals are honest about how few units there are. We report what share of requests crossed between groups, so a reader knows how much leaked. Inside the training data, the random slots from step 2 do a similar job for the labels: on a small share of lists one slot, at a random place, goes to a candidate drawn at random from the next {{explore_pool}}, its chance logged, and examples from it are weighted by one over that chance. That gives the model labels for pairs the old order ranked too low to show, and lets us check its guesses there. It says nothing about pairs outside that pool.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not split by member? Every other test here does.</p><p><b>You:</b> Because here one member's treatment reaches another member. Gil's request lands in Hana's inbox whatever group she is in, and her accept counts for both. Splitting along the graph keeps most requests inside one group, so each group mostly sees its own ranker.</p></div>
+<ul>
+<li>Clusters are never sealed; members with friends in many clusters still leak, and the share of crossing requests says how much.</li>
+<li>With thousands of clusters instead of millions of members, small effects need weeks to show.</li>
+<li>The random slots cost some quality; they are kept to a small share of lists, and never shown to new members in their first days.</li>
+<li>A ranker that wins every short test can still make the graph denser in already dense circles; only the holdback and graph-level measures show that.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Nothing in this system crashes loudly. Lists get stale, a source goes quiet, a head drifts, and friendships made per week sag. And because the system makes half the graph's new edges, a quiet fault now changes what it learns from next month. So most of this step is about noticing, and about serving something safe when a part fails.</p>
+<p>{{fig:breaks}} lists what goes wrong first, how we would see it, and what we would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What goes wrong</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>The privacy filters can't be reached</td><td>Filter errors per minute</td><td>Show no suggestions; never serve unfiltered ones</td></tr>
+<tr><td>The daily rebuild is late</td><td>Age of stored lists, by member</td><td>Serve the stored lists with the hourly updates; build on demand for members with none</td></tr>
+<tr><td>A source goes quiet, such as contacts after an app change</td><td>Candidates per source per member, and the share of shown suggestions from each</td><td>Find the change upstream; the other sources keep lists full meanwhile</td></tr>
+<tr><td>Features drift from training</td><td>Each feature's spread, serving against training, and the share of missing values</td><td>Fix the job upstream; retrain sooner</td></tr>
+<tr><td>Accepts per send fall after a launch</td><td>The accept head's calibration by bucket, and accepts per send by group</td><td>Roll back in the registry; recalibrate</td></tr>
+<tr><td>Reports climb for one kind of suggestion</td><td>Reports per request, by source and country</td><td>Lower that source's share; raise the report weight; look for abuse</td></tr>
+<tr><td>Logs stop arriving</td><td>Joined examples per hour against the usual count</td><td>Suggestions carry on; stop promoting models until the gap is filled</td></tr>
+</tbody></table><figcaption>What breaks first, how we would see it, and what we would do</figcaption></figure>
+<p>{{fig:filters-down}} draws the first row: with the filters unreachable, the member sees no suggestions rather than an unfiltered list.</p>
+<figure data-figure="filters-down"></figure>
+<p>What drifts matters as much. Members' habits change with the seasons: school years start and people change jobs together, and school and workplace sources rise and fall with them. The graph itself drifts too, partly because of us, so the graph-level measures of step 4 are watched every week, not only in tests.</p>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We cap the expansion, and accept missing some people two hops away through weak ties, for a twelfth of the paths per member.</li>
+<li>We precompute lists up to an hour old, and put everything that must hold at once into filters at serving.</li>
+<li>We score the receiver's side and charge for reports, and accept fewer sends than a viewer-only ranker would get.</li>
+<li>We let rules override the model on privacy and safety, and accept losing suggestions that would have been welcome.</li>
+<li>We test on graph clusters, and accept wider intervals and longer tests in exchange for numbers we can trust.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Used friendships from suggestions, reports per request and requests received per member, by group and country, every day.</li>
+<li>New members' friends after one and two weeks.</li>
+<li>Privacy audit hits, which should be none.</li>
+<li>The share of new friendships that cross between circles, and how unequal friend counts are becoming.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A second pass that reorders the top few with a richer model reading the members' recent activity together.</li>
+<li>Suggestions timed to moments of intent: just after a new friendship, a new job or a new group.</li>
+<li>Graph vectors updated continuously from the stream of new friendships, instead of weekly with quick fixes between.</li>
+</ul>
+</section>

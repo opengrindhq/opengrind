@@ -1,0 +1,232 @@
+<section step="1">
+<p>Every connection on the internet starts with a lookup: a name goes in, an address comes out. That makes the naming system the one service everything else leans on, and it has to be fast, always there, and believed. The trap is to see it as one big table of names. No single table could take every lookup in the world, and no single owner could edit every name. A strong answer splits the problem in two. Servers that own a zone give the true answer for the names in it. Resolvers near the people asking find those servers, remember what they said for as long as the owner allows, and check that nobody forged it. So we start by asking who is asking, how fresh an answer must be, and what an attacker can do.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Are we building the resolver devices ask, the servers that hold the zones, or both?</p><p><b>Interviewer:</b> Both. Run a public resolver service for devices everywhere, and host zones for our customers. The root and the top-level zones exist already, and we work with them.</p></div>
+<div class="talk"><p><b>You:</b> How many lookups reach the resolver service?</p><p><b>Interviewer:</b> About {{daily_lookups}} a day, after each device's own small cache. Plan for a peak hour of {{peak_factor}} the average.</p></div>
+<div class="talk"><p><b>You:</b> When an owner changes an address, how soon must the world see it?</p><p><b>Interviewer:</b> Within the time to live the owner published. Nobody expects every cache on the internet to drop an answer the moment it changes, but our own zone servers should serve a change within seconds.</p></div>
+<div class="talk"><p><b>You:</b> How sure must a device be that an answer is real?</p><p><b>Interviewer:</b> A forged answer could send people to a fake bank. For zones that are signed, the resolver must refuse anything that fails its checks. For the rest, make forging as hard as it can be.</p></div>
+<div class="talk"><p><b>You:</b> What attacks should it survive?</p><p><b>Interviewer:</b> Floods. One kind sends millions of made-up names under one zone, to get past the cache. Another forges the source address so our answers hit someone else.</p></div>
+<div class="talk"><p><b>You:</b> Does "no such name" count as an answer?</p><p><b>Interviewer:</b> Yes, and it must not be confused with a lookup that failed. A typo is not an outage.</p></div>
+
+<h3>What we will build</h3>
+<p>A naming system with two halves. It must do these things:</p>
+<ul>
+<li>Answer a device's question, a name and a type of record, with the record set and how long it may be kept.</li>
+<li>Find the answer by walking from the root down through the zones that own each part of the name.</li>
+<li>Let a zone owner change records, and serve the change from every one of our zone server sites.</li>
+<li>Say clearly when a name does not exist, and tell that apart from a failure.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> A cached answer comes back in a few milliseconds plus the trip to the nearest site.</li>
+<li><b>Always there.</b> No single server, site or network failure stops lookups.</li>
+<li><b>Fresh within the rules.</b> No resolver serves an answer longer than its time to live, except in a narrow, stated emergency.</li>
+<li><b>Believable.</b> For signed zones, a forged or altered answer never reaches the device.</li>
+</ul>
+<p>We leave out carrying the traffic itself, a search over names, private names inside companies, and who may register a name. Encrypting the device's question for privacy is a separate layer we mention but don't design.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus a few numbers about the servers and the network.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows.</p>
+<div data-estimates="sums"></div>
+<p>The day's lookups come to {{avg_qps}} on average and {{peak_qps}} at peak. {{fig:load}} puts that next to what the fleet can serve, what the cache sends on, and a flood. The cache is what makes the design possible: at a {{hit_rate}} hit rate, only {{upstream_qps}} go on to zone servers anywhere in the world. Every point of hit rate lost is felt by other people's servers, not only ours.</p>
+<figure data-figure="load"></figure>
+<p>Lookups, not memory, size the fleet. The peak needs {{servers_for_load}}. Spread over {{sites}}, that is two at an average site, and one more as a spare makes {{per_site}} at each, {{servers}} in all, able to serve {{fleet_qps}}. An average site takes {{site_qps}} and can serve {{site_capacity}}, so it keeps up with a server down. Busy sites get more servers than quiet ones, sized the same way.</p>
+<p>Memory is easy, but only if a site splits its names between servers. Everything a site is asked in a day takes {{cache_bytes}}. If every server cached everything itself, that is {{cache_alone}} of its cache memory, with no room left, and each server would miss on its own for every name. Split by name, each holds {{cache_per_server}}, {{cache_share}} of its memory. The bandwidth is {{out_bytes}} of answers each second at peak, small for a fleet this size, which is why the answers we send must stay small: a large one, sent to a forged source, is a weapon.</p>
+<p>Two times matter as much as the counts. A lookup with nothing cached asks {{levels}} in turn and takes about {{cold_s}}. That is the best cold case. A real one is often longer: the resolver may also need each zone's keys to check signatures, the name may be an alias for a name in another zone, and a zone's servers may have names in yet another zone that must be looked up first. A hit takes almost nothing beyond the trip to the site. So the design is mostly about turning a walk into a hit, and keeping it right while it does.</p>
+<p>The zone side is smaller but has its own sums. We host {{zones}} with about {{records_per_zone}} each, {{hosted_records}} in all, which take {{store_bytes}} with their signatures, far more than the {{node_memory}} one server gives its cache. Any site can be asked about any zone, so every zone server keeps a whole copy on its own fast disk and the zones being asked about in memory. Most zones are asked rarely, so the busy part fits. Owners make {{record_changes}}, and pushing each changed set to all {{sites}} is only {{push_out}} a second. Our zone servers take {{auth_qps}} at peak, so {{auth_per_site}} at each site with a spare. Signing is steady work too: besides each change, every signature is made again before it runs out, {{resign_rate}} for that alone.</p>
+
+<h3>The API</h3>
+<p>A device asks one question at a time. The answer is one of three kinds, never more.</p>
+<pre><code>resolve(name, type)
+  returns: the record set and its time to live,
+           or no such name (with its proof, if the zone is signed),
+           or no record of that type: the name exists, but not with this type,
+           or failed: the lookup could not be finished</code></pre>
+<p class="note">These are different answers. A device may give up on a name that doesn't exist, should ask for another type when the name has none of this one, and should retry a failure. A phone asking for a newer kind of address and told "no such name" would give up on a name that has an older kind of address.</p>
+<p>Zone servers answer resolvers with one more kind: a referral, which says "not me, ask these servers".</p>
+<pre><code>query(name, type)
+  returns: answer, referral to a child zone's servers, or no such name</code></pre>
+<p>A zone owner changes records through the zone service.</p>
+<pre><code>change(zone, changes, expected_serial)
+  returns: the new serial, or refused if the zone moved on
+status(zone)
+  returns: the serial each zone server site is serving</code></pre>
+<p class="note">The expected serial stops two editors from overwriting each other: a change made against an old version is refused, and the editor reloads.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the four things the system keeps. <code>cache_entries</code> lives in a resolver's memory and is keyed by name and type together, so an address never answers a question about mail servers. It holds four kinds of entry: answers, referrals that let the next lookup skip the levels above, "no such name", and "no record of that type", which is cached under the name and that one type only. Each says whether its signatures checked out. <code>zone_records</code> is what an owner publishes, each record with the time to live the owner chose. <code>zone_versions</code> gives every published version a serial, and <code>zone_keys</code> holds the public side of the keys that sign the zone; the private side never leaves the key store.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the device. It knows one resolver address, which every one of our sites announces, so the network delivers each question to the nearest site. There a resolver takes it, checks the sender's limits and answers the hottest names from its own memory. Anything else goes to the server that owns the name at that site, picked by a hash of the name, which keeps the name cache. On a miss the owner walks the tree: the root servers know only who holds each top-level zone, the top-level servers know only who holds each zone under them, and the zone servers give the answer. Lower down, a zone owner's change goes to the zone publisher, which writes a new version to the zone store, has the key store sign it, and pushes it to our zone servers at every site.</p>
+<figure data-figure="diagram"></figure>
+<p>The first real choice is who holds the names, and {{fig:who-owns}} compares three answers.</p>
+<figure id="who-owns"><table class="compare">
+<thead><tr><th>One global database</th><th>Every resolver copies every zone</th><th class="picked">A tree of zones, walked by resolvers<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One place to look</li><li>Simple to explain</li></ul></td><td><ul><li>Every lookup is local</li></ul></td><td class="picked"><ul><li>Each owner edits only their zone</li><li>Load spreads over every zone's servers</li><li>Caches make repeat lookups local</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Takes every lookup in the world</li><li>One owner for every name</li><li>One failure takes the internet away</li></ul></td><td><ul><li>Every change must reach every resolver</li><li>No resolver can hold every name</li></ul></td><td class="picked"><ul><li>A first lookup takes {{levels}} in turn</li><li>Old answers live until their time runs out</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide who holds the names</figcaption></figure>
+<p>The tree is the only one that matches who owns what. Each zone is run by whoever owns it, on servers they choose, and a parent zone holds only a pointer to its children's servers. The cost is the walk, and the cache makes the walk rare: referrals are kept as well as answers, so after the first lookup under a zone, a site asks only that zone's servers.</p>
+
+<h3>Looking up a name</h3>
+<p>{{fig:lookup}} is a first lookup, with nothing cached. Notice steps 4 and 6: the root and the top-level servers never give the address, only a referral one level down. Step 9 is where the answer becomes believable, before it is stored. Only the answer is final, and only the zone's own servers can give it.</p>
+<figure data-figure="lookup"></figure>
+
+<h3>Changing a record</h3>
+<p>{{fig:publish}} is the other path. The zone store is written first, with a new serial, so every version has a number and two edits can't interleave. Only what changed is signed and pushed. Each site serves one serial at a time and swaps to the next whole, so a resolver never sees half a change. A site applies serials only in order: one that sees a gap asks for what it missed, or for the whole zone. If the publisher dies after writing the store but before the push ends, the version is still marked pushing in <code>zone_versions</code>, so whichever publisher runs next signs and pushes it again. A push repeated is harmless, since a site ignores a serial it already serves. When a zone changes its signing key, there is one more hand-off: the publisher sends the new key's fingerprint to the parent zone, through the zone's registrar, and waits until the parent serves it before the old key is retired. Step 8 is the honest end: the change is live on our servers, and resolvers elsewhere will see it as their copies expire. The first deep dives are about how long that is, and how to make it short when it matters.</p>
+<figure data-figure="publish"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. Keeping answers near the people asking without hammering anyone. Changing a record, and how long old answers live. Knowing an answer is real. And staying up during a flood.</p>
+
+<h3>Answers near the people asking</h3>
+<p>A site takes {{site_qps}} at peak, and at a {{hit_rate}} hit rate it sends {{site_upstream}} on. Three things decide that rate: what is cached, how a site splits its cache, and what happens at the moment an answer expires. {{fig:walk}} shows the first. A site is asked four questions in a row. Only the first walks the whole tree. The second, a different name in the same zone, skips the root and the top level because the referral is cached. The third is a name that does not exist, and the zone says so; that answer is cached too, for the time the zone sets for "no such name". The fourth is a plain hit. One more answer is cached the same way: a question for a type the name doesn't have, such as a newer kind of address for <code>api</code>, gets "no record of that type", which is cached for that type alone. It must never be stored as "no such name", or the name's other records would vanish with it.</p>
+<figure data-figure="walk"></figure>
+<p>Caching "no such name" matters more than it looks. Typos, old links and software asking for names that were never there are a large share of lookups, and without it each one walks to the zone every time. But a failure must never be cached as "no such name". If both of a zone's servers time out, the resolver tries again, keeps a short note that the zone is failing so it doesn't hammer it, and tells the device the lookup failed. Hours of missing names from one bad minute is a classic outage.</p>
+<p>The second thing is how a site splits its cache, and {{fig:site-cache}} compares three ways.</p>
+<figure id="site-cache"><table class="compare">
+<thead><tr><th>Each server caches alone</th><th>A shared cache tier</th><th class="picked">Each name owned by one server<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to coordinate</li></ul></td><td><ul><li>One copy of each answer</li></ul></td><td class="picked"><ul><li>One copy of each answer, {{cache_per_server}} a server</li><li>Every miss for a name meets in one place</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{cache_alone}} of memory on every server</li><li>Each server misses on its own</li></ul></td><td><ul><li>Another fleet to run</li><li>An extra hop on every lookup</li></ul></td><td class="picked"><ul><li>One extra hop inside the site for most lookups</li><li>Hot names land on one server</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a site to keep its cache</figcaption></figure>
+<p><b>We choose one owner per name at each site.</b> The extra hop is inside one building and costs a fraction of a millisecond. Hot names are no problem at this load: the most popular name takes {{hot_site_qps}} at a site, a small part of what one server serves, and the fronts keep the hottest names anyway.</p>
+<p>The third thing is the moment a popular answer expires. Every lookup for it misses together. At {{hot_site_qps}}, about {{stampede}} arrive during the {{upstream_rtt}} it takes to fetch it again. Because one server owns the name, it can send one question upstream and hold the rest until the answer comes. Better still, a name that is asked often is fetched again just before it expires, so the popular names almost never miss at all. Each fetch still honours the owner's time to live; it only moves the fetch earlier. {{fig:expiry}} shows both: the one question that goes out while the rest wait, and the fetch made just before the answer runs out.</p>
+<figure data-figure="expiry"></figure>
+<div class="talk"><p><b>Interviewer:</b> Both of a zone's servers stop answering for an hour. What do your devices see?</p><p><b>You:</b> Names still cached keep working until they expire. After that, for a bounded time, at most a day and only while every server of the zone is unreachable, the resolver may hand out the expired answer with a short life of its own, about thirty seconds, and keep trying in the background. A stale address is usually still right, and a failure is always wrong. It never does this for a zone that answered "no such name" or failed its signature checks, and it counts every stale answer it gives.</p></div>
+<p>{{fig:outage}} draws that hour for one device: both servers silent, the expired address handed out with its short life, and the real answer taking over once a server comes back.</p>
+<figure data-figure="outage"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A site restarts cold.</b> {{fig:coldstart}} shows it. All of its {{site_qps}} miss at first, ten times its usual {{site_upstream}} going on. Restart one server at a time, so only the names it owns are cold, and they refill within seconds.</li>
+<li><b>An owner sets a time to live of a few seconds.</b> Their names hardly cache at all. The resolver keeps a floor of a few seconds, and the cost of very short lives falls on the owner's servers, not ours.</li>
+<li><b>A server at a site dies.</b> Its names have no owner until the others take them. The site places names on a ring of its servers, so the dead server's names move to the next servers and nobody else's do. Those names are cold for a few seconds, a third of the site's names at once, so the site's questions sent on jump for a moment, and the spare carries the load.</li>
+<li><b>A name that is an alias.</b> The answer points to another name, perhaps in another zone, which needs its own lookup and its own checks. The resolver follows a short chain, caps its length, and gives up on a loop, so one alias can't make it walk for ever.</li>
+<li><b>A device behind a far site.</b> The network picks the nearest site by its own measure, which is not always the fastest. Watch lookup times by region and add sites where they are slow.</li>
+</ul>
+<figure data-figure="coldstart"></figure>
+<p>{{fig:ring}} shows a server at a site stopping. Notice that only its own names change keeper; every other name stays where it was, still cached.</p>
+<figure data-figure="ring"></figure>
+
+<h3>Changing a record, and how long old answers live</h3>
+<p>Once a resolver has an answer, it keeps it for the time to live, and nothing the owner does can reach into that cache. That is the price of caches the owner doesn't run, and it is the right price: a recall message to millions of resolvers is a far bigger attack surface than a timer. So freshness is decided when the record is published, by the time to live. {{fig:ttl}} shows one record moving under two of them.</p>
+<figure data-figure="ttl"></figure>
+<p>A long life means few questions to the owner's servers but a long tail of old answers. A short one is the reverse. With {{ttl_s}}, our fleet asks about one name only {{auth_per_name}}, since each site asks once per life; the cost of short lives is real only across the many resolvers of the whole internet, and for names nobody asks often enough to stay cached. {{fig:ttl-options}} compares the choices.</p>
+<figure id="ttl-options"><table class="compare">
+<thead><tr><th>Always long</th><th>Always short</th><th class="picked">Long, lowered ahead of a move<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fewest questions</li><li>Names survive a long outage of their servers</li></ul></td><td><ul><li>Moves take minutes</li></ul></td><td class="picked"><ul><li>Few questions most of the time</li><li>Planned moves take minutes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A move leaves old answers for an hour or a day</li></ul></td><td><ul><li>Every cache misses often</li><li>The owner's servers carry far more</li></ul></td><td class="picked"><ul><li>Must be planned at least one old life ahead</li><li>No help for a move nobody planned</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to set a record's time to live</figcaption></figure>
+<p><b>We choose long lives, lowered ahead of a planned move.</b> The step people miss is the timing. Lowering the time to live at the moment of the move does nothing for resolvers that already hold the long one. It must be lowered at least one old life before, so that by the move every cache holds the short one. After the move has settled, it goes back up.</p>
+<p>On our side, the publisher makes a change live at every site within seconds. A site that falls behind stops announcing itself until it has caught up, so the network sends its questions elsewhere. That way no site of ours serves an old version for long, and the only staleness left is the caches' own, bounded by the time to live.</p>
+<div class="talk"><p><b>Interviewer:</b> A server at an old address is taken over by an attacker right now. The time to live is an hour. What do you do?</p><p><b>You:</b> Change the record at once, and accept that caches will send some people to the old address for up to an hour. The naming system can't recall an answer, so the fix has to be at the old address too: take it off the network, or have the real service refuse it. That is why secrets must never depend on an address alone, and why names that guard something important keep their lives short all the time.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A resolver ignores the time to live.</b> Some keep answers longer than allowed. We can't fix other people's resolvers, so keep the old address answering for a while after a move.</li>
+<li><b>A change and the proofs around it.</b> In a signed zone, adding or removing a name changes the signed proofs of the gaps around it too. The publisher signs them in the same version, or a resolver could get a proof that contradicts the new record.</li>
+<li><b>The zone's servers themselves move.</b> Their addresses live in the parent zone too, and the parent's copy has its own long life. Add the new servers before removing the old, and keep both for the parent's time to live.</li>
+</ul>
+
+<h3>Knowing an answer is real</h3>
+<p>Questions to zone servers go over plain packets with no connection, so anyone who can send a packet to the resolver can send a fake answer. {{fig:forge}} shows the race: the resolver asks, and a stranger sends a thousand forged answers before the real one arrives. A resolver that took the first answer with the right name would cache the forged address, and every device at that site would get it until it expired.</p>
+<figure data-figure="forge"></figure>
+<p>The first defence is to make guessing hopeless. Every question carries a random id, and leaves from a random port, and an answer counts only if the id, the port, the server it came from and the question all match. The id alone is sixty-five thousand guesses, which a fast attacker can cover. With a random port too it is billions. The resolver also takes only records that belong to the zone it asked, so a server for one zone can't slip in an answer for another. These make forging very hard, but not impossible for someone who can see the traffic.</p>
+<p>The second defence is signatures, and {{fig:chain}} shows how a resolver decides to believe one. Each zone signs its record sets with its own key. The parent zone publishes a signed fingerprint of the child's key, and so on up to the root, whose key the resolver is configured with. The resolver checks the chain from the root key down. A forged address has no valid signature from the zone's key, so it is refused, and the device is told the lookup failed. A forged answer is worse than no answer.</p>
+<figure data-figure="chain"></figure>
+<figure id="trust-options"><table class="compare">
+<thead><tr><th>Match the id only</th><th>Random id and port</th><th class="picked">Random id and port, and signatures checked<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Off-path guessing becomes billions to one</li><li>Works for every zone</li></ul></td><td class="picked"><ul><li>Even someone on the path can't forge</li><li>Proves the answer came from the zone's owner</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Sixty-five thousand guesses forge an answer</li></ul></td><td><ul><li>No help against someone who sees the traffic</li></ul></td><td class="picked"><ul><li>Only for zones that sign</li><li>Bigger answers, more checking, keys to roll</li></ul></td></tr>
+</tbody></table><figcaption>Three levels of trusting an answer</figcaption></figure>
+<p>{{fig:trust-options}} compares them. <b>We choose random ids and ports for every question, and signature checks for every signed zone.</b> We sign every zone we host by default. The cost is bigger answers and a check on each miss, which at {{upstream_qps}} is a modest share of the fleet's work.</p>
+<div class="talk"><p><b>Interviewer:</b> Devices talk to your resolver over an encrypted connection. Isn't that enough?</p><p><b>You:</b> It protects the question from people watching the device's network, and stops forgery on that one hop. It says nothing about whether the resolver's answer came from the zone's owner. Only the signatures prove that, end to end.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A zone changes its key.</b> {{fig:keyroll}} shows the order. If resolvers have cached the old key and the zone signs with the new one, every answer fails its checks and the zone vanishes. Publish the new key beside the old for at least the key's time to live, then sign with it, then retire the old one, as in <code>zone_keys</code>. The key that signs the zone's keys has one more step: its fingerprint lives in the parent zone, so the new fingerprint goes to the parent first, and the old key stays until the parent's copy has expired everywhere.</li>
+<li><b>Signatures run out.</b> Each has an end date. The publisher signs again well before it, and alarms if any version is close. A resolver with a wrong clock fails every check, so its clock is watched too.</li>
+<li><b>Zones that don't sign.</b> Most of the internet's zones still don't. For them the random id and port are all there is, so the resolver also watches for many wrong answers to one question, a sign of a race in progress.</li>
+</ul>
+<figure data-figure="keyroll"></figure>
+
+<h3>Staying up during a flood</h3>
+<p>A flood of made-up names is aimed at the cache's weak point: each name is new, so each is a miss. {{fig:random}} shows a few. At {{flood_qps}} it is {{flood_vs_upstream}} everything our fleet normally sends on, and all of it goes to one zone's servers, ours or someone else's. Each site takes {{flood_site}} of it on top of its normal {{site_qps}}. A site's {{site_capacity}} is for the normal mix, where an average lookup costs {{mix_cost}} a hit. A miss costs {{miss_cost}} a hit, since it holds a question open while it waits, so the flood is worth {{flood_equiv}} of normal lookups, {{site_under_flood}} in all. With no defence, the site falls over by itself, and whatever it still manages to send on lands on that one zone's servers. More cache does nothing here: no name is ever asked twice.</p>
+<figure data-figure="random"></figure>
+<p>Two things turn the flood back into hits. If the zone is signed, its "no such name" answers come with a signed proof that no name exists between two real ones, such as between <code>docs</code> and <code>www</code>. The resolver caches that proof and answers every made-up name in the gap from cache, without asking. A proof covers a range of names, not one, so it can't live only on the server that owns one name by hash: the server that fetches it hands it to the site's other servers, and each keeps the gap proofs of a zone under flood. A zone with a few hundred names has a few hundred gaps. Random names keep landing in gaps already known, so the first misses fill most of them quickly, but the last few gaps take several times as many misses as there are gaps. Until then the budget below caps what reaches the zone. If the zone is not signed, each site gives each zone a budget of open questions. Within it, names are asked as normal. Past it, names not in the cache get a fast failure, while names already cached under that zone keep answering, so real users of the zone barely notice. Answered from cache, the same flood costs the site {{defended_load}}, inside what it can serve.</p>
+<figure id="flood-options"><table class="compare">
+<thead><tr><th>More cache</th><th>Limits per sender</th><th class="picked">Signed gaps, a budget per zone, and limits per sender<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new to build</li></ul></td><td><ul><li>Stops one heavy sender</li></ul></td><td class="picked"><ul><li>A signed zone's flood is answered from cache</li><li>An unsigned zone's flood is capped</li><li>Real names keep working</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>No name repeats, so nothing hits</li></ul></td><td><ul><li>A flood from many senders passes each limit</li></ul></td><td class="picked"><ul><li>New real names under a flooded zone may fail for a while</li></ul></td></tr>
+</tbody></table><figcaption>Three defences against a flood of made-up names</figcaption></figure>
+<p>{{fig:flood-options}} compares them. <b>We choose signed gaps, a budget per zone, and limits per sender together.</b> Each covers a case the others miss: the gaps a signed zone, the budget an unsigned one, and the per-sender limits a single heavy source, which costs little to stop early.</p>
+<p>The other flood uses us as a weapon. An attacker sends small questions with a forged source address, the victim's, and we send the answers to the victim. A {{query_bytes}} question that draws a {{big_answer_bytes}} answer turns each byte into {{amplification}}. So we never send a large answer to a source we haven't checked: over plain packets a large answer is cut short with a flag telling the sender to ask again over a connection, which a forged source can't complete. A question asking for "everything about this name" gets a small answer. And identical answers to one block of addresses are slowed once they pass a rate, since a real resolver doesn't need the same answer a hundred times a second. {{fig:amplify}} puts the two side by side.</p>
+<figure data-figure="amplify"></figure>
+<div class="talk"><p><b>Interviewer:</b> The flood moves to your own zone servers. What protects them?</p><p><b>You:</b> The same design from the other side. Every zone server site announces the same addresses, so a flood is spread over all of them, and each zone is listed with two server names on different networks. Answers are made ahead of time, signed proofs of gaps included, so a made-up name costs a lookup in memory, not a signing. And the same per-sender and per-destination limits apply.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A hashed zone.</b> Some signed zones hash their names before ordering them, so nobody can list the zone. The flood's names then land in random gaps, but there are still only as many gaps as names, so after several times that many misses the cache holds them all and the flood still turns into hits.</li>
+<li><b>A real new name under a flooded zone.</b> While the budget is spent, it may fail. The budget is per site and the flood rarely lasts long, so this is minutes, and we watch for it.</li>
+<li><b>The budget becomes the attack.</b> If the flood spends the whole budget, real names of the zone that expire mid-flood can't be fetched again, and fail. So part of each zone's budget is kept for refreshing names already cached or answered recently, which the flood's names never are. And "no such name" entries get a capped share of the cache: an unsigned zone's flood could otherwise push real answers out of the cache with names nobody will ask again.</li>
+<li><b>A flood of junk packets, not questions.</b> At {{vol_flood}} a second, it is far more than one site's links take, {{site_link}} a second. But every site announces the same address, so the flood spreads by where its senders are, about {{vol_per_site}} a second at each site, which the links absorb. A flood from senders all near one site is the real risk: that site stops announcing itself, and its devices move to the next nearest.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where it is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A site, when a flood lands on it</td><td>Misses and open questions rising, one zone taking most of them</td><td>Spend the zone's budget, drop flood traffic at the front, move the site's share</td></tr>
+<tr><td>Other people's servers, when the hit rate slips</td><td>Questions sent on rising toward a site's whole {{site_qps}}</td><td>Look for a cold restart, a burst of short lives, or a cache too small</td></tr>
+<tr><td>A signed zone, when its key or signatures go wrong</td><td>Failed checks jumping for one zone</td><td>Alarm the owner, check signature end dates, never switch checks off quietly</td></tr>
+<tr><td>Freshness, when a zone server site falls behind</td><td>Sites serving different serials of one zone</td><td>Take the late site out of service until it catches up</td></tr>
+<tr><td>Lookups for a zone whose servers are down</td><td>Stale answers being served, failures for that zone</td><td>Tell the owner, keep serving stale within its bound</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A tree of zones over one database.</b> Each owner runs their own names, at the cost of a walk on a first lookup and caches nobody can recall.</li>
+<li><b>Freshness by time to live.</b> No recall message to attack, at the cost of planning moves one old life ahead.</li>
+<li><b>One owner per name at each site.</b> One copy and one fetch for each name, at the cost of a hop inside the site.</li>
+<li><b>A failure over a forged answer.</b> A zone whose checks fail stops resolving, which is loud, rather than resolving wrongly, which is silent.</li>
+<li><b>Stale answers only in a bounded emergency.</b> A zone outage doesn't take its names away at once, at the cost of a short window where a moved name may be wrong.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Hit rate and questions sent on, for each site.</li>
+<li>"No such name" and failure rates, for each zone, to spot a flood or a broken zone.</li>
+<li>Failed signature checks, and how close each signed zone is to its signatures' end.</li>
+<li>Serials served by each zone server site, and how long a change takes to be live everywhere.</li>
+<li>Lookup times as devices see them, by region, and stale answers served.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Encrypted connections from devices to the resolver, for privacy on the device's network.</li>
+<li>Sending only the part of a name each level needs, so the root never learns the full name asked.</li>
+<li>Answers that differ by where the device is, for owners who want people sent to a nearby server.</li>
+<li>A dashboard for owners showing how their zone's changes and signatures are doing.</li>
+</ul>
+</section>

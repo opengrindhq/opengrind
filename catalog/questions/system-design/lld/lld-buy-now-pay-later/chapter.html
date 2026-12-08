@@ -1,0 +1,260 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Buy now, pay later sounds like a question about money, but it is really a question about a few rules and who is allowed to apply them. A purchase may happen only if several things are true, a payment has a fixed order of effect, and a deadline is only noticed when someone looks. The marks go to the person who finds the one place where those rules live, and keeps the changing ones replaceable.</p>
+<p formats="classic">The prompt is only "Design a buy now, pay later service." None of what follows is on the table until you ask. Ask first about the rules that decide whether a purchase may happen and what a payment does, because they decide the classes. Cards, receipts and delivery can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What units are money and time in, and what happens to a request that can't be carried out?</p><p><b>Interviewer:</b> Whole cents and whole days. A request that can't be carried out changes nothing and says so with false, an empty string or 0. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> When is a purchase refused?</p><p><b>Interviewer:</b> If the user or the item is unknown, the quantity is not above 0, the stock is short, or the total is more than the credit left. Spending exactly the credit left is allowed. A refusal changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> What counts against the limit?</p><p><b>Interviewer:</b> Everything the user still owes. Paying gives the credit back.</p></div>
+<div class="talk"><p><b>You:</b> How is a payment spread over several orders, and what if it is more than owed?</p><p><b>Interviewer:</b> Oldest order first, each filled up before the next. Anything over what is owed is not taken. The call returns what was applied.</p></div>
+<div class="talk"><p><b>You:</b> When is a deadline missed, and how is it noticed?</p><p><b>Interviewer:</b> Only when check_defaults is called. An order is late once the given day is after its due day. The call returns how many orders it newly marked.</p></div>
+<div class="talk"><p><b>You:</b> Can one order default twice, and does paying late undo a default?</p><p><b>Interviewer:</b> No to both. One order is one default at most, and a late payment clears the debt but not the default.</p></div>
+<div class="talk"><p><b>You:</b> When is a user blocked, and what can a blocked user still do?</p><p><b>Interviewer:</b> At 3 defaults or more, and the number can be changed. They can't buy, but they can still pay what they owe.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Everything the user still owes" says credit is computed from the orders, so the amount owed must live in one place and never be kept as a second number. "Only when check_defaults is called" says a default is an event that someone must record exactly once, so an order needs a flag for it. And "the number can be changed" says the rule that blocks a user is not a constant, so it should be a part that can be swapped.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Register users with a credit limit, and load items with a price and a count.</li>
+<li>Sell on credit: take stock, make an order due in 30 days, and keep the user within the limit.</li>
+<li>Take payments, oldest order first, and report what is owed and the state of each order.</li>
+<li>Count a missed deadline as a default once, and block a user with too many.</li>
+<li>Later: a flat late fee on an order that defaults.</li>
+</ul>
+<p class="note">Left out, and said out loud: real payment methods, interest, receipts, delivery, cancelling an order, restocking, and a clock that checks deadlines by itself. Time comes in as a number on the calls. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: user, item, order, due, limit, payment, default, block, fee. Then drop every noun that has no behaviour of its own. A payment is only a number that is spread over orders, so it is never stored. A due is not a thing: it is the sum of what orders still owe. A user is a name and a limit, but it has orders and a default count, so it becomes an account. What is left is the shop that moves everything, the account, the order, the item, two replaceable rules, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>PayLater</b></td><td>One shop</td><td>Passes each call along, so the tests see the methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Shop</b></td><td>The items, the accounts and the orders by id, and the two rules in force</td><td>Registers, sells, takes payments and finds defaults. Every change to stock, an account or an order starts here.</td><td>Work out what an account owes, or decide by itself who is blocked or what a fee is</td></tr>
+<tr><td><b>Account</b></td><td>A user's name, limit, orders and default count</td><td>Adds up what is owed and says how much credit is left</td><td>Place an order or change one</td></tr>
+<tr><td><b>Order</b></td><td>Its id, user, total, due day, unpaid amount, paid amount and a defaulted flag</td><td>Takes a payment up to what it owes, and says its own status</td><td>Know about other orders or the user's limit</td></tr>
+<tr><td><b>Item</b></td><td>A name, a price and the units left</td><td>Holds the stock</td><td>Decide who may buy it</td></tr>
+<tr><td><b>BlockPolicy</b></td><td>Nothing</td><td>The shape of a rule that answers whether an account may not buy</td><td>Change an account</td></tr>
+<tr><td><b>MaxDefaults</b></td><td>The number of defaults that blocks</td><td>Blocks an account once its defaults reach that number</td><td>Know about orders or money</td></tr>
+<tr><td><b>FeePolicy</b></td><td>Nothing</td><td>The shape of a rule that gives the fee for an order that has just defaulted</td><td>Change an order</td></tr>
+<tr><td><b>FlatFee</b></td><td>One amount in cents</td><td>Gives the same fee for every order</td><td>Decide when a fee is charged</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The shop decides <i>when</i> things change and writes them down. The account answers questions about what is owed. The order knows its own balance. The two rules answer one question each. None of them reaches into another's job.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>PayLater</code> owns a <code>Shop</code> and nothing else. The shop owns the items, the accounts and the orders, and it owns the two rules it asks. Each account knows its own orders, which are the same objects the shop keeps in its map by id. What late fees added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture do most of the work. The first is that <code>Account</code> keeps no number for what is owed. It adds up the balance of its orders each time, so a payment, a purchase and a fee can never leave two numbers disagreeing. The second is the two interfaces next to the shop. The shop asks <code>BlockPolicy</code> whether an account may not buy, and asks <code>FeePolicy</code> for a fee when an order defaults. A new way of blocking or charging is a new class that implements one of them, and the purchase flow does not change.</p>
+<p>In Python there are no <code>BlockPolicy</code> or <code>FeePolicy</code> classes. <code>MaxDefaults</code> has a <code>blocks</code> method and <code>FlatFee</code> has a <code>fee_for</code> method, and that is enough for the shop to call either one. In Java the interfaces say the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:buy}} follows <code>buy("ann", "pen", 3, 1)</code> for a user with a limit of 1000 and nothing owed. Watch the order. The shop turns away the cases it can see at once, asks the rule whether the account is blocked, asks the account for its credit, and only then takes the stock and makes the order. The rule and the account only answer. They never change anything.</p>
+<figure data-figure="buy"></figure>
+<p>If any check fails, the shop returns the empty string before it touches the stock, so a refused purchase leaves no mark: not a unit of stock, not an order number, not a line in the account. That one place for the empty string is why nothing throws. The due day is the day of the purchase plus 30, so an order bought on day 1 is due on day 31.</p>
+<p><b>A payment</b> is a loop over the user's orders in the order they were made. Each order takes as much as it owes and passes the rest on, and the shop returns what was applied. {{fig:order}} draws what that does to one order, and what a missed deadline does to it. <b>Finding defaults</b> is one loop over all orders: an order that still owes something, has not been marked, and is past its due day is marked, charged the fee in force, and counted against its user.</p>
+<figure data-figure="order"></figure>
+<p>Notice that overdue is not a place an order stays forever. Paying the rest of an overdue order makes it paid, but the default stays counted on the account. The status shows the present, and the count remembers the past.</p>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>BlockPolicy</code> with <code>MaxDefaults</code>, and <code>FeePolicy</code> with <code>FlatFee</code></td><td>A new rule for blocking, or a new way to charge a fee, is a new class. The way a purchase is made doesn't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>PayLater</code></td><td>Callers see the methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">A flag that makes a retry safe</td><td><code>defaulted</code> on the order</td><td>Running the default check ten times counts each late order once</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh service for each case.</td></tr>
+<tr><td class="bad">A User, Customer and Merchant hierarchy</td><td>Left out</td><td>Nothing. They would differ only by data, and the spec has one kind of user.</td></tr>
+<tr><td class="bad">State, for the order's status</td><td>Left out</td><td>Nothing. The status is worked out from the balance, the paid amount and one flag, so a class for each state would repeat what those say.</td></tr>
+<tr><td class="bad">Observer, for reminders</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once someone must be told about a late order.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Each order holds its own unpaid amount, and the account adds them up</td><td>There is one number to keep right, and credit, dues and payments all read it</td><td>A dues counter on the account is faster to read, but every purchase, payment and fee must update it, and one missed update makes the credit wrong</td></tr>
+<tr><td class="picked">Every change starts in one class</td><td>A rule such as "a blocked user can't buy" is written once and holds for every path</td><td>Letting the account or the order change itself spreads the checks over many classes, and a new path forgets one</td></tr>
+<tr><td class="picked">Check everything before the first change in a purchase</td><td>A refused purchase leaves stock, orders and numbers exactly as they were, with nothing to undo</td><td>Taking the stock first and putting it back on failure needs an undo, and the undo can be forgotten</td></tr>
+<tr><td class="picked">Who is blocked is a replaceable part</td><td>The number that blocks can change, and so can the whole rule. The buy flow only asks yes or no.</td><td>An <code>if</code> on the default count inside buy must be edited for every new rule, and in more than one place</td></tr>
+<tr><td class="picked">The fee is a replaceable part, added to the order's balance</td><td>Credit, dues and payments already read that balance, so the fee needs no new path through them</td><td>A separate fee field on the order needs every sum and every payment to learn about it</td></tr>
+<tr><td class="picked">A default is a flag on the order, set by the check</td><td>An order counts once however often the check runs, and paying late can't take the count away</td><td>Working out defaults from dates each time would forget a default as soon as the order is paid</td></tr>
+<tr><td class="picked">Orders are kept in the order they were made</td><td>"Oldest first" is a plain loop, and the default check runs in the same order every time</td><td>A map with no order would make the payment depend on how the language orders keys</td></tr>
+<tr><td class="picked">Money in whole cents, time in whole days</td><td>Sums are exact and the same in every language</td><td>Floats round, and an amount a cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when two purchases arrive at once. A user has 100 cents of credit and two purchases of 80 arrive together. Both ask the account for its credit, both see 100, and both go ahead. Two orders now stand and the user owes 160 against a limit of 100. The same race lets two buyers of the last unit both see one in stock, and lets two buys read the same order count and hand out one id twice.</p>
+<p>The fix is to make the check and the change one step, and that step is already one method: <code>buy</code>. The simplest answer is one lock on the shop, taken in every method that reads or changes stock, accounts or orders. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. It is correct, and the cost is that every user waits for every other user's purchase.</p>
+<p>The better answer is a lock for each user, taken for the whole of a buy and a pay, so two different users buy at once and the same user's purchases take turns. The stock is shared between users, so it needs care of its own: a lock on each item, taken inside the user's lock. Always take them in that order, the user first and then the item, so two calls can't each hold one and wait for the other. The order id counter is its own small piece, an atomic counter or a short lock.</p>
+<p>The default check reads every order, so it must not run in the middle of someone's purchase or payment. It can take each user's lock in turn, and mark that user's late orders while holding it. The pieces that need no lock are the two rules: <code>MaxDefaults</code> and <code>FlatFee</code> hold one number that never changes after they are made, and setting a new rule swaps in a new object.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. A guarantee that every caller takes the same locks in the same order is kept by agreement, not by the code. One lock on the shop is right at this size, and locks per user only come up if the interviewer pushes on many buyers at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py  PayLater, the class the tests call
+shop.py      Shop: stock, accounts, orders
+models.py    Item, Order, Account
+policies.py  MaxDefaults, FlatFee</code></pre>
+<pre data-lang="java"><code>PayLater.java
+Shop.java
+Account.java
+Order.java
+Item.java
+BlockPolicy.java
+MaxDefaults.java
+FeePolicy.java
+FlatFee.java</code></pre>
+<p>Java has the two interfaces that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that registers a user, adds two items, buys, pays part of it, runs the default check on a late day and prints what is owed. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a purchase that checks everything first beats a clever set of rules that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new rule for blocking?" Point at <code>BlockPolicy</code>, and show that the buy flow only asks it.</li>
+<li>"Why is there no User class with logic in it?" The account holds a limit, orders and a count, and it only answers questions. The shop changes things.</li>
+<li>"What does buy return when the credit is short?" The empty string, and nothing has changed.</li>
+<li>"How would you test the fee alone?" Make an order and call the fee rule. No shop needed.</li>
+<li>"What if the default check runs twice on the same day?" The second run finds every late order already marked and returns 0.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things that later stages add, such as the check for a blocked user. Leave those out until their stage.</p>
+
+<h4 data-stage="purchases"></h4>
+<p>Keep three maps from name to thing, in insertion order: items by name, accounts by user and orders by id. Every call starts with one lookup, and a missing key is simply "nothing found". The order id is the next number after the map's size, which works because orders are never removed. A refused buy returns before it reaches the orders map, so it uses no number.</p>
+<p>A purchase is a short list of checks and then a few changes. {{fig:checks}} lays it out as it runs. The credit is the account's limit minus what its orders still owe, and the total is the price times the quantity. Do the sums in <code>long</code>, because prices can pass the largest 32-bit number.</p>
+<figure data-figure="checks"></figure>
+<pre data-code="Shop.buy"></pre>
+<p>The credit comes from one method on the account, so every later stage reads the same number.</p>
+<pre data-code="Account.available"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>register_user</code>, <code>add_item</code></td><td>O(1)</td><td>One lookup and one insert</td></tr>
+<tr><td><code>buy</code></td><td>O(orders of the user)</td><td>Lookups, then a sum over the user's orders for the credit. Keep a running total only if it is called often.</td></tr>
+<tr><td><code>available_credit</code></td><td>O(orders of the user)</td><td>The same sum</td></tr>
+<tr><td><code>stock</code></td><td>O(1)</td><td>One lookup</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a purchase of exactly the credit left (allowed) and one cent more (refused), a quantity of 0 or below, an unknown user or item, a stock that is short, a refused buy that must not use an order number, a second registration or a second add of the same name, and amounts too large for a 32-bit number.</p>
+
+<h4 data-stage="payments"></h4>
+<p>A payment goes to the user's orders in the order they were made. The account keeps its orders in a list in that order, so "oldest first" is a loop. Each order takes the smaller of the money offered and what it still owes, and the loop passes the rest on. {{fig:spread}} shows 350 cents over two orders: the first is filled, and the second takes what is left.</p>
+<figure data-figure="spread"></figure>
+<pre data-code="Order.pay"></pre>
+<pre data-code="Shop.pay"></pre>
+<p>The shop returns the money applied, which is what was offered minus what was left over. Money beyond what is owed is never taken. The status of an order is worked out from its balance and paid amount, so nothing needs updating when it changes.</p>
+<pre data-code="Order.status"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>pay</code></td><td>O(orders of the user)</td><td>One pass over the list, stopping when the money runs out</td></tr>
+<tr><td><code>dues</code></td><td>O(orders of the user)</td><td>A sum of the unpaid amounts</td></tr>
+<tr><td><code>order_status</code></td><td>O(1)</td><td>One lookup by id</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a payment that spans three orders, a payment bigger than what is owed, a payment of 0 or below, a payment from an unknown user, one cent at a time, a payment that must give the credit back so the next purchase works, and an unknown order id, whose status is the empty string.</p>
+
+<h4 data-stage="defaults"></h4>
+<p>Add a flag to the order and a count to the account. The default check is one pass over all orders: an order that still owes something, has not been marked, and has a due day before the given day is marked and counted. {{fig:days}} shows the edge people miss: the due day itself is not late, and the day after is. The marked flag is what keeps an order from being counted twice.</p>
+<figure data-figure="days"></figure>
+<pre data-code="Shop.checkDefaults"></pre>
+<p>Blocking is the first of the two replaceable parts. The shop holds a rule with one question, and the buy flow asks it before anything else. The first rule blocks an account once its defaults reach a number, which starts at 3.</p>
+<pre data-code="MaxDefaults.blocks"></pre>
+<p>Changing the number replaces the rule with a new one, so it applies at once to every user, and raising it can unblock someone. A blocked user can still pay, because <code>pay</code> never asks the rule.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>check_defaults</code></td><td>O(orders)</td><td>One pass over every order</td></tr>
+<tr><td><code>is_blocked</code>, <code>defaults</code></td><td>O(1)</td><td>One lookup and one comparison</td></tr>
+<tr><td><code>set_block_after</code></td><td>O(1)</td><td>One new rule object</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the due day itself, an order counted once however often the check runs, an order paid in time that never defaults, a part-paid order that does, paying late that must keep the default, a blocked user who can still pay, a block number below 1 that must be ignored, and each user having their own count.</p>
+
+<h4 data-stage="fees"></h4>
+<p>The fee is the second replaceable part. The shop holds a rule that gives a fee for an order, and the default check adds it to the order's unpaid amount at the moment the order is marked. Nothing else changes: the account's credit, the dues and the payments already read that amount, so the fee counts against the limit and is cleared by payments with no new code.</p>
+<pre data-code="FlatFee.feeFor"></pre>
+<p>The fee starts at 0, so every earlier test still gives the same answers. A negative fee is ignored. The fee in force when the check runs is the one used, and an order that was already marked keeps what it has. A fee can take the available credit below 0, which is why a purchase compares the total to the credit with no floor.</p>
+<p><b>Tests that catch people:</b> a fee charged once even if the check runs again, a fee set after the purchase but before the check, a negative fee, an order paid in time that pays no fee, credit below zero, and a fee that is cleared by a payment together with the price.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="late-fees">"A late order should now cost extra."</h4>
+<div class="strip">
+<div class="cls new"><b>FeePolicy, FlatFee</b> <span>the rule and its first version</span></div>
+<div class="cls changed"><b>Shop</b> <span>holds the rule and adds its fee when it marks an order</span></div>
+<div class="cls changed"><b>PayLater</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Account, Order, Item</b> <span>same</span></div>
+<div class="cls"><b>BlockPolicy, MaxDefaults</b> <span>same</span></div>
+</div>
+<p>The fee lands on the order's balance, so credit, dues and payments already handle it. The purchase flow never moves, because the fee is asked for only when an order defaults.</p>
+
+<h4 data-twist="new-block-rule">"Block a user when the money overdue passes a limit, not when the defaults pass a count."</h4>
+<div class="strip">
+<div class="cls new"><b>OverdueTotal</b> <span>a new rule that implements BlockPolicy</span></div>
+<div class="cls changed"><b>Account</b> <span>says how much of what it owes is overdue</span></div>
+<div class="cls changed"><b>Shop</b> <span>a way to choose the new rule</span></div>
+<div class="cls changed"><b>PayLater</b> <span>a call to choose it</span></div>
+<div class="cls"><b>Order, Item, MaxDefaults</b> <span>same</span></div>
+</div>
+<p>The buy flow asks one question, and a new rule answers it. The rule reads the account, so the account must be able to say what is overdue: it adds up the balances of the orders that are marked. Ask what happens to a user who is blocked and then pays: with this rule they are unblocked by paying, unlike the count of defaults.</p>
+
+<h4 data-twist="simultaneous-buys">"Two purchases by one user arrive at the same moment."</h4>
+<div class="strip">
+<div class="cls changed"><b>Shop</b> <span>takes a lock for the user, and one for the item, around buy and pay</span></div>
+<div class="cls new"><b>UserLocks</b> <span>one lock for each user, made when they register</span></div>
+<div class="cls changed"><b>Item</b> <span>gets a lock of its own</span></div>
+<div class="cls"><b>Account, Order, the policies</b> <span>same</span></div>
+<div class="cls"><b>PayLater</b> <span>same</span></div>
+</div>
+<p>Checking the credit and recording the order is one step for that user. A lock for each user lets different users buy at once. The stock is shared, so it needs a lock of its own, always taken after the user's lock. The concurrency part above has the reasoning.</p>
+
+<h4 data-twist="returns">"A user returns an item before paying."</h4>
+<div class="strip">
+<div class="cls changed"><b>Shop</b> <span>a method that lowers an order and raises the stock</span></div>
+<div class="cls changed"><b>Order</b> <span>can lower its total and balance</span></div>
+<div class="cls changed"><b>PayLater</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Account, Item, the policies</b> <span>same</span></div>
+</div>
+<p>The order's unpaid amount goes down and the stock goes up, through the same parts that buying uses, so the credit comes back by itself. The question to settle first is a part-paid order: money already paid may be given back, or may stay as a credit on the account. Say which you would pick, and what a return does to an order already marked overdue.</p>
+
+<h4 data-twist="installments">"An order may be paid in three equal parts due a month apart."</h4>
+<div class="strip">
+<div class="cls new"><b>Installment</b> <span>an amount and a due day</span></div>
+<div class="cls changed"><b>Order</b> <span>holds several installments in place of one due day</span></div>
+<div class="cls changed"><b>Shop</b> <span>makes the installments in buy, and checks each one for a default</span></div>
+<div class="cls changed"><b>PayLater</b> <span>a buy that takes the number of parts</span></div>
+<div class="cls"><b>Account, Item, the policies</b> <span>same</span></div>
+</div>
+<p>An order gets several due dates, and the default check looks at each one. Settle first whether one missed part is one default or the whole order counts once, and how a payment is spread: the oldest unpaid part first is the natural answer, and it is the same rule as today's, one level down. The total still counts against the limit from the day of the purchase.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A <b>User</b> class that checks credit, places orders and takes payments itself, so the rules are spread over several classes.</li>
+<li>A dues counter kept beside the orders, which drifts the first time a payment or a fee forgets to update it.</li>
+<li>Taking the stock before the credit check, so a refused purchase has already used up a unit.</li>
+<li>An <code>if</code> on the default count inside <code>buy</code>, so every new blocking rule edits the purchase flow.</li>
+<li>Counting a default every time the check runs, instead of once for each order.</li>
+<li>Treating the due day as late, when late means strictly after it.</li>
+<li>Taking a payment that is larger than what is owed, or applying it to the newest order first.</li>
+<li>Stopping a blocked user from paying. A blocked user may not buy, but may always pay.</li>
+<li formats="machine-coding implementation">Money as a float, or amounts held in a 32-bit integer in Java. Cents are whole numbers and need a <code>long</code>.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, the empty string or 0.</li>
+<li formats="classic machine-coding">No answer for two purchases by one user at once.</li>
+</ul>
+</section>

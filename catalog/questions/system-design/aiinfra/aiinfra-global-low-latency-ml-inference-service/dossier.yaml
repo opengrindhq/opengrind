@@ -1,0 +1,309 @@
+schema: 1
+scale:
+  - >-
+    About {{global_avg_rps}} worldwide on average, which is {{global_day}}. Spread over {{regions}}, each averages {{region_avg_rps}} and peaks at {{region_peak_rps}} in its own evening.
+  - >-
+    The target is {{target_ms}} at the caller. The round trip to the nearest region takes {{rtt_near_ms}}, the queue up to {{queue_ms}}, the batching window {{window_ms}}, features {{feature_ms}} and the model {{compute_ms}}, so a request served at home ends at {{near_ms}} with {{near_slack_ms}} spare.
+  - >-
+    Moved to another region of its area it ends at {{sibling_ms}}, with {{sibling_slack_ms}} spare; moved to another area it ends at {{cross_ms}}.
+  - >-
+    Of a region's peak, {{medium_peak_rps}} is medium models and the rest small. One accelerator at {{max_util}} busy takes {{acc_rate}} of one model with the short window and {{acc_rate_wide}} with the longer one; a few busy models make {{hot_share}} of the medium predictions and only they fill accelerators.
+  - >-
+    Areas of three make each region hold {{failover_factor}} its own peak, so it runs at {{peak_util}} with every region up. A region then holds {{accels_region}} for the busy medium models, {{tail_cores_region}} for the other medium models and {{cores_region}} for small ones, and costs {{region_cost_h}}.
+  - >-
+    The model-serving fleet costs {{fleet_year}}, of which {{headroom_year}} is spare for a lost region. At the real average load it comes to {{cost_per_m}}. The prediction log, at {{log_row_bytes}} a row, is {{log_month_pb}} for a month.
+  - >-
+    Medium models cost {{cpu_cost_m}} on CPU cores, and on accelerators {{acc_cost_m}} with the short window and {{acc_cost_wide_m}} with the longer one. One accelerator costs what cores serving {{breakeven_rps}} of medium-model traffic would, and the two a model needs so that one can fail cost what {{breakeven_two_rps}} would.
+  - >-
+    A server gets {{server_ms}} of the budget. A second request sent at the ninety-fifth percentile adds {{hedge_extra_rps}} in a region at its peak, answers a request stuck on a stalled server at {{hedge_rescued_ms}}, and misses only when both copies stall, {{both_stall}} of requests. At the busy line only critical requests get one, paid for by refusing {{hedge_room_share}} of the traffic.
+  - >-
+    A local burst of {{burst}} puts a region at {{burst_util}}; moving {{spill_share}} of its traffic to a sibling brings it back to {{max_util}} and the sibling to {{spill_sibling_util}}. A lost region sent whole to one sibling would ask {{naive_util}} of it.
+clarifications:
+  - question: How much traffic is there, and how does it move during the day?
+    answer: >-
+      About {{global_avg_rps}} on average, worldwide. Each region peaks in its own evening at about {{local_peak}} its daily average, and local events add bursts of up to {{burst}} the usual peak in one region for a few minutes.
+    figures: [spill:case]
+  - question: What is the time budget, and where is it measured?
+    answer: >-
+      {{target_ms}} at the ninety-ninth percentile, measured by the caller from sending the request to having the score. The network counts.
+  - question: Where are the regions, and how far are callers from them?
+    answer: >-
+      There are {{regions}}, in three areas of {{area_regions}}, one area to a continent. A caller's round trip to its nearest region is about {{rtt_near_ms}} through our edge. Another region of the same area is about {{sibling_extra_ms}} further, and a region in another area {{cross_extra_ms}} further.
+  - question: What are the models like?
+    answer: >-
+      About four hundred. Most are small, trees and linear models, and a CPU core handles and scores one in {{small_cpu_ms}}. The medium ones are neural networks and make {{medium_share}} of all predictions; one costs {{medium_cpu_ms}} of a core, or runs in a batch on an accelerator, where a step costs {{acc_step_ms}} plus {{acc_item_ms}} for each prediction in it. The slowest kind takes under {{compute_ms}} at the ninety-ninth percentile.
+  - question: Where do the features come from?
+    answer: >-
+      From the feature store, another part of the platform, in about {{feature_ms}}. A caller may also send some features in the request.
+  - question: What does no mix of versions mean to a caller?
+    answer: >-
+      Three things. A request that scores with two models gets versions that were released together. A session, a user paging through a feed say, sees one version from start to end. And every answer says which version made it.
+  - question: How are new versions approved, and how do their files reach the regions?
+    answer: >-
+      Both belong to other parts of the platform. A registry approves a version after its checks and decides who sees it first; another service copies the files to every region. You decide how a version goes live everywhere and how it is taken back.
+  - question: What should happen when an answer can't come in time?
+    answer: >-
+      Every caller has a fallback, a default or an older score, and would rather hear busy at once than get a late answer. Callers mark about {{best_effort}} of their traffic best-effort; the rest, fraud checks and the like, is critical, and each caller has agreed how much critical traffic it may send.
+  - question: Do servers ever just go slow?
+    answer: >-
+      Yes. Most answer quickly, but a few requests land on a server that stalls for a while, a pause or a noisy neighbour. How you deal with that is yours to decide.
+    figures: [hedge:case]
+  - question: Do callers retry?
+    answer: >-
+      Yes, with their own request id, so a retry is the same request. They cap retries at a tenth of their traffic.
+  - question: Which failures must we ride through, and what does hardware cost?
+    answer: >-
+      A whole region lost, at its peak, without its callers missing the target. Losing a whole area is out of scope. A CPU core costs about {{core_price}} and an accelerator about {{acc_price}}; round numbers you may move.
+    figures: [lost:case]
+  - question: What is left out?
+    answer: >-
+      Training, watching models' quality over time, the batching code inside a server and packing many models onto shared accelerators. Treat each as a box.
+approaches:
+  - id: dns-and-regions
+    name: Name servers by location, a load balancer in each region
+    idea: >-
+      Name servers answer each caller with its nearest region; each region runs every model behind a load balancer and switches to a new version when it has loaded it.
+    keyInsight: >-
+      A fine first sketch, but cached answers keep callers on a lost region for minutes, nothing can move part of a busy region's traffic, and while regions switch one by one a session or a two-model request sees two versions.
+    commonMistakes:
+      - Leaving the network out of the latency budget
+      - Switching each region to a new version on its own schedule
+  - id: edges-and-pools
+    name: Edges near callers, CPU and accelerator pools in each region
+    idea: >-
+      Callers reach nearby edge sites that pick a region per request by measured time and health; each region keeps small models on CPU and medium ones on accelerators, sized for its own peak.
+    keyInsight: >-
+      Routing now reacts in seconds, but a region sized only for its own peak has no room when a sibling is lost, retries and second requests are unbounded, and versions still change region by region.
+    commonMistakes:
+      - Sizing each region for its own peak with nothing kept for a lost sibling
+      - Sending a lost region's traffic to the single nearest region
+  - id: steered-epochs-budgeted-tail
+    name: Steered edges, one release number for every region, a bounded tail and areas of three
+    idea: >-
+      Edges steer each request to the nearest healthy region under its busy line and move only the excess to a sibling of the same area. Every request carries a release number stamped once at the edge, which names the version of every model; a release is loaded and warmed everywhere before one conditional write makes it current, and a rollback is a write back to versions still loaded. In a region, a second request after the ninety-fifth percentile is capped by an allowance, requests that can't make it are refused at once by time left, best-effort first, and each model runs on CPU or accelerators by cost a million predictions. Areas of three active regions each hold {{failover_factor}} their own peak.
+    keyInsight: >-
+      Everything follows from the budget: the {{near_slack_ms}} spare at home and {{sibling_slack_ms}} next door decide where traffic may go, how wide a batch may wait, why a second request stays in the region, and why the spare for a lost region must sit in its own area.
+    strong: true
+    commonMistakes:
+      - Unloading the old version at the switch, so going back takes minutes
+      - Sending second requests with no cap, which doubles load when servers are busiest
+wrongApproaches:
+  - id: dns-failover
+    idea: Steer callers with name servers that answer by location and health, and call failover solved.
+    whyWrong: >-
+      Callers and their resolvers keep an answer far longer than asked, so a lost region keeps some of its callers for minutes, and an answer moves a caller, not a share of requests, so a burst can't be eased by moving part of it.
+    counterexample: A region goes dark at its peak, and its callers' resolvers still hold its address.
+    probe: Your nearest region just went dark. How long until the last of its callers is answered somewhere else, and what decides that?
+    figures: [spill]
+  - id: cross-area-overflow
+    idea: When a region is full, send the excess to whichever region in the world has the most room.
+    whyWrong: >-
+      A region in another area adds {{cross_extra_ms}} of round trip, so the request ends at {{cross_ms}}, far past the {{target_ms}} target. It is answered, but too late to use.
+    counterexample: A burst fills one region while a region on another continent sits idle.
+    probe: The idle region is on another continent. Add up what a request sent there spends before it gets its score.
+    figures: [budget, spill]
+  - id: region-by-region
+    idea: Release a new version to one region, watch it, then the next, switching each region when it is ready.
+    whyWrong: >-
+      For the minutes between the first region and the last, a session that moves between regions, or a request whose two models sit on two servers, sees two versions, and a rollback brings the same mix on the way back.
+    counterexample: A user paging through a feed is moved to the next region on a busy evening halfway through a release.
+    probe: A user's first page was ranked in one region and the second page in another, during your release. Which version ranked each page?
+    figures: [session]
+  - id: unload-at-switch
+    idea: Unload the old version as soon as the new one serves, to free memory.
+    whyWrong: >-
+      Going back then means reading and warming the old files again in every region, minutes, while the bad version keeps answering.
+    counterexample: Ten minutes after a release the owners say the new version is wrong.
+    probe: The new version is wrong and the old one is gone from memory. What do callers get while you go back?
+    figures: [session]
+  - id: unbounded-second-requests
+    idea: Whenever a request is slower than usual, send a second copy to another server and take the first answer.
+    whyWrong: >-
+      In a burst every server is slower than usual, so every request is sent twice and the load doubles exactly when the queues are longest.
+    counterexample: A local burst of {{burst}} slows every server in a region past its usual ninety-fifth percentile.
+    probe: Every server in the region is slow at once. How much extra work does your rule send, and what does it do to the queues?
+    figures: [hedge]
+  - id: nearest-neighbour-failover
+    idea: When a region is lost, send all of its callers to the next nearest region.
+    whyWrong: >-
+      For most callers that is one and the same sibling, which is asked for {{naive_util}} of its capacity, fills its queues, looks unhealthy and pushes its own traffic onto the third, which fails in turn.
+    counterexample: The lost region was at its peak, and both siblings were at {{peak_util}} each.
+    probe: Both siblings are at their own evening peak. Work out what the nearest one is asked for when the lost region's callers arrive.
+    figures: [lost]
+  - id: size-for-average
+    idea: Size every region for its share of the worldwide average.
+    whyWrong: >-
+      A region peaks at {{local_peak}} its average in its own evening, and must also hold part of a lost sibling's load, so a fleet sized for the average misses every evening.
+    counterexample: The evening peak in one area with a region down.
+    probe: What does one region need at its own evening peak, with one of its neighbours gone?
+    figures: [capacity]
+  - id: all-on-accelerators
+    idea: Put every model on accelerators because they are faster.
+    whyWrong: >-
+      A small model scores in {{small_cpu_ms}} of a core, and a medium model with little traffic still pays the whole fixed step in every batch, alone or sharing. A model needs two accelerators in a region so that one can fail, and below {{breakeven_two_rps}} cores cost less than those two.
+    counterexample: A medium model with a few thousand predictions a second in one region.
+    probe: This model has a few thousand predictions a second in one region. What does a million of its predictions cost on each kind of hardware?
+    figures: [cost]
+hints:
+  - level: 1
+    text: Before drawing regions, where do the {{target_ms}} go, network included?
+    when: They draw a load balancer per region and never split the budget.
+  - level: 2
+    text: The nearest region is full for a few minutes. Where else can a request go and still arrive in time?
+    when: They fail over or overflow without counting the extra round trip.
+  - level: 3
+    text: A request names two models and its session lasts ten minutes. What decides which version each model uses, and who decides it?
+    when: They switch versions region by region and don't see the mix.
+  - level: 4
+    text: A few requests land on a server that stalls. What could rescue them without doubling the load in a burst?
+    when: They have no plan for slow servers, or an unbounded retry.
+  - level: 5
+    text: A region is lost at its peak. How much room must its two neighbours already be running, and what does that room cost a year?
+    when: They fail a region over without sizing the neighbours.
+deepDives:
+  - question: How does a request reach a region that can answer it inside the budget, and what happens when the nearest one is busy or gone?
+    goodAnswer: >-
+      Splits the budget first: {{rtt_near_ms}} of round trip, {{queue_ms}} of queue, {{window_ms}} of window, {{feature_ms}} of features and {{compute_ms}} of model end at {{near_ms}}, {{near_slack_ms}} spare; another region of the area ends at {{sibling_ms}}, another area at {{cross_ms}}, so traffic may move within an area and never across. Compares name servers by location (cached answers, sees the resolver, moves callers not requests), one shared address announced by every region (fewest hops is not least time, route changes break connections, blind to load) and one shared address announced by nearby edge sites that steer each request from a table of measured round trips, health and busy share refreshed every second. Chooses the edges: they move only the excess over {{max_util}} to a sibling, {{spill_share}} of a bursting region's traffic, leaving the sibling at {{spill_sibling_util}}, in small steps a second with a hold before traffic returns, so regions don't swing. Also moves traffic out of a region whose measured p99 for the caller passes {{sibling_ms}}, never to a sibling whose p99 plus {{sibling_extra_ms}} would pass {{target_ms}}. Health is three missed checks plus each edge's own failing requests, and callers hold a second edge address for a site that dies hard. The time left is carried as a duration and every hop subtracts its own. Under the push, says the table lags a second, so for the first seconds the bursting region runs past {{max_util}}, its queues pass {{queue_ms}} and its gateways refuse by time left, best-effort first, while the edges raise the moved share a few points a second until it reaches {{spill_share}}; requests already moved end at {{sibling_ms}}, inside the target; when the burst ends the share falls only after several seconds under the line.
+    push: >-
+      A burst starts in one region and its busy share climbs from {{peak_util}} to {{burst_util}} over three seconds. Walk me through what the edges and the region's gateways do, second by second, and what the moved requests spend.
+    figures: [budget, spill, schema:regions]
+  - question: How does a new version go live in every region, and come back out, without any caller seeing two versions?
+    goodAnswer: >-
+      Explains the three ways a mix appears: regions switching at different moments, a request whose two models sit on two servers, and a session moved between regions. Makes the version a request sees one decision, a number stamped once at the edge that names the version of every model, carried by the session and recorded in every answer and the prediction log. Rejects region by region (minutes of mix, slow rollback) and a switch at an agreed time (a region not loaded mixes or fails, sessions still mix). Prepares the new number everywhere, each region loading and warming the versions beside the serving ones until it can carry {{failover_factor}} its peak on them, then commits with one conditional write to a store replicated across areas; a region not ready by the deadline aborts the release and nobody switches. Fences the coordinator: one at a time by a lease whose attempt number rises with each holder, commit and abort conditional on the epoch being prepared under that attempt, and load and unload orders carrying it, so a stalled coordinator's late commit or unload is refused. Places each model on servers sized to its traffic, each holding it in every live version, about {{medium_gb}} a version on an accelerator. Rolls back by a new number whose map has the old version, still loaded for a day, and marks the bad number revoked so pinned sessions are restamped. Under the push, says the rollback is a new number built from the current map, committed only if the bad number is still current; the fraud model's prepared number was built on the bad map and expects the bad number to be current, so its commit fails, which is the point, since committing it would bring the bad feed version back. The coordinator marks it aborted and prepares the fraud release again on the rolled-back map; the regions that were ready already hold every version it names, so it waits only on the slow region, as before. Callers meanwhile get the old feed version and the old fraud version, never a mix, and the rollback is never held up by a release in progress.
+    push: >-
+      The feed-ranking model's new version is live and found bad. At that moment a release of the fraud model is prepared, waiting on one slow region. You roll the feed model back. What happens to the fraud release, and what does each caller get?
+    figures: [release, session, flip, schema:epochs]
+  - question: How do you keep the ninety-ninth percentile inside the budget when servers stall and bursts arrive?
+    goodAnswer: >-
+      Works out that {{stall_share}} of requests landing on a server stalled for {{stall_ms}} alone break the ninety-ninth percentile. Rejects a retry after a timeout (no time left for it) and an unbounded second request (doubles load in a burst). Sends a second copy to another server of the same region at the measured ninety-fifth percentile, {{hedge_delay_ms}}, so {{hedge_share}} of requests get one, {{hedge_extra_rps}} at a region's peak, capped by an allowance; at or above {{max_util}} only critical requests are hedged and the gateways refuse {{hedge_room_share}} of the traffic, best-effort, to pay for them, which matters because a region held at the line by spilling, and every sibling in a failover, sits exactly there. A stalled request is answered at {{hedge_rescued_ms}}, inside the {{server_ms}} a server gets, and only {{both_stall}} of all requests miss. Never sends it to another region: that copy comes back {{sibling_extra_ms}} later, spending most of the {{near_slack_ms}} spare that moved requests need, and adds load to the region that takes the spill. Picks servers by the shorter queue of two chosen at random, since reports are stale. Refuses at the gateway when predicted wait plus model time passes the time left, best-effort at half the queue's limit and critical at the full {{queue_ms}}, caps each caller's critical rate and each model's cores, and drops expired work at the server. Keeps the {{window_ms}} window: the {{wide_window_ms}} one would take a region from {{accels_region}} to {{accels_wide}} but leave a moved request no spare. Places each model by dollars a million predictions: small ones on cores at {{small_cost_m}}, medium models busier than {{breakeven_two_rps}} on accelerators of their own at {{acc_cost_m}}, two at least, and the rest on cores at {{cpu_cost_m}}, since a batch holds one model and each pays its own fixed step, so sharing an accelerator doesn't help. Under the push, works out that the sibling would be asked for about eighteen thousand a second, {{failover_factor}} the model's peak, past the {{acc_rate}} one accelerator takes, so the model's queue grows and its requests are refused while the region has room; the placement should have held {{failover_factor}} of the model's own peak, and it needed two accelerators anyway so that one can fail. Then notes the model is below {{breakeven_two_rps}}, so two accelerators cost more than the hundred and thirty-five or so cores it needs with room for a lost sibling, and it belongs on cores.
+    push: >-
+      A medium model has about twelve thousand predictions a second at the peak in each region of an area, on one accelerator of its own in each. One region of the area is lost. What happens to that model, and what should its placement have been?
+    figures: [hedge, cost, schema:twice]
+  - question: A whole region is lost at its peak. How much room do its neighbours need, how does its traffic reach them, and what does that room cost?
+    goodAnswer: >-
+      Works out that in an area of n regions each must hold its peak times n over n minus one: {{pair_factor}} for pairs, {{failover_factor}} for threes, {{spread_factor}} spread over every region, which buys nothing since most of those regions are at {{cross_ms}}. Says N+1 with an idle standby and three active regions hold the same spare for the same number of sites, and picks all active because the spare is then warm and proven every evening. Prices it: {{fleet_year}} for the model-serving fleet, {{headroom_year}} of it spare, against {{pair_year}} for pairs, half of it spare. Splits a lost region's traffic by spare room so each sibling lands at {{max_util}}, never all to the nearest at {{naive_util}}. Moves all at once on a hard failure, since the room is running and connections open, with each edge re-sending once to a sibling a request it got no answer to, same id and epoch, so only requests whose time ran out are lost; and slowly for a degraded region, a drain, or a region coming back with cold caches. Keeps second copies alive in the failover by refusing {{hedge_room_share}} of the traffic, best-effort first. With a burst on top the siblings are asked {{fail_burst_util}}, and {{fail_burst_shed}} is refused, and {{hedge_room_share}} more for second copies, all of it best-effort. Under the push, says health checks alone miss a slow region, so the edges read each region's measured p99 too: past {{sibling_ms}}, what a spilled request takes, they move its traffic out a few points a second to siblings whose p99 plus {{sibling_extra_ms}} stays under {{target_ms}}, the siblings having room since they run at {{peak_util}} with every region up; the moved requests end near {{sibling_ms}}; the gateways' time-left check refuses what can't make it meanwhile, so callers see a few more busy answers, not late ones. Had the region been at forty-five, it would keep its traffic, since moving it would end later.
+    push: >-
+      A region's health checks keep passing, but its server time climbs until its requests end at about fifty-five milliseconds, because its local copy of the features slowed. What do the edges and the region's callers see over the next minute?
+    figures: [capacity, lost, failover]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: >-
+      A burst in an area already short of a region, the budget as features or networks slow, a release held by one slow region, a bad version that passed warm-up, second requests during a failover, and batch work holding the spare. For each, says how they would see it and what they would do.
+  - question: At night traffic is far under the peak. Are we paying for the spare all night?
+    goodAnswer: >-
+      Not for CPU, which is added in minutes, so each region keeps {{failover_factor}} of its current load. Accelerators are scarce and slow to get back, so they are held and run batch scoring at night, stopped within seconds of a failure and drilled each month.
+  - question: The store that holds the current release loses its majority. What happens?
+    goodAnswer: >-
+      Nothing new can be committed until it recovers. Serving goes on, since edges keep the last value they read and the store is off the request path.
+  - question: Two regions of one area are lost. What then?
+    goodAnswer: >-
+      The last one is asked for three times its usual peak, twice what it can hold, so it refuses about half, roughly all the best-effort work. Callers with looser budgets may be sent to another area. It is not planned for, and says so.
+  - question: How would you bring the cost of a million predictions down?
+    goodAnswer: >-
+      Batches split by time left, so requests with spare wait longer and accelerators go toward {{accels_wide}}; small models answered at the edge sites; scores cached for entities asked about many times a minute, keyed by model, version and features; a fourth region in the busiest area, cutting its spare from a third to a quarter.
+rubric:
+  - dimension: requirements
+    strong: Asks where the budget is measured, how far regions are, what no mix of versions means to a caller, what happens when an answer can't come in time, and which failure must be survived. Says what is left out.
+    weak: Asks only for requests a second, or never pins down where the time is measured or what a version mix would break.
+  - dimension: estimation
+    strong: Splits the budget into network, queue, window, features and model, works out the spare at home and next door, sizes a region for its own peak with a lost sibling, and prices a million predictions and the yearly spare.
+    weak: Sizes for the worldwide average, leaves the network out of the budget, or never prices the spare.
+  - dimension: architecture
+    strong: Edges near callers that steer each request, a gateway per region that admits by time left, CPU and accelerator pools, a release coordinator with a replicated store, and a prediction log. Walks one prediction and one release through every part.
+    weak: A load balancer per region behind name servers, with no idea where the version is decided or where state lives.
+  - dimension: deepDive
+    strong: Moves only the excess within an area, stamps one release number per request and commits it after every region is warm, caps second requests and refuses by time left, places models by cost, and splits a lost region by spare room, with numbers and what can still go wrong.
+    weak: Names failover, rollback or retries with no mechanism and no number, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a third of the fleet kept spare, two versions loaded for a day, one slow region holding a release, and busy answers in a failover. Names what breaks first and what they would watch.
+    weak: Presents choices as free, or says the system scales without a cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - hedge
+  - global epoch
+  - anycast
+  - spill
+  - prepare and commit
+  - N+1
+  - active-active
+  - load shedding
+safeWords:
+  - {for: hedge, say: 'a second copy of a slow request'}
+  - {for: global epoch, say: 'what decides the versions a request sees'}
+  - {for: anycast, say: 'one address reached from many places'}
+  - {for: spill, say: 'moving some traffic next door'}
+  - {for: prepare and commit, say: 'load it everywhere first, then switch'}
+  - {for: N+1, say: 'spare room for one region lost'}
+  - {for: active-active, say: 'every region serving and holding part of the spare'}
+  - {for: load shedding, say: 'refusing early what cannot make it'}
+interviewerNotes: >-
+  Most candidates draw name servers in front of a load balancer per region and call it global. The round is about the budget. Ask where the {{target_ms}} go and listen for the network; a candidate who counts it finds that another area is out of reach and the next region has almost no spare. Put a burst in one region and ask where the excess goes and how fast. Ask what decides the version a request sees, and push with a session that moves regions mid-release and a request that names two models. Ask how a bad version is taken back, and how fast. Put a stalled server in front of them and see whether the fix has a limit. Ask whether a medium model belongs on an accelerator and want dollars a million predictions, not speed. Leave time for losing a region: the neighbours' room, how the traffic is split, and what the spare costs a year. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Everything comes from the budget. The network to the nearest region takes a third of it before any work, so the model must run near callers, in many regions. The spare left after queue, batch, features and model is small, and the next region of the area costs most of it, so traffic may move only next door and only the excess. Once many regions serve, the version a request sees must be one decision, made once and carried with the request, and made current only when every region is ready, so going back is a switch to what is still loaded. Slow servers are beaten by a second copy that is capped, and lost causes are refused at once. And since a lost region's callers can only go next door, each region runs the room for part of a neighbour's load every day.
+  prerequisites:
+    - What a percentile of latency is, and why the ninety-ninth matters
+    - How a request's round trip adds to its time
+    - What batching does for an accelerator
+    - What a conditional write in a replicated store guarantees
+  analogies:
+    - A restaurant chain where each branch keeps a few empty tables every evening. When one branch floods, the next branch down the street takes its guests, never one across the country, and each takes only as many as its empty tables.
+    - A printed menu with an edition number. Every table orders from the edition it was handed, so two dishes from one order never come from two editions, and the kitchen keeps yesterday's ingredients a day in case today's dish is pulled.
+  lesson:
+    - ask: One caller asks for a score. What does each part do with the request, and what can come back?
+      goal: >-
+        Follows the request to the nearest edge site, which picks a region and works out the time left, to the region's gateway, which lets it in only if it can still make it, to a model server that looks up the features and scores it, and names the two answers, a score with its version, or busy at once so the caller uses its fallback instead of waiting.
+      figures: [diagram:start]
+    - ask: Where do the {{target_ms}} go, from the caller's send to its score?
+      goal: >-
+        Lays out network, queue, window, features and model ending at {{near_ms}}, says {{near_slack_ms}} is spare, works out that the next region of the area leaves {{sibling_slack_ms}} and another area ends at {{cross_ms}}, and concludes the model must run near callers, in many regions.
+      figures: [diagram:start, budget]
+    - ask: How much must one region serve at its own peak, and what does it take to do it?
+      goal: >-
+        Works out {{region_peak_rps}} at a region's peak from the average and the evening peak, splits it into small and medium models, and gives one accelerator's rate of {{acc_rate}}.
+      figures: [diagram:start]
+    - ask: What must the service keep about every answer, and who writes it?
+      goal: >-
+        Keeps one record per answer, found by the caller's request id and the model, with the version, region and time, written by the gateway after it replies so the request never waits, and sizes it at {{log_month_pb}} a month.
+      figures: [diagram:record]
+    - ask: The nearest region is in a burst and another region of its area has room. How does the edge know, and where does the next request go?
+      goal: >-
+        Has the gateways report health and busy share to steering every second for every edge to read, keeps traffic at home up to {{max_util}} and moves only the excess, {{spill_share}}, to the sibling, never to another area, where it would end at {{cross_ms}}; every edge works this out from the same table, so they move the same share without talking to each other.
+      figures: [diagram:route, spill, schema:regions]
+    - ask: A user's session is moved to another region during a release. Which version answers each of its requests?
+      goal: >-
+        Makes the versions one number stamped once at the edge and carried by the session, loaded and warmed in every region before one conditional write makes it current, so whichever region answers, a request and its session never mix versions.
+      figures: [diagram:release, release, session:before, session:served]
+    - ask: One region isn't ready in time, and later a release turns out bad. What happens in each case?
+      goal: >-
+        Aborts a release that one region can't finish so nobody switches, and rolls back by a new number naming the old version still loaded, revoking the bad one so pinned sessions switch back too; a coordinator that stalled can't switch late, because the write names its attempt and the epoch before.
+      figures: [diagram:release, flip, session:back, schema:epochs]
+    - ask: A few requests land on a server that stalls for {{stall_ms}}. What saves them, and what does it cost?
+      goal: >-
+        Sends a second copy within the region at the ninety-fifth percentile, capped at {{hedge_share}} and given only to critical requests at or above {{max_util}}, so the extra work can't grow the queues it fights, rescues a stalled request at {{hedge_rescued_ms}}, records whether a copy was sent, and refuses by time left, best-effort first.
+      figures: [diagram:tail, hedge, schema:twice]
+    - ask: Should a medium model run on an accelerator, and how long should a batch wait?
+      goal: >-
+        Compares {{cpu_cost_m}} on cores with {{acc_cost_m}} and {{acc_cost_wide_m}} on accelerators, keeps the {{window_ms}} window because moved requests need the spare, and places a medium model on cores below {{breakeven_two_rps}}.
+      figures: [diagram:start, cost]
+    - ask: A whole region is lost at its peak. How much room must its neighbours hold, and where does its traffic go?
+      goal: >-
+        Sizes each region at {{failover_factor}} its peak in areas of three, splits the lost traffic by spare room rather than all to the nearest, moves it at once because the room is already running and the edges' connections are open, re-sends a request in flight once with the same id and epoch, and prices the spare at {{headroom_year}}.
+      figures: [diagram:route, capacity, lost, failover]
+    - ask: Walk one prediction from the caller to its score and back.
+      goal: >-
+        Walks the edge's choice of region and version, the gateway's admit, the features, the batch, a second copy if slow, and the answer with its version logged off the path.
+      figures: [diagram:record, predict]
+    - ask: What breaks first, and what would you watch?
+      goal: >-
+        Names a burst in an area short of a region, a release held by one region, a bad version, second requests during a failover and batch work holding the spare, with a signal for each.
+      figures: [diagram:route]
+  practiceVariants:
+    - change: The budget tightens to half, with the same network.
+      teaches: The spare at home vanishes, moving traffic next door stops being possible, and small models move to the edge sites.
+    - change: The busiest area grows to four regions.
+      teaches: How the spare falls from a third to a quarter of the fleet, and what that saves a year.
+    - change: Some callers need a version per customer for a slow test.
+      teaches: How the version map can name a version per slice of users, chosen by a hash, without ever mixing within one user.

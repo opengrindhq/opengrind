@@ -1,0 +1,66 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: items_per_day, label: Posts and comments written on a usual day, value: 500000000, unit: items/day}
+    - {id: peak_factor, label: Peak traffic over the average, value: 3}
+    - {id: harmful_pct, label: Share of items that break a rule of the policy, value: 0.5, unit: "%"}
+    - {id: severe_pct, label: 'Share of items that are severe, such as a credible threat', value: 0.02, unit: "%"}
+    - {id: decision_budget, label: Time a post may wait for its decision before it appears, value: 200, unit: ms}
+    - {id: front_ms, label: 'Time for the language guess, the rules and the small model', value: 15, unit: ms}
+    - {id: large_ms, label: 'Time for the large model, reading the thread included', value: 120, unit: ms}
+    - {id: small_per_chip, label: 'Items the small model scores per second on one accelerator, at planned load', value: 1200, unit: items/s}
+    - {id: large_per_chip, label: 'Items the large model scores per second on one accelerator, at planned load', value: 30, unit: items/s}
+    - {id: escalate_pct, label: Share of items the small model passes on to the large one, value: 4, unit: "%"}
+    - {id: review_pct, label: 'Share of items sent to people, from the model, reports and samples', value: 0.06, unit: "%"}
+    - {id: per_reviewer_day, label: 'Decisions a reviewer makes in a day: forty an hour, five hours at most', value: 200, unit: decisions/day}
+    - {id: random_sample, label: 'Views drawn purely at random each day, their items labelled', value: 20000, unit: items/day}
+    - {id: small_lang_pct, label: Share of items written in one smaller language, value: 0.5, unit: "%"}
+    - {id: lang_unsure_pct, label: 'Share of items whose language guess is wrong or mixed, measured by reviewers', value: 3, unit: "%"}
+    - {id: record_bytes, label: 'Bytes logged per decision, scores and inputs included', value: 3000, unit: bytes}
+  formulas:
+    - {id: items_per_s, label: Items per second on average, formula: items_per_day / DAY, unit: items/s}
+    - {id: peak_items_per_s, label: Items per second at peak, formula: items_per_s * peak_factor, unit: items/s}
+    - {id: harmful_per_day, label: Items that break a rule each day, formula: items_per_day * harmful_pct / 100, unit: items/day}
+    - {id: severe_per_day, label: Severe items each day, formula: items_per_day * severe_pct / 100, unit: items/day}
+    - {id: worst_path_ms, label: Time for an item that goes to both models, formula: front_ms + large_ms, unit: ms}
+    - {id: mean_path_ms, label: 'Time for the average item, the large model on its share only', formula: front_ms + large_ms * escalate_pct / 100, unit: ms}
+    - {id: small_chips, label: Accelerators for the small model on every item at peak, formula: ceil(peak_items_per_s / small_per_chip), unit: accelerators}
+    - {id: large_all_chips, label: Accelerators for the large model on every item at peak, formula: ceil(peak_items_per_s / large_per_chip), unit: accelerators}
+    - {id: escalated_per_s, label: Items passed on to the large model per second at peak, formula: peak_items_per_s * escalate_pct / 100, unit: items/s}
+    - {id: escalate_over_harmful, label: Items passed on for each item that breaks a rule, formula: escalate_pct / harmful_pct, unit: to one}
+    - {id: large_cascade_chips, label: Accelerators for the large model on the items passed on, formula: ceil(escalated_per_s / large_per_chip), unit: accelerators}
+    - {id: cascade_chips, label: Accelerators for both models together, formula: small_chips + large_cascade_chips, unit: accelerators}
+    - {id: review_per_day, label: Items sent to reviewers each day, formula: items_per_day * review_pct / 100, unit: items/day}
+    - {id: reviewers, label: Reviewers at work on a usual day, formula: ceil(review_per_day / per_reviewer_day), unit: reviewers}
+    - {id: reviewed_share, label: Items people see for each hundred that break a rule, formula: review_per_day / harmful_per_day * 100, unit: "%"}
+    - {id: everyone_reviewers, label: Reviewers needed for people to read every item, formula: ceil(items_per_day / per_reviewer_day), unit: reviewers}
+    - {id: harmful_in_random, label: 'Harmful items in the random sample each day, if harm gets views like the rest', formula: random_sample * harmful_pct / 100, unit: items/day}
+    - {id: severe_in_random, label: Severe items in the random sample each day, formula: random_sample * severe_pct / 100, unit: items/day}
+    - {id: small_lang_per_day, label: Items in the smaller language each day, formula: items_per_day * small_lang_pct / 100, unit: items/day}
+    - {id: small_lang_severe, label: Severe items in the smaller language each day, formula: small_lang_per_day * severe_pct / 100, unit: items/day}
+    - {id: small_lang_random, label: Items of the smaller language in the random sample each day, formula: random_sample * small_lang_pct / 100, unit: items/day}
+    - {id: small_lang_random_severe, label: Severe items of the smaller language in the random sample each day, formula: small_lang_random * severe_pct / 100, unit: items/day}
+    - {id: lang_unsure_per_day, label: Items each day whose language guess is wrong or mixed, formula: items_per_day * lang_unsure_pct / 100, unit: items/day}
+    - {id: log_bytes_per_day, label: Decision log written each day, formula: items_per_day * record_bytes, unit: bytes}
+rubric:
+  strong:
+    - Turns the policy into a label per category and severity, decided by trained reviewers under a versioned policy, and says why accuracy is the wrong measure
+    - Treats user reports as a signal that is wrong both ways, and gets labels from reviewers who see the thread, with a second reviewer and a settled answer for training
+    - Works out what the strongest model would cost on every item at peak, and splits the work into a small model on everything and a large one on the doubtful
+    - Keeps scores and actions apart, with thresholds set per category, severity and language from measured precision, and a review band sized to what reviewers can do
+    - Measures misses with samples drawn across every score and language with their chances logged, not only from what was flagged or reported
+    - Changes a model by comparing its decisions with the live one's, labelling where they differ, and rolling out a language at a time
+  weak:
+    - Uses one threshold for every category and language, or reports a single accuracy
+    - Trains on user reports as if they were the truth
+    - Sends everything uncertain to people without checking how many reviewers that needs
+    - Measures recall only on items that were flagged or reported, so misses nobody noticed never count
+    - Translates every item to English and runs one English model on it
+commonMistakes:
+  - Calling a model good because its accuracy is high, when allowing everything is almost as accurate
+  - Treating reports as labels, which rewards brigading and misses threats nobody saw
+  - Removing automatically wherever the model leans positive, with no review band and no lighter action
+  - Letting the review band grow until the queue is days old, so severe items wait behind mild ones
+  - Reading one average over all languages, which the largest few decide
+  - Fixing a new trick with a word list that never expires
+vocabulary: [policy taxonomy, severity, multi-label classifier, precision and recall, PR curve, calibration, threshold, review band, adjudication, inter-rater agreement, stratified sampling, prevalence, cascade, shadow scoring, adversarial drift, appeals]

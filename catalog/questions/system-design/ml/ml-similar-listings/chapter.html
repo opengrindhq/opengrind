@@ -1,0 +1,326 @@
+<section step="1">
+<p>A similar-listings strip looks like a nearest-neighbour problem, and weak answers start by naming a vector index. The interviewer is listening for something earlier: what does similar mean to the business, and what would a good strip change? A marketplace adds a twist. Every listing is one of a kind and lives only a short while, so the system must work well for listings that nobody has looked at yet.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What should go up if this works: clicks, saves, messages to hosts?</p><p><b>Interviewer:</b> Buyers finding a listing they act on: a save, a message to the host or a booking request. Not clicks alone.</p></div>
+<div class="talk"><p><b>You:</b> Where is the strip shown?</p><p><b>Interviewer:</b> On the listing page, a strip of {{shown_per_request}} below the listing the buyer is viewing.</p></div>
+<div class="talk"><p><b>You:</b> How big is this?</p><p><b>Interviewer:</b> About {{dau}} browse on a usual day, each opening about {{views_per_user}}. {{active_listings}} are live, {{new_per_day}} are added, and each stays up for about {{listing_life_days}}.</p></div>
+<div class="talk"><p><b>You:</b> How fast must the strip come back?</p><p><b>Interviewer:</b> Within {{latency_budget}}, end to end inside our servers.</p></div>
+<div class="talk"><p><b>You:</b> Are there rules a result must never break?</p><p><b>Interviewer:</b> Same market and area, dates free if the buyer picked dates, a price near the viewed listing, never the viewed listing itself, nothing hidden or blocked by policy. Availability comes from a calendar service we only read.</p></div>
+<div class="talk"><p><b>You:</b> Is there something running today?</p><p><b>Interviewer:</b> Yes: listings in the same area and price band, newest first.</p></div>
+<div class="talk"><p><b>You:</b> What about a listing that was added a minute ago?</p><p><b>Interviewer:</b> It must be able to appear within minutes, with no views at all.</p></div>
+<div class="talk"><p><b>You:</b> Can we run experiments on real buyers?</p><p><b>Interviewer:</b> Yes, split by buyer, for as long as you need.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>The goal is said in business words, so the first job is to turn it into a prediction. {{fig:framing}} walks from one to the other. Each row narrows the one above it into something we can log and count.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>More buyers reaching a message to a host or a booking request</td><td>The interviewer said so. A buyer who opens listings and leaves has not been helped.</td></tr>
+<tr><td>What the model predicts</td><td>For a viewed listing, a candidate and a buyer, the chance the buyer engages with the candidate, and the chance they contact the host</td><td>A chance per pair can be ranked. Similar by shared words cannot say what a buyer would also consider.</td></tr>
+<tr><td>A positive example</td><td>A shown listing that was clicked and then saved or read for a long time, or one that led to a contact</td><td>A bare click rewards a bright thumbnail and a low price that people open and drop.</td></tr>
+<tr class="picked"><td>The task</td><td>Rank the candidates by one score built from the two chances</td><td>The strip shows {{shown_per_request}}, so only their order matters.</td></tr>
+</tbody></table><figcaption>The goal, narrowed step by step into something a model can learn</figcaption></figure>
+
+<h3>How we will know it worked</h3>
+<p>A model is judged offline on logged data before anyone sees it, and for real in an experiment. Those are different questions, and {{fig:metrics}} keeps them apart. The guardrails are the metrics a launch must not hurt, even when the main one improves.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, retrieval</td><td>Recall: the share of later engaged listings found among the candidates, for each rule slice</td><td>Whether the right listings reach the ranker at all</td></tr>
+<tr><td>Offline, ranking</td><td>NDCG on a later day, and whether both chances match what happened, split by new and old listings, market and price band</td><td>Whether the ranker sorts well, and whether its numbers can be added</td></tr>
+<tr class="picked"><td>Online, main</td><td>Contacts per buyer in a week</td><td>The business goal itself</td></tr>
+<tr><td>Online, guardrails</td><td>Share of strips with fewer than a full page, share of shown listings that are only days old, latency at the top percentiles, complaints about unavailable listings</td><td>That the gain did not come from short lists, a stale feed, a slow page or listings that cannot be booked</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth testing; the experiment decides what ships</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The numbers decide which designs are possible, so work them out now.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>Two results set up the rest. First, history is thin. An average listing collects about {{views_per_listing}} from all buyers together, and in its first hour only {{views_first_hour}} on average, so a listing spends its first days, a real share of a life of {{listing_life_days}}, with too few views for a model to learn from its behaviour alone, and listings in quiet areas stay that way. Second, the data about buyers is plentiful. {{fig:load}} shows a day of it: {{impressions_per_day}} are shown, {{engaged_per_day}} are saves or long dwells, and {{contacts_per_day}} end in a message to the host. We are short of time per request and of history per listing, not of examples.</p>
+<figure data-figure="load"></figure>
+<p>We leave out search ranking, the checks on listing quality and policy, the calendar and booking systems, ads and email. We assume a policy service already marks what may be shown.</p>
+</section>
+
+<section step="2">
+<p>A model learns from what was logged, so the logging is part of the design. A field that is not recorded at the moment a listing is shown cannot be learned from later.</p>
+
+<h4>What we log</h4>
+<p>Every strip carries a request id. When it is shown, we log the viewed listing, each shown listing and its slot, which source found it, and the features the ranker served for it. Clicks, saves, dwell time and contacts then carry the same request id. Joining the two tells us, for every shown listing, what happened next. The fast part of that arrives within a day. A contact can take up to {{label_wait_days}} to settle, so at any moment about {{pending_labels}} have a contact label that is not final.</p>
+
+<h4>The features</h4>
+<p>{{fig:feature-groups}} groups the features by what they describe. The last column matters as much as the first: it says how fresh a value must be, which decides where it is computed.</p>
+<figure id="feature-groups"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>Listing</td><td>Price, size, type, location cell, photo embedding, text embedding, age, a quality score</td><td>Daily in batch, plus price changes as they happen</td></tr>
+<tr><td>Listing activity</td><td>Views and saves in the last hour</td><td>In the stream, within minutes</td></tr>
+<tr><td>Buyer</td><td>Recent views, searches, price range, chosen dates</td><td>At request time</td></tr>
+<tr><td>Viewed and candidate together</td><td>Distance, price ratio, same type, vector similarity</td><td>At request time, from the groups above</td></tr>
+<tr><td>Context</td><td>Device, slot, surface</td><td>At request time</td></tr>
+</tbody></table><figcaption>Features, by what they describe and how fresh they must be</figcaption></figure>
+
+<h4>One training example</h4>
+<p>{{fig:example}} is one row of what we learn from. It has two label columns, one for each thing the ranker predicts, and the features are the ones that were served, never looked up later. The logged examples come to {{example_bytes_per_day}}, far more than training needs. We keep every engaged or contacted example and sample the rest at {{negative_ratio}} to one, weighted back up in training, which leaves about {{training_rows}} and {{training_bytes}} of data. The sample for the contact head is drawn only once a row's contact label is final, so the served rows wait first, about {{pending_bytes}} held at any moment. A row dropped on its first day could not come back when its contact arrives later, and the contact head would learn that contacts are rarer than they are.</p>
+<figure data-figure="example"></figure>
+
+<h3>What counts as a good similar listing?</h3>
+<p>The label is the most important choice here, because the model will become very good at whatever it is told to chase. {{fig:session}} takes one session and scores it two ways. With clicks as the label, a listing the buyer left after a few seconds counts as much as one they saved.</p>
+<figure data-figure="session"></figure>
+
+<h4>Option 1: the click</h4>
+<p>Plentiful and immediate. But a good photo and a low price get a click whether or not the listing suits the buyer. The model learns to show bait.</p>
+
+<h4>Option 2: a save or a long dwell</h4>
+<p>Closer to the goal, and available the next day. It is still a stand-in for what the business wants, and it is noisy.</p>
+
+<h4>Option 3: a fast part and a slow part</h4>
+<p>Keep the engaged label (a click followed by a save or a long dwell) as the fast part, and add the contact label as the slow part. The contact is the real goal, but it takes up to {{label_wait_days}} to be final. So we split the work. The engaged head trains daily on fast labels. The contact head trains only on examples whose contact label is final, and a pending example is never counted as a negative. {{fig:label-options}} compares the three.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Label</th><th>Plentiful</th><th>Matches the goal</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Click</td><td>Very</td><td>Poorly</td><td>Bait</td></tr>
+<tr><td>Save or long dwell</td><td>Yes, about {{engaged_pct}} of shown listings</td><td>Partly</td><td>Bookmarks and tabs left open</td></tr>
+<tr class="picked"><td>Fast part plus a contact part that waits</td><td>Fast part yes, contact part about {{contact_pct}} of shown listings</td><td>Well</td><td>The contact head sees older traffic</td></tr>
+</tbody></table><figcaption>Three ways to say a similar listing worked</figcaption></figure>
+<p><b>We choose</b> the third. The score is the engaged chance plus a weight times the contact chance. Both are measured over every shown listing, so both sit on the same zero to one scale. A contact is about a tenth as common as an engaged listing, so left alone it would barely count; the weight lifts it, and it is a product decision tuned in experiments against contacts per buyer, not learned by the model. The two heads share their lower layers, and the score is written once and used the same way in training checks, serving and the experiment.</p>
+<p>The labels have three faults. They are late: the contact label is not final for {{label_wait_days}}. They are noisy: a saved listing may be a bookmark, and dwell on a tab left open is not interest. And they are selective: only listings the old strip showed get labels at all, and a listing shown first collects more engagement than one shown last. The next steps deal with the last fault.</p>
+<div class="talk"><p><b>Interviewer:</b> A buyer saves a dozen listings in one evening as bookmarks. What does your label think?</p><p><b>You:</b> That each was a success. I would count only the first few saves in a session, check how often saves lead to a contact for that kind of buyer, and let the contact head, which is harder to fool, carry weight in the score.</p></div>
+<ul>
+<li>The contact head trains on examples at least {{label_wait_days}} old, so a sudden shift in the market reaches it late. The engaged head carries the fresh signal in the meantime.</li>
+<li>Capping saves loses real interest from buyers who really do shortlist many listings.</li>
+<li>The weight on the contact chance can be tuned to one season and be wrong in the next, so it is rechecked in experiments.</li>
+</ul>
+
+<h3>How does training see what serving saw?</h3>
+<p>{{fig:pipeline}} shows how the logs become labels and features, in batch and at request time, and where the features that were served come back in. The danger is training-serving skew: the model trains on values that differ from the ones it will be given.</p>
+<figure data-figure="pipeline"></figure>
+
+<h4>Option 1: rebuild the features later from current tables</h4>
+<p>Simple, but a listing's views in the last hour would then include views that happened after it was shown, so the model learns from the future. It looks excellent offline and disappoints live.</p>
+
+<h4>Option 2: rebuild the values as of that moment</h4>
+<p>Better, because each window ends at the event time. But a different piece of code makes the values, and anything that went wrong when serving, such as a default value for a missing field or a cache that was a few minutes old, never appears in training.</p>
+
+<h4>Option 3: log what the ranker served</h4>
+<p>The ranker writes the exact feature values it used, under the request id, and examples are built from that log. {{fig:feature-options}} compares the three.</p>
+<figure id="feature-options"><table class="compare">
+<thead><tr><th>Plan</th><th>Leaks the future</th><th>Matches serving</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Rebuild from current tables</td><td>Yes</td><td>No</td><td>Low</td></tr>
+<tr><td>Rebuild as of that moment</td><td>No</td><td>Mostly: a second code path can differ</td><td>A second pipeline to keep in step</td></tr>
+<tr class="picked"><td>Log what was served</td><td>No</td><td>Yes, by construction</td><td>Storage for the logged values</td></tr>
+</tbody></table><figcaption>Three ways to give training the values serving had</figcaption></figure>
+<p><b>We choose</b> the served log, with a check. Each day a sample of logged feature rows is recomputed from scratch as of the event time and compared with what was served. A gap shows up as a difference in the sample, which tells us a source changed meaning or a default crept in. We also compare each feature's distribution in serving against training.</p>
+<div class="talk"><p><b>Interviewer:</b> A listing's price is cut at noon. An example from the morning is built that night. Which price does it carry?</p><p><b>You:</b> The morning price, because the example comes from the log of what the ranker used. Looking it up at night would give the new price and tell the model that the old price led to the engagement.</p></div>
+<ul>
+<li>Logged values cost storage, which is why, once their labels are final, we keep only a sample of the unengaged rows.</li>
+<li>The daily check samples; a rare branch of the code can go unseen until it runs.</li>
+<li>If the log write fails, the example is lost. We count missing rows per hour so that a gap is visible.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Its top half answers a request within {{latency_budget}}. Its bottom half learns, on its own schedule, from what the top half did, and also carries new listings into the index. The halves meet in the feature store, the event log, the model registry and the vector index.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Asking for a strip</h4>
+<p>{{fig:serve}} follows one request. At peak there are {{peak_qps}} of them, and each touches retrieval, then the ranker, then the rules.</p>
+<figure data-figure="serve"></figure>
+
+<h4>Learning from what buyers did</h4>
+<p>{{fig:learn}} is the daily half. Shown listings are joined to what happened and to the features that were served, a model is trained and checked, and a passing model is rolled out slowly.</p>
+<figure data-figure="learn"></figure>
+
+<h4>How a new listing gets in</h4>
+<p>The flows leave out one path. When a listing is added, the event reaches the listing encoder, which turns its details into a vector within minutes and puts it in a small fresh buffer. The big index is rebuilt in batches and merges the buffer on a refresh every {{index_refresh_s}}. Between merges the buffer holds about {{buffer_listings}}, so comparing a request against all of it exactly is cheap: {{buffer_ops}} of arithmetic. Retrieval searches the index and the buffer together, so a listing is visible in minutes. When a listing is sold or hidden, a delete mark is applied at once and the index drops it at the next merge.</p>
+<p>{{fig:new-listing}} walks one new listing in: placed by its details alone, in the buffer within minutes and found by the next strip nearby, then merged into the index.</p>
+<figure data-figure="new-listing"></figure>
+
+<h4>Where the time goes</h4>
+<p>The {{latency_budget}} is shared by every stage. {{fig:budget}} shows our plan: {{serve_ms}} for the four stages, leaving {{headroom}} for the network, serialization and slow outliers. We measure the whole path at peak, because the stage times do not add up to a guaranteed total.</p>
+<figure data-figure="budget"></figure>
+
+<h4>Start with a baseline</h4>
+<p>Before anything learned, there is a model that needs no training: listings in the same area and price band, newest first. It is what runs today, every later design must beat it in an experiment, and it stays on as the fallback when the index or the ranker is down. A second baseline is the nearest listings by their detail vector alone, which tells us how much the behaviour signal adds.</p>
+
+<h4>Why the search needs an index</h4>
+<p>Every listing's vector holds {{embedding_dim}}, so all {{active_listings}} together take about {{index_bytes}}. That fits in memory spread over a few machines, so size alone is not the problem. Throughput is. Comparing a request against every listing is {{brute_ops}} of arithmetic, about {{brute_core_s}} of compute for one request. Those are core-seconds, which can be split over many cores, but at peak the whole system would need about {{brute_cores_peak}}, and one request would need a hundred cores or more working together to fit its share of the deadline. An approximate search visits only about {{ann_visited}}, which is {{ann_ops}} of arithmetic and about a millisecond on one core, so peak needs about {{ann_cores_peak}}. {{fig:search-cost}} shows the gap on a log scale.</p>
+<figure data-figure="search-cost"></figure>
+
+<h4>From every live listing to one strip</h4>
+<p>{{fig:funnel}} shows the stages. The search finds {{ann_candidates}} with the rules applied inside it. The sources overlap, so merging them drops duplicates, and retrieval keeps the closest {{filter_pass_pct}} by vector distance, about {{ranked_per_request}}. The late checks for a listing just booked or hidden remove only a few more, because the dates stored with the index are minutes old, not days. The ranker has {{rank_budget}} for those, about {{per_score_us}} each, and the rules turn the top of its order into the page of {{shown_per_request}}.</p>
+<figure data-figure="funnel"></figure>
+
+<h3>How do we place a listing that nobody has viewed?</h3>
+<p>Listings are short-lived, so an average one gets almost no views in its first hour. A vector built only from views cannot place it. {{fig:towers}} shows the design: a session encoder, trained on listings viewed in the same sessions, and a detail encoder, trained on photos, text, price and area, are blended into one vector. The session side learns from pairs of listings viewed within the last {{pair_window}} of each other, about {{pairs_per_day}}, with the other listings in the same training batch as negatives, corrected so that popular listings are not pushed away too hard. The detail encoder is trained to land near the session vector wherever there are enough views, so that a listing with none still gets a sensible place.</p>
+<figure data-figure="towers"></figure>
+
+<h4>Option 1: session vectors only</h4>
+<p>They capture what buyers actually consider together, which words and photos miss. But a listing with no views has no vector, so every new listing is invisible.</p>
+
+<h4>Option 2: detail vectors only</h4>
+<p>Every listing has one from the minute it is added. But two flats with the same details and different appeal look the same, and the vector knows nothing about taste.</p>
+
+<h4>Option 3: a learned blend</h4>
+<p>Weight the session part by how many views the listing has, and fall back to the detail part alone when it has few. {{fig:vector-options}} compares the three.</p>
+<figure id="vector-options"><table class="compare">
+<thead><tr><th>Vector</th><th>New listing</th><th>Captures taste</th><th>Misses</th></tr></thead>
+<tbody>
+<tr><td>Session only</td><td>No place at all</td><td>Yes</td><td>Everything without views</td></tr>
+<tr><td>Detail only</td><td>Placed at once</td><td>No</td><td>What buyers actually compare</td></tr>
+<tr class="picked"><td>Blend, weighted by views</td><td>Placed by its details, then moves</td><td>Yes, as views arrive</td><td>The weight has to be learned</td></tr>
+</tbody></table><figcaption>Three ways to give every listing a vector</figcaption></figure>
+<p><b>We choose</b> the blend. The nearest-neighbour search is then fed from three sources: session-vector neighbours, detail-vector neighbours (the source that serves new listings), and the fresh buffer. A fixed share of slots on the page goes to fresh listings in the rules.</p>
+<div class="talk"><p><b>Interviewer:</b> How do you know retrieval is the problem and not the ranker?</p><p><b>You:</b> Measure them apart. For each later engaged listing, ask whether it was among the candidates at all, split by new and old listings. If new ones are often missing, no ranker could have shown them.</p></div>
+<ul>
+<li>Detail vectors cannot tell taste, so a new listing is placed by looks until views arrive.</li>
+<li>An old listing's session vector drifts as its price, photos or season change, so vectors are rebuilt every day.</li>
+<li>Vectors from different encoder versions cannot be compared, so the index and the buffer carry a version, and a new encoder goes live for both at once.</li>
+</ul>
+
+<h3>What should the ranker predict?</h3>
+<p>The ranker sees only {{ranked_per_request}}, so it can afford many features. {{fig:heads}} shows the target design: one model with two outputs, trained together, whose predictions are combined into the one score from step two.</p>
+<figure data-figure="heads"></figure>
+
+<h4>Option 1: gradient-boosted trees</h4>
+<p>Cheap on CPUs, good with mixed features such as price, type and counts, and fast to train. They need one model for each label, and they combine features only as far as we build the interactions.</p>
+
+<h4>Option 2: a deep model with one output</h4>
+<p>It combines viewed, candidate and buyer features in ways no one wrote down, but it spends the same effort on a label that arrives {{label_wait_days}} late as on the fast one.</p>
+
+<h4>Option 3: a deep model with two outputs</h4>
+<p>The outputs share what they learn. The engaged head trains daily on fast labels and the contact head only on final ones. Changing the weight between them needs no retraining. {{fig:ranker-options}} compares the choices.</p>
+<figure id="ranker-options"><table class="compare">
+<thead><tr><th>Ranker</th><th>Strength</th><th>Cost for {{ranked_per_request}} in {{rank_budget}}</th><th>Changing the weight</th></tr></thead>
+<tbody>
+<tr><td>Gradient-boosted trees</td><td>Good on hand-built features, small data per listing</td><td>Cheap on CPUs</td><td>Retrain</td></tr>
+<tr><td>Deep model, one output</td><td>Good, one outcome</td><td>More work for each candidate</td><td>Retrain</td></tr>
+<tr class="picked"><td>Deep model, two outputs</td><td>Good on both outcomes, shares layers</td><td>About the same</td><td>Change the weight only</td></tr>
+</tbody></table><figcaption>Three rankers, by strength and by how easy they are to steer</figcaption></figure>
+<p><b>We choose</b> trees to ship first, one for each label, and the two-output deep model as the design to move to. It replaces trees only if it beats them on the slice of new listings, offline and in an experiment, because the new-listing slice is where simple models are weakest and where this problem is hardest.</p>
+<div class="talk"><p><b>Interviewer:</b> The ranker is too slow at peak. What do you cut first?</p><p><b>You:</b> The number of candidates, not the model. Keeping fewer of retrieval's closest candidates loses little if retrieval already orders them well, and I would measure exactly how much in an experiment.</p></div>
+<ul>
+<li>A model that is fine on average can be poor on new listings, which have the thinnest features.</li>
+<li>The contact chance is trained on older traffic and can be miscalibrated for today's mix, so calibration is checked per slice after training.</li>
+<li>The weight is tuned for one season and may be wrong in the next.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A new model goes through two kinds of gates. Offline, on logged data it never trained on, it must beat the model serving. Online, in an experiment, it must improve the goal without hurting the guardrails. {{fig:gates}} lists the checks.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Offline, retrieval</td><td>The next day's engaged listings</td><td>More of them are among the candidates than with the current index, in every rule slice and for new listings</td></tr>
+<tr><td>Offline, ranking</td><td>A later day, and the random slice</td><td>NDCG improves, both chances match what happened after resampling, and new listings are no worse</td></tr>
+<tr><td>Shadow run</td><td>Live requests, nothing shown</td><td>Latency, results per list and the mix of shown listings are as expected beside the live strip</td></tr>
+<tr class="picked"><td>Experiment</td><td>Whole buyers, split at random</td><td>Contacts per buyer go up and no guardrail gets worse beyond chance</td></tr>
+</tbody></table><figcaption>What a change must pass before everyone gets it</figcaption></figure>
+
+<h4>How the experiment is run</h4>
+<p>The experiment splits buyers, not requests, so each buyer sees one version all the way through and cannot compare the two. Each arm holds {{arm_share_pct}} of buyers, which is {{arm_buyers}}, and runs for {{experiment_days}}. Contacts from strips shown near the end take up to {{label_wait_days}} more to settle, so the readout waits that long after the last day, while the stop rules watch the fast metrics. Buyers in both arms compete for the same listings and dates, so an arm that books more leaves the other fewer free listings. At {{arm_share_pct}} for each arm that leak is small; if arms grow, a split by market and week is the check. Over the test one arm collects about {{experiment_contacts}}, plenty for the main metric, though a small market or a slice of new listings has far fewer and needs a longer look. We stop early for latency, a drop in the share of full strips, or a rise in complaints about unavailable listings.</p>
+<p>A routine retrain with unchanged features is gated by the offline checks, the shadow run and the guardrails, with a slow ramp to full traffic. A new design, such as a new source, a new label or a new set of rules, changes what future data will contain, so it needs the full experiment.</p>
+
+<h3>How do rules and new listings live in the index?</h3>
+<p>A buyer who picked dates, an area and a price band has told us what a result must satisfy. {{fig:filters}} follows one such request. If we take the nearest listings first and apply the rules afterward, most fail and the strip comes back short.</p>
+<figure data-figure="filters"></figure>
+
+<h4>Option 1: take the nearest, then apply the rules</h4>
+<p>Simple, but the nearest listings are often in the wrong place or price. To keep enough survivors you would fetch many times more than you need, in proportion to one over the pass rate, and the cost of search grows with it. In a tight market the list can still end up empty.</p>
+
+<h4>Option 2: apply the rules inside the search</h4>
+<p>Only matching listings are visited. When many match, the search walks the index checking the rule as it goes. When few match, we compare against that small set exactly. The candidates already fit, so the list is full of options.</p>
+
+<h4>Option 3: separate indexes for each rule</h4>
+<p>Every combination of market, price band and dates would need its own index, which is too many, and each would still need the new-listing buffer.</p>
+<figure id="filter-options"><table class="compare">
+<thead><tr><th>Plan</th><th>Full strips</th><th>Search cost</th><th>Failure</th></tr></thead>
+<tbody>
+<tr><td>Rules after the search</td><td>Often short</td><td>Grows when rules are tight</td><td>Empty lists in small markets</td></tr>
+<tr class="picked"><td>Rules inside the search</td><td>Yes</td><td>Near the plain search</td><td>A too tight rule leaves nothing to find</td></tr>
+<tr><td>An index for each rule combination</td><td>Yes</td><td>Low</td><td>Too many indexes to build and keep fresh</td></tr>
+</tbody></table><figcaption>Three ways to respect the buyer's rules</figcaption></figure>
+<p>{{fig:filter-options}} puts them side by side. <b>We choose</b> rules inside the search. Area, price band and type are stored with each vector. Free dates come from the calendar service and are stored as an attribute that the batched merge and the buffer refresh, so it can be a few minutes stale. The late checks therefore read the calendar for the survivors and drop anything just booked, hidden or blocked. A sold listing gets a delete mark at once, which retrieval checks before returning, and the index drops it at the next merge. When a request leaves too few results, the rules relax in a fixed order, price band first and then area, and the relaxation is logged.</p>
+<p>{{fig:sold}} walks both cases between two merges: a listing booked a minute before a request still fits the stored dates, and the late calendar read drops it before the ranker; a listing taken down gets its delete mark at once and leaves the index at the next merge.</p>
+<figure data-figure="sold"></figure>
+<div class="talk"><p><b>Interviewer:</b> A buyer in a small town picks a tight price band and few listings match. What do you return?</p><p><b>You:</b> Everything that matches, widened a step at a time, then the baseline for the rest, and I would watch the share of short strips by market.</p></div>
+<ul>
+<li>A too tight rule can empty the list. Relaxing costs relevance, so the share of short strips is a guardrail.</li>
+<li>The buffer is a few minutes old at worst, so a very fresh listing may be missing from a request made in that gap.</li>
+<li>A delete lag shows an unavailable listing to a buyer. The late calendar check narrows it, and complaints measure what remains.</li>
+</ul>
+
+<h3>What do the logs not show?</h3>
+<p>Every example comes from a strip the old system built. Listings it ranked high were seen, and listings it never picked have no label at all. {{fig:slots}} shows one listing at the top and at the bottom of a strip: the gap in engagement is mostly where it was shown. A model trained on these logs learns to agree with the old strip, and it cannot learn about listings the old strip would never show.</p>
+<figure data-figure="slots"></figure>
+
+<h4>Option 1: ignore it</h4>
+<p>Simple, and the strip slowly narrows to what it already shows, because the model gets evidence only about what it already likes.</p>
+
+<h4>Option 2: give the model the slot</h4>
+<p>Train with the slot as a feature so the model can put the slot's effect there, and at serving set the slot to the same fixed value for every candidate, so all are compared as if shown in the same place. This does nothing for listings that were never shown.</p>
+
+<h4>Option 3: a small random slice</h4>
+<p>For {{explore_pct}} of strips, swap a few slots for other candidates that passed the rules, and log how likely each swap was. Weighted by those chances in training, the examples tell us about listings whatever the old strip thought of them. That is about {{explore_per_day}} with known chances. Weighted by those chances, they are the one set where an offline number is not shaped only by the old strip, though the swapped slots are a small part of it, so its numbers are noisier.</p>
+<figure id="slot-options"><table class="compare">
+<thead><tr><th>Option</th><th>Corrects for the slot</th><th>Learns about unshown listings</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Ignore it</td><td>No</td><td>No</td><td>A slowly narrowing strip</td></tr>
+<tr><td>Slot as a feature</td><td>Mostly</td><td>No</td><td>Almost nothing</td></tr>
+<tr class="picked"><td>Slot as a feature plus a random slice</td><td>Mostly</td><td>Yes, with weights</td><td>A little engagement in the swapped slots</td></tr>
+</tbody></table><figcaption>What to do about the old strip's choices in the logs</figcaption></figure>
+<p>{{fig:slot-options}} lays out the three. <b>We choose</b> both the slot feature and the random slice, and its size is itself tested in an experiment. The swapped slots are drawn only from candidates that passed the rules, so the slice never shows an unavailable listing. We report offline numbers on the random slice separately from numbers on logs shaped by the old strip.</p>
+<div class="talk"><p><b>Interviewer:</b> The new ranker wins clearly offline and the experiment is flat. Where do you look?</p><p><b>You:</b> First, whether the offline set mostly held what the old strip showed. Then whether the gain sat in a slice the experiment barely covers, and whether training saw features that serving does not.</p></div>
+<ul>
+<li>The random slice costs real engagement, so it needs a budget and an owner.</li>
+<li>Where the old strip never shows a listing, the chance is zero and no weighting can recover its outcome.</li>
+<li>Weights from rare swaps can be huge, so they are capped, and we report how many effective examples remain.</li>
+<li>The list feeds its own co-views: popular listings get seen more and become more popular. The slice and the variety rule work against it, but do not remove it.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Serving is where a model meets the world, and the world keeps moving. Seasons change prices and demand, the mix of new listings shifts, and photo and text styles change. Nothing crashes; the numbers just sag. So most of this step is about noticing. {{fig:breaks}} lists what goes wrong first, how we would see it and what we would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What goes wrong</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>Features drift from what the model trained on</td><td>Daily comparison of each feature's distribution, serving against training</td><td>Retrain sooner and find the upstream change</td></tr>
+<tr><td>A feature is missing or stale at serving time</td><td>Share of requests with default values, and the age of each stream value, per feature</td><td>Fall back to the last model that does not use it, or to the baseline</td></tr>
+<tr><td>New listings do not reach strips</td><td>Share of new listings that appear in a strip within their first day</td><td>Check the buffer and the encoder; raise the fresh slots</td></tr>
+<tr><td>The buffer or a merge falls behind</td><td>Age of the oldest listing missing from the index, against {{index_refresh_s}}</td><td>Fail over to the last good index; page the owner</td></tr>
+<tr><td>Sold listings still appear</td><td>Complaints about unavailable listings and delete lag</td><td>Tighten the late calendar check; speed up deletes</td></tr>
+<tr><td>Strips get short</td><td>Results per list, by market</td><td>Relax rules in order; fall back to the baseline</td></tr>
+<tr><td>Hosts fake views to pull their listings into strips</td><td>Share of viewed-together pairs from new or one-session accounts, by host</td><td>Drop pairs from suspect sessions and cap pairs per buyer; the cap also trims real heavy browsers</td></tr>
+<tr><td>Popular listings take over</td><td>Variety of hosts and share of fresh listings per strip</td><td>Raise the random slice; strengthen the variety rule</td></tr>
+<tr><td>Ranking is too slow at peak</td><td>Latency at the top percentiles, against {{latency_budget}}</td><td>Score fewer candidates; batch more</td></tr>
+</tbody></table><figcaption>What breaks or drifts first, how we would see it and what we would do</figcaption></figure>
+<p>{{fig:ranker-down}} walks one outage at peak: the ranker gives no answer within its share of the deadline, the API orders the candidates as the baseline does, newest first, and the page rules still fill a full strip; the next request tries the ranker again.</p>
+<figure data-figure="ranker-down"></figure>
+<p>We retrain the ranker every day and rebuild the index every day with new vectors, switching the index and the buffer to the new encoder together. A new model never replaces the previous version in place, so a rollback is a pointer change.</p>
+<p>{{fig:rollback}} shows it: the previous model stays in the registry while the new one ramps up, so when a guardrail sags, going back is one pointer moved and one load.</p>
+<figure data-figure="rollback"></figure>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We optimize saves and contacts, not clicks, and accept slower growth in click numbers.</li>
+<li>We pay for an index and a buffer, and accept a few minutes of delay for new listings.</li>
+<li>We spend some engagement on a random slice to keep learning about listings the old strip would never show.</li>
+<li>We train the contact head only on final labels, and accept that it trails the market by {{label_wait_days}}.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Contacts per buyer for every experiment arm, every day.</li>
+<li>Results per list and the share of fresh listings in strips.</li>
+<li>Complaints about unavailable listings.</li>
+<li>Latency at the top percentiles, for each stage.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A model of the whole browsing session, so the strip fits what the buyer has been looking at, not only the one listing.</li>
+<li>Better placement of new listings from the host's other listings and early saves.</li>
+<li>Training the contact head sooner, with an estimate of the chance a pending label will be positive.</li>
+</ul>
+</section>

@@ -1,0 +1,254 @@
+schema: 1
+scale:
+  - "About {{targets}} of services run at once, each showing about {{series_per_target}}, so {{series}} are active."
+  - "Read every {{scrape_s}}, that brings in {{samples_s}}, and {{write_samples}} once each is kept in three zones. One copy per zone plus a spare in each makes {{ingesters}}, each taking {{per_ingester}} of the {{ingester_samples}} it can, and a lost zone adds no load."
+  - "Each active series costs about {{series_mem}} of ingester memory, so all of them take {{head_mem}}, about {{mem_per_ingester}} on each node, out of {{fleet_mem}} in all."
+  - "A day of samples as plain pairs is {{raw_day}}. Packed at {{sample_bytes}} a sample it is {{day_bytes}}, so full detail for {{raw_days}} is {{raw_store}}."
+  - "Full detail for {{rollup_days}} would be {{raw_year}}. Rolled-up points for the same days are {{rollup_store}}, only {{rollup_saving}} less."
+  - "A week-long panel over {{dash_series}} reads {{week_raw_scan}} at full detail, {{raw_scan_time}} on one querier, or {{week_rollup_scan}} from rolled-up points, {{rollup_scan_time}}."
+  - "A customer label on checkout's latency histogram turns {{base_series}} into {{exploded}} active in two hours, needing {{mem_after}} of ingester memory against {{fleet_mem}}."
+  - "Scrapes run at {{scrapes_s}}, which {{scrapers}} handle with a spare."
+  - "{{rules}} evaluated every {{eval_s}} on two evaluators are {{rule_qps}}. The longest wait from a problem to a page is {{page_delay}}."
+clarifications:
+  - question: How much is measured?
+    answer: About {{targets}} of services run at once, each showing about {{series_per_target}} of numbers such as request counts, error counts, latency histograms and queue lengths. Each number with its set of labels is one series.
+  - question: How fresh must the numbers be?
+    answer: A new sample every {{scrape_s}} is fine.
+  - question: How far back do people look?
+    answer: People debug with full detail over the last couple of weeks, and compare with last month or last year at a coarser grain.
+  - question: What does a page promise?
+    answer: If a service is really broken, its team is paged within a few minutes. One problem pages once, not once per machine and not twice. A short blip pages nobody.
+  - question: Do teams write their own rules and labels?
+    answer: Yes. Every team adds metrics and rules on its own, and some will add labels they shouldn't. About {{rules}} exist today.
+  - question: Is there anything that isn't a long-running service?
+    answer: Some batch jobs run for a few seconds and are gone before anyone could ask them anything.
+  - question: What happens when a machine stops sending?
+    answer: That is exactly what people need to know about. A host that loses its network must not look healthy.
+    figures: [pull:cut]
+  - question: How heavy are the dashboards?
+    answer: The heaviest panels read about {{dash_series}} over a week, drawn about {{panel_points}} wide. During an incident, hundreds of engineers open the same ones.
+    figures: [query:panel]
+  - question: Do logs and traces belong in this?
+    answer: No, they are other systems. This one holds numbers over time and the alerts on them.
+  - question: Do I need several regions?
+    answer: Start with one region and three zones, and say what you would change for several.
+  - question: What if the monitoring system itself fails?
+    answer: Someone must still find out within a few minutes. It is your design to work out how.
+approaches:
+  - id: one-database
+    name: Collectors, one database and a cron job
+    idea: Each instance sends its numbers to a collector that writes a row per sample into a general database, and a job checks the rules every minute.
+    keyInsight: It is a fine first sketch, but {{samples_s}} of inserts with indexes is far beyond one database, and one rule job dying misses every page.
+    commonMistakes:
+      - Storing every sample as a row with its own index entries
+  - id: sharded-tsdb
+    name: Pushed samples into a sharded time-series store
+    idea: Instances push to a gateway that hashes each series to a node of a time-series store, which packs samples. One alerting service evaluates rules and pages.
+    keyInsight: The store now scales, but a silent host looks healthy, long ranges read every sample, a bad label can fill memory, and one alerting machine is a single point of failure.
+    commonMistakes:
+      - Treating no data as all is well
+  - id: scraped-tiered-replicated
+    name: Scrapers, ingesters with limits, rolled-up history, rules run twice, and a heartbeat outside
+    idea: A pool of scrapers asks every instance on a beat and short jobs push; a gateway caps series per service and writes three copies to ingesters that pack samples in memory; blocks go to object storage, where a compactor merges copies and rolls points up; queriers pick stored points by step; every rule runs on two evaluators, notifiers remove repeats by key; and a heartbeat goes to a checker outside.
+    keyInsight: Each part answers one promise. Scraping makes silence a sample, packing and rollups keep a year cheap to keep and read, a ceiling on series keeps one team from taking memory, two evaluators keep a page from being missed and a key keeps it from being sent twice, and the heartbeat pages when the monitor itself is gone.
+    strong: true
+    commonMistakes:
+      - Running each rule on one evaluator
+      - Averaging averages when rolling points up
+wrongApproaches:
+  - id: push-only
+    idea: Every instance pushes its own numbers, and nothing else knows which instances exist.
+    whyWrong: An instance that dies or loses its network just stops sending, which looks the same as no traffic, so the rules over its errors see nothing wrong.
+    counterexample: A checkout host loses its network mid-afternoon, and its error count simply stops arriving.
+    probe: One host stops sending anything at all. Which of your rules notices, and how?
+    figures: [pull]
+  - id: row-per-sample
+    idea: Write each sample as a row in a general database, indexed by metric and time.
+    whyWrong: Millions of inserts a second with index updates each is far more than such a database takes, and sixteen bytes and an index entry per sample make a year of history enormous.
+    counterexample: The fleet sends {{samples_s}}.
+    probe: How many bytes does one sample cost you, and how many writes a second does the database see?
+    figures: [chunk:samples]
+  - id: raw-for-every-range
+    idea: Keep full detail for as long as history is needed, and read it for every query.
+    whyWrong: A week-long panel reads every sample of every series, most of which the screen can't draw, and an incident's dashboards then swamp the cluster.
+    counterexample: An engineer opens a week of latency for twenty thousand series during an incident.
+    probe: Someone opens a week-long panel over twenty thousand series. How many samples do you read, and how long does it take?
+    figures: [query:panel]
+  - id: average-of-averages
+    idea: Roll old points up by keeping the average of each five minutes, and the average latency percentile.
+    whyWrong: Averages with different counts can't be combined into a true average, and percentiles can't be combined at all, so every long-range graph of latency is wrong.
+    counterexample: Someone asks for the slowest one per cent of last March's requests, per day.
+    probe: You kept each five minutes' p99. How do you get the month's?
+  - id: no-label-limit
+    idea: Accept any label on any metric, since teams know their own data.
+    whyWrong: One label with a value per customer multiplies a metric's series by the number of customers, and the ingesters run out of memory for everyone.
+    counterexample: A developer adds the customer id to checkout's latency histogram to debug one customer.
+    probe: Someone adds a customer id label to a latency histogram. How many series does it make, and what do the ingesters feel?
+    figures: [limit:arrives]
+  - id: one-evaluator
+    idea: Each rule runs on one evaluator, and a standby takes over if it dies.
+    whyWrong: With no record of holds, the standby waits out the lease and then restarts every hold from zero, so pages arrive up to {{failover_delay}} late during the very failure that killed a machine. Reading the holds back cuts that to {{standby_delay}}, but a paused leader can still wake and send, so repeats must be removed anyway.
+    counterexample: The evaluator holding the checkout rules dies four minutes into an outage.
+    probe: The machine running a rule dies four minutes into an outage. When is the page sent?
+    figures: [dedupe:both]
+  - id: self-alerting
+    idea: The monitor alerts on its own metrics, like any other service.
+    whyWrong: When the monitor is down, the parts that would notice and page are the parts that broke, so it says nothing.
+    counterexample: Block storage and the rule queriers fail together during a network fault.
+    probe: The whole monitoring cluster is down. Who finds out, and how?
+    figures: [watchdog:beat]
+hints:
+  - level: 1
+    text: Before drawing boxes, how many samples arrive each second, and how many series are active?
+    when: They draw collectors and a database without numbers.
+  - level: 2
+    text: A host dies. What does the monitor receive from it, and how is that different from a quiet host?
+    when: They choose push without saying what silence means.
+  - level: 3
+    text: Neighbouring samples of one series are very alike. What could you store instead of each one in full?
+    when: They store samples as rows or plain pairs.
+  - level: 4
+    text: How many series does one metric make, and what decides that number?
+    when: They never mention labels or memory.
+  - level: 5
+    text: The machine running a rule dies just as the problem starts. What happens to the page, and what if two machines run it?
+    when: They have one alerting service.
+  - level: 6
+    text: The monitor itself is down. Who notices?
+    when: They have no check from outside.
+deepDives:
+  - question: Should instances push their numbers, or should the monitor ask for them?
+    goodAnswer: Sees that with push a dead or cut-off host just goes silent, which looks like no traffic. Chooses a pool of scrapers that ask on a beat, so a missing answer becomes an up sample of zero and a rule can page on it, and the monitor sets the pace and caps samples per scrape. Shards instances across scrapers by hash, takes the instance list from the service registry, and lets short jobs push through the same gateway and limits. Knows a host agent dies with its host and says nothing. Has a rule comparing expected instances with those that answer. Knows that when a scraper dies, its instances go unasked for about one beat until the hash hands them on, their up series stop rather than drop to zero, so a rule on stale up series catches a longer gap, and rules over a window ride out the short one.
+    push: A scraper dies at peak, holding a fifth of checkout's instances. What do the rules over checkout's errors and its up series see in the next minute?
+    figures: [pull, diagram:collect]
+  - question: How do you store a year of samples, and what do you keep for old data?
+    goodAnswer: Rejects a row per sample. Packs one series' samples into chunks, keeping each timestamp as the change in its gap, a single bit on a steady beat, and each value compared bit by bit with the one before, about {{sample_bytes}} a sample against sixteen bytes. Holds two hours in ingester memory with a log, then writes blocks to object storage, where a compactor merges the three copies. Rolls up every five minutes into count, sum, min, max and a counter's mended increase, so points combine correctly, and keeps latency as histogram buckets. Knows rollups save only {{rollup_saving}} of disk and exist to make long ranges cheap to read. Knows that once full detail is gone, a question can only be answered at five-minute grain, from each point's max or sum and count, so a number someone will need for years is recorded ahead of time as its own series.
+    push: Full detail is gone after fifteen days. Someone asks for how many seconds last March checkout's error ratio stayed above two per cent. Can you answer?
+    figures: [chunk, load]
+  - question: A developer adds a label. What can that do, and how do you stop it?
+    goodAnswer: Says a metric's series are the product of each label's values, and each active series costs about {{series_mem}} of memory. Works out that a customer label turns {{base_series}} into {{exploded}} and needs {{mem_after}} against {{fleet_mem}}, so ingesters fall over for everyone. Puts a ceiling on active series per service and per metric, counted exactly by the ingesters that hold the series, each enforcing its share, with gateways refusing early from a rough count and an ingester-wide last limit for when the ceilings together exceed memory, refusing only new series over it and telling the team, so known series and alerts keep flowing and one service can take at most {{capped_mem}}. Caps samples per scrape too. Knows the ceiling can refuse the series alerts need, so it pages the team as soon as it refuses anything, counts a smaller ceiling per metric so one bad metric can't use up the service's room, and keeps the up series and recorded rule series outside it. On the push, says the error ratio is now worked out from the old instances alone, so a broken new version stays invisible, and once the old ones are gone the rule has no data, which holds its state and fires the freshness rule instead. The refusal has already told the team, which raises its ceiling for the day, and the ceiling counts two hours of churn, so a deploy needs room for both versions.
+    push: Checkout is at its ceiling during a deploy, so its new instances' series are refused. What do checkout's alerts see as the old instances drain away?
+    figures: [limit, schema:limits]
+  - question: A week-long panel over many series must load in about a second. How?
+    goodAnswer: Works out that full detail is {{week_raw_scan}}, {{raw_scan_time}} on one querier, while the panel draws only {{panel_points}}, one every {{week_step}}. Picks the coarsest stored points finer than the step, so it reads {{week_rollup_scan}} in {{rollup_scan_time}}. Splits ranges by day across queriers, caches finished days, limits series and samples per query, and gives rules their own querier pool reading only ingesters. Knows a zoom changes the step, so an hour is read at full detail while it is kept, and an hour older than {{raw_days}} can show only a dozen five-minute points, which the panel says rather than hiding.
+    push: Someone zooms from the week into one hour of five weeks ago. What is read, and what does the panel show?
+    figures: [query, diagram:query]
+  - question: How do you make sure a page is never missed and never sent twice?
+    goodAnswer: Rejects one evaluator. Compares a leader and standby fairly, {{standby_delay}} late after a failover if it reads the holds back and {{failover_delay}} if not, with a lease to get right and a paused leader that can still send twice. Runs every rule group on two evaluators aligned to the same moments, both sending to all three notifiers. Gives each alert a key from its rule and labels, so the notifier sees one alert. Notifiers share a log of what they sent and take turns, each waiting {{peer_wait_s}} more than the one before, so one dying delays a page a little and never loses it. The paging service drops a repeated key while its page is open. Writes alert state back as a series so a restarted evaluator resumes its hold. Has a hold of {{for_min}}, pages on symptoms, groups alerts and lets a zone alert hold back its services' alerts. Knows the two evaluators can briefly disagree when one reads a lagging ingester, one firing source is enough for the notifier, the other's copy later has the same key, and the notifier resolves only when neither has refreshed the alert for several evaluations, so a flicker never becomes a second page. Reading two of three ingesters keeps the disagreement short.
+    push: Evaluator a reads an ingester a few seconds behind and sees the rule false, while b sees it true. What do the notifier and the pager see over the next few minutes?
+    figures: [dedupe, diagram:alert]
+  - question: The monitoring system itself goes down. Who finds out?
+    goodAnswer: Sees the monitor can't page about itself. Adds a rule that always fires while fresh data arrives, sent through the whole alert path every {{heartbeat_s}} to a checker outside our machines, which pages after {{watchdog_detect}} of silence, so any broken link pages. Adds a small second monitor in another region that scrapes the main one's own numbers and is watched back. Keeps the paging rules on windows the ingesters hold, and the alert path off shared sign-in, block storage and company proxies, and sheds dashboards before rules under strain. Knows the heartbeat proves only that one rule's path works, so the second monitor watches evaluation lag and missed evaluations for every rule group, and pages the monitoring team when one group stops running even while the heartbeat keeps arriving.
+    push: The heartbeat arrives on time, but one team's rule group is stuck on a broken pair of evaluators. Does anything page, and who?
+    figures: [watchdog, diagram:self]
+followUps:
+  - question: A page goes out in the middle of the night and nobody acknowledges it. What happens?
+    goodAnswer: The paging service owns the schedule and escalates after a few minutes to the second person, then the team's lead. The notifier routed it by team and severity labels, keeps reminding while it fires, and sends a resolved message at the end.
+  - question: A nightly job that pushes its numbers stops running. What notices?
+    goodAnswer: Its last pushed value stays forever, so nothing does unless the job pushes the time it last succeeded and a rule pages when that time is too old.
+  - question: What changes with several regions?
+    goodAnswer: Each region gets its own scrapers, store and evaluators, so alerts never cross regions. A global view queries each region for the rare question across them, and each region's monitor watches another's.
+  - question: How would you page sooner on a big outage and not at all on a slow leak?
+    goodAnswer: Rules on how fast the error budget is being spent, over a short and a long window together. A fast burn pages in minutes, a slow one becomes a ticket.
+  - question: What breaks first as load grows?
+    goodAnswer: Ingester memory when series grow faster than samples, ingest at {{ingester_samples}} per node, queries during incidents, rule queriers as rules grow, and the compactor's lag. For each, says how they would see it coming and what they would do.
+  - question: How do teams change rules safely?
+    goodAnswer: Rules live in code, are tested against recorded data before loading, and a rule that has matched no series for a week is reported to its team.
+  - question: An engineer needs one customer's latency. Where does it go, if not a label?
+    goodAnswer: In a trace or a log, which keep unbounded values. The metric keeps bounded labels, and an exemplar can point from a slow bucket to a trace.
+rubric:
+  - dimension: requirements
+    strong: Asks how much is measured, how fresh and how far back, what a page promises, whether teams write their own labels, and what happens when the monitor fails. States that logs and traces are left out.
+    weak: Never asks what a page must promise, or treats the monitor as always up.
+  - dimension: estimation
+    strong: Works out samples per second and active series, sizes ingesters by samples and checks memory, works out disk before and after packing and with rollups, and the samples a long panel reads. Sketches write, query with a step, and rules with a hold.
+    weak: Sizes only disk, or works out numbers and never uses them.
+  - dimension: architecture
+    strong: Scrapers with a push path for short jobs, a gateway with limits, replicated ingesters, blocks in object storage with a compactor, queriers, two evaluators per rule, notifiers and an outside heartbeat. Can walk a scrape and an alert through every part.
+    weak: Collectors, one database and an alert box, with no story for failure.
+  - dimension: deepDive
+    strong: Explains what silence means for push and pull, how samples are packed and rolled up correctly, the label that multiplies series and the ceiling on it, how a step picks stored points, how a page is neither missed nor repeated, and how the monitor is watched, without being pushed.
+    weak: Names compression or deduplication with no mechanism, and stops at the surface when pushed on failure.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as refused series, twice the rule queries, a hold that delays pages, or detail lost after {{raw_days}}. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - downsampling
+  - delta of delta
+  - dead man's switch
+  - series limit
+  - notification log
+safeWords:
+  - for: downsampling
+    say: what you keep of old data
+  - for: delta of delta
+    say: what you store instead of each timestamp
+  - for: dead man's switch
+    say: something that notices when it hears nothing
+  - for: series limit
+    say: a way to stop one team using all the memory
+  - for: notification log
+    say: how the notifiers know what was sent
+interviewerNotes: >-
+  Most candidates can draw collectors and a database, so the round is about what happens at the edges. Let them sketch, then push on six places: what silence means, what a sample costs on disk, what one label does to memory, what a long range reads, what happens when the machine running a rule dies, and who notices when the monitor is down. The richest is the alert path: many stop at one alerting service, so kill it four minutes into an outage and see whether they find both the missed page and the repeated one. Good candidates check memory per series as well as samples per second without being asked. Leave a few minutes for the monitor watching itself, which almost everyone forgets. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A monitor has to keep working on the worst day, so every part is built around what goes wrong. Asking each instance on a beat turns a silent host into a sample. Packing samples by what changed keeps a year small, and keeping a few combinable numbers for old data keeps long ranges fast. A ceiling on series stops one label taking everyone's memory. Running every rule twice keeps a page from being lost, and a shared key keeps it from being sent twice. And a heartbeat to something outside pages when the monitor itself goes quiet.
+  prerequisites:
+    - What a counter, a gauge and a histogram are
+    - That a metric with labels is many series, one per set of values
+    - What object storage is and roughly what it costs against memory
+    - That messages between machines can be lost, delayed or repeated
+  analogies:
+    - A night nurse doing rounds. A patient who doesn't answer is noticed at once, which a patient who must ring a bell to be noticed never is.
+    - A smoke alarm with a test light. The light going out says the alarm is broken, which a quiet alarm alone never says.
+  lesson:
+    - ask: One instance of checkout has numbers to report. Follow one sample box by box to where it is kept.
+      goal: Follows the sample from the instance, asked by a scraper, through the gateway into an ingester's memory, and says what each part does.
+      figures: [diagram:start]
+    - ask: What does an ingester keep, and what makes one series?
+      goal: Says a series is a metric with its full set of labels, and that an ingester holds the last two hours of its series in memory, with a log on disk so a restart loses nothing.
+      figures: [diagram:data, schema:samples]
+    - ask: How many samples arrive each second, how many ingesters does that take, and where do months of data go?
+      goal: Works out {{series}} and {{samples_s}}, sizes {{ingesters}} by samples with three copies and checks memory per series fits, then works out a day packed and full detail for {{raw_days}}, kept as blocks in object storage where a compactor merges the copies.
+      figures: [diagram:store, load]
+    - ask: A host loses its network. Should instances send their numbers, or be asked for them?
+      goal: Says push makes silence look healthy and chooses scrapers that turn a missing answer into a sample, with short jobs sending their own, and says a dead scraper costs one beat that a rule over a few minutes rides out.
+      figures: [diagram:collect, pull, scraper-dies]
+    - ask: Walk one scrape from the instance to storage. What if the gateway is down and an ingester with it?
+      goal: Walks the scrape hop by hop, with the up sample, the limit check and two of three copies, and says the scraper keeps each batch on disk until it is acknowledged, so an outage makes data late, never lost.
+      figures: [diagram:start, write, outage]
+    - ask: How do you store four samples of one counter in fewer than sixty-four bytes?
+      goal: Keeps the change in each gap and each value compared with the one before, and says what a late scrape and a changed value cost.
+      figures: [diagram:pack, chunk]
+    - ask: What do you keep of data older than a couple of weeks, so it can still be combined?
+      goal: Keeps count, sum, min, max and a counter's increase, stores latency as histogram buckets, never averaged percentiles, and says the points save {{rollup_saving}} on disk but twenty times the reading.
+      figures: [diagram:rollup, schema:rollups]
+    - ask: A developer adds the customer id as a label. What happens?
+      goal: Works out {{exploded}} and memory past {{fleet_mem}}, and caps active series per service, counted by the ingesters that hold them, which refuse only new series, so known series and the team's alerts keep flowing.
+      figures: [diagram:limits, limit, schema:limits]
+    - ask: Someone opens a week-long panel over many series. What do you read?
+      goal: Works out {{week_raw_scan}} at full detail, picks stored points by step to read {{week_rollup_scan}}, and splits by day with a cache, since a finished day never changes.
+      figures: [diagram:query, query]
+    - ask: A rule's condition turns true. How does it become a page, and what keeps a blip from waking anyone?
+      goal: Runs the rule on a beat through queriers of its own, makes it hold for {{for_min}} before it fires, and writes its state back so a restarted evaluator resumes the hold.
+      figures: [diagram:alert, hold, schema:alerts]
+    - ask: The machine running a rule dies just as the problem starts. Is the page missed, or sent twice?
+      goal: Runs every rule on two evaluators, gives each alert a key from its rule and labels so the notifiers see one alert, and has the notifiers take turns, so a dead notifier delays a page by {{peer_wait_s}} and the pager drops a repeated key.
+      figures: [diagram:alert, dedupe, handover]
+    - ask: The monitor itself goes down. Who notices?
+      goal: Sends an always-firing alert through the whole path to a checker outside that pages on silence, so any broken link pages, and adds a small second monitor to say what broke.
+      figures: [diagram:self, watchdog]
+    - ask: What breaks first as the company grows?
+      goal: Names ingester memory, ingest, incident queries, rule queriers and the compactor, with how each would be seen coming.
+      figures: [diagram:data]
+  practiceVariants:
+    - change: Devices in the field, behind networks nobody can reach, must be monitored too.
+      teaches: When push is the only option, and how an expected check-in replaces a scrape so silence still means something.
+    - change: Some alerts must page within thirty seconds of a problem.
+      teaches: What the hold, the beat and grouping each cost in delay, and which ones can shrink for a few rules.
+    - change: Keep full detail for two years for an audit.
+      teaches: That packing, not rolling up, is what keeps disk small, and how cold blocks are kept cheaply.

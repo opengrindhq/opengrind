@@ -1,0 +1,72 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: mailboxes, label: Active mailboxes, value: 300000000, unit: mailboxes}
+    - {id: inbound_per_mailbox, label: Messages arriving per mailbox per day, value: 40, unit: messages}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 3}
+    - {id: spam_pct, label: Arriving messages that are spam, value: 45, unit: '%'}
+    - {id: delivered_share_pct, label: Arriving messages delivered to inboxes, value: 56, unit: '%'}
+    - {id: delivery_budget, label: Time the filter and delivery may take, value: 300, unit: ms}
+    - {id: feature_budget, label: p99 time for feature and reputation reads, value: 40, unit: ms}
+    - {id: model_budget, label: p99 time for text model scoring, value: 80, unit: ms}
+    - {id: policy_budget, label: p99 time for the cut-off policy, value: 10, unit: ms}
+    - {id: heavy_core_ms, label: Core time for one text model score, value: 60, unit: core-ms}
+    - {id: cheap_core_ms, label: Core time for the cheap first pass, value: 2, unit: core-ms}
+    - {id: heavy_share_pct, label: Messages the cheap pass cannot settle, value: 40, unit: '%'}
+    - {id: report_pct, label: Delivered messages a user reports either way, value: 0.3, unit: '%'}
+    - {id: report_right_pct, label: Reports that are correct, value: 80, unit: '%'}
+    - {id: label_wait_days, label: Days before a message label is final, value: 3, unit: days}
+    - {id: audit_per_day, label: Messages a reviewer labels each day in the audit, value: 20000, unit: messages/day}
+    - {id: audit_window_days, label: Days of audit read together, value: 7, unit: days}
+    - {id: lost_mail_floor, label: Real messages allowed to land in the spam folder, value: 0.001, unit: '%'}
+    - {id: band_pct, label: Messages scored near the cut-off, value: 2, unit: '%'}
+    - {id: explore_pct, label: Band messages delivered at random for labels, value: 1, unit: '%'}
+    - {id: example_bytes, label: Bytes per logged message with its features, value: 3000, unit: bytes}
+    - {id: weak_neg_pct, label: Unreported delivered mail sampled as weak negatives, value: 0.5, unit: '%'}
+    - {id: control_pct, label: Mailboxes kept on the live filter in a test, value: 5, unit: '%'}
+    - {id: experiment_days, label: Days a new filter experiment runs, value: 14, unit: days}
+  formulas:
+    - {id: messages_per_day, label: Messages arriving per day, formula: 'mailboxes * inbound_per_mailbox', unit: messages/day}
+    - {id: average_qps, label: Messages per second on average, formula: 'messages_per_day / DAY', unit: messages/s}
+    - {id: peak_qps, label: Messages per second at peak, formula: 'average_qps * peak_factor', unit: messages/s}
+    - {id: spam_per_day, label: Spam messages per day, formula: 'messages_per_day * spam_pct / 100', unit: messages/day}
+    - {id: ham_per_day, label: Real messages per day, formula: 'messages_per_day - spam_per_day', unit: messages/day}
+    - {id: decision_ms, label: Features plus scoring plus policy, formula: 'feature_budget + model_budget + policy_budget', unit: ms}
+    - {id: decision_headroom, label: Time left for the gateway and delivery, formula: 'delivery_budget - decision_ms', unit: ms}
+    - {id: all_heavy_cores, label: Cores if the text model scored every message at peak, formula: 'peak_qps * heavy_core_ms / 1000', unit: cores}
+    - {id: cheap_cores, label: Cores for the cheap pass on every message at peak, formula: 'peak_qps * cheap_core_ms / 1000', unit: cores}
+    - {id: staged_heavy_cores, label: Cores for the text model on what is left, formula: 'all_heavy_cores * heavy_share_pct / 100', unit: cores}
+    - {id: staged_cores, label: Cores with both stages at peak, formula: 'cheap_cores + staged_heavy_cores', unit: cores}
+    - {id: delivered_per_day, label: Messages delivered to inboxes per day, formula: 'messages_per_day * delivered_share_pct / 100', unit: messages/day}
+    - {id: reports_per_day, label: User reports per day, formula: 'delivered_per_day * report_pct / 100', unit: reports/day}
+    - {id: right_reports_per_day, label: Correct reports per day, formula: 'reports_per_day * report_right_pct / 100', unit: reports/day}
+    - {id: weak_negatives_per_day, label: Weak negatives sampled per day, formula: 'delivered_per_day * weak_neg_pct / 100', unit: messages/day}
+    - {id: training_rows_per_day, label: Labelled training rows per day before weighting, formula: 'reports_per_day + audit_per_day + weak_negatives_per_day', unit: rows/day}
+    - {id: training_bytes_per_day, label: Bytes of training rows kept per day, formula: 'training_rows_per_day * example_bytes', unit: bytes}
+    - {id: short_store_bytes, label: Features of every message kept while labels mature, formula: 'messages_per_day * example_bytes * label_wait_days', unit: bytes}
+    - {id: band_messages_per_day, label: Messages scored near the cut-off per day, formula: 'messages_per_day * band_pct / 100', unit: messages/day}
+    - {id: explored_per_day, label: Band messages delivered at random per day, formula: 'band_messages_per_day * explore_pct / 100', unit: messages/day}
+    - {id: allowed_lost_per_day, label: Real messages allowed in the spam folder per day, formula: 'ham_per_day * lost_mail_floor / 100', unit: messages/day}
+    - {id: weekly_audit_lost, label: Lost real messages the audit finds at the floor in a week, formula: 'audit_per_day * audit_window_days * allowed_lost_per_day / band_messages_per_day', unit: messages}
+    - {id: experiment_messages, label: Messages kept on the live filter over a test, formula: 'messages_per_day * control_pct / 100 * experiment_days', unit: messages}
+rubric:
+  strong:
+    - Turns a clean inbox into a spam probability and a cut-off set on a floor for lost real mail
+    - Treats user reports as noisy and gameable votes and adds an independent audit sample
+    - Names that labels exist only for mail the old filter delivered and fixes it with a randomized slice with logged chances
+    - Logs the features served and builds examples from that log so training matches serving
+    - Uses a cheap first pass before a heavy text model and shows the core sum
+    - Gates a routine refresh differently from a new policy and plans for spammers changing tactics daily
+  weak:
+    - Uses raw spam clicks as the label without asking who clicks and why
+    - Optimizes accuracy when spam is roughly half of all mail and lost mail is costly
+    - Picks one cut-off from memory with no price on a lost important message
+    - Retrains on the newest data with no checks and no fallback
+commonMistakes:
+  - Treating every spam click as true and every silent message as good
+  - Setting the cut-off by accuracy instead of a floor on lost real mail
+  - Computing training features later from today's sender counts so the model learns from the future
+  - Judging a launch by offline scores built from what the old filter delivered
+  - Letting senders move their own reputation through fake not-spam clicks
+  - Sending every message to the heaviest model
+vocabulary: [spam probability, sender reputation, user report, reporter trust, label noise, selection bias, randomized slice, audit sample, cut-off, false positive, calibration, shadow run, feature store, training-serving skew, concept drift, adversarial drift]

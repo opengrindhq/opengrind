@@ -1,0 +1,266 @@
+schema: 1
+scale:
+  - 'About {{runs_month}} start, each lasting {{run_hours}} on {{machines}} on average, so about {{concurrent_runs}} log at once. A search over settings starts {{sweep_runs}} at once.'
+  - 'An average run logs {{train_series}} every {{step_s}} plus {{sys_rate}} per machine, {{run_points_s}}. Across the runs logging at once that is {{fleet_points_s}}; a search adds {{sweep_points_s}}, for {{peak_points_s}} at peak, which {{ingest_nodes}} take at {{target_util}} of their {{node_points}}. At peak that is {{log_bytes_s}} into the point log.'
+  - 'A log call that waited a round trip of {{rtt_s}} would cost a step {{sync_step_s}}, {{sync_slowdown}} the step; one call a step would cost {{sync_batch_share}} of it, {{sync_batch_cost}} of accelerator time across runs that cost {{accel_month}} at {{machine_price}}. Handing a step''s metrics off without waiting for them costs {{hook_s}}; the step is {{buffered_ratio}} that.'
+  - 'The library''s local file of {{spill_bytes}} covers an outage of {{disk_cover_h}} for an average run. After an outage of the tracker the nodes have {{spare_points_s}} spare at their target use, so each hour of backlog takes {{drain_ratio}} as long to drain.'
+  - 'An average run logs {{run_points}}, {{run_point_bytes}} at {{point_bytes}} each. Its coarser levels add {{run_rollup_bytes}} and its logs and small files {{file_bytes}}: {{run_bytes}} of the tracker''s own per run.'
+  - 'One checkpoint is {{ckpt_bytes}}. A run that saves {{ckpts_saved}} writes {{run_ckpt_saved}}; its final and best alone are {{run_ckpt_kept}}.'
+  - 'Over {{horizon_months}} there are {{runs_total}} and {{tracker_total}} of the tracker''s bytes: {{all_hot_cost}} all on fast storage, {{tier_cost}} on three tiers. Every saved checkpoint kept costs {{ckpt_all_cost}}; final and best only, archived after {{cold_months}}, {{ckpt_policy_cost}}, which is {{ckpt_share}} of the accelerator bill. Each checkpoint held on top costs {{held_ckpt_cost}}.'
+  - 'One metric of an average run has {{series_points}}, so a chart of {{overlay_runs}} stands on {{overlay_raw_points}}, {{overlay_raw_bytes}}: {{raw_scan_s}} of one core to fold. For runs of {{long_run_h}} that fold takes {{long_scan_s}}. Reading the level {{level_factor}} coarser reads {{overlay_values}}, {{overlay_s}}.'
+  - 'A run''s settings and summaries are {{row_bytes}} as a row. Reading every run''s whole row takes {{table_row_scan_s}}; reading {{table_cols}} from a columnar copy takes {{table_col_scan_s}}.'
+clarifications:
+  - question: How many runs are there, and how long and big are they?
+    answer: 'About {{runs_month}}. An average run lasts {{run_hours}} on {{machines}}. Some teams search over settings by starting {{sweep_runs}} at once, each a small model.'
+  - question: What does a run report while it trains?
+    answer: 'The training loop reports {{train_series}}, one point each per step, and a step takes about {{step_s}}. Each machine reports its accelerators'' memory, use and temperature, {{sys_rate}}.'
+  - question: How much may the person training change their code?
+    answer: 'One line at the start, and they will still forget to log things. It must never slow training; they have turned off a tool before because it did.'
+  - question: When you say trace a result, who asks, and starting from what?
+    answer: 'An engineer or an auditor, starting from a model version in use. The model registry, which another team runs, knows which checkpoint each version came from. They want the exact data, code, settings and environment behind it.'
+  - question: Where do the data and the checkpoints live?
+    answer: 'The data platform gives versioned dataset snapshots, each with a manifest id, but people also read local files and tables directly. The training platform writes checkpoints to the object store. The tracker should point at them, not copy them.'
+    figures: [breaks:read]
+  - question: How long must runs be kept, and how fast must old ones open?
+    answer: 'Anything behind a model in use, for as long as it is in use and then for audit. The rest as long as it is cheap. An old run may be slower to open, but it must be possible.'
+  - question: Do runs ever restart?
+    answer: 'Often. A machine fails or is taken back, and the job restarts from its last checkpoint, repeating the steps since then.'
+  - question: How many runs do people put on one chart?
+    answer: 'Usually a handful, but a search over settings is compared all at once, fifty or so on one chart, and people zoom into the steps where a loss jumped.'
+    figures: [spike:points]
+  - question: Do the training machines have local disk?
+    answer: 'Most have a scratch disk. Some containers have none.'
+  - question: Do people want to edit a run after it ends?
+    answer: 'They want to rename it, tag it and write notes on it. Nobody should be able to change what it was trained on.'
+  - question: What about data we are told to remove?
+    answer: 'It happens. When it does, we need to know which models in use were trained on it, and the data itself must go.'
+  - question: What is left out?
+    answer: 'Launching runs and the search over settings, model versions and their rollout, generic monitoring and alerting of machines, and sharing notebooks.'
+approaches:
+  - id: log-and-store
+    name: A log function and a database
+    idea: 'People call a function for each value and each input they want kept. Each call writes a row to a database, charts read the rows, and everything is kept.'
+    keyInsight: 'A fine sketch for one person. People forget to log, a step waits for the network, records point at names that later change, a chart of fifty runs reads tens of millions of rows, and the bill grows forever.'
+    commonMistakes:
+      - 'Sending each metric to the server from the training loop, so a slow network or an outage slows or stops training'
+      - 'Recording a branch, a table name or an image tag as a run''s inputs, so the record still points somewhere after that thing has changed'
+  - id: buffered-by-name
+    name: A buffered library, names as inputs, a time-series store
+    idea: 'The library captures inputs at start and sends points from a background thread; inputs are recorded as the paths, tables and tags the code used; charts average points into buckets; old runs are deleted after a year.'
+    keyInsight: 'Training no longer waits, but a trace is wrong as soon as a name moves, averaging hides loss spikes, and deleting by age loses what a model in use was made from.'
+    commonMistakes:
+      - 'Averaging points into buckets for a chart, so a loss spike of a few steps disappears from the view'
+      - 'Deleting runs by age, so a checkpoint or dataset behind a model in use is lost'
+  - id: sealed-buffered-tiered
+    name: Captured and sealed at start, buffered with a local file, levels with min and max, tiered with holds
+    idea: 'One line of setup captures the commit, the diff, resolved settings, dataset manifest ids, the image digest and seeds, and seals them as the run''s inputs. Points go into a buffer, a local file and batches with a sequence number per writer, through a log, into a series store with coarser levels keeping min, max, sum, count and last, and a columnar run table. Edges link versions to checkpoints to runs to inputs, and registration holds the whole chain. Old runs move by age to cheaper tiers; only one deleter deletes, only what nothing holds, with a day of grace.'
+    keyInsight: 'Each part answers one number or one failure. Handing metrics off without waiting makes a step''s cost {{hook_s}} and the local file covers {{disk_cover_h}}; sealed ids make a trace mean the same thing later; levels make a chart {{overlay_s}} for any run length; tiers and holds bring the bill down where the bytes are without losing what a model needs.'
+    strong: true
+    commonMistakes:
+      - 'Letting a run''s inputs be edited after it starts, so a model''s history can be rewritten after it ships'
+      - 'Sizing only the metrics and missing that checkpoints are most of the bytes'
+wrongApproaches:
+  - id: wait-on-log
+    idea: Each log call sends its value to the server and returns when the server answers.
+    whyWrong: 'A step waits a round trip for every value, {{sync_step_s}} a step, and an outage of the tracker stops training.'
+    counterexample: 'A run logs a hundred values a step, a step takes a quarter of a second, and the tracker is down for an hour.'
+    probe: 'A run logs a hundred values a step and a step takes a quarter of a second. What does a round trip per value cost it, and what does the run do while the tracker is down for an hour?'
+    figures: [outage:drop]
+  - id: names-as-inputs
+    idea: Record the branch, the data path, the table name and the image tag the run used.
+    whyWrong: 'Every one of those names can come to mean something else, so a trace done next year points at data and code the run never saw.'
+    counterexample: 'The run read a features table that is rewritten every night, and the model is audited two months later.'
+    probe: 'The run read a features table that is rewritten every night. Two months later, what does your record say the model was trained on, and is it true?'
+    figures: [breaks:read]
+  - id: editable-record
+    idea: Let people edit a run's record after it ends, including what it read.
+    whyWrong: 'A model''s history can then be changed after it ships, by mistake or on purpose, and a trace proves nothing.'
+    counterexample: 'Someone corrects a run''s dataset field a week after its model went into use.'
+    probe: 'A week after a model ships, someone corrects the dataset recorded for its run. What does an audit see, and how would it know?'
+  - id: average-buckets
+    idea: Draw long runs by averaging the points behind each pixel.
+    whyWrong: 'A loss spike of a few steps averages into a bump or vanishes, and spikes are what researchers look for.'
+    counterexample: 'A run''s loss jumps for a few steps before it diverges, with hundreds of steps behind each pixel.'
+    probe: 'A loss jumps for a few steps, and hundreds of steps sit behind each pixel of the chart. What does your chart show at that pixel?'
+    figures: [spike:points]
+  - id: raw-to-browser
+    idea: Send every point of every run on the chart to the browser and let it draw them.
+    whyWrong: 'A chart of {{overlay_runs}} is {{overlay_raw_bytes}} of points, and a page has many charts.'
+    counterexample: Fifty runs of a search are put on one chart.
+    probe: 'Fifty average runs go on one chart. How many points is that, and how many pixels wide is the chart?'
+  - id: rows-for-tables
+    idea: Sort and filter runs by reading their settings from each run's record in the run store.
+    whyWrong: 'Each query reads every run''s whole row, {{table_row_scan_s}} of a core, though it shows a few columns.'
+    counterexample: 'Someone sorts every run of the last three years by final loss, filtered by learning rate.'
+    probe: 'Someone sorts every run of the last three years by final loss, filtered by learning rate. How many bytes does that query read?'
+  - id: delete-by-age
+    idea: Delete every run older than a year.
+    whyWrong: 'The run behind a model still in use can be older than that, and then its checkpoint, inputs and points are gone, and the trace ends at a dead id.'
+    counterexample: 'A model in use was trained fourteen months ago.'
+    probe: 'A model in use was trained fourteen months ago, and an auditor asks what it was trained on. What is left?'
+    figures: [lineage:version]
+  - id: keep-everything
+    idea: Keep every run and every checkpoint it saved, on the storage they were written to.
+    whyWrong: 'Checkpoints dwarf everything else: every saved checkpoint over the horizon costs {{ckpt_all_cost}}, and the tracker''s own bytes on fast storage {{all_hot_cost}}.'
+    counterexample: Three years of runs, each saving a checkpoint an hour.
+    probe: 'How many bytes does one run write, counting the checkpoints it saves, and what do three years of runs cost to keep?'
+    figures: [run-bytes:own]
+hints:
+  - level: 1
+    text: What does a training step wait for in your design, and what happens to it when your service is down?
+    when: They send points from the training loop, or never say what the step waits for.
+  - level: 2
+    text: Which of the things a run read could be different, under the same name, a year from now?
+    when: They record paths, branches, tables or tags as a run's inputs.
+  - level: 3
+    text: A chart is a thousand pixels wide. How many points does it need per run, and which of them must it not lose?
+    when: They read raw points for a chart, or average buckets.
+  - level: 4
+    text: Count the bytes of one run, including what its checkpoints take, and say what three years of them cost.
+    when: They keep everything, or never size storage.
+  - level: 5
+    text: The archiver is about to delete a checkpoint just as someone registers a model made from it. What decides who wins?
+    when: They delete by age or never say what protects what a model needs.
+deepDives:
+  - question: People won't log carefully and won't accept a slower step. How does a run get recorded fully, and how do its points reach you without the step ever waiting?
+    goodAnswer: 'Captures at one line of setup, in a background thread: the commit, the diff of uncommitted changes from the newest pushed commit, resolved settings after every override, dataset manifest ids from the loader, the image digest, packages, hardware and seeds, scrubbing known key patterns; hooks log the common metrics and an agent per machine logs system metrics and every process''s step time, which finds a straggler. Rejects a call per value, {{sync_step_s}} a step, and a call per step, {{sync_batch_share}} of every step, {{sync_batch_cost}} of accelerator time, and stuck in an outage. Says the real cost is reading a metric off the accelerator, which waits for all queued work, so hooks start an asynchronous copy and read it a step later: {{hook_s}} a step. One writer per process that holds a metric: the first process of a data-parallel run, the last stage when layers are split. A sender thread batches once a second, writes each batch to a local file, sends it with run, attempt, writer and a sequence number, one batch in flight per writer, sends nothing before the create answers with the attempt, and trims on acknowledgement; the store skips numbers it has applied per run, attempt and writer, saving the number in the same write as the points. Sizes the outage: {{spill_bytes}} of file is {{disk_cover_h}}, then drop and count, never block; a gap is drawn wherever a bucket holds fewer points than steps. Sums {{fleet_points_s}} and a search''s {{sweep_points_s}} to {{peak_points_s}} on {{ingest_nodes}}, and drains a backlog at {{spare_points_s}}. Under the push, says training never waited. The run showed as lost from an hour after the drop until batches arrived again. The three surviving machines kept their points in their files; the preempted machine''s file died with it, so the main process''s training points from the drop to the restart''s checkpoint are gone, and that machine''s system points. The restart''s create could not reach the tracker, so attempt two trained from the checkpoint with its batches waiting in the new machine''s file; at nine the create was answered with attempt two and everything was sent, taking about two hours to drain. In the morning the chart has a gap from the drop to the checkpoint''s step, drawn because those buckets are short of points, then attempt two''s curve; attempt one''s points past the checkpoint''s step are hidden; the weights trained in the lost steps are in the checkpoint, only their points are gone.'
+    push: 'A run loses its link to the tracker at midnight for nine hours. At seven, the machine running its main process is taken back, and the job restarts on a new machine from its last checkpoint. What does the person see on the chart in the morning, and what exactly was lost?'
+    figures: [load, outage]
+  - question: An engineer starts from a model version in use and asks what produced it. What do you record so the answer is the same a year from now?
+    goodAnswer: 'Names every node by content or by an id never reused: manifest hash, checkpoint shard manifest, commit the shared server has plus diff hash, settings hash, image digest, run id and attempt. Seals a run''s inputs once, insert if absent, same inputs again a no-op, different ones refused; mutable names, notes and late hashes live in records that point at the run. Writes edges as they are learned (read, ran, started from, produced, registered as) into one table indexed both ways, about a dozen for each of {{runs_total}}, so both directions are indexed walks. Protects a chain as it is made: a run started from a checkpoint holds it from its create, and a table read as latest gets a ninety-day lease at the read. At registration walks the chain through every started-from edge, writes the edge and a hold on every object in one transaction, idempotent by object and holder, and the registry refuses a weak chain for real traffic. Names the breaks: a local file hashed and copied if small, else flagged; a table by the version read; an image by digest; an unpushed commit by the newest pushed commit and the diff; inputs that changed between attempts flagged. Checks held chains nightly. Under the push, says the fine-tune''s chain runs through its started-from edge to the base run, so the base run''s table version is part of it. The base run asked for a ninety-day lease at its read, so at two months the table store still keeps that version although its own window is thirty days; the fine-tune''s registration turned the lease into a keep for as long as the version is held, so the auditor gets the exact version and its rows. Had the registration come after ninety days, the walk would have found the link weak, the version for real traffic would have been refused, and the record would still name the exact version id read, though not its rows.'
+    push: 'A team fine-tuned the model in use from a base checkpoint whose run read a features table as latest. The table store keeps old versions for thirty days, and the base run is two months old. An auditor asks what data the base checkpoint saw. What can you tell them?'
+    figures: [lineage, breaks, register]
+  - question: Researchers overlay fifty runs of a search and sort every run by its result. How do the chart and the table stay fast as runs get longer and more numerous?
+    goodAnswer: 'Works out a chart of {{overlay_runs}} as {{overlay_raw_points}}, {{overlay_raw_bytes}}, and rejects sending them; folding raw points per query takes {{raw_scan_s}} a chart and {{long_scan_s}} for runs of {{long_run_h}}. Builds levels as points arrive, the first {{rollup_factor}} coarser, each bucket keeping min, max, sum, count and last, each written whole when it closes; a chart reads the coarsest level with at least one bucket per pixel, {{overlay_values}}, {{overlay_s}} even on one core, the same for any run length; draws each pixel from min to max so no spike is lost; reads raw points only for a narrow zoom and a live tail. Rebuilds levels from the step where a new attempt starts, and fences an older attempt in the one writer of points, levels and the table. Keeps a columnar run table, a column per setting key and per summary, so a sort reads {{table_cols}}, {{table_col_scan_s}}, not whole rows at {{table_row_scan_s}}; splits a key with two types into two columns. Under the push, says attempt two''s start reaches the series writer through the run''s partition of the point log, and the writer drops every bucket from step thirty-eight thousand on at every level and rebuilds them from attempt two''s points as they arrive, the bucket holding that step rebuilt from raw; until attempt two passes forty thousand five hundred, the whole-run chart ends at its newest step. Attempt one''s points from thirty-eight thousand on are hidden by the read, which takes each step from the attempt that owns it, and a late batch of attempt one is dropped and counted. The run table''s summaries are recomputed from the rebuilt levels at the restart, so a best loss that only attempt one reached after step thirty-eight thousand leaves the table: the best now belongs to a checkpoint that exists.'
+    push: 'A live run crashes at step forty thousand five hundred and restarts from its checkpoint at step thirty-eight thousand. A researcher has its whole-run chart open, and the run table shows its best loss. What do both show over the next hour?'
+    figures: [spike, compare]
+  - question: Three years of runs pile up. How much does a run take, where does it live as it ages, and how do you make sure nothing a model in use needs is ever deleted?
+    goodAnswer: 'Sizes one run: {{run_point_bytes}} of points, {{run_rollup_bytes}} of levels, {{file_bytes}} of logs and files, {{run_bytes}}, against {{run_ckpt_kept}} for its final and best checkpoints and {{run_ckpt_saved}} for every one it saved; so checkpoints are the storage bill, though only {{ckpt_share}} of the accelerator bill. Rejects keeping everything, {{all_hot_cost}} and {{ckpt_all_cost}}, and deleting by age, which loses what a model needs. Keeps records, run table rows and coarse levels on fast storage for good, full points and logs for {{hot_months}} after the last batch, then as files in the object store, then in the archive tier after {{cold_months}}; deletes superseded checkpoints nightly unless held, keeping a live run''s best and last two complete, keeps final and best, archives them after {{cold_months}} unless held: {{tier_cost}} and {{ckpt_policy_cost}}. One deleter: marks an object deleting in a transaction only if unheld, soft-deletes with a day of grace, removes for good only if still unheld; a hold on a marked object restores it; a hold on a removed one refuses the registration. Moves points out by writing a file, checking count and checksum, switching the record, then deleting, and waits for writers with batches still in their files. Restores on demand, hours, queued in bulk. Under the push, says the fine-tune''s create placed a hold on the intermediate checkpoint with the fine-tune run as holder, in the same transaction as the run, so the nightly pass skipped it although the parent had moved past it and it was neither the parent''s best nor one of its last two. Three weeks later the registration walks through the started-from edge to the parent run and adds holds, with the version as holder, on that checkpoint and the parent run''s inputs, points and logs; the fine-tune run''s own hold stays until that run is deleted. Keeping it costs {{held_ckpt_cost}} in the object store against {{ckpt_policy_cost}} for the whole policy, and it stays out of the archive tier while held. Without the hold at start, the first nightly pass would have deleted it, and the registration would have been refused with a dead link.'
+    push: 'A researcher starts a fine-tune from an intermediate checkpoint of a run that is still training. The archiver''s nightly pass runs that night and every night after, and three weeks later the fine-tune is registered. Is that checkpoint still there, and what does it cost?'
+    figures: [run-bytes, ages, register]
+followUps:
+  - question: What breaks first as the number of runs grows?
+    goodAnswer: 'Ingest under several large searches at once, the run table as projects add keys, checkpoint storage as models grow, lineage as people read data around the loaders, points lost on machines without disk, and the restore queue during an audit. For each, says how they would see it and what they would do.'
+  - question: A dataset turns out to contain records that must be removed. Which models in use were trained on it?
+    goodAnswer: 'Walks up the edges from its manifest id: runs that read it, checkpoints they produced, runs started from those, versions registered from any of them, in indexed reads. Holds stop automatic deletion, not a legal removal: the data platform deletes the records and writes a new snapshot, the listed versions are marked and their owners told, and the edges stay.'
+  - question: A search over settings starts {{sweep_runs}} at once. What does the tracker see?
+    goodAnswer: '{{sweep_points_s}} on top of {{fleet_points_s}}, {{peak_points_s}}, within {{ingest_nodes}} at the use they were sized for; creates in one minute, with identical diffs stored once by content; a larger search fills the log, not the runs, since their libraries never wait.'
+  - question: How would you let someone rerun a traced run exactly?
+    goodAnswer: 'Start a new run from the sealed inputs: check out the pushed commit, apply the diff, use the image digest, the resolved settings, the manifests and the seeds. Say it reproduces the inputs, not the bits, since accelerators add in varying order; compare the curves within a tolerance.'
+  - question: A model version is retired. What happens to what it held?
+    goodAnswer: 'Its holds become archive holds: the chain may move to the archive tier but may not be deleted, because audits ask about retired models. Anything another version or fine-tune holds stays where it is.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks how many runs, how long and how much they log, how much the person may change, who traces and from what, where data and checkpoints live, and how long runs are kept. Says what is left out, such as launching runs and model rollout.'
+    weak: 'Treats the tracker as a form people fill in, or never asks what tracing starts from.'
+  - dimension: estimation
+    strong: 'Sums points per second over runs logging at once and a search, sizes ingest with headroom, works out a log call''s cost per step both ways and how long a local file covers an outage, sizes one run''s bytes against its checkpoints, the points behind a chart of fifty runs, and the monthly cost of keeping runs on each tier.'
+    weak: 'Counts runs a month and stops, or sizes metrics and misses the checkpoints.'
+  - dimension: architecture
+    strong: 'A client library that captures inputs and never blocks, ingest through a log, a series store with coarser levels, a columnar run table, a run store with sealed records, edges and holds, an archiver, and the registry calling in at registration. Walks a run start, a batch and a chart through every part.'
+    weak: 'One service and one database for everything, or boxes with no say on what a step waits for.'
+  - dimension: deepDive
+    strong: 'Captures inputs at start and buffers points with a local file and sequence numbers, sized against an outage. Seals inputs by ids that can''t change, links them by edges and holds the chain at registration, naming what breaks it. Draws from levels keeping min and max, with a columnar table. Tiers by age with one deleter and holds.'
+    weak: 'Names buffering, lineage, downsampling or archiving with no numbers or mechanism, and stays at the surface when pushed.'
+  - dimension: tradeoffs
+    strong: 'States what each choice gave up, such as points lost with a dead machine, runs that can''t be corrected, storage for levels, hours to restore and slow deletion. Names what breaks first and what they would watch.'
+    weak: 'Presents choices as simply right, or never says how a trace could quietly go wrong.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - sequence number
+  - attempt number
+  - write-ahead file
+  - content hash
+  - content address
+  - digest
+  - sealed
+  - lineage graph
+  - min and max
+  - rollup
+  - columnar
+  - retention tier
+  - hold
+safeWords:
+  - for: sequence number
+    say: a way to tell a batch sent twice from a new one
+  - for: attempt number
+    say: which try of a restarted run it came from
+  - for: write-ahead file
+    say: a copy kept on the machine's own disk
+  - for: content hash
+    say: a name that changes when the content does
+  - for: content address
+    say: a name made from the bytes themselves
+  - for: digest
+    say: what an image tag points at today
+  - for: sealed
+    say: written once and never changed
+  - for: lineage graph
+    say: what came from what
+  - for: min and max
+    say: what a pixel must keep from the points behind it
+  - for: rollup
+    say: how a chart stays fast over long runs
+  - for: columnar
+    say: how a sort over many runs stays fast
+  - for: retention tier
+    say: where an old run's bytes live
+  - for: hold
+    say: something that stops a deletion
+interviewerNotes: 'Most candidates draw a log call, a database and a dashboard. The round is about four things. Whether a training step ever waits for the tracker, with the cost per step worked out both ways and how long the machine can cover an outage. Whether a trace from a model in use stays true, which means asking what each recorded name could come to mean later. Whether a chart of fifty runs reads tens of millions of points, and whether a loss spike survives downsampling. And whether storage was sized with the checkpoints, and what stops a deletion from taking something a model needs. Push on failure: an outage with a machine lost, a restart that relogs steps, a table rewritten nightly, a deletion racing a registration. Let them treat launching runs and the registry as given. The numbers are theirs to work out, so don''t do the arithmetic for them. The scale figures here are only for answering what they ask.'
+teaching:
+  intuition: 'A tracker is only as good as what it records without being asked and how long that record stays true. So the library captures everything at start and never makes a step wait: it buffers, writes a local file and resends with numbers the store can check. Every input is named by something that can''t change, written once, linked to what came from it and protected at registration. A chart is a thousand pixels wide, so it reads levels built in advance that keep each pixel''s extremes. And storage is mostly checkpoints, so old parts move to cheaper tiers by age, and only one careful deleter removes anything, never what a model in use needs.'
+  prerequisites:
+    - What a training step, a checkpoint and a restart from a checkpoint are
+    - That a branch, a path, a table name and an image tag can point at different things over time
+    - What a background thread and a bounded buffer are
+    - That object storage has tiers that trade price for time to read
+  analogies:
+    - 'A flight recorder: it records everything without the pilot doing anything, and the flight never waits for it.'
+    - 'A lab notebook written in ink: entries are dated and never erased, and a correction is a new entry pointing at the old one.'
+  lesson:
+    - ask: A person adds one line of setup and starts training. What does each part do with that run, and what comes back?
+      goal: 'Follows the start box by box: the run calls the gateway, which checks the project, the run service saves the run''s record and answers with its id, and training goes on without waiting. Names what else the tracker must do: take points, compare runs, trace a model back and keep old runs.'
+      figures: [diagram:start]
+    - ask: The person training writes one line. How does the tracker still know what the run was made of?
+      goal: 'Captures at start, in the background, the commit and the diff of uncommitted changes, resolved settings, dataset ids from the loader, the image and the seeds, keeps the diff as a file and writes the record once, and says why at start and not later: the code on disk can change a minute after.'
+      figures: [diagram:capture, breaks:read]
+    - ask: How many points a second reach the tracker, when is it busiest, and where should they go?
+      goal: 'Works out {{run_points_s}} per run and {{fleet_points_s}} across the runs logging at once, adds a search to reach {{peak_points_s}}, sizes ingest with headroom at {{ingest_nodes}}, and gives points a path of their own through a log, apart from run records.'
+      figures: [diagram:metrics, load]
+    - ask: A step takes a quarter of a second. How does a point leave the training loop without the step waiting, even when the tracker is down?
+      goal: 'Rejects waiting on a round trip by its cost per step, says reading a metric off the accelerator at once makes the step wait, buffers in memory, sends batches from another thread through a local file, and works out that the file covers {{disk_cover_h}}.'
+      figures: [diagram:metrics, outage]
+    - ask: A batch is sent twice, and a run restarts and logs the same steps again. How does the store stay right?
+      goal: 'Numbers batches per run, attempt and writer so the store skips ones it has applied, saves that number in the same write as the points, so a crash between them can''t apply a batch twice, and keys points by attempt so a read takes each step from the attempt that owns it.'
+      figures: [diagram:metrics, log:batch, schema:points]
+    - ask: A model has been in use for a year. What must have been recorded for its trace to still be true?
+      goal: 'Names each input by something that can''t change, writes a run''s inputs once, links versions to checkpoints to runs to inputs, walks past a fine-tune to its base model''s run, and writes the link and every protection in one transaction so a version is never registered with half a chain kept.'
+      figures: [diagram:lineage, lineage, breaks, schema:runs, schema:edges, register]
+    - ask: Fifty long runs go on one chart. What do you read, and what must each pixel keep?
+      goal: 'Works out {{overlay_raw_points}} behind the chart, reads levels built in advance at {{overlay_s}}, and keeps the extremes of each bucket so a spike survives, writing a bucket whole once it closes so writing it twice gives the same bytes.'
+      figures: [diagram:chart, spike, log:levels, compare]
+    - ask: Someone sorts every run by its final loss and filters by a setting. What does that query read?
+      goal: 'Keeps a copy with a column per setting and per summary so a sort reads {{table_cols}} in {{table_col_scan_s}}, not whole rows in {{table_row_scan_s}}.'
+      figures: [diagram:table]
+    - ask: How many bytes does one run leave behind, and what do three years of them cost?
+      goal: 'Sizes {{run_bytes}} of the tracker''s own against {{run_ckpt_kept}} of kept checkpoints, says checkpoints are most of the bill, and gives one worker the job of moving old parts to cheaper storage.'
+      figures: [diagram:retention, run-bytes]
+    - ask: Where should each part of an old run live, and what stops a deletion from taking something a model in use needs?
+      goal: 'Moves parts to cheaper tiers by age, keeps what opens a run on fast storage, drops points from the fast store only after their file is checked and recorded, has one deleter that marks only what nothing protects and leaves a day to undo, so a registration in that day wins, and keeps a retired model''s chain from ever being deleted.'
+      figures: [diagram:retention, ages, schema:holds, delete, restore]
+    - ask: Walk a run's start through every part, and say what happens when it restarts.
+      goal: 'Walks the create, the stored diff, the record written once and the settings, and says a restart is the next attempt with the checkpoint it started from.'
+      figures: [diagram:start, start]
+    - ask: What breaks first as runs grow, and what would you watch?
+      goal: 'Names ingest under large searches, the table as keys grow, checkpoint storage, lineage weakened by data read around the loaders and the restore queue, with a signal for each.'
+      figures: [diagram:metrics]
+  practiceVariants:
+    - change: Runs are now a single model trained for three months on thousands of accelerators.
+      teaches: 'Few runs, very long series and huge checkpoints: levels and run length matter more, restarts are frequent, and checkpoint retention is almost the whole bill.'
+    - change: An auditor must be able to rebuild any model in use from its record alone.
+      teaches: 'Which inputs must be copied rather than referenced, what nondeterminism means for that promise, and how holds become permanent.'
+    - change: The budget for storage falls to a tenth.
+      teaches: 'What to cut first: intermediate and losing checkpoints, how long full points stay on fast storage, and how fine the levels go.'

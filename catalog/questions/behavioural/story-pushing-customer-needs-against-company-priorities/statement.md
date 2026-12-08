@@ -1,0 +1,1 @@
+Imagine a customer needs something that conflicts with what your company has already planned. How would you make the case for that customer's needs inside the company, and how would you handle the outcome?

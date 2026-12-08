@@ -1,0 +1,359 @@
+schema: 1
+estimation:
+  assumptions:
+    - id: daily_devs
+      label: Developers who use edit prediction on a day
+      value: 2000000
+      unit: developers
+    - id: peak_share
+      label: Share of them editing at once in the busiest hour
+      value: 0.2
+    - id: active_hours
+      label: Hours a developer spends editing each day
+      value: 4
+      unit: hours/day
+    - id: req_per_hour
+      label: 'Requests in an hour of editing: after a pause in editing, and after each accept'
+      value: 300
+      unit: requests/h
+    - id: key_gap_ms
+      label: Gap between keys inside a burst of typing
+      value: 200
+      unit: ms
+    - id: raw_key_tokens_h
+      label: 'Tokens of an hour''s raw keystroke events, each with file, place and character'
+      value: 32000
+      unit: tokens/h
+    - id: snapshot_tokens
+      label: 'Tokens of the files edited in the log''s span, whole, before and after'
+      value: 12000
+      unit: tokens
+    - id: defs_tokens
+      label: Tokens of definitions of the names the recent edits touched
+      value: 400
+      unit: tokens
+    - id: hist_high_tokens
+      label: Tokens the edit log may reach before its oldest part is cut
+      value: 1200
+      unit: tokens
+    - id: hist_low_tokens
+      label: Tokens the edit log is cut back to
+      value: 800
+      unit: tokens
+    - id: diff_per_req_tokens
+      label: Tokens the edit log grows by between two requests
+      value: 50
+      unit: tokens
+    - id: region_tokens
+      label: Tokens of one candidate site sent with the request
+      value: 120
+      unit: tokens
+    - id: regions
+      label: Candidate sites away from the cursor sent with a request
+      value: 3
+      unit: sites
+    - id: excerpt_tokens
+      label: Tokens of the code around the cursor
+      value: 400
+      unit: tokens
+    - id: out_tokens
+      label: 'Tokens of one predicted edit: where, the text it replaces, the new text'
+      value: 40
+      unit: tokens
+    - id: pause_ms
+      label: 'Pause after an edit ends (a line finished, a paste) before a request is sent'
+      value: 75
+      unit: ms
+    - id: net_ms
+      label: 'Trip to the service, prompt built, and a GPU''s wait at peak, nineteen in twenty'
+      value: 90
+      unit: ms
+    - id: prefill_per_ms
+      label: Prompt tokens the model reads per millisecond for one request, at peak
+      value: 8
+      unit: tokens/ms
+    - id: ms_per_token
+      label: Time the model takes to write one token for one request, at peak
+      value: 5.5
+      unit: ms
+    - id: budget_ms
+      label: Longest wait from the last keystroke to the edit shown, nineteen times in twenty
+      value: 500
+      unit: ms
+    - id: gpu_prefill_tps
+      label: Prompt tokens one GPU reads per second, all its requests together
+      value: 40000
+      unit: tokens/s
+    - id: gpu_decode_tps
+      label: Tokens one GPU writes per second, about twenty sequences writing at once
+      value: 4000
+      unit: tokens/s
+    - id: target_util
+      label: Share of a GPU's capacity we plan to use at peak
+      value: 0.6
+    - id: hosted_req_price
+      label: What a hosted small model charges for one request this size, nothing reused
+      value: 0.0007
+      unit: dollars/request
+    - id: gpu_hour_cost
+      label: What one GPU costs us for an hour, owned and run
+      value: 2.5
+      unit: dollars/h
+    - id: kv_bytes_per_token
+      label: Bytes of attention cache one token takes in the edit model
+      value: 57344
+      unit: bytes
+    - id: gpu_cache_bytes
+      label: GPU memory left for attention caches after the weights
+      value: 40000000000
+      unit: bytes
+    - id: host_link
+      label: Bytes copied from host memory to the GPU per millisecond
+      value: 12500000
+      unit: bytes/ms
+    - id: edit_share
+      label: Share of requests the model answers with an edit rather than none
+      value: 0.5
+    - id: moved_share
+      label: Share of predicted edits that arrive after the file has changed again
+      value: 0.4
+    - id: rebase_keep
+      label: Share of those still valid once moved onto the current text
+      value: 0.6
+    - id: accept_share
+      label: Share of shown edits the developer accepts
+      value: 0.3
+  formulas:
+    - id: req_peak
+      label: Prediction requests per second at peak
+      formula: 'daily_devs * peak_share * req_per_hour / HOUR'
+      unit: requests/s
+    - id: req_day
+      label: Prediction requests per day
+      formula: 'daily_devs * active_hours * req_per_hour'
+      unit: requests/day
+    - id: prompt_tokens
+      label: Tokens in one prompt, edit log at its longest
+      formula: 'defs_tokens + hist_high_tokens + regions * region_tokens + excerpt_tokens'
+      unit: tokens
+    - id: cut_tokens
+      label: Tokens read again right after the log is cut back
+      formula: 'prompt_tokens - hist_high_tokens + hist_low_tokens'
+      unit: tokens
+    - id: fresh_tokens
+      label: 'Tokens new since the last request: the newest diff, the sites, the cursor'
+      formula: 'diff_per_req_tokens + regions * region_tokens + excerpt_tokens'
+      unit: tokens
+    - id: warm_cut_tokens
+      label: 'Tokens read ahead after a cut: the definitions and the shorter log'
+      formula: 'defs_tokens + hist_low_tokens'
+      unit: tokens
+    - id: trim_every
+      label: Requests between two cuts of the edit log
+      formula: '(hist_high_tokens - hist_low_tokens) / diff_per_req_tokens'
+      unit: requests
+    - id: avg_fresh
+      label: 'Tokens read per request on average, the read ahead of each cut spread over them'
+      formula: 'fresh_tokens + warm_cut_tokens / trim_every'
+      unit: tokens
+    - id: warm_prefill_ms
+      label: Time to read the new part of a prompt
+      formula: 'fresh_tokens / prefill_per_ms'
+      unit: ms
+    - id: cold_prefill_ms
+      label: Time to read a prompt with nothing of it cached
+      formula: 'prompt_tokens / prefill_per_ms'
+      unit: ms
+    - id: decode_ms
+      label: Time to write one predicted edit
+      formula: 'out_tokens * ms_per_token'
+      unit: ms
+    - id: warm_shown_ms
+      label: Last keystroke to edit shown, session's prompt cached
+      formula: 'pause_ms + net_ms + warm_prefill_ms + decode_ms'
+      unit: ms
+    - id: cold_shown_ms
+      label: Last keystroke to edit shown, nothing of the session cached
+      formula: 'pause_ms + net_ms + cold_prefill_ms + decode_ms'
+      unit: ms
+    - id: jump_ms
+      label: Accept to the next edit of a chain ready, prompt cached
+      formula: 'net_ms + warm_prefill_ms + decode_ms'
+      unit: ms
+    - id: rewrite_ms
+      label: Last keystroke to edit shown if the model rewrites a whole site
+      formula: 'pause_ms + net_ms + warm_prefill_ms + region_tokens * ms_per_token'
+      unit: ms
+    - id: keys_during
+      label: Keys a developer who types on presses before the edit arrives
+      formula: '(warm_shown_ms - pause_ms) / key_gap_ms'
+      unit: keys
+    - id: gpu_s_per_req
+      label: GPU time one request takes, on average
+      formula: 'avg_fresh / gpu_prefill_tps + out_tokens / gpu_decode_tps'
+      unit: GPU-s
+    - id: gpus
+      label: GPUs for the edit model at the planned share of capacity
+      formula: 'ceil(req_peak * gpu_s_per_req / target_util)'
+      unit: GPUs
+    - id: cost_day
+      label: Cost of those GPUs per day, run all day
+      formula: 'gpus * gpu_hour_cost * DAY / HOUR'
+      unit: dollars/day
+    - id: cost_dev_day
+      label: Cost per developer per day
+      formula: 'cost_day / daily_devs'
+      unit: dollars/developer/day
+    - id: hosted_cost_dev_day
+      label: Cost per developer per day on a hosted model, prompt read whole
+      formula: 'req_per_hour * active_hours * hosted_req_price'
+      unit: dollars/developer/day
+    - id: kv_per_session
+      label: Attention cache one session's prompt keeps on its GPU
+      formula: '(prompt_tokens + out_tokens) * kv_bytes_per_token'
+      unit: bytes
+    - id: sessions_per_gpu
+      label: Editing sessions each GPU serves at peak
+      formula: 'daily_devs * peak_share / gpus'
+      unit: sessions
+    - id: cache_need_gpu
+      label: Attention cache those sessions need on one GPU
+      formula: 'sessions_per_gpu * kv_per_session'
+      unit: bytes
+    - id: restore_ms
+      label: Time to copy one session's prompt back from host memory
+      formula: 'prompt_tokens * kv_bytes_per_token / host_link'
+      unit: ms
+    - id: log_span_s
+      label: How far back the edit log reaches at its longest
+      formula: 'hist_high_tokens / diff_per_req_tokens / req_per_hour * HOUR'
+      unit: s
+    - id: raw_log_tokens
+      label: Tokens of the raw keystroke events over the same span
+      formula: 'raw_key_tokens_h * log_span_s / HOUR'
+      unit: tokens
+    - id: shown_drop_per_hour
+      label: Edits shown in an hour if every edit that arrives late is dropped
+      formula: 'req_per_hour * edit_share - req_per_hour * edit_share * moved_share'
+      unit: edits/h
+    - id: shown_per_hour
+      label: Edits shown in an hour of editing, moved onto the current text
+      formula: 'shown_drop_per_hour + req_per_hour * edit_share * moved_share * rebase_keep'
+      unit: edits/h
+    - id: accepted_per_hour
+      label: Edits accepted in an hour of editing
+      formula: 'shown_per_hour * accept_share'
+      unit: edits/h
+    - id: accepted_per_day
+      label: Edits one developer accepts each day
+      formula: 'accepted_per_hour * active_hours'
+      unit: edits/day
+    - id: accepted_drop_per_hour
+      label: Edits accepted in an hour if late edits are dropped
+      formula: 'shown_drop_per_hour * accept_share'
+      unit: edits/h
+      aside: true
+    - id: nocache_gpus
+      label: GPUs if every request read its prompt with nothing of the session cached
+      formula: 'ceil(req_peak * (prompt_tokens / gpu_prefill_tps + out_tokens / gpu_decode_tps) / target_util)'
+      unit: GPUs
+      aside: true
+    - id: prefetch_gpus
+      label: GPUs if the edit after each shown edit were worked out in advance
+      formula: 'ceil((req_peak + req_peak * shown_per_hour / req_per_hour) * gpu_s_per_req / target_util)'
+      unit: GPUs
+      aside: true
+    - id: log_end
+      label: Where the edit log ends in the prompt
+      formula: 'defs_tokens + hist_high_tokens'
+      unit: tokens
+      aside: true
+    - id: sites_end
+      label: Where the candidate sites end in the prompt
+      formula: 'log_end + regions * region_tokens'
+      unit: tokens
+      aside: true
+    - id: fresh_start
+      label: Where the part new since the last request starts
+      formula: 'log_end - diff_per_req_tokens'
+      unit: tokens
+      aside: true
+    - id: next_end
+      label: Where the first request after a cut ends
+      formula: 'warm_cut_tokens + fresh_tokens'
+      unit: tokens
+      aside: true
+    - id: cut_shown_ms
+      label: Last keystroke to edit shown, the cut-back prompt not yet read
+      formula: 'pause_ms + net_ms + cut_tokens / prefill_per_ms + decode_ms'
+      unit: ms
+      aside: true
+    - id: after_net_ms
+      label: When the prompt is built, after the pause
+      formula: 'pause_ms + net_ms'
+      unit: ms
+      aside: true
+    - id: warm_read_ms
+      label: When the new part of a cached prompt has been read
+      formula: 'after_net_ms + warm_prefill_ms'
+      unit: ms
+      aside: true
+    - id: cold_read_ms
+      label: When a prompt with nothing of the session cached has been read
+      formula: 'after_net_ms + cold_prefill_ms'
+      unit: ms
+      aside: true
+    - id: slack_ms
+      label: Room left inside the budget for an edit with its session's prompt cached
+      formula: 'budget_ms - warm_shown_ms'
+      unit: ms
+      aside: true
+    - id: req_gap_s
+      label: Time between two requests of one developer, on average
+      formula: 'HOUR / req_per_hour'
+      unit: s
+      aside: true
+    - id: dead_tail_s
+      label: How long a GPU's spare memory lasts if no request's dead tail were freed
+      formula: '(gpu_cache_bytes - cache_need_gpu) / (req_peak / gpus * (regions * region_tokens + excerpt_tokens + out_tokens) * kv_bytes_per_token)'
+      unit: s
+      aside: true
+rubric:
+  strong:
+    - Works out requests against keystrokes, the prompt's tokens by part and the share that is new each time, the GPUs with headroom, the cache each GPU holds, and the cost per developer per day
+    - Turns the edit history into a short log of merged diffs across files, oldest first, cut to a budget in steps, with the definitions those edits touched
+    - Predicts where and what together, from the cursor and a few candidate sites the editor finds, written as the text to replace and its replacement, and chains related edits one key at a time
+    - Moves an answer that arrives late onto the text typed since, by its replaced text, and drops it when it no longer fits, in the editor with no round trip
+    - Keeps a session on the server holding its prompt by a route fixed at its start, cuts the log so the front repeats, frees memory by block, warms a cut prompt ahead
+    - Measures edits and characters kept a minute on, per hour of editing, partial accepts, predicted edits typed by hand, a replay set of held-out developers, and an experiment by developer
+  weak:
+    - Sends the text around the cursor only, so the model can never see what the developer is in the middle of changing
+    - Sends every keystroke, or whole files before and after, and never counts the tokens
+    - Lets the model name any line in any file, which it has never seen, or rewrites whole regions and misses the deadline
+    - Shows a prediction against the text as it was when the request left, or throws away every one that arrives late
+    - Routes requests to any GPU, so no part of a prompt is ever reused
+    - Counts suggestions shown or accepted, never what is still in the file
+commonMistakes:
+  - Building context from the file around the cursor alone, which shows where the developer is but not what they are changing
+  - Feeding raw keystrokes or whole files before and after into the prompt, so the history costs two to ten times the tokens
+  - Asking the model for a line number anywhere in the project, when it can only edit text it was shown
+  - Applying a prediction to the file as it was when the request left, or dropping every prediction that arrives late
+  - Cutting one old diff off the front of the log on every request, so no prompt ever repeats and every read starts cold
+  - Counting accepted suggestions, which ignores edits undone a minute later and edits the developer typed that were predicted
+vocabulary:
+  - next edit prediction
+  - edit log
+  - coalesced diff
+  - token budget
+  - candidate site
+  - jump suggestion
+  - edit chain
+  - document version
+  - rebase
+  - prefix cache
+  - session affinity
+  - consistent hashing
+  - kept edits
+  - partial accept
+  - replay set
+  - developer-split experiment

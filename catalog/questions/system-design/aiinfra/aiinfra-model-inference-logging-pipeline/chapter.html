@@ -1,0 +1,285 @@
+<section step="1">
+<p>Recording every prediction sounds like adding a log line to the model server. Three facts make it hard. The models serve a million predictions a second, and each one carries its inputs, so the records are bigger than the answers and the bill is set by bytes, not by calls. The logging path lives inside the serving process, so anything it waits for, the prediction waits for too. And the inputs hold people's data, which must be protected the moment it is copied and deleted on request, from files nobody will ever rewrite. A weak answer writes JSON to a queue from the request, keeps everything in one tier and greps for a request id. A strong one works out the added time per call and the bytes a second per machine, states what is lost when the logging path is down, sizes a record and prices it, protects fields by a class the model's schema gives them, and can find one prediction among trillions in a few reads. So we start by asking how much there is and what people will do with it.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many models, and how much traffic?</p><p><b>Interviewer:</b> About {{models}} in production, serving {{avg_preds}} between them on average and {{peak_preds}} at peak, on {{machines}}.</p></div>
+<div class="talk"><p><b>You:</b> What does one prediction carry?</p><p><b>Interviewer:</b> Most models take about a hundred and fifty numbers and categories, {{input_bytes}} encoded. Some take a block of text or an image: a share of {{heavy_share}} of predictions, {{heavy_bytes}} on average.</p></div>
+<div class="talk"><p><b>You:</b> How fast are the models, and how much may logging add?</p><p><b>Interviewer:</b> A prediction takes {{predict_ms}} at the 99th percentile. Logging must add nothing anyone can measure, and must never fail a prediction.</p></div>
+<div class="talk"><p><b>You:</b> Must every prediction be kept, or is a sample enough?</p><p><b>Interviewer:</b> Every prediction, with its version, output and latency. Teams debug single complaints and auditors ask about single decisions. If some part has to give, say exactly what and how much.</p></div>
+<div class="talk"><p><b>You:</b> How long are records kept, and who looks at them?</p><p><b>Interviewer:</b> A year, for audit: {{keep_days}}. Owners debug in the first weeks, analysts run queries over months, and an auditor may ask about one decision from last spring.</p></div>
+<div class="talk"><p><b>You:</b> Which inputs are sensitive, and what does deletion mean?</p><p><b>Interviewer:</b> Identifiers, personal details and free text written by people. When a person asks to be deleted, no one may be able to tie a stored record back to them within a month.</p></div>
+<div class="talk"><p><b>You:</b> How is one prediction found, and how soon after it is made?</p><p><b>Interviewer:</b> By the request id the gateway made, which starts with the time it was made. Complaints come in hours or days later, so a quarter of an hour is soon enough.</p></div>
+
+<h3>What we will build</h3>
+<p>A pipeline from every model server to storage people can query. It must do five things:</p>
+<ul>
+<li>Capture every prediction: its request id, model, version, inputs, output, latency and time.</li>
+<li>Carry the records off the machine and write them as files partitioned by model, version and time.</li>
+<li>Protect sensitive fields by the class each model's schema gives them, and delete a person on request.</li>
+<li>Find one prediction by its request id in well under a second, and run analysis over months.</li>
+<li>Say, for every model and minute, how many records it shed or lost.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>No visible cost to serving.</b> A prediction never waits on the network, a disk or a key.</li>
+<li><b>Losses are stated and counted.</b> Nothing is lost in normal running; under failure, inputs go before records, and every record lost is counted where it is lost, or found from a gap in the sequence numbers.</li>
+<li><b>Each prediction stored once.</b> Retries and replays never show up as a second prediction.</li>
+<li><b>No plain personal data at rest,</b> and a deleted person can't be found again.</li>
+</ul>
+<p>We leave out drift checks and joining late outcomes onto predictions, which the model monitoring system does by reading these files. General log shipping and search for application logs is another system. Request tracing is one line here: the request id is also the trace id, so a trace and a prediction find each other.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose about compression, storage prices and the machines' disks.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first number to look at is the size of one record, because every cost below is a multiple of it. {{fig:parts}} splits it. The ids, version, output, latency and times are only {{header_bytes}}. The inputs are {{input_bytes}}. But the large payloads, though only a share of {{heavy_share}} of predictions carries one, add {{heavy_avg}} to the average prediction, more than everything else together, for an average of {{full_record}}. The last bar is what they add once the second deep dive has cut them: {{heavy_kept_avg}}, for an average record as kept of {{kept_record}}.</p>
+<figure data-figure="parts"></figure>
+<p>Multiply out. There are {{preds_day}}, and over the year we keep them that is {{preds_kept}}: finding one is finding one in trillions. Kept records come to {{kept_day}} before compression. Not all of that compresses. Sensitive fields are sealed (the third deep dive), and a sealed value looks like random bytes, so the library compresses a large payload on its own before sealing it, and short personal fields are stored at their size: {{sealed_record}} of each record. The open fields compress in columns to {{open_record}}. That is {{stored_day}} as columnar files, so the standard tier holds {{hot_store}} and the infrequent tier {{cold_store}}, which costs {{store_cost}}. The capture log holds a day of compressed batches in {{queue_copies}}, {{queue_store}} of disk at {{queue_cost}}. The index that finds a prediction by id writes {{index_day}} and holds {{index_store}} for {{index_cost}}. In all, storage is {{monthly_cost}}, or {{cost_per_model}}. Compute is left out of that sum: it is the writers, the log's machines and the indexer, a few hundred cores, sized below.</p>
+<p>On one machine the numbers are small, and they have to be. At peak a serving machine makes {{machine_peak}}, so it hands {{machine_bytes}} to its buffer and writes {{spool_rate}} to its own disk once payloads are cut and batches compressed. The background work to seal, encode and compress those records takes {{capture_cores}} of the machine. Behind the log, the writers need {{writer_cores}} at peak with headroom of {{headroom}}, and every person's key fits in {{key_store}}.</p>
+
+<h3>The API</h3>
+<p>The first call is a library inside the model server, not a network call. The others are what people use.</p>
+<pre><code>capture(model, version, requestId, inputs, output, latencyMs)
+  called by the model server after the answer is sent
+  returns at once, always; never throws, never blocks</code></pre>
+<p class="note">The library reads the version's schema once, when the version loads: the class of every field and the rule for large payloads.</p>
+<pre><code>GET /predictions/:requestId?reason=...
+  returns: every prediction of that request, one per model,
+           with personal fields opened only if the role allows</code></pre>
+<pre><code>POST /subjects/:personId/delete
+  returns: accepted, and the date deletion is complete</code></pre>
+<pre><code>SQL over table predictions
+  partitioned by model, version and hour; personal fields stay sealed</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables. <code>predictions</code> is one row per prediction, in columnar files under model, version and hour. It is keyed by the request id together with a capture id the library makes for each prediction, so a record sent twice is the same row, while a request scored by two models, or run twice, is two rows. Each input is its own column, so a query that reads one feature reads only that column. <code>losses</code> is the library's own count of records it shed or dropped, a row per model, version, machine and minute, so a gap in the data always has a number beside it. <code>slot_index</code> maps each request id and capture id to the file and row that hold it, one sorted file per slot of {{slot_s}}. Its rows and the sensitive columns of <code>predictions</code> come in the deep dives.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the model servers at the bottom. Model servers answer as they do now, then hand each record to a capture library in the same process. The library seals sensitive fields, packs records into compressed batches and appends them to a local spool on the machine's disk; a shipper sends the spool to the capture log and deletes what the log has acknowledged. The log is keyed by model, then request id, so each model's records reach only a few writers. The writers read the log, protect each record for its person with keys from the key store, and write columnar files to the object store under model, version and hour. The library and the writers both read each version's schema from the schema registry. When a slot of {{slot_s}} closes, the indexer sorts its request ids into one index file. Engineers find one prediction through the access service, which reads the index, checks their role and opens sealed fields only when allowed; analysts query months of files through the query engine; and the monitoring system reads the same files for drift. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is where a record leaves the serving process. {{fig:where-leave}} compares three places.</p>
+<figure id="where-leave"><table class="compare">
+<thead><tr><th>Sent from the request</th><th>A separate agent on the machine</th><th class="picked">A library, a buffer and a local spool<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Nothing kept on the machine</li></ul></td><td><ul><li>Our code out of the serving process</li><li>One agent per machine to upgrade</li></ul></td><td class="picked"><ul><li>The request thread only copies</li><li>Sensitive fields sealed before they leave the process</li><li>Hours of outage absorbed on local disk</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A network round trip in every prediction</li><li>A slow log slows serving</li></ul></td><td><ul><li>Plain records cross a socket to another process</li><li>Still needs a buffer in the server for when the agent is slow</li></ul></td><td class="picked"><ul><li>Our library in every serving team's process</li><li>Disk on every serving machine</li></ul></td></tr>
+</tbody></table><figcaption>Three places for a record to leave the model server</figcaption></figure>
+<p>The library wins, because the server needs a buffer either way, and only inside the process can a field be sealed before any other program sees it. The spool and the shipper run as threads of the same library, writing to a directory on the machine's own disk.</p>
+
+<h3>One prediction, from the model to a file</h3>
+<p>{{fig:capture}} follows one prediction. Notice step 1: the request thread does only a copy into memory that is already there, and returns whether or not the copy succeeded. Everything slow, from sealing to the disk, is on a thread of its own. Notice too where duplicates come from: step 3 resends a batch whose acknowledgement was lost, so the log can hold a record twice. Step 4 sends both copies to the same writer, since the log's key is the same for both, and step 7 drops a capture id that writer has already written. Step 8 commits files and log offsets together, so a writer that crashes and starts again from its last commit rewrites the same records instead of adding to them.</p>
+<figure data-figure="capture"></figure>
+
+<h3>A time slot closes</h3>
+<p>{{fig:close}} is what happens every {{slot_s}}. The writers have been committing files all along; once a slot ends and two minutes of grace pass, the indexer reads only two columns of the slot's files, sorts {{slot_entries}} split by id range across its workers, in under three minutes, and writes one index file of about {{slot_index}}. So a prediction can be found at most a quarter of an hour after its slot opens, as agreed. That is also where copies that got past the writers are found, since a sort puts equal capture ids side by side. The framed steps handle a record that arrives after its slot is indexed.</p>
+<figure data-figure="close"></figure>
+
+<h3>Finding one prediction</h3>
+<p>{{fig:find}} is a lookup. Notice that the request id itself says which slot to look in, because it starts with the time it was made, so no global index is needed. Steps 3, 5 and 7 are the three reads in a row that set the time, about {{lookup_ms}}: the index's directory, its block, and the row's pages. The slot's manifest entry and the data file's footer would be two reads more, so the access service keeps them in memory; cold, a lookup takes {{cold_lookup_ms}}. Step 9 runs only for a role allowed to see personal fields.</p>
+<figure data-figure="find"></figure>
+<h3>Deleting a person</h3>
+<p>A deletion request goes to the access service, and the key store destroys that person's key; the deep dive on sensitive fields says why that is enough. {{fig:forget}} shows it, and then a record of that person from the same morning, held on a machine that was cut off, reaching a writer later in the day. Notice that nothing is rewritten, and that the key store answers with the time the key was destroyed rather than a new key, so the writer drops that record's personal fields.</p>
+<figure data-figure="forget"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Capturing without the prediction ever waiting. What the records cost, and what to cut. Protecting sensitive fields and deleting a person. And finding one prediction among trillions while keeping the files easy to query.</p>
+
+<h3>Capture without visible latency</h3>
+<p>The library runs inside every model server, on the thread that answers the caller. Whatever it does there is added to every prediction, and whatever it waits for can become an outage of serving. So the question is what the request thread may do, where the record waits, and what is given up when the waiting room is full. {{fig:per-call}} sets out the numbers for one machine at peak.</p>
+<figure data-figure="per-call"></figure>
+<p>The request thread copies the record into a ring buffer of {{ring_bytes}}, allocated when the library starts. An atomic add on the ring's write position claims as many bytes as the record needs; the thread copies into them, marks the entry ready and returns. That is about {{enqueue_ms}}: the call itself takes {{call_ratio}} as long, so no percentile of serving can see it. The copy is of values the model has already computed, and the thread does not encode, compress, seal or allocate. A call that carries a large payload copies it whole, because cutting and hashing it are the background thread's work. Copying a payload of {{heavy_bytes}} costs a few microseconds more, on one call in twenty, still well under a thousandth of the call.</p>
+<p>So the buffer holds records before their payloads are cut, and it fills at {{machine_bytes}}. A background thread drains it, cuts payloads by the model's rule, seals and compresses at about {{capture_cores}} of the machine, and the records leave as {{spool_rate}}. Both are small next to what a serving machine already spends.</p>
+
+<h4>Option 1: send each record from the request</h4>
+<p>Call the log in the request, or after it on the same thread. Even when all is well, a round trip inside a data centre costs hundreds of microseconds, a hundred times the hand-off, and a log that pauses for a leader election stalls every prediction behind it. Serving would inherit every hiccup of the logging path.</p>
+
+<h4>Option 2: buffer in memory and send from there</h4>
+<p>Hand off to the buffer and let a sender thread ship batches straight to the log. Serving never waits, and the buffer of {{ring_bytes}} holds {{ring_s}} at peak. That covers a log's leader election or a few slow seconds, not a deploy of the log, a network partition or an outage of hours: past {{ring_s}} every record is dropped, and a crash of the process loses whatever the buffer holds.</p>
+
+<h4>Option 3: buffer, then a spool on local disk</h4>
+<p>The background thread appends sealed, compressed batches to a spool on the machine's own disk, and a shipper thread sends the spool to the log segment by segment, deleting a segment only when the log has acknowledged it. The memory buffer now only has to cover the disk being slow, and the spool covers the log being away. {{fig:outage}} works out how long. With {{spool_bytes}} of disk set aside, whole records fill it in {{spool_h}} at peak.</p>
+<p>The spool is shared by every model on the machine, so one model must not fill it for the rest. Each model gets a share of the spool in proportion to the peak it registered, and sheds within its own share first; it may borrow free space, but borrowed space is the first given back. The shipper sends segments in turn by model, by bytes rather than by segments, so a model with heavy payloads does not hold up the small ones behind it.</p>
+<figure data-figure="outage"></figure>
+<p>And there the loss policy matters. When a buffer is full there are three things to do. Blocking makes the prediction wait, which turns a logging outage into a serving outage, so it is never allowed. Dropping a whole record loses the one thing an audit asks for. So we shed in two stages. Once the spool passes a mark, with {{slim_reserve}} of it left, the library keeps records without their inputs: request id, capture id, version, output, latency and time, {{slim_ratio}} smaller than a whole record. The reserve then lasts {{slim_h}}, so a machine keeps a record of every prediction for {{slim_end_h}} after the log goes away, the first {{mark_h}} of them whole. </p>
+<p>Only after that does it drop records, newest first, because dropping at the hand-off is the one action that costs nothing. One more rule bounds the age of what waits: the spool keeps nothing older than {{slim_end_h}}, so a segment that old is deleted and counted as dropped. The reason is the key that sealed it, which is destroyed on a schedule set from that bound (the third deep dive). Every record shed or dropped is counted where it happens, by model, version, machine and minute. The counts are a few numbers, so they are kept when nothing else is, and they ship first when the log comes back, into the <code>losses</code> table. A gap in the data always arrives with its size.</p>
+<p>When the log returns, every one of {{machines}} drains its spool at once. One machine alone could send its backlog in minutes, since it appends only {{spool_rate}} and its link is far faster, but the log and the writers are sized for the whole fleet's peak with headroom of {{headroom}}, so their spare is about one peak's worth. At peak each hour of outage therefore takes about an hour to drain, and off peak, at half the load, the spare is three times the load and it drains three times as fast. The shippers pace themselves by a rate the log hands out, fresh records go ahead of the backlog so the present is never late, and the records of the outage reach their slots late, which the last deep dive handles.</p>
+<figure id="capture-options"><table class="compare">
+<thead><tr><th>Send from the request</th><th>Memory buffer only</th><th class="picked">Buffer and local spool, shed then drop<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Nothing on the machine</li></ul></td><td><ul><li>Nothing on the request thread but a copy</li><li>No disk</li></ul></td><td class="picked"><ul><li>{{enqueue_ms}} per call</li><li>{{spool_h}} of whole records, {{slim_end_h}} of every prediction</li><li>Every loss counted</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A round trip in every prediction</li><li>Logging outages become serving outages</li></ul></td><td><ul><li>Covers {{ring_s}}</li><li>A crash loses the buffer</li></ul></td><td class="picked"><ul><li>Disk on every serving machine</li><li>Records late after an outage</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a record off the machine</figcaption></figure>
+<p>{{fig:capture-options}} compares them. <b>We choose a memory buffer in front of a local spool, shedding inputs before whole records</b>, because the request thread does only a copy, the machine rides out most of a working day of log outage with every record whole, and what is lost beyond that is stated and counted rather than guessed.</p>
+<div class="talk"><p><b>Interviewer:</b> One model server is fifty times busier than the rest, because a big customer pins its traffic there. Does your arithmetic still hold?</p><p><b>You:</b> The per-call cost does: the hand-off is a copy whatever the rate. The bytes don't. That machine hands fifty times {{machine_bytes}} to its buffer, so the ring of {{ring_bytes}} holds a fiftieth of {{ring_s}}, about a third of a second. Its background work is fifty times {{capture_cores}}, one whole core with nothing spare, and its spool lasts a fiftieth as long, minutes rather than hours. So the library sizes its ring and its threads from the machine's own registered peak, two threads here so one can fall behind, and the spool's size comes from the same number. The shipper reports each machine's spool depth, so a hot machine shows up before it sheds.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The process crashes.</b> The memory buffer is lost with it. In normal running it holds well under a second, so a crash loses at most a second of records at {{machine_peak}}, and those are not counted at the source, since the counter dies too. Each capture carries a sequence number per process, so the shipper sees the gap as a missing run of numbers and records it as a loss.</li>
+<li><b>The machine dies.</b> The spool dies with its disk. Normally the shipper is a second or two behind, so that is all that is lost; during a log outage it is everything spooled, up to {{slim_end_h}} of records. Those losses are known only as a machine that stopped reporting, which the writers flag.</li>
+<li><b>The spool's disk is slow.</b> A disk stalled for more than {{ring_s}} fills the memory buffer, and records are dropped and counted at the hand-off even though the log is fine.</li>
+<li><b>A model registers the wrong peak.</b> Its share of the spool is then too small, and it sheds early while the others are fine. Its shed counts show it within the minute, and the share is reset from the peak the shipper measured; a model that never registered one gets the smallest share.</li>
+<li><b>The background thread competes with the model.</b> At {{capture_cores}} it is cheap, but under a CPU throttle it runs late; it runs at low priority, so it falls behind and sheds rather than slowing predictions.</li>
+<li><b>A record shed of its inputs can't be debugged.</b> It still answers what was predicted, by which version and how fast, but not why. That is the stated price of keeping every record for {{slim_end_h}}.</li>
+</ul>
+
+<h3>What a year of records costs</h3>
+<p>Every prediction is kept, with its inputs, for {{keep_days}}. That is {{preds_kept}}, one row each, and the size of each row sets the bill. {{fig:cost}} prices three ways of storing a year of them.</p>
+<figure data-figure="cost"></figure>
+
+<h4>Option 1: store records as they come</h4>
+<p>Keep the compressed batches the log carries, every payload whole, in the standard tier for the year. It is the simplest pipeline: the log's batches are copied to the object store. It costs {{naive_cost}}, and it is also slow to query, because a question about one input has to read and decompress every byte of every record.</p>
+
+<h4>Option 2: columnar files in two tiers</h4>
+<p>Write the same records as columnar files, each input its own column. Columns of one type compress better than mixed rows, {{column_ratio}} here against {{batch_ratio}} for batches, and a query reads only the columns it names. Records older than {{hot_days}} move to the infrequent tier, which costs a fifth as much a gigabyte and a little more to read, since after the first month a record is read by an audit or a quarterly query, not by a debugging owner. That comes to {{full_tier_cost}}, about a quarter of option 1. But the bars in step 2 say where the rest goes: large payloads are about two thirds of every byte, and more of what is stored, since they are sealed and compress only on their own.</p>
+
+<h4>Option 3: also cut large payloads, per model</h4>
+<p>Each model's schema names its large fields and a rule for them. {{fig:heavy}} shows the default for text. Every record keeps the first {{inline_cap}} of the payload, its full length and a keyed hash of the whole. For a short message or the start of a document, that is what the model was given, or enough to see what it was about; the hash tells two payloads of one person apart. An image has no useful first part, so its rule keeps a reduced copy of a fixed size in its place. A share of {{heavy_keep}} of payloads is kept whole, chosen by a hash of the capture id so the choice is the same on every machine and in every replay. That takes the average a prediction adds from {{heavy_avg}} to {{heavy_kept_avg}}, the record from {{full_record}} to {{kept_record}}, and the year's storage to {{store_cost}}.</p>
+<p>Large payloads are text people wrote or pictures of them, so a large field is classed personal unless its owners show otherwise. The library compresses the cut part on its own and seals it with the capture key, like any personal field. In the writers, the first part, the reduced copy and the whole payload are all sealed with the person's key, and the hash is keyed with it too. An unkeyed hash of a short note could be confirmed by anyone who guesses the note; a keyed one can't. A whole payload is written by the writer as its own object, named by the capture id, in the same partition as its record. So deleting the person reaches it the same way as every other field, by the key.</p>
+<figure data-figure="heavy"></figure>
+<p>The loss is stated, per model, in the schema registry, where the model's owners set it and can read it: for most predictions with a large payload, the part after {{inline_cap}} is gone, and its hash says only whether two of one person's payloads were the same. A model whose owners need every payload, say a model whose decisions are regulated, sets its keep share to one and pays for it: at its own share of traffic, its payloads cost what option 2 would for it. The rule can differ by version, so a new version under study can keep every payload for its first week. And whole records are never sampled away: every prediction keeps its ids, inputs, output and latency, which is the promise.</p>
+<p>The tiers have a second lever, how long to keep the standard tier. At {{hot_days}}, the standard tier holds {{hot_store}} and costs a little under half what the infrequent tier's {{cold_store}} does, because it is about a twelfth of the bytes at five times the price. Shortening it saves a little; keeping the whole year in the standard tier would cost {{all_hot_cost}}, nearly four times the chosen bill, for reads that after the first month are rare.</p>
+<figure id="cost-options"><table class="compare">
+<thead><tr><th>Records as they come</th><th>Columnar files, two tiers</th><th class="picked">Columnar, two tiers, payloads cut per model<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest pipeline</li><li>Nothing lost</li></ul></td><td><ul><li>A query reads only its columns</li><li>Nothing lost</li></ul></td><td class="picked"><ul><li>{{store_cost}} for the year</li><li>Every prediction whole but its long payload</li><li>The loss set and seen per model</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{naive_cost}}</li><li>Every query reads every byte</li></ul></td><td><ul><li>{{full_tier_cost}}, two thirds of it large payloads</li></ul></td><td class="picked"><ul><li>Most large payloads cut to their first part</li><li>A rule to keep per model</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to store a year of records</figcaption></figure>
+<p>{{fig:cost-options}} compares them. <b>We choose columnar files in two tiers, with large payloads cut by a rule each model sets</b>, because it keeps every prediction's ids, inputs, output and latency for the year at {{store_cost}}, and the only loss is one each model's owners chose and can see.</p>
+<p>The rest of the bill is smaller. The capture log costs {{queue_cost}} for a day of records in {{queue_copies}}, on fast disk; a day is what lets the writers stop for a bad deploy and catch up. The index costs {{index_cost}}. Writing the files takes {{writer_cores}}, priced with the fleet they run on rather than here.</p>
+<div class="talk"><p><b>Interviewer:</b> Finance says the bill must halve next quarter. What goes first?</p><p><b>You:</b> Not records: every prediction stays. First, models whose owners don't need a year can keep a quarter instead, and most of the bill is the infrequent tier, so that is most of the saving; the schema registry already holds a per-model rule, so retention joins it. Second, inputs that are copies of what a feature store already keeps by time can be stored as a reference to the feature version instead of the values, for models whose inputs come only from there. Third, a lower keep share for payloads. Each of those is a stated loss for one model, not a quiet one for all.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A model starts sending large payloads it didn't before.</b> A new version that adds a long text field multiplies its bytes. The schema registry refuses a version whose large fields have no rule, and the writers report bytes per model per day, so a jump shows the next day.</li>
+<li><b>Compression is worse than assumed.</b> Sealed bytes don't compress after sealing. The sums already store {{sealed_record}} of each record that way; that is the average. A model whose inputs are mostly personal fields stores most of its bytes at their full size, up to {{column_ratio}} the bytes of the same inputs left open, and its cost per day shows it on its own line.</li>
+<li><b>The first part isn't the part that mattered.</b> A payload whose meaning is at its end, a long document with the question last, loses it. That model's owners can keep the last part too, or raise their keep share.</li>
+<li><b>The infrequent tier charges for reading.</b> An analyst who scans a year of a busy model's inputs reads from the cheap tier at a price per gigabyte read. The query engine estimates bytes before it runs and asks before a scan past a set amount.</li>
+</ul>
+
+<h3>Protecting sensitive fields, and deleting a person</h3>
+<p>Inputs hold people's data: a user id, an income, a note a person typed, sometimes a card number that should never have reached a model at all. Each must be protected before it leaves the model server, kept readable by the people who need it and nobody else, and made unreadable when the person asks to be deleted, without rewriting the petabytes of files that hold it. The answer starts with a rule: every field of every model's input has a class, set in the version's schema, and a version with an unclassified field can't be deployed. {{fig:fields}} shows five fields of a fraud model's input.</p>
+<figure data-figure="fields"></figure>
+<p>There are four classes. A <b>plain</b> field holds nothing about a person, like the amount or a model's score, and is stored as it is. A <b>secret</b> field, like a card number, is dropped by the library and never leaves the process. An <b>identifier</b> names a person, and is stored as a token: a keyed hash of the value under that person's own key, the same every time, so an owner can still find every prediction about one user by computing the token, and joins still work. A <b>personal</b> field, like an income or a note, is sealed with the person's key. A field that appears at run time but not in the schema is treated as secret: dropped, and counted. One identifier field in each schema is marked as the subject, the person the prediction is about, so the pipeline knows whose key to use. A record has one subject. Another person's identifier in it, such as the account a payment goes to, is tokenised under a key per model and day, as free text about other people is (below).</p>
+
+<h4>Option 1: seal with the person's key on the serving machine</h4>
+<p>The library fetches each person's key and seals at capture. Plain data never leaves the process. But the key fetch is now part of capture: predictions about a person can land on any of {{machines}}, so a machine's cache rarely holds the key it needs, and in the worst case every one of {{peak_preds}} is a key read from the serving fleet. The key store becomes something serving depends on, and when it is slow the buffer fills.</p>
+
+<h4>Option 2: swap sensitive values for random tokens in a vault</h4>
+<p>A vault stores each sensitive value against a random token, and records hold only tokens; deleting a person deletes their rows in the vault. It handles identifiers well. But a note a person typed is different every time, so the vault holds every personal value ever logged, as big as the sensitive part of the data and in plain text, the very thing we wanted not to store. And every capture is a vault write.</p>
+
+<h4>Option 3: seal on the machine, then protect for the person in the writers</h4>
+<p>The library seals every identifier and personal field with a capture key: a fresh key the machine makes each hour and keeps in memory, wrapped with the key store's public key so that only the key store can open it. The wrapped key rides in each batch's header. No call leaves the machine for this, and nothing readable reaches its disk or the log. The writers, a few hundred cores in our own locked-down account, ask the key store to open each machine's capture key once an hour, open the fields in memory, fetch the person's key, turn identifiers into tokens and seal personal fields with it. The key store finds a person's key from the subject field through an identity map: a keyed hash of each identifier a person is known by (user id, account numbers, email), under a key only the key store holds, pointing to the person's id. It holds no inputs, only those hashes. Person keys are cached by the writers, so the key store sees a read for each person a writer meets that it has not cached. We size it for the worst case, one read per record, {{peak_preds}} at peak, and count the cache's savings as headroom, since how often a person comes back within a writer's cache varies by model. Every key fits in {{key_store}}, so each replica holds all of them in memory and a read never touches disk. A person seen for the first time gets a key from a write that succeeds only once, so two writers meeting the same new person at the same moment end with one key.</p>
+<figure id="protect-options"><table class="compare">
+<thead><tr><th>Person's key on the serving machine</th><th>A token vault</th><th class="picked">Capture key on the machine, person's key in the writers<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Final protection at the source</li></ul></td><td><ul><li>Deletion is a row delete</li><li>Simple for identifiers</li></ul></td><td class="picked"><ul><li>No network call at capture</li><li>Key reads from the writers only, cached</li><li>Deletion by destroying one key</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Up to {{peak_preds}} key reads from serving</li><li>Serving depends on the key store</li></ul></td><td><ul><li>Holds every personal value in plain text</li><li>A vault write per capture</li></ul></td><td class="picked"><ul><li>Fields open in the writers' memory</li><li>Writers stop when the key store does</li></ul></td></tr>
+</tbody></table><figcaption>Three places to protect a sensitive field</figcaption></figure>
+<p>{{fig:protect-options}} compares them. <b>We choose sealing with a capture key on the machine and protecting for the person in the writers</b>, because capture stays a local operation, the key store is a dependency of the writers, which the log lets stop for a day, and deletion becomes one key.</p>
+<p>Deletion is destroying that key. The access service takes the request, and the key store marks the person's key destroyed, erases it, erases the person's rows in the identity map, and writes the time to a destroy log. From then on their tokens can't be computed and their sealed fields and payloads can't be opened, in every file of both tiers, in the index, and in any copy someone made of a file. Nothing is rewritten.</p>
+<p>Three things decide when deletion is complete. The writers' cache holds a key for at most an hour, and records written in that hour are sealed with a key that no longer exists, so they are as unreadable as the rest. The capture keys that sealed the person's fields in spools and in the log are destroyed after three days. That covers the {{key_wait_h}} a record can wait, rounded up: the spool keeps nothing older than {{slim_end_h}}, and the log keeps {{queue_hours}}. And the key store's own backups are kept a month, so deletion is complete when the last backup holding the key expires, within the month we were given. The request returns that date. A backup restored after a failure is never used as it is: the destroy log is replayed over it first, or it would bring deleted people back.</p>
+<p>One case is easy to get wrong: a record made before the deletion that reaches a writer after it, from a spool or a replay of the log. Its capture key still opens it. The key store answers a lookup for a destroyed person with the time of destruction, and a writer holding a record made before that time drops its identifiers, personal fields and payloads and keeps the rest. It never asks for a new key, so the person can't come back under one, even if they sign up again that day.</p>
+<p>Access is by role, and the line is drawn at the person's key. Analysts query plain columns and tokens through the query engine, which has no right to open anything; a model's owners can look up single predictions of their own models; and opening a sealed field goes through the access service, one record at a time, for a role allowed to, with a reason that is written to an audit log before the field is opened. No bulk path opens sealed fields, so a stolen analyst's credentials read plain columns and tokens only. Files themselves are readable only by the services' own accounts.</p>
+<div class="talk"><p><b>Interviewer:</b> An analyst needs income as an input to check whether the model treats income bands differently. It is sealed. Now what?</p><p><b>You:</b> Income stays personal, but the schema can add a second, coarse field beside it: the income band, with a handful of values, classed plain because a band is shared by millions of people and names nobody. The library computes it at capture from the value it already has. So analysis gets the band, the exact income stays sealed, and deletion still covers the exact value. Who may add such a field is a review in the schema registry, since a coarse field made too fine would identify people again.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A field is classed wrong.</b> A note marked plain stores people's words in the clear for a year. The writers run cheap checks on plain text fields, for card numbers, phone numbers and email shapes, and a hit quarantines the version's records and opens a ticket; a fix reclassifies the field, and the files written meanwhile are rewritten, the one case where we rewrite.</li>
+<li><b>Free text names other people.</b> A note about a third person is sealed with the subject's key, not theirs, so deleting the third person does not reach it. So free-text fields and other people's identifiers are also sealed with a key per model and day, destroyed after {{hot_days}}: they cannot outlive a month either way, and deleting the subject still covers them at once.</li>
+<li><b>Deletion is believed but not true.</b> A bug in any of these paths would be invisible, since nothing looks different afterwards. So each day a test person, with predictions made through every model that takes people's data, is deleted, and a job checks the next day that no token of theirs can be computed and none of their fields opens. One clean run shows the paths work for that day's code; it is a check of the mechanism, not of each person.</li>
+<li><b>The key store is down.</b> Writers can't protect records, so they stop and the log holds the backlog for {{queue_hours}}. A key store outage longer than that would lose records, so the key store runs across zones, and its outage is a page.</li>
+<li><b>Plain columns still describe a person.</b> After deletion, a row's amount, time and model output remain, under a token no one can compute. Joined with another system that kept the request id, they could point back to someone. Our promise covers what we hold; systems that keep the request id are told of each deletion by an event.</li>
+<li><b>A writer is compromised.</b> It sees fields open in memory. Writers run on machines that accept no logins, and the key store limits each writer to the capture keys of the partitions it holds.</li>
+</ul>
+
+<h3>Finding one prediction among trillions, and keeping files easy to query</h3>
+<p>Two kinds of reader use the same files. An owner chasing a complaint wants one prediction, by its request id, now. An analyst wants a feature's distribution for one model over a quarter. The first needs to go from an id to one row among {{preds_kept}}; the second needs to read as little as possible. And both need every prediction exactly once, though records arrive late and arrive twice.</p>
+<p>The analyst's half is the layout. Files are partitioned by model, then version, then hour, so a query names its partitions and skips the rest. Within a partition, each input is a column with statistics per block, so a query that reads one feature reads only that column, and a filter on output or latency skips blocks whose range can't match. File size matters as much, and here the log's key does the work. Because the log is keyed by model before request id, a model's records reach as few writers as its traffic needs, not every writer. An average model writes {{model_hour}} an hour, {{model_slot}} a slot, which one writer cuts into files of a few hundred megabytes. Keyed by request id alone, every writer would see every model, and the same bytes would land as hundreds of files of a few megabytes each.</p>
+<p>Quiet models still write files of kilobytes, and thousands of tiny files make every query slow. So the indexer also compacts: a quiet model's files are merged into one per day. Compaction moves rows, and index entries point at a file and a row, so compaction rewrites the slot's index along with the files. It commits files and index in one manifest commit that succeeds only if the slot's set of files is still the one it read. A late file committed meanwhile makes the commit fail, and the compaction starts again from the new set. Without that check, a merge racing a late file would drop the late file's records: the same fence the writers have, on the other path that writes the same files.</p>
+
+<h4>Option 1: scan for the id</h4>
+<p>The id says the time, so look in that hour's files. Without knowing the model, that is every model's files of the hour, {{hour_bytes}}, to read for one row. Even knowing the model it is {{model_hour}} on average. Fine for one query a week, not for an owner's every complaint.</p>
+
+<h4>Option 2: a key-value store of every id</h4>
+<p>Put every id with its location into a replicated key-value store. Lookups are one read. But it holds {{preds_kept}} entries; even at the compressed {{index_store}}, in {{queue_copies}} on fast disk it costs {{kv_cost}}, more than all the records themselves, and it takes a write for every prediction, {{peak_preds}} at peak.</p>
+
+<h4>Option 3: one sorted index file per time slot</h4>
+<p>The id starts with the time, so time picks a slot of {{slot_s}}, and within the slot one sorted file finds the row. When a slot closes, the indexer reads its request id and capture id columns, sorts them and writes an index file of blocks, each entry giving the capture id, model, file and row, with a directory of the blocks' first ids at the end. A lookup reads the slot's directory, then the one block that can hold the id, then the page of each column that holds the row. That last step is one ranged read per column, about a hundred and fifty for an ordinary model, all at once, so it costs one read's time. Three reads in a row: about {{lookup_ms}}. Before them come the slot's manifest entry and the data file's footer, which says where each column's pages are; the access service keeps both in memory for the slots people ask about, and a cold lookup pays two reads more, {{cold_lookup_ms}}. The index is {{index_entry_bytes}} an entry after compression, a small fraction of the record it points to, and it is just files, in the same two tiers, for {{index_cost}}.</p>
+<figure id="find-options"><table class="compare">
+<thead><tr><th>Scan the hour</th><th>Key-value store of every id</th><th class="picked">A sorted index file per slot<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>One read per lookup</li><li>Findable at once</li></ul></td><td class="picked"><ul><li>{{lookup_ms}} per lookup</li><li>{{index_cost}}, in plain files</li><li>Copies found by the same sort</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{hour_bytes}} read for one row</li></ul></td><td><ul><li>{{kv_cost}}</li><li>A write per prediction</li></ul></td><td class="picked"><ul><li>Findable only once its slot closes</li><li>Late records need a second index</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find one prediction by its id</figcaption></figure>
+<p>{{fig:find-options}} compares them. <b>We choose a sorted index file per slot</b>, because the time in the id turns a search among trillions into a search in one slot, three reads answer it, and the index costs a few percent of the data instead of more than the data.</p>
+<p>The same sort settles duplicates, and late records need a rule of their own. {{fig:arrivals}} shows four records arriving. The first is ordinary. The second is the same capture sent again by a shipper whose acknowledgement was lost; the writer remembers the capture ids it wrote in the last minutes and drops it. If a copy comes later than that, after a log replay or an outage, the slot's sort puts it beside the first, and it goes on the slot's skip list. The skip list lives in the manifest, so every reader honours it: the query engine, the lookup and the monitoring system. Compaction later removes the copy. The third is the same request run again by the model, a real second prediction with its own capture id, so it is kept. The fourth was made at five past two, waited in its machine's spool through an outage of the log and reached the writer at twenty to midnight; its id puts it in the two o'clock slot, indexed hours ago.</p>
+<figure data-figure="arrivals"></figure>
+<p>A late record is never put in the slot of its arrival, because a lookup goes by the time in the id.</p>
+<p>The writer writes it into its own slot's partition as a late file, and each hour the indexer builds a small delta index for every slot that gained late files, checking each capture id against the slot's main index first, so a late copy is skipped there too. The manifest lists a slot's index with its deltas, and a lookup reads each. After an outage a slot may have several deltas, so once a day compaction folds them into the main index and the late files into the slot's files. Analysts see late records as soon as their files are committed, in the right hour, which is the point of placing them by the id's time.</p>
+<div class="talk"><p><b>Interviewer:</b> An auditor gives you a person's account number and a month, not a request id. How do you find their predictions?</p><p><b>You:</b> The token needs the person's key, and the key is found through the person, so first we find the person. The key store's identity map has a keyed hash of every identifier a person is known by, account numbers among them, so the access service hashes the account number, finds the person's id and their key, and computes the tokens of their identifiers. Then the query engine scans the token column of the models whose subject field takes those identifiers, for that month's partitions. It is a column scan, not a lookup, so it takes minutes, not a second, which is fine for an audit. If the person was deleted, the map has no rows for them and the answer is that nothing can be found, which is the promise. If audits like that became daily, we would add a second sorted index per day on the token column, built the same way.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A prediction made a few minutes ago.</b> It is findable once its slot closes and is indexed: the slot of {{slot_s}}, two minutes of grace and under three to sort, a quarter of an hour at most, as agreed. A sort that runs slow breaks that, so the time from a slot's end to its index is watched. An owner who needs it sooner and knows the model can query that model's open files directly.</li>
+<li><b>Two writers think they own one partition.</b> A writer that stalls and comes back may try to commit files its replacement already wrote. Each commit names the log offsets it covers and succeeds only if the partition's last committed offset is where it expects, so the second commit fails and its files are deleted as unreferenced.</li>
+<li><b>A gateway's clock is wrong.</b> Its ids carry the wrong time, so its predictions sit in the wrong slot and hour. A lookup still finds them, since it uses the same time; analysis by time is off by the skew. The writers count records whose id time is far from their arrival, per gateway, so a bad clock shows up the same day.</li>
+<li><b>An outage leaves many deltas.</b> Lookups for those hours read more files until the daily compaction. A slot with more than a few deltas is compacted at once.</li>
+<li><b>The index itself is lost or wrong.</b> It is rebuilt from the files' two id columns, so it is a cache of what the files say, and a daily check counts index entries against rows for a sample of slots.</li>
+<li><b>Records go missing between the parts.</b> Every check above looks at one part. So each hour, for each model, the captures the libraries say they made, from the counters and sequence numbers in batch headers, are set against the rows stored after copies are removed plus the records shed and dropped. A model whose sum is off by more than a small margin opens a ticket, with the machines whose numbers are short.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where the design gives first. {{fig:breaks}} lists what gives way as traffic grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A hot serving machine's spool</td><td>Spool depth and shed counts by machine</td><td>Size spools by each machine's own peak, add background threads, spread pinned traffic</td></tr>
+<tr><td>The capture log, when every spool drains at once after an outage</td><td>Log write rate and the writers' lag</td><td>Pace the shippers; the log keeps {{queue_hours}}, so the writers catch up rather than lose</td></tr>
+<tr><td>The writers, when the key store slows</td><td>Writer lag and key read latency</td><td>Writers stop safely; page on key store latency long before the log's day runs out</td></tr>
+<tr><td>Query speed, as quiet models multiply</td><td>Files per partition and median file size</td><td>Compact quiet models into daily files</td></tr>
+<tr><td>Cost, as models add large payloads</td><td>Bytes per model per day against its rule</td><td>Refuse versions without a payload rule; review the top spenders monthly</td></tr>
+<tr><td>Privacy, from a field classed wrong</td><td>The writers' pattern checks on plain text</td><td>Quarantine the version, reclassify, rewrite the affected files</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Shed before block.</b> In a long outage some records lose their inputs and, past {{slim_end_h}}, some are lost, and in return serving never feels the logging path.</li>
+<li><b>Large payloads cut by default.</b> Most long texts keep only their first part, and in return the year costs {{store_cost}} instead of {{full_tier_cost}}.</li>
+<li><b>Protection finished in the writers.</b> Fields are open in the writers' memory for a moment, and in return capture needs no network and the key store is not a serving dependency.</li>
+<li><b>Deletion by key.</b> Plain columns of a deleted person stay, under a token no one can compute, and in return nothing is ever rewritten.</li>
+<li><b>An index per slot, not per id.</b> A prediction can be found only after its slot closes, and in return the index costs {{index_cost}}, not {{kv_cost}}.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Shed and dropped records by model and minute, and spool depth by machine.</li>
+<li>Writer lag behind the log, and the oldest record not yet written.</li>
+<li>Time from a slot's end to its index, and lookup latency.</li>
+<li>Bytes per model per day, and cost per model per month against {{cost_per_model}}.</li>
+<li>Late records and duplicates found per slot, and records whose id time is far from their arrival.</li>
+<li>Captures made against records stored, shed and dropped, per model and hour, and the daily deletion check.</li>
+<li>Pattern-check hits on plain fields, and deletions not yet complete.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Retention per model, so models that need weeks don't pay for a year.</li>
+<li>Inputs stored as a reference to a feature store's versioned values, for models whose inputs come only from there.</li>
+<li>A second sorted index per day on identifier tokens, if audits by person become routine.</li>
+<li>A way to replay a stored prediction against a new model version, from its recorded inputs.</li>
+</ul>
+</section>

@@ -1,0 +1,84 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: hotels, label: Hotels in the group, value: 5000, unit: hotels}
+    - {id: rooms_per_hotel, label: Rooms in an average hotel, value: 200, unit: rooms}
+    - {id: types_per_hotel, label: Room types in an average hotel, value: 8, unit: types}
+    - {id: horizon_nights, label: How far ahead a night can be booked, value: 365, unit: nights}
+    - {id: occupancy, label: Share of rooms sold on an average night, value: 70, unit: '%'}
+    - {id: stay_nights, label: Nights in an average stay, value: 3, unit: nights}
+    - {id: abandon, label: Share of holds that end without a reservation, value: 40, unit: '%'}
+    - {id: cancel_share, label: Share of reservations later cancelled or moved, value: 25, unit: '%'}
+    - {id: look_to_book, label: Searches for every reservation made, value: 500, unit: searches}
+    - {id: peak_factor, label: Holiday peak against the day's average, value: 5, unit: x}
+    - {id: hotels_per_search, label: Hotels a city search checks after its filters, value: 60, unit: hotels}
+    - {id: cell_bytes, label: 'Memory for one type''s night in search: rooms left and three prices', value: 16, unit: bytes}
+    - {id: search_node_qps, label: Searches one search server answers with room to spare, value: 2000, unit: searches/s}
+    - {id: hold_s, label: How long a hold lasts during checkout, value: 600, unit: s}
+    - {id: sweep_s, label: How often the sweeper looks for holds whose time has passed, value: 10, unit: s}
+    - {id: lag_s, label: How far the search copy may run behind the database, value: 2, unit: s}
+    - {id: row_lock_ms, label: How long a hold's transaction keeps a night's row locked, value: 5, unit: ms}
+    - {id: hot_night_holds, label: Holds per second on one hotel's night during a big local event, value: 5, unit: holds/s}
+    - {id: type_rooms, label: Rooms of one large room type, value: 120, unit: rooms}
+    - {id: noshow, label: 'Share of that type''s guests who cancel on the day or never arrive', value: 10, unit: '%'}
+    - {id: safety_sd, label: Headroom kept against a night when more guests come, value: 2, unit: standard deviations}
+    - {id: small_rooms, label: Rooms of one small room type, value: 20, unit: rooms}
+    - {id: room_rate, label: Average price of a room for one night, value: 180, unit: dollars}
+    - {id: walk_cost, label: 'Cost of a guest turned away: a room elsewhere and the ride there', value: 400, unit: dollars}
+    - {id: plans, label: Rate plans for each room type, value: 3, unit: plans}
+    - {id: repriced_nights, label: Nights ahead a hotel's pricing tool changes each day, value: 90, unit: nights}
+  formulas:
+    - {id: inv_rows, label: 'Counters if one counts each room type on each night', formula: hotels * types_per_hotel * horizon_nights, unit: rows}
+    - {id: room_rows, label: Rows if one tracks each room on each night, formula: hotels * rooms_per_hotel * horizon_nights, unit: rows}
+    - {id: bookings_day, label: Reservations made on an average day, formula: hotels * rooms_per_hotel * occupancy / 100 / stay_nights, unit: reservations/day}
+    - {id: peak_holds, label: Holds per second at the holiday peak, formula: bookings_day / (1 - abandon / 100) / DAY * peak_factor, unit: holds/s}
+    - {id: live_holds, label: Holds open at once at the peak, formula: peak_holds * hold_s, unit: holds}
+    - {id: inv_writes, label: 'Counter writes per second at the peak: taken, kept or let go, and cancels', formula: peak_holds * stay_nights * (2 + (1 - abandon / 100) * cancel_share / 100), unit: writes/s}
+    - {id: searches_peak, label: Searches per second at the holiday peak, formula: bookings_day * look_to_book / DAY * peak_factor, unit: searches/s}
+    - {id: cells_per_search, label: Counters one city search looks at, formula: hotels_per_search * types_per_hotel * stay_nights, unit: counters}
+    - {id: cell_reads, label: Counters read per second by search at the peak, formula: searches_peak * cells_per_search, unit: counters/s}
+    - {id: index_bytes, label: Memory for every type's every night in search, formula: inv_rows * cell_bytes, unit: bytes}
+    - {id: search_nodes, label: Search servers at the peak with one spare, formula: ceil(searches_peak / search_node_qps) + 1, unit: servers}
+    - {id: hot_row_cap, label: Holds per second one night's row can take one at a time, formula: 1000 / row_lock_ms, unit: holds/s}
+    - {id: hot_headroom, label: That against the busiest night's holds, formula: hot_row_cap / hot_night_holds, unit: x}
+    - {id: abandoned_live, label: Room-nights kept at the peak by holds that will never be confirmed, formula: peak_holds * abandon / 100 * (hold_s + sweep_s) * stay_nights, unit: room-nights}
+    - {id: stale_cells, label: Counters in search behind the database at any moment at the peak, formula: inv_writes * lag_s, unit: counters}
+    - {id: exp_empty, label: Rooms of the large type left empty on a night sold to its size, formula: type_rooms * noshow / 100, unit: rooms}
+    - {id: show_sd, label: How much the guests who come vary from night to night, formula: sqrt(type_rooms * noshow / 100 * (1 - noshow / 100)), unit: rooms}
+    - {id: extra, label: Rooms to sell beyond the large type's size, formula: floor(exp_empty - safety_sd * show_sd), unit: rooms}
+    - {id: sell_limit, label: Most the large type may sell on such a night, formula: type_rooms + extra, unit: rooms}
+    - {id: exp_shows_over, label: Guests expected to come when that many are sold, formula: sell_limit * (1 - noshow / 100), unit: guests}
+    - {id: exp_empty_over, label: Rooms still empty on average when that many are sold, formula: type_rooms - exp_shows_over, unit: rooms}
+    - {id: odds, label: 'Odds that one guest sold fails to come, against that they come', formula: noshow / (100 - noshow), unit: x}
+    - {id: all_come, label: Chance that every guest sold comes, formula: '100 * ((1 - noshow / 100) ** (sell_limit / 2)) ** 2', unit: '%'}
+    - {id: walk_chance, label: 'Chance more come than there are rooms: at most four of those sold fail to come', formula: 'all_come * (1 + sell_limit * odds * (1 + (sell_limit - 1) * odds / 2 * (1 + (sell_limit - 2) * odds / 3 * (1 + (sell_limit - 3) * odds / 4))))', unit: '%'}
+    - {id: exp_walks, label: Guests turned away on such a night on average, formula: 'all_come/100*(extra + sell_limit*odds * (extra-1 + (sell_limit-1)*odds/2 * (extra-2 + (sell_limit-2)*odds/3 * (extra-3 + (sell_limit-3)*odds/4 * (extra-4)))))', unit: guests}
+    - {id: group_walks, label: Guests turned away if every hotel oversells one large type so, formula: hotels * exp_walks, unit: guests}
+    - {id: recovered, label: Takings won back each such night by the extra rooms, formula: extra * (1 - noshow / 100) * room_rate, unit: dollars}
+    - {id: break_even_walks, label: Guests turned away each night that would cancel those takings, formula: recovered / walk_cost, unit: guests}
+    - {id: small_empty, label: Rooms of the small type left empty on a night sold to its size, formula: small_rooms * noshow / 100, unit: rooms}
+    - {id: small_headroom, label: Headroom the small type would need for the same safety, formula: safety_sd * sqrt(small_rooms * noshow / 100 * (1 - noshow / 100)), unit: rooms}
+    - {id: rate_cells_day, label: Prices the hotels' pricing tools change in a day, formula: hotels * types_per_hotel * plans * repriced_nights, unit: prices/day}
+    - {id: rate_writes, label: Price changes per second on average, formula: rate_cells_day / DAY, unit: prices/s}
+rubric:
+  strong:
+    - Counts rooms by type and night, says why a single room is the wrong thing to count, and knows the rooms can always be arranged on arrival
+    - Takes every night of a stay in one transaction that checks before it changes, so a stay is held whole or not at all
+    - Treats selling more rooms than exist as a limit the hotel sets per type and night, counted exactly, and sizes it from the no-show rate
+    - Lets search read a copy a few seconds behind, and makes the hold the only place that decides
+    - Copies each night's price into the hold and the reservation, so a rate change never changes what a guest agreed to
+    - Works out that search reads dwarf booking writes, and scales the two paths apart
+  weak:
+    - Gives each room its own rows and finds a stay by searching for one room free every night
+    - Checks the count, then writes it in a second step, so two guests both get the last room
+    - Sends every search to the booking database, or caches results with no rule for when they are wrong
+    - Calls overbooking a bug to prevent, or allows it with no number anyone chose
+    - Charges the rate that is current at confirmation, not the one the guest was shown
+commonMistakes:
+  - Holding a stay night by night in separate transactions, so a guest can end up with two nights of a three-night stay
+  - Changing a stay's dates by cancelling it first and booking again, so the guest can lose the room
+  - Counting only reservations and forgetting holds, so the last room is sold while someone is paying for it
+  - Reading availability from the search copy when taking a hold
+  - Keeping a reference to the rate table in a reservation instead of its own prices
+  - Letting the hotel's change of a room count fail when it would go below what is already sold
+vocabulary: [room type, room-night, rate plan, hold, sell limit, overbooking, no-show, walking a guest, stop sell, change stream, request key]

@@ -1,0 +1,425 @@
+schema: 1
+clarifications:
+- question: Do we take payment, or work out interest and repayments?
+  answer: >-
+    No. The loan only has an amount and a number of months, and the checks are on those. Payment and repayments are out of scope.
+- question: Do salespeople or customers need records of their own?
+  answer: No. A customer is only a name on a booking, and the salesperson is whoever makes the call.
+- question: Can a car be removed from stock or sold for good?
+  answer: No. Cars are only added. A car is free or held by one booking.
+- question: Is there more than one showroom?
+  answer: No. One showroom, one stock.
+- question: Are there test drives, colours or trims?
+  answer: No. A car is a vin, a model and a price.
+- question: How many cars and bookings can there be?
+  answer: A few hundred at most. A loop over all of them is fine.
+- question: Will calls come from several threads at once?
+  answer: >-
+    The tests call one method at a time. Be ready to say what would break with two salespeople, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the Showroom class directly.
+entities:
+- class: Showroom
+  responsibility: >-
+    The front door the tests call. It passes each call on and turns nothing into each method's empty answer, and holds no rule of its
+    own.
+- class: Desk
+  responsibility: >-
+    The one place that makes bookings and loans and runs every move of either, so the link between the two is written once and every
+    check comes before any change.
+- class: Stock
+  responsibility: >-
+    The cars in the order they were added. It adds, finds and lists the free ones, and knows nothing about bookings.
+- class: Vehicle
+  responsibility: >-
+    One car with its vin, model and price and a flag for whether a booking holds it. It outlives every booking.
+- class: Booking
+  responsibility: One car held for one customer at a time, with its own state and the moves allowed from it.
+- class: Loan
+  responsibility: One loan application for a booking, with its kind, amount, months and its own state and moves.
+- class: Lifecycle
+  responsibility: A state and a table of the moves allowed from each state, shared by the booking and the loan.
+  optional: true
+- class: LoanKind
+  responsibility: >-
+    The rule of one kind of loan as a single replaceable part. In Python it can be duck typing rather than a class.
+  optional: true
+- class: StandardLoan
+  responsibility: Accepts an amount of at most 80 percent of the price over 12 to 84 months, in whole numbers.
+- class: ShortLoan
+  responsibility: Accepts an amount of at most the whole price over 3 to 24 months.
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: >-
+    Showroom keeps maps of cars, bookings and loans, and each method does its own checks and changes inline.
+  keyInsight: >-
+    It passes the first stage, which is why people stop here. Every later rule is another branch, and the link between booking and loan
+    ends up copied into many methods.
+  commonMistakes:
+  - The state words checked with if in each method, so the rules about moves drift apart.
+  - A car and its booking kept as one record, so a second booking erases the first.
+- id: loan-moves-booking
+  name: Booking and loan as classes that call each other
+  idea: >-
+    A loan changes its own booking when it is approved or rejected, and a booking withdraws its own loan when it is cancelled.
+  keyInsight: >-
+    Each class now knows the other, so every new link edits both. The one place where the two are kept in step has no home.
+  commonMistakes:
+  - A rejected loan that forgets to tell its booking.
+  - Cancel that frees the car but leaves the loan alone.
+- id: desk-and-tables
+  name: One class moves things, and the allowed moves are data
+  strong: true
+  idea: >-
+    A desk owns the stock, the bookings and the loans, and every move goes through it. A booking and a loan each hold a small machine
+    made of a state and a table of the moves allowed from it. The limits of a kind of loan are a replaceable part.
+  keyInsight: >-
+    The rules about moves live in tables, the link between the two sides lives in one class that sees both, and the checks all run before
+    any change, so a refusal leaves no trace. A new kind of loan is a new class and one more name where loans start.
+  commonMistakes:
+  - Moving the loan before checking that the booking may move.
+  - A second copy of the release step for a booking that ends another way.
+wrongApproaches:
+- id: car-is-the-booking
+  idea: Keep a booked flag and a customer on the car and skip the booking.
+  whyWrong: >-
+    The car outlives every booking. A second booking overwrites the first, and there is nothing for a loan to belong to.
+  counterexample: >-
+    Car V1 is booked by ann, cancelled, then booked by bo. Where is the record of ann's booking, and what does its id point at?
+  probe: What does your code remember about a booking once the car is booked again?
+  figures:
+  - classes:base
+- id: state-words-in-ifs
+  idea: Keep the state as a word and check it with an if in each method.
+  whyWrong: >-
+    The rules about which move is allowed are written in many places and drift apart. Adding a state edits every method.
+  counterexample: >-
+    A loan must not be approved before it has been checked. Show me every place your code enforces that, and tell me where a new state
+    would go.
+  probe: Where is the list of moves a loan may make written down?
+  figures:
+  - booking-life
+  - loan-life
+- id: loan-moves-its-booking
+  idea: Let the loan call its booking when it is approved or rejected.
+  whyWrong: >-
+    The two classes know each other, and every new link between them edits both. Nothing checks that both sides may move before either
+    does.
+  counterexample: A loan is approved, but its booking has already been cancelled. What state is each left in?
+  probe: Who is responsible for keeping the booking and the loan in step?
+  figures:
+  - link
+- id: take-before-checking
+  idea: Mark the car held first, then check the customer or the kind of loan.
+  whyWrong: A request that should change nothing has already used up the car or an id.
+  counterexample: Book a car with an empty customer. The call returns the empty string, but is the car still free?
+  probe: After a request that is turned away, what has changed in your showroom?
+  figures:
+  - arrival
+- id: check-then-take-apart
+  idea: Check that the car is free in one call and take it in a separate one.
+  whyWrong: Two requests can both pass the check before either takes the car, so two bookings hold one car.
+  counterexample: >-
+    Two salespeople book the same car at the same moment, and both see it free. How many bookings hold the car now?
+  probe: Which single method both checks and takes the car?
+  figures:
+  - arrival
+- id: subclass-per-loan-kind
+  idea: Make a subclass of Loan for each kind, each with its own copy of the moves.
+  whyWrong: The subclasses differ only by two limits, so the moves are copied for no gain.
+  counterexample: A new kind of loan arrives with other limits. Count the classes and methods you must open to add it.
+  probe: What differs between two kinds of loan apart from the amount and months they accept?
+  figures:
+  - classes:loans
+hints:
+- level: 1
+  text: Which single place in your code is allowed to mark a car as taken?
+  when: Their classes are drawn but cars are marked taken from several methods.
+- level: 2
+  text: A car and a booking are different things. Which of them stays when a booking ends?
+  when: The car and the booking are one record.
+- level: 3
+  text: Where would you write down, as data, which move a booking may make from each of its states?
+  when: The state is checked with if statements in each method.
+- level: 4
+  text: >-
+    If a booking and a loan must stay in step, give one class the job of moving either, so the link is written once.
+  when: The booking and the loan call each other.
+- level: 5
+  text: >-
+    Check that everything may move before you move anything, so a refused request leaves nothing to put back.
+  when: A refused move leaves one side changed.
+- level: 6
+  text: >-
+    The limits of a kind of loan are the part most likely to grow. Can they be one small object with a single question?
+  when: They switch on the kind inside the method that starts a loan.
+deepDives:
+- question: Walk me through book when the car is already booked. What has changed when it returns?
+  goodAnswer: >-
+    Nothing. The car is looked up and every check runs before the flag or the id is touched, so a refused booking uses no id and leaves
+    the car as it was.
+  stage: bookings
+  figures:
+  - arrival
+  push: >-
+    The customer is empty and the car is free. Which check turns it away, and has the car's flag been read or written by then?
+- question: Why are the car and the booking two different classes?
+  goodAnswer: >-
+    The car stays in stock for good, and a booking comes and goes. The car keeps one flag, whether a booking holds it. A car booked
+    again gets a new booking with a new id, and the old one keeps its own record.
+  stage: bookings
+  figures:
+  - classes:base
+  - booking-life:base
+  push: >-
+    ann's booking is cancelled and bo books the same car. Where does each booking's record live now, and what does the car say about
+    either?
+- question: Two salespeople book the same car at the same moment. What goes wrong and how would you protect it?
+  goodAnswer: >-
+    Both could see it free and both take it. Checking and taking must be one step, which is the book method, so one lock on the class
+    that owns them around every method is enough, readers included. The loser gets the same answer as any refused booking.
+  stage: bookings
+  figures:
+  - arrival
+  push: >-
+    Your lock covers the whole desk. What does that cost while one salesperson starts a loan on another car?
+- question: Where are the allowed moves of a booking written down, and how does a rejection reach the booking?
+  goodAnswer: >-
+    In a table of state to allowed next states, held by a small shared class. The class that moves things checks that both the loan
+    and its booking may move, then moves the loan and sends the booking back to held. Neither class calls the other.
+  stage: loans
+  figures:
+  - link
+  - classes:loans
+  push: >-
+    The loan may move but its booking may not. What does your desk do, and in which order does it check and change the two?
+- question: Why does a rejection send the booking back instead of cancelling it?
+  goodAnswer: >-
+    The customer may apply for another loan on the same car, and the car stays held in the meantime. The rejected loan stays rejected
+    and the new one gets a new id.
+  stage: loans
+  figures:
+  - booking-life:loans
+  - loan-life
+  push: >-
+    The customer applies again after the rejection. What ids and states do the old and the new loan have?
+- question: How does starting a loan keep a bad amount from changing anything?
+  goodAnswer: >-
+    The booking, the kind and the kind's rule are all checked before a loan is made or the booking moved. A refused start uses no id
+    and leaves the booking held.
+  stage: loans
+  figures:
+  - classes:loans
+  push: >-
+    The amount is exactly 80 percent of the price, over exactly 84 months. Does a standard loan take it, and how does your code compare
+    without floats?
+- question: A booking is cancelled in the middle of a loan. What happens to the loan?
+  goodAnswer: >-
+    It is withdrawn, because its table allows that move from applied, verified and approved. A rejected loan has no such move, so it
+    stays rejected, with no special case in the code.
+  stage: loans
+  figures:
+  - loan-life
+  push: >-
+    Now the booking is cancelled after the loan was rejected. Which line keeps the rejected loan as it is?
+- question: How does a lapse differ from a cancel in your code, and why is a confirmed booking left alone?
+  goodAnswer: >-
+    Both use the same release step that ends the booking, frees the car and withdraws a loan in play. A confirmed booking is safe because
+    its table has no move to expired, so the step refuses it.
+  stage: expiry
+  figures:
+  - age
+  - classes:expiry
+  push: >-
+    The hold limit is changed after a booking was made. Which limit does the next call to lapse old bookings use, and why?
+followUps:
+- question: A booking that nobody confirms should lapse after a while. What changes?
+  goodAnswer: >-
+    A hold limit and a call that takes the time as an argument. It releases bookings that are old enough by the same step cancel uses,
+    and the table keeps confirmed bookings safe. A loan still in play is withdrawn.
+  twist: expiry
+  figures:
+  - age
+  - classes:expiry
+- question: Two salespeople try to book the same car at the same moment. What stops both from winning?
+  goodAnswer: >-
+    Checking and taking are one method, so one lock on the desk around every method that reads or changes bookings, loans and cars.
+    The same lock covers approve, which moves two things. The loser gets the empty string.
+  twist: two-salespeople
+  figures:
+  - arrival
+- question: A new kind of loan arrives with its own rule for amount and months. How do you add it?
+  goodAnswer: >-
+    A new class with the one question the kinds answer, and one more name where loans start. The states, the move tables and the booking
+    link do not change.
+  twist: new-loan-type
+  figures:
+  - classes:loans
+- question: >-
+    Electric cars come with a grant, so the loan should be worked out on a lower price. Where does that go?
+  goodAnswer: >-
+    The price a loan sees becomes something the car answers, so a new kind of car is a new class that answers a lower price. The loan
+    kinds keep receiving a price and the state machines stay as they are.
+  twist: new-vehicle-type
+  figures:
+  - classes-map
+- question: After a rejected loan the car should go back on sale instead of staying held. What changes?
+  goodAnswer: >-
+    One line in the desk's reject, which uses the same release step as cancel; the booking's table already allows the move. The customer
+    must now book again if they want to apply again.
+  twist: reject-releases-car
+  figures:
+  - booking-life:loans
+- question: Which three tests would you write first, and why those?
+  goodAnswer: >-
+    A refused booking changes nothing, a loan cannot be approved before it is checked, and a rejected loan sends its booking back while
+    the car stays held. Each guards a rule that is easy to break silently.
+  figures:
+  - arrival
+  - loan-life
+rubric:
+- dimension: modelling
+  strong: >-
+    Keeps the car and the booking apart, gives each of the booking and the loan its own state and allowed moves, and keeps the kind
+    of loan as a rule. Leaves customers and salespeople as names.
+  weak: >-
+    One record for a car and its booking, or a class for each state, or customer and salesperson classes with no behaviour.
+- dimension: extensibility
+  strong: >-
+    A new kind of loan is a new class and one more name. A new move is one more table entry. They can say which classes stay untouched.
+  weak: Each new rule is another branch in several methods, and a new kind of loan edits the flow.
+- dimension: correctness
+  strong: >-
+    Refused requests change nothing, both sides are checked before either moves, a rejected loan returns its booking to held, and cancelling
+    frees the car and withdraws a loan still in play.
+  weak: >-
+    A car used up by a refused booking, a loan moved without its booking, or a rejected loan that is withdrawn later.
+- dimension: codeQuality
+  strong: >-
+    Small classes named for their jobs, the moves written once as data, one place that links the two sides, and empty answers only in
+    the outer class.
+  weak: >-
+    State words compared with if everywhere, copied release code, and empty strings passed between inner classes.
+- dimension: testing
+  strong: >-
+    Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+  weak: >-
+    Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: >-
+    Asks who may move what and what each move does to the other side, says what each class will not do, and names what is left out.
+  weak: >-
+    Codes in silence, or talks about payment and test drives nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- lifecycle
+- Lifecycle
+- Desk
+- LoanKind
+- StandardLoan
+- ShortLoan
+- pending
+- confirmed
+- verified
+- applied
+- withdrawn
+- expire
+- expired
+- expiry
+- lapse
+- electric
+- grant
+interviewerNotes: >-
+  The marks are in three places - whether the car and the booking are separate, whether the allowed moves are kept as data in one place,
+  and whether one class links the booking and the loan so neither calls the other. Most candidates start with a class for each state
+  or with the loan changing its own booking. Let them say it, then ask where the list of allowed moves is written down. In an implementation
+  round keep to the stage that is open - do not hint at loans or lapsing early, and when a stage's tests pass give the next stage in
+  a sentence or two. Save time for the twists. The new kind of loan shows whether the limits are a part of their own, and the rejection
+  twist shows whether the moves are really data. If their code passes but the state words are checked with if in each method, the twists
+  are where they find out, so do not tell them before. A candidate who asks for a demo or a main program is told the tests call the
+  class directly.
+teaching:
+  intuition: >-
+    Start from what changes over time. A car does not change, but a booking and a loan each move through states, and some moves are
+    allowed and some are not. Write the allowed moves down once as data, a table of state to next states, and have one small class check
+    every move against it. Then give one class the job of linking the two sides, so approving a loan confirms the booking and cancelling
+    a booking withdraws the loan, and neither class needs to know the other. Check that every side may move before moving any, and a
+    refusal never leaves half a change. The limits of a kind of loan are the one part that will grow, so give them a home of their own.
+  prerequisites:
+  - What a state and an allowed move are, and how a table can say which moves are allowed
+  - Composition, one object holding another and asking it a question
+  - Whole-number arithmetic for percentages, without floats
+  analogies:
+  - >-
+    A railway signal box holds the track plan, and only the box may change the points. Each train only knows where it is.
+  - >-
+    A form with boxes to tick in order. You cannot tick the second until the first is ticked, and the rule is printed on the form and
+    not in the clerk's head.
+  practiceVariants:
+  - change: A new kind of loan with its own limits.
+    teaches: Adding a rule as a new part that answers one question, instead of a branch.
+  - change: A rejected loan releases the car.
+    teaches: When the moves are data, a rule change is often one line in the one class that runs the moves.
+  - change: A booking that waits too long lapses.
+    teaches: Reusing the release step that cancel already uses.
+  lesson:
+  - ask: A customer books a free car. Follow that one call through the classes.
+    goal: >-
+      Runs every check that could refuse before the car is marked or an id is used, so a refused booking changes nothing, and then marks the car and makes the booking.
+    figures: [arrival]
+  - ask: Open the part that runs every booking. In what order do the checks and the changes run?
+    goal: >-
+      Looks the car up, runs every check that could refuse, and only then marks the car held and stores the new booking, so a refused request needs no undo.
+    figures: [arrival]
+  - ask: Open the car and the booking. What does the showroom remember about each, and why are they separate?
+    goal: >-
+      Keeps the car as stock that stays and the booking as a record that comes and goes, with the car holding one flag.
+    figures: [arrival]
+  - ask: What can happen to a booking before any loan exists?
+    goal: >-
+      Says a booking starts held, can be cancelled, and that a cancelled booking is final and its car may be booked again.
+    figures: [booking-life:base]
+  - ask: A booking can now carry a loan. What did that change touch?
+    goal: >-
+      Writes the allowed moves once as data for each side and has one small class check every move against it, with the loan's states and the booking's new ones.
+    figures: [classes:loans, loan-life, booking-life:loans]
+  - ask: A short stop. These three calls are made on one loan. Where does each leave the loan and its booking?
+    goal: >-
+      Says only approving reaches over and moves the booking, and that both sides are checked before either is moved, so neither class
+      calls the other.
+    figures: [link]
+  - ask: A short stop. Where do the limits of a kind of loan live, so a new kind is one new class?
+    goal: >-
+      Gives each kind of loan a small part with one question about amount, months and price, checked before anything moves.
+    figures: [classes:loans]
+  - ask: A booking that waits too long now goes back on sale. What did that change touch, and when is a booking old enough?
+    goal: >-
+      Works the age out as now minus the time booked, counts an age equal to the limit, frees the car, adds the limit and one call to the class that runs the bookings, reuses the release step cancel uses, and leaves a confirmed booking
+      alone.
+    figures: [classes:expiry, age]
+safeWords:
+- for: strategy
+  say: a small part you can swap
+- for: lifecycle
+  say: the list of allowed moves
+- for: Desk
+  say: the class that runs the bookings
+- for: LoanKind
+  say: the rule for one kind of loan
+- for: pending
+  say: waiting on a loan
+- for: confirmed
+  say: settled
+- for: verified
+  say: checked
+- for: applied
+  say: just asked for
+- for: withdrawn
+  say: ended with its booking
+- for: expire
+  say: run out of time
+- for: lapse
+  say: run out of time
+- for: grant
+  say: money off the price

@@ -1,0 +1,3 @@
+Design a platform that tests a self-driving driving model by running it through thousands of simulated road scenarios. Each run replays a scenario, scores how the model drives, and reports whether a new model version is safe to ship. Engineers across several teams submit candidate models all day, but the simulation cluster has a fixed and limited amount of compute, so it cannot run every scenario for every candidate.
+
+Correctness and reproducibility matter most, since a result that cannot be reproduced cannot justify a release. Cover how the platform decides what to run for each candidate, how it reuses earlier work and knows when that work is out of date, and how teams get fast feedback without waiting on the full suite.

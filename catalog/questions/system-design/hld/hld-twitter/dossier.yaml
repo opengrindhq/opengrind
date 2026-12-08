@@ -1,0 +1,266 @@
+schema: 1
+scale:
+  - "{{dau}} read their timeline each day, about {{reads_per_user}} each, so {{read_qps}} on average and {{peak_read_qps}} at peak."
+  - "About {{posts_per_day}} are written, {{post_qps}} on average. Pushed into an average of {{avg_pushed}} each, that is {{fanout_qps}}."
+  - "The fan-out fleet makes {{fanout_capacity}}. One post of the biggest account, {{celeb_followers}}, would take all of it for {{celeb_push_s}}."
+  - "About {{big_accounts}} have more than {{push_limit}}. Their last {{big_recent}} each, kept as ids, take {{big_lists_bytes}}."
+  - "{{timeline_users}} were active in the last month. A list of {{timeline_len}} at {{entry_bytes}} an entry is {{timeline_bytes}} for one copy and {{fleet_bytes}} for two, about {{cache_nodes}} with a spare."
+  - "Each page shows {{page_posts}}, so pages make {{page_lookups}} of bodies and counts at peak."
+  - "Likes, reshares and replies come to {{engage_qps}}. One viral post can get {{viral_likes}}, and one row takes about {{row_updates}}."
+  - "In a major news event posts run at {{event_post_qps}} for about {{event_minutes}}, which would need {{event_inserts}} if all were pushed."
+  - "Terms for trends come to {{term_qps}}, and an hour of exact counts takes {{term_hour_bytes}}, with at most {{term_pairs_bytes}} of term and author pairs."
+clarifications:
+  - question: How many people read, and how often?
+    answer: "{{dau}} read their timeline each day, about {{reads_per_user}} each, counting every refresh and every page scrolled."
+  - question: How many posts are written?
+    answer: About {{posts_per_day}}. In a major news event they come in at {{event_factor}} times the daily average for about {{event_minutes}}.
+  - question: How many followers does the biggest account have?
+    answer: "{{celeb_followers}}. An average post goes into about {{avg_pushed}} of people who read regularly."
+  - question: How many very large accounts are there?
+    answer: About {{big_accounts}} have more than {{push_limit}}, and an average reader follows {{big_followed}} that are this large. A few people follow thousands.
+  - question: How many accounts does a person follow?
+    answer: About {{avg_follows}} on average.
+  - question: What order is the timeline in?
+    answer: Newest first, with no ranking for now.
+  - question: How fresh must the timeline be?
+    answer: A new post should reach followers within {{deliver_s}}. The author must see their own post at once.
+  - question: How fast must a page load?
+    answer: About 200 milliseconds at the slowest, at any time of day.
+  - question: How many people are active at all?
+    answer: About {{timeline_users}} used the app in the last month.
+  - question: What do replies, reshares and mentions need?
+    answer: A reply links to the post it answers, and you can open the whole thread. A reshare shows the original post. A mention puts the post on the mentioned person's mentions tab.
+  - question: Can posts be edited or deleted?
+    answer: Deleted, yes, and they should disappear from timelines quickly. Not edited.
+  - question: Are like counts shown, and how exact must they be?
+    answer: Every post shows its likes, reshares and replies. A second or two behind is fine, but a like must never count twice. A popular post can get {{viral_likes}}.
+  - question: What makes a topic trending?
+    answer: It should show what people are suddenly talking about, for the whole country or one city.
+    figures: [trend:terms]
+  - question: Can a refresh miss a post?
+    answer: It must not. If a post was written by someone I follow, I should see it when I refresh.
+    figures: [late:posts]
+  - question: What happens in a major news event?
+    answer: Everyone posts and everyone refreshes. Reading must keep working, and the people following the news should get posts on time.
+  - question: Is search, media or notifications in scope?
+    answer: No. Leave out search of posts, storing images and video, direct messages, and delivering notifications.
+approaches:
+  - id: join-on-read
+    name: Build each page from the follow graph
+    idea: On every page, list the accounts a person follows, read each one's recent posts, and merge them.
+    keyInsight: It is the natural first sketch, but each page reads the lists of {{avg_follows}}, {{pull_all_lookups}} at peak across the network, and the page waits for the slowest.
+    commonMistakes:
+      - Doing the expensive work on the path that runs most
+  - id: push-all
+    name: A ready timeline for everyone, filled when a post is written
+    idea: Copy each new post's id into every follower's list in memory, so a page is one read.
+    keyInsight: Reads become cheap, but one post from the biggest account takes the whole fleet {{celeb_push_s}}, and everyone's posts wait behind it.
+    commonMistakes:
+      - Pushing a post of an account with tens of millions of followers like any other
+  - id: line-and-merge
+    name: Push below a line, merge the big accounts in memory
+    idea: Push ordinary accounts into small three-id entries, copy the few big accounts' recent ids onto every timeline cache node and merge them by time-ordered id, count likes in batches, and put readers first when posts surge.
+    keyInsight: Pushed lists are many and each read by one person, so they are partitioned; pulled lists are few and each read by millions, so they are copied everywhere. Every other part keeps one hot thing from becoming everyone's problem.
+    strong: true
+    commonMistakes:
+      - Asking only for ids above the last one seen, so a late post is skipped
+      - Adding one to a single count row on every like
+wrongApproaches:
+  - id: pull-everything
+    idea: Build every page when it is opened, from the recent posts of everyone the person follows.
+    whyWrong: Each page reads hundreds of lists at the busiest rate in the system, and its time is the time of the slowest list.
+    counterexample: The evening peak, with {{peak_read_qps}} and {{avg_follows}} to read for each.
+    probe: A reader follows {{avg_follows}} and refreshes. How many reads does that one page make, and how many a second at peak?
+    figures: [load]
+  - id: push-everything
+    idea: Copy every post's id into every follower's list, whoever the author is.
+    whyWrong: The biggest account's one post is {{celeb_followers}} inserts, {{celeb_push_s}} of the whole fleet, and every other post waits behind it.
+    counterexample: The biggest account posts during a match, when many others are posting too.
+    probe: The biggest account posts. How long until its last follower has the post, and what happens to everyone else's posts meanwhile?
+    figures: [load]
+  - id: whole-posts
+    idea: Keep the whole post in every follower's list, so a page needs no second read.
+    whyWrong: Memory grows by the size of a post for every entry, to {{full_copy_bytes}} for one copy, and a delete must find every copy.
+    counterexample: A post with ten million readers is deleted.
+    probe: How much memory do the lists take with whole posts in them, and what does a delete have to do?
+    figures: [memory]
+  - id: newer-ids-only
+    idea: A refresh asks for ids above the newest one the app already has.
+    whyWrong: Posts land in a list in the order the fan-out reaches them, not the order they were made, so a post made a moment earlier can land a moment later and sort below the cursor.
+    counterexample: Two posts a second apart, the earlier one delayed in the fan-out, and a refresh in between.
+    probe: Post A is made just before post B, but lands in the list after it. The reader refreshed in between. What does their next refresh return?
+    figures: [late]
+  - id: one-count-row
+    idea: Add one to the post's count row on every like.
+    whyWrong: A viral post gets {{viral_likes}}, and one row takes about {{row_updates}}, so likes queue on the row's lock and time out.
+    counterexample: A post goes viral in the first minute after it is written.
+    probe: One post gets {{viral_likes}}. What happens to the row that holds its count?
+    figures: ['like-burst:burst']
+  - id: rank-by-count
+    idea: Trending is the terms used most in the last window.
+    whyWrong: The most used terms are the same every day, so the list never shows anything new.
+    counterexample: A Monday morning when something unusual happens.
+    probe: Here are three terms and their counts this quarter hour. Which one is news?
+    figures: ['trend:terms']
+  - id: let-it-queue
+    idea: In a news event, let the fan-out queue grow and catch up afterwards.
+    whyWrong: Everyone's posts are late by the same amount, including for the people refreshing every few seconds to follow the news.
+    counterexample: Posts jump to {{event_post_qps}} for {{event_minutes}}.
+    probe: Posts jump to {{event_post_qps}}. How far behind is the fan-out after the burst, and who notices?
+    figures: [event]
+hints:
+  - level: 1
+    text: Which happens more, a post or a page read, and what does a post cost if everyone who follows its author gets a copy?
+    when: They draw boxes before working out the two rates.
+  - level: 2
+    text: Work out what one post of the biggest account costs the fan-out. What waits behind it?
+    when: They push every post the same way.
+  - level: 3
+    text: The few very large accounts are read by millions each. Where could their recent posts live so a page reads them cheaply?
+    when: They split accounts but merge the big ones with network calls on every page.
+  - level: 4
+    text: Count the entries in every list together. What does one more byte per entry cost?
+    when: They never size the timeline lists, or keep whole posts in them.
+  - level: 5
+    text: A post made a moment earlier lands in a list a moment later. What does a refresh that started in between return?
+    when: Their refresh asks only for ids above the last one seen.
+deepDives:
+  - question: The biggest account has {{celeb_followers}}. How does its post reach followers, and what happens to everyone else's posts?
+    goodAnswer: Splits each push into one task per page of followers so a post spreads over every worker, and works out that even so it takes the whole fleet {{celeb_push_s}} against a promise of {{deliver_s}}, and that pulling every account costs {{pull_all_lookups}} at peak. Draws a line at {{push_limit}}, where the spare fleet at peak still finishes {{line_pushes}} within the promise, pushes below it and pulls the {{big_accounts}} above it. Sees that the pulled lists are few and hot, {{big_lists_bytes}} in all, so they are copied onto every timeline cache node and merged by id on the node that holds the reader's list. Uses two marks so an account doesn't flip back and forth, and keeps entries already pushed. For the push, a reader following thousands of big accounts still merges in memory, and only lists whose newest id is above the reader's cursor take part, so a refresh touches only the few that posted since; an older page merges more but is rare.
+    push: A reader follows two thousand big accounts and refreshes every few seconds. What does each refresh cost, and does anything need to change?
+    figures: [merge, spread]
+  - question: Every active person has a ready timeline. What is in one entry, and how much memory does that take?
+    goodAnswer: Counts {{timeline_entries}} in all, so each byte per entry costs that many bytes per copy. Rejects whole posts at {{full_copy_bytes}}. Keeps the post id for order, the author id to filter mutes, blocks and unfollows without loading posts, and the original id to show a reshared post once, {{entry_bytes}} an entry. Sizes {{timeline_bytes}} a copy and {{fleet_bytes}} for two, about {{cache_nodes}}. Keeps lists only for people active in the last month and caps them at {{timeline_len}}, about {{days_held}} of posts. For the push, cuts list length first, since only deep scrollers notice and they get the slow path, or tightens who counts as active, which costs rebuilds for returning people. Keeps the extra ids, since dropping them means loading posts to throw away, and keeps the second copy, since a lost node would mean millions of rebuilds at once.
+    push: Memory is full and you must cut a quarter of it. What do you cut first, and what does each cut cost a reader?
+    figures: [memory, 'schema:timeline', node-down]
+  - question: The timeline, paging and the merge all need posts in order. Where does the order come from, and what can go wrong with it?
+    goodAnswer: Rejects one database counter as a single point that a partitioned store can't share, and random ids because every entry would need a time beside it. Uses 64-bit ids that start with the time, made on each server, so one number is the id, the time and the cursor. Sees that posts land in a list in fan-out order, not the order they were made, so a refresh asks from {{deliver_s}} before its newest post and the app drops repeats, and that look-back is widened when the fan-out is further behind. Sends ids as strings, since they exceed what a browser number holds. For the push, an older page is asked for by id below the bottom cursor, so a late post that sorts below it is found when the reader gets there; one that lands between posts already on screen is skipped by both directions in that session, and shows the next time the app opens. That is accepted, and the refresh look-back catches the common case near the top.
+    push: The reader is scrolling down through older pages while late posts keep landing in the middle of their list. Can the scroll skip or repeat a post?
+    figures: [late]
+  - question: One post goes viral at {{viral_likes}}. How do you keep its like count, and make sure no like counts twice?
+    goodAnswer: >-
+      Sees a row takes about {{row_updates}}, so one row per like fails, and splitting into {{hot_shards}} makes every read add them up. Keeps who liked what in a likes table partitioned by the person, sends a plus one only when a row turns to liked, and lets a counter keyed by post add up in memory and write once every {{flush_s}}, with its log position in the same write. Says counts may be a second behind and the person's own like comes from their own partition. Treats like and unlike as setting a state, with the state and the time the person acted kept in the row so a late request is ignored; an unlike marks the row rather than deleting it, so a like that arrives after it doesn't count again, and writes the like row and an outbox row together. For the push, a replay from earlier would add the day's likes again, since the totals already hold them. So the counts are first reset from the nightly scan of the likes table, which records the log position it was taken at, and the counter replays only from that position.
+    push: A bug is found in the counter, and it must replay the last day of the log. What stops every like of that day from being counted twice?
+    figures: [like-burst, 'schema:engage']
+  - question: What makes a topic trending, and how do you work it out?
+    goodAnswer: Rejects ranking by count, which shows the same everyday words, and plain growth, which rewards tiny terms and daily rhythms. Counts exactly, since {{term_qps}} is small and an hour takes {{term_hour_bytes}}, splitting terms by hash and merging top candidates as in the Top K question. Scores a term by its count now over its usual count for the same quarter hour of the week plus a floor, with a minimum count, and also against its own last few hours so an old rise fades. Counts each author once per term, and only accounts with a normal history. For the push, the usual count for that quarter hour of the week already holds past matches, so an ordinary match scores near one and does not trend, which is right for something routine. A final with several times its usual crowd still scores several times over and trends. A match moved to a new day has no usual count there, and the floor and the minimum count keep a small one from jumping to the top.
+    push: A match is played every Saturday at the same hour and its tag is always busy then. Does it trend, and should it?
+    figures: [trend]
+  - question: A major news event pushes posts to {{event_post_qps}}. What happens to timelines, and what do you do?
+    goodAnswer: Works out that pushing everything needs {{event_inserts}} against {{fanout_capacity}}, leaving {{event_backlog}} after {{event_minutes}}. Rejects adding machines mid-burst as too slow, holding headroom for {{event_over_fleet}} the fleet all year as too costly, and letting the queue grow as late for the very people reading. Inserts first for timelines read in the last few minutes, {{event_online_inserts}}, which fits, and spends the rest of the fleet on everyone else, so the {{event_backlog}} left at the end belongs only to people not reading and is done in about {{drain_min}}. Says a plain queue would leave every post up to {{event_lag_min}} late. Marks a put-off timeline incomplete from an id and fills the gap by a pull when that person opens the app, keeps the hottest posts' bodies and counts in each timeline server for a second or two, and can lower the line for the event. For the push, reads of that node's lists go to the second copy at once, and the fan-out sends its inserts there too, online people first as before. The replacement node is filled by copying from the second copy at a capped rate, since the copying competes with the event's inserts, and it takes reads only once it holds the big lists and is caught up; online readers see no gap, only one copy for a while.
+    push: Halfway through the event, a timeline cache node holding millions of online readers' lists dies. What do those readers see?
+    figures: [event, 'diagram:push']
+followUps:
+  - question: How does opening a whole thread work?
+    goodAnswer: Every post in a thread carries the id of its first post, so the thread is one read of that index, in id order. A reply also goes only to followers who follow both people.
+  - question: A post is deleted after it was pushed into millions of lists. What happens?
+    goodAnswer: The post row is marked deleted at once, so bodies stop loading and the timeline service drops it. Entries are left to age out of the lists, since chasing millions of copies buys nothing. Reshares are dropped by their original id.
+    figures: [delete]
+  - question: Someone follows a new account. When do its posts appear?
+    goodAnswer: New posts at once, through the fan-out. A background job copies its recent posts into the follower's list in id order. A big account appears at once, since it is merged on read.
+  - question: Where would a ranker plug in?
+    goodAnswer: After the merge and the filter, on a few hundred candidate ids, before bodies are loaded for the page. The ready list stays the candidate source.
+  - question: What changes with several regions?
+    goodAnswer: Each region keeps its own timeline cache and fan-out, posts are copied between regions through the event log, and the delivery promise is measured per region.
+  - question: What breaks first as load grows?
+    goodAnswer: The fan-out in a burst, timeline memory as active people grow, one cache node under a hot post, the pulled side if the line is set too low, and trends under a campaign. For each, how they would see it and what they would do.
+rubric:
+  - dimension: requirements
+    strong: Asks about the biggest account, freshness, the order of the timeline, replies and reshares, how exact counts must be, and what happens in a news event. States what is left out.
+    weak: Treats it as a list of posts and never asks about the shape of the follow graph or the busiest minutes.
+  - dimension: estimation
+    strong: Works out page reads against pushed inserts, what one post of the biggest account costs the fleet, the timeline cache in bytes, and the viral post's likes against a row. Uses each number to make a decision.
+    weak: Works out reads and writes and stops, or sizes memory in entries only.
+  - dimension: architecture
+    strong: A post service with an event log, fan-out workers into a timeline cache, a timeline service that merges big accounts from memory, and counters off the log. Walks a post and a page through every part.
+    weak: One database joined on every read, or a push with no place for the biggest accounts.
+  - dimension: deepDive
+    strong: Places the line and explains why the pulled side is cheap, sizes an entry and says what each id is for, knows late posts can slip past a cursor, keeps a viral count off one row, scores trends against the usual, and has a plan for a burst of posts.
+    weak: Names a split of push and pull without saying where the line is or what the merge costs, and has no answer when pushed on order or counts.
+  - dimension: tradeoffs
+    strong: Says what each choice cost, such as two paths, bytes per entry, repeated posts on refresh, counts a second behind, and late timelines for people offline. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - hybrid
+  - fan-out on write
+  - fan-out on read
+  - online first
+  - overlap
+  - now over usual
+  - baseline
+  - batching
+safeWords:
+  - {for: hybrid, say: a rule that depends on the account}
+  - {for: fan-out on write, say: doing the work when a post is written}
+  - {for: fan-out on read, say: doing the work when a page is read}
+  - {for: online first, say: who to serve first in a surge}
+  - {for: overlap, say: where a refresh starts from}
+  - {for: now over usual, say: what to compare a count with}
+  - {for: baseline, say: what a term normally gets}
+  - {for: batching, say: how often the count is written}
+interviewerNotes: >-
+  Most candidates have seen the push and pull split, so the round is about numbers at the extremes. Let them sketch the push first, then ask what one post of the biggest account costs. A good candidate places the line and says why merging big accounts is cheap; push on where those lists live if they put a network call per account on every page. Spend the middle on the timeline cache: what an entry holds and how many bytes it all comes to. Then pick two of ids and late posts, the viral like count, and trends, by what the candidate brought up. Save five minutes for the news event, which tests whether they know which side of the system is in trouble. The numbers are theirs to work out; the scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Make reading cheap by doing the work when a post is written, then find every place where that bargain breaks. The biggest accounts break it on writes, so their posts are kept in a short list copied to every cache node and merged by id. Memory breaks it at scale, so an entry is three small ids. Order breaks it when posts land late, so a refresh looks back a little. A viral post breaks one count row, so likes are added up first. And a news event breaks the fan-out, so the people reading are served first.
+  prerequisites:
+    - What a cache in memory is, and why a read from memory is cheap
+    - What a queue or log is, and that a consumer can fall behind it
+    - That a 64-bit number can hold a time, a machine number and a counter
+    - That one database row can only take so many updates a second
+  analogies:
+    - A newspaper delivered to doorsteps. Delivering is cheap for a street, but a paper with a hundred million readers is printed in every town and picked up locally.
+    - A tally kept on a notepad by the door and copied to the ledger once a minute, instead of walking to the ledger for every visitor.
+  lesson:
+    - ask: One person posts a short message. Walk it from the app to where it is kept. What does each part do with it?
+      goal: Follows the post part by part, from the app through the gateway and the post service to the store, and names what else the product must do, following, a newest-first timeline, likes and trends, and asks about the biggest account and the busiest minutes.
+      figures: [diagram:start]
+    - ask: What does the store keep for each post, and how does a reply or a reshare point back?
+      goal: Says each post is one row found by an id that holds the time, with its author, the post it answers or passes on, and the thread's first post, so a whole thread loads in one read.
+      figures: [diagram:data]
+    - ask: How do page reads compare with posts, and should reading share a service with posting?
+      goal: Works out {{peak_read_qps}} against {{post_qps}}, says the system is mostly reads, and gives reading pages a service of its own.
+      figures: [load, diagram:read]
+    - ask: Built from everyone a reader follows, a page reads hundreds of lists. How do you make a page one cheap read, and what does that cost when a post is written?
+      goal: Keeps a ready list for each active person, filled after a post is written by workers that read the event log and find the followers, and says copying makes {{fanout_qps}} and that one post of the biggest account takes {{celeb_push_s}} of the fleet.
+      figures: [diagram:push, 'schema:follows']
+    - ask: Walk one post from the author's tap until the author gets an answer.
+      goal: Gives the post an id, saves it with an outbox row so the event can't be lost, writes the author's own entry so they see it at once, answers the author, and leaves the rest to the event log.
+      figures: [diagram:push, publish]
+    - ask: The biggest account posts. What should happen differently, and where do its posts live?
+      goal: Draws a line in follower count, keeps the big accounts' recent ids on every timeline cache node because they are few and read by millions, and merges them by id on the node that holds the reader's list, so no page makes a network call per account.
+      figures: [diagram:big, merge]
+    - ask: Walk a post out to its followers, then a page back to a reader.
+      goal: Has the workers check the author against the line, push ids in batches or append to the big list, and reads a page as one cache call with the merge done there, a filter on ids, then bodies and counts in one batch.
+      figures: [diagram:push, spread, read]
+    - ask: The author deletes a post that is already in millions of lists. What does a follower's next page show?
+      goal: Marks the post deleted and sends the delete over the log to every timeline server's set of recent deletes, so the filter drops it on the next page, and leaves the copies in the lists to age out, since chasing them buys nothing.
+      figures: [diagram:deletes, delete]
+    - ask: What goes in one entry of a ready list, and how much memory is that for everyone?
+      goal: Chooses post, author and original ids at {{entry_bytes}}, works out {{timeline_bytes}} a copy and {{fleet_bytes}} for two, says who gets a list and how long it is, and says a dead node's readers move to the second copy while a replacement fills.
+      figures: [diagram:entries, 'schema:timeline', memory, node-down]
+    - ask: Two posts are made a second apart, and the earlier one lands later. What does a refresh in between see?
+      goal: Uses ids that start with the time for order and cursors, and has a refresh start a little before its newest post, since posts land in fan-out order, so a late post isn't skipped.
+      figures: [diagram:push, late]
+    - ask: One post gets {{viral_likes}}. How do you count them?
+      goal: Keeps like rows by person, sends a plus one only when a row turns to liked so a repeat counts nothing, and adds up per post before one write each {{flush_s}}.
+      figures: [diagram:counts, 'schema:engage', like-burst]
+    - ask: What should the trending list show, and how do you score a term?
+      goal: Rejects raw counts, scores a term against its usual count for that time with a floor, and counts each author once.
+      figures: [diagram:counts, trend]
+    - ask: A major news event starts. What breaks, and what do you do?
+      goal: Works out {{event_inserts}} against {{fanout_capacity}}, inserts first for people reading now, puts off the rest, and fills gaps for late arrivals from a mark on their list.
+      figures: [diagram:push, event]
+    - ask: What gives way first as this grows, and what would you watch?
+      goal: Names the fan-out in a burst, timeline memory, a hot post on one node and trends under a campaign, with a signal and a fix for each.
+      figures: [diagram:push]
+  practiceVariants:
+    - change: Timelines are ranked by a model instead of newest first.
+      teaches: Where a ranker sits after the merge, why the ready list becomes a candidate source, and what that does to cursors.
+    - change: Serve three regions, each with its own users.
+      teaches: Which data crosses regions, and how the delivery promise is kept for followers in another region.
+    - change: Some accounts are private, and only approved followers may see their posts.
+      teaches: Why the fan-out and the merge must check permission, and what an unfollow or a revoked approval must remove.

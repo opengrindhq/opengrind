@@ -1,0 +1,524 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  couriers: ["c-4412", "c-4413"]
+  jobs: ["j-9001", "j-9002"]
+  offers: ["of-31", "of-32"]
+  cells: ["x41y17", "x41y18"]
+  versions: [7, 8]
+  times: ["09:14:02", "09:14:07", "09:14:12"]
+  a_x: 3
+  a_y: 4
+  b_x: 2
+  b_y: 9
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one report from the app to the live view}
+  - {id: cells, role: answer, label: what the live view keeps}
+  - {id: jobs, role: answer, label: jobs coming in and being kept}
+  - {id: match, role: answer, label: choosing a courier for a job}
+  - {id: offer, role: answer, label: sending an offer and hearing back}
+  - {id: history, role: answer, label: keeping the movement history}
+  network:
+    style: system
+    nodes:
+    - {id: courier, label: Courier app, kind: client, layer: 0, note: reports and answers}
+    - {id: merchant, label: Order system, kind: external, layer: 0, reveal: jobs, note: sends new jobs, hover: Sends each new delivery job}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: takes every app message, hover: 'Every message from a courier app comes in here'}
+    - {id: dispatch, label: Dispatch, kind: service, lane: write, layer: 1, reveal: jobs, note: takes in jobs, hover: Takes in new jobs and queues them for matching}
+    - {id: loc, label: Location service, kind: service, lane: write, layer: 2, note: keeps the view current, hover: 'Takes position reports; nothing on its path waits for the history'}
+    - {id: matcher, label: Matcher, kind: worker, lane: read, layer: 2, reveal: match, note: pairs jobs with couriers, hover: 'Looks at pending jobs together and picks a courier for each'}
+    - id: index
+      label: Position index
+      kind: cache
+      layer: 3
+      note: where couriers are now
+      hover: 'Kept in memory and split by area, because the next reports rebuild it within seconds'
+      compartments:
+      - title: the live view
+        lines:
+        - {text: 'map square → couriers in it', reveal: cells}
+        - {text: 'courier → square, free or busy', reveal: cells}
+        - {text: last report time, reveal: cells}
+    - {id: eta, label: Route service, kind: external, layer: 3, reveal: match, note: says how long trips take, hover: Gives travel times; used as a service}
+    - {id: offers, label: Offer service, kind: service, lane: write, note: gives each job out, layer: 3, reveal: offer, hover: 'Makes one offer at a time and is the only part that decides who gets the job'}
+    - {id: trail, label: Trail log, kind: queue, layer: 3, reveal: history, note: reports to be kept, hover: 'Nothing on the live path waits on it'}
+    - id: jobs
+      label: Job store
+      kind: database
+      layer: 4
+      reveal: jobs
+      note: each job and its holder
+      hover: 'The only place a job is given to a courier'
+      compartments:
+      - title: each job
+        lines:
+        - {text: 'job → state, pickup square', reveal: jobs}
+        - {text: 'courier, once given', reveal: jobs}
+        - {text: 'offer → job, courier, expiry', reveal: offer}
+        - {text: a number that moves on each change, reveal: offer}
+        - {text: one open offer per courier, reveal: offer}
+    - {id: push, label: Push sender, kind: external, layer: 4, reveal: offer, note: reaches the phone, hover: Delivers an offer to the courier's phone}
+    - {id: archive, label: Trail store, kind: storage, layer: 4, reveal: history, note: where couriers went, hover: Cheap storage kept for a set number of days}
+    edges:
+    - {from: courier, to: gateway, label: reports where it is}
+    - {from: gateway, to: loc, label: passes reports on}
+    - {from: gateway, to: offers, label: 'passes yes or no on', reveal: offer}
+    - {from: loc, to: index, label: moves the courier}
+    - {from: merchant, to: dispatch, label: sends a new job, reveal: jobs}
+    - {from: dispatch, to: jobs, label: saves it as waiting, reveal: jobs}
+    - {from: dispatch, to: matcher, label: hands on waiting jobs, reveal: match}
+    - {from: matcher, to: index, label: finds free couriers near, reveal: match}
+    - {from: matcher, to: eta, label: asks travel times, reveal: match}
+    - {from: matcher, to: offers, label: names the best courier, reveal: offer}
+    - {from: offers, to: jobs, label: takes the job if still free, reveal: offer}
+    - {from: offers, to: index, label: checks when a holder last reported, reveal: offer}
+    - {from: offers, to: push, label: sends the offer, reveal: offer}
+    - {from: loc, to: trail, label: copies each report, async: true, reveal: history}
+    - {from: trail, to: archive, label: keeps the trail, async: true, reveal: history}
+
+- id: report
+  form: sequence
+  title: Reporting a position
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: courier, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: loc, of: diagram}
+    - {id: index, of: diagram}
+    - {id: trail, of: diagram}
+    messages:
+    - {from: courier, to: gateway, label: '{{given.couriers[0]}} is here', detail: 'The app sends where the courier is and whether it holds a job, every {{ping_s}}.'}
+    - {from: gateway, to: loc, label: pass on, detail: The gateway passes it to a location server.}
+    - {from: loc, to: index, label: 'still in {{given.cells[0]}}', detail: 'The location service updates that courier in the index. This is the only write on the path that matching waits for.'}
+    - {from: loc, to: trail, label: copy it, async: true, detail: 'It drops the report on the trail log and does not wait, so the history can never slow the live view.'}
+    - {from: loc, to: gateway, label: noted, reply: true, detail: The location service confirms.}
+    - {from: gateway, to: courier, label: noted, reply: true, detail: The app knows the report landed.}
+
+- id: find
+  form: sequence
+  title: Finding couriers for a new job
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: merchant, of: diagram}
+    - {id: dispatch, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: matcher, of: diagram}
+    - {id: index, of: diagram}
+    - {id: eta, of: diagram}
+    messages:
+    - {from: merchant, to: dispatch, label: '{{given.jobs[0]}}', detail: 'The order system sends one pickup and one drop.'}
+    - {from: dispatch, to: jobs, label: save it, detail: 'The job is stored as pending before anything else happens, so a crash cannot lose it.'}
+    - {from: jobs, to: dispatch, label: saved, reply: true, detail: The store confirms.}
+    - {from: dispatch, to: matcher, label: one more, detail: 'The job joins the queue of pending jobs. The matcher takes what has gathered every {{batch_window_s}}.'}
+    - {from: matcher, to: index, label: 'near {{given.cells[0]}}?', detail: 'For each pickup it reads the free couriers around it, the ring of nearby areas included.'}
+    - {from: index, to: matcher, label: free ones, reply: true, detail: 'About {{nearby_couriers}} come back for a typical pickup.'}
+    - {from: matcher, to: eta, label: 'minutes?', detail: 'It asks the route service how long each courier needs to reach the pickup.'}
+    - {from: eta, to: matcher, label: minutes, reply: true, detail: The route service answers with times.}
+    - {from: matcher, label: score pairs, detail: 'It scores the pairs by pickup time and by how long each courier has been idle, then picks the best set of pairs for the whole group of jobs.'}
+
+- id: offer
+  form: sequence
+  title: Offering a job and hearing back
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: matcher, of: diagram}
+    - {id: offers, of: diagram}
+    - {id: push, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: courier, of: diagram}
+    frames:
+    - {id: on-a-decline-or-lapse, label: 'instead, on a decline or a lapse'}
+    messages:
+    - {from: matcher, to: offers, label: 'best: {{given.couriers[0]}}', detail: 'The matcher names one courier for the job, first of the ranked list.'}
+    - {from: offers, to: jobs, label: 'take {{given.jobs[0]}} if free', detail: 'The offer service moves the job to offered and inserts the offer row in one transaction, only at the version the matcher read. If another matcher got there first, or the courier already has an open offer, it is refused.'}
+    - {from: jobs, to: offers, label: taken, reply: true, detail: 'The job changed and the offer row went in, so the offer is this one alone.'}
+    - {from: offers, to: push, label: 'send {{given.offers[0]}}', detail: 'The push sender delivers it to the courier''s phone. It stays open for {{offer_timeout_s}}.'}
+    - {from: courier, to: gateway, label: 'yes, {{given.offers[0]}}', detail: 'The courier taps accept, carrying the offer id.'}
+    - {from: gateway, to: offers, label: pass on, detail: The gateway passes it on.}
+    - {from: offers, to: jobs, label: 'give it', detail: 'A second guarded write gives the job to this courier, only if the job still shows this offer.'}
+    - {from: jobs, to: offers, label: given, reply: true, detail: The job is the courier's.}
+    - {from: offers, to: gateway, label: yours, reply: true, detail: The answer goes back along the way it came.}
+    - {from: gateway, to: courier, label: yours, reply: true, detail: The app shows the pickup.}
+    - {from: offers, to: matcher, label: try the next, frame: on-a-decline-or-lapse, detail: 'On a decline or after {{offer_timeout_s}} of silence, the job goes back with that courier left out. After {{max_offers}} it escalates.'}
+
+- id: load
+  form: chart
+  title: What arrives each second at the peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Position reports, value: '{{ping_qps}}', tone: bad}
+      - {label: Reports that change cell, value: '{{cell_moves_qps}}'}
+      - {label: Offers sent, value: '{{offers_qps}}', tone: accent}
+      - {label: New jobs, value: '{{peak_jobs_qps}}'}
+
+- id: schema
+  form: network
+  title: What the system keeps
+  caption: 'Live couriers, jobs, offers and the trail, with example rows'
+  reveal:
+  - {id: live, role: answer, label: where every courier is}
+  - {id: jobs, role: answer, label: jobs}
+  - {id: offers, role: answer, label: offers made}
+  - {id: trail, role: answer, label: the history of movement}
+  - {id: guard, role: answer, label: what a claim checks}
+  network:
+    style: tables
+    nodes:
+    - id: live
+      label: courier_live
+      note: 'In memory, split by area. One entry per online courier, dropped after {{silent_s}} without a report.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: courier_id, sub: text, badge: pk, note: The courier}
+        - {text: cell, sub: text, note: The map area the courier is in now}
+        - {text: state, sub: text, note: 'free, offered or busy'}
+        - {text: version, sub: int, note: Moves on every change of state, reveal: guard}
+        - {text: seen_at, sub: time, note: Time of the last report}
+      - title: example rows
+        columns: [courier_id, cell, state]
+        lines:
+        - cells: ['{{given.couriers[0]}}', '{{given.cells[0]}}', free]
+        - cells: ['{{given.couriers[1]}}', '{{given.cells[1]}}', busy]
+    - id: jobs
+      label: jobs
+      note: 'The only place a job is given to a courier.'
+      reveal: jobs
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, note: The job}
+        - {text: pickup_cell, sub: text, note: The map area of the pickup}
+        - {text: state, sub: text, note: 'pending, offered, assigned, done or escalated'}
+        - {text: courier_id, sub: text, note: 'Empty until assigned'}
+        - {text: version, sub: int, note: Moves on every change of state, reveal: guard}
+      - title: example rows
+        columns: [job_id, state, courier_id]
+        lines:
+        - cells: ['{{given.jobs[0]}}', offered, …]
+        - cells: ['{{given.jobs[1]}}', assigned, '{{given.couriers[1]}}']
+    - id: offers
+      label: offers
+      note: One row per offer made for a job.
+      reveal: offers
+      compartments:
+      - title: columns
+        lines:
+        - {text: offer_id, sub: text, badge: pk, note: 'What a courier sends back with an answer'}
+        - {text: job_id, sub: text, badge: fk, ref: jobs.job_id, note: The job offered}
+        - {text: courier_id, sub: text, note: The courier it went to}
+        - {text: state, sub: text, note: 'open, accepted, declined, lapsed or finished'}
+        - {text: expires_at, sub: time, note: When it stops being open}
+      - title: example rows
+        columns: [offer_id, job_id, courier_id, state]
+        lines:
+        - cells: ['{{given.offers[0]}}', '{{given.jobs[0]}}', '{{given.couriers[0]}}', open]
+        - cells: ['{{given.offers[1]}}', '{{given.jobs[1]}}', '{{given.couriers[1]}}', accepted]
+    - id: trail
+      label: trail
+      note: 'Written from the log in cheap storage, kept for {{trail_days}}.'
+      reveal: trail
+      compartments:
+      - title: columns
+        lines:
+        - {text: courier_id, sub: text, badge: pk, note: The courier}
+        - {text: at, sub: time, badge: pk, note: When it was reported}
+        - {text: cell, sub: text, note: The map area at that time}
+      - title: example rows
+        columns: [courier_id, at, cell]
+        lines:
+        - cells: ['{{given.couriers[0]}}', '{{given.times[0]}}', '{{given.cells[0]}}']
+        - cells: ['{{given.couriers[0]}}', '{{given.times[2]}}', '{{given.cells[1]}}']
+
+- id: index-update
+  form: network
+  title: One position report reaching the index
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: A report arrives, kind: state}
+    - {id: moved, label: 'Another cell than before?', kind: decision}
+    - {id: inplace, label: Update the entry in place}
+    - {id: move, label: Take it from the old cell and add it to the new}
+    - {id: expiry, label: 'Expire after {{silent_s}} of silence'}
+    - {id: done, label: Index is current, kind: end, tone: good}
+    edges:
+    - {from: arrive, to: moved}
+    - {from: moved, to: inplace, label: 'no'}
+    - {from: moved, to: move, label: 'yes'}
+    - {from: inplace, to: expiry}
+    - {from: move, to: expiry}
+    - {from: expiry, to: done}
+
+- id: crossing
+  form: row
+  title: Three reports from one courier
+  reveal:
+  - {id: reports, role: example, label: the reports as they arrive}
+  - {id: placed, role: answer, label: where each report lands}
+  row:
+    strips:
+    - label: 'Reports from {{given.couriers[0]}}'
+      cells:
+      - {text: '{{given.times[0]}}', sub: report one}
+      - {text: '{{given.times[1]}}', sub: report two}
+      - {text: '{{given.times[2]}}', sub: report three}
+    - label: What the index does
+      reveal: placed
+      cells:
+      - {text: '{{given.cells[0]}}', sub: added}
+      - {text: '{{given.cells[0]}}', sub: updated in place, tone: good}
+      - {text: '{{given.cells[1]}}', sub: moved to the next cell, tone: accent}
+      then: 'A courier moves {{drift_ping_m}} between reports and a cell is {{cell_m}} wide, so only about {{cell_moves_qps}} of the {{ping_qps}} change cell'
+
+- id: batch-flow
+  form: network
+  title: From waiting jobs to first offers
+  reveal:
+  - {id: steps, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: gather, label: 'Gather jobs for {{batch_window_s}}'}
+    - {id: read, label: Read free couriers near each pickup}
+    - {id: near, label: 'Anyone near?', kind: decision}
+    - {id: farther, label: Search farther out}
+    - {id: score, label: Score pairs by pickup time and idle time}
+    - {id: solve, label: Pick the best set of pairs}
+    - {id: send, label: Send the first offers, kind: end, tone: good}
+    edges:
+    - {from: gather, to: read}
+    - {from: read, to: near}
+    - {from: near, to: score, label: 'yes'}
+    - {from: near, to: farther, label: 'no'}
+    - {from: farther, to: score}
+    - {from: score, to: solve}
+    - {from: solve, to: send}
+
+- id: match-case
+  form: row
+  title: Two jobs and two nearby couriers
+  reveal:
+  - {id: case, role: example, label: minutes each courier needs}
+  - {id: alone, role: answer, label: each job picked as it arrives}
+  - {id: together, role: answer, label: both jobs picked together}
+  data:
+    derive:
+    - {name: alone_total, formula: a_x + b_y}
+    - {name: together_total, formula: a_y + b_x}
+  row:
+    strips:
+    - label: Minutes to the pickup
+      cells:
+      - {text: 'A from X: {{given.a_x}}'}
+      - {text: 'A from Y: {{given.a_y}}'}
+      - {text: 'B from X: {{given.b_x}}'}
+      - {text: 'B from Y: {{given.b_y}}'}
+    - label: Job A first takes the nearest
+      reveal: alone
+      cells:
+      - {text: 'A gets X', sub: '{{given.a_x}} min'}
+      - {text: 'B gets Y', sub: '{{given.b_y}} min'}
+      - {text: '{{given.alone_total}}', sub: minutes in all, tone: bad}
+    - label: Both scored before any offer
+      reveal: together
+      cells:
+      - {text: 'A gets Y', sub: '{{given.a_y}} min'}
+      - {text: 'B gets X', sub: '{{given.b_x}} min'}
+      - {text: '{{given.together_total}}', sub: minutes in all, tone: good}
+
+- id: offers-load
+  form: chart
+  title: Offers sent for two ways of offering
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One courier at a time, value: '{{offers_qps}}', tone: accent}
+      - {label: A wave of several, value: '{{wave_offers_qps}}'}
+
+- id: wait
+  form: chart
+  title: Time spent waiting on answers
+  reveal:
+  - {id: seconds, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One offer stays open, value: '{{offer_timeout_s}}'}
+      - {label: Average wait for a job, value: '{{seq_wait_s}}', tone: accent}
+      - {label: Longest wait before escalating, value: '{{max_wait_s}}', tone: bad}
+
+- id: late-accept
+  form: sequence
+  title: An accept that arrives after its offer
+  reveal:
+  - {id: arrives, role: setup, label: a courier answers late}
+  - {id: refused, role: answer, label: what the job store does}
+  sequence:
+    actors:
+    - {id: courier, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: offers, of: diagram}
+    - {id: jobs, of: diagram}
+    messages:
+    - {from: courier, to: gateway, label: 'yes to {{given.offers[0]}}'}
+    - {from: gateway, to: offers, label: pass on}
+    - {from: offers, to: jobs, label: 'give it if still at {{given.versions[0]}}', reveal: refused}
+    - {from: jobs, to: offers, label: 'no, it is at {{given.versions[1]}}', reply: true, tone: bad, reveal: refused}
+    - {from: offers, to: gateway, label: gone, reply: true, reveal: refused}
+    - {from: gateway, to: courier, label: gone, reply: true, reveal: refused}
+
+- id: job-states
+  form: network
+  title: The life of one job
+  reveal:
+  - {id: path, role: setup, label: a job that is accepted}
+  - {id: retry, role: answer, label: when nobody accepts}
+  - {id: silence, role: answer, label: when a courier vanishes}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pending, label: Pending, kind: state}
+    - {id: offered, label: Offered, kind: state}
+    - {id: assigned, label: Assigned, kind: state, tone: accent}
+    - {id: done, label: Done, kind: end, tone: good}
+    - {id: escalated, label: Escalated, kind: end, tone: bad, reveal: retry}
+    edges:
+    - {from: pending, to: offered, label: offer sent}
+    - {from: offered, to: assigned, label: accepted in time}
+    - {from: assigned, to: done, label: dropped off}
+    - {from: offered, to: pending, label: declined or lapsed, reveal: retry}
+    - {from: pending, to: escalated, label: 'after {{max_offers}}', reveal: retry}
+    - {from: assigned, to: pending, label: courier goes silent, reveal: silence}
+
+- id: silent
+  form: sequence
+  title: A courier goes quiet
+  reveal:
+  - {id: quiet, role: setup, label: the last report gets through}
+  - {id: dropped, role: answer, label: what the live view does}
+  sequence:
+    actors:
+    - {id: courier, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: loc, of: diagram}
+    - {id: index, of: diagram}
+    - {id: matcher, of: diagram}
+    messages:
+    - {from: courier, to: gateway, label: 'here, {{given.times[0]}}', detail: The courier reports as usual.}
+    - {from: gateway, to: loc, label: pass on, detail: The gateway passes it to a location server.}
+    - {from: loc, to: index, label: 'still in {{given.cells[0]}}', detail: 'The index notes the time of the report.'}
+    - {from: courier, to: gateway, label: silence, lost: true, detail: 'The courier rides into a tunnel, and nothing more arrives.'}
+    - {from: index, label: 'drop {{given.couriers[0]}}', reveal: dropped, detail: 'After {{silent_s}} with no report, {{missed_pings}} missed in a row, the entry drops out by itself. One lost report never drops anyone.'}
+    - {from: matcher, to: index, label: 'free near {{given.cells[0]}}?', reveal: dropped, detail: A new job needs couriers near the same square.}
+    - {from: index, to: matcher, label: 'not {{given.couriers[0]}}', reply: true, reveal: dropped, detail: 'The quiet courier is offered no work. One who was offered just before the drop costs one offer that lapses.'}
+
+- id: restart
+  form: sequence
+  title: An index node restarts at the peak
+  reveal:
+  - {id: down, role: setup, label: the node comes back empty}
+  - {id: refill, role: answer, label: the spare covers and the reports refill it}
+  sequence:
+    actors:
+    - {id: loc, of: diagram}
+    - {id: index, of: diagram}
+    - {id: spare, label: Spare index node, kind: cache}
+    - {id: matcher, of: diagram}
+    messages:
+    - {from: index, label: '{{given.cells[0]}} empty', detail: 'The node that holds {{given.cells[0]}} restarts, and its lists are gone.'}
+    - {from: loc, to: spare, label: '{{given.couriers[0]}} in {{given.cells[0]}}', reveal: refill, detail: 'The spare takes the node''s squares meanwhile. Every courier there reports again within {{ping_s}}, so the view is rebuilt by the reports themselves.'}
+    - {from: matcher, to: spare, label: 'free near {{given.cells[0]}}?', reveal: refill, detail: A job arrives in the first seconds.}
+    - {from: spare, to: matcher, label: only a few so far, reply: true, tone: bad, reveal: refill, detail: 'Couriers who have not reported since the restart are missing.'}
+    - {from: matcher, label: look farther out, reveal: refill, detail: 'With a thin answer it looks farther out, so the job is not held up. Nothing was lost, because the view needs no durability.'}
+
+- id: retry-accept
+  form: sequence
+  title: A courier taps yes twice
+  reveal:
+  - {id: first, role: setup, label: the first yes and its lost answer}
+  - {id: again, role: answer, label: the second yes}
+  sequence:
+    actors:
+    - {id: courier, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: offers, of: diagram}
+    - {id: jobs, of: diagram}
+    messages:
+    - {from: courier, to: gateway, label: 'yes to {{given.offers[1]}}', detail: 'The courier accepts, carrying the offer id.'}
+    - {from: gateway, to: offers, label: pass on}
+    - {from: offers, to: jobs, label: 'give {{given.jobs[1]}} to {{given.couriers[1]}}', detail: 'The guarded write: the job still shows this offer, and the offer is still open.'}
+    - {from: jobs, to: offers, label: given, reply: true}
+    - {from: offers, to: gateway, label: yours, reply: true}
+    - {from: gateway, to: courier, label: yours, reply: true, lost: true, detail: The answer never reaches the phone.}
+    - {from: courier, to: gateway, label: 'yes to {{given.offers[1]}} again', reveal: again, detail: 'The courier taps again, with the same offer id.'}
+    - {from: gateway, to: offers, label: pass on, reveal: again}
+    - {from: offers, to: jobs, label: 'give {{given.jobs[1]}} to {{given.couriers[1]}}', reveal: again}
+    - {from: jobs, to: offers, label: already so, reply: true, reveal: again, detail: 'The job already shows this courier and this offer, so nothing changes.'}
+    - {from: offers, to: gateway, label: yours, reply: true, reveal: again}
+    - {from: gateway, to: courier, label: yours, reply: true, tone: good, reveal: again, detail: 'Same answer, one job, one courier.'}
+
+- id: vanish
+  form: sequence
+  title: A courier goes quiet after saying yes
+  reveal:
+  - {id: quiet, role: setup, label: the job is held and the courier is silent}
+  - {id: back, role: answer, label: the job goes back}
+  - {id: return, role: answer, label: the courier turns up again}
+  sequence:
+    actors:
+    - {id: offers, of: diagram}
+    - {id: index, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: courier, of: diagram}
+    messages:
+    - {from: offers, to: index, label: 'when did {{given.couriers[1]}} last report?', detail: 'A check on jobs given and not picked up reads the courier''s last report time, which the index keeps apart from its squares.'}
+    - {from: index, to: offers, label: '{{given.times[0]}}', reply: true, detail: 'Longer ago than {{assigned_silent_s}}. The limit is longer than {{silent_s}} because a courier often loses signal inside a restaurant.'}
+    - {from: offers, to: jobs, label: 'back to waiting if at {{given.versions[0]}}', reveal: back, detail: 'One guarded write returns {{given.jobs[1]}} to waiting and moves its number on.'}
+    - {from: jobs, to: offers, label: 'waiting, at {{given.versions[1]}}', reply: true, reveal: back, detail: The job goes to the next window like any other.}
+    - {from: courier, to: gateway, label: 'picked up {{given.jobs[1]}}', reveal: return, detail: The first courier comes back into signal.}
+    - {from: gateway, to: offers, label: pass on, reveal: return}
+    - {from: offers, to: jobs, label: 'picked up, if at {{given.versions[0]}}', reveal: return}
+    - {from: jobs, to: offers, label: 'no, it is at {{given.versions[1]}}', reply: true, tone: bad, reveal: return, detail: The number moved when the job went back.}
+    - {from: offers, to: gateway, label: moved, reply: true, reveal: return}
+    - {from: gateway, to: courier, label: moved, reply: true, reveal: return, detail: 'The app is told the job was moved, so nobody holds it twice.'}

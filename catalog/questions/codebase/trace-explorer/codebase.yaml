@@ -1,0 +1,106 @@
+schema: 1
+formats: [code-reading, on-your-own]
+signature:
+  kind: class
+  name: TraceExplorer
+  constructor: []
+  methods:
+    - name: add_log
+      params:
+        - {name: text, type: string}
+      returns: void
+      about: Takes the whole text of one log file.
+    - name: critical_path
+      params:
+        - {name: trace, type: string}
+      returns: string
+      about: The services on the chain of calls that held the request up, joined by '>', or the empty string.
+    - name: error_origin
+      params:
+        - {name: trace, type: string}
+      returns: string
+      about: The service where the request's error began, or the empty string.
+    - name: slowest
+      params:
+        - {name: service, type: string}
+        - {name: k, type: int}
+      returns: list<string>
+      about: The k requests that spent the most time in the service, slowest first, ties by id.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 512}
+
+names:
+  folder: traces
+  ids:
+    link: {javascript: _link}
+  files:
+    explorer: TraceExplorer.java
+    queries: Queries.java
+    reader: LogReader.java
+    span: Span.java
+    timefmt: TimeFormat.java
+    tree: SpanTree.java
+
+phases:
+  - id: explain
+    title: Explain the code
+    brief: >-
+      Before you change anything, say what the code does now. Answer the three questions about
+      {{file:tree}} and {{file:queries}} in a few sentences each.
+    minutes: {code-reading: 10, on-your-own: 10}
+  - id: fix
+    title: Fix the answers
+    brief: >-
+      On-call reports two wrong answers. "The critical path is wrong when calls overlap." And "Error
+      origin blames the gateway for errors that began in payments." Fix them, and anything else you
+      find wrong on the way.
+    minutes: {code-reading: 20, on-your-own: 20}
+  - id: speed-up
+    title: Speed it up
+    brief: >-
+      A full day of logs arrives as thousands of files, and on-call then asks for the slowest requests
+      thousands of times. Today that runs out of time. Make {{id:add_log}} and slowest fast enough, without
+      changing any answer.
+    minutes: {code-reading: 20, on-your-own: 20}
+
+bugs:
+  - id: R1
+    reported: "The critical path is wrong when calls overlap."
+    what: "{{id:critical_path}} follows the child that lasts longest; a parent waits for the child that ends last."
+    tests: [r1-calls-that-overlap, r1-overlap-one-level-down, r1-short-call-ends-last, r1-two-choices-on-one-path, r1-many-calls-in-a-row, r1-last-call-in-the-log-ends-earlier, r1-two-calls-end-together]
+    neverReveal: [ends last, finishes last, end time]
+  - id: R2
+    reported: "Error origin blames the gateway for errors that began in payments."
+    what: "{{id:error_origin}} takes the first failed span by start time; the origin is the deepest failed span whose own children all succeeded."
+    tests: [r2-error-in-card-check, r2-sibling-fails-later, r2-failure-at-the-bottom, r2-earlier-failure-higher-up, r2-failed-call-whose-calls-worked, r2-two-failures-as-deep]
+    neverReveal: [children all succeeded, start time]
+  - id: B3
+    reported: null
+    what: The reader drops a log's last line when the text doesn't end in a line break.
+    tests: [b3-last-line-without-a-break, b3-log-of-one-line, b3-root-on-the-last-line, b3-windows-line-breaks]
+    neverReveal: [line break, last line, newline]
+  - id: B4
+    reported: null
+    what: A fraction of a second with fewer than three digits is read as milliseconds, so .5 is 5 ms, not 500.
+    tests: [b4-half-a-second, b4-tenths-and-hundredths, b4-whole-seconds-and-a-start-fraction]
+    neverReveal: [fraction, three digits, "500 ms"]
+
+wrong:
+  - id: last-call-to-start
+    idea: Fixes the critical path by following the child that started last, which is right only when the last to start is also the last to finish.
+    caughtBy: [long-call-started-first, r1-last-call-in-the-log-ends-earlier]
+  - id: last-failed-by-time
+    idea: Fixes the error origin by taking the last failed span by start time, which names a sibling that failed later.
+    caughtBy: [r2-sibling-fails-later]
+  - id: cache-never-cleared
+    idea: Keeps each service's ranking for slowest, but {{id:add_log}} never throws it away.
+    caughtBy: [parent-arrives-in-a-later-log, a-slower-request-arrives, a-parent-brings-its-calls, a-known-request-grows, a-service-appears-later, a-tie-after-a-log, questions-between-every-log]
+  - id: relinks-every-log
+    idea: Caches slowest's ranking, but {{id:add_log}} still links every span seen so far again.
+    caughtBy: [many-small-logs]
+  - id: sorts-every-call
+    idea: Links each span once, but slowest sorts every request on every call.
+    caughtBy: [many-questions]
+  - id: both-slow-paths
+    idea: The starting project with the four fixes and both slow paths left in.
+    caughtBy: [many-small-logs, many-questions]

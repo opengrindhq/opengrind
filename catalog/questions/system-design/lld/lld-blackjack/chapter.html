@@ -1,0 +1,232 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Blackjack looks like a card game, but the design question is about a round. A round has steps in a fixed order: bets, the deal, the players in turn, the dealer, the payout. Each call is only allowed at some of those steps, and most bugs are a call at the wrong one: a bet taken in the middle of a round, a player acting out of turn, a dealer who draws when nobody is left to beat. The marks go to the person who makes the round a thing with a clear state, and keeps the parts the house may change, how the dealer draws and what a blackjack pays, out of it.</p>
+<p formats="classic">The prompt is only "Design a blackjack table." Ask first about the order of a round and how hands are paid, because those decide the classes. The full casino rule book is long; ask which choices are in scope.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How is a hand counted?</p><p><b>Interviewer:</b> Faces are 10. An ace is 11 when it fits and 1 when it doesn't. Over 21 is bust, and an ace with a ten-card as the first two cards is a blackjack.</p></div>
+<div class="talk"><p><b>You:</b> Who acts when, and when does a hand stop?</p><p><b>Interviewer:</b> In seat order. A hand ends on stand, on going over 21, or on reaching 21. A blackjack is done at the deal.</p></div>
+<div class="talk"><p><b>You:</b> How does the dealer play?</p><p><b>Interviewer:</b> Draws below 17 and stands on any 17, but only if some player hand still needs beating.</p></div>
+<div class="talk"><p><b>You:</b> What if the dealer has a blackjack?</p><p><b>Interviewer:</b> The round ends straight after the deal. Only a player's own blackjack is a push; everything else loses.</p></div>
+<div class="talk"><p><b>You:</b> How is each hand paid?</p><p><b>Interviewer:</b> Bust loses. A blackjack wins one and a half times the bet, rounded down. Otherwise beat the dealer to win even money; a tie gives the bet back.</p></div>
+<p>Three of those answers shape the design. "In seat order, one hand at a time" says the round needs a list of hands in the order they act, and a way to find the one that is to act now. "Only if some hand still needs beating" says the dealer's turn is a step the round takes by itself, after the last hand, not a call anyone makes. And "stands on any 17" is exactly the rule the house will want to change, so it should be one replaceable part from the start.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Seats with chips, one bet each per round, and a shoe that deals in a known order.</li>
+<li>A round: the deal, players hitting and standing in turn, the dealer's fixed rule, and payouts for every outcome.</li>
+<li>Later: doubling down and splitting a pair, which can turn one hand into two.</li>
+<li>Later: house rules for the dealer's soft 17 and the blackjack payout, changed between rounds.</li>
+</ul>
+<p class="note">Left out, and said out loud: suits, shuffling, insurance, surrender, splitting more than once, player accounts across tables, and a screen. Each has a home in the design, which the twists show. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: table, seat, player, chips, bet, shoe, card, hand, dealer, round, rule, payout. Drop those without behaviour. A card is its rank, a string, since suits don't matter. A seat is a number with chips beside it, and a player is only their seat. The dealer is a hand plus a rule. What is left is a table that lasts, a round made for each deal, the hands in it, the shoe, and the house rules.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Blackjack</b></td><td>One table</td><td>Passes each call along</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Table</b></td><td>Every seat's chips and bet, the shoe, the house rules and the round</td><td>Takes bets, starts a round, checks whose turn it is and whether the chips cover a choice, and pays out when the round is over</td><td>Count a hand, or decide what the dealer does</td></tr>
+<tr><td><b>Round</b></td><td>The hands in the order they act and the dealer's hand</td><td>Deals, says which hand is to act, plays a choice on it, lets the dealer draw when no hand is left, and works out each outcome</td><td>Hold chips, or know which rule the dealer follows</td></tr>
+<tr><td><b>Hand</b></td><td>Its seat, its bet, its cards, and whether it is done or came from a split</td><td>Counts its total, soft or hard, and says whether it is bust or a blackjack</td><td>Know whose turn it is</td></tr>
+<tr><td><b>Shoe</b></td><td>The cards and where it is in them</td><td>Deals the next card, starting again after the last</td><td>Know about rounds</td></tr>
+<tr><td><b>HouseRules</b></td><td>The dealer's rule and the blackjack payout</td><td>Changes either by name, and works out what a blackjack wins</td><td>Play a round</td></tr>
+<tr><td><b>DealerRule</b></td><td>Nothing</td><td>The shape of a dealer's rule: given the dealer's hand, draw or not</td><td>Draw the card itself</td></tr>
+<tr><td><b>StandSoft17</b></td><td>Nothing</td><td>Draws below 17 and stands on every 17</td><td>Look at the players</td></tr>
+<tr><td><b>HitSoft17</b></td><td>Nothing</td><td>Also draws on a 17 that counts an ace as 11</td><td>Look at the players</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The round never touches chips, so the money has one home and can't be paid twice. The hand counts and never decides. The dealer's rule only answers "draw or not", so a new rule is a class of one line. And the round is made new at every deal, so nothing from the last round can leak into the next.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. <code>Blackjack</code> owns a <code>Table</code>. The table owns the <code>Shoe</code>, the <code>HouseRules</code> and the current <code>Round</code>, which it replaces at every deal. The round owns its <code>Hand</code>s, and the house rules own the <code>DealerRule</code> in force, with the two rules below it. What doubling and splitting added, and what the house rules added, is drawn in colour.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is from <code>Table</code> to <code>Round</code>. The table is what lasts between rounds: chips, the shoe and the rules. The round is one pass through the steps, and the table hands it the shoe and the rules when it makes it. The second is from <code>HouseRules</code> to <code>DealerRule</code>. How the dealer draws is behaviour, so it is a strategy; what a blackjack pays is just a ratio, so it is two numbers, not a class. Telling those two kinds of rule apart is a mark in itself.</p>
+<p>The round keeps its hands in one list in the order they act. The hand to act is always the first one that isn't done, so turn order needs no counter, and a split, which puts two hands where one was, keeps the order with no extra code. In Python there is no <code>DealerRule</code> class: both rules have a <code>hits</code> method, which is all the round calls.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:stand}} follows <code>stand(0)</code> when seat 0 is the last hand to act, holding 10 and 9, and the dealer has 6 and 10. The table checks that the hand to act belongs to seat 0, then tells the round. The round marks the hand done and finds none left, so it plays the dealer: the rule says draw on 16, the shoe gives an 8, the rule says stop on 24. The round is over, and the table asks it what each hand pays.</p>
+<figure data-figure="stand"></figure>
+<pre data-code="Table.stand"></pre>
+<p>Every player choice has that shape: the table checks the seat and the chips, the round plays the choice, and the table settles if that ended the round. The round's part always ends in <code>advance</code>, which is the one place the dealer plays.</p>
+<pre data-code="Round.advance"></pre>
+<p>{{fig:life}} draws a round's life. Betting until <code>deal</code>, then the players act until the last hand is done, then the dealer draws, then every hand is paid and the table is back to betting. One arrow skips the dealer: when every hand is bust or a blackjack, or the dealer has a blackjack, nothing needs beating and the dealer draws nothing. A round can even be paid at the deal itself, which is why <code>phase</code> may say betting straight after <code>deal</code> returns true.</p>
+<figure data-figure="life"></figure>
+<p><b>Counting a hand</b> is the one piece of arithmetic people get wrong. Count every ace as 1, then add 10 if the total stays at 21 or under. Only one ace can ever count 11, since two would make 22. {{fig:aces}} follows a hand from the tests through four cards: it is soft while an ace counts 11, and turns hard when the nine comes.</p>
+<figure data-figure="aces"></figure>
+<pre data-code="Hand.total"></pre>
+<p><b>Paying</b> is two steps kept apart: the outcome of a hand, then what that outcome returns. {{fig:payout}} shows what comes back on a bet of 10. The bet left the chips when it was placed, so a loss returns nothing, a push returns the bet, and a win returns twice it.</p>
+<figure data-figure="payout"></figure>
+<pre data-code="Round.outcome"></pre>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>DealerRule</code>, with <code>StandSoft17</code> and <code>HitSoft17</code></td><td>A new dealer rule is a new class; the round's dealer loop doesn't change</td></tr>
+<tr><td class="good">A state machine, as a round object</td><td><code>Round</code>, made at every deal</td><td>Each call knows the step it is at, and nothing leaks from one round into the next</td></tr>
+<tr><td class="good">Facade</td><td><code>Blackjack</code></td><td>Callers see the calls, none of the parts</td></tr>
+<tr><td class="bad">Strategy for the payout</td><td>Left out</td><td>Nothing. 3 to 2 and 6 to 5 differ only in two numbers, so the payout is data.</td></tr>
+<tr><td class="bad">State classes for each step</td><td>Left out</td><td>Little. Four steps with a list and a flag read clearly; classes would mostly return false.</td></tr>
+<tr><td class="bad">Command objects for hit, stand and the rest</td><td>Left out until asked</td><td>Nothing yet. Nothing is undone or replayed here.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative an interviewer may push for. Say why you didn't take it.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A new round object at each deal</td><td>A round's hands, dealer and steps can't leak into the next</td><td>Clearing fields on the table between rounds, which is easy to get half right</td></tr>
+<tr><td class="picked">The hand to act is the first one not done</td><td>Turn order and splits need no counter</td><td>An index of the current seat and another of the current hand, kept in step by hand</td></tr>
+<tr><td class="picked">Chips stay on the table; the round only says what a hand pays</td><td>Money has one home, and is paid once, when the round ends</td><td>Paying inside each action, which pays a hand before the dealer has played</td></tr>
+<tr><td class="picked">A bet leaves the chips when it is placed</td><td>chips is always what the seat can still bet, and a loss needs no step</td><td>Taking the bet at the payout, which lets a seat bet chips it has already lost</td></tr>
+<tr><td class="picked">The dealer's rule is a strategy, the payout a ratio</td><td>Behaviour gets a class, numbers stay numbers</td><td>A class for every payout, or an if for every dealer rule inside the loop</td></tr>
+<tr><td class="picked">Rules change only between rounds</td><td>A round is never played by two rules</td><td>Allowing a change at any time, so the dealer's rule could change between the deal and the draw</td></tr>
+<tr><td class="picked">Ace counted as 1, plus 10 when it fits</td><td>One line covers every mix of aces</td><td>Tracking how many aces count 11, which is never more than one</td></tr>
+<tr><td class="picked">The shoe is a list in a known order</td><td>Every test and every replay deals the same cards</td><td>A shuffle inside the game, which no test can check</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>Expect the interviewer to give each player a phone. Two calls can arrive together: seat 0 hits while seat 0, on a second tap, stands. Both find seat 0's hand to act. The hit draws a card and the stand marks the hand done; depending on the order, the player stands on a hand they meant to hit, or the hand is marked done and then takes a card it shouldn't. Worse, if both calls end the round, both run the payout and the chips are paid twice.</p>
+<p>The fix is one lock on the table, taken by every call: bets, deal, every choice, setting a rule, and every read. The check of whose turn it is, the play, and the payout then happen as one step, and the payout runs once because only the call that ended the round sees it end. The round, the hands, the shoe and the rules need no locks of their own, because only the table reaches them, and only while it holds the lock; that holds by agreement, so say the table is their only owner.</p>
+<p>Many tables in a casino share nothing that changes, so each has its own lock. If players later carry chips between tables, the chips become a shared account, and moving them needs a lock on the account, taken in a fixed order when two accounts are involved.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   Blackjack, the class the tests call
+table.py      Table: chips, bets, turns and payouts
+round.py      Round: one round from deal to outcome
+hand.py       Hand: cards and totals
+shoe.py       Shoe: the cards in order
+rules.py      HouseRules, StandSoft17, HitSoft17</code></pre>
+<pre data-lang="java"><code>Blackjack.java
+Table.java
+Round.java
+Hand.java
+Shoe.java
+HouseRules.java
+DealerRule.java
+StandSoft17.java
+HitSoft17.java</code></pre>
+<p>Java has the interface that Python goes without. The Java files have no package line and sit side by side, the way the Python files do.</p>
+<p>Add a small demo that plays one round with two seats and prints each hand, the dealer and the results. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get one round right, counted and paid, before doubling and splitting; a split built on a round that pays wrongly is wrong twice.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new dealer rule?" One class with <code>hits</code>, and one name in the house rules. The round doesn't change.</li>
+<li>"Why isn't the payout a strategy?" Because it is a ratio. Two numbers are enough.</li>
+<li>"Why does the round not touch chips?" So money has one home and is paid once.</li>
+<li>"What happens to turn order after a split?" Nothing special: the two hands take the old one's place in the list.</li>
+<li>"How would you test a soft 17?" Load a shoe that gives the dealer an ace and a 6, and check what the dealer holds after the players stand.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage adds to the last and never rewrites it. The code shown is the finished reference, so the first stage's hand already has the flag a split sets, and the house rules already hold a payout that the third stage lets you change.</p>
+
+<h4 data-stage="round"></h4>
+<p>Keep the chips and the pending bets in two arrays by seat on the table, and make a round at each deal from the seats that bet. The round keeps its hands in a list in seat order, and the dealer's hand apart. The hand to act is the first one not done. Every player call checks that hand's seat, plays, and lets the round move on; when nothing is left to act, the round plays the dealer and the table pays out.</p>
+<pre data-code="Round.deal"></pre>
+<pre data-code="Table.settleIfOver"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>bet</code>, <code>chips</code></td><td>O(1)</td><td>One array slot</td></tr>
+<tr><td><code>deal</code></td><td>O(seats)</td><td>Two cards to each hand and the dealer</td></tr>
+<tr><td><code>hit</code>, <code>stand</code></td><td>O(hands + cards)</td><td>Finding the hand to act, counting it, and maybe the dealer and the payout</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the dealer standing on a soft 17, aces that must drop to 1 one at a time, a hand that reaches 21 and must end without a call, a dealer blackjack that ends the round at the deal, a player blackjack that is a push against it, a blackjack on an odd bet rounded down, a dealer who must not draw when every hand is bust, and a bet placed during a round.</p>
+
+<h4 data-stage="actions"></h4>
+<p>Doubling is a hit with three differences: the bet doubles, the hand must have exactly two cards, and the hand is done after its one card. Splitting replaces the hand in the list with two, each with one card of the pair and the same bet, and deals each its second card at once. Because the next hand to act is always the first not done, the seat plays the first half, then the second, and then the next seat, with no change to turn order. {{fig:split}} shows it on a pair of eights.</p>
+<figure data-figure="split"></figure>
+<pre data-code="Round.split"></pre>
+<pre data-code="Table.split"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>double_down</code></td><td>O(hands + cards)</td><td>As a hit</td></tr>
+<tr><td><code>split</code></td><td>O(hands)</td><td>The hand is replaced by two in the list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a double after a hit, a double or split without the chips to match, a pair of 10 and K that isn't a pair, a second split of a split hand, split aces that take one card and stop, 21 after a split that is not a blackjack, doubling on a split hand, and a split seat followed by another seat.</p>
+
+<h4 data-stage="house-rule"></h4>
+<p>The dealer's rule was a strategy from the first stage, so this stage adds one class and a way to pick it by name, plus the 6 to 5 ratio for a blackjack. Both live in the house rules, and both change only between rounds. A hard 17 still stands under the new rule; only a 17 that counts an ace as 11 draws.</p>
+<pre data-code="HitSoft17.hits"></pre>
+<pre data-code="HouseRules.set"></pre>
+<p>Every new operation is O(1). <b>Tests that catch people:</b> a rule set during a round, a name in the wrong case, a hard 17 under the new rule, a soft 17 made of three cards, a soft 18 that stands, a 6 to 5 payout on an odd bet, and a rule that must last into the next round.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="house-rules">"The house wants the dealer to draw on a soft 17, and a smaller payout for a blackjack."</h4>
+<div class="strip">
+<div class="cls new"><b>HitSoft17</b> <span>also draws on a soft 17</span></div>
+<div class="cls changed"><b>HouseRules</b> <span>picks a dealer rule or a payout by name</span></div>
+<div class="cls changed"><b>Table</b> <span>accepts the change only between rounds</span></div>
+<div class="cls"><b>Round, Hand, StandSoft17</b> <span>same</span></div>
+</div>
+<p>How the dealer draws is one replaceable part, and the payout is a ratio, so neither touches the round. Rules change only between rounds, so a round is never played by two rules.</p>
+
+<h4 data-twist="surrender">"Players may now give up a hand after the deal and get half the bet back."</h4>
+<div class="strip">
+<div class="cls changed"><b>Round</b> <span>a surrender choice that ends the hand, and an outcome for it</span></div>
+<div class="cls changed"><b>Hand</b> <span>remembers it was given up</span></div>
+<div class="cls changed"><b>Table, Blackjack</b> <span>one more call to check and pass along</span></div>
+<div class="cls"><b>Shoe, HouseRules</b> <span>same</span></div>
+</div>
+<p>It is one more action on the hand to act, allowed on two cards like a double, with its own outcome that returns half the bet. A surrendered hand doesn't need beating, so the dealer's step already does the right thing.</p>
+
+<h4 data-twist="insurance">"When the dealer shows an ace, players may insure against a blackjack."</h4>
+<div class="strip">
+<div class="cls changed"><b>Round</b> <span>a step between the deal and the players, when the dealer shows an ace</span></div>
+<div class="cls changed"><b>Table</b> <span>takes a side bet, kept apart from the hand's bet</span></div>
+<div class="cls"><b>Hand, Shoe</b> <span>same</span></div>
+</div>
+<p>The round gains a step, and the life of a round gains a state before the players act. The side bet is settled when the dealer's hidden card is checked, before any hand plays.</p>
+
+<h4 data-twist="many-tables">"The casino runs many tables, and players move between them."</h4>
+<div class="strip">
+<div class="cls new"><b>Player</b> <span>owns the chips, across tables</span></div>
+<div class="cls changed"><b>Table</b> <span>a seat refers to a player instead of holding chips</span></div>
+<div class="cls"><b>Round, Hand, Shoe, HouseRules</b> <span>same, one set per table</span></div>
+</div>
+<p>A player's chips belong to the player, not the seat. Each table keeps its own shoe, rules and round, and only the chips are shared.</p>
+
+<h4 data-twist="real-shoe">"The shoe should now be shuffled decks that are replaced when they run low."</h4>
+<div class="strip">
+<div class="cls changed"><b>Shoe</b> <span>builds decks, shuffles them with a seeded generator, and refills below a mark</span></div>
+<div class="cls"><b>Round, Table, Hand</b> <span>same: they only draw</span></div>
+</div>
+<p>The shoe is its own part with a seed for the shuffle, so tests stay exact. Rounds only ever draw a card and never know how the shoe is made. Refilling between rounds, never during one, keeps a round's cards from one shuffle.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Counting every ace as 11, or as 1, or tracking which aces count what.</li>
+<li>A dealer who draws even when every player hand is bust.</li>
+<li>Playing the players' turns after the dealer has a blackjack, or paying a player's blackjack 3 to 2 against it.</li>
+<li>Paying a blackjack 3 to 2 after a split, where 21 is only 21.</li>
+<li>Paying inside each action, so a hand is paid before the dealer has drawn, or paid twice.</li>
+<li>Taking the bet at the payout instead of when it is placed, so chips can be bet twice.</li>
+<li>A dealer rule written as an if inside the round's loop, so every new house rule edits the round.</li>
+<li>Keeping the round's hands on the table and clearing them by hand, so a card from the last round shows up in the next.</li>
+<li formats="machine-coding implementation">A turn counter that breaks when a split adds a hand.</li>
+<li formats="classic machine-coding">No answer for two calls from one player arriving at once.</li>
+</ul>
+</section>

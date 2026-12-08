@@ -1,0 +1,290 @@
+<section step="1">
+<p>"Store a few petabytes and stream them to the accelerators" sounds like a storage question, and a weak answer treats it as one: a big object store, a folder per dataset, a loader that reads files. The hard part is elsewhere. Hundreds of accelerators each want a fixed number of bytes every step, and every one of them waits when any of them waits, so the read path is judged in bytes a second against what the accelerators eat, not in petabytes stored. A run lasts weeks, so the data it reads must not change under it, and anyone must be able to say months later exactly which samples it saw and in what order. And sources go bad: a feed sends broken files, or captions that turn out to be wrong, and it is found days into a run that cannot simply start again. A strong answer works out the bytes a second first, then shows how a version is pinned, how the reader keeps up when the store slows, and what happens to a running job when part of its data is pulled.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What is the data, and how big is one sample?</p><p><b>Interviewer:</b> Three kinds. Images with their captions, about {{img_bytes}} each compressed, are a share of {{img_share}} of what training reads. Packed text sequences of token ids, {{text_bytes}} each, are {{text_share}}. Windows of service logs, {{log_bytes}} each, are {{log_share}}. One cleaned dataset version holds about {{version_samples}}.</p></div>
+<div class="talk"><p><b>You:</b> How big is the training job, and how fast does it step?</p><p><b>Interviewer:</b> {{accelerators}}, in machines of {{chips_per_machine}}. The training team measured a step at {{step_s}}, and each accelerator takes {{samples_per_accel}} a step. A run lasts about {{run_days}}.</p></div>
+<div class="talk"><p><b>You:</b> Where does the data live, and how fast can we read it?</p><p><b>Interviewer:</b> In a shared object store. This job's share of its read bandwidth is {{store_job_bw}}. Other teams use it too, and about {{slowdowns_per_day}} a day it slows to {{slow_got}}, a quarter of that share, each time for about {{slow_s}}. Each training machine has {{cache_bytes}} of local disk we may use.</p></div>
+<div class="talk"><p><b>You:</b> How much new data arrives?</p><p><b>Interviewer:</b> About {{new_bytes_day}} of raw data from crawls, image feeds, text dumps and service logs, in numbered batches.</p></div>
+<div class="talk"><p><b>You:</b> What does "reproducible" have to mean?</p><p><b>Interviewer:</b> Given a run's record, we can read exactly the same samples in exactly the same order again, months later. A restart of the job must neither repeat nor skip a sample.</p></div>
+<div class="talk"><p><b>You:</b> How do sources go wrong?</p><p><b>Interviewer:</b> Both ways: files that are broken, and files that are fine as bytes but wrong as data, like a feed whose captions belong to other images. The second kind can be found days after the data went in.</p></div>
+<div class="talk"><p><b>You:</b> Which cleaning is in scope?</p><p><b>Interviewer:</b> Checks and exact duplicates are yours. Quality filters, near-duplicate removal and per-document provenance belong to the text ingestion team; treat them as one step you call.</p></div>
+
+<h3>What we will build</h3>
+<p>A data platform between the sources and the training jobs. It must do five things:</p>
+<ul>
+<li>Take in raw batches, check them, drop exact duplicates and pack the records into files built for reading at speed.</li>
+<li>Make dataset versions that never change, cheaply, from the batches and the cleaning code.</li>
+<li>Feed every accelerator of a job its samples at the rate it steps, in a shuffled order that is fixed by a seed.</li>
+<li>Pull a bad source out of every future read, including the jobs already running, without stopping them.</li>
+<li>Record what each run read, so it can be read again.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fed.</b> The accelerators never wait for data, including while the store is slow; the share of time they do wait is measured.</li>
+<li><b>Fixed.</b> A version id names the same bytes for ever. No file it names is ever changed, and none is deleted while anything uses it, except content that must be removed by law or contract, which is deleted and its versions marked unreadable.</li>
+<li><b>Exactly once.</b> A restart or a resize neither repeats nor skips a sample.</li>
+<li><b>Accounted.</b> Anything a run passed over, and from which step, is recorded.</li>
+</ul>
+<p>We leave out the quality filters and near-duplicate removal (one step we call), checkpointing the model itself (the training platform saves the weights, and we hand it the reader's position to save with them), and how the object store keeps its bytes.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose and say out loud.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Start from what one accelerator eats. With the mix of kinds, the average sample is {{avg_sample}}. Each accelerator takes {{samples_per_accel}} every {{step_s}}, so it reads {{accel_bw}}, one machine reads {{machine_bw}}, and the whole job reads {{job_bw}}, which is {{job_samples_s}}. That is the number the rest of the design is held to. {{fig:rates}} puts it next to what the store gives. Normally the job uses a little under half of its share, which sounds comfortable. But when the store slows, the share falls to {{slow_got}}, well under what the job eats, and the job would fall short by {{deficit}}. The last bar is what the local disks change, which the first deep dive works out.</p>
+<figure data-figure="rates"></figure>
+<p>A version is {{version_bytes}}. The job reads all of it in {{epoch_days}}, so a run of {{run_days}} reads it about {{epochs}}. That repeat matters: data read in a loop can be kept close to the accelerators, but only if the cache is built for a loop.</p>
+<p>How the bytes are laid out decides how many requests the store sees. Stored as one object per sample, the job would make one read per sample, at {{job_samples_s}}. Every read waits about {{get_latency_s}} before its first byte, so {{sample_inflight}} would be waiting at once, and the store would spend its effort on requests, not bytes. So samples are packed into shard files that each hold {{shard_records}}, whatever their kind: an image shard is {{shard_bytes}}, a text shard about a quarter of that and a log shard about a fifteenth (the third deep dive says why the count, not the size, is fixed). They are read in ranges of {{range_bytes}}. The job then sends {{range_gets}}, and fewer of them wait for a first byte at any moment than there are machines. A version is {{shards_in_version}}, and the list that names them all is {{manifest_bytes}}: small next to the data, which is what makes versions cheap.</p>
+<p>Ingest is the small side. A worker checks and packs {{worker_bw}} at half its peak, so {{new_bytes_day}} needs {{ingest_workers}}, one of them spare: losing one still leaves the rest at about half their peak.</p>
+<p>And the cost of waiting. The run's accelerator time costs {{run_cost}} at {{accel_price}}. Every second the job waits for data is paid for at that rate: each percent of the run spent waiting costs a hundredth of {{run_cost}}, so the read path is worth building carefully.</p>
+
+<h3>The API</h3>
+<p>Researchers and jobs need seven calls. The first two do most of the work.</p>
+<pre><code>POST /versions
+  body:    parent, batches to add, a weight per source,
+           the cleaning code's version
+  returns: versionId (the hash of its root list), state</code></pre>
+<pre><code>GET /versions/:id
+  returns: the root list, its parts, the parent, the cleaning
+           code's version, state: building, ready or retired</code></pre>
+<p class="note">A run pins a version id. A name like "this week's mix" is an alias that moves; the id never does.</p>
+<pre><code>PUT /aliases/:name
+  body:    versionId, the versionId expected now
+  returns: moved, or the version it points at instead</code></pre>
+<pre><code>POST /quarantine
+  body:    shard keys, or a source and its batches, and a reason
+  returns: the quarantine number this request reached</code></pre>
+<pre><code>GET /quarantine/latest
+  returns: the highest quarantine number</code></pre>
+<pre><code>PUT /runs/:id/data/:step
+  body:    versionId, seed, the reader code's version,
+           quarantine number in force, attempt
+  returns: the row for that step: this one, or the one
+           already written</code></pre>
+<pre><code>POST /runs/:id/skips
+  body:    step, slot, shard key, range, attempt
+  returns: the skip as recorded</code></pre>
+<p class="note">attempt is the job's restart count. The API refuses a row from an older attempt, so a rank left over from before a restart can't write a decision.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:catalog}} shows the catalog. A <code>versions</code> row never changes once written, except its state. Its id is the hash of its root list in the object store, so the id proves the bytes. The lines of a version's list are files in the object store, not rows: one line per shard, with the shard's key, which is the hash of its contents, the batch it came from, and its counts. <code>quarantine</code> only grows, and each row has a number, so a job can say "I have applied everything up to this number". <code>run_data</code> holds what a run read: the version, the seed, the reader code's version, and from which step which quarantine number held. <code>run_skips</code> holds the few ranges a run's readers could not read, each with its step and slot. The catalog also keeps a row per ingested batch, keyed by its source and number, with the shards it became.</p>
+<figure data-figure="catalog"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the left. Sources send batches to ingest, which checks them, looks each record's hash up in the hash index to drop exact duplicates, writes shards to the object store and registers the batch in the catalog. A researcher asks the Data API for a version, and the version builder writes the version's lists to the object store and commits the version in the catalog. On every training machine a reader serves the trainers: it plans the order of shards, keeps a fixed share of them on the machine's local disk, fetches the rest ahead of time in large ranges, shuffles, and hands out each step's samples. The trainers ask the Data API for the latest quarantine number and record what they read.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>A batch arrives</h3>
+<p>{{fig:land}} follows one batch from a source to the catalog. Notice that the raw batch is kept as it came, so new cleaning code can run on it later, and that each shard is named by the hash of its contents. Each batch gets an ingest number when it arrives, and the hash index keeps, for every record's hash, the lowest-numbered registered batch that holds it. A batch drops a record only when a lower-numbered batch that is not quarantined holds it. That rule makes a retry, or a re-run months later, pack the same records into the same shards: the batches below it hold what they held before, and a batch above it never takes a record away from it. Writing a shard twice changes nothing, and the insert keyed by the batch number records it once, so a slow worker whose batch was retried elsewhere is harmless: both write the same bytes under the same names, and only one insert succeeds. Before that insert, ingest checks that every shard it lists is in the store.</p>
+<p>The rule has two costs, both chosen. Two batches packed at the same moment can both keep a record, since neither is registered when the other looks; with {{ingest_workers}} working at once that is a handful of batches, and an exact duplicate kept twice is harmless next to a record lost. And quarantining a batch hands its records back to the later batches that dropped them as duplicates: at the next build those batches are packed again from their raw copies, now keeping those records, into new shards and new parts. Without that, a record that only a pulled feed held would vanish from every later version.</p>
+<figure data-figure="land"></figure>
+<p>The checks run at three levels. The bytes are checked against the checksums the source sent. Each record is checked against its kind's schema: an image must decode and have a sane size, a caption must be text, a text sample's token ids must be inside the vocabulary, a log window must parse. And the batch as a whole is checked against the source's history: how many records, how big, what share failed to decode. A batch that is far off its history is held for a person, not packed. Ingest then calls the text team's quality filters and near-duplicate step for text records, and keeps only exact duplicates for itself, by hash. Each shard holds one source and one kind, with its records packed in a random order, so a run of neighbours inside a shard is not a run of neighbours in time. It ends with an index of where each record starts, and every block of {{range_bytes}} has its own checksum.</p>
+
+<h3>Making a version</h3>
+<p>{{fig:build}} is how a researcher gets a new version. Notice the fifth and sixth messages: the builder writes new parts only for the sources that changed, names the rest again, and writes the root last. The root's hash is the version's id, so nothing can name a half-written version.</p>
+<figure data-figure="build"></figure>
+
+<h3>Feeding one machine</h3>
+<p>{{fig:read}} is the loop that runs for weeks on each machine. Notice the third message: the reader plans the whole order of shards for its slots from the lists and the seed before it reads any data. Everything after is fetching what the plan says, early enough. And at a checkpoint step, the first rank records which quarantine number holds from that step, every rank takes that same number, and the reader hands its position to the training platform to save beside the weights.</p>
+<figure data-figure="read"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time, and the numbers say why. The job eats {{job_bw}} and the store sometimes gives {{slow_got}}. A version must be fixed for ever and still cheap to make. The shuffle must be good without reading at random from a store that charges per request. And a source pulled on day nine of a run must leave that run reproducible.</p>
+
+<h3>Keeping hundreds of accelerators fed</h3>
+<p>Training is synchronous: a step ends when every accelerator has finished it. So if one machine's reader runs dry, all {{accelerators}} wait. The reader must keep {{machine_bw}} flowing on every machine, every second, while the store under it sometimes gives only {{slow_got}}. How much has to be held close, and where?</p>
+<p>The trap is the obvious cache. A run reads the version in a loop, about {{epochs}}, and each machine reads its own {{machine_share}} of it each pass, far more than its {{cache_bytes}}. {{fig:cycle}} shows what keeping the most recently read shards does to a loop larger than the cache: each shard is pushed out just before its turn comes round, and the cache hits nothing, pass after pass. A cache that keeps a fixed set of shards for good hits exactly the share it can hold.</p>
+<figure data-figure="cycle"></figure>
+<p>That only works if a machine reads the same shards every pass. So the shards are dealt to the reader slots once for the whole run, by the seed, and only their order inside each slot changes from pass to pass (the third deep dive). Each machine then pins a share of {{pinned_share}} of its own shards on its local disk, leaving room for what it fetches ahead. From the second pass on, the job needs only {{cached_need}} from the store, the last bar of {{fig:rates}}.</p>
+
+<h4>Option 1: read only a window ahead, into memory</h4>
+<p>The reader fetches just enough to fill its shuffle windows, {{window_s}} of training. It needs no disk and no planning. But when the store slows, the windows feed the job for only {{ram_lasts_s}}, and then the job runs at the store's pace. In a slowdown of {{slow_s}}, it stands still for {{ram_stall_s}} in all. At {{slowdowns_per_day}} a day that is a share of {{run_stall_share}} of the run, {{run_stall_cost}} of accelerator time.</p>
+
+<h4>Option 2: read far ahead, onto local disk</h4>
+<p>The reader follows its plan {{lead_s}} ahead of training and writes what it fetches to local disk: {{lead_bytes}} on each machine, a sliver of its disk. When the store slows, training reads from what is already there while the store goes on refilling at its reduced rate, so the lead shrinks only by the shortfall. It lasts {{lead_lasts_s}}, longer than a whole slowdown, and once the store recovers its spare bandwidth refills the lead in {{refill_s}}, long before the next slowdown is due. {{fig:slowdown}} sets the two against half an hour of a slow store.</p>
+<figure data-figure="slowdown"></figure>
+
+<h4>Option 3: a file system cache in front of the store, shared by the cluster</h4>
+<p>A separate tier of fast storage machines holds the hot data for every job. It hides the store's slowdowns from all jobs at once, and a new machine finds its data warm. But it is a second system to run and pay for, sized for every job's working set, and it is shared again: when another job reads hard, this job's reads slow, which is the problem we started with, moved one layer up. And it still crosses the network for every byte that the job's own local disks could serve for nothing.</p>
+<figure id="feed-options"><table class="compare">
+<thead><tr><th>A window ahead, in memory</th><th class="picked">Pinned shards and a far lead on local disk<span>chosen</span></th><th>A shared cache tier</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest</li><li>No local disk used</li></ul></td><td class="picked"><ul><li>Full speed for {{lead_lasts_s}} of a slowdown</li><li>Only {{cached_need}} from the store once warm</li></ul></td><td><ul><li>Warm for a new machine</li><li>Helps every job at once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Stands still {{ram_stall_s}} per slowdown</li><li>{{run_stall_cost}} over the run</li></ul></td><td class="picked"><ul><li>A new or replaced machine starts cold</li><li>The plan must be fixed in advance</li></ul></td><td><ul><li>Another shared system that can slow</li><li>Paid for on top of the disks we have</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to hold data close to the accelerators</figcaption></figure>
+<p>{{fig:feed-options}} compares them. <b>We choose pinned shards and a far lead on local disk</b>, because they do two different jobs. A lead rides out a slowdown: it takes {{lead_per_hour_bytes}} of disk for each hour of slowdown it must outlast, and each slowdown it rides out has to be refilled from the store afterwards. What a lead cannot do is lower what the job asks of the store. The pins take {{pinned_relief}} off it, so a warm job needs {{cached_need}}, below even {{slow_got}}, however long the slowdown lasts. So the lead carries the times the pins can't: the whole first pass, about {{epoch_days}} of the run, and any machine whose disk is cold because it just replaced a broken one. The pins carry every pass after that. The disks are already in the machines, and the lead takes {{lead_bytes}} of each.</p>
+<p>A lead this long depends on the plan. The reader can fetch {{lead_s}} ahead only because it knows, from the seed, which shard each slot reads next; a loader that chose its next file at random as it went could fetch nothing ahead. It reads each shard in ranges of {{range_bytes}}, a few at a time, and checks every block against its checksum before writing it to disk, so a broken byte is caught before it reaches a sample. Decoding and resizing images runs on the machine's own cores, from the windows in memory, {{buffer_per_machine}} a machine. At {{decode_s}} of core time an image, that is {{decode_cores}} busy all the time on every machine. The training team must leave those cores to the reader, or the reader, not the store, becomes what the accelerators wait for.</p>
+<p>The stall share is measured, not claimed. Each trainer records, every step, how long it waited for the reader's batch, and the job reports the sum against the step time. It should stay near zero; a rise says which machine and when, and the reader's own counters say whether its lead ran out or its disk did.</p>
+<div class="talk"><p><b>Interviewer:</b> Half the machines are replaced after a hardware fault, and their disks are empty. What does the job read from the store now?</p><p><b>You:</b> The machines with warm disks still read only their unpinned share. The new ones read everything from the store until their pins fill, so the job's draw rises toward the halfway point between {{cached_need}} and {{job_bw}}, still inside the store's normal share. They fill their pins as they read, so after one pass they are warm again. The danger is a slowdown in that pass: their lead covers {{lead_lasts_s}}, and only a slowdown longer than that, before their pins fill, would stall the job.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The store gone for hours.</b> A warm machine's pins and lead carry it about {{outage_lasts_s}}, since its lead holds only shards it does not pin; a cold one lasts {{lead_s}}. Then the job stands still. Once it has stood still for one checkpoint interval, {{ckpt_interval_s}}, the job controller, not each machine, has it checkpoint and give its accelerators back, and the run resumes from that checkpoint when the store returns.</li>
+<li><b>A slowdown longer than the lead, on a cold machine.</b> Past {{lead_lasts_s}} the job runs at the store's pace. The reader raises an alarm when its lead falls below half, and the store's team is asked to protect this job's share.</li>
+<li><b>A store slower than {{cached_need}}.</b> If the store gives less than that, even warm machines fall behind, and the lead is the only buffer left.</li>
+<li><b>One slow machine.</b> A reader whose local disk is failing feeds its accelerators late, and the whole job waits for it. Per-machine wait times name it; the training platform swaps the machine.</li>
+<li><b>A resize.</b> When the job moves to other machines, the slots move with it and every pin is in the wrong place. The new machines start cold, as above.</li>
+</ul>
+<p>{{fig:outage}} shows the first of these, the store gone for hours: the readers feed training from local disk while it lasts, then the controller checkpoints the job and gives its accelerators back.</p>
+<figure data-figure="outage"></figure>
+
+<h3>A dataset version as a list of shards</h3>
+<p>A run lasts weeks and may be repeated months later, so "the dataset" it read must be a thing that cannot change. And researchers make new versions every week, adding new batches and dropping bad ones, so a version must be cheap to make. The version is {{version_bytes}}. What, exactly, is a version?</p>
+
+<h4>Option 1: a folder and a date</h4>
+<p>A version is a path in the store, filled by a job. Nothing stops a later job from writing into the folder, or a cleanup from deleting a file in it. A run that reads it next month reads something else, and nothing says so.</p>
+
+<h4>Option 2: a full copy per version</h4>
+<p>Each version is its own copy of every sample. It is truly fixed, but every version costs {{version_bytes}} of storage and the time to write it, so a weekly version doubles the store every week for what is mostly the same data.</p>
+
+<h4>Option 3: a table with a log of changes</h4>
+<p>Samples live in a table whose commits are logged, and a version is a commit number. That is cheap and fixed. But it records rows, not files: removing one bad feed means deleting rows spread across many files, which the store then rewrites or the reader must filter on every read. Our reader wants whole shards in a known order.</p>
+
+<h4>Option 4: an immutable list of shards over shared shards</h4>
+<p>A version is a small tree of lists in the object store. Each part lists the shards of one source, a line per shard with its key, which is the hash of its contents, and its counts. The root lists the parts by their own hashes, with the cleaning code's version, the parent version and the weight of each source. The version's id is the hash of the root. Shards are written once under their content hash and never changed, so many versions share one shard. {{fig:versions}} shows what the next version writes after a week of new images and one feed pulled: one new part and a new root, a few hundred megabytes at most, and not one shard copied.</p>
+<figure data-figure="versions"></figure>
+<figure id="version-options"><table class="compare">
+<thead><tr><th>A folder and a date</th><th>A full copy</th><th>A table with a log</th><th class="picked">A list of shards<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Truly fixed</li></ul></td><td><ul><li>Cheap and fixed</li><li>Row-level changes</li></ul></td><td class="picked"><ul><li>Fixed by its hash</li><li>A new version writes only its lists</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Changes under a run</li><li>No way to prove what was read</li></ul></td><td><ul><li>{{version_bytes}} per version</li></ul></td><td><ul><li>Removing rows rewrites files or filters every read</li></ul></td><td class="picked"><ul><li>Changes in whole shards only</li><li>Old shards kept while any version names them</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to make a dataset version</figcaption></figure>
+<p>{{fig:version-options}} compares them. <b>We choose the immutable list of shards</b>, because it is fixed by construction, the id proves the bytes, and a version costs its lists, about {{manifest_bytes}} for the whole of one, not {{version_bytes}}. Its unit of change is the shard, and that is the right unit here: a shard holds one source's batch, and sources go bad as feeds and batches, not as single rows.</p>
+<p>Fixed takes more than a hash. The builder writes the parts first and the root last, and records the version with an insert that succeeds once per id; a retried build computes the same hash and changes nothing. An alias moves with a compare-and-set, so two researchers moving the same alias can't both win without seeing each other's choice. A reader checks every list it reads against the hash it is named by, and every block against its checksum. And nothing a version names is deleted: a sweep marks every shard named by a version that is not retired, by any run's record, or by a registered batch not yet in a version, and deletes only shards unmarked for longer than the longer of the longest build and the longest ingest attempt, counted from the shard's last write. So neither a build naming an old shard right now nor an ingest about to register a new one is left pointing at nothing, and ingest checks every shard exists before it registers. The one exception is content that must be removed, by law or by contract. That is a quarantine row plus a hard delete of its shards and raw batches, and every version that named them is marked unreadable, so a replay fails loudly rather than reading something else.</p>
+<p>{{fig:removal}} walks such a removal, and what a replay of an old run that read the removed batch gets afterwards.</p>
+<figure data-figure="removal"></figure>
+<p>A run's record of what it read is then short: the version id, the seed, the reader code's version, the quarantine numbers it took in, from which step each, and the few ranges it skipped. Those few values reproduce every sample in order. The cleaning code's version is in the root, so a reader also knows which code made the shards it reads.</p>
+<div class="talk"><p><b>Interviewer:</b> A researcher wants this week's version, but with the text cleaned by a newer filter. What is written?</p><p><b>You:</b> New text shards, since the cleaning changes their contents, so new keys: the raw batches are kept, so the new filter runs over them and packs new shards. Then a new text part and a new root, with the new cleaning code's version. The image and log parts are named again, unchanged. The old text shards stay as long as any version or run names them.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Storage grows with what is kept.</b> A shard lives as long as any version names it. Retiring old versions is a decision with a person behind it, and the sweep frees only what no kept version names.</li>
+<li><b>A bad shard named by many versions.</b> Fixing it in place is forbidden, so every version that names it needs the quarantine of the last deep dive, not a repair.</li>
+<li><b>An alias read as if it were a version.</b> A run started from an alias records the id it resolved to at the start, and the API refuses a run record without an id.</li>
+</ul>
+
+<h3>Shuffling at petabyte scale without random reads</h3>
+<p>Training wants each step's samples drawn at random from the whole version. The store wants big sequential reads. A true random draw would be one read per sample, at {{job_samples_s}}, the layout step 2 ruled out. And the order has two more duties: it must come out the same from the seed alone, so a run can be read again, and it must survive a restart or a resize of the job without repeating or skipping a sample. How random can we make it with sequential reads?</p>
+<p>The answer is to shuffle at two levels, as {{fig:shuffle}} shows. The job has {{slots}}, fixed for the run, and each accelerator serves {{slots_per_accel}}. The version's shards are dealt to the slots once, by the seed, kind by kind, so every slot holds about the same number of image, text and log samples; since every shard holds {{shard_records}}, dealing by count is dealing by samples. Each pass, each slot puts its own shards of each kind in a new order, from the seed and the pass number. A slot keeps {{open_shards}} open, one of each kind, and fills a block of {{window_records}} by the mix: images and text take the block's size times their shares, rounded down, and logs take the rest. It permutes each kind inside the block and deals them out over the block's steps in turn, {{per_slot_step}} a step, so every step from every slot carries the same mix to within one sample.</p>
+<figure data-figure="shuffle"></figure>
+<p>Why hold the mix every step? A shard holds one kind, and an image costs the accelerator different work from a text sequence. If a slot read two shards of whatever kind came up, an accelerator's share of a step would be mostly images one step and mostly text the next, a different accelerator would finish last each step, and every step waits for the last one. With one shard of each kind open and fixed counts per block, every accelerator gets close to a share of {{img_share}} images every step, and the weights in the version's root hold step by step, not only on average.</p>
+<p>What does that leave correlated? An accelerator's {{samples_per_accel}} come from {{shards_per_micro}}: an image, a text and a log shard from each of its {{slots_per_accel}}. The step across the job draws from {{step_shards}} out of {{shards_in_version}}. Shards are dealt to slots at random, so the {{step_shards}} behind a step come from many batches and sources; a batch that is a hundredth of the version is behind about a hundredth of them. An image shard stays in its slot's mix for about {{img_open_s}}, so its samples are spread over that time, not bunched in one step. A log shard, drawn from most slowly, stays about {{log_open_s}}. That is why every shard holds the same number of samples, not the same bytes: a log shard of {{shard_bytes}} would hold fifteen times as many samples and stay in one slot's mix for over eight hours, so the same few thousand log shards would feed every step for most of a day. And each pass pairs every shard with different partners at a different time. The knob is memory: a bigger block mixes each shard over more steps, and the windows already take {{buffer_per_machine}} a machine, two for each slot, one handed out while the next fills.</p>
+
+<h4>Option 1: random reads of single samples</h4>
+<p>The best shuffle, and the worst read path: one small read per sample, at {{job_samples_s}}, {{sample_inflight}} waiting at once, no way to read far ahead in large ranges, and nothing a cache can pin.</p>
+
+<h4>Option 2: shard order only</h4>
+<p>Shuffle the order of shards and read each one start to end. Cheap and sequential, but an accelerator's share of a step is long runs from a few shards, and the order inside a shard is the same every pass.</p>
+
+<h4>Option 3: write a shuffled copy every pass</h4>
+<p>A job rewrites the whole version in a new random order before each pass, and training reads it in sequence. The order is excellent, but it writes {{version_bytes}} every {{epoch_days}}, which doubles the traffic on a store that is already the bottleneck, and every pass is a new set of files to keep.</p>
+
+<h4>Option 4: shard order, then a window in memory</h4>
+<p>The two-level shuffle above.</p>
+<figure id="shuffle-options"><table class="compare">
+<thead><tr><th>Random single reads</th><th>Shard order only</th><th>A shuffled copy each pass</th><th class="picked">Shard order and a window<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>The best mix</li></ul></td><td><ul><li>Sequential, no memory</li></ul></td><td><ul><li>A very good mix</li><li>Sequential reads</li></ul></td><td class="picked"><ul><li>Each step from {{step_shards}}</li><li>Sequential, and fixed by the seed</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>A read per sample, at {{job_samples_s}}</li><li>No lead, no pins</li></ul></td><td><ul><li>Long runs from one shard</li><li>Same order inside a shard each pass</li></ul></td><td><ul><li>{{version_bytes}} written each pass</li></ul></td><td class="picked"><ul><li>{{buffer_per_machine}} of memory a machine</li><li>Neighbours share a shard more often than at random</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to shuffle</figcaption></figure>
+<p>{{fig:shuffle-options}} compares them. <b>We choose shard order and a window in memory</b>, because it keeps every read sequential and planned, which the first deep dive depends on, and still spreads every step over {{step_shards}}, while the cost is memory the machines have.</p>
+<p>Now determinism. The window is not a sliding buffer that keeps whatever was left: its contents would then depend on the whole history of reads, and a restart could not rebuild it. Each window is a block: filled from the next samples of the slot's three kind streams, permuted by a generator seeded with the seed, the slot and the block's number, handed out, then refilled. Each slot hands out exactly {{per_slot_step}} a step, so every slot starts a new block at the same step, once every {{window_s}} of training. Each kind's stream loops on its own: when a slot has read all its image shards, it starts its next pass of images, even if its text has a little way to go. A slot's place is then the step, with the run's rows: the quarantine rows say which shards the blocks from each step on leave out, and the skip rows name any range a reader could not read. Rows shorten a slot's passes, so its place can't be found by dividing the step; it is found by walking the counts, as the exchange below shows. A restart at step S rebuilds every slot's block from those alone, in about {{refill_restart_s}} if every window is read from the store at once, faster from local disk. The reader hands the training platform the step and the quarantine number in force, and with the run's rows in the catalog that is its whole saved position.</p>
+<p>A resize works because the slots, not the accelerators, carry the order. The {{slots}} stay the same whether the job runs on {{accelerators}} or half as many. On half, each accelerator serves twice the slots and takes twice the samples a step, or runs two smaller passes and adds the gradients, as the training platform chooses. The step's samples, and their order, are the same set either way. The number of accelerators must divide the number of slots evenly, which is why the slots are a power of two.</p>
+<div class="talk"><p><b>Interviewer:</b> The job is restarted far into a pass, on a different number of machines. What exactly does each new reader do before the first step?</p><p><b>You:</b> It takes the version id, the seed, the reader code's version and the step from the checkpoint, and reads the run's rows from the catalog: the quarantine rows with the step each took effect, and the skip rows with their step and slot. It deals the shards to slots by the seed, exactly as at the start, and takes its own slots. For each one it walks the passes from pass 0 using only the sample counts in the lists, reading no data. A block is cut every {{window_records}}, with its count of each kind. A quarantine row removes its shards only from blocks that start at or after its step, never from blocks already handed out. A skip row removes the one range it names from the block it names. The walk is arithmetic over the slot's few hundred shards a pass, done in moments, and it ends at the block holding step S and the offset in it. The reader fetches that block's shards, rebuilds its permutation from its seed, skips to the offset and starts handing out. No state from the old machines is needed, and a replay never decides a skip of its own: it applies the recorded ones, and only a fresh read failure writes a new row.</p></div>
+<p>{{fig:restart}} shows that restart on half as many machines, with the run's rows each new reader is given and how it finds its place from them.</p>
+<figure data-figure="restart"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Kinds that run out at different times.</b> The block's rounded counts are not exactly the version's shares, and a quarantine shortens one kind's stream, so a slot's image and text shards don't end their pass at the same step. Each kind starts its next pass on its own, so a slot never waits and the counts per block stay fixed. The cost is that a pass is no longer one moment for the whole slot, which the walk above has to follow.</li>
+<li><b>Correlation inside a shard.</b> A block holds one shard of each kind at a time; it can't fix an image shard that is all one crawl of one site. That is why ingest packs records in a random order and caps how much of one source batch goes in one shard.</li>
+<li><b>A size that does not divide the slots.</b> A job on a number of accelerators that does not divide {{slots}} gets uneven shares; the platform refuses that size rather than change the order.</li>
+<li><b>A change of reader code.</b> A new reader that deals or permutes differently changes every order. The reader's version is part of the run's record, and the old code is kept to replay old runs.</li>
+</ul>
+
+<h3>A corrupted source in the middle of a run</h3>
+<p>Sources go bad in two ways, found at different times. Broken bytes are found by checksums, at ingest or by the reader. Wrong data is found by people: a feed whose captions turn out to belong to other images, discovered {{found_day}} into a run. That feed is a share of {{bad_feed_share}} of the images, which are {{img_share}} of every step. By the time it is found, the run has already trained on {{bad_seen}} of it. What happens to that run, and to every later one?</p>
+<p>Every later one is easy: quarantine the feed's shards and build a new version without them. The quarantine is a row per shard, and since a shard holds one source's batch, a feed is exactly a set of shards. Broken bytes found by the reader take the same path: a block that fails its checksum is fetched once more from the store, since the local copy may be what broke; if the store's copy fails too, the reader leaves that range out of the slot's stream, since it can't hand out what it can't read. It writes a skip row, with the slot, the shard, the range and the step of the block the range falls in, before that block is handed out; the reader works {{lead_s}} ahead, so there is time. Then it reports the shard, and the shard is quarantined for everyone. The hard part is the running job. {{fig:choices}} lays out its three choices.</p>
+<figure data-figure="choices"></figure>
+<p>Before the choices, {{fig:bad-block}} shows the reader's side of broken bytes: the second fetch, the skip row written before the block goes out, and the report that passes the shard over for everyone.</p>
+<figure data-figure="bad-block"></figure>
+
+<h4>Option 1: finish on the old version</h4>
+<p>Change nothing. The run stays exactly reproducible from its version and seed. But it trains on a further {{bad_left}} of the bad feed, more than it has seen so far, knowing it is wrong.</p>
+
+<h4>Option 2: switch to the new version</h4>
+<p>Restart the reader on the cleaned version. But a new version means new shard lists, a new deal to slots, and a position that no longer means anything. The honest restart is the start of a pass, which reads {{switch_repeats}} a second time this pass, and the run's record now holds two versions and a seam.</p>
+
+<h4>Option 3: pass over the bad shards, from a checkpoint step</h4>
+<p>Keep the version, the deal and the seed. At the next checkpoint step, every reader takes in the new quarantine rows and leaves those shards out of every slot's stream from that step on. Every other sample keeps its relative order in its slot's stream. At most a further {{bad_before_exclusion}} of the feed is read while waiting for that step, one checkpoint interval of {{ckpt_interval_s}}. {{fig:quarantine-path}} shows it.</p>
+<figure data-figure="quarantine-path"></figure>
+<figure id="quarantine-options"><table class="compare">
+<thead><tr><th>Finish on the old version</th><th>Switch to the new version</th><th class="picked">Pass over from a checkpoint<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing changes</li><li>One version, one seed</li></ul></td><td><ul><li>Clean from here on</li></ul></td><td class="picked"><ul><li>At most {{bad_before_exclusion}} more</li><li>Same relative order for every other sample</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A further {{bad_left}} of the bad feed</li></ul></td><td><ul><li>{{switch_repeats}} read twice</li><li>Two versions in one run</li></ul></td><td class="picked"><ul><li>A rerun needs the quarantine rows and their steps</li><li>The run does not match any one version</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a running job to handle a pulled feed</figcaption></figure>
+<p>{{fig:quarantine-options}} compares them. <b>We choose to pass over the bad shards from the next checkpoint step</b>, because it stops the bad data within one interval, keeps every other sample in its relative order, and stays exactly reproducible: the run is its version, its seed and a short list of "from this step, these rows".</p>
+<p>Why wait for a checkpoint step? Because every rank must apply the same rows at the same step, or the record could not say what was read, and a restart must land on one side of the change or the other. A checkpoint step is both: every rank passes it together, and it is where a restart resumes. At that step the first rank asks the API for the latest quarantine number and sends the same number to every rank. The run's row for that step is written with an insert keyed by the run and the step, before the checkpoint commits. If the job crashes and comes back to that step again, the API returns the row already written, not the latest number, so the second time takes the same decision as the first. If the checkpoint never committed, the row is still the decision for that step, and the restart reaches it again and applies it. If the API does not answer at a checkpoint step, every rank keeps the number already in force, which the checkpoint also saves beside the step, and the first rank writes that number as the step's row once the API answers. A restart uses the row if there is one, else the checkpoint's own number, which is the same.</p>
+<p>The samples already trained on can't be untaken. Going back is a separate decision with a price: the feed was in the version from the start, so no checkpoint is clean of it, and a clean rerun means starting over. The run's record says exactly how much it saw, {{bad_seen}}, and the researchers decide whether the model is worth keeping; when it matters that much, the controller can call a checkpoint early so the rows apply at once.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone wants to compare this run with one trained on the cleaned version from the start. Are they the same data?</p><p><b>You:</b> No, and the record says how they differ. The cleaned run never saw the feed. This run saw about {{bad_seen}} of it, up to the step in its record, and none after. Its later samples are also in a different place than in the cleaned run, since that run dealt its shards without the feed. To reproduce this run you need its version, its seed and its quarantine rows with their steps; the cleaned version alone gives the other run.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A quarantine that is itself wrong.</b> Rows only grow; an un-quarantine is a new row with a higher number, applied the same way, so a run's record still replays.</li>
+<li><b>Waiting is too long.</b> One interval of {{ckpt_interval_s}} lets {{bad_before_exclusion}} through. For data that must not be read at all, such as content that must be removed, the controller calls a checkpoint at once, and the removal deletes the shards and raw batches as the second deep dive says.</li>
+<li><b>A bad shard pulled from a slot mid-block.</b> The block that holds its samples was already filled; those samples are handed out. Passing over starts at the next block, which adds at most one window's time, {{window_s}}, to the wait above.</li>
+<li><b>Bad data that ingest's checks would have caught.</b> Each found case becomes a new check on the source's batches, so the next feed like it is held at ingest, not found on day nine.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the jobs grow, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The store's share, as jobs grow faster than it</td><td>Each job's draw against its share, and leads running down in slowdowns</td><td>Reserve bandwidth per job, larger pins, more local disk per machine</td></tr>
+<tr><td>A cold job in a slowdown</td><td>Lead below half on many machines at once</td><td>Fill pins before the run starts, stagger restarts of many machines</td></tr>
+<tr><td>Storage kept for old versions</td><td>Bytes no live version names, still unswept</td><td>Retire versions on a schedule, keep raw batches only for kept sources</td></tr>
+<tr><td>Images decoded on the training machines</td><td>Reader cores against the {{decode_cores}} expected, wait time rising with steady disks</td><td>Decode once at ingest into a ready form, or decode on spare machines</td></tr>
+<tr><td>Bad data found late</td><td>Quarantine rows per week, and days from ingest to finding</td><td>New checks at ingest for each kind found, sampled reviews of new feeds</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Large shards read in sequence.</b> The store sees {{range_gets}} instead of one read per sample, at {{job_samples_s}}, and a sample can only be read with its neighbours.</li>
+<li><b>Shards dealt to slots once.</b> Pins hit {{pinned_share}} of each machine's reads and the order survives a resize, and a resize or a replaced machine starts cold.</li>
+<li><b>A version as an immutable list.</b> A version costs its lists and its id proves its bytes, and changes come in whole shards.</li>
+<li><b>Two-level shuffle in blocks.</b> Every read is sequential and a restart needs only the step and the run's rows, and neighbours share a shard more often than a true random draw would.</li>
+<li><b>Quarantine at a checkpoint step.</b> A running job stays reproducible, and up to a further {{bad_before_exclusion}} is read while it waits.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time each step waited for data, per machine, and its share of the run.</li>
+<li>Each reader's lead in seconds, and its pinned-cache hits.</li>
+<li>The job's draw on the store against its share, and the store's slowdowns.</li>
+<li>Blocks failing their checksum, by source and by machine, and skip rows per run.</li>
+<li>Cores each reader spends decoding, against {{decode_cores}}.</li>
+<li>Batches held at ingest, and quarantine rows added, by source.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A warm-up that fills a new machine's pins from its neighbours before it joins a job.</li>
+<li>Bandwidth reserved per job in the store, so one team's reads cannot slow another's run.</li>
+<li>Decoding once at ingest for the image kinds that are read many times.</li>
+<li>A replay tool that rebuilds any step's samples from a run's record, used to check a rerun matches.</li>
+</ul>
+</section>

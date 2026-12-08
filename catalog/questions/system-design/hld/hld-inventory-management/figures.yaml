@@ -1,0 +1,570 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  skus: ['sku-4410', 'sku-9023']
+  locs: ['wh-07', 'shop-112']
+  keys: ['mv-81f2', 'mv-81f3', 'mv-9a40']
+  qtys: [500, -2, -1]
+  seqs: [88120, 88121, 88122]
+  on_hand: [498, 52]
+  on_order: [0, 300]
+  last_seq: [88121, 70440]
+  session: 'cs-5530'
+  seq_start: 88100
+  at_start: 12
+  counted: 11
+  sale_qty: 2
+  after_damage: 497
+  po: 'po-3307'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one sale from the till to the store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: reads, role: answer, label: counts served from a cache}
+  - {id: reorder, role: answer, label: raising supplier orders}
+  - {id: counting, role: answer, label: physical counts}
+  - {id: history, role: answer, label: checking and keeping history}
+  network:
+    style: system
+    nodes:
+    - {id: devices, label: Devices and apps, kind: client, layer: 0, note: 'tills, scanners, screens'}
+    - {id: gateway, label: API gateway, kind: edge, layer: 1, note: lets requests in}
+    - {id: counts, label: Count service, kind: service, lane: write, layer: 2, note: turns a count into a fix, reveal: counting, hover: 'Works out what a physical count means against the history, then sends the correction to the stock service'}
+    - {id: audit, label: Audit job, kind: worker, lane: read, layer: 3, note: checks counts each night, reveal: history, hover: 'Adds up history and compares it with the count rows'}
+    - {id: stock, label: Stock service, kind: service, lane: write, layer: 3, note: the one way stock moves, hover: 'The one write path. Every change to stock goes through it.'}
+    - id: store
+      label: Inventory store
+      kind: database
+      layer: 4
+      note: every change and count
+      hover: 'One database holding every stock change and every count row, with a standby that confirms each commit'
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'each change: key, product, place, units', reveal: data}
+        - {text: 'each product at each place: units now', reveal: data}
+        - {text: 'one open supplier line per product and place', reveal: reorder}
+        - {text: 'each physical count: position when it began', reveal: counting}
+    - {id: changes, label: Stock changes, kind: queue, note: written with each change, layer: 5, reveal: reads, hover: 'Every committed change, written in the same transaction as the change itself'}
+    - {id: archive, label: Old movements, kind: storage, layer: 5, note: old months kept cheaply, reveal: history, hover: 'Months older than the online window, in cheap storage'}
+    - {id: cache, label: Availability cache, kind: cache, layer: 6, note: counts for screens, reveal: reads, hover: 'One entry for each count row, a couple of seconds behind the store'}
+    - {id: reorder, label: Reorder worker, kind: worker, lane: read, layer: 6, note: sends supplier orders, reveal: reorder, hover: 'Sends the order lines the store already opened. It decides nothing.'}
+    - {id: suppliers, label: Supplier orders, kind: external, layer: 7, note: takes order lines, reveal: reorder, hover: 'A service we call. Its own design is not part of this question.'}
+    edges:
+    - {from: devices, to: gateway, label: sends changes and asks counts}
+    - {from: gateway, to: stock, label: records a change}
+    - {from: gateway, to: cache, label: asks a count, reveal: reads}
+    - {from: gateway, to: counts, label: sends what staff found, reveal: counting}
+    - {from: counts, to: stock, label: writes the gap, reveal: counting}
+    - {from: stock, to: store, label: saves change and count together}
+    - {from: audit, to: store, label: adds up and compares, reveal: history}
+    - {from: store, to: changes, label: passes each change on, reveal: reads}
+    - {from: store, to: archive, label: moves old months, reveal: history}
+    - {from: changes, to: cache, label: updates the count, reveal: reads}
+    - {from: changes, to: reorder, label: tells of a new line, reveal: reorder}
+    - {from: reorder, to: suppliers, label: sends the order, reveal: reorder}
+
+- id: load
+  form: chart
+  title: Writes and reads in one second
+  reveal:
+  - {id: rates, role: answer, label: the ordinary rates}
+  - {id: history, role: answer, label: reading history for every count}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Movements per second, value: '{{write_qps}}', tone: accent}
+      - {label: Movements at peak, value: '{{peak_write_qps}}'}
+      - {label: Count reads at peak, value: '{{peak_read_qps}}'}
+      - {label: Rows read if every read sums history, value: '{{sum_rows_s}}', tone: bad, reveal: history}
+
+- id: schema
+  form: network
+  title: What the store keeps
+  caption: 'Stock changes, counts, count sessions and supplier orders, with example rows'
+  reveal:
+  - {id: ledger, role: answer, label: one row for every stock change}
+  - {id: levels, role: answer, label: the count of each product at each place}
+  - {id: sessions, role: answer, label: physical counts}
+  - {id: orders, role: answer, label: supplier orders}
+  network:
+    style: tables
+    nodes:
+    - id: ledger-movements
+      label: ledger_movements
+      note: 'Rows are only added, never changed. Keeps years of history.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: movement_key, sub: text, badge: pk, note: 'Made by the device for each movement'}
+        - {text: seq, sub: bigint, badge: unique, note: 'Position in the history, in order of commit'}
+        - {text: sku_id, sub: text, badge: index, note: The product}
+        - {text: location_id, sub: text, badge: index, note: The warehouse or shop}
+        - {text: kind, sub: text, note: 'arrival, sale, transfer, return, damage or correction'}
+        - {text: qty, sub: int, note: 'Signed: units in are above zero, units out below'}
+      - title: example rows
+        columns: [movement_key, seq, sku_id, kind, qty]
+        lines:
+        - cells: ['{{given.keys[0]}}', '{{given.seqs[0]}}', '{{given.skus[0]}}', arrival, '{{given.qtys[0]}}']
+        - cells: ['{{given.keys[1]}}', '{{given.seqs[1]}}', '{{given.skus[0]}}', sale, '{{given.qtys[1]}}']
+        - cells: ['{{given.keys[2]}}', '{{given.seqs[2]}}', '{{given.skus[0]}}', damage, '{{given.qtys[2]}}']
+    - id: stock-levels
+      label: stock_levels
+      note: 'One row for each product at each place. Changed in the same transaction as the history.'
+      reveal: levels
+      compartments:
+      - title: columns
+        lines:
+        - {text: sku_id, sub: text, badge: pk, note: The product}
+        - {text: location_id, sub: text, badge: pk, note: The place}
+        - {text: on_hand, sub: int, note: 'Units there now. A check refuses anything below zero.'}
+        - {text: on_order, sub: int, note: Units ordered from suppliers and not yet arrived}
+        - {text: last_seq, sub: bigint, note: The last history position this row includes}
+      - title: example rows
+        columns: [sku_id, location_id, on_hand, on_order, last_seq]
+        lines:
+        - cells: ['{{given.skus[0]}}', '{{given.locs[0]}}', '{{given.on_hand[0]}}', '{{given.on_order[0]}}', '{{given.last_seq[0]}}']
+        - cells: ['{{given.skus[1]}}', '{{given.locs[1]}}', '{{given.on_hand[1]}}', '{{given.on_order[1]}}', '{{given.last_seq[1]}}']
+    - id: count-sessions
+      label: count_sessions
+      note: 'One row for each physical count of a bin.'
+      reveal: sessions
+      compartments:
+      - title: columns
+        lines:
+        - {text: session_id, sub: text, badge: pk, note: One count}
+        - {text: sku_id, sub: text, badge: fk, ref: stock_levels.sku_id, note: The product counted}
+        - {text: location_id, sub: text, badge: fk, ref: stock_levels.location_id, note: The place counted}
+        - {text: seq_at_start, sub: bigint, note: 'History position seen when counting began'}
+        - {text: counted_qty, sub: int, note: What staff found}
+        - {text: state, sub: text, note: 'counting, waiting, applied or rejected'}
+      - title: example rows
+        columns: [session_id, sku_id, seq_at_start, counted_qty, state]
+        lines:
+        - cells: ['{{given.session}}', '{{given.skus[0]}}', '{{given.seq_start}}', '{{given.counted}}', waiting]
+    - id: purchase-orders
+      label: purchase_orders
+      note: 'One open order line for each product at each place.'
+      reveal: orders
+      compartments:
+      - title: columns
+        lines:
+        - {text: po_id, sub: text, badge: pk, note: 'The line''s own id, sent as the key to the supplier service'}
+        - {text: sku_id, sub: text, badge: unique, note: 'With the place and the open state, unique: one open line'}
+        - {text: location_id, sub: text, badge: unique, note: 'With the product, unique'}
+        - {text: qty, sub: int, note: Units asked for}
+        - {text: state, sub: text, note: 'open, arrived or cancelled'}
+      - title: example rows
+        columns: [sku_id, location_id, qty, state]
+        lines:
+        - cells: ['{{given.skus[1]}}', '{{given.locs[1]}}', '{{given.on_order[1]}}', open]
+
+- id: record
+  form: sequence
+  title: Recording one stock movement
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: devices, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: store, of: diagram}
+    - {id: changes, of: diagram}
+    frames:
+    - {id: key-seen, label: 'instead, if the key was already recorded'}
+    messages:
+    - {from: devices, to: gateway, label: movement and key, detail: 'A device sends one stock movement with a key it made for it.'}
+    - {from: gateway, to: stock, label: forward, detail: 'The gateway passes it to a stock server.'}
+    - {from: stock, to: store, label: save change and count, detail: 'One transaction inserts the history row, which has a unique key, and changes the count row. Rows are touched in product order. The change is refused if the count would fall below zero.'}
+    - {from: store, to: stock, label: first result, reply: true, frame: key-seen, detail: 'The unique key refuses the second insert, nothing changes, and the server answers with the result of the first one.'}
+    - {from: store, to: stock, label: committed, reply: true, detail: 'The store commits only after its standby confirms, so a failover loses nothing.'}
+    - {from: store, to: changes, label: change, async: true, detail: 'The change was written in the same transaction as the movement. It now flows out to the cache and the reorder worker.'}
+    - {from: stock, to: gateway, label: ok, reply: true, detail: The stock server answers.}
+    - {from: gateway, to: devices, label: ok, reply: true, detail: The device marks the movement as sent.}
+
+- id: read
+  form: sequence
+  title: Reading how many are in stock
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: devices, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: store, of: diagram}
+    frames:
+    - {id: exact, label: 'on a miss, or when a shipment must be decided'}
+    messages:
+    - {from: devices, to: gateway, label: get count, detail: 'An app asks for the count of one product at one place.'}
+    - {from: gateway, to: cache, label: lookup, detail: 'The gateway asks the cache first.'}
+    - {from: cache, to: gateway, label: hit or miss, reply: true, detail: 'A hit returns the count, a couple of seconds old, which is fine for display.'}
+    - {from: gateway, to: stock, label: read the row, frame: exact, detail: 'A decision to pick or ship never uses the cache. A miss goes the same way.'}
+    - {from: stock, to: store, label: read count row, frame: exact, detail: 'The stock server reads the count row, which is exact.'}
+    - {from: store, to: stock, label: the row, reply: true, frame: exact, detail: The store returns the row.}
+    - {from: stock, to: gateway, label: the row, reply: true, frame: exact, detail: 'The count goes back. The cache fills from the stream of changes, so it catches up without being asked.'}
+    - {from: gateway, to: devices, label: count, reply: true, detail: The app shows the count.}
+
+- id: reorder-flow
+  form: sequence
+  title: A low count raising a supplier order
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: store, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: reorder, of: diagram}
+    - {id: suppliers, of: diagram}
+    frames:
+    - {id: above, label: 'instead, if no line was opened'}
+    messages:
+    - {from: store, to: changes, label: change, async: true, detail: 'A movement takes on hand plus on order to the reorder point. In the same transaction the stock service inserts an open line and raises on order, and the change waits in the stream.'}
+    - {from: changes, to: reorder, label: change, async: true, detail: The reorder worker reads the next change.}
+    - {from: reorder, label: 'a new line?', detail: 'It checks whether the change opened a line. The store already decided; the worker only sends.'}
+    - {from: reorder, label: nothing to do, frame: above, detail: 'A change that opened no line is skipped.'}
+    - {from: reorder, to: suppliers, label: order line, detail: 'It sends the open line with the line''s own id as the key. A second open line for the same product and place was already refused by the store''s unique index, so a repeated change only resends the same key.'}
+    - {from: suppliers, to: reorder, label: accepted, reply: true, detail: 'The supplier service accepts the line. A retry with the same key gets the same answer, so one shortage is one order.'}
+
+- id: count-flow
+  form: sequence
+  title: A physical count while stock moves
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: devices, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: counts, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: store, of: diagram}
+    frames:
+    - {id: large, label: 'when the gap is large'}
+    messages:
+    - {from: devices, to: gateway, label: count and position, detail: 'The device sends what staff found and the history position it saw when counting began.'}
+    - {from: gateway, to: counts, label: forward, detail: The gateway passes it to the count service.}
+    - {from: counts, to: stock, label: changes since, detail: 'The count service asks for the row''s count now and the movements on that row after the position.'}
+    - {from: stock, to: store, label: read history, detail: 'The stock server reads the count row and the few history rows after that position, by product, place and position.'}
+    - {from: store, to: stock, label: rows, reply: true, detail: The store returns them.}
+    - {from: stock, to: counts, label: expected, reply: true, detail: 'The count now minus the movements since gives what the count was when counting began, not now.'}
+    - {from: counts, label: work out gap, detail: 'The difference between what staff found and what was expected is the correction. Movements after the position are left alone.'}
+    - {from: counts, label: approval, frame: large, detail: 'A gap above the threshold waits for a person before anything is written.'}
+    - {from: counts, to: stock, label: correction, detail: 'The correction goes through the same write path as any movement, keyed by the count session, so a resent count is one correction.'}
+    - {from: stock, to: store, label: write both, detail: 'One transaction writes the correcting history row and changes the count row, as for any movement.'}
+    - {from: store, to: stock, label: committed, reply: true, detail: The store confirms.}
+    - {from: stock, to: counts, label: done, reply: true, detail: The correction is in place.}
+
+- id: hot
+  form: row
+  title: One promo product at one warehouse
+  reveal:
+  - {id: case, role: example, label: the rate on one promo row}
+  - {id: limit, role: answer, label: what one row takes}
+  - {id: split, role: answer, label: the count in parts}
+  row:
+    strips:
+    - label: At peak
+      cells:
+      - {text: '{{hot_rate}}', sub: wanted on one row}
+      - {text: '{{lock_ms}}', sub: lock held for each, reveal: limit}
+    - label: One count row
+      reveal: limit
+      cells:
+      - {text: '{{row_limit}}', sub: the most it takes}
+      - {text: '{{hot_over_row}}', sub: what peak asks for, tone: bad}
+    - label: The count split across parts
+      reveal: split
+      cells:
+      - {text: '{{hot_slots}}', sub: one count shared across, tone: good}
+      then: 'A part that runs empty makes the server try another before refusing'
+
+- id: retry
+  form: sequence
+  title: A reply that never arrives
+  reveal:
+  - {id: first, role: setup, label: a movement whose reply is lost}
+  - {id: again, role: answer, label: the device sends it again}
+  sequence:
+    actors:
+    - {id: devices, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: devices, to: gateway, label: 'sale, key {{given.keys[1]}}'}
+    - {from: gateway, to: stock, label: forward}
+    - {from: stock, to: store, label: save change and count}
+    - {from: store, to: stock, label: committed, reply: true}
+    - {from: stock, to: gateway, label: ok, reply: true}
+    - {from: gateway, to: devices, label: reply, reply: true, lost: true}
+    - {from: devices, to: gateway, label: 'same sale, same key', reveal: again}
+    - {from: gateway, to: stock, label: forward, reveal: again}
+    - {from: stock, to: store, label: save it again, reveal: again}
+    - {from: store, to: stock, label: 'key exists, first result', reply: true, tone: good, reveal: again}
+    - {from: stock, to: gateway, label: first result, reply: true, tone: good, reveal: again}
+    - {from: gateway, to: devices, label: first result, reply: true, tone: good, reveal: again}
+
+- id: count-path
+  form: network
+  title: Where a count is read and where it is decided
+  reveal:
+  - {id: paths, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: gateway, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: store, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: reorder, of: diagram}
+    - {id: suppliers, of: diagram}
+    edges:
+    - {from: gateway, to: stock, label: shipments, tone: good}
+    - {from: stock, to: store, label: exact}
+    - {from: store, to: changes}
+    - {from: changes, to: cache, label: fill, async: true}
+    - {from: changes, to: reorder, async: true}
+    - {from: reorder, to: suppliers}
+    - {from: cache, to: gateway, label: display reads}
+
+- id: behind
+  form: row
+  title: A busy row and the cache beside it
+  reveal:
+  - {id: case, role: setup, label: a hot row and a cache that lags}
+  - {id: promised, role: answer, label: what the lag allows}
+  - {id: check, role: answer, label: what decides a shipment}
+  row:
+    strips:
+    - label: The situation
+      cells:
+      - {text: '{{hot_rate}}', sub: moving on the hot row}
+      - {text: '{{cache_lag_s}}', sub: the cache is behind the store}
+    - label: What a display can promise
+      reveal: promised
+      cells:
+      - {text: '{{stale_units}}', sub: shown as there but may be gone, tone: bad}
+    - label: The shipment itself
+      reveal: check
+      cells:
+      - {text: exact, sub: the commit check on the store decides, tone: good}
+      then: 'A refused shipment is flagged, never sent short'
+
+- id: overlap
+  form: row
+  title: A bin counted while a sale goes through
+  reveal:
+  - {id: case, role: example, label: a count and a sale at the same time}
+  - {id: overwrite, role: answer, label: setting the count to what was found}
+  - {id: gap, role: answer, label: changing by the gap to the starting position}
+  - {id: often, role: answer, label: how often it happens}
+  data:
+    derive:
+    - {name: right, formula: counted - sale_qty}
+    - {name: adj, formula: counted - at_start}
+  row:
+    strips:
+    - label: One count
+      cells:
+      - {text: '{{given.at_start}}', sub: 'the history said, when counting began'}
+      - {text: '{{given.counted}}', sub: found in the bin}
+      - {text: '{{given.sale_qty}}', sub: sold while counting}
+    - label: Set the count to what was found
+      reveal: overwrite
+      cells:
+      - {text: '{{given.counted}}', sub: the count afterwards, tone: bad}
+      - {text: '{{given.right}}', sub: what is really there, tone: muted}
+    - label: Change it by the gap at the start
+      reveal: gap
+      cells:
+      - {text: '{{given.adj}}', sub: the gap}
+      - {text: '{{given.right}}', sub: the count afterwards, tone: good}
+    - label: Across all counts
+      reveal: often
+      cells:
+      - {text: '{{overlap_share}}', sub: of counts overlap a movement, tone: accent}
+      - {text: '{{mismatch_pct}}', sub: of counts find a real mismatch}
+
+- id: session
+  form: network
+  title: The life of one physical count
+  reveal:
+  - {id: begin, role: setup, label: a count that has started}
+  - {id: decide, role: answer, label: when the gap is large}
+  - {id: apply, role: answer, label: when the count is applied}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: counting, label: 'Counting, position noted', kind: state}
+    - {id: counted, label: Counted quantity sent, kind: state}
+    - {id: large, label: 'Gap large?', kind: decision, reveal: decide}
+    - {id: waiting, label: Waits for a person, kind: state, tone: accent, reveal: decide}
+    - {id: rejected, label: Rejected, kind: end, tone: bad, reveal: decide}
+    - {id: applied, label: Gap written as a correction, kind: step, reveal: apply}
+    - {id: matches, label: Count agrees with history, kind: end, tone: good, reveal: apply}
+    edges:
+    - {from: counting, to: counted}
+    - {from: counted, to: large}
+    - {from: large, to: waiting, label: 'large, {{approve_pct}} of gaps'}
+    - {from: large, to: applied, label: small}
+    - {from: waiting, to: applied, label: approved}
+    - {from: waiting, to: rejected, label: refused, tone: bad}
+    - {from: applied, to: matches}
+
+- id: replay
+  form: chart
+  title: Time to rebuild counts from history
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One day of history, value: '{{replay_day_s}}', tone: good}
+      - {label: A year of history, value: '{{replay_year_s}}', tone: bad}
+
+- id: failover
+  form: sequence
+  title: The store's primary fails just after a commit
+  reveal:
+  - {id: commit, role: setup, label: a sale commits and the primary dies}
+  - {id: takeover, role: answer, label: the standby takes over}
+  - {id: again, role: answer, label: the device sends the sale again}
+  sequence:
+    actors:
+    - {id: devices, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: store, of: diagram}
+    - {id: standby, label: Standby, kind: database}
+    messages:
+    - {from: devices, to: gateway, label: 'sale, key {{given.keys[1]}}', detail: 'A till sends a sale of {{given.sale_qty}} of {{given.skus[0]}} with the key it made.'}
+    - {from: gateway, to: stock, label: pass on, detail: The gateway sends it to a stock server.}
+    - {from: stock, to: store, label: save both, detail: 'One transaction writes the history row and changes the count row.'}
+    - {from: store, to: standby, label: copy, detail: 'The primary sends the change to its standby before it commits.'}
+    - {from: standby, to: store, label: have it, reply: true, detail: 'The standby confirms, so the commit is now on two machines.'}
+    - {from: store, to: stock, label: committed, reply: true, lost: true, detail: 'The primary dies before its answer leaves. The sale is recorded, but nobody has heard so.'}
+    - {from: standby, label: takes over, reveal: takeover, detail: 'The standby becomes the primary. Writes pause for the seconds this takes; reads carry on from the cache.'}
+    - {from: devices, to: gateway, label: same key, reveal: again, detail: 'The till heard nothing, so it sends the sale again with the same key.'}
+    - {from: gateway, to: stock, label: pass on, reveal: again, detail: The gateway passes it on.}
+    - {from: stock, to: standby, label: save again, reveal: again, detail: 'The stock server writes to the new primary.'}
+    - {from: standby, to: stock, label: first result, reply: true, tone: good, reveal: again, detail: 'The standby had the commit, so it has the key, refuses the second insert and returns the first result. Nothing was lost and nothing is counted twice.'}
+    - {from: stock, to: gateway, label: first result, reply: true, tone: good, reveal: again, detail: The answer goes back.}
+    - {from: gateway, to: devices, label: first result, reply: true, tone: good, reveal: again, detail: The till marks the sale as sent.}
+
+- id: cache-restart
+  form: sequence
+  title: A cache node restarts while a row is moving
+  reveal:
+  - {id: down, role: setup, label: one cache node goes down}
+  - {id: carry, role: answer, label: what reads and shipments do meanwhile}
+  - {id: refill, role: answer, label: how the node comes back}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: spare, label: Other node, kind: cache}
+    - {id: cache, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: cache, label: restarts, detail: 'One node of the availability cache restarts and holds nothing.'}
+    - {from: gateway, to: spare, label: 'count?', reveal: carry, detail: 'The other node takes every display read, still well under half of what it serves.'}
+    - {from: spare, to: gateway, label: '{{given.on_hand[0]}}', reply: true, reveal: carry, detail: 'A display gets its count, a couple of seconds old as always.'}
+    - {from: gateway, to: stock, label: 'ship {{given.sale_qty}}', reveal: carry, detail: 'A shipment never used the cache, so nothing changes for it.'}
+    - {from: stock, to: store, label: exact row, reveal: carry, detail: The store decides it as usual.}
+    - {from: store, to: stock, label: '{{given.on_hand[0]}}', reply: true, tone: good, reveal: carry, detail: The exact count.}
+    - {from: cache, label: load snapshot, reveal: refill, detail: 'The restarted node loads a snapshot of the counts before it takes traffic.'}
+    - {from: changes, to: cache, label: since then, async: true, reveal: refill, detail: 'It reads the stream from the snapshot''s position, keeping a change only if it is newer than what it holds.'}
+    - {from: cache, to: gateway, label: ready, reply: true, tone: good, reveal: refill, detail: 'Only now does it take reads again. If both nodes were lost, the gateway would cap misses to the store and show displays as unavailable until the refill ends.'}
+
+- id: stall
+  form: sequence
+  title: The stream of changes stalls
+  reveal:
+  - {id: stuck, role: setup, label: a change that does not get out}
+  - {id: meanwhile, role: answer, label: what a display and a shipment see}
+  - {id: back, role: answer, label: the stream catches up}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: reorder, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: stock, to: store, label: 'damage, {{given.qtys[2]}}', detail: 'A damaged unit of {{given.skus[0]}} at {{given.locs[0]}} commits at position {{given.seqs[2]}}. The count row now says {{given.after_damage}}.'}
+    - {from: changes, to: cache, label: change, lost: true, detail: 'The stream is stuck, so the change waits in the store and reaches no one.'}
+    - {from: gateway, to: cache, label: 'count?', reveal: meanwhile, detail: A screen asks for the count.}
+    - {from: cache, to: gateway, label: '{{given.on_hand[0]}}', reply: true, tone: bad, reveal: meanwhile, detail: 'The cache still shows the count before the damage. The age of the oldest change not yet read climbs, and an alarm fires.'}
+    - {from: gateway, to: stock, label: 'ship {{given.sale_qty}}', reveal: meanwhile, detail: 'A shipment is decided on the store, as always.'}
+    - {from: stock, to: store, label: exact row, reveal: meanwhile, detail: The store has the damage.}
+    - {from: store, to: stock, label: '{{given.after_damage}}', reply: true, tone: good, reveal: meanwhile, detail: 'The shipment sees the true count. Only displays and reorders are late.'}
+    - {from: changes, to: cache, label: backlog, async: true, reveal: back, detail: 'When the stream moves again, every waiting change goes out in order, and the cache shows {{given.after_damage}}.'}
+    - {from: changes, to: reorder, label: backlog, async: true, reveal: back, detail: 'The reorder worker gets the changes it missed, late but none lost.'}
+
+- id: supplier-down
+  form: sequence
+  title: The supplier service is down when a line opens
+  reveal:
+  - {id: down, role: setup, label: an open line the supplier cannot take}
+  - {id: back, role: answer, label: the supplier service recovers}
+  sequence:
+    actors:
+    - {id: changes, of: diagram}
+    - {id: reorder, of: diagram}
+    - {id: suppliers, of: diagram}
+    messages:
+    - {from: changes, to: reorder, label: 'line {{given.po}} opened', async: true, detail: 'A movement opened a line for {{given.on_order[1]}} of {{given.skus[1]}} at {{given.locs[1]}}.'}
+    - {from: reorder, to: suppliers, label: 'order, key {{given.po}}', detail: 'The worker sends the line with its own id as the key.'}
+    - {from: suppliers, to: reorder, label: unavailable, reply: true, tone: bad, detail: 'The supplier service is down. The line stays open in the store.'}
+    - {from: reorder, to: suppliers, label: 'same order, same key', reveal: back, detail: 'The worker tries again later with the same key.'}
+    - {from: suppliers, to: reorder, label: accepted, reply: true, tone: good, reveal: back, detail: 'It is taken once.'}
+    - {from: reorder, to: suppliers, label: 'same order, same key', reveal: back, detail: 'A repeated change makes the worker send it once more.'}
+    - {from: suppliers, to: reorder, label: already have it, reply: true, tone: good, reveal: back, detail: 'The same key gets the same answer, so one shortage is one order however long the outage was.'}
+
+- id: audit
+  form: sequence
+  title: The nightly check of counts against history
+  reveal:
+  - {id: night, role: setup, label: one night's check}
+  - {id: wrong, role: answer, label: a row that does not match}
+  - {id: old, role: answer, label: old months leave the store}
+  sequence:
+    actors:
+    - {id: audit, of: diagram}
+    - {id: store, of: diagram}
+    - {id: archive, of: diagram}
+    frames:
+    - {id: bad-row, label: 'when a row disagrees'}
+    messages:
+    - {from: audit, to: store, label: one day of history, detail: 'The audit reads the day''s changes, which takes seconds at replay speed.'}
+    - {from: store, to: audit, label: the day's changes, reply: true, detail: 'For {{given.skus[0]}} at {{given.locs[0]}}: {{given.qtys[0]}}, {{given.qtys[1]}} and {{given.qtys[2]}}.'}
+    - {from: audit, label: add to the last snapshot, detail: 'It adds them to the last good snapshot of the counts.'}
+    - {from: audit, to: store, label: each row at its position, detail: 'It compares each count row at the position that row last included, so a change committed during the audit raises no false alarm.'}
+    - {from: audit, label: they match, tone: good, detail: 'Every row agrees, and only now is a new snapshot taken.'}
+    - {from: audit, to: store, label: row marked wrong, frame: bad-row, reveal: wrong, tone: bad, detail: 'A row that disagrees is rebuilt from the last good snapshot plus the history after it. The history is the truth.'}
+    - {from: store, to: archive, label: moves old months, async: true, reveal: old, detail: 'Months past the online window move to cheap storage. A rebuild across them is slower and planned.'}

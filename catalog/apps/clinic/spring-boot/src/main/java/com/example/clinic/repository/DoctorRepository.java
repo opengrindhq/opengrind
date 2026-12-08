@@ -1,0 +1,21 @@
+package com.example.clinic.repository;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import com.example.clinic.model.Doctor;
+
+public interface DoctorRepository extends JpaRepository<Doctor, Long> {
+
+    Optional<Doctor> findByUserId(Long userId);
+
+    @Query("""
+            select d from Doctor d join fetch d.user u
+            where (:specialty is null or lower(d.specialty) = lower(:specialty))
+            order by u.fullName
+            """)
+    List<Doctor> search(String specialty);
+}

@@ -1,0 +1,400 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  request_id: r-7c31
+  event_ids: ['90417', '90566', '88231']
+  person_id: '20417'
+  positions: [2, 5, 7]
+  shown_at: '2026-11-12 18:30'
+  top: 1
+  tenth: 10
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one list from the app to the event index}
+  - {id: log, role: answer, label: what is logged and what counts as going}
+  - {id: served, role: answer, label: examples built from what was served}
+  - {id: find, role: answer, label: narrowing to candidates}
+  - {id: score, role: answer, label: a model that scores them}
+  - {id: rules, role: answer, label: rules on top}
+  - {id: learn, role: answer, label: learning from tickets and scans}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: shows the lists}
+    - {id: gateway, label: Recommendation API, kind: edge, note: builds each list, hover: Calls each stage in turn}
+    - {id: filter, label: Event index, kind: search, note: events by place and date, hover: 'Place, dates, seats left and policy flag, before any model'}
+    - {id: events, label: Event log, kind: queue, note: what was shown and done, reveal: log}
+    - id: warehouse
+      label: Training examples
+      kind: storage
+      note: one row per event shown
+      reveal: log
+      compartments:
+      - title: each event shown
+        lines:
+        - {text: 'request id → event shown', reveal: log}
+        - {text: bought or not, reveal: log}
+        - {text: 'attended, if bought', reveal: log}
+        - {text: features as served, reveal: served}
+        - {text: weight if sampled, reveal: served}
+        - {text: clicked or hidden, reveal: score}
+    - {id: retrieval, label: Candidate retrieval, kind: service, lane: read, note: picks a few hundred, hover: Several sources merged, reveal: find}
+    - {id: ann, label: Event embeddings, kind: search, note: finds similar events, reveal: find}
+    - {id: ranker, label: Ranking model, kind: service, lane: read, note: scores each candidate, reveal: score}
+    - {id: features, label: Feature store, kind: cache, note: fresh facts for scoring, hover: Fresh values for serving, reveal: score}
+    - {id: rerank, label: Re-ranking rules, kind: service, lane: read, note: mixes the page, reveal: rules}
+    - {id: stream, label: Stream jobs, kind: worker, lane: write, note: keeps seats left fresh, hover: Seats left and sales rate updated in seconds, reveal: learn}
+    - {id: trainer, label: Training pipeline, kind: worker, lane: write, note: trains a new model daily, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps models that passed, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: asks for a list}
+    - {from: gateway, to: filter, label: lists events in reach}
+    - {from: client, to: events, label: logs what was shown and done, async: true, reveal: log}
+    - {from: events, to: warehouse, label: joins what happened, async: true, reveal: log}
+    - {from: gateway, to: retrieval, label: asks for candidates, reveal: find}
+    - {from: retrieval, to: filter, label: keeps what is in reach, reveal: find}
+    - {from: retrieval, to: ann, label: finds similar events, reveal: find}
+    - {from: gateway, to: ranker, label: sends them to score, reveal: score}
+    - {from: ranker, to: features, label: reads fresh facts, reveal: score}
+    - {from: gateway, to: rerank, label: picks the page, reveal: rules}
+    - {from: events, to: stream, label: passes sales on, async: true, reveal: learn}
+    - {from: stream, to: features, label: updates counts, reveal: learn}
+    - {from: stream, to: filter, label: updates seats and listings, reveal: learn}
+    - {from: warehouse, to: trainer, label: feeds examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a model that passed, reveal: learn}
+    - {from: registry, to: ranker, label: rolls it out, reveal: learn}
+    - {from: trainer, to: ann, label: rebuilds event vectors, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Asking for a list
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: rerank, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'for {{given.person_id}}', detail: 'The app asks for events for the home feed or the This weekend list, with the person''s live position when the app is open and the person allows it.'}
+    - {from: gateway, to: retrieval, label: candidates, detail: The API asks retrieval for candidates for this person.}
+    - {from: retrieval, label: filter, detail: 'Retrieval first drops what is out of reach, past, sold out or flagged, then runs its sources side by side: events like the person''s past ones, events friends attend, popular nearby, and events from performers and venues the person follows.'}
+    - {from: retrieval, to: gateway, label: merged, reply: true, detail: 'Retrieval merges its sources, removes duplicates and events already seen, and returns about {{ranked_per_request}}.'}
+    - {from: gateway, to: ranker, label: score, detail: The API sends the candidates to the ranking model.}
+    - {from: ranker, to: features, label: facts, detail: 'The ranker reads person, event and pair features in one batch.'}
+    - {from: features, to: ranker, label: values, reply: true, detail: 'The feature store answers from memory, with seats left no older than the stale limit.'}
+    - {from: ranker, to: gateway, label: scores, reply: true, detail: The model predicts several outcomes for each candidate and combines them into one score.}
+    - {from: gateway, to: rerank, label: pick, detail: 'The re-ranker takes the top of the list and applies rules: a mix of days and categories, a cap per organiser, a few slots for new events, and one randomized slot in a small share of lists.'}
+    - {from: rerank, to: gateway, label: page, reply: true, detail: 'It returns the page of {{shown_per_request}}.'}
+    - {from: gateway, to: client, label: '{{given.request_id}}', reply: true, detail: 'The app shows it, with a request id that every later event carries.'}
+
+- id: fallback
+  form: sequence
+  title: When the ranking model does not answer
+  reveal:
+  - {id: down, role: answer, label: the model is down}
+  - {id: plain, role: answer, label: the list the person still gets}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: filter, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'a list for {{given.person_id}}', detail: The app asks for the home feed at the evening peak.}
+    - {from: gateway, to: ranker, label: score these, lost: true, detail: 'The API sends the candidates retrieval found, and no scores come back within ranking''s share of the time.'}
+    - {from: gateway, to: filter, label: events in reach, reveal: plain, detail: 'It turns to the list that needs no model: events in the person''s city in the next two weeks.'}
+    - {from: filter, to: gateway, label: nearby and soon, reply: true, reveal: plain, detail: The event index answers from place and date alone.}
+    - {from: gateway, label: 'soon, near, popular', reveal: plain, detail: 'It sorts them by a mix of how soon, how near and how popular, and drops ones already seen.'}
+    - {from: gateway, to: client, label: a plain list, reply: true, reveal: plain, detail: 'The person gets a list on time instead of an error or a miss of the deadline.'}
+
+- id: learn
+  form: sequence
+  title: Learning from tickets and door scans
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: client, to: events, label: '{{given.request_id}} and after', async: true, detail: 'The app logs each list with its request id, then opens, hides, ticket buys and RSVPs carry the same id. Door scans arrive from the ticket seller by ticket.'}
+    - {from: events, to: warehouse, label: join, async: true, detail: 'Each shown event is joined to the features the ranker served and to what happened next.'}
+    - {from: warehouse, label: wait, detail: 'The buy label is final after a short window. The attend label, for bought tickets only, is final a day after the event date, so its rows come from events that have already happened.'}
+    - {from: warehouse, to: trainer, label: examples, detail: The training pipeline reads the newest final examples for each part.}
+    - {from: trainer, to: registry, label: passed, detail: 'It trains, checks the model on events held out by event and not by row, and stores it only if it beats the one serving.'}
+    - {from: registry, to: ranker, label: roll out, detail: 'A model that passed goes to a small share of traffic first, then to everyone.'}
+
+- id: load
+  form: chart
+  title: A day of events, to scale
+  caption: What a day of use gives us to learn from, to scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Events shown per day, value: '{{impressions_per_day}}'}
+      - {label: Tickets or RSVPs among them, value: '{{buys_per_day}}', tone: accent}
+      - {label: People who then attend, value: '{{attendees_per_day}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features, with two clocks
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: buy, role: answer, label: the fast label}
+  - {id: attend, role: answer, label: the slow label}
+  - {id: build, role: answer, label: examples built from the log}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Shown list log, kind: queue}
+    - {id: served, label: Features as served, kind: storage}
+    - {id: sales, label: 'Ticket, RSVP and scan reports', kind: queue}
+    - {id: wait1, label: Short buying window, kind: step, reveal: buy}
+    - {id: buylabel, label: Bought or not, kind: storage, reveal: buy}
+    - {id: wait2, label: Wait for the event date, kind: step, reveal: attend}
+    - {id: attendlabel, label: Attended or not, kind: storage, reveal: attend}
+    - {id: join, label: Join by request id, kind: step, reveal: build}
+    - {id: example, label: Training example, kind: storage, reveal: build}
+    - {id: train, label: Training, kind: end, reveal: build}
+    edges:
+    - {from: log, to: served}
+    - {from: log, to: wait1}
+    - {from: sales, to: wait1}
+    - {from: wait1, to: buylabel}
+    - {from: buylabel, to: wait2, label: bought tickets only}
+    - {from: sales, to: wait2}
+    - {from: wait2, to: attendlabel}
+    - {from: served, to: join, label: features as served}
+    - {from: buylabel, to: join}
+    - {from: attendlabel, to: join}
+    - {from: join, to: example}
+    - {from: example, to: train}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds, with every label column
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per event shown. Features are the ones the ranker logged when it served the list, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: The list it was shown in}
+        - {text: event_id, sub: bigint, badge: pk, note: The event shown}
+        - {text: person_id, sub: bigint, badge: index, note: Who saw it}
+        - {text: position, sub: int, note: 'Its place in the list, counted from {{given.top}} at the top'}
+        - {text: shown_at, sub: timestamp, note: When it was shown}
+        - {text: features, sub: 'map<string,float>', note: 'Person, event and pair features at shown_at'}
+        - {text: clicked, sub: boolean, note: Label for the click output}
+        - {text: bought, sub: boolean, note: 'Label for the buy output, final after a short window'}
+        - {text: attended, sub: boolean, note: 'Label for the attend output, only if bought, final after the event'}
+        - {text: hidden, sub: boolean, note: Label for the hide output}
+        - {text: sampled, sub: enum, note: 'Kept, a sampled negative weighted back, or a randomized slot weighted by its logged chance'}
+      - title: example rows
+        columns: [request_id, event_id, person_id, position, shown_at, features, clicked, bought, attended, hidden, sampled]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.event_ids[0]}}', '{{given.person_id}}', '{{given.positions[0]}}', '{{given.shown_at}}', '{…}', 'true', 'true', 'true', 'false', kept]
+        - cells: ['{{given.request_id}}', '{{given.event_ids[1]}}', '{{given.person_id}}', '{{given.positions[1]}}', '{{given.shown_at}}', '{…}', 'true', 'true', 'false', 'false', kept]
+        - cells: ['{{given.request_id}}', '{{given.event_ids[2]}}', '{{given.person_id}}', '{{given.positions[2]}}', '{{given.shown_at}}', '{…}', 'false', 'false', 'n/a', 'true', weighted]
+
+- id: labels
+  form: row
+  title: One afternoon's events, scored two ways
+  caption: One person's afternoon, and what each label would call a success
+  reveal:
+  - {id: afternoon, role: example, label: what the person did}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: clicked, sub: across the city}
+      - {text: bought, sub: went to the door}
+      - {text: bought, sub: refunded later}
+      - {text: not opened}
+    - label: Clicks as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: success, tone: bad}
+      - {text: failure}
+    - label: Going as the label
+      reveal: scored
+      cells:
+      - {text: failure, tone: good}
+      - {text: success, tone: good}
+      - {text: failure, tone: good}
+      - {text: failure}
+      then: The far click and the refunded ticket are the ones the business does not want more of
+
+- id: funnel
+  form: network
+  title: From every live event to one page
+  caption: Each stage sees fewer events and spends more on each
+  reveal:
+  - {id: library, role: setup, label: the live events and the page}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: library, label: 'All live events: {{live_events}}', kind: state}
+    - {id: cut, label: 'Filter on place, dates, seats and policy keeps {{reachable_events}}', kind: step, reveal: stages}
+    - {id: retrieve, label: 'Retrieval keeps {{ranked_per_request}}', kind: step, reveal: stages}
+    - {id: rank, label: 'Ranking: a large model scores each one', kind: step, reveal: stages}
+    - {id: rules, label: 'Re-ranking: rules for variety and new events', kind: step, reveal: stages}
+    - {id: page, label: 'The page: {{shown_per_request}}', kind: end, tone: good}
+    edges:
+    - {from: library, to: cut}
+    - {from: cut, to: retrieve}
+    - {from: retrieve, to: rank}
+    - {from: rank, to: rules}
+    - {from: rules, to: page}
+
+- id: cores
+  form: chart
+  title: Cores to score a list, two ways
+  caption: Cores the ranker needs at peak, for every reachable event and for the candidates
+  reveal:
+  - {id: peak, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Score every reachable event, value: '{{cores_all_at_peak}}', tone: bad}
+      - {label: Score only the candidates, value: '{{cores_staged_at_peak}}', tone: accent}
+
+- id: budget
+  form: chart
+  title: One list against its deadline
+  caption: How the time for one list is shared
+  reveal:
+  - {id: time, role: answer}
+  chart:
+    x: {kind: number, label: 'ms of one list''s budget, parts end to end'}
+    bands:
+    - id: whole
+      label: The deadline
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{latency_budget}}', label: the whole list}
+    - id: shares
+      label: Where it goes
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{rank_budget_ms}}', label: ranking, tone: accent}
+      - {start: '{{rank_budget_ms}}', end: '{{latency_budget}}', label: 'filter, features, rules, network'}
+
+- id: vectors
+  form: network
+  title: Finding events near a person's taste
+  caption: One network embeds the person, another embeds each event from what describes it
+  reveal:
+  - {id: inputs, role: setup, label: what is known of each}
+  - {id: model, role: answer, label: how each becomes a vector}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: person, label: 'Person: past events, signup picks, city, friends', kind: state}
+    - {id: event, label: 'Event: category, performer, venue, date, price, description', kind: state}
+    - {id: pvec, label: Person network, kind: step, reveal: model}
+    - {id: evec, label: Event network, kind: step, reveal: model}
+    - {id: close, label: Closeness of the two vectors, kind: decision, reveal: model}
+    - {id: index, label: Index of live events' vectors, kind: search, reveal: model}
+    edges:
+    - {from: person, to: pvec}
+    - {from: event, to: evec}
+    - {from: pvec, to: close}
+    - {from: evec, to: close}
+    - {from: evec, to: index, label: made when listed}
+
+- id: heads
+  form: network
+  title: 'What should the ranker predict?'
+  caption: What the ranking model reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the ranker reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Person, event, pair and context features', kind: state}
+    - {id: shared, label: Shared layers, kind: step, reveal: outputs}
+    - {id: pbuy, label: Chance of a purchase, kind: step, reveal: outputs}
+    - {id: pattend, label: Chance of attending a bought ticket, kind: step, reveal: outputs}
+    - {id: psmall, label: Click and hide chances, kind: step, reveal: outputs}
+    - {id: score, label: 'One score: buy times attend, with small click and hide terms', kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: pbuy}
+    - {from: shared, to: pattend}
+    - {from: shared, to: psmall}
+    - {from: pbuy, to: score}
+    - {from: pattend, to: score}
+    - {from: psmall, to: score}
+
+- id: shown
+  form: row
+  title: One event shown to two people
+  caption: The same event at different places in two lists, and an event nobody was shown
+  reveal:
+  - {id: places, role: example, label: the same event in two lists}
+  - {id: logged, role: answer, label: what the logs record and miss}
+  row:
+    strips:
+    - label: Person A
+      cells:
+      - {text: 'event {{given.event_ids[0]}}'}
+      - {text: 'position {{given.top}}', tone: accent}
+    - label: Person B
+      cells:
+      - {text: 'event {{given.event_ids[0]}}'}
+      - {text: 'position {{given.tenth}}', tone: muted}
+    - label: What the logs record
+      reveal: logged
+      cells:
+      - {text: 'A: bought', tone: good}
+      - {text: 'B: nothing', tone: muted}
+    - label: An event nobody was shown
+      reveal: logged
+      cells:
+      - {text: no row at all, tone: bad}
+      then: Nothing says whether anyone would have gone

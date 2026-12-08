@@ -1,0 +1,241 @@
+schema: 1
+scale:
+  - "Producers send {{peak_msgs}} at peak and {{avg_msgs}} over a day. A message takes about {{msg_bytes}} after compression, so {{ingress}} arrives at peak."
+  - "Every byte goes out to two followers, {{copy_out}}, and to an average of {{read_groups}}, {{read_out}}. The brokers send {{out_total}} in all, which {{brokers_for_net}} could manage."
+  - "A day is {{day_bytes}}. With {{replicas}} for {{retention_days}} that is {{stored}}, which needs {{brokers_for_disk}} at {{broker_disk}} each, filled to {{disk_fill}}. Disk sizes the cluster at {{brokers}}, each holding {{data_per_broker}}."
+  - "Each broker then sends only {{out_per_broker}} at peak, and its {{broker_cache}} of memory reaches back {{cache_s}}."
+  - "The busiest topic takes {{big_topic}}, and one consumer instance processes {{consumer_rate}}. It needs {{big_needed}} today and gets {{big_partitions}}."
+  - "A batch waits at most {{linger_ms}}. A partition of the busiest topic gets about {{batch_fill}} in that time from all its producers together, so the topic costs at least {{big_requests}}. A send is acknowledged in about {{ack_ms}}: the wait, the trip to the leader and back, and the followers' round trip of {{zone_rtt_ms}}."
+  - "{{topics}} of about {{topic_partitions}} make {{partitions_total}}. When a broker dies, about {{leaders_moved}} need a new leader, and refilling a replacement at {{restore_rate}} takes about {{restore_h}}."
+  - "A crashed consumer repeats up to {{redelivered}}, and its partitions sit idle for {{session_s}} before they move."
+  - "After a stop of {{outage_h}}, the busiest topic's group has {{backlog}} waiting and clears it in about {{catchup_h}} with a consumer on every partition."
+clarifications:
+  - question: How many messages, and how big?
+    answer: About {{peak_msgs}} at the busiest hour and {{avg_msgs}} over a whole day. Producers batch and compress, so a message takes about {{msg_bytes}}.
+  - question: What order do readers need?
+    answer: All events about one account must be read in the order they were sent. Events of two different accounts may interleave in any order.
+    figures: [keys:sent]
+  - question: How many services read the same message?
+    answer: On average {{read_groups}} read each message, and each wants all of them. Within one reading service, its instances should share the work.
+  - question: How long must messages be kept, and how far can a reader fall behind?
+    answer: Keep them {{retention_days}}. A reader can be down for a few hours, or need to read yesterday again after shipping a bug.
+  - question: When a producer is told a message is accepted, what may still lose it?
+    answer: Nothing short of losing a whole region. One machine or one zone dying must not lose an accepted message.
+  - question: May a reader see a message twice?
+    answer: Rarely, after a crash, if the reader can cope. A message must never be lost. For payments the end result must be as if each message was applied once.
+  - question: How fast must a send be acknowledged?
+    answer: In a few milliseconds within a region. Readers that keep up should see a message well within a second.
+  - question: What machines do we have?
+    answer: Assume a broker has {{broker_disk}} of usable disk, {{broker_cache}} of memory, and can send about {{broker_net}} with room to spare. Brokers sit in three zones.
+  - question: How fast do readers work?
+    answer: One instance of a typical reading service processes about {{consumer_rate}}. The busiest topic takes {{big_topic}} at peak.
+  - question: Are some keys much busier than others?
+    answer: Yes. One large merchant account can send four times what one consumer instance processes.
+  - question: Do I need several regions?
+    answer: Start with one region and say what you would change for several.
+  - question: Does the queue need to look inside messages, to route or filter them?
+    answer: No. It carries bytes. Routing by content and priorities are out of scope.
+approaches:
+  - id: one-queue
+    name: One queue server
+    idea: A single server holding a list per topic. Producers push to the back, consumers pop from the front.
+    keyInsight: It is a fine first sketch, but one machine can't take {{ingress}}, a pop can't serve several reading services, and losing the machine loses every message on it.
+    commonMistakes:
+      - Promising order across a whole topic, which forces one writer and one reader for all of it
+  - id: tracked-queue
+    name: Many servers, each message tracked per reader
+    idea: Spread topics over servers, give every message a delivery state for each reading service, and delete it once all have acknowledged it.
+    keyInsight: It spreads the load, but the broker does work per message per reader, per-key order is lost when any instance can take any message, and nobody can read again.
+    commonMistakes:
+      - Keeping messages only until they are read, so a new reader can't replay and one slow reader holds the disk
+  - id: partitioned-log
+    name: A partitioned log with copies and offsets
+    idea: Topics split into partitions chosen by key, each an append-only log with a leader and copies in other zones, acknowledged once every copy keeping up has it, read by groups that each keep one offset per partition, kept for a time and cleaned by file.
+    keyInsight: Each part answers one requirement. Partitions give order per key and spread the load, the copies make an acknowledged message safe, offsets make reading cheap and repeatable, and retention by time lets readers fall behind or rewind.
+    strong: true
+    commonMistakes:
+      - Acknowledging a write from the leader alone, so a crash loses messages the producer was told were safe
+      - Saving the consumer's position before processing, so a crash skips messages
+wrongApproaches:
+  - id: global-order
+    idea: Keep one ordered log per topic so every reader sees the same order.
+    whyWrong: One log is one leader and one reader per group, and the busiest topic needs {{big_needed}}, each with its own consumer working at once.
+    counterexample: The busiest topic at {{big_topic}}, with each reader processing {{consumer_rate}}.
+    probe: One reading service can process {{consumer_rate}} per instance, and the topic takes {{big_topic}}. How do its instances share one ordered log?
+  - id: grow-in-place
+    idea: When a keyed topic gets busy, add partitions to it.
+    whyWrong: The remainder changes for most keys, so an account's new messages land in a new partition and can be read before its older ones.
+    counterexample: An account's refund lands in a new partition while its charge still waits in the old one.
+    probe: The topic goes from four partitions to six. Where do the next messages of an account go, and what about the ones not read yet?
+    figures: [keys]
+  - id: leader-ack
+    idea: Acknowledge a send as soon as the leader has written it.
+    whyWrong: If the leader dies before the followers pull the message, it is gone, and the producer was told it was safe.
+    counterexample: The leader acknowledges a batch and its machine dies a millisecond later.
+    probe: The leader acknowledges a batch and dies before anyone copies it. Where is that batch now?
+    figures: [failover]
+  - id: delete-on-read
+    idea: Delete each message once every reading service has acknowledged it.
+    whyWrong: The slowest reader decides how much disk is used, and no reader can go back after shipping a bug.
+    counterexample: A team deploys a bug, corrupts a day of its results, and needs to read that day again.
+    probe: A reading service shipped a bug yesterday and processed a day of messages wrongly. How does it fix its results?
+  - id: commit-first
+    idea: Save the consumer's offset as soon as it fetches, then process.
+    whyWrong: A crash after the save and before the work skips those messages for good.
+    counterexample: A consumer saves its offset, then crashes halfway through applying the batch.
+    probe: A consumer saves its position, then crashes while applying the batch. What happens to the rest of that batch?
+    figures: [rebalance]
+  - id: blind-retry
+    idea: When a send times out, resend it.
+    whyWrong: If the first send was written and only its answer was lost, the message is now in the log twice.
+    counterexample: The leader writes a batch and its acknowledgement is lost on the network.
+    probe: A send times out and the producer resends. What if the first one had been written?
+    figures: [dedupe:trouble]
+hints:
+  - level: 1
+    text: Before drawing the queue, how many readers does each message have, and what does reading do to it?
+    when: They draw one queue with push and pop.
+  - level: 2
+    text: Order is needed per account, not per topic. How does that let you spread the work?
+    when: They promise global order, or never say how order is kept.
+  - level: 3
+    text: The producer is told a message is safe. Which machines have it at that moment?
+    when: They acknowledge from the leader alone, or never say when a send is safe.
+  - level: 4
+    text: A consumer crashes. How does its replacement know where to start, and what does it repeat?
+    when: They have no story for consumer state, or track every message per reader.
+  - level: 5
+    text: A reader is down for three hours. Where are its messages meanwhile, and how does it catch up?
+    when: They never say what happens when one side runs faster than the other.
+deepDives:
+  - question: The busiest topic is far more than one consumer can read, but each account's events must stay in order. How?
+    goodAnswer: Splits the topic into partitions and keeps order only within each. Sends a key's messages to one partition by hashing the key with a fixed partition count, so one consumer reads each account in order. Sizes the count at {{big_partitions}}, twice the {{big_needed}} needed, because changing it moves keys and breaks their order. To grow past it, makes a new topic, switches every producer over and then closes the old topic to writes, so its end is known; each reading group reads the old topic to its end before it starts the new one from the beginning, so no key's new messages are read before its old ones, at the cost of a short pause and lag spike. A reader that keeps state per key keeps it outside its own memory, in its database or in a topic of state keyed the same way, so whichever instance owns a key in the new topic loads that key's state there, and the drain finishes every old update to it first. Moves partitions between brokers instead of moving keys between partitions. Keeps order through retries with numbered batches. Says a single busy key at several times what one consumer does stays on one partition, and the fix is a faster consumer or a finer key.
+    push: A reading service keeps a running balance for each account in memory. You move its topic to more partitions. How does each account's balance end up with the instance that now reads that account, and stay right?
+    figures: [keys, diagram:log]
+  - question: When is a message safe enough to tell the producer, and what happens when the leader dies?
+    goodAnswer: Rejects acknowledging from the leader alone and waiting for every copy. Keeps a list of copies that are keeping up, drops a follower that stays behind for more than {{lag_s}}, and acknowledges once every listed copy has a batch, refusing writes when fewer than two are listed. Lets consumers read only up to the last offset every listed copy holds. On a leader's death, the controller picks a new leader from the list and changes a number that changes with each new leader, and the old leader on return cuts its log back to where its own leadership ended, losing only what was never acknowledged. Writes wait until a second copy is listed again. A restarted follower also cuts back to its last safe point and fetches from there. A replaced broker refills its {{data_per_broker}} at {{restore_rate}}, about {{restore_h}} on two copies. Doesn't flush per batch, relying on copies in two zones. Knows about {{leaders_moved}} need a new leader when a broker dies. A follower that is slow but alive slows its partitions' writes for up to {{lag_s}}, is then dropped so writes go on with two copies, and rejoins once it catches up; a broker that keeps dropping out is drained of partitions.
+    push: One follower is not dead, just slow because its disk is failing. What happens to writes on its partitions over the next minute, and after?
+    figures: [failover, diagram:copies, diagram:control]
+  - question: A reading service runs many instances. How do they share a topic, and how does one pick up after another crashes?
+    goodAnswer: Each partition goes to exactly one instance of the group, so order holds and a group is capped at one instance per partition. A coordinator keeps the members by heartbeat, raises a generation on every change, and hands out partitions, moving only those that must change hands. Positions are one committed offset per partition, saved after processing every {{commit_s}} in an internal topic. A crash repeats up to {{redelivered}} and leaves partitions idle for {{session_s}}. A commit from an old generation is refused, so a paused instance can't overwrite a newer position. For a planned restart, an instance commits as it stops, so nothing repeats, and one that keeps its name and returns within its session gets its own partitions back, so nothing moves.
+    push: You roll out a new version to every instance, one at a time. How many messages get processed twice, and how do you make it none?
+    figures: [rebalance, diagram:groups]
+  - question: The interviewer allows a rare repeat, never a loss, and once-only results for payments. How?
+    goodAnswer: Commits after processing, so a crash repeats rather than skips. Catches the producer's repeats in the broker with a producer id and a sequence per partition, answering a resend with its original offset. Catches the consumer's repeats where the effect is written, by storing the partition and offset with the result in one transaction, or keeping the offset in the reader's own database. For log-to-log work, writes outputs and the offset commit in one transaction. Says delivery can't be once, only the effect, and passes a stable id to outside services.
+    push: The consumer charges a card through an outside payment service and crashes before saving anything. That service knows nothing of our offsets. How do you stop a second charge?
+    figures: [dedupe, diagram:groups]
+  - question: Messages must be kept a week and readers can fall behind or rewind. How is old data removed, and what does keeping it cost?
+    goodAnswer: Keeps messages for a time, not until read, so the slowest reader doesn't decide disk and replays work. Writes each partition as a series of files, starting a new one at {{segment_bytes}} or after an hour, and deletes a whole file once its newest message is past {{retention_days}}. Finds an offset through a small index per file, and a time through a second index. Cleans topics of latest state by key instead, with an empty value marking a delete. Sees that a week takes {{stored}} and sets the cluster at {{brokers}}, against {{brokers_one_day}} for one day, and names moving old files to object storage as the next step. Alerts on the age of a group's oldest unread message against {{retention_h}}. To rewind, stops the group, looks up each partition's first offset after the chosen time in the time index, sets the group's offsets there, and restarts it; the reads come from disk, so the group's bytes per second are capped to keep other readers' recent data in memory, and its writes must be safe to repeat.
+    push: A team shipped a bug on Tuesday at ten and must reprocess everything since. How does its group get back there, and what does that do to everyone else's reads?
+    figures: [segments]
+  - question: What happens when producers outrun the brokers, or a reader stops for hours?
+    goodAnswer: Readers pull at their own pace, so a slow reader slows only itself and its lag sits on disk. Works out the busiest topic's backlog after {{outage_h}}, {{backlog}}, and that one instance for each of the {{big_needed}} needed today processes only {{capacity_min}}, the arrival rate, so catching up needs the spare partitions, {{capacity_full}}, about {{catchup_h}}. Caps each group's bytes per second so a catch-up reading from disk doesn't push recent data out of memory. Gives producers quotas enforced by delaying answers, and a bounded buffer that blocks and then fails. If the reader's own database is the limit, more instances don't help. It writes in bigger batches, sheds work that can wait, catches up off peak when fewer messages arrive, and checks the lag stays well inside {{retention_h}}.
+    push: The group comes back after the stop, but its own database can only take what today's instances write, whatever you scale. What now?
+    figures: [catchup]
+followUps:
+  - question: What changes with several regions?
+    goodAnswer: A cluster in each region, with chosen topics copied between them by a mirroring service that reads one cluster and writes the other. Offsets differ between clusters, so a reader moving region maps its position by time. Order per key holds within a region; a key written in two regions has no single order.
+  - question: A reader keeps failing on one bad message. What happens?
+    goodAnswer: It retries forever and its partition stops. After a few tries it writes the message to a separate topic for failed messages, commits past it, and alerts its team, who replay it once fixed.
+  - question: How would you add brokers to a full cluster?
+    goodAnswer: Add them empty and move whole partition copies to them, a few at a time, with copying throttled so it doesn't starve producers and readers. A new copy catches up, joins the list, then the old one is dropped. Keys never move between partitions.
+  - question: What breaks first as load grows?
+    goodAnswer: Disk as retention or traffic grows, a group falling past the retention, one busy key's partition, writes when copies keep dropping off the list, and reads for everyone when one group catches up. For each, says how they would see it coming and what they would do.
+  - question: Could you build this on a relational database instead?
+    goodAnswer: For thousands of messages a second, yes, with a table per topic and a row lock to claim work. At {{peak_msgs}} the index updates and locks per message cost far more than appending to files, and a database can't serve many readers each from their own position as cheaply.
+rubric:
+  - dimension: requirements
+    strong: Asks what order readers need, how many services read a message, how long to keep messages, what an acknowledgement must survive, and whether repeats are allowed. States what is left out, such as routing by content.
+    weak: Assumes global order or exactly-once delivery without asking, or never asks how long messages are kept.
+  - dimension: estimation
+    strong: Works out bytes in and out at peak and the disk for a week with copies, says disk sizes the cluster and not network, and uses the busiest topic's rate to size its partitions. Sketches send, fetch, join and commit.
+    weak: Sizes only by messages per second, or works out numbers and never uses them to choose partitions or brokers.
+  - dimension: architecture
+    strong: Producers that pick a partition by key, brokers that lead some partitions and follow others, a controller that picks leaders, and a coordinator that shares partitions among a group and keeps offsets. Can walk one message from send to commit.
+    weak: One box marked queue, or brokers with no story for which one holds a message.
+  - dimension: deepDive
+    strong: Explains order per partition and why the count is fixed, when a write is acknowledged and what a leader's death costs, how a group shares partitions and what a crash repeats, where duplicates are caught, how old data is removed, and what happens when a reader stops for hours, without being pushed.
+    weak: Names partitions, replication or offsets with no mechanism, and stops at the surface when pushed on failure or duplicates.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a partition count that is hard to change, writes refused with one copy left, a few seconds of repeats after a crash, or a cluster sized by a week of disk. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or promises guarantees with no cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - high watermark
+  - leader epoch
+  - idempotent
+  - compaction
+  - tiered storage
+  - static membership
+safeWords:
+  - for: high watermark
+    say: how far readers may read
+  - for: leader epoch
+    say: a number that changes with each new leader
+  - for: idempotent
+    say: safe to repeat
+  - for: compaction
+    say: keeping only the latest per key
+  - for: tiered storage
+    say: somewhere cheaper for old files
+  - for: static membership
+    say: an instance that keeps its name across a restart
+interviewerNotes: >-
+  Most candidates have used a log-based queue and know its words, so the round is about mechanisms and numbers. Let them sketch, then push on the places it goes wrong: order when the partition count changes, when a send is really safe, what a consumer crash repeats, and where duplicates are caught. The richest are acknowledgement and delivery. Many say "replicated" and stop, so ask what happens to a batch the leader acknowledged a moment before dying, and see whether they reach the list of copies keeping up and the limit on what readers see. Strong candidates notice that disk for the retention sizes the cluster, not throughput. Leave time for a reader that stops for hours, which shows whether they sized partitions for catching up. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A message queue at this scale is a log, not a list. Messages are appended to the end of files and never removed when read, so each reader is just a position in the file, and any number of readers cost the same. Everything else follows from that. Split each topic into partitions by key, and order holds where it is needed while the load spreads. Copy each partition to other zones and acknowledge once the copies keeping up have it, and an accepted message survives a machine. Share partitions among a group's instances and save one number per partition, and a crash repeats only a few seconds. Delete whole files once they are old, and a reader can fall behind or rewind for a week.
+  prerequisites:
+    - What a hash function does, and that a remainder spreads keys evenly
+    - What it means for a write to be on disk, in memory, or on another machine
+    - That networks lose and delay messages, and a timeout can't tell which
+    - That a database transaction writes several things all or none
+  analogies:
+    - A ship's log book. Entries are only ever added at the end, and anyone can read from any page without tearing it out. Several readers each keep their own bookmark.
+    - Several checkout lanes. Customers of one family always go to the same lane so they leave in order, but lanes don't wait for each other.
+  lesson:
+    - ask: A payments service sends one event and a billing service reads it. What does each part do with it, and what must you know about order, readers and safety?
+      goal: Follows the message from the producer to the partition's leader and on to the consumer, asks what order is needed, how many services read a message, how long messages are kept and what an acknowledgement must survive, and states order per key and at least once.
+      figures: [diagram:start]
+    - ask: Many services read every message. What does the leader keep, and what does reading do to it?
+      goal: Keeps messages in a log that is only added to and that reading doesn't change, each found by its offset, so a reader holds only a position, and gives the reason as many readers and rewinds.
+      figures: [diagram:log, schema:log]
+    - ask: The busiest topic takes {{big_topic}} and one reader does {{consumer_rate}}. How do you keep each account's events in order?
+      goal: Splits the topic into partitions by hash of the key, keeps order per partition only, and says why the partition count must stay fixed, since a new count sends a key's next message to another partition ahead of older ones.
+      figures: [diagram:parts, keys]
+    - ask: When is it safe to tell the producer a message is accepted?
+      goal: Rejects the leader alone and every copy, waits for every copy keeping up with at least two, and says readers see only what those copies all hold, so nothing they read can vanish.
+      figures: [diagram:copies]
+    - ask: The machine that takes the writes for a partition dies, with one copy keeping up and one behind. What happens to each message?
+      goal: Picks the new one from the copies keeping up, changes a number with each new leader, cuts the old one's unacknowledged tail on return, and says writes wait for a second copy before the producer's resend lands.
+      figures: [diagram:control, failover, schema:copies]
+    - ask: A reading service runs many instances. How do they share a topic, and where does each keep its place?
+      goal: Gives each partition to one instance of the group, keeps one committed offset per partition with a coordinator, and says the group can't use more instances than partitions.
+      figures: [diagram:groups, schema:positions]
+    - ask: One instance crashes. Who takes its partitions, and where do they start?
+      goal: Moves only the crashed instance's partitions after its session runs out, starts at the last commit, works out a repeat of up to {{redelivered}}, and says a late commit from the old instance is refused because the group's generation moved on.
+      figures: [diagram:groups, rebalance]
+    - ask: A send's answer is lost, and a consumer crashes after doing its work. How do you keep each effect to once?
+      goal: Commits after processing, catches producer resends because the leader remembers each sender's last batch number and answers a repeat with the original offset, and has the consumer store the offset with its result so a repeat is skipped.
+      figures: [diagram:once, dedupe, schema:dedupe]
+    - ask: Messages are kept {{retention_days}}. How does old data go, and how many machines does a week with copies need?
+      goal: Deletes whole files by the age of their newest message, finds offsets and times by index, cleans topics of latest state by key, works out bytes in and out at peak and the disk for a week with copies, and says disk sizes the cluster at {{brokers}} while network needs only {{brokers_for_net}}.
+      figures: [diagram:keep, segments, load]
+    - ask: A reading service stops for {{outage_h}}. What waits, and how does it catch up?
+      goal: Works out the backlog, sees the instances needed today only keep pace, uses the spare partitions to catch up in about {{catchup_h}}, and caps catch-up reads so they don't push recent data out of memory for everyone else.
+      figures: [diagram:groups, catchup]
+    - ask: What if producers send faster than the brokers can take?
+      goal: Gives producers quotas enforced by slower answers and a bounded buffer that blocks and then fails, and says a service must not retry in a tight loop.
+      figures: [diagram:start, overload]
+    - ask: Now walk one message from the producer to a reader who has processed it, through every part we have built.
+      goal: Walks the batch to the partition's leader, the followers' fetches, the acknowledgement, the reader's fetch from its offset, and the saved offset after processing.
+      figures: [diagram:copies, journey]
+  practiceVariants:
+    - change: Messages must be kept for a year, not a week.
+      teaches: Why old files move to object storage, how reads of old data differ, and what that does to the size of the cluster.
+    - change: Some topics need one order across all their messages.
+      teaches: What a single partition costs, and how to make one consumer fast enough to keep up.
+    - change: Serve readers in three regions.
+      teaches: How topics are copied between clusters, why offsets differ, and how a reader moves region.

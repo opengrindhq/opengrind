@@ -1,0 +1,472 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  run_ids: ['r-1042', 'r-1043']
+  lrs: ['0.001', '0.0005']
+  seed: 7
+  run_day: '2026-11-20'
+  keep_until: '2027-11-20'
+  rerun_day: '2027-05-14'
+  attempts: [1, 2]
+  ckpt_no: 14
+  champ_right: 182400
+  chall_right: 183040
+  champ_slice: 3524
+  chall_slice: 3444
+  orig_right: 183060
+  rerun_right: 182960
+  gap_months: 6
+  cache_until: '2026-12-04'
+  reuse_day: '2026-12-03'
+  kept_to: '2026-12-17'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one run from a person to its stored files}
+  - {id: data, role: answer, label: what the run store keeps}
+  - {id: keep, role: answer, label: where environments live}
+  - {id: publish, role: answer, label: 'scoring, publishing and serving'}
+  - {id: reuse, role: answer, label: finding an output already made}
+  - {id: retry, role: answer, label: tries and where they resume}
+  - {id: swap, role: answer, label: refusing a stale publish}
+  - {id: repeat, role: answer, label: what a repeat is judged against}
+  network:
+    style: system
+    nodes:
+    - {id: team, label: Data scientist, kind: client, layer: 0, note: writes pipelines, hover: 'Writes a pipeline, starts reruns, reads results'}
+    - {id: app, label: Product app, kind: client, layer: 0, note: asks for predictions, hover: 'Asks the served model for predictions', reveal: publish}
+    - {id: api, label: Pipeline API, kind: service, lane: write, layer: 1, note: takes runs, hover: 'Takes pipeline versions, schedules and runs, and records each run'}
+    - {id: server, label: Model server, kind: service, lane: read, layer: 1, note: serves the current model, hover: 'Serves the current champion, and loads a new one when it changes', reveal: publish}
+    - {id: runner, label: Step runner, kind: service, lane: write, layer: 2, note: starts steps when ready, hover: 'Starts each step when its inputs are ready'}
+    - id: runs
+      label: Run store
+      kind: database
+      layer: 3
+      note: what every run did
+      hover: 'Runs, step attempts and artifacts, in one transactional database, because a step becoming done has to be one write'
+      reveal: data
+      compartments:
+      - title: each run
+        lines:
+        - {text: 'run → its parameters, seed and each try', reveal: data}
+        - {text: 'output → its list of files', reveal: data}
+        - {text: "a step's inputs → the output they made", reveal: reuse}
+        - {text: 'try number, heartbeat, saved state', reveal: retry}
+        - {text: "the original outputs' hashes", reveal: repeat}
+    - {id: workers, label: Workers, kind: worker, lane: write, layer: 3, note: "do one step's work", hover: 'Containers on CPU machines and on accelerator machines, each running one step attempt'}
+    - {id: tracker, label: Run tracker, kind: service, lane: write, layer: 4, note: scores people compare, hover: 'Records every run''s metrics and lineage for comparing runs', reveal: publish}
+    - {id: sources, label: Source tables, kind: external, layer: 4, note: the raw data by day, hover: 'The warehouse tables the teams train from, in daily partitions'}
+    - {id: images, label: Image store, kind: storage, layer: 4, note: "each step's environment", hover: 'Environment images, each named by its exact bytes and never overwritten, so a public registry removing a base image changes nothing', reveal: keep}
+    - id: registry
+      label: Model registry
+      kind: service
+      lane: write
+      layer: 4
+      note: names the current model
+      hover: 'Model versions and which one is the champion, changed only if the champion is still the one a run compared with'
+      reveal: publish
+      compartments:
+      - title: each model
+        lines:
+        - {text: 'version → its files', reveal: publish}
+        - {text: which one is current, reveal: publish}
+        - {text: 'publishes done, by run', reveal: swap}
+    - {id: artifacts, label: Artifact store, kind: storage, layer: 5, note: every output file, hover: 'Every output file, named by its bytes, and lists of files that make an artifact'}
+    edges:
+    - {from: team, to: api, label: starts a run}
+    - {from: api, to: runner, label: hands it on}
+    - {from: api, to: runs, label: records the run, reveal: data}
+    - {from: runner, to: runs, label: notes each step, reveal: data}
+    - {from: runner, to: workers, label: runs a step}
+    - {from: workers, to: sources, label: copies new data}
+    - {from: workers, to: images, label: pulls its environment, reveal: keep}
+    - {from: workers, to: artifacts, label: writes the files}
+    - {from: workers, to: tracker, label: reports scores, async: true, reveal: publish}
+    - {from: workers, to: registry, label: asks to publish, reveal: publish}
+    - {from: app, to: server, label: asks for a prediction, reveal: publish}
+    - {from: server, to: registry, label: watches the current model, reveal: publish}
+    - {from: registry, to: artifacts, label: points to model files, reveal: publish}
+
+- id: run
+  form: sequence
+  title: A scheduled run, from the source to a trained model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: runner, of: diagram}
+    - {id: runs, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: sources, of: diagram}
+    - {id: artifacts, of: diagram}
+    frames:
+    - {id: miss, label: when nothing can be reused}
+    messages:
+    - {from: runner, to: workers, label: copy the data, detail: 'The night''s run starts with the step that copies the source data. It is the only step that reads the source tables, and it is never reused.'}
+    - {from: workers, to: sources, label: list files, detail: 'It lists the partitions of the window and reads only those it has not stored before, hashing each as it copies it.'}
+    - {from: workers, to: artifacts, label: 'new files, list', detail: 'It writes the new files under their hashes, then the list of every file of the window. The hash of that list is the data''s id.'}
+    - {from: workers, to: runner, label: 'done, id', reply: true, detail: 'It reports the data''s id. The step is not done until the runner records it.'}
+    - {from: runner, to: runs, label: record step, detail: 'The runner records that the step finished.'}
+    - {from: runner, to: runs, label: 'output made?', detail: 'Before a step runs, the runner asks the run store whether an output for these inputs exists.'}
+    - {from: runs, to: runner, label: none, reply: true, detail: 'New data means a new id, so nothing made before can stand for it.'}
+    - {from: runner, to: workers, label: features, frame: miss, detail: 'The runner starts the feature step, attempt one, on a CPU worker.'}
+    - {from: workers, to: artifacts, label: files then list, frame: miss, detail: 'The worker writes the feature files, then their list last, and reports its id.'}
+    - {from: runner, to: workers, label: train, frame: miss, detail: 'Training runs the same way on an accelerator machine and ends by writing the model.'}
+
+- id: publish
+  form: sequence
+  title: A new model is scored, published and served
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workers, of: diagram}
+    - {id: artifacts, of: diagram}
+    - {id: tracker, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: server, of: diagram}
+    frames:
+    - {id: passes, label: when the gate passes}
+    messages:
+    - {from: workers, to: registry, label: 'champion?', detail: 'The evaluate step asks who the champion is, and records the answer, v12, as one of its inputs.'}
+    - {from: registry, to: workers, label: v12, reply: true, detail: 'The registry names the champion''s version and its model artifact.'}
+    - {from: workers, to: artifacts, label: 'set, models', detail: 'It reads the frozen evaluation set and the challenger. The champion''s answers on this set were saved when it was scored, so only the challenger is scored now.'}
+    - {from: workers, label: gate, detail: 'It compares the two example by example: the gain must clear what noise and the minimum allow, and no slice may drop past its own noise.'}
+    - {from: workers, to: tracker, label: scores, async: true, detail: 'The scores, the gate''s numbers and the lineage go to the run tracker, pass or fail.'}
+    - {from: workers, to: registry, label: set if v12, frame: passes, detail: 'The publish step asks the registry to make the challenger champion only if the champion is still v12. The registry logs the swap under the run id, so a retry gets the logged answer back.'}
+    - {from: registry, to: workers, label: now v13, reply: true, frame: passes, detail: 'The swap succeeds and the challenger is v13.'}
+    - {from: server, to: registry, label: 'champion?', detail: 'The model server watches the champion. It sees the change.'}
+    - {from: registry, to: server, label: v13 files, reply: true, detail: 'It loads v13''s files beside v12, then switches the traffic and keeps v12 loaded for a quick way back.'}
+
+- id: cost
+  form: chart
+  title: What training costs a month
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Training, never-interrupted machines, steps reused', value: '{{month_ondemand}}', tone: bad}
+      - {label: 'Training, interruptible, every run trains', value: '{{month_nocache}}'}
+      - {label: 'Training, interruptible, steps reused', value: '{{month_spot}}', tone: accent}
+
+- id: schema
+  form: network
+  title: What the run store keeps
+  caption: 'Runs, step attempts, artifacts and reuse entries, with example rows'
+  reveal:
+  - {id: runs, role: answer, label: a run and its steps}
+  - {id: files, role: answer, label: what a step's output is}
+  - {id: reuse, role: answer, label: finding an output that exists}
+  - {id: retry, role: answer, label: attempts and where they resume}
+  network:
+    style: tables
+    nodes:
+    - id: runs-table
+      label: runs
+      note: 'One row a run. Written when it starts, then only its state changes.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: One run of one pipeline}
+        - {text: pipeline, sub: text, note: 'The pipeline and its code commit'}
+        - {text: params, sub: json, note: 'Every parameter, the seeds among them'}
+        - {text: parent_run, sub: text, note: 'For a rerun, the run it copies'}
+        - {text: state, sub: text, note: 'running, done, failed'}
+      - title: example rows
+        columns: [run_id, params, parent_run]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', 'lr {{given.lrs[0]}}, seed {{given.seed}}', '—']
+        - cells: ['{{given.run_ids[1]}}', 'lr {{given.lrs[1]}}, seed {{given.seed}}', '{{given.run_ids[0]}}']
+    - id: steps-table
+      label: step_attempts
+      note: 'One row for each try of each step of a run.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The run}
+        - {text: step, sub: text, badge: pk, note: 'snapshot, features, train, evaluate, publish'}
+        - {text: attempt, sub: int, badge: pk, note: 'One, then one more for each retry', reveal: retry}
+        - {text: cache_key, sub: bytes, badge: index, note: 'Hash of input ids, code, parameters and image', reveal: reuse}
+        - {text: state, sub: text, note: 'Where this try stands'}
+        - {text: artifact_id, sub: text, note: What it made}
+        - {text: lease_until, sub: timestamp, note: 'Pushed on by each heartbeat', reveal: retry}
+        - {text: resumed_from, sub: text, note: 'The saved state it started from', reveal: retry}
+      - title: example rows
+        columns: [run_id, step, state, artifact_id]
+        lines:
+        - {cells: ['{{given.run_ids[1]}}', features, reused, c4e1f0], reveal: reuse}
+        - cells: ['{{given.run_ids[1]}}', train, done, d27a9b]
+      - title: a retried step
+        reveal: retry
+        columns: [step, attempt, state, resumed_from]
+        lines:
+        - cells: [train, '{{given.attempts[0]}}', lost, '—']
+        - cells: [train, '{{given.attempts[1]}}', done, 'saved state {{given.ckpt_no}}']
+    - id: artifacts-table
+      label: artifacts
+      reveal: files
+      note: 'The id is the hash of the list of files, so the same output has the same id.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: artifact_id, sub: text, badge: pk, note: Hash of its file list}
+        - {text: kind, sub: text, note: 'snapshot, features, model, scores'}
+        - {text: files, sub: json, note: 'Each file''s path, size and hash'}
+        - {text: keep_until, sub: date, note: 'Long for snapshots and published models, short for the rest, pushed on by each reuse'}
+      - title: example rows
+        columns: [artifact_id, kind, keep_until]
+        lines:
+        - cells: [b81d3e, snapshot, '{{given.keep_until}}']
+        - cells: [c4e1f0, features, '{{given.cache_until}}']
+    - id: cache-table
+      label: cache_entries
+      reveal: reuse
+      note: 'Written once a step commits. Never for a failure.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: cache_key, sub: bytes, badge: pk, note: 'The step''s key'}
+        - {text: artifact_id, sub: text, note: What that key made}
+        - {text: made_by, sub: text, note: The run and attempt that made it}
+      - title: example rows
+        columns: [cache_key, artifact_id, made_by]
+        lines:
+        - cells: [e9f2a7, c4e1f0, '{{given.run_ids[0]}} features']
+        - cells: [fa03b6, d27a9b, '{{given.run_ids[1]}} train']
+
+- id: turnaround
+  form: chart
+  title: How long a person waits for a rerun
+  reveal:
+  - {id: full, role: setup, label: a run with nothing reused}
+  - {id: reused, role: answer, label: reruns that reuse earlier steps}
+  chart:
+    x: {kind: number, label: hours after the run starts}
+    bands:
+    - id: full-run
+      label: Nothing reused
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{prep_h}}', label: 'data, features'}
+      - {start: '{{prep_h}}', end: '{{train_end_h}}', label: train, tone: accent}
+      - {start: '{{train_end_h}}', end: '{{full_run_h}}', label: score}
+    - id: train-changed
+      label: Training changed
+      ends: half
+      reveal: reused
+      spans:
+      - {start: '{{given.zero}}', end: '{{train_h}}', label: train, tone: accent}
+      - {start: '{{train_h}}', end: '{{rerun_train_h}}', label: score}
+    - id: score-changed
+      label: Only scoring changed
+      ends: half
+      reveal: reused
+      tone: good
+      spans:
+      - {start: '{{given.zero}}', end: '{{eval_h}}', label: score}
+
+- id: cache-key
+  form: row
+  title: Which changes should make a step run again?
+  reveal:
+  - {id: inputs, role: example, label: 'what the training step of a rerun reads'}
+  - {id: key, role: answer, label: the key and what changes it}
+  row:
+    strips:
+    - label: 'Rerun {{given.run_ids[1]}} of {{given.run_ids[0]}}'
+      cells:
+      - {text: 'lr {{given.lrs[0]}}', sub: '{{given.run_ids[0]}}'}
+      - {text: 'lr {{given.lrs[1]}}', sub: '{{given.run_ids[1]}}'}
+      - {text: 'seed {{given.seed}}', sub: both}
+    - label: 'Training step of {{given.run_ids[1]}} reads'
+      reveal: key
+      cells:
+      - {text: c4e1f0, sub: the feature table}
+      - {text: f3a9c2, sub: the step's code}
+      - {text: ad40e7, sub: the image}
+      - {text: fa03b6, sub: 'key of these, lr and seed', tone: accent}
+      then: Same key, same output; any change, a new key
+    - label: What happens on each change
+      reveal: key
+      cells:
+      - {text: new learning rate, sub: 'new key, trains', tone: bad}
+      - {text: tomorrow's data, sub: 'new table, new key', tone: bad}
+      - {text: scoring code edited, sub: 'same key, reused', tone: good}
+
+- id: commit
+  form: sequence
+  title: An attempt stops answering in the middle of training
+  reveal:
+  - {id: stall, role: setup, label: the first attempt goes quiet}
+  - {id: retry, role: answer, label: what the retry does and what is refused}
+  sequence:
+    actors:
+    - {id: first, label: Attempt one, kind: worker}
+    - {id: runner, of: diagram}
+    - {id: second, label: Attempt two, kind: worker}
+    messages:
+    - {from: runner, to: first, label: train}
+    - {from: first, to: runner, label: 'saved {{given.ckpt_no}}'}
+    - {from: first, label: goes quiet}
+    - {from: runner, label: time runs out, reveal: retry}
+    - {from: runner, to: second, label: 'from {{given.ckpt_no}}', reveal: retry}
+    - {from: second, to: runner, label: 'done, d27a9b', reveal: retry}
+    - {from: runner, label: commits it, reveal: retry}
+    - {from: first, to: runner, label: 'done, late', reveal: retry}
+    - {from: runner, to: first, label: refused, reply: true, tone: good, reveal: retry}
+
+- id: expiry
+  form: sequence
+  title: A rerun finds an output the day before its keep date
+  reveal:
+  - {id: hit, role: answer, label: 'the rerun finds the feature table'}
+  - {id: sweep, role: answer, label: retention runs the next night}
+  sequence:
+    actors:
+    - {id: runner, of: diagram}
+    - {id: runs, of: diagram}
+    - {id: sweep, label: Retention, kind: worker}
+    messages:
+    - {from: runner, to: runs, label: 'made before?', detail: 'On {{given.reuse_day}}, rerun {{given.run_ids[1]}} asks whether the feature step was already made from these inputs.'}
+    - {from: runs, to: runner, label: 'yes, c4e1f0', reply: true, detail: 'An entry names table c4e1f0, kept until {{given.cache_until}}.'}
+    - {from: runner, label: every file still there, detail: 'It checks every file on the table''s list still exists in the artifact store. A missing one would make this a miss, and the step would run.'}
+    - {from: runner, to: runs, label: 'reused, keep to {{given.kept_to}}', detail: 'One write marks the step reused and pushes the keep date on by {{cache_days}}, so nothing it found can go before the next step reads it.'}
+    - {from: sweep, to: runs, label: 'past keep date?', reveal: sweep, detail: 'On {{given.cache_until}} retention looks for outputs past their keep date.'}
+    - {from: runs, to: sweep, label: 'c4e1f0: {{given.kept_to}}', reply: true, reveal: sweep, detail: 'The table''s date has moved on.'}
+    - {from: sweep, label: keeps it, tone: good, reveal: sweep, detail: 'Retention deletes nothing a run still needs.'}
+
+- id: fallback
+  form: sequence
+  title: The night the cheap machines run out
+  reveal:
+  - {id: wait, role: setup, label: the pool has no machines to give}
+  - {id: move, role: answer, label: what the runner does about it}
+  sequence:
+    actors:
+    - {id: runner, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: runner, to: workers, label: nightly training first, detail: 'Nightly trainings go before reruns, on the machines that can be taken back.'}
+    - {from: workers, to: runner, label: no machines yet, reply: true, detail: 'Demand has peaked and the pool has taken many machines back at once.'}
+    - {from: runner, label: still waiting, reveal: move, detail: '{{fallback_start_h}} into the night is the latest a training can start and still be scored before the deadline.'}
+    - {from: runner, to: workers, label: on machines never taken back, reveal: move, detail: 'The training moves to machines that are never taken back. Every training doing so costs {{fallback_night_usd}} for the night.'}
+    - {from: workers, to: runner, label: trained in time, reply: true, tone: good, reveal: move}
+    - {from: workers, to: registry, label: asks to publish, reveal: move, detail: 'Scored and gated as on any night, the morning''s model is not late.'}
+
+- id: resume
+  form: chart
+  title: One training on interruptible machines, two ways
+  reveal:
+  - {id: plain, role: setup, label: the training with nothing lost}
+  - {id: ways, role: answer, label: what interruptions add on average}
+  chart:
+    x: {kind: number, label: hours one training takes on average}
+    bands:
+    - id: uninterrupted
+      label: Never interrupted
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{train_h}}', label: training}
+    - id: no-ckpt
+      label: Starts again from zero
+      ends: half
+      reveal: ways
+      spans:
+      - {start: '{{given.zero}}', end: '{{train_h}}', label: training}
+      - {start: '{{train_h}}', end: '{{nockpt_end_h}}', label: redone, tone: bad}
+    - id: with-ckpt
+      label: Resumes from its checkpoint
+      ends: half
+      reveal: ways
+      spans:
+      - {start: '{{given.zero}}', end: '{{train_h}}', label: training}
+      - {start: '{{train_h}}', end: '{{ckpt_end_h}}', label: 'saves, redone', tone: good}
+
+- id: gate
+  form: row
+  title: Should this challenger replace the champion?
+  data:
+    derive:
+    - {name: gain, formula: 'chall_right - champ_right'}
+    - {name: drop, formula: 'champ_slice - chall_slice'}
+  reveal:
+  - {id: scores, role: example, label: two models scored on one set}
+  - {id: verdict, role: answer, label: what each check says}
+  row:
+    strips:
+    - label: 'Right answers on the held-out examples'
+      cells:
+      - {text: '{{given.champ_right}}', sub: champion v12}
+      - {text: '{{given.chall_right}}', sub: challenger}
+      - {text: '{{given.gain}}', sub: more right}
+    - label: 'Right answers, new users only'
+      cells:
+      - {text: '{{given.champ_slice}}', sub: champion v12}
+      - {text: '{{given.chall_slice}}', sub: challenger}
+      - {text: '{{given.drop}}', sub: fewer right}
+    - label: The checks
+      reveal: verdict
+      cells:
+      - {text: '{{gate_needed_n}}', sub: 'gain needed, passes', tone: good}
+      - {text: '{{slice_tol_n}}', sub: 'drop noise explains, fails', tone: bad}
+      then: 'Not published: the new users'' drop is more than noise allows'
+
+- id: race
+  form: sequence
+  title: Two runs pass the gate at the same time
+  reveal:
+  - {id: both, role: setup, label: both runs beat the same champion}
+  - {id: swap, role: answer, label: what each swap gets}
+  sequence:
+    actors:
+    - {id: run-a, label: Run A, kind: worker}
+    - {id: registry, of: diagram}
+    - {id: run-b, label: Run B, kind: worker}
+    messages:
+    - {from: run-a, to: registry, label: 'champion?'}
+    - {from: registry, to: run-a, label: v12, reply: true}
+    - {from: run-b, to: registry, label: 'champion?'}
+    - {from: registry, to: run-b, label: v12, reply: true}
+    - {from: run-a, to: registry, label: v13 if v12, reveal: swap}
+    - {from: registry, to: run-a, label: done, reply: true, tone: good, reveal: swap}
+    - {from: run-b, to: registry, label: v14 if v12, reveal: swap}
+    - {from: registry, to: run-b, label: 'no, v13', reply: true, tone: bad, reveal: swap}
+    - {from: run-b, label: gate against v13, reveal: swap}
+
+- id: rerun-diff
+  form: row
+  title: A run repeated six months later
+  data:
+    derive:
+    - {name: gap, formula: 'orig_right - rerun_right'}
+  reveal:
+  - {id: case, role: example, label: the run and its repeat}
+  - {id: verdict, role: answer, label: what each step should match}
+  row:
+    strips:
+    - label: 'Run {{given.run_ids[0]}}, {{given.run_day}}, repeated {{given.rerun_day}}'
+      cells:
+      - {text: '{{given.gap_months}} months', sub: between the two}
+      - {text: '{{given.orig_right}}', sub: right then}
+      - {text: '{{given.rerun_right}}', sub: right now}
+    - label: What should match
+      reveal: verdict
+      cells:
+      - {text: same hash, sub: 'snapshot, features', tone: good}
+      - {text: other bytes, sub: model weights, tone: muted}
+      - {text: '{{given.gap}}', sub: 'fewer, inside {{repro_tol_n}}', tone: good}
+      then: Repeated, within the gap seeds alone make

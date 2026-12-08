@@ -1,0 +1,240 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A hotel looks like a question about rooms, but it is really a question about nights. Two things are true at once: the calendar says who has a room on which night, and the room itself is free, occupied or dirty right now. The marks go to the person who sees that these are two different facts, and keeps each in its own place.</p>
+<p formats="classic">The prompt is only "Design a hotel booking system." None of what follows is on the table until you ask. Ask first about nights and about what happens when a guest leaves, because those answers decide the classes. Prices and spa menus can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are nights counted, and may one guest arrive on the day another leaves?</p><p><b>Interviewer:</b> Whole numbers from 0. A stay covers its first night up to the night before the last, so a guest leaving on night 3 and one arriving on night 3 do not clash.</p></div>
+<div class="talk"><p><b>You:</b> What kinds of room are there, and which room does a booking get?</p><p><b>Interviewer:</b> Single, double and suite, numbered from 101, 201 and 301. A booking gets the lowest-numbered room of its type that is free on every night.</p></div>
+<div class="talk"><p><b>You:</b> When do two bookings clash, and what about a cancelled one?</p><p><b>Interviewer:</b> When they are for the same room and share at least one night. A cancelled booking clashes with nothing.</p></div>
+<div class="talk"><p><b>You:</b> When can a guest check in?</p><p><b>Interviewer:</b> On any night of the stay, even a late one, as long as the room is free. A dirty or occupied room means no, and nothing changes.</p></div>
+<div class="talk"><p><b>You:</b> What happens to the nights left over after an early check-out?</p><p><b>Interviewer:</b> The room turns dirty, and the unused nights are free to book again.</p></div>
+<div class="talk"><p><b>You:</b> Which rooms are on the free list?</p><p><b>Interviewer:</b> Only rooms that are free right now, so dirty and occupied ones stay off it until cleaned or left. Lowest number first.</p></div>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be met?</p><p><b>Interviewer:</b> Nothing throws. Return the empty string from book, room_of and check_in, false from cancel, and 0 from available.</p></div>
+<p>Three of those answers shape the design more than they seem to. "A stay covers its first night up to the night before the last" decides the one comparison that keeps a room from being booked twice. "A room with later bookings is still free today" says the room's state is not worked out from the calendar. And "the unused nights are free again" says a booking must know which nights it still holds, so it is more than a pair of dates.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Book the lowest-numbered room of a type for a run of nights, never twice on one night, and cancel a booking that has not started.</li>
+<li>Check a guest in and out, leave the room dirty, and keep dirty rooms off the free list until housekeeping cleans them.</li>
+<li>Bill a stay at check-out: the nights stayed at the rate of the room type, plus the extras.</li>
+<li>Later: let a guest stay on longer in the same room.</li>
+</ul>
+<p class="note">Left out, and said out loud: payment, guests as records of their own, real dates, several hotels, and choosing a room by view or floor. A guest here is only a name on a booking. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: hotel, room type, room, guest, booking, night, bill, extra, housekeeping. Then drop every noun that has no behaviour of its own. A guest is only a name, so it stays a string on the booking. A room type is only a word, and a Single, Double and Suite class would differ by that word alone. A night is a whole number. What is left is a room that knows its state, a booking that knows its nights, a place that stores bookings, a price list, a bill with its extras, and one class that applies the rules, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Hotel</b></td><td>One front desk</td><td>Passes each call along, and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>FrontDesk</b></td><td>The rooms in number order, the reservations and the rates</td><td>Applies every rule: books, cancels, checks in and out, cleans, charges, bills, extends</td><td>Work out a clash or a bill total itself</td></tr>
+<tr><td><b>Room</b></td><td>Its number, type and status</td><td>Changes status only through ready, occupy, vacate and clean</td><td>Know any booking or any night</td></tr>
+<tr><td><b>Booking</b></td><td>Its guest, room, nights, state, extras and bill</td><td>Says whether it still holds any night of a range</td><td>Look at other bookings</td></tr>
+<tr><td><b>Reservations</b></td><td>Every booking by id</td><td>Makes the next id, finds a booking, says whether a room is free on some nights</td><td>Know a room's state or a price</td></tr>
+<tr><td><b>Rates</b></td><td>The price of a night for each room type</td><td>Stores a price and gives it back, 0 if none was set</td><td>Know which stay it prices</td></tr>
+<tr><td><b>Bill</b></td><td>The nights, the rate and the extras, fixed at check-out</td><td>Gives the total and the lines</td><td>Change once it is made</td></tr>
+<tr><td><b>Charge</b></td><td>An item and an amount</td><td>Records one extra</td><td>Know which booking it is on</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. A room has no idea which nights are booked, and a booking has no idea whether its room is clean. The front desk is the only class that looks at both.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Hotel</code> owns a <code>FrontDesk</code> and nothing else. The desk owns the rooms, the reservations and the rates. The reservations own the bookings, and each booking holds the room it was given. What billing and longer stays added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the one from <code>Booking</code> to <code>Room</code>: a booking points at its room, so the front desk can reach the room from a booking, and a room never needs to point back. The second is the line from <code>Reservations</code> to <code>Booking</code>. Every booking, including cancelled ones, lives in one place, so "is this room free on these nights?" is a question to one class.</p>
+<p>Notice what is not in the picture: no line from <code>Room</code> to any booking. A room's status and the calendar are separate facts, joined only by the front desk when it checks a guest in.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:arrival}} follows <code>book("ann", "single", 1, 3)</code> when room 101 has no booking on nights 1 and 2. The desk turns away the cases it can see at once, then walks the rooms in number order and asks the reservations whether each one of the right type is free. The first yes gets the booking. The reservations only answer and store. They never choose a room.</p>
+<figure data-figure="arrival"></figure>
+<p>If the guest is empty, the type is unknown or the nights are not in order, the desk returns nothing before it looks at a room. If every room of the type clashes, it returns nothing too, and no id has been used. Either way <code>Hotel</code> turns that nothing into the empty string.</p>
+<p><b>Checking in</b> is a different path. The desk checks the booking's state and the night, then asks the room whether it is ready. A dirty or occupied room says no, and nothing changes. <b>Checking out</b> makes the room dirty, records the night, and builds the bill from what the booking has collected.</p>
+<p>A room has a short life, and {{fig:room}} draws all of it. A room is free, occupied or dirty, and only these moves change it. The note under a state names the refusals: cleaning a free room does nothing, and a dirty room lets nobody in.</p>
+<figure data-figure="room"></figure>
+<p>A booking has a life of its own, and {{fig:stay-life}} draws it. It is booked, then in the hotel, then checked out, or it is cancelled. Cancel works only before check-in, charges work only while the guest is in, and the bill exists only after check-out.</p>
+<figure data-figure="stay-life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">State machine</td><td><code>Room</code>, with its status and four small moves</td><td>A dirty room cannot be given out, because nothing outside the room can set its status to any value it likes</td></tr>
+<tr><td class="good">Facade</td><td><code>Hotel</code></td><td>Callers see fourteen methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="good">Snapshot</td><td><code>Bill</code></td><td>The bill copies the nights, the rate and the extras when it is made, so later changes cannot reach it</td></tr>
+<tr><td class="good">Half-open range</td><td><code>Booking.blocks</code></td><td>A stay is its first night up to, not including, its last, so back to back stays need no special case</td></tr>
+<tr><td class="bad">A class for each room type</td><td>Left out</td><td>Nothing. Single, Double and Suite would differ only by a word, which is already a value.</td></tr>
+<tr><td class="bad">A class for each room state</td><td>Left out</td><td>Nothing yet. Three states and four moves fit in one class, and a string is enough to hold the state.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh hotel for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The calendar and the room's status are separate</td><td>A room with a booking for next week is free today, and a room nobody has booked may still be dirty. Each fact is asked of the class that owns it.</td><td>Working the status out from the bookings cannot say a room is dirty, because cleaning is not a booking</td></tr>
+<tr><td class="picked">A booking knows the nights it still holds</td><td>After an early check-out it holds only up to the check-out night, and the rest is free to book with no deleting and no new record</td><td>Keeping a list of booked nights on each room means removing nights by hand, and a cancel must remember to do the same</td></tr>
+<tr><td class="picked">One clash test, used for booking and for adding nights</td><td>Both ask whether a room is free on a range of nights, so both call the reservations. A booking never clashes with itself, because the added nights lie beyond its own end.</td><td>A second copy of the test for the longer-stay case drifts from the first</td></tr>
+<tr><td class="picked">Rooms kept in one list in number order</td><td>The lowest free room of a type is the first match in a scan, and the free list comes out sorted</td><td>A map of free rooms per type is faster, but it needs keeping in step with every cancel and check-out</td></tr>
+<tr><td class="picked">The bill is made at check-out and never changes</td><td>The nights stayed are known only then, and the rate is the one in force at that moment</td><td>Working the total out each time it is asked would change a bill when the price of a night changes later</td></tr>
+<tr><td class="picked">"Nothing" inside, sentinels only in the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning the empty string or -1 from inner classes spreads one method's answer through every class</td></tr>
+<tr><td class="picked">Money in whole cents</td><td>Nights times a price is exact</td><td>Floats round, and a total one cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask about two desks booking at once. Picture two guests asking for the last single room on the same night. Both calls scan the rooms, both see room 101 free, and both create a booking. Two bookings now hold one room on one night, which no rule allows. The same race can hand one booking id to two guests, because both read the same count of bookings.</p>
+<p>The fix is to make finding a room and creating the booking one step, and that step already is the front desk's <code>book</code>. Put one lock on the front desk and take it in every method. The writers need it because they check and then change. The readers, such as <code>freeRooms</code>, need it too, or they see a check-out with half of its work done. In Java that is <code>synchronized</code> on the desk's methods. In Python it is a lock held around their bodies.</p>
+<p>Check-in has its own race. Two calls could both see the room ready, and both occupy it. Holding the same lock across the room's check and its change closes that. Nothing below the desk needs a lock of its own: rooms, bookings and the reservations are only ever touched from a desk method that already holds it.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per hotel is right at this size. A lock per room type, or per room, only comes up if the interviewer pushes on many desks at once. Then a call that touches one room takes that room's lock, and a group of rooms must be taken in number order so two groups cannot wait on each other.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py      Hotel, which the tests call
+desk.py          FrontDesk: every rule
+models.py        Room, Booking, Bill, Charge
+reservations.py  Reservations
+pricing.py       Rates</code></pre>
+<pre data-lang="java"><code>Hotel.java
+FrontDesk.java
+Room.java          also holds the room types and states
+Booking.java       also holds the booking states
+Reservations.java
+Rates.java
+Bill.java
+Charge.java</code></pre>
+<p>Add a small demo that books two rooms, checks a guest in, adds a charge, checks out and prints the bill lines. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get booking passing before you make anything pretty: a clash test that works beats a fine set of classes that does not. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where does the clash test live?" In one place, the reservations, and booking calls it.</li>
+<li>"Why is there no Guest class?" Because it would have no behaviour. A name on the booking is enough.</li>
+<li>"Why can a room with bookings be free?" Free means clean and empty right now, and that is the room's own fact.</li>
+<li>"What does book return when nothing fits?" The empty string, and no id is used.</li>
+<li>"How would you test the bill alone?" Make a bill with nights, a price and some charges, and call its total. No desk needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things later stages add. Leave those out until their stage.</p>
+
+<h4 data-stage="booking"></h4>
+<p>Write down once what a stay holds. A stay from night 1 to night 3 sleeps in nights 1 and 2, so it holds the nights from its start up to, but not including, its end. {{fig:nights}} shows two stays that meet on night 3 without sharing it.</p>
+<figure data-figure="nights"></figure>
+<p>Then two stays clash only if each starts before the other ends. {{fig:overlap}} runs the test on two pairs. The test lives on the booking, and it is one line.</p>
+<figure data-figure="overlap"></figure>
+<pre data-code="Booking.blocks"></pre>
+<p>The reservations keep every booking in one map by id, in the order made. Asking whether a room is free is a scan of that map for a booking on the room that blocks the nights. The id is the map's size plus one, so a refused booking, which is never stored, uses no id, and a cancelled one keeps its id.</p>
+<pre data-code="Reservations.isFree"></pre>
+<p>Rooms sit in one list in number order. The desk walks it and takes the first room of the right type that is free.</p>
+<pre data-code="FrontDesk.book"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>book</code></td><td>O(rooms x bookings)</td><td>For each room of the type, one scan of the bookings</td></tr>
+<tr><td><code>available</code></td><td>O(rooms x bookings)</td><td>The same scan, counting instead of stopping</td></tr>
+<tr><td><code>cancel</code>, <code>room_of</code></td><td>O(1)</td><td>One lookup by id</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> stays that share exactly one night, stays that meet back to back, a short stay inside a long one, an empty guest, an unknown type, a start that is not below the end, a negative start, a cancelled booking whose room is free again, and a refused booking that must use no id.</p>
+
+<h4 data-stage="stay"></h4>
+<p>A room gets a status, and the status changes only through four small moves, so nothing outside can set it to a value it likes. {{fig:room}} drew them. Cleaning turns a dirty room free and refuses everything else.</p>
+<pre data-code="Room"></pre>
+<p>A booking gets a state and the night it checked in. Checking in needs a booking that is still booked, a night inside the stay, and a room that is ready. A late arrival is fine. A dirty or occupied room changes nothing, and the answer is nothing.</p>
+<pre data-code="FrontDesk.checkIn"></pre>
+<p>The free list is a scan of the rooms for the type whose status is free. It comes out in number order for free, because the rooms are kept in that order. Checking out sets the room dirty and records the night.</p>
+<p>After an early check-out the booking blocks only up to the night it left, which is why <code>blocks</code> picks the check-out night as its last once the guest is out. {{fig:early}} shows the nights that come back.</p>
+<figure data-figure="early"></figure>
+<p>Every call here is O(1) except the free list, which is O(rooms), and the bookings scan that check-in does not need. Cancel now refuses a booking that has been checked in.</p>
+<p><b>Tests that catch people:</b> checking in before the first night or on the last, checking in to a dirty room and again after cleaning, a check-out on the check-in night, a check-out after the booked end, cleaning a room that is not dirty or does not exist, a cancelled booking that must not check in, and a check-out that frees later nights for another guest.</p>
+
+<h4 data-stage="bill"></h4>
+<p>Add <code>Rates</code> beside the reservations. It keeps one map from room type to cents a night, so setting and reading a price are O(1). A price that was never set is 0, and a bad type or a negative price is ignored. Extras are charges kept in order on the booking, and a charge is accepted only while the guest is in the hotel.</p>
+<p>The bill is made once, at check-out, by copying the nights stayed, the rate in force at that moment and the extras so far. After that nothing can change it, so a later price cannot reach it.</p>
+<pre data-code="FrontDesk.checkOut"></pre>
+<pre data-code="Bill.total"></pre>
+<p>The lines are the first line for the nights, such as <code>room 2 x 100</code>, then one line for each extra in the order added. A guest with no bill gets -1 for the total and an empty list for the lines. The cost of a bill is O(extras).</p>
+<p><b>Tests that catch people:</b> a price never set, a price that changes after check-out, an extra with an empty name or an amount of 0 or below, an extra before check-in or after check-out, a stay that began late or ended early, two guests whose bills must not mix, and a charge too large for 32 bits. In Java keep money as a <code>long</code>.</p>
+
+<h4 data-stage="extend"></h4>
+<p>A longer stay is the same question as a booking, asked for fewer nights: is this room free from the booking's old end up to the new one? The booking's own nights stop at its old end, so they never block the added nights, and no special case is needed. The new end must be later than the old one, the booking must be booked or in the hotel, and the room never changes.</p>
+<pre data-code="FrontDesk.extend"></pre>
+<p>Nothing else moves. The bill counts nights from check-in to check-out, so a longer stay prices itself. The cost is one scan of the bookings.</p>
+<p><b>Tests that catch people:</b> an end that is not later, an unknown or cancelled booking, a guest who has already left, a next guest who holds a night in the way, extending more than once, and extending then cancelling.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="extend">"A guest wants to stay two more nights."</h4>
+<div class="strip">
+<div class="cls changed"><b>FrontDesk</b> <span>one new method that asks the clash test about the added nights</span></div>
+<div class="cls changed"><b>Hotel</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Reservations, Booking</b> <span>same</span></div>
+<div class="cls"><b>Room, Bill, Rates</b> <span>same</span></div>
+</div>
+<p>The same test that books a room is asked for just the added nights, and the booking's own nights end where the new ones begin, so nothing else changes.</p>
+
+<h4 data-twist="seasonal-rates">"Nights at the weekend cost more than weeknights."</h4>
+<div class="strip">
+<div class="cls changed"><b>Rates</b> <span>prices one night of a type, not a flat rate</span></div>
+<div class="cls changed"><b>Bill</b> <span>sums a price for each night, instead of multiplying</span></div>
+<div class="cls changed"><b>FrontDesk</b> <span>hands the bill the check-in night and the rates</span></div>
+<div class="cls"><b>Room, Booking, Reservations</b> <span>same</span></div>
+</div>
+<p>Pricing is one part that turns a night and a type into a price, and the rest only asks it. Bills are still fixed at check-out, so a bill that is made keeps its lines. The line <code>room N x R</code> no longer fits, and the spec would need to say what replaces it.</p>
+
+<h4 data-twist="upgrade">"When no double room is free, the guest may get a suite at the double price."</h4>
+<div class="strip">
+<div class="cls changed"><b>FrontDesk</b> <span>tries the types in an order when it chooses a room</span></div>
+<div class="cls changed"><b>Booking</b> <span>remembers the type that was paid for</span></div>
+<div class="cls changed"><b>Bill</b> <span>priced by that type, not the room's</span></div>
+<div class="cls"><b>Room, Reservations, Rates</b> <span>same</span></div>
+</div>
+<p>Choosing a room is its own rule, tried type by type, and the clash test does not change. The trap is the bill: it follows the type the guest paid for, so the booking must keep that, because the room it got now says suite.</p>
+
+<h4 data-twist="group-booking">"A group wants five rooms for the same nights, all or none."</h4>
+<div class="strip">
+<div class="cls changed"><b>FrontDesk</b> <span>finds all the rooms first, then creates the bookings</span></div>
+<div class="cls changed"><b>Hotel</b> <span>one more call, returning several ids</span></div>
+<div class="cls"><b>Reservations, Booking, Room</b> <span>same</span></div>
+</div>
+<p>Check that every room can be had before taking any, so nothing is left half done. Each room then gets an ordinary booking, so cancel, check-in and the bill need no new code.</p>
+
+<h4 data-twist="cleaning-steps">"Housekeeping now has two steps, cleaning and then an inspection."</h4>
+<div class="strip">
+<div class="cls changed"><b>Room</b> <span>gains a state and one more move</span></div>
+<div class="cls changed"><b>FrontDesk</b> <span>one more call to pass the move along</span></div>
+<div class="cls changed"><b>Hotel</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Booking, Reservations, Bill, Rates</b> <span>same</span></div>
+</div>
+<p>Only the room's own moves change. Check-in and the free list still ask the room whether it is ready, and a room awaiting inspection answers no, with nothing else edited.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Single, Double and Suite classes that differ only by a word.</li>
+<li>Counting both the first and the last night, so a guest leaving and one arriving on the same night clash.</li>
+<li>A booked flag on the room instead of the nights a booking holds, so a room cannot be free tonight and booked next week.</li>
+<li>Working a room's state out from the bookings, so a dirty room shows up on the free list.</li>
+<li>Using an id for a refused booking, or reusing the id of a cancelled one.</li>
+<li>Writing a bill by multiplying at the time it is asked, so a later price changes it.</li>
+<li>Letting a charge land on a guest who is not in the hotel.</li>
+<li formats="machine-coding implementation">Money as a float. Cents are whole numbers.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false, -1 or 0.</li>
+<li formats="classic machine-coding">No answer for two guests taking the last room at once.</li>
+</ul>
+</section>

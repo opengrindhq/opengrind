@@ -1,0 +1,237 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A file system looks like a question about files and folders. It is really a question about paths. Every call starts with a string, and the string has to lead to the same place however it is written. The marks go to the person who turns that string into names once, in one place, and then builds a small tree that treats a file and a folder alike.</p>
+<p formats="classic">The prompt is only: design a file system that lives in memory. None of what follows is on the table until you ask. Ask first what a path looks like and what refuses a call, because those answers decide the classes. Permissions and links can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What does a path look like, and what about double slashes, dots and paths that don't start at the root?</p><p><b>Interviewer:</b> Always from the root, starting with a slash. Empty parts and single dots are skipped, a double dot steps back one part and never above the root. Anything not starting with a slash is not valid.</p></div>
+<div class="talk"><p><b>You:</b> Can a file and a folder share a name, and does case matter?</p><p><b>Interviewer:</b> Not in the same folder. Case matters, so A and a are different names.</p></div>
+<div class="talk"><p><b>You:</b> Does mkdir make the missing folders above, and does writing a file make its folders?</p><p><b>Interviewer:</b> mkdir makes every missing folder on the way, and refuses if anything is already at that path. Writing a file needs its folder to exist already, and replaces the content of a file that is there.</p></div>
+<div class="talk"><p><b>You:</b> In what order does ls list, and how do I tell files from folders?</p><p><b>Interviewer:</b> Sorted by name in character order, with a slash after each folder. On a file it gives just the file's name. On nothing it gives an empty list.</p></div>
+<div class="talk"><p><b>You:</b> Is the target of a move the folder to move into, or the new path itself?</p><p><b>Interviewer:</b> The new path itself. Moving /a/f to /b/g puts the entry in /b under the name g.</p></div>
+<div class="talk"><p><b>You:</b> When is a move refused, and can a folder be moved into itself?</p><p><b>Interviewer:</b> If either path is bad or the root, the source is missing, the target is taken, the target's folder doesn't exist, or the target is inside the source. A refused move changes nothing at all.</p></div>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be carried out?</p><p><b>Interviewer:</b> Nothing throws. It changes nothing and returns false, the empty string or an empty list.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Always from the root, dots and double dots resolved" says there is one way to read a path, so there should be one piece of code that does it. "A refused call changes nothing" says every reason to refuse must be found before the first change. And "a folder and a file share one set of names" says the tree needs one kind of thing that a folder can hold, which a file and a folder both are.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Make folders and files by path, write and read file text, and list a folder in a fixed order.</li>
+<li>Remove a file or a whole folder, and move an entry to a new path, each all or nothing.</li>
+<li>Say how big a file or a folder is, and find entries by name anywhere below a folder.</li>
+<li>Later, as talk: links, permissions, copying, watchers and surviving a restart.</li>
+</ul>
+<p class="note">Left out, and said out loud: a current folder and relative paths, times, owners and rights, binary content, and anything on disk. A file is a name and some text. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: file system, path, file, folder, name, content, root. Keep a noun only if it has behaviour of its own. A path has some: it is cut into parts once, and it can say whether it is the root, what its parent is and whether it lies inside another path. A name is only a string, so it stays one. A file and a folder both have a name and both answer what a listing shows and how big they are, so they share one parent type. What is left is six classes, counting the one the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>FileSystem</b></td><td>One tree</td><td>Passes each call along, so the tests see eight methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>FileTree</b></td><td>The root folder</td><td>Walks a path down to its entry, and checks every reason to refuse before it changes anything</td><td>Cut a path into parts, or know how a folder adds up what is inside it</td></tr>
+<tr><td><b>Path</b></td><td>The list of parts</td><td>Turns text into parts once, with empty parts, dots and double dots resolved. Says its name, its parent and whether it lies inside another path</td><td>Look at the tree</td></tr>
+<tr><td><b>Entry</b></td><td>A name</td><td>The shape that file and folder share: what a listing shows, how big it is, and how it joins a search</td><td>Hold children or text</td></tr>
+<tr><td><b>File</b></td><td>Its text</td><td>Answers for itself: its size is its length, and it lists as its own name</td><td>Know which folder holds it</td></tr>
+<tr><td><b>Directory</b></td><td>Its entries by name</td><td>Finds, adds and removes one child by name, and adds up everything inside it for size, listing and search</td><td>Resolve a path of several parts</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The tree walks and decides. A path only reads text. A folder answers for what is inside it and never for anything above. None of them reaches into another's job, and an entry doesn't know its parent, which is why a move is just one unlink and one link.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>FileSystem</code> owns a <code>FileTree</code> and nothing else. The tree owns the root <code>Directory</code> and uses <code>Path</code> to read every text it is given. <code>File</code> and <code>Directory</code> both extend <code>Entry</code>, and a <code>Directory</code> holds many entries by name. What the later stages added is drawn in colour, so you can see that they only add methods.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the loop from <code>Directory</code> to <code>Entry</code>. A folder holds entries, and a folder is itself an entry, so a folder can hold a folder, to any depth. This is the composite shape: callers hold an <code>Entry</code> and never ask which kind it is. Where the tree really must know, it asks <code>asDirectory</code> or <code>asFile</code>, which return the entry itself or nothing. That is the one difference from a type test, and it means a new kind of entry never changes the tree's code.</p>
+<p>The second is the line from <code>FileTree</code> to <code>Path</code>. It is dashed because the tree makes a path for each call and keeps none. Everything that depends on the shape of a text, such as what a double dot does, lives in <code>Path.parse</code>. If a rule about paths changes, one method changes.</p>
+<p>In Python, <code>Entry</code> is a plain base class whose size, label, listing and collect raise until a subclass fills them in. In Java it is abstract and the compiler enforces the same thing. A folder keeps its entries in a hash map, and no answer depends on that map's order: every list is sorted before it leaves.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:write-call}} follows the plainest write, <code>writeFile('/a/f', 'hello')</code>, where <code>/a</code> is a folder and f is not there yet. The tree has the path cut into parts, refuses the root, finds the parent folder and asks it whether the name is taken. Only then does it add the new file. A refused write leaves nothing behind.</p>
+<figure data-figure="write-call"></figure>
+<p>{{fig:move}} follows <code>move('/a/f', '/b/g')</code>, where <code>/a</code> holds f and <code>/b</code> has no g. Watch the order. The tree reads both texts and runs the refusals that need only the paths. It then finds both parent folders and looks at the source and the target name. Only when every one of those has passed does it make its changes: unlink from the old folder, rename, link into the new one. Nothing between the three changes can fail.</p>
+<figure data-figure="move"></figure>
+<p>If any check fails, the tree returns false before the first change, so the tree is exactly as it was. That is how a move is kept whole: not by undoing a step, but by never starting one that might not finish. Because the same entry object is moved, a folder keeps everything inside it without any of it being touched.</p>
+<p><b>Reading a path</b> is shown in {{fig:parse}}. The text is cut at its slashes. Empty pieces and single dots are skipped, a double dot drops the last part kept, and what remains is the list of names to walk. That list is what every method uses, so <code>/a//b/</code>, <code>/a/./b</code> and <code>/a/c/../b</code> are the same place for every call. A double dot at the top has nothing to drop and does nothing, so <code>/..</code> is the root.</p>
+<figure data-figure="parse"></figure>
+<p><b>Making a folder</b> walks the same list and adds any folder that is missing. If a file is met on the way, the call returns false. That can only happen before the first new folder is made, because everything below a new folder is new too. So a refused mkdir never leaves half a branch behind. <b>Writing a file</b> finds the parent folder first and refuses if it is missing or is a file. <b>Removing</b> unlinks the entry from its parent, and everything below it goes with it in the same step.</p>
+<p>A path has a short life, and {{fig:path-life}} draws all of it. Nothing is there, or a file, or a folder. Every call has an answer in each state, and the note under a state says what a call does there. Drawing it early settles what write_file does on a folder and what mkdir does on a file before the interviewer asks.</p>
+<figure data-figure="path-life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Composite</td><td><code>Entry</code>, with <code>File</code> and <code>Directory</code></td><td>Callers treat a file and a folder alike, and a folder answers for everything inside it. A new kind of entry doesn't change the walk.</td></tr>
+<tr><td class="good">Facade</td><td><code>FileSystem</code></td><td>Callers see eight methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Value object</td><td><code>Path</code></td><td>Text is turned into parts once. Every method then agrees on what a path means.</td></tr>
+<tr><td class="bad">Visitor</td><td>Left out</td><td>Nothing yet. Size, listing and search are three short methods, and a visitor earns its place only when operations pile up.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh file system for each case.</td></tr>
+<tr><td class="bad">A node that knows its parent</td><td>Left out</td><td>Nothing. A back link must be kept right on every move, and nothing here needs to walk upward.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A path is cut into parts once, in one class</td><td>Dots, double dots and empty parts are handled in one method, so every call resolves a path the same way</td><td>Splitting the text inside each method repeats the rules, and two copies drift apart</td></tr>
+<tr><td class="picked">A tree of entries, each folder holding its children</td><td>A move is one unlink and one link, and a removal drops a whole branch by cutting one reference</td><td>A flat map from full path to content makes every move and removal rewrite each key below, and an empty folder has no place in it</td></tr>
+<tr><td class="picked">File and folder share one parent type</td><td>The walk, the listing and the search ask an entry and let it answer, with no type test in the tree</td><td>A type test in every method grows with every new kind of entry</td></tr>
+<tr><td class="picked">Every refusal is checked before the first change</td><td>A refused call leaves the tree exactly as it was, with nothing to undo</td><td>Changing first and repairing on failure needs an undo, and the undo can fail too</td></tr>
+<tr><td class="picked">Inside is tested on parts, not on text</td><td>Source <code>/a</code> and target <code>/ab/c</code> are not related, which a text prefix test gets wrong</td><td>A prefix test on the text refuses a legal move, and so does a plain contains test</td></tr>
+<tr><td class="picked">Names are sorted when read, not kept sorted</td><td>A folder is a hash map with cheap lookups and no order to maintain. Listing sorts a copy of the names.</td><td>A sorted map pays for order on every write, and nothing needs order except listing and search</td></tr>
+<tr><td class="picked">find sorts the full paths at the end</td><td>Sorting names folder by folder does not give full path order, because the slash sorts after a dash</td><td>Trusting the walk's order puts <code>/a-b/k</code> after <code>/a/k</code>, and the spec says the other way round</td></tr>
+<tr><td class="picked">Size is added up when asked</td><td>Nothing to keep right when a file is written, moved or removed</td><td>A total cached on each folder must be fixed on every ancestor of every change</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when two threads use the tree at once. Take two calls to <code>mkdir('/a')</code> at the same moment. Both walk the root, both see no <code>a</code>, and both add one. The second add replaces the first, and anything already written under the first is lost. Two writes to a new file race the same way, and a reader can meet a move between its two steps, when the entry is in neither folder.</p>
+<p>The fix is to make each call one step. Put one lock on the tree and take it in every method, readers included, because a folder's hash map is not safe to read while another thread adds to it. In Java that is <code>synchronized</code> on the tree's methods. In Python it is a lock held around their bodies. Everything below the tree is only reached from inside those methods, so folders and entries need no lock of their own, and <code>Path</code> never changes after it is made, so it needs none either.</p>
+<p>The cost of one lock is that a slow call blocks every other. Size and find walk everything below a folder, so on a large tree they hold the lock for a long time. The next step is a lock that lets many readers in together and one writer alone, since listing, reading, size and find only read. A lock per folder is possible but hard to get right: a move would hold two, and two moves in opposite directions could each hold one and wait for the other. Always take them in the same order, such as by path, and they can't.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per tree is right at this size. Anything finer only comes up if the interviewer pushes on many threads and a very large tree.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py     FileSystem, the class the tests call
+file_tree.py    FileTree: the walk and every refusal
+paths.py        Path
+entries.py      Entry, File, Directory</code></pre>
+<pre data-lang="java"><code>FileSystem.java
+FileTree.java
+Path.java
+Entry.java
+File.java
+Directory.java</code></pre>
+<p>Python keeps the three entry classes in one file because they are short and always read together. Java puts one type in each file. The Java files have no package line and sit side by side. Add a small demo that makes a few folders and files, moves one, removes another and prints a listing. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: paths that resolve and folders that list beat a clever design that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where does a double dot get handled?" In <code>Path.parse</code>, and nowhere else.</li>
+<li>"Why can a folder hold a folder?" Because both are entries, and a folder holds entries.</li>
+<li>"What if a move is refused halfway?" It can't be: every refusal is found before the first change.</li>
+<li>"Why no parent link on an entry?" Nothing walks upward. A move only needs the two parent folders, which the tree finds from the paths.</li>
+<li>"How would you test <code>Path</code> alone?" Parse a few texts and compare their parts. No tree needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it may already carry a method a later stage uses. Leave those out until their stage.</p>
+
+<h4 data-stage="files-and-folders"></h4>
+<p>Start with the one piece every call needs: turning text into parts. Do it in a small class, so no other code looks at slashes or dots. A text that doesn't start with a slash gives nothing, and is refused by every method that receives it. Single dots and empty pieces are skipped, and a double dot drops the part before it.</p>
+<pre data-code="Path.parse"></pre>
+<p>Folders hold their entries in a map from name to entry. That makes finding one child O(1), and walking a path costs one lookup for each part. The walk returns nothing as soon as a part is missing, or when it would step into a file.</p>
+<pre data-code="FileTree.resolve"></pre>
+<p>Making folders reuses the walk but adds what is missing. The first check, that nothing is at the path, is what refuses a folder that exists already, and it means a file in the way can only appear before anything has been added.</p>
+<pre data-code="FileTree.mkdir"></pre>
+<p>Writing a file finds the parent folder, refuses if it is missing or is a file, and either adds a file or replaces the text of the one that is there. Reading gives the text of a file, and the empty string for everything else. Listing asks the entry for its listing, and a folder sorts its names and puts a slash after each folder.</p>
+<pre data-code="Directory.listing"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>mkdir</code>, <code>write_file</code>, <code>read_file</code></td><td>O(depth)</td><td>One parse, then one map lookup for each part</td></tr>
+<tr><td><code>ls</code> on a folder</td><td>O(k log k)</td><td>A sort of the k names in that one folder</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> paths with double slashes, dots and double dots that must mean one place, a path that doesn't start at the root, the root itself, a file or a folder in the way, a name that is a file and a folder in different places, an empty file, and a listing where a capital letter sorts before a small one and the slash doesn't count.</p>
+
+<h4 data-stage="move-and-remove"></h4>
+<p>Removing finds the parent folder and unlinks the name. Everything below goes with it, because nothing else points at it. It refuses the root, a bad path and a missing entry. Nothing is scanned, so the cost is O(depth).</p>
+<p>A move is the stage's real test. It is one unlink and one link, so all the care goes into the checks before. {{fig:within}} shows the one that people get wrong. A target is inside the source when its parts begin with all of the source's parts. Comparing parts is right, and comparing text is wrong: <code>/ab</code> starts with <code>/a</code> as text but is not inside it.</p>
+<figure data-figure="within"></figure>
+<pre data-code="FileTree.move"></pre>
+<p>The target is the full new path, so the entry's name becomes the last part of it. The entry is the same object, so a folder arrives with everything it held. A target equal to the source is refused by the same rules, because it is inside the source. Both parent folders must exist, and the target's name must be free. Moves and removals are O(depth).</p>
+<p><b>Tests that catch people:</b> a target that is taken, a target whose folder is missing or is a file, a folder moved into itself, <code>/ab</code> beside <code>/a</code>, the root as either path, a move onto the same path, messy paths that resolve to real ones, a removal twice, and a folder removed with several levels below it.</p>
+
+<h4 data-stage="sizes-and-search"></h4>
+<p>Size is asked of an entry, and each kind answers for itself. A file says how many characters its text has. A folder adds up its children, and each child answers the same question, so the recursion is one short method. {{fig:size}} shows it on a small branch: folders count nothing of their own, and an empty folder is 0.</p>
+<figure data-figure="size"></figure>
+<pre data-code="Directory.size"></pre>
+<p>Search goes the same way. The tree finds the folder and hands it the path text and the wanted name. The folder visits its children by name, depth first, adds a path when a name matches, and lets each child do the same. A file has nothing below it, so its collect does nothing. The folder itself is never a match, because its children are read, not it.</p>
+<pre data-code="Directory.collect"></pre>
+<p>The tree sorts the finished list once. Sorting the names folder by folder isn't enough, because full paths compare differently: a dash sorts before a slash, so <code>/a-b/k</code> comes before <code>/a/k</code> even though the walk meets <code>/a</code> first.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>size</code></td><td>O(entries below)</td><td>Every file below is visited once. Keep a total on each folder only if it is called often.</td></tr>
+<tr><td><code>find</code></td><td>O(n log n)</td><td>A walk of everything below, then a sort of the matches. Each folder also sorts its names as it goes.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an empty folder and an empty file, a size after an overwrite, a move or a removal, a size for nothing at all, a folder named like the one being searched, find on a file or on nothing, and a result that is sorted by full path rather than by name.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">None of these is a stage. If time is left after the last stage, you may get one to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="links">"Users want links, an entry that points at another path."</h4>
+<div class="strip">
+<div class="cls new"><b>Link</b> <span>a third kind of entry, holding the path it points at</span></div>
+<div class="cls changed"><b>FileTree</b> <span>the walk follows a link, up to a fixed number of times</span></div>
+<div class="cls changed"><b>FileSystem</b> <span>one more call to make a link</span></div>
+<div class="cls"><b>Entry, File, Directory</b> <span>same</span></div>
+<div class="cls"><b>Path</b> <span>same</span></div>
+</div>
+<p>A link is another entry, so callers still treat all three kinds alike. The walk is the one place that follows it, and it counts the links it follows and stops at a cap, so two links pointing at each other can't loop forever. Removing a link removes the link and not its target, because remove unlinks a name. Size must not count the target twice, so a link answers 0 for size.</p>
+
+<h4 data-twist="permissions">"Every entry has an owner and rights, and every call says who is asking."</h4>
+<div class="strip">
+<div class="cls changed"><b>Entry</b> <span>gets an owner and read and write rights</span></div>
+<div class="cls changed"><b>FileTree</b> <span>one check in the walk, and one before each change</span></div>
+<div class="cls changed"><b>FileSystem</b> <span>every call takes the asker</span></div>
+<div class="cls"><b>File, Directory, Path</b> <span>same</span></div>
+</div>
+<p>The rights are data on each entry. The check sits in the walk, so no method can forget it. A move needs write rights on both folders, and they are checked with the other refusals, before anything changes. The call signatures all change, so ask whether the asker can be set once, in the constructor or by one call, to keep today's callers working.</p>
+
+<h4 data-twist="copy">"Add copy, which duplicates a file or a whole folder at a new path."</h4>
+<div class="strip">
+<div class="cls changed"><b>Entry</b> <span>one more method: make a duplicate of yourself</span></div>
+<div class="cls changed"><b>File</b> <span>duplicates its text</span></div>
+<div class="cls changed"><b>Directory</b> <span>duplicates each child under the same name</span></div>
+<div class="cls changed"><b>FileTree</b> <span>the same refusals as a move, then adds the new entry</span></div>
+<div class="cls changed"><b>FileSystem</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Path</b> <span>same</span></div>
+</div>
+<p>Each kind knows how to duplicate itself, so a folder's version is a loop over its children and the tree never asks which kind it holds. The refusals are the same as a move's, found first. The duplicate is built whole before it is added, so a refused or failed copy leaves nothing behind.</p>
+
+<h4 data-twist="watchers">"A program wants to be told whenever anything changes inside a folder it is watching."</h4>
+<div class="strip">
+<div class="cls new"><b>Watcher</b> <span>one method that is told what changed and where</span></div>
+<div class="cls changed"><b>FileTree</b> <span>keeps the watchers by folder, and tells them after a change that worked</span></div>
+<div class="cls changed"><b>FileSystem</b> <span>one more call to add a watcher</span></div>
+<div class="cls"><b>Entry, File, Directory, Path</b> <span>same</span></div>
+</div>
+<p>Every change already goes through the tree, so the tree is where watchers are told. A change deep inside reaches the watchers of every folder above it, which the tree finds from the path's own parts. A refused call changes nothing and tells no one. Tell them after the change, not before, so a watcher that reads the tree sees the new state.</p>
+
+<h4 data-twist="restart">"The tree must survive a restart. What if the machine stops halfway through a move?"</h4>
+<div class="strip">
+<div class="cls new"><b>Journal</b> <span>an append-only record of each change, numbered</span></div>
+<div class="cls changed"><b>FileTree</b> <span>writes a record before each change, and replays the records at start</span></div>
+<div class="cls changed"><b>FileSystem</b> <span>hands the tree its journal</span></div>
+<div class="cls"><b>Entry, File, Directory, Path</b> <span>same</span></div>
+</div>
+<p>In memory a move can't be half done: every check runs first, and the unlink and the link that follow can't fail. It becomes real once the tree is saved, because then a move is two writes that a crash can split. So save one thing instead of two. Write one record of the whole move and wait until it is on disk, then change the tree. A record cut short by the crash fails its length or checksum and is dropped on restart, so that move never happened. On restart, load the last saved copy and apply every later record in order, each once.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Splitting the path text inside each method, so the rule for a double dot exists in eight copies.</li>
+<li>A flat map from full path to content, which makes every move and removal rewrite keys and gives an empty folder no home.</li>
+<li>A type test on every entry in every method, instead of letting a file and a folder answer for themselves.</li>
+<li>Changing the tree before every refusal has been checked, so a refused mkdir or move leaves part of its work behind.</li>
+<li>Testing that a target is inside the source on text, so <code>/ab</code> is refused as being inside <code>/a</code>.</li>
+<li>Forgetting that a name is taken by a file as well as by a folder.</li>
+<li formats="machine-coding implementation">Listing in the order the hash map gives, which differs between languages. Sort the names.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, the empty string, an empty list or -1.</li>
+<li formats="classic machine-coding">No answer for two threads making the same folder at once.</li>
+</ul>
+</section>

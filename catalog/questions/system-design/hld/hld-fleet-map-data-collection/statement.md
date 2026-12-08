@@ -1,0 +1,3 @@
+Design a system that coordinates a fleet of vehicles driving around to gather data for a map. Each vehicle records roads and their surroundings, uploads what it captured, and the team turns those raw recordings into map updates that people rely on for navigation.
+
+The fleet covers a huge area, vehicles often drive where the connection is poor, and roads change all the time, so correctness, freshness, and cost all matter. Cover how the system decides which roads to drive and how often, how uploads are handled when connectivity is unreliable, how raw data becomes trusted map changes, and how the team can tell whether the map is up to date and where it is still stale.

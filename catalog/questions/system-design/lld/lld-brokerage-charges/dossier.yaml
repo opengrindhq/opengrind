@@ -1,0 +1,303 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do rates come from a database or a file?
+    answer: Not in what you build. They are set through calls while the program runs. Be ready to say where they would be loaded from.
+  - question: Is there more than one currency?
+    answer: No. Every amount is cents of one currency.
+  - question: Does a trade have a date or a time?
+    answer: No. Every quote uses the rates as they are now.
+  - question: Is there a minimum charge, or a fee per contract?
+    answer: No. Only the kinds of charge the requirements name.
+  - question: How many segments and charges should I expect?
+    answer: A handful of segments with a few charges each, and many quotes for every change of rate.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what happens if rates change while quotes run, but don't build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the ChargeCalculator class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: ChargeCalculator
+    responsibility: The front door the tests call. It checks each request, builds the rule it describes and passes it on.
+  - class: RateCard
+    responsibility: Keeps each segment's charges in the order they were set, changes them while running, and prices a trade by walking them.
+  - class: Charge
+    responsibility: One named charge of a segment, pairing its rule with the side of the trade it applies to.
+  - class: FeeRule
+    responsibility: The one question every kind of charge answers, how many cents on this trade, so the pricing never asks which kind it has.
+    optional: true
+  - class: FlatFee
+    responsibility: The same cents on every trade.
+  - class: PercentFee
+    responsibility: A share of the trade's value in parts per million, rounded once to the nearest cent.
+  - class: CappedFee
+    responsibility: Wraps any rule and never answers more than a cap, for the card's caps and a plan's alike.
+  - class: TaxFee
+    responsibility: A share of other charges already worked out on the same trade, read from the breakdown.
+  - class: Breakdown
+    responsibility: The whole-cent lines of one trade in order, read back by taxes, totalled and written for the customer.
+  - class: Plan
+    responsibility: A customer's fixed amounts and caps, which change a charge's rule just before it is worked out.
+
+approaches:
+  - id: one-method
+    name: One method with a branch per segment
+    idea: The class the tests call has one quote method with a branch per segment, and the rates are constants or fields set inside it.
+    keyInsight: It prices the first trades, but a new instrument or a new charge means editing the method, and rates can't change without a release.
+    commonMistakes:
+      - Money in floating point, so lines are off by a cent.
+      - A tax that works brokerage out again from the value.
+  - id: rates-in-a-table
+    name: Rates in a table, a switch on the kind of charge
+    idea: Each segment keeps a list of charges, each a name, a kind and some numbers, and the pricing loop switches on the kind.
+    keyInsight: Rates are data now, so a new instrument is free. But every new kind of charge and every plan adds a case inside the loop, and caps get copied into each case.
+    commonMistakes:
+      - The total rounded once instead of each line.
+      - Plans applied to the finished breakdown, so taxes are on the wrong amount.
+  - id: rules-composed
+    name: A rule object per charge, composed, walked in order
+    strong: true
+    idea: >-
+      Each charge holds a rule object, and every rule answers how many cents on this trade, given the lines worked out so
+      far. Flat, a share of the value, a cap around any rule and a tax on earlier charges are four small classes. The rate
+      card walks a segment's charges in the order they were set, skips those for the other side, lets the plan swap or
+      wrap each rule, and adds each whole-cent line to a breakdown.
+    keyInsight: >-
+      Working charges out one at a time, in order, each whole before the next, makes the lines add up, lets a tax read
+      the very amounts on the trade, and puts the plan's change before the tax. A new kind of charge is one class.
+    commonMistakes:
+      - A tax allowed to name a later charge, so the order no longer works.
+      - Lines kept in a hash map, so their order changes between runs.
+
+wrongApproaches:
+  - id: floating-money
+    idea: Keep amounts and rates as floating point and round at the end.
+    whyWrong: Sums of fractions are not exact in binary, so a line can be off by a cent and two languages can disagree.
+    counterexample: A charge of 0.015 percent on 10,000 cents should print as a cent and a half rounded. Show me what your code prints and why.
+    probe: Which unit would make every amount a whole number?
+    figures: [rounding]
+  - id: round-the-total
+    idea: Add up the exact amounts and round the total, rounding the lines only for display.
+    whyWrong: The rounded lines and the rounded total can disagree, so the customer sees a breakdown that doesn't add up.
+    counterexample: Three charges each come to a cent and a half. What do the lines show, and what does the total show?
+    probe: Where should rounding happen so the lines and the total can never disagree?
+    figures: [rounding]
+  - id: switch-on-kind
+    idea: Store each charge as a kind and some numbers, and switch on the kind wherever amounts are worked out.
+    whyWrong: Every new kind of charge edits the pricing loop, and a cap has to be copied into each case.
+    counterexample: A new kind of charge arrives that is a fixed amount for every unit traded. Which lines of your pricing code change?
+    probe: What if each kind of charge could answer for itself how much it is?
+    figures: [classes:base]
+  - id: tax-from-value
+    idea: Work a tax out from the trade's value and the base charge's rate, instead of from the base charge's amount on this trade.
+    whyWrong: The tax ignores the cap on the base charge and anything that changed it, so it taxes money that was never charged.
+    counterexample: Brokerage is capped well below its percentage on a large trade. What is your tax on?
+    probe: Where could a tax find the amount of brokerage actually charged on this trade?
+    figures: [plan-order]
+  - id: adjust-after
+    idea: Price the trade from the card, then change some lines of the finished breakdown for the customer.
+    whyWrong: Anything worked out from a changed line, like a tax, was worked out before the change, so it is wrong.
+    counterexample: A customer pays less brokerage than the card says, and a tax is on brokerage. Walk me through the tax line.
+    probe: Should the customer's change happen before or after the charges that depend on it are worked out?
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+    figures: [plan-order]
+hints:
+  - level: 1
+    text: What unit makes every amount you print a whole number, with no rounding surprises?
+    when: Money is in floating point.
+  - level: 2
+    text: If each line is rounded by itself, what must the total be?
+    when: The total is rounded separately from the lines.
+  - level: 3
+    text: Could each charge carry an object that answers how many cents it is, so the loop that adds them never asks which kind it has?
+    when: The pricing loop switches on the kind of charge.
+  - level: 4
+    text: A cap is "this, but no more than that". Does it have to belong to one kind of charge?
+    when: A cap is a field copied into several kinds.
+  - level: 5
+    text: If one charge depends on another, what order must they be worked out in, and what should the later one read?
+    when: A charge that depends on others works them out again from the value.
+
+deepDives:
+  - question: Why does your breakdown always add up to the total?
+    goodAnswer: Each rule returns whole cents, rounded once inside it, and the total is the sum of the lines. Nothing is rounded twice or after summing.
+    stage: rates
+    push: >-
+      One new charge must round to the nearest ten cents instead. Where does that rounding live, and does the total still add up?
+    figures: [rounding]
+  - question: How do you add a new instrument, and a new kind of charge?
+    goodAnswer: A new instrument is a new segment with its charges set on the card, no code at all. A new kind of charge is one class with the amount method and one way to set it; the card and the breakdown don't change.
+    stage: rates
+    push: >-
+      The new kind is a fixed amount for each unit traded, and nothing in a trade gives a unit count yet. What changes outside the new class, and why?
+    figures: [classes:base, classes-map]
+  - question: Setting a charge that already exists keeps its place. Why does that matter?
+    goodAnswer: The order is what the customer reads, and later it decides what each charge can depend on. Replacing a rule in place keeps both, where removing and adding would move it to the end.
+    stage: rates
+    push: >-
+      Once a tax can read earlier charges, what would moving a replaced charge to the end break?
+    figures: [classes:base]
+  - question: What stops a tax on a charge that depends on the tax itself?
+    goodAnswer: A tax may only name charges that come before its place, checked when it is set. So no cycle can be stored, and one pass in order always has every amount a tax needs.
+    stage: conditions
+    push: >-
+      Someone removes a charge that a tax names. What should happen to the tax, and where is that checked?
+    figures: [classes:conditions]
+  - question: A tax names a charge that only applies to sells. What happens on a buy?
+    goodAnswer: That charge has no line on a buy, so it counts as 0 and the tax is on the rest. Nothing special is needed because the tax reads the breakdown of this trade.
+    stage: conditions
+    push: >-
+      The tax now names two charges and only one has a line on this trade. Walk me through the amount it reads.
+    figures: [classes:conditions]
+  - question: A plan caps brokerage and a tax is on brokerage. Walk me through a quote.
+    goodAnswer: The card walks the charges in order. For brokerage it asks the plan, which wraps the card's rule in a cap, and adds the capped line. The tax's rule then reads that line, so it is on the capped amount.
+    stage: plans
+    push: >-
+      A second plan waives brokerage completely. What lines does the breakdown show, and what is the tax on?
+    figures: [pricing, plan-order]
+  - question: A rate changes after a customer's plan capped that charge. Which rate does the plan use?
+    goodAnswer: The new one. The plan keeps only the cap and wraps whatever rule the card has at the time of the quote, so plans never hold stale copies of rates.
+    stage: plans
+    push: >-
+      Why does the plan wrap the card's rule at quote time instead of keeping a capped copy, and what would a copy cost you?
+    figures: [pricing, classes:plans]
+
+followUps:
+  - question: Customers now pick a plan. One pays nothing for delivery brokerage, another caps brokerage per order. How do plans fit in?
+    goodAnswer: A plan keeps a fixed amount or a cap per segment and charge, and changes the charge's rule just before it is worked out, by replacing it or wrapping it in the existing cap. Taxes then follow the plan, and the side rules stay on the card.
+    twist: plans
+    figures: [pricing, classes:plans]
+  - question: Options will now pay a fee per lot traded, not a share of the value. What changes?
+    goodAnswer: One new rule class. Because a rule now needs more than the value, the trade becomes a small object with value, side and lots, passed to every rule; the card, the breakdown and the plans don't change.
+    twist: per-lot
+    figures: [classes:base]
+  - question: Rates change on the first of next month, and a trade made before then must still be priced at today's rates. What changes?
+    goodAnswer: Each charge keeps its rules with the date each starts, and pricing picks the latest one in force on the trade's date, which comes in with the trade, never from a clock.
+    twist: effective-dates
+    figures: [classes-map]
+  - question: The operations team changes rates while thousands of quotes are running. What can go wrong?
+    goodAnswer: A quote could read a new brokerage and an old tax, a breakdown that was never true, or fail while a segment's charges are being changed. Build each change on a copy of the card and swap one reference, so a quote prices against one card from start to end and never waits.
+    twist: live-updates
+    figures: [pricing]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: Half a cent rounding up, three lines of a cent and a half totalling six, and a tax on a capped charge. Each one breaks quietly and the customer sees it.
+    figures: [rounding, plan-order]
+
+rubric:
+  - dimension: modelling
+    strong: Separates the card of segments, the charge, the rule kinds, the breakdown and the plan, and keeps money as whole cents.
+    weak: One method with a branch per segment, or charges as kinds and numbers switched on everywhere.
+  - dimension: extensibility
+    strong: A new instrument is data, a new kind of charge is one class, a cap wraps any rule; they can say which classes stay untouched for each twist.
+    weak: Every new instrument or charge edits the pricing code.
+  - dimension: correctness
+    strong: Lines round once each and add up, taxes read the amounts on this trade, plans apply before taxes, and a tax can't name a later charge.
+    weak: Off by a cent, taxes on uncapped amounts, or plans adjusting the finished breakdown.
+  - dimension: codeQuality
+    strong: Small rule classes with one method, one pricing loop, validation at the front door, no floating point near money.
+    weak: Long pricing methods with copied rounding and cap code, and magic numbers for rates.
+  - dimension: testing
+    strong: Tests halves, caps of 0, a tax on a one-side charge and a plan with a tax before the interviewer asks.
+    weak: Tests only one round-number trade.
+  - dimension: communication
+    strong: Asks how money is rounded and what the customer sees, says out loud why the order of charges matters, and names what is left out.
+    weak: Talks about databases and screens while the breakdown is unbuilt.
+
+# The reference's classes no one reads at the start, and the twists' words.
+neverReveal:
+  - strategy pattern
+  - decorator
+  - RateCard
+  - FeeRule
+  - CappedFee
+  - TaxFee
+  - per lot
+  - effective date
+safeWords:
+  - for: "strategy pattern"
+    say: "one small class for each kind of charge"
+  - for: "decorator"
+    say: "a rule that wraps another rule"
+  - for: "RateCard"
+    say: "the card of charges for each segment"
+  - for: "FeeRule"
+    say: "the rule that says how many cents"
+  - for: "CappedFee"
+    say: "a rule with a limit on top"
+  - for: "TaxFee"
+    say: "a charge worked out from other charges"
+  - for: "per lot"
+    say: "a fixed amount for each unit traded"
+  - for: "effective date"
+    say: "the day a rate starts"
+
+interviewerNotes: >-
+  The marks are in three places. Is money whole cents with each line rounded once, so the breakdown adds up? Is each
+  charge a rule object answering its own amount, so a new kind of charge is one class and rates are data? And are the
+  charges worked out in order, each seeing the finished lines before it, so a tax reads the capped or plan-changed amount?
+  Most candidates start with a switch on the kind of charge; let them, then ask what a new kind of charge would touch.
+  Watch for a tax computed from the value. Save ten minutes for twists: the plan shows whether order is understood, and
+  live updates whether they see a quote can read half a change. In an implementation round, keep to the stage that is
+  open: don't mention sides, taxes or plans early, and when a stage's tests pass, give the next stage in a sentence or
+  two. A candidate who asks for a demo is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Think of a receipt. Each line is a charge with its own rule, and the receipt is filled in from top to bottom, each
+    line in whole cents before the next. Because each line is finished before the next is written, a later line can be
+    worked out from an earlier one, like a tax on brokerage, and the total is just the sum. Each rule is a small object
+    that answers how many cents, so adding a new kind of line means writing one new object, and the rates themselves are
+    data you can change at any time. A customer's plan changes a line's rule just before that line is filled in.
+  prerequisites:
+    - Integer division and rounding to the nearest whole number
+    - Interfaces, and one object wrapping another of the same interface
+    - Insertion-ordered maps
+  analogies:
+    - A shop receipt filled in line by line, where the tax line is worked out from the lines above it.
+    - A price sticker over another sticker. A cap is a sticker that says "this, but no more than that", and it fits on any price.
+  practiceVariants:
+    - change: Add a minimum charge, such as at least 5 cents.
+      teaches: Writing another wrapper like the cap, without touching the rules it wraps.
+    - change: Add a fee per unit traded.
+      teaches: Widening what a rule is given without changing the pricing loop.
+    - change: Let rates start on a date.
+      teaches: Keeping time as an input so quotes repeat exactly.
+  lesson:
+    - ask: >-
+        A sell is quoted for a customer on a plan that caps brokerage, in a segment with brokerage and a tax. Follow that one quote through the classes.
+      goal: >-
+        Says the card decides whether a charge applies, the plan which rule, and the rule how much, with the plan's cap wrapping the card's rule.
+      figures: [pricing]
+    - ask: >-
+        Open the rate card. A segment has several charges, and the operations team changes them while the system runs. What does one charge need to know, and what does it answer?
+      goal: >-
+        Makes a charge a name with a rule, where every rule answers one question, how many cents on this trade.
+      figures: [pricing]
+    - ask: >-
+        Open the breakdown. Three charges each come to a cent and a half. What does the customer see on each line, and in the total?
+      goal: >-
+        Rounds each line once, halves up, in whole numbers, and makes the total the sum of the lines.
+      figures: [rounding]
+    - ask: >-
+        Open the rule. A new instrument arrives, and then a new kind of charge. What do you change for each?
+      goal: >-
+        Says a new instrument is data on the card and a new kind of charge is one new rule class, with the card and the breakdown untouched.
+      figures: [pricing]
+    - ask: >-
+        Some charges apply only to buys, or only to sells. What did that change touch, and whose question is that?
+      goal: >-
+        Puts the side on the charge, so the card skips a charge that doesn't apply before any rule is asked.
+      figures: [classes:conditions]
+    - ask: >-
+        A tax is a share of another charge on the same trade. What does its rule read, and what stops a tax from depending on itself?
+      goal: >-
+        Has the tax read the lines already worked out on this trade, and lets it name only charges set before it.
+      figures: [classes:conditions]
+    - ask: >-
+        A customer's plan caps brokerage, and a tax is on brokerage. What did plans touch, and which comes first, the cap or the tax?
+      goal: >-
+        Applies the plan to the rule as each charge is worked out, so the tax reads the capped line and not the card's amount.
+      figures: [classes:plans, plan-order]

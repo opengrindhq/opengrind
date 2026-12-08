@@ -1,0 +1,238 @@
+schema: 1
+
+clarifications:
+  - question: Do slots have dates, hours or prices?
+    answer: No. A slot is only a name and a number of places. Dates, prices and routes are out of scope.
+  - question: Do we need customers as records, with addresses or payment?
+    answer: No. An order is only a name. Customers, addresses, drivers and payment are left out.
+  - question: Can a slot be removed once it is added?
+    answer: No. Slots are never removed.
+  - question: How many slots and orders can there be?
+    answer: A few thousand at most. A scan over one slot is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break if two customers took the last place together, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the SlotBooking class directly.
+
+entities:
+  - class: SlotBooking
+    responsibility: The front door the tests call. It passes each call along and turns nothing into the answer each method returns, and holds no rule of its own.
+  - class: Schedule
+    responsibility: Owns the slots and knows where each order is. It runs the checks that need more than one slot and hands a freed place on, but never counts places itself.
+  - class: Slot
+    responsibility: One delivery slot with its capacity and booked orders. It is the only class that counts places, and it checks for room and takes a place in one step.
+  - class: Waitlist
+    responsibility: The orders waiting for one slot, first come first served. It knows nothing about capacity.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: SlotBooking keeps a map of slots to lists and does every check inline in each method.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule copies the room check into another method.
+    commonMistakes:
+      - The room check written in book and again in every other way into a slot.
+      - Finding an order by scanning every slot.
+  - id: booking-objects
+    name: A class for every noun
+    idea: Customer, Order, Booking, Zone, Driver and Slot, drawn before any rule is known.
+    keyInsight: Many boxes, but the one decision that keeps mattering, whether a slot has room, has no home. It ends up repeated in the callers.
+    commonMistakes:
+      - A Booking class that is only an order name and a slot name.
+      - Zones and drivers modelled although nobody asked for them.
+  - id: slot-guards-its-places
+    name: The slot counts its own places, and one class knows where orders are
+    strong: true
+    idea: A schedule owns the slots and a map from each order to its slot. Each slot checks for room and takes the place in a single method, and keeps its own booked orders. Anything that needs a place calls that one method.
+    keyInsight: The rule that must never break is the capacity, so give it one home and make checking and taking one step. Then every other way into a slot, and any rule added later, goes through the same door.
+    commonMistakes:
+      - The schedule reading remaining and then adding, so the check and the change are two steps.
+      - Freeing the old place before the new one is taken.
+
+wrongApproaches:
+  - id: check-then-add
+    idea: Read the remaining places in the schedule, and add the order to the slot in a separate step.
+    whyWrong: The check and the change are two steps, so two callers can both pass the check, and the room rule is copied into every caller.
+    counterexample: A slot has one place left and two requests arrive together. Both read one place, both add, and the slot holds one order too many.
+    probe: Where exactly is the rule that a slot may not overfill, and can a caller do the check without the change?
+    figures: [places]
+  - id: booking-class
+    idea: Make a Booking object for every order in a slot and keep the bookings in a list on the slot.
+    whyWrong: It has no behaviour of its own, since the fact that an order sits in a slot is already a name in a list. It adds a type and a second place to keep in step.
+    counterexample: A caller asks which slot an order is in. How many objects do you search, and what do you keep in step when it is cancelled?
+    probe: What does a Booking do that an order name in the slot's list does not?
+    figures: [classes-map]
+  - id: scan-for-order
+    idea: Find an order by scanning every slot for its name.
+    whyWrong: Every cancel and every duplicate check becomes a search over all slots, and the search is repeated in each method.
+    counterexample: There are ten thousand slots and one cancel call. How many slots does your code look at?
+    probe: How do you know in one step which slot holds an order?
+    figures: ['classes:base']
+  - id: free-then-take
+    idea: When an order changes slot, free its old place first and then try the new slot.
+    whyWrong: If the new slot is full the order has lost its place, and the undo can fail too.
+    counterexample: Order a sits in a slot, and a request sends it to a full slot. After the call returns false, where is a?
+    probe: After a request that is refused, what has changed in your code?
+    figures: [move-steps]
+  - id: rules-in-callers
+    idea: Put each new entry rule into book, and again into every other method that adds an order.
+    whyWrong: Every new rule edits every way into a slot, and one copy is easy to forget.
+    counterexample: A rule arrives about which orders a slot accepts. Count the methods you must open to apply it everywhere.
+    probe: If the rule for entering a slot changed tomorrow, which methods would you edit?
+    figures: [book, 'classes:base']
+
+hints:
+  - level: 1
+    text: Which single place in your code decides whether a slot has room?
+    when: Their classes are drawn or written but the room check is repeated in several methods.
+  - level: 2
+    text: Can a caller check for room and then fail to take the place, or take it without checking? Try to make that impossible.
+    when: They answered level 1 but check and change are still two separate steps.
+  - level: 3
+    text: Let the slot offer one method that looks for room and takes the place together, and have every caller use it.
+    when: They see the problem but not how to split it.
+  - level: 4
+    text: Keep a map from order to slot beside the slots, so finding where an order sits is one lookup.
+    when: Cancel or the duplicate check scans every slot.
+  - level: 5
+    text: When an order changes slot, take the new place before you give up the old one, so a refusal leaves everything as it was.
+    when: A refused request loses the order its place.
+
+deepDives:
+  - question: Walk me through book when the slot is full. What has changed when it returns?
+    goodAnswer: Nothing. The schedule checks the name, the slot and whether the order is already placed, then asks the slot to take the place. The slot sees no room and returns false before it adds anything, so no list or map has changed.
+    stage: book-and-cancel
+    push: The order is already booked in another slot, and this one is full. Which check answers first, and has anything been read from the slot?
+    figures: [book]
+  - question: Where does the rule that a slot may not overfill live, and how many places would change if that rule changed?
+    goodAnswer: In one method of the slot, which checks for room and adds the order together. Everything that needs a place calls it, so a change is made in that one class.
+    stage: book-and-cancel
+    push: Express slots take only urgent orders. Does that rule go in the same method, and who calls it?
+    figures: ['classes:base', places]
+  - question: Two customers click for the last place at the same moment. What happens in your code?
+    goodAnswer: Both could read one place and both add. Checking and taking must be one step, which the slot's take already is, so one lock around take, release and remaining is enough. Moving between two slots takes two locks, in a fixed order of the slot names.
+    stage: book-and-cancel
+    push: A move needs two slots at once. In what order do you take their locks, and why does the order matter?
+    figures: [move-steps]
+  - question: What does a move do when the target slot is full, and in what order do its steps run?
+    goodAnswer: The new slot takes the order first, and only if that works is the old place freed and the order's entry changed. If it is full, nothing before that step changed, so the order keeps its first place.
+    stage: move
+    push: The target is the slot the order is already in. What does move answer, and has anything been written?
+    figures: [move-steps]
+  - question: A place is freed while orders are waiting. Who gets it, and when?
+    goodAnswer: The first in line, in the same call that freed the place. The schedule asks the waiting list for its first name and has the slot take it, so the place is never free in between.
+    stage: waitlist
+    push: The first in line cancels while still waiting. Who gets the next place that frees, and what did the cancel change?
+    figures: [promote]
+  - question: The capacity is lowered below the orders already booked. What happens to them and to later requests?
+    goodAnswer: Nobody is removed and remaining is clamped at 0. New bookings are refused, and the line does not move until the booked count drops below the new number.
+    stage: resize
+    push: The capacity is then raised above what is booked. Who moves up, and in which call?
+    figures: [lower]
+
+followUps:
+  - question: A driver calls in sick, so a slot's capacity drops. Another van comes, and it rises. What changes?
+    goodAnswer: Only one call and the handover. The capacity is one number the room check reads, lowering removes nobody, and a rise fills places from the queue in order through the handover that cancel already uses.
+    twist: resize
+    figures: [lower]
+  - question: Express slots cost more and take only orders marked urgent. How do you add them?
+    goodAnswer: Whether an order may enter becomes a rule the slot owns beside the capacity check. Booking, moving and promotion all end in the slot's take, so none is edited. A promotion that fails the rule must skip that order and try the next.
+    twist: express-slots
+    figures: [classes-map]
+  - question: Each slot belongs to a delivery zone, and an order can only use slots in its own zone. Where does that go?
+    goodAnswer: The slot gets a zone and the schedule remembers each order's zone, and they meet in one check inside the slot's take. Every way in, promotion included, passes it.
+    twist: zones
+    figures: [classes-map]
+  - question: A customer may have at most two orders in one slot. What changes?
+    goodAnswer: An order needs an owner, which is new data, and the slot counts orders by owner in take. The check sits beside the capacity check, so moving and promotion pick it up.
+    twist: per-customer-limit
+    figures: [places]
+  - question: Two customers click for the last place at the same moment. What happens in your code?
+    goodAnswer: Check and take are one method already, so a lock round it on each slot makes the step atomic, or a conditional increment of a counter does. A move takes two slot locks in a fixed order so two opposite moves cannot wait on each other.
+    twist: last-place
+    figures: [places]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: The last place goes to the first caller and the second gets false, a refused move leaves the order where it was, and a freed place goes to the first in line. Each guards a rule that is easy to break silently.
+    figures: [places, move-steps]
+
+rubric:
+  - dimension: modelling
+    strong: Finds the schedule, the slot and the waiting list as parts with one job each, keeps an order as a name, and makes the slot the only class that counts places.
+    weak: A Booking or Customer class with no behaviour, zones and drivers drawn before any rule needs them, or one class that does everything.
+  - dimension: extensibility
+    strong: The room check has one home, so a new entry rule or a new way to change a slot lands in one place, and they can say which classes stay untouched.
+    weak: Each new rule is another branch in book and in every other method that adds an order.
+  - dimension: correctness
+    strong: A refused request changes nothing, the slot never exceeds its capacity, a failed move keeps the first place, and a freed place goes to the first in line.
+    weak: A slot that overfills when two requests arrive together, an order left with no place after a failed move, or a remaining below 0.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, a file each where the language allows it, one place for each rule, and plain values only at the outer class.
+    weak: Copied room checks, false and empty strings passed between inner classes, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what makes a slot full and what a refused request does first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about drivers and routes nobody asked for while the main flow is unbuilt.
+
+neverReveal:
+  - Schedule
+  - Waitlist
+  - waitlist
+  - queue
+  - promote
+  - promotion
+  - resize
+  - urgent
+  - atomic
+safeWords:
+  - {for: Schedule, say: the part that knows where each order is}
+  - {for: Waitlist, say: the line for a full slot}
+  - {for: waitlist, say: the line for a full slot}
+  - {for: queue, say: the line}
+  - {for: promote, say: move up}
+  - {for: promotion, say: moving up from the line}
+  - {for: resize, say: changing the number of places}
+  - {for: urgent, say: a marked order}
+  - {for: atomic, say: done in one step}
+
+interviewerNotes: The marks are in two places. First, whether the room check has exactly one home and checking and taking are one step. Second, whether a failed change leaves everything as it was. Most candidates start with a Booking class and a Customer class; let them say it, then ask what a Booking does that an order name in a list does not, and move on. Save time for the twists, since a capacity change and an entry rule show whether the check really lives in one place, and the last place race shows whether they see that check and change must be one step. In an implementation round keep to the stage that is open. Do not hint at moving, queues or capacity changes early, and when a stage passes give the next in a sentence or two. If their code passes but the room check is copied into several methods, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from the one rule that must never break, a slot may not hold more orders than its places. If every caller checks for room and then adds, the rule is written many times and two callers can slip past together. So give the rule one home, and make looking for room and taking the place a single step. Everything else is bookkeeping, a map that says where each order is. Then every new feature, moving an order, letting the next in line have a freed place, changing the number of places, is another caller of that one step.
+  prerequisites:
+    - Lists and maps, and what each costs to search
+    - Composition, one object owning another and asking it to do part of the work
+    - Why a check followed by a change can be broken by a second caller
+  analogies:
+    - A bus has a conductor who counts the seats, and every passenger boards through the conductor. Nobody counts seats for themselves.
+    - A cinema box office hands out the last ticket to the first person at the window, and the next person is told it is gone.
+  practiceVariants:
+    - change: Some slots take only certain orders.
+      teaches: Adding a second reason to refuse in the same one place, so no caller changes.
+    - change: An order can only use slots in its own area.
+      teaches: Passing one more fact to the same check, and why every way in must go through it.
+    - change: A customer may hold at most two places in one slot.
+      teaches: A check that needs new data about the order, beside the capacity check.
+  lesson:
+    - ask: Follow order a booking slot s1. Which part checks what, and where does the change happen?
+      goal: Traces the name and busy checks, the slot's single take, and the map written only after a yes.
+      figures: [book]
+    - ask: Open the part that knows where each order is. How does the system know where each order is without searching every slot?
+      goal: Keeps one map from order to slot beside the slots, and names the parts that book and cancel.
+      figures: [book]
+    - ask: Open the slot. What is the one rule a delivery slot must never break, and who should own it? Three orders arrive at a slot with room for two. What does each one find?
+      goal: Says a slot never holds more orders than its places, gives the slot one method that looks for room and takes the place in one step, and shows the third order is refused and changes nothing.
+      figures: [places]
+    - ask: Order a moves from s1 to s2, and s2 may be full. What did that change touch, and in what order do the steps run?
+      goal: Has the new slot take the order first, and frees the old place and updates the map only after that succeeds.
+      figures: ['classes:move', move-steps]
+    - ask: Orders can now wait for a full slot. What can happen to one order, call by call?
+      goal: Draws no place, booked and waiting, with every call answered in each, including a book or move from a waiting order.
+      figures: [order]
+    - ask: A full slot has two orders waiting, and a booked one cancels. Who gets the place, and when? What did that change touch?
+      goal: Hands the place to the first in line in the same call that freed it, so it is never free in between.
+      figures: ['classes:waitlist', promote]
+    - ask: The capacity of a slot drops below what is already booked. What did that change touch, and what happens on each cancel after?
+      goal: Removes nobody, refuses new bookings, and lets the line move only when a cancel leaves room, because the handover asks the slot.
+      figures: ['classes:resize', lower]

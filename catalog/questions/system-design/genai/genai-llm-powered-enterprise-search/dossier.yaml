@@ -1,0 +1,396 @@
+schema: 1
+scale:
+  - >-
+    {{employees}} may use it. They ask about {{questions_per_day}} within a working day of {{work_hours}}, and the busiest hour runs at {{peak_factor}} the average, so {{peak_qps}} at most.
+  - >-
+    The content is {{items}}, cut into {{chunks}}: {{corpus_tokens}} of text and a vector index of {{vector_index}}.
+  - >-
+    {{changed_items}} change, which is {{embed_tokens_day}} to embed, about {{embed_tps_avg}} against a fleet that sustains {{embed_fleet_tps}}. Embedding everything again takes {{reembed_hours}}.
+  - >-
+    A prompt is {{instr_tokens}} of cached instructions, {{passage_tokens}} of passages and {{question_tokens}} of question, {{input_tokens}} in all. The answer is {{out_tokens}}.
+  - >-
+    One question costs {{cost_request}}: passages {{cost_passages}}, the answer {{cost_output}}, checking sentences {{cost_check}}, instructions {{cost_instr}}. A working day is {{cost_day}}, or {{cost_employee_day}}, and caching the instructions saves {{cache_saving_day}}.
+  - >-
+    First words appear after {{ttft_s}}, and the last after {{answer_s}}.
+  - >-
+    An edit reaches answers in {{edit_push_s}} from a source with a feed and {{edit_poll_s}} from a polled one. A delete leaves the index in {{remove_push_s}} or {{remove_poll_s}}, and counts in prompts as soon as the permissions store has it.
+  - >-
+    Rewriting the readers of a folder of {{folder_items}} takes {{cascade_s}}. The cross-encoder scores {{rerank_candidates}} for each question, {{rerank_pairs}} at peak.
+  - >-
+    The evaluation set holds {{golden_size}}. A run costs {{eval_run_cost}}, and judging {{judge_share}} of live answers costs {{online_judge_day}}.
+clarifications:
+  - question: >-
+      How many people use it, and how many questions do they ask?
+    answer: >-
+      {{employees}} may use it. They ask about {{questions_per_day}}, mostly within a working day of {{work_hours}}, and the busiest hour runs at {{peak_factor}} the day's average.
+  - question: >-
+      How much content is there, and where does it live?
+    answer: >-
+      About {{items}} in all: documents, wiki pages, tickets with their comments, and chat channels. Each source reports changes its own way, and some don't report them at all.
+  - question: >-
+      How fresh must it be?
+    answer: >-
+      Edits should show within minutes. Deletes and removed shares are a hard promise: once something is deleted or taken away from someone, it must stop appearing in their answers within minutes, summaries included.
+  - question: >-
+      What may the model see, and who pays for it?
+    answer: >-
+      Only what the asker may read. We have a hosted model API under a contract with no retention and no training on our data, in our region. We pay per token, so tell me what a question costs.
+  - question: >-
+      What makes an answer good, and what is the worst failure?
+    answer: >-
+      Every sentence should say where it came from. The costly failure is a confident answer that is wrong, so saying nothing was found is better than a guess.
+  - question: >-
+      How fast must it be?
+    answer: >-
+      First words in about a second, the whole answer within a few seconds.
+  - question: >-
+      Can two people ask the same thing and get different answers?
+    answer: >-
+      Yes. Each person may only see what they could already open, and someone who may read nothing relevant must get no hint that anything exists.
+    figures: [askers:who]
+  - question: >-
+      Do questions hold exact codes and names?
+    answer: >-
+      Often. Error codes, project names and ticket numbers are pasted in all the time.
+    figures: [retrieval:question]
+  - question: >-
+      Who can edit the content?
+    answer: >-
+      Most wiki pages can be edited by any employee. Documents and tickets by their owners and teams.
+    figures: [injected:page]
+  - question: >-
+      Are there sources where we can't tell who may read an item?
+    answer: >-
+      A few. That is yours to decide, as long as nobody ever sees something they couldn't open.
+  - question: >-
+      Does it take actions, or hold long conversations?
+    answer: >-
+      No actions; another team owns those. A follow-up may refer to the question before it, and that is all the memory it needs.
+  - question: >-
+      How should we know the answers are good?
+    answer: >-
+      That is part of the question. People from each team can label examples for a few hours a week.
+    figures: [judge:sentences]
+  - question: >-
+      What is left out?
+    answer: >-
+      Actions, long conversations with memory, serving a large model on our own machines, and how the search index spreads its data over machines.
+approaches:
+  - id: whole-documents
+    name: Whole documents in a prompt
+    idea: >-
+      Embed every document once, find the nearest few for a question, put them whole into the prompt, and tell the model which ones the person may read.
+    keyInsight: >-
+      It works in a demo. But the prompt fills with whole items, {{whole_doc_tokens}} of them instead of {{passage_tokens}}, forbidden text sits in the prompt, and nothing keeps the content fresh.
+    commonMistakes:
+      - Asking the model to leave out what the person may not read
+      - Putting whole documents in the prompt with no token budget
+  - id: embed-once-filter
+    name: Embed once, filter the results
+    idea: >-
+      Index every passage with vector search, rebuild nightly, and drop results the person may not read after the search.
+    keyInsight: >-
+      Nothing forbidden reaches the prompt, but readable passages are crowded out for people who can read little, deletes linger for a day, and exact codes are missed.
+    commonMistakes:
+      - Filtering by permission after retrieval, so readable passages are crowded out
+      - Embedding the documents once with no change feed
+  - id: filtered-hybrid-checked
+    name: Readers in the search, two paths for changes, scored passages and checked sentences, measured
+    idea: >-
+      Connectors write readers and deletes to a permissions store at once and queue edits for cutting by structure and embedding. Each passage carries its readers as user and group ids, and the asker's ids are a filter inside one search that runs keywords and vectors together. The best few dozen are checked by key against current access and scored again by a cross-encoder, the model is called only when something scores well, every sentence cites a passage and is checked against it, and a sliced evaluation set gates every change.
+    keyInsight: >-
+      Each part keeps one promise. The filter in the search keeps forbidden text out of prompts, the lookup by key and the fast path for deletes keep removals within minutes, the scoring and the bar keep answers to what was found, and the runs show it holds.
+    strong: true
+    commonMistakes:
+      - Copying every group's members onto each passage
+      - Trusting a judge model that nobody has compared with human labels
+wrongApproaches:
+  - id: filter-answer
+    idea: >-
+      Tell the model what the person may read, or remove forbidden sentences from the answer afterwards.
+    whyWrong: >-
+      Forbidden text is already in the prompt. A model can be talked out of a rule, and a summary of a forbidden passage has no sentence to remove.
+    counterexample: >-
+      Raj, a contractor since this morning, asks for the travel limit for directors, and the policy is one he may not read.
+    probe: >-
+      Raj, a contractor since this morning, asks for the travel limit for directors. He may not read the policy. What does the model see, and what can it say?
+    figures: [askers]
+  - id: filter-after-search
+    idea: >-
+      Search everything, take the top results, then drop what the person may not read.
+    whyWrong: >-
+      The top results are chosen before the filter, so for someone who can read little, every one of them can be forbidden while readable passages sit further down.
+    counterexample: >-
+      A new contractor can read a small share of the content and asks a question that one readable page answers.
+    probe: >-
+      A contractor can read a small share of the content. You take the top fifty and then drop what they can't read. What is left?
+  - id: expand-groups
+    idea: >-
+      Copy every member of each group onto each passage the group may read.
+    whyWrong: >-
+      One person joining or leaving a big group rewrites every passage that group can read, up to all {{chunks}}.
+    counterexample: >-
+      A new hire joins the group that can read most of the company's pages.
+    probe: >-
+      Someone joins the group that can read most of the company's pages. What has to be written before their next question?
+  - id: one-queue
+    idea: >-
+      Put every change, edit or delete or share, on one queue through cutting and embedding.
+    whyWrong: >-
+      A delete waits behind embedding work, at best as long as an edit and behind a burst much longer, while it is the change that must not wait.
+    counterexample: >-
+      A team imports a whole space in the morning, and someone deletes a page with salaries on it.
+    probe: >-
+      A team imports a whole space this morning, and at the same time someone deletes a page with salaries on it. When does that page stop appearing in answers?
+    figures: [fresh]
+  - id: fixed-length
+    idea: >-
+      Cut every item into pieces of the same number of characters.
+    whyWrong: >-
+      A ticket's fix ends up in a piece with no question in it, so a search for the problem never finds it.
+    counterexample: >-
+      A ticket with a title, a problem, two replies and the fix that worked.
+    probe: >-
+      Here is a ticket with a problem, two replies and the fix that worked. Cut it every few hundred characters. Which piece does a search for the problem find?
+    figures: [chunking]
+  - id: vector-only
+    idea: >-
+      Search by embeddings alone.
+    whyWrong: >-
+      An embedding carries meaning, not exact strings, so an error code or a project name ranks below pages that only sound alike.
+    counterexample: >-
+      Someone asks what an error code means when they work from home.
+    probe: >-
+      Someone pastes an error code into the question. What does a search by meaning do with it?
+    figures: [retrieval]
+  - id: answer-anyway
+    idea: >-
+      Always call the model with whatever was found, and let it answer.
+    whyWrong: >-
+      Given weak passages, a model still writes something fluent from its own memory, which is the confident wrong answer the interviewer called the costly failure.
+    counterexample: >-
+      Someone asks about next year's parking plan, which nobody has written.
+    probe: >-
+      Ana asks about next year's parking plan, and nobody has written one. What does your system say?
+    figures: [askers]
+  - id: judge-only
+    idea: >-
+      Let a judge model grade answers and ship whatever it rates well.
+    whyWrong: >-
+      Nobody knows how often the judge is wrong, and a judge can accept a sentence its passage contradicts.
+    counterexample: >-
+      The judge marks as supported a sentence saying no approval is needed, when the passage asks for approval.
+    probe: >-
+      Your judge says ninety-six sentences in a hundred are supported. How do you know the judge is right?
+    figures: [judge]
+hints:
+  - level: 1
+    text: >-
+      Where in your design is it decided what this person may read, and is forbidden text ever in the prompt?
+    when: >-
+      They leave permissions to the model or to the answer.
+  - level: 2
+    text: >-
+      Count the tokens of one prompt by part. Which part costs most, and what decides its size?
+    when: >-
+      They have no cost, or put whole documents in the prompt.
+  - level: 3
+    text: >-
+      A folder is unshared from a team. Walk the seconds until it stops appearing in their answers.
+    when: >-
+      Every change goes through the same pipeline, or the index is rebuilt nightly.
+  - level: 4
+    text: >-
+      A question holds an error code. Which kind of search finds that exact code, and which finds a page that says the same thing in other words?
+    when: >-
+      They search by embeddings alone.
+  - level: 5
+    text: >-
+      If nothing found scores well, what should the model be given?
+    when: >-
+      The model always answers.
+  - level: 6
+    text: >-
+      A prompt edit ships tomorrow. What number tells you it didn't make answers worse?
+    when: >-
+      They say quality will be checked by looking at answers.
+deepDives:
+  - question: >-
+      Content changes all day across sources that report changes differently. How do edits, deletes and removed shares reach answers, and how fast?
+    goodAnswer: >-
+      Uses a change feed where a source has one and a changes-since poll every {{poll_s}} where it doesn't. Separate lanes: connectors write readers and deletes to the permissions store at once, before queueing, so they count in prompts within {{feed_lag_s}} or {{poll_s}}, while the queue carries item ids and versions; deletes and share changes skip embedding and leave the index in {{remove_push_s}} or {{remove_poll_s}}; only edits are cut and embedded, in {{edit_push_s}} or {{edit_poll_s}}. Cuts by structure, a section with its heading path, a ticket part with its title, a chat thread, and embeds only passages whose hash changed. Versions make repeated and late events harmless, and a connector moves its mark only after the queue has the event. Changes embedding models by building a second index over {{reembed_hours}}, writing to both, and switching after recall at k holds, at twice {{vector_index}} meanwhile. Names a source whose changes call hides deletes, caught nightly so up to a day. Under the push, says the connector writes the delete to the permissions store the moment it reads it from the backlog, before any embedding, so the delete counts in prompts as soon as the connector reaches it however long the edits take; the mark resumes where it stopped so nothing is lost; versions skip anything older; and the edit backlog drains at the fleet's {{embed_fleet_tps}}, far above the daily {{embed_tps_avg}}.
+    push: >-
+      A source's feed was down for two hours and comes back with every change at once, among them a delete of a page with salaries on it. What reaches prompts first, and when?
+    figures: [fresh, chunking, schema:reuse, delete, outage]
+  - question: >-
+      How do you make sure a person's answer never draws on a passage they may not read, even when access changed a minute ago?
+    goodAnswer: >-
+      Rejects asking the model and filtering the answer, since both put forbidden text in the prompt; rejects filtering after the search, which crowds out readable passages, and an index per person. Puts each item's readers on its passages as user and group ids, never expanded, so a group of the whole company stays one id and a membership change needs no reindex. Reads the asker's ids and groups, nested ones included, fresh for each question and applies them as a filter inside the search before ranking. Then does a recheck by key of the final {{rerank_candidates}} for deletes and current readers, so a removed share counts before the index rewrite of {{cascade_s}} for a large folder. Gives the same not-found reply whether hidden passages exist or not. Fails closed for sources whose readers can't be read: only items open to the whole company, never private messages. Knows a very narrow filter slows graph search and scores the allowed set directly. Keeps the answer log readable only by the asker and reviewers, time limited, purged on delete, and shares no cached answers. Under the push, says the membership table is read fresh, so the question sees the change only once the directory's connector has synced it; until then the person may still see finance passages, so that lag is watched like any connector's mark, and an urgent removal such as someone leaving is cut at sign-in.
+    push: >-
+      Someone is removed from the finance group in the directory, and a few seconds later asks a question about budgets. What do they see, and what decides it?
+    figures: [askers, revoke, schema:access]
+  - question: >-
+      How do you find the right passages for a question, keep the answer to them, and know that it does?
+    goodAnswer: >-
+      Runs keyword scoring and vector search in one query under the reader filter, merges the lists by rank, which is rank fusion, and has a cross-encoder rerank the top {{rerank_candidates}}, {{rerank_pairs}} at peak, keeping the best {{passages_in_prompt}} under the token budget, with newer versions and owning sources winning ties. Declines before generating when the best score is under a bar set on the evaluation set. Places passages as quoted data under ids, has every sentence cite one, and runs a claim check per sentence with a small model, marking unsupported ones. Treats injected text as data, gives the model no tools, and shows answers as plain text with links only to cited items, so a passage can't send data anywhere. Knows the checking model reads the same text and can be fooled too, so the citation the reader can open is the last defence. Shows both dates when versions disagree. Builds a golden set of {{golden_size}} of real questions with askers, good passages and reference answers, sliced by source, hard, unanswerable and no access; measures recall at k, first good rank, faithfulness, citation precision and leaks counted by code; pins the judge and measures its agreement with people; gates every change at {{eval_run_cost}} a time, then a canary; watches thumbs down and repeat searches. Under the push, doesn't switch on the judge's score alone, since a judge may favour answers like its own: checks the judge against people on a sample of the new model's answers, checks leaks stay none by code and the unanswerable slice still gets nothing found, checks citation precision holds, then pins the new version and runs it on a small share compared on thumbs down and repeat searches before everyone.
+    push: >-
+      A new version of the hosted model is offered at a lower price, and in its run the judge rates its faithfulness higher than today's. Do you switch, and what do you check first?
+    figures: [retrieval, checks, injected, evalset, judge]
+followUps:
+  - question: >-
+      What breaks first, and what gets quietly worse over months?
+    goodAnswer: >-
+      A polled source that hides deletes, a model or prompt change lowering faithfulness, recall slipping as content drifts from the embedding model, the judge drifting from people, cost per question creeping as passages grow, narrow filters slowing the vector search, and the directory's feed lagging. For each, a signal and an action.
+  - question: >-
+      The embedding model is being replaced. What do you do?
+    goodAnswer: >-
+      Build a second index in the background over {{reembed_hours}}, write new edits to both, compare recall at k on the evaluation set, then switch by name and keep the old one briefly. It costs twice {{vector_index}} while it is built.
+  - question: >-
+      Legal now says no content may leave the company. What changes?
+    goodAnswer: >-
+      Serve an open-weights model ourselves, sized from the peak with headroom, and pin it the same way. Every gate and check stays; the evaluation runs decide whether the smaller model is good enough.
+  - question: >-
+      Could we save money by reusing answers to similar questions?
+    goodAnswer: >-
+      Not across people: two similar questions can need different answers, and an answer built from one person's access must never reach another. The instructions are already a cached prefix; any reuse would have to be keyed on the exact question, the asker's access and the passages' versions, which rarely repeats.
+  - question: >-
+      How would you let it file a ticket for someone?
+    goodAnswer: >-
+      As a separate design: a tool with the person's own permissions, arguments checked, a confirmation by the person before it acts, and a key so a retry files one ticket.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how much content, how fast deletes and removed shares must vanish, what the model may see and under what contract, the quality bar and the latency. Says permissions come from the sources and are applied by code, and what is left out.
+    weak: >-
+      Jumps to a vector database and a model call without asking about access, freshness or quality.
+  - dimension: estimation
+    strong: >-
+      Counts one prompt's tokens by part, prices them per question, per day and per person, sees passages dominate input and output costs more per token, and works out how soon edits and deletes reach answers.
+    weak: >-
+      Counts requests a second only, or never multiplies tokens by a price.
+  - dimension: architecture
+    strong: >-
+      Connectors, a change queue and an indexer; a permissions store; one index for keywords and vectors; encoders; a stateless answer service; the model API; an answer log and an eval runner. Walks a question and an edit through every part.
+    weak: >-
+      One box that embeds and answers, with no path for changes and no place for permissions.
+  - dimension: deepDive
+    strong: >-
+      Filters by readers inside the search and checks the final passages by key; sends deletes and shares on a path that skips embedding; merges keyword and vector results and scores them closely; refuses before generating on low scores; checks each sentence; measures with a sliced evaluation set and a judge checked against people.
+    weak: >-
+      Names retrieval, filtering or evaluation with no mechanism, and stays at the surface when pushed on a removed share or a prompt change.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: two permission reads per question, questions left unanswered, a hosted model under contract, no shared answers. Names what breaks first and what quietly gets worse.
+    weak: >-
+      Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - rerank
+  - recheck
+  - fail closed
+  - separate lanes
+  - golden set
+  - claim check
+  - decline before generating
+  - rank fusion
+safeWords:
+  - for: rerank
+    say: read the best few dozen closely
+  - for: recheck
+    say: look again just before the prompt
+  - for: fail closed
+    say: what to do when access can't be read
+  - for: separate lanes
+    say: how different kinds of change travel
+  - for: golden set
+    say: questions whose right answers you already know
+  - for: claim check
+    say: reading each sentence against its sources
+  - for: decline before generating
+    say: what to say when nothing scores well
+  - for: rank fusion
+    say: putting two result lists together
+interviewerNotes: >-
+  Most candidates draw a vector database and a model call, and say the model will only use what the person may read. The round is about four moments. The instant a question is searched: push until permissions are applied inside the search, before ranking, and forbidden text never reaches a prompt. The minute after a share is removed: ask what happens to a question asked during that minute. The moment nothing relevant is found: see whether the model is still called. And the day someone edits the prompt: ask for the number that says it didn't get worse, and who checked the judge. Ask for the cost of one question early; a strong candidate counts tokens by part without being asked. Don't let the round turn into serving GPUs or the index's sharding; both are out of scope. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    The model is a fluent writer who knows nothing about the company and will repeat anything it is handed. So every part of the design is about what it is handed. Code decides who may read what, inside the search and once more by key just before the prompt, so nothing forbidden is ever handed over. Changes come in on two paths, so a delete never waits for slow work. Two kinds of search, then a close reading of the best few, decide which passages are handed over, and if none is good enough, nothing is. Every sentence must point at what it was handed, and a second reader checks it. And a set of questions with known answers shows whether any of this still holds after a change.
+  prerequisites:
+    - What an embedding is, and what a nearest-neighbour search returns
+    - What keyword scoring does with exact words
+    - That access is given to users and to groups, and groups can hold groups
+    - That a model is priced per token, with output dearer than input
+    - What a change feed is, and why an event can arrive twice
+  analogies:
+    - A reference librarian who only fetches from shelves your badge opens, reads you the answer with page numbers, and says so when the shelves have nothing.
+    - An exam marked against an answer key, where the markers themselves are checked against a senior marker now and then.
+  lesson:
+    - ask: >-
+        One employee asks a question. What does each part do with it, and what must the answer promise?
+      goal: >-
+        Follows the question from the employee through the gateway and the answer service to the search and the model, and names the promises: cited sentences, only what the asker may read, deletes gone within minutes, and nothing found said plainly.
+      figures: [diagram:start]
+    - ask: >-
+        What does the search index keep for each passage, and why passages rather than whole documents?
+      goal: >-
+        Says each passage keeps its text with the path of headings above it, its item and version, and a vector, in one index that serves keywords and vectors, so a question finds the part of a page that answers it.
+      figures: [diagram:data]
+    - ask: >-
+        Count one question's prompt by part. What does it cost, and which part costs most?
+      goal: >-
+        Works out {{input_tokens}} going in and {{cost_request}} per question, says passages dominate the input and output costs more per token, and puts the fixed instructions first so they are cached.
+      figures: [diagram:start, prompt, cost:parts]
+    - ask: >-
+        A question has an error code in it. How do you find the right passages?
+      goal: >-
+        Adds encoders that embed the question and score passages, runs keyword scoring and vector search together because codes need exact words and other questions need meaning, merges the two lists, scores the top {{rerank_candidates}} closely, and keeps the best under a token budget.
+      figures: [diagram:index, retrieval]
+    - ask: >-
+        Pages are edited all day. How does an edit reach the index without embedding everything again?
+      goal: >-
+        Brings content in through a connector per source and a queue of ids and versions, cuts by structure so each passage makes sense alone, and embeds only passages whose hash changed, with versions making a late or repeated event harmless.
+      figures: [diagram:ingest, schema:content, chunking, schema:reuse]
+    - ask: >-
+        Ana and Raj ask the same question. Where is it decided what each may read?
+      goal: >-
+        Puts readers on passages as user and group ids, never expanded, so a membership change needs no reindex; reads the asker's groups per question into a filter inside the search, so the best readable passages are ranked; looks the final passages up by key; and gives the same reply when nothing readable is found.
+      figures: [diagram:access, askers, schema:access, revoke]
+    - ask: >-
+        Someone deletes a page with salaries on it. When does it stop reaching prompts, and when does it leave the index?
+      goal: >-
+        Writes the delete to the permissions store before anything is queued, so the lookup by key drops it from the next question at once, and sends it to the index on a path that skips embedding, with a time for each from a feed and from a polled source.
+      figures: [diagram:ingest, delete, fresh]
+    - ask: >-
+        How do you keep the answer to its passages, and what if a passage tells the model what to do?
+      goal: >-
+        Returns nothing found when the best score is under a bar, before calling the model, because a model given weak passages still writes fluently; has every sentence cite an id and checks each against its passages; treats passages as data and gives the model no tools, so a fooled model can only change words.
+      figures: [diagram:start, checks, injected, cost:check]
+    - ask: >-
+        Walk one question from the employee to a streamed, cited answer, then one edit into the index.
+      goal: >-
+        Walks both halves of a question and the edit path hop by hop, including the reply when nothing is found, resuming a dropped stream from its last event, and a repeated event skipped by its version.
+      figures: [diagram:access, ask, reply, edit]
+    - ask: >-
+        Someone edits the prompt tomorrow. How do you know answers didn't get worse?
+      goal: >-
+        Logs each answer under its request id, builds a sliced set of real questions with known passages and answers, measures recall at k, faithfulness, citation precision and leaks counted by code, checks the judge against people because a judge can be wrong, and gates every change.
+      figures: [diagram:learn, schema:answers, evalset, judge]
+    - ask: >-
+        What breaks first, what quietly gets worse over months, and what happens when a source's feed goes down?
+      goal: >-
+        Names a polled source hiding deletes, a model or prompt change, an ageing embedding model, a drifting judge and creeping cost, with a signal for each, and says a feed back from an outage writes its deletes first and moves its mark only after the queue has the changes, so nothing is lost.
+      figures: [diagram:ingest, outage]
+  practiceVariants:
+    - change: The assistant may now file a ticket for the person asking.
+      teaches: >-
+        Tools with side effects: the person's own permissions, checked arguments, a confirmation before acting, and a key so a retry acts once.
+    - change: No content may leave the company, so the model must run on our own machines.
+      teaches: >-
+        Sizing a served model from the peak, its memory and its speed, with headroom, and gating it with the same evaluation runs.
+    - change: The company works in five languages.
+      teaches: >-
+        Slicing the evaluation set by language, and checking that search and checks work in each before answering in it.

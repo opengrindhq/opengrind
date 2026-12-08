@@ -1,0 +1,244 @@
+<section step="1">
+<p>A calendar looks like a list of boxes on a grid, and most of the work hides behind that. A meeting can repeat for ever. It has to mean the same wall-clock time to people in different zones, even when a clock changes. An update has to reach every invitee on every device, once, even if messages are late or repeated. And people must see when a colleague is busy without learning what the meeting is. A weak answer stores a row for each occurrence and sends the whole calendar to each phone. A strong one can say what is stored for a series, why a clock change does not move it, what makes a retried update safe, and why free and busy cannot leak. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people use it, and how many events are made?</p><p><b>Interviewer:</b> About {{active_users}} in a day, and about {{new_events_per_day}} of new events. Each event is changed later {{edits_per_event}} on average.</p></div>
+<div class="talk"><p><b>You:</b> How many people are on an event, and how many devices does each have?</p><p><b>Interviewer:</b> About {{attendees_per_event}} on an event, counting the organizer, and {{devices_per_user}} each. Phone, laptop and the web.</p></div>
+<div class="talk"><p><b>You:</b> What can repeat?</p><p><b>Interviewer:</b> Daily, weekly and monthly rules, some with no end. A person can change one occurrence, or this one and all later ones.</p></div>
+<div class="talk"><p><b>You:</b> How do time zones work?</p><p><b>Interviewer:</b> An event is set in one zone, and each invitee sees it in their own. A weekly nine o'clock stays at nine across a clock change.</p></div>
+<div class="talk"><p><b>You:</b> What may a colleague see of my time?</p><p><b>Interviewer:</b> With permission, only busy blocks, never titles. A few seconds of lag is fine.</p></div>
+<div class="talk"><p><b>You:</b> How long can a device be away?</p><p><b>Interviewer:</b> A phone may sit in a drawer for weeks, and must still catch up.</p></div>
+<div class="talk"><p><b>You:</b> What is the largest invite?</p><p><b>Interviewer:</b> A company-wide meeting of up to {{all_hands}}.</p></div>
+
+<h3>What we will build</h3>
+<p>A service with five jobs:</p>
+<ul>
+<li>Create, change and delete events and series, with a time zone and a repeat rule.</li>
+<li>Invite people, and let each answer.</li>
+<li>Show a person's day, week or month fast, in their own zone.</li>
+<li>Show when a group is free, with no details.</li>
+<li>Keep every device of every invitee in step.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never twice, never lost.</b> An event shows once in each calendar, whatever retries or crashes happen.</li>
+<li><b>Fast views.</b> A week opens quickly.</li>
+<li><b>Updates in seconds.</b> A change reaches every invitee within seconds.</li>
+<li><b>No leaks.</b> A free and busy answer cannot contain a title, a place or a name.</li>
+<li><b>Reads stay up.</b> Views keep working when writes are down.</li>
+</ul>
+<p>We leave out room booking, video links, search, working hours, delivery of reminders, the sharing screens, and importing from other calendars.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the rates to scale. New events are only {{write_qps}}, and with later changes the system takes {{peak_change_qps}} at peak, which a small cluster handles. The number to notice is the next one. Each change reaches several calendars and several devices, so the device pushes are {{push_qps}} on average and {{peak_push_qps}} at peak. That is the biggest write-side number. Views come close, at {{peak_view_qps}} at peak, and each one works out its repeats, so this is a system where reads and fan-out matter far more than saving an event.</p>
+<figure data-figure="load"></figure>
+<p>Storage is large but ordinary. The events come to {{event_storage}} and the invitee copies to {{attendee_storage}}, and both are read by key. Each view works out the repeats of about sixty series, which takes {{view_cpu_ms}}, so the read fleet at peak is {{view_cores}}, at half a core of use each and with one spare.</p>
+
+<h3>The API</h3>
+<p>Six calls do the work. The first two matter most.</p>
+<pre><code>GET /v1/calendars/:id/view?from=&amp;to=&amp;zone=
+  returns: the occurrences in the window, each time in the viewer's zone</code></pre>
+<pre><code>POST /v1/events
+  header:  Idempotency-Key
+  body:    title, zone, local start, length, rule, attendees
+  returns: eventId and version</code></pre>
+<p class="note">The device makes the key once for the create and sends the same key on every retry, so a retry makes no second event. The store keeps each key with its event for a day, far longer than any retry runs.</p>
+<pre><code>PATCH /v1/events/:id
+  body:    the version read, the change, and whether it is this one or this and later
+  returns: the new version, or a conflict if the version moved</code></pre>
+<pre><code>POST /v1/events/:id/answer
+  body:    accepted, declined or tentative</code></pre>
+<pre><code>GET /v1/calendars/:id/changes?after=:position
+  returns: the changes after that place, and the new place, or reset</code></pre>
+<pre><code>POST /v1/freebusy
+  body:    people and a window
+  returns: busy spans only</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables. A single event and a whole series are one row in <code>events</code>, with a rule, a zone and a wall-clock start, and a first start and a last end that let us find the series touching a window. A changed occurrence is a row in <code>overrides</code>. Each invitee has a copy in <code>attendees</code> with the newest version applied there. Each calendar has its own growing list in <code>calendar_log</code>, and the busy times of each person are in <code>busy_blocks</code>, which holds no titles at all. Together the log takes {{log_entries_day}} and, kept for {{log_days}}, takes {{log_storage}}.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the device. Every request enters through the gateway. The event service keeps events and series in the event store and works out repeats when a view asks. A change is saved together with a row in the saved tasks box, in one transaction. A fan-out worker takes the task, applies the change to each invitee's list in the calendar lists box, rewrites their busy blocks, and sends a hint through the push gateway. The sync service reads the calendar lists for devices, and the free and busy service reads only the busy times. Views are read from the read copies of the store, so they keep working when writes are down. A copy can lag behind a save, so a save returns the store's commit position, the device sends it with its next view, and a copy that has not reached it passes that view to the primary. A meeting just made never vanishes from its maker's week. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>{{fig:writes-down}} shows that promise when the store's main copy is down. A save fails cleanly and the device tries again later, while opening a week still works from a copy.</p>
+<figure data-figure="writes-down"></figure>
+
+<h3>Opening a week</h3>
+<p>This is the most frequent path, at {{peak_view_qps}} at peak. {{fig:open}} walks it. Notice that nothing is stored for the occurrences: step five works them out from the rules, in each event's own zone, and keeps only those in the window.</p>
+<figure data-figure="open"></figure>
+
+<h3>Saving an invite and telling everyone</h3>
+<p>{{fig:invite}} shows a change on its way to every invitee. The save and the task are one transaction, so a crash leaves both or neither. After that the work is done by workers that can be repeated safely. Step five is where a late or repeated update is dropped, and we come back to it in the second deep dive.</p>
+<figure data-figure="invite"></figure>
+
+<h3>A device catching up</h3>
+<p>{{fig:sync}} shows the pull. The device never asks for the whole calendar. It sends the place it last reached in that calendar's list, and gets what came after. A push hint only tells it to ask now. Each hint can lead to a pull, so the sync service may take up to {{peak_push_qps}} at peak. A device that gets several hints in a second pulls once, and the hints of the largest invite are spread over a few seconds so the devices of {{all_hands}} do not all ask in the same instant.</p>
+<figure data-figure="sync"></figure>
+
+<h3>Deleting an event</h3>
+<p>A delete is a change like any other, so it goes through the task and the workers. {{fig:delete}} shows it, and a phone that was off while it happened. The delete is an entry in each invitee's list, with its own version, so the phone reads it when it catches up and removes the meeting, rather than never learning it was there.</p>
+<figure data-figure="delete"></figure>
+
+<h3>Looking up when a group is free</h3>
+<p>{{fig:lookup}} is the privacy path. Permission is checked first, for each person, and only then are blocks read. The rows read hold no titles, so the answer cannot contain one.</p>
+<figure data-figure="lookup"></figure>
+</section>
+
+<section step="4">
+<p>Three parts need more time. How a series and its zone are stored. How an update reaches every invitee and every device exactly once. And how free and busy stays free of details.</p>
+
+<h3>Repeating events and time zones</h3>
+<p>A weekly meeting with no end is the problem. We must find it when a view asks for one week of next year, change one occurrence without touching the others, and keep it at the right local time when clocks change. There are three ways to store it.</p>
+
+<h4>First option: a row for every occurrence</h4>
+<p>Each occurrence is a row, so a view is a simple range read and each one can be changed alone. {{fig:eager}} shows the price. Of {{total_events}} kept, {{recurring_events}} repeat, and a weekly series kept for the retention period has about {{instances_per_series}}. Storing them all gives {{eager_rows}}, which is {{eager_storage}}, and {{eager_over_lazy}} the rows we keep otherwise. A series with no end has no number at all. A change to the whole series becomes millions of writes.</p>
+<figure data-figure="eager"></figure>
+
+<h4>Second option: one rule, worked out when a view asks</h4>
+<p>The series is one row: a rule, a wall-clock start and a zone id. A view applies the rule over its window. Storage is the {{event_storage}} we already counted, a series with no end costs one row, and a change to the whole series is one write. The cost is the work on each view, which is {{view_cpu_ms}} and which we already sized into the read fleet. A changed occurrence is a row in <code>overrides</code>, keyed by the series and the wall-clock time, in the series' zone, that the rule would have put it at, so a change of zone rules still finds it. A view applies the rule and then the overrides.</p>
+
+<h4>Third option: a hybrid that stores a window of occurrences</h4>
+<p>Store occurrences for the next few months and the rule beyond. Views near today are plain reads, but every rule edit rewrites the stored window, a daily job must roll it forward, and there are two truths to keep equal.</p>
+
+<figure id="series-options"><table class="compare">
+<thead><tr><th>A row per occurrence</th><th class="picked">One rule, worked out on a view<span>chosen</span></th><th>Rule plus a stored window</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Views are range reads</li><li>Each occurrence stands alone</li></ul></td><td class="picked"><ul><li>A series with no end is one row</li><li>A whole-series edit is one write</li><li>Storage stays at what we counted</li></ul></td><td><ul><li>Near views are cheap</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>An endless series cannot be stored</li><li>A series edit is a huge rewrite</li></ul></td><td class="picked"><ul><li>Work on every view</li><li>Many changed occurrences slow one series</li></ul></td><td><ul><li>Two truths to keep equal</li><li>A job that must never stop</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to store a repeating event</figcaption></figure>
+<p>{{fig:series-options}} puts them side by side. <b>We choose one rule worked out on each view</b>, because storage and writes stay small and the only price is a CPU cost we can size, which is {{view_cores}} at peak with a spare.</p>
+<p>Now the zone. A meeting set for nine in London every Monday must stay at nine in London. {{fig:clock}} shows two Mondays across a clock change. If we saved a fixed time in UTC, the meeting would slip an hour for the people in London. So we keep the wall-clock start and the zone id, and each occurrence is worked out in that zone, which moves the time in UTC and holds the local time. Each viewer sees it converted to their own zone. Two odd cases need a rule. A local time that does not exist, because the clock jumps over it, is moved to the first valid time after it. A local time that happens twice is taken at its first happening.</p>
+<figure data-figure="clock"></figure>
+<p>Editing this and all later occurrences does not rewrite the series. It ends the old series the moment before the chosen day and starts a new one from that day, as {{fig:split}} shows. Overrides after the split day move to the new series, and each invitee's answer is copied to it. Earlier meetings are untouched, which is what the person expects.</p>
+<figure data-figure="split"></figure>
+<div class="talk"><p><b>Interviewer:</b> A government changes its clock rules next year. What happens to meetings already stored?</p><p><b>You:</b> No occurrence is stored, and a changed one is keyed by its local time, so the next view uses the new zone data and shows the right local time. The first start and last end that find a window may be an hour off, so the search pads the window by a day. The busy blocks are the exception, since they were worked out earlier in UTC. A job finds the series set in that zone and rewrites their blocks.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Many changed occurrences on one series.</b> Each view reads them all. Past a large count, we split the series, as an edit of this and later does, so each part stays short.</li>
+<li><b>A rule edit leaves an override pointing at nothing.</b> If the new rule never produces that original time, the override is dropped, and the person is told when they save.</li>
+<li><b>Old zone data in a view server.</b> A view can be wrong until the new data reaches every server, so we roll it out with a version and check it at startup.</li>
+</ul>
+
+<h3>Invite updates and device sync</h3>
+<p>One change must reach about {{attendees_per_event}} calendars and {{devices_per_user}} for each person, and sometimes {{all_hands}}. Messages are lost, repeated and late. The promise is that an event shows once and never vanishes. There are three ways to deliver.</p>
+
+<h4>First option: tell everyone in the request</h4>
+<p>The event service saves the event and then writes each invitee's copy before answering. It is simple, and wrong in two ways. A crash halfway leaves some invitees with the event and some without, with nothing to say who is missing. And the largest invite would hold the organizer's request open for seconds.</p>
+
+<h4>Second option: a task saved with the event, applied by workers</h4>
+<p>The event and one task row are written in one transaction. A worker reads the task and applies the change to each invitee. If the worker dies, the task is still there and another reads it. Applying twice must be harmless, and that is where the version comes in: each copy holds the newest version applied, and a change is applied only if its version is newer. A unique key on the calendar, the event and the version makes a repeat fail quietly. The request answers as soon as the transaction commits.</p>
+
+<h4>Third option: devices poll the event itself</h4>
+<p>Each device asks for the events it cares about. Nothing is pushed or fanned out, but every device reads every event often, and a deleted event has nothing left to read, so the device cannot tell it from one it never had.</p>
+
+<figure id="invite-options"><table class="compare">
+<thead><tr><th>Tell everyone in the request</th><th class="picked">Task saved with the event<span>chosen</span></th><th>Devices poll the event</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Few moving parts</li></ul></td><td class="picked"><ul><li>Nothing lost on a crash</li><li>The request answers at once</li><li>A repeat does nothing</li></ul></td><td><ul><li>No fan-out to run</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A crash leaves some without it</li><li>A large invite blocks the caller</li></ul></td><td class="picked"><ul><li>Updates arrive seconds late</li><li>Workers and a task table to run</li></ul></td><td><ul><li>Constant reads from every device</li><li>A deletion cannot be seen</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to deliver an update</figcaption></figure>
+<p>{{fig:invite-options}} compares them. <b>We choose the task saved with the event</b>, because it is the only one where a crash at any moment loses nothing and shows nothing twice.</p>
+<p>A lost reply is the first hole. {{fig:retry}} shows a create that was saved but whose answer never arrived. The device tries again with the same key. The store has seen that key in the same transaction as the event, and returns the first event instead of making a second.</p>
+<figure data-figure="retry"></figure>
+<p>Late and repeated updates are the second. {{fig:arrivals}} shows one copy getting the newest version, then the same one again, then an older one. Only the first is applied. The other two are dropped, by the unique key and by the rule that a version must be newer. Two people changing the same event at once is the third: each change names the version it read, and the second finds the version moved, gets a conflict, and reads again.</p>
+<figure data-figure="arrivals"></figure>
+<p>Each calendar then has its own list, which grows by one entry for each applied change. Lanes are split by invitee, so one lane alone appends to a calendar, and it writes the invitee's copy and the entry, at the last position plus one, in one transaction in that calendar's shard. So a reader never sees a later position before an earlier one has committed, and a crash leaves both or neither. That list is what devices read. A device keeps the position of the last entry it saw, asks for entries after it, and applies each by event id and version, so a change it already has does nothing. A push hint carries no data. If it is lost, the device still asks when it opens and on a timer, so a hint saves time and is never needed for correctness.</p>
+<p>The list is kept for {{log_days}}, but a phone can be away for {{offline_days}}. {{fig:gap}} shows the gap, which is {{offline_over_log}} the time we keep.</p>
+<figure data-figure="gap"></figure>
+<p>When a device asks for a position older than the oldest entry, the answer is reset, and {{fig:comeback}} shows what follows. The device fetches its calendar again, and the fetch replaces everything it holds for that calendar rather than merging with it, so an event deleted while it was away goes too. The answer carries the list's position taken before the read, so a change made during the fetch is pulled next and applied by version. Edits the device made while offline are kept apart and sent again with the version they read, so a clash shows as a conflict and is not lost. For one person that is about {{resync_bytes}}, small enough that a longer list is not worth its cost: keeping it for {{offline_days}} would take about {{offline_over_log}} the {{log_storage}} we already hold.</p>
+<figure data-figure="comeback"></figure>
+<div class="talk"><p><b>Interviewer:</b> A worker applies the change to half the invitees and then crashes. What do the others see?</p><p><b>You:</b> The task is not marked done until every invitee is applied, so another worker reads it again. Each invitee's copy and list entry were written in one transaction, so the half already done have both and are skipped by their version, and the rest get both. Busy blocks live in another store, so the retry rewrites them for every invitee, skipped or not, from the event's current state. They are replaced, not added to, so doing it twice gives the same blocks.</p></div>
+<p>{{fig:halfway}} draws that answer: the second worker skips the invitee already done and finishes the rest.</p>
+<figure data-figure="halfway"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The largest invite is slow.</b> At {{apply_rate}} for one lane, {{all_hands}} takes about {{fanout_s}}. We split a large task across lanes, so the wait is a few seconds at most.</li>
+<li><b>Lanes fall behind at peak.</b> At peak the copies come to {{peak_copy_qps}}, against one lane's {{apply_rate}}, so we run {{fanout_lanes}}, split by invitee, each at {{lane_util}} of its rate with one spare. After an outage the backlog drains only at the spare rate, so the watch is the age of the oldest task.</li>
+<li><b>A device is away past the kept list.</b> It does a full fetch, which is correct and costs a few megabytes.</li>
+<li><b>Deleted events.</b> A delete is an entry too, with its own version, so a device that is behind sees it and removes the event, rather than never learning it was there.</li>
+</ul>
+
+<h3>Free and busy without details</h3>
+<p>People want to know when a group is free. They may see that someone is busy but never why. The scale is small: {{lookup_qps}}, which reads {{peak_person_reads}} at peak. So this part is about privacy and about large groups, not about load. There are three ways to answer.</p>
+
+<h4>First option: work it out from each person's events</h4>
+<p>Read every person's series, apply the rules and hide the details. {{fig:onfly}} shows the cost to scale. An average lookup takes {{onfly_lookup_ms}}, which the fleet could carry. But the largest group, of {{big_group}}, takes {{onfly_group_ms}} before any network time, and full events, with their titles, are in memory on the way. One bug in the hiding shows a title.</p>
+<figure data-figure="onfly"></figure>
+
+<h4>Second option: ask each person's calendar for filtered data</h4>
+<p>Each person's calendar answers with only busy times. Privacy now depends on every one of those services filtering correctly, and one slow or failing calendar holds up the whole answer for a group.</p>
+
+<h4>Third option: a table of busy blocks only</h4>
+<p>The fan-out worker writes, for each person, the blocks of their next ninety days: a start, an end and a status. There is no title in the row, so privacy follows from its shape. A lookup reads a few ranges and merges them. Holding {{busy_rows}} takes {{busy_storage}}.</p>
+
+<figure id="busy-options"><table class="compare">
+<thead><tr><th>Work it out from events</th><th>Ask each calendar</th><th class="picked">Busy blocks only<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always current</li><li>Nothing more to store</li></ul></td><td><ul><li>Each calendar decides</li></ul></td><td class="picked"><ul><li>No titles exist to leak</li><li>Large groups are cheap range reads</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Full events in memory</li><li>The largest group is slow</li></ul></td><td><ul><li>Privacy rests on every service</li><li>The slowest one sets the time</li></ul></td><td class="picked"><ul><li>Blocks lag by seconds</li><li>A series change rewrites its blocks</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to answer free and busy</figcaption></figure>
+<p>{{fig:busy-options}} compares them. <b>We choose the table of busy blocks only</b>. We say honestly that load is not the reason, since working it out on request would cope at the average. The reasons are that no title can reach the answer, and that a group of {{big_group}} stays quick.</p>
+<p>{{fig:busy-decide}} is one lookup. Permission is checked first, for each person, so someone the caller may not see is skipped before any read. A private event still shows as busy, without a word about it. The part of the horizon beyond what a series change has rewritten is filled by a daily job that adds the day entering the window.</p>
+<figure data-figure="busy-decide"></figure>
+<div class="talk"><p><b>Interviewer:</b> A weekly series changes its time. What happens to the blocks?</p><p><b>You:</b> The worker rewrites that series' blocks across the ninety days for every invitee, replacing the old ones. Until it finishes, a lookup can show the old time for a few seconds.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Lag.</b> A block is seconds behind the event. Someone may book over a time that has just been taken, and the invite's own answer then shows the conflict.</li>
+<li><b>A permission bug.</b> Busy times could show to the wrong person. That is a smaller leak than titles, and the permission check is one function with its own tests.</li>
+<li><b>A zone rules change.</b> Blocks were worked out in UTC, so a job rewrites those for the affected zone.</li>
+<li><b>A lookup past the horizon.</b> Blocks reach only {{horizon_days}} ahead, so for the part beyond, the service works the busy times out from the rules on the server, as the first option does, and returns busy spans only. That is slower, and rare.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Fan-out lanes at peak, or on a huge invite</td><td>The oldest task grows older, entries arrive late</td><td>Add lanes, split big tasks, keep headroom</td></tr>
+<tr><td>The push gateway, at its biggest rate of {{peak_push_qps}}</td><td>Hints delayed, devices only update on open</td><td>Merge hints for one device, and rely on pulls</td></tr>
+<tr><td>The read fleet on a view-heavy day</td><td>View latency at p99 rising, cores busy</td><td>Add servers, cache the worked-out week for a short time</td></tr>
+<tr><td>One series with very many changed occurrences</td><td>Slow views for that series</td><td>Split it into new series</td></tr>
+<tr><td>The busy table after a zone data change</td><td>Rewrite job backlog</td><td>Prioritize rewrites for the nearest days first</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A rule and a zone, worked out on each view.</b> Storage and writes stay small, and every view pays a little CPU.</li>
+<li><b>A task saved with the event.</b> Nothing is lost on a crash, and updates are seconds late.</li>
+<li><b>Pulling by position, with hints.</b> A device is never wrong after a missed message, and a long absence costs a full fetch.</li>
+<li><b>Busy blocks only.</b> No title can leak, and blocks lag and need rewriting when a series changes.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>The age of the oldest task waiting for a worker, and the time to finish the largest invite.</li>
+<li>Conflicts on edits, and how often a retry returns an earlier answer.</li>
+<li>View latency at p50 and p99, and the cores in use against {{view_cores}}.</li>
+<li>How many devices get a reset, and how often a full fetch happens.</li>
+<li>The age of the newest busy block against its event.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Reminders, sent from the same lists.</li>
+<li>Booking of rooms as invitees with their own busy blocks.</li>
+<li>Calendar sharing with finer permissions.</li>
+<li>Several regions, with each person's lists homed near them.</li>
+</ul>
+</section>

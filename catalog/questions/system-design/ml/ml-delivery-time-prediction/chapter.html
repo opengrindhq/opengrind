@@ -1,0 +1,283 @@
+<section step="1">
+<p>An arrival estimate is not just a regression score. A customer plans around the time we show, and a promise that is late feels worse than an equally cautious one. So this design gives the customer a range: a central estimate for usefulness and a conservative upper time for the promise. It predicts at checkout, when the order is accepted, and when a courier is assigned. Each is a separate prediction problem because each knows different facts.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> When do we show an estimate, and may it change?</p><p><b>Interviewer:</b> Show one before checkout. Update it when meaningful facts arrive, but don't make it jump for tiny changes.</p></div>
+<div class="talk"><p><b>You:</b> What counts as late enough to hurt the customer?</p><p><b>Interviewer:</b> A promise should be met for about {{promise_coverage}} of completed deliveries. A very wide promise also hurts conversion.</p></div>
+<div class="talk"><p><b>You:</b> Which systems already exist?</p><p><b>Interviewer:</b> Order events, a route estimate, traffic and weather facts, and current courier supply. You are not designing dispatch or maps.</p></div>
+<div class="talk"><p><b>You:</b> What is the scale and deadline?</p><p><b>Interviewer:</b> About {{completed_deliveries_day}} complete each day. The estimate must return within {{response_budget}}.</p></div>
+<div class="talk"><p><b>You:</b> What about cancellations and bad event times?</p><p><b>Interviewer:</b> They happen. Do not pretend a cancelled order has a delivery duration, but make their rate visible.</p></div>
+
+<h3>From a reliable promise to a label</h3>
+<p>The same delivery can be predicted at different moments. For every moment, the label is the minutes from that prediction point until delivery. The checkout model learns the whole remaining journey, while the assigned model learns only what remains after assignment. We train one model per stage, so a model never expects a later-stage fact at checkout. A cancellation or impossible event order is not an elapsed-time label; it is retained as a separate outcome so the system cannot hide a growing problem by dropping rows.</p>
+<p>{{fig:framing}} makes the choices explicit.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it means here</th><th>Why it is this precise</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>Give customers a useful arrival range and avoid late promises</td><td>A low average error does not say whether the promise was kept.</td></tr>
+<tr><td>What the model predicts</td><td>For one delivery at one prediction point, its remaining minutes until delivery</td><td>It can be updated only when the information changes.</td></tr>
+<tr><td>Training label</td><td>Later geofence or customer-confirmed delivery time minus the time the estimate was served</td><td>A courier tap is accepted only when it agrees with that source; gaps are monitored and suspect labels are excluded.</td></tr>
+<tr><td>Customer promise</td><td>A central arrival estimate and a conservative upper arrival time</td><td>The central estimate stays useful without asking one number to carry all the risk.</td></tr>
+<tr class="picked"><td>The task</td><td>Estimate remaining time and an upper time with the intended coverage</td><td>It directly measures both usefulness and whether the promise is too optimistic.</td></tr>
+</tbody></table><figcaption>The customer goal narrowed into a stage-specific training target</figcaption></figure>
+
+<h3>How we will know it worked</h3>
+<p>Offline measures decide whether a model is safe to test. An experiment decides whether customers are better off. We report both the central error and the promise separately; a model can improve one while harming the other.</p>
+<p>{{fig:metrics}} separates those decisions.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, central estimate</td><td>Absolute error for the median prediction by stage</td><td>Whether the useful centre of the range is close enough.</td></tr>
+<tr><td>Offline, promise</td><td>Pinball loss at {{upper_quantile}}, coverage, late-promise rate and range width</td><td>Whether the conservative time has the coverage we offered without becoming needlessly wide.</td></tr>
+<tr><td>Offline, slices</td><td>Error and coverage by city, zone pair, hour, weather, merchant age, distance and stage</td><td>Whether a global gain hides a bad promise for one operating condition.</td></tr>
+<tr class="picked"><td>Online, main</td><td>Share of completed deliveries arriving by the displayed promise</td><td>The customer-facing promise itself.</td></tr>
+<tr><td>Online, guardrails</td><td>Conversion, cancellation, support contacts, update frequency and latency</td><td>That coverage was not bought with a range so wide, noisy or slow that it is less useful.</td></tr>
+</tbody></table><figcaption>The measures used before and during a launch</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The system makes {{predictions_per_delivery}} as post-order estimates: at checkout, after acceptance and after assignment. That is {{forecasts_day}}, {{forecast_qps}} on average and {{peak_forecast_qps}} at peak. Browse is larger: customers see {{browse_impressions_per_delivery}} cached estimate impressions for each completed delivery, or {{browse_impressions_day}} and {{peak_browse_impression_qps}} at peak. Those estimates are batch-precomputed for each zone and merchant, then served from cache; their impressions are logged for load and conversion analysis, not trained on because most have no delivery outcome. A shown estimate can change conversion, cancellation and courier behavior, which feeds back into the deliveries that later close. {{fig:load}} puts the daily work next to the traffic shape.</p>
+<figure data-figure="load"></figure>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>The compact model needs {{model_concurrency}} at peak. The harder work is obtaining bounded, current facts: {{fresh_feature_budget}} is reserved for that, the model itself uses {{model_ms}}, and {{unspent_budget}} remains for validation, logging and network variation. Every served snapshot is {{row_bytes}}, so retaining {{retention_days}} takes {{retained_record_bytes}}. That is cheap enough to preserve the evidence needed to explain a miss.</p>
+<p>There are {{feature_sources}} live dependencies on the request path. If they were called one after another with an equal share, each would get only {{source_budget}}; if each instead consumed the full feature window in sequence, the wait becomes {{serial_feature_wait}}, already beyond the whole {{response_budget}}. We call them together behind one deadline. The audit reads {{audit_rows_day}} served snapshots each day. It does not prove every source was right, but it makes a disagreement reproducible while the source versions still exist.</p>
+<p>We leave out routing, dispatch decisions, merchant operations, payment and courier compensation. They provide facts and outcomes; they do not become hidden parts of this estimator.</p>
+</section>
+
+<section step="2">
+<p>A delivery label arrives later. The features must be captured before it does. Otherwise an old checkout example quietly gains the courier location, the actual pickup time or a traffic update that happened after the estimate, and offline accuracy becomes a story about the future.</p>
+
+<h4>What one prediction records</h4>
+<p>The app assigns each delivery an id. Every prediction adds its stage, request time, cutoff time, full served feature snapshot, model version, central estimate, upper estimate and displayed promise. Delivery, cancellation and correction events carry that same id. After the outcome closes, the builder joins it to the snapshot that existed at that stage. {{fig:pipeline}} shows the join; {{fig:example}} shows the row it leaves behind.</p>
+<p>The preferred delivery label is a customer confirmation or delivery geofence. A courier tap is useful evidence, but is used only when it agrees with that source under the label-quality policy; otherwise the row is flagged and excluded. We monitor the tap-to-geofence gap by courier cohort and area, because plausible early or late taps survive an impossible-order check. A dispatch-policy change changes the early-stage label distribution, so checkout and accepted models first shadow it and retrain only after their new outcomes are reviewed.</p>
+<p>The write is ordered deliberately. The estimate service first creates a prediction id and cutoff, then asks the feature service for values valid at or before that cutoff. It validates types, source time and age, replaces a failed source only with its documented prior, and writes the immutable snapshot before it sends the response. The event builder is idempotent on prediction id and outcome revision: a duplicate delivery event replaces neither a served snapshot nor a closed label. A correction event can change the outcome revision, but it leaves the old outcome available for audit and marks the derived example for rebuild. This avoids a late event silently changing a model's past training set.</p>
+<figure data-figure="pipeline"></figure>
+<figure data-figure="example"></figure>
+<p>{{fig:correction}} follows what can happen to an outcome after the estimate: a delivery closes, its time is corrected later, and another order is cancelled. Only the outcome gets a new revision; the served facts never change.</p>
+<figure data-figure="correction"></figure>
+
+<h4>Features and their freshness</h4>
+<p>The features are deliberately ordinary tabular facts. The difficult part is saying where each came from and how late it may be, rather than reciting a long list.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Freshness and source</th></tr></thead>
+<tbody>
+<tr><td>Route and context</td><td>Pickup and destination zones, road class, route length, local hour, day and permitted weather</td><td>Computed for the request, with the route fact's timestamp retained.</td></tr>
+<tr><td>Merchant</td><td>Preparation-time history, order complexity, recent accepted volume and whether history is sparse</td><td>Long history refreshes daily; recent aggregates update from the event stream.</td></tr>
+<tr><td>Supply and traffic</td><td>Nearby available couriers, queue pressure, traffic state and map travel estimate</td><td>Read fresh with a strict age bound; the age itself and a missing flag enter the model.</td></tr>
+<tr><td>Stage</td><td>Checkout, accepted or assigned, plus only facts known at that stage</td><td>Written by the estimate service before any later event can be joined.</td></tr>
+</tbody></table><figcaption>Feature groups, their sources and how current they must be</figcaption></figure>
+
+<h4>Ordering facts that arrive out of order</h4>
+<p>Every source event carries an event time, an immutable id and, where available, a source sequence. The aggregate job deduplicates and holds late events briefly before advancing its watermark. The feature service chooses the latest version no later than the cutoff and exposes its age. A later correction can improve future forecasts and diagnose a source, but it must never rewrite an older served snapshot.</p>
+
+<h3>Keeping future facts out of an old prediction</h3>
+<p>{{fig:availability}} follows one order through its prediction points. A checkout estimate may use the route and current supply. It must not use a courier location, actual pickup time or delivery event, even though all three exist by the time training runs.</p>
+<figure data-figure="availability"></figure>
+
+<h4>Option one: rebuild examples from current tables</h4>
+<p>It is convenient, but wrong. Today's merchant average includes deliveries after the old order, and a traffic table may have been corrected after the fact. The model learns from values serving never had.</p>
+
+<h4>Option two: rebuild historical values at a timestamp</h4>
+<p>Better if every upstream table is versioned, but it can still disagree with serving when a cache was stale, a default was used or another code path assembled the facts.</p>
+
+<h4>Option three: train from the served snapshot, then audit it</h4>
+<p><b>We choose</b> the served snapshot as the training feature source. The feature service rejects values newer than the cutoff and logs values, timestamps and missingness before the predictor answers. Each logged value is a point-in-time feature: it says what serving knew at that instant. This prevents training-serving skew: training reads the same values serving used. A daily audit recomputes {{audit_rows_day}} samples at the original cutoff and investigates a mismatch; it is a check on the source, not a replacement for what was served. A new candidate feature first runs in shadow long enough to be logged with outcomes; only then can it be tried offline. Reconstruction is reserved for audited experiments, never used to invent missing history.</p>
+<figure id="snapshot-options"><table class="compare">
+<thead><tr><th>Example source</th><th>Evidence and scale</th><th>Matches serving</th><th>Failure left</th></tr></thead>
+<tbody>
+<tr><td>Current feature tables</td><td>No served evidence retained; reads all {{feature_sources}} dependencies again</td><td>No</td><td>Future facts enter old rows</td></tr>
+<tr><td>Historical reconstruction</td><td>Needs a version from each of {{feature_sources}} dependencies for every old cutoff</td><td>Partly</td><td>Serving defaults and stale reads can differ</td></tr>
+<tr class="picked"><td>Served snapshot with an audit</td><td>{{record_bytes_day}} written daily and {{audit_rows_day}} checked daily</td><td>Yes</td><td>New features need shadow history before an offline trial</td></tr>
+</tbody></table><figcaption>Ways to preserve the facts an old prediction used</figcaption></figure>
+<div class="talk"><p><b>Interviewer:</b> Merchant preparation history is refreshed overnight. How do you stop a checkout example from using tomorrow's refresh?</p><p><b>You:</b> Every aggregate has an ending event time. The feature service accepts it only if that time is no later than the request cutoff, and logs that version with the prediction. The training builder reads the logged value, not the current table.</p></div>
+<ul>
+<li>A cutoff protects against future facts, but not against a source that was wrong at the time; the audit samples {{audit_rows_day}}, so rare corruption can still escape until source-quality monitors catch it.</li>
+<li>Logged snapshots cost {{record_bytes_day}}, and {{retention_days}} is finite; an investigation that starts after retention needs the archived event history and cannot recreate a missing served value.</li>
+<li>Completed deliveries are not a random sample: cancellations and failed handoffs are tracked separately. This selection bias means browse impressions and cancelled orders never become duration labels, even though their rates can reveal a product change.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. The top path freezes what is known and answers within {{response_budget}}. The lower path turns completed deliveries into checked replacements. They meet at the feature store, recorded predictions and model registry; the predictor owns no order state. Browse does not enter this path: it reads a cached zone-and-merchant estimate prepared in batch, and its impression log stays out of the duration training set.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Serving one estimate</h4>
+<p>{{fig:serve}} walks one forecast. The feature service reads bounded dependencies in parallel behind its interface, validates their timestamps and supplies priors when a dependency misses its deadline. The prediction is logged before the reply. An update is permitted at a later stage only when the new range moves enough to be useful; otherwise frequent small changes erode trust.</p>
+
+<h4>Learning safely</h4>
+<p>{{fig:learn}} keeps the slow path separate. Stream jobs update fast supply and merchant aggregates. A daily builder creates closed examples, then a training job splits by time: earlier days train, a later period validates and the newest held-out period judges the release. The registry holds the previous approved version and the baseline, so serving has an immediate fallback.</p>
+<figure data-figure="learn"></figure>
+
+<h3>Keeping the request path bounded when a dependency fails</h3>
+<p>Fresh facts matter, but an estimate that waits for every dependency is not useful. The estimate service launches the {{feature_sources}} reads concurrently, gives the group {{fresh_feature_budget}}, and accepts a value only when its event time is no later than the cutoff and its age is no more than {{max_feature_age}}. It then constructs one immutable feature vector: a value or prior, the source age, a missing flag and the fallback reason for each field. The predictor scores that vector once. The response and a durable prediction record use the same prediction id, making a retry return the original promise rather than create a second, differently informed example.</p>
+<p>The shared deadline is also an ordering rule. A late reply loses to the fallback even if it arrives before the app response leaves. Otherwise different retries could make different promises from the same stage. The feature service returns a source-version token with every value; the estimate record carries those tokens, so an operator can tell whether a bad batch came from traffic, supply, route or the model.</p>
+<p>Before replying, the service appends the snapshot and promise to a replicated prediction record stream and waits only for that append's bounded acknowledgement; the warehouse write is asynchronous. It uses the {{unspent_budget}} left after feature work and scoring as the allowance for this step and the reply. If that acknowledgement cannot arrive, the service returns the registered conservative baseline with a logging-incident tag instead of an untraceable learned prediction. This sacrifices precision during a record-stream incident, but keeps the later training set tied to what customers saw.</p>
+<figure data-figure="serve"></figure>
+<figure id="deadline-options"><table class="compare">
+<thead><tr><th>Serving plan</th><th>Fresh-read time</th><th>At the stated load</th><th>Failure behaviour</th></tr></thead>
+<tbody>
+<tr><td>Read sources in sequence</td><td>{{source_budget}} per source under an equal split</td><td>One slow source consumes its share before the next starts</td><td>Tail latency compounds across {{feature_sources}} dependencies</td></tr>
+<tr><td>Wait fully for every source</td><td>As much as {{serial_feature_wait}} in sequence</td><td>Exceeds the {{response_budget}} deadline before scoring</td><td>A feature outage becomes an estimate outage</td></tr>
+<tr class="picked"><td>Concurrent reads with one cutoff and fallback</td><td>{{fresh_feature_budget}} for the group, then {{model_ms}} to score</td><td>{{unspent_budget}} remains for record, reply and variation</td><td>Returns a tagged conservative result when a source is late</td></tr>
+</tbody></table><figcaption>Ways to obtain live facts without turning a dependency into customer latency</figcaption></figure>
+<p><b>We choose</b> concurrent reads under one feature deadline, followed by a compact score or a registered baseline. It is the only option that keeps a slow source from consuming the whole request. The feature vector exposes missingness to the model and widens the upper time; it does not substitute a silent zero. The baseline is loaded in memory with the approved model, so a registry lookup is never added to the request's critical path.</p>
+<div class="talk"><p><b>Interviewer:</b> Traffic times out, then returns just after you answered with a fallback. Do you replace the customer's promise?</p><p><b>You:</b> No. That request is closed at its cutoff and retry returns the same prediction id and promise. A later meaningful stage, such as assignment, may use the recovered traffic value in a new snapshot. That preserves ordering and makes the record explainable.</p></div>
+<p>{{fig:late-source}} draws those three cases: a traffic source that misses its share of the deadline, a retry and the late value that follows it, and a record write that cannot be acknowledged, which sends the baseline instead.</p>
+<figure data-figure="late-source"></figure>
+<ul>
+<li>Concurrent calls remove serial waiting, but they can create a fan-out hot spot at {{peak_forecast_qps}}; each source needs admission control and cached priors. The fallback budget of {{fallback_forecasts_day}} is total across all forecast requests, not per source.</li>
+<li>A fallback protects the deadline but can become normal during an outage; once its rate exceeds {{fallback_budget_percent}}, the response is still honest but product quality needs an incident response.</li>
+<li>An idempotent retry prevents two promises for one request, but it can repeat a bad initial fallback until the next prediction stage; it is not a substitute for repairing the source.</li>
+<li>A bounded record append keeps learning evidence ordered, but a record-stream outage sends requests to the baseline and can exhaust the fallback budget before the underlying event stream is repaired.</li>
+</ul>
+
+<h4>Start with a baseline</h4>
+<p>The baseline is the historical median and conservative upper time for the pickup zone, destination zone, merchant category and time bucket. It needs no trained model, works when features fail and makes a useful first product. A new model must beat it on the central and promise measures, not merely on one average.</p>
+
+<h3>Choosing the model output</h3>
+<p>A mean regression model makes one time look precise. It cannot say whether its error is probably early or late for a rainy route with few couriers. {{fig:promise}} shows the two outputs against one completed delivery. The upper time is deliberately not the same as the central estimate.</p>
+<figure data-figure="promise"></figure>
+
+<h4>Option one: one global average</h4>
+<p>Small and stable, but it ignores route, merchant and traffic variation. A short, certain route and an uncertain route receive the same promise.</p>
+
+<h4>Option two: one central regression model</h4>
+<p>It can reduce median error with the right features, but a central prediction has no direct promise coverage. Adding one fixed buffer makes every condition equally cautious, which is wrong when uncertainty differs.</p>
+
+<h4>Option three: compact trees for a central and upper prediction</h4>
+<p><b>We choose</b> a pair of compact tree models per stage, trained with separate quantile losses: one at the median and one at {{upper_quantile}}. Trees fit mixed, nonlinear tabular facts such as low supply combined with rain, have bounded inference cost and leave a useful feature trace for diagnosis. We train the positive, heavy-tailed remaining time on a log transform and invert it before the policy rounds the upper result into a customer range. The policy does not promise the median.</p>
+<figure id="models"><table class="compare">
+<thead><tr><th>Model</th><th>Central accuracy</th><th>Knows uncertainty</th><th>Serving fit</th></tr></thead>
+<tbody>
+<tr><td>Zone-pair historical value</td><td>Accepted-stage baseline around {{median_elapsed}}</td><td>One coarse accepted-stage {{p90_gap}} buffer</td><td>Excellent when facts fail</td></tr>
+<tr><td>One tree model for the centre</td><td>Good central estimate</td><td>No direct {{promise_coverage}} promise</td><td>{{model_ms}} serving cost</td></tr>
+<tr class="picked"><td>Tree models for the centre and upper time</td><td>Good central estimate</td><td>Upper output checked at {{promise_coverage}}</td><td>{{model_ms}} serving cost</td></tr>
+<tr><td>Predict the residual over the route estimate</td><td>Can focus on preparation and supply misses</td><td>Possible</td><td>Useful comparison when route quality is trusted</td></tr>
+<tr><td>Preparation plus travel components</td><td>Can localize operations changes</td><td>Needs reliable component events</td><td>Defer until those labels are audited</td></tr>
+</tbody></table><figcaption>Models for the central estimate and the customer promise</figcaption></figure>
+<div class="talk"><p><b>Interviewer:</b> Won't the upper model make every customer wait longer than needed?</p><p><b>You:</b> We show the central estimate as well as the upper time, and judge the upper output by coverage and conversion. If coverage exceeds the stated goal across slices, we have become too cautious; if it falls short, the promise is optimistic.</p></div>
+<ul>
+<li>The upper prediction can be right on average and wrong for one zone, so the coverage gate is sliced; a slice with fewer than {{calibration_min_rows}} cannot support its own correction.</li>
+<li>A model can reorder the central and upper outputs on unusual facts; the policy clips the upper time to be no earlier than the central one and counts every clip, but clipping alone can make a narrow range look valid.</li>
+<li>Tree models do not repair a stale traffic feed. The {{max_feature_age}} limit and fallback path are separate, and can widen the range enough to harm conversion.</li>
+</ul>
+
+<h3>Responding when history or fresh facts are weak</h3>
+<p>New merchants, unusual events and failed dependencies are where an average model sounds most certain while knowing least. {{fig:fallback}} gives the system one sparse-history case and one old fact. They are signals to widen the promise, not excuses to invent precision.</p>
+<figure data-figure="fallback"></figure>
+
+<h4>Option one: use a global average</h4>
+<p>It never fails a lookup, but it makes a new merchant look exactly like an established one and hides a local surge.</p>
+
+<h4>Option two: require the merchant's own history and fresh traffic</h4>
+<p>Precise when available, but it refuses too many new merchants and turns a dependency outage into an unavailable estimate.</p>
+
+<h4>Option three: borrow broader history and expose uncertainty</h4>
+<p><b>We choose</b> a hierarchical fallback. Merchant history is shrunk toward category, pickup-zone and city priors according to how much history exists. A missing or stale fact is an input flag, the baseline supplies the central estimate when necessary, and the upper time expands using the broader distribution. A traffic or supply fact older than {{max_feature_age}} is treated as absent even if it looks plausible. The response carries a fallback tag for monitoring, not for the customer.</p>
+<figure id="sparse-options"><table class="compare">
+<thead><tr><th>Plan for weak evidence</th><th>Evidence threshold</th><th>Availability</th><th>Promise honesty</th></tr></thead>
+<tbody>
+<tr><td>Global average</td><td>No local history required</td><td>Always</td><td>Ignores the {{p90_gap}} spread between typical and tail delivery</td></tr>
+<tr><td>Require local history and fresh facts</td><td>Every source younger than {{max_feature_age}}</td><td>No during an outage</td><td>Unavailable too often</td></tr>
+<tr class="picked"><td>Broader local priors with missingness and a wider upper time</td><td>Works while local evidence is sparse; correction waits for {{calibration_min_rows}}</td><td>Yes</td><td>Visible through the fallback budget of {{fallback_budget_percent}}</td></tr>
+</tbody></table><figcaption>Ways to answer when the local evidence is weak</figcaption></figure>
+<div class="talk"><p><b>Interviewer:</b> A merchant doubles kitchen capacity this week. What changes before enough new deliveries accumulate?</p><p><b>You:</b> The recent merchant aggregate has more weight than older history but is bounded so a few unusual orders cannot swing it. Residuals by merchant alert us when the old estimate is persistently high, and the upper promise remains wider until enough recent outcomes arrive.</p></div>
+<ul>
+<li>Broader priors can inherit a local bias, so residuals and coverage are reported by zone and merchant age; sharing upward cannot reveal a new local closure until an operational fact reports it.</li>
+<li>A fallback range protects the promise but can hurt conversion; its budget is {{fallback_budget_percent}}, and staying below that rate does not prove that its ranges are useful.</li>
+<li>Rejecting a traffic value older than {{max_feature_age}} prevents false freshness, but it can make a regional incident look like an outage and invoke a wider prior more often.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A model is not approved because its average error fell. It must improve the useful centre without making the promise late, and it must do so on time periods and operating slices it did not train on.</p>
+<p>{{fig:gates}} lays out the path from a candidate to everyone.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Offline, central estimate</td><td>Newest held-out completed deliveries</td><td>Median absolute error improves or stays within the agreed tolerance on every important slice.</td></tr>
+<tr><td>Offline, promise</td><td>The same held-out deliveries, grouped by displayed range</td><td>Coverage meets its target, late promises do not rise, and coverage is not bought only by an excessively wide range.</td></tr>
+<tr><td>Shadow</td><td>Live requests, scored but not shown</td><td>Feature freshness, latency, fallback rate and score spread fit their limits.</td></tr>
+<tr><td>Canary</td><td>A stable small share of customer traffic</td><td>By-promise delivery holds and no guardrail worsens beyond chance.</td></tr>
+<tr class="picked"><td>Experiment</td><td>Customers assigned consistently for a full operating cycle</td><td>The promise and its guardrails improve across peak and quieter periods.</td></tr>
+</tbody></table><figcaption>The gates before a new delivery estimator becomes the default</figcaption></figure>
+
+<h4>What a gate compares, and when it can speak</h4>
+<p>The candidate and live model are evaluated on the same frozen snapshots and the same later outcomes. The holdout is chronological: train on older closed deliveries, select on the next interval, fit the promise correction on a later interval, then judge the release on the newest interval. A random row split would put adjacent versions of one merchant's disruption on both sides and make a candidate look more certain than a future day permits. Each report includes the number of closed rows, cancellation rate and fallback share for the slice; a gain on a slice with missing outcomes is a question, not a pass.</p>
+<p>The release controller stores the exact data interval, feature definitions, source-version requirements, model binary, correction and gate report as one candidate manifest. Promotion changes one registry pointer. Rollback changes it back; it does not delete the candidate or mutate the report. That makes recovery fast and makes a late complaint traceable to the version that actually answered. A new design is shadowed against the live model first, so model-score changes and request latency can be inspected before a customer sees a different range. A canary may assign by delivery id to catch a broad failure, but the full experiment assigns by zone and time block in a switchback, or by city. A wider promise changes demand and courier availability for both arms, so per-order assignment would interfere with its own control. We choose the number of complete blocks from a cluster-level power calculation using zone-time variance and wait for their delivery labels to close before deciding.</p>
+
+<h3>Checking a customer promise</h3>
+<p>The promise is a claim about a group of deliveries, not a guarantee for any one. {{fig:coverage}} checks a batch whose upper times were displayed. It must meet the intended coverage overall and within the slices where conditions differ.</p>
+<figure data-figure="coverage"></figure>
+
+<h4>Option one: trust the model's loss</h4>
+<p>The upper-loss objective pushes predictions upward, but a changed city, weather pattern or model version can still make its numeric meaning drift.</p>
+
+<h4>Option two: add one fixed buffer</h4>
+<p>Easy to explain, but it overprotects predictable routes and underprotects volatile ones. A single buffer has no reason to deliver the same coverage across cities or stages.</p>
+
+<h4>Option three: fit and watch a post-model correction by city and stage</h4>
+<p><b>We choose</b> a calibration layer over the upper model when held-out data supports it. It bins predictions by city and stage, compares the share delivered by each displayed upper time with {{promise_coverage}}, then learns a bounded monotone shift in either direction. The policy clamps the corrected upper time so it can never fall below the central time. It is fit on a period after model training and checked on a later period, so it cannot score its own homework. The correction window contains {{correction_rows_window}} stage rows at the stated scale, but a local correction needs at least {{calibration_min_rows}}; sparse groups share a broader correction and retain a wider promise.</p>
+<figure id="promise-options"><table class="compare">
+<thead><tr><th>Promise policy</th><th>Numerical policy</th><th>Checks its claim</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Trust the model output</td><td>Upper prediction is used as-is</td><td>No independent check at {{promise_coverage}}</td><td>Meaning drifts after launch</td></tr>
+<tr><td>One fixed buffer</td><td>Add the accepted-stage {{p90_gap}} to its central estimate</td><td>Only overall</td><td>Does not even transfer cleanly to checkout or assigned stages</td></tr>
+<tr class="picked"><td>Post-model correction by city and stage</td><td>Needs {{calibration_min_rows}} before a local change</td><td>Later completed deliveries</td><td>Sparse slices need broader sharing</td></tr>
+</tbody></table><figcaption>Ways to make an upper arrival time carry a stable meaning</figcaption></figure>
+<div class="talk"><p><b>Interviewer:</b> The overall promise rate is right, but one zone is late during rain. What do you do?</p><p><b>You:</b> I do not accept the global average. I inspect feature freshness, residuals and coverage for that zone and condition. If the evidence is stable, the city-stage correction or feature pipeline must change; until then I widen that slice's upper time or fall back to its conservative prior.</p></div>
+<ul>
+<li>Small slices have noisy coverage, so a correction needs at least {{calibration_min_rows}} and is shrunk to the city-stage value; that broader value can miss a neighborhood-specific disruption.</li>
+<li>Calibration can preserve coverage while making ranges too wide, so central error, range width and conversion remain guardrails; those guardrails can lag until enough deliveries close.</li>
+<li>Customers who cancel before delivery have no completed-duration label; their rate is a separate guardrail, not evidence that the promise was kept, and a cancellation spike can delay a confident correction.</li>
+</ul>
+
+<h4>Refreshes are not all the same change</h4>
+<p>A routine refresh of the same feature set first passes offline and shadow gates, then canaries under live guardrails. At this scale a one-day canary is {{canary_forecasts_day}}, enough to expose a broad outage but not enough to declare a small slice healthy. A new feature, label rule, model family or promise policy also needs the zone-time or city experiment over complete operating cycles. The distinction prevents a daily job from quietly changing the product while still letting the estimator adapt to ordinary drift.</p>
+</section>
+
+<section step="5">
+<p>Weather shifts, traffic incidents, restaurant changes and upstream failures move the problem while the service remains healthy. Monitoring must watch the facts and the delayed outcome, because no single alert sees both.</p>
+<p>{{fig:breaks}} makes the failure actions concrete.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What changes</th><th>How we see it</th><th>What serving does</th></tr></thead>
+<tbody>
+<tr><td>Traffic or supply fact is old</td><td>Age distribution and missingness by source</td><td>Use the recent regional value, mark the fallback and widen the upper time.</td></tr>
+<tr><td>Feature service misses its deadline</td><td>Fresh-read latency and fallback rate</td><td>Return the baseline plus a conservative upper time before the response deadline.</td></tr>
+<tr><td>Model version is unavailable</td><td>Registry load failures and serving errors</td><td>Use the registered baseline; never block an order estimate on a model restart.</td></tr>
+<tr><td>Merchant preparation changes</td><td>Residual median and upper tail by merchant and hour</td><td>Alert, give recent outcomes bounded weight and keep the broader fallback until evidence grows.</td></tr>
+<tr><td>Coverage falls after a storm</td><td>Completed-delivery coverage and late promises by zone and weather</td><td>Stop promotion, roll back the canary and use conservative regional values where needed.</td></tr>
+<tr><td>Delivery events are malformed</td><td>Quarantined-label rate and event-order checks</td><td>Do not train on them; pause promotion if the missing outcome rate becomes material.</td></tr>
+<tr><td>Courier taps drift from delivery evidence</td><td>Tap-to-geofence gap by courier cohort and area</td><td>Exclude suspect labels, stop promotion and review the label source.</td></tr>
+<tr><td>Dispatch policy changes</td><td>Early-stage residual and label distributions</td><td>Shadow checkout and accepted models, then retrain after the new pattern is reviewed.</td></tr>
+</tbody></table><figcaption>Failures, their signals and the bounded response</figcaption></figure>
+
+<h4>Recovering without corrupting the next training set</h4>
+<p>An incident response has two independent switches. The serving switch changes the registry pointer to the last approved model or the historical baseline immediately; it does not wait for delayed delivery labels. The learning switch stops promotion and marks the incident interval in the example store. Training jobs exclude that interval by default, while the raw snapshots and events remain available for diagnosis. Once the source is repaired, shadow scoring resumes first. A repaired source is not trusted merely because its requests succeed: its value distribution, age and fallback share must return to their normal shape, then later completed outcomes must show that promise coverage recovered.</p>
+<p>{{fig:rollback}} shows both switches after a storm: the registry pointer moves back, and the bad hours are marked so the next training set leaves them out.</p>
+<figure data-figure="rollback"></figure>
+<p>This separation prevents a common recovery mistake. Rolling back a model does not repair a broken traffic feed, and repairing the feed does not make examples produced during the outage honest. If the outage lasts longer than retained snapshots, the team can still account for the affected predictions from delivery events and model-version logs, but it cannot reconstruct the missing feature vector. That limitation is why the record stream is on the request path and why promotion pauses when it is unhealthy.</p>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Central absolute error, pinball loss at {{upper_quantile}}, coverage, late-promise rate and range width as outcomes mature, overall and by city, zone, stage, hour, weather, merchant age and route length.</li>
+<li>Feature age, missingness, value distributions and the gap between logged snapshots and the audit recomputation.</li>
+<li>Prediction latency, feature timeouts, fallback tags, model-version mix and how often the app suppresses a tiny update.</li>
+<li>Cancellation, conversion and support contacts beside the promise metrics, so a wide range cannot look successful on its own.</li>
+</ul>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We keep served snapshots, paying {{retained_record_bytes}} of retention, because a reconstructed feature is weaker evidence than the value serving used.</li>
+<li>We use compact tree models before a larger sequence model, accepting some potential accuracy for bounded latency, diagnosis and a reliable fallback.</li>
+<li>We make the upper time conservative, accepting that it can reduce conversion if calibration or fallback becomes too broad.</li>
+<li>We update only at meaningful state changes, accepting that a customer may not see every small traffic movement.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>Separate preparation, assignment wait and travel components where their event times are trustworthy, so operations can act on the part that changed.</li>
+<li>A carefully tested route-uncertainty feature for areas where travel variation dominates the remaining time.</li>
+<li>Better customer wording for a wide range, tested without concealing the conservative upper promise.</li>
+</ul>
+</section>

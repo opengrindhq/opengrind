@@ -1,0 +1,642 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  job_ids: ['j-4410', 'j-4411']
+  job_accels: [4, 64]
+  machine_ids: ['m-0417', 'm-0418']
+  leaf_id: 'leaf-13'
+  free_accels: [4, 0]
+  versions: [88121, 90310]
+  epochs: [7, 8]
+  g_vision: 64
+  g_speech: 32
+  g_robotics: 32
+  g_audio: 16
+  want_vision: 16
+  want_speech: 96
+  want_robotics: 32
+  want_audio: 64
+  use_h: [2900, 9100]
+  hours: ['2026-11-16 09:00', '2026-11-16 10:00']
+  granted_h: [80, 80]
+  busy_h: [74, 61]
+  step: 40000
+  prev_step: 38500
+  attempt_now: 3
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one job from researcher to machine}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: standby, role: answer, label: a second copy that waits}
+  - {id: place, role: answer, label: placing large runs whole}
+  - {id: shares, role: answer, label: each team's share}
+  - {id: saves, role: answer, label: where progress is kept}
+  - {id: measure, role: answer, label: measuring use and shares}
+  network:
+    style: system
+    nodes:
+    - {id: user, label: Researcher, kind: client, layer: 0, note: sends in jobs, hover: 'A researcher, or a team''s pipeline, submitting jobs'}
+    - {id: api, label: Job API, kind: edge, layer: 1, note: writes jobs down, hover: 'Checks the team and the size, and writes the job down'}
+    - {id: scheduler, label: Scheduler, kind: service, lane: write, layer: 1, note: decides where jobs run, hover: 'The one copy holding the leader key. It decides where and when each job runs.'}
+    - {id: standby, label: Standby, kind: service, lane: write, layer: 1, reveal: standby, note: waits to take over, hover: 'A second copy that takes the leader key if the first stops renewing it'}
+    - id: store
+      label: State store
+      kind: database
+      layer: 2
+      note: the record of every chip
+      hover: 'Kept by consensus over several replicas: jobs, shares, grants with versions, and the leader key with its epoch'
+      compartments:
+      - title: each job
+        lines:
+        - {text: 'team, size, state', reveal: data}
+        - {text: borrowed or not, reveal: shares}
+        - {text: newest whole save, reveal: saves}
+      - title: each machine
+        lines:
+        - {text: 'leaf, free chips', reveal: data}
+        - {text: held for a large run, reveal: place}
+    - {id: agent, label: Node agent, kind: worker, lane: write, layer: 3, note: starts granted work, hover: 'One on every machine. It checks health and starts or stops workers.'}
+    - {id: reporter, label: Fair report, kind: worker, lane: read, layer: 3, reveal: measure, note: shows teams their share, hover: 'Works out delivered against entitled accelerator-hours for each team'}
+    - {id: ckpt, label: Checkpoints, kind: storage, layer: 4, reveal: saves, note: every job's saves, hover: 'The shards and manifests of every save'}
+    - {id: metrics, label: Usage store, kind: database, layer: 4, reveal: measure, note: hours used and busy, hover: 'The grant log and utilisation samples, kept by hour'}
+    edges:
+    - {from: user, to: api, label: sends a job}
+    - {from: api, to: store, label: writes it down}
+    - {from: scheduler, to: store, label: grants chips}
+    - {from: standby, to: store, label: watches the leader key, reveal: standby}
+    - {from: store, to: agent, label: tells it what to run}
+    - {from: store, to: metrics, label: logs every grant, async: true, reveal: measure}
+    - {from: agent, to: ckpt, label: saves and loads, reveal: saves}
+    - {from: agent, to: metrics, label: reports what is busy, reveal: measure}
+    - {from: reporter, to: metrics, label: reads the hours, reveal: measure}
+
+- id: submit
+  form: sequence
+  title: Submitting a small job and placing it
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: user, of: diagram}
+    - {id: api, of: diagram}
+    - {id: store, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: agent, of: diagram}
+    messages:
+    - {from: user, to: api, label: submit, detail: 'The researcher submits a job: the team, the accelerators it needs, the hours it declares, and an idempotency key.'}
+    - {from: api, to: store, label: put job, detail: 'The API writes the job as queued, attempt zero. The key is unique, so a retried submit finds the same job.'}
+    - {from: store, to: api, label: ok, reply: true, detail: The store commits the job.}
+    - {from: api, to: user, label: job id, reply: true, detail: 'The researcher gets the job id at once. Placing it comes later.'}
+    - {from: scheduler, to: store, label: watch queue, detail: 'The scheduler, the one copy holding the leader key, watches the queue and the free chips.'}
+    - {from: store, to: scheduler, label: queue and free chips, reply: true, detail: 'It sees the new job beside every machine''s free accelerators and version.'}
+    - {from: scheduler, label: pick and place, detail: 'It serves the team furthest below its share first, and puts the job on the fullest machine it fits.'}
+    - {from: scheduler, to: store, label: grant if unchanged, detail: 'One transaction grants the chips, only if that machine''s version and the leader''s epoch are still the ones it read.'}
+    - {from: store, to: scheduler, label: committed, reply: true, detail: 'The grant commits, and the machine''s version moves on.'}
+    - {from: store, to: agent, label: grant, detail: 'The node agent on that machine, watching the store, sees the grant for attempt one.'}
+    - {from: agent, to: store, label: running, detail: 'It checks that the grant names its machine, the job and the attempt, starts the workers and writes running.'}
+
+- id: gang
+  form: sequence
+  title: Placing a large run
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: store, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: ckpt, of: diagram}
+    frames:
+    - {id: not-ready, label: if not all ready in time}
+    messages:
+    - {from: scheduler, to: store, label: hold leaves, detail: 'The run is next in line. The scheduler marks {{large_leaves}} as held for it, written only if their versions are unchanged.'}
+    - {from: store, to: scheduler, label: held, reply: true, detail: 'From now, only jobs declared to end before the run starts are placed on those leaves.'}
+    - {from: scheduler, to: store, label: notice borrowers, detail: 'Jobs running there on borrowed chips get a preemption notice, written to the store.'}
+    - {from: store, to: agent, label: notice, detail: 'Each node agent sees the notice and tells its job to save within {{grace_s}}.'}
+    - {from: agent, to: ckpt, label: save, detail: The job writes its shards under new names.}
+    - {from: ckpt, to: agent, label: saved, reply: true, detail: 'The manifest is written last, so the save counts only once it is whole.'}
+    - {from: agent, to: store, label: released, detail: The agent stops the workers and writes its machine free.}
+    - {from: store, to: scheduler, label: leaves free, detail: 'Once the jobs on their own shares there have ended too, every machine of the held leaves is free.'}
+    - {from: scheduler, to: store, label: grant all, detail: 'One transaction grants all {{large_machines}}, or none of them, under the leader''s epoch.'}
+    - {from: store, to: agent, label: start attempt, detail: 'Every agent of the gang sees the grant and starts its workers with the attempt number.'}
+    - {from: agent, to: store, label: ready, detail: Each agent writes ready once its workers have joined the group.}
+    - {from: scheduler, to: store, label: release all, frame: not-ready, detail: 'If not all are ready within {{start_timeout_s}}, the scheduler releases every machine at once and queues the run again with the next attempt.'}
+
+- id: failure
+  form: sequence
+  title: A machine of a large run fails
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: store, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: ckpt, of: diagram}
+    messages:
+    - {from: agent, to: store, label: machine failed, detail: 'A node agent''s health check fails and it writes its machine down. A machine that goes silent is marked down when its lease runs out.'}
+    - {from: store, to: scheduler, label: failure, detail: 'The scheduler sees a machine of a large run go down, which happens about every {{job_mtbf_h}} for such a run.'}
+    - {from: scheduler, to: store, label: stop attempt, detail: 'It ends the current attempt on every machine of the run, so no worker keeps running alone.'}
+    - {from: store, to: agent, label: stop, detail: The other agents of the run stop their workers.}
+    - {from: scheduler, to: store, label: grant a spare, detail: 'It grants a spare machine near the run, one that runs only short borrowed jobs, once that job has had its notice. The other machines can start loading meanwhile.'}
+    - {from: store, to: agent, label: start next attempt, detail: 'The agents start the run with the next attempt number, and workers meet in a group named by it, so an old worker can''t join. Anything the old attempt reports later is refused.'}
+    - {from: agent, to: ckpt, label: read manifest, detail: 'Each worker reads the newest manifest, the last whole save.'}
+    - {from: ckpt, to: agent, label: shards, reply: true, detail: 'It loads its shard, checked against the manifest''s checksums, with the data position and the seeds.'}
+    - {from: agent, to: store, label: ready, detail: 'Once all are ready the run goes on, having lost half an interval and a restart, about {{lost_crash_s}}.'}
+
+- id: reclaim
+  form: sequence
+  title: Vision asks for its share back
+  reveal:
+  - {id: notice, role: answer, label: speech's borrowed job gets notice}
+  - {id: back, role: answer, label: vision's job starts}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: store, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: ckpt, of: diagram}
+    messages:
+    - {from: scheduler, to: store, label: 'notice to {{given.job_ids[0]}}', detail: 'Vision''s {{given.job_ids[1]}} needs {{given.job_accels[1]}}, its whole guarantee, and no chips are free. Speech''s borrowed jobs, {{given.job_ids[0]}} among them, get a notice.'}
+    - {from: store, to: agent, label: notice, detail: 'The agent on {{given.machine_ids[0]}}, a lent machine, sees it and tells the job it has {{grace_s}} to save.'}
+    - {from: agent, to: ckpt, label: save, detail: The job writes its state under new names.}
+    - {from: ckpt, to: agent, label: saved, reply: true, detail: The save is whole once its manifest is in.}
+    - {from: agent, to: store, label: machine free, detail: 'The agent stops the workers and writes {{given.machine_ids[0]}} free. {{given.job_ids[0]}} goes back in line, to resume from that save.'}
+    - {from: scheduler, to: store, label: 'grant to {{given.job_ids[1]}}', reveal: back, detail: 'Once enough lent machines are free, one transaction grants them to vision''s job, if their versions and the epoch are unchanged.'}
+    - {from: store, to: agent, label: 'start {{given.job_ids[1]}}', reveal: back, detail: 'The agents start vision''s job from an image already there. Vision has its chips within {{reclaim_s}}.'}
+
+- id: quorum
+  form: sequence
+  title: The state store loses its quorum for a minute
+  reveal:
+  - {id: down, role: answer, label: while the store can't write}
+  - {id: back, role: answer, label: when the store comes back}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: store, of: diagram}
+    - {id: agent, of: diagram}
+    messages:
+    - {from: agent, label: keeps running, detail: 'Agents keep running what they were last granted. Nothing running stops.'}
+    - {from: scheduler, to: store, label: 'grant to {{given.job_ids[1]}}', lost: true, detail: 'New placement stops: no grant can commit, and freed chips stay idle at {{price}} an hour each.'}
+    - {from: agent, to: store, label: renew lease, lost: true, detail: 'Every machine''s lease, and the leader key, go unrenewed for that minute.'}
+    - {from: store, label: extend every lease, reveal: back, detail: 'When quorum returns, the store first extends every lease by one full lease length, and only then acts on any expiry. Otherwise every machine would look down at once and every run would stop.'}
+    - {from: agent, to: store, label: renew lease, reveal: back, detail: Agents renew well inside the new length.}
+    - {from: scheduler, to: store, label: 'grant to {{given.job_ids[1]}}', reveal: back, detail: 'Placement resumes from the record as it was, with nothing to rebuild.'}
+    - {from: store, to: scheduler, label: committed, reply: true, tone: good, reveal: back, detail: The grant commits.}
+
+- id: demand
+  form: chart
+  title: Running work by size, against the cluster
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Small jobs, value: '{{small_running_accels}}'}
+      - {label: Medium jobs, value: '{{medium_running_accels}}'}
+      - {label: Large runs, value: '{{large_running_accels}}'}
+      - {label: The whole cluster, value: '{{accelerators}}', tone: accent}
+
+- id: schema
+  form: network
+  title: What the scheduler keeps
+  caption: 'Jobs, machines, team shares and hourly use, with example rows'
+  reveal:
+  - {id: jobs, role: answer, label: the jobs in line}
+  - {id: grants, role: answer, label: which machine runs what}
+  - {id: guard, role: answer, label: what makes a grant safe}
+  - {id: shares, role: answer, label: each team's share}
+  - {id: usage, role: answer, label: use by the hour}
+  network:
+    style: tables
+    nodes:
+    - id: jobs
+      label: jobs
+      note: 'One row per job, written by the API. Read by the scheduler''s watch.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, note: Given by the API}
+        - {text: team_id, sub: text, badge: index, ref: teams.team_id, note: The team it is charged to}
+        - {text: accels, sub: int, note: 'Accelerators it needs, all at once'}
+        - {text: declared_h, sub: int, note: Hours the team says it will run}
+        - {text: priority, sub: int, note: Order within the team's own line}
+        - {text: state, sub: text, note: 'queued, starting, running, saving or done'}
+        - {text: idem_key, sub: text, badge: unique, note: Makes a retried submit one job}
+        - {text: machines, sub: text list, note: 'The machines granted, written by the grant', reveal: grants}
+        - {text: attempt, sub: int, note: 'Raised on every start; reports from an older attempt are refused', reveal: guard}
+        - {text: borrowed, sub: bool, note: 'Runs beyond its team''s share, so it may be stopped', reveal: shares}
+      - title: example rows
+        columns: [job_id, team_id, accels, state]
+        lines:
+        - cells: ['{{given.job_ids[0]}}', speech, '{{given.job_accels[0]}}', running]
+        - cells: ['{{given.job_ids[1]}}', vision, '{{given.job_accels[1]}}', queued]
+    - id: machines
+      label: machines
+      note: 'One row per machine. A grant changes these rows and the job''s row in one transaction.'
+      reveal: grants
+      compartments:
+      - title: columns
+        lines:
+        - {text: machine_id, sub: text, badge: pk, note: The machine}
+        - {text: leaf_id, sub: text, badge: index, note: The leaf switch it sits under}
+        - {text: free, sub: int, note: Accelerators not granted}
+        - {text: state, sub: text, note: 'up, held, draining or down'}
+        - {text: version, sub: bigint, note: 'Raised by every change to this machine''s grants', reveal: guard}
+        - {text: epoch, sub: int, note: The leader epoch that wrote it last, reveal: guard}
+      - title: example rows
+        columns: [machine_id, leaf_id, free, state]
+        lines:
+        - cells: ['{{given.machine_ids[0]}}', '{{given.leaf_id}}', '{{given.free_accels[0]}}', up]
+        - cells: ['{{given.machine_ids[1]}}', '{{given.leaf_id}}', '{{given.free_accels[1]}}', up]
+      - title: after a grant
+        columns: [machine_id, version, epoch]
+        reveal: guard
+        lines:
+        - cells: ['{{given.machine_ids[0]}}', '{{given.versions[0]}}', '{{given.epochs[1]}}']
+        - cells: ['{{given.machine_ids[1]}}', '{{given.versions[1]}}', '{{given.epochs[1]}}']
+    - id: teams
+      label: teams
+      note: 'Set by an admin per org, then split among its teams.'
+      reveal: shares
+      compartments:
+      - title: columns
+        lines:
+        - {text: team_id, sub: text, badge: pk, note: The team}
+        - {text: org_id, sub: text, badge: index, note: The org whose guarantee it shares}
+        - {text: guarantee, sub: int, note: Accelerators promised}
+        - {text: use_h, sub: real, note: 'Accelerator-hours used, decayed over {{fair_window_days}}'}
+      - title: example rows
+        columns: [team_id, org_id, guarantee, use_h]
+        lines:
+        - cells: [vision, perception, '{{given.g_vision}}', '{{given.use_h[0]}}']
+        - cells: [speech, language, '{{given.g_speech}}', '{{given.use_h[1]}}']
+    - id: usage
+      label: usage
+      note: 'Hourly, per team, from the grant log and samples every {{sample_s}}. Kept in the usage store.'
+      reveal: usage
+      compartments:
+      - title: columns
+        lines:
+        - {text: team_id, sub: text, badge: pk, ref: teams.team_id, note: The team}
+        - {text: hour, sub: timestamp, badge: pk, note: The hour measured}
+        - {text: granted_h, sub: real, note: Accelerator-hours granted}
+        - {text: busy_h, sub: real, note: Accelerator-hours the samples saw busy}
+      - title: example rows
+        columns: [team_id, hour, granted_h, busy_h]
+        lines:
+        - cells: [speech, '{{given.hours[0]}}', '{{given.granted_h[0]}}', '{{given.busy_h[0]}}']
+        - cells: [speech, '{{given.hours[1]}}', '{{given.granted_h[1]}}', '{{given.busy_h[1]}}']
+
+- id: fence
+  form: sequence
+  title: A paused leader wakes after a new one took over
+  reveal:
+  - {id: pause, role: setup, label: a leader stalls and a copy takes over}
+  - {id: refuse, role: answer, label: what the stalled leader's write meets}
+  sequence:
+    actors:
+    - {id: standby, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: scheduler, to: store, label: read free chips}
+    - {from: store, to: scheduler, label: '{{given.machine_ids[0]}} free', reply: true}
+    - {from: scheduler, label: long pause}
+    - {from: standby, to: store, label: take leader key}
+    - {from: store, to: standby, label: 'epoch {{given.epochs[1]}}', reply: true, reveal: refuse}
+    - {from: standby, to: store, label: 'grant, epoch {{given.epochs[1]}}', reveal: refuse}
+    - {from: store, to: standby, label: committed, reply: true, tone: good, reveal: refuse}
+    - {from: scheduler, to: store, label: 'grant, epoch {{given.epochs[0]}}', reveal: refuse}
+    - {from: store, to: scheduler, label: 'refused, old epoch', reply: true, tone: bad, reveal: refuse}
+
+- id: half-start
+  form: row
+  title: One machine of a gang never says ready
+  reveal:
+  - {id: case, role: example, label: one machine stays silent}
+  - {id: forever, role: answer, label: waiting for the last one}
+  - {id: timeout, role: answer, label: a limit on the wait}
+  row:
+    strips:
+    - label: A large run starting
+      cells:
+      - {text: '{{large_machines}}', sub: granted}
+      - {text: all but one, sub: report ready}
+      - {text: one, sub: never reports, tone: bad}
+    - label: Wait for the last one
+      reveal: forever
+      cells:
+      - {text: held, sub: every machine, tone: bad}
+      - {text: idle, sub: the ready ones, tone: bad}
+      - {text: no end, sub: to the wait, tone: bad}
+      then: A half-started job holds its chips for ever
+    - label: 'Release all after {{start_timeout_s}}'
+      reveal: timeout
+      cells:
+      - {text: '{{half_start_waste}}', sub: held idle at most, tone: accent}
+      - {text: released, sub: every machine, tone: good}
+      - {text: requeued, sub: with the next attempt, tone: good}
+      then: The silent machine is marked suspect and left out of the next placement
+
+- id: pack
+  form: row
+  title: Where small jobs land
+  reveal:
+  - {id: case, role: example, label: small jobs to place}
+  - {id: spread, role: answer, label: one job on each machine}
+  - {id: packed, role: answer, label: the fullest machine that fits}
+  row:
+    strips:
+    - label: Small jobs running
+      cells:
+      - {text: '{{small_running}}', sub: at once}
+      - {text: '{{small_accels}}', sub: each}
+      - {text: '{{accel_per_machine}}', sub: in one machine}
+    - label: One job a machine
+      reveal: spread
+      cells:
+      - {text: '{{spread_stranded}}', sub: left in half-empty machines, tone: bad}
+      - {text: '{{stranded_cost_day}}', sub: of chips no gang can use, tone: bad}
+    - label: The fullest machine that fits
+      reveal: packed
+      cells:
+      - {text: two, sub: jobs a machine, tone: good}
+      - {text: whole, sub: machines and leaves left for gangs, tone: good}
+
+- id: deadlock
+  form: row
+  title: Two large runs wait for the same machines
+  reveal:
+  - {id: case, role: example, label: two runs and machines freeing}
+  - {id: grab, role: answer, label: taking machines as they free}
+  - {id: whole, role: answer, label: taking all or none}
+  row:
+    strips:
+    - label: Two large runs in line
+      cells:
+      - {text: run A, sub: 'needs {{large_machines}}'}
+      - {text: run B, sub: 'needs {{large_machines}}'}
+      - {text: machines, sub: free one by one}
+    - label: Each takes machines as they free
+      reveal: grab
+      cells:
+      - {text: run A, sub: holds half, tone: bad}
+      - {text: run B, sub: holds half, tone: bad}
+      - {text: neither, sub: can ever start, tone: bad}
+      then: Each waits for machines the other holds, and nothing frees them
+    - label: All or none, one run at a time
+      reveal: whole
+      cells:
+      - {text: run A, sub: starts with all at once, tone: good}
+      - {text: run B, sub: waits its turn holding nothing}
+      - {text: free machines, sub: run other work meanwhile, tone: good}
+
+- id: drain
+  form: row
+  title: A large run waits for its leaves
+  reveal:
+  - {id: case, role: example, label: a large run and busy leaves}
+  - {id: spread, role: answer, label: starting on whatever is free}
+  - {id: empty, role: answer, label: holding leaves that empty slowly}
+  - {id: filled, role: answer, label: only jobs that end in time}
+  - {id: handoff, role: answer, label: taking a finishing run's leaves}
+  row:
+    strips:
+    - label: A large run is next in line
+      cells:
+      - {text: '{{large_leaves}}', sub: 'needed, whole'}
+      - {text: busy, sub: with medium jobs}
+      - {text: '{{medium_hours}}', sub: the longest they run}
+    - label: Start now, spread over many leaves
+      reveal: spread
+      cells:
+      - {text: '{{topo_slowdown}}', sub: slower steps, tone: bad}
+      - {text: '{{topo_cost_run}}', sub: more for one run, tone: bad}
+    - label: Hold the leaves and let them empty
+      reveal: empty
+      cells:
+      - {text: '{{drain_idle}}', sub: idle on average}
+      - {text: '{{drain_idle_cost}}', sub: for each start, tone: bad}
+    - label: Hold them, run only jobs that end in time
+      reveal: filled
+      cells:
+      - {text: '{{backfill_left}}', sub: of the gap still idle}
+      - {text: '{{backfill_idle_cost}}', sub: for each start, tone: good}
+    - label: Take the leaves of a large run as it ends
+      reveal: handoff
+      cells:
+      - {text: '{{handoff_cost}}', sub: for each start, tone: good}
+      - {text: '{{medium_hours}}', sub: only if its end is within}
+      - {text: '{{run_end_gap_days}}', sub: 'between ends, on average'}
+
+- id: medium-wait
+  form: row
+  title: A medium job that small jobs keep passing
+  reveal:
+  - {id: case, role: example, label: a medium job and busy machines}
+  - {id: hold, role: answer, label: whole machines kept after a wait}
+  row:
+    strips:
+    - label: A medium job is next in its team's line
+      cells:
+      - {text: '{{medium_accels}}', sub: on whole machines}
+      - {text: '{{small_running}}', sub: 'small, all running'}
+      - {text: '{{small_hours}}', sub: a small job's length}
+    - label: Keep whole machines for it after a wait
+      reveal: hold
+      cells:
+      - {text: '{{small_hours}}', sub: 'waited, then kept'}
+      - {text: '{{medium_wait_h}}', sub: longest wait, tone: good}
+      - {text: '{{medium_hold_cost}}', sub: idle while they empty, tone: accent}
+
+- id: lending
+  form: row
+  title: Three teams, their shares and what they want
+  reveal:
+  - {id: case, role: example, label: each team's share and what it wants}
+  - {id: lend, role: answer, label: where the idle share goes}
+  - {id: reclaim, role: answer, label: when the owner wants it back}
+  data:
+    derive:
+    - {name: lent, formula: 'g_vision - want_vision'}
+    - {name: speech_runs, formula: 'g_speech + g_vision - want_vision'}
+  row:
+    strips:
+    - label: Vision
+      cells:
+      - {text: '{{given.g_vision}}', sub: guaranteed}
+      - {text: '{{given.want_vision}}', sub: wants now}
+      - {text: '{{given.want_vision}}', sub: runs, reveal: lend}
+      - {text: '{{given.g_vision}}', sub: once it asks, tone: good, reveal: reclaim}
+    - label: Speech
+      cells:
+      - {text: '{{given.g_speech}}', sub: guaranteed}
+      - {text: '{{given.want_speech}}', sub: wants now}
+      - {text: '{{given.speech_runs}}', sub: 'runs, {{given.lent}} borrowed', tone: accent, reveal: lend}
+      - {text: '{{given.g_speech}}', sub: back to its own, tone: accent, reveal: reclaim}
+    - label: Robotics
+      cells:
+      - {text: '{{given.g_robotics}}', sub: guaranteed}
+      - {text: '{{given.want_robotics}}', sub: wants now}
+      - {text: '{{given.g_robotics}}', sub: runs, reveal: lend}
+      - {text: '{{given.g_robotics}}', sub: unchanged, reveal: reclaim}
+    - label: Speech's borrowed chips
+      reveal: reclaim
+      cells:
+      - {text: notice, sub: 'save within {{grace_s}}'}
+      - {text: '{{reclaim_s}}', sub: back at most, tone: good}
+
+- id: borrow-fair
+  form: row
+  title: Two teams want the same idle chips
+  reveal:
+  - {id: case, role: example, label: two teams want more than their share}
+  - {id: fair, role: answer, label: each one's part of the idle chips}
+  data:
+    derive:
+    - {name: idle, formula: 'g_vision - want_vision'}
+    - {name: fair_speech, formula: 'idle * g_speech // (g_speech + g_audio)'}
+    - {name: fair_audio, formula: 'idle * g_audio // (g_speech + g_audio)'}
+  row:
+    strips:
+    - label: Vision's idle share
+      cells:
+      - {text: '{{given.idle}}', sub: not wanted by vision}
+    - label: Speech
+      cells:
+      - {text: '{{given.g_speech}}', sub: guaranteed}
+      - {text: '{{given.want_speech}}', sub: wants in all}
+      - {text: '{{given.fair_speech}}', sub: its part of the idle, tone: accent, reveal: fair}
+    - label: Audio
+      cells:
+      - {text: '{{given.g_audio}}', sub: guaranteed}
+      - {text: '{{given.want_audio}}', sub: wants in all}
+      - {text: '{{given.fair_audio}}', sub: its part of the idle, tone: accent, reveal: fair}
+
+- id: victims
+  form: network
+  title: Whose job stops when a share is called back
+  reveal:
+  - {id: choose, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: need, label: A team under its share needs chips, kind: state}
+    - {id: free, label: 'Enough free chips?', kind: decision}
+    - {id: place, label: Place it now, kind: end, tone: good}
+    - {id: borrowers, label: 'Borrowed chips that fit?', kind: decision}
+    - {id: wait, label: Wait for the next chip to free, kind: end, tone: muted}
+    - {id: order, label: Borrowers furthest over their share first, kind: step}
+    - {id: least, label: Then the least work since a save, kind: step}
+    - {id: notice, label: 'Notice, then {{grace_s}} to save', kind: step}
+    - {id: freed, label: Place it on the freed chips, kind: end, tone: good}
+    edges:
+    - {from: need, to: free}
+    - {from: free, to: place, label: 'yes'}
+    - {from: free, to: borrowers, label: 'no'}
+    - {from: borrowers, to: wait, label: 'no'}
+    - {from: borrowers, to: order, label: 'yes'}
+    - {from: order, to: least}
+    - {from: least, to: notice}
+    - {from: notice, to: freed}
+
+- id: shards
+  form: row
+  title: One save of a large run
+  reveal:
+  - {id: write, role: setup, label: a save being written}
+  - {id: commit, role: answer, label: what makes a save count}
+  - {id: crash, role: answer, label: a crash halfway through}
+  row:
+    strips:
+    - label: 'Save at step {{given.step}}, attempt {{given.attempt_now}}'
+      cells:
+      - {text: new name, sub: first shard}
+      - {text: new name, sub: second shard}
+      - {text: …}
+      - {text: new name, sub: last shard}
+    - label: Then, once every shard is in
+      reveal: commit
+      cells:
+      - {text: checksums, sub: of every shard}
+      - {text: data position, sub: and the seeds}
+      - {text: manifest, sub: written last, tone: good}
+      - {text: 'last {{ckpt_keep}}', sub: kept}
+      then: A restart loads the newest manifest, never a folder of shards
+    - label: A crash before the manifest
+      reveal: crash
+      cells:
+      - {text: shards, sub: with no manifest, tone: bad}
+      - {text: skipped, sub: never loaded}
+      - {text: 'step {{given.prev_step}}', sub: the last manifest loads, tone: good}
+
+- id: loss
+  form: chart
+  title: Time a large run loses, by what stops it
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Preempted, with notice', value: '{{lost_notice_s}}', tone: good}
+      - {label: 'Crashed, no notice', value: '{{lost_crash_s}}', tone: bad}
+      - {label: Time between saves, value: '{{ckpt_interval_s}}'}
+      - {label: One save, value: '{{save_s}}', tone: accent}
+
+- id: ckpt-load
+  form: chart
+  title: Write rate the checkpoint store must take
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One large run saving, value: '{{run_save_bw}}'}
+      - {label: Every large run saving at once, value: '{{all_saves_bw}}', tone: bad}
+      - {label: Borrowers saving in one grace, value: '{{reclaim_save_bw}}'}
+      - {label: What the store is built for, value: '{{store_peak_bw}}', tone: accent}
+
+- id: spares
+  form: row
+  title: Spare machines beside one large run
+  reveal:
+  - {id: case, role: example, label: a large run's failures}
+  - {id: kept, role: answer, label: the spares kept beside it}
+  row:
+    strips:
+    - label: One large run
+      cells:
+      - {text: '{{large_machines}}', sub: in the run}
+      - {text: '{{job_mtbf_h}}', sub: between its failures}
+      - {text: '{{failures_per_run}}', sub: in its life}
+    - label: Spares in the leaf beside it
+      reveal: kept
+      cells:
+      - {text: '{{spares_per_run}}', sub: for this run, tone: accent}
+      - {text: '{{spare_cover_days}}', sub: of failures before a repair, tone: good}
+      - {text: '{{spare_machines}}', sub: for all large runs}
+      then: Each runs only borrowed short jobs until a run needs it

@@ -1,0 +1,308 @@
+schema: 1
+clarifications:
+- question: Do the destinations write to a real console or real files?
+  answer: No. In the tests every destination keeps its lines in memory so they can be read back. Real consoles and files are out of scope.
+- question: Does a message carry anything besides a level, a text and a time?
+  answer: No. There are no exceptions, stack traces or extra fields. The call gives a level, a message and a time.
+- question: Is the level read from a settings file?
+  answer: No. The level is only changed by calls while the program runs.
+- question: Can a destination be removed or renamed?
+  answer: No. Once a destination is made it stays.
+- question: How many destinations will there be?
+  answer: A handful. A scan over all of them for each message is fine.
+- question: Will several threads log at once?
+  answer: The tests call one method at a time. Be ready to say what would break with many threads, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the LoggingFramework class directly.
+entities:
+- class: LoggingFramework
+  responsibility: The front door the tests call. It passes each call on and holds no rule of its own.
+- class: LogHub
+  responsibility: Owns every logger and destination. It decides whether a call is wanted, makes one event, hands it to each destination that should have it, and counts how many wrote it.
+- class: Logger
+  responsibility: One named logger. It holds its own level if it has one, a link to its parent and the destinations attached to it, and finds its level and its route by walking up.
+- class: Destination
+  responsibility: One place lines go, with its own format, lowest level and buffer in front of a sink. It decides whether to take an event and when its lines are written.
+- class: Layout
+  responsibility: The rule that turns an event into a line, as one replaceable part with a single method. In Python duck typing is enough.
+  optional: true
+- class: PatternLayout
+  responsibility: The usual layout. It reads its pattern once, left to right, and puts in the time, level, logger name and message.
+- class: Sink
+  responsibility: Where finished lines end up, behind one method, so a new place to write is a new class. Python can leave it to duck typing.
+  optional: true
+- class: MemorySink
+  responsibility: Keeps written lines in memory, in order, where a console or a file would print them.
+  optional: true
+- class: LogEvent
+  responsibility: One message that passed its logger level, with its time, level, logger name and text. It is made once and shared by every destination.
+- class: Level
+  responsibility: The four levels in order, so a name becomes a rank and at or above is one comparison of numbers.
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: LoggingFramework keeps a level and a list of lines for each destination, and log builds the line, compares the level and appends to each list.
+  keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in log, and the line is built even for messages that are dropped.
+  commonMistakes:
+  - The line made before the level is checked.
+  - Levels compared as text.
+- id: subclass-per-place
+  name: A logger subclass for each kind of destination
+  idea: A console logger and a file logger each override a write method, and a program picks one.
+  keyInsight: The program now knows where its messages go, and one logger cannot send to several places without another subclass for the pair.
+  commonMistakes:
+  - A new subclass for every combination of places.
+  - Format and level copied into each subclass.
+- id: split-by-question
+  name: One part for each question a call answers
+  strong: true
+  idea: A hub owns the loggers, which form a tree by their dotted names, and the destinations. A call asks its logger for the level first and stops if the message is too low. Otherwise one event is made and handed to each destination on the way up, once each. A destination owns its format, lowest level, buffer and the place it writes to.
+  keyInsight: 'Three questions change independently: is the message wanted, where does it go, and what does the line look like. Give each its own owner, make the cheap check first, and a new format or a new place to write is one new class.'
+  commonMistakes:
+  - The destination list built with repeats, so one message makes two lines.
+  - A destination level that overrides the logger level instead of coming after it.
+wrongApproaches:
+- id: logger-per-place
+  idea: Make a logger subclass for each kind of destination.
+  whyWrong: The code that writes a message must choose a subclass, so it knows where its message goes, and sending to two places needs a third subclass.
+  counterexample: A new kind of destination arrives next week. How many classes does the code that calls log have to know about?
+  probe: Why should the code that writes a message know where it ends up?
+  figures: [classes-map]
+- id: build-then-check
+  idea: Make the full line first, then compare the level and drop it.
+  whyWrong: Most messages are dropped, and each one pays for work that is thrown away. The brief says a dropped message should cost almost nothing.
+  counterexample: A million debug messages arrive while the level is error. What work does each one cost in your code?
+  probe: What is the very first thing your log call does?
+  figures: [levels, message]
+- id: level-as-text
+  idea: Keep levels as strings and compare them.
+  whyWrong: Plain text order is alphabetical, so error sorts below info and the check gives the wrong answer.
+  counterexample: Compare error with info as plain text. Which one is greater, and is that right?
+  probe: How does your code know that error is above info?
+  figures: [levels]
+- id: chained-replace
+  idea: Make a line by replacing each placeholder word in turn over the whole string.
+  whyWrong: Text that was put in is read again by the next replacement, so a message that looks like a placeholder is changed.
+  counterexample: A message whose own text is the same as one of the placeholders in the line format. What does the line show?
+  probe: How many times is each part of the line looked at?
+  figures: [pattern]
+- id: global-logger
+  idea: Make the logger one global object that every part reaches.
+  whyWrong: It hides state from tests and cannot be started empty twice.
+  counterexample: Two tests each need a fresh logging set-up. How does yours start empty?
+  probe: After one test sets the level, what does the next test see?
+  figures: [classes-map]
+hints:
+- level: 1
+  text: Where is the question 'is this message wanted?' answered, and is it the very first thing a log call does?
+  when: Their classes are drawn but the log call builds things before it decides anything.
+- level: 2
+  text: Name the three questions a log call answers, whether it is wanted, where it goes, and what the line looks like. Can a different part answer each?
+  when: The log method has grown long and mixes all three.
+- level: 3
+  text: Give the levels an order you can compare as numbers, so at or above is a single comparison.
+  when: The level check is a chain of ifs or compares text.
+- level: 4
+  text: Make the message once, as a small value, and hand that value to each place that should have it.
+  when: The line is made again for each place, or made before the level is checked.
+- level: 5
+  text: Put what a place does with a line behind an interface with one method, so a new place is a new class.
+  when: They are about to copy the writing code for each kind of place.
+deepDives:
+- question: Walk me through log when the message is below the level. What has been built or changed when it returns?
+  goodAnswer: >-
+    Nothing. The level name becomes a rank, the logger's level is found, and the call returns 0 before an event or a line is
+    made. A dropped message costs a lookup and one comparison.
+  stage: levels
+  push: >-
+    The level comes in as WARNING, in capitals. Which line turns it away, and has anything been made by then?
+  figures: [levels, message]
+- question: How does your code decide that error is above info?
+  goodAnswer: >-
+    The levels sit in one list, lowest first, and a level's rank is its place in the list. At or above is one comparison of
+    numbers, and a name not in the list has rank -1.
+  stage: levels
+  push: >-
+    A fifth level arrives between info and warning. What do you change, and does any comparison in the code change with it?
+  figures: [levels]
+- question: Many threads log at once while another thread changes the level. What goes wrong and how would you protect it?
+  goodAnswer: >-
+    The level is one number written whole, so a reader sees the old or the new one, which is fine, and the dropped path needs
+    no lock. What does need one is writing to a destination, which appends to a shared list, so a lock for each destination
+    around its writes.
+  stage: levels
+  push: >-
+    Two threads use a logger name for the first time at the same moment. What can go wrong where loggers are made, and how
+    do you stop it?
+  figures: [message, classes]
+- question: A logger has no level of its own. Which level applies, and how does your code find it?
+  goodAnswer: >-
+    The nearest ancestor with a level of its own, and in the end the root. The code walks up the parent links until it finds
+    one, and root always has one so the walk ends.
+  stage: loggers
+  push: >-
+    app's level changes after app.db.pool was made. Does app.db.pool see the change, and why does nothing have to be copied?
+  figures: [climb]
+- question: One destination is attached at three loggers on the way up. How many lines does one message make?
+  goodAnswer: >-
+    One. The route adds a destination to its list only if it is not there yet, so a destination reached by several paths is
+    written once.
+  stage: loggers
+  push: >-
+    Two sibling loggers each have a destination of their own. Can a message from one ever reach the other's, and which walk
+    makes sure it can't?
+  figures: [route]
+- question: What does a message do if its text contains the placeholder for the level?
+  goodAnswer: >-
+    It stays as written. The pattern is read once, left to right, and text that was put in is never read again, so the message
+    is not treated as part of the pattern.
+  stage: formats
+  push: >-
+    Show me what replacing one placeholder after another, over the whole line, does to that same message.
+  figures: [pattern]
+- question: A destination wants debug lines but the logger level is info. Does it see them?
+  goodAnswer: >-
+    No. The logger's level is checked first and drops the message before any destination is asked. A destination's own level
+    only narrows what already got through.
+  stage: formats
+  push: >-
+    Now the other way round: the logger lets a warning through and one of two destinations takes only errors. What does log
+    return, and who decided it?
+  figures: [message:refused, classes:formats]
+- question: When is a held line written, and why is it formatted when it is logged?
+  goodAnswer: >-
+    When the buffer is full, when the event is an error, on a flush, or when the size changes. It is formatted at once so a
+    later change of format or a long wait cannot change what the line says.
+  stage: buffering
+  push: >-
+    The size is set to 0 while two lines are held. What happens to those two lines, and in what order is that done?
+  figures: [buffer, classes:buffering]
+followUps:
+- question: Writing every line straight to disk is slow. Lines should be held and written in batches, but an error must never wait. What changes?
+  goodAnswer: >-
+    The change is inside the destination, which keeps a list of held lines and a size. A line is made when it is logged, and
+    an error writes everything held, in order. Loggers, layouts and the way in do not change, and one destination can batch
+    while another writes at once.
+  twist: buffering
+  figures: [buffer, classes:buffering]
+- question: One team wants each line as a record with named fields for a search tool. How do you add that?
+  goodAnswer: >-
+    A new layout class beside the pattern one, handed to the destination that wants it. The event already carries its fields
+    apart, so the layout reads them directly and never parses a finished string.
+  twist: structured-output
+  figures: [classes:formats]
+- question: A network destination sometimes takes a second to answer. Callers must never wait for it. What changes?
+  goodAnswer: >-
+    A bounded queue in front of that destination's sink and a worker that drains it, so a caller only adds to the queue. Say
+    what is dropped or blocked when it is full, and write what is left when the program shuts down.
+  twist: slow-destination
+  figures: [classes]
+- question: A file destination should start a new file once the current one passes a certain size. Where does that go?
+  goodAnswer: >-
+    In a new place to write lines that counts its size and opens the next file. Loggers, levels and formats do not change.
+  twist: rolling-file
+  figures: [classes-map]
+- question: Every line a request writes should carry its request id, without every call passing it in. How?
+  goodAnswer: >-
+    A context set once when the request starts and kept where each thread finds its own. The event copies it when it is made,
+    and a layout gets a new token to print it.
+  twist: request-context
+  figures: [classes, pattern]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: >-
+    A message below the level returns 0 and writes nothing, a destination reached by several paths writes one line, and a
+    message containing a placeholder keeps its text. Each guards a rule that is easy to break silently.
+  figures: [levels, route, pattern]
+rubric:
+- dimension: modelling
+  strong: Separates the level check, the route and the line into parts with one job each, keeps the event as a small shared value, and puts format, lowest level and buffer on the destination.
+  weak: One class that does everything, or a logger subclass for each kind of destination.
+- dimension: extensibility
+  strong: A new format or a new place to write is one new class behind a one-method interface, and they can say which classes stay untouched.
+  weak: Each new rule is another branch in log, and a new destination means editing the code that writes a message.
+- dimension: correctness
+  strong: The level is checked first and a dropped message builds nothing, a destination reached twice writes once, a message with placeholder text stays whole, and bad input gives false or 0.
+  weak: Lines made before the check, levels compared as text, repeated lines, or a destination level that overrides the logger.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, one place for the rank of a level, and answers for bad input kept in one class.
+  weak: Long methods with copied checks, strings for levels spread through every class, and names that do not say what a thing does.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks the questions that change the classes first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or talks about files and network sockets nobody asked for while the main call is unbuilt.
+neverReveal:
+- strategy
+- appender
+- LogHub
+- LogEvent
+- Layout
+- PatternLayout
+- Sink
+- MemorySink
+- ancestor
+- attach
+- buffer
+- batch
+- flush
+- threshold
+- queue
+- structured
+- rolling
+interviewerNotes: The marks are in two places, whether the level check comes first and builds nothing when it drops a message, and whether where a line goes and how it looks are parts of their own rather than branches in log. Most candidates start with a logger subclass for each kind of destination; let them say it, then ask how a program would send to two places. In an implementation round keep to the stage that is open, and do not hint at named loggers, formats or holding lines early. When a stage's tests pass, give the next stage in a sentence or two. Save time for the twists. Holding lines shows whether writing is owned by the destination, and a new format shows whether a line maker is a replaceable part. If their code passes but everything sits in log, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+teaching:
+  intuition: Start from the fact that most messages are thrown away. So the first question, is this message wanted, must be the cheapest thing the call does, and it must be answered before anything is built. After that two more questions remain, where the message goes and what the line looks like, and they change for different reasons. Give each its own owner, and a new place to write or a new format is one new class. Loggers take their level from the nearest one above that has one, and a message goes to every destination on the way up, once each. The last idea is that a destination makes its own choices, its own lowest level, its own format and its own way of holding lines.
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  - Walking up a chain of parent links until something is found
+  analogies:
+  - A post room checks whether a letter is worth sending before it prints an address label, and then each department gets its own copy in its own style.
+  - A family of folders, where a folder without a label takes the label of the nearest folder above that has one.
+  practiceVariants:
+  - change: Lines should be held and written in groups, but an error must go at once.
+    teaches: Moving a decision inside the part that owns it, and keeping an urgent case from waiting.
+  - change: One team wants each line as a record with named fields.
+    teaches: Adding a format as a new class behind an existing interface.
+  - change: Every line should carry the id of the request that wrote it.
+    teaches: Carrying extra data in the event and letting a format read it like any other field.
+  lesson:
+  - ask: Follow one warning from app.db through the parts. Where would a dropped call have stopped?
+    goal: Traces level, then event, then route, then each destination, and says a dropped call stops before the event is made.
+    figures: [delivery]
+  - ask: Open the part that owns the loggers and the destinations. Most messages are thrown away. What is the very first thing a log call should do, and how does your code know that error is above info?
+    goal: Checks whether the message is wanted before anything is built, so a dropped message costs one comparison, by turning each level name into its place in a list of four and comparing whole numbers, with -1 for a name that is no level.
+    figures: [levels]
+  - ask: Open the logger. A logger named app.db.pool has no level of its own. Which level applies?
+    goal: Walks up the parent links to the nearest logger with a level, root last, and checks the message once there.
+    figures: [climb]
+  - ask: Open the destination. One call reaches several destinations. What is made once, and what is made for each?
+    goal: Makes one event that never changes, hands it to each destination, and counts the ones that took it.
+    figures: [delivery]
+  - ask: What can happen to one log call?
+    goal: Says a call is dropped by its logger or written, and that nothing is built for a dropped one.
+    figures: [message:paths]
+  - ask: A message contains the pattern's own words, and one destination wants only errors while another wants everything. What did that change touch?
+    goal: Gives each destination its own format and lowest level, checked after the logger's, counts only the destinations that took the event, and reads a pattern once, left to right, so text that was put in is never read again.
+    figures: [classes:formats, message:refused, pattern]
+  - ask: Writing every line at once is slow. How can a destination write lines in groups without making an error wait?
+    goal: Keeps lines made at log time, writes them when full or on an error, oldest first, and keeps the change inside the destination.
+    figures: [classes:buffering, buffer, message:held]
+  - ask: A short stop. Which destinations should a message from app.db reach, when one of them sits at several loggers?
+    goal: Collects the destinations walking up, each once, so one message makes one line in each.
+    figures: [route]
+safeWords:
+- {for: strategy, say: a part that can be swapped}
+- {for: LogHub, say: the part that owns the loggers and the destinations}
+- {for: LogEvent, say: the one record of a call}
+- {for: Layout, say: what turns a call into a line}
+- {for: PatternLayout, say: the usual line maker}
+- {for: Sink, say: where finished lines end up}
+- {for: MemorySink, say: lines kept in memory}
+- {for: ancestor, say: a logger further up}
+- {for: attach, say: add a destination at a logger}
+- {for: buffer, say: lines kept back for a while}
+- {for: flush, say: write out what is kept back}
+- {for: threshold, say: a destination's own lowest level}

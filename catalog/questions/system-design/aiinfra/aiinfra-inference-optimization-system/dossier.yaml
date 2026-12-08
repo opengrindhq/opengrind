@@ -1,0 +1,306 @@
+schema: 1
+scale:
+  - >-
+    The example model has {{params}}, handed over at sixteen bits, so its weights take {{w16_bytes}}, or {{w8_bytes}} at eight bits. Its traffic averages {{prompt_tokens}} of prompt and {{output_tokens}} of answer, with a target of {{tpot_target}} a token.
+  - >-
+    The large accelerator has eighty gigabytes read at {{hbm_bw}}, reaching {{bw_eff}} of it in a decode step, and {{peak_flops}} at sixteen bits, {{int8_speedup}} that at eight bits, for {{price}}.
+  - >-
+    The attention cache is {{kv_per_token}}, so {{seq_cache16}} for a sequence of {{seq_tokens}}. A step is the time lost between kernels, plus the longer of the weight read and the matrix work, plus the cache reads. Each stream adds {{gemm_per_stream}} of matrix work, its three prompt tokens to each answer token included, and {{cache_read_per_stream}} of cache read.
+  - >-
+    As submitted, {{batch_base}} fit within the target, {{tput_base}}, reading {{cache_base}} of cache a step beside the weights. At that batch the matrix work already outlasts the weight read: compiled, it takes {{hidden_ratio}} the read's time, so eight-bit weights alone add nothing at the target, though a stream alone steps in {{solo16}}, or {{solo8}} with them, {{solo_gain}}.
+  - >-
+    Over as submitted: compiled {{gain_comp}} ({{batch_comp}} streams), eight-bit weights alone the same, eight-bit arithmetic {{gain_a8}} ({{batch_a8}}), an eight-bit cache too {{gain_kv8}} ({{batch_kv8}}), using {{mem_used}} of memory. Reading an average prompt takes {{prefill16_s}}, or {{prefill8_s}} with eight-bit arithmetic.
+  - >-
+    Answers cost {{cost_base}} as submitted and {{cost_best}} with the best recipe that passes, {{tput_base}} against {{tput_best}} on one accelerator. A search pays for itself after {{breakeven_tokens}}, {{payback_hours}} of one accelerator.
+  - >-
+    A candidate costs {{build_h}} to build, {{eval_hours}} to read the frozen set's prompts and {{eval_decode_hours}} to replay the answers as decode steps, and {{bench_hours}} to benchmark, so a search of {{search_budget_h}}, after measuring the original once, judges {{candidates_in_budget}} on one kind, one after another.
+  - >-
+    The frozen set has {{eval_prompts}}, the smallest slice {{slice_prompts}}. At {{z}} standard errors with a planning spread of {{prompt_sd}}, the smallest slice's margin is {{slice_margin}} and the whole set's {{set_margin}}, so with a bar of {{disagree_bar}} a slice passes at {{pass_line}} or less.
+  - >-
+    The throughput read where the tail crosses the target spreads by {{bench_cv}} with clocks pinned; with {{repeats}} on each side the gate can tell a change of {{detect_band}} from noise, and allows a drift of {{drift_allow}} from the anchor.
+  - >-
+    About {{versions_per_day}} need {{search_hours_day}} of search on each kind, a pool of {{bench_pool}} of each kind at {{target_util}} of its hours. A runtime release rechecks {{models_active}} at {{recheck_loads}} each for {{rebench_hours}}, {{rebench_days_spare}} of the spare hours, against {{research_hours}} to search them all again.
+clarifications:
+  - question: 'What kind of models come in, and how are they served?'
+    answer: >-
+      Mostly language models served as streams. Take one of {{params}}, handed over at sixteen bits, whose traffic averages {{prompt_tokens}} of prompt and {{output_tokens}} of answer. Smaller vision and ranking models come too.
+  - question: 'What target does a team give?'
+    answer: >-
+      A latency target and the length mix of its traffic. For this model, {{tpot_target}} for each output token at the tail. They want the most work for each accelerator-hour while that holds.
+  - question: 'What hardware do we have?'
+    answer: >-
+      Two kinds. The large one has eighty gigabytes read at {{hbm_bw}}, {{peak_flops}} at sixteen bits and {{int8_speedup}} that at eight bits, for about {{price}}. A smaller, cheaper kind has less memory than this model's weights take at sixteen bits, and less bandwidth. More kinds will come. Round numbers you may move.
+  - question: 'What does it mean for the answers not to change?'
+    answer: >-
+      Yours to propose. Teams hand over prompts that matter to them, and some tasks have answers that can be checked. They don't want a faster model that is worse at anything they care about, even if it is better on average.
+    figures: [forced:answer]
+  - question: 'Can you show me how a candidate scored on a team''s prompts?'
+    answer: >-
+      Here is a candidate's share of differing tokens on the whole set and on a few groups of prompts. What you make of it is yours.
+    figures: [slices:measured]
+  - question: 'How many models, and how much can we spend?'
+    answer: >-
+      About {{versions_per_day}}, and {{models_active}} in service. Each version may spend {{search_budget_h}} on each kind of hardware. A runtime release, a new compiler or driver, comes every few weeks and touches every model.
+  - question: 'How are models served in production: what decides the speed a team sees?'
+    answer: >-
+      The serving fleet batches many streams on each accelerator, and a team cares about its per-token target at the tail, not the average.
+  - question: 'Does the fleet read new prompts in the same steps that produce answers, or on machines of their own?'
+    answer: >-
+      In the same steps: each new prompt is read a piece at a time alongside the streams already answering. How it batches is the serving team's choice, and it could change.
+  - question: 'What happens to a release today?'
+    answer: >-
+      The registry ships new versions and new runtimes. It can ask you first whether one may ship. Here are throughputs from a runtime release and from several small ones.
+    figures: [regress:runs]
+  - question: 'What is left out?'
+    answer: >-
+      Rolling the optimised version out, how the fleet batches requests, draft-and-verify decoding, and judging open-ended answers with other models. Each has an owner.
+approaches:
+  - id: apply-everything
+    name: Apply every optimisation and ship the fastest
+    idea: >-
+      Quantise, compile and prune every model, run each version once on a free machine, and ship the fastest one that looks fine on a few prompts.
+    keyInsight: >-
+      It finds speed, but it can't say where the gain comes from, it can't tell a broken group of prompts from noise, and one cold run can rank two versions the wrong way round.
+    commonMistakes:
+      - 'Expecting 8-bit weights to double throughput when, at the target batch, the weight read already hides under the matrix work'
+      - 'Benchmarking cold, on unpinned clocks, once, at peak throughput instead of at the latency target'
+  - id: grid-and-average
+    name: A grid of recipes, an average score and repeated fixed-batch runs
+    idea: >-
+      Build every combination, score each on a test set's average, benchmark each at a fixed batch several times on dedicated machines, and keep a table of results by model name.
+    keyInsight: >-
+      Measurement is repeatable now, but the grid costs several times the budget, an average hides a broken slice, a fixed batch is not the batch the target allows, and a name is not the weights.
+    commonMistakes:
+      - 'Passing a candidate on its average agreement while one slice of the evaluation set has broken'
+      - 'Keying results by model name and not by the hash of its weights, the recipe, the hardware and the runtime'
+  - id: predict-check-measure-keep
+    name: Predicted order, agreement by slice, a calibrated sweep at the target, and keyed results with a two-part gate
+    idea: >-
+      Predict each recipe's gain at the target from the bytes a step reads and the work it does, and try recipes in order of gain over risk within a budget for each model and hardware kind. Check each candidate first, cheaply, by feeding it the original's own answers and measuring disagreement and divergence in every slice of a frozen set, with a margin from the slice's size. Measure what passes on dedicated, calibrated machines with clocks pinned, a warm-up thrown away and stated repeats, at the highest load whose tail meets the target with the team's own mix. Keep every result keyed by model hash, recipe, hardware and runtime; recheck only the chosen recipe when only the runtime changes; and block a release that is slower than the last good result by more than the measured noise, or has drifted too far from where the recipe started.
+    keyInsight: >-
+      Every decision is a sum: the step's bytes order the search, the slice's size sets the quality margin, the repeats set the speed margin, and the key decides what can be reused.
+    strong: true
+    commonMistakes:
+      - 'Calling a two-percent difference a regression without a noise band from repeats'
+      - 'Expecting 8-bit weights to speed up reading prompts when that work is bound by arithmetic, not memory'
+wrongApproaches:
+  - id: weights-double
+    idea: Store the weights at eight bits and expect twice the throughput.
+    whyWrong: >-
+      At the target the weight read is already hidden: the matrix work of the batch, with three prompt tokens to each answer token, takes {{hidden_ratio}} the time of reading the weights, and every stream's cache, {{cache_base}} in all, is read on top. So eight-bit weights alone add nothing at the target; they help a stream alone, {{solo_gain}}, and they matter as the first half of eight-bit arithmetic.
+    counterexample: The model serves a full batch at its per-token target, with prompts of about {{prompt_tokens}}.
+    probe: 'Your weights now take half the memory. In one step at the target, what is the accelerator doing while those weights are read?'
+    figures: [reads, step-split]
+  - id: weights-for-prompts
+    idea: Use eight-bit weights to cut the wait for the first token.
+    whyWrong: >-
+      Reading a prompt is bound by arithmetic, not by memory, and eight-bit weights alone still compute at sixteen bits. Only eight-bit arithmetic cuts an average prompt from {{prefill16_s}} to {{prefill8_s}}.
+    counterexample: A team whose target is the wait before the first token, with long prompts.
+    probe: 'For this team the first token is what matters. What is the accelerator waiting on while it reads a prompt?'
+  - id: average-only
+    idea: Pass a candidate whose average agreement over the whole test set is within the bar.
+    whyWrong: >-
+      An average can hide a group that broke. A candidate can differ on about one token in a hundred overall and three in a hundred on code, where one wrong token breaks the answer.
+    counterexample: A pruned candidate on a set where code is a small part of the prompts.
+    probe: 'Your candidate passes overall. Is there any group of prompts it could have broken without moving that number?'
+    figures: [slices]
+  - id: one-cold-run
+    idea: Run each candidate once at the largest batch that fits and report tokens a second.
+    whyWrong: >-
+      The first part of a run is warm-up, one run says nothing about its noise, a warm or shared machine reads low, and the largest batch breaks the per-token target, so the number is neither repeatable nor what the team will see.
+    counterexample: The same artifact reads differently on two machines, and its peak load has a tail nearly twice the target.
+    probe: 'If you ran that benchmark again tomorrow on another machine, how close would the number be, and is it the speed the team will see?'
+    figures: [sweep]
+  - id: fixed-threshold
+    idea: Block a release more than a fixed few percent slower than the run before it.
+    whyWrong: >-
+      Without the spread of repeated runs the threshold is either inside the noise, failing good releases at random, or far outside it, missing real slips. Comparing only with the run before lets small slips add up without limit.
+    counterexample: Four releases each lose a little under the threshold.
+    probe: 'Each of the last four releases was a little slower than the one before, and each passed. Where is the model now?'
+    figures: [regress]
+  - id: name-keyed
+    idea: Keep results by model name and recipe name, and reuse them whenever they match.
+    whyWrong: >-
+      A retrained model with the same name reuses its predecessor's verdict, and a new compiler's slower kernels are never measured, because neither the weights nor the runtime is in the key.
+    counterexample: A team retrains its model and submits it under the same name; the next week a new runtime arrives.
+    probe: 'A team submits a retrained model under the same name. What in your store tells you its old verdict no longer holds?'
+  - id: research-everything
+    idea: Search every model again from the start whenever the runtime changes.
+    whyWrong: >-
+      It costs {{research_hours}} on each kind, against {{rebench_hours}} for rechecking only the chosen recipes, and the order of recipes is set by the hardware's arithmetic, which a runtime barely moves.
+    counterexample: A runtime release arrives with {{models_active}} in service.
+    probe: 'A new runtime arrives. What do you have to redo for each model, and what can you keep?'
+    figures: [reuse]
+hints:
+  - level: 1
+    text: Before choosing any optimisation, what does one step of answering read from memory, and how big is each part?
+    when: They list techniques without saying what each speeds up.
+  - level: 2
+    text: Your candidate is a little different from the original. How would you tell a harmless difference from a group of prompts that broke?
+    when: They check quality by one average or a few examples.
+  - level: 3
+    text: If you ran your benchmark twice, how far apart would the numbers be, and at what load is the team's model really served?
+    when: They report one run, or peak throughput.
+  - level: 4
+    text: A new compiler arrives next month. What exactly identifies a result, so you know which ones still hold?
+    when: They keep results by name, or redo everything on any change.
+  - level: 5
+    text: Each release passed against the one before it. How would you notice if together they had slipped a long way?
+    when: They compare a release only with the previous run.
+deepDives:
+  - question: 'Which optimisations do you try for a model, and in what order, before the budget runs out?'
+    goodAnswer: >-
+      Says what each family speeds up: fewer bits for weights or cache cut what a decode step reads, eight-bit arithmetic doubles the rate of the matrix work, compiling removes time lost between kernels, pruning halves arithmetic and nearly halves weights but needs recovery training, and distillation is a new, smaller model. Works out the step at the target as the time lost between kernels, plus the longer of the weight read and the matrix work, plus the cache reads, which can't hide under anything. As submitted that fits {{batch_base}} streams, and the matrix work, three prompt tokens to each answer token included, already outlasts the weight read: compiled, it takes {{hidden_ratio}} the read's time. So compiling gives {{gain_comp}}, eight-bit weights alone nothing more, eight-bit arithmetic {{gain_a8}} and an eight-bit cache on top {{gain_kv8}}; four-bit weights shrink a read that is hidden and are never built. Says the ranking moves with the mix and the target: short prompts or a tight target leave the weight read showing, and then eight-bit weights pay; for a first-token target eight-bit arithmetic comes first. Rejects the whole grid, several times the {{search_budget_h}} budget, and a search guided only by noisy measurements that is blind to risk. Predicts gain at the target from the model's shapes, the hardware and the team's mix, scores each recipe by its predicted gain times the pass rate of its risk class, drops a failed recipe and its riskier relatives, stops when nothing left is predicted to gain more than {{detect_band}}, and keeps the fastest that passed within {{candidates_in_budget}}, built, checked and measured one after another. Keeps pruning and distillation for teams that ask. Under the push, keeps the recipe that passed, {{gain_a8}}, and does not try four-bit weights, which gain nothing here. Spends the last candidate on the cache at eight bits only in the layers and older positions that tolerate it, checked first on the long documents where the full cache failed. If that fails too, the team has {{gain_a8}}, and the plan lists the untried recipes so it can pay for more.
+    push: 'Three recipes have passed. The fourth, which keeps the attention cache in fewer bits, has just failed the long-documents group, and the budget has room for one more candidate. What do you spend it on, and what has the team got if that fails too?'
+    figures: [reads, step-split, search]
+  - question: 'How do you confirm the optimised model still gives the same answers?'
+    goodAnswer: >-
+      Rejects exact text match, since answers drift apart after the first difference, and averaged task scores, which need answer keys and hide a broken group. Feeds each prompt with the original's own answer to the candidate and measures, at every position, whether its top choice matches and how far its whole distribution moved; nothing drifts, because both continue from the original's text. Replays the answer as decode steps through the serving path, since one pass over prompt and answer never reads a quantised cache back; it costs {{eval_hours}} and {{eval_decode_hours}}, so it runs before the benchmark. Applies the bar to every slice of a frozen set of {{eval_prompts}}, taking the prompt, not the token, as the unit because a prompt's tokens move together, so the smallest slice of {{slice_prompts}} has a margin of {{slice_margin}} at {{z}} standard errors and passes at {{pass_line}} or less against a bar of {{disagree_bar}}; says the strict level is there because many slices and candidates are judged at once, and that it turns away some good recipes near the bar. Measures the original against itself to find the floor no candidate can beat, and gives divergence a bar of its own. Where answers can be checked, counts prompts the original got right and the candidate wrong against the reverse, so a trade can't hide in an equal total, and leaves open-ended judging to the evaluation platform. A narrow single-slice failure gets fresh prompts, pooled with the first run under the same rule, never a best of two. Under the push, does not approve on today's set alone: an eight-bit cache's error grows with context, so builds a long slice from prompts at the new length, scores the candidate there before approving, makes the new length mix part of the request so the result is rechecked when it arrives, and keeps a sixteen-bit cache as the fallback recipe for that model if the long slice fails.
+    push: 'A recipe that keeps the attention cache in fewer bits passes everywhere, but the long-documents group sits just under its line, and the team says its prompts will double in length next month. What do you do before you approve it?'
+    figures: [forced, slices]
+  - question: 'How do you benchmark candidates so the numbers can be trusted on every kind of hardware?'
+    goodAnswer: >-
+      Names the noise: clocks that follow temperature, a shared machine, the warm-up, a slow machine of its kind, and the wrong number, peak throughput no team serves at. Measures on dedicated machines with clocks pinned at the steady level production settles to, not lower, since a low clock slows the arithmetic and not the memory and can reorder recipes; throws the first minute of each {{point_s}} away, runs {{repeats}} spread over machines, and calibrates each machine against a reference model before a session. Replays the team's own length mix arriving at random at a set rate, raises the rate over {{load_levels}}, and reads the throughput where a line between the last load that passed and the first that failed crosses {{tpot_target}}, since the loads are too far apart to resolve a few percent. States the spread of that figure, {{bench_cv}}, and works out that two results of {{repeats}} each can be told apart only beyond {{detect_band}}. Keeps a pool and a reference per hardware kind, and reports that a kind cannot meet the target when it can't. Prices it: {{bench_hours}} a candidate, a pool of {{bench_pool}} of each kind.       Under the push, first checks that the artifact in service has the content hash that was measured, and that the fleet runs the runtime version the result names. Second, checks the load: the bench's number is what one accelerator gives at the target with enough streams to fill the batch, and a fleet with spare copies runs fewer streams on each, so its tokens a second are lower without anything being slower; compares the fleet's per-token tail and streams per step with the bench's. Third, checks the conditions: the fleet's real length mix against the one the team described, whether the fleet reads prompts in steps of their own, which changes the sums, and production clocks. Refreshes the mix and reruns the sweep if the mix moved, and tells the team when the gap is spare capacity rather than a slower recipe.
+    push: 'The bench says the chosen recipe gives {{tput_best}} on one accelerator. The fleet''s own counters show about two-thirds of that for the same recipe. Name three checks, in order.'
+    figures: [sweep]
+  - question: 'How do you store results so they can be reused, and catch a regression before a faster version ships?'
+    goodAnswer: >-
+      Keys a result by the hash of the original weights, the recipe, the hardware kind and the runtime version, with the frozen set, the length mix and the latency target beside them, each row with its own id, kind, attempt and machine, and keeps the artifact's content hash. New weights mean a search; a new runtime means rebuilding, checking and measuring only the chosen recipe, {{rebench_hours}} on a kind against {{research_hours}} for searching again, quality included because kernels round differently; a new set reruns the check, a new mix or target reruns the sweep and the order; otherwise reuse. Never changes a row; a recheck adds one. Blocks a release slower than the last good result, the latest that passed and went into service, by more than {{detect_band}}, or with any slice past its pass line, and separately against the fixed result from when the recipe was chosen, with an allowance of twice the band, {{drift_allow}}, so small slips can't add up. Lets an owner accept a known loss on the record, which resets that reference with a reason. Pools a runtime's effect across all models of a kind to see a shift no single model can. Under the push, does not let the rechecks wait behind new work: the rechecks those sixty releases need go first, at the short sweep, ahead of new searches, and fit in a day or two of the pool's spare hours, while the full recheck of every model takes {{rebench_days_spare}} of spare hours. New searches wait in their teams' fair shares; no team waits on another team's model, and a model whose recheck isn't done stays on the old runtime rather than being blocked from serving.
+    push: 'A runtime release lands, sixty models wait on the gate, and the pool is {{target_util}} full with searches. What runs first, and what does a team wait on?'
+    figures: [reuse, regress]
+followUps:
+  - question: What breaks first as the service grows?
+    goodAnswer: >-
+      The bench pool after a runtime release, whose full recheck takes {{rebench_days_spare}} of spare hours; the prediction on a new hardware kind; the frozen set as teams change what they do; a bench machine drifting; throughput slipping a little at a time; and a quantised cache as prompts grow. For each, says how they would see it and what they would do.
+  - question: A new runtime is faster for most models and slower for a few. Do you block it?
+    goodAnswer: >-
+      The gate answers per model and hardware kind, so the registry moves the models that passed and keeps the others on the old runtime until their recipe is searched again. A runtime that changes answers in any slice is blocked for that model whatever its speed.
+  - question: Why run the quality check before the benchmark?
+    goodAnswer: >-
+      It costs {{eval_hours}} and {{eval_decode_hours}} against {{bench_hours}}, so a candidate that would fail is dropped for a fraction of the cost, and the budget judges {{candidates_in_budget}} instead of fewer.
+  - question: A team asks for a distilled student. What changes?
+    goodAnswer: >-
+      It is a new model, with a training run of its own on far more accelerators than a search uses, on data checked by hash against the frozen set and scored on a second set it has never seen. Its hash goes through the same search, check and gate as any model, and its agreement bar is the team's call since a student will differ more.
+  - question: How do you know the store's key is complete?
+    goodAnswer: >-
+      Everything a build reads is hashed into the recipe or the runtime version, and a weekly sample of reused results is measured again; a result that no longer reproduces means the key missed something.
+  - question: What would you build next?
+    goodAnswer: >-
+      Recipes chosen per part of the model, so layers that tolerate fewer bits get them; a short first sweep on a new hardware kind to correct the prediction before full benchmarks; searching the serving settings too once the batching team exposes them; and draft-and-verify decoding as a recipe, measured the same way.
+rubric:
+  - dimension: requirements
+    strong: Asks what models, which target and length mix, which hardware kinds, what counts as an unchanged answer, the volume and the budget, and says what other teams own.
+    weak: Asks only how fast the model should be, or never asks how a team measures quality.
+  - dimension: estimation
+    strong: Works out what a decode step reads at the target, weights against cache, the gain of each recipe, why prompt reading needs eight-bit arithmetic, the cost of a check and a benchmark, the budget, the margins and the pool.
+    weak: Says eight-bit halves the time, or sizes nothing.
+  - dimension: architecture
+    strong: A planner that predicts and orders, a queue of build, check and measure jobs with attempt numbers, dedicated bench pools, a results store keyed by what made each result, and a release gate the registry calls. Walks one candidate through every part.
+    weak: A script that runs every optimisation and a spreadsheet of numbers, with no idea of what is reused or what blocks a release.
+  - dimension: deepDive
+    strong: Orders the search by predicted gain over risk, gates agreement slice by slice with a margin from the slice's size, measures at the target on calibrated machines with a stated spread, and catches slips by significance and against a fixed reference, saying what each costs and what can still go wrong.
+    weak: Names quantisation, a test set and benchmarks with no mechanism and no number, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as recipes never tried, candidates refused for differing rather than being worse, a pool kept off serving, numbers lower than peak, and losses accepted on the record. Names what breaks first.
+    weak: Presents the fastest version as free, or claims a speedup with no spread.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - teacher forcing
+  - noise band
+  - pinned clocks
+  - anchor
+  - memory-bound
+  - slice
+  - gain over risk
+  - warm-up
+  - sweep
+safeWords:
+  - for: slice
+    say: a group of prompts
+  - for: gain over risk
+    say: what each is likely to buy against what it might break
+  - for: warm-up
+    say: the early part of a run
+  - for: sweep
+    say: raising the load step by step
+  - for: teacher forcing
+    say: keeping the two answers from drifting apart
+  - for: noise band
+    say: the smallest change two measurements can tell apart
+  - for: pinned clocks
+    say: holding the chip at one steady speed
+  - for: anchor
+    say: the starting point
+  - for: memory-bound
+    say: waiting on reads rather than arithmetic
+interviewerNotes: >-
+  Most candidates list techniques and promise a big speedup. The round is about sums and evidence. Ask what one step reads at the target and listen for the cache as well as the weights; ask what eight-bit weights do to reading a prompt, and whether the arithmetic of the prompts that share each step leaves room for a smaller read to pay. Ask how they would choose what to try with a fixed budget, and whether the cheap check comes before the costly measurement. On quality, push past an average: ask what a broken group of prompts does to their number, and how small a group can be and still be judged. On benchmarks, ask how far apart two runs would be and at what load the model is really served. On the store, ask what identifies a result and what a new runtime forces them to redo. Leave time for regressions: a strong candidate compares against something that passed, with a margin from repeats, and has a way to catch slips that each pass. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Every optimisation is a bet on what the model is waiting for. A decode step loses a little between kernels, then does the matrix work of all its streams while the weights stream in, then reads every stream's cache. At the target the matrix work outlasts the weight read, so a smaller weight read buys nothing, and only faster arithmetic or a smaller cache shortens the step. The gain of each recipe is a sum you can do before running anything, and that sum orders the search. A faster model is only usable if it says what the original said, so feed the candidate the original's own answer through the real decode path, count where it would choose differently, and judge every group of prompts on its own with a margin its size can support. Measure speed the way it will be served, at the target, on steady machines, with enough repeats to know the spread. Then keep every result under what made it, so a new runtime costs a recheck rather than a search, and judge a release against something that shipped and something that never moves.
+  prerequisites:
+    - That a language model makes its answer one token at a time, reading every weight for each
+    - What memory bandwidth and compute are on an accelerator
+    - What a standard error is, and why it shrinks with the square root of the sample
+    - What a hash is, and why it names content exactly
+  analogies:
+    - A removal company deciding how to pack a lorry. Weighing the boxes before loading tells you whether a lighter crate or a bigger lorry helps; trying every lorry on every load wastes the day.
+    - A tasting panel for a cheaper recipe. You don't ask whether the average diner liked it; you ask every table, because the one table with a nut allergy is the one that matters.
+  lesson:
+    - ask: 'A team hands a model version to the API. What does each part do with it, and what comes back?'
+      goal: >-
+        Follows the request box by box: the team names the model by the hash of its weights, the API passes it to the planner, the planner looks up every result already kept under that hash and reuses it, and the team gets a plan id at once while results arrive later.
+      figures: ['diagram:start']
+    - ask: 'What does the results store keep, and what is every lookup asking it?'
+      goal: >-
+        Says each check or measurement is one row found by the weights hash, the recipe and the hardware kind, and that a row is never changed, so a recheck adds a row and nothing is lost or overwritten.
+      figures: ['diagram:data']
+    - ask: 'Builders can apply any recipe to the weights. Before building one, what does a decode step read at the target, and how big is each part?'
+      goal: >-
+        Adds the queue, the builders and the object store, where a build is saved under the hash of its inputs and its attempt so a late build can't overwrite a retry's. Works out {{w16_bytes}} of weights and {{cache_base}} of cache for {{batch_base}}, and says the matrix work of that batch already outlasts the weight read, so eight-bit weights don't double throughput.
+      figures: ['diagram:search', reads]
+    - ask: 'Compiling, eight-bit weights, eight-bit arithmetic, an eight-bit cache. What does each buy at the target?'
+      goal: >-
+        Splits the step into time lost between kernels, the longer of weight read and matrix work, and the cache reads; works out {{gain_comp}}, nothing more from eight-bit weights alone, {{gain_a8}} and {{gain_kv8}}, saying after each which part it shortened, and why four-bit weights would add nothing once the weight read is hidden.
+      figures: ['diagram:search', step-split]
+    - ask: 'You have {{search_budget_h}} for a model on one kind of hardware. How do you spend it?'
+      goal: >-
+        Predicts gains, orders by gain over risk, runs the check before the benchmark, drops a failed recipe and its riskier relatives, and judges {{candidates_in_budget}}. Saves every candidate with its order and state before answering, so a planner that restarts finds the plan where it left it.
+      figures: ['diagram:search', search, 'schema:candidates']
+    - ask: 'How do you tell a candidate whose answers really changed from one that only differs a little?'
+      goal: >-
+        Feeds the candidate the original's own answer as decode steps, counts top-choice disagreement and divergence per position, judges every slice, and works out a margin of {{slice_margin}} for the smallest slice so it passes at {{pass_line}} or less.
+      figures: ['diagram:quality', forced, slices]
+    - ask: 'How do you measure a candidate so a second run gives the same number, and the number is the one the team will see?'
+      goal: >-
+        Uses dedicated, calibrated machines with steady clocks at the production level, throws away warm-up, repeats {{repeats}}, sweeps the team's own mix and reads throughput where the tail crosses the target, and states a spread of {{bench_cv}}. Loads the artifact by the hash the checker used, so what is measured is what was checked.
+      figures: ['diagram:bench', sweep]
+    - ask: 'A new runtime arrives next month. What identifies a result, and what must be redone?'
+      goal: >-
+        Keys results by weights hash, recipe, hardware and runtime with the set, mix and target beside them, and rechecks only the chosen recipe for {{rebench_hours}} instead of {{research_hours}}, because the order of recipes is set by the hardware's arithmetic, which a runtime barely moves.
+      figures: ['diagram:store', 'schema:results', reuse]
+    - ask: 'The registry is about to ship a release. How do you decide it is slower?'
+      goal: >-
+        Compares with the last good result beyond {{detect_band}}, works out that band from the repeats, adds a fixed reference so slips that each pass can't add up, asks for a recheck when no result fits, and makes a result the last good only once the release is in service, so one that never shipped can't become the bar.
+      figures: ['diagram:gate', 'schema:released', regress, release]
+    - ask: 'Walk one submission from the team to a measured candidate.'
+      goal: >-
+        Walks lookup and reuse, the predicted order, a build stored by hash, the check, the measurement only if every slice passed, and reports accepted only for the current attempt.
+      figures: ['diagram:search', optimise, measure]
+    - ask: 'A checker stalls halfway, and a bench machine fails its own check. What happens to the work?'
+      goal: >-
+        A lease that runs out hands the job out again with a new attempt number, and the planner, the only writer, drops the stalled worker's late report because it is not the current attempt; a machine that fails its check leaves the pool and every row it wrote since its last good check is measured again elsewhere.
+      figures: ['diagram:quality', retry]
+    - ask: 'What breaks first as the service grows, and what would you watch?'
+      goal: >-
+        Names the bench pool after a runtime release, the prediction on new hardware, a stale frozen set, a drifting machine and slow slips, with a signal for each.
+      figures: ['diagram:bench']
+  practiceVariants:
+    - change: The per-token target is halved for a chat product.
+      teaches: The weights become most of the step, so eight-bit weights become the larger gain and fewer streams fit.
+    - change: A new hardware kind arrives with twice the memory bandwidth and the same compute.
+      teaches: The step reaches the arithmetic limit sooner, so smaller reads buy less and eight-bit arithmetic or pruning matter more.
+    - change: A team's target is the wait for the first token, with very long prompts.
+      teaches: Prompt reading is bound by arithmetic, so eight-bit arithmetic comes first, and the cache's error over long contexts needs its own slice.

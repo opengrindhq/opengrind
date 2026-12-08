@@ -1,0 +1,1 @@
+- The menu's figures are the solution's own pictures. As you explain a part, show the figure that holds it and grow it one step a sentence as you say each step: add the part you just explained, move the pointer. A figure's answer goes up only once its question has been posed.

@@ -1,0 +1,40 @@
+--- a/src/repositories/appointments.js
++++ b/src/repositories/appointments.js
+@@ -41,6 +41,14 @@
+     return this.table
+       .where((a) => a.doctorId === doctorId && a.startsAt >= start && a.startsAt < end)
+       .sort(byStart)
++      .map((row) => this.joined(row));
++  }
++
++  /** Booked visits starting in [start, end] that haven't had a reminder, with their doctors. */
++  async dueForReminder(start, end) {
++    return this.table
++      .where((a) => a.status === AppointmentStatus.BOOKED && a.reminderSentAt === null && a.startsAt >= start &&
++        a.startsAt <= end)
+       .map((row) => this.joined(row));
+   }
+ 
+--- a/src/scheduler/reminders.js
++++ b/src/scheduler/reminders.js
+@@ -1,7 +1,6 @@
+ // Reminds patients of their visit a day ahead. "Sending" is a log line for now; the record of it (`reminderSentAt`)
+ // is what keeps a patient from getting two. server.js starts it on a timer, and the desk can run it at once through
+ // the API.
+-const { AppointmentStatus } = require('../models');
+ const { addMs } = require('../util/dates');
+ const formats = require('../util/formats');
+ 
+@@ -16,11 +15,8 @@
+     const now = this.clinicTime.now();
+     const horizon = addMs(now, this.settings.reminderLeadTimeMs);
+     const sentAt = this.clock.now();
+-    const booked = await this.appointments.withStatus(AppointmentStatus.BOOKED);
+     let sent = 0;
+-    for (const appointment of booked) {
+-      if (appointment.reminderSentAt !== null) continue;
+-      if (appointment.startsAt < now || appointment.startsAt > horizon) continue;
++    for (const appointment of await this.appointments.dueForReminder(now, horizon)) {
+       this.log.info(`reminder: appointment ${appointment.id} with ${appointment.doctor.fullName} at ` +
+         `${formats.localDateTime(appointment.startsAt)}`);
+       appointment.markReminderSent(sentAt);

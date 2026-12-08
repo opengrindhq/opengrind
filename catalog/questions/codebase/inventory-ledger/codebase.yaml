@@ -1,0 +1,196 @@
+schema: 1
+formats: [assessment, on-your-own]
+signature:
+  kind: class
+  name: InventoryLedger
+  constructor: []
+  methods:
+    - name: receive
+      params:
+        - {name: day, type: string}
+        - {name: item, type: string}
+        - {name: quantity, type: int}
+        - {name: unit_cost, type: string}
+      returns: bool
+      about: Records a delivery of quantity units at a unit cost in dollars, such as "2.495", as a new lot at the back of the item's line.
+    - name: ship
+      params:
+        - {name: day, type: string}
+        - {name: items, type: "list<string>"}
+        - {name: quantities, type: "list<int>"}
+      returns: int
+      about: Ships every line, oldest stock first, all or nothing, and returns the shipment's cost in cents, or -1.
+    - name: return_units
+      params:
+        - {name: day, type: string}
+        - {name: shipment, type: int}
+        - {name: item, type: string}
+        - {name: quantity, type: int}
+      returns: int
+      about: Takes units of an item back from a shipment, at the cost they left at, and returns that cost in cents, or -1.
+    - name: count
+      params:
+        - {name: day, type: string}
+        - {name: item, type: string}
+        - {name: counted, type: int}
+      returns: bool
+      about: Corrects the ledger to a stock count, writing off missing units or adding the extra ones.
+    - name: on_hand
+      params:
+        - {name: item, type: string}
+      returns: int
+      about: How many units of the item the ledger holds.
+    - name: value
+      params:
+        - {name: item, type: string}
+      returns: int
+      about: What the item's units on the shelf are worth, in cents.
+    - name: cost_of_goods
+      params:
+        - {name: item, type: string}
+        - {name: start, type: string}
+        - {name: end, type: string}
+      returns: int
+      about: The cost of the item's units shipped from day start to day end, less the cost of those returned then, in cents.
+    - name: undo
+      params: []
+      returns: string
+      phase: build
+      about: Takes back the latest move still standing and returns its kind, or "" when there is none.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+names:
+  folder: ledger
+  files:
+    days: Days.java
+    history: CostHistory.java
+    ledger: InventoryLedger.java
+    lots: Stock.java
+    money: Money.java
+    shipments: Shipment.java
+
+phases:
+  - id: fix
+    title: Fix the open issues
+    brief: >-
+      The warehouse has four open issues. "We had 5 bolts, a shipment of 8 went out, and on hand now says -3." "A
+      return came back at this week's price, not the price it left at." "Four clips at $2.495 were costed at
+      $10.00; they come to $9.98." "Cost of goods for 1 to 31 March leaves out what shipped on 31 March." Four tests
+      fail at the start, one for each. Fix them without breaking anything that works today.
+    minutes: {assessment: 20}
+  - id: build
+    title: Undo
+    brief: >-
+      Clerks sometimes record a move by mistake, so the team wants an undo. undo() takes back the latest move still
+      standing, a receipt, a shipment, a return or a count, and returns its kind: "receipt", "shipment", "return" or
+      "count". With nothing left to take back it returns "" and changes nothing. A refused move isn't a move, so it
+      is never undone. A count is a move even when it found exactly what the ledger held. After an undo the ledger is
+      exactly as it was before that move was recorded: every unit back in the lot it came from, the lots in their old
+      order, and on hand, value and cost of goods as they were. That includes the rules that look back: a count's
+      latest receipt is the latest receipt still standing, the next move may be dated from the day of the latest move
+      still standing (any day once none is left), and an undone shipment's number is free again, so a return naming
+      it is refused and the next shipment takes that number. Undo and new moves may come in any order.
+    minutes: {assessment: 35}
+  - id: scale
+    title: A busy year
+    brief: >-
+      The busiest item now has tens of thousands of lots, shipments go out all day, the month-end reports ask for
+      value and cost of goods tens of thousands of times, and clerks undo as they go. The tests now replay a year like
+      that. Make every one finish within its time limit, without changing any answer.
+
+bugs:
+  - id: B1
+    reported: We had 5 bolts, a shipment of 8 went out, and on hand now says -3.
+    what: The stock check looks at each line of a shipment on its own, so two lines of one item that each fit pass it together, and the take then runs past the stock.
+    tests: [fix-a-shipment-bigger-than-the-stock, fix-refused-shipment-takes-nothing, fix-refused-shipment-takes-no-number, fix-three-lines-two-of-one-item, fix-two-lots-just-short, fix-refused-shipment-keeps-the-oldest-first]
+    neverReveal: [each line on its own, one line at a time, line by line, per line, same item twice]
+  - id: B2
+    reported: A return came back at this week's price, not the price it left at.
+    what: A return goes back at the latest receipt's unit cost, the one counts use, instead of the cost of the lots the shipment took it from.
+    tests: [fix-a-return-at-the-cost-it-left-at, fix-return-from-two-lots, fix-two-returns-from-one-shipment, fix-a-return-goes-to-the-back, fix-return-from-a-shipment-of-two-items, fix-a-count-after-a-return]
+    neverReveal: [receipt_mills, newest price, newest cost, latest price]
+  - id: B3
+    reported: Four clips at $2.495 were costed at $10.00; they come to $9.98.
+    what: The unit cost is rounded to a cent before it is multiplied by the units, in a piece's cost and again in the stock's value.
+    tests: [fix-four-clips-at-two-dollars-and-a-bit, fix-value-at-a-fraction-of-a-cent, fix-half-a-cent-rounds-up, fix-ship-from-two-lots-with-fractions, fix-a-count-at-a-fraction-of-a-cent]
+    neverReveal: [per unit, each unit, unit by unit, before multiplying, before it is multiplied]
+  - id: B4
+    reported: Cost of goods for 1 to 31 March leaves out what shipped on 31 March.
+    what: The range stops at the first entry on its last day, so everything on the end day is left out.
+    tests: [fix-cost-of-goods-for-march, fix-cost-of-goods-for-one-day, fix-two-moves-on-the-last-day, fix-a-return-on-the-last-day]
+    neverReveal: [bisect_left, bisect_right, firstOnOrAfter, exclusive, half-open, end day left out]
+
+wrong:
+  - id: ship-refuses-midway
+    idea: Checks each line's stock only when its turn comes, so a refused shipment has already taken its earlier lines.
+    caughtBy: [fix-refused-shipment-takes-nothing, fix-two-lots-just-short]
+  - id: rollback-adds-lots-at-the-back
+    idea: Takes line by line and, when a line can't be filled, puts what the earlier lines took back as new lots at the back of the line.
+    caughtBy: [fix-refused-shipment-keeps-the-oldest-first]
+  - id: checks-the-whole-shipment-against-each-item
+    idea: Adds up every line of the shipment and checks that total against each item's stock, refusing shipments of several items that fit.
+    caughtBy: [ship-two-items-at-once, fix-three-lines-two-of-one-item]
+  - id: return-at-the-first-lot-cost
+    idea: Fixes returns to use the shipment's cost, but takes every returned unit at the cost of the first lot it took from.
+    caughtBy: [fix-return-from-two-lots, fix-a-count-after-a-return]
+  - id: return-forgets-earlier-returns
+    idea: Brings units back from the last lot taken, but starts there again on every return of the same shipment.
+    caughtBy: [fix-two-returns-from-one-shipment]
+  - id: halves-to-even
+    idea: Rounds the whole amount once, but with the language's rounding of halves to the even cent.
+    caughtBy: [fix-half-a-cent-rounds-up, fix-ship-from-two-lots-with-fractions]
+  - id: float-rounding
+    idea: Multiplies first but works the cost out in floating-point dollars, so a half cent such as 14.5 comes out as 14.499... and rounds down.
+    caughtBy: [costs-that-floating-point-gets-wrong]
+  - id: rounds-only-shipments
+    idea: Fixes the rounding of what moves cost, but leaves the stock's value rounding the unit cost first.
+    caughtBy: [fix-value-at-a-fraction-of-a-cent, fix-a-count-at-a-fraction-of-a-cent]
+  - id: ship-merges-lines-of-one-item
+    idea: Adds up the lines of each item for the stock check, then takes each item's total in one go, so two lines from one lot are rounded as one.
+    caughtBy: [two-lines-on-one-lot-round-apart]
+  - id: value-rounded-once
+    idea: Adds up the value of every lot in mills and rounds the total once, instead of rounding each lot.
+    caughtBy: [value-rounds-each-lot]
+  - id: range-end-plus-one
+    idea: Takes one more entry past where the range stopped, which is right only when the last day has exactly one entry.
+    caughtBy: [fix-two-moves-on-the-last-day, cost-of-goods-stops-at-its-last-day]
+  - id: range-both-ends-moved
+    idea: Moves both ends of the range to after their day, so the range now leaves out its first day instead.
+    caughtBy: [fix-cost-of-goods-for-one-day, fix-two-moves-on-the-last-day]
+  - id: return-lot-per-line
+    idea: Brings returned units back as one lot for each line they left on, so units two lines took from one lot come back as two lots, rounded apart.
+    caughtBy: [undo-a-return-from-two-lines-of-one-lot]
+  - id: return-rounded-once
+    idea: Brings a return back one lot per lot, but rounds the return's cost once over all of its lots.
+    caughtBy: [undo-a-return-across-two-half-cent-lots]
+  - id: undo-adds-a-lot-at-the-back
+    idea: Undoes a shipment by putting its units back as new lots at the back of the line.
+    caughtBy: [undo-puts-units-back-in-used-up-lots, undo-a-shipment-of-two-lines-of-one-item]
+  - id: undo-leaves-the-front-where-it-was
+    idea: Keeps a pointer past the used-up lots, and an undo puts units back in those lots without moving the pointer back, so they are never taken again.
+    caughtBy: [undo-puts-units-back-in-used-up-lots, undo-a-count-that-wrote-off]
+  - id: quiet-count-is-not-a-move
+    idea: Records a count only when it changes the stock, so undo skips past a count that found what the ledger held.
+    caughtBy: [undo-a-quiet-count]
+  - id: undo-keeps-the-latest-day
+    idea: Remembers the latest day ever recorded, so after an undo a move dated before the undone one is still refused.
+    caughtBy: [undo-lets-an-earlier-day-in, undo-on-an-empty-ledger]
+  - id: undo-keeps-the-receipt-cost
+    idea: Undoes a receipt's lot but keeps its unit cost as the latest receipt's, so a later count adds units at that cost.
+    caughtBy: [undo-a-receipt-brings-back-the-old-cost]
+  - id: undo-keeps-the-shipment-number
+    idea: Marks an undone shipment as gone but keeps its number taken, so the next shipment gets a new number.
+    caughtBy: [undo-frees-the-shipment-number]
+  - id: scans-from-the-first-lot
+    idea: Takes from the oldest lot by looking through every lot from the first, used-up ones included, on each shipment.
+    caughtBy: [scale-a-long-shelf]
+  - id: values-by-adding-up-lots
+    idea: Works out an item's value by adding up every lot each time it is asked.
+    caughtBy: [scale-stock-checks]
+  - id: sums-the-range
+    idea: Finds the range's ends quickly, then adds up every amount between them on each question.
+    caughtBy: [scale-month-end-reports]
+  - id: undo-by-replaying
+    idea: Undoes a move by starting an empty ledger and recording every move still standing again.
+    caughtBy: [scale-undo-as-you-go]

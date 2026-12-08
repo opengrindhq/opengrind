@@ -1,0 +1,229 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Everyone knows how this game plays, so the rules earn nothing. The marks are in two places the statement points at. The first is the falling piece: moving and turning it must be cheap to try and free to refuse, so a player's input never leaves the game half changed. The second is "replay a recorded game exactly", which is a requirement about randomness and time. If anything in the game reads a clock or an unseeded random source, no recording can ever be played back. So the model has to make every outcome follow from the seed and the inputs, and nothing else.</p>
+<p formats="classic">The prompt is only "Design the core of a falling blocks puzzle game." Ask first about the rules a test would check, how pieces move and turn, when rows clear and how the next piece is chosen, and leave drawing and sound for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> When is a move refused?</p><p><b>Interviewer:</b> When any square of the moved piece would be off the board or on a settled square. The piece then stays put.</p></div>
+<div class="talk"><p><b>You:</b> How does turning work, and what if the turned piece hits a wall?</p><p><b>Interviewer:</b> A quarter turn clockwise in place, inside the piece's box. If it doesn't fit, it is refused; there is no nudging it sideways.</p></div>
+<div class="talk"><p><b>You:</b> What happens when a piece lands?</p><p><b>Interviewer:</b> It settles at once, full rows go away with everything above sliding down, and the next piece appears.</p></div>
+<div class="talk"><p><b>You:</b> How is the next piece chosen, and how do I make it the same every time?</p><p><b>Interviewer:</b> A bag of all seven shapes, shuffled with the given generator from the seed. When the bag is empty, a new one is shuffled.</p></div>
+<div class="talk"><p><b>You:</b> What does a saved game hold?</p><p><b>Interviewer:</b> Only what is needed to play it again: the size, the seed and the inputs. Every input the game took counts, even one that was refused.</p></div>
+<p>Three of those answers decide the design. "The piece then stays put" says a move should be tried on a copy and kept only if it fits. "The same every time" says the generator is part of the game's state, started from the seed, and never shared. And "only what is needed to play it again" says the save file is not a picture of the board: it is the seed and the list of inputs, and loading is replaying.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Seven pieces that appear at the top, move, turn in place, fall a row or drop, and settle.</li>
+<li>Full rows clear, the rows above move down, and the game ends when a new piece has no room.</li>
+<li>A fair order of pieces from a seed: every shape once in each bag.</li>
+<li>Later: pause, and a game saved as text and replayed to exactly the same state.</li>
+</ul>
+<p class="note">Left out, and said out loud: drawing, sound, falling on a timer, scoring and levels, holding a piece, sliding a turned piece off a wall, and a delay before a piece settles. Each has a home in the design, which the twists show. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: game, board, row, square, piece, shape, turn, bag, seed, input, save. Drop the ones without behaviour. A square is a pair of numbers. A row is a slice of the board. An input is a letter. What is left is a game, the board of settled squares, the falling piece and the shape it is made from, the bag with its generator, and a recording for the second stage.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Tetris</b></td><td>One game</td><td>Passes each call along, and swaps in the game a loaded recording builds</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Game</b></td><td>The board, the bag, the falling piece, the state, the count of cleared rows, the seed and the log</td><td>Takes each input, keeps a moved piece only if it fits, settles pieces, brings the next one, pauses, and logs every input it takes</td><td>Know what a shape looks like or which rows are full</td></tr>
+<tr><td><b>Board</b></td><td>Its size and the grid of settled squares</td><td>Says whether squares fit, settles them, removes full rows, and shows a row</td><td>Know which piece is falling or what comes next</td></tr>
+<tr><td><b>Piece</b></td><td>A shape, a turn and the corner of its box</td><td>Lists its squares, and makes the piece one step moved or one turn on</td><td>Check whether it fits: the board does that</td></tr>
+<tr><td><b>Shape</b></td><td>A letter, a box size and its squares in all four turns</td><td>Gives the squares of a turn</td><td>Know where it is</td></tr>
+<tr><td><b>PieceBag</b></td><td>A generator and the queue of shapes still to deal</td><td>Deals the next shape, shows the one after, and shuffles a new bag of seven when it runs out</td><td>Read a clock or any shared random source</td></tr>
+<tr><td><b>SeededRandom</b></td><td>One number of state</td><td>Gives the same numbers from the same seed, in any language</td><td>Anything else</td></tr>
+<tr><td><b>Recording</b></td><td>A size, a seed and a string of inputs</td><td>Reads and writes the saved text, and plays the inputs into a new game</td><td>Store the board, which the inputs rebuild</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The piece never checks itself, so there is one place that decides what fits. The board never knows what is falling, so the falling piece is drawn on top only when a row is shown. And nothing reads a clock or a shared random source, which is what lets a recording be played back.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. <code>Tetris</code> owns a <code>Game</code>, and the game owns the three things a turn of play touches: the <code>Board</code>, the falling <code>Piece</code>, and the <code>PieceBag</code>. A piece holds the <code>Shape</code> it is made from, and the bag owns its <code>SeededRandom</code>. The <code>Recording</code> beside the game is what the second stage added, with the seed, the log and the calls that use them.</p>
+<figure data-figure="classes"></figure>
+<p>Two things carry the design. The first is that a piece is a value. <code>moved</code> and <code>turned</code> return a new piece and leave the old one alone, so the game can make the candidate, ask the board whether it fits, and keep it or throw it away. A refused input changes nothing because nothing was changed to try it. The second is the line from the bag to its generator. The bag is the only source of chance in the game, and it starts from the seed, so the order of pieces is a function of the seed alone.</p>
+<p>Notice that the recording only uses the game. It doesn't hold one: it makes a new game and presses its letters into it, through the same methods a player calls. In Java <code>Piece</code> and <code>Recording</code> are records. Python keeps one object for each shape in a map in <code>shapes.py</code>, where Java makes a shape when a piece appears; either works, because a shape never changes.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:drop}} follows <code>drop()</code> for an I that completes the bottom row of a board four wide. The game makes the piece one row lower and asks the board whether its squares fit, again and again, keeping each candidate that does. When one doesn't, the last kept piece settles: the board writes its letter into those squares and removes the full rows, here one. The game counts it, takes the next shape from the bag and puts it at the top, where the board checks it has room.</p>
+<figure data-figure="drop"></figure>
+<pre data-code="Game.drop"></pre>
+<p>Every input has the same shape: log it if the game is being played, make a candidate, and keep it if it fits. <code>place</code> is that last step, and the only code that changes the falling piece.</p>
+<pre data-code="Game.place"></pre>
+<p><b>Turning</b> needs no code per shape. Each shape lists its squares once, and the four turns are worked out from them by one rule inside the box: the square at row r and column c moves to row c and column size - 1 - r. {{fig:turns}} applies it to the T. The box stays where it is, so a turn near a wall can push a square off the board, and then it is refused like any other move.</p>
+<figure data-figure="turns"></figure>
+<pre data-code="Shape"></pre>
+<p><b>Clearing rows</b> is where code most often goes wrong, because two full rows need not be next to each other. {{fig:clear}} shows the case the tests use: rows 5 and 7 are full and row 6 between them is not. Removing rows one at a time and shifting the rest is easy to get wrong when the second row's index moves under you. Keeping the rows that aren't full, in order, and putting the right number of empty rows on top is one pass and can't be wrong.</p>
+<figure data-figure="clear"></figure>
+<pre data-code="Board.clearFullRows"></pre>
+<p><b>The next piece</b> comes from a bag. {{fig:bag}} shows the first two bags for seed 0: each holds every shape once, in a shuffled order, so a player never waits long for a shape and never gets a long run of one. The shuffle uses the generator the spec gives, so Python and Java deal the same pieces from the same seed.</p>
+<figure data-figure="bag"></figure>
+<pre data-code="PieceBag.refill"></pre>
+<p>{{fig:life}} draws the game's life. While it is being played, every input is logged and answered. Pause stops the inputs until resume. A new piece with no room at the top ends the game, and only a load can start another. Load leaves a paused game too, because a loaded game is a new one, and a new one is never paused.</p>
+<figure data-figure="life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Command, as a log of input letters</td><td><code>Game.press</code> and the log</td><td>Saving, loading and reproducing a bug are one list of letters played again</td></tr>
+<tr><td class="good">Immutable value</td><td><code>Piece</code>, with <code>moved</code> and <code>turned</code></td><td>Any move can be tried and dropped, so refusing one needs no undo</td></tr>
+<tr><td class="good">Injected randomness</td><td><code>PieceBag</code> owning a <code>SeededRandom</code></td><td>A test, a replay and a race on two machines all see the same pieces</td></tr>
+<tr><td class="good">Facade</td><td><code>Tetris</code></td><td>Callers see the inputs and queries, none of the parts</td></tr>
+<tr><td class="bad">A class per shape</td><td>Left out</td><td>Nothing. Seven shapes differ only in their squares, which are data.</td></tr>
+<tr><td class="bad">Memento, saving the board</td><td>Left out</td><td>Less than the log. A saved board can't show how a bug happened, and it must also save the bag and the generator.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative an interviewer may push for. Say why you didn't take it.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Make the moved piece, then ask the board</td><td>One place decides what fits, and a refused input changes nothing</td><td>Moving the piece and moving it back when it collides, which leaves a window where the game is wrong</td></tr>
+<tr><td class="picked">The four turns worked out from one list of squares</td><td>One rule turns every shape, so no table of 28 pictures to type wrong</td><td>Typing all four turns of every shape by hand, which is where turning bugs come from</td></tr>
+<tr><td class="picked">The falling piece is kept apart from the board</td><td>The board only holds what settled, so clearing rows can't cut a falling piece</td><td>Writing the falling piece into the grid and erasing it before each move</td></tr>
+<tr><td class="picked">A bag of seven, from a seeded generator the game owns</td><td>Fair, and the same every time from the same seed</td><td>Picking each shape at random, which allows long droughts, or a shared random source, which no replay can repeat</td></tr>
+<tr><td class="picked">A saved game is the seed and the inputs</td><td>Small, and it replays every step, so a bug can be watched happening</td><td>Saving the board, the bag and the generator's state: bigger, and it shows only the end</td></tr>
+<tr><td class="picked">Every input taken while playing is logged, refused or not</td><td>The log is what the player did, and replay refuses the same ones</td><td>Logging only the inputs that moved something, which needs the answer before the log is written</td></tr>
+<tr><td class="picked">Loading replays through the same calls a player makes</td><td>There is one path for every input, so replay can't disagree with play</td><td>A separate fast path for loading, which drifts from the real rules the first time one changes</td></tr>
+<tr><td class="picked">Time is an input, <code>down</code></td><td>Tests and replays don't wait on a clock</td><td>A timer inside the game, which makes every test depend on timing</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>A real game has two sources of calls: the player's keys and a timer that lets the piece fall. They arrive on different threads. If <code>left</code> and the timer's <code>down</code> run at once, both read the same falling piece, both make a candidate from it, and each writes its own back: the piece either loses the move left or loses the fall, and if <code>down</code> settles the piece while <code>left</code> is placing its candidate, a piece that has already settled can come back as the falling one.</p>
+<p>The fix is to put every input through one place, one at a time. One lock on the game, taken by every input and by <code>pause</code>, <code>resume</code> and the reads, makes each input a single step. Better still, the timer doesn't call the game at all: it puts a tick on the same queue as the keys, and one thread takes inputs from the queue and calls the game. That is also exactly what the log needs, a single order of inputs, so a game played with a timer replays the same way.</p>
+<p>The board, the piece and the bag need no locks of their own, because only the game touches them, and only while it holds the lock. That holds by agreement, not by the code: say that the game is their only owner.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time, and it has no timer: <code>down</code> is the tick.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   Tetris, the class the tests call
+game.py       Game: inputs, settling, the log
+board.py      Board: settled squares and full rows
+piece.py      Piece: the falling piece as a value
+shapes.py     Shape, and the seven shapes by letter
+bag.py        PieceBag and SeededRandom
+recording.py  Recording: save, load, replay</code></pre>
+<pre data-lang="java"><code>Tetris.java
+Game.java
+Board.java
+Piece.java
+Shape.java
+PieceBag.java
+SeededRandom.java
+Recording.java</code></pre>
+<p>Python keeps the bag and its generator in one file, since the generator serves nothing else. The Java files have no package line and sit side by side, the way the Python files do.</p>
+<p>Add a small demo that drops a few pieces and prints the board after each, then saves, loads and prints it again. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. In the first stage, get moving and settling right before turning, and turning before the bag: pieces that land and clear rows correctly beat a perfect shuffle.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where is the collision check?" One method on the board, called by one method on the game, for every input.</li>
+<li>"How do you add a shape?" One more entry: its letter, its box size and its squares. The turns follow.</li>
+<li>"Why does the save file hold the inputs and not the board?" Because the inputs rebuild the board, and they show how it got there.</li>
+<li>"What breaks replay?" Anything that reads a clock or a shared random source. Nothing in the game does.</li>
+<li>"Why is a refused input logged?" Because the log is what the player did. Replay asks the same question and gets the same no.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage adds to the last and never rewrites it. The code shown is the finished reference, so the first stage's methods already carry the line that logs an input; in the first stage that line is not there yet.</p>
+
+<h4 data-stage="falling"></h4>
+<p>Keep the settled squares in a grid of characters, a dot for empty and a letter for a settled piece, and keep the falling piece apart, as a value of shape, turn, row and column. Every input makes a candidate piece and asks the board whether all its squares are inside and empty. Showing a row copies the grid's row and draws stars on the falling piece's squares.</p>
+<pre data-code="Game.place"></pre>
+<p>Settling writes the letter, clears full rows in one pass and brings the next shape from the bag, which shuffles seven at a time with the given generator.</p>
+<pre data-code="Game.lock"></pre>
+<pre data-code="Board.clearFullRows"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>left</code>, <code>right</code>, <code>rotate</code></td><td>O(1)</td><td>Four squares made and four checked</td></tr>
+<tr><td><code>down</code> that moves</td><td>O(1)</td><td>The same</td></tr>
+<tr><td><code>drop</code>, or a <code>down</code> that settles</td><td>O(width × height)</td><td>At most height steps down, then one pass over the rows to clear</td></tr>
+<tr><td><code>row</code></td><td>O(width)</td><td>One row copied, four squares drawn on it</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> two full rows with a row that isn't full between them, a turn that pushes a square off the board (refused, not nudged), the I turning around the centre of its 4 by 4 box rather than its own middle, a move into a wall that must change nothing, a piece that appears with no room (the game ends and every input is refused), and the second bag, which must keep using the same generator.</p>
+
+<h4 data-stage="replay"></h4>
+<p>The game keeps the seed it started from and a string of letters, one for each input taken while it is being played. Pause is one more state, and an input in it is refused before it is logged. Saving writes the size, the seed and the log. Loading reads the text, refuses anything out of form, and otherwise builds a new game and presses each letter, so the loaded game reaches its state by the same calls a player made. {{fig:save}} reads one saved text letter by letter.</p>
+<figure data-figure="save"></figure>
+<pre data-code="Game.accept"></pre>
+<pre data-code="Recording.replay"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>pause</code>, <code>resume</code></td><td>O(1)</td><td>One state change</td></tr>
+<tr><td><code>save</code></td><td>O(inputs)</td><td>The log is written out</td></tr>
+<tr><td><code>load</code></td><td>O(inputs × width × height)</td><td>Each input played again, a settle being the dearest</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a refused input that must still be logged, inputs while paused that must not be, a load while paused (the loaded game is playing), text with a space at the end or a sign on a number, a seed one past the largest, a loaded text whose last letters come after the game ended (they are dropped from the next save), and a loaded game played on further.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="replay-check">"A player reports a bug in a saved game. How would you reproduce it?"</h4>
+<div class="strip">
+<div class="cls"><b>Recording</b> <span>same: load the text</span></div>
+<div class="cls"><b>Game, Board, PieceBag</b> <span>same</span></div>
+</div>
+<p>Load the saved text and the game plays out the same way on any machine, because the seed and the inputs decide everything, and nothing reads a clock or a shared random source. Stop the replay one letter before the end, and the moment before the bug is on screen. That is the payoff of saving inputs rather than the board.</p>
+
+<h4 data-twist="gravity">"Pieces should now fall by themselves, faster as more lines are cleared."</h4>
+<div class="strip">
+<div class="cls changed"><b>Game</b> <span>a tick input that moves the piece down when enough time has passed</span></div>
+<div class="cls new"><b>Speed</b> <span>the time per row for a number of cleared lines</span></div>
+<div class="cls"><b>Board, Piece, PieceBag</b> <span>same</span></div>
+</div>
+<p>Time comes in as an input, a tick carrying the time, and the game treats a tick like <code>down</code> when the piece is due. A tick goes into the log like any other input, so replay still works. A timer outside the game makes the ticks, and the rule for speed is its own small part.</p>
+
+<h4 data-twist="wall-kicks">"Players want a turn against a wall to nudge the piece sideways rather than fail."</h4>
+<div class="strip">
+<div class="cls changed"><b>Game</b> <span>tries the turned piece at a short list of offsets and keeps the first that fits</span></div>
+<div class="cls new"><b>KickTable</b> <span>the offsets to try, for each shape and turn</span></div>
+<div class="cls"><b>Board, Piece</b> <span>same: moved and turned already make candidates</span></div>
+</div>
+<p>Because a candidate costs nothing, a kick is the same check in a loop. The list of offsets can be its own part, chosen per shape, so the I can have its own.</p>
+
+<h4 data-twist="scoring">"Clearing rows should score points, more for several at once."</h4>
+<div class="strip">
+<div class="cls new"><b>Scoring</b> <span>points for a number of rows cleared together</span></div>
+<div class="cls changed"><b>Game</b> <span>tells the scoring how many rows each settle cleared</span></div>
+<div class="cls"><b>Board, Piece, PieceBag</b> <span>same</span></div>
+</div>
+<p>The board already reports how many rows went in one settle, so the rule only needs that number. The score is worked out from the game, so a replay gives the same score.</p>
+
+<h4 data-twist="hold">"Players can now set the falling piece aside once per piece and swap it back later."</h4>
+<div class="strip">
+<div class="cls changed"><b>Game</b> <span>keeps one held shape and a flag cleared when a piece settles</span></div>
+<div class="cls changed"><b>Recording</b> <span>one more input letter</span></div>
+<div class="cls"><b>Board, PieceBag</b> <span>same</span></div>
+</div>
+<p>Holding is one more input: it swaps the falling shape with the held one, or takes the next from the bag, and starts the new piece at the top. A new letter in the log keeps replay complete.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Moving the piece first and moving it back on a collision, so a refused input can leave the game changed.</li>
+<li>Typing the four turns of each shape by hand, with one of 28 pictures wrong.</li>
+<li>Clearing full rows one at a time while the indexes shift, which breaks when the full rows aren't next to each other.</li>
+<li>Writing the falling piece into the board, so clearing a row can cut it in half.</li>
+<li>Choosing each piece at random, or from a shared random source, so the order is neither fair nor repeatable.</li>
+<li>Saving the board instead of the inputs, and then having no way to save the bag and the generator's state.</li>
+<li>A load that rebuilds the game by a different path from play, which drifts when a rule changes.</li>
+<li formats="machine-coding implementation">Logging inputs while paused or after the end, or not logging a refused one.</li>
+<li formats="classic machine-coding">A timer thread calling the game directly, racing the player's keys.</li>
+</ul>
+</section>

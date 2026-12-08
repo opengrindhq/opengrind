@@ -1,0 +1,5 @@
+- Problem framing: what the business wants, and how that becomes a prediction, a label and a way to measure success (step 1).
+- Data and features: what is logged, how a label is made from it, and which features must be fresh (step 2). When they can say where the labels come from, start with [TO_DESIGN].
+- Model and system: a baseline first, then what replaces it, and the request path and the training path on the board (steps 3 to 5). When they can walk one request and one day of training through it, start with [TO_DEEP_DIVE].
+- Deep dive: compare, and break it: the label, a feature that leaks, the logs' blind spots (steps 5 to 7).
+- Evaluation and monitoring: start with [TO_TRADEOFFS] for how they'd know it works and what would drift, and a follow-up from the notes, if they want one.

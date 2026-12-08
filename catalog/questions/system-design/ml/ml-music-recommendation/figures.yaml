@@ -1,0 +1,492 @@
+format: 1
+
+given:
+  request_id: r-5c1d
+  song_ids: ['880412', '310977', '654301', '127845']
+  listener_id: '2041'
+  positions: [1, 2, 3, 4]
+  built_at: '2026-11-12 03:10'
+  play_seconds: [4, 180, 62]
+  fresh_chance: 0.1
+  leave_early: 4 s
+  listened: 3 min
+  leave_mid: 1 min
+  artist_ids: ['a-71', 'a-71', 'a-71', 'a-35', 'a-90']
+  top: 1
+  deep: 25
+  zero: 0
+  model_without: m-38
+  model_next: m-42
+  new_listener_id: '7318'
+  new_genres: indie and folk
+  swap_song: '502288'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: the app opens a stored mix}
+  - {id: logs, role: answer, label: logging what the listener does}
+  - {id: examples, role: answer, label: what one example keeps}
+  - {id: mix, role: answer, label: mixes built overnight}
+  - {id: find, role: answer, label: finding candidates}
+  - {id: score, role: answer, label: a model that scores them}
+  - {id: rules, role: answer, label: rules on the whole mix}
+  - {id: swap, role: answer, label: a new song after quick skips}
+  - {id: learn, role: answer, label: training a new model}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: plays the mix}
+    - {id: gateway, label: Mix API, kind: edge, note: hands out mixes, hover: Opens the stored mix and answers swaps}
+    - id: mixstore
+      label: Mix store
+      kind: database
+      note: mixes, ready to open
+      hover: Nothing is computed while the listener waits
+      compartments:
+      - title: each listener
+        lines:
+        - {text: 'tonight''s mix, in order'}
+        - {text: ranked backups, reveal: swap}
+    - {id: builder, label: Mix builder, kind: worker, lane: write, note: builds mixes at night, hover: Builds every mix in the overnight window, reveal: mix}
+    - {id: retrieval, label: Retrieval, kind: service, lane: read, note: finds songs worth a look, hover: Several sources merged, reveal: find}
+    - {id: index, label: Song index, kind: search, note: songs near a taste, reveal: find}
+    - {id: ranker, label: Ranker, kind: service, lane: read, note: scores each song, reveal: score}
+    - {id: features, label: Feature store, kind: cache, note: fresh song numbers, hover: Fresh values for serving, reveal: score}
+    - {id: rerank, label: Mix picker, kind: service, lane: read, note: picks the final mix, hover: Picks the set under the rules, reveal: rules}
+    - {id: memory, label: Recent mixes, kind: database, note: songs from past mixes, reveal: rules}
+    - {id: events, label: Event log, kind: queue, note: all the listener did, hover: Every event carries the request id of its mix, reveal: logs}
+    - id: warehouse
+      label: Examples
+      kind: storage
+      note: what the model learns
+      hover: Built from the features as served, never looked up later
+      reveal: examples
+      compartments:
+      - title: each song in a mix
+        lines:
+        - {text: 'mix, song and its place', reveal: examples}
+        - {text: features as served, reveal: examples}
+        - {text: fresh-slot chance, reveal: examples}
+        - {text: 'heard through, saved, left early', reveal: examples}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains and checks models, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: opens the mix}
+    - {from: gateway, to: mixstore, label: reads tonight's mix}
+    - {from: builder, to: mixstore, label: stores each mix, reveal: mix}
+    - {from: builder, to: retrieval, label: asks for songs to consider, reveal: find}
+    - {from: retrieval, to: index, label: finds the nearest, reveal: find}
+    - {from: builder, to: ranker, label: sends them to score, reveal: score}
+    - {from: ranker, to: features, label: reads fresh numbers, reveal: score}
+    - {from: builder, to: rerank, label: asks for the mix, reveal: rules}
+    - {from: gateway, to: rerank, label: asks for a new song, reveal: swap}
+    - {from: rerank, to: ranker, label: scores the backups again, reveal: swap}
+    - {from: rerank, to: memory, label: checks recent songs, reveal: rules}
+    - {from: client, to: events, label: 'logs plays, skips, saves', async: true, reveal: logs}
+    - {from: events, to: features, label: updates the counts, async: true, reveal: score}
+    - {from: events, to: memory, label: adds to the history, async: true, reveal: rules}
+    - {from: events, to: warehouse, label: joins what happened, reveal: examples}
+    - {from: warehouse, to: trainer, label: trains on them, reveal: learn}
+    - {from: trainer, to: ranker, label: sends a checked model, reveal: learn}
+    - {from: trainer, to: index, label: sends new song vectors, reveal: learn}
+
+- id: build
+  form: sequence
+  title: Building one mix overnight
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: builder, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: rerank, of: diagram}
+    - {id: memory, of: diagram}
+    - {id: mixstore, of: diagram}
+    messages:
+    - {from: builder, to: retrieval, label: 'for {{given.listener_id}}', detail: 'The builder asks retrieval for candidates for listener {{given.listener_id}}.'}
+    - {from: retrieval, label: searches, detail: 'Its sources run side by side: songs nearest the listener''s taste vector, songs played after saved ones, the catalogue of saved artists, and fresh songs close to the listener''s taste in sound and words.'}
+    - {from: retrieval, to: builder, label: one list, reply: true, detail: 'It merges the sources, drops what policy forbids, and returns about {{candidates_per_listener}}.'}
+    - {from: builder, to: ranker, label: score, detail: 'The builder sends the candidates to the ranking model, which reads the listener''s and each song''s features in one batch from the feature store.'}
+    - {from: ranker, to: builder, label: gives scores, reply: true, detail: 'For each candidate it returns the chance of being heard through, saved, and left within seconds, and one score built from them.'}
+    - {from: builder, to: rerank, label: pick, detail: 'The set step takes the scored list and builds a mix of {{mix_size}} under the rules.'}
+    - {from: rerank, to: memory, label: 'recents?', detail: 'It reads what was in the last {{memory_days}} of mixes and drops those songs, except ones the listener saved.'}
+    - {from: memory, to: rerank, label: gives ids, reply: true, detail: The store answers with the song ids to leave out.}
+    - {from: rerank, to: builder, label: the mix, reply: true, detail: 'It returns the ordered mix and {{reserve_size}} ranked backups, with a strong opener and no two songs by one artist in a row.'}
+    - {from: builder, to: mixstore, label: keep it, detail: 'The builder stores the mix and its backups under the listener, ready to open.'}
+
+- id: open
+  form: sequence
+  title: Opening a mix and swapping a song
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    frames:
+    - {id: swap, label: after several quick skips, kind: opt}
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: mixstore, of: diagram}
+    - {id: rerank, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: open my mix, detail: 'Listener {{given.listener_id}} opens the mix of the day.'}
+    - {from: gateway, to: mixstore, label: 'for {{given.listener_id}}', detail: The API reads the stored mix for this listener.}
+    - {from: mixstore, to: gateway, label: the mix, reply: true, detail: 'The store returns the mix, nothing is computed now.'}
+    - {from: gateway, to: client, label: '{{given.request_id}}', reply: true, detail: 'The app shows it with a request id that every later event carries.'}
+    - {from: client, to: gateway, label: swap one, frame: swap, detail: 'After several quick skips in a row the app asks for a different song.'}
+    - {from: gateway, to: rerank, label: a new song, frame: swap, detail: The API hands the request to the set step with the songs already heard.}
+    - {from: rerank, to: ranker, label: re-score, frame: swap, detail: 'It re-scores the stored backups, using the skips so far this session as a feature.'}
+    - {from: ranker, to: features, label: reads them, frame: swap, detail: The ranker reads the features for the backups in one batch.}
+    - {from: features, to: ranker, label: gives them, reply: true, frame: swap, detail: The feature store answers from memory.}
+    - {from: ranker, to: rerank, label: scores, reply: true, frame: swap, detail: The scores come back for the backups.}
+    - {from: rerank, to: gateway, label: 'song {{given.swap_song}}', reply: true, frame: swap, detail: 'It picks the best backup that still obeys the rules.'}
+    - {from: gateway, to: client, label: 'plays {{given.swap_song}}', reply: true, frame: swap, detail: The app puts the new song next in the mix.}
+
+- id: learn
+  form: sequence
+  title: Learning from what was heard
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: client, to: events, label: 'skipped {{given.song_ids[0]}}', async: true, detail: 'As the listener plays, skips or saves, the app logs each event with the request id it came from.'}
+    - {from: events, to: warehouse, label: joins, detail: 'Once a day, each song shown is joined to what happened next and to the features served for it, which makes a labelled example.'}
+    - {from: warehouse, to: trainer, label: reads new days, detail: The training pipeline reads the newest days of examples.}
+    - {from: trainer, label: train and check, detail: 'It trains, checks the new model on a held-out day, and keeps it only if it beats the one serving.'}
+    - {from: trainer, to: ranker, label: 'tries {{given.model_next}}', detail: 'A model that passed is first used in a shadow build of tonight''s mixes, then on a small share of listeners.'}
+
+- id: load
+  form: chart
+  title: A day of listening, to scale
+  caption: What a day of listening gives us to learn from, to scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Mix songs played, value: '{{plays_per_day}}'}
+      - {label: Heard through, value: '{{completes_per_day}}', tone: good}
+      - {label: Left within seconds, value: '{{early_skips_per_day}}', tone: bad}
+      - {label: Saved, value: '{{saves_per_day}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what the app logs}
+  - {id: labels, role: answer, label: labels joined later}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Event log, kind: queue}
+    - {id: join, label: 'Join after {{label_wait_days}} for late saves', kind: step, reveal: labels}
+    - {id: drop, label: Drop songs never reached, kind: step, reveal: labels}
+    - {id: label, label: Labelled examples, kind: storage, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: batch, label: Daily batch features, kind: worker, reveal: features}
+    - {id: fresh, label: Stream features, kind: worker, reveal: features}
+    - {id: store, label: Feature store, kind: cache, reveal: features}
+    - {id: serve, label: Serving, kind: end, reveal: features}
+    edges:
+    - {from: log, to: join}
+    - {from: join, to: drop}
+    - {from: drop, to: label}
+    - {from: label, to: train}
+    - {from: log, to: batch}
+    - {from: log, to: fresh}
+    - {from: batch, to: store}
+    - {from: fresh, to: store}
+    - {from: store, to: serve}
+    - {from: serve, to: label, label: features as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per song in a built mix. Features are the ones served for it, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: The mix it belonged to}
+        - {text: song_id, sub: bigint, badge: pk, note: The song in the mix}
+        - {text: listener_id, sub: bigint, badge: index, note: Who the mix was for}
+        - {text: position, sub: int, note: 'Its place in the mix, counted from {{given.top}} at the top'}
+        - {text: built_at, sub: timestamp, note: When the mix was built}
+        - {text: features, sub: 'map<string,float>', note: 'Listener, song and pair features as served'}
+        - {text: fresh_chance, sub: float, note: 'The chance it was picked for a randomized slot, empty if it was not'}
+        - {text: reached, sub: boolean, note: Whether the listener got to it}
+        - {text: play_seconds, sub: float, note: Seconds heard}
+        - {text: completed, sub: boolean, note: Label for the heard-through head}
+        - {text: saved, sub: boolean, note: Label for the save head}
+        - {text: early_skip, sub: boolean, note: Label for the early-skip head}
+      - title: example rows
+        columns: [request_id, song_id, listener_id, position, built_at, features, fresh_chance, reached, play_seconds, completed, saved, early_skip]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.song_ids[0]}}', '{{given.listener_id}}', '{{given.positions[0]}}', '{{given.built_at}}', '{…}', '-', 'true', '{{given.play_seconds[0]}}', 'false', 'false', 'true']
+        - cells: ['{{given.request_id}}', '{{given.song_ids[1]}}', '{{given.listener_id}}', '{{given.positions[1]}}', '{{given.built_at}}', '{…}', '-', 'true', '{{given.play_seconds[1]}}', 'true', 'true', 'false']
+        - cells: ['{{given.request_id}}', '{{given.song_ids[2]}}', '{{given.listener_id}}', '{{given.positions[2]}}', '{{given.built_at}}', '{…}', '{{given.fresh_chance}}', 'true', '{{given.play_seconds[2]}}', 'false', 'false', 'false']
+        - cells: ['{{given.request_id}}', '{{given.song_ids[3]}}', '{{given.listener_id}}', '{{given.positions[3]}}', '{{given.built_at}}', '{…}', '-', 'false', '-', '-', '-', '-']
+
+- id: session
+  form: row
+  title: One morning of listening, scored two ways
+  caption: One morning of listening, and what each label would call a success
+  reveal:
+  - {id: morning, role: example, label: what the listener did}
+  - {id: scored, role: answer, label: the verdict of each label}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: played, sub: 'left after {{given.leave_early}}'}
+      - {text: played, sub: 'heard {{given.listened}}, then saved'}
+      - {text: played, sub: 'left after {{given.leave_mid}}'}
+      - {text: not reached}
+    - label: Plays as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: success}
+      - {text: failure}
+    - label: Heard through, saved, left early
+      reveal: scored
+      cells:
+      - {text: strong negative, tone: good}
+      - {text: strong positive, tone: good}
+      - {text: neutral}
+      - {text: left out, tone: muted}
+      then: The song dropped in seconds is the one the mix should not repeat
+
+- id: funnel
+  form: network
+  title: From the whole catalogue to one mix
+  caption: Each stage sees fewer songs and spends more on each
+  reveal:
+  - {id: library, role: setup, label: the catalogue and the mix}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: library, label: 'The whole catalogue: {{catalogue}}', kind: state}
+    - {id: retrieve, label: 'Retrieval: {{candidates_per_listener}} kept, {{retrieval_cores}} in the window', kind: step, reveal: stages}
+    - {id: rank, label: 'Ranking: a network scores each, {{batch_cores}} in the window', kind: step, reveal: stages}
+    - {id: rules, label: 'Set step: rules and a similarity penalty', kind: step, reveal: stages}
+    - {id: page, label: 'The mix: {{mix_size}}', kind: end, tone: good}
+    edges:
+    - {from: library, to: retrieve}
+    - {from: retrieve, to: rank}
+    - {from: rank, to: rules}
+    - {from: rules, to: page}
+
+- id: towers
+  form: network
+  title: Finding songs near a taste
+  caption: One network describes the listener, another describes each song
+  reveal:
+  - {id: inputs, role: setup, label: what is known of each}
+  - {id: model, role: answer, label: how each becomes a vector}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: listener, label: 'Listener: recent plays, saves, language', kind: state}
+    - {id: song, label: 'Song: sound, words, artist, age', kind: state}
+    - {id: ltower, label: Listener network, kind: step, reveal: model}
+    - {id: stower, label: Song network, kind: step, reveal: model}
+    - {id: dot, label: Closeness of the two vectors, kind: decision, reveal: model}
+    - {id: index, label: Index of the song vectors, kind: search, reveal: model}
+    edges:
+    - {from: listener, to: ltower}
+    - {from: song, to: stower}
+    - {from: ltower, to: dot}
+    - {from: stower, to: dot}
+    - {from: stower, to: index, label: computed ahead}
+
+- id: heads
+  form: network
+  title: What should the ranker predict?
+  caption: What the ranking model reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the ranker reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Listener, song, pair and context features', kind: state}
+    - {id: shared, label: Shared layers, kind: step, reveal: outputs}
+    - {id: pcomplete, label: Heard through, kind: step, reveal: outputs}
+    - {id: psave, label: Saved, kind: step, reveal: outputs}
+    - {id: pskip, label: Left within seconds, kind: step, reveal: outputs}
+    - {id: score, label: 'One score: heard through plus saved minus left early, weighted', kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: pcomplete}
+    - {from: shared, to: psave}
+    - {from: shared, to: pskip}
+    - {from: pcomplete, to: score}
+    - {from: psave, to: score}
+    - {from: pskip, to: score}
+
+- id: mixset
+  form: row
+  title: One mix picked from ranked songs
+  caption: Ranked candidates by artist, and the mix picked from them
+  reveal:
+  - {id: ranked, role: example, label: the ranked list}
+  - {id: picked, role: answer, label: which songs make the mix}
+  row:
+    strips:
+    - label: Ranked by score
+      cells:
+      - {text: '{{given.artist_ids[0]}}', sub: first}
+      - {text: '{{given.artist_ids[1]}}', sub: second}
+      - {text: '{{given.artist_ids[2]}}', sub: third}
+      - {text: '{{given.artist_ids[3]}}', sub: fourth}
+      - {text: '{{given.artist_ids[4]}}', sub: fifth}
+    - label: Picked for the mix
+      reveal: picked
+      cells:
+      - {text: '{{given.artist_ids[0]}}', tone: good}
+      - {text: '{{given.artist_ids[3]}}', tone: good}
+      - {text: '{{given.artist_ids[1]}}', tone: good}
+      - {text: '{{given.artist_ids[4]}}', tone: good}
+    - label: Left out
+      reveal: picked
+      cells:
+      - {text: 'third by {{given.artist_ids[2]}}', sub: 'limit of {{artist_cap}} per artist', tone: bad}
+      then: No two songs by one artist sit side by side
+
+- id: positions
+  form: row
+  title: One song at two places in the mix
+  caption: The same song, shown at different places in the mix
+  reveal:
+  - {id: places, role: example, label: the same song shown first and far down}
+  - {id: learn, role: answer, label: what the model should learn}
+  row:
+    strips:
+    - label: Shown first
+      cells:
+      - {text: 'position {{given.top}}'}
+      - {text: heard often, tone: accent}
+    - label: Shown far down
+      cells:
+      - {text: 'position {{given.deep}}'}
+      - {text: rarely reached, tone: muted}
+    - label: What the model should learn
+      reveal: learn
+      cells:
+      - {text: how good the song is}
+      - {text: apart from its place, tone: good}
+
+- id: swap
+  form: chart
+  title: One swap against its deadline
+  caption: Time to re-score the backups against the time allowed
+  reveal:
+  - {id: time, role: answer}
+  chart:
+    x: {kind: number, label: seconds after the swap tap}
+    bands:
+    - id: work
+      label: Re-scoring
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{reserve_score_s}}', label: backups}
+    - id: limit
+      label: Allowed
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{latency_budget}}', label: deadline}
+
+- id: build-fails
+  form: sequence
+  title: Tonight's build fails for one listener
+  reveal:
+  - {id: fails, role: answer, label: the scores never come}
+  - {id: morning, role: answer, label: what the listener opens}
+  sequence:
+    actors:
+    - {id: builder, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: mixstore, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: client, of: diagram}
+    messages:
+    - {from: builder, to: ranker, label: 'score {{given.listener_id}}', lost: true, detail: 'The candidates are ready, but the ranker is down for this part of the build.'}
+    - {from: builder, label: retries run out, detail: 'The builder retries until the window is nearly over, and no scores come.'}
+    - {from: builder, label: 'yesterday''s, less heard', reveal: morning, detail: 'With the scores missing, yesterday''s mix is used and the songs already heard are taken out.'}
+    - {from: builder, to: mixstore, label: keeps that mix, reveal: morning, detail: 'With no mix to fall back on, the baseline of top genres and chart songs is stored instead. Failures are counted and alert.'}
+    - {from: client, to: gateway, label: open my mix, reveal: morning, detail: 'Listener {{given.listener_id}} opens the app as usual.'}
+    - {from: gateway, to: client, label: a mix at once, reply: true, reveal: morning, detail: 'The open reads the store as on any day, so the listener waits no longer and hears no song twice.'}
+
+- id: new-listener
+  form: sequence
+  title: A listener who joined today
+  reveal:
+  - {id: day-one, role: answer, label: the first day}
+  - {id: first-night, role: answer, label: that night}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: mixstore, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: retrieval, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: open my mix, detail: 'Listener {{given.new_listener_id}} signed up this morning and picked {{given.new_genres}}.'}
+    - {from: gateway, to: mixstore, label: 'mix of {{given.new_listener_id}}', detail: 'Mixes are built at night, so there is none for them yet.'}
+    - {from: mixstore, to: gateway, label: none yet, reply: true, detail: 'The store answers that it has no mix under this listener.'}
+    - {from: gateway, to: mixstore, label: 'the {{given.new_genres}} mix', detail: 'Baseline mixes are built each night for every genre and language, so one for their picks is ready.'}
+    - {from: gateway, to: client, label: a mix at once, reply: true, detail: 'They get it at once. Only a swap reacts to what they do on this first day.'}
+    - {from: builder, to: retrieval, label: 'songs for {{given.new_listener_id}}', reveal: first-night, detail: 'That night their own mix is built, with their picks standing in for a taste vector until plays arrive.'}
+    - {from: builder, to: mixstore, label: their first own mix, reveal: first-night, detail: 'Tomorrow they open a mix of their own. New listeners are their own slice in every metric.'}
+
+- id: feature-missing
+  form: sequence
+  title: A feature stops arriving
+  reveal:
+  - {id: missing, role: answer, label: scores built on default values}
+  - {id: back, role: answer, label: back to a model that does without it}
+  sequence:
+    actors:
+    - {id: builder, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    messages:
+    - {from: builder, to: ranker, label: 'score songs for {{given.listener_id}}', detail: 'The nightly build runs as usual.'}
+    - {from: ranker, to: features, label: reads fresh numbers, detail: 'It reads the listener''s and the songs'' features in one batch.'}
+    - {from: features, to: ranker, label: one feature empty, reply: true, detail: 'The stream job behind one feature has stopped, so it comes back as a default value.'}
+    - {from: ranker, label: defaults rising, detail: 'The share of requests with a default value, watched per feature, jumps past its limit and alerts.'}
+    - {from: ranker, label: 'back to {{given.model_without}}', reveal: back, detail: 'The ranker goes back to the last model that does not use that feature, or the build serves the baseline mix.'}
+    - {from: ranker, to: builder, label: honest scores, reply: true, reveal: back, detail: 'Scores no longer lean on a value that is not there. The upstream job is found and fixed.'}

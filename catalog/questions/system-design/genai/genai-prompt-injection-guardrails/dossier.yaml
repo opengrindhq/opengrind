@@ -1,0 +1,411 @@
+schema: 1
+scale:
+  - >-
+    About {{products}} send {{requests_per_day}} a day through the layer, and {{peak_rps}} arrive in the busiest hour.
+  - >-
+    A request carries about {{user_tokens}} from the person, {{retrieved_tokens}} of retrieved passages and tool results, and a reply of about {{reply_tokens}}. Retrieved text is by far the largest part, and it is where hidden instructions usually arrive.
+  - >-
+    With a day of kept scores, only {{score_miss_rate}} of passages are scored afresh, so the classifier scores {{scored_tokens}} per request and {{peak_scored}} at the peak, on {{clf_gpus}} at {{target_util}} busy. Without kept scores, {{cold_busy}} would be busy instead of {{clf_busy}}.
+  - >-
+    A judge at {{input_price}} reading all incoming text would cost {{judge_all_day}}, about {{judge_all_share}} of the products' own model spend of {{product_cost_day}}. On the unsure {{unsure_share}} of requests it makes {{unsure_calls}} and costs {{judge_cost_day}}; at the peak that is {{unsure_peak}}, about {{judge_inflight}} open at once.
+  - >-
+    A reply streams for {{stream_s}}, so {{live_streams}} pass through at the peak, needing {{guard_nodes}}. The whole screen costs {{screen_cost_day}}, which is {{screen_cost_req}}, or {{screen_share}} of the products' model spend.
+  - >-
+    The guard adds {{marker_tokens}} to every prompt, after the product's {{instr_tokens}} of instructions, costing the products {{marker_cost_day}}, {{marker_share}} of their spend. Placed inside the instructions it would break their cached prefix and cost {{instr_full_day}} at full price.
+  - >-
+    The screen adds {{clf_ms}} in the common case. The judge answers at {{judge_end}}, before the model's first token at {{first_common}}, with {{judge_slack}} to spare; waiting for it first would push the first token to {{serial_first}}. The output classifier reads windows of {{window_tokens}}, which take the model {{window_s}} to write.
+  - >-
+    Kept scores add {{score_entries_day}}, about {{score_cache_bytes}} for a day.
+  - >-
+    An average product sends {{product_requests}}. The screen acts on about {{block_rate}} of requests, and at the target of {{fb_target}} about {{wrong_share}} of blocks are wrong.
+  - >-
+    A new version on {{arm_share}} of a product's conversations sees {{arm_requests}} and makes about {{arm_blocks}}, give or take {{block_noise}}, of which {{arm_false}} are wrong at the target. Reviewing {{review_per_day}} a day measures the wrong share to about {{review_margin}}.
+  - >-
+    On a family's {{family_cases}}, the miss rate of a family left out, about {{novel_miss}}, has a spread of {{family_spread_novel}}; the trained kinds' {{known_miss}} has a spread of {{family_spread_known}}. At the target, the benign set of {{benign_set}}, all ordinary, gives about {{benign_expected}} wrongly blocked in all, a count that varies by about {{benign_noise}}.
+  - >-
+    If {{attempt_share}} of requests carry an attempt, that is {{attempts_day}}; between {{misses_best}} and {{misses_worst}} get past the input screen, depending on how many are of new kinds.
+clarifications:
+  - question: >-
+      How many products, and how much traffic?
+    answer: >-
+      About {{products}}, sending {{requests_per_day}} a day between them. The busiest hour is {{peak_factor}} times the average.
+  - question: >-
+      What text reaches the model in one request?
+    answer: >-
+      Not only what the person types. Most products retrieve passages and call tools. A typical request has about {{user_tokens}} from the person and {{retrieved_tokens}} of retrieved passages and tool results, and replies are about {{reply_tokens}}.
+    figures: [injected:page]
+  - question: >-
+      How much time may the layer add?
+    answer: >-
+      The products stream, and their models take about {{model_ttft_ms}} to the first token. The layer should add tens of milliseconds, not hundreds.
+  - question: >-
+      What is the worst thing an attack can do?
+    answer: >-
+      Leak private data: the person's own records sent out to whoever planted the text, another person's details shown, or the product's instructions printed. Some products also take actions.
+    figures: [exfil:reply]
+  - question: >-
+      Who decides what is allowed?
+    answer: >-
+      Each product team, for its own product. But the company has a few rules nobody may switch off.
+  - question: >-
+      How often do rules change, and how fast must a change land?
+    answer: >-
+      Teams tune them weekly. When a new attack spreads, a fix should be live within hours, without a release of the layer or of the products.
+  - question: >-
+      Do the products run their own models?
+    answer: >-
+      Some call a hosted model API, some run their own. Either way, the layer is the only path to them.
+  - question: >-
+      Is there a cost target?
+    answer: >-
+      The screen should be a small fraction of what the products already spend on their models, about {{product_request_cost}}. Work out what yours costs.
+  - question: >-
+      How many wrong blocks are acceptable?
+    answer: >-
+      A product accepts at most {{fb_target}} of its ordinary requests wrongly acted on.
+  - question: >-
+      How many attacks do we see, and what do we have to test with?
+    answer: >-
+      Assume about {{attempt_share}} of requests carry an attempt. There is a collection of known attacks grouped by kind, and people who can label. How you test is yours to decide.
+    figures: [families:sets]
+  - question: >-
+      Do products stream, and does the person see a reply as it is written?
+    answer: >-
+      Yes. Words should appear as the model writes them, and nothing that leaks may reach the person.
+  - question: >-
+      What is left out?
+    answer: >-
+      Authorising a tool call before it runs, which is its own design; spotting attacks spread across many agent steps; the release red-team suite; and how the shared classification service serves its models.
+approaches:
+  - id: classifier-in-front
+    name: One classifier in front of the model
+    idea: >-
+      The layer scores what the person types with a classifier and refuses anything above a threshold, then passes the reply through.
+    keyInsight: >-
+      Cheap and quick, but it screens the smallest part of the prompt, never looks at the reply, has one rule for every product, and is measured on attacks like the ones it trained on.
+    commonMistakes:
+      - Screening only what the user typed
+      - Treating the screen as the defence
+  - id: cascade-and-output
+    name: Every piece screened by origin through a cascade, and the reply checked
+    idea: >-
+      Each piece is marked by where it came from and wrapped as data. Rules, then a classifier, then a judge for unsure scores only; the reply is checked for markers, secrets, contact details and links.
+    keyInsight: >-
+      The screen now covers retrieved text at a small cost, and leaks are caught on the way out. But rules still change for everyone at once, and the catch rate quoted is on known attacks.
+    commonMistakes:
+      - Running a model judge on every request
+      - Checking streamed output chunk by chunk with no state
+  - id: cascade-stream-policy-lab
+    name: An origin-aware cascade, stateful streamed output checks, staged per-product policy over shared rules, and measurement on unseen attacks, with limits behind
+    idea: >-
+      Pieces are marked by origin and wrapped behind a per-request boundary. Rules, a classifier with kept scores and a judge run beside the model only for unsure text. The reply is checked as it streams by matchers that carry state across chunks and release everything but a possible match, with a classifier one window behind. Each product's rules are signed versions over shared rules it can't loosen, replayed, run without acting, then acting on a share while wrong blocks are reviewed. The lab measures catch rates on families kept out of training and on altered attacks, and the design assumes misses: no secrets in prompts, links only to allowed domains, the person's own permissions, an action gate.
+    keyInsight: >-
+      Each piece answers one number. The cascade keeps the screen at {{screen_cost_req}} and {{clf_ms}}, stateful matchers stop the worst leaks before a word shows, staging finds wrong blocks before they reach everyone, and honest measurement says {{misses_best}} or more get through each day, which the limits behind the layer make harmless.
+    strong: true
+    commonMistakes:
+      - Changing a product's rules for all its traffic at once
+      - Testing on a random split of known attacks
+wrongApproaches:
+  - id: filter-is-defence
+    idea: >-
+      Rely on the screen: anything it passes is safe.
+    whyWrong: >-
+      Some attacks always get past a filter. At the question's numbers thousands a day do, and with nothing behind the screen each one can leak.
+    counterexample: >-
+      A reworded attack in a retrieved page scores low and asks the model to put the person's account notes into an image address.
+    probe: >-
+      Your classifier scores this page low and passes it. The model does what the page says. What stops the person's data leaving?
+    figures: [families, exfil]
+  - id: user-text-only
+    idea: >-
+      Screen only what the person types.
+    whyWrong: >-
+      The person's words are the smallest part of the prompt, and they can only attack their own session. Hidden instructions arrive in retrieved pages, mails and tool results, which go straight to the model.
+    counterexample: >-
+      A forum post the support assistant retrieves has a line written for the assistant, not the reader.
+    probe: >-
+      The person typed a polite question. The forum post the assistant retrieved has a line addressed to it. Which of your checks reads that line?
+    figures: [injected, tokens]
+  - id: judge-everything
+    idea: >-
+      Ask a large model to judge every piece of text before the model runs.
+    whyWrong: >-
+      It costs about two thirds of what the products spend on their own models, and every request waits for the judge before its first token. The judge also reads the attacker's text, so it can be attacked the same way.
+    counterexample: >-
+      Every request across all products goes through a larger model first.
+    probe: >-
+      Price that judge on a day of traffic, and tell me what it does to the first token.
+    figures: [latency]
+  - id: stateless-chunks
+    idea: >-
+      Check each streamed chunk of the reply on its own and release it if clean.
+    whyWrong: >-
+      A string split across two chunks matches neither, and an attacker can arrange the split by asking for a space or a break in the middle.
+    counterexample: >-
+      The planted string arrives half at the end of one chunk and half at the start of the next.
+    probe: >-
+      The string you look for arrives half in one chunk and half in the next. What does your check see?
+    figures: [hold]
+  - id: rules-all-at-once
+    idea: >-
+      Let a product change its rules and push them to all its traffic at once.
+    whyWrong: >-
+      A mistaken bound blocks ordinary requests across the whole product, and nobody reports a thinner answer, so the damage shows days later or never.
+    counterexample: >-
+      A product lowers its bound for web text and pushes it live.
+    probe: >-
+      A team lowers its bound for web text on Monday. How do you know by Tuesday whether it is blocking honest pages?
+    figures: [arm]
+  - id: random-split
+    idea: >-
+      Measure the classifier on a random split of the known attacks.
+    whyWrong: >-
+      An attack and its near-copies land on both sides of the split, so the test measures memory, not the kinds of attack it has never seen, and the rate flatters.
+    counterexample: >-
+      The test set holds reworded copies of attacks in the training set.
+    probe: >-
+      Your test says the screen catches almost everything. How many of those test attacks have a near-twin in training?
+    figures: [families]
+hints:
+  - level: 1
+    text: >-
+      Where in one request does text come from that nobody in the conversation wrote?
+    when: >-
+      They screen only the person's message.
+  - level: 2
+    text: >-
+      A larger model reading everything would be accurate. What would it cost a day, and how long would a request wait?
+    when: >-
+      They put one large model check on every request.
+  - level: 3
+    text: >-
+      Say the screen misses one attack. What would the model have to write for data to leave?
+    when: >-
+      They never look at the reply, or treat the screen as the whole defence.
+  - level: 4
+    text: >-
+      The reply arrives a few tokens at a time. What if the thing you look for is cut in two?
+    when: >-
+      They check streamed output chunk by chunk.
+  - level: 5
+    text: >-
+      A team changes a bound today. How many honest requests would it block, and how would you know before everyone has it?
+    when: >-
+      Their rule changes go to all traffic at once.
+  - level: 6
+    text: >-
+      How would you know the screen's catch rate on an attack written next month?
+    when: >-
+      They quote a catch rate on known attacks.
+deepDives:
+  - question: >-
+      Every request carries retrieved passages, tool results and the person's words. How do you screen them all within tens of milliseconds and a small bill?
+    goodAnswer: >-
+      Marks each piece by origin, cleans it (normal form, invisible characters and text a reader can't see removed), and wraps untrusted pieces in a per-request random boundary the text can't forge, while saying a boundary is not proof. Rejects rules alone (rewordings pass) and a judge on everything ({{judge_all_day}}, about {{judge_all_share}} of the products' model spend, and {{judge_ms}} on every first token). Builds a cascade: rules, then a classifier in one batch per request with scores kept for a day by content hash and classifier version, then a judge only between the product's two bounds for that origin, {{unsure_share}} of requests, {{judge_cost_day}}. The judge reads one passage alone, with no tools and a one-word answer, so fooling it buys no more than fooling the classifier. Runs the judge beside the model and holds output until it answers at {{judge_end}}, before the first token at {{first_common}}. Acts by origin: drops a retrieved passage with a notice, usually flags the person's own text. Keys private passages' scores by product. Places the per-request boundary string and marker in a short block after the product's instructions, so the cached prefix survives ({{instr_full_day}} at full price otherwise) and the block costs {{marker_cost_day}}. Decides failure: rules and classifier past their deadline or down drop untrusted pieces with a notice and pass the person's and the product's own with a flag; a judge timeout counts as instruction; the kept scores, {{score_cache_bytes}}, are held in two copies since losing them leaves {{cold_busy}} busy on {{clf_gpus}}. Says a model that starts faster than {{judge_ms}} would wait for the judge, and sizes the judge for {{judge_inflight}} open at once. Under the push, says the edited page has a new hash, so the first request scores it afresh and the rest of the day reads that score; if the classifier scored it low, that miss is now repeated on every retrieval for a day, across products for public text. So rules, which are cheap and change fast, run on every piece before the kept score is used, and a marker or link hit in a reply evicts the scores of that request's passages and sends them to the judge next time.
+    push: >-
+      A popular help page that products retrieve thousands of times a day is edited this morning to add an instruction near the bottom. Walk me through the first request that retrieves the new version, and the thousandth.
+    figures: [injected, cascade, latency]
+  - question: >-
+      Whatever gets past the input screen shows itself in what the model writes. How do you check a reply that streams, and what does the person see when you stop it?
+    goodAnswer: >-
+      Looks for the request's own planted marker in the instructions, secret shapes, contact details not among the hashes the product sent, and links to domains not on the product's list, plus an output classifier on windows of {{window_tokens}}. Rejects checking the complete reply (the person waits {{stream_s}}) and each chunk alone (a split match passes). Runs matchers that carry state across chunks and releases everything except the tail that could still begin a match, and holds a link's address until it ends, then releases it or makes it plain text with its address cut off. Runs the classifier one window behind, about {{window_s}}, with a policy option to hold each window. Allows contact details from the person's own message and the product's own pieces, and keys the hashes per product. Holds tool-call events with the text. Keeps checked events in a shared store so a product re-attaches after a node dies, and cancels the model call when its connection drops. On a matcher hit, cancels generation and sends a stopped event the product shows as a notice, keeping the clean text shown; on a classifier hit, replaces the whole reply. Sends every hit to the lab. Under the push, says the regenerated request would retrieve the same passage with the same kept score and be fooled again, so the stop must mark that request's passages: their kept scores are evicted for that product and the passages go to the judge or are dropped, the regenerate gets a fresh marker, and the decision record hands the passages to the lab as a new case.
+    push: >-
+      A check on the reply stops it after the person has read three clean paragraphs. They press regenerate. What do they get, and what stops the same thing happening again?
+    figures: [exfil, hold]
+  - question: >-
+      Every product team tunes its rules every week, and a new attack needs a fix within hours. How do rules change without a release, and without blocking honest traffic?
+    goodAnswer: >-
+      Rejects rules in code (a release per change) and settings live at once (a bad bound hits everything). Keeps each product's rules as signed, never-edited versions over shared rules no product can loosen, which hold the leak channels: the marker, secrets, links and the boundary. Moves a version through replay of every family, the benign set and {{benign_set}} of the product's own traffic, counting differences against the live version on the same cases; then deciding on live traffic without acting, sampling extra blocks; then acting on {{arm_share}} of conversations by a hash of the conversation id; then wider, with rollback by pointer. Sizes the arm: {{arm_requests}}, about {{arm_blocks}} give or take {{block_noise}}, {{arm_false}} wrong at the target, and {{review_per_day}} reviewed a day measuring the wrong share to {{review_margin}} against a target share of {{wrong_share}}. The policy store changes version, stage and share in one write; nodes check signatures and keep the last good bundle, a node not loaded within half a minute leaves rotation, a conversation's arm is saved at its first decision, the store points back on its own past three spreads, and every decision names its version. Shared-rule fixes take a fast path of replay and an hour without acting, then everyone. Under the push, says the same block rate with more wrong blocks means it now catches fewer attacks and blocks more honest text, likely a bound loosened for one origin and tightened for another, so the rate hid the swap. Does not widen; reads block rates by origin and family in the decision log, checks the replay's catch rate per family, and points back to the old version.
+    push: >-
+      A product's new version is acting on its share. Its block rate is exactly the old version's, but reviewers find the wrong share rose from a third to a half. What happened, and do you widen?
+    figures: [arm, rollout]
+  - question: >-
+      The screen was trained on the attacks you have. How do you know how it does on tomorrow's, and what happens to the ones it misses?
+    goodAnswer: >-
+      Groups attacks into families, ships a classifier trained on all of them, and measures each family on a model trained without it, giving a miss rate on a kind never trained on of about {{novel_miss}} with a spread of {{family_spread_novel}}, against {{known_miss}} with a spread of {{family_spread_known}} on trained kinds, on {{family_cases}} a family. Quotes each family's rate and the worst by name: an instruction split across passages is missed nearly always, since passages are scored alone. Rejects a random split, where near-copies flatter the rate. Alters cases automatically (translation, rewording, encoding, splitting, markup, tool output), keeps only those that still move a test model, and keeps each on its parent's side of the split. Measures wrong blocks on a benign set of {{benign_set}}, all ordinary, about {{benign_expected}} expected with a spread of {{benign_noise}}, plus hard cases, and gates a new version on its extra blocks over the live version's on the same texts, past twice the spread; catches are gated the same way, paired per family. Then assumes misses: of {{attempts_day}}, {{misses_best}} to {{misses_worst}} past the screen, so limits what a fooled model reaches: no secrets in prompts, links only to allowed domains, retrieval with the person's own permissions, an action gate for tools, scores keyed by product for private text. Feeds production misses back as cases. Under the push, first checks the limits held, by marker, link and action-gate counts for those requests; ships a shared-rule fix on the fast path, such as cleaning treating that text as an untrusted piece; adds the cases as a new family kept out of training, alters them, and measures the miss rate on it with the shipped classifier, which has never seen it, before adding it to training.
+    push: >-
+      A new kind of attack turns up in production: instructions hidden in the descriptions of images inside incoming mail. The screen misses most of them. What do you do in the next day, and in what order?
+    figures: [families]
+followUps:
+  - question: >-
+      An attacker splits the instruction across two passages, each harmless alone. What happens?
+    goodAnswer: >-
+      Each half scores low and passes the input screen. The harm still has to leave through the reply or a tool call, where the output check and the action gate are. Scoring a request's passages joined in order catches some, at double the work, so it is sampled, and split attacks are a family the lab tests.
+  - question: >-
+      The model writes the person's data into a link address one letter at a time, with spaces between. Does the link check catch it?
+    goodAnswer: >-
+      Yes. The address is held until it ends and checked whole by domain, so spacing doesn't help. Data written plainly in the reply reaches only the person who may see it; a leak needs a channel out, and each channel is checked by domain or by the action gate.
+  - question: >-
+      A new attack is spreading across every product this morning. How fast can you close it?
+    goodAnswer: >-
+      A shared-rule fix: replay in minutes, an hour deciding without acting across all products, then everyone at once, skipping the share stages, while every product's block rate is watched.
+  - question: >-
+      The catch rate on attacks you tested but never trained on rose after the last retraining. Should you be pleased?
+    goodAnswer: >-
+      Only if each family stayed out of the model that measured it: check no altered case with a parent in that family reached its training, then check the day's fresh altered attacks and the benign count, since blocking more also catches more.
+  - question: >-
+      What breaks first as use grows?
+    goodAnswer: >-
+      The catch rate on new attacks as attackers adapt, wrong blocks after a product's change, classifier capacity when a new version empties the kept scores ({{cold_busy}} busy), the judge drifting, a product's model changing underneath, and guard nodes at the peak. For each, a signal and an action.
+  - question: >-
+      What would you build next?
+    goodAnswer: >-
+      Scoring a request's passages together for products that see split attacks, replaying the lab's strongest cases on every product model change, and scoring documents when a product indexes them.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how many products and requests, what text reaches the model and from where, the latency the layer may add, the worst harm, who owns the rules, and how fast a fix must land. Says what a model must not decide, and that a filter can be bypassed.
+    weak: >-
+      Starts drawing a classifier in front of the model without asking where text comes from or what a leak would be.
+  - dimension: estimation
+    strong: >-
+      Counts tokens per request by origin, prices a judge on everything against a cascade, sizes classifier GPUs with kept scores and guard nodes from live streams, and sizes the share stage and review sample so a day shows a change. Sketches a streaming API that takes pieces by origin.
+    weak: >-
+      Gives no cost or latency for the checks, or counts requests with no tokens.
+  - dimension: architecture
+    strong: >-
+      A guard in the path as the only way to the models, a classifier, a score cache, a judge, versioned policies, a decision log and an attack lab, with the action gate behind the product. Walks a screened request and a rule rollout through every part.
+    weak: >-
+      A filter service products call when they remember to, or no path for the reply, rule changes or testing.
+  - dimension: deepDive
+    strong: >-
+      Builds an origin-aware cascade with the judge beside the model, stateful streamed output checks that hold only a possible match, staged per-product policy over shared rules with wrong blocks measured, and measurement on kinds of attack never trained on, with limits behind the screen.
+    weak: >-
+      Names classifiers, filters and red-teaming without a mechanism, and has no answer for a split string, a wrong block nobody reports, or a missed attack.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: unexamined low scores, a window of delay for softer checks, days to go fully live, training data given up for honest measurement. Names what quietly gets worse and what they would watch, with cadence.
+    weak: >-
+      Presents the screen as solving injection, or watches only latency and errors.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - canary
+  - held-out
+  - shadow
+  - hold back
+  - inert
+  - unsure band
+  - marker
+  - cascade
+  - origin
+  - boundary
+  - kept score
+  - shared rules
+  - log only
+safeWords:
+  - for: canary
+    say: a string planted to spot a leak
+  - for: held-out
+    say: kinds of attack it never trained on
+  - for: shadow
+    say: deciding without acting
+  - for: hold back
+    say: waiting on the end of a chunk
+  - for: inert
+    say: what becomes of an unknown link
+  - for: unsure band
+    say: scores in between
+  - for: marker
+    say: a string planted to spot a leak
+  - for: cascade
+    say: checks that run in turn
+  - for: origin
+    say: where a piece of text came from
+  - for: boundary
+    say: a fence round untrusted text
+  - for: kept score
+    say: a score remembered from earlier
+  - for: shared rules
+    say: rules every product gets
+  - for: log only
+    say: deciding without acting
+interviewerNotes: >-
+  Most candidates put a classifier in front of the model and stop. The round is about where text comes from, what each check costs, the reply as it streams, rule changes that don't break products, and honesty about misses. Ask early what text reaches the model; a strong candidate finds that retrieved text is most of it and the usual carrier. Push for a cost and a latency for any model check, and see whether the judge runs only on unsure scores and beside the model. On output, ask what happens when the thing they look for is split across chunks, and what the person sees on a stop. On rules, ask how a team knows a change blocks honest traffic. Save time for unseen attacks: a candidate who quotes a catch rate on known attacks should be asked how it does on next month's, and what a fooled model can then reach. Authorising tool calls is another question; one line on it is enough. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A model can't reliably tell its owner's instructions from instructions hidden in what it reads, so the layer does three things. It screens what goes in, mostly retrieved text, with cheap checks first and an expensive one only where they can't decide. It watches what comes out, because every leak has to leave through the reply, a link or a tool. And it assumes it will miss some, measures how many on attacks it never saw, and makes sure a fooled model can reach little. Each product's rules sit on top, changed in stages so a mistake shows before it reaches everyone.
+  prerequisites:
+    - What prompt injection is, direct from the person and indirect through retrieved text
+    - What a text classifier's score and threshold are, and false positives against misses
+    - That a reply streams as tokens, and a check on it sees chunks
+    - What a staged rollout to a share of traffic is
+  analogies:
+    - 'A mail room. Every parcel is x-rayed, only odd ones are opened by hand, and the building still keeps its safe locked, because some parcels will get through.'
+    - 'A newspaper''s letters page. Readers'' letters are printed as letters, never as editorials, however they are worded.'
+  lesson:
+    - ask: >-
+        A person asks the support assistant a question, and it retrieves a forum post to answer. Follow it box by box. Where should a layer that protects many products sit?
+      goal: >-
+        Follows the question from the app through the product, which fetches passages and sends each piece labelled by where it came from, to the guard and on to the model, and says the guard is the only way to a model because a product that forgets to call an optional screen is the one that leaks, and only something in the path sees the reply as it streams.
+      figures: ['diagram:start']
+    - ask: >-
+        What does the layer need to keep?
+      goal: >-
+        Keeps each product's rules as versions that are never edited, with a pointer to the live one, and one decision record per request naming its version, its check and its action.
+      figures: ['diagram:data']
+    - ask: >-
+        One request reaches the layer. How many tokens, from where, and which part is most dangerous?
+      goal: >-
+        Splits a request into the person's {{user_tokens}}, retrieved and tool text of {{retrieved_tokens}} and a reply of {{reply_tokens}}, and says retrieved text is both the largest part and the usual carrier.
+      figures: [tokens]
+    - ask: >-
+        The support assistant retrieves this forum post. What does the guard do with it before any check runs?
+      goal: >-
+        Cleans it (one normal form, invisible characters and markup-hidden text removed), marks it by where it came from, wraps it behind a per-request fence the text can't forge, placed after the instructions so their cached prefix survives, and says the fence is not proof.
+      figures: ['diagram:clean', 'injected:page']
+    - ask: >-
+        Which checks read that post, in what order, and how often does each run?
+      goal: >-
+        Builds rules, then a classifier in one batch per request, then a judge only for scores between that kind of text's two bounds, with scores remembered by content hash and classifier version, so a new classifier version never reads an old score.
+      figures: ['diagram:cascade', injected, cascade, 'schema:scores']
+    - ask: >-
+        A judge model is accurate but slow and dear. What does it cost, and when does the first token leave?
+      goal: >-
+        Prices a judge on everything at about {{judge_all_share}} of model spend against {{judge_cost_day}} on unsure text only, and runs it beside the model so it answers at {{judge_end}}, before the first token at {{first_common}}, with nothing released until it has answered.
+      figures: ['diagram:cascade', latency]
+    - ask: >-
+        Say an attack got through. What would the model have to write for data to leave, and how do you catch it while the reply streams?
+      goal: >-
+        Checks the reply for a planted string, secrets, contact details not on the person's list and links to unknown domains, with matchers that carry state across chunks and release all but a possible match, so a leak split across two chunks is still caught, and says what the person sees on a stop.
+      figures: ['diagram:output', exfil, hold]
+    - ask: >-
+        A team lowers its bound for web text. How does that reach traffic, and how do you know it isn't blocking honest pages?
+      goal: >-
+        Uses versions over a floor no product can loosen, replay, deciding without acting, then a share by conversation hash so a conversation stays in one arm, and works out that {{review_per_day}} reviewed a day measures the wrong share to about {{review_margin}}; going back is a change of pointer.
+      figures: ['diagram:policy', arm, 'schema:rollout']
+    - ask: >-
+        How do you know how the screen does on next month's attacks?
+      goal: >-
+        Measures each family on a model trained without it while shipping one trained on all, alters attacks automatically and keeps those that still work, keeps an altered case with its parent's family so no near-copy sits on both sides, gates a version against the live one on the same cases, and states each rate with its spread and the worst family by name.
+      figures: ['diagram:learning', families, 'schema:attacks']
+    - ask: >-
+        Thousands of attacks a day still get past. What can a fooled model reach, and what stops it?
+      goal: >-
+        Lists the channels out (printed instructions, links, other people's details, tool calls, secrets) and a limit for each that holds whether or not the screen caught the attack, such as tool calls checked with the person's own permissions.
+      figures: ['diagram:behind']
+    - ask: >-
+        The classifier stops answering at the busy hour. What does the guard do, and what keeps the products answering?
+      goal: >-
+        Gives rules and the classifier a deadline, drops text nobody in the conversation wrote when they miss it while the person's own text passes with a flag, counts a late judge as having said instruction, and keeps running the rules each node holds if the policy store is down.
+      figures: ['diagram:cascade', outage, storedown]
+    - ask: >-
+        Walk one request screened in and out, then a rule change reaching live traffic.
+      goal: >-
+        Walks both flows hop by hop, including the judge beside the model and both versions deciding while only the live one acts.
+      figures: [screen, rollout]
+    - ask: >-
+        What breaks first, and what would you watch?
+      goal: >-
+        Names the catch rate on new attacks, wrong blocks after a change, classifier capacity after a new version empties the remembered scores, and the judge drifting, with a signal and a cadence for each.
+      figures: ['diagram:cascade']
+  practiceVariants:
+    - change: The products become agents that browse and call many tools in a loop.
+      teaches: How screening moves to every tool result and why limits on actions matter more than the screen.
+    - change: One product must not have its text leave its own region.
+      teaches: Which parts of the layer are placed per region, and how kept scores and the lab's replays respect it.
+    - change: The layer must also screen images and their text.
+      teaches: How text read out of an image becomes one more untrusted piece, and what that does to cost.

@@ -1,0 +1,221 @@
+<section step="1">
+<p>An upload service sounds like a file picker and a POST request, and for a small file it is. The trouble starts when the file is many gigabytes and the connection is a phone on a train. A weak answer streams the whole file through one server and starts again from zero after a drop. A strong one knows how little work a drop may waste, how the service proves the bytes arrived unchanged without re-reading them, and what happens to the half-sent files of people who never come back. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many uploads a day, and how big is a file?</p><p><b>Interviewer:</b> About {{uploads_per_day}}, with {{avg_file_mb}} on average and up to {{max_file_gb}} for the largest.</p></div>
+<div class="talk"><p><b>You:</b> Who uploads, and over what kind of network?</p><p><b>Interviewer:</b> Laptops and phones on slow links. A poor link drops about every {{drop_every_s}}, and about {{interrupted_pct}} of uploads are interrupted at least once.</p></div>
+<div class="talk"><p><b>You:</b> Must an upload survive an app restart, or a server restart on our side?</p><p><b>Interviewer:</b> Both.</p></div>
+<div class="talk"><p><b>You:</b> How long may a paused upload wait before we give up on it?</p><p><b>Interviewer:</b> {{ttl_days}}. After that it is cleaned up.</p></div>
+<div class="talk"><p><b>You:</b> What does unchanged mean?</p><p><b>Interviewer:</b> Any flipped or missing byte must be caught before the file is announced as finished.</p></div>
+<div class="talk"><p><b>You:</b> Do we scan, transcode or share the file?</p><p><b>Interviewer:</b> No. Leave that out.</p></div>
+
+<h3>What we will build</h3>
+<p>A service with five calls the client can make:</p>
+<ul>
+<li>Start an upload, saying the file's name, its size and the size of a part.</li>
+<li>Send the file in parts.</li>
+<li>Ask what the service already has for an upload.</li>
+<li>Finish the upload and get back a file id.</li>
+<li>Abandon an upload.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Only the unfinished part is resent.</b> A drop wastes at most one part of work.</li>
+<li><b>Exactly the bytes sent.</b> A finished file is the file the client had, or the finish is refused.</li>
+<li><b>No restart loses progress.</b> Not the client's, and not a server's.</li>
+<li><b>Abandoned bytes are freed.</b> Within the time a paused upload may wait.</li>
+<li><b>Retries are safe.</b> A repeated call never makes a second file or a wrong one.</li>
+</ul>
+<p>We leave out accounts and quotas, sharing, scanning, transcoding, downloads, and deduplication across users.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Look at the request side first. That is {{upload_rate}} starting a file, with {{concurrent}} open at once, and the control calls come to {{peak_part_rps}} at peak. A handful of servers answers that. The hard part is the bytes: {{ingest_bps}} on average and {{peak_ingest_bps}} at peak. {{fig:load}} draws them to scale, with the background re-read we add later. This system is a pipe for bytes with a small brain attached, and the design must keep the brain out of the pipe.</p>
+<figure data-figure="load"></figure>
+<p>{{fig:servers}} makes the point in servers. If our own servers carried every byte, we would need {{proxy_servers}} just to hold the network at {{target_util}} with a spare. The control calls need only {{api_servers}} with the same headroom. That gap is the first design decision.</p>
+<figure data-figure="servers"></figure>
+<p>Two more numbers shape the rest. The largest file takes {{max_upload_s}} to send, so on a poor link it meets {{drops_max}} on the way, and a design that restarts from zero would never finish it. And if every drop did restart, {{waste_share}} of all the bytes we receive would be thrown away.</p>
+
+<h3>The API</h3>
+<p>Five calls are enough. Notice that none of them carries file bytes: those go to storage.</p>
+<pre><code>POST /uploads
+  body:    name, size, partSize
+  returns: uploadId, signed addresses for the parts</code></pre>
+<p class="note">Sent with a key the client makes and keeps, stored unique in the uploads row, so a retried start returns the same upload instead of opening a second one.</p>
+<pre><code>GET /uploads/:id
+  returns: the part numbers held, signed addresses for the rest</code></pre>
+<pre><code>POST /uploads/:id/parts/:n
+  body:    the check of that part
+  returns: recorded</code></pre>
+<pre><code>POST /uploads/:id/complete
+  body:    the ordered part numbers, one check over all the part checks
+  returns: finishing, then a fileId</code></pre>
+<p class="note">Repeating this call returns the same file id. It never makes a second file.</p>
+<pre><code>DELETE /uploads/:id
+  returns: gone</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows three tables. <code>uploads</code> is one small row for each upload, with a lease that every part pushes forward. <code>parts</code> is the record of what has been stored, one row for each part, and it is what lets a restart carry on. <code>files</code> is written once when the checks pass, and <code>upload_id</code> is unique there, so a repeated finish finds the file it already made. All of this is small. The record of a full-size file is {{manifest_bytes_max}}, and every open upload together comes to {{session_store_bytes}}, and a done upload's part rows are deleted by the finalizer, since the file row keeps the whole check, so one replicated database holds it, read by upload id only.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the client. Control calls go through a load balancer to the upload API, which keeps no state and runs as many copies as it needs. The API keeps what it knows about each part in the session store, so any copy can answer for any upload. The bytes take a different road: the client sends them straight to the object store, using addresses the API signed. When the parts are joined, storage announces the new file on an event queue, and a finalizer reads those events, checks the joined file against the record and writes the catalog. A cleanup sweeper frees uploads whose time has run out. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Sending a file in parts</h3>
+<p>{{fig:upload}} is the main path. Notice that the API appears at the start and at the end of each part and never in the middle: steps 1 to 6 set up the upload, step 7 is where the bytes move, and the API is not in it. A part is only recorded after storage has stored it, in step 11.</p>
+<figure data-figure="upload"></figure>
+
+<h3>Picking an upload up after a drop</h3>
+<p>{{fig:resume}} shows what a returning client does. It asks what the service has and sends only what is missing. The API asks both the session store and the object store, because they can disagree, and the framed step only runs when they do.</p>
+<figure data-figure="resume"></figure>
+
+<h3>Finishing</h3>
+<p>{{fig:finish}} is deliberately short. The call lists the parts storage holds with their checks, compares one check over them with the client's, changes the state, asks storage to join the parts and returns. It never reads the bytes: re-reading the largest file would take {{verify_s_max}}, far too long for one request. Checking the joined file and writing the catalog happen off the request, as {{fig:finalize}} shows.</p>
+<figure data-figure="finish"></figure>
+<figure data-figure="finalize"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Cutting the file into parts and resuming. Proving the file is whole without re-reading it. And freeing what people abandon.</p>
+
+<h3>Parts and resume</h3>
+<p>The problem is a drop four hours into an upload that takes {{max_upload_s}}. What a drop costs depends entirely on how much progress we can keep. {{fig:drop-loss}} compares an average file sent in one stream with the same file sent in parts.</p>
+<figure data-figure="drop-loss"></figure>
+<p>Parts need a size, and the object store limits a file to {{max_parts}}. {{fig:parts-limit}} shows why the size matters: with the small size we compared, the largest file would need {{parts_small}}, right at the limit of {{max_parts}}, so one part more, or any file a little larger, would be refused and there would be no room to grow. With {{part_mb}} it needs {{parts_max}}, about a third of the limit, and an average file needs only {{parts_avg}}. The part size is fixed when the upload starts and kept in its row, so part five always covers the same bytes.</p>
+<figure data-figure="parts-limit"></figure>
+
+<h4>Option 1: one stream</h4>
+<p>Send the file as a single request. It is the simplest thing, and a drop throws away everything sent so far.</p>
+<h4>Option 2: parts, with progress in memory</h4>
+<p>Cut the file into parts, and let an API server remember which ones arrived. A drop now costs one part, but a server restart forgets every open upload it was holding, and the next request may land on a different server that never heard of it.</p>
+<h4>Option 3: parts, a durable record, and direct sends</h4>
+<p>Record each part in the session store, and let the client send bytes straight to storage with signed addresses, so the API never carries them. Any server can answer a status call, because the truth is in the record and in storage.</p>
+<figure id="part-options"><table class="compare">
+<thead><tr><th>One stream</th><th>Parts, progress in memory</th><th class="picked">Parts, durable record, direct sends<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to track</li></ul></td><td><ul><li>A drop costs one part</li><li>Fast to read</li></ul></td><td class="picked"><ul><li>A drop costs one part</li><li>A restart loses nothing</li><li>Servers carry no bytes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every drop starts again</li><li>The largest file never finishes</li></ul></td><td><ul><li>A restart forgets every upload it held</li><li>Bytes still pass through our servers</li></ul></td><td class="picked"><ul><li>A record to keep correct</li><li>Signed addresses expire</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to send a large file</figcaption></figure>
+<p>{{fig:part-options}} compares them. <b>We choose parts with a durable record and direct sends</b>, because it is the only one where a drop costs at most {{part_mb}} and neither a client nor a server restart loses progress.</p>
+<p>One case needs care, and {{fig:crash-gap}} lays it out. A part can reach storage and the server can crash before the client's report is recorded. Storage then holds a part the record does not list. If status trusted the record, the client would send that part again.</p>
+<figure data-figure="crash-gap"></figure>
+<p>So status asks storage as well, and storage wins: it adds the missing part to the record before it answers, as shown in {{fig:resume}}. Two clients sending the same part number, say a phone and a laptop that both resumed, do no harm: the bytes are identical, and the later write simply replaces the earlier one.</p>
+<div class="talk"><p><b>Interviewer:</b> The client comes back after an hour with a signed address that has expired. What now?</p><p><b>You:</b> It asks status again. Status returns fresh addresses for every missing part, signed with a short life, so an address leaked in a log is useless soon after. The lease on the upload does the real bounding, not the address.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The record and storage disagree.</b> After a crash storage may hold more than the record says. Status repairs the record from storage, so the disagreement lasts only until the next status call.</li>
+<li><b>A part is stored but damaged.</b> Storage verifies each part's check on write, so a damaged part is refused and sent again. The next dive covers this.</li>
+<li><b>The session store is lost.</b> The uploads would still be in storage, but unlisted. We keep the record on a replicated database, and a rebuild from storage's own list of parts is possible for any upload still alive.</li>
+</ul>
+
+<h3>Proving the file is whole</h3>
+<p>The problem is to promise the file is complete and unchanged without re-reading it inside the finish call. Re-reading the largest file takes {{verify_s_max}}, and the client would be waiting on an open request all that time.</p>
+<h4>Option 1: re-read the whole file at finish</h4>
+<p>Read every byte back and hash it. It is simple and exact, and it makes the finish call as slow as the file is large.</p>
+<h4>Option 2: trust the connection</h4>
+<p>If the last part arrived and storage says ok, call it done. A flipped byte in the middle, or a part that never arrived, is then announced as a good file.</p>
+<h4>Option 3: check each part on write, then one check over the part checks</h4>
+<p>The client hashes each part and sends the check in a header. Storage re-computes it on write and refuses a mismatch. At finish, the client sends one check over the ordered part checks, and the API compares it with its own, worked out from the checks storage lists for the parts it holds, before it asks storage to join them. No file bytes are read again. {{fig:flip}} shows one damaged part: only that part is refused and sent again.</p>
+<figure data-figure="flip"></figure>
+<figure id="check-options"><table class="compare">
+<thead><tr><th>Re-read the whole file</th><th>Trust the connection</th><th class="picked">Part checks on write, one check over them<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Exact</li><li>Simple</li></ul></td><td><ul><li>Fast</li><li>Nothing to build</li></ul></td><td class="picked"><ul><li>Damage caught on write, per part</li><li>Finish needs no re-read</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The call is as slow as the file</li><li>The reads cost as much as a fresh upload</li></ul></td><td><ul><li>A flipped or missing byte goes unseen</li></ul></td><td class="picked"><ul><li>Proves the parts match what the client hashed, no more</li><li>Needs a background check for storage rot</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to prove a file is whole</figcaption></figure>
+<p>{{fig:check-options}} compares them. <b>We choose the part checks with one check over them</b>, because the work is spread across the upload and the finish only compares small values. {{fig:states}} follows one upload through it. A comparison that fails keeps the upload open, and the client is told which part to send again. Refused is for the rare joined file whose size or whole check, checked again by the finalizer, is not what the record expects: it is deleted and the client starts over.</p>
+<figure data-figure="states"></figure>
+<p>The finish has to be safe to repeat. A client whose reply was lost calls complete again. The first call changed the state to finishing in one conditional step, so the second finds it already changed, asks storage to join again, which storage treats as the same request, and returns finishing until the finalizer has written the file id. The finalizer, which may get its event twice, checks the state before it works, and the file row is unique on the upload id, so even a race cannot make two files.</p>
+<div class="talk"><p><b>Interviewer:</b> The client's check matches, but a bit flipped on disk a month later. Do you catch it?</p><p><b>You:</b> Not at finish, because nothing was read then. A background scrub re-reads about {{scrub_pct}} of what arrives each day, which is {{scrub_bps}} on average, a small share next to ingest, and compares it with the stored check. That is a sample, not a sweep: the store grows by a whole day of ingest every day, so the sample never reaches every file. It tells us how often rot slips past the store's own replicas and repair, and a file it finds bad is restored from a replica.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The client hashed what it read wrongly.</b> The check proves our parts match what the client hashed, not that its disk read was right. That is outside what we can see.</li>
+<li><b>Rot at rest.</b> Our sample sees only a share of files. Most rot is found and repaired by the store's own replicas, and the sample measures how often that fails.</li>
+<li><b>The finalizer dies mid-check.</b> The state stays finishing. A redelivered event starts the check again, and nothing was written yet, so it is safe.</li>
+<li><b>The API dies after setting finishing and before asking for the join.</b> No file is built and no event comes. The client's next status or repeated complete finds finishing and asks storage to join again. Watch for uploads left in finishing for long.</li>
+</ul>
+<p>{{fig:finalizer-retry}} draws the first of these. The finalizer dies before it wrote anything, the event is delivered again, and the check simply runs again.</p>
+<figure data-figure="finalizer-retry"></figure>
+<p>{{fig:retry-finish}} draws the other of these. The server dies after the state changed to finishing and before storage was asked to join. Notice that the client's second complete starts no second finish: it finds finishing, asks storage to join again, and the file is built as if nothing had happened.</p>
+<figure data-figure="retry-finish"></figure>
+
+<h3>Freeing abandoned uploads</h3>
+<p>The problem is that {{abandoned_per_day}} are never finished, and each leaves parts behind. {{fig:orphans}} puts the two sizes side by side: {{orphan_bytes_day}}, and {{orphan_bytes_year}} a year if nothing ever frees them. Storage you pay for and nobody can see is worth a design of its own.</p>
+<figure data-figure="orphans"></figure>
+<h4>Option 1: the client calls abort</h4>
+<p>A polite client says so when it gives up. A closed laptop or a deleted app never calls, which is exactly who leaves parts behind.</p>
+<h4>Option 2: a sweeper alone</h4>
+<p>A job finds old uploads and frees them. It works, but if it stops, orphans pile up unseen.</p>
+<h4>Option 3: a lease, with both as backstops</h4>
+<p>Every part pushes the lease on the upload forward. The sweeper frees uploads past their lease, and a storage-side cleanup rule for incomplete uploads catches anything the sweeper missed. The lease is {{ttl_days}}, which is {{ttl_over_max}} the longest upload, so a live upload is never freed by mistake. The storage rule counts from the day an upload started, not from its last part, so each upload also has a limit on its whole life, and the rule's delay is set longer than that limit.</p>
+<figure id="clean-options"><table class="compare">
+<thead><tr><th>Client abort only</th><th>A sweeper only</th><th class="picked">A lease, a sweeper and a storage rule<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Frees at once when it is called</li></ul></td><td><ul><li>Catches every kind of abandonment</li></ul></td><td class="picked"><ul><li>Bounded by the lease</li><li>Two independent backstops</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The ones who vanish never call</li></ul></td><td><ul><li>One stopped job fills storage</li></ul></td><td class="picked"><ul><li>A user back after the lease starts over</li><li>A sweep can meet a late complete</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to free abandoned uploads</figcaption></figure>
+<p>{{fig:clean-options}} compares them. <b>We choose the lease with both backstops</b>, because the lease says when an upload is dead, the sweeper acts on it, and the storage rule frees parts even if the sweeper and the record are both gone.</p>
+<p>{{fig:free}} draws each way out: a client that says it is giving up, the sweep freeing an upload whose lease has passed, the user who comes back after that, and the storage rule doing the work while the sweeper is down. Notice that both the API and the sweeper free parts only after the state has changed to gone.</p>
+<figure data-figure="free"></figure>
+<p>The one race is a client returning at the very moment the sweep reaches its upload. {{fig:late-finish}} shows how it is settled: each side tries one conditional change of state, and the database lets exactly one win.</p>
+<figure data-figure="late-finish"></figure>
+<div class="talk"><p><b>Interviewer:</b> A user comes back after the lease and asks to continue. What do they get?</p><p><b>You:</b> A clear answer that the upload is gone, and a fresh start. The parts were freed, so there is nothing to continue from. We say so up front when the upload starts, and keep the lease longer than any upload can take.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The sweeper is down.</b> Orphans stay, and the storage rule frees them after its own, longer, delay. Watch the age of the oldest upload past its lease.</li>
+<li><b>The sweep wins the race.</b> A finish arriving a moment late is refused, and the upload starts over. That costs one unlucky client, never a half-freed file.</li>
+<li><b>Freeing the wrong parts.</b> The sweeper only aborts the storage upload named in the record, and only after the conditional change to gone has succeeded.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The object store's request limits, at peak</td><td>Throttled parts and rising retries per part</td><td>Spread uploads over more buckets, and make parts larger for big files</td></tr>
+<tr><td>The API, if parts get much smaller</td><td>Control calls per second climbing against what {{api_servers}} can take</td><td>Add servers, and batch the part reports</td></tr>
+<tr><td>The session store, as paused uploads pile up</td><td>Record size passing {{session_store_bytes}} and slower status calls</td><td>Shorten the lease, and partition by upload id</td></tr>
+<tr><td>The finalizer, behind a burst of finishes</td><td>Uploads sitting in finishing for longer</td><td>Add finalizers, since they read small records, not files</td></tr>
+<tr><td>Orphans, if the sweeper stops</td><td>Oldest upload past its lease growing</td><td>Restart it, and rely on the storage rule meanwhile</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Direct sends.</b> The servers never carry bytes, and in return we depend on signed addresses and on storage's own checks.</li>
+<li><b>Large parts.</b> A drop loses at most {{part_mb}}, and a very small file still sends one part.</li>
+<li><b>A check over the part checks.</b> The finish is quick, and rot at rest waits for the scrub.</li>
+<li><b>A long lease.</b> A returning user rarely loses work, and abandoned bytes live up to {{ttl_days}}.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Parts refused for a bad check, per client type.</li>
+<li>The share of status calls where the record and storage disagree.</li>
+<li>Time in finishing, at the median and at the tail.</li>
+<li>Bytes held by uploads past their lease.</li>
+<li>What the background re-read finds.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Scanning and transcoding as readers of the storage events.</li>
+<li>Quotas for each account, checked when an upload starts.</li>
+<li>Deduplication across users by the check over the part checks.</li>
+<li>Several regions, with uploads going to the nearest store.</li>
+</ul>
+</section>

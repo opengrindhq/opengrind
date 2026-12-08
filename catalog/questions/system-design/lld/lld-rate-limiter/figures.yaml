@@ -1,0 +1,276 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Times are whole seconds.
+given:
+  limit: 3
+  window: 10
+  before: [8, 12, 14]
+  at: 15
+  next_at: 16
+  kept: [8, 14, 17, 22]
+  now: 25
+  edge_limit: 2
+  edge_times: [8, 9, 10, 11, 18]
+  wait_at: 19
+  oldest: 11
+  second: 13
+  newest: 18
+  lowered_limit: 2
+
+figures:
+- id: classes
+  form: network
+  title: The rate limiter's classes
+  caption: The whole design, with what each later stage added in colour
+  reveal:
+  - {id: base, role: answer, label: the design of the first stage}
+  - {id: tiers, role: answer, stage: tiers, label: what limits by caller type adds}
+  - {id: retry, role: answer, stage: retry, label: what asking when to retry adds}
+  - {id: sliding, role: answer, stage: sliding, label: what the sliding window adds}
+  network:
+    style: classes
+    nodes:
+    - id: rate-limiter
+      label: RateLimiter
+      note: what the tests call
+      layer: 0
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'limiter: Limiter'}
+      - title: methods
+        lines:
+        - {text: 'allow(key, at)'}
+        - {text: 'remaining(key, at)'}
+        - {text: 'defineTier(tier, limit)', reveal: tiers}
+        - {text: 'assignTier(key, tier)', reveal: tiers}
+        - {text: 'retryAfter(key, at)', reveal: retry}
+        - {text: setAlgorithm(name), reveal: sliding}
+    - id: limiter
+      label: Limiter
+      note: keeps each caller's times
+      layer: 1
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'window: long'}
+        - {text: 'tiers: Tiers'}
+        - {text: 'rule: WindowRule'}
+        - {text: 'rules: Map<name, WindowRule>', reveal: sliding}
+        - {text: 'history: Map<key, List<Long>>'}
+      - title: methods
+        lines:
+        - {text: 'allow(key, at)'}
+        - {text: 'remaining(key, at)'}
+        - {text: 'retryAfter(key, at)', reveal: retry}
+        - {text: 'defineTier(tier, limit)', reveal: tiers}
+        - {text: 'assignTier(key, tier)', reveal: tiers}
+        - {text: setAlgorithm(name), reveal: sliding}
+        - {text: 'timesOf(key, at)'}
+    - id: tiers
+      label: Tiers
+      note: the limit for each caller
+      layer: 1
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'defaultLimit: int'}
+        - {text: 'limits: Map<tier, int>', reveal: tiers}
+        - {text: 'tierOf: Map<key, tier>', reveal: tiers}
+      - title: methods
+        lines:
+        - {text: 'define(tier, limit)', reveal: tiers}
+        - {text: 'assign(key, tier)', reveal: tiers}
+        - {text: limitFor(key)}
+    - id: window-rule
+      label: WindowRule
+      note: how requests are counted
+      layer: 2
+      kind: interface
+      compartments:
+      - title: methods
+        lines:
+        - {text: 'used(times, at, window)'}
+        - {text: 'wait(times, at, window, limit)', reveal: retry}
+    - id: fixed-window
+      label: FixedWindow
+      note: counts within one slot
+      layer: 3
+      compartments:
+      - title: methods
+        lines:
+        - {text: 'used(times, at, window)'}
+        - {text: 'wait(times, at, window, limit)', reveal: retry}
+    - id: sliding-window
+      label: SlidingWindow
+      note: counts one window back
+      layer: 3
+      reveal: sliding
+      compartments:
+      - title: methods
+        lines:
+        - {text: 'used(times, at, window)'}
+        - {text: 'wait(times, at, window, limit)'}
+    edges:
+    - {from: rate-limiter, to: limiter, kind: owns}
+    - {from: limiter, to: tiers, kind: owns}
+    - {from: limiter, to: window-rule, kind: owns, label: one in use}
+    - {from: fixed-window, to: window-rule, kind: implements}
+    - {from: sliding-window, to: window-rule, kind: implements}
+
+- id: request
+  form: sequence
+  title: One request that fits
+  caption: 'allow("a", {{given.at}}) with a limit of {{given.limit}} and a window of {{given.window}}, after three allowed'
+  data:
+    derive:
+    - {name: cutoff, formula: at - window}
+    - {name: slot_start, formula: at - at % window}
+  reveal:
+  - {id: calls, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: front, label: RateLimiter}
+    - {id: limiter, label: Limiter}
+    - {id: tiers, label: The limits by key}
+    - {id: rule, label: The counting rule}
+    messages:
+    - {from: front, to: limiter, label: 'allow(a, {{given.at}})'}
+    - {from: limiter, to: tiers, label: limitFor(a)}
+    - {from: tiers, to: limiter, label: '{{given.limit}}, the default', reply: true}
+    - {from: limiter, to: limiter, label: 'timesOf: drop times up to {{given.cutoff}}'}
+    - {from: limiter, to: rule, label: 'count [{{given.before[0]}}, {{given.before[1]}}, {{given.before[2]}}] at {{given.at}}'}
+    - {from: rule, to: limiter, label: 'two in the slot from {{given.slot_start}}', reply: true}
+    - {from: limiter, to: limiter, label: 'two, below {{given.limit}}: add {{given.at}}'}
+    - {from: limiter, to: front, label: allowed, reply: true}
+
+- id: refused
+  form: sequence
+  title: The next request, one second later
+  caption: 'The next call, allow("a", {{given.next_at}}), now that a was also allowed at {{given.at}}'
+  data:
+    derive:
+    - {name: next_cutoff, formula: next_at - window}
+  reveal:
+  - {id: calls, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: front, label: RateLimiter}
+    - {id: limiter, label: Limiter}
+    - {id: tiers, label: The limits by key}
+    - {id: rule, label: The counting rule}
+    messages:
+    - {from: front, to: limiter, label: 'allow(a, {{given.next_at}})'}
+    - {from: limiter, to: tiers, label: limitFor(a)}
+    - {from: tiers, to: limiter, label: '{{given.limit}}, the default', reply: true}
+    - {from: limiter, to: limiter, label: 'timesOf: drop times up to {{given.next_cutoff}}'}
+    - {from: limiter, to: rule, label: 'count [{{given.before[0]}}, {{given.before[1]}}, {{given.before[2]}}, {{given.at}}] at {{given.next_at}}'}
+    - {from: rule, to: limiter, label: three in the slot, reply: true}
+    - {from: limiter, to: limiter, label: 'three, not below {{given.limit}}: add nothing'}
+    - {from: limiter, to: front, label: refused, reply: true}
+
+- id: caller
+  form: network
+  title: One caller within one slot
+  caption: One caller whose limit lets requests through, within one slot or look-back
+  reveal:
+  - {id: states, role: answer, label: allowing and refusing}
+  - {id: waits, role: answer, stage: retry, label: what asking how long to wait adds}
+  network:
+    style: states
+    nodes:
+    - {id: room, label: Has room, start: true, note: a request is allowed and counted}
+    - {id: full, label: At its limit, note: a request is refused and not counted}
+    edges:
+    - {from: room, to: full, label: 'last one taken, or limit lowered'}
+    - {from: full, to: room, label: 'old times leave, or limit raised'}
+    - {from: room, to: room, label: 'asking how long to wait: no wait', reveal: waits}
+    - {from: full, to: full, label: 'asking how long to wait: some seconds', reveal: waits}
+
+- id: history
+  form: row
+  title: Trimming one caller's history
+  caption: 'Caller a at time {{given.now}}, with a limit of {{given.limit}} and a window of {{given.window}}'
+  data:
+    derive:
+    - {name: trim_to, formula: now - window}
+    - {name: now_slot, formula: now - now % window}
+  reveal:
+  - {id: times, role: example, label: the times kept for a}
+  - {id: trim, role: answer, label: what the trim drops}
+  - {id: count, role: answer, label: what the fixed rule counts}
+  row:
+    strips:
+    - label: 'The times kept for a, oldest first, at {{given.now}}'
+      cells:
+      - {text: '{{given.kept[0]}}'}
+      - {text: '{{given.kept[1]}}'}
+      - {text: '{{given.kept[2]}}'}
+      - {text: '{{given.kept[3]}}'}
+    - label: After the trim
+      reveal: trim
+      cells:
+      - {text: '{{given.kept[0]}}', sub: gone, tone: muted}
+      - {text: '{{given.kept[1]}}', sub: gone, tone: muted}
+      - {text: '{{given.kept[2]}}', sub: kept}
+      - {text: '{{given.kept[3]}}', sub: kept}
+      then: 'Anything up to {{given.now}} - {{given.window}} = {{given.trim_to}} can never count again'
+    - label: What the fixed rule counts
+      reveal: count
+      cells:
+      - {text: '{{given.kept[2]}}', sub: 'before {{given.now_slot}}', tone: muted}
+      - {text: '{{given.kept[3]}}', sub: in the slot, tone: good}
+      then: 'The slot starts at {{given.now_slot}}, so one is used and two remain'
+
+- id: edge
+  form: grid
+  title: Requests on both sides of a slot's edge
+  caption: 'A limit of {{given.edge_limit}} in a window of {{given.window}}; a new fixed slot starts at {{given.edge_times[2]}}'
+  reveal:
+  - {id: requests, role: example, stage: sliding, label: the times of the requests}
+  - {id: answers, role: answer, stage: sliding, label: what each way of counting allows}
+  grid:
+    style: table
+    lead: a request at
+    columns: [fixed slots, sliding look-back]
+    rows:
+    - '{{given.edge_times[0]}}'
+    - '{{given.edge_times[1]}}'
+    - '{{given.edge_times[2]}}'
+    - '{{given.edge_times[3]}}'
+    - '{{given.edge_times[4]}}'
+    cells:
+    - [allowed, allowed]
+    - [allowed, allowed]
+    - [allowed in the new slot, refused]
+    - [allowed in the new slot, refused]
+    - [refused, allowed]
+    tones:
+    - {is: allowed, tone: good}
+    - {is: allowed in the new slot, tone: bad}
+    - {is: refused, tone: muted}
+
+- id: wait
+  form: grid
+  title: How long a refused caller waits under sliding
+  caption: 'Times {{given.oldest}}, {{given.second}} and {{given.newest}} are in the look-back at {{given.wait_at}}'
+  data:
+    derive:
+    - {name: first_out, formula: oldest + window}
+    - {name: wait_first, formula: first_out - wait_at}
+    - {name: second_out, formula: second + window}
+    - {name: wait_second, formula: second_out - wait_at}
+  reveal:
+  - {id: limits, role: example, stage: sliding, label: the two limits}
+  - {id: waits, role: answer, stage: sliding, label: the time that must leave and the wait}
+  grid:
+    style: table
+    lead: the limit
+    columns: [the time that must leave, it leaves at, the wait]
+    rows:
+    - 'is {{given.limit}}'
+    - 'is lowered to {{given.lowered_limit}}'
+    cells:
+    - ['{{given.oldest}}', '{{given.first_out}}', '{{given.wait_first}}']
+    - ['{{given.second}}', '{{given.second_out}}', '{{given.wait_second}}']

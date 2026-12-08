@@ -1,0 +1,77 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: couriers_online, label: Couriers online at the busiest hour, value: 300000, unit: couriers}
+    - {id: ping_s, label: Seconds between position reports, value: 5, unit: s}
+    - {id: jobs_per_day, label: Delivery jobs on an ordinary day, value: 3000000, unit: jobs/day}
+    - {id: peak_factor, label: Busiest hour over the daily average, value: 4}
+    - {id: job_s, label: Courier time one job takes from offer to drop, value: 1200, unit: s}
+    - {id: accept_pct, label: Share of offers a courier accepts, value: 40, unit: '%'}
+    - {id: response_s, label: Average time a courier takes to answer an offer, value: 6, unit: s}
+    - {id: offer_timeout_s, label: Time an offer stays open before it lapses, value: 15, unit: s}
+    - {id: max_offers, label: Most offers made for one job before it escalates, value: 4, unit: offers}
+    - {id: wave_size, label: Couriers per offer if offers go out in waves, value: 3, unit: couriers}
+    - {id: nearby_couriers, label: Free couriers near a typical pickup, value: 20, unit: couriers}
+    - {id: batch_window_s, label: Seconds jobs are gathered before they are scored, value: 2, unit: s}
+    - {id: silent_s, label: Seconds without a report before a courier is dropped, value: 30, unit: s}
+    - {id: assigned_silent_s, label: Seconds without a report before an assigned job is taken back, value: 120, unit: s}
+    - {id: courier_speed, label: Average courier speed, value: 8, unit: m/s}
+    - {id: cell_m, label: Side of one map cell in the index, value: 500, unit: m}
+    - {id: shard_ups, label: Position updates one index node can apply at most, value: 10000, unit: updates/s}
+    - {id: target_util, label: Share of that we plan to use, value: 50, unit: '%'}
+    - {id: spare_shards, label: Index nodes kept spare for failover, value: 1, unit: nodes}
+    - {id: bytes_per_ping, label: Bytes of one position report, value: 100, unit: bytes}
+    - {id: state_bytes, label: Bytes the index keeps for one courier, value: 150, unit: bytes}
+    - {id: job_bytes, label: Bytes of one stored job with its offers, value: 1000, unit: bytes}
+    - {id: active_hours, label: Hours a day the fleet is near its busiest size, value: 6, unit: hours}
+    - {id: trail_days, label: Days of position trail kept, value: 14, unit: days}
+  formulas:
+    - {id: ping_qps, label: Position reports per second, formula: couriers_online / ping_s, unit: reports/s}
+    - {id: ping_bytes_s, label: Bytes of reports arriving each second, formula: ping_qps * bytes_per_ping, unit: bytes/s}
+    - {id: index_bytes, label: Memory for every courier in the index, formula: couriers_online * state_bytes, unit: bytes}
+    - {id: jobs_qps, label: New jobs per second on average, formula: jobs_per_day / DAY, unit: jobs/s}
+    - {id: peak_jobs_qps, label: New jobs per second at the peak, formula: jobs_qps * peak_factor, unit: jobs/s}
+    - {id: ping_per_job, label: Position reports for each job at the peak, formula: ping_qps / peak_jobs_qps, unit: x}
+    - {id: busy_couriers, label: Couriers on a job at the peak, formula: peak_jobs_qps * job_s, unit: couriers}
+    - {id: free_couriers, label: Couriers free at the peak, formula: couriers_online - busy_couriers, unit: couriers}
+    - {id: busy_share, label: Share of the fleet on a job, formula: 100 * busy_couriers / couriers_online, unit: '%'}
+    - {id: offers_per_job, label: Offers made for one job on average, formula: 100 / accept_pct, unit: offers}
+    - {id: offers_qps, label: Offers sent per second at the peak, formula: peak_jobs_qps * offers_per_job, unit: offers/s}
+    - {id: wave_offers_qps, label: Offers per second if each goes to a wave, formula: peak_jobs_qps * wave_size, unit: offers/s, aside: true}
+    - {id: seq_wait_s, label: Average wait for one-at-a-time offers, formula: offers_per_job * response_s, unit: s}
+    - {id: max_wait_s, label: Longest wait before a job escalates, formula: max_offers * offer_timeout_s, unit: s}
+    - {id: escalated_pct, label: Share of jobs every offer of which is refused or lapses, formula: '100 * ((100 - accept_pct) / 100) ** max_offers', unit: '%'}
+    - {id: escalated_qps, label: Jobs escalating per second at the peak, formula: peak_jobs_qps * escalated_pct / 100, unit: jobs/s}
+    - {id: batch_jobs, label: Jobs gathered in one window at the peak, formula: peak_jobs_qps * batch_window_s, unit: jobs}
+    - {id: batch_pairs, label: Job and courier pairs scored in one window, formula: batch_jobs * nearby_couriers, unit: pairs}
+    - {id: missed_pings, label: Reports missed before a courier is dropped, formula: silent_s / ping_s, unit: reports}
+    - {id: drift_ping_m, label: Distance a courier moves between reports, formula: courier_speed * ping_s, unit: m}
+    - {id: drift_silent_m, label: Distance a silent courier may have moved, formula: courier_speed * silent_s, unit: m}
+    - {id: cell_moves_qps, label: Reports that move a courier to another cell, formula: ping_qps * drift_ping_m / cell_m, unit: moves/s}
+    - {id: index_shards, label: Index nodes needed with a spare, formula: ceil(ping_qps / (shard_ups * target_util / 100)) + spare_shards, unit: nodes}
+    - {id: pings_day, label: 'Position reports a day, as if the busiest size held for those hours', formula: ping_qps * active_hours * HOUR, unit: reports}
+    - {id: trail_bytes_day, label: Bytes of trail a day, formula: pings_day * bytes_per_ping, unit: bytes}
+    - {id: trail_total, label: Bytes of trail kept, formula: trail_bytes_day * trail_days, unit: bytes}
+    - {id: jobs_bytes_day, label: Bytes of jobs a day, formula: jobs_per_day * job_bytes, unit: bytes}
+rubric:
+  strong:
+    - Works out position reports against jobs and sees that the index is small but its write rate is not
+    - Indexes couriers by map area and drops a courier who goes silent after a set time
+    - Gathers jobs for a short window and scores them together, saying what the delay buys and costs
+    - Gives one job to one courier with a single guarded write, so two matchers cannot both win
+    - Says what happens to a late accept, a lost reply and a courier who vanishes after accepting
+    - Rotates offers so no courier is starved, and widens the search when nobody is near
+  weak:
+    - Stores each position in a database row and scans it for every job
+    - Offers the job and marks the courier busy in two separate steps
+    - Gives each job to the nearest courier at once and ignores the jobs queued behind it
+    - Meets the peak by adding servers while one busy area stays hot
+    - Never says what happens when a courier ignores an offer
+commonMistakes:
+  - Reading that a courier is free, then writing that they are busy, with nothing to stop a second job taking them
+  - Writing every position report to the main database, so the stream drowns the jobs
+  - Keeping a courier in the index after their app has gone quiet, so offers go to nobody
+  - Always choosing the nearest courier, so the same few couriers get every job
+  - Letting an accept that arrives after the offer lapsed assign the job anyway
+  - Offering to several couriers at once with no rule for who wins
+vocabulary: [geohash, grid cell, spatial index, batch window, assignment problem, offer timeout, conditional write, version check, idempotency key, heartbeat, time-to-live, hot cell, shard, reassignment, fairness]

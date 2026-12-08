@@ -1,0 +1,278 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: What is a message, and can it carry more than text?
+    answer: A message is a string body sent to a topic. Nothing else is stored with it.
+  - question: Does the publisher learn who got the message, or wait for them?
+    answer: It learns only how many subscribers the message was queued for, and it never waits.
+  - question: Is anything kept on disk, so messages survive a restart?
+    answer: No. Everything is in memory and is gone when the program stops.
+  - question: Do two subscribers have to see their messages at the same moment?
+    answer: No. Each one has its own queue in publish order, and nothing is promised about timing between subscribers.
+  - question: Do subscribers get called back, or do they ask?
+    answer: They ask. poll takes the next message, and nothing runs on its own.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two publishers and a reader at once, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the PubSub class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: PubSub
+    responsibility: The front door the tests call. It passes each call along, chooses the delivery rule for each way of subscribing, and turns nothing into each method's empty answer.
+  - class: Broker
+    responsibility: Keeps the topics by name and one queue for each subscriber, and routes each call to them. It creates both on first use.
+  - class: Topic
+    responsibility: A named topic and who follows it now. It gives each follower a copy of a published message and remembers nothing else, so a late joiner is simply not on its list.
+  - class: Subscription
+    responsibility: Joins one subscriber on one topic to its queue and its delivery rule, so a topic never needs to know how a message enters a queue.
+    optional: true
+  - class: Mailbox
+    responsibility: One subscriber's bounded queue. It throws away its oldest message when full and counts it, so a publisher never waits.
+  - class: Message
+    responsibility: The topic and the body, written as the topic, a colon and the body. It never changes once made.
+    optional: true
+  - class: DeliveryMode
+    responsibility: The rule for how a message enters a queue, as one replaceable part with a single method. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: EveryMessage
+    responsibility: The usual rule. It queues every message.
+  - class: LatestOnly
+    responsibility: The second rule. It swaps a new message in place of a waiting one of the same topic, without changing the queue's size.
+    optional: true
+
+approaches:
+  - id: direct-calls
+    name: The publisher calls each subscriber
+    idea: A topic keeps a list of subscribers and publish calls each one in turn, with no queues.
+    keyInsight: It passes the simplest test, which is why people start here. A slow subscriber now holds up the publisher and everyone after it in the list.
+    commonMistakes:
+      - No place to put a message for a subscriber that is not ready.
+      - A late joiner kept out only by luck of timing.
+  - id: shared-queue
+    name: One queue for each topic
+    idea: A topic keeps its messages in one list, and each subscriber remembers how far it has read.
+    keyInsight: Many readers share one structure, so the slowest one decides when anything can be freed, and old messages must be hidden from late joiners by hand.
+    commonMistakes:
+      - Keeping every message forever.
+      - Read positions that go wrong when a subscriber leaves.
+  - id: queue-each
+    name: A bounded queue for each subscriber, and a topic that knows its followers
+    strong: true
+    idea: A broker keeps the topics and one bounded queue for each subscriber. A topic holds only who follows it now. Publishing puts a copy in each follower's queue, and a full queue throws away its oldest message. How a message enters a queue is a small part chosen for each subscription.
+    keyInsight: A publisher only adds to queues, so no reader's speed reaches it or anyone else. A late joiner is just not on the list when a message goes out. The rule for a full queue lives in the queue, and a new way of delivering is a new class with no change to publish.
+    commonMistakes:
+      - The full-queue rule written in publish instead of in the queue.
+      - Leaving a topic without removing what is waiting for it.
+
+wrongApproaches:
+  - id: publisher-calls-subscribers
+    idea: Publish calls each subscriber's code directly, one after another.
+    whyWrong: The publisher and every later subscriber wait for the slowest one, which is the problem the question asks to avoid.
+    counterexample: One subscriber takes a long time to handle each message. A publisher sends ten messages to a topic with two followers. How long does the second follower wait for the first?
+    probe: What does publish do while a subscriber is busy, and who else is waiting behind it?
+    figures: [publish]
+  - id: shared-topic-queue
+    idea: One queue for each topic, with a read position for each subscriber.
+    whyWrong: The slowest reader decides when a message can be freed, and a late joiner has to be kept from old messages by hand.
+    counterexample: Two subscribers follow one topic. One reads three messages and the other reads none. When can the first message leave the queue, and what does a third subscriber who joins now see?
+    probe: Where does a message live, and who decides when it can go?
+    figures: [full]
+  - id: unbounded-queue
+    idea: Let each subscriber's queue grow as long as it needs.
+    whyWrong: A subscriber who never polls makes the queue grow without limit, so one reader can take down the whole program.
+    counterexample: A subscriber never polls while a publisher sends a million messages. How much memory does its queue hold, and what stops it growing?
+    probe: What happens to a queue when its reader stops?
+    figures: [full]
+  - id: history-filter
+    idea: Keep every published message in a log and filter by time when someone joins.
+    whyWrong: It stores messages that nobody may ever read, and it makes late joiners a rule to enforce instead of a fact of the design.
+    counterexample: A subscriber joins after a thousand messages were published. What does your code skip, and where are the thousand messages kept?
+    probe: Does a topic need to remember anything it has already delivered?
+    figures: [publish]
+  - id: flag-in-publish
+    idea: Keep a flag on each subscriber for how it wants messages, and branch on it inside publish.
+    whyWrong: Every new way of delivering edits publish, and the branch is copied wherever a message is handed out.
+    counterexample: A new way of putting a message into a queue arrives. Count the methods you have to open.
+    probe: If the way a message enters a queue changed tomorrow, which methods would you edit?
+    figures: [classes-map]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: What does a publisher have to wait for? Try to make the answer nothing at all.
+    when: Their publish calls the subscribers or shares one structure between them.
+  - level: 2
+    text: Give each subscriber a queue of its own, so that publish only adds to queues.
+    when: They see the slow reader problem but share one queue.
+  - level: 3
+    text: A topic only needs to know who follows it right now. Someone who joins later is not on that list yet.
+    when: They are storing old messages to keep them from late joiners.
+  - level: 4
+    text: Decide what a full queue does, and put that rule in the queue itself, so that publish has no branch for it.
+    when: Publish has grown checks for full queues.
+  - level: 5
+    text: Let the way a message goes into a queue be a small part with one method, chosen for each follower and handed in.
+    when: They want a second way of delivering and are about to add a flag.
+
+deepDives:
+  - question: Two subscribers follow one topic and one of them never polls. Walk me through what publish does, and what the other subscriber notices.
+    goodAnswer: Publish puts a copy in each follower's own queue and returns the count. The idle one's queue fills and then throws away its oldest message each time. The other subscriber notices nothing, because they share no structure.
+    stage: publish-and-poll
+    push: The idle subscriber starts polling again. What does it get first, and how would it know what it missed?
+    figures: [publish, full]
+  - question: A subscriber joins a topic after some messages were published. How does your code make sure it gets none of them?
+    goodAnswer: A topic holds only the followers it has now, so the new one was not on the list when those messages went out. Nothing is stored or filtered.
+    stage: publish-and-poll
+    push: The same subscriber leaves the topic and joins again while messages are being published. Which ones does it get?
+    figures: [publish]
+  - question: A queue is full and a message arrives. Where is that decided, and what does publish return?
+    goodAnswer: In the queue itself, which throws away its oldest message, counts it and adds the new one. Publish still returns the count of followers, because the message was queued for each of them.
+    stage: publish-and-poll
+    push: The capacity given is 0. What does your queue hold, and where is that turned into something sensible?
+    figures: [full]
+  - question: A subscriber leaves a topic while messages of that topic wait for it. What happens to them, and to the dropped count?
+    goodAnswer: They are removed in one pass over its queue, and its other messages keep their order. The dropped count is untouched, because they were not thrown away for lack of room.
+    stage: unsubscribe
+    push: She follows news and sport, and news:n1 sits between two sport messages. Show the pass that removes it, and why the sport ones keep their order.
+    figures: [leave, follow]
+  - question: Two publishers send to a topic while a subscriber polls and another one leaves. What can go wrong, and where would the locks go?
+    goodAnswer: Two adds can interleave in one queue, and a follower list can change while it is walked. A short lock for each queue, held only to add or take one message, and a lock on a topic's follower list cover it. Nobody calls subscriber code while holding one.
+    stage: unsubscribe
+    push: Your publisher holds the queue's lock while it adds. What happens if a subscriber's code is called from inside that lock?
+    figures: [publish]
+  - question: Where does the rule for keeping only the newest message of a topic live, and does a replacement ever count as dropped?
+    goodAnswer: In a second delivery mode that asks the queue to replace. A replacement keeps the queue's size, so it throws nothing away and is not counted. If nothing is waiting, the message joins the queue as usual and may push the oldest out.
+    stage: latest-only
+    push: The newest-only follower's queue is full of other topics' messages and no price is waiting. What does a new price do to it?
+    figures: [latest, classes:latest-only]
+
+followUps:
+  - question: Some subscribers only care about the newest price on a topic, not every one. What changes?
+    goodAnswer: A new delivery mode and a replace method on the queue, with a second way to subscribe. Publish, the topic and the broker stay as they are.
+    twist: latest-only
+    figures: [latest, classes:latest-only]
+  - question: A subscriber that joins should get the topic's last message straight away. Where does that go?
+    goodAnswer: The topic keeps its last message, even with no followers, and a join that asks for it puts it in the queue through the same delivery rule. A plain join still gets nothing old.
+    twist: retained
+    figures: [publish]
+  - question: A message must not be lost if the subscriber crashes after taking it. What changes?
+    goodAnswer: Taking moves the message to an in-flight set with an id, and an acknowledgement removes it. One not acknowledged by its due time goes back to the queue, so the subscriber must cope with seeing it twice. Time comes in as an argument.
+    twist: acknowledgements
+    figures: [follow]
+  - question: Subscribers want to follow every topic under sport. How would you add that?
+    goodAnswer: Finding followers becomes a match over patterns or a tree of topic parts. Collect the set of followers first, so a subscriber whose two patterns match gets one copy.
+    twist: wildcards
+    figures: [publish]
+  - question: Now each subscriber runs on its own thread and is called back. How is delivery kept apart?
+    goodAnswer: One delivery thread for each subscriber drains its own queue and waits on a condition while it is empty. A publisher holds the queue's lock only to add one message, and a callback that throws or hangs harms only its own thread.
+    twist: real-threads
+    figures: [publish]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A late joiner sees nothing old, a slow subscriber's full queue loses its oldest message while another subscriber loses none, and leaving a topic removes what waited for it. Each guards a rule that is easy to break silently.
+    figures: [full, leave]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a topic that knows only its followers, a bounded queue for each subscriber, and a delivery rule as a small part. Keeps the publisher and the subscriber as names and calls.
+    weak: A Publisher and Subscriber class with no behaviour, one shared queue for each topic, or one class that does everything.
+  - dimension: extensibility
+    strong: A new way of delivering is a new class chosen for each subscription, and they can say which classes stay untouched.
+    weak: Each new rule is another branch in publish, so a twist edits the way in and the queue together.
+  - dimension: correctness
+    strong: A full queue throws away its oldest message and counts it, a late joiner gets nothing old, leaving removes what waited, and a refused request changes nothing.
+    weak: Messages kept for late joiners, removed messages counted as dropped, or a publisher that can be made to wait.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, the full-queue rule in one place, and sentinels only at the outer class.
+    weak: Long methods with the same checks copied, empty strings passed between inner classes, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what a late joiner sees and what a slow reader does first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about threads and disk while the main flow is unbuilt.
+
+# The pattern's name, the reference's classes, and the later stage's and twists' words: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - observer
+  - latest
+  - retained
+  - acknowledgement
+  - wildcard
+  - Broker
+  - Mailbox
+  - Subscription
+  - DeliveryMode
+  - EveryMessage
+  - LatestOnly
+safeWords:
+  - {for: strategy, say: a part that can be swapped}
+  - {for: observer, say: something told when a message comes}
+  - {for: latest, say: the newest}
+  - {for: retained, say: kept for whoever joins next}
+  - {for: acknowledgement, say: the subscriber saying it is done}
+  - {for: wildcard, say: a pattern over many topics}
+  - {for: Broker, say: the part that keeps topics and queues}
+  - {for: Mailbox, say: a subscriber's own queue}
+  - {for: Subscription, say: one follower of one topic}
+  - {for: DeliveryMode, say: how a message enters a queue}
+  - {for: EveryMessage, say: the usual way}
+  - {for: LatestOnly, say: the way that keeps only the newest}
+
+interviewerNotes: >-
+  The marks are in two places: whether each subscriber has a queue of its own so that publish only adds to queues, and whether
+  a topic remembers only who follows it now, so late joiners need no special code. Most candidates start with a Publisher and
+  a Subscriber class, or with one shared queue for each topic; let them say it, then ask what a publisher waits for when one
+  reader is slow, and move on. Save time for the twists: keeping only the newest message shows whether the way a message enters
+  a queue is its own part, and the threads question shows whether they know where the locks go and what must never be held
+  while calling a subscriber. In an implementation round, keep to the stage that is open: do not hint at leaving a topic or
+  at a second way of delivering early, and when a stage's tests pass, give the next stage in a sentence or two. If their code
+  passes but publish branches on how a subscriber wants messages, the twist is where they find out; do not tell them before.
+  A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from the slow reader. If a publisher hands a message straight to each subscriber, the slowest one holds everyone up.
+    So put a queue between them, one for each subscriber, and let the publisher only add to it. A queue that can fill needs a rule,
+    and the kindest one for a publisher is to throw away the oldest message and count it, so nobody waits. A topic then needs to
+    know only who follows it now, which is why a late joiner gets nothing old without any code to hold it back. The last idea is
+    that how a message enters a queue is a small part you can swap, so a new way of delivering is a new class.
+  prerequisites:
+    - What a queue is, and what first in first out means
+    - Composition, one object holding another and asking it to do part of the work
+    - What an interface or a duck-typed method lets a caller ignore
+  analogies:
+    - A newspaper round. The paper is delivered to each house's own box, and a house that never collects it fills only its own box.
+    - A noticeboard with a pin for each reader. Someone who arrives late finds only the notices put up after they came.
+  practiceVariants:
+    - change: Keep only the newest waiting message of a topic for some subscribers.
+      teaches: Adding a rule as a new part chosen for each follower, instead of a branch in publish.
+    - change: A new follower gets the topic's last message at once.
+      teaches: What a topic may remember without breaking the rule that late joiners get nothing old.
+    - change: A message stays until the subscriber says it is done.
+      teaches: Moving a message to an in-flight set and handling a second delivery.
+  lesson:
+    - ask: A publisher sends a message to a topic two people follow. Follow that one publish through the classes. Where does each of them find it, and does the publisher wait for them?
+      goal: Gives every subscriber its own queue that publish only adds to, so the publisher never waits for a reader.
+      figures: [publish]
+    - ask: Open the queue each follower has. One subscriber never polls. What happens when its queue is full and another message arrives?
+      goal: Lets the queue throw away its own oldest message and count it, while publish still counts that follower and others notice nothing.
+      figures: [full]
+    - ask: Someone subscribes after some messages went out. How does your code keep the old ones from reaching them?
+      goal: Says a topic holds only the followers it has now, so nothing old is stored or filtered for a late joiner.
+    - ask: A subscriber follows two topics. In what order does it get their messages, and what does poll give when nothing waits?
+      goal: Keeps one queue per subscriber across its topics, oldest first as topic colon body, and returns the empty string at once when empty.
+    - ask: What can happen between one subscriber and one topic, call by call?
+      goal: Gives every call an answer in both states, and says a refused subscribe or unsubscribe changes nothing.
+      figures: [follow]
+    - ask: ann leaves news while news and sport messages wait for her. What did leaving touch, what is left in her queue, and what happens to her lost count?
+      goal: Removes that topic's waiting messages in one pass, keeps the rest in order, and leaves the count of thrown-away messages alone.
+      figures: [classes:unsubscribe, leave]
+    - ask: Some subscribers want only the newest price on a topic. What did that touch, and where does the rule go so publish does not change?
+      goal: Makes the way a message enters a queue a replaceable part chosen per follow, and adds a second one that replaces the waiting message of that topic.
+      figures: [classes:latest-only, latest]
+    - ask: Does replacing a waiting message ever count as lost, and what if none of that topic is waiting?
+      goal: Says a replacement keeps the queue's size so nothing is thrown away, and with none waiting the message joins as usual.
+      figures: [latest]

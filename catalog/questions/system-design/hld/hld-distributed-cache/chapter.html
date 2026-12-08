@@ -1,0 +1,216 @@
+<section step="1">
+<p>A cache looks like a hash table with a network in front of it, and that is the trap. The hard parts are everything around the table: which of many machines holds a key, what happens to a value the moment the database changes, what to throw away when memory is full, and what the database feels when a machine dies. A weak answer draws one box marked cache. A strong one can say, for each of those four, exactly what happens. So we start by asking what the cache is for, and how wrong it is allowed to be.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many reads, and how many of them should the cache answer?</p><p><b>Interviewer:</b> About {{peak_reads}} at peak. The database behind it is sized for a {{hit_rate}} hit rate, and no more misses than that.</p></div>
+<div class="talk"><p><b>You:</b> How often does the underlying data change?</p><p><b>Interviewer:</b> About {{db_writes}} change a value someone might have cached.</p></div>
+<div class="talk"><p><b>You:</b> How stale may a value be?</p><p><b>Interviewer:</b> It depends on the data. A product description can be a few minutes old. A price or a balance must not be shown stale once the change has been confirmed to the person who made it.</p></div>
+<div class="talk"><p><b>You:</b> Is the cache ever the only copy of anything?</p><p><b>Interviewer:</b> No. Every value can be rebuilt from the database. Losing cached values is a cost, not a loss of data.</p></div>
+<div class="talk"><p><b>You:</b> How big is what people actually read?</p><p><b>Interviewer:</b> About {{daily_keys}} are read in a day, and about a tenth of them get nearly all the reads. With its key and bookkeeping, an average entry takes about {{entry_bytes}}.</p></div>
+
+<h3>What we will build</h3>
+<p>A shared cache that many services use for data they own. It must do four things:</p>
+<ul>
+<li>Get, set and delete a value by key, with a time to live.</li>
+<li>Spread keys over many machines, so the fleet grows by adding machines.</li>
+<li>Keep memory bounded on every machine, and choose what to drop when it is full.</li>
+<li>Let the owning service make a change visible as soon as it commits it.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> A hit takes a millisecond or two, well under 5 ms at the slowest.</li>
+<li><b>Fresh where it matters.</b> After a confirmed write to a price or a balance, no read returns the old value.</li>
+<li><b>Gentle on the database.</b> Losing a machine, or a popular key expiring, must not send a flood of misses to the database.</li>
+<li><b>Optional.</b> If the whole cache vanished, every service would still be correct, only slower.</li>
+</ul>
+<p>We leave out queries over many keys, durable storage, transactions across keys, and caching across regions. The cache is an accelerator, never the source of truth.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few about the machines.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first sum is the reason the cache exists, and the second is the reason to care about it. At a {{hit_rate}} hit rate the database takes {{db_reads}}. Five points lower, it takes {{db_reads_low}}: the same cache, slightly worse, doubles the load on the database. {{fig:load}} draws these to scale next to the writes, and next to what losing one node with no copy would do. A cache in front of a database is a promise about its miss rate, and the rest of this design is about keeping that promise when things change.</p>
+<figure data-figure="load"></figure>
+<p>The other surprise is what sizes the fleet. Two copies of the hot keys take {{fleet_bytes}}, which {{nodes_for_memory}} could hold. Serving {{peak_reads}} takes {{nodes_for_reads}}, so reads decide. One more node is added so the fleet still serves the peak with a node down, which makes {{nodes}}, and the hot keys take only {{hot_per_node}} of each node's memory.</p>
+<p>That doesn't mean the nodes sit two thirds empty. A cache keeps whatever it was asked for until it has to drop something, and two copies of every key read in a day would take {{day_bytes}}. The fleet's {{fleet_memory}} holds only {{held_share}} of that, so every node is full all day, holding the hot keys and as much of the long tail as fits. The tail is what lifts the hit rate from good to {{hit_rate}}, and choosing which part of it to keep is the job of eviction.</p>
+
+<h3>The API</h3>
+<p>Three calls do the work. Callers never talk to nodes by hand: a client library inside each service picks the node.</p>
+<pre><code>get(key)
+  returns: value and version, or a miss</code></pre>
+<pre><code>set(key, value, version, ttl)
+  returns: stored, or refused if the node knows a newer version</code></pre>
+<p class="note">The version is the database row's version when it was read. It is what lets the node refuse an old value arriving late.</p>
+<pre><code>delete(key, version)
+  returns: done once the owner and its copy have dropped it</code></pre>
+<p class="note">Keys are written as kind, then id, such as <code>price:sku-481</code>. The kind picks the rules: how long a value may live and how much memory that kind may use.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>entries</code> is what a node holds in memory, and nothing in it is precious. Its <code>version</code> comes from the database and travels with the value. <code>delete_markers</code> remembers, for a few seconds, the version a key was deleted at, so that a slow reader can't put an older value back; the second deep dive is about why. <code>ring_members</code> is the small list every client routes by, and <code>namespaces</code> holds the rules for each kind of data, so a price and a product page can be treated differently.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the calling service. Every read goes first to a cache client, a library inside the service, which works out which cache node owns the key and asks that node directly. On a miss the service reads the database itself and hands the value back to the library to store. The cache never holds database credentials, so no cache node can read data its caller couldn't. The membership service holds the list of nodes, and every client keeps a copy of it in memory, so finding a node costs no network call. Each node copies every entry to a second node, the copy holder, which answers if the owner dies. Copies are not read while the owner answers. And an invalidator reads every committed change from the database's log, which gives every write a second chance to delete what it changed. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>Who should route a request to its node is the first real choice, and {{fig:routing}} compares the three common answers.</p>
+<figure id="routing"><table class="compare">
+<thead><tr><th>A proxy tier in front</th><th>Any node forwards</th><th class="picked">A library in each caller<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Callers stay simple, in any language</li><li>One place to change routing</li></ul></td><td><ul><li>Callers need no list of nodes</li></ul></td><td class="picked"><ul><li>One network hop for a hit</li><li>Nothing extra to run or scale</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>An extra hop on every read</li><li>A second fleet sized for {{peak_reads}}</li></ul></td><td><ul><li>Most reads take two hops</li><li>Nodes do routing work as well as serving</li></ul></td><td class="picked"><ul><li>Every caller needs the library</li><li>Clients can briefly hold different lists</li></ul></td></tr>
+</tbody></table><figcaption>Three places to decide which node a key goes to</figcaption></figure>
+<p>The library is the cheapest at this load, since a hop saved at {{peak_reads}} is a whole fleet of proxies saved. A team whose language has no library can use a thin proxy that runs the same library.</p>
+
+<h3>Reading a price</h3>
+<p>{{fig:read}} is the path that runs {{peak_reads}} at peak. Notice that the second step happens in memory: the ring is already in the client. A hit is one round trip. The framed part runs only on a miss, which should be one read in twenty, and the value goes back with the version it was read at, so the node can refuse it if a newer one has been seen.</p>
+<figure data-figure="read"></figure>
+
+<h3>Changing a price</h3>
+<p>{{fig:write}} is the other path, and it is where freshness is won or lost. The database is written first, because it is the truth. Then the service deletes the key, on the owner and on its copy, and waits for that before it tells its caller the change is done. Steps 9 and 10 repeat the delete from the database's log, so even a service that crashed between its commit and its delete gets the key removed. The two deletes can arrive in either order, and it doesn't matter: a delete only removes a value and leaves a marker, and a node keeps the higher version when two markers meet. Why delete instead of writing the new value in, and why the version, are the second deep dive.</p>
+<figure data-figure="write"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. Finding a key's node as the fleet changes. Keeping values fresh after a write. Deciding what to drop when memory is full. And losing a node, or a popular key, without hurting the database.</p>
+
+<h3>Finding a key's node</h3>
+<p>With {{nodes}}, every client must agree which node owns a key, and the answer should change as little as possible when a node joins or leaves. The obvious way, hash the key and take the remainder by the number of nodes, fails on the second point. Add one node to {{nodes}} and {{moved_mod}} of keys get a new owner. Each of those is a miss, so a routine resize turns into a cold cache and the database load jumps toward the full {{peak_reads}}.</p>
+<p>The fix is to hash nodes and keys onto the same circle of numbers. {{fig:ring}} shows a small one. Each node takes several places on the ring, and a key belongs to the first place clockwise from its own hash. Its copy goes on the next place that belongs to a different node. Because each node has many places, the node after each of them is different, so one node's copies end up spread over most of the fleet rather than on one neighbour.</p>
+<figure data-figure="ring"></figure>
+<p>When a node joins, it takes only the keys just before each of its places, a slice from each of its neighbours. With {{nodes}}, a new node takes about {{moved_ring}} of keys, and everything else stays where it was. Many places per node, a couple of hundred, matter as much as the ring itself: with one place per node the arcs are very uneven, and the unluckiest node can hold several times its share. With many, the arcs average out, and a bigger machine simply gets more places.</p>
+<figure id="placement"><table class="compare">
+<thead><tr><th></th><th>Remainder by node count</th><th>Ring, one place each</th><th class="picked">Ring, many places each<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Keys moved when one node joins</b></td><td class="bad">{{moved_mod}}</td><td class="good">{{moved_ring}}, from one neighbour</td><td class="picked good">{{moved_ring}}, spread over many</td></tr>
+<tr><td><b>Balance between nodes</b></td><td class="good">Even</td><td class="bad">Uneven arcs</td><td class="picked good">Close to even</td></tr>
+<tr><td><b>Machines of different sizes</b></td><td class="bad">No</td><td class="bad">No</td><td class="picked good">More places for bigger ones</td></tr>
+<tr><td><b>Lookup cost</b></td><td class="good">One division</td><td>A search of a sorted list</td><td class="picked">A search of a list of a few thousand</td></tr>
+</tbody></table><figcaption>Three ways to give each key an owner</figcaption></figure>
+<p>{{fig:placement}} puts the three side by side. <b>We choose a ring with many places per node.</b> A resize then costs a small slice of misses, spread over every node, and the database barely notices. The list of places is a few thousand numbers, small enough for every client to hold and search in microseconds.</p>
+<div class="talk"><p><b>Interviewer:</b> Two clients hold different versions of the list. What goes wrong?</p><p><b>You:</b> For a moment they disagree about the owner of the keys that moved, so one may read from the old owner. That is why the list carries an epoch: a client only ever moves to a higher one, and a joining node starts empty and fills from misses, so a client still on the old list just misses or reads a value that is still correct. For strict data the write path deletes on both the old and the new owner while a move is under way.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The membership service is down.</b> Clients keep the last list they had and keep routing. Nothing changes until it is back, which is fine for minutes.</li>
+<li><b>A node is slow, not dead.</b> Heartbeats still arrive, so it stays on the list. Clients need their own timeouts and should report slow nodes, or one sick machine drags down every caller.</li>
+</ul>
+
+<h3>Fresh values after a write</h3>
+<p>The interviewer said a price must not be shown stale once its change is confirmed. A time to live alone can't promise that: a value with a sixty second life can be wrong for sixty seconds. So the write itself must reach the cache. There are three ways it can, and two of them have a race.</p>
+<p>Writing the new value into the cache sounds best, since the next read is a hit. But two writers can commit in one order and reach the cache in the other, and then the older price wins for as long as it lives. Deleting the key is safer, because a delete can't be out of order with another delete. It has one race left, shown in {{fig:race}}: a reader misses, reads the old row, and is slow. Meanwhile a writer commits and deletes. Then the reader's fill arrives, and puts the old price back.</p>
+<figure data-figure="race"></figure>
+<p>The version closes it. Every value carries the version of the row it was read from, and a delete leaves a marker of the version it deleted at. The node refuses a set whose version is lower than the marker's, or lower than the entry it already holds. The copy holder keeps the same marker, since the delete reaches it before it is confirmed, so an older fill copied to it late is refused there too. An equal version is the same row, so it is accepted. The slow reader's fill is dropped, and the next read loads the new row. The marker also catches a reader that missed after the delete but read a database copy that hadn't caught up yet.</p>
+<p>A marker can't be kept for ever, so its limits have to be stated, not hoped for:</p>
+<ul>
+<li><b>How long a read may take.</b> Reads aren't naturally bounded: a pause in the caller or a retry can stretch one to seconds. So the node bounds them. A miss hands the caller a claim, and a set must carry one no older than {{read_bound}}. A later set is refused, and that read simply isn't cached.</li>
+<li><b>How long a marker lives.</b> {{marker_s}}, twice the longest fill. Any fill that read the row before the delete is either refused by the marker or too old to be accepted, so the marker can go safely.</li>
+<li><b>Eviction.</b> Markers are kept apart from entries, are a few bytes each and are never evicted. At {{deletes}} kept for {{marker_s}}, they are a small fraction of a node.</li>
+<li><b>A node that restarts empty.</b> It has lost its markers, so for its first {{marker_s}} it refuses every fill. Callers read the database for those seconds, which the node being cold would have meant anyway.</li>
+</ul>
+<figure id="freshness"><table class="compare">
+<thead><tr><th>Only a time to live</th><th>Write the new value in</th><th class="picked">Delete, with versions<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>The next read is a hit</li></ul></td><td class="picked"><ul><li>No race leaves an old value behind</li><li>The writer needn't know how a value is built</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Stale for up to the whole life</li></ul></td><td><ul><li>Two writers can land in the wrong order</li><li>Fills the cache with values nobody reads</li></ul></td><td class="picked"><ul><li>One miss after every write</li><li>Rows need a version</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a write to reach the cache</figcaption></figure>
+<p>{{fig:freshness}} compares them. <b>We choose deleting, with versions.</b> At {{db_writes}} the cost is one extra miss for each write, which the hit rate already allows for, and {{deletes}} across both copies and both delete paths, which is small next to the reads. For strict kinds, the delete is waited for before the write is confirmed, as in {{fig:write}}. For loose kinds, such as product pages, the invalidator's delete is enough, and the service confirms at once.</p>
+<div class="talk"><p><b>Interviewer:</b> The service's delete fails, because the node is unreachable. What now?</p><p><b>You:</b> The change is already committed, so the service can't report it as failed: a retry by its caller would only write it again. For a strict kind it keeps retrying the delete, and if it still can't reach the owner it asks the membership service to take that node off the list. It confirms only once the delete has landed or the node is off the list, so the confirmation is late, never wrong. A node taken off the list empties itself before it rejoins, because it missed the deletes made while it was away. The invalidator deletes again as well, and every value has a short life as a last bound.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The invalidator falls behind.</b> Loose kinds stay stale for longer. Watch its lag, and keep their lives short enough that a lag can't last past them.</li>
+<li><b>A value is built from several rows.</b> Its version must cover all of them, or a change to one row is missed. Keep one cached value per owning row where possible.</li>
+<li><b>Data that differs by caller.</b> A key like <code>user:481</code> must not hold fields only some callers may see. Put the scope in the key, or cache only the common part.</li>
+</ul>
+
+<h3>When memory fills</h3>
+<p>A node has a fixed budget, and once it is full every new value pushes an old one out. Two choices matter: what counts as full, and what goes first. Full must be counted in bytes, not entries. Values range from a few hundred bytes to many kilobytes, and a node counting entries can be told it has room while it runs out of memory. Each kind of data also gets a share of the node, from <code>namespaces</code>, so a burst of big product pages can't push every price out. Values over a set size are refused, since one giant value costs the room of thousands of small ones.</p>
+<p>What goes first is usually the least recently used, and that works well for most reads. Its weak point is a scan: a nightly report that reads millions of keys once each. {{fig:eviction}} shows what that does to a full node.</p>
+<figure data-figure="eviction"></figure>
+<figure id="eviction-options"><table class="compare">
+<thead><tr><th>Least recently used</th><th>Least often used</th><th class="picked">Recency, with a trial area<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple and cheap</li><li>Follows changes in what is popular</li></ul></td><td><ul><li>Keeps the steadily popular</li><li>A scan can't displace them</li></ul></td><td class="picked"><ul><li>A scan passes through the trial area only</li><li>Still follows what is popular now</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One scan empties the cache</li></ul></td><td><ul><li>Yesterday's favourite lingers for days</li><li>Counts cost memory</li></ul></td><td class="picked"><ul><li>A new key needs a second read to stay</li><li>Two lists to tune</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose what to drop</figcaption></figure>
+<p>{{fig:eviction-options}} compares the policies. <b>We choose recency with a small trial area.</b> A new key starts in the trial area, which is a small share of the node, and moves to the main area only when it is read again. A scan's keys are read once, so they churn through the trial area and leave the working set alone. Exact recency order costs a lock on every read, so the node approximates it: it samples a handful of keys and drops the oldest, which is nearly as good and much cheaper at {{node_reads}}.</p>
+<div class="talk"><p><b>Interviewer:</b> A node restarts empty. Doesn't the trial area slow down filling it?</p><p><b>You:</b> A little, and that is the right trade. While a node is well below full, nothing is evicted, so every fill stays where it lands. The trial area only matters once memory is tight. Keys that matter get read again within seconds anyway.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Expired entries take room.</b> They are removed when touched, and by a slow background sweep, so dead values don't sit in memory until eviction finds them.</li>
+<li><b>Memory fragments.</b> Values of many sizes leave holes, and a node can run out before its count says so. Allocate in size classes and leave headroom.</li>
+</ul>
+
+<h3>Losing a node</h3>
+<p>With {{nodes}}, each node holds one share of the hot keys, and one share is a lot of hits. If a node dies with no copy anywhere, those hits all become misses, and {{fig:load}} showed the result: the database goes from {{db_reads}} to {{db_reads_node_lost}}, nearly double, until the keys refill. So each key has a second copy, on the next other node after its place on the ring. When the owner dies, each of its arcs passes to exactly that node, so the node taking over an arc already holds its copies. Since a node's copies are spread over many nodes, its load spreads over them too, and no single node inherits it all. {{fig:failover}} shows what a client does when the owner stops answering.</p>
+<figure data-figure="failover"></figure>
+<p>The copy is filled without waiting, so a read is never slowed by it. Deletes are the exception: they wait for both copies, since the copy is what reads fall back to. While the owner answers, copies are not read: a fill may not have reached them yet, so they would miss more often, and the owner's view is the one deletes are sure to have reached. When the owner dies, its arcs' new owners already have nearly every key, so the database sees a trickle of misses, not a flood.</p>
+<figure id="failure-options"><table class="compare">
+<thead><tr><th></th><th>No copies</th><th class="picked">A copy on one other node<span>chosen</span></th><th>A copy on every node</th></tr></thead>
+<tbody>
+<tr><td><b>Memory</b></td><td class="good">{{data_bytes}}</td><td class="picked">{{fleet_bytes}}</td><td class="bad">{{data_bytes}} on each of {{nodes}}, more than a node has</td></tr>
+<tr><td><b>Database reads when a node dies</b></td><td class="bad">{{db_reads_node_lost}}</td><td class="picked good">Close to {{db_reads}}</td><td class="good">Close to {{db_reads}}</td></tr>
+<tr><td><b>Cost of a write</b></td><td class="good">One delete</td><td class="picked">Two deletes</td><td class="bad">{{nodes}} deletes</td></tr>
+</tbody></table><figcaption>What a node failure costs with each choice</figcaption></figure>
+<p>{{fig:failure-options}} compares the choices. <b>We choose one copy on one other node.</b> The hot keys take {{fleet_bytes}} instead of {{data_bytes}}, which leaves a little less room for the tail and costs a little hit rate, and in exchange the database stays at its normal load through a failure.</p>
+<p>A node dying is one way to get many misses at once. The other is one popular key expiring. Every request for it misses together, and they all go to the database for the same row. A key read at {{key_reads}} has {{stampede}} that miss during a reload of a few tens of milliseconds. {{fig:stampede}} shows the defence: the node tells the first caller to load, and the others to wait a moment for its answer.</p>
+<figure data-figure="stampede"></figure>
+<p>That permission to load is the same claim the freshness dive used, and its rules matter. It expires after {{read_bound}}, so a caller that dies while loading doesn't block the key for longer. The node doesn't wait that long to try again, though: if no set arrives within a few normal reload times, the next miss gets a claim too. Two loads of one row are harmless, since the version decides which set stays. A waiter that hears nothing within its own short timeout doesn't wait longer, and it doesn't read the database either: it returns the old value if its kind allows one, or a fast refusal with a time to retry. Reading the database there would bring the flood back exactly when the database is slow, since every waiter would time out together. So the database sees one load per key, never thousands.</p>
+<p>Three more habits keep misses spread out. Lives get a random spread of a few seconds, so keys filled together don't expire together. Each client caps how many loads it sends to the database for each kind of data, and past the cap it fails fast instead of queueing. And for loose kinds, a value just past its life can be served while one caller reloads it.</p>
+<div class="talk"><p><b>Interviewer:</b> One key goes viral at {{viral_reads}}. Is the copy enough?</p><p><b>You:</b> No. That is {{viral_over_node}} what one node can serve, so the owner falls over and its copy is next. Reading from the owner and its copy together only halves it, to {{viral_over_two}} what a node serves, so copies protect against a dead node, not a hot key. Instead, each client keeps the hottest keys in its own memory for a second. With {{callers}} each asking once every {{near_s}}, the owner then sees about {{viral_after_near}} for that key, which it handles easily. A second of staleness is fine for a product page. For a price, the near copy is only used for keys the owning service marks as safe for it.</p></div>
+<p>{{fig:viral}} shows it from one caller. The first get goes to the owner, and every other get for the next {{near_s}} is answered from the caller's own memory, so the owner sees one read from each caller every {{near_s}}, however hot the key gets.</p>
+<figure data-figure="viral"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two nodes die together.</b> Only keys whose owner and copy are those two are lost, about {{both_lost}} of keys, since copies are spread so widely. Those misses go to the database under the load cap. Put a key's copy in a different rack from its owner, so one rack failing can't take both.</li>
+<li><b>A node is marked dead while it is only slow.</b> Clients move away, then back, and keys bounce. Worse, while it was off the list the deletes went to its copy holder, so its own entries may be old. So a node that comes back empties itself first, and rejoins as a new node. Require several missed heartbeats, and add a node back slowly.</li>
+<li><b>Many cold nodes at once,</b> after a deploy. Restart nodes one at a time, and let each refill before the next.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The database, when the hit rate slips a few points</td><td>Hit rate by kind falling, database reads rising toward {{db_reads_low}}</td><td>Grow memory, look for a new scan or a key pattern that never repeats</td></tr>
+<tr><td>One node, under a single hot key</td><td>One node's reads far above the rest, its slowest reads rising</td><td>Keep that key in each client for a second, or split it into several keys</td></tr>
+<tr><td>The hot set outgrowing what the tail leaves</td><td>Evicted keys getting younger, hit rate falling while reads are flat</td><td>Add nodes for memory, compress large values, stop caching values nobody reads twice</td></tr>
+<tr><td>Freshness, when the invalidator falls behind</td><td>How far behind the log it is, and reads that return an older version than the database</td><td>Scale the invalidator, shorten lives for loose kinds</td></tr>
+<tr><td>The database, after many nodes restart</td><td>Database reads jumping during a deploy</td><td>Restart one node at a time, cap loads per kind</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Delete over update on a write.</b> No write can leave an older value behind, at the cost of one miss for each write.</li>
+<li><b>A copy of every key.</b> Twice the memory for the hot keys and a little less tail, so a dead node doesn't double the database's load.</li>
+<li><b>Routing in the client.</b> One hop for a hit, at the cost of a library in every caller and a short window where clients disagree.</li>
+<li><b>Waiting for deletes on strict kinds only.</b> Prices and balances are fresh once confirmed, while product pages take a few seconds and cost writers nothing.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Hit rate for each kind of data, and database reads per second caused by misses.</li>
+<li>Bytes used, evictions per second and the age of what is evicted, per node.</li>
+<li>Reads per node and the hottest keys, to catch one key running hot.</li>
+<li>How far the invalidator is behind the log, and refused sets, which show how often the race really happens.</li>
+<li>Slowest read times as each client sees them, per node.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Caching a short-lived "not found", so repeated reads of ids that don't exist don't each reach the database.</li>
+<li>Warming a new node from its neighbour's copy before it takes reads.</li>
+<li>A cache in each region, each deleted by its own region's invalidator.</li>
+<li>Quotas for each calling team, so one service can't fill the fleet.</li>
+</ul>
+</section>

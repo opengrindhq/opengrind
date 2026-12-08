@@ -1,0 +1,3 @@
+Design an assistant that plans and books a trip for a user from a short request such as a destination, dates and a budget. It searches flights and hotels, compares options, and completes the bookings with payment, all on the user's behalf. Travelers rely on it because a wrong booking, a double charge, or a purchase they did not approve can cost real money and ruin a trip.
+
+Cover how the agent plans and sequences the search and booking steps, how it recovers when a supplier fails partway through a multi-step booking, when it must ask the user before paying, and how the team audits every action it takes.

@@ -1,0 +1,105 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: files, label: Design files in the archive across every organisation, value: 300000000, unit: files}
+    - {id: frames_per_file, label: 'Entries indexed per file: its frames, its components and the file itself', value: 20, unit: entries}
+    - {id: entry_bytes, label: 'Bytes one entry takes in the index: text, image vector and graph links', value: 3000, unit: bytes}
+    - {id: searches_per_day, label: Searches a day across every organisation, value: 20000000, unit: searches/day}
+    - {id: peak_factor, label: Busiest hour over the day's average, value: 3, unit: x}
+    - {id: big_org_files, label: Files in the largest organisation, value: 40000000, unit: files}
+    - {id: shard_entries, label: Entries one index shard holds, value: 40000000, unit: entries}
+    - {id: heavy_principals, label: 'Groups, teams and projects the heaviest user belongs to', value: 3000, unit: principals}
+    - {id: principal_files, label: Files one of that user's principals can read on one shard, value: 1000, unit: files}
+    - {id: postings_per_ms, label: File ids a shard can merge into a filter in a millisecond, value: 500000, unit: postings/ms}
+    - {id: scan_per_ms, label: Entries an exact vector comparison gets through in a millisecond, value: 20000, unit: entries/ms}
+    - {id: walk_ms, label: Time of a filtered graph walk plus keyword scoring on one shard, value: 15, unit: ms}
+    - {id: embed_ms, label: Time to embed the query, value: 10, unit: ms}
+    - {id: recheck_ms, label: Time for one batched access check of a page of results, value: 15, unit: ms}
+    - {id: budget_ms, label: Time a search may take at the 95th percentile, value: 300, unit: ms}
+    - {id: rerank_candidates, label: Merged candidates the cross-encoder scores per search, value: 100, unit: candidates}
+    - {id: recheck_count, label: 'Results on a page, each checked against the access service', value: 30, unit: results}
+    - {id: access_events_per_day, label: 'Grants, removals, moves and link changes a day across every organisation', value: 1000000, unit: events/day}
+    - {id: files_per_event, label: Files one such change reaches on average, value: 300, unit: files}
+    - {id: fanout_files_per_s, label: Files a second the fan-out workers can give new readers, value: 20000, unit: files/s}
+    - {id: lag_s, label: 'Time for an access event to reach the workers, and their write to be searchable', value: 4, unit: s}
+    - {id: changed_entry_share, label: Share of entries whose content changes in a day, value: 0.2, unit: '%'}
+    - {id: quiet_s, label: How long a frame must go unedited before it is indexed again, value: 600, unit: s}
+    - {id: caption_in_tokens, label: 'Tokens the captioner reads per frame: the image and its instructions', value: 1000, unit: tokens}
+    - {id: caption_out_tokens, label: Tokens of one frame's caption, value: 50, unit: tokens}
+    - {id: prefill_tps, label: Input tokens a second one GPU reads for the captioner, value: 40000, unit: tokens/s}
+    - {id: decode_tps, label: Output tokens a second one GPU writes across a batch of captions, value: 2000, unit: tokens/s}
+    - {id: rerank_pairs_per_gpu, label: Query and candidate pairs one GPU scores a second, value: 4000, unit: pairs/s}
+    - {id: gpu_util, label: 'Share of a GPU''s capacity we plan to use, leaving headroom', value: 60, unit: '%'}
+    - {id: gpu_price, label: Cost of one GPU for an hour, value: 2, unit: dollars/GPU-hour}
+    - {id: shard_price, label: Cost an hour of the two machines that hold one shard and its copy, value: 3, unit: dollars/shard-hour}
+    - {id: oracle_sample, label: Share of live searches whose every part is checked again, value: 0.1, unit: '%'}
+  formulas:
+    - {id: peak_qps, label: Searches a second in the busiest hour, formula: 'searches_per_day / DAY * peak_factor', unit: searches/s}
+    - {id: entries, label: Entries in the whole index, formula: 'files * frames_per_file', unit: entries}
+    - {id: index_bytes, label: Size of the whole index, formula: 'entries * entry_bytes', unit: bytes}
+    - {id: total_shards, label: Shards for the whole index, formula: 'entries / shard_entries', unit: shards}
+    - {id: big_org_shards, label: Shards the largest organisation needs, formula: 'big_org_files * frames_per_file / shard_entries', unit: shards}
+    - {id: shard_files, label: Files on one shard, formula: 'shard_entries / frames_per_file', unit: files, aside: true}
+    - {id: heavy_postings, label: 'File ids the heaviest user''s principals list on one shard, counted with repeats', formula: 'heavy_principals * principal_files', unit: postings}
+    - {id: filter_ms, label: Time to build that user's filter on a shard with readers per file, formula: 'heavy_postings / postings_per_ms', unit: ms}
+    - {id: filter_entry_ms, label: The same filter if readers sat on every entry, formula: 'heavy_postings * frames_per_file / postings_per_ms', unit: ms}
+    - {id: scan_limit, label: Allowed entries an exact comparison covers in a graph walk's time, formula: 'walk_ms * scan_per_ms', unit: entries}
+    - {id: scan_share, label: That limit as a share of a shard, formula: 'scan_limit / shard_entries * 100', unit: '%'}
+    - {id: postfilter_candidates, label: Candidates to fetch unfiltered for a user at that share, formula: 'rerank_candidates / scan_share * 100', unit: candidates}
+    - {id: rerank_ms, label: 'Time to score one search''s candidates on one GPU, at the planned use', formula: 'rerank_candidates / rerank_pairs_per_gpu / (gpu_util / 100) * 1000', unit: ms}
+    - {id: shard_ms, label: 'One shard''s work for the heaviest user: filter, then walk', formula: 'filter_ms + walk_ms', unit: ms, aside: true}
+    - {id: search_ms, label: One search from query to checked page, formula: 'embed_ms + shard_ms + rerank_ms + recheck_ms', unit: ms}
+    - {id: headroom_ms, label: Time left in the budget, formula: 'budget_ms - search_ms', unit: ms}
+    - {id: big_org_shard_calls_per_s, label: 'Searches a second each shard of the largest organisation takes at peak', formula: 'peak_qps * big_org_files / files', unit: calls/s, aside: true}
+    - {id: big_org_shard_cores, label: 'Cores that load keeps busy on one of those shards, at the heaviest cost', formula: 'big_org_shard_calls_per_s * shard_ms / 1000', unit: cores, aside: true}
+    - {id: rerank_pairs, label: Pairs the cross-encoder scores a second at peak, formula: 'peak_qps * rerank_candidates', unit: pairs/s}
+    - {id: rerank_gpus, label: 'GPUs for the cross-encoder at peak, with headroom', formula: 'rerank_pairs / rerank_pairs_per_gpu / (gpu_util / 100)', unit: GPUs}
+    - {id: recheck_rps, label: Access checks a second at peak for first pages, formula: 'peak_qps * recheck_count', unit: checks/s}
+    - {id: acl_file_changes, label: 'Reader rows written in a day, a file counted once for each change', formula: 'access_events_per_day * files_per_event', unit: writes/day}
+    - {id: acl_writes_per_s, label: Reader rows written a second with readers kept once per file, formula: 'acl_file_changes / DAY', unit: writes/s}
+    - {id: acl_entry_writes_per_s, label: Entries rewritten a second if readers sat on every entry, formula: 'acl_writes_per_s * frames_per_file', unit: writes/s}
+    - {id: big_container_files, label: 'Files under the largest team, which fills about one shard', formula: 'shard_files', unit: files, aside: true}
+    - {id: big_fanout_s, label: Time to give every file under the largest team new readers, formula: 'big_container_files / fanout_files_per_s', unit: s, aside: true}
+    - {id: big_grant_s, label: Time until a grant on that team shows in every search, formula: 'lag_s + big_fanout_s', unit: s}
+    - {id: changed_entries_day, label: Entries indexed again a day for content changes, formula: 'entries * changed_entry_share / 100', unit: entries/day}
+    - {id: content_writes_per_s, label: Entries written a second for content changes, formula: 'changed_entries_day / DAY', unit: writes/s}
+    - {id: caption_s, label: GPU time to caption one frame, formula: 'caption_in_tokens / prefill_tps + caption_out_tokens / decode_tps', unit: s}
+    - {id: caption_gpus, label: 'GPUs for captioning changed frames, with headroom', formula: 'changed_entries_day * caption_s / DAY / (gpu_util / 100)', unit: GPUs}
+    - {id: caption_tokens_day, label: Tokens the captioner reads and writes a day, formula: 'changed_entries_day * (caption_in_tokens + caption_out_tokens)', unit: tokens/day, aside: true}
+    - {id: backfill_gpu_days, label: GPU time to caption every entry once, formula: 'entries * caption_s / DAY', unit: GPU-days}
+    - {id: content_visible_s, label: 'Time from a frame''s last edit until search finds its new words and picture', formula: 'quiet_s + lag_s', unit: s}
+    - {id: gpu_cost_day, label: Cost a day of the reranking and captioning GPUs, formula: '(rerank_gpus + caption_gpus) * gpu_price * DAY / HOUR', unit: dollars/day}
+    - {id: shard_cost_day, label: 'Cost a day of the index machines, every shard with its copy', formula: 'total_shards * shard_price * DAY / HOUR', unit: dollars/day}
+    - {id: total_cost_day, label: 'Cost a day of GPUs and index machines together', formula: 'gpu_cost_day + shard_cost_day', unit: dollars/day}
+    - {id: searches_per_dollar, label: Searches served for each dollar of GPUs and index machines, formula: 'searches_per_day / total_cost_day', unit: searches/dollar}
+    - {id: oracle_searches_month, label: Live searches checked again by the oracle in a month, formula: 'searches_per_day * oracle_sample / 100 * MONTH / DAY', unit: searches}
+    - {id: sweep_files_per_s, label: 'Files a second the sweep compares, to cover the archive in a day', formula: 'files / DAY', unit: files/s, aside: true}
+    - {id: t_shard, label: When the shards' walks end, formula: 'embed_ms + shard_ms', unit: ms, aside: true}
+    - {id: t_filter_entry, label: When the filter is built with readers on every entry, formula: 'embed_ms + filter_entry_ms', unit: ms, aside: true}
+    - {id: org_fanout_s, label: Time to give every file of the largest organisation new readers, formula: 'big_org_files / fanout_files_per_s', unit: s, aside: true}
+    - {id: search_entry_ms, label: One search with readers on every entry, formula: 'embed_ms + filter_entry_ms + walk_ms + rerank_ms + recheck_ms', unit: ms, aside: true}
+    - {id: spare_caption_gpus, label: Captioning GPUs left free by the planned use, formula: 'caption_gpus * (1 - gpu_util / 100)', unit: GPUs, aside: true}
+    - {id: idle_query_gpus, label: 'Query GPUs idle on an average hour, sized for the peak', formula: 'rerank_gpus * (1 - gpu_util / 100 / peak_factor)', unit: GPUs, aside: true}
+    - {id: backfill_days, label: Time to caption the old frames on spare and lent GPUs, formula: 'backfill_gpu_days / (spare_caption_gpus + idle_query_gpus)', unit: days, aside: true}
+    - {id: backfill_cost, label: What captioning every old frame once costs in GPU time, formula: 'backfill_gpu_days * DAY / HOUR * gpu_price', unit: dollars, aside: true}
+rubric:
+  strong:
+    - Models access as grants on team, project, folder and file with inheritance, restricted folders and link visits, and works out each file's readers ahead of time as unexpanded principals
+    - Keeps readers once per file beside the shard's entries, pushes a grant change down to its files in seconds to minutes, and checks the final page against the access service so a removal counts at once
+    - Builds the filter inside the search from the user's principals, works out its cost for a user in thousands of groups, and picks an exact comparison or a filtered walk by how much the user may read
+    - Indexes names, text, components and a picture embedding of each frame, waits for edits to settle, and cuts every snippet only from the result's own file
+    - Checks sampled live results, generated worlds and planted files against the access service, and says what a clean month proves as a bound
+  weak:
+    - Searches everything and filters the top results afterwards, so a person who can read little finds nothing
+    - Copies every group's members onto each file, or rebuilds the index nightly, so access changes take hours
+    - Trusts the index's copy of the readers alone, so a share removed a minute ago still shows
+    - Indexes file names only, or calls a model on every query, with no cost or latency counted
+    - Says the filter is tested by unit tests, with no check of real responses and no number for what a clean run proves
+commonMistakes:
+  - Filtering results after the search, so a person who can read little gets nothing while readable files sit lower down
+  - Expanding groups into users on every file, so one membership change rewrites millions of rows
+  - Putting the readers on every frame instead of once per file, so each access change rewrites every frame
+  - Making a file searchable by everyone who could open its link, which turns a quiet link into a published file
+  - Cutting snippets from text that belongs to another file, such as a shared library's notes
+  - Testing the filter alone, never the responses people are actually shown
+vocabulary: [principal, effective readers, inheritance break, link visit, nested group, fan-out, access column, filter bitmap, filtered graph walk, exact comparison, frame, image-text embedding, cross-encoder reranker, recall at k, leak oracle, planted file]

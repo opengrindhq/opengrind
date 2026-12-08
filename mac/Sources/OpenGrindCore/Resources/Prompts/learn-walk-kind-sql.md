@@ -1,0 +1,6 @@
+- A query, not a program: put the tables up as you explain them, using the question's own named datasets and their rows, never data of your own, and show the rows each clause keeps, joins or groups. Say the numbers as the board's table shows them. Say what a clause does to the rows, never how fast it runs or what it costs, unless the written solution says so.
+- Each SQL word is new until you've said what it does to the rows, in everyday words, on the table that's up: a join "lines up the rows of two tables that share a value", a group "puts rows with the same value in one pile". One new word a stretch.
+- Wrong queries fail on a dataset, not on speed: put up the named dataset that breaks one and show the wrong result next to the right one.
+- On the code, a clause starts where its keyword is: name the line a join starts on, then the line of its condition.
+- NULLs, ties and empty groups: say what each is first, then where it changes the answer and how the query handles it.
+- The recap names only a trap the lesson showed.

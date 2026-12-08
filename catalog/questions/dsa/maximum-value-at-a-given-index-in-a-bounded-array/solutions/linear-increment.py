@@ -1,0 +1,19 @@
+def max_value(n: int, index: int, max_sum: int) -> int:
+    def min_sum(v: int) -> int:
+        total = v
+        lc = index
+        if v - 1 >= lc:
+            total += (v - 1 + v - lc) * lc // 2
+        else:
+            total += v * (v - 1) // 2 + (lc - v + 1)
+        rc = n - 1 - index
+        if v - 1 >= rc:
+            total += (v - 1 + v - rc) * rc // 2
+        else:
+            total += v * (v - 1) // 2 + (rc - v + 1)
+        return total
+
+    v = 1
+    while min_sum(v + 1) <= max_sum:
+        v += 1
+    return v

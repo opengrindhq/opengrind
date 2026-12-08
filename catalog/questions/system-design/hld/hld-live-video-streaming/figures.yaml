@@ -1,0 +1,460 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  channel: "ch-5521"
+  broadcast: "b-90417"
+  epochs: [1, 2]
+  part_names: ["7316.0", "7316.1", "7316.2", "7316.3", "7317.0"]
+  started: "19:58:04"
+  seqs: [48211, 48212, 48213, 48216, 48219]
+  room_rows: ["rm-5521"]
+  new_broadcast: "b-90533"
+  assignments: [3, 4]
+  leases: [11, 12]
+  next_seq: 48220
+
+figures:
+- id: load
+  form: chart
+  title: Bytes in and out each second at peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear, label: GB/s}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'From creators, GB/s', value: '{{ingest}}'}
+      - {label: 'Written by transcoders, GB/s', value: '{{origin_in}}'}
+      - {label: 'To the biggest broadcast, GB/s', value: '{{big_egress}}', tone: accent}
+      - {label: 'To every viewer, GB/s', value: '{{egress}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'Channels, broadcasts, the pieces of video at the origin and chat messages, with example rows'
+  reveal:
+  - {id: broadcasts, role: answer, label: channels and the broadcast now live}
+  - {id: media, role: answer, label: the pieces of video the origin holds}
+  - {id: recover, role: answer, label: what lets a broadcast survive a reconnect}
+  - {id: chat, role: answer, label: chat messages in their order}
+  network:
+    style: tables
+    nodes:
+    - id: channels
+      label: channels
+      note: 'One row a creator. Read when a creator goes live and when a viewer opens the channel.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: channel_id, sub: text, badge: pk}
+        - {text: key_hash, sub: bytes, note: 'The stream key, hashed. The key itself is only on the creator''s side.'}
+        - {text: live_broadcast, sub: text, note: 'The broadcast now live, or empty'}
+      - title: example rows
+        columns: [channel_id, live_broadcast]
+        lines:
+        - cells: ['{{given.channel}}', '{{given.broadcast}}']
+    - id: broadcasts
+      label: broadcasts
+      note: 'One row each time a channel goes live. Kept in a small replicated store.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: broadcast_id, sub: text, badge: pk}
+        - {text: channel_id, sub: text}
+        - {text: state, sub: text, note: 'live, held after a drop, or ended'}
+        - {text: transcoder, sub: text, note: The machine encoding it now}
+        - {text: ladder, sub: bool, note: 'Whether it has every rung or the source only'}
+        - {text: epoch, sub: int, note: 'Goes up on every new connection. Only the highest may send.', reveal: recover}
+        - {text: last_part, sub: bigint, note: 'Saved on a hold or a move. A new transcoder reads the playlist.', reveal: recover}
+        - {text: started, sub: time}
+      - title: example rows
+        columns: [broadcast_id, state, started]
+        lines:
+        - cells: ['{{given.broadcast}}', live, '{{given.started}}']
+    - id: parts
+      label: parts
+      note: 'At the origin, in memory and copied to a second machine. Only the last minute is kept; the recording goes on to storage.'
+      reveal: media
+      compartments:
+      - title: columns
+        lines:
+        - {text: broadcast_id, sub: text, badge: pk}
+        - {text: rung, sub: text, badge: pk}
+        - {text: part, sub: bigint, badge: pk, note: 'Segment number, then the part within it'}
+        - {text: bytes, sub: bytes}
+        - {text: fresh_picture, sub: bool, note: 'Whether a player may start here'}
+        - {text: break_before, sub: bool, note: 'The first part after a reconnect, so timestamps restart', reveal: recover}
+      - title: example rows
+        columns: [rung, part, fresh_picture]
+        lines:
+        - cells: [top, '{{given.part_names[0]}}', 'yes']
+        - cells: [top, '{{given.part_names[1]}}', 'no']
+        - cells: [third, '{{given.part_names[0]}}', 'yes']
+    - id: messages
+      label: chat_messages
+      note: 'An append-only log split by room. The room''s number orders it.'
+      reveal: chat
+      compartments:
+      - title: columns
+        lines:
+        - {text: room_id, sub: text, badge: pk}
+        - {text: seq, sub: bigint, badge: pk, note: 'Given by the room, one after another'}
+        - {text: user_id, sub: text}
+        - {text: text, sub: text}
+        - {text: kind, sub: text, note: 'a message, or the removal of one'}
+      - title: example rows
+        columns: [room_id, seq, kind]
+        lines:
+        - cells: ['{{given.room_rows[0]}}', '{{given.seqs[0]}}', message]
+        - cells: ['{{given.room_rows[0]}}', '{{given.seqs[4]}}', removal]
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one piece from the camera to a screen}
+  - {id: live, role: answer, label: going live and finding what is live}
+  - {id: data, role: answer, label: what the broadcast store keeps}
+  - {id: pieces, role: answer, label: what the origin holds}
+  - {id: recover, role: answer, label: what lets a broadcast survive a drop}
+  - {id: chat, role: answer, label: a chat for each broadcast}
+  network:
+    style: system
+    nodes:
+    - {id: creator, label: Creator's app, kind: client, layer: 0, note: sends one stream, hover: 'The creator''s phone or streaming app. It encodes the camera and sends one stream.'}
+    - {id: viewer, label: Viewer's player, kind: client, layer: 0, note: plays and chats, hover: 'Plays the broadcast, chooses a rung for each piece, and holds a chat connection'}
+    - {id: ingest, label: Ingest server, kind: service, lane: read, layer: 1, note: takes the stream in, hover: 'Near the creator, so the creator''s own network carries the stream only a short way'}
+    - {id: edge, label: Edge site, kind: cache, layer: 2, note: serves viewers nearby, hover: 'One server in the site fetches each piece for the rest, so the site asks once however many watch'}
+    - {id: chat, label: Chat server, kind: service, lane: read, layer: 1, reveal: chat, note: holds chat connections, hover: 'Sends each viewer a capped share of the room, because nobody can read a huge room whole'}
+    - id: broadcast
+      label: Broadcast service
+      kind: service
+      lane: write
+      layer: 2
+      reveal: live
+      note: says what is live
+      hover: 'Checks stream keys, opens and holds broadcasts, assigns transcoders, and tells viewers what is live'
+    - {id: shield, label: Regional shield, kind: cache, layer: 3, note: asks once for its region, hover: 'Fetches each piece from the origin once for all the edge sites of its region, so the origin''s load doesn''t grow with the crowd'}
+    - {id: room, label: Room, kind: service, lane: write, layer: 2, reveal: chat, note: puts messages in order, hover: 'One owner for each room, because only one place can say which message came first'}
+    - id: meta
+      label: Broadcast store
+      kind: database
+      layer: 3
+      reveal: live
+      note: keeps every broadcast
+      hover: 'Small and replicated: it is read when a creator goes live and when a viewer opens a channel'
+      compartments:
+      - title: each channel and broadcast
+        lines:
+        - {text: 'channel → hashed key, live broadcast', reveal: data}
+        - {text: 'live, held or ended', reveal: data}
+        - {text: which transcoder, reveal: data}
+        - {text: which connection may send, reveal: recover}
+        - {text: last part written, reveal: recover}
+    - id: transcoder
+      label: Transcoder
+      kind: worker
+      lane: write
+      layer: 3
+      note: encodes and cuts pieces
+      hover: 'Decodes the stream once and encodes each rung, as fast as it plays, because the next second doesn''t exist yet'
+    - {id: chatlog, label: Chat log, kind: queue, layer: 3, reveal: chat, note: keeps every message, hover: 'Every numbered message, kept for replay, for moderation and for a new owner to read the last number'}
+    - {id: recording, label: Recording storage, kind: storage, layer: 4, reveal: pieces, note: keeps whole broadcasts, hover: 'The origin holds only a minute, so the whole broadcast is written here for replay on the video platform'}
+    - id: origin
+      label: Origin
+      kind: storage
+      layer: 4
+      note: holds the newest minute
+      hover: 'In memory, with a copy on a second machine. It is written every part for every rung of every channel.'
+      compartments:
+      - title: each broadcast
+        lines:
+        - {text: 'every rung''s parts, last minute', reveal: pieces}
+        - {text: a playlist for each rung, reveal: pieces}
+        - {text: the list of rungs, reveal: pieces}
+    edges:
+    - {from: creator, to: ingest, label: sends the video}
+    - {from: ingest, to: broadcast, label: checks the key, reveal: live}
+    - {from: broadcast, to: meta, label: opens the broadcast, reveal: live}
+    - {from: broadcast, to: transcoder, label: picks a transcoder, reveal: live}
+    - {from: ingest, to: transcoder, label: passes the video on}
+    - {from: transcoder, to: origin, label: writes each piece}
+    - {from: transcoder, to: recording, label: keeps it all, async: true, reveal: pieces}
+    - {from: viewer, to: broadcast, label: asks what is live, reveal: live}
+    - {from: viewer, to: edge, label: asks for the next piece}
+    - {from: edge, to: shield, label: asks once for the site}
+    - {from: shield, to: origin, label: asks once for the region}
+    - {from: viewer, to: chat, label: sends and reads chat, reveal: chat}
+    - {from: chat, to: room, label: passes messages on, reveal: chat}
+    - {from: room, to: chatlog, label: adds each in order, reveal: chat}
+
+- id: golive
+  form: sequence
+  title: Going live
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: creator, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: broadcast, of: diagram}
+    - {id: transcoder, of: diagram}
+    - {id: origin, of: diagram}
+    frames:
+    - {id: at-the-end, label: when the creator stops}
+    messages:
+    - {from: creator, to: ingest, label: 'connect, key', detail: 'The app connects to the nearest ingest server and names its stream key.'}
+    - {from: ingest, to: broadcast, label: check key, detail: 'The ingest server asks the broadcast service whether the key is good.'}
+    - {from: broadcast, to: ingest, label: '{{given.broadcast}}, conn {{given.epochs[0]}}', reply: true, detail: 'The service opens a broadcast for the channel, numbers this connection as its first, and names the transcoder.'}
+    - {from: broadcast, to: transcoder, label: start, detail: 'The transcoder learns the broadcast and whether it gets every rung or the source only.'}
+    - {from: creator, to: ingest, label: 'video, {{source_mbit}}', detail: 'Video and sound flow without a pause, in small packets.'}
+    - {from: ingest, to: transcoder, label: frames, detail: 'The ingest server passes the packets on over our own network.'}
+    - {from: transcoder, label: encode and cut, detail: 'Each rung is encoded, with a fresh picture at every segment boundary, and cut into parts.'}
+    - {from: transcoder, to: origin, label: 'part, playlist', detail: 'Every part is written with the new line of its playlist. Viewers can now fetch it.'}
+    - {from: creator, to: ingest, label: stop, frame: at-the-end, detail: 'The creator ends the broadcast on purpose.'}
+    - {from: ingest, to: broadcast, label: ended, frame: at-the-end, detail: 'The broadcast is marked ended at once, with no wait for a reconnect, and its playlists get an end mark.'}
+
+- id: watch
+  form: sequence
+  title: Watching a broadcast
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: viewer, of: diagram}
+    - {id: broadcast, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: shield, of: diagram}
+    - {id: origin, of: diagram}
+    frames:
+    - {id: first-ask, label: first request in a site}
+    messages:
+    - {from: viewer, to: broadcast, label: open channel, detail: 'The app asks what the channel is showing.'}
+    - {from: broadcast, to: viewer, label: playlist address, reply: true, detail: 'It answers with the broadcast and where its main playlist is.'}
+    - {from: viewer, to: edge, label: main playlist, detail: 'The player asks a nearby edge site for the list of rungs.'}
+    - {from: edge, to: viewer, label: the rungs, reply: true, detail: 'The list of rungs changes only when a ladder is added, so edges keep it for a while.'}
+    - {from: viewer, to: edge, label: 'part {{given.part_names[1]}}', detail: 'The player names the next part, which may not exist yet. The edge holds the request open.'}
+    - {from: edge, to: shield, label: one fetch, frame: first-ask, detail: 'Only the first request for this part in the site goes on. Every other one waits for it.'}
+    - {from: shield, to: origin, label: one fetch, frame: first-ask, detail: 'Likewise only the shield''s first request reaches the origin.'}
+    - {from: origin, to: shield, label: the bytes, reply: true, frame: first-ask, detail: 'The origin sends the part as it is written, without waiting for its end.'}
+    - {from: shield, to: edge, label: the bytes, reply: true, frame: first-ask, detail: 'The shield passes the bytes on and keeps the part for a minute.'}
+    - {from: edge, to: viewer, label: the part, reply: true, detail: 'Every waiting viewer in the site gets the same bytes at the same time.'}
+
+- id: reconnect
+  form: sequence
+  title: The creator's connection drops mid-broadcast
+  reveal:
+  - {id: drop, role: setup, label: the connection drops}
+  - {id: after, role: answer, label: what the service does}
+  sequence:
+    actors:
+    - {id: creator, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: second, label: New ingest server, kind: service}
+    - {id: broadcast, of: diagram}
+    - {id: transcoder, of: diagram}
+    messages:
+    - {from: creator, to: ingest, label: video, lost: true}
+    - {from: ingest, to: broadcast, label: stream silent}
+    - {from: broadcast, to: transcoder, label: 'hold {{grace_s}}', reveal: after}
+    - {from: transcoder, label: send a still picture, reveal: after}
+    - {from: creator, to: second, label: 'connect, key', reveal: after}
+    - {from: second, to: broadcast, label: check key, reveal: after}
+    - {from: broadcast, to: second, label: 'conn {{given.epochs[1]}}', reply: true, tone: good, reveal: after}
+    - {from: broadcast, to: ingest, label: 'close, older conn', reveal: after}
+    - {from: second, to: transcoder, label: frames, reveal: after}
+    - {from: transcoder, label: 'mark a break, count on', reveal: after}
+
+- id: transcode
+  form: network
+  title: What the transcoder does with each channel
+  reveal:
+  - {id: source, role: setup, label: one channel's stream arrives}
+  - {id: which, role: answer, label: which channels get every rung}
+  - {id: align, role: answer, label: how the rungs line up}
+  network:
+    style: flow
+    nodes:
+    - {id: src, label: 'Source at {{source_mbit}}', kind: step}
+    - {id: check, label: 'Enough viewers?', kind: decision, reveal: which}
+    - {id: pass, label: Pass the source through, kind: step, reveal: which}
+    - {id: ladder, label: 'Decode once, encode {{rungs}}', kind: step, reveal: which}
+    - {id: keys, label: 'Fresh picture every {{seg_s}}', kind: step, reveal: align}
+    - {id: cut, label: 'Cut parts of {{part_s}}', kind: step, reveal: align}
+    - {id: out, label: To the origin, kind: end, reveal: align}
+    edges:
+    - {from: src, to: check}
+    - {from: check, to: pass, label: 'no'}
+    - {from: check, to: ladder, label: 'yes'}
+    - {from: ladder, to: keys}
+    - {from: pass, to: cut}
+    - {from: keys, to: cut}
+    - {from: cut, to: out}
+
+- id: delay
+  form: chart
+  title: Delay from camera to screen for three piece sizes
+  reveal:
+  - {id: delays, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear, label: seconds}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Classic segments, s', value: '{{delay_long}}', tone: bad}
+      - {label: 'Our segments, s', value: '{{delay_short}}'}
+      - {label: 'Parts, s', value: '{{delay_parts}}', tone: good}
+
+- id: herd
+  form: sequence
+  title: Many viewers ask for a part not yet written
+  reveal:
+  - {id: asks, role: setup, label: three viewers in one site ask together}
+  - {id: one, role: answer, label: how many requests go up}
+  sequence:
+    actors:
+    - {id: one, label: Viewer A, kind: client}
+    - {id: two, label: Viewer B, kind: client}
+    - {id: three, label: Viewer C, kind: client}
+    - {id: edge, of: diagram}
+    - {id: shield, of: diagram}
+    - {id: origin, of: diagram}
+    messages:
+    - {from: one, to: edge, label: 'part {{given.part_names[1]}}'}
+    - {from: two, to: edge, label: 'part {{given.part_names[1]}}'}
+    - {from: three, to: edge, label: 'part {{given.part_names[1]}}'}
+    - {from: edge, to: shield, label: one fetch, reveal: one}
+    - {from: shield, to: origin, label: one fetch, reveal: one}
+    - {from: origin, to: shield, label: bytes, reply: true, reveal: one}
+    - {from: shield, to: edge, label: bytes, reply: true, reveal: one}
+    - {from: edge, to: one, label: bytes, reply: true, tone: good, reveal: one}
+    - {from: edge, to: two, label: bytes, reply: true, tone: good, reveal: one}
+    - {from: edge, to: three, label: bytes, reply: true, tone: good, reveal: one}
+
+- id: order
+  form: row
+  title: Two viewers on two chat servers send at once
+  reveal:
+  - {id: sent, role: example, label: two messages sent together}
+  - {id: numbered, role: answer, label: the order every viewer sees}
+  - {id: capped, role: answer, label: what one viewer of a huge room sees}
+  row:
+    strips:
+    - label: Sent together
+      cells:
+      - {text: what a goal, sub: 'viewer A, server X'}
+      - {text: no way, sub: 'viewer B, server Y'}
+    - label: Numbered by the room
+      reveal: numbered
+      cells:
+      - {text: '{{given.seqs[0]}}', sub: no way, tone: accent}
+      - {text: '{{given.seqs[1]}}', sub: what a goal, tone: accent}
+      then: 'Both servers show them in this order, so every viewer does too'
+    - label: Viewer A, past the cap
+      reveal: capped
+      cells:
+      - {text: '{{given.seqs[1]}}', sub: own message, tone: good}
+      - {text: '{{given.seqs[2]}}', sub: shown}
+      - {text: '{{given.seqs[3]}}', sub: shown}
+      - {text: '{{given.seqs[4]}}', sub: a moderator, tone: good}
+      then: 'Gaps in the numbers are skipped on purpose; the order never changes'
+
+- id: ends
+  form: sequence
+  title: The creator stays away longer than the grace time
+  reveal:
+  - {id: quiet, role: setup, label: the creator goes quiet}
+  - {id: ends, role: answer, label: the grace time runs out}
+  - {id: back, role: answer, label: the creator comes back later}
+  sequence:
+    actors:
+    - {id: creator, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: broadcast, of: diagram}
+    - {id: transcoder, of: diagram}
+    - {id: origin, of: diagram}
+    messages:
+    - {from: creator, to: ingest, label: video, lost: true}
+    - {from: ingest, to: broadcast, label: stream silent}
+    - {from: transcoder, to: origin, label: 'still picture, on time'}
+    - {from: broadcast, label: '{{grace_s}}, nobody back', reveal: ends}
+    - {from: broadcast, to: transcoder, label: end it, reveal: ends}
+    - {from: transcoder, to: origin, label: end mark, tone: bad, reveal: ends}
+    - {from: creator, to: ingest, label: 'connect, key', reveal: back}
+    - {from: ingest, to: broadcast, label: check key, reveal: back}
+    - {from: broadcast, to: ingest, label: 'new: {{given.new_broadcast}}', reply: true, tone: good, reveal: back}
+
+- id: transcoder-dies
+  form: sequence
+  title: A transcoder dies in the middle of a broadcast
+  reveal:
+  - {id: dies, role: setup, label: the transcoder stops}
+  - {id: after, role: answer, label: what the service does}
+  sequence:
+    actors:
+    - {id: ingest, of: diagram}
+    - {id: broadcast, of: diagram}
+    - {id: transcoder, of: diagram}
+    - {id: second, label: New transcoder, kind: worker}
+    - {id: origin, of: diagram}
+    messages:
+    - {from: transcoder, to: broadcast, label: heartbeat, lost: true}
+    - {from: broadcast, to: second, label: 'take {{given.broadcast}}, no. {{given.assignments[1]}}', reveal: after}
+    - {from: broadcast, to: ingest, label: send frames there, reveal: after}
+    - {from: ingest, to: second, label: frames, reveal: after}
+    - {from: second, to: origin, label: 'last part?', reveal: after}
+    - {from: origin, to: second, label: '{{given.part_names[2]}}', reply: true, reveal: after}
+    - {from: second, to: origin, label: '{{given.part_names[4]}}, after a break', tone: good, reveal: after}
+    - {from: transcoder, to: origin, label: 'late part, no. {{given.assignments[0]}}', reveal: after}
+    - {from: origin, to: transcoder, label: refused, reply: true, tone: bad, reveal: after}
+
+- id: origin-copy
+  form: sequence
+  title: The origin machine of a broadcast fails
+  reveal:
+  - {id: fails, role: setup, label: the origin stops answering}
+  - {id: after, role: answer, label: where the shield fetches instead}
+  sequence:
+    actors:
+    - {id: transcoder, of: diagram}
+    - {id: origin, of: diagram}
+    - {id: copy, label: Origin copy, kind: storage}
+    - {id: shield, of: diagram}
+    messages:
+    - {from: transcoder, to: origin, label: 'part {{given.part_names[1]}}'}
+    - {from: transcoder, to: copy, label: 'part {{given.part_names[1]}}'}
+    - {from: shield, to: origin, label: one fetch, lost: true}
+    - {from: shield, to: copy, label: one fetch, reveal: after}
+    - {from: copy, to: shield, label: the bytes, reply: true, tone: good, reveal: after}
+
+- id: owner-dies
+  form: sequence
+  title: The owner of a room dies
+  reveal:
+  - {id: dies, role: setup, label: the owner stops}
+  - {id: after, role: answer, label: another machine takes the room}
+  sequence:
+    actors:
+    - {id: chat, of: diagram}
+    - {id: room, of: diagram}
+    - {id: second, label: New owner, kind: service}
+    - {id: chatlog, of: diagram}
+    messages:
+    - {from: chat, to: room, label: a message, lost: true}
+    - {from: second, label: 'takes the room, lease {{given.leases[1]}}', reveal: after}
+    - {from: second, to: chatlog, label: 'last number?', reveal: after}
+    - {from: chatlog, to: second, label: '{{given.seqs[4]}}', reply: true, reveal: after}
+    - {from: chat, to: second, label: 'resend, same client id', reveal: after}
+    - {from: second, to: chatlog, label: '{{given.next_seq}}, lease {{given.leases[1]}}', reveal: after}
+    - {from: second, to: chat, label: '{{given.next_seq}}', reply: true, tone: good, reveal: after}
+    - {from: room, to: chatlog, label: 'add, lease {{given.leases[0]}}', reveal: after}
+    - {from: chatlog, to: room, label: refused, reply: true, tone: bad, reveal: after}

@@ -1,0 +1,3 @@
+Design a way for people to delete records in a shared database without losing them for good. Deleted items should move to a trash area where their owner can view them and restore them within a set window, after which they are removed for real. Thousands of teams use it, and deletes are far rarer than reads, so the design must keep ordinary queries fast and must never show deleted items by accident.
+
+Walk me through how a delete is recorded, how normal reads skip trashed items without slowing down, how a restore brings an item back cleanly, and how permanent removal happens later. Cover what happens to related records and unique keys when an item is trashed.

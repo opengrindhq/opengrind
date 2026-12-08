@@ -1,0 +1,215 @@
+schema: 1
+scale:
+  - 'On an ordinary day the feed takes {{avg_msgs_s}}, and the open runs {{burst_factor}} times that, {{peak_msgs}}, which is {{ingest_bw}}.'
+  - 'Each instrument has {{subs_per_instr}} on average, so the burst sends {{peak_deliveries}} out against {{peak_msgs}} in. Fan-out is the heavy part.'
+  - 'The gateways come to {{gateways}}, planned at {{target_util}} of {{gateway_cap}} each, with one spare. The log has {{partitions}}, each planned for {{partition_usable}}.'
+  - 'One subscriber gets {{sub_peak_msgs}} at the burst, which is {{sub_peak_bytes}}. A buffer of {{buffer_bytes}} fills in {{slow_fill_s}} for a reader that takes half.'
+  - 'Keeping only the latest quote leaves {{conflated_rate}}. A half-speed reader takes {{slow_drain}}, and a very slow one takes {{very_slow_drain}}.'
+  - 'A disconnect of {{outage_s}} misses {{gap_msgs}} for one subscriber, {{gap_bytes}}. If {{storm_subs}} return together the replay is {{storm_bytes}}, {{storm_s}} at the limit of {{replay_cap}}.'
+  - 'The log keeps {{replay_window_s}} for repair, which is {{log_bytes}}.'
+clarifications:
+  - question: How many instruments are on the feed, and how fast do updates come?
+    answer: 'About {{instruments}} on the feed and {{avg_msgs_s}} on an ordinary day. At the open or when news breaks it runs {{burst_factor}} times that.'
+  - question: How many subscribers, and how much does each watch?
+    answer: '{{subscribers}} are connected, and each watches about {{instr_per_sub}}.'
+  - question: What is an update?
+    answer: A quote change or a trade. A trade must never be lost. A quote may be replaced by a newer one.
+  - question: What order do we promise?
+    answer: Order for each instrument. Nothing across instruments.
+  - question: How late may a price be?
+    answer: Tens of milliseconds inside our system.
+  - question: What if a subscriber is slow, or drops off?
+    answer: The others are never held back. The slow one must still end up correct.
+  - question: Where do the prices come from?
+    answer: Several exchanges, each with its own feed and its own numbering. Assume each can resend a short window of what it sent.
+  - question: What does a subscriber actually see when something goes missing on the way to it?
+    answer: It sees updates for an instrument arrive with one missing in the middle. How it notices, and what it does, is yours to design.
+    figures: [gap:arrived]
+  - question: How long do disconnects last, and do many subscribers drop together?
+    answer: Most are short, around ten seconds. After a fault in the network a tenth of the subscribers may return together.
+    figures: [storm:fault]
+  - question: What is left out?
+    answer: Placing or matching orders, who may see which feed, billing, history analytics, derived indexes, and the exchanges own design.
+approaches:
+  - id: broadcast-all
+    name: One stream to everyone, filtered by the subscriber
+    idea: Every update goes to every connection, and the subscriber keeps what it watches.
+    keyInsight: It is the simplest path, and the numbers show it sends the whole burst to every subscriber when each needs only a small part of it.
+    commonMistakes:
+      - Sending every update to every subscriber and filtering at the client
+  - id: broker-queue
+    name: A shared queue and a broker
+    idea: Exchanges publish to a broker, and subscribers read from shared queues.
+    keyInsight: It spreads the work but has no answer for order across partitions, for a lost update, or for one slow reader filling a shared queue.
+    commonMistakes:
+      - One shared queue that a slow subscriber can fill
+      - Blocking the sender when one subscriber is slow, so everyone waits
+  - id: counted-fanout
+    name: A count for each instrument, a split by instrument, a buffer for each reader
+    idea: One owner numbers each instrument and appends to the log partition for it. Gateways read the log, send each subscriber only what it asked for, and give each connection a bounded buffer. A reader that lags gets only the latest quote and every trade, and one that cannot keep up is cut off and repaired from the log or from the latest state.
+    keyInsight: Each part keeps one promise. The count makes a loss visible to the subscriber alone, the split keeps an instrument whole and spreads the burst, and the buffers make a slow reader cost only itself.
+    strong: true
+    commonMistakes:
+      - Replaying from the log with no rate limit, so a mass reconnect becomes a second burst
+      - Sizing for the average day and not the burst at the open
+wrongApproaches:
+  - id: send-all
+    idea: Send every update to every subscriber and let it filter.
+    whyWrong: Each subscriber watches a small part of the feed, so most of what is sent is thrown away, and the total sent is every update times every subscriber.
+    counterexample: The open brings millions of updates a second and twenty thousand connections each get all of them.
+    probe: A subscriber watches a hundred of the instruments. What share of what you send it does it use?
+  - id: order-by-time
+    idea: Order updates by the time the exchange stamped on them.
+    whyWrong: Two updates can carry the same stamp, clocks differ between exchanges, and a late arrival with an earlier stamp would have to be put before something already sent.
+    counterexample: Two trades of one instrument carry the same stamp and reach two partitions in different order.
+    probe: Two updates of one instrument have the same time. Which comes first, and who decides?
+  - id: global-counter
+    idea: Give every update the next number from one counter for the whole feed.
+    whyWrong: All the traffic passes one place, and a subscriber that watches few instruments sees jumps for numbers that belong to others, so a jump says nothing about a loss.
+    counterexample: A subscriber gets numbers that skip because the feed carried updates for instruments it does not watch.
+    probe: A subscriber sees the number jump by a hundred. Did it lose something?
+  - id: block-the-sender
+    idea: When a subscriber is slow, wait for it before sending the next update.
+    whyWrong: One slow connection then slows everything behind it, including subscribers that are fast.
+    counterexample: One subscriber on a poor line reads at a tenth of the rate it is sent.
+    probe: One subscriber reads at a tenth of its rate. What happens to everyone else?
+    figures: [drain:feed]
+  - id: drop-any
+    idea: When a subscriber lags, drop whatever does not fit its buffer.
+    whyWrong: A dropped trade is gone and the subscriber never knows. Only a quote can safely be replaced by a newer one.
+    counterexample: A buffer fills and the next update is a large trade.
+    probe: A subscriber lags and its buffer is full. Which updates are you willing to lose, and why those?
+    figures: [buffer:normal]
+  - id: unlimited-replay
+    idea: When a subscriber returns, replay everything it missed as fast as the log can send.
+    whyWrong: After a fault many subscribers return together, and the replay becomes a second burst on top of the live one.
+    counterexample: A tenth of all subscribers reconnect in the same second.
+    probe: Two thousand subscribers each missed ten seconds and come back at once. What do you do?
+    figures: [storm:fault]
+hints:
+  - level: 1
+    text: Which is larger in your numbers, what comes in or what goes out?
+    when: They have drawn boxes without using the number of watchers for each instrument.
+  - level: 2
+    text: If an update is lost on the way to one subscriber, how could that subscriber tell, with no help from any server?
+    when: They treat a loss as rare and have no way to find one.
+  - level: 3
+    text: Which promise is only about one instrument, and what could you split on because of that?
+    when: They keep one stream or split by source.
+  - level: 4
+    text: One reader is slow. What should happen to its updates, and does the answer differ for a quote and a trade?
+    when: They block the sender or drop anything at random.
+  - level: 5
+    text: Many subscribers return after a fault. What limits what you send them?
+    when: Their repair has no limit.
+deepDives:
+  - question: How do you keep each instrument in order, and how does a subscriber know something is missing?
+    goodAnswer: Rejects one counter for the feed, since it is a bottleneck and a jump says nothing about which instrument lost one, and rejects the exchanges own numbers, which cannot be compared. Gives each instrument its own count, given by one owner that is also the only writer of its partition, so a subscriber expects the previous count plus one. Ownership is held under a lease and comes with an epoch the log stores. An append carries its writer's epoch and its count, and is refused if the epoch is old or the count is not the next, so an old owner cut off from the others is refused from its first write after the takeover. A new owner reads the end of the log before it numbers anything, including the exchange's own numbers of the last entries, so an update the old owner appended without saying so is dropped as a repeat when the collector retries it, not counted twice. Gateways read only entries a majority of the log's copies hold, so a count once seen is never given to another update. A heartbeat each second carries the latest count of each watched instrument that moved, so a lost last update is found. A hole is repaired by asking for the range from the log, and if the log has dropped it, from the snapshot, with the subscriber told which instruments lost updates. Replay is limited to a set rate so a mass return does not become a burst.
+    push: The owner of a partition fails and a new one takes over. An update for an instrument arrives a moment later, while the old owner is still running, cut off from the others. What does each subscriber see?
+    figures: [gap, failover, repair, storm]
+  - question: The open brings far more than one machine can take. How do you spread it over the log without splitting an instrument?
+    goodAnswer: Works out {{peak_msgs}} against {{partition_cap}} for one partition, and rejects one stream and a split by source, which uneven loads and can split an instrument. Splits by instrument, so the name picks the partition and an instrument stays whole, with about {{partitions}} at the plan. Pins known hot instruments to partitions of their own, since one fits at {{hot_instr_peak}} and two together reach {{two_hot_load}}, {{two_hot_over_plan}} the plan but only {{hot_over_capacity}} the real capacity, which is tight and not broken. Moves a new hot instrument with a last entry in the old partition that says it moved, so gateways switch in order. The owner records each move with the count it happened at, so the replay service reads a range from the old partition up to that count and from the new one after it.
+    push: You moved a busy instrument to a partition of its own a minute ago. A subscriber now finds a hole that started just before the move and ended just after. Where does the replay service read, and what does the subscriber get?
+    figures: [partition-load, route]
+  - question: One subscriber reads slowly. How do you keep it from holding back the rest, and what happens to it?
+    goodAnswer: Rejects a shared queue, which a slow reader fills for everyone, and waiting for the reader, which slows all. Gives each connection a bounded buffer of {{buffer_bytes}}, which at half speed would fill in {{slow_fill_s}} and then be {{full_lag_s}} behind the market, so it does not wait for it to fill. Once about a second of updates is waiting it keeps only the latest quote of each instrument, the waiting ones included, and every trade, which leaves {{conflated_rate}}, below the {{slow_drain}} a half-speed reader takes. A reader at a tenth takes {{very_slow_drain}}, so it is cut off and repaired from the log, or from the snapshot with a note of what was lost. Each update says which count it follows, so a dropped quote does not look like a hole. A lossless mode gets a larger buffer and is cut off sooner. Reconnects wait longer each time. Each buffer is bounded at {{buffer_bytes}}, so a gateway's memory is bounded by its connections however many lag at once. Each lagging reader is trimmed or cut off on its own, and the other subscribers on that gateway see no change.
+    push: At the open, fifty traders in one office share a slow line, and all of them land on the same gateway. What happens to that gateway's memory, to their prices, and to the other subscribers on it?
+    figures: [drain, buffer]
+followUps:
+  - question: What breaks first as the feed grows?
+    goodAnswer: Gateways when deliveries pass the plan, log reads if each gateway reads everything, a partition with two hot instruments, the replay service after a fault, and the store of latest states. For each, says how they would see it and what they would do.
+  - question: What changes if you serve several regions?
+    goodAnswer: Each region has its own gateways reading the same log, perhaps through a relay, so the counts stay one per instrument. Repair is served from the nearest copy of the log, and a region cut off from the log shows its instruments as stale.
+  - question: A subscriber needs every update, with nothing dropped. What do you give them?
+    goodAnswer: A lossless mode with a bigger buffer, cut off sooner, and a catch-up path that reads the log at its own pace, off the live path, while the range is kept.
+  - question: How would you know the feed is correct, not only up?
+    goodAnswer: Compare counts end to end with a checker that subscribes like any client and reports holes, repairs and stale instruments, and watch the delay from the exchange to the subscriber.
+  - question: An exchange resends a window of updates after a reconnect. What happens?
+    goodAnswer: The collector drops what it has already passed on using the exchange numbers, and the owner drops a repeat it has seen, so a resend does not get a new count.
+rubric:
+  - dimension: requirements
+    strong: Asks how many instruments and subscribers, what an update is, what order is promised, and what happens to a slow reader. Separates trades from quotes. States what is left out.
+    weak: Starts drawing a broker at once, or never asks what loss and lateness mean.
+  - dimension: estimation
+    strong: Works out ingest and deliveries apart, sees that fan-out is the heavy part, sizes gateways with a spare and a target use, and works out the partitions and the replay storm.
+    weak: Sizes only what comes in, or works the numbers and never uses them.
+  - dimension: architecture
+    strong: A collector, a sequencer for each instrument, a log split by instrument, gateways with a buffer for each subscriber, a registry, a store of latest states and a replay service. Walks an update through every part.
+    weak: One broker and subscribers that filter. No place for a gap to be repaired.
+  - dimension: deepDive
+    strong: Gives each instrument its own count with one owner and says how a failover resumes. Splits by instrument and pins hot ones. Bounds each reader, keeps the latest quote and every trade, and cuts off one that cannot keep up. Limits replay.
+    weak: Names a queue or a counter with no mechanism, and stays at the surface when pushed on failover or a slow reader.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as no order across instruments, a quote that may be skipped, and a short window for repair. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right and cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what is said drift apart.
+neverReveal:
+  - sequence number
+  - conflation
+  - snapshot
+  - gap fill
+  - per-subscriber buffer
+  - hash by instrument
+safeWords:
+  - for: sequence number
+    say: the number each instrument counts
+  - for: conflation
+    say: keeping only the latest quote
+  - for: snapshot
+    say: the state at a moment
+  - for: gap fill
+    say: asking again for the missed range
+  - for: per-subscriber buffer
+    say: a bounded queue held for each reader
+  - for: hash by instrument
+    say: how updates are spread over the log
+interviewerNotes: >-
+  Most candidates draw a broker and say subscribers pick what they want. The round is about three moments. How a subscriber knows an update is missing: push until the count belongs to one instrument and one owner, and ask what the new owner does after a failure. The open: ask for the numbers first and see whether they notice that what goes out is far larger than what comes in. And a slow reader: see whether they separate a quote, which a newer one replaces, from a trade, which nothing replaces. Leave time for repair after a fault, since many forget that replay can be a second burst. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Prices come in once and go out to many people, so the work is in the going out. Each instrument is its own small stream with its own count, given by one owner, so anyone who is missing something can see it without asking anybody. Splitting the stream by instrument spreads the burst without breaking that order. And because readers differ in speed, each one gets a bounded buffer of its own, where a newer quote can replace an older one but a trade never goes missing.
+  prerequisites:
+    - What a log that is split into partitions gives you
+    - Why a message may arrive twice or not at all
+    - What a connection buffer is, and what happens when it fills
+    - What a cache of latest values holds
+  analogies:
+    - A railway timetable board. Only the latest time for a train matters, so a newer line replaces an older one, but a cancellation notice must never be missed.
+    - Numbered pages in a loose-leaf binder. Each binder is its own subject, and a missing page shows at once, with no need to ask anyone.
+  lesson:
+    - ask: One trade of ACME leaves an exchange. What does each part do with it before it reaches a trader's screen?
+      goal: Follows the update box by box, the collector putting it in one format and dropping a repeat, the sequencer putting it in line for its instrument, the log keeping it, and the gateway sending it on to the subscribers watching ACME.
+      figures: [diagram:start]
+    - ask: What does the log keep for each update, and how is one found again?
+      goal: Says each update is kept under its instrument and a count, with its kind, price and size, so two updates of one instrument never share a count and a missed one can be read back by that count.
+      figures: [diagram:data]
+    - ask: How much comes in at the open and how much goes out, and who decides what each subscriber gets?
+      goal: Works out both rates and says what goes out is far larger, so fan-out is the heavy part, and filters at the gateway from its own copy of who watches what, so each subscriber is sent only its instruments.
+      figures: [load, diagram:routing, schema:watches]
+    - ask: One update is lost on the way to a subscriber. How could it tell, and who gives the counts?
+      goal: Gives each instrument its own count with one owner, says a subscriber finds a hole by a jump in that instrument alone, and says a new owner reads the end of the log before it numbers anything, while the log refuses a write from an older owner, so no count is ever given twice.
+      figures: [diagram:order, gap:arrived, gap:found, failover]
+    - ask: A subscriber found a hole, or the last update of a quiet instrument never came. How does it get what it missed, and what if that is too old?
+      goal: Asks the replay service for the range from the log, finds a lost last update by the heartbeat each second, falls back to the latest state with a note of what was lost when the range is gone, and caps the replay rate so a crowd returning after a fault is not a second burst.
+      figures: [diagram:repair, repair, heartbeat, storm]
+    - ask: The open brings more than one machine can take, and a few instruments take most of it. How do you spread it?
+      goal: Splits the log by instrument so none is ever split and its order holds, pins known hot ones apart, and says why two hot together are tight but not broken.
+      figures: [diagram:split, partition-load, route]
+    - ask: One subscriber reads slowly. What happens to its updates, and to everyone else?
+      goal: Gives each reader a bounded queue of its own, so its backlog costs nobody else, keeps the latest quote and every trade once it lags, and cuts off one that cannot keep up even then, which comes back through repair.
+      figures: [diagram:slow, drain, buffer]
+    - ask: Walk one subscribe, then one update, through every part.
+      goal: Walks both paths hop by hop, the subscriber starting from a known price and count, and the count check it makes on every update with no help from any server.
+      figures: [diagram:start, subscribe, update]
+    - ask: What breaks first as the feed grows, and what would you watch?
+      goal: Names gateways, log reads, a partition with two hot instruments, the replay service and the store of latest states, with a signal for each.
+      figures: [diagram:split]
+  practiceVariants:
+    - change: Subscribers may ask for a feed with every quote, with nothing replaced.
+      teaches: How a lossless mode costs a larger buffer and an earlier cut-off, and why a catch-up path belongs off the live path.
+    - change: The feed is served from three regions at once.
+      teaches: Which parts stay single and keep one count for each instrument, and how each region reads the same log.
+    - change: Subscribers need an order across two related instruments.
+      teaches: Why the promise was only for one instrument, and what it would cost to order two together.

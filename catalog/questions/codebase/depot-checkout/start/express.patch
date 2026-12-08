@@ -1,0 +1,62 @@
+--- a/src/forms/orders.js
++++ b/src/forms/orders.js
+@@ -3,7 +3,7 @@
+ /** One line of a checkout: a product and from 1 to 99 units of it. */
+ const checkoutLineForm = form({
+   productId: wholeNumber({ required: true, id: true }),
+-  quantity: wholeNumber({ required: true, min: 1, max: 99 }),
++  quantity: wholeNumber({ required: true, min: 0, max: 99 }),
+ });
+ 
+ const shipToForm = form({
+--- a/src/repositories/stock.js
++++ b/src/repositories/stock.js
+@@ -30,9 +30,9 @@
+     return row && new Stock(row);
+   }
+ 
+-  /** How many of a product can still be sold: what is on its shelves less what is held for orders. */
++  /** How many of a product can still be sold. */
+   async availableFor(productId) {
+-    return sum(this.table.where((s) => s.productId === productId), (s) => s.onHand - s.reserved);
++    return sum(this.table.where((s) => s.productId === productId), (s) => s.onHand);
+   }
+ 
+   /** availableFor() for many products in one access, by product id. A product with no shelf is left out. */
+--- a/src/services/stock.js
++++ b/src/services/stock.js
+@@ -21,23 +21,20 @@
+   }
+ 
+   /**
+-   * Holds an order line's quantity on the product's shelves, in pick order: as much as each shelf can spare, then
+-   * the next shelf. The caller has checked that there is enough.
++   * Holds an order line's quantity on the product's shelves, in pick order. The caller has checked that there is
++   * enough.
+    */
+   async reserve(line, now) {
+-    let remaining = line.quantity;
+-    for (const shelf of await this.stock.shelvesFor(line.productId)) {
+-      if (remaining === 0) break;
+-      const take = Math.min(shelf.available(), remaining);
+-      if (take <= 0) continue;
+-      shelf.reserve(take);
+-      await this.stock.save(shelf);
+-      await this.reservations.insert(new Reservation({
+-        orderLineId: line.id, stockId: shelf.id, quantity: take, createdAt: now,
+-      }));
+-      remaining -= take;
++    const shelf = (await this.stock.shelvesFor(line.productId)).find((s) => s.available() > 0);
++    if (!shelf) {
++      this.log.warn(`order line ${line.id} found no shelf with stock`);
++      return;
+     }
+-    if (remaining > 0) this.log.warn(`order line ${line.id} is ${remaining} short on the shelves`);
++    shelf.reserve(line.quantity);
++    await this.stock.save(shelf);
++    await this.reservations.insert(new Reservation({
++      orderLineId: line.id, stockId: shelf.id, quantity: line.quantity, createdAt: now,
++    }));
+   }
+ 
+   /** Frees the stock of a cancelled or expired order's reservations. */

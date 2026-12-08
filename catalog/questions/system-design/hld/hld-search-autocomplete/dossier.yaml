@@ -1,0 +1,241 @@
+schema: 1
+scale:
+  - "About {{searches_day}} across every language. Each search is about {{query_chars}}, and the page sends about {{requests_per_search}} while one is typed, so {{requests_day}} and {{peak_rps}} in the busiest hour."
+  - "The page answers {{browser_share}} of requests from its own memory and the edges {{edge_share}} of the rest, so serving sees {{origin_rps}}, {{origin_share}} of what is typed."
+  - "Every region holds every shard with a spare, which sets a floor. Above it, no caches would need {{fleet_no_cache}}; with them, {{fleet}}."
+  - "A week brings {{week_queries}}. Keeping those typed in the week by at least {{min_users}}, each counted once, leaves {{kept_queries}}, {{kept_share}} of them. Scores and people sketches for every query seen in the week take {{state_bytes}}."
+  - "The kept queries make {{prefixes}}. Their lists take {{prefix_bytes}} and the text {{text_bytes}}."
+  - "A node has {{node_ram}} and gives one copy of the table {{table_budget}}, so {{shards}} of {{shard_bytes}} each, {{per_shard}} for each shard in each of {{regions}}, {{fleet}} in all."
+  - "The build reads {{log_day_bytes}} of logs a day; counting on each machine first leaves {{day_shuffle_bytes}} to send, {{log_shrink}} smaller. A full build takes about {{build_h}}, and a new query can wait {{base_delay_h}} for it."
+  - "A list must show within {{target_ms}} of the last key. The page waits {{pause_ms}}, and a request that misses the edge takes {{miss_ms}} more, {{key_to_list_ms}} in all; an edge hit takes {{key_to_hit_ms}}."
+clarifications:
+  - question: How much traffic is there?
+    answer: About {{searches_day}} across every language. People type about {{query_chars}} on average. How many requests that makes is yours to work out.
+  - question: How fast must suggestions appear?
+    answer: Within about {{target_ms}} of the last key the person types, counting any wait before the page asks. Later than that and they have typed past it.
+    figures: [keystrokes:typed]
+  - question: How fresh must suggestions be?
+    answer: What is popular this week should be there within a day. When something big happens, people expect to see it within minutes.
+  - question: Should suggestions be personal?
+    answer: The main list is the same for everyone in a language and region. A person may also see their own recent searches, but nothing one person typed may ever be shown to someone else.
+  - question: What must never be suggested?
+    answer: Anything offensive, anything that reveals personal details such as a phone number or a home address, and anything a reviewer removes for legal or safety reasons.
+  - question: How quickly must a removal take effect?
+    answer: Within a few minutes everywhere, not tomorrow. A suggestion that names someone in a tragedy can do real harm while it shows.
+  - question: How many suggestions are shown?
+    answer: Up to eight under the box, best first.
+  - question: Which languages?
+    answer: Many, in many scripts. In some, people type a spelling of the sound and the keyboard turns it into characters. Accents are often left off.
+  - question: What do the search logs hold?
+    answer: Every search, with its time, the language and region, and a hashed id for the person. About {{log_bytes}} for each.
+  - question: How many different queries are there?
+    answer: About {{week_queries}} in a week, and most are typed once by one person.
+  - question: What should rank first?
+    answer: What people search most, with recent searches counting more than old ones. Last year's favourite should not hold its place for ever.
+    figures: [decay:days]
+  - question: Do I need to handle typos?
+    answer: A short note is enough. The main thing is completing what is typed.
+approaches:
+  - id: sort-on-request
+    name: Sort what matches, on every request
+    idea: Keep every popular query sorted by text, find the ones that start with the prefix, and sort them by count.
+    keyInsight: It works for long prefixes, but a one-letter prefix matches millions of queries, and short prefixes are the most common requests of all.
+    commonMistakes:
+      - Finding every query under a short prefix and sorting at request time
+  - id: tree-walk
+    name: A tree of prefixes, walked on every request
+    idea: Put the queries in a tree of prefixes, walk down to the prefix, and gather the best queries below it.
+    keyInsight: Reaching the node is quick, but gathering the best below a short prefix still visits everything under it. The work has to move to before anyone types.
+    commonMistakes:
+      - Counting searches for all time, so old favourites never fade
+  - id: stored-lists
+    name: A stored list at every prefix, built daily, with a rising list and caches
+    idea: A daily build turns the logs into a list of the best completions at every prefix, with a fading score and the rules applied. Serving holds them flat, cut into shards, and merges in a minute-old list of rising queries and a removal check. The page and the edges cache lists that are the same for everyone.
+    keyInsight: Every lookup is one read, freshness comes from a small second path, and caching works because no request carries anything personal.
+    strong: true
+    commonMistakes:
+      - Sending a request on every keystroke, even when the person is still typing
+      - Caching with no stated lifetime, so a removed suggestion lingers for hours
+wrongApproaches:
+  - id: sort-at-request
+    idea: Find every query that starts with the prefix and sort them by count while the person waits.
+    whyWrong: A one-letter prefix matches millions of queries, and short prefixes are asked for most, so the slowest case is also the most common.
+    counterexample: Someone types the single letter c, at the busiest hour.
+    probe: How many queries start with c, and how long would sorting them take, {{peak_rps}} times a second?
+    figures: [trie, topk]
+  - id: all-time-counts
+    idea: Rank each query by how many times it has ever been searched.
+    whyWrong: A query searched heavily for years outranks one people want this week, for months.
+    counterexample: A query that was popular two years ago against one that took off three days ago.
+    probe: A query people loved two years ago and one that took off this week share a prefix. Which shows first in your design, and for how long?
+    figures: [decay]
+  - id: live-updates
+    idea: Update the serving lists as each search happens, so new queries show at once.
+    whyWrong: It writes into nodes built for reads at {{peak_searches}}, each search touching every prefix of its query, and a single search reaches the lists before any rule has looked at it.
+    counterexample: A script types an offensive phrase a few thousand times in a minute.
+    probe: A script types the same phrase thousands of times in a minute. What is in the lists a minute later, and what looked at it first?
+    figures: [spike]
+  - id: personal-requests
+    idea: Send the person's id with each request so the service can tailor the list.
+    whyWrong: No two people's requests are the same any more, so neither the edge nor any shared copy can answer them, and every request reaches serving.
+    counterexample: Two people type the same two letters a second apart.
+    probe: Two people type the same two letters a second apart. Can the second person's answer come from anywhere but serving?
+  - id: no-privacy-floor
+    idea: Suggest any query that was typed often enough, whoever typed it.
+    whyWrong: One person typing their neighbour's name and street a few times can make it a suggestion everyone sees.
+    counterexample: One person searches a private name with a street, several times in a day.
+    probe: One person searches a private name and street a dozen times. Can anyone else ever see it in the box?
+    figures: [filter:candidates]
+  - id: every-keystroke
+    idea: Send a request on every key the person presses.
+    whyWrong: Most keys are typed in bursts, so most requests are answered after the person has typed past them, and the load is several times what is needed.
+    counterexample: Someone types a whole word in under half a second.
+    probe: Someone types a word in under half a second. How many requests did that send, and how many answers were still useful when they arrived?
+    figures: [keystrokes:typed]
+  - id: build-only-rules
+    idea: Apply every rule in the daily build, and nowhere else.
+    whyWrong: A removal then waits for the next build to reach people, up to {{base_delay_h}}.
+    counterexample: A reviewer removes a suggestion at nine in the morning.
+    probe: A reviewer removes a suggestion at nine in the morning. When does it stop showing?
+    figures: [filter]
+hints:
+  - level: 1
+    text: How many queries start with a single letter, and how often is a single letter typed?
+    when: They plan to search or sort at request time.
+  - level: 2
+    text: What could you work out before anyone types, so a request only has to read?
+    when: They walk a tree per request and gather results.
+  - level: 3
+    text: Last year's favourite and this week's newcomer share a prefix. What decides which shows first?
+    when: They rank by plain counts.
+  - level: 4
+    text: Something big happens at noon. When would your lists first know about it?
+    when: Their lists only change with a daily build.
+  - level: 5
+    text: Two people type the same letters. Does the second need to reach your servers at all?
+    when: They size serving for every keystroke, or put the person in the request.
+  - level: 6
+    text: A suggestion turns out to be harmful. Where is every copy of it, and how long does each live?
+    when: They filter only once, or never say how a removal takes effect.
+deepDives:
+  - question: Under a one-letter prefix there are millions of queries. How do you return the best ones within a few milliseconds?
+    goodAnswer: Rejects sorting at request time and walking the tree to gather results, because short prefixes are both the worst case and the most common. Keeps the best {{top_k}} at every prefix, worked out by the build, with a parent's list made from its children's lists. Stores the tree flat, prefix to list, so a lookup is one read, and cuts it into {{shards}} by a hash of market and prefix, since no lookup walks between prefixes. Lists hold small ids, with the text stored once, so all the lists take {{prefix_bytes}} and the text {{text_bytes}}. Stops making rows once a list holds everything below it and marks it complete, so the page filters it as typing goes on, and a request past that point finds the longest row by halving the prefix and filters it. Knows small ids only mean something inside one build, so a build's lists and its text table are loaded and swapped together, each row carrying its build number, and the suggest service cuts each key the way the build it reads was cut, and anything that outlives a build, edge tags and removals, uses a stable key hashed from market and text. On the push, says the service refuses a row whose build differs from the loaded text table, so the worst case is a missing list, never wrong text, and that stable keys keep tags right across builds.
+    push: A serving node has loaded today's prefix lists but is still using yesterday's text table. What does a person see, and what makes that impossible?
+    figures: [diagram:data, trie, topk]
+  - question: Where do the lists come from, and how do you make this week count more than last year?
+    goodAnswer: Builds once a day from the logs. Rejects all-time counts and a recount of the last seven days. Keeps a running score per query that halves every {{half_life_days}}, so each day multiplies yesterday's score and adds today's count, reading only {{log_day_bytes}} of logs, and a search from a week ago counts {{week_weight}}. Normalizes with the same code at build and serve time. Keeps only queries typed in the last week by at least {{min_users}}, each counted once, from a mergeable sketch of hashed ids kept per day for every query seen in the week, {{state_bytes}} in all. Treats each build as a version, compares it with the last before writing it, loads it into spare memory and swaps at once, and keeps the old one to go back to. On the push, sees that daily people counts can't be added, since the same person on seven days counts seven times. Merges the seven daily sketches into one. Seven different groups of thirty is about two hundred people and passes, the same thirty every day is about thirty and fails. Keeps the sketches for queries below the floor too, or a query could never climb past it.
+    push: A query is typed by about thirty people every day this week. Does it pass your floor, and how do you know whether they were the same thirty?
+    figures: [decay, build, diagram:build]
+  - question: Something big happens and people start searching it. How soon is it in the box, and how?
+    goodAnswer: Sees that a daily build can leave it out for up to {{base_delay_h}}. Rejects building more often, which never gets under {{build_h}}, and updating lists on every search, which writes into read-only nodes and skips the rules. Adds a counter over the last {{trend_window_s}} that compares each query with its own usual rate for the same hour and weekday, not the daily score, and marks it rising at {{trend_ratio}} with at least {{min_users}} typing it, publishes a few thousand per market every {{trend_step_s}}, scales each recent count to the score of a query searched that fast every day, and lets rising entries take at most two of the eight places shown. Keeps a query found in both lists once, by its stable key. Says the edge and page copies bound it to {{trend_delay_s}}. On the push, says the base score keeps it high for a few days as it fades, which is right while people still search it, and that the rising entry leaves as soon as it stops rising.
+    push: The storm passes. Its query is no longer rising, but yesterday's searches gave it a big score. How long does it stay in the lists, and is that right?
+    figures: [spike, diagram:trends]
+  - question: A list must show within {{target_ms}} of a pause. Where does the time go, and how do you keep most requests off the slow path?
+    goodAnswer: Counts the pause in the budget, so {{pause_ms}} plus {{miss_ms}} for an edge miss is {{key_to_list_ms}} against {{target_ms}}. Says the pause saves {{pause_saved}} of keys, and that shortening it trades requests for time. Keeps lists in the page so backing up costs nothing, and at the edges for {{edge_ttl_s}}, keyed only by market and prefix, so serving sees {{origin_rps}} and needs {{fleet}} instead of {{fleet_no_cache}}, the regions and shards setting a floor below which caches can't cut. Keeps the person's own recent searches on the device. Shows a reply only if the box still starts with its prefix, and filters the last list by what was typed since. On the push, says each other region takes {{region_load_down}}, inside the {{region_capacity}} it can serve, so no machines are added, but a miss now crosses farther than {{origin_rtt_ms}} and the {{slack_ms}} of slack is soon gone. Misses land late while edge hits still take {{key_to_hit_ms}}, the page shows the last list filtered meanwhile, and the edges can keep lists longer until the region is back.
+    push: One serving region goes down at the evening peak. What happens to the people it served, to the other regions and to your time budget?
+    figures: [keystrokes, load]
+  - question: How do you keep offensive and personal suggestions out, and remove one quickly?
+    goodAnswer: Filters in the build with a floor of {{min_users}}, detectors for phone numbers, addresses and ids, and classifiers and term lists for each language. Checks every answer at serve time against a removal list pulled every {{trend_step_s}}, and purges edge copies by the stable keys each is tagged with, so copies from an older build are found too, but only once every region holds the new removal list, or an edge refills from a region that has not pulled it. Keeps {{top_k}} per list against eight shown, so a removal leaves a full list. Says the page's copies cannot be purged, so their life is kept to {{browser_ttl_s}} and a removal is gone everywhere within {{removal_s}}. On the push, sees that the open page may still show its old list until its copy expires, and that each answer can carry the removal list's version so the page drops its copies when that changes.
+    push: A reviewer removes a suggestion at nine. A person opened the page a few minutes before and types its first letters. What do they see, and can you do better?
+    figures: [diagram:filter, filter, removal]
+followUps:
+  - question: Someone types a word with a spelling mistake. What do they see?
+    goodAnswer: The exact lookup finds a short or empty list. A second, smaller table of common misspellings, built from people who typed one thing and then searched another a moment later, is read only when the first list is short.
+  - question: How would you complete words in the middle of a query?
+    goodAnswer: Index each kept query under each word it contains as well as its start, in a second table, and merge it in below the prefix matches. It multiplies the rows, so only for queries above a higher bar.
+  - question: A new market launches with almost no logs. What do people see?
+    goodAnswer: Few queries pass the floor, so lists are short. Start from a related market's lists in the same language, filtered, and let local searches replace them as they pass the floor.
+  - question: What breaks first as traffic grows?
+    goodAnswer: The edge hit rate falling, so serving load climbs toward {{edge_rps}}; shard size nearing {{table_budget}}; a failed build leaving lists to age; a harmful suggestion spreading before review; and latency in regions far from serving. For each, says how they would see it and what they would do.
+  - question: How would you use who is typing without losing the caches?
+    goodAnswer: Keep the shared list as it is and fetch a small personal part separately, or rank on the device, so the shared request stays the same for everyone.
+rubric:
+  - dimension: requirements
+    strong: Asks how fast, how fresh for this week and for breaking news, whether suggestions are personal, what must never be shown and how fast a removal must act. States what is left out.
+    weak: Starts drawing a tree without asking how fresh or how safe the suggestions must be.
+  - dimension: estimation
+    strong: Works out requests from searches and typing, then what reaches each layer, and sizes serving for what is left. Sizes the lists in memory and sees that loading the next build halves what a node can use. Sketches one cacheable request.
+    weak: Sizes serving for every keystroke, or works out memory and never uses it.
+  - dimension: architecture
+    strong: A page that waits for a pause, edge copies, a suggest service over prefix shards, a daily builder from the logs, a counter for rising queries, and a removal list read by both paths. Walks a lookup and a build through every part.
+    weak: One service that reads the logs or a database on each request.
+  - dimension: deepDive
+    strong: Keeps a ranked list at every prefix made ahead, scores with a fading count, adds a rising path with its own limits, works out the latency budget and the caches, and filters at build and serve time with a privacy floor, without being pushed.
+    weak: Names a tree and caching with no mechanism, and stops at the surface on freshness or removals.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as memory for one-read lookups, a second path for freshness, minutes of lingering for caching, and lost rare queries for privacy. Names what breaks first.
+    weak: Presents choices as free, or can't say what a cached copy costs a removal.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - trie
+  - precompute
+  - decay
+  - debounce
+  - denylist
+  - k-anonymity
+safeWords:
+  - {for: trie, say: a tree of prefixes}
+  - {for: precompute, say: work done before anyone types}
+  - {for: decay, say: how old searches count}
+  - {for: debounce, say: when the page sends a request}
+  - {for: denylist, say: a list of things never to suggest}
+  - {for: k-anonymity, say: how many people must have typed a query}
+interviewerNotes: >-
+  The round is about moving work out of the request. Let them sketch, then push on four things: what serving does for a one-letter prefix, where the scores come from and how they fade, how a breaking query gets in within minutes, and what must never be shown and how fast a removal acts. Many candidates draw a tree and walk it per request; ask what a single letter costs. Strong candidates size serving after the caches, not before; if they size for every keystroke, ask what the second person to type the same letters needs. Leave time for removals, which tie caching and safety together: every copy is a place an old list lives. The numbers are theirs to work out, so don't do the arithmetic for them.
+teaching:
+  intuition: >-
+    The box has to answer before the next key, so nothing can be worked out while the person waits. A daily build does the hard part: it counts what people searched, lets older days count less, drops what must never be shown, and stores the best list at every prefix. Serving only reads one list. A small second path adds what is rising this hour, and copies in the page and at the edges answer most requests, because everyone who types the same letters gets the same list. Every copy has a short life, so a removal reaches everyone within minutes.
+  prerequisites:
+    - What a prefix is, and that many queries share one
+    - What a cache near the person does, and what its lifetime means
+    - That a batch job can read a day of logs and group rows by a key
+    - That a hash spreads keys evenly over machines
+  analogies:
+    - A shop that puts its best sellers by the door each morning, sorted by aisle. Nobody searches the warehouse when a customer asks, and a sign for today's surprise hit goes up by noon.
+    - A newspaper's front page. It is laid out before anyone reads it, copies sit in every shop, and a correction has to reach every copy, not just the printer.
+  lesson:
+    - ask: One person types "ca" into the box. What does each part do with it, and where can the list come back from?
+      goal: Follows the prefix from the page to the edge, then on a miss to the suggest service and the one shard that holds it, and says the edge answers most requests because everyone typing the same letters gets the same list, while a miss reads one stored list and nothing is ranked while the person waits.
+      figures: [diagram:start]
+    - ask: What does each shard keep, so that a prefix is answered in one read?
+      goal: Says each shard holds a row for every market and prefix with the ids of its best completions, the text of each query once by its id, and which build made the rows.
+      figures: [diagram:data]
+    - ask: How many requests does typing make?
+      goal: Works out {{peak_rps}} from searches and requests per search, and says waiting for a pause saves {{pause_saved}} of keys.
+      figures: [diagram:start, keystrokes:typed]
+    - ask: Under the letter c there are millions of queries. How do you return the best ones in a few milliseconds?
+      goal: Keeps the best list at every prefix, made by the build, with a parent's list from its children's, so a lookup is one read whatever the prefix, and the most common short prefixes cost no more than long ones.
+      figures: [diagram:data, trie, topk]
+    - ask: How big is that, and how do you fit it on machines that must also load tomorrow's copy?
+      goal: Works out {{prefix_bytes}} of lists and {{text_bytes}} of text, says half a node goes to the next build, and cuts it into {{shards}} by a hash, which loses nothing because no lookup walks from one prefix to the next.
+      figures: [diagram:data, schema:lists]
+    - ask: Walk one request from the keystroke to the list on screen.
+      goal: Walks the page's memory, the edge, a miss to one shard, the merge and the removal check, and the list coming back with how long it may be kept.
+      figures: [diagram:start, suggest]
+    - ask: Where do the lists come from, and how should this week count against last year?
+      goal: Builds daily from the logs with a running score that halves every {{half_life_days}}, says why a plain sum ranks the wrong query first, and counts different people over the week with a sketch that merges across days, since daily counts of people can't be added.
+      figures: [diagram:build, decay, schema:counts]
+    - ask: Walk a day's build from the logs to serving.
+      goal: Counts on each machine before sending, filters before ranking so nothing dropped takes a place, finishes each prefix's list from its children's, compares with the last build, writes it, and has each node load it beside the old one and swap at once, so a node always answers from one build and never half of two.
+      figures: [diagram:build, build]
+    - ask: A storm warning goes out at noon. When do people first see it in the box?
+      goal: Says the daily build is up to {{base_delay_h}} late, adds a counter of the last ten minutes that compares each query with its usual rate and counts different people, and merges rising queries into at most two places, so the large table stays read only and checked.
+      figures: [diagram:trends, spike]
+    - ask: Most requests should never reach serving. What answers them instead, and how long is it from the last key to a list?
+      goal: Puts copies in the page and at the edge, says they work only because the request carries nothing personal, works out {{origin_rps}} reaching serving and {{fleet}} against {{fleet_no_cache}}, adds the pause to a miss for {{key_to_list_ms}} against {{target_ms}}, and says an edge that restarts empty sends one request for a prefix many people miss at once.
+      figures: [diagram:start, load, keystrokes, edge-restart]
+    - ask: What must never be suggested, and where do you stop each kind? A reviewer removes one now; when is it gone?
+      goal: Keeps a floor of {{min_users}} over the week, detectors and classifiers in the build, a removal check at serve time every minute, and edge clears only once every region holds the removal, by stable keys so copies from older builds are found, and says the page's copies make it gone everywhere within {{removal_s}}.
+      figures: [diagram:filter, filter, schema:removals, removal]
+    - ask: What gives way first as traffic and content grow, and what does serving do when the build or a feed fails?
+      goal: Names the edge hit rate, shard memory, a failed build, a harmful suggestion spreading and far regions, says a build that fails its checks is never written and a bad one is swapped back from the store, and that serving falls back to the daily lists without the counter and to the last removal list without the list, never to none.
+      figures: [diagram:build, bad-build, feeds-stop]
+  practiceVariants:
+    - change: Suggestions must also come from each signed-in person's own history, ranked with the shared list.
+      teaches: How to keep the shared request cacheable, and where a personal part is fetched or ranked.
+    - change: Complete words anywhere in a query, not only at its start.
+      teaches: Indexing each query under every word, what it does to memory, and how to merge two lists.
+    - change: Removals must take effect within ten seconds everywhere.
+      teaches: What every cached copy costs, and how a version on each answer lets the page drop its copies.

@@ -1,0 +1,240 @@
+<section step="1">
+<p>An airline site looks like a shop with a stock count, and for each seat it is. Three things make it harder. Travelers look at flights far more often than they buy, across more combinations than any one database could price in the time they will wait. A seat is one of a kind, and a traveler needs minutes to pay while nobody else takes it. And money must be exact: the charge matches the price shown, to the cent, even when the fare changes under the traveler, and even when the bank answers late or not at all. A weak answer searches the seat database and charges whatever the price has become. A strong one keeps search apart from selling, fixes the price when the seat is held, and can say what happens to every payment that goes wrong. So we start by asking how big the airline is, and what is already built.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How big is the airline, and how far ahead can people book?</p><p><b>Interviewer:</b> About {{flights_per_day}}, each with {{seats_per_flight}}, about {{load_factor}} full. Flights go on sale {{horizon_days}} ahead.</p></div>
+<div class="talk"><p><b>You:</b> How many searches does each booking take?</p><p><b>Interviewer:</b> About {{look_to_book}}. Travelers browse a lot and flex their dates.</p></div>
+<div class="talk"><p><b>You:</b> How fast must search be, and how fresh?</p><p><b>Interviewer:</b> Results in about two seconds. Seats left may be a few seconds behind. But the seat a traveler holds and the price they pay must be exact.</p></div>
+<div class="talk"><p><b>You:</b> Do travelers pick exact seats and bags?</p><p><b>Interviewer:</b> Yes, both are paid extras, and the seat numbers are part of the hold.</p></div>
+<div class="talk"><p><b>You:</b> What does the payment system offer?</p><p><b>Interviewer:</b> It can set money aside on a card, take it later, or release it. It makes a retried request safe when you send a key. Sometimes it answers pending. Card details never reach the booking side.</p></div>
+<div class="talk"><p><b>You:</b> What if a fare changes while someone is checking out?</p><p><b>Interviewer:</b> You decide. The charge must equal the price the traveler saw, to the cent.</p></div>
+<div class="talk"><p><b>You:</b> How long may a seat be held while a traveler pays?</p><p><b>Interviewer:</b> That is yours to decide too.</p></div>
+
+<h3>What we will build</h3>
+<p>One airline's own site, selling direct flights and one-stop connections on its own network. It must do six things:</p>
+<ul>
+<li>Search routes and dates, with connections, and show fares by class.</li>
+<li>Hold the seats a traveler picks, bags included, while they pay.</li>
+<li>Take payment for the fare, the taxes, the seats and the bags.</li>
+<li>Issue tickets.</li>
+<li>Tell the traveler the outcome, on the page and by email.</li>
+<li>Stay correct when a payment fails, is slow, or is repeated.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never twice.</b> A seat is sold once, whatever fails or retries.</li>
+<li><b>Exact.</b> The charge equals the price shown, in whole cents, and the lines add up to the total.</li>
+<li><b>No charge without a ticket.</b> Money is only taken for seats that are sold.</li>
+<li><b>Nothing lost.</b> A failed or slow payment never loses a booking and never books a seat twice.</li>
+<li><b>Holds end on time.</b> A seat nobody pays for comes back, even if a worker is down.</li>
+</ul>
+<p>We leave out partner airlines, loyalty points, changes and exchanges, and refunds beyond the automatic ones when a booking fails.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Each day the site sells {{seats_sold_day}}. That is {{bookings_day}}, and with {{look_to_book}} it is {{searches_day}}: {{search_qps}} on average and {{peak_search_qps}} at peak, at {{peak_factor}} times the average. That traffic alone is small. One small fleet could serve it.</p>
+<p>The number to notice is what one search costs. A search considers {{itineraries_per_search}}, with {{fares_per_itinerary}} priced on each, so there are {{lookups_per_search}} behind every query. If every search read the inventory store, the peak would be {{live_lookups}}, against the {{inventory_read_cap}} it can serve. That is {{live_over_store}} what it can take, and serving it live would need {{stores_if_live}} copies of the inventory store, all busy with reads while the same data must also sell seats. {{fig:load}} draws the gap to scale.</p>
+<figure data-figure="load"></figure>
+<p>Selling is small beside it. Holds come at {{peak_hold_qps}} at peak, and at most {{open_holds}} are open at once, keeping {{held_seats}} between them, spread over {{flight_dates}} that are on sale when each date counts. That is far less than one seat per flight on average, so holding does not starve sales, though a popular flight takes more than its share. Counting each date, every flight carries {{fare_buckets}}, so {{fare_rows}} are on sale in all. The whole search copy of them is {{index_bytes}}, which fits in memory on one machine. This system is hard because of the gap between searching and selling, and because money is exact, not because of its size.</p>
+
+<h3>The API</h3>
+<p>Four calls do the work. Search never touches the seats.</p>
+<pre><code>GET /v1/search
+  query:   from, to, dates (with flex), travelers
+  returns: cheapest fare for each class, with a stale-by mark</code></pre>
+<pre><code>POST /v1/holds
+  body:    bookingId (made by the client), itinerary, fare class, seats, bags
+  returns: booking, price lines in cents, total, heldUntil, or taken</code></pre>
+<p class="note">The client makes the booking id, so a retried hold finds the same booking instead of making a second one.</p>
+<pre><code>POST /v1/bookings/:id/pay
+  body:    the payment system's token for the card
+  returns: paying, then confirmed or released</code></pre>
+<pre><code>GET /v1/bookings/:id
+  returns: held, paying, confirmed or released, and the tickets</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. A flight is one row for each date. <code>seats</code> has a row for every seat of every flight, and its <code>state</code> and the booking that holds it are the whole truth about a seat. A <code>quotes</code> row fixes a price, one amount for each line, all in whole cents, and its total is their exact sum. <code>bookings</code> are born as a hold and carry the quote and the time the hold ends. <code>payments</code> has one row for each attempt to take money, keyed by the booking and the attempt. <code>booking_events</code> holds the work written in the same transaction as a sale. All of one flight's seats sit in one database, so one transaction can change several seats together. Flights are spread over databases by flight id.</p>
+<figure data-figure="schema"></figure><p>{{fig:schema-pay}} adds the two tables that sit beside a booking: one row for each attempt to take money, and the work written in the same transaction as a sale.</p><figure data-figure="schema-pay"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the traveler. A gateway splits the two kinds of request. Search goes to the search service, which reads only its own copy of the flights. Holds and payments go to the booking service, which keeps nothing itself and decides nothing about a seat alone: it asks the pricing service for a price and the inventory store to take or sell seats. Money goes through the payment system. Every committed change, to a fare or to a seat, goes out on a queue of booking changes. That queue feeds the search copy and the notifier. A payment reconciler looks for bookings whose payment answer is missing and settles each one. A change can arrive twice, so the notifier records each message it has handled and skips a repeat. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Searching for flights</h3>
+<p>This is the path that runs {{peak_search_qps}} at peak. {{fig:search}} walks it. Notice that the search node never leaves its own machine for the flights, and that the answer says how old it may be.</p>
+<figure data-figure="search"></figure>
+
+<h3>Holding seats at a price</h3>
+<p>{{fig:hold}} shows a hold. The price comes first, from one place, and is stored with the hold. The seats are then taken in one transaction. The framed step runs instead of the later ones when a seat is gone.</p>
+<figure data-figure="hold"></figure>
+
+<h3>Paying and getting tickets</h3>
+<p>{{fig:pay}} is the longest path, and the order of its steps is the point. The money is only set aside before the sale. It is taken after the seats are sold, by a job written with the sale, so money can never be taken for seats that were lost. The framed steps run instead when the card is declined.</p>
+<figure data-figure="pay"></figure>
+
+<h3>Settling a payment with no answer</h3>
+<p>Sometimes the payment system says pending, or the reply is lost, or a server dies between two steps. {{fig:reconcile}} shows the job that deals with those. It runs on its own, with nobody waiting for it.</p>
+<figure data-figure="reconcile"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Search has to cover huge numbers of combinations without slowing the sale of seats. A hold has to be exact in two ways, one seat for one traveler and one price for one total. And a payment must stay correct when it fails or comes late.</p>
+
+<h3>Search across huge combinations</h3>
+<p>A traveler wants the cheapest fare in each class, with connections, on flexible dates, in about two seconds. We saw the load in {{fig:load}}: serving search from live seat data would be {{live_over_store}} what the inventory store can serve, and that store has a day job, selling seats. Browsing must never be able to slow a sale. There are three ways to answer.</p>
+
+<h4>Option 1: read the inventory store for every search</h4>
+<p>Always exact and nothing extra to run. But the arithmetic above kills it: {{live_lookups}} against {{inventory_read_cap}}, and the extra stores it would need hold the same rows that holds must lock.</p>
+
+<h4>Option 2: cache each query's result</h4>
+<p>Cheap to add. But a query is a route, dates, flex and travelers, so many are asked once, and every miss still costs the {{lookups_per_search}} behind a search. A cached result also goes stale as soon as a fare moves. With fare changes arriving at {{fare_change_qps}}, there is no tidy way to know which cached results hold the fare that changed.</p>
+
+<h4>Option 3: a copy of the flights, fed by changes</h4>
+<p>Keep every flight on sale, with its fares by class and seats left, in a copy built for search: {{index_bytes}} in all, which fits in memory on every search node. Any node can then answer any search from its own memory, with nothing crossing a network for each lookup. The copy is fed by the queue of booking changes. {{fig:index-build}} shows how: the pricing service sends fare changes, the inventory store sends seat changes, and each node applies every change, which at {{fare_change_qps}} is easy work. A node that restarts loads a snapshot first, then catches up from the queue, and only then serves. Each snapshot records the queue position it reached and is rewritten every few minutes. The queue keeps a day of changes, so the changes after any snapshot are always there to replay, and a few minutes of them take a node seconds to apply. Each change carries a version from its source: the pricing service numbers the changes to each fare, and the flight's database numbers the changes to its seat counts. A node keeps the last version of each it has applied and applies only a newer one. A change that arrives twice or out of order then does no harm, and a fare change is never dropped because a seat change for the same flight came first.</p>
+<figure data-figure="index-build"></figure>
+<p>The fleet is sized from the peak. At {{peak_search_qps}} and a node's limit of {{search_node_qps}}, planning to use {{target_util}} of each, it is {{search_nodes}}, one of them spare.</p>
+<figure id="search-options"><table class="compare">
+<thead><tr><th>Read the inventory store</th><th>Cache each query</th><th class="picked">A copy fed by changes, with a short result cache<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always exact</li><li>Nothing extra to build</li></ul></td><td><ul><li>Cheap on a repeat</li></ul></td><td class="picked"><ul><li>Search never touches the seats</li><li>Answers from memory</li><li>Any node answers any search</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{live_over_store}} what the store serves</li><li>Browsing slows the sale of seats</li></ul></td><td><ul><li>Every miss costs a full search</li><li>No way to find a stale entry</li></ul></td><td class="picked"><ul><li>Up to {{index_lag_s}} behind</li><li>A new system to build and watch</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to answer a search</figcaption></figure>
+<p>{{fig:search-options}} compares them. <b>We choose the copy fed by changes</b>, with a cache of recent results for popular routes in front of it that keeps each answer only a second or two and adds that age to the stale-by mark, so an answer is never older than the mark says. The copy turns a load the inventory store could never carry into reads from memory, and the cost is that an answer can be a few seconds old. That is acceptable only because search is never what decides: the hold is.</p>
+<div class="talk"><p><b>Interviewer:</b> What if the copy falls far behind?</p><p><b>You:</b> Each node knows the age of the newest change it has applied, and puts it on every answer as the stale-by mark. Past a limit a node reports itself unhealthy and the gateway sends searches to the others. If all are behind, results still show, with a warning, and the holds that follow are still exact.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A result shows a seat that has just gone.</b> {{fig:stale}} shows it. The copy is at most {{index_lag_s}} behind, so a traveler can pick a seat taken a moment ago. The hold refuses and changes nothing, and the traveler picks again. At the estimates that is about {{refused_day}}, a small share of holds.</li>
+<li><b>A node restarts at the peak.</b> It loads its snapshot and catches up before serving, and the spare node covers it. Without the spare, the others would run past the {{target_util}} we planned, though still under their limit.</li>
+<li><b>The queue stalls.</b> The stale-by mark grows, nodes drop out of service one at a time, and search warns the traveler. Selling is unaffected.</li>
+</ul>
+<figure data-figure="stale"></figure>
+
+<h3>Holds that are exact in seat and in price</h3>
+<p>Two things must be exact once a traveler presses hold. The seat must go to one traveler. And the price must stay the one on the screen, because fares move all the time. We take the seat first.</p>
+
+<h4>Option 1: read the seat, then write it held</h4>
+<p>The danger is a check followed by an act. The service reads seat <code>14A</code> as free and writes it held. Another request does the same between the read and the write, and both travelers are told they hold it. Careful code only narrows the gap.</p>
+
+<h4>Option 2: a lock in a shared cache</h4>
+<p>Fast, and expiry comes built in. But the cache is not where the seat is sold. A failover can lose a lock while the first traveler is still paying, and a second traveler takes the seat, so two people pay for one.</p>
+
+<h4>Option 3: one statement that changes only free seats</h4>
+<p>Make the check and the change one statement, run by the database under the row's lock. It is a conditional update: it sets each seat to held for this booking only if the seat is free, or held with an end time already past. {{fig:race}} shows two travelers asking for one seat. The second statement waits for the first one's row lock, then checks the committed row, finds it held, and changes nothing. The service compares the rows changed with the seats asked for, and rolls the transaction back if it is short, so a hold is all the seats or none. A fare class can sell only so many seats, so the same transaction first locks the flight's row, which holds each class's limit, and counts the seats of the chosen class that are sold or held live. If the class is full, the hold is refused like a taken seat, so the last seat at a cheap fare goes to one traveler. Because only live holds are counted, a lapsed hold stops counting on its second, with no worker. Rows are always locked in seat order, so two holds of several seats cannot each wait for the other.</p>
+<figure data-figure="race"></figure>
+<p>The end time is written on each seat's row, and on the booking for the traveler's page, and it is part of the rule: a hold past its time is free, as judged by the database's own clock. It sits on the seat on purpose. Pressing pay moves the end time on those same rows, so a statement that turns a hold to paying and one that takes a lapsed seat wait on the same row lock, and only one can win. So a hold ends on its second with no worker involved, and the clocks of the many booking servers do not matter. The same worker that settles payments also tidies the holds that have ended, marking them released and sending the seat change out, so the search copy and the counts catch up. If it stops, seats can still be taken; only the picture is behind. Behind the statement stands a second guard: <code>ticket_id</code> is unique on a seat, and a sale writes its tickets in the same transaction, so even a bug in the state rules cannot give two tickets to one seat.</p>
+<p>{{fig:lapse}} follows a hold nobody pays for: another traveler takes the seat the moment its time has passed, with no worker involved, and the sweep only tidies the picture afterwards.</p>
+<figure data-figure="lapse"></figure>
+<figure id="take-options"><table class="compare">
+<thead><tr><th>Read, then write</th><th>A lock in a cache</th><th class="picked">One statement that changes only free seats<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Easy to write</li></ul></td><td><ul><li>Very fast</li><li>Expiry comes built in</li></ul></td><td class="picked"><ul><li>Check and change are one step</li><li>All or nothing for several seats</li><li>The end time is in the row</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Two travelers can both be told yes</li></ul></td><td><ul><li>A failover can lose a lock</li><li>The lock and the database can disagree</li></ul></td><td class="picked"><ul><li>Rules must fit in one statement</li><li>A loser still costs a transaction</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take a seat</figcaption></figure>
+<p>{{fig:take-options}} compares them. <b>We choose one statement that changes only free seats</b>, because the database that stores the seat is then the only thing that decides it.</p>
+
+<h4>The price: work it out again, or fix it with the hold</h4>
+<p>Fares change at {{fare_change_qps}} across the whole network, and each fare changes about {{fare_changes_each}} a day. A hold lasts {{hold_s}}, so about {{change_in_hold}} of holds see their fare change before they end, which is {{price_moved_day}}. That is rare for one traveler and routine for the airline. {{fig:fare-change}} follows one such hold. If the price is worked out again when the traveler pays, the traveler agreed to one price and is charged another. So the pricing service, the one place that works a price out, returns every line in whole cents: the fare, each tax, the seats and the bags. Each line is rounded once, in that service, and the total is the exact sum of the lines, so what is shown and what is charged never differ by a cent. The booking stores that price with the hold and charges exactly it.</p>
+<figure data-figure="fare-change"></figure>
+<figure id="price-options"><table class="compare">
+<thead><tr><th>Work out the price again at payment</th><th class="picked">Fix the price when the hold is made<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="2">Good</td></tr>
+<tr><td><ul><li>The airline always gets the current fare</li></ul></td><td class="picked"><ul><li>The charge equals the price shown</li><li>One place decides every price</li></ul></td></tr>
+<tr class="label"><td colspan="2">Bad</td></tr>
+<tr><td><ul><li>Agreed to one price, charged another</li><li>Travelers abandon or dispute the charge</li></ul></td><td class="picked"><ul><li>The airline carries a rise while the hold lives</li><li>A new hold needs a new price</li></ul></td></tr>
+</tbody></table><figcaption>Two ways to settle the price</figcaption></figure>
+<p>{{fig:price-options}} compares them. <b>We choose to fix the price when the hold is made</b>, because the traveler's agreement is to the price they saw, and the cost, a fare that rose for at most {{price_moved_day}} while a hold was open, is small and bounded by the length of the hold.</p>
+<div class="talk"><p><b>Interviewer:</b> A traveler flies two legs, on two flights. Those seats live in two databases. How is that a hold?</p><p><b>You:</b> The booking takes each leg in turn, in a fixed order of flight, with the same booking id and the same end time. If a later leg is refused, it releases the earlier ones. If the booking service dies between legs, the earlier hold simply lapses at its time, since the end time is in the row. Paying moves each leg to paying in the same order, and money is asked for only once every leg has moved; if one can't, the others go back to held. The sale then sells each leg in turn, and the sale of a leg already sold to this booking changes nothing, so a repeated sale is safe. The jobs to take the money and send the tickets are written only with the last leg's sale, so a crash between two legs takes no money. The reconciler finishes such a booking: it sells the rest if every leg is still this booking's. Otherwise it puts the sold legs back, releases the booking, then voids the money, so nobody pays for half a trip.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A fare rises while a hold lives.</b> The airline carries the difference on at most {{price_moved_day}}. Holds are not extended, so a traveler who returns later gets a new hold and a new price, shown before they pay.</li>
+<li><b>A retried hold request.</b> It carries the booking id the client made, so it finds the same booking and does not take seats twice.</li>
+<li><b>The database's clock jumps.</b> Holds end early or late by the jump. Keep it synchronised, and refuse to serve if it has drifted far.</li>
+<li><b>The primary of a flight's database fails.</b> A copy takes over. Every transaction waits for one copy to confirm it before the traveler is answered, so no sold seat is lost, at a cost of a millisecond or two.</li>
+</ul>
+
+<h3>A payment that fails or comes late</h3>
+<p>A hold has one time and a payment takes its own. A traveler who presses pay near the end of a hold can be approved after it has run out, when another traveler may hold the seat. A reply can be lost, a message can arrive twice, and a server can die between selling the seats and taking the money. {{fig:booking-life}} shows the life of one booking, and each fork is a place the money can go wrong.</p>
+<figure data-figure="booking-life"></figure>
+
+<h4>Option 1: charge the card, then sell the seats</h4>
+<p>The money is certain before the sale. But every time the seats are gone, the traveler sees a charge and a refund, and a slow bank that answers late charges for a seat that now belongs to someone else.</p>
+
+<h4>Option 2: sell on the hold, take the money in full at once</h4>
+<p>One call to the payment system. But a payment started near the end of the hold can be approved after it, when the seat is another traveler's. {{fig:late-pay}} lays out that case second by second, and the plain countdown charges a traveler who gets no seat.</p>
+<figure data-figure="late-pay"></figure>
+
+<h4>Option 3: set aside, sell, then take, with a job to settle doubts</h4>
+<p>Pressing pay changes the hold, in one statement that works only while the hold is still live, and keeps it {{pay_grace_s}} more. Nobody else can take a seat in that time. The payment system answers within {{auth_timeout_s}} or says pending, so the paying time is {{grace_over_timeout}} its longest answer, with room for a retry and a status check. Money is set aside with a key made from the booking and the attempt, so a retry is one payment. When it is approved, one transaction sells the seats, writes the tickets, confirms the booking, and writes two jobs, one to take the money and one to send the email, only if the seats are still this booking's. Those jobs are an outbox written with the sale, so a crash after the sale loses nothing: the jobs are still there. Each job is keyed by booking and kind. The booking service runs the capture jobs and the notifier the emails, and each records a job as done once it has finished, so a message that arrives twice, as in {{fig:duplicate}}, is done once. A worker can still die after doing a job and before recording it, and then the job runs again. The capture carries the attempt's key, so the payment system takes the money once; an email may go twice, which is harmless.</p>
+<figure data-figure="duplicate"></figure>
+<p>Some attempts still end without an answer. The reconciler looks every few seconds for bookings still paying whose time has run out, asks the payment system about each by its key, and settles it. If the money is set aside and the seats are still this booking's, it runs the same sale as a normal payment. Otherwise it first moves the booking from paying to released, in one statement that works only while it is still paying. That frees the seats and, if another traveler has taken them, marks the booking so the notifier offers a rebooking. Only once that has committed does it cancel the attempt by key, so an approval still pending is voided when it lands. {{fig:uncertain}} puts the sizes on this. Of {{pay_attempts_day}}, about {{unknown_day}} have no answer in time, which is only a few a minute, and about {{late_day}} of those answer after the paying time. That is a small load for one job. It is safe to run several, or to race the booking service, because both outcomes start with a statement on the booking that works only while it is still paying: a sale or a release. One wins and the other changes nothing and stops. Money is voided only after a release has won, so no booking is both sold and voided.</p>
+<figure data-figure="uncertain"></figure>
+<figure id="pay-options"><table class="compare">
+<thead><tr><th>Charge, then sell</th><th>Sell on the hold, charge in full</th><th class="picked">Set aside, sell, then take<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Money is certain before the sale</li></ul></td><td><ul><li>One call to the payment system</li></ul></td><td class="picked"><ul><li>Money is taken only for sold seats</li><li>A late approval loses nothing</li><li>Every retry is safe by key</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A refund whenever the seats are gone</li><li>A late approval charges for nothing</li></ul></td><td><ul><li>A late approval charges for a seat sold to someone else</li></ul></td><td class="picked"><ul><li>Three calls instead of one</li><li>A job to settle the unclear ones</li></ul></td></tr>
+</tbody></table><figcaption>Three orders for paying and selling</figcaption></figure>
+<p>{{fig:pay-options}} compares them. <b>We choose to set the money aside, sell, then take it</b>, because the only step that takes money is written by the sale itself, so no failure or timing can take money for seats that were not sold.</p>
+<div class="talk"><p><b>Interviewer:</b> The booking service dies just after the approval, before the sale. What does the traveler see?</p><p><b>You:</b> The money is set aside and the seats are paying. When the paying time runs out the reconciler asks by key, finds the approval, sees the seats are still ours, and sells. Meanwhile the traveler's page, which keeps asking for the booking, says it is still confirming and that nothing will be taken if the seats are lost.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Taking the money fails after the sale.</b> Money set aside stays set aside for days, so the job retries for days. If it still fails, the booking goes to a person. The tickets stay sold.</li>
+<li><b>An approval lands after the seats went to someone else.</b> The reconciler voids it by key and the traveler is offered a rebooking. Nothing is taken.</li>
+<li><b>The payment system is down.</b> Holds turn to paying and then lapse after {{pay_grace_s}}. Travelers see a clear failure and nothing is taken.</li>
+<li><b>The reconciler is down.</b> Seats can still be taken, and unclear payments wait for it. Nothing is lost, because the approval is still set aside and can be voided by key later.</li>
+</ul>
+<p>{{fig:pay-down}} draws the payment system being down: the hold turns to paying, no answer comes, the seats lapse after the paying time, and the reconciler releases the booking and voids the attempt once the payment system is back.</p>
+<figure data-figure="pay-down"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The search copy falls behind the changes</td><td>The stale-by age rising, and refused holds climbing</td><td>Add capacity to apply changes, and take lagging nodes out of service</td></tr>
+<tr><td>One popular flight's database during a fare sale</td><td>Lock waits and holds that change nothing rising for that flight</td><td>Offer nearby seats automatically, and put a line in front of that flight</td></tr>
+<tr><td>The payment system slows</td><td>Pending answers rising, paying bookings lapsing</td><td>Pause new payments, let the reconciler settle, and ask the payment team for room</td></tr>
+<tr><td>The reconciler falls behind</td><td>The age of the oldest paying booking past its time</td><td>Add workers, which is safe because a sale is one statement</td></tr>
+<tr><td>Jobs to take money keep failing</td><td>Jobs waiting for hours</td><td>Retry with a delay and send what is left to a person</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A separate copy for search.</b> Search never slows a sale, and in exchange results can be a few seconds old and a hold can find a seat just gone.</li>
+<li><b>The price fixed at the hold.</b> The traveler pays what they saw, and the airline carries a rise while the hold lives.</li>
+<li><b>Money set aside, then taken after the sale.</b> No charge without a ticket, at the cost of extra calls and a job that settles the unclear ones.</li>
+<li><b>Holds that end by their own time.</b> Nothing has to run for a seat to come back, at the cost of a picture that lags until the sweep.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>The stale-by age of search nodes, and the share of holds the store refuses.</li>
+<li>Search latency at the middle and the tail, and hits on the result cache.</li>
+<li>Pending payment answers, and the age of the oldest paying booking.</li>
+<li>Jobs waiting to take money or send email, and how many repeat.</li>
+<li>Holds that see a fare change, and the size of the difference the airline carries.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Changes and exchanges, through the same seat store and the same price rules.</li>
+<li>Partner airlines, whose seats are asked live and cannot be copied.</li>
+<li>Several regions, with search copies near travelers and one home for each flight's seats.</li>
+<li>A line in front of a flight for a very popular sale.</li>
+</ul>
+</section>

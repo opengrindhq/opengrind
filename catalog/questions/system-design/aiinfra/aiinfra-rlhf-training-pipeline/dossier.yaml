@@ -1,0 +1,382 @@
+schema: 1
+scale:
+  - >-
+    Each of the four models has {{params}}. The two being trained keep {{train_bytes}} a parameter, {{trainable_bytes}} each; the two frozen ones keep {{frozen_bytes}} a parameter, {{frozen_one}} each. All four come to {{four_bytes}}, which alone would fill {{min_chips}}.
+  - >-
+    The trainer is {{trainer_chips}}. Each holds {{trainer_chip_bytes}}: its share of both trained models, a share of the previous version at sixteen bits and {{act_bytes}} of activations, leaving {{trainer_left}}.
+  - >-
+    An iteration takes {{batch_prompts}}, averaging {{prompt_tokens}} in a prompt and {{resp_mean}} in an answer, with answers capped at {{resp_cap}}. One generator machine of {{chips_per_machine}} reads the prompts in {{prefill_s}} and writes the batch in {{gen_s}}. A decode step with the whole batch live takes {{step_full_s}}, bound by compute, and one with only long answers left takes {{step_tail_s}}.
+  - >-
+    The generator has {{gen_free}} for the attention cache after the policy. A batch at average length needs {{kv_mean_batch}}; with its held-out slice it stops fitting once the average answer passes {{resp_fit}}. Writing in the trainer's layout would gather the whole policy every step and take {{naive_gen_h}} a batch.
+  - >-
+    Scoring a batch takes {{score_one_chip_s}} for each frozen model. Training it takes {{train_s}}. Sending new weights to the generator takes {{sync_s}}. The operation counts leave attention out: with layers {{hidden}} wide it adds a share of {{attention_share}} at the longest sequence.
+  - >-
+    Side by side, an iteration lasts until training ends or the batch's last scores are in, {{score_tail_s}} after writing ends, whichever is later, plus the sync: {{iter_s}}. In turn it would take {{turn_s}}. The generator has {{gen_spare_s}} spare each iteration, enough for one held-out reading every {{eval_every}}.
+  - >-
+    With the frozen models shared across experiments, one experiment takes {{exp_chips}}, of which {{pool_chips}} is its share of the pool on average, though it needs {{burst_chips}} while its answers end; an iteration costs {{pipe_cost}}, or {{pipe_cost_busy}} with the pool counted at full use. All four models on the trainer would cost {{colo_cost}} at {{colo_iter_s}} an iteration; scoring of its own, {{ded_chips}}, would cost {{ded_cost}}; in turn, {{turn_cost}}.
+  - >-
+    One experiment of {{iterations}} runs {{exp_hours}} and costs {{exp_cost}} at {{price}}. {{experiments}} at once hold {{fleet_chips}}, {{pool_total}} of them in the pool.
+  - >-
+    The drift target is six nats an answer. A held-out reading of {{heldout_prompts}} has a standard error of at most {{win_se}}; comparing two separate windows of {{avg_window}} and acting on three errors of their gap gives a margin of {{win_drop}}. The readings cost {{heldout_share}} of an experiment.
+  - >-
+    A checkpoint is {{ckpt_bytes}}. Copying it to machine memory pauses training {{snapshot_s}} and writing it takes {{ckpt_write_s}}. An experiment is interrupted about every {{exp_mtbf_h}}, so the best interval is {{ckpt_every}}. A notice needs {{notice_s}} to end in a committed checkpoint.
+clarifications:
+  - question: >-
+      How big are the models, and where do they start?
+    answer: >-
+      The model to tune is a dense model of {{params}} that already follows instructions. The reward model is the same size, from the same start. Assume every model in the loop is that size.
+  - question: >-
+      Where do the preferences come from? Do I run the raters?
+    answer: >-
+      No. Another team runs the labelling: raters compare two answers to one prompt and pick one. You get pinned snapshots of cleaned pairs. Rater assignment and agreement are theirs.
+  - question: >-
+      What hardware is there, and what does it cost?
+    answer: >-
+      Machines of {{chips_per_machine}}, each accelerator with {{hbm_bytes}} of memory, {{hbm_bw}} of memory bandwidth and {{peak_flops}} of dense sixteen-bit compute, {{net_bw}} to other machines and {{host_bw}} to its own machine's memory. Round numbers. Time costs {{price}}.
+  - question: >-
+      How many experiments run at once, and how big is one?
+    answer: >-
+      About {{experiments}} at busy times. A typical one takes {{batch_prompts}} an iteration, prompts of {{prompt_tokens}} and answers of {{resp_mean}} on average, capped at {{resp_cap}}, for about {{iterations}}.
+  - question: >-
+      Do experiments share starting models and reward models?
+    answer: >-
+      Mostly. A handful of starting versions and reward versions are in use at a time, and most experiments are a new config on one of them.
+  - question: >-
+      What does a team get at the end, and who decides it ships?
+    answer: >-
+      Candidate weights and the readings behind them. Releasing is decided by the evaluation platform. But a run that is quietly getting worse should not keep burning accelerators.
+  - question: >-
+      After a failure, must the run be repeatable?
+    answer: >-
+      It must be the same run: no batch trained twice or skipped, and the same settings carried across. Bit for bit is not promised.
+  - question: >-
+      Are there rater pairs I can keep apart from the reward model's training?
+    answer: >-
+      Yes. The labelling team can hold back pairs on prompts you name, and you decide what they are used for.
+  - question: >-
+      How often does hardware fail, and can work be taken back?
+    answer: >-
+      One machine is interrupted about every {{machine_mtbf_h}}. The scheduler can also take accelerators back for higher-priority work, with a notice that is usually a couple of minutes and sometimes less.
+  - question: >-
+      Who places the experiments on the cluster?
+    answer: >-
+      The cluster scheduler, which you call. Fair sharing between teams is its job, not yours.
+  - question: >-
+      What is left out?
+    answer: >-
+      Rater quality, model-written feedback in place of raters, the release decision, cluster scheduling, and the supervised tuning, private-data removal and memorisation tests that come before your starting model.
+approaches:
+  - id: one-job
+    name: One training job with the method's loop inside it
+    idea: >-
+      Load all four models into one training job on enough accelerators, write answers with the training code, score them, train, and repeat. Save the policy now and then, and keep the weights with the highest reward.
+    keyInsight: >-
+      It runs, slowly. Writing in the training layout gathers the whole policy every step, {{naive_gen_h}} a batch, and the highest reward is exactly where a fooled reward model is most wrong.
+    commonMistakes:
+      - Writing answers with the training code and layout
+      - Keeping the weights with the highest reward
+  - id: split-in-turn
+    name: A trainer and a generator, in turn, each experiment with its own scoring
+    idea: >-
+      Write answers on a machine laid out for inference, score them on the experiment's own copies of the frozen models, then train. A penalty of fixed strength keeps the policy near its start. Save the policy and the value model.
+    keyInsight: >-
+      Writing is now fast, {{gen_s}}, but each half waits for the other, so an iteration takes {{turn_s}}; scoring copies sit idle much of the time; the right penalty strength is found by trial.
+    commonMistakes:
+      - Running writing and training strictly in turn with no sum showing which sets the pace
+      - Giving every experiment its own frozen models
+  - id: pipelined-shared-guarded
+    name: Writing and training side by side, a shared scoring pool, a steered penalty, held-out readings and resumable checkpoints
+    idea: >-
+      The trainer trains on the last batch while one generator machine writes the next with the previous version, every batch tagged with its writer and checked to be exactly one version old, and weights sent slice to slice in {{sync_s}}. Frozen models live in a pool shared by version, work shared by tokens. A penalty on drift from the start is steered to a target, and a separate preference model the policy never trains on reads a held-out win rate that, with length and repetition, drives a stop rule. Checkpoints hold the trained state and the previous version, name the frozen models, and a resume trains again on the batches already committed.
+    keyInsight: >-
+      Every choice follows from the bytes and the seconds: two trained models eight times the frozen ones, training setting the pace at {{train_s}}, and a reward that can rise while real quality falls. An iteration takes {{iter_s}} and an experiment costs {{exp_cost}}.
+    strong: true
+    commonMistakes:
+      - Calling the data current without counting the versions since it was written
+      - Comparing a single best reading with the latest one, so noise stops runs
+wrongApproaches:
+  - id: weights-only
+    idea: >-
+      Size memory by the four models' weights alone.
+    whyWrong: >-
+      The two trained models also keep gradients, masters and two moments, eight times their weights. All four come to {{four_bytes}}, which alone fills {{min_chips}}, before activations or any attention cache.
+    counterexample: >-
+      The plan fits four models of {{params}} on two machines because their weights add to a little over half a terabyte.
+    probe: >-
+      Which of the four models are being trained, and what does a trained model hold besides its weights?
+    figures: [memory]
+  - id: write-in-training-layout
+    idea: >-
+      Write answers with the training code, on the trainer's accelerators in the trainer's layout.
+    whyWrong: >-
+      With the state shared out across the trainer, every decode step gathers the whole policy over the network, so a batch takes {{naive_gen_h}} instead of {{gen_s}} on a machine laid out for inference.
+    counterexample: >-
+      Each answer is up to {{resp_cap}}, and every one of those steps needs every weight of the policy.
+    probe: >-
+      To write one token, what does each accelerator need to read, and where is it?
+    figures: [phases]
+  - id: strictly-in-turn
+    idea: >-
+      Write a batch, then train on it, then write the next, always with the newest policy.
+    whyWrong: >-
+      Each half idles while the other works, so an iteration takes {{turn_s}} and costs {{turn_cost}}, against {{iter_s}} and {{pipe_cost}} with the two side by side.
+    counterexample: >-
+      Training takes {{train_s}} and writing {{gen_s}}, one after the other, every iteration.
+    probe: >-
+      While the trainer trains, what is the generator doing, and could it start the next batch?
+    figures: [phases]
+  - id: untagged-data
+    idea: >-
+      Let the generator write batches as fast as it can and train on whatever batch is ready.
+    whyWrong: >-
+      Nobody knows which version wrote a batch, so the trainer can't correct for its age, and a generator that missed a weight update feeds data several versions old without anyone noticing.
+    counterexample: >-
+      A weight update to the generator fails once, and it writes the next batch with weights two versions old.
+    probe: >-
+      The trainer picks up a batch. Which version of the policy wrote it, and how does the trainer know?
+    figures: [versions]
+  - id: trust-the-reward
+    idea: >-
+      Fix the penalty strength and keep the weights with the highest reward.
+    whyWrong: >-
+      The reward model is a model of raters and is wrong away from the answers it learned on. The policy moves toward whatever raises the score, and the highest reward is where that is most wrong.
+    counterexample: >-
+      The reward keeps rising, the drift is far past where it started, answers are much longer, and nobody outside the loop has looked at them.
+    probe: >-
+      The reward has gone up at every reading. How do you know the answers got better for people?
+    figures: [monitors:readings]
+  - id: copies-per-experiment
+    idea: >-
+      Give every experiment its own copies of the reference and reward models.
+    whyWrong: >-
+      Its scoring machines are busy only part of each iteration and paid for all of it, {{ded_chips}} an experiment and {{ded_cost}} an iteration, though most experiments use the same few versions.
+    counterexample: >-
+      Ten experiments use the same reward version, each on its own scoring machines.
+    probe: >-
+      Ten experiments use the same reward version. How many copies of it do you load, and how busy is each?
+    figures: [placements]
+  - id: save-policy-only
+    idea: >-
+      Save the policy's weights now and then, and restart from them after a failure.
+    whyWrong: >-
+      The value model, the optimizer's moments, the penalty's strength and the place in the prompts are lost, so the run that comes back is a new run from a warm start.
+    counterexample: >-
+      A trainer machine dies two thirds of the way through an experiment.
+    probe: >-
+      After a restart, what does the value model know, and what has the controller forgotten?
+    figures: [saved-parts:parts]
+hints:
+  - level: 1
+    text: >-
+      Of the four models, which are trained and which only answer? What does each one cost in memory?
+    when: >-
+      They count each model once, by its weights.
+  - level: 2
+    text: >-
+      Writing answers one token at a time: what work is that, and is the trainer's layout good at it?
+    when: >-
+      They write answers with the training code.
+  - level: 3
+    text: >-
+      While the trainer trains, what is the rest of the hardware doing?
+    when: >-
+      Their iteration is writing, then scoring, then training, with no sum of each.
+  - level: 4
+    text: >-
+      The reward keeps going up. What would make you believe the model really got better?
+    when: >-
+      They treat a rising reward as success.
+  - level: 5
+    text: >-
+      Thirty teams run this at once on the same few frozen models. What do they share, and what does each one pay?
+    when: >-
+      Every experiment carries its own frozen models and nobody counts the cost.
+deepDives:
+  - question: >-
+      Where do the four models live, and how many accelerators does one experiment need?
+    goodAnswer: >-
+      Counts {{trainable_bytes}} for each trained model and {{frozen_one}} for each frozen one, {{four_bytes}} in all. Puts the policy and value model on a trainer of {{trainer_chips}}, {{trainer_chip_bytes}} each with {{trainer_left}} left, and writes on one inference machine, since the trainer's layout would take {{naive_gen_h}} a batch. Compares all four on the trainer, {{colo_iter_s}} and {{colo_cost}} an iteration, memory tight but holding at {{colo_gen_bytes}} an accelerator while writing, and private frozen copies; scoring of its own, {{ded_chips}} and {{ded_cost}}; and a shared pool, {{iter_s}} and {{pipe_cost}}, or {{pipe_cost_busy}} at full use. Chooses the pool for the fastest iteration and the least accelerator time counted fairly, {{exp_chips}} an experiment. Explains why the frozen models stay off the generator: the cache needs its {{gen_free}}. Says the cap on tokens in flight is sized to the burst, {{burst_chips}} while answers end, not the average share. Under the push, says the pool takes a version's experiments in turn, a slice of tokens each, with that cap on each, so the newcomers can't take the machines; their iterations and ours stretch by however long scoring runs past the end of writing, and the dashboard shows the wait for scores; the pool adds machines for that version once the load has held a few minutes, and loading one is seconds of reading weights, so the slow spell is minutes, not the hour; scoring of its own would have avoided it but costs {{ded_cost}} against {{pipe_cost}} every iteration, every day, so the right answer is the cap and a warning before big moves, not private copies.
+    push: >-
+      Another team starts eight experiments on your reward version in the same minute, and for an hour that version's machines are full. What happens to your iterations, and would scoring of your own have been the better choice?
+    figures: [memory, placements, diagram:placement]
+  - question: >-
+      Writing and training both take most of a minute. How do they share time, and what does that do to the data the trainer sees?
+    goodAnswer: >-
+      Works out {{turn_s}} in turn against {{iter_s}} side by side, and {{turn_cost}} against {{pipe_cost}}. Trains on batch n, written by version n minus one, while the generator writes batch n plus one with version n, so every batch is exactly one version old; after four updates the last update is one version and three updates from the writer, which the clipped ratio of the method covers. Recomputes the writer's probabilities in the trainer from a copy of the previous version, since the generator's engine differs in the last bits. Tags every batch with its writer and attempt and refuses one that isn't exactly one version old, a stale batch costing the sync plus one batch written again. Puts the batch's last scores, {{score_tail_s}} after writing ends, on the critical path beside training, leaving the generator {{gen_spare_s}} spare. Sends sixteen-bit slices straight from trainer to generator, {{sync_s}}, swapped between batches since a second copy would leave the cache short. Rejects more generators, since training sets the pace. Under the push, says every training step waits for the slowest rank, so training takes about a fifth longer than {{train_s}}, about nine seconds more, and the iteration follows it since training sets the pace; writing is untouched. The data stays exactly one version old: the generator only waits longer for the sync, and its extra spare time takes more held-out prompts. The pool gets the same work over a longer iteration, so less load. The bill grows with the time, every accelerator held a fifth longer, close to a fifth of {{exp_cost}} if it lasts the run. Nothing has failed, so heartbeats don't see it; each rank's step time does. Swapping costs a checkpoint taken on purpose, a pause of {{snapshot_s}} and a write of {{ckpt_write_s}} in the background, and a restart of a few minutes, so at about nine seconds an iteration it pays when a couple of dozen iterations or more remain, judged on how long the chip will stay slow from now, not on how long it has been.
+    push: >-
+      One trainer accelerator starts running a fifth slow at iteration ninety and stays that way. What happens to the iteration's time, the age of the data, the scoring pool and the bill, and when do you swap it?
+    figures: [phases, versions, iteration, registry:batches]
+  - question: >-
+      How do you keep the policy close to where it started, and how do you tell a real gain from the policy fooling the reward model?
+    goodAnswer: >-
+      Subtracts a per-token penalty, the policy's log-probability minus the reference's times a strength, from the reward. Steers the strength each iteration toward a drift target of six nats an answer, by a gain of a tenth on the error clipped to a fifth, so one batch can't swing it and the strength takes some thirty-five iterations to double. Adds a separate preference model trained on rater pairs the reward model never saw, reading how often new answers beat the start's on a held-out set of {{heldout_prompts}} that ride in the generator's spare time, one reading every {{eval_every}} at {{heldout_share}} of the cost. Works out the noise: {{win_se}} a reading, and a margin of {{win_drop}}, three errors of the gap between the best window of {{avg_window}} and a latest one that shares no reading with it, so a flat run stops falsely about one run in a hundred; says overlapping windows would add nothing, and that the rule sees a turn about a window, some fifty iterations, late. Stops when the latest window falls past the margin while reward rises, pauses for the team when it falls and reward is not rising, stops on drift far past target, ends a run whose best hasn't moved for many readings, and keeps the candidate saved at the best average. Watches length and repetition. Under the push, refuses to call it better: the win rate rises because both preference models like length, and the length-matched win rate is the honest number, flat. Pauses rather than ships, sends the candidate to the evaluation platform with that gap stated, and fixes the cause: a length cap or a length-balanced set of new pairs for the next reward version, not more iterations.
+    push: >-
+      A run's win rate rises at every reading, reward rises, drift sits on target, but answers have doubled in length and the win rate on pairs of similar length is flat. The team wants to ship the candidate. What do you tell them?
+    figures: [monitors, stop-rule]
+  - question: >-
+      Thirty experiments run at once. What do they share, how is one saved and resumed, and what does each cost?
+    goodAnswer: >-
+      Holds each frozen version once in a pool, machines per version by load at {{pool_util}} busy, work shared by tokens with a cap on tokens in flight, every request keyed by experiment, attempt, iteration and answer so a retry counts once: {{pool_total}} for {{experiments}}. Saves the two trained models' masters and moments and the previous version's sixteen-bit weights, {{ckpt_bytes}}, names the frozen models by version, keeps the controller's strength, best average and candidate in the checkpoint's row, and keeps every committed batch. Copies to machine memory in {{snapshot_s}}, writes in {{ckpt_write_s}} with a manifest last, every {{ckpt_every}} from an interruption every {{exp_mtbf_h}}. Resumes by raising the attempt, loading, and training again on committed batches in order, writing again only the one never committed. Prices an experiment at {{exp_chips}} for {{exp_hours}}, {{exp_cost}}, recorded by attempt with recovery labelled. Fences every write by attempt: at a resume the controller marks the last batch committed, batches up to it are trained on again, later writes from the old attempt are refused, and candidates and stats carry the attempt too; the first new batch is written by the previous version so it is one version old. Names the failures that are not crashes: a slow rank found by step time, a hung step ended by a watchdog, a generator replaced and given weights by the sync path. Under the push, treats it as corruption or a bad batch, not progress: drops every reading and candidate after two hundred, raises the attempt, rolls back to the checkpoint at two hundred and trains again on the committed batches two hundred one to two hundred twelve on other machines, without writing them again. If the jump comes back at the same batch, the batch is the cause: it is set aside, the run records a fork there, and the team looks at what the reward model gave it. If not, an accelerator was: the suspect is found by replaying a step on other machines and comparing, and is drained. The twelve iterations trained again, about twelve times {{train_s}} on {{trainer_chips}}, are billed to the experiment, labelled as recovery.
+    push: >-
+      With no machine down, the reward jumps and the loss stops being a number at iteration two hundred twelve. The last checkpoint was at two hundred. What does the controller do, and who pays?
+    figures: [saved-parts, resume, registry:saved, diagram:saving, pool-retry]
+followUps:
+  - question: >-
+      What breaks first as experiments multiply?
+    goodAnswer: >-
+      The scoring pool when many teams move to a new version at once, writing when answers get much longer, the reward model as policies learn its blind spots, the held-out preference model used by everyone for months, and trainer memory when models grow. For each, says how they would see it and what they would do.
+  - question: >-
+      How would you cut the cost of an experiment?
+    goodAnswer: >-
+      Stop bad runs early, which the stop rule does: a run that turns a third of the way in is seen a window later, near halfway, and gives back about half of {{exp_cost}}. Share frozen versions so the pool stays busy. Keep training the pace-setter and size the generator to just keep up. Count the pool at its real busy share, {{pipe_cost_busy}} against {{pipe_cost}}, and raise that share carefully, since headroom is what keeps one experiment's burst from slowing another's.
+  - question: >-
+      Answers get four times longer. What changes?
+    goodAnswer: >-
+      Writing time grows with the steps and the cache grows with the length: past an average answer of {{resp_fit}} the batch and its held-out slice no longer fit in {{gen_free}}, the slice is left out, the batch is written in two rounds, and writing passes {{train_s}}. Then writing sets the pace, and a second generator machine with data two versions old starts to pay. Attention, left out of the sums at these lengths, has to be counted.
+  - question: >-
+      The models are twice the size. What changes?
+    goodAnswer: >-
+      Every byte doubles: the trained state needs twice the trainer to keep the same room, the generator needs two machines to hold the policy and its cache, a pool machine may no longer hold one frozen version, and the checkpoint and its write double. The sync and the writing time grow, and the cost per experiment roughly doubles or more.
+  - question: >-
+      How do you know a resumed run is the same run?
+    goodAnswer: >-
+      Every batch row carries its iteration, writer version, attempt and seed, and the registry shows each iteration trained once under the current attempt. After a resume, the reward and drift of the batches trained again should match their first time within the noise of the replayed versions' last bits, and a gap says something differs.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks the model sizes, where the preference data comes from and who owns the raters, the hardware and its price, how many experiments at once, what a team gets and who decides a release, and whether a resumed run must be the same. States what is left out.
+    weak: >-
+      Starts drawing a trainer and a reward model without asking sizes, owners or what counts as done.
+  - dimension: estimation
+    strong: >-
+      Counts sixteen bytes a parameter for the two trained models and two for the frozen ones, works out writing, scoring and training times per iteration, shows writing is inference with its own cache, and turns the design into accelerators and dollars per experiment.
+    weak: >-
+      Counts weights only, or gives times and accelerators with no utilisation, cache or cost.
+  - dimension: architecture
+    strong: >-
+      An experiment API, a registry of versions, batches and checkpoints, a reward trainer, a run controller per experiment, a trainer, an inference generator, a shared scoring pool, a rollout store, run metrics and a model store. Walks a start, an iteration and a resume through them.
+    weak: >-
+      One box running the method's loop, with scoring, saving and stopping left to the researcher.
+  - dimension: deepDive
+    strong: >-
+      Places the models by memory and compares placements by accelerator time and wall time; runs writing and training side by side with data exactly one version old, tagged and checked; steers the penalty to a target and stops on a held-out reading that falls past its noise while reward rises; saves the trained state and resumes the same run from committed batches.
+    weak: >-
+      Names a penalty and checkpoints with no mechanism, and stops at the surface when asked how old the data is or how they would see the reward model fooled.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: one experiment's burst able to slow another's, a copy of the previous version in the trainer, a second preference model to keep apart, and dependence on the rollout store. Names what breaks first and what they would watch.
+    weak: >-
+      Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - off-policy
+  - adaptive
+  - reward hacking
+  - judge
+  - scoring pool
+  - importance ratio
+  - divergence penalty
+  - held-out
+safeWords:
+  - {for: off-policy, say: data written by an older version}
+  - {for: adaptive, say: a strength that changes with what it sees}
+  - {for: reward hacking, say: the policy pleasing the scorer instead of people}
+  - {for: judge, say: a second opinion the policy never trains against}
+  - {for: scoring pool, say: where the frozen models run}
+  - {for: importance ratio, say: how much each token counts in the update}
+  - {for: divergence penalty, say: a cost for moving away from the start}
+  - {for: held-out, say: prompts it never trains on}
+interviewerNotes: >-
+  This is a hard round, and the method's formulas are not what it tests. What separates candidates is whether they treat the loop as infrastructure: four models with very different memory needs, answer writing that is inference, two phases that can overlap, data whose age matters, a scorer that can be fooled, and many experiments sharing the same frozen models. Push early on memory: a candidate who counts each model's weights once has not started. Then push on time: how long writing, scoring and training each take, which sets the pace, and what overlapping them does to the data. Then the reward: how they would know a rising reward means a better model, with a noise margin, not a feeling. Leave time for many experiments: sharing, saving and cost. Don't let the round become a lecture on the method's maths, or on rater quality, which another team owns. The numbers are theirs to work out; the scale figures here are only for answering what they ask.
+teaching:
+  intuition: >-
+    The loop holds four models: two that learn and cost eight times as much memory, and two that only answer. It also makes its own data, so answer writing is a serving problem inside a training job. Overlap writing with training and the data is always one version old, which is fine as long as you know exactly how old. The scorer is a model and can be fooled, so the loop keeps a second opinion it never trains against, and stops on a fall bigger than that opinion's noise. And because many teams do this at once on the same few frozen models, those models are shared, and every run is saved so it can come back as the same run.
+  prerequisites:
+    - What training keeps for each parameter with an optimizer that tracks moments, and what serving keeps
+    - That writing a token reads every weight once, and batching shares that read
+    - That a policy-gradient update weighs each token by a ratio of probabilities
+    - What a standard error is, and why averaging readings shrinks it
+  analogies:
+    - A cook tuning recipes by a food critic's scores. The critic has quirks, so the cook also asks a second taster who never sees the scores, and stops when the critic's marks rise while the taster likes the food less.
+    - A newspaper that prints tomorrow's edition while editors still correct today's. Each page carries the edition it came from, so a correction never lands on the wrong day.
+  lesson:
+    - ask: >-
+        One researcher starts one experiment. What does each part do with it, and what do you want to know before drawing more?
+      goal: >-
+        Follows the experiment from the researcher through the API and its own controller to the trainer, which loads the models; names what the loop has to do, train a reward model, run rounds of write, score and train, keep the policy near its start, save and resume, share across teams; and asks model sizes, hardware, how many experiments and who decides a release.
+      figures: [diagram:start]
+    - ask: >-
+        Four models of {{params}} each. How much memory does the whole loop need?
+      goal: >-
+        Says which two models are trained and which two frozen, counts {{trainable_bytes}} and {{frozen_one}}, because a trained model keeps its masters and moments as well as its weights, and reaches {{four_bytes}}, about {{min_chips}} before any activation or cache.
+      figures: [diagram:start, memory]
+    - ask: >-
+        Where does the reward model come from, and how does an experiment use it?
+      goal: >-
+        Trains it on a pinned snapshot of pairs with prompts kept apart for gating, gates it against the version it replaces, and saves it as a version named by a hash of its weights, so an experiment that names it always gets the same model; starts the value model from it.
+      figures: [diagram:reward]
+    - ask: >-
+        What does a researcher call, and what must the registry remember about an experiment?
+      goal: >-
+        Gives calls to train a reward model, start, read, list candidates and stop, and keeps one row per experiment that pins every version by hash, with only its attempt and state changing, so nothing moves under a running experiment.
+      figures: [diagram:data]
+    - ask: >-
+        How long does it take to write one batch of answers, and where should that run?
+      goal: >-
+        Works out {{prefill_s}} to read the prompts and {{gen_s}} for the batch on one machine laid out for inference, checks the cache, {{kv_mean_batch}} against {{gen_free}}, and rejects the trainer's layout at {{naive_gen_h}}, since it would gather the whole policy at every step.
+      figures: [diagram:writing]
+    - ask: >-
+        Where do the two frozen models run, and what does one iteration cost in accelerator time?
+      goal: >-
+        Compares all four on the trainer, scoring of its own and one place shared by every experiment, by accelerator time and wall time, and chooses the shared one at {{iter_s}} and {{pipe_cost}}, counting its headroom fairly, because the frozen models are the same few versions for most experiments.
+      figures: [diagram:placement, placements]
+    - ask: >-
+        Training takes {{train_s}} and writing {{gen_s}}. Must one wait for the other?
+      goal: >-
+        Runs them side by side, the generator keeping each scored batch in the store while the trainer reads the one before, for {{iter_s}} against {{turn_s}}, and says the batch being trained was written by the previous version.
+      figures: [diagram:loop, phases]
+    - ask: >-
+        The data is a version old. What does the trainer do about it, and how do the new weights reach the generator?
+      goal: >-
+        Tags each batch with its writer and attempt in the registry, refuses one not exactly one version old, weighs tokens by the clipped ratio using probabilities recomputed from a copy of the previous version, since the generator's engine differs in the last bits, and sends sixteen-bit slices in {{sync_s}} between batches.
+      figures: [diagram:loop, versions, registry:batches, start]
+    - ask: >-
+        How do you stop the policy wandering far from where it started?
+      goal: >-
+        Subtracts a per-token penalty on drift from the start, and has the controller read each round's numbers and steer its strength toward a target of six nats an answer, with the change clipped so one batch can't swing it.
+      figures: [diagram:watching, monitors:readings]
+    - ask: >-
+        Reward is up at every reading. Is the model better? What would make you stop the run?
+      goal: >-
+        Reads the readings together, adds a win rate from a model the policy never trains on, works out a margin of {{win_drop}} from that reading's noise, and stops on a fall past it while reward rises, keeping the best candidate, because a scorer that is a model can be fooled.
+      figures: [diagram:watching, monitors, stop-rule]
+    - ask: >-
+        A trainer machine dies two thirds of the way through. What must have been saved, and how does the run come back as the same run?
+      goal: >-
+        Saves the trained state and the previous version, {{ckpt_bytes}}, names the frozen models, keeps the controller's numbers in the checkpoint's row, raises the attempt before anything loads so a late write from the old one is refused, and trains again on committed batches rather than writing them anew.
+      figures: [diagram:saving, saved-parts, registry:saved, resume]
+    - ask: >-
+        Every part is on the board now. Walk me through one iteration, message by message.
+      goal: >-
+        Has the generator write and score the next batch while the trainer trains the one before, commits the batch whole and tagged, sends the weights between batches, and has the controller alone steer the strength and apply the stop rule.
+      figures: [diagram:loop, iteration]
+    - ask: >-
+        Thirty experiments at once. What do they share, what happens when a machine running a frozen model dies, and what does one experiment cost?
+      goal: >-
+        Shares frozen versions by tokens with a cap per experiment, {{pool_total}} in all; sends lost requests again under the same keys so a score is kept once and the batch commits late, not wrong; and prices one experiment at {{exp_chips}} for {{exp_hours}}, {{exp_cost}}, by attempt.
+      figures: [diagram:placement, pool-retry]
+    - ask: >-
+        What gives way first as this grows?
+      goal: >-
+        Names the shared scoring on a big version move, writing with longer answers, the reward model's blind spots and the second opinion's age, each with a signal and an action.
+  practiceVariants:
+    - change: Answers may be up to eight times longer.
+      teaches: How the attention cache and writing time grow until writing sets the pace, and when more generator machines and older data start to pay.
+    - change: Each team must pay for its own frozen models, with no shared pool.
+      teaches: How idle scoring machines show up in cost per experiment, and what sharing by version saves.
+    - change: The accelerators are rented and taken back with only seconds of notice.
+      teaches: How the checkpoint interval and the value of keeping committed batches change when interruptions are frequent.

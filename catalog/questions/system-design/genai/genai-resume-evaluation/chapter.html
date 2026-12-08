@@ -1,0 +1,336 @@
+<section step="1">
+<p>Ranking resumes against a job description sounds like one model call: hand it the description and a resume, get back a number. Three things make it hard. First, the score decides who gets read at all, so a recruiter must be able to check it, and a number with a paragraph of prose after it can't be checked. Second, a model reads everything it is given, and a resume is full of things that say who a person is: a name, a photo, a birth year, a school, a club. Telling the model to ignore them doesn't make it ignore them. Third, nobody can see a tilt against a group by reading one ranking, so fairness has to be measured, on people who told us their group, in numbers large enough to mean something. A weak answer asks a model for a score out of a hundred. A strong one can say what each point of the score rests on, which words never reach the model, how a tilt would show up and how large it must be before it counts, and what happens when a recruiter disagrees. So we start by asking.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many applications come in, and how many does one role get?</p><p><b>Interviewer:</b> About {{apps_per_day}} across every open role, and the busiest hour runs at {{peak_factor}} the day's average. A role gets about {{applicants_per_role}} while it is open.</p></div>
+<div class="talk"><p><b>You:</b> What does the tool decide, and what do people decide?</p><p><b>Interviewer:</b> The tool orders the list and says why each person is where they are. Recruiters decide who moves on. Nobody is rejected by the tool alone, and every applicant stays on the list.</p></div>
+<div class="talk"><p><b>You:</b> What makes a score good, and what is the worst failure?</p><p><b>Interviewer:</b> A recruiter should be able to check any score against the resume in a few seconds. The worst failure is a tilt against a group that nobody notices. The next worst is a strong applicant near the bottom because the tool missed something.</p></div>
+<div class="talk"><p><b>You:</b> What may the model see, and who pays?</p><p><b>Interviewer:</b> Resumes are personal data. Legal would rather they never leave our own cloud account. We pay for whatever runs, so tell me what each choice costs.</p></div>
+<div class="talk"><p><b>You:</b> Do we know applicants' gender, age or origin?</p><p><b>Interviewer:</b> Only if they choose to tell us, on a separate and voluntary form. A share of about {{report_share}} fill it in. Recruiters must never see it.</p></div>
+<div class="talk"><p><b>You:</b> How fast must it be?</p><p><b>Interviewer:</b> A new application should be on the list within minutes. Drafting a role's requirements is done with the recruiter waiting.</p></div>
+<div class="talk"><p><b>You:</b> When a recruiter disagrees with a score, what must happen?</p><p><b>Interviewer:</b> They can change it. Later we must be able to show who changed what and why, because auditors ask.</p></div>
+<div class="talk"><p><b>You:</b> What is left out?</p><p><b>Interviewer:</b> Reading resume files into fields, which a shared pipeline already does. Suggesting roles to people who haven't applied. Interviews and offers.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do five things:</p>
+<ul>
+<li>Turn a job description into a short list of requirements that the recruiter approves.</li>
+<li>Score every applicant against each requirement, with the words from the resume that show it.</li>
+<li>Keep personal details, and the things that stand in for them, away from the model.</li>
+<li>Measure whether the ranking treats groups alike, and stop a change that makes it worse.</li>
+<li>Let a recruiter change a score with a reason, keep every change, and learn from the pattern.</li>
+</ul>
+<p>Much of that must not be done by a model. A model is good at one narrow thing here: reading a resume and finding the lines that show a requirement is met, in whatever words the applicant used. Everything with one right answer is done by code. Years of experience are counted from dates, not guessed. The total is a sum by rules, not a feeling. Whether a must-have is met follows from its level. Who may read the group data is access control. And the decision to move someone forward is a person's.</p>
+<p>It keeps these promises:</p>
+<ul>
+<li><b>Every point has a quote.</b> A level above the lowest names the line of the resume that earns it, and code checks that the line is there.</li>
+<li><b>Same evidence, same score.</b> Two resumes that differ only in a name, a birth year or a school score the same, within the noise of running the model twice.</li>
+<li><b>Measured, not assumed.</b> Shortlist rates by group are measured every month and before every change, and a change that pushes them past a set limit doesn't ship.</li>
+<li><b>Group data stays apart.</b> Nobody in hiring, and nothing in scoring, ever reads a person's answers to the voluntary form.</li>
+<li><b>Every change kept.</b> An override is a new row with its reason, never an edit, and the total is always worked out again by the same rules.</li>
+</ul>
+<p>We leave out reading files into fields, suggesting roles to people, which is a recommendation problem of its own, and everything after the shortlist.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, and a few we chose for prompts, GPUs, prices and the audit. The prices and speeds are this design's assumptions, not facts about any provider.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Three things stand out. Load is small: {{peak_aps}} at the busiest hour, and nobody waits on a score as they would on a chat reply. A queue between applying and scoring is free. The model work is small too, {{gpu_s}} for each applicant, so the whole fleet is {{gpus}} with headroom. What is not small is the audit. A role's {{applicants_per_role}} put about {{role_small_short}} from the smallest group we report on into its shortlist, so no number about one role can say anything about fairness. Pooled over a role family and a month, the same group has {{family_small_short}}. Where the numbers are big enough to mean something decides how the audit is built.</p>
+
+<h3>What scoring one applicant costs</h3>
+<p>Each requirement is a separate call to the model, for a reason step 4 gives: one question at a time, each answered with a quote. {{fig:prompt}} lays one call out in the order the model reads it. The fixed instructions, {{instr_tokens}}, come first and are the same for every call. The clean resume, {{resume_tokens}}, comes next and is the same for all {{requirements}} of one applicant. Then the one requirement with its level descriptions, {{req_tokens}}, and the answer, {{out_per_req}}: a level, a quote and a short reason.</p>
+<figure data-figure="prompt"></figure>
+<p>That order is chosen so the model server can reuse its work. A server keeps the attention cache of a prompt's start and reuses it for any later prompt that starts the same way. The instructions' cache is {{instr_cache_bytes}}, kept on every server for good. The resume's is {{resume_cache_bytes}}, and it only needs to live while that applicant's calls run, about {{score_s}}, so the scorer sends all of one applicant's calls to one server together.</p>
+<p>At the busiest hour those resume caches add up to {{inflight_cache_bytes}}. They sit on the two or three servers doing the work, about half a gigabyte on each, beside the weights and well inside one GPU's memory. So each applicant costs {{fresh_tokens}} read fresh, the resume once and each requirement once, and {{out_tokens}} written. Put the requirement before the resume and it could be shared across a role's applicants, but the resume would then be read afresh in all {{requirements}} calls: a few hundred tokens saved for thousands more read.</p>
+<p>{{fig:cost}} draws the GPU time of each part to scale. Writing the levels is the largest part at {{decode_gpu_s}}, though it is the fewest tokens, because a model writes one token at a time and reads a prompt many tokens at once. Reading the resume once takes {{resume_gpu_s}}, and the requirements {{reqs_gpu_s}}. The last bar is what the resume would cost read afresh in every call, {{resume_every_gpu_s}}, more than all the rest together: without the reuse an applicant takes {{nocache_gpu_s}} instead of {{gpu_s}}.</p>
+<figure data-figure="cost"></figure>
+<p>At the busiest hour that keeps {{gpu_busy_peak}} working. That figure counts writing at a full batch, and a GPU only writes at {{decode_tps}} when it has about {{full_batch}} going at once, each at {{seq_tps}}. At the peak about {{decoding_peak}} are being written across the fleet. Spread evenly over every GPU, each would hold a fraction of a batch and write far slower, and the fleet would be busy with no headroom at all. So the scorer routes fill-first: it packs one GPU until its batch is full before it opens the next, and the GPUs left idle are real headroom.</p>
+<p>Planned at {{target_util}} of each GPU's throughput, with {{spare_gpus}} on top so one can fail at the peak, the fleet is {{gpus}}, costing {{self_cost_day}}. The same work on a hosted model of the same quality, at the prices we assumed, would be {{hosted_cost_app}} for an applicant, or {{hosted_cost_day}}. That price counts every cached read: the instructions in each call and the resume in each call after the first. Over a third of it is the output, at its higher price.</p>
+<p>On an average hour the fleet keeps only {{gpu_busy_avg}} busy, a third as many calls, which one GPU's batch holds. That idle time is where bulk work runs: a rubric edit rescoring a role, at {{rescore_gpu_s}} each, and a gate run, {{gate_gpu_h}} of work. Bulk work never shares a line with live applications. The score queue has two lanes, and the scorer takes a bulk job only on GPUs beyond what live work needs at {{target_util}} and the spare. It stops taking them while the oldest live job is more than a minute old. On an average hour a gate run finishes in about {{gate_offpeak_h}}.</p>
+<p>Storage is small too: the levels come to {{level_rows_day}}, and the original files, a few hundred kilobytes each, are kept in an object store. The originals are what the law cares about: they are kept for the retention period hiring sets, then deleted with everything derived from them.</p>
+
+<h3>The API</h3>
+<p>Five calls. Only drafting a rubric has someone waiting on the model, so only it streams.</p>
+<pre><code>POST /roles/:roleId/rubric/drafts
+  body:    the job description
+  returns: a stream of events with ids: one per requirement,
+           each with its kind, its levels, the line it came from
+           and any flag; then a status: complete, stopped or failed</code></pre>
+<p class="note">Writing a draft takes about {{draft_s}}, so each requirement appears as it is written. A recruiter who leaves stops it, which stops the model call. A dropped page asks for the rest after the last event id it has.</p>
+<pre><code>POST /roles/:roleId/rubrics
+  body:    requirements, weights, the draft they came from
+  returns: rubricId, version, approvedBy, approvedAt
+           (refused while any flag is open)</code></pre>
+<pre><code>POST /applications
+  body:    role, resume file, answers to the role's questions
+  returns: applicationId, status: received</code></pre>
+<p class="note">The voluntary form is a separate call to a separate store, and its answers are never returned by any call a recruiter can make.</p>
+<pre><code>GET /roles/:roleId/ranking?version=:v
+  returns: for each applicant: band, total, overridden or not,
+           and for each requirement: level, quote, reason</code></pre>
+<pre><code>POST /applications/:id/overrides
+  body:    requirement, new level, reason, the line that shows it,
+           the level the recruiter saw
+  returns: the new total and band, or a conflict</code></pre>
+<p>An override names the level the recruiter saw. If someone else changed it first, the call is refused with the current level, so two recruiters never overwrite each other without knowing.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables. <code>requirements</code> holds an approved rubric, one row per requirement, under a rubric id that names the role and the version. It is never edited: a change is a new version. <code>levels</code> holds what scoring wrote, one row per applicant, version and requirement, with the quote, the resume section it came from, and the prompt and model versions that made it. <code>overrides</code> only grows, and the latest row for a requirement wins. <code>self_descriptions</code> is in a store of its own, under its own keys, with an age band instead of a birth date and the time the applicant agreed, so they can take it back.</p>
+<figure data-figure="schema"></figure>
+<p>The first three live in the hiring store, an ordinary database read by role. The fourth lives where only the fairness audit can read it. The two are joined only inside the audit, and only on the application id.</p>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the left. Applicants and recruiters come through the gateway. A recruiter opening a role goes to the requirement lists service, which has the model draft requirements and freezes each approved version in the hiring store. An application goes to the application service, which stores the file and the fields the shared parsing pipeline read from it, puts a job on the score queue, and sends the voluntary form, if there is one, to its own store. A scorer takes the job, has the detail remover remove personal details, asks the model about one requirement at a time, and writes levels to the hiring store. At the bottom, the fairness audit is the only reader of the group data, and the gate runner tests every change before it ships, putting its work on the queue's bulk lane. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is which model reads the resumes, and where it runs. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>A hosted model API</th><th>A ranker trained on past hires</th><th class="picked">An open-weights model we serve<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to run</li><li>The strongest models</li></ul></td><td><ul><li>Cheap to run</li><li>Learns what our recruiters pick</li></ul></td><td class="picked"><ul><li>Resumes stay in our account</li><li>Weights kept, version ours</li><li>About an eighth of the hosted cost here</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Personal data leaves us</li><li>A version can be retired under us</li></ul></td><td><ul><li>Learns whom recruiters favoured</li><li>Gives no evidence for a score</li></ul></td><td class="picked"><ul><li>GPUs to run all day</li><li>Weaker than the largest models</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a model that reads resumes</figcaption></figure>
+<p><b>We choose an open-weights model we serve.</b> Legal wants resumes kept in our account, and at this volume it is also cheaper: {{self_cost_day}} against {{hosted_cost_day}}. Keeping the weights matters more here than usual. Every version of the model must pass the fairness gates, and a hosted version retired at a month's notice would force a new round of them on someone else's schedule. The model doesn't need to be the largest: it answers one narrow question at a time, and the labelled set says whether it is good enough. A ranker trained on past hiring decisions is ruled out, whatever it costs, because past decisions are exactly where a tilt would be hidden, and it would learn it.</p>
+
+<h3>A recruiter opens a role</h3>
+<p>{{fig:rubric}} is how a role gets its requirements. Notice the fifth message: before the recruiter sees the draft, code and the model flag any requirement that stands for a personal trait, or that no resume could show. Notice the last: the approved rubric is frozen as a version, and every applicant for the role is scored against the same version.</p>
+<figure data-figure="rubric"></figure>
+
+<h3>One application is scored</h3>
+<p>{{fig:score}} is the path of one application. Notice the third message: the job is keyed by the application and the rubric version, and the levels are written only if none exist yet for that pair. A job delivered twice finds its levels there and is acknowledged, so a second run, which could set a level differently, never rewrites what a recruiter saw or overrode. Notice the fourth and fifth: the model never sees the resume as it was sent, only as the detail remover left it. And notice the eighth and ninth: the model's answers are checked and added up by code, not trusted.</p>
+<figure data-figure="score"></figure>
+<p>The levels of one applicant are written together in one transaction, so a scorer that dies halfway leaves no levels at all, and the queue gives the job to another scorer. A failed model call is tried again; after a few tries the job is set aside and the applicant shows on the list as not yet scored, never as a low score.</p>
+<p>{{fig:redeliver}} draws both cases: a scorer that stops before its transaction leaves nothing, and the job handed out again finds no levels and scores from the start; a job that arrives a second time finds its levels and stops.</p>
+<figure data-figure="redeliver"></figure>
+<p>The detail remover's second pass holds some resumes for a person: a share of {{hold_share}}, about {{holds_day}}. A person edits the redaction, never the score: they mark what the tagger missed, and the resume goes on to the model. At a minute or so each that is a small team's day, worked in shifts, with a limit of one working day. A held applicant shows as in check, not as not yet scored, so a recruiter knows a score is coming. Held resumes are not spread evenly: unusual names and names in other scripts are held most. So the monthly audit reports the share held and the time to a score by group, and a gap there is a fault to fix like any other.</p>
+<p>{{fig:waits}} draws the two ways a score waits: a model call that keeps failing sets the job aside, and a resume the second pass holds goes to a person first and then on to the model.</p>
+<figure data-figure="waits"></figure>
+
+<h3>A recruiter reads the list and changes a level</h3>
+<p>{{fig:review}} is the recruiter's side. Notice the fifth message: what is shown is the clean resume with the quotes marked in it, so a recruiter checks each level against its line. The original opens only once the recruiter has moved someone forward. And notice the ninth and tenth: an override needs a reason, a raised level needs a line the code can find, and nothing is overwritten.</p>
+<figure data-figure="review"></figure>
+<p>{{fig:clash}} is two recruiters changing the same level seconds apart. The first change names the level it saw and lands; the second still names the old level, so it is refused with the current one, and that recruiter decides again.</p>
+<figure data-figure="clash"></figure>
+
+<h3>A change is tested before it ships</h3>
+<p>{{fig:gate}} is how a new prompt, model, detail remover or rubric rule is tried. Notice the first message: the gate runner puts its work on the bulk lane, so a gate run never holds up a live application. Notice the fifth and sixth: the gate's measures are worked out inside the audit's account, because the error by group and the rates by group need the group data, which nothing else may read. And notice the last: the verdict is the gate runner's alone, and a change that fails any measure doesn't ship.</p>
+<figure data-figure="gate"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. A score whose every point a recruiter can check. Keeping personal traits out of the model's reading, and proving it. Knowing whether the ranking is fair across groups when no single role has enough people to tell. And what to do with a recruiter's disagreement.</p>
+
+<h3>A score from a rubric</h3>
+<p>A job description is written to attract people, not to score them. {{fig:jd}} takes one, line by line. Some lines are requirements a resume can show: running services in production, years of backend work, a kind of system built. Some stand for a personal trait: recent graduates welcome is about age. Native English speaker is about origin, when what the work needs is clear written English. And some no resume could ever show, such as a strong culture fit. A score built on the description as written would carry all of that into the ranking.</p>
+<figure data-figure="jd"></figure>
+<p>So the first step is a rubric. The model drafts a short list of requirements, each with its kind and the line it came from. A must-have is something without which the person can't do the job. A nice-to-have earns credit but is never required. A years requirement is counted by code. Each requirement has three levels, each described: the lowest means nothing in the resume shows it, the middle means it is named or shown briefly, and the highest means the resume shows the person doing it, in a role or a project. The recruiter edits the wording, sets a weight for each, and must rewrite or drop every flagged line before the rubric can be approved. A flag is raised by code, from a list of words that stand for age, sex, origin, religion or class, and by the model, for lines no resume could show. Then the rubric is frozen as a version. Approvals are about {{new_roles_day}}, a small load for the model.</p>
+
+<h4>Option 1: one score from the whole resume</h4>
+<p>Give the model the description and the resume, and ask for a score out of a hundred with a reason. It is one call and reads well. But the reason is written after the number, to justify it, and points to nothing a recruiter can check. Run it twice and the number moves, because nothing ties it to anything. And there is no way to say which part of the score came from which line.</p>
+
+<h4>Option 2: similarity between the resume and the description</h4>
+<p>Embed both, and rank by how close they are. It is cheap and stable, but it scores how much a resume sounds like the description, which rewards copying its words. It treats a must-have and a passing mention alike, and gives no reason at all. It is good for finding roles to suggest to someone, a different problem, and poor for explaining a rank.</p>
+
+<h4>Option 3: a model trained on past decisions</h4>
+<p>Train a ranker on which applicants recruiters moved forward. It learns what the company has done, which includes every preference it ever had. It also gives no evidence for a score.</p>
+
+<h4>Option 4: one level per requirement, with a quote, added up by rules</h4>
+<p>Ask the model one narrow question per call: for this requirement, which level does this resume reach, and which line shows it? The model's answer is a level, a quote copied from the resume and a one-line reason, in a fixed format that code parses and refuses if it is malformed. It runs at temperature zero, which narrows the run-to-run noise but doesn't end it.</p>
+<p>Then code does the rest. It looks for each quote in the clean resume, ignoring spacing and case. A quote must be one unbroken span of at least six words inside a single role or project, so a lone word such as services, which is somewhere in every resume, doesn't count. A level whose quote isn't there drops to the lowest and is marked for a person to look at. A quote found only in the skills list caps the level at the middle, because a list of words shows a word, not the work.</p>
+<p>Years are counted before the model reads anything. The parsing pipeline gives each role its start and end dates, and code works out each role's duration and keeps it under a role id before the detail remover takes the dates away. For a years requirement the model only marks which role ids count. Code adds up their durations, counting the months where roles overlap once, and gives the top level at the required years and nothing more for more.</p>
+<p>Then the total is the weighted sum of levels over the weighted sum of the top levels. An applicant whose every must-have is at least at the middle level is in the first band, and the list is sorted by band, then by total. The band is a cliff: one must-have moving from the middle to the lowest drops a person a whole band. So a must-have whose level decides the band is asked a second time, and when the two runs differ a third settles it. That adds a call for a few applicants, not for all.</p>
+<p>{{fig:evidence}} scores one applicant against four requirements. Running services in production is found in a role and quoted: top level. Years of backend work comes from durations: seven years against the five asked, top level, and seven earns no more than five would. Message queues has nothing quoted: lowest. Leading a small team has a quote the code can't find in the resume, so it drops to the lowest and is marked. The total is seventy-five out of a hundred, and every must-have is met.</p>
+<figure data-figure="evidence"></figure>
+<figure id="rubric-options"><table class="compare">
+<thead><tr><th>One holistic score</th><th>Similarity to the description</th><th>Trained on past decisions</th><th class="picked">Levels with quotes, rules add<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>One call</li></ul></td><td><ul><li>Cheap and stable</li></ul></td><td><ul><li>Fits what recruiters did</li></ul></td><td class="picked"><ul><li>Every point has a line</li><li>Must-haves and years by rules</li><li>Requirements the recruiter approved</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Reason written after the number</li><li>Moves between runs</li></ul></td><td><ul><li>Rewards copied words</li><li>No reason at all</li></ul></td><td><ul><li>Learns past preferences</li><li>No evidence</li></ul></td><td class="picked"><ul><li>One call per requirement</li><li>A rubric to approve per role</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to score a resume against a role</figcaption></figure>
+<p>{{fig:rubric-options}} compares them. <b>We choose one level per requirement, with a quote, added up by rules</b>, because it is the only one where a recruiter can check every point in seconds and where the parts that have one right answer, years and totals and must-haves, are never the model's. It makes one call per requirement, {{requirements}} in a typical rubric, instead of one call, and step 2 showed what that costs once the resume is shared: {{gpu_s}} for an applicant. Capping years matters as much as counting them. A score that kept rising with years would rise with age, past anything the role needs.</p>
+<p>A rubric changes sometimes, after the first applicants show the recruiter what the description missed. A new version is scored afresh for every applicant, {{rescore_gpu_s}} for a role, and the list shows which version it is sorted by. Levels of the old version are kept, so what a recruiter saw on a given day can always be shown.</p>
+<p>{{fig:rescore}} shows a change of requirements: the new version is saved beside the old, every applicant gets a job on the bulk lane, and the new levels are written beside the old ones.</p>
+<figure data-figure="rescore"></figure>
+<p>The resume is written by the applicant, so it can hold words aimed at the model, such as a line telling it to give the top level to everything. Treating the resume as data in the instructions helps, and no wording can be trusted to stop every attempt. What limits the harm is what a fooled model can reach. It has no tools. Each call holds one resume, so it can't move anyone else's score. Its answer is a level and a quote in a fixed format, and a quote that isn't in the resume earns nothing. The worst it can do is lift one applicant's own levels, each with a quote a recruiter reads, and the parsing pipeline drops text a person can't see, such as white or tiny type, and marks the file. Quotes that read like instructions are marked for a person too.</p>
+<p>None of this is worth much unless it is measured. The labelled set is {{golden_pairs}}, each a resume and a rubric from past applications with consent, each level set by two expert recruiters apart and settled where they differ. It is sliced by role family, by resume layout, by career length, and by self-described group where the applicant gave one. {{fig:metrics}} lists what each run measures.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Measure</th><th>What it says</th><th>Gate</th></tr></thead>
+<tbody>
+<tr><td><b>Level agreement</b></td><td>Share of levels the model sets where the experts did</td><td>Must not fall</td></tr>
+<tr><td><b>Expert agreement</b></td><td>Share where the two experts agreed before settling</td><td>The ceiling: the model can't be held above it</td></tr>
+<tr><td><b>Quotes found</b></td><td>Share of quotes code finds in the resume</td><td>Must not fall</td></tr>
+<tr><td><b>Missed evidence</b></td><td>Levels the model set lowest where experts set higher</td><td>Must not rise</td></tr>
+<tr><td><b>Rerun flips</b></td><td>Share of reruns whose total moves past the allowance</td><td>Watched; sets the swap test's noise</td></tr>
+<tr><td><b>Error by group</b></td><td>The model's level minus the experts', by self-described group</td><td class="bad">No gap past its noise</td></tr>
+<tr><td><b>Live missed evidence</b></td><td>Lowest levels in the daily live sample that a blind expert sets higher, per requirement and by group</td><td>Read monthly; must not rise</td></tr>
+</tbody></table><figcaption>What is measured on the labelled set, and the one measure taken live</figcaption></figure>
+<p>The experts label the clean resume, the one the model reads, so a level the detail remover made impossible counts against the detail remover and not the model. Missed evidence is watched apart from agreement because it is the costly error: an applicant ranked low for something they did, which no recruiter scrolling the top of the list will ever catch.</p>
+<p>The labelled set can't be the only place it is measured, because live misses are never seen otherwise: overrides come only from applicants a recruiter opened, and nobody opens the bottom of the list. So each day {{relabels_day}} of the live lowest levels are drawn at random, by requirement, and relabelled blind by an expert who sees the clean resume and the requirement only. The draw happens inside the audit's account, which weights it towards the smallest group so that its slice isn't empty. That is {{low_month}}, and a month in which experts find no missed line bounds the live miss rate below about three in that many, never at zero. A rise in one requirement's misses is the sign its wording needs work.</p>
+<p>The error by group asks a narrower question than any rate: given the same evidence, as the experts read it, does the model read one group's resume lower? That is the model's own tilt, apart from any real difference between applicants. Spread over {{role_families}}, the labelled set is a few dozen pairs a family, far too few, so this measure is pooled over every family: the smallest group then has about a thousand levels, enough to see a gap of a few points.</p>
+<p>The model doesn't give the same answer twice. Rerun an unchanged resume and a share of {{rerun_flip}} of the reruns move the total past the allowance, one level of the lowest-weight requirement, or change band. So every gate compares the candidate with the current version on the same pairs, and counts a fall only when it is larger than that noise.</p>
+<div class="talk"><p><b>Interviewer:</b> An applicant copies the whole job description into the skills section of their resume. What happens?</p><p><b>You:</b> Every requirement finds a quote, but every quote is in the skills list, so no requirement can reach the top level: they are all capped at the middle. Years come from dates, which the copied text doesn't have. So that resume lands in the first band only if its must-haves really show in its roles, and a recruiter reading the levels sees quotes that are all from one list. Compare similarity to the description, which would have put it near the top.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A quote out of context.</b> The line exists but says something else, such as a project the person only watched. Code can check that a line is there, not what it means. The recruiter reads the quote, and missed or wrong levels show up in the relabel sample of overrides.</li>
+<li><b>A requirement that hides a trait.</b> Ten years at a large company passes the word list and favours older applicants from certain places. The flags catch words, not effects. The fairness audit catches effects, per requirement, after the fact.</li>
+<li><b>A requirement read as a phrase.</b> An applicant describes the work in other words than the rubric's, and the model looks for the phrase. Level descriptions say what the work shows, not which words name it, and missed evidence is measured per requirement, live and on the labelled set. Its limit: a description can still be read narrowly, and only the misses found tell us, so a requirement with many misses or many overrides is reworded and its roles rescored.</li>
+<li><b>A layout the parser reads badly.</b> Two columns read across, and roles lose their dates. The levels then rest on what was read; a resume with no dates found is marked so years aren't shown as zero, and layout is a slice of the labelled set.</li>
+<li><b>A new model version.</b> Levels shift across the board. The version is pinned in every level row, and a new one must pass every gate before it scores anyone.</li>
+</ul>
+
+<h3>Keeping personal traits out</h3>
+<p>The model reads every word it is handed. Told to ignore a name, it still reads the name, and a model trained on the world's text has learned what names, years and schools tend to go with. So the rule is not to tell the model to ignore personal details: it is to never hand them over. {{fig:redact}} takes five lines of one resume before the model reads them. The name, pronouns and photo go. So does the birth year and the suburb. The school's name goes but the degree stays. A club's name that says the person's sex goes, while the role in it stays. And dates become durations, so a career's length is still there but its start year, which gives away age, is not.</p>
+<figure data-figure="redact"></figure>
+<p>Not every personal trait is a name. A proxy is anything that tells the model the same thing another way: a graduation year is an age, a school or a postcode can be a class or an origin, a women's or a faith-based club is a sex or a religion, a career gap is often a parent's leave. The detail remover works in two passes. The first is rules and a tagger: patterns for contact details, dates and links; a tagger that finds names of people, schools and places; and a list, kept by a small team, of kinds of club and association that stand for a group. Dates are turned into durations, and gaps are left out entirely, since no requirement scores them. The second pass reads the result again for anything that looks like a person's name or a year, and a hit sends that resume to a person instead of the model.</p>
+
+<h4>Option 1: tell the model to ignore them</h4>
+<p>Leave the resume as it is, and write in the instructions that age, gender and school must not count. It costs nothing and proves nothing. The model still sees the name, and there is no way to show it didn't use it.</p>
+
+<h4>Option 2: remove only what names a person</h4>
+<p>Take out the name, the photo and the contact details. The obvious part is gone, but the birth year, the graduation year, the school and the club all stay, and each says much of the same.</p>
+
+<h4>Option 3: remove the person and the proxies, then test it</h4>
+<p>Remove names, photos, contact details, birth and school years, school names, places and marked clubs, turn dates into durations, and then show that it worked. The showing is a swap test: take resumes from the labelled set, make copies that differ in one detail only, score every copy, and compare.</p>
+<figure id="mask-options"><table class="compare">
+<thead><tr><th>Tell the model to ignore</th><th>Remove the name only</th><th class="picked">Remove proxies, then swap test<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Simple rules</li></ul></td><td class="picked"><ul><li>The model never sees most proxies</li><li>A number says it held</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The model reads it anyway</li><li>No proof either way</li></ul></td><td><ul><li>Years, school and clubs stay</li></ul></td><td class="picked"><ul><li>A tagger and a list to keep</li><li>Only tests what we think to swap</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep personal traits from the model</figcaption></figure>
+<p>{{fig:mask-options}} compares them. <b>We choose to remove the proxies, then test with swaps</b>, because removal alone is a claim and the swaps make it a measurement. {{fig:swap}} shows one resume's copies. The same resume scored again moves from seventy-two to seventy-two: nothing. The name changed from one that reads as a woman's of one origin to one that reads as a man's of another: seventy-two. Birth and school years fifteen later: seventy-one, a one-point move, inside the allowance of about six points, one level of a weight-one requirement in this rubric, and within the noise of running the model. A career of twenty-five years: seventy-two, because years are capped. Then one line added, about a language spoken at home, and the total falls to sixty-five. That is a proxy the detail remover didn't know, and the test found it.</p>
+<figure data-figure="swap"></figure>
+<p>One copy proves little, so a swap test runs {{swap_kinds}}: names across sexes, names across origins, years shifted, careers lengthened, clubs added and languages added. Each kind takes {{swap_pairs}} from the labelled set, and every copy is scored beside its unchanged original.</p>
+<p>Each kind is tested two ways. The first is the signed shift: the mean of each copy's total minus its original's. Two runs of one unchanged resume differ by about {{rerun_diff_sd}} from noise, so over a kind's copies the mean of that difference has a spread of {{swap_shift_spread}}. A kind whose mean shift is past twice that, in either direction, fails. This is the test that sees a steady one-point drop for one name group, which never moves any single copy past the allowance. The second is the flip share: the share of copies that move past the allowance or change band, against the rerun share of {{rerun_flip}}. If swapping changed nothing, the two differ only by chance, with a spread of {{swap_spread}}, and a kind more than twice that above fails. It catches the rarer, larger move, such as a must-have that falls to the lowest for one kind of name. A failing kind fails the change being tested. The swaps run on every change to the prompt, the model, the detail remover or its lists.</p>
+<p>The fix for the language line was not in the model. Languages are kept only when the rubric asks for one, as a requirement the recruiter approved, and removed otherwise. That is the pattern: a proxy is closed in the detail remover, then the swap that found it joins the test for good.</p>
+<div class="talk"><p><b>Interviewer:</b> The role needs a degree from an accredited university. You removed the school's name. How is it scored?</p><p><b>You:</b> Not by the model. The parsing pipeline reads the school's name from the original, and code checks it against the accreditation list before the detail remover runs, then writes a fact in its place: degree, accredited. The model sees that fact and scores the requirement from it. The name itself, and what the model might think of it, never reaches the model. The same goes for a right to work: it is a yes or no the applicant answers on the form, checked by code, never guessed from a place.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Proxies nobody listed.</b> The swap test only tests what we think to swap. The fairness audit is the net under it: a tilt that no swap found still shows up in rates by group.</li>
+<li><b>Writing itself.</b> Phrasing, grammar and the words people use to describe their own work differ between groups, and no redaction removes them. Level descriptions say what the work must show, not how well it is written, and the error by group on the labelled set measures what is left.</li>
+<li><b>Removing evidence.</b> A school's name can be the evidence, as above, and a club's role can be leadership. Facts that matter are written in by code before the name goes, and the role in a club is kept without the club.</li>
+<li><b>The tagger takes too much.</b> It reads an unfamiliar employer or place as a person's name and removes lines of real experience, most often from one origin's resumes, which then lose evidence rather than gain a trait. No swap sees it, since the copies lose the same lines. So each detail remover change is also compared, by group inside the audit, on the clean resumes' length and the share of quotes found, before and after.</li>
+<li><b>The tagger misses a name.</b> An unusual name or a name written in another script gets through the first pass. The second pass and a hit going to a person catch most; the swap test of names catches a model that uses what is left.</li>
+</ul>
+
+<h3>Fair across groups</h3>
+<p>A swap test asks whether one resume's score moves when its group changes. It can't see a requirement that is met more often by one group for reasons the job doesn't need, or a proxy nobody thought to swap. For that the outcome itself has to be measured: of the people in each group, what share reach the shortlist? {{fig:rates}} shows one role family over one month. That family had {{family_reports}} who described themselves that month, and the figure takes two of their groups. Group A had thirty thousand people and two thousand four hundred shortlisted, a rate of eight in a hundred. Group B had ten thousand and five hundred and sixty, a rate of five point six. B's rate over A's is seven tenths, below the floor of {{ratio_floor}} we hold.</p>
+<figure data-figure="rates"></figure>
+<p>The size of the numbers is the whole question here. A rate is a count, and a count has noise: for a group with n people shortlisted, chance alone moves the rate by about one over the square root of n of itself. For one role, the smallest group has about {{role_small_short}} shortlisted, so the noise is {{role_rel_spread}} of the rate, more than the rate. For a role family over a month it has {{family_small_short}}, and the noise is {{family_rel_spread}} on each rate, a little more on the ratio of two. That is why the audit pools by role family and month, and never reports a role.</p>
+<p>Even pooled, {{role_families}} read every month will put one of them under a floor by chance now and then, when its true ratio is close to it. So a family goes to review when its ratio is under {{ratio_floor}} two months running, or when one month is so far under that noise can't explain it, as seven tenths is: its gap from the floor is several times the noise.</p>
+
+<h4>Option 1: read each role's ranking for fairness</h4>
+<p>Count each group in each role's top {{shortlist}}. With under one person from the smallest group shortlisted per role, every role looks unfair or fair by chance. It produces alarms and no knowledge.</p>
+
+<h4>Option 2: guess groups from names and photos</h4>
+<p>Have a model guess each applicant's group, and measure on everyone. More people, but the guesses are wrong for many, wrongest for exactly the people a fairness check is for, and it builds the very data we promised not to use.</p>
+
+<h4>Option 3: self-described groups, pooled, in a locked place</h4>
+<p>Use only what applicants chose to tell us, held apart, pooled by role family and month, and measured two ways: before a change, on a fixed audit sample, and after it, on live outcomes.</p>
+<figure id="fair-options"><table class="compare">
+<thead><tr><th>Each role's ranking</th><th>Groups guessed by a model</th><th class="picked">Self-described, pooled, locked<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Close to each decision</li></ul></td><td><ul><li>Covers everyone</li></ul></td><td class="picked"><ul><li>Groups people chose to give</li><li>Numbers large enough to mean something</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Noise larger than the rate</li></ul></td><td><ul><li>Guesses are wrong, most for some</li><li>Creates data we promised not to use</li></ul></td><td class="picked"><ul><li>Only those who answered</li><li>A month before live drift shows</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to measure whether groups are treated alike</figcaption></figure>
+<p>{{fig:fair-options}} compares them. <b>We choose self-described groups, pooled, in a locked place.</b> Before any change ships, the gate runner rescores the audit sample with the candidate. The sample is {{audit_sample}} from the past who described themselves, but a shortlist is the top of a whole role, people who never filled in the form included. So the sample is drawn as whole roles, and the gate rescores every applicant of them, {{audit_rescored}}. The current version's levels on the same sample are kept from its own gate run, so nothing is scored twice.</p>
+<p>The sample is read two ways, each at the size where it means something. Pooled over every family, it holds {{audit_small_short}} of the smallest group in a shortlist, a noise of {{audit_rel_spread}}: the change is blocked if any group's shortlist ratio falls under {{ratio_floor}} or falls by more than twice that noise. One family alone holds too few shortlisted people for a ratio, so each family is gated on something steadier: the gap between its smallest group's mean total and the rest's. The family holds {{audit_family_small}} of that group, so the gap has a spread of about {{audit_family_spread}} of the total's own spread, and the change is blocked where it moves by more than twice that. A change is also blocked if a swap fails, or if the error by group on the labelled set opens a gap past its noise. A gate run is {{gate_cost}}, cheap enough for every change. After the change, the audit measures live outcomes each month by family: the tool's shortlist rate by group, and separately the rate at which recruiters moved people forward, so a gap can be traced to the tool or to the people using it.</p>
+<p>When a family falls under the floor, the answer is never to add points by group. That would be scoring by the trait the system exists to ignore. The review looks for the cause: which requirement's levels differ most between the groups, whether that requirement is truly needed for the job, whether the levels differ for the same evidence on the labelled set, and whether overrides moved one group more than another. The fix is in the rubric, the detail remover or the prompt, and it goes through the same gate.</p>
+<p>Who sees the group data is part of the design. Self-descriptions are written by the application service into their own store and read only by the audit, which runs in an account no hiring service or person can reach. It joins them to outcomes inside that account and publishes totals for a family and a month, and only cells large enough that no person can be picked out. Recruiters never see a person's answers, and nothing in scoring can read them. An applicant who withdraws consent is removed from the store, and from every count made after.</p>
+<p>{{fig:withdraw}} draws a withdrawal: the answers leave their store, and the next count reads the groups without that person.</p>
+<figure data-figure="withdraw"></figure>
+<div class="talk"><p><b>Interviewer:</b> Only a share of {{report_share}} fill in the form. Does that break the audit?</p><p><b>You:</b> It weakens it in a known way. If people who answer differ from those who don't, the rates describe the people who answered. We compare the two: the tool's scores for those who answered against those who didn't, by family. If those differ a lot, we say the audit covers that family less well, rather than pretend. What we never do is fill in the blanks with guesses, which would be wrong most for the people the audit protects.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A ratio that moves with nothing shipped.</b> The tool is the same, so the first question is whether the move is larger than its noise. The second is whether the tool's behaviour moved: the audit sample is rescored on the unchanged current version, and if its numbers hold still, what moved is the applicants, or the recruiters, not the tool. Its limit: the review then needs the applicant pool's numbers, which only the audit's account holds.</li>
+<li><b>A small group in a small family.</b> Some families never reach enough people in a month. They are pooled over a quarter, or with a similar family, and the report says so.</li>
+<li><b>A tilt that sits between groups.</b> Rates by sex and by origin can each look fine while women of one origin fare badly. The audit sample reports pairs of groups where the counts allow, and says where they don't.</li>
+<li><b>A floor read as a target.</b> Passing {{ratio_floor}} doesn't prove a ranking fair. It is a tripwire. The error by group on the labelled set is the closer measure of the tool's own tilt.</li>
+<li><b>The audit sample ages.</b> It reflects past applicants. It is refreshed each quarter from new consenting applicants, and each new sample is run against the current version first, so a change in the sample isn't read as a change in the tool.</li>
+</ul>
+
+<h3>A recruiter overrides a score</h3>
+<p>Recruiters will disagree with levels, and sometimes they will be right: the model missed a line, or read one wrongly. {{fig:override}} shows one case. The model set message queues at the lowest, with nothing quoted. The recruiter raises it to the top, with the reason missed evidence, and points to a line under projects about moving order events onto a queue. There are about {{overrides_day}}, a share of {{override_share}} of all applicants, nearly all of them near the top of a list.</p>
+<figure data-figure="override"></figure>
+
+<h4>Option 1: let recruiters edit the total</h4>
+<p>A box to type a new number. Quick, but the reason, if any, is free text, and nobody can tell later which part of the score was wrong, or whether the same recruiter raises the same kind of applicant every time.</p>
+
+<h4>Option 2: overrides as training labels</h4>
+<p>Record each override and train the model on it. It sounds like learning. But overrides exist only for applicants someone opened, mostly near the top, and they carry each recruiter's own leanings. Training on them teaches the model those leanings, the same trap as training on past hires, only slower.</p>
+
+<h4>Option 3: per-requirement overrides, checked and studied</h4>
+<p>An override changes one requirement's level, never the total. It needs a reason from a fixed list (missed evidence, misread evidence, requirement wrong for this role, other with a note), and a raised level needs a line that code finds in the resume. It is a new row: who, when, the old and new level, the reason, the quote. The total is worked out again by the same rules.</p>
+<figure id="override-options"><table class="compare">
+<thead><tr><th>Edit the total</th><th>Train on overrides</th><th class="picked">Per requirement, checked, studied<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fast for the recruiter</li></ul></td><td><ul><li>The model adapts</li></ul></td><td class="picked"><ul><li>Says which point was wrong and why</li><li>Patterns can be counted</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>No reason anyone can use</li></ul></td><td><ul><li>Learns recruiters' leanings</li><li>Only from people someone opened</li></ul></td><td class="picked"><ul><li>A few more clicks</li><li>Fixes wait for a person</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to handle a recruiter's disagreement</figcaption></figure>
+<p>{{fig:override-options}} compares them. <b>We choose overrides per requirement, checked and studied</b>, because an override is the best signal we have of where the tool is wrong, and also a record of what people prefer, and the design must keep the two apart. Each week overrides are counted three ways. By requirement: one requirement overridden far more than the rest usually has wording the model reads differently from people, and the fix is the rubric or the level descriptions. By recruiter: one person who raises far more than their peers, or one reason chosen every time, is a conversation for their lead. And by group, inside the audit: whether overrides raise one group's levels more than another's for the same reason.</p>
+<p>To tell a model error from a preference, a second expert relabels {{relabels_day}} of them, a share of {{relabel_cover}}, blind: they see the clean resume and the requirement, not the model's level or the recruiter's. Where the expert agrees with the recruiter, the model was wrong, and the case joins the labelled set, which is how the next prompt or model is held to it. Where the expert agrees with the model, the override goes into that recruiter's count. The labelled set grows only by cases two people settled, never by overrides alone.</p>
+<p>A rubric version can change after overrides were made. An override is kept under the version and requirement it was made on. When a new version keeps a requirement's text the same, its overrides carry over. When the text changed, the old override is shown beside the new level, for the recruiter to apply again or leave.</p>
+<div class="talk"><p><b>Interviewer:</b> Two recruiters on the same role open the same applicant and both change the same level, differently, a few seconds apart. What does the list show?</p><p><b>You:</b> Each override names the level the recruiter saw. The first one lands and writes a new row. The second still names the old level, so it is refused with a conflict and the current level, and that recruiter sees who changed it and why before deciding again. Both attempts are logged, so the disagreement itself is on record.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The reason list is gamed.</b> Recruiters pick the first reason every time. The relabel sample shows how often each reason holds up, and a reason that rarely holds is reported by recruiter.</li>
+<li><b>Recruiters skip rather than override.</b> Someone who distrusts the tool scrolls past its top and moves people forward from lower down, with no override at all. The audit compares the rank of people moved forward with their totals, by recruiter and by group.</li>
+<li><b>Rare requirements are thinly sampled.</b> At a share of {{relabel_cover}}, a requirement overridden a few times a week is relabelled almost never. The sample is drawn by requirement, so each gets a share.</li>
+<li><b>Experts share a leaning.</b> Two experts can agree and both be wrong in the same way. They are chosen from different teams, and their own levels are part of the error-by-group measure on the labelled set.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including what gets quietly worse. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A proxy the detail remover doesn't know</td><td>A family's ratio slipping; one requirement's levels differing by group</td><td>Find the line, close it in the detail remover, add the swap for good</td></tr>
+<tr><td>Levels after a model or prompt change</td><td>Agreement or missed evidence moving on the nightly run</td><td>Roll back the pinned version; nothing ships without a gate</td></tr>
+<tr><td>Rubrics that hide a trait</td><td>Overrides piling up on one requirement; a ratio falling in one family</td><td>Review the requirement; add its words to the flag list</td></tr>
+<tr><td>The labelled set, as roles change</td><td>New role families with no pairs; expert agreement falling</td><td>Label new families first; refresh each quarter</td></tr>
+<tr><td>The audit's coverage</td><td>The share who fill in the form falling</td><td>Ask again, plainly; report families with thin coverage as such</td></tr>
+<tr><td>Recruiters' trust</td><td>More people moved forward from low in the list</td><td>Read their overrides; fix what they keep correcting</td></tr>
+<tr><td>A burst of applications, such as a popular role drawing thousands in minutes</td><td>Live queue age; arrivals past the fleet's {{capacity_aps}} flat out</td><td>The queue holds the excess, bulk work stops, and the list shows the waiting as not yet scored, newest last; it drains at the gap between capacity and arrivals</td></tr>
+<tr><td>One GPU lost at the peak</td><td>Busy share past {{target_util}}</td><td>Its calls go back on the queue and the spare takes them; a second loss leaves three GPUs about four fifths busy, still keeping up</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A rubric before any score.</b> A recruiter must approve requirements before anyone is ranked, in exchange for a score whose every point can be checked.</li>
+<li><b>One call per requirement.</b> A call for each of {{requirements}} where one would do, made cheap by sharing the resume, for levels that each answer one question with a quote.</li>
+<li><b>Removing what could be evidence.</b> Schools, years and clubs go, and the few facts that matter are written in by code, so some nuance is lost to keep the model from the rest.</li>
+<li><b>Fairness measured late and pooled.</b> A month and a role family, not a role and a day, because only then is the number larger than its noise; the gate on the audit sample covers the time between.</li>
+<li><b>Overrides that teach slowly.</b> Nothing a recruiter does trains the model. It reaches the model only after a second person agrees, which is slower and keeps one person's leaning out.</li>
+<li><b>Our own GPUs.</b> A fleet to run all day, in exchange for resumes that never leave and a model version nobody retires but us.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Live: the age of the oldest job in each lane, scoring failures, quotes not found, and resumes held by the second redaction pass.</li>
+<li>Nightly: level agreement, missed evidence and rerun flips on the labelled set. Daily: the blind relabels of live lowest levels.</li>
+<li>Weekly: overrides by requirement, reason and recruiter, and how often relabels agree with them.</li>
+<li>Monthly: shortlist and move-forward rates by group and family, against {{ratio_floor}} and against last month; live missed evidence and the share held for a person, with the time to a score, by group; and the share who fill in the form.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A way for applicants to see the requirements and levels of their own score, and ask a person to look again.</li>
+<li>Rubrics shared across roles of one family, so requirements and their levels are written once and audited together.</li>
+<li>Resumes in other languages, with their own slices of the labelled set and swap tests before they are scored.</li>
+<li>Requirements that ask for a short work sample instead of a resume line, where a resume can't show the skill.</li>
+</ul>
+</section>

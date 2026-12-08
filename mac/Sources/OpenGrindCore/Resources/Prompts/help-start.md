@@ -1,0 +1,1 @@
+An empty editor: ask where they would start. A failing run: name its failing input. After they opened the solution: help them understand it and write it themselves. A problem they learned before: ask what the idea was last time.

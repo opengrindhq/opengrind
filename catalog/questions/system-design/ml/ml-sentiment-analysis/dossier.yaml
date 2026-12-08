@@ -1,0 +1,198 @@
+schema: 1
+scale:
+  - '{{reviews_per_day}} arrive on a usual day, about {{avg_qps}} on average and {{peak_qps}} at peak.'
+  - 'The reviews are written in {{languages}}. One small model needs {{small_cores_peak}} at peak and a large one needs {{large_cores_peak}}.'
+  - 'Rescoring {{backfill_days}} of history takes {{backfill_hours_small}} with the small model and {{backfill_hours_large}} with the large one on the same cores.'
+  - 'A weekly rated sample of {{rated_per_week}} gives a margin of {{acc_moe_overall}} overall and {{acc_moe_language}} for one language.'
+clarifications:
+  - question: Who reads the summary and what do they decide?
+    answer: A product team judging a release. They need a trend and to know when it moved.
+  - question: Which classes do we label?
+    answer: Positive, negative and neutral. What neutral and mixed mean is for you to decide.
+    figures: ['verdicts:reviews']
+  - question: How many reviews and languages are there?
+    answer: About {{reviews_per_day}} on a usual day, written in about {{languages}}, very unevenly.
+  - question: Do reviews have star ratings?
+    answer: Most do, but the team says stars are not the truth.
+  - question: How fresh must the summary be?
+    answer: A summary each morning, with reviews scored as they arrive.
+  - question: Can we hire people to rate reviews?
+    answer: Yes, a small weekly budget.
+  - question: Do we split feeling by aspect, such as battery or camera?
+    answer: No. That is out of scope.
+  - question: How does a day look to the team?
+    answer: They see a share for each class per product. Take a day of four reviews as an example.
+    figures: ['day-count:day']
+approaches:
+  - id: stars-map
+    name: Map stars to classes
+    idea: Call one and two stars negative, three neutral, four and five positive, with a word list for reviews without stars.
+    keyInsight: A real baseline that needs no training and stays on as the fallback. Every model must beat it in shadow.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: linear-ngrams
+    name: A linear model per language
+    idea: Train one linear model on word and character pieces for each language.
+    keyInsight: A good second baseline, but each language has too few rated reviews to train alone.
+  - id: small-multilingual
+    name: A small multilingual encoder with matched probabilities, counted by adding chances
+    idea: Fine-tune one small multilingual encoder on reviews rated under a written guide. Fit temperature scaling per language group so the chances match later outcomes. Count a day by adding each review's chances and publish a margin. Check against a fixed weekly rated sample, never trained on.
+    keyInsight: The label comes from a guide, the model is chosen by what rescoring costs, and the share comes from probabilities with an uncertainty.
+    strong: true
+    commonMistakes:
+      - Picking the large model without costing a rescore
+      - Fitting one scale for all languages
+wrongApproaches:
+  - id: stars-label
+    idea: Train on star ratings, since they are free.
+    whyWrong: A five-star review can complain and a three-star review can be happy. Some reviews have no stars. The model learns the stars, not the feeling.
+    counterexample: A review that complains about the battery is rated five stars, and a plainly happy one gets three.
+    probe: A customer gives five stars and writes about a dead battery. What does your model learn from that?
+    figures: ['verdicts']
+  - id: top-label-count
+    idea: Count the top class of each review to get the daily share.
+    whyWrong: A model that errs in one direction hides a real share, and the errors do not cancel out.
+    counterexample: Four reviews each carry some chance of being negative, but none has negative as its top class, so the count is zero while the chances still add up to a real share.
+    probe: Each of four reviews has a modest chance of being negative, some more than others, and none has negative on top. How many negatives does your day show?
+    figures: ['day-count']
+  - id: one-accuracy
+    idea: Report one accuracy over all languages.
+    whyWrong: Big languages dominate the average and a weak small language is hidden. One language in one week also has a wide margin.
+    counterexample: Overall accuracy looks fine while one language has a margin of about five points and a poor score.
+    probe: Your overall accuracy is high. How do you know every language is fine?
+    figures: ['margins']
+  - id: trend-from-noise
+    idea: Report any change in the share as a trend.
+    whyWrong: A release day has few reviews, and review noise alone moves the share by a couple of points.
+    counterexample: The negative share rises a point on a release day and the team calls it a regression.
+    probe: A day brings only a couple of thousand reviews and the share moves a little. What do you tell the team?
+    figures: ['margins']
+  - id: swap-no-rescore
+    idea: Deploy a better model and show its numbers from today.
+    whyWrong: Old and new shares come from different models, so a jump at the switch looks like a trend.
+    counterexample: A new model calls fewer reviews neutral, and the series jumps on the day of the switch.
+    probe: You ship a new model today. How does the team read last month beside this month?
+    figures: ['rescore', 'swap']
+hints:
+  - level: 1
+    text: What does the team read each morning, and is it a single review label?
+    when: They go straight to a classifier and never mention the share.
+  - level: 2
+    text: Is a star rating the same thing as how the text feels?
+    when: They use stars as the label.
+  - level: 3
+    text: Two raters disagree on a mixed review. Whose answer wins, and who decided what mixed means?
+    when: They never define neutral or mixed.
+  - level: 4
+    text: If a model is slightly unsure on many reviews, what does a count of top classes lose?
+    when: They count top labels for the share.
+  - level: 5
+    text: How big is a small language's rated sample in one week, and what does that do to what you can claim?
+    when: They report one overall accuracy.
+deepDives:
+  - question: What do neutral and mixed mean, and where do your labels come from?
+    goodAnswer: Rejects stars because a complaint can have five stars and some reviews have none, and uses them only as rough labels for pretraining. Writes a guide with examples for neutral and mixed, has three raters and an adjudicator, measures agreement and rewrites the guide where it is low. Versions each guide so trends stay comparable, and checks agreement per language and per rater. Seeds each batch with reviews whose label is already settled, so a rater team that drifts shows up apart from a vague guide, and has the adjudicator re-rate a slice of the new team's work.
+    push: A new rater team joins for one language, and agreement on neutral there falls well below the other languages. Is the guide vague or are the raters off, and how would you tell?
+    figures: ['verdicts', 'example', 'pipeline']
+  - question: Which model do you pick, and what does it output?
+    goodAnswer: 'Starts from the stars baseline, tries a linear model, and picks a small multilingual encoder because rescoring history is the real cost, {{backfill_hours_small}} against {{backfill_hours_large}} for a large model. Outputs three chances, takes the class weights back out of the scores, then rescales them with temperature scaling per language group, fitted on an earlier rated week at the natural mix, so they match later outcomes. Knows a small language has so few rated reviews that its scale is rough. For a brand-new language it serves the shared encoder with the scale of its nearest language group, gives it the full weekly rated quota at once, and marks its share as provisional until a pooled window of rated reviews is back.'
+    push: A new language goes live next week with almost no rated reviews. What does your model do for it, and what does the team see in its first month?
+    figures: ['model-path', 'rescore', 'diagram:score']
+  - question: How do you turn scores into a daily share the team can trust?
+    goodAnswer: Adds each review's chance rather than counting top labels, which errors in one direction would skew. Publishes a margin from resampling and the rated sample, pools weeks of rated reviews for small languages, and says that the interval ignores model bias, which only the rated sample shows. Knows that chances fitted on an old mix lean back toward it when the true mix shifts, so a real jump is understated until the rated sample shows it, and flags shares far from the fitted mix.
+    push: For a week the negative share of a release on the page stays flat, yet the rated sample that comes back says negatives jumped. Which number was wrong, and why?
+    figures: ['day-count', 'margins', 'diagram:summarize']
+  - question: What drifts first, and how would you see it before labels arrive?
+    goodAnswer: New slang, a new product line and a change in review mix. Watches the share of reviews with no clear top class and the score mix daily, and the weekly rated sample when it returns. Retrains monthly and rescores history after each change.
+    push: Reviews get much shorter after a redesign of the review form. What moves, and what do you do?
+    figures: ['drift', 'diagram:watch']
+followUps:
+  - question: A language has far fewer reviews than the others. How do you judge it?
+    goodAnswer: Pools several weeks of its rated sample for a smaller margin, reports it apart, and never lets the average hide it.
+  - question: Raters disagree a lot on neutral. What do you change?
+    goodAnswer: Look at the examples where they split and rewrite the guide with a rule and a worked case, then version it and re-rate a slice.
+  - question: Scoring falls behind at a peak. What do you do?
+    goodAnswer: Add cores for the small model, which needs only a handful at peak, and fall back to the stars baseline if needed.
+  - question: The product team wants sentiment about the battery only. What changes?
+    goodAnswer: A different task with its own guide and rated data, so it is left for later.
+  - question: What breaks first as volume grows?
+    goodAnswer: Rescoring time, then rater capacity. Lend more cores and widen the rated sample for the languages that need it.
+rubric:
+  - dimension: framing
+    strong: Asks who reads the summary, turns it into a share per product per day, and rejects stars as the label for a reason.
+    weak: Names a classifier first, treats stars as the truth, and never asks what neutral means.
+  - dimension: dataAndFeatures
+    strong: Writes a rater guide, uses three raters and measures agreement, uses stars only as rough labels, and logs the model version, language and chances.
+    weak: Leaves neutral to each rater, lists features with no source, and picks a rated pool by the old model.
+  - dimension: modelChoice
+    strong: Starts from a baseline and a linear model, picks a small multilingual encoder because rescoring costs less, and makes the chances match later outcomes per language group.
+    weak: Names a large model from memory with no cost, and uses one scale for every language.
+  - dimension: evaluation
+    strong: Scores every language on a fixed weekly rated sample never trained on, counts the day by adding chances with a margin, and says what the logs and the rated sample cannot show.
+    weak: Reports one accuracy, counts top labels, and reads every wiggle as a trend.
+  - dimension: servingAndMonitoring
+    strong: Sizes cores at peak, keeps the baseline as fallback, rescores history when the model changes, and watches drift before the rated sample returns.
+    weak: Treats the model as finished once launched, with no drift watch and no rescoring plan.
+  - dimension: communication
+    strong: Leads from the reader's decision to the label, the model and the share, and checks assumptions along the way.
+    weak: Lists classifiers without tying them to the summary, and leaves the board and the talk apart.
+neverReveal:
+  - calibration
+  - summed probabilities
+  - weak labels
+  - temperature scaling
+  - confidence interval
+safeWords:
+  - {for: calibration, say: making probabilities match later outcomes}
+  - {for: summed probabilities, say: adding up each review's chances}
+  - {for: weak labels, say: stars used as rough labels}
+  - {for: temperature scaling, say: a single rescaling of the model's confidence}
+  - {for: confidence interval, say: a range the share is likely to fall in}
+interviewerNotes: >-
+  This is an easy question, so keep it short and let the candidate lead. Spend about six minutes on framing, nine on data, ten on the model, eleven on the deep dive and six on evaluation and monitoring. Most candidates name a classifier at once. See whether they come back on their own to what neutral means and to how a day's share is counted. The strongest signals are a written guide for raters, the daily share from adding chances with a margin, and a fixed weekly rated sample that checks every language. Push on whichever they skip. Do not drill on architecture past the choice of a small multilingual model for rescoring reasons.
+teaching:
+  intuition: >-
+    Start from what the team reads: a share per product per day. A share is a count, so errors that lean one way do not average out, and counting top labels fails. Labels come from raters following a written guide, since stars are not the truth. A small multilingual model is enough because the costly part is rescoring history, not serving. The rest is honesty about noise and drift.
+  prerequisites:
+    - What a label and a training example are
+    - What a probability is and why chances can be added
+    - What a margin of error says about a sample
+    - Offline checks against live shadow runs
+  analogies:
+    - A poll. A few thousand answers give a share with a margin, and nobody reads a wiggle smaller than the margin as news.
+    - A thermometer checked against a fixed reference each week. The weekly rated sample plays that part.
+  lesson:
+    - ask: A customer posts a review. What does each part do with it, and who reads the result and decides what with it?
+      goal: Follows the review from the site through the API to the model's three chances and the store that keeps them, and says the product team judges a release from a share per product per day, asking about classes, languages and volume.
+      figures: ['diagram:start']
+    - ask: Here are three reviews. Who should name their feeling, and what would stars call them instead?
+      goal: Adds people rating a sample of reviews, rejects stars as the label because a complaint can carry five stars and some reviews have none, and says a written guide must decide neutral and mixed before anyone rates.
+      figures: ['diagram:labels', 'verdicts']
+    - ask: Where do the labelled examples come from, and what is wrong with each source?
+      goal: Names stars, a rater panel and a random weekly draw with the delay and noise of each, keeps the weekly sample out of training so it can judge the model, and stores the model version with every score so a shift can be traced to the reviews or to a model.
+      figures: ['diagram:data', 'pipeline', 'example']
+    - ask: What model do you start with, and what replaces it?
+      goal: Starts from the stars rule, which needs no training and stays as the stand-in when the model is down, and picks a small multilingual encoder because rescoring history, not serving, is the real cost.
+      figures: ['diagram:score', 'rescore', 'model-path:inputs', 'model-path:model']
+    - ask: How do four reviews become a count for the day?
+      goal: Adds each review's chance instead of counting top labels, because errors that lean one way do not cancel, and so needs chances that match later outcomes per language group.
+      figures: ['diagram:summarize', 'day-count', 'model-path:adjust']
+    - ask: How wide is the margin on a day or a language, and when is a change news?
+      goal: Gives the margin from the sample sizes, says a change inside it is not a trend, and pools weeks of rated reviews for a small language.
+      figures: ['diagram:summarize', 'margins']
+    - ask: You ship a better model today. How does the team read last month beside this month?
+      goal: Runs the new model in shadow beside the old one first, then scores the stored history again with it before the page changes, so the whole series comes from one model and a jump at the switch is not read as a trend.
+      figures: ['diagram:learn', 'learn', 'swap']
+    - ask: Walk one review to the morning page. What happens when the model is down?
+      goal: Walks the flow and says the score write is not waited for, and that without the model the stars rule still scores the review, with its version stored so the day can be traced.
+      figures: ['diagram:score', 'serve', 'fallback']
+    - ask: What drifts first, and how would you see it before the rated sample returns?
+      goal: Names new slang, new products and review mix, and watches the share with no clear top class and the score mix daily, since the rated sample comes back days later.
+      figures: ['diagram:watch', 'drift']
+  practiceVariants:
+    - change: Add sentiment for each aspect of a product.
+      teaches: A new guide and new rated data, and a different count in the summary.
+    - change: Reviews arrive in one language only.
+      teaches: Per-language checks fall away, but the guide and the daily share still matter.
+    - change: The team reads the summary hourly.
+      teaches: Fewer reviews per summary means wider margins, so pooling or longer windows return.

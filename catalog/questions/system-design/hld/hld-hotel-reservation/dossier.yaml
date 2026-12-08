@@ -1,0 +1,236 @@
+schema: 1
+scale:
+  - "The group has {{hotels}} with about {{rooms_per_hotel}} each, a million in all, in about {{types_per_hotel}} per hotel, sold a year ahead."
+  - "Counted by type and night that is {{inv_rows}}; one row per room and night would be {{room_rows}}."
+  - "At {{occupancy}} full and {{stay_nights}} a stay, guests make about {{bookings_day}}, and {{abandon}} of holds are never confirmed."
+  - "At a holiday peak of {{peak_factor}} the average, that is {{peak_holds}} and {{inv_writes}} on the counters."
+  - "There are {{look_to_book}} for each reservation, so the peak is {{searches_peak}}, each looking at {{cells_per_search}}: {{cell_reads}} in all."
+  - "Every type's counts and prices for a year take {{index_bytes}}, so each search server holds them all, and {{search_nodes}} serve the peak."
+  - "A large type has {{type_rooms}}, and about {{noshow}} of a night's guests cancel late or never come."
+  - "Pricing tools change about {{rate_cells_day}}, which is {{rate_writes}}."
+clarifications:
+  - question: How many hotels and rooms, and how far ahead do people book?
+    answer: About {{hotels}}, with around {{rooms_per_hotel}} each in about {{types_per_hotel}}. Nights go on sale a year ahead.
+  - question: Does a guest choose a particular room, or a kind of room?
+    answer: A kind of room, such as a deluxe king or a twin, on one of a few rate plans. The hotel gives out room numbers at the front desk when guests arrive.
+  - question: How do guests pay?
+    answer: It depends on the plan. Most are paid at the hotel, with a card kept as a guarantee and free cancellation until a date. A prepaid plan is cheaper, paid at once, and can't be refunded.
+  - question: Do guests always arrive?
+    answer: No. About {{noshow}} of the guests of a large room type cancel on the day or never come.
+    figures: [overbook:night]
+  - question: Do hotels ever want to sell more rooms than they have?
+    answer: Some do, on busy nights, because of the guests who never come. They decide how many. Whatever they decide, the system must never sell one more.
+  - question: How fresh must search be?
+    answer: A few seconds behind is fine. A reservation must never be confirmed without a room behind it.
+  - question: How busy does it get?
+    answer: There are about {{look_to_book}} for each reservation made. Holiday weekends run at {{peak_factor}} the daily average.
+  - question: How often do prices change?
+    answer: All day. Each hotel's pricing tool changes the price of every room type and plan for about the next {{repriced_nights}}, and a change can land while a guest is checking out.
+    figures: [reprice:case]
+  - question: How long can a guest take to check out?
+    answer: Up to about {{hold_s}}. After that the room may go to someone else.
+  - question: Can guests change their dates after booking?
+    answer: Yes, on plans that allow it, and they must not lose the nights they already had while the change is made.
+  - question: Do we handle groups, such as a wedding taking thirty rooms?
+    answer: Not now. Say how you would add it at the end.
+  - question: Do I need several regions?
+    answer: Start with one, and say what you would change for several.
+approaches:
+  - id: rooms-and-calendars
+    name: Each room with its own calendar
+    idea: A row for every room and night, and a booking finds one room free on every night of the stay and marks it taken.
+    keyInsight: It models the building, but guests book a type, not a door. Fixing rooms at booking time turns guests away when every night has a room free, and it is {{room_rows}} to keep.
+    commonMistakes:
+      - Giving each room its own rows and finding a stay by searching for one room free every night
+  - id: counts-read-then-written
+    name: Counts per type and night, read then written
+    idea: A counter for each type and night, which the booking service reads, checks and then updates, with search reading the same table.
+    keyInsight: The right thing is counted, but two holds can read the same last room, and search alone would read {{cell_reads}} from the table holds must lock.
+    commonMistakes:
+      - Checking the count, then writing it in a second step
+      - Sending every search to the booking database
+  - id: guarded-counters-and-copy
+    name: Guarded counters per type and night, a copy for search, prices copied into holds
+    idea: Counters for each type and night with a limit the hotel sets, a hold that takes every night in one statement that checks before it changes, a sweeper for lapsed holds, an in-memory copy for search fed by a change stream, and each night's price copied into the hold.
+    keyInsight: Each part answers one promise. The counters and their limit keep every night at or under what the hotel chose, the single statement keeps stays whole, the copy keeps search off the database, and the copied prices keep what the guest pays equal to what they saw.
+    strong: true
+    commonMistakes:
+      - Holding a stay night by night in separate transactions
+      - Charging the rate that is current at confirmation
+wrongApproaches:
+  - id: per-room
+    idea: Keep a calendar for every room, and give each new stay a room that is free on all its nights.
+    whyWrong: A room is fixed when booked, so stays that could share rooms block each other, and a guest is turned away on dates where every night has a room free.
+    counterexample: Two deluxe rooms, one guest booked Monday and Tuesday, another Wednesday and Thursday, and a new guest who wants Monday to Thursday.
+    probe: Two rooms, one stay on Monday and Tuesday, another on Wednesday and Thursday. Someone asks for Monday to Thursday. What does your design say?
+    figures: [split]
+  - id: read-then-write
+    idea: Read the night's count, check a room is left, then write the new count.
+    whyWrong: Two holds read the same count before either writes, both see one room left, and both write.
+    counterexample: Two guests ask for the last deluxe on Saturday within a millisecond of each other.
+    probe: Two requests read Saturday's count at the same moment and both see one room left. What happens next?
+    figures: [overlap:both]
+  - id: night-by-night
+    idea: Take each night of a stay in its own transaction, one after another.
+    whyWrong: The second night can fail after the first succeeded, leaving a guest with part of a stay, or a cleanup that can itself fail and leave rooms locked.
+    counterexample: A guest wants Friday and Saturday. Friday is taken, then Saturday turns out full.
+    probe: A guest's Friday is taken and Saturday is full. What does the guest hold now, and who gives Friday back?
+    figures: [overlap:both]
+  - id: cancel-then-rebook
+    idea: Change a stay's dates by cancelling it and booking the new dates.
+    whyWrong: For a moment the old nights are on sale, and the new booking can fail, so the guest can end with nothing.
+    counterexample: A guest moves from Friday and Saturday to Saturday and Sunday on a busy weekend.
+    probe: A guest moves a stay by one night on a sold-out weekend. Walk me through what can go wrong.
+  - id: search-the-database
+    idea: Answer every search from the booking database, perhaps through its copies.
+    whyWrong: Search reads millions of counters a second, which would bury the rows holds must change, and database copies are behind anyway.
+    counterexample: A holiday morning, with searches at {{searches_peak}}.
+    probe: How many counters does one city search read, and how many per second at the peak?
+    figures: [load]
+  - id: hold-from-copy
+    idea: Decide whether a room is free from the same fast copy search uses.
+    whyWrong: The copy is a second or two behind, so a room taken a moment ago is sold again.
+    counterexample: The last room is held while a second guest's search runs on a copy that hasn't heard yet.
+    probe: Search's copy says one room is left. It was taken a second ago. What does the second guest get?
+    figures: [stale:race]
+  - id: charge-current-rate
+    idea: Look up the rate when the guest confirms, and charge that.
+    whyWrong: A price raised during checkout is charged without the guest seeing it.
+    counterexample: The hotel raises Saturday's price while a guest is entering a card for a three-night stay.
+    probe: The guest saw one total, the hotel changed Saturday's price two minutes later, and the guest confirms. What are they charged?
+    figures: [reprice:case]
+hints:
+  - level: 1
+    text: Before drawing anything, what exactly is a guest buying, and what does the hotel give out later?
+    when: They start with rooms and room numbers.
+  - level: 2
+    text: How much reading does search do compared with booking's writing?
+    when: They send searches and holds to the same table.
+  - level: 3
+    text: A stay covers three nights. What if two of them are free and one isn't, and someone else is asking at the same moment?
+    when: They check and take nights one at a time.
+  - level: 4
+    text: A tenth of guests never come. What does that cost a hotel on a full night, and what would the hotel want you to allow?
+    when: They treat a room count as the only possible limit.
+  - level: 5
+    text: The price changed while the guest was typing a card number. Which price is the right one?
+    when: They read the rate at confirmation.
+deepDives:
+  - question: What exactly does one row of your availability count, and why that and not something else?
+    goodAnswer: Rejects a calendar per room, because fixing rooms at booking time turns away stays that fit, and it is {{room_rows}} against {{inv_rows}}. Counts each room type on each night, with the total, the most that may be sold, and the held and booked counts. Explains why counts are enough. Rooms are given out on arrival, a room empty tonight has nobody in it until it is given out, so stays fit into the rooms whenever no night has more stays than rooms. Makes a room a guest must have, such as an accessible one, a type of its own, and lets the hotel lower a total below what is booked when a room breaks. Says a guest arriving tonight can always be given one room for every night the counts allow, since no room is promised to anyone until arrival; it fails only when a room is taken out of use on a later night or a guest already in a room extends.
+    push: Tonight one deluxe room is free on each of the next four nights, by the counts. A guest arrives for all four. Can the desk always give them one room for all four, and when could it not?
+    figures: [split, schema:counts]
+  - question: Two guests whose stays share one night both want the last room on it. Walk me through what happens.
+    goodAnswer: Takes a stay in one transaction that first inserts the hold, so a repeat is caught on its request key before any counter is touched, then locks the stay's nights with a read ordered by night, checks each is under its limit, naming the night that isn't, and adds to held on each. Holds on a shared night go one at a time and the loser changes nothing. Says the order must be set by the read's ordering, since a plain update over many rows locks in whatever order the plan reads them; with every hold locking in date order, overlapping stays never wait on each other in a circle. Works out that one night's row takes about {{hot_row_cap}} against {{hot_night_holds}} on the busiest night, so no line is needed. Lets a sweeper give back lapsed holds, held or paying, every {{sweep_s}}, guarded on the hold's state so a confirm and a lapse can't both happen. Sees that abandoned holds keep about {{abandoned_live}} off sale at the peak, and shortens holds on nights with few rooms left. Changes dates in one transaction that gives back the old nights and takes the new ones, so the old are never on sale unless the new are taken, and a retry finds the first hold rather than a full hotel. With three stays chained across Saturday and Sunday, either the middle stay wins and both others lose, or both ends win and the middle loses; there is no cycle, since every hold takes its rows in ascending order, and so do confirms, cancels, the sweeper and date changes.
+    push: Three guests ask at once for Friday and Saturday, Saturday and Sunday, and Sunday and Monday, with one room left on each night. Who gets what, and can any two of them wait on each other for ever?
+    figures: [overlap, book, diagram:sweep, lapse, move]
+  - question: On a busy night a share of guests never come. What, if anything, should the system do about it?
+    goodAnswer: Works out that a type of {{type_rooms}} sold to its size leaves {{exp_empty}} empty on average. Lets the hotel set the most it may sell for each type and night, enforced by the same check as everything else, so the number is exact even when it is above the rooms there are. Sizes it from how much the guests who come vary, about {{show_sd}}, keeping {{safety_sd}} as headroom, which allows {{extra}} more. Works out that more then come than there are rooms with a chance of {{walk_chance}}, turning away {{exp_walks}} a night on average against the {{break_even_walks}} it would take to cancel the gain, and about {{group_walks}} across the group on a busy night. Says this earns about {{recovered}} a night against {{walk_cost}} for each guest moved elsewhere. Says a small type, {{small_rooms}}, should not be oversold, since its headroom is more than its gain. Works out expected no-shows plan by plan, since prepaid guests rarely fail to come. When everyone does come, the desk moves the last arrivals to a nearby hotel at the hotel's cost and the reservation records it; in the days before, the extranet shows expected arrivals against rooms so the hotel lowers the limit as late cancellations stop. On the push, sees that cancels on the day are part of the share the limit already counted on, so selling those rooms again up to the same limit spends the headroom twice and raises the chance of turning guests away; the extranet lowers tonight's limit as same-day cancels arrive, so expected arrivals against rooms keep the same safety.
+    push: Late in the afternoon of a busy night, several guests of an oversold large type cancel. Can those rooms be sold again tonight?
+    figures: [overbook]
+  - question: Search answers from a copy that runs behind the database. When does that hurt a guest, and how do you keep it safe?
+    goodAnswer: Works out that search reads {{cell_reads}}, so it can't use the booking database, while every type's year fits in {{index_bytes}} on each server. Says the copy may be {{lag_s}} behind, about {{stale_cells}} at a time, and only matters on the last room. Makes the hold the only judge, so a stale room is refused at once with the hotel's other types. Keeps the copy right with changes in commit order per hotel with sequence numbers, a snapshot on start that notes each hotel's sequence, then the stream from there, skipping changes at or below it, a gap reloading the hotel, and a regular checksum against the database, the numbers coming from a per-hotel row each transaction bumps last so they follow commit order. Reads a guest's own trips from the database. On the push, says holds and cancels go on, since each change is written with its own transaction and waits there to be sent; search keeps showing the last counts it had, so last rooms are refused at the hold and freed rooms stay hidden; once the lag passes its bound, lagging hotels show "check price"; when the stream returns, each server applies each hotel's changes in number order, skipping any it has seen, and watches the lag fall.
+    push: The change stream stops for ten minutes on a holiday morning, then comes back with everything queued. What do guests see meanwhile, and how does each server catch up?
+    figures: [stale, diagram:search]
+  - question: A hotel changes its price while a guest is checking out. What does the guest pay, and what about the guest who booked yesterday?
+    goodAnswer: Copies each night's price and its version into the hold in the same transaction that takes the rooms, charges that for as long as the hold lives, and keeps it in the reservation for good, never a pointer to the rate table. Compares the total search showed with the real one when the hold is made and shows any change before the guest goes on. Has the extranet work out every plan's concrete price on each change so search and booking read the same numbers. Rebooks a guest who wants a later cut as a change of dates in one transaction. A price typed wrong binds the holds that copied it; the hotel's policy decides whether they are honoured or cancelled with notice, and the extranet asks the hotel to confirm any change of more than half the price.
+    push: The hotel typed Saturday at a tenth of its price, and two hundred holds copied it before anyone noticed. What happens to those holds, and what should have stopped it?
+    figures: [reprice, schema:prices]
+followUps:
+  - question: What changes for a group that wants thirty rooms for a wedding?
+    goodAnswer: A block is a hold of many rooms for weeks, taken against the same counters, with a date after which unused rooms go back on sale. Guests book into the block, not the open counts.
+  - question: A deluxe guest could be given a suite. How would you use that?
+    goodAnswer: Upgrades let an oversold deluxe night draw on empty suites. Count a shared pool for the two types, so the deluxe limit can rise only while suites are empty on that night.
+  - question: The hotel also sells through other agencies. How do you keep one count?
+    goodAnswer: Every channel draws on the same counters, either through our API or by being sent the counts, and a channel given its own share of rooms gets a row of its own that its sales come out of.
+  - question: What breaks first as load grows?
+    goodAnswer: Search servers as searches grow, the change stream's lag during bulk price changes, one hot night's row during a local event, rooms locked by abandoned holds, and guests turned away by a high limit. For each, says how they would see it and what they would do.
+  - question: What changes with two regions?
+    goodAnswer: Each hotel's rows have one home region where holds are written, so a stay is still one transaction there. Search copies run in both regions from the change stream, and a guest far from a hotel's home pays one long round trip for the hold.
+rubric:
+  - dimension: requirements
+    strong: Asks whether guests book a room or a type, how they pay and cancel, how fresh search must be, and whether hotels sell more than they have. States the promises, never more than the limit, whole stays, the price shown is the price paid, and what is left out.
+    weak: Starts drawing rooms and tables without asking what a guest is buying or how wrong search may be.
+  - dimension: estimation
+    strong: Counts the stock by type and night, works out search's reads against booking's writes and says the two paths must be built apart, and sizes the in-memory copy and its servers. Sketches search, hold, confirm and cancel, with a key on each write.
+    weak: Works out bookings per day and stops, or never compares reads with writes. An API with no hold.
+  - dimension: architecture
+    strong: Booking writing guarded counters in one database split by hotel, a sweeper, payments for guarantees and charges, an extranet for hotels, a change stream from the same transactions, an in-memory copy for search and a notifier. Can walk a hold, a confirm and a cancel through every part.
+    weak: One service and one database for everything, or a search cache with no story for how it is fed or when it is wrong.
+  - dimension: deepDive
+    strong: Explains why counts per type and night are enough, takes a stay in one statement that checks before it changes, sizes a limit above the rooms from the no-show rate, makes the hold the only judge of search's stale copy, and copies prices into holds, without being pushed.
+    weak: Names locking or caching with no mechanism, and stops at the surface when pushed on overlapping stays, no-shows or a price change.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as holds waiting in turn on a busy night, a rare guest moved elsewhere, the last room shown after it went, or a price cut not applied mid-checkout. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - overbook
+  - conditional update
+  - date order
+safeWords:
+  - for: overbook
+    say: selling past the rooms there are
+  - for: conditional update
+    say: a write that checks before it changes
+  - for: date order
+    say: the order a stay's rows are taken in
+interviewerNotes: >-
+  Most candidates treat this as a ticket sale and draw a room table. Let them, then ask what a guest is really buying. The richest moment is the count: a strong candidate sees that rooms are given out on arrival and that per-night counts of each type are enough, and can say why. Then push on a stay of several nights against another that shares a night, and listen for one transaction that checks every night or none. Raise guests who never come if they don't, and see whether they treat selling past the rooms as a number to enforce rather than a bug. Leave time for search against booking, since the read numbers decide the architecture, and for a price that changes mid-checkout. The numbers are theirs to work out; the scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A hotel sells nights of a kind of room, not rooms. Count each kind on each night, and give out doors when guests arrive, and the counts never promise what the rooms can't deliver. Take every night of a stay in one write that checks before it changes, so a stay is whole or nothing. Put the hotel's chosen limit in the same check, so selling past the rooms is a number, not an accident. Let search read a fast copy that is a little behind, because the hold decides. And copy each night's price into the hold, so a guest pays what they saw.
+  prerequisites:
+    - What a database transaction is, and that it either all happens or none of it does
+    - That a row is locked while a transaction changes it
+    - What a cache or a copy of data is, and that it can be behind
+    - That a payment can be set aside before it is taken
+  analogies:
+    - A car rental desk. You reserve a kind of car for some days, and the keys you get are decided when you arrive.
+    - A restaurant that takes a few more bookings than it has tables, because it knows how many people never show.
+  lesson:
+    - ask: A guest wants a deluxe room for three nights. What are they buying, and what does each part do with the hold?
+      goal: Says a guest buys a room type and plan for a run of nights, not a particular room, and follows the hold from the guest through booking to the database, which takes every night or answers with the night that is full.
+      figures: [diagram:start]
+    - ask: What should one row of availability count?
+      goal: Rejects a calendar per room with the case where every night has a room free, counts each type on each night with what is held and booked, and says why rooms given out on arrival make that enough.
+      figures: [diagram:data, split, schema:counts]
+    - ask: How much do search and booking each do at the holiday peak, and should search read the same database?
+      goal: Works out {{peak_holds}} and {{inv_writes}} against {{cell_reads}} read by search, and splits search off onto a copy fed by every committed change, so the database sees only booking's writes.
+      figures: [load, diagram:search]
+    - ask: A guest, a booking service and a database of counts. Who else changes those counts?
+      goal: Adds the hotels, through an extranet that sets totals, limits and prices in the same database, so every hold checks the hotel's latest limit.
+      figures: [diagram:hotels]
+    - ask: Walk me through holding three nights and confirming them.
+      goal: Walks a hold, then payment, then confirmation, with the hold carrying each night's price and an end time and turning to paying before the card is asked for, and the change going out to guest and hotel from the same transaction.
+      figures: [diagram:pay, diagram:tell, book, schema:bookings]
+    - ask: Two stays that share Saturday both want its last room. What happens?
+      goal: Takes every night in one transaction that locks them in date order, checks and changes, says the loser's whole transaction is undone, and explains why overlapping stays never wait on each other in a circle.
+      figures: [diagram:start, overlap]
+    - ask: A hold is never confirmed, or a guest moves their dates. How do nights come back without losing anyone's room?
+      goal: Has a sweeper give back lapsed holds, held or paying, guarded on the hold's state so a late confirm and the sweeper can't both win, and changes dates in one transaction that gives back the old nights and takes the new, undone whole if a new night is full.
+      figures: [diagram:sweep, lapse, move]
+    - ask: A guest cancels. Walk me through how the rooms return.
+      goal: Turns the reservation to cancelled and takes one off booked on each night in one guarded transaction, so a second cancel changes nothing, and refunds or charges by the plan.
+      figures: [diagram:pay, cancel]
+    - ask: Search reads a copy that is a second or two behind. When is that wrong, and what saves the guest?
+      goal: Puts every type's year of counts and prices, {{index_bytes}}, in each search server's memory from the change stream, and makes the hold the only judge of a room shown after it went.
+      figures: [diagram:search, stale]
+    - ask: A tenth of guests never come. What should the hotel be allowed to do?
+      goal: Works out {{exp_empty}} empty on a full night, sets a limit of {{sell_limit}} from the variation, puts the chance of turning anyone away at about {{walk_chance}}, and says small types shouldn't be oversold.
+      figures: [diagram:hotels, overbook]
+    - ask: A price changes while a guest checks out. What do they pay?
+      goal: Copies each night's price into the hold and the reservation, and shows any change from what search showed before the guest goes on.
+      figures: [diagram:hotels, schema:prices, reprice]
+    - ask: What breaks first as load grows, and what happens when a part of the booking database loses its machine?
+      goal: Names search servers, the stream's lag during bulk price changes, a hot night's row, abandoned holds and guests turned away, each with a sign and a fix, and says a confirmed hold survives a lost machine because each commit waits for its copy, while search keeps answering.
+      figures: [diagram:start, failover]
+  practiceVariants:
+    - change: Hotels sell blocks of rooms to groups, released if unused by a date.
+      teaches: How a long hold of many rooms sits on the same counters, and how its unused rooms return.
+    - change: The same rooms are also sold by other agencies that send their bookings in.
+      teaches: Keeping one count when not every sale comes through your own service.
+    - change: Guests can book several rooms of different types in one reservation.
+      teaches: Holding many rows across types in one transaction, and what to do when only some are free.

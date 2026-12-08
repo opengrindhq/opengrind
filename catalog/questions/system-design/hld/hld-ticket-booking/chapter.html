@@ -1,0 +1,237 @@
+<section step="1">
+<p>Selling tickets sounds like a shop with a stock count, and on most days it is. Two things make it hard. A seat is one of a kind, so two buyers who both see it free can't both have it, and a buyer needs a few minutes to pay while nobody else takes it. And a few times a year, a crowd many times the size of the venue arrives in the same minute. A weak answer locks seats somewhere and adds servers. A strong one can say exactly when a seat is taken, how a hold ends even if every worker is down, what happens when payment finishes a second too late, and who gets in first when a crowd arrives, and why. So we start by asking how big the crowd gets, and what is already built.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many tickets, and how big is the biggest sale?</p><p><b>Interviewer:</b> About {{daily_tickets}} on an ordinary day, over many small events. The biggest are stadiums of {{venue_seats}}, and for those about {{fans_at_open}} turn up in the minutes around the opening.</p></div>
+<div class="talk"><p><b>You:</b> Do fans pick exact seats?</p><p><b>Interviewer:</b> Yes, from a seat map. They can also ask for the best seats left in a section.</p></div>
+<div class="talk"><p><b>You:</b> How long may a buyer take to pay?</p><p><b>Interviewer:</b> Long enough to type in a card. Not so long that seats sit idle while others want them. You decide.</p></div>
+<div class="talk"><p><b>You:</b> How do we take money?</p><p><b>Interviewer:</b> We have a payment system. It can set money aside on a card, take it later or release it, and it makes a retried request safe. Card details never reach the booking side.</p></div>
+<div class="talk"><p><b>You:</b> Is there a limit for each buyer?</p><p><b>Interviewer:</b> {{max_per_buyer}} for each event. Resellers run scripts over thousands of accounts, and the venues want fans to get the seats.</p></div>
+<div class="talk"><p><b>You:</b> How does the buyer learn the result?</p><p><b>Interviewer:</b> On the page at once, and by email with the tickets.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that sells seats for listed events. It must do five things:</p>
+<ul>
+<li>Show each event's seats, and which are free.</li>
+<li>Hold the seats a buyer picks for a few minutes, and release them if the buyer doesn't pay.</li>
+<li>Take payment through the payment system, and turn the hold into tickets.</li>
+<li>Tell the buyer the outcome, on the page and by email.</li>
+<li>Stay up and fair when a crowd arrives for one event.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never twice.</b> A seat is sold to one buyer at most, whatever fails or retries.</li>
+<li><b>No charge without a seat.</b> Money is only taken for seats that are sold.</li>
+<li><b>Holds end on time.</b> A seat nobody pays for comes back, even if a worker has died.</li>
+<li><b>Up in a rush.</b> A crowd for one event slows the line, not the site, and other events sell as normal.</li>
+<li><b>Fair.</b> Speed and scripts don't decide who gets in.</li>
+</ul>
+<p>We leave out listing and searching events, prices that change during a sale, resale and transfers, refunds for cancelled events, and scanning tickets at the gate.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>An ordinary day is small: {{normal_orders}}, which one database takes without noticing. Storage is small too: {{seat_rows_year}} a year come to {{seat_bytes_year}}. This system is not hard because of its average. It is hard because of one minute.</p>
+<p>{{fig:load}} draws that minute to scale. If {{fans_at_open}} reload every {{refresh_s}}, the site gets {{rush_rps}}, and every one of them is about the same {{venue_seats}}, whose state lives in one event's database. That is {{rush_over_store}} what that database can take. Adding servers in front doesn't help, since they all end at the same rows. The other number that matters is {{fans_per_seat}}: most of the crowd will not get a seat, whatever we build, so the design must also say no quickly and fairly.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>Five calls do the work. The seat map is a file, so it is served near the fan and never reaches the seat store.</p>
+<pre><code>GET /events/:id/seatmap
+  returns: every seat with free or not, at most a second old</code></pre>
+<pre><code>POST /events/:id/holds
+  header:  Pass (only for an event with a line), Request-Key
+  body:    seat ids, or a section and a count
+  returns: orderId and heldUntil, or taken</code></pre>
+<p class="note">A hold is all the seats asked for or none of them. The app makes the request key before it sends, and the order keeps it, so a hold sent again after a timeout returns the order the first one made instead of holding more seats or answering taken.</p>
+<pre><code>POST /orders/:id/pay
+  body:    the payment system's token for the card
+  returns: paying, then confirmed or released</code></pre>
+<pre><code>GET /orders/:id
+  returns: held, paying, confirmed or released, and the tickets</code></pre>
+<pre><code>POST /events/:id/line
+  returns: a signed place, or, once it is the fan's turn, a pass</code></pre>
+<p class="note">The order id and the number of the payment attempt make the key the payment system uses, so a retried payment is one payment, and a new card after a decline is a new attempt with a key of its own.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>seats</code> has one row for every seat of every event, and its <code>state</code> and <code>held_until</code> are the whole truth about a seat. An <code>orders</code> row is born as a hold, and becomes <code>tickets</code> when it is paid for. <code>tickets</code> is unique on the event and the seat, a second guard that the first deep dive explains. <code>buyer_counts</code> keeps each buyer under the limit. <code>line_places</code> belongs to the line for the crowd and lives apart from the seats. All of one event's rows sit in one database, so one transaction can change seats, an order and a count together. Small events share databases, spread by event id. An event marked big is moved to a database of its own days before it opens, while nobody is buying, so its rush can't slow anyone else's sale.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the fan. Every hold and every payment goes to the booking service, which keeps nothing itself and decides nothing about a seat on its own: it asks the seat store, which holds every seat of an event in one database, to take or sell seats in a transaction. Payment goes through the payment system, which sets money aside and takes it later. A hold sweeper tidies holds whose time has passed. Every committed change goes out as a seat change, written in the same transaction, which feeds the seat map cache and the notifier that sends tickets. A change can be delivered twice, so the notifier records each order it has sent, by order id, and skips a repeat. Seat maps and pages reach fans from edge servers near them. For a big event, a line for the crowd stands in front: fans join it, the shoppers-per-second part decides each second how many more may shop, and only fans with a pass reach the booking service. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is how a fan learns which seats are free, because that read is many times the writes. {{fig:where-map}} compares three ways.</p>
+<figure id="where-map"><table class="compare">
+<thead><tr><th>Ask the seat store</th><th class="picked">A bitmap from the changes, at the edge<span>chosen</span></th><th>Push every change to every page</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always exact</li><li>Nothing extra to run</li></ul></td><td class="picked"><ul><li>The seat store never sees a map read</li><li>One small file for any number of readers</li></ul></td><td><ul><li>Changes appear at once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Map reads land on the rows that holds need</li><li>Fails first in a rush</li></ul></td><td class="picked"><ul><li>Up to a second stale</li><li>A hold can find a seat just taken</li></ul></td><td><ul><li>A connection per fan</li><li>Each change sent to every page</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to show which seats are free</figcaption></figure>
+<p>The bitmap wins. It is one bit a seat, so a stadium's map is {{map_bytes}}, rebuilt every second from the seat changes and cached at the edge. A map a second old is fine, because the map is never what decides: the hold is. A fan who picks a seat taken a moment ago is told so at once and picks again.</p>
+
+<h3>Holding seats and paying</h3>
+<p>{{fig:buy}} is the path every buyer takes. Notice what happens before money is asked for: step 6 turns the hold to paying, which keeps the seats a little longer. And notice the order of the money: step 7 only sets it aside. The money is taken in step 12, after step 9 has sold the seats, so it can never be taken for seats that were lost. The framed step runs instead of steps 11 to 13, only when the sale found the seats gone, and releases the money set aside. The payment system's own design makes each of these calls safe to retry with the attempt's key; that design is its own question, and we use it as it is.</p>
+<figure data-figure="buy"></figure>
+
+<h3>Joining the line</h3>
+<p>{{fig:queue}} runs only for events that need it, which the venue's team turns on in advance, or the system turns on when joins climb. Notice that fans waiting never reach a server that knows them: each reads one small file from an edge, and compares the mark in it with the place it already holds. The line hears from each edge once a second and from each fan twice, once to join and once to be let in. The pass in step 9 is checked by its signature, so the booking service needs no lookup to know who is allowed in.</p>
+<figure data-figure="queue"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Never selling a seat twice. Making holds end on time. The gap between a hold and its payment. The rush at the opening. And keeping the line fair against scripts.</p>
+
+<h3>Never selling a seat twice</h3>
+<p>The danger is a check followed by an act. The service reads a seat, sees it free, and writes it held. Another buyer's request does the same between the read and the write, and both are told they hold it. Locks in a cache, a version check in the service, and careful code all try to narrow that gap. The safe answer is to have no gap: the check and the change are one statement, and the database runs it under the row's lock. {{fig:race}} shows two buyers asking for one seat at the same moment.</p>
+<figure data-figure="race"></figure>
+<p>The statement changes a seat to held for this order, with <code>held_until</code> set by the database's own clock, and it changes only seats that are free, or held with a time already past. The second buyer's statement waits for the first one's row lock, then checks the condition against the committed row, finds it held, and changes nothing. The service compares the rows changed with the seats asked for. One short and it rolls the whole transaction back, so a hold is all the seats or none. Rows are always locked in seat order, so two holds of several seats can't each wait for the other. An index on the event, the section, the state and <code>held_until</code> lets the statement find free and lapsed seats without reading the whole event.</p>
+<p>A second guard sits behind the first. <code>tickets</code> is unique on the event and the seat, and a sale writes its tickets in the same transaction that sells the seats. So even a bug in the state rules can't produce two tickets for one seat: the second sale fails instead.</p>
+<figure id="take-options"><table class="compare">
+<thead><tr><th>A lock key in a shared cache</th><th>Lock the row, decide in the service</th><th class="picked">One statement that changes only free seats<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Very fast</li><li>Expiry comes built in</li></ul></td><td><ul><li>Correct</li><li>Any rule can be written in code</li></ul></td><td class="picked"><ul><li>Check and change are one step</li><li>All or nothing for several seats</li><li>No lock held across the network</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A failover can lose a lock, so two buyers hold one seat</li><li>The lock and the database can disagree</li></ul></td><td><ul><li>Locks held for a round trip</li><li>A slow service stalls everyone behind it</li></ul></td><td class="picked"><ul><li>Rules must fit in one statement</li><li>Losers still cost a transaction</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take a seat</figcaption></figure>
+<p>{{fig:take-options}} compares them. <b>We choose one statement that changes only free seats</b>, because the database that stores the seat is then the only thing that decides it, and there is no moment when two buyers can both be told yes. Each statement holds its locks for a millisecond or two. At {{store_load}} the event's database runs at {{target_util}} of the {{store_txn}} it can take.</p>
+<div class="talk"><p><b>Interviewer:</b> At the opening, thousands want the same front rows. What happens?</p><p><b>You:</b> Most of their statements change nothing. Each loser costs a transaction and a fan who has to pick again from a map that is already stale. So in a rush the page leads with the best seats left in a section: the fan asks for a count, and the seat store picks free seats with a query that skips rows another transaction has locked. Buyers then spread over the section instead of queueing on one row. Exact seats stay possible, and they lose the race more often. Fans want seats together, so the pick looks for a run of free seats in one row, skipping locked ones, and offers seats split across two rows only if no run is left. Finding a run reads more rows than taking any free seat, which is part of why we plan for losing statements in the rate.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The seat store's primary fails.</b> A copy takes over. If copies lag, a hold the fan was told about can vanish, so every transaction waits for one replica to confirm it before the fan is answered. That costs a millisecond or two per transaction, and no sold seat is ever lost.</li>
+<li><b>Seats without numbers.</b> A standing area sells a count, not seats. Its row holds how many are left, and a hold is one statement that lowers it only if enough are left, with the same end times kept in the order.</li>
+<li><b>One event outgrows one database.</b> At these numbers it doesn't. If it did, split the event by section, keep a hold to one section, and keep the buyer's count in its own small transaction.</li>
+</ul>
+
+<h3>Making holds end on time</h3>
+<p>A hold is a lock that lasts minutes, and it must end even if every worker has died. There are three ways to end one. Set a timer for each hold, and free the seats when it fires. Run a sweeper that finds old holds and frees them. Or write the end time into the seat's row and make it part of the rule: a hold past its time is free. The first two put the seat's freedom in the hands of a process that can be late or lost: a lost timer keeps a seat held for ever, and a stopped sweeper keeps every lapsed seat held until it starts again. {{fig:lifecycle}} shows the life of one seat.</p>
+<figure data-figure="lifecycle"></figure>
+<p>The statement that takes a seat already treats a held seat whose <code>held_until</code> has passed as free. So a hold ends on its second, by the database's clock, with no worker involved, and the clocks of the many booking servers don't matter. The sweeper still runs every few seconds: it marks lapsed rows free, releases their orders, lowers the buyers' counts and sends the change out, so the seat map and the shoppers-per-second part see the seats come back. If the sweeper stops, seats can still be taken; only the map is behind.</p>
+<p>{{fig:lapse}} walks one hold nobody pays for while the sweeper is down. Buyer two still gets the seat on its second, and the sweeper only tidies up when it is back.</p>
+<figure data-figure="lapse"></figure>
+<p>The length of a hold is a trade. We give {{hold_s}}. In a big sale, {{abandon_pct}} of holds end unpaid, so {{back_seats}} sit unsold for up to that long while fans wait. A shorter hold returns them sooner, and fails more fans who are still typing a card. A fan who leaves or cancels releases the hold at once, which returns many seats sooner, and the hold is extended only once, when payment starts.</p>
+<figure id="end-options"><table class="compare">
+<thead><tr><th>A timer for each hold</th><th>A sweeper alone</th><th class="picked">The end time in the row, a sweeper to tidy<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Each hold freed at its second</li></ul></td><td><ul><li>Simple</li><li>One job to watch</li></ul></td><td class="picked"><ul><li>Free on its second with no worker</li><li>Clock of one place, the database</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A lost timer keeps a seat for ever</li><li>A timer per hold to store and fire</li></ul></td><td><ul><li>Seats come back only when it runs</li><li>Stopped, it keeps every lapsed seat</li></ul></td><td class="picked"><ul><li>Every read must compare the time</li><li>The map lags until the sweep</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to end a hold</figcaption></figure>
+<p>{{fig:end-options}} compares them. <b>We choose the end time in the row, with a sweeper to tidy</b>, because then nothing has to happen for a hold to end, and the only clock that counts is the one in the database that decides.</p>
+<div class="talk"><p><b>Interviewer:</b> A fan holds seats, then opens a second tab and holds more. What stops them going past the limit?</p><p><b>You:</b> The hold's transaction also adds to that buyer's row in <code>buyer_counts</code>, and refuses if it would pass {{max_per_buyer}}. The second tab's hold waits on that row's lock, then sees the first hold's seats in the count. The same transaction first releases the buyer's own lapsed holds, so a hold the sweeper hasn't reached yet doesn't count against them.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The sweeper falls behind.</b> The map shows seats held that are free, and the shoppers-per-second part lets in fewer fans than it could. Nothing is sold wrongly. Watch the age of the oldest lapsed hold.</li>
+<li><b>The database's clock jumps.</b> Holds end early or late by the jump. Keep it synchronised, and refuse to start if it has drifted far.</li>
+</ul>
+
+<h3>Paying between the hold and the sale</h3>
+<p>A hold has a time, and payment takes its own. A fan who presses pay near the end of the hold may get an approval after the hold has run out, and by then another buyer may hold the seat. {{fig:late-pay}} lays out such a case, second by second.</p>
+<figure data-figure="late-pay"></figure>
+<p>Three orders of events are possible. Take the money, then sell the seats: when the seats are gone, the fan sees a charge and a refund, and in a big sale that is thousands of them. Sell the seats on the hold and take the money in full at once: that is the case above, a charge for a seat sold to someone else. Or set the money aside, sell, then take it, which is the one we use.</p>
+<p>Pressing pay turns the hold to paying, in one statement that only works while the hold is still live, and moves <code>held_until</code> to {{pay_grace_s}} from now. A paying seat can't be taken by anyone, and the sweeper leaves it alone until that time. The payment system answers within {{auth_timeout_s}} or says pending, so the paying time is {{grace_over_timeout}} its longest answer, with room for a retry and a status check. When the money is set aside, the sale runs as one transaction: the seats go from paying to sold only if they are still this order's, the tickets are written, the order is confirmed, and two commands are written with it, one to take the money and one to send the tickets. If the sale changes fewer rows than the order has seats, it rolls back and the money set aside is released. If the card is declined, the seats go back to held until the hold's first end, and the fan can try another card, as a new attempt with a new key.</p>
+<figure id="pay-options"><table class="compare">
+<thead><tr><th>Take the money, then sell</th><th>Sell on the hold, take in full at once</th><th class="picked">Paying, set aside, sell, then take<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Money is certain before the sale</li></ul></td><td><ul><li>One call to the payment system</li></ul></td><td class="picked"><ul><li>Money is taken only for sold seats</li><li>A late approval loses nothing</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A refund every time the seats are gone</li><li>Charges fans can see for nothing</li></ul></td><td><ul><li>A late approval charges for a seat sold to someone else</li></ul></td><td class="picked"><ul><li>Three calls instead of one</li><li>Seats kept a little longer while paying</li></ul></td></tr>
+</tbody></table><figcaption>Three orders for paying and selling</figcaption></figure>
+<p>{{fig:pay-options}} compares them. <b>We choose paying, set aside, sell, then take</b>, because the only step that takes money is written by the sale itself, so no failure or timing can take money for seats that weren't sold. The cost is a few seconds more of each seat being kept, and two extra calls the payment system already offers.</p>
+<div class="talk"><p><b>Interviewer:</b> The booking service dies just after the approval, before the sale. What happens to the fan?</p><p><b>You:</b> The money is set aside and the seats are paying. A small job looks every few seconds for paying orders whose time has run out, and asks the payment system about each one by its attempt's key. If it was approved and the seats are still this order's, it runs the sale. Otherwise it frees the seats first, in one statement that works only while they are still paying for this order, and only then cancels the payment by the key. That order matters: a booking server that got its approval a moment late now finds the seats gone, so its sale changes nothing and it releases the money, and no sale can stand whose money was cancelled. Cancelling by the key, not by an approval it has seen, matters too: a payment still pending can be approved a second later, and the payment system then voids that approval instead of letting it stand. Until then the fan's page, which keeps asking for the order, says it is still confirming and that nothing will be taken if the seats are lost.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Taking the money fails after the sale.</b> Money set aside stays set aside for days, so the command retries. If it still fails, the order goes to a person; the tickets stay sold.</li>
+<li><b>The payment system is down during a sale.</b> Holds turn to paying and wait, then lapse after {{pay_grace_s}}. Fans see a clear failure, and nothing is taken. The line slows its rate while payments fail.</li>
+</ul>
+
+<h3>The rush at the opening</h3>
+<p>The opening brings {{rush_rps}} to seats that one database decides, {{rush_over_store}} what it can take. Adding servers can't help, since every request ends at the same rows. Refusing whatever is over a limit at the front makes it worse: refusals are random, so the fans who retry hardest win, and every refusal comes straight back as a retry. What works is to stop most of the crowd before it becomes requests, and let fans in at the rate the seats can take.</p>
+<p>So a big event gets a line. Fans join it in the {{join_window_s}} before the opening, about {{joins}}, each getting a signed place. While they wait, each page checks one small file, every {{poll_s}}: {{status_reads}}, all answered by the edge. The mark is a rank: at the opening the line sorts everyone's draw into ranks one, two, three and on, and later joiners take the ranks after the last drawn one. Each second the shoppers-per-second part raises the mark by up to {{admit_rate}}. That is the event database's {{store_txn}} at {{target_util}}, divided by what each shopper costs: {{txn_per_shopper}} that do something, and {{losing_attempts}} more that lose to another buyer. So the seat store sees about {{store_load}}, however big the crowd. Those per-shopper numbers are a starting guess, and half the database is a plan, not a proof, so the shoppers-per-second part also measures the seat store's load and lock waits each second and trims the rate when they climb. The fans inside read seat maps at most {{map_reads}}, {{map_egress}} each second from the edge. {{fig:sale}} follows one big sale from its opening second.</p>
+<figure data-figure="sale"></figure>
+<p>Look at the second strip. After {{held_out_s}}, {{first_wave}} have been let in, enough to hold every seat once they have picked. A shopper takes a while to pick, so waiting for no seat to be free would keep letting fans in for up to {{shop_s}} more, all of them to find nothing. Letting more in would only move the disappointment inside, so the shoppers-per-second part watches the seats left, free and not held, less what the shoppers already inside are likely to take, and pauses when that reaches zero. As idle passes lapse, what they were likely to take comes off, and the line moves again. It tells the line the truth: every seat is held, and some may come back. And they do: as {{abandon_pct}} of holds end unpaid, {{back_seats}} come back, and the shoppers-per-second part lets in about {{second_wave}} for them. {{abandon_pct}} of their holds lapse too, so smaller waves follow. When every hold has ended and nothing is left, the rest, about {{told_no}}, are told plainly, so they stop waiting. The rate also falls when the booking service slows or payments fail, and rises again when they recover.</p>
+<figure id="rush-options"><table class="compare">
+<thead><tr><th>Scale up for the opening</th><th>Refuse requests over a limit</th><th class="picked">A line with a mark that rises at a set rate<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new for fans</li></ul></td><td><ul><li>Simple, at the front</li><li>Protects the seat store</li></ul></td><td class="picked"><ul><li>The seat store sees a fixed load</li><li>Waiting costs one static read</li><li>Fans see where they stand</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The rows are still one database's</li><li>Can't grow in seconds</li></ul></td><td><ul><li>Whoever retries most wins</li><li>Refusals come back as retries</li></ul></td><td class="picked"><ul><li>A new service to build and run</li><li>Fans wait, sometimes long</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to meet the opening</figcaption></figure>
+<p>{{fig:rush-options}} compares them. <b>We choose a line with a mark that rises at a set rate</b>, because it turns a crowd of {{fans_at_open}} into a steady {{store_load}}, and the rate comes from what the seat store can take, not from guesses about the crowd.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not let in exactly as many fans as there are orders' worth of seats, and stop?</p><p><b>You:</b> Because not everyone let in buys. Only {{hold_share}} hold seats, and {{abandon_pct}} of those don't pay. Stopping at {{orders_flash}} would leave seats unsold while fans wait outside. Letting in by rate, and pausing on seats left, sells every seat and keeps the store steady.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The line for the crowd fails.</b> The mark stops rising, so nobody new gets in, and fans inside keep buying, since passes are checked by signature alone. The line resumes when the room does.</li>
+<li><b>Fans let in who never shop.</b> Their passes lapse after {{shop_s}}. The shoppers-per-second part counts passes in use, not passes given, so idle passes don't slow the line for long.</li>
+</ul>
+
+<h3>Fair against scripts</h3>
+<p>Resellers' scripts join faster than any person. If places go by arrival time, they are all at the front. {{fig:bots}} works it out for one reseller.</p>
+<figure data-figure="bots"></figure>
+<p>By arrival, {{bot_accounts}} are let in within {{bot_fifo_s}} and buy {{bot_fifo_seats}}, {{bot_fifo_share}} of the venue. So speed must stop mattering. Everyone who joins before the opening gets a number drawn by chance, and their places are ranked by it at the opening. Joining in the first second or the twentieth minute is the same. Only fans who join after the opening go in order of arrival, behind all of them. The file the edge serves then holds the mark and the draw at that rank, so a page that joined early compares its own draw and needs no lookup, and a late joiner compares its rank. Each account now has about a {{admitted_share}} chance in the first wave, the same as a fan's, and the reseller expects {{bot_random_seats}}. To do as well as before by chance it would need {{bot_accounts_needed}}.</p>
+<p>Making accounts expensive is the next layer. One place per account, and joining needs a signed-in account with a verified phone. New accounts and suspicious traffic, such as many accounts from one device, get a challenge when they join, half an hour early, not at the opening. A pass is bound to its account, so it can't be shared or sold, and the booking service only accepts a hold whose buyer is the pass's account. The limit of {{max_per_buyer}} counts by account in <code>buyer_counts</code>, and the payment step checks it again by card and by address, so many accounts paying with one card get no more.</p>
+<figure id="fair-options"><table class="compare">
+<thead><tr><th>By arrival time</th><th class="picked">Drawn by chance for all who join before<span>chosen</span></th><th>A sign-up draw days before</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Easy to explain</li></ul></td><td class="picked"><ul><li>Speed wins nothing</li><li>A script is worth what a fan is</li></ul></td><td><ul><li>Fairest of all</li><li>Days to check every account</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The fastest scripts win</li></ul></td><td class="picked"><ul><li>Many accounts still buy many chances</li><li>Fans who join late lose their chance</li></ul></td><td><ul><li>A different product, weeks of notice</li><li>Not for every sale</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to order the line</figcaption></figure>
+<p>{{fig:fair-options}} compares them. <b>We choose places drawn by chance for all who join before the opening</b>, because it takes away the one thing scripts are better at, speed, and leaves only the number of accounts, which the other layers make costly. A sign-up draw is kept for the very biggest events.</p>
+<div class="talk"><p><b>Interviewer:</b> A reseller pays people to buy by hand. What now?</p><p><b>You:</b> Software can't tell a paid person from a fan. The limits still apply per account, per card and per address, and the gate code on a ticket can be sent nearer the event, which leaves time to cancel orders from accounts later found to be linked. That is a policy as much as a design.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Real fans flagged as scripts.</b> A family on one home network looks like one device with many accounts. Challenge them, never block them outright.</li>
+<li><b>A leaked signing key.</b> Anyone could make places or passes. Keep the key in the line alone, rotate it for each big sale, and keep passes short.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as sales grow, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>One event's database, if the rate is set too high</td><td>Hold times rising, more lock waits, more statements that change nothing</td><td>Lower the rate; lead with the best seats left</td></tr>
+<tr><td>Seats unsold while fans wait</td><td>Many lapsed holds not yet swept, seats left above zero while the line is paused</td><td>Watch the sweeper; shorten holds for big sales</td></tr>
+<tr><td>Payments in a big sale</td><td>Pending answers rising, paying holds lapsing</td><td>Slow the line; ask the payment team for room before the sale</td></tr>
+<tr><td>The line for the crowd on a sale twice as big</td><td>Joins per second and edge reads climbing</td><td>Nothing in the line grows with the crowd except joins and edge reads, so add join capacity</td></tr>
+<tr><td>Fairness, as resellers adapt</td><td>Many accounts sharing cards, devices or addresses among buyers</td><td>Tighten checks at joining, cancel linked orders before tickets go out</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>One database for each busy event.</b> A seat, an order and a count change in one transaction, and the price is a ceiling on how fast one event can sell, which the line keeps us under.</li>
+<li><b>A hold that ends by its own time.</b> Nothing has to run for a seat to come back, at the cost of a seat map that lags until the sweep.</li>
+<li><b>Money set aside, then taken after the sale.</b> No charge without a seat, at the cost of two extra calls and a few seconds more of each seat being kept.</li>
+<li><b>A line for big events.</b> Fans wait, sometimes long, and in exchange the seat store sees a steady load and the wait is fair.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Holds per second, and the share of hold statements that change nothing, per event.</li>
+<li>The age of the oldest lapsed hold the sweeper hasn't reached.</li>
+<li>Paying orders, and how many lapse before an answer.</li>
+<li>The mark, the passes in use, and the seats left, during a sale.</li>
+<li>Accounts, cards and addresses shared among buyers of one event.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A list for fans who were told no, offered seats from cancelled orders.</li>
+<li>Resale between fans at a capped price, through the same seat store.</li>
+<li>Sign-up draws for the very biggest events.</li>
+<li>Splitting one event by section, for venues far bigger than a stadium.</li>
+</ul>
+</section>

@@ -1,0 +1,234 @@
+schema: 1
+scale:
+  - "{{dau}} use it each day, and each sends about {{msgs_per_user}}: {{messages_per_day}} in all, which is {{send_qps}} on average and {{peak_send_qps}} at peak."
+  - "Peak traffic is {{peak_factor}} times the average."
+  - "A message goes to {{avg_recipients}} on average, so there are {{delivery_qps}}. Groups have at most {{max_group}}."
+  - "The share of daily people connected at peak is {{online_share}}, so {{online_connections}} are open at once. One gateway server holds about {{conns_per_gateway}}. Filled only to {{gateway_util}} of that, to leave room for a dead neighbour's connections, about {{gateways}} are needed."
+  - "A phone sends a presence heartbeat every {{heartbeat_seconds}}, which comes to {{heartbeat_qps}} across everyone connected."
+  - "A stored message is about {{msg_bytes}}, so a year of messages is {{yearly_storage}}, and {{yearly_stored}} kept in {{copies}}."
+  - "If everyone drops at once and jitter spreads the return over {{reconnect_spread_seconds}}, that is {{reconnect_qps}}."
+clarifications:
+  - question: How big is the user base, and how much do people write?
+    answer: "{{dau}} a day, about {{msgs_per_user}} each."
+  - question: How big are groups?
+    answer: 'Up to {{max_group}}. The average message goes to {{avg_recipients}}.'
+  - question: Do we keep history on the server?
+    answer: Yes, so a new phone can load it.
+  - question: Can one person use several devices?
+    answer: Assume one at first, and say what changes with more.
+  - question: Do we show read receipts?
+    answer: A sent and a delivered state are enough. Treat read as an extension.
+  - question: How fast must a message arrive?
+    answer: Well under a second when the recipient is online.
+  - question: What does sent promise the sender?
+    answer: Once the sender sees a message as sent, it must never disappear. Everyone in the chat gets it, and sees it once.
+  - question: Do we handle photos, files, or voice and video calls?
+    answer: No. Text messages only. Leave calls and file storage out.
+  - question: Do we need end-to-end encryption?
+    answer: Leave its design out. Assume the connection itself is encrypted, and say what end-to-end would change if you have time.
+  - question: How accurate must online and last seen be?
+    answer: Roughly right is fine. It is a nice extra, not the product.
+  - question: Are there big channels with thousands of members?
+    answer: 'No. Groups stop at {{max_group}}.'
+  - question: Can we use the phone platforms' push notifications?
+    answer: Yes. Treat them as an outside service you call, which may be slow or drop a notification.
+  - question: Which regions do we serve?
+    answer: Design for one region, and say what you would change for several.
+approaches:
+  - id: poll-one-db
+    name: Phones poll one service
+    idea: Phones send messages to a chat service that writes them to one database, and ask it every few seconds whether anything new has arrived.
+    keyInsight: It works and is easy to explain, but with {{online_connections}} open, nearly every poll comes back empty, and nothing arrives at once. The server needs a way to reach the phone.
+    commonMistakes:
+      - Polling for new messages
+      - Ordering by the time on the sender's phone
+  - id: connections-direct
+    name: Open connections, delivered directly
+    idea: Each phone keeps a connection open to a server, and a message is written to the recipient's connection as soon as it arrives. Anyone not connected misses it until they ask.
+    keyInsight: Messages now arrive at once, but four questions are still open. Which server holds the recipient? What waits for someone offline? What decides the order? And what does a retry do?
+    commonMistakes:
+      - Sending each message to every server and letting the right one deliver it
+      - Delivering before storing, so a crash loses the message
+  - id: registry-seq-cursor
+    name: Gateways and a registry, a number per conversation, catch-up from a cursor
+    idea: Gateway servers only hold connections. A small registry maps each person to the gateway that holds them. The owner of each conversation gives every message the next sequence number, stores it, acknowledges the sender, then delivers through the registry, with push for anyone offline. The phone sends a client message id it made, so a retry is recognised. A reconnecting phone sends the last number it has, and gets everything after it. Presence is a key that heartbeats keep alive.
+    keyInsight: Each piece answers one promise. Storing before the ack means nothing acknowledged is lost. One numbering per conversation gives one order without clocks. A client id makes retries harmless. A cursor makes reconnecting cheap. And presence costs one short-lived key per person.
+    strong: true
+    commonMistakes:
+      - Acknowledging the sender before the message is stored
+      - Telling every contact about every presence change
+      - Forgetting that reconnecting phones arrive in waves
+wrongApproaches:
+  - id: device-clock
+    idea: Order messages by the time on the sender's phone.
+    whyWrong: Phone clocks differ, and some are set wrong by hand. One wrong clock puts a reply above the question it answers, and two devices can show different orders.
+    counterexample: Alice's phone clock runs fast. Bob asks a question, Alice answers, and her answer appears above his question.
+    probe: Two phones whose clocks disagree write at almost the same moment. Whose message comes first, and does everyone see the same order?
+    figures: [ordering]
+  - id: ack-before-store
+    idea: Deliver the message and tell the sender it is sent, and write it to the database afterwards.
+    whyWrong: A crash between the ack and the write loses a message the sender was told was sent. If the recipient was offline, nothing will ever reach them.
+    counterexample: The chat server acknowledges Alice, then dies before writing. Bob was offline at the time.
+    probe: Your server tells Alice her message is sent, then crashes before doing anything else. Where is her message now?
+    figures: [send]
+  - id: broadcast-gateways
+    idea: Send each message to every gateway, and let whichever one holds the recipient deliver it.
+    whyWrong: Every gateway handles every message, so the work grows with the size of the fleet rather than with the number of recipients. Adding servers for more connections makes each message more expensive.
+    counterexample: The fleet doubles to hold more connections, and every one of those new servers also receives every message in the system.
+    probe: With {{gateways}}, how many of them touch a single message to Bob?
+    figures: [routing]
+  - id: retry-duplicates
+    idea: When the phone hears no ack, it sends the message again, with nothing to mark it as a repeat.
+    whyWrong: Often the first send was stored and only the ack was lost. The retry is stored as a second message, and the chat shows it twice.
+    counterexample: The phone goes into a tunnel just as the ack comes back, and resends when it comes out.
+    probe: The message was stored, but the ack never reached the phone, so it sends again. What does Bob see?
+    figures: [retry]
+  - id: presence-push
+    idea: Tell every contact each time someone goes online or offline.
+    whyWrong: Phones drop and return all day. One flaky connection sends updates to hundreds of contacts, on top of heartbeats that are already the biggest rate in the system.
+    counterexample: Someone with hundreds of contacts rides a train through patchy signal, and every contact gets an update each time the phone drops and returns.
+    probe: Someone's phone drops and comes back again and again on a train. Who hears about each change, and what does that cost?
+    figures: [presence]
+  - id: resend-everything
+    idea: When a phone reconnects, send it the recent history of every conversation, to be safe.
+    whyWrong: Phones reconnect constantly, so most of that history is already on the phone. The server reads and sends far more than was missed.
+    counterexample: A phone loses signal for a moment in a lift and downloads the recent history of every chat when it comes back.
+    probe: A phone was gone for a moment. How does the server know what it actually missed?
+    figures: [reconnect]
+hints:
+  - level: 1
+    text: How does a message reach Bob's phone the moment it is sent, without his phone asking?
+    when: They have phones polling, or haven't said how the server reaches a phone.
+  - level: 2
+    text: Alice and Bob are connected to different servers. How does Alice's message find Bob's?
+    when: They have open connections but no way to find which server holds the recipient.
+  - level: 3
+    text: What does the sent tick promise Alice, and what must already have happened before you show it?
+    when: They deliver or acknowledge before the message is stored.
+  - level: 4
+    text: Clocks can't be trusted to agree. Who could give each message in a conversation its place?
+    when: They order by timestamps, or can't see how to get one order for everyone.
+  - level: 5
+    text: The phone sends again because it never heard back. How could the server tell this is the same message?
+    when: Their retries create duplicates.
+  - level: 6
+    text: When a phone comes back after an hour, what is the least it could tell you so you know what it missed?
+    when: They have no catch-up story, or resend everything on reconnect.
+deepDives:
+  - question: Bob is connected to a different server from Alice. How does her message find his connection, and what if your answer is out of date?
+    goodAnswer: A small registry maps each person to the gateway holding them. It is written on connect, refreshed by heartbeats, and its keys expire by themselves. Delivery work stays proportional to recipients, about {{delivery_qps}}. Compares sending to every gateway, whose work grows with the fleet, and a channel per person on a broker, where millions of channels come and go as phones reconnect. If the registry points at a gateway that just died, nothing is lost. The message is already stored, a push goes out, and Bob gets it when he reconnects and syncs from his cursor. The sender's ack never depended on delivery. On reconnect the gateway registers Bob before the catch-up read, so a message stored before the read is in the batch and one stored after finds his new gateway; at worst he gets it twice and his app drops the repeat.
+    push: Bob drops and reconnects to another gateway while a message is on its way to the old one. Where does that message end up, and when does he see it?
+    figures: [routing, stale]
+  - question: How do you keep one order in a conversation, with no message lost or shown twice, over a network that keeps dropping?
+    goodAnswer: The conversation's owner gives each message the next number, and that is the order for everyone. Timestamps are only for display. It stores the message before acknowledging. The phone sends a client message id it made itself. The owner looks it up in the chat before numbering, so a retry after a lost ack returns the original number, writes nothing and leaves no hole; a unique key on the chat and the client id backs that up. The recipient skips any number it already holds. Delivery is at least once, made safe by those ids. Nothing is ordered across chats, because nobody can tell. If the owner fails, a new owner reads the highest number stored and carries on. Anything not stored was never acknowledged, so the sender retries it. A slow old owner that comes back is stopped by the store. Each append inserts only if its number is free, so the stale write fails. A message stored but not yet delivered when the owner died is sent by the new owner, which compares the top number with each member's delivered number, and a phone that sees a number skip asks for the gap.
+    push: The owner of a chat stores a message and dies before it acknowledges. What number does the new owner hand out next, and what does the sender see?
+    figures: [ordering, retry]
+  - question: A phone has been offline for an hour. What does it send when it reconnects, and what does it get back?
+    goodAnswer: It connects to any gateway, which registers it, and sends the last number it holds for each conversation. The server returns everything after each one, in order, as one batch, and the phone acknowledges its new cursor. Delivered simply means the recipient's cursor has passed the message. One gateway dying is absorbed by the room the others keep free. A network blip that drops everyone is the storm. Spread by jittered backoff over {{reconnect_spread_seconds}}, it is still {{reconnect_qps}}, each with a registry write and a catch-up read, more than the peak send rate. Gateways cap new connections per second, and a refused phone backs off longer.
+    push: The network blinks for a few seconds at the evening peak, and every phone loses its connection. What reaches the gateways and the store in the next minute, and what keeps them standing?
+    figures: [reconnect]
+  - question: How do you show who is online without it costing more than the messages themselves?
+    goodAnswer: Notices that heartbeats, at {{heartbeat_qps}}, are the biggest rate in the system. Each heartbeat refreshes a key with a short life, and the key expiring is the disconnect, so nothing has to detect it. Contacts are not told of every change. The app asks only about the people it is showing, and accepts a few seconds of staleness. Last seen is rounded to minutes. In a group, show a count, and look up only the members on screen. Losing the presence store makes everyone look offline for one interval and touches no message.
+    push: Someone opens a full group. Which presence keys do you read, how often, and what does it cost?
+    figures: [presence, load]
+followUps:
+  - question: What changes when one person uses a phone and a laptop at the same time?
+    goodAnswer: A cursor per device rather than per person, and the registry maps a person to every gateway holding one of their devices. A message sent from one device is delivered to the sender's other devices too, and each device syncs from its own cursor.
+  - question: How would you add read receipts and typing indicators?
+    goodAnswer: As events that may be lost. Typing is never stored. Read is a second cursor per person per chat that only moves forward. Neither goes through the careful path that messages take.
+  - question: Where do photos and files go?
+    goodAnswer: In a separate blob store. The phone uploads the file first, and the message carries a link to it, so the chat path stays small and fast.
+  - question: What does end-to-end encryption change?
+    goodAnswer: The server stores and relays bodies it cannot read, so it can't search them, and a new phone can't load history from the server unless the keys move with it. Ordering, cursors and delivery work as before.
+  - question: One group is far busier than the rest. What happens, and what do you do?
+    goodAnswer: All its messages go through one owner, so send latency rises for that partition alone. Move the conversation to its own owner, and cap the group's rate.
+  - question: What breaks first as load grows?
+    goodAnswer: The gateway fleet in a connection storm after a deploy or a regional blip, seen as reconnects per second spiking and connections piling onto a few servers; jittered backoff, connection caps, and deploys that drain slowly. A very active conversation on one partition. Presence load, if the heartbeat interval is ever cut. For each, says how they would see it coming.
+rubric:
+  - dimension: requirements
+    strong: Asks about scale, group size, history and devices before drawing. Pins down what sent, never lost and one order mean, and states what is left out, such as calls, media and big channels.
+    weak: Starts drawing straight away, or never says what the sender is promised when a message shows as sent.
+  - dimension: estimation
+    strong: Works out sends, deliveries and open connections aloud, uses the connection count to size the gateway fleet, and notices that heartbeats are the biggest rate. Sketches a send call that carries an id made by the phone, a history call by number, and a messages table keyed by conversation.
+    weak: Sizes only messages, or works out numbers and never uses them. No API, or nothing about what is stored.
+  - dimension: architecture
+    strong: Gateways that only hold connections, apart from a chat service that orders and stores. A way to find the recipient's gateway, storing before acknowledging, push for anyone offline, and catch-up on reconnect. Can walk one message from sender to recipient.
+    weak: Phones polling one service, or no path for someone who is offline.
+  - dimension: deepDive
+    strong: Orders by a number per conversation, not by clocks, and makes retries safe with a client id and acks. Says what happens when the registry is stale or a gateway dies, without being pushed. Keeps presence cheap.
+    weak: Names a persistent connection and stops there. Orders by timestamps, or has no answer for a lost ack or a dead gateway.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a write on the hot path to never lose a message, presence a few seconds stale, and no order across chats. Names what breaks first, such as a reconnect storm, and what they would watch.
+    weak: Presents the design as simply right, and can't say what it costs or what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in after the first picture and before each deep dive, and walks a message through the board one step at a time.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - WebSocket
+  - session registry
+  - sequence number
+  - client message id
+  - idempotency key
+  - cursor
+safeWords:
+  - for: WebSocket
+    say: a connection the server can send down
+  - for: session registry
+    say: a note of where each person is connected
+  - for: sequence number
+    say: its place in the chat
+  - for: client message id
+    say: something the phone puts on each message
+  - for: idempotency key
+    say: something that marks a repeat
+  - for: cursor
+    say: how far each person has got
+interviewerNotes: >-
+  The statement names the hard parts, so the question is whether they can make them concrete. Most candidates draw open connections quickly; the marks are in what sent promises, how the order is decided, and what a retry does. Let them lead the picture, then push on the moment between storing and acknowledging, and on a phone that never heard the ack. A candidate who orders by timestamps isn't finished yet, so ask about two phones whose clocks disagree. If they never mention what presence costs, ask how often phones report in and what that adds up to. Save a few minutes for reconnecting: phones do it all day, and a whole gateway's worth can come back at once. Numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start from what a phone does: it drops off the network, comes back, and retries whatever it couldn't confirm. Then make one promise at a time. To arrive at once, the server needs a way to reach the phone, so the phone keeps a connection open, and some servers do nothing but hold those connections. To find Bob among all those servers, keep a small note of where each person is connected. To never lose a message, store it before telling the sender it is sent. To have one order, let one place number each conversation's messages, because clocks disagree. To make a retry harmless, the phone names each message itself. And to catch up, a phone only has to say the last number it has. Presence comes last, and the numbers show it has to be cheap.
+  prerequisites:
+    - The difference between a request the phone makes and a connection the server can send down
+    - What an ack is, and why a sender retries when it hears nothing back
+    - Why two computers' clocks can't be trusted to agree
+    - What a cache key that expires by itself is
+  analogies:
+    - A shared notebook with numbered pages, one per conversation and one person writing the page numbers. Whoever missed a few pages says the last page they read and is handed the rest.
+    - A hotel reception's room list. Nobody walks every corridor looking for a guest; they look up the room. The list changes as guests check in and out, and a stale line only costs a wasted knock.
+    - A light on a timer that stays on while someone keeps pressing the button. Presence is on while the heartbeats keep coming, and goes out by itself when they stop.
+  lesson:
+    - ask: Alice sends Bob a message. What does each part do with it, and what comes back to her?
+      goal: Follows the message part by part, from her phone through the load balancer and the gateway to the chat service and the store, and says what sent must promise her, that once she sees it as sent it can never disappear.
+      figures: [diagram:start]
+    - ask: What does the store keep for each chat, and what is every read of a chat looking for?
+      goal: Keeps each message under its chat and its place in that chat, with who wrote it and what it says, and the chat's members, so reading a chat is one run of places in order.
+      figures: [diagram:data]
+    - ask: Bob's phone should get the message without asking for it. How many connections does that hold open, and who holds them?
+      goal: Keeps a connection open from each phone, on servers that only hold connections, apart from the service that orders and stores, works out the rates and the open connections, sizes that fleet with room for a dead neighbour's phones, and notices that heartbeats outnumber messages.
+      figures: [diagram:connections, load]
+    - ask: Alice and Bob are connected to different servers. How does her message find his?
+      goal: Looks Bob up in a small map from person to server, whose entries last only while heartbeats renew them, and rejects sending to every server because its cost grows with the fleet.
+      figures: [diagram:finding, routing]
+    - ask: When may Alice see her message as sent, and what happens if Bob is offline, or his server has just died?
+      goal: Stores before acknowledging and delivers after, sends a push to anyone offline, and says why a dead server or a lost note of who is where loses nothing, since the message is already stored and reaches Bob when he next catches up.
+      figures: [diagram:offline, send, deliver, stale, registry-lost]
+    - ask: Two people write at the same moment. Who decides the order?
+      goal: Has the chat's owner give each message the next number, says why phone clocks can't decide, and says why a slow old owner can't clash with a new one, since a save succeeds only while that number is free, and the new owner first delivers anything stored that nobody got.
+      figures: [diagram:start, ordering, owner-change]
+    - ask: The ack is lost and the phone sends again. What stops Bob seeing it twice?
+      goal: Has the phone name each message itself, so the owner finds a repeat before handing out a number and answers with the original one, writing nothing and leaving no hole in the chat.
+      figures: [diagram:repeats, retry]
+    - ask: A phone comes back after a tunnel. What is the least it can say so the server knows what it missed?
+      goal: Sends the last number it holds for each chat and gets everything after, notes where it is connected before the catch-up read so no message falls between, and protects the fleet when every phone comes back at once, with phones spreading their return and gateways turning some away each second.
+      figures: [diagram:catchup, reconnect, schema:received, storm]
+    - ask: How do you show who is online without it costing more than the messages?
+      goal: Uses a key that heartbeats keep alive, looks up only the people on screen, accepts a few seconds of staleness, and says a lost presence store only makes everyone look offline until the next heartbeat while messages carry on.
+      figures: [diagram:online, presence, presence-lost]
+  practiceVariants:
+    - change: Each person can use a phone and a laptop at the same time.
+      teaches: Cursors belong to devices, not people, and the registry maps one person to several gateways.
+    - change: Groups can have many thousands of members.
+      teaches: Delivery per message becomes the main cost. Deliver to members who are connected and let the rest sync, and show a member count instead of live presence.
+    - change: Messages must be end-to-end encrypted.
+      teaches: What the server can no longer do, such as search or rebuild history for a new phone, while ordering, cursors and delivery carry on unchanged.

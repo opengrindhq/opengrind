@@ -1,0 +1,255 @@
+<section step="1">
+<p>Watching models sounds like a dashboard with a chart for each one. The hard parts hide in three facts. There are thousands of models and the busiest serve tens of thousands of predictions a second, so keeping every prediction costs more than the models it watches. Every hour brings millions of comparisons, so a check that is wrong only rarely still raises an alarm every second or two. And the true outcome comes within minutes for some models, after weeks for others, and never for the rest, so accuracy alone can't be the alarm. A weak answer logs everything, runs a test per feature and waits for labels. A strong one keeps a capped share of each model and shows that share is enough. It works out the false alarms before it picks a rule, judges each kind of label its own way, and can prove the monitor would see a shift. So we start by asking how big the fleet is and how its outcomes arrive.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many models, and how much traffic do they serve?</p><p><b>Interviewer:</b> About {{models}}, serving {{fleet_preds}} between them on average and {{peak_preds}} at peak. Most are small. The busiest makes {{busiest_preds}} on its own.</p></div>
+<div class="talk"><p><b>You:</b> How many inputs does a model take?</p><p><b>Interviewer:</b> Many, numbers and categories. With the output score, one profile holds {{series}}.</p></div>
+<div class="talk"><p><b>You:</b> When do the true outcomes arrive?</p><p><b>Interviewer:</b> It depends on the model. A search ranker learns of a click within minutes. A fraud score learns of a chargeback after weeks, up to {{label_wait_days}}. Some models never learn anything.</p></div>
+<div class="talk"><p><b>You:</b> How quickly must a problem be found?</p><p><b>Interviewer:</b> A shift in what comes in, within a few hours. A drop in accuracy, as soon as the outcomes allow.</p></div>
+<div class="talk"><p><b>You:</b> Who owns a model, and where is that written?</p><p><b>Interviewer:</b> The model registry has every version with its owning team, its on-call, its tier, the kind of outcome it gets, and the training snapshot it was trained on.</p></div>
+<div class="talk"><p><b>You:</b> What may it cost, and does it act on a model?</p><p><b>Interviewer:</b> Cheap enough to run on every model all the time. Aim for about a dollar a model a month. It alerts; rolling back stays with the owner.</p></div>
+
+<h3>What we will build</h3>
+<p>A monitor for every deployed model. It must do five things:</p>
+<ul>
+<li>Watch every live version of every model from its first hour, with no work from the team that owns it.</li>
+<li>Compare what goes into each model and what comes out with what that version saw in training.</li>
+<li>Measure accuracy when outcomes arrive, however late, and still judge models that never get one.</li>
+<li>Tell the owning team, with a severity, and keep the rows behind each finding for debugging.</li>
+<li>Show each model's health on one page: drift, accuracy and open findings.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>No cost to serving.</b> Logging never makes a prediction wait.</li>
+<li><b>Few false alarms.</b> Rare enough that owners keep reading every one.</li>
+<li><b>Misses are ours to find.</b> We learn the monitor missed a shift before an owner does.</li>
+<li><b>Cheap.</b> Cost grows with the number of models, not with their traffic, at about a dollar a model a month.</li>
+</ul>
+<p>We leave out retraining and rolling back, explaining single predictions, fairness audits, the serving system itself and the inside of the paging tool.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose about what we keep, how we check and what things cost.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the traffic to scale. The fleet serves {{fleet_preds}} on average and {{peak_preds}} at peak, and one model alone makes {{busiest_preds}}. A monitor that copies all of that is a second serving system. The last bar is what we keep once the first deep dive has chosen how: at most {{sample_cap}} of each model, {{kept_rows}} across the fleet, one prediction in {{fleet_one_in}} overall and one in {{busiest_one_in}} for the busiest. Notice what that last bar depends on. It is the number of models times the cap, so it does not move when the busiest model gets busier.</p>
+<figure data-figure="load"></figure>
+<p>A few more results set the design. The kept rows come to {{kept_bytes_day}}. Held for {{retention_days}}, so that slow outcomes can still find them, they take {{sample_store}} in the object store. The sample log keeps {{queue_days}} of them in {{queue_replicas}}, which is {{queue_bytes}} of disk. Outcomes need a store of their own: at most one for each kept row, {{outcome_rows_day}}, held as long as the rows so that a copy sent twice is still known, {{outcome_store}}. The hourly histograms are small. Each model has {{profiles_per_model}}: the whole traffic and its top slices. Each profile holds {{series}}, one for each input and one for the output score, so one profile's hour is {{profile_window_bytes}}, and a year of every profile of every model is {{profile_store}}. And the checks: every histogram of every profile, every hour, comes to {{checks_hour}}, which is why the second deep dive is about false alarms.</p>
+<p>Compute is the smaller part of the bill. With headroom of {{headroom}} over the measured load, the profiler needs {{profiler_cores}} and the hourly checks {{checker_cores}}. The label joiner needs {{joiner_cores}}, because it must look at every outcome, at up to {{peak_preds}}, even though it keeps few, and counting the kept outcomes needs {{recount_cores}}. That is {{total_cores}} in all, or {{compute_cost}}. Object storage is {{store_cost}} on its own, and the whole monitor, the sample log's disk included, comes to {{monthly_cost}}, which is {{cost_per_model}}: a little over the dollar we were given. So when we want it cheaper, we look at what we keep and for how long, not at the cores.</p>
+
+<h3>The API</h3>
+<p>Four calls do the work. The first is a library inside the model servers, not a network call anyone waits for.</p>
+<pre><code>log(model, version, requestId, features, score)
+  called by the model server after each prediction
+  returns at once; keeps the row or not, by its request id</code></pre>
+<p class="note">The request id is made by the serving system and carries the time the prediction was made.</p>
+<pre><code>POST /labels
+  body:    requestId, model, outcome, learnedAt
+  returns: accepted</code></pre>
+<pre><code>GET /models/:id/health
+  returns: drift by feature and slice, accuracy by day
+           with how complete it is, gaps, open findings</code></pre>
+<pre><code>POST /findings/:id/verdict
+  body:    real or false, and a note</code></pre>
+<p class="note">Owners' verdicts are how we measure our own false alarm rate.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the three things the monitor keeps. <code>samples</code> are the kept rows, written as one file per model and hour in the object store and keyed by request id, which is also what decides whether a row is kept. Each row carries <code>kept_one_in</code>, the rate it was kept at, so a count of rows can be scaled back to traffic. <code>profiles</code> hold one histogram per model, version, slice, feature and hour, counted on fixed bins, with the number of rows the library had to drop that hour; they are what every check reads. <code>baselines</code> are written once per version from its pinned training snapshot: the bin edges, the share of training rows in each bin, and limits fitted from that feature's own past, one for each hour of the week. Rows are big and kept for weeks; profiles are small and kept for a year.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the model servers at the bottom left. Model servers serve every version as they do now. After each prediction they call a small library that keeps the row or not, by its request id and the version's keep rate, and sends it to the sample log without waiting. The profiler reads the log, writes each hour's rows to the object store as a file, and counts them into histograms in the profiles database. It also sets each version's keep rate for the next hour and stores it in the registry, where the model servers read it with the rest of the version's settings. The drift checker reads the profiles every hour, scores them against training and against each feature's own past, and sends findings to the alert router. The router looks up the owner in the registry and pages or opens a ticket. Label sources send outcomes as they learn them, and the label joiner keeps those whose rows were kept, in files, and counts them toward the accuracy of the day the prediction was made. A test injector feeds rows with a shift scheduled in advance, so we can prove the monitor sees it. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is where rows become histograms. {{fig:where-profile}} compares three places.</p>
+<figure id="where-profile"><table class="compare">
+<thead><tr><th>Inside each model server</th><th class="picked">A central profiler, from kept rows<span>chosen</span></th><th>A nightly job over full logs</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Only counts leave the server</li><li>Sees every prediction</li></ul></td><td class="picked"><ul><li>Rows kept as evidence</li><li>Outcomes can be joined to rows</li><li>Bins change in one place</li></ul></td><td><ul><li>Simple to build</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>No rows to debug or to join outcomes to</li><li>Our code and memory in every serving team's process</li></ul></td><td class="picked"><ul><li>A log and a worker pool to run</li></ul></td><td><ul><li>A day late</li><li>Needs every row kept</li></ul></td></tr>
+</tbody></table><figcaption>Three places to turn rows into histograms</figcaption></figure>
+<p>A central profiler wins. Owners need the rows behind a finding to debug it, and slow outcomes need a row to land on, so we keep rows anyway, and counting them in one place lets us change the bins without touching thousands of servers.</p>
+
+<h3>One prediction, from the model to its histogram</h3>
+<p>{{fig:sample}} follows one prediction. Notice step 1: the server decides by the request id alone, so every server that sees the same prediction makes the same choice, and so will the label joiner weeks later. The framed steps run once per new version: the profiler fixes bin edges from the version's training snapshot, and every later hour is counted on them. Step 9 writes each histogram keyed by its hour, so replaying the log rewrites the same rows rather than adding to them.</p>
+<figure data-figure="sample"></figure>
+
+<h3>The hourly check</h3>
+<p>{{fig:check}} is what happens every hour. The checker starts from the registry, so a model nobody told us about is still watched from its first hour. Notice the frame: most hours end at step 5, with nothing to report. Only a shift that has lasted becomes a finding, written with an outbox row so that no crash loses it, and the router, not the checker, decides who hears about it and how loudly.</p>
+<figure data-figure="check"></figure>
+
+<h3>An outcome that arrives weeks later</h3>
+<p>{{fig:label}} is the path of one outcome. Step 2 is what keeps it cheap: most outcomes belong to rows we never kept, and the joiner throws them away with a hash and no lookup. The ones that pass are not few, up to {{kept_rows}} once every model's outcomes are flowing, so the joiner never looks a row up for them: step 3 only appends them, in batches, to files by model and prediction day. The second frame runs later, at a few set ages of each day of predictions. That is where outcomes meet their rows, and where each counts toward the day its prediction was made, not the day it arrived, which is what the third deep dive turns on.</p>
+<figure data-figure="label"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Keeping enough rows without keeping everything. Checking millions of things an hour without crying wolf. And judging models whose outcomes come late or never.</p>
+
+<h3>Keeping enough, for about a dollar a model</h3>
+<p>Every signal the monitor reads starts as a row: a prediction's inputs, its score, its request id and its version. The question is how many rows to keep. {{fig:bytes}} sets the two ends side by side. Keeping every prediction writes {{full_bytes_day}}. Held for the {{retention_days}} that slow outcomes need, that is {{full_store}}, and storage alone would cost {{full_cost_per_model}}, against {{cost_per_model}} for the whole monitor we end up with. Worse, it grows with traffic: when the busiest model doubles, so does its bill, though it tells us nothing new.</p>
+<figure data-figure="bytes"></figure>
+
+<h4>Option 1: log every prediction</h4>
+<p>It is exact, every outcome finds its row, and nothing about sampling needs explaining. It is also by far the most expensive thing in the design, and it buys nothing a drift score can use: a histogram over every row of the busiest model has the same shape as one over a small share of them.</p>
+
+<h4>Option 2: keep the same share of every model</h4>
+<p>Keep one prediction in {{fleet_one_in}} everywhere. The total matches what we choose below, but the rows land in the wrong places. The busiest model still keeps far more than any check needs, and a quiet model keeps almost nothing: it would gather the rows for a steady score {{fleet_one_in}} times more slowly, so its window would stretch from hours to days.</p>
+
+<h4>Option 3: a cap per model, chosen by request id</h4>
+<p>Keep at most {{sample_cap}} of each version, so every model gets about the same evidence whatever its traffic, and quiet models keep everything. The rate is one in a power of two, the smallest that keeps the version at or under its cap, so a busy model keeps between half its cap and all of it. It is set for each version every hour by the profiler from the last hour's traffic, which is the rows it kept times the rate they were kept at. Which rows to keep is decided by a hash of the request id, not by chance. Every server makes the same choice for the same prediction, and weeks later the label joiner can tell from the id alone whether a row was kept. A power of two keeps the choices nested: a row kept at one in four is also kept at one in two, so changing the rate from hour to hour never strands a row. Every row carries the rate it was kept at, and the profiler weights each row by it, so an hour whose servers picked up a new rate at different moments still has the right shares.</p>
+<p>Is {{sample_cap}} enough? {{fig:two-models}} works it out for the busiest model and a quiet one. With some number of rows spread over {{bins}}, chance alone moves the drift score by about the number of bins divided by the rows. The busiest model, kept one in {{busiest_one_in}}, still fills {{rows_window}} in an hour, so its noise is about {{psi_noise_busy}}, {{noise_vs_threshold}} under the limit of {{psi_threshold}} that counts as a real shift. A quiet model at {{slow_rate}} keeps every row, yet needs {{min_window_rows}} to keep the noise {{noise_margin}} under that limit, so its window is {{slow_window}} long. The window is set by rows, not by hours: every model and slice is checked over however long it takes to fill one.</p>
+<figure data-figure="two-models"></figure>
+<p>The rows are counted on bins fixed once per version from its training data. A value outside the training range falls into the end bins, and an unseen category into a bin of its own. Because every hour is counted on the same edges, any hour can be compared with the training shares bin by bin, and a profile's hour of histograms is only {{profile_window_bytes}}.</p>
+<p>A rate is set from the last hour's traffic, so a new version has none of its own. It starts at its previous version's rate, which keeps it at or under its cap as long as it takes no more traffic than the old version had, and the profiler sets its own rate at the end of its first hour. That is what stops many versions shipping at once from flooding the log: none of them starts by keeping everything. A model with no previous version starts at the sparsest rate any model uses, about one in {{busiest_one_in}}, so even a new model as busy as the busiest keeps no more than {{sample_cap}}. A quiet new model keeps almost nothing at that rate, so the profiler resets its rate from its first batch of rows, which it reads within minutes, since the rows it saw times the rate they were kept at give its traffic. Its drift is checked from its first full window.</p>
+<p>The library must never make a prediction wait, even when the sample log can't be reached. {{fig:log-down}} follows what happens then. Kept rows go into a buffer in the server's memory, at most {{rows_window}}, which is {{buffer_bytes}}, and a sender thread ships them; the prediction has already been answered. That holds an hour of a version's whole kept stream even if one server made all of it, so a failover of the log loses nothing. When the buffer is full, the library drops new rows and counts them by version and hour. The counts are a few numbers, so they are kept even when rows are not, and they ride on the first batch that gets through. The profiler writes them into the hour's profile as dropped rows. An hour that dropped rows is a gap, not a shift: it is scored only if what remains still holds {{min_window_rows}}, and the health page shows the gap either way. Rows are dropped by when they came, not by what they hold, so the rows left keep the hour's shares, though not evenly across its minutes. An outcome whose row was dropped passes the joiner's filter and finds no row when its day is counted, so it is counted as missing, not as a mistake.</p>
+<figure data-figure="log-down"></figure>
+<figure id="keep-options"><table class="compare">
+<thead><tr><th>Log every prediction</th><th>The same share of every model</th><th class="picked">A cap per model, by request id<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Exact</li><li>Every outcome finds its row</li></ul></td><td><ul><li>Simple</li><li>Cheap in total</li></ul></td><td class="picked"><ul><li>Cost follows the number of models</li><li>Every model gets enough rows</li><li>A late outcome can tell if its row was kept</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Cost grows with traffic</li><li>{{full_cost_per_model}} in storage alone</li></ul></td><td><ul><li>Quiet models starve, busy ones waste</li></ul></td><td class="picked"><ul><li>A rate to set for each version every hour</li><li>Rare events stay thin</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose which rows to keep</figcaption></figure>
+<p>{{fig:keep-options}} compares them. <b>We choose a cap per model, chosen by request id</b>, because the cost then follows the number of models, the noise of a capped model stays far under the limit, and an outcome that arrives a month later can still find its row.</p>
+<div class="talk"><p><b>Interviewer:</b> A team wants to watch one region of its model that gets only a small share of the traffic. Can the sample answer?</p><p><b>You:</b> Yes, by the same rule. Each model has {{profiles_per_model}} every hour, the whole traffic and its top slices, and a slice is just fewer rows, so its window grows until it holds {{min_window_rows}}. A region with a small share of a capped model fills that in hours. Any other slice can be counted on demand from the rows we keep for {{retention_days}}.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Traffic jumps within an hour.</b> The rate changes only on the hour, so a model whose traffic grows, or a new version that takes more traffic than the old one had, keeps more than its cap until then. One model over its cap adds little to {{kept_rows}}, and the log and the profiler run with headroom of {{headroom}}; a surge across the whole fleet would use that headroom until the next hour.</li>
+<li><b>Rare events stay thin.</b> A shift in a tiny share of traffic won't move a histogram of the whole. That is what slices and accuracy are for, and an owner who needs more can raise the cap for one model and pay for it.</li>
+<li><b>A server dies with rows in its buffer.</b> Those rows are lost, and so are their drop counts, since both lived in its memory. The version's hour then has fewer rows than its neighbours, which the health page shows, and an outcome for one of those rows is counted as missing.</li>
+<li><b>An outage longer than the buffers.</b> If the log is down for more than an hour, or the profiler for more than the log's {{queue_days}}, rows are lost for good. Those hours show as gaps, the checks skip them, and their outcomes are counted as missing.</li>
+<li><b>A profiler worker stalls and comes back.</b> Each worker reads its part of the sample log under a lease with a number. A replacement rebuilds the hour from the log, and a histogram is written only if its lease number is the newest, so the old worker's late write is refused and no row is counted twice.</li>
+<li><b>Rows that arrive late.</b> An hour closes a few minutes after its end. Rows after that are left out of its histogram and counted, and the share of late rows is one of the monitor's own signals.</li>
+<li><b>A version whose rows stop.</b> Silence is not health. A live version with no rows for longer than its window opens a ticket saying the monitor has lost it, as {{fig:rows-stop}} shows.</li>
+<figure data-figure="rows-stop"></figure>
+</ul>
+
+<h3>Millions of checks an hour, few false alarms</h3>
+<p>The checker scores every histogram of every profile each hour: {{profiles_per_model}} of each model, each with {{series}}, which is {{checks_hour}} across the fleet. Suppose each check's limit is set so that, with nothing wrong, it trips in only {{check_fp}} of hours. That sounds strict. {{fig:alarms}} works out what it gives a fleet that is perfectly healthy.</p>
+<figure data-figure="alarms"></figure>
+<p>If one bad check raises an alert, each model raises {{model_fp_hour}} with nothing wrong, and the fleet {{fleet_fp_hour}}. Every team would learn to ignore the monitor within a day. The cure is partly a stricter rule and partly a better question.</p>
+
+<h4>Option 1: a significance test per feature</h4>
+<p>A test asks whether this hour's values could have come from the training data. With {{rows_window}} in an hour the answer is nearly always no, because real data always differs a little. A test measures how sure we are of a difference, not how big it is, and at large samples every tiny difference is sure. It flags harmless shifts at busy models, and on top of that it still runs {{checks_hour}}.</p>
+
+<h4>Option 2: correct the bar for the number of tests</h4>
+<p>Divide the error we allow by the number of checks, so the fleet as a whole raises few false alarms. That fixes the count but not the question: it still asks whether there is a difference, not how much. And the bar becomes so high that one important feature moving a long way at a quiet model can pass unnoticed.</p>
+
+<h4>Option 3: a drift score with fitted limits, held for hours, one finding per model</h4>
+<p>Score how far the hour has moved, not how sure we are: a stability index over the fixed bins, which measures the size of the shift and stops growing with rows once the noise is under it. Each check gets a limit from its own past, fitted rather than counted. The usual score for this hour of the week comes from the same hour in past weeks, so a feature with a daily cycle doesn't alarm every evening. But a month of history holds each hour of the week only four or five times, and a limit passed in {{check_fp}} of hours would show {{history_tail}} in the whole month, fewer than one, so no history this short can count its way to it. So the limit is the usual score plus a multiple of how far the check's scores wander across all its hours of the month, once the weekly pattern is taken out, and the multiple comes from the shape a score takes when only chance moves it, set so that about {{check_fp}} of hours pass. Limits are refitted each week and kept beside the profiles, one for each hour of the week. A fixed limit of {{psi_threshold}} against training catches a slow creep that a moving history would absorb. A shift must hold for {{persist_windows}} in a row. And the findings of one model become one finding, led by the output score.</p>
+<p>{{fig:decide}} is one model's hour under these rules. With a shift required to last {{persist_windows}} in a row, the fleet's false alarms fall to {{fleet_fp_month_persist}}, if hours were independent. They are not, and that is the first limit below; the real number comes from owners' verdicts on each finding.</p>
+<figure data-figure="decide"></figure>
+<p>A model with no history has nothing to fit. A new version of an existing model starts from its previous version's limits for the inputs they share, until it has weeks of its own. A brand-new model is checked only against the fixed limit against training, and for its first month its findings are tickets, never pages. Chance alone almost never trips that limit: it sits {{noise_vs_threshold}} over a capped model's noise, and a quiet model's window is filled until its noise is {{noise_margin}} under it. What can trip it is a normal swing that pooled training data never showed, such as an evening peak, and that comes back every day rather than once. So a brand-new model's false tickets are counted in ones, not per hour: each normal swing raises one ticket that stays open instead of reopening daily, and once the owner marks it false, that check waits for its fitted limit.</p>
+<p>The checks have {{check_budget_s}} each hour, and everything they read comes from the profiles database. A profile's window histograms and this hour's limits sit side by side under the profile's key, so each profile is one range read: {{check_reads}}, which is {{check_read_rate}} and {{check_read_bytes}} within the budget, a light load for a single database node. A quiet model's window spans several hours, up to {{slow_window}}, so its read is longer, but it is still one read. Training baselines, written once per version, are held in the checker's memory, and the compute is the {{checker_cores}} worked out in step 2.</p>
+<p>The output score comes first because it is one check per profile and it moves when anything the model cares about moves. A finding names the output and the features that moved with it. A top-tier model whose output or accuracy moved pages its on-call; a shift in inputs alone, or at a lower tier, opens a ticket. The router folds findings that share an upstream source, which the registry records for each feature, into one alert to that source's owner, linked from each model's ticket.</p>
+<p>The path to a page has three places it could break, so each step is safe to repeat. A finding is keyed by model, version and window, and the checker writes it in one transaction with an outbox row in the profiles database. A relay sends outbox rows to the router and clears each one only when the router acknowledges, then marks the finding sent. The router keeps each finding key in its own small table under a unique key, so a resent finding is recognised, and holds the page there as pending until the paging tool acknowledges, sending the finding key as the tool's dedupe key. So a checker that dies after its write, a router that dies between its write and its call, and a rerun of the hour all page once: the outbox resends, the router's key refuses the copy, and the tool drops a key it has seen.</p>
+<p>{{fig:page-once}} follows the middle case: a router that stops after noting the finding and before its page reaches the tool. Notice that the resent finding makes no second finding, and the pending page goes out with the same key, so the on-call hears once.</p>
+<figure data-figure="page-once"></figure>
+<figure id="alarm-options"><table class="compare">
+<thead><tr><th>A test per feature</th><th>The same, corrected for many tests</th><th class="picked">Fitted limits, held, one per model<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Familiar</li><li>Nothing to learn</li></ul></td><td><ul><li>Few false alarms in total</li></ul></td><td class="picked"><ul><li>Measures how big a shift is</li><li>Each feature judged by its own past</li><li>One alert per model or source</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{fleet_fp_hour}} with nothing wrong</li><li>Busy models flag harmless shifts</li></ul></td><td><ul><li>Misses real shifts in single features</li><li>Still asks whether, not how much</li></ul></td><td class="picked"><ul><li>Alerts come hours after a shift starts</li><li>Limits need weeks of history</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide a check has failed</figcaption></figure>
+<p>{{fig:alarm-options}} compares them. <b>We choose fitted limits on a drift score, held for several hours, with one finding per model</b>, because it asks how big a shift is, judges each feature against its own normal, and brings a healthy fleet's alarms from thousands an hour to almost none, for a delay of a few hours that the requirements allow.</p>
+<div class="talk"><p><b>Interviewer:</b> The checker has been quiet for a month. Is that good news?</p><p><b>You:</b> Only if we can show it would have spoken. {{fig:self-test}} shows how. We run {{canaries}} that exist only for this, owned by our own team in the registry. Each gets one shift a day, at an hour only the injector knows, so {{injections_month}}. The router matches every finding from them with the schedule, and a miss pages us. With none missed in a month, the miss rate is under {{miss_bound}} at ninety-five percent confidence: {{zero_miss_k}} divided by the number of tries bounds it. Those shifts are ones we chose, so after every change to the checker we also replay the rows of every past incident through it, and a change that would have missed one doesn't ship.</p></div>
+<figure data-figure="self-test"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Hours are not independent.</b> A holiday or an upstream release moves many features and many models at once, so {{fleet_fp_month_persist}} is a floor, not a promise. When many unrelated models shift in the same hour, the router holds their pages and opens one fleet-wide alert for our own team, since a shared cause is likelier than many faults. Known holidays are marked, so their shifts become tickets.</li>
+<li><b>Lasting costs time.</b> A real shift alerts {{persist_windows}} after it starts at a busy model. At a quiet model the hourly checks slide over a window of {{slow_window}}, so neighbouring hours share most of their rows and are not separate evidence. Counting only windows that don't overlap would take most of a day, past the few hours the requirements ask for. So a quiet model alerts on one full window against a higher limit, and its delay is shown on its health page. An accuracy drop on a top-tier model with fast outcomes pages without that wait.</li>
+<li><b>A slow creep.</b> A limit fitted from recent weeks moves with a drift that is slow enough. The fixed limit against training catches it, as a ticket.</li>
+<li><b>A fitted limit is only as good as its shape.</b> A check whose scores have a longer tail than chance gives passes its limit more often than {{check_fp}}. The owners' verdicts give the real rate for each feature, and a feature often marked false has its limit raised.</li>
+<li><b>The checks run past their budget.</b> If the profiles database slows, some profiles are checked late. Their hours are kept, so a finding is delayed, not lost, and the checker reports how late its last pass ended.</li>
+</ul>
+
+<h3>Outcomes that come late, or never</h3>
+<p>Accuracy is the signal owners trust most, and the one that arrives last. Three kinds of model need three answers. A search ranker learns of a click within minutes, so its accuracy can be counted each hour, like drift. A fraud score learns of a chargeback after up to {{label_wait_days}}, so any accuracy for this week is built from the outcomes that have come so far. And some models never learn anything. {{fig:maturity}} shows how outcomes arrive for one day of fraud scores.</p>
+<figure data-figure="maturity"></figure>
+<p>The early outcomes are not a fair sample. The obvious fraud is reported first, so a day's accuracy after its first week looks different from the same day's after a month, even when nothing is wrong.</p>
+
+<h4>Option 1: wait for every outcome</h4>
+<p>Report a day once its outcomes are all in. It is correct, and a month late, which is the problem the company already has.</p>
+
+<h4>Option 2: use what has arrived</h4>
+<p>Compute accuracy over whatever outcomes have come. It is fast, and it is biased in a way that changes with the day's age, so this week always looks unlike last month and the alarm fires every week.</p>
+
+<h4>Option 3: group by prediction day, and compare at the same age</h4>
+<p>Count every outcome toward the day its prediction was made, and keep each day's predictions as a cohort per version. A cohort's accuracy at seven days old is compared with past cohorts' accuracy at seven days old, so the early bias is the same on both sides of the comparison. How fast outcomes arrive is learned from history, and a cohort is reported as final once its share of outcomes reaches what history expects, and as provisional before. {{fig:label-day}} is the life of one cohort.</p>
+<figure data-figure="label-day"></figure>
+<p>Comparing at the same age also decides how outcomes are counted. The matched outcomes are not few: once every model's outcomes flow, up to one comes for every kept row, {{outcome_rows_day}}, and each must be kept for {{retention_days}} so that a copy sent again is known as a copy. The obvious place is a table in the profiles database with the request id as a unique key, inserted in the same transaction that adds to the day's counts. {{fig:outcome-cost}} prices that: {{outcome_store}} on disk in copies is {{outcome_db_cost}}, more than all the monitor's compute, and it takes an insert for each outcome, up to {{kept_rows}}. So both the store and the dedupe move into files.</p>
+<figure data-figure="outcome-cost"></figure>
+<p>The joiner appends the outcomes that pass its filter, in batches, to files in the object store, one per model and prediction day for each batch, named by the batch's place in the label stream. A retried batch, or a stalled worker that wakes and writes its batch late, writes the same name with the same content, so nothing is added twice. Nothing is counted when an outcome arrives. Each day of predictions is counted at {{recount_ages}}: the ones we compare at, from an hour for clicks to a month for chargebacks. A count reads that day's outcome files and the request id, version, slice and score columns of its hourly row files, matches them by request id, keeps one outcome per id, the latest learned by that age, so a corrected outcome replaces the old one, and overwrites the day's counts at that age, keyed by model, version, day and age. Run twice, it writes the same row. Reading the row file for each batch instead would read a slow model's hourly files again every time a few of its outcomes trickled in over the month. Here each day's files are read once at each of its {{recount_ages}}, never more, so the reads grow with model-days, not with outcomes, the count needs {{recount_cores}}, and the files cost {{outcome_file_cost}}.</p>
+<p>{{fig:records}} shows how outcomes and findings are kept. The joiner reads the keep rate of a model's hour once and keeps it in memory, so filtering an outcome costs a hash. Servers pick up a new rate at slightly different moments after the hour, so the profiler writes at the head of each hour's file the most generous rate any of its rows carries, and the joiner filters with that one. Because the rates are nested, every row really kept passes the filter; an outcome that passes but finds no row when its day is counted, because a server dropped it or kept it under a sparser rate, is counted as missing, not treated as an error.</p>
+<figure data-figure="records"></figure>
+<p>Models that never learn an outcome get three other signals. The output score's drift, which needs no outcome at all. Proxy rates the owner names in the registry, such as how often a model's approvals are later overturned by a person. And, for a top-tier model whose owner asks, a sample of kept rows that people label. It is chosen from the kept rows by the same request id rule, so it is a fair sample of the traffic: {{review_per_day}}, {{review_rows_month}} a month, which costs the owner {{review_cost}} at {{review_price}}, far more than the monitor's own share, and is why it is offered, not given. What a clean month proves is a bound, never zero: for a mistake the owner says must not happen, such as a genuine payment blocked, if none of a month's {{review_rows_month}} shows it, its rate is under {{review_bound}} at ninety-five percent confidence. A sample this size sees a large drop in accuracy within a month; a small one stays inside its margin, which is why drift and proxies come first.</p>
+<p>Some models also hide their own outcomes. A payment the fraud model blocks never gets a chargeback, so its accuracy is measured only on what it let through, and a version that blocks more looks better by that alone. So its health page shows the share it blocks beside its accuracy, and two versions are compared on both together, never on accuracy alone. For a top-tier model that blocks, part of the people-labelled sample is drawn from what it blocked, so blocked cases get outcomes too, and the bound above applies to them.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Wait for every outcome</th><th>Use what has arrived</th><th class="picked">By prediction day, at the same age<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Correct</li><li>Simple</li></ul></td><td><ul><li>Fast</li></ul></td><td class="picked"><ul><li>Fast and fair</li><li>Models without outcomes still judged</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Up to a month late</li><li>Nothing for models with no outcomes</li></ul></td><td><ul><li>Early outcomes are biased</li><li>False alarms every week</li></ul></td><td class="picked"><ul><li>Needs a history of how outcomes arrive</li><li>Early numbers are only provisional</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to measure accuracy when outcomes are slow</figcaption></figure>
+<p>{{fig:label-options}} compares them. <b>We choose grouping by prediction day and comparing at the same age</b>, with output drift, proxies and a paid labelled sample for models that never learn, because it gives owners a fair number within days instead of a month, and every model is judged by something.</p>
+<div class="talk"><p><b>Interviewer:</b> A team ships a new version of the fraud model on a Wednesday afternoon. What does Wednesday's accuracy show?</p><p><b>You:</b> Two cohorts, one per version, since every kept row carries the version that predicted. The old version's afternoon is compared with its own past at the same age, as before. The new one has no past of its own, so it is compared with the old version's curve and marked as new for its first month, and its drift is checked against its own training baseline from its first full window.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Outcomes later than {{retention_days}}.</b> Their rows are gone, so they are dropped and counted. The slowest outcomes we want take up to {{label_wait_days}}, so {{label_margin_days}} is our margin.</li>
+<li><b>A label source falls behind.</b> A cohort whose share of outcomes is far below what history expects at its age is reported as late outcomes from that source, a finding for the source's owner, not as a drop in accuracy, and the provisional numbers say so; {{fig:label-late}} follows one.</li>
+<figure data-figure="label-late"></figure>
+<li><b>A count runs while a batch is being written.</b> A file appears in the object store only once it is whole, so a count sees a batch or doesn't. One it misses is in the count at the next age, and an outcome that lands after a day's last age is counted as too late.</li>
+<li><b>Proxies can mislead.</b> A proxy rate moves for business reasons too, so a proxy alone opens a ticket, never a page.</li>
+<li><b>Only kept rows get outcomes.</b> A capped model gets at most {{rows_window}} labelled an hour, which is plenty for accuracy over the whole, but a rare outcome in a small slice leaves a wide margin, so slices show their accuracy with its range.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the fleet grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The sample log's disk, when many new versions ship at once</td><td>Rows kept per second above the fleet's cap, the log's disk filling</td><td>Start each new version at its previous version's rate, and a brand-new model at the sparsest rate, never at keeping everything</td></tr>
+<tr><td>The label joiner, when a source sends weeks of outcomes at once</td><td>Joiner lag, and outcomes waiting by age</td><td>Add cores, which mostly filter; a backlog only appends files, and each day is still counted a fixed number of times</td></tr>
+<tr><td>Owners' trust, after a run of false alarms</td><td>The share of findings marked false, by feature and by team</td><td>Raise those features' limits, and review how findings are grouped</td></tr>
+<tr><td>Quiet models, as more of them ship</td><td>The longest window in use, and the delay to a finding per model</td><td>Show each model's delay on its health page; check the quietest once a day</td></tr>
+<tr><td>The monitor itself, silently</td><td>A planted shift missed, a live version with no rows, or rows dropped by the library</td><td>Page our own team, and replay past incidents before any change ships</td></tr>
+<tr><td>Cost, as the fleet grows</td><td>Cost per model against {{cost_per_model}}</td><td>Keep rows only as long as each model's kind of outcome needs</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A capped sample over every row.</b> Rare events and small slices are thin, and in return the cost follows the number of models, at {{cost_per_model}}.</li>
+<li><b>Shifts must last.</b> A real shift alerts hours after it starts, and in return a healthy fleet stays almost silent.</li>
+<li><b>Accuracy compared at the same age.</b> Owners see provisional numbers for weeks, and in return the numbers are fair from the first days.</li>
+<li><b>Outcomes counted from files.</b> Accuracy moves only at set ages, not with each outcome, and in return dedupe costs files, not a database.</li>
+<li><b>Alert, don't act.</b> A bad version keeps serving until its owner acts, and in return a false alarm never rolls back a good model.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Planted shifts caught, and the hours each took to catch.</li>
+<li>The share of findings that owners mark false.</li>
+<li>Rows per version and hour against what its rate should give, rows the library dropped, and versions with none.</li>
+<li>The share of late rows, the joiner's lag, and outcomes per cohort against the learned curve.</li>
+<li>Cost per model per month, split into rows, outcomes, log and compute.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Keep rows only as long as each kind of outcome needs: hours for clicks, weeks for chargebacks.</li>
+<li>Rollback on the owner's opt-in, for a top-tier model whose fast accuracy has clearly fallen.</li>
+<li>Watching inputs that are long lists of numbers, by projecting them onto a few fixed directions from training.</li>
+<li>Finding the slices that moved, instead of profiling a fixed few.</li>
+</ul>
+</section>

@@ -1,0 +1,247 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A sensor bus sounds like a question about threads, but the first thing it tests is ownership. Who owns a queue, who owns the memory of what was already published, and who owns the picture of the world. The marks go to the person who answers those three before writing a line, and keeps each answer in one place.</p>
+<p formats="classic">The prompt is only to design the software that routes sensor readings inside a car. None of what follows is on the table until you ask. Ask first about the queue and about what a late reading does, because they decide the classes. The kinds of sensor can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How big is a subscriber's queue, and is it the same for everyone?</p><p><b>Interviewer:</b> One size for every subscriber, given when the bus is made. Below 1 counts as 1.</p></div>
+<div class="talk"><p><b>You:</b> What if someone subscribes twice, and what happens to queued readings when they unsubscribe?</p><p><b>Interviewer:</b> A second subscribe to the same topic is refused. Unsubscribing stops new readings only, and what is queued stays.</p></div>
+<div class="talk"><p><b>You:</b> What about a reading that arrives late or twice?</p><p><b>Interviewer:</b> A reading must have a higher sequence number than the last one on its topic. Otherwise it is thrown away and publish says -1.</p></div>
+<div class="talk"><p><b>You:</b> What does publish return, and what if nobody is listening?</p><p><b>Interviewer:</b> The number of subscribers it reached, 0 if none. The sequence number still counts.</p></div>
+<div class="talk"><p><b>You:</b> What happens when a subscriber falls behind and its queue is full?</p><p><b>Interviewer:</b> The oldest reading in its queue is dropped and counted. Nobody else is affected.</p></div>
+<div class="talk"><p><b>You:</b> When there is only time for a few readings, whose come first, and how are ties broken?</p><p><b>Interviewer:</b> The most urgent subscriber is emptied first, then the next. Equal urgency goes by who subscribed first.</p></div>
+<div class="talk"><p><b>You:</b> What does a reader see while updates keep arriving?</p><p><b>Interviewer:</b> The scene exactly as it was when it opened its view, for as long as it holds it. One view at a time per reader.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Nobody else is affected" says the queue belongs to the subscriber, not to the bus, so a slow one can only hurt itself. "Higher than the last one on its topic" says someone must remember a number for each topic, and that someone must sit in front of every subscriber so the check is made once. And "exactly as it was" says a reader's view cannot be the live data, so a version of the scene must be something that is never edited after it is made.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Subscribe to topics, publish readings, and put each reading in the queue of every subscriber of its topic.</li>
+<li>A bounded queue for each subscriber that drops its oldest reading when full, and counts the loss.</li>
+<li>Refuse readings whose sequence number is not above the last one on their topic.</li>
+<li>Hand out a limited number of readings, most urgent subscriber first.</li>
+<li>A scene of objects with values, updated only by fresher readings, that a reader sees as one fixed version.</li>
+<li>Later: a subscriber that keeps only the newest reading of each topic.</li>
+</ul>
+<p class="note">Left out, and said out loud: real threads, a real clock, sensors as classes, what the readings mean, and anything saved to disk. A reading here is a topic, a sequence number and one whole number. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: sensor, publisher, subscriber, topic, message, queue, priority, scene, object, snapshot, reader. Then drop every noun that has no behaviour of its own. A sensor is only whoever calls publish, so it is not a class. A topic is a string and the number last seen on it. A queue is the subscriber's own, with one rule for how a reading enters. A reader is a name that pins a version. What is left is a broker, a subscriber, a reading, a scene and its versions, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>VehicleBus</b></td><td>A broker and a scene</td><td>Passes each call along, so the tests see the whole bus and none of its parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Broker</b></td><td>The subscribers by name, in the order they first subscribed, and the last sequence number of each topic</td><td>Refuses stale readings, fans a reading out to the subscribers of its topic, and picks whose reading to hand out next</td><td>Decide how a reading enters a queue</td></tr>
+<tr><td><b>Subscriber</b></td><td>Its topics, its queue, its dropped count, its urgency and its newest-only flag</td><td>Takes in a reading, dropping what it must, and hands out the oldest one</td><td>Know about other subscribers or about sequence numbers</td></tr>
+<tr><td><b>Message</b></td><td>A topic, a sequence number and a value</td><td>Writes itself as topic:seq:value</td><td>Change once it is made</td></tr>
+<tr><td><b>SceneGraph</b></td><td>The current version and the version each reader pinned</td><td>Applies an update only if it is fresh, swaps in a new version, and answers reads</td><td>Edit a version that exists</td></tr>
+<tr><td><b>Snapshot</b></td><td>A version number, every object's value and every object's time</td><td>Makes the next version from itself, and answers a value or a sorted listing</td><td>Change itself, or know who is reading it</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The broker doesn't know how a queue treats a reading, so a new rule for queues never edits the broker. A snapshot doesn't change itself, so a reader holding one can never see it move. Each class has one job, and none reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>VehicleBus</code> owns a <code>Broker</code> and a <code>SceneGraph</code>, which are two halves that never talk to each other. The broker owns its subscribers, and each subscriber knows the readings in its own queue. The scene graph owns the current <code>Snapshot</code>, and the snapshots readers pinned are older ones. What the later rules added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the one from <code>Broker</code> to <code>Subscriber</code>. The broker makes a subscriber on its first successful subscribe and keeps it, so the broker holds a name and nothing more about a queue. Everything about how a reading is accepted sits in <code>Subscriber.offer</code>. The second is the pair <code>current</code> and <code>pinned</code> in the scene graph. Both point at the same kind of object, and an update makes a new snapshot instead of editing the old one, so a pinned reader never notices an update.</p>
+<p>A note on what the diagram leaves out. There is no line from the broker to the scene graph, because a reading on a topic and a reading of an object are different things here. That is a choice the choices part explains. And a snapshot's maps are not wrapped to stop edits. The class never edits them after making them, and that holds by agreement among the classes, not because the compiler or the interpreter enforces it.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:publish}} follows <code>publish("radar", 5, 100)</code> when brake and plan are both subscribed to radar and brake's queue is full. Watch the order. The broker refuses a stale reading before it looks at any subscriber. Then it records the number, and only then does it offer the reading to each subscriber of the topic. Each queue handles itself: brake drops its oldest reading and counts it, plan simply has room.</p>
+<figure data-figure="publish"></figure>
+<p>If the topic is empty or the sequence number is not above the last one, the broker returns -1 and nothing has changed, not a queue and not a counter. If nobody is subscribed, it returns 0, but the number is recorded anyway, so a reading nobody heard still makes older ones stale. <b>A poll</b> is the other direction: the broker finds the subscriber, takes the oldest reading out of its queue, and writes it as topic, number and value. An unknown name or an empty queue gives the empty string.</p>
+<p><b>Delivery</b> is a separate pass. It does not publish anything. It looks at the subscribers, picks the one with the highest urgency that has a reading waiting, takes that subscriber's oldest reading, and repeats until the budget runs out or nothing is waiting. <b>A scene update</b> never goes near the broker. It goes to the scene graph, which checks the object's time, builds a new snapshot and swaps it in.</p>
+<p>A reader has a short life, and {{fig:reader}} draws all of it. With no view, a read gives -1 and a close gives false. Once a view is pinned, updates keep arriving and the view does not move, and a second open is refused until the first is closed. Drawing it early answers "can a reader hold two views?" before the interviewer asks.</p>
+<figure data-figure="reader"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Publish and subscribe</td><td><code>Broker</code> and <code>Subscriber</code></td><td>A publisher knows only a topic. A new subscriber is a name and a topic, and no publisher changes.</td></tr>
+<tr><td class="good">Bounded queue that drops its oldest</td><td><code>Subscriber.offer</code></td><td>A slow subscriber loses its own readings and nobody else's, and the loss is counted</td></tr>
+<tr><td class="good">Immutable snapshot, copy on write</td><td><code>Snapshot</code> and <code>SceneGraph</code></td><td>A reader keeps one consistent version with no lock, however many updates arrive</td></tr>
+<tr><td class="good">A number that makes a retry safe</td><td>The sequence number, kept in <code>lastSeq</code></td><td>A late or repeated reading is refused in one place, whatever the subscribers do</td></tr>
+<tr><td class="good">Facade</td><td><code>VehicleBus</code></td><td>Callers see one class, so the parts can be split or merged freely</td></tr>
+<tr><td class="bad">One shared queue with a filter per subscriber</td><td>Left out</td><td>Nothing. A slow subscriber would hold up every other one, which is the thing we must prevent.</td></tr>
+<tr><td class="bad">A heap of subscribers by urgency</td><td>Left out</td><td>Nothing at this size. A scan over a few dozen subscribers is simpler and keeps the tie rule obvious.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh bus for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Each subscriber owns its own queue</td><td>A subscriber that never polls fills only its own queue. The others carry on at full speed.</td><td>One shared queue means one slow reader holds back everyone, which is the exact failure the design must avoid</td></tr>
+<tr><td class="picked">When a queue is full, drop the oldest</td><td>The newest reading is the most useful one for a car, and the drop is counted so nothing is lost silently</td><td>Refusing the new reading keeps stale data and makes publish depend on the slowest subscriber</td></tr>
+<tr><td class="picked">The broker remembers the last sequence number of each topic</td><td>Staleness is one decision made once, before any subscriber is touched</td><td>A number in each subscriber repeats the check, and a subscriber that joins late would disagree about what is stale</td></tr>
+<tr><td class="picked">A reading counts as the latest even when nobody hears it</td><td>The rule is the same with zero subscribers as with ten, and a test can rely on it</td><td>Counting only heard readings makes the answer to "is this stale?" depend on who happened to be subscribed</td></tr>
+<tr><td class="picked">Delivery is a pass the caller asks for, with a budget</td><td>Time and urgency are arguments, so a test can say exactly how many readings fit and see who got them</td><td>A loop that runs forever on its own thread cannot be tested to one right answer</td></tr>
+<tr><td class="picked">Urgency is a number on the subscriber, and the scan takes the highest</td><td>A tie is broken by who subscribed first, because the broker keeps subscribers in that order</td><td>A heap is faster for thousands of subscribers, but must be kept in step with every priority change</td></tr>
+<tr><td class="picked">A scene version is a new object, never an edited one</td><td>A reader holds a reference and needs no lock. Opening a view is storing one reference.</td><td>Editing in place and locking readers out makes a long query block every update, and a short lock gives a mixed view</td></tr>
+<tr><td class="picked">Each object keeps its own time</td><td>A fresh reading of one object is never refused because another object was newer</td><td>One time for the whole scene would let a single late reading block every other object</td></tr>
+<tr><td class="picked">Plain sentinels at the outer edge only</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Throwing on an unknown subscriber cannot be written as a test with one right answer</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This question is about threads, so expect the interviewer to ask early. The reference has no lock, because the tests call one method at a time. Here is where each lock would go, and what breaks without it.</p>
+<p>First, one subscriber's queue. A sensor thread calls <code>offer</code> while a planning thread calls <code>take</code>, and a full queue is dropped from the front and added to at the back. Two threads inside that method at once can lose a reading or count a drop twice. Put one lock on each subscriber, held for the whole of <code>offer</code>, <code>take</code> and <code>pending</code>. Because each subscriber has its own lock, a slow one holds only its own, and a publisher never waits on a lock that belongs to another subscriber's reader for longer than one short method.</p>
+<p>Second, the broker. The stale check reads a number and then writes it, so two publishers on one topic could both pass with the same sequence number. The check and the write must be one step. A lock on the broker around that step is enough, and a lock for each topic is better when many sensors publish at once. The set of topics a subscriber has changes during a publish, so the subscribers' maps need the same care. <code>deliver</code> reads every priority and takes from queues, so it takes the subscriber's lock for each take, and reads a priority that may change a moment later, which is acceptable because the next pick reads it again.</p>
+<p>Third, the scene. This is where the design pays for itself. Readers never need a lock: a reader reads the <code>current</code> reference once, and the version it got is never edited. That last part holds because the scene graph never edits a snapshot after making it, which is an agreement between the classes, not something the language enforces. Writers are the problem. Two threads can each read the same current version, each build a new one, and each store it, so one update is lost without any error. The fix is to make read, build and swap one step: either one lock around <code>update</code>, or a compare-and-set that stores the new version only if the current one is still the one it was built from, and tries again if not. The pinned map is touched by readers, so opening and closing a view needs a small lock or a map built for many threads.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. A lock for each subscriber, one for the broker's topic numbers, and a single swap for the scene is the right size here. Anything finer only comes up if the interviewer pushes on hundreds of sensors.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   VehicleBus, the class the tests call
+broker.py     Broker: topics, fan-out, delivery
+messages.py   Message, Subscriber
+scene.py      SceneGraph, Snapshot</code></pre>
+<pre data-lang="java"><code>VehicleBus.java
+Broker.java
+Subscriber.java
+Message.java
+SceneGraph.java
+Snapshot.java</code></pre>
+<p>Python keeps a message and a subscriber in one file, and the scene graph and its snapshot in another, because each pair is small and always read together. Java gives each class its own file, with no package line, side by side.</p>
+<p>Add a small demo that subscribes two components to one topic, publishes a few readings, delivers them, updates the scene and prints what a pinned reader sees. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get publish and poll passing before anything else: a bus that routes and drops correctly beats a clever scene that sits on top of a broken queue. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"What stops one slow subscriber from delaying the others?" Each owns its queue, and a full queue drops only its own oldest reading.</li>
+<li>"Where is a stale reading refused?" In one place, the broker, before any subscriber is touched.</li>
+<li>"Why is there no Sensor class?" Because it would have no behaviour. A topic name is enough.</li>
+<li>"How does a reader get a consistent view?" It holds a snapshot, and a snapshot is never edited.</li>
+<li>"How would you test the queue alone?" Make a subscriber and offer it readings. No broker needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it can carry a branch that a later stage adds, such as the newest-only rule in <code>offer</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="routing"></h4>
+<p>Keep the subscribers in one map from name to subscriber, in the order they first subscribed, and keep one map from topic to the last sequence number seen. Each subscriber holds a set of topics and a queue. A publish is then one lookup of the last number, and one pass over the subscribers asking whether each has the topic. {{fig:queue}} shows a queue of two as readings arrive: the third pushes out the first and counts it.</p>
+<figure data-figure="queue"></figure>
+<p>The queue's rule for taking in a reading lives in the subscriber, so it is one short method:</p>
+<pre data-code="Subscriber.offer"></pre>
+<p>And this is the way in, with the early returns that keep a stale reading from changing anything:</p>
+<pre data-code="Broker.publish"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>subscribe</code>, <code>unsubscribe</code></td><td>O(1)</td><td>One lookup, one set insert or removal</td></tr>
+<tr><td><code>publish</code></td><td>O(subscribers)</td><td>One lookup of the last number, then a check of each subscriber's topics and an O(1) offer</td></tr>
+<tr><td><code>poll</code>, <code>pending</code>, <code>dropped</code></td><td>O(1)</td><td>One lookup, and the front of a queue</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a reading nobody hears that still moves the topic's number, the same number twice, a lower number after a higher one, topics counted separately, a second subscribe to the same topic, an unsubscribe that must leave the queue alone, empty names, a capacity below 1, and a slow subscriber whose drops must not touch a fast one. Sequence numbers and values can pass the largest 32-bit number, so in Java keep them as a <code>long</code>.</p>
+
+<h4 data-stage="priority"></h4>
+<p>Give each subscriber a number for urgency, 0 to begin with. Delivery takes a budget and repeats one step: scan the subscribers in the order they subscribed, keep the one with the highest number among those with a reading waiting, and take its oldest reading. Because the scan keeps only a strictly higher one, a tie goes to the subscriber seen first, which is the one that subscribed first. Nothing in stage one changes. {{fig:order}} shows four lines handed out: the urgent subscriber is emptied before the next one is touched.</p>
+<figure data-figure="order"></figure>
+<pre data-code="Broker.deliver"></pre>
+<p>The cost is O(budget times subscribers), because each pick scans all of them. That is right for a few dozen subscribers. For thousands you would keep the ones with readings in a heap, and the tie rule would then need a second key, the order they subscribed in. A budget of 0 or less returns an empty list because the loop never runs.</p>
+<p><b>Tests that catch people:</b> a negative level, which sorts below the default 0, a change of level between two deliveries, an urgent subscriber that is emptied completely before the next one gets anything, ties by subscribe order, a budget of 0 or below, a drop that happened before delivery, and a <code>poll</code> that shares the queue with <code>deliver</code>.</p>
+
+<h4 data-stage="scene"></h4>
+<p>The scene is a chain of snapshots. A snapshot holds a version number, the value of each object and the time of each object's last applied reading. It is never changed after it is made. An update builds the next one from it, and the scene graph swaps it in. {{fig:versions}} shows two updates and a reader that stays on the first.</p>
+<figure data-figure="versions"></figure>
+<pre data-code="SceneGraph.update"></pre>
+<p>Making the next version is the only place values are copied:</p>
+<pre data-code="Snapshot.withObject"></pre>
+<p>An update is refused when the id is empty, the value or time is negative, or the time is not strictly above the object's own held time. Each object keeps its own time, so a reading of one object never blocks another. Opening a view stores the current snapshot under the reader's name, so it costs one map insert. A reader sees nothing of later updates because it holds an object nobody edits.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>update_object</code></td><td>O(objects)</td><td>It copies both maps to make the next version. Fine for hundreds of objects.</td></tr>
+<tr><td><code>open_snapshot</code>, <code>close_snapshot</code></td><td>O(1)</td><td>One map insert or removal, and no copy</td></tr>
+<tr><td><code>read</code>, <code>read_latest</code></td><td>O(1)</td><td>One lookup in a map</td></tr>
+<tr><td><code>objects</code></td><td>O(objects)</td><td>One pass over a sorted view. The Python version sorts the keys here.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an update with the same time as the held one, an older time, times compared per object and not across objects, a version that counts only applied updates, a second open that must leave the first view alone, a close followed by a fresh open, an object that was not in the view when it opened, a reader with no view, and a sorted listing. A path that keeps the update's value in a list that is edited in place passes the first test and fails the isolated-reader one.</p>
+
+<h4 data-stage="conflate"></h4>
+<p>One more flag on the subscriber, off to begin with, and one more branch at the top of <code>offer</code>. While the flag is on, a new reading first removes every queued reading of its own topic, each removal counting as a drop, and is then added at the end as usual. {{fig:latest}} shows a cam reading replacing the older one while the radar reading stays where it was. The broker only gets a setter that finds the subscriber and flips the flag.</p>
+<figure data-figure="latest"></figure>
+<pre data-code="Broker.setLatestOnly"></pre>
+<p>Nothing else changes: the stale check, fan-out, delivery and the scene never learn about it. The extra scan makes <code>offer</code> O(queue) while the flag is on, and a queue is small by design. Turning the flag on or off removes nothing by itself. It only changes what the next reading does.</p>
+<p><b>Tests that catch people:</b> a replaced reading that must count as dropped, only the same topic being replaced, the new reading going to the end of the queue, other subscribers on the same topic being untouched, a stale reading still refused, turning the flag on with readings already queued, and the usual drop of the oldest when the queue is still full after the replacement.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="conflate">"A planner only cares about the newest reading of each sensor. Old ones just waste its queue."</h4>
+<div class="strip">
+<div class="cls changed"><b>Subscriber</b> <span>a flag, and one branch at the top of offer</span></div>
+<div class="cls changed"><b>Broker</b> <span>a setter that flips the flag</span></div>
+<div class="cls changed"><b>VehicleBus</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Message</b> <span>same</span></div>
+<div class="cls"><b>SceneGraph, Snapshot</b> <span>same</span></div>
+</div>
+<p>It is a rule of one subscriber's queue, and the queue is the subscriber's own, so the rest of the bus does not move. A replaced reading is counted as dropped, not forgotten silently, so the count still says how much was lost.</p>
+
+<h4 data-twist="message-age">"A reading older than 100 milliseconds is useless and should never be delivered."</h4>
+<div class="strip">
+<div class="cls changed"><b>Message</b> <span>carries the time it was made</span></div>
+<div class="cls changed"><b>Subscriber</b> <span>take skips readings older than a given age</span></div>
+<div class="cls changed"><b>Broker</b> <span>poll and deliver pass the time on</span></div>
+<div class="cls changed"><b>VehicleBus</b> <span>publish, poll and deliver carry a time</span></div>
+<div class="cls"><b>SceneGraph, Snapshot</b> <span>same</span></div>
+</div>
+<p>The check belongs where a reading leaves the queue, because a reading that was fresh when it went in can be old by the time its turn comes. The time comes in as an argument and is never read from a clock, so a test can say exactly which readings are old. Ask whether a skipped reading counts as dropped. It should, for the same reason a replaced one does. Because it adds a time to calls that have none today, say that it changes their signatures, and that a safe way is a second set of methods that carry the time.</p>
+
+<h4 data-twist="safety-lane">"Safety subscribers must never share a queue size with the rest, and a burst on a camera must never push out their readings."</h4>
+<div class="strip">
+<div class="cls changed"><b>Broker</b> <span>hands a queue size to each subscriber it makes, instead of one for all</span></div>
+<div class="cls changed"><b>Subscriber</b> <span>reserves room that other subscribers' readings cannot use</span></div>
+<div class="cls changed"><b>VehicleBus</b> <span>a call to set a subscriber's queue size</span></div>
+<div class="cls"><b>Message, SceneGraph, Snapshot</b> <span>same</span></div>
+</div>
+<p>Queues are already separate, so a camera burst can only push out the readings of a subscriber that listens to the camera. A higher urgency does not protect a queue, because urgency only decides who is served first. What protects it is room: a size of its own, or a lane that only the subscriber's own topics may fill. The subscriber already holds its own size, so the change is mostly that the broker stops giving everyone the same number.</p>
+
+<h4 data-twist="scene-writers">"Radar and lidar now update the scene from two threads at the same time."</h4>
+<div class="strip">
+<div class="cls changed"><b>SceneGraph</b> <span>read, build and swap become one step</span></div>
+<div class="cls"><b>Snapshot</b> <span>same: readers and writers both rely on it never changing</span></div>
+<div class="cls"><b>Broker, Subscriber, Message</b> <span>same</span></div>
+<div class="cls"><b>VehicleBus</b> <span>same</span></div>
+</div>
+<p>Two writers can read the same current version and each store a new one, so one update is lost with no error. Make the swap one step, with a lock or a compare-and-set that retries when the current version moved. Readers keep using the version they hold and need no lock. This is the same point the concurrency part makes, now as a change to one class.</p>
+
+<h4 data-twist="region-queries">"Planners want every object within 50 metres, not one object by id."</h4>
+<div class="strip">
+<div class="cls new"><b>GridIndex</b> <span>cells of space, each listing its objects, built for one version</span></div>
+<div class="cls changed"><b>Snapshot</b> <span>objects get a position, and it answers a range question over its own copy</span></div>
+<div class="cls changed"><b>SceneGraph</b> <span>update takes a position</span></div>
+<div class="cls changed"><b>VehicleBus</b> <span>an update with a position, and a range call for a reader</span></div>
+<div class="cls"><b>Broker, Subscriber, Message</b> <span>same</span></div>
+</div>
+<p>A snapshot never changes, so an index built for it never goes stale. Build it when the snapshot is made if updates are rare, or on the first range query if they are not, and keep it with that version. A reader asks its own pinned version, so its answer is consistent with every other read it makes.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>One queue shared by every subscriber, so a slow one holds back all the others.</li>
+<li>Keeping the last sequence number inside each subscriber, so a stale reading is checked many times and a late subscriber disagrees.</li>
+<li>Not recording the sequence number when nobody is subscribed, so an old reading becomes fresh again after someone subscribes.</li>
+<li>Dropping the oldest reading without counting it, or counting a drop against the wrong subscriber.</li>
+<li>Editing the scene in place, so a reader sees an update halfway through its work.</li>
+<li>One time for the whole scene, so a late reading of one object blocks every other object.</li>
+<li>Breaking ties in delivery by name or by a hash map's order instead of the order of subscribing.</li>
+<li formats="machine-coding implementation">Throwing on an unknown subscriber or an empty name. The spec asks for false, -1, 0 or an empty string.</li>
+<li formats="machine-coding implementation">Reading a clock inside the bus. Times come in as arguments.</li>
+<li formats="classic machine-coding">No answer for two writers updating the scene at once.</li>
+</ul>
+</section>

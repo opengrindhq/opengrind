@@ -1,0 +1,188 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Keep a fixed number of entries and, when space runs out, drop the one that has been used the fewest times.
+
+scenario:
+  opener: Design a cache that throws out the least used entry.
+  brief: >-
+    A program keeps a small cache of whole-number values under string keys. The cache holds a fixed number of entries.
+    When it is full and a new key arrives, it drops the entry that has been used the fewest times. Every read and every
+    write of a key counts as a use. When several entries have been used equally often, the choice must be predictable.
+    Build the classes behind the LfuCache class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: LfuCache
+  constructor:
+    - {name: capacity, type: int}
+  methods:
+    - name: put
+      params:
+        - {name: key, type: string}
+        - {name: value, type: int}
+      returns: void
+      stage: get-put
+      about: Stores the value under the key, making room first if the key is new and the cache is full.
+    - name: get
+      params:
+        - {name: key, type: string}
+      returns: int
+      stage: get-put
+      about: The value stored under the key, counting as a use, or -1 if the key is not here.
+    - name: size
+      params: []
+      returns: int
+      stage: get-put
+      about: How many entries the cache holds now.
+    - name: frequency
+      params:
+        - {name: key, type: string}
+      returns: int
+      stage: inspect
+      about: How many times the key has been used, or 0 if the key is not here.
+    - name: remove
+      params:
+        - {name: key, type: string}
+      returns: bool
+      stage: inspect
+      about: Takes the key out of the cache. False if it was not here.
+    - name: eviction_order
+      params: []
+      returns: "list<string>"
+      stage: inspect
+      about: Every key, in the order they would be evicted, first victim first.
+    - name: set_capacity
+      params:
+        - {name: capacity, type: int}
+      returns: "list<string>"
+      stage: resize
+      about: Changes how many entries fit, and returns the keys evicted to make it fit, in the order they went.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: capacity-and-values
+    stage: get-put
+    text: >-
+      The constructor gives the capacity. A capacity of 0 or less means the cache holds nothing: put changes nothing,
+      get returns -1 and size returns 0. A value is a whole number of 0 or more. put with a negative value changes nothing,
+      whether the key is new or already here.
+    ask: What if the capacity is 0, and what values can be stored?
+    answer: A capacity of 0 or less holds nothing, so every put is ignored. Values are 0 or more, and a negative value is ignored. Nothing throws.
+    volunteer: true
+  - id: get-is-a-use
+    stage: get-put
+    text: >-
+      get returns the stored value and counts as one use of that key. get on a key that is not here returns -1 and changes nothing.
+    ask: Does reading a key count as using it?
+    answer: Yes. Every read that finds the key is one use. A read that finds nothing returns -1 and changes nothing.
+  - id: put-counts
+    stage: get-put
+    text: >-
+      put on a key that is not here stores it with a count of 1. put on a key that is already here replaces its value and
+      counts as one more use, and never evicts anything.
+    ask: What does writing a key that is already there do to its count?
+    answer: It replaces the value and counts as one more use. Nothing is evicted, because the key already has its place.
+  - id: evict-lowest
+    stage: get-put
+    text: >-
+      A put on a new key when size equals the capacity first evicts one entry, then stores the new one. The entry evicted is
+      the one with the lowest count. The new key is never the one evicted.
+    ask: Which entry goes when the cache is full?
+    answer: The one used the fewest times. The new key is stored after the eviction, so it never evicts itself.
+  - id: tie-oldest
+    stage: get-put
+    text: >-
+      When several entries share the lowest count, the one whose last use is oldest is evicted. A use is a get that finds
+      the key, a put that replaces it, or the put that stored it. A key's count and age are forgotten when it leaves.
+    ask: How is a tie between equally used entries broken?
+    answer: The one that was used longest ago goes first. Counting a store as a use, and forgetting everything about a key once it has left.
+  - id: frequency-count
+    stage: inspect
+    text: >-
+      frequency returns how many uses the key has: 1 right after it is stored, plus 1 for each get that finds it and each
+      put that replaces its value. It returns 0 for a key that is not here, including one that was evicted or removed.
+    ask: What does frequency count, and what does it say about a missing key?
+    answer: Its uses, starting at 1 when it is stored. A missing key gives 0, and a key that left starts again at 1 if it comes back.
+  - id: remove-key
+    stage: inspect
+    text: >-
+      remove takes the key out and returns true, or returns false if it is not here. The freed place is free: the next put
+      of a new key evicts nothing. Putting a removed key again stores it as a new key.
+    ask: What does removing a key do to its place and its count?
+    answer: It frees the place with no eviction, and the count is gone. A later put of that key is a fresh key.
+  - id: order-list
+    stage: inspect
+    text: >-
+      eviction_order lists every key in the order they would be evicted one after another with no new uses between them:
+      lowest count first, and within one count the oldest last use first. It counts as no use, and returns an empty list for an empty cache.
+    ask: What should the eviction order show, and does asking change anything?
+    answer: Lowest count first, ties by oldest use first, as if entries were evicted one by one. Asking changes nothing.
+  - id: resize
+    stage: resize
+    text: >-
+      set_capacity changes the capacity and, while size is above it, evicts one entry at a time by the same rule as a put
+      would, returning the keys in the order they were evicted. Growing evicts nothing and returns an empty list. A negative
+      capacity changes nothing and returns an empty list. A capacity of 0 holds nothing, as in the constructor. Counts and ages are kept.
+    ask: What happens to the entries when the capacity changes?
+    answer: A smaller capacity evicts the usual victims one by one and says which. A bigger one evicts nothing. Negative is ignored, and counts stay as they are.
+
+stages:
+  - id: get-put
+    title: Store, read and evict
+    goal: The cache stores values, counts every use, and evicts the least used entry when it is full.
+    minutes: {machine-coding: 45, implementation: 25}
+  - id: inspect
+    title: Counts, removal and order
+    goal: A caller can see an entry's count, remove an entry, and see who would be evicted next.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: resize
+    title: Changing the capacity
+    goal: The capacity can change while the cache is in use, evicting the right entries if it shrinks.
+    minutes: {machine-coding: 35, implementation: 15}
+
+twists:
+  - id: resize
+    say: The capacity must change while the cache is running. What happens to the entries?
+    listenFor:
+      - Shrinking is the same eviction as a full put, repeated until the size fits.
+      - Counts and ages survive the change, so the order stays the same.
+    stage: resize
+  - id: other-policy
+    say: Some callers want plain least recently used instead of least frequently used. How do you offer both?
+    listenFor:
+      - The rule for choosing a victim is one replaceable part, so the storage and the counting of calls stay the same.
+      - Bookkeeping that only one rule needs lives inside that rule.
+  - id: expiry
+    say: Entries should also expire after a time to live. Where does that go?
+    listenFor:
+      - Time comes in as an argument, and an expired entry is treated as missing.
+      - Expiry removes an entry through the same path as an eviction, so no bucket is left stale.
+  - id: sized-entries
+    say: Entries now have different weights, and the cache holds a total weight instead of a count. What changes?
+    listenFor:
+      - A put may need to evict several entries, so eviction becomes a loop.
+      - An entry heavier than the whole cache needs a stated answer.
+  - id: many-threads
+    say: Many threads share this cache. What breaks and what do you lock?
+    listenFor:
+      - A read changes counts, so even get is a write and needs the lock.
+      - One lock around each public call is enough, because every call is one step through the cache.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A cache owns the entries by key and is handed an eviction policy, which it tells about
+    every store, use and removal and asks for the next victim. The frequency policy keeps one insertion-ordered group of entries for
+    each count and remembers the lowest count, so a use moves one entry up one group and the victim is the first entry of the lowest
+    group, all in constant time. A different policy is a new class behind the same few methods.
+
+hints:
+  - level: 1
+    text: Think about what you must be able to find quickly on every call, and on eviction.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the rule for choosing a victim apart from the code that stores values, so each can be read alone.
+    when: the cache class is doing storage and counting together
+  - level: 3
+    text: Group entries by their count, keep each group in the order of use, and remember the lowest count that has entries.
+    when: finding the victim means scanning every entry

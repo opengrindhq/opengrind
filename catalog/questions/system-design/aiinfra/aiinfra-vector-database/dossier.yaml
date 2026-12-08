@@ -1,0 +1,383 @@
+schema: 1
+scale:
+  - >-
+    The largest collection holds {{vectors}} of {{dims}}. At full precision one vector is {{full_vec_bytes}} and one copy of them all is {{raw_bytes}}, while a node is filled to {{node_usable}}.
+  - >-
+    One exact search takes {{exact_core_s}}, so exact search at {{peak_qps}} would need {{exact_cores}}.
+  - >-
+    In memory, one vector costs {{graph_full_bytes}} in a graph over full vectors, {{graph_sq_bytes}} in a graph over vectors at a byte a dimension, and {{pq_mem_bytes}} as a short code in partitions. The chosen design holds {{mem_per_copy}} a copy, which is {{shards}}, {{nodes}} with {{replicas}}; the full-vector graph would need {{nodes_full}} and cost {{full_cost}}, and the short codes need {{pq_flash_nodes}} for their flash rechecks alone.
+  - >-
+    A search list of {{ef_mid}} computes {{dist_mid}} and takes {{search_ms}} on one segment. A shard searches {{segs}}, {{shard_ms}} of core time, so unfiltered searches use {{core_share}} of a node's cores at peak and the rechecks {{flash_share}} of its flash reads.
+  - >-
+    Writes peak at {{peak_writes}} and average {{avg_writes}}, adding {{log_day}} to the log, and they take {{insert_cores}} a copy at peak to add to memory. {{churn_day}} are replaced or deleted, so a large segment reaches {{del_trigger}} deleted in {{trigger_days}}, and merging takes {{compact_core_hours}} on {{builder_nodes}}.
+  - >-
+    At a filter matching {{seg_cross}} of a large segment, scanning and walking both cost {{cross_ms}} of core time, and searching first then filtering returns {{post_recall}} of the ten asked for. A walk runs on one core and is capped at {{walk_ms_cap}}, so every share below {{cap_share}} is scanned; just below it a scan costs {{cap_scan_ms}} a large segment, and the cores can take {{band_share}} of searches there.
+  - >-
+    With {{shards}} each answering inside its own p99, a search has every answer in time {{all_fast}} of the time, and asking a late shard's second copy leaves {{hedged_late}} still waiting if copies are slow independently. A lost copy is rebuilt from files and the log in about {{restore_s}}.
+  - >-
+    The check runs {{check_queries}} both ways on a frozen copy of each shard, on {{check_nodes}}, with a standard error of {{check_se}} over the day. Search, builder, check and log nodes cost {{total_cost}}, which is {{vectors_per_usd}} kept searchable for a month.
+clarifications:
+  - question: >-
+      How many vectors, and how long is each one?
+    answer: >-
+      The largest collection has {{vectors}} today, each of {{dims}}. Plan for it, and say how it grows.
+  - question: >-
+      How many searches, how many results each, and how fast?
+    answer: >-
+      {{peak_qps}} at peak, each asking for {{top_k}}, answered in {{p99_ms}} at p99, filtered searches included.
+  - question: >-
+      What does high enough recall mean in numbers?
+    answer: >-
+      Of the true ten nearest, at least {{recall_target}} found on average. Below that, product teams see missing results.
+  - question: >-
+      How many writes, and how soon must a write show up?
+    answer: >-
+      {{peak_writes}} at peak and {{avg_writes}} on average, mostly updates that replace a vector, plus deletes. Searchable within about a second.
+  - question: >-
+      What do filters look like, and how selective are they?
+    answer: >-
+      Equality and ranges on a few declared columns, such as category, language and creation date. Some match half the collection, some a handful of items.
+  - question: >-
+      What may a machine failure cost?
+    answer: >-
+      No acknowledged write may be lost. Searches may slow for a few minutes but should not fail.
+  - question: >-
+      Which distance, and do the vectors arrive ready?
+    answer: >-
+      Cosine or dot product, chosen per collection. The vectors are made elsewhere and arrive with an id and filter values.
+  - question: >-
+      Do results have to be exact?
+    answer: >-
+      No. Approximate is fine as long as recall at ten holds, and the team wants to know it holds.
+  - question: >-
+      Does a caller need to see its own write in the next search?
+    answer: >-
+      Some do, right after an upload. Most don't care about a fraction of a second.
+  - question: >-
+      Are there many collections and callers sharing the machines?
+    answer: >-
+      Yes, many teams. One team's heavy searches must not slow everyone else's.
+  - question: >-
+      What is left out?
+    answer: >-
+      Making the vectors and moving to a new embedding model, the rules of who may see what, using results to answer questions, and keyword search.
+  - question: >-
+      What does it cost?
+    answer: >-
+      That is for you to work out. The platform team wants to know what keeping a vector searchable costs.
+approaches:
+  - id: plain-scan
+    name: Compare the query with every vector
+    idea: >-
+      Keep every vector and compute the distance to all of them for each search, sorted, with the filter applied first.
+    keyInsight: >-
+      Exact and simple, and it is the yardstick for recall. But one search costs {{exact_core_s}}, and {{peak_qps}} would need {{exact_cores}}.
+    commonMistakes:
+      - Sizing the index by vectors times dimensions times four bytes, and forgetting links, filter columns, copies and the room a swap needs
+  - id: one-graph
+    name: One neighbour graph in memory, full vectors, edited in place
+    idea: >-
+      Build one graph over full-precision vectors, insert and delete in place, and filter the results after the search.
+    keyInsight: >-
+      Fast for unfiltered searches, but it takes {{nodes_full}}, deletes break the paths searches walk, a selective filter returns a fraction of the results, and nothing rebuilds a copy from files.
+    commonMistakes:
+      - Deleting by removing a node from the graph in place, which breaks the paths other searches walk
+      - Searching first and filtering after, so a selective filter returns two results where ten were asked for
+  - id: segments-planned
+    name: Immutable segments of a graph over compressed vectors, a log, and filters planned by share
+    idea: >-
+      Shard by id hash. Each shard keeps a graph over vectors at a byte a dimension in immutable segments, rechecks its best candidates at full precision from flash, takes writes into a small growing segment and deletes as bitmap bits, and merges off the search nodes. Each segment's filtered search is planned by the exact share the filter matches. Writes are acknowledged once a quorum of the shard's log has them, copies are rebuilt from segment files plus the log, a search asks every shard with a second try for a late one, and recall is checked every day against exact search.
+    keyInsight: >-
+      Memory per vector decides the fleet, the list length is the knob measured on a curve, immutability makes writes, copies and restores cheap, a filter's share decides scan or walk, and recall is a number measured every day.
+    strong: true
+    commonMistakes:
+      - Counting a write as done once it is in memory, so a crash loses every write since the last snapshot
+      - Promising recall without ever comparing results with an exact search
+      - Picking a graph or partitions by name, with no memory per vector and no recall measured at the setting used
+wrongApproaches:
+  - id: exact-scan
+    idea: >-
+      Search every vector exactly, spread over many machines.
+    whyWrong: >-
+      One search costs {{exact_core_s}}. At {{peak_qps}} that is {{exact_cores}}, which no budget covers.
+    counterexample: >-
+      Peak traffic against a collection of {{vectors}}.
+    probe: >-
+      How much core time does one exact search over the whole collection take, and how many cores is that at peak?
+    figures: [size]
+  - id: full-precision-memory
+    idea: >-
+      Keep every vector at full precision in memory beside its graph.
+    whyWrong: >-
+      A vector then costs {{graph_full_bytes}}, so one copy needs {{shards_full}} and the fleet {{nodes_full}}, three times the compressed design, with a worse tail because every search waits on more shards.
+    counterexample: >-
+      The raw vectors alone, {{raw_bytes}}, against {{node_usable}} filled on a node.
+    probe: >-
+      What does one vector cost in memory with its links and filter columns, and how many nodes is that with copies?
+    figures: [size, per-vector]
+  - id: filter-after
+    idea: >-
+      Run the similarity search, then drop the results that fail the filter, fetching extra if needed.
+    whyWrong: >-
+      A list of {{ef_mid}} holds only the share of matching rows the filter allows, so at a share of {{seg_cross}} recall falls to {{post_recall}}, and a filter matching one row in ten thousand finds almost nothing.
+    counterexample: >-
+      A filter matching a few thousand items out of a large segment.
+    probe: >-
+      Your filter matches one item in ten thousand. How many of the ten results you return pass it?
+    figures: [plans:filter]
+  - id: delete-in-place
+    idea: >-
+      Remove a deleted vector from the graph and patch its neighbours' links.
+    whyWrong: >-
+      A region reachable only through the removed node becomes unreachable, so recall decays with every delete, searches contend with writers, and copies stop being the same graph.
+    counterexample: >-
+      A team deletes a tenth of its items in an afternoon.
+    probe: >-
+      A tenth of the vectors are deleted this afternoon. What happens to searches that used to pass through those vectors?
+  - id: ack-from-memory
+    idea: >-
+      Acknowledge a write once the search node has it in memory, and snapshot the index now and then.
+    whyWrong: >-
+      A crash loses every write since the last snapshot, and a new copy can only be filled by copying from a busy peer.
+    counterexample: >-
+      A search node dies a minute after acknowledging a batch of writes.
+    probe: >-
+      The node that took a write dies a second after it said ok. Where is that write now?
+  - id: shard-by-region
+    idea: >-
+      Cluster the vectors and give each region of the space its own shard, so a search asks only nearby shards.
+    whyWrong: >-
+      Popular regions make hot shards, vectors near a border lose neighbours on the other shard, a filter can match anywhere so filtered searches ask every shard anyway, and an update can move a vector between shards.
+    counterexample: >-
+      Half of the week's searches land near one popular topic.
+    probe: >-
+      A trend sends half of all searches toward one topic. Which machines take that load, and what happens to recall near its edge?
+    figures: [tail:fan]
+hints:
+  - level: 1
+    text: >-
+      Before choosing an index, what does one vector cost in memory, and how many nodes does that make with copies?
+    when: >-
+      They name an index without a memory sum.
+  - level: 2
+    text: >-
+      Recall and time trade against each other. What setting moves along that trade, and how would you pick it?
+    when: >-
+      They treat recall as a property of the index.
+  - level: 3
+    text: >-
+      A graph is expensive to change. Which part of your index has to change when a write arrives, and could it be small?
+    when: >-
+      They rebuild or edit the whole index on every write.
+  - level: 4
+    text: >-
+      The filter matches one item in ten thousand. Where are those items relative to the query, and does your search ever reach them?
+    when: >-
+      They filter after the search.
+  - level: 5
+    text: >-
+      A month from now, how would you know recall is still where you promised?
+    when: >-
+      They promise recall with nothing that measures it.
+deepDives:
+  - question: >-
+      A plain scan is far too slow. How do you index {{vectors}} so a search touches a tiny share of them, and what does each choice cost in memory and in recall?
+    goodAnswer: >-
+      Compares a neighbour graph over full vectors at {{graph_full_bytes}} a vector, partitions of short codes at {{pq_mem_bytes}}, and a graph over vectors at a byte a dimension at {{graph_sq_bytes}}, with nodes for each: {{nodes_full}}, {{pq_flash_nodes}} once the codes' flash rechecks of {{ef_high}} are paid for, and {{nodes}}. Picks the compressed graph with the best {{rerank}} of each shard rechecked at full precision from flash. Names the search list length as the knob, every place in it costing about {{evals_per_ef}}, and picks {{ef_mid}} from a curve measured on the collection, just past the knee where recall stops rising fast. Explains segment size by the swap: a segment of {{max_segment}} takes {{segment_mem}} beside the old one, inside the {{headroom}} left free. Under the push, works the sum again at ten times the vectors and a fiftieth of the searches: the compressed graph's memory grows tenfold to about ten times {{nodes}}, while the short codes' memory grows to about ten times {{pq_mem_bytes}} a vector and their flash rechecks shrink with the search rate, so partitions of short codes now win, at the price of a lower recall bought back with a deeper recheck.
+    push: >-
+      An archive team wants a collection of four billion vectors that is searched only about a hundred times a second. Does your index choice still hold? Work the memory and the flash for each option.
+    figures: [size, per-vector, curve]
+  - question: >-
+      A write must be searchable within about a second while thousands of searches a second read the same graph, and a deleted vector must never come back. How do new and deleted vectors reach the results?
+    goodAnswer: >-
+      Rejects editing the graph in place, which breaks paths and makes copies differ, and rebuilding in batches, which hides writes for an hour. Puts new vectors in a small growing segment searched by every search, costing {{insert_cores}} a copy at peak, sealed at a log position all copies agree on, with one copy named by the coordinator uploading its graph for the others to download, so every copy searches the same file. Records a delete or the old half of an update as a bit in the segment's deleted bitmap, found through the id map; searches step through deleted rows but never return them, and lengthen the list by the deleted share. Merges a segment once {{del_trigger}} is deleted, about every {{trigger_days}}, on a builder, {{compact_core_hours}} on {{builder_nodes}}, because on a search node one rebuild takes {{on_node_s}} and pushes every search's tail. Each copy downloads the merged segment, sets every new delete in both the old and new bitmaps, replays deletes after the merge position, and swaps between two records on its apply thread, so no delete falls between them. Updates carry the caller's version, so a late retry can't bring an old vector back. A write is safe at about ten milliseconds and searchable about a tenth of a second later.
+
+      Under the push, says the re-embed is several times peak: the log and the inserts absorb it, but growing segments seal every few minutes and every large segment passes the trigger at once, so the builder faces rewriting the whole collection, many hours on one node, and every list lengthens meanwhile. The fix is a write quota for bulk loads so they arrive at a pace merging can follow, a temporary second builder, and merging the small sealed segments first since each one adds a search to every query.
+    push: >-
+      A team re-embeds its whole catalogue, a fifth of the collection, and pushes all the updates in two hours. Walk through what the log, the search nodes and the builder see that day.
+    figures: [visible, compact, schema:dels]
+  - question: >-
+      A search asks for the ten nearest items that also match a filter, and some filters match half the collection while others match a handful. How do you combine the filter with the similarity search?
+    goodAnswer: >-
+      Rejects searching first and filtering after, since a list of {{ef_mid}} holds only the matching share, {{post_recall}} of the ten asked for at a share of {{seg_cross}} and near none for rarer filters. Counts each segment's exact matches by combining bitmaps of filter values, then scans only the matches at low shares and walks with the filter inside at high ones, stepping through rows that fail so the walk doesn't strand, since at low shares fewer than one link per row leads to another match. Says the two cost the same core time, {{cross_ms}}, at {{seg_cross}}, but a walk runs on one core and a scan splits, so the walk is capped at {{walk_ms_cap}} and everything below {{cap_share}} is scanned. Just below it a scan costs {{cap_scan_ms}} a large segment, so the cores take only {{band_share}} of searches there. Charges each caller's quota in core time at the router, from the time shards report, keeps scans in their own chunked pool, and gives a frequent, very selective filter value its own segments.
+
+      Under the push, notes the share is a tenth of a percent, below {{cap_share}}, so every large segment scans its matches: twenty-five thousand rows a segment, a few milliseconds of core time split over the cores, exact. A hundred results cost the same scan, but each shard must now recheck at least a hundred at full precision instead of {{rerank}}, two and a half times the flash reads; fine for one caller, while if every search asked for a hundred the rechecks would use most of the flash we plan to. Filtering after would need a list a hundred thousand long.
+    push: >-
+      A caller filters on a value that matches about one row in a thousand, and asks for a hundred results instead of ten. What does each shard do, and what does it cost?
+    figures: [plans]
+  - question: >-
+      A machine can fail at any time and the collection will double. How do you make sure no acknowledged write is lost, searches keep running, and the design grows?
+    goodAnswer: >-
+      Acknowledges a write only once two of three log nodes in different zones have it, keeps sealed segments as files in the segment store, and rebuilds a lost copy from those files plus the log after their position, in about {{restore_s}}, without touching healthy copies, which carry its searches at just under the cores we plan to use. Shards by a hash of the id so load is even and growth is a split by one more bit, and rejects one shard (it doesn't fit) and shards by region (hot shards, border recall, filters ask everyone anyway). Says a search waits for its slowest shard, so every answer is in time only {{all_fast}} of the time with {{shards}}, and asks a late shard again on another copy at its usual p95, resending about a twentieth and leaving {{hedged_late}} still waiting if copies are slow independently. Splits a shard in two by writing to both old and new logs from a chosen position, so the old shards keep every acknowledged write searchable until the switch. Measures recall daily on {{check_queries}}, run on a frozen copy of each shard built from files and the log to one position, once with the live search and once exactly, reported per filter band, with an error of about half a point a band.
+
+      Under the push, says each answer carries the copy's applied position, the router compares it with the head of the log, and a copy further behind than the freshness promise is taken out of routing until it catches up; a search naming a position goes to a copy that has it. The recall check would not catch this, since it measures the index on its own frozen copy, so the lag is its own metric and alert.
+    push: >-
+      One copy doesn't die. Its disk slows and it falls an hour behind the log while still answering searches quickly. What do callers see, and what notices?
+    figures: [rebuild, tail, diagram:check]
+followUps:
+  - question: >-
+      What breaks first as it grows?
+    goodAnswer: >-
+      Filtered searches near the worst share past {{band_share}} of traffic, memory as the collection grows, merging falling behind, recall drifting below {{recall_target}}, and one slow copy or flash device. For each, says how they would see it and what they would do.
+  - question: >-
+      The collection doubles in six months. What changes?
+    goodAnswer: >-
+      Memory doubles, so every shard splits in two by one more bit of the id's hash, built from segment files while the old shards serve and switched at a log position. The search fleet doubles from {{nodes}}, and each search waits on twice as many shards, so the tail worsens and the second try matters more.
+  - question: >-
+      How would you cut the bill?
+    goodAnswer: >-
+      Memory sets it, so cut bytes per vector: short codes on flash for collections searched rarely, fewer filter columns, and the list length measured rather than padded. Fewer copies would save a third but lose the room to absorb a dead node and a zone.
+  - question: >-
+      One tenant's searches all filter on its own id and make up a third of traffic. What now?
+    goodAnswer: >-
+      That is far more than the {{band_share}} the cores can take near the costliest share, so planning per search fails. The tenant's vectors get their own segments, so its searches walk a small graph of its rows and skip every other segment.
+  - question: >-
+      A product team moves to a new embedding model. What does the database do?
+    goodAnswer: >-
+      Nothing special: the new vectors go into a new collection built beside the old, the embedding pipeline fills it, and callers switch when it is full. Vectors from two models are never mixed in one collection, since their distances mean nothing to each other.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks for vectors, dimensions, searches and results, the latency, recall in numbers, writes and how soon they show, filter selectivity, and what a failure may cost. States what is left out.
+    weak: >-
+      Treats it as a cache of nearest neighbours, never asks what recall means or how selective filters are.
+  - dimension: estimation
+    strong: >-
+      Shows exact search costs {{exact_cores}} at peak, works memory per vector for each index, sees memory sets the fleet at {{nodes}} with headroom stated, and sizes the log, merging and the check. Sketches the write, delete, search and create calls.
+    weak: >-
+      Multiplies vectors by dimensions and stops, forgets links, filter columns and copies, or works numbers it never uses.
+  - dimension: architecture
+    strong: >-
+      A router, a log per shard separate from the search nodes, shard copies holding immutable segments, a coordinator, a segment store, a builder and a recall checker. Walks a write and a filtered search through every part.
+    weak: >-
+      One graph on one machine with a backup, or search nodes that are also the only home of the writes.
+  - dimension: deepDive
+    strong: >-
+      Picks a compressed graph with a recheck by memory per vector, names the list length as the knob, keeps writes in a small growing segment and deletes as bits merged off the search nodes, plans filters by their exact share with the scan and walk costs meeting at {{seg_cross}}, and rebuilds copies from files plus the log.
+    weak: >-
+      Names an index, a filter strategy or replication with no sum, no recall measured and no answer for a very selective filter.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: recall bought back with a list length, more segments per search for cheap swaps, merging work for cheap deletes, the tail paid for even shards, and a thin recall margin made safe by a daily check. Names what breaks first.
+    weak: >-
+      Presents choices as free and can't say what would break first.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - byte a dimension
+  - growing segment
+  - tombstone
+  - crossover
+  - hedge
+  - search list
+  - recheck
+safeWords:
+  - for: byte a dimension
+    say: how precisely each vector is kept
+  - for: growing segment
+    say: where new vectors go first
+  - for: tombstone
+    say: how a delete is recorded
+  - for: crossover
+    say: the share where one plan stops being the cheaper one
+  - for: hedge
+    say: what to do about a late shard
+  - for: search list
+    say: the one setting that trades speed for recall
+  - for: recheck
+    say: a second look at the best few
+interviewerNotes: >-
+  Most candidates name a graph index and stop. The round is about numbers that decide the design. Ask for memory per vector before they pick an index, and see whether they count links, filter columns and copies. Ask what knob trades recall for time and how they would set it. Then push on three moments: a delete arriving while a graph is being searched and rebuilt; a filter that matches one item in ten thousand; and a machine that dies a second after acknowledging a write. Many say recall is high because the index is good; ask how they would know a month from now. Let them rely on a replicated log, an object store and a key-value store, and keep the round off how embeddings are made. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Searching by meaning is finding the nearest points in a space of a thousand dimensions, and looking at every point is far too slow. A graph of near neighbours lets a search hop toward the query and look at a few thousand points instead of millions, and a longer list of candidates finds more of the true nearest at more cost. Memory decides how many machines you need, so store each vector compactly and check the best few against the full version. Never change a big graph: put new vectors in a small one, mark deletes as bits, and rebuild clean graphs elsewhere. Pick how to apply a filter by how much it matches. Keep every write in a log before saying yes, so any machine can be rebuilt from files and the log. And measure recall against an exact search, because nobody notices it falling.
+  prerequisites:
+    - What an embedding is, and that close vectors mean similar things
+    - Distances between vectors, such as cosine or dot product
+    - What a replicated log and a quorum are
+    - Why a request that waits on several machines is as slow as the slowest
+  analogies:
+    - Finding a house in a city by asking each neighbour which of their neighbours lives closer to the address. A few hops reach the right street without visiting every house, but a short list of houses to try can stop at the wrong street.
+    - A library that never rewrites a shelf. New books go on a cart, removed books get a sticker, and once a shelf has too many stickers it is copied out clean in the back room.
+  lesson:
+    - ask: >-
+        An app asks for the ten items nearest to a query vector. What does each part do with it?
+      goal: >-
+        Follows the search from the app to the query router, which asks a copy of every shard, each returning its own best ten, and merges the lists into the best ten by distance.
+      figures: [diagram:start]
+    - ask: >-
+        Why not compare the query with every vector, and can every vector simply sit in memory on one machine?
+      goal: >-
+        Works out {{exact_core_s}} per exact search and {{exact_cores}} at peak, compares {{raw_bytes}} at full precision with {{node_usable}} on a node, and splits the collection into shards with copies, a coordinator keeping which node holds which.
+      figures: [diagram:shards, size]
+    - ask: >-
+        Which index would a shard keep, and what does one vector cost in memory with each choice?
+      goal: >-
+        Works memory per vector for a graph over full vectors, a graph over compressed vectors and partitions of short codes, turns each into nodes with copies, and picks the compressed graph, with its best few read again at full precision from flash.
+      figures: [diagram:index, per-vector]
+    - ask: >-
+        How do you trade recall for speed, and how would you pick the setting?
+      goal: >-
+        Names the list length as the knob, reads the curve, and picks {{ef_mid}} just past the knee because it clears {{recall_target}} at the least time.
+      figures: [diagram:index, curve]
+    - ask: >-
+        Where does a write go first so that a machine dying can't lose it?
+      goal: >-
+        Puts a log per shard on three nodes in three zones, separate from the search nodes, acknowledges once two have the record, and lets each copy read the log in order and apply it.
+      figures: [diagram:durable, write, schema:writes]
+    - ask: >-
+        A vector is written or deleted while searches run. How does it reach the results within a second, and how does a deleted one stay gone?
+      goal: >-
+        Puts new vectors in a small part every search visits, seals parts that then never change and saves them as files, records deletes as bits that searches step through but never return, skips a late retry by its version, and says a write is found about a tenth of a second after it is safe.
+      figures: [diagram:fresh, visible, schema:segs, schema:dels, delete]
+    - ask: >-
+        Deleted rows pile up in sealed parts. Who cleans them up, where, and what about deletes that arrive meanwhile?
+      goal: >-
+        Merges a part once {{del_trigger}} is deleted on a separate builder, {{compact_core_hours}}, because a rebuild on a search node takes {{on_node_s}} and slows every search, and sets new deletes in both old and new bitmaps and replays those after the merge position before the swap, so no delete falls between them.
+      figures: [diagram:compact, compact]
+    - ask: >-
+        A filter matches a tiny share of the collection. What happens if you search first and filter after, and what would you do instead?
+      goal: >-
+        Shows filtering after returns about {{post_recall}} of the ten at {{seg_cross}}, counts each part's exact matches from bitmaps of filter values, scans the matches at low shares and walks with the filter inside at high ones, and caps a walk at {{walk_ms_cap}} because it runs on one core while a scan splits.
+      figures: [diagram:filters, plans]
+    - ask: >-
+        Some callers' filters sit right where both plans are most expensive. How many of those can the machines take, and how do you protect everyone else?
+      goal: >-
+        Says a scan just below {{cap_share}} costs {{cap_scan_ms}} a large part, the cores take {{band_share}} of searches there, charges quotas in core time per caller at the router, and gives a frequent selective filter value its own parts.
+      figures: [diagram:filters]
+    - ask: >-
+        A search node dies. What is lost, and how does a new copy come back?
+      goal: >-
+        Says nothing acknowledged is lost, and rebuilds the copy from part files plus the log after their position in about {{restore_s}}, copying nothing from the healthy copies, which carry its searches meanwhile.
+      figures: [diagram:durable, rebuild]
+    - ask: >-
+        Every search asks every shard. How often does one slow shard set the search's time, and what do you do about it?
+      goal: >-
+        Works out {{all_fast}} with {{shards}}, compares the full-vector design's {{all_fast_full}}, asks a late shard again on another copy at its usual p95, and walks a filtered search through the router and a shard.
+      figures: [diagram:start, tail, search]
+    - ask: >-
+        A month from now, how do you know recall is still where you promised?
+      goal: >-
+        Samples {{check_queries}} of real searches, runs them both ways on a frozen copy of each shard built from files and the log to one position, so a later write can't count as a miss, on {{check_nodes}}, and reports recall per filter band with its error.
+      figures: [diagram:check, check-run]
+    - ask: >-
+        What does it cost, and what breaks first as it grows?
+      goal: >-
+        Says the system costs {{total_cost}}, memory sets it, and names filtered searches past {{band_share}}, memory growth, merging backlog and recall drift with a signal for each.
+      figures: [diagram:index]
+  practiceVariants:
+    - change: >-
+        Ten times the vectors, searched a hundred times less often.
+      teaches: >-
+        When memory runs out before reads, partitions of short codes on flash beat a graph in memory.
+    - change: >-
+        Every search filters on a tenant, and there are thousands of tenants of very different sizes.
+      teaches: >-
+        When a filter should become a partition, and how small tenants share segments while large ones get their own.
+    - change: >-
+        Writes must be searchable in ten milliseconds.
+      teaches: >-
+        Searching the log's newest records directly, and what reading your own write costs across copies.

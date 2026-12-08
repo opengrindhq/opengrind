@@ -1,0 +1,239 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A vending machine looks like a question about states, and many people begin by drawing idle, has money and sold out. The marks are somewhere else. The machine has to give change from the coins it really holds, and a refused sale must leave everything exactly as it was. Find the one place each of those rules lives, and the rest of the design is small.</p>
+<p formats="classic">The prompt is only "Design a vending machine." None of what follows is on the table until you ask. Ask about money first, because the rules for change decide the classes. The colour of the buttons can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> Which coins does the machine take, and what happens to anything else?</p><p><b>Interviewer:</b> 5, 10, 25 and 100 cents. Anything else is refused with false and changes nothing. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> How are the slots numbered, and what is in them at the start?</p><p><b>Interviewer:</b> From 1 up to the number the machine is built with. They all start empty, with no price.</p></div>
+<div class="talk"><p><b>You:</b> What does a restock do, and what should it refuse?</p><p><b>Interviewer:</b> It sets the price and adds items, and the new price covers everything in the slot. A slot that doesn't exist, a price that isn't a positive multiple of 5, or a count below 1 is refused.</p></div>
+<div class="talk"><p><b>You:</b> When is a sale refused, and what happens to the money then?</p><p><b>Interviewer:</b> When the slot doesn't exist or is empty, the money is short, or the change can't be paid. It returns -1, nothing changes, and the customer keeps the credit.</p></div>
+<div class="talk"><p><b>You:</b> Where does the change come from, and how is it made up?</p><p><b>Interviewer:</b> From the coins in the machine, which starts with none, counting the coins just paid. Largest coin first, as many as fit. If that can't pay it all, refuse the sale.</p></div>
+<div class="talk"><p><b>You:</b> What happens when the customer changes their mind?</p><p><b>Interviewer:</b> They get back the coins they put in, and the machine's own coins are as they were.</p></div>
+<p>Three of those answers carry more weight than they seem to. "If largest first can't pay it all, refuse the sale" says the change is worked out in full before any coin moves, because finding out halfway is too late. "Nothing changes, and the customer keeps the credit" says the coins a customer puts in are kept apart from the machine's coins until a sale goes through. And "counting the coins just paid" says the plan for the change must be able to use coins that are not the machine's yet.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Restock a slot with a price and a number of items, and say how many are left.</li>
+<li>Take coins, sell one item for them, and pay the change from the coins the machine holds, largest coin first.</li>
+<li>Refuse a sale that can't be completed, keep the credit, and hand the credit back on cancel.</li>
+<li>Later: staff load coins so change can be made, and customers pay with a prepaid card.</li>
+</ul>
+<p class="note">Left out, and said out loud: item names, the keypad, the display and the motor, paper money, staff logins, jammed items, and more than one machine. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: machine, slot, item, product, coin, credit, change, coin box, staff, customer. Then drop every noun that has no behaviour of its own. An item is only one off a slot's count, and a product says nothing a price doesn't, so neither becomes a class. A coin is a number of cents. Change is an amount the coin box works out. Staff and customers are only callers. What is left is the slots, the coins put in for the sale in progress, the coins the machine holds, and the shape every way of paying shares, plus the class the tests call. Cards add two more: a way to pay by card, and the balances behind it.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>VendingMachine</b></td><td>The shelf, the coin box, the coin payment and the cards</td><td>Passes each call along, and turns a refused sale into -1</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Shelf</b></td><td>The numbered slots</td><td>Finds a slot, restocks it, and sells: every check first, then the item and the money</td><td>Know how the customer pays, or how change is made</td></tr>
+<tr><td><b>Slot</b></td><td>Its number, price and count</td><td>Takes a restock, says whether it is empty, and gives up one item</td><td>Check a price, or take money</td></tr>
+<tr><td><b>Payment</b></td><td>Nothing</td><td>The shape of a way to pay: whether it covers a price, and paying it</td><td>Touch a slot</td></tr>
+<tr><td><b>CoinPayment</b></td><td>The coins put in for the sale in progress, and the box it was handed</td><td>Keeps the credit, hands it back on cancel, and on a sale moves the coins into the box and pays the change</td><td>Decide which coins make up the change</td></tr>
+<tr><td><b>CoinBox</b></td><td>How many of each coin the machine holds</td><td>Says which values are coins, takes coins in, and plans and pays change, largest coin first</td><td>Know about slots or prices</td></tr>
+<tr><td><b>CardPayment</b></td><td>One card's name, and the cards it was handed</td><td>Says whether the card covers a price, and charges it</td><td>Move a coin</td></tr>
+<tr><td><b>Cards</b></td><td>Every card's balance, by name</td><td>Tops a card up, says whether it exists and what it holds, and charges it</td><td>Know about slots or sales</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The shelf never learns how a sale was paid, so a new way to pay never edits it. The coin payment never decides which coins make the change: it asks the box. And the box never sees a slot or a price, only amounts.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>VendingMachine</code> owns a <code>Shelf</code>, one <code>CoinBox</code>, one <code>CoinPayment</code> and the <code>Cards</code>, and builds each of them itself. The shelf owns the slots. The ways of paying sit beside the shelf under the <code>Payment</code> interface, and each holds the store its money lives in. What loading coins and cards added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Three lines carry the design. The first is the dashed line from <code>Shelf</code> to <code>Payment</code>. The shelf is handed a payment for each sale and only asks it two questions, so it can't tell coins from a card. The second is the pair of hollow diamonds. <code>CoinPayment</code> is handed the box it pays change from, and <code>CardPayment</code> the cards it charges. Neither makes its store, so the machine has one box, shared by the credit and by staff putting coins in.</p>
+<p>The third is the dashed line from <code>VendingMachine</code> to <code>CardPayment</code>. The coin payment is one object that lives as long as the machine, because the credit outlives a refused sale and waits for another try. A card payment is made fresh for each card sale, because it is tied to the one card named in that call. Nothing about a card has to be remembered between sales except its balance, and that lives in <code>Cards</code>.</p>
+<p>In Python there is no <code>Payment</code> class. Both ways of paying have <code>can_pay</code> and <code>pay</code>, and that is enough for the shelf to call either one. In Java the interface says the same thing in a form the compiler checks. Python also keeps the list of coin values, <code>COINS</code>, as a name in <code>coins.py</code> beside the box, where Java keeps it as a static field of <code>CoinBox</code>.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:sale}} follows <code>buy(1)</code> when slot 1 sells at 75, the customer has put in a dollar, and the box holds one quarter from an earlier sale. Watch the order. The shelf checks the slot, then asks the payment whether it covers the price. The payment asks the box whether 25 can be made, counting the dollar that isn't in the box yet. Only when every answer is yes does anything change: the slot gives up one item, the dollar joins the box, and the quarter goes out.</p>
+<figure data-figure="sale"></figure>
+<p>If any answer is no, <code>sell</code> returns nothing before the first change, and <code>VendingMachine</code> turns that into -1. The slot still has its item, the box has its coins, and the credit is still the customer's, ready for another coin or a cancel. The check is not repeated inside <code>pay</code>: <code>pay</code> and <code>giveChange</code> trust that <code>canPay</code> said yes. The shelf is their only caller and always asks first, so this holds by agreement between the classes, not because <code>pay</code> could refuse.</p>
+<p><b>Cancel</b> is shorter. The coin payment adds up the credit, empties its list and returns the total. The coins were never in the box, so the box doesn't change. <b>Restock</b> never touches money. The shelf checks the slot number, the price and the count, and the slot takes the new price and adds the items.</p>
+<p>One thing here does have a life between calls, and {{fig:credit}} draws it: the credit. It is empty, or it holds coins. Every call has an answer in both states, and the notes under the states are the answers that change nothing. Drawing it early answers "what happens to my money when the sale is refused?" before the interviewer asks it.</p>
+<figure data-figure="credit"></figure>
+<p>That picture is also why there are no state classes. The usual states of a vending machine, idle, has money and sold out, are already values: a list of coins that is empty or not, and a slot's count. A class for each state would copy the slot check and the change rule into each one, and the moves between them would still read the same two values.</p>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Payment</code>, with <code>CoinPayment</code> and <code>CardPayment</code></td><td>A new way to pay is a new class. The sale, the slots and the coin box don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>VendingMachine</code></td><td>Callers see ten methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="good">Plan, then act</td><td><code>CoinBox.plan</code>, used by <code>canMake</code> and <code>giveChange</code></td><td>A refused sale needs no undo, and the check and the payment can't disagree, because both read one plan</td></tr>
+<tr><td class="bad">State, a class per state</td><td>Left out</td><td>Nothing here. The only state between calls is the credit, a list that is empty or not.</td></tr>
+<tr><td class="bad">A Product hierarchy</td><td>Left out</td><td>Nothing. Chips and Candy would differ by nothing a price and a count don't already say.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh machine for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Paying is one interface with two questions</td><td>The sale asks "does this cover the price?" and "take it", and never learns how it was paid</td><td>An <code>if</code> on the way of paying inside <code>buy</code> repeats the slot checks and grows with each way to pay</td></tr>
+<tr><td class="picked">The change is planned in full before any coin moves</td><td>A refused sale leaves the box as it was, with nothing to put back</td><td>Paying coin by coin and putting coins back on failure needs an undo, and the undo is where the bugs live</td></tr>
+<tr><td class="picked">The credit is kept apart from the box</td><td>Cancel hands back exactly what came in, and the box counts only the machine's coins</td><td>Dropping coins in the box on insert makes cancel take them out again, and the box's count includes money that isn't the machine's yet</td></tr>
+<tr><td class="picked">The plan counts the coins just put in</td><td>The sale's coins join the box before the change is paid, so a customer's own quarter can be their change</td><td>Planning from the box alone refuses four quarters for a 75 cent item when the box is empty</td></tr>
+<tr><td class="picked">One coin payment for the machine, a card payment for each card sale</td><td>The credit lives between calls; a card payment is only one card's name for one sale</td><td>Reusing one card payment would mean changing its card between sales, which is state nobody needs</td></tr>
+<tr><td class="picked">Slots in a list, slot n at index n minus 1</td><td>Numbers are dense and fixed when the machine is built, so finding a slot is O(1)</td><td>A map from number to slot works too, but adds nothing a list doesn't give</td></tr>
+<tr><td class="picked">"Nothing" inside, -1 only in the thin class</td><td>Coin sales return change and card sales a balance, and both refuse the same way</td><td>Returning -1 from the shelf makes every inner class know one method's answer</td></tr>
+<tr><td class="picked">Money in whole cents</td><td>Prices are multiples of 5 and coins are whole, so every sum is exact</td><td>Floats round, and change a cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>A machine has one keypad, so the race to talk about is staff and a customer at once, or a machine that takes calls over a network. Picture <code>buy(1)</code> running while staff restock slot 1 at a new price. The shelf checks the change for the old price, the restock writes the new one, and <code>pay</code> charges the new one. The change it pays was never planned. The same happens if a coin lands between <code>canPay</code> and <code>pay</code>: <code>pay</code> works out the change from the new total, and <code>giveChange</code> can be asked for an amount it can't make. It trusts that <code>canPay</code> said yes a moment before, which holds only because one call runs at a time; in Java a missing plan would then throw.</p>
+<p>The fix is to make the checks and the changes of a sale one step, and that step already exists: it is <code>Shelf.sell</code>. The simplest lock is one for the whole machine, taken in every method of <code>VendingMachine</code>. Every call passes through that class and each one is short, so a customer who waits for a restock waits a moment. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. Nothing behind the thin class needs a lock of its own, because it is only reached from inside a method that already holds one.</p>
+<p>Cards are the part that can outgrow that lock. If balances live on a server shared by many machines, two machines can sell on one card at once. Both ask <code>canPay</code>, both see 75, both charge 75, and the card ends at minus 75. Each machine's own lock doesn't stop the other. The check and the charge must then be one step where the balance lives: one call that charges only if the balance covers the price, under the cards' lock or as a compare-and-set on the balance. That call can fail, so the shelf should then charge before it hands the item over.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per machine is enough at this size.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   VendingMachine, the class the tests call
+shelf.py      Shelf and Slot
+coins.py      CoinBox, CoinPayment, the coin values
+cards.py      Cards, CardPayment</code></pre>
+<pre data-lang="java"><code>VendingMachine.java
+Shelf.java
+Slot.java
+Payment.java       what both ways of paying share
+CoinPayment.java
+CoinBox.java       also holds the coin values
+CardPayment.java
+Cards.java</code></pre>
+<p>Add a small demo that restocks two slots, buys one with coins and one with a card, and prints the change and the coins left in the box. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a sale that refuses cleanly and pays the right change beats a tidy set of classes that doesn't. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new way to pay?" A class with <code>canPay</code> and <code>pay</code>. Show that the shelf doesn't change.</li>
+<li>"Why is there no Product class?" Because it would have no behaviour. A price and a count are enough.</li>
+<li>"What happens to the coins when a sale is refused?" Nothing moves, and the credit stays the customer's.</li>
+<li>"How would you test the change rule alone?" Make a <code>CoinBox</code>, add coins, and call <code>plan</code>. No slot needed.</li>
+<li>"Why refuse a sale three dimes could pay?" Because the spec asks for largest coin first. A search would replace one method.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if a later stage makes you reopen the sale, the sale was split badly. The code shown is the finished reference, so it may already carry what a later stage needs. Leave that out until its stage.</p>
+
+<h4 data-stage="sales"></h4>
+<p>Three structures carry this stage. The slots are a list, built once, and slot n is at index n minus 1, so finding a slot is one bounds check and one read. The credit is a list of the coins put in. The coin box is a map from coin value to count, and it starts empty. The box is needed already, because change comes from it; the next stage only lets staff fill it.</p>
+<p>Write the sale as one method that checks everything and then changes everything:</p>
+<pre data-code="Shelf.sell"></pre>
+<p>The change rule is a plan: how many of each coin, largest first, counting the box and the coins just put in. It moves nothing, so it can be asked as often as you like. {{fig:change-plan}} shows the case that surprises people: 30 cents of change from a quarter and three dimes. Largest first takes the quarter, finds no nickel for the last 5, and fails, even though three dimes would have done. The spec asks for exactly that refusal.</p>
+<figure data-figure="change-plan"></figure>
+<pre data-code="CoinBox.plan"></pre>
+<p>The coin payment asks for the plan in <code>canPay</code> and acts on it in <code>pay</code>. {{fig:coins-move}} shows where each coin is before and after the sale drawn in the flows: the dollar is the customer's until the sale goes through, then it joins the box, and the quarter leaves it.</p>
+<figure data-figure="coins-move"></figure>
+<pre data-code="CoinPayment.canPay"></pre>
+<pre data-code="CoinPayment.pay"></pre>
+<p><code>pay</code> puts the coins in the box first and then asks <code>giveChange</code> for a plan from the box alone. That is the same plan <code>canPay</code> checked, because the box now holds exactly the coins <code>canPay</code> counted.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>restock</code>, <code>stock</code></td><td>O(1)</td><td>One index into the list</td></tr>
+<tr><td><code>insert_coin</code></td><td>O(1)</td><td>A check against four values, then one append</td></tr>
+<tr><td><code>credit</code>, <code>cancel</code></td><td>O(k)</td><td>A sum over the k coins put in</td></tr>
+<tr><td><code>buy</code></td><td>O(k)</td><td>The plan counts each of the four values in the credit, then k coins join the box</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> change paid from an earlier customer's coins, a sale refused because the change can't be made (the credit must stay), largest first failing where dimes would work, coins that went back out with a cancel and so can't be change, a restock that reprices the items already in the slot, a price that isn't a multiple of 5, slot 0, a machine with no slots, and a box that runs out of quarters after three dollar sales.</p>
+
+<h4 data-stage="coins"></h4>
+<p>Staff can now put coins in the box and count them. Both are one map operation, O(1), and neither touches the sale. <code>coin_count</code> reads the box only, so the coins of the credit don't show until a sale takes them in. That is true for free, because the credit was kept apart from the box from the start.</p>
+<pre data-code="CoinBox.load"></pre>
+<p>Loading coins is also how a refused sale can go through on a second try: the customer's dollar waits as credit, staff load dimes, and the same <code>buy</code> now finds a plan.</p>
+<p><b>Tests that catch people:</b> a coin put in that must not show in the count, a 3 or 50 cent coin that can't be loaded, a count of 0 or below, two loads that add up, a refused sale that moves no coin, change that takes both quarters before any dime, and a sale that goes through once coins are loaded.</p>
+
+<h4 data-stage="cards"></h4>
+<p>A card is a name and a balance, so <code>Cards</code> is one map from name to cents, and every operation on it is O(1). A card exists from its first top-up, and names are compared exactly, so "Ann" and "ann" are two cards. The new way to pay is a small class beside the coins:</p>
+<pre data-code="CardPayment"></pre>
+<p>It answers the same two questions the coin payment does. It covers the price when the card exists and its balance is at least the price, and paying charges the card and returns what is left. The thin class makes one for each card sale and hands it to the same <code>sell</code>:</p>
+<pre data-code="VendingMachine.buyWithCard"></pre>
+<p>Nothing in the sale changes, and {{fig:card-sale}} shows what a card sale touches. The credit and the coin box are left alone, so a quarter put in before a card sale is still the customer's afterwards, and a card sale adds no coins that a later customer's change could come from.</p>
+<figure data-figure="card-sale"></figure>
+<p><b>Tests that catch people:</b> a balance exactly equal to the price (it leaves 0), a balance 5 cents short, a name in the wrong case, an empty name, a top-up of 0 or below, a card that was never topped up, coins put in that must survive a card sale, and a dollar that can't be changed because the card sale before it added no coins.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="cards">"The machine should now take prepaid cards as well as coins."</h4>
+<div class="strip">
+<div class="cls new"><b>CardPayment</b> <span>a second way to pay, beside the coins</span></div>
+<div class="cls new"><b>Cards</b> <span>the balances, by name</span></div>
+<div class="cls changed"><b>VendingMachine</b> <span>two more calls, and a card payment made for each card sale</span></div>
+<div class="cls"><b>Shelf, Slot</b> <span>same</span></div>
+<div class="cls"><b>CoinPayment, CoinBox</b> <span>same</span></div>
+<div class="cls"><b>Payment</b> <span>same</span></div>
+</div>
+<p>Paying is its own part with one question, whether it covers this price, so a card is a new class and the sale doesn't change. Change belongs to paying with coins. A card has none, so a card sale leaves the credit and the box alone.</p>
+
+<h4 data-twist="fewest-coins">"Change should use the fewest coins possible, even where largest coin first gets stuck."</h4>
+<div class="strip">
+<div class="cls changed"><b>CoinBox</b> <span>plan becomes a small search</span></div>
+<div class="cls"><b>CoinPayment</b> <span>same: it still asks canMake and pays</span></div>
+<div class="cls"><b>Shelf, Slot, VendingMachine</b> <span>same</span></div>
+<div class="cls"><b>CardPayment, Cards</b> <span>same</span></div>
+</div>
+<p>Working out change is one method, and both <code>canMake</code> and <code>giveChange</code> call it, so replacing <code>plan</code> keeps the check and the payment in step. With four coin values the search is tiny: try each count of 100s, then 25s, then 10s that fits and is held, pay the rest in 5s if there are enough, and keep the plan with the fewest coins. Say how ties break, for example the plan with more large coins. When the box has plenty of every coin the two rules give the same change for these four values; they differ only when a coin runs short, as in the 30 cent case.</p>
+
+<h4 data-twist="hot-drinks">"Hot drinks are made to order, so a slot never runs out, but each cup needs water and a cup from a shared supply."</h4>
+<div class="strip">
+<div class="cls changed"><b>Slot</b> <span>asks what it holds whether one can be sold</span></div>
+<div class="cls new"><b>Stock</b> <span>what a slot holds: a count, or a recipe</span></div>
+<div class="cls new"><b>Supplies</b> <span>the shared water and cups</span></div>
+<div class="cls changed"><b>Shelf</b> <span>asks the slot whether it can sell, and takes one through it</span></div>
+<div class="cls changed"><b>VendingMachine</b> <span>a call to refill the supplies</span></div>
+<div class="cls"><b>Payment, CoinPayment, CoinBox</b> <span>same</span></div>
+<div class="cls"><b>CardPayment, Cards</b> <span>same</span></div>
+</div>
+<p>Today the shelf reads a count. Now a slot asks what it holds whether one can be sold: a counted slot checks its count, a drink checks the shared supplies. The sale keeps its order: every check first, then the item and the money, so a drink that can't be made takes no money.</p>
+
+<h4 data-twist="exact-change">"The machine should show exact change only when it might not be able to give change."</h4>
+<div class="strip">
+<div class="cls changed"><b>CoinBox</b> <span>a read-only question over amounts</span></div>
+<div class="cls changed"><b>Shelf</b> <span>lists the prices on sale</span></div>
+<div class="cls changed"><b>VendingMachine</b> <span>one call to pass along</span></div>
+<div class="cls"><b>Slot, CoinPayment</b> <span>same</span></div>
+<div class="cls"><b>CardPayment, Cards</b> <span>same</span></div>
+</div>
+<p>It is a question, not a new state. For each price on sale and each change a customer could be owed for one coin too many, ask <code>canMake</code> with no extra coins. If any answer is no, show the sign. The coins a customer brings can only help, so this errs on the side of showing it. Nothing in the sale moves.</p>
+
+<h4 data-twist="sales-report">"Staff want a report of how many items each slot sold and how much money came in."</h4>
+<div class="strip">
+<div class="cls new"><b>SalesLog</b> <span>one record per sale: slot, price, how it was paid</span></div>
+<div class="cls changed"><b>Shelf</b> <span>writes the record once a sale goes through</span></div>
+<div class="cls changed"><b>Payment, CoinPayment, CardPayment</b> <span>each says its name, coins or card</span></div>
+<div class="cls changed"><b>VendingMachine</b> <span>the report call</span></div>
+<div class="cls"><b>Slot, CoinBox, Cards</b> <span>same</span></div>
+</div>
+<p>A sale completes in one place, <code>Shelf.sell</code>, so one line there records every sale and no way of paying can skip it. The payment's name keeps card money apart from coin money. Sort the report by slot number, so it reads the same every time.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A <b>Product</b> class with subclasses that differ only by a price.</li>
+<li>A class per state, idle, has money and sold out, each repeating the slot check and the change rule.</li>
+<li>Paying change coin by coin from the box and finding out halfway that it can't finish, so a refused sale leaves coins out.</li>
+<li>Putting coins in the box as they are inserted, so the box counts money that is still the customer's and cancel has to dig it out.</li>
+<li>Planning change from the box alone, which refuses a sale the customer's own coins could change.</li>
+<li>Clearing the credit on a refused sale, when the customer should keep it for another try.</li>
+<li>Writing one loop to check the change and another to pay it, which drift apart.</li>
+<li formats="machine-coding implementation">Money as a float. Cents are whole numbers.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, -1 or 0.</li>
+<li formats="classic machine-coding">No answer for staff restocking while a customer is paying.</li>
+</ul>
+</section>

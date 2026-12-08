@@ -1,0 +1,275 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do we send response headers or error codes to the caller?
+    answer: No. The limiter only says yes or no, and how many are left. Building the response is the web service's job.
+  - question: Where do the limits come from, a file or a database?
+    answer: Nowhere outside the code. They are set through the calls, and nothing is read or saved.
+  - question: How many callers can there be, and may we forget an old one?
+    answer: Thousands, and it is fine to keep what each has used. Say what you would do about memory, but do not build it.
+  - question: Do calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two callers at once, but do not build for it.
+  - question: Is there more than one service or machine sharing the limit?
+    answer: No. One process holds all the counts.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the RateLimiter class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: RateLimiter
+    responsibility: The front door the tests call. It passes each call on to the class behind it and holds no rule of its own.
+  - class: Limiter
+    responsibility: The bookkeeping. It keeps the times of the requests it allowed for each caller, drops the ones too old to matter, asks the counting rule, and records a request only when it is allowed.
+  - class: Tiers
+    responsibility: Answers what limit a caller has now, from its group or the default. It knows nothing about time or counts.
+    optional: true
+  - class: WindowRule
+    responsibility: The shape of a way of counting, as one replaceable part. Given the recent times, the time now and the window, it says how many count and how long until one more would be allowed. In Python it can be a plain base class or duck typing.
+    optional: true
+  - class: FixedWindow
+    responsibility: The first way of counting. It counts the times inside the slot that holds now and waits for the next slot to start.
+  - class: SlidingWindow
+    responsibility: The second way of counting. It counts the times in the window just before now and waits for the oldest one to leave it.
+
+approaches:
+  - id: counter-per-key
+    name: A counter and a slot start per caller
+    idea: Each caller has a count and the start of its slot. A new slot resets the count, and allow adds one when the count is under the limit.
+    keyInsight: It is small and passes the first stage, which is why people stop there. It cannot say which requests are still inside a window that moves, so any other way of counting forces a rewrite of what is stored.
+    commonMistakes:
+      - Starting the slot at the caller's first request instead of at a multiple of the window.
+      - Adding to the count before checking, so a refused request is counted.
+  - id: everything-in-one-class
+    name: All rules inside the class the tests call
+    idea: RateLimiter keeps the maps and each method does its own checking, with a branch on the chosen algorithm in every method.
+    keyInsight: It works, but every new way of counting adds a branch to every method, and one of them gets missed.
+    commonMistakes:
+      - A branch on the algorithm name in allow, remaining and the wait.
+      - The limit copied to the caller instead of looked up on each call.
+  - id: times-and-a-rule
+    name: Keep times, and let a replaceable rule count them
+    strong: true
+    idea: >-
+      For each caller, keep the times of the requests that were allowed, oldest first, and drop those too old to count again.
+      The way of counting is a small part with no state of its own. It is handed the times, the time now and the window, and
+      answers how many count and how long to wait. A separate part answers what limit a caller has. The class the tests call
+      only passes calls along.
+    keyInsight: >-
+      What is stored decides what can change cheaply. The times of allowed requests are enough for every way of counting, so
+      switching loses nothing and a new way is one new class. A refused request is the same path with the write left off.
+    commonMistakes:
+      - The rule keeps its own map per caller, so a switch starts from nothing.
+      - The trim drops times at the slot start, which loses ones a later rule still needs.
+      - remaining or the wait quietly records a request.
+
+wrongApproaches:
+  - id: reset-counter
+    idea: Keep one counter per caller and reset it when a new slot starts.
+    whyWrong: A counter forgets when each request happened. It cannot tell which requests are still inside a window that moves with the clock, so a different way of counting needs different data.
+    counterexample: A caller sends its whole limit at the end of one slot and its whole limit again at the start of the next. Now the service wants the count taken over the last window ending at each request. What can your counter tell you?
+    probe: What does your design know about a request after it has been counted?
+    figures: [edge]
+  - id: count-then-check
+    idea: Add the request to the count first, then compare with the limit.
+    whyWrong: A refused request is now counted. A caller that keeps trying never gets back under its limit.
+    counterexample: The limit is 2 and a caller asks four times in one slot, then asks again in the next slot. How many does your code say it has used?
+    probe: After a request is refused, what has changed in your state?
+    figures: [refused]
+  - id: branch-on-algorithm
+    idea: Choose the counting with an if on the algorithm's name inside each method.
+    whyWrong: Every new way of counting edits every method, and the copies drift apart.
+    counterexample: A third way of counting arrives that needs a level and a refill time for each caller. Count the methods you have to open.
+    probe: If the way of counting changed next week, which methods would you edit?
+    figures: [classes:sliding]
+  - id: copy-the-limit
+    idea: Copy a group's limit onto the caller when it is assigned.
+    whyWrong: A later change to the group's limit never reaches the caller, and the two numbers disagree.
+    counterexample: Callers in one group have a limit of 3 and u is in that group. The group's limit is raised to 5. What limit does u have on its next call in your code?
+    probe: Where does the limit a caller is compared with come from, at the moment of each call?
+    figures: [request]
+  - id: wrapper-classes
+    idea: Make classes for Key, Window and Decision that each wrap one value.
+    whyWrong: They have no behaviour of their own. A key is text, a window is one number, and a decision is the true or false that is returned.
+    counterexample: Delete the Decision class and return a boolean. What in your code stops working?
+    probe: What does a Key object do that a string does not?
+    figures: [classes-map]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: What does your design remember about a request after it has been allowed?
+    when: They store a single counter, or are unsure what to keep for each caller.
+  - level: 2
+    text: Imagine the service later wants to count requests a different way. What would you have to open, and what would you have to store?
+    when: They have a working count but see no reason to separate the rule.
+  - level: 3
+    text: Try keeping the rule that counts apart from the code that records requests, so each can change on its own.
+    when: They see the problem but not how to split it.
+  - level: 4
+    text: Keep the times of the allowed requests for each caller. A counting rule can then be handed those times and the time now, and give back a number.
+    when: The rule is split out but it still needs its own data.
+  - level: 5
+    text: Check first and record last. A refused request should be the same path with the write left off.
+    when: A refused request changes something, or remaining changes the count.
+
+deepDives:
+  - question: Walk me through allow when the caller is already at its limit. What has changed when it returns?
+    goodAnswer: Nothing is recorded. The limiter gets the limit, drops the times too old to count, asks the rule how many count, compares, and returns false without adding a time. The trim changes no answer.
+    stage: fixed-window
+    push: The caller keeps asking every second until the slot ends. How many times does your code record, and what does remaining say at each call?
+    figures: [refused]
+  - question: Why are slots at multiples of the window rather than starting at the caller's first request?
+    goodAnswer: The spec says so, and it makes the slot a function of the time alone. The slot start is the time rounded down to a multiple of the window, so the rule needs no extra data per caller.
+    stage: fixed-window
+    push: A caller's first request comes at 7 with a window of 10. When does its count start over, and which line of your code says so?
+    figures: [history]
+  - question: What is kept for a caller, and what makes that list stop growing?
+    goodAnswer: The times of allowed requests, oldest first. Each call drops times up to one window back, which can never count again because calls come in time order. A caller that goes quiet keeps its list until it calls, so a sweep would be needed for a long-running service.
+    stage: fixed-window
+    push: A caller makes one request and is never heard from again. What does it cost you, and when would you clear it out?
+    figures: [history]
+  - question: A caller's group changes, or the limit of its group changes, in the middle of a slot. What happens to its count?
+    goodAnswer: The count stays, because it is only a list of times that has nothing to do with limits. The limit is looked up on every call, so the new number is compared with the same list from the next call on. A lowered limit just leaves the caller at its limit until old times stop counting.
+    stage: tiers
+    push: The group's limit is lowered below what the caller has already used in this slot. What do allow and remaining say until the slot ends?
+    figures: [caller, classes:tiers]
+  - question: How do you work out how long a refused caller waits, and why does the rule not handle the other cases?
+    goodAnswer: The limiter answers -1 for a limit of 0 or less and 0 when a request would fit, and only then asks the rule. Under fixed slots the wait is the seconds to the next slot start. The rule can assume the caller is at a limit above 0.
+    stage: retry
+    push: The caller's limit is 0. What does your code answer, and why is the counting rule never asked?
+    figures: [caller]
+  - question: Under the second way of counting, how do you find the wait when the limit has been lowered below what is used?
+    goodAnswer: Enough old times must leave for the count to fall to one below the limit. They leave oldest first, so the one that decides is at position count minus limit, and it leaves one window after it was made.
+    stage: sliding
+    push: Two of the old times are the same second. Does the position you pick still give the right wait?
+    figures: [wait]
+  - question: What happens to the history when the way of counting is switched?
+    goodAnswer: Nothing, because the rules hold no state and the limiter owns the times. The new rule reads the same list, so no conversion is needed.
+    stage: sliding
+    push: Switch from fixed slots to the second way in the middle of a slot. Can a caller get more in, or fewer, than either way alone would allow?
+    figures: [edge, classes:sliding]
+
+followUps:
+  - question: A caller can send the whole limit at the end of one window and the whole limit again at the start of the next. How do you stop that?
+    goodAnswer: Add a second way of counting that looks back one window from each request. It is a new class behind the same small interface. It is cheap only because the times of requests were stored, not a counter.
+    twist: sliding-window
+    figures: [edge]
+  - question: Add a token bucket that lets a caller burst a little and then refills steadily. What changes?
+    goodAnswer: It is one more way of counting behind the same interface. It needs a level and a last refill time per caller, which cannot live in a rule that serves every caller, so the limiter keeps a small record per caller beside the times. Agree what a switch means for a caller who already has history.
+    twist: token-bucket
+    figures: [classes:sliding]
+  - question: Each endpoint needs its own limit as well as each caller. How would you do that?
+    goodAnswer: Key the history by the caller and the endpoint pair, and look the group up by the caller alone. Joining them into one key makes the group lookup miss and silently gives everyone the default. Or run one limiter per endpoint, which then needs every group change sent to all of them. Limits are data either way.
+    twist: per-endpoint
+    figures: [request]
+  - question: The service runs on many machines, and the limit must hold across all of them. What now?
+    goodAnswer: The times and the group data move to a store every machine shares, and the trim, the count and the add become one atomic step there. The counting is written again as the store's script. Accept a small error, such as each machine taking a share of the limit, to cut the round trips.
+    twist: many-servers
+    figures: [request]
+  - question: Many threads call the limiter at once. What can go wrong, and how do you stop it?
+    goodAnswer: Two threads can both see room for the last request and both add a time. Counting and adding must be one step, with a lock per caller so callers do not wait on each other. The maps need to be safe for many threads, and a call that asks the rule two questions must read the chosen rule once.
+    twist: threads
+    figures: [refused]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused request is not counted, a request exactly one window after another at the edge, and a burst across the edge of two slots. Each guards a rule that is easy to break silently.
+    figures: [refused, edge]
+
+rubric:
+  - dimension: modelling
+    strong: Keeps the times of allowed requests per caller, makes the counting rule one replaceable part with no state, and keeps the limit lookup separate. Leaves out wrapper classes for key, window and decision.
+    weak: A counter per caller, a class for every noun, or one class that does everything.
+  - dimension: extensibility
+    strong: A new way of counting is one new class. Group limits change without touching the counting. They can say which classes stay untouched for each change.
+    weak: A branch on the algorithm in every method, or a stored limit that goes stale.
+  - dimension: correctness
+    strong: Slots start at 0, refused requests are not counted, remaining only looks, the edge of the window is exact, and the wait is right when the limit has been lowered.
+    weak: Slots that start at the first request, counted refusals, an off-by-one at the edge, or a wait that ignores how many must leave.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, one place for each rule, a rule read once when it is used twice, and times kept as long in Java.
+    weak: Long methods with copied checks, magic numbers, or time as a 32-bit int.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks about the window and the history first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about response headers and servers while the main flow is unbuilt.
+
+# The pattern's name, the reference's classes and the later stages' and twists' words: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - tier
+  - tiers
+  - retry
+  - endpoint
+  - look-back
+  - WindowRule
+  - FixedWindow
+  - SlidingWindow
+  - Tiers
+safeWords:
+  - {for: strategy, say: a part that can be swapped}
+  - {for: tier, say: a group of callers}
+  - {for: tiers, say: groups of callers}
+  - {for: retry, say: ask again later}
+  - {for: endpoint, say: the part of the service being called}
+  - {for: look-back, say: the stretch of time just before a request}
+  - {for: WindowRule, say: the counting rule}
+  - {for: FixedWindow, say: the usual counting rule}
+  - {for: SlidingWindow, say: the second counting rule}
+  - {for: Tiers, say: the limits by caller}
+
+interviewerNotes: >-
+  The marks are in two places: what is stored for each caller, and whether the way of counting is its own part. Most candidates
+  start with a counter and a slot start; let them, then ask what the counter knows about a request once it is counted, and move
+  on. A refused request that changes something is the most common bug, so ask what changed. Save ten minutes for twists: the
+  edge burst is the one that shows whether they stored times, and the token bucket shows whether they see the same move a second
+  time. In an implementation round, keep to the stage that is open: do not hint at groups of callers, waiting or other ways of
+  counting early, and when a stage's tests pass, give the next stage in a sentence or two. A candidate who asks for a demo or a
+  main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what the limiter must be able to answer. For the first question, a count in the current slot is enough. But the
+    questions that follow ask about a different stretch of time, and a count cannot be asked about a stretch. So remember the
+    times of the allowed requests, and let a small rule decide which of them count. Everything else follows: a refusal records
+    nothing, remaining only looks, and a new way of counting is a new rule reading the same times. The second idea is that the
+    limit is looked up at each call, so changing it never needs the count to change.
+  prerequisites:
+    - Maps from a key to a list
+    - Integer division and remainder, to round a time down to a multiple
+    - What an interface, or a duck-typed method, lets a caller ignore
+  analogies:
+    - A doorman keeps a list of the times people went in. A rule card says which part of the list to count. Changing the card never changes the list.
+    - A shop's stamp card records each purchase with its date. Any offer can be worked out from the card, but a bare total cannot answer a question about last week.
+  practiceVariants:
+    - change: Count the requests in the window just before each one, not in fixed slots.
+      teaches: A second rule behind the same interface, and why storing times makes it cheap.
+    - change: A caller can burst a little and then refills steadily.
+      teaches: State that belongs to a caller, not to a rule shared by every caller.
+    - change: Each caller has a limit per endpoint.
+      teaches: Choosing what to key on, and what must still be looked up by the caller alone.
+  lesson:
+    - ask: A caller is allowed a few requests in each window. Follow one request that fits through the classes. What must you remember about the caller between calls?
+      goal: Keeps the times of the caller's allowed requests, oldest first, and says what a single counter would forget.
+      figures: [request]
+    - ask: Open the part that counts. With a window of ten seconds, which slot is time 25 in, which of the caller's times does a request there count, and what keeps the list short?
+      goal: Rounds the time down to a multiple of the window, counts only the times from that slot start on, and drops on every call the times up to one window back, which can never count again because calls come in time order.
+      figures: [history]
+    - ask: The caller is at its limit and asks again. Walk the call. What has changed when it returns?
+      goal: Gets the limit, asks the rule how many count, and compares before it writes, so a refused request adds no time.
+      figures: [refused]
+    - ask: What can happen to one caller within one slot, call by call?
+      goal: Says a caller with room is allowed and counted, a caller at its limit is refused and not counted, and time passing or a changed limit moves it between the two.
+      figures: [caller]
+    - ask: Some callers get a bigger limit than others. What did that touch, and where does the limit a call is compared with come from?
+      goal: Looks the limit up on every call in one place that maps callers to groups and groups to limits, so a changed limit applies from the next call and the count stays.
+      figures: [classes:tiers]
+    - ask: A refused caller asks how long to wait. What did that touch, and what are the possible answers?
+      goal: Answers -1 for a limit of 0 or less, 0 when a request would fit now, and otherwise the seconds until the next slot starts.
+      figures: [classes:retry]
+    - ask: A caller sends its whole limit just before a slot ends and again just after. What did the fix touch, and how long must a refused caller wait, even if its limit was just lowered?
+      goal: Adds a second way of counting that looks back one window from each request, as a new class behind the same interface, and waits until one window after the time at position count minus limit among the times that still count.
+      figures: [classes:sliding, edge, wait]
+    - ask: The way of counting is switched while callers have history. What happens to that history?
+      goal: Says nothing is converted, because the rules hold no state and both read the limiter's list of times.

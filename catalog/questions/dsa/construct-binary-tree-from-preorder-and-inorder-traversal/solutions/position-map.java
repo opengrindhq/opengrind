@@ -1,0 +1,45 @@
+class Solution {
+    private static class Task {
+        final int lo;
+        final int hi;
+        final TreeNode parent;
+        final boolean isLeft;
+
+        Task(int lo, int hi, TreeNode parent, boolean isLeft) {
+            this.lo = lo;
+            this.hi = hi;
+            this.parent = parent;
+            this.isLeft = isLeft;
+        }
+    }
+
+    public TreeNode buildTree(int[] preorder, int[] inorder) {
+        Map<Integer, Integer> position = new HashMap<>();
+        for (int i = 0; i < inorder.length; i++) {
+            position.put(inorder[i], i);
+        }
+        Deque<Task> tasks = new ArrayDeque<>();
+        tasks.push(new Task(0, inorder.length, null, false));
+        TreeNode root = null;
+        int next = 0;
+        while (!tasks.isEmpty()) {
+            Task task = tasks.pop();
+            if (task.lo >= task.hi) {
+                continue;
+            }
+            int value = preorder[next++];
+            TreeNode node = new TreeNode(value);
+            int mid = position.get(value);
+            if (task.parent == null) {
+                root = node;
+            } else if (task.isLeft) {
+                task.parent.left = node;
+            } else {
+                task.parent.right = node;
+            }
+            tasks.push(new Task(mid + 1, task.hi, node, false));
+            tasks.push(new Task(task.lo, mid, node, true));
+        }
+        return root;
+    }
+}

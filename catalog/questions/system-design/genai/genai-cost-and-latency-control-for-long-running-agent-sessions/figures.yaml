@@ -1,0 +1,566 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  session_ids: ['s-7731', 's-7732']
+  customer_ids: ['c-204', 'c-311']
+  caps: [10, 25]
+  spent: [9.95, 0.84]
+  held: [0.081, 0.088]
+  actual_1: 0.019
+  month_cap_1: 50000
+  month_cap_2: 8000
+  month_spent_1: 49960
+  month_spent_2: 2210.5
+  hold_ids: ['h-90211', 'h-90212']
+  attempts: [1, 2]
+  block_nos: [0, 4, 5]
+  block_tokens: [2140, 980, 7210]
+  ref_id: 'r-55a1'
+  replay_steps: [41, 133]
+  compact_tok: ['21,380', '18,960']
+  fuller_tok: ['139,720', '84,310']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one step from the customer to the model}
+  - {id: data, role: answer, label: what the budget store keeps}
+  - {id: budget, role: answer, label: keeping spend under its caps}
+  - {id: context, role: answer, label: building and shrinking the prompt}
+  - {id: replay, role: answer, label: checking the shrinking against fuller prompts}
+  - {id: order, role: answer, label: who waits when the model is short}
+  - {id: watch, role: answer, label: watching sessions near their limits}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: Customer app, kind: client, layer: 0, note: 'sets caps, starts work', hover: 'Where a customer starts sessions, sets caps and follows them'}
+    - {id: api, label: Session API, kind: edge, layer: 1, note: 'starts, stops, streams', hover: 'Starts, extends, pauses and resumes sessions, and streams their events'}
+    - {id: runtime, label: Agent runtime, kind: worker, lane: write, layer: 2, note: runs each step, hover: 'Runs each session a step at a time: a model call, then a tool'}
+    - {id: watcher, label: Drift watcher, kind: worker, lane: read, note: sees limits coming, layer: 4, reveal: watch, hover: 'Works out each session''s spend and time from its recent rate, and alerts'}
+    - {id: context, label: Context builder, kind: service, lane: write, layer: 3, note: builds each prompt, reveal: context, hover: 'Builds each step''s prompt in a fixed order, swapping old tool results for short lines'}
+    - {id: compactor, label: Compactor, kind: worker, lane: write, layer: 4, note: sums up finished steps, reveal: context, hover: 'Folds a full block of steps into a summary and adds its decisions to the kept part'}
+    - {id: replay, label: Rerun checker, kind: worker, lane: read, layer: 1, note: checks shorter prompts, reveal: replay, hover: 'Has the runtime run a sample of steps again with fuller prompts and no tools, and compares the next action'}
+    - {id: budget, label: Budget service, kind: service, lane: write, layer: 6, note: sets money aside first, reveal: budget, hover: 'Sets a call''s largest cost aside against the session and the customer, or refuses'}
+    - id: scheduler
+      label: Scheduler
+      kind: service
+      lane: write
+      layer: 5
+      note: every call passes here
+      hover: 'Every model call passes here, so a call nobody paid for never reaches a model'
+      compartments:
+      - title: the queue
+        lines:
+        - {text: calls by when they are due, reveal: order}
+        - {text: 'routine kinds → the faster model', reveal: order}
+        - {text: a share per customer when short, reveal: order}
+    - {id: session-store, label: Session store, kind: storage, layer: 5, note: 'every step, kept whole', reveal: context, hover: 'Each session''s blocks, the full tool results behind its short lines, and where it stopped'}
+    - {id: gateway, label: Model gateway, kind: service, lane: write, layer: 6, note: meters and routes calls, hover: 'Meters tokens and routes to providers'}
+    - {id: models, label: Models, kind: external, layer: 7, note: write the next action, hover: 'The hosted models'}
+    - id: budget-store
+      label: Budget store
+      kind: database
+      layer: 7
+      note: caps and money spent
+      reveal: data
+      hover: 'Caps, spend and money set aside per session and per customer, changed atomically'
+      compartments:
+      - title: each session and customer
+        lines:
+        - {text: 'session → cap, spent', reveal: data}
+        - {text: 'its customer and tier', reveal: data}
+        - {text: 'customer, month → cap, spent', reveal: data}
+        - {text: 'money held for calls in flight', reveal: budget}
+        - {text: 'hold → amount, attempt, expiry', reveal: budget}
+        - {text: 'pace and progress lately', reveal: watch}
+    - {id: alerts, label: Team alerts, kind: external, layer: 7, note: the customer's team, reveal: watch, hover: 'Where a customer''s team hears that a session is heading for a limit'}
+    edges:
+    - {from: app, to: api, label: starts or extends a session}
+    - {from: api, to: runtime, label: runs the session}
+    - {from: api, to: budget, label: sets the caps}
+    - {from: runtime, to: context, label: asks for the next prompt}
+    - {from: runtime, to: scheduler, label: sends each model call}
+    - {from: context, to: session-store, label: keeps every step}
+    - {from: context, to: compactor, label: hands over a full block, async: true}
+    - {from: compactor, to: scheduler, label: asks for a summary}
+    - {from: compactor, to: session-store, label: saves the summary}
+    - {from: replay, to: runtime, label: runs a sampled step again}
+    - {from: watcher, to: budget-store, label: reads spend and pace}
+    - {from: watcher, to: alerts, label: warns the team}
+    - {from: budget, to: budget-store, label: sets money aside or refuses}
+    - {from: scheduler, to: budget, label: asks to set money aside}
+    - {from: scheduler, to: gateway, label: lets calls through}
+    - {from: gateway, to: models, label: sends the prompt}
+    - {from: gateway, to: budget-store, label: records what each call cost, async: true}
+
+- id: step
+  form: sequence
+  title: One step of a session, from prompt to settled cost
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: runtime, of: diagram}
+    - {id: context, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: models, of: diagram}
+    messages:
+    - {from: runtime, to: context, label: 'next prompt?', detail: 'The runtime of session {{given.session_ids[0]}} asks for the next step''s prompt. The builder turns the last tool result into its stub and appends the newest one.'}
+    - {from: context, to: runtime, label: the prompt, reply: true, detail: 'An average prompt is {{compact_context}}, and all but its last {{fresh_tokens}} match the step before, so the rest is read from the cache.'}
+    - {from: runtime, to: scheduler, label: 'call, due time', detail: 'The call carries its session, its counted input, its output limit, its tier and the time its step is due.'}
+    - {from: scheduler, to: budget, label: 'hold {{given.held[0]}}', detail: 'Before queueing, the scheduler asks to hold the worst case, {{given.held[0]}} dollars for this call and {{reserve_call}} on average: the input at the fresh price plus the output limit at the output price.'}
+    - {from: budget, to: scheduler, label: '{{given.hold_ids[0]}}', reply: true, detail: 'The hold {{given.hold_ids[0]}} is taken against the session and its customer in one atomic step, or refused if either would pass its cap.'}
+    - {from: scheduler, to: gateway, label: send when free, detail: 'When a slot is free, the earliest deadline goes first. A routine step may go to the small model.'}
+    - {from: gateway, to: models, label: the prompt, detail: 'The gateway sends the prompt with the output limit the hold was sized for, so the call cannot cost more than was held.'}
+    - {from: models, to: gateway, label: tokens, reply: true, detail: 'About {{output_tokens}} stream back, in {{model_s}} of model time on an ordinary day.'}
+    - {from: gateway, to: scheduler, label: output, reply: true, detail: 'The gateway writes the call''s usage, keyed by {{given.hold_ids[0]}}, and that record settles the hold at the true cost, {{given.actual_1}} dollars.'}
+    - {from: scheduler, to: runtime, label: output, reply: true, detail: 'The runtime runs the tool the model asked for, about {{tool_s}}, and hands the step to the builder.'}
+
+- id: compact
+  form: sequence
+  title: A block of steps folded into a summary
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: context, of: diagram}
+    - {id: compactor, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: session-store, of: diagram}
+    messages:
+    - {from: context, to: compactor, label: 'block {{given.block_nos[2]}} is full', detail: 'Block {{given.block_nos[2]}} of the session reaches {{block_steps}}. The session goes on while the summary is written.'}
+    - {from: compactor, to: session-store, label: read the block, detail: 'It reads the block''s steps with their stubs, and the pinned part, so the summary knows what the task needs.'}
+    - {from: session-store, to: compactor, label: steps, reply: true, detail: 'The steps come back with the ids of the tool results their stubs stand for.'}
+    - {from: compactor, to: scheduler, label: sum it up, detail: 'It asks for a summary of {{summary_tokens}} at most and a list of the block''s decisions, at low priority, on the small model. The call is held against the session like any other.'}
+    - {from: scheduler, to: compactor, label: summary, reply: true, detail: 'The summary comes back within a few steps, about {{compact_cost}} once shared over the block.'}
+    - {from: compactor, label: check it, detail: 'It checks that every stub id of the block, such as {{given.ref_id}}, is named and that no pinned line was changed, and keeps the raw block if not.'}
+    - {from: compactor, to: session-store, label: save it, detail: 'It writes the summary, adds the new decisions to the pinned part, and marks the block folded.'}
+    - {from: context, to: session-store, label: next prompt, detail: 'The next prompt uses the summary. The prompt changes near its start once here, not every step.'}
+
+- id: cap
+  form: sequence
+  title: A session heading for its cap
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: runtime, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: budget-store, of: diagram}
+    - {id: watcher, of: diagram}
+    - {id: alerts, of: diagram}
+    messages:
+    - {from: watcher, to: budget-store, label: 'spend?', detail: 'Every few seconds the watcher reads each running session''s spend, its holds, its cost per step lately, and the plan progress the runtime reported.'}
+    - {from: budget-store, to: watcher, label: spend, reply: true, detail: 'One read covers every running session of a customer.'}
+    - {from: watcher, label: time left, detail: 'It works out the time left to the cap at the recent rate, and what the whole task will cost at its progress so far.'}
+    - {from: watcher, to: alerts, label: warn, detail: 'When the cap is less than {{alert_lead}} away, or the task will cost more than its cap, the customer''s team hears, once per session.'}
+    - {from: runtime, to: scheduler, label: next call, detail: 'Later the session sends its next call.'}
+    - {from: scheduler, to: budget, label: hold, detail: 'The scheduler asks to hold its worst case.'}
+    - {from: budget, to: budget-store, label: hold, detail: 'The hold would take session {{given.session_ids[0]}} past its cap of {{given.caps[0]}} dollars: {{given.spent[0]}} is spent already.'}
+    - {from: budget-store, to: budget, label: refused, reply: true, detail: 'The atomic step refuses it, and nothing is spent.'}
+    - {from: budget, to: scheduler, label: refused, reply: true, detail: 'The call never reaches the model.'}
+    - {from: scheduler, to: runtime, label: refused, reply: true, detail: 'The runtime has the builder save a checkpoint, then pauses the session and asks the customer to extend or stop it.'}
+
+- id: expiry
+  form: sequence
+  title: A call whose usage record never arrives
+  reveal:
+  - {id: lost, role: answer, label: the call runs and its record is lost}
+  - {id: after, role: answer, label: the hold runs out of time}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: budget-store, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: models, of: diagram}
+    messages:
+    - {from: scheduler, to: budget, label: 'hold {{given.held[0]}}'}
+    - {from: budget, to: budget-store, label: set it aside}
+    - {from: budget, to: scheduler, label: '{{given.hold_ids[0]}}', reply: true}
+    - {from: scheduler, to: gateway, label: 'send, clock starts'}
+    - {from: gateway, to: budget-store, label: 'still live?'}
+    - {from: gateway, to: models, label: the prompt}
+    - {from: models, to: gateway, label: tokens, reply: true}
+    - {from: gateway, to: budget-store, label: what it cost, lost: true}
+    - {from: budget-store, label: 'expired: counted as spent', reveal: after}
+    - {from: scheduler, to: budget, label: next hold, reveal: after}
+    - {from: budget, to: budget-store, label: does it fit, reveal: after}
+    - {from: gateway, to: budget-store, label: 'late record: {{given.actual_1}}', reveal: after}
+
+- id: failover
+  form: sequence
+  title: The budget store loses the calls in flight
+  reveal:
+  - {id: back, role: setup, label: the store comes back without them}
+  - {id: rebuild, role: answer, label: what happens before the next hold}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: budget-store, of: diagram}
+    - {id: gateway, of: diagram}
+    messages:
+    - {from: budget-store, label: back after a double failure}
+    - {from: gateway, to: budget-store, label: 'running: {{given.hold_ids[1]}}, {{given.held[1]}}', reveal: rebuild}
+    - {from: budget-store, label: counted as spent again, reveal: rebuild}
+    - {from: scheduler, to: budget, label: next hold, reveal: rebuild}
+    - {from: budget, to: budget-store, label: does it fit, reveal: rebuild}
+    - {from: budget-store, to: budget, label: answered only now, reply: true, reveal: rebuild}
+
+- id: stall
+  form: sequence
+  title: A running call stops streaming
+  reveal:
+  - {id: stuck, role: setup, label: the call goes quiet}
+  - {id: again, role: answer, label: what the scheduler does}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: models, of: diagram}
+    - {id: budget-store, of: diagram}
+    messages:
+    - {from: scheduler, to: gateway, label: 'try {{given.attempts[0]}}, {{given.hold_ids[0]}}'}
+    - {from: gateway, to: models, label: the prompt}
+    - {from: models, to: gateway, label: nothing comes, lost: true}
+    - {from: scheduler, to: gateway, label: 'cancel try {{given.attempts[0]}}', reveal: again}
+    - {from: scheduler, to: budget, label: 'hold for try {{given.attempts[1]}}', reveal: again}
+    - {from: budget, to: scheduler, label: '{{given.hold_ids[1]}}', reply: true, reveal: again}
+    - {from: scheduler, to: gateway, label: 'try {{given.attempts[1]}}, {{given.hold_ids[1]}}', reveal: again}
+    - {from: gateway, to: budget-store, label: 'try {{given.attempts[0]}} settles on what was billed', reveal: again}
+
+- id: resume
+  form: sequence
+  title: The customer extends a paused session
+  reveal:
+  - {id: paused, role: setup, label: a session stopped at its cap}
+  - {id: extend, role: answer, label: how it picks up again}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: runtime, of: diagram}
+    - {id: context, of: diagram}
+    - {id: session-store, of: diagram}
+    messages:
+    - {from: session-store, label: paused}
+    - {from: app, to: api, label: 'extend {{given.session_ids[0]}}', reveal: extend}
+    - {from: api, to: budget, label: raise cap, reveal: extend}
+    - {from: api, to: runtime, label: go on, reveal: extend}
+    - {from: runtime, to: context, label: 'prompt?', reveal: extend}
+    - {from: context, to: session-store, label: saved place, reveal: extend}
+    - {from: context, to: runtime, label: read cold, reply: true, reveal: extend}
+
+- id: step-cost
+  form: chart
+  title: What one step costs, by part
+  caption: 'Dollars per step for each part of a step, at the chosen prices'
+  reveal:
+  - {id: parts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Cached prompt', value: '{{cached_cost}}'}
+      - {label: Fresh tail, value: '{{fresh_cost}}', tone: accent}
+      - {label: Output, value: '{{output_cost}}', tone: bad}
+      - {label: Block close, value: '{{compact_cost}}'}
+
+- id: schema
+  form: network
+  title: What the budgeting layer keeps
+  caption: 'What the layer stores, with example rows'
+  reveal:
+  - {id: core, role: answer, label: sessions and customers}
+  - {id: holds, role: answer, label: what is held before a call}
+  - {id: blocks, role: answer, label: what a prompt is built from}
+  network:
+    style: tables
+    nodes:
+    - id: session-rows
+      label: sessions
+      note: 'One row per session, in the budget store beside its customer''s row.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: session_id, sub: text, badge: pk, note: Made when the session starts}
+        - {text: customer_id, sub: text, badge: index, note: Whose budget it also draws on}
+        - {text: tier, sub: text, note: 'interactive or background, which sets its step deadline'}
+        - {text: state, sub: text, note: 'running or ended'}
+        - {text: cap, sub: dollars, note: Set by the customer}
+        - {text: spent, sub: dollars, note: Settled so far}
+        - {text: held, sub: dollars, note: Held for calls in flight, reveal: holds}
+      - title: example rows
+        columns: [session_id, customer_id, cap, spent]
+        lines:
+        - cells: ['{{given.session_ids[0]}}', '{{given.customer_ids[0]}}', '{{given.caps[0]}}', '{{given.spent[0]}}']
+        - cells: ['{{given.session_ids[1]}}', '{{given.customer_ids[1]}}', '{{given.caps[1]}}', '{{given.spent[1]}}']
+    - id: customer-rows
+      label: customer_budgets
+      note: 'One row per customer and month.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: customer_id, sub: text, badge: pk}
+        - {text: month, sub: text, badge: pk, note: The period the cap covers}
+        - {text: cap, sub: dollars, note: What the customer allows this month}
+        - {text: spent, sub: dollars, note: Settled so far}
+        - {text: held, sub: dollars, note: 'Held across all its sessions'' calls', reveal: holds}
+      - title: example rows
+        columns: [customer_id, cap, spent]
+        lines:
+        - cells: ['{{given.customer_ids[0]}}', '{{given.month_cap_1}}', '{{given.month_spent_1}}']
+        - cells: ['{{given.customer_ids[1]}}', '{{given.month_cap_2}}', '{{given.month_spent_2}}']
+    - id: hold-rows
+      label: holds
+      reveal: holds
+      note: 'One row per call attempt, from the hold until its usage settles it.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: hold_id, sub: text, badge: pk, note: Travels with the call to the gateway}
+        - {text: session_id, sub: text, badge: index}
+        - {text: attempt, sub: int, note: 'A retried call is a new hold, never the old one again'}
+        - {text: amount, sub: dollars, note: The worst case held}
+        - {text: actual, sub: dollars, note: 'The metered cost, once settled'}
+        - {text: expires_at, sub: time, note: 'Set again when the call is dispatched'}
+        - {text: state, sub: text, note: 'held, settled, or presumed spent once expired'}
+      - title: example rows
+        columns: [hold_id, attempt, amount, actual]
+        lines:
+        - cells: ['{{given.hold_ids[0]}}', '{{given.attempts[0]}}', '{{given.held[0]}}', '{{given.actual_1}}']
+        - cells: ['{{given.hold_ids[1]}}', '{{given.attempts[1]}}', '{{given.held[1]}}', …]
+    - id: block-rows
+      label: context_blocks
+      reveal: blocks
+      note: 'The parts a session''s prompt is built from, in the session store, in prompt order.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: session_id, sub: text, badge: pk}
+        - {text: block_no, sub: int, badge: pk, note: Its place in the prompt}
+        - {text: kind, sub: text, note: 'pinned, summary or open'}
+        - {text: tokens, sub: int, note: Its size in the prompt}
+        - {text: refs, sub: text list, note: Ids of full tool results its stubs stand for}
+      - title: example rows
+        columns: [block_no, kind, tokens, refs]
+        lines:
+        - cells: ['{{given.block_nos[0]}}', pinned, '{{given.block_tokens[0]}}', …]
+        - cells: ['{{given.block_nos[1]}}', summary, '{{given.block_tokens[1]}}', '{{given.ref_id}}']
+        - cells: ['{{given.block_nos[2]}}', open, '{{given.block_tokens[2]}}', …]
+
+- id: race
+  form: row
+  title: Many sessions of one customer call at once
+  reveal:
+  - {id: spike, role: example, label: a customer near its limit}
+  - {id: read-first, role: answer, label: 'reading what is left, then calling'}
+  - {id: hold-first, role: answer, label: setting money aside before calling}
+  data:
+    derive:
+    - {name: money_left, formula: 'month_cap_1 - month_spent_1'}
+  row:
+    strips:
+    - label: '{{given.customer_ids[0]}} this month'
+      cells:
+      - {text: '{{given.money_left}}', sub: dollars left}
+      - {text: '{{burst_sessions}}', sub: about to call}
+      - {text: '{{step_cost}}', sub: a usual call}
+    - label: Each reads what is left, then calls
+      reveal: read-first
+      cells:
+      - {text: 'all see {{given.money_left}}', sub: and start}
+      - {text: '{{burst_spend}}', sub: spent, tone: bad}
+      - {text: '{{burst_holds}}', sub: 'at worst, every call long', tone: bad}
+    - label: Each sets its largest possible cost aside first
+      reveal: hold-first
+      cells:
+      - {text: '{{reserve_call}}', sub: held per call}
+      - {text: those that fit, sub: start}
+      - {text: the rest wait, sub: never past the cap, tone: good}
+
+- id: context
+  form: chart
+  title: How big one prompt gets, against the window
+  caption: 'Tokens one call reads, two ways, against the most a call can take'
+  reveal:
+  - {id: limit, role: setup, label: the most one call can take}
+  - {id: ways, role: answer, label: the history kept whole and compacted}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Context window, value: '{{context_window}}'}
+      - {label: 'Whole history, last step', value: '{{full_context_session}}', tone: bad, reveal: ways}
+      - {label: 'Compacted, average step', value: '{{compact_context}}', tone: good, reveal: ways}
+
+- id: keep-cost
+  form: chart
+  title: One step's cost under three ways of keeping history
+  caption: 'Dollars per step at the chosen prices, cache warm'
+  reveal:
+  - {id: costs, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Whole, window full', value: '{{full_step_cost}}', tone: bad}
+      - {label: Last block only, value: '{{slide_step_cost}}', tone: bad}
+      - {label: 'Stubs, blocks, pinned', value: '{{step_cost}}', tone: good}
+
+- id: prompt-parts
+  form: row
+  title: What one step's prompt holds, in order
+  reveal:
+  - {id: adds, role: example, label: what one step adds}
+  - {id: parts, role: answer, label: the prompt's parts}
+  - {id: changes, role: answer, label: what changes from step to step}
+  - {id: closes, role: answer, label: when a block closes}
+  row:
+    strips:
+    - label: What one step adds
+      cells:
+      - {text: '{{output_tokens}}', sub: the model's reasoning and call}
+      - {text: '{{tool_tokens}}', sub: the tool's result}
+    - label: The start of the prompt
+      reveal: parts
+      cells:
+      - {text: '{{prefix_tokens}}', sub: instructions and tools}
+      - {text: '{{pinned_tokens}}', sub: task and decisions}
+      - {text: '{{summaries_avg}}', sub: block summaries}
+    - label: The end of the prompt
+      reveal: parts
+      cells:
+      - {text: '{{block_avg}}', sub: open block as stubs}
+      - {text: '{{tool_tokens}}', sub: newest result whole, tone: accent}
+    - label: At the next step
+      reveal: changes
+      cells:
+      - {text: the start, sub: unchanged, tone: good}
+      - {text: last result to a stub, sub: '{{stub_tokens}}'}
+      - {text: new result, sub: read fresh, tone: accent}
+    - label: When the open block is full
+      reveal: closes
+      cells:
+      - {text: one more summary, sub: 'and its decisions pinned'}
+      - {text: open block emptied}
+      - {text: new result, sub: read fresh, tone: accent}
+
+- id: replay-case
+  form: row
+  title: Two sampled steps and what the agent did next
+  reveal:
+  - {id: sample, role: example, label: two sampled steps}
+  - {id: actions, role: answer, label: the next action each way}
+  - {id: rate, role: answer, label: across the week's sample}
+  row:
+    strips:
+    - label: 'Step {{given.replay_steps[0]}} of a session'
+      cells:
+      - {text: '{{given.compact_tok[0]}}', sub: tokens as sent}
+      - {text: '{{given.fuller_tok[0]}}', sub: tokens as sent in the second run}
+    - label: Its next action
+      reveal: actions
+      cells:
+      - {text: edit auth config, sub: compacted}
+      - {text: edit auth config, sub: fuller}
+      - {text: agree, tone: good}
+    - label: 'Step {{given.replay_steps[1]}} of another'
+      cells:
+      - {text: '{{given.compact_tok[1]}}', sub: tokens as sent}
+      - {text: '{{given.fuller_tok[1]}}', sub: tokens as sent in the second run}
+    - label: Its next action
+      reveal: actions
+      cells:
+      - {text: add retries, sub: compacted}
+      - {text: leave retries off, sub: fuller}
+      - {text: differ, tone: bad}
+      then: 'The user had said no retries, and the block summary dropped it'
+    - label: Across the week's sample
+      reveal: rate
+      cells:
+      - {text: '{{agree_rate}}', sub: share of next actions that agree, tone: accent}
+      - {text: '{{replay_noise}}', sub: a change chance can show}
+
+- id: step-time
+  form: chart
+  title: One interactive step's time, four ways
+  caption: 'Seconds from a step''s start to its tool result: ordinary, busy, busy with a spike, sessions as in an ordinary hour'
+  reveal:
+  - {id: days, role: setup, label: an ordinary day and a busy provider}
+  - {id: spike, role: answer, label: 'a spike, two ways of ordering calls'}
+  chart:
+    x: {kind: number, label: 's after the step starts'}
+    bands:
+    - id: ordinary
+      label: Ordinary day
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{model_s}}', label: model}
+      - {start: '{{model_s}}', end: '{{step_s}}', label: tool}
+    - id: busy
+      label: Provider busy
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{slow_model_s}}', label: model, tone: accent}
+      - {start: '{{slow_model_s}}', end: '{{slow_step_s}}', label: tool}
+    - id: fifo
+      label: 'Busy and a spike, arrival order'
+      ends: half
+      reveal: spike
+      spans:
+      - {start: '{{given.zero}}', end: '{{slow_step_s}}', label: the step}
+      - {start: '{{slow_step_s}}', end: '{{fifo_step_s}}', label: waiting for a slot, tone: bad}
+    - id: deadline
+      label: 'Busy and a spike, soonest due first'
+      ends: half
+      reveal: spike
+      spans:
+      - {start: '{{given.zero}}', end: '{{slow_step_s}}', label: 'the step, no wait', tone: good}
+
+- id: drift
+  form: chart
+  title: When two sessions get their warning
+  caption: 'Minutes from a session''s start to its cap, for two sessions'
+  reveal:
+  - {id: sessions, role: setup, label: two sessions heading for one cap}
+  - {id: warnings, role: answer, label: when each rule warns}
+  chart:
+    x: {kind: number, label: 'min after the session starts'}
+    bands:
+    - id: steady
+      label: Usual spend
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{cap_min_steady}}', label: spending to the cap}
+      - {start: '{{warn_min_steady}}', end: '{{cap_min_steady}}', label: share rule warns, reveal: warnings}
+    - id: runaway
+      label: Every step a full window
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{cap_min_run}}', label: spending to the cap, tone: bad}
+      - {start: '{{warn_min_run}}', end: '{{cap_min_run}}', label: share rule warns, tone: bad, reveal: warnings}
+      - {start: '{{alert_min_run}}', end: '{{cap_min_run}}', label: alert with lead, tone: good, reveal: warnings}

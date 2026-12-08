@@ -1,0 +1,102 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: runs_month, label: 'Training runs started a month, a search''s small runs among them', value: 800, unit: runs/month}
+    - {id: run_hours, label: Length of an average run, value: 30, unit: h}
+    - {id: train_series, label: 'Metrics the training loop logs, each one point a step', value: 100, unit: series}
+    - {id: step_s, label: Time of one training step in an average run, value: 0.25, unit: s}
+    - {id: machines, label: Machines in an average run, value: 4, unit: machines}
+    - {id: sys_rate, label: 'Points per second of one machine''s system metrics', value: 5, unit: points/s}
+    - {id: sweep_runs, label: Small runs one search over settings starts at once, value: 200, unit: runs}
+    - {id: trial_rate, label: Points per second of one of those small runs, value: 200, unit: points/s}
+    - {id: node_points, label: Points per second one ingest node can take, value: 50000, unit: points/s}
+    - {id: machine_price, label: 'Price of one machine of eight accelerators an hour, round', value: 20, unit: '$/machine-hour'}
+    - {id: target_util, label: Share of its capacity each ingest node is sized to use, value: 0.5}
+    - {id: point_bytes, label: 'Bytes of one stored point, step and value compressed', value: 8, unit: bytes}
+    - {id: rollup_stats, label: 'Values kept for each bucket of a coarser level: min, max, sum, count, last', value: 5, unit: values}
+    - {id: rollup_factor, label: Points folded into one bucket of the first coarser level, value: 10, unit: x}
+    - {id: file_bytes, label: 'Console logs and small files of one run, compressed', value: 500000000, unit: bytes}
+    - {id: ckpt_bytes, label: 'One checkpoint of an average run, weights and optimizer state', value: 40000000000, unit: bytes}
+    - {id: ckpts_saved, label: Checkpoints an average run saves, value: 30, unit: checkpoints}
+    - {id: ckpts_kept, label: 'Checkpoints kept after a run ends: the final and the best', value: 2, unit: checkpoints}
+    - {id: horizon_months, label: Months of runs the costs are worked out over, value: 36, unit: months}
+    - {id: hot_months, label: Months full points and logs stay on fast storage after a run ends, value: 3, unit: months}
+    - {id: cold_months, label: Months after a run ends that its bulky parts move to the archive tier, value: 12, unit: months}
+    - {id: hot_price, label: 'Fast storage, three copies, per GB a month', value: 0.3, unit: '$/GB-month'}
+    - {id: warm_price, label: Object storage per GB a month, value: 0.02, unit: '$/GB-month'}
+    - {id: cold_price, label: 'Archive storage per GB a month, restored in hours', value: 0.002, unit: '$/GB-month'}
+    - {id: rtt_s, label: One round trip to a tracker service inside the data centre, value: 0.005, unit: s}
+    - {id: hook_s, label: 'Time a step spends handing off its metrics: start a copy to host memory, append', value: 0.00015, unit: s}
+    - {id: spill_bytes, label: Local disk the client library may fill when the tracker is out of reach, value: 2000000000, unit: bytes}
+    - {id: overlay_runs, label: Runs drawn on one comparison chart, value: 50, unit: runs}
+    - {id: long_run_h, label: Length of a long run of three weeks, value: 504, unit: h}
+    - {id: scan_bps, label: Compressed bytes one core reads and folds per second, value: 1000000000, unit: bytes/s}
+    - {id: row_bytes, label: 'One run''s flattened settings and summaries as a row', value: 60000, unit: bytes}
+    - {id: table_cols, label: Columns one comparison table asks for, value: 8, unit: columns}
+  formulas:
+    - {id: concurrent_runs, label: Runs logging at once on average, formula: 'runs_month * run_hours / (MONTH / HOUR)', unit: runs}
+    - {id: run_points_s, label: Points per second of one average run, formula: 'train_series / step_s + machines * sys_rate', unit: points/s}
+    - {id: fleet_points_s, label: Points per second across the runs logging at once, formula: 'concurrent_runs * run_points_s', unit: points/s}
+    - {id: sweep_points_s, label: Points per second of one search over settings, formula: 'sweep_runs * trial_rate', unit: points/s}
+    - {id: peak_points_s, label: Points per second at peak with a search running, formula: 'fleet_points_s + sweep_points_s', unit: points/s}
+    - {id: ingest_nodes, label: Ingest nodes for the peak at the target use, formula: 'ceil(peak_points_s / (node_points * target_util))', unit: nodes}
+    - {id: spare_points_s, label: 'What those nodes take beyond the steady load, at the target use', formula: 'ingest_nodes * node_points * target_util - fleet_points_s', unit: points/s, aside: true}
+    - {id: drain_ratio, label: 'Hours to drain each hour of backlog at that spare rate', formula: 'fleet_points_s / spare_points_s', unit: x, aside: true}
+    - {id: log_bytes_s, label: Bytes per second the point log and the series store take at peak, formula: 'peak_points_s * point_bytes', unit: bytes/s, aside: true}
+    - {id: sync_step_s, label: Time a step would wait if every log call waited a round trip, formula: 'train_series * rtt_s', unit: s}
+    - {id: sync_slowdown, label: That wait against the step itself, formula: 'sync_step_s / step_s', unit: x}
+    - {id: sync_batch_share, label: One round trip a step against the step, formula: 'rtt_s / step_s', aside: true}
+    - {id: accel_month, label: 'What the runs cost in accelerators, a month', formula: 'runs_month * run_hours * machines * machine_price', unit: '$/month'}
+    - {id: sync_batch_cost, label: 'That one round trip a step, in accelerator time a month', formula: 'accel_month * sync_batch_share', unit: '$/month'}
+    - {id: buffered_ratio, label: The step against the time it spends handing off its metrics, formula: 'step_s / hook_s', unit: x}
+    - {id: disk_cover_h, label: How long the local disk covers it after that, formula: 'spill_bytes / point_bytes / run_points_s / HOUR', unit: h}
+    - {id: run_points, label: Points one average run logs, formula: 'run_points_s * run_hours * HOUR', unit: points}
+    - {id: run_point_bytes, label: Bytes of one run's points, formula: 'run_points * point_bytes', unit: bytes}
+    - {id: level_factor, label: 'Points behind one bucket of the second level, the one a whole-run chart reads', formula: 'rollup_factor * rollup_factor', unit: x, aside: true}
+    - {id: run_rollup_bytes, label: 'Bytes of its coarser levels: the first, nine tenths of them', formula: 'run_point_bytes * rollup_stats / rollup_factor', unit: bytes}
+    - {id: coarse_bytes, label: Bytes of the levels a whole-run chart reads and coarser, formula: 'run_point_bytes * rollup_stats / level_factor', unit: bytes, aside: true}
+    - {id: run_bytes, label: Bytes the tracker itself keeps for one run, formula: 'run_point_bytes + run_rollup_bytes + file_bytes', unit: bytes}
+    - {id: run_ckpt_saved, label: Bytes of every checkpoint one run saves, formula: 'ckpt_bytes * ckpts_saved', unit: bytes}
+    - {id: run_ckpt_kept, label: Bytes of the checkpoints kept from one run, formula: 'ckpt_bytes * ckpts_kept', unit: bytes}
+    - {id: runs_total, label: Runs kept over the horizon, formula: 'runs_month * horizon_months', unit: runs}
+    - {id: tracker_total, label: 'The tracker''s own bytes over the horizon', formula: 'runs_total * run_bytes', unit: bytes}
+    - {id: all_hot_cost, label: 'Those bytes all on fast storage, a month', formula: 'tracker_total / GB * hot_price', unit: '$/month'}
+    - {id: tier_hot_cost, label: 'Fast storage: the last months in full, every run''s coarse levels', formula: '(runs_month * hot_months * run_bytes + runs_total * coarse_bytes) / GB * hot_price', unit: '$/month', aside: true}
+    - {id: tier_warm_cost, label: Object storage for runs between those ages, formula: 'runs_month * (cold_months - hot_months) * run_bytes / GB * warm_price', unit: '$/month', aside: true}
+    - {id: tier_cold_cost, label: Archive storage for the oldest runs, formula: 'runs_month * (horizon_months - cold_months) * run_bytes / GB * cold_price', unit: '$/month', aside: true}
+    - {id: tier_cost, label: 'The tracker''s bytes on three tiers by age, a month', formula: 'tier_hot_cost + tier_warm_cost + tier_cold_cost', unit: '$/month'}
+    - {id: ckpt_all_cost, label: 'Every saved checkpoint kept in object storage, the bill at the horizon', formula: 'runs_total * run_ckpt_saved / GB * warm_price', unit: '$/month'}
+    - {id: ckpt_policy_cost, label: 'Final and best only, archived after a year, a month', formula: '(runs_month * cold_months * warm_price + runs_month * (horizon_months - cold_months) * cold_price) * run_ckpt_kept / GB', unit: '$/month'}
+    - {id: ckpt_share, label: That bill against what the runs cost in accelerators, formula: 'ckpt_policy_cost / accel_month', aside: true}
+    - {id: held_ckpt_cost, label: 'One more checkpoint held in object storage, a month', formula: 'ckpt_bytes / GB * warm_price', unit: '$/month', aside: true}
+    - {id: series_points, label: Points in one metric of an average run, formula: 'run_hours * HOUR / step_s', unit: points}
+    - {id: overlay_raw_points, label: Points behind one metric drawn for every run on the chart, formula: 'overlay_runs * series_points', unit: points}
+    - {id: overlay_raw_bytes, label: Bytes of those points, formula: 'overlay_raw_points * point_bytes', unit: bytes}
+    - {id: raw_scan_s, label: Time one core takes to fold those points for the chart, formula: 'overlay_raw_bytes / scan_bps', unit: s}
+    - {id: overlay_values, label: Values read from the coarser level for the same chart, formula: 'overlay_raw_points * rollup_stats / level_factor', unit: values}
+    - {id: long_scan_s, label: The same fold for runs of three weeks, formula: 'raw_scan_s * long_run_h / run_hours', unit: s, aside: true}
+    - {id: overlay_s, label: 'Time for that chart from the coarser level, on one core', formula: 'overlay_values * point_bytes / scan_bps + rtt_s', unit: s}
+    - {id: table_row_scan_s, label: Time to read every run's whole row for a table, formula: 'runs_total * row_bytes / scan_bps', unit: s}
+    - {id: table_col_scan_s, label: Time to read only the columns the table asks for, formula: 'runs_total * table_cols * point_bytes / scan_bps', unit: s}
+rubric:
+  strong:
+    - Makes logging one line and captures code with its uncommitted changes, resolved settings, data snapshot ids and the image digest at start, with no help from the person
+    - Keeps every log call off the network with a bounded buffer and a local spill, shows its cost per step and how long it covers an outage, and never blocks training
+    - Sums the points per second over the runs logging at once and a search over settings, and sizes ingest from it with headroom
+    - Seals each run's inputs once, links model versions to checkpoints to runs to inputs, names what breaks the chain and refuses or flags it
+    - Downsamples by keeping the min and max of each bucket, reads precomputed levels for a whole-run chart, and keeps settings and summaries in a columnar table
+    - Works out storage per run, sees that checkpoints dwarf the tracker's own bytes, tiers by age, and never deletes what a registered model needs
+  weak:
+    - Asks researchers to call a log function for each input and hopes they do
+    - Sends every log call to a server while the training step waits
+    - Stores a branch name or a table name as the data and code of a run
+    - Draws every raw point of fifty runs in the browser, or averages buckets so loss spikes vanish
+    - Keeps everything forever on one tier, or deletes old runs by age alone
+commonMistakes:
+  - Sending each metric to the server from the training loop, so a slow network or an outage slows or stops training
+  - Recording a branch, a table name or an image tag as a run's inputs, so the record still points somewhere after that thing has changed
+  - Letting a run's inputs be edited after it starts, so a model's history can be rewritten after it ships
+  - Averaging points into buckets for a chart, so a loss spike of a few steps disappears from the view
+  - Deleting runs by age, so a checkpoint or dataset behind a model in use is lost
+  - Sizing only the metrics and missing that checkpoints are most of the bytes
+vocabulary: [local file, uncommitted changes, resolved settings, dataset manifest, image digest, sequence number, attempt number, edges table, ids that can't change, min and max per bucket, coarser level, columnar table, storage tier, hold, restore]

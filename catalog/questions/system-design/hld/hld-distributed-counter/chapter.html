@@ -1,0 +1,236 @@
+<section step="1">
+<p>A counter sounds like the easiest thing in a system: one number, add one. The trouble is that a number people watch is judged by its mistakes. A like that never shows, or a count that jumps back, looks broken even when it is off by one. And the counters people care about most are the ones that get hit hardest, all at once, on one row. So the real question is how to take a flood of small changes to one number, keep every one of them through crashes and retries, and still answer a read in a few milliseconds. We start by finding out how exact the number must be, and how fast it must move.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many changes, and how many reads?</p><p><b>Interviewer:</b> About {{avg_updates}} over a day and {{peak_updates}} at the evening peak. Every post shown shows its counts, so reads reach {{peak_reads}}.</p></div>
+<div class="talk"><p><b>You:</b> How hot can one counter get?</p><p><b>Interviewer:</b> A post or a video that goes viral can take {{viral_updates}} on its own, and be read {{viral_reads}}.</p></div>
+<div class="talk"><p><b>You:</b> How exact, and how fresh?</p><p><b>Interviewer:</b> Every accepted like must be counted exactly once in the end. A count may be a few seconds behind, but the person who liked should see their own like at once.</p></div>
+<div class="talk"><p><b>You:</b> Who decides whether someone has already liked a post?</p><p><b>Interviewer:</b> A likes service already keeps who likes what, in its own database. Views have no such list: each one is just counted.</p></div>
+<div class="talk"><p><b>You:</b> How many counters are there?</p><p><b>Interviewer:</b> About {{counters}}, and most of them are small.</p></div>
+
+<h3>What we will build</h3>
+<p>A counting service that other services send changes to. It must do four things:</p>
+<ul>
+<li>Take an increment or a decrement for a named counter, and say yes only once it is safe.</li>
+<li>Return the current total of one counter, or of many at once for a page of posts.</li>
+<li>Count a change sent twice, after a timeout, only once.</li>
+<li>Take a viral counter's flood without slowing every other counter.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Nothing lost.</b> Once the service says yes, the change is in the total, whatever crashes afterwards.</li>
+<li><b>Nothing doubled.</b> A resent change, or a crash halfway through adding up, never counts twice.</li>
+<li><b>Fast reads.</b> A few milliseconds for a page of counts, and a viral counter's reads must not land on one machine.</li>
+<li><b>Close to fresh.</b> A count is at most a couple of seconds behind in normal running, and the person who acted sees their own change at once.</li>
+</ul>
+<p>We leave out who liked what (the likes service owns that), counts of unique viewers, counts over a time range, ranking, and telling bots from people. The counter adds up what it is sent; it is never the place that decides whether a like is allowed.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer said, plus a few facts about the machines.</p>
+<div data-estimates="assumptions"></div>
+<p>The sums that follow from those:</p>
+<div data-estimates="sums"></div>
+<p>One number decides the shape of the design. A row that is locked for each update takes about {{row_writes}}, and one viral counter sends {{viral_updates}}: {{viral_over_row}} what a single row can take. {{fig:load}} draws the two to scale, and, once we split the counter, what one of its shards would get against what a log partition is sized for. Everything else in the design follows from not letting that one counter land on one place.</p>
+<figure data-figure="load"></figure>
+<p>The rest is small. The log needs {{partitions}} for the peak with room to spare, each getting about {{partition_peak}}. A week of events, with three copies, is {{log_bytes}}. The store holds {{store_bytes}} with copies, which is {{per_node_bytes}} on each of {{store_nodes}}. The store's size is set by how many reads and writes it serves, not by how much it holds.</p>
+
+<h3>The API</h3>
+<p>Two calls do the work, and a third reads many counters at once.</p>
+<pre><code>POST /counters/{counter_id}/changes
+  body: event_id, delta
+  returns: accepted_at, once the change is stored on three machines</code></pre>
+<p class="note">The caller makes the event id, and sends the same one if it has to resend. The likes service builds it from the person, the post and the version of their like record, which goes up each time they like or unlike, so each real change has its own id and a resend has the same one.</p>
+<pre><code>GET /counters/{counter_id}
+  returns: total, complete_to</code></pre>
+<pre><code>GET /counters?ids=...
+  returns: a total and a complete_to for each</code></pre>
+<p class="note">A feed page asks for the counts of every post on screen in one call. <code>complete_to</code> is a time: every change accepted before it is in the total. The app compares it with the <code>accepted_at</code> of the person's own like.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. An update lives in the log as an event, with the id its caller gave it and the shard it adds to. A counter lives in the store as a handful of shard rows, each holding the sum of its shard's changes and when it was last written; the total is the sum of the rows. The columns that come later in the figure are each the answer to a deep dive: the layout and offset written with each row make a crash harmless, the ids a reader remembers make a resend harmless, and each partition's mark says how complete a total is.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the app. A like goes to the likes service first, which records who likes what and, in the same transaction, writes the change to an outbox. The outbox sends the change to the count writer, and keeps sending it until the writer accepts. A view has no such list, so the app sends it to the writer directly. The writer works out the change's shard from its event id and appends it to that shard's partition of the event log, and says yes once the log has it on three machines. Each partition has one shard reader, which drops repeats, adds up a second of changes for each shard row it owns, and writes them to the count store. The count reader serves the app: it reads all of a counter's shard rows in one call, adds them up, and keeps hot totals for a moment. The count checker compares quiet counters with a copy of the likes they should equal.</p>
+<figure data-figure="diagram"></figure>
+<p>The outbox matters more than it looks. Recording a like and sending its change are two writes to two systems, and a crash between them would leave a like with no count, or a count with no like. Writing the change into the likes database in the same transaction as the like means it is either both or neither, and the sending can be retried for as long as it takes. Reading the likes database's own change feed would do the same job.</p>
+<p>The one real choice in this picture is where the adding up happens. {{fig:where}} compares four places.</p>
+<figure id="where"><table class="compare">
+<thead><tr><th>In the database, one update at a time</th><th>In an in-memory counter store, written behind</th><th>In the writers' memory</th><th class="picked">In readers of a log<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Simple and exact</li></ul></td><td><ul><li>An increment takes microseconds</li></ul></td><td><ul><li>One write a second for a counter</li></ul></td><td class="picked"><ul><li>Safe once the log has it</li><li>One write a second for each shard row</li><li>A crash replays from the log</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>A viral counter waits on one lock</li><li>{{viral_over_row}} what one row takes</li></ul></td><td><ul><li>A crash loses what wasn't written behind yet</li><li>A viral counter is one key on one node</li></ul></td><td><ul><li>A crash loses up to {{lost_buffered}}</li><li>Every writer writes every hot row</li></ul></td><td class="picked"><ul><li>A log to run</li><li>Counts are about {{lag_s}} behind</li></ul></td></tr>
+</tbody></table><figcaption>Four places to add up changes</figcaption></figure>
+<p>The log costs a fleet to run, and a couple of seconds of delay, and it buys the two promises that are hardest to keep: nothing lost and nothing doubled. An in-memory store is fast, but it says yes before the change is anywhere durable.</p>
+
+<h3>Liking a post</h3>
+<p>{{fig:like}} follows one like. The person is told it worked at step 3, as soon as the like and its outbox entry are committed: from there the count will follow. The counter's own yes comes at step 7, when the log has the event on three machines, and only then does the outbox let go of it. The reader picks the event up a moment later and adds it to a running total in memory, and the store is written only once a second, at step 11.</p>
+<figure data-figure="like"></figure>
+
+<h3>Showing a post's count</h3>
+<p>{{fig:read}} is the path that runs {{peak_reads}} at peak. Most reads end at step 2, because the read server already holds a total it summed less than a second ago. Otherwise it reads the counter's shard rows, which sit together in the store, so one call returns them all. The answer carries how complete the total is, which is what lets the app show a person's own like without guessing.</p>
+<figure data-figure="read"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. A counter that goes viral. A restart that must neither lose nor double anything. A resend after a timeout. Reads that stay fast when one counter is read by everyone. And a count that disagrees with the truth, or goes below zero.</p>
+
+<h3>A counter that goes viral</h3>
+<p>Picture one post getting likes from many people in the same second, as in {{fig:hot}}. If the counter is one row, each update takes the row's lock, writes, and lets go. The next waits. At about {{row_writes}} a row, the queue for a counter getting {{viral_updates}} grows by tens of thousands every second, and every request to that row times out.</p>
+<figure data-figure="hot"></figure>
+<h4>Shard rows alone</h4>
+<p>Split the counter into shard rows and send each update to one of them. With {{shards}}, each row gets {{viral_per_shard}}, still {{shard_over_row}} what a row takes if every update writes it. Shards alone would need about {{viral_over_row}} the rows to fix that, and a read would add up every one of them.</p>
+<h4>One reader adds up</h4>
+<p>Put every change for the counter on one partition of a log, and let its reader add them up and write once a second. Adding up {{viral_updates}} in memory is easy for one process. The trouble is everything around it. That partition also carries its share of every other counter, so it takes {{hot_partition}}, {{hot_over_partition}} what a partition is sized for, and its other counters fall behind with the viral one. When that one reader restarts, the whole viral count stops moving until it has caught up. And there is no room left for the counter to grow.</p>
+<h4>Shards, each added up</h4>
+<p>Together the two work. Each event's shard is worked out from its id, and each shard of a counter goes to its own partition of the log: partition number is the counter's home partition plus the shard number, wrapping round. With {{partitions}} and {{shards}}, the shards of one counter always land on different partitions. One shard of the viral counter takes {{shard_share}} of its partition, and that partition's busiest is about {{busiest_partition}}. Each reader adds up a second of its shard and writes once, so the store sees {{viral_writes}} for the viral counter, each folding in about {{folded}}. A reader's restart now stops one of its {{shards}} for about {{restart_s}}, not the whole count.</p>
+<figure id="hot-options"><table class="compare">
+<thead><tr><th></th><th>One row</th><th>Shard rows, each update written</th><th>One reader adds up</th><th class="picked">Shards, each added up<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Load on the busiest place</b></td><td class="bad">{{viral_over_row}} a row</td><td class="bad">{{shard_over_row}} a row</td><td class="bad">{{hot_over_partition}} a partition</td><td class="picked good">{{shard_share}} of a partition</td></tr>
+<tr><td><b>Store writes for the viral counter</b></td><td class="bad">{{viral_updates}}</td><td class="bad">{{viral_updates}}</td><td class="good">One a second</td><td class="picked good">{{viral_writes}}</td></tr>
+<tr><td><b>A reader's restart</b></td><td>No reader</td><td>No reader</td><td class="bad">The whole count stops</td><td class="picked good">One shard stops</td></tr>
+<tr><td><b>Rows a read adds up</b></td><td class="good">One</td><td>{{shards}} or more</td><td class="good">One</td><td class="picked">Up to {{shards}}, in one call</td></tr>
+</tbody></table><figcaption>Four ways to take one counter's flood</figcaption></figure>
+<p>{{fig:hot-options}} puts the four side by side. <b>We choose shards that are each added up by their own reader.</b> Every counter has the same {{shards}}, but a row only exists once a change lands on it, so a small counter has only a few rows and a read of it touches only those. Keeping the number fixed matters more than it looks: the shard comes from the event id, so a resend always lands on the same shard and the same reader, which is what lets the reader drop it.</p>
+<div class="talk"><p><b>Interviewer:</b> Two viral posts happen to share a home partition. Does that partition fall over?</p><p><b>You:</b> Their shards land on the same partitions, one of each counter's shards on each, so that partition takes {{partition_peak}} plus two shards, still below what it is sized for. The most one counter can take with this layout is {{counter_max}}, because each of its shards needs room on a partition that is also serving everything else.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A counter beyond {{counter_max}}.</b> A live event's view count could pass it. The writer can then add up that counter's views for a tenth of a second before appending one event. A writer crash loses that tenth of a second of views, which is acceptable for views and never done for likes.</li>
+<li><b>Views from bots.</b> A script can send views as fast as the writer takes them. The writer limits views per viewer and per address, and a separate job that finds bot traffic later sends corrections through the log.</li>
+</ul>
+
+<h3>A restart that loses nothing and adds nothing twice</h3>
+<p>A reader holds up to a second of additions in memory. If it adds up and writes, then crashes before it records how far it has read, the next reader starts from the old read point and sees the same events again. If it simply adds them, the row counts them twice. {{fig:replay}} shows a shard row and the events after the read point: three of them were already in the total when the crash came, two were not.</p>
+<figure data-figure="replay"></figure>
+<p>The fix is to store, with each row's total, the position of the last event added into it, and to write both in the same write. A position is two numbers compared in order: the version of the partition layout, then the offset in that layout's partition. A restarted reader reads the row the first time it touches it, and adds only events after that position. The write itself is conditional: set this total and this position, but only if the stored position is lower. So a write that arrives late, from a reader that was thought dead, can never move a row backwards.</p>
+<p>The layout version is what makes that safe when partitions are added. Changing their number moves shards between partitions, and offsets of a new partition mean nothing next to offsets of an old one. So writers stamp each event with the layout they used and move to a new one at an agreed moment. The old partitions drain, their readers hand their recent ids to the new owners, and only then do the new readers start writing. Their first write to each row carries the new layout, which compares higher than anything from the old one, so no late write from the old layout can land after it.</p>
+<figure id="durable-options"><table class="compare">
+<thead><tr><th>Read point saved with the rows in one transaction</th><th>Log first, replay by adding</th><th class="picked">Log first, position in each row<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Exact</li></ul></td><td><ul><li>Nothing accepted is lost</li></ul></td><td class="picked"><ul><li>Nothing lost and nothing doubled</li><li>A late write can't go backwards</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A second's rows sit on many store nodes, so every second needs a transaction across them</li></ul></td><td><ul><li>A crash mid-second adds some events twice</li></ul></td><td class="picked"><ul><li>A row read before its first write after a restart</li><li>A few more bytes a row</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to survive a reader's crash</figcaption></figure>
+<p>{{fig:durable-options}} compares them. <b>We choose the log first, and the position written with the total.</b> The reader records its read point in the log only after a whole second's writes have succeeded, and it is only a hint about where to start: the rows decide what is already in. A restart also has to rebuild the list of recent ids, the subject of the next dive, by re-reading the last few minutes of the partition, {{replay_events}}. That takes about {{restart_s}}, during which writes are still accepted into the log and the partition's counts are that much behind.</p>
+<div class="talk"><p><b>Interviewer:</b> The new reader starts while the old one is only paused, not dead. Both write. What happens to a row?</p><p><b>You:</b> Both read the same partition in the same order, so at any position they hold the same total. Whichever writes the higher position wins, and the other's write is refused because its position is lower. The row can be behind for a moment but never wrong. Fencing the old one off from the log stops it wasting work.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Some writes of a second fail.</b> The reader keeps the read point where it was and writes those rows again next second, with larger totals and later positions.</li>
+<li><b>A partition of the log can't take writes.</b> Changes for shards on it are refused. Likes wait in the likes service's outbox and are sent when it is back; the person has already seen their like. Views may go to another shard of the same counter, since a rare doubled view is acceptable. Rows already written are still read, so counts just stop moving for that shard.</li>
+<li><b>A partition's three log machines are lost together.</b> Events not yet added are gone. Likes are repaired by the checker; views from those seconds are lost. Spread each partition's copies over three racks.</li>
+<li><b>The store itself is lost.</b> Restore last night's copy of the rows, then replay the log from there: each row's position tells the replay what it already holds. That is why the log keeps a week.</li>
+</ul>
+<p>{{fig:outage}} draws the second of those: a like whose partition refuses it. The person was told as soon as the like was committed and still sees their like, the count stops moving for that shard, and the same id goes in once the partition is back.</p>
+<figure data-figure="outage"></figure>
+
+<h3>A resend that counts once</h3>
+<p>The outbox sends a like, the writer stores it, and the answer is lost on the way back. The outbox can't tell that from a change that never arrived, so it sends again. {{fig:retry}} shows the result: the log now holds the same like twice.</p>
+<figure data-figure="retry"></figure>
+<p>The log can't help here. A log that delivers each message once still delivers two messages, because there are two. What makes them one is the event id. The caller makes it, and a resend carries the same one; the likes service builds it from the like record, the app from one playback. The shard comes from the id, so both copies land in the same partition, in front of the same reader. That reader keeps the ids it has added in over the resend window, {{retry_s}}, and skips any id it has seen. At peak that is {{ids_held}} across all readers, {{dedupe_bytes}} of memory, or {{dedupe_per_partition}} on each.</p>
+<p>The window has to be real, not hoped for. The outbox keeps sending until it is accepted, and if the writer were down for an hour its resends would come long after the reader had forgotten the first copy. So the outbox never sends an entry older than {{retry_s}} again. It hands it to the checker instead, which compares that counter with the likes and corrects it whichever way the first send went.</p>
+<figure id="repeat-options"><table class="compare">
+<thead><tr><th>Trust the log to deliver once</th><th>The writer checks a list of ids first</th><th class="picked">The reader drops ids it has seen<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>A repeat never reaches the log</li></ul></td><td class="picked"><ul><li>No extra call on the write path</li><li>The check is in memory, beside the adding up</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A resend is a second message, counted twice</li></ul></td><td><ul><li>A store call for every change</li><li>A crash between marking and appending loses the change</li></ul></td><td class="picked"><ul><li>Ids held in memory for {{retry_s}}</li><li>Rebuilt after a restart or a move</li></ul></td></tr>
+</tbody></table><figcaption>Three places to catch a resent change</figcaption></figure>
+<p>{{fig:repeat-options}} compares them. <b>We choose the reader.</b> It is the only place that sees both copies in order, with no extra call, and the ids it keeps are cheap.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not let the database refuse a duplicate event id?</p><p><b>You:</b> Then every change would be a row of its own, an insert for each of {{peak_updates}} at peak, kept as long as a resend may come. The reader does the same check in memory, because it is the one place every copy of an id passes through.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An id that repeats for a real change.</b> If the id were only the person and the post, a like, an unlike and a like again within {{retry_s}} would drop the second like as a repeat. That is why the version of the like record is in the id: each change gets a new one.</li>
+<li><b>A badly made id.</b> Two different views with the same id count once. Ids must come from the change itself, never from a clock or a counter that can repeat after a restart.</li>
+</ul>
+
+<h3>Reads that stay fast</h3>
+<p>A read adds up a counter's shard rows. That is one call, since the rows sit together, but at {{peak_reads}} it would be a lot of calls, and a viral counter read {{viral_reads}} would send them all to the one store node that holds its rows. So each read server keeps every total it sums for {{near_ttl_s}}, and when many requests miss the same counter at once it sends one store read and lets the others wait for it. {{fig:reads}} shows what reaches the store: about {{store_reads}} in all, and for the viral counter only {{viral_store_reads}}, one a second from each of {{read_servers}}.</p>
+<figure data-figure="reads"></figure>
+<p>The {{near_hit}} of reads answered from held totals has to be earned. Reads spread over {{read_servers}}, and each holds a total for {{near_ttl_s}}, so a counter is answered from memory that often only if it is read about {{held_rate}} or more in all. Those held reads, {{near_hit}} of the total, can then come from at most {{hot_counters}}. A feed shows what is popular right now, so reads do bunch onto a few thousand fresh posts read that hard, and the long tail of older posts mostly misses. If the share fell much lower the store would need more nodes for reads: with no held totals at all, after every read server restarted at once, it would need {{store_nodes_cold}} instead of {{store_nodes}}. That is the case to plan a slow restart for.</p>
+<p>A count is at most about {{lag_s}} behind in normal running: a second waiting to be written, and a second held by a read server. That is within the few seconds the interviewer allowed. The person who acted needs better. Each reader writes, with every second's rows, the time up to which its partition is complete, and a read returns the earliest of those times across the counter's partitions. The app keeps adding the person's own like until that time passes the moment the like was accepted, and for a few seconds after someone acts it never shows them a lower number than it just showed.</p>
+<figure id="read-options"><table class="compare">
+<thead><tr><th>Add up every read in the store</th><th>A second stage keeps one total row</th><th class="picked">Add up rows, keep totals a second<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>As fresh as the rows</li></ul></td><td><ul><li>A read is one row</li></ul></td><td class="picked"><ul><li>A read is one call, or none</li><li>The viral counter costs the store {{viral_store_reads}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A store call for each of {{peak_reads}}</li><li>One node takes the viral counter's reads</li></ul></td><td><ul><li>Another stage, and another delay</li><li>Still one node for the viral counter's reads</li></ul></td><td class="picked"><ul><li>A second older</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to answer a read</figcaption></figure>
+<p>{{fig:read-options}} compares them. <b>We choose adding up the rows on a read and keeping the total for a second.</b> The rows are already the total in a few pieces, so a second stage would only add delay, and it would still need the kept totals for the viral counter.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone refreshes and the like count goes down by one, though nobody unliked. Why?</p><p><b>You:</b> The second read went to a different read server, holding a total a second older. For views, which only rise, the app never shows a lower number than it just showed. For likes, the app sends a person's reads to the same read server for a while, so their count only moves forward unless someone really unliked.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A sum below zero.</b> An unlike can be added on one shard before its like is added on another, so the sum can briefly be one below the truth, even below zero. The reader shows zero; the next second puts it right.</li>
+<li><b>A page of many counters.</b> Each counter's rows sit on their own store node, so the read server asks several nodes at once and waits for the slowest. Totals it holds hide most of that.</li>
+<li><b>A reader far behind.</b> During a restart one partition's mark stops, so every counter with a shard there reports an older complete time, and the app keeps the person's own like on top a little longer. Nothing is wrong, only slower.</li>
+</ul>
+
+<h3>Counts that disagree with the truth</h3>
+<p>The counter adds up what it is sent, so it is only as right as its callers. For likes there is a truth to check against: the likes service knows exactly who likes each post. A count can drift from it through a bug, an outbox entry handed over after the window, or a lost partition. {{fig:drift}} shows a post whose likes and count disagree, though nothing has changed for it since the copy was taken.</p>
+<figure data-figure="drift"></figure>
+<p>Comparing a live count with live likes would look wrong all the time, because a busy count is always a second or two behind. So the checker compares at a fixed moment. Each night the likes service takes a copy of its likes, counted per post as of that moment. A counter qualifies when all its rows were last changed before the copy, every reader is past that moment, and the likes service's outbox holds nothing from before it, so both numbers describe the same changes. Without that last test, a like still waiting in the outbox would be corrected for and then counted again when it arrives. At {{changed_share}} of counters changing on a day, there are {{changed_daily}} to check, {{check_rate}} spread over the day, which is nothing next to the store's reads. It checks first the counters people see most and those it corrected before, and samples the rest when it falls behind.</p>
+<p>When the two differ it sends a correction, a change like any other, through the writer and the log. Its id is made from the counter and the moment of the copy, so a second run within {{retry_s}} sends the same id and the reader drops it. A later run finds the counter changed since the copy, so it no longer qualifies. It skips a counter whose last correction is not yet in the rows. It never edits a row: rows belong to their readers, and a correction in the log is replayed and deduplicated like everything else, and leaves a record of what was fixed.</p>
+<figure id="check-options"><table class="compare">
+<thead><tr><th>Trust the count</th><th>Recount every post each night</th><th class="picked">Check quiet counters against a copy, correct through the log<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to run</li></ul></td><td><ul><li>Every count checked</li></ul></td><td class="picked"><ul><li>Cheap, and spread over the day</li><li>Every fix is an event with a record</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A drift is never seen</li></ul></td><td><ul><li>{{counters}} counted every night</li><li>Overwriting a row races its reader</li></ul></td><td class="picked"><ul><li>A busy counter waits until it is quiet</li><li>Views can't be checked</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep counts honest</figcaption></figure>
+<p>{{fig:check-options}} compares them. <b>We choose checking quiet counters against a copy of the likes and correcting through the log.</b> The rate of corrections is itself the most useful alarm in the system: a rise means a bug somewhere upstream.</p>
+<div class="talk"><p><b>Interviewer:</b> Can a like count go below zero for good?</p><p><b>You:</b> Only if the counter decides likes, and it doesn't. The likes service sends minus one only when it removes a like that existed, so the sum of everything sent never goes below zero. A single shard row can, and that is fine: it is a part of a sum. For anything that must never go below zero, like seats or stock, this service is the wrong tool; that needs a check and a reservation in one place.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A counter that is never quiet.</b> Its count is always behind by about its rate times {{lag_s}}, and that gap moves. The checker treats only a gap larger than that, seen twice a minute apart, as real. A smaller drift waits until the post goes quiet, which every post does; a few likes on a count that size are invisible to people.</li>
+<li><b>Views.</b> There is no list of views to check against, so their only protection is the log and the ids. A lost partition loses views for good.</li>
+<li><b>Deleted posts.</b> Their rows stay until someone removes them. Once the log's week has passed, so that no late event can make a row again, a cleanup job deletes the counter's rows.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design gives way first. {{fig:breaks}} lists it, with how you would see it coming and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>One partition carrying shards of several viral counters</td><td>That reader falling behind the log, its counts ageing</td><td>Move the hot counters' home partitions apart, or add partitions with a new layout</td></tr>
+<tr><td>Store writes when many small counters change each second</td><td>Writes per store node near {{node_ops}}</td><td>Add store nodes, or write each reader's rows less often</td></tr>
+<tr><td>A reader's restart</td><td>That partition's counts {{restart_s}} behind</td><td>Save the recent ids every minute, so a restart re-reads less</td></tr>
+<tr><td>One counter beyond {{counter_max}}</td><td>Its shards' partitions near what they are sized for</td><td>Add up its views in the writers first, for a tenth of a second</td></tr>
+<tr><td>Callers' ids or resends</td><td>Corrections from the checker rising</td><td>Find the caller, and fix how it builds ids</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, each with what it gave up.</p>
+<ul>
+<li><b>A log before the store.</b> Nothing is lost and a crash replays, at the cost of a fleet to run and about {{lag_s}} of delay.</li>
+<li><b>A fixed number of shards for every counter.</b> A resend always lands in the same place, at the cost of a ceiling of {{counter_max}} for one counter.</li>
+<li><b>Repeats caught in the reader.</b> No extra call on the write path, at the cost of memory, a rebuild after each restart, and a window the outbox must respect.</li>
+<li><b>Totals kept a second on read servers.</b> The viral counter costs the store almost nothing, at the cost of a second of staleness.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>How far behind the log each reader is, per partition.</li>
+<li>Repeats dropped per second, outbox entries handed to the checker, and corrections the checker sends.</li>
+<li>The hottest counters by changes per second, and their share of their partitions.</li>
+<li>Store writes and reads per node, and refused writes, which show a second reader at work.</li>
+<li>How old the totals served are, at the slowest.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A nightly copy of the store, so a lost store is restored and replayed rather than rebuilt.</li>
+<li>Trending lists, read from the same log by a separate reader.</li>
+<li>Counts of unique viewers, which need a different structure from a sum.</li>
+<li>Counters in several regions, each region adding up its own changes and the totals summed across them.</li>
+</ul>
+</section>

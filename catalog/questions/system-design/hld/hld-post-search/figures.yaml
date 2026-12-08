@@ -1,0 +1,466 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  pids: ['p-9f31', 'p-9f32', 'p-a004']
+  authors: ['u-310', 'u-944', 'u-120']
+  posted: ['2026-11-05 09:14:02', '2026-11-05 09:14:03', '2026-11-05 08:02:40']
+  likes: [12, 0, 87]
+  changed_at: ['2026-11-05 09:20:11']
+  log_position: 48211907
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one search from the searcher to the index}
+  - {id: data, role: answer, label: what each shard keeps}
+  - {id: tiers, role: answer, label: older posts in their own tier}
+  - {id: ingest, role: answer, label: new posts reaching the index}
+  - {id: privacy, role: answer, label: who may see which post}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Searcher, kind: client, layer: 0, note: searches and posts}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: checks who is asking}
+    - {id: query, label: Query, kind: service, lane: read, layer: 2, note: makes one ranked page, hover: 'Sends a search to the shards, merges what they return and ranks it for the viewer'}
+    - id: hot
+      label: Hot shards
+      kind: search
+      layer: 4
+      note: 'recent posts, in memory'
+      hover: 'Recent posts, held in memory'
+      compartments:
+      - title: each shard
+        lines:
+        - {text: 'word → post ids, newest first', reveal: data}
+        - {text: 'each post: author, time, audience, likes', reveal: data}
+        - {text: posts chosen by a hash of their id, reveal: tiers}
+        - {text: the last log position it took, reveal: ingest}
+    - {id: cold, label: Cold shards, kind: search, layer: 4, note: 'older posts, on disk', reveal: tiers, hover: Older posts on disk}
+    - {id: post, label: Post, kind: service, lane: write, layer: 1, note: takes posts and deletes, reveal: ingest}
+    - {id: store, label: Store, kind: database, layer: 2, note: the record of every post, reveal: ingest}
+    - {id: log, label: Log, kind: queue, layer: 2, note: holds posts till added, reveal: ingest, hover: Every new post is appended here before anything is indexed}
+    - {id: indexer, label: Indexers, kind: worker, lane: write, layer: 3, note: puts posts into shards, reveal: ingest}
+    - {id: changes, label: Changes, kind: queue, layer: 2, note: carries deletes, reveal: privacy, hover: 'Deletes and privacy changes, as events'}
+    - id: visibility
+      label: Visibility
+      kind: cache
+      layer: 3
+      note: says what may be shown
+      reveal: privacy
+      hover: Holds the posts that changed and checks protected authors against the follow graph
+      compartments:
+      - title: in memory
+        lines:
+        - {text: 'changed post → when, and why', reveal: privacy}
+    - {id: graph, label: Follow graph, kind: database, layer: 4, note: follows and blocks, reveal: privacy}
+    edges:
+    - {from: client, to: gateway, label: searches}
+    - {from: gateway, to: query, label: passes it on}
+    - {from: query, to: hot, label: asks every shard}
+    - {from: query, to: cold, label: asks for older posts, reveal: tiers}
+    - {from: client, to: post, label: posts or deletes, reveal: ingest}
+    - {from: post, to: store, label: saves the post, reveal: ingest}
+    - {from: post, to: log, label: adds it to the log, reveal: ingest}
+    - {from: log, to: indexer, label: hands posts over, reveal: ingest}
+    - {from: indexer, to: hot, label: adds the post, reveal: ingest}
+    - {from: indexer, to: cold, label: 'builds older days, cleans out', async: true, reveal: ingest}
+    - {from: post, to: changes, label: tells of the change, reveal: privacy}
+    - {from: changes, to: indexer, label: removes it later, reveal: privacy}
+    - {from: changes, to: visibility, label: hides it now, reveal: privacy}
+    - {from: query, to: visibility, label: checks the top, reveal: privacy}
+    - {from: visibility, to: graph, label: reads follows and blocks, reveal: privacy}
+
+- id: load
+  form: chart
+  title: Posts and searches, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: New posts per second, value: '{{write_qps}}', tone: accent}
+      - {label: New posts in a large burst, value: '{{burst_qps}}', tone: bad}
+      - {label: Searches per second, value: '{{search_qps}}'}
+      - {label: Searches per second at peak, value: '{{peak_search_qps}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the index and the store keep
+  caption: Three tables, with example rows
+  reveal:
+  - {id: terms, role: answer, label: the lists a search reads}
+  - {id: docs, role: answer, label: what a post carries}
+  - {id: changes, role: answer, label: posts that changed}
+  network:
+    style: tables
+    nodes:
+    - id: term-lists
+      label: term_lists
+      note: One list for each word or hashtag in a shard, newest post first.
+      compartments:
+      - title: columns
+        lines:
+        - {text: term, sub: text, badge: pk, note: A word or a hashtag}
+        - {text: post_ids, sub: 'list of id', note: Every post in this shard that holds the term}
+      - title: example rows
+        columns: [term, post_ids]
+        lines:
+        - cells: [eclipse, '{{given.pids[1]}}, {{given.pids[0]}}']
+        - cells: ['#eclipse', '{{given.pids[1]}}']
+    - id: post-docs
+      label: post_docs
+      note: One row for each post, in the shard that holds it.
+      reveal: docs
+      compartments:
+      - title: columns
+        lines:
+        - {text: post_id, sub: text, badge: pk, note: Made by the post service}
+        - {text: author_id, sub: text, note: Who wrote it}
+        - {text: posted_at, sub: time, note: Used for recency}
+        - {text: audience, sub: text, note: 'public, followers or private'}
+        - {text: likes, sub: int, note: 'Engagement, used by ranking'}
+      - title: example rows
+        columns: [post_id, author_id, posted_at, audience, likes]
+        lines:
+        - cells: ['{{given.pids[0]}}', '{{given.authors[0]}}', '{{given.posted[0]}}', public, '{{given.likes[0]}}']
+        - cells: ['{{given.pids[1]}}', '{{given.authors[1]}}', '{{given.posted[1]}}', followers, '{{given.likes[1]}}']
+        - cells: ['{{given.pids[2]}}', '{{given.authors[2]}}', '{{given.posted[2]}}', public, '{{given.likes[2]}}']
+    - id: changed-posts
+      label: changed_posts
+      note: Held in memory by the visibility service. Small, and read on every search.
+      reveal: changes
+      compartments:
+      - title: columns
+        lines:
+        - {text: post_id, sub: text, badge: pk, ref: post_docs.post_id, note: The post that changed}
+        - {text: changed_at, sub: time, note: When the change happened}
+        - {text: reason, sub: text, note: 'deleted or made private'}
+      - title: example rows
+        columns: [post_id, changed_at, reason]
+        lines:
+        - cells: ['{{given.pids[2]}}', '{{given.changed_at[0]}}', deleted]
+
+- id: search
+  form: sequence
+  title: Searching for a word
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: query, of: diagram}
+    - {id: hot, of: diagram}
+    - {id: cold, of: diagram}
+    - {id: visibility, of: diagram}
+    frames:
+    - {id: page-not-full, label: if the page is not full}
+    messages:
+    - {from: client, to: gateway, label: GET /search, detail: The viewer sends the words to search for.}
+    - {from: gateway, to: query, label: forward, detail: The gateway checks the viewer and passes the search on.}
+    - {from: query, to: hot, label: fan out, detail: 'The query service sends the words to every hot shard, with a deadline of its own.'}
+    - {from: hot, to: query, label: best each, reply: true, detail: 'Each shard scores its own posts cheaply and returns its best: {{top_k}}. A shard that misses the deadline is left out, and the page is marked partial.'}
+    - {from: query, to: cold, label: older, frame: page-not-full, detail: 'Only if recent posts do not fill the page, it asks older shards, the newest {{cold_touched}} at once, and reaches further back only if the page is still short.'}
+    - {from: cold, to: query, label: older hits, reply: true, frame: page-not-full, detail: The older shards return their best matches.}
+    - {from: query, label: rerank, detail: 'It merges what came back, {{merged_candidates}} in all, and reranks the best of them, {{rerank_pool}}, with features of this viewer.'}
+    - {from: query, to: visibility, label: check top, detail: 'It asks whether the top {{check_candidates}} may be shown to this viewer.'}
+    - {from: visibility, to: query, label: live ids, reply: true, detail: 'It answers with the ones that are still live and visible to this viewer, which are enough for a page.'}
+    - {from: query, to: gateway, label: one page, reply: true, detail: The query service cuts the page and returns it.}
+    - {from: gateway, to: client, label: results, reply: true, detail: The viewer sees the page.}
+
+- id: posting
+  form: sequence
+  title: Writing a post
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: post, of: diagram}
+    - {id: store, of: diagram}
+    - {id: log, of: diagram}
+    - {id: indexer, of: diagram}
+    - {id: hot, of: diagram}
+    messages:
+    - {from: client, to: post, label: POST /posts, detail: The author sends the new post.}
+    - {from: post, to: store, label: write, detail: 'The post service saves the post, the record of truth, and in the same transaction a row to send to the log.'}
+    - {from: post, to: log, label: append, detail: 'A relay in the post service appends that row to the log, which keeps the post until it is indexed. After a crash the row is still there, and the relay sends it.'}
+    - {from: post, to: client, label: accepted, reply: true, detail: 'The author is answered here. Indexing has not happened yet, and posting never waits for it.'}
+    - {from: log, to: indexer, label: next post, async: true, detail: 'An indexer reads the post from the log. The post id makes adding it twice harmless.'}
+    - {from: indexer, to: hot, label: add, detail: 'The indexer adds the post to the shard chosen by a hash of its id. The shard makes its new posts searchable once a second, so a post is found within seconds.'}
+
+- id: deleting
+  form: sequence
+  title: Deleting a post
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: post, of: diagram}
+    - {id: store, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: visibility, of: diagram}
+    - {id: indexer, of: diagram}
+    messages:
+    - {from: client, to: post, label: DELETE, detail: The author deletes a post or makes it private.}
+    - {from: post, to: store, label: mark, detail: The record of truth changes first.}
+    - {from: post, to: changes, label: change, detail: The post service writes an event for the change.}
+    - {from: changes, to: visibility, label: hide now, detail: 'The visibility service learns of it within seconds, so searches stop showing the post.'}
+    - {from: changes, to: indexer, label: remove later, async: true, detail: 'The indexer is told too, for the real removal: the post leaves the index when its segment is next merged, or in a purge of older shards.'}
+
+- id: split
+  form: row
+  title: One new post, three ways to split the index
+  reveal:
+  - {id: case, role: example, label: a post to index}
+  - {id: options, role: answer, label: where its writes go}
+  row:
+    strips:
+    - label: The post
+      cells:
+      - {text: '{{given.pids[0]}}', sub: a post to index}
+      - {text: '{{postings_per_post}}', sub: words and tags in it}
+    - label: Split by term
+      reveal: options
+      cells:
+      - {text: '{{postings_per_post}}', sub: writes for this one post, tone: bad}
+      - {text: '{{term_write_msgs}}', sub: a second in a burst, tone: bad}
+    - label: Split by time only
+      reveal: options
+      cells:
+      - {text: one shard, sub: takes every new post, tone: bad}
+    - label: Split by post id inside time tiers
+      reveal: options
+      cells:
+      - {text: one shard, sub: takes this post}
+      - {text: '{{hot_shards}}', sub: share the writes evenly, tone: good}
+
+- id: rank
+  form: network
+  title: From shards to one page
+  reveal:
+  - {id: shards, role: setup, label: what each shard sends}
+  - {id: merge, role: answer, label: merging and reranking}
+  - {id: check, role: answer, label: checking who may see them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: each, label: 'Each hot shard returns its best: {{top_k}}'}
+    - {id: merge, label: 'Merge: {{merged_candidates}} in all', reveal: merge}
+    - {id: rerank, label: 'Rerank the best: {{rerank_pool}}', reveal: merge}
+    - {id: check, label: 'Check the top {{check_candidates}}', reveal: check}
+    - {id: page, label: 'A page of {{page_size}}', kind: end, tone: good, reveal: check}
+    edges:
+    - {from: each, to: merge}
+    - {from: merge, to: rerank}
+    - {from: rerank, to: check}
+    - {from: check, to: page}
+
+- id: tail
+  form: row
+  title: One search across every hot shard
+  reveal:
+  - {id: case, role: setup, label: a search asks every hot shard}
+  - {id: waits, role: answer, label: waiting and not waiting}
+  row:
+    strips:
+    - label: One search
+      cells:
+      - {text: '{{hot_shards}}', sub: asked for each search}
+      - {text: '{{slow_shard_pct}}', sub: of answers miss the deadline}
+    - label: Waiting for every shard
+      reveal: waits
+      cells:
+      - {text: '{{slow_query_pct}}', sub: of searches meet a slow one, tone: bad}
+      - {text: slow, sub: so each of those searches is slow, tone: bad}
+    - label: A deadline for each shard
+      reveal: waits
+      cells:
+      - {text: on time, sub: answer sent at the deadline, tone: good}
+      - {text: partial, sub: the page says a shard was missing, tone: good}
+
+- id: tiers-load
+  form: chart
+  title: Machines in each tier
+  reveal:
+  - {id: nodes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Memory tier machines, value: '{{hot_nodes}}', tone: accent}
+      - {label: Older tier machines, value: '{{cold_nodes}}'}
+
+- id: ingest
+  form: network
+  title: From a post to a searchable post
+  reveal:
+  - {id: accept, role: setup, label: a post accepted}
+  - {id: index, role: answer, label: indexing from the log}
+  - {id: poison, role: answer, label: a post that cannot be indexed}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: post, of: diagram}
+    - {id: log, of: diagram}
+    - {id: indexer, of: diagram, reveal: index}
+    - {id: hot, of: diagram, reveal: index}
+    - {id: dead, label: Dead-letter store, kind: storage, tone: bad, reveal: poison}
+    edges:
+    - {from: post, to: log, label: append}
+    - {from: log, to: indexer, label: read in order, async: true}
+    - {from: indexer, to: hot, label: add, tone: good}
+    - {from: indexer, to: dead, label: skip, tone: bad}
+
+- id: burst-rates
+  form: chart
+  title: Posts arriving against posts indexed
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'New posts, usual', value: '{{write_qps}}'}
+      - {label: 'New posts, large burst', value: '{{burst_qps}}', tone: accent}
+      - {label: 'New posts, extreme burst', value: '{{stress_qps}}', tone: bad}
+      - {label: What all memory shards index, value: '{{write_capacity}}', tone: good}
+
+- id: burst
+  form: row
+  title: A burst larger than the shards can index
+  reveal:
+  - {id: case, role: setup, label: the burst against what the shards index}
+  - {id: after, role: answer, label: what waits on the log}
+  row:
+    strips:
+    - label: The burst
+      cells:
+      - {text: '{{stress_qps}}', sub: arrive each second}
+      - {text: '{{write_capacity}}', sub: can be indexed each second}
+      - {text: '{{stress_s}}', sub: it lasts}
+    - label: At its end
+      reveal: after
+      cells:
+      - {text: '{{backlog_posts}}', sub: waiting on the log, tone: accent}
+      - {text: '{{lag_end_s}}', sub: delay of the newest post, tone: bad}
+      - {text: '{{queue_backlog_bytes}}', sub: held by the log, tone: good}
+      then: Posts are never dropped. They are found later than usual.
+
+- id: post-life
+  form: network
+  title: The life of one post in the index
+  reveal:
+  - {id: live, role: setup, label: a post that is searchable}
+  - {id: hide, role: answer, label: when it is deleted}
+  - {id: purge, role: answer, label: when it leaves the index}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: live, label: Searchable, kind: state, tone: good}
+    - {id: hidden, label: Hidden from results, kind: state, tone: accent, reveal: hide}
+    - {id: gone, label: Gone from the index, kind: end, reveal: purge}
+    edges:
+    - {from: live, to: hidden, label: deleted or made private}
+    - {from: hidden, to: gone, label: next merge or purge}
+
+- id: margin
+  form: row
+  title: Posts checked for one page of results
+  reveal:
+  - {id: case, role: example, label: a page to fill}
+  - {id: result, role: answer, label: what the checks leave}
+  row:
+    strips:
+    - label: One page
+      cells:
+      - {text: '{{page_size}}', sub: needed on the page}
+      - {text: '{{check_candidates}}', sub: ranked posts checked, reveal: result}
+      - {text: '{{protected_share}}', sub: of posts only followers may see}
+    - label: If every protected post is hidden
+      reveal: result
+      cells:
+      - {text: '{{visible_margin}}', sub: checked for each one needed, tone: good}
+      then: A viewer who follows few authors may still see a short page, so the service goes back for more
+
+- id: day-move
+  form: sequence
+  title: The oldest day moves to the older tier
+  reveal:
+  - {id: build, role: setup, label: the day is built into older shards}
+  - {id: drop, role: answer, label: when the memory tier lets it go}
+  sequence:
+    actors:
+    - {id: log, of: diagram}
+    - {id: indexer, of: diagram}
+    - {id: cold, of: diagram}
+    - {id: query, of: diagram}
+    - {id: hot, of: diagram}
+    messages:
+    - {from: log, to: indexer, label: oldest day, detail: 'Once a day, the indexers read the oldest day of the memory tier back from the log.'}
+    - {from: indexer, to: cold, label: builds it, detail: 'They build that day into older shards, leaving out posts already deleted.'}
+    - {from: cold, to: indexer, label: serving, reply: true, detail: The new older shards answer searches.}
+    - {from: query, to: cold, label: older posts, reveal: drop, detail: 'For a while the day is in both tiers, so {{given.pids[2]}} can come back twice.'}
+    - {from: query, label: 'drops a repeat', reveal: drop, detail: The query service drops the repeat by post id.}
+    - {from: indexer, to: hot, label: drop the day, reveal: drop, detail: 'Only now does the memory tier drop the day, so a post is never in neither tier.'}
+
+- id: copy-restart
+  form: sequence
+  title: A copy of a hot shard comes back during the burst
+  reveal:
+  - {id: back, role: setup, label: the copy starts again from a snapshot}
+  - {id: join, role: answer, label: when it answers searches again}
+  sequence:
+    actors:
+    - {id: query, of: diagram}
+    - {id: hot, of: diagram}
+    - {id: indexer, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: hot, label: loads its snapshot, detail: 'The copy comes back from a snapshot taken some minutes earlier. The snapshot records the last log position it holds, {{given.log_position}}.'}
+    - {from: log, to: indexer, label: 'posts after {{given.log_position}}', detail: 'Every post after that position is read from the log again for this copy.'}
+    - {from: indexer, to: hot, label: adds them, detail: 'A post it already had is harmless to add again, since the post id is the key.'}
+    - {from: query, to: hot, label: 'search, other copies', reveal: join, detail: 'Until the copy has caught up, searches go to the other copies of the shard, which answer as before.'}
+    - {from: hot, to: query, label: caught up, reply: true, reveal: join, detail: 'Once it is level with the other copies, it says so.'}
+    - {from: query, to: hot, label: search, reveal: join, detail: 'Only then does it take searches again, so no searcher sees a copy that is behind.'}
+
+- id: checker-down
+  form: sequence
+  title: The visibility service restarts, or cannot be reached
+  reveal:
+  - {id: restart, role: answer, label: a copy restarts a second after a delete}
+  - {id: unreachable, role: answer, label: no copy answers}
+  sequence:
+    actors:
+    - {id: changes, of: diagram}
+    - {id: visibility, of: diagram}
+    - {id: query, of: diagram}
+    - {id: gateway, of: diagram}
+    messages:
+    - {from: visibility, label: loads its snapshot, detail: 'The copy rebuilds its list of changed posts from a saved snapshot.'}
+    - {from: changes, to: visibility, label: 'missed: {{given.pids[2]}} deleted', detail: 'It replays the changes it missed from the queue, including the delete of {{given.pids[2]}} at {{given.changed_at[0]}}, before it takes traffic.'}
+    - {from: query, to: visibility, label: 'check top, another copy', detail: Other copies answer while it rebuilds.}
+    - {from: visibility, to: query, label: 'live ids, no {{given.pids[2]}}', reply: true, detail: The deleted post stays hidden.}
+    - {from: query, to: visibility, label: check top, lost: true, reveal: unreachable, detail: 'No copy answers by the deadline.'}
+    - {from: query, to: gateway, label: 'error, no page', reply: true, reveal: unreachable, detail: 'A page is never cut unchecked, so the searcher gets an error rather than a page that might hold a deleted post.'}

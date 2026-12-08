@@ -1,0 +1,269 @@
+schema: 1
+scale:
+  - "About {{objects}} are stored, holding {{data_bytes}}, and {{new_bytes_day}} more arrives each day."
+  - "At peak there are {{peak_gets}}, {{peak_puts}} and {{peak_lists}}, and every one of them reads or writes a record first."
+  - "The records come to {{meta_bytes}}, which fill {{shards}} of {{shard_bytes}}. An average shard then sees {{shard_load}}, against {{shard_ops}} it can serve."
+  - "Kept as three copies the bytes would take {{raw_copies}}. Coded as nine data and six check pieces they take {{raw_coded}}, which is {{disks}}."
+  - "With that many disks, {{failures_day}} fail on an ordinary day. Each full disk holds {{pieces_per_disk}}, with bytes of {{objects_per_disk}}."
+  - "A dead disk rebuilt onto one spare leaves its data short for {{window_slow_h}}; rebuilt by every disk at once, {{window_fast_h}}."
+  - "The promise of {{target_nines}} allows {{loss_budget}} lost. Three copies lose {{lost_slow}} with spare-disk repair and {{lost_fast}} with repair by every disk; the coded pieces lose {{lost_coded}}."
+  - "Reading every byte back within {{scrub_days}} takes {{scrub_share}} of each disk's speed."
+  - "At peak {{peak_in}} arrives in uploads of about {{new_object_bytes}}, needing {{open_extents}} open; syncing each alone would mean {{copy_syncs}} on every copy. {{peak_out}} leaves the front ends."
+  - "With a zone dark, a download costs {{degraded_amp}} of disk reads, so each lit disk serves {{outage_reads}}, {{outage_share}} of what it can."
+  - "The largest object, {{max_object_bytes}}, takes {{one_stream_h}} over one connection and {{parallel_h}} with {{parallel_parts}} sent at once."
+clarifications:
+  - question: How much is stored, and how big are the objects?
+    answer: About {{objects}}, holding {{data_bytes}}, with {{new_bytes_day}} more each day. Most are small, but backups and data sets run to terabytes, up to {{max_object_bytes}}.
+  - question: What do tenants do, and how often?
+    answer: Upload, download whole or by range, delete, and list by prefix. At peak about {{peak_gets}}, {{peak_puts}} and {{peak_lists}}.
+  - question: What failures must it survive?
+    answer: Disks, machines and racks failing every day, and a whole zone of the region going dark. Wrong bytes count as loss.
+    figures: [coding:case]
+  - question: What does durable mean here, as a number?
+    answer: '{{target_nines}}: the chance of keeping any one object through a year.'
+  - question: After an upload is confirmed, must the next read and list see it?
+    answer: Yes, at once, and the same for an overwrite and a delete. Tenants write a file and read it straight back, or list a folder to find what arrived.
+    figures: [consistency:case]
+  - question: How do tenants use names and lists?
+    answer: Names look like paths with slashes. A list asks for names starting with a prefix, folded into folders at the next slash, a page at a time.
+    figures: ['listing:names', 'listing:ask']
+  - question: How many zones, and do tenants share machines?
+    answer: One region with three zones, each with its own buildings, power and network. Tenants share the hardware, but none may see another's data or slow it down.
+  - question: Can an object be changed in place, or appended to?
+    answer: No. An object is replaced whole. Copies to other regions and colder storage are left out too.
+  - question: How fast must uploads and downloads be?
+    answer: The first byte of a small download in tens of milliseconds, and large files as fast as the tenant's network allows.
+  - question: What disks and machines do we have?
+    answer: 'Plain disks of {{disk_bytes}}, filled to {{disk_fill}}, writing about {{disk_mb}} in a long stream and serving about {{disk_iops}} of small random reads. About {{afr}} of them fail in a year.'
+approaches:
+  - id: name-hashed-nodes
+    name: Names hashed to storage nodes, three copies each
+    idea: Hash each name to a node, keep the bytes and an index of names there, and copy both to two more nodes.
+    keyInsight: Simple and independent, but a list by prefix asks every node, adding nodes moves data, and three copies cost {{raw_copies}} of disk.
+    commonMistakes:
+      - Keeping each object's name with its bytes on the storage nodes, so a list by prefix must ask every node and a moved disk rewrites millions of entries
+  - id: records-apart-copies
+    name: Records in sorted shards, bytes as three copies in three zones
+    idea: Keep records in a store sorted by bucket and name, split into ranges with three replicas each, and bytes as three copies of shared extents, one copy a zone.
+    keyInsight: Lists and read after write work, and a dark zone is survived, but disk is nearly double what it needs to be, and repair onto spare disks leaves data short for most of a day.
+    commonMistakes:
+      - Rebuilding a dead disk onto one spare, which leaves its data a copy short for most of a day
+  - id: records-extent-map-coded
+    name: Sorted shards of records, an extent map, coded pieces over three zones, repair by every disk, uploads in parts
+    idea: Records sorted by bucket and name in range shards, read from each shard's leader. Bytes appended to shared extents as three copies, then coded into nine data and six check pieces, five a zone, one a rack, with an extent map between records and disks. Repair by every disk at once, most endangered first, and every byte read back within {{scrub_days}}. Large files in parts finished by one record write.
+    keyInsight: Each part answers one promise. The sorted records make lists cheap and current, the extent map keeps a dead disk away from the records, the coded pieces survive a dark zone and one more disk for {{raw_coded}} instead of {{raw_copies}}, the short repair window is what really keeps the data, and parts make huge files fast and resumable.
+    strong: true
+    commonMistakes:
+      - Coding each extent inside one zone, so a lost zone takes the data with it
+      - Writing the record before the bytes are safe, so a reader can find a name whose bytes are missing
+wrongApproaches:
+  - id: hash-to-nodes
+    idea: Hash each name to a storage node and keep its bytes and its index entry there.
+    whyWrong: Names with one prefix are scattered over every node, so a list asks the whole fleet, and adding nodes moves data as names hash elsewhere.
+    counterexample: A tenant lists the folder of yesterday's logs in a bucket spread over every node.
+    probe: A tenant lists everything under one folder. Which machines does that request reach?
+    figures: [layers]
+  - id: records-point-at-disks
+    idea: Keep in each object's record the disks that hold its bytes.
+    whyWrong: Every day a disk dies, the records of the {{objects_per_disk}} with bytes on it must all be rewritten, through the busiest store in the system.
+    counterexample: A disk dies, and its bytes are rebuilt onto other disks.
+    probe: A disk dies and its bytes are rebuilt elsewhere. What has to change in the records?
+    figures: [layers]
+  - id: code-one-zone
+    idea: Cut each extent into ten data and four check pieces, all inside one zone, which costs the least disk.
+    whyWrong: A zone going dark takes every extent coded in it, which the interviewer ruled out.
+    counterexample: Zone C loses power for an afternoon.
+    probe: One zone goes dark. What can a tenant still read?
+    figures: [coding]
+  - id: spare-disk
+    idea: When a disk dies, copy its data onto a spare disk in the same machine.
+    whyWrong: One disk writes only so fast, so the data is short for {{window_slow_h}}, and with three copies that loses {{lost_slow}} against {{loss_budget}} allowed.
+    counterexample: A full disk dies on a busy afternoon.
+    probe: A full disk dies. How long until its data is whole again, and what decides that?
+    figures: [rebuild]
+  - id: record-first
+    idea: Write the record first so the name is reserved, then stream the bytes.
+    whyWrong: A reader can find the name while its bytes are still missing or half there, and a failed upload leaves a name that points at nothing.
+    counterexample: An upload's connection drops half way through the bytes.
+    probe: The connection drops half way through an upload. What does a reader of that name get?
+    figures: [put]
+  - id: read-any-replica
+    idea: Read records from whichever replica is nearest, since all three hold them.
+    whyWrong: A replica may not have applied the latest record yet, so a read just after an overwrite returns the old bytes, and a list misses a new name.
+    counterexample: A program overwrites a report and reads it back a few milliseconds later.
+    probe: A program overwrites a file and reads it straight back. Which version can it get?
+    figures: [consistency]
+  - id: one-stream
+    idea: Upload any file as one long request.
+    whyWrong: The largest takes {{one_stream_h}}, and any dropped connection starts it again from the beginning.
+    counterexample: A backup of {{max_object_bytes}} over a link that drops now and then.
+    probe: The connection drops after twenty hours of a backup upload. What happens next?
+    figures: [upload]
+hints:
+  - level: 1
+    text: Before drawing machines, what is small and read on every request, and what is huge and read rarely?
+    when: They draw one box that stores everything.
+  - level: 2
+    text: A list asks for every name that starts with the same letters. Where would those names have to be for that to be cheap?
+    when: They spread names by hashing, or never say how a list works.
+  - level: 3
+    text: A disk dies every day. What do you want to have to change when it does?
+    when: Their records point straight at disks.
+  - level: 4
+    text: Three copies survive a dark zone. Is there a cheaper way to keep the same margin?
+    when: They keep copies without weighing the disk they cost.
+  - level: 5
+    text: Losing data needs several disks to die close together. What sets how close is close enough?
+    when: They state the promise without any arithmetic, or never say how repair works.
+  - level: 6
+    text: A program writes a file and reads it straight back. Which copy of the record does that read see?
+    when: They read records from any replica or a cache by name.
+deepDives:
+  - question: Where do an object's name and its bytes live, and how does one find the other?
+    goodAnswer: Rejects hashing names to storage nodes, because a list by prefix then asks every node and adding nodes moves data, and rejects one database, since the records are {{meta_bytes}} and every request touches them. Keeps records sorted by bucket and name in range shards of up to {{shard_bytes}}, {{shards}} in all, each with three replicas and a leader, with the boundaries cached in front ends. Appends bytes to shared extents, sealed at {{extent_bytes}}, so disks hold big files. Points records at an extent, an offset and a length, and keeps a second map from extents to disks, so a dead disk changes {{pieces_per_disk}} map rows and no record, where pointing records at disks would rewrite {{objects_per_disk}} of them. Gets space back by copying live bytes out of mostly dead extents with a version-checked record update, and frees bytes a day after the last record goes. Finds orphans from a header on each run of bytes. When a disk dies, repair reads nine pieces from other disks for each piece it lost, writes {{pieces_per_disk}} anew, on disks scattered over the fleet, and changes that many extent map rows; no record is written.
+    push: A full disk dies at noon. List every write the system makes because of the extents on it, and which store takes each.
+    figures: [layers, 'diagram:place']
+  - question: How do you protect each extent, and what happens when a whole zone goes dark?
+    goodAnswer: Compares three copies, which cost {{raw_copies}}, with coded pieces. Rejects coding inside one zone because a dark zone takes the extent, and six data with three check pieces over three zones because a dark zone leaves nothing to spare. Picks nine data and six check pieces, five a zone and one a rack, for {{raw_coded}}, which survives a dark zone and one more disk. Keeps data pieces as plain bytes, each {{frag_bytes}}, so a healthy small read is one disk. Keeps open extents as three copies and codes them once sealed, freeing the copies only after the pieces are read back. Says the price, {{degraded_amp}} of disk reads per download while a zone is dark, {{outage_share}} of each lit disk at peak, and that a rebuild reads nine pieces, mostly across zones. With a zone lost for good, rebuilds the most endangered extents first. If a disk then dies in a lit zone, its extents have exactly nine pieces left. A download of those bytes still works by rebuilding them from all nine, more slowly, and repair rebuilds those extents' pieces before any other.
+    push: Zone C is dark, and then a disk in zone A dies. A tenant downloads an object whose bytes were in a data piece on that disk. What happens, and what does repair do first?
+    figures: [coding, 'diagram:protect']
+  - question: The promise is {{target_nines}}. Show the design keeps it, and say what decides whether it does.
+    goodAnswer: Turns the promise into {{loss_budget}} across {{objects}}. Works out {{failures_day}} failing and says loss needs the other copies or pieces of one extent to die inside the repair window. Shows the window is the wait to call a disk dead plus the rebuild, {{window_slow_h}} onto one spare and {{window_fast_h}} when every disk rebuilds a little at once. For three copies works out {{lost_slow}} against {{lost_fast}}, and says loss grows with the window raised to the copies left, so the short window matters most. Works out the coded scheme's loss too, {{lost_coded}}, and says plainly that copies with fast repair already meet the budget, so coding is bought for disk, {{disks}} instead of {{copy_disks}}, not for the promise. Protects the records as well, since a lost record loses the object, with each shard's log copied to cold storage for restore to any moment and a header on every run of bytes from which records can be rebuilt. Then says independent failures are not the real risk, and names failures that come together, handled by one piece a rack and five a zone, hidden damage, handled by checksums and reading every byte back within {{scrub_days}} for {{scrub_share}} of each disk, and software that deletes, handled by delayed freeing and rolling changes a zone at a time. Repairs the most endangered extents first. If the wait before calling a disk dead grows from {{detect_h}} to {{late_detect_h}}, the window grows to {{window_late_h}}, and loss grows with its square, so copies would lose {{lost_late}}, near the {{loss_budget}} budget; the coded pieces still hold. Better to tell a restart apart because the machine says so, and keep the wait short for a disk that just vanishes.
+    push: To stop rebuilding after machine restarts, someone raises the wait before a disk is called dead from {{detect_h}} to {{late_detect_h}}. What happens to the losses, and what would you do instead?
+    figures: [rebuild, repair]
+  - question: A tenant uploads a {{max_object_bytes}} backup over a link that drops now and then. How does it get in, and when can anyone see it?
+    goodAnswer: Rejects one long request, which takes {{one_stream_h}} and restarts on any drop. Starts an upload that gets an id and appears nowhere, then takes numbered parts at once through any front end, each with its own checksum, stored like small uploads with a row each, so a failed part is sent again alone and replaces its row. With {{parallel_parts}} at once it takes {{parallel_h}}. Finishes with the part list and checksums in one write on one shard that checks each part, writes one record pointing at the parts' pieces in order and removes the rows, with no copying. Keeps the upload rows next to the name so the finish is one shard's write, never split. Makes the object checksum from the part checksums. Answers a repeated finish with the version already made. Caps parts at {{max_parts}}, so the largest needs parts of about a gigabyte, and abandons forgotten uploads after a set time. If one part was sent twice and the late try lands last, its row wins, but the finish names each part's checksum and the shard checks it against the row, so different bytes fail the finish and the part is sent again; the losing bytes are reclaimed.
+    push: Part seven was sent twice, and the first try reached the store after the second. Which bytes end up in the object, and how would anyone know if they were wrong?
+    figures: [upload, 'schema:uploads']
+  - question: How does a list by prefix stay fast on a bucket of {{big_bucket}}, and still show what just arrived?
+    goodAnswer: Rejects records spread by hash, which make a list ask every shard, and a separate index filled after each upload, which lags. Scans the sorted records in place from the prefix to the first name past it, crossing shards when needed, {{bucket_shards}} for the largest bucket. Folds names into folders at the next slash and jumps past the rest of each folder, so a folder of millions costs one jump. Returns at most {{page_keys}} with a sealed point to carry on from, the last name returned, so each page is a short scan and survives shard splits. Sees new names because it reads the records themselves from the leaders. Names the cost, that names in order load one shard, capped at {{shard_ops}}, and offers a daily file of every object for walks of the whole bucket. A page also stops when it has done its share of work, after stepping over a long run of deleted names or reaching a shard boundary, so a short page with a carry-on point is not the end, and the client keeps going until no carry-on point comes back.
+    push: A list page comes back with only a dozen names and a point to carry on from, though the folder holds millions. What happened, and should the client keep going?
+    figures: [listing]
+  - question: A program overwrites a file and reads it straight back. What makes sure it sees the new one?
+    goodAnswer: Says bytes are never overwritten, so only the record decides, and a replica that applies records late, or a cache of records by name, returns the old version. Commits a record once two of three replicas have it, and reads records from the shard's leader, which knows it still leads because it holds a lease that the others must wait out before choosing another. Lists read the same records, so a new name or a delete is seen at once. Caches bytes by version, which can never be wrong for the version the record names. Orders two uploads of one name by commit order, not clocks, and offers a version condition for a safe overwrite. Says the cost, a pause on one shard when its leader dies, bounded by the {{lease_s}} lease, and that a hot shard can read from replicas that first ask the leader how far it has committed. A leader cut off from its replicas can still answer reads correctly until its lease runs out, because no new leader can be chosen before then, so no newer write can commit anywhere; its own writes fail for want of a majority, and it stops serving a little before the lease ends to allow for clocks running at slightly different rates.
+    push: A shard's leader is cut off from its two replicas, but its lease has a second left. A read reaches it. What does it answer, and is that safe?
+    figures: [consistency, failover]
+followUps:
+  - question: One tenant's batch job sends ten times its usual downloads. What stops it hurting everyone else?
+    goodAnswer: Its rate is counted at the front ends and capped, so the excess is slowed for that tenant. Shards and disks queue by tenant fairly, the byte cache absorbs repeated reads, and the job's own limit can be raised only by adding room.
+  - question: How would you delete a tenant entirely, quickly and for sure?
+    goodAnswer: Destroy its keys in the key service, which makes every byte unreadable at once, then remove its records and let the reclaimer free its bytes over time.
+  - question: What breaks first as this grows?
+    goodAnswer: One shard under names that sort together, disk reads while a zone is dark at {{outage_share}}, repair traffic between zones after a big loss, reclaiming falling behind deletes, and checking falling behind {{scrub_days}}. For each, says what they would watch and do.
+  - question: How would you add a colder, cheaper tier?
+    goodAnswer: Code old extents with more data pieces per check piece, on denser disks, and accept slower reads and longer rebuilds. Move objects by rule after a set age, changing only their records' pieces.
+  - question: A tenant needs to survive losing the whole region. What would you add?
+    goodAnswer: Copy new objects to a second region after the fact, from a stream of committed records, accepting that the copy runs seconds to minutes behind and that a read there may not see the latest write.
+  - question: Can you let tenants append to an object?
+    goodAnswer: Not in place, since sealed extents never change. Each append would be a new version made of the old pieces plus new ones, finished like a part, or the tenant writes one object per chunk.
+rubric:
+  - dimension: requirements
+    strong: Asks how much is stored and how big objects are, what durable means as a number, what a reader sees after a write and a list, which failures to survive, and how tenants are kept apart. States what is left out.
+    weak: Never asks what a reader is promised after a write, or treats durability as a word.
+  - dimension: estimation
+    strong: Works out records against bytes, the shards the records need, disk under copies and under coded pieces, disks and failures a day, and later the repair window and losses a year. Sketches upload, download, delete, list with a carry-on point, and upload in parts.
+    weak: Sizes only the bytes, never the records or the failures. A list call with no way to page.
+  - dimension: architecture
+    strong: Front ends that check tenants, records in sorted shards with leaders, an extent map, storage nodes holding shared extents, background coding and repair, and a key service. Walks an upload through and says the record commit is the moment it exists.
+    weak: One box for everything, or bytes and names together with no story for lists or repair.
+  - dimension: deepDive
+    strong: Explains the extent map, coded pieces over three zones and their cost in a dark zone, the repair window arithmetic and the real risks beyond it, uploads in parts finished by one record, lists as range scans with folders and pages, and reads from leaders with leases, without being pushed.
+    weak: Names coding or leaders with no mechanism, and stops at the surface when pushed on a dark zone, a dead disk or a read just after a write.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as reads in a dark zone, repair across zones, copies before coding, hot names on one shard, and a pause when a leader dies.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - erasure coding
+  - erasure code
+  - Reed-Solomon
+  - parity
+  - multipart
+  - scrubbing
+  - Raft
+  - Paxos
+  - range partitioning
+  - leader lease
+safeWords:
+  - for: erasure coding
+    say: cutting bytes into pieces that can rebuild each other
+  - for: erasure code
+    say: pieces that can rebuild each other
+  - for: Reed-Solomon
+    say: a code that rebuilds missing pieces
+  - for: parity
+    say: check pieces
+  - for: multipart
+    say: sending a large file in pieces
+  - for: scrubbing
+    say: reading stored bytes back to check them
+  - for: Raft
+    say: replicas agreeing on one order of changes
+  - for: Paxos
+    say: replicas agreeing on one order of changes
+  - for: range partitioning
+    say: splitting sorted names into stretches
+  - for: leader lease
+    say: how the replica in charge knows it still is
+interviewerNotes: >-
+  Most candidates draw a load balancer, some servers and a box of disks, so the round is about what is inside that box. Let them sketch quickly, then ask how a list by prefix works and what changes when a disk dies: that is where names and bytes come apart, and where an extent map earns its place. The richest dive is protection: see whether they weigh coded pieces against copies over three zones, and whether they can turn the durability promise into numbers, with the repair window as what decides it. Push on a dark zone and on hidden damage. Leave time for a read just after a write, which most skip, and for uploads of huge files. The numbers are theirs to work out; the scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Object storage keeps two things apart: small records that say what each name is, and huge immutable bytes. Records live in a sorted, sharded store where each change is agreed by a majority and read from one leader, so lists are cheap and a read sees the last write. Bytes are appended to shared extents, kept as copies while open and then cut into data and check pieces spread over three zones, so a dark zone and one more disk can go for little more than half the disk of copies. An extent map between the two keeps repair away from the records. What keeps data in the end is the repair window, kept short by every disk rebuilding at once, and checksums with background reading that catch damage before it adds up.
+  prerequisites:
+    - That a disk write is only safe once synced, and that disks fail and damage bytes silently
+    - That replicas of a store can agree on one order of changes through a leader and a majority
+    - What a checksum catches and what it doesn't
+    - That sorted keys make a prefix a run of neighbours, and hashing scatters them
+  analogies:
+    - A library whose catalogue is kept apart from the shelves. The catalogue is small, sorted and always right; the books move between shelves without the catalogue cards changing, because a card names a box and the box knows its shelf.
+    - A torn page you can rebuild from the others, like a puzzle with spare pieces. Keep enough spare pieces in other buildings and losing a building costs nothing.
+  lesson:
+    - ask: One program uploads a photo and later downloads it. What does each part do with it, and what do you need to know before drawing more?
+      goal: Follows the photo from the program through the front end, which checks who sent it, to the disks and back, and asks how much is stored, what durable means as a number, and what a reader sees right after a write.
+      figures: ['diagram:start']
+    - ask: The records are a thousandth of the bytes, yet every request reads one first. Should names live with the bytes?
+      goal: Works out {{meta_bytes}} of records in {{shards}}, and puts records in shards sorted by bucket and name, apart from bytes appended to shared extents, so a list by prefix is one range read.
+      figures: [sizes, 'diagram:split', 'layers:name', 'layers:bytes']
+    - ask: What does a record keep for each name?
+      goal: Says each name is one record found by bucket and name, holding its version, size and checksum, and that a new upload of the name makes a new version instead of changing bytes.
+      figures: ['diagram:data']
+    - ask: A disk dies today, as one does every day. What has to change?
+      goal: Adds a map from extents to disks so a dead disk changes only map rows, and says pointing records at disks would rewrite {{objects_per_disk}}.
+      figures: ['diagram:place', 'layers:where', 'schema:extents']
+    - ask: Walk one upload through. At what moment does the new object exist?
+      goal: Sends bytes to three synced copies, compares checksums, then commits the record on a majority, and says that commit is the moment, because until then no reader can find the name; an upload that dies before it leaves bytes no record points to.
+      figures: ['diagram:start', put]
+    - ask: The program deletes the photo. What do the next read and list see, and when do the bytes go?
+      goal: Removes the record with one commit, so the next read and list see the name gone at once, and frees the bytes only a day later, so a download under way finishes and a mistaken delete can be undone, and frees the bytes of an upload that died before its record the same way.
+      figures: ['diagram:reclaim', delete]
+    - ask: Zone C goes dark. How should each extent be stored so nothing is lost, and what does it cost?
+      goal: Compares copies with pieces that rebuild each other, picks nine data and six check pieces over three zones for {{raw_coded}} against {{raw_copies}}, because ten pieces are left when a zone goes and nine are needed, and names the read cost of {{degraded_amp}} in a dark zone.
+      figures: ['diagram:protect', coding]
+    - ask: With {{failures_day}} failing, does the design keep {{target_nines}}?
+      goal: Says loss depends on the repair window, walks a dead disk rebuilt by every disk at once with only extent map rows changing, compares {{lost_slow}} with {{lost_fast}} against {{loss_budget}}, and names failures that come together and hidden damage, with every byte read back within {{scrub_days}}.
+      figures: ['diagram:protect', rebuild, repair]
+    - ask: A tenant uploads a {{max_object_bytes}} backup over a shaky link. How does it get in?
+      goal: Sends numbered parts at once, each checked and retried alone, and finishes with one record write on the shard that keeps the parts beside the name, which copies nothing, in {{parallel_h}} instead of {{one_stream_h}}.
+      figures: ['diagram:parts', upload, 'schema:uploads']
+    - ask: List one folder of a bucket with {{big_bucket}}. How is that fast, and does it show what just arrived?
+      goal: Scans the sorted records from the prefix, folds folders by jumping past them, pages from the last name returned, and says names in order all load one shard.
+      figures: ['diagram:data', listing]
+    - ask: A program overwrites a file and reads it straight back. What must it see, and which copy of the record gives it?
+      goal: Reads records from the shard's leader, which knows it still leads because no other may be chosen before its time runs out, caches bytes by version only, and orders two uploads by commit, not clocks.
+      figures: ['diagram:split', consistency]
+    - ask: Tenants share every machine. How is each one kept apart?
+      goal: Checks signatures at the front end, keys records by bucket id, encrypts each bucket's bytes with its own key, and caps each tenant's rate.
+      figures: ['diagram:tenants', 'schema:names']
+    - ask: What gives way first as this store grows, and what happens when a shard's leader dies?
+      goal: Names a hot shard, disk reads in a dark zone, repair between zones, reclaiming and checking falling behind, with what to watch for each, and says a dead leader pauses one shard until its time runs out, then a new leader that already holds every committed record answers.
+      figures: ['diagram:split', failover]
+  practiceVariants:
+    - change: Objects must also be copied to a second region.
+      teaches: What copying after the fact gives up in freshness, and why it stays out of the upload's path.
+    - change: Most objects are a few kilobytes, billions of them.
+      teaches: Why records, not bytes, become the cost, and how packing into extents keeps small objects cheap.
+    - change: Old objects should move to a much cheaper tier.
+      teaches: How wider codes and denser disks trade read speed and rebuild time for disk.

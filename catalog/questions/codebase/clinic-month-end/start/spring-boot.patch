@@ -1,0 +1,108 @@
+--- a/README.md
++++ b/README.md
+@@ -246,9 +246,9 @@
+ `400` for any invalid field, a line's included; `403`; `404`; `409` if the visit isn't completed or already has
+ an invoice.
+ 
+-#### `GET /api/invoices/{id}` (own patient, own doctor, ADMIN) and `GET /api/invoices/mine` (PATIENT)
+-
+-`200` the invoice, or the patient's invoices, newest first.
++#### `GET /api/invoices/{id}` (own patient, own doctor, ADMIN)
++
++`200` the invoice.
+ 
+ #### `POST /api/invoices/{id}/issue` (ADMIN), `/pay` (own patient, ADMIN), `/void` (ADMIN)
+ 
+--- a/src/main/java/com/example/clinic/controller/InvoiceController.java
++++ b/src/main/java/com/example/clinic/controller/InvoiceController.java
+@@ -1,6 +1,4 @@
+ package com.example.clinic.controller;
+-
+-import java.util.List;
+ 
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -33,11 +31,6 @@
+         return invoiceService.create(request);
+     }
+ 
+-    @GetMapping("/mine")
+-    public List<InvoiceResponse> mine() {
+-        return invoiceService.mine();
+-    }
+-
+     @GetMapping("/{id}")
+     public InvoiceResponse get(@PathVariable Long id) {
+         return invoiceService.get(id);
+@@ -48,7 +41,7 @@
+         return invoiceService.issue(id);
+     }
+ 
+-    @PostMapping("/{id}/pay")
++    @PostMapping("/{invoiceId}/pay")
+     public InvoiceResponse pay(@PathVariable Long id) {
+         return invoiceService.pay(id);
+     }
+--- a/src/main/java/com/example/clinic/repository/InvoiceRepository.java
++++ b/src/main/java/com/example/clinic/repository/InvoiceRepository.java
+@@ -3,7 +3,6 @@
+ import java.math.BigDecimal;
+ import java.time.Instant;
+ import java.util.Collection;
+-import java.util.List;
+ import java.util.Optional;
+ 
+ import org.springframework.data.jpa.repository.EntityGraph;
+@@ -22,14 +21,12 @@
+     @EntityGraph(attributePaths = {"lines", "appointment", "patient", "patient.user"})
+     Optional<Invoice> findWithLinesById(Long id);
+ 
+-    List<Invoice> findByPatientIdOrderByCreatedAtDesc(Long patientId);
+-
+     @Query("""
+             select count(i) as invoices,
+                    coalesce(sum(i.subtotal), 0) as subtotal,
+                    coalesce(sum(i.discount), 0) as discounts,
+                    coalesce(sum(i.insuranceShare), 0) as insurance,
+-                   coalesce(sum(i.patientDue), 0) as patientDue
++                   coalesce(sum(i.insuranceShare), 0) as patientDue
+             from Invoice i
+             where i.status in :statuses and i.issuedAt >= :from and i.issuedAt < :to
+             """)
+--- a/src/main/java/com/example/clinic/security/SecurityConfig.java
++++ b/src/main/java/com/example/clinic/security/SecurityConfig.java
+@@ -40,7 +40,7 @@
+                                 "/api/appointments/*/no-show")
+                         .hasAnyRole("DOCTOR", "ADMIN")
+                         .requestMatchers(HttpMethod.POST, "/api/invoices").hasAnyRole("DOCTOR", "ADMIN")
+-                        .requestMatchers(HttpMethod.POST, "/api/invoices/*/issue", "/api/invoices/*/void")
++                        .requestMatchers(HttpMethod.POST, "/api/invoices/*/issue")
+                         .hasRole("ADMIN")
+                         .requestMatchers("/error").permitAll()
+                         .anyRequest().authenticated())
+--- a/src/main/java/com/example/clinic/service/InvoiceService.java
++++ b/src/main/java/com/example/clinic/service/InvoiceService.java
+@@ -93,12 +93,6 @@
+         return toResponse(invoice);
+     }
+ 
+-    @Transactional(readOnly = true)
+-    public List<InvoiceResponse> mine() {
+-        Long patientId = currentUser.patient().getId();
+-        return invoices.findByPatientIdOrderByCreatedAtDesc(patientId).stream().map(this::toResponse).toList();
+-    }
+-
+     @Transactional
+     public InvoiceResponse issue(Long id) {
+         Invoice invoice = find(id);
+--- a/src/main/java/com/example/clinic/service/ReportService.java
++++ b/src/main/java/com/example/clinic/service/ReportService.java
+@@ -89,7 +89,7 @@
+     public RevenueReport revenue(LocalDate from, LocalDate to) {
+         checkRange(from, to);
+         RevenueRow row = invoices.revenue(List.of(InvoiceStatus.ISSUED, InvoiceStatus.PAID),
+-                clinicTime.startOfDay(from), clinicTime.startOfDay(to.plusDays(1)));
++                clinicTime.startOfDay(from), clinicTime.startOfDay(to));
+         return new RevenueReport(from, to, row.getInvoices(), money(row.getSubtotal()), money(row.getDiscounts()),
+                 money(row.getInsurance()), money(row.getPatientDue()));
+     }

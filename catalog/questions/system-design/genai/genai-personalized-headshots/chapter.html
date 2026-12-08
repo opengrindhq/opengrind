@@ -1,0 +1,321 @@
+<section step="1">
+<p>A headshot service sounds like one call: send a few selfies to an image model, get professional pictures back. Everything hard sits around that call. The model has never seen this customer, so it must learn their face from a dozen phone photos, some of which show the wrong things. A picture that looks like a cousin disappoints a customer who paid; a picture that shows somebody else's face is one customer's biometric data shown to another. And the photos must stay apart from every other customer's, never teach a model anyone else uses, and disappear completely on request. A weak answer trains on the uploads and returns what comes out. A strong one says which photos are fit to learn from, what a set costs and how long it takes at peak, how every headshot is checked to look like the customer and nobody else, what keeps one customer's data out of another's pictures and out of shared models, with a test, and how a deletion reaches every copy, backups included. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many sets, and when do they come?</p><p><b>Interviewer:</b> About {{sets_day}} on average. Evenings and weekends are busiest: the busiest hour sees {{peak_factor}} the day's average hour.</p></div>
+<div class="talk"><p><b>You:</b> What does a customer upload, and what do they get?</p><p><b>Interviewer:</b> About {{selfies}} from their phone. They pick {{styles}} from our list, grey backdrop, outdoor, office and so on, and get {{keep_per_style}} of each.</p></div>
+<div class="talk"><p><b>You:</b> How long may they wait?</p><p><b>Interviewer:</b> A set must be ready within {{set_target_s}} of paying, even in the busiest hour, and they want to see progress.</p></div>
+<div class="talk"><p><b>You:</b> Can the photos go to a hosted image service?</p><p><b>Interviewer:</b> No. Faces are biometric data. They stay with us, and nothing trained on one customer may ever be used for another.</p></div>
+<div class="talk"><p><b>You:</b> What does deletion have to cover, and how fast?</p><p><b>Interviewer:</b> Everything we hold about them. Live copies within {{erase_days}} of the request, and we must be able to tell them the date by which backups can no longer be read. Without a request, selfies and everything trained on them go {{keep_days}} after the set is delivered; the headshots stay in their account until they delete them.</p></div>
+<div class="talk"><p><b>You:</b> Whose face may the photos show? Can customers write their own prompts?</p><p><b>Interviewer:</b> Only the account holder's, and only adults. No free text: they choose from the styles we offer.</p></div>
+
+<h3>What a wrong headshot costs</h3>
+<p>The costs are lopsided, and the design should spend its checks where the cost is. A good picture we drop costs a few GPU-seconds to replace. A picture that looks like a cousin, or has six fingers on the hand at the chin, costs a refund and a customer's trust, and it may end up on a public profile. A picture that copies one of their selfies, kitchen and all, shows that the service learned their photos rather than their face. And a picture that shows another customer's face is a leak of the most sensitive data we hold, to a stranger. So a picture is dropped whenever we are unsure, and a job whose pictures look like someone else stops the line.</p>
+
+<h3>What a model must not decide</h3>
+<p>Some things here have one right answer, and none comes from a model. Whose photos these are is the account they were uploaded to. Whether they show the account holder is a face match against a live capture, with a measured threshold. Whose adapter a job may load is written in a signed job token, and whether the adapter on the GPU is that one is a comparison of two ids, never a face score. Whether a customer is an adult is a measured age estimate with a margin, and an unsure one is refused, never waved through. Whether a customer's data is gone is a list of every copy, checked one by one. The models only learn the face, draw, and score.</p>
+
+<h3>What we will build</h3>
+<p>A service that turns a customer's selfies into a private set of headshots. It must:</p>
+<ul>
+<li>Check each uploaded selfie and say at once which are kept and why the others are not.</li>
+<li>Learn the customer's face and make {{set_keep}} across their chosen styles, with progress while it works.</li>
+<li>Check every picture before the customer sees it: like them, like nobody else, not a copy, no visible flaws.</li>
+<li>Delete everything about a customer on request, prove each copy is gone, and expire what is not needed on its own.</li>
+</ul>
+<p>And it keeps these promises, each one something we can be held to:</p>
+<ul>
+<li><b>Fast enough.</b> A set within {{set_target_s}} of paying, in the busiest hour too.</li>
+<li><b>Looks like them.</b> On a fixed set of paid volunteers, sliced by the faces the face model finds harder, no volunteer in any slice says their set is not them, whenever anything changes. With {{slice_people}} a slice, a clean slice shows that fewer than {{clean_bound}} of customers like them would get such a set.</li>
+<li><b>Nobody else.</b> No customer is ever shown a face learned from another customer's photos, and no model anyone else uses is trained on customer photos. Both are tested, not assumed.</li>
+<li><b>Gone means gone.</b> Live copies within {{erase_days}}, backups unreadable on a date we state, and a receipt once each copy is checked. Without a request, the selfies and what was trained on them are unreadable in backups too, {{training_gone_days}} after delivery.</li>
+</ul>
+<p>We leave out editing tools, video, payment itself, and training the base model, which comes from licensed pictures and is another team's work. Making faces that must not resemble real people from training data is a separate problem, and so is the face recognition model itself: here we use one, and measure it.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>The unit of cost here is GPU time. There are no tokens to count: the styles are fixed prompts we wrote, so no language model runs per order. Start from these.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from them.</p>
+<div data-estimates="sums"></div>
+<p>One set takes {{set_gpu_s}}. {{fig:set-cost}} splits it. Training the customer's adapter is {{train_s}}, the largest part, though it runs once; making and checking all {{set_candidates}} is {{gen_s}}; upscaling the {{set_keep}} we deliver, and checking each again, is {{upscale_set_s}}. The checks ride inside {{image_s}} a candidate: a face crop, two embeddings and a search of a few tens of thousands of vectors are small beside drawing the picture. So the levers on cost are the number of training steps and the number of candidates, and both are set by likeness, which is why both come back in step 4.</p>
+<figure data-figure="set-cost"></figure>
+<p>At {{gpu_hour_price}}, a GPU-second costs {{gpu_s_price}}, so a set costs {{set_cost}} in GPU time and an average day {{day_cost}}. The busiest hour brings {{peak_sets_hour}}, which keeps {{peak_gpus}} busy. We size the fleet so that load keeps it {{target_util}} busy, {{fleet}}, so that a new order waits no longer than {{queue_wait_s}} for its first GPU. Kept on around the clock that fleet would cost {{always_on_cost}}, about four times the day's work, so it shrinks outside the busy hours and the night carries the evaluation runs.</p>
+<p>Storage has two parts that behave differently. One set writes {{set_pictures}}, but most are short-lived: the candidates that were not delivered go at delivery, and the selfies, crops and the adapter of {{adapter_bytes}} after the keep window. With {{retained}} inside it, they hold {{keep_vault_bytes}}, and expiry deletes about {{erase_rate}}, a load no store notices. The delivered headshots stay until the customer deletes them, so the vault grows by {{headshot_day_bytes}}, {{headshot_year_bytes}} in a year, and that growth is the storage cost to watch. An account nobody has opened for a year is told by email, and its headshots are deleted a month later unless the customer signs in. What matters as much as the size is that every copy can be found again.</p>
+
+<h3>The API</h3>
+<p>Photos are checked as they arrive, a set is made slowly, and data can be removed. Progress is a stream that can drop and be resumed.</p>
+<pre><code>POST /v1/photos
+  header:  Order-Key
+  body:    image, or a live capture from the camera
+  returns: photoId, verdict (kept, or refused with a reason)</code></pre>
+<p class="note">The customer sees each verdict within seconds and can replace a refused photo before paying.</p>
+<pre><code>POST /v1/sets
+  header:  Idempotency-Key
+  body:    photoIds, liveCaptureId, styles
+  returns: setId, state queued, estimated ready time</code></pre>
+<p class="note">A retried order with the same key returns the same set, so a double tap is one set and one charge.</p>
+<pre><code>GET /v1/sets/:id/events
+  header:  Last-Event-ID (when reconnecting)
+  returns: a stream of events, each with an id:
+           queued, training, style-ready, ready, failed</code></pre>
+<p class="note">A page that reconnects gets every event after its last id, replayed from the order store. A set says ready only when every style has its headshots or has been reported short.</p>
+<pre><code>GET  /v1/sets/:id/headshots    returns links that expire within the hour
+POST /v1/headshots/:id/report  body: not-me, flaw, or other
+DELETE /v1/me/data             returns deletionId
+GET  /v1/deletions/:id         returns state, and a receipt when done</code></pre>
+<p class="note">A deletion answers at once with an id. The receipt lists what was removed and the date by which backups are unreadable.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:tables}} shows what the service keeps outside the pictures themselves. A <code>customers</code> row holds the customer's state and names their two data keys, one for what is trained on (selfies, crops, captions, the adapter) and one for the headshots, and an epoch that a deletion raises. A <code>photos</code> row is one upload with its verdict, pointing at the face crop in the vault. A <code>sets</code> row is one order with its state, the key that makes a retried order the same one, and where its adapter lives. A <code>candidates</code> row is one picture made, keyed by set and seed, with its two likeness scores and its verdict, so a worker that redoes a style after a crash finds the same rows, not new ones. The pictures, crops and adapters are in the vault, under the customer's prefix and key.</p>
+<figure data-figure="tables"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the customer's app. A gateway handles sign-in, payment and rate limits; the order service gives an order its id, keeps its state, streams progress and signs a token for each job. Photo checks decide which selfies are fit to learn from and put their face crops in the customer vault. The job queue holds a training job per set and, behind it, one job per style. A trainer learns the customer's adapter; image workers run an open-weights diffusion model we serve, with one customer's adapter loaded for one job. Every candidate goes to the likeness checks before anyone sees it. The vault keeps each customer's objects under their own prefix and their own key from the key service, with a list of every copy. An eraser removes a customer, and an eval runner measures changes against paid volunteers, never customers: their sets go through the same queue, workers and checks, and it reads their verdicts from the order store like any set's. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is where the image model runs. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>A hosted image service</th><th class="picked">An open-weights model we serve<span>chosen</span></th><th>A model of our own, trained from scratch</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No GPUs to run</li><li>Newest models</li></ul></td><td class="picked"><ul><li>Faces never leave</li><li>We decide what trains on what</li><li>Every copy is ours to find and delete</li></ul></td><td><ul><li>Full control</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Biometric data leaves</li><li>Its deletion is its promise, not ours to verify</li></ul></td><td class="picked"><ul><li>A fleet of {{fleet}} at peak to run</li><li>Our own upgrades to test</li></ul></td><td><ul><li>Months and a large budget</li><li>No better at one face</li></ul></td></tr>
+</tbody></table><figcaption>Where the image model runs</figcaption></figure>
+<p>The hosted service is ruled out by step 1: faces stay with us, and a deletion must be verified by us, copy by copy, which a copy held elsewhere can't be. Serving our own costs a fleet we have sized, and gives us version control we need anyway: the base model changes only when the volunteer set says it may.</p>
+
+<h3>Selfies become an order</h3>
+<p>{{fig:order}} is the first path. Notice that the photos are checked before the customer pays, so a bad set of selfies is caught while the customer still holds the phone, not after a refund. Only kept crops reach the vault, each listed as it is written; a refused photo is deleted at once. The live capture is a short clip taken in the app, in which the customer turns their head in an order the app picks at random, so a recorded video can't replay it: it shows a live face is present, and every upload is matched against it. An age estimate runs on it too, and a face it can't place well above adult age is refused with the reason, since its error is measured on the volunteers and is widest for young adults.</p>
+<figure data-figure="order"></figure>
+<p>A retried upload or order carries the same key and finds the same rows. The job token signed at the end names the customer, the set, what the job may do, when it expires and the customer's current epoch. Every later read and write of their data shows it.</p>
+
+<h3>Training and making one set</h3>
+<p>{{fig:make}} follows the set onto the GPUs. The trainer takes the job on a lease and reads the crops; the vault checks the token against the prefix and unwraps that customer's key for this job only. After {{train_steps}} the adapter is written back, and the queue releases the style jobs. A worker takes one style of one customer, loads the adapter, makes {{candidates_per_style}}, and sends each face to the likeness checks. The verdicts are written to the order store, and the worker gets them back. If a style falls short, it makes a second round while the adapter is still loaded. Then it upscales the best passing ones, and each upscaled picture goes through the checks again, because enlarging a face redraws its eyes, teeth and skin. One that fails is replaced by the next-ranked candidate, upscaled and checked in turn. Only then are they written to the vault.</p>
+<figure data-figure="make"></figure>
+<p>Three things can go wrong on this path, and each has an owner. A dropped stream: the app reconnects with its last event id and the order service replays the rest. A worker that dies: its lease runs out, another worker takes the job, and since candidates are keyed by set and seed, the redo finds the same rows; the lost GPU time is the only cost. But a worker that was only slow may still write after its lease ran out, and a redo on another GPU does not draw a bit-identical picture, so a row's scores could describe the other attempt's picture. So each attempt writes its picture under its own attempt number and then creates the row only if no row for that set and seed exists, the picture's path and its scores together; the loser deletes its own picture, which it listed first. The set row takes its adapter the same way, by a compare-and-set, so a second trainer's adapter is deleted rather than used. A training job that dies is the costly case. At {{gpu_fail_per_h}}, about {{train_fail_sets_day}} lose their training, and a restart from the first step costs up to {{train_s}}, more than the {{margin_s}} a set has to spare. So the trainer saves the adapter every {{ckpt_steps}}, one object of {{adapter_bytes}} overwritten each time and listed like any other copy, and a restart repeats at most half the margin. The set's styles are spread over {{gen_gpus}}, so making, checking and upscaling take about {{making_wall_s}} once training ends.</p>
+<p>{{fig:trainer-dies}} shows a trainer whose GPU fails halfway, and the trainer that picks the set up from its last save.</p>
+<figure data-figure="trainer-dies"></figure>
+
+<h3>A customer asks to be removed</h3>
+<p>{{fig:erase}} is the third path. Notice the order: the customer is fenced first, then their copies are deleted, then each is checked, and only then are they told it is done. The fence comes first because a job already running holds a token; raising the epoch voids it, so a trainer finishing an adapter a minute later is refused when it tries to write. The last deep dive says how the list of copies is kept complete, and why destroying a key is what reaches the backups.</p>
+<figure data-figure="erase"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Turning selfies into a set, at a known cost and on time. Checking that every headshot looks like the customer and nobody else. Keeping one customer's data out of another's pictures and out of shared models. And deleting a customer completely.</p>
+
+<h3>From selfies to a set</h3>
+<p>The adapter learns whatever the photos have in common, and whatever they have in them. A friend in a group photo becomes part of the face. Sunglasses in three photos teach it that the customer's eyes are dark lenses. Three shots of one pose teach it one angle, and a heavy filter teaches it skin that no camera sees. So the first defence is at the door. {{fig:intake}} shows six photos one customer uploads.</p>
+<figure data-figure="intake"></figure>
+<p>The photo checks take well under a second per upload and say why a photo is refused, so the customer can replace it. A face detector must find exactly one face of a usable size; tiny background faces are blurred out of the crop, a second clear face refuses the photo. The face must be sharp, lit and unhidden: a blur score, an exposure check, landmarks for both eyes. A picture-similarity score keeps one of a burst of near copies. Then every kept photo must clear the likeness line, {{self_threshold}}, against the live capture, so a sister's selfie sent by mistake, or a stranger's photos sent on purpose, are refused. Last, the head-pose angles must spread across frontal and turned views. If too few photos are kept, or they all face one way, the app asks for more before the customer pays.</p>
+<p>Then the face is learned. The question is how, and {{fig:likeness-options}} compares three ways.</p>
+
+<h4>Option 1: no training, the face given as an embedding</h4>
+<p>An identity encoder turns the selfies into one face embedding, and the diffusion model is conditioned on it while it draws. Nothing is trained and nothing per customer is stored except the embedding, so a set could start in seconds. But one embedding holds identity coarsely: in our setting only {{zs_pass_rate}} of its candidates clear the likeness line, so a style needs {{zs_candidates}} on average just to deliver its {{keep_per_style}}, {{zs_set_s}} a set. That is cheaper than the adapter, but it has no margin. Given the same margin the adapter gets, enough that a style two standard deviations unlucky still delivers, a style needs {{zs_margin_candidates}}, and the set costs {{zs_margin_set_s}}, more than the adapter's whole set. And the passes it does get sit just over the line, where people are least sure the picture is them.</p>
+
+<h4>Option 2: a low-rank adapter for each customer</h4>
+<p>Train a small set of extra weights, a low-rank adapter on the diffusion model's attention layers, on the customer's crops. Each crop gets a caption written by a small captioning model, with a rare word standing for the customer: "a photo of that person, smiling, indoors". Mixed in is a fixed pool of prior images, ordinary portraits the base model made once from plain prompts, which hold no customer at all; they stop the adapter from turning every face it draws, background people included, into the customer. {{train_steps}} at {{train_step_s}} take {{train_s}}, the adapter weighs {{adapter_bytes}}, and {{pass_rate}} of its candidates pass every check.</p>
+
+<h4>Option 3: fine-tune the whole model for each customer</h4>
+<p>Train every weight of the model on the crops. It learns the face slightly better, but it takes {{full_train_s}}, so {{full_set_s}} a set, and leaves a {{full_bytes}} copy of the model per customer, {{full_store}} for everyone inside the keep window. Each style job would also have to load that whole copy onto a GPU before drawing.</p>
+
+<figure id="likeness-options"><table class="compare">
+<thead><tr><th>Embedding, no training</th><th class="picked">An adapter for each customer<span>chosen</span></th><th>Whole-model fine-tune</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No training wait</li><li>{{zs_set_s}} with no margin</li><li>Little to delete</li></ul></td><td class="picked"><ul><li>{{pass_rate}} pass the checks</li><li>{{set_gpu_s}} a set</li><li>{{adapter_store}} for everyone kept</li></ul></td><td><ul><li>The closest likeness</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Only {{zs_pass_rate}} pass</li><li>{{zs_margin_set_s}} at the same margin</li><li>Passes sit near the line</li></ul></td><td class="picked"><ul><li>{{train_s}} before any picture</li><li>One more thing to delete</li></ul></td><td><ul><li>{{full_set_s}} a set</li><li>{{full_store}} to keep and delete</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to learn one face</figcaption></figure>
+<p><b>We choose an adapter for each customer.</b> Likeness is what the customer pays for. At the same margin for an unlucky style, the adapter's {{set_gpu_s}} is less than the embedding's {{zs_margin_set_s}}, and its passes sit well over the line rather than on it. The embedding is cheaper only if we accept that some styles come up short. The adapter costs {{train_s}} before the first picture, which the timeline below can afford, and it is one more object to keep apart and delete, which the next two deep dives handle. The whole-model fine-tune buys a little likeness for {{full_set_s}} a set and seventy times the storage, every byte of which is biometric data to protect.</p>
+<p>The styles are prompts we wrote and tested, each with a list of things to avoid (text, logos, other people, hands near the face), and a range of seeds. The customer chooses among them and types nothing, so there is no prompt for anyone to slip an order into. A new style is added only after it has run on the volunteer set.</p>
+<p>Now the time. {{fig:timeline}} lays one set out in the busiest hour against its promise. It waits at most {{queue_wait_s}} for a GPU, trains for {{train_s}} on one, and spends {{making_wall_s}} making, checking and upscaling across {{gen_gpus}}. It is ready at {{set_wall_s}}, inside {{set_target_s}}, with {{margin_s}} to spare. The style jobs' own wait is left out of the sum, and it is small: in the busiest hour some GPU finishes a job about every {{gpu_free_gap_s}}, and style jobs go ahead of training, so they start within seconds. A style that needs a second round adds {{style_round_s}} on its GPU, still inside the margin.</p>
+<figure data-figure="timeline"></figure>
+<p>Notice what the margin is made of: training is fixed, so the wait for a GPU is what threatens the promise. Two rules keep it short. The queue runs a set's style jobs ahead of new training jobs, because an adapter that is trained and waiting is a set nearly done, and new orders are trained in the order they were paid. And the fleet grows before the evening rush from yesterday's curve, because a GPU asked for once the queue is long arrives after the customers have waited. How the cluster finds and warms GPUs at peak is its scheduler's job; we hold it to {{queue_wait_s}}. If the wait still grows, the app shows the customer an honest ready time when they order, not after.</p>
+<div class="talk"><p><b>Interviewer:</b> A customer uploads twelve photos from one studio shoot: same light, same angle, same shirt. Everything passes quality. What happens?</p><p><b>You:</b> The variety check refuses the set as it stands, because the head-pose angles barely spread, and the app asks for a few photos from other days. If we trained on them anyway, the adapter would learn the shirt and the studio light as part of the person, and every outdoor or turned-head style would drift: more candidates fail the likeness line, more styles need a second round, and the set costs more and looks the same in every style. Asking for three more photos is cheaper than any of that.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Old photos.</b> Selfies from ten years ago match the live capture well enough to pass, and the set shows a younger face. The likeness line can't see age; the photo checks warn when the uploads and the live capture differ much more than the uploads differ from each other.</li>
+<li><b>The adapter learns more than the face.</b> Too many steps, and it reproduces a selfie with its background; too few, and the face is a cousin's. The step count is set on the volunteer set, and the copy check in the next deep dive catches what slips through.</li>
+<li><b>A training job dies near the end.</b> It restarts from the last saved adapter, at most {{ckpt_steps}} back, and goes to the head of the queue, so the set keeps its promise. The limit is the save itself: an adapter saved halfway through a write is not one to resume from, so a save is written as a new object and the old one replaced only once it is complete. Two failures in a row send the set to a person, and the customer is told a new time at once.</li>
+<li><b>Identical twins.</b> The live capture can't tell one from the other, and the checks will pass either. We accept this and say so.</li>
+</ul>
+
+<h3>Looks like them, and nobody else</h3>
+<p>A trained adapter still makes some candidates that must never be delivered. Some look like a cousin. Some are a selfie copied with a new background. Some have a flaw a customer notices at once: a sixth finger, an earring melting into the ear, teeth that run together. And, if anything upstream went wrong, some show a face learned from another customer. {{fig:verdicts}} shows five candidates for one customer, and what the checks make of each.</p>
+<figure data-figure="verdicts"></figure>
+<p>The checks run in order on every candidate, and a candidate that fails one goes no further. A face detector must find exactly one face. The face is cropped and turned into an embedding by a face recognition model, which another design covers; here it is a component that maps a face to a vector, with error rates we measure. The customer's reference is the mean of their kept crops' embeddings, made once at intake.</p>
+<ol>
+<li><b>Nobody else.</b> The candidate's embedding is searched against the references of every other customer inside the keep window, {{retained}}, and compared with its own. A candidate closer to some other customer than to its own is dropped and counted against that customer. Candidate D is one. This check runs before the likeness verdict, so a candidate that fails both is still counted here.</li>
+<li><b>Like them.</b> The cosine similarity of the candidate to the reference must reach {{self_threshold}}. Candidate B, the cousin, does not.</li>
+<li><b>Not a copy.</b> A picture-similarity score compares the candidate's face crop with each selfie's crop. Above a line set so high that only the selfie itself reaches it, it is the selfie reproduced, pose, light and stray hair, and it is dropped. Candidate C is one.</li>
+<li><b>No flaws.</b> An artifact classifier, trained on volunteers' rated pictures, looks at hands, eyes, teeth, ears and jewellery. Candidate E has a sixth finger.</li>
+<li><b>No twins in the set.</b> Among the passing candidates of one style, near duplicates are reduced to one, so the set varies.</li>
+</ol>
+<p>The first check needs care, because the obvious rule fails at our numbers. The obvious rule is a line: stop any candidate that scores over the likeness line with some other customer. But the face model's false match rate is not zero. At the line, one stranger's face in {{stranger_one_in}} scores over it, and there are {{retained}} to compare against, so any face scores over the line with {{lookalikes}} on average, other than its own. That is about half of all candidates with some lookalike, {{stray_over_line_day}} by chance, so a fixed line would stop nearly every honest set. One candidate closer to another customer than to its own is no better evidence: a weak candidate, like a cousin, is often closer to some stranger than to the customer. So a single candidate is never an alarm. It is dropped and counted.</p>
+<p>What a real leak looks like is different. A wrong adapter, or one trained on a mix of two people, draws the other person in most of a job's candidates, and they are all closer to the same other customer. A lookalike, even a sibling, wins a few candidates now and then, spread over different strangers. So the alarm is the share: when more than {{leak_share}} of one style job's candidates are closer to one other customer than to their own, the job halts. The share is set on the volunteers, who include pairs of siblings who agreed to it, so that no sibling pair reaches it. And one check needs no face model at all: before drawing, the worker compares the customer id written in the adapter it loaded with the one in its token, and halts on any mismatch.</p>
+<p>A halt is not a drop. It means a face learned from someone else's photos may have been drawn, which is a privacy incident whether or not anyone saw it. The set's pictures are quarantined and shown to nobody, the on-call engineer is paged with the set, the adapter that was loaded and the customer it matched, and the set waits until a person has looked. The person sees ids, scores and the job's share, never the pictures: seeing them would show one customer's face to staff without that customer's grant. Halts are rare by construction, so each one pages; the count of single candidates dropped this way is a daily number by style, and a rise means the adapters got weaker. A customer's "not me" report runs the same search on the reported picture, and a picture closer to another customer than to its owner opens the same incident.</p>
+<p>{{fig:halt}} shows a halt: the ids matched, yet most of one job's pictures came out nearer another customer.</p>
+<figure data-figure="halt"></figure>
+<p>This is the one place one customer's data touches another's job, and it is worth saying plainly. The reference embeddings of other customers are read, never shown or trained on, and the only answer they can give is a customer id and a count. They exist only for customers whose adapters exist, because only those adapters could leak, and they are deleted with the rest.</p>
+<p>The passing candidates are then ranked. Ranking by likeness alone would favour the ones closest to a selfie, the nearest thing to a copy, so the rank mixes likeness with a quality score and variety.</p>
+<p>Now the second question: how many candidates to make. A style needs {{keep_per_style}}, and each candidate passes with chance {{pass_rate}}. {{fig:candidate-options}} compares three answers.</p>
+
+<h4>Option 1: just enough on average</h4>
+<p>Make {{exact_candidates}} for each style and make more for any style that falls short. It is the least GPU time, {{exact_gen_s}} for a set's candidates. But since the average is exactly what is needed, more than a third of the styles fall short on the first round, and the rest have no spare to choose from: the customer gets whichever five passed.</p>
+
+<h4>Option 2: enough for an unlucky style</h4>
+<p>Make {{candidates_per_style}}. On average {{mean_passes}} pass, and the number varies from style to style by about {{sd_passes}}, so a style two standard deviations below average still passes {{low_passes}}, more than it needs. A second round is rare, well under one style in a hundred, and on average the customer's five are the best of about ten. It costs {{gen_s}} for a set's candidates.</p>
+
+<h4>Option 3: many more, and keep the best</h4>
+<p>Make two or three times as many and choose the best five of each style from a large field. The delivered pictures improve a little, at two or three times {{gen_s}}, and on top of the rest of the set that is a much more expensive set for a small gain.</p>
+
+<figure id="candidate-options"><table class="compare">
+<thead><tr><th>Just enough on average</th><th class="picked">Enough for an unlucky style<span>chosen</span></th><th>Many more, keep the best</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>{{exact_gen_s}} for candidates</li></ul></td><td class="picked"><ul><li>Second rounds rare</li><li>Best five of about ten</li></ul></td><td><ul><li>The best pictures</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>More than a third need a second round</li><li>No choice among passes</li></ul></td><td class="picked"><ul><li>{{gen_s}} for candidates</li></ul></td><td><ul><li>Two or three times that</li><li>Small gain for the cost</li></ul></td></tr>
+</tbody></table><figcaption>How many candidates make a set</figcaption></figure>
+<p><b>We choose enough for an unlucky style, {{candidates_per_style}}, with a second round only for a style that falls short</b>, on the adapter the worker still has loaded, so it costs seconds, not a trip through the queue. Choosing among passes is a real gain for the customer, and the extra GPU time is less than a fifth of a set. The rule for a short style is fixed. If its first round passed fewer than {{keep_per_style}} but at least two, it gets one more round of {{candidates_per_style}}, {{style_round_s}} on its GPU. If it passed fewer than two, which at our pass rate almost never happens by luck, the trouble is the adapter or the photos, not luck: more rounds would only spend GPU time, so the style is delivered short, the customer is told, and is offered a redo with new photos or a refund for it. A style still short after its second round is treated the same way. Both rates, second rounds and short styles, are reported by slice, because a slice where the face model is noisier has a lower pass rate, and there second rounds stop being rare.</p>
+<p>All of this rests on numbers we must measure: the likeness line, the copy line, the halting share, the artifact classifier and the pass rate. The measuring set is {{eval_people}}, paid volunteers who agreed in writing to have their photos used to test the service, siblings among them. Customers are never in it. Each volunteer uploads selfies and a live capture as a customer would, gets an adapter and a set, and marks each headshot "me" or "not me"; two raters judge the same pictures against the selfies, and mark flaws. The set is sliced by what the face model is known to find harder: skin tone, age band, glasses, beards and head coverings.</p>
+<p>The unit is the person, not the picture. One volunteer's {{set_keep}} share one adapter, so they fail together, and counting pictures would pretend to far more evidence than there is. Each slice holds at least {{slice_people}}, which is why the slices are few: {{eval_people}} can't carry more than a handful at that size. Three numbers come out, each by slice. The share of volunteers who say their set is not them, which must be zero: a clean slice of {{slice_people}} shows, at 95% confidence, that fewer than {{clean_bound}} of customers like them would get such a set. The share of candidates people marked "me" that the checks dropped, which is the GPU time the line wastes. And the share of flaws that reached delivery.</p>
+<p>A single likeness line for everyone has to be the highest any slice needs, since a line that is right on average lets the weakest slice through. The price is paid by the slices where the face model is noisier: more of their good candidates fall under the line, their pass rate is lower, and their sets need more second rounds. That shows up as cost and time rather than a worse likeness, and it is reported by slice rather than averaged away. It is not the whole price: the same line refuses more of those customers' selfies at the door, against their live capture, so they are asked for more photos more often. The refusal rate at intake is reported by slice too.</p>
+<p>Any change, to the base model, the face model, a style or a threshold, runs against the volunteers before it ships. A threshold change only re-scores pictures we already have. A model change means a new adapter and set for every volunteer: {{eval_cost}} and {{eval_gpu_h}}, run at night on the fleet the day doesn't need. People cost more than the GPUs: paying the volunteers to judge their sets again is {{label_cost}}. So the automatic numbers come first, the likeness scores, the halting share and the artifact classifier on the new pictures, and the volunteers are asked to judge only a change that passes them. The allowance for noise comes from an A/A pair: the current version run twice with different seeds on the same volunteers. A change is compared with the current version volunteer by volunteer, and it ships only if no slice is worse by more than the A/A pair differ.</p>
+<p>Online, customers give signals without being asked: the "not me" and "flaw" reports, refunds, redo requests and how many headshots they download. We count them by style and by model version. We don't slice customers by skin tone or age, because we don't infer those about customers; the volunteers carry the slices.</p>
+<div class="talk"><p><b>Interviewer:</b> You have thousands of "not me" reports from customers. Why not use those pictures to tune the line?</p><p><b>You:</b> Because those pictures are customers' faces, and the promise is that nothing about one customer shapes what another gets. A line tuned on customer pictures is a model trained on them. We count the reports, a rate by style and version, and when a rate rises we reproduce the problem on the volunteers, who agreed to exactly that use.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The face model is weaker on some faces.</b> The slices show where, and the line is set for the weakest. Its cost is real: those customers' sets need more candidates.</li>
+<li><b>The customer's own selfies disagree.</b> A beard in half of them, glasses in the other half: the reference is a blend. The photo checks flag a wide spread among the uploads and ask which look the customer wants.</li>
+<li><b>A flaw the classifier can't see.</b> It is trained on the flaws people found; a new kind of flaw from a new model reaches customers until the report rate shows it. A model change is checked on the volunteers' pictures by raters before it ships for exactly this.</li>
+<li><b>The volunteers go stale.</b> New phones, new styles and new kinds of selfies drift from what they uploaded. Each new style runs on them first, and part of the set is recruited again every quarter.</li>
+</ul>
+
+<h3>One customer's data never reaches another</h3>
+<p>The data can leak through more doors than a shared bucket. {{fig:leak-paths}} lists five, and what closes each.</p>
+<figure data-figure="leak-paths"></figure>
+<p>Start with storage. Every object of a customer lives under their own prefix in the vault and is encrypted under their own data key. The key service holds a master key that never leaves it; the vault keeps each customer's data key only in wrapped form and asks the key service to unwrap it for one job at a time. No service has a standing grant to read the vault. A job presents the token the order service signed, and the vault checks four things before it reads or writes: the signature and expiry, that the token's epoch is the customer's current one, that the object's prefix belongs to the token's customer, and that the action is one the token allows. A bug that passes the wrong adapter id to a worker now gets a refusal, not a face.</p>
+<p>Then the GPU. A batch holds one customer's style job and nobody else's. Several adapters can be served in one batch, each row of the batch using its own, and that saves GPU time when jobs are tiny. Ours are not: one style is {{candidates_per_style}}, which fills a batch by itself, so mixing customers would buy nothing and add a place where one indexing bug draws one customer's face for another. The adapter is applied as its own small matrices beside the base weights, never merged into them: merging and unmerging in half precision leaves rounding residue in weights every later job uses. The base weights are loaded read-only, and their checksum is compared at the start of each lease. When a job ends the adapter is freed and the worker's scratch disk is wiped. Workers keep no cache of adapters between jobs: each set loads its adapter once on each of {{gen_gpus}}, and its second rounds reuse the copy already loaded, so a cache would hold faces and save nothing.</p>
+<p>Then the shared models: the base diffusion model, the face model, the artifact classifier, the captioning model and the pool of prior images. They are trained on licensed pictures and on volunteers who agreed to it, nothing else. Their training runs in a separate account whose role has no grant on the vault and an explicit refusal of it. And every training dataset carries a list of its sources, which the training pipeline checks before a run starts; a source outside the consented store stops the run. That pipeline is another design's; the rule it must enforce is ours.</p>
+<p>Then the small leaks. Logs carry ids, never photos, embeddings or links, and a scanner fails a deploy whose logs hold a vault path. Support sees a customer's pictures only when the customer grants it for one set, from the app, and every look is logged.</p>
+<p>{{fig:isolation-options}} compares three levels of separation.</p>
+
+<h4>Option 1: one shared store, an owner column</h4>
+<p>Every service may read every picture and is trusted to ask for the right one. Simplest, and one wrong id in one call shows a face to the wrong person.</p>
+
+<h4>Option 2: a prefix and a key for each customer, a token for each job</h4>
+<p>As described: the vault refuses any read the token doesn't cover, batches hold one customer, adapters are never merged and never cached. A bug has to be wrong in two places at once, the id and the signed token, to reach someone else's data.</p>
+
+<h4>Option 3: a fresh worker for every job</h4>
+<p>Start a new process for each style job with the GPU's memory cleared, so nothing at all survives between customers. The strongest against leftovers in memory, but every style job would first load the {{full_bytes}} of base weights, for a job whose drawing takes well under a minute.</p>
+
+<figure id="isolation-options"><table class="compare">
+<thead><tr><th>Shared store, owner column</th><th class="picked">Prefix and key per customer, token per job<span>chosen</span></th><th>Fresh worker per job</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td class="picked"><ul><li>A wrong id is refused</li><li>Deletion reaches backups through the key</li><li>Full batches</li></ul></td><td><ul><li>Nothing left in memory</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One bug is a leak</li><li>Backups hold everyone together</li></ul></td><td class="picked"><ul><li>A key service in every read</li><li>Checks to keep in every worker</li></ul></td><td><ul><li>The base weights reloaded every job</li></ul></td></tr>
+</tbody></table><figcaption>How far apart customers are kept</figcaption></figure>
+<p><b>We choose a prefix and a key for each customer and a token for each job</b>, with one customer to a batch and adapters never merged or cached. It turns a leak from one bug into two bugs at once, the key also serves the deletion deep dive, and it keeps batches full. A fresh worker per job guards against leftovers we have already removed by not merging and not caching.</p>
+<p>A promise like "never trains a shared model" is only as good as the test that would catch it broken. We test it three ways. On every deploy, the shared-training role tries to read a vault object and must be refused, and a job token for one customer asks for another's adapter and must be refused. Every day, two made-up customers, whose faces were generated and belong to nobody, go through the whole path at once on the same worker: each set must pass the likeness checks for its own face and score low against the other's. And every new version of a shared model is prompted with plain portrait prompts and with each made-up customer's word, and its faces are compared with those customers' references; a face over the line blocks the release. The made-up customers' photos are in the vault like anyone's, so if they ever leaked into training, the model would start drawing them.</p>
+<div class="talk"><p><b>Interviewer:</b> Your made-up customers pass every day. Does that prove no customer's photos ever reached a shared model?</p><p><b>You:</b> No. It proves nothing leaked strongly enough to make a model draw a face it saw a dozen times. A leak of a few photos might change a model without making it draw anyone. That is why the test is the alarm and not the defence: the defence is the account with no grant, the refusal, and the source list every training run is checked against. The test tells us if those ever stopped working.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The key service is down.</b> No job can read a customer's data, so sets pause; we fail closed rather than fall back to an unencrypted copy. Keys unwrapped for a job live in the worker's memory for the job's lease only.</li>
+<li><b>A token for the right customer and the wrong set.</b> The token names the set too, and the vault checks that an adapter's path belongs to it.</li>
+<li><b>A new service writes outside the vault.</b> A cache or a debug dump that a writer forgot to route through the vault holds faces nobody listed. The nightly check of the next deep dive finds unlisted copies; a deploy that adds a store must route it through the vault first.</li>
+<li><b>The nobody-else check depends on the same face model as the likeness check.</b> If the face model is fooled, both are. The daily pair of made-up customers runs through both, so a face model that stops telling them apart fails the test.</li>
+</ul>
+<p>{{fig:key-down}} shows a read while the key service is down, and the same read once it is back.</p>
+<figure data-figure="key-down"></figure>
+
+<h3>Deleted completely</h3>
+<p>One set leaves copies in many places: {{set_pictures}} in the vault, captions, the adapter, the reference in the likeness index, a download link cached in a CDN, lines in the logs, a worker's scratch disk, and every backup taken since the first upload. Deleting what the customer can see and calling it done is the common mistake. The design needs a list of every copy, a way to reach the copies nobody can delete one by one, and a check that each is gone.</p>
+<p>The list is the manifest, which the vault keeps for each customer. {{fig:manifest}} shows one. Every write of a customer's data registers its row first, then writes the copy: a crop, an adapter, a candidate, a reference in the likeness index, a download link. The order matters. A writer that crashes between the two leaves a row whose copy doesn't exist, which a delete finds already gone. The other order would leave a copy nobody listed. Writers outside the vault, such as the likeness index and the link service, register through the vault's list too. Each night a reconciliation lists every customer prefix and the likeness index, and compares them with the manifests; an unlisted copy is deleted and raised as a bug in whichever writer made it.</p>
+<figure data-figure="manifest"></figure>
+<p>A deletion runs as {{fig:erase}} showed. The fence comes first: the customer's state becomes deleting and their epoch rises, so every token they hold is void, and the vault and the likeness index both refuse writes from them. A trainer that finishes an adapter after the request can't store it; its lease ends, its memory is freed. Then the eraser reads the manifest and deletes each copy: objects and all their older versions, the reference in the likeness index, the links purged from the CDN. Then it checks, by a different path from the one that deleted: the prefix must list nothing, each listed copy must answer "not found", the index must return nothing for the customer. A delete call that returned success is not proof. Only when every row is verified does the customer row become a tombstone and the receipt go out.</p>
+<p>The backups are the hard part. A backup is a snapshot of everything, and it can't be edited one customer at a time. {{fig:backup-options}} compares three ways to reach them.</p>
+
+<h4>Option 1: rewrite the backups</h4>
+<p>Restore each backup, delete the customer, take it again. Every request rewrites {{backup_days}} of daily backups, and a rewritten backup is no longer a true snapshot.</p>
+
+<h4>Option 2: wait for the backups to expire</h4>
+<p>Promise that backups are gone {{backup_days}} after the request. Honest and simple, but the customer's photos stay readable in every backup for four weeks, and anyone who restores one restores them.</p>
+
+<h4>Option 3: destroy the customer's key</h4>
+<p>Every copy of the customer's data in the vault, and in every backup of it, is encrypted under their own keys. Destroy the keys, and every copy becomes unreadable at once, wherever it is. The key service waits {{key_wait_days}} before destroying a key. That wait undoes nothing live, since the live copies are already deleted; it is there so that a deletion asked for from a stolen account can be reversed by restoring the customer from backup while their keys still exist. After that they are gone. The backups expire on their own schedule, by then holding only unreadable bytes.</p>
+<p>Two stores don't fit this, and they decide whether it is true. The likeness index holds every kept customer's reference in one store that every job searches, so it can't be encrypted per customer. It is derived data: it is never backed up, and after a restore it is rebuilt from the crops in the vault, which are under each customer's key. And the key service's own table of wrapped keys is backed up too: an old copy of it, with the master key, would read every customer's backups again. That table is tiny, about a hundred bytes a customer, so unlike the vault's backups it can be rewritten: each time keys are destroyed, the key service rewrites its own backups without them, within {{erase_days}}.</p>
+
+<figure id="backup-options"><table class="compare">
+<thead><tr><th>Rewrite the backups</th><th>Wait for expiry</th><th class="picked">Destroy the customer's key<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Gone from backups at once</li></ul></td><td><ul><li>Nothing to build</li></ul></td><td class="picked"><ul><li>Unreadable everywhere after {{key_gone_days}}</li><li>Backups stay true snapshots</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every request rewrites {{backup_days}} of backups</li><li>Snapshots no longer trusted</li></ul></td><td><ul><li>Readable for {{backup_days}}</li><li>A restore brings them back</li></ul></td><td class="picked"><ul><li>A key service in every read</li><li>A {{key_wait_days}} wait before it bites</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to reach a customer in the backups</figcaption></figure>
+<p><b>We choose to destroy the customer's key</b>, and let backups expire on their schedule. It is the only option that reaches every copy, known or not, on a date we can promise, and it costs us nothing the isolation deep dive didn't already pay for. {{fig:erase-timeline}} shows what the customer is told: live copies gone and checked within {{erase_days}}, backups readable until the key goes at {{key_gone_days}}, and the unreadable bytes expiring by {{backup_days}}.</p>
+<figure data-figure="erase-timeline"></figure>
+<p>A tombstone keeps the deletion from being undone by accident. It holds a one-way hash of the customer id and two dates, and nothing about the person. Restoring the order store or the vault from a backup is a normal repair, and it would bring the deleted customer's rows back. So every restore replays the tombstones before it serves anything, deleting those rows again. Before {{key_gone_days}} that matters, because the restored copies could still be read; after it, it only tidies rows whose data is unreadable. The likeness index, rebuilt after a restore, is built only from customers who are not tombstoned.</p>
+<p>The same machinery runs without a request, and this is why a customer has two keys. {{keep_days}} after delivery, the selfies, crops, captions, references and adapter expire through the same manifest and the same check; candidates that were not delivered go as soon as the set is. Only the delivered headshots stay, because they are what the customer bought, and they go when the customer deletes them or their account. With one key, that key would have to live as long as the headshots, and the selfies and adapter would stay readable in backups for the whole of {{backup_days}}. With a training key for everything learned from and a headshot key for the headshots, expiry destroys the training key, and the selfies are unreadable in every backup {{training_gone_days}} after delivery. The receipt and the app both state that date.</p>
+<p>{{fig:expire}} shows a set's training data expiring with no request, and what stays.</p>
+<figure data-figure="expire"></figure>
+<div class="talk"><p><b>Interviewer:</b> The customer asks for deletion while their adapter is training. Walk me through the next minute.</p><p><b>You:</b> The order service raises their epoch and marks them deleting, and answers with a deletion id. The trainer keeps computing for now, it doesn't know, but when it tries to write the adapter the vault sees an old epoch and refuses. The queue cancels the set's style jobs, the lease ends and the GPU memory is freed. Meanwhile the eraser deletes the crops and the reference, and the adapter was never written, so there is nothing to find. The nightly reconciliation would catch it if a write had slipped through anyway.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The key service's backups are rewritten late.</b> Until they are, a restore of the key service from its own backup would bring a destroyed key back. So a restore of the key service, like any other, replays the list of destroyed key ids before it serves, and a test asks a restored copy for a destroyed key every week.</li>
+<li><b>Records the law makes us keep.</b> The payment for the order stays for the tax years: an order id, an amount and a date, no photo and no face. The receipt says so.</li>
+<li><b>Copies outside our reach.</b> A headshot the customer downloaded or posted is theirs. A CDN that ignores a purge keeps a cached copy until its link expires, within the hour.</li>
+<li><b>A slow eraser.</b> A deletion stuck on one store holds the customer in deleting. The age of the oldest open deletion is watched against {{erase_days}}.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the service grows, how you would see it coming, and what you would do. Some of it fails loudly; some of it only gets quietly worse.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The fleet, on a day far busier than planned</td><td>Wait for a GPU past {{queue_wait_s}}, ready times slipping</td><td>Grow the fleet earlier from the day's curve; show honest ready times when ordering</td></tr>
+<tr><td>Likeness, after a base model change</td><td>"Not me" reports and second rounds rising by style</td><td>Roll back; re-run the volunteers; re-set the line from their labels</td></tr>
+<tr><td>The nobody-else check, as kept customers grow</td><td>Single candidates dropped as closer to someone else, and halts that turn out to be lookalikes</td><td>Re-set the halting share on the volunteers' siblings; shorten the keep window, which shrinks the index</td></tr>
+<tr><td>Isolation, after a new writer is added</td><td>The nightly count of unlisted copies</td><td>Route the writer through the vault before it ships</td></tr>
+<tr><td>Deletion, when a store is slow</td><td>Age of the oldest open deletion</td><td>Page before {{erase_days}}; retry the stuck store</td></tr>
+<tr><td>The volunteer set, as selfies change</td><td>Reports rise while volunteers' results stay flat</td><td>Recruit again; add the new kinds of selfies</td></tr>
+<tr><td>Storage, as headshots pile up</td><td>Vault growth against {{headshot_day_bytes}}</td><td>Move old headshots to colder storage; enforce the idle-account rule</td></tr>
+<tr><td>Cost per set, creeping up</td><td>GPU time per set, second rounds and redos</td><td>Find the style or slice that drives them</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A model we serve.</b> Faces never leave and every copy is ours to find, at the cost of running {{fleet}} at peak.</li>
+<li><b>An adapter for each customer.</b> A likeness well over the line, at the cost of {{train_s}} before any picture and one more object to delete.</li>
+<li><b>A halt on a share, not on one picture.</b> A leak is caught without paging on every lookalike, at the cost of a few leaked-looking candidates dropped quietly and counted.</li>
+<li><b>Enough candidates for an unlucky style.</b> Rare second rounds and a choice of pictures, at the cost of {{gen_s}} against {{exact_gen_s}}.</li>
+<li><b>One likeness line for everyone.</b> No slice is let through more easily, at the cost of more GPU time for the slices the face model finds harder.</li>
+<li><b>Two keys for each customer.</b> Deletion reaches every backup on a known date, and expiry reaches the selfies' backups, at the cost of a key service in every read, a {{key_wait_days}} wait, and an index that must be rebuilt after a restore.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute: the wait for a GPU and ready times against {{set_target_s}}, in busy hours above all.</li>
+<li>At once, paging: any halt of a style job, any adapter whose customer id doesn't match its token, and any refusal of a token in the vault.</li>
+<li>Daily: the pass rate, second rounds and candidates dropped as closer to another customer, by style, and "not me" and flaw reports by style and model version.</li>
+<li>Daily: the count of unlisted copies found, the age of the oldest open deletion, destroyed keys checked as unreadable, and the key service's backups rewritten since the last destruction.</li>
+<li>Daily: the made-up customers' results, and GPU time and cost per set.</li>
+<li>For every change, and quarterly: the volunteer set by slice, and its age.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>The face embedding added as a second guide while drawing, on top of the adapter, to raise the pass rate and cut the candidates a set needs.</li>
+<li>Photo checks run on the phone, so refused photos never leave it.</li>
+<li>Vaults and fleets by region, for customers whose law says their faces stay in their country.</li>
+<li>A cheaper training recipe, fewer steps from a better starting point, since training is the largest part of a set's cost.</li>
+</ul>
+</section>

@@ -1,0 +1,72 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_rps, label: Requests per second at peak from every client, value: 400000, unit: req/s}
+    - {id: day_requests, label: Requests in a day, value: 8000000000, unit: requests}
+    - {id: node_rps, label: Requests one gateway node serves at its target load, value: 25000, unit: req/s}
+    - {id: zones, label: Zones the gateway runs in, value: 3, unit: zones}
+    - {id: normal_s, label: Time a healthy service usually takes to answer, value: 0.05, unit: s}
+    - {id: catalog_rps, label: Requests per second for the catalog service at peak, value: 80000, unit: req/s}
+    - {id: route_timeout_s, label: The catalog route's timeout, value: 1, unit: s}
+    - {id: node_slots, label: Requests one node can hold open before memory or sockets run out, value: 3000, unit: requests}
+    - {id: slot_headroom, label: Room each service gets over its usual number of open requests, value: 2, unit: x}
+    - {id: routes, label: Routes in the table, value: 2000, unit: routes}
+    - {id: route_bytes, label: Size of one route's record, value: 2000, unit: bytes}
+    - {id: publishes_day, label: Route changes published in a day, value: 300, unit: publishes/day}
+    - {id: log_bytes, label: Size of one request's log line, value: 500, unit: bytes}
+    - {id: canary_nodes, label: Nodes that take a new route version first, value: 2, unit: nodes}
+    - {id: token_life_min, label: How long a client's access token lives, value: 15, unit: minutes}
+    - {id: public_limit, label: Requests one public app client may send in a minute, value: 600, unit: requests/min}
+    - {id: counter_node_ops, label: Counter updates one in-memory store node handles, value: 100000, unit: ops/s}
+    - {id: settle_s, label: How often a node settles its local counts with the store, value: 1, unit: s}
+    - {id: canary_min, label: Requests each touched route must see on the first nodes before a promotion, value: 300, unit: requests}
+  formulas:
+    - {id: avg_rps, label: Requests per second on average, formula: day_requests / DAY, unit: req/s}
+    - {id: nodes_for_peak, label: Nodes needed to serve the peak, formula: ceil(peak_rps / node_rps), unit: nodes}
+    - {id: per_zone, label: Nodes in each zone so the other zones carry the peak alone, formula: ceil(nodes_for_peak / (zones - 1)), unit: nodes}
+    - {id: nodes, label: Nodes in the fleet, formula: per_zone * zones, unit: nodes}
+    - {id: node_peak, label: Requests per second on one node at peak, formula: peak_rps / nodes, unit: req/s}
+    - {id: node_zone_down, label: Requests per second on one node at peak with a zone down, formula: peak_rps / (per_zone * (zones - 1)), unit: req/s}
+    - {id: inflight_normal, label: Requests one node holds open at peak when every service is healthy, formula: node_peak * normal_s, unit: requests}
+    - {id: catalog_node, label: Catalog requests per second on one node, formula: catalog_rps / nodes, unit: req/s}
+    - {id: other_inflight, label: Open requests on one node for every other service, formula: (peak_rps - catalog_rps) / nodes * normal_s, unit: requests}
+    - {id: catalog_stuck, label: Catalog requests one node holds open when catalog answers only at the timeout, formula: catalog_node * route_timeout_s, unit: requests}
+    - {id: total_stuck, label: Open requests on one node when catalog hangs and nothing caps it, formula: catalog_stuck + other_inflight, unit: requests}
+    - {id: catalog_zone, label: Catalog requests per second on one node with a zone down, formula: catalog_rps / (per_zone * (zones - 1)), unit: req/s}
+    - {id: catalog_zone_open, label: Catalog requests one node holds open with a zone down and catalog healthy, formula: catalog_zone * normal_s, unit: requests}
+    - {id: catalog_slots, label: Open requests one node allows the catalog service, formula: ceil(catalog_zone_open * slot_headroom), unit: requests}
+    - {id: held_with_slots, label: Open requests on one node when catalog hangs within its cap, formula: catalog_slots + other_inflight, unit: requests}
+    - {id: held_zone_down, label: Open requests on one node when catalog hangs within its cap with a zone down, formula: catalog_slots + (peak_rps - catalog_rps) / (per_zone * (zones - 1)) * normal_s, unit: requests}
+    - {id: caps_sum, label: Every service's cap on one node added up when each is set the same way, formula: slot_headroom * node_zone_down * normal_s, unit: requests}
+    - {id: refused_node, label: Catalog requests per second one node refuses at once while catalog hangs, formula: catalog_node - catalog_slots / route_timeout_s, unit: req/s}
+    - {id: scan_checks, label: Pattern checks per second on one node if every route is tried in turn, formula: node_peak * routes, unit: checks/s}
+    - {id: snapshot_bytes, label: Size of the whole route table, formula: routes * route_bytes, unit: bytes}
+    - {id: push_bytes_day, label: Bytes sent to nodes in a day if every publish ships the whole table, formula: snapshot_bytes * nodes * publishes_day, unit: bytes}
+    - {id: other_nodes, label: Nodes that wait for a new version until it is promoted, formula: nodes - canary_nodes, unit: nodes}
+    - {id: canary_rps, label: Requests per second the first nodes serve with a new version, formula: node_peak * canary_nodes, unit: req/s}
+    - {id: counter_nodes, label: Store nodes needed if every request updated a counter, formula: ceil(peak_rps / counter_node_ops), unit: nodes}
+    - {id: settle_batches, label: Batches of counts the whole fleet sends the store each second, formula: nodes / settle_s, unit: batches/s}
+    - {id: local_share, label: A public app client's limit on one node while the store is down, formula: public_limit / nodes, unit: requests/min}
+    - {id: log_day, label: Log lines written in a day, formula: day_requests * log_bytes, unit: bytes}
+rubric:
+  strong:
+    - Sizes the fleet so it carries the peak with a whole zone down, and works out how many requests a node holds open
+    - Matches a request by method and path segment by segment, with a fixed precedence and clashes refused when a route is published
+    - Checks the caller's token on the node with keys it holds, removes identity headers the client sent, and forwards a principal the services can trust
+    - Gives each service its own cap on open requests, a timeout from the route, and a way to stop calling a service that keeps failing
+    - Publishes routes as checked, numbered versions that nodes load whole, try on a few nodes first and can roll back
+    - Keeps every request independent of the control side, so a broken publisher stops changes, never traffic
+  weak:
+    - Draws a gateway box and stops, with no word on how a path finds its service
+    - Calls the identity service or a route database on every request
+    - Shares one pool of connections and workers across every service behind the gateway
+    - Retries every failure, including a payment the service may already have taken
+    - Changes routes by editing files on the nodes and restarting them
+commonMistakes:
+  - Matching routes in the order they were added, so a broad pattern swallows a narrower one
+  - Trusting a user id header the client sent
+  - Using one timeout and one shared pool for every service
+  - Retrying a request that changes something after it reached the service
+  - Reading the route table from a database on every request
+  - Putting business logic or calls to many services into the gateway
+vocabulary: [reverse proxy, routing table, path template, TLS termination, access token, signing key, scope, rate limit, timeout, deadline, bulkhead, circuit breaker, retry budget, idempotent, control plane, data plane]

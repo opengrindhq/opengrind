@@ -1,0 +1,40 @@
+def merge_chains(a: Node, b: Node) -> Node:
+    # Join two sorted chains by relinking child pointers, taking the smaller front value first.
+    head = tail = None
+    while a and b:
+        if a.val <= b.val:
+            pick, a = a, a.child
+        else:
+            pick, b = b, b.child
+        if tail is None:
+            head = pick
+        else:
+            tail.child = pick
+        tail = pick
+    rest = a if a else b
+    if tail is None:
+        return rest
+    tail.child = rest
+    return head
+
+
+def flatten(head: Node) -> list[int]:
+    chains = []
+    node = head
+    while node:
+        chains.append(node)
+        node = node.next
+    while len(chains) > 1:
+        paired = []
+        for i in range(0, len(chains), 2):
+            if i + 1 < len(chains):
+                paired.append(merge_chains(chains[i], chains[i + 1]))
+            else:
+                paired.append(chains[i])
+        chains = paired
+    values = []
+    node = chains[0] if chains else None
+    while node:
+        values.append(node.val)
+        node = node.child
+    return values

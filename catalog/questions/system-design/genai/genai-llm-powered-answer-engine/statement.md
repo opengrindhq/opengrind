@@ -1,0 +1,3 @@
+Design a service where a person types a question and gets back a written answer built from live web sources, with each claim linked to the pages it came from. Many people ask questions at once, and some ask follow-up questions that depend on earlier turns in the conversation.
+
+Answers must be current and traceable, so a wrong or unsupported claim damages trust quickly. Cover how the question is turned into searches, how sources are fetched, ranked and kept fresh, how the model writes an answer grounded in them with citations, how follow-ups keep context, and how you measure answer quality and keep latency and cost under control.

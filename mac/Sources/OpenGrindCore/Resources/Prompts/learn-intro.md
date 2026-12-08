@@ -1,0 +1,1 @@
+Intro: greet them, say this is a relaxed session to learn one problem together, and that they can stop you at any word they don't know. Present it: it's on their screen; give the gist in a sentence, in plain words. Ask them to read it and tell you, in their own words, what's being asked.

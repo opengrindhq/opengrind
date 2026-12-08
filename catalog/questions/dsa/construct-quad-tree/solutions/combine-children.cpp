@@ -1,0 +1,21 @@
+class Solution {
+public:
+    Node* construct(vector<vector<int>>& grid) {
+        return build(grid, 0, 0, (int)grid.size());
+    }
+
+private:
+    Node* build(vector<vector<int>>& grid, int r, int c, int size) {
+        if (size == 1) return new Node(grid[r][c] == 1, true);
+        int h = size / 2;
+        Node* tl = build(grid, r, c, h);
+        Node* tr = build(grid, r, c + h, h);
+        Node* bl = build(grid, r + h, c, h);
+        Node* br = build(grid, r + h, c + h, h);
+        if (tl->isLeaf && tr->isLeaf && bl->isLeaf && br->isLeaf
+                && tl->val == tr->val && tr->val == bl->val && bl->val == br->val) {
+            return new Node(tl->val, true);
+        }
+        return new Node(false, false, tl, tr, bl, br);
+    }
+};

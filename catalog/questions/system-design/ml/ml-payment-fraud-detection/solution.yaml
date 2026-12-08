@@ -1,0 +1,72 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: payments_per_day, label: Card payments on a usual day, value: 600000000, unit: payments/day}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 4}
+    - {id: fraud_pct, label: Payments eventually confirmed as fraud, value: 0.15, unit: '%'}
+    - {id: checkout_budget, label: Time allowed before checkout gives up, value: 150, unit: ms}
+    - {id: feature_budget, label: p99 time for online feature reads, value: 25, unit: ms}
+    - {id: model_budget, label: p99 time for model scoring, value: 8, unit: ms}
+    - {id: policy_budget, label: p99 time for policy and fast durable commit, value: 5, unit: ms}
+    - {id: review_capacity, label: Cases a review team can finish each day, value: 40000, unit: cases/day}
+    - {id: event_bytes, label: Bytes kept for one payment decision, value: 1200, unit: bytes}
+    - {id: label_wait_days, label: Days before ordinary payment labels mature, value: 60, unit: days}
+    - {id: negative_ratio, label: Mature cleared payments sampled for each fraud in training, value: 20, unit: clears/fraud}
+    - {id: review_utilization, label: Review capacity reserved below its daily maximum, value: 80, unit: '%'}
+    - {id: feature_timeout_pct, label: Feature reads permitted to time out before degraded mode, value: 0.5, unit: '%'}
+    - {id: shadow_days, label: Days a candidate scores beside the live model, value: 7, unit: days}
+    - {id: control_pct, label: Eligible payments kept on the live policy in a test, value: 5, unit: '%'}
+    - {id: experiment_days, label: Days a new policy experiment runs before broad release, value: 14, unit: days}
+    - {id: stale_feature_seconds, label: Maximum age of velocity counters, value: 2, unit: s}
+    - {id: action_rate_limit_pct, label: Largest unexplained action-rate change before automatic pause, value: 10, unit: '%'}
+    - {id: feature_keys, label: Feature keys read per payment, value: 4, unit: keys/payment}
+    - {id: retention_days, label: Decision and outcome retention horizon, value: 180, unit: days}
+    - {id: velocity_window_seconds, label: Short velocity window, value: 10, unit: s}
+    - {id: ramp_start_pct, label: Initial candidate exposure, value: 1, unit: '%'}
+    - {id: ramp_second_pct, label: Second candidate exposure, value: 5, unit: '%'}
+    - {id: ramp_third_pct, label: Third candidate exposure, value: 25, unit: '%'}
+    - {id: review_hold_minutes, label: Maximum time a payment stays pending review, value: 15, unit: min}
+    - {id: audit_pct, label: Approved payments randomly selected for outcome audit, value: 0.01, unit: '%'}
+    - {id: exploration_pct, label: Eligible high-band attempts randomly approved, value: 0.1, unit: '%'}
+    - {id: exploration_loss_cap, label: Daily potential loss reserved for randomized approvals, value: 1000000, unit: INR/day}
+  formulas:
+    - {id: average_qps, label: Payments per second on average, formula: payments_per_day / DAY, unit: payments/s}
+    - {id: peak_qps, label: Payments per second at peak, formula: average_qps * peak_factor, unit: payments/s}
+    - {id: fraud_per_day, label: Confirmed fraudulent payments per day, formula: payments_per_day * fraud_pct / 100, unit: payments/day}
+    - {id: decision_ms, label: Feature read plus score and action policy, formula: feature_budget + model_budget + policy_budget, unit: ms}
+    - {id: event_bytes_per_day, label: Decision data written each day, formula: payments_per_day * event_bytes, unit: bytes/day}
+    - {id: review_share, label: Payments that review capacity can inspect, formula: 100 * review_capacity / payments_per_day, unit: '%'}
+    - {id: decision_headroom, label: Checkout time left after the decision path, formula: checkout_budget - decision_ms, unit: ms}
+    - {id: waiting_payments, label: Payments still inside the ordinary label window, formula: payments_per_day * label_wait_days, unit: payments}
+    - {id: sampled_clears_per_day, label: Mature cleared payments sampled each day for training, formula: fraud_per_day * negative_ratio, unit: payments/day}
+    - {id: training_rows_per_day, label: Nominal training rows before censoring and selection corrections, formula: fraud_per_day + sampled_clears_per_day, unit: payments/day}
+    - {id: review_target, label: Cases routed to review below the operating target, formula: review_capacity * review_utilization / 100, unit: cases/day}
+    - {id: review_target_share, label: Payment share allowed into the review target, formula: 100 * review_target / payments_per_day, unit: '%'}
+    - {id: control_payments_per_day, label: Eligible payments retained on the live policy each test day, formula: payments_per_day * control_pct / 100, unit: payments/day}
+    - {id: experiment_payments, label: Eligible payments observed over a new-policy experiment, formula: control_payments_per_day * experiment_days, unit: payments}
+    - {id: feature_reads_peak, label: Peak feature-key reads before retries, formula: 'peak_qps * feature_keys', unit: keys/s}
+    - {id: retained_bytes, label: Decision storage over the retention horizon, formula: 'event_bytes_per_day * retention_days', unit: bytes}
+    - {id: experiment_frauds, label: Nominal mature fraud events in the fixed control, formula: 'experiment_payments * fraud_pct / 100', unit: fraud events}
+rubric:
+  strong:
+    - Turns financial loss and customer friction into a calibrated risk score, an action policy and separate outcome metrics
+    - Explains that a fraud label arrives late and can change, so examples are cut off by event time and labels are allowed to mature
+    - Uses point-in-time features logged at the decision, including the unavailable and defaulted values, to prevent training-serving skew
+    - Handles the rare class with weighted losses, sampled non-fraud examples and an evaluation set that preserves the real base rate
+    - Separates score calibration from thresholds, and sizes the review band by the queue that can actually investigate it
+    - Launches routine refreshes differently from new features or policies, with shadow scoring, fixed controls, guardrails and rollback
+  weak:
+    - Treats every payment later disputed as an immediate, certain fraud label
+    - Optimizes accuracy, which can look high while missing most fraud
+    - Trains on current account aggregates for an older payment
+    - Hard-codes one model threshold without pricing false approvals, false declines and review capacity
+    - Declines whenever a feature store is slow, turning an outage into customer harm
+    - Launches after one offline score without checking calibration, action rates or attack slices
+commonMistakes:
+  - Calling a disputed payment fraud before investigation, or treating an unresolved payment as good
+  - Balancing the training table and then reporting precision on that artificial balance
+  - Looking up account totals later instead of preserving what the scorer saw
+  - Using accuracy as the main measure for a rare and costly event
+  - Letting a model override a hard block or a required challenge
+  - Retraining on attackers' newest behaviour without a holdout by time and attack pattern
+vocabulary: [fraud label, dispute, chargeback, calibration, precision, recall, false positive, false negative, threshold, challenge, manual review, class weighting, point-in-time feature, training-serving skew, concept drift, shadow scoring]

@@ -1,0 +1,540 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  request_ids: ['r-7a41', 'r-7a42']
+  copy_ids: ['c-017', 'c-102']
+  req_prompts: [1180, 96000]
+  share_mail: 0.05
+  share_docs: 0.02
+  hour: '2026-11-20 14:00'
+  hour_prompt: [912000000, 40500000]
+  hour_output: [455000000, 21000000]
+  hour_requests: [760000, 33800]
+  block_tokens: 16
+  logical: [0, 1]
+  physical: [4113, 2250]
+  prefix_blocks: [118, 3304]
+  prefix_hashes: ['e3b0…7c', '5f2a…01']
+  prefix_len: 412
+  refcounts: [3, 1]
+  waiting: [3000, 800, 1500]
+  answering: 180
+  index_a: 7
+  sent_index: 41
+  next_index: 42
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from a product to the model}
+  - {id: memory, role: answer, label: what one copy holds}
+  - {id: step, role: answer, label: how streams share a step}
+  - {id: queue, role: answer, label: a queue in front of the copies}
+  - {id: fleet, role: answer, label: starting and draining copies}
+  - {id: metering, role: answer, label: counting what each tenant uses}
+  - {id: proof, role: answer, label: checking that outputs never cross}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Products, kind: client, note: ask for answers, layer: 0, hover: The products that call the model for their users}
+    - {id: prober, label: Prober, kind: worker, lane: read, note: sends test requests, layer: 0, reveal: proof, hover: 'Sends test requests with unique markers, and replays of fixed prompts, and checks every answer'}
+    - {id: gateway, label: Gateway, kind: edge, note: holds each stream, layer: 1, hover: 'Checks each caller, tags its tenant and holds the stream back to it'}
+    - id: scheduler
+      label: Scheduler
+      kind: service
+      lane: write
+      note: picks who goes next
+      layer: 2
+      reveal: queue
+      hover: 'Keeps a queue for each tenant, costed in tokens, and places a request only where its cache fits'
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: a queue for each team, reveal: queue}
+        - {text: 'each request''s row, by the product''s id', reveal: queue}
+    - {id: fleet, label: Fleet manager, kind: worker, lane: write, note: starts copies, layer: 2, reveal: fleet, hover: 'Starts copies on a model version, drains them, and replaces lost machines'}
+    - {id: quotas, label: Tenant shares, kind: database, note: each team's promise, layer: 3, reveal: queue, hover: 'Each tenant''s guaranteed share, and whether it may borrow idle room'}
+    - id: copies
+      label: Model copies
+      kind: service
+      lane: read
+      note: write the answers
+      layer: 3
+      hover: Each copy holds the whole model across several accelerators and serves many streams at once
+      compartments:
+      - title: one copy
+        lines:
+        - {text: 'the weights, a slice on each accelerator', reveal: memory}
+        - {text: each stream's attention cache, reveal: memory}
+        - {text: 'each step: one token for every stream', reveal: step}
+        - {text: then slices of waiting prompts, reveal: step}
+        - {text: each block owned by one team, reveal: proof}
+        - {text: opening text kept for its team only, reveal: proof}
+    - {id: weights, label: Weights, kind: storage, note: one set per version, layer: 4, hover: 'One unchanging set of files for each model version, with checksums'}
+    - {id: usage, label: Usage log, kind: queue, note: tokens to count, layer: 4, reveal: metering, hover: 'Tokens each request used, with its tenant and model version'}
+    - {id: meter, label: Meter, kind: worker, lane: write, note: adds up use, layer: 5, reveal: metering, hover: 'Adds up usage per tenant per hour, keeping one record per request id and attempt so a repeat is dropped'}
+    - {id: ledger, label: Usage ledger, kind: database, note: use per team per hour, layer: 6, reveal: metering, hover: 'What each tenant used, for billing and for checking fairness'}
+    edges:
+    - {from: client, to: gateway, label: asks and gets a stream}
+    - {from: prober, to: gateway, label: sends test requests, reveal: proof}
+    - {from: gateway, to: scheduler, label: asks for a place, reveal: queue}
+    - {from: gateway, to: copies, label: sends the prompt}
+    - {from: scheduler, to: quotas, label: reads each share, reveal: queue}
+    - {from: scheduler, to: copies, label: sets memory aside, reveal: queue}
+    - {from: fleet, to: copies, label: starts and drains, reveal: fleet}
+    - {from: copies, to: weights, label: loads a version}
+    - {from: copies, to: usage, label: logs tokens used, async: true, reveal: metering}
+    - {from: usage, to: meter, label: passes them on, async: true, reveal: metering}
+    - {from: meter, to: ledger, label: adds to the hour, reveal: metering}
+
+- id: serve
+  form: sequence
+  title: Serving one request as a stream
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: copies, of: diagram}
+    - {id: usage, of: diagram}
+    frames:
+    - {id: each-step, label: each step until the answer ends, kind: loop}
+    messages:
+    - {from: client, to: gateway, label: 'prompt {{given.request_ids[0]}}', detail: 'A product sends the prompt, its tenant key and a request id, and asks for a stream.'}
+    - {from: gateway, to: scheduler, label: a place please, detail: 'The gateway checks the key, tags the tenant and asks for a place. The request waits in its tenant''s queue, costed in weighted tokens.'}
+    - {from: scheduler, to: copies, label: hold memory, detail: 'At the tenant''s turn, the scheduler picks a copy that reports room and reserves cache blocks for the prompt and a slice of the answer.'}
+    - {from: copies, to: scheduler, label: held, reply: true, detail: 'The copy has set the blocks aside. It is the only judge of its own free memory.'}
+    - {from: scheduler, to: gateway, label: 'go to {{given.copy_ids[0]}}', reply: true, detail: 'The scheduler returns a grant naming the copy, with a short lease.'}
+    - {from: gateway, to: copies, label: 'prompt, grant', detail: 'The gateway sends the request and the grant to that copy. A lapsed grant is refused and the request goes back to its queue.'}
+    - {from: copies, label: reads slices, detail: 'The copy reads the prompt a slice each step, beside the streams already answering. An average prompt takes about {{prefill_s}}.'}
+    - {from: copies, to: gateway, label: 'token {{given.index_a}}', reply: true, frame: each-step, detail: 'Each step adds one token, sent with the request id and its index in the answer.'}
+    - {from: gateway, to: client, label: 'token {{given.index_a}}', reply: true, frame: each-step, detail: 'The gateway checks that the id and the index belong to this stream, then passes the token on.'}
+    - {from: copies, to: usage, label: logs tokens used, async: true, detail: 'At the end the copy logs prompt and answer tokens with the tenant, the request id and the model version.'}
+    - {from: copies, to: gateway, label: done, reply: true, detail: 'The copy frees the sequence''s blocks and marks the stream finished.'}
+    - {from: gateway, to: client, label: done, reply: true, detail: 'The product gets the end of the stream and the token counts.'}
+
+- id: start-copy
+  form: sequence
+  title: Bringing a new copy into service
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: fleet, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: copies, of: diagram}
+    - {id: weights, of: diagram}
+    frames:
+    - {id: replacing, label: when it replaces an older copy}
+    messages:
+    - {from: fleet, to: copies, label: start on v12, detail: 'The fleet manager starts a copy on half of a machine and names the model version it must load.'}
+    - {from: copies, to: weights, label: its share of v12, detail: 'Each accelerator of the copy reads its own share of that version''s weights.'}
+    - {from: weights, to: copies, label: shards, reply: true, detail: 'The shards arrive, with the checksums recorded for the version.'}
+    - {from: copies, label: 'checks, then warms up', detail: 'The copy checks every shard against its checksum, then runs fixed prompts and compares the answers with the ones recorded for the version.'}
+    - {from: scheduler, to: copies, label: 'any room?', detail: 'The scheduler asks copies for their free cache blocks. A new copy answers only once it is warm.'}
+    - {from: copies, to: scheduler, label: ready, reply: true, detail: 'The copy reports its version and free blocks, and starts taking grants.'}
+    - {from: fleet, to: copies, label: retire the old one, frame: replacing, detail: 'If it replaces a copy on an older version, that copy takes no new grants, finishes its streams, then stops.'}
+
+- id: scheduler-restart
+  form: sequence
+  title: The scheduler restarts
+  reveal:
+  - {id: down, role: setup, label: the scheduler stops}
+  - {id: takeover, role: answer, label: how a standby takes over}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: standby, label: Standby scheduler, kind: service}
+    - {id: copies, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: gateway, to: scheduler, label: a place please, lost: true, detail: 'A new request asks for a place, and gets no answer. The scheduler has stopped, and its queues and counts were in its memory.'}
+    - {from: copies, to: gateway, label: 'token {{given.next_index}}', reply: true, detail: 'Streams already answering carry on: the scheduler is not on the path of a token.'}
+    - {from: standby, label: reads queued rows, reveal: takeover, detail: 'A standby takes over and rebuilds the queues from the request rows still queued.'}
+    - {from: standby, to: copies, label: 'any room?', reveal: takeover, detail: 'It asks every copy for its free memory. A grant nobody used has lapsed.'}
+    - {from: copies, to: standby, label: free memory, reply: true, reveal: takeover, detail: 'Each copy answers, since only a copy knows what it has free.'}
+    - {from: standby, to: ledger, label: last hour's use, reveal: takeover, detail: 'It takes each team''s count from the ledger''s last hour.'}
+    - {from: ledger, to: standby, label: each team's count, reply: true, reveal: takeover, detail: 'Fairness is rough for a few seconds until the counts settle.'}
+    - {from: standby, to: gateway, label: 'go to {{given.copy_ids[1]}}', reply: true, reveal: takeover, detail: 'Placing starts again. For those seconds nothing new was placed and first-token waits rose.'}
+
+- id: memory
+  form: chart
+  title: What fills the memory of one copy
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: The weights, value: '{{weight_bytes}}', tone: accent}
+      - {label: 'Runtime: activations and buffers', value: '{{runtime_copy}}', tone: muted}
+      - {label: Left for the attention cache, value: '{{cache_room}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'Requests, tenants and hourly usage, with example rows'
+  reveal:
+  - {id: requests, role: answer, label: a row for every request}
+  - {id: tenants, role: answer, label: what each tenant is promised}
+  - {id: usage, role: answer, label: what each tenant used}
+  network:
+    style: tables
+    nodes:
+    - id: requests
+      label: requests
+      note: 'One row per request, kept by the scheduler while it lives and archived after.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: 'Made by the product, so a retry finds the same request'}
+        - {text: tenant_id, sub: text, badge: index, note: The team that sent it}
+        - {text: state, sub: text, note: 'queued, reading prompt, answering, done or cancelled'}
+        - {text: copy_id, sub: text, note: 'The copy holding its cache, once placed'}
+        - {text: prompt_tokens, sub: int, note: Length of the prompt}
+        - {text: max_tokens, sub: int, note: Most answer tokens it may get}
+        - {text: model_version, sub: text, note: The version that answers it}
+        - {text: created_at, sub: time, note: When the gateway took it}
+      - title: example rows
+        columns: [request_id, tenant_id, state, copy_id, prompt_tokens]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', search, answering, '{{given.copy_ids[0]}}', '{{given.req_prompts[0]}}']
+        - cells: ['{{given.request_ids[1]}}', mail, reading prompt, '{{given.copy_ids[1]}}', '{{given.req_prompts[1]}}']
+    - id: tenants
+      label: tenants
+      note: 'One row per team. Read by the gateway and the scheduler, changed rarely.'
+      reveal: tenants
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant_id, sub: text, badge: pk, note: The team}
+        - {text: share, sub: number, note: 'Guaranteed part of the fleet, in weighted tokens'}
+        - {text: may_borrow, sub: bool, note: Whether it may use idle room beyond its share}
+        - {text: tier, sub: text, note: interactive or batch}
+        - {text: key_hash, sub: text, note: 'Hash of its key, checked at the gateway'}
+      - title: example rows
+        columns: [tenant_id, share, may_borrow, tier]
+        lines:
+        - cells: [search, '{{big_share}}', 'yes', interactive]
+        - cells: [mail, '{{given.share_mail}}', 'yes', interactive]
+        - cells: [docs, '{{given.share_docs}}', 'no', batch]
+    - id: usage-hourly
+      label: usage_hourly
+      note: 'Added up by the meter from the usage log. What billing and fairness reports read.'
+      reveal: usage
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant_id, sub: text, badge: pk, note: The team}
+        - {text: hour, sub: time, badge: pk, note: The hour counted}
+        - {text: model_version, sub: text, badge: pk, note: The version that answered}
+        - {text: prompt_tokens, sub: bigint, note: Prompt tokens read}
+        - {text: output_tokens, sub: bigint, note: Answer tokens made}
+        - {text: requests, sub: bigint, note: Requests finished}
+      - title: example rows
+        columns: [tenant_id, hour, prompt_tokens, output_tokens, requests]
+        lines:
+        - cells: [search, '{{given.hour}}', '{{given.hour_prompt[0]}}', '{{given.hour_output[0]}}', '{{given.hour_requests[0]}}']
+        - cells: [mail, '{{given.hour}}', '{{given.hour_prompt[1]}}', '{{given.hour_output[1]}}', '{{given.hour_requests[1]}}']
+
+- id: step-time
+  form: chart
+  title: How long one decode step takes
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One stream alone, value: '{{solo_step_s}}', tone: muted}
+      - {label: Memory full of streams, value: '{{full_step_s}}', tone: good}
+      - {label: Target per output token, value: '{{tpot_target}}', tone: accent}
+
+- id: step
+  form: row
+  title: One step of one copy
+  reveal:
+  - {id: waiting, role: example, label: what is waiting when a step starts}
+  - {id: budget, role: answer, label: how one step spends its budget}
+  - {id: after, role: answer, label: the steps that follow}
+  row:
+    strips:
+    - label: Prompts in the queue
+      cells:
+      - {text: '{{given.waiting[0]}}', sub: 'tokens, from search'}
+      - {text: '{{given.waiting[1]}}', sub: 'tokens, from mail'}
+      - {text: '{{given.waiting[2]}}', sub: 'tokens, from docs'}
+    - label: Streams partway through an answer
+      cells:
+      - {text: '{{given.answering}}', sub: each wants one more token}
+    - label: This step
+      reveal: budget
+      cells:
+      - {text: '{{step_budget}}', sub: the budget of the step, tone: accent}
+      - {text: '{{given.answering}}', sub: one token for each stream}
+      - {text: most of the rest, sub: 'short prompts, shortest first', tone: good}
+      - {text: a kept slice, sub: for the longest prompt, tone: accent}
+    - label: The steps after
+      reveal: after
+      cells:
+      - {text: more slices, sub: the longest prompt goes on}
+      - {text: first token, sub: then it answers like the rest}
+      - {text: a stream ends, sub: its blocks are freed, tone: good}
+      - {text: a prompt joins, sub: in that same step, tone: good}
+
+- id: long-prompt
+  form: row
+  title: One prompt a hundred times the average
+  reveal:
+  - {id: request, role: example, label: the request}
+  - {id: holds, role: answer, label: what it holds and costs}
+  - {id: whole, role: answer, label: read all at once}
+  - {id: slices, role: answer, label: read in a slice each step}
+  row:
+    strips:
+    - label: The request
+      cells:
+      - {text: '{{long_prompt}}', sub: its prompt}
+      - {text: '{{prompt_tokens}}', sub: an average prompt}
+      - {text: '{{tpot_target}}', sub: promised to the other streams}
+    - label: What it holds and costs
+      reveal: holds
+      cells:
+      - {text: '{{long_cache_bytes}}', sub: of attention cache, tone: accent}
+      - {text: '{{batch_beside_long}}', sub: streams fit beside it}
+      - {text: '{{long_attn_tokens}}', sub: 'more, for attention', tone: accent}
+      - {text: '{{long_cost_ratio}}', sub: an average request's cost}
+    - label: Read in one pass
+      reveal: whole
+      cells:
+      - {text: '{{long_whole_s}}', sub: every stream on the copy stalls, tone: bad}
+    - label: Read in the slice kept for it
+      reveal: slices
+      cells:
+      - {text: '{{long_chunked_s}}', sub: 'until its own first token, at peak', tone: accent}
+      - {text: '{{tpot_target}}', sub: the others keep this pace, tone: good}
+
+- id: surge
+  form: row
+  title: One tenant surges while two others carry on
+  reveal:
+  - {id: demand, role: example, label: three tenants and one surge}
+  - {id: gets, role: answer, label: what each one gets}
+  row:
+    strips:
+    - label: 'search, the largest'
+      cells:
+      - {text: '{{big_share}}', sub: its guaranteed share}
+      - {text: '{{surge_factor}}', sub: its usual traffic}
+      - {text: its share, sub: then idle room, tone: accent, reveal: gets}
+      - {text: '{{search_busy_share}}', sub: of its surge told busy, tone: bad, reveal: gets}
+    - label: mail
+      cells:
+      - {text: '{{given.share_mail}}', sub: its guaranteed share}
+      - {text: as usual, sub: its traffic}
+      - {text: all it asks, sub: within its share, tone: good, reveal: gets}
+    - label: docs
+      cells:
+      - {text: '{{given.share_docs}}', sub: its guaranteed share}
+      - {text: as usual, sub: its traffic}
+      - {text: all it asks, sub: within its share, tone: good, reveal: gets}
+    - label: The whole fleet
+      reveal: gets
+      cells:
+      - {text: '{{surge_ratio}}', sub: demand against capacity, tone: bad}
+      - {text: search alone, sub: 'waits under its target, or busy'}
+
+- id: request-states
+  form: network
+  title: The life of one request
+  reveal:
+  - {id: path, role: setup, label: a request from its queue to its last token}
+  - {id: short, role: answer, label: when the copy runs short of memory}
+  - {id: lost, role: answer, label: when its machine is lost}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: queued, label: Waiting in its queue, kind: state}
+    - {id: placed, label: Placed on a copy, kind: state}
+    - {id: reading, label: Reading its prompt, kind: state}
+    - {id: answering, label: Answering, kind: state}
+    - {id: done, label: 'Done, cache freed', kind: end, tone: good}
+    - {id: paused, label: 'Stopped, cache freed', kind: state, tone: bad, reveal: short}
+    - {id: requeued, label: 'Queued again, prompt reread', kind: end, reveal: short}
+    - {id: moved, label: Placed on another copy, kind: end, tone: accent, reveal: lost}
+    edges:
+    - {from: queued, to: placed, label: grant}
+    - {from: placed, to: reading}
+    - {from: reading, to: answering, label: first token}
+    - {from: answering, to: done, label: last token}
+    - {from: answering, to: paused, label: 'memory low, over its share'}
+    - {from: paused, to: requeued}
+    - {from: answering, to: moved, label: machine lost}
+
+- id: cache-tables
+  form: network
+  title: What a copy keeps about its cache
+  caption: 'How a copy finds, owns and reuses the blocks of its attention cache, with example rows'
+  reveal:
+  - {id: cache, role: answer, label: 'where each sequence''s cache lives'}
+  - {id: prefix, role: answer, label: opening text kept for reuse}
+  network:
+    style: tables
+    nodes:
+    - id: block-table
+      label: block_table
+      note: 'One row for each block a sequence uses. A block holds {{given.block_tokens}} tokens of cache. Rows go when the sequence ends.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: The sequence that owns this row}
+        - {text: logical, sub: int, badge: pk, note: Which block of the sequence it is}
+        - {text: physical, sub: int, badge: fk, ref: block_owners.block, note: Where in the pool it lives}
+      - title: example rows
+        columns: [request_id, logical, physical]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', '{{given.logical[0]}}', '{{given.prefix_blocks[0]}}']
+        - cells: ['{{given.request_ids[0]}}', '{{given.logical[1]}}', '{{given.physical[0]}}']
+        - cells: ['{{given.request_ids[1]}}', '{{given.logical[0]}}', '{{given.physical[1]}}']
+    - id: block-owners
+      label: block_owners
+      note: 'One row for each block of the pool in use. A block belongs to one tenant, whoever reads it.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: block, sub: int, badge: pk, note: A place in the pool}
+        - {text: tenant_id, sub: text, note: The only tenant whose sequences may read it}
+        - {text: refs, sub: int, note: 'Sequences reading it; freed at zero'}
+        - {text: prefix_key, sub: text, badge: fk, ref: prefix_index.prefix_key, note: Set when it holds kept opening text}
+      - title: example rows
+        columns: [block, tenant_id, refs, prefix_key]
+        lines:
+        - cells: ['{{given.prefix_blocks[0]}}', search, '{{given.refcounts[0]}}', '{{given.prefix_hashes[0]}}']
+        - cells: ['{{given.physical[0]}}', search, '{{given.refcounts[1]}}', …]
+    - id: prefix-index
+      label: prefix_index
+      note: 'Opening text kept for reuse, per tenant and model version. A hit is compared token by token before it is used.'
+      reveal: prefix
+      compartments:
+      - title: columns
+        lines:
+        - {text: prefix_key, sub: text, badge: pk, note: 'Hash of the tenant, the model version and the token ids'}
+        - {text: tenant_id, sub: text, note: The tenant whose requests may use it}
+        - {text: model_version, sub: text, note: The version that made the cache}
+        - {text: tokens, sub: int, note: Length of the kept text}
+        - {text: first_block, sub: int, badge: fk, ref: block_owners.block, note: Where its cache starts}
+      - title: example rows
+        columns: [prefix_key, tenant_id, model_version, tokens, first_block]
+        lines:
+        - cells: ['{{given.prefix_hashes[0]}}', search, v12, '{{given.prefix_len}}', '{{given.prefix_blocks[0]}}']
+        - cells: ['{{given.prefix_hashes[1]}}', mail, v12, '{{given.prefix_len}}', '{{given.prefix_blocks[1]}}']
+
+- id: blocks
+  form: row
+  title: Two tenants send the same opening text
+  reveal:
+  - {id: sent, role: example, label: what each request opens with}
+  - {id: kept, role: answer, label: 'where each one''s cache comes from'}
+  row:
+    strips:
+    - label: 'search, first request'
+      cells:
+      - {text: system text P, sub: '{{given.prefix_len}} tokens'}
+      - {text: a question}
+      - {text: '{{given.prefix_hashes[0]}}', sub: 'key of search, v12 and the tokens', reveal: kept}
+      - {text: 'blocks from {{given.prefix_blocks[0]}}', sub: read and kept, tone: accent, reveal: kept}
+    - label: 'mail, the same text'
+      cells:
+      - {text: system text P, sub: 'the same {{given.prefix_len}} tokens'}
+      - {text: another question}
+      - {text: '{{given.prefix_hashes[1]}}', sub: 'key of mail, v12 and the tokens', reveal: kept}
+      - {text: 'blocks from {{given.prefix_blocks[1]}}', sub: its own copy, tone: good, reveal: kept}
+    - label: 'search, a second request'
+      cells:
+      - {text: system text P}
+      - {text: a new question}
+      - {text: '{{given.prefix_hashes[0]}}', sub: 'found, every token compared', reveal: kept}
+      - {text: 'blocks from {{given.prefix_blocks[0]}}', sub: shared within search, tone: good, reveal: kept}
+
+- id: crossed
+  form: sequence
+  title: A token arrives on the wrong stream
+  reveal:
+  - {id: wrong, role: setup, label: 'a token carrying another stream''s id'}
+  - {id: caught, role: answer, label: what the gateway does}
+  sequence:
+    actors:
+    - {id: a, label: Stream A, kind: client}
+    - {id: b, label: Stream B, kind: client}
+    - {id: gateway, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: copies, of: diagram}
+    messages:
+    - {from: copies, to: gateway, label: 'id {{given.request_ids[0]}}, index {{given.index_a}}'}
+    - {from: gateway, to: a, label: token, reply: true}
+    - {from: copies, to: gateway, label: 'id {{given.request_ids[0]}} on B', tone: bad}
+    - {from: gateway, label: id does not match, tone: bad, reveal: caught}
+    - {from: gateway, to: b, label: 'error, retry', reply: true, reveal: caught}
+    - {from: gateway, to: copies, label: cancel B, reveal: caught}
+    - {from: gateway, to: scheduler, label: 'no grants to {{given.copy_ids[0]}}', reveal: caught}
+
+- id: probes
+  form: row
+  title: What the prober sends, and what a clean month shows
+  reveal:
+  - {id: sent, role: setup, label: the test streams on each copy}
+  - {id: shows, role: answer, label: what a month with no sighting bounds}
+  row:
+    strips:
+    - label: On each copy
+      cells:
+      - {text: '{{probe_share}}', sub: of its streams are tests}
+      - {text: '{{batch}}', sub: answering there}
+      - {text: '{{probe_gap_s}}', sub: from one test to the next}
+    - label: A month with no sighting
+      reveal: shows
+      cells:
+      - {text: '{{probe_share}}', sub: chance a crossing touches a test, tone: accent}
+      - {text: '{{crossings_day}}', sub: one sighting a month on average, tone: bad}
+      - {text: three times that, sub: 'unlikely, nineteen times in twenty', tone: good}
+
+- id: resume
+  form: sequence
+  title: A machine is lost in the middle of an answer
+  reveal:
+  - {id: stop, role: setup, label: a copy stops mid-answer}
+  - {id: carry-on, role: answer, label: how the stream carries on}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: gone, label: Lost copy, kind: service}
+    - {id: spare, label: New copy, kind: service}
+    messages:
+    - {from: gone, to: gateway, label: 'token {{given.sent_index}}'}
+    - {from: gateway, to: client, label: 'token {{given.sent_index}}', reply: true}
+    - {from: gone, to: gateway, label: next token, lost: true}
+    - {from: gateway, to: scheduler, label: place again, reveal: carry-on}
+    - {from: scheduler, to: spare, label: reserve, reveal: carry-on}
+    - {from: spare, to: scheduler, label: reserved, reply: true, reveal: carry-on}
+    - {from: scheduler, to: gateway, label: grant, reply: true, reveal: carry-on}
+    - {from: gateway, to: spare, label: 'prompt, sent tokens', reveal: carry-on}
+    - {from: spare, to: gateway, label: 'token {{given.next_index}}', reveal: carry-on}
+    - {from: gateway, to: client, label: 'token {{given.next_index}}', reply: true, reveal: carry-on}

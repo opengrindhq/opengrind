@@ -1,0 +1,267 @@
+schema: 1
+
+clarifications:
+  - question: Do I need dates, categories or comments on an expense?
+    answer: No. An expense is who paid, how many cents and who shares it. Nothing else is kept.
+  - question: Does the app move real money or only keep score?
+    answer: It only keeps score. Actual payments are out of scope.
+  - question: How many people and expenses should I plan for?
+    answer: A trip of a few dozen people and a few hundred expenses. Plain maps and a scan are fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two phones, but do not build for it.
+  - question: Are there groups of friends, or is everyone in one pool?
+    answer: One pool for now. Every name that appears is in the same group.
+  - question: Should I write a main program or a demo?
+    answer: No. The tests call the ExpenseBook class directly.
+
+entities:
+  - class: ExpenseBook
+    responsibility: The front door the tests call. It picks the split rule for each call and turns nothing into -1 or false, and holds no rule of its own.
+  - class: Splits
+    responsibility: The rules that turn an amount and some people into whole-cent shares that add up to the amount, or say the request is bad. It never touches a balance.
+  - class: Ledger
+    responsibility: The books. It keeps every expense by id, each person's total and the debt of each pair, records an expense, takes one back by running the same sums with the sign turned, and answers balance and owes.
+  - class: Expense
+    responsibility: One logged expense. It remembers the id, the payer, the amount and the finished shares, so it can be undone exactly, whatever rule made it.
+  - class: Settlement
+    responsibility: Turns a copy of the balances into a list of payments. It reads and never changes the books.
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: ExpenseBook keeps a list of expenses and works out every balance by walking the list on each call, with the split sums inline.
+    keyInsight: It passes the first stage, which is why people stop here. Each new way of splitting and each new question becomes more branches in the same methods.
+    commonMistakes:
+      - Rounding each share on its own, so the shares no longer add up to the amount.
+      - The same validity checks copied into every way of adding an expense.
+  - id: textbook-nouns
+    name: A class for every noun
+    idea: User, Group, Expense, a Split class per kind of split and a Payment class, drawn before any rule is known.
+    keyInsight: Many boxes, but the real rules, how cents are shared out and how an expense is undone, have no home. A user is only a name and has no behaviour.
+    commonMistakes:
+      - A sign-up step and user objects that nobody asked for.
+      - Split objects that the books must know one by one.
+  - id: shares-and-totals
+    name: Split rules that end in shares, and books that only add shares
+    strong: true
+    idea: >-
+      Every way of splitting turns an amount and some people into a map from person to whole cents that adds up to the amount, or
+      says no. The books record an expense with that finished map, keep one running total per person and one per ordered pair,
+      and apply the shares with a sign. The class the tests call only passes calls along.
+    keyInsight: >-
+      If every split ends as finished whole-cent shares that add up, balances can never drift, and an expense that keeps its
+      shares can be undone by adding the opposite. The books never learn how a share was worked out, so a new way of splitting
+      never reaches them.
+    commonMistakes:
+      - Writing into the totals before every check has passed.
+      - Working owes out from the net balances, which routes a debt through people who were not part of it.
+
+wrongApproaches:
+  - id: float-money
+    idea: Keep money as a decimal and divide the amount by the number of people.
+    whyWrong: Decimals drift, and rounding each share on its own loses or invents a cent, so balances stop adding up to 0.
+    counterexample: Ten dollars among three people. Each share rounds to 333 cents. Add the three shares up and compare with 1000.
+    probe: After this expense, what do all the balances add up to, and who carries the odd cent?
+    figures: [equal]
+  - id: rework-the-split
+    idea: To take an expense back, work its split out again from the rule and subtract it.
+    whyWrong: It repeats the rounding, and any later change to a rule leaves stale cents in the balances. The expense should remember what it actually did.
+    counterexample: An expense is taken back after the rule for leftover cents changed. Does the balance return to what it was before?
+    probe: What exactly does an expense remember, and is that enough to undo it with no rule in sight?
+    figures: [takeback]
+  - id: write-before-check
+    idea: Add to the balances while splitting, then check whether the request was valid.
+    whyWrong: A request that should change nothing has already moved some totals and used an id.
+    counterexample: An expense lists the same name twice. It is turned away with -1, but one person's balance has already moved.
+    probe: After a request that is turned away, what has changed in your code?
+    figures: [logging]
+  - id: owes-from-balances
+    idea: Answer owes by comparing the two people's net balances.
+    whyWrong: A net balance mixes in every other person. Two people who never shared an expense would appear to owe each other.
+    counterexample: Ann pays for bo, and bo pays for cy. Ask what cy owes ann, who never shared anything with cy.
+    probe: Which expenses does owes between two people look at, and which does it ignore?
+    figures: [books]
+  - id: id-from-size
+    idea: Remove a taken-back expense from the map and give the next id from the map's size.
+    whyWrong: An id comes round twice, and a second delete of the old id would hit a different expense.
+    counterexample: Log two expenses, take back the first, then log a third. What id does the third get, and what does the first id answer now?
+    probe: How do you know an id is never given out twice?
+    figures: [expense]
+  - id: user-hierarchy
+    idea: Model User, Friend and Payer classes and a Split subclass for each kind of split.
+    whyWrong: A user is a name with no behaviour. Split subclasses make the books know every kind, when they only need finished shares.
+    counterexample: A new way of splitting arrives. Count the classes that must change in your design.
+    probe: What does a User object do that a name does not?
+    figures: [classes-map]
+
+hints:
+  - level: 1
+    text: What must one logged expense remember about itself?
+    when: Their classes are drawn or written but it is unclear what an expense holds.
+  - level: 2
+    text: Where in your code do the cents get worked out, and where do they get added to someone's total? Are those the same place?
+    when: The split sums and the running totals are tangled together.
+  - level: 3
+    text: Try making every way of splitting end the same way, as a list of whole-cent shares that add up to the amount, before anything is recorded.
+    when: They see the problem but not how to split it.
+  - level: 4
+    text: Divide, round down, and hand the leftover cents out one each in a fixed order. Then no cent is lost or made up.
+    when: Their shares do not add up to the amount.
+  - level: 5
+    text: Keep one running total per person and one per pair of people, so each question is a lookup rather than a walk over every expense.
+    when: balance and owes walk the whole list and they want something faster.
+
+deepDives:
+  - question: Split 1000 cents among three people. Who gets the odd cent, and what in your code guarantees the shares add up?
+    goodAnswer: Everyone gets 333 and the first person listed takes the extra cent. The base share and the remainder come from one division, and the remainder is handed out one cent each, so the sum is the amount by construction.
+    stage: equal-split
+    push: "Now 2 cents are split among five people. Which three owe nothing, and does your code still record a share for each of them?"
+    figures: [equal]
+  - question: What has changed when add_expense returns -1?
+    goodAnswer: Nothing. The shares are worked out and checked first, and only a finished valid map reaches the books, so no id is used and no total moves.
+    stage: equal-split
+    push: "The same name is listed twice. Which line turns it away, and has any id been used or any total moved by then?"
+    figures: [logging]
+  - question: How do balance and owes differ, and why keep a total per person and a total per pair?
+    goodAnswer: balance is the person against everyone, owes nets just two people and ignores third people. The pair totals cannot be rebuilt from net balances, and the person totals are kept only so balance is one lookup.
+    stage: equal-split
+    push: "Ann pays for bo, and bo pays the same amount for cy. What does owes(cy, ann) give in your code, and what would it give if you worked it out from balances?"
+    figures: [books]
+  - question: Two phones log an expense at the same instant. What goes wrong in your code?
+    goodAnswer: Both read the same next id, so one expense replaces the other, and both add into the totals so an update can be lost and balances stop summing to 0. One lock on the books around every method that writes or reads them fixes it.
+    stage: equal-split
+    push: "Settling reads the balances while another phone logs an expense. What must your lock cover so the payments you return still settle everyone?"
+    figures: [logging]
+  - question: In a percent split, who gets the leftover cents, and why not a person at 0 percent?
+    goodAnswer: Each share rounds down, then the leftover goes one cent each in list order to people above 0 percent. A person at 0 percent owes nothing, not even a stray cent.
+    stage: other-splits
+    push: "Can more cents be left over than there are people above 0 percent? Say why not, from the rounding."
+    figures: [percent]
+  - question: How do you know taking an expense back leaves nothing behind, whichever way it was split?
+    goodAnswer: The expense kept its finished shares, and the books apply them again with the sign turned, to the same two totals. Nothing is worked out again. The expense is marked not live, so a second delete returns false and ids are never reused.
+    stage: take-back
+    push: "The rule for leftover cents changes after an expense was logged. When it is taken back now, which cents come back, and why is that right?"
+    figures: [takeback, classes:take-back]
+  - question: Your payments come out in a fixed order. What makes that so when a hash map has no order?
+    goodAnswer: Whenever two amounts are equal the code compares names, so ties never depend on the iteration order. The payments are also built from a copy, so asking twice gives the same list.
+    stage: simplify
+    push: "Is your list the fewest payments? Give a group where it is not, or say why the fewest is not needed here."
+    figures: [settle]
+
+followUps:
+  - question: The trip is over and nobody wants twelve small payments. How do you suggest a short list?
+    goodAnswer: Work from each person's net balance, so who paid whom stops mattering. Match the biggest debtor with the biggest creditor, ties by name, until all are 0. It reads the books and never changes them, and gives at most n - 1 payments.
+    twist: simplify
+    figures: [settle, classes:simplify]
+  - question: Someone asks to split by shares, two for the couple and one for the single friend. What changes?
+    goodAnswer: One more rule on the split code, amount times shares over total shares with leftover cents in list order, and one more call on the front class. The books only see finished shares, so they do not change.
+    twist: new-split
+    figures: [classes:other-splits]
+  - question: People now belong to several groups, each with its own balances. How do you fit that in?
+    goodAnswer: A group holds its own books, and the front class holds groups by name. A person is the same name everywhere, but a balance only means something inside one group. Nothing was a singleton, so having several is a map.
+    twist: groups
+    figures: [classes-map]
+  - question: Some trips use two currencies. Where does that touch the code?
+    goodAnswer: Amounts become a type that carries its currency so cents cannot be mixed up. Totals and pair debts are keyed by currency as well, and settling runs once for each currency. The split rules still split a whole number of cents.
+    twist: money-type
+    figures: [books]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: An odd amount that must still add up, a request that is turned away and must change nothing, and a taken-back expense that must restore every balance. Each guards a rule that is easy to break silently.
+    figures: [equal, takeback]
+
+rubric:
+  - dimension: modelling
+    strong: Sees that a person is only a name, keeps the split rules apart from the books, and has the expense remember its finished shares.
+    weak: User and Group hierarchies drawn before any rule is known, or one class that does everything.
+  - dimension: extensibility
+    strong: Every split ends as a shares map, so a new way of splitting is one more rule and the books stay the same. Can say which classes a twist leaves alone.
+    weak: Each new way of splitting or each new question edits the books and the front class.
+  - dimension: correctness
+    strong: Shares always add up to the amount, leftover cents go in a stated order, a turned-away request changes nothing, and taking back restores every balance exactly.
+    weak: Floats or per-share rounding that lose a cent, writes before the checks pass, ids reused, or ties that depend on hash order.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, one place for each rule, and the front class only turning nothing into -1 or false.
+    weak: Long methods with copied checks, sentinels passed between inner classes, names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks which nouns carry rules, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about sign-up and receipts nobody asked for while the main flow is unbuilt.
+
+neverReveal:
+  - strategy
+  - facade
+  - compensating
+  - greedy
+  - ledger
+  - Ledger
+  - Settlement
+  - currency
+  - currencies
+safeWords:
+  - {for: strategy, say: "a replaceable rule"}
+  - {for: facade, say: "the class the tests call"}
+  - {for: compensating, say: "undoing by the opposite entry"}
+  - {for: greedy, say: "settling the biggest amounts first"}
+  - {for: ledger, say: "the books"}
+  - {for: Ledger, say: "the books"}
+  - {for: Settlement, say: "the part that works out payments"}
+  - {for: currency, say: "a kind of money"}
+  - {for: currencies, say: "kinds of money"}
+
+interviewerNotes: >-
+  The marks are in two places: whether every split ends as finished whole-cent shares that add up, and whether an expense
+  keeps those shares so it can be undone exactly. Most candidates start with User and Group classes; let them say it, then ask
+  what a User does that a name does not, and move on. Watch for rounding each share on its own, and for owes worked out from
+  net balances. Save time for twists: a new way of splitting shows whether the books stayed untouched, and groups show whether
+  they see that nothing was a singleton. In an implementation round, keep to the stage that is open: do not hint at taking an
+  expense back or at settling early, and when a stage's tests pass, give the next stage in a sentence or two. A candidate who
+  asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from the two ways money goes wrong. A split can lose or invent a cent, and a removed expense can leave part of itself
+    behind. Both go away if every split ends as a list of whole-cent shares that add up to the amount, and the books only ever
+    add those finished shares. Then undoing an expense is adding the same shares with the sign turned. The leftover cents need
+    a fixed order, so the answer is the same every time. Two kinds of total answer two questions: one per person says what the
+    group owes them, one per pair says what one person owes another.
+  prerequisites:
+    - Whole-number division with a remainder, and rounding down without floats
+    - A map from a name to a number, and keeping a running total in it
+    - Composition, one object asking another to do part of the work
+  analogies:
+    - A restaurant bill split at the table. Everyone pays the rounded-down share, and the first few people at the table add one coin each until the bill is covered.
+    - A bank statement entry that is cancelled by a matching entry with the opposite sign, rather than torn out of the book.
+  lesson:
+    - ask: "Ann logs 1000 cents for herself, bo and cy. Follow that one call through the classes."
+      goal: "Works out and checks the shares before anything is recorded, so a turned-away expense uses no id and moves no total."
+      figures: [logging]
+    - ask: "Open the books. What does one logged expense have to remember, so the app can answer balances now and undo it later?"
+      goal: "Names the payer, the amount, an id and the finished share of each person, and says a person is only a name."
+      figures: [logging]
+    - ask: "Open the part that makes shares. 1002 cents are split equally among four people. What does each owe, and where do the extra cents go?"
+      goal: "Divides once with a remainder, gives the first people listed one cent more each, and shows the shares add up to the amount."
+      figures: [equal]
+    - ask: "After these two expenses, what is each person's balance, and what does bo owe ann?"
+      goal: "Keeps one total per person and one per ordered pair, nets the pair for owes, and leaves third people out of it."
+      figures: [books]
+    - ask: "Now an expense can be split by exact amounts or by percent. What did that change touch, and where does the leftover cent go?"
+      goal: "Rounds each share down, hands the leftover out in list order to people above 0 percent, and adds rules to the split part only."
+      figures: [classes:other-splits, percent]
+    - ask: "An expense can now be deleted. What can happen to one id, call by call?"
+      goal: "Says only a valid add gives an id out, one delete takes it back, and every other delete answers false and changes nothing."
+      figures: [expense]
+    - ask: "Take the first of the two expenses back. What did that change touch, and what do the totals become?"
+      goal: "Applies the shares the expense kept with the sign turned round, works nothing out again, and never reuses the id."
+      figures: [classes:take-back, takeback]
+    - ask: "The trip is over. Given these four balances, which payment comes first, and what makes the order the same every time? What did that change touch?"
+      goal: "Matches the biggest debtor with the biggest creditor, breaks ties by name, works on a copy, and stops when every balance is 0, in a new class that only reads the books."
+      figures: [classes:simplify, settle]
+  practiceVariants:
+    - change: Split by shares, such as two shares for a couple and one for a single friend.
+      teaches: Adding a rule that ends in the same shares map, so the books do not change.
+    - change: People belong to several groups, each with its own balances.
+      teaches: Having several sets of books instead of one, and what is shared between them.
+    - change: Two currencies on one trip.
+      teaches: Making amounts carry their currency so cents cannot be mixed up.

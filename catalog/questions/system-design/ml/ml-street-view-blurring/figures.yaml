@@ -1,0 +1,464 @@
+format: 1
+
+given:
+  tile_ids: [t-0412, t-0413, t-0990]
+  capture_ids: [c-70a3, c-70a3, c-8e15]
+  scales: [1, 2, 1]
+  weights: [1000, 1, 50]
+  boxes: ['212,88,52,61', '640,300,110,38', none]
+  conf: [0.91, 0.4, 0.12, 0.03]
+  f1_cut: 0.3
+  target_cut: 0.1
+  request_box: '3120,410,48,56'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole street photo blurring system
+  reveal:
+  - {id: start, role: setup, label: one panorama from the camera to a published image}
+  - {id: check, role: answer, label: a person checks}
+  - {id: labels, role: answer, label: what is kept for learning}
+  - {id: learn, role: answer, label: learning a new model}
+  network:
+    style: system
+    nodes:
+    - {id: capture, label: Camera, kind: client, note: takes the photos}
+    - {id: intake, label: Intake, kind: edge, note: gives each one an id, hover: Accepts each panorama and gives it a capture id}
+    - id: panos
+      label: Raw panoramas
+      kind: storage
+      note: keeps the originals
+      hover: Originals are kept here and never published, so any piece can be cut again
+      compartments:
+      - title: each panorama
+        lines:
+        - {text: 'capture id → the original'}
+        - {text: 'camera, city and time'}
+        - {text: never published}
+    - {id: splitter, label: Cutter, kind: worker, lane: read, note: cuts the image up, hover: Keeps the pixels a far face needs}
+    - {id: detector, label: Detector, kind: service, lane: read, note: finds faces and plates}
+    - {id: merger, label: Box merger, kind: service, lane: read, note: joins the boxes, hover: 'Joins boxes from neighbouring pieces, keeps cut boxes'}
+    - {id: blur, label: Blur, kind: worker, lane: write, note: hides boxes for good, hover: 'Padded and heavy, so it cannot be undone'}
+    - {id: publisher, label: Published images, kind: storage, note: only blurred images}
+    - {id: review, label: Review queue, kind: worker, lane: write, note: checks doubtful ones, reveal: check}
+    - {id: audit, label: Random audit, kind: worker, lane: read, note: picks images by chance, hover: 'Draws published images at a known chance, the only way a miss shows up', reveal: check}
+    - id: labels
+      label: Labelled set
+      kind: storage
+      note: keeps hand-drawn boxes
+      hover: Joined to the scores and model version logged when the image was scored
+      reveal: labels
+      compartments:
+      - title: each piece
+        lines:
+        - {text: 'the box a person drew, or none', reveal: labels}
+        - {text: 'face, plate or speck', reveal: labels}
+        - {text: 'from the audit, review or a request', reveal: labels}
+        - {text: a weight that undoes the draw, reveal: labels}
+        - {text: score and model version as served, reveal: labels}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: learns a new model, reveal: learn}
+    - {id: registry, label: Models, kind: storage, note: keeps models that passed, hover: A model is stored only once it clears a city it never saw, reveal: learn}
+    edges:
+    - {from: capture, to: intake, label: sends a panorama}
+    - {from: intake, to: panos, label: keeps the original}
+    - {from: panos, to: splitter, label: reads the original}
+    - {from: splitter, to: detector, label: hands over each piece}
+    - {from: detector, to: merger, label: sends the boxes found}
+    - {from: merger, to: blur, label: sends boxes to blur}
+    - {from: merger, to: review, label: sends doubtful images, reveal: check}
+    - {from: review, to: blur, label: sends checked boxes, reveal: check}
+    - {from: blur, to: publisher, label: publishes the blurred image}
+    - {from: audit, to: review, label: draws images by chance, reveal: check}
+    - {from: review, to: labels, label: saves the drawn boxes, reveal: labels}
+    - {from: publisher, to: labels, label: passes on blur requests, async: true, reveal: labels}
+    - {from: labels, to: trainer, label: gives examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a passed model, reveal: learn}
+    - {from: detector, to: registry, label: loads the passed model, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Blurring one panorama
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: splitter, of: diagram}
+    - {id: detector, of: diagram}
+    - {id: merger, of: diagram}
+    - {id: review, of: diagram}
+    - {id: blur, of: diagram}
+    - {id: publisher, of: diagram}
+    frames:
+    - {id: doubt, label: doubtful boxes or a check sample, kind: opt}
+    messages:
+    - {from: splitter, label: cut, detail: 'The cutter reads the stored original {{given.capture_ids[0]}} and cuts it into {{tiles_per_pano}} overlapping pieces, and keeps the whole panorama shrunk to fit as one more input.'}
+    - {from: splitter, to: detector, label: pieces, detail: 'The detector gets every piece, and one more input: the whole panorama shrunk to fit.'}
+    - {from: detector, label: score, detail: 'It gives each region a face chance, a plate chance and a box.'}
+    - {from: detector, to: merger, label: boxes, detail: The merger gets every box with its raw score.}
+    - {from: merger, label: join, detail: 'Duplicates from overlapping pieces are merged. A box cut by a piece edge is joined to its neighbour, never dropped.'}
+    - {from: merger, to: review, label: doubtful, frame: doubt, detail: 'Images with boxes in the doubtful band go to a person. A region not yet cleared sends only its check sample; the rest of it is held back.'}
+    - {from: review, to: blur, label: edits, frame: doubt, detail: 'The person fixes, adds or removes boxes and sends the result on.'}
+    - {from: merger, to: blur, label: boxes, detail: The other images go straight on with their boxes.}
+    - {from: blur, label: pad and blur, detail: 'Each box is padded, overlapping boxes are joined, and the area is blurred so it cannot be undone. Boxes in the doubtful band under the cut are blurred too, unless a person removed them.'}
+    - {from: blur, to: publisher, label: blurred image, detail: 'Only the blurred image is published. The original stays in the raw store.'}
+
+- id: learn
+  form: sequence
+  title: Learning from hand-checked images
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: audit, of: diagram}
+    - {id: review, of: diagram}
+    - {id: labels, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: detector, of: diagram}
+    messages:
+    - {from: audit, to: review, label: sample, detail: 'Published images are drawn at {{audit_images_per_day}}, each with a known chance, and the chance is logged.'}
+    - {from: review, to: labels, label: boxes, detail: 'People draw a box around every face and plate, not only those the model flagged. Public blur requests join the set as misses once a person confirms a face or plate in them.'}
+    - {from: labels, to: trainer, label: examples, detail: 'Labels are joined to model scores and versions. Sampled rows carry weights that undo their sampling.'}
+    - {from: trainer, label: check, detail: The new model is checked on a city it was not trained on.}
+    - {from: trainer, to: registry, label: model, detail: It is stored only if the gates pass.}
+    - {from: detector, to: registry, label: load, detail: 'The detector first runs the candidate in a shadow run beside the live model, then loads it.'}
+
+- id: load
+  form: chart
+  title: People needed to check a day of images
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Checking only doubtful and audited images, value: '{{reviewers}}', tone: accent}
+      - {label: Checking every image by hand, value: '{{manual_reviewers}}'}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one detector training row holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: tiles
+      label: tile_examples
+      note: One row per piece of a panorama. Sampled rows carry a weight that undoes their sampling.
+      compartments:
+      - title: columns
+        lines:
+        - {text: tile_id, sub: string, badge: pk, note: The piece}
+        - {text: capture_id, sub: string, badge: index, note: The panorama it was cut from}
+        - {text: scale, sub: int, note: Scale the piece was read at}
+        - {text: source, sub: enum, note: 'audit, review or random empty piece'}
+        - {text: weight, sub: float, note: How many pieces this row stands for}
+        - {text: class, sub: enum, note: 'Label: face, plate, speck or none'}
+        - {text: box, sub: string, note: 'Label: hand-drawn box, none if empty'}
+      - title: example rows
+        columns: [tile_id, capture_id, scale, source, weight, class, box]
+        lines:
+        - cells: ['{{given.tile_ids[0]}}', '{{given.capture_ids[0]}}', '{{given.scales[0]}}', audit, '{{given.weights[0]}}', face, '{{given.boxes[0]}}']
+        - cells: ['{{given.tile_ids[1]}}', '{{given.capture_ids[1]}}', '{{given.scales[1]}}', review, '{{given.weights[1]}}', plate, '{{given.boxes[1]}}']
+        - cells: ['{{given.tile_ids[2]}}', '{{given.capture_ids[2]}}', '{{given.scales[2]}}', random, '{{given.weights[2]}}', none, '{{given.boxes[2]}}']
+
+- id: pipeline
+  form: network
+  title: From logs to labelled examples
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: where the boxes come from}
+  - {id: weights, role: answer, label: weights for training}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: 'Per-image log: scores, model version, decision', kind: queue}
+    - {id: flagged, label: Images the model flagged, kind: step, reveal: labels}
+    - {id: draw, label: Random draw at a known chance, kind: step, reveal: labels}
+    - {id: hand, label: Boxes drawn by people, kind: storage, reveal: labels}
+    - {id: join, label: 'Join scores, versions and draw chance', kind: step, reveal: weights}
+    - {id: set, label: Weighted labelled set, kind: storage, reveal: weights}
+    - {id: train, label: Training, kind: end, reveal: weights}
+    edges:
+    - {from: log, to: flagged}
+    - {from: log, to: draw}
+    - {from: flagged, to: hand}
+    - {from: draw, to: hand, label: full check}
+    - {from: hand, to: join}
+    - {from: log, to: join}
+    - {from: join, to: set}
+    - {from: set, to: train}
+
+- id: session
+  form: row
+  title: One image scored under two labels
+  reveal:
+  - {id: image, role: example, label: what is in the image}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What is in the image
+      cells:
+      - {text: face, sub: near}
+      - {text: plate}
+      - {text: face, sub: far away}
+      - {text: face, sub: half hidden}
+    - label: What the detector boxed
+      cells:
+      - {text: boxed}
+      - {text: boxed}
+      - {text: boxed}
+      - {text: nothing}
+    - label: Whole image yes or no
+      reveal: scored
+      cells:
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+    - label: One box per object
+      reveal: scored
+      cells:
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+      - {text: miss, tone: bad}
+      then: Only the second label says which object was left unblurred
+
+- id: bias
+  form: row
+  title: Which objects reach a labeller
+  reveal:
+  - {id: day, role: example, label: four images and what the old model flagged}
+  - {id: seen, role: answer, label: what each way of labelling sees}
+  row:
+    strips:
+    - label: Objects present
+      cells:
+      - {text: face, sub: image A}
+      - {text: plate, sub: image B}
+      - {text: face, sub: image C}
+      - {text: face, sub: image D}
+    - label: Old model flagged
+      cells:
+      - {text: flagged}
+      - {text: flagged}
+      - {text: flagged}
+      - {text: not flagged}
+    - label: Reviewers label
+      reveal: seen
+      cells:
+      - {text: labelled, tone: good}
+      - {text: labelled, tone: good}
+      - {text: labelled, tone: good}
+      - {text: never seen, tone: bad}
+    - label: A random draw labels
+      reveal: seen
+      cells:
+      - {text: any image, tone: accent}
+      - {text: any image, tone: accent}
+      - {text: any image, tone: accent}
+      - {text: any image, tone: accent}
+      then: A miss can only show up where the draw is random
+
+- id: scale
+  form: row
+  title: A small face in a wide panorama
+  reveal:
+  - {id: case, role: example, label: the panorama and the face}
+  - {id: shrink, role: answer, label: what shrinking does to the face}
+  row:
+    strips:
+    - label: The image
+      cells:
+      - {text: '{{pano_width}} wide'}
+      - {text: 'model input {{tile_px}}'}
+    - label: The face
+      cells:
+      - {text: 'smallest to identify {{smallest_face_px}}'}
+    - label: After fitting the whole panorama
+      reveal: shrink
+      cells:
+      - {text: 'shrunk by {{shrink_ratio}}', tone: accent}
+      - {text: 'face becomes {{face_px_shrunk}}', tone: bad}
+
+- id: stages
+  form: network
+  title: From one panorama to a blur list
+  caption: Each stage with the count it handles
+  reveal:
+  - {id: start, role: setup, label: the panorama}
+  - {id: path, role: answer, label: the stages after it}
+  - {id: review, role: answer, label: a person on doubtful images}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pano, label: 'One panorama: {{pano_width}} wide', kind: state}
+    - {id: cut, label: 'Cut into {{tiles_per_pano}} overlapping pieces, plus the shrunk whole', kind: step, reveal: path}
+    - {id: scan, label: 'Detector: {{tile_scans_per_day}} on {{accelerators}}', kind: step, reveal: path}
+    - {id: merge, label: Merge boxes across piece edges, kind: step, reveal: path}
+    - {id: people, label: 'A person checks {{review_images_per_day}}', kind: step, reveal: review}
+    - {id: out, label: Blur and publish, kind: end, tone: good, reveal: path}
+    edges:
+    - {from: pano, to: cut}
+    - {from: cut, to: scan}
+    - {from: scan, to: merge}
+    - {from: merge, to: out}
+    - {from: merge, to: people}
+    - {from: people, to: out}
+
+- id: heads
+  form: network
+  title: What the detector predicts for each piece
+  reveal:
+  - {id: inputs, role: setup, label: what the detector reads}
+  - {id: outputs, role: answer, label: what it predicts and how it becomes a blur}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: Piece image and its scale, kind: state}
+    - {id: shared, label: Shared layers, kind: step, reveal: outputs}
+    - {id: face, label: Face chance, kind: step, reveal: outputs}
+    - {id: plate, label: Plate chance, kind: step, reveal: outputs}
+    - {id: box, label: Box position, kind: step, reveal: outputs}
+    - {id: decision, label: Blur when either chance passes the cut, kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: face}
+    - {from: shared, to: plate}
+    - {from: shared, to: box}
+    - {from: face, to: decision}
+    - {from: plate, to: decision}
+    - {from: box, to: decision}
+
+- id: cuts
+  form: row
+  title: Four boxes and two possible cuts
+  reveal:
+  - {id: boxes, role: example, label: four boxes and their confidence}
+  - {id: verdicts, role: answer, label: what each cut blurs}
+  row:
+    strips:
+    - label: What the box really is
+      cells:
+      - {text: face}
+      - {text: plate}
+      - {text: small face}
+      - {text: wheel}
+    - label: Detector confidence
+      cells:
+      - {text: '{{given.conf[0]}}'}
+      - {text: '{{given.conf[1]}}'}
+      - {text: '{{given.conf[2]}}'}
+      - {text: '{{given.conf[3]}}'}
+    - label: 'Blur above {{given.f1_cut}}'
+      reveal: verdicts
+      cells:
+      - {text: blurred, tone: good}
+      - {text: blurred, tone: good}
+      - {text: left clear, tone: bad}
+      - {text: left clear}
+    - label: 'Blur above {{given.target_cut}}'
+      reveal: verdicts
+      cells:
+      - {text: blurred, tone: good}
+      - {text: blurred, tone: good}
+      - {text: blurred, tone: good}
+      - {text: left clear}
+      then: A wrongly blurred wheel costs a little; a missed face costs a person their privacy
+
+- id: city
+  form: row
+  title: Checking a city the model has not seen
+  reveal:
+  - {id: sample, role: answer, label: the hand-checked sample}
+  - {id: outcome, role: answer, label: what each result triggers}
+  row:
+    strips:
+    - label: The sample
+      cells:
+      - {text: 'hand-checked: {{city_check_images}}'}
+      - {text: '{{objects_per_pano}} each'}
+      - {text: 'in all: {{audit_objects_needed}}'}
+    - label: The target
+      cells:
+      - {text: 'unblurred at most {{miss_target_pct}}'}
+    - label: If every object was found
+      reveal: outcome
+      cells:
+      - {text: city may go live, tone: good}
+    - label: If one was missed
+      reveal: outcome
+      cells:
+      - {text: pause the city, tone: bad}
+      - {text: label what was missed}
+      - {text: retrain and check again}
+
+- id: blur-request
+  form: sequence
+  title: Someone asks for a published image to be blurred
+  reveal:
+  - {id: now, role: answer, label: blurred at once}
+  - {id: later, role: answer, label: a confirmed miss joins the labels}
+  sequence:
+    actors:
+    - {id: person, label: Someone viewing}
+    - {id: publisher, of: diagram}
+    - {id: blur, of: diagram}
+    - {id: labels, of: diagram}
+    messages:
+    - {from: person, to: publisher, label: 'blur {{given.capture_ids[2]}}', detail: 'A person sends a blur request for one published image, marking the region {{given.request_box}}.'}
+    - {from: publisher, to: blur, label: region, detail: The request is honoured at once. No model and no queue stand in its way.}
+    - {from: blur, to: publisher, label: blurred again, detail: 'The region is padded and blurred like any box, and the image is published again.'}
+    - {from: publisher, to: labels, label: confirmed miss, async: true, reveal: later, detail: 'Only once a person confirms the region holds a face or plate does it join the labelled set as a miss. Many requests are for a house or a whole body.'}
+    - {from: labels, label: counted per city, reveal: later, detail: 'Requests are counted per city each day, as an alarm. Only noticed objects are reported, so they never measure how much is missed.'}
+
+- id: detector-down
+  form: sequence
+  title: The detector stops halfway through a window
+  reveal:
+  - {id: down, role: answer, label: no boxes come back}
+  - {id: held, role: answer, label: held back until it is done}
+  sequence:
+    actors:
+    - {id: panos, of: diagram}
+    - {id: splitter, of: diagram}
+    - {id: detector, of: diagram}
+    - {id: blur, of: diagram}
+    - {id: publisher, of: diagram}
+    messages:
+    - {from: splitter, to: detector, label: 'pieces of {{given.capture_ids[0]}}', lost: true, detail: The detector stops answering partway through the day's window.}
+    - {from: blur, label: 'no boxes, no blur', detail: 'The blur runs only on a merged box list. An image without one is never blurred, so it is never published.'}
+    - {from: splitter, to: panos, label: held back, reveal: held, detail: 'The panorama stays in the raw store, marked as not done. This is the fallback that needs no model: hold the image back.'}
+    - {from: splitter, to: detector, label: pieces again, reveal: held, detail: 'When the detector is back, the held images run.'}
+    - {from: blur, to: publisher, label: blurred image, reveal: held, detail: Only then is the blurred image published. Nothing unblurred went out in the meantime.}
+
+- id: queue-full
+  form: sequence
+  title: More doubtful images than the reviewers can clear
+  reveal:
+  - {id: full, role: answer, label: the queue passes its size}
+  - {id: hold, role: answer, label: wait rather than publish}
+  sequence:
+    actors:
+    - {id: merger, of: diagram}
+    - {id: review, of: diagram}
+    - {id: blur, of: diagram}
+    - {id: publisher, of: diagram}
+    messages:
+    - {from: merger, to: review, label: doubtful, detail: 'A new camera pushes more boxes into the doubtful band, past the {{review_images_per_day}} that {{reviewers}} can clear.'}
+    - {from: review, label: queue too long, detail: Queue size and age pass their guardrail.}
+    - {from: merger, label: held back, reveal: hold, detail: 'The extra doubtful images wait. They are never published unreviewed to catch up.'}
+    - {from: review, to: blur, label: checked boxes, reveal: hold, detail: 'People clear them in order while the cut and the camera driving the queue are looked at, before more staff are added.'}
+    - {from: blur, to: publisher, label: blurred image, reveal: hold, detail: Each image is published only after its check.}

@@ -1,0 +1,350 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place.
+given:
+  # A load handed in: the cache's default time to live and the time of the call.
+  default_ttl: 10
+  load_now: 3
+  # One entry read around the end of its time.
+  stored_at: 5
+  ttl: 10
+  reads: [5, 14, 15, 16]
+  # Three puts, looked at later.
+  put_at: 0
+  look_at: 15
+  c_ttl: 50
+  # The size limit in the case of a full cache.
+  limit: 2
+
+figures:
+- id: classes
+  form: network
+  title: The cache's classes
+  caption: The whole design, with what each later stage added in colour
+  reveal:
+  - {id: base, role: answer, label: the design of the first stage}
+  - {id: expiry, role: answer, stage: expiry, label: what an entry's own time and lazy expiry add}
+  - {id: loading, role: answer, stage: loading, label: what one load for each key adds}
+  - {id: capacity, role: answer, stage: capacity, label: what the size limit adds}
+  network:
+    style: classes
+    nodes:
+    - id: ttl-cache
+      label: TtlCache
+      note: what the tests call
+      layer: 0
+      compartments:
+      - title: fields
+        lines:
+        - text: 'store: CacheStore'
+        - text: 'loads: LoadCoordinator'
+          reveal: loading
+      - title: methods
+        lines:
+        - text: put(key, value, now)
+        - text: get(key, now)
+        - text: putFor(key, value, ttl, now)
+          reveal: expiry
+        - text: beginLoad(key, thread, now)
+          reveal: loading
+        - text: finishLoad(key, thread, value, now)
+          reveal: loading
+        - text: setMaxSize(maxSize, now)
+          reveal: capacity
+    - id: load-coordinator
+      label: LoadCoordinator
+      note: one load for each key
+      layer: 1
+      reveal: loading
+      compartments:
+      - title: fields
+        lines:
+        - text: 'store: CacheStore'
+        - text: 'flights: Map<key, Flight>'
+        - text: 'lock: Object'
+      - title: methods
+        lines:
+        - text: begin(key, thread, now)
+        - text: finish(key, thread, value, now)
+        - text: fail(key, thread)
+        - text: waiting(key)
+        - text: loader(key)
+    - id: cache-store
+      label: CacheStore
+      note: keeps the entries
+      layer: 1
+      compartments:
+      - title: fields
+        lines:
+        - text: 'entries: Map<key, Entry>'
+        - text: 'policy: EvictionPolicy'
+          reveal: capacity
+        - text: 'lock: Object'
+        - text: 'defaultTtl: long'
+        - text: 'maxSize: int'
+          reveal: capacity
+        - text: 'uses: long'
+          reveal: capacity
+      - title: methods
+        lines:
+        - text: put(key, value, now)
+        - text: putFor(key, value, ttl, now)
+          reveal: expiry
+        - text: get(key, now)
+        - text: remove(key, now)
+        - text: size(now)
+        - text: keys(now)
+        - text: purge(now)
+          reveal: expiry
+        - text: stored()
+          reveal: expiry
+        - text: setMaxSize(max, now)
+          reveal: capacity
+    - id: flight
+      label: Flight
+      note: one load in progress
+      layer: 2
+      reveal: loading
+      compartments:
+      - title: fields
+        lines:
+        - text: 'loader: String'
+        - text: 'waiters: List<String>'
+    - id: entry
+      label: Entry
+      note: a value and its expiry
+      kind: data
+      layer: 2
+      compartments:
+      - title: fields
+        lines:
+        - text: 'key: String'
+        - text: 'value: String'
+        - text: 'expiresAt: long'
+        - text: 'lastUsed: long'
+          reveal: capacity
+      - title: methods
+        lines:
+        - text: live(now)
+    - id: eviction-policy
+      label: EvictionPolicy
+      note: the rule for who leaves
+      layer: 2
+      kind: interface
+      reveal: capacity
+      compartments:
+      - title: methods
+        lines:
+        - text: victim(entries)
+    - id: least-recently-used
+      label: LeastRecentlyUsed
+      note: the oldest use leaves
+      layer: 3
+      reveal: capacity
+      compartments:
+      - title: methods
+        lines:
+        - text: victim(entries)
+    edges:
+    - from: ttl-cache
+      to: cache-store
+      kind: owns
+    - from: ttl-cache
+      to: load-coordinator
+      kind: owns
+      reveal: loading
+    - from: load-coordinator
+      to: cache-store
+      label: writes through
+      kind: holds
+      reveal: loading
+    - from: load-coordinator
+      to: flight
+      label: one per key
+      kind: owns
+      many: '*'
+      reveal: loading
+    - from: cache-store
+      to: entry
+      kind: owns
+      many: '*'
+    - from: cache-store
+      to: eviction-policy
+      kind: owns
+    - from: least-recently-used
+      to: eviction-policy
+      kind: implements
+
+- id: put
+  form: sequence
+  title: One value is stored
+  caption: A value is stored under the key k with the default time to live
+  reveal:
+  - {id: calls, role: answer, each: true}
+  data:
+    derive:
+    - {name: load_expires, formula: load_now + default_ttl}
+  sequence:
+    actors:
+    - {id: cache, label: TtlCache}
+    - {id: store, label: CacheStore}
+    - {id: entry, label: Entry of k}
+    messages:
+    - {from: cache, to: store, label: 'put(k, v, {{given.load_now}})'}
+    - {from: store, to: store, label: takes its lock}
+    - {from: store, to: store, label: 'expires at {{given.load_expires}}'}
+    - {from: store, to: entry, label: new Entry for k}
+    - {from: store, to: cache, label: done, reply: true}
+
+- id: finish
+  form: sequence
+  title: The loader hands in the value, with two threads waiting
+  caption: Thread t1 hands in v for the key k, while t2 and t3 wait for it
+  reveal:
+  - {id: calls, role: answer, stage: loading, each: true}
+  data:
+    derive:
+    - {name: load_expires, formula: load_now + default_ttl}
+  sequence:
+    actors:
+    - {id: cache, label: TtlCache}
+    - {id: coord, label: LoadCoordinator}
+    - {id: store, label: CacheStore}
+    - {id: flight, label: Flight of k}
+    messages:
+    - {from: cache, to: coord, label: 'finish(k, t1, v, {{given.load_now}})'}
+    - {from: coord, to: flight, label: 'who loads? who waits?'}
+    - {from: flight, to: coord, label: 't1, and t2 then t3', reply: true}
+    - {from: coord, to: coord, label: 't1 loads, v not empty'}
+    - {from: coord, to: store, label: 'put(k, v, {{given.load_now}})'}
+    - {from: store, to: store, label: 'expires at {{given.load_expires}}'}
+    - {from: coord, to: coord, label: remove the flight}
+    - {from: coord, to: cache, label: '[t2, t3]', reply: true}
+
+- id: flight
+  form: network
+  title: The life of one key's load
+  reveal:
+  - {id: states, role: answer, stage: loading}
+  network:
+    style: states
+    nodes:
+    - {id: idle, label: Nobody loading, start: true, note: a hit starts no load}
+    - {id: loading, label: One thread loading, note: other askers wait}
+    edges:
+    - {from: idle, to: loading, label: 'a miss, so the asker loads'}
+    - {from: loading, to: idle, label: the loader finishes or fails}
+
+- id: boundary
+  form: row
+  title: One entry, read around the end of its time
+  caption: An entry stored with a time to live, read at four moments around the end of that time
+  reveal:
+  - {id: reads, role: example, label: the entry and the reads}
+  - {id: answers, role: answer, label: what each read returns}
+  data:
+    derive:
+    - {name: expiry, formula: stored_at + ttl}
+  row:
+    strips:
+    - label: 'Stored at {{given.stored_at}} with a time to live of {{given.ttl}}, read at'
+      cells:
+      - {text: '{{given.reads[0]}}'}
+      - {text: '{{given.reads[1]}}'}
+      - {text: '{{given.reads[2]}}'}
+      - {text: '{{given.reads[3]}}'}
+    - label: What get returns
+      reveal: answers
+      cells:
+      - {text: v, sub: live, tone: good}
+      - {text: v, sub: last live moment, tone: good}
+      - {text: '""', sub: gone, tone: bad}
+      - {text: '""', sub: gone, tone: muted}
+      then: 'Live while now is below {{given.expiry}}, the one number the entry keeps'
+
+- id: lazy
+  form: row
+  title: What is held, and what is live, after three puts
+  caption: Three entries stored at one time and looked at after two of them have expired
+  reveal:
+  - {id: puts, role: example, stage: expiry, label: the three puts}
+  - {id: held, role: answer, stage: expiry, label: what is live and what is still held}
+  row:
+    strips:
+    - label: 'Three puts at time {{given.put_at}}, looked at at {{given.look_at}}'
+      cells:
+      - {text: a, sub: the default time}
+      - {text: b, sub: the default time}
+      - {text: c, sub: 'for {{given.c_ttl}}'}
+    - label: Held when looked at
+      reveal: held
+      cells:
+      - {text: a, sub: expired, tone: muted}
+      - {text: b, sub: expired, tone: muted}
+      - {text: c, sub: live, tone: good}
+      then: size says one, and stored says three
+    - label: After get of a, then purge
+      reveal: held
+      cells:
+      - {text: a, sub: dropped by get, tone: accent}
+      - {text: b, sub: dropped by purge, tone: accent}
+      - {text: c, sub: kept, tone: good}
+
+- id: queue
+  form: row
+  title: Three threads want one missing key
+  caption: Calls to begin_load on one missing key, in the order they come
+  reveal:
+  - {id: calls, role: example, stage: loading, label: 'who asks, in order'}
+  - {id: told, role: answer, stage: loading, label: what each is told}
+  row:
+    strips:
+    - label: begin_load on k, call by call
+      cells:
+      - {text: t1}
+      - {text: t2}
+      - {text: t3}
+      - {text: t2 again}
+    - label: What each is told
+      reveal: told
+      cells:
+      - {text: load, tone: good}
+      - {text: wait, tone: accent}
+      - {text: wait, tone: accent}
+      - {text: wait, sub: no second place, tone: muted}
+      then: Only the first caller loads, and a repeat caller keeps its place
+    - label: The waiting list afterwards
+      reveal: told
+      cells:
+      - {text: t2}
+      - {text: t3}
+
+- id: evict
+  form: row
+  title: A full cache, and one more put
+  caption: Two puts, a read and a third put, with a limit on the number of entries
+  reveal:
+  - {id: calls, role: example, stage: capacity, label: the calls and the limit}
+  - {id: chosen, role: answer, stage: capacity, label: which entry goes}
+  row:
+    strips:
+    - label: The calls, in order
+      cells:
+      - {text: put a}
+      - {text: put b}
+      - {text: get a}
+      - {text: put c}
+      then: 'The limit is {{given.limit}} entries'
+    - label: Held when c arrives, by last use
+      reveal: chosen
+      cells:
+      - {text: a, sub: used third, tone: good}
+      - {text: b, sub: 'used second, the lowest', tone: bad}
+      - {text: c, sub: 'used fourth, new', tone: accent}
+      then: One too many, so the one with the lowest last-used number goes
+    - label: After the scan
+      reveal: chosen
+      cells:
+      - {text: a}
+      - {text: c, tone: accent}

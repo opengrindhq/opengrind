@@ -1,0 +1,212 @@
+schema: 1
+scale:
+  - 'About {{series}} of products at stores are forecast each week, with {{horizon_weeks}} ahead for each, which is {{forecast_rows}}.'
+  - 'A shortage costs {{shortage_cost}} and an excess costs {{excess_cost}}, so stock should cover {{target_quantile}} of weeks.'
+  - 'Scoring a week takes {{forecast_wall_s}} on the batch, inside a window of {{publish_window_hours}}. Fitting every series alone would take {{per_series_wall_h}}.'
+  - 'Most series are thin: {{sparse_series}} sell in few weeks, and {{new_series_per_week}} of new products each week have no history.'
+clarifications:
+  - question: What is decided from the forecast?
+    answer: Weekly purchase orders for each warehouse. Planners read a table after the sales feed closes on Monday.
+  - question: How far ahead, and how long does an order take?
+    answer: 'Each forecast reaches {{horizon_weeks}} ahead, and an order takes {{order_lead_weeks}} to arrive, so only {{useful_horizon}} can still change an order.'
+  - question: What does a mistake cost?
+    answer: 'A missing unit costs {{shortage_cost}} and a spare unit costs {{excess_cost}}.'
+    figures: [costs:prices]
+  - question: What do we know about the future?
+    answer: The promotion plan, the price plan and the holiday calendar. Plans change, so keep what they said at each forecast date.
+  - question: Do we know when a shelf was empty?
+    answer: Yes. An inventory log gives the days each product was in stock in each store.
+    figures: [stock-week:week]
+  - question: How many products and stores?
+    answer: 'The range is {{products}} and {{stores}}, and a store carries about a quarter of the products, so {{series}} are forecast.'
+  - question: Are there new products?
+    answer: 'About {{new_products_per_week}} a week, each with a planned list of launch stores and no sales history.'
+  - question: How fast must forecasts be published?
+    answer: 'Within {{publish_window_hours}} after the sales feed closes.'
+  - question: Do warehouses need totals?
+    answer: Yes. Orders are placed for each warehouse, over {{warehouse_series}}, and the totals must agree with the stores.
+  - question: Should I design the ordering optimizer or the pricing?
+    answer: No. Assume the planner tool and supplier rules exist, and say where they read your table.
+approaches:
+  - id: seasonal
+    name: Recent average and a seasonal index
+    idea: Average the last four weeks and multiply by an index from last year.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every model must beat for each slice.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: per-series
+    name: A smoother for each series
+    idea: Fit a time-series model to each product and store on its own.
+    keyInsight: Easy to explain, but most series are thin, and the fits would have to run outside the window on older weeks.
+    commonMistakes:
+      - Never working out the cost of fitting every series
+  - id: global-quantile
+    name: One global model with a spread, set against the costs
+    idea: 'One tree model reads every series with calendar, plan and horizon as features and outputs expected units, the cost-ratio level and a high level. The order level comes from the two costs. Labels are scaled for stockouts, plans are logged as they stood, totals are forecast at their own level, and changes are tested by rolling the forecast date and then in stores.'
+    keyInsight: The costs set the order level, the thin series force one model, and the future must never leak into a test.
+    strong: true
+    commonMistakes:
+      - Summing high levels of stores to get a warehouse total
+      - Training on the plan as it ran
+wrongApproaches:
+  - id: average-order
+    idea: Forecast the average and order that amount.
+    whyWrong: A missing unit costs more than a spare one, so ordering the average leaves too many weeks short.
+    counterexample: When a missing unit costs three times a spare one, covering only half of the weeks loses more than covering three quarters.
+    probe: A missing unit costs three times a spare one. Which number do you order, and why?
+    figures: [costs]
+  - id: sales-as-demand
+    idea: Train on units sold, and read a week with no stock as a week with no demand.
+    whyWrong: An empty shelf records low sales, so the model learns low demand, orders less, and runs out again.
+    counterexample: A shelf with stock for three days of seven sells everything it had, and the label calls that the demand.
+    probe: A shelf was empty for four days of the week. What does your label say demand was?
+    figures: [stock-week]
+  - id: random-split
+    idea: Split the history at random into training and test rows.
+    whyWrong: Weeks next to each other fall on both sides, so the model sees the future of what it is scored on and looks better than it is.
+    counterexample: A week of last March is in training and the week after it is in the test set.
+    probe: Which weeks does your model train on when it is scored on a week in the middle of the history?
+    figures: [backtest]
+  - id: sum-high-levels
+    idea: Add the stores' forecasts to get each warehouse total, at every level.
+    whyWrong: Stores do not all spike in the same week, so the sum of their high levels is far above the warehouse's own.
+    counterexample: Ten stores each cover three weeks in four, yet all ten are rarely high at once, and the sum orders for that.
+    probe: Do the order levels of ten stores add up to the order level of the warehouse that serves them?
+    figures: [levels]
+  - id: plan-as-ran
+    idea: Build each training example with the promotion plan as it finally ran.
+    whyWrong: Plans change after the forecast date, so the model learns from information it will not have, and looks better offline than it is.
+    counterexample: A discount planned at one depth was deepened later, and the old example carries the deeper one.
+    probe: When you build an example for a week last spring, which version of the plan does it carry?
+    figures: [pipeline, example]
+hints:
+  - level: 1
+    text: What does a missing unit cost, and what does a spare unit cost? Does one number cover both?
+    when: They forecast an average and order it.
+  - level: 2
+    text: When a shelf is empty, are sales the same as demand?
+    when: They use units sold as the label.
+  - level: 3
+    text: How long would it take to fit every series alone, and how many of them have enough history?
+    when: They propose a model for each series.
+  - level: 4
+    text: When you build a test, which weeks may the model have seen?
+    when: They split the history at random.
+  - level: 5
+    text: Your logs only hold the stock levels the old system chose. What does that hide?
+    when: They trust offline results without question.
+deepDives:
+  - question: What counts as demand, and how could the label mislead the model?
+    goodAnswer: 'Rejects sales as they are, because an empty shelf looks like no demand and the forecast feeds itself, and rejects dropping stockout weeks, because best sellers vanish. Scales by in-stock days with a cap, treats a sold-out week as a one-sided floor, masks a fully empty week out of the loss, flags censored demand as a feature, and runs a small randomized slice with logged chances used as weights. Names the limits: scaling fails when the empty days were the busy ones, and the slice costs excess stock. When the cap binds, as in a holiday week that sold out early, the label is only a floor and next year''s holiday is under-forecast: it checks those labels against randomized-slice stores in the same region and treats them as floors where the two disagree.'
+    push: 'In the holiday week, many of the stores of one region sold out early in the week, and their scaled labels sit at the cap. What will next year''s forecast for that holiday learn from them, and how would you check?'
+    figures: [stock-week, example]
+  - question: Why one model for every series, and which number sets the order?
+    goodAnswer: 'Works out that most series are too thin to fit alone, and that fitting each one costs {{per_series_wall_h}} on the batch, so one global tree model with horizon as a feature. Sets the order level from the cost ratio, shortage over shortage plus excess, using a quantile forecast, with expected units for totals and a high level as a risk flag. Notes the model is weak on patterns with no precedent. When a cost changes for some products, their target level moves off the trained one: interpolate between the trained levels as a stopgap, then train the new level; the business owns the cost, and the model needs no new label.'
+    push: 'After a supplier change, a missing unit costs a good deal more for the products of one category. What changes in the model, and what in the order?'
+    figures: [costs, heads, load]
+  - question: How do you get totals for warehouses, and how do you forecast new products?
+    goodAnswer: 'Knows that spreads do not add, so summing the stores overstates the warehouse level, and that medians do not add either: a thin store''s median is often zero. Forecasts each level directly, scales store expected units to agree with the warehouse''s, and reads the warehouse order level from the warehouse model, which is forecast reconciliation for expected units only. New products use category, price, brand and planned launch stores, with a wide spread and the first weeks of sales as they arrive. For a slow product whose store medians are all zero, the store rows still carry small expected units that add up to the warehouse''s, which medians never could.'
+    push: 'A slow product sells a few units a week across a warehouse, and in every one of its stores the forecast middle value is zero. What do the store rows show after your totals step?'
+    figures: [levels, diagram:totals]
+  - question: How do you validate a forecast over time, and what can the logs not show?
+    goodAnswer: 'Rolls the forecast date over the history so each date trains only on earlier weeks, reports by horizon and slice, and checks coverage and bias. Names the limits: logs hold only the stock levels the old system chose, and past promotions differ from future ones. Tests a new design in stores as the unit, long enough for orders to arrive, with guardrails, and splits by warehouse if stores share stock or the change touches the warehouse model. With {{history_weeks}} of history a holiday has been seen very few times, and fewer still before the earliest dates, so holiday weeks are their own slice, the holiday is a feature as an offset rather than a week of the year, and its error leans on the store test and planner review.'
+    push: 'Next month holds a holiday that has moved in the calendar since last year, and your history holds {{history_weeks}}. What do your forecast dates rolled over the history tell you about it?'
+    figures: [backtest, horizon]
+followUps:
+  - question: The sales feed is late on a Monday. What goes out?
+    goodAnswer: Publish from the last good feed with a flag, or use the baseline for the stores that are missing, and alert on lateness. A late feed must not silently send stale rows.
+  - question: A promotion is cancelled after the forecast date. What happens to the forecast and to the training row?
+    goodAnswer: The published forecast is not rewritten until the next run. The training row keeps the plan as it stood at the date, and the outcome shows how the cancellation changed sales.
+  - question: How often do you retrain, and why not every week?
+    goodAnswer: Monthly, with the order level recalibrated every week. Weekly training adds risk and cost for little gain, and recalibration covers most of the lag.
+  - question: A category forecast is far too low. How do you find out why?
+    goodAnswer: Check bias and coverage for that category, the share of cut-short weeks, the plan snapshot for the weeks in question, and whether the feature build ran on time.
+  - question: What breaks first as the range doubles?
+    goodAnswer: Feature building against the window, then training cost. Scoring stays small. Shard the build by warehouse and train on a smaller sample before shrinking the model.
+rubric:
+  - dimension: framing
+    strong: Asks what is decided and what each mistake costs, then predicts a spread and sets the order from the cost ratio. Defines the label as units with a stock-aware rule.
+    weak: Predicts one average and orders it, or starts with a model without asking about costs.
+  - dimension: dataAndFeatures
+    strong: Explains the join of sales and in-stock days, label delay by horizon, plan snapshots logged at the forecast date, the stockout loop, and the randomized slice. Separates batch features from known future inputs.
+    weak: Lists features with no source or freshness, uses the plan as it ran, or treats sales as demand.
+  - dimension: modelChoice
+    strong: Starts from a seasonal baseline, rules out one model for each series with a sum, picks a global tree model with several outputs for a reason, and handles totals and new products.
+    weak: Names a deep network from memory, adds up high levels of stores, or gives new products no plan.
+  - dimension: evaluation
+    strong: Rolls the forecast date, reports by horizon and slice with bias and coverage, runs a shadow week, then a store test with the right unit, length for lead time, and guardrails. Knows the logs only show old stock levels.
+    weak: Splits at random, reports one average, or launches after one offline score.
+  - dimension: servingAndMonitoring
+    strong: Sizes the weekly window, notes that feature building is the slow part, keeps a fallback, and names drift, the stockout loop and how each would be seen.
+    weak: Treats the model as finished once trained, with no plan for late feeds, drift or new products.
+  - dimension: communication
+    strong: Leads from cost to label to model to test, checks assumptions as each decision leans on one, and keeps the board and the talk in step.
+    weak: Long silences or a monologue, a model named before the goal, or a board that drifts from the talk.
+neverReveal:
+  - quantile
+  - pinball loss
+  - censored demand
+  - rolling origin
+  - reconciliation
+  - critical ratio
+safeWords:
+  - {for: quantile, say: a level of the spread of possible demand}
+  - {for: pinball loss, say: a loss that charges a miss on each side differently}
+  - {for: censored demand, say: sales that understate demand because the shelf was empty}
+  - {for: rolling origin, say: moving the forecast date forward through the history}
+  - {for: reconciliation, say: making totals and their parts agree}
+  - {for: critical ratio, say: the share of weeks stock should cover given the two costs}
+interviewerNotes: >-
+  Most candidates name a model and an error metric first. Let them, then ask what a missing unit costs against a spare one and see whether they change the number they order. Spend about six minutes on framing and the costs, about nine on the label and the data, where the empty shelf and the plan as it stood are the signals to listen for, and about ten on the model, where the thin series and the cost of fitting each one should lead to one model for all series. Give about eleven minutes to the deep dive where the candidate is weakest, usually validation over time and what the logs cannot show. Keep the last six minutes for evaluation and monitoring, because weak answers stop at an offline error. Do not drill on architecture past a clear reason.
+teaching:
+  intuition: >-
+    Start from the cost. A missing unit costs more than a spare one, so stock should cover most weeks, not the average week. Then ask what the history really shows: sales, not demand, and only for the stock levels the old system chose. Then work out why one model must serve every series, and keep the future out of every test by rolling the forecast date forward.
+  prerequisites:
+    - What a label and a training example are
+    - What a time series and a seasonal pattern are
+    - The difference between offline evaluation and a controlled test
+    - What data leakage is
+  analogies:
+    - A baker deciding how many loaves to bake. Running out costs a customer and a spare loaf costs flour, so the baker bakes for a busy day, not an average one.
+    - A weather report made today and judged next week. You cannot judge it with next week's sky inside the forecast.
+  lesson:
+    - ask: Planners open a table of forecasts each Monday to place warehouse orders. Walk one row from where it is made to the planner. Who waits on what?
+      goal: Follows the scorer writing every row into the table after the sales feed closes and the planners' tool reading it through the API; says nobody waits on scoring, so the run has a window and not a request deadline, and asks what is decided from the forecast and what a mistake costs.
+      figures: [diagram:start]
+    - ask: What does a missing unit cost against a spare one, and which number should go in the planners' table?
+      goal: Says the order level covers the share of weeks set by shortage over shortage plus excess, and is not the average, because ordering the average leaves too many weeks short when a missing unit costs more.
+      figures: [diagram:order, costs]
+    - ask: Here is one shelf for one week that ran out. What would each label call demand?
+      goal: Rejects sales as the label for an empty shelf, joins the sales log to the in-stock days and scales, floors or leaves out the week, and names the loop it breaks, where a low label leads to a small order, an empty shelf and a lower label.
+      figures: [diagram:label, stock-week]
+    - ask: What does one training example hold, and how do the logs become one?
+      goal: Joins sales to in-stock days by series and week, and keeps the features and the plan as they stood on the forecast Monday, stored as served, so training never sees a plan that changed later.
+      figures: [diagram:inputs, pipeline, example]
+    - ask: 'Most series sell in few weeks. Would you fit a model to each one, and what would that cost?'
+      goal: Works out the cost of fitting every series, says the thin history is the real obstacle, and chooses one global model with horizon as a feature, which the scorer loads for every series.
+      figures: [diagram:model, load]
+    - ask: What does the model output, and which number goes into the order?
+      goal: Outputs three levels from one model into each row, orders at the cost-ratio level, keeps expected units for totals and shows the high level as a risk flag.
+      figures: [diagram:outputs, heads]
+    - ask: Warehouses order in totals. Can you add up the stores?
+      goal: Explains that spreads do not add and a thin store's middle value is often zero, so it forecasts each level and scales store expected units to agree with the warehouse's, and reads the warehouse order level from the warehouse model.
+      figures: [diagram:totals, levels]
+    - ask: Walk one weekly run through every part, then one week of learning.
+      goal: Walks both flows; says planners read a table without waiting on scoring, each horizon trains only once its week is final, and a candidate serves only after backtests and a shadow week.
+      figures: [diagram:learn, serve, learn]
+    - ask: How do you test a forecast without letting the future in?
+      goal: Rolls the forecast date forward over many dates, each trained only on earlier weeks, scores by horizon and slice, and names what the logs cannot show, since they hold only the stock levels the old system chose.
+      figures: [diagram:learn, backtest]
+    - ask: Your new model wins offline. What happens before every store follows it?
+      goal: Runs a shadow week and a store test with stores as the unit, long enough for the last orders to arrive, with guardrails and a stop rule.
+      figures: [diagram:learn, horizon]
+    - ask: How would this fail quietly, and how would you notice? What goes out when Monday's sales feed is late?
+      goal: Names the stockout loop, drift in bias and coverage and new products, each with a metric and a response, and for a late feed publishes from the last good week with the baseline for missing stores and a flag on every row, so stale rows never go out silently.
+      figures: [diagram:inputs, late-feed]
+  practiceVariants:
+    - change: Products are perishable and waste after a few days.
+      teaches: The excess cost depends on shelf life, so the cost ratio and the order level change with it.
+    - change: Forecast daily sales for a few days ahead.
+      teaches: Weekday patterns and a shorter lead time make the horizon and features very different.
+    - change: Stores can transfer stock between each other.
+      teaches: Store tests interfere, so the unit moves to the warehouse and totals matter more.

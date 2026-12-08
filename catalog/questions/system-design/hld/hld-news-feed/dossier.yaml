@@ -1,0 +1,224 @@
+schema: 1
+scale:
+  - "{{dau}} open the feed each day, about {{opens_per_user}} each: {{feed_qps}} on average and {{peak_feed_qps}} at peak."
+  - "Peak traffic is {{peak_factor}} times the average."
+  - "People write {{posts_per_day}}, which is {{post_qps}}."
+  - "An average account has {{avg_followers}}. The biggest have {{celeb_followers}}."
+  - "Copying every post into every follower's feed would be {{fanout_qps}}. The workers that do it can manage {{fanout_capacity}} in all, so one post from one of the biggest accounts would keep them busy for {{celeb_fanout_seconds}}. At peak, pushing every post would be {{peak_fanout_qps}}."
+  - "A feed keeps the newest {{feed_length}} per person. An entry holding only an id and a score is about {{entry_bytes}}, so everyone's feeds together take {{feed_cache_size}}. An in-memory list spends about {{cache_overhead}} times that, and each is kept in {{cache_copies}}, so the cache needs {{feed_cache_memory}}, about {{cache_nodes}} filled to {{cache_fill}}."
+  - "A post without its images is about {{post_bytes}}, so a year of posts is {{yearly_post_storage}}."
+clarifications:
+  - question: How many people use the feed?
+    answer: "{{dau}} open it each day, about {{opens_per_user}} each."
+  - question: How many followers does an account have?
+    answer: An average account has {{avg_followers}}. A few have {{celeb_followers}}.
+  - question: How many posts are written?
+    answer: About {{posts_per_day}}.
+  - question: How fresh must a feed be?
+    answer: A few seconds behind is fine for other people's posts. Your own post must show immediately.
+  - question: Are posts edited or deleted?
+    answer: Both, and feeds must stop showing a deleted post quickly.
+  - question: Is ranking in scope?
+    answer: Treat it as newest first with a simple score. Say where a ranker would plug in.
+  - question: How quickly must the feed open?
+    answer: In a few hundred milliseconds.
+  - question: How far back can someone scroll?
+    answer: They can keep scrolling back through older posts. The first pages matter most.
+  - question: Is following one way, or must both people agree?
+    answer: One way. People follow friends and pages, and nobody has to follow back.
+  - question: Do posts have images?
+    answer: Optionally. Storing the image files is out of scope; a post only refers to them.
+  - question: Do we need comments, likes, notifications or ads?
+    answer: No. Leave them out, and search too.
+  - question: When someone follows a new account, must its older posts appear at once?
+    answer: Its new posts must appear. Showing older ones straight away is a nice extra.
+approaches:
+  - id: pull-on-open
+    name: Build the feed when it is opened
+    idea: Posts and follows live in one database. Each time someone opens the app, find who they follow, read those accounts' recent posts and sort them newest first.
+    keyInsight: Simple and always fresh, but every open reads hundreds of accounts, at {{peak_feed_qps}}. The numbers say reads must be cheap, and this makes them the most expensive thing in the system.
+    commonMistakes:
+      - Joining follows and posts in one database on every open
+  - id: push-everything
+    name: Prepare every feed when a post is written
+    idea: When someone posts, a background worker adds the post to each follower's list in a cache, so opening the feed is one read.
+    keyInsight: Opens become cheap, but writes multiply by followers, {{fanout_qps}} in all. One post from one of the biggest accounts would hold the whole fleet for {{celeb_fanout_seconds}}.
+    commonMistakes:
+      - Pushing posts of an account with millions of followers like any other
+      - Copying whole posts into every feed, so an edit touches millions of rows
+  - id: hybrid-ids
+    name: Push for most, pull for the few, with ids in the lists
+    idea: Posts from ordinary accounts are pushed in the background as an id and a score into each follower's bounded list. Very large accounts are flagged and not pushed; their latest posts are merged in when the feed is opened. Post bodies are loaded in one batch at read time. The author's own entry is written during the request, and pages use a cursor.
+    keyInsight: Each pure option fails on a different set of accounts, so treat them differently. Storing only ids keeps everyone's feeds in {{feed_cache_memory}} together, copies included, and lets edits and deletes apply at once, with no fan-out.
+    strong: true
+    commonMistakes:
+      - Page numbers that skip or repeat posts when new ones arrive
+      - Forgetting people who come back after being away, with empty lists
+      - Treating ranking as the whole problem
+wrongApproaches:
+  - id: push-big-accounts
+    idea: Push every post to every follower, whatever the size of the account.
+    whyWrong: One post from the biggest accounts needs an insert for each of its {{celeb_followers}}, which keeps the whole fleet busy for {{celeb_fanout_seconds}}, and everyone else's posts wait behind it. Much of that work is for people who won't open the app.
+    counterexample: An account with {{celeb_followers}} posts, and ordinary people's posts reach their friends late.
+    probe: One of the biggest accounts posts. How long until your workers are free again, and what happens to everyone else's posts meanwhile?
+    figures: [one-post]
+  - id: full-copies
+    idea: Copy the whole post into every follower's list, so opening the feed needs no second read.
+    whyWrong: Storage multiplies by followers, and an edit or a delete has to find every copy. Until it does, some feeds show the old text or a deleted post.
+    counterexample: An author deletes a post that was copied into every follower's list, and some followers still see it.
+    probe: An author fixes a typo in a post that is already in every follower's feed. What has to change?
+    figures: [entry]
+  - id: page-numbers
+    idea: Page through the feed by page number.
+    whyWrong: New posts arrive at the top while someone scrolls, so every page shifts down. Posts repeat, or are skipped.
+    counterexample: A few new posts arrive between loading the first page and the second, and the second page starts with posts already seen.
+    probe: While I am reading the first page, new posts arrive. What is on the second page?
+  - id: author-waits
+    idea: Let the author's post reach their own feed through the same background workers as everyone else's.
+    whyWrong: The author reloads at once and the post is missing, so the app looks broken even though nothing is wrong. Making the request wait for the workers instead makes posting slow.
+    counterexample: The author posts and pulls to refresh straight away, before any worker has run.
+    probe: I post and immediately refresh my feed. Where does my post come from?
+    figures: [own-post]
+  - id: event-after-save
+    idea: Save the post, then publish the event for the workers as a separate step.
+    whyWrong: If the server dies between the two, the post exists but never reaches anyone's feed, and nothing notices.
+    counterexample: The post service saves the post and is restarted before it publishes.
+    probe: Your server saves the post and dies before it tells the workers. Who ever sees that post?
+    figures: [publish]
+hints:
+  - level: 1
+    text: Which happens more often, opening a feed or writing a post, and which of the two should be cheap?
+    when: They haven't compared reads with writes.
+  - level: 2
+    text: Could a person's feed be ready before they open the app?
+    when: They build every feed from scratch on every open.
+  - level: 3
+    text: Run your design for an account with {{celeb_followers}}. What does one post cost?
+    when: They prepare every feed ahead and haven't met the biggest accounts.
+  - level: 4
+    text: Your two options each fail for a different kind of account. Must every account be treated the same way?
+    when: They see both options but feel they must pick one.
+  - level: 5
+    text: What would each entry in a list need to hold for an edit to need no work at all?
+    when: They copy whole posts into the lists.
+  - level: 6
+    text: Who is the one person who notices when a post takes a few seconds to spread?
+    when: The author can't see their own post straight away.
+deepDives:
+  - question: When someone posts, how does it reach their followers' feeds, and what changes for an account with {{celeb_followers}}?
+    goodAnswer: Weighs building at read time against preparing at write time with numbers. Reads at {{peak_feed_qps}} favour preparing, but pushing every post is {{fanout_qps}}, and one of the biggest accounts would hold the fleet for {{celeb_fanout_seconds}}. Pushes ordinary accounts and merges very large ones in when the feed opens; a person follows only a few of those, so the merge stays small. Draws the line by follower count, where one push would cost more than a few seconds of fleet time, flags the account in the graph store, and uses two thresholds so an account doesn't flip back and forth. Entries already pushed stay valid, and the merge drops an id that arrives from both the list and the pull. An account that drops back below keeps being pulled for the posts of its flagged stretch until they are older than the list. Pulls read a second index of posts partitioned by author, so each is one partition.
+    push: An account crosses your line while some of its posts are already in followers' lists. What does a follower's next page look like?
+    figures: [one-post, hybrid, merge]
+  - question: What does each entry in a person's feed hold, and what does that do to edits, deletes and memory?
+    goodAnswer: An id and a score, not a copy, so everyone's lists come to {{feed_cache_size}}, and {{feed_cache_memory}} with list overhead and copies. Bodies are loaded in one batch from the post store, which answers from its own cache. Edits and deletes need no fan-out, because bodies are loaded at read time and a deleted post just doesn't come back; the edit or delete also removes the cached body, and the id is trimmed later. The lists are bounded and can always be rebuilt. A person back after a month gets theirs rebuilt on demand from who they follow, with rebuilds rate-limited. A lost cache node is covered by a replica, and the rest are rebuilt on demand while a short page is served.
+    push: A feed cache node dies at the evening peak. What do its people see on their next open, and what stops the rebuilds swamping the post store?
+    figures: [entry, rebuild]
+  - question: I post and refresh at once. Do I see my post, and how?
+    goodAnswer: Only the author is surprised by delay, so the post service writes the author's own entry during the request and leaves every other follower to the background. Waiting for the workers makes the author wait; adding it only in the app loses it on reload. Also covers the event being lost after the post is saved, by writing it to an outbox table in the same transaction as the post, which a relay publishes; a repeat is harmless because adding an id twice changes nothing. Writes the author's entry only if their list exists, so an evicted list is rebuilt rather than left holding one post.
+    push: The post is saved and the server dies before the event goes out. Who ever sees that post, and how would you find out?
+    figures: [own-post, publish, lost-event]
+  - question: The background workers fall behind. What do people see, and what do you do?
+    goodAnswer: Posts reach followers late. The queue delivers at least once, and adding an id already in a list changes nothing, so a worker that dies halfway is simply run again. Alerts on queue lag and adds workers, and meanwhile the feed service can merge a lagging person's followed accounts at read time. A very large account that posts before it is flagged makes lag jump, so flag accounts early from follower growth and give big fan-outs their own queue.
+    push: One of the biggest accounts posts just before it is flagged. What happens to the queue, and to everyone else's posts?
+    figures: [spread, diagram:background]
+  - question: How does scrolling back work while new posts keep arriving at the top?
+    goodAnswer: A cursor rather than page numbers, which shift as posts arrive and repeat or skip. The cursor records where the last page ended, by that entry's score and id, so new posts at the top don't move it, and it works the same across the merged page of pushed and pulled posts.
+    push: A post on the page you are reading is deleted before you scroll on. What does the next page start from, and does anything repeat?
+    figures: [read]
+followUps:
+  - question: Where would a ranker plug in?
+    goodAnswer: It scores the candidates the feed service already gathers, the ids from the list and the big accounts' posts, before a page is cut. The cached ids stay the input and only the score changes, so the fan-out and the cache are untouched.
+  - question: Someone follows a new account. When do its posts show?
+    goodAnswer: New posts arrive through the normal push. Older ones need a backfill, a background job that adds the account's recent posts to the follower's list, which is worth building next rather than now.
+  - question: How do you keep someone from seeing a reply before the post it answers?
+    goodAnswer: Ids sort by time, and a reply is shown only if its parent is already in the person's list or can be loaded. Otherwise it is held back until the parent arrives.
+  - question: A great many people read one post at the same moment. What happens?
+    goodAnswer: A big account's newest post is read about {{hot_post_reads}} at peak, well inside one cache node, so at these numbers it is not yet a hot key. Keep post bodies on two nodes so losing one is no outage, drop the cached body on an edit or delete, and watch for a post shared far beyond its author's followers.
+  - question: What changes if you serve several regions?
+    goodAnswer: Each region keeps a local feed cache, and posts are replicated between regions. A follower in another region sees a post after replication, which the few-seconds promise already allows.
+  - question: What breaks first as load grows?
+    goodAnswer: The fan-out fleet when a very large account posts before it has been flagged, seen as queue lag jumping. Feed cache memory as feed length or active people grow, seen as evictions and rebuilds per second climbing; trim lists and evict inactive people sooner. The post store on a cold cache, seen as the hit rate falling; warm it and rate-limit rebuilds.
+rubric:
+  - dimension: requirements
+    strong: Asks how many followers the biggest accounts have, how fresh a feed must be, and about edits and deletes before drawing. Keeps ranking simple as asked, and states what is left out.
+    weak: Treats every account alike, or spends the time on ranking.
+  - dimension: estimation
+    strong: Compares opens with posts, and works out what pushing every post would cost on average and for one of the biggest accounts. Sizes the feed cache from what one entry holds. Sketches a post call, a feed call with a cursor, and a follow call.
+    weak: Skips the numbers, or never sees that pushing multiplies writes by followers. No API, or pages by number.
+  - dimension: architecture
+    strong: Separates the write path, where a post is saved and then spread in the background through a queue, from the read path that reads prepared lists. A feed cache, a follow graph and a post store. Can walk a post and an open through every part.
+    weak: One database joined on every open, or a fan-out with nothing between the post and its followers.
+  - dimension: deepDive
+    strong: Names the very large account problem and splits push from pull, with a rule for who counts as big. Stores ids and loads bodies at read time, so edits and deletes stay simple. Covers the author seeing their own post, and a person returning to an empty list.
+    weak: Pushes everything and has no answer for huge accounts. Ignores edits and deletes. Stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice cost, such as two code paths for the split, one more read for storing ids, and followers a few seconds behind. Names what breaks first and what they would watch, such as queue lag and time from a post to its first reader.
+    weak: Never says how fresh a feed must be, or what the design gave up. Can't say what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - fan out on write
+  - fan out on read
+  - hybrid
+  - push for most
+  - pull for the few
+safeWords:
+  - for: fan out on write
+    say: doing the work when a post is written
+  - for: fan out on read
+    say: doing the work when a feed is opened
+  - for: hybrid
+    say: a rule that depends on the account
+  - for: push for most
+    say: what happens to an ordinary account's post
+  - for: pull for the few
+    say: what happens to a very large account's post
+interviewerNotes: >-
+  The hinge of this question is that accounts are unequal, and most candidates pick one way to build feeds and defend it. Let them pick, then give them one of the biggest accounts and see whether they find the split themselves. Ranking is a trap for time: it is out of scope, so steer them back if they dwell on it. After the split, push on what a list entry holds; an edit or a delete shows quickly whether they copied posts. The author seeing their own post is a small point, but it tells you whether they think about the person using the app. Save a few minutes for what breaks first. Numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Begin with the obvious: when someone opens the app, look up who they follow and gather those accounts' recent posts. Then put the numbers beside it. Opens far outnumber posts, so doing that gathering on every open repeats the same work again and again. So prepare each feed ahead instead, by adding a post to each follower's list as it is written. Now try that on an account with tens of millions of followers: one post would tie up the whole fleet. Each way fails for a different kind of account, so treat them differently, preparing ahead for most and gathering at open time for the few huge ones. Last, ask what a list should hold. If it holds only ids, an edit or a delete needs no work at all.
+  prerequisites:
+    - What a cache is, and why reading from memory is cheaper than querying a database
+    - What a queue gives you when work can happen a little later
+    - Why a list that changes while you page through it needs a cursor rather than page numbers
+    - That follows can be stored both ways, to list who someone follows and who follows them
+  analogies:
+    - Letters and a town noticeboard. A friend's letter is put through your door, but nobody delivers you a personal copy of the town noticeboard; you glance at it as you pass. Most accounts are letters, and the biggest are noticeboards.
+    - A reading list of shelf numbers rather than photocopies. When a book is corrected, every reading list is already right.
+  lesson:
+    - ask: Someone opens the app. What does each part do to build their feed in the simplest way?
+      goal: Follows the open box by box, asking who the person follows, loading those accounts' recent posts and merging them newest first.
+      figures: [diagram:start]
+    - ask: What do the stores keep for each post, and for who follows whom?
+      goal: Says each post is one row found by its id, holding its author, its time and whether it was deleted, and that follows are kept both ways, to list who a person follows and who follows an account.
+      figures: [diagram:data]
+    - ask: How many followers do accounts have, and how do feed opens compare with posts?
+      goal: Asks about the biggest accounts, works out both rates and the inserts per second if every post were copied to every follower, says reading has to be cheap, and gives posting a service of its own.
+      figures: [load, diagram:posting]
+    - ask: Gathering on every open repeats the same work. How could a feed be ready before it is opened, without making the author wait?
+      goal: Keeps a list per person in memory, filled in the background from a queue, and answers the author before any follower is touched; a repeated event is harmless because adding an id a list already holds changes nothing.
+      figures: [diagram:lists, diagram:background, publish, spread]
+    - ask: One of the biggest accounts posts. How long is the fleet busy, and what do you do about it?
+      goal: Works out the time one big post takes, treats very large accounts differently, and merges their newest posts in when the feed opens, read from posts kept by author so each is one read; the merge stays small because a person follows only a few such accounts.
+      figures: [diagram:big, one-post, hybrid, merge]
+    - ask: What should each entry in a list hold, and what does an edit or a delete then cost?
+      goal: Holds an id and a score, loads bodies when the feed opens so a deleted post simply doesn't come back and an edit needs no work, walks a delete, says an unfollow removes that account's entries from the list, and rebuilds a missing list on demand, rate-limited.
+      figures: [diagram:entries, entry, delete, unfollow, rebuild]
+    - ask: Walk one feed open through the parts. How does the next page stay right while new posts arrive at the top?
+      goal: Walks the open hop by hop, and pages from where the last page ended, by that entry's score and id, rather than by page number.
+      figures: [diagram:lists, read]
+    - ask: I post and refresh at once. Where does my post come from, and what if the server dies just after saving it?
+      goal: Writes the author's own entry during the request and leaves every other follower to the background, and saves the post and its event together so a relay still sends it after a crash.
+      figures: [diagram:own, own-post, lost-event]
+    - ask: What breaks first as load grows?
+      goal: Names the workers falling behind when a very large account posts before it is flagged, cache memory as lists grow, and the post store on a cold cache, and what each is seen by.
+      figures: [diagram:background]
+  practiceVariants:
+    - change: The feed must be ordered by a ranking model, not newest first.
+      teaches: Ranking scores the same candidate ids, so the fan-out and the cache don't change. That is why ranking was kept as a place to plug in.
+    - change: Many more accounts become very large.
+      teaches: The merge at open time grows with how many big accounts a person follows, so the line between push and pull has to move, and the cost of reading comes back.
+    - change: Followers must see a new post almost at once, not a few seconds later.
+      teaches: Queue lag that was acceptable is now the whole budget, so the workers' capacity and the handling of big accounts become a matter of speed, not only of volume.

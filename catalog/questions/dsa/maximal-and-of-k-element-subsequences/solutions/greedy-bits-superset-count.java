@@ -1,0 +1,36 @@
+class Solution {
+    public int[] maxAndCount(int[] nums, int k) {
+        final long MOD = 1000000007L;
+        long ans = 0;
+        for (int b = 30; b >= 0; b--) {
+            long cand = ans | (1L << b);
+            int cnt = 0;
+            for (int x : nums) {
+                if ((x & cand) == cand) cnt++;
+            }
+            if (cnt >= k) ans = cand;
+        }
+        long m = 0;
+        for (int x : nums) {
+            if ((x & ans) == ans) m++;
+        }
+        long num = 1, den = 1;
+        for (long i = 0; i < k; i++) {
+            num = num * ((m - i) % MOD) % MOD;
+            den = den * ((i + 1) % MOD) % MOD;
+        }
+        long count = num * power(den, MOD - 2, MOD) % MOD;
+        return new int[] {(int) ans, (int) count};
+    }
+
+    private static long power(long b, long e, long mod) {
+        long r = 1;
+        b %= mod;
+        while (e > 0) {
+            if ((e & 1) == 1) r = r * b % mod;
+            b = b * b % mod;
+            e >>= 1;
+        }
+        return r;
+    }
+}

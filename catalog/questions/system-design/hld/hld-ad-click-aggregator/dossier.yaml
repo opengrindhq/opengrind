@@ -1,0 +1,349 @@
+schema: 1
+scale:
+- '{{events_day}} accepted input; {{peak_eps}} at peak and {{state_commits_eps}} with routine retries.'
+- '{{log_partitions}} for append throughput; {{state_shards}} for state and hot-key headroom, with {{processor_fleet}}
+  including a spare.'
+- '{{seen_state_bytes}} of logical decisions becomes {{physical_seen_bytes}} with reserve and replicas.'
+- '{{raw_bytes}} of archive payload across {{raw_days}}, with {{replicas}}; the short replicated log uses
+  {{log_retained_bytes}}.'
+- '{{hot_worker_eps}} on a planned hot worker; {{query_rows}} per common provisional query.'
+- Each campaign holds at most {{retained_campaign_share}} of retained identities in the forecast. Two
+  aligned hot campaigns need {{hot_state_bytes}} on a primary including reserve.
+clarifications:
+- question: What exactly is one click when the network times out?
+  answer: One logical click has one identity made and durably recorded by the ad server before delivery.
+    Retries preserve it. Exact counting starts at that trusted acceptance boundary; a browser request
+    that never reached it is outside the promise.
+  figures:
+  - duplicate:attempts
+- question: Which time decides an hourly count?
+  answer: Use the validated source occurrence time for the campaign-hour bucket. Keep collector receipt
+    time separately. Delivery can be delayed by the agreed window even with a healthy source clock; clock-health
+    offset is a separate check.
+  figures:
+  - late-event:arrival
+- question: When does a number become final for billing?
+  answer: An hour may still change for {{late_hours}} after it ends, plus the {{clock_skew_s}} a source
+    clock may be off. After that its billed total must never change. A click that arrives later needs
+    a reviewed adjustment, not an edit to the old invoice.
+- question: Can a missing browser request be counted later?
+  answer: No. Exactness starts when the ad server accepts and durably records the logical click. A browser
+    cannot prove that it made a request that never reached the ad server.
+- question: Can the dashboard be behind while billing is correct?
+  answer: Yes. A dashboard can lag behind processing. Billing waits for both processing and the agreed
+    late-arrival boundary, then reads the sealed snapshot.
+- question: Which regions and failures must the first design cover?
+  answer: Start with one home region. Durable acknowledgement must survive one machine failure. Whole-region
+    loss and a dishonest trusted ad server are outside that initial guarantee.
+approaches:
+- id: direct-counter
+  name: One database counter per campaign and hour
+  idea: The ad server increments a row synchronously when it accepts a click, then the results API reads
+    that row.
+  keyInsight: It is a useful first sketch, but retries double-count and a database write on every click
+    puts the billing store on the collection path.
+  commonMistakes:
+  - Treating a timeout as proof that the first increment did not happen
+- id: log-and-rollup
+  name: A durable log and live rollups
+  idea: Collectors append accepted events to partitions, processors make hourly count rows, and advertiser
+    queries read those rows.
+  keyInsight: This decouples collection from queries and can replay after failure, but it still needs
+    a durable decision for repeated logical click ids and late event-time buckets.
+  commonMistakes:
+  - Calling replay safe without showing how a repeated identity changes no count
+- id: auditable-rollups
+  name: Durable ids, event-time rollups and sealed snapshots
+  idea: A source signs an immutable campaign-stripe identity; each shard commits seen decisions, partial
+    counts and input positions together. Readers sum live stripes, while close markers freeze canonical
+    rows for billing. An independent archive supports recounting.
+  keyInsight: One durable decision, a complete input cut and independent evidence protect different failure
+    boundaries. Short live retention and hot-route headroom constrain the state fleet.
+  strong: true
+  commonMistakes:
+  - Forgetting to define how a source event time is trusted or rejected
+  - Letting a late event silently alter a sent invoice
+wrongApproaches:
+- id: new-id-on-retry
+  idea: Let the collector assign a new event id to every received delivery attempt.
+  whyWrong: The collector cannot know whether two timed-out deliveries are one logical click or two. It
+    makes the duplicate impossible to recognize downstream.
+  counterexample: An ad server times out after the first durable append and sends the same click again.
+  probe: Two attempts arrived after a lost acknowledgement. What field proves they are the same click?
+  figures:
+  - duplicate:attempts
+- id: memory-dedupe
+  idea: Keep recent click ids in a processor's memory and increment the count for anything not present.
+  whyWrong: A restart forgets the ids, so replayed log records increment a second time.
+  counterexample: A processor stops after counting a record but before recording its input position.
+  probe: A replacement reads the last record again. What durable fact stops a second increment?
+  figures:
+  - recover
+- id: close-on-hour
+  idea: Finalize each hour as soon as the wall clock reaches the next hour.
+  whyWrong: A valid late event either disappears or lands in the wrong hour, making a time-based bill
+    inaccurate.
+  counterexample: A click accepted in one hour reaches the collector after that hour closes.
+  probe: Which hour should this event change, and when may that hour become final?
+  figures:
+  - late-event
+- id: raw-query
+  idea: Keep every event and compute an advertiser total by scanning raw storage for every query.
+  whyWrong: Raw retention is {{raw_bytes}}, and a busy dashboard would compete with collection and audit
+    work for the same large data path.
+  counterexample: Many advertisers refresh the same campaign total while a traffic burst is arriving.
+  probe: How many stored records does the normal results request read, and why should it avoid the event
+    archive?
+  figures:
+  - query-counts
+- id: one-partition-per-advertiser
+  idea: Send all of an advertiser's campaigns to one partition to keep its data together.
+  whyWrong: A single large campaign remains one hot ordered stream, while unrelated small campaigns share
+    its delay.
+  counterexample: One campaign's sale consumes a partition's safe event rate.
+  probe: A single campaign produces {{hot_campaign_eps}}. Which serialized resource saturates, and what
+    ordering does the product actually need?
+  figures:
+  - partitioning
+hints:
+- level: 1
+  text: What fact should stay the same when an ad server retries after not hearing an acknowledgement?
+  when: They discuss a queue but have not named a stable logical click identity.
+- level: 2
+  text: A processor can read the same log record after a restart. What durable state must the replay consult?
+  when: They say at-least-once is good enough for billing.
+- level: 3
+  text: 'Which time belongs in the campaign-hour key: when the collector received it or when the source
+    accepted it?'
+  when: They do not address late events.
+- level: 4
+  text: What is the normal query allowed to read, and what data is reserved for an audit?
+  when: They scan raw events for advertiser results.
+- level: 5
+  text: A campaign is much hotter than the rest. Which key is currently serializing its work?
+  when: They partition by advertiser or assume all campaign traffic is even.
+deepDives:
+- question: Delivery repeats and processors restart. Which durable state transition makes a logical click
+    contribute once?
+  goodAnswer: |-
+    One logical identity preserves one durable decision through retries and failures; two real clicks have different identities.
+    The signed route keeps retries with the same decision state. A local transaction commits decision, partial count and progress, while ownership generations reject stale writers.
+    A set-if-absent store plus durable decision outbox, or a coordinated snapshot with revision-checked sinks, can keep the same property.
+    Live decisions remain for {{seen_days}} and outstanding close/replay holds, costing {{physical_seen_bytes}} normally. Old identities go to archive-backed review; historical replay never uses an expired live table.
+  push: A retry carries the original click identity but a different campaign, and reaches a collector
+    that has restarted. Walk through its route and accounting outcome.
+  figures:
+  - duplicate
+- question: An event arrives after its hour. What allows billing to finish without missing eligible input?
+  goodAnswer: |-
+    Occurrence time selects the bucket. Source clock health is independent of delivery delay.
+    Receipt time schedules markers after {{late_hours}} plus {{clock_skew_s}}. Only position before the routed partition marker makes a first valid record eligible; no admission fence is needed.
+    Each processor freezes its partial at that marker. A complete close vector names every required partition offset; missing progress delays the whole seal.
+    Billing requires matching archive coverage and a passing recount for those exact revisions. A known repeat changes nothing; an unseen post-marker identity enters correction review.
+  push: An append starts before the nominal deadline and commits after its partition marker. The leader
+    also fails over. Does this invoice change, and what proves your answer?
+  figures:
+  - late-event
+  - stalled
+  - after-seal
+- question: A large sale sends much more traffic to one campaign. How does the system stay within its
+    write limits?
+  goodAnswer: |-
+    Fix {{stripes_per_campaign}} when the identity is created, so retries retain their route. Distinct stripe owners spread one hot campaign.
+    Two aligned hot campaigns plus background reach {{hot_worker_eps}} per worker, within the planned target. Partial rows cost {{stripe_day_bytes}} and {{query_rows}} for a common query.
+    Adaptive stripes save quiet-campaign rows but need versioned routing and readers that include old versions. A separate click-id decision stage is also valid if its durable handoff and aggregation spread hot keys.
+    A spare replaces an owner; it cannot split one key range. Stop overloaded admission, drain and fence, copy state at a recorded position, then update the directory. More collisions or retention skew require fresh capacity planning.
+  push: A sale pushes one campaign far past the forecast, and its stripe owners' lag keeps growing after
+    a spare starts. What changes before you can safely admit that traffic again?
+  figures:
+  - partitioning
+  - overload
+- question: The live count differs from a bill. What input proves the answer and supports a repeatable
+    repair?
+  goodAnswer: |-
+    Complete checksummed offset manifests cover the actual close vector, including marker delays. Pin objects and policy versions before expiry; missing evidence blocks the affected bill.
+    An independent recount reconstructs each identity’s first fingerprint and disposition in offset order, then compares sealed totals. It never uses the live seen table as its source of truth.
+    {{reconcile_tasks}} verify one event-time day per day under timely markers. Batch billing can instead publish its own canonical rows; it still needs complete input cuts and immutable revisions.
+    A warm failover assumes {{recovery_pause_s}}, then {{replay_seconds}} of catch-up with continuing input. Cold restore and arbitrary repair backlogs have no fixed deadline.
+    Recompute into isolated revisions. A matching verification permits the invoice; a mismatch requires review and an append-only adjustment rather than editing an issued invoice.
+  push: A repair starts as retention expiry is running. One object in the needed range is already absent.
+    What can you promise now, and what stops the remaining evidence disappearing?
+  figures:
+  - recover
+  - archive-proof
+  - expiry
+followUps:
+- question: What changes for several regions?
+  goodAnswer: Give campaigns a home region. Nearby collectors durably buffer and forward without claiming
+    a home-log acknowledgement before it exists. Moving active ownership requires restoring log, state
+    and the owner epoch together; an isolated old region must be fenced before a replacement accepts writes.
+    A whole-region recovery has no lossless guarantee without additional cross-region replication and
+    its latency cost.
+- question: How do you handle fraud reversals after an invoice is sent?
+  goodAnswer: Keep the original accepted click immutable. Add an approved adjustment record with a reason,
+    actor and effective billing period, then show the invoice revision or credit separately. Never erase
+    the source event to make a total look simple.
+- question: How would you reduce raw storage cost after the audit period?
+  goodAnswer: Keep raw evidence through {{raw_days}} and any audit holds. Live seen decisions use {{seen_days}}
+    plus close and replay holds; old identities enter archive-backed review. Raw expiry requires completed
+    comparisons and serialized retention-hold checks. Sealed revisions and invoice manifests can outlive
+    click-level evidence.
+- question: A collector is overloaded before the log is full. What should it return?
+  goodAnswer: Return a retryable result before acknowledgement, with per-source rate limits and exponential
+    retry guidance. The ad server keeps the same click id in its outbox. Never accept a click only in
+    collector memory just to make the caller fast.
+- question: What does a campaign rename do to historical results?
+  goodAnswer: Keep the stable campaign id in events and rollups. Resolve the current display name at query
+    time or retain a versioned name record, so historical billing keys do not change when a human-readable
+    label changes.
+rubric:
+- dimension: requirements
+  strong: Defines the logical-click boundary, source trust, lateness agreement, query scope and what exact
+    billing does and does not promise.
+  weak: Says clicks are exact without asking who makes the id, which time defines the hour, or when an
+    invoice is final.
+- dimension: estimation
+  strong: Derives peak attempts and short live state separately from raw retention; includes colliding
+    hot campaigns and continuing arrivals during recovery in capacity planning.
+  weak: Uses daily traffic as the design rate, or works out sizes without changing a design choice.
+- dimension: architecture
+  strong: Preserves one durable decision per logical click, its event-time contribution and a complete
+    frozen hour; spreads hot keys and isolates reads from ingestion. Local transactions, a durable re-keyed
+    decision stream and coordinated snapshots can all satisfy these properties.
+  weak: Draws a queue and a counter but cannot say what is durable, keyed, queried or replayed.
+- dimension: deepDive
+  strong: Shows why replay preserves one durable contribution, why an event belongs to its hour, why a
+    final hour cannot change, and how the hottest key stays within capacity.
+  weak: Calls a queue exactly once, treats duplicates as a collector-only concern, or has no answer after
+    a processor restart.
+- dimension: tradeoffs
+  strong: Quantifies retained state, partial rows, query fan-out and delayed finality; distinguishes a
+    spare from hot-route parallelism and a one-day recount fleet from a repair deadline.
+  weak: Claims all counts are instantly final, cheap and globally ordered with no cost or boundary.
+- dimension: communication
+  strong: Establishes the accounting boundary before drawing boxes, uses one event through the flows,
+    and labels provisional versus sealed results clearly.
+  weak: Jumps between queue, database and billing details without a stable definition of one click or
+    one hour.
+neverReveal:
+- idempotent consumer
+- watermark
+- checkpoint
+- backpressure
+- reconciliation
+safeWords:
+- for: idempotent consumer
+  say: a processor that recognizes a record it already applied
+- for: watermark
+  say: the agreed point after which an hour stops changing
+- for: checkpoint
+  say: the saved place the next processor resumes from
+- for: backpressure
+  say: how the collector slows callers before losing accepted work
+- for: reconciliation
+  say: recounting accepted inputs against the stored result
+interviewerNotes: Keep the candidate on one definition of a click. A strong answer separates the ad server's
+  logical click from the collector's delivery attempt, and says where a durable acknowledgement happens.
+  Then ask for the state change at the processor. Many candidates say a queue handles duplicates; ask
+  what survives a restart after the increment but before position save. Next move to event time and the
+  invoice boundary. If they have time, test whether their partition key survives one campaign becoming
+  much hotter than the rest. Do not let raw storage become the normal query path. The scale figures are
+  there to answer questions, not to replace the candidate's arithmetic.
+teaching:
+  intuition: Billing is a chain of evidence. First preserve one logical click through any delivery retry.
+    Then make a durable state change that either applies that click once or proves it was already applied.
+    Put the change in the hour when the click happened, leave that hour open long enough for the agreed
+    delay, and freeze it before billing. Raw events are the evidence that lets the system check its own
+    work later; rollups are the small answers people read every day.
+  prerequisites:
+  - The difference between an event id and an attempt to deliver an event
+  - Why a replicated append can survive a machine failure
+  - What an event-time bucket is, and why it differs from receipt time
+  - That a database transaction can make several state changes durable together
+  analogies:
+  - A numbered paper receipt. Sending a second copy after a lost reply should not charge the customer
+    twice because the receipt number is the same.
+  - A monthly account close. Entries can arrive late during the agreed closing period, but after the book
+    closes they need a separate adjustment rather than pencil marks on the old page.
+  lesson:
+  - ask: The ad server accepts one click on camp-spring. What does each part do with it, and what can come back?
+    goal: Follows the click from the ad server through the collector, the log and the processor to its count, and names what can come back, accepted only once the log has kept it, or try again later, which leaves the click waiting in the ad server's outbox.
+    figures:
+    - diagram:start
+  - ask: What does the log keep for each click, and what does the count store keep?
+    goal: Says each logged click carries its id, its campaign, when it happened and when it arrived, and the count store keeps a count for each campaign and hour, where the hour is when the click happened, so a delayed click still lands in its own hour.
+    figures:
+    - diagram:data
+  - ask: What arrives at peak, and how much raw evidence is written daily?
+    goal: Computes retry-inclusive peak input and daily raw payload, says collectors and processors both carry the retries, and keeps raw evidence on its own path while dashboards read compact counts.
+    figures:
+    - diagram:start
+    - load
+  - ask: A delivery times out. When may the collector say accepted, and what does the ad server send next?
+    goal: Puts the acknowledgement after the log has kept the click on more than one machine, has the ad server resend the same click id, and says the collector can't tell a resend from a new click, so the repeat reaches the log and must be stopped further on.
+    figures:
+    - diagram:start
+    - collect-click
+    - duplicate:attempts
+    - schema:event
+  - ask: A worker stops after counting a click but before saving where it was. What does its replacement see?
+    goal: Saves the click's first decision, its count and the place read up to in one write, so a replacement that reads the click again finds its id and changes nothing, and an old worker's late write is refused because the owner number has moved on.
+    figures:
+    - diagram:once
+    - schema:seen
+    - count-schema:counts
+    - apply-count
+    - duplicate:result
+  - ask: A click arrives while an invoice period is being prepared. Which result should include it?
+    goal: Decides a racing click by whether it sits before or after the hour's marker in its partition, has each processor freeze its part when it reaches the marker, and has billing wait for every partition before the hour's total is written once.
+    figures:
+    - diagram:close
+    - late-event
+    - close-hour
+    - count-schema:sealed
+  - ask: One partition stops before its marker, and later a click for a frozen hour arrives. Does the invoice change?
+    goal: Holds the whole hour open until the stopped partition is back, since closing around it could miss a click, and sends a new click for a frozen hour to review as a separate adjustment, never an edit to the sent invoice, while a repeat of a counted click changes nothing.
+    figures:
+    - diagram:close
+    - stalled
+    - after-seal
+  - ask: A sale sends one campaign far more clicks than the others. What happens to its work?
+    goal: Spreads one campaign over stripes fixed from the click id at the source, so a retry still reaches the same owner and the busiest worker stays within its chosen capacity, and has the collector answer try again later before its route falls behind, never accepting a click the log has not kept.
+    figures:
+    - diagram:spread
+    - partitioning
+    - overload
+  - ask: Given that routing and retention, how much capacity must we provision?
+    goal: Derives the state fleet from the decisions kept live for a few days and from two hot campaigns landing on one worker, not from daily traffic alone.
+    figures:
+    - diagram:once
+  - ask: A replacement starts with an old snapshot while input continues. When does it catch up?
+    goal: Computes catch-up time including arrivals during the pause, and says the replacement resumes from the saved place without counting any click twice.
+    figures:
+    - diagram:once
+    - recover
+  - ask: A sealed total differs from a recount. Can this invoice be issued?
+    goal: Holds the invoice until complete kept clicks verify its exact revision, pins those clicks before the clean-up job can remove them, and holds billing when a needed copy is already gone.
+    figures:
+    - diagram:audit
+    - archive-proof
+    - expiry
+  - ask: An advertiser opens a dashboard containing many campaigns. What work does it cause?
+    goal: Bounds the uncached row reads on the separate read store, so dashboards never slow counting, and says each answer shows how far behind its copy is.
+    figures:
+    - diagram:query
+    - query-counts
+  - ask: A route or archive range stops progressing. Which service promise gives way first?
+    goal: Says a dashboard may lag but the invoice waits for the missing progress rather than closing around it, and names the signal that shows each.
+    figures:
+    - diagram:close
+  practiceVariants:
+  - change: Billing now groups clicks by advertiser currency and exchange day.
+    teaches: Why an immutable source event needs a policy version and why financial adjustments should
+      be separate records.
+  - change: Some campaigns use a click from a client device rather than from the ad server.
+    teaches: How the trust boundary changes, why offline clients need durable ids, and why acceptance
+      rules must be explicit.
+  - change: Advertisers now require exact hourly reports in half-hour-offset time zones.
+    teaches: UTC hour totals cannot recover the missing half-hour split; agree on finer buckets and their
+      row budget before enabling the query.

@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters of the model, value: 8000000000, unit: params}
+    - {id: bytes_per_param, label: Bytes a parameter at 16 bits, value: 2, unit: bytes}
+    - {id: layers, label: Layers of the model, value: 32, unit: layers}
+    - {id: kv_width, label: 'Numbers cached per token in one layer, keys and values of every key-value head', value: 2048, unit: values}
+    - {id: model_dim, label: Width of the model, value: 4096}
+    - {id: flops_per_param, label: Operations per parameter for each token of a forward pass, value: 2}
+    - {id: accel_mem, label: High-bandwidth memory of one accelerator, value: 80000000000, unit: bytes}
+    - {id: mem_bw, label: 'Memory bandwidth of one accelerator, round', value: 3350000000000, unit: bytes/s}
+    - {id: peak_flops, label: 'Dense 16-bit compute of one accelerator, round', value: 990000000000000, unit: flops/s}
+    - {id: mfu, label: Model flops utilisation reached while reading prompts, value: 0.5}
+    - {id: runtime_overhead, label: 'Memory for the runtime, activations and buffers', value: 8000000000, unit: bytes}
+    - {id: prompt_tokens, label: Prompt tokens in an average row, value: 400, unit: tokens}
+    - {id: output_tokens, label: Output tokens for an average row, value: 50, unit: tokens}
+    - {id: max_prompt_tokens, label: Longest prompt a job may send, value: 2000, unit: tokens}
+    - {id: max_output_tokens, label: Longest output a row may ask for, value: 2000, unit: tokens}
+    - {id: big_job_rows, label: Rows in a large job, value: 1000000000, unit: rows}
+    - {id: daily_rows, label: Rows submitted by all teams in a day, value: 5000000000, unit: rows/day}
+    - {id: trough_accels, label: Accelerators lent to batch outside the live peak, value: 1536, unit: accelerators}
+    - {id: peak_accels, label: Accelerators batch keeps during the live peak, value: 512, unit: accelerators}
+    - {id: peak_hours, label: Hours of the live peak each day, value: 8, unit: hours}
+    - {id: price, label: 'Price of one accelerator-hour, round', value: 2.5, unit: '$'}
+    - {id: busy, label: Share of held time we plan to spend on committed work, value: 0.85}
+    - {id: shard_s, label: Time one accelerator takes to run one shard, value: 300, unit: s}
+    - {id: part_s, label: Time between one worker's output commits, value: 30, unit: s}
+    - {id: notice_s, label: Notice live serving gives before it takes a machine back, value: 120, unit: s}
+    - {id: load_s, label: Time to start a worker and load a model, value: 60, unit: s}
+    - {id: lease_s, label: Time a worker may go silent before its shard is given away, value: 30, unit: s}
+    - {id: renew_s, label: How often a worker pushes its hold on, value: 5, unit: s}
+    - {id: quote_rows, label: Rows in the unit a cost is quoted for, value: 1000, unit: rows}
+    - {id: machine_mtbf_h, label: Mean time between failures of one machine, value: 1000, unit: hours}
+    - {id: accels_per_machine, label: Accelerators in one machine, value: 8, unit: accelerators}
+    - {id: registry_bw, label: 'Rate the model registry serves, all readers together, round', value: 40000000000, unit: bytes/s}
+  formulas:
+    - {id: weight_bytes, label: Memory the weights take, formula: 'params * bytes_per_param', unit: bytes}
+    - {id: kv_per_token, label: Attention cache for one token, formula: 'layers * kv_width * bytes_per_param', unit: bytes}
+    - {id: kv_per_seq, label: 'Attention cache for one average row, prompt and output', formula: 'kv_per_token * (prompt_tokens + output_tokens)', unit: bytes}
+    - {id: max_seqs, label: Average rows whose cache fits beside the weights, formula: 'floor((accel_mem - weight_bytes - runtime_overhead) / kv_per_seq)', unit: sequences}
+    - {id: knee_tokens, label: Tokens a decode step can take before compute is the limit, formula: 'peak_flops * bytes_per_param / (flops_per_param * mem_bw)', unit: tokens}
+    - {id: decode_batch, label: Sequences decoded together in one step, formula: 'floor(min(max_seqs, knee_tokens))', unit: sequences}
+    - {id: cache_used, label: Attention cache held by a full decode batch, formula: 'decode_batch * kv_per_seq', unit: bytes}
+    - {id: mem_left, label: Memory left unused on the accelerator, formula: 'accel_mem - weight_bytes - runtime_overhead - cache_used', unit: bytes}
+    - {id: step_s, label: 'Time of one decode step, reading weights and cache', formula: '(weight_bytes + cache_used) / mem_bw', unit: s}
+    - {id: prefill_s_row, label: Accelerator time to read one average prompt, formula: 'flops_per_param * params * prompt_tokens / (peak_flops * mfu)', unit: s}
+    - {id: decode_s_row, label: 'Accelerator time to write one row''s output, shared across the batch', formula: 'step_s * output_tokens / decode_batch', unit: s}
+    - {id: rows_per_s, label: 'Rows one accelerator finishes a second, prefill and decode', formula: 'decode_batch / (decode_batch * prefill_s_row + output_tokens * step_s)', unit: rows/s}
+    - {id: attn_share, label: 'Attention''s extra work over the weights'' work, average prompt', formula: 'layers * prompt_tokens * model_dim / params'}
+    - {id: static_rows_per_s, label: Rows a second if every prompt is padded to the longest, formula: 'decode_batch / (decode_batch * flops_per_param * params * max_prompt_tokens / (peak_flops * mfu) + output_tokens * step_s)', unit: rows/s, aside: true}
+    - {id: cost_per_k, label: 'Cost of a thousand rows, at the busy share', formula: 'price * quote_rows / (rows_per_s * HOUR * busy)', unit: '$'}
+    - {id: cost_per_k_static, label: Cost of a thousand rows with padded batches, formula: 'price * quote_rows / (static_rows_per_s * HOUR * busy)', unit: '$', aside: true}
+    - {id: longest_decode_s, label: 'Decode time of the longest output, at the slowest step full memory allows', formula: 'max_output_tokens * (accel_mem - runtime_overhead) / mem_bw', unit: s}
+    - {id: part_worst_s, label: 'Longest a part can run: its rows going in, then the longest output', formula: 'part_s + longest_decode_s', unit: s, aside: true}
+    - {id: max_long_seqs, label: Rows at both length limits whose cache fits beside the weights, formula: 'floor((accel_mem - weight_bytes - runtime_overhead) / (kv_per_token * (max_prompt_tokens + max_output_tokens)))', unit: sequences, aside: true}
+    - {id: job_accel_h, label: 'Accelerator-hours the large job holds, at the busy share', formula: 'big_job_rows / (rows_per_s * busy * HOUR)', unit: accel-hours}
+    - {id: job_cost, label: Cost of the large job, formula: 'job_accel_h * price', unit: '$'}
+    - {id: avg_accels, label: Accelerators batch holds on average over a day, formula: '(peak_accels * peak_hours + trough_accels * (DAY / HOUR - peak_hours)) / (DAY / HOUR)', unit: accelerators}
+    - {id: day_capacity, label: Rows the pool finishes in a day, formula: 'avg_accels * rows_per_s * busy * DAY', unit: rows/day}
+    - {id: pool_load, label: The day's rows against what the pool finishes, formula: 'daily_rows / day_capacity'}
+    - {id: need_accels, label: Accelerators the large job needs to finish within a day, formula: 'big_job_rows / (rows_per_s * busy * DAY)', unit: accelerators}
+    - {id: day_need_accels, label: 'Accelerators at the busy share a day''s rows need, spread evenly over the day', formula: 'daily_rows / (rows_per_s * DAY)', unit: accelerators, aside: true}
+    - {id: peak_usable, label: Accelerators left for committed work during the peak, formula: 'peak_accels * busy', unit: accelerators, aside: true}
+    - {id: peak_reserve_over, label: Even spreading against what the peak can give, formula: 'day_need_accels / peak_usable', unit: x, aside: true}
+    - {id: peak_reserved, label: 'Promised work during the peak, laid over the forecast', formula: 'pool_load * peak_usable', unit: accelerators, aside: true}
+    - {id: peak_spare, label: Accelerators of the busy share left unpromised during the peak, formula: 'peak_usable - peak_reserved', unit: accelerators, aside: true}
+    - {id: big_job_peak_accels, label: 'The large job''s reservation during the peak', formula: 'need_accels * peak_accels / avg_accels', unit: accelerators, aside: true}
+    - {id: shard_rows, label: Rows in one shard, formula: 'rows_per_s * shard_s', unit: rows}
+    - {id: big_job_shards, label: Shards in the large job, formula: 'big_job_rows / shard_rows', unit: shards}
+    - {id: part_rows, label: Rows in one committed part, formula: 'rows_per_s * part_s', unit: rows}
+    - {id: commits_per_s, label: Part commits a second across the whole pool, formula: 'trough_accels / part_s', unit: commits/s}
+    - {id: renew_per_s, label: Hold renewals a second across the whole pool, formula: 'trough_accels / renew_s', unit: renewals/s}
+    - {id: store_writes_per_s, label: 'Writes a second to the job store, commits and renewals', formula: 'commits_per_s + renew_per_s', unit: writes/s}
+    - {id: free_every, label: How often some worker in the pool frees up, formula: 'shard_s / trough_accels', unit: s}
+    - {id: notice_over_part, label: A reclaim notice against the time of one part, formula: 'notice_s / part_s', unit: x}
+    - {id: switch_cost, label: Share of a shard lost when a worker changes model, formula: 'load_s / shard_s'}
+    - {id: returning_accels, label: Accelerators that come back to batch when the peak ends, formula: 'trough_accels - peak_accels', unit: accelerators, aside: true}
+    - {id: burst_bytes, label: Weights the returning accelerators need at once, formula: 'returning_accels * weight_bytes', unit: bytes, aside: true}
+    - {id: burst_naive_s, label: Time to load them if every worker reads its own copy, formula: 'burst_bytes / registry_bw', unit: s, aside: true}
+    - {id: burst_machine_s, label: Time to load them with one read for each machine, formula: 'burst_bytes / (accels_per_machine * registry_bw)', unit: s, aside: true}
+    - {id: burst_lost_h, label: Accelerator-hours idle while every worker reads its own copy, formula: 'returning_accels * burst_naive_s / HOUR', unit: accel-hours, aside: true}
+    - {id: pool_mtbf_h, label: Mean time between machine failures in the pool, formula: 'machine_mtbf_h * accels_per_machine / trough_accels', unit: hours}
+    - {id: loss_per_fail, label: 'Work lost when one machine dies, at most', formula: 'accels_per_machine * (part_s + lease_s + load_s)', unit: accel-s}
+rubric:
+  strong:
+    - Works out rows a second per accelerator from prefill and decode sums and turns it into accelerator-hours, days on the pool and cost per thousand rows
+    - Sizes shards and committed parts by time, caps each row's output so a part has a known end, and shows the scheduler and job store load is small at that size
+    - Commits each output part only if its attempt is current and the part key is new, so a late or retried worker never duplicates a row or a charge
+    - Checks rows in against rows out for every shard before closing a job, and writes the job's list of files last
+    - Shares the pool by accelerator-seconds, lays each deadline's reservation over the forecast hour by hour, and refuses a deadline at submission in one transaction
+    - Runs on live serving's spare machines, hands them back within the notice with no committed work lost, and sizes the model loads when they return
+  weak:
+    - Sizes by requests a second and ignores prompt and output tokens
+    - Retries a failed shard and appends its output, so a slow worker that comes back writes rows twice
+    - Pads every batch to its longest prompt, or holds a batch until its longest output ends
+    - Treats machine failures and reclaims as rare, with no notice handling and no checkpoint inside a shard
+    - Runs jobs first come first served, so a billion-row job blocks a small one with a near deadline
+    - Says the accelerators stay busy with no throughput, utilisation or cost behind it
+commonMistakes:
+  - Sizing the pool by rows a second with no prompt or output length, so cost per row is off several times over
+  - Counting only the weights in memory, not the attention cache of every sequence in the batch
+  - Treating a shard that timed out as dead, so its slow worker's late output is kept beside the retry's
+  - Writing results under a name a retry overwrites, with nothing to say which attempt's output counts
+  - Accepting every deadline and finding out at the live peak that the pool cannot meet them
+  - Shards so large, or outputs so unbounded, that a reclaim notice cannot be honoured without throwing the work away
+vocabulary: [prefill, decode step, attention cache, continuous batching, length bucket, model flops utilisation, shard, lease, heartbeat, attempt number, conditional commit, manifest, reconciliation, speculative copy, reclaim notice, accelerator-seconds]

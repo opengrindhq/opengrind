@@ -1,0 +1,1 @@
+- The moment you say "let's fill", "let's trace" or "let's build", put up what holds it under a name of your own, as a row or a table. Then it grows one step per sentence as they answer: put it again with the value they just worked out, move the pointer. Never write a value they haven't reached.

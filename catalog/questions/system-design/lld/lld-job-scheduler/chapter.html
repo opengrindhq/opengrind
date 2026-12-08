@@ -1,0 +1,246 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A job scheduler looks like a timer, and that is why it is easy to get wrong. The hard parts are small rules: which job goes first when two are due, what a late tick does, and what a repeating job does while it is still busy. The marks go to the person who finds those rules and builds the smallest model that keeps them.</p>
+<p formats="classic">The prompt is only "Design a job scheduler." None of what follows is on the table until you ask. Ask first about order, workers and what 'due' means, because they decide the classes.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What makes a job, and can a name be used again?</p><p><b>Interviewer:</b> A name and a due time of 0 or more. Each name is one job for good, so a used name is refused even once its job is done.</p></div>
+<div class="talk"><p><b>You:</b> How many workers are there, and which one takes a job?</p><p><b>Interviewer:</b> As many as the constructor says, named W-1 upwards. A job takes the lowest-numbered free one and keeps it until its run ends.</p></div>
+<div class="talk"><p><b>You:</b> When more jobs are due than workers are free, which go first?</p><p><b>Interviewer:</b> Earliest due time first, and on a tie the one scheduled first. The rest wait for a later tick and keep their place.</p></div>
+<div class="talk"><p><b>You:</b> What if no tick comes until long after a job is due?</p><p><b>Interviewer:</b> It starts at that late tick, once. Nothing starts between ticks, not even when a worker comes free.</p></div>
+<div class="talk"><p><b>You:</b> How does the scheduler learn that a run is over?</p><p><b>Interviewer:</b> The worker calls finish when its run ends, and that frees the worker at once.</p></div>
+<div class="talk"><p><b>You:</b> What happens to due times that go by while a repeating job is busy?</p><p><b>Interviewer:</b> They are skipped. When it starts, its next due time is its first time after that start, and it never runs twice at once.</p></div>
+<p>Three of those answers carry more weight than they seem to. 'Earliest due first, then scheduled first' is a rule about order, and it decides how waiting jobs are stored. 'Nothing starts between ticks' says the scheduler never acts on its own: every start happens inside one call, which makes tests exact. And 'skipped, not made up' says a repeating job needs a next due time that is worked out from the time it starts, not from the time it was due.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Jobs due once, started on the lowest free worker, earliest due time first.</li>
+<li>Jobs that repeat at an interval, once for each due time, and are never run twice at once.</li>
+<li>A waiting job that can be cancelled.</li>
+<li>Later: a failed run that is tried again a set number of times, with every run's result on record.</li>
+</ul>
+<p class="note">Left out, and said out loud: the work a job does (a job is a name and a schedule), real threads and clocks, saving jobs to disk, calendar dates, and more than one machine. Workers are bookkeeping here: the scheduler says which worker runs a job, and the worker reports back. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: job, schedule, worker, pool, queue, run, result, retry. Then drop every noun that has no behaviour of its own. A run is not a class here, because nothing reads it back except as a word in the results list. A worker is a number and a busy flag, so a pool of them is one small class. What is left is a scheduler that keeps the jobs, a job, the rule for when it is due, a line of waiting jobs, a pool, and the retry settings, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>JobScheduler</b></td><td>One scheduler</td><td>Passes each call along, and turns 'nothing' into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Scheduler</b></td><td>The jobs by name, the waiting line, the pool and the retry settings</td><td>Adds jobs, starts the due ones on free workers, and decides what happens when a run ends</td><td>Know how a schedule works out its times, or which worker is free</td></tr>
+<tr><td><b>Job</b></td><td>Its name, order of arrival, schedule, state, due time, run count, failure count and results</td><td>Records that it started, and works out its next regular time</td><td>Pick its own worker or queue itself</td></tr>
+<tr><td><b>Schedule</b></td><td>Nothing</td><td>The shape of a rule: is it valid, when is it first due, and when is it next due after a time</td><td>Know about workers or state</td></tr>
+<tr><td><b>Once</b></td><td>One time</td><td>Is due at that time and never again</td><td>Repeat</td></tr>
+<tr><td><b>Every</b></td><td>A start and an interval</td><td>Is due at the start, then once each interval</td><td>Remember what has run</td></tr>
+<tr><td><b>DueQueue</b></td><td>The waiting jobs, in order</td><td>Hands out the earliest due job that is due by now</td><td>Know about workers</td></tr>
+<tr><td><b>WorkerPool</b></td><td>One busy flag for each worker</td><td>Says whether one is free, gives the lowest, takes one back</td><td>Know which job holds a worker</td></tr>
+<tr><td><b>RetryPolicy</b></td><td>How many retries, and the delay</td><td>Says when a failed run is tried again, or that it is not</td><td>Count a job's failures</td></tr>
+</tbody></table>
+<p>The 'Doesn't' column is the one to say aloud. The scheduler decides what happens and when. The queue answers one question, the pool answers another, and a schedule only does date arithmetic. None of them reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>JobScheduler</code> owns a <code>Scheduler</code> and nothing else. The scheduler owns the jobs, the queue, the pool and the retry settings. Each job holds its schedule, and the two schedules sit at the bottom under the interface they share. What repeating jobs and failures added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is from <code>Job</code> to <code>Schedule</code>. The hollow diamond says a job is handed its schedule when it is made and never makes one, so a new kind of schedule never edits the job or the scheduler. The second is the dashed line from <code>DueQueue</code> to <code>Job</code>: the queue only reads a job's due time and arrival order, and the scheduler is the only one that changes a job.</p>
+<p>Notice what is missing. No line joins the pool and the queue, because a worker is free or not whether or not a job is waiting. Only the scheduler stands between them, and tick is where it joins them.</p>
+<p>In Python there is no <code>Schedule</code> class. <code>Once</code> and <code>Every</code> both have <code>valid</code>, <code>first</code> and <code>next_after</code>, which is enough for the job to use either one. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:tick}} follows <code>tick(5)</code> when W-1 is free and job b is due at 3. Watch who does what. The scheduler first asks the pool whether a worker is free, and only then asks the queue for a due job. If it asked the queue first it would take a job off the line and have nowhere to put it. Then it takes the worker, tells the job it started, and writes the entry.</p>
+<figure data-figure="tick"></figure>
+<p>The loop stops in one of two ways: no worker is free, or nothing is due. In both cases the jobs left in the queue have not been touched, and they keep their place, because the queue orders them by due time and then by arrival and never by when they were last looked at.</p>
+<p><b>A run ends</b> in one of two calls. <code>finish</code> gives the worker back, writes ok, and clears the failure count. <code>fail</code> gives the worker back, writes failed, and asks the retry settings whether to try again. Neither starts anything. A freed worker waits for the next tick, which is how the spec keeps every start inside one call.</p>
+<p>A job name has a short life, and {{fig:job}} draws all of it. A job waits, runs, and then either waits again, or ends as done, failed or cancelled. A repeating job never reaches done, and a job gets cancelled only while it waits. Drawing it early answers 'what if I cancel a running job?' before the interviewer asks it.</p>
+<figure data-figure="job"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Schedule</code>, with <code>Once</code> and <code>Every</code></td><td>A new kind of schedule is a new class. The queue, the pool and the way runs end don't change.</td></tr>
+<tr><td class="good">Priority queue</td><td><code>DueQueue</code></td><td>The next job is found at once, and every tie is broken the same way</td></tr>
+<tr><td class="good">Resource pool</td><td><code>WorkerPool</code></td><td>Taking and returning a worker is one call each, and a job never has to know how many workers there are</td></tr>
+<tr><td class="good">Value object</td><td><code>RetryPolicy</code></td><td><code>set_retries</code> replaces the pair whole, so a failure never reads a new count beside an old delay</td></tr>
+<tr><td class="good">Facade</td><td><code>JobScheduler</code></td><td>Callers see ten methods and none of the parts</td></tr>
+<tr><td class="bad">Observer, for job listeners</td><td>Left out</td><td>Nothing yet. It earns its place only once something must react to a run ending.</td></tr>
+<tr><td class="bad">Command, for the job's work</td><td>Left out</td><td>Nothing. The job has no body here; the worker reports back with finish or fail.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a new scheduler for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Waiting jobs in a heap ordered by due time, then arrival</td><td>The next job is read in O(1) and taken in O(log n). The arrival number breaks every tie the same way in both languages.</td><td>Scanning every job on each tick costs O(n) even when nothing is due. A sorted list costs O(n) for each insert.</td></tr>
+<tr><td class="picked">A job keeps its arrival number for good</td><td>A repeating job keeps its place against other jobs due at the same time, however often it runs</td><td>Giving it a new number each time would send it to the back of every tie</td></tr>
+<tr><td class="picked">A schedule answers 'the next time after this one'</td><td>Both kinds fit one question, and a new kind is a new class</td><td>A flag on the job and an if for each kind spreads the rules over the scheduler</td></tr>
+<tr><td class="picked">The next regular time is set when a run starts</td><td>It is the first time after the start, so missed times are skipped without a loop</td><td>Working it out when the run ends would let the job catch up on every missed time</td></tr>
+<tr><td class="picked">Jobs start only inside tick</td><td>Every start comes from one call with one time, so a test has one right answer</td><td>Starting the next job inside finish makes the answer depend on which call came first</td></tr>
+<tr><td class="picked">A name is one job for good</td><td>Results and run counts stay tied to one name, and a retry never confuses two jobs</td><td>Letting a finished name be reused would need a way to tell the old runs from the new</td></tr>
+<tr><td class="picked">'Nothing' inside, sentinels only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning empty strings and -1 from inner classes spreads one method's answer through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The reference is called one call at a time, but a real scheduler is not. A timer thread calls <code>tick</code>, and each worker calls <code>finish</code> or <code>fail</code> from its own thread. Picture two ticks at once with one job due and one worker free. Both pop the job, both see a free worker, and both start it. One due time has now run twice, which is what the problem forbids.</p>
+<p>The fix is to make 'take a worker and pop a job' one step, and that step is already one method: <code>tick</code>. Put one lock on the scheduler and take it in every method. <code>tick</code>, <code>finish</code>, <code>fail</code> and <code>cancel</code> change the queue, the pool and a job's state together, so they can't interleave. The readers need it too, or <code>status</code> can see a job that is half moved. In Java that is <code>synchronized</code>. In Python it is a lock held around the bodies.</p>
+<p>The work of a job must never run inside the lock. A worker thread takes its job from the list <code>tick</code> returned, runs it with no lock held, and calls <code>finish</code> or <code>fail</code> when it ends. If the work ran under the lock, one slow job would stop every tick, and the other workers would stand idle.</p>
+<p>A real timer thread does not poll. It reads the earliest due time from the queue and waits on a condition with that time as its timeout. A new job with an earlier due time, or a cancel, wakes it to look again. The queue's peek is what makes this cheap.</p>
+<p class="note">The reference has no lock and no thread, because the tests call it one call at a time. One lock per scheduler is right at this size. Splitting the lock only comes up if the interviewer pushes on thousands of jobs a second.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    JobScheduler, the class the tests call
+scheduler.py   Scheduler: tick, finish, fail, cancel
+job.py         Job
+schedules.py   Once, Every
+due_queue.py   DueQueue
+workers.py     WorkerPool
+retry.py       RetryPolicy</code></pre>
+<pre data-lang="java"><code>JobScheduler.java
+Scheduler.java
+Job.java
+Schedule.java    the interface
+Once.java
+Every.java
+DueQueue.java
+WorkerPool.java
+RetryPolicy.java</code></pre>
+<p>Add a small demo that schedules three jobs, ticks a few times, finishes one and fails one, and prints each tick's list and the results. It runs from one command and is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty. A scheduler that starts jobs in the right order at forty minutes beats a beautiful half of everything. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new kind of schedule?" Point at the schedules, and show that the queue and the pool don't change.</li>
+<li>"How does tick find the next job?" The queue's top, in O(1), without a scan.</li>
+<li>"What stops a job from starting twice for one due time?" The job leaves the queue when it starts, and goes back only with a new due time.</li>
+<li>"Why is there no Worker class?" It would be a number and a flag, and the pool holds both.</li>
+<li>"How would you test the retry rule alone?" Call <code>RetryPolicy.nextTry</code> with counts. No scheduler needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries parts that later stages add, such as <code>nextRegular</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="run-once"></h4>
+<p>Keep the jobs in one map from name to job, so 'is this name used?' is one lookup, and keep the waiting ones in a heap. The heap compares the due time, and then the arrival number the scheduler gave each job. {{fig:order}} shows a tick with two free workers: the line leaves in order, and the scan stops when the workers run out.</p>
+<figure data-figure="order"></figure>
+<p>The pool is a list of busy flags. The lowest free worker is found by walking the list, which costs O(workers) and is fine for a small pool. The queue never hands out a job that is not due yet:</p>
+<pre data-code="DueQueue.popDue"></pre>
+<p>And this is the whole tick. It asks the pool first, so no job is taken off the line unless a worker is there for it:</p>
+<pre data-code="Scheduler.tick"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>schedule_once</code></td><td>O(log n)</td><td>One lookup in the map, one push on the heap</td></tr>
+<tr><td><code>tick</code></td><td>O(k (log n + W))</td><td>For each of the k jobs started: one pop, and one walk of the pool</td></tr>
+<tr><td><code>finish</code></td><td>O(1), or O(log n) for a repeating job</td><td>The job by name, one worker flag cleared, and at most one push for a repeating job</td></tr>
+<tr><td><code>status</code></td><td>O(1)</td><td>One lookup</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a tie broken by name instead of by arrival, a late tick that must start the job once, a pool of 0 workers, a worker freed by finish that must wait for the next tick, a job that waits and must keep its place, a used name refused even after its job is done, and times too big for a 32-bit number. In Java keep times as a <code>long</code>.</p>
+
+<h4 data-stage="repeating"></h4>
+<p>A repeating job is the same job with a different schedule. <code>Every</code> answers 'the first due time after this time' in whole numbers: if the time is before the start the answer is the start, and otherwise it is the start plus one more interval than the intervals that fit. No loop is needed, however late the tick is.</p>
+<pre data-code="Every.nextAfter"></pre>
+<p>The job asks for that answer when it starts, and keeps it as its next regular time. {{fig:skip}} shows a job started at 36 for a 10-minute interval: the times that passed while it waited are skipped, and the next one is 40.</p>
+<figure data-figure="skip"></figure>
+<pre data-code="Job.start"></pre>
+<p>A repeating job goes back into the queue only when its run ends, so it can never run twice at once. A one-time job has no next time, and ends as done. The arrival number never changes, so a repeating job keeps its place in every tie.</p>
+<p><code>cancel</code> works only on a waiting job. The job leaves the queue and its state becomes cancelled. Removing from a heap by value is O(n), which is fine because cancels are rare:</p>
+<pre data-code="Scheduler.cancel"></pre>
+<p><b>Tests that catch people:</b> a repeating job that must not start while it runs, missed times that are skipped and not made up, a start just before an interval boundary, a next time that is after the start and not equal to it, bad starts and intervals, a cancel of a running job, and a cancelled job that gives up its place in line.</p>
+
+<h4 data-stage="failures"></h4>
+<p>A failure is a second way for a run to end. <code>fail</code> frees the worker the same way <code>finish</code> does, then asks <code>RetryPolicy</code> whether to try again. The policy is two numbers, the retries and the delay, and it holds no state. The job counts its own failures in a row, and the policy is told that count:</p>
+<pre data-code="RetryPolicy.nextTry"></pre>
+<pre data-code="Scheduler.fail"></pre>
+<p>{{fig:retry}} follows a job with two retries that keeps failing. The count before each failure decides: 0 and 1 are below 2, so two retries are due 5 after their failures, and the third failure finds a count of 2 and gives up. On a success the count goes back to 0.</p>
+<figure data-figure="retry"></figure>
+<p>When the job gives up, a one-time job becomes failed, and a repeating job waits for its next regular time. A retry is an ordinary start, so it counts in <code>runs</code>, and for a repeating job it moves the next regular time as any start does. The results list gets one entry for each run that ended.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>fail</code></td><td>O(log n)</td><td>One push on the heap, or none when the job gives up</td></tr>
+<tr><td><code>set_retries</code></td><td>O(1)</td><td>One new pair of numbers</td></tr>
+<tr><td><code>results</code></td><td>O(runs)</td><td>A copy of the job's list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a failure that blocks the next job, a count that is not cleared after a success, a repeating job that waits for its next time after giving up, new settings that apply only to later failures, negative settings that must be ignored, a retry that skips regular times, and a cancel of a job waiting for a retry.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="cron-rule">"A team wants rules like every weekday at nine, or the first day of each month."</h4>
+<div class="strip">
+<div class="cls new"><b>CronRule</b> <span>a new schedule that works out the next matching time</span></div>
+<div class="cls changed"><b>JobScheduler</b> <span>one more call to add a job with the rule</span></div>
+<div class="cls"><b>Schedule, Once, Every</b> <span>same</span></div>
+<div class="cls"><b>Scheduler, DueQueue, WorkerPool</b> <span>same</span></div>
+<div class="cls"><b>Job, RetryPolicy</b> <span>same</span></div>
+</div>
+<p>A schedule already answers one question: the next due time after a given time. A rule like 'weekdays at nine' answers it with calendar arithmetic, and nothing else cares how. Ask what a time means first, since the calls carry whole numbers and a rule needs dates.</p>
+
+<h4 data-twist="priorities">"Some jobs are urgent. When more are due than workers are free, they start first."</h4>
+<div class="strip">
+<div class="cls changed"><b>Job</b> <span>gets a priority</span></div>
+<div class="cls changed"><b>DueQueue</b> <span>the comparison looks at it before the arrival number</span></div>
+<div class="cls changed"><b>JobScheduler</b> <span>a way to give a priority when adding</span></div>
+<div class="cls"><b>Scheduler, WorkerPool, Schedule</b> <span>same</span></div>
+</div>
+<p>Only the order of the waiting line changes, so the comparison is the one place to edit. Ask whether urgent means earlier than due time or only among the jobs that are due. The natural answer is that it only orders jobs that are due, and the old order breaks the ties.</p>
+
+<h4 data-twist="timeouts">"Sometimes a worker dies and never reports. How do you stop its job holding a worker forever?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Job</b> <span>keeps a deadline for the run in progress</span></div>
+<div class="cls changed"><b>Scheduler</b> <span>tick fails every run that is past its deadline before it starts anything</span></div>
+<div class="cls changed"><b>JobScheduler</b> <span>a way to give the run time</span></div>
+<div class="cls"><b>DueQueue, WorkerPool, RetryPolicy</b> <span>same</span></div>
+</div>
+<p>A run gets a deadline when it starts, and passing it counts as a failure, so the retry rule already knows what to do. The check runs inside tick from the time passed in, so tests stay exact.</p>
+
+<h4 data-twist="restart">"The scheduler process restarts. How do you make sure no due time runs twice and none is lost?"</h4>
+<div class="strip">
+<div class="cls new"><b>JobStore</b> <span>saves each job's state and next due time</span></div>
+<div class="cls changed"><b>Scheduler</b> <span>saves when a run starts or ends, and loads at the beginning</span></div>
+<div class="cls changed"><b>JobScheduler</b> <span>hands the scheduler its store</span></div>
+<div class="cls"><b>Job, Schedule, DueQueue</b> <span>same</span></div>
+</div>
+<p>Save the job's next due time and state before a run starts, so a restart never starts the same due time again. A job that was running at the crash needs a rule, and the simplest is to count it as a failure, so the retry settings decide. The queue is rebuilt from the saved jobs.</p>
+
+<h4 data-twist="two-machines">"Two scheduler machines share one list of jobs. How do you stop both starting the same run?"</h4>
+<div class="strip">
+<div class="cls new"><b>Claim</b> <span>a conditional update of the job's due time that only one machine can win</span></div>
+<div class="cls changed"><b>Scheduler</b> <span>starts a job only after it wins the claim, and otherwise moves on</span></div>
+<div class="cls changed"><b>JobStore</b> <span>the shared list the claim is made on</span></div>
+<div class="cls"><b>Job, Schedule, WorkerPool</b> <span>same</span></div>
+</div>
+<p>Starting a run becomes a claim: change the due time from the old value to the next one, and only if it is still the old one. One machine wins, and the loser goes on to the next job. A lock inside one process cannot do this, because the two machines share no memory.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Scanning every job on each tick to find the due ones, so the cost grows with jobs that are not due.</li>
+<li>Breaking a tie by name, or by whatever the map gives, and not by the order the jobs were scheduled.</li>
+<li>Starting the next waiting job inside <code>finish</code>, so a start happens outside a tick.</li>
+<li>Putting a repeating job back in the queue while it runs, so it runs twice at once.</li>
+<li>Working out the next time from the due time, which makes the job catch up on every missed time.</li>
+<li>A flag on the job and an <code>if</code> for each kind of schedule inside the scheduler.</li>
+<li>Taking a job off the line before checking for a free worker, so the job is lost.</li>
+<li formats="machine-coding implementation">Not clearing the failure count after a success, so an old failure uses up a new job's retries.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, an empty list, 0 or the empty string.</li>
+<li formats="classic machine-coding">No answer for two ticks at once.</li>
+</ul>
+</section>

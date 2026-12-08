@@ -1,0 +1,406 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  document_id: d-51
+  request_time: "2026-11-16 09:12"
+  invoice_score: 98%
+  amendment_score: 99%
+  legal_score: 96%
+  noisy_ocr: 62%
+  clean_ocr: 99%
+  policy_version: p-4
+  model_version: m-18
+  candidate_model: m-19
+  plain_document_id: d-52
+  taxonomy_version: t-7
+  correction_id: c-9
+  first_page: page-one
+  old_folder: Contract
+  child_folder: Amendment
+  ordinary_cutoff: 98%
+  legal_cutoff: 99.5%
+  approved: approved
+  review: review
+
+figures:
+- id: diagram
+  form: network
+  title: The whole classification system
+  reveal:
+  - {id: start, role: setup, label: one document from upload to its folders}
+  - {id: review, role: answer, label: 'a person for unsure documents, and a record of each decision'}
+  - {id: audit, role: answer, label: what each decision record keeps}
+  - {id: examples, role: answer, label: turning reviewed decisions into examples}
+  - {id: learn, role: answer, label: training and releasing a model}
+  network:
+    style: system
+    nodes:
+    - {id: sender, label: Sender, kind: client, note: sends in documents}
+    - {id: intake, label: Intake, kind: edge, note: takes each document in, hover: Saves an unchangeable original and starts work}
+    - {id: store, label: Document store, kind: storage, note: keeps the originals, hover: Owns original files and access rules}
+    - {id: queue, label: Work queue, kind: queue, note: work to read}
+    - {id: extractors, label: Extractor, kind: worker, lane: read, note: reads words off pages, hover: OCR for scans and parsing for text}
+    - {id: classifier, label: Classifier, kind: service, lane: read, note: scores every folder}
+    - {id: taxonomy, label: Policy service, kind: service, lane: read, note: decides route or review, hover: 'Valid folders, inheritance and action rules'}
+    - {id: router, label: Folder router, kind: service, lane: write, note: files the document}
+    - {id: folders, label: Folder service, kind: service, lane: write, note: holds the folders}
+    - {id: review-tool, label: Review tool, kind: service, lane: write, note: a person decides, reveal: review}
+    - {id: outbox, label: Audit outbox, kind: queue, note: records to send, hover: Written with the decision so a record is never lost, reveal: review}
+    - id: audit
+      label: Decision audit
+      kind: storage
+      note: what each decision was
+      hover: Keeps references to the original, never a second copy of it
+      reveal: review
+      compartments:
+      - title: each decision
+        lines:
+        - {text: 'model, policy, folder versions', reveal: audit}
+        - {text: folder scores and action, reveal: audit}
+        - {text: extraction quality, reveal: audit}
+        - {text: page it relied on, reveal: audit}
+        - {text: later correction, reveal: audit}
+    - id: examples
+      label: Training examples
+      kind: storage
+      note: what the model learns
+      hover: Only reviewed or checked labels, each with why it was accepted
+      reveal: examples
+      compartments:
+      - title: each example
+        lines:
+        - {text: document and its family, reveal: examples}
+        - {text: inputs as served, reveal: examples}
+        - {text: accepted labels, reveal: examples}
+        - {text: folder meaning then, reveal: examples}
+    - {id: trainer, label: Training pipeline, kind: worker, lane: write, note: builds candidate models, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps released models, hover: 'A model, its cutoffs and its folder versions travel as one release', reveal: learn}
+    edges:
+    - {from: sender, to: intake, label: uploads one}
+    - {from: intake, to: store, label: keeps the original}
+    - {from: intake, to: queue, label: queues it}
+    - {from: queue, to: extractors, label: hands out}
+    - {from: extractors, to: classifier, label: sends the text}
+    - {from: classifier, to: taxonomy, label: sends scores}
+    - {from: taxonomy, to: router, label: approves folders}
+    - {from: taxonomy, to: review-tool, label: asks a person, reveal: review}
+    - {from: taxonomy, to: intake, label: reports back}
+    - {from: router, to: folders, label: files it}
+    - {from: router, to: outbox, label: writes the decision, reveal: review}
+    - {from: outbox, to: audit, label: delivers the record, reveal: review}
+    - {from: review-tool, to: audit, label: records the correction, reveal: review}
+    - {from: audit, to: examples, label: keeps reviewed decisions, reveal: examples}
+    - {from: examples, to: trainer, label: trains on them, reveal: learn}
+    - {from: trainer, to: registry, label: stores a candidate, reveal: learn}
+    - {from: registry, to: classifier, label: serves the release, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Routing one incoming document
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: sender, of: diagram}
+    - {id: intake, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: extractors, of: diagram}
+    - {id: classifier, of: diagram}
+    - {id: taxonomy, of: diagram}
+    messages:
+    - {from: sender, to: intake, label: uploads, detail: 'The sender uploads document {{given.document_id}}. Intake saves its immutable original, assigns a document id, and replies that routing is pending.'}
+    - {from: intake, to: queue, label: queues it, detail: 'Intake puts the document id, a stable mark of its contents, access scope, taxonomy version, bundle version, source and arrival time on the durable queue. It reuses a completed decision only when all of those match.'}
+    - {from: queue, to: extractors, label: reads it, detail: 'A worker reads the original under its existing access policy. It parses plain text or runs OCR page by page, keeping page references and extraction confidence.'}
+    - {from: extractors, to: classifier, label: text, detail: 'The worker sends normalized text chunks, language, page references and extraction confidence. It never sends a destination folder as a feature.'}
+    - {from: classifier, to: taxonomy, label: scores, detail: 'The model returns one score for each valid folder and the chunks that most supported each score.'}
+    - {from: taxonomy, label: picks, detail: 'Policy applies the current folder rules, per-folder action cutoffs and low-extraction rules. It chooses labels, review, or an extraction-failure task.'}
+    - {from: taxonomy, to: intake, label: outcome, reply: true, detail: 'Intake records the final status and makes it available asynchronously. Routing and review records carry the model and taxonomy versions.'}
+
+- id: learn
+  form: sequence
+  title: Turning reviewed decisions into a release
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: audit, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: classifier, of: diagram}
+    - {id: review-tool, of: diagram}
+    messages:
+    - {from: audit, to: examples, label: keeps, detail: 'A governed job keeps final reviewer corrections and deliberate downstream moves, resolves known folder mappings, and rejects temporary or conflicting moves.'}
+    - {from: examples, to: trainer, label: splits, detail: 'The trainer splits by time and document family, with duplicate hashes on one side only. It keeps a held-out recent period for every release gate.'}
+    - {from: trainer, to: registry, label: 'stores {{given.candidate_model}}', detail: 'Training stores a candidate only after per-folder quality, action coverage, checking whether scores match how often they are right, and risk slices pass the agreed gates.'}
+    - {from: registry, to: classifier, label: runs beside, detail: 'The candidate scores live documents beside the serving model without changing folders, so latency, disagreement and review load can be measured safely.'}
+    - {from: audit, to: review-tool, label: samples, detail: 'Reviewers inspect changed or uncertain decisions and a random sample of automatic routes before a small safe release.'}
+    - {from: registry, to: classifier, label: 'serves {{given.candidate_model}}', detail: 'A passing model serves a safe folder subset first. The registry can return immediately to the earlier version if a guardrail fails.'}
+
+- id: pipeline
+  form: network
+  title: From documents to training examples
+  reveal:
+  - {id: records, role: setup, label: what the system records}
+  - {id: labels, role: answer, label: making trustworthy labels}
+  - {id: features, role: answer, label: making the same inputs for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrivals, label: 'Original, text and extraction record', kind: state}
+    - {id: decisions, label: 'Scores, action and later correction', kind: state}
+    - {id: dedupe, label: Keep one document family together, kind: step, reveal: labels}
+    - {id: clean, label: Accept reviewed and deliberate labels, kind: step, reveal: labels}
+    - {id: exampleset, label: Versioned examples, kind: storage, reveal: labels}
+    - {id: train, label: Training and held-out tests, kind: end, reveal: labels}
+    - {id: chunks, label: 'Text chunks, language and page confidence', kind: step, reveal: features}
+    - {id: served, label: Log inputs and scores as served, kind: storage, reveal: features}
+    - {id: serving, label: Serving, kind: end, reveal: features}
+    edges:
+    - {from: arrivals, to: dedupe}
+    - {from: decisions, to: clean}
+    - {from: dedupe, to: clean}
+    - {from: clean, to: exampleset}
+    - {from: exampleset, to: train}
+    - {from: arrivals, to: chunks}
+    - {from: chunks, to: serving}
+    - {from: serving, to: served}
+    - {from: served, to: exampleset, label: inputs as served}
+
+- id: example
+  form: network
+  title: One document training example
+  reveal:
+  - {id: record, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: document_examples
+      note: One row is one document revision. Inputs are the ones the classifier received, never values looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: document, sub: string, badge: pk, note: 'Immutable revision and stable content mark, which group repeats'}
+        - {text: text_and_pages, sub: text, note: Normalized chunks with page references and arrival time}
+        - {text: language, sub: enum, note: Detected language with a review route when uncertain}
+        - {text: quality, sub: float, note: Page and block extraction quality summary}
+        - {text: labels, sub: set, note: Accepted labels and the taxonomy meaning then in force}
+        - {text: served_record, sub: blob, note: Inputs and scores recorded at serving time}
+      - title: example rows
+        columns: [document, text_and_pages, language, quality, labels, served_record]
+        lines:
+        - cells: ['{{given.document_id}}', 'pages at {{given.request_time}}', English, '{{given.clean_ocr}}', '[Invoice, Amendment]', '{…}']
+
+- id: label-case
+  form: row
+  title: One document, three folder scores
+  reveal:
+  - {id: document, role: example, label: a document with two subjects}
+  - {id: outputs, role: answer, label: the scores and the action}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: '{{given.document_id}}'}
+      - {text: invoice and changed terms}
+    - label: Scores for folders
+      reveal: outputs
+      cells:
+      - {text: Invoice, sub: '{{given.invoice_score}}'}
+      - {text: Amendment, sub: '{{given.amendment_score}}'}
+      - {text: Legal, sub: '{{given.legal_score}}'}
+    - label: Action
+      reveal: outputs
+      cells:
+      - {text: route Invoice, tone: good}
+      - {text: route Amendment, tone: good}
+      - {text: review Legal, tone: accent}
+      then: Several labels may be right, while a risky one can still wait for review
+
+- id: long-document
+  form: network
+  title: A long document, page by page
+  reveal:
+  - {id: input, role: setup, label: text chunks with their pages}
+  - {id: score, role: answer, label: document scores and supporting pages}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pages, label: Pages and extracted text, kind: state}
+    - {id: chunks, label: Sections and page chunks, kind: step}
+    - {id: encoder, label: Text encoder, kind: step, reveal: score}
+    - {id: combine, label: Combine chunk evidence, kind: step, reveal: score}
+    - {id: scores, label: Folder scores with page references, kind: end, reveal: score}
+    edges:
+    - {from: pages, to: chunks}
+    - {from: chunks, to: encoder}
+    - {from: encoder, to: combine}
+    - {from: combine, to: scores}
+
+- id: threshold-case
+  form: row
+  title: One score, three folders
+  reveal:
+  - {id: scores, role: example, label: a score and extraction quality}
+  - {id: actions, role: answer, label: the action policy}
+  row:
+    strips:
+    - label: What the system sees
+      cells:
+      - {text: Invoice, sub: '{{given.invoice_score}} with {{given.clean_ocr}}'}
+      - {text: Legal, sub: '{{given.legal_score}} with {{given.clean_ocr}}'}
+      - {text: Legal, sub: '{{given.legal_score}} with {{given.noisy_ocr}}'}
+    - label: Per-folder rule
+      reveal: actions
+      cells:
+      - {text: '{{given.ordinary_cutoff}}'}
+      - {text: '{{given.legal_cutoff}}'}
+      - {text: extraction guard}
+    - label: Action
+      reveal: actions
+      cells:
+      - {text: '{{given.approved}}', tone: good}
+      - {text: '{{given.review}}', tone: accent}
+      - {text: '{{given.review}}', tone: accent}
+      then: Each folder's cutoff is chosen from held-out documents to meet its precision target
+
+- id: taxonomy-change
+  form: network
+  title: A folder that changes meaning over time
+  reveal:
+  - {id: old, role: setup, label: an older folder meaning}
+  - {id: change, role: answer, label: a changed taxonomy and new examples}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: history, label: '{{given.old_folder}} under an earlier taxonomy', kind: state}
+    - {id: map, label: Review whether meanings match, kind: decision, reveal: change}
+    - {id: parent, label: Keep the old parent label, kind: step, reveal: change}
+    - {id: child, label: '{{given.child_folder}} starts with review', kind: step, reveal: change}
+    - {id: current, label: '{{given.taxonomy_version}} examples and policy', kind: end, reveal: change}
+    edges:
+    - {from: history, to: map}
+    - {from: map, to: parent}
+    - {from: map, to: child}
+    - {from: parent, to: current}
+    - {from: child, to: current}
+
+- id: audit-record
+  form: row
+  title: What a routing decision keeps for review
+  reveal:
+  - {id: decision, role: setup, label: one completed decision}
+  - {id: evidence, role: answer, label: the evidence a reviewer can inspect}
+  row:
+    strips:
+    - label: Decision record
+      cells:
+      - {text: '{{given.document_id}}'}
+      - {text: '{{given.model_version}}'}
+      - {text: '{{given.taxonomy_version}}'}
+      - {text: '{{given.policy_version}}'}
+    - label: What was decided
+      cells:
+      - {text: labels and scores}
+      - {text: action and cutoff}
+      - {text: extraction quality}
+      - {text: '{{given.correction_id}} if changed'}
+    - label: Evidence reference
+      reveal: evidence
+      cells:
+      - {text: '{{given.first_page}} excerpt'}
+      - {text: original under access policy}
+      - {text: no broad raw-text log, tone: good}
+      - {text: reviewer reason}
+
+- id: policy-down
+  form: sequence
+  title: The policy service is unreachable
+  reveal:
+  - {id: down, role: answer, label: scores with nowhere to go}
+  - {id: back, role: answer, label: the service comes back}
+  sequence:
+    actors:
+    - {id: queue, of: diagram}
+    - {id: extractors, of: diagram}
+    - {id: classifier, of: diagram}
+    - {id: taxonomy, of: diagram}
+    - {id: router, of: diagram}
+    messages:
+    - {from: queue, to: extractors, label: 'reads {{given.document_id}}', detail: Extraction does not depend on the policy service and finishes as usual.}
+    - {from: extractors, to: classifier, label: text and pages, detail: The classifier scores every folder.}
+    - {from: classifier, to: taxonomy, label: folder scores, lost: true, detail: 'The policy service does not answer, so there is no rule to act on.'}
+    - {from: classifier, label: 'keeps {{given.document_id}} waiting', detail: 'The document stays queued with its extracted text. Nothing is routed to a folder whose meaning is unknown.'}
+    - {from: classifier, to: taxonomy, label: 'scores under {{given.taxonomy_version}}', reveal: back, detail: 'When the service is back, it reads exactly the folder version the document was given at intake.'}
+    - {from: taxonomy, to: router, label: approves Invoice, reveal: back, detail: 'Routing goes on as usual; the wait cost time, never a wrong folder.'}
+
+- id: ocr-down
+  form: sequence
+  title: Reading scans fails
+  reveal:
+  - {id: down, role: answer, label: a scan that can't be read}
+  - {id: after, role: answer, label: a person gets it with the original}
+  sequence:
+    actors:
+    - {id: intake, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: extractors, of: diagram}
+    - {id: classifier, of: diagram}
+    - {id: taxonomy, of: diagram}
+    - {id: review-tool, of: diagram}
+    messages:
+    - {from: intake, to: queue, label: 'queues {{given.document_id}}', detail: The original is already saved in the document store.}
+    - {from: queue, to: extractors, label: reads it, detail: The worker picks the scan up.}
+    - {from: extractors, label: reading fails, detail: 'OCR is broadly down, so there is no readable text. The worker never sends empty text to be scored.'}
+    - {from: extractors, to: classifier, label: failure notice, reveal: after, detail: 'Only a failure notice goes on, with the document and its pages, never empty text to score.'}
+    - {from: classifier, to: taxonomy, label: failure notice, reveal: after, detail: 'No scores are made. The notice goes to the policy service, which picks an extraction-failure task.'}
+    - {from: taxonomy, to: review-tool, label: to a person, reveal: after, detail: 'A person gets the task, linked to the original. A plain-text document such as {{given.plain_document_id}} keeps routing on its own path.'}
+
+- id: audit-down
+  form: sequence
+  title: Decision records stop arriving
+  reveal:
+  - {id: stuck, role: answer, label: a record that can't be delivered}
+  - {id: stop, role: answer, label: automatic routes stop}
+  sequence:
+    actors:
+    - {id: taxonomy, of: diagram}
+    - {id: router, of: diagram}
+    - {id: outbox, of: diagram}
+    - {id: audit, of: diagram}
+    - {id: review-tool, of: diagram}
+    messages:
+    - {from: taxonomy, to: router, label: approves Invoice, detail: An ordinary route.}
+    - {from: router, to: outbox, label: writes the decision, detail: 'The record goes in the outbox in the same write as the decision, so it can never be lost.'}
+    - {from: outbox, to: audit, label: delivers the record, lost: true, detail: 'The audit store does not accept it. The sender retries and its backlog grows.'}
+    - {from: outbox, to: router, label: not landing, reply: true, reveal: stop, detail: The backlog alarm goes up.}
+    - {from: router, to: taxonomy, label: no new routes, reply: true, reveal: stop, detail: The policy service hears that decisions can't be recorded.}
+    - {from: taxonomy, to: review-tool, label: next ones to a person, reveal: stop, detail: 'Automatic routes stop, because a route nobody can trace later is not allowed. People keep the work moving until records land again.'}
+
+- id: rollback
+  form: sequence
+  title: A release that makes legal routes worse
+  reveal:
+  - {id: signal, role: answer, label: corrections point at the release}
+  - {id: back, role: answer, label: the affected folders go back}
+  sequence:
+    actors:
+    - {id: review-tool, of: diagram}
+    - {id: audit, of: diagram}
+    - {id: taxonomy, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: classifier, of: diagram}
+    messages:
+    - {from: review-tool, to: audit, label: fixes a Legal route, detail: 'Legal corrections and queue age rise after {{given.candidate_model}} went out.'}
+    - {from: audit, label: 'traced to {{given.candidate_model}}', detail: 'Every decision carries its model, policy and folder versions, so the affected ones can be listed.'}
+    - {from: taxonomy, label: Legal to review, reveal: back, detail: 'The affected folders stop routing on their own at once; ordinary folders keep their proven rules.'}
+    - {from: registry, to: classifier, label: 'back to {{given.model_version}}', reveal: back, detail: 'If the shared model is to blame, the whole release goes back, cutoffs and folder versions with it.'}
+    - {from: audit, to: review-tool, label: routes to fix, reveal: back, detail: 'People correct the wrong routes one by one. A route another team already acted on is not undone by the rollback.'}

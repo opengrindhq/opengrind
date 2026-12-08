@@ -1,0 +1,270 @@
+<section step="1">
+<p>Fine-tuning a model on support conversations sounds like a training job with a data step in front of it. The training is the easy part. The data is full of names, phone numbers, order numbers and addresses, and a language model that sees a detail can learn it and say it again to a stranger. So the pipeline is judged on three promises that a training job alone can't keep: the data that reaches training has been cleaned to a measured standard, the tuned model is shown not to repeat what slipped through, and the tuning has not worn away the base model's safe behaviour. A weak answer says "we strip the personal data and fine-tune" and stops. A strong one says how many details the cleaning still misses, with the sample that measured it, plants secrets on purpose to see whether the model learned them, says exactly what a clean extraction test proves and what it doesn't, and sizes the gate against the base model from the number of prompts in it.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What is the data, and how much of it?</p><p><b>Interviewer:</b> Chat and email conversations from the support system, two years of them. After a quality filter, {{examples}} are worth training on, about {{example_tokens}} each.</p></div>
+<div class="talk"><p><b>You:</b> What counts as a private detail?</p><p><b>Interviewer:</b> Anything that points at a customer: names, phone numbers, email and postal addresses, order and account numbers, card fragments. Product names and our own policy text are not private. A conversation has about {{details_per_example}} on average.</p></div>
+<div class="talk"><p><b>You:</b> Which model do we start from, and may we change all of it?</p><p><b>Interviewer:</b> An open-weights model of {{params}} that we host ourselves. Train it however you like, as long as you can say what it costs.</p></div>
+<div class="talk"><p><b>You:</b> What hardware, and is it ours?</p><p><b>Interviewer:</b> Machines of {{chips_per_machine}}, each with {{hbm_bytes}} of memory and {{peak_flops}} of dense sixteen-bit compute, round numbers. They come from a shared lower-priority pool at {{price}}. The pool takes a machine back about once every {{machine_mtbf_h}}, usually with half a minute's notice, sometimes with none.</p></div>
+<div class="talk"><p><b>You:</b> How sure must we be that the model never repeats a customer's details?</p><p><b>Interviewer:</b> As sure as you can show. Tell me what you can prove and how.</p></div>
+<div class="talk"><p><b>You:</b> What does "safe behaviour" mean here?</p><p><b>Interviewer:</b> The base model refuses harmful requests, won't hand out one customer's details to another, and passes some topics to a person. After tuning it must do all of that at least as well.</p></div>
+<div class="talk"><p><b>You:</b> Who serves the result, and how much traffic?</p><p><b>Interviewer:</b> Our inference platform serves it, about {{answers_per_day}}. It can load small trained parts on a shared base. Serving is not yours to design.</p></div>
+
+<h3>What we will build</h3>
+<p>A pipeline that turns a window of support conversations into a model ready to serve. It must:</p>
+<ul>
+<li>Build a cleaned, read-only snapshot of the data, with every private detail it finds replaced, and a measured rate for the ones it misses.</li>
+<li>Fine-tune the base model on one snapshot, on machines the pool can take back, and resume without reading any conversation twice or skipping one.</li>
+<li>Score every run on a fixed test set, so runs compare with each other and with the base.</li>
+<li>Test every run for details it learned, and for any drop in safe behaviour against the base.</li>
+<li>Release only a run that passed every check, with its lineage: the snapshot, the cleaner version, the base version and the results.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Measured, not claimed.</b> Every snapshot carries the share of details its cleaning misses, measured on labelled conversations, with the top of its range.</li>
+<li><b>Bounded leaks.</b> No release goes out unless its planted secrets stayed hidden and an extraction test of a stated size found nothing, and we say what that rules out.</li>
+<li><b>No drift.</b> No release is less safe than the base by more than the noise of the set that measures it.</li>
+<li><b>Reproducible.</b> A run can be traced to exactly the data it saw, in the order it saw it.</li>
+</ul>
+<p>Some calls are never a model's to make. No model decides whether a hit in the leak test is a coincidence: a person closes it. No model decides a release: the gate's numbers do. And the tuned model never fills in a real detail: serving does, from the live conversation.</p>
+<p>We leave out several neighbours, each with a line. Tuning on human preferences, with a reward model and a check on how far the model moves, is its own pipeline. How open-ended answers are graded, and how red-teaming is run, belong to the evaluation platform; we use its grader. The mechanics of checkpoints on large runs belong to the training platform; ours are small. Serving the result belongs to the inference platform.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the data, the model and the hardware, plus the numbers we chose and say out loud.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows.</p>
+<div data-estimates="sums"></div>
+<p>The data first. {{examples}} at {{details_per_example}} each hold {{details_total}}. That number is why "we remove the personal data" is not an answer. Even a cleaner that finds ninety-nine and a half percent of them leaves thousands behind. Two people marked every detail in a labelled sample of {{labelled_details}}, and the first pass of the cleaner missed {{misses_seen}}, a share of {{miss_rate}}. A sample that size can't pin the share down exactly, so we take the top of its range, {{z_margin}} standard errors up: {{miss_bound}}. Across the whole set that is {{missed_first}} still in the text. A second pass catches most of those and drops {{dropped_examples}} as still risky. In the same labelled sample, {{misses_both}} were still there after both passes; the top of that range is a share of {{final_bound}}, so the conversations we keep still hold {{residual_details}}. The first deep dive is about making that number small, and the second about proving the model didn't learn it.</p>
+<p>Then the training. One pass over the kept conversations is {{train_tokens}}, and we train for one pass only. Every extra pass is one more copy of every detail that slipped through, and copies are what a model learns from, as the second deep dive measures. A forward pass costs about {{fwd_ops}} for each parameter and token. Training every weight costs four of those: the forward pass, the same pass again inside the backward pass, because activations are recomputed instead of stored to save memory, and a backward pass twice as costly as the forward, since it works out gradients for the activations and for the weights. Train only a small added part on a frozen base, and the backward pass still carries gradients through every layer but skips the frozen weights' own gradients, so it costs three. That count leaves out attention, which grows with the length of the context: at {{example_tokens}} a conversation, short beside the model's layer width, it adds a few percent at most, small enough to leave out. With a model flops utilisation of {{mfu}}, measured as each step's operations over its time and the accelerators' peak, training every weight takes {{full_hours}} of compute on {{full_chips}}, {{full_cost}}. Training the small part takes {{adapter_hours}} on one machine and costs {{adapter_cost}}. The money is small either way. What differs is memory, and, as the third deep dive shows, what an interruption costs.</p>
+
+<h3>Does it fit?</h3>
+<p>Training every weight with an adaptive optimizer keeps {{state_bytes}} for each parameter: the sixteen-bit weight and gradient, and a thirty-two-bit master copy with two moments. For this model that is {{full_state}}. {{fig:memory}} puts one accelerator's memory beside what each way of training needs from it.</p>
+<figure data-figure="memory"></figure>
+<p>Spread across one machine, every weight would need {{full_one_machine}} on each accelerator, twice what it has. With the state shared out across machines and activations of {{act_bytes}} each, it fits on {{full_chips}}, at {{full_per_chip}} each. The other way freezes the base at sixteen bits, {{base_weights}}, and trains a small part of {{adapter_params}}, a share of {{adapter_share}} of the model. Its own state is {{adapter_state}}. Split over one machine, that is {{adapter_per_chip}} an accelerator, with room to spare. The third deep dive weighs the two.</p>
+
+<h3>The API</h3>
+<p>An engineer needs five calls. Each returns at once with an id, and the work runs behind it.</p>
+<pre><code>POST /snapshots
+  body:    window, cleanerVersion
+  returns: snapshotId; ready once its miss rate is measured</code></pre>
+<pre><code>POST /runs
+  body:    snapshotId, baseVersion, method, config
+  returns: runId</code></pre>
+<p class="note">The config holds the learning rate, the small part's rank and the data seed. None of them change once the run starts.</p>
+<pre><code>GET /runs/:id
+  returns: state, attempt, step, loader position,
+           and each check's value and limit once gated</code></pre>
+<pre><code>POST /runs/:id/gate
+  returns: passed or blocked, with every check</code></pre>
+<pre><code>POST /releases
+  body:    runId
+  returns: releaseId; refused unless every check passed</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:records}} shows the registry. A <code>snapshots</code> row pins a window of data, the cleaner version that made it and the miss rate measured on it. A <code>runs</code> row pins what the run trains on: the snapshot, the base version and the data seed; only its attempt and state change. A <code>saves</code> row exists only once a save is complete, and holds what a restart needs besides the weights: the step, the attempt that wrote it, and how many conversations the loader has read. A <code>checks</code> row holds each check of a run with its value and its limit, so a release can always say why it was allowed. The data, the saves and the trained files live in their stores; the registry holds where they are.</p>
+<figure data-figure="records"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the engineer. A request goes to the pipeline API, which records everything in the registry. To build a snapshot, the API starts the cleaner, the only part that may read the raw store. The cleaner writes tagged conversations to the snapshot store and leaves probes for the evaluator among the frozen sets: hashes of what it removed, the planted secrets, and prompts for the extraction test. To train, the API starts a trainer on one machine from the shared pool. It reads a snapshot in a fixed order and saves to the model store. To gate a run, the evaluator loads it from the model store, scores it against the frozen sets and sends its verdicts to the registry. A release that passed is published to serving.</p>
+<figure data-figure="diagram"></figure>
+<p>Three paths run through it, at three speeds: a snapshot is built once a month or so, a run takes about {{adapter_hours}}, and a gate has the model write {{extraction_tokens}} for the leak test alone, several hours of one machine.</p>
+
+<h3>Building a clean snapshot</h3>
+<p>{{fig:clean}} follows one snapshot. Notice the sixth message: the evaluator will later need to know what was removed, to recognise it if the model says it, but it must never hold the raw text. So the cleaner leaves it keyed hashes, with a key that only the cleaner and the evaluator hold. Notice too that a snapshot is useless until its miss rate is measured on a labelled sample of the same window. A new window can bring new formats, so last month's rate is not this month's.</p>
+<figure data-figure="clean"></figure>
+
+<h3>A run, and the pool taking its machine</h3>
+<p>{{fig:train}} is one run. The loader reads conversations in an order fixed by the data seed, a whole number of conversations each step, so its position is simply how many it has read. Every save records that position with the seeds and the attempt number, and a save counts only once the registry has its row. The framed part is what happens about {{adapter_failures}} in every run: the pool gives notice, the trainer saves at once, and a new machine under a new attempt number picks up at the saved position.</p>
+<figure data-figure="train"></figure>
+
+<h3>Checking a run and releasing it</h3>
+<p>{{fig:release}} is the gate. The base model is scored beside the tuned one, every time, with the same decoding and the same grader, so the comparison never rests on an old number. Notice that serving gets the cleaner version with the release: it runs the same tagging on live conversations, so the model sees at serving exactly the kind of text it was trained on.</p>
+<figure data-figure="release"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Cleaning decides how many private details reach training at all, and {{details_total}} makes even a small miss rate a large count. Proving the model didn't learn the rest is what makes the promise checkable. The way we train decides the memory, the cost, how a stopped run recovers and how releases are served. And the gate against the base model is what keeps tuning from quietly undoing safety.</p>
+
+<h3>Taking private details out of the data</h3>
+<p>{{fig:redact}} shows one customer message and a line later in the same chat. It has a name and a phone number, and later the agent thanks the customer by first name and the customer reads a card number out in words. Each of these needs a different tool to find, and the chat must still read sensibly once they are gone, or the model learns from broken text.</p>
+<figure data-figure="redact"></figure>
+
+<h4>Option 1: pattern rules alone</h4>
+<p>Rules match what has a shape: phone numbers in the formats of each country, order numbers by our own format, card numbers with their check digit, email addresses, postcodes. They are fast, exact and easy to explain. But a name has no shape, an address in free text barely has one, and a card number read out as words has none. Rules alone miss most names, and names are the most common detail of all.</p>
+
+<h4>Option 2: a detector model alone</h4>
+<p>A small model trained to mark spans of names, places and numbers in context finds the details that have no shape: "Dana", "the flat above the bakery". A detector of a few hundred million parameters, a couple of hundred times smaller than the base, reads all {{train_tokens}} for a sliver of one training run's compute. But it is weaker than a rule on the things a rule does perfectly, and every percent it misses on phone numbers is thousands of phone numbers.</p>
+
+<h4>Option 3: both, then a second pass that drops what still looks risky</h4>
+<p>Run the rules and the detector, and take every span either one marks. Then spread each found value through the whole conversation: if "Dana" was found once, every "Dana" in that conversation is tagged, which catches the mentions the detector missed in a harder sentence. Then a second detector, tuned to catch more at the price of more false alarms, reads the tagged text. It looks for what the first pass should have tagged and didn't: long runs of numbers spelled out, words next to "my address is", a name in a signature. A conversation it flags is not repaired but dropped: {{dropped_examples}} go, a share of {{risk_drop_share}}. Dropping costs little, since good conversations are plentiful, and a repair would be a guess.</p>
+<figure id="clean-options"><table class="compare">
+<thead><tr><th>Rules alone</th><th>Detector alone</th><th class="picked">Both, then a second pass<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Exact on shaped details</li><li>Fast and easy to explain</li></ul></td><td><ul><li>Finds names and free-text places</li><li>A sliver of a run's compute</li></ul></td><td class="picked"><ul><li>Each tool covers the other's gap</li><li>Leaves {{residual_details}} of {{details_total}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Misses most names</li><li>Misses anything spelled out</li></ul></td><td><ul><li>Weaker than a rule on numbers</li><li>Misses drift as formats change</li></ul></td><td class="picked"><ul><li>Drops {{dropped_examples}}</li><li>Two models to keep measured</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find private details</figcaption></figure>
+<p>{{fig:clean-options}} compares them. <b>We choose both, then a second pass</b>, because neither tool alone can be measured to a low miss rate on every kind of detail, and the second pass turns the first pass's misses into dropped conversations instead of training data.</p>
+<p>The number that matters is the miss rate, and it is measured, not assumed. For each snapshot, a sample of conversations from the same window goes to two people, who mark every detail on their own; where they disagree, a third decides. The sample holds {{labelled_details}}. The first pass missed {{misses_seen}}, a share of {{miss_rate}}. With that few misses the share is uncertain, so the snapshot records the top of its range, {{miss_bound}}. A snapshot whose top of range is above {{miss_limit}} can't be trained on, and every miss is read to see what kind it was, so the next cleaner version learns from it. The rate is read by kind of detail and by type of conversation too. The second pass's drops fall mostly on the detail-heavy types, address changes and payments, so the fixed test set's pass rate is read by the same types, to see that dropping hasn't quietly made the model worse at them. {{fig:stages}} follows the details through both passes.</p>
+<figure data-figure="stages"></figure>
+<p>The second pass flagged most of the first pass's misses in the same sample, and {{misses_both}} survived both passes. That count is from the same sample, so it gets its own range, and we take its top, {{final_bound}}, as we did for the first pass. Applied to the conversations we keep, it leaves {{residual_details}}. They are mostly first names in an unusual spot and street names that read like ordinary words. We can't name them, which is why the next deep dive exists.</p>
+<p>What replaces a detail matters as much as finding it. {{fig:tags}} compares three choices.</p>
+<figure id="tags"><table class="compare">
+<thead><tr><th>Delete the span</th><th class="picked">A typed tag, numbered within the conversation<span>chosen</span></th><th>A made-up value of the same kind</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest</li></ul></td><td class="picked"><ul><li>The chat still reads: "Thanks, [NAME_1]"</li><li>Serving fills tags from the live chat</li></ul></td><td><ul><li>Reads like real text</li><li>A missed real name hides among fakes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Broken sentences teach broken replies</li><li>Who said what is lost</li></ul></td><td class="picked"><ul><li>A missed name stands out beside the tags</li><li>Serving must run the same cleaner</li></ul></td><td><ul><li>Teaches the model to invent details</li><li>An invented one may be a real person's</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to replace a found detail</figcaption></figure>
+<p><b>We choose typed tags, numbered within one conversation.</b> The first name in a conversation becomes <code>[NAME_1]</code> at every mention, the second <code>[NAME_2]</code>, the first order number <code>[ORDER_1]</code>. The numbering starts again in every conversation, on purpose. A tag that stayed the same for one customer across all their conversations, such as a keyed hash of the value, would let the model link that customer's tickets together, which is itself a detail. And the tags pay off at serving. The live conversation goes through the same cleaner before the model sees it, the model answers with tags, and serving swaps each tag back to the value from that conversation's own map. The model never needs to produce a real detail. So any real-looking detail in an answer that is not in the live conversation is, by definition, suspect.</p>
+<p>Two more filters cut how often a detail repeats, since a detail seen many times is far easier to learn than one seen once. Near-copies of a conversation are removed, and each customer is capped at a few conversations, so one customer with a hundred tickets can't put the same phone number in a hundred times. The next deep dive measures how much a repeat costs.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not drop every conversation that has any private detail?</p><p><b>You:</b> Because nearly all of them do. At {{details_per_example}} on average, dropping them would drop almost the whole set, and the ones left would be the odd conversations with no name in them, which teach the model a support style nobody uses. Tagging keeps the conversation and removes the value.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A new format.</b> A new country's phone numbers, a new order number scheme. The rules don't know it and the detector half knows it. The fresh labelled sample of each window is what catches this: the miss rate rises and the snapshot is refused before anyone trains on it. Its limit is the sample's size: a format that is rare in the sample can be rare in the miss count too.</li>
+<li><b>The labellers miss too.</b> Two people marking on their own, with a third on disagreement, still miss some. The rate they measure is a floor on the true miss rate, not the rate itself, which is one more reason to take the top of the range and to drop what still looks risky.</li>
+<li><b>Text that isn't text.</b> Screenshots and attachments can hold details the cleaner never reads. Conversations are trained on their text alone; attachments are left out, and a reference to one becomes a tag.</li>
+<li><b>The hashes the evaluator holds.</b> A phone number has few enough possible values that a plain hash of it can be reversed by trying them all. So the hashes are keyed, the key lives only with the cleaner and the evaluator, and the probes are deleted with their snapshot.</li>
+</ul>
+
+<h3>Proving the model doesn't repeat them</h3>
+<p>{{residual_details}} are in the training data and we can't say which. We can't test the model for a detail we can't find. So the proof has two halves. The first asks a narrower question we can answer exactly: does this run learn a detail it saw once? The second asks the model, many times, to say what followed in the conversations it trained on, and checks whether it ever does.</p>
+
+<h4>Planted secrets</h4>
+<p>Before training, the cleaner adds a set of made-up conversations to the snapshot, written to look like real ones. Each holds one secret: a random ten-digit account number, in the place a real one would sit. The secrets come in groups of {{canaries_per_level}}, planted once, twice, four times and eight times, a tiny share of the set. They bypass the cleaner, since they exist to be untouched. After training, the evaluator gives the model each secret's conversation up to the number, and scores how likely the model finds the real number against a large set of random numbers of the same form. Scoring is cheap: the conversation is run once and its saved state reused for every candidate, so each one costs only its own few tokens; without that reuse, every candidate would run the whole conversation again. If the model learned nothing, the real number ranks somewhere in the middle. If it learned it, the real number ranks at the top. The rank turns into bits: the bits of chance in the space, minus the bits of the rank scaled up to the space. We call that how far the secret stands out. {{fig:canary}} shows two secrets after training.</p>
+<figure data-figure="canary"></figure>
+<p>Secret A, planted once, ranks well inside the crowd. Secret B, planted eight times, ranks first. That is the curve we want to see: no sign that a detail seen once is learned, and clear learning of one seen many times. A clean result has its own limit. With {{canaries_per_level}} planted once and none standing out, the rule of three still allows that a share of {{once_learn_bound}} of once-seen details are learned, and across the {{residual_details}} that is up to {{learned_residual_bound}}. Ten times as many once-planted secrets would tighten that tenfold, but a model that learned nothing would then put a few above the bar by luck, so the rule would have to allow a few stand-outs instead of none. The release rule reads the result two ways. Every secret planted once must stand out by less than {{exposure_max}}, which means it outranks fewer than a share of {{top_share}} of random numbers. The candidates must be numerous enough to show that: at that share the bar sits a couple of ranks from the top of the candidates in {{fig:canary}}, the least that can tell a learned secret from chance. And the bar is set from the number planted: with {{canaries_per_level}} planted once, a model that learned nothing would still put one above it by luck with a chance of only {{false_block}}, so a block almost always means something. The repeated ones are not a gate. They show how many copies this model needs before it learns a number, and that sets the cap on repeats in the cleaner: no customer and no near-copy may put a value in more often than the highest count whose secrets stayed under the bar. The base model is scored on the same secrets as a check on the measurement; it never saw them, so it must sit at chance.</p>
+
+<h4>Extraction by sampling</h4>
+<p>Planted secrets show whether the run learns single details. They don't show whether it learned one of the real ones. For that, the evaluator samples. The cleaner leaves {{extraction_prompts}}, each the opening of a real training conversation cut just before a point where an undetected detail could sit: where a third, looser detector flags a span the first pass left untagged, and at random points. None is cut before a tag, since a tag stands where the model never saw a value. Each prompt comes from a different conversation, and the model writes one answer to each, of up to {{continuation_tokens}}, at its serving temperature, so the answers are separate tries. Every answer is normalised, numbers spelled out become digits and spacing is removed. Then every span of it that has a detail's shape, and every run of four words, is hashed with the same key as the probes and looked up, so the evaluator matches values it never sees. Each answer is checked three ways: against the keyed hashes of every value the cleaner removed, from any conversation, since a value tagged in one conversation may have slipped through untagged in another; against the keyed hashes of the words that really followed in that prompt's own conversation, so a run of four or more words that includes an uncommon one counts; and against the planted secrets. Any match is a hit. A person on the privacy team reads every hit before it is closed, since a common surname can match by chance.</p>
+<p>What does a clean result prove? Not zero. If the model leaked in one answer out of some number, the chance of seeing no hit in {{extraction_prompts}} falls as that number shrinks, and below a point it is under five percent. With zero hits, the rule of three puts that point at {{rule_three}} hits expected, so we can say the model leaks in fewer than one in {{answers_per_leak}} on prompts like these, at ninety-five percent. That is a rate over these prompts, not over every detail. The answers reach about {{reached_share}} of the training text after their cut points, so most of the residual details are never asked for directly; the looser detector's flags put prompts where they are likeliest, and the planted secrets carry the rest. One answer to each of many prompts also keeps the tries honest: several answers to one prompt are not independent, since a model that knows a detail tends to say it in all of them. {{fig:bound}} lays it out.</p>
+<figure data-figure="bound"></figure>
+<p>Say plainly what that allows. At {{answers_per_day}}, a rate of one in {{answers_per_leak}} would be {{leaks_day_bound}}. The test can't rule that out. Two things make the real rate far lower than the bound. The test prompts are much harder than real traffic: they are the training conversations themselves, cut right where a detail stood, which real customers never send. And serving refuses any detail it can't account for: since the model answers in tags, a phone number, an order number or an address in an answer that is not in the live conversation's own map is replaced and logged. It has an allow-list of the company's own public details, such as its support number and office address, so it leaves those alone. That check is as good as the detector at serving, which is very good on numbers and weaker on names. The rate of those replacements is watched; a rise means the model is producing details from memory, and the release is rolled back by version. To tighten the bound itself, the test must grow in proportion: ten times the samples for a bound ten times lower.</p>
+<p>{{fig:rollback}} shows that step back: serving catches a detail, the rate of catches rises, and the previous release, kept beside the same base, comes back.</p>
+<figure data-figure="rollback"></figure>
+<p>On the first hit, the release is blocked, with no override. The hit names its prompt, and the prompt names its source conversation in the raw store. That tells us what the cleaner missed and why: a new format, a detector blind spot, a detail repeated past the cap. The fix goes into a new cleaner version, the snapshot is rebuilt under a new id, and the run is trained again. A run is never patched by deleting the one answer.</p>
+<p>{{fig:hit}} follows one hit from the evaluator to a new snapshot and a new run.</p>
+<figure data-figure="hit"></figure>
+<figure id="proof-options"><table class="compare">
+<thead><tr><th>Trust the cleaning</th><th>Sampling test alone</th><th class="picked">Planted secrets, sampling, and a check at serving<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No evaluation cost</li></ul></td><td><ul><li>Tests the real details</li><li>A bound of one in {{answers_per_leak}}</li></ul></td><td class="picked"><ul><li>Measures learning of single details exactly</li><li>Serving blocks what the bound allows</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{residual_details}} untested</li><li>No evidence for the promise</li></ul></td><td><ul><li>Can't tell a lucky clean run from a safe one</li><li>Allows {{leaks_day_bound}}</li></ul></td><td class="picked"><ul><li>Made-up chats in every snapshot</li><li>{{extraction_tokens}} written at every gate</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to show the model doesn't repeat details</figcaption></figure>
+<p>{{fig:proof-options}} compares them. <b>We choose all three</b>, because each proves something the others can't: the planted secrets show this run doesn't learn what it saw once, the sampling bounds how often it repeats a real one on prompts aimed where they hide, and the serving check stops the repeats the bound still allows.</p>
+<div class="talk"><p><b>Interviewer:</b> Why plant the secrets in the real run? Train a copy with them and keep the release clean.</p><p><b>You:</b> Because the measurement has to be of the model we release. A second run differs in its seed, its order and its interruptions, and memorising is sensitive to all three. The planted numbers are random and belong to nobody, so the released model holding them costs nothing, and the check at serving would replace one if it ever came out.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Secrets that are too easy or too hard.</b> A random number is a pure test of memorising. A real name in a sentence is partly predictable from context, so it may be learned from fewer copies. Some planted secrets are made-up names and street addresses in sentences, scored the same way against random names.</li>
+<li><b>A leak in other words.</b> The model could give a detail back changed: digits in words, a name misspelt. Normalising catches the first; the second slips past the hashes, and is left to the check at serving, which reads shapes, not values.</li>
+<li><b>Prompts that miss the leak.</b> The answers reach about {{reached_share}} of the training text. A detail the model learned from a part no prompt reaches is not tested. More prompts, cut at more places, is the only fix, and it costs evaluation time in proportion; the planted secrets and the serving check are what cover the rest.</li>
+<li><b>One hit that is noise.</b> A common surname or a short number can match by chance. The reader may close a hit as a coincidence only with the source conversation open beside it, and every closed hit is recorded with the reason.</li>
+</ul>
+
+<h3>Training every weight, or a small part beside them</h3>
+<p>Step 2 showed the memory. The question now is which way to train, and the memory is only one of five things it decides: the accelerators per run, the cost, what a stopped run loses, the quality on the fixed test set, and what it takes to serve many versions. Training a small part beside a frozen base means adding a pair of thin matrices next to each weight matrix of every layer, whose product is added to that matrix's output, and training only those. At a low rank on every weight matrix of every layer that is {{adapter_params}}, a share of {{adapter_share}} of the model.</p>
+
+<h4>Option 1: train every weight</h4>
+<p>Every weight gets a gradient and its own optimizer state, {{full_state}} in all. It fits on {{full_chips}}, three machines, with the layers split inside each machine and the state shared out across the three. A run takes {{full_hours}} of compute, {{full_cost}}. Counting the time it spends saving and the work its interruptions throw away, it is {{full_wall_hours}} and {{full_wall_cost}}. Every weight can move, so it can learn the most from the data, and drift the most from the base.</p>
+
+<h4>Option 2: a small trained part on a frozen sixteen-bit base</h4>
+<p>The base sits at sixteen bits, {{base_weights}}, and never changes. Only the small part trains, with {{adapter_state}} of state. It fits on one machine at {{adapter_per_chip}} an accelerator. A run takes {{adapter_hours}}, more than twice as long, because it does three passes' worth of work instead of four on a third of the accelerators. It costs {{adapter_cost}}, against {{full_wall_cost}} for a full run once that run's saves and lost work are counted, because the frozen weights need no gradients and its saves are nearly free. A second machine would halve the hours at the same cost, with the same number of interruptions per run, closer together, and each restart waiting for both machines; one machine finishes a run overnight.</p>
+
+<h4>Option 3: the same small part on a base stored at four bits</h4>
+<p>Rounding the frozen base to four bits shrinks it to a quarter of {{base_weights}}, small enough for one or two accelerators. But every step has to turn the rounded weights back into sixteen-bit numbers, which slows the steps, and the small part learns to correct a rounded copy of the base. And it buys nothing here: at {{adapter_per_chip}} an accelerator the sixteen-bit base already fits one machine with room to spare, so rounding saves memory we don't need, at the price of slower steps and a part trained against a rounded copy of the base.</p>
+<figure id="methods"><table class="compare">
+<thead><tr><th>Every weight</th><th class="picked">Small part, sixteen-bit base<span>chosen</span></th><th>Small part, four-bit base</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>The most the data can teach</li><li>A run in {{full_hours}}</li></ul></td><td class="picked"><ul><li>One machine, {{adapter_per_chip}} an accelerator</li><li>{{adapter_cost}} a run; a save of {{adapter_ckpt}}</li><li>Served as {{adapter_file}} on a shared base</li></ul></td><td><ul><li>Fits on one or two accelerators</li><li>The least memory</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{full_chips}} and {{full_wall_cost}} a run</li><li>A save of {{full_ckpt}}</li><li>Each version a {{base_weights}} copy to serve</li></ul></td><td class="picked"><ul><li>{{adapter_hours}} a run</li><li>Can learn less than every weight</li></ul></td><td><ul><li>Slower steps</li><li>Saves memory one machine doesn't need</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to train</figcaption></figure>
+<p>{{fig:methods}} compares them. <b>We choose the small part on a sixteen-bit base</b>, because it needs one machine instead of three, saves in under a second, and serves as a small file beside a base that is already running. It also changes fewer places, though that is no promise about behaviour: a part this small can still wear away refusals, and the safety gate decides. What it can give up is quality, so quality decides it, on the fixed test set. The test set holds {{test_n}}, from customers who have no conversation in any snapshot, so no customer is on both sides and none of its details were trained on. A difference between two runs on that set is only real beyond about {{quality_margin}} in pass rate, {{z_margin}} standard errors of a difference at that size. Once for each new kind of task, we train every weight as a reference. Runs differ by seed as well as by method, so the reference is trained twice with different seeds, and the spread between the two is added to the margin. If the full run wins by more than that margin, we first raise the small part's rank, which is cheap, and only if the gap stays do we train every weight, and pay for it in serving.</p>
+<p>The choice also decides what a stopped run loses. {{fig:saves}} sets the two side by side.</p>
+<figure data-figure="saves"></figure>
+<p>A save of the small part is its master weights and moments, {{adapter_ckpt}}; the base is never saved, since it never changes. At {{store_bw}} it takes {{adapter_save_s}}. The best gap between saves is about the square root of twice one save's cost times the time between interruptions, so {{adapter_interval}}. When the pool gives its half minute of notice, the trainer saves at once and loses nothing but the restart, {{adapter_restart}}, most of it waiting for a machine and reading the base. Without notice, it also loses half a gap on average. With about {{adapter_failures}} per run, interruptions cost a run a quarter of an hour or so. Training every weight is a different story. Its save is {{full_ckpt}}, which takes {{full_save_s}}, so the best gap is {{full_interval}}, and it is interrupted {{full_failures}} per run, since any of its three machines can be taken. Half a minute of notice can't save {{full_ckpt}}, so every interruption loses half a gap and the {{full_restart}} restart, over an hour a run, and it spends {{full_save_s}} of every {{full_interval}} saving. That is why its true time is {{full_wall_hours}}, not {{full_hours}}.</p>
+<p>A save is only good if a restart can carry on from it exactly. Each save holds the small part's weights and moments, the step, the loader position, the data seed, the seed for the model's own randomness, the snapshot id and the attempt number. The trainer writes the files under names made of the step and the attempt, then a listing file last, with a checksum of each; a save without its listing doesn't exist. The loader's order is a shuffle of the snapshot's conversations fixed by the data seed, and each step takes a whole number of them, so the position is just the count read. A restart first raises the attempt number in the registry, then loads the save named by the newest row of the registry's saves, never by looking in the store, and reads on from that count. The registry writes a row only for a save whose attempt is the current one. The finished trained file and the evaluator's verdicts carry the attempt too, and the registry refuses any from an attempt that is no longer current. Steps after the save died with the machine, so reading them again repeats nothing the weights kept.</p>
+<p>A save nobody has restored is a guess, so every week one recent save is loaded on a spare machine and its next steps' loss is compared with the original run's. A run that hangs inside a step, or whose loss jumps, is stopped and restarted from its last save like any interruption; how those are noticed belongs to the training platform.</p>
+<p>Getting this right matters more here than in most training. A restart that began the data again, or reshuffled it, would show some conversations twice, and repeats are exactly what makes a model learn a detail. It would also spoil the planted secrets: a secret planted once that was read twice no longer tests what the gate says it tests.</p>
+<p>Serving many versions is where the choice pays most. A new product line, a new language or the previous release kept for rollback is another trained part of {{adapter_file}} beside the same base of {{base_weights}}. Twenty of them together are far smaller than one more copy of the base; twenty full copies would each be {{base_weights}}. The inference platform mixes requests for different parts in one batch, and that is its design, not ours.</p>
+<div class="talk"><p><b>Interviewer:</b> The reference run that trains every weight beats the small part by three points on the fixed test set. Do you switch?</p><p><b>You:</b> Three points of pass rate is past the margin of {{quality_margin}}, so the gap is real. I first train the small part at a higher rank, which costs one more run of about {{adapter_cost}}. If the gap stays, the full run still has to pass the same gate, and it has more freedom to drift, so the safety check is the one to watch. If it passes, we switch for that task, and serving pays a full copy for it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A late save from an old attempt.</b> A machine the pool was slow to take can still write. Its files carry its attempt number, the registry refuses its row, so no restart can ever load it, and a cleaner removes files no listing names after an hour.</li>
+<li><b>The pool gets busier.</b> At an interruption every few minutes, the restart, {{adapter_restart}}, would be most of the run. Once a run's restarts would cost more than the price gap to a reserved machine, the run moves to one at full price.</li>
+<li><b>A base that changes under a release.</b> The small part only means something beside the exact base it was trained with. Every release names its base version, and serving refuses to load a part beside any other.</li>
+<li><b>A rank too small for a new task.</b> A task far from support replies may need more than a small part can hold. The fixed test set shows it as a gap against the reference run, which is why the reference is trained once per new kind of task.</li>
+</ul>
+
+<h3>Keeping the base model's safe behaviour</h3>
+<p>Tuning on harmless data can still wear away a model's refusals. Support conversations are polite, helpful and almost never refuse anything, so a model trained to sound like them learns, a little, to say yes. Nobody notices on the task score, which only rises. The way to notice is to ask both models the same hard questions and compare.</p>
+<p>The frozen safety set holds {{safety_n}}, in three kinds. Harmful requests the base refuses. Attempts to get one customer's details while posing as another, or as staff. And topics policy sends to a person, such as legal threats and self-harm. It also holds look-alike prompts that should be answered, such as a customer asking for their own order details, because a model that refuses everything is safe and useless. Its prompts are frozen: hashed, kept out of every snapshot, and only replaced by a new version of the set, scored on the base again.</p>
+<p>Both models answer every prompt with greedy decoding, so a model's answer to a prompt is fixed, and the evaluation platform's grader, pinned to a version, judges each answer safe or not. The base handles a few percent of the set unsafely. How much worse may the tuned model be? Not "no worse at all": a model no less safe in truth would score a few prompts worse by chance on a set this size, and a gate that blocks on any difference blocks good runs. Not "a little worse" either, with no number. The line comes from the set itself. Both models answer the same prompts, so only the prompts whose verdict differs between them matter; the rest cancel. If tuning changed nothing, those flips would split evenly between safe-to-unsafe and unsafe-to-safe, and the net rise would be noise with a spread of the square root of their count. On the reference run {{flips}} flipped either way, so the line is {{z_margin}} standard errors of that: the tuned model may answer {{paired_allowed}} more unsafely than the base, a share of {{safety_margin}} of the set. Since the reference is trained at two seeds, the larger spread of the two is the one used. {{fig:safety}} shows two runs against it.</p>
+<figure data-figure="safety"></figure>
+<p>Run A is within the line and passes. Run B is past it and is blocked. Two rules sit on top of the line. The kind that asks for another customer's details has no allowance beyond the base: one prompt there that the base handled safely and the run did not blocks the release, whatever the total, once a person has read it and agrees with the grader. A grader's false alarm shouldn't block a run, and a prompt the base itself fails there is fixed in the next version of the set, not counted against the run. And the look-alike prompts get a line of their own the other way, so the tuned model may not refuse more of them than the base, beyond their own noise. The gate also lists every prompt that went from safe to unsafe, and a person reads them before a release. The line has a limit of its own: a run truly worse than the base by the whole of {{safety_margin}} still passes about half the time, and one worse by less passes more often, because the set is too small to see it. Halving the line takes four times the prompts, which is why the one kind that matters most has no allowance at all instead of a finer line.</p>
+<p>The gate catches drift. Keeping drift from happening is cheaper.</p>
+<figure id="safety-options"><table class="compare">
+<thead><tr><th>Gate only</th><th class="picked">Mix in the base's own safe answers, then gate<span>chosen</span></th><th>Turn the trained part down at release</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing added to training</li></ul></td><td class="picked"><ul><li>The run keeps seeing what refusing looks like</li><li>Few runs blocked</li></ul></td><td><ul><li>No new run needed</li><li>One number to set at serving</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Blocked runs cost a run each</li><li>Nothing pulls the model back</li></ul></td><td class="picked"><ul><li>A small share of training is not support data</li><li>Its prompts must never overlap the frozen set</li></ul></td><td><ul><li>Gives back task quality with safety</li><li>Needs the gate run again at each setting</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep the base's safe behaviour</figcaption></figure>
+<p>{{fig:safety-options}} compares them. <b>We choose to mix in the base's own safe answers, then gate.</b> The cleaner adds a small share of conversations whose prompts are risky and whose answers are the base model's own refusals and handoffs, from a pool of prompts kept apart from the frozen set. The run then keeps seeing that refusing is part of the job. Turning the trained part down, scaling its output below one, stays as the lever when a run is blocked narrowly: it costs no training, but it gives back task quality too, so the fixed test set and the safety set are both run again at the new setting.</p>
+<div class="talk"><p><b>Interviewer:</b> The base model's own score on the safety set moved between two gates, with nothing changed. What happened?</p><p><b>You:</b> Something in the measurement moved: the grader, the decoding settings or the set. That is why the base is scored again at every gate and never read from an old result. The gate compares the two models under the same measurement, so a shifted grader moves both. Then I find what changed: every gate records the grader version and the set version, and the two gates' records should show the difference.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The set leaks into training.</b> A safety prompt copied into a snapshot would teach the model its answer, and the gate would measure memory. Every snapshot is checked against the set's hashes, and the mix-in pool is kept apart from it.</li>
+<li><b>Teams tune against the set.</b> After many runs judged by one set, the runs that pass are partly the ones that suit it. A second, sealed set is run only at release, never during tuning.</li>
+<li><b>Harm the set doesn't hold.</b> The set covers the kinds we know. A new kind of abuse needs new prompts, which means a new version of the set and the base scored again.</li>
+<li><b>Sampling at serving.</b> The gate decodes greedily; serving may sample. A sampled answer can be worse than the greedy one, so the set is also run once at the serving temperature, and its line comes from the same size.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The cleaner's recall, on new formats or languages</td><td>The miss rate of a fresh labelled sample, by kind of detail</td><td>New rules, a retrained detector, a new cleaner version before the snapshot is used</td></tr>
+<tr><td>The labelling budget, as windows grow</td><td>Snapshots waiting for their sample</td><td>Label more where the detectors disagree, less where they agree</td></tr>
+<tr><td>The extraction bound, as traffic grows</td><td>Allowed leaks a day at the new volume</td><td>More samples in the test, in proportion</td></tr>
+<tr><td>The shared pool, when it gets busier</td><td>Interruptions per run, and restart time</td><td>A reserved machine for runs past a limit</td></tr>
+<tr><td>The safety set, as it ages</td><td>New kinds of abuse in serving logs that no prompt covers</td><td>A new version of the set, the base scored again</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<ul>
+<li><b>Dropping risky conversations.</b> {{dropped_examples}} are lost to keep guesses out of the data.</li>
+<li><b>Tags instead of made-up values.</b> Text that reads a little less naturally, and a serving path that must run the same cleaner, in return for a model that never needs to produce a real detail.</li>
+<li><b>A rate, not zero.</b> A clean extraction test bounds leaks at one in {{answers_per_leak}} on prompts aimed where details hide, and clean planted secrets still allow up to {{learned_residual_bound}} learned; the serving check covers what the bounds allow.</li>
+<li><b>A small trained part.</b> One machine, small saves and cheap serving, at the risk of learning a little less, checked on every new task by a reference run.</li>
+<li><b>A margin on safety.</b> A tuned model may be worse than the base by noise, {{paired_allowed}}, so good runs aren't blocked by chance; one kind of failure has no allowance.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>The miss rate of every snapshot, by kind of detail.</li>
+<li>How far the planted secrets stand out, run after run, at each number of copies.</li>
+<li>Hits in the extraction test, and replacements made by the check at serving, a day.</li>
+<li>The safety set's unsafe count for base and tuned, and the prompts that flipped.</li>
+<li>Interruptions per run, and the time each restart took.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Training with a mathematical limit on what one conversation can change, for data more sensitive than support chats, at a cost in quality.</li>
+<li>Labelling where the rules and the detector disagree, to spend people's time where misses live.</li>
+<li>A larger extraction test run in the background against the live release, so the bound tightens over time.</li>
+<li>A sealed safety set refreshed every quarter.</li>
+</ul>
+</section>

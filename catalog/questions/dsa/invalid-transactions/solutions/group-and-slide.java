@@ -1,0 +1,48 @@
+class Solution {
+    public List<String> invalidTransactions(String[] transactions) {
+        int n = transactions.length;
+        int[] time = new int[n];
+        int[] amount = new int[n];
+        String[] name = new String[n];
+        String[] city = new String[n];
+        Map<String, List<Integer>> groups = new HashMap<>();
+        Set<Integer> flagged = new TreeSet<>();
+        for (int i = 0; i < n; i++) {
+            String[] parts = transactions[i].split(",");
+            name[i] = parts[0];
+            time[i] = Integer.parseInt(parts[1]);
+            amount[i] = Integer.parseInt(parts[2]);
+            city[i] = parts[3];
+            if (amount[i] > 1000) {
+                flagged.add(i);
+            }
+            groups.computeIfAbsent(name[i], k -> new ArrayList<>()).add(i);
+        }
+
+        for (List<Integer> group : groups.values()) {
+            group.sort(Comparator.comparingInt(k -> time[k]));
+            int m = group.size();
+            Map<String, Integer> cityCount = new HashMap<>();
+            int lo = 0, hi = 0;
+            for (int i : group) {
+                while (hi < m && time[group.get(hi)] <= time[i] + 60) {
+                    cityCount.merge(city[group.get(hi)], 1, Integer::sum);
+                    hi++;
+                }
+                while (time[group.get(lo)] < time[i] - 60) {
+                    cityCount.merge(city[group.get(lo)], -1, Integer::sum);
+                    lo++;
+                }
+                if ((hi - lo) - cityCount.getOrDefault(city[i], 0) > 0) {
+                    flagged.add(i);
+                }
+            }
+        }
+
+        List<String> out = new ArrayList<>();
+        for (int i : flagged) {
+            out.add(transactions[i]);
+        }
+        return out;
+    }
+}

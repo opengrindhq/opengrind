@@ -1,0 +1,1 @@
+- The menu has no figures for this problem. When a picture says it faster than words, put it up under a name of your own, in a view the sheet lists: the classes and who asks whom as a graph, what each one holds as a table. Draw the part you're on, not the finished design ahead of them.

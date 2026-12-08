@@ -1,0 +1,236 @@
+<section step="1">
+<p>A webhook service looks like a loop around one web request, and that loop is where the trouble hides. The service does not control the other end. A customer's endpoint may be slow, down or wrong, and the service still has to stay quick for everyone else, be honest about what it delivered, and be safe to repeat. A weak answer posts from a queue and retries in a loop. A strong one can say when an event is safe, why one slow customer must cost the others nothing, what a crash between sending and recording does, and how a receiver knows a request is real. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many events come in, and how many endpoints does each one reach?</p><p><b>Interviewer:</b> About {{events_per_day}}, each matching {{subs_per_event}} on average. {{endpoints}} are registered.</p></div>
+<div class="talk"><p><b>You:</b> What do once and quickly mean here?</p><p><b>Interviewer:</b> Fast on the first try. Exactly once is not promised, but every request carries an event id so the receiver can drop a repeat.</p></div>
+<div class="talk"><p><b>You:</b> How long do we keep trying a failing endpoint?</p><p><b>Interviewer:</b> For {{retry_window_h}}, with growing waits. After that the delivery is marked failed and the customer can replay it by hand.</p></div>
+<div class="talk"><p><b>You:</b> How does a customer know a request really came from us?</p><p><b>Interviewer:</b> Each endpoint has its own secret, and requests are signed with it. Secrets can be rotated.</p></div>
+<div class="talk"><p><b>You:</b> What do customers see of their deliveries?</p><p><b>Interviewer:</b> Each delivery's attempts: the answer, how long it took, when the next try is due. They can replay one.</p></div>
+<div class="talk"><p><b>You:</b> What counts as success, and does order matter?</p><p><b>Interviewer:</b> Any success code within {{timeout_s}}. Anything else is a failure. Order is not promised. Events carry a created time and an id.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that takes events from sending systems and delivers each one to every endpoint that asked for it. It must do five things:</p>
+<ul>
+<li>Accept an event and answer the sender only once it is stored.</li>
+<li>Match the event to the endpoints that want its type.</li>
+<li>Deliver it with a signed request, and try again after a failure.</li>
+<li>Keep one customer's trouble from slowing anyone else.</li>
+<li>Show customers every attempt, and let them replay a delivery.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Nothing accepted is lost.</b> Once the sender hears accepted, the event survives any single failure.</li>
+<li><b>A slow customer costs only itself.</b> Its events wait. Nobody else's do.</li>
+<li><b>A repeat can be recognised.</b> At least once means a repeat is possible, so every request says which event it is.</li>
+<li><b>Visible.</b> Attempt records stay readable for {{log_retention_days}}.</li>
+</ul>
+<p>We leave out how senders build their events, changing payloads on the way, delivery in order, billing, and what the customer does with an event after it arrives.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the peak to scale. The service accepts {{peak_event_qps}} at peak, with {{ingest_peak_bytes}} of bodies, which a small ingest tier takes. The heavier number is on the delivery side. Each event fans out to {{subs_per_event}} on average, and failures add retries, so the fleet makes {{peak_attempt_qps}} at peak. Each request holds a connection open while it waits for the customer. By Little's law, open connections are the rate times the time an answer takes, so at the usual {{avg_latency_s}} we need {{slots_needed}} open at once. That is the number that sizes the delivery fleet.</p>
+<figure data-figure="load"></figure>
+<p>One worker holds {{slots_per_worker}} at a time, and we plan to use only {{target_util}} of them so a burst has room. Add a spare for one failure and we need {{workers}}, which hold {{fleet_slots}} between them. Keep that in mind: the next steps depend on how that room is spent. The {{avg_latency_s}} is the time to an answer, a fast error included. A request that hangs holds its connection for the full {{timeout_s}}, and the room left at peak, {{spare_slots}}, covers only {{timeout_room}} that hang, a smaller share of the first tries than the {{fail_pct}} that fail. So the fleet's size rests on two things the deep dive adds: most failures are quick refusals or errors, and an endpoint that keeps hanging is limited and then paused, so its retries stop holding connections.</p>
+<p>Storage is next. {{fig:storage}} is drawn on a log scale, since the sizes differ a great deal. The attempt records are the largest, {{log_store}} for {{log_retention_days}}, because every try is a row. Event bodies come to {{payload_store}} for {{payload_retention_days}}. The retries waiting at any moment are only {{pending_bytes}}, and every subscription fits in {{sub_bytes}}, so the matcher can hold them all in memory.</p>
+<figure data-figure="storage"></figure>
+
+<h3>The API</h3>
+<p>Four calls matter, and one request that we send out. The first is how senders give us work.</p>
+<pre><code>POST /v1/events
+  header:  Idempotency-Key
+  body:    eventType, the event body
+  returns: 202 with eventId, once the event is stored</code></pre>
+<p class="note">A repeated key returns the first answer, so a sender can safely retry its own post.</p>
+<pre><code>POST /v1/endpoints
+  body:    url, eventTypes
+  returns: the endpoint id and its secret</code></pre>
+<pre><code>GET /v1/deliveries?state=
+  returns: deliveries, each with its attempts</code></pre>
+<pre><code>POST /v1/deliveries/:id/replay
+  returns: queued</code></pre>
+<p>And the request we make to the customer:</p>
+<pre><code>POST the customer's url
+  headers: Event-Id, Delivery-Id, Timestamp, Signature
+  body:    the event body
+  success: any success code within the time limit</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the four tables. <code>events</code> holds one row per event, and the body itself sits in the payload store, so the log and the rows stay small. <code>subscriptions</code> is read on every match. <code>deliveries</code> has one row for each event and each endpoint it reaches. Its id is made from the event id and the endpoint id, so when the matcher repeats work after a crash, the repeated job carries the same delivery id and its attempts land on the same row. <code>attempts</code> is what customers read, so it is also keyed by delivery.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the sending system. The ingest API stores the body and appends the event id to a durable event log before it answers. A matcher reads the log and looks up which endpoints want the event. For each one it writes a delivery job to a queue the workers draw from. Workers read the body, sign it and post it to the customer's endpoint, then record the attempt. A failure goes to the waiting room with a due time, and a retry scheduler puts the job back when that time comes. A delivery API reads the attempt log for customers and can queue a replay. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Accepting an event</h3>
+<p>{{fig:accept}} is the path that decides whether we can lose anything. Notice the order. The body is written first, then the id goes into the log, and only then does the sender hear accepted. If ingest dies before the answer, the sender never heard accepted, so it posts again with the same key. The event id is made from the sender and the key, so the second post lands on the same row and the same body address, and the repeat does no harm. A body written without its id is an orphan that expires with the rest. {{fig:ingest-crash}} shows the crash and the second post.</p>
+<figure data-figure="ingest-crash"></figure>
+<p>After the answer, the matcher works alone. If it dies after writing some jobs and before moving its place in the log, it reads the same event again and writes the same jobs. The queue does not refuse a repeated job, but the job's delivery id is made from the event and the endpoint, so the second job is the same delivery: its attempts land on the same row, and if both are sent, the receiver drops the second by its event id. A matcher crash can repeat a request, never make a second delivery. {{fig:matcher-crash}} follows one event through such a crash.</p>
+<figure data-figure="matcher-crash"></figure>
+<p>{{fig:accept}} puts the whole path together, from the post to the jobs.</p>
+<figure data-figure="accept"></figure>
+
+<h3>Delivering one event</h3>
+<p>{{fig:deliver}} is the common path. A worker takes a job, reads the body, signs it and posts it. A success code inside the time limit means delivered, and the worker records the attempt. Any other answer, or no answer in time, records the attempt and writes a retry with a due time. Notice that the worker never waits for a retry. It writes a row and moves on to the next job.</p>
+<figure data-figure="deliver"></figure>
+
+<h3>Trying again</h3>
+<p>{{fig:retry}} shows a retry. The scheduler finds rows whose due time has come, claims each with a short lease so a second scheduler skips it, and puts the job back in its queue. From there it is an ordinary job, with a fresh timestamp and signature. Past the window the delivery is marked failed, and only a customer's replay revives it.</p>
+<figure data-figure="retry"></figure>
+
+<h3>Replaying</h3>
+<p>{{fig:replay}} is the customer's side. The portal reads the attempts of a delivery, and a replay puts a new job in the same queue with the same event id. It goes through the same workers and limits as any other job, so a replay can never overwhelm an endpoint. Replay needs the body, which we keep for {{payload_retention_days}}, so that is how far back a replay can reach.</p>
+<figure data-figure="replay"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. A slow customer can take the whole fleet. Retries must not lose events or double them. And a receiver needs proof that a request is ours.</p>
+
+<h3>Keeping a slow customer from holding up others</h3>
+<p>Every request holds a connection until the endpoint answers or the time limit of {{timeout_s}} passes. Usually that is {{avg_latency_s}}. A customer whose endpoints all hang holds each connection for {{timeout_s}}, which is a great deal longer. {{fig:hog-bars}} puts it in numbers. The fleet holds {{fleet_slots}} and the usual load needs {{slots_needed}}. Take one big customer with {{hog_share_pct}} of all deliveries. If all its endpoints hang, it wants {{hog_slots}} for its first tries alone. Together that is {{shared_demand}}, which is {{shared_over}} what the fleet holds.</p>
+<figure data-figure="hog-bars"></figure>
+<p>That is only {{shared_over}} what the fleet holds, but it is demand above supply, and the planned headroom is already spent on the usual load. The queue grows for as long as the hang lasts, and connections go to jobs in the order they arrive, so healthy customers' jobs wait behind hung ones. Every customer slows down, not only the one at fault, and the hung customer's share of connections is far above its share of deliveries.</p><p> {{fig:hog-case}} follows the case through.</p>
+<figure data-figure="hog-case"></figure>
+
+<h4>Option 1: one shared pool</h4>
+<p>Every worker takes the next job from one queue. It is the simplest design, and the one the numbers just broke. Adding workers does not fix it, since the hung customer would take whatever we add, and capacity bought for a bad day sits idle on a good one.</p>
+
+<h4>Option 2: a queue and workers for each customer</h4>
+<p>Isolation between customers is real here, since one customer's hang holds only its own workers. But the cost is a set of workers for every customer, most of them idle. And inside one customer, one hung endpoint still starves that customer's other endpoints.</p>
+
+<h4>Option 3: lanes, with a limit for each endpoint and a pause</h4>
+<p>Jobs are split into lanes by endpoint. A worker only starts a job when its endpoint has room under a small limit of {{endpoint_cap}}. A job whose endpoint is full waits its turn, and the worker takes another. The limit only holds if one place counts an endpoint's open requests, so the lanes are partitions of the queue keyed by endpoint id, and each partition is read by one worker at a time under a lease. Every request to an endpoint then leaves from one worker, which counts them in memory. When a worker dies, its partitions pass to the others once the lease ends; a worker that is only stalled loses the lease and stops sending before it takes more, so for a moment an endpoint can see twice the limit, never more. {{fig:lane-path}} shows the decision. On top of the limit, an endpoint that fails several times in a row is paused, and a single probe request goes out after a wait to find out when it is back. While it is paused, its jobs are written to the waiting room with a due time, so they do not sit in the worker's memory.</p>
+<figure data-figure="lane-path"></figure>
+<p>With the limit, our hung customer can hold at most {{capped_slots}} however many jobs it has, and the fleet runs at {{isolated_util}}. That is a little over the {{target_util}} we planned, and well under the whole fleet. {{fig:hog-options}} compares the three.</p>
+<figure id="hog-options"><table class="compare">
+<thead><tr><th>One shared pool</th><th>A queue and workers for each customer</th><th class="picked">Lanes with a limit and a pause<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest to build</li><li>Spare capacity is shared</li></ul></td><td><ul><li>A hung customer holds only its own workers</li></ul></td><td class="picked"><ul><li>A hung endpoint holds a fixed few connections</li><li>One fleet serves everyone</li><li>Other endpoints of the same customer are safe too</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One hang slows every customer</li><li>More workers just feed the hang</li></ul></td><td><ul><li>Many idle workers</li><li>One hung endpoint still starves its own neighbours</li></ul></td><td class="picked"><ul><li>More logic in each worker</li><li>The hung customer's own events wait</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share the workers</figcaption></figure>
+<p><b>We choose lanes with a limit for each endpoint, and a pause after a run of failures.</b> The hung customer pays for its own trouble with delay, and nobody else notices.</p>
+<div class="talk"><p><b>Interviewer:</b> An endpoint is not dead, only slow. It answers in several seconds. What happens?</p><p><b>You:</b> It never fails, so it is never paused. The limit does the work: at most {{endpoint_cap}} are open to it at once, so it is sent no faster than the limit divided by its time to answer, and the rest wait in its lane. The slowness stays its own.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The hung customer's backlog grows.</b> While its lanes drain at {{hog_drain}} against {{hog_arrival}} arriving, about {{hog_backlog_hour}} build up in an hour, and it clears about {{hog_catchup_s}} after the endpoints answer normally. A pause takes the drain away, so the backlog is a little larger. Those events are delayed, never dropped. The queue holds only job references, and the bodies stay for {{payload_retention_days}}, far longer than a backlog of hours or the retry window of {{retry_window_h}}.</li>
+<li><b>A pause can hold a customer who was only briefly down.</b> The probe goes out after a wait that grows, and one success resumes the endpoint, so a short outage costs a short delay. On resume, the scheduler pulls that endpoint's waiting retries forward to now, so they drain at the limit instead of each sitting out its own wait, which by then can be as long as {{backoff_cap_s}}. {{fig:resume}} shows a paused endpoint coming back.</li>
+<li><b>A worker's memory is bounded.</b> It parks only a few jobs for each endpoint. Beyond that, jobs go to the waiting room with a due time soon after, so a hung endpoint cannot fill a worker and block the healthy endpoints that share its queue.</li>
+<li><b>A customer with many more endpoints.</b> The sum of its limits grows with them, so we also cap the customer's total, set from the same sum.</li>
+<li><b>A busy endpoint that is healthy.</b> At {{endpoint_cap}} open and {{avg_latency_s}} an answer, one endpoint takes at most the limit divided by its time to answer, and the big customer's endpoints, sharing {{hog_arrival}} between {{hog_endpoints}}, already need most of that at peak. So the limit is set for each endpoint from its own recent rate and time to answer, raised for a busy one and kept under the customer's total.</li>
+</ul>
+<figure data-figure="resume"></figure>
+
+<h3>Retrying without losing or doubling events</h3>
+<p>A failure must lead to another try, and a try must never be lost between the request and its record. {{fig:lifecycle}} shows the life of a delivery. It is queued, then sending. A success ends it. A failure sends it to waiting, where it stays until its due time, and then back to sending. If the window runs out it is failed.</p>
+<figure data-figure="lifecycle"></figure>
+
+<h4>Option 1: sleep inside the worker</h4>
+<p>The worker waits out the delay and tries again. It is trivially simple, and it cannot work: {{pending_retries}} are waiting at any moment, and if each held one of a worker's open slots while it slept, the whole fleet holds only {{fleet_slots}}. A restart also loses every sleeping retry.</p>
+
+<h4>Option 2: put the job back in the same queue with a delay</h4>
+<p>This keeps one queue, but a job due much later sits among jobs due now. The queue either blocks behind it or passes it through workers again and again until its time comes. Waits here run up to {{backoff_cap_s}}, far beyond what a queue's delay is meant for.</p>
+
+<h4>Option 3: a store of due times and a scheduler</h4>
+<p>A failed delivery is written as a row with its due time, in an index by that time. The scheduler reads what is due and puts those jobs back. The store holds {{pending_retries}} rows, which is {{pending_bytes}}, small enough for one keyed store. The wait starts at {{backoff_base_s}}, grows by a factor of {{backoff_factor}} each time, and is capped at {{backoff_cap_s}}. The cap is reached after {{cap_steps}}, and the window holds {{max_retries}} in all. {{fig:backoff}} shows how it grows, and why every wait is moved by a random amount. If every failing delivery of an endpoint waits the same time, they all come back at the same moment when it recovers. A random amount of up to about a quarter either way spreads them out.</p>
+<figure data-figure="backoff"></figure>
+<figure id="retry-options"><table class="compare">
+<thead><tr><th>Sleep in the worker</th><th>Requeue with a delay</th><th class="picked">A store of due times and a scheduler<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing extra to build</li></ul></td><td><ul><li>One queue to run</li></ul></td><td class="picked"><ul><li>Waits cost a row, not a worker</li><li>Survives any restart</li><li>Due times can be any length</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Workers are busy sleeping</li><li>A restart loses every retry</li></ul></td><td><ul><li>Late jobs block or churn the queue</li><li>Long delays are not what queues are for</li></ul></td><td class="picked"><ul><li>A store and a scheduler to run</li><li>A scheduler failure delays retries</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to wait before a retry</figcaption></figure>
+<p>{{fig:retry-options}} compares them. <b>We choose the store of due times, with exponential waits moved by a random amount.</b> A retry costs a row and nothing else while it waits, and the waits spread the load instead of repeating it.</p>
+<p>The hard part is what happens at a crash. {{fig:crash}} shows a worker that posts, gets a success, and dies before recording it. The job comes back when its lease runs out, and the endpoint gets the same event again. We cannot tell a crash after a success from a lost reply, so we cannot promise exactly once. Delivery is at least once, and every request carries the event id and the delivery id, so the receiver can tell a repeat. {{fig:repeat}} shows what it does.</p>
+<figure data-figure="crash"></figure>
+<figure data-figure="repeat"></figure>
+<div class="talk"><p><b>Interviewer:</b> Why not promise exactly once and be done?</p><p><b>You:</b> Because only the receiver can make an effect happen once. We can't see inside its handling, and a timeout leaves us unsure whether it ran. So we give it an id that does not change across tries, and it keeps the ids it has seen, at least as long as we keep bodies, since a replay can come that late.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The scheduler dies.</b> Retries wait until another scheduler runs. Both read the same index and claim rows with a lease, so one that dies after claiming leaves rows that become due again when the lease ends. The delay is the lease plus a scan period.</li>
+<li><b>The scheduler dies after putting a job back and before marking the row.</b> The job is sent again, which the receiver sees as a repeat of the same delivery id. {{fig:scheduler-dies}} shows it.</li>
+<li><b>A lease shorter than a request.</b> If a worker's lease on its jobs ran out while a request still waited, another worker would send the same job with the first still open. The lease is set well above {{timeout_s}}, with room to sign and record, so only a dead or stalled worker's jobs are handed on.</li>
+<li><b>A receiver that does not check ids.</b> It acts twice. We give it the ids and say so in the guide, but we cannot make it check.</li>
+<li><b>A recovering endpoint.</b> Jitter spreads the returning retries, and the limit on each endpoint holds the rest back, so a recovery is not a flood.</li>
+</ul>
+<figure data-figure="scheduler-dies"></figure>
+
+<h3>Proving a request is ours</h3>
+<p>Anyone can post to a customer's url. The customer needs a way to tell our request from a forged one, and a captured real one from a fresh one. {{fig:signing}} shows a signed request and what the receiver decides on three arrivals.</p>
+<figure data-figure="signing"></figure>
+
+<h4>Option 1: a shared token in a header</h4>
+<p>The token is easy to check. But it is the same on every request, so one captured request gives it away, and it says nothing about the body: anyone with it can send any body.</p>
+
+<h4>Option 2: a signature over the body</h4>
+<p>The receiver works the signature out from the body and the secret and compares. A forged or changed body fails. But a captured request stays valid for ever, so it can be replayed at any time.</p>
+
+<h4>Option 3: a signature over the timestamp and the body</h4>
+<p>The signed text is the timestamp joined to the body. The receiver works out the signature from the secret, compares it in constant time, and also checks the timestamp is no older than {{sign_tolerance_s}}. A changed body fails the first check, and a captured request fails the second once it is old. Every try gets a fresh timestamp and signature, so a retry hours later is not rejected for being old.</p>
+<figure id="sign-options"><table class="compare">
+<thead><tr><th>A shared token</th><th>A signature over the body</th><th class="picked">A signature over the time and the body<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Trivial to check</li></ul></td><td><ul><li>A changed body is caught</li><li>The secret is never sent</li></ul></td><td class="picked"><ul><li>A changed body is caught</li><li>An old capture is refused</li><li>The secret is never sent</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One capture gives it away</li><li>Says nothing about the body</li></ul></td><td><ul><li>A capture is valid for ever</li></ul></td><td class="picked"><ul><li>Needs clocks that roughly agree</li><li>A capture still works inside the tolerance</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to prove a request is ours</figcaption></figure>
+<p>{{fig:sign-options}} compares them. <b>We choose the signature over the timestamp and the body.</b> It is the only one that stops both a forged body and an old capture, and it costs only a clock check on the receiver's side. For rotation, an endpoint has two secrets valid at once. We send a signature for each, and the customer retires the old one after it has switched.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone captures a request and sends it again straight away. Is that caught?</p><p><b>You:</b> Not by the signature, since it is still valid and young. That is what the event id is for: it is the same, so the receiver drops it as a repeat. The signature proves who sent it, and the id proves we have seen it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Clocks differ.</b> A receiver whose clock is far off refuses every request. We keep the tolerance at {{sign_tolerance_s}} in both directions, and the customer sees the refusals in its attempt log and fixes its clock. Making the tolerance wider for everyone would widen the replay window too.</li>
+<li><b>A leaked secret.</b> Anyone can sign. The customer rotates it, and the old one stops working as soon as they retire it. Secrets are kept in a separate store and read by reference.</li>
+<li><b>Replay inside the tolerance.</b> Allowed by the signature, caught by the event id.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The delivery fleet, when many endpoints slow down at once</td><td>Open connections near the fleet's total, queue age rising for every customer</td><td>Lower the limit for each endpoint, add workers, pause the worst endpoints sooner</td></tr>
+<tr><td>One customer's backlog</td><td>Age of the oldest job in its lanes</td><td>Tell the customer, keep the backlog queued, let it drain after recovery</td></tr>
+<tr><td>The retry scheduler</td><td>Rows past their due time, growing</td><td>Run more schedulers on the same index, shorten the lease</td></tr>
+<tr><td>The attempt log, the largest store</td><td>Write latency, size against the retention</td><td>Partition by customer and day, shorten retention for big customers</td></tr>
+<tr><td>Receivers that do not drop repeats</td><td>Customers reporting double effects</td><td>Offer the delivery id more prominently, and a test button that sends repeats</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>At least once over exactly once.</b> A crash can repeat a request, and the receiver has to drop it, in exchange for never losing an event.</li>
+<li><b>Lanes with a limit.</b> A hung customer's own events wait, and in exchange nobody else notices. The workers carry more logic.</li>
+<li><b>A store of due times.</b> One more store and a scheduler to run, so retries cost a row and survive every restart.</li>
+<li><b>No order.</b> Retries and parallel lanes reorder events, and in exchange a stuck event never blocks the ones behind it.</li>
+<li><b>A tolerance on signatures.</b> A capture works for a few minutes, and in exchange clocks need not agree exactly.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from accepted to first try, at p50 and p99, and the share of first tries that fail.</li>
+<li>Open connections against what the fleet holds, and which endpoints hold the most.</li>
+<li>Age of the oldest job in each lane, and the number of paused endpoints.</li>
+<li>Retries past their due time, and how many deliveries end failed.</li>
+<li>The share of refusals that look like clock or signature trouble.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Optional ordering for one endpoint, with a lane that sends one at a time.</li>
+<li>A customer-facing alert when its endpoint is paused or failing.</li>
+<li>Batching several events in one request for chatty senders.</li>
+<li>A test button that sends a sample event and a deliberate repeat.</li>
+</ul>
+</section>

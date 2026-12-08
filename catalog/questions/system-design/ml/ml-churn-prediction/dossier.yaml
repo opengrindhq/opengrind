@@ -1,0 +1,209 @@
+schema: 1
+scale:
+  - 'About {{subscribers}} pay, and about {{monthly_churn_pct}} leave in a month, which is {{monthly_churners}}, or {{weekly_churners}}.'
+  - 'Marketing can reach {{list_capacity}}, which is {{list_share}} of subscribers. About {{list_churners}} of them leave, a lift of {{lift}}.'
+  - 'A cancel counts if it is requested within {{label_window_days}} of a snapshot. {{pending_cancels}} already have a cancel scheduled, {{pending_share}} of a month''s cancels.'
+  - 'Training uses {{training_rows}} from a year of snapshots, {{training_bytes}} in all. Scoring everyone takes {{scoring_core_s}}, so {{scoring_cores}} fits the batch window of {{batch_window_hours}}.'
+clarifications:
+  - question: What counts as a subscriber leaving?
+    answer: A paying subscriber who ends the subscription by their own choice. Failed card payments are handled by another team.
+  - question: Who acts on the output, and how often?
+    answer: The marketing team, once a week, on a list they can reach {{list_capacity}} from.
+  - question: What can marketing offer?
+    answer: A discount or a free month. Each offer costs money, so a long list of the wrong people is a loss.
+  - question: How many subscribers are there and how many leave?
+    answer: About {{subscribers}}, and about {{monthly_churn_pct}} leave in a month.
+  - question: Does a cancel take effect at once?
+    answer: No. Many people press cancel and stay until the end of the billing period, so some are already leaving when you look.
+    figures: ['timeline:dates']
+  - question: Do you need a live score?
+    answer: No. A weekly score is enough, as long as the list lands before marketing plans its week.
+  - question: May we withhold the offer from some people?
+    answer: Yes, a small random share of the list.
+  - question: What is outside this question?
+    answer: Designing the offers, the creative work, billing, and leaving caused by failed cards.
+approaches:
+  - id: falling-hours
+    name: Rank by falling viewing
+    idea: Rank people by the drop in hours watched over the last month against their own level over the last quarter, and remove those with a cancel scheduled.
+    keyInsight: A baseline that needs no training. It is the fallback, and every later model must beat it.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: one-signal-model
+    name: A classifier on a random split
+    idea: Train a classifier on all rows, split at random, and report accuracy.
+    keyInsight: Right instinct for a ranking, wrong test. Rows of one person land on both sides, and accuracy ignores the top of the list.
+    commonMistakes:
+      - Never saying how big the list is
+  - id: risk-list-with-group
+    name: Trees on snapshots, a capped list, and a random group with no offer
+    idea: A weekly snapshot gives every subscriber a row with features cut at that date. Boosted trees score them and a list builder removes scheduled cancels and recent contacts, keeps the top of the list, and draws a small random group to be withheld. Labels are final after the window. A time split and a shadow run gate a refresh, and the random group measures what offers do.
+    keyInsight: The label follows from the window, the model is judged at the list size, and the random group is the only honest read of what an offer changes.
+    strong: true
+    commonMistakes:
+      - Ranking by risk and assuming every offer saves the person it reaches
+wrongApproaches:
+  - id: random-split
+    idea: Split the rows at random into training and test, and report accuracy.
+    whyWrong: The same person appears on both sides, and later weeks leak into the past. Accuracy is high because most people stay, and says nothing about the top of the list.
+    counterexample: A model that scores everyone as staying is right most of the time and finds no one worth a call.
+    probe: If almost everyone stays, what does a model that always says stays look like on your test?
+    figures: ['load']
+  - id: cancel-flow-features
+    idea: Use visits to the cancel page and a cancel scheduled flag as features, since they predict leaving so well.
+    whyWrong: They exist only because the person has already decided. The model looks excellent offline and finds people too late to help.
+    counterexample: A person opens the cancel page ten days after the snapshot. A feature counted later would include that visit.
+    probe: Which of your features could exist before the person has made up their mind?
+    figures: ['timeline']
+  - id: newest-as-stayers
+    idea: Train on the newest snapshots too, treating everyone who has not cancelled yet as a stayer.
+    whyWrong: Their window has not passed, so recent leavers are counted as stayers and the model learns that recent signs of leaving are safe.
+    counterexample: A snapshot from last week has a label that will not be known for another three weeks.
+    probe: When is the label for last week's snapshot final?
+    figures: ['pipeline']
+  - id: risk-equals-save
+    idea: Send offers to the highest risk and assume each one saves its person.
+    whyWrong: A person who leaves anyway, or who would stay anyway, wastes the offer. Risk ranks who may leave, not who an offer would change.
+    counterexample: A heavy user with a steady habit has a low score and stays either way, while a person whose use is falling stays only if offered.
+    probe: Of the people you send an offer to, how many would have stayed without it?
+    figures: ['cases']
+hints:
+  - level: 1
+    text: What exactly must the model predict, and for which date?
+    when: They name a model before saying what counts as a positive.
+  - level: 2
+    text: At the moment of scoring, which of your features could not yet exist?
+    when: They use features from the decision itself or from after the snapshot.
+  - level: 3
+    text: When does a row become safe to train on?
+    when: They use the newest snapshots, or split at random.
+  - level: 4
+    text: Marketing reaches a tiny share of subscribers. Which metric looks at only that share?
+    when: They report accuracy or area under the curve alone.
+  - level: 5
+    text: Of the people on your list, how would you find out how many an offer actually changed?
+    when: They assume every offer works.
+deepDives:
+  - question: What is your label, and what may a row use?
+    goodAnswer: A cancel request inside a fixed window from the snapshot date, with features cut strictly before it. Scheduled cancels and cancel flow events are dropped, a row is final only after the window, and the newest weeks stay unlabelled. Names the faults, which are delay, a cancel followed by a quick return, and offers that changed past labels, and says how each is handled. Features come from the stored snapshot that scoring also reads, with a weekly comparison against a fresh recomputation. For the push, the late days fall after some people decided, so falling hours look sharper and offline precision rises while the list finds no one sooner. The weekly comparison as of the snapshot date flags those rows, and the week is rebuilt before it trains or scores.
+    push: 'The snapshot job ran late one week and counted viewing up to the morning it ran, after the snapshot date. What moves offline and in the list, and how would you notice?'
+    figures: ['timeline', 'example', 'pipeline']
+  - question: Why this model, and what would you compare it with?
+    goodAnswer: Starts from the rule on falling hours as a baseline and fallback, adds a simple model as a second baseline, and chooses boosted trees for mixed features, missing values and interactions, cheap to train and to score. Works out that scoring everyone fits one core in the window, so no stages are needed. Maps the score to a chance on a later slice and checks it by band. For the push, those people were offered and the offer lowered their cancels, so a band is read only on rows not offered in their window, which at the top means the withheld group, weighted by the inverse of the withheld share.
+    push: 'In the newest month, listed people in the top band cancelled far less often than the score said. Is the score wrong?'
+    figures: ['model-path', 'list-steps']
+  - question: Marketing can contact a few hundred thousand people. How do you make the list, and how do you judge it?
+    goodAnswer: Judges the list by precision at its size and lift on a later period, since the team acts only on the top. Removes scheduled cancels and recent contacts, caps the list, and draws a random group before sending. Works out how small a share of a month's cancels one list can ever cover.
+    push: Someone asks for the area under the curve to be the headline number. What do you say?
+    figures: ['list-steps', 'load']
+  - question: Your list is full of people likely to leave. How do you know the offers help?
+    goodAnswer: Separates the chance of leaving from the chance an offer changes the outcome. Keeps a small random share of the list with no offer, compares offered against withheld on the main metric, and checks it against the cost of an offer. Ranks by effect only once the group shows it differs between people. Names the limits, which are a few lost saves each week, a small group per slice, and a month to read. For the push, the offer deferred cancels past the window rather than preventing them, so both arms are followed for another window and the net value counts a save only for the months it lasted.
+    push: 'The free-month offer cut cancels inside the window by more than break-even, yet well past the window the offered and withheld groups have lost about the same share. What happened, and what is the offer worth?'
+    figures: ['cases', 'holdout-size']
+followUps:
+  - question: A big release changes how people watch. What happens to your model?
+    goodAnswer: Feature spreads and the histogram of scores move first, a week after the release. The precision check arrives a month later. Retrain sooner on the newest final snapshots and shadow-score the candidate before it replaces the live model.
+    figures: ['drift']
+  - question: The snapshot job is late one week. What does marketing get?
+    goodAnswer: The rule on the last good snapshot, or the previous list, so the week is not lost. Alert the owner, and check row counts and the comparison with a fresh recomputation before using the late snapshot.
+    figures: ['serve']
+  - question: Marketing says people cancel and rejoin to get an offer. What changes?
+    goodAnswer: Track the rejoin rate after an offer as a guardrail, tighten eligibility so recent leavers are not offered, and ask whether the offer itself is the cause.
+  - question: How often do you retrain, and why not weekly?
+    goodAnswer: Monthly. Labels only become final after the window, so a weekly run would add almost no new final data. A shift is covered by checks and a sooner retrain.
+    figures: ['learn']
+  - question: What breaks first as the base grows?
+    goodAnswer: The snapshot job and the training data volume, not scoring. Sample for training, partition the snapshot by week, and keep the scorer a single pass.
+    figures: ['diagram']
+rubric:
+  - dimension: framing
+    strong: Asks who acts and how often, defines a positive as a cancel request in a fixed window from a snapshot, rejects stopped viewing and a visit to the cancel page for a reason, and says that likely to leave is not the same as saved by an offer.
+    weak: Starts with a model, uses accuracy, or treats every cancel flow event as the target.
+  - dimension: dataAndFeatures
+    strong: Logs both dates of a cancel, builds weekly snapshots with features cut at the date, drops scheduled cancels and cancel flow events, waits out the window before labelling, and names delay, noise and the effect of past offers. Reads scoring and training from the same stored rows and checks a sample against a recomputation.
+    weak: Lists generic usage features with no date, uses the newest rows as stayers, or leaks the decision into the features.
+  - dimension: modelChoice
+    strong: Starts from a rule baseline, compares a simple model, and picks boosted trees for a stated reason. Sums the scoring cost to show no stages are needed, and checks the score as a probability by band.
+    weak: Names a deep model from memory, builds stages the numbers do not need, or has no baseline.
+  - dimension: evaluation
+    strong: Splits by time, judges the list by precision at its size, lift and slices, treats area under the curve as a rough check, and names how offline sets mislead. Gates a refresh with offline checks and a shadow run, and a new design with a randomized experiment split by subscriber, with guardrails and stop rules. Knows the logs cannot show what an offer changes.
+    weak: Random split and accuracy only, no guardrails, or assumes every offer saves its person.
+  - dimension: servingAndMonitoring
+    strong: Sizes the weekly batch, falls back to the rule, watches feature spreads and score histograms weekly and precision a month late, retrains monthly, and names the loop where offers change future labels.
+    weak: Treats the model as finished once trained, or has no plan for a late list or a shift in viewing.
+  - dimension: communication
+    strong: Moves from the goal to the label, the data, the model and the test in order, and keeps the board and the talk in step.
+    weak: Jumps between training and the list, or gives a long list of features with no order.
+neverReveal:
+  - uplift
+  - holdout
+  - time-based validation
+  - leakage
+  - calibration
+  - gradient-boosted
+safeWords:
+  - {for: uplift, say: how much an offer changes what a person does}
+  - {for: holdout, say: a small random group that gets no offer}
+  - {for: time-based validation, say: testing on a later period than training}
+  - {for: leakage, say: a feature that knows the answer from the future}
+  - {for: calibration, say: making a score match later outcomes}
+  - {for: gradient-boosted, say: a model made of many small decision trees}
+interviewerNotes: >-
+  About six minutes for framing, nine for the data, ten for the model, eleven for the deep dive and six for evaluation and
+  monitoring. Most candidates name a classifier at once. Let them, then ask what a positive is and for which date. The
+  strongest signals are the fixed window, features cut before the snapshot, a split by time, judging the list at its size,
+  and seeing that a risk score does not say who an offer would change. Push on whichever they skip. Do not spend the
+  deep-dive time on model architecture: a clear reason for trees beats a long comparison. Keep the last six minutes for
+  evaluation and drift, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the team that acts. They read a short list once a week, so the model is judged on the top of a ranking, not
+    on everyone. A prediction needs a date: the chance that this person cancels within a month of this day. That date fixes
+    the label, what a row may use, and when a row can be trusted. Then see that likely to leave is not the same as would be
+    saved by an offer, and that only a random group with no offer can show the difference.
+  prerequisites:
+    - What a label, a feature and a training example are
+    - The difference between ranking and classifying
+    - Why a test set must come after the training set in time
+    - What precision is
+  analogies:
+    - A doctor with a few appointments a day. The list is the people she can see, so what matters is how many of them really need care.
+    - A garden with a few buckets of water. Watering a plant that will live anyway, or one that will die anyway, is water wasted.
+  lesson:
+    - ask: Marketing reads one list a week. Walk this week's list from the snapshot to their tool. Who acts, and how would you know a prediction was right?
+      goal: Follows the stored snapshot rows through the scorer, which today ranks by a rule on falling hours, and the builder that keeps only the top that fit, to the list marketing reads; says marketing acts weekly on a short list, defines a positive as a cancel inside a fixed window from a date, and asks about size and what an offer is.
+      figures: ['diagram:start']
+    - ask: Here is one subscriber's dates. What may a snapshot row use, and what is its label?
+      goal: Cuts the features at the snapshot date and leaves out the cancel page and the cancel button, because they exist only once the person has decided, and labels by a request inside the window.
+      figures: ['diagram:row', 'timeline:dates', 'timeline']
+    - ask: How do the logs become rows a model can learn from?
+      goal: Stores the weekly snapshot rows that the scorer reads and builds examples from those same rows, so training sees what scoring saw; joins each to the cancel records once its window has passed, and says the newest weeks are unlabelled, not stayers.
+      figures: ['diagram:data', 'pipeline', 'example', 'load']
+    - ask: Would you train on people with a cancel already scheduled?
+      goal: Removes them from the snapshot and from the list, because their label is nearly certain and they would swamp the real signal, and sends them to marketing by rule from the cancel records.
+      figures: ['diagram:pending', 'pipeline']
+    - ask: What is your first model, and what replaces it?
+      goal: Keeps the rule on falling hours as the baseline every model must beat and as the fallback, compares a simple model, chooses trees for a stated reason, and maps the score to a chance on a later slice so a band reads as a share of leavers.
+      figures: ['diagram:score', 'model-path']
+    - ask: Marketing can reach a small slice of everyone. How do you make the list and judge it?
+      goal: Drops people already leaving and anyone listed this month, caps the list, draws the random group after the cap so it is a sample of exactly who would be offered, and judges by precision at the list size on a later period.
+      figures: ['diagram:lists', 'list-steps']
+    - ask: Here are four subscribers with their scores. Whom would you send an offer to?
+      goal: Sees that a risk score does not say whom an offer changes, keeps a random group with no offer, leaves rows offered from their own list out of training so listed people do not learn to look safe, and weights the withheld rows by their logged chance.
+      figures: ['diagram:effect', 'cases:people', 'cases', 'holdout-size']
+    - ask: Walk one week's list through the parts, then one month of learning.
+      goal: Walks both flows and says they meet in the stored snapshot rows, the cancel records and the registry, and that training lags by the label window.
+      figures: ['diagram:learn', 'serve', 'learn']
+    - ask: A new model wins offline. What happens before it replaces the live one?
+      goal: Separates a routine refresh, which passes the offline gates and a shadow run checked by the monitor, from a new design, which needs an experiment split by subscriber whose arm is fixed once by a stable hash so no one sits in both arms.
+      figures: ['diagram:watch', 'arms']
+    - ask: A big release changes how people watch, or the snapshot comes late. What do you see, and when?
+      goal: Names feature spreads and the score histogram as the first signs and the precision check a month later, and falls back to the rule on the last good snapshot so the list still lands on time.
+      figures: ['diagram:watch', 'drift:periods', 'drift', 'fallback']
+  practiceVariants:
+    - change: The service has monthly and yearly plans.
+      teaches: The window and the snapshot rhythm depend on the plan, and a yearly plan gives few labels.
+    - change: Marketing can send three kinds of offer.
+      teaches: The random group becomes several arms, and the choice of offer is learned from them.
+    - change: The list must be made every day.
+      teaches: The snapshot becomes a daily job, labels still wait out the window, and the list builder needs a tighter contact rule.

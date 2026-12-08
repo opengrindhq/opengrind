@@ -1,0 +1,82 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: skus, label: Products in the catalogue, value: 200000, unit: products}
+    - {id: locations, label: Warehouses and shops, value: 400, unit: locations}
+    - {id: stocked_share, label: Share of products a location stocks, value: 10, unit: '%'}
+    - {id: movements_per_day, label: Stock movements a day, value: 10000000, unit: movements/day}
+    - {id: peak_factor, label: Peak traffic over average, value: 6}
+    - {id: reads_per_day, label: Count reads a day, value: 200000000, unit: reads/day}
+    - {id: bytes_per_movement, label: Bytes per ledger row, value: 150, unit: bytes}
+    - {id: retention_years, label: Years the ledger is kept, value: 7, unit: years}
+    - {id: online_days, label: Days of ledger kept on the primary, value: 90, unit: days}
+    - {id: bytes_per_stock_row, label: Bytes per count row, value: 100, unit: bytes}
+    - {id: cache_entry_bytes, label: Bytes per cache entry, value: 64, unit: bytes}
+    - {id: primary_txn, label: Movement transactions one primary takes at most, value: 2000, unit: transactions/s}
+    - {id: target_util, label: Share of that we plan to use, value: 50, unit: '%'}
+    - {id: lock_ms, label: Time a count row stays locked per movement, value: 10, unit: ms}
+    - {id: ms_per_s, label: Milliseconds in a second, value: 1000, unit: ms}
+    - {id: hot_rate, label: Movements per second on one promo row at peak, value: 150, unit: movements/s}
+    - {id: cache_lag_s, label: How far the cache runs behind the store, value: 2, unit: s}
+    - {id: cache_node_qps, label: Reads one cache node serves at most, value: 50000, unit: reads/s}
+    - {id: retry_pct, label: Share of movements sent twice by retries, value: 2, unit: '%'}
+    - {id: cover_days, label: Days of demand one supplier order covers, value: 28, unit: days}
+    - {id: counts_per_year, label: Physical counts of each stocked row a year, value: 2, unit: counts}
+    - {id: mismatch_pct, label: Share of counts that find a real mismatch, value: 2, unit: '%'}
+    - {id: count_s, label: Time a bin count takes, value: 1800, unit: s}
+    - {id: replay_rate, label: Ledger rows replayed per second, value: 50000, unit: rows/s}
+    - {id: approve_pct, label: Share of mismatches large enough to need approval, value: 10, unit: '%'}
+  formulas:
+    - {id: write_qps, label: Movements per second, formula: movements_per_day / DAY, unit: movements/s}
+    - {id: peak_write_qps, label: Movements per second at peak, formula: write_qps * peak_factor, unit: movements/s}
+    - {id: read_qps, label: Count reads per second, formula: reads_per_day / DAY, unit: reads/s}
+    - {id: peak_read_qps, label: Count reads per second at peak, formula: read_qps * peak_factor, unit: reads/s}
+    - {id: read_write_ratio, label: Reads for each movement, formula: reads_per_day / movements_per_day, unit: x}
+    - {id: stock_rows, label: Count rows kept, formula: skus * locations * stocked_share / 100, unit: rows}
+    - {id: movements_year, label: Ledger rows written in a year, formula: movements_per_day * 365, unit: rows}
+    - {id: ledger_year_bytes, label: Bytes of ledger written in a year, formula: movements_year * bytes_per_movement, unit: bytes}
+    - {id: ledger_total_bytes, label: Bytes of ledger over the retention period, formula: ledger_year_bytes * retention_years, unit: bytes}
+    - {id: ledger_online_bytes, label: Bytes of ledger kept online, formula: movements_per_day * online_days * bytes_per_movement, unit: bytes}
+    - {id: stock_bytes, label: Bytes of count rows, formula: stock_rows * bytes_per_stock_row, unit: bytes}
+    - {id: cache_bytes, label: Memory to cache every count row, formula: stock_rows * cache_entry_bytes, unit: bytes}
+    - {id: cache_nodes, label: Cache nodes with one spare, formula: ceil(peak_read_qps / (cache_node_qps * target_util / 100)) + 1, unit: nodes}
+    - {id: db_load_share, label: Share of one primary used at peak, formula: 100 * peak_write_qps / primary_txn, unit: '%'}
+    - {id: growth_room, label: Growth before the primary passes its plan, formula: primary_txn * target_util / 100 / peak_write_qps, unit: x}
+    - {id: row_limit, label: Movements per second one locked row can take, formula: ms_per_s / lock_ms, unit: movements/s}
+    - {id: hot_over_row, label: The promo rate against what one row takes, formula: hot_rate / row_limit, unit: x}
+    - {id: hot_slots, label: Parts to split a hot count across, formula: ceil(hot_rate / (row_limit * target_util / 100)), unit: parts}
+    - {id: stale_units, label: Units a hot row moves while the cache is behind, formula: hot_rate * cache_lag_s, unit: units}
+    - {id: dup_per_day, label: Repeated movements a day without a key, formula: movements_per_day * retry_pct / 100, unit: movements/day}
+    - {id: reorder_lines_day, label: Supplier order lines a day, formula: stock_rows / cover_days, unit: lines/day}
+    - {id: counts_day, label: Physical counts a day, formula: stock_rows * counts_per_year / 365, unit: counts/day}
+    - {id: moves_per_row_day, label: Movements per count row per day, formula: movements_per_day / stock_rows, unit: movements}
+    - {id: overlap_share, label: Share of counts that overlap a movement on that row, formula: 100 * moves_per_row_day * count_s / DAY, unit: '%'}
+    - {id: mismatches_day, label: Real mismatches found a day, formula: counts_day * mismatch_pct / 100, unit: mismatches/day}
+    - {id: overlap_counts_day, label: Counts a day that overlap a movement, formula: counts_day * overlap_share / 100, unit: counts/day}
+    - {id: approvals_day, label: Adjustments a day that need approval, formula: mismatches_day * approve_pct / 100, unit: adjustments/day}
+    - {id: replay_day_s, label: Time to replay one day of ledger, formula: movements_per_day / replay_rate, unit: s, aside: true}
+    - {id: replay_year_s, label: Time to replay a year of ledger, formula: movements_year / replay_rate, unit: s, aside: true}
+    - {id: rows_per_sum, label: Ledger rows behind one count over the retention period, formula: moves_per_row_day * 365 * retention_years, unit: rows, aside: true}
+    - {id: sum_rows_s, label: Ledger rows read per second if every read sums them, formula: rows_per_sum * peak_read_qps, unit: rows/s, aside: true}
+rubric:
+  strong:
+    - Records every change as a movement and keeps the count as a second record written in the same transaction
+    - Makes a retried movement safe with a unique key and refuses an outflow that would take a count below zero
+    - Sizes the hot row from its lock time and splits it, instead of adding servers
+    - Serves display reads from a cache fed by changes, and makes shipping decisions on the store
+    - Corrects a count with an adjustment worked out against the ledger position, never by overwriting the count
+    - Says how counts are checked against the ledger and rebuilt, and what that costs in time
+  weak:
+    - Keeps only a count that is updated in place, so nothing explains a change
+    - Sums the whole ledger on every read
+    - Sets the count to the counted number while stock is still moving
+    - Triggers reorders from a poll or a nightly scan with no guard against a second order
+    - Never says what a retry or a lost reply does
+commonMistakes:
+  - Updating the count in place with no movement row, so a mismatch can never be explained
+  - Recording a movement and changing the count in two separate steps, so a crash between them leaves them apart
+  - Giving a device retry no key, so one sale is counted twice
+  - Overwriting the count with the counted number while sales continue
+  - Raising a reorder every time a low count is seen, so one shortage places many orders
+  - Showing the cached count as the one that decides whether a shipment can go
+vocabulary: [stock movement, ledger, count row, projection, idempotency key, unique constraint, row lock, outbox, change stream, reorder point, cycle count, adjustment, snapshot, replay, hot row, N+1]

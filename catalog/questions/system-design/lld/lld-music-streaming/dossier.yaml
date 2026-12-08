@@ -1,0 +1,347 @@
+schema: 1
+clarifications:
+- question: Do we play real audio or know how long a song is?
+  answer: No. A song has no length. It ends when the caller says it ended, and nothing reads a clock.
+- question: Is there more than one listener, or a login?
+  answer: One listener, no accounts. Everything belongs to the one player.
+- question: Can a song have several artists or sit on several albums?
+  answer: No. One artist and one album, both plain text.
+- question: Should anything be saved between runs?
+  answer: No. Everything is in memory.
+- question: Do we need search, likes or ratings?
+  answer: No. Those are out of scope.
+- question: How many songs can there be?
+  answer: A few thousand at most. A scan over all of them is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two taps on skip, but do not build for
+    it.
+- question: Should I write a main program or a demo?
+  answer: Not here. The tests call the MusicPlayer class directly.
+entities:
+- class: MusicPlayer
+  responsibility: The front door the tests call. It passes each call along and turns nothing into each method's empty answer,
+    and it holds no rule of its own.
+- class: Library
+  responsibility: Owns the songs on offer and the named lists of them, so that taking a song away is one call that keeps both
+    in step.
+- class: Catalog
+  responsibility: The songs by id in the order they were added. It answers whether an id exists and lists the songs of an
+    album or an artist.
+  optional: true
+- class: Playlists
+  responsibility: Named lists of song ids, each in the order songs were added, with no repeats and a way to forget a song
+    everywhere.
+  optional: true
+- class: Song
+  responsibility: One song with its id, artist and album. A plain value that never changes once made.
+  optional: true
+- class: Player
+  responsibility: Starts a song. It asks how to move on, moves the place, and logs the play in one method, so no path starts
+    a song without logging it.
+- class: PlayQueue
+  responsibility: A list of song ids and the place in it. Played songs stay, upcoming is what follows the place, and moving
+    or removing touches only upcoming.
+- class: History
+  responsibility: The ids of the songs that have started, oldest first, written only when a song starts.
+  optional: true
+- class: PlaybackMode
+  responsibility: The rule for where playback goes next, as one replaceable part with a single method that answers with an
+    index and changes nothing. In Python it can be duck typing.
+  optional: true
+- class: Linear
+  responsibility: The plain rule. It goes to the next entry and stops after the last one.
+- class: RepeatOne
+  responsibility: Stays on the current song when it ended on its own, and otherwise leaves the choice to another rule without
+    copying it.
+  optional: true
+- class: Shuffler
+  responsibility: Turns songs and a seed into one fixed order with no chance in it, and knows nothing about the queue.
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: MusicPlayer keeps a list of ids, a number and a history list, and each method does its own work inline.
+  keyInsight: It passes the first stage, which is why people stop here. Each later rule becomes another branch in the method
+    that starts a song.
+  commonMistakes:
+  - Playlists that store copies of songs.
+  - The history written in more than one method.
+- id: queue-that-shrinks
+  name: A queue that loses songs as they play
+  idea: Pop the front of the list on each play and push the song into the history.
+  keyInsight: Current and upcoming become easy, but the way back is gone, and wrapping to the first entry needs a second copy
+    of the list.
+  commonMistakes:
+  - Reordering by rebuilding the whole list and losing the current song.
+  - Logging when the song is queued instead of when it starts.
+- id: queue-and-rules
+  name: A queue with a place, a log, and a rule for moving on
+  strong: true
+  idea: The catalog and the named lists live together on one side. The queue is a list of ids with a place in it, the history
+    is a second list, and one class starts a song. Where playback goes next is a small replaceable rule that returns an index.
+  keyInsight: The decision that keeps changing is where to go next. Give it its own class with one method that changes nothing,
+    and keep starting and logging in one place. A shuffle is a function of songs and a seed, kept apart from the queue it
+    reorders.
+  commonMistakes:
+  - A rule that moves the place or logs by itself, so the code is copied into each rule.
+  - A shuffle that uses chance, or that moves the song playing.
+wrongApproaches:
+- id: pop-on-play
+  idea: Remove each song from the front of the queue as it plays.
+  whyWrong: Played songs and the place are lost. Going back to the first entry later has nothing to go back to, and current
+    has to be stored apart.
+  counterexample: The listener wants to look back at songs that already played. What does your queue hold at that moment?
+  probe: After three plays, what does your queue contain, and where is the first song?
+  figures: [queue]
+- id: log-on-enqueue
+  idea: Add a song to the history as soon as it is queued.
+  whyWrong: A song that never plays is recorded, and a song that plays twice is recorded once.
+  counterexample: Queue a song, never play it, and read the history. Then queue it twice and play both.
+  probe: When exactly does a play go in the history in your code?
+  figures: [playnext]
+- id: flag-branches
+  idea: Keep a mode name on the player and branch on it inside the method that starts a song.
+  whyWrong: Every new way of moving on edits the method that starts and logs a song, and the branches interact.
+  counterexample: A new way of moving on arrives. Count the methods you have to open.
+  probe: If the rule for what plays next changed tomorrow, which methods would you edit?
+  figures: [modes, classes-map]
+- id: random-shuffle
+  idea: Shuffle the upcoming songs with the language's random generator.
+  whyWrong: The same request gives a different order each time, so nothing can be checked, and the languages disagree.
+  counterexample: Shuffle twice with the same seed and compare the two orders.
+  probe: How would a test know the order your shuffle should give?
+  figures: [shuffle]
+- id: songs-in-queue
+  idea: Store whole song objects in the queue instead of ids.
+  whyWrong: A song taken away from the catalog lingers in the queue as a copy, and the two drift apart.
+  counterexample: Queue a song, then take it out of the catalog. What does the queue hold, and what does the catalog say?
+  probe: What does your queue store for each entry, and who owns the song?
+  figures: [classes:base]
+hints:
+- level: 1
+  text: What is the smallest thing that must remember where playback is? Try to draw it before any catalog code.
+  when: Their classes are drawn but nothing clearly owns the place in the queue.
+- level: 2
+  text: Does the history grow when a song is queued or when a song starts? Try keeping those two lists apart.
+  when: The history and the queue are tangled, or the history is written in several places.
+- level: 3
+  text: Does the queue need to read a song's artist or album, or is an id enough? Who should answer whether an id exists?
+  when: The queue code reads song details.
+- level: 4
+  text: Ask what would change if the way of choosing the next song changed. Which class would you open, and how many methods?
+  when: Choosing the next song is a chain of branches inside the method that starts a song.
+- level: 5
+  text: Let a small object with one method answer with the index to start next, or -1, and keep starting and logging in one
+    place.
+  when: They see the problem but copy the move-and-log code into each rule.
+deepDives:
+- question: Walk me through play_next when the queue has run out. What has changed when it returns?
+  goodAnswer: >-
+    Nothing. The player asks for the next index, gets nothing, and returns before it moves the place or writes the
+    history. A song queued afterwards plays next.
+  stage: play-queue
+  push: >-
+    A song is queued after the end. Which entry does the next play_next start, and why does keeping the place as a number
+    make that free?
+  figures: [place]
+- question: When does a play go in the history, and which calls must never add to it?
+  goodAnswer: >-
+    When a song starts, in the one method that moves the place and reads the song. Reading current, upcoming or
+    history, a refused enqueue, and a play that starts nothing never add to it.
+  stage: play-queue
+  push: >-
+    current is read ten times between two plays. Show me why none of those reads can reach the history, and which method
+    is the only writer.
+  figures: [playnext]
+- question: Two taps on skip arrive at the same moment. What goes wrong and how would you protect it?
+  goodAnswer: >-
+    Both read the same place and both start the same song, so it is logged twice. Reading the place, moving it and
+    logging must be one step, which is one method of the player, so one lock on the player around every method, readers
+    included, is enough.
+  stage: play-queue
+  push: >-
+    A shuffle reads the upcoming songs, orders them and writes them back. What does an enqueue in between do, and how long
+    must the lock be held?
+  figures: [playnext]
+- question: A song is taken out of the catalog while it is queued. What do the playlists, the queue and the history show?
+  goodAnswer: >-
+    The playlists lose it and keep the order of the rest. The queue holds ids and is left alone, so the song still
+    plays, and the history is never touched. One method keeps the catalog and the lists in step.
+  stage: library
+  push: >-
+    Now the removed song should be skipped when its turn comes. Where does that check go, and what does the history show
+    afterwards?
+  figures: [classes:playlists]
+- question: How does a move work while a song is playing, and what happens to the place?
+  goodAnswer: >-
+    Positions count along the upcoming songs, so a position becomes an index by adding the place and 1. Both positions
+    are checked first, the song is removed and inserted, and the place never changes, so the current song plays on.
+  stage: reorder
+  push: >-
+    The move names a position past the end of the upcoming songs. What has changed in the queue when it returns false?
+  figures: [queue, classes:reorder]
+- question: How does your shuffle give one order for one seed, and which songs does it touch?
+  goodAnswer: >-
+    A fixed arithmetic step turns the seed into a swap position for each index from the end down to 1. It takes
+    only the upcoming songs and hands back an order, and the queue replaces its upcoming part with it. The played songs and
+    the current one never move.
+  stage: reorder
+  push: >-
+    A second kind of shuffle must keep songs by one artist apart, but the queue holds only ids. What does the new part need,
+    and who can give it?
+  figures: [shuffle]
+- question: When one song repeats, how does a song ending differ from the listener skipping on, and where is that decided?
+  goodAnswer: >-
+    The rule for moving on is told whether the song ended on its own. Only the repeat-one rule acts on that, and
+    otherwise it asks the rule it wraps. A skip passes false, so it always moves to the next entry.
+  stage: modes
+  push: >-
+    One song is on repeat and nothing has played yet. What does song_finished do, and which check stops it?
+  figures: [modes]
+- question: In the mode where everything repeats, what do upcoming and the history show after the wrap?
+  goodAnswer: >-
+    The place goes back to the first entry, which is started and logged like any other. Upcoming still shows only
+    the entries after the place, and an empty queue still plays nothing.
+  stage: modes
+  push: >-
+    The queue repeats and is empty. Which line keeps play_next from failing or going round forever?
+  figures: [modes, place]
+followUps:
+- question: A listener wants one song on repeat, or the whole queue on repeat. What changes?
+  goodAnswer: >-
+    Where playback goes next is its own part, so each way of repeating is a new class and the queue knows nothing
+    about it. Starting and logging stay in the one method that already does them.
+  twist: repeat-modes
+  figures: [modes, classes:modes]
+- question: Playback should stop after a number of songs the listener picks. Where does that go?
+  goodAnswer: >-
+    One more rule for moving on that wraps the rule in force and counts the songs started, then answers -1 at the
+    limit. The queue and the history are not touched.
+  twist: sleep-timer
+  figures: [classes:modes]
+- question: Shuffle should avoid putting two songs by the same artist side by side when it can. How would you add it?
+  goodAnswer: >-
+    A second kind of shuffle beside the first, still a function of songs and a seed. The queue holds only ids, so
+    it needs a way to ask the catalog for a song's artist.
+  twist: spread-shuffle
+  figures: [shuffle, classes:reorder]
+- question: Two listeners share the catalog and each has a queue, a history and a repeat mode of their own. What changes?
+  goodAnswer: >-
+    The catalog and the playlists stay shared. The player, with its queue, history and mode, is made once for each
+    listener, so the front class holds a map from listener to player. Nothing was a singleton.
+  twist: two-listeners
+  figures: [classes]
+- question: A song removed from the catalog should be skipped when its turn comes. How would you do that?
+  goodAnswer: >-
+    The check moves to the moment a song is about to start, where the player asks the library, and it skips on if
+    the song is gone. Only songs that really started reach the history.
+  twist: gone-songs
+  figures: [playnext]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: >-
+    A play at the end of the queue changes nothing, a read never adds to the history, and a refused move leaves
+    the queue as it was. Each guards a rule that is easy to break silently.
+  figures: [place, queue]
+rubric:
+- dimension: modelling
+  strong: Finds the queue as a list with a place, keeps ids rather than songs in it, and keeps the history, the catalog and
+    the lists as parts with one job each.
+  weak: A queue that loses songs as they play, song objects copied into the queue, or one class that does everything.
+- dimension: extensibility
+  strong: The rule for moving on is one replaceable part, and the shuffle is a function apart from the queue. New twists land
+    as new classes or one changed class, and they can say which classes stay untouched.
+  weak: Each new way of playing adds a branch to the method that starts a song.
+- dimension: correctness
+  strong: Each play is logged once when a song starts, refused requests change nothing, upcoming positions count from the
+    place, and one seed gives one order.
+  weak: Plays logged on enqueue or on read, a place that moves on a refused call, or a shuffle that touches the song playing.
+- dimension: codeQuality
+  strong: Small classes named after their jobs, one place that starts and logs a song, insertion order kept on purpose, and
+    sentinels only at the outer class.
+  weak: Long methods with copied move-and-log code, empty strings passed between inner classes, and names that do not say
+    what a thing does.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer
+    does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks the questions that decide how the queue behaves first, says what each class will not do, and names what is
+    left out.
+  weak: Codes in silence, or talks about audio and accounts nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- Library
+- PlayQueue
+- PlaybackMode
+- Linear
+- RepeatOne
+- RepeatAll
+- Shuffler
+- sleep
+- timer
+interviewerNotes: 'The marks are in three places: whether the queue is a list with a place in it that keeps played songs,
+  whether starting a song and logging it happen in one method, and whether the rule for what plays next is its own small part.
+  Most candidates start with Album and Artist classes and a queue that pops songs as they play; let them say it, then ask
+  what an Artist object does and what is left in the queue after three plays. In an implementation round keep to the stage
+  that is open: do not hint at playlists, reordering or repeating early, and when a stage''s tests pass, give the next stage
+  in a sentence or two. Save time for the twists: repeating shows whether the rule for moving on is really apart, and stopping
+  after a number of songs shows whether they see the same move a second time. If their code passes but the rule for moving
+  on sits inside the method that starts a song, the twists are where they find out; do not tell them before. A candidate who
+  asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from the place, not the nouns. A queue is a list and a number that says which entry is playing. Songs
+    that have played stay in the list, so upcoming is just what follows the number. A play is an event, so the history is
+    a second list that grows only when a song starts, and one method does both the starting and the logging. What changes
+    later is where the number goes next, so that decision gets its own small home that only answers with an index. The second
+    idea is about ids: the queue holds ids and the catalog answers whether one exists, so taking a song away cannot leave
+    a stale copy behind. The third is that a shuffle is a function of songs and a seed, so one seed always gives one order.'
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it a question
+  - Removing and inserting in a list by index
+  analogies:
+  - A playlist on a shelf of records. The queue is a row of sleeves with a finger on the one that is playing, and the finger
+    moves while the row stays.
+  - A rule card says where the finger goes next. Changing the card never changes the row or the logbook.
+  practiceVariants:
+  - change: Repeat one song, or the whole queue.
+    teaches: Adding a rule as a new part that returns an index, instead of a branch in the method that starts a song.
+  - change: Stop after a chosen number of songs.
+    teaches: The same wrapping move, with a count kept in the rule.
+  - change: Skip songs that have left the catalog when their turn comes.
+    teaches: Moving a check to the moment a song starts, where the catalog is already asked.
+  lesson:
+  - ask: A listener skips on to the next song, with s1 and s2 queued and s1 playing. Follow that one call through the classes.
+    goal: Says the player asks the rule for moving on where to go and gets an index, moves the place, reads the song there and logs it, and that a negative index means nothing starts and nothing changes.
+    figures: [playnext]
+  - ask: Open the queue. Four songs are queued and two have played. What does it hold now, and where is the first song?
+    goal: Keeps played songs in the list with a number for the place, so upcoming is the part after it.
+    figures: [queue]
+  - ask: Open the player. Each play is logged once. Which call writes the history, and which calls never do?
+    goal: Starts a song and logs it in one method, so a read or a refused call never logs.
+    figures: [playnext]
+  - ask: Open the part that keeps the songs. Where do the songs live, and where does the queue live?
+    goal: Puts the songs on one side and the queue on the other, and says the queue holds ids, not songs.
+    figures: [queue]
+  - ask: Where can the place be, and what does each call do once the queue has run out?
+    goal: Gives every call an answer in each state, and says a play at the end returns the empty string and changes nothing.
+    figures: [place]
+  - ask: Albums and playlists arrive. A song sits in two playlists and in the queue, and it leaves the catalog. What did that change touch, and what does each one show afterwards?
+    goal: Removes it from the catalog and every playlist in one method, keeps the others' order, and leaves the queue and history alone.
+    figures: [classes:playlists]
+  - ask: A song still to come moves while another plays, and the upcoming songs can be shuffled. What did that change touch, and how would a test know which order a shuffle gives?
+    goal: Adds the place and 1 to a position, checks both positions before changing anything, never moves the place, and makes the shuffle a function of the songs and a seed, handed only the upcoming part, which the queue then replaces.
+    figures: [classes:reorder, shuffle]
+  - ask: A listener wants one song on repeat, or the whole queue. What did that change touch, and how does a finished song differ from a skip?
+    goal: Gives the rule for moving on its own part that returns an index and is told whether the song ended, with repeat one wrapping another rule.
+    figures: [classes:modes, modes]
+safeWords:
+- {for: strategy, say: a part that can be swapped}
+- {for: Library, say: the part that keeps the songs}
+- {for: PlayQueue, say: the queue}
+- {for: PlaybackMode, say: the rule for moving on}
+- {for: Linear, say: the usual way on}
+- {for: RepeatOne, say: repeating one song}
+- {for: RepeatAll, say: repeating the whole queue}
+- {for: Shuffler, say: the part that orders songs}
+- {for: sleep, say: stopping later}
+- {for: timer, say: a limit}

@@ -1,0 +1,207 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Route messages from publishers to the subscribers of each topic, so a slow subscriber holds up no one and a late one gets nothing old.
+
+scenario:
+  opener: Design a publish-subscribe system.
+  brief: >-
+    An application wants its parts to talk through named topics. A publisher sends a message to a topic, and every
+    subscriber that follows the topic gets its own copy, which it takes when it is ready. Some subscribers are slow,
+    and they must never hold up a publisher or anyone else. A subscriber that joins late gets only what is published
+    after it joined. Build the classes behind the PubSub class described below. How you split the work between them
+    is up to you.
+
+signature:
+  kind: class
+  name: PubSub
+  constructor:
+    - {name: capacity, type: int}
+  methods:
+    - name: subscribe
+      params:
+        - {name: subscriber, type: string}
+        - {name: topic, type: string}
+      returns: bool
+      stage: publish-and-poll
+      about: Makes the subscriber follow the topic. False if nothing was changed.
+    - name: publish
+      params:
+        - {name: topic, type: string}
+        - {name: message, type: string}
+      returns: int
+      stage: publish-and-poll
+      about: Sends the message to every subscriber of the topic and returns how many it was queued for.
+    - name: poll
+      params:
+        - {name: subscriber, type: string}
+      returns: string
+      stage: publish-and-poll
+      about: "Takes the subscriber's oldest waiting message, like news:hello, or returns the empty string if none is waiting."
+    - name: pending
+      params:
+        - {name: subscriber, type: string}
+      returns: int
+      stage: publish-and-poll
+      about: How many messages are waiting for the subscriber.
+    - name: unsubscribe
+      params:
+        - {name: subscriber, type: string}
+        - {name: topic, type: string}
+      returns: bool
+      stage: unsubscribe
+      about: Stops the subscriber following the topic. False if nothing was changed.
+    - name: dropped
+      params:
+        - {name: subscriber, type: string}
+      returns: int
+      stage: unsubscribe
+      about: How many of the subscriber's messages were thrown away because its queue was full.
+    - name: subscribe_latest
+      params:
+        - {name: subscriber, type: string}
+        - {name: topic, type: string}
+      returns: bool
+      stage: latest-only
+      about: Like subscribe, but for this topic only the newest waiting message is kept for the subscriber.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: subscribe
+    stage: publish-and-poll
+    text: >-
+      subscribe makes a subscriber follow a topic and returns true. Names are any non-empty strings, and nothing has to be
+      created first. One subscriber may follow many topics, and one topic may have many subscribers. subscribe returns
+      false and changes nothing when either name is empty or the subscriber already follows that topic.
+    ask: Do topics and subscribers have to be created first, and what if someone subscribes twice?
+    answer: No, a name is enough. Subscribing twice to the same topic is refused and changes nothing, so no one gets a message twice.
+  - id: late-joiners
+    stage: publish-and-poll
+    text: >-
+      A subscriber gets only the messages published to a topic after it subscribed. A message published to a topic that
+      nobody follows is gone. publish returns how many subscribers the message was queued for at that moment.
+    ask: Does a subscriber that joins late see anything published before it joined?
+    answer: No. It gets only what is published after it subscribes. A message to a topic nobody follows is simply lost.
+  - id: one-queue
+    stage: publish-and-poll
+    text: >-
+      Each subscriber has one queue for all its topics, in the order the messages were published. poll hands out the
+      oldest waiting message as the topic, a colon and the body (news:hello), and removes it. A body may be any string,
+      including the empty one. poll never waits: when nothing is waiting it returns the empty string at once. pending
+      says how many messages are waiting.
+    ask: In what order does a subscriber get its messages, and what does it get when there are none?
+    answer: One queue per subscriber across all its topics, oldest first, as topic colon body. With nothing waiting, poll returns the empty string right away.
+  - id: bounded
+    stage: publish-and-poll
+    text: >-
+      A subscriber's queue holds at most capacity messages, the constructor's number; a capacity below 1 counts as 1.
+      When a message arrives at a full queue, the oldest waiting message is thrown away to make room and the new one is
+      queued. publish never waits, and it still counts that subscriber. A full queue changes nothing for other subscribers.
+    ask: What happens when a subscriber is too slow and its messages pile up?
+    answer: Each queue has a fixed size. When it is full, the oldest waiting message is thrown away. The publisher never waits, and nobody else notices.
+  - id: bad-requests
+    stage: publish-and-poll
+    text: >-
+      Nothing throws. For a subscriber that has never subscribed, poll returns the empty string and pending returns 0.
+      publish to an empty or unknown topic returns 0.
+    ask: What should happen on a request that can't be met?
+    answer: Nothing throws. poll returns the empty string, pending and publish return 0, and subscribe returns false.
+    volunteer: true
+  - id: unsubscribe
+    stage: unsubscribe
+    text: >-
+      unsubscribe stops a subscriber following a topic and returns true. From then on no message of that topic reaches it:
+      the ones already waiting in its queue are removed, and its other messages keep their order. It returns false and
+      changes nothing if the subscriber does not follow that topic, including when either name is empty or unknown. The
+      subscriber may subscribe again later, and then gets only new messages.
+    ask: When a subscriber leaves a topic, what happens to that topic's messages already waiting for it?
+    answer: They are removed, so nothing of that topic reaches it after it leaves. Its other messages stay, in order.
+  - id: dropped
+    stage: unsubscribe
+    text: >-
+      dropped returns how many messages the subscriber's queue has thrown away because it was full, counted since it first
+      subscribed. Messages removed by unsubscribe are not counted. A subscriber keeps its queue and its count after it
+      unsubscribes from everything. dropped returns 0 for a subscriber that has never subscribed.
+    ask: Can a subscriber find out how many messages it lost?
+    answer: Yes, the number thrown away because its queue was full. Messages removed when it leaves a topic don't count.
+  - id: latest-mode
+    stage: latest-only
+    text: >-
+      subscribe_latest follows a topic like subscribe, but for that topic the subscriber keeps only the newest waiting
+      message. When a message of that topic arrives while one of the same topic is still waiting, the waiting one is
+      removed and the new one goes to the back of the queue. If none is waiting, the message is queued as usual. It is
+      refused in the same cases as subscribe, and following the topic already, in either way, counts. To change the way
+      a topic is followed, unsubscribe first.
+    ask: How does keeping only the latest message work, and where does the new one go in the queue?
+    answer: A new message of that topic replaces the one still waiting, and goes to the back. With none waiting it is queued as usual.
+  - id: latest-room
+    stage: latest-only
+    text: >-
+      A replacement keeps the queue's size, so it throws nothing away and is not counted by dropped. A message of that
+      topic that replaces nothing joins a full queue as any message does, throwing away the oldest. A late joiner still
+      gets no old message: subscribe_latest delivers nothing at once.
+    ask: Does a replacement ever throw a message away, and does a new follower get the last message at once?
+    answer: A replacement never throws anything away. A new follower gets nothing until the next message is published.
+
+stages:
+  - id: publish-and-poll
+    title: Publish and poll
+    goal: Subscribers follow topics, and each gets its own copy of every new message, in a queue no one else can fill.
+    minutes: {machine-coding: 45, implementation: 20}
+  - id: unsubscribe
+    title: Leaving and lost messages
+    goal: A subscriber can stop following a topic while messages wait, and can see how many it lost.
+    minutes: {machine-coding: 35, implementation: 15}
+  - id: latest-only
+    title: Only the latest
+    goal: A subscriber can ask to keep only the newest waiting message of a topic.
+    minutes: {machine-coding: 25, implementation: 15}
+
+twists:
+  - id: latest-only
+    say: Some subscribers only care about the newest price on a topic, not every one. Add a way to keep just the last message per topic. What changes?
+    listenFor:
+      - How a message enters a queue is a replaceable part chosen for each subscription, so publish doesn't change.
+      - A replacement doesn't grow the queue, so it never throws a message away.
+    stage: latest-only
+  - id: retained
+    say: A subscriber that joins should get the topic's last message straight away, if there was one. Where does that go?
+    listenFor:
+      - The topic keeps its last message, even while nobody follows it.
+      - It is asked for, so it doesn't break the rule that late joiners get nothing old.
+      - The retained message enters the queue the same way any message does.
+  - id: acknowledgements
+    say: A message must not be lost if the subscriber crashes after taking it. It should stay until the subscriber says it is done. What changes?
+    listenFor:
+      - Taking a message moves it to an in-flight set with an id, and an acknowledgement removes it.
+      - A message not acknowledged in time goes back to the queue, and the subscriber must cope with seeing it twice.
+  - id: wildcards
+    say: Subscribers want to follow every topic under sport, like sport.anything. How would you add that?
+    listenFor:
+      - Finding the followers of a topic moves from one map lookup to a match over patterns, or a tree of topic parts.
+      - A subscriber whose two patterns both match still gets one copy.
+  - id: real-threads
+    say: Now each subscriber runs on its own thread and is called back with each message. How is delivery kept apart?
+    listenFor:
+      - One delivery thread per subscriber drains its own queue, and waits on a condition while the queue is empty.
+      - A publisher holds a queue's lock only to add one message, so it never waits for a slow callback.
+      - A callback that throws or hangs harms only its own thread, and unsubscribe stops that thread cleanly.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns "nothing" into each method's answer. A broker keeps the topics and one
+    bounded mailbox per subscriber. A topic knows only who follows it now, so a late joiner is simply not on its list, and
+    publishing puts a copy in each follower's mailbox and returns at once. A full mailbox throws away its oldest message
+    instead of making the publisher wait. How a message enters a mailbox is a small replaceable mode chosen per
+    subscription, so keeping only the latest message is a new mode and no change to publish.
+
+hints:
+  - level: 1
+    text: Give each subscriber a queue of its own, and let publish only add to queues. What could a slow reader hold up then?
+    when: stuck on where to start
+  - level: 2
+    text: A topic only needs to know who follows it right now. Someone who subscribes later is not on that list yet, so there is nothing old to hold back.
+    when: unsure how to keep old messages from late joiners
+  - level: 3
+    text: Decide what a full queue does before you write publish, and put that rule in the queue itself. The publisher must never wait.
+    when: publish has grown branches for full queues

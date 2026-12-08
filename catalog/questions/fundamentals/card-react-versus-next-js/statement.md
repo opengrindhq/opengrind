@@ -1,0 +1,1 @@
+What is the difference between React and Next.js, and when would you pick Next.js over using plain React? Why is Next.js said to support server-side rendering when React alone does not give it to you?

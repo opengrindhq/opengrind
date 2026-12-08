@@ -1,0 +1,3 @@
+Design a bot that reads the changes in a pull request and leaves review comments on them, flagging likely bugs, risky patterns, and places where the code could be made faster or simpler. Engineers open pull requests all day across many repositories, and the comments must arrive quickly enough that the author is still working on the change. Developers stop trusting a bot that repeats noise, so precision matters as much as coverage.
+
+Cover how a pull request is split into pieces small enough for the model, how the bot gathers surrounding code and project rules as context, how it avoids posting duplicate or low-value comments, how suggested fixes are checked before they are shown, and how you would measure whether the comments are actually accepted by the team.

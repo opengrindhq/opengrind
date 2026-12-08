@@ -1,0 +1,289 @@
+schema: 1
+
+# What the requirements do not answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Are status names case sensitive, and how are they written?
+    answer: They are plain strings used exactly as given, in lower case, like todo and in-progress.
+  - question: Is a person a record with a login, or only a name?
+    answer: Only a name. Logins, permissions and teams are out of scope, and anyone may move any task.
+  - question: Can a task be deleted, or moved to another project?
+    answer: No. Tasks and projects are never removed, and a task stays in the project it was added to.
+  - question: Do tasks have priorities, comments or descriptions?
+    answer: No. A task has a title, an owner, a due day and a status, and nothing else is needed.
+  - question: What is a due day, and do I need real dates?
+    answer: A whole number, and today is a whole number too. No calendar and no clock are needed.
+    figures: [late:tasks]
+  - question: How many tasks can there be?
+    answer: A few thousand at most. A scan over all of them is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two people on one task, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the TaskManager class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: TaskManager
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: Tracker
+    responsibility: The one class that sees projects, tasks and the rules. It gives out ids, checks every request before changing anything, writes the log and answers the reports.
+  - class: Project
+    responsibility: A named group that keeps its tasks in the order they were added, so a report can look at one project.
+  - class: Task
+    responsibility: One piece of work with its title, owner, due day, current status and the list of moves that led here. It remembers but does not decide.
+  - class: Workflow
+    responsibility: The allowed moves as data. It answers whether one status may follow another and can be given one more move, and it knows nothing about tasks.
+  - class: Change
+    responsibility: One move as a small record of the old status, the new status and who made it, which writes its own log line.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: TaskManager keeps maps of statuses and logs and checks each move with a chain of ifs inside move.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule is another branch in move, and the reports are tangled in with the rules.
+    commonMistakes:
+      - The log line written before the move is checked.
+      - The same status check copied into the reports.
+  - id: class-per-status
+    name: A class for every status
+    idea: Each status becomes a class with a method that says which statuses may follow it, and a task holds the object for its current status.
+    keyInsight: Many classes, but they differ only by a list of names. The set of statuses is fixed at compile time, so a status the team invents while running has no home.
+    commonMistakes:
+      - Each status class repeating the same move code.
+      - A task that changes its own status, so no single place writes the log.
+  - id: rules-as-data
+    name: A table of moves, and one class that checks and records
+    strong: true
+    idea: A small class holds the allowed moves as a map from a status to the statuses that may follow it. The tracker owns the projects and tasks, asks that class one question for each move, and writes a record of the move on the task.
+    keyInsight: The thing that changes is the set of allowed moves, so it is data in one place and not branches in the code. A new status is a new row, and moving a task, the log and the reports never change. Checking everything before changing anything keeps a refused move from leaving a line behind.
+    commonMistakes:
+      - A separate list of known statuses that must be kept in step with the table.
+      - Sorting the project's own list for the late report and losing the order tasks were added in.
+
+wrongApproaches:
+  - id: if-chain
+    idea: Check a move with a chain of ifs on the old and the new status inside move.
+    whyWrong: Every new move edits the same method, and the rule cannot be read or tested apart from the task it is applied to.
+    counterexample: The team asks for one more allowed move between two statuses. How many places do you have to open to add it, and can you test it without making a task?
+    probe: If the list of allowed moves changed tomorrow, which methods would you edit?
+    figures: [table, classes:moves]
+  - id: status-classes
+    idea: Make a class for each status that knows which statuses may follow it.
+    whyWrong: The classes differ only by data, and the set of statuses is fixed when the code is written.
+    counterexample: The team invents a status while the program is running. Which class do you add, and when does the program learn about it?
+    probe: What does the Review class do that a row in a table does not?
+    figures: [table, life]
+  - id: log-before-check
+    idea: Write the log line and set the new status first, then check whether the move was allowed and undo it if not.
+    whyWrong: A refused move has already changed something, and the undo can be forgotten or fail.
+    counterexample: Move a task from todo straight to done. It returns false, but what is in the log and what is the task's status now?
+    probe: After a move that is refused, what has changed in your design?
+    figures: [move]
+  - id: fixed-enum
+    idea: Make the statuses a fixed enum and the moves a switch over it.
+    whyWrong: A new status needs a code change and a new build, and the check must be edited each time.
+    counterexample: A team wants a status that no one planned for. Where does it come from at run time?
+    probe: How would a caller add a status without changing your code?
+    figures: [newmoves:calls, table]
+  - id: sort-the-project-list
+    idea: Sort the project's own list of tasks by due day to answer the late report.
+    whyWrong: It loses the order the tasks were added in, which other answers need, and the list is shared.
+    counterexample: Sort a project's tasks by due day for some answer, then ask for the tasks of the project. Is that list still in the order they were added?
+    probe: When you sort tasks to answer a question, what happens to the list you read from?
+    figures: [late]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single place in your code knows whether one status may follow another?
+    when: Their classes are drawn or written but the check for a move is spread over several methods or lives inside the task.
+  - level: 2
+    text: Imagine one more allowed move arriving next week. What would you have to open?
+    when: They answered level 1 but still write the check as branches.
+  - level: 3
+    text: Could the allowed moves be written down as data you look up, rather than as code you read?
+    when: They see the problem but not the shape of the answer.
+  - level: 4
+    text: A task should remember where it is and how it got there, but should not decide where it may go. Keep the rules apart from what a task remembers.
+    when: The task or the tracker holds the rules inline.
+  - level: 5
+    text: Each log line needs the old status, the new one and who. Keep that as one small record rather than a finished string.
+    when: The log is a list of strings built in several places.
+
+deepDives:
+  - question: Walk me through adding a task with an empty title. What has changed when it returns, and what id does the next task get?
+    goodAnswer: Nothing has changed. The checks run before the insert, and the id comes from the size of the map, so a refused request uses no id and the next task gets the number it would have had.
+    stage: tasks
+    push: >-
+      Tasks are never removed today. What happens to your ids the day a task can be deleted?
+    figures: [classes:base]
+  - question: Walk me through a move that is refused because it skips a status. What has changed when it returns?
+    goodAnswer: Nothing. The task is found, the name is checked and the rules are asked, and only on a yes is a record added and the status set. A refusal returns before either, so the log and the status are as they were.
+    stage: moves
+    push: >-
+      A task in review is moved to review again. Which line refuses it, and is that a special case in your code?
+    figures: [move, life]
+  - question: Where do the allowed moves live, and how is done made final?
+    goodAnswer: In one class, as a map from a status to a set of statuses. Done is a key with an empty set, so nothing follows it, and there is no special case in the code.
+    stage: moves
+    push: >-
+      Managers may reopen a done task, but nobody else may. Does that rule belong in the table, and if not, where?
+    figures: [table, life]
+  - question: Two people move the same task at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both read the old status, both are told yes, and both add a record, so the log shows two moves from one status. The check and the change must be one step, and each is already one method of the tracker, so one lock on it around every method, readers included, is enough.
+    stage: moves
+    push: >-
+      Your one lock now makes two teams on different projects wait on each other. What would you split, and what happens to the ids?
+    figures: [move]
+  - question: In what order are late tasks listed, and what happens to the project's own list when you build the report?
+    goodAnswer: By due day, earliest first, with equal days in the order added, which a stable sort gives for free. The report sorts a copy, so the project's list keeps its order.
+    stage: reports
+    push: >-
+      A task is due today. Is it late, and which comparison in your filter decides it?
+    figures: [late]
+  - question: A person has tasks in three projects. How do you list them in the order added, and how would you make it faster?
+    goodAnswer: Loop over the map of all tasks, which is kept in the order added, and keep those with that owner. If it is called often, keep a map from owner to a list of tasks, filled when a task is added.
+    stage: reports
+    push: >-
+      You added a map from owner to tasks. If a task could change owner, what else would every reassignment have to do?
+    figures: [classes:reports]
+  - question: What did allowing new moves change in your code, and what did it leave alone?
+    goodAnswer: One call that adds to the table, plus the calls that pass it along. Moving a task, the log and the reports did not change, because they only ask whether a move is allowed, and a record that is already written never changes.
+    stage: flows
+    push: >-
+      The team allows a move out of done. What happens to tasks that are already done, and to their logs?
+    figures: [newmoves, classes:flows]
+
+followUps:
+  - question: The team wants its own statuses, like blocked or qa, and its own moves between them. What changes?
+    goodAnswer: A new move is a new entry in the table of moves, and both ends become known at once. Tasks and the log do not change, because they only ask whether a move is allowed.
+    twist: custom-statuses
+    figures: [newmoves, table]
+  - question: Bugs and features are different kinds of task, and a bug needs a different set of moves. How would you do that?
+    goodAnswer: A task gets a kind, a name, and the tracker holds one table of moves for each kind and asks the one for the task. The check stays one call and the kinds differ only by data. A default kind keeps the old add call working.
+    twist: task-kinds
+    figures: [table, classes:moves]
+  - question: A task can have subtasks, and it can not be done until all of them are. Where does that go?
+    goodAnswer: One more check in the tracker, made when a task moves to done and before anything changes. A task knows its subtasks, and the table of moves is unchanged.
+    twist: subtasks
+    figures: [life, classes:moves]
+  - question: People can watch a task and should hear about each move. What do you add?
+    goodAnswer: A small listener interface. The tracker keeps the listeners of each task and tells them after a move has succeeded, so a refused move tells no one and the code that makes the move does not know who is listening.
+    twist: watchers
+    figures: [move]
+  - question: The last move of a task must be undoable. What do you keep?
+    goodAnswer: Nothing new. The last record already holds the old status. Undo as a new move would be refused for a move like review to done, so remove the last record and put the old status back, and say that the log then shows only what still stands.
+    twist: undo
+    figures: [move, life]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused move changes nothing and leaves no line, a move that skips ahead is refused, and a task due today is not late. Each guards a rule that is easy to break silently.
+    figures: [late, life]
+
+rubric:
+  - dimension: modelling
+    strong: Finds the tracker, project, task and the table of moves as parts with one job each, keeps a person as a name, and makes a move a small record.
+    weak: A class for every status, a Person class with no behaviour, or one class that does everything.
+  - dimension: extensibility
+    strong: The allowed moves are data in one place, so a new move or status is a row, and they can say which classes stay untouched for each change that arrives.
+    weak: Each new status or move is another branch in move, and a change means editing the check, the log and the reports together.
+  - dimension: correctness
+    strong: Refused requests change nothing and leave no line, no id is used by a refused add, a task due today is not late, and ties keep the order added.
+    weak: A log line for a refused move, an id used by a refused add, a done task listed as late, or a move to the same status let through.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, a file each where the language allows it, one place for each rule, and empty answers only at the outer class.
+    weak: Long methods with copied checks, an empty string passed between inner classes, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks about the moves that are allowed first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws people, permissions and comments nobody asked for while the main flow is unbuilt.
+
+# The pattern's name, the reference's classes, and the later stages' and twists' words: those unlock when the room shows them.
+neverReveal:
+  - state pattern
+  - workflow
+  - Workflow
+  - Tracker
+  - transition
+  - overdue
+  - blocked
+  - subtask
+  - watcher
+  - observer
+  - undo
+  - custom
+safeWords:
+  - {for: "state pattern", say: "keeping the allowed moves as a table"}
+  - {for: "workflow", say: "the table of allowed moves"}
+  - {for: "Workflow", say: "the part that holds the allowed moves"}
+  - {for: "Tracker", say: "the part that owns the projects and tasks"}
+  - {for: "transition", say: "a move from one status to another"}
+  - {for: "overdue", say: "late"}
+  - {for: "blocked", say: "a status the team adds"}
+  - {for: "subtask", say: "a smaller piece of a task"}
+  - {for: "watcher", say: "someone who wants to hear about a task"}
+  - {for: "observer", say: "telling listeners after a change"}
+  - {for: "undo", say: "taking back the last move"}
+  - {for: "custom", say: "the team's own"}
+
+interviewerNotes: >-
+  The marks are in two places: whether the allowed moves are data in one place and not branches in move, and whether a refused request changes nothing, leaves no line and uses no id. Most candidates start with a class for each status or a Person class; let them say it, then ask what a Review class does that a row in a table does not, and move on. In an implementation round keep to the stage that is open: do not hint at reports or at adding moves early, and when a stage tests pass give the next stage in a sentence or two. Save time for the twists: the team's own statuses is the one that shows the split, and subtasks show whether they see that a new rule belongs beside the others. If their code passes but the check for a move is a chain of ifs, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from what changes. A task manager with three fixed statuses can be written with a few ifs. But the questions that follow are all about the rules changing, a new status, a new kind of task, one more check before done. So the rules deserve their own home, written as data you can look up, and everything else should be able to ask whether a move is allowed without knowing how that is decided. The second idea is order. Check everything before changing anything, so a refused move leaves no line and no new status, and nothing has to be undone.
+  prerequisites:
+    - Maps from a key to a set, and what a lookup in one costs
+    - Composition, one object holding another and asking it a question
+    - What a stable sort keeps when two items are equal
+  analogies:
+    - A train timetable lists which stops may follow which. The conductor looks up the next stop, and adding a stop changes the timetable and not the conductor.
+    - A logbook line is written only after the captain says yes, so the book never shows an order that was refused.
+  lesson:
+    - ask: >-
+        ann adds the first task to a project. Follow that one call through the classes.
+      goal: >-
+        Checks the project, the title, the owner and the due day before an id is taken, so a refused add uses none, then makes the task and adds it to its project.
+      figures: [add]
+    - ask: >-
+        Open the part that sees projects and tasks. Who gives out a task's id?
+      goal: >-
+        Says ids come from one count across all projects, kept by the one class that sees every project and task.
+      figures: [add]
+    - ask: >-
+        Open the task and the project. What does a task have to remember, and what does a project know?
+      goal: >-
+        Names the title, owner, due day and status on the task, and says a project only knows its tasks, in the order added.
+      figures: [add]
+    - ask: >-
+        Tasks can now change status, and each move leaves a line in a log. What did that change touch, and in what order is a move checked and changed?
+      goal: >-
+        Finds the task, checks the name, asks the rules, and only on a yes adds the record and sets the status, so a refusal leaves nothing behind, with each move a small record of the old status, the new one and who made it, kept on the task, which writes its own line.
+      figures: [classes:moves, move]
+    - ask: >-
+        Which moves between statuses are allowed, and can a finished task come back?
+      goal: >-
+        Draws the four statuses and the five moves between them, and says nothing leaves done and staying put is not a move.
+      figures: [life]
+    - ask: >-
+        How would you keep the allowed moves, so that one more is a single change?
+      goal: >-
+        Keeps them as data, a map from a status to the set that may follow it, with done a key whose set is empty.
+      figures: [table]
+    - ask: >-
+        Reports now ask which work is late. What did that change touch, and which of three tasks are late on a day, in what order?
+      goal: >-
+        Keeps tasks that are not done and due before today, sorts a copy by due day, and lets a stable sort keep ties in the order added.
+      figures: [classes:reports, late]
+    - ask: >-
+        The team wants a status nobody planned for, and a way into it and out of it. What did that change touch?
+      goal: >-
+        Adds one call that puts a move in the table and makes both ends known, and says moving, the log and the reports stay as they are.
+      figures: [classes:flows, newmoves]
+  practiceVariants:
+    - change: Bugs need a different set of moves than features.
+      teaches: The same rule class used several times, one table for each kind, with no subclass of the task.
+    - change: A task cannot be done until its subtasks are.
+      teaches: One more check in the same place as the others, made before anything changes.
+    - change: People hear about each move of a task they watch.
+      teaches: Telling listeners after the change is made, without the code that moves a task knowing who they are.

@@ -1,0 +1,80 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: shoppers, label: Shoppers waiting on the sale page at the opening, value: 500000, unit: shoppers}
+    - {id: units, label: Units for sale, value: 5000, unit: units}
+    - {id: window_s, label: How long after the opening a press still counts as on time, value: 5, unit: s}
+    - {id: in_window_pct, label: Share of shoppers who press buy within that window, value: 90, unit: '%'}
+    - {id: first_second_pct, label: Share of shoppers who press buy in the very first second, value: 40, unit: '%'}
+    - {id: retry_factor, label: 'Requests each press sends, with retries and double clicks', value: 2, unit: requests}
+    - {id: gate_node_rps, label: Presses one gate node takes with room to spare, value: 25000, unit: req/s}
+    - {id: buckets, label: Parts the stock is split into, value: 50, unit: parts}
+    - {id: row_lock_ms, label: How long one update holds a database row's lock, value: 2, unit: ms}
+    - {id: key_ops, label: Changes per second one in-memory key or log partition takes, value: 100000, unit: ops/s}
+    - {id: db_writes, label: Writes per second the sale's own database takes, value: 10000, unit: writes/s}
+    - {id: hold_s, label: How long a winner has to pay, value: 300, unit: s}
+    - {id: pay_grace_s, label: Extra time a payment under way keeps its unit, value: 90, unit: s}
+    - {id: abandon_pct, label: Share of winners who never pay, value: 20, unit: '%'}
+    - {id: offer_s, label: How long a unit offered to the next in line is kept, value: 120, unit: s}
+    - {id: offer_rounds, label: Rounds of offers that settle nearly every unit, value: 2, unit: rounds}
+    - {id: waitlist_margin, label: Shoppers kept in line for each unit expected back, value: 2, unit: shoppers}
+    - {id: store_rps, label: Requests per second the whole store takes at its normal peak, value: 30000, unit: req/s}
+    - {id: refresh_s, label: How often a waiting page checks again, value: 5, unit: s}
+    - {id: bot_accounts, label: Accounts one reseller runs, value: 2000, unit: accounts}
+    - {id: edge_sites, label: Edge sites that serve the sale's files, value: 100, unit: sites}
+    - {id: entry_id_bytes, label: Bytes for one entry's id in a result file, value: 24, unit: bytes}
+  formulas:
+    - {id: entries, label: Shoppers who press buy within the window, formula: shoppers * in_window_pct / 100, unit: entries}
+    - {id: first_second, label: Presses in the first second, formula: shoppers * first_second_pct / 100, unit: presses}
+    - {id: peak_rps, label: Requests in the first second, formula: first_second * retry_factor, unit: req/s}
+    - {id: peak_over_store, label: The first second against the whole store's normal peak, formula: peak_rps / store_rps, unit: x}
+    - {id: gate_nodes, label: Gate nodes for the first second with one spare, formula: ceil(peak_rps / gate_node_rps) + 1, unit: nodes}
+    - {id: row_rate, label: Updates per second one stock row can take, formula: 1000 / row_lock_ms, unit: updates/s}
+    - {id: row_drain, label: Time one stock row needs to answer every entry, formula: entries / row_rate, unit: s}
+    - {id: peak_over_db, label: The first second against the sale database's writes, formula: peak_rps / db_writes, unit: x}
+    - {id: peak_over_key, label: The first second against one in-memory key, formula: peak_rps / key_ops, unit: x}
+    - {id: part_rps, label: Requests per second reaching one part of the stock, formula: peak_rps / buckets, unit: req/s}
+    - {id: part_load, label: One part's first second against what one key takes, formula: 100 * part_rps / key_ops, unit: '%'}
+    - {id: win_chance, label: Chance that one entry gets a unit, formula: 100 * units / entries, unit: '%'}
+    - {id: tokens_per_bucket, label: Units in each part of the stock, formula: units / buckets, unit: units}
+    - {id: entries_per_bucket, label: Entries that land in each part, formula: entries / buckets, unit: entries}
+    - {id: bucket_spread, label: How much one part's crowd typically differs from the average, formula: 100 / sqrt(entries_per_bucket), unit: '%'}
+    - {id: claim_s, label: Time to write every winner's hold, formula: units / db_writes, unit: s}
+    - {id: answer_s, label: 'Time from the opening until the result files are final, every gate alive', formula: window_s + claim_s, unit: s}
+    - {id: returns, label: Units that come back unpaid after the hold, formula: units * abandon_pct / 100, unit: units}
+    - {id: returns_per_bucket, label: Units that come back in each part, formula: tokens_per_bucket * abandon_pct / 100, unit: units}
+    - {id: second_returns_per_bucket, label: Units in each part that come back again after the offers, formula: returns_per_bucket * abandon_pct / 100, unit: units}
+    - {id: waitlist, label: Shoppers kept in line after the opening, formula: returns * waitlist_margin, unit: shoppers}
+    - {id: waitlist_per_bucket, label: Shoppers kept in line in each part, formula: waitlist / buckets, unit: shoppers}
+    - {id: told_no, label: Shoppers told within seconds that the sale is sold out, formula: entries - units - waitlist, unit: shoppers}
+    - {id: settled_s, label: Time until nearly every unit is paid for, formula: hold_s + offer_rounds * offer_s, unit: s}
+    - {id: page_reads, label: Sale page and file reads per second while shoppers wait, formula: shoppers / refresh_s, unit: reads/s}
+    - {id: checkout_rate, label: Checkouts per second if winners pay across the hold, formula: units / hold_s, unit: checkouts/s}
+    - {id: lookups, label: Result lookups per second if every page asked the database, formula: entries / refresh_s, unit: reads/s}
+    - {id: origin_reads, label: 'File fetches reaching the origin, each site fetching each part once a second', formula: edge_sites * buckets, unit: reads/s}
+    - {id: result_bytes, label: Size of one part's result file, formula: (tokens_per_bucket + waitlist_per_bucket) * entry_id_bytes, unit: bytes}
+    - {id: bot_fcfs_share, label: Share of the sale the reseller gets if the fastest go first, formula: '100 * min(bot_accounts, units) / units', unit: '%'}
+    - {id: bot_draw_units, label: Units the reseller expects if order within the window is by chance, formula: bot_accounts * units / entries, unit: units}
+    - {id: bot_accounts_needed, label: Accounts the reseller would need to do as well by chance, formula: 'min(bot_accounts, units) * (entries - bot_accounts) / (units - min(bot_accounts, units))', unit: accounts}
+rubric:
+  strong:
+    - Works out the first second against what one stock row, one in-memory key and the whole store can take, and lets the numbers pick the design
+    - Decides who gets a unit at a gate in front of the stock, so only winners ever write to it, and answers everyone within seconds
+    - Decides each part of the stock once, in a batch, by one owner, so no single row or key carries the crowd
+    - Keeps an exact, durable record of each numbered unit, so a crash or a failover can never sell one twice, and says how memory and the record are brought back into agreement
+    - Treats arrival order inside the first seconds as noise, orders presses by chance, and limits each account, card and address
+    - Gives unpaid units a fixed life and passes them to the next in line, and keeps the sale on parts the rest of the store does not share
+  weak:
+    - Decrements one stock row in the main database for every click
+    - Keeps the count only in a cache whose copy lags, and trusts it after a failover
+    - Serves whoever arrives first, so the fastest scripts and the nearest shoppers win
+    - Lets shoppers wait a minute or more for an answer, or never says when it is sold out
+    - Runs the sale on the store's own servers and database, so the spike slows every other page
+commonMistakes:
+  - Letting every click reach one stock row, so the row's lock queues the whole crowd
+  - Taking the count from a cache whose copy is behind, so a failover sells the last units twice
+  - Taking the money before the unit is secured, so thousands of shoppers are charged and refunded
+  - Ordering by arrival time in the first second, which rewards network distance and scripts
+  - Holding unpaid units with no end time, so the sale stalls with stock left
+  - Sharing servers, database and limits with the rest of the store, so the sale takes it down
+vocabulary: [flash sale, oversell, hot row, row lock, sold out, waitlist, hold, idempotency key, bulkhead, edge cache, lottery, stock bucket, reconciliation, fairness window, purchase limit, bot]

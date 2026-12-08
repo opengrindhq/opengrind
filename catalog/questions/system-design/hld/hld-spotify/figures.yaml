@@ -1,0 +1,589 @@
+format: 1
+
+given:
+  track_ids: ['tr-4402', 'tr-9017']
+  lengths: [213, 188]
+  user_ids: ['u-2071', 'u-5530']
+  playlist_ids: ['pl-318', 'pl-775']
+  versions: [7, 8, 9]
+  played: [214, 12]
+  count_after: 30
+  arrived: ['2026-11-05 09:20:11', '2026-11-05 09:20:14']
+  days: ['2026-11-05']
+  day_plays: [48210, 9154]
+  positions: [93, 41]
+  saved: ['2026-11-05 09:21:00', '2026-11-05 09:19:30']
+  refused: "403"
+  saved_ok: "204"
+  countries: ['IN', 'DE']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one press of play from the player to the audio}
+  - {id: search, role: answer, label: finding a track}
+  - {id: data, role: answer, label: what the audio store keeps}
+  - {id: delivery, role: answer, label: sending audio from near the listener}
+  - {id: rates, role: answer, label: the same track at three rates}
+  - {id: library, role: answer, label: playlists and where each listener stopped}
+  - {id: counting, role: answer, label: counting plays off the play path}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Player, kind: client, layer: 0, note: plays for one listener, hover: 'The phone, laptop or speaker a listener plays from'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: 'takes calls, not audio', hover: Takes every call except audio pieces}
+    - {id: edge, label: Edge, kind: edge, layer: 1, reveal: delivery, note: sends audio from nearby, hover: 'Servers near listeners that send the audio pieces, because no set of our own servers could send that much'}
+    - {id: playback, label: Playback, kind: service, lane: read, layer: 2, note: says what may play, hover: Checks the right to play in the listener's country and hands out the list of pieces}
+    - {id: shield, label: Shield, kind: cache, layer: 2, reveal: delivery, note: catches what edges miss, hover: 'One cache between the edge sites and the audio store, so a miss at many sites reads the store once'}
+    - {id: search, label: Search service, kind: search, layer: 2, reveal: search, note: finds tracks by name, hover: Returns track ids that the player then plays}
+    - {id: library, label: Library service, kind: service, lane: write, layer: 2, reveal: library, note: playlists and places, hover: Playlists and the resume position}
+    - {id: collector, label: Collector, kind: service, lane: write, layer: 2, reveal: counting, note: takes play reports, hover: Takes play events and answers at once}
+    - id: audio
+      label: Audio
+      kind: storage
+      layer: 3
+      note: the sound of every track
+      hover: Every track cut into pieces at three rates
+      compartments:
+      - title: each track
+        lines:
+        - {text: 'track → its pieces, in order', reveal: data}
+        - {text: a few seconds in each piece, reveal: data}
+        - {text: 'every piece at low, normal and high', reveal: rates}
+    - {id: libstore, label: Library store, kind: database, layer: 3, reveal: library, note: 'keeps playlists, places'}
+    - {id: log, label: Log, kind: queue, layer: 3, reveal: counting, note: 'play reports, in order', hover: Every event kept in order}
+    - {id: counter, label: Counter, kind: worker, lane: write, layer: 4, reveal: counting, note: counts plays}
+    - id: counts
+      label: Counts
+      kind: database
+      layer: 5
+      reveal: counting
+      note: plays that get paid
+      compartments:
+      - title: each track and day
+        lines:
+        - {text: 'track and day → plays', reveal: counting}
+        - {text: ids already counted, reveal: counting}
+    edges:
+    - {from: client, to: gateway, label: sends its calls}
+    - {from: client, to: edge, label: fetches the audio, reveal: delivery}
+    - {from: gateway, to: playback, label: asks to play}
+    - {from: gateway, to: search, label: looks for a name, reveal: search}
+    - {from: gateway, to: library, label: changes a playlist, reveal: library}
+    - {from: gateway, to: collector, label: reports a play, reveal: counting}
+    - {from: playback, to: audio, label: lists the pieces}
+    - {from: edge, to: shield, label: asks if it lacks it, reveal: delivery}
+    - {from: shield, to: audio, label: reads if it lacks it, reveal: delivery}
+    - {from: library, to: libstore, label: saves the change, reveal: library}
+    - {from: collector, to: log, label: writes it down, reveal: counting}
+    - {from: log, to: counter, label: passes plays on, async: true, reveal: counting}
+    - {from: counter, to: counts, label: adds to the day, reveal: counting}
+
+- id: play
+  form: sequence
+  title: Playing a track
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: playback, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: shield, of: diagram}
+    - {id: audio, of: diagram}
+    frames:
+    - {id: on-a-miss, label: when the edge lacks the piece}
+    - {id: near-the-end, label: near the end of the track}
+    messages:
+    - {from: client, to: gateway, label: 'play {{given.track_ids[0]}}', detail: The listener presses play and the app asks for the track.}
+    - {from: gateway, to: playback, label: pass on, detail: The gateway sends the call to a playback server.}
+    - {from: playback, label: 'allowed?', detail: 'The service checks that the track may be played in this listener''s country.'}
+    - {from: playback, to: gateway, label: piece list, reply: true, detail: 'It returns a manifest that lists every piece at each rate, with signed links that expire.'}
+    - {from: gateway, to: client, label: piece list, reply: true, detail: The app now knows where every piece is.}
+    - {from: client, to: edge, label: first piece, detail: The app starts at the low rate and asks the nearest edge site for the first piece.}
+    - {from: edge, to: shield, label: 'have it?', frame: on-a-miss, detail: 'If the edge has no copy, it asks the shield.'}
+    - {from: shield, to: audio, label: read it, frame: on-a-miss, detail: 'If the shield has no copy either, it reads the audio store.'}
+    - {from: audio, to: shield, label: piece, reply: true, frame: on-a-miss, detail: The store returns the piece.}
+    - {from: shield, to: edge, label: piece, reply: true, frame: on-a-miss, detail: 'Each layer keeps a copy, so the next listener is answered nearer.'}
+    - {from: edge, to: client, label: piece, reply: true, detail: 'The edge sends the piece to the app, which times the fetch against the {{chunk_s}} the piece plays and climbs to a higher rate only if the link keeps up.'}
+    - {from: client, to: edge, label: next track, frame: near-the-end, detail: 'Before the track ends, the app asks for the first pieces of the next one, so the change is silent.'}
+
+- id: edit
+  form: sequence
+  title: Editing a playlist from one device
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: library, of: diagram}
+    - {id: libstore, of: diagram}
+    frames:
+    - {id: moved-on, label: if the version has moved on}
+    messages:
+    - {from: client, to: gateway, label: 'remove ea, saw {{given.versions[0]}}', detail: 'The app sends one edit, an add, a remove or a move of one entry, with the version of the playlist it last saw.'}
+    - {from: gateway, to: library, label: pass on, detail: The gateway sends it to a library server.}
+    - {from: library, to: libstore, label: 'save if still {{given.versions[0]}}', detail: 'The service writes the edit and the new version together, only if the stored version is still the one the app saw.'}
+    - {from: libstore, to: library, label: saved, reply: true, detail: The store confirms.}
+    - {from: library, label: apply it on the newer list, frame: moved-on, detail: 'If another device got there first, the service applies the edit on top of the newer playlist, or drops it when it no longer makes sense.'}
+    - {from: library, to: gateway, label: 'now version {{given.versions[1]}}', reply: true, detail: The service answers with the new version.}
+    - {from: gateway, to: client, label: 'now version {{given.versions[1]}}', reply: true, detail: The app shows the change.}
+    - {from: library, to: gateway, label: tell the other devices, async: true, detail: 'The service tells the listener''s other devices that a newer version exists.'}
+    - {from: gateway, to: client, label: 'version {{given.versions[1]}} is out', async: true, detail: 'The gateway passes the notice to each other device over its open connection, and each asks only for what changed since its version, within a few seconds.'}
+
+- id: count
+  form: sequence
+  title: Counting one play
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: collector, of: diagram}
+    - {id: log, of: diagram}
+    - {id: counter, of: diagram}
+    - {id: counts, of: diagram}
+    frames:
+    - {id: each-day, label: once a day}
+    messages:
+    - {from: client, to: gateway, label: 'e1, {{given.played[0]}} s', detail: 'When a play ends, by finishing, a skip or a stop, the app sends an end event with the seconds heard and its own id; it sent a start event when the play began. A retry sends the same id again.'}
+    - {from: gateway, to: collector, label: pass on, detail: The gateway sends it to a collector.}
+    - {from: collector, to: log, label: keep e1, detail: The collector stamps the arrival time and appends the event to the log.}
+    - {from: log, to: collector, label: kept, reply: true, detail: 'The log confirms the event is on more than one machine, so a crash of the collector now loses nothing.'}
+    - {from: collector, to: gateway, label: got it, reply: true, detail: It answers at once and does not wait for any counting.}
+    - {from: gateway, to: client, label: got it, reply: true, detail: The app forgets the event.}
+    - {from: counter, to: log, label: read, detail: The counter reads the log in order.}
+    - {from: counter, label: 'seen e1?', detail: 'It skips an event whose id it has already counted, every start event, and an end event under {{given.count_after}} s.'}
+    - {from: counter, to: counts, label: add to day, detail: It adds the play to that track on that day.}
+    - {from: counter, to: log, label: reread day, frame: each-day, detail: A job reads the raw events of the day again.}
+    - {from: counter, to: counts, label: recount, frame: each-day, detail: 'It writes the recounted totals over the live ones, so anything the live path missed is put right.'}
+
+- id: blocked
+  form: sequence
+  title: A track that may not play in the listener's country
+  reveal:
+  - {id: ask, role: setup, label: a listener presses play on a track}
+  - {id: refused, role: answer, label: what playback answers}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: playback, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'play {{given.track_ids[1]}}', detail: 'A listener in {{given.countries[1]}} presses play on a track that is blocked there.'}
+    - {from: gateway, to: playback, label: passes it on, detail: The gateway sends the call to a playback server.}
+    - {from: playback, label: 'may it play in {{given.countries[1]}}?', reveal: refused, detail: 'It reads the countries where the track may not play, and {{given.countries[1]}} is one of them.'}
+    - {from: playback, to: gateway, label: '{{given.refused}}', reply: true, reveal: refused, detail: 'It answers {{given.refused}} and hands out no list of pieces.'}
+    - {from: gateway, to: client, label: '{{given.refused}}', reply: true, reveal: refused, detail: 'The app says the track is not available here. With no list there are no links, so not one piece of it is sent.'}
+
+- id: fresh-links
+  form: sequence
+  title: Links to the audio that run out
+  reveal:
+  - {id: playing, role: answer, label: a listener who is still playing}
+  - {id: copied, role: answer, label: a copied link after it has run out}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: playback, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: other, label: Someone else, kind: client}
+    messages:
+    - {from: client, to: gateway, label: fresh links, detail: 'The links in the list work for a few minutes. While it plays, the app asks for fresh ones before the old ones run out.'}
+    - {from: gateway, to: playback, label: passes it on, detail: The gateway sends the call to a playback server.}
+    - {from: playback, label: makes new links, detail: 'Playback makes new links for the same pieces.'}
+    - {from: playback, to: gateway, label: new links, reply: true, detail: It answers with links that work for a few more minutes.}
+    - {from: gateway, to: client, label: new links, reply: true, detail: The app swaps them in.}
+    - {from: client, to: edge, label: next piece, detail: 'The next piece is fetched with a new link, and the music never stops.'}
+    - {from: other, to: edge, label: an old link, reveal: copied, detail: 'Someone tries a link copied from the first list, after it has run out.'}
+    - {from: edge, to: other, label: refused, reply: true, reveal: copied, detail: 'The edge refuses it. A copied link gives away one track for a few minutes, never the catalog.'}
+
+- id: resume
+  form: sequence
+  title: Stopping on a phone and going on elsewhere
+  reveal:
+  - {id: save, role: answer, label: the phone saves where it stopped}
+  - {id: pick-up, role: answer, label: the other device picks it up}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: library, of: diagram}
+    - {id: libstore, of: diagram}
+    - {id: laptop, label: Laptop, kind: client}
+    messages:
+    - {from: client, to: gateway, label: 'paused at {{given.positions[0]}} s', detail: 'The listener pauses {{given.track_ids[0]}} on the phone, {{given.positions[0]}} seconds in, and the app saves the place.'}
+    - {from: gateway, to: library, label: passes it on, detail: The gateway sends it to a library server.}
+    - {from: library, to: libstore, label: 'write over {{given.user_ids[0]}}', detail: 'One small row per listener, written over and stamped with the server''s time, {{given.saved[0]}}. The last write wins.'}
+    - {from: libstore, to: library, label: saved, reply: true, detail: The store confirms.}
+    - {from: library, to: gateway, label: '{{given.saved_ok}}', reply: true, detail: Done.}
+    - {from: gateway, to: client, label: '{{given.saved_ok}}', reply: true, detail: The phone forgets it.}
+    - {from: library, to: gateway, label: tell the other devices, async: true, reveal: pick-up, detail: 'The service tells the listener''s other devices that the place has changed.'}
+    - {from: gateway, to: laptop, label: '{{given.track_ids[0]}} at {{given.positions[0]}} s', async: true, reveal: pick-up, detail: 'Within seconds the laptop knows, and pressing play there starts the same track at the same place.'}
+
+- id: counter-crash
+  form: sequence
+  title: The counter stops between adding and noting its place
+  reveal:
+  - {id: stop, role: example, label: a batch added and its place not yet noted}
+  - {id: again, role: answer, label: what the restart does}
+  sequence:
+    actors:
+    - {id: log, of: diagram}
+    - {id: counter, of: diagram}
+    - {id: counts, of: diagram}
+    messages:
+    - {from: counter, to: log, label: 'read a batch', detail: 'The counter reads a batch of reports, starting from its noted place in the log.'}
+    - {from: counter, to: counts, label: the totals and their ids, detail: 'One write on one part of the counts holds the new totals and the ids they counted, together.'}
+    - {from: counts, to: counter, label: saved, reply: true, detail: The store confirms.}
+    - {from: counter, to: log, label: 'note the place', lost: true, detail: 'It stops before it can note how far it has read.'}
+    - {from: counter, to: log, label: 'read the batch again', reveal: again, detail: It restarts from the old place and reads the same batch.}
+    - {from: counter, label: every id already seen, reveal: again, detail: 'Each id was stored with the totals, so every report in the batch is dropped as seen.'}
+    - {from: counter, to: log, label: 'note the place', reveal: again, detail: 'Nothing was added twice. The only cost is the time to read the batch again.'}
+
+- id: edge-down
+  form: sequence
+  title: When the nearest edge site fails
+  reveal:
+  - {id: down, role: example, label: the nearest site stops answering}
+  - {id: moved, role: answer, label: where the pieces come from now}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: next-site, label: Next nearest site, kind: edge}
+    - {id: shield, of: diagram}
+    messages:
+    - {from: client, to: edge, label: next piece, lost: true, detail: The site the listener was using stops answering.}
+    - {from: client, to: next-site, label: next piece, reveal: moved, detail: The listener is moved to the nearest site that still answers.}
+    - {from: next-site, to: shield, label: 'do you have it?', reveal: moved, detail: 'A piece this site has not sent before goes to the shared cache, which answers most of them, so the audio store is barely touched.'}
+    - {from: shield, to: next-site, label: the piece, reply: true, reveal: moved, detail: The shared cache returns it.}
+    - {from: next-site, to: client, label: the piece, reply: true, reveal: moved, detail: 'We planned {{edge_sites}} with one spare at {{target_util}}, so the sites that take the extra listeners are not overloaded.'}
+
+- id: load
+  form: chart
+  title: What each second asks of our servers at peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Piece requests, value: '{{chunk_rps}}', tone: muted}
+      - {label: Play events, value: '{{event_qps_peak}}'}
+      - {label: Resume positions saved, value: '{{position_qps}}', tone: accent}
+      - {label: Plays started, value: '{{peak_play_qps}}'}
+
+- id: egress
+  form: chart
+  title: Audio sent each second, by who sends it
+  reveal:
+  - {id: bytes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Heard by listeners, value: '{{egress}}', tone: bad}
+      - {label: Left for the audio store, value: '{{origin_egress}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: The tables for catalog, playlists, plays and position, with example rows
+  reveal:
+  - {id: catalog, role: answer, label: tracks and their pieces}
+  - {id: lists, role: answer, label: playlists and their entries}
+  - {id: versions, role: answer, label: what a playlist remembers about itself}
+  network:
+    style: tables
+    nodes:
+    - id: tracks
+      label: tracks
+      note: One row per track. Read by key only.
+      compartments:
+      - title: columns
+        lines:
+        - {text: track_id, sub: text, badge: pk, note: The track}
+        - {text: title, sub: text, note: What search shows}
+        - {text: length_s, sub: int, note: Length in seconds}
+        - {text: blocked_in, sub: text, note: Countries where it may not play}
+      - title: example rows
+        columns: [track_id, title, length_s]
+        lines:
+        - cells: ['{{given.track_ids[0]}}', Night Drive, '{{given.lengths[0]}}']
+        - cells: ['{{given.track_ids[1]}}', Low Tide, '{{given.lengths[1]}}']
+    - id: renditions
+      label: renditions
+      note: One row per track and rate. The pieces themselves live in the audio store.
+      compartments:
+      - title: columns
+        lines:
+        - {text: track_id, sub: text, badge: fk, ref: tracks.track_id, note: The track}
+        - {text: rate, sub: text, badge: pk, note: 'low, normal or high'}
+        - {text: bytes_per_s, sub: int, note: Audio bytes in each second}
+        - {text: piece_s, sub: int, note: Seconds of audio in one piece}
+      - title: example rows
+        columns: [track_id, rate, bytes_per_s, piece_s]
+        lines:
+        - cells: ['{{given.track_ids[0]}}', low, '{{low_bytes_s}}', '{{chunk_s}}']
+        - cells: ['{{given.track_ids[0]}}', normal, '{{audio_bytes_per_s}}', '{{chunk_s}}']
+    - id: playlists
+      label: playlists
+      note: One row per playlist, kept in the library store.
+      reveal: lists
+      compartments:
+      - title: columns
+        lines:
+        - {text: playlist_id, sub: text, badge: pk, note: The playlist}
+        - {text: owner_id, sub: text, badge: index, note: Who made it}
+        - {text: name, sub: text, note: What the listener calls it}
+        - {text: version, sub: bigint, note: Raised by every edit, reveal: versions}
+      - title: example rows
+        columns: [playlist_id, owner_id, name]
+        lines:
+        - cells: ['{{given.playlist_ids[0]}}', '{{given.user_ids[0]}}', Road Trip]
+        - cells: ['{{given.playlist_ids[1]}}', '{{given.user_ids[1]}}', Focus]
+      - title: versions
+        reveal: versions
+        columns: [playlist_id, version]
+        lines:
+        - cells: ['{{given.playlist_ids[0]}}', '{{given.versions[0]}}']
+        - cells: ['{{given.playlist_ids[1]}}', '{{given.versions[1]}}']
+    - id: entries
+      label: playlist_entries
+      note: One row per track in a playlist. An edit changes one row.
+      reveal: lists
+      compartments:
+      - title: columns
+        lines:
+        - {text: playlist_id, sub: text, badge: fk, ref: playlists.playlist_id, note: The playlist}
+        - {text: entry_id, sub: text, badge: pk, note: One place in one playlist}
+        - {text: track_id, sub: text, badge: fk, ref: tracks.track_id, note: The track}
+        - {text: position, sub: text, note: A sort key that sits between its neighbours}
+      - title: example rows
+        columns: [entry_id, track_id, position]
+        lines:
+        - cells: [ea, '{{given.track_ids[0]}}', ma]
+        - cells: [eb, '{{given.track_ids[1]}}', mb]
+
+- id: schema-plays
+  form: network
+  title: What plays and resume points keep
+  reveal:
+  - {id: plays, role: answer, label: plays and their totals}
+  - {id: resume, role: answer, label: where a listener stopped}
+  network:
+    style: tables
+    nodes:
+    - id: events
+      label: play_events
+      note: One row per event, kept in the log and in cheap storage.
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: 'Made by the app, the same on every retry'}
+        - {text: user_id, sub: text, note: The listener}
+        - {text: track_id, sub: text, badge: fk, ref: tracks.track_id, note: The track}
+        - {text: played_s, sub: int, note: Seconds actually played}
+        - {text: arrived_at, sub: timestamp, note: 'Stamped by the collector, never the device'}
+      - title: example rows
+        columns: [event_id, track_id, played_s, arrived_at]
+        lines:
+        - cells: [e1, '{{given.track_ids[0]}}', '{{given.played[0]}}', '{{given.arrived[0]}}']
+        - cells: [e2, '{{given.track_ids[1]}}', '{{given.played[1]}}', '{{given.arrived[1]}}']
+    - id: daily
+      label: daily_counts
+      note: What rights holders are paid from.
+      compartments:
+      - title: columns
+        lines:
+        - {text: track_id, sub: text, badge: pk, ref: tracks.track_id, note: The track}
+        - {text: day, sub: date, badge: pk, note: One row per track per day}
+        - {text: plays, sub: bigint, note: Plays that counted}
+      - title: example rows
+        columns: [track_id, day, plays]
+        lines:
+        - cells: ['{{given.track_ids[0]}}', '{{given.days[0]}}', '{{given.day_plays[0]}}']
+        - cells: ['{{given.track_ids[1]}}', '{{given.days[0]}}', '{{given.day_plays[1]}}']
+    - id: position
+      label: resume_position
+      note: One small row per listener. Overwritten, never added to.
+      reveal: resume
+      compartments:
+      - title: columns
+        lines:
+        - {text: user_id, sub: text, badge: pk, note: The listener}
+        - {text: track_id, sub: text, note: What they were playing}
+        - {text: position_s, sub: int, note: Seconds into the track}
+        - {text: saved_at, sub: timestamp, note: Server time of the save}
+      - title: example rows
+        columns: [user_id, track_id, position_s, saved_at]
+        lines:
+        - cells: ['{{given.user_ids[0]}}', '{{given.track_ids[0]}}', '{{given.positions[0]}}', '{{given.saved[0]}}']
+        - cells: ['{{given.user_ids[1]}}', '{{given.track_ids[1]}}', '{{given.positions[1]}}', '{{given.saved[1]}}']
+
+- id: fetch
+  form: chart
+  title: Fetch time of one piece on a slow link
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Time one piece plays, value: '{{chunk_s}}', tone: muted}
+      - {label: Fetch at the low rate, value: '{{low_fetch_s}}', tone: good}
+      - {label: Fetch at the normal rate, value: '{{normal_fetch_s}}', tone: bad}
+      - {label: Fetch at the high rate, value: '{{high_fetch_s}}', tone: bad}
+
+- id: pieces
+  form: chart
+  title: Piece length against requests each second
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Short pieces, value: '{{short_chunk_rps}}', tone: bad}
+      - {label: Medium pieces, value: '{{chunk_rps}}', tone: accent}
+      - {label: Long pieces, value: '{{long_chunk_rps}}'}
+
+- id: layers
+  form: network
+  title: Where a piece request is answered
+  reveal:
+  - {id: ask, role: setup, label: a listener asks for a piece}
+  - {id: near, role: answer, label: the nearest site}
+  - {id: deeper, role: answer, label: what the edge cannot answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: client, of: diagram}
+    - {id: edge, of: diagram, reveal: near}
+    - {id: edge-hit, label: '{{edge_hit_pct}} answered here', kind: end, tone: good, reveal: near}
+    - {id: shield, of: diagram, reveal: deeper}
+    - {id: shield-hit, label: '{{shield_hit_pct}} of the rest answered here', kind: end, tone: good, reveal: deeper}
+    - {id: audio, of: diagram, reveal: deeper}
+    edges:
+    - {from: client, to: edge}
+    - {from: edge, to: edge-hit, label: has it}
+    - {from: edge, to: shield, label: lacks it, tone: bad}
+    - {from: shield, to: shield-hit, label: has it}
+    - {from: shield, to: audio, label: lacks it, tone: bad}
+
+- id: release
+  form: row
+  title: A new release in its first minute
+  reveal:
+  - {id: crowd, role: example, label: the fans and the window}
+  - {id: asks, role: answer, label: what reaches each layer}
+  row:
+    strips:
+    - label: At the release
+      cells:
+      - {text: '{{release_fans}}', sub: fans press play}
+      - {text: '{{release_window_s}}', sub: window}
+      - {text: same, sub: first piece for all}
+    - label: What the edge sees
+      reveal: asks
+      cells:
+      - {text: '{{first_chunk_rps}}', sub: asks for one piece, tone: bad}
+      - {text: one, sub: ask passed on while it waits, tone: accent}
+      - {text: one, sub: read of the store, tone: good}
+      then: The first pieces are also placed on the edge before the release
+
+- id: ahead
+  form: row
+  title: Starting the next track early
+  reveal:
+  - {id: near-end, role: example, label: a track about to end}
+  - {id: cost, role: answer, label: what starting early costs}
+  row:
+    strips:
+    - label: A track near its end
+      cells:
+      - {text: '{{track_s}}', sub: length of the track}
+      - {text: queue, sub: the next one is known}
+    - label: Fetched before it is needed
+      reveal: cost
+      cells:
+      - {text: '{{prefetch_s}}', sub: of the next track}
+      - {text: '{{prefetch_bytes}}', sub: sent early}
+      - {text: '{{prefetch_waste_pct}}', sub: of these are skipped, tone: muted}
+      - {text: '{{waste_share}}', sub: extra audio overall, tone: good}
+
+- id: dupes
+  form: row
+  title: Events that repeat or arrive late
+  reveal:
+  - {id: arrive, role: example, label: what reaches the collector}
+  - {id: kept, role: answer, label: what the counts keep}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: e1, sub: 'played {{given.played[0]}} s'}
+      - {text: e1, sub: sent again after a retry, tone: bad}
+      - {text: e2, sub: 'played {{given.played[1]}} s'}
+      - {text: e3, sub: from a phone that was offline, tone: muted}
+    - label: What is counted
+      reveal: kept
+      cells:
+      - {text: e1, sub: once, tone: good}
+      - {text: e2, sub: 'under {{given.count_after}} s, not counted', tone: muted}
+      - {text: e3, sub: counted by the daily recount, tone: accent}
+      then: The live counts lag by seconds and the recount puts right what they missed
+
+- id: merge-edits
+  form: row
+  title: Two devices edit one playlist
+  reveal:
+  - {id: edits, role: example, label: two edits from the same starting point}
+  - {id: applied, role: answer, label: what the library does with them}
+  row:
+    strips:
+    - label: Both devices last saw
+      cells:
+      - {text: 'version {{given.versions[0]}}', sub: of the playlist}
+    - label: Device one sends
+      cells:
+      - {text: remove, sub: entry ea}
+      - {text: 'saw version {{given.versions[0]}}', sub: the version it carries}
+    - label: Device two sends
+      cells:
+      - {text: move, sub: entry eb}
+      - {text: 'saw version {{given.versions[0]}}', sub: the version it carries}
+    - label: The library applies
+      reveal: applied
+      cells:
+      - {text: remove ea, sub: 'now version {{given.versions[1]}}', tone: good}
+      - {text: move eb, sub: 'on top of it, version {{given.versions[2]}}', tone: good}
+    - label: If device two had moved ea instead
+      reveal: applied
+      cells:
+      - {text: dropped, sub: the entry is gone, tone: bad}
+      - {text: told, sub: the device fetches the playlist, tone: accent}
+      then: Neither edit overwrites the other silently

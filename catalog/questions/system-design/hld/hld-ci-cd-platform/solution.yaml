@@ -1,0 +1,79 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: teams, label: Teams sharing the platform, value: 400, unit: teams}
+    - {id: engineers, label: Engineers who push code, value: 8000, unit: engineers}
+    - {id: pipelines_per_eng, label: Pipelines one engineer starts in a day, value: 6, unit: pipelines}
+    - {id: jobs_per_pipeline, label: Jobs in an average pipeline, value: 12, unit: jobs}
+    - {id: job_s, label: Average time one job holds a slot, value: 360, unit: s}
+    - {id: peak_factor, label: Working hours peak over the daily average, value: 4}
+    - {id: target_util, label: Share of the fleet we plan to keep busy at peak, value: 70, unit: '%'}
+    - {id: burst_jobs, label: Jobs one team queues at once in a mass rebuild, value: 60000, unit: jobs}
+    - {id: boot_s, label: Time to boot a fresh machine for a job, value: 45, unit: s}
+    - {id: heartbeat_s, label: How often a running job reports it is alive, value: 10, unit: s}
+    - {id: lost_runner_pct, label: Share of jobs that lose their machine, value: 1, unit: '%'}
+    - {id: log_bytes_per_job, label: Log bytes one job writes, value: 2000000, unit: bytes}
+    - {id: log_retention_days, label: Days a log is kept, value: 90, unit: days}
+    - {id: artifact_bytes, label: Artifact bytes one pipeline stores, value: 150000000, unit: bytes}
+    - {id: artifact_retention_days, label: Days an artifact is kept, value: 30, unit: days}
+    - {id: events_per_job, label: State changes one job records, value: 6, unit: events}
+    - {id: job_row_bytes, label: Bytes of one job record with its indexes, value: 1000, unit: bytes}
+    - {id: untrusted_share, label: Share of jobs from forks and unreviewed code, value: 30, unit: '%'}
+    - {id: secrets_per_job, label: Secrets a trusted job reads, value: 4, unit: secrets}
+    - {id: job_timeout_s, label: Longest a job may run before it is stopped, value: 3600, unit: s}
+    - {id: deploys_day, label: Deploys started in a day, value: 3000, unit: deploys}
+    - {id: approval_share, label: Share of deploys that need a person to approve, value: 30, unit: '%'}
+    - {id: approval_valid_s, label: How long an approval stays valid, value: 14400, unit: s}
+    - {id: failed_deploy_pct, label: Share of deploys that fail a health check, value: 3, unit: '%'}
+  formulas:
+    - {id: pipelines_day, label: Pipelines started in a day, formula: engineers * pipelines_per_eng, unit: pipelines}
+    - {id: jobs_day, label: Jobs run in a day, formula: pipelines_day * jobs_per_pipeline, unit: jobs}
+    - {id: jobs_s, label: Jobs started per second on average, formula: jobs_day / DAY, unit: jobs/s}
+    - {id: peak_jobs_s, label: Jobs started per second at peak, formula: jobs_s * peak_factor, unit: jobs/s}
+    - {id: trigger_qps, label: Pipelines triggered per second at peak, formula: pipelines_day / DAY * peak_factor, unit: pipelines/s}
+    - {id: peak_slots, label: Slots busy at peak, formula: peak_jobs_s * job_s, unit: slots}
+    - {id: fleet_slots, label: Slots to run so peak sits at the target, formula: peak_slots / (target_util / 100), unit: slots}
+    - {id: team_slots, label: Slots an average team uses at peak, formula: peak_slots / teams, unit: slots}
+    - {id: fair_slots, label: Slots each team is guaranteed, formula: fleet_slots / teams, unit: slots}
+    - {id: fifo_wait_s, label: Wait for everyone behind a burst in one plain queue, formula: burst_jobs * job_s / fleet_slots, unit: s, aside: true}
+    - {id: static_drain_s, label: Time to drain the burst if a team may use only its own slots, formula: burst_jobs * job_s / fair_slots, unit: s, aside: true}
+    - {id: heavy_drain_s, label: Time to drain the burst on idle slots of the trusted pool, formula: 'burst_jobs * job_s / ((fleet_slots - peak_slots) * (100 - untrusted_share) / 100)', unit: s}
+    - {id: warm_pool, label: Ready machines that hide the boot time at peak, formula: peak_jobs_s * boot_s, unit: slots}
+    - {id: boot_overhead, label: Share of a slot spent booting if every job is cold, formula: 100 * boot_s / (boot_s + job_s), unit: '%', aside: true}
+    - {id: heartbeats_s, label: Heartbeats per second at a full fleet, formula: fleet_slots / heartbeat_s, unit: beats/s}
+    - {id: lost_jobs_day, label: Jobs a day that lose their machine and must be put right, formula: jobs_day * lost_runner_pct / 100, unit: jobs}
+    - {id: untrusted_fleet, label: Slots in the pool for untrusted code, formula: fleet_slots * untrusted_share / 100, unit: slots}
+    - {id: trusted_fleet, label: Slots in the pool that may hold secrets, formula: fleet_slots - untrusted_fleet, unit: slots}
+    - {id: secret_reads_s, label: Secret reads per second at peak, formula: peak_jobs_s * (100 - untrusted_share) / 100 * secrets_per_job, unit: reads/s}
+    - {id: timeout_over_avg, label: Longest job against the average job, formula: job_timeout_s / job_s, unit: x, aside: true}
+    - {id: log_day, label: Log bytes written in a day, formula: jobs_day * log_bytes_per_job, unit: bytes}
+    - {id: log_stored, label: Log bytes held over the retention, formula: log_day * log_retention_days, unit: bytes}
+    - {id: log_ingest, label: Log bytes per second at peak, formula: peak_slots * log_bytes_per_job / job_s, unit: bytes/s}
+    - {id: artifact_stored, label: Artifact bytes held over the retention, formula: pipelines_day * artifact_bytes * artifact_retention_days, unit: bytes}
+    - {id: events_day, label: State changes recorded in a day, formula: jobs_day * events_per_job, unit: events}
+    - {id: job_bytes_year, label: Bytes of job records in a year, formula: jobs_day * 365 * job_row_bytes, unit: bytes}
+    - {id: approvals_day, label: Approvals asked for in a day, formula: deploys_day * approval_share / 100, unit: approvals}
+    - {id: live_approvals, label: Approvals valid at one moment, formula: approvals_day * approval_valid_s / DAY, unit: approvals}
+    - {id: rollbacks_day, label: Rollbacks in a day, formula: deploys_day * failed_deploy_pct / 100, unit: rollbacks}
+rubric:
+  strong:
+    - Works out peak slots from jobs, job length and peak factor, and sizes the fleet with headroom
+    - Shows with numbers that one queue lets a burst starve other teams, and that a hard quota strands capacity
+    - Gives each team a guaranteed share, lends idle slots, and picks the next job by who is furthest under share
+    - Runs untrusted code in its own pool with no secrets, on a fresh machine per job
+    - Binds approvals and checks to the exact artifact, and lets the policy service decide, never the pipeline
+    - Handles a lost runner, a retried deploy step and an expired approval
+  weak:
+    - Draws a queue and some workers with no word on fairness or a burst
+    - Gives every team a fixed slice, so idle machines sit beside a long queue
+    - Reuses runners between jobs and trusts a masking filter to protect secrets
+    - Checks required checks by branch name, so a later push can skip them
+    - Never says what a rollback goes back to, or what happens to a deploy mid-way
+commonMistakes:
+  - Sizing the fleet for the average and not the working hours peak
+  - One shared queue, so one team mass rebuild makes every other team wait
+  - Fixed per-team slots that leave machines idle while a team waits
+  - Giving secrets to every job, or relying on masking logs to keep them safe
+  - Reusing a machine for the next job, so files and processes leak between teams
+  - Approving a branch or a pipeline and not the exact build that ships
+vocabulary: [fair share, work conserving, ephemeral runner, warm pool, job lease, heartbeat, artifact digest, protected branch, short-lived token, policy gate, canary, rollback, idempotency key, audit log, backpressure]

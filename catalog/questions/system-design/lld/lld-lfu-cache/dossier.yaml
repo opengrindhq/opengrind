@@ -1,0 +1,285 @@
+schema: 1
+clarifications:
+- question: What types are the keys and the values?
+  answer: Keys are strings and values are whole numbers. Other types are out of scope.
+- question: Should the cache be saved to disk or shared between programs?
+  answer: No. It lives in memory in one program.
+- question: Does time matter anywhere?
+  answer: No. Nothing in the calls carries a time, and nothing reads a clock.
+- question: How big can the cache get?
+  answer: Up to a few hundred thousand entries, so a call that scans every entry is too slow.
+- question: Do I need to keep a history of keys that were evicted?
+  answer: No. Once a key has left, nothing about it is kept.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with several threads, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not here. The tests call the LfuCache class directly.
+entities:
+- class: LfuCache
+  responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+- class: Cache
+  responsibility: Owns the entries by key and the capacity. It stores, reads, removes and makes room, and it tells the rule about every store, use and removal and asks it who goes next.
+- class: Entry
+  responsibility: One stored value with its key and its number of uses. It is plain data that the rule updates.
+- class: EvictionPolicy
+  responsibility: The rule for choosing a victim as one replaceable part with a few methods. In Python it can be duck typing rather than a class.
+  optional: true
+- class: LfuPolicy
+  responsibility: Keeps one group of entries for each number of uses, in the order of last use, and the lowest number that has a group. It names the first entry of the lowest group as the victim.
+approaches:
+- id: scan-everything
+  name: One map and a scan for the minimum
+  idea: Keep each entry with its count and a timestamp, and on eviction scan every entry for the lowest count and the oldest use.
+  keyInsight: It is correct and passes the first tests, which is why people stop here. Every put on a full cache then costs the size of the cache.
+  commonMistakes:
+  - The tie rule forgotten, so equal entries go in map order.
+  - The new key stored before the scan, so it can evict itself.
+- id: heap
+  name: A heap ordered by count and age
+  idea: Push each entry onto a priority queue and pop the smallest when full.
+  keyInsight: Eviction becomes logarithmic, but every use must change an item inside the heap, so most solutions leave stale items and need extra checks.
+  commonMistakes:
+  - Stale heap items that evict the wrong key.
+  - A clock for ties that is not reset when a key comes back.
+- id: groups-by-count
+  name: Groups by count behind a replaceable rule
+  strong: true
+  idea: A cache owns the entries and is handed a rule. The rule keeps one insertion-ordered group for each count and remembers the lowest count that has a group.
+  keyInsight: A use moves one entry to the end of the next group, so each group is already in the order of last use and ties break themselves. The victim is the first entry of the lowest group. Because the rule is its own class, a different rule is a new class and the cache does not change.
+  commonMistakes:
+  - The lowest count not found again when its only entry leaves or moves up.
+  - The cache counting uses itself, so the rule has nothing to own.
+wrongApproaches:
+- id: scan-all
+  idea: On eviction, scan every entry for the lowest count and then the oldest use.
+  whyWrong: Every put on a full cache costs the size of the cache. With a large cache, a long run of puts becomes slow.
+  counterexample: The cache holds a hundred thousand entries and a million new keys arrive. How many entries does your code look at in total?
+  probe: What does your eviction cost when the cache holds a hundred thousand entries?
+  figures: [groups]
+- id: heap-of-entries
+  idea: Keep entries in a priority queue ordered by count and then by age.
+  whyWrong: Each use changes an item that is already inside the heap. Without a way to update it, stale items stay behind and have to be skipped.
+  counterexample: Read the same key a thousand times in a row. How many items does your heap hold for it, and which one is current?
+  probe: What happens in your heap when an entry that is already in it is used?
+  figures: [groups]
+- id: everything-in-cache
+  idea: Do the storing, the counting and the choosing of a victim all inside the cache class.
+  whyWrong: One class changes for every reason, and a different rule for choosing who leaves means copying or branching through it.
+  counterexample: A caller wants a different rule for who leaves, not based on use totals. Which methods of your cache would you edit?
+  probe: If the rule for choosing who leaves changed tomorrow, what would you edit?
+  figures: [classes-map, put]
+- id: no-tie-rule
+  idea: Evict any entry with the lowest count and do not say which.
+  whyWrong: The answer then depends on map order, which differs between languages, so one input gives different results.
+  counterexample: With room for 2, store a, then b, then c, with no reads. Which key goes, and why that one?
+  probe: When two entries have been used equally often, how does your code decide?
+  figures: [groups]
+- id: stale-lowest
+  idea: Remember the lowest count once and only lower it, never raise it.
+  whyWrong: When the only entry with the lowest count moves up or leaves, no group has that count, and the next victim is looked up in a group that is gone.
+  counterexample: The cache holds only a, used once. Read a, so it has two uses. Where does your code look for the next victim?
+  probe: After the only entry with the lowest number of uses moves up, how do you know where the next victim is?
+  figures: [lowest]
+- id: store-then-evict
+  idea: Store the new key first, then evict the entry with the lowest count.
+  whyWrong: The new key has the lowest count of all, so it can be the one evicted, and the cache throws away what it was just given.
+  counterexample: The cache has room for 1 and holds a, used five times. Put b. What does your cache hold afterwards?
+  probe: In a cache of 1, which key is left after a put of a new key?
+  figures: [put]
+hints:
+- level: 1
+  text: What must you be able to find in one step, both on every call and when you need a victim?
+  when: Their design finds a victim by scanning, or they have not said what they need quickly.
+- level: 2
+  text: Which single piece of code knows how to choose who leaves? Could it be a part of its own, separate from the code that stores values?
+  when: Storing and choosing are mixed in one class.
+- level: 3
+  text: Entries used equally often belong together. Keep each such group in the sequence its members were used, and remember which group is lowest.
+  when: They see the problem with scanning but not what to keep instead.
+- level: 4
+  text: When an entry is used once more, it leaves its group and joins the next one at the end. What happens to the lowest group if its last member just left?
+  when: The groups exist but the victim is sometimes looked up in an empty one.
+- level: 5
+  text: Let the storing class tell the choosing part about every store, every use and every departure, and ask it only one question, who goes next.
+  when: They are about to let the choosing part read the storing class's map, or the storing class keeps counts itself.
+deepDives:
+- question: Walk me through a put of a new key when the cache is full. In what order do the steps happen, and could the new key be the one evicted?
+  goodAnswer: >-
+    The cache checks the value and the capacity, finds the key is new, asks for the victim, removes it from its map and tells
+    the rule, and only then stores the new entry and tells the rule about it. The new key is stored last, so it can never be
+    its own victim.
+  stage: get-put
+  push: >-
+    The victim was the only entry in the lowest group. After the new key goes in, what is the lowest count, and who set it?
+  figures: [put]
+- question: A get finds a key. What exactly changes in your structures, and what does it cost?
+  goodAnswer: >-
+    The entry leaves its group and joins the end of the group for one more use. If its old group is now empty the group goes,
+    and the lowest count moves up if that group was the lowest. All of it is a lookup and a move, so it is constant time.
+  stage: get-put
+  push: >-
+    Two entries in the lowest group have been used the same number of times. Which one goes next, and which line of your code
+    decides it?
+  figures: [groups]
+- question: What happens on a put of a key that is already here, and on a negative value?
+  goodAnswer: >-
+    A key that is here gets its value replaced and counts as one use, with nothing evicted. A negative value changes nothing,
+    whether the key is new or already here, because the cache returns before it touches anything.
+  stage: get-put
+  push: >-
+    The cache has room for 1 and holds a, used five times. Put b. What does it hold afterwards, and why is that right?
+  figures: [key, put]
+- question: The only entry with the lowest count is removed. What must be updated before the next put?
+  goodAnswer: >-
+    The group for that count is gone, so the remembered lowest count is stale. The rule must take the smallest count that
+    still has a group, or 0 if nothing is left. The same repair is needed when such an entry moves up on a use.
+  stage: inspect
+  push: >-
+    Finding the smallest count left is the one step that is not constant time. What does it cost, and why is that acceptable?
+  figures: [lowest]
+- question: How is the full eviction order produced, and why does asking for it change nothing?
+  goodAnswer: >-
+    Read the groups from the lowest count up, each from front to back. It only reads the structures and tells nothing to the
+    rule, so it counts as no use.
+  stage: inspect
+  push: >-
+    The groups are kept in a map by count. What do you have to do to read them in order, and what does a call cost?
+  figures: [order]
+- question: Several threads share the cache. What goes wrong and what do you lock?
+  goodAnswer: >-
+    A get moves an entry between groups, so even a read changes shared state. Two calls can leave the groups and the map out
+    of step, or evict the same victim twice. One lock around every public call is enough, because each call is one step, and
+    the rule runs inside it.
+  stage: inspect
+  push: >-
+    Someone suggests splitting the cache into parts, each with a lock. What does that do to which entry is evicted?
+  figures: [groups, put]
+- question: The cache shrinks from 4 to 2. Which entries go, and what happens to the counts of the ones that stay?
+  goodAnswer: >-
+    The victims are chosen by the same rule as a put, one at a time, until the size fits, and they are returned in that order.
+    Counts and ages are kept, so the survivors keep their place in the order.
+  stage: resize
+  push: >-
+    It shrinks to 0 and then grows back to 3. What does it hold, and does a put work again straight away?
+  figures: [classes:resize, order]
+followUps:
+- question: The capacity must change while the cache is running. What happens to the entries?
+  goodAnswer: >-
+    Shrinking is the same eviction as a full put, repeated until the size fits, and the evicted keys are reported in order.
+    Growing evicts nothing. Counts and ages are kept, so the order stays the same.
+  twist: resize
+  figures: [classes:resize]
+- question: Some callers want plain least recently used instead of least frequently used. How do you offer both?
+  goodAnswer: >-
+    A new rule class behind the same few methods, with its own bookkeeping, one ordered map where a use moves the key to the
+    end. The cache and the storing do not change. The thin class gets a second way to build the cache. Be honest that the
+    count on an entry is written by the frequency rule.
+  twist: other-policy
+  figures: [classes]
+- question: Entries should also expire after a time to live. Where does that go?
+  goodAnswer: >-
+    Time comes in as a whole number on each call. An expired entry is treated as missing and removed through the same path an
+    eviction uses, taking it out of the map and telling the rule, so no group is left stale.
+  twist: expiry
+  figures: [key]
+- question: Entries now have different weights, and the cache holds a total weight instead of a count. What changes?
+  goodAnswer: >-
+    The single eviction in put becomes a loop that runs until the new entry fits, the same loop the shrink already has. An
+    entry heavier than the whole cache needs a stated answer, such as refusing it and changing nothing.
+  twist: sized-entries
+  figures: [put]
+- question: Many threads share this cache. What breaks and what do you lock?
+  goodAnswer: >-
+    A read changes counts, so even get is a write. One lock around each public call is enough, and the rule needs none of its
+    own. Shards keep the counts exact but evict only the shard's own least used entry.
+  twist: many-threads
+  figures: [groups]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: >-
+    A tie between equally used entries goes to the oldest, a put of a key that is already here counts as a use and evicts
+    nothing, and removing the only entry with the lowest count still leaves the right victim. Each guards a rule that is easy
+    to break silently.
+  figures: [groups, lowest]
+rubric:
+- dimension: modelling
+  strong: Separates storing the entries from choosing a victim, keeps the count on the entry, and finds groups by count that stay in the order of use.
+  weak: One class that stores, counts and chooses, or a node class for every noun nobody asked for.
+- dimension: extensibility
+  strong: Choosing a victim is one replaceable part with a few methods, and the twists land as one new class or one changed class, with the untouched classes named.
+  weak: Each new rule is another branch inside the cache, and a twist means editing storing, counting and choosing together.
+- dimension: correctness
+  strong: Ties go to the oldest last use, the new key is stored after the eviction, a refused request changes nothing, and the lowest count is found again when its group empties.
+  weak: A new key that evicts itself, a stale lowest count, a tie that depends on map order, or a count that survives eviction.
+- dimension: codeQuality
+  strong: Small classes named after their jobs, a file each where the language allows it, one place for each rule, and plain sentinels with no layer to translate them.
+  weak: Long methods that update counts in three places, and names that do not say what a thing does.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks what counts as a use and how ties break first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or talks about files and time nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- bucket
+- EvictionPolicy
+- LfuPolicy
+- resize
+- expiry
+- expire
+- weight
+- LRU
+- recently
+interviewerNotes: The marks are in two places, whether choosing a victim gets its own part, and whether the groups by count stay in the order of use so that ties need no extra rule. Most candidates start with a map and a scan, or a heap; let them say it, then ask what a put costs when the cache holds a hundred thousand entries. In an implementation round keep to the stage that is open. Do not hint at the count, the removal or the capacity change early, and when a stage's tests pass, give the next stage in a sentence or two. Watch for a lowest count that goes stale, and for a new key stored before the eviction. If their code passes but counting sits inside the cache, the twists are where they find out, so do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+teaching:
+  intuition: Start from the two questions the cache must answer fast, which entry is this and who leaves next. A map answers the first. For the second, do not search. Keep entries grouped by how often they were used, each group in the order of use, and remember the lowest group. A use moves one entry to the end of the next group, so ties are already settled by position. Then notice that the grouping is only one way to choose a victim, so give it a class of its own that the cache tells about every store, use and departure and asks for the next victim. A different rule is then a different class.
+  prerequisites:
+  - What a hash map gives, and what an insertion-ordered map adds
+  - Composition, one object holding another and asking it to do part of the work
+  - What an interface or a duck-typed method lets a caller ignore
+  analogies:
+  - A library keeps shelves by how often the books are borrowed, and a book that is borrowed again moves to the end of the next shelf. When room is needed, the first book on the lowest shelf goes.
+  - A manager tells a scorekeeper about every arrival, use and departure, and only asks who goes next. Changing the scorekeeper never changes the manager.
+  practiceVariants:
+  - change: Plain least recently used instead of least frequently used.
+    teaches: A new rule is a new class behind the same few methods, and the cache does not change.
+  - change: Entries that expire after a given time.
+    teaches: An expired entry leaves through the same path as an eviction, so no group is left stale.
+  - change: Entries with different weights and a total weight limit.
+    teaches: Eviction becomes a loop, and an entry that is too heavy needs a stated answer.
+  lesson:
+  - ask: A new key arrives at a full cache. In what order does put do its work, and who is asked what?
+    goal: Makes room before storing, so the new key can never be its own victim, returns early on a refused request, and says the cache asks the rule who leaves and tells it about every store and removal.
+    figures: [put]
+  - ask: Open the cache. What must it answer quickly on every call, and what when it is full?
+    goal: Names a map to find an entry by key, and says the entry to drop must be found without a scan.
+    figures: [put]
+  - ask: Open the part that chooses who leaves. Two entries have been used once and one twice. How would you keep them so the next one to go is always at hand?
+    goal: Keeps one group for each count, each group in the order its members were used, and remembers the lowest count.
+    figures: [groups:before]
+  - ask: Still in that part. The entry b is read. Where does it go, and who now goes first in a tie?
+    goal: Moves the entry to the end of the next group, and says the front of each group is the oldest use, so ties settle themselves.
+    figures: [groups]
+  - ask: What can happen to one key, call by call?
+    goal: Says a key starts at one use, every get or repeat put adds one use, and leaving wipes the count, so a returning key starts again at one.
+    figures: [key]
+  - ask: Keys can now be looked into and removed. What did that change touch, and where is the next one to go when the only entry with the lowest count is removed?
+    goal: Finds the smallest count that still has a group, names the three paths that need this repair, and reads the groups from the lowest count up without counting a use.
+    figures: [classes:inspect, lowest]
+  - ask: The capacity can now change while the cache holds entries. What did that change touch, and what happens when it shrinks?
+    goal: Repeats the usual eviction until the size fits, keeps every count, and evicts nothing on growth.
+    figures: [classes:resize]
+  - ask: A short stop. How would you list every key in the order it would go, without counting a use?
+    goal: Reads the groups from the lowest count up, each from front to back, and says it only reads.
+    figures: [order]
+safeWords:
+- {for: strategy, say: a part that can be swapped}
+- {for: bucket, say: a group of entries}
+- {for: EvictionPolicy, say: the part that chooses who leaves}
+- {for: LfuPolicy, say: the rule by number of uses}
+- {for: resize, say: a change of capacity}
+- {for: expiry, say: an end time on each entry}
+- {for: expire, say: run out}
+- {for: weight, say: a size per entry}
+- {for: LRU, say: another rule for who leaves}
+- {for: recently, say: lately}

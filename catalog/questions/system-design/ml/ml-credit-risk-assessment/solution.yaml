@@ -1,0 +1,59 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: applications_per_day, label: Loan applications on a usual day, value: 400000, unit: applications/day}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 3}
+    - {id: approval_pct, label: Applications approved, value: 40, unit: '%'}
+    - {id: default_pct, label: Approved loans that default within a year, value: 6, unit: '%'}
+    - {id: decision_budget, label: Time allowed to answer an applicant, value: 5000, unit: ms}
+    - {id: bureau_ms, label: Time for a credit report pull, value: 2000, unit: ms}
+    - {id: feature_ms, label: Time to read stored features, value: 200, unit: ms}
+    - {id: model_ms, label: Time to score and explain, value: 50, unit: ms}
+    - {id: bureau_cost, label: Cost of one credit report pull, value: 3, unit: USD}
+    - {id: clear_decline_pct, label: Applications a cheap first pass can decline before a pull, value: 25, unit: '%'}
+    - {id: label_days, label: Days until a loan's final outcome is known, value: 365, unit: days}
+    - {id: proxy_days, label: Days until the early delinquency proxy is final, value: 180, unit: days}
+    - {id: band_pct, label: Applications randomly approved inside the mid-risk band, value: 0.5, unit: '%'}
+    - {id: band_default_pct, label: Default rate among loans approved at random in the band, value: 12, unit: '%'}
+    - {id: row_bytes, label: Bytes kept per application decision, value: 3000, unit: bytes}
+    - {id: experiment_days, label: Days a new policy experiment runs before broad release, value: 14, unit: days}
+    - {id: control_pct, label: Applicants kept on the live policy in a test, value: 10, unit: '%'}
+    - {id: retention_days, label: Days decision records are kept, value: 2555, unit: days}
+  formulas:
+    - {id: average_qps, label: Applications per second on average, formula: applications_per_day / DAY, unit: applications/s}
+    - {id: peak_qps, label: Applications per second at peak, formula: average_qps * peak_factor, unit: applications/s}
+    - {id: approved_per_day, label: Loans approved each day, formula: applications_per_day * approval_pct / 100, unit: loans/day}
+    - {id: defaults_per_day, label: Approved loans per day that will default, formula: approved_per_day * default_pct / 100, unit: loans/day}
+    - {id: path_ms, label: 'Time spent in the pull, the read and the model', formula: bureau_ms + feature_ms + model_ms, unit: ms}
+    - {id: headroom_ms, label: Time left for the network and the rules, formula: decision_budget - path_ms, unit: ms}
+    - {id: pulls_without_filter, label: Credit report pulls per day with no first pass, formula: applications_per_day, unit: pulls/day}
+    - {id: pulls_per_day, label: Credit report pulls per day after the first pass, formula: applications_per_day * (100 - clear_decline_pct) / 100, unit: pulls/day}
+    - {id: pull_savings, label: Pull cost saved each day by the first pass, formula: (pulls_without_filter - pulls_per_day) * bureau_cost, unit: USD/day}
+    - {id: band_per_day, label: Applications randomly approved in the band each day, formula: applications_per_day * band_pct / 100, unit: applications/day}
+    - {id: band_defaults, label: Defaults a day among the random approvals, formula: band_per_day * band_default_pct / 100, unit: loans/day}
+    - {id: waiting_loans, label: Approved loans still waiting for a final outcome, formula: approved_per_day * label_days, unit: loans}
+    - {id: proxy_waiting, label: Approved loans still waiting for the early proxy, formula: approved_per_day * proxy_days, unit: loans}
+    - {id: bytes_per_day, label: Decision data written each day, formula: applications_per_day * row_bytes, unit: bytes/day}
+    - {id: retained_bytes, label: Decision data over the retention horizon, formula: bytes_per_day * retention_days, unit: bytes}
+    - {id: control_per_day, label: Applicants on the live policy each test day, formula: applications_per_day * control_pct / 100, unit: applications/day}
+    - {id: control_defaults, label: Eventual defaults among loans the control approves during a test, formula: control_per_day * experiment_days * approval_pct / 100 * default_pct / 100, unit: loans}
+rubric:
+  strong:
+    - Turns lender loss and volume into a default probability, a pricing rule and a policy table kept apart from the model
+    - Sees that outcomes exist only for approved applicants and fixes it with a logged randomized approval band and weights
+    - Handles a year-long label with an early proxy that trains sooner, and checks the proxy against final defaults
+    - Chooses a model that can be explained, with constraints and reason codes, and checks calibration after resampling
+    - Tests fairness by group, limits features to lawful ones, and watches for stand-ins for protected traits
+  weak:
+    - Trains on approved loans only and calls the result unbiased
+    - Waits a year for every label, or treats a late payment as a default
+    - Names a deep network with no way to explain a decline
+    - Uses protected traits or close stand-ins as features
+commonMistakes:
+  - Treating declined applicants as defaults, or as good loans, with no evidence
+  - Looking up bureau or account values later instead of logging what the model was served
+  - Reporting accuracy or AUC alone and never checking calibration or loss per approved loan
+  - Using one cut-off for every product and rate, with no policy table or cost
+  - Checking fairness once at launch and never again as the mix of applicants moves
+  - Letting a model decision stand with no readable reasons
+vocabulary: [default, probability of default, reject inference, selection bias, calibration, scorecard, monotonic constraint, reason code, adverse action, proxy label, loss given default, risk-based pricing, fairness metric, population drift, shadow scoring]

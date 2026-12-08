@@ -1,0 +1,270 @@
+schema: 1
+
+clarifications:
+  - question: Is a student a record with a year, a login or a fee account?
+    answer: No. A student is only a name. Years, logins, grades and fees are out of scope.
+  - question: Do courses run in several terms?
+    answer: One term only. Every code is one course, so treat the registrar as one term.
+  - question: Can a course be removed once it is added?
+    answer: No. Courses are never removed.
+  - question: Do we need rooms, teachers or a timetable view?
+    answer: No. A course has at most one meeting time, and nothing else about where or who is needed.
+  - question: How many courses and students can there be?
+    answer: Hundreds of courses and a few thousand students. A scan of one student's courses or one line is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with a rush on the last seat, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the Registrar class directly.
+
+entities:
+  - class: Registrar
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: Registry
+    responsibility: The one place where an enrolment, a join or a drop happens. It owns the courses and students by key and walks the waiting line when a seat frees.
+  - class: Course
+    responsibility: One course with its seats, roster, waiting line, meeting time and prerequisites. It says whether it is full and how many seats are left.
+  - class: Student
+    responsibility: One student with the courses held and the codes completed. It adds up its own credit load.
+  - class: Slot
+    responsibility: One meeting time as a day and two minutes. It says whether it overlaps another slot.
+    optional: true
+  - class: Rule
+    responsibility: The shape of one check, taking a student and a course and returning a refusal word or nothing. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: RuleChain
+    responsibility: Runs the checks in a fixed order and returns the first refusal. It does not know what any check says.
+    optional: true
+  - class: Prerequisites
+    responsibility: Refuses a student who has not completed every course the course needs.
+  - class: NoClash
+    responsibility: Refuses a course whose meeting time overlaps one the student already holds.
+  - class: CreditCap
+    responsibility: Refuses a course that would take the student past the cap, where a cap of 0 means none.
+
+approaches:
+  - id: one-method
+    name: Everything inside enrol
+    idea: The registrar keeps maps of rosters and does every check inline in enrol, and again in the code that promotes from the line.
+    keyInsight: It passes the first stage, which is why people stop here. Every later condition is another branch, and the line needs its own copy of them all.
+    commonMistakes:
+      - The checks copied into the code that fills a freed seat, so the two drift apart.
+      - The seat checked before the other conditions, so the wrong word comes back.
+  - id: class-per-noun
+    name: A class for every noun
+    idea: University, Term, Student, Course, Enrolment, Waitlist and Schedule, drawn before any rule is known.
+    keyInsight: Many boxes, but the question whether this student may take this course has no home. It ends up as an if ladder in one method.
+    commonMistakes:
+      - An Enrolment object that only repeats what the roster and the student's list already say.
+      - A Waitlist class that cannot ask the checks, so promotion skips them.
+  - id: checks-in-a-list
+    name: One registry, and each condition a small piece in an ordered list
+    strong: true
+    idea: A registry owns the courses and students and is the only place an enrolment happens. Each condition is a small class answering with a refusal word or nothing, and a list runs them in order. A freed seat walks the line and asks the same list.
+    keyInsight: The order of the answers is part of the spec, so it lives in one list. Enrolling, joining the line and promotion all ask that one list, so a new condition is a new class and one more entry, and nothing else changes.
+    commonMistakes:
+      - A promotion that seats the first in line without asking the checks again.
+      - A skipped student removed from the line instead of keeping their place.
+
+wrongApproaches:
+  - id: if-ladder
+    idea: Put every condition in enrol as a chain of if statements.
+    whyWrong: Every new condition edits enrol, and the code that fills a freed seat needs its own copy of the same ladder.
+    counterexample: One more condition arrives that decides whether a student may enrol. Count the methods you have to open to add it.
+    probe: If the conditions for enrolling changed tomorrow, which methods would you edit?
+    figures: [order, 'classes:rules']
+  - id: seat-before-checks
+    idea: Take the seat first and then check the other conditions, giving the seat back on a refusal.
+    whyWrong: A refused request has already changed something, and the repair can be forgotten. A student with a clash is also told full.
+    counterexample: A student with a clash asks to enrol in a full course. What word should come back, and what did your code touch on the way?
+    probe: After an enrol that is refused, what has changed in your design?
+    figures: [enrol]
+  - id: blind-promotion
+    idea: When a seat frees, give it to the first student in the line without checking again.
+    whyWrong: A student may have started to clash or lost a needed course while waiting. The seat then breaks a rule the line was meant to keep.
+    counterexample: Bo waits for CS101. Bo then enrols in a course that meets at the same time. A seat in CS101 frees. Who should get it?
+    probe: Is the person at the front of the line still allowed in when the seat frees?
+    figures: ['promotion:line']
+  - id: enrolment-object
+    idea: Model each enrolment as its own object, kept in a global list.
+    whyWrong: It repeats what the roster and the student's list already say, and the three must be kept in step.
+    counterexample: A student drops. How many places must you update, and what if you forget one?
+    probe: Where is the truth about who is in a course, and where else is it written down?
+    figures: [classes-map]
+  - id: skip-removes
+    idea: Remove a student from the line when they fail the checks at promotion time.
+    whyWrong: The reason they failed may pass later, and they lose the place they earned.
+    counterexample: The first in line has a clash with a course that is dropped the next hour. Where should they be in the line?
+    probe: What should happen to a student who is skipped over?
+    figures: [promotion]
+
+hints:
+  - level: 1
+    text: Which single place in your code answers the question whether this student may take this course?
+    when: Their classes are drawn but the conditions are spread over several methods.
+  - level: 2
+    text: Imagine one more condition arriving next week. What would you have to open to add it?
+    when: They answered level 1 but still see no reason to separate the conditions.
+  - level: 3
+    text: Give each refusal a name and write the conditions so each returns its name or nothing. Then the first one that answers is the answer.
+    when: The conditions are separate but return only true or false, or are tangled together.
+  - level: 4
+    text: Run every condition before the first change, so a refusal leaves nothing to put back.
+    when: A refused request leaves a seat used or a list longer.
+  - level: 5
+    text: When a seat frees, ask the very same conditions again for the student at the front before you seat them.
+    when: They fill a freed seat without checking, or keep a second copy of the checks.
+
+deepDives:
+  - question: Walk me through enrol when the student is already in the course and the course is also full. Which word comes back, and what has changed?
+    goodAnswer: The word for already enrolled, because that check comes before the seats, and nothing has changed. Every check runs before the roster or the student's list is touched.
+    stage: seats
+    push: Now the name is empty as well. Which word wins, and which line returns it?
+    figures: [order]
+  - question: Where does the seat count live, and how many places change when a student is turned away?
+    goodAnswer: It is the seats minus the roster size, so there is no counter, and a turned-away student changes nothing at all.
+    stage: seats
+    push: A course's seats are lowered below its roster. What does seats left say, and what should it say?
+    figures: ['classes:base']
+  - question: Two courses meet from 540 to 600 and from 600 to 660 on the same day. Do they clash, and how does your test decide?
+    goodAnswer: No. Two slots clash when they are on the same day and each starts before the other ends. 600 is not before 600, so back to back needs no special case.
+    stage: rules
+    push: Two courses meet at the same minutes on different days. Which part of your test lets them through?
+    figures: [overlap]
+  - question: A course is full, and the student has both a clash and a missing prerequisite. Which word is returned, and why?
+    goodAnswer: The one for the missing prerequisite, because it is first in the order. The seat check is last, so a full course never hides the real reason.
+    stage: rules
+    push: A new rule is added later, after the clash rule. Where does its word fall in the order, and who decides that?
+    figures: [order, 'classes:rules']
+  - question: A seat frees and the first student in line now clashes with something they enrolled in meanwhile. What happens?
+    goodAnswer: They are skipped and keep their place, and the next student who passes the same checks takes the seat. The walk goes on until the course is full or the line is read to the end.
+    stage: waitlist
+    push: Nobody in the line passes the checks. What state is the course in afterwards, and what happens on the next drop?
+    figures: [promotion]
+  - question: Why walk a copy of the line while seating students?
+    goodAnswer: Seating a student removes them from the real line, and changing a list while walking it skips students. A copy keeps the walk correct.
+    stage: waitlist
+    push: A student enrols directly in a course they were waiting for. What must happen to the line, and when?
+    figures: [promotion, student-course]
+  - question: The cap is lowered below what a student already carries. What happens to them and to their next request?
+    goodAnswer: Nothing is removed, because the cap is checked only when a student takes one more course. Their next request is refused until their load falls enough.
+    stage: credits
+    push: A student's course has its credits raised after they enrolled. What does their next request see?
+    figures: [cap]
+  - question: A thousand students press enrol on the last seat at once. What goes wrong, and how would you protect it?
+    goodAnswer: Two calls both see a free seat and both add the student. The check and the change must be one step for a course, so a lock for each course, with a fixed order when a student's own list is read too. A version number checked and retried is the other answer.
+    stage: credits
+    push: Your lock is on each course, and enrol also reads the student's other courses. What order of locks keeps two enrols from waiting on each other?
+    figures: [enrol]
+
+followUps:
+  - question: A student may take at most 18 credits a term. Where does that go?
+    goodAnswer: One more small check in the same list, so enrolling, joining and promotion all get it. Where it sits in the order is part of what a refused student is told.
+    twist: credit-cap
+    figures: [cap]
+  - question: Courses now run every term, and the same code is offered again. What changes?
+    goodAnswer: A course in one term becomes its own thing that owns seats, roster, line and meeting time. What a student has passed lives across terms, and the checks still take a student and a course.
+    twist: terms
+    figures: [classes-map]
+  - question: A thousand students press enrol on the last seat at the same moment. What stops two from getting it?
+    goodAnswer: Checking the seat and taking it must be one step per course. A lock for each course lets other courses run, and the student's own list needs protecting while the checks read it, with a fixed order for taking both.
+    twist: rush
+    figures: [enrol]
+  - question: Some courses are open only to second-year students and above. How do you add that?
+    goodAnswer: A new check in the list, with the year kept on the student and the least year on the course. Enrol, joining and promotion do not change.
+    twist: new-rule
+    figures: [order, 'classes:rules']
+  - question: A student who is promoted from the waitlist should be told. Where does that go?
+    goodAnswer: The registry announces that a student was seated from the line, and something that listens decides what to do about it. The registry does not know about messages, and a second listener can be added later.
+    twist: notify
+    figures: [promotion]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused request changes nothing, a full course still gives the clash word first, and a freed seat skips a student who no longer qualifies and keeps their place. Each guards a rule that is easy to break silently.
+    figures: [order, promotion]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a registry as the one place enrolments happen, a course and student that hold their own lists, and the conditions as small separate pieces. Keeps an enrolment as two lists, not an object.
+    weak: A class for every noun with no home for the question whether a student may enrol, or one method that does everything.
+  - dimension: extensibility
+    strong: A new condition is a new class and one more entry in a list, and they can say which classes stay untouched.
+    weak: Each new condition is another branch in enrol and again in the code that fills a freed seat.
+  - dimension: correctness
+    strong: Refused requests change nothing, the answers come in the spec order, a freed seat asks the same checks and skips without removing, and the tests pass stage by stage.
+    weak: A seat used by a refused request, the seat checked before the other conditions, or a freed seat given without checking.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, each condition written once, and words returned only by the checks and the outer class.
+    weak: Long methods with copied conditions, true and false passed where a reason is needed.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that decide who may enrol first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws terms, fees and rooms nobody asked for while the main flow is unbuilt.
+
+neverReveal:
+  - chain
+  - optimistic
+  - listener
+  - observer
+  - second-year
+  - offering
+  - RuleChain
+  - NoClash
+  - CreditCap
+  - Registry
+safeWords:
+  - {for: chain, say: the checks run in order}
+  - {for: optimistic, say: checking again before writing}
+  - {for: listener, say: whoever wants to be told}
+  - {for: observer, say: whoever wants to be told}
+  - {for: second-year, say: a student's year}
+  - {for: offering, say: a course in one term}
+  - {for: RuleChain, say: the part that runs the checks in order}
+  - {for: NoClash, say: the timetable check}
+  - {for: CreditCap, say: the limit on a student's load}
+  - {for: Registry, say: the part that keeps courses and students}
+
+interviewerNotes: >-
+  The marks are in two places. First, whether the question whether a student may take a course gets one home that enrolling, joining the line and a freed seat all use. Second, whether the order of the answers is written in one place. Most candidates start with a class for every noun, an Enrolment and a Waitlist; let them say it, then ask where the truth about who is in a course lives. Save time for the twists: the credit cap shows whether the checks are separate, and the rush shows whether they see that checking a seat and taking it is one step. In an implementation round keep to the stage that is open. Do not hint at the waiting line or the cap early, and when a stage passes give the next in a sentence or two. If their code passes but the freed seat is given without checking, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from the question the button answers. May this student take this course? Several things can say no, and the student is told the first one, in a fixed order. So write each no as its own small piece that returns its word or nothing, and run them in an order you can read in one place. The seat count is a different kind of question because it is about the course, so it goes last. When a seat frees, the line is only more students asking the same question, so ask the same pieces again. A new condition is then one new piece and one more entry in the list.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding a list of others and asking each in turn
+    - Why changing a list while walking it skips items
+  analogies:
+    - A registration desk with a row of clerks, each checking one thing. The first clerk who says no gives the reason, and the seat clerk is last.
+    - A waiting line at a bakery where the baker checks again that the person at the front still wants and can take the loaf.
+  practiceVariants:
+    - change: Students in their first year may take at most four courses.
+      teaches: A new condition is one new class in the list, and nothing else changes.
+    - change: The same course code is offered again next year.
+      teaches: Separating what lasts across years from what belongs to one run of a course.
+    - change: Tell a student when a seat from the line is given to them.
+      teaches: Announcing an event and leaving the response to someone else.
+  lesson:
+    - ask: Follow Ann's enrol when a seat is free. What happens in which part, and in which order?
+      goal: Traces the front door passing the call to the part that runs every enrolment, which turns away what it can see at once, checks the seat and only then writes, so the only changes come in the last step.
+      figures: [enrol]
+    - ask: Open the part that runs every enrolment. What does the system have to remember about courses and students?
+      goal: Keeps courses by code and students by name, answers with one word, and says every check returns before anything is written, so a refused request changes nothing.
+      figures: [enrol]
+    - ask: Open the course. What does a seat count need?
+      goal: Works out seats left from the seats and the roster, with no counter to keep in step.
+      figures: [enrol]
+    - ask: Prerequisites and clashes arrive. What did that change touch, and which word does a student get when the course is full and they also clash?
+      goal: Makes each condition a small class with one check, run in order by one part that returns the first refusal, and gives the fixed order of the answers, with the request's own checks first, then the rules, then the seats.
+      figures: ['classes:rules', 'enrol:rules', order]
+    - ask: Three courses meet on the same day. Which of these clash?
+      goal: States the test, same day and each starts before the other ends, and shows back to back passes with no special case.
+      figures: ['overlap:times', overlap]
+    - ask: What can happen between one student and one course, call by call, once there is a waiting line?
+      goal: Draws not in it, waiting and enrolled, and says waiting is not enrolling, so it blocks no clash.
+      figures: [student-course]
+    - ask: A seat frees, and the first student in line now clashes. Who gets the seat, and what did that change touch?
+      goal: Walks a copy of the line, skips anyone the same checks refuse while keeping their place, and stops once the course is full.
+      figures: ['classes:waitlist', promotion]
+    - ask: A credit cap arrives. What did that change touch, and what didn't it?
+      goal: Adds one more rule in the order, before the seats, so enrol, joining and promotion all get it and no method changes.
+      figures: ['classes:credits', cap]

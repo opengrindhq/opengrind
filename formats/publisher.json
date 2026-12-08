@@ -1,0 +1,49 @@
+{
+  "evidenceFile": {
+    "name": "evidence-YYYY-MM-DD.db.xz.enc",
+    "contents": "optional: a SQLite database in the format of formats/evidence.sql, then xz, preset 6, then AES-256-GCM",
+    "encryption": "12-byte nonce, then ciphertext, then the 16-byte tag; the file's name is the additional data; the key is 32 bytes, base64, in OPENGRIND_EVIDENCE_KEY",
+    "use": "The Publisher looks in OPENGRIND_EVIDENCE_DIR, takes the newest name, runs jobs/verify/formats.py --evidence on it, and stops if it fails. With no file it publishes the catalog and community data only."
+  },
+  "lease": {
+    "store": "a one-row table in a D1 database of its own on the account that serves the files, named by OPENGRIND_LEASE_DB. The Publisher refuses to run without it. R2 was not used: enabling it needs a payment method, and D1's conditional write is atomic the same way.",
+    "object": "the row with id 1",
+    "body": "formats/lease.schema.json, as JSON in the row, with an etag column that changes on every write",
+    "ttlSeconds": 900,
+    "renewSeconds": 300,
+    "skewSeconds": 60,
+    "steps": [
+      "Acquire: one INSERT … ON CONFLICT DO UPDATE … WHERE expires is older than now minus skewSeconds. It changes the row only if the row is absent or expired past the skew.",
+      "If it changed nothing, a live lease holds: exit 0 and do nothing. The next scheduled run catches up.",
+      "Renew every renewSeconds with UPDATE … WHERE etag is your own last one. Zero rows changed means the lease was taken over: the run stops.",
+      "Renew once more straight before the deploy that changes the pointer, and don't deploy if that fails. Read the live pointer too: if its seq moved since the run began, stop.",
+      "To release, set expires to now minus skewSeconds where the etag is your own, so the next run can take it at once. Never delete the row: a delete could remove a lease someone else took over."
+    ],
+    "handover": "Only one scheduler runs it at a time: turn the old one off before a new one goes on. The lease is what makes a mistake there harmless.",
+    "state": "Beside the lease, a table state(name, value) holds what the files host can't be trusted to say: last_seq, the highest seq this Publisher published, and last_accept, the last time --accept let a run past a gate. A run that finds no live pointer while last_seq is set stops unless told --accept missing, because starting again at seq 1 is below every app's floor.",
+    "database": "The database must exist: a run that can't find it stops instead of making an empty one, since an empty lease protects nothing from a run on another machine. publish.py --setup makes it once."
+  },
+  "release": [
+    "Copy user.sql and catalog.sql to formats/released/user-<version>.sql and catalog-<version>.sql, and keep a sample user.db from that version.",
+    "Run jobs/verify/formats.py --release. It refuses a version with no copy, fewer than two keys, no rescueKey or no client id."
+  ],
+  "hosts": {
+    "note": "The pointer names these. They are the free names of the files Worker and the API Worker on the opengrind account. A real run takes them from here and from nowhere else, so it can't be pointed elsewhere by accident; only tests override them. An optional \"plan\", an https address, puts planBase in the pointer; an app that reads one offers the plan, and taking it out closes the plan at the next publish.",
+    "worker": "files",
+    "files": "https://files.opengrind.workers.dev",
+    "api": "https://api.opengrind.workers.dev",
+    "plan": "https://plan.opengrind.workers.dev"
+  },
+  "files": {
+    "worker": "Workers static assets, uploaded by manifest. A pointer goes live when the Worker version that names it is deployed, so a half-finished publish can't be seen.",
+    "keep": "A deploy names every file the new pointer and the live pointer name, so a rollback and a client mid-download still work. Files from the pointer before that are dropped.",
+    "headers": "/v<schema>/latest.json is no-cache; /s/*, /t/* and /m/* are immutable for a year. The Worker script answers 404 for anything else.",
+    "models": "Every deploy also names the speech model parts formats/models.json lists, at /m/<hash>: a deploy serves exactly the files it names, so one that left them out would drop them. A part is at most partBytes, under the 25 MiB limit for a file. publish.py --models redeploys the live version with them added."
+  },
+  "rescue": "publish.py --rescue-seq N, with OPENGRIND_KEY_ID set to server.json's rescueKey, builds as usual and publishes seq N whatever the live seq is. It is the only way to lower a floor, and the next ordinary run goes on from N.",
+  "community": {
+    "database": "opengrind-community",
+    "tapsPerPersonPerMonth": 60,
+    "note": "The community database on the files account. The Publisher reads it by updated_at into a mirror in its work folder, counts at most this many taps per person for one month (the API stops a person at the same number), and leaves out posts and taps of banned accounts."
+  }
+}

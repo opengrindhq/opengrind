@@ -1,0 +1,221 @@
+schema: 1
+scale:
+  - 'About {{events_per_day}} arrive on a usual day: {{avg_events_per_sec}} on average and {{peak_events_per_sec}} at peak.'
+  - '{{total_series}} are watched and scored in every window of {{window_seconds}}, which is {{scores_per_sec}}.'
+  - 'Ops can read about {{ops_capacity}} at most, and the plan uses {{alert_budget}}. An alert should come within {{detect_target_s}} of an incident starting.'
+  - 'A year of tickets gives {{labelled_incidents}}, covering {{positive_windows}}: far too few to train a deep detector, enough to tune and judge.'
+  - 'A heavy scorer on every series needs {{heavy_all_cores}}; on the flagged few it needs {{heavy_cores}}.'
+clarifications:
+  - question: What counts as an anomaly?
+    answer: 'A pattern ops would act on: a surge of logins from one region, a drop in transfers for one product, odd amounts for a group of accounts. Not every statistical oddity.'
+    figures: [bias:cases]
+  - question: What can ops do with an alert?
+    answer: Open an incident, freeze a route, or page an owner. Each costs someone time.
+  - question: Who reads the alerts, and how many can they take?
+    answer: 'A small ops team. About {{ops_capacity}} at most.'
+  - question: How fast must an alert come?
+    answer: 'Within {{detect_target_s}} of an incident starting.'
+  - question: What data do we have?
+    answer: 'A stream of logins and transfers with account, region, product, amount and time, about {{events_per_day}}.'
+  - question: What runs today?
+    answer: A few fixed thresholds. They are noisy. Assume they stay as the fallback.
+  - question: What labels exist?
+    answer: 'Incident tickets with a start, an end and affected segments, edited after resolution, and the mark operators give an alert, useful or noise. Few incidents, and only ones someone noticed.'
+    figures: [labels:case]
+  - question: Can we test on real traffic?
+    answer: Yes, by region, as long as alerts stay in what ops can read.
+  - question: What is outside this question?
+    answer: Per-payment fraud scoring, root-cause analysis, paging tools and automatic fixes are separate systems.
+approaches:
+  - id: fixed-thresholds
+    name: Fixed thresholds
+    idea: Alert when a count passes a fixed number.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every detector must beat on past incidents.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: classifier
+    name: One classifier trained on tickets
+    idea: Train a model on windows labelled by tickets and alert when it scores high.
+    keyInsight: Too few incidents, and tickets cover only what was seen, so it learns the old rules.
+    commonMistakes:
+      - Treating every window with no ticket as a clean negative
+  - id: gap-and-budget
+    name: Normal per series, scored on the gap, with a daily cap
+    idea: 'Keep, for each series, what is normal at each time of the week, with a robust spread, and score the gap. A cheap pass runs on all series and a heavier scorer ranks the flagged few. Runs of flags are kept, series that flag together are grouped, and only the top groups reach ops, up to a number the team can read. Tickets, marks, audits and injected incidents tune and judge it in time order.'
+    keyInsight: The score follows from the shape of the traffic, the stages from the cost sum, and the cap from what the team can read.
+    strong: true
+    commonMistakes:
+      - Tuning the thresholds on tickets alone
+      - Leaving out a path for new accounts with no history
+wrongApproaches:
+  - id: fixed-cut
+    idea: Use one fixed threshold for every series, since it is simple.
+    whyWrong: Series differ in size by orders of magnitude and follow daily and weekly shapes. One cut floods at busy hours and misses incidents at quiet ones.
+    counterexample: The same value in the window is far above normal at four in the morning and ordinary on a busy evening.
+    probe: The same number of logins arrives at four in the morning and at seven in the evening. Does your system treat them alike?
+    figures: [profile]
+  - id: every-flag
+    idea: Send an alert for every window the detector flags.
+    whyWrong: At the numbers given, even a strict detector flags far more windows than the team can read, and one incident touches many series.
+    counterexample: One regional surge flags a dozen series for several windows and sends dozens of alerts for one problem.
+    probe: How many alerts a day does that send, and who reads them?
+    figures: [flood]
+  - id: marks-as-labels
+    idea: Label a window positive if ops opened an alert on it, and negative otherwise.
+    whyWrong: Only what the old rules showed ever got an alert. Early windows of an incident, and incidents nobody saw, are called normal.
+    counterexample: A surge starts at two minutes past the hour and the old rule fires nine minutes later. The first windows are negatives.
+    probe: Which windows of this incident does that label call normal?
+    figures: [labels, bias]
+  - id: accuracy-split
+    idea: Shuffle windows into train and test and report accuracy.
+    whyWrong: Nearly every window is normal, so a detector that never alerts scores high. A shuffle also puts one incident on both sides.
+    counterexample: A detector that approves everything is right on almost every window and catches nothing.
+    probe: How would you test your detector on last quarter's incidents, and what number would you report?
+hints:
+  - level: 1
+    text: Before any model, what makes a value unusual for this series at this time?
+    when: They propose a model or threshold without defining unusual.
+  - level: 2
+    text: How many alerts can the team actually read in a day?
+    when: They never mention who reads the alerts.
+  - level: 3
+    text: How long would it take to score every series with the slow model?
+    when: They propose one heavy model for everything.
+  - level: 4
+    text: Which incidents are in your tickets, and which are not?
+    when: They trust tickets as complete labels.
+  - level: 5
+    text: Where do your test incidents come from, and what did the old rules see?
+    when: They trust offline results without question.
+deepDives:
+  - question: What is a positive example here, and how could the labels mislead?
+    goodAnswer: 'Takes windows of affected series inside a ticketed interval as positives, rejects an alert opened as the label because it covers only what the old rules showed, and names delay (tickets edited after the fact, final a week after closing), noise (quick marks, operator disagreement) and selection (unseen incidents have no ticket). Adds an audited random sample whose chances are logged and used as weights, injected incidents, and a double-marked sample. For the push: once the ticket''s start is corrected, the hours before the logged start become positives when the label settles, and the case counts as a miss for the detector and as evidence of what the tickets leave out, tracked as the share of tickets that came from customers rather than alerts.'
+    push: 'A customer reports an incident that no one noticed for two hours, and a ticket is opened late. What do the windows of the first two hours say?'
+    figures: [labels, bias, example]
+  - question: How do you decide what is normal for each series, within the time you have?
+    goodAnswer: 'Works out that a slow model on every series is far too costly, so a cheap per-series profile of the weekly shape, with robust spread and trimmed extremes, scores the gap on everything. A heavier scorer ranks only the flagged few. New accounts borrow their segment profile (partial pooling) until history exists. Keeps the heavy scorer only if it beats the profile on replay. For the push: a new product''s series borrow the shape of its parent product in the same region, scaled to the level of its first hours, with a wide spread and a launch flag in context, so only a very large gap alerts until it has history of its own.'
+    push: 'A new product launches and its series have no history at all. What does the scorer say about them on day one?'
+    figures: [profile, funnel, cores, heads]
+  - question: How do you keep alerts inside what ops can read, and still catch an incident in time?
+    goodAnswer: 'Sets a daily alert budget from team capacity with spare room, keeps runs of flagged windows (persistence) and counts the cost in delay against the target, groups series that flag together into one incident, and ranks groups by the alert score. Names what the cap can lose: a slow leak and a real incident on a heavy day, with a reserve and a drift check.'
+    push: 'A big outage flags thousands of series at once on a day that already used most of its alerts. What does ops see?'
+    figures: [flood, budget, big-outage]
+followUps:
+  - question: How do you judge a new detector before it touches ops?
+    goodAnswer: 'Replay whole past days in time order with incident intervals, and report catch rate, delay and false alerts a day by slice, with audited and injected cases added. Then a shadow run, then a live slice by region.'
+  - question: A holiday changes traffic everywhere. What happens?
+    goodAnswer: 'A context flag and holiday-specific shapes once there are a few. Until then the run rule, grouping and the cap keep it to a few grouped alerts, and the share of series flagged per hour tells us it is happening.'
+  - question: How would you handle a brand-new account?
+    goodAnswer: A baseline borrowed from its segment, with wider spread, replaced by its own once it has enough history.
+  - question: Why not retrain continuously?
+    goodAnswer: Nightly refits cover the shape, and stream jobs keep level and trend fresh. Continuous retraining risks a bad update reaching all series at once, and risks learning an incident as normal.
+  - question: What breaks first as series and traffic grow?
+    goodAnswer: The heavy scorer and the replay time first. Keep the cheap pass on everything, lower the flag share before shrinking the model, and replay in parts.
+rubric:
+  - dimension: framing
+    strong: Defines an anomaly as something ops would act on, sets the goal as time to know and missed incidents, asks how many alerts can be read, and turns it into a score on the gap from normal and a cap.
+    weak: Starts with a model. Calls any statistical oddity an anomaly, or never asks who reads the alerts.
+  - dimension: dataAndFeatures
+    strong: Logs the window, baseline and score as served under a window id, labels windows inside ticketed intervals, and names delay, noise and selection with audited samples and injected incidents. Splits features by freshness.
+    weak: Treats every window without a ticket as normal, builds examples from today's tables, or lists features with no source.
+  - dimension: modelChoice
+    strong: Starts from fixed thresholds, uses a per-series weekly shape with pooling, works out the cost sum to justify a cheap pass and a heavy scorer on the flagged few, and combines two chances by multiplying them.
+    weak: One model over everything, or a model named from memory with no reason or cost.
+  - dimension: evaluation
+    strong: Judges by running past days in time order with catch rate, delay and false alerts a day by slice, knows tickets show only seen incidents, and runs a shadow run then a live slice split by region with guardrails.
+    weak: Reports accuracy, shuffles the split, or launches after one offline number.
+  - dimension: servingAndMonitoring
+    strong: Meets the target with a cheap pass and stages, handles new accounts, names drift (launches, holidays), the feedback loop and how it would be seen, and has a fallback.
+    weak: Treats the model as finished. No plan for new series, drift or a silent feed.
+  - dimension: communication
+    strong: Leads from goal to label, cost, alerts and evaluation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences or a long monologue, and the board drifts from what they say.
+neverReveal:
+  - seasonal profile
+  - hour of week
+  - persistence
+  - alert budget
+  - replay
+  - incident grouping
+  - partial pooling
+safeWords:
+  - {for: seasonal profile, say: what is usual for one series over a week}
+  - {for: hour of week, say: the time within the weekly cycle}
+  - {for: persistence, say: asking for several flags in a row}
+  - {for: alert budget, say: a daily cap set by what the team can read}
+  - {for: replay, say: running past days through a candidate in time order}
+  - {for: incident grouping, say: merging series that flag together into one alert}
+  - {for: partial pooling, say: borrowing a baseline from a larger group}
+interviewerNotes: >-
+  Most candidates jump to a model or a threshold. Let them, and see whether they come back to what an anomaly is and
+  how many alerts can be read; if they never do, that is the first thing the report should say. Spend about 6 minutes
+  on framing, 9 on data and labels, and 10 on the model and the cost sum. Keep about 11 for the deep dive, usually the
+  alert flood, and the last 6 for evaluation and monitoring, because weak answers stop at the model. The strongest
+  signals are a score on the gap from normal for each series, a cap from team capacity, labels with their faults
+  named, and judging by past incidents in time order. Push on whichever they skip. Do not drill on architecture; a
+  clear reason beats a named network.
+teaching:
+  intuition: >-
+    Start from who acts. Ops can read a few dozen alerts a day, so almost nothing may become one. Then notice that a
+    raw value means nothing without what is usual for that series at that time, so the score is the gap from normal.
+    One cost sum forces stages: a cheap pass on everything and a heavy scorer on the few flagged. Labels are scarce
+    and show only what someone saw, so they tune and judge a detector and do not train it. Everything else is keeping
+    the alert count inside what the team can read.
+  prerequisites:
+    - What a label and a training example are
+    - What a rolling window and a baseline are
+    - Why accuracy fails when one class is almost never present
+    - The difference between offline checks and a live test
+  analogies:
+    - A night guard who knows the usual sounds of each room. A footstep in an empty office at four is odd; the same noise at noon is not.
+    - A fire alarm that rings for every toast. The first job is choosing what deserves to ring.
+  lesson:
+    - ask: One window of logins closes for one series. Walk it through every part to an alert. Who acts on it at the end, and how many can they read?
+      goal: Follows the window from the platform's events through the stream and the rollup per series, to the scorer that flags it, the ranker that picks the few worth sending, and the alert service, and says an anomaly is a pattern ops would act on, that the team can read only a few dozen alerts a day, and how fast one must come.
+      figures: [diagram:start]
+    - ask: How does the goal become something a system can compute?
+      goal: Turns it into a gap from what is usual for one series at that time, then a chance that a run of such windows is a real incident, ranked so only the top few reach ops.
+      figures: [diagram:start]
+    - ask: What must be saved for each window when it is scored, and why then?
+      goal: Saves the window id, the value, and the normal, spread and score the scorer actually used, because a value looked up later would come from a refit that already took the incident in as normal.
+      figures: [diagram:logs, pipeline:logs, pipeline:labels]
+    - ask: Here is one incident and its windows. Which windows should count as positives?
+      goal: Rejects an alert opened as the label because it covers only what the old rules showed, and labels every window of an affected series inside the ticketed interval, final a week after the ticket closes.
+      figures: [diagram:logs, labels]
+    - ask: What do your logs not show you?
+      goal: Names delay, noise and selection, and adds a random audit whose chances are logged and used as weights, and injected incidents, to measure what the tickets leave out.
+      figures: [diagram:logs, bias, example]
+    - ask: The same count of logins arrives at two times of the week. Is it unusual both times?
+      goal: Says normal depends on the series and the time, keeps for each series a usual value and a robust spread at each time of the week with the extremes trimmed, keeps level and trend fresh in the stream, lets a new account borrow its segment's, and scores the gap.
+      figures: [diagram:normal, profile, pipeline:features]
+    - ask: How many series are there, and how many could a heavy model score in time?
+      goal: Works out the cost of the heavy scorer on every series and splits the work into a cheap pass on everything and a heavy one on the flagged few.
+      figures: [diagram:start, cores, funnel:everything, funnel:stages]
+    - ask: What does the heavy scorer predict?
+      goal: Says it predicts the chance of a ticketed incident and the chance an operator marks the alert useful, and multiplies them, the second learned only on alerts that were shown.
+      figures: [diagram:start, heads]
+    - ask: The flagged windows are still far more than ops can read. What do you do?
+      goal: Keeps runs of flags, merges series that flag together, ranks under a daily cap set by what the team can read, and counts the cost in delay against the target.
+      figures: [diagram:start, flood, budget, funnel:alerting]
+    - ask: A holiday lands on a Tuesday, and on another day a big outage flags thousands of series when the day is nearly full. What does ops see?
+      goal: Says the run rule, the grouping and the cap turn each into one alert, with reads kept free under the team's limit so an urgent one still gets through, and a context flag once a few holidays have passed.
+      figures: [diagram:start, holiday, big-outage]
+    - ask: How does a week of tickets and marks change normal and the ranker?
+      goal: Labels windows once tickets are final, refits normal nightly on history with the extremes trimmed, and stores a new ranker only if it beats the one serving on past incidents run in time order, then runs it beside the live one before it replaces it.
+      figures: [diagram:learn, learn]
+    - ask: Walk one window through every part, and say where the two halves meet.
+      goal: Walks the scoring of one closed window to an alert, and says the halves meet in the baseline store, the metric history and the model registry.
+      figures: [diagram:start, serve]
+    - ask: How would you know it works, what drifts first, and how would a slow leak in a quiet week be found?
+      goal: Judges by past days in time order with catch rate, delay and false alerts by slice, then a shadow run and a live slice by region, names what drifts first, and says a gradual drift never makes a run, so a nightly check of the trend across every series raises it before the refit takes it in as normal.
+      figures: [diagram:learn, slow-leak]
+    - ask: A feed goes quiet, or the ranker stops answering. What happens?
+      goal: Marks an empty window unknown rather than zero and raises the missing feed itself, and falls back to the fixed thresholds while the cheap pass goes on, until a ranker that passed is served again.
+      figures: [diagram:start, feed-silent, ranker-down]
+  practiceVariants:
+    - change: The team can read only a handful of alerts a day.
+      teaches: A tighter cap pushes grouping and ranking harder and raises the cost of a miss.
+    - change: The detection target drops to under a minute.
+      teaches: Fewer windows in a row, so noise rises and the cheap pass and grouping carry more weight.
+    - change: Watch a single very large merchant account.
+      teaches: A series with its own history, where holidays and launches matter most and pooling does not.

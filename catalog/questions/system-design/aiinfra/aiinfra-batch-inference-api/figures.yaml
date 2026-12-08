@@ -1,0 +1,674 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  job_ids: ['j-4821', 'j-4822']
+  deadlines: ['2026-11-20 06:00', '2026-11-19 14:00']
+  small_est: 12
+  small_cost: '28.10'
+  byte_starts: [528482304, 561713152]
+  byte_ends: [561713152, 594944000]
+  shard_nums: [17, 18]
+  attempts: [1, 2]
+  holder: 'w-0412'
+  held_until: '14:03:30'
+  part_nums: [1, 2]
+  part_rows_in: [2052, 2049]
+  part_tokens: [918211, 931540]
+  last_shard: 312
+  cuts: ['0', '3,322,620', '6,637,140', '9,962,999']
+  part_rows_a: 2051
+  part_rows_b: 2046
+  part_rows_c: 2053
+  prompt_lens: [120, 1900, 380, 450, 1980, 260]
+  job_b_rows: '20M'
+  job_c_rows: '400M'
+  job_b_hours: 3
+  tail_shards: [48702, 48715, 48733]
+  tail_secs: [280, 310, 640]
+  zero: 0
+  late_estimate: '2026-11-20 09:00'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one job from a team to the workers}
+  - {id: data, role: answer, label: what the job store keeps}
+  - {id: split, role: answer, label: cutting a job into shards}
+  - {id: commit, role: answer, label: which part counts}
+  - {id: borrow, role: answer, label: machines lent by live serving}
+  - {id: share, role: answer, label: promises laid over the hours}
+  - {id: close, role: answer, label: closing a job}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Team client, kind: client, layer: 0, note: 'sends jobs, gets results', hover: 'A team''s script or console. It submits jobs, checks them and fetches results.'}
+    - {id: capacity, label: Fleet broker, kind: external, layer: 0, note: lends machines off-peak, reveal: borrow, hover: 'Live serving''s side. It lends machines outside its peak and takes them back with notice.'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets teams in, hover: Signs teams in and limits how fast they call}
+    - {id: jobs, label: Job service, kind: service, lane: write, layer: 2, note: promises deadlines, hover: 'Accepts a job, pins its input, and promises or refuses its deadline'}
+    - {id: planner, label: Planner, kind: worker, lane: write, note: cuts jobs into pieces, layer: 3, reveal: split, hover: 'Splits a job into shards of about {{shard_s}} of work each'}
+    - {id: scheduler, label: Scheduler, kind: service, lane: write, layer: 3, note: picks what runs next, hover: 'Picks the next shard for each free worker, by deadline and team share'}
+    - {id: finisher, label: Finisher, kind: worker, lane: write, layer: 3, note: 'checks counts, closes', reveal: close, hover: 'Checks every shard''s counts and closes the job'}
+    - {id: workers, label: Workers, kind: worker, lane: write, layer: 4, note: run the model on rows, hover: 'One for each accelerator, each running one shard at a time'}
+    - id: jobstore
+      label: Job store
+      kind: database
+      layer: 5
+      note: how far each job has got
+      hover: 'Jobs, their shards and their parts: what each job is and how far it has got. Every other box can restart and ask it.'
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'job → input, model, deadline', reveal: data}
+        - {text: its estimate and state, reveal: data}
+        - {text: 'its shards, as byte ranges', reveal: split}
+        - {text: 'who holds each shard, which try', reveal: commit}
+        - {text: 'each saved part, with its counts', reveal: commit}
+        - {text: seconds promised in each hour, reveal: share}
+    - {id: objects, label: Object store, kind: storage, layer: 5, note: inputs and results, hover: 'Input snapshots, output parts, and each job''s file list'}
+    - {id: registry, label: Model registry, kind: storage, layer: 5, note: every model version, hover: 'Model versions, never changed once written'}
+    edges:
+    - {from: client, to: gateway, label: 'sends a job, asks how it goes'}
+    - {from: gateway, to: jobs, label: passes it on}
+    - {from: jobs, to: jobstore, label: records the job}
+    - {from: jobs, to: objects, label: freezes the input}
+    - {from: jobs, to: planner, label: asks for it cut up, async: true, reveal: split}
+    - {from: planner, to: objects, label: samples the rows, reveal: split}
+    - {from: planner, to: jobstore, label: writes the shards, reveal: split}
+    - {from: capacity, to: scheduler, label: 'lends, takes back', reveal: borrow}
+    - {from: capacity, to: jobs, label: sends its forecast, reveal: share}
+    - {from: scheduler, to: jobstore, label: picks the next shard}
+    - {from: scheduler, to: workers, label: hands out shards}
+    - {from: workers, to: jobstore, label: 'keeps its hold, saves parts', reveal: commit}
+    - {from: workers, to: objects, label: 'reads rows, writes results'}
+    - {from: workers, to: registry, label: loads the model}
+    - {from: finisher, to: jobstore, label: 'counts, closes', reveal: close}
+    - {from: finisher, to: objects, label: writes the file list, reveal: close}
+
+- id: submit
+  form: sequence
+  title: Submitting a job
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: objects, of: diagram}
+    - {id: jobstore, of: diagram}
+    - {id: planner, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: POST job, detail: 'The team posts where its input is, the model version and a deadline, with a key that makes a retried post the same job.'}
+    - {from: gateway, to: jobs, label: passes it on, detail: 'The gateway checks the team and forwards the request.'}
+    - {from: jobs, to: objects, label: pin, detail: 'The job service pins the input as an immutable snapshot with its own id, so a later edit to the dataset can''t change the job.'}
+    - {from: jobs, to: jobstore, label: insert, detail: 'It estimates the job''s accelerator-seconds from the input''s size, adds the work already promised before the same deadline, and inserts the job only if the forecast pool can do both.'}
+    - {from: jobs, to: planner, label: plan, async: true, detail: 'It asks the planner to split the job, and does not wait.'}
+    - {from: jobs, to: gateway, label: accepted, reply: true, detail: 'It answers accepted, with the job id and an estimate of time and cost. A deadline the pool can''t meet is refused here instead, with the earliest it can meet.'}
+    - {from: gateway, to: client, label: accepted, reply: true, detail: 'The team gets the answer through the gateway.'}
+    - {from: planner, to: objects, label: sample, detail: 'The planner samples rows to count their tokens, and finds where rows start in the snapshot.'}
+    - {from: planner, to: jobstore, label: shards, detail: 'It writes shards of about {{shard_s}} of work each, cut by byte range at row boundaries, and refines the job''s estimate from the sample.'}
+
+- id: run
+  form: sequence
+  title: Running one shard
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: jobstore, of: diagram}
+    - {id: objects, of: diagram}
+    - {id: registry, of: diagram}
+    frames:
+    - {id: not-loaded, label: if another model is loaded}
+    - {id: each-part, label: for each part, kind: loop}
+    messages:
+    - {from: scheduler, to: jobstore, label: 'pick, raise try', detail: 'When a worker is free, the scheduler picks the next shard by deadline and team share, and in one transaction raises its try and names the worker as holder until a set time.'}
+    - {from: scheduler, to: workers, label: assign, detail: 'It sends the worker the shard''s byte range, the model version and the try.'}
+    - {from: workers, to: registry, label: load model, frame: not-loaded, detail: 'Only if the worker has another model loaded does it load this one, which takes {{load_s}}.'}
+    - {from: workers, to: objects, label: read rows, frame: each-part, detail: 'It reads the next {{part_rows}} of the shard from the snapshot.'}
+    - {from: workers, label: run part, frame: each-part, detail: 'It runs them through the model, sorted by prompt length, putting a new row in each place a finished row leaves.'}
+    - {from: workers, to: jobstore, label: renew, frame: each-part, detail: 'Every {{renew_s}} it pushes its hold time on. A worker silent for {{lease_s}} loses the shard.'}
+    - {from: workers, to: objects, label: write part file, frame: each-part, detail: 'It writes the part''s output under a name made of the shard, the part and the try, so two tries never write the same file.'}
+    - {from: workers, to: jobstore, label: commit part, frame: each-part, detail: 'One transaction inserts the part''s row, with its file, counts and tokens, only if this try still holds the shard and the part is not there yet.'}
+    - {from: jobstore, to: workers, label: committed, reply: true, frame: each-part, detail: 'The part counts from now on. A refusal means the shard has moved on without this try, and the worker stops.'}
+    - {from: workers, to: jobstore, label: shard done, detail: 'After the last part, it marks the shard done.'}
+    - {from: workers, to: scheduler, label: free, reply: true, detail: 'It tells the scheduler it is free, and keeps its model loaded for the next shard.'}
+
+- id: collect
+  form: sequence
+  title: Closing a job and collecting it
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: jobstore, of: diagram}
+    - {id: finisher, of: diagram}
+    - {id: objects, of: diagram}
+    messages:
+    - {from: finisher, to: jobstore, label: find, detail: 'The finisher looks for running jobs whose shards are all done.'}
+    - {from: jobstore, to: finisher, label: parts, reply: true, detail: 'It reads every committed part of such a job, with its byte range and counts.'}
+    - {from: finisher, label: count, detail: 'For each shard it checks that the parts meet end to end over its byte range and that rows out equal rows in, then that the total equals the input''s rows.'}
+    - {from: finisher, to: objects, label: file list, detail: 'It writes the job''s list of output files, the last thing written, so a team never sees a list with a part missing.'}
+    - {from: finisher, to: jobstore, label: close, detail: 'It closes the job and records its cost, summed from the usage on its parts.'}
+    - {from: client, to: gateway, label: GET job, detail: 'The team asks for its job.'}
+    - {from: gateway, to: jobs, label: passes it on, detail: 'The gateway forwards it.'}
+    - {from: jobs, to: jobstore, label: read job, detail: 'The job service reads the job''s state, progress and cost.'}
+    - {from: jobstore, to: jobs, label: state, reply: true, detail: 'The store returns the closed job.'}
+    - {from: jobs, to: gateway, label: done, reply: true, detail: 'It answers with the state, the cost and short-lived links to the file list and its files.'}
+    - {from: gateway, to: client, label: done, reply: true, detail: 'The team fetches its results through the links.'}
+
+- id: load
+  form: chart
+  title: Accelerator time for one average row
+  caption: 'Reading the prompt against its share of writing the output, on one accelerator'
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Reading one prompt, value: '{{prefill_s_row}}', tone: accent}
+      - {label: Its share of writing the output, value: '{{decode_s_row}}'}
+
+- id: pool
+  form: chart
+  title: 'A day''s rows against what the pool finishes'
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Rows submitted in a day, value: '{{daily_rows}}'}
+      - {label: Rows the pool finishes in a day, value: '{{day_capacity}}', tone: accent}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'Jobs, their shards and the parts committed for them, with example rows'
+  reveal:
+  - {id: jobs, role: answer, label: a job and its deadline}
+  - {id: shards, role: answer, label: how a job is split}
+  - {id: tries, role: answer, label: 'who runs a shard, and what it committed'}
+  network:
+    style: tables
+    nodes:
+    - id: job-rows
+      label: jobs
+      note: 'One row per job. Written by the job service, closed by the finisher.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, note: Made at submission}
+        - {text: team, sub: text, note: 'Who pays, and whose share it runs under'}
+        - {text: model_version, sub: text, note: 'A version from the registry, never changed'}
+        - {text: input_snapshot, sub: text, note: The pinned input}
+        - {text: deadline, sub: time, note: Promised at submission}
+        - {text: est_accel_h, sub: number, note: 'Accelerator-hours, estimated from sampled tokens'}
+        - {text: state, sub: text, note: 'accepted, running, done, failed or cancelled'}
+        - {text: cost, sub: number, note: 'Dollars, summed from its parts at close'}
+      - title: example rows
+        columns: [job_id, team, deadline, est_accel_h, state, cost]
+        lines:
+        - cells: ['{{given.job_ids[0]}}', search, '{{given.deadlines[0]}}', '{{job_accel_h}}', running, …]
+        - cells: ['{{given.job_ids[1]}}', ads, '{{given.deadlines[1]}}', '{{given.small_est}}', done, '{{given.small_cost}}']
+    - id: shard-rows
+      label: shards
+      note: 'Cut by the planner, each about {{shard_s}} of work for one accelerator.'
+      reveal: shards
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, ref: jobs.job_id, note: The job it belongs to}
+        - {text: shard, sub: int, badge: pk, note: Its place in the job}
+        - {text: byte_start, sub: bigint, note: 'First byte, at the start of a row'}
+        - {text: byte_end, sub: bigint, note: The byte after its last row}
+        - {text: state, sub: text, note: 'Where it is now, such as waiting, held or done'}
+        - {text: attempt, sub: int, note: Raised each time the shard is handed out, reveal: tries}
+        - {text: holder, sub: text, note: The worker running it, reveal: tries}
+        - {text: held_until, sub: time, note: 'Pushed on by the worker. Once past, the shard can be handed out again.', reveal: tries}
+      - title: example rows
+        columns: [shard, byte_start, byte_end, state]
+        lines:
+        - cells: ['{{given.shard_nums[0]}}', '{{given.byte_starts[0]}}', '{{given.byte_ends[0]}}', held]
+        - cells: ['{{given.shard_nums[1]}}', '{{given.byte_starts[1]}}', '{{given.byte_ends[1]}}', done]
+      - title: who holds it
+        reveal: tries
+        columns: [shard, attempt, holder, held_until]
+        lines:
+        - cells: ['{{given.shard_nums[0]}}', '{{given.attempts[1]}}', '{{given.holder}}', '{{given.held_until}}']
+        - cells: ['{{given.shard_nums[1]}}', '{{given.attempts[0]}}', …, …]
+    - id: part-rows
+      label: parts
+      note: 'One row per committed part, inserted only by the commit. It is also the usage record.'
+      reveal: tries
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: unique, ref: jobs.job_id, note: 'With shard and part, unique'}
+        - {text: shard, sub: int, badge: unique, note: 'With job_id and part, unique'}
+        - {text: part, sub: int, badge: unique, note: Its place in the shard}
+        - {text: attempt, sub: int, note: The try that committed it}
+        - {text: byte_start, sub: bigint, note: Where its rows start}
+        - {text: byte_end, sub: bigint, note: Where its rows end}
+        - {text: file, sub: text, note: 'Named by shard, part and try'}
+        - {text: rows_in, sub: int, note: Rows read}
+        - {text: rows_out, sub: int, note: Results and error records written}
+        - {text: tokens, sub: bigint, note: 'Prompt and output tokens, for the cost'}
+        - {text: checksum, sub: text, note: 'Of its file, held against the file at close'}
+      - title: example rows
+        columns: [shard, part, attempt, rows_in, rows_out, tokens]
+        lines:
+        - cells: ['{{given.shard_nums[0]}}', '{{given.part_nums[0]}}', '{{given.attempts[0]}}', '{{given.part_rows_in[0]}}', '{{given.part_rows_in[0]}}', '{{given.part_tokens[0]}}']
+        - cells: ['{{given.shard_nums[0]}}', '{{given.part_nums[1]}}', '{{given.attempts[1]}}', '{{given.part_rows_in[1]}}', '{{given.part_rows_in[1]}}', '{{given.part_tokens[1]}}']
+
+- id: memory
+  form: chart
+  title: 'What one accelerator''s memory holds'
+  reveal:
+  - {id: fixed, role: answer, label: the weights and the runtime}
+  - {id: batch, role: answer, label: 'a full batch''s cache, and what is left'}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: All of its memory, value: '{{accel_mem}}', tone: muted}
+      - {label: Weights, value: '{{weight_bytes}}', tone: accent}
+      - {label: 'Runtime, activations, buffers', value: '{{runtime_overhead}}'}
+      - {label: Attention cache of a full batch, value: '{{cache_used}}', tone: accent, reveal: batch}
+      - {label: Left unused, value: '{{mem_left}}', tone: good, reveal: batch}
+
+- id: batching
+  form: row
+  title: Prompts of different lengths in one worker
+  reveal:
+  - {id: prompts, role: example, label: the prompts waiting}
+  - {id: padded, role: answer, label: padded to the longest}
+  - {id: sorted, role: answer, label: sorted by length and refilled}
+  row:
+    strips:
+    - label: 'Prompts in one part, in tokens'
+      cells:
+      - {text: '{{given.prompt_lens[0]}}'}
+      - {text: '{{given.prompt_lens[1]}}'}
+      - {text: '{{given.prompt_lens[2]}}'}
+      - {text: '{{given.prompt_lens[3]}}'}
+      - {text: '{{given.prompt_lens[4]}}'}
+      - {text: '{{given.prompt_lens[5]}}'}
+    - label: Every row padded to the longest allowed
+      reveal: padded
+      cells:
+      - {text: '{{max_prompt_tokens}}', sub: read for every row, tone: bad}
+      - {text: the batch waits, sub: for its longest output, tone: bad}
+      then: 'About {{static_rows_per_s}} on each accelerator'
+    - label: 'Sorted by length, refilled every step'
+      reveal: sorted
+      cells:
+      - {text: '{{given.prompt_lens[0]}}', sub: short, tone: accent}
+      - {text: '{{given.prompt_lens[5]}}', sub: short, tone: accent}
+      - {text: '{{given.prompt_lens[2]}}', sub: short, tone: accent}
+      - {text: '{{given.prompt_lens[3]}}', sub: short, tone: accent}
+      - {text: '{{given.prompt_lens[1]}}', sub: 'long, read in chunks'}
+      - {text: '{{given.prompt_lens[4]}}', sub: 'long, read in chunks'}
+      then: 'About {{rows_per_s}} on each accelerator, and a finished row''s place is taken at the next step'
+
+- id: reclaim
+  form: sequence
+  title: Live serving wants a machine back
+  reveal:
+  - {id: notice, role: setup, label: a reclaim notice arrives}
+  - {id: drain, role: answer, label: 'what the machine''s workers do'}
+  sequence:
+    actors:
+    - {id: capacity, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: jobstore, of: diagram}
+    messages:
+    - {from: capacity, to: scheduler, label: 'back in {{notice_s}}'}
+    - {from: scheduler, to: workers, label: drain, reveal: drain}
+    - {from: workers, to: jobstore, label: commit part, reveal: drain}
+    - {from: jobstore, to: workers, label: committed, reply: true, reveal: drain}
+    - {from: workers, to: jobstore, label: release shard, reveal: drain}
+    - {from: workers, to: scheduler, label: drained, reply: true, reveal: drain}
+    - {from: scheduler, to: capacity, label: handed back, reply: true, tone: good, reveal: drain}
+
+- id: drain-time
+  form: chart
+  title: A part that starts as the notice arrives
+  caption: 'The notice, against the worst part a healthy worker can be running'
+  reveal:
+  - {id: notice, role: setup, label: the notice}
+  - {id: part, role: answer, label: the part and its longest output}
+  chart:
+    x: {kind: number, label: seconds after the notice arrives}
+    bands:
+    - id: warn
+      label: The notice
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{notice_s}}', label: until the machine goes}
+    - id: worst
+      label: The worst part
+      ends: half
+      reveal: part
+      spans:
+      - {start: '{{given.zero}}', end: '{{part_s}}', label: its rows go in}
+      - {start: '{{part_s}}', end: '{{part_worst_s}}', label: longest output ends, tone: accent}
+
+- id: return-load
+  form: chart
+  title: The lent pool comes back at the end of the peak
+  caption: 'Loading the model on every returning accelerator, two ways'
+  reveal:
+  - {id: plan, role: setup, label: the load we planned for}
+  - {id: each, role: answer, label: every worker reading its own copy}
+  - {id: once, role: answer, label: one read for each machine}
+  chart:
+    x: {kind: number, label: seconds after the peak ends}
+    bands:
+    - id: planned
+      label: One load as planned
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{load_s}}', label: a model load}
+    - id: each-reads
+      label: Every worker reads a copy
+      ends: half
+      reveal: each
+      tone: bad
+      spans:
+      - {start: '{{given.zero}}', end: '{{burst_naive_s}}', label: sharing the registry}
+    - id: once-reads
+      label: One read per machine
+      ends: half
+      reveal: once
+      tone: good
+      spans:
+      - {start: '{{given.zero}}', end: '{{burst_machine_s}}', label: then copied inside it}
+
+- id: late-commit
+  form: sequence
+  title: A slow worker returns after its shard moved
+  reveal:
+  - {id: quiet, role: setup, label: a worker stalls and its shard moves}
+  - {id: late, role: answer, label: 'what each worker''s next commit gets'}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: old, label: Slow worker, kind: worker}
+    - {id: jobstore, of: diagram}
+    - {id: new, label: Second worker, kind: worker}
+    messages:
+    - {from: scheduler, to: jobstore, label: 'hand out shard {{given.shard_nums[0]}}'}
+    - {from: scheduler, to: old, label: run it}
+    - {from: old, to: jobstore, label: 'part {{given.part_nums[0]}}'}
+    - {from: jobstore, to: old, label: committed, reply: true}
+    - {from: old, label: stalls}
+    - {from: scheduler, to: jobstore, label: hand it out again}
+    - {from: scheduler, to: new, label: run it}
+    - {from: old, to: jobstore, label: 'part {{given.part_nums[1]}}, try {{given.attempts[0]}}', reveal: late}
+    - {from: jobstore, to: old, label: refused, reply: true, tone: bad, reveal: late}
+    - {from: new, to: jobstore, label: 'part {{given.part_nums[1]}}, try {{given.attempts[1]}}', reveal: late}
+    - {from: jobstore, to: new, label: committed, reply: true, tone: good, reveal: late}
+
+- id: lost-reply
+  form: sequence
+  title: The answer to a commit is lost
+  reveal:
+  - {id: lost, role: setup, label: a part is saved and its answer lost}
+  - {id: again, role: answer, label: the worker sends the same commit again}
+  sequence:
+    actors:
+    - {id: workers, of: diagram}
+    - {id: jobstore, of: diagram}
+    messages:
+    - {from: workers, to: jobstore, label: 'shard {{given.shard_nums[0]}}, part {{given.part_nums[1]}}, try {{given.attempts[1]}}'}
+    - {from: jobstore, to: workers, label: committed, reply: true, lost: true}
+    - {from: workers, to: jobstore, label: the same commit again, reveal: again}
+    - {from: jobstore, to: workers, label: 'already there, try {{given.attempts[1]}}, same file', reply: true, tone: good, reveal: again}
+    - {from: workers, label: carries on with the next part, reveal: again}
+
+- id: forecast
+  form: sequence
+  title: Live serving takes more at its peak than it said
+  reveal:
+  - {id: news, role: setup, label: a new forecast arrives}
+  - {id: after, role: answer, label: what happens to the promises}
+  sequence:
+    actors:
+    - {id: capacity, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: jobstore, of: diagram}
+    messages:
+    - {from: capacity, to: jobs, label: more taken at the peak}
+    - {from: jobs, to: jobstore, label: new room in each hour, reveal: after}
+    - {from: jobs, to: jobstore, label: checks every promise, reveal: after}
+    - {from: jobstore, to: jobs, label: '{{given.job_ids[0]}} misses {{given.deadlines[0]}}', reply: true, tone: bad, reveal: after}
+    - {from: jobs, to: jobstore, label: 'late, now {{given.late_estimate}}', tone: bad, reveal: after}
+
+- id: cancel
+  form: sequence
+  title: A team cancels a job
+  reveal:
+  - {id: ask, role: setup, label: the team asks to cancel}
+  - {id: kept, role: answer, label: what stays}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: jobstore, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'cancel {{given.job_ids[0]}}'}
+    - {from: gateway, to: jobs, label: passes it on}
+    - {from: jobs, to: jobstore, label: marks the job cancelled, reveal: kept}
+    - {from: jobs, to: gateway, label: 'cancelled, saved parts stay', reply: true, tone: good, reveal: kept}
+    - {from: gateway, to: client, label: cancelled, reply: true, reveal: kept}
+
+- id: store-failover
+  form: sequence
+  title: The job store switches to its replica
+  reveal:
+  - {id: switch, role: setup, label: the store switches while a commit is in flight}
+  - {id: after, role: answer, label: the worker sends it again}
+  sequence:
+    actors:
+    - {id: workers, of: diagram}
+    - {id: jobstore, of: diagram}
+    messages:
+    - {from: workers, to: jobstore, label: 'shard {{given.shard_nums[0]}}, part {{given.part_nums[1]}}, try {{given.attempts[1]}}'}
+    - {from: jobstore, label: pauses for the switch, tone: bad}
+    - {from: workers, to: jobstore, label: the same commit again, reveal: after}
+    - {from: jobstore, to: workers, label: committed, reply: true, tone: good, reveal: after}
+    - {from: workers, to: jobstore, label: pushes its hold on, reveal: after}
+
+- id: scheduler-restart
+  form: sequence
+  title: The scheduler restarts
+  reveal:
+  - {id: lost, role: setup, label: a shard is assigned just before the restart}
+  - {id: rebuilt, role: answer, label: the new scheduler picks up}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: jobstore, of: diagram}
+    messages:
+    - {from: scheduler, to: workers, label: 'run shard {{given.shard_nums[0]}}', lost: true}
+    - {from: scheduler, label: restarts, tone: bad}
+    - {from: scheduler, to: jobstore, label: reads who holds what, reveal: rebuilt}
+    - {from: workers, to: scheduler, label: announce themselves, reveal: rebuilt}
+    - {from: scheduler, to: workers, label: 'hands shard {{given.shard_nums[0]}} out again after {{lease_s}}', reveal: rebuilt}
+
+- id: parts
+  form: row
+  title: 'One shard''s output, part by part'
+  reveal:
+  - {id: range, role: example, label: 'one shard''s byte range'}
+  - {id: committed, role: answer, label: the parts committed for it}
+  - {id: list, role: answer, label: 'the job''s file list'}
+  data:
+    derive:
+    - {name: shard_total, formula: 'part_rows_a + part_rows_b + part_rows_c'}
+  row:
+    strips:
+    - label: 'Shard {{given.last_shard}}, the last of its job, bytes from its start'
+      cells:
+      - {text: 'byte {{given.cuts[0]}}', sub: where it starts}
+      - {text: 'byte {{given.cuts[3]}}', sub: where it ends}
+    - label: Its committed parts
+      reveal: committed
+      cells:
+      - {text: '{{given.cuts[0]}} – {{given.cuts[1]}}', sub: 'in {{given.part_rows_a}}, out {{given.part_rows_a}}', tone: good}
+      - {text: '{{given.cuts[1]}} – {{given.cuts[2]}}', sub: 'in {{given.part_rows_b}}, out {{given.part_rows_b}}', tone: good}
+      - {text: '{{given.cuts[2]}} – {{given.cuts[3]}}', sub: 'in {{given.part_rows_c}}, out {{given.part_rows_c}}', tone: good}
+      then: 'Each part starts where the one before ended, and rows out equal rows in'
+    - label: 'The shard''s count'
+      reveal: committed
+      cells:
+      - {text: '{{given.shard_total}}', sub: rows in and out, tone: good}
+      then: 'Added to every other shard''s, and held against the input''s rows'
+    - label: 'The job''s file list'
+      reveal: list
+      cells:
+      - {text: every part of every shard}
+      - {text: written last, tone: accent}
+      - {text: then the job closes, tone: good}
+
+- id: shard-life
+  form: network
+  title: The life of one shard
+  reveal:
+  - {id: clean, role: setup, label: a shard that runs cleanly}
+  - {id: retry, role: answer, label: when its worker goes quiet or is taken back}
+  - {id: poison, role: answer, label: a row that fails every try}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: waiting, label: Waiting, kind: state}
+    - {id: held, label: Held by a worker, kind: state}
+    - {id: done, label: Done, kind: end, tone: good}
+    - {id: again, label: 'Waiting again, next attempt', kind: end, tone: accent, reveal: retry}
+    - {id: bad, label: Bad row kept as an error, kind: state, tone: bad, reveal: poison}
+    - {id: rest, label: The rest runs again, kind: end, reveal: poison}
+    edges:
+    - {from: waiting, to: held, label: picked}
+    - {from: held, to: done, label: last part committed}
+    - {from: held, to: again, label: 'quiet {{lease_s}}, or taken back'}
+    - {from: held, to: bad, label: third failed try}
+    - {from: bad, to: rest}
+
+- id: admit
+  form: network
+  title: A new job asks for a deadline
+  reveal:
+  - {id: ask, role: setup, label: a new job and its deadline}
+  - {id: check, role: answer, label: what the job service does}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: A job with a deadline, kind: state}
+    - {id: estimate, label: Estimate its accelerator-seconds, reveal: check}
+    - {id: ahead, label: Add work due before it, reveal: check}
+    - {id: fits, label: 'Fits the forecast pool?', kind: decision, reveal: check}
+    - {id: promise, label: Promise the deadline, kind: end, tone: good, reveal: check}
+    - {id: refuse, label: 'Refuse, offer the earliest', kind: end, tone: bad, reveal: check}
+    edges:
+    - {from: arrive, to: estimate}
+    - {from: estimate, to: ahead}
+    - {from: ahead, to: fits}
+    - {from: fits, to: promise, label: 'yes'}
+    - {from: fits, to: refuse, label: 'no'}
+
+- id: peak-load
+  form: chart
+  title: Accelerators during the live peak
+  caption: 'What batch keeps at the peak, and the promised work laid two ways'
+  reveal:
+  - {id: kept, role: setup, label: what batch keeps}
+  - {id: left, role: answer, label: left at the busy share}
+  - {id: promised, role: answer, label: the promised work at the peak}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Batch keeps during the peak, value: '{{peak_accels}}', tone: muted}
+      - {label: Left for committed work, value: '{{peak_usable}}', reveal: left}
+      - {label: 'Promised work, laid over the forecast', value: '{{peak_reserved}}', tone: good, reveal: promised}
+      - {label: 'Promised work, spread evenly', value: '{{day_need_accels}}', tone: bad, reveal: promised}
+
+- id: schedule
+  form: row
+  title: Three jobs on one shared pool
+  reveal:
+  - {id: jobs, role: example, label: three jobs and their deadlines}
+  - {id: fifo, role: answer, label: 'first come, first served'}
+  - {id: reserve, role: answer, label: 'deadlines reserved, the rest by team'}
+  row:
+    strips:
+    - label: Three jobs in the order they arrive
+      cells:
+      - {text: 'Job A, team one', sub: '{{big_job_rows}}, due in a day'}
+      - {text: 'Job B, team two', sub: '{{given.job_b_rows}} rows, due in {{given.job_b_hours}} h'}
+      - {text: 'Job C, team two', sub: '{{given.job_c_rows}} rows, due in a week'}
+    - label: 'First come, first served'
+      reveal: fifo
+      cells:
+      - {text: A takes the pool, sub: '{{job_accel_h}} of work'}
+      - {text: B waits behind A, sub: misses its deadline, tone: bad}
+      - {text: C waits too, sub: fine only by luck, tone: muted}
+    - label: 'Each deadline reserved, the rest shared by team'
+      reveal: reserve
+      cells:
+      - {text: 'A: {{need_accels}}', sub: 'reserved, done in a day', tone: good}
+      - {text: 'B: what it needs now', sub: done inside its hours, tone: good}
+      - {text: 'C: team two''s share', sub: what B leaves of it, tone: accent}
+
+- id: tail
+  form: row
+  title: The last shards of a large job
+  reveal:
+  - {id: running, role: example, label: the shards still running}
+  - {id: copy, role: answer, label: what the scheduler does about the slow one}
+  row:
+    strips:
+    - label: Still running near the end
+      cells:
+      - {text: 'shard {{given.tail_shards[0]}}', sub: '{{given.tail_secs[0]}} s so far'}
+      - {text: 'shard {{given.tail_shards[1]}}', sub: '{{given.tail_secs[1]}} s so far'}
+      - {text: 'shard {{given.tail_shards[2]}}', sub: '{{given.tail_secs[2]}} s so far', tone: bad}
+      - {text: '{{shard_s}}', sub: expected for one, tone: muted}
+    - label: Past half again its expected time
+      reveal: copy
+      cells:
+      - {text: 'shard {{given.tail_shards[2]}}', sub: a second copy starts, tone: accent}
+      - {text: '{{free_every}}', sub: until some worker is free}
+      - {text: each part to the first commit, tone: good}
+      - {text: the slower copy stops, sub: once the shard is done}

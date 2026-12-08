@@ -1,0 +1,69 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: reachable_users, label: People who can receive a push, value: 400000000, unit: people}
+    - {id: candidates_per_user, label: Candidates teams create per person per day, value: 30, unit: candidates}
+    - {id: sends_per_user, label: Notifications sent per person per day today, value: 2, unit: sends}
+    - {id: hard_cap, label: Most sends one person may get in a day, value: 5, unit: sends}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 5}
+    - {id: delivered_pct, label: Sends that reach a device, value: 90, unit: '%'}
+    - {id: open_pct, label: Delivered sends opened within a day, value: 6, unit: '%'}
+    - {id: mute_pct_week, label: People who mute or opt out in a week, value: 0.5, unit: '%'}
+    - {id: rich_score_ms, label: Time for the rich model to score one candidate, value: 4, unit: ms}
+    - {id: eligible_pct, label: Candidates left after the cheap eligibility pass, value: 25, unit: '%'}
+    - {id: decision_budget, label: Time allowed for one decision, value: 100, unit: ms}
+    - {id: feature_ms, label: p99 time to read features, value: 20, unit: ms}
+    - {id: policy_ms, label: p99 time for policy and commit, value: 5, unit: ms}
+    - {id: example_bytes, label: Bytes logged per decision with its features, value: 1500, unit: bytes}
+    - {id: retention_days, label: Days before the return and mute labels settle, value: 28, unit: days}
+    - {id: explore_pct, label: Sends chosen at random with a logged chance, value: 2, unit: '%'}
+    - {id: control_pct, label: Users kept on the current policy in a test, value: 10, unit: '%'}
+    - {id: experiment_days, label: Days users are assigned in a new policy test, value: 28, unit: days}
+    - {id: no_send_pct, label: Users kept out of optional sends to measure the gain, value: 1, unit: '%'}
+  formulas:
+    - {id: candidates_per_day, label: Candidates created per day, formula: reachable_users * candidates_per_user, unit: candidates/day}
+    - {id: sends_per_day, label: Notifications sent per day, formula: reachable_users * sends_per_user, unit: sends/day}
+    - {id: send_share, label: Share of candidates that are ever sent, formula: 100 * sends_per_day / candidates_per_day, unit: '%'}
+    - {id: delivered_per_day, label: Sends delivered per day, formula: sends_per_day * delivered_pct / 100, unit: sends/day}
+    - {id: undelivered_per_day, label: Sends with no outcome at all per day, formula: sends_per_day - delivered_per_day, unit: sends/day}
+    - {id: positives_per_day, label: Opens per day, formula: delivered_per_day * open_pct / 100, unit: opens/day}
+    - {id: average_send_qps, label: Sends per second on average, formula: sends_per_day / DAY, unit: sends/s}
+    - {id: peak_send_qps, label: Sends per second at peak, formula: average_send_qps * peak_factor, unit: sends/s}
+    - {id: max_sends_per_day, label: Sends per day if everyone hit the cap, formula: reachable_users * hard_cap, unit: sends/day}
+    - {id: eligible_per_user, label: Candidates per person left for the rich model, formula: candidates_per_user * eligible_pct / 100, unit: candidates}
+    - {id: scan_ms_all, label: Time to score all of one person's candidates, formula: candidates_per_user * rich_score_ms, unit: ms}
+    - {id: staged_ms, label: Time to score only the eligible ones, formula: eligible_per_user * rich_score_ms, unit: ms}
+    - {id: decision_ms, label: Features plus scoring plus policy, formula: feature_ms + staged_ms + policy_ms, unit: ms}
+    - {id: decision_headroom, label: Time left in the budget after the decision path, formula: decision_budget - decision_ms, unit: ms}
+    - {id: full_cores, label: Cores to score every candidate with the rich model, formula: candidates_per_day * rich_score_ms / 1000 / DAY, unit: cores}
+    - {id: staged_cores, label: Cores to score each eligible candidate once, formula: candidates_per_day * eligible_pct / 100 * rich_score_ms / 1000 / DAY, unit: cores}
+    - {id: training_bytes_per_day, label: Decision records written per day, formula: sends_per_day * example_bytes, unit: bytes/day}
+    - {id: waiting_sends, label: Sends still inside the label window, formula: sends_per_day * retention_days, unit: sends}
+    - {id: explore_sends_per_day, label: Randomized sends per day, formula: sends_per_day * explore_pct / 100, unit: sends/day}
+    - {id: control_users, label: Users on the current policy in a test, formula: reachable_users * control_pct / 100, unit: people}
+    - {id: control_user_days, label: User-days observed in the control, formula: control_users * experiment_days, unit: user-days}
+    - {id: muters_per_week, label: People who mute or opt out each week, formula: reachable_users * mute_pct_week / 100, unit: people/week}
+    - {id: no_send_users, label: Users kept out of optional sends, formula: reachable_users * no_send_pct / 100, unit: people}
+rubric:
+  strong:
+    - Turns re-engagement without fatigue into the extra value of one send, with open, return and mute as separate labels combined in one scaled score
+    - Names that outcomes exist only for delivered sends the old system chose, and fixes it with a randomized slice with logged chances and a user holdout
+    - Splits the slow return and mute label from the fast open label, so only the slow part waits
+    - Enforces a per-user budget and a hard cap in policy, and starts from a fixed-cap baseline that stays as the fallback
+    - Tests a new policy by splitting users, for long enough for retention, with mute guardrails and stop rules
+    - Shows why a cheap eligibility pass comes before the rich model, using the time per candidate against the budget
+  weak:
+    - Optimizes clicks or opens only and never asks about fatigue or long-term return
+    - Trains on past sends as if held candidates had been seen
+    - Scores every candidate with the rich model and ignores the deadline
+    - Puts the frequency limit inside the model with no hard cap or policy
+    - Judges a launch by offline open rate alone
+    - Splits an experiment by send, so one user sees both policies
+commonMistakes:
+  - Using the open as the only label, which rewards bait and users who would have returned anyway
+  - Treating a candidate that was never sent as a negative
+  - Waiting for the full retention window before training any model
+  - Computing contact counts from batch tables, so the cap is enforced late
+  - Splitting an experiment by send instead of by user
+  - Letting one team's volume flood the stream with no per-team limit
+vocabulary: [contextual bandit, frequency cap, fatigue, send budget, incrementality, propensity, selection bias, delayed label, user holdout, calibration, off-policy evaluation, guardrail metric, shadow run, eligibility rules, cold start, feedback loop]

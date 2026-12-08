@@ -1,0 +1,3 @@
+Picture an assistant that engineers open when a service misbehaves. They describe the symptom, and the assistant pulls relevant logs, traces the error back through the code that produced it, and proposes a likely root cause with the evidence behind it. Engineers are under pressure during incidents, so a wrong confident answer can send them down the wrong path, and logs can contain private customer data that must not leak.
+
+Cover how the assistant finds the right logs and code within large volumes, how it reasons from those pieces to a cause without inventing details, how you verify its suggestions before an engineer acts on them, and how you keep sensitive data out of the model and the answers.

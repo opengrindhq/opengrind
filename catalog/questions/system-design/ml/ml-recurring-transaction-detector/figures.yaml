@@ -1,0 +1,514 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  series_ids: [s-71c4, s-71c5, s-8e20]
+  merchant_ids: [m-5521, m-9034, m-1180]
+  p_series: [0.93, 0.18, 0.62]
+  shown_chances: [1, 1, 0.1]
+  raw_names: [STREAMCO MEMBERSHIP, 'STREAMCO*MONTHLY', STREAMCO ENERGY]
+  amount_first: '9.99'
+  amount_next: '10.49'
+  charge_date: '2026-03-04'
+  confirm_date: '2026-03-06'
+  next_date: '2026-04-03'
+  false_cost: 3
+  miss_cost: 1
+  scores_t: [0.4, 0.7, 0.8, 0.95]
+  dismiss_date: '2026-04-12'
+  step_date: '2026-05-03'
+  bank_id: b-207
+  bank_today: '1,150'
+  bank_usual: '48,200'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one read of the list}
+  - {id: answers, role: answer, label: answers that become labels}
+  - {id: data, role: answer, label: what is kept for each series}
+  - {id: clean, role: answer, label: cleaning names and grouping}
+  - {id: detect, role: answer, label: finding series and warning}
+  - {id: score, role: answer, label: a model that scores them}
+  - {id: names, role: answer, label: names nobody listed yet}
+  - {id: slice, role: answer, label: showing a few below the cut}
+  - {id: learn, role: answer, label: making and placing new models}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: App, kind: client, note: shows the list}
+    - {id: api, label: Recurring API, kind: edge, note: hands the app its list, hover: 'Reads the stored list, so the app never waits for detection'}
+    - id: series-store
+      label: Series store
+      kind: database
+      note: every series found
+      hover: Each series is kept as it was shown, so training later reads what the person saw
+      compartments:
+      - title: each series
+        lines:
+        - {text: 'series id → merchant, period', reveal: start}
+        - {text: next date and amount band, reveal: start}
+        - {text: 'score, model and the rule that fired', reveal: data}
+        - {text: features as served, reveal: data}
+        - {text: 'shown, and its chance of showing', reveal: slice}
+    - {id: txn-feed, label: Transaction feed, kind: queue, note: new charges from banks, reveal: clean}
+    - {id: normalizer, label: Name cleaning, kind: service, lane: read, note: names one merchant, reveal: clean}
+    - id: aliases
+      label: Merchant aliases
+      kind: cache
+      note: bank names we know
+      hover: Grown daily, and a wrong entry spreads to every person, so it has an owner
+      reveal: clean
+      compartments:
+      - title: each entry
+        lines:
+        - {text: 'raw name → merchant', reveal: clean}
+        - {text: 'matches people accepted, added daily', reveal: names}
+    - {id: detector, label: Series finder, kind: service, lane: write, note: finds repeat charges, hover: Looks for a period inside one merchant group only, reveal: detect}
+    - {id: notifier, label: Warning job, kind: worker, lane: read, note: warns before a charge, hover: Runs once a day, reveal: detect}
+    - {id: scorer, label: Series scorer, kind: service, lane: read, note: says how sure we are, hover: 'Two chances multiplied into one score, so one cut serves the warnings and the total', reveal: score}
+    - {id: feedback, label: Feedback log, kind: queue, note: confirms and dismisses, reveal: answers}
+    - {id: examples, label: Training examples, kind: storage, note: answers joined to series, reveal: answers}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: builds and checks models, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: models and which is live, reveal: learn}
+    edges:
+    - {from: app, to: api, label: asks for the list}
+    - {from: api, to: series-store, label: reads the person's series}
+    - {from: api, to: scorer, label: scores it again, reveal: score}
+    - {from: txn-feed, to: normalizer, label: passes each new charge, reveal: clean}
+    - {from: normalizer, to: aliases, label: looks up the name, reveal: clean}
+    - {from: normalizer, to: detector, label: sends the charge to its group, reveal: detect}
+    - {from: detector, to: scorer, label: asks for a score, reveal: score}
+    - {from: detector, to: series-store, label: saves the series, reveal: detect}
+    - {from: notifier, to: series-store, label: finds charges due soon, reveal: detect}
+    - {from: txn-feed, to: notifier, label: counts charges for each bank, reveal: detect}
+    - {from: notifier, to: examples, label: marks labels unknown when a bank goes quiet, async: true, reveal: learn}
+    - {from: app, to: feedback, label: confirms or dismisses, async: true, reveal: answers}
+    - {from: feedback, to: examples, label: passes answers on, async: true, reveal: answers}
+    - {from: series-store, to: examples, label: gives the series as shown, async: true, reveal: data}
+    - {from: examples, to: trainer, label: feeds final examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a model that passed, reveal: learn}
+    - {from: registry, to: scorer, label: puts the new model in place, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: A new charge arrives
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: txn-feed, of: diagram}
+    - {id: normalizer, of: diagram}
+    - {id: detector, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: series-store, of: diagram}
+    - {id: notifier, of: diagram}
+    messages:
+    - {from: txn-feed, to: normalizer, label: a charge, detail: 'A new transaction arrives with its raw descriptor, amount and date. Transactions come in at {{peak_txn_qps}} at peak.'}
+    - {from: normalizer, label: name it, detail: 'The raw name is looked up in the alias table and matched to a merchant id. A name with no match is kept as its own group and counted.'}
+    - {from: normalizer, to: detector, label: '{{given.merchant_ids[0]}}', detail: 'The detector gets the charge with its merchant group, about {{group_txns}} in all.'}
+    - {from: detector, label: find gaps, detail: 'It reruns the period search over its group only, about {{incr_ms}} of work at most, and tests weekly, monthly and yearly periods with a tolerance for late days and drifting amounts.'}
+    - {from: detector, to: scorer, label: score it, detail: 'Only the changed series is sent to the model, together with its features.'}
+    - {from: scorer, to: detector, label: 'chance {{given.p_series[0]}}', reply: true, detail: 'The scorer returns the chance that this is a real series and the chance that its next charge lands in its window, taking about {{model_ms_per_user}} for a person''s candidates.'}
+    - {from: detector, to: series-store, label: save it, detail: 'The series is stored with its version, features, score and the rule that fired, under a series id. That is what the explanation reads.'}
+    - {from: notifier, to: series-store, label: 'due soon?', detail: 'Once a day the warning job asks for series due within a few days whose score is above the person''s cut.'}
+    - {from: series-store, to: notifier, label: due soon, reply: true, detail: 'The store returns them. The app''s own read of the list goes through the API and answers within {{latency_budget}}, never waiting for this flow.'}
+
+- id: learn
+  form: sequence
+  title: Learning from answers
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: feedback, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    messages:
+    - {from: feedback, to: examples, label: answers, async: true, detail: 'Confirm, dismiss and edit events arrive with the series id they answer. About {{labels_per_day}} come in each day.'}
+    - {from: examples, label: match to series, detail: 'Each answer is joined to the series as it was shown and to the features the scorer served, read back from the series log. The series label is final once answered. The next-charge label waits {{hit_label_wait}} for a monthly charge.'}
+    - {from: examples, to: trainer, label: final examples, detail: 'The trainer reads the newest weeks of final examples, plus the annotated histories.'}
+    - {from: trainer, label: train and test, detail: 'It trains, and checks the model on annotated people kept out of training, scored as of a later month. It must beat the rules.'}
+    - {from: trainer, to: registry, label: passed model, detail: 'A model that passed is stored with its data, feature and label versions.'}
+    - {from: registry, to: scorer, label: replace live, detail: 'It scores beside the live model for a week, then replaces it if guardrails hold.'}
+
+- id: load
+  form: chart
+  title: A day of new series and answers, to scale
+  caption: What a day gives us to learn from
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: New series shown per day, value: '{{new_series_per_day}}'}
+      - {label: Confirm or dismiss answers, value: '{{labels_per_day}}'}
+      - {label: Dismissals among them, value: '{{dismissals_per_day}}', tone: accent}
+
+- id: cores
+  form: chart
+  title: Cores for each way of scanning
+  caption: Cores needed to rescan everyone in the window, and to refresh at peak
+  reveal:
+  - {id: cost, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Full rescan, every pair', value: '{{cores_all}}', tone: bad}
+      - {label: Full rescan inside groups, value: '{{cores_grouped}}', tone: accent}
+      - {label: Refreshing groups at peak, value: '{{incr_cores_peak}}'}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels joined in two parts}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: txns, label: Transaction log, kind: queue}
+    - {id: shown, label: Series log with served features, kind: storage}
+    - {id: answers, label: Confirm and dismiss log, kind: queue}
+    - {id: join, label: Join by series id, kind: step, reveal: labels}
+    - {id: real, label: 'Series label: once answered', kind: storage, reveal: labels}
+    - {id: hit, label: 'Next-charge label: after its due date', kind: storage, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: batch, label: Daily series features, kind: worker, reveal: features}
+    - {id: fresh, label: Latest charge at request time, kind: worker, reveal: features}
+    edges:
+    - {from: answers, to: join}
+    - {from: shown, to: join}
+    - {from: join, to: real}
+    - {from: txns, to: hit, label: next charge arrives}
+    - {from: real, to: train}
+    - {from: hit, to: train}
+    - {from: txns, to: batch}
+    - {from: batch, to: shown, label: features as served}
+    - {from: fresh, to: shown}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: series_examples
+      note: One row per candidate series scored. Features are the ones the scorer served, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: series_id, sub: string, badge: pk, note: The candidate series}
+        - {text: person_id, sub: bigint, badge: index, note: Whose history}
+        - {text: merchant_id, sub: bigint, note: Cleaned merchant}
+        - {text: period, sub: enum, note: 'Weekly, monthly or yearly'}
+        - {text: asof, sub: timestamp, note: When it was scored}
+        - {text: features, sub: 'map<string,float>', note: Series and merchant features at asof}
+        - {text: p_series, sub: float, note: Output for the series head}
+        - {text: p_hit, sub: float, note: Output for the next-charge head}
+        - {text: shown_chance, sub: float, note: 'Chance it was picked to show, logged'}
+        - {text: source, sub: enum, note: 'Confirmed, dismissed, annotated or random slice'}
+        - {text: is_series, sub: boolean, note: Label for the series head}
+        - {text: next_hit, sub: boolean, note: Label for the next-charge head; empty until its due date plus grace}
+      - title: example rows
+        columns: [series_id, period, p_series, shown_chance, source, is_series, next_hit]
+        lines:
+        - cells: ['{{given.series_ids[0]}}', monthly, '{{given.p_series[0]}}', '{{given.shown_chances[0]}}', confirmed, 'true', 'true']
+        - cells: ['{{given.series_ids[1]}}', weekly, '{{given.p_series[1]}}', '{{given.shown_chances[1]}}', dismissed, 'false', 'n/a']
+        - cells: ['{{given.series_ids[2]}}', monthly, '{{given.p_series[2]}}', '{{given.shown_chances[2]}}', random slice, 'true', waiting]
+
+- id: case
+  form: row
+  title: One charge and what happens to it later
+  reveal:
+  - {id: events, role: example, label: the charge and what came after}
+  - {id: labels, role: answer, label: when each label can be written}
+  row:
+    strips:
+    - label: Logged
+      cells:
+      - {text: '{{given.raw_names[0]}}'}
+      - {text: '{{given.amount_first}}'}
+      - {text: '{{given.charge_date}}'}
+    - label: Later
+      cells:
+      - {text: 'confirmed {{given.confirm_date}}'}
+      - {text: 'next charge {{given.next_date}}'}
+      - {text: 'amount {{given.amount_next}}'}
+    - label: Labels
+      reveal: labels
+      cells:
+      - {text: 'series: at once', tone: good}
+      - {text: 'next charge: after {{hit_label_wait}}', tone: accent}
+  
+- id: labels
+  form: row
+  title: Four candidates under two labels
+  caption: Four candidates, and what each label would call a success
+  reveal:
+  - {id: candidates, role: example, label: what the app found}
+  - {id: verdicts, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: Candidate series
+      cells:
+      - {text: rent, sub: monthly}
+      - {text: streaming plan, sub: monthly}
+      - {text: coffee shop, sub: every Friday}
+      - {text: lunch spots, sub: 'by chance, similar amounts'}
+    - label: Any run of similar charges
+      reveal: verdicts
+      cells:
+      - {text: success}
+      - {text: success}
+      - {text: success, tone: bad}
+      - {text: success, tone: bad}
+    - label: Confirmed by a person or an annotator
+      reveal: verdicts
+      cells:
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+      - {text: failure, tone: good}
+      - {text: failure, tone: good}
+      then: A habit is not a charge to warn about
+
+- id: stages
+  form: network
+  title: From one person's history to a short list
+  caption: Each stage sees fewer things, with its size
+  reveal:
+  - {id: person, role: setup, label: one person's history}
+  - {id: steps, role: answer, label: the stages after it}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: hist, label: 'One person: {{history_txns}}', kind: state}
+    - {id: group, label: 'Clean and group: {{group_txns}} in a group', kind: step, reveal: steps}
+    - {id: period, label: 'Period search: {{grouped_pairs}} to compare', kind: step, reveal: steps}
+    - {id: gate, label: 'Loose gate keeps {{candidates_per_user}}', kind: step, reveal: steps}
+    - {id: score, label: 'Score each: {{model_ms_per_user}} in all', kind: step, reveal: steps}
+    - {id: shown, label: 'Display rules and the cut: {{recurring_per_user}} usually shown', kind: end, tone: good, reveal: steps}
+    edges:
+    - {from: hist, to: group}
+    - {from: group, to: period}
+    - {from: period, to: gate}
+    - {from: gate, to: score}
+    - {from: score, to: shown}
+
+- id: heads
+  form: network
+  title: What should the scorer predict?
+  caption: What the scorer reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the scorer reads}
+  - {id: outputs, role: answer, label: what it predicts and how the two combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Series features: gaps, amounts, merchant', kind: state}
+    - {id: pseries, label: Is a real series, kind: step, reveal: outputs}
+    - {id: phit, label: Next charge in its window, kind: step, reveal: outputs}
+    - {id: score, label: 'One score: the two chances multiplied', kind: end, tone: good, reveal: outputs}
+    - {id: cut, label: Warn only above the chosen cut, kind: end, reveal: outputs}
+    edges:
+    - {from: inputs, to: pseries}
+    - {from: inputs, to: phit}
+    - {from: pseries, to: score}
+    - {from: phit, to: score}
+    - {from: score, to: cut}
+
+- id: names
+  form: row
+  title: Three descriptors, which merchant?
+  reveal:
+  - {id: raw, role: example, label: descriptors on three charges}
+  - {id: result, role: answer, label: what each one maps to}
+  row:
+    strips:
+    - label: Raw descriptor
+      cells:
+      - {text: '{{given.raw_names[0]}}'}
+      - {text: '{{given.raw_names[1]}}'}
+      - {text: '{{given.raw_names[2]}}'}
+    - label: Merchant group
+      reveal: result
+      cells:
+      - {text: '{{given.merchant_ids[0]}}', tone: good}
+      - {text: '{{given.merchant_ids[0]}}', tone: good}
+      - {text: '{{given.merchant_ids[1]}}', tone: accent}
+      then: A shared prefix does not make one merchant
+
+- id: selection
+  form: row
+  title: Who gets to answer about a series?
+  reveal:
+  - {id: found, role: example, label: 'what was found, shown and answered'}
+  - {id: fix, role: answer, label: what a random slice adds}
+  row:
+    strips:
+    - label: Found by the detector
+      cells:
+      - {text: above the cut}
+      - {text: above the cut}
+      - {text: just below the cut}
+      - {text: just below the cut}
+    - label: Shown to the person
+      cells:
+      - {text: shown}
+      - {text: shown}
+      - {text: not shown, tone: muted}
+      - {text: not shown, tone: muted}
+    - label: Answers the log receives
+      cells:
+      - {text: confirmed}
+      - {text: dismissed}
+      - {text: none, tone: muted}
+      - {text: none, tone: muted}
+    - label: With a random slice
+      reveal: fix
+      cells:
+      - {text: as before}
+      - {text: as before}
+      - {text: 'shown at chance {{given.shown_chances[2]}}', tone: good}
+      - {text: 'answer weighted by the inverse of that chance', tone: good}
+      then: Without it the log only covers what the old detector chose
+
+- id: threshold
+  form: row
+  title: Where should a warning start?
+  reveal:
+  - {id: scores, role: example, label: scores of four series}
+  - {id: costs, role: answer, label: the two costs and the cut they give}
+  row:
+    strips:
+    - label: Series score
+      cells:
+      - {text: '{{given.scores_t[0]}}'}
+      - {text: '{{given.scores_t[1]}}'}
+      - {text: '{{given.scores_t[2]}}'}
+      - {text: '{{given.scores_t[3]}}'}
+    - label: What a wrong call costs
+      reveal: costs
+      cells:
+      - {text: 'false warning: {{given.false_cost}}', tone: bad}
+      - {text: 'missed charge: {{given.miss_cost}}', tone: accent}
+      then: The two costs meet at a score of {{given.cut_point}}
+    - label: Warning at that cut
+      reveal: costs
+      cells:
+      - {text: silent}
+      - {text: silent}
+      - {text: warn, tone: good}
+      - {text: warn, tone: good}
+  data:
+    derive:
+    - {name: cut_point, formula: 'false_cost / (false_cost + miss_cost)'}
+
+- id: read
+  form: sequence
+  title: Reading the list, and when the scorer is down
+  reveal:
+  - {id: read, role: answer, label: one read of the list}
+  - {id: down, role: answer, label: the scorer does not answer}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: series-store, of: diagram}
+    - {id: scorer, of: diagram}
+    frames:
+    - {id: older-model, label: when a score came from an older model}
+    messages:
+    - {from: app, to: api, label: my list, detail: A person opens the list of their recurring charges.}
+    - {from: api, to: series-store, label: this person's series, detail: The API reads every series stored for that person in one keyed read.}
+    - {from: series-store, to: api, label: '{{given.series_ids[0]}} at {{given.p_series[0]}}, and the rest', reply: true, detail: 'The store returns each series with its score, the model that gave it and the rule that fired.'}
+    - {from: api, to: scorer, label: 'score {{given.series_ids[2]}} again', frame: older-model, detail: 'One score came from an older model, so the API asks again. All of a person''s candidates take {{model_ms_per_user}}.'}
+    - {from: scorer, to: api, label: '{{given.p_series[2]}}', reply: true, frame: older-model, detail: The scorer answers with the new score.}
+    - {from: api, label: keep above the cut and add up, detail: 'It keeps the series above the person''s cut and adds them into the monthly total, with the same cut for both.'}
+    - {from: api, to: app, label: list and total, reply: true, detail: 'The answer is back within {{latency_budget}}, never waiting for detection.'}
+    - {from: app, to: api, label: my list, reveal: down, detail: 'Later the scorer is down, and another person opens the list.'}
+    - {from: api, to: scorer, label: 'score {{given.series_ids[2]}} again', lost: true, reveal: down, detail: 'The old score needs a new one, and no answer comes.'}
+    - {from: api, label: use the rule that fired, reveal: down, detail: 'The API stops waiting and falls back to the rules: each stored series keeps the rule that fired, and that decides whether it is shown.'}
+    - {from: api, to: app, label: list from the rules, reply: true, reveal: down, detail: 'The person still gets a list and a total, with the rule as the reason for each.'}
+
+- id: cancel
+  form: sequence
+  title: Confirmed, then cancelled without a word
+  reveal:
+  - {id: confirm, role: answer, label: the person confirms}
+  - {id: after, role: answer, label: the plan is cancelled}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: feedback, of: diagram}
+    - {id: examples, of: diagram}
+    messages:
+    - {from: app, to: feedback, label: 'confirm {{given.series_ids[0]}}', async: true, detail: 'On {{given.confirm_date}} the person confirms the streaming plan.'}
+    - {from: feedback, to: examples, label: 'series: yes', async: true, detail: 'The series label is final at once, so it trains in the next weekly run.'}
+    - {from: examples, label: no charge by its date, reveal: after, detail: 'The plan was cancelled. {{given.next_date}} plus {{grace_days}} passes with no charge, so the next-charge label says it did not arrive.'}
+    - {from: app, to: feedback, label: 'dismiss {{given.series_ids[0]}}', async: true, reveal: after, detail: 'On {{given.dismiss_date}} the person dismisses it.'}
+    - {from: feedback, to: examples, label: a new example, async: true, reveal: after, detail: 'The dismissal is kept as a new example with its own date. The confirmed one is not rewritten: it was true when they answered.'}
+
+- id: price-step
+  form: sequence
+  title: A monthly plan costs more
+  reveal:
+  - {id: first, role: answer, label: the first dearer charge}
+  - {id: again, role: answer, label: the new price holds}
+  sequence:
+    numbered: true
+    actors:
+    - {id: txn-feed, of: diagram}
+    - {id: normalizer, of: diagram}
+    - {id: detector, of: diagram}
+    - {id: series-store, of: diagram}
+    messages:
+    - {from: txn-feed, to: normalizer, label: '{{given.amount_next}} charge', detail: 'On {{given.next_date}} the plan charges {{given.amount_next}} instead of {{given.amount_first}}.'}
+    - {from: normalizer, to: detector, label: '{{given.merchant_ids[0]}}, {{given.amount_next}}', detail: 'The alias puts it under {{given.merchant_ids[0]}}, the group of {{given.series_ids[0]}}.'}
+    - {from: detector, label: amount outside band, detail: 'The date fits, the amount does not. One step is not yet a lasting one, so the band stays where it was.'}
+    - {from: detector, to: series-store, label: same series, detail: '{{given.series_ids[0]}} keeps its id. A warning sent now may still carry the old amount.'}
+    - {from: txn-feed, to: normalizer, label: '{{given.amount_next}} charge', reveal: again, detail: 'On {{given.step_date}} it charges {{given.amount_next}} again.'}
+    - {from: normalizer, to: detector, label: '{{given.merchant_ids[0]}}, {{given.amount_next}}', reveal: again, detail: The same group.}
+    - {from: detector, label: the step held, reveal: again, detail: 'The step persisted, so the band re-centres on {{given.amount_next}}.'}
+    - {from: detector, to: series-store, label: 'band around {{given.amount_next}}', reveal: again, detail: 'One series still, and the next warning carries the new amount.'}
+
+- id: quiet-bank
+  form: sequence
+  title: A bank's feed goes quiet
+  reveal:
+  - {id: drop, role: example, label: a day with few charges}
+  - {id: act, role: answer, label: what we do about it}
+  sequence:
+    actors:
+    - {id: txn-feed, of: diagram}
+    - {id: notifier, of: diagram}
+    - {id: examples, of: diagram}
+    messages:
+    - {from: txn-feed, to: notifier, label: '{{given.bank_id}}: {{given.bank_today}} today', detail: 'Once a day the warning job counts charges per bank. {{given.bank_id}} sent {{given.bank_today}}, against {{given.bank_usual}} on that weekday usually.'}
+    - {from: notifier, to: examples, label: mark those unknown, reveal: act, detail: 'Next-charge labels from that bank and window become unknown, not misses, so the model does not learn that its plans stopped.'}
+    - {from: notifier, label: pause its warnings, reveal: act, detail: 'Warnings that depend on that bank''s charges are paused, so nobody is warned about a gap the bank made.'}

@@ -1,0 +1,245 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A cache that survives a restart looks like a map with a file behind it. It is really a question about order: what is written first, what the entry remembers, and what the program does with a record that a crash cut in half. The marks go to the person who finds those three rules and gives each one a single home.</p>
+<p formats="classic">The prompt is only "Design a cache that is still warm after a restart." None of what follows is on the table until you ask. Ask first about the rules that decide what a restart brings back, because they decide the classes.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What can a key or a value be, and what does put do to a key that is already there?</p><p><b>Interviewer:</b> Any non-empty string. An empty key or value is refused with false. Putting a key that exists replaces its value.</p></div>
+<div class="talk"><p><b>You:</b> When exactly does an entry with a time limit stop being returned?</p><p><b>Interviewer:</b> At the minute of the put plus the limit it is gone, and one minute before that it is still there. A limit of 0 or less is refused.</p></div>
+<div class="talk"><p><b>You:</b> If a key with a time limit is put again, which limit wins?</p><p><b>Interviewer:</b> The newest put decides. A plain put removes the limit, and a new limit starts counting from the new put.</p></div>
+<div class="talk"><p><b>You:</b> When is a change on the disk, and does a refused call leave a trace?</p><p><b>Interviewer:</b> Before the call returns, one change for each call that returns true. Refused calls and purge leave nothing.</p></div>
+<div class="talk"><p><b>You:</b> After a restart, does an entry's time limit start again?</p><p><b>Interviewer:</b> No. It comes back with the same value and the same expiry minute, and entries that have expired by then are left out.</p></div>
+<div class="talk"><p><b>You:</b> Which write does a crash cut short, and what does the caller see?</p><p><b>Interviewer:</b> The next one that would really write. It returns false and the cache is as it was, except that it is now down.</p></div>
+<div class="talk"><p><b>You:</b> What can the cache do after a crash and before it is restarted?</p><p><b>Interviewer:</b> Nothing but restart. Every other call gives its empty answer, and log_size still reads the disk.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Before the call returns" says the disk is written first, so the cache can never hold something the disk lacks. "The same expiry minute" says an entry must remember <i>when</i> it expires, not <i>how long</i> it lives, or a restart would hand it a second life. And "the cache is down" says a crash is a state the cache has, not an exception, because nothing throws.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Store, read, replace and remove entries by key, with every change on the disk before the call returns.</li>
+<li>Give an entry an expiry minute, and never return an entry whose minute has passed.</li>
+<li>Rebuild the memory from the disk on restart, and ignore a half-written record.</li>
+<li>Later: rewrite the disk so it holds only what is live, whole or not at all.</li>
+</ul>
+<p class="note">Left out, and said out loud: real files and flushing to a real disk, a background thread that removes expired entries, a cap on how many entries memory holds, several processes on the same files, and several threads. The disk is a list kept inside the program, and the tests tell it when to fail. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: cache, entry, key, value, time limit, disk, log, record, crash, backend. Then drop every noun that has no behaviour of its own. A time limit is only a number on an entry. A crash is only a flag that says the cache is down. A key and a value are plain strings. What is left is an entry, a record of the disk, a store that holds the records, and the cache that keeps memory and disk in step, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>PersistentCache</b></td><td>One cache, which it builds with a log store</td><td>Passes each call along, and gives a plain put the "never expires" minute</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Cache</b></td><td>The map of live and expired-but-uncleaned entries, and two flags: a tear is armed, and the cache is down</td><td>Checks a request, writes the change to the store, then changes the map. Rebuilds the map on restart and swaps in a compacted disk.</td><td>Know how a store keeps its records</td></tr>
+<tr><td><b>Entry</b></td><td>A value and the minute it expires</td><td>Says whether it is live at a given minute</td><td>Know its key, or look at a clock</td></tr>
+<tr><td><b>Change</b></td><td>An operation, a key, a value and an expiry minute</td><td>Is one record of the disk: a put or a removal</td><td>Change once it is made</td></tr>
+<tr><td><b>Store</b></td><td>Nothing</td><td>The shape of a backend: append, load, replace, and count</td><td>Decide what a change means</td></tr>
+<tr><td><b>LogStore</b></td><td>The list of complete changes, and a flag for a half-written tail</td><td>Adds a change at the end, drops a half record when read back, and swaps in a whole new list</td><td>Know about entries, time or the memory copy</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The cache doesn't know how a store keeps its records, and the store doesn't know what a record means. That split is the whole design: the cache decides <i>what</i> must be written and in what order, and the store decides <i>how</i> it lives on the disk.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>PersistentCache</code> owns one <code>Cache</code> and nothing else. The cache owns its entries and is handed a <code>Store</code>. <code>LogStore</code> is the first backend, and it sits at the bottom under the interface it fills. What time limits, restarts and compaction added is drawn in colour, so you can see where each stage touched the design.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the hollow diamond from <code>Cache</code> to <code>Store</code>. The cache holds a store that was handed to it and never makes one, so a new backend never edits the cache. <code>PersistentCache</code> is the one place that names <code>LogStore</code>, when it builds the cache. The second is what is missing: no line runs from <code>Store</code> back to <code>Cache</code> or to <code>Entry</code>. A store only sees changes, so it can't depend on how the memory copy works.</p>
+<p>Notice that <code>Entry</code> has an <code>expiresAt</code> and no length of time. A <code>Change</code> carries the same minute, so the disk and the memory say the same thing about an entry, and a restart reads that minute back instead of guessing.</p>
+<p>In Python there is no <code>Store</code> class. <code>LogStore</code> has the five methods, and that is enough for the cache to call it. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:write}} follows <code>putWithTtl("a", "v", 10, 0)</code> on a cache that is up. Watch the order. The cache checks the request first, while nothing has changed. Then it appends the change to the store, and only after that does it put the entry in the map. If the process died between those two steps, the disk would hold the change and the memory would be lost anyway, so nothing is ever in memory that the disk lacks.</p>
+<figure data-figure="write"></figure>
+<p>A request that fails a check returns false before it reaches the store, so it leaves no record. <b>A remove</b> follows the same path with a removal record, and it first asks whether the key has a live entry, so removing an absent or expired key writes nothing. <b>A read</b> never touches the store: <code>get</code> finds the entry and returns its value only if the entry is live at that minute.</p>
+<p>An expired entry is not deleted when it is read. It simply stops being returned, and <code>purge</code> is the only call that drops it from the map. That keeps every read free of side effects, and it makes the count that <code>purge</code> returns the same whether or not anyone looked at the entry.</p>
+<p>The cache itself has a short life, and {{fig:life}} draws all of it. It is up or down. A write that a crash cuts short moves it to down, and in that state every call gives its empty answer until <code>restart</code> rebuilds the memory and brings it up. Drawing it early answers "what happens to my calls after the crash?" before the interviewer asks.</p>
+<figure data-figure="life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Store</code>, with <code>LogStore</code></td><td>A new backend is a new class. The cache never names a file, so it doesn't change.</td></tr>
+<tr><td class="good">Write-ahead log</td><td>Every change is appended before the map changes</td><td>A restart replays the records in order, so the last change to a key wins and memory is rebuilt exactly</td></tr>
+<tr><td class="good">Value object</td><td><code>Change</code></td><td>A record never changes after it is written, so replaying it twice gives the same entry</td></tr>
+<tr><td class="good">Facade</td><td><code>PersistentCache</code></td><td>Callers see eleven methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh cache for each case.</td></tr>
+<tr><td class="bad">A timer for each entry</td><td>Left out</td><td>Nothing. An expiry minute checked on every read is exact, and a timer adds threads to a design that has none.</td></tr>
+<tr><td class="bad">Observer, to tell listeners about expiry</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once someone needs to be told.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Write the change to the store first, then change the map</td><td>Memory never holds something the disk lacks, so a crash can lose a call but never invent one</td><td>Changing the map first and writing second leaves an acknowledged value that a restart does not bring back</td></tr>
+<tr><td class="picked">An entry keeps its expiry minute, not its length</td><td>A restart reads the same minute back, so an entry cannot get a second life</td><td>Storing the length and adding it to the restart time restarts every limit on every restart</td></tr>
+<tr><td class="picked">Expired entries stay in the map until <code>purge</code> or compaction</td><td>A read has no side effects, and <code>purge</code> counts each entry once, however often it was read</td><td>Deleting on read makes the count depend on who looked, and a read would sometimes have to write</td></tr>
+<tr><td class="picked">Storage sits behind a small interface</td><td>The cache never names a file, so another backend is one new class</td><td>Calling the log directly from the cache makes a second backend a rewrite of the cache</td></tr>
+<tr><td class="picked">A half-written record is dropped when the store is read back</td><td>The caller was told false, so the change must not appear after a restart</td><td>Trusting every record would bring back a call that was reported as failed</td></tr>
+<tr><td class="picked">After a crash the cache is a state, "down", until restart</td><td>Nothing throws, and each method has its own empty answer while it is down</td><td>Letting reads carry on from memory serves values the disk may never have held, and hides the crash</td></tr>
+<tr><td class="picked">The whole disk is replaced in one step on compaction</td><td>A crash leaves the old contents or the new ones, never a mix</td><td>Deleting records one at a time can stop in the middle and lose live entries</td></tr>
+<tr><td class="picked">Time passed in as whole minutes</td><td>Every test has one right answer, and nothing reads a clock</td><td>A real clock makes expiry untestable, and floats make the boundary minute fuzzy</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>Expect the interviewer to ask about two threads. Picture two puts for the same key arriving at once. Both pass their checks, both append a record, and both change the map. The disk now holds the records in one order and the map ends in the other, so a restart brings back a different value than the one that was being served. The same race lets a <code>remove</code> find an entry that another thread has just replaced.</p>
+<p>The fix is to make the checks, the append and the map change one step, and that step already exists: it is the commit inside <code>Cache</code>. Put one lock on the cache, and take it in every public method. The writers need it because they check, append and then change. The readers need it too: <code>size</code> walks the whole map while a writer may be changing it, and a reader that sees an entry before its record is on the disk breaks the rule that memory never runs ahead. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies.</p>
+<p>Nothing outside the cache needs a lock. A <code>Change</code> is never modified after it is made, and the store is only called from inside a cache method that already holds the lock. <code>restart</code> and <code>compact</code> hold it for their whole run, so no call sees a half-rebuilt map or a half-swapped disk.</p>
+<p>The cost is that a slow disk write now holds up every reader. The next step is a lock that lets many readers in together and one writer alone, or batching several records into one write. Both keep the rule that a change is on the disk before it is in the map.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time, and its disk is a list in memory. A real log would also flush to the disk before the call returns, which is the point where the lock is held longest.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   PersistentCache, the class the tests call
+cache.py      Cache: the map, and the order of every write
+models.py     Entry, Change, and the constants
+store.py      LogStore</code></pre>
+<pre data-lang="java"><code>PersistentCache.java
+Cache.java
+Entry.java
+Change.java
+Store.java       the interface a backend fills
+LogStore.java</code></pre>
+<p>Java has the interface that Python goes without, and each Java class has its own file, while Python keeps the two small value classes together in <code>models.py</code>. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that stores three entries, one with a time limit, restarts, and prints what comes back. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first two stages passing before you make anything pretty. The third stage is the big one, so start it with the order of a write on paper: check, store, then map. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new storage backend?" Point at <code>Store</code>. Show that the cache never names a file.</li>
+<li>"Why does an entry keep its expiry minute and not its length?" So a restart cannot give it a second life.</li>
+<li>"What happens to a put when the disk write fails?" It returns false, the map is untouched, and the cache is down until restart.</li>
+<li>"How would you test the cache without the disk?" Hand the cache a store that keeps nothing, or a fake that records what it was asked.</li>
+<li>"Why is there no Clock class?" Because time arrives as an argument, so a test controls it directly.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries checks that later stages add, such as the <code>down</code> flag and the call to the store. Leave those out until their stage.</p>
+
+<h4 data-stage="store"></h4>
+<p>Keep the entries in one map from key to entry. Every call starts with one lookup there, and a missing key is simply "nothing found". A put checks that the key and the value are not empty before it touches anything, so a refused put changes nothing. Putting a key that exists just replaces its entry, so the map never holds two entries for one key.</p>
+<pre data-code="Cache.put"></pre>
+<p>A read returns the value, or the empty string when there is no entry. Removing returns true only if there was an entry to remove. Both answers are plain values, so nothing throws.</p>
+<pre data-code="Cache.get"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>put</code>, <code>get</code>, <code>remove</code></td><td>O(1)</td><td>One lookup in the map</td></tr>
+<tr><td><code>size</code></td><td>O(entries)</td><td>It counts the live entries, so it looks at each one. Keep a counter only if it is called often.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an empty key, an empty value, a key put twice (one entry, the newest value), removing a key that is not there, removing the same key twice, keys that differ only by case, and values that are only a space or are not plain letters.</p>
+
+<h4 data-stage="expiry"></h4>
+<p>Give the entry an expiry minute, with one special value that means it never expires. The new question is only whether an entry is live at a minute, and the entry answers it. {{fig:expiry}} shows an entry put at minute 0 with a limit of 10: live at 9, gone at 10 exactly.</p>
+<figure data-figure="expiry"></figure>
+<pre data-code="Entry.isLive"></pre>
+<p>Every read now asks the entry first. <code>get</code>, <code>remove</code>, <code>size</code> and <code>ttl_left</code> all treat an expired entry as absent, without deleting it. A new put over an expired key works as for any absent key, and it replaces the whole entry, so a plain put clears the limit and a new limit starts from the new put. Only <code>purge</code> removes expired entries from the map, and it counts each one once.</p>
+<pre data-code="Cache.purge"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>put_with_ttl</code>, <code>ttl_left</code></td><td>O(1)</td><td>One sum, or one lookup and one subtraction</td></tr>
+<tr><td><code>purge</code></td><td>O(entries)</td><td>One pass over the map</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a limit of 0 or below, the minute just before and exactly at the expiry, a plain put over an entry with a limit, a new limit over an old one, a remove on an expired entry (false, and nothing changes), a purge that counts an entry that was already read after it expired, and times beyond the largest 32-bit number. In Java keep times as a <code>long</code>.</p>
+
+<h4 data-stage="restart"></h4>
+<p>Now the cache gets a store, and the order of a write becomes the rule. Check the request, append a <code>Change</code> to the store, then change the map. A call that returns false writes nothing, and <code>purge</code> writes nothing. The store keeps its complete changes in a list, so <code>log_size</code> is the length of that list.</p>
+<p>A restart forgets the map and applies the store's changes in order, so the last change to a key wins. A put adds or replaces an entry with the same value and the same expiry minute, and a removal drops it. Then it purges at the new minute, so an entry that has expired is not loaded. Its record stays on the disk, which is why the log can be longer than the number of live entries.</p>
+<pre data-code="Cache.restart"></pre>
+<p>A crash is simulated with a flag. <code>tear_next_write</code> arms one tear. The next call that would really write appends half a record, returns false, leaves the map alone and puts the cache down. The half record is never counted and never applied: the reference only sets a flag for it, and reading the store back clears the flag, as {{fig:tail}} shows.</p>
+<figure data-figure="tail"></figure>
+<pre data-code="LogStore.load"></pre>
+<p>The reference marks the tail with a flag, and a real log would detect it another way. Each record would carry its length or a check, and reading would stop at the first record that does not add up. While the cache is down, every call gives its empty answer, and <code>tear_next_write</code> does nothing. A tear that is still armed when <code>restart</code> runs is dropped.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>A write</td><td>O(1)</td><td>One append to the end of the list, then one map change</td></tr>
+<tr><td><code>restart</code></td><td>O(records)</td><td>Every record is applied once, in order</td></tr>
+<tr><td><code>log_size</code></td><td>O(1)</td><td>The length of the list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the last change to a key winning, an entry that comes back with its original expiry and not a new one, an entry expiring at exactly the restart minute, a refused call that leaves no record, a tear that waits for a call that would really write, arming twice (still one tear), a tear left armed at restart, and the empty answers while the cache is down.</p>
+
+<h4 data-stage="compact"></h4>
+<p>The disk only grows, so rewrite it. Compaction first drops the expired entries from memory, as <code>purge</code> does. Then it builds a new list holding one put for each live entry, with the same value and expiry, and hands the whole list to the store, which replaces its contents in one step. {{fig:swap}} shows five changes shrinking to the two that are live.</p>
+<figure data-figure="swap"></figure>
+<pre data-code="Cache.compact"></pre>
+<p>The swap is what makes it safe. A crash during compaction is simulated with the same tear: the rewrite is cut short before the store is asked to replace anything, so the old contents stay exactly as they were, the cache goes down, and the call returns -1. A restart then rebuilds the same entries from the old contents. A compaction on a cache that is down returns -1 and changes nothing. Cost is O(entries), one pass to build the list.</p>
+<p><b>Tests that catch people:</b> an empty cache (0), compacting twice, expired entries dropped and live ones kept with their expiry, everything removed, a compaction cut short that must leave the old contents, a compaction on a down cache, and a restart after compaction that brings back the same entries.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="compaction">"The disk file only grows. How do you shrink it safely?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Cache</b> <span>builds the live list and asks the store to swap it in</span></div>
+<div class="cls changed"><b>Store, LogStore</b> <span>one more method that replaces everything in one step</span></div>
+<div class="cls changed"><b>PersistentCache</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Entry, Change</b> <span>same</span></div>
+</div>
+<p>The new contents are built whole, beside the old ones, and swapped in as one step. A crash leaves the old contents or the new ones, never a mix, so <code>get</code> and <code>put</code> do not change. In a real file the swap is a write to a new file followed by a rename.</p>
+
+<h4 data-twist="new-backend">"We want to keep entries in an embedded database instead of a log file."</h4>
+<div class="strip">
+<div class="cls new"><b>DbStore</b> <span>a new class that fills the store interface</span></div>
+<div class="cls changed"><b>PersistentCache</b> <span>builds the cache with the new backend</span></div>
+<div class="cls"><b>Cache</b> <span>same</span></div>
+<div class="cls"><b>Store, LogStore</b> <span>same</span></div>
+<div class="cls"><b>Entry, Change</b> <span>same</span></div>
+</div>
+<p>The cache talks to storage through one small interface, so a new backend is a new class. The rule that a half-written change is ignored moves into the backend: a database gets it from its own transactions, and the log gets it from dropping a bad tail.</p>
+
+<h4 data-twist="capacity">"Memory is limited. Keep at most 1000 entries and drop the least recently used one."</h4>
+<div class="strip">
+<div class="cls new"><b>LruOrder</b> <span>remembers which key was used last</span></div>
+<div class="cls changed"><b>Cache</b> <span>updates the order on a read, and drops the oldest when it is full</span></div>
+<div class="cls changed"><b>Change</b> <span>nothing new, but an eviction writes a removal</span></div>
+<div class="cls"><b>Entry, Store, LogStore</b> <span>same</span></div>
+</div>
+<p>A read now changes state, because it moves a key to the front. An evicted entry must also be removed from the disk, or a restart brings it back. That means an eviction is a write, and it goes through the same path as a remove.</p>
+
+<h4 data-twist="damaged-middle">"A record in the middle of the log is damaged, not only the last one."</h4>
+<div class="strip">
+<div class="cls changed"><b>Change</b> <span>carries a check of its own contents</span></div>
+<div class="cls changed"><b>LogStore</b> <span>verifies each record on load and decides what to do with the rest</span></div>
+<div class="cls changed"><b>Cache</b> <span>tells the caller what was lost</span></div>
+<div class="cls"><b>Entry, Store</b> <span>same</span></div>
+</div>
+<p>Each record carries a check, so damage is found rather than assumed. Say what you do with the records after a bad one: stop there, which is safe but loses later changes, or skip it, which keeps them but can replay a put without the remove that followed it. Say what the caller is told in either case.</p>
+
+<h4 data-twist="two-processes">"A second process on the same machine opens the same files."</h4>
+<div class="strip">
+<div class="cls new"><b>FileLock</b> <span>one writer holds it, the rest stay out</span></div>
+<div class="cls changed"><b>LogStore</b> <span>takes the lock when it opens</span></div>
+<div class="cls"><b>Cache, Entry, Change</b> <span>same</span></div>
+</div>
+<p>Two memory copies would drift apart, and two writers could interleave records. This is a single-node design, so the honest answer is one writer and a lock that keeps the others out. A shared cache for several processes is a different design, and it needs a server in front of the files.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Changing the map before writing the change, so a call that was acknowledged can be lost by a restart.</li>
+<li>Storing how long an entry lives instead of the minute it expires, so every restart starts the limit again.</li>
+<li>Deleting an expired entry inside <code>get</code>, so the count that <code>purge</code> returns depends on who looked.</li>
+<li>Writing a record for a refused call, or for a <code>purge</code>, so the disk fills with changes that never happened.</li>
+<li>Applying a half-written record on restart, or counting it in <code>log_size</code>.</li>
+<li>A cache that names the file directly, so another backend means rewriting the cache.</li>
+<li>Compacting by deleting records one at a time, so a crash in the middle loses live entries.</li>
+<li formats="machine-coding implementation">Throwing when the disk write fails. The spec asks for false, the empty string or -1.</li>
+<li formats="machine-coding implementation">Reading a clock instead of using the minute that is passed in.</li>
+<li formats="classic machine-coding">No answer for two writers at once.</li>
+</ul>
+</section>

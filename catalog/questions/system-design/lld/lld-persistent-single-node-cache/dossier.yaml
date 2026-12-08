@@ -1,0 +1,277 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do I write real files, or is the disk simulated?
+    answer: The disk is simulated inside the program. The tests call the PersistentCache class directly, and nothing touches a real file.
+  - question: Are keys case sensitive, and can a value be a single space?
+    answer: Keys are compared exactly, so A and a are different keys. Any non-empty string is a value, including a space.
+  - question: Is there a limit on how many entries the cache holds?
+    answer: No limit. Assume a few thousand entries at most, so a pass over all of them is fine.
+  - question: Does a put tell me what value it replaced?
+    answer: No. It returns true or false and nothing else.
+  - question: Do I need a background thread that removes old entries?
+    answer: No. Nothing runs by itself. Cleaning happens only when a call asks for it.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two threads, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the PersistentCache class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: PersistentCache
+    responsibility: The front door the tests call. It passes each call along to the cache, and holds no rule of its own.
+  - class: Cache
+    responsibility: The memory copy of the entries. It checks each request, writes the change to storage first, and only then changes the map, so memory never holds what the disk lacks.
+  - class: Entry
+    responsibility: One value and the minute it expires. It says whether it is live at a minute, and it remembers the minute, not the length of time.
+  - class: Change
+    responsibility: One record of the disk, a put or a removal, with the key, value and expiry minute. It never changes once made, so replaying it is safe.
+  - class: Store
+    responsibility: The shape of a storage backend with a few small methods, so the cache never names a file. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: LogStore
+    responsibility: The first backend. It keeps complete changes in order, drops a half-written tail when read back, and swaps in a whole new list in one step.
+
+approaches:
+  - id: one-class
+    name: A map and a list in the class the tests call
+    idea: PersistentCache keeps a map of entries and a list of records, and each method does its own checks and writes inline.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in the same few methods.
+    commonMistakes:
+      - The order of a write decided separately in each method.
+      - The expiry check copied into every read.
+  - id: map-and-file
+    name: A cache that writes to a file by name
+    idea: A cache class owns the map and calls a log directly, with the file and its format inside the cache.
+    keyInsight: Memory and disk are kept in step, but the cache knows how records are stored, so a different backend rewrites the cache.
+    commonMistakes:
+      - Changing the map before the write, so a lost write is still acknowledged.
+      - Storing how long an entry lives instead of when it expires.
+  - id: cache-and-store
+    name: A cache that keeps order, and a small replaceable store
+    strong: true
+    idea: >-
+      A cache owns the map and checks every request. A store is a small part with append, load, replace and length, and it is
+      handed to the cache. Each entry remembers the minute it expires. Every change is written to the store first, then made
+      in the map. The class the tests call only passes calls along.
+    keyInsight: >-
+      The order of a write is the rule, and the store is the thing that varies. Keep both apart, so the cache decides what must be
+      written and when, and the store decides how it lives. Storing the expiry minute makes a rebuild exact, and an entry that
+      is only hidden when expired keeps every read free of side effects.
+    commonMistakes:
+      - The store deciding what a record means, so the cache and the store need each other.
+      - Cleaning expired entries inside a read, so a count depends on who looked.
+
+wrongApproaches:
+  - id: memory-first
+    idea: Change the map first and write the record afterwards, because memory is the fast part.
+    whyWrong: If the process dies between the two steps, the caller was told true for a value that the disk never saw.
+    counterexample: Put a key, get true, and the process dies before the record is written. After the restart, what does get return for that key?
+    probe: Which of the two steps can you afford to lose, and which must already be done when the call returns?
+    figures: [write]
+  - id: store-the-length
+    idea: Keep how many minutes an entry lives and add it to the current time when needed.
+    whyWrong: A rebuild after a restart has a new current time, so every entry's limit starts again and nothing ever runs out.
+    counterexample: Put an entry at minute 0 with a limit of 10, then restart at minute 6. How many minutes does it have left, and what does your code say?
+    probe: What exactly does an entry remember, and does that change when the cache is rebuilt?
+    figures: [expiry]
+  - id: delete-on-read
+    idea: Remove an expired entry from the map as soon as a read finds it.
+    whyWrong: A read now changes state, and the count of what a later cleaning removes depends on whether anyone looked.
+    counterexample: Two entries expire at minute 5. One is read at minute 6. How many does a purge at minute 6 report, and how many should it?
+    probe: Should a read ever change what the cache holds?
+    figures: [expiry]
+  - id: write-on-exit
+    idea: Keep everything in memory and write the whole map to disk when the program shuts down.
+    whyWrong: A crash never reaches the shutdown step, so everything since the last save is lost.
+    counterexample: The process is killed after a hundred puts. What does the next start find?
+    probe: When must a change be on the disk, and what happens if the process is killed right after the call returns?
+    figures: [life]
+  - id: file-in-the-cache
+    idea: Let the cache open and write the file itself, with the record format inside it.
+    whyWrong: The cache now depends on one kind of storage, so a different backend means editing the cache and its tests.
+    counterexample: Tomorrow the entries must go into an embedded database instead. Which classes do you open?
+    probe: Does the cache need to know what the storage looks like, or only what it can do?
+    figures: [classes:restart]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single class decides whether a request is accepted, and what the map looks like after it?
+    when: Their checks are spread over several places, or the class the tests call holds rules.
+  - level: 2
+    text: What does a refused put change? Settle that before you write the branches.
+    when: put has grown several branches and a refused call touches the map.
+  - level: 3
+    text: Keep the class the tests call free of rules. It passes the call along, and the class behind it decides.
+    when: The thin class has started to hold logic.
+  - level: 4
+    text: Imagine the place the data lives changing next week. What would you have to open, and what should you not have to open?
+    when: The cache is tied to one particular kind of storage.
+  - level: 5
+    text: Put the steps of a change in an order you can defend. What must already be true before the map is touched?
+    when: They write the map and the record in an order they cannot justify.
+
+deepDives:
+  - question: Walk me through put with an empty value. What has changed when it returns?
+    goodAnswer: Nothing. The key and the value are checked before anything is touched, so a refused put changes no entry, and the call returns false.
+    stage: store
+    push: Now put a key that already exists, with a new value. What does the map hold afterwards, and what did the old value leave behind?
+    figures: [classes:base]
+  - question: Where do the empty answers come from, such as the empty string from get and false from remove?
+    goodAnswer: From the class that owns the map, which returns them where a key has no entry. The class the tests call only passes the call along.
+    stage: store
+    push: Your front class turns a missing value into the empty string. What happens when a second front class wants null instead?
+    figures: [classes-map]
+  - question: When exactly is an entry with a time limit gone, and who decides?
+    goodAnswer: The entry decides, by comparing the minute asked with its own expiry minute. It is live while the minute is below the expiry and gone at that minute exactly. Every read asks it, so no read needs its own rule.
+    stage: expiry
+    push: A plain put lands on a key that had a time limit. What does ttl_left say for it now, and which line made that so?
+    figures: [expiry, classes:expiry]
+  - question: What does purge count, and why does it not matter whether an entry was read after it expired?
+    goodAnswer: It counts the expired entries it drops, each once. Reads only hide an expired entry and never delete it, so a read cannot change what purge finds.
+    stage: expiry
+    push: Nobody calls purge for a week while keys keep expiring. What does that cost, and what would you add to bound it?
+    figures: [expiry]
+  - question: In what order does a put do its steps, and what happens if the process dies between them?
+    goodAnswer: Check the request, append the change to the store, then change the map. If it dies in between, the disk holds the change and the memory is gone anyway, so nothing is ever in memory that the disk lacks.
+    stage: restart
+    push: The disk write succeeds but the map update throws. What does the next restart bring back, and is that what the caller was told?
+    figures: [write]
+  - question: After a restart, what does an entry look like, and why does its limit not start again?
+    goodAnswer: It has the same value and the same expiry minute, because the record and the entry both hold the minute and not a length. Entries already expired at the restart minute are not loaded, and their records stay on the disk.
+    stage: restart
+    push: An entry expires at minute 10 and the restart happens at minute 10 exactly. Is it loaded, and does its record stay on the disk?
+    figures: [tail, classes:restart]
+  - question: A write is cut short. What does the caller see, and what does the cache look like?
+    goodAnswer: The call returns false and the map is untouched. The half record is not counted and is ignored when the store is read back (the reference keeps only a flag for it), and the cache is down until restart, with every call giving its empty answer.
+    stage: restart
+    push: The cut-short record was the last one, but the restart reads further records written after it. What should it do with them?
+    figures: [tail, life]
+  - question: Why must the rewrite of the disk happen in one step?
+    goodAnswer: A crash in the middle must leave either the old contents or the new ones. The new list is built whole beside the old one and swapped in, so the old contents survive a cut-short rewrite untouched.
+    stage: compact
+    push: The new list is built but the swap itself is cut short. What must your store guarantee so the old contents survive?
+    figures: [swap, classes:compact]
+
+followUps:
+  - question: The disk file only grows, even when entries are replaced or removed. How do you shrink it safely?
+    goodAnswer: Build the new contents whole from the live entries, one put each with value and expiry kept, and swap them in as one step. A crash leaves the old contents or the new ones, never a mix, and get and put do not change.
+    twist: compaction
+    figures: [swap, classes:compact]
+  - question: We want to keep entries in an embedded database instead of a log file. What changes?
+    goodAnswer: A new class that fills the store interface, and the place that builds the cache. The cache never names a file, so it does not change. The rule that a half-written change is ignored moves into the backend.
+    twist: new-backend
+    figures: [classes:restart]
+  - question: Memory is limited. Keep at most 1000 entries and drop the least recently used one. Where does that go?
+    goodAnswer: An ordering of keys beside the map, updated on every read, and a drop of the oldest when it is full. A dropped entry must also be removed from the disk, through the same path as a remove, or a restart brings it back.
+    twist: capacity
+    figures: [classes-map]
+  - question: A record in the middle of the log is damaged, not only the last one. What do you do?
+    goodAnswer: Give each record a check of its contents so damage is found. Then choose between stopping at the bad record, which is safe but loses later changes, and skipping it, which keeps them but can replay a put without the remove after it. Tell the caller what was lost either way.
+    twist: damaged-middle
+    figures: [tail]
+  - question: A second process on the same machine opens the same files. What breaks?
+    goodAnswer: Two memory copies drift apart and two writers can interleave records. It is a single-node design, so one writer takes a lock on the files and the others stay out. Sharing across processes needs a different design.
+    twist: two-processes
+    figures: [life]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused request changes nothing, an entry is gone at exactly its expiry minute and live one minute before, and a restart brings back the last change to each key. Each guards a rule that is easy to break silently.
+    figures: [expiry, tail]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a cache that owns the map, an entry that remembers its expiry minute, a record type, and a small storage part handed to the cache. Keeps keys and values as plain strings.
+    weak: One class that does everything, a class per noun with no behaviour, or a cache that names the file directly.
+  - dimension: extensibility
+    strong: A new backend is one new class and one changed place where the cache is built. They can say which classes stay untouched for each change.
+    weak: Each new rule edits the cache and the file code together.
+  - dimension: correctness
+    strong: Checks come before any change, the disk is written before the map, the expiry minute is exact, the last change to a key wins on rebuild, and a refused call leaves no trace.
+    weak: Memory changed before the write, a length stored instead of a minute, expired entries deleted inside a read, or a half record applied.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, a file each where the language allows it, each rule written once, and no rule in the class the tests call.
+    weak: Long methods with copied expiry checks, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the boundary minutes and the cut-short write before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that decide what a restart brings back first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about threads and databases nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stage's and twists' words: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - write-ahead
+  - LogStore
+  - compaction
+  - compact
+  - torn
+  - tear
+  - eviction
+  - checksum
+  - journal
+safeWords:
+  - {for: strategy, say: a part that can be swapped}
+  - {for: write-ahead, say: on the disk before the map}
+  - {for: LogStore, say: the file of changes}
+  - {for: compaction, say: rewriting the disk smaller}
+  - {for: compact, say: rewrite the disk}
+  - {for: torn, say: cut short}
+  - {for: tear, say: a write cut short}
+  - {for: eviction, say: dropping an entry to make room}
+  - {for: checksum, say: a check on each record}
+  - {for: journal, say: the list of changes on the disk}
+
+interviewerNotes: >-
+  The marks are in three places, whether every change is written before the map changes, whether an entry remembers when it
+  expires rather than how long it lives, and whether storage is a small part the cache is handed. Most candidates start with a
+  map and a file inside one class; let them say it, then ask what would change if the data had to live somewhere else. In an
+  implementation round keep to the stage that is open: do not hint at time limits, restarts or rewriting the disk early, and when
+  a stage's tests pass, give the next stage in a sentence or two. Save time for the twists. The new backend shows whether the
+  cache really never names a file, and the capacity change shows whether they see that a read becomes a write. If their code
+  passes but the map is changed before the record is written, the restart stage is where they find out; do not tell them
+  before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what must survive. A cache that only lives in memory needs one map. The moment it must come back after a restart,
+    the order of a write matters. Put the change on the disk first, then in the map, and memory can never hold what the disk
+    lacks. The second idea is about time. If an entry remembers when it expires and not how long it lives, a rebuild reads the
+    same minute back and the entry cannot get a second life. The third is about where the storage lives. Give it a small
+    interface, and the cache never needs to know what a file is. A cut-short write is then just a record the store drops when
+    it reads back.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it to do part of the work
+    - Replaying a list of changes in order to rebuild a state
+  analogies:
+    - A shop keeps its takings in the till and writes each sale in a ledger book first. If the till is knocked over, the book rebuilds it.
+    - A tin of milk has a date printed on it, not a number of days. Whoever opens the cupboard later can still tell whether it is off.
+  practiceVariants:
+    - change: Keep at most a fixed number of entries and drop the least recently used one.
+      teaches: A read changes state, and a dropped entry must also leave the disk.
+    - change: A record in the middle of the disk is damaged.
+      teaches: Checking each record, and choosing what to do with the ones after it.
+    - change: Entries go into an embedded database instead of a file.
+      teaches: A new class behind a small interface, with the cache left alone.
+  lesson:
+    - ask: A put arrives with an empty value. Follow that one call through the classes. What should it change, and where is that decided?
+      goal: Checks the key and the value before anything is touched, in the class behind the front one, so a refused put changes nothing.
+    - ask: Open the part that holds the entries. What does it own, and what does each call give back when there is nothing to give?
+      goal: Draws a front class that only passes calls on, and a class that owns the map of entries and gives each method its empty answer.
+    - ask: An entry is put at minute 0 with a limit of 10. What did the limit touch, and what do get and ttl_left say at minutes 9, 10 and 11?
+      goal: Says the entry is live while the minute is below its expiry minute and gone at it exactly, and the entry itself answers whether it is live.
+      figures: [classes:expiry, expiry]
+    - ask: Two entries have expired and only one was read. What does a clean-up count, and should the read have removed anything?
+      goal: Says reads only hide an expired entry and never delete it, so the clean-up counts every expired entry once.
+    - ask: Every change must survive the process dying. What did that touch, and in what order does a put do its steps?
+      goal: Checks the request, puts the change on the disk, then changes the map, so memory never holds what the disk lacks, and a restart at minute 6 keeps the original expiry minute and leaves out entries already expired.
+      figures: [classes:restart, write]
+    - ask: The process dies in the middle of a write. What does the caller see, and what does the next restart read?
+      goal: Says the call returns false with the map untouched, the cache is down until restart, and the half record is dropped when the disk is read back.
+      figures: [life, tail]
+    - ask: The disk only grows. How do you shrink it so that a crash in the middle loses nothing?
+      goal: Builds one put per live entry, with value and expiry kept, and swaps the whole list in as one step, so the old contents survive a cut-short rewrite.
+      figures: [classes:compact, swap]

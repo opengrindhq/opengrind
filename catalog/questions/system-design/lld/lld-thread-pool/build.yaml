@@ -1,0 +1,274 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Run submitted tasks on a fixed set of workers that take jobs from one shared queue, survive a failing task, stop cleanly, and let the order of jobs be swapped.
+
+scenario:
+  opener: Design a thread pool.
+  brief: >-
+    A server runs short background tasks on a fixed number of workers. A task that cannot start at once waits in one shared
+    queue, and a worker that finishes takes the next waiting task. No real threads run here: time is a whole number given on
+    each call, a task has a cost in time units, and the pool moves forward when it is told the time. Every task runs exactly
+    once, a task that fails does not stop its worker, and the pool can be shut down while work is still waiting.
+    Build the classes behind the ThreadPool class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: ThreadPool
+  constructor:
+    - {name: workers, type: int}
+  methods:
+    - name: submit
+      params:
+        - {name: name, type: string}
+        - {name: cost, type: int}
+        - {name: at, type: long}
+      returns: string
+      stage: run-tasks
+      about: Hands the pool a task that needs cost time units and returns its id, like T-1, or the empty string if it is refused.
+    - name: advance
+      params:
+        - {name: now, type: long}
+      returns: void
+      stage: run-tasks
+      about: Lets the pool run up to this time.
+    - name: status
+      params:
+        - {name: task, type: string}
+      returns: string
+      stage: run-tasks
+      about: Where the task is now, as queued, running or done, or the empty string for an id that is not known.
+    - name: worker_of
+      params:
+        - {name: task, type: string}
+      returns: string
+      stage: run-tasks
+      about: The worker that started the task, like W-1, or the empty string if none has.
+    - name: finished
+      params: []
+      returns: "list<string>"
+      stage: run-tasks
+      about: The ids of the tasks that have finished, in the order they finished.
+    - name: idle_workers
+      params: []
+      returns: int
+      stage: run-tasks
+      about: How many workers have nothing to run.
+    - name: queue_size
+      params: []
+      returns: int
+      stage: run-tasks
+      about: How many tasks are waiting for a worker.
+    - name: submit_failing
+      params:
+        - {name: name, type: string}
+        - {name: cost, type: int}
+        - {name: at, type: long}
+      returns: string
+      stage: failures
+      about: Like submit, for a task that throws when it ends. Returns its id, or the empty string if it is refused.
+    - name: failed
+      params: []
+      returns: "list<string>"
+      stage: failures
+      about: The ids of the tasks that failed, in the order they ended.
+    - name: shutdown
+      params:
+        - {name: at, type: long}
+      returns: bool
+      stage: shutdown
+      about: Stops the pool taking new tasks and lets the rest run out. False if it was already stopped.
+    - name: shutdown_now
+      params:
+        - {name: at, type: long}
+      returns: int
+      stage: shutdown
+      about: Stops the pool, drops every waiting task, and returns how many were dropped.
+    - name: terminated
+      params: []
+      returns: bool
+      stage: shutdown
+      about: True once the pool is stopped and nothing is running or waiting.
+    - name: set_policy
+      params:
+        - {name: policy, type: string}
+      returns: bool
+      stage: policies
+      about: Chooses how a free worker picks the next waiting task. False if the policy is not known.
+    - name: submit_priority
+      params:
+        - {name: name, type: string}
+        - {name: cost, type: int}
+        - {name: priority, type: int}
+        - {name: at, type: long}
+      returns: string
+      stage: policies
+      about: Like submit, for a task with a priority. Returns its id, or the empty string if it is refused.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: workers
+    stage: run-tasks
+    text: >-
+      The pool has a fixed number of workers, given when it is made, named W-1, W-2 and so on. A number below 1 gives one worker.
+    ask: How many workers are there, and what are they called?
+    answer: As many as the constructor says, named W-1, W-2 and so on. Fewer than one still gives one worker.
+  - id: task-ids
+    stage: run-tasks
+    text: >-
+      submit takes a name, a cost and a time. The name is any non-empty text, and two tasks may share a name. The cost is a
+      whole number of time units of 1 or more. The id is T-1, T-2 and so on, in the order tasks are accepted. A submit with an
+      empty name or a cost below 1 returns the empty string, uses no id and changes nothing.
+    ask: What makes a task valid, and how are tasks named?
+    answer: A non-empty name and a cost of 1 or more. Ids are T-1, T-2 in the order accepted, and a refused task uses no id.
+    volunteer: true
+  - id: time
+    stage: run-tasks
+    text: >-
+      Every time is a whole number, and calls come in time order. Every call that carries a time first lets the pool run up to
+      that time. A task that starts at s with cost c ends at s + c, and it has ended by any time of s + c or later.
+    ask: How does time work, and when has a task ended?
+    answer: Time is a whole number given on the call, and calls arrive in order. A task that starts at 3 with cost 4 has ended at time 7 and later.
+  - id: start
+    stage: run-tasks
+    text: >-
+      A submitted task starts at once on the lowest-numbered idle worker. If every worker is busy it waits in one shared
+      queue, first come first served. When a worker ends a task it takes the next waiting task at that same moment, at the
+      task's end time, not at the time of the call that noticed it.
+    ask: Which worker gets a task, and what happens when none is free?
+    answer: The lowest-numbered idle worker. Otherwise the task waits in line, and the worker that ends a task takes the next one at the moment it ends.
+  - id: ties
+    stage: run-tasks
+    text: >-
+      When tasks end at the same time, they end in worker order, lowest worker number first, and each worker takes its next
+      task before the next worker's task ends.
+    ask: What if two tasks end at the same moment?
+    answer: The lower-numbered worker ends its task first and takes the next waiting task first.
+  - id: reads
+    stage: run-tasks
+    text: >-
+      status gives queued, running or done, and the empty string for an id that was never given out. worker_of gives the
+      worker that started the task, and the empty string while it is queued or unknown. finished lists done tasks in the order
+      they ended, empty at first. idle_workers counts workers with nothing running, and queue_size counts waiting tasks. These
+      take no time: they report the pool as of the latest time it was given.
+    ask: What do the read calls say, and what time do they use?
+    answer: They report the state after the latest time given, and take no time of their own. Unknown ids give the empty string.
+  - id: failing-task
+    stage: failures
+    text: >-
+      submit_failing follows the same rules as submit, including the refusals and the shared ids. The task runs for its whole
+      cost, then it throws: its status is failed, not done. Its worker is free from that moment and takes the next waiting
+      task as after any other task.
+    ask: What happens to a task that throws, and to its worker?
+    answer: It runs its full cost, then counts as failed. Its worker carries on at once with the next task, as if nothing was wrong.
+  - id: once
+    stage: failures
+    text: >-
+      A task never runs twice: a failed task is not tried again. finished includes failed tasks, in the order they ended. failed
+      lists only the failed ones, in the order they ended, and is empty at first.
+    ask: Is a failed task tried again, and where does it show up?
+    answer: Never tried again. It is in finished like any ended task, and also in failed, both in the order tasks ended.
+  - id: shutdown-stops-intake
+    stage: shutdown
+    text: >-
+      shutdown lets the pool run up to the given time, then stops it taking tasks. It returns true the first time and false
+      after that. From then on every submit returns the empty string and uses no id. Tasks that are running or waiting still run
+      to the end.
+    ask: What does shutdown do to running and waiting tasks, and to new ones?
+    answer: New tasks are refused from then on. Everything already running or waiting still runs. Shutting down twice returns false the second time.
+  - id: terminated
+    stage: shutdown
+    text: >-
+      terminated is true only when the pool has been stopped by shutdown or shutdown_now and nothing is running or waiting. A
+      pool that was never stopped is not terminated, even when it is idle. It takes no time and reports the latest time given.
+    ask: When is the pool finished?
+    answer: Once it is stopped and has nothing left running or waiting. A pool nobody stopped is never finished, even if idle.
+  - id: shutdown-now
+    stage: shutdown
+    text: >-
+      shutdown_now lets the pool run up to the given time, stops it taking tasks (even if shutdown already did), and drops every
+      waiting task. A dropped task has the status dropped, never runs, has no worker and is not in finished. It returns how many
+      it dropped, 0 if none. Running tasks are not interrupted and run to their end.
+    ask: Is there a way to stop without running the waiting tasks?
+    answer: Yes. It drops what is waiting, returns how many, and leaves running tasks alone. Dropped tasks show the status dropped.
+  - id: policies
+    stage: policies
+    text: >-
+      set_policy takes fifo or priority, in lower case, and returns true. Any other name returns false and keeps the current
+      policy. The pool starts with fifo, which is the first come first served order of the first stage.
+    ask: What policies are there, and which one is in force at the start?
+    answer: fifo and priority, in lower case. The pool starts with fifo, and an unknown name changes nothing and returns false.
+  - id: priority
+    stage: policies
+    text: >-
+      submit_priority follows the same rules as submit, with a whole number priority that may be negative. submit and
+      submit_failing give a priority of 0. Under priority, a free worker takes the waiting task with the highest priority, and
+      among equal priorities the one submitted first. Under fifo the priority is ignored. The policy in force at the moment a
+      worker picks decides, so switching it changes the choice for tasks already waiting. A running task is never replaced.
+    ask: How does priority order tasks, and what about ties and a change of policy?
+    answer: Higher number first, equal numbers in submission order, and plain tasks count as 0. The policy in force when a worker picks is the one used, even for tasks that were already waiting.
+
+stages:
+  - id: run-tasks
+    title: Workers and a shared queue
+    goal: Tasks run once on a fixed set of workers that take them from one queue.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: failures
+    title: Tasks that fail
+    goal: A task that throws ends as failed and its worker carries on.
+    minutes: {machine-coding: 25, implementation: 12}
+  - id: shutdown
+    title: Stopping the pool
+    goal: The pool stops taking tasks, lets running work finish, and can drop what is waiting.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: policies
+    title: Choosing the next task
+    goal: A free worker picks the next task by a rule that can be swapped, such as priority.
+    minutes: {machine-coding: 20, implementation: 12}
+
+twists:
+  - id: priority
+    say: Some tasks matter more than others. How does a worker pick the most important one first?
+    listenFor:
+      - Picking the next task is its own part, so a new order does not touch the workers or the queue.
+      - The queue only keeps the waiting tasks, and the rule decides which one leaves.
+    stage: policies
+  - id: retries
+    say: A failed task should be tried again up to three times. What changes?
+    listenFor:
+      - A task counts its attempts, and a failure puts it back in the queue instead of ending it.
+      - Whether it goes to the back of the queue or the front is a rule to state.
+  - id: cancel
+    say: A caller wants to cancel a task it submitted. How does that work?
+    listenFor:
+      - A waiting task can be taken out of the queue, and a running task needs a rule of its own.
+      - Cancelling is by id, so the pool needs a way to find a task from its id.
+  - id: resize
+    say: The pool should grow when the queue is long and shrink when it is idle. Where does that go?
+    listenFor:
+      - The number of workers becomes state that can change, and a worker is no longer fixed at the start.
+      - A shrinking pool lets a worker finish its task before it goes.
+  - id: results
+    say: Callers want the value a task returns, and want to wait for it. What do you add?
+    listenFor:
+      - A future is a handle that holds the result or the failure once the task ends.
+      - A caller waiting on it is a waiter that is woken at the end of the task, not a loop that keeps checking.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns nothing into each method's answer. A pool owns the workers, one shared
+    queue of waiting tasks, the tasks by id and the record of what ended. Which waiting task a free worker takes is decided by
+    a small replaceable policy, so a new order is a new class and the pool does not change. Time is an argument: the pool settles
+    every task that has ended up to the time it is given, in a fixed order, and each worker that ends a task takes the next one
+    at that moment.
+
+hints:
+  - level: 1
+    text: Decide which part of the code owns the waiting tasks, and make everything else go through it.
+    when: stuck on where to start
+  - level: 2
+    text: A worker that ends a task takes the next one at the moment it ended, so work out the end time of each running task.
+    when: the times do not add up
+  - level: 3
+    text: Handle one ending at a time, earliest first, and let the worker that ended take its next task before the next ending is looked at.
+    when: several tasks end at once and the workers get the wrong tasks

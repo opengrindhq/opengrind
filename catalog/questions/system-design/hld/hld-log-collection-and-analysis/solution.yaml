@@ -1,0 +1,78 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: servers, label: Servers shipping logs, value: 5000, unit: servers}
+    - {id: lines_per_server_s, label: Log lines per server per second on average, value: 200, unit: lines/s}
+    - {id: bytes_per_line, label: Bytes in one log line, value: 400, unit: bytes}
+    - {id: peak_factor, label: Volume in an outage over the average, value: 3}
+    - {id: hot_days, label: Days kept in the searchable tier, value: 3, unit: days}
+    - {id: retention_days, label: Days of logs kept in all, value: 180, unit: days}
+    - {id: compression, label: Size cut by compressing for the archive, value: 8}
+    - {id: index_overhead, label: Index size as a share of the raw logs, value: 0.5}
+    - {id: replicas, label: Copies of each hot shard, value: 2, unit: copies}
+    - {id: node_disk_tb, label: Disk on one search node, value: 8, unit: TB}
+    - {id: fill_pct, label: Share of a search node's disk we plan to fill, value: 70, unit: '%'}
+    - {id: node_index_rate, label: Raw log bytes one search node indexes at most, value: 100, unit: MB/s}
+    - {id: ingest_node_rate, label: Bytes one ingest node takes at most, value: 100, unit: MB/s}
+    - {id: ingest_util, label: Share of an ingest node we plan to use at peak, value: 60, unit: '%'}
+    - {id: queue_hours, label: Hours of logs the queue keeps, value: 12, unit: hours}
+    - {id: queue_copies, label: Copies of each queue partition, value: 3, unit: copies}
+    - {id: agent_buffer_mb, label: Disk an agent may use to hold unsent logs, value: 1024, unit: MB}
+    - {id: outage_s, label: Length of a pipeline outage we design for, value: 3600, unit: s}
+    - {id: cold_workers, label: Workers scanning the archive for one query, value: 200, unit: workers}
+    - {id: worker_scan_mb_s, label: Compressed bytes one archive worker scans, value: 200, unit: MB/s}
+    - {id: services, label: Services whose logs are kept apart in the archive, value: 500, unit: services}
+    - {id: search_qps, label: Searches per second during a big outage, value: 50, unit: searches/s}
+    - {id: shards_per_search, label: Hot shards one search reads, value: 20, unit: shards}
+    - {id: node_shard_reads, label: Shard reads one search node answers at most, value: 200, unit: reads/s}
+    - {id: policy_cache_s, label: Longest a cached access answer is trusted, value: 60, unit: s}
+  formulas:
+    - {id: avg_lines_s, label: Log lines per second on average, formula: 'servers * lines_per_server_s', unit: lines/s}
+    - {id: server_bytes_s, label: Bytes one server logs per second, formula: 'lines_per_server_s * bytes_per_line', unit: bytes/s}
+    - {id: avg_bytes_s, label: Bytes per second on average, formula: 'avg_lines_s * bytes_per_line', unit: bytes/s}
+    - {id: peak_bytes_s, label: Bytes per second at peak, formula: 'avg_bytes_s * peak_factor', unit: bytes/s}
+    - {id: bytes_day, label: Raw bytes of logs in a day, formula: 'avg_bytes_s * DAY', unit: bytes}
+    - {id: hot_raw, label: Raw bytes in the searchable tier, formula: 'bytes_day * hot_days', unit: bytes}
+    - {id: hot_stored, label: Disk for the searchable tier with index and copies, formula: 'hot_raw * (1 + index_overhead) * replicas', unit: bytes}
+    - {id: hot_nodes, label: 'Search nodes, with one spare', formula: 'ceil(hot_stored / (node_disk_tb * TB * fill_pct / 100)) + 1', unit: nodes}
+    - {id: all_hot_stored, label: Disk if every day were searchable, formula: 'bytes_day * retention_days * (1 + index_overhead) * replicas', unit: bytes, aside: true}
+    - {id: cold_stored, label: 'Disk for the whole archive, compressed', formula: 'bytes_day * retention_days / compression', unit: bytes}
+    - {id: cold_over_hot, label: All-searchable disk against the archive, formula: 'all_hot_stored / cold_stored', unit: x, aside: true}
+    - {id: ingest_nodes, label: 'Ingest nodes at peak, with one spare', formula: 'ceil(peak_bytes_s / (ingest_node_rate * MB * ingest_util / 100)) + 1', unit: nodes}
+    - {id: queue_bytes, label: Disk for the queue with its copies, formula: 'avg_bytes_s * queue_hours * HOUR * queue_copies', unit: bytes}
+    - {id: buffer_s, label: Time an agent can hold logs at an average rate, formula: 'agent_buffer_mb * MB / server_bytes_s', unit: s}
+    - {id: buffer_peak_s, label: Time an agent can hold logs at the peak rate, formula: 'agent_buffer_mb * MB / (server_bytes_s * peak_factor)', unit: s}
+    - {id: index_load_node, label: Bytes per second one search node indexes at peak, formula: 'peak_bytes_s * replicas / hot_nodes', unit: bytes/s}
+    - {id: index_capacity, label: Raw bytes per second all search nodes can index, formula: 'hot_nodes * node_index_rate * MB / replicas', unit: bytes/s}
+    - {id: backlog_bytes, label: Bytes waiting after an outage, formula: 'outage_s * avg_bytes_s', unit: bytes}
+    - {id: drain_s, label: Time to index that backlog while live logs keep coming, formula: 'backlog_bytes / (index_capacity - avg_bytes_s)', unit: s}
+    - {id: ingest_capacity, label: Bytes per second all ingest nodes take running flat out, formula: 'ingest_nodes * ingest_node_rate * MB', unit: bytes/s}
+    - {id: spool_drain_s, label: Time to send a spooled backlog through ingest while live logs keep coming, formula: 'backlog_bytes / (ingest_capacity - avg_bytes_s)', unit: s}
+    - {id: peak_backlog_bytes, label: Bytes waiting after an outage at the outage rate, formula: 'outage_s * peak_bytes_s', unit: bytes}
+    - {id: peak_spool_drain_s, label: Time to send the outage-rate backlog through ingest, formula: 'peak_backlog_bytes / (ingest_capacity - peak_bytes_s)', unit: s}
+    - {id: cold_day_bytes, label: Archive bytes of one day, formula: 'bytes_day / compression', unit: bytes}
+    - {id: cold_scan_s, label: Time to scan a whole archived day, formula: 'cold_day_bytes / (cold_workers * worker_scan_mb_s * MB)', unit: s}
+    - {id: cold_service_scan_s, label: 'Time to scan one service''s archived day, one worker per hourly file', formula: 'cold_day_bytes / services / (DAY / HOUR) / (worker_scan_mb_s * MB)', unit: s}
+    - {id: shard_reads, label: Shard reads per second from searches, formula: 'search_qps * shards_per_search', unit: reads/s}
+    - {id: shard_reads_node, label: Shard reads per second on one search node, formula: 'shard_reads / hot_nodes', unit: reads/s}
+    - {id: search_headroom, label: What one node can answer against what it is asked, formula: 'node_shard_reads / shard_reads_node', unit: x}
+rubric:
+  strong:
+    - Works out volume per second and per day, and uses it to size the searchable tier, the archive and the queue
+    - Splits recent searchable logs from old cheap ones and says what each costs in size and in search time
+    - Keeps logs safe through a gateway, queue or indexer outage with a buffer on the server and a queue that outlasts it
+    - Says where a duplicate or a gap can appear, and which component removes or marks it
+    - Checks access before the search fans out, and says how a request is followed across services
+  weak:
+    - Sends every line straight to one search cluster with no buffer and no sizing
+    - Keeps all the logs searchable for the whole retention and never prices it
+    - Checks access on the results after they are fetched
+    - Says logs are replicated without saying what happens to a line when the pipeline is down
+commonMistakes:
+  - Making the app wait for the log call, so a slow pipeline slows the product
+  - Indexing every day for the full retention, which is many times the disk of the archive
+  - Committing a queue position before the index write, so a crash loses lines
+  - Sizing for the average rate and not for an outage, when volume is highest
+  - Filtering results by team after fetching them, so one query can touch data the team may not see
+  - Letting one noisy service use the whole ingest and starve the others
+vocabulary: [log agent, ingest gateway, log queue, offset commit, inverted index, time shard, hot tier, cold tier, object store, backpressure, request id, redaction, retention, compaction]

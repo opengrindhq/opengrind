@@ -1,0 +1,105 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters of the target model, value: 70000000000, unit: parameters}
+    - {id: bytes_per_weight, label: 'Bytes a value at 16 bits, a weight or a cached key or value', value: 2, unit: bytes}
+    - {id: layers, label: Layers of the target, value: 80, unit: layers}
+    - {id: model_width, label: 'Width of the target''s queries, all heads together', value: 8192, unit: values}
+    - {id: kv_width, label: 'Width of the keys or the values a target layer caches, grouped heads', value: 1024, unit: values}
+    - {id: hbm_bytes, label: High-bandwidth memory of one accelerator, value: 80000000000, unit: bytes}
+    - {id: hbm_bw, label: Memory bandwidth of one accelerator, value: 3350000000000, unit: bytes/s}
+    - {id: peak_flops, label: Dense 16-bit compute of one accelerator, value: 990000000000000, unit: flops/s}
+    - {id: acc_per_copy, label: Accelerators that hold one copy of the target and its draft, value: 4, unit: accelerators}
+    - {id: runtime_copy, label: 'Memory a copy keeps for activations, workspace and link buffers', value: 32000000000, unit: bytes}
+    - {id: bw_eff, label: Share of memory bandwidth a pass really reaches, value: 0.7}
+    - {id: mfu, label: 'Share of peak compute a pass really reaches when compute sets its time', value: 0.45}
+    - {id: pass_overhead, label: 'Fixed cost of any forward pass: launches, syncs over the link, sampling', value: 0.001, unit: s}
+    - {id: draft_params, label: Parameters of a draft model, value: 1000000000, unit: parameters}
+    - {id: draft_kv_per_token, label: 'Attention cache a draft keeps a token, from its fewer and narrower layers', value: 32768, unit: bytes/token}
+    - {id: chat_prompt, label: Prompt of an average chat request, value: 1000, unit: tokens}
+    - {id: chat_output, label: Answer of an average chat request, value: 400, unit: tokens}
+    - {id: doc_prompt, label: Prompt of an average long-document request, value: 8000, unit: tokens}
+    - {id: doc_output, label: Answer of an average long-document request, value: 1500, unit: tokens}
+    - {id: tpot_target, label: Longest gap allowed between two deliveries to one stream, value: 0.05, unit: s}
+    - {id: peak_share, label: 'Share of the gap a step may fill at peak, the rest kept for slow steps', value: 0.8}
+    - {id: alpha_chat, label: 'Acceptance a draft token, the family draft on chat, measured', value: 0.75}
+    - {id: alpha_doc, label: 'Acceptance a draft token, the other-family draft on documents, measured', value: 0.8}
+    - {id: alpha_doc_family, label: 'Acceptance a draft token, the family draft on documents, measured', value: 0.6}
+    - {id: draft_len, label: Tokens the draft proposes in a pass when the batch is small, value: 4, unit: tokens}
+    - {id: k_long, label: 'A longer draft, to compare', value: 8, unit: tokens}
+    - {id: price, label: Price of one accelerator-hour, value: 3, unit: $/accelerator-hour}
+    - {id: fit_share, label: 'Share of cache room handed out at average lengths, the rest for long streams', value: 0.85}
+    - {id: test_shift, label: 'Smallest shift in a token''s share the match test must see', value: 0.01}
+    - {id: test_z, label: 'Standard errors a comparison must clear, about a hundred in a run', value: 4.3}
+    - {id: test_cases, label: 'Cases of a match test: prompts, each under several sampling settings', value: 20, unit: cases}
+    - {id: test_sample_tokens, label: 'Tokens of one test sample, a short prompt and a short answer', value: 70, unit: tokens}
+  formulas:
+    - {id: weight_bytes, label: Memory for the target's weights, formula: 'params * bytes_per_weight', unit: bytes}
+    - {id: draft_weight_bytes, label: Memory for a draft's weights, formula: 'draft_params * bytes_per_weight', unit: bytes}
+    - {id: cache_room, label: 'Memory left in one copy for both attention caches', formula: 'hbm_bytes * acc_per_copy - weight_bytes - draft_weight_bytes - runtime_copy', unit: bytes}
+    - {id: kv_per_token, label: Target's attention cache for one token, formula: '2 * layers * kv_width * bytes_per_weight', unit: bytes/token}
+    - {id: copy_bw, label: Memory bandwidth one copy really reaches, formula: 'hbm_bw * acc_per_copy * bw_eff', unit: bytes/s}
+    - {id: target_step_s, label: 'One target pass for one stream: read every weight, plus the fixed cost', formula: 'weight_bytes / copy_bw + pass_overhead', unit: s}
+    - {id: draft_step_s, label: One draft step for one stream, formula: 'draft_weight_bytes / copy_bw + pass_overhead', unit: s}
+    - {id: draft_cost_ratio, label: A draft step as a share of a target pass, formula: 'draft_step_s / target_step_s'}
+    - {id: exp_tokens, label: 'Tokens a pass gives a chat stream, the long draft at chat acceptance', formula: '(1 - alpha_chat ** (draft_len + 1)) / (1 - alpha_chat)', unit: tokens/pass}
+    - {id: spd_one, label: 'Speed-up of one chat stream alone, the long draft', formula: 'exp_tokens / (draft_len * draft_cost_ratio + 1)', unit: x}
+    - {id: spd_short, label: 'Speed-up of one chat stream alone, the shortest draft', formula: '(1 + alpha_chat) / (draft_cost_ratio + 1)', unit: x, aside: true}
+    - {id: spd_long, label: 'Speed-up of one chat stream alone, a longer draft', formula: '(1 - alpha_chat ** (k_long + 1)) / (1 - alpha_chat) / (k_long * draft_cost_ratio + 1)', unit: x, aside: true}
+    - {id: draft_end_one, label: 'Where the draft steps of one stream''s pass end', formula: 'draft_len * draft_step_s', unit: s, aside: true}
+    - {id: pass_end_one, label: 'Where one stream''s whole pass ends, drafts then the check', formula: 'draft_end_one + target_step_s', unit: s, aside: true}
+    - {id: chat_seq_tokens, label: 'Tokens a chat stream holds at its end, prompt and answer', formula: 'chat_prompt + chat_output', unit: tokens}
+    - {id: chat_seq_bytes, label: Target cache a chat stream holds at its end, formula: 'chat_seq_tokens * kv_per_token', unit: bytes}
+    - {id: chat_rate, label: 'Tokens a copy can compute a second at chat lengths, attention counted', formula: 'peak_flops * acc_per_copy * mfu / (2 * (params + 2 * layers * model_width * chat_seq_tokens))', unit: tokens/s}
+    - {id: chat_ratio, label: 'Prompt tokens a chat copy must read for each answer token', formula: 'chat_prompt / chat_output', unit: x}
+    - {id: chat_long_tok, label: 'Tokens a long-draft pass computes for each chat stream, its prompts'' share too', formula: 'draft_len + 1 + exp_tokens * chat_ratio', unit: tokens}
+    - {id: chat_knee_batch, label: 'Chat streams at which a long-draft pass stops being memory-bound', formula: 'floor((weight_bytes / copy_bw) / (chat_long_tok / chat_rate - chat_seq_bytes / copy_bw))', unit: streams}
+    - {id: chat_ridge_batch, label: 'Chat streams at which a plain step, prompts included, stops being memory-bound', formula: 'floor((weight_bytes / copy_bw) / ((1 + chat_ratio) / chat_rate - chat_seq_bytes / copy_bw))', unit: streams}
+    - {id: exp_short, label: 'Tokens a pass gives a chat stream, the shortest draft', formula: '1 + alpha_chat', unit: tokens/pass}
+    - {id: chat_short_tok, label: 'Tokens a shortest-draft pass computes for each chat stream, prompts too', formula: '2 + exp_short * chat_ratio', unit: tokens, aside: true}
+    - {id: chat_one_knee, label: 'Chat streams at which a one-token pass stops being memory-bound', formula: 'floor((weight_bytes / copy_bw) / (chat_short_tok / chat_rate - chat_seq_bytes / copy_bw))', unit: streams}
+    - {id: chat_off_batch, label: 'Chat streams above which even the shortest draft is slower than none', formula: 'floor((exp_short * target_step_s - draft_step_s - pass_overhead) / (chat_short_tok / chat_rate - exp_short * chat_seq_bytes / copy_bw))', unit: streams}
+    - {id: chat_peak_batch, label: 'Chat streams a copy carries at peak, a plain step filling its share of the gap', formula: 'floor((peak_share * tpot_target - pass_overhead) * chat_rate / (1 + chat_ratio))', unit: streams}
+    - {id: cost_knee_spec, label: 'Dollars a million chat answer tokens at the knee batch, speculating', formula: 'acc_per_copy * price * 1000000 * (pass_end_one + chat_knee_batch * chat_seq_bytes / copy_bw) / (chat_knee_batch * exp_tokens * HOUR)', unit: $/M tokens}
+    - {id: cost_peak_plain, label: 'Dollars a million chat answer tokens at the peak batch, plain, at most', formula: 'acc_per_copy * price * 1000000 * peak_share * tpot_target / (chat_peak_batch * HOUR)', unit: $/M tokens, aside: true}
+    - {id: cost_spec_vs_packed, label: 'Cost a token speculating at the knee, against a packed plain copy', formula: 'cost_knee_spec / cost_peak_plain', unit: x, aside: true}
+    - {id: chat_fit_plain, label: Chat streams of full length that fit in a copy without a draft, formula: 'floor(fit_share * (cache_room + draft_weight_bytes) / chat_seq_bytes)', unit: streams}
+    - {id: chat_fit_spec, label: 'Chat streams that fit with a draft cache and room for a pass''s drafts', formula: 'floor(fit_share * cache_room / (chat_seq_bytes + chat_seq_tokens * draft_kv_per_token + (draft_len + 1) * kv_per_token))', unit: streams}
+    - {id: doc_seq_tokens, label: 'Tokens a document stream holds at its end, prompt and answer', formula: 'doc_prompt + doc_output', unit: tokens}
+    - {id: doc_seq_bytes, label: Target cache a document stream holds at its end, formula: 'doc_seq_tokens * kv_per_token', unit: bytes}
+    - {id: doc_rate, label: 'Tokens a copy can compute a second at document lengths, attention counted', formula: 'peak_flops * acc_per_copy * mfu / (2 * (params + 2 * layers * model_width * doc_seq_tokens))', unit: tokens/s}
+    - {id: doc_fit_plain, label: Document streams that fit in a copy without a draft, formula: 'floor(fit_share * (cache_room + draft_weight_bytes) / doc_seq_bytes)', unit: streams, aside: true}
+    - {id: doc_fit_spec, label: 'Document streams that fit with a draft cache and room for a pass''s drafts', formula: 'floor(fit_share * cache_room / (doc_seq_bytes + doc_seq_tokens * draft_kv_per_token + (draft_len + 1) * kv_per_token))', unit: streams}
+    - {id: spd_doc_one, label: 'Speed-up of one document stream alone, the other-family draft', formula: '(1 - alpha_doc ** (draft_len + 1)) / (1 - alpha_doc) / (draft_len * draft_cost_ratio + 1)', unit: x, aside: true}
+    - {id: spd_doc_family_one, label: 'Speed-up of one document stream alone, the family draft', formula: '(1 - alpha_doc_family ** (draft_len + 1)) / (1 - alpha_doc_family) / (draft_len * draft_cost_ratio + 1)', unit: x, aside: true}
+    - {id: doc_long_tok, label: 'Tokens a long-draft pass computes for each document stream, prompts too', formula: 'draft_len + 1 + (1 - alpha_doc ** (draft_len + 1)) / (1 - alpha_doc) * doc_prompt / doc_output', unit: tokens, aside: true}
+    - {id: doc_knee_batch, label: 'Document streams at which a long-draft pass stops being memory-bound', formula: 'floor((weight_bytes / copy_bw) / (doc_long_tok / doc_rate - doc_seq_bytes / copy_bw))', unit: streams}
+    - {id: doc_short_tok, label: 'Tokens a shortest-draft pass computes for each document stream, prompts too', formula: '2 + (1 + alpha_doc) * doc_prompt / doc_output', unit: tokens, aside: true}
+    - {id: doc_one_knee, label: 'Document streams at which a one-token pass stops being memory-bound', formula: 'floor((weight_bytes / copy_bw) / (doc_short_tok / doc_rate - doc_seq_bytes / copy_bw))', unit: streams, aside: true}
+    - {id: doc_off_batch, label: 'Document streams above which even the shortest draft is slower than none', formula: 'floor(((1 + alpha_doc) * target_step_s - draft_step_s - pass_overhead) / (doc_short_tok / doc_rate - (1 + alpha_doc) * doc_seq_bytes / copy_bw))', unit: streams}
+    - {id: doc_full_pass_s, label: 'One pass of a full document copy speculating one token, draft reads counted', formula: '(draft_step_s + doc_fit_spec * doc_seq_tokens * draft_kv_per_token / copy_bw) + pass_overhead + doc_fit_spec * doc_short_tok / doc_rate', unit: s, aside: true}
+    - {id: doc_full_gain, label: 'Tokens a second, a full document copy speculating one token against none', formula: 'doc_fit_spec * (1 + alpha_doc) * (target_step_s + doc_fit_plain * doc_seq_bytes / copy_bw) / (doc_fit_plain * doc_full_pass_s)', unit: x}
+    - {id: test_n, label: 'Samples an arm draws for each case, to see the shift in a token of even odds', formula: 'test_z * test_z * 2 * 0.5 * 0.5 / (test_shift * test_shift)', unit: samples}
+    - {id: test_hours, label: 'Hours of one test copy for both arms of every case, at the chat compute rate', formula: 'test_cases * 2 * test_n * test_sample_tokens / (chat_rate * HOUR)', unit: hours, aside: true}
+rubric:
+  strong:
+    - 'Works out the tokens a pass gives from the acceptance and the draft length, sets the draft''s step against the target''s, and picks the draft length from the speed-up'
+    - 'Shows a pass checks every draft token at once only while it is memory-bound, counts the prompts a copy must also read, and works out the batch above which speculation is slower'
+    - 'Accepts each draft token with the ratio of the two models'' chances, resamples from what is left on a rejection, adds one token from the target, and sizes a test that would catch a bias'
+    - 'Pairs models with different tokenizers on text, proposes the target''s own tokens, and uses a rule that stays exact without the draft''s chances'
+    - 'Rolls back both caches to the last accepted position, reserves room for a pass''s drafts, and counts the sequences lost to the draft''s cache'
+    - 'Turns the choice into dollars a million tokens and per-stream speed at the batch a copy really runs, against a packed plain copy'
+  weak:
+    - 'Says the speed-up is the draft length, or the acceptance rate times it, with no cost for drafting'
+    - Keeps speculation on at every load, or turns it off by a guess with no batch worked out
+    - 'Accepts a draft token only when it matches the target''s top choice and calls that the same output at any temperature'
+    - Maps one tokenizer's ids onto the other's and assumes the tokens line up
+    - 'Forgets the draft''s cache, or the positions a rejection leaves behind, when counting memory'
+commonMistakes:
+  - Counting the speed-up as the tokens drafted, with no cost for the draft's own steps or for rejected tokens
+  - Leaving speculation on at peak, where every rejected token is paid for in compute the prompts needed
+  - 'Resampling from the target''s whole distribution after a rejection, which leans the output toward the draft'
+  - Matching draft and target by token ids when their tokenizers cut the text in different places
+  - Forgetting to roll the draft's cache back as well as the target's, so the draft drafts from text that was rejected
+  - Sizing the batch from the target's cache alone, with no room for the draft's cache or a pass's drafts
+vocabulary: [draft model, target model, acceptance rate, draft length, verify pass, rejection sampling, residual distribution, bonus token, memory-bound, compute-bound, attention cache, block-paged cache, cache rollback, retokenizing, byte offset, two-sample test]

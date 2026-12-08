@@ -1,0 +1,249 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Car rental looks like a booking form, but the question underneath is about time. A car can be promised for some days and not for others, and most of the design is one question: is this car free for these days? The marks go to the person who pins down what a day is, writes the overlap rule once, and lets everything else ask it.</p>
+<p formats="classic">The prompt is only Design a car rental service. None of what follows is on the table until you ask. Ask first about dates and clashes, because they decide the classes. Prices and branches can come after.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What is a date, and does the last day count?</p><p><b>Interviewer:</b> A whole day number from 0. The end day is not included, so 3 to 5 is two days.</p></div>
+<div class="talk"><p><b>You:</b> When do two bookings of one car clash?</p><p><b>Interviewer:</b> When they share a day. Back to back is fine: one ending on day 3 and one starting on day 3 can share a car.</p></div>
+<div class="talk"><p><b>You:</b> How do cars get into the system, and what makes that fail?</p><p><b>Interviewer:</b> By add_car. A plate can be added once, and the plate, class and branch may not be empty.</p></div>
+<div class="talk"><p><b>You:</b> What makes a reservation fail, and how are they named?</p><p><b>Interviewer:</b> An empty customer, bad days, or no free car of that class at that branch. Ids are R-1, R-2 and so on, and a refused request uses no number.</p></div>
+<div class="talk"><p><b>You:</b> What can be cancelled, and when are the days free again?</p><p><b>Interviewer:</b> Any reservation not yet cancelled or picked up. Its days are free the moment it is cancelled.</p></div>
+<div class="talk"><p><b>You:</b> How is a stay priced, and what if a rate changes after the booking?</p><p><b>Interviewer:</b> Days times the rate of the car's class, in whole cents. The price uses the rate in force when it is asked for.</p></div>
+<div class="talk"><p><b>You:</b> Which car do I get when several are free, and may a car come back to another branch?</p><p><b>Interviewer:</b> The one whose plate sorts first as plain text. A car may be returned at any known branch, and then it is booked from there.</p></div>
+<p>Three of those answers carry more weight than they seem to. The end day is not included, so back to back bookings are legal, and that one detail decides whether the overlap test uses less than or less than or equal. A car is promised, not a class, so a reservation must point at one car. And where a car is now, not where it began, decides where it can be booked, so a car must know its own branch.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Add cars to branches, and book a free car of a class for a range of days with no overlap.</li>
+<li>Cancel a booking, and count the cars free for a range.</li>
+<li>Price a reservation by its days and the class of its car, with a weekend rule and a long-stay discount.</li>
+<li>Pick a car up and return it, maybe at another branch.</li>
+</ul>
+<p class="note">Left out, and said out loud: payment and deposits, customer accounts, licences and ages, times of day, insurance, and more than one company. A customer here is only a name. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: car, class, branch, customer, reservation, rental, price, rule. Then drop every noun that has no behaviour of its own. A branch is a name, and a car class is a name, so both stay strings. A customer is a name on a reservation. A rental and a reservation are one thing seen at two moments, so they share one class with a state. What is left is a car, a reservation, the two classes that look after them, and the pricing rules, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>CarRental</b></td><td>A fleet, the bookings and the pricing</td><td>Passes each call along, and turns nothing into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Fleet</b></td><td>Every car by plate, and the branches that have had a car</td><td>Adds cars, finds the free cars of a class at a branch, says where a car is</td><td>Make reservations or price anything</td></tr>
+<tr><td><b>Car</b></td><td>Its plate, class, current branch and every reservation made on it</td><td>Says whether it is free for a range of days</td><td>Know about prices or customers</td></tr>
+<tr><td><b>Bookings</b></td><td>Every reservation by id</td><td>Makes, cancels, picks up and returns reservations, and numbers them</td><td>Decide whether a car is free, or price a stay</td></tr>
+<tr><td><b>Reservation</b></td><td>Its id, customer, car, branch, days and state</td><td>Says whether it is live, and whether it overlaps a range</td><td>Move itself between states</td></tr>
+<tr><td><b>Pricing</b></td><td>The rate of each class, and the rules in order</td><td>Turns a class and a range of days into cents</td><td>Know about cars or reservations</td></tr>
+<tr><td><b>PriceRule</b></td><td>Nothing</td><td>The shape of a rule that takes the total so far and returns a new total</td><td>Read any setting but its own</td></tr>
+<tr><td><b>WeekendRule</b></td><td>The weekend percent</td><td>Adds the extra for each weekend day</td><td>Apply any discount</td></tr>
+<tr><td><b>LongStayRule</b></td><td>The minimum days and the percent off</td><td>Takes the discount from the whole total of a long stay</td><td>Know which days are weekend days</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The car decides whether it is free, the reservation only knows its own days, and bookings only moves reservations through their states. Pricing never sees a car or a customer, only a class, a start and an end.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>CarRental</code> owns a <code>Fleet</code>, a <code>Bookings</code> and a <code>Pricing</code>. The fleet owns the cars. Bookings is handed the fleet, so it can ask which car is free, and it owns the reservations. A car keeps the reservations made on it, and each reservation points at its car. Pricing keeps its rules in a list, in the order they apply. What pick-ups and returns added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is from <code>Car</code> to <code>Reservation</code>. The car holds its own bookings, so the question is this car free is answered by the car, in one place, with one overlap test on the reservation. Booking, cancelling and returning never repeat it: cancelling and returning only change a state, and a reservation in the wrong state stops counting. The second is the pair of <code>implements</code> lines to <code>PriceRule</code>. Pricing runs its list without knowing which rules are in it, so a new rule is a new class.</p>
+<p>In Python there is no <code>PriceRule</code> class. Both rules have an <code>adjust</code> method, which is enough for pricing to call either one. In Java the interface says the same thing in a form the compiler checks. In the Python reference, two classes also share a file with their owners: <code>Car</code> sits with <code>Fleet</code>, and <code>Reservation</code> with <code>Bookings</code>.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:reserve}} follows a reservation for days 0 to 3 when car A1 is free. Watch who does what. Bookings turns away an empty customer, then asks the fleet for the first free car. The fleet walks its cars in plate order and asks each one whether it is free. Only when a car answers yes does bookings make the reservation, give it the next number, and add it to that car's list.</p>
+<figure data-figure="reserve"></figure>
+<p>If the customer is empty, the days are not valid, or no car answers yes, bookings returns nothing and no list or number has changed. Either way <code>CarRental</code> turns that nothing into the empty string. That one rule in one place is why no method throws. <b>A cancel</b> only sets the state to cancelled, so the car's next overlap test skips it. <b>A quote</b> asks bookings for the reservation, returns -1 if it is missing or cancelled, and otherwise gives pricing the class of the car and the days.</p>
+<p>A reservation has a short life, and {{fig:reservation}} draws all of it. It is booked, then either cancelled or picked up, and a picked up reservation is later returned. Cancelled and returned are the ends. A booked or picked up reservation is live and holds its days, and the other two don't. Drawing it early answers what a cancelled booking does to availability before the interviewer asks.</p>
+<figure data-figure="reservation"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>PriceRule</code>, with <code>WeekendRule</code> and <code>LongStayRule</code></td><td>A new way to change a price is a new class added to the list. The sum and the bookings don't change.</td></tr>
+<tr><td class="good">Interval overlap test</td><td><code>Reservation.overlaps</code>, used by <code>Car.isFree</code></td><td>Booking, availability and a freed car all use one rule, so an edge case is fixed once</td></tr>
+<tr><td class="good">Facade</td><td><code>CarRental</code></td><td>Callers see eleven methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">A Vehicle hierarchy</td><td>Left out</td><td>Nothing. Economy, Suv and Van would differ only by a class name, which is already a value.</td></tr>
+<tr><td class="bad">State classes for a reservation</td><td>Left out</td><td>Nothing yet. Four states and a few transitions are four constants, and a class for each costs more than it saves.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, and it blocks the twist with two companies.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A reservation holds one car</td><td>The promise is to a car, so two reservations of one car are compared day by day</td><td>A free count per class and branch can't tell which days are taken, and it says none when two bookings only touch</td></tr>
+<tr><td class="picked">A car keeps its own reservations</td><td>Asking is this car free is one loop over a short list, and a car is the thing that can be double booked</td><td>One global list of reservations means scanning every booking of every car for each question</td></tr>
+<tr><td class="picked">A cancelled reservation stays, with a state</td><td>The id is the map's size plus one, so removing one would hand out an id twice</td><td>Deleting it frees the days, but breaks the numbering and loses the answer for quote</td></tr>
+<tr><td class="picked">The end day is not included</td><td>Back to back bookings don't clash, and the overlap test is two strict comparisons</td><td>An inclusive end makes every handover day a clash, and two cars are needed where one will do</td></tr>
+<tr><td class="picked">Availability reads the car's branch now</td><td>A one-way return changes where a car can be booked, with no extra bookkeeping</td><td>A fixed home branch on the car is simpler until the first car is returned elsewhere</td></tr>
+<tr><td class="picked">Plates in plain string order</td><td>The spec says which car, and sorting makes it the same in both languages</td><td>Hash map order differs between languages, and a test would pass in one and fail in the other</td></tr>
+<tr><td class="picked">Pricing is a list of rules, each adjusting the total</td><td>Weekend and long-stay are two small classes, and the order they apply in is the order of the list</td><td>One method with an if for each rule grows with every new one, and its order is hidden in the code</td></tr>
+<tr><td class="picked">Rates and rules are read when quote is called</td><td>The spec says a new rate covers every quote asked after it, and nothing is stored to go stale</td><td>Storing a price on the reservation is quick, but a later rate then changes nothing</td></tr>
+<tr><td class="picked">Money in whole cents, with whole-number division</td><td>Rounding down is exact and the same in every language</td><td>Floats round differently, and a quote a cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask about two customers booking the last car at once. Both calls ask the fleet for the first free car, both see A1 free for days 0 to 3, and both add a reservation to it. The car is now promised twice, and every later check says it is busy for reasons nobody can explain. The same race lets two reserves read the same map size and hand out one id twice.</p>
+<p>The fix is to make finding a free car and adding the reservation one step. That step already has a name: it is <code>Bookings.reserve</code>. Put one lock around the whole rental, and take it in every public method. <code>cancel</code>, <code>pickUp</code> and <code>returnCar</code> change the state that <code>isFree</code> reads, and <code>add</code> changes the map the fleet scans, so they all need it. <code>available</code>, <code>quote</code> and <code>location</code> need it too, or they can see a car half moved. In Java that is <code>synchronized</code> on the methods of the facade. In Python it is a lock held around their bodies.</p>
+<p>Pricing needs the same care in a smaller way. A quote reads a rate, then the weekend percent, then the long-stay setting. If a setter runs between those reads, the quote mixes an old value with a new one. The lock above covers it. If pricing gets a lock of its own, take it for the whole quote, not for each read.</p>
+<p>One lock is the simplest answer, and the one to give first. The next step is a lock for each car. Reserve scans the cars without a lock, takes the lock of the car it likes, checks <code>isFree</code> again, and adds the reservation only if the answer is still yes. A return takes the lock of the car it moves. Ids come from an atomic counter rather than the map's size. Check twice, as the second check is what makes the lock mean something.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock is right at this size. Locks for each car only come up if the interviewer pushes on many branches booking at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   CarRental, the class the tests call
+fleet.py      Fleet, Car
+bookings.py   Bookings, Reservation
+pricing.py    Pricing, WeekendRule, LongStayRule</code></pre>
+<pre data-lang="java"><code>CarRental.java
+Fleet.java
+Car.java
+Bookings.java
+Reservation.java
+Pricing.java
+PriceRule.java
+WeekendRule.java
+LongStayRule.java</code></pre>
+<p>Add a small demo that adds three cars, books two overlapping stays, cancels one, prints a quote and returns a car at another branch. It runs from one command, and it is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get bookings passing before you make anything pretty: a booking that never clashes beats a clever price that sits on a broken one. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>Where would I add a young-driver fee? Point at the list of rules, and show that bookings and cars don't change.</li>
+<li>Why is there no Vehicle class? Because it would have no behaviour. A plate and a class name are enough.</li>
+<li>What does reserve return when no car is free? The empty string, and nothing throws.</li>
+<li>How would you test pricing alone? Call <code>Pricing.quote</code> with a class and two days. No cars needed.</li>
+<li>Why does the car, not the booking class, say whether it is free? Because it holds the reservations, and the answer needs nothing else.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries things that later stages add, such as the pricing rules or the branch check on a return. Leave those out until their stage.</p>
+
+<h4 data-stage="booking"></h4>
+<p>Keep the cars in one map from plate to car, and give each car a list of the reservations made on it. A reservation is live while it is booked or picked up, and it holds the days from start up to but not including end. Two ranges overlap when each starts before the other ends. {{fig:overlap}} tests five requests against a car held for days 2 to 5, and shows that touching ranges don't clash.</p>
+<figure data-figure="overlap"></figure>
+<pre data-code="Reservation.overlaps"></pre>
+<p>A car is free for a range when none of its live reservations overlaps it. Then the fleet needs one method that lists the free cars of a class at a branch, and a request with no sense, such as an end that isn't after the start, lists none.</p>
+<pre data-code="Car.isFree"></pre>
+<pre data-code="Fleet.freeCars"></pre>
+<p>Reserve is short because the rules live elsewhere: turn away an empty customer, ask for the first free car, and only then make the reservation, number it, and add it to the car. The reference already takes the lowest plate. Until the last stage any free car would pass, so don't spend time on the order yet.</p>
+<pre data-code="Bookings.reserve"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>reserve</code>, <code>available</code></td><td>O(cars + their bookings)</td><td>One pass over the cars, and one loop over each matching car's reservations</td></tr>
+<tr><td><code>cancel</code></td><td>O(1)</td><td>One lookup, and one state change</td></tr>
+<tr><td><code>add_car</code></td><td>O(log cars)</td><td>One insert into the sorted map</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> two bookings that touch at one day, a booking that starts inside another, a refused reserve that must not use an id, a cancelled booking whose days are free at once, an end that isn't after the start, a start below 0, an empty customer, and a plate added twice. Days can reach two billion, so keep them as plain integers and don't add to them.</p>
+
+<h4 data-stage="pricing"></h4>
+<p>Add <code>Pricing</code> beside the fleet. It keeps one map from class to cents per day, so setting a rate is O(1) and a quote is O(1) too. A rate not set counts as 0, and a negative rate is ignored. Nothing in the first stage changes. The only new thing outside pricing is a short look at the reservation in <code>CarRental.quote</code>: a missing or cancelled one gives -1, and any other gives days times the rate of its car's class.</p>
+<pre data-code="Pricing.quote"></pre>
+<p>The rate is read when quote is called, so a rate set later changes every quote asked after it. In this stage the loop over rules in that method has nothing to run. It starts to matter in the next one.</p>
+<p><b>Tests that catch people:</b> a rate never set, a rate set back to 0, a negative rate, a quote for a cancelled or unknown reservation, a refused reserve that has no quote, a one-day stay, and totals past 32 bits. In Java keep money as a <code>long</code>.</p>
+
+<h4 data-stage="rules"></h4>
+<p>Two rules change the total, and each is a class with one method that takes the total so far and returns a new one. The list keeps them in order: weekend first, then long stay. The long-stay discount applies to the whole price after the weekend extra, so the order is part of the answer. {{fig:weekend}} shows which days count. A day number whose remainder after dividing by 7 is 5 or 6 is a weekend day.</p>
+<figure data-figure="weekend"></figure>
+<pre data-code="WeekendRule.adjust"></pre>
+<p>The rule works out the price of one weekend day, rounded down, and adds the difference for each weekend day. So the rounding is per day, not on the sum. The long-stay rule does nothing for a stay shorter than its minimum or when no minimum is set, and otherwise takes the percent off the whole total, rounded down.</p>
+<pre data-code="LongStayRule.adjust"></pre>
+<p>{{fig:price}} runs one quote through both rules. Each rule only sees the total so far, the days and the rate, so adding a third kind later changes neither of these two.</p>
+<figure data-figure="price"></figure>
+<p>A setting that makes no sense is ignored: a negative weekend percent, a minimum below 1, or a percent off outside 0 to 100. A new long-stay setting replaces the old one. A quote costs O(days), because the weekend rule counts the days.</p>
+<p><b>Tests that catch people:</b> a discount at exactly the minimum and one day short, weekend rounding, discount rounding, bad settings that must change nothing, a replaced long-stay setting, rules set after a reservation was made, and a stay of exactly one week.</p>
+
+<h4 data-stage="rentals"></h4>
+<p>Two things arrive. First, which car you get when several are free: the one whose plate sorts first as plain text, so B-10 comes before B-2, as {{fig:order}} shows. The fleet already walks its cars in that order, so nothing changes in how a car is chosen.</p>
+<figure data-figure="order"></figure>
+<p>Second, pick-up and return. A pick-up works on a booked reservation, on a day inside its days, while the car is at the branch it was booked at. It moves the reservation to picked up, and from then it can't be cancelled.</p>
+<pre data-code="Bookings.pickUp"></pre>
+<p>A return works only on a picked up reservation, at a branch that has had a car. The car moves there, and the reservation is finished, so its days are free again. {{fig:oneway}} shows what that does to availability. The fleet already counts cars by their branch now, so no counting code changes.</p>
+<figure data-figure="oneway"></figure>
+<pre data-code="Bookings.returnCar"></pre>
+<p>A later booking stays on the car it was made on. If that car has moved to another branch, pick-up returns the empty string, and the booking can still be cancelled. Every operation here is O(1).</p>
+<p><b>Tests that catch people:</b> a plate order where 10 sorts before 2, a pick-up a day early or on the end day, a pick-up of a cancelled booking, a return before a pick-up, a return at a branch that doesn't exist, a return twice, and a later booking on a car that has moved.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="one-way-return">A customer may now return a car at a different branch.</h4>
+<div class="strip">
+<div class="cls changed"><b>Car</b> <span>its branch is where it is now, not where it began</span></div>
+<div class="cls changed"><b>Fleet</b> <span>counts free cars by the branch they are at</span></div>
+<div class="cls changed"><b>Bookings</b> <span>a return moves the car and finishes the reservation</span></div>
+<div class="cls changed"><b>CarRental</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Reservation</b> <span>same, a returned one stops holding days</span></div>
+<div class="cls"><b>Pricing and the rules</b> <span>same</span></div>
+</div>
+<p>A car knows where it is now, and availability looks at where cars are, not where they started. A finished reservation stops holding its days because only live ones are tested. Ask what happens to a booking for a car that has moved: it stays on its car, and it can't be picked up elsewhere.</p>
+
+<h4 data-twist="young-driver">Drivers under 25 pay a fee on top.</h4>
+<div class="strip">
+<div class="cls new"><b>YoungDriverRule</b> <span>a new rule that adds the fee</span></div>
+<div class="cls changed"><b>Reservation</b> <span>carries the driver's age</span></div>
+<div class="cls changed"><b>PriceRule, WeekendRule, LongStayRule</b> <span>adjust is handed the reservation, not just days and rate</span></div>
+<div class="cls changed"><b>Pricing</b> <span>quote takes the reservation and holds one more rule</span></div>
+<div class="cls changed"><b>Bookings, CarRental</b> <span>the age reaches the reservation, by a new call so old ones keep working</span></div>
+<div class="cls"><b>Fleet, Car</b> <span>same</span></div>
+</div>
+<p>Pricing is already a list of rules that adjust a total, so the fee is a new class. The catch is that the age has to reach pricing, and today a rule sees only the days and the rate. Either widen what each rule is handed, or give the fee rule the age when it is made. Say which, and say what happens to a quote asked before the age is known.</p>
+
+<h4 data-twist="maintenance">A car must be taken off the road for a few days for repairs.</h4>
+<div class="strip">
+<div class="cls new"><b>Repair</b> <span>a hold on a car's days, with no customer</span></div>
+<div class="cls new"><b>Hold</b> <span>what Reservation and Repair share: days, and whether it is live</span></div>
+<div class="cls changed"><b>Car</b> <span>keeps holds, and the same overlap test covers both</span></div>
+<div class="cls changed"><b>Fleet, CarRental</b> <span>one call to send a car to repair</span></div>
+<div class="cls"><b>Bookings, Pricing</b> <span>same</span></div>
+</div>
+<p>A repair holds a car's days exactly like a booking, so the same overlap check keeps the car out of availability. It is not a customer reservation: it has no price and no pick-up, which is why it is its own class beside the reservation and not a reservation with a made-up customer. Ask what should happen to bookings already on those days.</p>
+
+<h4 data-twist="late-return">A car comes back after its end day, and the customer owes extra.</h4>
+<div class="strip">
+<div class="cls changed"><b>Reservation</b> <span>remembers the day it came back</span></div>
+<div class="cls changed"><b>Bookings</b> <span>a return that carries its day, as a new call</span></div>
+<div class="cls changed"><b>Pricing</b> <span>prices up to the later of the end day and the return day</span></div>
+<div class="cls changed"><b>CarRental</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>WeekendRule, LongStayRule, Car, Fleet</b> <span>same</span></div>
+</div>
+<p>The extra days are priced by the same rules as the booked ones, so pricing is handed a longer range and nothing else changes. The return has to carry its day, which today's call doesn't, so add a second call and leave the first alone. The question to ask: today nothing stops the next booking being picked up while the car is still out, so a car needs to know it is out.</p>
+
+<h4 data-twist="two-companies">Two rental companies share one system.</h4>
+<div class="strip">
+<div class="cls new"><b>Company</b> <span>owns its own fleet, bookings and pricing</span></div>
+<div class="cls changed"><b>CarRental</b> <span>holds many companies, and each call names one</span></div>
+<div class="cls"><b>Fleet, Bookings, Pricing</b> <span>same, one set for each company</span></div>
+<div class="cls"><b>Car, Reservation, the rules</b> <span>same</span></div>
+</div>
+<p>Nothing here is a singleton, so having two is a map from a company's name to a set of the same three parts. Plates, ids, rates and rules are then kept for each company with no new code in them. Ask whether a reservation id may repeat across companies. With a set each, it does, unless the company name is part of the id.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A <b>Vehicle</b> class with Economy, Suv and Van below it, whose subclasses differ only by a name.</li>
+<li>Counting free cars for each class and branch instead of comparing days, so a booking that ends where another starts looks like a clash.</li>
+<li>An overlap test with less than or equal, which turns every handover day into a clash.</li>
+<li>Deleting a cancelled reservation, so the next id repeats and a quote on it no longer says -1.</li>
+<li>Storing the price on the reservation, so a rate set later changes nothing.</li>
+<li>Applying the long-stay discount before the weekend extra, or rounding the weekend extra on the sum instead of for each day.</li>
+<li>Booking by where a car started instead of where it is now, after a one-way return.</li>
+<li formats="machine-coding implementation">Choosing the car by hash order or by the order cars were added, when the spec says the lowest plate as text.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false, 0 or -1.</li>
+<li formats="classic machine-coding">No answer for two customers booking the last car at once.</li>
+</ul>
+</section>

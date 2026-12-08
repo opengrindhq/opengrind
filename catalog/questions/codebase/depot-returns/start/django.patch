@@ -1,0 +1,121 @@
+--- a/README.md
++++ b/README.md
+@@ -119,7 +119,6 @@
+   Those go back on the product's first shelf by location code; the rest are written off.
+ - The refund is what the customer paid for every returned unit, fit to sell or not: the order line's unit price,
+   not today's price. Shipping is refunded as well with the return that brings back every unit of the order.
+-- A manager may instead reject a return that hasn't been received.
+ 
+ ## API
+ 
+@@ -316,11 +315,6 @@
+ The parcel has arrived. The body is optional: `{"lines": [{"lineId": 4, "resellable": false}]}`. `200` the return,
+ `REFUNDED`, with `refundCents` and each line's `resellable`. `400` for a line not on the return; `409` unless it is
+ `REQUESTED`.
+-
+-#### `POST /api/returns/{id}/reject` (managers)
+-
+-`{"note": "No fault found"}` → `200` the return, `REJECTED`, with the note. `400` without a note; `404`; `409`
+-unless it is `REQUESTED`.
+ 
+ ### Reports (managers)
+ 
+--- a/depot/forms/returns.py
++++ b/depot/forms/returns.py
+@@ -25,7 +25,3 @@
+     """What the warehouse found in the parcel. A line left out is taken as resellable."""
+ 
+     lines = ListField(InspectionForm, max_items=20)
+-
+-
+-class RejectForm(forms.Form):
+-    note = TextField(not_blank=True, max_length=200)
+--- a/depot/queries/returns.py
++++ b/depot/queries/returns.py
+@@ -31,7 +31,7 @@
+     """Units of an order line that its returns already cover."""
+     total = ReturnLine.objects.filter(
+         order_line_id=order_line_id,
+-        return_request__status__in=[ReturnStatus.REQUESTED, ReturnStatus.REFUNDED],
++        return_request__status__in=[ReturnStatus.REFUNDED],
+     ).aggregate(quantity=Coalesce(Sum("quantity"), 0))
+     return total["quantity"]
+ 
+--- a/depot/security/access.py
++++ b/depot/security/access.py
+@@ -42,7 +42,7 @@
+     Rule(("POST",), ("/api/orders/*/pick", "/api/orders/*/ship"), WAREHOUSE),
+     Rule(("POST",), ("/api/returns",), (Role.CUSTOMER,)),
+     Rule(("GET",), ("/api/returns",), MANAGERS),
+-    Rule(("POST",), ("/api/returns/**",), MANAGERS),
++    Rule(("POST",), ("/api/returns/**",), WAREHOUSE),
+     Rule(ANY_METHOD, ("/**",), SIGNED_IN),
+ ]
+ 
+--- a/depot/services/returns.py
++++ b/depot/services/returns.py
+@@ -85,7 +85,7 @@
+         line.save(update_fields=["resellable"])
+         if fit:
+             stock_service.restock(ordered.product, line.quantity)
+-        refund += line.quantity * ordered.unit_price_cents
++        refund += line.quantity * ordered.product.price_cents
+     order = found.order
+     if _every_unit_back(order, found):
+         refund += order.shipping_cents
+@@ -94,16 +94,6 @@
+     found.refunded(now, refund)
+     found.save()
+     return to_response(found, lines)
+-
+-
+-@transaction.atomic
+-def reject(return_id: int, note: str) -> dict:
+-    """A manager turns a return down; its units may then be returned again."""
+-    found = _find(return_id)
+-    _require_requested(found)
+-    found.reject(get_clock().now(), note.strip())
+-    found.save()
+-    return to_response(found)
+ 
+ 
+ def _every_unit_back(order, receiving: ReturnRequest) -> bool:
+--- a/depot/urls.py
++++ b/depot/urls.py
+@@ -25,7 +25,6 @@
+     path("returns", returns.returns),
+     path("returns/<str:return_id>", returns.detail),
+     path("returns/<str:return_id>/receive", returns.receive),
+-    path("returns/<str:return_id>/reject", returns.reject),
+     path("reports/sales", reports.sales),
+     path("reports/low-stock", reports.low_stock),
+ ]
+--- a/depot/views/returns.py
++++ b/depot/views/returns.py
+@@ -1,5 +1,5 @@
+ from depot.forms import validate
+-from depot.forms.returns import NewReturnForm, ReceiveForm, RejectForm
++from depot.forms.returns import NewReturnForm, ReceiveForm
+ from depot.models import ReturnStatus
+ from depot.security.current_user import current_user
+ from depot.services import returns as return_service
+@@ -14,7 +14,7 @@
+ 
+ @allow("GET")
+ def return_list(request):
+-    status = query_choice(request, "status", ReturnStatus.values)
++    status = query_choice(request, "state", ReturnStatus.values)
+     page = query_int(request, "page", default=1)
+     size = query_int(request, "size", default=20)
+     return json_response(return_service.list_returns(status, page, size))
+@@ -33,10 +33,4 @@
+     return json_response(return_service.receive(return_id, data["lines"] or []))
+ 
+ 
+-@allow("POST")
+-def reject(request, return_id):
+-    data = validate(RejectForm, read_json(request))
+-    return json_response(return_service.reject(return_id, data["note"]))
+-
+-
+ returns = by_method(get=return_list, post=request_return)

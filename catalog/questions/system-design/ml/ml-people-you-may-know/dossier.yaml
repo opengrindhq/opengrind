@@ -1,0 +1,267 @@
+schema: 1
+scale:
+  - "About {{members}}, with {{dau}} visiting on a usual day. Each opens about {{lists_per_member}} of suggestions a day, which comes to {{peak_qps}} at peak."
+  - "Each list shows {{shown}}, so members see {{impressions_per_day}}. That leads to {{requests_per_day}} and {{accepts_per_day}}, which is {{suggested_share}} of the {{new_edges_per_day}} made by every route."
+  - "An average member has {{avg_friends}}, and a friend has {{friend_friends}} on average. Two hops from an average member are {{avg_paths}}; from a best-connected member with {{heavy_friends}}, {{heavy_paths}}."
+  - "Walking two hops on every request takes {{avg_ms}} for an average member and {{heavy_ms}} for a best-connected one, against ranking's {{rank_budget}}, and reads {{online_read}} at peak."
+  - "Expanding every member daily with no limit is {{full_paths}}: {{full_cores}} busy all day, reading {{full_read_per_day}}. With both limits over {{active_members}} it is {{capped_total}}: {{capped_cores}} busy all day, reading {{capped_read_per_day}}."
+  - "One hour of new friendships touches {{touched_per_hour}}, repeats included; recomputing each would be {{recompute_per_hour}} an hour. Updates instead come to {{updates_per_edge}} per friendship, {{delta_per_s}} in all, and {{hub_updates}} for a best-connected member's new friendship."
+  - "Stored lists of {{stored}} each come to {{candidate_store}}. Capped friend lists in memory are {{graph_memory}}, and a graph vector for every member {{embed_memory}}."
+  - "Ranking one stored list takes {{rank_ms}} on one core, so {{rank_cores}} at peak."
+  - "About {{new_members_per_day}} join each day with no friends at all."
+clarifications:
+  - question: How big is the network, and how many people visit?
+    answer: About {{members}}, and {{dau}} visit on a usual day.
+  - question: How often do people see suggestions, and how many at a time?
+    answer: A visiting member opens a list about {{lists_per_member}} a day, as a page of its own or a card in the feed. Each list shows {{shown}}.
+  - question: What does a good suggestion achieve?
+    answer: Members build a network they use, because people with friends here come back. A request nobody accepts isn't worth much, and one that annoys the receiver is worse than nothing.
+    figures: [labels:case]
+  - question: What do we know about members besides their friendships?
+    answer: The groups they join, schools and workplaces from their profiles, and address books for members who chose to upload them.
+  - question: How fast does the graph change?
+    answer: Members make about {{new_edges_per_day}}, and the graph store takes them in every hour.
+  - question: What are the privacy rules?
+    answer: Members can turn off being found by phone number or by email, or turn off being suggested at all. Blocks work both ways. Nothing shown may reveal someone's private contacts or a hidden friend list.
+    figures: [privacy:case]
+  - question: What about someone who joined today?
+    answer: About {{new_members_per_day}} join each day. They have no friends yet, and they need good suggestions most.
+  - question: How fast must the list appear?
+    answer: Ranking has {{rank_budget}} of a request. The page must not wait on anything slow.
+  - question: Are there rules about young members?
+    answer: Yes. Another team decides who is a minor, and an adult and a minor who share no friends are never suggested to each other.
+  - question: Can we run experiments?
+    answer: Yes, on any share of members, for as long as you need.
+  - question: Is there something to beat today?
+    answer: Today suggestions are sorted by how many friends two people share.
+  - question: Do I design the graph store or how requests are sent?
+    answer: No. Assume the graph store, the request flow and a settings service exist.
+approaches:
+  - id: mutual-count
+    name: Sort by friends in common
+    idea: Count each candidate's mutual friends, weight each shared friend down by how many friends they have, add a bonus for a shared school, workplace or group, and show the highest.
+    keyInsight: A real baseline that needs no labels and shows its own reason. It stays as the fallback and the bar every model must beat.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: live-sends
+    name: Walk the graph per request and predict sends
+    idea: On each request, collect friends of friends, score each with a model trained on sent requests, and show the top.
+    keyInsight: Learning from logs is right, but sends ignore the receiver, and walking two hops per request lets the best-connected members set the latency.
+    commonMistakes:
+      - Never working out the size of two hops for a well-connected member
+      - Treating a sent request as success
+  - id: capped-two-sided
+    name: Capped candidates found ahead, a ranker for both sides, rules outside the model
+    idea: Candidates come from capped two-hop expansion, groups, schools, contacts and graph vectors, rebuilt daily and updated hourly. A model with a head each for send, accept, report and use orders them by expected friendships, worth more if used, less a cost for reports, with features logged as served. Privacy rules apply where data enters and again at serving, and tests split the graph into clusters, with a long holdback.
+    keyInsight: The label follows from needing both people to say yes, the limits and the precompute follow from the two-hop sum, and the rules and the test design follow from the system making the graph it reads.
+    strong: true
+    commonMistakes:
+      - Leaving new members to the two-hop source, which finds nobody for them
+      - Splitting the test by member
+wrongApproaches:
+  - id: sends-label
+    idea: Train on sent requests, since they are plentiful and quick.
+    whyWrong: A send measures only the viewer's wish. Well-known people are always interesting, so they get flooded with requests they ignore or report.
+    counterexample: Ana sends to a name everyone in town knows; that person says they don't know her.
+    probe: Here are four suggestions and what happened. Which ones does your label call good?
+    figures: [labels]
+  - id: live-expansion
+    idea: Collect every friend of a friend on every request, with no limit, so suggestions are always current.
+    whyWrong: A best-connected member's two hops take several times ranking's whole budget, and the fleet reads friend lists at tens of gigabytes a second to recompute what it knew that morning.
+    counterexample: A member with {{heavy_friends}} opens the page; two hops are {{heavy_paths}}.
+    probe: How many people are two steps from a member with {{heavy_friends}}, and how long does it take to count them?
+    figures: [timing]
+  - id: features-later
+    idea: Build training rows later, reading each pair's mutual friends from the graph as it is today.
+    whyWrong: Once the pair connects, their mutual friends grow and their vectors move together, so the model learns the friendship's effects as its causes.
+    counterexample: Ana and Ben had three mutual friends when suggested and eleven a month after connecting.
+    probe: For a suggestion shown a month ago, whose friendship count does its training row carry?
+    figures: [pipeline]
+  - id: contacts-as-edges
+    idea: Add uploaded contacts to the graph as edges, so two hops also run through address books.
+    whyWrong: Two people who share nothing but a number become suggestions to each other, which tells each of them about the other's contact.
+    counterexample: Eli and Fay each have Dana's number and nothing else in common; Fay is suggested to Eli.
+    probe: Two members share nothing but one number in their address books. What does your system show them?
+    figures: [privacy]
+  - id: privacy-by-score
+    idea: Let the ranker learn which suggestions upset people from reports and blocks.
+    whyWrong: A breach happens the first time a suggestion is shown, long before enough reports arrive, and no learned weight can promise that a rule holds.
+    counterexample: A member who turned off being found by phone is still suggested to people with her number until the reports pile up.
+    probe: A member turned off being found by phone this morning. What makes sure nobody sees her suggested this afternoon?
+    figures: [privacy:case]
+  - id: member-split
+    idea: Test a new ranker by splitting members at random, as any other test does.
+    whyWrong: Requests cross the split, so a friendship one group's ranker made also counts for the other group, and the measured gap shrinks.
+    counterexample: Gil, on the new ranker, sends to Hana, on the old one; she accepts, and both groups gain a friendship.
+    probe: Gil and Hana are in different groups of your test, and she accepts his request. Which group gets the credit?
+    figures: [spill]
+hints:
+  - level: 1
+    text: Before the model, what has to happen for a suggestion to succeed?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: Who else has to say yes, and what does an unwanted request cost them?
+    when: Their label or score looks only at the viewer.
+  - level: 3
+    text: How many people are two steps from a member with thousands of friends?
+    when: They walk the graph per request, or never size the candidate search.
+  - level: 4
+    text: Does that work have to happen while the member waits?
+    when: They see the cost but have no way around it.
+  - level: 5
+    text: What could you suggest to someone who joined a minute ago?
+    when: Every source they name needs friends.
+  - level: 6
+    text: Two members share nothing but one number in their address books. What may you show them?
+    when: They treat privacy as a filter on the output only, or never raise it.
+deepDives:
+  - question: What counts as a good suggestion, and whose answer decides it?
+    goodAnswer: Splits success into the viewer sending, the receiver accepting given a send, the receiver reporting given a send, and the two talking given an accept, each a plain event with its own window; a label is missing, not zero, until its window closes. Scores by the chance of a friendship, raised by the chance of use and lowered by a cost per report, with the heads kept as chances (only sampling weights) and the two weights set as policy. An unanswered request is simply not accepted. To the push, says the accept head lowers Dee in each list but many viewers still see her, so she is still flooded; adds a daily cap on how often one member is suggested across all viewers, watches requests received per member as a guardrail, and checks the report weight.
+    push: Dee, known in town, is suggested to thousands of members and accepts almost none. Your accept head already scores her low for each viewer. What does she still suffer, and what do you add?
+    figures: [labels, example]
+  - question: Where do a training row's graph features come from, and how fresh are they?
+    goodAnswer: Logs the counts the ranker used under the list id and builds rows from that log; logs graph vectors by version and keeps each version, since logging the vectors themselves would cost terabytes a day; never reads today's graph for an old row; checks a sample of logged features against the graph as it stood. Refreshes pair counts hourly and gives a member whose friends changed a quick vector between weekly runs. To the push, says every row that names the overwritten version now joins to vectors serving never saw, so training quietly learns from different values than were served, and models trained since look better or worse offline for no real reason. Versions must be written once and never replaced (a rerun gets a new version id); the daily check that recomputes served features, plus a stored checksum per version, catches a mismatch; affected training runs are redone.
+    push: The weekly vector job had a bug and was rerun, and the rerun wrote over last week's saved version. What breaks, and how would you notice?
+    figures: [pipeline, example]
+  - question: How do you find each member's candidates across a graph this size?
+    goodAnswer: Works out two hops for an average and a best-connected member, rejects walking the uncapped graph per request and expanding everyone in full, and caps the expansion to the strongest and newest friends and a sample of each one's friends. Explains that capped expansion per request is cheap in cores but adds a wide read per request and load on the graph store, so precomputes and keeps the live path for members with no list. Rebuilds daily from friend lists in memory; between rebuilds keeps a reverse index of who expands through whom and sends updates to both ends' readers and to the two ends, summed per pair each hour; gives each source a reserved share of the stored list. To the push, says the end of a friendship sends the same updates with counts lowered. Cal's count for Ben drops through Ana, and Ben leaves Cal's list if it reaches nothing and no other source found him, within the hour. Until then the serving filters still hold it back if a block came with it, and the reason shown is rebuilt at serving from current visible friendships, so it never names the ended one. The daily rebuild removes any that drift.
+    push: Ana and Ben end their friendship. Cal had Ben in his list only through Ana, with Ana shown as the friend they share. What happens to Cal's list and its reason, and when?
+    figures: [timing, serve, friendship-end]
+  - question: What should the ranker predict for one pair, and how do the predictions become one order?
+    goodAnswer: A model with shared layers and four heads (send; accept and report given a send; talk given an accept), each trained where its label exists and has matured, reading graph features and both graph vectors; the chance of a friendship is send times accept, raised by a weight times the chance of use and lowered by a weight times the chance of a send and a report. Calibrates each head on matured rows with sampling weights undone, because they are multiplied; sets the two weights by experiment; starts from trees and keeps them as the fallback; adds rules for a mix of sources and a cap per receiver. To the push, says friendships flat with more sends means receivers carry more unwanted requests for nothing; checks the accept head's calibration on the new mix, reports and unanswered requests per receiver, and would not ship as it stands.
+    push: After a launch, sends go up, accepts per send go down, and friendships made stay flat. Do you ship it?
+    figures: [heads]
+  - question: How do you make sure some people are never suggested, and some reasons never shown?
+    goodAnswer: Rules decide what each source may be used for; contacts are one hop and one way, only with the found member's permission, never a path through someone's address book, and numbers of non-members are never kept. Rules apply where data enters the candidate jobs and again at serving, outside the model. A setting or block is written to the filters before the member is told it is saved, so every list made after that respects it; reasons are built only from facts the viewer can see; a daily audit has a target of none; and no suggestions are shown if the filters can't be reached. To the push, traces every path that skips the serving filter, such as a list cached on the phone, an email or notification of suggestions built earlier in a batch, or a settings write that was confirmed before it reached the filters; caps how long a phone shows a list, re-checks at send time for cards and emails, and makes the filters write part of saving the setting.
+    push: A member turned off being found by phone an hour ago. A friend of hers still sees her suggested on one phone. Trace where it can still leak.
+    figures: [privacy, serve, block]
+  - question: Suggestions make over half of all new friendships. What does that do to your data and your tests?
+    goodAnswer: Labels exist only for what the old system showed, so a small share of slots is drawn at random from the next candidates below the shown ones, with the chance logged and used as a weight; that says nothing about pairs outside that pool, which only the experiment judges. Mutual counts and vectors are shaped by past suggestions, so dense circles get denser. The main metric counts a friendship for both members, so a member split credits both groups for one request; tests split the graph into clusters, compare cluster averages, report how many requests crossed, and keep a long share on the old system. Candidate recall is also measured on friendships made by other routes. To the push, says the new ranker likely favours established members in dense circles, which wins short-term friendships while new members are suggested to others less; trusts the long-running share, adds new members' friends as a guardrail, and gives new members a share of slots.
+    push: Your cluster test shows more used friendships. Three months later, new members in the share you kept on the old ranker have more friends than new members on the new one. How can both be true, and what do you do?
+    figures: [spill]
+followUps:
+  - question: The privacy filters can't be reached. What do members see?
+    goodAnswer: No suggestions. The service fails closed rather than serving lists that may hold blocked or opted-out members, and the gap is alarmed.
+  - question: Should suggestions also go out by email or notification?
+    goodAnswer: They can, as a separate surface with its own frequency cap and label. Lists built in a batch must be re-checked against the rules at send time, since a setting may have changed since they were built.
+  - question: How would this change if following were one-sided, with no accept?
+    goodAnswer: The accept head goes; the receiver's side becomes mutes, blocks and unfollows. Popular accounts need a stronger cap or their own surface, since nothing stops a flood of follows.
+  - question: A blocked person creates a new account. How do you keep them from being suggested to the person who blocked them?
+    goodAnswer: Keep blocks against hashed phone numbers and emails as well as the account, so a new account found through the same number is filtered both ways, and send repeats to the safety team.
+  - question: How do you set the weight on reports?
+    goodAnswer: It is a policy choice, not a learned one. Try a few weights in an experiment and pick one where friendships hold and reports and unanswered requests fall, then revisit it by country.
+rubric:
+  - dimension: framing
+    strong: Turns "people you may know" into friendships both sides accept and use, says the receiver pays for unwanted requests, and sets offline candidate and ranking metrics apart from online friendships made and used with guardrails on reports and new members.
+    weak: Predicts clicks or sends, or never says who must say yes. No guardrail for the receiver.
+  - dimension: dataAndFeatures
+    strong: Explains how a shown suggestion becomes a labelled row after a window, names graph features with how fresh each must be, and logs features as served because the pair's own friendship changes them.
+    weak: Lists features with no source or freshness. Reads mutual friends from today's graph for old rows.
+  - dimension: modelChoice
+    strong: Starts from the mutual-friend baseline, sizes two hops and caps and precomputes the candidates with several sources, and ranks with a head per side combined into expected friendships, calibrated, with rules for the receiver.
+    weak: Walks the uncapped graph per request, or names a graph model from memory with no cost. One score for the viewer only.
+  - dimension: evaluation
+    strong: Measures candidate recall on friendships made by any route, gates offline before an experiment, splits tests by graph clusters because requests cross a member split, and keeps a holdback for slow network effects.
+    weak: Splits by member and reads the result as clean, or judges by sends alone.
+  - dimension: servingAndMonitoring
+    strong: Puts privacy rules outside the model at generation and at serving, fails closed, audits daily, watches stale lists, source volumes, calibration and graph health, and can roll back.
+    weak: Leaves privacy to a filter on the output or to the model. No plan when the filters or the rebuild fail.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - triadic closure
+  - Adamic-Adar
+  - fan-out cap
+  - multi-task
+  - cluster randomization
+  - interference
+  - feedback loop
+  - point-in-time
+  - selection bias
+  - exploration
+  - holdback
+safeWords:
+  - {for: triadic closure, say: friends of a new friend meeting each other}
+  - {for: Adamic-Adar, say: weighting each shared friend by how many friends they have}
+  - {for: fan-out cap, say: a limit on how many friends are expanded}
+  - {for: multi-task, say: one model with several outputs}
+  - {for: cluster randomization, say: putting whole circles of friends on one side of a test}
+  - {for: interference, say: one group's members affecting the other's}
+  - {for: feedback loop, say: the system learning from what it caused}
+  - {for: point-in-time, say: features as they were when shown}
+  - {for: selection bias, say: labels only for what was shown}
+  - {for: exploration, say: showing a few suggestions at random}
+  - {for: holdback, say: a share kept on the old system for months}
+interviewerNotes: >-
+  Most candidates start with friends of friends and a model. Let them, and listen for two things: whether they ask who
+  must say yes, and whether they ever size two hops for a well-connected member. Spend the first six minutes or so on
+  framing and the next nine on labels and features, since the two-sided label and features logged as served decide this
+  round. The strongest signals are send, accept, report and use as separate labels with their own windows; capped candidates found ahead with
+  hourly updates; privacy rules outside the model at both ends; and knowing that the system makes the graph it learns
+  from, so a member split leaks. Push on whichever they skip, and bring up a new member if they don't. Don't drill on the
+  graph vector method: a clear reason beats a named algorithm. Keep the last six minutes for evaluation and monitoring,
+  because weak answers stop at training.
+teaching:
+  intuition: >-
+    A suggestion here is a person who can say no. So success is a friendship both people accept, and the receiver pays
+    for every unwanted request; the label splits into a send, an accept, a report and later use. The candidates come from the
+    graph, and one sum shows why they are found ahead of time with limits: two steps from a well-connected member reach
+    millions of paths. The pair's features change once they become friends, so they are logged as shown. Privacy is a
+    rule, not a score, and it is applied where data enters and again at serving. And because suggestions make most new
+    friendships, the system learns from what it caused, which bends its labels and its tests.
+  prerequisites:
+    - What a label and a training example are
+    - What a friend-of-a-friend relation in a graph is
+    - The difference between an offline measure and an A/B test
+    - What data leakage is
+  analogies:
+    - A host at a party. Introducing a guest to someone who will be glad to meet them is the job; walking them up to the most famous person in the room is easy and rarely ends in a conversation.
+    - A school yearbook. It tells you who might know whom, but only the people in it decide whether they want to be found.
+  lesson:
+    - ask: A member opens their suggestions. What does each part do with it, what comes back, and what should a good suggestion achieve, and for whom?
+      goal: Follows the request from the app through the suggestion service to the member's stored list, says nothing walks the graph while the member waits, and says the goal is friendships made and used, with both the viewer and the receiver in it.
+      figures: [diagram:start]
+    - ask: Here are four suggestions to Ana and what happened. Which were good, and what has to be recorded to tell?
+      goal: Rejects sends as the label because the receiver must also say yes and pays for unwanted requests, splits success into a send, an accept given a send and a report given a send, and logs each list shown with every reply carrying the list's id.
+      figures: [diagram:log, labels]
+    - ask: How does one suggestion, and the replies days later, become a row a model can learn from?
+      goal: Joins by the list id once a fixed window closes, leaves a label empty rather than zero until then, keeps every sent row and a sample of the rest, and names the label columns.
+      figures: [diagram:examples, example:rows]
+    - ask: A month after Ana and Ben connect, you read their mutual friends for that row. What do you get?
+      goal: Says the friendship itself changed the features, so rows built later teach its effects as causes, and logs counts as served and vectors by version so training sees what serving saw.
+      figures: [diagram:served, pipeline, example:served]
+    - ask: A member added forty coworkers this morning. What do your features say about them by tonight?
+      goal: Says pair counts refresh hourly from the friendships the graph store took in, and a quick vector from friends' vectors stands in until the weekly run.
+      figures: [diagram:features]
+    - ask: How long would it take to collect everyone two steps from a member with {{heavy_friends}}?
+      goal: Works out two hops for an average and a best-connected member against the budget, and finds candidates ahead of time with limits on the friends expanded, rebuilt daily and updated hourly, with a share of the stored list kept for each source.
+      figures: [diagram:find, timing]
+    - ask: Ana and Ben end their friendship, and Cal had Ben in his list only through Ana. What happens to Cal's list and its reason?
+      goal: Says the ended friendship sends the same updates with the counts lowered, so Ben leaves within the hour if nothing else found him, and the reason is built at serving from what Cal can see now, so it never names Ana.
+      figures: [diagram:find, friendship-end]
+    - ask: Someone joined a minute ago. What can you suggest?
+      goal: Names contacts with permission, who invited them, school and workplace, builds the list on demand with the same caps because no stored list exists yet, and favours candidates likely to accept so the first friendship comes soon.
+      figures: [diagram:find, new-member]
+    - ask: For one pair, what should the ranker predict, and how do the predictions become one order?
+      goal: Names the four predictions, multiplies send and accept, raises the score for likely use, charges for reports, calibrates each because they are multiplied, and caps how often one member is suggested.
+      figures: [diagram:score, heads]
+    - ask: Two address books hold the same number. What may you suggest, and who decides?
+      goal: Uses contacts one hop and one way with permission, applies rules where data enters and again at serving, builds reasons from visible facts, and writes a block to the filters before the member is told it is saved, so every list made after it respects it.
+      figures: [diagram:rules, privacy, block, contact-deleted]
+    - ask: Walk one request through every part, then a day of learning.
+      goal: Walks both flows, says the filters run before the ranker so a blocked member is never scored, and says the two halves meet in the stored lists, the features, the event log and the model registry.
+      figures: [diagram:learn, serve, learn]
+    - ask: Gil and Hana are in different groups of your test, and she accepts his request. What does the test measure?
+      goal: Says the friendship counts for both groups, so the gap shrinks, splits by circles of friends with a long share on the old system, and adds a few random slots for labels the old system never made.
+      figures: [diagram:score, spill]
+    - ask: What breaks first, and how would you notice? What does a member see when the filters or the ranker can't be reached?
+      goal: Shows no suggestions when the filters fail because an unfiltered list may hold a blocked member, falls back to the friends-in-common order when the ranker fails, and names stale lists, a quiet source, drifting calibration and graph health, each with how it is seen.
+      figures: [diagram:rules, filters-down, ranker-down]
+  practiceVariants:
+    - change: Suggest connections on a professional network, where an invitation is sent to someone met once at work.
+      teaches: Workplace and school overlap dominate, and the receiver's cost of an unwanted invitation is higher.
+    - change: Suggest accounts to follow, where following needs no accept.
+      teaches: No accept label, so mutes and unfollows carry the receiver's side, and popular accounts need a cap.
+    - change: Suggest groups to join instead of people.
+      teaches: Candidates from friends' groups, and a label that is a join followed by taking part.

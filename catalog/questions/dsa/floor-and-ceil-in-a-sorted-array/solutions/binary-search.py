@@ -1,0 +1,17 @@
+def floor_and_ceil(nums: list[int], x: int) -> list[int]:
+    # First position holding a value at least x.
+    lo, hi = 0, len(nums)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if nums[mid] < x:
+            lo = mid + 1
+        else:
+            hi = mid
+    ceil = nums[lo] if lo < len(nums) else -1
+    if lo < len(nums) and nums[lo] == x:
+        floor = x
+    elif lo > 0:
+        floor = nums[lo - 1]
+    else:
+        floor = -1
+    return [floor, ceil]

@@ -1,0 +1,161 @@
+--- a/README.md
++++ b/README.md
+@@ -210,13 +210,6 @@
+ `200` `{"id": 1, "fullName": "Ana Silva", "email": "...", "dateOfBirth": "1988-04-12", "phone": null,
+ "insurer": "Bluefield Health", "insuranceCoverPercent": 80}`; `403`; `404`.
+ 
+-#### `GET /api/patients/{id}/attendance` (the patient, DOCTOR, ADMIN)
+-
+-How the patient has kept their appointments: `200`
+-`{"patientId": 1, "completed": 2, "noShows": 0, "lateCancellations": 0, "upcoming": 1}`. `completed` and
+-`noShows` count visits with that status; `lateCancellations` counts cancelled visits that were cancelled late;
+-`upcoming` counts booked visits that haven't started yet. `403` for another patient; `404` for an unknown id.
+-
+ #### `PUT /api/admin/patients/{id}/insurance` (ADMIN)
+ 
+ `{"insurer": "Harbor Mutual", "coverPercent": 50}`; a null insurer means none. `200` the patient. Existing invoices
+--- a/src/main/java/com/example/clinic/controller/AppointmentController.java
++++ b/src/main/java/com/example/clinic/controller/AppointmentController.java
+@@ -72,7 +72,7 @@
+ 
+     @PostMapping("/{id}/no-show")
+     public AppointmentResponse noShow(@PathVariable Long id,
+-            @Valid @RequestBody(required = false) NoShowRequest request) {
++            @Valid NoShowRequest request) {
+         NoShowRequest body = request == null ? new NoShowRequest() : request;
+         return outcomeService.markNoShow(id, body.getNote(), body.isChargeFee());
+     }
+--- a/src/main/java/com/example/clinic/controller/PatientController.java
++++ b/src/main/java/com/example/clinic/controller/PatientController.java
+@@ -5,7 +5,6 @@
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+-import com.example.clinic.dto.PatientDtos.AttendanceResponse;
+ import com.example.clinic.dto.PatientDtos.PatientResponse;
+ import com.example.clinic.service.PatientService;
+ 
+@@ -22,10 +21,5 @@
+     @GetMapping("/{id}")
+     public PatientResponse get(@PathVariable Long id) {
+         return patientService.get(id);
+-    }
+-
+-    @GetMapping("/{id}/attendance")
+-    public AttendanceResponse attendance(@PathVariable Long id) {
+-        return patientService.attendance(id);
+     }
+ }
+--- a/src/main/java/com/example/clinic/dto/PatientDtos.java
++++ b/src/main/java/com/example/clinic/dto/PatientDtos.java
+@@ -24,8 +24,4 @@
+     /** Sets or clears a patient's insurance: a null insurer means none. */
+     public record InsuranceRequest(@Size(max = 80) String insurer, @Min(0) @Max(100) int coverPercent) {
+     }
+-
+-    public record AttendanceResponse(Long patientId, long completed, long noShows, long lateCancellations,
+-            long upcoming) {
+-    }
+ }
+--- a/src/main/java/com/example/clinic/repository/AppointmentRepository.java
++++ b/src/main/java/com/example/clinic/repository/AppointmentRepository.java
+@@ -41,18 +41,11 @@
+ 
+     List<Appointment> findByStatus(AppointmentStatus status);
+ 
+-    long countByPatientIdAndStatus(Long patientId, AppointmentStatus status);
+-
+-    long countByPatientIdAndStatusAndLateCancellationTrue(Long patientId, AppointmentStatus status);
+-
+-    long countByPatientIdAndStatusAndStartsAtGreaterThanEqual(Long patientId, AppointmentStatus status,
+-            LocalDateTime from);
+-
+     /** No-shows and late cancellations that started in [from, to), with their doctors. */
+     @Query("""
+             select a from Appointment a join fetch a.doctor d join fetch d.user
+             where a.startsAt >= :from and a.startsAt < :to
+-              and (a.status = com.example.clinic.model.AppointmentStatus.NO_SHOW or a.lateCancellation = true)
++              and a.status = com.example.clinic.model.AppointmentStatus.NO_SHOW or a.lateCancellation = true
+             order by a.startsAt
+             """)
+     List<Appointment> findMissed(LocalDateTime from, LocalDateTime to);
+--- a/src/main/java/com/example/clinic/security/SecurityConfig.java
++++ b/src/main/java/com/example/clinic/security/SecurityConfig.java
+@@ -37,7 +37,7 @@
+                         .permitAll()
+                         .requestMatchers("/api/admin/**", "/api/reports/**").hasRole("ADMIN")
+                         .requestMatchers(HttpMethod.POST, "/api/appointments/*/complete",
+-                                "/api/appointments/*/no-show")
++                                "/api/appointments/*/noshow")
+                         .hasAnyRole("DOCTOR", "ADMIN")
+                         .requestMatchers(HttpMethod.POST, "/api/invoices").hasAnyRole("DOCTOR", "ADMIN")
+                         .requestMatchers(HttpMethod.POST, "/api/invoices/*/issue", "/api/invoices/*/void")
+--- a/src/main/java/com/example/clinic/service/PatientService.java
++++ b/src/main/java/com/example/clinic/service/PatientService.java
+@@ -3,32 +3,23 @@
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+-import com.example.clinic.dto.PatientDtos.AttendanceResponse;
+ import com.example.clinic.dto.PatientDtos.InsuranceRequest;
+ import com.example.clinic.dto.PatientDtos.PatientResponse;
+ import com.example.clinic.exception.ApiException;
+-import com.example.clinic.model.AppointmentStatus;
+ import com.example.clinic.model.Patient;
+ import com.example.clinic.model.Role;
+-import com.example.clinic.repository.AppointmentRepository;
+ import com.example.clinic.repository.PatientRepository;
+ import com.example.clinic.security.CurrentUser;
+-import com.example.clinic.util.ClinicTime;
+ 
+ @Service
+ public class PatientService {
+ 
+     private final PatientRepository patients;
+-    private final AppointmentRepository appointments;
+     private final CurrentUser currentUser;
+-    private final ClinicTime clinicTime;
+ 
+-    public PatientService(PatientRepository patients, AppointmentRepository appointments, CurrentUser currentUser,
+-            ClinicTime clinicTime) {
++    public PatientService(PatientRepository patients, CurrentUser currentUser) {
+         this.patients = patients;
+-        this.appointments = appointments;
+         this.currentUser = currentUser;
+-        this.clinicTime = clinicTime;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -36,19 +27,6 @@
+         Patient patient = find(id);
+         requireStaffOrSelf(patient);
+         return toResponse(patient);
+-    }
+-
+-    /** How a patient has kept their appointments: for the doctors, the desk and the patient. */
+-    @Transactional(readOnly = true)
+-    public AttendanceResponse attendance(Long id) {
+-        Patient patient = find(id);
+-        requireStaffOrSelf(patient);
+-        long completed = appointments.countByPatientIdAndStatus(id, AppointmentStatus.COMPLETED);
+-        long noShows = appointments.countByPatientIdAndStatus(id, AppointmentStatus.NO_SHOW);
+-        long late = appointments.countByPatientIdAndStatusAndLateCancellationTrue(id, AppointmentStatus.CANCELLED);
+-        long upcoming = appointments.countByPatientIdAndStatusAndStartsAtGreaterThanEqual(id,
+-                AppointmentStatus.BOOKED, clinicTime.now());
+-        return new AttendanceResponse(id, completed, noShows, late, upcoming);
+     }
+ 
+     @Transactional
+--- a/src/main/java/com/example/clinic/service/VisitOutcomeService.java
++++ b/src/main/java/com/example/clinic/service/VisitOutcomeService.java
+@@ -50,8 +50,8 @@
+     @Transactional
+     public AppointmentResponse markNoShow(Long id, String note, boolean chargeFee) {
+         Appointment appointment = loadForOutcome(id);
+-        if (appointment.getStatus() != AppointmentStatus.BOOKED) {
+-            throw ApiException.conflict("only a booked appointment can be marked as a no-show");
++        if (appointment.getStatus() == AppointmentStatus.COMPLETED) {
++            throw ApiException.conflict("a completed appointment can't be marked as a no-show");
+         }
+         appointment.markNoShow(blankToNull(note));
+         if (chargeFee) {

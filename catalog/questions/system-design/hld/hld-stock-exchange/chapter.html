@@ -1,0 +1,202 @@
+<section step="1">
+<p>An exchange has an unusual relationship with order. Elsewhere, order is a detail to get right. Here, order is the product: who trades first decides who makes money, and everyone must be able to check it was fair. The surprising result is that an exchange handling millions of messages a second is built around a single thread. Getting there starts with the right questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What load should we plan for?</p><p><b>Interviewer:</b> About {{messages_per_day}} a day, orders, cancels and replaces, over {{trading_seconds}} of trading, with peaks of {{peak_factor}} times the average at open and close.</p></div>
+<div class="talk"><p><b>You:</b> How many symbols, and how uneven are they?</p><p><b>Interviewer:</b> {{symbols}}. The busiest one takes about {{hot_share}} of all traffic.</p></div>
+<div class="talk"><p><b>You:</b> What matters more, speed or correctness?</p><p><b>Interviewer:</b> Correctness first. Speed means small and predictable latency, not the lowest average.</p></div>
+<div class="talk"><p><b>You:</b> Which order types?</p><p><b>Interviewer:</b> Limit and market orders, with day and immediate-or-cancel, plus cancel and replace.</p></div>
+<div class="talk"><p><b>You:</b> One site or two?</p><p><b>Interviewer:</b> A primary site and a disaster recovery site. Say how failover works at each level.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do three things:</p>
+<ul>
+<li>Accept, cancel and replace limit and market orders for listed symbols.</li>
+<li>Match buyers and sellers by best price, then earliest arrival, and report every fill to both sides.</li>
+<li>Publish trades and the order book to subscribers, and send every trade to clearing.</li>
+</ul>
+<p>And it must keep these promises:</p>
+<ul>
+<li><b>Steady speed.</b> Matching takes microseconds and stays steady at peak.</li>
+<li><b>One order.</b> All events have one strict order, and replaying them gives the same trades.</li>
+<li><b>Nothing lost or repeated.</b> A confirmed order or trade survives any single machine failure.</li>
+<li><b>Fair.</b> Every subscriber gets the same data at the same moment.</li>
+<li><b>Auditable.</b> The whole day can be replayed.</li>
+</ul>
+<p>We leave out listing companies, clearing and settlement (which receive our trades), options and other products, and opening and closing auctions, which can be added later as another engine state.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>These round numbers come from the conversation, plus a few of our own.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} shows the number that decides the design. The whole market peaks at {{peak_qps}}, which sounds like it needs many machines working in parallel on one problem. But books do not share anything, so what matters is the busiest single symbol: {{hot_symbol_qps}}. One thread does {{engine_capacity}}, which is {{hot_headroom}} what it has to do. One thread per group of symbols is enough: {{engine_threads}} carry the whole peak with each kept at {{target_util}} busy, so a burst on one group has room, and each has a standby. As we are about to see, that is a great relief. The journal in front of them takes {{journal_rate}} on each replica at peak, and keeps {{log_stored_per_day}} a day across its {{replicas}}.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>Brokers do not call an exchange with requests. They hold a long-lived session, and messages flow both ways on it.</p>
+<pre><code>Order session
+  newOrder(clientOrderId, symbol, side, quantity, type, price)
+    returns: accepted, with an order id and sequence number
+             or rejected, with a reason
+  cancel(orderId)
+  replace(orderId, quantity, price)
+    returns: confirmed or rejected, in the same sequence as everything else</code></pre>
+<p class="note"><code>clientOrderId</code> rises within a session. The engine keeps the highest one it has applied for each session, as part of its state, so a resend that reaches the journal twice is dropped when it is applied, and the same way on every replay.</p>
+<pre><code>Execution reports, on the same session
+  partial and full fills, each with a trade id and the sequence number that caused it</code></pre>
+<pre><code>Market data feed (multicast)
+  numbered trade and book messages
+Replay request(fromSeq, toSeq)
+  returns: a re-send of that gap</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the three things we keep, and the odd one is the most important. In most systems the current state is the truth. Here <code>events</code> is the truth, and the order book is only something worked out from it. A trade's id is built from a sequence number for the same reason: replay the events, and you get exactly the same ids.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it as one long line, out along the top and back underneath. Every order passes through the gateway, then risk, then the order decider (the sequencer), which numbers it, and the journal, which makes it durable. Only then does the matching engine see it. Everything after the engine is about telling the world what happened.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Placing an order</h3>
+<p>{{fig:order}} follows one order. Notice that it reaches the engine only at step 7, after it has been numbered and stored on a majority of machines. Matching itself, at step 8, does no I/O at all.</p>
+<figure data-figure="order"></figure>
+
+<h3>Market data going out</h3>
+<p>{{fig:market}} shows how the world hears about it. The sender sends once, however many subscribers there are. The framed part is what happens only when a subscriber misses something.</p>
+<figure data-figure="market"></figure>
+</section>
+
+<section step="4">
+<p>Four things deserve more time. How to get one strict order at this speed. How to survive a failure without losing or repeating a trade. How to check risk without slowing the engine. And how to give everyone the same data at once.</p>
+
+<h3>One strict order, one thread</h3>
+<p>Start with what matching actually does, because it explains the rest. {{fig:matching}} shows a real example. A buy order with a price limit meets the sell side of the book. It takes the cheapest sellers first, and among equal prices, whoever came first.</p>
+<figure data-figure="matching"></figure>
+<p>"Whoever came first" is the whole problem. Orders arrive through many gateways, whose clocks disagree, so somebody has to decide what first means. Peak load is {{peak_qps}}, the busiest symbol gets {{hot_symbol_qps}}, and every replay must produce the same trades. {{fig:sequencing}} shows the answer: a single sequencer numbers every message, and that number simply is the order.</p>
+<figure data-figure="sequencing"></figure>
+<p>{{fig:order-options}} compares the ways of matching.</p>
+<figure id="order-options"><table class="compare">
+<thead><tr><th>Many threads with locks</th><th class="picked">A sequencer, then one thread per group<span>chosen</span></th><th>Optimistic, with conflict checks</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Uses every core</li></ul></td><td class="picked"><ul><li>One writer per book: no locks, no races</li><li>The same input always gives the same output</li><li>{{engine_capacity}} is {{hot_headroom}} the busiest load</li></ul></td><td><ul><li>Parallel, in theory</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Outcomes depend on thread timing</li><li>Locks add jitter</li></ul></td><td class="picked"><ul><li>One symbol can't use more than one core</li></ul></td><td><ul><li>Conflicts spike exactly when load spikes</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to match orders</figcaption></figure>
+<p><b>We choose a sequencer, then one thread per group of symbols.</b> It makes the engine a pure function of the log, which is what everything in the next deep dive relies on. Speed then comes from memory layout and avoiding allocation rather than from parallelism.</p>
+<div class="talk"><p><b>Interviewer:</b> One symbol is far busier than one thread can handle. What do you do?</p><p><b>You:</b> A book cannot be split without changing who trades first. So cap that symbol's rate at the gateway, and make its thread faster with batching, pinned cores and preallocated memory. Moving it to its own engine isolates it from the others.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The sequencer fails.</b> A standby takes over with a higher term number, and the journal refuses appends from the old term, so two sequencers can never both write.</li>
+<li><b>The sequencer falls behind.</b> It is the one place that sees every message, {{peak_qps}}, more than one engine thread could match. It keeps up because it does far less per message: it can number {{sequencer_capacity}}, {{sequencer_headroom}} the peak, and the journal is written a batch at a time, not a message at a time.</li>
+<li><b>A thread stalls briefly.</b> Latency rises for its symbols only, and the gateway applies back-pressure rather than queueing without limit.</li>
+</ul>
+<p>{{fig:term}} draws the first of those: an old sequencer that was only paused wakes after a new one has taken over, and its late write is turned away because its term is lower.</p>
+<figure data-figure="term"></figure>
+
+<h3>Surviving failure without losing or repeating a trade</h3>
+<p>An engine can die between matching a trade and anyone hearing of it, and a confirmed trade must not vanish or happen twice. The usual approach would be to copy the engine's state to a backup. There is something much simpler here, because of the choice we just made: the engine is deterministic. {{fig:determinism}} shows what that gives us. Two engines reading the same journal cannot disagree, so the journal is all we need to protect.</p>
+<figure data-figure="determinism"></figure>
+<p>Protecting it means not acting on a message until a majority of replicas hold it. {{fig:quorum}} shows one replica failing, and the order still being safe.</p>
+<figure data-figure="quorum"></figure>
+<p>{{fig:failure-options}} compares this with the alternatives.</p>
+<figure id="failure-options"><table class="compare">
+<thead><tr><th>Periodic snapshots</th><th>Copy state as it changes</th><th class="picked">Replicate the input, replay it<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Easy to build</li></ul></td><td><ul><li>A backup is current</li></ul></td><td class="picked"><ul><li>Acknowledged means durable</li><li>The standby needs no state transfer</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Everything since the last one is lost</li></ul></td><td><ul><li>Slows the engine</li><li>A copy and the original can disagree</li></ul></td><td class="picked"><ul><li>Every message waits for a majority write</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to survive a failure</figcaption></figure>
+<p><b>We choose replicating the input journal.</b> A standby replays the same journal and holds the same book, so it takes over within seconds. Outputs carry the sequence number of their cause, so any repeat is recognised and dropped by whoever receives it.</p>
+<div class="talk"><p><b>Interviewer:</b> The primary fails after sending a fill to a firm, but before clearing got it. What happens?</p><p><b>You:</b> {{fig:failover}} walks through it. The standby has the same journal, so it reaches the same trade with the same id. It resends outputs from the point the receivers acknowledged, and they drop any they already have. The trade is neither lost nor doubled.</p></div>
+<figure data-figure="failover"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Both the old and the new primary think they are primary.</b> The term number in the journal rejects the old one's appends, and its outputs are ignored.</li>
+<li><b>A network split leaves the primary with a minority of replicas.</b> It cannot commit, so it stops accepting orders and never diverges.</li>
+<li><b>The whole site is lost.</b> The last snapshot plus the journal, shipped to the recovery site, rebuilds the books. The shipping does not wait for the far site, so the last moments before the loss can be missing there, and firms check their own records against the exchange's before trading resumes.</li>
+</ul>
+
+<h3>Pre-trade risk without slowing the engine</h3>
+<p>A firm must not exceed its limits or send a wildly wrong price, and the check cannot sit on the matching thread, which must never wait. {{fig:risk-path}} shows where it goes: before the sequencer. A bad order never gets a number, so the engine never sees it.</p>
+<figure data-figure="risk-path"></figure>
+<p>The check itself is simple arithmetic in memory, as {{fig:risk-state}} shows.</p>
+<figure data-figure="risk-state"></figure>
+<p>{{fig:risk-options}} compares the places it could go.</p>
+<figure id="risk-options"><table class="compare">
+<thead><tr><th>Check after the trade</th><th>Check in the engine</th><th class="picked">Check before the sequencer<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing in the critical path</li></ul></td><td><ul><li>Always consistent with the book</li></ul></td><td class="picked"><ul><li>Rejects before taking a number</li><li>Keeps the engine small</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A bad trade has already happened</li></ul></td><td><ul><li>Adds work and jitter to the thread that must not wait</li></ul></td><td class="picked"><ul><li>Limits can be slightly out of date between fills</li></ul></td></tr>
+</tbody></table><figcaption>Three places to check risk</figcaption></figure>
+<p><b>We choose checking before the sequencer.</b> Risk state is small and per firm, so it stays in memory. Each firm's orders go to one risk instance, so its counters have one writer, and fills coming back from the journal update them.</p>
+<div class="talk"><p><b>Interviewer:</b> A firm's orders arrive through two gateways. How do the limits stay right?</p><p><b>You:</b> Send all of a firm's orders to the same risk instance, or give each gateway a slice of the limit. Either way no counter has two writers. A slice is given back only when a fill comes back.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A risk instance dies.</b> Its firms move to another, which rebuilds counters from the fills in the journal, because risk state is derived from the log too.</li>
+<li><b>A firm's session drops.</b> Open orders are cancelled if the firm asked for that, as an ordinary sequenced event.</li>
+</ul>
+
+<h3>The same data to everyone at once</h3>
+<p>Fairness here has a precise meaning: equal data at equal time. A firm that sees a trade a millisecond earlier can profit from it. Sending each of {{subscribers}} its own copy would mean {{unicast_qps}}, as {{fig:fanout}} shows, and the copies would arrive at different times anyway.</p>
+<figure data-figure="fanout"></figure>
+<p>{{fig:data-options}} compares the choices.</p>
+<figure id="data-options"><table class="compare">
+<thead><tr><th>A connection per subscriber</th><th>A broker that fans out</th><th class="picked">Numbered multicast, with replay<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Familiar</li></ul></td><td><ul><li>Decouples producers and consumers</li></ul></td><td class="picked"><ul><li>Sends once, whatever the audience</li><li>The same bytes at the same moment</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Work grows with subscribers</li><li>Timing differs</li></ul></td><td><ul><li>Adds latency and jitter</li><li>Delivery differs by consumer</li></ul></td><td class="picked"><ul><li>Multicast loses packets, so gaps need repair</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to publish market data</figcaption></figure>
+<p><b>We choose numbered multicast with a replay service.</b> A publisher sends numbered messages once, over two redundant feeds, to the one-to-all feed box in the picture. A slow subscriber falls behind on its own, and never slows anyone else.</p>
+<div class="talk"><p><b>Interviewer:</b> A subscriber loses packets during a burst. What does it do?</p><p><b>You:</b> {{fig:gap}} shows it. It notices a missing number, holds the later messages, and asks the replay service for the gap. The replay service hears the feed like any subscriber and keeps every message of the day, so it answers from its own copy. If the gap is large, the subscriber takes a snapshot and rejoins from a known number. The feed is never paused for it.</p></div>
+<figure data-figure="gap"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The publisher fails.</b> A standby builds the same messages with the same numbers from the same events, so subscribers see no gap.</li>
+<li><b>One of the two feeds is lost.</b> Subscribers read both and take the first copy of each number.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The journal's majority write, which sets the floor for acknowledgement latency</td><td>Journal commit time and replica lag rising</td><td>Faster disks and links between replicas, and batching at peak</td></tr>
+<tr><td>The busiest symbol's thread, which cannot be spread over cores</td><td>One group's latency rising while others stay flat</td><td>Give that symbol its own engine, and cap its rate</td></tr>
+<tr><td>Burst traffic at open and close, reaching the gateway first</td><td>Throttling and session queues growing</td><td>Fair per-firm rate limits, and capacity planned for the peak</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents.</p>
+<ul>
+<li><b>One thread per book.</b> Determinism and speed, but a symbol is capped at one core.</li>
+<li><b>Acknowledge after a majority write.</b> It adds latency, in return for no loss.</li>
+<li><b>Multicast.</b> Fair and cheap to send, but it needs gap repair.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Order to acknowledgement latency, at p50, p99 and the maximum.</li>
+<li>Journal commit latency, and replica lag.</li>
+<li>Standby lag behind the primary, which should be near zero.</li>
+<li>Sequence gaps seen by subscribers, and replay requests per second.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Opening and closing auctions, as engine states.</li>
+<li>A second recovery site with its own replica set.</li>
+<li>Splitting symbols over more engines as listings grow.</li>
+<li>Self-trade prevention and circuit breakers.</li>
+</ul>
+</section>

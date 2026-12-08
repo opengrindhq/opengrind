@@ -1,0 +1,252 @@
+schema: 1
+scale:
+  - "About {{keys}} are stored, each about {{entry_bytes}} on disk, so one copy is {{data_bytes}} and three are {{all_bytes}}."
+  - "Callers make {{peak_reads}} and {{peak_writes}} at peak, which becomes {{copy_ops}} of work on the copies."
+  - "A node may hold {{node_data_max}} and serve {{node_ops}}, so each data centre needs {{dc_nodes_disk}} for disk and {{dc_nodes_ops}} for traffic. With a spare each, {{nodes}} in all."
+  - "Each node takes {{node_writes}}, or {{node_write_mb}}, so its table in memory fills in {{flush_s}} and it writes {{files_hour}} an hour."
+  - "Each node holds {{node_data}}, {{fill_share}} of its limit, and {{node_data_lost}} if its data centre loses a node."
+  - "During a cut, the connected side keeps up to {{cut_hint_bytes}} of writes for the cut-off copies, {{cut_hint_per_node}} a node."
+  - "A node away for {{outage_h}} misses {{hint_count}}, which is {{hint_bytes}}."
+clarifications:
+  - question: What is stored, and how big is it?
+    answer: Small values such as carts, sessions and settings. About {{keys}} in all, about {{entry_bytes}} each on disk with the key and bookkeeping.
+  - question: How many reads and writes?
+    answer: About {{peak_reads}} and {{peak_writes}} at peak. Sessions are rewritten often.
+  - question: Do callers need queries, ranges or transactions?
+    answer: No. Get, put and delete by key only.
+  - question: How many data centres, and how far apart?
+    answer: Three, in one region, a couple of milliseconds apart. Any one of them can be cut off from the others.
+  - question: When a link is cut, must both sides keep taking writes?
+    answer: For carts and sessions, yes. Some kinds, such as settings, would rather fail than be wrong, and their owners will say which.
+  - question: Can the same cart be changed in two places during a cut?
+    answer: Yes. A shopper's laptop and phone can reach different data centres, and both can change the cart while the link is down.
+    figures: [conflict:case]
+  - question: Must every reader see a write at once?
+    answer: The next reader should find it. A few seconds of lag between data centres during a fault is tolerable. A confirmed write must never just vanish.
+  - question: How fast must reads and writes be?
+    answer: A few milliseconds usually, and not far above that at the slowest.
+  - question: What machines do we have?
+    answer: Assume a node can hold about {{node_data_max}} of data, leaving the rest of its disk free, and serve about {{node_ops}} of reads and writes to its copies. How many you need is yours to work out.
+  - question: How long are machines usually away when they fail?
+    answer: Mostly restarts and short network faults, about {{outage_h}}. Now and then a machine dies for good.
+  - question: Do values expire?
+    answer: Sessions do, after a time the service sets. Carts and settings stay until deleted.
+approaches:
+  - id: one-database
+    name: One database with a standby
+    idea: A single large database holds every key, with a standby copy that takes over if it dies.
+    keyInsight: It is a fair first sketch, but {{all_bytes}} of copies don't fit one machine, and while the standby takes over, nobody can write.
+    commonMistakes:
+      - Waiting for every copy on every write, so one slow or cut-off data centre stops all writes
+  - id: ring-one-copy-each
+    name: Keys spread on a ring, a copy in each data centre, every copy must confirm
+    idea: Hash keys onto a ring, keep one copy per data centre, and confirm a write only when all three have it.
+    keyInsight: Placement and durability are right, but one data centre cut off stops every write, and a write is as slow as the slowest building.
+    commonMistakes:
+      - Keeping the write with the later clock time, so a change made on the other side of a cut silently disappears
+  - id: overlap-versions-log
+    name: Two of three for writes and reads, versions kept apart, a log and merged files on each node, and three ways to catch up
+    idea: Writes and reads each need two of the three copies, so they always share one. A cut-off side keeps writing with a stand-in for kinds that choose it. Each version carries a mark from its coordinating node and the marks its writer had seen, and versions the writer didn't see are kept and returned for the owner to merge. Each node logs a write before confirming it, writes sorted files and merges them in levels, keeps delete markers longer than repair takes, and catches up through hints, fixes on read and comparing trees of hashes.
+    keyInsight: Each part answers one promise. The overlap makes the next reader find a write, stand-ins keep a cut side writing, versions stop a change being lost, the log makes a confirmed write durable, and the three ways to catch up bring a returning node back in step without copying everything.
+    strong: true
+    commonMistakes:
+      - Confirming a write once it is in memory, so a power cut loses writes already confirmed
+      - Dropping a delete's marker before every copy has seen the delete, so the deleted value comes back
+wrongApproaches:
+  - id: write-all
+    idea: Confirm a write only when every copy has it, so any copy can be read.
+    whyWrong: One data centre cut off or slow stops every write, which the interviewer ruled out, and every write waits for the slowest of three buildings.
+    counterexample: The link to Central is cut at the evening peak.
+    probe: The link to one data centre is cut. What happens to a shopper adding to a cart in another one?
+  - id: read-one
+    idea: Write to two copies but read only the nearest one, since reads are most of the traffic.
+    whyWrong: The nearest copy may be the one the write hasn't reached yet, so the next reader gets the old value.
+    counterexample: A write confirmed by East and West, then a read in Central of Central's copy alone.
+    probe: A write was confirmed by two copies. The reader's nearest copy is the third. What does it read?
+    figures: [quorum]
+  - id: latest-clock
+    idea: When two versions differ, keep the one written at the later time.
+    whyWrong: During a cut both sides can change the same value, and keeping one by clock time throws the other change away with no one told. Clocks between machines also differ by milliseconds.
+    counterexample: The laptop adds a cable through East and the phone adds a case through Central while the link is down.
+    probe: Both sides changed the same cart during a cut. After it heals, which items are in the cart?
+    figures: [conflict]
+  - id: confirm-in-memory
+    idea: Confirm a write as soon as it is in the node's memory, since other copies have it too.
+    whyWrong: A power cut in one building can take out the coordinator and the stand-in together, and a cut-off side has no other copy, so writes already confirmed are lost.
+    counterexample: A power cut in Central during a cut, a second after a cart was saved there.
+    probe: The building loses power a second after it confirmed a cart. Where is that cart now?
+  - id: drop-markers
+    idea: Remove a deleted key's marker as soon as a merge has dropped every older value on the node.
+    whyWrong: Another copy that missed the delete still holds the value, and the next comparison of the two copies brings it back.
+    counterexample: kv-c was away when a session was deleted, and kv-b merged its files the next day.
+    probe: One copy missed a delete. The other merged its files and kept nothing for that key. What does the next comparison between them do?
+    figures: [compaction]
+  - id: move-on-failure
+    idea: As soon as a node stops answering, move its keys to other nodes.
+    whyWrong: Most outages are restarts and short faults, so this copies {{node_data}} for a fault that ends in minutes, and the copying itself loads the link and the disks.
+    counterexample: A node restarts for a kernel update and is back in ten minutes.
+    probe: A node restarts and is back in ten minutes. What did moving its keys cost?
+hints:
+  - level: 1
+    text: Before drawing machines, what does a confirmed write promise, and to whom?
+    when: They draw a ring and never say when a write is confirmed.
+  - level: 2
+    text: If a write waits for some copies and a read asks some copies, when are you sure they meet?
+    when: They choose how many copies answer without saying what a reader then sees.
+  - level: 3
+    text: One data centre can't reach the others. What can a shopper there still do?
+    when: Their design stops writing or never mentions the cut.
+  - level: 4
+    text: Two changes were made that never saw each other. How would the store even know?
+    when: They resolve differences by time, or assume copies never diverge.
+  - level: 5
+    text: What has to be true on disk before you say a write is saved, and what does a delete leave behind?
+    when: They confirm writes in memory, or delete rows outright.
+  - level: 6
+    text: A node was away for half an hour. What did it miss, and who knows?
+    when: They say the copies catch up without saying how.
+deepDives:
+  - question: Every key has a copy in each data centre. How many must confirm a write, how many must a read ask, and what happens when one data centre is cut off?
+    goodAnswer: Picks a write count and a read count that add up to more than three, two and two, so any read shares at least one copy with the last confirmed write. Rejects waiting for all three because one building cut off would stop every write. Says the connected side carries on unchanged, and the cut-off side has one copy per key, so each kind chooses to refuse or to accept with a stand-in node holding the missing copies' writes. On the cut-off side the read count drops to one, the side's only copy, so the guarantee there is same side, same copy; and the connected side keeps the cut-off copies' writes on stand-ins, {{cut_hint_per_node}} a node over the window. Knows a failed write means unknown and is retried with the same context and a write id the caller made, since the retry gets a new mark and would otherwise sit beside the first try; two versions with the same write id are kept as one wherever they meet. Knows a slow second copy is covered by asking the third after a timeout. A shopper who moves from Central to East during the cut sees the cart as it was before the cut, without Central's changes. That is within the promise, which holds per side, and the two versions meet and are merged when the cut heals. Routing that keeps a user on one data centre makes it rare.
+    push: During the cut, a shopper's requests move from Central to East half way through. What does their next read in East show, and is that allowed?
+    figures: [quorum, diagram:copies]
+  - question: Two changes to one cart were made on either side of a cut. What does the store keep, and what does a reader get?
+    goodAnswer: Rejects keeping the later clock time because it silently drops a change and trusts machine clocks. Gives each version a mark of its own from the coordinating node, plus the marks its writer had seen through the context it read, and replaces a version only by one that had seen its mark, so both are kept when neither had. Never decides by which number is higher, since two writes through one node with the same context would then look ordered. The owner merges and writes back with a context covering both. Notes the cart's own merge must record removes, or a plain union brings removed items back. Sessions choose the latest instead, because losing a refresh costs nothing.
+    push: The laptop removes the cable while the phone, cut off with the old cart, adds a case. After the merge, is the cable in the cart?
+    figures: [conflict, diagram:outage]
+  - question: How does a write reach the disk on one node before it is confirmed, and how does a read find it again?
+    goodAnswer: Appends the write to a log and syncs it, sharing one sync among many writes, then adds it to a sorted table in memory and confirms. Writes the table out as a sorted file every {{flush_s}}, never changing files afterwards. Reads the table in memory, then the files, skipping files whose filter says the key is not there; filters for all keys take under a gigabyte. Admits an in-place tree works here and writes fewer bytes, {{page_share}} of the disk, and picks files for what a replicated store also does, such as streaming and hashing files that never change, several versions and markers as plain rows, and writes that never read a page first. Checksums every log record and block, and repairs a block that fails from another copy. Knows a late hint can put an older version in the newest file. The read gathers the key's versions from every file that may hold it, and the newer one had seen the older one's mark, so the read returns the newer, and the next merge drops the older.
+    push: A stand-in hands back a write that is older than one the node took a minute ago. Which file does it land in, and what does the next read return?
+    figures: [writepath]
+  - question: A node writes {{files_hour}} an hour. What do you do with them, and what happens to a deleted key?
+    goodAnswer: Merges files in the background, keeping only versions not replaced. Derives the cost from four levels, about five rewrites each, plus the log and the first file, {{leveled_amp}} in all. Compares size-tiered, {{tiered_share}} of the disk's writes and up to half the disk free, with leveled, {{leveled_share}}, {{drive_writes}} a day at peak, and at most one file per level for a read. Picks leveled for a read-heavy, rewrite-heavy load on nodes {{fill_share}} full, on drives made for heavy writing, or size-tiered with about two more nodes per data centre if those drives aren't there. Says a delete and an update made without seeing each other are two versions, settled like any others. Writes a marker for a delete, keeps it {{marker_days}}, longer than the {{repair_days}} it takes to repair every range, and wipes a node that was away longer than that.
+    push: A node was switched off for two weeks for a hardware swap. Someone switches it back on with its disks as they were. What happens?
+    figures: [compaction]
+  - question: A node was away for {{outage_h}}. How does it catch up, and what if it never comes back?
+    goodAnswer: Works out it missed {{hint_count}}, {{hint_bytes}}. Uses three ways back. Stand-ins hand back the writes they kept, in about {{replay_s}} at a capped rate, for outages up to {{hint_window_h}}. Reads that see two copies disagree send the newer one to the stale copy. Each pair of copies compares trees of hashes range by range, {{leaf_hashes_bytes}} for every leaf against {{node_data}} of data, as the backstop that runs weekly. Each range has its own tree of {{range_leaves}}, about {{node_ranges}} a node, rebuilt each cycle by reading the node's data at {{build_mb}}, and expired rows are left out of the hashes. A node gone for good is removed by an operator and its ranges refilled from the other copies, from many senders at once; a joining node is the same walk in reverse, taking writes for its ranges while they stream, then reads once its trees agree. Down is judged by each sender's timeouts and by heartbeats passed between nodes, and only changes where writes and reads go, never where data lives.
+    push: A node stalls for twenty seconds, then answers again as if nothing happened. Who decided it was down, what changed while it was, and what happens when it is back?
+    figures: [merkle, repair, diagram:repair]
+followUps:
+  - question: Some kinds need "save only if nobody changed it since I read it". Can this store do that?
+    goodAnswer: Not with two of three alone, since two writers can both meet two copies. It needs the copies of a key to agree on one order of writes, through an agreement protocol among them, which costs more round trips and stops on a side without a majority. Offer it only for kinds that ask for it.
+  - question: Central was cut off for six hours. How does it come back in step, and how long does that take?
+    goodAnswer: Writes kept for it cover only the first {{hint_window_h}}, up to {{cut_hint_per_node}} on each connected node, and are taken back at {{stream_mb}} a node. The rest comes from comparing trees, where nearly every leaf differs, so the copies swap lists of every key's version hash, {{list_bytes}} a node, and send only the values that differ, at a capped rate on the link between data centres. Carts changed on both sides come back as two versions to merge.
+  - question: What breaks first as load grows?
+    goodAnswer: Disk writes from merging, the link between data centres during a rebuild or long repair, stand-ins during a long cut, repair falling behind the marker's life, and keys whose owners never merge. For each, says what they would watch and what they would do.
+  - question: How would you add a node without hurting live traffic?
+    goodAnswer: Mark it joining, copy each of its ranges from the current copies at a capped rate while writes for those ranges also go to it, without counting its answers toward a write's two until it serves reads, check with the trees, then switch reads to it and drop the old copies.
+  - question: How would you add a region on another continent?
+    goodAnswer: Not inside the two-of-three, since every write would wait for an ocean. Send it copies after the fact for disaster recovery, with its own version counters, and accept that it can be seconds behind.
+  - question: One key is read far more than any other. What happens?
+    goodAnswer: Its three copies carry it all. Let reads of it use any one copy, or keep it briefly in callers, for kinds where a second of staleness is fine.
+rubric:
+  - dimension: requirements
+    strong: Asks whether a cut-off side must keep writing, whether the next reader must see a write, what happens when two sides change one value, and how big and how many values are. States that queries and transactions are left out.
+    weak: Treats it as a cache, or never asks what happens during a cut.
+  - dimension: estimation
+    strong: Works out the copies' total size and the copy traffic, sizes each data centre by disk and by traffic and says disk wins, and later uses a node's write rate to size its files and merging. Sketches get and put with a context.
+    weak: Sizes by traffic alone, or works out numbers and never uses them. An API with no way to pass back what was read.
+  - dimension: architecture
+    strong: A library that routes to the copy in its own data centre, copies placed one per data centre on a ring, stand-ins for down copies, and a repair scheduler. Can walk a save and a read through every part and say when the save is confirmed.
+    weak: A ring with no story for copies, or a primary per key with no plan for its failure.
+  - dimension: deepDive
+    strong: Explains the overlap of two and two, what each side of a cut does, how versions detect concurrent changes, the log and sorted files on a node, why markers must outlive repair, and the three ways a node catches up, without being pushed.
+    weak: Names quorums or version vectors with no mechanism, and stops at the surface when pushed on a cut, a delete or a returning node.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a trip to another building per request, versions to merge after a cut, close to half of each disk's writes for merging, and deleted data kept for days.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - quorum
+  - hinted handoff
+  - version vector
+  - vector clock
+  - read repair
+  - Merkle tree
+  - anti-entropy
+  - tombstone
+  - bloom filter
+  - memtable
+  - compaction
+safeWords:
+  - for: quorum
+    say: how many copies must answer
+  - for: hinted handoff
+    say: keeping a down copy's writes somewhere else
+  - for: version vector
+    say: what tells two versions apart
+  - for: vector clock
+    say: what tells two versions apart
+  - for: read repair
+    say: fixing a stale copy when it is read
+  - for: Merkle tree
+    say: a cheap way for two copies to compare
+  - for: anti-entropy
+    say: copies checking each other in the background
+  - for: tombstone
+    say: what a delete leaves behind
+  - for: bloom filter
+    say: a quick check that a file can't hold a key
+  - for: memtable
+    say: where new writes sit before reaching a file
+  - for: compaction
+    say: tidying the files on disk
+interviewerNotes: >-
+  Many candidates have read about this design and know its words, so the round is about mechanisms and numbers. Let them place keys quickly, since it is the same ring as a cache, then spend the time on what a durable store adds. Push first on how many copies answer and what a reader then sees, and on the cut between data centres, which most skip. The richest dive is two sides changing one cart: see whether they find a way to tell concurrent changes apart, rather than picking by clock. Then the node itself: when is a write on disk, and what does a delete leave. Leave time for a node coming back, and ask how long it takes. The numbers are theirs to work out; the scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A durable store is a promise that a confirmed write is never lost and the next reader finds it, kept while machines and links fail. Two of three copies on every write and every read means they always share one. A cut-off side keeps writing by holding the missing copies' writes elsewhere. A mark on each version, and the marks its writer had seen, tell a newer version from a concurrent one, so no change is silently dropped. On each node, a log makes a write safe before it is confirmed, and sorted files, merged in the background, keep reads cheap. A delete leaves a marker that outlives repair, and three ways back bring a returning node in step.
+  prerequisites:
+    - What a hash ring is, and how a key finds its node on one
+    - That a disk write is only safe once it has been synced
+    - That networks can be cut, and that two sides of a cut can't tell each other anything
+    - That clocks on different machines disagree by milliseconds
+  analogies:
+    - Three notebooks kept in three offices. Any two of them always include one with the latest entry, so reading two is enough.
+    - A ledger written in ink, with corrections added below rather than scratched out. Each evening the pages are rewritten clean, but a crossed-out line stays until every office has seen it.
+  lesson:
+    - ask: A cart service saves a cart and reads it back. What does each part do with it, and what must the store promise before you draw more?
+      goal: Follows the save from the calling service through the store client to the node that keeps the key, names get, put and delete by key, says a confirmed write must be on disk, and asks whether a cut-off side must keep writing and whether the next reader must see a write.
+      figures: [diagram:start]
+    - ask: What does a node keep for each key?
+      goal: Names the key, the value and an expiry for sessions, kept on the node's own disk.
+      figures: [diagram:data]
+    - ask: What calls does a service make, and what does a get hand back besides the value?
+      goal: Gives get, put and delete by key, and explains why put carries the context from get, so a write replaces only the versions its caller has seen.
+      figures: [diagram:start]
+    - ask: How many machines does it take, and how does a request find the ones that hold a cart?
+      goal: Works out {{data_bytes}} a copy, {{dc_nodes_disk}} per data centre for disk against {{dc_nodes_ops}} for traffic, says disk decides and adds spares to make {{nodes}}; then hashes the key onto a ring, takes the first node of each data centre as its copies, and routes through the library, which keeps the list of nodes in memory, to the copy in the caller's own data centre.
+      figures: [diagram:spread, sizes, schema:members]
+    - ask: Each key has a copy in every data centre. How many must confirm a write, and how many must a read ask?
+      goal: Picks two and two, shows that any two of three share a copy, so a read always reaches one that confirmed the write, and rejects waiting for all three because one building cut off would stop every write.
+      figures: [diagram:copies, quorum]
+    - ask: Central is cut off from the other two. What can each side still do?
+      goal: Says East and West carry on with two copies, and Central, with one copy per key, accepts writes for carts by giving the missing copies' writes to another node there, so each write is still on two disks and a Central reader finds it on the same copy, while settings refuse; when the cut heals the held writes go back.
+      figures: [diagram:outage, schema:hints, cutoff]
+    - ask: Walk one save and one read through every part.
+      goal: Walks both hop by hop, says the save is confirmed once two copies have it on disk, and says the read compares two copies and fixes a stale one.
+      figures: [diagram:copies, put, get]
+    - ask: During the cut, the laptop adds a cable through East and the phone adds a case through Central. What should a reader see afterwards?
+      goal: Rejects keeping the later clock time, tells the two versions apart by whether each had seen the other's mark, since a version replaces only the marks its writer had seen, returns both, and has the cart service merge and write back.
+      figures: [diagram:versions, conflict, schema:rules]
+    - ask: Each node takes {{node_write_mb}}. How does a write reach the disk before it is confirmed, and how does a read find it later?
+      goal: Logs and syncs before confirming, keeps new writes in a sorted table in memory written out as files, uses a filter per file, and compares versions rather than trusting the newest file, because a held write or a repair can deliver an older version late.
+      figures: [diagram:disk, writepath]
+    - ask: A node writes {{files_hour}} an hour, and merges them. What must a delete do so no copy brings the value back?
+      goal: Walks a delete as a marker the next read answers as missing, as an expired session reads; merges files in levels and says it costs {{leveled_share}} of the disk's writes, and keeps the marker for {{marker_days}}, longer than the {{repair_days}} repair takes, so a copy that missed the delete is caught up before the marker goes.
+      figures: [diagram:deletes, delete, compaction]
+    - ask: A node was away for {{outage_h}}. How does it catch up?
+      goal: Works out it missed {{hint_count}}, and names hand-back from other nodes, fixing on read and comparing hashes range by range, with what each one catches.
+      figures: [diagram:repair, merkle, repair]
+    - ask: What gives way first as this store grows?
+      goal: Names disk writes from merging, the link between data centres, held writes during a long cut, and repair falling behind deletes, with what to watch for each.
+      figures: [diagram:disk]
+  practiceVariants:
+    - change: Values may now be up to a megabyte, such as saved documents.
+      teaches: How big values change the write path and merging, and when to keep the value apart from the sorted files.
+    - change: A team needs a counter that many services add to at once.
+      teaches: Why two copies' versions can't simply be merged for a counter, and how a counter kept per node merges safely.
+    - change: Settings must never show two answers, even during a cut.
+      teaches: What refusing on the cut-off side costs, and when a key needs agreement among its copies instead.

@@ -1,0 +1,450 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  frame_ids: [f-7c21, f-7c22]
+  captured_at: '2026-11-12 07:41'
+  calib: c-v14
+  prep: p-v7
+  audit_prob: '0.0002'
+  boxes: ['14.2 / -1.8', '31.0 / 4.1']
+  vels: ['1.4 m/s', '0 m/s']
+  lanes: ['lane 2', 'lane 2']
+  tracks: [t-9031, t-9044]
+  dist: [48, 41, 35, 28]
+  models: [pm-v8, pm-v9]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole perception system
+  reveal:
+  - {id: start, role: setup, label: one frame from the sensors to the planner}
+  - {id: keep, role: answer, label: what each car keeps and sends}
+  - {id: labels, role: answer, label: labels drafted offline and checked by people}
+  - {id: data, role: answer, label: examples built from what the car saw}
+  - {id: fuse, role: answer, label: inside the model}
+  - {id: safety, role: answer, label: a second path to check the first}
+  - {id: release, role: answer, label: the checks before a model reaches the cars}
+  network:
+    style: system
+    nodes:
+    - {id: sensors, label: Sensors, kind: client, note: see the road, hover: 'Cameras, radar and lidar, all on one clock'}
+    - {id: sync, label: Sync, kind: edge, note: lines up readings, hover: 'Aligns every sensor to one moment and applies the calibration'}
+    - id: model
+      label: Model
+      kind: service
+      lane: read
+      note: finds the objects
+      hover: One network for every sensor, so faint evidence from several adds up
+      compartments:
+      - title: inside
+        lines:
+        - {text: every sensor on one top-down grid, reveal: fuse}
+        - {text: a short memory of past frames, reveal: fuse}
+        - {text: 'boxes, class, velocity, lanes', reveal: fuse}
+    - {id: tracker, label: Tracker, kind: service, lane: read, note: follows each object, hover: Links this frame's boxes to objects seen in earlier frames}
+    - {id: planner, label: Planner, kind: external, note: decides how to drive, hover: Out of scope. It reads our object list.}
+    - {id: trigger, label: Trigger, kind: worker, lane: write, note: picks frames to keep, hover: 'Rules for hard cases, plus a random pick with its chance written down', reveal: keep}
+    - {id: log, label: Log, kind: queue, note: frames waiting to upload, hover: Kept on the car until its daily allowance sends them, reveal: keep}
+    - id: lake
+      label: Lake
+      kind: storage
+      note: every uploaded frame
+      hover: Holds the inputs exactly as the car used them, never rebuilt later
+      reveal: keep
+      compartments:
+      - title: each frame set
+        lines:
+        - {text: 'frame id → sensor readings', reveal: keep}
+        - {text: 'rule or random pick, and its chance', reveal: keep}
+        - {text: verified boxes and tracks, reveal: labels}
+        - {text: calibration and preparation versions, reveal: data}
+    - {id: labeler, label: Labeler, kind: worker, lane: write, note: drafts the labels, hover: A large offline model that sees before and after each moment, reveal: labels}
+    - {id: review, label: Review, kind: worker, lane: write, note: people check drafts, hover: 'Critical pedestrian encounters first, then the random pick', reveal: labels}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: makes a new model, hover: 'Trains on verified days only, split by vehicle and region', reveal: data}
+    - {id: fallback, label: Fallback, kind: service, lane: read, note: radar and lidar only, hover: 'A simple detector with no camera network, so it fails differently', reveal: safety}
+    - {id: monitor, label: Monitor, kind: service, lane: read, note: checks the list, hover: 'Reads the object list before the planner does and passes it on'}
+    - {id: registry, label: Registry, kind: storage, note: keeps every model, hover: 'A model is never replaced in place, so going back is a pointer change', reveal: release}
+    - id: gate
+      label: Gate
+      kind: service
+      lane: read
+      note: lets a model reach cars
+      hover: Every check in order, before anything steers
+      reveal: release
+      compartments:
+      - title: checks in order
+        lines:
+        - {text: inputs replay the same, reveal: release}
+        - {text: offline test on other cars, reveal: release}
+        - {text: staged people on a closed track, reveal: release}
+        - {text: silent run on the whole fleet, reveal: release}
+        - {text: a small share steers first, reveal: release}
+    edges:
+    - {from: sensors, to: sync, label: send their readings}
+    - {from: sync, to: model, label: hands over one moment}
+    - {from: model, to: tracker, label: finds boxes}
+    - {from: tracker, to: monitor, label: lists the objects}
+    - {from: monitor, to: planner, label: passes on the checked list}
+    - {from: sensors, to: log, label: keep frames for later, async: true, reveal: keep}
+    - {from: trigger, to: log, label: chooses what to send, reveal: keep}
+    - {from: log, to: lake, label: uploads each day, async: true, reveal: keep}
+    - {from: lake, to: labeler, label: gives it frames, reveal: labels}
+    - {from: labeler, to: review, label: drafts boxes and tracks, reveal: labels}
+    - {from: review, to: lake, label: saves checked labels, reveal: labels}
+    - {from: lake, to: trainer, label: gives labelled frames, reveal: data}
+    - {from: sync, to: fallback, label: hands over the same moment, reveal: safety}
+    - {from: fallback, to: monitor, label: shows its list, reveal: safety}
+    - {from: trainer, to: registry, label: stores the new model, reveal: release}
+    - {from: registry, to: gate, label: offers a candidate, reveal: release}
+    - {from: gate, to: model, label: sends a checked model, reveal: release}
+
+- id: serve
+  form: sequence
+  title: One frame, capture to object list
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: sensors, of: diagram}
+    - {id: sync, of: diagram}
+    - {id: model, of: diagram}
+    - {id: tracker, of: diagram}
+    - {id: monitor, of: diagram}
+    - {id: planner, of: diagram}
+    messages:
+    - {from: sensors, to: sync, label: readings, detail: 'Cameras, radar and lidar send their latest readings with time stamps, about {{capture_ms}} after the moment of capture.'}
+    - {from: sync, to: model, label: '{{given.frame_ids[0]}}', detail: 'Sync aligns the readings to one moment, applies calibration {{given.calib}} and prepares the inputs.'}
+    - {from: model, to: tracker, label: '{{given.dist[2]}} m', detail: 'The model fuses every sensor and returns boxes with class, velocity and confidence. One is a pedestrian {{given.dist[2]}} m ahead, walking at {{given.vels[0]}}.'}
+    - {from: tracker, to: monitor, label: '{{given.tracks[0]}}', detail: 'The tracker links the box to the person seen in earlier frames, track {{given.tracks[0]}}, and lists every tracked object.'}
+    - {from: monitor, to: planner, label: they agree, detail: 'The monitor compares it with the fallback path, which also shows a pedestrian at {{given.dist[2]}} m. The two lists agree, so the planner drives on it. All stages together take {{perception_ms}} of {{latency_budget}}.'}
+
+- id: learn
+  form: sequence
+  title: Turning fleet frames into a new model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: log, of: diagram}
+    - {id: lake, of: diagram}
+    - {id: labeler, of: diagram}
+    - {id: review, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: log, to: lake, label: '{{given.frame_ids[0]}}', async: true, detail: 'The car sends the frames its rules picked, plus a random pick like this one, with its chance of {{given.audit_prob}} written down, up to its daily allowance.'}
+    - {from: lake, to: labeler, label: frames, detail: 'The large offline model reads frames before and after the moment, from every sensor, and drafts boxes and tracks.'}
+    - {from: labeler, to: review, label: drafts, detail: 'Drafts arrive for track {{given.tracks[0]}} and others. People verify keyframes, every critical pedestrian encounter first, then the random pick. This takes days.'}
+    - {from: review, to: lake, label: verified, detail: 'The checked label is saved beside the frame, with the exact inputs the car used.'}
+    - {from: lake, to: trainer, label: verified, detail: 'Only verified days go to training, split by vehicle and region, never by frame.'}
+    - {from: trainer, to: registry, label: '{{given.models[1]}}', detail: 'The trainer stores the model with its data and preparation versions. It reaches cars only after the gate.'}
+
+- id: outage
+  form: sequence
+  title: The model misses its deadline
+  reveal:
+  - {id: miss, role: answer, label: one frame with no answer from the model}
+  - {id: again, role: answer, label: it keeps happening}
+  sequence:
+    numbered: true
+    actors:
+    - {id: model, of: diagram}
+    - {id: tracker, of: diagram}
+    - {id: fallback, of: diagram}
+    - {id: monitor, of: diagram}
+    - {id: planner, of: diagram}
+    - {id: gate, of: diagram}
+    messages:
+    - {from: model, to: tracker, label: no boxes, lost: true, detail: 'Frame set {{given.frame_ids[1]}} arrives as usual. The model overruns the {{latency_budget}} for this frame and sends nothing, so the tracker has no new list for the monitor.'}
+    - {from: fallback, to: monitor, label: its list, detail: 'The fallback path answers in time.'}
+    - {from: monitor, to: planner, label: slow down, detail: 'The monitor sends the fallback list with the last tracks, and tells the planner to degrade. The car never drives on nothing.'}
+    - {from: monitor, label: counts overruns, reveal: again, detail: 'Frames with no model answer are counted per vehicle per hour. When it repeats, the car is flagged for a way back.'}
+    - {from: gate, to: model, label: '{{given.models[0]}}', reveal: again, detail: 'The car goes back to the previous model. The registry still holds it, so this is a pointer change, not a rebuild.'}
+
+- id: release
+  form: sequence
+  title: A new model on its way to the cars
+  reveal:
+  - {id: checks, role: answer, label: checks with nobody at risk}
+  - {id: steer, role: answer, label: a small share steers and a way back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: registry, of: diagram}
+    - {id: gate, of: diagram}
+    - {id: model, of: diagram}
+    - {id: monitor, of: diagram}
+    - {id: planner, of: diagram}
+    messages:
+    - {from: registry, to: gate, label: '{{given.models[1]}}', detail: 'The trainer''s new model is offered as a candidate. The model on the cars is still {{given.models[0]}}.'}
+    - {from: gate, label: 'replay, offline, track', detail: 'Its inputs replay to the same values, it holds or beats the old model on verified data from other cars, regions and dates, and it passes staged people on a closed track.'}
+    - {from: gate, to: model, label: run silently, detail: 'Every car runs it beside {{given.models[0]}}, at a lower priority, and it never steers.'}
+    - {from: model, to: gate, label: misses per encounter, reply: true, detail: 'Every encounter is counted by condition, for about {{validation_days}}, until each condition has {{needed_encounters}} with no miss.'}
+    - {from: gate, to: model, label: steer on a few cars, reveal: steer, detail: 'A first stage of {{ramp_vehicles}} steers with it. This checks for breakage, such as how the planner reacts. It proves no rate.'}
+    - {from: monitor, to: planner, label: guardrails hold, reveal: steer, detail: 'Phantom brakes, disagreements and stage times are watched at each step, and the share grows only while they hold.'}
+    - {from: gate, to: model, label: 'any miss: back to {{given.models[0]}}', reveal: steer, detail: 'Any miss the old system caught, or a breach of the time limit, stops it at once. Going back is a pointer change in the registry.'}
+
+- id: load
+  form: chart
+  title: What a day of driving gives us
+  caption: Frames driven, kept, verified and critical, on a log scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Frames driven, value: '{{frames_per_day}}'}
+      - {label: Frames uploaded, value: '{{uploaded_frames}}'}
+      - {label: Frames people verify, value: '{{human_frames}}', tone: accent}
+      - {label: Critical frames, value: '{{critical_frames_per_day}}', tone: bad}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one labelled frame holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: frames
+      label: frame_examples
+      note: One row per labelled object in a frame. Inputs are the exact ones the car used, never rebuilt later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: frame_id, sub: string, badge: pk, note: The synchronised frame set}
+        - {text: captured_at, sub: timestamp, note: When the sensors read}
+        - {text: calibration, sub: string, note: Calibration version used}
+        - {text: prep, sub: string, note: Preprocessing version used}
+        - {text: source, sub: enum, note: audit or event pick}
+        - {text: sample_prob, sub: float, note: 'Chance of being picked, logged for the audit'}
+        - {text: box, sub: 'float[]', note: Label for the box output}
+        - {text: class, sub: enum, note: Label for the class output}
+        - {text: velocity, sub: float, note: Label for the velocity output}
+        - {text: lane, sub: string, note: Label for the lane output}
+        - {text: track_id, sub: string, badge: index, note: Links frames of one object}
+      - title: example rows
+        columns: [frame_id, captured_at, calibration, prep, source, sample_prob, box, class, velocity, lane, track_id]
+        lines:
+        - cells: ['{{given.frame_ids[0]}}', '{{given.captured_at}}', '{{given.calib}}', '{{given.prep}}', audit, '{{given.audit_prob}}', '{{given.boxes[0]}}', pedestrian, '{{given.vels[0]}}', '{{given.lanes[0]}}', '{{given.tracks[0]}}']
+        - cells: ['{{given.frame_ids[1]}}', '{{given.captured_at}}', '{{given.calib}}', '{{given.prep}}', event, none, '{{given.boxes[1]}}', vehicle, '{{given.vels[1]}}', '{{given.lanes[1]}}', '{{given.tracks[1]}}']
+
+- id: pipeline
+  form: network
+  title: From logged frames to labelled examples
+  caption: How frames become labels and training inputs
+  reveal:
+  - {id: logs, role: setup, label: what the car logs}
+  - {id: labels, role: answer, label: labels made offline and verified}
+  - {id: inputs, role: answer, label: inputs as the car saw them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: frames, label: Logged frames, kind: queue}
+    - {id: picked, label: Rule or random pick, kind: step}
+    - {id: offline, label: Large offline model, kind: worker, reveal: labels}
+    - {id: humans, label: Human review, kind: worker, reveal: labels}
+    - {id: verified, label: Verified labels, kind: storage, reveal: labels}
+    - {id: served, label: Served inputs and versions, kind: storage, reveal: inputs}
+    - {id: join, label: Join by frame id, kind: step, reveal: inputs}
+    - {id: example, label: Training example, kind: storage, reveal: inputs}
+    - {id: train, label: Training, kind: end, reveal: inputs}
+    edges:
+    - {from: frames, to: picked}
+    - {from: picked, to: offline}
+    - {from: offline, to: humans}
+    - {from: humans, to: verified}
+    - {from: frames, to: served}
+    - {from: served, to: join}
+    - {from: verified, to: join}
+    - {from: join, to: example}
+    - {from: example, to: train}
+
+- id: pedestrian
+  form: row
+  title: One pedestrian, scored under two labels
+  caption: A pedestrian walking toward the car, and what each label calls it
+  reveal:
+  - {id: walk, role: example, label: what happened over four frames}
+  - {id: verdict, role: answer, label: what each label teaches}
+  row:
+    strips:
+    - label: Distance and what sensed it
+      cells:
+      - {text: '{{given.dist[0]}} m', sub: lidar only}
+      - {text: '{{given.dist[1]}} m', sub: lidar only}
+      - {text: '{{given.dist[2]}} m', sub: camera too}
+      - {text: '{{given.dist[3]}} m', sub: all sensors}
+    - label: Old detector output as the label
+      reveal: verdict
+      cells:
+      - {text: background, tone: bad}
+      - {text: background, tone: bad}
+      - {text: pedestrian}
+      - {text: pedestrian}
+    - label: Verified track as the label
+      reveal: verdict
+      cells:
+      - {text: pedestrian, tone: good}
+      - {text: pedestrian, tone: good}
+      - {text: pedestrian, tone: good}
+      - {text: pedestrian, tone: good}
+      then: The first label repeats the old detector's late sight of the person
+
+- id: kept
+  form: row
+  title: Which frames reach the lake
+  caption: The frames a car keeps, and what the set then shows
+  reveal:
+  - {id: rules, role: example, label: what a car decides to keep}
+  - {id: shows, role: answer, label: what the kept set can tell us}
+  row:
+    strips:
+    - label: What the car keeps
+      cells:
+      - {text: sensors disagree}
+      - {text: low confidence}
+      - {text: hard braking}
+      - {text: driver takeover}
+    - label: What it shows of the model
+      reveal: shows
+      cells:
+      - {text: its hard cases, tone: accent}
+      - {text: its hard cases, tone: accent}
+      - {text: its hard cases, tone: accent}
+      - {text: its hard cases, tone: accent}
+    - label: What it must also keep
+      reveal: shows
+      cells:
+      - {text: a random pick, sub: chance logged, tone: good}
+      then: Only this one can show what the rules never pick
+
+- id: budget
+  form: network
+  title: Where one frame's time goes
+  caption: The stages of one frame against its allowed time
+  reveal:
+  - {id: limit, role: setup, label: the time allowed}
+  - {id: stages, role: answer, label: the four stages}
+  - {id: sum, role: answer, label: what they add up to}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: limit, label: 'Allowed: {{latency_budget}}', kind: state}
+    - {id: capture, label: 'Capture and sync: {{capture_ms}}', kind: step, reveal: stages}
+    - {id: prep, label: 'Prepare inputs: {{prep_ms}}', kind: step, reveal: stages}
+    - {id: fuse, label: 'Fusion model: {{model_ms}}', kind: step, reveal: stages}
+    - {id: track, label: 'Tracking and output: {{track_ms}}', kind: step, reveal: stages}
+    - {id: total, label: 'Added up: {{perception_ms}}, left {{budget_headroom}}', kind: end, tone: good, reveal: sum}
+    edges:
+    - {from: limit, to: capture}
+    - {from: capture, to: prep}
+    - {from: prep, to: fuse}
+    - {from: fuse, to: track}
+    - {from: track, to: total}
+
+- id: range
+  form: row
+  title: How far ahead must the car see?
+  caption: Distance covered while perceiving and while braking
+  reveal:
+  - {id: case, role: example, label: the hardest case}
+  - {id: need, role: answer, label: the distance the car needs}
+  row:
+    strips:
+    - label: The hardest case
+      cells:
+      - {text: 'speed {{speed}}'}
+      - {text: 'braking {{decel}}'}
+    - label: Distance needed
+      reveal: need
+      cells:
+      - {text: 'while perceiving {{travelled_m}}'}
+      - {text: 'while confirming {{confirm_m}}'}
+      - {text: 'while braking {{braking_m}}'}
+      - {text: 'detection range {{needed_range_m}}', tone: accent}
+
+- id: fusion
+  form: network
+  title: How the sensors meet before a decision
+  caption: From three sensors to the model's outputs
+  reveal:
+  - {id: inputs, role: setup, label: what each sensor gives}
+  - {id: join, role: answer, label: one grid and a fused view}
+  - {id: outputs, role: answer, label: the outputs}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: cams, label: Cameras, kind: state}
+    - {id: lidar, label: Lidar, kind: state}
+    - {id: radar, label: Radar, kind: state}
+    - {id: grid, label: Top-down grid shared by all sensors, kind: step, reveal: join}
+    - {id: fuse, label: Attention across sensors with memory of past frames, kind: step, reveal: join}
+    - {id: hbox, label: Boxes and classes, kind: end, reveal: outputs}
+    - {id: hvel, label: Velocity and track ids, kind: end, reveal: outputs}
+    - {id: hlane, label: Lanes, kind: end, reveal: outputs}
+    edges:
+    - {from: cams, to: grid}
+    - {from: lidar, to: grid}
+    - {from: radar, to: grid}
+    - {from: grid, to: fuse}
+    - {from: fuse, to: hbox}
+    - {from: fuse, to: hvel}
+    - {from: fuse, to: hlane}
+
+- id: proof
+  form: chart
+  title: Days to show the miss rate
+  caption: Whole-fleet days against days for a small first rollout
+  reveal:
+  - {id: days, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Whole fleet across every condition, value: '{{validation_days}}', tone: good}
+      - {label: First rollout stage alone, value: '{{ramp_days_to_prove}}', tone: bad}
+
+- id: disagree
+  form: row
+  title: When the two paths disagree
+  caption: Three frames, and what the monitor tells the planner
+  reveal:
+  - {id: reports, role: example, label: what the model reports}
+  - {id: second, role: answer, label: a second path's report}
+  - {id: verdicts, role: answer, label: what the monitor does}
+  row:
+    strips:
+    - label: The model
+      cells:
+      - {text: 'pedestrian at {{given.dist[2]}} m'}
+      - {text: nothing ahead}
+      - {text: 'pedestrian at {{given.dist[3]}} m'}
+    - label: Simple path
+      reveal: second
+      cells:
+      - {text: 'pedestrian at {{given.dist[2]}} m'}
+      - {text: 'pedestrian at {{given.dist[1]}} m'}
+      - {text: nothing ahead}
+    - label: The monitor's reply
+      reveal: verdicts
+      cells:
+      - {text: pass the list on, tone: good}
+      - {text: tell the planner to degrade, tone: bad}
+      - {text: keep it and flag it, tone: accent}

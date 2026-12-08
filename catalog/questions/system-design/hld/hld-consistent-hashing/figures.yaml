@@ -1,0 +1,415 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+# Ring places are the first four hex digits of a real 64-bit hash of the server's name and place number;
+# the shares are measured from that hash.
+given:
+  keys: ["account:481", "invoice:824", "cart:8"]
+  key_places: ["0xf82f", "0x747e", "0x31d5"]
+  first_places: ["0x459e", "0x5af7", "0x8c88"]
+  second_places: ["0x1376", "0x3d38", "0x42fa"]
+  join_place: "0x3be1"
+  other_place: "0xb3da"
+  encodings: ["UTF-8", "UTF-16"]
+  shares_one: ["19.4%", "3.8%", "8.3%", "68.5%"]
+  shares_many: ["25.7%", "25.2%", "23.3%", "25.8%"]
+  list_numbers: [411, 412]
+  down_list: 413
+  addresses: ["10.0.4.11", "10.0.4.12", "10.0.4.13", "10.0.4.14"]
+  racks: ["rack-1", "rack-2", "rack-3"]
+  weight: 1
+  hash_bits: 64
+  list_format: 3
+  checksum: "8bab88e1"
+  published: "10:42:05"
+
+figures:
+- id: load
+  form: chart
+  title: Extra database reads per second when servers change
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One server joins with nothing warm, value: '{{moved_reads}}', tone: bad}
+      - {label: A batch joins with nothing warm, value: '{{batch_reads}}', tone: bad}
+      - {label: One server dies with no copies, value: '{{lost_reads}}', tone: bad}
+      - {label: Spare reads the database has, value: '{{db_spare}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the placement library is given and keeps
+  caption: 'The list of servers, the published list that carries it, and the sorted places each caller builds, with example rows'
+  reveal:
+  - {id: places, role: answer, label: the sorted places in each caller}
+  - {id: members, role: answer, label: the servers and their weights}
+  - {id: list, role: answer, label: the published list and its number}
+  network:
+    style: tables
+    nodes:
+    - id: members
+      label: members
+      note: 'Kept by the membership service. A row changes only through a new published list.'
+      reveal: members
+      compartments:
+      - title: columns
+        lines:
+        - {text: server, sub: text, badge: pk, note: 'A name that never changes, hashed to make its places'}
+        - {text: address, sub: text, note: Where callers send cache requests}
+        - {text: rack, sub: text, note: Copies of one key go to different racks}
+        - {text: weight, sub: int, note: 'Places on the ring, in units of the standard count'}
+        - {text: state, sub: text, note: 'joining, active, draining or down'}
+      - title: example rows
+        columns: [server, address, rack, weight, state]
+        lines:
+        - cells: [cache-a, '{{given.addresses[0]}}', '{{given.racks[0]}}', '{{given.weight}}', active]
+        - cells: [cache-b, '{{given.addresses[1]}}', '{{given.racks[1]}}', '{{given.weight}}', active]
+        - cells: [cache-c, '{{given.addresses[2]}}', '{{given.racks[2]}}', '{{given.weight}}', active]
+        - cells: [cache-d, '{{given.addresses[3]}}', '{{given.racks[0]}}', '{{given.weight}}', active]
+    - id: lists
+      label: published_lists
+      note: 'One whole file per change, never edited. Callers keep the last good one.'
+      reveal: list
+      compartments:
+      - title: columns
+        lines:
+        - {text: list_number, sub: bigint, badge: pk, note: 'Goes up by one on every change'}
+        - {text: format, sub: int, note: 'The version of the file layout, and of the hash rules'}
+        - {text: members, sub: rows, note: Every server and its state}
+        - {text: checksum, sub: text, note: 'Over the whole file. A file that fails it is thrown away.'}
+        - {text: published_at, sub: time, note: When it was written}
+      - title: example rows
+        columns: [list_number, format, checksum, published_at]
+        lines:
+        - cells: ['{{given.list_numbers[1]}}', '{{given.list_format}}', '{{given.checksum}}', '{{given.published}}']
+    - id: places
+      label: ring_places
+      note: 'Built by each caller from the list, in memory only, and sorted by place.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: place, sub: u64, badge: pk, note: 'The hash of the server''s name and a place number'}
+        - {text: server, sub: int, note: 'Stored as an index into members'}
+      - title: example rows
+        columns: [place, server]
+        lines:
+        - cells: ['{{given.first_places[0]}}', cache-b]
+        - cells: ['{{given.first_places[1]}}', cache-c]
+        - cells: ['{{given.first_places[2]}}', cache-a]
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one read from a caller to the cache}
+  - {id: locate, role: answer, label: a library that picks the server}
+  - {id: ring, role: answer, label: where a key lands}
+  - {id: balance, role: answer, label: fair shares for every server}
+  - {id: copies, role: answer, label: which servers keep copies}
+  - {id: members, role: answer, label: one list of servers for everyone}
+  - {id: warm, role: answer, label: filling a key that moved}
+  - {id: health, role: answer, label: finding servers that died}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: Calling service, kind: client, note: needs a key's value, hover: 'Any of the services that read and write the cache, in many languages'}
+    - {id: cache, label: Cache servers, kind: cache, note: hold the values, hover: 'The fleet that holds the values. Each one owns the keys of its arcs.'}
+    - id: lib
+      label: Placement library
+      kind: service
+      lane: read
+      note: names a key's servers
+      hover: 'Runs inside each caller. Turns a key into its servers in memory, with no network call.'
+      reveal: locate
+      compartments:
+      - title: kept in memory
+        lines:
+        - {text: 'place on the ring → server', reveal: ring}
+        - {text: 'many places a server, by weight', reveal: balance}
+        - {text: 'copies: the next different servers', reveal: copies}
+        - {text: the number of its list, reveal: members}
+        - {text: 'recent lists, for old owners', reveal: warm}
+    - id: members
+      label: Membership service
+      kind: service
+      lane: write
+      note: decides who is in
+      hover: 'The one place that decides which servers are in, and in what state'
+      reveal: members
+      compartments:
+      - title: each server
+        lines:
+        - {text: 'name → address', reveal: members}
+        - {text: rack, reveal: members}
+        - {text: weight, reveal: members}
+        - {text: 'joining, active, draining or down', reveal: members}
+    - {id: store, label: List store, kind: storage, note: keeps lists to fetch, hover: 'Static files that callers fetch. Reads cost nothing to serve.', reveal: members}
+    - {id: health, label: Health checker, kind: worker, lane: read, note: notices dead servers, hover: 'Probes every server from several places, and reports one only after several misses', reveal: health}
+    edges:
+    - {from: app, to: cache, label: reads and writes keys}
+    - {from: app, to: lib, label: asks where a key lives, reveal: locate}
+    - {from: lib, to: store, label: fetches a newer list, reveal: members}
+    - {from: members, to: store, label: publishes a whole list, reveal: members}
+    - {from: cache, to: members, label: asks to join or leave, reveal: members}
+    - {from: health, to: cache, label: checks they answer, reveal: health}
+    - {from: health, to: members, label: reports one dead, reveal: health}
+
+- id: lookup
+  form: sequence
+  title: Finding the servers for one key
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: cache, of: diagram}
+    frames:
+    - {id: owner-fails, label: if the owner fails}
+    messages:
+    - {from: app, to: lib, label: 'locate {{given.keys[0]}}', detail: 'The calling service asks for the servers of one key, with how many copies it wants.'}
+    - {from: lib, label: 'bytes, then hash', detail: 'The library writes the key in one fixed byte form and hashes it to a {{given.hash_bits}}-bit place. The first four hex digits are shown here.'}
+    - {from: lib, label: 'search for {{given.key_places[0]}}', detail: 'A binary search finds the first place at or after the key''s place, about {{search_steps}}. Past the last place it wraps to the first.'}
+    - {from: lib, to: app, label: 'cache-b, cache-c, cache-a', reply: true, detail: 'It answers with the owner and the copies, distinct servers in clockwise order, and the number of the list it used.'}
+    - {from: app, to: cache, label: get from cache-b, detail: 'The service sends its normal cache request to the owner.'}
+    - {from: cache, to: app, label: the value, reply: true, detail: 'A hit. The lookup cost a few hundred nanoseconds; the request is the real cost.'}
+    - {from: app, to: cache, label: get from cache-c, frame: owner-fails, detail: 'If the owner times out, the service tries the next server of the same answer. It never makes up a mapping of its own.'}
+
+- id: change
+  form: sequence
+  title: A server joins the fleet
+  reveal:
+  - {id: steps, role: answer, each: true, label: the new list reaches every caller}
+  - {id: old-owner, role: answer, label: what a moved key also carries}
+  sequence:
+    numbered: true
+    actors:
+    - {id: cache, of: diagram}
+    - {id: members, of: diagram}
+    - {id: store, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: app, of: diagram}
+    messages:
+    - {from: cache, to: members, label: join cache-d, detail: 'A new server registers as joining. It is not on the ring yet, so no key goes to it.'}
+    - {from: members, label: wait, detail: 'The membership service waits until the server has passed its health checks for a full minute, so a server that flaps never changes the ring.'}
+    - {from: members, to: store, label: 'publish {{given.list_numbers[1]}}', detail: 'It writes a whole new list with the next number and a checksum. The old list is never edited. A join goes out twice: first naming cache-d as joining, then, once every caller reports that list, as the owner.'}
+    - {from: lib, to: store, label: 'newer list?', detail: 'Every library asks the store every five seconds whether a newer list is there.'}
+    - {from: store, to: lib, label: 'list {{given.list_numbers[1]}}', reply: true, detail: 'The store returns the new file, about {{snapshot_bytes}}.'}
+    - {from: lib, label: build, detail: 'The library checks the checksum and the format, then hashes and sorts the places on a background thread.'}
+    - {from: lib, label: swap, detail: 'It switches one pointer to the new places. A lookup already running finishes on the old list.'}
+    - {from: app, to: lib, label: locate, detail: 'The next lookup for a key that moved goes through the new list.'}
+    - {from: lib, to: app, label: 'cache-d, was cache-b', reply: true, reveal: old-owner, detail: 'For a while, a key whose owner changed also carries its old owner, so a miss can be filled from there.'}
+
+- id: dies
+  form: sequence
+  title: A server dies
+  reveal:
+  - {id: down, role: answer, label: callers move on by themselves}
+  - {id: next, role: answer, label: the next list confirms it}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: health, of: diagram}
+    - {id: members, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: app, to: cache, label: 'get, cache-b', lost: true, detail: 'The caller asks the owner, cache-b, for {{given.keys[2]}}, but cache-b has died. The request times out after a few times a normal reply''s time.'}
+    - {from: app, to: cache, label: try cache-a, detail: 'The caller tries the next server of the same answer, the first copy, without waiting for anyone.'}
+    - {from: cache, to: app, label: the value, reply: true, tone: good, detail: 'The first copy already holds the key, so the read never reaches the database.'}
+    - {from: health, to: cache, label: probe, lost: true, detail: 'The health checker probes cache-b from several places. Only three misses in a row, from at least two of them, count as dead.'}
+    - {from: health, to: members, label: report it, reveal: next, detail: 'It reports the server, and the membership service marks it down.'}
+    - {from: members, to: store, label: 'publish {{given.down_list}}', reveal: next, detail: 'A whole new list, with cache-b''s places gone.'}
+    - {from: lib, to: store, label: 'newer list?', reveal: next, detail: 'Every library checks every five seconds.'}
+    - {from: store, to: lib, label: 'list {{given.down_list}}', reply: true, reveal: next, detail: 'The library checks it, builds the new places and swaps them in.'}
+    - {from: app, to: lib, label: 'locate {{given.keys[2]}}', reveal: next, detail: 'The next lookup of the key goes through the new list.'}
+    - {from: lib, to: app, label: cache-a first, reply: true, tone: good, reveal: next, detail: 'The owner is cache-a, the server callers were already reading. The cache layer copies the key to a new third server from the arcs that changed.'}
+
+- id: ring
+  form: network
+  title: Where a key lands, and what moves when a server joins
+  caption: "Servers' places and two keys on one ring"
+  reveal:
+  - {id: places, role: setup, label: three servers with one place each}
+  - {id: lands, role: answer, label: which server owns each key}
+  - {id: joins, role: answer, label: what a fourth server takes}
+  network:
+    style: ring
+    directed: true
+    nodes:
+    - {id: d, kind: place, label: 'cache-d {{given.join_place}}', tone: accent, reveal: joins}
+    - {id: b, kind: place, label: 'cache-b {{given.first_places[0]}}', reveal: places}
+    - {id: c, kind: place, label: 'cache-c {{given.first_places[1]}}', reveal: places}
+    - {id: k-invoice, kind: key, label: '{{given.keys[1]}}', reveal: lands}
+    - {id: a, kind: place, label: 'cache-a {{given.first_places[2]}}', reveal: places}
+    - {id: k-account, kind: key, label: '{{given.keys[0]}}', reveal: lands}
+    edges:
+    - {from: k-invoice, to: a, kind: lands, reveal: lands}
+    - {from: k-account, to: b, kind: lands, reveal: lands}
+    - {id: moved, from: a, to: d, kind: arc, label: this arc moves, reveal: joins}
+    - {from: k-account, to: d, kind: moves, reveal: joins}
+
+- id: balance
+  form: row
+  title: How much of the ring each server owns
+  reveal:
+  - {id: one, role: setup, label: four servers with one place each}
+  - {id: many, role: answer, label: the same servers with many places}
+  row:
+    strips:
+    - label: One place each
+      cells:
+      - {text: '{{given.shares_one[0]}}', sub: cache-a}
+      - {text: '{{given.shares_one[1]}}', sub: cache-b, tone: muted}
+      - {text: '{{given.shares_one[2]}}', sub: cache-c, tone: muted}
+      - {text: '{{given.shares_one[3]}}', sub: cache-d, tone: bad}
+    - label: 'Each server takes {{points_per_server}}'
+      reveal: many
+      cells:
+      - {text: '{{given.shares_many[0]}}', sub: cache-a, tone: good}
+      - {text: '{{given.shares_many[1]}}', sub: cache-b, tone: good}
+      - {text: '{{given.shares_many[2]}}', sub: cache-c, tone: good}
+      - {text: '{{given.shares_many[3]}}', sub: cache-d, tone: good}
+      then: 'Every share is now close to a quarter, measured with the same hash'
+
+- id: many-places
+  form: network
+  title: Four servers with many places each
+  caption: Four servers with a few of their many places
+  reveal:
+  - {id: places, role: answer, label: many places for every server}
+  network:
+    style: ring
+    directed: true
+    nodes:
+    - {id: a0, kind: place, reveal: places}
+    - {id: d1, kind: place, reveal: places}
+    - {id: d2, kind: place, reveal: places}
+    - {id: c3, kind: place, reveal: places}
+    - {id: b4, kind: place, reveal: places}
+    - {id: c5, kind: place, reveal: places}
+    - {id: d6, kind: place, reveal: places}
+    - {id: d7, kind: place, reveal: places}
+    - {id: b8, kind: place, reveal: places}
+    - {id: d9, kind: place, reveal: places}
+    - {id: c10, kind: place, reveal: places}
+    - {id: c11, kind: place, reveal: places}
+    - {id: b12, kind: place, reveal: places}
+    - {id: a13, kind: place, reveal: places}
+    - {id: b14, kind: place, reveal: places}
+    - {id: b15, kind: place, reveal: places}
+    - {id: a16, kind: place, reveal: places}
+    - {id: c17, kind: place, reveal: places}
+    - {id: a18, kind: place, reveal: places}
+    - {id: a19, kind: place, reveal: places}
+    - {id: d20, kind: place, reveal: places}
+    - {id: c21, kind: place, reveal: places}
+    - {id: a22, kind: place, reveal: places}
+    - {id: b23, kind: place, reveal: places}
+    groups:
+    - {id: cache-a, label: 'cache-a {{given.shares_many[0]}}', nodes: [a0, a13, a16, a18, a19, a22]}
+    - {id: cache-b, label: 'cache-b {{given.shares_many[1]}}', nodes: [b4, b8, b12, b14, b15, b23]}
+    - {id: cache-c, label: 'cache-c {{given.shares_many[2]}}', nodes: [c3, c5, c10, c11, c17, c21]}
+    - {id: cache-d, label: 'cache-d {{given.shares_many[3]}}', nodes: [d1, d2, d6, d7, d9, d20]}
+
+- id: copies
+  form: network
+  title: Which servers hold the copies of one key
+  caption: One key and the places it walks to
+  reveal:
+  - {id: places, role: setup, label: three servers with two places each}
+  - {id: walk, role: answer, label: the walk from the key}
+  - {id: dies, role: answer, label: the owner dies}
+  network:
+    style: ring
+    directed: true
+    nodes:
+    - {id: c2, kind: place, label: 'cache-c {{given.second_places[0]}}', reveal: places}
+    - {id: key, kind: key, label: '{{given.keys[2]}}', reveal: places}
+    - {id: b2, kind: place, label: 'cache-b {{given.second_places[1]}}', reveal: places}
+    - {id: a2, kind: place, label: 'cache-a {{given.second_places[2]}}', reveal: places}
+    - {id: b, kind: place, label: 'cache-b {{given.first_places[0]}}', reveal: places}
+    - {id: c, kind: place, label: 'cache-c {{given.first_places[1]}}', reveal: places}
+    - {id: a, kind: place, label: 'cache-a {{given.first_places[2]}}', reveal: places}
+    edges:
+    - {id: owner, from: key, to: b2, kind: copy, reveal: walk}
+    - {id: first, from: key, to: a2, kind: copy, reveal: walk}
+    - {id: second, from: key, to: c, kind: copy, reveal: walk}
+    - {id: takeover, from: c2, to: a2, kind: arc, label: cache-a owns it, reveal: dies}
+
+- id: moved
+  form: sequence
+  title: The first read of a key after it moved
+  reveal:
+  - {id: miss, role: setup, label: the new owner has never seen the key}
+  - {id: fill, role: answer, label: what the caller does next}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: cache, of: diagram, label: 'New owner, cache-d'}
+    - {id: old, label: 'Old owner, cache-b', kind: cache}
+    messages:
+    - {from: app, to: lib, label: 'locate {{given.keys[0]}}'}
+    - {from: lib, to: app, label: owner cache-d, reply: true}
+    - {from: app, to: cache, label: get}
+    - {from: cache, to: app, label: miss, reply: true}
+    - {from: app, to: old, label: get, reveal: fill}
+    - {from: old, to: app, label: the value, reply: true, tone: good, reveal: fill}
+    - {from: app, to: cache, label: set, reveal: fill}
+    - {from: app, to: cache, label: next get, reveal: fill}
+    - {from: cache, to: app, label: hit, reply: true, tone: good, reveal: fill}
+
+- id: encoding
+  form: row
+  title: One key built by services in two languages
+  reveal:
+  - {id: two, role: example, label: the same key from two services}
+  - {id: owners, role: answer, label: where each one sends it}
+  row:
+    strips:
+    - label: 'Both services ask for {{given.keys[1]}}'
+      cells:
+      - {text: Billing service, sub: 'text as {{given.encodings[0]}}'}
+      - {text: Report service, sub: 'text as {{given.encodings[1]}}'}
+    - label: The place each one works out
+      reveal: owners
+      cells:
+      - {text: '{{given.key_places[1]}}', sub: cache-a}
+      - {text: '{{given.other_place}}', sub: cache-b, tone: bad}
+      then: 'The same key lives on two servers, so each service misses what the other wrote, and a delete from one never reaches the other''s copy'
+
+- id: question
+  form: network
+  title: The question
+  caption: Who asks, the unknown, and what it serves
+  reveal:
+  - {id: ask, role: setup, label: 'who asks, and what the system must do'}
+  - {id: change, role: setup, label: how the servers change}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: callers, kind: many, label: Calling services, note: '{{clients}}', reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'which server holds it?', reveal: ask}
+    - {id: servers, kind: many, label: Cache servers, note: '{{servers}} today', reveal: ask}
+    - {id: joins, kind: event, label: '+{{batch}} join at a busy hour', tone: good, reveal: change}
+    - {id: dies, kind: event, label: one dies, tone: bad, reveal: change}
+    - {id: lookups, kind: chip, label: '{{lookups}}', note: at the peak, reveal: ask}
+    - {id: count, kind: chip, label: '{{servers}}', note: cache servers, reveal: ask}
+    - {id: batch, kind: chip, label: '+{{batch}}', note: join at once, reveal: change}
+    - {id: moves, kind: chip, label: few, note: keys may move, reveal: change}
+    edges:
+    - {from: callers, to: unknown, label: a key, reveal: ask}
+    - {from: unknown, to: servers, reveal: ask}
+    - {from: joins, to: servers, reveal: change}
+    - {from: dies, to: servers, reveal: change}

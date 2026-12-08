@@ -1,0 +1,3 @@
+Design a pipeline that reads raw records landing in a warehouse, such as support tickets, product reviews, or free-text forms, and adds structured fields to each one by asking a language model: a category, a sentiment, extracted entities, or a short summary. The enriched rows are queried by analysts and feed dashboards, so they must be trustworthy and the bill for model calls must stay predictable.
+
+New data arrives every few minutes, and the same record should never be paid for twice. Walk me through how new rows are picked up incrementally, how you control cost and rate limits, how you validate the model's output before it reaches a table, and how you handle records the model gets wrong or fails on.

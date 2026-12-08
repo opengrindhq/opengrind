@@ -1,0 +1,266 @@
+schema: 1
+scale:
+  - 'About {{applications_per_day}}, each with {{docs_per_app}} averaging {{pages_per_doc}}. That is {{docs_per_day}}, {{pages_per_day}} and {{fields_per_day}}, at {{fields_per_doc}} per document.'
+  - 'A batch every {{batch_min}}. An average batch holds {{batch_docs}}; the busiest, at {{peak_factor}} the average, holds {{peak_batch_docs}}, or {{peak_batch_pages}}.'
+  - 'One call is {{doc_input_tokens}} in: {{prefix_tokens}} of cached instructions and field list, then {{page_tokens}} a page of words and a short name for each line. The answer is {{output_tokens}}.'
+  - 'At {{input_price}} fresh, {{cached_price}} cached and {{output_price}} for output, a document costs {{doc_cost}}: pages {{pages_cost}}, answer {{output_cost}}, opening {{prefix_cost}}. Sending boxes would make it {{box_doc_cost}}. The day costs {{model_daily}}.'
+  - 'Every fleet is sized at {{headroom}} the busiest batch''s need. Reading gets {{read_min}} of the hour: at {{ocr_page_s}} a page that is {{readers}}, done in {{read_need_min}}. Extraction gets {{extract_min}}: a call takes about {{call_s}} at {{decode_tps}}, so {{calls_at_once}} in flight, done in {{extract_need_min}}, and a quota of {{batch_tpm}}.'
+  - 'The model reads {{raw_error_pct}} of fields wrongly, {{wrong_fields_raw}}. The target is {{target_error_pct}} of accepted fields wrong, which still lets {{accepted_wrong}} through, {{wrong_per_app}}.'
+  - 'A calibrated score routes {{cal_route_pct}}, {{routed_fields}}, plus {{audit_fields}} at random and {{tail_hours}} for layouts not yet trusted; at {{review_s}} a field that is {{review_hours}} against {{staff_hours}} staffed, {{spare_hours}} spare and about {{peak_seats}} busy at the peak, costing {{staff_daily}}. The model''s own confidence would route {{selfconf_route_pct}}, {{selfconf_hours}}, or {{selfconf_daily}}.'
+  - 'The blind sample is {{audit_pct}} of fields: {{audit_month}} a month, expecting about {{audit_errors_month}} at the target; chance moves a month by about {{audit_swing}}, so the alarm line is {{audit_alarm}}.'
+  - 'A new layout family is trusted after a random {{new_layout_docs}}, {{three_bound_fields}}, are checked with no error, {{sample_hours}} of review. About {{tail_doc_pct}} of documents, {{tail_docs}}, are in layouts not yet trusted, every field reviewed, {{tail_hours}}.'
+  - 'The evaluation set is {{eval_docs}}, {{eval_fields}}, costing {{eval_run_cost}} a run and expecting about {{eval_expected_wrong}} wrong at the target, half in each half of the set. A reader change reads it again in {{eval_read_min}}.'
+clarifications:
+  - question: How many documents, and what is in a typical application?
+    answer: 'About {{applications_per_day}}, each with {{docs_per_app}}: three recent payslips, two months of bank statements, and usually a tax form. A document averages {{pages_per_doc}}; a payslip is one page and a statement about six.'
+  - question: How do they arrive, and how fast must they be read?
+    answer: 'Uploaded all day. The loan system hands over a batch every {{batch_min}}, and each must be finished before the next. The busiest hour is {{peak_factor}} the average.'
+  - question: Which fields does an officer need, and what are they used for?
+    answer: 'About {{fields_per_doc}} per document: names, employer, pay period, gross, deductions, net pay, account holder, balances, salary credits. Officers and the affordability rules use them; the pipeline never decides a loan.'
+  - question: What does trust mean for a field?
+    answer: 'The officer should see where a value came from without opening the file, and of the fields shown as accepted, no more than {{target_error_pct}} may be wrong.'
+  - question: Who can check fields by hand?
+    answer: 'A review team with {{staff_hours}} of reviewer time. How you use it is yours to decide.'
+  - question: May documents go to a hosted model?
+    answer: 'Only to one hosted in the bank''s own cloud account, under no retention and no training. Never to a public endpoint.'
+  - question: What do the documents look like?
+    answer: 'Clean files from payroll systems, scans and phone photos. Thousands of employers and dozens of banks, and new payslip layouts every week.'
+    figures: [evidence:page]
+  - question: Do the documents ever disagree with each other?
+    answer: 'Sometimes. Applicants change jobs, split their pay, or make mistakes, and some documents are edited. Here is one application as it was read.'
+    figures: [checks-case:read]
+  - question: How often do layouts change?
+    answer: 'All the time. On some days a large payroll provider changes its template and many payslips arrive in a layout nobody has seen.'
+    figures: [new-layout:day]
+  - question: What is left out?
+    answer: 'How the document-type classifier is trained, deciding the loan, the labelling tool''s own design, fraud scoring, and how the provider schedules model calls inside its service.'
+approaches:
+  - id: image-to-values
+    name: A page image to a model, values stored
+    idea: 'Send each page to a model that reads images, ask for the fields as numbers, and store what comes back.'
+    keyInsight: 'It reads most fields, but each value has no address on the page, a misread looks exactly like a correct read, and nothing says which fields need a person.'
+    commonMistakes:
+      - 'Letting the model write the number itself, normalised and with no source, so a misread digit or an invented total looks exactly like a correct one'
+  - id: ocr-model-review
+    name: 'Text read first, a model extracts, low confidence to people'
+    idea: 'Read pages into text, have a model extract fields from it, and send fields the model rates as unsure to reviewers.'
+    keyInsight: 'Better, but the model''s own confidence is not a probability: either far too many fields go to people or wrong ones go through, and nobody knows the error rate of what is accepted.'
+    commonMistakes:
+      - 'Using the model''s own confidence as the routing score, so either far too many fields go to people or wrong ones go straight through'
+      - 'Setting a threshold without asking how many reviewer hours it needs'
+  - id: evidence-checks-calibrated
+    name: 'Cited lines parsed by rules, checks that lower trust, a calibrated threshold, a blind sample and a gate'
+    idea: 'A reader turns pages into lines with boxes and ids. The model names the lines a field came from and copies the text, and code verifies it and parses it by rules, so every value shows its snippet. Checks within and across documents lower scores and never change values. A score fitted on labelled fields sets a threshold for the target error and sizes review against staff hours. A random, blind sample measures the accepted error by type and layout, fast signals per layout raise drift alarms, and every model or prompt change is replayed on a labelled set, refitted and shadowed before it goes live.'
+    keyInsight: 'The model only finds the right line. Everything that can be checked is checked by code or by a person, and the one number promised, the error among accepted fields, is measured on a sample nobody chose.'
+    strong: true
+    commonMistakes:
+      - 'Fixing a field silently when a check fails, which hides both a misread and a doctored document'
+      - 'Treating reviewers'' corrections as the measure of accuracy, though only doubtful fields are ever reviewed'
+      - 'Shipping a new model or prompt because the average field error held, while one document type or one issuer got worse'
+wrongApproaches:
+  - id: values-without-source
+    idea: 'Ask a model for each field''s value and store it as given.'
+    whyWrong: 'The value has no place on the page, so the officer can''t check it, and a misread or a total the model worked out looks the same as a correct read.'
+    counterexample: 'The payslip says net pay four thousand and fifteen fifty. The model returns four thousand and sixteen fifty. Nothing shows which line it came from or whether it was read or worked out.'
+    probe: 'The officer doubts this net pay. What can they look at, without opening the file, to settle it?'
+    figures: [evidence]
+  - id: auto-correct
+    idea: 'When the numbers don''t add up, recompute the field that doesn''t fit.'
+    whyWrong: 'Code guesses which field is wrong without reading the page, and an edited payslip whose numbers don''t add up is repaired instead of shown.'
+    counterexample: 'Gross five thousand two hundred, deductions eleven hundred and eighty-four fifty, and net read as four thousand and sixteen fifty. Writing gross minus deductions as the net hides whether the read or the document was wrong.'
+    probe: 'Gross minus deductions is one off the net pay you read. Which field is wrong, and how do you know?'
+    figures: [checks-case]
+  - id: model-confidence
+    idea: 'Send fields to people when the model says it is unsure.'
+    whyWrong: 'The model is sure of its copied misreads. To reach the target this way {{selfconf_route_pct}} of fields must be reviewed, {{selfconf_hours}} against {{staff_hours}}.'
+    counterexample: 'Of the fields the model called sure, one in a hundred is wrong, five times the target.'
+    probe: 'Of the fields your model says it is sure of, how many are wrong, and how would you find out?'
+    figures: [calibration]
+  - id: corrections-as-accuracy
+    idea: 'Measure accuracy from what reviewers correct.'
+    whyWrong: 'Reviewers see only the fields already in doubt. The error among accepted fields, the number promised, is never looked at.'
+    counterexample: 'A layout the score wrongly trusts sends no fields to review, so its errors produce no corrections at all.'
+    probe: 'Which of your fields does a person ever look at, and what does that tell you about the rest?'
+    figures: [tables-learn:labels]
+  - id: average-gate
+    idea: 'Ship a new model or prompt when the overall field error holds.'
+    whyWrong: 'An average hides one document type or one layout that got worse, and a new model changes what every score means.'
+    counterexample: 'A new version matches the old on average but reads one bank''s statements worse, in a slice of forty documents.'
+    probe: 'The new version is as good on average. What would make you hold it back?'
+    figures: [new-layout]
+  - id: unsized-review
+    idea: 'Pick a threshold and let the review queue be what it is.'
+    whyWrong: 'Reviewers, not tokens, are the cost. A threshold that routes more than the team can handle either breaks the deadline or gets quietly lowered.'
+    counterexample: 'Your threshold sends {{selfconf_hours}} of review to a team with {{staff_hours}}.'
+    probe: 'How many reviewer hours does your threshold need each day, and what do you do when it needs more than you have?'
+    figures: [day-money]
+hints:
+  - level: 1
+    text: 'An officer doubts one number. What would let them check it in a glance?'
+    when: 'Values are stored with nothing to show where they came from.'
+  - level: 2
+    text: 'Which numbers on a payslip must agree with each other or with the statement, and when two disagree, do you know which one is wrong?'
+    when: 'Fields are trusted one by one, or a field is recomputed to make the numbers fit.'
+  - level: 3
+    text: 'Of the fields your model says it is sure of, how many are wrong?'
+    when: 'Routing rests on the model''s own confidence.'
+  - level: 4
+    text: 'What costs more a day, the model or the people checking it?'
+    when: 'They never size the review.'
+  - level: 5
+    text: 'Which accepted fields does anyone ever look at again?'
+    when: 'Accuracy is measured from corrections, or not at all.'
+  - level: 6
+    text: 'A payroll provider changes its payslip tonight. When would you find out?'
+    when: 'Accuracy is measured once, not over time.'
+deepDives:
+  - question: 'An officer sees net pay on the screen. How does that value get there, and what would let them trust it without opening the payslip?'
+    goodAnswer: 'Rejects asking a model for values from the image, since a value with no address can''t be checked and the model normalises or works out totals, and rejects per-issuer templates, which can''t keep up with weekly new layouts. Has a reader turn the rendered page into lines with boxes, ids and word confidence, keeping table rows whole. The prompt, cached per document type, gives field definitions (this period, not year to date) and asks for line ids and raw text only. Code checks the raw text is on the cited lines, parses numbers and dates by locale and issuer rules, takes the box from the reader, and shows the value beside the crop. Notes line ids keep a document at {{doc_cost}} against {{box_doc_cost}} with boxes, and that an exact copy of a misread line passes this check, so word confidence and the arithmetic checks must catch it. Says a fooled model can only cite lines, so injected text fails parsing or checks, and that raw text is shown as plain text, never markup. What can still go wrong: a value wrapped over two lines (both cited, joined in order), the right text on the wrong line (this period against year to date, caught by the label check, the arithmetic and the column heading in the crop), and a photo too poor to read. Under the push: the cited text really is on the cited row, so the evidence check passes and the parse succeeds; what catches it is that a table row is kept as one line with its cells apart, so code knows which cell the text came from and checks it sits under the column the field''s definition names, using the cells'' boxes against the heading''s; the credit check also fails, since a running balance almost never equals the net pay; so the field goes to a person, whose crop shows the row with its column heading, and the reviewer sees the balance for what it is.'
+    push: 'A statement''s salary credit sits on a table row whose amount and running balance are two cells apart, and the column headings are on the first page only. The model cites the right row but copies the balance. Which of your checks catches it, and what does the reviewer see?'
+    figures: [evidence]
+  - question: 'The payslip''s numbers don''t add up: gross minus deductions is one off the net pay that was read. What does the pipeline do?'
+    goodAnswer: 'Lists checks within documents (net is gross minus deductions, deductions add up, year to date rises by this period, running balance, opening plus credits minus debits) and across them (same employer, names match, net pay credited near the pay date), each with fields and a tolerance. A failure lowers the scores of the fields it covers and sends them to review as one task with every snippet, ordered by other evidence; here the statement credit points at the net pay read. Never changes a value: the gross may be the misread, and an edited payslip must stay visible. A confirmed mismatch, such as pay going to another account or a job change, becomes a finding for the officer. Passing checks raise scores by weights learned from labels. Rows of a statement are parsed by rules once the model has named the columns, and a running balance breaks at exactly one row, so only that row goes to a person. Re-runs checks when a later document arrives. What can still go wrong: two misreads that agree (only the blind sample shows it), a tolerance too strict for one issuer (set per layout from labels), an edited payslip that adds up (the fraud team''s), and documents in different batches. Under the push: the application is not complete until its last document''s checks have run, so the affordability rules see nothing yet; the employer check fails, since a one-letter gap survives normalising names; the new payslip''s employer goes to review with all three snippets, under a task whose trigger is this check run, so it is not refused as a repeat; the second payslip''s employer, accepted but never seen by a person, drops back to waiting under a new task in the same transaction; the employer a reviewer already confirmed stays confirmed, and the failure is a finding beside it; once the reviewer decides, the application becomes complete and only then do the rules read it.'
+    push: 'An applicant''s third payslip arrives two hours after the first two, and its employer name differs from theirs by one letter. One of the earlier employer fields was accepted by its score, the other confirmed by a reviewer. What happens to each of the three, and what do the affordability rules see meanwhile?'
+    figures: [checks-case]
+  - question: 'Which fields go to a person, and how do you know the ones you accept are right often enough?'
+    goodAnswer: 'Shows the model''s own confidence is not a probability: its sure fields are wrong one in a hundred, and reaching the target that way routes {{selfconf_route_pct}}, {{selfconf_hours}} against {{staff_hours}}. Fits a small scorer per group of field kinds (money, dates, names, ids) on labelled fields from evidence: word confidence, text found exactly, parse, distance between cited lines, checks passed and failed, layout seen before, photo or scan, the model''s rating. Checks it on held-out labels and sets each group''s threshold as the lowest score where accepted fields'' error meets {{target_error_pct}}, half that for money fields, from the upper bound, not the middle. Knows one field kind has too few labels for a threshold of its own until its held-out accepted fields pass {{three_bound_fields}}. That routes {{cal_route_pct}}; with the random sample and the layouts not yet trusted, {{review_hours}} of {{staff_hours}}, with {{spare_hours}} planned for seeded tasks, second looks and shadow runs, and a due time on every task. Sees reviewers cost {{staff_daily}} against {{model_daily}} for the model. Never lowers the threshold to fit the team; orders the queue by due time and field weight. Knows corrections are biased to doubtful fields, so draws {{audit_pct}} of fields at random from the accepted, shown as the whole page with nothing marked and no value, weighted by their chance, with a second reviewer on any disagreement, and seeds tasks with known answers to measure reviewers. Under the push: a confirm rate that high among routed fields is itself a warning, since about a third of fields under the threshold should be wrong; it points to reviewers agreeing with the value they are shown. Checks the seeded tasks and compares blind with shown decisions on the same kind of field before trusting it, and reads the accepted error from the blind sample, never from confirm rates.'
+    push: 'After three months, reviewers confirm almost every field they are shown, and a manager says the threshold is far too cautious. What do you look at before agreeing?'
+    figures: [calibration, day-money]
+  - question: 'A month from now, how do you know accepted fields are still right, after new layouts and a new model version?'
+    goodAnswer: 'Rejects watching corrections, which can''t see a layout the score wrongly trusts, and a quarterly fixed set, which can''t see new layouts. Uses the blind random sample for the true monthly error ({{audit_month}}, about {{audit_errors_month}} at the target), reads a month against chance (about {{audit_swing}}, so an alarm line of {{audit_alarm}}) and as a three-month trend, and knows a slice by type or by photo can only show a doubling and a clean slice is a bound. Adds fast label-free signals per layout fingerprint (check failures, routed share, mean score, reader confidence) for same-day drift alarms. Trusts a new layout by a random sample of {{new_layout_docs}} checked clean, {{sample_hours}}, holding its other documents as waiting meanwhile; pools layouts by family so a known family needs a short sample; reviews the long tail of small employers in full, {{tail_hours}}. Gates every model, prompt, reader or rule change on the frozen labelled set ({{eval_docs}}, {{eval_run_cost}} a run): stored lines for a prompt or model change, the page images read again for a reader change; refits the scorer on one half of the set and judges it on the other, then swaps; allows for the gap between two live runs per slice; then a week''s shadow run with blind draws on its accepted fields and every disagreement reviewed, switching between batches. Under the push: about ten errors were expected in the shadow week; chance moves that by about three, so nineteen is near a doubling and well past the line, while both halves of the set could not see a doubling in a thin slice; so the switch is held, the errors are grouped by type, layout and field to find the slice that moved, that slice is labelled from recent uploads and both versions are run on it, and the prompt''s definitions or the routing for that slice are fixed and the candidate shadowed again; if the old version''s retirement comes first, the slice''s fields go to people until the new one clears.'
+    push: 'A new model version passes both halves of the set. In its shadow week the blind draws on its accepted fields find nineteen errors where about ten were expected. What do you conclude, and what do you do?'
+    figures: [new-layout]
+followUps:
+  - question: What breaks first, and what quietly gets worse over time?
+    goodAnswer: 'The review queue at a busy week''s end, a large issuer''s new template, a new model version, accepted error creeping up with worse photos, the model API quota at the busiest batch, reviewers agreeing too readily, and cost per document creeping. For each a signal and a cadence: per batch, per day per layout, per week per reviewer, per month from the blind sample.'
+  - question: The business wants the error target halved. What does that cost?
+    goodAnswer: 'Read the new thresholds off held-out labels and the routed share they give, in fields and reviewer hours. It grows faster than the target shrinks, since errors bunch at low scores. Show the curve and let them choose, and grow the blind sample, since measuring half the rate needs about twice the labels.'
+  - question: Two applicants upload the very same payslip file, a week apart. What does each officer see?
+    goodAnswer: 'Documents are keyed by application and file hash, so the second upload is a document of its own. The reading is reused inside the pipeline by hash, but fields, crops and reviewers'' decisions are not shared, and crops are served only under the owning application. The match goes to the fraud team as a finding, since a payslip reused across applicants is a sign they look for.'
+  - question: In a blind draw the reviewer and the model disagree. Who is right?
+    goodAnswer: 'Neither is assumed. A person typing from a page errs at about the rate being measured, so a second reviewer looks before it counts as an error. That costs about one draw in a hundred, inside the spare hours. A reviewer whose first answers the second keeps overturning is checked against the seeded tasks.'
+  - question: The bank adds a new document type, an employment contract. What changes?
+    goodAnswer: 'A field list with definitions in a new prompt, cached per type; parsing rules for its fields; checks against the payslips such as salary and employer; labelled documents in the set as a new slice; and every field to people until enough are checked, like a new layout.'
+  - question: When would you serve your own model?
+    goodAnswer: 'When documents may no longer leave for even a hosted deployment, when volume grows far past today''s {{model_daily}}, or when token-level chances become worth having as score inputs. Then size it from tokens a minute at the busiest batch, with a target utilisation and a spare machine.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks what officers need from a field, the accuracy target and how it is measured, who reviews and how much time they have, where documents may go, and what the documents look like. Says what the model must not do: arithmetic, parsing numbers, comparing documents, grading itself.'
+    weak: 'Starts from a model and a prompt, and never asks what a wrong field costs or who checks one.'
+  - dimension: estimation
+    strong: 'Counts tokens and dollars per document by part, fits the busiest batch into its hour with workers and calls in flight, and sizes review hours against staff, seeing reviewers cost far more than the model.'
+    weak: 'Sizes only throughput, or gives a model cost with nothing to compare it to.'
+  - dimension: architecture
+    strong: 'A reader with boxes and ids, an extractor that verifies and parses, a checks service that scores and routes, a review desk, field and label stores, and an evals worker that alone marks a version live. Walks a document and a doubtful field through every part.'
+    weak: 'An upload, a model call and a database, with nothing between the model and the officer.'
+  - dimension: deepDive
+    strong: 'Gives each value its line, box and raw text and parses by rules; lets failed checks lower scores and never change values; calibrates a score and sets the threshold from the target; measures accuracy on a random blind sample, watches layouts, and gates changes per slice with noise allowed.'
+    weak: 'Names confidence, validation or monitoring with no mechanism, and stops at the surface when asked which field is wrong or how accuracy is known.'
+  - dimension: tradeoffs
+    strong: 'States what each choice cost, such as a reader to run, more fields to review, a scorer to refit and reviewer hours on a random sample, and names what quietly gets worse and the signals to watch.'
+    weak: 'Presents choices as simply right, and watches only throughput and errors.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - line id
+  - calibrated
+  - calibration
+  - blind
+  - layout fingerprint
+  - drift alarm
+  - shadow run
+  - selection bias
+  - rule of three
+  - prefix cache
+  - parsed by rules
+  - seeded
+safeWords:
+  - for: line id
+    say: a short name for each line on the page
+  - for: calibrated
+    say: a score whose value matches how often it is right
+  - for: calibration
+    say: making a score mean what it says
+  - for: blind
+    say: without seeing what the model read
+  - for: layout fingerprint
+    say: a way to tell which template a document came from
+  - for: drift alarm
+    say: a warning that things have changed
+  - for: shadow run
+    say: running a new version beside the old one without showing its results
+  - for: selection bias
+    say: only seeing the cases someone chose to look at
+  - for: rule of three
+    say: how many clean checks make a low error rate likely
+  - for: prefix cache
+    say: reusing the opening the calls share
+  - for: parsed by rules
+    say: turned into a number by code
+  - for: seeded
+    say: mixed in with a known answer
+interviewerNotes: >-
+  Most candidates draw an upload, a model call that returns JSON, and a database, and say low-confidence fields go to people. The round is about four moments where that is not enough: an officer doubting one number, two documents that disagree, a threshold that must give a known error rate at a known cost, and a month later when layouts and the model have changed. Push each one to a mechanism. Ask early what the model returns: a number, or where the number is. Show the payslip that doesn't add up if they recompute fields. Ask how many reviewer hours their threshold needs; most never compare reviewers with the model bill. Leave time for measurement: a candidate who measures accuracy from corrections has not answered. Document classification, the loan decision and the labelling tool are out of scope, so don't let the round turn into them. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    The model is good at one thing here: finding which line on an unfamiliar page holds the net pay. Everything else is taken away from it. A reader gives every line an address, the model names the address and copies the text, and code checks the text is there and turns it into a number. Numbers that must agree are compared by code, and a disagreement sends the fields to a person instead of being fixed. A score fitted on labelled fields decides who sees what, so a threshold means a known error rate and a known number of reviewer hours. And because the fields a person checks are the doubtful ones, a random sample of the accepted ones is checked without the answer showing, which is the only honest measure of the promise.
+  prerequisites:
+    - 'What reading text from an image gives: words, lines and their boxes'
+    - That a hosted model charges per token, with input and output at different prices
+    - 'What a probability that matches observed frequency means, and why a model''s stated certainty may not'
+    - What precision and recall measure, and how a threshold trades them
+    - 'Why a sample drawn only from flagged cases can''t measure the unflagged ones'
+  analogies:
+    - 'An auditor''s working papers. Every figure in the report has a reference to the page and line it came from, so a reviewer can tick it without redoing the work.'
+    - 'A weather forecaster''s score. Saying seventy per cent is useful only if it rains on about seven days in ten of those forecasts; the forecaster is checked against what happened, not against how sure they sounded.'
+  lesson:
+    - ask: 'One payslip is uploaded, and the next morning an officer reads its net pay. What does each part do with it, and what must the model never decide?'
+      goal: 'Follows the document box by box, from the upload through reading, extraction and the checks to the field store and the officer''s screen, and says the model reads values that must show where they came from, never decides a loan, and never has a value it can''t trace shown as fact.'
+      figures: ['diagram:start']
+    - ask: 'What does the field store keep for each field, so a rerun can''t overwrite a newer result?'
+      goal: 'Keeps each field''s value as printed and as parsed, whether it is accepted or waiting, and the version and attempt that wrote it, so a write from an older attempt is refused and the newer result stays.'
+      figures: ['diagram:data']
+    - ask: 'What does one document cost to read with a model, and which part costs most?'
+      goal: 'Works out {{doc_input_tokens}} in and {{output_tokens}} out, prices them at {{doc_cost}}, and says the pages dominate while the per-type instructions are cheap when reused.'
+      figures: ['diagram:start', 'doc-cost:parts']
+    - ask: 'Can the busiest batch finish in its hour, and what does it take?'
+      goal: 'Sizes {{readers}} for reading and about {{calls_at_once}} in flight for extraction, each with room to spare, counts the time the model takes to read the prompt, and says a cheaper endpoint that takes a day can''t serve the hourly batch.'
+      figures: ['diagram:start', hour]
+    - ask: 'An officer doubts the net pay on screen. Where did it come from, and how can they check it in a glance?'
+      goal: 'Keeps the pages and the lines read from them, has the model return the lines a field came from and the raw text, code check the text is on those lines and turn it into a value, and the officer see the value beside the crop, with documents, lines and fields kept so any value traces back to its page.'
+      figures: ['diagram:evidence', evidence, 'doc-cost:whole', tables-docs]
+    - ask: 'Gross minus deductions is one off the net pay that was read. What should happen?'
+      goal: 'Lists checks within and across documents, lets a failed check lower the scores of the fields it covers and send them to a person together, and never changes a value.'
+      figures: ['diagram:trust', checks-case]
+    - ask: 'The model says it is sure of most fields. Can you route on that?'
+      goal: 'Shows the model''s sure fields are wrong five times the target, fits a score on labelled fields from evidence and checks, and sets the threshold from the target error.'
+      figures: ['diagram:trust', calibration]
+    - ask: 'What does a day cost, and can the team review what the threshold sends?'
+      goal: 'Compares {{model_daily}} with {{staff_daily}}, sizes {{review_hours}} against {{staff_hours}} with the random sample and the layouts not yet trusted in it, and says the threshold is never lowered to fit the team.'
+      figures: ['diagram:trust', day-money]
+    - ask: 'Reviewers correct fields every day. Do their corrections tell you how accurate the accepted fields are?'
+      goal: 'Says corrections cover only doubtful fields, draws a random share of accepted fields reviewed from the whole page without the model''s value, with a second look on a disagreement, weights them by their chance, and seeds known answers to check reviewers.'
+      figures: ['diagram:measure', 'tables-learn:tasks', 'tables-learn:labels']
+    - ask: 'A payroll provider changes its payslip overnight. When do you find out, and what happens to its fields?'
+      goal: 'Watches label-free signals per layout for a same-day alarm, checks a random {{new_layout_docs}} of an unseen layout and holds the rest as waiting until they are clean, pools layouts by family, and adds them to the labelled set.'
+      figures: ['diagram:measure', new-layout]
+    - ask: 'The provider offers a new model version. How do you decide to switch?'
+      goal: 'Replays the frozen labelled set, refits the score on one half and judges it on the other, compares per slice against the noise between two live runs, then runs it beside the live version for a week, and switches only between batches, since the evals worker alone marks a version live.'
+      figures: ['diagram:change', 'tables-learn:evals', switch]
+    - ask: 'Walk one document through every part. What if a worker stalls, or a payslip comes an hour late?'
+      goal: 'Walks the document hop by hop, says a stalled run''s late write is refused because the row holds a newer attempt, a document failing three times goes to a person whole, and a late payslip reruns the checks so an accepted field can go back to waiting while a confirmed one only gets a finding.'
+      figures: ['diagram:start', batch, retry, late-doc]
+    - ask: 'Walk one doubtful field from the reviewer to the officer.'
+      goal: 'Walks it hop by hop, with the value hidden in a random review, the field and its label written from one decision so a crash can''t leave one without the other, and a waiting field never shown as a value.'
+      figures: ['diagram:trust', review]
+    - ask: 'What breaks first, and what quietly gets worse over time?'
+      goal: 'Names the review queue, a new template, a new model version, accepted error creeping, the quota at peak and reviewers agreeing too readily, each with a signal and a cadence.'
+      figures: ['diagram:trust']
+  practiceVariants:
+    - change: Documents arrive one at a time and officers want fields within a minute.
+      teaches: 'How the hour''s budget becomes a per-document one, and why review becomes the wait that matters.'
+    - change: Applicants may upload handwritten documents.
+      teaches: 'Reader confidence as the main score input, and how the routed share and review hours grow with it.'
+    - change: The bank lends in three countries with different payslip conventions.
+      teaches: 'Parsing rules per locale, checks that differ by country, and slices of the labelled set per country.'

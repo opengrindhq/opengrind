@@ -1,0 +1,552 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  local: '09:00'
+  mondays: ['2026-10-19', '2026-10-26']
+  utc: ['08:00', '09:00']
+  series: ['s-410', 's-411']
+  users: ['u-310', 'u-944']
+  first_starts: ['2026-09-07 09:00', '2026-11-02 10:00']
+  last_ends: ['2026-11-01 00:00', '9999-12-31 00:00']
+  split_day: '2026-11-02'
+  moved_from: '2026-11-09 10:00'
+  moved_to: '2026-11-09 11:00'
+  cancelled_at: '2026-11-16 10:00'
+  versions: [1, 2, 3]
+  week: '2026-11-09'
+  delete_position: 4204
+  positions: [4180, 4203]
+  key: 'k-9f2c'
+  busy_from: ['2026-11-02 09:00', '2026-11-03 14:00']
+  busy_to: ['2026-11-02 10:00', '2026-11-03 15:00']
+
+figures:
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one person opens a week}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: views, role: answer, label: repeats worked out on each view}
+  - {id: invites, role: answer, label: telling every invitee}
+  - {id: sync, role: answer, label: devices staying in step}
+  - {id: busy, role: answer, label: free and busy times}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Device, kind: client, layer: 0, note: 'phone, laptop or web'}
+    - {id: gateway, label: API gateway, kind: edge, layer: 1, note: lets requests in}
+    - {id: events, label: Event service, kind: service, lane: write, layer: 2, note: 'keeps events, finds days', hover: 'Keeps each event or series once and works out the occurrences when a view asks for them'}
+    - {id: sync, label: Sync service, kind: service, lane: read, layer: 2, note: hands devices what's new, reveal: sync, hover: 'Hands a device what came after the place it last reached'}
+    - {id: freebusy, label: 'Free/busy service', kind: service, lane: read, layer: 2, note: says who is free, reveal: busy, hover: 'Checks permission, then reads busy blocks and nothing else'}
+    - id: store
+      label: Event store
+      kind: database
+      layer: 3
+      note: every event once
+      hover: 'Every event and series, with its rule and its zone'
+      compartments:
+      - title: each event or series
+        lines:
+        - {text: 'event id → one row', reveal: data}
+        - {text: 'title, zone, wall-clock start', reveal: data}
+        - {text: 'repeat rule, empty if single', reveal: data}
+        - {text: 'first start, last end', reveal: data}
+        - {text: 'version, up with each edit', reveal: invites}
+        - {text: 'retry mark → the event', reveal: invites}
+      - title: changed occurrences
+        lines:
+        - {text: 'series and its usual time → new time', reveal: views}
+        - {text: moved or cancelled, reveal: views}
+    - {id: copies, label: Read copies, kind: database, layer: 3, note: answer the views, reveal: views, hover: 'Copies of the store, so a week still opens when saving is down'}
+    - {id: outbox, label: Saved tasks, kind: queue, note: who must still hear, layer: 4, reveal: invites, hover: 'Written in the same transaction as the event, so no change is lost'}
+    - {id: fanout, label: Fan-out worker, kind: worker, lane: write, layer: 5, note: tells each invitee, reveal: invites, hover: 'Applies each change to every invitee, safely if it runs twice'}
+    - id: calstore
+      label: Calendar lists
+      kind: database
+      layer: 6
+      note: each calendar's changes
+      reveal: invites
+      hover: 'One growing list of changes for each calendar'
+      compartments:
+      - title: each calendar
+        lines:
+        - {text: 'invitee''s copy, newest version', reveal: invites}
+        - {text: 'place in the list → what changed', reveal: invites}
+        - {text: a delete is an entry too, reveal: sync}
+    - {id: busyidx, label: Busy times, kind: database, layer: 6, note: 'only when, never what', reveal: busy, hover: 'Only start, end and status of each busy block, for the coming months'}
+    - {id: push, label: Push gateway, kind: external, layer: 6, note: nudges a device, reveal: sync, hover: 'Nudges a device to come and ask. It carries no data.'}
+    edges:
+    - {from: client, to: gateway, label: asks}
+    - {from: gateway, to: events, label: opens or saves events}
+    - {from: events, to: store, label: saves and reads events}
+    - {from: store, to: copies, label: copies every save, reveal: views}
+    - {from: events, to: copies, label: reads a week, reveal: views}
+    - {from: store, to: outbox, label: saves the task too, reveal: invites}
+    - {from: outbox, to: fanout, label: hands out tasks, async: true, reveal: invites}
+    - {from: fanout, to: calstore, label: adds to each invitee's list, reveal: invites}
+    - {from: gateway, to: sync, label: catches a device up, reveal: sync}
+    - {from: sync, to: calstore, label: reads after a place, reveal: sync}
+    - {from: fanout, to: push, label: nudges devices, async: true, reveal: sync}
+    - {from: gateway, to: freebusy, label: 'who is free?', reveal: busy}
+    - {from: freebusy, to: busyidx, label: reads busy times, reveal: busy}
+    - {from: fanout, to: busyidx, label: rewrites busy times, reveal: busy}
+
+- id: load
+  form: chart
+  title: What the calendar is asked, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: New events per second, value: '{{write_qps}}', tone: accent}
+      - {label: Changes per second at peak, value: '{{peak_change_qps}}'}
+      - {label: Device pushes per second at peak, value: '{{peak_push_qps}}', tone: bad}
+      - {label: Views per second at peak, value: '{{peak_view_qps}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the calendar keeps
+  caption: 'Events, changed occurrences, invitee copies, each calendar''s list and busy blocks, with example rows'
+  reveal:
+  - {id: events, role: answer, label: one row for each event or series}
+  - {id: overrides, role: answer, label: occurrences that differ}
+  - {id: copies, role: answer, label: one copy for each invitee}
+  - {id: log, role: answer, label: a growing list for each calendar}
+  - {id: busy, role: answer, label: only busy blocks}
+  network:
+    style: tables
+    nodes:
+    - id: series-events
+      label: events
+      note: 'One row for a single event or a whole series. A view finds a calendar''s rows through an index by calendar and last end, written with the event for each invitee.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: The event or the series}
+        - {text: title, sub: text, note: Shown only to people who may see details}
+        - {text: zone, sub: text, note: The zone id the meeting is set in}
+        - {text: local_start, sub: text, note: Wall-clock start in that zone}
+        - {text: rule, sub: text, note: Empty for a single event}
+        - {text: first_start, sub: timestamp, badge: index, note: 'Earliest start, to find a window'}
+        - {text: last_end, sub: timestamp, note: Far in the future when the series has no end}
+        - {text: version, sub: int, note: Rises with every edit}
+      - title: example rows
+        columns: [event_id, zone, rule, first_start, last_end]
+        lines:
+        - cells: ['{{given.series[0]}}', Europe/London, weekly on Monday, '{{given.first_starts[0]}}', '{{given.last_ends[0]}}']
+        - cells: ['{{given.series[1]}}', Europe/London, weekly on Monday, '{{given.first_starts[1]}}', '{{given.last_ends[1]}}']
+    - id: overrides
+      label: overrides
+      note: 'One row for each occurrence that differs from its series.'
+      reveal: overrides
+      compartments:
+      - title: columns
+        lines:
+        - {text: series_id, sub: text, badge: pk, ref: events.event_id, note: The series it belongs to}
+        - {text: original_start, sub: local time, badge: pk, note: 'The wall-clock time the rule would have put it, in the series'' zone'}
+        - {text: new_start, sub: timestamp, note: 'Where it moved to, if it moved'}
+        - {text: state, sub: text, note: 'moved or cancelled'}
+      - title: example rows
+        columns: [series_id, original_start, new_start, state]
+        lines:
+        - cells: ['{{given.series[1]}}', '{{given.moved_from}}', '{{given.moved_to}}', moved]
+        - cells: ['{{given.series[1]}}', '{{given.cancelled_at}}', none, cancelled]
+    - id: attendees
+      label: attendees
+      note: 'One copy of an event in each invitee''s calendar, with their answer. Kept beside that calendar''s list, so the copy and its entry commit together.'
+      reveal: copies
+      compartments:
+      - title: columns
+        lines:
+        - {text: calendar_id, sub: text, badge: pk, note: The invitee}
+        - {text: event_id, sub: text, badge: pk, ref: events.event_id, note: The event or series}
+        - {text: version, sub: int, note: The newest version applied here}
+        - {text: answer, sub: text, note: 'accepted, declined or waiting'}
+      - title: example rows
+        columns: [calendar_id, event_id, version, answer]
+        lines:
+        - cells: ['{{given.users[0]}}', '{{given.series[1]}}', '{{given.versions[1]}}', accepted]
+        - cells: ['{{given.users[1]}}', '{{given.series[1]}}', '{{given.versions[1]}}', waiting]
+    - id: calendar-log
+      label: calendar_log
+      note: 'Appended to for each calendar. A device remembers the last position it read.'
+      reveal: log
+      compartments:
+      - title: columns
+        lines:
+        - {text: calendar_id, sub: text, badge: pk, note: Whose calendar}
+        - {text: position, sub: bigint, badge: pk, note: Grows by one with each entry}
+        - {text: event_id, sub: text, note: What changed}
+        - {text: version, sub: int, note: The version it brought}
+      - title: example rows
+        columns: [position, calendar_id, event_id, version]
+        lines:
+        - cells: ['{{given.positions[0]}}', '{{given.users[1]}}', '{{given.series[1]}}', '{{given.versions[0]}}']
+        - cells: ['{{given.positions[1]}}', '{{given.users[1]}}', '{{given.series[1]}}', '{{given.versions[1]}}']
+    - id: busy-blocks
+      label: busy_blocks
+      note: 'No titles, no places, no names: only when someone is busy.'
+      reveal: busy
+      compartments:
+      - title: columns
+        lines:
+        - {text: user_id, sub: text, badge: pk, note: Whose time}
+        - {text: start, sub: timestamp, badge: pk, note: When the block starts}
+        - {text: event_id, sub: text, badge: pk, note: 'Which event made it, so a change replaces its own blocks. Never returned to a caller.'}
+        - {text: end, sub: timestamp, note: When it ends}
+        - {text: status, sub: text, note: 'busy or tentative'}
+      - title: example rows
+        columns: [user_id, start, end, status]
+        lines:
+        - cells: ['{{given.users[0]}}', '{{given.busy_from[0]}}', '{{given.busy_to[0]}}', busy]
+        - cells: ['{{given.users[0]}}', '{{given.busy_from[1]}}', '{{given.busy_to[1]}}', busy]
+
+- id: open
+  form: sequence
+  title: Opening a week
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: events, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'week of {{given.week}}', detail: 'The device of {{given.users[1]}} asks for one window of days, the week of {{given.week}}.'}
+    - {from: gateway, to: events, label: pass on, detail: The gateway sends it to an event service server.}
+    - {from: events, to: store, label: what touches the week, detail: 'Through the index by calendar, it reads that calendar''s events and series whose last end is after the window''s start and whose first start is before its end, with the changed occurrences of each.'}
+    - {from: store, to: events, label: 'rows, {{given.series[1]}} too', reply: true, detail: 'The store returns a few dozen rows, among them the weekly {{given.series[1]}} and its occurrence moved from {{given.moved_from}} to {{given.moved_to}}.'}
+    - {from: events, label: work out the dates, detail: 'It applies each rule in the event''s own zone, then the changed occurrences, and keeps those inside the window.'}
+    - {from: events, to: gateway, label: 'moved to {{given.moved_to}}', reply: true, detail: 'It returns the occurrences, with each time in the viewer''s zone.'}
+    - {from: gateway, to: client, label: the week, reply: true, detail: The device draws the week.}
+
+- id: writes-down
+  form: sequence
+  title: Saving is down and a week still opens
+  reveal:
+  - {id: down, role: answer, label: a save while the store's main copy is down}
+  - {id: reads, role: answer, label: the same person opens a week}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: events, of: diagram}
+    - {id: store, of: diagram}
+    - {id: copies, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: save a meeting, detail: 'The device of {{given.users[1]}} saves a new meeting.'}
+    - {from: gateway, to: events, label: pass on, detail: The gateway sends it to an event service server.}
+    - {from: events, to: store, label: save it, lost: true, detail: 'The store''s main copy is down, so the save does not go through.'}
+    - {from: events, to: gateway, label: not saved, reply: true, detail: 'The service says the save failed. The device keeps the meeting and tries again later with the same retry mark.'}
+    - {from: gateway, to: client, label: try again later, reply: true, detail: Nothing half-saved is left behind.}
+    - {from: client, to: gateway, label: 'week of {{given.week}}', reveal: reads, detail: 'The same person opens the week of {{given.week}}.'}
+    - {from: gateway, to: events, label: pass on, reveal: reads, detail: The gateway sends it to an event service server.}
+    - {from: events, to: copies, label: what touches the week, reveal: reads, detail: 'Views read from copies of the store, which do not need the main copy.'}
+    - {from: copies, to: events, label: the rows, reply: true, reveal: reads, detail: 'A copy returns the rows. Had the device saved a moment ago, it would send the position its save returned, and a copy that has not reached it would pass the view to the main copy.'}
+    - {from: events, to: gateway, label: the week, reply: true, reveal: reads, detail: 'It works out the occurrences as usual.'}
+    - {from: gateway, to: client, label: the week, reply: true, reveal: reads, detail: 'The week opens while saving is down.'}
+
+- id: invite
+  form: sequence
+  title: Saving an invite and telling everyone
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: store, of: diagram}
+    - {id: outbox, of: diagram}
+    - {id: fanout, of: diagram}
+    - {id: calstore, of: diagram}
+    - {id: push, of: diagram}
+    messages:
+    - {from: events, label: 'key seen?', detail: 'A device''s post arrives with a key it made once for this create and sends on every retry. A repeat of the same key returns the first answer.'}
+    - {from: events, to: store, label: 'version {{given.versions[1]}}', detail: 'One transaction writes the event with its new version and one row in the outbox saying who must hear.'}
+    - {from: store, to: outbox, label: with it, detail: 'The outbox row is committed with the event, so there is no moment where one exists without the other.'}
+    - {from: outbox, to: fanout, label: next task, async: true, detail: 'A worker reads the next row. If it crashes, the row is still there and another worker reads it again.'}
+    - {from: fanout, label: 'newer?', detail: 'For each invitee it applies the change only if the version is newer than the copy it holds, and a unique key on calendar, event and version stops a repeat.'}
+    - {from: fanout, to: calstore, label: 'add {{given.positions[1]}}', detail: 'It adds an entry to that calendar''s list. The largest invite, {{all_hands}}, takes about {{fanout_s}} on one lane. It also rewrites that person''s busy blocks.'}
+    - {from: fanout, to: push, label: nudge, async: true, detail: The push gateway nudges each device to come and ask. The nudge holds no data.}
+
+- id: sync
+  form: sequence
+  title: A device catching up
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: sync, of: diagram}
+    - {id: calstore, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'changes after {{given.positions[0]}}', detail: 'The device sends the position it last reached, kept in its own storage.'}
+    - {from: gateway, to: sync, label: pass on, detail: The gateway sends it to a sync server.}
+    - {from: sync, to: calstore, label: 'after {{given.positions[0]}}', detail: 'It reads that calendar''s entries with a position above the one sent.'}
+    - {from: calstore, to: sync, label: 'up to {{given.positions[1]}}', reply: true, detail: 'The list returns the changes, in order.'}
+    - {from: sync, to: gateway, label: 'changes, now {{given.positions[1]}}', reply: true, detail: 'It returns the changes and the new position.'}
+    - {from: gateway, to: client, label: changes, reply: true, detail: The device receives them.}
+    - {from: client, label: 'keep {{given.positions[1]}}', detail: 'The device applies each change by event id and version, so a change it already has does nothing. Then it keeps the new position.'}
+
+- id: delete
+  form: sequence
+  title: Deleting a meeting while a phone is away
+  reveal:
+  - {id: delete, role: answer, label: the organizer deletes it}
+  - {id: after, role: answer, label: an invitee's phone catches up}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: store, of: diagram}
+    - {id: outbox, of: diagram}
+    - {id: fanout, of: diagram}
+    - {id: calstore, of: diagram}
+    - {id: sync, of: diagram}
+    messages:
+    - {from: events, label: delete, detail: 'The organizer, {{given.users[0]}}, deletes the weekly meeting. Deleting is a change, so it goes the way saves go.'}
+    - {from: events, to: store, label: 'version {{given.versions[2]}}', detail: 'One transaction removes the series and saves the task saying who must hear, with a new version.'}
+    - {from: store, to: outbox, label: the task, detail: 'The task is committed with the delete.'}
+    - {from: outbox, to: fanout, label: next task, async: true, detail: 'A worker picks up the task, as for any change.'}
+    - {from: fanout, to: calstore, label: 'add {{given.delete_position}}', detail: 'For each invitee it removes the copy and adds entry {{given.delete_position}} saying the meeting is gone, with its version. It also rewrites their busy blocks.'}
+    - {from: sync, to: calstore, label: 'after {{given.positions[1]}}', reveal: after, detail: 'The phone of {{given.users[1]}} was off. Back on, it asks the sync service for what came after {{given.positions[1]}}, the place it last reached.'}
+    - {from: calstore, to: sync, label: 'gone, {{given.delete_position}}', reply: true, reveal: after, detail: 'The delete is an entry like any other, so it is there to read. The phone gets it with the new place and removes the meeting, rather than never learning it was there.'}
+- id: lookup
+  form: sequence
+  title: Looking up when a group is free
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: freebusy, of: diagram}
+    - {id: busyidx, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'is {{given.users[0]}} free?', detail: The device names the people and a window.}
+    - {from: gateway, to: freebusy, label: pass on, detail: The gateway sends it to a free/busy server.}
+    - {from: freebusy, label: 'may the caller see?', detail: 'For each person it checks the caller''s permission first. A person the caller may not see is left out before any read.'}
+    - {from: freebusy, to: busyidx, label: 'blocks of {{given.users[0]}}', detail: 'It reads the busy blocks of each allowed person in the window. These rows hold no titles.'}
+    - {from: busyidx, to: freebusy, label: two busy blocks, reply: true, detail: 'The index returns start, end and status.'}
+    - {from: freebusy, label: join them up, detail: 'It merges the blocks into one list of busy spans.'}
+    - {from: freebusy, to: gateway, label: busy spans, reply: true, detail: 'The answer is busy spans and nothing else.'}
+    - {from: gateway, to: client, label: busy spans, reply: true, detail: The device draws the free gaps.}
+
+- id: eager
+  form: chart
+  title: Stored occurrences against stored events
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Events kept, value: '{{total_events}}', tone: accent}
+      - {label: 'Of them, series', value: '{{recurring_events}}'}
+      - {label: Rows if every occurrence were stored, value: '{{eager_rows}}', tone: bad}
+
+- id: clock
+  form: row
+  title: One weekly meeting across a clock change
+  reveal:
+  - {id: case, role: example, label: the same meeting on two Mondays}
+  - {id: fixed, role: answer, label: kept as a fixed time in UTC}
+  - {id: rule, role: answer, label: kept as a rule and a zone}
+  row:
+    strips:
+    - label: 'What London wants each Monday'
+      cells:
+      - {text: '{{given.local}}', sub: '{{given.mondays[0]}}'}
+      - {text: '{{given.local}}', sub: '{{given.mondays[1]}}'}
+    - label: Kept as a fixed time in UTC
+      reveal: fixed
+      cells:
+      - {text: '{{given.utc[0]}}', sub: 'shows as {{given.local}}', tone: good}
+      - {text: '{{given.utc[0]}}', sub: 'shows as {{given.utc[0]}}', tone: bad}
+      then: The meeting moves an hour in London
+    - label: Kept as a rule and a zone
+      reveal: rule
+      cells:
+      - {text: '{{given.utc[0]}}', sub: 'shows as {{given.local}}', tone: good}
+      - {text: '{{given.utc[1]}}', sub: 'shows as {{given.local}}', tone: good}
+      then: The local time holds and the time in UTC moves
+
+- id: split
+  form: row
+  title: Editing this and all later occurrences
+  reveal:
+  - {id: case, role: example, label: a person edits an occurrence and the ones after it}
+  - {id: result, role: answer, label: the series after the edit}
+  row:
+    strips:
+    - label: One weekly series
+      cells:
+      - {text: '{{given.series[0]}}', sub: 'from {{given.first_starts[0]}}, no end'}
+    - label: The edit
+      cells:
+      - {text: this and all later, sub: 'from {{given.split_day}}, an hour later'}
+    - label: After the edit
+      reveal: result
+      cells:
+      - {text: '{{given.series[0]}}', sub: 'ends {{given.last_ends[0]}}', tone: muted}
+      - {text: '{{given.series[1]}}', sub: 'starts {{given.first_starts[1]}}', tone: good}
+      then: Earlier meetings are untouched
+
+- id: retry
+  form: sequence
+  title: A create whose answer is lost on the way
+  reveal:
+  - {id: first, role: setup, label: a create whose answer never arrives}
+  - {id: again, role: answer, label: the device tries again}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: events, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'create, key {{given.key}}'}
+    - {from: gateway, to: events, label: pass on}
+    - {from: events, to: store, label: save the event}
+    - {from: store, to: events, label: ok, reply: true}
+    - {from: events, to: gateway, label: created, reply: true, lost: true}
+    - {from: client, to: gateway, label: 'retry, key {{given.key}}', reveal: again}
+    - {from: gateway, to: events, label: pass on, reveal: again}
+    - {from: events, to: store, label: key seen, reveal: again}
+    - {from: store, to: events, label: 'the same {{given.series[1]}}', reply: true, reveal: again}
+    - {from: events, to: gateway, label: created, reply: true, reveal: again}
+    - {from: gateway, to: client, label: created, reply: true, reveal: again}
+
+- id: arrivals
+  form: row
+  title: Updates arriving at one invitee
+  reveal:
+  - {id: arrive, role: example, label: 'what reaches one copy, in order'}
+  - {id: kept, role: answer, label: what the copy does with each}
+  row:
+    strips:
+    - label: What arrives, in order
+      cells:
+      - {text: 'edit {{given.versions[1]}}', sub: first to arrive}
+      - {text: 'edit {{given.versions[1]}}', sub: delivered again}
+      - {text: 'edit {{given.versions[0]}}', sub: arrives late}
+    - label: What the copy does
+      reveal: kept
+      cells:
+      - {text: applied, tone: good}
+      - {text: dropped, sub: already seen, tone: muted}
+      - {text: dropped, sub: older than held, tone: muted}
+
+- id: halfway
+  form: sequence
+  title: A worker that stops halfway through the invitees
+  reveal:
+  - {id: crash, role: answer, label: the first worker dies partway}
+  - {id: again, role: answer, label: another worker reads the same task}
+  sequence:
+    actors:
+    - {id: outbox, of: diagram}
+    - {id: fanout, of: diagram}
+    - {id: calstore, of: diagram}
+    messages:
+    - {from: outbox, to: fanout, label: '{{given.series[1]}}, version {{given.versions[1]}}', detail: A worker reads the task.}
+    - {from: fanout, to: calstore, label: 'copy and entry, {{given.users[0]}}', detail: 'The copy and its list entry are written in one transaction.'}
+    - {from: fanout, to: calstore, label: 'copy and entry, {{given.users[1]}}', lost: true, detail: The worker dies before this one.}
+    - {from: outbox, to: fanout, label: the same task, reveal: again, detail: 'The task was not marked done, so another worker reads it.'}
+    - {from: fanout, to: calstore, label: '{{given.users[0]}} has it, skip', reveal: again, detail: 'That copy already holds version {{given.versions[1]}}, so nothing is written twice.'}
+    - {from: fanout, to: calstore, label: 'copy and entry, {{given.users[1]}}', reveal: again, detail: 'The other invitee gets both. The busy blocks of every invitee are replaced from the event as it stands, so doing it twice gives the same blocks.'}
+    - {from: fanout, to: outbox, label: done, reveal: again, detail: Only now is the task marked done.}
+
+- id: gap
+  form: chart
+  title: Time away against the time kept
+  reveal:
+  - {id: days, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Days the list of changes is kept, value: '{{log_days}}', tone: accent}
+      - {label: Longest a phone stays offline, value: '{{offline_days}}', tone: bad}
+
+- id: comeback
+  form: network
+  title: A device that comes back after a gap
+  reveal:
+  - {id: paths, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: back, label: A device comes back, kind: state}
+    - {id: known, label: 'Its place still kept?', kind: decision}
+    - {id: pull, label: Pull what came after}
+    - {id: apply, label: Apply by event and version}
+    - {id: full, label: Fetch everything again, tone: bad}
+    - {id: done, label: In step again, kind: end, tone: good}
+    edges:
+    - {from: back, to: known}
+    - {from: known, to: pull, label: 'yes'}
+    - {from: known, to: full, label: 'no'}
+    - {from: pull, to: apply}
+    - {from: apply, to: done}
+    - {from: full, to: done}
+
+- id: onfly
+  form: chart
+  title: Working out a lookup from rules, to scale
+  reveal:
+  - {id: costs, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One view of one person, value: '{{view_cpu_ms}}', tone: accent}
+      - {label: An average lookup, value: '{{onfly_lookup_ms}}'}
+      - {label: The largest lookup, value: '{{onfly_group_ms}}', tone: bad}
+
+- id: busy-decide
+  form: network
+  title: 'One free/busy lookup, person by person'
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: ask, label: A lookup for a group and a window, kind: state}
+    - {id: allowed, label: 'May the caller see this person?', kind: decision}
+    - {id: skip, label: Nothing shown for them, kind: end, tone: bad}
+    - {id: read, label: Read their busy blocks}
+    - {id: merge, label: Merge the blocks}
+    - {id: done, label: Busy spans only, kind: end, tone: good}
+    edges:
+    - {from: ask, to: allowed}
+    - {from: allowed, to: skip, label: 'no'}
+    - {from: allowed, to: read, label: 'yes'}
+    - {from: read, to: merge}
+    - {from: merge, to: done}

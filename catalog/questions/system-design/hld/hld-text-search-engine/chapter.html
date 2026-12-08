@@ -1,0 +1,250 @@
+<section step="1">
+<p>Everyone knows the word for this: an inverted index, a list for every word of the documents that hold it. Knowing the word is not the answer. The hard parts are what happens around that list when there are a billion documents and thousands of them change every second: how a change gets into a structure that is built to be read, not written; how a deleted document stops being found; where the lists live when no machine can hold them; how a search that asks a hundred machines stays fast when one of them is slow; and how the best ten results are found without scoring millions. A strong answer can say, for each of those, exactly what happens. So we start by asking what is searched, how fresh it must be, and how fast.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How big is the collection, and what is in a document?</p><p><b>Interviewer:</b> About {{docs}}: company files, manuals and pages, many of them long files whose text has to be pulled out first. Once extracted, a document averages about {{doc_bytes}} of text.</p></div>
+<div class="talk"><p><b>You:</b> How many searches, and how fast must they be?</p><p><b>Interviewer:</b> About {{peak_qps}} at peak. A search should come back in well under a tenth of a second, and the slowest one in a hundred under two tenths.</p></div>
+<div class="talk"><p><b>You:</b> How often do documents change, and how soon must a change show?</p><p><b>Interviewer:</b> About {{changes_s}} are added, edited or deleted at peak. Someone who saves a document and searches for it should find it. Everyone else should see a change within a couple of seconds.</p></div>
+<div class="talk"><p><b>You:</b> Where do documents live? Is the index the only copy?</p><p><b>Interviewer:</b> They live in a document store, which gives each one a version that rises on every save and tells us of every change. The index is never the only copy.</p></div>
+<div class="talk"><p><b>You:</b> What is a good result: matching words, or something more?</p><p><b>Interviewer:</b> Matching words first, then whatever makes a result more useful: a match in the title, words close together, how recent and how often opened. Results are a ranked page of ten, with a title and the lines that matched.</p></div>
+
+<h3>What we will build</h3>
+<p>A search service over one large, changing collection. It must:</p>
+<ul>
+<li>Take every add, edit and delete from the document store, and make it searchable.</li>
+<li>Find the documents that hold a query's words, phrases included, and rank them.</li>
+<li>Return a page of results with titles and matching lines.</li>
+<li>Grow with the collection by adding machines, and rebuild the whole index without stopping searches.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> Most searches in a few tens of milliseconds, the slowest one in a hundred under two hundred.</li>
+<li><b>Fresh.</b> A change can be found within {{visible_s}} of being saved, and at once by the person who saved it.</li>
+<li><b>Never wrong for long about deletes.</b> A deleted document stops being returned within {{visible_s}}, plus at most {{refresh_s}} more from a cached page, and an old version never comes back.</li>
+<li><b>Available.</b> Losing a machine loses no searches, only a little speed.</li>
+</ul>
+<p>We leave out who may see which document (a filter on every search, a follow-up), spelling fixes, suggestions as you type, and fetching pages from the web: documents arrive from the store already. The index is a fast copy, and the store is the truth.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few about the machines and the index.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The text is {{text_bytes}}, and the index, with the positions of every word and the text kept for snippets, is about half that, {{index_bytes}}. A shard should stay near {{shard_target}}, so a node can hold a few and a lost copy is restored in minutes. That makes {{shards}}, each about {{shard_bytes}} and {{shard_docs}}.</p>
+<p>The surprise is what sizes the fleet. Each search asks every shard, so {{peak_qps}} becomes {{shard_requests}}. At {{shard_ms}} each, that keeps {{query_cores}} busy. At half of {{node_cores}} a node, that is {{nodes_for_cpu}}. Holding {{min_copies}} of the index in memory needs only {{nodes_for_memory}}. {{fig:load}} puts them side by side. Searches decide, and a tenth more for failures and growth makes {{nodes}}. Shard size is the lever here: fewer, larger shards would mean fewer requests for each search and a shorter wait on the slowest, but each would take longer to search, restore and merge, and a node would hold fewer of them. Their memory then holds {{copies}} of each shard, and the extra copies are not waste: each one answers its share of the searches. The {{shard_ms}} itself is not free either. It holds only because a shard can skip most of what a broad search matches, which is the last deep dive.</p>
+<p>The index nodes are not the only tier. The query service sends {{shard_requests}} and merges the answers; at {{query_node_qps}} for each node it needs {{query_nodes}} with spares. The re-ranker scores {{rerank_rate}}, a fleet of its own, sized the same way. Neither holds any index, so both grow by adding machines.</p>
+<figure data-figure="load"></figure>
+<p>Changes are small by comparison. {{changes_s}} over {{shards}} is {{shard_changes}} for each shard, and each copy indexes them itself. Changes average about a third of the peak over a week, so the log keeps about {{log_bytes}} for {{log_days}}, which is what lets a lost copy catch up instead of starting over.</p>
+
+<h3>The API</h3>
+<p>Two calls face outward. The document store tells the ingest service of changes; it never calls the index directly.</p>
+<pre><code>search(query, page, after_offset?)
+  returns: results with id, title, lines that matched, score</code></pre>
+<p class="note"><code>after_offset</code> is optional: a partition and an offset. The editing app passes the one its last save was given, and the search waits, briefly, until a copy of that partition's shard has made it searchable.</p>
+<pre><code>change(doc_id, version, op, file)
+  op: upsert or delete
+  returns: accepted; later, a notice with the partition and offset</code></pre>
+<p class="note">The version comes from the document store. The index never makes one up, so every copy of a shard agrees which change is newer.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>change_log</code> is the only way into the index: every change is a row with an offset, the document, its version and the text. <code>postings</code> is the inverted index itself, inside one segment: for each word, its posting list, the documents that hold it, how often, and where. Documents are numbered inside a segment and stored as gaps from the one before, which is why a document's entry in a list takes about {{posting_bytes}} without positions. <code>segments</code> lists one shard's segments, which are never changed once written; only the list of deleted documents beside each one grows. <code>doc_versions</code> holds the newest version each shard has applied for each document, deleted ones included. A deleted document's row is its tombstone. To find a document's live copy the shard looks up its id like a word, so merges never have to update this table. And <code>shard_map</code> says where each copy lives and how far through the log it is.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. It has two paths that meet only at the index nodes. In the upper half, changes: an editing app saves to the document store, the store reports the change, and the ingest service pulls the text out of the file and appends it to the change log, in the partition of the document's shard. Every copy of that shard reads its partition in order and indexes it itself. In the lower half, searches: the query service holds the shard map from the cluster manager, asks one copy of every shard, merges their answers and has the best re-ranked. The file store and the rebuild job are how a copy is restored and how the whole index is built again. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>How the copies of a shard stay the same is the first real choice, and {{fig:copying}} compares the three common answers.</p>
+<figure id="copying"><table class="compare">
+<thead><tr><th>One copy indexes, sends changes to the others</th><th>One copy indexes, ships its files</th><th class="picked">Every copy reads the log<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One place decides the order</li></ul></td><td><ul><li>Words split only once</li><li>Copies hold identical files</li></ul></td><td class="picked"><ul><li>No leader to fail over</li><li>The log already decides the order and keeps it for a week</li><li>A copy that falls behind just reads faster</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The leader is a bottleneck and a failover</li><li>Two places that must agree</li></ul></td><td><ul><li>Others see a change only after a file is shipped, later</li><li>Every merge is shipped too</li></ul></td><td class="picked"><ul><li>Every copy splits the same text</li><li>Copies' files differ, though their contents don't</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a shard's copies the same</figcaption></figure>
+<p>We take the log. At {{shard_changes}} for each shard, splitting the same text on {{copies}} is a few per cent of one core, and in return every copy is equal: any can answer, any can die, and none waits on another. The cost is that two copies can be a refresh apart, so two searches a second apart could disagree. The query service picks copies by a hash of the person's session, so one person's searches and pages go to the same copies while they stay healthy.</p>
+
+<h3>An edit becomes searchable</h3>
+<p>{{fig:index-path}} follows one edit. Notice where the change becomes safe: at step 5, when the log has stored it on several machines. Nothing before that is promised, and nothing after it can lose it, because a copy that crashes reads again from the last offset its files reached. Notice too that the index nodes never take writes from anyone. They pull from the log in order, check the version, and refresh about every {{refresh_s}}. Extracting the text and storing it in the log take about {{pipeline_s}}, so a change is searchable for everyone within {{visible_s}}. The save in step 1 returns at once. The offset in step 6 reaches the editing app a moment later, as a notice, and is how the person who saved sees their change at once.</p>
+<figure data-figure="index-path"></figure>
+
+<h3>A search</h3>
+<p>{{fig:search-path}} is the path that runs {{peak_qps}} at peak. Step 2 happens in memory: the query service already has the map. Step 4 is the fan-out, one request to each of {{shards}} at once, and the reply in step 6 is small, ids and scores, never documents. The query service merges {{merged_candidates}} into the best {{rerank_n}}, has those re-scored, and only then fetches titles and lines for the ten it shows. Why every shard is asked, and what one slow shard does to this path, are the third and fourth deep dives.</p>
+<figure data-figure="search-path"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Getting changes into an index built for reading. Edits and deletes that arrive late or twice. Splitting the index across machines, and growing it. A search that waits on a hundred machines. And ranking without scoring everything.</p>
+
+<h3>Building the index from changes</h3>
+<p>An inverted index is built for reading: each word's list is sorted and packed tight. Inserting one document into it means changing hundreds of those lists in the middle, on disk, while searches read them. Rewriting the whole index for every change is out of the question at {{shard_changes}} a shard. So the index is never changed. A shard is a set of segments, each a small complete index of its own that is written once and then only read. New documents go into a buffer in memory. Every {{refresh_s}}, the buffer is written out as a new segment of about {{segment_bytes}}, and searches start to read it. A search asks every segment of the shard and merges their answers.</p>
+<p>That would add a new segment every second, thousands an hour, and a search pays for each one. So a background merge waits until {{merge_factor}} of about the same size exist and writes them out as one, which in time is merged with others of its size. {{fig:segments}} shows one shard over a few seconds.</p>
+<figure data-figure="segments"></figure>
+<p>No merge writes a segment over {{max_segment}}, so a merge never rewrites the whole shard or needs twice its disk. Each byte is then rewritten about {{merge_levels}} on its way into a largest segment, so a copy writes {{merge_write}} a second for merging, which no disk notices. And a shard holds at most about {{live_segments}}, so the cost of asking every segment stays bounded. The merge is also where deleted documents finally go: it copies only the live ones, so their space comes back.</p>
+<p>What goes into a segment is decided by how text is split into words, and the same splitting must be applied to every query, or they won't meet. Text is cut at spaces and punctuation, lower-cased, and each word cut to its stem, so "resetting" finds "reset". Stemming finds more but sometimes joins words that mean different things, so the original word is indexed too, and an exact match scores higher. Common words such as "the" are kept: they are cheap in a compressed list, and a phrase needs them. A phrase is checked from positions. The documents holding every word are found first, then a document matches only if the positions line up, each word one place after the last.</p>
+<p>Extraction is the slow and fragile step. A long file can take seconds, and some files are broken or locked. The ingest service gives each file a time limit, retries a failure a few times, then parks it with an alert and indexes the title and fields alone, so one bad file never blocks the documents behind it in its partition.</p>
+<figure id="building"><table class="compare">
+<thead><tr><th>Change the lists in place</th><th>Rebuild the whole index often</th><th class="picked">Small segments, merged<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One index, one place to read</li></ul></td><td><ul><li>Simple, and every build is tightly packed</li></ul></td><td class="picked"><ul><li>A change is searchable within {{refresh_s}}</li><li>Nothing a search reads ever changes under it</li><li>A crash loses only the buffer, which the log replays</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Hundreds of lists change for every document</li><li>Searches and writes fight over the same pages</li></ul></td><td><ul><li>Stale by a whole rebuild, about {{rebuild_min}} of indexing at best</li><li>Rereads {{text_bytes}} each time</li></ul></td><td class="picked"><ul><li>A search asks up to {{live_segments}} for each shard</li><li>Merges take processor time and evict cached files</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get changes into the index</figcaption></figure>
+<p>{{fig:building}} compares the three. <b>We choose small segments that are merged in the background.</b> It is the only one that gives {{visible_s}} freshness and keeps what searches read unchanging, and its costs are bounded by the merge factor. Merges are throttled, and run at a lower priority than searches, so a big one can't take the cores a search needs.</p>
+<p>Durability comes from the log, not from the segments. A refresh makes a segment searchable but doesn't force it to disk. Every half minute or so a copy commits its files to disk with the last offset they hold, and after a crash it replays from that offset, under a thousand changes at {{shard_changes}}. Each copy also uploads its new segment files to the file store every hour, with the last offset they hold. A copy that dies is replaced by copying those files, which takes about {{restore_time}}, then replaying at most {{replay_docs}} from the log, which takes about {{replay_time}}. The other copies answer meanwhile. The new copy appears in the map as catching up, and gets searches only once it has reached the head of its partition.</p>
+<p>{{fig:restore}} follows one such replacement on the map: the files from the file store, the changes after their offset from the log, and only then searches.</p>
+<figure data-figure="restore"></figure>
+<div class="talk"><p><b>Interviewer:</b> Why not refresh every ten milliseconds, so changes show at once?</p><p><b>You:</b> Each refresh writes a segment, so a hundred a second means segments of a few documents each, a merge running all the time, and searches asking far more segments. A second is about where people stop noticing. For the one person who needs their change at once, the search waits for that shard's next refresh instead of making every shard refresh faster.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Merges fall behind,</b> after a burst of edits. Segments pile up and searches slow down. Watch segments per shard against {{live_segments}}, and give merges more room before searches feel it.</li>
+<li><b>A merge evicts the files searches use.</b> A large merge reads and writes many gigabytes through the same memory. It reads and writes past the cache where the operating system allows it.</li>
+<li><b>The log loses changes it was meant to keep,</b> because its week ran out while a copy was down. That copy can't catch up from the log, so it is rebuilt from a healthy copy's files instead.</li>
+</ul>
+
+<h3>Edits and deletes that arrive out of order</h3>
+<p>An edit is a delete and an add: the old version is marked deleted in its segment's list of deleted documents, and the new text goes into the buffer. A search skips what is marked. That part is easy. The hard part is order. The store reports changes through retries and parallel workers, so a shard can read an older edit after a newer one, or a resent edit after the document was deleted. Applying changes as they arrive puts old text back, or brings a deleted manual back to life. {{fig:late-change}} shows three changes to one manual, in the order one shard reads them.</p>
+<figure data-figure="late-change"></figure>
+<p>The version decides. Each shard keeps <code>doc_versions</code>, the newest version it has applied for each document. A change with a lower or equal version is dropped. A delete doesn't remove the row: it keeps the delete's version and marks it deleted, so a late edit from before the delete is still refused. Because every copy reads the same log and applies the same rule, every copy ends in the same state, whatever order the changes came in.</p>
+<figure id="ordering"><table class="compare">
+<thead><tr><th>Apply in arrival order</th><th>One writer for each document, upstream</th><th class="picked">The store's version, checked at the shard<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Changes leave in order</li></ul></td><td class="picked"><ul><li>Any order of arrival ends the same</li><li>A resend is harmless</li><li>Copies agree with no coordination</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A late retry puts old text back</li><li>A resend brings a deleted document back</li></ul></td><td><ul><li>Order can still break between the store and that writer</li><li>A lock for every document</li></ul></td><td class="picked"><ul><li>A row kept for every deleted document</li><li>Needs the store to give versions</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a late change from winning</figcaption></figure>
+<p>{{fig:ordering}} compares them. <b>We choose the store's version, checked at the shard.</b> It is the only one that is right whatever the order, and it costs one small row for each document, deleted or not. A deleted document's row must outlive anything that could still bring an older change: replays from the log, which keeps {{log_days}}, and the store's own retries, which append an old change to the log as new. So the store gives up retrying a report well inside that time, the ingest service refuses a report older than that, and the row goes after {{log_days}}.</p>
+<p>The other half of freshness is the person who just saved. A shard makes their change searchable within {{refresh_s}} of reading it, but their next search may arrive sooner. So the save returns the change's offset, and the editing app passes it with the next search. The query service sends it on to that document's shard only, to a copy whose offset in the map has already passed it if the person's usual copy is behind, and a copy that has read the change but not yet made it searchable waits for its next refresh before it answers, at most {{refresh_s}}. Every other shard answers as usual, and every other person's search never waits. The offset comes only once the text is extracted and logged, so a search made sooner carries the document's id and the version the save returned instead: that shard's copy waits a short while to apply that version, and if a long file is still being extracted, the app marks the document as still being indexed rather than pretend it is not there.</p>
+<p>{{fig:own-search}} shows that search: only the edited document's shard is told the offset, and only it may wait.</p>
+<figure data-figure="own-search"></figure>
+<div class="talk"><p><b>Interviewer:</b> A popular manual is deleted, but it is still in a segment for hours until a merge. Is it found?</p><p><b>You:</b> No. Searches skip any document marked in its segment's list of deleted documents, so it is gone the moment the delete is refreshed. It still takes space and a little time to skip until a merge drops it. Segments where many documents are marked deleted are merged sooner for that reason, even if they are not yet the same size as others.</p></div>
+<p>{{fig:delete}} walks a delete from the editing app to the next search, which no longer finds the manual though its words are still in a segment.</p>
+<figure data-figure="delete"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A rebuild sees one document twice,</b> once from its bulk read of the store and once from the log. The new index applies the same version rule, so whichever is newer wins, in either order.</li>
+<li><b>The store's versions go backwards,</b> after a restore of the store from a backup. Every change is then refused as old. Versions must come from the store's own counter, never from a clock, and a restore of the store means a rebuild of the index.</li>
+<li><b>Deletes outnumber the live documents</b> in a segment. Skipping them costs every search a little. Merge on the share deleted, not only on size.</li>
+</ul>
+
+<h3>Splitting the index across machines</h3>
+<p>{{index_bytes}} doesn't fit on one machine, and {{peak_qps}} wouldn't fit even if it did, so the index is split. There are two ways. Split by document, and each shard is a small complete index of its own documents. A search must ask every shard, and each sends back its best few. Split by word, and each shard holds whole lists for some words. A search asks only the shards of its words, which sounds far cheaper. {{fig:split}} shows one search and one edit under each.</p>
+<figure data-figure="split"></figure>
+<p>Splitting by word fails twice. A common word's list, if one shard holds it, is {{common_postings}}, and to match it against the other words, that list has to be read and sent to wherever the lists meet, for every search that uses it. And an edit to one document touches every word it holds, about {{doc_terms}}, which lands on {{term_write_shards}}. The index as a whole then takes in {{term_shard_writes}} across its shards, not {{changes_s}}, and nearly every shard sees nearly every edit, where splitting by document gives each shard only its own {{shard_changes}}. A delete, a version check and a refresh then need agreement across many shards at once.</p>
+<figure id="splitting"><table class="compare">
+<thead><tr><th></th><th class="picked">By document<span>chosen</span></th><th>By word</th></tr></thead>
+<tbody>
+<tr><td><b>Shards one search asks</b></td><td class="picked bad">{{shards}}</td><td class="good">One for each word</td></tr>
+<tr><td><b>What a shard sends back</b></td><td class="picked good">Its best {{top_k}}</td><td class="bad">Whole lists, up to {{common_postings}}</td></tr>
+<tr><td><b>Shards one edit touches</b></td><td class="picked good">One, and its copies</td><td class="bad">{{term_write_shards}}</td></tr>
+<tr><td><b>Balance</b></td><td class="picked good">Even, by a hash of the id</td><td class="bad">Common words make hot shards</td></tr>
+<tr><td><b>Losing a shard</b></td><td class="picked good">Some documents missing from results</td><td class="bad">Every search with those words fails</td></tr>
+</tbody></table><figcaption>Splitting by document against splitting by word</figcaption></figure>
+<p>{{fig:splitting}} puts them side by side. <b>We choose to split by document, by a hash of the document's id.</b> The fan-out to every shard is its whole cost, and it is a cost in processor time we already sized the fleet for, and in waiting on the slowest shard, which the next deep dive deals with. Everything else, edits, deletes, balance and failures, stays local to one shard.</p>
+<p>The collection grows, so the number of shards must too. There are three ways, and {{fig:growing}} compares them. Start with many more shards than nodes, and growth is only moving shards to new nodes; but every search asks every shard, so a fleet started at several times {{shards}} pays several times the fan-out and the wait on the slowest from the first day. Build the whole index again with more shards; that rereads the store and indexes {{docs}}, about {{rebuild_min}} of indexing with every shard at work, plus the bulk read, and needs a second fleet meanwhile. Or split each shard in two where it stands: each copy links its segment files into two new shards without copying them, each new shard marks the other half's documents deleted, and ordinary merges then drop them.</p>
+<figure id="growing"><table class="compare">
+<thead><tr><th>Many shards from the start</th><th class="picked">Split each shard in two<span>chosen</span></th><th>Build the whole index again</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Growth only moves files</li></ul></td><td class="picked"><ul><li>No rereading of the store</li><li>Files are linked, not copied</li></ul></td><td><ul><li>Any change at all, the way words are split included</li><li>Tightly packed result</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every search pays the larger fan-out from day one</li></ul></td><td class="picked"><ul><li>Shard counts only double</li><li>Half of each shard is dead space until merged</li></ul></td><td><ul><li>About {{rebuild_min}} of indexing, plus the bulk read</li><li>A second fleet while it runs</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get more shards</figcaption></figure>
+<p><b>We choose to split each shard in two for growth.</b> The log has a partition for each shard, so the two halves read their parent's partition from the offset their files reach and keep only their own documents. At an agreed offset the ingest service starts writing that parent's changes to two new partitions instead, and each half moves to its own once it has read the parent's to that point. The log seals the parent's partition at that offset, so an ingest worker still holding the old map has its append refused, reloads the map and writes to the new partition: no change lands where no half is reading. A document lived in one partition before and lives in one after, so its changes stay in order. The query service holds a name for the live set of shards, and switching it to the halves is one change to the map.</p>
+<p>{{fig:grow}} shows one shard splitting: the halves made from linked files, then the changes moving to their own partitions at the agreed offset, then the name switched.</p>
+<figure data-figure="grow"></figure>
+<p>A whole rebuild is still needed for one change: a new way of splitting text into words, which can't be done in place, since a query split the new way doesn't match words split the old way. The rebuild job notes the head offset of every partition, reads every document from the store into the new index, then each new shard reads every old partition from those offsets and keeps only the documents its own hash gives it. Each document's changes come from one old partition, so they still arrive in order, and the version check drops anything the bulk read already had. The name is then switched, and the old index stays until the new one has run cleanly for a day.</p>
+<div class="talk"><p><b>Interviewer:</b> Most searches are for a few hundred popular manuals. Isn't asking {{shards}} wasteful?</p><p><b>You:</b> For those it is, and a cache of result pages in front of the query service catches them. It can't be cleared on each refresh, since every page draws on all {{shards}} and they all refresh every {{refresh_s}}. So a page lives in it for {{refresh_s}} only, and a search carrying an offset skips it. A popular search is asked many times a second, so even that short life saves most of the work, and a delete shows at most {{refresh_s}} late, as the promises allow. We don't split differently for them: the fleet is sized for the searches that miss that cache, and those are spread across every shard.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A split needs room,</b> since each half holds the whole parent's files until merges drop the other half. Split a few shards at a time, and plan the disk.</li>
+<li><b>One shard's documents are much larger.</b> A hash spreads counts, not bytes. Watch shard sizes, and split the large ones first.</li>
+</ul>
+
+<h3>Waiting on a hundred shards</h3>
+<p>A search is as slow as its slowest shard, which is the tail latency problem. Any one shard request is slow now and then: a pause to free memory, a merge, a busy disk. Say {{shard_slow_pct}} of them. With one shard, that is one search in a hundred. With {{shards}}, a search waits on at least one slow shard {{slow_share}} of the time. The rare slowness of one machine becomes the usual speed of the whole system. {{fig:fanout}} shows one search where every shard answers but one.</p>
+<figure data-figure="fanout"></figure>
+<p>Every shard has {{copies}}, so the query service doesn't have to wait. When a shard hasn't answered by the time most do, about the slowest twentieth, it sends the same request to another copy and takes whichever answers first, then cancels the other. This is called a hedged request. If copies are slow independently, a shard is now slow only if both copies are, and a search is slow {{hedged_slow_share}} of the time. That is still about one search in a hundred, right at the promise, so within the deadline a third copy is tried for a shard that is still late. The cost is the {{hedge_pct}} of requests sent twice, which the spare tenth of nodes covers. Copies are not always independent: two copies merging at once, or on one rack, are slow together, so the cluster manager keeps a shard's copies on different racks and staggers their merges.</p>
+<figure id="tail"><table class="compare">
+<thead><tr><th>Wait for every shard</th><th>Answer at a deadline without the late ones</th><th class="picked">Ask a second copy when one is late<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always complete</li></ul></td><td><ul><li>Speed is capped</li></ul></td><td class="picked"><ul><li>Slow searches fall from {{slow_share}} to {{hedged_slow_share}}</li><li>Results stay complete</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Slow {{slow_share}} of the time</li></ul></td><td><ul><li>Missing results, and nobody can tell which</li></ul></td><td class="picked"><ul><li>{{hedge_pct}} more shard requests</li><li>Two copies loaded when the whole fleet is slow</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to deal with one slow shard</figcaption></figure>
+<p>{{fig:tail}} compares them. <b>We choose to ask a second copy when one is late, with a deadline behind it.</b> The second request removes most slow searches for a few per cent more work. The deadline, near the two hundred milliseconds promised, is still there for the search where every copy tried is slow: it returns what it has and says the results are partial, rather than hang. And the first request goes to the person's usual copy only while its queue is short: a copy with far more searches waiting than the others is passed over for the least busy one, so a copy that is merging gets fewer in the first place.</p>
+<div class="talk"><p><b>Interviewer:</b> The whole fleet slows down at once, say a burst of searches. What do the second requests do?</p><p><b>You:</b> They make it worse, since every shard is late and every request is sent twice. So second requests are capped as a share of all requests, about {{hedge_pct}}, and stop when that budget is used. When every copy is slow, there is no faster copy to find, and the right move is to shed load, not to double it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A copy is slow on every request,</b> not now and then. Second requests hide it while it doubles its share of the work on others. Watch each copy's speed, and take a copy that stays slow out of the map.</li>
+<li><b>A search is expensive everywhere,</b> such as a very common word on its own. Every copy is slow for it, so a second request doesn't help. That is the ranking deep dive's job.</li>
+</ul>
+
+<h3>Ranking a broad search</h3>
+<p>Matching is only half a search. A broad query matches {{broad_share}} of a shard, millions of documents, and the page shows {{top_k}}. The score for one document combines how often each query word appears in it, how long the document is, and how rare each word is across the collection, so a match on a rare word counts for more than a match on a common one. The usual formula for this is BM25. The first two are in the shard. The third is not, and that is the first trap: a shard that uses its own count of how rare a word is gives the same document a different score than another shard would. Shards split by a hash of the id hold similar mixes, so the counts are close, but a new shard or one just rebuilt can differ a lot. So the query service keeps the collection's counts, summed from every shard once a minute, and sends them with each search, and every shard scores the same way.</p>
+<p>The second trap is cost. Scoring every match of a broad search takes {{broad_ms}} on one shard, far past {{shard_ms}}. But the shard needs only its best few. Each word's list is cut into blocks of a hundred or so documents, and each block records the highest score any document in it could get for that word. While scoring, the shard keeps the score it must beat to enter its best few, and skips every block whose highest possible score can't beat it. Only a few per cent of matches are ever scored, which brings the same search to {{pruned_ms}}. {{fig:rank}} follows a shard's documents to one page.</p>
+<figure data-figure="rank"></figure>
+<p>The first stage can't be clever, because it runs on every match. So it scores with the words, whether a word is in the title, and two numbers that change after a document is written: how recent, and how often opened. Those can't live in segments that never change, so each shard keeps them in a small side table by document, refreshed every few minutes. The bound recorded for each block counts them at their highest allowed value, so skipping stays exact. The query service merges {{merged_candidates}} into the best {{rerank_n}} and sends only those to the re-ranker, which can afford costlier signals: how close the words are to each other, how people with similar searches clicked, a model trained on those clicks.</p>
+<figure id="ranking"><table class="compare">
+<thead><tr><th>Score every match fully</th><th>One cheap score, no second stage</th><th class="picked">A cheap score that skips, then re-rank the best<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>The best possible order</li></ul></td><td><ul><li>Fast and simple</li></ul></td><td class="picked"><ul><li>{{pruned_ms}} on a broad search</li><li>Costly signals where they change the page</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{broad_ms}} for each shard on a broad search</li></ul></td><td><ul><li>Ignores closeness of words and clicks</li></ul></td><td class="picked"><ul><li>A document the first stage ranks low never reaches the second</li><li>Two scores to keep in step</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to rank</figcaption></figure>
+<p>{{fig:ranking}} compares them. <b>We choose a cheap first score that skips blocks, then a re-rank of the best {{rerank_n}}.</b> The skipping is exact for the first score, since it only skips what provably can't make the top, so nothing is lost to it. What the second stage can't fix is a document the first stage ranked below the best {{rerank_n}}, which is why the first score keeps the title and freshness signals.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone asks for page fifty. What changes?</p><p><b>You:</b> Each shard must now return its best five hundred, since any of them could be on that page, and the query service merges fifty times as many. Only the first hundred are re-ranked, so pages past the tenth are in the first score's order. The cost grows with the page, so we cap how deep a person can page, and an app that needs every match uses a separate export that walks the shards in id order.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A query of only common words</b> leaves few blocks to skip, since every block can score well. Those searches are the slowest, and a cache of their pages helps most.</li>
+<li><b>The collection's counts lag</b> after a big import. Scores drift for a minute until the next sum. It changes order a little, never whether a document matches.</li>
+<li><b>Re-ranking on clicks feeds on itself.</b> What is shown gets clicked, and so stays shown. Show a little outside the top now and then, and judge changes on a set of searches graded by people.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Processor time, as searches grow</td><td>Cores busy past the planned half, slowest searches rising</td><td>Add copies of each shard, cache popular pages</td></tr>
+<tr><td>Speed, under one slow copy</td><td>One copy's answer times far above the others', more second requests</td><td>Take that copy out of the map and rebuild it</td></tr>
+<tr><td>Freshness, when indexing falls behind</td><td>Each copy's offset against the head of its log, time from save to searchable</td><td>Find the slow step: extraction, the log, or merges; add ingest workers or merge room</td></tr>
+<tr><td>Segment count, after a burst of edits</td><td>Segments per shard above {{live_segments}}</td><td>Let merges use more of the node, and slow refreshes a little</td></tr>
+<tr><td>Memory, as the collection grows</td><td>Index files read from disk instead of memory, shards past {{shard_target}}</td><td>Split shards in two, then add nodes</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Split by document.</b> Every search asks every shard and waits on the slowest, so that edits, deletes and failures stay inside one shard.</li>
+<li><b>Segments, never changed once written.</b> Searches read up to {{live_segments}} for each shard and merges cost time, so that a change shows within {{visible_s}} without touching what searches read.</li>
+<li><b>Every copy reads the log.</b> Text is split into words on every copy, so that no copy leads and any can fail.</li>
+<li><b>A second copy for late shards.</b> A few per cent more work, so that slow searches fall from {{slow_share}} to {{hedged_slow_share}}.</li>
+<li><b>Freshness for the saver on request.</b> Only their search waits, at most {{refresh_s}}, and nobody else's does.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Search times at the middle and the slowest one in a hundred, overall and for each shard copy.</li>
+<li>Each copy's offset against the head of its partition, and time from save to searchable.</li>
+<li>Segments for each shard, merge time, and the share of documents marked deleted.</li>
+<li>Share of shard requests sent twice, and searches answered partial.</li>
+<li>Result quality on a set of graded searches, and the share of searches nobody clicks on.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Who may see what: each document's readers stored as a field, and each search filtered by the person's groups, inside every shard.</li>
+<li>A separate small index for the documents people use most, searched first.</li>
+<li>Splitting text for many languages, with each document's language found at ingest.</li>
+<li>Indexes in several regions, each reading its own copy of the log.</li>
+</ul>
+</section>

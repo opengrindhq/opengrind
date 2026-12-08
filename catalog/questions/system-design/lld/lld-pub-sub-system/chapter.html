@@ -1,0 +1,270 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A publish-subscribe system looks like a question about passing messages, and it is really a question about who waits for whom. Many callers share one structure. The marks go to the person who finds the one rule that stops a slow reader from holding anyone up, and puts it in the one place where it belongs.</p>
+<p formats="classic">The prompt is only "Design a publish-subscribe system." None of what follows is on the table until you ask. Ask the questions that change the classes first: what a late joiner sees, and what happens when a reader falls behind.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> Do topics and subscribers have to be created first, and what if someone subscribes twice?</p><p><b>Interviewer:</b> No, a name is enough. Subscribing twice to the same topic is refused and changes nothing, so no one gets a message twice.</p></div>
+<div class="talk"><p><b>You:</b> Does a subscriber that joins late see anything published before it joined?</p><p><b>Interviewer:</b> No. It gets only what is published after it subscribes. A message to a topic nobody follows is simply lost.</p></div>
+<div class="talk"><p><b>You:</b> In what order does a subscriber get its messages, and what does it get when there are none?</p><p><b>Interviewer:</b> One queue per subscriber across all its topics, oldest first, as the topic, a colon and the body. With nothing waiting, poll returns the empty string right away.</p></div>
+<div class="talk"><p><b>You:</b> What happens when a subscriber is too slow and its messages pile up?</p><p><b>Interviewer:</b> Each queue has a fixed size. When it is full, the oldest waiting message is thrown away. The publisher never waits, and nobody else notices.</p></div>
+<div class="talk"><p><b>You:</b> When a subscriber leaves a topic, what happens to that topic's messages already waiting for it?</p><p><b>Interviewer:</b> They are removed, so nothing of that topic reaches it after it leaves. Its other messages stay, in order.</p></div>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be met?</p><p><b>Interviewer:</b> Nothing throws. poll returns the empty string, pending and publish return 0, and subscribe returns false.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Each subscriber has its own queue" is the whole answer to the slow reader, because a publisher then only adds to queues and never meets anyone's speed. "Only what is published after it subscribes" says a topic needs to remember only who follows it now, and nothing it ever carried. And "the oldest is thrown away" says the full queue's rule belongs inside the queue, so publish has no branch for it.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Follow and unfollow a topic by name, with nothing created first.</li>
+<li>Publish a message to a topic, and give every current follower its own copy in a bounded queue.</li>
+<li>Take the next message from a subscriber's queue, count what waits, and count what was thrown away.</li>
+<li>Later: a way to follow a topic that keeps only the newest waiting message of it.</li>
+</ul>
+<p class="note">Left out, and said out loud: messages kept on disk, acknowledgements and retries, patterns over topic names, callbacks on real threads, and more than one process. Subscribers pull their messages with poll. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: publisher, subscriber, topic, message, queue, subscription, delivery. Then drop every noun that has no behaviour of its own. A publisher is only the caller of publish, so it is not a class. A subscriber is only a name, so it stays a string that points at a queue. What is left is a topic, a message, a queue for each subscriber, the link between a topic and a queue, and the way a message gets into a queue, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>PubSub</b></td><td>A broker and the two delivery modes</td><td>Passes each call along, picks the mode for subscribe or subscribeLatest, and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Broker</b></td><td>The topics by name, and one mailbox for each subscriber</td><td>Finds or makes the topic and the mailbox, then hands the work on</td><td>Know what a full queue does, or how a message enters one</td></tr>
+<tr><td><b>Topic</b></td><td>Its name, and the subscriptions that follow it now, in the order they came</td><td>Adds and removes followers, and gives each one a copy of a published message</td><td>Remember a message after it has been delivered</td></tr>
+<tr><td><b>Subscription</b></td><td>The mailbox and the mode of one subscriber on one topic</td><td>Hands a message to its mode</td><td>Decide how the mode works</td></tr>
+<tr><td><b>Mailbox</b></td><td>A subscriber's waiting messages and its count of thrown-away ones</td><td>Queues, takes, replaces and removes messages, and drops the oldest when full</td><td>Know which topics exist</td></tr>
+<tr><td><b>Message</b></td><td>A topic and a body</td><td>Writes itself as the topic, a colon and the body</td><td>Change once it is made</td></tr>
+<tr><td><b>DeliveryMode</b></td><td>Nothing</td><td>The shape of a rule for how a message enters a mailbox</td><td>Touch a topic</td></tr>
+<tr><td><b>EveryMessage</b></td><td>Nothing</td><td>Queues every message</td><td>Replace anything</td></tr>
+<tr><td><b>LatestOnly</b></td><td>Nothing</td><td>Asks the mailbox to swap in a message in place of a waiting one of the same topic</td><td>Know the queue's size</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The topic doesn't know what a full queue does, and the broker doesn't know how a message enters one. Each class answers one question, and none of them reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>PubSub</code> owns a <code>Broker</code> and the two modes it builds itself. The broker owns the topics, and also the mailboxes, one for each subscriber name. A topic owns its subscriptions, and each subscription holds a mailbox and a mode that were handed to it. What each later stage added, leaving a topic and then the keep-only-the-newest mode, is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines in the picture do most of the work. The first is the pair of lines out of <code>Subscription</code>. A subscription is the only place that joins a topic's follower to a queue and a mode, and it makes neither, so a new mode never edits the topic. The second is the line from <code>Mailbox</code> to <code>Message</code>. The mailbox is the only class that holds waiting messages, so a bounded queue is a rule of one class and not of the publisher.</p>
+<p>The broker's mailboxes map is not drawn as a line, but it matters: one mailbox serves every topic a subscriber follows, which is why the queue is shared across topics and why one noisy topic can push out another's oldest message.</p>
+<p>In Python there is no <code>DeliveryMode</code> class. Both modes have a <code>deliver</code> method, and that is enough for a subscription to call either one. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:publish}} follows <code>publish("news", "a")</code> when ann follows news. Watch who does what. The broker finds the topic and hands it the body. The topic makes one message and gives it to each subscription. The subscription asks its mode, and the mode puts the message in the mailbox. Only the mailbox knows it is full, and it makes room itself. The publisher gets back a count and never meets a queue.</p>
+<figure data-figure="publish"></figure>
+<p>If the topic is unknown, the broker returns 0 and nothing was made. If the topic has no followers, the count is 0 and the message is gone, which is what the spec says. Either way the call returns at once, because nothing in the path waits for anyone.</p>
+<p><b>Polling</b> is shorter. The broker finds the subscriber's mailbox and takes its oldest message, and the outer class writes it as the topic, a colon and the body, or as the empty string when nothing was there. <b>A late joiner</b> needs no code at all: a topic remembers only who follows it now, so someone who subscribes after a message was published is not on the list when it goes out.</p>
+<p>A subscriber and a topic have a short life together, and {{fig:follow}} draws all of it. Every call has an answer in both states, and the notes say what a call that changes nothing does. Leaving a topic also clears what was waiting for it, which {{fig:leave}} shows.</p>
+<figure data-figure="follow"></figure>
+<figure data-figure="leave"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Publish and subscribe</td><td><code>Topic</code> and its subscriptions</td><td>A publisher knows a topic's name and nothing about who follows it</td></tr>
+<tr><td class="good">Strategy</td><td><code>DeliveryMode</code>, with <code>EveryMessage</code> and <code>LatestOnly</code></td><td>A new way for a message to enter a queue is a new class. publish and the topic don't change.</td></tr>
+<tr><td class="good">Bounded buffer</td><td><code>Mailbox</code></td><td>A slow reader costs a fixed amount of memory, and the publisher never waits</td></tr>
+<tr><td class="good">Facade</td><td><code>PubSub</code></td><td>Callers see seven methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh system for each case.</td></tr>
+<tr><td class="bad">A class for each kind of message</td><td>Left out</td><td>Nothing. A message here is a topic and a body, and a class per topic would differ only by a name.</td></tr>
+<tr><td class="bad">Callbacks held by the topic</td><td>Left out until asked</td><td>Nothing yet. They earn their place only once subscribers run on threads of their own.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One queue for each subscriber</td><td>A publisher only adds to queues, so no reader's speed reaches it or any other reader</td><td>One queue for each topic, shared, needs a read position for each follower, and the slowest follower decides when anything can be freed</td></tr>
+<tr><td class="picked">One queue across all of a subscriber's topics</td><td>poll has one place to look, and order is the order of publishing</td><td>A queue for each topic and subscriber needs a rule to merge them, and the spec asks for one order</td></tr>
+<tr><td class="picked">A full queue throws away its oldest message</td><td>The publisher never waits, and the newest news is kept. The loss is counted, so it can be seen.</td><td>Making the publisher wait ties it to the slowest reader. Refusing the new message keeps stale data. An unbounded queue turns a slow reader into a memory leak.</td></tr>
+<tr><td class="picked">A topic knows only its followers now</td><td>A late joiner is simply not on the list, so nothing old can reach it and nothing needs to be held back</td><td>Keeping every message and filtering by time stores messages nobody may ever read</td></tr>
+<tr><td class="picked">How a message enters a queue is a part chosen for each subscription</td><td>A new rule is a new class, and publish is not touched</td><td>A flag on the subscription and an <code>if</code> in publish repeats the rule wherever a message is delivered</td></tr>
+<tr><td class="picked">Leaving removes the topic's waiting messages</td><td>From that moment nothing of the topic reaches the subscriber, which is easy to state and to test</td><td>Leaving them to be polled makes "after I left" mean "some time later"</td></tr>
+<tr><td class="picked">poll never waits</td><td>A call that returns at once has one right answer, and a test can script it</td><td>A poll that blocks needs a thread to wake it, and the concurrency part shows where that goes</td></tr>
+<tr><td class="picked">"Nothing" inside, sentinels only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning the empty string from the broker spreads one method's answer through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This question is about threads, so expect the interviewer to go straight there. Two publishers send to one topic while a subscriber polls. Without care, a publish and a poll both change the same queue, a topic's list of followers changes while a publish walks it, and two subscribes for the same new name both make a mailbox, so one is lost.</p>
+<p>Start with the rule that keeps a slow subscriber harmless: each subscriber has its own queue, and its own lock. A publisher takes a queue's lock only for as long as it takes to add one message, which is a few steps, and then lets go. It never calls the subscriber's code while holding anything. So a subscriber that takes a minute to handle a message holds up nothing, because the only thing it holds is its own queue's lock, and only while it takes the next message.</p>
+<p>Two more locks are needed, both short. The topic's list of followers must not change while a publish walks it, so a topic takes a lock to copy the list and publishes to the copy, or uses a list built for many threads. The broker's maps need one lock for making a topic or a mailbox on first use, so two subscribes for one new name make exactly one. Unsubscribe takes the topic's lock to remove the follower, and then the queue's lock to clear its waiting messages, always in that order, so two calls can't wait on each other.</p>
+<p>A real mailbox also blocks. A delivery thread calls take, and when the queue is empty it must wait until a publisher adds something. That is a condition variable, and here it is in both languages.</p>
+<pre data-lang="python"><code>class BlockingMailbox:
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.waiting = deque()
+        self.ready = threading.Condition()
+
+    def offer(self, message):
+        with self.ready:
+            if len(self.waiting) &gt;= self.capacity:
+                self.waiting.popleft()
+            self.waiting.append(message)
+            self.ready.notify()
+
+    def take(self):
+        with self.ready:
+            while not self.waiting:
+                self.ready.wait()
+            return self.waiting.popleft()</code></pre>
+<pre data-lang="java"><code>class BlockingMailbox {
+    private final Deque&lt;Message&gt; waiting = new ArrayDeque&lt;&gt;();
+    private final int capacity;
+
+    BlockingMailbox(int capacity) {
+        this.capacity = capacity;
+    }
+
+    synchronized void offer(Message message) {
+        if (waiting.size() &gt;= capacity) waiting.pollFirst();
+        waiting.addLast(message);
+        notify();
+    }
+
+    synchronized Message take() throws InterruptedException {
+        while (waiting.isEmpty()) wait();
+        return waiting.pollFirst();
+    }
+}</code></pre>
+<p>The wait sits in a loop because a thread can wake and find the queue already emptied by another. The publisher's side never waits: offer drops the oldest message and carries on. The reference's poll is this same logic with the waiting made visible: it returns the empty string at once instead of blocking, so a test can script it.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock for each mailbox, one for each topic's followers and one for the broker's maps is enough at this size.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   PubSub, the class the tests call
+broker.py     Broker: the topics and the mailboxes
+topic.py      Topic, Subscription
+models.py     Message, Mailbox
+modes.py      EveryMessage, LatestOnly</code></pre>
+<pre data-lang="java"><code>PubSub.java
+Broker.java
+Topic.java
+Subscription.java
+Mailbox.java
+Message.java
+DeliveryMode.java
+EveryMessage.java
+LatestOnly.java</code></pre>
+<p>Add a small demo that subscribes two readers to a topic, publishes three messages, polls one reader dry and prints what the slow one lost. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get publish and poll passing before you make anything pretty. A queue that works at forty-five minutes beats a beautiful half of everything. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new way of delivering?" Point at <code>DeliveryMode</code>, and show that publish and the topic don't change.</li>
+<li>"Why is there no Publisher class?" Because it would have no behaviour. A publisher is a caller of publish.</li>
+<li>"What does publish do when a queue is full?" It throws away that queue's oldest message, counts it, and carries on.</li>
+<li>"How would you test the queue alone?" Make a <code>Mailbox</code> and call offer. No topic needed.</li>
+<li>"Where does the lock go?" One for each mailbox, and a short one for each topic's follower list.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries what later stages add. For example, <code>Broker.subscribe</code> already takes a mode. Leave those out until their stage.</p>
+
+<h4 data-stage="publish-and-poll"></h4>
+<p>Keep the topics in one map from name to topic, and the mailboxes in one map from subscriber to mailbox. A topic keeps its followers in a map that remembers the order they came in, so publish reaches them in a fixed order. A mailbox is a double-ended queue with a capacity. Adding to a full one first removes the front, which is the oldest, and counts it. {{fig:full}} shows a third message arriving at a queue of two.</p>
+<figure data-figure="full"></figure>
+<pre data-code="Mailbox.offer"></pre>
+<p>Publishing makes one message and gives it to each follower in turn. The count it returns is the number of followers, whether or not a queue was full.</p>
+<pre data-code="Topic.publish"></pre>
+<p>The way in is short, and it returns before changing anything when a name is empty:</p>
+<pre data-code="Broker.subscribe"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>subscribe</code></td><td>O(1)</td><td>Two map lookups and one insert</td></tr>
+<tr><td><code>publish</code></td><td>O(followers)</td><td>One lookup, then one add to each follower's queue</td></tr>
+<tr><td><code>poll</code>, <code>pending</code></td><td>O(1)</td><td>One lookup and the front of a queue</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a late joiner who must see nothing old, a message to a topic nobody follows, subscribing twice, an empty name, an empty body (poll returns the topic and a colon, not the empty string), a capacity below 1, one queue shared by two topics, and a slow subscriber whose full queue must not touch a fast one's.</p>
+
+<h4 data-stage="unsubscribe"></h4>
+<p>Leaving is a removal from the topic's map, plus a pass over the subscriber's queue that removes the messages of that topic. {{fig:leave}} showed the effect. Messages of other topics keep their order, because the pass only filters.</p>
+<pre data-code="Topic.remove"></pre>
+<p>The pass is O(queue), which is at most the capacity. The count of dropped messages lives in the mailbox and is read in O(1). Messages that unsubscribe removes are not counted, because they were not thrown away for lack of room, and the count survives leaving every topic.</p>
+<p><b>Tests that catch people:</b> leaving a topic you don't follow, leaving and coming back (only new messages arrive), a removal that must not raise the dropped count, room made by a removal so that a later message throws nothing away, and other subscribers who keep their copies.</p>
+
+<h4 data-stage="latest-only"></h4>
+<p>A second mode asks the mailbox to replace. It scans the waiting messages for one of the same topic, removes it and adds the new one at the back. {{fig:latest}} shows a new price replacing the waiting one, behind a news message. If none is waiting, it queues as usual.</p>
+<figure data-figure="latest"></figure>
+<pre data-code="Mailbox.replace"></pre>
+<p>A replacement keeps the queue's size, so it throws nothing away and is not counted. The scan is O(queue). The topic doesn't change, because it hands a message to the subscription, and the subscription asks its mode. The outer class gains a second mode and one more method that passes a call along.</p>
+<p><b>Tests that catch people:</b> a replacement in a full queue (nothing may be dropped), a message of that topic with nothing to replace in a full queue (the oldest goes), following the same topic twice in different ways, switching by leaving first, and two subscribers on one topic with different modes.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="latest-only">"Some subscribers only care about the newest price on a topic, not every one."</h4>
+<div class="strip">
+<div class="cls new"><b>LatestOnly</b> <span>a new mode, beside EveryMessage</span></div>
+<div class="cls changed"><b>Mailbox</b> <span>gets replace</span></div>
+<div class="cls changed"><b>PubSub</b> <span>builds the mode and passes one more call along</span></div>
+<div class="cls"><b>Broker, Topic, Subscription</b> <span>same</span></div>
+<div class="cls"><b>EveryMessage, Message</b> <span>same</span></div>
+</div>
+<p>How a message enters a queue is already a part chosen for each subscription, so publish never changes. A replacement keeps the queue's size, so it never throws a message away.</p>
+
+<h4 data-twist="retained">"A subscriber that joins should get the topic's last message straight away."</h4>
+<div class="strip">
+<div class="cls changed"><b>Topic</b> <span>keeps its last message, even with no followers</span></div>
+<div class="cls changed"><b>Broker</b> <span>publish makes the topic if it is missing, and a join asks it for the last message</span></div>
+<div class="cls changed"><b>PubSub</b> <span>one more call, since plain subscribe must still give nothing old</span></div>
+<div class="cls"><b>Mailbox, Subscription, modes</b> <span>same</span></div>
+</div>
+<p>The retained message goes into the new follower's queue through its mode like any other, so a full queue and a replacement still behave. Because it is asked for, it doesn't break the rule that a plain late joiner gets nothing old. Today a publish to an unknown topic makes nothing, so this twist has the topic made on first publish.</p>
+
+<h4 data-twist="acknowledgements">"A message must not be lost if the subscriber crashes after taking it."</h4>
+<div class="strip">
+<div class="cls changed"><b>Mailbox</b> <span>take moves a message to an in-flight set with an id</span></div>
+<div class="cls new"><b>Delivery</b> <span>the message, its id and when it is due back</span></div>
+<div class="cls changed"><b>PubSub</b> <span>an acknowledge call, and a time on the calls that need one</span></div>
+<div class="cls changed"><b>Broker</b> <span>passes the new calls along</span></div>
+<div class="cls"><b>Topic, Subscription, modes</b> <span>same</span></div>
+</div>
+<p>Taking a message no longer removes it. An acknowledgement removes it, and one that isn't acknowledged by its due time goes back to the queue. The subscriber must cope with seeing a message twice. Time comes in as an argument, so a test can script it.</p>
+
+<h4 data-twist="wildcards">"Subscribers want to follow every topic under sport."</h4>
+<div class="strip">
+<div class="cls new"><b>TopicMatcher</b> <span>says whether a pattern matches a topic name</span></div>
+<div class="cls changed"><b>Broker</b> <span>finds followers by matching patterns, not by one lookup</span></div>
+<div class="cls changed"><b>PubSub</b> <span>a subscribe that takes a pattern</span></div>
+<div class="cls"><b>Mailbox, Message, modes</b> <span>same</span></div>
+</div>
+<p>Finding a topic's followers moves from one map lookup to a match over patterns, or a tree of topic parts. A subscriber whose two patterns both match must still get one copy, so the broker collects the set of followers first and then delivers.</p>
+
+<h4 data-twist="real-threads">"Each subscriber runs on its own thread and is called back."</h4>
+<div class="strip">
+<div class="cls new"><b>Worker</b> <span>one thread for each subscriber, draining its queue</span></div>
+<div class="cls changed"><b>Mailbox</b> <span>a lock and a condition, as the concurrency part shows</span></div>
+<div class="cls changed"><b>Broker</b> <span>starts and stops a worker with a subscriber</span></div>
+<div class="cls changed"><b>PubSub</b> <span>takes a callback when someone subscribes</span></div>
+<div class="cls"><b>Topic, Message, modes</b> <span>same</span></div>
+</div>
+<p>A publisher holds a queue's lock only to add one message, so it never waits for a callback. A callback that throws or hangs harms only its own thread, and unsubscribe stops that thread cleanly.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>One queue for each topic, shared by its followers, so the slowest reader decides when anything is freed.</li>
+<li>A publisher that calls each subscriber's code directly, so one slow subscriber holds up the rest.</li>
+<li>An unbounded queue, which turns a reader who never polls into a memory leak.</li>
+<li>Keeping every published message so late joiners can be filtered, when nothing old should reach them.</li>
+<li>A flag in publish for each way of delivering, so every new rule edits the way in.</li>
+<li>Leaving a topic without clearing its waiting messages, so something arrives after the subscriber left.</li>
+<li formats="machine-coding implementation">Counting removed messages as dropped, or letting a replacement count as one.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false or 0.</li>
+<li formats="classic machine-coding">No answer for two publishers and a poll at once.</li>
+</ul>
+</section>

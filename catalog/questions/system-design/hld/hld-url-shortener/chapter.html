@@ -1,0 +1,198 @@
+<section step="1">
+<p>A URL shortener sounds small, and that is the trap. The interesting parts only show up once you ask how much traffic it takes, how long a link must live, and who needs to see the numbers. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many links are made, and how often is each one opened?</p><p><b>Interviewer:</b> About {{new_per_day}}, and each link is opened {{read_write_ratio}} times over its life.</p></div>
+<div class="talk"><p><b>You:</b> How long do links last?</p><p><b>Interviewer:</b> {{retention_years}} by default. The owner can set an earlier expiry.</p></div>
+<div class="talk"><p><b>You:</b> Can people choose their own code?</p><p><b>Interviewer:</b> Optionally. Codes already taken, and reserved words, are refused.</p></div>
+<div class="talk"><p><b>You:</b> What analytics do we need?</p><p><b>Interviewer:</b> A count per link and a rough split by day. Nothing real time.</p></div>
+<div class="talk"><p><b>You:</b> Are links private?</p><p><b>Interviewer:</b> No, anyone holding the link may follow it. But codes should not be easy to walk through one by one.</p></div>
+
+<h3>What we will build</h3>
+<p>That conversation gives us three things the system must do:</p>
+<ul>
+<li>Make a short link from a long address, with an optional custom alias and expiry date.</li>
+<li>Send anyone who opens a short link to the long address.</li>
+<li>Let the owner see how many times a link was opened, and delete it.</li>
+</ul>
+<p>And four promises about how well it does them. Notice that the second and third pull in different directions, and we will treat them differently later:</p>
+<ul>
+<li><b>Fast.</b> A redirect takes well under 100 ms inside our servers.</li>
+<li><b>Always up for reads.</b> Redirects keep working even when creating links is down.</li>
+<li><b>Never wrong on create.</b> A code never points to two different addresses.</li>
+<li><b>Durable.</b> Links live for years, so losing one is not acceptable.</li>
+</ul>
+<p>We also say out loud what we are leaving out: accounts, teams and billing; previews of the destination page; and changing where an existing link points.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from a few round numbers, and agree them with the interviewer.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The number to notice is the difference between the first and the third. {{fig:load}} draws them to scale. Creates are barely visible next to opens, so this is a system for reading, with a much smaller system for writing attached. That one fact shapes almost everything that follows.</p>
+<figure data-figure="load"></figure>
+<p>Storage, by contrast, is not the hard part. {{storage}} over five years becomes {{stored_bytes}} once we keep {{replicas}} of each row, which is a modest cluster of disks, and we only ever read it by key. Clicks are bigger: {{clicks_per_day}} come to {{click_bytes}}, which is why they go to cheap storage and not to the link store.</p>
+
+<h3>The API</h3>
+<p>Four calls are enough. The first two do the real work.</p>
+<pre><code>POST /v1/links
+  body:    longUrl, customAlias (optional), expiresAt (optional)
+  returns: 201 with shortUrl and code</code></pre>
+<p class="note">Sent with an idempotency key, so a retry does not make a second link.</p>
+<pre><code>GET /:code
+  returns: 302 to the long address
+           404 if the code is unknown, 410 if it has expired</code></pre>
+<p class="note">A 302 and not a 301, so every open reaches us and can be counted, changed or deleted. We come back to this in the deep dive.</p>
+<pre><code>GET /v1/links/:code/stats
+  returns: total opens, and opens per day</code></pre>
+<pre><code>DELETE /v1/links/:code
+  returns: 204, owner only</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the three tables. <code>links</code> is the one that matters: every redirect is a lookup by its primary key, which is why a plain key-value store fits as well as a relational database, as long as its insert can be told to fail when the key already exists. A plain put would overwrite the old link without a word. Clicks are kept apart, because they arrive a hundred times faster and we never want a write there to slow down a read here.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the left: the browser comes in through a load balancer, which splits the two kinds of request. Creating and opening are separate services because, as the numbers showed, they differ by a factor of {{read_write_ratio}} and need scaling on their own. A dashed arrow means the sender does not wait for an answer.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Opening a short link</h3>
+<p>This is the path that has to be fast, and the one that runs {{peak_read_qps}} at peak. {{fig:open}} walks it message by message, and each number in the picture matches the list below. The framed part only runs on a cache miss, which should be rare. Notice how much the redirect service does, while the cache and the store never talk to each other.</p>
+<figure data-figure="open"></figure>
+
+<h3>Making a short link</h3>
+<p>Creating is rarer and can afford to be careful. {{fig:create}} shows the path. The interesting step is the sixth, where a number becomes a code, and how that works is the first thing we go deep on.</p>
+<figure data-figure="create"></figure>
+<p>The idempotency key needs a home too. Before step seven, the service writes the owner and the key, with the code it is about to use, as a small record in the link store, and only if no such record exists. A retry after a lost reply finds that record, makes sure the link row with that code is there, and returns it, so a crash between the two writes never leaves two links or a lost one. These records expire after a day.</p>
+<h3>Deleting a link</h3>
+<p>A delete is a change, so it goes the way links are made. {{fig:delete}} shows it, and what the next open of that link sees. The create service removes the row and marks the cached entry gone, so a redirect answers 410 Gone at once. Someone who opened the link yesterday gets the same answer, because a 302 was never remembered by their browser. Why the cache gets a mark rather than simply losing the entry is in the deep dive on redirects.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Making the code has a real correctness problem. Redirects carry all the load. And counting opens must never get in the way of either.</p>
+
+<h3>Making the code</h3>
+<p>Every link needs a unique code, and two servers must never issue the same one. First: how long is a code? We use the digits and both cases of letters, which is 62 characters, because a code has to survive in a web address. {{fig:length}} shows how many codes each length gives, against the {{total_links}} we need to hold.</p>
+<figure id="length"><table class="compare">
+<thead><tr><th>Length</th><th>Codes available</th><th>Enough for {{total_links}}?</th></tr></thead>
+<tbody>
+<tr><td>5 characters</td><td>{{codes_5}}</td><td class="bad">No</td></tr>
+<tr><td>6 characters</td><td>{{codes_6}}</td><td class="bad">No</td></tr>
+<tr class="picked"><td><b>7 characters</b></td><td><b>{{code_space}}</b></td><td class="good"><b>Yes, with room to spare</b></td></tr>
+<tr><td>8 characters</td><td>{{codes_8}}</td><td>More than we need, and longer to type</td></tr>
+</tbody></table><figcaption>Seven characters is the shortest that fits</figcaption></figure>
+<p>Now, how do we choose those seven characters? There are three common ways, and it is worth seeing why the first two fall short.</p>
+
+<h4>Option 1: hash the long address</h4>
+<p>Run the address through a hash and keep the first seven characters. It looks attractive because the same address always gives the same code, with no coordination at all. {{fig:hash}} shows the catch, using real hash values: that very property means two people who shorten the same address get the same code. Now there is one row with two owners, so per-owner counts and deletion stop making sense. And since we kept only part of the hash, two different addresses can also land on the same code, so every create must check first anyway.</p>
+<figure data-figure="hash"></figure>
+
+<h4>Option 2: pick a random code</h4>
+<p>Generate seven random characters and insert them. If the code is taken, try again. {{fig:retry}} shows the loop. It is simple and the codes are unguessable, but the check costs a round trip to the store, and the loop runs more often as the table fills up.</p>
+<figure data-figure="retry"></figure>
+
+<h4>Option 3: count, in blocks</h4>
+<p>A counter never clashes, because no number is ever issued twice. A single shared counter would be a bottleneck, so instead a small allocator hands each create server a block of numbers, as in {{fig:blocks}}. The server then counts through its own block with no network call at all, and only asks for more when it runs out.</p>
+<figure data-figure="blocks"></figure>
+<p>There is one problem left. Plain counters are guessable: if your link is number 1,041, the next one is 1,042, and anyone could walk through every link we have. So we scramble the number first with a fixed reversible function, then write it in base 62. {{fig:scramble}} shows this on real values. Neighbouring numbers come out looking unrelated, yet no two numbers can ever produce the same code.</p>
+<figure data-figure="scramble"></figure>
+
+<p>{{fig:compare-codes}} puts the three side by side.</p>
+<figure id="compare-codes"><table class="compare">
+<thead><tr><th>Hash the address</th><th>Random, then retry</th><th class="picked">Count in blocks, scramble<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No coordination between servers</li></ul></td><td><ul><li>Codes are unguessable</li><li>No shared state</li></ul></td><td class="picked"><ul><li>No clash, by construction</li><li>No check on the hot path</li><li>Servers work from their own block</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Clashes must be checked and retried</li><li>Two owners can share a code</li></ul></td><td><ul><li>Clashes grow as the table fills</li><li>A create may need a second round trip</li></ul></td><td class="picked"><ul><li>Needs a small allocator service</li><li>Must be scrambled, or it is guessable</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to make a code</figcaption></figure>
+<p><b>We choose counting in blocks.</b> A clash is impossible without any lookup, and creates never wait on the allocator. {{code_length}} give {{code_space}}, far more than the {{total_links}} we store, so we can afford the odd wasted number.</p>
+<div class="talk"><p><b>Interviewer:</b> What happens if the allocator goes down?</p><p><b>You:</b> Very little, for a while. {{fig:allocator}} shows why: servers keep issuing from the block they hold, so a short outage is invisible. To make it rarer, run the allocator on three nodes over a consensus store, or give each region its own range.</p></div>
+<figure data-figure="allocator"></figure>
+<p>Two things can still go wrong, and neither is serious:</p>
+<ul>
+<li><b>A server crashes holding an unused block.</b> Those numbers are never issued. The code space is large enough that this does not matter.</li>
+<li><b>Two allocators hand out the same block after a failover.</b> The allocator moves its stored high mark forward with a compare-and-set before it answers, so this needs a fault in the consensus store itself. If it happens anyway, the conditional insert refuses the second link with that code, and the server takes a new block and retries.</li>
+</ul>
+
+<h3>Fast redirects at peak</h3>
+<p>Opens reach {{peak_read_qps}} at peak, and each one is a lookup by code. Reading the store every time would work, but it would take a lot of read replicas. Because a few links take most of the opens, a cache of {{cache_size}} holds nearly all of what is being asked for. That fits in one node's memory, so the number of nodes comes from lookups, not memory: {{cache_nodes}} at {{target_util}} of what each can answer, and {{redirect_servers}} in front of them, sized the same way. {{fig:decide}} is the logic of a single open, including the two ways it can fail.</p>
+<figure data-figure="decide"></figure>
+<p>Could we go further and let browsers or a CDN do the caching, so most opens never reach us at all? That depends on which redirect we answer with, and it is a real decision. {{fig:redirects}} compares the choices.</p>
+<figure id="redirects"><table class="compare">
+<thead><tr><th></th><th>301, kept for good</th><th>CDN, short lifetime</th><th class="picked">302, every open reaches us<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Load on us</b></td><td class="good">Lowest</td><td>Lower</td><td class="picked">Highest</td></tr>
+<tr><td><b>Every open counted</b></td><td class="bad">No</td><td class="bad">Only partly</td><td class="picked good">Yes</td></tr>
+<tr><td><b>Delete takes effect</b></td><td class="bad">Never, for anyone who has opened it</td><td>After the lifetime</td><td class="picked good">At once</td></tr>
+</tbody></table><figcaption>What each kind of redirect costs and buys</figcaption></figure>
+<p><b>We choose a 302 with our own cache.</b> The owner was promised counts and deletion, and a 301 quietly breaks both. The load this costs us is exactly what the cache is there to absorb. Each entry expires no later than the link does.</p>
+<p>A delete must not simply clear the key, because of a race. A redirect misses, reads the row, and is slow to refill. The delete lands in between and clears the key. Then the slow refill puts the deleted link back, and it redirects until the entry expires. So a delete writes a gone marker into the cache in place of the entry, and a refill only writes where nothing is, so it can never overwrite the marker. The marker outlives any read in flight and is then dropped.</p>
+<div class="talk"><p><b>Interviewer:</b> A link was deleted but it still redirects. Why, and how do you stop it?</p><p><b>You:</b> Another cache or region still holds it. Delete removes the row, puts a gone marker in place of the cached entry and sends an invalidation to other regions. Every entry also carries the link's expiry and a short lifetime, so a missed message corrects itself in minutes.</p></div>
+<p>The dangerous moment is a cold cache, after a deploy or an outage, when every open becomes a read. A popular link makes it worse, because thousands of opens miss at the same instant. {{fig:merge}} shows the defence: requests for the same code on one server wait on one read, so the store sees at most one query from each of the {{redirect_servers}}, not thousands.</p>
+<figure data-figure="merge"></figure>
+<ul>
+<li><b>The cache cluster fails.</b> Keep replicas, merge concurrent misses as above, and cap misses so the store survives.</li>
+<li><b>One viral link overloads the node holding its key.</b> A link at {{viral_qps}} sends all of it to the one node that owns its key, and that alone is the {{node_budget}} the node is meant to carry in all. Keep a very small cache inside each redirect server for the hottest keys, with a lifetime of {{near_ttl}}. The node then sees one read per server per lifetime, about {{near_reads}}. The price is that a deleted link can still redirect from a server's small cache for up to {{near_ttl}}.</li>
+</ul>
+
+<h3>Counting opens off the hot path</h3>
+<p>Every open should count, but a slow or failing counter must never delay a redirect. There are three ways to count, and {{fig:count-options}} compares them.</p>
+<figure id="count-options"><table class="compare">
+<thead><tr><th>Write a row in the redirect</th><th class="picked">Publish an event, add up later<span>chosen</span></th><th>Read server logs overnight</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Exact at once</li></ul></td><td class="picked"><ul><li>The redirect never waits</li><li>Events can be replayed</li></ul></td><td><ul><li>Nothing added to the hot path</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A database write at {{peak_read_qps}}</li><li>A counter outage breaks redirects</li></ul></td><td class="picked"><ul><li>Counts lag by seconds</li><li>Duplicates must be removed</li></ul></td><td><ul><li>Numbers are a day old</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to count opens</figcaption></figure>
+<p><b>We choose publishing an event.</b> Redirect speed matters more than a count that is a few seconds late, and the interviewer told us nothing here is real time. {{fig:count-path}} shows the split: the browser gets its answer straight away, and an event goes onto a queue for a worker to add up later.</p>
+<figure data-figure="count-path"></figure>
+<p>The price is that queues deliver at least once, so the same event can arrive twice, as {{fig:dedupe}} shows. There are two ways it happens. A counter that crashes after adding up a batch but before saying so gets the batch again; so it writes the batch's totals and the queue position it reached in one transaction, and on restart carries on from the saved position. A redirect server that publishes, loses the reply and publishes again puts a second copy at a new position; so each event carries an id, and the counter drops an id it has seen in the last {{dedupe_window}}, which takes {{dedupe_mem}} of memory at peak.</p>
+<figure data-figure="dedupe"></figure>
+<div class="talk"><p><b>Interviewer:</b> What if the counts must be exact for a paid plan?</p><p><b>You:</b> Keep the raw events in cheap storage so any day can be recomputed. Show a live approximate number, and an exact one after the nightly recount.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The queue is unreachable.</b> Redirects carry on. Each server appends events to a local file, about {{spill_per_hour}} an hour at peak, and replays them when the queue is back. Only if its disk fills does it drop events, marking the gap, rather than fail a request. A missing count is an annoyance. A failed redirect is an outage.</li>
+<li><b>A copy slips past the counter's memory.</b> A replay an hour later can repeat an event that got through before the outage. The raw events are keyed by event id, so the nightly recount from them drops it.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The link store, when the cache goes cold after a deploy or outage</td><td>Cache hit rate falls, store reads per second jump</td><td>Warm the cache before taking traffic, merge misses, cap reads</td></tr>
+<tr><td>One cache node, under a single viral link</td><td>One node's load far above the others, p99 latency rising</td><td>A small in-process cache for the hottest keys</td></tr>
+<tr><td>The allocator, if blocks are small for the create rate</td><td>Block requests per second climbing</td><td>Hand out larger blocks</td></tr>
+<tr><td>Scanning or abuse</td><td>A rising share of opens for unknown codes</td><td>Rate limit by source, and keep codes scrambled</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>302 over 301.</b> Every open reaches us, so counting and deleting work, at the cost of load.</li>
+<li><b>Counted codes over hashed codes.</b> No clashes to handle, but identical addresses do not share a code and save space.</li>
+<li><b>Counts that lag.</b> Redirects stay fast, and stats are a few seconds behind.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Redirect latency at p50 and p99, and the rate of 404, 410 and 5xx answers.</li>
+<li>Cache hit rate, and store reads per second during misses.</li>
+<li>Click queue lag, and the counter's duplicate rate.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Block known-bad destinations when a link is made, and re-scan old links.</li>
+<li>A cleanup job that removes expired links.</li>
+<li>Several regions, with one taking creates and the others serving reads.</li>
+<li>Reserved words and rules for custom aliases.</li>
+</ul>
+</section>

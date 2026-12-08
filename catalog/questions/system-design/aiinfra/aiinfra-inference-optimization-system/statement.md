@@ -1,0 +1,3 @@
+Design a system that makes a trained model run faster and cheaper at prediction time without changing what it answers in any meaningful way. Teams hand it a model and a target such as lower latency, higher throughput, or smaller memory use, and it produces an optimized version that serving infrastructure can run. Many models are served to many users at once, so each small gain in speed or memory translates directly into cost savings and better response times.
+
+Cover how optimizations are chosen and applied, and how the team confirms the optimized model still meets its quality bar. Explain how you would benchmark candidates across hardware types, how results are stored and reused, and how regressions are caught before a faster version reaches production.

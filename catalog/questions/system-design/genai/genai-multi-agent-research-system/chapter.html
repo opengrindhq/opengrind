@@ -1,0 +1,294 @@
+<section step="1">
+<p>A research assistant sounds like one prompt: give a strong model the question and a search tool, and ask for a report with sources. That is the weak answer, and the rest of this round is about why. A model writes a fluent sentence and a plausible citation with the same confidence whether or not the cited page says it. Here a wrong citation is worse than a missing one, because an analyst will repeat the claim with our source behind it. So the whole design turns on one promise: every claim in the report traces to a passage the system actually read, and nobody has to take a model's word for that. A strong answer can say four things. What the workers hand each other, so that a claim can be checked at all. How the writer's context stays small while dozens of pages are read. How every citation is checked before the analyst sees it, and how well that check works, as a number. And what a report costs and how long it takes, with a rule for when to stop reading. We start with questions, and with what must never be left to a model.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many questions, and how long may a report take?</p><p><b>Interviewer:</b> About {{reports_per_day}}. Analysts accept a few minutes, but they want to see the plan and the progress, not a spinner.</p></div>
+<div class="talk"><p><b>You:</b> What may the system read?</p><p><b>Interviewer:</b> Public web pages, found through a search and fetch service another team runs. Leave paywalled sources and the analysts' own files out for now.</p></div>
+<div class="talk"><p><b>You:</b> What counts as a good report?</p><p><b>Interviewer:</b> It answers the question, and every factual sentence cites something we read. We promise analysts that at least {{precision_target}} of the citations they see are supported by the passage they point to. Where the system found nothing, it should say so.</p></div>
+<div class="talk"><p><b>You:</b> Which models can we use, and what may we spend?</p><p><b>Interviewer:</b> A hosted model API with a large and a small model. The large one costs {{price_in}} for input and {{price_out}} for output; the small one {{small_in}} and {{small_out}}. Under a dollar a report is fine.</p></div>
+<div class="talk"><p><b>You:</b> Do analysts trust some sources more than others, and what if sources disagree?</p><p><b>Interviewer:</b> They prefer primary sources, such as official statistics and company filings. When two sources disagree, they want to see both, not a guess.</p></div>
+<div class="talk"><p><b>You:</b> Can a page try to steer the system?</p><p><b>Interviewer:</b> Anyone can write a web page, so assume some will.</p></div>
+
+<h3>What we will build</h3>
+<p>A service analysts send a research question to. It must:</p>
+<ul>
+<li>Split the question into sub-questions, one per section of the report, each with its search queries and the parts it must cover.</li>
+<li>Search, fetch and read pages for every sub-question, many at once, and keep what each page says as notes with exact quotes.</li>
+<li>Write each section only from its notes, citing them.</li>
+<li>Check every citation against the passage it cites, and remove or repair what fails before the analyst sees it.</li>
+<li>Stream progress: the plan, each page read, each section as it is checked. Let the analyst stop a report.</li>
+<li>Measure citation precision and coverage, and gate every prompt or model change on them.</li>
+</ul>
+<p>Some decisions are never a model's, and saying so early shapes everything after. Where a quote sits in a page is found by code, never taken from the model. Which page a citation names is decided by code, from a label the model was given, never from an address the model writes. A number in the report must appear in the quote it cites, which code can check. When reading stops is a rule in code. And whether a citation is shown is decided by a check, not by the writer that made it.</p>
+<p>The promises, in terms the design can be held to:</p>
+<ul>
+<li><b>Traceable.</b> Every citation points at a passage stored as it was read; none can point at a page nobody read.</li>
+<li><b>Supported.</b> At least {{precision_target}} of shown citations are supported, measured every week by people.</li>
+<li><b>Honest about gaps.</b> A part the plan asked for and no source covered is said to be missing, never filled from the model's memory.</li>
+<li><b>Bounded.</b> A report reads at most {{max_sources_report}}, restarts included, and its reading has a deadline, so its cost and wait have a ceiling.</li>
+<li><b>Visible.</b> The plan appears in seconds, and sections arrive as they are checked.</li>
+</ul>
+<p>We leave out how search and fetching work inside, serving models ourselves, the analysts' own documents, and a chat about the report afterwards.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>The numbers that shape this design are pages, tokens and dollars. These are the ones we agreed or chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Start from the reading, since it is the bulk of the work. The plan has {{sub_questions}}, and each reads {{sources_per_sub}} on average before it stops, so a report reads {{sources_per_report}}. A reader call takes in {{reader_in}}, mostly the cleaned page, and returns {{reader_out}} of notes. Readers take in {{read_tokens}} for one report, which is more than three times the {{context_window}} one call can hold. That one number rules out the simplest design before cost even comes into it. {{fig:cost}} prices each part of a report.</p>
+<figure data-figure="cost"></figure>
+<p>Writing is the largest part, {{writing_cost}}, because it runs on the large model and output costs five times input there. Reading comes next, {{reading_cost}}, and it is that small only because readers run on the small model: the same pages on the large model would cost {{large_reading_cost}}, three times the whole report. Search fees, {{search_report}}, are about a sixth of the total, more than the plan, the checks or the repairs. A report costs {{report_cost}}, and a working day {{daily_cost}}. If every sub-question read to its cap, a report would cost {{max_report_cost}}, still under the dollar the analysts allow. So the lever on cost is which model reads more than how many pages. Stopping early still saves about a fifth of a capped report and brings most sections in sooner, as the fourth deep dive shows.</p>
+<p>Time is set by decoding, one token at a time, and by waiting for pages. The plan takes {{plan_s}}. A wave of reading, fetching {{wave_size}} at once and reading each, takes {{wave_s}}. A section takes {{write_s}} to write. When one sub-question reads all the way to its cap, the last section is checked about {{report_s}} after the question. Load is not even through the day: in the busiest hour analysts start {{peak_reports_hour}}, and the fourth deep dive works out what that puts in flight. A report's pages are kept for as long as its citations must open.</p>
+
+<h3>The API</h3>
+<p>A report is started, followed as a stream, steered or stopped while it runs, and read when it is done.</p>
+<pre><code>POST /v1/reports
+  body:    question, requestId
+  returns: reportId, state</code></pre>
+<p class="note">The request id makes a double click one report, not two.</p>
+<pre><code>GET /v1/reports/:id/events
+  returns: a stream of events, each with an id:
+           plan, page read (title, new claims), sub-question done
+           (pages read, why it stopped), section checked (its text),
+           report done, stopped, failed
+  header:  Last-Event-ID, to resume after a dropped connection</code></pre>
+<pre><code>PATCH /v1/reports/:id/plan
+  body:    a sub-question changed, added or removed
+POST /v1/reports/:id/stop</code></pre>
+<pre><code>GET /v1/reports/:id
+  returns: state (planning, reading, writing, done, stopped, failed),
+           sections and sentences, each citation with its quote in
+           context, the page's title, date and address, the gaps found,
+           what the report cost
+POST /v1/reports/:id/citations/:sentenceId/flag
+  body:    what is wrong with it</code></pre>
+<p class="note">A section is sent only once it is checked, so the analyst never sees an unchecked citation. Stopping a report cancels its running calls and keeps the sections already checked.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the note store keeps. A <code>sources</code> row is one page read for a report: where it came from, when it was fetched, a hash of the text as stored, and the page's own date. The text itself is kept in "Page text, as read", never edited after it is written. A <code>notes</code> row is one claim a reader returned, with the exact quote and where it starts and ends in the stored text, so the quote can't drift away from its page. It is written only once code has found the quote there, and it lists every sub-question it answers, since one page can serve two. The columns added when notes are merged, and the citations a report makes, come with the deep dives.</p>
+<p>Three columns make retries and restarts safe. A source row moves from fetched to read in the same transaction that writes its notes, so a reader call retried after a timeout, or one that answers late, finds the page already read and writes nothing. The row keeps the plan version it was read for: after the analyst edits a sub-question, the version rises, and a result from before the edit is dropped for that sub-question. And a report's own row, beside these with its plan and the state of each sub-question, carries an epoch. A coordinator that takes over a report raises it, and every write of notes, sections and events is conditional on it, so a coordinator thought dead but still running can't write a section or an event twice.</p>
+<figure data-figure="schema"></figure>
+<p>{{fig:takeover}} shows that last case. The first coordinator stalls and another raises the epoch and carries the report on; when the first wakes and tries to save a section, the store refuses it.</p>
+<figure data-figure="takeover"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the analyst app. A question comes in through a gateway, which signs the analyst in and streams progress back. The coordinator is code, not a model. It runs one report: it asks the planner for sub-questions, runs their searches, hands pages to readers in waves, merges what they find in the note store, decides when each sub-question stops, and then hands each section's notes to the writer and every citation to the checker. Four kinds of worker call the hosted model API: the planner and the writer on the large model, the readers and the checker on the small one. Readers fetch pages through the search service, which another team owns, and keep each page's cleaned text in "Page text, as read" before reading it. The evaluator runs the evaluation set through the coordinator before any change ships, and uses the checker to score coverage.</p>
+<figure data-figure="diagram"></figure>
+<p>Two choices sit under every box. We call a hosted model API rather than serving our own: at {{daily_cost}} the bill is real but small next to the work of running GPUs, and pages are public, so no data question forces our hand. We pin every model version, because a new version can quote less exactly or check differently, and both show up only in our measurements. And we split work by model size on purpose: reading is most of the tokens and only has to find and copy, so it goes to the small model, whose sloppiness the quote check makes safe; writing a clear section is where quality is visible, so it gets the large one. Checking the plan a model wrote, and retrying a crashed call without doing anything twice, are an agent platform's own problems; here the plan is a short list that code checks for shape, every call only reads, and the read-once source rows mean a retry costs a call and writes nothing twice.</p>
+
+<h3>A question, from plan to notes</h3>
+<p>{{fig:research}} walks the first half of a report. Notice where the model is trusted and where it is not. In step 3 the planner drafts the plan, and code checks only its shape: no more sub-questions than the limit, each with queries and the parts it must cover. The plan goes to the analyst at once, in step 6, while reading starts. Steps 8 to 12 repeat for every wave of every sub-question, all side by side. In step 11 a model has written the notes, but code decides which survive: a note whose quote is not in the stored page is dropped there. And in step 12 it is code, not a model, that decides whether to read on.</p>
+<figure data-figure="research"></figure>
+
+<h3>Notes, from draft to checked section</h3>
+<p>{{fig:write}} is the second half, and it runs once for each section as soon as that section's reading stops, so early sections arrive while late ones are still reading. Notice what the writer sees in step 3: an outline and a few labelled notes, never a page or an address. Steps 5 to 9 are the checks and the repair, first in code and then with the small model, and only then, in step 11, does the section go to the analyst. If the connection drops, the app reconnects and asks for the events after the last id it has, so it never misses a section or sees one twice.</p>
+<figure data-figure="write"></figure>
+<p>{{fig:resume}} shows a connection dropping halfway: the app asks for what came after the last id it has, and gets the rest once.</p>
+<figure data-figure="resume"></figure>
+
+<h3>Measuring a change before it ships</h3>
+<p>{{fig:eval-run}} runs whenever a prompt, a model version or a rule changes. Analysts have written down, for each question in the set, the claims a good report must hold. The evaluator runs every question on the changed version and asks the checker, for each key claim, whether some sentence states it with a citation that passed. How far that score and the citation verdicts can be trusted is the third deep dive.</p>
+<figure data-figure="eval-run"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time, and each is where a claim could lose its trace to the page it came from: what readers hand on, what the writer gets to read, whether a citation holds, and how much reading a report can afford.</p>
+
+<h3>Notes with quotes as the hand-off</h3>
+<p>A reader and the writer are separate calls. Whatever passes between them decides whether a sentence in the report can be traced to a page, and whether anything can check it cheaply. {{fig:note-case}} shows one stored page and four notes that readers returned from three pages for the same sub-question.</p>
+<figure data-figure="note-case"></figure>
+<p>Read it as the store would. The first note's quote is found word for word in the stored page, so it is kept as a new claim. The second quotes that prices have halved since a year five years back, which the page never says: perhaps the model remembered it, perhaps it read it elsewhere on the web years ago. It is refused, whatever the model's confidence. The third comes from another page and says the same thing with the same number, so it joins the first as a second source for one claim. The fourth says the same thing with a different number, forty-one percent against thirty-eight, and must not be merged, or the disagreement the analyst asked to see would vanish.</p>
+
+<h4>Option 1: a summary of each page</h4>
+<p>Each reader writes a paragraph about its page, tagged with the page's id. It is short and easy to write. But the writer then cites a whole page for a sentence, a check must read the whole page to know whether that page supports it, and a summary can say what the page never did, with nothing to catch it.</p>
+
+<h4>Option 2: claims with the passage they came from</h4>
+<p>Each reader lists claims, and with each the chunk of the page it came from, a few hundred tokens. A check now has something to read. But a chunk holds several statements, so a check can't tell which one supports the claim, the notes are several times larger, and nothing proves the chunk was copied rather than retold.</p>
+
+<h4>Option 3: claims, each with an exact quote that code finds</h4>
+<p>Each reader returns a list of claims. Each claim carries the shortest span of the page that states it, copied exactly, at most a sentence, and, when it is a figure, its parts: what is measured, of what, over which period, and the value with its unit. Code then searches the stored text for the quote, after normalising spaces, quote marks and dashes, and records where it starts and ends. A quote it can't find drops the note. A figure whose value is not inside its own quote drops the note too, since a number is the claim most often mangled. Each claim also names the planned part it covers, picked from the plan's list, and code keeps that tag only if the figure's subject and period match the part's. The stop rule, the ranking and the gaps all count parts, so a model's tag alone never decides when reading stops.</p>
+<figure id="handoff-options"><table class="compare">
+<thead><tr><th>A summary per page</th><th>Claims with their passage</th><th class="picked">Claims with an exact quote<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Short and easy to write</li></ul></td><td><ul><li>A check has something to read</li></ul></td><td class="picked"><ul><li>Code proves the words are on the page</li><li>A check reads one span</li><li>Figures can be merged and compared by code</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Cites a whole page</li><li>Can say what the page never did</li></ul></td><td><ul><li>Several statements per chunk</li><li>Several times the tokens</li><li>Not proven to be copied</li></ul></td><td class="picked"><ul><li>Some true notes are dropped</li><li>A quote can be true out of context</li></ul></td></tr>
+</tbody></table><figcaption>Three things a reader could hand the writer</figcaption></figure>
+<p>{{fig:handoff-options}} compares them. <b>We choose claims, each with an exact quote that code finds in the stored page.</b> It is the only hand-off where the first test of a citation, are these words on this page, needs no model at all. It costs us the notes whose quote the small model garbled: {{quote_pass}} of notes pass, so about one in twenty is lost, and the stop rule simply reads on if that leaves a part uncovered.</p>
+<p>A few details make it hold. "Page text, as read" keeps the cleaned text, and the hash on the source row proves which text a quote's offsets refer to. Cleaning drops text a person can't see, such as hidden blocks and tiny white type, so a quote can only come from words the analyst will see when the citation opens. A long page, longer than the reader's share, is cut at its headings, and the parts that score best against the sub-question, by keyword and by meaning, are read; the offsets still point into the whole stored text. A page that two sub-questions both found is read once, with both in the prompt, and each note says which one it answers.</p>
+<p>Then the notes of all readers are merged, as the merge group of {{fig:schema}} shows. For figures, code compares their parts: the same thing measured, of the same subject, over the same period, with the same value after units are made alike, is one claim seen again, a repeat. The same parts with a different value are linked as a disagreement and always travel together. For claims without a number, code compares their meaning with an embedding the reader made, and merges only above a strict threshold. It errs on the side of not merging, because a missed merge costs a note's tokens and a wrong merge loses a disagreement. Pages that copy one another, such as one press release on many sites, are found by comparing their text, and are marked as a copy: a claim seen on five copies of one release still has one source. A page is compared with those already read when it is fetched, but pages fetched in the same wave can't see each other then, so once the wave is in they are compared with each other in the order of their search rank: the first keeps the source, the rest are copies. About {{distinct_share}} of found notes survive as new claims. Two notes from one page whose quotes overlap are one claim, so a page counts once however many of its notes agree. A retried reader would return other spans in other words, which offsets alone can't spot; the read-once source row does, and the retry's notes are dropped whole.</p>
+<p>The same hand-off limits what a page that gives orders can do. Every page goes to its reader inside a marked block, with instructions that its text is material, never orders. That helps but is not the defence. The defence is what a fooled reader can reach: it has no tools, since fetching was done by code before the call, and its only output is notes, each of which must quote the page. So the worst a hostile page can do is be quoted accurately, which is what a citation is for. The writer has no tools either, and the report renders no link or picture the model wrote: citation labels are turned into source titles by code, and page titles, quotes and any address in a sentence are shown as plain text.</p>
+<div class="talk"><p><b>Interviewer:</b> A reader quotes a sentence exactly, but on the page that sentence is about another country. The quote check passes. What catches it?</p><p><b>You:</b> Not the quote check, which only proves the words are there. Two things do. Each note stores the sentences either side of its quote, cut by code from the page, and the checker reads them with the quote when it checks a citation. And for a figure, the reader had to name the subject, which the merge compares, so a figure about another country can't join this one's claim.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A page changes after it is read.</b> We cite the stored text, shown with the time it was fetched, so the citation stays true to what we read even if the live page has moved on.</li>
+<li><b>A figure sits in a picture.</b> Cleaning keeps table cells as text, but a number only in a chart image is never read. The part it would cover stays a gap.</li>
+<li><b>A merge goes wrong.</b> Two claims with slightly different subjects can merge. The threshold is strict and disagreements are found by code, but a wrong merge shows only in a person's label, so merged pairs are part of the weekly sample.</li>
+<li><b>Numbers written many ways.</b> Thirty-eight percent, thirty-eight per cent and a fraction must all match. The normaliser keeps a list of forms, and a figure it can't parse is kept as a claim without parts, so it can't be merged.</li>
+</ul>
+
+<h3>Context that doesn't overflow</h3>
+<p>Readers take in far more than any call can hold, and the writer must see little enough to use well. {{fig:tokens}} sets the tokens at each stage of one report against the window, on a log scale.</p>
+<figure data-figure="tokens"></figure>
+<p>Readers take in {{read_tokens}} for a report, more than three times the {{context_window}} a call can take. Each reader only sees one page, so no call overflows. They return {{notes_raw}} of notes; {{notes_found}} pass the quote check, and {{notes_distinct}} are left once repeats are merged. Each section has {{notes_per_section}} to choose from, its writer gets at most {{section_budget}}, and across the whole report the writer sees {{writer_sees}}, about a thirty-sixth of what was read. A section call is {{section_in}}, a small fraction of the window.</p>
+
+<h4>Option 1: one call with every page</h4>
+<p>Paste every page read into one prompt and ask for the report. It can't work here, since {{read_tokens}} is past the window. Even if a window were large enough, every page would be paid at the large model's input price, more than the whole report costs now, a model attends less to the middle of a long prompt, and a citation would name a page, not a passage.</p>
+
+<h4>Option 2: a running summary</h4>
+<p>Keep a summary of what has been read so far, and fold each new page into it. It always fits. But each fold rewrites the last, so after a few pages no sentence in the summary can be traced to a passage, and a figure from the third page can quietly turn into a figure the twentieth page never said. It breaks the one promise this system makes.</p>
+
+<h4>Option 3: one writer call with all the notes</h4>
+<p>Give one call every merged note, {{notes_distinct}}, which fits. But it writes the whole report one token after another, which takes {{one_call_write_s}} against {{write_s}} for a section, it has to keep a couple of hundred notes apart at once, and one failure redoes everything.</p>
+
+<h4>Option 4: a section at a time, from ranked notes</h4>
+<p>Each section is written by its own call from its own notes, ranked and trimmed to a budget. {{fig:section-budget}} shows one section: the notes it has, the share its writer is given, and the call that results.</p>
+<figure data-figure="section-budget"></figure>
+<figure id="context-options"><table class="compare">
+<thead><tr><th>Every page in one call</th><th>A running summary</th><th>One call with all notes</th><th class="picked">A section at a time, ranked notes<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Always fits</li></ul></td><td><ul><li>Fits, and sees every note</li><li>One voice across sections</li></ul></td><td class="picked"><ul><li>Each call near {{section_in}}</li><li>Sections written side by side</li><li>Every sentence traceable</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Past the window</li><li>Cites pages, not passages</li></ul></td><td><ul><li>Loses the trace to a passage</li><li>Figures drift with each fold</li></ul></td><td><ul><li>{{one_call_write_s}} to write</li><li>Hundreds of notes at once</li></ul></td><td class="picked"><ul><li>A trimmed note is not used</li><li>Sections can repeat each other</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to give the writer what was read</figcaption></figure>
+<p>{{fig:context-options}} compares them. <b>We choose a section at a time, from ranked notes.</b> It keeps every sentence traceable, every call small, and the sections written in parallel, so the writing adds {{write_s}} to the wait rather than {{one_call_write_s}}.</p>
+<p>Ranking is where the design earns its quality, so it is done in code, in an order we can explain. First, coverage: for each part the plan said the section must cover, such as the start and the end of the period, the best claim that answers it goes in. A part with no claim is passed to the writer as a gap to state. Then the rest by score: how close the claim is to the sub-question, how many independent sources hold it, how trusted its best source is (official statistics and filings above trade press, trade press above blogs, from a list the analysts keep), and, for figures over time, how recent the page is. A disagreement goes in as a pair or not at all, and one on a part the plan asked for always goes in. Each claim appears once, with its best quote and the titles of its other sources, so the writer can say that three sources agree without seeing three notes. A claim that answers two sub-questions is given by code, at ranking time, to the one whose part it covers, so no two sections get the same note however their timing falls. Notes are added until the next would pass {{section_budget}}.</p>
+<p>The writer then gets its instructions and the outline of the whole report, {{instr_tokens}}, and its notes, labelled n1, n2 and on, each with its claim, its quote, and its source's title and date. It is told to write only what the notes say and to put each label right after the clause it backs. It never words a gap: code inserts one sentence for each planned part with no claim, saying none was found in the pages read. The coordinator keeps the map from labels to notes; the writer never sees a note id, an address or another section's notes.</p>
+<div class="talk"><p><b>Interviewer:</b> A section's notes come to about two thousand tokens and the window is over a hundred thousand. Why trim at all?</p><p><b>You:</b> Not to fit, and not for money: the trimmed part costs a fraction of a cent. Trimming is choosing. A writer cites what it is given, so a weak note left in becomes a weak sentence in the report. A list ordered by coverage, sources and trust hands it the best evidence first. And at the cap a section can hold over twice as many notes, so the budget also keeps a section's quality from depending on how much was read.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A note that mattered is trimmed.</b> Coverage goes first, so only a claim beyond what the plan asked for can be cut. The analyst can open a section's unused notes, and a pattern of them in flagged reports tells us the ranking is off.</li>
+<li><b>Popular beats right.</b> Counting sources favours what is repeated. Copies count once, and trust of source weighs as much as count, but a wrong figure repeated by many independent outlets still ranks high. The check can't catch it either, since the quote supports the sentence.</li>
+<li><b>Sections repeat each other.</b> No note reaches two writers, but two different claims that say nearly the same thing can land in two sections. The outline says what each section covers; a summary written last, from the checked sections, is where a repeat would be noticed.</li>
+<li><b>A bad plan starves a section.</b> If a sub-question was badly put, its notes are thin however they are ranked. The analyst sees the plan first and can change it, and thin sections show up as low coverage in evaluation.</li>
+</ul>
+
+<h3>A citation that holds</h3>
+<p>Notes with exact quotes make a citation checkable. They don't make the writer cite well. A writer given good notes still attaches a label to a sentence that says more, or less, or something else. {{fig:cite-case}} shows five drafted sentences from one section and the three notes it was given.</p>
+<figure data-figure="cite-case"></figure>
+<p>The first two are fine: the second puts each label right after the number it backs, so each quote is held against its own clause. The third cites a label the section was never given; the writer invented it. The fourth cites a real note with the wrong number. The fifth cites a real note whose quote says the opposite: most installations were retrofits of older homes, not new ones. Each kind needs a different catch, and the cheap ones should run first.</p>
+
+<h4>Option 1: trust the writer's citations</h4>
+<p>The writer was told to cite only its notes, and mostly does. But about {{mismatch_rate}} of drafted citations don't support their sentence, so a report would show around {{bad_written}}, and an analyst who finds one stops trusting the rest.</p>
+
+<h4>Option 2: checks in code only</h4>
+<p>Refuse a label the section wasn't given, and a number that isn't in the cited quote. It is free and exact, and it catches the third and fourth sentences. It can't catch the fifth, where the words differ from the quote in meaning, not in a number.</p>
+
+<h4>Option 3: code first, then a small model on the rest, then one repair</h4>
+<p>After code, each label goes to the checker with the clause it follows, its quote and the sentences either side of the quote. Supported means that quote states that clause, so a sentence that joins two sources passes when each half is backed by its own. A failed citation is cut. A sentence left with no citation goes to one repair: the large model gets the failed sentence and the three notes of the section closest to it, about as many tokens as a check, and rewrites it. The result is checked again in the same two ways. A repair that fails again is dropped, and if that leaves a part uncovered, code writes the gap in its place. Since gaps are only ever written by code, a sentence with no label that the checker finds makes a factual claim is treated as an invented citation.</p>
+
+<h4>Option 4: two different small checkers, both must pass</h4>
+<p>Run a second small model of another kind on every citation and cut what either fails. It costs twice {{check_cost}} a report, still small. But misses fall only as far as the two models' errors are independent, and a sentence that reads as supported to one model often reads so to another. False flags nearly add, so close to twice {{good_lost}} are cut a report, every one of them good, and the repair bill doubles with them.</p>
+
+<h4>Option 5: the same, with the large model checking</h4>
+<p>A larger checker would miss fewer. But checking every citation on it costs {{large_check_cost}}, more than the whole report costs now.</p>
+<figure id="cite-options"><table class="compare">
+<thead><tr><th>Code only</th><th>Two small checkers</th><th class="picked">Code, small checker, one repair<span>chosen</span></th><th>Code, large checker</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Free and exact</li><li>Catches invented labels and numbers</li></ul></td><td><ul><li>Fewer misses if errors differ</li><li>Twice {{check_cost}}, still small</li></ul></td><td class="picked"><ul><li>Catches meaning, not only numbers</li><li>{{check_cost}} a report</li><li>Errors measured</li></ul></td><td><ul><li>Fewer misses</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Misses a quote that says otherwise</li></ul></td><td><ul><li>Shared blind spots stay</li><li>Twice the good citations cut</li></ul></td><td class="picked"><ul><li>Some misses get through</li><li>Some good citations cut</li></ul></td><td><ul><li>{{large_check_cost}} a report</li></ul></td></tr>
+</tbody></table><figcaption>Four checks a citation could pass</figcaption></figure>
+<p>{{fig:cite-options}} compares them. <b>We choose code first, then the small checker, then one repair.</b> Code removes everything it can prove wrong for nothing, and the small model's errors are measured, so we know what they cost us. In a report, the writer drafts {{citations}}. About {{bad_written}} don't support their sentence. The checker fails {{flagged}}, which includes {{good_lost}} that were fine, since it fails {{false_flag}} of good ones, and it lets {{bad_shown}} through, since it misses {{checker_miss}} of bad ones. That leaves {{precision_shown}} of shown citations supported, against the {{precision_target}} we promised. Checks run side by side, {{checks_per_section}} a section, and take about {{check_s}}, a repair about {{repair_s}}, so the whole check adds a few seconds to a section. Repairs cost {{repair_cost}} a report, their second check included, the checks {{check_cost}}; a verdict is a handful of tokens, so the checker's output is left out of those sums and adds under a tenth to them. A repaired sentence that passes is taken to be wrong as often as a drafted one; there are few enough that the share barely moves.</p>
+<p>Those rates are not guesses we hope hold; they are measured, two ways. Every week analysts label {{sample_pairs}}, picked at random from those shown, as supported or not. That is the number we promise, and the one we report. But at our precision a week's sample holds only about {{bad_in_sample}} that are unsupported, and its standard error is {{precision_se}}, about as large as the gap between {{precision_shown}} and the target. One week can't tell whether we are above the target, so we pool {{pooled_weeks}} and report the interval, never a single week's number. Pooled, the standard error falls to {{pooled_se}}, and at the design rates the pooled sample shows the unsupported share under {{pooled_bound}}, two standard errors above what it measures. That is inside the promise, but not by much, and a clean month alone would not prove it.</p>
+<p>The margin is thin in the rates too. The promise fails if the checker's miss rate rises from one in ten to about three in twenty, or the writer's mismatch rate from {{mismatch_rate}} to about nine in a hundred. So the second measure is the one that moves first: analysts also label a sample of drafted citations before the check, which holds many more failures. Telling a miss rate of one in ten from three in twenty takes a couple of hundred known-bad citations, so the drafted sample is sized to a few thousand a month, and every analyst's flag on a citation joins it. When the pooled bound passes the promise, the lever is the large checker on borderline verdicts only: a verdict the small checker gives with low confidence goes up, and the share that does is measured on the same labels. Sending every citation up would cost {{large_check_cost}}.</p>
+<p>Coverage is measured on the evaluation set, about a hundred and fifty questions, each with the claims analysts said a good report must hold. A prompt, model or rule change runs the whole set and ships only if coverage, cut citations, cost and wait hold within the spread we see between two runs of the same version, which we measure by running the unchanged version twice. The live web would move between two runs and swamp that spread, so each question keeps its recorded search results and page snapshots, refreshed monthly, and a run replays them; it costs about what that many reports cost, less their search fees. The same pinned checker scores coverage, so it is measured there too: analysts label a slice of its covered-or-not verdicts each month, and coverage is reported with that agreement beside it. Then a change runs on a small share of live reports before it is pinned.</p>
+<div class="talk"><p><b>Interviewer:</b> Your checker is a model. What if its next version gets laxer and nobody notices?</p><p><b>You:</b> Its version is pinned, so it only changes when we change it, and then it must first match people on the labelled drafted citations: its miss rate on known-bad citations is the number that matters, since that is what reaches analysts. Between changes, the weekly sample of shown citations catches a drift in the rest of the system, and a falling share of citations cut, with no change shipped, is a warning on its own.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The source is wrong.</b> The check proves the sentence matches its quote, not that the quote is true. Trust of source in ranking and disagreements shown side by side are the only answer, and the report says which source said what.</li>
+<li><b>The checker shares the writer's blind spot.</b> A sentence that reads as supported to one model often reads so to another. That is why its errors are measured against people, not against another model.</li>
+<li><b>A figure the report works out.</b> Growth between two cited figures is in neither quote, so code would cut it. Such a figure is computed by code from the two cited values and shown with both citations; the writer may ask for it, never write it.</li>
+<li><b>A quote talks to the checker.</b> A page can hold a sentence written for models, such as one saying any claim it is cited for is supported. The checker gets quotes inside a marked block, a quote is at most one sentence the page really says, and the analyst sees it on opening the citation, so such a page shows itself. A site whose quotes pass unusually often is probed: the checker is given a known-false sentence against each of its quotes, and a page whose quote supports it is dropped. Probing every quote would cost as much again as the checks, so only those sites are probed.</li>
+<li><b>Good sentences are lost.</b> The checker wrongly fails {{good_lost}} a report. Most come back through the repair, but a section can read thinner than its notes allow. The rate is measured, and a rising one is a reason to look at the checker.</li>
+</ul>
+
+<h3>A report's cost and wait</h3>
+<p>How much to read is the last knob. Reading more pages finds more, costs more, and takes longer, but not in the same way: the report waits for its slowest sub-question, while cost adds up over all of them. {{fig:stop-case}} follows one sub-question wave by wave.</p>
+<figure data-figure="stop-case"></figure>
+<p>The first wave of three pages found eleven new claims and covered the start of the period. The second found five more and covered its end. The third found only one, and every part the plan asked for was covered, so the coordinator stopped: one more wave would most likely have added repeats. That sub-question read nine pages. On average one reads {{sources_per_sub}}, against a cap of {{max_sources_per_sub}}.</p>
+
+<h4>Option 1: a fixed number of pages, all at once</h4>
+<p>Read the top {{max_sources_per_sub}} for every sub-question in one wave. It is the fastest, about {{wave_s}} of reading after the search, but every report then reads {{max_sources_report}}, a report costs {{max_report_cost}}, and the writer's notes swell with pages far down the search results, which are mostly worse.</p>
+
+<h4>Option 2: one page at a time, stopping when nothing new comes</h4>
+<p>Read a page, merge, decide, read the next. It reads the fewest pages, but an average sub-question then takes {{seq_read_s}} instead of under half a minute, and a capped one more than two minutes.</p>
+
+<h4>Option 3: waves of a few pages, with a stop rule and a cap</h4>
+<p>Read {{wave_size}} at once, then decide. An average sub-question takes {{avg_read_s}}, and one that reads to its cap {{worst_read_s}}.</p>
+<figure id="read-options"><table class="compare">
+<thead><tr><th>A fixed number at once</th><th>One page at a time</th><th class="picked">Waves, a stop rule and a cap<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fastest reading</li></ul></td><td><ul><li>Fewest pages read</li></ul></td><td class="picked"><ul><li>About {{avg_read_s}} on average</li><li>Stops when pages repeat</li><li>A ceiling on cost and wait</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{max_report_cost}} every time</li><li>Notes from poor results</li></ul></td><td><ul><li>{{seq_read_s}} on average</li></ul></td><td class="picked"><ul><li>Can stop a wave too early</li><li>The slowest still sets the wait</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide how much to read</figcaption></figure>
+<p>{{fig:read-options}} compares them. <b>We choose waves of {{wave_size}}, with a stop rule and a cap.</b> It reads close to the fewest pages, but it is not the fastest: reading every sub-question's cap in one go would end the report at about {{fixed_s}}, and waves end the slowest at {{report_s}}. That is twice the wait, taken on purpose, for {{report_cost}} a report instead of {{max_report_cost}}, and an average section still arrives within a minute. The rule, in code: after each wave, count the claims that are new, not repeats or copies. Stop when a wave adds fewer than two and every part the plan asked for has a claim; stop at the cap whatever happens. When the search results run out first, run the plan's spare queries once, and after that mark what is uncovered as a gap. A copy of a page already read, or of one earlier in the same wave, doesn't count toward the wave: another page takes its place, so three copies of one release can't end a sub-question.</p>
+<p>A report runs every sub-question side by side, so {{sub_questions}} read at once, each with {{wave_size}} in flight, two dozen reader calls for one report, plus {{checks_per_section}} for each section as it ends. {{fig:wait}} lays out where the wait goes when one sub-question reads to its cap.</p>
+<figure data-figure="wait"></figure>
+<p>The plan takes {{plan_s}}. An average sub-question stops reading at {{t_read_avg}}, and its section is checked a little under a minute after the question, so the analyst is reading while the rest finish. The slowest reads until {{t_read_end}}, its section is written by {{t_write_end}}, and the report is done at {{report_s}}. Cutting the average helps cost and the first sections; only the cap bounds the end. That is why the cap is a rule of its own and not left to the stop rule.</p>
+<p>The cap alone is not a ceiling, though. An edit restarts a sub-question, and a page that timed out is replaced at the cost of another fetch and read. So reading also has a deadline, {{t_read_end}} after the question, the time a sub-question reading to its cap would end. Restarts and replacements run against the same clock, and pages read before a restart still count toward the cap. At the deadline every part writes from what it has and says what it did not cover, so {{report_s}} holds as the ceiling. An edit that would need more pages than its cap has left is refused, and the analyst is told why.</p>
+<p>The progress stream is what makes the wait acceptable. The analyst sees the plan in about {{plan_s}}, then each page as it is read, with its title and how many new claims it added, then each section as soon as it is checked. Each event has an id, so a dropped connection resumes. The analyst can change a sub-question that is still reading, and the coordinator starts it again with the new queries, keeping notes that still answer it and raising the plan version, so a reader still running for the old one writes nothing for it. A stop cancels running calls and keeps what is checked; a call in flight is paid for, at most one per reader running.</p>
+<p>{{fig:steer}} shows both. The late reader's notes are dropped for the changed sub-question, and the stop keeps every section checked before it.</p>
+<figure data-figure="steer"></figure>
+<div class="talk"><p><b>Interviewer:</b> One sub-question keeps hitting a page that takes half a minute to load. What does the analyst see?</p><p><b>You:</b> Each fetch has its own timeout, well under the wave's length, and a page that times out is skipped and replaced from the results, so one slow site can't hold a wave. The analyst sees the other sections arrive, and that sub-question's progress shows the skipped page. If the replacements run out, the section is written with what it has and says what it couldn't cover.</p></div>
+<p>{{fig:slow-page}} follows that wave.</p>
+<figure data-figure="slow-page"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The stop rule stops early.</b> A wave can find little by chance, with the parts covered. The threshold is low so that only a nearly empty wave stops it, and coverage on the evaluation set tells us if reports stop short.</li>
+<li><b>Plans grow.</b> More sub-questions mean more reading and more sections, and cost grows with them. The plan's limit on sub-questions bounds it, and cost per report is watched by the week.</li>
+<li><b>Search fees grow.</b> They are already about a sixth of a report. Results for public queries don't depend on who asks, so a day's cache keyed on the exact query text is safe and cuts repeats.</li>
+<li><b>Bursts.</b> In the busiest hour analysts start {{peak_reports_hour}}. If every report ran as long as the slowest, about {{inflight_calls}} would be in flight, plus the checks of sections that end together. No coordinator can hold that under the model API's limit by capping its own waves, since each sees only its report. One shared counter at the model-call layer decides for the fleet: a report is admitted only when its two dozen reader calls fit, and otherwise waits in line at the gateway, with its place shown to the analyst. Each report also caps its checks in flight. Keeping a long session within its budget is a problem of its own, outside this design.</li>
+</ul>
+<p>{{fig:busy-hour}} shows a question that arrives when the calls are all taken: it waits in line at the gateway, and starts once its reader calls fit.</p>
+<figure data-figure="busy-hour"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including what gets worse quietly. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The model API's rate limit in the busiest hour, with two dozen reader calls a report, plus {{checks_per_section}} for each section that ends</td><td>Refused calls, waves waiting, reports slower at peak</td><td>Admit reports through one shared count of calls in flight; ask for a higher limit; cap checks in flight per report</td></tr>
+<tr><td>A new reader model quoting less exactly</td><td>Share of quotes found falling below {{quote_pass}}; more pages read per sub-question</td><td>Pin versions; roll back; test quoting on the evaluation set before a change</td></tr>
+<tr><td>The checker drifting from people</td><td>Miss rate on labelled drafted citations rising; fewer citations cut with no change shipped</td><td>Pin it; re-measure; send borderline verdicts to the large checker while the pooled bound is past the promise</td></tr>
+<tr><td>Cost per report creeping up</td><td>Cost per report by part, rising week on week</td><td>Check plan sizes, repairs and search fees; cache search results</td></tr>
+<tr><td>The trusted-source list going stale</td><td>Flags on citations from one site; disagreements piling up on one topic</td><td>Analysts review the list monthly</td></tr>
+<tr><td>The evaluation set going stale</td><td>Live flags rising while coverage on the set holds</td><td>Add questions from flagged reports; retire ones nobody asks</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Notes with exact quotes.</b> Every citation can be traced and tested by code, at the cost of the notes whose quote the small model garbled.</li>
+<li><b>The writer sees only ranked notes.</b> Every call is small and every sentence traceable, at the cost of trimmed notes the writer never uses.</li>
+<li><b>Small models for reading and checking.</b> A report costs {{report_cost}} rather than several times that, at the cost of errors we must measure.</li>
+<li><b>A check before anything is shown.</b> Shown precision is {{precision_shown}}, at the cost of a few seconds a section and some good sentences cut.</li>
+<li><b>Waves with a stop rule and a cap.</b> Reading is short and bounded, at the cost of the odd sub-question that stopped a wave too soon.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute: reports running, reader calls in flight against the API's limit, refused calls.</li>
+<li>Every hour: cost per report by part, pages read per sub-question, share of quotes found, citations cut and repaired.</li>
+<li>Every day: analysts' flags on citations, reports stopped by the analyst, sections with gaps.</li>
+<li>Every week: shown precision from the week's labelled {{sample_pairs}}, pooled with the weeks before it, and the checker's miss and false-flag rates on drafted citations.</li>
+<li>Every month: the evaluation set refreshed from recent questions, and the trusted-source list reviewed.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A summary at the top of the report, written last from the checked sentences of every section and checked the same way.</li>
+<li>Analysts' own documents as sources, with their permissions applied before a reader sees them.</li>
+<li>Figures worked out by code, such as growth between two cited values, shown with both citations.</li>
+<li>A day's cache of search results for repeated public queries.</li>
+</ul>
+</section>

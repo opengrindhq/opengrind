@@ -1,0 +1,504 @@
+# The figures of this question, in figure format 1.
+format: 1
+
+given:
+  players: ['p-8841', 'p-2290', 'p-5513']
+  ratings: [1520, 1498, 1537]
+  joined: ['2026-11-05 20:14:03', '2026-11-05 20:14:09']
+  deadlines: ['2026-11-05 20:16:03', '2026-11-05 20:16:09']
+  match_ids: ['m-3021', 'm-3022']
+  match_at: '2026-11-05 20:14:33'
+  event_ids: ['e-9001', 'e-9002']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one join from the player to the store}
+  - {id: data, role: answer, label: what an entry keeps}
+  - {id: matching, role: answer, label: finding and recording matches}
+  - {id: claim, role: answer, label: taking ten players at once}
+  - {id: outcome, role: answer, label: telling players the outcome}
+  - {id: log, role: answer, label: keeping a log of outcomes}
+  - {id: expiry, role: answer, label: ending stale waits}
+  network:
+    style: system
+    nodes:
+    - {id: player, label: Player, kind: client, layer: 0, note: 'joins, waits, plays'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets requests in}
+    - {id: queueapi, label: Queue, kind: service, lane: write, layer: 2, note: takes joins and leaves, hover: 'It keeps nothing itself, so many copies run side by side.'}
+    - id: entries
+      label: Entries
+      kind: database
+      layer: 3
+      note: every waiting player
+      hover: 'The only place an entry''s state is decided, split by region.'
+      compartments:
+      - title: each waiting player
+        lines:
+        - {text: 'player → state', reveal: data}
+        - {text: 'mode, region, rating', reveal: data}
+        - {text: the join's own key, reveal: data}
+        - {text: 'claimed for which match, till when, and a leave asked', reveal: claim}
+        - {text: 'ends at, by the store''s clock', reveal: expiry}
+    - {id: matcher, label: Matcher, kind: worker, lane: write, layer: 2, reveal: matching, note: groups close players, hover: 'Runs on a regular tick, apart from joins, so a slow search never holds up a join.'}
+    - {id: matches, label: Matches, kind: database, layer: 3, reveal: matching, note: 'each match, written once', hover: 'Sits with the entries of its region, so one transaction writes both.'}
+    - {id: sweeper, label: Expiry sweeper, kind: worker, lane: write, layer: 2, reveal: expiry, note: tidies ended waits, hover: 'Only a helper: an entry past its time is already over to every reader.'}
+    - {id: events, label: Outcome events, kind: queue, layer: 4, reveal: outcome, note: 'each change, in order', hover: 'Written in the same transaction as the change itself, so none is lost.'}
+    - {id: notifier, label: Notifier, kind: worker, lane: read, layer: 5, reveal: outcome, note: tells players, hover: 'Drops a repeated outcome by its event id.'}
+    - {id: conns, label: Connection nodes, kind: edge, layer: 6, reveal: outcome, note: hold players' open lines, hover: 'A player''s node is found from a hash of the player id, with no lookup.'}
+    - {id: history, label: Event log, kind: storage, layer: 5, reveal: log, note: 'outcomes, kept for good', hover: 'Cheap storage, not the entry store.'}
+    edges:
+    - {from: player, to: gateway, label: joins or leaves}
+    - {from: gateway, to: queueapi, label: passes it on}
+    - {from: queueapi, to: entries, label: adds or cancels the entry}
+    - {from: matcher, to: entries, label: reads and claims players, reveal: matching}
+    - {from: matcher, to: matches, label: writes the match, reveal: matching}
+    - {from: sweeper, to: entries, label: ends late entries, reveal: expiry}
+    - {from: entries, to: events, label: sends each change, reveal: outcome}
+    - {from: matches, to: events, label: sends each match, reveal: outcome}
+    - {from: events, to: notifier, label: hands on outcomes, async: true, reveal: outcome}
+    - {from: notifier, to: conns, label: pushes the outcome, reveal: outcome}
+    - {from: player, to: conns, label: keeps a line open, reveal: outcome}
+    - {from: events, to: history, label: keeps a copy, async: true, reveal: log}
+
+- id: load
+  form: chart
+  title: Rates the system has to carry
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Joins per second, value: '{{join_rate}}', tone: accent}
+      - {label: Matches per second, value: '{{matches_rate}}'}
+      - {label: Entry store writes per second, value: '{{store_write_rate}}'}
+      - {label: Entries examined per second, value: '{{scan_per_s}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the system keeps
+  caption: 'Entries, matches and the outcome log, with example rows'
+  reveal:
+  - {id: entries, role: answer, label: one row for each waiting player}
+  - {id: ends, role: answer, label: when an entry ends}
+  - {id: matches, role: answer, label: the matches that were made}
+  - {id: outcomes, role: answer, label: the outcome log}
+  network:
+    style: tables
+    nodes:
+    - id: entry-table
+      label: entries
+      note: 'One row per waiting player. Read by bucket, never by scanning everyone.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: player_id, sub: text, badge: pk, note: 'One row per player, reused only once its entry has ended'}
+        - {text: join_key, sub: text, note: 'Made by the client, so a retried join gets this entry back'}
+        - {text: mode, sub: text, badge: index, note: The game mode asked for}
+        - {text: region, sub: text, badge: index, note: Where the player connects from}
+        - {text: rating, sub: int, badge: index, note: The skill rating when joining}
+        - {text: state, sub: text, note: 'waiting, claimed, matched, cancelled or expired'}
+        - {text: joined_at, sub: time, note: 'Set by the store''s clock; sets the order of waiting', reveal: ends}
+        - {text: deadline, sub: time, note: 'After this the entry counts as over, to every reader', reveal: ends}
+        - {text: claimed_until, sub: time, note: 'A claim runs out here: the entry waits again, or is cancelled if a leave was asked', reveal: ends}
+        - {text: leave_asked, sub: bool, note: 'Set by a leave that finds the entry claimed', reveal: ends}
+      - title: example rows
+        columns: [player_id, mode, region, rating, state]
+        lines:
+        - cells: ['{{given.players[0]}}', arena, eu-west, '{{given.ratings[0]}}', waiting]
+        - cells: ['{{given.players[1]}}', arena, eu-west, '{{given.ratings[1]}}', waiting]
+        - cells: ['{{given.players[2]}}', raid, us-east, '{{given.ratings[2]}}', waiting]
+      - title: example timing
+        reveal: ends
+        columns: [player_id, joined_at, deadline]
+        lines:
+        - cells: ['{{given.players[0]}}', '{{given.joined[0]}}', '{{given.deadlines[0]}}']
+        - cells: ['{{given.players[1]}}', '{{given.joined[1]}}', '{{given.deadlines[1]}}']
+    - id: match-table
+      label: matches
+      note: Written once, after the entries are claimed. Never changed.
+      reveal: matches
+      compartments:
+      - title: columns
+        lines:
+        - {text: match_id, sub: text, badge: pk, note: 'Made by the matcher, so a retry writes the same match'}
+        - {text: mode, sub: text, note: The game mode}
+        - {text: region, sub: text, note: The region}
+        - {text: entry_ids, sub: text, note: The players in the match}
+        - {text: created_at, sub: time, note: When it was written}
+      - title: example rows
+        columns: [match_id, mode, region, created_at]
+        lines:
+        - cells: ['{{given.match_ids[0]}}', arena, eu-west, '{{given.match_at}}']
+    - id: outcome-table
+      label: outcomes
+      note: One row for each outcome pushed. Kept as a log in cheap storage.
+      reveal: outcomes
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: How a duplicate is spotted}
+        - {text: player_id, sub: text, badge: fk, ref: entries.player_id, note: Who it is for}
+        - {text: outcome, sub: text, note: 'matched, cancelled or timed out'}
+        - {text: match_id, sub: text, badge: fk, ref: matches.match_id, note: Only for a match}
+      - title: example rows
+        columns: [event_id, player_id, outcome, match_id]
+        lines:
+        - cells: ['{{given.event_ids[0]}}', '{{given.players[0]}}', matched, '{{given.match_ids[0]}}']
+        - cells: ['{{given.event_ids[1]}}', '{{given.players[1]}}', cancelled, …]
+
+- id: join
+  form: sequence
+  title: Joining and being matched
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: player, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: queueapi, of: diagram}
+    - {id: entries, of: diagram}
+    - {id: matcher, of: diagram}
+    - {id: matches, of: diagram}
+    frames:
+    - {id: each-tick, label: on every tick}
+    messages:
+    - {from: player, to: gateway, label: join, detail: 'Player {{given.players[0]}}, rated {{given.ratings[0]}}, asks to join the arena queue in eu-west at {{given.joined[0]}}. At the peak this runs {{join_rate}}.'}
+    - {from: gateway, to: queueapi, label: forward, detail: The gateway sends it to a queue service server.}
+    - {from: queueapi, to: entries, label: insert, detail: 'The entry is inserted with its end time set from the store''s clock. A second join while it is live returns that same entry.'}
+    - {from: entries, to: queueapi, label: ok, reply: true, detail: 'The store confirms the entry and the time it ends, {{given.deadlines[0]}}.'}
+    - {from: queueapi, to: gateway, label: waiting, reply: true, detail: The reply goes back along the way it came.}
+    - {from: gateway, to: player, label: waiting, reply: true, detail: The player sees that they are in the queue.}
+    - {from: matcher, to: entries, label: scan, frame: each-tick, detail: 'On each tick the matcher reads the waiters of a bucket, oldest first, and checks who fits together.'}
+    - {from: matcher, to: entries, label: claim, frame: each-tick, detail: 'It claims a full match in one step that changes only entries still waiting. All of them change or none do.'}
+    - {from: entries, to: matcher, label: claimed, reply: true, frame: each-tick, detail: 'Every row changed, so the whole match is this matcher''s.'}
+    - {from: matcher, to: matches, label: 'write {{given.match_ids[0]}}', frame: each-tick, detail: 'In one transaction the match is stored with the id the matcher made and its entries are marked matched, only while the claim is still this matcher''s. A change goes out, and the outcome flow tells the players.'}
+
+- id: leave
+  form: sequence
+  title: Leaving the queue
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: player, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: queueapi, of: diagram}
+    - {id: entries, of: diagram}
+    frames:
+    - {id: already-matched, label: 'instead, if already matched'}
+    messages:
+    - {from: player, to: gateway, label: 'leave, {{given.players[1]}}', detail: 'Player {{given.players[1]}} asks to leave the queue.'}
+    - {from: gateway, to: queueapi, label: forward, detail: The gateway sends it to a queue service server.}
+    - {from: queueapi, to: entries, label: cancel if waiting, detail: 'One statement marks the entry cancelled only if it is still waiting, so a later state check still says cancelled. It is applied before or after a claim, never between.'}
+    - {from: entries, to: queueapi, label: one row, reply: true, detail: 'One row changed, so the player is cancelled.'}
+    - {from: queueapi, to: gateway, label: cancelled, reply: true, detail: The reply goes back along the way it came.}
+    - {from: gateway, to: player, label: cancelled, reply: true, detail: The player is told they left.}
+    - {from: entries, to: queueapi, label: already matched, reply: true, frame: already-matched, detail: 'No row changed because a match claimed the player first.'}
+    - {from: queueapi, to: gateway, label: matched, reply: true, frame: already-matched, detail: 'The player is not told cancelled. They are told the match.'}
+    - {from: gateway, to: player, label: matched, reply: true, frame: already-matched, detail: The player goes on to their match.}
+
+- id: push
+  form: sequence
+  title: Telling a player the outcome
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: matches, of: diagram}
+    - {id: events, of: diagram}
+    - {id: notifier, of: diagram}
+    - {id: conns, of: diagram}
+    - {id: player, of: diagram}
+    messages:
+    - {from: matches, to: events, label: '{{given.match_ids[0]}} written', async: true, detail: 'The change is written in the same transaction as the match, so it is never lost.'}
+    - {from: events, to: notifier, label: 'outcome {{given.event_ids[0]}}', async: true, detail: 'The notifier reads outcome {{given.event_ids[0]}} for {{given.players[0]}}. A duplicate is dropped by its event id.'}
+    - {from: notifier, to: conns, label: push, detail: It asks the connection node that holds the player's open connection.}
+    - {from: conns, to: player, label: matched, detail: 'The player sees the match at once. A client that reconnects asks the queue service for its state instead.'}
+
+- id: timeout
+  form: sequence
+  title: A wait that runs out
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: sweeper, of: diagram}
+    - {id: entries, of: diagram}
+    - {id: events, of: diagram}
+    - {id: notifier, of: diagram}
+    - {id: conns, of: diagram}
+    - {id: player, of: diagram}
+    messages:
+    - {from: sweeper, to: entries, label: find expired, detail: 'The sweeper asks for entries past their end time, by the store''s clock.'}
+    - {from: entries, to: sweeper, label: expired, reply: true, detail: 'It marks each one expired in the same step, only if still waiting.'}
+    - {from: entries, to: events, label: change, async: true, detail: The change goes out with the update.}
+    - {from: events, to: notifier, label: outcome, async: true, detail: The notifier reads it.}
+    - {from: notifier, to: conns, label: push, detail: It finds the player's open connection.}
+    - {from: conns, to: player, label: 'timed out, {{given.players[2]}}', detail: 'The player is told no match was found, after at most {{max_wait_s}}.'}
+
+- id: tick
+  form: network
+  title: One pass of a matcher
+  reveal:
+  - {id: pass, role: setup, label: a pass over one slice}
+  - {id: decide, role: answer, label: what it decides}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: tick, label: A tick for one slice, kind: state}
+    - {id: gather, label: 'Read its waiters, oldest first'}
+    - {id: fit, label: 'Enough inside each window?', kind: decision, reveal: decide}
+    - {id: claim, label: Claim a full match, reveal: decide}
+    - {id: made, label: Match written, kind: end, tone: good, reveal: decide}
+    - {id: skip, label: Try again next tick, kind: end, tone: muted, reveal: decide}
+    edges:
+    - {from: tick, to: gather}
+    - {from: gather, to: fit}
+    - {from: fit, to: claim, label: 'yes'}
+    - {from: fit, to: skip, label: 'no'}
+    - {from: claim, to: made}
+    - {from: claim, to: skip, label: a gap, tone: bad}
+
+- id: window
+  form: row
+  title: How far apart two ratings may be
+  caption: The rating gap allowed against how long a player has waited
+  reveal:
+  - {id: waits, role: example, label: how long a player has waited}
+  - {id: gaps, role: answer, label: the gap allowed at each wait}
+  row:
+    strips:
+    - label: How long a player has waited
+      cells:
+      - {text: on joining}
+      - {text: '{{mean_wait_s}}', sub: the average wait}
+      - {text: '{{max_wait_s}}', sub: the longest wait}
+    - label: Rating gap allowed
+      reveal: gaps
+      cells:
+      - {text: '{{initial_window}}', sub: at the start, tone: good}
+      - {text: '{{mean_window}}', sub: after the average wait}
+      - {text: '{{max_window}}', sub: the cap, tone: bad}
+      then: A wider gap makes lopsided matches, so it stops at the cap
+
+- id: thin
+  form: chart
+  title: Waiters in one bucket, by hour
+  reveal:
+  - {id: peak, role: answer, label: the busy hour}
+  - {id: quiet, role: answer, label: a quiet hour}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Average bucket at the peak, value: '{{per_bucket}}', tone: good}
+      - {label: Top band bucket at the peak, value: '{{tail_bucket}}'}
+      - {label: Average bucket in a quiet hour, value: '{{offpeak_per_bucket}}', tone: bad, reveal: quiet}
+      - {label: Top band bucket in a quiet hour, value: '{{tail_bucket_offpeak}}', tone: bad, reveal: quiet}
+
+- id: race
+  form: sequence
+  title: Two matchers want the same players
+  reveal:
+  - {id: both, role: setup, label: two matchers claim one overlapping set}
+  - {id: outcome, role: answer, label: what each matcher gets}
+  sequence:
+    actors:
+    - {id: one, label: First matcher, kind: worker}
+    - {id: two, label: Second matcher, kind: worker}
+    - {id: entries, of: diagram}
+    messages:
+    - {from: one, to: entries, label: 'claim {{given.players[0]}} and nine more'}
+    - {from: two, to: entries, label: 'claim {{given.players[0]}} and nine more'}
+    - {from: entries, label: 'one at a time, on the rows', reveal: outcome}
+    - {from: entries, to: one, label: all changed, reply: true, tone: good, reveal: outcome}
+    - {from: entries, to: two, label: none changed, reply: true, tone: bad, reveal: outcome}
+    - {from: two, to: entries, label: claim another set, reveal: outcome}
+
+- id: leave-race
+  form: row
+  title: A leave and a claim at one entry
+  reveal:
+  - {id: arrive, role: example, label: both reach one entry together}
+  - {id: first-leave, role: answer, label: the leave is applied first}
+  - {id: first-claim, role: answer, label: the claim is applied first}
+  row:
+    strips:
+    - label: What reaches one entry
+      cells:
+      - {text: leave, sub: from the player}
+      - {text: claim, sub: from a matcher}
+      - {text: '{{race_per_s}}', sub: like this at the peak}
+    - label: The leave goes first
+      reveal: first-leave
+      cells:
+      - {text: marked, sub: cancelled in the store, tone: muted}
+      - {text: no change, sub: the claim finds a gap, tone: bad}
+      - {text: cancelled, sub: the player is told, tone: good}
+      then: The matcher tries other players on the next tick
+    - label: The claim goes first
+      reveal: first-claim
+      cells:
+      - {text: claimed, sub: all together, tone: good}
+      - {text: no change, sub: the leave finds it matched, tone: muted}
+      - {text: matched, sub: not cancelled, tone: good}
+
+- id: crash
+  form: sequence
+  title: A matcher that stops after its claim
+  reveal:
+  - {id: stop, role: setup, label: the matcher dies before writing the match}
+  - {id: back, role: answer, label: what the entries do next}
+  sequence:
+    actors:
+    - {id: matcher, of: diagram}
+    - {id: entries, of: diagram}
+    - {id: matches, of: diagram}
+    messages:
+    - {from: matcher, to: entries, label: 'claim for {{given.match_ids[0]}}'}
+    - {from: entries, to: matcher, label: claimed, reply: true}
+    - {from: matcher, to: matches, label: 'write {{given.match_ids[0]}}', lost: true}
+    - {from: entries, label: the claim runs out, reveal: back}
+    - {from: entries, label: back to waiting, reveal: back}
+
+- id: lifecycle
+  form: network
+  title: The life of one waiting entry
+  reveal:
+  - {id: entry, role: setup, label: an entry in the queue}
+  - {id: ends, role: answer, label: the ways it ends}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: waiting, label: Waiting, kind: state}
+    - {id: claimed, label: Claimed by a matcher, kind: state, tone: accent}
+    - {id: matched, label: Matched, kind: end, tone: good}
+    - {id: cancelled, label: Cancelled, kind: end, tone: muted, reveal: ends}
+    - {id: expired, label: Timed out, kind: end, tone: bad, reveal: ends}
+    edges:
+    - {from: waiting, to: claimed, label: claim}
+    - {from: claimed, to: matched, label: match written}
+    - {from: claimed, to: waiting, label: claim runs out, reveal: ends}
+    - {from: claimed, to: cancelled, label: 'runs out, a leave was asked', reveal: ends}
+    - {from: waiting, to: cancelled, label: leave, reveal: ends}
+    - {from: waiting, to: expired, label: its time passes, reveal: ends}
+
+- id: sweep
+  form: row
+  title: A sweeper that is down
+  reveal:
+  - {id: outage, role: example, label: the sweeper is down while players time out}
+  - {id: stuck, role: answer, label: what builds up}
+  - {id: readers, role: answer, label: what the other readers do}
+  row:
+    strips:
+    - label: The situation
+      cells:
+      - {text: '{{sweeper_outage_s}}', sub: with the sweeper down}
+      - {text: '{{timeout_rate}}', sub: reach their time}
+    - label: What builds up
+      reveal: stuck
+      cells:
+      - {text: '{{stuck_entries}}', sub: past their time, tone: accent}
+      - {text: '{{stuck_share}}', sub: of those waiting, tone: muted}
+    - label: What a matcher and a player see
+      reveal: readers
+      cells:
+      - {text: skipped, sub: a matcher ignores an ended entry, tone: good}
+      - {text: asks at its deadline, sub: told timed out at once, tone: good}
+      then: Only the push is late. No match is made from an ended entry.
+
+- id: store-load
+  form: chart
+  title: Writes against what one store node takes
+  reveal:
+  - {id: writes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Average region, value: '{{region_writes}}'}
+      - {label: Busiest region, value: '{{hot_region_writes}}', tone: accent}
+      - {label: One node's limit, value: '{{store_cap}}', tone: bad}
+
+- id: slow
+  form: sequence
+  title: A slow matcher's late write
+  reveal:
+  - {id: stall, role: setup, label: the first matcher stalls past its claim}
+  - {id: refused, role: answer, label: what its late write does}
+  sequence:
+    actors:
+    - {id: matcher, of: diagram}
+    - {id: second, label: Second matcher, kind: worker}
+    - {id: entries, of: diagram}
+    - {id: matches, of: diagram}
+    messages:
+    - {from: matcher, to: entries, label: 'claim for {{given.match_ids[0]}}', detail: 'The first matcher claims ten players for {{given.match_ids[0]}}, and then stalls.'}
+    - {from: entries, label: 'the claim runs out after {{claim_s}}', detail: 'Nothing was written in time, so the entries wait again.'}
+    - {from: second, to: entries, label: 'claim for {{given.match_ids[1]}}', detail: 'Another matcher claims the same players for its own match, {{given.match_ids[1]}}.'}
+    - {from: matcher, to: matches, label: 'write {{given.match_ids[0]}}', reveal: refused, detail: 'The first matcher wakes and tries to write its match and mark the entries matched in one transaction.'}
+    - {from: entries, to: matcher, label: not yours, reply: true, tone: bad, reveal: refused, detail: 'The entries carry {{given.match_ids[1]}} now, so no row changes and the match row is rolled back.'}
+    - {from: second, to: matches, label: 'write {{given.match_ids[1]}}', tone: good, reveal: refused, detail: 'Only the second match is written. A retry of it carries the same id, so it lands once.'}
+
+- id: reconnect
+  form: sequence
+  title: A player who missed the push
+  reveal:
+  - {id: missed, role: setup, label: the push does not arrive}
+  - {id: asks, role: answer, label: what the app does next}
+  sequence:
+    actors:
+    - {id: notifier, of: diagram}
+    - {id: conns, of: diagram}
+    - {id: player, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: queueapi, of: diagram}
+    - {id: entries, of: diagram}
+    messages:
+    - {from: notifier, to: conns, label: 'push {{given.event_ids[0]}}', detail: 'The notifier pushes {{given.players[0]}}''s match to the node that held their line.'}
+    - {from: conns, to: player, label: matched, lost: true, detail: 'The line had dropped, or that connection node was lost, so the push goes nowhere.'}
+    - {from: player, to: gateway, label: 'my state?', reveal: asks, detail: 'The app reconnects, to another node if its own is gone, and asks.'}
+    - {from: gateway, to: queueapi, label: passes it on, reveal: asks}
+    - {from: queueapi, to: entries, label: 'reads {{given.players[0]}}', reveal: asks, detail: 'The entry store always holds the state, so nothing depends on the push.'}
+    - {from: entries, to: queueapi, label: matched, reply: true, reveal: asks}
+    - {from: queueapi, to: gateway, label: matched, reply: true, reveal: asks}
+    - {from: gateway, to: player, label: 'matched, {{given.match_ids[0]}}', reply: true, tone: good, reveal: asks, detail: 'The player goes on to the match they would have heard of.'}
+
+- id: failover
+  form: sequence
+  title: A store node that fails after a match
+  reveal:
+  - {id: write, role: setup, label: a match is written in the busiest region}
+  - {id: takeover, role: answer, label: what the copy that takes over holds}
+  sequence:
+    actors:
+    - {id: matcher, of: diagram}
+    - {id: entries, of: diagram}
+    - {id: copy, label: Store copy, kind: database}
+    - {id: events, of: diagram}
+    messages:
+    - {from: matcher, to: entries, label: 'write {{given.match_ids[0]}}', detail: 'The match and its marked entries go to the region''s primary node.'}
+    - {from: entries, to: copy, label: copies it, detail: 'The write is sent to the partition''s copy first.'}
+    - {from: copy, to: entries, label: has it, reply: true}
+    - {from: entries, to: matcher, label: written, reply: true, detail: 'Only now is the write answered, and only now does the change go out to the players.'}
+    - {from: entries, to: events, label: sends the change, async: true}
+    - {from: entries, label: the primary fails, tone: bad, reveal: takeover}
+    - {from: copy, label: 'takes over, {{given.match_ids[0]}} kept', tone: good, reveal: takeover, detail: 'Every match a player was told about is on the copy, so none is lost.'}

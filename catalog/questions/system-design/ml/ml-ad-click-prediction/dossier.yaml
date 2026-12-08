@@ -1,0 +1,279 @@
+schema: 1
+scale:
+  - "About {{daily_users}}, each seeing about {{ads_per_user}}: {{impressions_per_day}}, {{qps}} on average and {{peak_qps}} at peak."
+  - "About one click in every {{impressions_per_click}}: {{clicks_per_day}}, a click rate of {{base_rate}}."
+  - "{{active_ads}} at once. Targeting hands the model about {{candidates}} per slot, and the model has {{rank_budget}}."
+  - "At {{score_us}} per ad, one slot takes {{rank_ms}} of core time, and the peak keeps {{scoring_cores}} busy. Every live ad would take {{catalogue_s}} for one slot."
+  - "Logging every impression with its features writes {{log_bytes_per_day}} a day; {{history_days}} of it is {{log_bytes_kept}}."
+  - "Keeping every click and one non-click in {{neg_keep}} gives {{examples_per_day}}, {{examples_per_hour}}, which one worker learns from in {{hour_train_s}}."
+  - "A table of {{hash_buckets}} at {{weight_bytes}} each is {{model_bytes}} while training, each weight shared by about {{values_per_bucket}} of the {{distinct_values}} seen in a month."
+clarifications:
+  - question: Which part is mine, choosing the ads, the auction, or the prediction?
+    answer: The prediction. Targeting already finds the ads that may run for a slot, and the auction exists. It ranks by bid times your predicted chance of a click.
+  - question: How do advertisers pay?
+    answer: Per click. The auction sets each winner's price per click from the ad below it.
+  - question: How many people and ads?
+    answer: About {{daily_users}} a day, each seeing about {{ads_per_user}}. {{active_ads}} are live at once.
+  - question: How many ads does the model see for one slot, and how fast must it be?
+    answer: Targeting hands you about {{candidates}}. Your model has {{rank_budget}} of the ad decision.
+  - question: How often do people click?
+    answer: About one click in every {{impressions_per_click}}.
+  - question: Do we know which clicks are real?
+    answer: A separate service flags clicks it thinks come from bots or accidents. You can trust its flag.
+  - question: Do we know whether an ad was actually seen?
+    answer: Yes. The page reports whether each ad was on screen long enough to be seen.
+  - question: Do advertisers report purchases or sign-ups?
+    answer: Some do, days later and not reliably. Start with clicks.
+  - question: How often do ads change?
+    answer: All the time. Thousands of new ads start every hour, and campaigns can be paused at any moment.
+  - question: What do we log today?
+    answer: Every impression and every click, each with an id. You can add what you need.
+  - question: Is there a model to beat?
+    answer: Today ads are ranked by bid times each ad's past click rate.
+  - question: Can I use what people do elsewhere in the app?
+    answer: Only where they have agreed to it; the request says what they agreed to. Never guess a missing value.
+  - question: Can we run experiments?
+    answer: Yes, on a share of people, for as long as you need.
+approaches:
+  - id: past-rate
+    name: Bid times each ad's past click rate
+    idea: Rank by bid times the ad's clicks over its impressions, smoothed toward its advertiser's rate, and scaled by the slot.
+    keyInsight: A real baseline with no training. It is the fallback when the model is late, and the bar every model must beat.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+      - Using a new ad's raw rate from a handful of impressions
+  - id: balanced-classifier
+    name: A classifier trained on balanced clicks
+    idea: Balance clicks and non-clicks half and half, train a classifier, and report its accuracy or the area under the curve.
+    keyInsight: Learning from the logs is right, but balancing without correcting makes every chance far too high, and the auction prices with it. Order measures can't see that.
+    commonMistakes:
+      - Reporting accuracy, which a model that never predicts a click wins
+      - Splitting the logs into training and test at random
+  - id: hourly-hashed
+    name: Logistic regression on hashed features, updated hourly, corrected for sampling and by slice
+    idea: Viewable impressions are joined to valid clicks after a fixed window, with the features as served. Every click and one non-click in ten are kept, and the chance is corrected for that share. Ids, words and crosses are hashed into a fixed table of weights. The model is updated every hour from its last weights, each hour scored before it is learned from. A map that keeps the order corrects the chance by slice, and a small share of auctions draws its winner at random with the chances logged.
+    keyInsight: The auction prices with the chance, so every choice keeps the chance right as a number. The scale forces sampling and a cheap model, and the logs only hold ads that won.
+    strong: true
+    commonMistakes:
+      - Forgetting to correct the chance after sampling
+      - Measuring only the average, while a slice such as new ads is badly off
+wrongApproaches:
+  - id: balanced
+    idea: Balance clicks and non-clicks half and half, since clicks are rare, and use the output without a correction.
+    whyWrong: Without a correction the model learns that half of impressions are clicked, so every chance is far too high, and the auction charges with it. Even corrected, balancing throws away almost every non-click, so chances are noisy, worst in rare slices.
+    counterexample: After balancing, an ad people click once in a hundred times gets a predicted chance near a half.
+    probe: Your model says this ad has a forty percent chance of a click. The auction uses that number to set a price. Is it right?
+    figures: [sampling]
+  - id: random-split
+    idea: Split a week of logs into training and test rows at random.
+    whyWrong: Test rows share hours, ads, people and counters with training rows, so the test measures memory, not the next hour. Rows whose click window is still open are counted as non-clicks.
+    counterexample: An ad that started this morning appears in both halves, and the test calls the model good at a new ad it has already seen.
+    probe: Your test rows come from the same hours as your training rows. What does a good test score tell you about tomorrow?
+    figures: [timesplit]
+  - id: unshown-negative
+    idea: Treat every eligible ad that wasn't shown as one nobody would click.
+    whyWrong: An ad that lost the auction was never seen, so nothing is known about it. The model learns its own past choices and never corrects them.
+    counterexample: A new advertiser's good ad loses its first auctions to ads with a long history, and the model learns that it is bad.
+    probe: This ad has never won an auction. What do your logs say about how often people would click it?
+    figures: [positions:places]
+  - id: unseen-impression
+    idea: Count every impression with no click as a negative.
+    whyWrong: Many were never on screen, so nobody could have clicked. The model learns that ads in slots below the fold are bad.
+    counterexample: An ad in a slot at the bottom of a long page is logged a thousand times and seen by few people.
+    probe: An ad was logged as shown, but the person never scrolled to it. What is its label?
+    figures: [example]
+  - id: features-later
+    idea: Build training rows later by reading each ad's counts from today's tables.
+    whyWrong: Today's count includes the clicks that the impression itself led to, so the model learns from the future and looks far better offline than it is live.
+    counterexample: An ad's click count read at training time includes the very click being predicted.
+    probe: For an impression a week ago, which day's click count does its training row carry?
+    figures: [pipeline]
+  - id: weekly-retrain
+    idea: Retrain the model once a week from scratch.
+    whyWrong: Thousands of ads start every hour, and a week-old model knows nothing about them beyond their advertiser and words.
+    counterexample: A campaign launched on Monday morning is scored all week by a model that never saw any of its impressions.
+    probe: An ad starts this morning. When does your model first learn from its clicks?
+hints:
+  - level: 1
+    text: What does the auction do with the number your model gives it?
+    when: They treat the task as sorting ads and never ask how the number is used.
+  - level: 2
+    text: Clicks are one in a hundred. What would a model that always says no score on your metric?
+    when: They choose accuracy, or balance the data without saying what happens to the chance.
+  - level: 3
+    text: You kept a tenth of the non-clicks. What rate of clicks does the model see in training, and what does it predict live?
+    when: They sample the data but never correct the prediction.
+  - level: 4
+    text: Where does the weight for an ad id the model has never seen live?
+    when: They have no plan for billions of id values or for ads that start this hour.
+  - level: 5
+    text: Your test rows come from the same hours as your training rows. Is that what serving looks like?
+    when: They split the logs at random or retrain rarely.
+  - level: 6
+    text: Your logs hold only the ads that won. What do they say about the ones that lost?
+    when: They trust the logs as a fair sample of every ad.
+deepDives:
+  - question: Clicks are one impression in a hundred. What do you train on, and what does that do to the chance the model predicts?
+    goodAnswer: Keeps every click and a share of non-clicks, picked by a hash of the impression id, and says why balancing half and half breaks the chance. Corrects the prediction exactly, from the share kept, which is the same as taking the log of the one-in-how-many off the sum, and stores the share with the model so the correction can't drift from it. Weights the kept non-clicks in every offline measure. Picks the share by measuring loss on an unsampled hour. To the push, says every click is kept, so sampling costs the small country no clicks; its chances are noisy because it has few clicks at all. The shared features carry it, its slice is pooled toward the overall correction, and its expected-over-seen is read over days, not hours.
+    push: A small country gets about two hundred clicks a day. After your sampling, what happens to its predicted chances, and what do you do about it?
+    figures: [sampling, example]
+  - question: The model meets billions of ids, words and their combinations, and new ones every hour. Where does each value's weight live?
+    goodAnswer: Hashes each value, written with its group, into a fixed table, sized from the bits chosen, with the memory worked out, and a separate table for heavy groups such as ad ids. Knows values share weights, that a common value sets its weight and a rare one's effect is lost, and chooses the size by measuring loss at more and fewer bits. Uses per-weight learning rates and an L1 penalty so rare values stay at zero. Knows a new ad starts with little from its id and is carried by its advertiser, category, words and crosses. To the push, says shared weights were not what limited the model; the limit is what the features can express, so keep the smaller table and look for new crosses, each kept only if it lowers held-out loss, or a model that learns combinations itself.
+    push: You add one bit to the hash, doubling the table, and the held-out loss barely moves. What does that tell you, and what do you try next?
+    figures: [hashing]
+  - question: Ads change every hour. How do you train and test so the test looks like serving?
+    goodAnswer: Splits by time, never at random, and waits for labels to be final. Updates the model every hour from its last weights. The live model scores each new hour before learning from it, but that tests the old weights, so a hash slice of every hour is never learned from, and new weights reach all servers only after beating the old ones on the next hour's held-out slice. Rejects a daily rebuild for freshness, not cost, and keeps a weekly full rebuild as the reset for drift and dead ads' weights. Checks each hour's data before learning from it. Knows that learning before the window closes turns late clicks into false non-clicks. To the push, says the model learned that nobody clicks, so chances and prices dropped from the next update. The hour's check on its click rate against the same hour last week should have held it back. Recovery is a rollback in the registry to the model before that hour, then replaying the hour once its clicks are restored.
+    push: A logging fault lost one hour's clicks, and the hourly update ran on it anyway. What did the model learn, and how do you recover?
+    figures: [timesplit, learn, badhour]
+  - question: The model's loss is good overall. Why might the auction still be getting the money wrong?
+    goodAnswer: Says the auction multiplies the chance by a bid and prices with it, so the chance must be right as a number in every slice, and order measures can't see that. Measures clicks expected over clicks seen by slice. Names causes, including the auction picking the ads whose chance came out too high. Corrects for sampling, then fits a map that keeps the order, hourly, per large slice, pooling small ones, and watches the ratio before the map too. To the push, says winners are skewed toward chances that came out too high, so a map fit only on them keeps pulling chances down, changes who wins, and is refit on a different set next hour, so it can drift or swing. Fits the map on the random-winner share as well, weighted by its chances, blends each refit with the last, and watches the ratio before the map and on the random share.
+    push: Your correcting map is refit every hour on the ads that won. What drifts next, and how would you see it?
+    figures: [calibration]
+  - question: Every row in your logs is an ad that won. What can't those logs tell you, and what do you do about it?
+    goodAnswer: Says top slots get clicks for their place, so the slot is a feature, set to the top slot when scoring and scaled by the auction. Says ads that never won have no rows, and that an ordinary auction gives a loser no chance to weight by. Draws the winner at random among the best few above the quality floor in a small share of auctions, logs the chances, and uses those rows, weighted and capped, as the offline test for new models. To the push, believes the experiment for the launch, since the random share only compares choices among the best five, with capped weights and few rows, while the experiment sees prices, budgets and people's reactions too. Then looks for why they disagree, such as the new model winning by mispricing, or budgets running out sooner.
+    push: A new model would have won more clicks on the random share, but loses the experiment. Which do you believe, and what do you look at?
+    figures: [positions]
+  - question: How do you decide a new model can launch?
+    goodAnswer: Offline loss and expected over seen by slice on held-out hours, the random-winner share as an unbiased check, a shadow run for latency, then an experiment split by person for at least a week on revenue per thousand impressions with guardrails on conversions per spend, hides and latency. An hourly update of the same design takes the lighter path of its test hour and a staged rollout. Knows both groups spend from the same budgets, so budgets are split by group. To the push, says revenue from higher prices is not a win if advertisers get less for their money. Checks conversions per amount spent and cost per click as guardrails, checks whether the winners' chances came out too low, which raises their prices, and keeps a holdback for weeks to see whether advertisers lower their bids.
+    push: The new model raises revenue per thousand impressions mostly by charging the same advertisers more per click. Is that a win?
+    figures: [learn]
+followUps:
+  - question: A click attack sends a hundred times the usual clicks to one ad. What happens to your model?
+    goodAnswer: The bot filter should drop them. If some get through, the hour's data check sees the ad's click rate jump far above its usual and holds that hour back from training, and the counters for that ad are rebuilt once the clicks are cleaned.
+  - question: The feature store slows down at peak. What does the person see?
+    goodAnswer: The predictor misses its deadline and the ad server ranks by bid times each ad's smoothed past rate, a little worse but on time. The fallback rate is counted and alarmed; the page never waits.
+    figures: [fallback]
+  - question: Advertisers want to pay per purchase instead of per click. What changes?
+    goodAnswer: A second model predicts a purchase after a click, trained only on advertisers that report purchases, with their delay handled by waiting or by correcting for purchases still to come. The auction multiplies the two chances, so both must be right as numbers.
+  - question: How would you add a deep model?
+    goodAnswer: Behind the current one as a first cut, scoring only the best hundred or so, since it costs many times more per ad. It learns vectors for ids and its own combinations. It must beat the current model offline and in an experiment, with its chances checked by slice.
+  - question: A person withdraws consent for using their activity. What changes?
+    goodAnswer: Their features are absent from the next request on, and the model sees a missing flag, not a guess. Their stored history is deleted on the required schedule, and slices by consent are watched so the model isn't badly off for them.
+rubric:
+  - dimension: framing
+    strong: Asks how the number is used, and says the auction multiplies it by a bid and prices with it, so it must be a true chance. Defines the label as a valid click on a viewable impression within a window, and chooses log loss and expected over seen, not accuracy.
+    weak: Treats it as sorting ads, or as clicks to maximize. Reports accuracy or only the area under the curve. Never asks how success is measured online.
+  - dimension: dataAndFeatures
+    strong: Logs the features as served under the impression id, joins clicks after a fixed window, drops unseen impressions and invalid clicks, keeps every click and a share of non-clicks with a correction, and says which features must be fresh and how a new ad's rate is smoothed.
+    weak: Calls every impression with no click a negative, balances the data and forgets the correction, or builds rows later from today's tables.
+  - dimension: modelChoice
+    strong: Starts from a past-rate baseline, works out the cost per ad and the cores, chooses a cheap model that updates hourly, and has a plan for billions of values and new ids, such as a hashed table sized by measuring.
+    weak: Names a deep model from memory with no cost worked out, or a model that can only be rebuilt weekly. No plan for ids the model has never seen.
+  - dimension: evaluation
+    strong: Tests on hours after the training data, measures loss and expected over seen by slice, knows the logs hold only ads that won, uses a small random share with logged chances, and runs a week-long experiment split by person with budgets in mind.
+    weak: Splits rows at random, judges by one average, or trusts the logs as a fair sample of every ad.
+  - dimension: servingAndMonitoring
+    strong: Meets the deadline with a fallback to the baseline, holds an hourly update when its data looks wrong, watches feature drift and expected over seen by slice, and can roll back a model.
+    weak: Treats the model as finished once trained. No fallback when a feature is slow, and no check before learning from a broken hour.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - calibration
+  - position bias
+  - exploration
+  - downsampling
+  - negative sampling
+  - feature hashing
+  - hashing trick
+  - progressive validation
+  - normalized cross entropy
+  - FTRL
+  - isotonic regression
+  - winner's curse
+safeWords:
+  - for: calibration
+    say: the chance being right as a number
+  - for: position bias
+    say: where the ad was shown
+  - for: exploration
+    say: a few auctions with a random winner
+  - for: downsampling
+    say: keeping only some of the non-clicks
+  - for: negative sampling
+    say: keeping only some of the non-clicks
+  - for: feature hashing
+    say: a fixed table the values are spread over
+  - for: hashing trick
+    say: a fixed table the values are spread over
+  - for: progressive validation
+    say: testing each hour before learning from it
+  - for: normalized cross entropy
+    say: the loss compared with always guessing the average
+  - for: FTRL
+    say: a learner with a rate for each weight
+  - for: isotonic regression
+    say: a map that keeps the order
+  - for: winner's curse
+    say: the ads that win being the ones rated too high
+interviewerNotes: >-
+  Most candidates treat this as a classifier and reach for balancing and accuracy. Let them, and see whether they ask how
+  the number is used; if they never learn that the auction prices with it, that is the first thing the report should
+  say. Spend the first six minutes or so on framing and the next nine on data and labels: the window, unseen
+  impressions, features as served, and what keeping a share of non-clicks does to the chance. The strongest signals are
+  the sampling correction, a cheap model sized against the deadline with a plan for ids never seen, testing on later
+  hours, checking expected against seen clicks by slice, and knowing the logs hold only ads that won. Push on whichever
+  they skip. Don't drill on the learner's update rule or the hash function: a clear reason beats a named method. Keep
+  the last six minutes for evaluation and monitoring, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from how the number is used: the auction multiplies it by a bid and charges with it, so it must be a true
+    chance, not a score. Everything follows. Clicks are rare, so keep every click and some of the rest, and undo that
+    in the chance. Ads change by the hour, so a cheap model learns every hour and is always tested on an hour it hasn't
+    seen. Ids are countless, so their weights live in a fixed table. And because the logs only hold ads that won, a
+    small share of auctions picks a winner at random, so there is something fair to test against.
+  prerequisites:
+    - What a probability and log loss are
+    - What logistic regression does, roughly
+    - The difference between an offline measure and an A/B test
+    - What data leakage is
+  analogies:
+    - A weather forecast. Saying rain is likely is not enough; if it says thirty percent, it should rain on about three days in ten, because people plan with the number.
+    - A shop window. Whatever sits in the window sells more, whether or not it is the best thing in the shop.
+  lesson:
+    - ask: One page asks for an ad for one slot. Where does the request go, what does the auction need from your model, and what counts as a click?
+      goal: Follows the request from the page to the ad server and the live ads targeting allows, says the model gives a chance of a valid click on a viewable impression within a window, and that the auction multiplies it by a bid and prices with it, so it must be right as a number and not only in order.
+      figures: [diagram:start]
+    - ask: How many impressions and clicks are there a day, and could you score every live ad for each slot?
+      goal: Works out {{impressions_per_day}} and {{clicks_per_day}}, says scoring every live ad would take {{catalogue_s}}, and lets targeting cut to about {{candidates}} for a cheap model, because even those keep {{scoring_cores}} busy at peak.
+      figures: [diagram:start]
+    - ask: Before any training, how would the ad server rank the ads, and what happens when a model is late?
+      goal: Ranks by bid times each ad's smoothed past rate, scaled by slot, smoothed so a new ad's handful of impressions means little, and keeps it as the bar every model must beat and the fallback the page gets instead of waiting.
+      figures: [diagram:start]
+    - ask: How does an ad shown on a page become a row a model can learn from?
+      goal: Logs the features as served under the impression id, joins clicks after the window, and drops unseen impressions and invalid clicks, because a value looked up later carries the click it is meant to predict, and nobody can click an ad that was never on screen.
+      figures: [diagram:log, pipeline, example]
+    - ask: Clicks are one in a hundred. What do you train on, and what does that do to the chance?
+      goal: Keeps every click and one non-click in {{neg_keep}} with a weight, works out the share of clicks in training, corrects the chance back exactly from the share stored with the model, and rejects balancing for the non-clicks it throws away.
+      figures: [diagram:sample, sampling]
+    - ask: The ad server has about {{candidates}} for a slot and {{rank_budget}} for the model. What sits between it and the auction?
+      goal: Puts a predictor between the ad server and the auction that reads the person's row and fresh counts from a feature store in one batched read and keeps every live ad's row in memory, sized against the deadline, with the past-rate baseline as its fallback.
+      figures: [diagram:score]
+    - ask: Which model, and where does the weight for each of billions of values live?
+      goal: Chooses a cheap linear model on ids, words and crosses, spreads values over a fixed table of weights and works out its memory, sizes it by measuring loss at more and fewer bits, and says a new ad's chance is carried by its advertiser, category and words until its id has a weight.
+      figures: [diagram:hash, hashing]
+    - ask: Ads change every hour. How do you train, and how do you test?
+      goal: Splits by time and waits for final labels, updates hourly from the last weights, and tests new weights on a held-out slice of a later hour before they reach everyone, because a test from the hours it learned from measures memory, not the next hour.
+      figures: [diagram:learn, timesplit, learn]
+    - ask: Walk one ad request through every part.
+      goal: Walks the request from targeting to the auction, says where the time goes, and that the impression is logged with its features off the request path, so the page never waits for the log.
+      figures: [diagram:score, serve]
+    - ask: The loss is good overall. Here is one day's report by slice. What is the auction doing wrong?
+      goal: Reads expected over seen by slice, says a chance too high wins slots and pays too little and one too low sells cheap, and corrects with the sampling fix and a map by slice that keeps the order, watching the ratio before the map too so it can't hide a broken model.
+      figures: [diagram:slices, calibration]
+    - ask: Every row in your logs is an ad that won. What can't they tell you?
+      goal: Puts the slot in as a feature and scores everyone as if in the top slot, says a losing ad has no rows and no chance to weight by, and draws the winner at random among the best few in a small share of auctions with the chances logged, so there is a fair sample to test against.
+      figures: [diagram:random, positions]
+    - ask: Your new model wins offline. What happens before everyone gets it?
+      goal: Separates an hourly update's light path from a new design's experiment split by person, and says both groups spend from shared budgets, so budgets are split by group or the experiment is biased.
+      figures: [diagram:learn]
+    - ask: It is live. What would you watch, and what happens when the predictor is late or an hour's clicks are lost?
+      goal: Names feature drift, expected over seen by slice before and after the map, the click rate per hour and the fallback share, serves the baseline rather than holding the page, holds an hour whose check fails, and rolls back in the registry when a bad model got out.
+      figures: [diagram:learn, fallback, badhour]
+  practiceVariants:
+    - change: Advertisers pay per purchase, reported days after the click.
+      teaches: A second, rarer label with a long delay, and two chances multiplied in the auction.
+    - change: Predict whether a person installs an app after seeing its ad in a store's search results.
+      teaches: Ads mixed with organic results, and a slot's effect that depends on the results around it.
+    - change: Show at most one ad per page and decide whether to show any.
+      teaches: A floor below which no ad is shown, so the chance must be right near the floor, not only at the top.

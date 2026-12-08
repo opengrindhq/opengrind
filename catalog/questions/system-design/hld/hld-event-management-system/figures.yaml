@@ -1,0 +1,491 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  orders: ['o-8001', 'o-8002']
+  events: ['ev-204', 'ev-205']
+  types: ['tt-1', 'tt-2']
+  attendees: ['a-77', 'a-91']
+  starts_at: ['2026-12-05 19:00', '2026-12-12 10:00']
+  capacity_small: 150
+  remaining: [8120, 97]
+  qty: [2, 1]
+  held_until: ['2026-11-20 10:10', '2026-11-20 10:12']
+  due_at: ['2026-12-04 19:00', '2026-12-05 18:00']
+  sent_at: '2026-12-04 19:00:41'
+  left: 3
+  want: 2
+  one: 1
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one buyer's request to the store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: pay, role: answer, label: holding tickets and paying}
+  - {id: changes, role: answer, label: telling the buyer and the rest}
+  - {id: cache, role: answer, label: event pages for the crowd}
+  - {id: reminders, role: answer, label: reminders on a schedule}
+  - {id: door, role: answer, label: check-in at the door}
+  network:
+    style: system
+    nodes:
+    - {id: attendee, label: Attendee, kind: client, layer: 0, note: buys tickets, hover: The page or app a guest registers from}
+    - {id: organizer, label: Organizer, kind: client, layer: 0, note: sets up events, reveal: cache, hover: Creates events and ticket types}
+    - {id: edge, label: Edge cache, kind: cache, layer: 1, note: keeps pages near fans, reveal: cache, hover: Servers near fans that keep each event page for a short time}
+    - {id: reg, label: Registration, kind: service, lane: write, layer: 1, note: takes each order, hover: 'Takes tickets and starts payment. Lets buyers through per event only at the rate the store can take, and keeps no state itself.'}
+    - {id: pages, label: Event page service, kind: service, lane: read, layer: 2, note: builds event pages, reveal: cache, hover: Builds an event page from the store}
+    - {id: payments, label: Payments, kind: external, layer: 2, note: takes the money, reveal: pay, hover: 'Our payment service, with its own design'}
+    - {id: checkin, label: Check-in service, kind: service, lane: read, layer: 2, note: lets guests in, reveal: door, hover: Serves the guest list to scanners and takes their scans back}
+    - id: inventory
+      label: Inventory store
+      kind: database
+      layer: 3
+      note: decides every count
+      hover: 'Events, ticket types, remaining counts, orders and registrations. The only place a count is decided.'
+      compartments:
+      - title: for each event
+        lines:
+        - {text: 'event → its ticket types', reveal: data}
+        - {text: 'ticket type → tickets left', reveal: data}
+        - {text: 'one ticket per guest and type', reveal: data}
+        - {text: 'order → held until a time', reveal: pay}
+    - {id: events, label: Change queue, kind: queue, note: says what changed, layer: 4, reveal: changes, hover: 'Every committed change, written in the same transaction as the change. A reader of it rebuilds each event''s small count file every second, which the edge and registration read.'}
+    - {id: scheduler, label: Reminder scheduler, kind: worker, lane: read, layer: 4, note: finds what is due, reveal: reminders, hover: Looks for reminders that are due and hands them on}
+    - {id: notifier, label: Notifier, kind: worker, lane: write, layer: 5, note: sends emails and pushes, reveal: changes, hover: Sends confirmations and reminders by email and push}
+    - id: dueindex
+      label: Reminder schedule
+      kind: database
+      layer: 5
+      note: one row per reminder
+      reveal: reminders
+      hover: 'One row per reminder, ordered by the time it is due'
+      compartments:
+      - title: each reminder
+        lines:
+        - {text: 'guest and which reminder', reveal: reminders}
+        - {text: 'when it is due', reveal: reminders}
+        - {text: 'when it went, empty till then', reveal: reminders}
+    edges:
+    - {from: attendee, to: edge, label: opens the page, reveal: cache}
+    - {from: attendee, to: reg, label: buys tickets}
+    - {from: organizer, to: pages, label: sets up an event, reveal: cache}
+    - {from: edge, to: pages, label: asks if not kept, reveal: cache}
+    - {from: edge, to: events, label: gets the live count, reveal: cache}
+    - {from: pages, to: inventory, label: reads the event, reveal: cache}
+    - {from: reg, to: inventory, label: takes tickets}
+    - {from: reg, to: payments, label: charges the buyer, reveal: pay}
+    - {from: checkin, to: inventory, label: loads the guest list, reveal: door}
+    - {from: inventory, to: events, label: tells of each change, reveal: changes}
+    - {from: events, to: notifier, label: confirms the order, reveal: changes}
+    - {from: events, to: dueindex, label: books the reminders, reveal: reminders}
+    - {from: scheduler, to: dueindex, label: finds what is due, reveal: reminders}
+    - {from: scheduler, to: notifier, label: hands them on, reveal: reminders}
+
+- id: load
+  form: chart
+  title: What reaches the system at the opening
+  reveal:
+  - {id: rush, role: answer, label: the opening with nothing in front}
+  - {id: after, role: answer, label: what passes the edge and the plan}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Orders at the ordinary peak, value: '{{peak_orders}}'}
+      - {label: Page reads with nothing in front, value: '{{rush_rps}}', tone: bad}
+      - {label: Buying attempts, value: '{{rush_tps}}', tone: bad}
+      - {label: What one counter takes, value: '{{store_txn}}'}
+      - {label: Page reads that pass the edge, value: '{{origin_rps}}', tone: accent, reveal: after}
+      - {label: Transactions we plan for, value: '{{store_plan}}', tone: good, reveal: after}
+
+- id: schema
+  form: network
+  title: What the system keeps
+  caption: 'Events, ticket types, orders, registrations and reminders, with example rows'
+  reveal:
+  - {id: events, role: answer, label: events and what each sells}
+  - {id: orders, role: answer, label: orders and their holds}
+  - {id: regs, role: answer, label: one row for each attendee}
+  - {id: reminders, role: answer, label: reminders to send}
+  network:
+    style: tables
+    nodes:
+    - id: events
+      label: events
+      note: Created by organizers. Read by every page view.
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: The event}
+        - {text: name, sub: text, note: What guests see}
+        - {text: starts_at, sub: time, note: When doors open}
+        - {text: venue, sub: text, note: Where it is held}
+      - title: example rows
+        columns: [event_id, starts_at, venue]
+        lines:
+        - cells: ['{{given.events[0]}}', '{{given.starts_at[0]}}', Riverside Hall]
+        - cells: ['{{given.events[1]}}', '{{given.starts_at[1]}}', Old Mill]
+    - id: ticket-types
+      label: ticket_types
+      note: One row for each kind of ticket an event sells. All of one event sits in one database.
+      compartments:
+      - title: columns
+        lines:
+        - {text: type_id, sub: text, badge: pk, note: The ticket type}
+        - {text: event_id, sub: text, badge: fk, ref: events.event_id, note: The event it belongs to}
+        - {text: capacity, sub: int, note: Tickets on sale}
+        - {text: remaining, sub: int, note: 'Tickets left, never below zero'}
+      - title: example rows
+        columns: [type_id, event_id, capacity, remaining]
+        lines:
+        - cells: ['{{given.types[0]}}', '{{given.events[0]}}', '{{big_capacity}}', '{{given.remaining[0]}}']
+        - cells: ['{{given.types[1]}}', '{{given.events[1]}}', '{{given.capacity_small}}', '{{given.remaining[1]}}']
+    - id: orders
+      label: orders
+      note: Born as a hold. One row for each attempt to buy.
+      reveal: orders
+      compartments:
+      - title: columns
+        lines:
+        - {text: order_id, sub: text, badge: pk, note: 'Made with the page, so a retry finds it'}
+        - {text: event_id, sub: text, badge: fk, ref: events.event_id, note: The event}
+        - {text: qty, sub: int, note: How many tickets}
+        - {text: state, sub: text, note: 'held, paying, confirmed or released'}
+        - {text: held_until, sub: time, note: 'When the hold ends, by the database clock'}
+      - title: example rows
+        columns: [order_id, event_id, qty, state, held_until]
+        lines:
+        - cells: ['{{given.orders[0]}}', '{{given.events[0]}}', '{{given.qty[0]}}', held, '{{given.held_until[0]}}']
+        - cells: ['{{given.orders[1]}}', '{{given.events[1]}}', '{{given.qty[1]}}', confirmed, '{{given.held_until[1]}}']
+    - id: registrations
+      label: registrations
+      note: Written in the transaction that confirms an order.
+      reveal: regs
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: unique, note: 'With attendee and type, unique'}
+        - {text: attendee_id, sub: text, badge: unique, note: 'With event and type, unique'}
+        - {text: type_id, sub: text, badge: unique, note: The ticket type}
+        - {text: order_id, sub: text, badge: fk, ref: orders.order_id, note: The order that bought it}
+        - {text: checked_in_at, sub: time, note: Set at the door}
+      - title: example rows
+        columns: [event_id, attendee_id, type_id, order_id]
+        lines:
+        - cells: ['{{given.events[0]}}', '{{given.attendees[0]}}', '{{given.types[0]}}', '{{given.orders[0]}}']
+        - cells: ['{{given.events[1]}}', '{{given.attendees[1]}}', '{{given.types[1]}}', '{{given.orders[1]}}']
+    - id: reminders
+      label: reminders
+      note: One row for each reminder of each registration. Kept ordered by the time it is due.
+      reveal: reminders
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: The event}
+        - {text: attendee_id, sub: text, badge: pk, note: The guest}
+        - {text: kind, sub: text, badge: pk, note: Which reminder it is}
+        - {text: due_at, sub: time, badge: index, note: When it must go out}
+        - {text: sent_at, sub: time, note: Empty until it is sent}
+      - title: example rows
+        columns: [attendee_id, kind, due_at, sent_at]
+        lines:
+        - cells: ['{{given.attendees[0]}}', day before, '{{given.due_at[0]}}', '{{given.sent_at}}']
+        - cells: ['{{given.attendees[1]}}', hour before, '{{given.due_at[1]}}', …]
+
+- id: register
+  form: sequence
+  title: Registering for an event
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: attendee, of: diagram}
+    - {id: reg, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: attendee, to: reg, label: 'buy {{given.qty[0]}} of {{given.types[0]}}', detail: 'The page posts the event, the ticket type and how many, with an order id made when the form opened.'}
+    - {from: reg, label: 'still on sale?', detail: 'The service looks at the sold-out flag for the event. If it is set, it refuses at once and the store is never asked.'}
+    - {from: reg, to: inventory, label: 'take {{given.qty[0]}} for {{given.orders[0]}}', detail: 'One statement lowers the remaining count only if enough remain, and adds the order as held, with its end time.'}
+    - {from: inventory, to: reg, label: held, reply: true, detail: 'The count changed, so the tickets are this order''s. A statement that changes nothing means too few remain.'}
+    - {from: reg, to: attendee, label: held, reply: true, detail: 'The page gets the order and the time the hold ends, {{hold_s}} from now.'}
+    - {from: attendee, to: reg, label: pay, detail: The guest pays through the payment service form.}
+    - {from: reg, to: payments, label: 'charge {{given.orders[0]}}', detail: 'In one statement that works only while the hold is live, the order turns to paying and its end moves on by a grace longer than the payment service''s slowest answer. Then the service asks for the money, keyed by order id.'}
+    - {from: payments, to: reg, label: paid, reply: true, detail: The payment service confirms the charge.}
+    - {from: reg, to: inventory, label: 'confirm {{given.orders[0]}}', detail: 'One transaction confirms the order and writes the registrations. A second registration for the same guest and type is refused by a unique key.'}
+    - {from: inventory, to: events, label: order confirmed, async: true, detail: 'The confirmation goes out as a change, written in the same transaction as the order. The notifier reads it, sends the confirmation by email and push, and records the order so a repeated change sends nothing.'}
+
+- id: page
+  form: sequence
+  title: Opening an event page
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: attendee, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: pages, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: events, of: diagram}
+    frames:
+    - {id: on-a-miss, label: on a miss}
+    messages:
+    - {from: attendee, to: edge, label: 'open {{given.events[0]}}', detail: The fan opens the event page.}
+    - {from: edge, to: pages, label: build the page, frame: on-a-miss, detail: 'Only when the edge holds no copy, it asks the page service. At the planned hit share this is rare.'}
+    - {from: pages, to: inventory, label: 'read {{given.events[0]}}', frame: on-a-miss, detail: The page service reads the event and its ticket types.}
+    - {from: inventory, to: pages, label: the rows, reply: true, frame: on-a-miss, detail: The store returns them.}
+    - {from: pages, to: edge, label: page, reply: true, frame: on-a-miss, detail: 'The page is built without the live count, and the edge keeps it for a short time.'}
+    - {from: edge, to: events, label: 'how many left?', detail: 'Separately, the edge pulls a small file with the remaining count, rebuilt from the changes.'}
+    - {from: events, to: edge, label: '{{given.remaining[0]}} left', reply: true, detail: 'The file holds the count and the sold-out flag, seconds old at most.'}
+    - {from: edge, to: attendee, label: page and count, reply: true, detail: 'The fan sees the page with a count that may be a few seconds stale.'}
+
+- id: remind
+  form: sequence
+  title: Sending a reminder
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: dueindex, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: notifier, of: diagram}
+    messages:
+    - {from: events, to: dueindex, label: 'book {{given.attendees[1]}}', async: true, detail: 'When a registration is confirmed, its reminders are written with the time each is due.'}
+    - {from: scheduler, to: dueindex, label: 'what is due?', detail: 'Every {{scan_s}} the scheduler reads the rows whose due time has passed and that are not yet sent.'}
+    - {from: dueindex, to: scheduler, label: '{{given.attendees[1]}} is due', reply: true, detail: 'Only the due rows come back, about {{due_per_scan}} at the peak hour.'}
+    - {from: scheduler, to: dueindex, label: claim them, detail: 'The scheduler marks them claimed until a time a few looks ahead, so a second scheduler skips them; a claim past its time is taken again.'}
+    - {from: scheduler, to: notifier, label: send these, detail: The scheduler hands the claimed rows to the notifier.}
+    - {from: notifier, label: send and record, detail: 'The notifier sends by email and push, and records the send by registration and kind, so a repeat is skipped.'}
+
+- id: checkin
+  form: sequence
+  title: Checking guests in at the door
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: checkin, of: diagram}
+    - {id: inventory, of: diagram}
+    messages:
+    - {from: checkin, to: inventory, label: 'guests of {{given.events[0]}}', detail: 'Before doors open, each scanner loads the whole guest list, {{list_bytes}} at most.'}
+    - {from: inventory, to: checkin, label: guest list, reply: true, detail: 'The scanner now needs no network to know who is allowed in.'}
+    - {from: checkin, label: 'scan {{given.attendees[0]}}', detail: 'A scan looks the code up in the local copy and marks the guest checked in.'}
+    - {from: checkin, label: 'scan {{given.attendees[0]}} again', detail: A second scan of the same code finds the mark and is refused as already used.}
+    - {from: checkin, to: inventory, label: send the marks back, detail: 'When there is signal, the marks go back to the store, and scanners learn each other''s marks.'}
+
+- id: count-race
+  form: sequence
+  title: Two buyers, three tickets left
+  reveal:
+  - {id: both, role: setup, label: two buyers ask at once}
+  - {id: outcome, role: answer, label: what each buyer gets}
+  data:
+    derive:
+    - {name: left_after, formula: left - want}
+  sequence:
+    actors:
+    - {id: one, label: Buyer one, kind: client}
+    - {id: two, label: Buyer two, kind: client}
+    - {id: inventory, of: diagram}
+    messages:
+    - {from: one, to: inventory, label: 'take {{given.want}} of {{given.left}}'}
+    - {from: two, to: inventory, label: 'take {{given.want}} of {{given.left}}'}
+    - {from: inventory, label: 'one at a time, on the count', reveal: outcome}
+    - {from: inventory, to: one, label: 'held, {{given.left_after}} left', reply: true, tone: good, reveal: outcome}
+    - {from: inventory, to: two, label: 'refused, too few', reply: true, tone: bad, reveal: outcome}
+    - {from: two, to: inventory, label: 'take {{given.one}}', reveal: outcome}
+    - {from: inventory, to: two, label: held, reply: true, tone: good, reveal: outcome}
+
+- id: lifecycle
+  form: network
+  title: The life of a held ticket
+  reveal:
+  - {id: take, role: setup, label: a ticket a buyer holds}
+  - {id: lapse, role: answer, label: when nobody pays}
+  - {id: pay, role: answer, label: when payment succeeds}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: free, label: Counted as available, kind: state}
+    - {id: held, label: 'Held, until its time', kind: state}
+    - {id: back, label: Back in the count, kind: end, reveal: lapse}
+    - {id: confirmed, label: Confirmed, kind: end, tone: good, reveal: pay}
+    edges:
+    - {from: free, to: held, label: take}
+    - {from: held, to: back, label: its time passes, reveal: lapse}
+    - {from: held, to: confirmed, label: paid in time, reveal: pay}
+
+- id: lost-reply
+  form: row
+  title: A reply that never arrives
+  reveal:
+  - {id: case, role: example, label: a buyer who sends the same order twice}
+  - {id: outcome, role: answer, label: what the store keeps}
+  row:
+    strips:
+    - label: What the buyer does
+      cells:
+      - {text: 'order {{given.orders[0]}}', sub: 'asks for {{given.qty[0]}}'}
+      - {text: reply lost, tone: bad}
+      - {text: 'order {{given.orders[0]}}', sub: sent again}
+    - label: What the store keeps
+      reveal: outcome
+      cells:
+      - {text: held, sub: the first request, tone: good}
+      - {text: same order found, sub: the retry, tone: good}
+      - {text: no second hold, tone: good}
+      then: Only one hold exists for the order
+
+- id: failover
+  form: sequence
+  title: The store fails just after a yes
+  reveal:
+  - {id: told, role: answer, label: a buyer is told the tickets are held}
+  - {id: after, role: answer, label: the copy takes over}
+  sequence:
+    actors:
+    - {id: reg, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: copy, label: The store's copy, kind: database}
+    messages:
+    - {from: reg, to: inventory, label: 'take {{given.qty[0]}} for {{given.orders[0]}}', detail: The registration service asks the store to hold the tickets.}
+    - {from: inventory, to: copy, label: keep this hold, detail: 'Before it answers, the store sends the change to its copy.'}
+    - {from: copy, to: inventory, label: kept, reply: true, detail: The copy has the hold too.}
+    - {from: inventory, to: reg, label: held, reply: true, detail: Only now is the buyer told yes.}
+    - {from: inventory, label: fails, tone: bad, reveal: after, detail: The store stops a moment after answering.}
+    - {from: copy, label: takes over, reveal: after, detail: The copy becomes the store.}
+    - {from: reg, to: copy, label: 'confirm {{given.orders[0]}}', reveal: after, detail: The buyer pays and the service confirms the order.}
+    - {from: copy, to: reg, label: 'held, confirmed', reply: true, tone: good, reveal: after, detail: 'The hold was already there, so nothing the buyer was told is lost.'}
+
+- id: attempt
+  form: network
+  title: One buying attempt at the opening
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: An attempt arrives, kind: state}
+    - {id: flag, label: 'Flag says sold out?', kind: decision}
+    - {id: refused, label: Refused at once, kind: end, tone: bad}
+    - {id: rate, label: 'Within the plan for this event?', kind: decision}
+    - {id: later, label: Told to try again, kind: end, tone: muted}
+    - {id: take, label: Take tickets in the store}
+    - {id: enough, label: 'Enough remain?', kind: decision}
+    - {id: gone, label: Sold out, kind: end, tone: bad}
+    - {id: held, label: 'Held, buyer pays', kind: end, tone: good}
+    edges:
+    - {from: arrive, to: flag}
+    - {from: flag, to: refused, label: 'yes'}
+    - {from: flag, to: rate, label: 'no'}
+    - {from: rate, to: later, label: 'no'}
+    - {from: rate, to: take, label: 'yes'}
+    - {from: take, to: enough}
+    - {from: enough, to: gone, label: 'no'}
+    - {from: enough, to: held, label: 'yes'}
+
+- id: sale
+  form: row
+  title: One big sale, from its opening second
+  reveal:
+  - {id: crowd, role: example, label: the crowd and the tickets}
+  - {id: plan, role: answer, label: letting attempts through at the plan}
+  - {id: back, role: answer, label: when holds lapse}
+  row:
+    strips:
+    - label: At the opening
+      cells:
+      - {text: '{{buyers_at_open}}', sub: trying to buy}
+      - {text: '{{big_capacity}}', sub: on sale}
+      - {text: '{{rush_tps}}', sub: arriving, tone: bad}
+    - label: 'Letting through {{store_plan}}'
+      reveal: plan
+      cells:
+      - {text: '{{sell_out_s}}', sub: until the last ticket is held, tone: accent}
+      - {text: '{{win_share}}', sub: of buyers get tickets, tone: good}
+      - {text: '{{no_seat}}', sub: told it is gone, tone: muted}
+      then: The page flips to sold out and the store stops seeing attempts
+    - label: When unpaid holds end
+      reveal: back
+      cells:
+      - {text: '{{back_orders}}', sub: come back to the count, tone: accent}
+      - {text: '{{hold_over_sell}}', sub: a hold outlasts the sale}
+      then: Some fans find tickets again after the page said gone
+
+- id: crash
+  form: sequence
+  title: A crash between sending and marking
+  reveal:
+  - {id: crash, role: setup, label: a scheduler that stops after sending}
+  - {id: after, role: answer, label: what happens on the next look}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: dueindex, of: diagram}
+    - {id: notifier, of: diagram}
+    messages:
+    - {from: scheduler, to: dueindex, label: claim}
+    - {from: scheduler, to: notifier, label: send}
+    - {from: notifier, label: send and record}
+    - {from: scheduler, to: dueindex, label: mark sent, lost: true}
+    - {from: scheduler, to: dueindex, label: claim again, reveal: after}
+    - {from: scheduler, to: notifier, label: send again, reveal: after}
+    - {from: notifier, label: 'already sent, skip', tone: good, reveal: after}
+
+- id: find-due
+  form: row
+  title: Finding the reminders that are due
+  reveal:
+  - {id: load, role: example, label: what one look must find}
+  - {id: options, role: answer, label: three ways to find them}
+  row:
+    strips:
+    - label: The load
+      cells:
+      - {text: '{{rows_kept}}', sub: kept in all}
+      - {text: '{{reminder_peak_rate}}', sub: due in the peak hour}
+      - {text: '{{scan_s}}', sub: between looks}
+    - label: Look at every registration
+      reveal: options
+      cells:
+      - {text: '{{rows_kept}}', sub: read at each look, tone: bad}
+    - label: A timer for each reminder
+      reveal: options
+      cells:
+      - {text: '{{reminders_day}}', sub: timers to keep alive in a day, tone: bad}
+    - label: Rows ordered by due time
+      reveal: options
+      cells:
+      - {text: '{{due_per_scan}}', sub: read at each look, tone: good}
+
+- id: lateness
+  form: chart
+  title: How late a reminder can be against its lead
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Time between looks, value: '{{scan_s}}'}
+      - {label: Sending one big event, value: '{{big_reminder_s}}', tone: accent}
+      - {label: Longest a reminder is late, value: '{{reminder_late_s}}', tone: bad}
+      - {label: Lead of the late reminder, value: '{{lead_s}}', tone: good}

@@ -1,0 +1,546 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  step_cap: 100
+  issue_opened: '2026-08-03'
+  fix_merged: ['2026-08-19', '2026-03-02']
+  task_ids: ['t-10422', 't-10587', 't-10601', 't-10733', 't-10815', 't-10944']
+  set_ids: ['s-14', 's-15']
+  set_made: ['2026-10-01', '2026-11-01']
+  eval_ids: ['e-3301', 'e-3302']
+  cutoffs: ['2026-07-01', '2026-04-01']
+  attempt_ids: ['e-3301/t-10422/1', 'e-3301/t-10422/2']
+  tries: [1, 2]
+  a_passes: [3, 0, 1, 2, 0]
+  b_passes: [3, 0, 2, 3, 1]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one evaluation from researcher to results}
+  - {id: tasks, role: answer, label: tasks made from real fixes}
+  - {id: dates, role: answer, label: when each fix was made}
+  - {id: steady, role: answer, label: tests proven steady}
+  - {id: sets, role: answer, label: the monthly lists of tasks}
+  - {id: runs, role: answer, label: a run kept apart from its score}
+  - {id: triage, role: answer, label: telling the agent from the cluster}
+  - {id: reports, role: answer, label: comparing versions}
+  network:
+    style: system
+    nodes:
+    - {id: researcher, label: Researcher, kind: client, layer: 0, note: asks which is better, hover: 'Submits an agent version and reads its scores'}
+    - {id: api, label: Eval API, kind: edge, layer: 1, note: takes requests in, hover: 'The one way in for a researcher'}
+    - {id: orchestrator, label: Orchestrator, kind: service, lane: write, layer: 2, note: turns requests into runs, hover: 'Turns an evaluation into attempts and starts them'}
+    - {id: reports, label: Report service, kind: service, lane: read, layer: 2, reveal: reports, note: compares two versions, hover: 'Pass rates with intervals, comparisons task by task, slices'}
+    - {id: sandbox, label: Agent sandbox, kind: worker, lane: read, layer: 3, note: the agent works here, hover: 'One isolated container per attempt, from the task''s image'}
+    - {id: builder, label: Task builder, kind: worker, lane: write, layer: 3, reveal: tasks, note: turns fixes into tasks, hover: 'Finds fixed issues, builds their images, proves their tests stable before admitting them, and runs every real fix again each night'}
+    - {id: scorer, label: Scorer, kind: worker, lane: read, layer: 3, reveal: runs, note: tests a saved patch, hover: 'A fresh container from the task''s scoring image, the agent''s image plus a layer of hidden tests: applies a saved patch and runs the named tests'}
+    - {id: proxy, label: Model gateway, kind: edge, layer: 4, reveal: runs, note: passes model calls on, hover: 'The only way out of a sandbox: forwards model calls, retries, records tokens and the model version'}
+    - {id: registry, label: Image store, kind: storage, layer: 4, reveal: tasks, note: keeps each task's setup, hover: 'Each task''s two images, the agent''s and the scoring one, kept by digest and never changed; a sandbox''s node may pull only the first'}
+    - id: tasks
+      label: Task store
+      kind: database
+      layer: 4
+      reveal: tasks
+      note: tasks and their tests
+      hover: 'Tasks, their test lists and both image digests, and the versions of the set'
+      compartments:
+      - title: each task
+        lines:
+        - {text: 'the issue, its project, its two images', reveal: tasks}
+        - {text: the day its fix was merged, reveal: dates}
+        - {text: 'tests that must flip, tests that must hold', reveal: steady}
+        - {text: frozen monthly lists of tasks, reveal: sets}
+        - {text: 'active, or suspended', reveal: triage}
+    - id: results
+      label: Results store
+      kind: database
+      layer: 4
+      note: every attempt, scored
+      hover: 'Evaluations, attempts, saved patches and every test outcome'
+      compartments:
+      - title: each attempt
+        lines:
+        - {text: 'evaluation, task, attempt number', reveal: start}
+        - {text: the saved patch, reveal: runs}
+        - {text: which try is current, reveal: triage}
+        - {text: 'outcome, and whether it counts', reveal: triage}
+    - {id: model, label: Model API, kind: external, layer: 5, reveal: runs, note: the agent's model, hover: 'The model each agent version calls'}
+    - {id: repos, label: Code host, kind: external, layer: 5, reveal: tasks, note: projects and their fixes, hover: 'The repositories, their issues and their merged changes'}
+    edges:
+    - {from: researcher, to: api, label: asks for a score}
+    - {from: api, to: orchestrator, label: starts it}
+    - {from: api, to: reports, label: asks for a comparison, reveal: reports}
+    - {from: orchestrator, to: sandbox, label: starts the agent}
+    - {from: orchestrator, to: scorer, label: has the patch scored, reveal: runs}
+    - {from: orchestrator, to: tasks, label: reads the tasks, reveal: tasks}
+    - {from: orchestrator, to: results, label: writes each attempt}
+    - {from: orchestrator, to: proxy, label: checks how busy, reveal: runs}
+    - {from: reports, to: results, label: reads outcomes, reveal: reports}
+    - {from: sandbox, to: proxy, label: asks the model, reveal: runs}
+    - {from: sandbox, to: registry, label: fetches its image, reveal: tasks}
+    - {from: builder, to: registry, label: saves images, reveal: tasks}
+    - {from: builder, to: tasks, label: adds or suspends tasks, reveal: tasks}
+    - {from: builder, to: repos, label: reads merged fixes, reveal: tasks}
+    - {from: scorer, to: registry, label: fetches the scoring image, reveal: runs}
+    - {from: proxy, to: model, label: passes calls on, reveal: runs}
+
+- id: evaluate
+  form: sequence
+  title: An evaluation, from submit to a comparison
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: researcher, of: diagram}
+    - {id: api, of: diagram}
+    - {id: orchestrator, of: diagram}
+    - {id: tasks, of: diagram}
+    - {id: results, of: diagram}
+    - {id: reports, of: diagram}
+    messages:
+    - {from: researcher, to: api, label: score it, detail: 'The researcher names the agent''s image by digest, its model''s data cutoff, the set version and the number of attempts per task, {{repeats}} by default.'}
+    - {from: api, to: orchestrator, label: starts it, detail: 'The API checks the agent image exists and the budget allows {{eval_cost}}, and at most three times that if every attempt reaches its token cap, then passes it on.'}
+    - {from: orchestrator, to: tasks, label: 'read {{given.set_ids[1]}}', detail: 'The orchestrator reads the set version: its {{active_tasks}}, each with its image digest and fix date.'}
+    - {from: tasks, to: orchestrator, label: tasks, reply: true, detail: 'The tasks come back, each marked clean or not for this model''s cutoff.'}
+    - {from: orchestrator, to: results, label: a row each, detail: 'It writes one row per task and attempt number, {{attempts_eval}} in all, keyed by evaluation, task and attempt, so writing them twice changes nothing.'}
+    - {from: orchestrator, to: api, label: '{{given.eval_ids[1]}}', reply: true, detail: 'The evaluation id goes back while the attempts are queued and run, as the next flow shows.'}
+    - {from: api, to: researcher, label: progress, reply: true, detail: 'The researcher follows a stream of progress events with ids, and can pick it up again after a dropped connection.'}
+    - {from: researcher, to: api, label: 'vs {{given.eval_ids[0]}}', detail: 'Once every attempt is scored or given up on, the researcher asks to compare it with an earlier evaluation.'}
+    - {from: api, to: reports, label: compare, detail: 'The API passes the two evaluation ids and any slice asked for.'}
+    - {from: reports, to: results, label: reads both, detail: 'The report service reads both evaluations'' counted outcomes, task by task.'}
+    - {from: results, to: reports, label: pairs, reply: true, detail: 'Only tasks both evaluations scored come back as pairs; the rest are counted apart.'}
+    - {from: reports, to: api, label: difference, reply: true, detail: 'The difference with its interval, the tasks used, the tasks left out and why, the clean slice and the slices asked for.'}
+    - {from: api, to: researcher, label: difference, reply: true, detail: 'The researcher sees the difference and whether its interval excludes zero.'}
+
+- id: attempt
+  form: sequence
+  title: One attempt, from start to a counted outcome
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: orchestrator, of: diagram}
+    - {id: sandbox, of: diagram}
+    - {id: proxy, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: results, of: diagram}
+    frames:
+    - {id: fails, label: if any named test fails}
+    messages:
+    - {from: orchestrator, to: sandbox, label: 'start {{given.attempt_ids[1]}}', detail: 'A fresh container starts from the task''s image by digest, with the issue text, the agent''s image, a budget of {{given.step_cap}} model calls, a token cap of three times the average attempt and a wall clock of three times {{attempt_s}}.'}
+    - {from: sandbox, to: proxy, label: asks the model, detail: 'Each of the agent''s model calls goes to the gateway, the only address the sandbox can reach.'}
+    - {from: proxy, to: sandbox, label: the answer, reply: true, detail: 'The gateway forwards it to the model API, retries an overloaded or failed call without charging the agent''s budget, and records the tokens and the model version that answered.'}
+    - {from: sandbox, to: orchestrator, label: its patch, reply: true, detail: 'When the agent stops, or its budget runs out, the harness takes the working tree''s diff as the patch and returns it with how the run ended: done, budget spent, wall clock, or a harness step that failed. Then the sandbox is destroyed.'}
+    - {from: orchestrator, to: results, label: keeps the patch, detail: 'The patch and the transcript are saved under the attempt id, so the attempt can be scored again without running the agent.'}
+    - {from: orchestrator, to: scorer, label: score it, detail: 'If the harness did its part, a new container starts from the task''s scoring image, never from the agent''s container, with the saved patch and the two lists: tests that must pass after the fix, and tests that must keep passing.'}
+    - {from: scorer, label: run tests, detail: 'The scorer applies the patch, reverts any change it made to test files or test settings, puts the hidden tests back in place and runs the named tests, with no network.'}
+    - {from: scorer, to: orchestrator, label: each test's result, reply: true, detail: 'It returns each named test''s outcome. The attempt resolves only if every named test ran and passed.'}
+    - {from: orchestrator, to: scorer, label: score it again, frame: fails, detail: 'A failure is scored again on another node from the same patch, without calling the model again.'}
+    - {from: scorer, to: orchestrator, label: the second result, reply: true, frame: fails, detail: 'If they agree, the result stands. If not, the real fix goes through {{admit_runs}} on two healthy nodes; if it ever fails the test is set aside, else the patch fails on it.'}
+    - {from: orchestrator, to: results, label: 'what happened, counted or not', detail: 'The orchestrator records every outcome, the attempt''s class, and whether it counts.'}
+
+- id: admit
+  form: sequence
+  title: A fixed issue becoming a task
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: repos, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: tasks, of: diagram}
+    messages:
+    - {from: builder, to: repos, label: the day's merged fixes, detail: 'Each night the builder lists the day''s merged changes and keeps those that close an issue and change both code and tests; over a month that is about {{linked_month}}.'}
+    - {from: repos, to: builder, label: 'one merged {{given.fix_merged[0]}}', reply: true, detail: 'Each comes back with its issue, its diff, its base commit and its merge date.'}
+    - {from: builder, label: splits it, detail: 'The diff is split into the code part, the reference fix, and the test part, which becomes the hidden tests. The issue keeps only what was written before work on the fix began.'}
+    - {from: builder, to: registry, label: saves two images, detail: 'The agent''s image holds the repository at the base commit with no later history and the dependencies it needs copied in, and none of the hidden test files. The scoring image is the same with one more layer: the hidden tests.'}
+    - {from: registry, to: builder, label: their names, reply: true, detail: 'The store returns both digests, the names the task will always use.'}
+    - {from: builder, label: runs the tests many times, detail: 'The builder makes {{admit_runs}} of the tests on the base commit and {{admit_runs}} with the fix, then one run each way with the clock a year ahead.'}
+    - {from: builder, to: tasks, label: 'add {{given.task_ids[0]}}', detail: 'A task whose tests behave the same every run is written with its two digests, its two test lists and its fix date.'}
+    - {from: tasks, to: builder, label: added, reply: true, detail: 'It joins the next version of the set, with about {{tasks_month}} in all. From then on its real fix runs again every night.'}
+
+- id: setaside
+  form: sequence
+  title: Two scorings of one patch disagree
+  reveal:
+  - {id: disagree, role: answer, label: the second scoring passes}
+  - {id: fix, role: answer, label: the real fix decides the test}
+  sequence:
+    actors:
+    - {id: orchestrator, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: tasks, of: diagram}
+    - {id: results, of: diagram}
+    messages:
+    - {from: orchestrator, to: scorer, label: 'score {{given.task_ids[2]}} again', detail: 'A patch for task {{given.task_ids[2]}} failed one named test, so the same saved patch is scored again on another node.'}
+    - {from: scorer, to: orchestrator, label: passes this time, reply: true, detail: 'The second node passes it. The two runs disagree.'}
+    - {from: orchestrator, to: results, label: unsteady on this test, detail: 'Only this attempt is marked unsteady on that test, since the patch may have a race of its own.'}
+    - {from: orchestrator, to: scorer, label: 'the real fix, {{admit_runs}} each on two nodes', reveal: fix, detail: 'The test itself is judged on the real fix, on two nodes whose health checks were clean.'}
+    - {from: scorer, to: orchestrator, label: failed once, reply: true, reveal: fix, detail: 'The real fix failed it once, so the test is flaky, not the patch.'}
+    - {from: orchestrator, to: tasks, label: 'set it aside for {{given.set_ids[1]}}', reveal: fix, detail: 'The test is written to the frozen list of this month''s tasks, so every report reads one list. It is dropped for good next month.'}
+    - {from: orchestrator, to: results, label: score without it, reveal: fix, detail: 'Every attempt on the task is counted without that test. Had the real fix passed every run, the patch would have failed on it.'}
+
+- id: nightly
+  form: sequence
+  title: A task whose real fix stops passing
+  reveal:
+  - {id: night, role: answer, label: the nightly run of the real fix}
+  - {id: after, role: answer, label: an attempt on that task fails the next day}
+  sequence:
+    actors:
+    - {id: builder, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: tasks, of: diagram}
+    - {id: orchestrator, of: diagram}
+    - {id: results, of: diagram}
+    messages:
+    - {from: builder, to: registry, label: 'fetch {{given.task_ids[5]}}', detail: 'Each night the builder fetches every active task''s scoring image, here {{given.task_ids[5]}}.'}
+    - {from: builder, label: fix on node one, detail: 'It applies the real fix and runs the named tests. One fails.'}
+    - {from: builder, label: fix on node two, detail: 'It runs the same on a second node, so one sick node can''t drop a task. It fails there too.'}
+    - {from: builder, to: tasks, label: 'suspend {{given.task_ids[5]}}', detail: 'The task is broken, perhaps by a date the clock check missed, so it is suspended for every evaluation.'}
+    - {from: tasks, to: builder, label: suspended, reply: true, detail: 'It is found the same night it broke.'}
+    - {from: orchestrator, to: tasks, label: 'last night?', reveal: after, detail: 'An attempt on {{given.task_ids[5]}} failed the same way on two nodes. Before blaming the agent, the orchestrator reads the night''s run of the real fix.'}
+    - {from: tasks, to: orchestrator, label: suspended, reply: true, reveal: after, detail: 'The fix failed too, so the task is at fault, not the patch.'}
+    - {from: orchestrator, to: results, label: not the agent's, reveal: after, detail: 'The attempt is not counted, and every comparison leaves the task out of both versions and says so.'}
+
+- id: pushback
+  form: sequence
+  title: The model API pushes back in the middle of an evaluation
+  reveal:
+  - {id: push, role: answer, label: the model API is too busy}
+  - {id: again, role: answer, label: the attempt runs again later}
+  - {id: late, role: answer, label: the first try answers late}
+  sequence:
+    actors:
+    - {id: orchestrator, of: diagram}
+    - {id: sandbox, of: diagram}
+    - {id: proxy, of: diagram}
+    - {id: model, of: diagram}
+    - {id: results, of: diagram}
+    messages:
+    - {from: sandbox, to: proxy, label: asks the model, detail: 'Attempt {{given.attempt_ids[0]}}, on its first try, makes a model call.'}
+    - {from: proxy, to: model, label: passes it on, detail: The gateway forwards it.}
+    - {from: model, to: proxy, label: too busy, reply: true, detail: 'The model API pushes back, and keeps doing so for twenty minutes.'}
+    - {from: proxy, label: waits and retries, detail: 'The gateway holds the call and retries with growing waits. None of that waiting spends the agent''s budget of calls.'}
+    - {from: proxy, to: orchestrator, label: pushing back, detail: The gateway tells the orchestrator the API is pushing back.}
+    - {from: orchestrator, label: starts no more, detail: 'Starting more would only queue them, so it waits until the push-back eases.'}
+    - {from: orchestrator, to: results, label: 'try {{given.tries[0]}}: cluster', reveal: again, detail: 'The wall clock ran out while the call waited, so the attempt is marked as the infrastructure''s, never the agent''s.'}
+    - {from: orchestrator, to: sandbox, label: 'try {{given.tries[1]}}, later', reveal: again, detail: 'The same row runs again as a new try, in a fresh sandbox, when the API has eased.'}
+    - {from: orchestrator, to: results, label: 'try {{given.tries[1]}}: resolved', reveal: again, detail: 'The evaluation finishes late rather than wrong, and the progress stream says so.'}
+    - {from: sandbox, to: orchestrator, label: 'late patch, try {{given.tries[0]}}', reveal: late, detail: 'The first try''s sandbox had gone silent and was given up on. Its patch now arrives after all.'}
+    - {from: orchestrator, to: results, label: save it, reveal: late, detail: 'The orchestrator passes it on with its try number.'}
+    - {from: results, to: orchestrator, label: 'refused: old try', reply: true, reveal: late, detail: 'The store takes a patch only for the row''s current try. The gateway billed tokens by attempt and try, so both tries'' cost is counted though only one is scored.'}
+
+- id: cost
+  form: chart
+  title: One attempt's cost, part by part
+  reveal:
+  - {id: parts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Fresh input, value: '{{fresh_cost}}', tone: bad}
+      - {label: Cached input, value: '{{cached_cost}}'}
+      - {label: Output, value: '{{output_cost}}'}
+      - {label: Sandbox time, value: '{{sandbox_cost}}', tone: muted}
+      - {label: Scoring, value: '{{score_cost}}', tone: muted}
+
+- id: task-table
+  form: network
+  title: What a task is, as stored
+  caption: 'Tasks and the versions of the set, with example rows'
+  reveal:
+  - {id: task, role: answer, label: one row for each task}
+  - {id: sets, role: answer, label: the versions of the set}
+  network:
+    style: tables
+    nodes:
+    - id: task-rows
+      label: tasks
+      note: 'One fixed issue. Its hidden tests live only in the scoring image.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: task_id, sub: text, badge: pk, note: Made by the builder}
+        - {text: repo, sub: text, badge: index, note: 'For slicing, with the language'}
+        - {text: kind, sub: text, note: 'bug or feature'}
+        - {text: fix_merged, sub: date, note: 'Held against each model''s data cutoff'}
+        - {text: base_commit, sub: text, note: The commit the agent starts from}
+        - {text: image_digest, sub: text, note: 'The pinned environment, never a tag'}
+        - {text: scoring_digest, sub: text, note: 'The same, plus a layer of hidden tests'}
+        - {text: fail_to_pass, sub: list, note: 'Tests that fail before the fix and pass after'}
+        - {text: pass_to_pass, sub: list, note: 'Tests that pass before and must still pass'}
+        - {text: status, sub: text, note: 'active, a test set aside, suspended, or retired'}
+      - title: example rows
+        columns: [task_id, repo, kind, fix_merged, status]
+        lines:
+        - cells: ['{{given.task_ids[0]}}', parser, bug, '{{given.fix_merged[0]}}', active]
+        - cells: ['{{given.task_ids[1]}}', httpkit, feature, '{{given.fix_merged[1]}}', retired]
+    - id: set-versions
+      label: set_versions
+      note: 'A frozen list of tasks. Every score names the version it was made on.'
+      reveal: sets
+      compartments:
+      - title: columns
+        lines:
+        - {text: set_id, sub: text, badge: pk, note: One per month}
+        - {text: made, sub: date, note: When it was frozen}
+        - {text: task_ids, sub: list, note: 'The tasks, each with its test lists as they were then'}
+        - {text: tasks, sub: int, note: How many}
+      - title: example rows
+        columns: [set_id, made, tasks]
+        lines:
+        - cells: ['{{given.set_ids[0]}}', '{{given.set_made[0]}}', '{{active_tasks}}']
+        - cells: ['{{given.set_ids[1]}}', '{{given.set_made[1]}}', '{{active_tasks}}']
+
+- id: run-tables
+  form: network
+  title: What an evaluation records
+  caption: 'Evaluations and their attempts, with example rows'
+  reveal:
+  - {id: evals, role: answer, label: one row for each evaluation}
+  - {id: attempts, role: answer, label: one row for each attempt}
+  network:
+    style: tables
+    nodes:
+    - id: eval-rows
+      label: evaluations
+      note: One agent version on one set version.
+      compartments:
+      - title: columns
+        lines:
+        - {text: eval_id, sub: text, badge: pk, note: Made by the API}
+        - {text: agent_image, sub: text, note: 'The agent, by digest'}
+        - {text: model_cutoff, sub: date, note: 'Declared, and checked from scores by month'}
+        - {text: set_id, sub: text, badge: fk, ref: set-versions.set_id, note: The set it ran on}
+        - {text: repeats, sub: int, note: Attempts per task}
+      - title: example rows
+        columns: [eval_id, model_cutoff, set_id, repeats]
+        lines:
+        - cells: ['{{given.eval_ids[0]}}', '{{given.cutoffs[0]}}', '{{given.set_ids[1]}}', '{{repeats}}']
+        - cells: ['{{given.eval_ids[1]}}', '{{given.cutoffs[1]}}', '{{given.set_ids[1]}}', '{{repeats}}']
+    - id: attempt-rows
+      label: attempts
+      note: 'One row per task and attempt number; a run again is a new try of the same row.'
+      reveal: attempts
+      compartments:
+      - title: columns
+        lines:
+        - {text: attempt_id, sub: text, badge: pk, note: 'Evaluation, task and attempt number'}
+        - {text: try, sub: int, note: 'Raised each time it runs again'}
+        - {text: patch, sub: text, note: Where the saved diff is}
+        - {text: model_version, sub: text, note: What the model API said answered}
+        - {text: ended, sub: text, note: 'done, budget, wall clock or harness'}
+        - {text: outcome, sub: text, note: 'resolved, agent failure, flaky, infrastructure'}
+        - {text: counted, sub: bool, note: Whether it is in the score}
+      - title: example rows
+        columns: [attempt_id, try, ended, outcome, counted]
+        lines:
+        - cells: ['{{given.attempt_ids[0]}}', '{{given.tries[1]}}', done, resolved, 'yes']
+        - cells: ['{{given.attempt_ids[1]}}', '{{given.tries[0]}}', budget, agent failure, 'yes']
+
+- id: split
+  form: row
+  title: One merged fix, part by part
+  reveal:
+  - {id: fix, role: example, label: what the merged change holds}
+  - {id: becomes, role: answer, label: what each part becomes}
+  - {id: sees, role: answer, label: who may see it}
+  row:
+    strips:
+    - label: 'Merged {{given.fix_merged[0]}}'
+      cells:
+      - {text: The issue, sub: 'opened {{given.issue_opened}}'}
+      - {text: Code change, sub: two files}
+      - {text: Test change, sub: one test file}
+    - label: Becomes
+      reveal: becomes
+      cells:
+      - {text: The prompt, sub: before work began, tone: accent}
+      - {text: Reference fix, sub: proves it can pass}
+      - {text: Hidden tests, sub: 'fail, then pass', tone: accent}
+    - label: Who sees it
+      reveal: sees
+      cells:
+      - {text: the agent, tone: good}
+      - {text: nobody at run time, tone: bad}
+      - {text: the scorer only, tone: bad}
+      then: 'The image keeps no history after the base commit'
+
+- id: cutoff
+  form: chart
+  title: Which tasks a model could have seen
+  reveal:
+  - {id: set, role: setup, label: the active set in time}
+  - {id: clean, role: answer, label: before and after one cutoff}
+  chart:
+    x: {kind: number, label: months before today the fix was merged}
+    bands:
+    - id: active
+      label: Active set
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{set_months}}', label: every task, tone: muted}
+    - id: newest
+      label: Newest model
+      ends: half
+      reveal: clean
+      spans:
+      - {start: '{{given.zero}}', end: '{{cutoff_months}}', label: fixed after its cutoff, tone: good}
+      - {start: '{{cutoff_months}}', end: '{{set_months}}', label: may be in its training, tone: bad}
+
+- id: admission
+  form: network
+  title: Checks before a task joins the set
+  reveal:
+  - {id: start, role: setup, label: a candidate from a merged fix}
+  - {id: env, role: answer, label: an environment that builds}
+  - {id: flips, role: answer, label: tests that flip with the fix}
+  - {id: steady, role: answer, label: the same every run}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: candidate, label: A merged fix, kind: state}
+    - {id: builds, label: 'Builds offline?', kind: decision, reveal: env}
+    - {id: no-env, label: Rejected, kind: end, tone: bad, reveal: env}
+    - {id: flip, label: 'Fail before, pass after?', kind: decision, note: '{{admit_runs}} each', reveal: flips}
+    - {id: no-flip, label: Rejected, kind: end, tone: bad, reveal: flips}
+    - {id: others, label: 'Old tests steady?', kind: decision, reveal: steady}
+    - {id: drop, label: Drop the unsteady, reveal: steady}
+    - {id: clock, label: 'Same a year on?', kind: decision, reveal: steady}
+    - {id: no-clock, label: Rejected, kind: end, tone: bad, reveal: steady}
+    - {id: admitted, label: Admitted, kind: end, tone: good, reveal: steady}
+    edges:
+    - {from: candidate, to: builds}
+    - {from: builds, to: no-env, label: 'no'}
+    - {from: builds, to: flip, label: 'yes'}
+    - {from: flip, to: no-flip, label: 'no'}
+    - {from: flip, to: others, label: 'yes'}
+    - {from: others, to: drop, label: 'no'}
+    - {from: others, to: clock, label: 'yes'}
+    - {from: drop, to: clock}
+    - {from: clock, to: no-clock, label: 'no'}
+    - {from: clock, to: admitted, label: 'yes'}
+
+- id: triage
+  form: network
+  title: How a finished attempt is classified
+  reveal:
+  - {id: start, role: setup, label: an attempt that ended}
+  - {id: harness, role: answer, label: before the patch is scored}
+  - {id: scored, role: answer, label: scoring the patch}
+  - {id: failed, role: answer, label: when a test fails}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: ended, label: An attempt ended, kind: state}
+    - {id: step, label: 'A harness step failed?', kind: decision, note: 'pull, start, model API, node', reveal: harness}
+    - {id: clock, label: 'Clock lost to the model API?', kind: decision, note: 'from the gateway''s waits', reveal: harness}
+    - {id: again, label: Run it again, kind: end, tone: accent, reveal: harness}
+    - {id: pass, label: 'Every named test passed?', kind: decision, reveal: scored}
+    - {id: resolved, label: Resolved, kind: end, tone: good, reveal: scored}
+    - {id: second, label: 'Same on another node?', kind: decision, reveal: failed}
+    - {id: steady, label: 'Fix steady?', kind: decision, note: '{{admit_runs}}, two nodes', reveal: failed}
+    - {id: flaky, label: Set test aside, kind: end, tone: accent, reveal: failed}
+    - {id: gold, label: 'Fix passed last night?', kind: decision, reveal: failed}
+    - {id: broken, label: Task suspended, kind: end, tone: bad, reveal: failed}
+    - {id: agent, label: Agent failure, kind: end, tone: bad, reveal: failed}
+    edges:
+    - {from: ended, to: step}
+    - {from: step, to: again, label: 'yes'}
+    - {from: step, to: clock, label: 'no'}
+    - {from: clock, to: again, label: 'yes'}
+    - {from: clock, to: pass, label: 'no'}
+    - {from: pass, to: resolved, label: 'yes'}
+    - {from: pass, to: second, label: 'no'}
+    - {from: second, to: steady, label: 'no'}
+    - {from: steady, to: agent, label: 'yes'}
+    - {from: steady, to: flaky, label: 'no'}
+    - {from: second, to: gold, label: 'yes'}
+    - {from: gold, to: agent, label: 'yes'}
+    - {from: gold, to: broken, label: 'no'}
+
+- id: paired
+  form: row
+  title: Two versions on five tasks
+  reveal:
+  - {id: runs, role: example, label: passes out of three for each version}
+  - {id: diff, role: answer, label: task by task}
+  - {id: noise, role: answer, label: what carries the difference}
+  row:
+    strips:
+    - label: Task
+      cells:
+      - {text: '{{given.task_ids[0]}}'}
+      - {text: '{{given.task_ids[1]}}'}
+      - {text: '{{given.task_ids[2]}}'}
+      - {text: '{{given.task_ids[3]}}'}
+      - {text: '{{given.task_ids[4]}}'}
+    - label: 'Version A, passes'
+      cells:
+      - {text: '{{given.a_passes[0]}}'}
+      - {text: '{{given.a_passes[1]}}'}
+      - {text: '{{given.a_passes[2]}}'}
+      - {text: '{{given.a_passes[3]}}'}
+      - {text: '{{given.a_passes[4]}}'}
+    - label: 'Version B, passes'
+      cells:
+      - {text: '{{given.b_passes[0]}}'}
+      - {text: '{{given.b_passes[1]}}'}
+      - {text: '{{given.b_passes[2]}}'}
+      - {text: '{{given.b_passes[3]}}'}
+      - {text: '{{given.b_passes[4]}}'}
+    - label: B against A
+      reveal: diff
+      cells:
+      - {text: same, sub: always passes, tone: muted}
+      - {text: same, sub: never passes, tone: muted}
+      - {text: B ahead, tone: good}
+      - {text: B ahead, tone: good}
+      - {text: B ahead, tone: good}
+    - label: Adds noise to the difference
+      reveal: noise
+      cells:
+      - {text: 'no', tone: muted}
+      - {text: 'no', tone: muted}
+      - {text: 'yes', tone: accent}
+      - {text: 'yes', tone: accent}
+      - {text: 'yes', tone: accent}
+      then: 'Tasks both versions always pass or always fail add nothing; read apart, every task adds its own spread'
+
+- id: intervals
+  form: chart
+  title: How wide the interval on a difference is, by method
+  reveal:
+  - {id: ways, role: answer, label: ways on the whole set}
+  - {id: clean, role: answer, label: on clean tasks only}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Smallest change to see, value: '{{target_delta}}', tone: muted}
+      - {label: 'Two scores read apart', value: '{{unpaired_ci}}', tone: bad}
+      - {label: 'Read apart, every attempt', value: '{{unpaired_rep_ci}}', tone: bad}
+      - {label: 'Task by task, one attempt', value: '{{paired_one_ci}}'}
+      - {label: 'Task by task, every attempt', value: '{{paired_ci}}'}
+      - {label: 'Repositories counted', value: '{{cluster_ci}}', tone: good}
+      - {label: 'Clean tasks, every attempt', value: '{{clean_ci}}', tone: bad, reveal: clean}

@@ -1,0 +1,487 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen value lives here. Sizes are estimates in solution.yaml, never here.
+given:
+  request_id: r-5c1a
+  job_ids: ['88120', '90417', '73355']
+  candidate_id: '3071'
+  positions: [2, 5, 9]
+  shown_at: '2026-11-12 08:15'
+  top: 1
+  big_impr: [9400, 6100]
+  small_impr: [3, 0]
+  index_built: '19:00'
+  job_closed: '19:04'
+  request_at: '19:07'
+  shared_job: '55021'
+  model_version: m-41
+  candidate_model: m-42
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one candidate's list from the app to the jobs}
+  - {id: labels, role: answer, label: what the app logs and the examples it becomes}
+  - {id: score, role: answer, label: a model that orders the jobs}
+  - {id: rules, role: answer, label: rules on the page and jobs that close}
+  - {id: learn, role: answer, label: training and releasing a model}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: shows the candidate jobs}
+    - {id: gateway, label: Jobs API, kind: edge, note: builds each list, hover: Calls each stage in turn}
+    - {id: retrieval, label: Retrieval, kind: service, lane: read, note: finds jobs worth a look, hover: Several candidate sources merged}
+    - {id: index, label: Job index, kind: search, note: keeps the open jobs, hover: Rebuilt every few minutes}
+    - id: events
+      label: Event log
+      kind: queue
+      note: what people did
+      hover: Every event carries the request id of the list it came from
+      reveal: labels
+    - {id: ats, label: Employer tracking, kind: external, note: reports interviews, hover: Reports interviews with a delay of weeks, reveal: labels}
+    - id: warehouse
+      label: Training examples
+      kind: storage
+      note: what the model learns
+      hover: One row per job shown, with the features served with the list
+      reveal: labels
+      compartments:
+      - title: each job shown
+        lines:
+        - {text: request id and place in the list, reveal: labels}
+        - {text: features as served, reveal: labels}
+        - {text: 'clicked, applied, hidden', reveal: labels}
+        - {text: 'interview, or not known yet', reveal: labels}
+    - {id: ranker, label: Ranker, kind: service, lane: read, note: puts the jobs in order, hover: The ranking model, reveal: score}
+    - id: features
+      label: Feature store
+      kind: cache
+      note: facts on people, jobs
+      hover: Answers from memory in one batched read
+      reveal: score
+      compartments:
+      - title: what it holds
+        lines:
+        - {text: candidate history and skills, reveal: score}
+        - {text: job details and counts, reveal: score}
+        - {text: open or closed, reveal: rules}
+    - {id: rerank, label: Rules, kind: service, lane: read, note: shapes the page, hover: 'Caps, slots for new jobs, closed jobs dropped', reveal: rules}
+    - {id: stream, label: Stream jobs, kind: worker, lane: write, note: keeps facts fresh, hover: Counts and closings updated in minutes, reveal: rules}
+    - {id: trainer, label: Training pipeline, kind: worker, lane: write, note: builds new models, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps released models, hover: A model goes out only after it beats the one serving, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: asks for a list}
+    - {from: gateway, to: retrieval, label: asks for candidates}
+    - {from: retrieval, to: index, label: finds nearby jobs}
+    - {from: gateway, to: ranker, label: asks for an order, reveal: score}
+    - {from: ranker, to: features, label: reads the facts, reveal: score}
+    - {from: gateway, to: rerank, label: picks the page, reveal: rules}
+    - {from: rerank, to: features, label: checks still open, reveal: rules}
+    - {from: client, to: events, label: logs shown and applied, async: true, reveal: labels}
+    - {from: ats, to: events, label: reports interviews, async: true, reveal: labels}
+    - {from: events, to: stream, label: reads events, async: true, reveal: rules}
+    - {from: stream, to: features, label: updates counts and closings, reveal: rules}
+    - {from: events, to: warehouse, label: joins what happened next, async: true, reveal: labels}
+    - {from: warehouse, to: trainer, label: trains on them, reveal: learn}
+    - {from: trainer, to: registry, label: stores a model, reveal: learn}
+    - {from: registry, to: ranker, label: serves the release, reveal: learn}
+    - {from: trainer, to: index, label: refreshes job positions, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Asking for a list
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: rerank, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: asks, detail: 'The app asks for jobs for candidate {{given.candidate_id}} on the home feed, or for jobs similar to one just opened.'}
+    - {from: gateway, to: retrieval, label: candidates, detail: The API asks retrieval for candidate jobs for this candidate.}
+    - {from: retrieval, label: search, detail: 'Its sources run side by side: jobs whose embeddings sit nearest the candidate, jobs similar to ones applied to, and fresh jobs in the candidate area.'}
+    - {from: retrieval, to: gateway, label: merged list, reply: true, detail: 'Retrieval merges its sources, drops jobs already seen, and returns about {{ranked_per_request}}.'}
+    - {from: gateway, to: ranker, label: order, detail: The API sends the candidate jobs to the ranking model.}
+    - {from: ranker, to: features, label: facts, detail: The ranker reads candidate and job features in one batch.}
+    - {from: features, to: ranker, label: values, reply: true, detail: The feature store answers from memory.}
+    - {from: ranker, to: gateway, label: scores, reply: true, detail: 'The model predicts several outcomes for each job within {{rank_budget_ms}} and combines them into one score.'}
+    - {from: gateway, to: rerank, label: pick, detail: 'The re-ranker takes the top of the list and applies caps per employer, slots for new and small-employer jobs, and the exposure floor.'}
+    - {from: rerank, to: features, label: 'still open?', detail: 'It checks each job against the feature store, because the index may be a few minutes old.'}
+    - {from: features, to: rerank, label: flags, reply: true, detail: 'Closed jobs are named, and the re-ranker drops them.'}
+    - {from: rerank, to: gateway, label: page, reply: true, detail: 'It returns the page of {{shown_per_request}}.'}
+    - {from: gateway, to: client, label: the list, reply: true, detail: 'The app shows it, with request id {{given.request_id}} that every later event carries.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what happened next
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: client, to: events, label: logs, async: true, detail: 'The app logs each job shown, opened, saved, hidden or applied to, with request id {{given.request_id}}. Interview reports from employer tools arrive in the same log, much later.'}
+    - {from: events, to: warehouse, label: joins, async: true, detail: 'Each shown job is joined to what happened next and to the features served with the list. Applications are final after a day; interviews only after {{label_wait_days}}.'}
+    - {from: warehouse, to: trainer, label: examples, detail: The training pipeline reads the newest final examples for each head.}
+    - {from: trainer, to: registry, label: 'stores {{given.candidate_model}}', detail: 'It trains, checks the model on a held-out period and by group, and stores it only if it beats {{given.model_version}}, the one serving.'}
+    - {from: registry, to: ranker, label: 'serves {{given.candidate_model}}', detail: 'A model that passed goes to a small share of traffic first, then to everyone.'}
+
+- id: load
+  form: chart
+  title: A day on the board, to scale
+  caption: Impressions against the outcomes that follow them, to scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Jobs shown per day, value: '{{impressions_per_day}}'}
+      - {label: Applications still waiting for an outcome, value: '{{waiting_applications}}', tone: muted}
+      - {label: Applications per day, value: '{{applications_per_day}}'}
+      - {label: Interviews per day, value: '{{interviews_per_day}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what the app logs}
+  - {id: labels, role: answer, label: labels that settle at different speeds}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Event log, kind: queue}
+    - {id: tracking, label: Employer interview reports, kind: queue, reveal: labels}
+    - {id: join, label: Join to what happened next, kind: step, reveal: labels}
+    - {id: label, label: Labelled examples, kind: storage, reveal: labels}
+    - {id: fast, label: 'Application label: final after a day', kind: step, reveal: labels}
+    - {id: slow, label: 'Interview label: waits {{label_wait_days}}', kind: step, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: batch, label: Daily batch features, kind: worker, reveal: features}
+    - {id: fresh, label: Stream features, kind: worker, reveal: features}
+    - {id: store, label: Feature store, kind: cache, reveal: features}
+    - {id: serving, label: Serving, kind: end, reveal: features}
+    edges:
+    - {from: log, to: join}
+    - {from: tracking, to: join}
+    - {from: join, to: label}
+    - {from: label, to: fast}
+    - {from: label, to: slow}
+    - {from: fast, to: train}
+    - {from: slow, to: train}
+    - {from: log, to: batch}
+    - {from: log, to: fresh}
+    - {from: batch, to: store}
+    - {from: fresh, to: store}
+    - {from: store, to: serving}
+    - {from: serving, to: label, label: features as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per job shown. Features are the ones served with the list, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: The list it was shown in}
+        - {text: job_id, sub: bigint, badge: pk, note: The job shown}
+        - {text: candidate_id, sub: bigint, badge: index, note: Who saw it}
+        - {text: surface, sub: enum, note: home or similar jobs}
+        - {text: position, sub: int, note: 'Its place in the list, counted from {{given.top}} at the top'}
+        - {text: shown_at, sub: timestamp, note: When it was shown}
+        - {text: features, sub: 'map<string,float>', note: Candidate and job features at shown_at}
+        - {text: clicked, sub: boolean, note: Label for the click head}
+        - {text: applied, sub: boolean, note: 'Label for the application head, final after a day'}
+        - {text: interview, sub: enum, note: 'Label for the interview head: confirmed, none, or not yet reported'}
+        - {text: hidden, sub: boolean, note: Label for the hide head}
+      - title: example rows
+        columns: [request_id, job_id, candidate_id, surface, position, shown_at, features, clicked, applied, interview, hidden]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.job_ids[0]}}', '{{given.candidate_id}}', home, '{{given.positions[0]}}', '{{given.shown_at}}', '{…}', 'true', 'true', confirmed, 'false']
+        - cells: ['{{given.request_id}}', '{{given.job_ids[1]}}', '{{given.candidate_id}}', home, '{{given.positions[1]}}', '{{given.shown_at}}', '{…}', 'true', 'false', none, 'false']
+        - cells: ['{{given.request_id}}', '{{given.job_ids[2]}}', '{{given.candidate_id}}', home, '{{given.positions[2]}}', '{{given.shown_at}}', '{…}', 'false', 'false', none, 'true']
+
+- id: week
+  form: row
+  title: One candidate's week, judged by clicks and by interviews
+  caption: One candidate's week, and what each label would call a success
+  reveal:
+  - {id: activity, role: example, label: what the candidate did}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: opened a vague title, sub: left at once}
+      - {text: applied, sub: interview held}
+      - {text: applied, sub: no report yet}
+      - {text: saw a job, sub: tapped hide}
+    - label: Clicks as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: success}
+      - {text: failure}
+    - label: Interviews as the label
+      reveal: scored
+      cells:
+      - {text: failure, tone: good}
+      - {text: success, tone: good}
+      - {text: not known yet, tone: muted}
+      - {text: failure}
+      then: The vague title wins on clicks and says nothing about fit
+
+- id: funnel
+  form: network
+  title: From open jobs to one page
+  caption: Each stage sees fewer jobs and spends more on each
+  reveal:
+  - {id: library, role: setup, label: the open jobs and the page}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: library, label: 'All open jobs: {{open_jobs}}', kind: state}
+    - {id: retrieve, label: 'Retrieval: cheap sources keep {{ranked_per_request}}', kind: step, reveal: stages}
+    - {id: rank, label: 'Ranking: {{per_score_us}} for each, {{rank_budget_ms}} in all', kind: step, reveal: stages}
+    - {id: rules, label: 'Re-ranking: caps, floors, closed jobs dropped', kind: step, reveal: stages}
+    - {id: page, label: 'The page: {{shown_per_request}}', kind: end, tone: good}
+    edges:
+    - {from: library, to: retrieve}
+    - {from: retrieve, to: rank}
+    - {from: rank, to: rules}
+    - {from: rules, to: page}
+
+- id: heads
+  form: network
+  title: What should the model predict?
+  caption: What the model reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the model reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Candidate, job and context features', kind: state}
+    - {id: shared, label: One tree model per output, kind: step, reveal: outputs}
+    - {id: pint, label: Interview, kind: step, reveal: outputs}
+    - {id: papply, label: Application, kind: step, reveal: outputs}
+    - {id: pminor, label: Click and hide taps, kind: step, reveal: outputs}
+    - {id: score, label: One combined score, kind: end, tone: good, hover: 'Application chance times interview chance given an application, plus a small application weight and click weight, minus a hide weight', reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: pint}
+    - {from: shared, to: papply}
+    - {from: shared, to: pminor}
+    - {from: pint, to: score}
+    - {from: papply, to: score}
+    - {from: pminor, to: score}
+
+- id: traits
+  form: row
+  title: What a profile field can reveal
+  caption: Fields on a profile, and what a model could learn from them
+  reveal:
+  - {id: fields, role: example, label: fields on a profile}
+  - {id: handling, role: answer, label: what we do with them}
+  row:
+    strips:
+    - label: On the profile
+      cells:
+      - {text: first name}
+      - {text: graduation year}
+      - {text: years of work, sub: raw number}
+      - {text: gaps in work history}
+    - label: What we do
+      reveal: handling
+      cells:
+      - {text: dropped, tone: good}
+      - {text: dropped, tone: good}
+      - {text: put in wide buckets, tone: accent}
+      - {text: dropped, tone: good}
+    - label: How we check
+      reveal: handling
+      cells:
+      - {text: a test model guesses the trait from what is left}
+      - {text: on the self-reported sample only}
+      then: No better than chance is the bar
+
+- id: exposure
+  form: row
+  title: Two employers' jobs and their impressions
+  caption: Impressions the old order gave to jobs of a large and a small employer
+  reveal:
+  - {id: counts, role: example, label: impressions each job received}
+  - {id: remedy, role: answer, label: what the page rules and the random slice do}
+  row:
+    strips:
+    - label: Large employer
+      cells:
+      - {text: job one, sub: '{{given.big_impr[0]}} impressions'}
+      - {text: job two, sub: '{{given.big_impr[1]}} impressions'}
+    - label: Small employer
+      cells:
+      - {text: job one, sub: '{{given.small_impr[0]}} impressions'}
+      - {text: job two, sub: '{{given.small_impr[1]}} impressions'}
+    - label: What changes
+      reveal: remedy
+      cells:
+      - {text: a cap per employer, tone: accent}
+      - {text: a floor per job, tone: good}
+      - {text: a random slice with logged chances, tone: good}
+      then: The slice gives small jobs first impressions and gives the model labels for them
+
+- id: closing
+  form: row
+  title: A job closes between two index rebuilds
+  caption: A job closes after the last index rebuild and before a request
+  reveal:
+  - {id: clock, role: setup, label: the three moments}
+  - {id: check, role: answer, label: what keeps the closed job off the list}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: index built, sub: '{{given.index_built}}'}
+      - {text: job closed, sub: '{{given.job_closed}}'}
+      - {text: list requested, sub: '{{given.request_at}}'}
+    - label: What the system does
+      reveal: check
+      cells:
+      - {text: 'index rebuilds every {{index_refresh_min}}'}
+      - {text: closing event reaches the feature store, tone: accent}
+      - {text: open check drops the job, tone: good}
+      then: 'Between two rebuilds up to {{stale_jobs}} may have closed'
+
+- id: arms
+  form: row
+  title: Two candidates, two arms, one job
+  caption: Candidates in different experiment arms who see the same job
+  reveal:
+  - {id: case, role: example, label: two candidates and a job}
+  - {id: reading, role: answer, label: what the comparison looks at}
+  row:
+    strips:
+    - label: Who sees what
+      cells:
+      - {text: candidate in the old arm}
+      - {text: 'job {{given.shared_job}}'}
+      - {text: candidate in the new arm}
+    - label: What we compare
+      reveal: reading
+      cells:
+      - {text: interviews per candidate, tone: accent}
+      - {text: outcomes per job, tone: good}
+      - {text: 'a run of {{experiment_days}} for interviews to arrive'}
+      then: One job fills once, so the arms share it
+
+- id: ranker-down
+  form: sequence
+  title: The ranker stops answering
+  reveal:
+  - {id: down, role: answer, label: no order comes back}
+  - {id: rule, role: answer, label: the plain rule fills the page}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: rerank, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: asks for jobs, detail: 'Candidate {{given.candidate_id}} opens the home feed.'}
+    - {from: gateway, to: retrieval, label: candidates, detail: 'Retrieval does not depend on the model and answers as usual.'}
+    - {from: gateway, to: ranker, label: orders them, lost: true, detail: 'No scores come back within {{rank_budget_ms}}, because the model or one of its features has failed.'}
+    - {from: gateway, label: uses the plain rule, reveal: rule, detail: 'The newest jobs in the candidate city and field, minus jobs already seen: the baseline every model had to beat.'}
+    - {from: gateway, to: rerank, label: picks the page, reveal: rule, detail: 'The rules still apply, and closed jobs are still dropped.'}
+    - {from: gateway, to: client, label: a plainer list, reply: true, reveal: rule, detail: 'The candidate still gets {{shown_per_request}}, only less personal, until the ranker is back.'}
+
+- id: slow-peak
+  form: sequence
+  title: Ranking is too slow at peak
+  reveal:
+  - {id: slow, role: answer, label: the ranker runs over its time}
+  - {id: fewer, role: answer, label: fewer jobs go in}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    messages:
+    - {from: gateway, to: ranker, label: 'orders {{ranked_per_request}}', detail: 'At {{peak_rec_qps}} the ranker is asked for {{scores_per_sec}}.'}
+    - {from: ranker, to: features, label: reads facts, detail: 'One batched read, as usual.'}
+    - {from: ranker, label: 'over {{rank_budget_ms}}', detail: 'Latency at the top percentiles climbs past what the {{latency_budget}} allows.'}
+    - {from: gateway, to: retrieval, label: asks for fewer, reveal: fewer, detail: 'The number of candidates is cut, not the model. Retrieval orders its own results, so its top part loses little.'}
+    - {from: gateway, to: ranker, label: orders fewer, reveal: fewer, detail: 'The ranker scores the shorter list in time and batches more. How much the cut costs is measured in an experiment.'}
+
+- id: rollback
+  form: sequence
+  title: A release opens a gap between groups
+  reveal:
+  - {id: signal, role: answer, label: the weekly report shows the gap}
+  - {id: back, role: answer, label: the earlier model comes back}
+  sequence:
+    actors:
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: events, to: warehouse, label: a week of lists, detail: 'A week of lists served by {{given.candidate_model}} joins as usual.'}
+    - {from: warehouse, label: 'gap over {{gap_limit_pct}}', detail: 'On the {{audit_candidates}} who shared, exposure to well-paid and senior jobs now differs between groups by more than the limit.'}
+    - {from: registry, to: ranker, label: 'back to {{given.model_version}}', reveal: back, detail: 'The earlier model serves again at once. Nothing else has to change.'}
+    - {from: trainer, label: looks for the new leak, reveal: back, detail: 'The probe is run again, to find a field that now reveals the trait. The fix goes through the group report before it ships.'}
+
+- id: report-shift
+  form: sequence
+  title: Employers change how they report interviews
+  reveal:
+  - {id: drop, role: answer, label: fewer interview reports arrive}
+  - {id: hold, role: answer, label: the interview head waits}
+  sequence:
+    actors:
+    - {id: ats, of: diagram}
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: ats, to: events, label: fewer reports, detail: 'One tracking tool changes how it reports, so interviews held at small employers stop arriving.'}
+    - {from: events, to: warehouse, label: joins, detail: 'Those applications now look like no interview, which would teach the model that small employers never interview.'}
+    - {from: warehouse, label: report rate falls, detail: 'The weekly interview report rate by employer size drops for small employers.'}
+    - {from: trainer, label: holds interviews, reveal: hold, detail: 'The weekly retrain of the interview head stops, and the audited sample is what it relies on until the reports are trusted again.'}
+    - {from: trainer, to: registry, label: applications only, reveal: hold, detail: 'The application head still retrains daily; the ranker keeps the last good interview head.'}

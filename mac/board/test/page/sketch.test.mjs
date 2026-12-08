@@ -1,0 +1,88 @@
+// The reading page's drawer (page/sketch.js): a system network or a grid drawn by the board's engine, as one SVG, the same every time.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { sketch } from "../../page/sketch.js";
+
+const figure = {
+  format: 1,
+  id: "diagram",
+  form: "network",
+  title: "The whole system",
+  network: {
+    style: "system",
+    nodes: [
+      { id: "app", label: "Phone", kind: "client" },
+      { id: "gw", label: "Gateway", kind: "edge" },
+      { id: "orders", label: "Order service", kind: "service", lane: "write" },
+      { id: "reads", label: "Read service", kind: "service", lane: "read" },
+      { id: "db", label: "Order store", kind: "database" },
+      { id: "q", label: "Order events", kind: "queue" },
+    ],
+    edges: [
+      { from: "app", to: "gw", label: "HTTPS" },
+      { from: "gw", to: "orders", label: "place" },
+      { from: "gw", to: "reads", label: "look" },
+      { from: "orders", to: "db", label: "write" },
+      { from: "reads", to: "db", label: "read" },
+      { from: "orders", to: "q", async: true },
+    ],
+  },
+};
+
+test("a system network is drawn in the system look, as one SVG cropped to its ink", () => {
+  const got = sketch(figure, { id: "f1", label: "The whole system" });
+  assert.deepEqual(got.problems, []);
+  assert.deepEqual(got.missing, []);
+  assert.match(got.svg, /^<svg class="sd sketch" [^>]*role="img" aria-label="The whole system"/);
+  assert.match(got.svg, new RegExp(`style="max-width:${got.width}px"`));
+  assert.ok(got.width > 300 && got.height > 100, `${got.width} x ${got.height}`);
+});
+
+test("it is the same every time: the board's seeds, nothing random", () => {
+  assert.equal(sketch(figure, { id: "f1", label: "x" }).svg, sketch(figure, { id: "f1", label: "x" }).svg);
+});
+
+test("every letter drawn is an outline defined once in the SVG, under the page's own id", () => {
+  const { svg } = sketch(figure, { id: "f1", label: "x" });
+  const used = new Set([...svg.matchAll(/<use href="#([^"]+)"/g)].map((m) => m[1]));
+  const defined = [...svg.matchAll(/<path id="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(used.size > 10);
+  assert.deepEqual(new Set(defined), used);
+  assert.equal(defined.length, used.size);
+  assert.ok(defined.every((id) => id.startsWith("f1-")));
+});
+
+test("the board's title is left to the page's caption", () => {
+  const titled = sketch(figure, { id: "f1", label: "x" }).svg;
+  const untitled = sketch({ ...figure, title: "Another title altogether, much longer" }, { id: "f1", label: "x" }).svg;
+  assert.equal(titled, untitled);
+});
+
+test("a plain network is not the system look, and it says so", () => {
+  const plain = { ...figure, network: { ...figure.network, style: "flow" } };
+  assert.ok(sketch(plain, { id: "f1", label: "x" }).problems.some((p) => p.includes("plain")));
+});
+
+test("a grid is drawn in the board's look too, its words as SVG text in the page's faces", () => {
+  const grid = {
+    format: 1,
+    id: "gate",
+    form: "grid",
+    title: "When can the rule change?",
+    grid: {
+      style: "table",
+      lead: "the board",
+      columns: ["a known name", "anything else"],
+      rows: ["an empty board", "a mark is on it"],
+      cells: [["yes", "no"], ["no", "no"]],
+      tones: [{ is: "yes", tone: "good" }, { is: "no", tone: "bad" }],
+    },
+  };
+  const got = sketch(grid, { id: "g1", label: "When can the rule change?" });
+  assert.deepEqual(got.problems, []);
+  assert.match(got.svg, /^<svg class="sd sketch" /);
+  assert.ok(got.svg.includes(">an empty board<") && got.svg.includes(">yes<"));
+  assert.equal(got.svg, sketch(grid, { id: "g1", label: "When can the rule change?" }).svg);
+});

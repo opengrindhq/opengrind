@@ -1,0 +1,1 @@
+approach once they have a goal, a label and how they'd measure success; coding once they've said where labels and features come from, or want to draw; testing once they have a model and the system on the board or in words; followUps once the deep dive has shown what it's going to show; wrapUp in the last few minutes.

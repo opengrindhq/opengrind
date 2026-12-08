@@ -1,0 +1,187 @@
+<section step="1">
+<p>A news feed looks like a simple list of posts. The difficulty is hidden in how unequal the accounts are: most people have a few hundred followers, and a few have tens of millions. A design that treats them alike works badly for one or the other. So find out the shape of the problem first.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people use the feed?</p><p><b>Interviewer:</b> {{dau}} open it each day, about {{opens_per_user}} each.</p></div>
+<div class="talk"><p><b>You:</b> How many followers does an account have?</p><p><b>Interviewer:</b> An average account has {{avg_followers}}. A few have {{celeb_followers}}.</p></div>
+<div class="talk"><p><b>You:</b> How fresh must a feed be?</p><p><b>Interviewer:</b> A few seconds behind is fine for other people's posts. Your own post must show immediately.</p></div>
+<div class="talk"><p><b>You:</b> Are posts edited or deleted?</p><p><b>Interviewer:</b> Both, and feeds must stop showing a deleted post quickly.</p></div>
+<div class="talk"><p><b>You:</b> Is ranking in scope?</p><p><b>Interviewer:</b> Treat it as newest first with a simple score. Say where a ranker would plug in.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do three things:</p>
+<ul>
+<li>Let people post text with optional images.</li>
+<li>Let them follow and unfollow an account.</li>
+<li>Open a feed of recent posts from the accounts they follow, and keep scrolling back through older ones.</li>
+</ul>
+<p>And it must keep these promises:</p>
+<ul>
+<li><b>Quick to open.</b> A feed opens in a few hundred milliseconds.</li>
+<li><b>Fresh enough.</b> A new post reaches followers within seconds, and its author sees it at once.</li>
+<li><b>Available over exact.</b> The feed stays up when servers fail, so a little staleness is acceptable.</li>
+<li><b>Fair.</b> An account with tens of millions of followers must not slow down everyone else.</li>
+</ul>
+<p>We leave out the ranking model and ads, comments and likes, notifications, storing the image files, and search.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>These round numbers come from the conversation, plus a few of our own.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Two numbers set up the whole design, and {{fig:load}} draws them to scale. Feed opens far outnumber posts, so reading must be cheap. But if every post were copied into every follower's list, those {{post_qps}} would become {{fanout_qps}} of writes. Making reads cheap has a cost, and it has to be paid somewhere.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>Three calls cover what we promised.</p>
+<pre><code>POST /v1/posts
+  body:    text, mediaIds (optional)
+  returns: 201 with postId</code></pre>
+<p class="note">Sent with an idempotency key, so a retry does not post twice.</p>
+<pre><code>GET /v1/feed?cursor=…&amp;limit=20
+  returns: a page of posts, and the next cursor</code></pre>
+<p class="note">A cursor and not a page number, because new posts would shift page numbers while someone scrolls.</p>
+<pre><code>PUT /v1/follows/:accountId
+  returns: 204            (DELETE removes it)</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the three things we store. Notice that <code>feed_entries</code> holds only ids. A feed is not a pile of posts: it is a short list of pointers to them, and that choice is the second deep dive.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. It splits into two halves that share only the data. On one side, a post is saved and then spread out in the background. On the other, opening a feed reads what has already been prepared. A dashed arrow means the sender does not wait for an answer, and that dashed line through the queue is what keeps posting fast.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Opening the feed</h3>
+<p>This runs {{peak_feed_qps}} at peak, so it has to be mostly reads from memory. {{fig:read}} walks through one open. The list of ids comes from the cache, and the posts themselves are loaded in one batch.</p>
+<figure data-figure="read"></figure>
+
+<h3>Publishing a post</h3>
+<p>{{fig:publish}} shows the other half. Look at where the author gets their answer: at step 7, before any follower has been touched. Everything after that happens in the background, which is why a post stays quick for the author however many followers they have.</p>
+<figure data-figure="publish"></figure>
+
+<h3>Spreading it to followers</h3>
+<p>{{fig:spread}} is what happens in that background, as many times as there are posts. Each worker takes one event at a time, so a burst of posts only makes the queue longer. Nobody is kept waiting. The queue delivers at least once, so a worker that dies halfway gets the event again and repeats its inserts; adding an id a list already holds changes nothing, so the repeat is harmless. A worker adds only to lists that exist. A person whose list was evicted gets a full one rebuilt when they return, not a stub holding only the newest posts.</p>
+<figure data-figure="spread"></figure>
+
+<h3>Deleting a post</h3>
+<p>A delete goes the way posts are made, and it never touches a follower's list. {{fig:delete}} shows it, and what the next open of a follower's feed sees. The post store marks the post deleted and drops its cached body, so the open that follows loads the bodies, gets nothing back for that id and cuts the page without it. A cleanup trims the id from the lists later. Why the lists hold only ids, which is what makes this work, is the second deep dive.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="4">
+<p>Three decisions shape this system. How posts reach followers is the big one. What the feed cache holds comes straight after it. And there is one small promise that is easy to break: you must see your own post.</p>
+
+<h3>Fan-out on write or on read</h3>
+<p>When someone posts, how does it reach their followers' feeds? {{fig:one-post}} shows why the answer cannot be the same for everyone. An average account has {{avg_followers}}, so its post needs that many inserts. One of the biggest has {{celeb_followers}}, and on the chart the first bar barely exists.</p>
+<figure data-figure="one-post"></figure>
+
+<h4>Option 1: push every post when it is written</h4>
+<p>Copy the post id into each follower's list right away. Opening a feed is then one cheap read, which suits our traffic. But the cost of a write grows with the follower count. Pushing one post from an account with {{celeb_followers}} would keep the whole fan-out fleet busy for {{celeb_fanout_seconds}}, and everyone else's posts would wait behind it. A lot of that work is also wasted on people who never come back.</p>
+
+<h4>Option 2: pull when the feed is opened</h4>
+<p>Write the post once, and at read time gather the recent posts of everyone the person follows and merge them. Writes are trivial and nothing is wasted. But now every open must read hundreds of accounts, at {{peak_feed_qps}}, and that is the slow part we most wanted to avoid.</p>
+
+<h4>Option 3: push for most, pull for the few</h4>
+<p>Each option fails on a different set of accounts, so split them. {{fig:hybrid}} shows the rule: ordinary accounts are pushed, and very large ones are not. Pushing the ordinary accounts costs {{fanout_qps}} in total and {{peak_fanout_qps}} at peak, inside the fleet's {{fanout_capacity}}.</p>
+<figure data-figure="hybrid"></figure>
+<p>The big accounts' posts are then merged in when the feed is opened, and since a person follows only a few of them, the merge stays small. Each pull asks for one author's newest posts, but the post store is partitioned by post id. So it keeps a second index partitioned by author, newest first, and each pull is one read on one partition rather than a question to every partition. {{fig:merge}} shows one page being built this way.</p>
+<figure data-figure="merge"></figure>
+<p>{{fig:fanout-options}} puts the three side by side.</p>
+<figure id="fanout-options"><table class="compare">
+<thead><tr><th>Push everything</th><th>Pull everything</th><th class="picked">Push most, pull the few<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>An open is one cheap read</li><li>Suits read-heavy traffic</li></ul></td><td><ul><li>A write is one insert</li><li>Nothing wasted on inactive people</li></ul></td><td class="picked"><ul><li>Fast opens for nearly all posts</li><li>A big account can't stall the fleet</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Writes multiply by followers</li><li>One big account delays everyone</li></ul></td><td><ul><li>Every open reads many accounts</li><li>Slow at {{peak_feed_qps}}</li></ul></td><td class="picked"><ul><li>Two paths to build and test</li><li>Needs a rule for who is big</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a post to its followers</figcaption></figure>
+<p><b>We choose push for most and pull for the few.</b> It keeps the fast read path for nearly all posts, and it bounds the merge to a handful of accounts per person. The price is two code paths, which is worth paying here.</p>
+<div class="talk"><p><b>Interviewer:</b> Where is the line between ordinary and big, and what if an account crosses it?</p><p><b>You:</b> Set it by follower count, where one push would cost more than a few seconds of fleet time, and flag the account in the graph store. Use two thresholds, a higher one to turn it on and a lower one to turn it off, so accounts do not flip back and forth. Entries already pushed stay valid, and the merge drops an id that arrives from both the list and the pull. When an account drops back below the line, the graph store keeps when it was last flagged, and readers keep pulling its posts from that stretch until they are older than the oldest entry in the list.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Fan-out workers fall behind, and posts arrive late.</b> Alert on queue lag and add workers. Meanwhile the feed service can merge a lagging person's followed accounts at read time.</li>
+<li><b>A post is deleted after it was pushed.</b> Feeds still hold its id, so the feed service drops any id whose post has gone, and a cleanup trims them later.</li>
+<li><b>Someone unfollows an account.</b> Its ids are still in their list. The unfollow removes that author's entries, a scan of at most {{feed_length}}, so the next open no longer shows them. {{fig:unfollow}} shows it.</li>
+</ul>
+<figure data-figure="unfollow"></figure>
+
+<h3>What the feed cache stores</h3>
+<p>Everyone's feed must be ready to read, and {{dau}} at {{feed_length}} each add up quickly. What should each entry hold? {{fig:entry}} compares the two real choices. A full copy means no second lookup, but it multiplies storage by followers, and an edit or a delete would have to find every copy.</p>
+<figure data-figure="entry"></figure>
+<p>{{fig:cache-options}} adds the third possibility, which is keeping no list at all.</p>
+<figure id="cache-options"><table class="compare">
+<thead><tr><th>A full copy per follower</th><th class="picked">Post ids and a score<span>chosen</span></th><th>Rebuild on each open</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No second lookup on open</li></ul></td><td class="picked"><ul><li>{{feed_cache_memory}} holds everyone, copies included</li><li>Edits and deletes apply at once</li></ul></td><td><ul><li>No feed storage at all</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Storage multiplies by followers</li><li>Edits must reach every copy</li></ul></td><td class="picked"><ul><li>One extra batched read per open</li></ul></td><td><ul><li>That is pull, on every open</li></ul></td></tr>
+</tbody></table><figcaption>What one feed entry can hold</figcaption></figure>
+<p><b>We choose ids and a score.</b> They are small, so the raw lists come to {{feed_cache_size}}. An in-memory sorted list spends about {{cache_overhead}} times the raw bytes, and each list is kept in {{cache_copies}}, so the cache needs {{feed_cache_memory}}: about {{cache_nodes}}, each filled to {{cache_fill}}. The extra read for the bodies is one batched lookup that the post store answers from its own cache. Bodies are never copied into lists, so edits and deletes need no fan-out. An edit or a delete removes the body from the post store's cache as it writes, so a deleted post stops showing at once rather than when its cached copy expires.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone returns after a month and their list is gone. What happens?</p><p><b>You:</b> Rebuild it on demand, as {{fig:rebuild}} shows, and rate-limit rebuilds so a wave of returning people does not flood the post store. Inactive lists are evicted, but most people are active, so rebuilds stay rare.</p></div>
+<figure data-figure="rebuild"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A cache node dies, and its people have empty lists.</b> Replicate each list to a second node, and rebuild the rest on demand while serving a short page.</li>
+<li><b>One post is read by a great many people.</b> A big account's newest post is on the first page of nearly every follower who opens, about {{hot_post_reads}} at peak. That is well inside one cache node, so it is not yet a hot key. What hurts is the node holding it failing, so post bodies are kept on two nodes, and a viral post shared far beyond its author's followers is the case to watch.</li>
+</ul>
+
+<h3>Seeing your own post at once</h3>
+<p>The author expects to see a new post immediately, but followers only get it after the queue and the workers have run. If the author reloads and their post is missing, the app looks broken, even though nothing is wrong. {{fig:own-options}} compares the ways out.</p>
+<figure id="own-options"><table class="compare">
+<thead><tr><th>Wait for the fan-out</th><th class="picked">Write the author's entry first<span>chosen</span></th><th>Insert it in the app only</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Everyone sees it together</li></ul></td><td class="picked"><ul><li>The author sees it at once</li><li>The request stays fast</li></ul></td><td><ul><li>Instant, with no server work</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The author waits seconds, or more</li></ul></td><td class="picked"><ul><li>Followers see it a little later</li></ul></td><td><ul><li>It vanishes on reload</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to show the author their post</figcaption></figure>
+<p><b>We choose writing the author's own entry first.</b> Only the author is surprised by delay, so that one write happens during the request and the rest stay in the background. {{fig:own-post}} shows the result: a reload straight after posting already finds the post.</p>
+<figure data-figure="own-post"></figure>
+<div class="talk"><p><b>Interviewer:</b> How do you keep a person from seeing a reply before the post it answers?</p><p><b>You:</b> Ids sort by time, and a reply is shown only if its parent is already in the person's list or can be loaded. Otherwise it is held back until the parent arrives.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The event is lost after the post is saved.</b> Write the event to an outbox table in the same transaction as the post, and let a relay publish it from there. A relay that dies after publishing publishes again, which the workers already treat as harmless. {{fig:lost-event}} shows a post saved just before its server dies, and how it still spreads.</li>
+<li><b>The author's list was evicted.</b> Writing only the new post would make a list of one entry, and the next open would take it for a full feed. So the post service writes the author's entry only if the list exists; otherwise the open rebuilds it, and the new post is in the rebuild.</li>
+</ul>
+<figure data-figure="lost-event"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The fan-out fleet, when a very large account posts before it has been flagged</td><td>Queue lag jumps, and posts reach followers late</td><td>Flag accounts early from follower growth, and give big fan-outs their own queue</td></tr>
+<tr><td>Feed cache memory, as feed length or active people grow</td><td>Evictions and rebuilds per second climbing</td><td>Trim list length, and evict inactive people sooner</td></tr>
+<tr><td>The post store, on a cold cache</td><td>Hit rate falls, and batch reads spike</td><td>Warm the cache, and rate-limit rebuilds</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents.</p>
+<ul>
+<li><b>Mostly push.</b> Reads are cheap and writes costly, and the hybrid pays for that with two code paths.</li>
+<li><b>Ids and not copies.</b> Edits and deletes stay simple, at the cost of one more read for the bodies.</li>
+<li><b>Followers a few seconds behind.</b> That small staleness buys availability and speed.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from a post to its first follower seeing it, at p50 and p99.</li>
+<li>Fan-out queue lag and worker throughput.</li>
+<li>Feed cache hit rate, and rebuilds per second.</li>
+<li>Feed open latency, split by cache hit and rebuild.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A ranking service that scores candidates, using the same cached ids.</li>
+<li>Notifications for close friends.</li>
+<li>Regions that keep a local feed cache and replicate posts.</li>
+<li>Backfill when someone follows a new account.</li>
+</ul>
+</section>

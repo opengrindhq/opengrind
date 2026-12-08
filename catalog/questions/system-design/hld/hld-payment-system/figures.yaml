@@ -1,0 +1,729 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+# Amounts are whole units here; the tables show them in minor units, worked out with derive.
+given:
+  ok_status: "200"
+  pay_ids: [c41f, e07a, 5d20]
+  order_ids: ["90112", "90113", "90114"]
+  processor_refs: [ch_81Kd]
+  currency_type: char(3)
+  hash_type: char(64)
+  request_keys: [k-7f2a, k-8c10, k-9e44]
+  request_hashes: [9be1…, 04aa…]
+  entry_ids: ["7001", "7002", "7003"]
+  txn_id: t-91…
+  price: 2499
+  fee: 50
+  second_price: 59
+  minor_per_unit: 100
+  differ_ours: 12000
+  differ_theirs: 10000
+
+figures:
+- id: load
+  form: chart
+  title: Payment and ledger rates at peak
+  reveal:
+  - id: rates
+    role: answer
+  chart:
+    x:
+      kind: category
+    y:
+      scale: linear
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - label: Payments per second
+        value: '{{payment_qps}}'
+      - label: Payments at peak
+        value: '{{peak_payment_qps}}'
+      - label: Processor calls open at peak
+        value: '{{in_flight}}'
+      - label: Ledger writes at peak
+        value: '{{ledger_write_qps}}'
+        tone: accent
+      - label: One ledger node can do
+        value: '{{node_writes_per_s}}'
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: The three tables, with example rows
+  reveal:
+  - id: payments
+    role: answer
+    label: the payment and its status
+  - id: keys
+    role: answer
+    label: what a repeated request finds
+  - id: ledger
+    role: answer
+    label: where money is written
+  data:
+    derive:
+    - name: price_minor
+      formula: price * minor_per_unit
+    - name: second_minor
+      formula: second_price * minor_per_unit
+    - name: fee_minor
+      formula: fee * minor_per_unit
+    - name: seller_minor
+      formula: (price - fee) * minor_per_unit
+  network:
+    style: tables
+    nodes:
+    - id: payments
+      label: payments
+      note: Status only ever moves forward, through a fixed set of states.
+      compartments:
+      - title: columns
+        lines:
+        - text: payment_id
+          sub: uuid
+          badge: pk
+          note: Ours, and also the key we give the processor
+        - text: order_id
+          sub: bigint
+          badge: index
+          note: What is being paid for
+        - text: amount
+          sub: bigint
+          note: In minor units, like cents, and never a float
+        - text: currency
+          sub: '{{given.currency_type}}'
+          note: The currency code
+        - text: status
+          sub: enum
+          note: created, unknown, succeeded, failed or refunded
+        - text: processor_ref
+          sub: text
+          note: The processor's id, used to match its records
+      - title: example rows
+        columns: [payment_id, order_id, amount, currency, status, processor_ref]
+        lines:
+        - cells:
+          - '{{given.pay_ids[0]}}…'
+          - '{{given.order_ids[0]}}'
+          - '{{given.price_minor}}'
+          - INR
+          - succeeded
+          - '{{given.processor_refs[0]}}'
+        - cells:
+          - '{{given.pay_ids[1]}}…'
+          - '{{given.order_ids[1]}}'
+          - '{{given.second_minor}}'
+          - INR
+          - unknown
+          - —
+    - id: idempotency-keys
+      label: idempotency_keys
+      note: Written in the same transaction as the payment, so seeing the key means the payment exists.
+      reveal: keys
+      compartments:
+      - title: columns
+        lines:
+        - text: key
+          sub: text
+          badge: pk
+          note: Sent by the client
+        - text: request_hash
+          sub: '{{given.hash_type}}'
+          note: Spots the same key on a different request
+        - text: payment_id
+          sub: uuid
+          badge: fk
+          ref: payments.payment_id
+          note: The payment it created
+        - text: response
+          sub: json
+          note: What to answer on a repeat
+      - title: example rows
+        columns: [key, request_hash, payment_id, response]
+        lines:
+        - cells:
+          - '{{given.request_keys[0]}}'
+          - '{{given.request_hashes[0]}}'
+          - '{{given.pay_ids[0]}}…'
+          - 'status: succeeded'
+        - cells:
+          - '{{given.request_keys[1]}}'
+          - '{{given.request_hashes[1]}}'
+          - '{{given.pay_ids[1]}}…'
+          - 'status: pending'
+    - id: ledger-entries
+      label: ledger_entries
+      note: Append only. The entries of one transaction add up to zero. Mistakes are fixed by new entries, never edits.
+      reveal: ledger
+      compartments:
+      - title: columns
+        lines:
+        - text: entry_id
+          sub: bigint
+          badge: pk
+          note: The entry
+        - text: transaction_id
+          sub: uuid
+          badge: index
+          note: Groups entries that must balance
+        - text: account
+          sub: text
+          badge: index
+          note: Whose balance it moves
+        - text: direction
+          sub: enum
+          note: Debit or credit
+        - text: amount
+          sub: bigint
+          note: In minor units
+      - title: example rows
+        columns: [entry_id, transaction_id, account, direction, amount]
+        lines:
+        - cells:
+          - '{{given.entry_ids[0]}}'
+          - '{{given.txn_id}}'
+          - customer_funds
+          - debit
+          - '{{given.price_minor}}'
+        - cells:
+          - '{{given.entry_ids[1]}}'
+          - '{{given.txn_id}}'
+          - seller_payable
+          - credit
+          - '{{given.seller_minor}}'
+        - cells:
+          - '{{given.entry_ids[2]}}'
+          - '{{given.txn_id}}'
+          - platform_fees
+          - credit
+          - '{{given.fee_minor}}'
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one payment from checkout to the store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: background, role: answer, label: charging after the answer}
+  - {id: keys, role: answer, label: how a repeat is spotted}
+  - {id: callbacks, role: answer, label: hearing from the processor}
+  - {id: ledger, role: answer, label: where money is written}
+  - {id: matching, role: answer, label: checking against the processor}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Checkout, kind: client, note: where the customer pays}
+    - {id: api, label: Payment API, kind: service, lane: write, note: takes the payment, hover: Answers without waiting for the card network}
+    - id: paydb
+      label: Payment store
+      kind: database
+      note: each payment's state
+      hover: Saved before anyone outside is called, so no payment is forgotten
+      compartments:
+      - title: each payment
+        lines:
+        - {text: 'payment → order, amount', reveal: data}
+        - {text: 'status, only ever forward', reveal: data}
+        - {text: a charge still owed, reveal: background}
+        - {text: 'request key → payment, answer', reveal: keys}
+        - {text: callback ids already seen, reveal: callbacks}
+    - {id: queue, label: Command queue, kind: queue, note: charges still to make, reveal: background}
+    - {id: worker, label: Payment worker, kind: worker, lane: write, note: charges the card, hover: 'May crash and run again, so every step is safe to repeat', reveal: background}
+    - {id: psp, label: Card processor, kind: external, note: moves the money for us, hover: 'Another company, so its calls can be slow, fail or never answer', reveal: background}
+    - {id: orders, label: Order service, kind: external, note: ships paid orders, reveal: background}
+    - {id: hooks, label: Webhook receiver, kind: service, lane: write, note: hears from the processor, hover: 'Callbacks come late, twice or out of order', reveal: callbacks}
+    - id: ledger
+      label: Ledger
+      kind: database
+      note: every movement of money
+      hover: Money only moves between accounts, and rows are added, never changed
+      reveal: ledger
+      compartments:
+      - title: each transaction
+        lines:
+        - {text: 'entries that add up to zero', reveal: ledger}
+        - {text: 'account, debit or credit, amount', reveal: ledger}
+    - {id: recon, label: Daily check, kind: worker, lane: write, note: matches their records, hover: Two records kept apart catch what slipped through, reveal: matching}
+    edges:
+    - {from: client, to: api, label: pays}
+    - {from: api, to: paydb, label: saves the payment}
+    - {from: paydb, to: queue, label: hands on the charge owed, async: true, reveal: background}
+    - {from: queue, to: worker, label: passes charges on, async: true, reveal: background}
+    - {from: worker, to: psp, label: charges the card, reveal: background}
+    - {from: worker, to: paydb, label: records the answer, reveal: background}
+    - {from: worker, to: orders, label: says it is paid, async: true, reveal: background}
+    - {from: psp, to: hooks, label: tells us later, reveal: callbacks}
+    - {from: hooks, to: paydb, label: moves the status on, reveal: callbacks}
+    - {from: worker, to: ledger, label: writes the money moved, reveal: ledger}
+    - {from: recon, to: ledger, label: compares, reveal: matching}
+    - {from: recon, to: psp, label: reads the daily file, reveal: matching}
+
+- id: accept
+  form: sequence
+  title: Accepting a payment
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: client
+      of: diagram
+    - id: api
+      of: diagram
+    - id: paydb
+      of: diagram
+    messages:
+    - from: client
+      to: api
+      label: pay, with key
+      detail: Checkout submits the payment with an idempotency key.
+    - from: api
+      to: paydb
+      label: key seen?
+      detail: The API looks the key up. If it has seen this key, it returns the stored answer and stops.
+    - from: paydb
+      to: api
+      label: no, new
+      reply: true
+      detail: This one is new.
+    - from: api
+      to: paydb
+      label: save all three
+      detail: In one transaction it saves the payment, the key and an outbox row saying a charge is owed.
+    - from: paydb
+      to: api
+      label: saved
+      reply: true
+      detail: Once that commits, this payment can never be forgotten.
+    - from: api
+      to: client
+      label: pending
+      reply: true
+      detail: Checkout hears back quickly, without waiting for the card network.
+
+- id: charge
+  form: sequence
+  title: Charging the card
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: paydb
+      of: diagram
+    - id: queue
+      of: diagram
+    - id: worker
+      of: diagram
+    - id: psp
+      of: diagram
+    - id: ledger
+      of: diagram
+    - id: orders
+      of: diagram
+    messages:
+    - from: paydb
+      to: queue
+      label: charge owed
+      async: true
+      detail: A relay publishes the outbox row as a charge command.
+    - from: queue
+      to: worker
+      label: charge command
+      async: true
+      detail: A worker takes the command. If it crashes, the command is delivered again.
+    - from: worker
+      to: psp
+      label: charge
+      detail: It calls the processor, using our payment id as the processor's idempotency key.
+    - from: psp
+      to: worker
+      label: approved
+      reply: true
+      detail: The processor answers. A repeat of the same key would return this same answer.
+    - from: worker
+      to: ledger
+      label: balanced entries
+      detail: It writes the balanced entries, all in one transaction.
+    - from: worker
+      to: paydb
+      label: record result
+      detail: It marks the payment as succeeded.
+    - from: worker
+      to: orders
+      label: payment result
+      async: true
+      detail: It tells the order service the order is paid.
+
+- id: webhook
+  form: sequence
+  title: The processor calls back
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: psp
+      of: diagram
+    - id: hooks
+      of: diagram
+    - id: paydb
+      of: diagram
+    messages:
+    - from: psp
+      to: hooks
+      label: signed event
+      detail: The processor sends a signed event when a payment settles, fails or is disputed.
+    - from: hooks
+      label: check it
+      detail: The receiver checks the signature, and drops any event id already stored.
+    - from: hooks
+      to: paydb
+      label: apply status
+      detail: In one transaction it stores the event id and applies the status, only if that moves the payment forward. A crash undoes both, so the processor's resend is not dropped.
+    - from: hooks
+      to: psp
+      label: '{{given.ok_status}}'
+      reply: true
+      detail: It answers {{given.ok_status}} once the event is stored. Anything that follows happens through the outbox as usual.
+
+- id: double-tap
+  form: row
+  title: The customer taps pay twice
+  reveal:
+  - id: taps
+    role: example
+    label: two copies of one request
+  - id: store
+    role: answer
+    label: what each copy carries, and what the store does
+  row:
+    strips:
+    - label: The customer taps twice
+      cells:
+      - text: first tap
+        sub: 'pay {{given.price}}'
+      - text: second tap
+        sub: 'pay {{given.price}}'
+    - label: What each carries
+      reveal: store
+      cells:
+      - text: 'key {{given.request_keys[0]}}'
+        sub: first tap
+      - text: 'key {{given.request_keys[0]}}'
+        sub: second tap
+      then: A unique constraint on the key lets only one insert succeed
+    - label: What happens
+      reveal: store
+      cells:
+      - text: inserted
+        sub: creates the payment
+        tone: good
+      - text: refused
+        sub: returns the first result
+        tone: accent
+
+- id: crash
+  form: sequence
+  title: The worker dies just after the processor says yes
+  reveal:
+  - id: lost
+    role: setup
+    label: the charge goes through, and the answer is lost
+  - id: retry
+    role: answer
+    label: what happens when the command comes again
+  sequence:
+    actors:
+    - id: queue
+      of: diagram
+    - id: worker
+      of: diagram
+    - id: psp
+      of: diagram
+    - id: paydb
+      of: diagram
+    frames:
+    - id: restart
+      label: the worker crashed and restarts
+    messages:
+    - from: queue
+      to: worker
+      label: charge command
+    - from: worker
+      to: psp
+      label: 'charge, key {{given.pay_ids[0]}}'
+    - from: psp
+      to: worker
+      label: approved
+      reply: true
+      lost: true
+    - from: queue
+      to: worker
+      label: same command again
+      frame: restart
+      reveal: retry
+    - from: worker
+      to: psp
+      label: 'charge, key {{given.pay_ids[0]}}'
+      frame: restart
+      reveal: retry
+    - from: psp
+      to: worker
+      label: the same approval
+      reply: true
+      tone: good
+      frame: restart
+      reveal: retry
+    - from: worker
+      to: paydb
+      label: record result
+      reveal: retry
+
+- id: states
+  form: network
+  title: The states a payment can be in
+  reveal:
+  - id: answered
+    role: setup
+    label: a payment the processor answers
+  - id: unknown
+    role: answer
+    label: when no answer comes
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - id: created
+      label: Created
+      kind: state
+    - id: known
+      label: Answered?
+      kind: decision
+    - id: unknown
+      label: Unknown
+      kind: state
+      tone: accent
+      reveal: unknown
+    - id: ask
+      label: Ask, and wait for the webhook
+      reveal: unknown
+    - id: outcome
+      label: Approved?
+      kind: decision
+    - id: succeeded
+      label: Succeeded
+      kind: end
+      tone: good
+    - id: failed
+      label: Failed
+      kind: end
+      tone: bad
+    edges:
+    - from: created
+      to: known
+    - from: known
+      to: unknown
+      label: timed out
+    - from: known
+      to: outcome
+      label: 'yes'
+    - from: unknown
+      to: ask
+    - from: ask
+      to: outcome
+    - from: outcome
+      to: succeeded
+      label: 'yes'
+    - from: outcome
+      to: failed
+      label: 'no'
+
+- id: timeout
+  form: sequence
+  title: A charge that gets no answer
+  reveal:
+  - {id: silence, role: setup, label: the call times out}
+  - {id: settle, role: answer, label: 'asking again, and the callback lands too'}
+  sequence:
+    actors:
+    - {id: worker, of: diagram}
+    - {id: psp, of: diagram}
+    - {id: hooks, of: diagram}
+    - {id: paydb, of: diagram}
+    messages:
+    - {from: worker, to: psp, label: 'charge, key {{given.pay_ids[1]}}', detail: The worker charges with our payment id as the key.}
+    - {from: psp, to: worker, label: no answer in time, reply: true, lost: true, detail: 'The call times out. The card may or may not have been charged.'}
+    - {from: worker, to: paydb, label: mark it unknown, detail: 'It writes down that nobody knows yet, and checkout keeps showing pending. The order is held.'}
+    - {from: worker, to: psp, label: 'what happened to {{given.pay_ids[1]}}?', reveal: settle, detail: 'After a pause it asks about the same key. Asking charges nothing.'}
+    - {from: psp, to: worker, label: approved, reply: true, reveal: settle, detail: The processor has a definite answer.}
+    - {from: worker, to: paydb, label: 'unknown → succeeded', tone: good, reveal: settle, detail: 'It moves the status on, but only if the payment is still unknown.'}
+    - {from: psp, to: hooks, label: settled, reveal: settle, detail: The processor's callback for the same payment arrives a moment later.}
+    - {from: hooks, to: paydb, label: 'unknown → succeeded', reveal: settle, detail: 'The same conditional update. The payment is no longer unknown, so nothing changes.'}
+    - {from: paydb, to: hooks, label: already moved on, reply: true, reveal: settle, detail: 'The first definite answer won. The second changes nothing.'}
+
+- id: outage
+  form: sequence
+  title: The processor is down for two days
+  reveal:
+  - {id: down, role: setup, label: checkout carries on while it is down}
+  - {id: back, role: answer, label: 'it comes back, and an old charge is sent'}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: paydb, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: worker, of: diagram}
+    - {id: psp, of: diagram}
+    messages:
+    - {from: client, to: api, label: pay, detail: 'A customer pays for order {{given.order_ids[2]}}.'}
+    - {from: api, to: paydb, label: save all, detail: 'The payment, its key and the charge owed are saved together, as always.'}
+    - {from: api, to: client, label: pending, reply: true, detail: 'Checkout still works. Nothing on its path calls the processor.'}
+    - {from: queue, to: worker, label: 'charge {{given.pay_ids[2]}}', async: true, detail: A worker takes the charge.}
+    - {from: worker, to: psp, label: charge, lost: true, detail: The processor is down. The call fails.}
+    - {from: worker, to: queue, label: later, detail: The charge goes back on the queue and waits there.}
+    - {from: queue, to: worker, label: again, async: true, reveal: back, detail: 'Two days later the processor is back, and the charge comes round again.'}
+    - {from: worker, to: psp, label: 'seen {{given.pay_ids[2]}}?', reveal: back, detail: 'The processor forgets keys after about a day, so the worker asks before it charges.'}
+    - {from: psp, to: worker, label: none, reply: true, reveal: back, detail: Nothing was charged.}
+    - {from: worker, to: psp, label: 'charge {{given.pay_ids[2]}}', reveal: back, detail: Only now does it charge.}
+    - {from: psp, to: worker, label: approved, reply: true, tone: good, reveal: back, detail: The card is charged once.}
+    - {from: worker, to: paydb, label: succeeded, reveal: back, detail: The payment moves on to succeeded.}
+
+- id: entries
+  form: row
+  title: One payment and its refund, in the ledger
+  reveal:
+  - id: cases
+    role: example
+    label: a payment, then its refund
+  - id: payment
+    role: answer
+    label: the payment's entries
+  - id: refund
+    role: answer
+    label: the refund's entries
+  data:
+    derive:
+    - name: seller
+      formula: price - fee
+    - name: total
+      formula: price - seller - fee
+  row:
+    strips:
+    - label: 'A customer pays {{given.price}}, and the platform keeps {{given.fee}}'
+      cells:
+      - text: '− {{given.price}}'
+        sub: customer funds
+        tone: accent
+        reveal: payment
+      - text: '+ {{given.seller}}'
+        sub: owed to the seller
+        reveal: payment
+      - text: '+ {{given.fee}}'
+        sub: platform fees
+        reveal: payment
+      - text: '{{given.total}}'
+        sub: the sum
+        tone: good
+        reveal: payment
+    - label: The customer is refunded in full
+      cells:
+      - text: '+ {{given.price}}'
+        sub: customer funds
+        tone: accent
+        reveal: refund
+      - text: '− {{given.seller}}'
+        sub: owed to the seller
+        reveal: refund
+      - text: '− {{given.fee}}'
+        sub: platform fees
+        reveal: refund
+      - text: '{{given.total}}'
+        sub: the sum
+        tone: good
+        reveal: refund
+
+- id: recon
+  form: row
+  title: Our records against the processor's daily file
+  reveal:
+  - id: lines
+    role: example
+    label: three lines of one day
+  - id: meaning
+    role: answer
+    label: what each difference means
+  data:
+    derive:
+    - name: price_minor
+      formula: price * minor_per_unit
+    - name: second_minor
+      formula: second_price * minor_per_unit
+  row:
+    strips:
+    - label: In both, and they agree
+      cells:
+      - text: 'ours {{given.price_minor}}'
+        tone: good
+      - text: 'theirs {{given.price_minor}}'
+        tone: good
+      - text: nothing to do
+        sub: nearly everything
+        tone: good
+        reveal: meaning
+    - label: Only theirs
+      cells:
+      - text: 'ours: none'
+        tone: bad
+      - text: 'theirs {{given.second_minor}}'
+      - text: a lost webhook
+        sub: post a correction
+        tone: accent
+        reveal: meaning
+    - label: The amounts differ
+      cells:
+      - text: 'ours {{given.differ_ours}}'
+      - text: 'theirs {{given.differ_theirs}}'
+        tone: bad
+      - text: send to a person
+        sub: not a known pattern
+        tone: accent
+        reveal: meaning
+
+- id: question
+  form: network
+  title: The question
+  caption: The customer, the unknown, and who gets the money
+  reveal:
+  - {id: ask, role: setup, label: 'who asks, and what the system must do'}
+  - {id: change, role: setup, label: 'when it goes wrong'}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: customer, kind: person, label: A customer, note: pays for an order, reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'where did the money go?', reveal: ask}
+    - {id: seller, kind: card, label: The seller, note: is paid later, reveal: ask}
+    - {id: processor, kind: external, label: Card processor, note: charges the card, reveal: ask}
+    - {id: twice, kind: event, label: the pay button tapped twice, tone: bad, reveal: change}
+    - {id: silent, kind: event, label: no answer from it, tone: bad, reveal: change}
+    - {id: day, kind: chip, label: '{{payments_per_day}}', note: a day, reveal: ask}
+    - {id: peak, kind: chip, label: '{{peak_factor}}', note: peak over average, reveal: ask}
+    - {id: call, kind: chip, label: '{{psp_seconds}}', note: a processor call, reveal: ask}
+    - {id: lost, kind: chip, label: '{{timeout_pct}}', note: of calls get no answer, reveal: change}
+    edges:
+    - {from: customer, to: unknown, label: a payment, reveal: ask}
+    - {from: unknown, to: seller, reveal: ask}
+    - {from: unknown, to: processor, label: a charge, reveal: ask}
+    - {from: twice, to: unknown, reveal: change}
+    - {from: silent, to: processor, reveal: change}

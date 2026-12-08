@@ -1,0 +1,3 @@
+Design a platform that lets an operator run a large fleet of vehicles from one place. Operators assign routes and missions, watch where each vehicle is and what state it is in, and can pause, reroute or recall any vehicle. Vehicles report their position and status continuously over unreliable cellular links.
+
+The platform must keep every vehicle's view of its current mission consistent, even when connectivity drops and an operator changes a plan. Safety matters most: a recall or stop command must reach the vehicle quickly and must never be lost or applied to the wrong vehicle. Cover how positions and status are ingested and stored, how each vehicle's current plan is kept accurate, how commands are delivered and confirmed, and how the operator map stays fresh.

@@ -1,0 +1,34 @@
+class Solution {
+    public boolean[] distanceLimitedPathsExist(int n, int[][] edgeList, int[][] queries) {
+        int[] parent = new int[n];
+        for (int i = 0; i < n; i++) {
+            parent[i] = i;
+        }
+        int[][] edges = edgeList.clone();
+        Arrays.sort(edges, (a, b) -> Integer.compare(a[2], b[2]));
+        Integer[] order = new Integer[queries.length];
+        for (int i = 0; i < queries.length; i++) {
+            order[i] = i;
+        }
+        Arrays.sort(order, (x, y) -> Integer.compare(queries[x][2], queries[y][2]));
+        boolean[] answer = new boolean[queries.length];
+        int k = 0;
+        for (int qi : order) {
+            int p = queries[qi][0], q = queries[qi][1], limit = queries[qi][2];
+            while (k < edges.length && edges[k][2] < limit) {
+                parent[root(parent, edges[k][0])] = root(parent, edges[k][1]);
+                k++;
+            }
+            answer[qi] = root(parent, p) == root(parent, q);
+        }
+        return answer;
+    }
+
+    private int root(int[] parent, int x) {
+        while (parent[x] != x) {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        return x;
+    }
+}

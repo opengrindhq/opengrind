@@ -1,0 +1,44 @@
+#include <algorithm>
+#include <string>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    int countGoodIntegers(string num1, string num2, int minSum, int maxSum) {
+        const long long MOD = 1000000007LL;
+        int top = max((int)num1.size(), (int)num2.size());
+        int maxDigitSum = 9 * top;
+        vector<vector<long long>> ways(top + 1, vector<long long>(maxDigitSum + 1, 0));
+        ways[0][0] = 1;
+        for (int k = 1; k <= top; k++)
+            for (int s = 0; s <= maxDigitSum; s++)
+                for (int d = 0; d <= 9 && d <= s; d++)
+                    ways[k][s] = (ways[k][s] + ways[k - 1][s - d]) % MOD;
+
+        auto countUpTo = [&](const string& x) {
+            long long total = 0;
+            int prefix = 0, length = x.size();
+            for (int i = 0; i < length; i++) {
+                int digit = x[i] - '0';
+                int rest = length - i - 1;
+                for (int d = 0; d < digit; d++) {
+                    int base = prefix + d;
+                    int lo = max(0, minSum - base);
+                    int hi = min(maxSum - base, maxDigitSum);
+                    for (int t = lo; t <= hi; t++) total = (total + ways[rest][t]) % MOD;
+                }
+                prefix += digit;
+            }
+            if (prefix >= minSum && prefix <= maxSum) total = (total + 1) % MOD;
+            return total;
+        };
+
+        int digitSum1 = 0;
+        for (char c : num1) digitSum1 += c - '0';
+        long long inRange = (digitSum1 >= minSum && digitSum1 <= maxSum) ? 1 : 0;
+        long long answer = (countUpTo(num2) - countUpTo(num1) + inRange) % MOD;
+        if (answer < 0) answer += MOD;
+        return (int)answer;
+    }
+};

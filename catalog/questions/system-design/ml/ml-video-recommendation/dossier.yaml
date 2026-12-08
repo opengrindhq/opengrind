@@ -1,0 +1,217 @@
+schema: 1
+scale:
+  - "About {{dau}} watch on a usual day, and each asks for {{requests_per_user}} a day: {{rec_qps}} on average and {{peak_rec_qps}} at peak."
+  - "The library holds {{corpus}}. New uploads come to {{uploads_per_day}}, about {{uploads_per_hour}}."
+  - "A list must come back within {{latency_budget}} inside our servers, and shows {{shown_per_request}}."
+  - "Each day shows {{impressions_per_day}}, and about {{long_watch_pct}} of shown videos are watched long enough to count."
+clarifications:
+  - question: What should go up if this works?
+    answer: Watch time and people coming back. We don't want people clicking and leaving.
+  - question: Where are the suggestions shown?
+    answer: On the home screen, and as the list of what to play next when a video ends.
+  - question: How many people and videos are there?
+    answer: About {{dau}} watch each day, and each asks for about {{requests_per_user}}. The library holds {{corpus}}, and new uploads come to {{uploads_per_day}}.
+  - question: How fast must a list come back?
+    answer: Within {{latency_budget}}, inside our servers.
+  - question: What do we log today?
+    answer: What each person watched and for how long, likes, and "not interested" taps. You can add what you need.
+  - question: Is there anything we must never recommend?
+    answer: Anything that breaks policy, which a separate service already marks, and anything the viewer said they aren't interested in.
+  - question: Do new viewers matter, or only regular ones?
+    answer: Both. Plenty of people open the app for the first time every day.
+  - question: Can we run experiments on real viewers?
+    answer: Yes, on a share of viewers, for as long as you need.
+  - question: Is there an existing system to beat?
+    answer: Today the home screen shows what is popular in the viewer's language. Assume nothing better exists.
+  - question: Should I design the policy checks or the upload pipeline?
+    answer: No. Assume both exist, and say where you would use them.
+approaches:
+  - id: popular
+    name: Popular in your language
+    idea: Show what is most watched this week in the viewer's language, minus what they've seen.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every model must beat in an experiment.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: one-model
+    name: One model scoring everything
+    idea: Train one model to predict clicks for a viewer and a video, and score the library on every request.
+    keyInsight: It is the right idea for ranking, but the library is far too big to score in time, and clicks are the wrong label.
+    commonMistakes:
+      - Never working out how many videos a model could score within the deadline
+  - id: staged-multitask
+    name: Retrieval sources, a ranker with several outputs, and rules
+    idea: Cheap sources (two towers over embeddings, watched-next counts, fresh uploads) narrow the library to a few hundred. A deep model predicts a long watch, watch time, a click and "not interested" for each, combined by weights tuned in experiments. Re-ranking adds variety and fresh videos. The features the ranker served are logged and become the training examples; experiments decide launches.
+    keyInsight: The label follows from the goal, the stages follow from the deadline, and the logging rules follow from wanting training to match serving.
+    strong: true
+    commonMistakes:
+      - Leaving out a source for fresh videos, so new uploads never appear
+      - Tuning the combined score's weights by offline metrics instead of experiments
+wrongApproaches:
+  - id: click-label
+    idea: Train on clicks, since they are plentiful and immediate.
+    whyWrong: The model learns to recommend whatever gets opened, including bait that people leave after a few seconds. That is the opposite of the stated goal.
+    counterexample: A video with a misleading thumbnail gets clicked often and watched for nine seconds; a click model ranks it at the top.
+    probe: A video gets clicked a lot and watched for nine seconds. What does your model learn from that?
+    figures: [session]
+  - id: features-at-training
+    idea: Build training examples later, looking up each video's features from the current tables.
+    whyWrong: The features then include what happened after the video was shown, such as its later view count, so the model learns from the future and looks far better offline than it will be.
+    counterexample: A video that went viral after being shown carries its viral view count into an example from before it happened.
+    probe: When you build a training example for a video shown last Tuesday, which day's view count does it carry?
+    figures: [pipeline]
+  - id: score-library
+    idea: Score every video in the library with the ranking model.
+    whyWrong: Hundreds of millions of scores per request can't fit in a fraction of a second, whatever the hardware.
+    counterexample: At the numbers given, the ranker could afford a few hundred candidates per list.
+    probe: How many videos could your model score within the time you have for one list?
+    figures: [funnel]
+  - id: offline-only
+    idea: Ship a new model when it beats the old one on held-out data.
+    whyWrong: The held-out data was produced by the old model's choices, and offline metrics don't measure watch time or return visits. Gains often vanish in an experiment.
+    counterexample: A model that wins offline by agreeing more closely with the old model's past choices shows no change in watch time.
+    probe: Your new model wins offline. What would make you sure it helps real viewers?
+  - id: no-fresh
+    idea: Rely on a model trained on watch history to find everything, new videos included.
+    whyWrong: A new video has no watches yet and isn't in the embedding index until the next rebuild, so a history-based model rarely finds it, and new uploads reach no one.
+    counterexample: A video uploaded an hour ago by a channel the viewer follows never appears in their list.
+    probe: A video was uploaded ten minutes ago. How does it reach anyone's list?
+    figures: [fresh]
+hints:
+  - level: 1
+    text: Before the model, what exactly counts as a recommendation that worked?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: How many videos could a large model score within the time you have?
+    when: They propose scoring the whole library, or never mention the deadline.
+  - level: 3
+    text: Could a cheaper step throw most of the library away before the expensive one?
+    when: They see the deadline problem but have no way around it.
+  - level: 4
+    text: When you build a training example, when were its features computed?
+    when: Their training data is assembled later from current tables.
+  - level: 5
+    text: Your logs only contain videos the old system chose to show. What does that do to what a new model can learn?
+    when: They trust offline results without question, or never mention the logs' bias.
+deepDives:
+  - question: Why is your label the right one, and how could it mislead the model?
+    goodAnswer: Rejects clicks because they reward bait, and plain watch time because it favours long videos. Uses a long watch measured against length, with watch time as a second prediction. Names autoplay and padding as ways the label lies, and how they would check.
+    push: Autoplay starts the next video by itself, and the viewer is asleep. What does your label say about that video?
+    figures: [session, example]
+  - question: How do you get from the whole library to a page within the deadline?
+    goodAnswer: Works out how many candidates the ranker can afford, then splits the work into retrieval, ranking and re-ranking. Uses several retrieval sources, including one for fresh videos, and measures retrieval apart from ranking.
+    push: A video uploaded ten minutes ago has no history. Which of your sources can find it?
+    figures: [funnel, towers, serve, fresh]
+  - question: How do you keep training data the same as what the model sees when serving?
+    goodAnswer: Logs the features the ranker actually used, under the request id, and joins labels to them later. Never rebuilds features from today's tables, and knows a point-in-time rebuild can still differ from serving through a different code path or default values. Checks a sample of logged features against a fresh computation, and watches feature distributions in serving against training.
+    push: Training and serving compute the same feature in two code paths. How would you find out that they disagree?
+    figures: [pipeline, example]
+  - question: Your logs come from the old model's choices. What does that do, and what do you do about it?
+    goodAnswer: Names position bias and the feedback loop. Gives the model the position when training and fixes it to one value when serving, and keeps a small, budgeted, randomized slice of exploration whose chances are logged and used as weights in training.
+    push: What does the model learn about a good video that the old model always ranked tenth?
+    figures: [positions, heads]
+  - question: How do you decide whether to launch a new model?
+    goodAnswer: Offline gates first, then an experiment that splits viewers, runs at least two weeks, is judged on watch time and return visits, and has guardrails such as "not interested" taps, variety and latency.
+    push: Watch time went up in the experiment and the guardrails held. What would still make you wait?
+    figures: [learn]
+followUps:
+  - question: A brand-new viewer opens the app. What do they see?
+    goodAnswer: Popular videos in their language and region, then quickly updated from the first few videos they choose, through features computed at request time. A short onboarding choice of topics helps.
+  - question: The product team wants fewer videos from the same channel in a row. Where does that go?
+    goodAnswer: A re-ranking rule, not a retrained model, so it can be changed and tested quickly.
+  - question: Watch time went up but return visits went down. What happened?
+    goodAnswer: The model may be keeping people in long sessions that leave them less likely to come back, such as binges of one kind of video. Look at guardrails and variety, and retune the combined score's weights against return visits in an experiment, since return visits are too rare to predict per video.
+  - question: How often do you retrain, and why not continuously?
+    goodAnswer: Daily, with fresh features and fresh slots covering the gap. Continuous training adds risk of a bad update reaching everyone fast, so it comes once the daily pipeline and its checks are trusted.
+  - question: What breaks first as the library and traffic grow?
+    goodAnswer: Ranking cost at peak, then the index rebuild time. Cut candidates before shrinking the model, batch on the model servers, and rebuild the index in parts.
+rubric:
+  - dimension: framing
+    strong: Asks what the business wants to move before anything else, and turns it into a prediction, a label and metrics offline and online. Rejects clicks for a reason.
+    weak: Starts with a model. Uses clicks or accuracy without asking what success means.
+  - dimension: dataAndFeatures
+    strong: Explains how a shown video becomes a labelled example, how negatives are sampled, which features must be fresh, and why features are logged at show time.
+    weak: Lists features with no source or freshness. Builds training data from today's tables. Never mentions where labels come from.
+  - dimension: modelChoice
+    strong: Starts from a baseline, works out how many videos can be scored, splits retrieval from ranking, and gives the ranker several outputs combined by weights the product can tune.
+    weak: One model over the whole library, or a model named from memory with no reason for it.
+  - dimension: evaluation
+    strong: Separates offline gates from an experiment, splits by viewer, runs long enough, has a main metric and guardrails, and knows why offline gains can vanish, above all because the logs only show what the old model chose. Handles position bias and keeps a little exploration.
+    weak: Judges the model by offline accuracy alone, has no guardrails, or trusts logged data as if every video had an equal chance.
+  - dimension: servingAndMonitoring
+    strong: Meets the deadline with stages and batching, handles fresh videos and new viewers, names drift and how they would see it, and says how they would fall back when a model or a feature fails.
+    weak: Treats the model as finished once trained. No plan for new videos, drift or a missing feature.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - two towers
+  - two-tower
+  - position bias
+  - exploration
+  - long watch
+safeWords:
+  - {for: two towers, say: a way to find videos near a viewer's taste}
+  - {for: two-tower, say: a model that finds similar videos}
+  - {for: position bias, say: where a video was shown}
+  - {for: exploration, say: showing some videos the model is unsure of}
+  - {for: long watch, say: a watch that meant something}
+interviewerNotes: >-
+  Most candidates jump to a model. Let them, and see whether they come back to the label on their own; if they reach
+  the model without saying what success is, that is the first thing the report should say. The strongest signals are
+  the label, the split into retrieval and ranking forced by the deadline, logging features at show time, and knowing
+  that the logs reflect the old model. Push on whichever of those they skip. Don't drill on model architecture past
+  the multi-output idea: a clear reason beats a named network. Keep the last six minutes or so for evaluation and monitoring,
+  because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the goal and work backwards. The business wants people to watch and come back, so a recommendation
+    worked if it was watched, not merely opened. Then work out how many videos a good model could look at in the time
+    allowed: a few hundred, out of hundreds of millions. That one sum forces the design into stages, cheap ones that
+    throw most of the library away and an expensive one for what's left. Everything else is about keeping the data
+    honest: features as they were when a video was shown, and remembering that the logs only show what the old system chose.
+  prerequisites:
+    - What a label and a training example are
+    - What an embedding is, and that close vectors mean similar things
+    - The difference between offline evaluation and an A/B test
+    - What overfitting and data leakage are
+  analogies:
+    - A bookshop. A clerk who picks a hundred likely books from the shelves before the expert recommends five is retrieval and ranking.
+    - A restaurant that only ever serves its best sellers learns nothing about new dishes. Exploration is putting a new dish on a few tables.
+  lesson:
+    - ask: One viewer opens the app and asks for a list. What should go up if the list is good, and what answers the request before any model exists?
+      goal: Says success is watching and coming back, not clicking and leaving, follows the request from the app to the API and this week's popular videos, and asks how lists are shown, how many viewers and videos, and how fast.
+      figures: [diagram:start]
+    - ask: How do the logs become examples a model can learn from?
+      goal: Joins each shown video to what happened next by request id, with the features the ranker logged when it served the list, because features looked up later would carry what happened after the video was shown.
+      figures: [diagram:data, pipeline, example, load]
+    - ask: Here is one viewer's evening. What would each label call a success?
+      goal: Rejects clicks because they reward bait and plain watch time because it favours long videos, and picks a watch that meant something, with watch time, the click and "not interested" kept as extra labels.
+      figures: [diagram:label, session]
+    - ask: How many videos could a large model score in the time one list has?
+      goal: Works out the time per candidate and how long the whole library would take, and splits the work into retrieval, ranking and rules, because only a cheap step can throw most of the library away in time.
+      figures: [diagram:score, funnel]
+    - ask: How do you find a few hundred videos a viewer might like, out of the whole library, including one uploaded ten minutes ago?
+      goal: Uses several cheap sources merged, one of them a search near the viewer's taste and one for fresh uploads, because the index is rebuilt daily and a new video is missing from it until then.
+      figures: [diagram:find, towers, fresh]
+    - ask: What should the ranker predict, and how do several predictions become one order?
+      goal: Predicts several outcomes with one model, scales watch time before adding it to chances, and combines them with weights tuned in experiments, so the product can rebalance them without retraining.
+      figures: [diagram:predict, heads]
+    - ask: The ranker's top twenty are all from one channel. Where does variety go?
+      goal: Puts variety, a share of fresh videos and the viewer's dislikes in rules after ranking, because a rule can be changed and tested quickly while a model needs retraining.
+      figures: [diagram:rules]
+    - ask: The same video does well at the top and badly in tenth place. What has the model learned?
+      goal: Names where a video was shown as a cause, gives the model the position when training and fixes it when serving, and keeps a small random slice of tried slots whose chances are logged and used as weights.
+      figures: [diagram:slots, positions]
+    - ask: Walk one request through every part, then one day of learning.
+      goal: Walks both flows, and says the two halves meet only in the feature store, the event log, the model registry and the index.
+      figures: [diagram:learn, serve, learn]
+    - ask: Your new model wins offline. What happens before everyone gets it, and what answers when the ranker fails?
+      goal: Runs an experiment split by viewer, with a main metric and guardrails, after offline gates, and falls back to the popular list or the last model without a broken feature, so a failure gives a worse list and never an empty one.
+      figures: [diagram:learn, fallback]
+  practiceVariants:
+    - change: The goal becomes how many people subscribe to a channel.
+      teaches: A rarer label, which needs a different sampling and probably a second prediction head.
+    - change: Recommend short vertical videos that play one after another.
+      teaches: Every video shown is a decision, skips are fast feedback, and the session matters more than one list.
+    - change: Recommend for children's accounts.
+      teaches: Policy becomes a hard filter in retrieval, and the guardrails change.

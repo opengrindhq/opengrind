@@ -1,0 +1,105 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters in the model, value: 400000000000, unit: parameters}
+    - {id: bytes_per_param, label: 'Bytes a parameter, served at 8 bits', value: 1, unit: bytes}
+    - {id: chunk_bytes, label: Largest chunk the weight files are cut into, value: 64000000, unit: bytes}
+    - {id: hash_bytes, label: Bytes of one chunk hash, value: 32, unit: bytes}
+    - {id: regions, label: Regions that serve the model, value: 4, unit: regions}
+    - {id: machines_per_region, label: Serving machines in one region, value: 1000, unit: machines}
+    - {id: machines_per_rack, label: Machines behind one rack switch, value: 4, unit: machines}
+    - {id: nic_bw, label: 'Network link of one machine, each way', value: 25000000000, unit: bytes/s}
+    - {id: dist_share, label: Share of that link the copy may use, value: 0.75}
+    - {id: disk_bw, label: Write speed of one machine's local disks, value: 6000000000, unit: bytes/s}
+    - {id: disk_read_bw, label: Read speed of one machine's local disks, value: 12000000000, unit: bytes/s}
+    - {id: hash_bw, label: Bytes one processor core hashes a second, value: 1500000000, unit: bytes/s}
+    - {id: store_bw, label: Read bandwidth the central store gives the copy, value: 100000000000, unit: bytes/s}
+    - {id: wan_bw, label: Bandwidth into one region set aside for the copy, value: 12500000000, unit: bytes/s}
+    - {id: cache_bw, label: What a region cache of a few machines could serve, value: 200000000000, unit: bytes/s}
+    - {id: oversub, label: 'Oversubscription of a region''s spine, machines to spine', value: 2}
+    - {id: slow_frac, label: Share of the normal rate a sick machine relays at, value: 0.25}
+    - {id: detect_s, label: Window over which the coordinator measures a machine's intake, value: 5, unit: s}
+    - {id: window_chunks, label: Chunks one machine has in flight at once, value: 8, unit: chunks}
+    - {id: late_share, label: Share of a wave allowed to miss its deadline, value: 0.01}
+    - {id: deadline_factor, label: 'A wave''s deadline, as a multiple of its expected fill time', value: 1.5}
+    - {id: wave2_share, label: Share of each region in the second wave, value: 0.1}
+    - {id: switch_share, label: Share of a region the registry may take out of service at once to load, value: 0.1}
+    - {id: soak_s, label: Time a wave runs on the new version before the gate, value: 300, unit: s}
+    - {id: p99_margin, label: Rise in a region's serving p99 latency the gate allows, value: 0.1}
+    - {id: egress_price, label: 'Price of moving data between regions, round', value: 0.02, unit: dollars/GB}
+    - {id: rollouts_per_month, label: New versions rolled out a month, value: 8, unit: rollouts}
+    - {id: changed_share, label: Share of chunks changed by a release that updates only some tensors, value: 0.15}
+    - {id: keep_versions, label: Versions each machine keeps on its disks, value: 3, unit: versions}
+    - {id: local_disk, label: Local disk space on one machine, value: 8000000000000, unit: bytes}
+    - {id: seed_versions, label: Versions each region seed keeps, value: 10, unit: versions}
+    - {id: scrub_share, label: Share of a machine's disk reads spent re-hashing kept versions, value: 0.05}
+  formulas:
+    - {id: weight_bytes, label: Size of one version's weights, formula: params * bytes_per_param, unit: bytes}
+    - {id: chunks, label: Chunks in one version, formula: weight_bytes / chunk_bytes, unit: chunks}
+    - {id: manifest_bytes, label: Size of the list of chunk hashes, formula: chunks * hash_bytes, unit: bytes}
+    - {id: machines, label: Serving machines in all, formula: regions * machines_per_region, unit: machines}
+    - {id: racks_per_region, label: Racks in one region, formula: machines_per_region / machines_per_rack, unit: racks}
+    - {id: fleet_bytes, label: Bytes that must land across the fleet, formula: machines * weight_bytes, unit: bytes}
+    - {id: stream_floor_s, label: 'Fastest one machine can take the set, its disks'' limit', formula: weight_bytes / disk_bw, unit: s}
+    - {id: seed_wan_s, label: Time for one copy to cross into a region, formula: weight_bytes / wan_bw, unit: s}
+    - {id: central_s, label: Time if every machine reads from the central store, formula: 'max(fleet_bytes / store_bw, machines_per_region * weight_bytes / wan_bw)', unit: s}
+    - {id: central_h, label: The same in hours, formula: central_s / HOUR, unit: h, aside: true}
+    - {id: cache_s, label: Time to fill a region from a region cache, formula: machines_per_region * weight_bytes / cache_bw, unit: s}
+    - {id: cache_match, label: Cache machines a region would need to match its own disks, formula: machines_per_region * disk_bw / nic_bw, unit: machines}
+    - {id: dist_bw, label: Bandwidth one machine gives the copy each way, formula: nic_bw * dist_share, unit: bytes/s}
+    - {id: fanout, label: Most machines one machine can feed at full disk speed, formula: floor(dist_bw / disk_bw), unit: children}
+    - {id: head_children, label: Other racks each rack's first machine feeds, formula: fanout - 1, unit: racks, aside: true}
+    - {id: hop_rate, label: Rate a chunk stream keeps on every hop, formula: 'min(dist_bw / fanout, disk_bw)', unit: bytes/s}
+    - {id: depth, label: Hops from the region seed to the deepest machine, formula: 'ceil(log2(racks_per_region) / log2(head_children)) + 1 + ceil((machines_per_rack - 2) / fanout)', unit: hops}
+    - {id: fill_s, label: Time for the first chunk to reach the deepest machine, formula: depth * (chunk_bytes / hop_rate + chunk_bytes / hash_bw), unit: s}
+    - {id: tree_s, label: Time to fill a region through the relay tree, formula: weight_bytes / hop_rate + fill_s, unit: s}
+    - {id: saf_s, label: Time if each hop waits for the whole set before passing it on, formula: depth * weight_bytes / hop_rate, unit: s, aside: true}
+    - {id: hash_cores, label: Cores one machine spends hashing at full rate, formula: hop_rate / hash_bw, unit: cores}
+    - {id: tree_spine_share, label: Share of the spine the tree uses while it streams, formula: racks_per_region * hop_rate / (machines_per_region * nic_bw / oversub)}
+    - {id: rack_out_share, label: Share of a rack's uplink the stream takes leaving it twice, formula: head_children * hop_rate / (machines_per_rack * nic_bw / oversub), aside: true}
+    - {id: pull_spine_share, label: Share of the spine used if every machine pulls on its own, formula: machines_per_region * hop_rate / (machines_per_region * nic_bw / oversub), aside: true}
+    - {id: top_subtree, label: Machines below one of the seed's first rack heads, formula: machines_per_region / head_children, unit: machines, aside: true}
+    - {id: slow_s, label: Time for machines below a sick machine if nothing moves, formula: weight_bytes / (hop_rate * slow_frac), unit: s}
+    - {id: routed_s, label: 'Time for them once they move away, about', formula: tree_s + detect_s, unit: s, aside: true}
+    - {id: wave2, label: Machines of a region in the second wave, formula: machines_per_region * wave2_share, unit: machines, aside: true}
+    - {id: wave3, label: Machines of a region in the last wave, formula: machines_per_region - machines_per_rack - wave2, unit: machines, aside: true}
+    - {id: late_allowed, label: Machines of a region's last wave that may miss its deadline, formula: floor(wave3 * late_share), unit: machines, aside: true}
+    - {id: ready_deadline_s, label: 'A wave''s deadline: not ready this long after it starts is late', formula: tree_s * deadline_factor, unit: s, aside: true}
+    - {id: load_s, label: Time to load a version from local disk, formula: weight_bytes / disk_read_bw, unit: s}
+    - {id: wave_s, label: 'One of the first two waves: copy, load in one slice, then soak', formula: tree_s + load_s + soak_s, unit: s}
+    - {id: switch_s, label: 'Time to switch the last wave, a slice of the region at a time', formula: load_s * ceil(wave3 / (machines_per_region * switch_share)), unit: s, aside: true}
+    - {id: rollout_s, label: 'Time for the rollout: two waves, then the last copied, switched, soaked', formula: 2 * wave_s + tree_s + switch_s + soak_s, unit: s}
+    - {id: switch_all_s, label: 'Time to switch a whole region from local disk, a slice at a time', formula: load_s * ceil(1 / switch_share), unit: s}
+    - {id: remote_machines, label: Machines outside the central store's region, formula: machines - machines_per_region, unit: machines}
+    - {id: egress_machine, label: 'Cross-region bill of a rollout, every machine pulling', formula: remote_machines * weight_bytes / GB * egress_price, unit: dollars}
+    - {id: egress_region, label: 'Cross-region bill of a rollout, once per region', formula: remote_machines / machines_per_region * weight_bytes / GB * egress_price, unit: dollars}
+    - {id: changed_bytes, label: Bytes a fine-tuned release really changes, formula: weight_bytes * changed_share, unit: bytes}
+    - {id: egress_delta, label: 'Cross-region bill of a fine-tuned release, changed chunks only', formula: remote_machines / machines_per_region * changed_bytes / GB * egress_price, unit: dollars, aside: true}
+    - {id: delta_s, label: Time to fill a region with changed chunks only, formula: changed_bytes / hop_rate + fill_s, unit: s}
+    - {id: month_machine, label: 'Cross-region bill a month, every machine pulling', formula: egress_machine * rollouts_per_month, unit: dollars}
+    - {id: month_daily, label: 'Cross-region bill a month at a fine-tune every day', formula: egress_delta * MONTH / DAY, unit: dollars, aside: true}
+    - {id: retained_bytes, label: Disk the kept versions take at most, formula: keep_versions * weight_bytes, unit: bytes}
+    - {id: disk_share, label: 'Share of a machine''s disk used, kept versions and one arriving', formula: (retained_bytes + weight_bytes) / local_disk}
+    - {id: disk_fill_months, label: Months until keeping every version fills a machine's disks, formula: local_disk / (rollouts_per_month * weight_bytes), unit: months, aside: true}
+    - {id: scrub_s, label: Time for one background pass re-hashing the kept versions, formula: retained_bytes / (disk_read_bw * scrub_share), unit: s, aside: true}
+rubric:
+  strong:
+    - Works out the set's size, the bytes across the fleet and one machine's disk limit, and shows the central store alone takes hours
+    - Sets the fan-out from a machine's link and its disks, relays chunks as they arrive, and computes the region's fill time from chunk size, depth and rate
+    - Proves the version with a signed list of chunk hashes, checks every chunk before keeping or passing it on, and reports ready only after the whole list checks
+    - Rolls out in waves with gates judged per region, switches a slice of a region at a time, and pauses a region without losing a verified chunk
+    - Crosses each region boundary once, moves only changed chunks, and keeps recent versions on local disk for a rollback with no copy
+  weak:
+    - Has every machine read the whole set from one store, with no sum of the store's or the links' bandwidth
+    - Draws a peer network but never says how many each machine feeds, or what one slow machine does to the rest
+    - Checks one hash of the whole file at the end, or trusts the transport's checksums
+    - Rolls out everywhere at once, switches a whole region at once, or pauses by cancelling transfers
+    - Says peers keep the bill down without pricing cross-region traffic
+commonMistakes:
+  - Every machine pulling the whole set from the central store, so the store and the links between regions carry thousands of copies
+  - Passing a file on only once it has fully arrived, so each level of the tree adds a whole copy's time
+  - Checking one hash at the end, so one bad chunk costs a full copy again and names no culprit
+  - Calling a machine ready when the last byte lands, so a crash mid-copy leaves a set the server can load half of
+  - A pause that cancels transfers, so a resume starts every machine over
+  - Keeping only the version being served, so a rollback is a fresh copy over the network
+vocabulary: [chunk, signed manifest, content-addressed store, fan-out, pipelined relay, region seed, rack seed, standby parent, wave, health gate, canary, cross-region egress, chunk deduplication, version retention, ready marker, blast radius]

@@ -1,0 +1,3 @@
+Design a service that finds the cheapest copy of a book for a shopper. A person searches for a title, and the system asks many independent seller systems, potentially hundreds, what they charge, then returns the lowest total price with the seller and shipping details. Each seller has its own API, rate limits, and occasional outages.
+
+Shoppers expect an answer within 10 to 20 seconds, and some sellers will be slow or down at any moment, so partial results matter. Walk me through how a search fans out to many sellers, how you enforce the time budget, how you handle failing or slow sellers, and how you keep results correct when prices change between the query and the click.

@@ -1,0 +1,3 @@
+Design a service that takes uploaded images and runs processing jobs on them, such as resizing, format conversion, and thumbnail generation. Work starts small with one worker and must grow to a large pool of workers that share the queue of jobs. Each job is handled by one worker at a time, and the results must be correct even when a worker crashes, a job is retried, or the same request is sent twice.
+
+The platform serves many customers who submit bursts of images, and a slow or failing job must never block the others. Cover how a worker takes a job and keeps others from touching it, how repeated runs avoid damaging the output, how retries and cancellation work, and what happens when jobs arrive faster than workers finish them.

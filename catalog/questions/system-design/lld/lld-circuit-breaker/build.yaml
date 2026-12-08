@@ -1,0 +1,249 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Guard calls to a remote service, open after repeated failures, turn calls away while open, and close again after trial calls succeed.
+
+scenario:
+  opener: Design a circuit breaker.
+  brief: >-
+    A client library calls a remote service that sometimes fails for a while. When it keeps failing, callers should be
+    turned away at once instead of waiting. The breaker opens after repeated failures, turns every call away for a pause,
+    then lets a trial call through and closes again if it succeeds. Each call is reported twice: when it begins, so the
+    breaker can let it through or turn it away, and when it finishes, with how it went. Many callers share one breaker, so
+    a call may finish after the breaker has already changed its mind. Time comes in on every call as whole milliseconds.
+    Build the classes behind the CircuitBreaker class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: CircuitBreaker
+  constructor:
+    - {name: threshold, type: int}
+    - {name: cooldown, type: long}
+  methods:
+    - name: begin
+      params:
+        - {name: call, type: string}
+        - {name: at, type: long}
+      returns: bool
+      stage: trip
+      about: Asks to start the call with this name, and returns true if it is let through or false if it is turned away.
+    - name: finish
+      params:
+        - {name: call, type: string}
+        - {name: at, type: long}
+        - {name: ok, type: bool}
+      returns: bool
+      stage: trip
+      about: Reports how a call that was let through went, and returns false if no call of that name is in flight.
+    - name: state
+      params:
+        - {name: at, type: long}
+      returns: string
+      stage: trip
+      about: The state of the breaker at this time, closed, open or half-open.
+    - name: transitions
+      params:
+        - {name: at, type: long}
+      returns: "list<string>"
+      stage: report
+      about: Every change of state up to this time, oldest first, as the time and the new state.
+    - name: set_slow
+      params:
+        - {name: limit, type: long}
+      returns: void
+      stage: rules
+      about: Makes a call that took longer than this many milliseconds count as a failure, or turns that off.
+    - name: use_rate
+      params:
+        - {name: window, type: int}
+        - {name: percent, type: int}
+      returns: bool
+      stage: rules
+      about: Opens the breaker by the share of failures among the last few results instead of by failures in a row.
+    - name: set_trials
+      params:
+        - {name: count, type: int}
+      returns: bool
+      stage: trials
+      about: Sets how many trial calls half-open lets through, all of which must succeed before the breaker closes.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: states
+    stage: trip
+    text: >-
+      The breaker is closed, open or half-open, and it starts closed. state(at) returns closed, open or half-open, in lower
+      case.
+    ask: What states does the breaker have, and how is the state reported?
+    answer: Closed, open and half-open, in that spelling. It starts closed.
+    volunteer: true
+  - id: let-through
+    stage: trip
+    text: >-
+      begin(call, at) asks to start the call named call. A closed breaker lets it through and returns true. An open breaker
+      turns it away and returns false. A begin that is turned away is not a result: it changes nothing and counts for nothing.
+    ask: What happens to a call that arrives while the breaker is open, and does it count as a failure?
+    answer: It is turned away at once with false. It is not a result, so it counts for nothing.
+  - id: names
+    stage: trip
+    text: >-
+      A name is in flight from a begin that returned true until its finish, whatever happens to the breaker in between.
+      begin with a name already in flight returns false and changes nothing, in any state. After its finish the name may be
+      used again.
+    ask: What if two calls with the same name are in flight?
+    answer: The second begin is turned away and changes nothing. A name is free again once its call has finished.
+  - id: results
+    stage: trip
+    text: >-
+      finish(call, at, ok) reports how the call went, and ok false is a failure. It returns true for a name that is in flight,
+      and false, changing nothing, for any other name.
+    ask: What does finish return, and what if the call was never let through?
+    answer: True for a call that is in flight. For any other name it returns false and changes nothing.
+  - id: threshold
+    stage: trip
+    text: >-
+      While closed, the breaker counts failures in a row and opens when the count reaches threshold. A success sets the count
+      back to 0. The breaker opens at the time of the finish that made it trip. A threshold below 1 counts as 1.
+    ask: When exactly does the breaker open?
+    answer: When threshold results in a row are failures. A success in between starts the count again.
+  - id: cooldown
+    stage: trip
+    text: >-
+      An open breaker becomes half-open exactly cooldown milliseconds after it opened. A cooldown below 0 counts as 0. Every
+      call that carries a time first brings the breaker up to that time, so a begin or a state at the opening time plus the
+      cooldown, or later, finds it half-open.
+    ask: How long does it stay open, and what happens when the pause is over?
+    answer: It turns half-open exactly cooldown after it opened, and any call at that time or later sees half-open.
+  - id: one-trial
+    stage: trip
+    text: >-
+      Half-open lets one trial call through and turns away every other begin while that trial is in flight. If the trial
+      succeeds, the breaker closes at the time of its finish. If it fails, the breaker opens again at that time, for another
+      full cooldown.
+    ask: How many calls does half-open let through, and what decides where it goes next?
+    answer: One trial at a time. Its success closes the breaker, and its failure opens it again for a full cooldown.
+  - id: stale-results
+    stage: trip
+    text: >-
+      A result counts only if the breaker has not changed state since its call began. finish on such a call still returns true
+      and frees the name, but its result is ignored. Every change of state starts the count of failures from 0.
+    ask: A call began while closed and finishes after the breaker opened. Does its result count?
+    answer: No. Once the state has changed since a call began, its result is ignored, though finish still returns true.
+  - id: time
+    stage: trip
+    text: Every time is a whole number of milliseconds. Calls come in time order, so a later call never carries an earlier time. Nothing throws.
+    ask: What unit is time in, and can calls arrive out of order?
+    answer: Whole milliseconds, always in order, and nothing throws.
+    volunteer: true
+  - id: transitions
+    stage: report
+    text: >-
+      transitions(at) first brings the breaker up to time at, then returns one line for each change of state since the
+      breaker was made, oldest first. A line is the time and the new state, as in 100 open, 150 half-open and 170 closed.
+      A breaker that never changed returns an empty list.
+    ask: How does the program learn about changes of state?
+    answer: transitions lists every change, oldest first, as the time and the new state.
+  - id: due-time
+    stage: report
+    text: >-
+      A move to half-open carries the time it was due, the opening time plus the cooldown, even when no call came until later.
+      With a cooldown of 0, the move to open and the move to half-open carry the same time.
+    ask: What time is a move to half-open recorded at, if nobody calls for a while?
+    answer: The time it was due, not the time someone next looked.
+  - id: slow
+    stage: rules
+    text: >-
+      set_slow(limit) makes a call that finishes with ok true count as a failure when its finish time minus its begin time is
+      more than limit. Exactly limit is not slow. A limit of 0 or less turns the rule off, which is how the breaker starts.
+      The limit in force at the finish is the one used, and it applies to trial calls too.
+    ask: How do slow calls count, and is a call that takes exactly the limit slow?
+    answer: A call longer than the limit counts as a failure even when it succeeded. Exactly the limit is fine. 0 or less turns it off.
+  - id: rate
+    stage: rules
+    text: >-
+      use_rate(window, percent) replaces the rule of failures in a row. While closed, the breaker then opens once it has at
+      least window results and, among the last window of them, the failures times 100 are at least percent times window.
+      Results from before the call don't count. use_rate returns true, or false and changes nothing when window is below 1
+      or percent is not between 1 and 100.
+    ask: How does the failure rate rule decide, and which results does it look at?
+    answer: Only the last window results, and only once there are that many. It opens when failures reach percent of them.
+  - id: rate-reset
+    stage: rules
+    text: >-
+      The rule in force stays in force after the breaker opens and closes again, but it starts with no results after every
+      change of state. Calling use_rate again starts a fresh window.
+    ask: Does the failure rate remember results from before the breaker last opened?
+    answer: No. Every change of state starts it empty, and the rule itself stays.
+  - id: trials
+    stage: trials
+    text: >-
+      set_trials(count) sets how many trial calls half-open lets through, 1 at first. Half-open lets begins through until count
+      trials have started and turns away the rest. It closes once count trials have succeeded, and any failed trial opens it
+      again at once. A new count applies from the next begin or finish. A count below 1 returns false and changes nothing.
+    ask: With several trial calls, how many must succeed, and what if one of them fails?
+    answer: All of them. The first failure opens the breaker again, and a begin beyond the count is turned away.
+
+stages:
+  - id: trip
+    title: Open, fail fast, try again
+    goal: The breaker opens after failures in a row, turns calls away for a pause, and lets one trial call decide.
+    minutes: {machine-coding: 35, implementation: 18}
+  - id: report
+    title: Report every change
+    goal: The program can read every change of state with the time it happened.
+    minutes: {machine-coding: 15, implementation: 8}
+  - id: rules
+    title: Other ways to fail
+    goal: Slow calls can count as failures, and the breaker can open by a failure rate.
+    minutes: {machine-coding: 35, implementation: 18}
+  - id: trials
+    title: Several trial calls
+    goal: Half-open lets a set number of trial calls through, and all must succeed.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: trials
+    say: When the service comes back it is fragile. Let a set number of trial calls through, and close only when all of them succeed. What changes?
+    listenFor:
+      - Counting trials is its own small part that is reset on each change of state.
+      - The way in and the rules for when to open don't change.
+    stage: trials
+  - id: timeouts
+    say: Some calls never return, and their callers hang. How would you treat a call that has been in flight too long?
+    listenFor:
+      - A call carries its start time, so a deadline can be checked against the time on any later call.
+      - An expired call becomes a failure through the same path as a reported one, and frees its name.
+  - id: backoff
+    say: Each time a trial fails, wait twice as long before the next try, up to a cap. Where does that go?
+    listenFor:
+      - The pause becomes a replaceable part that is asked for the next cooldown.
+      - It remembers how many times in a row the breaker reopened, and a close resets it.
+  - id: endpoints
+    say: One client talks to twenty endpoints of the service, and one bad endpoint must not block the others. What changes?
+    listenFor:
+      - One breaker per endpoint, kept in a map by name and made on first use.
+      - The breaker itself doesn't change, and nothing was a singleton.
+  - id: rejections
+    say: Operations want to count how many calls were turned away, per state. How would you add that?
+    listenFor:
+      - Another listener, or a second kind of event, rather than counters inside the state machine.
+      - The listener only reads, so it can't change a decision.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A breaker holds the state and the calls in flight, and stamps each call with the
+    number of the state it began under, so a late result from an older state is dropped. When to open is a small replaceable
+    rule, failures in a row or a failure rate, and whether a finished call failed is a separate check, which is where slow
+    calls are added. Half-open trials are counted by their own small part, and every change of state is told to listeners,
+    one of which keeps the log the program reads.
+
+hints:
+  - level: 1
+    text: Write down the three states and, for each, what a new call gets and what a result does. That table is most of the first stage.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the rule that decides when to open apart from the code that lets calls through, so each can be read on its own.
+    when: begin and finish have grown long
+  - level: 3
+    text: Give each change of state a number, and stamp each call with it when it begins. A result can then tell whether it still belongs.
+    when: a late result from before the breaker opened changes the state

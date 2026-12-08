@@ -1,0 +1,241 @@
+<section step="1">
+<p>A short-video app looks like a player with a list, and that hides where the work is. Three things are hard at once. Videos must start almost at once on a phone with a slow link. The next video must be chosen for one person out of hundreds of millions of candidates, in the time it takes to swipe. And a video that must come down has to stop starting, even though copies of it sit in servers all round the world. A weak answer draws a database of videos and a recommendation box. A strong one can say how a first frame arrives in about a second, why the choosing is done in two passes, and what bounds how long a removed video can still play. So we start by asking about the crowd, the phones and the promises.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people use it, and how much do they watch?</p><p><b>Interviewer:</b> About {{dau}} open the app on a day. Each person watches {{views_per_user_day}} in that day. Uploads run at {{uploads_per_day}}.</p></div>
+<div class="talk"><p><b>You:</b> What are the videos and the phones like?</p><p><b>Interviewer:</b> Mostly short clips, watched on phones, many of them on slow links. Assume a slow link moves {{slow_link_rate}}.</p></div>
+<div class="talk"><p><b>You:</b> How soon must a new upload be visible to other people?</p><p><b>Interviewer:</b> Within about two minutes of the creator starting to send it.</p></div>
+<div class="talk"><p><b>You:</b> What does personal mean for the feed?</p><p><b>Interviewer:</b> Every page is chosen for that person. A video they watched must not come back for {{seen_days}}.</p></div>
+<div class="talk"><p><b>You:</b> What happens when a video has to come down?</p><p><b>Interviewer:</b> Harmful content must stop starting within about two minutes, and the same clip uploaded again should be blocked.</p></div>
+
+<h3>What we will build</h3>
+<p>That conversation gives us six things the system must do:</p>
+<ul>
+<li>Take an upload from a phone, even over a link that drops.</li>
+<li>Process each video so it plays on any phone.</li>
+<li>Serve an endless feed chosen for each person.</li>
+<li>Start playback almost at once.</li>
+<li>Show new uploads to viewers quickly.</li>
+<li>Remove harmful videos fast, and keep them from coming back.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast start.</b> The first frame shows in about a second on a slow link.</li>
+<li><b>Fresh feed.</b> No video repeats within {{seen_days}}.</li>
+<li><b>Quick to appear.</b> A new upload is visible in about two minutes.</li>
+<li><b>Quick to go.</b> A video stops starting within about two minutes of the decision to remove it.</li>
+<li><b>Feed survives.</b> If the ranking part fails, the page still comes back, from a cheaper list.</li>
+</ul>
+<p>We leave out making videos inside the app (filters and editing), comments, likes, ads, live streams, messages, payments to creators, and the training of the ranking model itself. We take the model as a service that scores videos.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the three rates to scale. Video starts run at {{view_qps}} and uploads at {{upload_qps}}, so for each upload there are a couple of thousand starts. Feed requests sit between them, because one request returns a page of {{page_size}}. This is a system for watching, with a much smaller system for uploading attached, and the feed is the one request that needs real computing.</p>
+<figure data-figure="load"></figure>
+<p>Delivery is the biggest number in the chapter. Sending the video takes {{egress_rate}} on average and {{peak_egress}} at peak. No store could send that, so delivery is a job for a CDN, servers near phones that keep copies of the short pieces of a video. The CDN answers most requests itself, and only the share it cannot answer, {{cdn_miss_pct}} of bytes, reaches the video store: {{origin_rate}}, which is still a large store tier. So the CDN keeps a middle tier in front of the store: misses from many edges for the same segment wait on one read there, and a video that suddenly gets popular costs the store one fetch for each segment, not one for each edge.</p>
+<p>Uploads are heavy in a different way. Originals arrive at {{ingest_rate}} at peak. Renditions add {{stored_day}} each day, kept for as long as the video lives. Turning originals into renditions takes {{transcode_cores}} for the peak, planned at {{target_util}} use so a burst of uploads does not push the queue out for minutes.</p>
+
+<h3>The API</h3>
+<p>Five calls are enough. The feed and the upload do the real work, and playback is plain file fetching from the CDN.</p>
+<pre><code>POST /videos/uploads
+  body:    original, sent in chunks that can resume
+  returns: videoId, state processing
+
+POST /feed
+  body:    cursor, and the videos watched since the last page,
+           each with an event id and how long it was watched
+  returns: a page of videos, each with a playback address
+           and a short-lived pass, plus the next cursor
+
+GET /play/:videoId/:rung/:segment   (on the CDN)
+  header:  the pass from the feed
+  returns: one short segment, or a refusal if the pass has lapsed
+
+POST /passes
+  body:    the videos the phone is about to play
+  returns: a fresh pass for each one still live, none for a removed one
+
+POST /videos/:id/report
+  returns: accepted
+
+DELETE /videos/:id
+  returns: removed, owner only</code></pre>
+<p class="note">The upload carries a key made by the phone, so a retried chunk or a retried finish does not make a second video.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables. <code>videos</code> is read by key on every page and every removal, and never scanned. <code>renditions</code> lists the files of a video in the store: each quality level cut into short segments. <code>view_events</code> holds one row for each start and feeds both the seen sets and the jobs that train rankers. <code>seen_sets</code> keeps, for one person, a compact set of what they watched, about {{seen_entries}} over the window, small enough to hold in memory for everyone.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the phone. Uploads and feed requests go in through a gateway, which checks the account. Playback does not: the phone fetches segments from the CDN, which asks the video store only on a miss. The upload service writes the original to the store and drops a job on a work queue, and a transcoder picks it up. Before a video is published, a moderation service scans it. The feed service builds a page by asking the index for candidates, dropping what the person has seen, asking the ranker to score, and checking the metadata. Each feed request also carries what the phone watched since the last one. The feed adds those video ids to the person's seen set, where adding one twice changes nothing. It passes the raw events on, keyed by event id, to a log in cheap storage that the rebuilds and the training jobs read. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Sending a video up</h3>
+<p>{{fig:upload}} is the path of an upload. The phone sends the original in chunks, which at the phone's uplink takes {{upload_s}}, and the answer comes as soon as the original is safe in the store, not when it has been processed. The transcoder makes the lowest quality first and writes it, so the video can go live without waiting for the rest. The answer goes back only after the job is on the queue, so if the upload server dies in between, the phone sends the finish again with its key and the job is added again. A transcoder removes a job from the queue for good only once the first rendition is written, so one that dies mid-job has its job handed to another. Files are written by video id, quality and segment, so doing a job twice writes the same files.</p>
+<figure data-figure="upload"></figure>
+
+<h3>From processed to visible</h3>
+<p>{{fig:publish}} shows what happens before anyone else can see the video. The first rendition goes to moderation, and a clean scan turns the row to live. A change then reaches the index, so the feed can choose it. Scan and first rendition take {{prepare_s}}, and from the start of the upload to visible is {{publish_s}}, inside the two minutes we were given. The framed step is the other branch: a flagged video stays unpublished and goes to a reviewer.</p>
+<figure data-figure="publish"></figure>
+
+<h3>Building one page of the feed</h3>
+<p>{{fig:page}} is the path that runs at {{peak_feed_qps}} at peak. Notice that the feed service does the coordinating, while the index, the seen filter and the ranker never talk to each other. Each of them can be scaled and replaced alone. The framed step is the ranker failing: the feed uses a cheaper list, so the request still succeeds and the person sees a slightly worse page instead of an error. The addresses come back with a short-lived pass for each video, which matters again when we take a video down. That check is {{meta_reads}} at peak, too many for one database. So the feed reads copies of the metadata fed from the same change stream, and keeps the busiest rows for a few seconds. Both stay inside the {{tombstone_lag_s}} a removal may take to reach the feed, which is what the bound later counts on.</p>
+<figure data-figure="page"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Starting fast on a slow link. Choosing the next video from a huge pool. And taking a video down while copies of it sit all over the world.</p>
+
+<h3>Starting fast on a slow phone</h3>
+<p>The promise is a first frame in about a second. {{fig:fetch}} puts the two ways of getting there side by side on the slow link: a whole average file takes {{whole_file_s}}, while the first small segment takes {{first_seg_s}}. What the phone needs is the start of a video, not all of it, so the question is how to cut a video so its start is small and everything after it can arrive while it plays.</p>
+<figure data-figure="fetch"></figure>
+
+<h4>Option 1: one whole file</h4>
+<p>Store each video as one file at one quality and let the phone download it. It is the simplest thing and it fails the promise: the phone waits for far more than it can show, and a quality good enough for a fast link stalls on a slow one.</p>
+
+<h4>Option 2: short segments at several qualities</h4>
+<p>Cut each video into segments of {{seg_s}}, and make several renditions, from a small one to a large one. The player starts with the lowest, times how long each segment took, and moves up a quality when the link is fast enough, and down one when a segment took longer to arrive than it plays, so a link that slows softens the picture instead of stalling it. {{fig:rungs}} is that rule. The first segment of the lowest quality is {{first_seg_bytes}}, which is why it arrives in {{first_seg_s}}. All renditions of one video take {{stored_bytes}}, a little more than the original of {{source_bytes}}, which is the price of the ladder.</p>
+<figure data-figure="rungs"></figure>
+
+<h4>Option 3: the same, and the first pieces of the next videos fetched early</h4>
+<p>The first frame of the current video is not the only wait. Each swipe starts a new video, and the same slow link would make a black screen again. While one video plays, the phone fetches the first segment of the next ones it will be shown. {{fig:swipe}} shows the two cases. With the first segments already there, the swipe is instant. The cost is {{prefetch_extra}} more bytes for each view, since only the first segment of each is fetched.</p>
+<figure data-figure="swipe"></figure>
+
+<p>{{fig:start-options}} compares the three.</p>
+<figure id="start-options"><table class="compare">
+<thead><tr><th>One whole file</th><th>Short segments, quality by link</th><th class="picked">Segments, and next first pieces early<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest to store</li></ul></td><td><ul><li>First frame in {{first_seg_s}}</li><li>Quality follows the link</li></ul></td><td class="picked"><ul><li>The swipe starts at once</li><li>Costs few extra bytes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A wait of {{whole_file_s}} on a slow link</li><li>One quality for all links</li></ul></td><td><ul><li>Several renditions to make and store</li><li>Every swipe waits again</li></ul></td><td class="picked"><ul><li>Extra bytes for videos never played</li><li>A swipe back can miss</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to start a video</figcaption></figure>
+<p><b>We choose short segments with the next first pieces fetched early.</b> The first segment is small enough for the slow link, and the next video is already on the phone when the person swipes. The extra {{prefetch_extra}} is small because we fetch only one segment, and only for the videos the ranker put next.</p>
+<div class="talk"><p><b>Interviewer:</b> The next video was uploaded a minute ago. No edge server has a copy. What does the phone get?</p><p><b>You:</b> The edge asks the store, which is slower than a hit and is the main case where the first frame can be late; the cold tail of old videos is the other. So when a video is published, its first segments are pushed to the edge locations where its creator's followers are. Elsewhere the first viewers pay one trip to the store, and the later ones hit the edge.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The swipe goes backwards.</b> The video just left may not be in the phone's early-fetched set. Keep the last few played segments on the phone, so one step back is free.</li>
+<li><b>The tail of old videos is cold at the edge.</b> A request for one reaches the store at its higher delay. Only {{cdn_miss_pct}} of bytes miss, and the page can pick the lowest quality for a cold video so the first segment stays small.</li>
+<li><b>Fetched but never watched.</b> This is the {{prefetch_extra}} we accepted. If it grows, fetch fewer videos ahead.</li>
+</ul>
+
+<h3>Choosing the next video</h3>
+<p>The pool of videos worth showing is {{pool_videos}}, the last {{pool_days}} of uploads, and a page must be chosen from it for one person at {{peak_feed_qps}}. We cannot score everything with the best model. {{fig:funnel}} shows the shape that fits: a wide first pass that pulls a thousand or so near the person, and narrower passes after it.</p>
+<figure data-figure="funnel"></figure>
+
+<h4>Option 1: score everything with the full model</h4>
+<p>It gives the best order, if the model could look at every candidate. At the rate of {{heavy_rate}} for the full model, scoring {{retrieved}} candidates for each request needs {{one_stage_cores}} at peak. That is about four times what the design below needs, spent on candidates that were never going to be shown.</p>
+
+<h4>Option 2: show what is popular</h4>
+<p>Cheap, and the same for everyone. It also ignores the one thing the app is for, which is that two people want different things, and it is why a new person's first page is built this way, until we learn something about them.</p>
+
+<h4>Option 3: retrieve wide, then rank in two passes</h4>
+<p>Each person has a taste vector, and each video has one. The index finds the {{retrieved}} closest, plus the creators they follow and what is trending. The whole index of {{pool_videos}} takes {{index_total}}, small enough that each node holds a full copy in memory, and {{ann_replicas}} carry the peak at {{target_util}} use, so a lost node or a burst is not felt. A cheap pass scores all of them and keeps {{heavy_kept}}, and the full model orders only those. {{fig:cores}} compares the cost: {{light_cores}} for the cheap pass and {{heavy_cores}} for the full one come to {{two_stage_cores}}, against {{one_stage_cores}} for the full model on everything. Each count is planned at {{target_util}} use, as for transcoding, so a burst leaves room.</p>
+<figure data-figure="cores"></figure>
+
+<p>{{fig:rank-options}} compares them.</p>
+<figure id="rank-options"><table class="compare">
+<thead><tr><th>Full model on everything</th><th>Popular videos only</th><th class="picked">Retrieve wide, rank in two passes<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Best order, in principle</li></ul></td><td><ul><li>Almost no cost</li><li>Easy to cache</li></ul></td><td class="picked"><ul><li>Personal, at about a quarter of the cores</li><li>Each stage scales alone</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{one_stage_cores}} at peak</li></ul></td><td><ul><li>The same page for everyone</li></ul></td><td class="picked"><ul><li>A good video can be missed by the first pass</li><li>Two models to keep in step</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose a page</figcaption></figure>
+<p><b>We choose retrieve wide, then rank in two passes.</b> The saving is large and the loss is small: a video the wide pass misses is one the cheap model would also have ranked low.</p>
+
+<p>Two more things make the feed endless and fresh. The first is not repeating. For {{seen_days}} a watched video must not return, so the feed drops every candidate the person has watched. A list of every id would be large, so each person gets a compact set, a few bytes for each video, {{seen_bytes}} for everyone, held in memory and sharded by person. Such a set can't forget a single entry, so each person's record is a few sets, one for each stretch of the window. A check looks in all of them, new views go into the newest, and the oldest is dropped whole once the window has moved past everything in it. Memory stays a little over {{seen_bytes}}, and a video can come back a little after {{seen_days}}, never before. {{fig:seen}} shows the catch: the set can say seen for a video that was not, so a rare unseen video is hidden. With a pool of this size that costs nothing visible, and it is far better than the alternative, which is a repeat.</p>
+<figure data-figure="seen"></figure>
+<p>The second is new videos. A video with no views has no history, so a ranker that learns from history would never choose it. We set aside {{fresh_slot_pct}} of the slots in a page for new videos, and each one is shown until it has had {{test_impressions}}, enough to measure how long people watch it. Measuring every new video needs {{fresh_needed}} of all views, so {{fig:fresh}} shows the reserve only just covers it. If uploads grew a little over a tenth, it would not, and each test would have to shrink.</p>
+<figure data-figure="fresh"></figure>
+<div class="talk"><p><b>Interviewer:</b> A person has just installed the app. There is no history. What do they see?</p><p><b>You:</b> The retrieval has no taste vector, so the page comes from what is popular in their region and language, mixed with new videos. Their first swipes and how long they stay are read within the session, and the taste vector forms from them in minutes. Until then the seen set is empty, which is fine.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The ranker fails or is slow.</b> The feed falls back to the cheap pass's order, or to a cached list for the person's region, so the page still returns.</li>
+<li><b>The index is behind.</b> Changes reach it a little after the metadata row. A new video appears a moment later, and a removed one is also caught by the metadata check before a page goes out.</li>
+<li><b>A repeat inside one session.</b> The view event reaches the seen set a few seconds late, so the app also keeps the ids of the pages it just showed and asks the feed to skip them.</li>
+<li><b>A seen set is lost.</b> It is rebuilt from that person's view events in cheap storage. Meanwhile repeats can show, which is a worse page and not an outage.</li>
+</ul>
+
+<h3>Taking a video down</h3>
+<p>A removed video must stop starting within about two minutes, and the video is in the metadata, in the index, in feed pages already sent, and in copies at the edge. {{fig:takedown}} follows one removal. Moderation marks the row removed, so the next feed check refuses it, and a phone that asks the CDN for another segment is refused too. What is left is the time between the removal and the refusal.</p>
+<figure data-figure="takedown"></figure>
+
+<h4>Option 1: purge the copies at the edge</h4>
+<p>Send a purge to every edge location. It also frees space, so we do it, but it cannot be the only defence: a purge can be late, or lost to one location, and nothing then bounds how long that copy keeps playing.</p>
+
+<h4>Option 2: a short cache life on everything</h4>
+<p>If every cached segment lapses within a minute or so, a removed video disappears soon. It also throws away the saving the CDN exists for, since popular videos would go back to the store every minute.</p>
+
+<h4>Option 3: a short-lived pass the edge checks</h4>
+<p>The feed gives each playback address a signed pass that lasts {{token_ttl_s}}. The edge checks the signature and the time on every request, whether or not it has the segment cached, and refuses a lapsed pass. The pass travels with the request but is left out of the cache key, so every pass for a video shares one cached copy of each segment; otherwise each new pass would be a miss. A page can take longer to watch than a pass lives, so before playing a video whose pass is near its end the phone asks for fresh ones in one call, which the feed answers only for rows still live. The feed will not give a new pass for a video whose row says removed. So a removed video can still start for at most the removal's {{tombstone_lag_s}} to reach the feed and index, plus the {{token_ttl_s}} of a pass given just before: {{exposure_s}}, as {{fig:exposure}} adds up. Segments stay cached and popular videos keep their hits.</p>
+<figure data-figure="exposure"></figure>
+
+<p>{{fig:takedown-options}} compares them.</p>
+<figure id="takedown-options"><table class="compare">
+<thead><tr><th>Purge the copies</th><th>Short cache life for all</th><th class="picked">A short-lived pass, checked at the edge<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Frees the space too</li></ul></td><td><ul><li>Simple to explain</li></ul></td><td class="picked"><ul><li>A bound of {{exposure_s}}, even if a purge is lost</li><li>The cache keeps its hits</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>No bound if it is late or lost</li></ul></td><td><ul><li>More misses, more load on the store</li></ul></td><td class="picked"><ul><li>A check on every request at the edge</li><li>The pass must be refreshed while playing</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take a video down</figcaption></figure>
+<p><b>We choose the short-lived pass, with a purge beside it.</b> The bound holds whatever else fails, and the purge is only the tidying.</p>
+<div class="talk"><p><b>Interviewer:</b> The creator uploads the same clip again with a small edit. How do you stop it?</p><p><b>You:</b> Moderation compares a fingerprint of each upload with those of removed videos, and the scan happens before the video goes live. A fingerprint that tolerates small edits catches most re-uploads. A heavy edit gets past it, and then the report path and the reviewers are the second line.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A video already playing.</b> What is downloaded finishes. Later segments need a pass, and asking for a new one is refused for a removed video.</li>
+<li><b>The removal reaches the feed late.</b> Exposure widens by the delay, so we watch the delay and treat it as an outage.</li>
+<li><b>A first segment fetched ahead.</b> It is already on the phone, so no edge sees it start. The player plays a fetched piece only while its pass is live, and asks for a fresh pass first, so a removed video can't start from the phone after the bound.</li>
+<li><b>Clocks differ.</b> The edge checks time by its own clock, so a few seconds of skew move the bound by that much. Keep them synchronised.</li>
+<li><b>A video removed by mistake.</b> The owner appeals, a reviewer sets the row back to live, and the index change and a new pass restore it.</li>
+<li><b>Reviewers.</b> {{flagged_pct}} of uploads are flagged or reported. At {{reviewer_items}} cleared a day by each, that takes {{reviewers}}, and a flagged video waits for review before it goes live. A report against a live video goes to the front of that line, since the two minutes only start once a reviewer decides.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the app grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The cold tail at the edge, for old or new videos</td><td>Hit rate falls, first frames later, store reads climbing</td><td>Push first segments on publish, pick the lowest quality for cold videos</td></tr>
+<tr><td>Ranking cost at a peak above plan</td><td>Cores near full, the fallback list used more often</td><td>Keep fewer candidates after the cheap pass, add cores</td></tr>
+<tr><td>The transcode queue after a burst of uploads</td><td>Queue age rising, publish time above two minutes</td><td>Make the first rendition first, add cores, slow the long renditions</td></tr>
+<tr><td>Removal reaching the feed late</td><td>Time from removal to refusal climbing</td><td>Page the team, shorten the life of a pass</td></tr>
+<tr><td>The seen sets, as people watch more</td><td>Memory near full, repeats reported</td><td>Shorten the window, or add shards</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Several renditions of each video.</b> A first frame in {{first_seg_s}} on a slow link, paid for with extra storage and transcoding.</li>
+<li><b>Early first segments.</b> The next swipe is instant, at {{prefetch_extra}} more bytes for each view.</li>
+<li><b>Two ranking passes.</b> About a quarter of the cores, at the risk of the cheap pass missing a good video.</li>
+<li><b>A compact seen set.</b> Little memory, and a rare unseen video is hidden.</li>
+<li><b>A reserve for new videos.</b> Creators are heard, at the cost of some slots that a proven video could have had.</li>
+<li><b>A bound on takedown.</b> A removed video can start for up to {{exposure_s}}, and in exchange the CDN keeps its hits.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time to first frame at p50 and p99, split by link speed.</li>
+<li>CDN hit rate, and store reads on misses.</li>
+<li>Transcode queue age, and time from upload start to visible.</li>
+<li>Ranker latency and how often the fallback list is used.</li>
+<li>Time from a removal to its refusal, and the share of reported videos reviewed in time.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Per-region first segments pushed to the edge before a video goes viral.</li>
+<li>A cheaper first scan, so flagged videos wait less for a reviewer.</li>
+<li>A fingerprint that survives heavier edits.</li>
+<li>Several regions, each with its own index copy and seen sets.</li>
+</ul>
+</section>

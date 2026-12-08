@@ -1,0 +1,284 @@
+schema: 1
+clarifications:
+- question: Do we take real card payments?
+  answer: No. Card details and payment services are out of scope. Paying only has to turn a hold that is still on into a sale.
+- question: Are there users or logins?
+  answer: No. A buyer is whoever holds the id. Nothing about people needs to be stored.
+- question: Do I need films, theatres or screens as records?
+  answer: No. The cinema is one thing with shows, and each show has its own grid of seats.
+- question: Is there a limit on how many seats one hold may take?
+  answer: No limit apart from the size of the show.
+- question: How many shows and seats can there be?
+  answer: A few hundred shows at most, and up to 1300 seats in one. A scan over a show is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two buyers on one seat, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the Cinema class directly.
+entities:
+- class: Cinema
+  responsibility: The front door the tests call. It passes each call along and turns nothing into each method empty answer, and holds no rule of its own.
+- class: BoxOffice
+  responsibility: The one place where seats change hands. It owns the shows, the holds and the bookings, and checks every seat before it marks any.
+- class: Show
+  responsibility: One showing with its own seats by name, built from rows and a count. It finds seats by name and counts the free ones.
+- class: Seat
+  responsibility: One seat of one show. It points at the hold and the booking that claim it and says whether it is free at a time, so no one has to clear it.
+- class: Hold
+  responsibility: A claim on some seats with an end time. It says whether it is still on at a time, which is how a hold ends with no timer.
+- class: Booking
+  responsibility: One sale. It remembers its seats in the order they were held and the cents it was charged, fixed when it was made.
+- class: PriceList
+  responsibility: The price in cents of each kind of seat for one show. It turns a list of seats into one sum and knows nothing about how they were chosen.
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: Cinema keeps maps of seat names to states and does every check inline in each method.
+  keyInsight: It passes the first stage, which is why people stop here. Each later rule is copied into hold, pay and the moves.
+  commonMistakes:
+  - The free check copied into more than one method, so the copies drift apart.
+  - A seat marked before the rest of the request has been checked.
+- id: state-grid-with-sweep
+  name: A grid of stored states and a sweep that clears old holds
+  idea: Each seat stores free, held or sold. A background job or a sweep on each call turns held seats back to free when time is up.
+  keyInsight: The state can be wrong between sweeps, and a test that passes a time must trigger the sweep first. Working the state out from the end time on each call needs no cleanup at all.
+  commonMistakes:
+  - A sweep that forgets the exact minute a hold ends.
+  - A timer thread whose result depends on when it happened to run.
+- id: claims-with-end-time
+  name: One class changes seats, and a seat asks its claims
+  strong: true
+  idea: A box office owns the shows, holds and sales, and is the only class that changes who has a seat. A hold carries its end time. A seat points at its hold and sale and is free when neither is on.
+  keyInsight: A hold that has run out needs no cleanup, because the seat asks the hold and the hold compares its end time with the time of the call. Every request checks all of its seats first, so a refusal leaves nothing behind. Later rules reuse the same free check.
+  commonMistakes:
+  - A release that frees seats of a hold that already ran out, taking them from a newer hold.
+  - Removing old holds from the map, which breaks ids that count the map size.
+wrongApproaches:
+- id: timer-per-hold
+  idea: Start a timer for each hold that frees its seats when it fires.
+  whyWrong: Whether a seat is free at a given minute then depends on when the timer ran, and a test cannot make that happen at an exact minute. It also needs threads.
+  counterexample: A hold is made at minute 0 and lasts 15 minutes. At minute 15 someone asks for the seat state, and no timer has fired yet. What is the answer?
+  probe: What frees a seat at the exact minute the hold ends, if no call arrives at that minute?
+  figures: [expiry]
+- id: mark-while-checking
+  idea: Walk the list of seats, marking each as held as soon as it is found free, and stop at the first one that is not.
+  whyWrong: A refused request has already changed some seats, and putting them back is another place to go wrong.
+  counterexample: Hold A1, A2 and A3 when A2 is already held. The call returns the empty string. What state is A1 in afterwards?
+  probe: After a hold that is turned away, what has changed in your cinema?
+  figures: [all-or-none]
+- id: release-by-id-frees-all
+  idea: On release, free the seats of the hold named, without asking whether it is still on.
+  whyWrong: A hold that ran out has seats that a newer hold may own now, and a release of the old id frees them under the new owner.
+  counterexample: H-1 on A1 runs out at minute 15. H-2 takes A1 at minute 15. At minute 16 someone releases H-1. Who has A1 now?
+  probe: When an old hold id is released, how does your code know the seats are still its own?
+  figures: [seat, expiry]
+- id: seat-subclasses
+  idea: Make a subclass of Seat for each type of seat.
+  whyWrong: The subclasses differ only by a name, so they add types and no behaviour, and the free check still has to be the same for all of them.
+  counterexample: A new type of seat arrives that costs more. Which methods does the new subclass override?
+  probe: What does one type of seat do that another does not, apart from its name?
+  figures: [prices]
+- id: float-money
+  idea: Hold prices and totals as decimals.
+  whyWrong: Floats round, and a total that is a cent out fails a test. The spec works in whole cents.
+  counterexample: Three seats at 2000000000 cents each. What type holds the sum?
+  probe: What type holds a total, and what does it give for three of the largest prices?
+  figures: [prices]
+hints:
+- level: 1
+  text: Which single place in your code is allowed to change who has a seat?
+  when: Their classes are drawn but each method checks and marks seats on its own.
+- level: 2
+  text: Does a hold that has run out need anyone to clean it up, or can each call work out whether it is still on?
+  when: They reach for a timer or a sweep.
+- level: 3
+  text: Keep the time a hold ends on the hold itself, and compare it with the time each call brings.
+  when: They see that nothing should run in the background but not how a hold ends.
+- level: 4
+  text: Look at every seat in a request before you mark any of them, so a refused request has changed nothing.
+  when: A refused request leaves some seats taken.
+- level: 5
+  text: Let the seat point at the hold that claims it, and ask the hold whether it is still on. Then a seat whose hold has run out is free without being cleared.
+  when: They store a state on the seat and struggle to keep it right.
+deepDives:
+- question: Walk me through a hold where one of the seats is already taken. What has changed when it returns?
+  goodAnswer: >-
+    Nothing. The show, the names and every seat are checked before any seat is marked, so a refused hold changes no seat
+    and uses no id.
+  stage: holds
+  push: >-
+    The same seat name appears twice in the list. Which check turns it away, and has an id been used by then?
+  figures: [all-or-none, hold-flow]
+- question: A hold lasts 15 minutes and was made at minute 0. What is the state of its seat at minute 14, and at minute 15, and what ran in between?
+  goodAnswer: >-
+    Held at 14 and free at 15. Nothing ran in between: the seat asks the hold, and the hold compares its end time with
+    the time of the call. At the exact end minute it has already ended.
+  stage: holds
+  push: >-
+    A release of that hold arrives at minute 16. What does it return, and which of the seat's fields does it touch?
+  figures: [expiry]
+- question: A hold ran out and a new hold now has its seat. What does releasing the old hold do?
+  goodAnswer: >-
+    Nothing, and it returns false. Release works only on a hold that is still on, and the old one is not, so it never
+    touches seats that are now someone else's.
+  stage: holds
+  push: >-
+    Your ids count the holds kept so far. What breaks if you start removing ended holds to save memory?
+  figures: [seat, expiry]
+- question: Two buyers hold the same seat at the same moment. What goes wrong, and how would you protect it?
+  goodAnswer: >-
+    Both see it free and both mark it. The check and the mark must be one step. Each is already one method of the class
+    that changes seats, so one lock on it around every method, readers included, is enough.
+  stage: holds
+  push: >-
+    One lock is too slow once there are many theatres. How would you lock each show on its own, and what about the ids
+    that count across all shows?
+  figures: [hold-flow]
+- question: What stops a seat from being sold twice, and what happens at the exact minute a hold ends when someone pays?
+  goodAnswer: >-
+    Paying works only while the hold is still on, and it marks the hold done and the seats sold in one step. At the
+    exact end minute the hold is already over, so the pay is refused and the seat is free.
+  stage: bookings
+  push: >-
+    A booking is cancelled, and then someone releases or pays its old hold. Can either call bring the seats back?
+  figures: [seat:sold]
+- question: A booking is cancelled. What exactly changes, and can it be paid for again?
+  goodAnswer: >-
+    The sale is cleared from each of its seats and nothing else. The old hold stays done, so the seats are free at once
+    and the booking cannot come back.
+  stage: bookings
+  push: >-
+    Why does cancel never need to touch the old hold, and what would go wrong if it set the hold back on?
+  figures: [seat:sold, classes:bookings]
+- question: A price changes after someone has paid. What do they owe, and what does a quote show for a hold made before the change?
+  goodAnswer: >-
+    The booking keeps what it was charged, set once when it was made. A quote is worked out on each call from the prices
+    in force, so it follows the change.
+  stage: pricing
+  push: >-
+    Three seats each cost the largest price allowed. What type holds the sum in Java, and why does it matter here?
+  figures: [prices]
+- question: How does a move to other seats stay all or nothing, and why do the old seats count as free?
+  goodAnswer: >-
+    Every new seat is checked first, and a seat of the same booking counts as free for it, so keeping a seat is allowed.
+    Only after every check passes are the old seats cleared and the new ones set, with the total worked out again.
+  stage: changes
+  push: >-
+    One of the new seats has a hold that ends at this very minute. Does the move go through, and which line decides?
+  figures: [moving]
+followUps:
+- question: A buyer who has paid wants to move to other seats in the same show, and keep the old ones if the move fails. What changes?
+  goodAnswer: >-
+    One new method on the class that changes seats. It checks every new seat with the same free check as a hold,
+    counting the booking's own seats as free, and only then changes. The booking keeps its id and a refused move leaves it
+    as it was.
+  twist: change-seats
+  figures: [moving, classes:changes]
+- question: Evening shows cost 20 percent more, and a group of six gets one seat free. Where does that go?
+  goodAnswer: >-
+    In pricing only. The new rules wrap the price for each kind instead of adding branches. A booking keeps what it
+    paid, so old totals do not move.
+  twist: pricing-rules
+  figures: [prices, classes:pricing]
+- question: Payment goes to a provider that answers after a while, and may say no. What changes?
+  goodAnswer: >-
+    A hold gains a waiting state and stays on while it waits, so its seats stay taken. Whether it may run out while
+    waiting is a rule to agree on. The answer arrives with the hold's id, so one that comes twice does nothing the second
+    time.
+  twist: slow-payment
+  figures: [seat]
+- question: The theatre has several screens with their own layouts, with aisles and missing seats. What changes?
+  goodAnswer: >-
+    A layout belongs to a screen, and each show builds its seats from its screen. A missing seat is a name the show
+    never made. Who has a seat is still kept for each show, so two shows on one screen never share a hold.
+  twist: screens
+  figures: [classes]
+- question: When a sold-out show has a cancellation, people on a waiting list get the seats first. How would you add that?
+  goodAnswer: >-
+    Freeing seats becomes an event another part can listen to. The order of the list is a stated rule, and the offer is
+    a hold with its own end time, so an offer nobody takes runs out like any other.
+  twist: waiting-list
+  figures: [seat]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: >-
+    A refused hold changes nothing, a hold is over at its exact end minute, and a release of an old hold leaves a newer
+    hold alone. Each guards a rule that is easy to break silently.
+  figures: [all-or-none, expiry]
+rubric:
+- dimension: modelling
+  strong: Finds one class that changes seats, a seat that points at its claims, and a hold that carries its end time. Keeps the buyer as an id and the seat type as a name.
+  weak: A Buyer class and a subclass of Seat for each type, or one class that does everything.
+- dimension: extensibility
+  strong: A new way to take seats is one more method beside the others using the same free check, and prices are one replaceable part. They can say which classes stay untouched.
+  weak: Each new rule edits hold, pay and the moves together, with the free check copied into each.
+- dimension: correctness
+  strong: Refused requests change nothing and use no id, a hold is over at its exact end minute, a sold seat stays sold, and a total is kept at payment.
+  weak: Seats left marked after a refusal, a release that frees a newer hold seats, a total that moves with prices, or float money.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, the free check written once, one place that changes seats, and empty answers only in the outer class.
+  weak: Copied checks, a timer or a sweep, and empty strings and false passed between inner classes.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the edge minutes before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks what happens when a hold ends and when a request is partly possible, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or draws theatres, users and cards nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- BoxOffice
+- PriceList
+- provider
+- aisle
+- waiting list
+- evening
+- premium
+- recliner
+interviewerNotes: 'The marks are in three places: whether one class is the only place where seats change hands, whether a hold ends by comparing an end time with the time of the call instead of by a timer, and whether every request checks all of its seats before it marks any. Most candidates start with Theatre, Screen and User classes; let them say it, then ask what a user does in this code, and move on. In an implementation round keep to the stage that is open: do not hint at payment, prices or moving seats early, and when a stage tests pass give the next stage in a sentence or two. Save time for the twists: moving seats shows whether the free check is shared, and the pricing rules show whether they can wrap one part. If their code passes but a timer frees seats, the exact end minute is where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from the question a seat has to answer: is it free right now? A seat claimed by something that ends at a set minute is free again the moment that minute arrives, with nobody to clean up. So keep the end time on the claim and let each call bring the time. The second idea is about order: look at every seat before you mark any, so a refusal leaves nothing behind and needs no undo. Then every later rule, paying, cancelling, moving, is the same check with a different change after it, and one class is the only place that does the changing.'
+  prerequisites:
+  - One object pointing at another and asking it a question
+  - Comparing whole-number times, with an end time that is already over
+  - Checking a whole list before changing any of it
+  analogies:
+  - 'A coat check ticket with a stamped return time: the coat is yours until that time, and nobody needs to come and take the ticket away.'
+  - A shopkeeper who reads the whole order against the shelves before taking anything off them.
+  practiceVariants:
+  - change: A hold that is paid for before it ends becomes a sale.
+    teaches: A second pointer on the seat, and a sold seat that never runs out.
+  - change: Seats have kinds with their own prices.
+    teaches: One replaceable part that turns seats into a number, kept apart from how seats are chosen.
+  - change: A buyer moves to other seats and may keep some of the old ones.
+    teaches: Reusing the free check with a seat of your own counted as free, and checking everything before changing anything.
+  lesson:
+  - ask: Walk a hold on two free seats through your classes. Who checks, and who marks?
+    goal: Says the one place where seats change hands finds the show, asks each seat whether it is free, and only when every answer is yes makes the hold and sets it on the seats, while the seat and the hold only answer questions.
+    figures: [hold-flow]
+  - ask: Open the seat. It must answer "is it free right now?" A hold made at minute 0 lasts 15 minutes. What does the seat need to know, what is it at minute 14 and at minute 15, and what ran in between?
+    goal: Says a seat points at the hold that claims it and asks that hold, with no state stored on the seat, and that a hold ends by comparing its end time with the time of the call, over at the exact end minute, with nothing running.
+    figures: [expiry]
+  - ask: Open the one place where seats change hands. A request names three seats and the middle one is held. What has your hold changed when it returns?
+    goal: Checks every seat before marking any, so a refusal changes nothing and uses no id, with one class the only one that changes who has a seat.
+    figures: [all-or-none]
+  - ask: What can happen to one seat, call by call?
+    goal: Says a seat is free or held, a hold is refused on a held seat, and a seat goes back to free by a release or by the clock reaching the end time, which is not a call at all.
+    figures: [seat:holds]
+  - ask: A hold is paid for in time. What did that change touch, and what does the seat need now, so that a sold seat never frees itself?
+    goal: Adds a booking the seat points at, so a sold seat stays sold, and a cancel clears only that pointer.
+    figures: [classes:bookings, seat:sold]
+  - ask: Rows get kinds with their own prices, and a price changes after someone has paid. What did that change touch, what do they owe, and what does a quote show?
+    goal: Keeps the total on the booking when it is paid, and works a quote out on each call from the prices in force.
+    figures: [classes:pricing, prices]
+  - ask: A paid booking moves to other seats, and keeps the old ones if the move fails. What did that change touch, and how do you keep it all or nothing?
+    goal: Checks every new seat first with the hold's own check, counting the booking's seats as free, and only then changes.
+    figures: [classes:changes, moving]
+safeWords:
+- {for: strategy, say: a part that can be swapped}
+- {for: BoxOffice, say: the one place where seats change hands}
+- {for: PriceList, say: the show's prices}
+- {for: provider, say: someone outside who answers later}
+- {for: aisle, say: a gap in a row}
+- {for: waiting list, say: people waiting for a seat}
+- {for: evening, say: a time of day}
+- {for: premium, say: a dearer kind of seat}
+- {for: recliner, say: another kind of seat}

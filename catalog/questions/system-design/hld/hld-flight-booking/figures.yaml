@@ -1,0 +1,578 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  seats: ['14A', '14B', '15C']
+  flights: ['FL-210', 'FL-488']
+  days: ['2027-03-14', '2027-03-15']
+  booking_ids: ['b-9021', 'b-9022']
+  quote_ids: ['q-4410', 'q-4411']
+  pay_keys: ['b-9021-a1', 'b-9022-a1']
+  ticket: 't-60418'
+  held_until: ['2026-11-05 09:29', '2026-11-05 09:35']
+  counts: [2, 1]
+  fare_cents: 18400
+  tax_a_cents: 1900
+  tax_b_cents: 750
+  bag_cents: 3000
+  new_fare_cents: 19900
+  stale_left: 1
+  pay_early: 20
+  auth_took: 45
+  other_at: 5
+  more_bookings: ['b-9023', 'b-9024']
+  more_pay_keys: ['b-9024-a1']
+  taken_at: '2026-11-05 09:31'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one hold from traveler to seats}
+  - {id: data, role: answer, label: what the seat store keeps}
+  - {id: search, role: answer, label: searching a copy of the flights}
+  - {id: holds, role: answer, label: one traveler per seat}
+  - {id: price, role: answer, label: one place that sets prices}
+  - {id: pay, role: answer, label: taking money and settling doubts}
+  - {id: outcome, role: answer, label: telling the traveler}
+  network:
+    style: system
+    nodes:
+    - {id: fan, label: Traveler, kind: client, layer: 0, note: looks and buys}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: sends each request on}
+    - {id: fares, label: Fare feed, kind: external, layer: 1, reveal: price, note: the airline sets fares, hover: 'Where the airline''s pricing team sets and changes fares'}
+    - {id: search, label: Search service, kind: service, lane: read, layer: 2, reveal: search, note: answers searches, hover: 'Answers searches from its own copy of the flights and never touches the seats'}
+    - {id: booking, label: Booking service, kind: service, lane: write, layer: 2, note: 'holds seats, sells them', hover: 'Takes holds, starts payment and confirms bookings. It keeps nothing itself; many copies run.'}
+    - {id: reconciler, label: Payment reconciler, kind: worker, lane: write, layer: 2, reveal: pay, note: settles unclear payments, hover: 'Looks for bookings whose payment answer is missing and settles each one'}
+    - {id: pricing, label: Pricing service, kind: service, lane: write, layer: 3, reveal: price, note: works out every price, hover: 'The one place that works out a price, in whole cents, and that sends fare changes on'}
+    - id: inventory
+      label: Inventory store
+      kind: database
+      layer: 3
+      note: decides every seat
+      hover: 'Every seat, booking and ticket. The only place a seat''s state is decided.'
+      compartments:
+      - title: each seat
+        lines:
+        - {text: 'seat → state, booking', reveal: data}
+        - {text: 'hold end time, one ticket per seat', reveal: holds}
+      - title: each booking
+        lines:
+        - {text: the price fixed at the hold, reveal: price}
+        - {text: each try to pay, reveal: pay}
+        - {text: jobs written with the sale, reveal: outcome}
+    - {id: payments, label: Payments, kind: external, layer: 3, reveal: pay, note: holds and takes money, hover: 'Our payment system. It sets money aside, takes it or releases it, and makes a retry with a key safe.'}
+    - {id: events, label: Booking changes, kind: queue, layer: 4, reveal: search, note: 'every change, in order', hover: 'Every committed change, written in the same transaction as the change itself'}
+    - {id: flightindex, label: Flight index, kind: search, layer: 5, reveal: search, note: every flight and fare, hover: 'Every flight on sale with its fares, held in memory on each search node'}
+    - {id: notifier, label: Notifier, kind: worker, lane: read, layer: 5, reveal: outcome, note: sends tickets and news, hover: Sends tickets and outcomes by email and push}
+    edges:
+    - {from: fan, to: gateway, label: sends requests}
+    - {from: gateway, to: search, label: find flights, reveal: search}
+    - {from: gateway, to: booking, label: hold or pay}
+    - {from: search, to: flightindex, label: reads flights, reveal: search}
+    - {from: booking, to: pricing, label: asks for a price, reveal: price}
+    - {from: booking, to: inventory, label: takes or sells seats}
+    - {from: booking, to: payments, label: 'sets money aside, takes it', reveal: pay}
+    - {from: fares, to: pricing, label: sends new fares, reveal: price}
+    - {from: pricing, to: events, label: tells of new fares, reveal: price}
+    - {from: inventory, to: events, label: tells of seat changes, reveal: search}
+    - {from: events, to: flightindex, label: keeps it current, reveal: search}
+    - {from: events, to: notifier, label: passes outcomes on, reveal: outcome}
+    - {from: reconciler, to: inventory, label: finds stuck bookings, reveal: pay}
+    - {from: reconciler, to: payments, label: asks what happened, reveal: pay}
+
+- id: load
+  form: chart
+  title: Fare lookups against what inventory serves
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Lookups a second if search read inventory, value: '{{live_lookups}}', tone: bad}
+      - {label: What the inventory store can serve, value: '{{inventory_read_cap}}'}
+
+- id: schema
+  form: network
+  title: What the booking site keeps
+  caption: 'Flights, seats, quotes and bookings, with example rows'
+  data:
+    derive:
+    - {name: tax_sum, formula: tax_a_cents + tax_b_cents}
+    - {name: total_q1, formula: fare_cents + tax_a_cents + tax_b_cents + bag_cents}
+    - {name: total_q2, formula: new_fare_cents + tax_a_cents + tax_b_cents + bag_cents}
+  reveal:
+  - {id: flights, role: answer, label: the flights on sale}
+  - {id: seats, role: answer, label: one row for every seat}
+  - {id: bookings, role: answer, label: 'bookings, when a hold ends, and its guards'}
+  - {id: quotes, role: answer, label: the price fixed at a hold}
+  network:
+    style: tables
+    nodes:
+    - id: flights
+      label: flights
+      note: 'One row per flight per date. The search copy is built from these and their fares.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: flight_id, sub: text, badge: pk, note: The flight}
+        - {text: day, sub: date, badge: pk, note: The date it leaves}
+        - {text: route, sub: text, note: Where it goes}
+        - {text: fares, sub: int, note: Fare classes on sale for it}
+        - {text: class_limits, sub: text, note: 'Seats each fare class may sell, read by a hold under this row''s lock', reveal: bookings}
+      - title: example rows
+        columns: [flight_id, day, route, fares]
+        lines:
+        - cells: ['{{given.flights[0]}}', '{{given.days[0]}}', ORD to LHR, '{{fare_buckets}}']
+        - cells: ['{{given.flights[1]}}', '{{given.days[1]}}', LHR to ORD, '{{fare_buckets}}']
+    - id: seats
+      label: seats
+      note: 'One row per seat of a flight. All of one flight sits in one database.'
+      reveal: seats
+      compartments:
+      - title: columns
+        lines:
+        - {text: flight_id, sub: text, badge: pk, note: The flight}
+        - {text: seat_id, sub: text, badge: pk, note: 'Row and letter'}
+        - {text: state, sub: text, note: What the seat is doing now}
+        - {text: booking_id, sub: text, note: The booking holding or owning it}
+        - {text: fare_class, sub: text, note: 'The class it is held or sold in', reveal: bookings}
+        - {text: held_until, sub: time, note: 'When its hold ends, by the database''s clock. Paying moves it on.', reveal: bookings}
+        - {text: ticket_id, sub: text, badge: unique, note: 'Written with the sale. Unique, so a seat gets one ticket.', reveal: bookings}
+      - title: example rows
+        columns: [seat_id, state, booking_id, ticket_id]
+        lines:
+        - cells: ['{{given.seats[0]}}', held, '{{given.booking_ids[0]}}', …]
+        - cells: ['{{given.seats[1]}}', held, '{{given.booking_ids[0]}}', …]
+        - cells: ['{{given.seats[2]}}', sold, '{{given.booking_ids[1]}}', '{{given.ticket}}']
+    - id: quotes
+      label: quotes
+      note: 'The price of a hold in whole cents, one row per line, fixed when the hold is made. Never changed after.'
+      reveal: quotes
+      compartments:
+      - title: columns
+        lines:
+        - {text: quote_id, sub: text, badge: pk, note: Made by the pricing service}
+        - {text: booking_id, sub: text, badge: fk, ref: bookings.booking_id, note: The booking it prices}
+        - {text: fare, sub: bigint, note: The fare in cents}
+        - {text: taxes, sub: bigint, note: All taxes in cents}
+        - {text: extras, sub: bigint, note: Seats and bags in cents}
+        - {text: total, sub: bigint, note: 'The sum of the lines, in cents'}
+      - title: example rows
+        columns: [quote_id, fare, taxes, extras, total]
+        lines:
+        - cells: ['{{given.quote_ids[0]}}', '{{given.fare_cents}}', '{{given.tax_sum}}', '{{given.bag_cents}}', '{{given.total_q1}}']
+        - cells: ['{{given.quote_ids[1]}}', '{{given.new_fare_cents}}', '{{given.tax_sum}}', '{{given.bag_cents}}', '{{given.total_q2}}']
+    - id: bookings
+      label: bookings
+      note: 'Born as a hold. One row per traveler''s attempt to buy.'
+      reveal: bookings
+      compartments:
+      - title: columns
+        lines:
+        - {text: booking_id, sub: text, badge: pk, note: Made by the booking service}
+        - {text: state, sub: text, note: 'held, paying, confirmed or released'}
+        - {text: seat_count, sub: int, note: How many seats}
+        - {text: quote_id, sub: text, badge: fk, ref: quotes.quote_id, note: The price it is held at, reveal: quotes}
+        - {text: held_until, sub: time, note: 'When the hold ends, by the database''s clock'}
+      - title: example rows
+        columns: [booking_id, state, seat_count, held_until]
+        lines:
+        - cells: ['{{given.booking_ids[0]}}', held, '{{given.counts[0]}}', '{{given.held_until[0]}}']
+        - cells: ['{{given.booking_ids[1]}}', confirmed, '{{given.counts[1]}}', '{{given.held_until[1]}}']
+
+- id: schema-pay
+  form: network
+  title: What payments and pending work keep
+  caption: 'Payment attempts and the work written with a sale, with example rows'
+  data:
+    derive:
+    - {name: total_q1, formula: fare_cents + tax_a_cents + tax_b_cents + bag_cents}
+    - {name: total_q2, formula: new_fare_cents + tax_a_cents + tax_b_cents + bag_cents}
+  reveal:
+  - {id: payments, role: answer, label: each attempt to take money}
+  - {id: events, role: answer, label: work written with a sale}
+  network:
+    style: tables
+    nodes:
+    - id: payments
+      label: payments
+      note: 'One row per attempt to take money. The key is made from the booking and the attempt.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: pay_key, sub: text, badge: pk, note: Sent with every call so a retry is one payment}
+        - {text: booking_id, sub: text, badge: fk, ref: bookings.booking_id, note: The booking it pays for}
+        - {text: state, sub: text, note: 'authorized, pending, captured or voided'}
+        - {text: amount, sub: bigint, note: The total in cents}
+      - title: example rows
+        columns: [pay_key, state, amount]
+        lines:
+        - cells: ['{{given.pay_keys[0]}}', authorized, '{{given.total_q1}}']
+        - cells: ['{{given.pay_keys[1]}}', pending, '{{given.total_q2}}']
+    - id: sends
+      label: booking_events
+      note: 'Written in the same transaction as the sale. A worker reads them and does each once.'
+      reveal: events
+      compartments:
+      - title: columns
+        lines:
+        - {text: booking_id, sub: text, badge: pk, note: The booking}
+        - {text: kind, sub: text, badge: pk, note: 'capture or email'}
+        - {text: state, sub: text, note: 'waiting or done'}
+      - title: example rows
+        columns: [booking_id, kind, state]
+        lines:
+        - cells: ['{{given.booking_ids[0]}}', capture, waiting]
+        - cells: ['{{given.booking_ids[0]}}', email, done]
+- id: search
+  form: sequence
+  title: Searching for flights
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: fan, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: search, of: diagram}
+    - {id: flightindex, of: diagram}
+    messages:
+    - {from: fan, to: gateway, label: 'from, to, dates', detail: 'The traveler enters where from, where to and the dates, with room to flex them.'}
+    - {from: gateway, to: search, label: pass on, detail: The gateway sends it to any search node.}
+    - {from: search, to: flightindex, label: read the legs, detail: 'The node reads the flights for those dates from its own memory. Nothing leaves the machine.'}
+    - {from: flightindex, to: search, label: flights, reply: true, detail: 'Back come the flights on each leg, with their fares by class and seats left.'}
+    - {from: search, label: join legs, detail: 'It joins legs into direct and one-stop itineraries and keeps the ones that connect in time.'}
+    - {from: search, to: gateway, label: 'cheapest per class', reply: true, detail: 'It returns the cheapest fare for each class, with a stale-by mark: the data is at most {{index_lag_s}} behind.'}
+    - {from: gateway, to: fan, label: results, reply: true, detail: 'The traveler sees the results. Nothing is held yet, and the price is not final.'}
+
+- id: hold
+  form: sequence
+  title: Holding seats at a price
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: fan, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: pricing, of: diagram}
+    - {id: inventory, of: diagram}
+    frames:
+    - {id: seat-gone, label: 'instead, if a seat was already gone'}
+    messages:
+    - {from: fan, to: gateway, label: 'pick, hold', detail: 'The traveler picks an itinerary, a fare class, seats and bags, and asks to hold them.'}
+    - {from: gateway, to: booking, label: pass on, detail: The gateway sends it to a booking server.}
+    - {from: booking, to: pricing, label: price it, detail: 'The booking service asks the pricing service for the price of the fare, taxes and extras.'}
+    - {from: pricing, to: booking, label: 'price, id', reply: true, detail: 'It returns every line in whole cents, the total that is their exact sum, and an id for this price.'}
+    - {from: booking, to: inventory, label: take seats, detail: 'One transaction locks the flight''s row, checks the fare class has room, and changes every seat from free to held, only if each is free or lapsed. The end time, {{hold_s}} from now, goes on each seat and the booking, with the price.'}
+    - {from: inventory, to: booking, label: held, reply: true, detail: 'Every seat changed, so every seat is this booking''s.'}
+    - {from: booking, to: gateway, label: 'held, end time', reply: true, detail: 'The answer carries the booking, the price and the time the hold ends.'}
+    - {from: gateway, to: fan, label: held, reply: true, detail: The traveler sees the final price and a countdown.}
+    - {from: inventory, to: booking, label: refused, reply: true, frame: seat-gone, detail: 'Had any seat been gone, nothing would change. The traveler is told and picks again, which happens to about {{refused_day}}.'}
+
+- id: pay
+  form: sequence
+  title: Paying and getting tickets
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: fan, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: events, of: diagram}
+    frames:
+    - {id: if-it-fails, label: if payment fails}
+    messages:
+    - {from: fan, to: gateway, label: pay, detail: 'The traveler enters a card in the payment system''s own form and presses pay.'}
+    - {from: gateway, to: booking, label: pass on, detail: The gateway sends it to a booking server.}
+    - {from: booking, to: inventory, label: to paying, detail: 'Before any money is asked for, one statement changes the hold''s state and moves the end time on each of its seats {{pay_grace_s}} on. This fails if the hold has already lapsed.'}
+    - {from: booking, to: payments, label: authorize, detail: 'It asks for the total to be set aside, not taken, with a key made from the booking and the attempt.'}
+    - {from: payments, to: booking, label: approved, reply: true, detail: 'The card''s bank has set the money aside. A slow bank gets up to {{auth_timeout_s}} before the answer is pending.'}
+    - {from: booking, to: inventory, label: sell, detail: 'One transaction sells the seats, writes the tickets, confirms the booking and writes two jobs, to take the money and to send the email. It runs only if the seats are still this booking''s.'}
+    - {from: inventory, to: booking, label: sold, reply: true, detail: The seats are sold and the tickets exist.}
+    - {from: booking, to: gateway, label: confirmed, reply: true, detail: The booking service tells the gateway the booking is confirmed.}
+    - {from: gateway, to: fan, label: confirmed, reply: true, detail: The traveler sees the tickets.}
+    - {from: inventory, to: events, label: change, async: true, detail: 'The sale''s change goes out, written in the same transaction as the sale. The notifier reads it and emails the tickets.'}
+    - {from: booking, to: payments, label: capture, async: true, detail: 'Only now is the money taken, by the job written with the sale. If the service dies here, the job is still there and runs later.'}
+    - {from: payments, to: booking, label: declined, reply: true, frame: if-it-fails, detail: 'Had the card been declined, nothing is sold.'}
+    - {from: booking, to: inventory, label: to held, frame: if-it-fails, detail: 'The seats go back to held until the hold''s first end, and the traveler can try another card.'}
+
+- id: reconcile
+  form: sequence
+  title: Settling a payment with no answer
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: reconciler, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: payments, of: diagram}
+    frames:
+    - {id: approved-ours, label: 'if approved and the seats are still ours'}
+    - {id: otherwise, label: otherwise}
+    messages:
+    - {from: reconciler, to: inventory, label: find stuck bookings, detail: 'Every few seconds the job looks for bookings still paying whose time has run out.'}
+    - {from: inventory, to: reconciler, label: booking ids, reply: true, detail: 'It gets their ids and the keys of their attempts.'}
+    - {from: reconciler, to: payments, label: ask by key, detail: 'For each one it asks the payment system what became of the attempt, by key.'}
+    - {from: payments, to: reconciler, label: its answer, reply: true, detail: 'The answer is approved, declined or still pending.'}
+    - {from: reconciler, to: inventory, label: sell, frame: approved-ours, detail: 'It runs the same sale as a normal payment. The jobs to take the money and send the tickets are written with it.'}
+    - {from: reconciler, to: inventory, label: release, frame: otherwise, detail: 'First one statement moves the booking from paying to released, only if it is still paying, and frees its seats. If the booking is already confirmed, the job stops. If another traveler took the seats, the notifier offers a rebooking.'}
+    - {from: reconciler, to: payments, label: void, frame: otherwise, detail: 'Only once that has committed does it cancel the attempt by key, so a pending approval is voided when it lands and no sold booking loses its money.'}
+
+- id: index-build
+  form: network
+  title: How the search copy stays current
+  reveal:
+  - {id: sources, role: setup, label: where changes start}
+  - {id: feed, role: answer, label: the changes reach every search node}
+  - {id: restart, role: answer, label: a node that restarts}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pricing, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: events, of: diagram, reveal: feed}
+    - {id: flightindex, of: diagram, reveal: feed}
+    - {id: snapshot, label: Index snapshot, kind: storage, reveal: restart}
+    edges:
+    - {from: pricing, to: events, label: fare changes, reveal: feed}
+    - {from: inventory, to: events, label: seat changes, reveal: feed}
+    - {from: events, to: flightindex, label: 'about {{index_lag_s}} behind'}
+    - {from: snapshot, to: flightindex, label: load before serving}
+
+- id: stale
+  form: row
+  title: A result that shows a seat just taken
+  reveal:
+  - {id: result, role: example, label: what the traveler is looking at}
+  - {id: hold, role: answer, label: what the hold finds}
+  row:
+    strips:
+    - label: On the results page
+      cells:
+      - {text: '{{given.flights[0]}}', sub: the flight}
+      - {text: '{{given.stale_left}}', sub: seat left at that fare}
+      - {text: '{{index_lag_s}}', sub: at most behind}
+    - label: When the traveler presses hold
+      reveal: hold
+      cells:
+      - {text: refused, sub: the seat went a moment ago, tone: bad}
+      - {text: picks again, sub: from fresh seats, tone: good}
+      - {text: '{{refused_day}}', sub: refused by the store, tone: muted}
+      then: Nothing is held and nothing is charged
+
+- id: race
+  form: sequence
+  title: Two travelers want one seat at the same moment
+  reveal:
+  - {id: both, role: setup, label: two requests for one seat at once}
+  - {id: outcome, role: answer, label: what each traveler gets}
+  sequence:
+    actors:
+    - {id: one, label: Traveler one, kind: client}
+    - {id: two, label: Traveler two, kind: client}
+    - {id: inventory, of: diagram}
+    messages:
+    - {from: one, to: inventory, label: 'take {{given.seats[0]}} if free'}
+    - {from: two, to: inventory, label: 'take {{given.seats[0]}} if free'}
+    - {from: inventory, label: 'one at a time, on the row', reveal: outcome}
+    - {from: inventory, to: one, label: 'changed one row, held', reply: true, tone: good, reveal: outcome}
+    - {from: inventory, to: two, label: 'changed none, taken', reply: true, tone: bad, reveal: outcome}
+    - {from: two, to: inventory, label: 'take {{given.seats[2]}} if free', reveal: outcome}
+    - {from: inventory, to: two, label: 'changed one row, held', reply: true, tone: good, reveal: outcome}
+
+- id: fare-change
+  form: row
+  title: A fare that changes during checkout
+  data:
+    derive:
+    - {name: total_cents, formula: fare_cents + tax_a_cents + tax_b_cents + bag_cents}
+    - {name: new_total_cents, formula: new_fare_cents + tax_a_cents + tax_b_cents + bag_cents}
+    - {name: rise_cents, formula: new_fare_cents - fare_cents}
+  reveal:
+  - {id: case, role: example, label: the price on screen and a new fare}
+  - {id: at-pay, role: answer, label: a price worked out again at payment}
+  - {id: kept, role: answer, label: a price fixed when the hold is made}
+  row:
+    strips:
+    - label: The price the traveler agreed to
+      cells:
+      - {text: '{{given.fare_cents}}', sub: 'fare, in cents'}
+      - {text: '{{given.tax_a_cents}}', sub: 'one tax, in cents'}
+      - {text: '{{given.tax_b_cents}}', sub: 'another tax, in cents'}
+      - {text: '{{given.bag_cents}}', sub: 'a bag, in cents'}
+      - {text: '{{given.total_cents}}', sub: the total shown, tone: accent}
+    - label: A new fare arrives while the hold is open
+      cells:
+      - {text: '{{given.new_fare_cents}}', sub: 'the fare now, in cents', tone: muted}
+      - {text: '{{change_in_hold}}', sub: of holds see a change, tone: muted, reveal: at-pay}
+      - {text: '{{price_moved_day}}', sub: a day, tone: muted, reveal: at-pay}
+    - label: The price is worked out again at payment
+      reveal: at-pay
+      cells:
+      - {text: '{{given.new_total_cents}}', sub: charged, tone: bad}
+      - {text: '{{given.rise_cents}}', sub: more than shown, tone: bad}
+      then: The traveler agreed to one price and is charged another
+    - label: The price is fixed when the hold is made
+      reveal: kept
+      cells:
+      - {text: '{{given.total_cents}}', sub: charged, tone: good}
+      - {text: same, sub: as shown, tone: good}
+      then: The airline carries the difference until the hold ends
+
+- id: booking-life
+  form: network
+  title: The life of one booking
+  reveal:
+  - {id: take, role: setup, label: a booking that holds its seats}
+  - {id: pay, role: answer, label: when pay is pressed}
+  - {id: unclear, role: answer, label: when the answer does not come}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: held, label: 'Held, until its time', kind: state}
+    - {id: paying, label: 'Paying, a little longer', kind: state, tone: accent, reveal: pay}
+    - {id: confirmed, label: 'Confirmed, money taken', kind: end, tone: good, reveal: pay}
+    - {id: settling, label: No answer in time, kind: state, reveal: unclear}
+    - {id: rebook, label: 'Voided, rebooking offered', kind: end, tone: bad, reveal: unclear}
+    - {id: released, label: 'Released, nothing taken', kind: end, tone: bad, reveal: unclear}
+    edges:
+    - {from: held, to: paying, label: pay pressed}
+    - {from: paying, to: confirmed, label: approved in time}
+    - {from: paying, to: settling, label: no answer}
+    - {from: settling, to: confirmed, label: 'approved, seats ours'}
+    - {from: settling, to: rebook, label: 'approved, seats gone'}
+    - {from: settling, to: released, label: 'declined, or never seen'}
+
+- id: late-pay
+  form: row
+  title: A payment that finishes after its hold
+  reveal:
+  - {id: case, role: example, label: a card that answers late}
+  - {id: plain, role: answer, label: a hold that only counts down}
+  - {id: grace, role: answer, label: a hold that changes when pay is pressed}
+  data:
+    derive:
+    - {name: approved_after, formula: auth_took - pay_early}
+  row:
+    strips:
+    - label: Seconds from the end of one hold
+      cells:
+      - {text: 'minus {{given.pay_early}} s', sub: traveler one presses pay}
+      - {text: 'plus {{given.other_at}} s', sub: traveler two wants the seat}
+      - {text: 'plus {{given.approved_after}} s', sub: traveler one is approved}
+    - label: The hold only counts down
+      reveal: plain
+      cells:
+      - {text: unchanged, sub: free at the end, tone: muted}
+      - {text: held, sub: by traveler two, tone: bad}
+      - {text: charged, sub: 'traveler one, no seat', tone: bad}
+      then: Traveler one is charged and traveler two holds the seat
+    - label: The hold changes when pay is pressed
+      reveal: grace
+      cells:
+      - {text: kept, sub: '{{pay_grace_s}} more', tone: accent}
+      - {text: taken, sub: traveler two picks another}
+      - {text: sold, sub: 'traveler one, then paid', tone: good}
+      then: Had no answer come in time, the job settles it and the money set aside is released
+
+- id: duplicate
+  form: row
+  title: A job message that arrives twice
+  reveal:
+  - {id: delivered, role: example, label: what the queue delivers}
+  - {id: done, role: answer, label: what gets done}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: capture, sub: '{{given.booking_ids[0]}}'}
+      - {text: email, sub: '{{given.booking_ids[0]}}'}
+      - {text: email, sub: 'a repeat of {{given.booking_ids[0]}}', tone: bad}
+      - {text: email, sub: '{{given.booking_ids[1]}}'}
+    - label: What is done
+      reveal: done
+      cells:
+      - {text: capture, sub: '{{given.booking_ids[0]}}', tone: good}
+      - {text: email, sub: '{{given.booking_ids[0]}}', tone: good}
+      - {text: email, sub: '{{given.booking_ids[1]}}', tone: good}
+
+- id: uncertain
+  form: chart
+  title: Payment attempts in a day, and the unclear ones
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Payment attempts, value: '{{pay_attempts_day}}'}
+      - {label: Attempts with no answer in time, value: '{{unknown_day}}', tone: accent}
+      - {label: Answered after the paying time, value: '{{late_day}}', tone: bad}
+
+- id: lapse
+  form: sequence
+  title: A hold nobody pays for
+  reveal:
+  - {id: ended, role: setup, label: a hold whose time has run out}
+  - {id: taken, role: answer, label: another traveler takes the seat}
+  - {id: tidy, role: answer, label: the picture catches up}
+  sequence:
+    actors:
+    - {id: booking, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: reconciler, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: inventory, label: '{{given.booking_ids[0]}} ends {{given.held_until[0]}}', detail: 'Booking {{given.booking_ids[0]}} holds {{given.seats[0]}} and {{given.seats[1]}} until {{given.held_until[0]}}, and its traveler never presses pay. Nothing runs when that time passes.'}
+    - {from: booking, to: inventory, label: 'take {{given.seats[0]}} if free', reveal: taken, detail: 'At {{given.taken_at}} another traveler asks for {{given.seats[0]}} for booking {{given.more_bookings[0]}}.'}
+    - {from: inventory, label: 'its time has passed', reveal: taken, detail: 'The statement treats a seat held past its end time as free, judged by the database''s own clock.'}
+    - {from: inventory, to: booking, label: 'changed one row, held', reply: true, tone: good, reveal: taken, detail: 'The seat is {{given.more_bookings[0]}}''s. No worker had to free it first.'}
+    - {from: reconciler, to: inventory, label: find ended holds, reveal: tidy, detail: 'The same job that settles payments looks for holds whose time has run out.'}
+    - {from: inventory, to: reconciler, label: '{{given.booking_ids[0]}}', reply: true, reveal: tidy, detail: 'It finds the old booking, still marked held.'}
+    - {from: reconciler, to: inventory, label: mark it released, reveal: tidy, detail: 'Only if it is still held and its time has passed. Its other seat, {{given.seats[1]}}, is free again.'}
+    - {from: inventory, to: events, label: seat changes, async: true, reveal: tidy, detail: 'The change goes out, so the search copy and the seat counts catch up. If the job stops, seats can still be taken; only the picture is behind.'}
+
+- id: pay-down
+  form: sequence
+  title: When the payment system is down
+  reveal:
+  - {id: down, role: setup, label: pay is pressed and no answer comes}
+  - {id: after, role: answer, label: what happens to the seats and the money}
+  sequence:
+    actors:
+    - {id: fan, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: reconciler, of: diagram}
+    messages:
+    - {from: fan, to: gateway, label: pay, detail: 'The traveler of booking {{given.more_bookings[1]}} presses pay.'}
+    - {from: gateway, to: booking, label: pass on, detail: The gateway sends it to a booking server.}
+    - {from: booking, to: inventory, label: to paying, detail: 'The hold turns to paying and its seats are kept {{pay_grace_s}} more.'}
+    - {from: booking, to: payments, label: set aside, lost: true, detail: 'The payment system is down, so no answer comes within {{auth_timeout_s}} for attempt {{given.more_pay_keys[0]}}.'}
+    - {from: booking, to: gateway, label: not paid, reply: true, tone: bad, detail: The booking service gives up waiting.}
+    - {from: gateway, to: fan, label: not paid, reply: true, tone: bad, detail: 'The traveler sees a clear failure. Nothing has been taken.'}
+    - {from: inventory, label: seats lapse, reveal: after, detail: 'Once the paying time of {{pay_grace_s}} has passed, the seats count as free again for any other hold.'}
+    - {from: reconciler, to: payments, label: ask by key, lost: true, reveal: after, detail: 'The job asks what became of the attempt, by its key. Still no answer.'}
+    - {from: reconciler, to: inventory, label: release, reveal: after, detail: 'With no approval seen, it moves the booking from paying to released, only if it is still paying.'}
+    - {from: reconciler, to: payments, label: void later, reveal: after, detail: 'Once that has committed, it cancels the attempt by key when the payment system is back, so an approval that lands late is voided and nothing is taken.'}

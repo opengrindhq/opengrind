@@ -1,0 +1,268 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Let users buy on credit within a limit, collect their payments oldest order first, and block those who miss deadlines too often.
+
+scenario:
+  opener: Design a buy now, pay later service.
+  brief: >-
+    A shop sells items on credit. Each user is registered with a credit limit. A purchase takes items from the shop's stock
+    and becomes an order that must be paid within 30 days. What a user owes counts against their limit until they pay it.
+    Payments clear the oldest orders first. A deadline that passes with money still owed is a default, and a user with
+    too many defaults may not buy any more. Later the shop may charge a late fee. All money is whole cents and all times are
+    whole days. Build the classes behind the PayLater class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: PayLater
+  constructor: []
+  methods:
+    - name: register_user
+      params:
+        - {name: user, type: string}
+        - {name: limit, type: long}
+      returns: bool
+      stage: purchases
+      about: Registers a user with a credit limit in cents. False if nothing was changed.
+    - name: add_item
+      params:
+        - {name: item, type: string}
+        - {name: price, type: long}
+        - {name: count, type: int}
+      returns: bool
+      stage: purchases
+      about: Adds an item to the stock with its price in cents. False if nothing was changed.
+    - name: buy
+      params:
+        - {name: user, type: string}
+        - {name: item, type: string}
+        - {name: qty, type: int}
+        - {name: at, type: long}
+      returns: string
+      stage: purchases
+      about: Buys on credit and returns the order id, like O-1, or the empty string if the purchase is refused.
+    - name: available_credit
+      params:
+        - {name: user, type: string}
+      returns: long
+      stage: purchases
+      about: The limit minus what the user owes, in cents, 0 for a user that does not exist.
+    - name: stock
+      params:
+        - {name: item, type: string}
+      returns: int
+      stage: purchases
+      about: How many units of the item are left, 0 for an item that does not exist.
+    - name: pay
+      params:
+        - {name: user, type: string}
+        - {name: cents, type: long}
+      returns: long
+      stage: payments
+      about: Pays towards the user's orders, oldest first, and returns how much was applied.
+    - name: dues
+      params:
+        - {name: user, type: string}
+      returns: long
+      stage: payments
+      about: Everything the user still owes, in cents, 0 for a user that does not exist.
+    - name: order_status
+      params:
+        - {name: order, type: string}
+      returns: string
+      stage: payments
+      about: The state of an order, or the empty string if there is no such order.
+    - name: check_defaults
+      params:
+        - {name: now, type: long}
+      returns: int
+      stage: defaults
+      about: Finds the orders whose deadline has passed unpaid, counts each as a default once, and returns how many were found.
+    - name: is_blocked
+      params:
+        - {name: user, type: string}
+      returns: bool
+      stage: defaults
+      about: Whether the user is blocked from buying.
+    - name: defaults
+      params:
+        - {name: user, type: string}
+      returns: int
+      stage: defaults
+      about: How many defaults the user has, 0 for a user that does not exist.
+    - name: set_block_after
+      params:
+        - {name: count, type: int}
+      returns: void
+      stage: defaults
+      about: Sets how many defaults block a user.
+    - name: set_late_fee
+      params:
+        - {name: cents, type: long}
+      returns: void
+      stage: fees
+      about: Sets the flat fee added to an order when it defaults.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: units
+    stage: purchases
+    text: >-
+      Money is a whole number of cents and every time is a whole number of days. Nothing throws. A call that cannot be carried
+      out changes nothing and returns false, the empty string or 0, as its method says.
+    ask: What units are money and time in, and what happens to a request that can't be carried out?
+    answer: Whole cents and whole days. A request that can't be carried out changes nothing and says so with false, an empty string or 0. Nothing throws.
+    volunteer: true
+  - id: registration
+    stage: purchases
+    text: >-
+      register_user needs a non-empty name, a limit of 0 or more, and a name not used before. Otherwise it returns false and
+      changes nothing.
+    ask: Who can register, and what is a valid limit?
+    answer: Any non-empty name that is not taken yet, with a limit of 0 or more.
+  - id: inventory
+    stage: purchases
+    text: >-
+      add_item needs a non-empty name, a price above 0, a count of 0 or more, and a name not used before. Otherwise it
+      returns false and changes nothing. Adding an item never changes one that exists. stock returns 0 for an unknown item.
+    ask: How is the stock loaded, and can an item be added twice?
+    answer: Items are added with a price and a count. A second add of the same name is refused and the first stays as it was.
+  - id: buy-rules
+    stage: purchases
+    text: >-
+      buy succeeds only if the user exists, the item exists, qty is above 0, there are at least qty units in stock, and the
+      price times qty is at most the user's available credit. A purchase that exactly uses up the credit is fine. On success the
+      stock goes down by qty. On any refusal nothing changes.
+    ask: When is a purchase refused?
+    answer: If the user or the item is unknown, the quantity is not above 0, the stock is short, or the total is more than the available credit. Spending exactly the credit left is allowed. A refusal changes nothing.
+  - id: order-ids
+    stage: purchases
+    text: >-
+      Orders are numbered O-1, O-2, O-3 and so on across all users, in the order they are made. A refused buy uses no number.
+      An order is due 30 days after the day it was bought, so one bought on day 1 is due on day 31.
+    ask: How are orders named, and how long does a user have to pay?
+    answer: O-1, O-2 and so on in the order they are made, and a refused purchase uses no number. The user has 30 days, so an order bought on day 1 is due on day 31.
+  - id: credit
+    stage: purchases
+    text: >-
+      Available credit is the limit minus the user's dues, which is everything still unpaid on their orders. A new user's
+      credit is the whole limit. A user that does not exist has 0.
+    ask: What counts against the limit?
+    answer: Everything the user still owes. Paying gives the credit back.
+  - id: pay-order
+    stage: payments
+    text: >-
+      pay applies the money to the user's orders in the order they were made, filling each one's unpaid amount before moving to
+      the next. It returns the amount applied. Money beyond what is owed is not taken and is not counted. A call with 0 or
+      less, or for an unknown user, returns 0 and changes nothing.
+    ask: How is a payment spread over several orders, and what if it is more than owed?
+    answer: Oldest order first, each filled up before the next. Anything over what is owed is not taken. The call returns what was applied.
+  - id: dues-status
+    stage: payments
+    text: >-
+      dues is the sum of the unpaid amounts of the user's orders. order_status is unpaid when nothing has been paid on the
+      order, partial when some but not all has, and paid when nothing is left to pay. An unknown order is the empty string.
+    ask: What can I see about what is owed and about an order?
+    answer: The total still owed for a user, and for an order one of unpaid, partial or paid.
+  - id: overdue
+    stage: defaults
+    text: >-
+      check_defaults(now) looks at every order that still has something unpaid and has not been counted yet. If now is later
+      than its due day, the order is marked overdue and counts as one default for its user. An order due on day 31 is not
+      overdue on day 31 but is on day 32. It returns how many orders were marked by this call.
+    ask: When is a deadline missed, and how is it noticed?
+    answer: Only when check_defaults is called. An order is late once the given day is after its due day. The call returns how many orders it newly marked.
+  - id: default-once
+    stage: defaults
+    text: >-
+      An order is counted as a default only once, however often check_defaults runs. An order paid in full is never counted,
+      one that is only partly paid is counted. An order marked overdue shows the status overdue until it is paid in full, and
+      then it shows paid. Paying later does not take the default away.
+    ask: Can one order default twice, and does paying late undo a default?
+    answer: No to both. One order is one default at most, and a late payment clears the debt but not the default. A partly paid order is still late.
+  - id: blocking
+    stage: defaults
+    text: >-
+      A user is blocked while their defaults are at least 3. A blocked user's buy returns the empty string. They can still pay.
+      is_blocked is false for a user that does not exist, and defaults is 0 for one.
+    ask: When is a user blocked, and what can a blocked user still do?
+    answer: At 3 defaults or more. They can't buy, but they can still pay what they owe.
+  - id: block-setting
+    stage: defaults
+    text: >-
+      set_block_after sets the number of defaults that blocks a user, and applies at once to everyone. A value below 1
+      changes nothing. A user is blocked exactly while their defaults are at least that number, so raising it can unblock.
+    ask: Can the number that blocks a user change?
+    answer: Yes. It applies at once to every user, and a value below 1 is ignored.
+  - id: late-fee
+    stage: fees
+    text: >-
+      set_late_fee sets a flat fee in cents, 0 at the start, and a negative value changes nothing. When an order is marked
+      overdue, the fee in force at that moment is added to what is unpaid on the order, once. Orders already marked keep what
+      they have. The fee counts as dues, so available credit can go below 0, and payments cover it like the rest.
+    ask: How is a late fee charged, and what if the fee changes?
+    answer: One flat fee, added to an order the moment it is marked overdue, using the fee set at that time. It counts as dues, and credit may go negative.
+
+stages:
+  - id: purchases
+    title: Register and buy
+    goal: Users with a credit limit buy items from the stock on credit.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: payments
+    title: Pay what is owed
+    goal: Users clear their dues, and the money goes to the oldest orders first.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: defaults
+    title: Missed deadlines
+    goal: Orders that pass their deadline unpaid count as defaults, and too many defaults block a user.
+    minutes: {machine-coding: 35, implementation: 20}
+  - id: fees
+    title: Late fees
+    goal: An order that defaults is charged a flat fee.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: late-fees
+    say: A late order should now cost extra. What changes?
+    listenFor:
+      - The fee is a replaceable part that the check for defaults asks, so the purchase flow does not move.
+      - The fee lands on the order's balance, so credit and payments already handle it.
+    stage: fees
+  - id: new-block-rule
+    say: Block a user when the money overdue passes a limit, not when the defaults pass a count. How would you add that?
+    listenFor:
+      - The rule that blocks is one replaceable part with one question, and the buy flow only asks it.
+      - The rule reads the account, so the account may need to say what is overdue.
+  - id: simultaneous-buys
+    say: Two purchases by one user arrive at the same moment. How do you keep them within the limit?
+    listenFor:
+      - Checking the credit and recording the order must be one step for that user.
+      - A lock per user lets different users buy at once, and the stock needs the same care.
+  - id: returns
+    say: A user returns an item before paying. What changes?
+    listenFor:
+      - The order's unpaid amount goes down and the stock goes up, through the same parts that buying uses.
+      - A part-paid order needs a rule for what happens to the money already paid.
+  - id: installments
+    say: An order may be paid in three equal parts due a month apart. How do you add it?
+    listenFor:
+      - An order gets several due dates, and the default check looks at each one.
+      - Whether one missed part is one default or the whole order is a rule to settle first.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A shop owns the stock, the accounts and the orders, and every purchase, payment and
+    default check is one of its methods, so each rule is written once. An account holds a user's limit and orders and says what
+    is owed and what credit is left. Each order tracks its own unpaid amount and whether it was marked overdue. Two small replaceable
+    parts answer the changing questions: one says whether an account is blocked, the other says what fee a defaulted order is charged.
+
+hints:
+  - level: 1
+    text: List what must be true before a purchase may happen, and put all of it in one place.
+    when: stuck on where to start
+  - level: 2
+    text: Decide what an account must be able to tell you, such as what is owed, so the purchase check can ask instead of calculating.
+    when: the buy method keeps recalculating things
+  - level: 3
+    text: Make every check come before the first change, so a refused purchase leaves the stock and the account as they were.
+    when: a refused purchase has already used up some stock

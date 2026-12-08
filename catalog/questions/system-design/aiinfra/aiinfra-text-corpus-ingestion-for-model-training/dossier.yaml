@@ -1,0 +1,251 @@
+schema: 1
+scale:
+  - 'The raw store holds {{raw_docs}}, about {{tokens_per_doc}} each, {{raw_tokens}} in all. Dropping exact copies leaves {{unique_texts}}; the rules on the text leave {{heur_docs}}; one per group of near copies leaves {{keepers}}; the scorer keeps {{kept_docs}}. A snapshot is {{kept_tokens}}, {{kept_share}} of the raw tokens.'
+  - 'Extracting and measuring the whole raw store takes {{annotate_core_h}}, {{annotate_cost}}, once per document and code version, never per cut. A day of deliveries from {{sources}} adds {{daily_cost}}.'
+  - 'A signature of {{sig_hashes}} split into {{bands}} of {{rows}} makes {{band_rows}}, {{join_bytes}} to sort, {{join_mem}} on each of {{join_machines}}. Pairs climb fastest at {{threshold}}: found {{p_mid}} of the time at {{sim_mid}}, {{p_thresh}} at the threshold and {{p_high}} at {{sim_high}}. Candidates are confirmed at {{confirm_cut}}, two standard errors below the threshold, by working signatures out again for {{confirm_cost}}. New signature settings cost up to {{resign_cost}} and the full sort again. One template group of {{big_cluster}} would make {{naive_pairs}} if paired.'
+  - 'A scorer of {{clf_params}} at {{mfu}} of {{peak_flops}} scores {{clf_tok_s}} on one accelerator, so the {{keepers}}, read in up to three windows of {{clf_tokens}}, take at most {{clf_accel_h}}, {{clf_cost}}. A model of {{judge_params}} reading each whole would cost {{judge_cost}}; labelling {{judge_sample}} with it costs {{judge_sample_cost}}, and scoring the hand labels {{hand_judge_cost}}.'
+  - 'Thresholds are set on {{hand_labels}}, good to about {{label_ci}} either side. A pass rate over one delivery of {{batch_docs}} has a sampling error of {{batch_se}}. With {{safety_positives}} unsafe documents labelled and none missed, the scorer catches at least {{safety_floor}}. A bound five typical distances out holds about {{false_holds}} a week.'
+  - 'A snapshot is {{out_bytes}} of token ids in {{shards}} of {{shard_tokens}}, {{shard_bytes}} each, {{snap_month_cost}} a month to keep. Turning its kept text into ids costs {{rebuild_cost}}, the main price of each cut, so shards unread for {{breakeven_months}} cost as much to keep as to rebuild; extracting an old snapshot''s text again adds {{reextract_cost}}.'
+  - 'The raw store is {{raw_store_bytes}}, {{raw_month_cost}} a month. One extractor version''s text is {{text_cache_bytes}}, {{text_month_cost}} a month. Band keys cost {{facts_month_cost}} a month and scores take {{score_bytes}}. A scrub reads every raw object once in ninety days, {{scrub_bytes}} a day.'
+clarifications:
+  - question: What are the sources, and how much is there?
+    answer: 'Web crawl output, exports of public code, licensed books and papers, and forum dumps. The raw store holds {{raw_docs}}, about {{tokens_per_doc}} each once the text is pulled out. There are {{sources}}, each delivering about one batch of {{batch_docs}} a day.'
+  - question: How often is the corpus cut, and how fresh must it be?
+    answer: A few times a week, more when the data team is trying new rules. A cut should take in everything delivered up to the day before, unless something is wrong with it.
+  - question: Does rebuilding a past snapshot mean the same documents or the same bytes?
+    answer: The same bytes. A team comparing two runs must know the data was identical, and an audit may ask for a snapshot from a year ago.
+  - question: Can a document have to come out after it is in?
+    answer: Yes. A licence ends, or a person asks for their page to be removed. It must leave every future cut, and every snapshot still being read, within a week.
+  - question: Who reads the output, and how?
+    answer: Training runs on thousands of accelerators. They want token ids ready to feed, in a fixed shape, and must be able to stop and resume at an exact position.
+    figures: [pack:docs]
+  - question: What do compute and storage cost?
+    answer: 'A core-hour on the batch pool is {{core_price}}. Accelerators of {{peak_flops}} of dense sixteen-bit compute cost {{accel_price}} an hour. A terabyte kept a month is {{tb_month_price}}. All round figures.'
+  - question: How much of the text is copied?
+    answer: 'About a quarter of documents are exact copies of another''s text. Many more are the same article or page with a different header, menu or footer, and some page templates repeat millions of times.'
+    figures: [keeper:copies]
+  - question: How alike must two texts be to count as copies?
+    answer: That is yours to choose and defend. The data team cares about pages that differ only in their frame.
+  - question: Is there labelled data on what good text looks like?
+    answer: 'People can label a few thousand documents for each round of rule changes. A large model is available on our accelerators if you want one.'
+  - question: Do sources ever send the same delivery twice, or a broken one?
+    answer: Both. Retries resend deliveries, and now and then a source changes its format or breaks its encoding without telling anyone.
+    figures: [batch-check:numbers]
+  - question: Do we pick how much of each source a run sees?
+    answer: No. A run's mix of sources is the training team's choice; you may carry weights they give you.
+  - question: What is left out?
+    answer: 'Crawling itself, storage tiers and how fast readers pull shards, the mix of sources for one run, and images, audio and video.'
+approaches:
+  - id: scripts-per-source
+    name: A cleaning script per source, writing files
+    idea: 'Each source has a script that cleans its text, drops lines that look bad, and writes text files; training reads the folder.'
+    keyInsight: 'It works for one run. Nothing finds copies across sources, nothing records why a document went, and the next run reads a folder that has changed.'
+    commonMistakes:
+      - Keeping only exact copies out, by hashing the text
+      - Treating a folder of files as a version
+  - id: rerun-from-raw
+    name: One big job that rebuilds the corpus from raw for every cut
+    idea: 'Every cut reads the whole raw store, extracts, compares, scores and writes, so a cut is reproducible by running the job again.'
+    keyInsight: 'Each cut pays the whole bill again, the scorer included, and the job is not reproducible: model scores and the code both change between runs, so documents near a threshold flip.'
+    commonMistakes:
+      - Recomputing model scores on every rebuild
+  - id: stored-facts-versioned-cuts
+    name: 'Facts measured once, near copies by signatures, a small scorer, snapshots defined by a version and checked before use'
+    idea: 'Each delivery is stored as fetched and committed as a batch with ingest numbers. Each text is extracted and measured once, with a signature split into {{bands}} whose keys link it to the earliest text sharing one. A cut pins a watermark, a rule version, a seed and a removal list; keeps the best-ranked eligible copy of each group; scores one per group with a small model taught by a large one; orders by a seeded hash; writes shards of {{shard_tokens}}; and writes the record last. Every batch and every snapshot is checked against history before use, and removals pad in place.'
+    keyInsight: 'Expensive work is done once and kept; a cut is a decision over stored numbers, so it is cheap, explainable and repeatable byte for byte.'
+    strong: true
+    commonMistakes:
+      - Keeping a random copy of each group
+      - Deleting removed documents and shifting every later token
+wrongApproaches:
+  - id: all-pairs
+    idea: Compare every document with every other to find near copies.
+    whyWrong: 'Among {{unique_texts}} the pairs are far beyond any cluster, and one template group of {{big_cluster}} alone makes {{naive_pairs}}.'
+    counterexample: A page template appears ten million times with only a product name changed.
+    probe: 'One page template appears ten million times. How many comparisons does your method make for that group alone?'
+    figures: [keeper]
+  - id: random-keeper
+    idea: Keep any one copy of each group of near copies, whichever the job reaches first.
+    whyWrong: 'Which copy a worker reaches first changes from run to run, so two builds of one snapshot keep different documents and nothing is rebuildable.'
+    counterexample: The same cut is built twice on a different number of machines.
+    probe: 'You build the same cut twice, once on more machines. Do both keep the same copy of every article?'
+    figures: [keeper]
+  - id: judge-everything
+    idea: Score every document with a large model for quality.
+    whyWrong: 'At {{judge_cost}} a pass it costs many times a small scorer trained on its labels, {{clf_cost}}, and it is paid again for every change of prompt or model.'
+    counterexample: The data team wants to try a new quality rule every week.
+    probe: 'The data team changes the quality rule every week. What does each change cost you?'
+    figures: [scorer-cost]
+  - id: rescore-on-rebuild
+    idea: Rebuild an old snapshot by running every stage again, the scorer included.
+    whyWrong: 'An accelerator''s arithmetic can differ slightly by batch shape, so documents on a threshold flip and the rebuild is not the same snapshot.'
+    counterexample: 'A document scored just above the threshold the first time scores just below it on the rebuild.'
+    probe: 'A document sat right at the quality threshold. You rebuild the snapshot it was in. Is it still there?'
+    figures: [rebuild]
+  - id: delete-shifts
+    idea: Remove a taken-down document by cutting its tokens out of every snapshot.
+    whyWrong: 'Every token after it moves, every later shard changes, and every run''s saved position now points at different text.'
+    counterexample: 'A run is a third of the way through a snapshot when a document near its start must be removed.'
+    probe: 'A run has saved its position a third of the way in. You remove a document near the start. Where does the run resume?'
+    figures: [pack]
+  - id: last-batch-only
+    idea: Check each delivery against the batch before it, or catch bad data from the training loss.
+    whyWrong: 'A slow drift makes each batch look like the last, and a loss curve finds a broken batch only after a day of training on it.'
+    counterexample: 'A source''s pages get a little worse every week for two months.'
+    probe: 'A source gets a little worse each week for two months. When does your check notice?'
+    figures: [batch-check]
+hints:
+  - level: 1
+    text: Follow a document from the raw store to the corpus. How many survive each stage, and what does each stage cost?
+    when: They draw boxes with no sizes, or size by documents a second.
+  - level: 2
+    text: Which work has to be redone when only a threshold changes?
+    when: They rerun everything for each cut.
+  - level: 3
+    text: You can't compare pairs. What could two near copies have in common that you can group on?
+    when: They compare pairs, or only hash whole texts.
+  - level: 4
+    text: The same cut is built twice. What in your design could make the two differ?
+    when: They choose copies, order output or score documents in a way that depends on the run.
+  - level: 5
+    text: A run has saved its position, and a document before it must go. What happens to that position?
+    when: They remove documents by deleting them from old snapshots.
+  - level: 6
+    text: What does a normal batch from this source look like, and how would you know this one isn't?
+    when: They find bad data from the training loss, or only check the batch before.
+deepDives:
+  - question: 'Among {{unique_texts}}, how do you find the documents that are near copies of each other, and which copy do you keep?'
+    goodAnswer: 'Rules out pairs: one template group of {{big_cluster}} alone makes {{naive_pairs}}. Cuts each text into runs of five words and gives it a signature of {{sig_hashes}}, each the smallest hash of its word runs under one seeded function, so the share that agree estimates how much two texts overlap. Splits it into {{bands}} of {{rows}}, hashes each band into a key, and makes two texts candidates when any key matches, which climbs fastest at {{threshold}}: {{p_mid}} at {{sim_mid}}, {{p_high}} at {{sim_high}}. Confirms each candidate on the whole signature at {{confirm_cut}}, two standard errors below the threshold, so a pair at the aim is not turned away half the time; signatures are worked out again for {{confirm_cost}}. Sorts {{band_rows}}, {{join_bytes}}, over {{join_machines}}, {{join_mem}} each, once; then a single link step takes each annotated batch in ingest order with an attempt number, sorts its keys by ingest number, looks them up, writes links under batch and attempt, and moves a linked-up-to mark in the catalog by compare-and-set; cuts only read, after that mark passes their watermark. Inside a bucket links each member to the first of up to four anchors it confirms against, never every pair, and groups the linked texts in at most twenty rounds, reporting the longest chain. Puts the signature settings in the annotator version, so groups are the same in every cut and a change costs {{resign_cost}} and the full sort. Uses the same keys to drop text that matches an evaluation set. Keeps the best-ranked source among copies that pass the cut''s rules, then the earliest ingest number, with no randomness. Says the links only point back, so the groups as of any past watermark are the links below it. Under the push, says the archive copy links back to the group''s earliest member and joins the same group; the next cut ranks it first and keeps it, since rank comes before ingest number; a rebuild of the older snapshot sees only documents below its watermark, so the archive copy is not eligible there and the old copy is kept, exactly as before.'
+    push: 'Six months on, the original publisher delivers its licensed archive, which holds an article you already kept from a feed. What does the next cut keep, and does last spring''s snapshot, rebuilt, keep the same copy as before?'
+    figures: [lsh-curve, keeper, diagram:copies]
+  - question: 'How do you filter {{unique_texts}} for quality and safety at a cost you can defend, and how do you know what the filters removed?'
+    goodAnswer: 'Runs cheap rules first on every text, on cores, storing each rule''s measure rather than a verdict, which drop half. Removes near copies next, so the scorer runs on {{keepers}} instead of {{heur_docs}}. Uses a small two-output model of {{clf_params}} reading up to three windows of {{clf_tokens}} at offsets fixed by the text hash, {{clf_tok_s}} per accelerator, at most {{clf_accel_h}} and {{clf_cost}} for {{keepers}}, trained on labels a model of {{judge_params}} gave {{judge_sample}} for {{judge_sample_cost}}, against {{judge_cost}} for the large model on everything; scores only the copy the rules choose, so the scorer is not an eligibility rule; and measures both models on the hand labels for {{hand_judge_cost}}. Sets thresholds on {{hand_labels}} labelled by people, drawn across sources with extra near the thresholds, reading both the share of kept that is good and the share of good that is kept, good to about {{label_ci}}; one threshold per language family since a source''s own share is far noisier. Labels the judge''s riskiest documents until {{safety_positives}} are unsafe, so a clean result proves the scorer catches at least {{safety_floor}}. Reports per source and rule what each removed and what it alone removed. Stores scores once per scorer version and never recomputes them. Under the push, says the threshold is set per language family, so one source''s labels are a small part of it, but a disagreement rate far above other sources'' says the labelling guide does not fit that kind of text; the third person''s rulings are read for the pattern, the guide gets worked examples for it, and that source''s labels are done again; until then its labels are left out of the threshold and its share of good text is reported with the wider error that disagreement implies, and the per-source sample of what the scorer alone removed is not trusted for that source.'
+    push: 'Two people labelling one forum source''s documents disagree on a quarter of them, far more than on any other source. What does that do to your threshold, and what do you do?'
+    figures: [cascade, scorer-cost, diagram:score]
+  - question: 'Months later, someone asks for exactly the data a run saw, and why one document was in it. How do you answer both?'
+    goodAnswer: 'Defines a snapshot as an ingest watermark, a frozen rule version named by its hash, a seed, a removal list version and the held batches it leaves out, written in one row before the cut starts. Says ingest numbers are given at commit, so later batches always have larger ones, and the watermark only passes checked batches. Keeps each document''s source, licence, locator, fetch time, raw object hash and text hash, and measures rather than verdicts, so any rule version''s verdict on any document is worked out on demand. Keeps what can''t be remade exactly: the raw store, {{raw_store_bytes}} at {{raw_month_cost}} a month, and the scores; keeps band keys and back-pointing links; keeps extracted text only for the current extractor, since re-extracting a snapshot''s documents costs {{reextract_cost}} against {{text_month_cost}} a month; deletes shards after a month unread, since a rebuild costs {{rebuild_cost}} against {{snap_month_cost}} a month, a break-even of {{breakeven_months}} that leaves out the sort, but keeps each record and each shard''s index. Rebuilds and compares every shard''s checksum with the record. Removes documents by padding their tokens in place, so no offset moves; a removal by content expands to the same text hash and the whole group, and a padded version becomes current only once checked. Under the push, says the snapshot''s rule version names its annotator version, which names the old extractor''s sealed image; the kept indexes list the documents the snapshot held, so only those need their text extracted again, the {{kept_docs}} it held, for {{reextract_cost}}, checked against the stored text hashes; the two removed documents are padded; the shards match the newest record of that snapshot and differ from its first record only in the shards the removal list names; and the auditor gets the record, the matching checksums and each document''s provenance on request.'
+    push: 'An auditor asks for a snapshot from fourteen months ago. The extractor has had three releases since, and two documents in it were removed last spring. Walk me through the rebuild and what you hand over.'
+    figures: [rebuild, schema:versions, diagram:cut, remove]
+  - question: 'How do training runs read the output, and how do you stop a bad batch from ever reaching them?'
+    goodAnswer: 'Tokenizes kept text with the pinned tokenizer, lays documents end to end with an end marker, and cuts the stream every {{shard_tokens}}, so a position is one number and shard and place come by division, with an index of document starts per shard. Orders documents by a hash of the seed and their id, sorted with token counts and a running sum for starts, so the bytes don''t depend on how many writers ran; names shards by the hash of their bytes and writes the record last; approves only the record hash the checker passed, and loaders refuse anything else. Checks each batch''s pass rates, copy rate, language mix, byte-token share and length against the source''s own median and spread over its last thirty accepted batches, holding beyond five times that spread, since sampling error over {{batch_docs}} is only {{batch_se}}; says that holds about {{false_holds}} a week; and compares against a fixed reference to catch drift; holds a batch out of every cut. Checks each snapshot against the last approved, expecting only the effects of the rule change. Pulls a late-found bad batch with a new rule version for new cuts and a padded version for running ones. Under the push, says a new source has no history, so its first batches are held against the sources of its kind and the loose bounds of the rules, and none reaches a cut until a person has read samples and a few hundred of its documents are labelled to check the scorer there; the batches the person accepts start its history and its fixed reference, and from then on it is checked like any other.'
+    push: 'A source you have never had before sends its first delivery tomorrow. What does the checker hold it against, and when does it reach a cut?'
+    figures: [pack, batch-check, diagram:gate]
+followUps:
+  - question: A source's licence is withdrawn. Which runs trained on it, and what do you do this week?
+    goodAnswer: 'Each snapshot''s statistics count tokens by source and every run names its snapshot, so the runs are a query. The source goes on the removal list, every snapshot still read gets a padded version that runs pick up at their next shard, and future cuts never select it. What is already in a model''s weights is the owners'' decision; the pipeline says exactly which positions held it.'
+  - question: What breaks first as sources and cuts grow?
+    goodAnswer: 'The raw store''s bill, {{raw_month_cost}} today; the scorer when its version changes often, at {{clf_cost}} a pass; groups of near copies too large to trust; holds people must release; and rebuilds that stop matching. For each, says how they would see it and what they would do, such as colder storage for raw nobody has read in a year.'
+  - question: How would you find paraphrases or translations of the same text?
+    goodAnswer: 'Signatures of word runs can''t see them. A model''s embeddings can, run only on what survives the other filters, with a nearest-neighbour search inside each language pair. It costs accelerators per document, so it is worth it only for sources where translated copies are common.'
+  - question: What would you check on a snapshot beyond its statistics?
+    goodAnswer: 'Train a small model on a sample of the new snapshot and compare its loss on a fixed held-out set with the last snapshot''s, before approval. It catches damage the counts can''t see, at a cost small next to the scorer''s.'
+  - question: Why not simply keep a copy of every snapshot?
+    goodAnswer: 'A copy costs {{snap_month_cost}} a month for ever and says nothing about why a document is there. The definition is one row, any rebuild costs {{rebuild_cost}}, plus {{reextract_cost}} if its text must be extracted again, and is proven by checksums, and every document''s verdict comes from its stored facts.'
+rubric:
+  - dimension: requirements
+    strong: Asks what the sources are and how much comes in, how often cuts are made, whether a rebuild means the same bytes, whether documents can be removed later, who reads the output and how, and what compute costs.
+    weak: Treats it as a one-off cleaning job and never asks about rebuilding, removals or how training reads.
+  - dimension: estimation
+    strong: Sizes the corpus as a funnel from raw documents to kept tokens, prices extraction in core-hours and scoring in accelerator-hours, shows pairs are impossible and sizes the sort of band keys, and compares keeping shards with rebuilding them.
+    weak: Gives a total size with no stages, or says it needs a big cluster with no cost behind it.
+  - dimension: architecture
+    strong: Fetchers that commit batches with ingest numbers, annotators that measure once, a catalog of batches and snapshots, a checker, a cut service with a join for near copies, a scorer and a shard writer, and stores for raw, facts and shards. Walks a delivery in and a cut out.
+    weak: One pipeline from sources to files, with nothing kept between cuts and nothing that says what a version is.
+  - dimension: deepDive
+    strong: Groups near copies with banded signatures, links each bucket to its earliest member, keeps a ranked copy; runs rules, then one per group, then a small taught scorer with labelled thresholds; defines a snapshot by a watermark and a rule version and proves rebuilds; writes fixed-token shards in a seeded order and checks batches against their source's history.
+    weak: Names deduplication, filtering or versioning with no mechanism, and stays at the surface when pushed on a late higher-ranked copy, a new scorer or an old rebuild.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as paraphrases missed, the large model's taste inherited, the raw store kept for good, shards deleted once unread and padding left in old snapshots. Names what breaks first and what they would watch.
+    weak: Presents choices as free, or can't say what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - minhash
+  - locality-sensitive
+  - shingle
+  - connected components
+  - distillation
+  - manifest
+  - quarantine
+  - rule version
+  - ingest watermark
+  - bands
+  - anchor
+  - padding
+safeWords:
+  - {for: minhash, say: a short summary of a text that two alike texts share most of}
+  - {for: locality-sensitive, say: grouping texts by parts of their summaries}
+  - {for: shingle, say: runs of words}
+  - {for: connected components, say: joining linked texts into groups}
+  - {for: distillation, say: teaching a small model from a large one}
+  - {for: manifest, say: the record of a snapshot written last}
+  - {for: quarantine, say: keeping a batch out of every cut}
+  - {for: rule version, say: the frozen set of choices a cut uses}
+  - {for: ingest watermark, say: how far into the arrivals a cut reaches}
+  - {for: bands, say: parts of a summary matched whole}
+  - {for: anchor, say: the earliest text a group is joined to}
+  - {for: padding, say: blanking removed text in place}
+interviewerNotes: >-
+  Most candidates draw sources, a cleaning job and a folder of files. The round is about four moments. The first sum: ask how many documents survive each stage and what each costs before any talk of a cluster, and see whether they find that expensive work must run last and once. The template page copied ten million times: push until they group texts without comparing pairs, and ask which copy they keep and whether a second build keeps the same one. The new quality rule every week: ask what that costs and how they set and check a threshold. And the audit a year later: ask what a snapshot is, what they keep, and what happens to a run's position when a document must come out. Leave time for a broken delivery and how it is caught before any run reads it. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Every stage throws a share away, so put the cheap stages first and the expensive ones last, and do the expensive work once per document, keeping its results. Then a cut is just a decision over stored numbers: cheap to make again with new rules, and the same every time it is made. Near copies are found by giving every text a short summary that alike texts mostly share and grouping on parts of it, never by comparing pairs. A snapshot is a definition, not a copy: which deliveries, which rules, which order, which removals. Keep what can't be made again exactly, rebuild the rest and prove it with checksums. And nothing reaches a run until its batch has been held against its source's own history and its snapshot against the last one.
+  prerequisites:
+    - What a hash function is, and why the smallest of many hashes behaves like a random sample
+    - What a forward pass costs in operations per parameter per token
+    - What a distributed sort does and roughly what it costs
+    - What a training run's data loader saves when it checkpoints
+  analogies:
+    - A library catalogue. Every book that arrives gets a numbered card with where it came from, kept for good; a reading list is a rule applied to the cards, and an old reading list can be made again from the cards and the rule.
+    - Sorting thousands of photos of the same few scenes. You don't hold every pair side by side; you note a few features of each and put photos that share them in one pile, then keep the best print from each pile.
+  practiceVariants:
+    - change: The corpus must also include images with captions.
+      teaches: An extractor and a kind of signature per medium, and checks that the pair still belongs together.
+    - change: Removals must take effect within a day, not a week.
+      teaches: Padded versions made per shard as removals arrive, and runs that switch at their next shard.
+    - change: The data team wants to try a new rule and see its effect within an hour.
+      teaches: Cuts over a sample of the stored facts, since a verdict is a rule over stored measures.
+  lesson:
+    - ask: One source sends a day's delivery. What must the pipeline do with it in the end, and what does each part do with it now?
+      goal: Names taking deliveries in once, removing copies, filtering, cutting snapshots that rebuild to the same bytes and checking before use, then follows the delivery from the source to the fetchers, which store each object in the raw store under the hash of its bytes and record the batch in the catalog, so the same delivery sent twice is still one batch.
+      figures: [diagram:start]
+    - ask: What does the catalog keep for each delivery, and why does every later stage care?
+      goal: Keeps one batch row, unique on the source's own delivery id, with its source and licence, the first ingest number given at commit and its state, so a later batch always has larger numbers and a retry finds its row.
+      figures: [diagram:data]
+    - ask: Follow the raw documents to the corpus. How many survive each stage?
+      goal: 'Works out {{unique_texts}}, {{heur_docs}}, {{keepers}} and {{kept_docs}}, a snapshot of {{kept_tokens}}, and says expensive stages must come last.'
+      figures: [diagram:start, funnel]
+    - ask: Pulling out and measuring every document is the costly part. Which part does it, what does it keep, and what must no cut pay for again?
+      goal: 'Has annotators extract each document once per code version and keep its source, locator, fetch time, raw object hash and text hash with measures rather than verdicts, prices that at {{annotate_core_h}}, {{annotate_cost}}, and a day of deliveries at {{daily_cost}}, so a cut is mostly the {{rebuild_cost}} of turning kept text into ids.'
+      figures: [diagram:read, schema:where]
+    - ask: An annotator stalls halfway through a batch and wakes after another has taken it over. What stops its files counting?
+      goal: Holds each batch on a lease renewed every minute, has a sweeper hand a lapsed batch on with the next try number, names files by batch and try so two tries never write one file, and counts the finished mark only from the current try.
+      figures: [diagram:read, late-write]
+    - ask: 'One page template appears ten million times among the texts. How do you find the near copies without comparing pairs?'
+      goal: 'Rejects pairs, gives each text a signature of {{sig_hashes}} split into {{bands}}, says where the threshold falls and confirms at {{confirm_cut}}, sorts {{band_rows}}, {{join_bytes}}, and links each bucket to its earliest alike member one batch at a time, in ingest order, so links only ever point back.'
+      figures: [diagram:copies, lsh-curve]
+    - ask: Which copy of a group do you keep, and does a rebuild keep the same one?
+      goal: Keeps the best-ranked copy that passes the cut's rules, then the earliest ingest number, with nothing random, and says the group itself does not change between cuts because the links below a cut's reach never change.
+      figures: [diagram:copies, keeper]
+    - ask: How do you judge quality across billions of documents without paying for a large model on each?
+      goal: 'Orders rules, one per group, then a small scorer taught by a large one, stores each score once per scorer version, and compares {{clf_cost}} with {{judge_cost}}.'
+      figures: [diagram:score, cascade, scorer-cost, measures]
+    - ask: Where does a threshold come from, and how do you know what each filter removed from each source?
+      goal: 'Sets thresholds on {{hand_labels}} labelled by people, reads both shares with an error of about {{label_ci}}, and reports what each rule removed and removed alone, by source.'
+      figures: [diagram:score]
+    - ask: A year from now, someone wants exactly this snapshot back. What is a snapshot, and what do you keep?
+      goal: 'Defines it in one row written before the cut starts, by how far into the arrivals it reaches, its frozen choices, a seed and its removals; keeps raw, scores and links; deletes shards after {{breakeven_months}} unread and proves rebuilds by checksum, since the order comes from the seed and never from which writer finished first.'
+      figures: [diagram:cut, schema:versions, rebuild]
+    - ask: A forum delivery arrives with its encoding broken. How is it caught before any run reads it?
+      goal: 'Holds each batch against its source''s own median and spread, says why {{batch_se}} makes a chance bound useless, adds a fixed reference for drift, and checks each snapshot against the last, approving only the record it checked, so a loader refuses anything else.'
+      figures: [diagram:gate, batch-check]
+    - ask: How should the output look to a run that reads for weeks and stops and resumes, and what happens when a document must come out?
+      goal: 'Writes fixed shards of {{shard_tokens}} in a seeded order, so a position is one number, and takes a document out by blanking its tokens in place in a new version that is checked before it becomes current, so no position moves and a run switches at its next shard.'
+      figures: [diagram:remove, pack, remove]
+    - ask: Walk one delivery in, and one cut out.
+      goal: Walks the batch commit, the try check on the annotator's write, the hold, and the cut from writing down its definition to approval.
+      figures: [diagram:start, ingest, cut]
+    - ask: What breaks first as sources and cuts grow, and what would you watch?
+      goal: 'Names the raw store''s {{raw_month_cost}}, scorer changes, huge groups, held batches and rebuild drills, with a signal for each.'
+      figures: [diagram:start]

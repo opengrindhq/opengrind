@@ -1,0 +1,511 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  trip_ids: ['t-5120', 't-5133']
+  travellers: ['u-4471', 'u-0982']
+  departs: ['2026-03-12', '2026-04-02']
+  backs: ['2026-03-16', '2026-04-09']
+  budgets: [1500, 2800]
+  offer_ids: ['f-31', 's-08']
+  flight_no: 'XA 1353'
+  flight_price: 612
+  stay_price: 800
+  new_stay: 814
+  expires_at: ['10:18', '10:18']
+  quote_id: 'q-77'
+  digests: ['9c1e…40', '2b7f…a3']
+  presses: ['p-210', 'p-231']
+  seqs: [1, 2, 3]
+  keys: ['q-77.2:1', 'q-77.2:2', 'q-77.2:3']
+  stay_ref: 'HX-88213'
+  auth_ids: ['a-901', 'a-902']
+  epochs: [7, 8]
+  times: ['10:04', '10:06', '10:07', '10:07', '10:08']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from the traveller to a saved trip}
+  - {id: data, role: answer, label: what a trip keeps}
+  - {id: search, role: answer, label: searching suppliers}
+  - {id: book, role: answer, label: booking and paying}
+  - {id: quote, role: answer, label: what the traveller agrees to}
+  - {id: steps, role: answer, label: each step written before it runs}
+  - {id: record, role: answer, label: the record of what was done}
+  network:
+    style: system
+    nodes:
+    - {id: traveller, label: Traveller, kind: client, layer: 0, note: asks for a trip, hover: 'The travel app, signed in, with a payment method on file'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: checks who is signed in, hover: 'Checks the session and passes the traveller''s id, so nothing further on takes an identity from the text'}
+    - {id: agent, label: Trip agent, kind: service, lane: write, layer: 2, note: talks with the traveller, hover: 'Keeps the conversation and the trip spec, builds every prompt and streams replies. The only part that calls the model.'}
+    - {id: model, label: Model API, kind: external, layer: 3, note: reads and writes words, hover: 'A hosted model API. A small model reads requests into a trip spec, a large one writes the comparison.'}
+    - {id: search, label: Search, kind: service, lane: write, layer: 3, note: finds and ranks options, reveal: search, hover: 'Fans a trip spec out to suppliers, filters and ranks the offers in code, and keeps every offer it returned'}
+    - {id: booking, label: Booking steps, kind: worker, lane: write, layer: 3, note: 'books and pays, in steps', reveal: book, hover: 'Places holds, writes quotes, and runs each confirmed trip step by step with an undo for each'}
+    - {id: adapters, label: Adapters, kind: service, lane: read, note: one per supplier, layer: 4, reveal: search, hover: 'One per supplier: its own call shapes, rate limits and timeouts'}
+    - id: trips
+      label: Trip store
+      kind: database
+      layer: 4
+      note: every trip and its steps
+      hover: 'Each trip''s spec and state, its quotes, and the steps written before each call'
+      compartments:
+      - title: each trip
+        lines:
+        - {text: 'trip → spec, state', reveal: data}
+        - {text: 'traveller, from the sign-in', reveal: data}
+        - {text: prompt version that read it, reveal: data}
+        - {text: 'quote → items, rules, total', reveal: quote}
+        - {text: a fingerprint of what was shown, reveal: quote}
+        - {text: 'step → key, state, lease number', reveal: steps}
+    - {id: payments, label: Payments, kind: external, layer: 4, note: reserves and takes money, reveal: book, hover: 'The payment service: authorise, capture and void, each under a key'}
+    - {id: suppliers, label: Suppliers, kind: external, layer: 5, note: airlines and stays, reveal: search, hover: 'Airlines and stay suppliers, through their booking APIs'}
+    - {id: audit, label: Audit log, kind: storage, layer: 6, note: every money action, reveal: record, hover: 'Only ever added to: one entry per search, hold, charge or undo, each linked to the one before'}
+    - {id: evals, label: Evals, kind: worker, lane: write, note: tests each prompt change, layer: 7, reveal: record, hover: 'Runs labelled requests on every prompt or model change, and alone marks a version live'}
+    - {id: reconciler, label: Record checker, kind: worker, lane: write, note: checks our record daily, layer: 7, reveal: record, hover: 'Each day matches the audit against supplier and payment reports, and opens a case for any gap'}
+    edges:
+    - {from: traveller, to: gateway, label: sends a request}
+    - {from: gateway, to: agent, label: passes it on with who it is}
+    - {from: agent, to: model, label: asks it to read or write}
+    - {from: agent, to: trips, label: saves the trip}
+    - {from: agent, to: search, label: asks for options, reveal: search}
+    - {from: agent, to: booking, label: books the pick, reveal: book}
+    - {from: agent, to: evals, label: asks which prompt is live, reveal: record}
+    - {from: agent, to: audit, label: logs model calls, async: true, reveal: record}
+    - {from: search, to: adapters, label: searches every supplier, reveal: search}
+    - {from: booking, to: trips, label: writes the quote and steps, reveal: book}
+    - {from: booking, to: payments, label: 'reserves, then takes', reveal: book}
+    - {from: booking, to: adapters, label: books or cancels, reveal: book}
+    - {from: adapters, to: suppliers, label: calls in its own way, reveal: search}
+    - {from: adapters, to: audit, label: logs every exchange, async: true, reveal: record}
+    - {from: trips, to: audit, label: copies each entry, async: true, reveal: record}
+    - {from: audit, to: reconciler, label: is checked nightly, reveal: record}
+    - {from: payments, to: audit, label: sends what was paid, async: true, reveal: record}
+    - {from: suppliers, to: audit, label: send what they booked, async: true, reveal: record}
+    - {from: audit, to: evals, label: gives real requests, async: true, reveal: record}
+
+- id: plan
+  form: sequence
+  title: From a short request to a shortlist
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: traveller, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: model, of: diagram}
+    - {id: search, of: diagram}
+    - {id: adapters, of: diagram}
+    messages:
+    - {from: traveller, to: gateway, label: request, detail: 'The traveller writes a short request: a place, dates, who is going and a budget.'}
+    - {from: gateway, to: agent, label: request, detail: 'The gateway checks the session and passes the request with the traveller''s id. Saved travellers and the home airport come from the profile, never from the text.'}
+    - {from: agent, to: model, label: fill the spec, detail: 'The agent asks the small model to fill a trip spec: places, dates, travellers, budget and preferences, in a fixed shape.'}
+    - {from: model, to: agent, label: the spec, reply: true, detail: 'The spec comes back in {{parse_s}}. Code checks it: dates ahead and in order, airports that exist, a budget above zero. A missing or unclear field becomes one question to the traveller, never a guess.'}
+    - {from: agent, to: search, label: find options, detail: 'The agent hands the checked spec to search. From here to the shortlist no model takes part.'}
+    - {from: search, to: adapters, label: search all, detail: 'Search starts flight and stay searches at every supplier that serves the trip, side by side, each with its own timeout.'}
+    - {from: adapters, to: search, label: offers, reply: true, detail: 'Each adapter turns its supplier''s answer into offers of one shape, with the supplier''s price, reference and expiry, and logs the exchange. The slowest is back after {{search_s}}.'}
+    - {from: search, label: rank, detail: 'Code drops offers that break the spec, pairs flights with stays under the budget, ranks the pairs and keeps three that differ. The offers are stored with ids.'}
+    - {from: search, to: agent, label: shortlist, reply: true, detail: 'The shortlist comes back as offer ids and fields, {{search_done_s}} after the request.'}
+    - {from: agent, to: gateway, label: cards, reply: true, detail: 'The agent sends one card per pair, drawn by code from the stored offers. Every price the traveller sees is a supplier''s field.'}
+    - {from: gateway, to: traveller, label: cards, reply: true, detail: 'The traveller sees the three options at once, before any words are written about them.'}
+    - {from: agent, to: model, label: compare them, detail: 'The agent asks the large model for a short comparison, giving it the offers'' fields and ids, never raw supplier text.'}
+    - {from: model, to: agent, label: the words, reply: true, detail: 'The first token arrives {{ttft_s}} after the request, and the rest stream at {{decode_tps}}.'}
+    - {from: agent, to: gateway, label: stream, reply: true, detail: 'A sentence is released only if every amount and time in it matches a field of an offer it names.'}
+    - {from: gateway, to: traveller, label: stream, reply: true, detail: 'The write-up ends {{finish_s}} after the request. A dropped connection resumes from the last event id.'}
+
+- id: book
+  form: sequence
+  title: From a pick to a paid trip
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: traveller, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: adapters, of: diagram}
+    - {id: payments, of: diagram}
+    messages:
+    - {from: traveller, to: gateway, label: pick, detail: 'The traveller picks one of the three cards, or says which in words.'}
+    - {from: gateway, to: agent, label: pick, detail: 'The gateway passes the pick on. A pick in words is read by the model into an option id; holding is free to undo, so that is enough here.'}
+    - {from: agent, to: booking, label: hold, detail: 'The agent asks the booking steps to hold the option''s two offers.'}
+    - {from: booking, to: adapters, label: hold, detail: 'Booking holds the flight with the airline, which keeps the seat and fare for about half an hour unpaid, and rechecks the stay''s rate.'}
+    - {from: adapters, to: booking, label: held, reply: true, detail: 'The supplier answers with its own references, today''s prices and the fare rules.'}
+    - {from: booking, label: quote, detail: 'Booking writes a quote in the trip store: exact items, travellers, fare rules and the total, a fingerprint over all of it, and an expiry no later than the hold''s.'}
+    - {from: booking, to: agent, label: quote, reply: true, detail: 'The quote goes back with its id and fingerprint.'}
+    - {from: agent, to: gateway, label: card, reply: true, detail: 'The agent sends a confirmation card drawn by code from the quote, with what can and can''t be refunded.'}
+    - {from: gateway, to: traveller, label: card, reply: true, detail: 'The traveller reads the card and the time left to confirm it.'}
+    - {from: traveller, to: gateway, label: confirm, detail: 'The traveller presses confirm. The press carries the quote id and its fingerprint.'}
+    - {from: gateway, to: agent, label: confirm, detail: 'The gateway passes the press with the session. Words such as "book it" never count as this press.'}
+    - {from: agent, to: booking, label: confirm, detail: 'Booking checks that the trip is the traveller''s, the fingerprint matches and the quote has not expired, then writes every step it will take, in order, before taking any.'}
+    - {from: booking, to: payments, label: reserve the money, detail: 'The card is authorised for the quoted total, under its step''s key. The money is held, not taken.'}
+    - {from: booking, to: adapters, label: book stay, detail: 'The refundable stay is booked first, under its step''s key. The step was written as sent before the call.'}
+    - {from: adapters, to: booking, label: stay ref, reply: true, detail: 'The stay supplier confirms with its reference, and the step is marked done.'}
+    - {from: booking, to: adapters, label: ticket, detail: 'The ticket is issued last of the bookings, since after the day it is issued it is the hardest to undo.'}
+    - {from: adapters, to: booking, label: ticketed, reply: true, detail: 'The airline confirms the ticket number.'}
+    - {from: booking, to: payments, label: take the money, detail: 'Only now, with every supplier''s yes in hand, is the authorised money taken, once, for what they confirmed.'}
+    - {from: booking, to: agent, label: booked, reply: true, detail: 'Booking reports the trip done with every reference.'}
+    - {from: agent, to: gateway, label: itinerary, reply: true, detail: 'The agent sends the itinerary, drawn from the supplier references.'}
+    - {from: gateway, to: traveller, label: itinerary, reply: true, detail: 'The traveller has the trip, paid once.'}
+
+- id: call-costs
+  form: chart
+  title: 'One model call''s bill, part by part'
+  reveal:
+  - {id: parts, role: answer, label: each part of one call}
+  - {id: whole, role: answer, label: a whole call two ways}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Instructions, cached', value: '{{prefix_cost}}', tone: good}
+      - {label: Conversation, value: '{{history_cost}}'}
+      - {label: Offer fields, value: '{{offers_cost}}'}
+      - {label: What it writes, value: '{{output_cost}}', tone: bad}
+      - {label: 'A call, as built', value: '{{call_cost}}', tone: accent, reveal: whole}
+      - {label: 'A call, nothing cached', value: '{{uncached_call_cost}}', reveal: whole}
+
+- id: shortlist-time
+  form: chart
+  title: How long until the options appear
+  reveal:
+  - {id: before, role: answer, label: reading and searching}
+  - {id: words, role: answer, label: the cards and the write-up}
+  chart:
+    x: {kind: number, label: seconds after the request}
+    bands:
+    - id: read
+      label: Read
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{parse_s}}', label: trip spec}
+    - id: search
+      label: Search
+      ends: half
+      spans:
+      - {start: '{{parse_s}}', end: '{{search_done_s}}', label: slowest supplier, tone: bad}
+    - id: words
+      label: Shown
+      ends: half
+      reveal: words
+      spans:
+      - {start: '{{search_done_s}}', end: '{{search_done_s}}', label: cards, tone: good}
+      - {start: '{{search_done_s}}', end: '{{ttft_s}}', label: first word}
+      - {start: '{{ttft_s}}', end: '{{finish_s}}', label: write-up streams, tone: accent}
+
+- id: tables-trip
+  form: network
+  title: What a trip and its offers keep
+  caption: 'Trips with the spec read from the request, and offers as suppliers priced them, with example rows'
+  reveal:
+  - {id: trip, role: answer, label: a trip and what it asked for}
+  - {id: offers, role: answer, label: offers as the suppliers priced them}
+  network:
+    style: tables
+    nodes:
+    - id: trip-rows
+      label: trips
+      note: 'Kept by the trip agent, one row per trip. The spec is what code checked, not the raw words.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: trip_id, sub: text, badge: pk, note: Made by the trip agent}
+        - {text: traveller_id, sub: text, badge: index, note: 'From the session, never from the text'}
+        - {text: spec, sub: json, note: 'Places, dates, travellers, budget, preferences'}
+        - {text: prompt_version, sub: text, note: The version that read the request}
+        - {text: state, sub: text, note: 'planning, quoted, booking, booked or undone'}
+      - title: example rows
+        columns: [trip_id, traveller_id, spec, state]
+        lines:
+        - cells: ['{{given.trip_ids[0]}}', '{{given.travellers[0]}}', 'Lisbon, {{given.departs[0]}} to {{given.backs[0]}}, under {{given.budgets[0]}}', booked]
+        - cells: ['{{given.trip_ids[1]}}', '{{given.travellers[1]}}', 'Kyoto, {{given.departs[1]}} to {{given.backs[1]}}, under {{given.budgets[1]}}', planning]
+    - id: offer-rows
+      label: offers
+      note: 'Kept by search, one row per offer a supplier returned. Prices come from its answer and nowhere else.'
+      reveal: offers
+      compartments:
+      - title: columns
+        lines:
+        - {text: offer_id, sub: text, badge: pk, note: What the model and the cards refer to}
+        - {text: trip_id, sub: text, badge: fk, note: The trip it was found for}
+        - {text: supplier, sub: text, note: Who answered}
+        - {text: supplier_ref, sub: text, note: 'The supplier''s own id for the offer'}
+        - {text: kind, sub: text, note: flight or stay}
+        - {text: price, sub: money, note: 'The supplier''s total, taxes included'}
+        - {text: expires_at, sub: time, note: When the supplier stops honouring it}
+      - title: example rows
+        columns: [offer_id, kind, price, expires_at]
+        lines:
+        - cells: ['{{given.offer_ids[0]}}', flight, '{{given.flight_price}}', '{{given.expires_at[0]}}']
+        - cells: ['{{given.offer_ids[1]}}', stay, '{{given.stay_price}}', '{{given.expires_at[1]}}']
+
+- id: tables-book
+  form: network
+  title: What a quote and a booking keep
+  caption: 'Quotes the traveller confirms, and the steps booking takes, with example rows'
+  reveal:
+  - {id: quote, role: answer, label: the quote a press is bound to}
+  - {id: steps, role: answer, label: the steps and their undo}
+  network:
+    style: tables
+    nodes:
+    - id: quote-rows
+      label: quotes
+      note: 'In the trip store, one row per version of a quote. A change makes a new version, never an edit. Rows shown: quote {{given.quote_id}}.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: quote_id, sub: text, badge: pk, note: One per trip being booked}
+        - {text: version, sub: int, badge: pk, note: 'Up by one on every change'}
+        - {text: items, sub: json, note: 'Supplier refs, flights, room, travellers'}
+        - {text: rules, sub: json, note: 'Refund, change and baggage terms, as fields'}
+        - {text: total, sub: money, note: 'The sum of the items'' supplier prices'}
+        - {text: digest, sub: text, note: 'A hash over items, rules, total and payment method'}
+        - {text: state, sub: text, note: 'shown, confirmed, replaced or lapsed'}
+        - {text: confirmed_by, sub: text, note: The press that confirmed it}
+      - title: example rows
+        columns: [version, total, digest, state, confirmed_by]
+        lines:
+        - cells: ['{{given.seqs[0]}}', '{{given.total}}', '{{given.digests[0]}}', replaced, '{{given.presses[0]}}']
+        - cells: ['{{given.seqs[1]}}', '{{given.new_total}}', '{{given.digests[1]}}', confirmed, '{{given.presses[1]}}']
+    - id: step-rows
+      label: saga_steps
+      note: 'One row per step of a confirmed version, all written at confirm, before the first runs. Rows shown: version {{given.seqs[1]}}. A trip whose stay is refundable, so the stay comes before the ticket.'
+      reveal: steps
+      compartments:
+      - title: columns
+        lines:
+        - {text: trip_id, sub: text, badge: pk, note: 'The trip, from trips'}
+        - {text: version, sub: int, badge: pk, note: 'The quote version confirmed'}
+        - {text: seq, sub: int, badge: pk, note: Its place in the order}
+        - {text: kind, sub: text, note: 'authorise, book stay, ticket, capture'}
+        - {text: key, sub: text, badge: unique, note: 'Quote, version and seq: the same on every retry'}
+        - {text: state, sub: text, note: 'planned, sent, done, failed, unknown, undone'}
+        - {text: supplier_ref, sub: text, note: 'What the supplier or payments called it'}
+        - {text: undo, sub: text, note: 'How to reverse it: void, cancel, or none'}
+        - {text: epoch, sub: int, note: 'The lease it was written under'}
+      - title: example rows
+        columns: [seq, kind, key, state, supplier_ref]
+        lines:
+        - cells: ['{{given.seqs[0]}}', authorise, '{{given.keys[0]}}', done, '{{given.auth_ids[1]}}']
+        - cells: ['{{given.seqs[1]}}', book stay, '{{given.keys[1]}}', done, '{{given.stay_ref}}']
+        - cells: ['{{given.seqs[2]}}', ticket, '{{given.keys[2]}}', sent, '']
+  data:
+    derive:
+    - {name: total, formula: 'flight_price + stay_price'}
+    - {name: new_total, formula: 'flight_price + new_stay'}
+
+- id: undo-order
+  form: row
+  title: Three bookings and what undoing each costs
+  reveal:
+  - {id: items, role: example, label: what the trip needs and the terms of each}
+  - {id: order, role: answer, label: the order and what a failure costs}
+  row:
+    strips:
+    - label: The trip needs
+      cells:
+      - {text: 'Flight {{given.flight_no}}', sub: 'held free, void on the day'}
+      - {text: Stay, sub: 'non-refundable rate'}
+      - {text: Card, sub: 'can be authorised, taken or voided'}
+    - label: Undo after doing it
+      cells:
+      - {text: release or void, sub: 'free, until the day ends'}
+      - {text: none, sub: the price is lost, tone: bad}
+      - {text: void, sub: free until the money is taken}
+    - label: Order chosen
+      reveal: order
+      cells:
+      - {text: 'hold, authorise', sub: free to undo, tone: good}
+      - {text: ticket, sub: voidable today}
+      - {text: 'stay, then capture', sub: 'after it, only steps that are retried', tone: accent}
+    - label: If the stay fails
+      reveal: order
+      cells:
+      - {text: void ticket, tone: good}
+      - {text: void authorisation, tone: good}
+      - {text: nothing lost, tone: good}
+    - label: The other way round
+      reveal: order
+      cells:
+      - {text: 'stay first, ticket fails', tone: bad}
+      - {text: '{{item_value}}', sub: 'an average item, lost', tone: bad}
+      - {text: '{{bad_order_loss}}', sub: on average, tone: bad}
+
+- id: stay-fails
+  form: sequence
+  title: A stay that fails after the ticket
+  caption: 'A trip whose stay is a non-refundable rate, so the ticket comes first'
+  reveal:
+  - {id: run, role: answer, label: the bookings run and the stay is refused}
+  - {id: undo, role: answer, label: what is undone and in which order}
+  sequence:
+    actors:
+    - {id: booking, of: diagram}
+    - {id: trips, of: diagram}
+    - {id: adapters, of: diagram}
+    - {id: payments, of: diagram}
+    messages:
+    - {from: booking, to: payments, label: reserve the money, detail: 'The card is authorised for the quoted total. Nothing is taken.'}
+    - {from: payments, to: booking, label: '{{given.auth_ids[0]}}', reply: true, detail: The payment service answers with its reference.}
+    - {from: booking, to: adapters, label: 'ticket {{given.flight_no}}', detail: 'The ticket is issued. It can be voided for free until the day ends.'}
+    - {from: adapters, to: booking, label: ticketed, reply: true, detail: The airline confirms the ticket.}
+    - {from: booking, to: adapters, label: book the stay, detail: 'The stay is booked last, since once it is done it can''t be undone.'}
+    - {from: adapters, to: booking, label: refused, reply: true, tone: bad, detail: The stay supplier says no.}
+    - {from: booking, to: trips, label: 'stay: failed', reveal: undo, detail: 'The failure is written down before anything is undone, so a crash here is picked up where it stopped.'}
+    - {from: booking, to: adapters, label: void the ticket, reveal: undo, detail: 'What was done is undone in reverse order. The ticket goes first, today, while voiding it is free.'}
+    - {from: adapters, to: booking, label: voided, reply: true, tone: good, reveal: undo, detail: The airline confirms the void.}
+    - {from: booking, to: payments, label: 'release {{given.auth_ids[0]}}', reveal: undo, detail: The reserved money is released.}
+    - {from: payments, to: booking, label: released, reply: true, tone: good, reveal: undo, detail: Nothing was ever taken.}
+    - {from: booking, to: trips, label: 'trip: undone', reveal: undo, detail: 'The traveller is told the trip could not be booked and nothing was charged.'}
+
+- id: model-down
+  form: sequence
+  title: The model API does not answer
+  caption: 'A traveller asks for a trip while the small model can''t be reached'
+  reveal:
+  - {id: try, role: setup, label: the request and the failed calls}
+  - {id: fallback, role: answer, label: what the traveller gets instead}
+  sequence:
+    actors:
+    - {id: traveller, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: model, of: diagram}
+    messages:
+    - {from: traveller, to: gateway, label: 'Lisbon, {{given.departs[0]}}, under {{given.budgets[0]}}', detail: The traveller writes a short request.}
+    - {from: gateway, to: agent, label: request, detail: The gateway passes it on with the traveller's id.}
+    - {from: agent, to: model, label: fill the spec, detail: The agent asks the small model to read the request.}
+    - {from: model, to: agent, label: no answer, reply: true, lost: true, tone: bad, detail: The call fails.}
+    - {from: agent, to: model, label: try again, detail: 'It tries again after a short, growing wait, but only within the time the traveller is waiting.'}
+    - {from: model, to: agent, label: no answer, reply: true, lost: true, tone: bad, detail: The second call fails too.}
+    - {from: agent, to: gateway, label: show the search form, reveal: fallback, detail: 'The form needs no model: it has a field for every part of the trip spec.'}
+    - {from: gateway, to: traveller, label: the form, reply: true, tone: good, reveal: fallback, detail: 'The traveller fills it in and the same search runs. If only the large model is slow, the write-up is dropped first, since the cards already carry every fact.'}
+
+- id: resume
+  form: sequence
+  title: A ticket call whose worker stalls
+  reveal:
+  - {id: call, role: setup, label: the call in flight and a crash}
+  - {id: settle, role: answer, label: how the next worker carries on}
+  sequence:
+    actors:
+    - {id: worker-a, label: Worker A}
+    - {id: trips, of: diagram}
+    - {id: worker-b, label: Worker B}
+    - {id: adapters, of: diagram}
+    messages:
+    - {from: worker-a, to: trips, label: 'ticket: sent'}
+    - {from: worker-a, to: adapters, label: 'ticket, {{given.keys[2]}}'}
+    - {from: adapters, to: worker-a, label: ticketed, reply: true, lost: true}
+    - {from: worker-a, label: stalls, tone: bad}
+    - {from: worker-b, to: trips, label: 'lease, epoch {{given.epochs[1]}}', reveal: settle}
+    - {from: trips, to: worker-b, label: 'ticket: sent', reply: true, reveal: settle}
+    - {from: worker-b, to: adapters, label: 'status of {{given.keys[2]}}', reveal: settle}
+    - {from: adapters, to: worker-b, label: issued once, reply: true, tone: good, reveal: settle}
+    - {from: worker-b, to: trips, label: 'ticket: done', reveal: settle}
+    - {from: worker-a, to: trips, label: 'late write, epoch {{given.epochs[0]}}', reveal: settle}
+    - {from: trips, to: worker-a, label: refused, reply: true, tone: good, reveal: settle}
+
+- id: price-moved
+  form: row
+  title: A stay that costs more at booking than on the card
+  caption: 'A trip whose stay is refundable, so the stay is booked before the ticket'
+  reveal:
+  - {id: case, role: example, label: what was confirmed and what the supplier now says}
+  - {id: handled, role: answer, label: what happens and what the traveller sees}
+  row:
+    strips:
+    - label: Confirmed card
+      cells:
+      - {text: 'flight {{given.flight_price}}', sub: agreed}
+      - {text: 'stay {{given.stay_price}}', sub: agreed}
+      - {text: 'total {{given.total}}', sub: agreed on the card}
+    - label: At booking, the stay says
+      cells:
+      - {text: 'stay {{given.new_stay}}', sub: same room and dates}
+    - label: The booking
+      reveal: handled
+      cells:
+      - {text: stops before the stay, tone: good}
+      - {text: ticket not yet issued}
+      - {text: nothing captured, tone: good}
+    - label: New card
+      reveal: handled
+      cells:
+      - {text: 'stay up {{given.stay_rise}}', sub: what changed, tone: accent}
+      - {text: 'total {{given.new_total}}', sub: new digest}
+      - {text: confirm or cancel}
+    - label: On a new press
+      reveal: handled
+      cells:
+      - {text: 'authorise {{given.new_total}}'}
+      - {text: void the first, sub: '{{given.auth_ids[0]}}'}
+  data:
+    derive:
+    - {name: total, formula: 'flight_price + stay_price'}
+    - {name: new_total, formula: 'flight_price + new_stay'}
+    - {name: stay_rise, formula: 'new_stay - stay_price'}
+
+- id: trip-bills
+  form: chart
+  title: 'What one booked trip pays for its model, two ways'
+  reveal:
+  - {id: fixed, role: answer, label: steps in code against what a trip earns}
+  - {id: loop, role: answer, label: an open loop}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Fixed workflow, value: '{{trip_model_cost}}', tone: good}
+      - {label: What a trip earns, value: '{{commission}}', tone: accent}
+      - {label: 'Open loop, cached', value: '{{loop_trip_cost}}', reveal: loop}
+      - {label: 'Open loop, uncached', value: '{{loop_uncached_trip}}', tone: bad, reveal: loop}
+
+- id: audit-trail
+  form: row
+  title: A traveller who says they were charged twice
+  reveal:
+  - {id: complaint, role: example, label: what the traveller says}
+  - {id: entries, role: answer, label: what the audit shows}
+  - {id: answer, role: answer, label: what the person can say}
+  row:
+    strips:
+    - label: The traveller writes
+      cells:
+      - {text: Two Lisbon charges on my card}
+      - {text: 'one {{given.total}}, one {{given.new_total}}'}
+    - label: 'Audit, {{given.trip_ids[0]}}'
+      reveal: entries
+      cells:
+      - {text: 'authorised {{given.total}}', sub: '{{given.times[0]}}, {{given.presses[0]}}'}
+      - {text: 'stay rose', sub: '{{given.times[1]}}, {{given.offer_ids[1]}}'}
+      - {text: 'authorised {{given.new_total}}', sub: '{{given.times[2]}}, {{given.presses[1]}}'}
+    - label: Then
+      reveal: entries
+      cells:
+      - {text: 'voided {{given.auth_ids[0]}}', sub: '{{given.times[3]}}'}
+      - {text: 'captured {{given.new_total}}', sub: '{{given.times[4]}}, once', tone: good}
+    - label: The person says
+      reveal: answer
+      cells:
+      - {text: one charge, tone: good}
+      - {text: the other is a hold being released}
+  data:
+    derive:
+    - {name: total, formula: 'flight_price + stay_price'}
+    - {name: new_total, formula: 'flight_price + new_stay'}

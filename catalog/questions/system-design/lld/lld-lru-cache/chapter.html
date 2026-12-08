@@ -1,0 +1,231 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Most people have written an LRU cache once, as a puzzle about a map and a linked list. This round asks for more than that. The marks go to the person who keeps the fast part fast, and still keeps the rule for what is dropped apart from the code that stores things, so a second rule costs one small class.</p>
+<p formats="classic">The prompt is only "Design an LRU cache." Ask what counts as a use, and what happens when the cache is full, before you draw a box. Those two answers decide the data structures.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What happens when the cache is full, and what if the capacity is zero?</p><p><b>Interviewer:</b> One entry is dropped to make room, so it never goes over. With a capacity of zero or less nothing is ever stored.</p></div>
+<div class="talk"><p><b>You:</b> Which entry is dropped, and what counts as using one?</p><p><b>Interviewer:</b> The one unused for the longest time. Reading it and writing it both count.</p></div>
+<div class="talk"><p><b>You:</b> What does a put on a key that is already there do?</p><p><b>Interviewer:</b> It replaces the value and counts as a use. Nothing is dropped, because the size doesn't grow.</p></div>
+<div class="talk"><p><b>You:</b> What should get return for a missing key, and can values be negative?</p><p><b>Interviewer:</b> Values are never negative, so -1 means missing. A miss changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> Is there a way to look without disturbing the order?</p><p><b>Interviewer:</b> Yes. has and recent_keys only look. The most recently used key comes first in the list.</p></div>
+<div class="talk"><p><b>You:</b> Which other rules for dropping are wanted, and how does each one decide?</p><p><b>Interviewer:</b> Only first in, first out for now, called "fifo". It drops the key that was added earliest, however often it was read. Replacing a value doesn't change when the key was added, and a key that was dropped and comes back is added anew.</p></div>
+<div class="talk"><p><b>You:</b> Can the rule change while the cache is in use?</p><p><b>Interviewer:</b> Yes, at any time. What is stored stays, and the new rule picks from the next drop on. An unknown name changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> What should the counters count?</p><p><b>Interviewer:</b> A get that finds its key is a hit, and one that doesn't is a miss. has, put and recent_keys never count. A drop counts only when a new key arrives at a full cache, whichever rule picked it.</p></div>
+<p>Two of those answers carry more weight than they seem to. "Reading counts as a use" means a get changes the order, so every read is also a write. That decides the data structure now, and it decides the lock later. "The rule can change while the cache is in use" means the cache can't be built around one rule. Whatever fifo needs to know must already be known when someone switches to it.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Store a value under a key, find it again, and drop the least recently used entry when a new key arrives at a full cache.</li>
+<li>Look at what is stored, and in what order, without counting as a use.</li>
+<li>Switch the rule for what is dropped between lru and fifo, while the cache is in use.</li>
+<li>Count hits, misses and drops.</li>
+</ul>
+<p class="note">Left out, and said out loud: entries that expire after a time, a limit by bytes rather than by count, writing back to a slower store, and more than one thread. Expiry and threads come back as twists, so have the answers ready. A limit by bytes changes only the test for "full" in put: keep a running total, and drop victims until the new entry fits.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>The nouns in the prompt are cache, entry, eviction order and policy. An entry is a key and a value and does nothing, so it doesn't become a class: the values live in a map. The eviction order is not one thing but two, because lru and fifo read different orders. Both are plain library structures owned by the cache. What is left is the cache, the rule for dropping, and one class for each rule, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>LruCache</b></td><td>One Cache</td><td>Passes each call along, and reads the three counters</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Cache</b></td><td>The values, the order of use, the order of adding, the policy in force and the counters</td><td>Stores, finds and drops entries, keeps both orders up to date, and counts</td><td>Decide which key is dropped</td></tr>
+<tr><td><b>Policy</b></td><td>Nothing</td><td>The shape of a rule: given the two orders, name the key to drop</td><td>Change either order, or remove anything, by agreement</td></tr>
+<tr><td><b>LeastRecentlyUsed</b></td><td>Nothing</td><td>Names the key at the front of the order of use</td><td>Know when a key was added</td></tr>
+<tr><td><b>FirstInFirstOut</b></td><td>Nothing</td><td>Names the key at the front of the order of adding</td><td>Know which keys were read</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. A policy only answers one question, "which key?", and the cache does every change. That is why a policy is one line. It is also why only one class changes the three structures, but in the reference that holds by agreement, not by force: <code>victim</code> is handed the live orders, and only a comment says it never changes them. The choices below say how to make it a guarantee.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. <code>LruCache</code> owns a <code>Cache</code>. The cache builds both policies and keeps them in a table by name, with one of them in force. In Python that table is one dict beside the classes, shared by every cache, which is safe because a policy holds nothing. The rule for fifo, the order it reads, the table and the counters are drawn in colour. So is <code>victim</code>: fifo gave it its second argument, <code>byAge</code>, and that one argument is all fifo changed in the policy for lru.</p>
+<figure data-figure="classes"></figure>
+<p>Look at what <code>victim</code> is given: both orders, every time. A policy is never told about a get or a put. It keeps nothing of its own, so it can't fall behind, and switching from one policy to another loses nothing. The cost is that the cache keeps the order of adding even while lru is on and nobody reads it.</p>
+<p>A "linked set of keys" is a <code>LinkedHashSet</code> in Java and an <code>OrderedDict</code> with unused values in Python. Both are a hash map with a doubly linked list running through its entries. That is the map-plus-list from the puzzle, taken from the library rather than written by hand. In Python, <code>Policy</code> is a small base class whose <code>victim</code> raises. In Java it is an interface, which says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:orders}} is a cache of capacity 3 after put a, b and c, then get(a). Three structures hold the same three keys. The map gives the values. The order of use has a at the end, because it was just read. The order of adding hasn't moved, because nothing was added.</p>
+<figure data-figure="orders"></figure>
+<p>{{fig:put-new}} follows <code>put("d", 4)</code> on that cache while lru is on. Watch who does what. The cache sees that d is new and the cache is full, and asks the policy for a victim. The policy reads the front of the order of use and says b. It changes nothing. The cache then takes b out of all three structures, counts the drop, and adds d at the end of both orders.</p>
+<figure data-figure="put-new"></figure>
+<p>The order matters. The victim is chosen before d goes in, so the new key can never be its own victim. Under fifo the same call goes the same way, except the policy reads the other order and says a, though a was read last. Only the answer to "which key?" changes.</p>
+<p><b>A put on a stored key</b> is shorter. The cache replaces the value and moves the key to the end of the order of use. It doesn't ask the policy, doesn't touch the order of adding, and drops nothing. <b>A get</b> looks the key up in the map. On a hit it moves the key to the end of the order of use. On a miss it returns -1, and nothing moves. <b>has</b>, <b>size</b> and <b>recent_keys</b> only read. The last one walks the order of use from the back, so the newest use comes first.</p>
+<p>A key has a short life, and {{fig:key}} draws all of it. A key is either stored or not, and each call has an answer in both states. The loops are the calls that leave the key where it was, a put at capacity 0 among them. Note the loop "put again: newest use, same age". The value is replaced and the key moves in the order of use, but not in the order of adding, which is the point fifo turns on.</p>
+<figure data-figure="key"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Policy</code>, with <code>LeastRecentlyUsed</code> and <code>FirstInFirstOut</code></td><td>A new rule for what is dropped is a new class. How entries go in and out doesn't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>LruCache</code></td><td>Callers see nine methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="good">A table of policies by name</td><td>The map from "lru" and "fifo" to a policy, read by <code>setPolicy</code></td><td>A new name is one entry, and an unknown name is a failed lookup rather than a missing branch</td></tr>
+<tr><td class="bad">A subclass of the cache for each rule</td><td>Left out</td><td>Nothing. An <code>LruCache</code> can't turn into a <code>FifoCache</code> in place, and the spec switches rules while the cache is full.</td></tr>
+<tr><td class="bad">Decorator, to count hits</td><td>Left out</td><td>Little. A wrapper can count hits and misses from what get returns. To count drops it must check has and size around each put, which repeats the cache's own rule for when a drop happens. The counters belong where the drop is decided.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. A program often wants two caches, and each test wants a fresh one.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Keep both orders all the time, whichever policy is on</td><td>Switching needs no rebuilding, and each policy is one line that reads its order</td><td>Each policy keeping its own bookkeeping means a switch to fifo has no history, so it can't tell which key came first</td></tr>
+<tr><td class="picked">A linked set, which is a map and a list in one</td><td>Moving a key to the end, and taking the front, are both constant time</td><td>A plain list searched for the key makes every get as slow as the cache is big</td></tr>
+<tr><td class="picked">The library's linked set, not a hand-made list</td><td>Nobody can get the pointers wrong, and the round's time goes to the design</td><td>A node class with two sentinels costs the same and is a page more code. Write it only if the interviewer asks to see it.</td></tr>
+<tr><td class="picked">Not the library's map that keeps its own access order</td><td>That map fixes one order inside itself, and fifo needs the other one too</td><td>It would make lru nearly free, then block fifo and the switch</td></tr>
+<tr><td class="picked">The policy names a key, the cache removes it</td><td>Only one class ever changes the three structures, so they can't drift apart</td><td>A policy that removes its own victim must reach into the map and the other order, and every new policy can get it wrong</td></tr>
+<tr><td class="picked">The cache counts, not the policy</td><td>Hits, misses and drops all happen in the cache</td><td>A policy that counted would have to be told about every get, and counters spread over classes drift apart</td></tr>
+<tr><td class="picked">Hand the policy the live orders, and agree it only reads them</td><td>Two arguments and no extra classes, and each policy stays one line</td><td>Read-only views make the agreement a guarantee: an unmodifiable set in Java, the keys view of the <code>OrderedDict</code> in Python. Typing them as "an ordered set of keys" also stops the Java interface naming <code>LinkedHashSet</code>, which ties every policy to one library class. Both cost a few lines. Say them if asked.</td></tr>
+<tr><td class="picked">-1 for a miss</td><td>The spec says values are never negative, and nothing throws</td><td>Throwing on a miss makes the commonest case an exception. For any value type, return an empty optional or <code>None</code> instead, as the twist below does.</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask what happens when many threads share the cache. The trap is to say "reads can run together, so use a read-write lock". Here a get is not a read. A hit moves the key in the order of use, which unlinks and relinks a node in the linked set. Two gets at once can tear that list, and a key can vanish from the order while it is still in the map. The next drop then names a key the map has already lost, or never names one that should go.</p>
+<p>The simple fix is right at this size. Put one lock on the <code>Cache</code>, and take it in every method that touches the three structures: <code>put</code>, <code>get</code>, <code>has</code>, <code>size</code>, <code>recentKeys</code> and <code>setPolicy</code>. In Java that is <code>synchronized</code> on those methods. In Python it is one lock held around their bodies. The counters live inside the same lock, because raising a counter is a read and then a write, and two threads at once can lose one.</p>
+<p>Notice what doesn't need it. The policies hold no state, and <code>victim</code> runs inside <code>put</code>, while the lock is already held. <code>LruCache</code> only passes calls along. There is one catch in the Java reference: its <code>hits</code>, <code>misses</code> and <code>evictions</code> read the cache's fields directly, outside any lock, so another thread may see an old number. Read them through a locked method on <code>Cache</code>, or make them atomic counters.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock is enough until it shows up as the bottleneck. Then split the keys by hash over several smaller caches, each with its own lock. The price is that "least recently used" then holds within a part, not across the whole cache, and that is worth saying.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py     LruCache, the class the tests call
+store.py        Cache: the values, both orders and the counters
+policies.py     Policy, both policies, and the table by name</code></pre>
+<pre data-lang="java"><code>LruCache.java
+Cache.java
+Policy.java
+LeastRecentlyUsed.java
+FirstInFirstOut.java</code></pre>
+<p>The policies sit in a file of their own, away from the cache. That is the split the reviewer looks for first. A new rule that reads the orders the cache already keeps is one new class in that file, and <code>store.py</code> doesn't change. In Java each class has its own file anyway, so the tree says the same thing one class at a time.</p>
+<p>Add a small demo that runs from one command. Make a cache of capacity 2, put a and b, read a, and put c. Print <code>recent_keys</code> and the three counters. Then do the same calls under fifo. The two runs drop different keys from the same calls, b under lru and a under fifo, and that is the whole design in a few lines of output. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Stage one gets the most time, because it is where the data structure is decided. Get the map and the order of use passing, with the policy already its own class, before you touch fifo. The second stage then adds one order and one one-line class, and the counters are three numbers on paths that already exist. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a rule that drops the key used least often?" A new class beside the two policies, and a count per key kept in the cache, as the first twist below says. Show that <code>put</code> and <code>get</code> keep their shape.</li>
+<li>"Why not the library map that keeps its own access order?" It holds one order inside itself, and fifo needs the other one too.</li>
+<li>"Can a policy break the cache?" In the reference, only by breaking an agreement: it is handed the live orders. Read-only views make it a guarantee, at the cost of a few lines.</li>
+<li>"What does get return for a stored 0?" 0. The test is whether the key is in the map, never the value itself.</li>
+<li>"Why is there an LruCache and a Cache?" The tests call one shape. The cache behind it can change its parts, or gain a lock, without any caller noticing.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and rewrites as little as it can. That is the real test of a split: if stage two makes you reopen much of stage one, stage one was split badly. Here stage two reopens one thing, the policy's signature, and it says why. The code shown is the finished reference, so a stage's code may already have a line a later stage adds. The text says which.</p>
+
+<h4 data-stage="basics"></h4>
+<p>Two structures are enough for now: a map from key to value, and the order of use as a linked set, least recent first. The map answers "is it here, and what is it?" The linked set answers "which key has gone unused longest?" from its front, and takes a key out of the middle in constant time, because it finds the node through its own map. {{fig:touch}} shows what a get does to it, and what a look does not.</p>
+<figure data-figure="touch"></figure>
+<p>Keep the rule for the victim apart from the start. It is one line now, but it is the line the next stage swaps. A <code>Policy</code> with one method, <code>victim(byUse)</code>, and <code>LeastRecentlyUsed</code> taking the front of the order, costs a minute here and saves the rewrite later.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>put</code></td><td>O(1)</td><td>A map lookup, then either a move to the end, or a drop at the front and an add at the end</td></tr>
+<tr><td><code>get</code></td><td>O(1)</td><td>A map lookup, and on a hit a move to the end</td></tr>
+<tr><td><code>has</code>, <code>size</code></td><td>O(1)</td><td>One lookup, or the map's own count</td></tr>
+<tr><td><code>recent_keys</code></td><td>O(n)</td><td>It copies every key, from the back of the order</td></tr>
+</tbody></table>
+<p>The costs are on average, as with any hash map, and memory is O(capacity). This is the whole of <code>put</code>. The line that adds the key to the order of adding, and the line that counts the drop, come in the next two stages.</p>
+<pre data-code="Cache.put"></pre>
+<p>Three early answers keep a bad request from changing anything. A capacity of 0 or less returns at once. A stored key never reaches the drop. And the drop happens only when the cache is full, before the new key is in. In Java, "move to the end" is <code>touch</code>: take the key out of the linked set and add it again, both constant time. In Python it is <code>_touch</code>, which calls <code>move_to_end</code>. The policy for this stage is one line. The code below is the finished one, which also takes <code>byAge</code>. That argument comes with the next stage, so for now <code>victim</code> takes <code>byUse</code> alone:</p>
+<pre data-code="LeastRecentlyUsed.victim"></pre>
+<p><b>Tests that catch people:</b> a capacity of 0 and a negative one, a capacity of 1, a value of 0 (in Python, test <code>key in values</code>, never the value itself), a put on a stored key at a full cache, which must drop nothing, has and recent_keys, which must not count as a use, and a miss that must change nothing.</p>
+
+<h4 data-stage="policies"></h4>
+<p>Add the second order: a linked set of keys by when each was added. A new key goes to its end, a dropped key leaves it, and nothing else moves it. Not a get, and not a put on a stored key. {{fig:same-age}} shows why that matters. Under fifo, writing a again moves it in the order of use only, so the next new key still drops a.</p>
+<figure data-figure="same-age"></figure>
+<p>The new policy is one line too, but it reads an order that <code>victim</code> isn't given yet. So <code>victim</code> gains a second argument, <code>byAge</code>, on <code>Policy</code> and on <code>LeastRecentlyUsed</code>, which takes it and ignores it. That is the one place this stage reopens the first, and the class diagram colours it. The twist on a third rule shows how to stop paying it.</p>
+<pre data-code="FirstInFirstOut.victim"></pre>
+<p>Switching is a lookup by name. A name it knows becomes the policy in force and returns true. Any other name, the empty string included, returns false and changes nothing. In Java each cache builds its own map of the two policies. In Python one table of them sits beside the classes, and every cache keeps a reference to it, which is safe because a policy holds no state.</p>
+<pre data-code="Cache.setPolicy"></pre>
+<p>Nothing stored moves on a switch, and recent_keys still reports the order of use under fifo. The new rule only matters at the next drop. Keeping the second order costs one more add and one more removal per new key, both O(1), and one more entry per key in memory. Apart from the signature of <code>victim</code>, nothing in the first stage changes, except the lines in the constructor, <code>put</code> and <code>drop</code> that keep the new order, and the table of policies.</p>
+<p><b>Tests that catch people:</b> a switch while full, which must drop nothing until the next new key, a value replaced under fifo, which keeps its place in the queue, a key that is dropped and comes back, which joins the end as new, known names, which return true each time they are set, and an unknown name.</p>
+
+<h4 data-stage="counts"></h4>
+<p>Three whole numbers on the cache, and three methods on <code>LruCache</code> that read them. The work is in knowing exactly which calls move which number, and the table says it.</p>
+<table class="compare">
+<thead><tr><th>Call</th><th>hits</th><th>misses</th><th>evictions</th></tr></thead>
+<tbody>
+<tr><td>get that finds its key</td><td>+1</td><td>same</td><td>same</td></tr>
+<tr><td>get that doesn't, even at capacity 0</td><td>same</td><td>+1</td><td>same</td></tr>
+<tr><td>put of a new key at a full cache</td><td>same</td><td>same</td><td>+1, under either policy</td></tr>
+<tr><td>put on a stored key, or at capacity 0</td><td>same</td><td>same</td><td>same</td></tr>
+<tr><td>has, size, recent_keys, set_policy</td><td>same</td><td>same</td><td>same</td></tr>
+</tbody></table>
+<p>The miss and the hit are counted in <code>get</code>, on the two paths it already has, so counting can't change what a lookup returns. The drop is counted in <code>put</code>, on the line after the drop, which you saw in the first stage. All three are O(1), and nothing else in the design moves.</p>
+<pre data-code="Cache.get"></pre>
+<p><b>Tests that catch people:</b> has counted as a hit, a get of a key that was dropped, which is a miss, a replaced value counted as a drop, and a put at capacity 0, which returns before anything is counted.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The third of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="new-policy">"Another team wants a policy that drops the entry used least often."</h4>
+<div class="strip">
+<div class="cls new"><b>LeastFrequentlyUsed</b> <span>names the front of the group with the smallest count</span></div>
+<div class="cls changed"><b>Cache</b> <span>keeps a use count for each key, and keys grouped by count</span></div>
+<div class="cls changed"><b>Policy</b> <span>victim is handed one read-only view of every order, not one argument each</span></div>
+<div class="cls changed"><b>LeastRecentlyUsed, FirstInFirstOut</b> <span>one line each: they read their order from the view</span></div>
+<div class="cls"><b>LruCache</b> <span>same</span></div>
+</div>
+<p>Neither order knows how often a key was read, so the cache needs a third structure. Make the same choice as for fifo: the cache keeps it all the time, whichever policy is on, so a switch to the new rule finds the history already there. A use raises the key's count, an add starts it at 1, and a drop forgets it. For O(1) drops, keep keys grouped by count, each group a linked set in order of last use, and remember the smallest count. The victim is the front of that group, so a tie goes to the least recently used. Don't make <code>victim</code> take a third argument. The signature has already grown once, and this would be the second growth, so hand it one read-only view of all the orders instead, and the next rule changes no policy at all.</p>
+
+<h4 data-twist="any-types">"The cache must hold any kind of key and value."</h4>
+<div class="strip">
+<div class="cls changed"><b>Cache</b> <span>generic in the key and the value</span></div>
+<div class="cls changed"><b>Policy and both policies</b> <span>generic in the key only</span></div>
+<div class="cls changed"><b>LruCache</b> <span>generic, and get returns an empty optional or None for a miss</span></div>
+</div>
+<p>Nothing inside depends on what a key or a value is, so the change is the types alone. Two things need saying. Keys must have equality and a hash that don't change while stored, which becomes a stated rule for callers. And -1 can no longer mean missing, because -1 may be a value, so a miss returns an empty optional in Java and <code>None</code> in Python.</p>
+
+<h4 data-twist="counts">"How would you know whether the cache is helping?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Cache</b> <span>three counters, raised on the paths it already has</span></div>
+<div class="cls changed"><b>LruCache</b> <span>three methods that read them</span></div>
+<div class="cls"><b>Policy and both policies</b> <span>same</span></div>
+</div>
+<p>Hits, misses and drops all happen in the cache, so the cache is the one place to count them. A hit rate is hits over hits plus misses. A cache with many drops and a low hit rate is too small, or the wrong rule for how it is used.</p>
+
+<h4 data-twist="threads">"Many threads share one cache."</h4>
+<div class="strip">
+<div class="cls changed"><b>Cache</b> <span>one lock, taken in every method</span></div>
+<div class="cls changed"><b>LruCache</b> <span>reads the counters through locked methods</span></div>
+<div class="cls"><b>Policy and both policies</b> <span>same: they hold nothing, and run under the cache's lock</span></div>
+</div>
+<p>A get changes the order, so even reads write, and a read-write lock is not enough. One lock around each whole call is simple and correct. Split the cache into parts by key only once that lock is shown to be the bottleneck.</p>
+
+<h4 data-twist="expiry">"Entries must expire a set time after they are written."</h4>
+<div class="strip">
+<div class="cls new"><b>Clock</b> <span>says what time it is, so a test can move it</span></div>
+<div class="cls changed"><b>Cache</b> <span>keeps an expiry time beside each value, and a third order by expiry</span></div>
+<div class="cls changed"><b>LruCache</b> <span>put takes a time to live, and the cache is handed a clock</span></div>
+<div class="cls"><b>Policy and both policies</b> <span>same</span></div>
+</div>
+<p>The value in the map becomes a value and the time it expires. get and has check that time first, and treat an expired key as missing. That changes one promise: has is no longer a pure look, because it may find a key that has to go, and dropping it on sight keeps every structure in step. When a new key arrives at a full cache, drop an expired key before asking the policy for a victim. An order by expiry time finds one at its front without a search. With one time to live for every entry, that is a linked set by last write, moved to the end on each put. Never read the system clock inside the cache, or no test can say what "later" is.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A list of keys searched on every get, so the fast cache is as slow as it is big.</li>
+<li>Counting only put as a use, so a key read every second is still dropped.</li>
+<li>Dropping an entry on a put to a stored key, which shrinks a full cache for nothing.</li>
+<li>Moving a key in the order of adding when its value is replaced, so fifo drops the wrong key.</li>
+<li>Removing the victim from the map but not from an order, so recent_keys lists a key that is gone, and a later drop names it again.</li>
+<li>One branch per rule inside <code>put</code>, so every new rule edits the way in.</li>
+<li formats="machine-coding implementation">Testing the value instead of the key, so a stored 0 reads as missing.</li>
+<li formats="machine-coding implementation">Counting has as a hit, or a replaced value as a drop.</li>
+<li formats="classic machine-coding">A read-write lock, with get on the read side.</li>
+</ul>
+</section>

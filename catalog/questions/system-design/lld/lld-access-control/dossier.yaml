@@ -1,0 +1,292 @@
+schema: 1
+clarifications:
+- question: Do I need to model passwords, logins or sessions?
+  answer: No. The user name given to a check is trusted text. Authentication is out of scope.
+- question: Are there groups of users, or only roles?
+  answer: Only roles. A user is just a name, and a name is a user once it is used.
+- question: Can a grant itself deny something?
+  answer: No. A grant only allows. Denying is done by rules.
+- question: Do users or resources need to be created or deleted?
+  answer: No. A user or a resource is only a name, so there is nothing to create or delete.
+- question: How many roles, users and rules can there be?
+  answer: A few thousand roles and users, and a few hundred rules at most. A scan over the rules is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two threads, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the AccessControl class directly.
+entities:
+- class: AccessControl
+  responsibility: The front door the tests call. It passes each call along and turns a decision phrase into true or false, and holds no rule of its own.
+- class: RoleGraph
+  responsibility: Owns the roles, their parents and grants, and who holds which role. It answers whether a user roles grant a pair, and knows nothing about rules or time.
+- class: Role
+  responsibility: One named role with its own grants and the names of its parents. It does not know its users or its children.
+  optional: true
+- class: Permission
+  responsibility: A resource and an action, where a star means any. It says whether it matches a request.
+  optional: true
+- class: RuleSet
+  responsibility: Owns the rules by id, makes a rule from its kind, and lists the rules that apply in id order.
+- class: Rule
+  responsibility: One allow or deny for a resource and action pattern, with a condition. It says whether it applies to a request.
+- class: Condition
+  responsibility: The detail a rule looks at, as one replaceable part with a single method. In Python it can be duck typing rather than a class.
+  optional: true
+- class: OwnerOnly
+  responsibility: Holds when the resource has an owner and the owner is the one asking.
+  optional: true
+- class: DuringHours
+  responsibility: Holds when the minute of the day is inside a window that may wrap past midnight.
+  optional: true
+- class: Decider
+  responsibility: The one place that settles a check, in a fixed order, and returns the reason. It changes no role and no rule.
+- class: Request
+  responsibility: 'Everything known about one check: user, resource, action, time and owner. It is what conditions read.'
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: AccessControl keeps maps of roles, grants and rules, and check walks them inline with branches for each kind of rule.
+  keyInsight: It passes the first tests, which is why people stop here. Every new kind of rule and every change to the order of settling edits check.
+  commonMistakes:
+  - The first rule that matches wins, so the answer depends on the order rules were added in.
+  - The reason written separately from the answer, so they can disagree.
+- id: copy-on-link
+  name: Roles and rules, but grants copied down the hierarchy
+  idea: A role gets a copy of its parents grants when it is linked, so a check never walks up.
+  keyInsight: It is fast, but a later change at a parent never reaches the child, and taking a link away cannot tell which copied grants to remove.
+  commonMistakes:
+  - A grant added to a parent after the link is missing from every child.
+  - Removing a link leaves its grants behind.
+- id: graph-and-decider
+  name: A role graph, pluggable conditions and one decider
+  strong: true
+  idea: A graph owns roles, parents and grants and answers whether a user roles grant a pair. Rules are small objects with an effect, a pattern and a condition behind one method. A decider holds both and settles every check in one written order.
+  keyInsight: The things that change are the kinds of detail a rule looks at, and the facts about roles. Give each its own home, keep the order of settling in one place, and keep a role parents as names so a change at a parent reaches every child at once.
+  commonMistakes:
+  - Walking the parents without a set of roles already seen.
+  - Saving a role full set of permissions and forgetting to drop it on some kind of change.
+wrongApproaches:
+- id: copy-grants
+  idea: Copy a parent grants into the child when the link is made.
+  whyWrong: The copy is a snapshot. The parent changes later and the child never hears of it, and removing a link cannot undo only the copied part.
+  counterexample: A role inherits from another. Afterwards the parent is given one more permission. Does a user holding the child get it?
+  probe: Where does a child find out that its parent has changed?
+  figures: [reach]
+- id: first-match-wins
+  idea: Go through the rules in the order they were added and stop at the first one that applies.
+  whyWrong: The answer then depends on the order of adding, and in a hash map on the iteration order, which differs between languages.
+  counterexample: One rule allows and another denies the same request. Swap the order they were added in. Does the answer change?
+  probe: If two rules disagree, what decides, and could the caller predict it?
+  figures: [order]
+- id: if-per-kind
+  idea: Put an if on the kind of rule inside check, once for each kind.
+  whyWrong: Every new kind of detail edits the way a check is decided, and the branches for each kind are easy to get out of step.
+  counterexample: A new kind of rule arrives that looks at some other detail of the request. How many methods do you open?
+  probe: If the kinds of rule grew tomorrow, which methods would you edit?
+  figures: [classes:rules]
+- id: allow-by-default
+  idea: Answer allow unless some rule or grant says no.
+  whyWrong: An unknown user, role or resource gets access, so a mistake fails open instead of safe.
+  counterexample: A user nobody has heard of asks to read a resource. What does your check return?
+  probe: What is the answer when nothing at all says yes?
+  figures: [order]
+- id: walk-without-memory
+  idea: Follow the parents with plain recursion and no record of roles already visited.
+  whyWrong: A role reached by two paths is visited twice, and a role that reaches itself through others never ends.
+  counterexample: Role a has parent b, and b has parent a. What does your check do for a user who holds a?
+  probe: How does your walk know it has already been to a role?
+  figures: [reach]
+hints:
+- level: 1
+  text: Which single place answers a check? Try to make it exactly one.
+  when: Their classes are drawn or written but several methods each make part of the decision.
+- level: 2
+  text: What should the answer be when nothing says yes? Make that the starting answer, so every other case only has to say yes.
+  when: They are unsure how to begin the first check.
+- level: 3
+  text: Imagine one more kind of detail to look at next week. Could the question of whether it holds sit behind a single method, so the check never learns the kind?
+  when: The rules are written as branches inside the check.
+- level: 4
+  text: Write the order of settling once, so two things that disagree always give the same answer, and let nothing depend on the order they were added in.
+  when: They have several things that can say yes or no but no fixed way to settle them.
+- level: 5
+  text: When a walk can reach the same thing by two paths, make sure it is counted once, and that the walk always ends.
+  when: Their walk repeats things it has already seen or can run forever.
+deepDives:
+- question: Walk me through check for a user who holds no roles. What is returned, and what has changed?
+  goodAnswer: False, and nothing has changed. The check finds no roles, so nothing grants it, and the answer starts as deny.
+  stage: grants
+  push: >-
+    Now the user's name is empty. Which line turns the check away, and what has been read by then?
+  figures: [check]
+- question: How does a grant with a star match, and what does a star written in a check mean?
+  goodAnswer: Each part of the grant matches when it is a star or equal to the check part. A star in a check is only text, so it matches only a grant that has a star there.
+  stage: grants
+  push: >-
+    A grant has a star in every part, and a deny rule applies to the same request. Which wins, and where is that decided?
+  figures: [order]
+- question: How do you refuse a link that would close a loop, and why is that the place to do it?
+  goodAnswer: Walk up from the parent. If the walk reaches the role, refuse the link. Doing it when the link is made keeps the graph free of loops, so no later walk needs a guard against one.
+  stage: hierarchy
+  push: >-
+    Why not let the link in and have every walk guard against going round instead?
+  figures: [reach, classes:hierarchy]
+- question: A role has two parents that share a grandparent. How do you list the roles a user holds, each once?
+  goodAnswer: Walk up with a set of roles already seen, join the walks of every held role into one sorted set, and the shared grandparent appears once.
+  stage: hierarchy
+  push: >-
+    Many paths lead up to one shared grandparent. How many times does your walk visit it, and what would it cost without the set of roles seen?
+  figures: [reach]
+- question: One rule allows and another denies the same request, and a role grants it. Walk me through what is returned.
+  goodAnswer: Deny rules come first, so the result is deny, with the smallest deny id in the reason. With no deny rule, a grant gives allow permission. With no grant, the smallest allow id gives allow rule. Otherwise deny default.
+  stage: rules
+  push: >-
+    The deny rules were added with ids 7 and then 3. Which id is in the reason, and why does the order they were added not matter?
+  figures: [order]
+- question: How does an hours window wrap past midnight, and what happens when the two numbers are equal?
+  goodAnswer: Take the time modulo 1440. If the start is not above the end, the minute must be at least the start and below the end. If the start is above, it must be at least the start or below the end. Equal numbers never hold.
+  stage: rules
+  push: >-
+    A rule's window runs from 1440 to 0. Does it hold every minute, no minute, or is it refused, and what does your code do?
+  figures: [hours]
+- question: Roles change while checks are running. How do you keep checks fast and never answer from old data?
+  goodAnswer: Save each role full set of permissions after the first walk, and drop every saved set on any change that could alter one. A parent change reaches every descendant, so clearing all of them is simplest and right.
+  stage: changes
+  push: >-
+    A link is added high up in the graph. Which saved sets are now wrong, and why not clear only those?
+  figures: [cache]
+- question: What does removing a role do to its users, its children and a new role of the same name?
+  goodAnswer: Users lose it, children lose the link, and what they reached only through it is gone. A new role with the same name starts empty and nobody holds it.
+  stage: changes
+  push: >-
+    A child reached doc write only through the removed role, and holds doc read from another parent too. What does it have afterwards?
+  figures: [role, reach]
+followUps:
+- question: Roles change while the system is in use. Checks must stay fast and must never answer from old data. What do you do?
+  goodAnswer: Work out what a role gets through its parents once, keep it, and throw it away on every change. Any one change clears the saved result for all roles. For threads, one lock around whole calls, or a read-write lock, keeps a check from storing a set that is already old.
+  twist: roles-change
+  figures: [cache]
+- question: A new kind of rule is needed, one that looks at the caller department. How do you add it?
+  goodAnswer: A new condition class with its own method, and one more name where rules are made. The check, the graph and the order of settling stay as they are. The department must come from somewhere, so the request carries it and a call sets it.
+  twist: new-rule-type
+  figures: [classes:rules]
+- question: Resources are now folders, and a grant on a folder covers everything inside it. What changes?
+  goodAnswer: Matching a permission becomes a question about the path, and it belongs in the permission. Rules should share that one test. Roles, the order of settling and the graph stay the same.
+  twist: resource-tree
+  figures: [check]
+- question: A user should hold a role only until a given time. Where does that go?
+  goodAnswer: An assignment gets an end time, and the time is passed down to the question of which roles a user holds. The saved permission sets stay valid because they depend on roles, not on users.
+  twist: timed-assignment
+  figures: [classes]
+- question: Every decision must be recorded with what decided it. How would you add that?
+  goodAnswer: One added step in the decider, which already produces the reason. Check and why both go through it, so the record and the answer cannot differ.
+  twist: audit-trail
+  figures: [check]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A user with no roles is denied, a deny rule beats a star grant, and a change at a parent reaches its child on the very next check. Each guards a rule that is easy to break silently.
+  figures: [order]
+rubric:
+- dimension: modelling
+  strong: Finds a graph of roles, a rule with a pluggable condition, and one class that decides. Keeps users and resources as names.
+  weak: A User class and a Resource class with no behaviour, or one class that does everything.
+- dimension: extensibility
+  strong: A new kind of rule is a new class and one more name where rules are made. They can say which classes stay untouched for each change.
+  weak: Each new kind of rule or change edits check, and the order of settling is rebuilt in more than one place.
+- dimension: correctness
+  strong: Default deny, deny beats grants beats allow rules, ties by smallest id, each role counted once, loops refused, and the very next check correct after any change.
+  weak: Answers that depend on the order rules were added in, a walk that can loop, copied grants that go stale, or an hours window that mishandles midnight.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, the order of settling written once, and the phrase and the answer made in the same place.
+  weak: Copied matching tests, an answer and a reason worked out separately, and false passed between inner classes with no meaning.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks who wins when things disagree before drawing, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or draws logins and groups nobody asked for while the main check is unbuilt.
+neverReveal:
+- strategy
+- cache
+- cycle
+- revoke
+- audit
+- department
+- folder
+- RoleGraph
+- RuleSet
+- Decider
+- Condition
+- OwnerOnly
+- DuringHours
+interviewerNotes: 'The marks are in three places: whether one class settles every check in a written order, whether a role keeps its parents as names rather than copies of their grants, and whether a new kind of detail is a new class behind one method. Most candidates start with User and Resource classes; let them say it, then ask what a user does. Save time for the twists: the changing roles show whether anything saved can go stale, and the new kind of rule shows whether the decision is really in one place. In an implementation round keep to the stage that is open: do not hint at the next stage, and when a stage tests pass give the next stage in a sentence or two. If their code passes but the order of settling is spread across methods, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from the answer when nothing says yes: deny. Then ask what can say yes or no, and who wins when they disagree. Roles say yes, rules say yes or no, and a written order, deny rules, then grants, then allow rules, makes the winner the same every time. Keep a role parents as names, so a change at a parent reaches every child at once. Put the question of a detail in a small object behind one method, so a new kind of rule is a new class. The last idea is about speed: saving what a role gets through its parents makes checks quick, but every change must throw the saved result away.'
+  prerequisites:
+  - What an interface or a duck typed method lets a caller ignore
+  - Walking a graph with a set of nodes already visited
+  - Taking a number modulo another to find a minute of the day
+  analogies:
+  - 'A door with a guard: the guard checks the list of names first, then the rules of the building, and a ban beats every pass.'
+  - 'A family tree read upward: a child has what its parents have, and a parent has nothing from its children.'
+  practiceVariants:
+  - change: A new kind of rule that looks at one more detail of the request.
+    teaches: A new class behind one method, with the check left alone.
+  - change: A grant on a group of resources covers everything inside it.
+    teaches: Putting the matching question in the permission, so roles and rules do not change.
+  - change: Every decision is recorded with its reason.
+    teaches: One place that decides makes recording one added step.
+  lesson:
+    - ask: >-
+        Ann holds a role that grants read on a document, and a timed check asks whether she may read it. Follow that one call through the classes.
+      goal: >-
+        Follows the check from the front door to the part that settles it, then the rules and the roles, and says the answer comes back as a phrase the front door turns into true or false.
+      figures: [check]
+    - ask: >-
+        Open the graph of roles. What does it keep so it can say whether Ann may read the doc, and what does a star in a grant mean?
+      goal: >-
+        Names users holding role names and roles holding grants of a resource and an action, says anything not granted is denied, that a star in a grant matches anything there, and that a star written in a check is only text that matches a star.
+      figures: [check]
+    - ask: >-
+        Open the part that settles a check. Who answers a check, and what does it look at first?
+      goal: >-
+        Names one part that settles every check, turns away empty names and negative times first, then asks the rules and then the roles.
+      figures: [check]
+    - ask: >-
+        Roles now have parents. Should a child copy its parents' grants, or keep their names? What did that change touch?
+      goal: >-
+        Keeps the names, walks up with a set of roles seen, and joins the grants; says a copy goes wrong as soon as a parent changes, and that a new link is turned away when the walk up from the new parent reaches the role, so no later walk needs a guard.
+      figures: [classes:hierarchy, reach]
+    - ask: >-
+        One rule allows, another denies, and a role grants the same request. What did adding rules touch, and what is the answer, every time?
+      goal: >-
+        Adds a rule set, a rule, a request and a condition handed to each rule, and says deny rule, then grant, then allow rule, then deny default, and that the smallest id names the rule whatever order they were added in.
+      figures: [classes:rules, order]
+    - ask: >-
+        A short stop on a rule that holds only during some hours. When is a time inside, and what if the window runs past midnight?
+      goal: >-
+        Takes the minute of the day, includes the start and not the end, wraps when the start is above the end, and never holds when they are equal.
+      figures: [hours]
+    - ask: >-
+        Grants, links and roles can be taken away. What did that change touch, and what does removing a role do to its users and its children?
+      goal: >-
+        Says users and children lose it and what they reached only through it, a new role of that name starts empty, and the next check is right at once.
+      figures: [classes:changes, role]
+    - ask: >-
+        Checks must stay fast while roles change. What do you keep between checks, and when do you throw it away?
+      goal: >-
+        Saves each role's full set after one walk and drops every saved set on any change, and says why clearing all of them is right.
+      figures: [cache]
+safeWords:
+  - {for: "strategy", say: "a part behind one method that can be swapped"}
+  - {for: "cache", say: "the sets kept between checks"}
+  - {for: "cycle", say: "a role that becomes its own ancestor"}
+  - {for: "revoke", say: "taking a grant away"}
+  - {for: "audit", say: "a record of every decision"}
+  - {for: "folder", say: "a resource that holds others"}
+  - {for: "RoleGraph", say: "the part that keeps roles and their parents"}
+  - {for: "RuleSet", say: "the part that keeps the rules"}
+  - {for: "Decider", say: "the part that settles every check"}
+  - {for: "Condition", say: "what a rule looks at"}
+  - {for: "OwnerOnly", say: "the rule about the owner"}
+  - {for: "DuringHours", say: "the rule about the time of day"}

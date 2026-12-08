@@ -1,0 +1,1 @@
+Reach for the figures the lesson step or the deep dive names, and keep their groups' roles in order: a line that asks puts up the setup, and the answer group waits for a later line, once they've tried.

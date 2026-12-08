@@ -1,0 +1,411 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  request_id: r-7c09
+  page_ids: ["40213", "88170", "51902", "73318"]
+  positions: [1, 2, 3]
+  ranks: [1, 2, 41, 57]
+  shown_at: "2026-11-14 08:31"
+  stay_seconds: [6, 0, 214]
+  grades: [1, 3, 3, 2]
+  grade_low: 0
+  grade_high: 3
+  rater_ids: [rt-118, rt-542]
+  guidelines: v7
+  graded_at: "2026-11-10"
+  max_per_site: 2
+  query: rust on a bike chain
+  ctr_top: 31%
+  ctr_sixth: 6%
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one search from the browser to the pages that match}
+  - {id: labels, role: answer, label: what was clicked and what people graded}
+  - {id: positions, role: answer, label: where each result was shown}
+  - {id: features, role: answer, label: page signals kept fresh}
+  - {id: query, role: answer, label: reading the query}
+  - {id: score, role: answer, label: a full model on the best candidates}
+  - {id: rules, role: answer, label: rules on top}
+  - {id: learn, role: answer, label: learning each day}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Browser, kind: client, note: 'searches, reads, clicks'}
+    - {id: frontend, label: Front end, kind: edge, note: runs each step in turn, hover: Calls each stage in turn and applies the rules}
+    - id: index
+      label: Index shards
+      kind: search
+      note: finds matching pages
+      hover: Find matching pages and score them with the light model
+      compartments:
+      - title: for each search
+        lines:
+        - {text: every page that matches the query}
+        - {text: 'a cheap text-and-quality score keeps {{candidates}}'}
+        - {text: 'a light model keeps the best {{kept}}', reveal: score}
+    - {id: events, label: Event log, kind: queue, note: what was shown and done, hover: 'Results shown, clicks and stays, all under the request id', reveal: labels}
+    - {id: ratings, label: Rating tool, kind: service, lane: write, note: people grade pages, hover: People grade sampled query and page pairs, reveal: labels}
+    - id: warehouse
+      label: Example store
+      kind: storage
+      note: rows to learn from
+      hover: 'One row per result shown, joined a day later to what happened'
+      reveal: labels
+      compartments:
+      - title: each result shown
+        lines:
+        - {text: 'request id + page → clicked, stay, searched again', reveal: labels}
+        - {text: 'grades {{given.grade_low}} to {{given.grade_high}}, two people, guideline version', reveal: labels}
+        - {text: 'its place, and whether a swap put it there, with the chance', reveal: positions}
+        - {text: features as the ranker used them, reveal: features}
+    - {id: signals, label: Page signal jobs, kind: worker, lane: write, note: scores pages daily, hover: 'Quality, link and spam scores from the crawl, daily', reveal: features}
+    - {id: features, label: Feature store, kind: cache, note: page facts in memory, hover: Page signals kept in memory for serving, reveal: features}
+    - {id: query, label: Query service, kind: service, lane: read, note: works out what is meant, hover: 'Spelling, language and what kind of query it is', reveal: query}
+    - {id: ranker, label: Full ranker, kind: service, lane: read, note: orders the best pages, hover: Gradient-boosted trees trained so mistakes at the top cost most, reveal: score}
+    - {id: policy, label: Block and spam lists, kind: database, note: pages never to show, hover: A flagged page can't reach the first page whatever the model scores, reveal: rules}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: learns each day, hover: 'Trains on earlier weeks, checks the newest graded week and the spam set', reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: models that passed, hover: 'Keeps each version, so a bad one can be rolled back', reveal: learn}
+    edges:
+    - {from: client, to: frontend, label: sends the query}
+    - {from: frontend, to: index, label: asks for matching pages}
+    - {from: client, to: events, label: logs clicks and stays, async: true, reveal: labels}
+    - {from: events, to: warehouse, label: joins clicks to results, async: true, reveal: labels}
+    - {from: ratings, to: warehouse, label: adds people's grades, reveal: labels}
+    - {from: signals, to: features, label: writes page signals, reveal: features}
+    - {from: signals, to: index, label: puts small signals beside it, reveal: features}
+    - {from: frontend, to: query, label: asks what it means, reveal: query}
+    - {from: frontend, to: ranker, label: sends the best pages, reveal: score}
+    - {from: ranker, to: features, label: reads features, reveal: score}
+    - {from: ranker, to: events, label: logs the features it used, async: true, reveal: score}
+    - {from: frontend, to: policy, label: checks what may be shown, reveal: rules}
+    - {from: warehouse, to: trainer, label: feeds weeks of examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores models that passed, reveal: learn}
+    - {from: registry, to: ranker, label: sends the full model, reveal: learn}
+    - {from: registry, to: index, label: sends the light model, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Answering one search
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: frontend, of: diagram}
+    - {id: query, of: diagram}
+    - {id: index, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    messages:
+    - {from: client, to: frontend, label: search, detail: 'The browser sends "{{given.query}}" as request {{given.request_id}}, with the language, the country and the safe-search setting.'}
+    - {from: frontend, to: query, label: understand, detail: 'The front end asks what the query is: its spelling fixed, its language, and whether it wants one site, fresh news, a place nearby or a general answer.'}
+    - {from: query, to: frontend, label: its kind, reply: true, detail: The answer comes back as features the rankers read.}
+    - {from: frontend, to: index, label: match, detail: 'Every index shard finds its matching pages, cuts them with a cheap text-and-quality score, and scores the survivors with the light model over compact signals stored beside the index.'}
+    - {from: index, to: frontend, label: best pages, reply: true, detail: 'The survivors of the cheap score, about {{candidates}} in all, come back with their light scores, and the front end keeps the best {{kept}}.'}
+    - {from: frontend, to: ranker, label: 'score {{kept}}', detail: The front end sends the kept pages to the full ranker.}
+    - {from: ranker, to: features, label: features, detail: 'The ranker reads every page''s richer signals in one batch: quality, links, freshness, and how often it satisfied searchers before.'}
+    - {from: features, to: ranker, label: values, reply: true, detail: The feature store answers from memory.}
+    - {from: ranker, to: frontend, label: scores, reply: true, detail: 'The ranker scores each page and logs the features it used under the search''s request id: for the pages shown always, and for all {{kept}} on a sampled share of searches.'}
+    - {from: frontend, label: rules, detail: 'The front end drops blocked pages and near-duplicates, allows at most {{given.max_per_site}} results from one site, and keeps the top {{shown}}.'}
+    - {from: frontend, to: client, label: results, reply: true, detail: 'The browser shows the page, and every click on it carries request id {{given.request_id}}.'}
+
+- id: learn
+  form: sequence
+  title: Learning from clicks and grades
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: ratings, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: events, to: warehouse, label: join, async: true, detail: 'A day later, each result shown is joined to what happened: clicked, how long the searcher stayed, and any search again. In {{given.request_id}}, page {{given.page_ids[2]}} kept them {{given.stay_seconds[2]}} s.'}
+    - {from: ratings, to: warehouse, label: grades, detail: 'People grade sampled queries {{pages_per_graded_query}} deep, {{given.grade_low}} to {{given.grade_high}}, two to a pair: {{given.rater_ids[0]}} gave page {{given.page_ids[0]}} a {{given.grades[0]}}.'}
+    - {from: warehouse, to: trainer, label: examples, detail: The pipeline reads weeks of examples and every grade.}
+    - {from: trainer, label: train, detail: 'It trains on the earlier weeks, and checks the newest graded week, a set of known spam, and each kind of query apart.'}
+    - {from: trainer, to: registry, label: models, detail: 'Both models are stored only if they pass every check.'}
+    - {from: registry, to: ranker, label: deploy, detail: 'A daily refresh of the same design scores in the shadow of the live model, then serves a small share for a day under guardrails, then everyone. A new design or feature set also goes through the tests of step four first.'}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels joined later}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: shown, label: 'Results shown, with features served', kind: queue}
+    - {id: clicks, label: 'Clicks, stays and next searches', kind: queue}
+    - {id: join, label: Join by request id after a day, kind: step, reveal: labels}
+    - {id: clabels, label: Click labels with their place, kind: storage, reveal: labels}
+    - {id: ratings, of: diagram, reveal: labels}
+    - {id: warehouse, of: diagram, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: signals, of: diagram, reveal: features}
+    - {id: features, of: diagram, reveal: features}
+    - {id: qfeat, label: Query features at request time, kind: worker, reveal: features}
+    - {id: serve, label: Serving, kind: end, reveal: features}
+    edges:
+    - {from: shown, to: join}
+    - {from: clicks, to: join}
+    - {from: join, to: clabels}
+    - {from: clabels, to: warehouse}
+    - {from: ratings, to: warehouse}
+    - {from: warehouse, to: train}
+    - {from: signals, to: features}
+    - {from: features, to: serve}
+    - {from: qfeat, to: serve}
+    - {from: serve, to: shown, label: features as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds, from the logs and from people
+  reveal:
+  - {id: shown, role: answer, label: a result that was shown}
+  - {id: graded, role: answer, label: a pair that people graded}
+  network:
+    style: tables
+    nodes:
+    - id: results
+      label: results_shown
+      note: 'One row per page shown, and per page scored on a sampled share of searches. Features are the ones the ranker used, never looked up later.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: 'The search it was shown in, which holds the query'}
+        - {text: page_id, sub: bigint, badge: pk, note: The result}
+        - {text: position, sub: int, note: 'Its place on the page, counted from {{given.positions[0]}} at the top; empty if not shown'}
+        - {text: ranked, sub: int, note: Its place in the full model's order}
+        - {text: shown_at, sub: timestamp, note: When it was shown}
+        - {text: features, sub: 'map<string,float>', note: As the ranker used them at shown_at}
+        - {text: clicked, sub: boolean, note: Whether the searcher opened it}
+        - {text: stay_seconds, sub: int, note: 'Time on the page before coming back, {{given.stay_seconds[1]}} if not opened'}
+        - {text: searched_again, sub: boolean, note: The next search rewrote this one}
+        - {text: placed_by, sub: enum, note: 'ranker, swap or explore; a swap or explore logs its chance'}
+      - title: example rows
+        columns: [request_id, page_id, position, ranked, shown_at, features, clicked, stay_seconds, searched_again, placed_by]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.page_ids[0]}}', '{{given.positions[0]}}', '{{given.ranks[0]}}', '{{given.shown_at}}', '{…}', 'true', '{{given.stay_seconds[0]}}', 'false', ranker]
+        - cells: ['{{given.request_id}}', '{{given.page_ids[1]}}', '{{given.positions[1]}}', '{{given.ranks[1]}}', '{{given.shown_at}}', '{…}', 'false', '{{given.stay_seconds[1]}}', 'false', ranker]
+        - cells: ['{{given.request_id}}', '{{given.page_ids[2]}}', '{{given.positions[2]}}', '{{given.ranks[2]}}', '{{given.shown_at}}', '{…}', 'true', '{{given.stay_seconds[2]}}', 'false', explore]
+        - cells: ['{{given.request_id}}', '{{given.page_ids[3]}}', '', '{{given.ranks[3]}}', '{{given.shown_at}}', '{…}', 'false', '{{given.stay_seconds[1]}}', 'false', ranker]
+    - id: grades
+      label: grades
+      note: One row per person per pair. Scarce, so used for checking every model and as the strongest label.
+      reveal: graded
+      compartments:
+      - title: columns
+        lines:
+        - {text: query, sub: string, badge: pk, note: The normalized query}
+        - {text: page_id, sub: bigint, badge: pk, note: The page as the person saw it}
+        - {text: rater_id, sub: string, badge: pk, note: Who graded it}
+        - {text: grade, sub: int, note: 'From {{given.grade_low}}, no use, to {{given.grade_high}}, answers it fully'}
+        - {text: guidelines, sub: string, note: The version of the written guidelines}
+        - {text: graded_at, sub: date, note: When it was graded}
+      - title: example rows
+        columns: [query, page_id, rater_id, grade, guidelines, graded_at]
+        lines:
+        - cells: [rust on a bike chain, '{{given.page_ids[0]}}', '{{given.rater_ids[0]}}', '{{given.grades[0]}}', '{{given.guidelines}}', '{{given.graded_at}}']
+        - cells: [rust on a bike chain, '{{given.page_ids[1]}}', '{{given.rater_ids[1]}}', '{{given.grades[1]}}', '{{given.guidelines}}', '{{given.graded_at}}']
+
+- id: grades
+  form: row
+  title: One search, judged by clicks and by a person
+  reveal:
+  - {id: search, role: example, label: what one searcher did}
+  - {id: scored, role: answer, label: what each label says}
+  row:
+    strips:
+    - label: Where it was shown
+      cells:
+      - {text: first}
+      - {text: second}
+      - {text: third}
+      - {text: fourth}
+    - label: What the searcher did
+      cells:
+      - {text: clicked, sub: 'back in {{given.stay_seconds[0]}} s'}
+      - {text: no click, sub: read the snippet}
+      - {text: clicked, sub: 'stayed {{given.stay_seconds[2]}} s'}
+      - {text: no click, sub: never seen}
+    - label: Clicks as the label
+      reveal: scored
+      cells:
+      - {text: relevant, tone: bad}
+      - {text: not relevant, tone: bad}
+      - {text: relevant, tone: good}
+      - {text: not relevant, tone: bad}
+    - label: A person's grade
+      reveal: scored
+      cells:
+      - {text: '{{given.grades[0]}}', sub: 'of {{given.grade_high}}'}
+      - {text: '{{given.grades[1]}}', sub: 'of {{given.grade_high}}', tone: good}
+      - {text: '{{given.grades[2]}}', sub: 'of {{given.grade_high}}', tone: good}
+      - {text: '{{given.grades[3]}}', sub: 'of {{given.grade_high}}'}
+      then: Clicks get three of the four wrong
+
+- id: cascade
+  form: network
+  title: From the whole index to one page of results
+  reveal:
+  - {id: ends, role: setup, label: the index and the page}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: index, label: 'The index: {{corpus}}', kind: state}
+    - {id: retrieve, label: 'Retrieval: every page that matches', kind: step}
+    - {id: cheap, label: 'A cheap text-and-quality score keeps {{candidates}}', kind: step}
+    - {id: light, label: 'Light model on those: keeps {{kept}}', kind: step, reveal: stages}
+    - {id: full, label: 'Full pass: a large model orders them', kind: step, reveal: stages}
+    - {id: rules, label: 'Rules: blocked pages, duplicates, one site''s share', kind: step, reveal: stages}
+    - {id: page, label: 'The first page: {{shown}}', kind: end, tone: good}
+    edges:
+    - {from: index, to: retrieve}
+    - {from: retrieve, to: cheap}
+    - {from: cheap, to: light}
+    - {from: light, to: full}
+    - {from: full, to: rules}
+    - {from: rules, to: page}
+
+- id: timing
+  form: chart
+  title: Time to rank one search, by plan
+  caption: Time to rank one search on one core, for each plan, against ranking's share
+  reveal:
+  - {id: plans, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear, label: milliseconds}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Full model on every candidate, value: '{{one_pass_ms}}', tone: bad}
+      - {label: Ranking's share of the search, value: '{{rank_budget}}'}
+      - {label: Light model on every candidate, value: '{{light_ms}}'}
+      - {label: Full model on the pages kept, value: '{{rich_ms}}'}
+      - {label: Both passes, value: '{{two_pass_ms}}', tone: good}
+
+- id: spam
+  form: row
+  title: A page built to rank, against a better one
+  reveal:
+  - {id: pages, role: example, label: two pages for one query}
+  - {id: orders, role: answer, label: how each ranking orders them}
+  row:
+    strips:
+    - label: The page
+      cells:
+      - {text: A, sub: built to rank}
+      - {text: B, sub: a kept-up guide}
+    - label: Query words in the title
+      cells:
+      - {text: all of them}
+      - {text: most}
+    - label: Who links to it
+      cells:
+      - {text: many new sites}
+      - {text: long-trusted sites}
+    - label: What searchers do
+      cells:
+      - {text: click, sub: leave at once}
+      - {text: click less, sub: read for minutes}
+    - label: Text match alone
+      reveal: orders
+      cells:
+      - {text: A above B, tone: bad}
+    - label: With quality, links and stays
+      reveal: orders
+      cells:
+      - {text: B above A, tone: good}
+    - label: Once the spam check flags A
+      reveal: orders
+      cells:
+      - {text: A kept off the first page, tone: good}
+
+- id: positions
+  form: row
+  title: One page at two places in the list
+  reveal:
+  - {id: places, role: example, label: the same page shown first and sixth}
+  - {id: gap, role: answer, label: what the gap is made of}
+  row:
+    strips:
+    - label: Shown first
+      cells:
+      - {text: the same page}
+      - {text: 'clicked by {{given.ctr_top}}', tone: accent}
+    - label: Shown sixth
+      cells:
+      - {text: the same page}
+      - {text: 'clicked by {{given.ctr_sixth}}', tone: muted}
+    - label: What the gap is made of
+      reveal: gap
+      cells:
+      - {text: where it was shown, tone: accent}
+      - {text: nothing about the page}
+      then: Small random swaps of neighbours measure the place's share
+
+- id: fallback
+  form: sequence
+  title: When the full pass is late or a shard is slow
+  reveal:
+  - {id: late, role: answer, label: the full pass misses its timeout}
+  - {id: shard, role: answer, label: one index shard is slow}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: frontend, of: diagram}
+    - {id: index, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    messages:
+    - {from: client, to: frontend, label: search, detail: 'Request {{given.request_id}} searches for "{{given.query}}" at the evening peak.'}
+    - {from: frontend, to: index, label: match}
+    - {from: index, to: frontend, label: best pages, reply: true, detail: 'The best {{kept}} come back with their light scores.'}
+    - {from: frontend, to: ranker, label: 'score {{kept}}'}
+    - {from: ranker, to: features, label: features, lost: true, detail: 'The feature store is slow at the peak, and the full pass misses its timeout.'}
+    - {from: frontend, label: light order, detail: 'The front end does not wait. It applies the rules to the light pass''s order and keeps the top {{shown}}.'}
+    - {from: frontend, to: client, label: results, reply: true, detail: 'A little worse, and on time. Every miss is counted per minute, and an alarm goes off when they climb.'}
+    - {from: frontend, to: index, label: match, reveal: shard, detail: 'Another search, and one shard is slow to answer.'}
+    - {from: index, to: frontend, label: most shards, reply: true, reveal: shard, detail: 'The front end reads the slow shard''s replica; if that is slow too, it goes on without the shard and logs the gap, rather than wait for the slowest one.'}
+    - {from: frontend, to: client, label: results, reply: true, reveal: shard, detail: 'The page is on time, missing only what that shard alone held.'}
+
+- id: rollback
+  form: sequence
+  title: When the logs stop or a bad model gets out
+  reveal:
+  - {id: held, role: answer, label: the logs stop arriving}
+  - {id: back, role: answer, label: a new model goes wrong}
+  sequence:
+    actors:
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: events, to: warehouse, label: few clicks, async: true, detail: 'Clicks stop arriving for some hours, and joined examples per hour fall far below the usual count.'}
+    - {from: warehouse, to: trainer, label: examples}
+    - {from: trainer, label: holds, detail: 'Search carries on with the live model. No new model is promoted until the gap is filled and joined again.'}
+    - {from: registry, to: ranker, label: deploys, reveal: back, detail: 'Another day a new model passes its gates and goes out.'}
+    - {from: ranker, label: goes wrong, reveal: back, detail: 'Its score spread collapses, spam hits on the first page jump, or results change far more than they did in shadow.'}
+    - {from: registry, to: ranker, label: rolls back, reveal: back, detail: 'The registry puts back the previous model, and search is served by it again.'}

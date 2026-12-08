@@ -1,0 +1,73 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: orders_per_day, label: Orders placed on a trading day, value: 10000000, unit: orders/day}
+    - {id: trading_s, label: Seconds in the trading window, value: 23400, unit: s}
+    - {id: trading_days_year, label: Trading days in a year, value: 252, unit: days}
+    - {id: peak_factor, label: Peak order rate over the average, value: 10}
+    - {id: cancel_share, label: Orders that get a cancel request, value: 30, unit: '%'}
+    - {id: fills_per_order, label: Fills for each order on average, value: 1.5, unit: fills}
+    - {id: ledger_rows_per_order, label: Ledger rows an order writes for its reserve and release, value: 2, unit: rows}
+    - {id: ledger_rows_per_fill, label: Ledger rows each fill writes, value: 4, unit: rows}
+    - {id: ledger_row_bytes, label: Bytes of one ledger row, value: 200, unit: bytes}
+    - {id: audit_events_per_order, label: Audit events kept for one order, value: 6, unit: events}
+    - {id: audit_event_bytes, label: Bytes of one audit event, value: 500, unit: bytes}
+    - {id: retention_years, label: Years the trail is kept, value: 7, unit: years}
+    - {id: exchange_session_s, label: Messages one exchange session accepts at most, value: 2000, unit: msgs/s}
+    - {id: exchange_util, label: Share of a session we plan to use, value: 70, unit: '%'}
+    - {id: log_partition_s, label: Writes one log partition takes at most, value: 2000, unit: writes/s}
+    - {id: ledger_shard_s, label: Rows one ledger shard takes at most, value: 5000, unit: rows/s}
+    - {id: store_util, label: Share of a log or ledger node we plan to use, value: 50, unit: '%'}
+    - {id: ack_wait_s, label: Longest we wait for the exchange to acknowledge, value: 2, unit: s}
+    - {id: avg_order_value, label: Average value of one order, value: 1500, unit: dollars}
+    - {id: collar_pct, label: Extra cash held on a market buy, value: 5, unit: '%'}
+    - {id: symbols, label: Listed symbols we show prices for, value: 8000, unit: symbols}
+    - {id: feed_msgs_s, label: Price messages from the feed at peak, value: 400000, unit: msgs/s}
+    - {id: viewers, label: Customers watching prices at peak, value: 1000000, unit: customers}
+    - {id: watched, label: Symbols each customer watches, value: 5, unit: symbols}
+    - {id: push_per_s, label: Updates pushed to a customer for one symbol, value: 1, unit: updates/s}
+    - {id: gateway_s, label: Messages one price gateway sends at most, value: 50000, unit: msgs/s}
+    - {id: gateway_util, label: Share of a gateway we plan to use, value: 60, unit: '%'}
+  formulas:
+    - {id: avg_orders_s, label: Orders per second in the trading window on average, formula: orders_per_day / trading_s, unit: orders/s}
+    - {id: peak_orders_s, label: Orders per second at the open, formula: avg_orders_s * peak_factor, unit: orders/s}
+    - {id: cancels_s, label: Cancel requests per second at peak, formula: peak_orders_s * cancel_share / 100, unit: cancels/s}
+    - {id: order_msgs_s, label: Messages to the exchange per second at peak, formula: peak_orders_s + cancels_s, unit: msgs/s}
+    - {id: fills_s, label: Fills per second at peak, formula: peak_orders_s * fills_per_order, unit: fills/s}
+    - {id: exchange_sessions, label: 'Exchange sessions needed, with one spare', formula: ceil(order_msgs_s / (exchange_session_s * exchange_util / 100)) + 1, unit: sessions}
+    - {id: unknown_orders, label: Orders with no answer yet if the exchange stalls, formula: order_msgs_s * ack_wait_s, unit: orders}
+    - {id: log_partitions, label: 'Log partitions for orders and cancels, with one spare', formula: ceil(order_msgs_s / (log_partition_s * store_util / 100)) + 1, unit: partitions}
+    - {id: ledger_rows_s, label: Ledger rows written per second at peak, formula: peak_orders_s * (ledger_rows_per_order + fills_per_order * ledger_rows_per_fill), unit: rows/s}
+    - {id: ledger_shards, label: 'Ledger shards needed, with one spare', formula: ceil(ledger_rows_s / (ledger_shard_s * store_util / 100)) + 1, unit: shards}
+    - {id: ledger_rows_day, label: Ledger rows written on a trading day, formula: orders_per_day * (ledger_rows_per_order + fills_per_order * ledger_rows_per_fill), unit: rows/day}
+    - {id: ledger_bytes_total, label: Ledger bytes kept over the retention period, formula: ledger_rows_day * ledger_row_bytes * trading_days_year * retention_years, unit: bytes}
+    - {id: audit_bytes_day, label: Audit bytes written on a trading day, formula: orders_per_day * audit_events_per_order * audit_event_bytes, unit: bytes/day}
+    - {id: audit_bytes_total, label: Audit bytes kept over the retention period, formula: audit_bytes_day * trading_days_year * retention_years, unit: bytes}
+    - {id: extra_hold, label: Extra cash held on one market buy, formula: avg_order_value * collar_pct / 100, unit: dollars}
+    - {id: raw_symbol_rate, label: Feed messages per symbol on average, formula: feed_msgs_s / symbols, unit: msgs/s}
+    - {id: subs_per_symbol, label: Watchers of one symbol on average, formula: viewers * watched / symbols, unit: customers}
+    - {id: naive_out_s, label: Price messages per second if every tick is pushed, formula: viewers * watched * raw_symbol_rate, unit: msgs/s, aside: true}
+    - {id: throttled_out_s, label: Price messages per second at one push a symbol, formula: viewers * watched * push_per_s, unit: msgs/s}
+    - {id: cut_factor, label: How much the throttle cuts the push load, formula: naive_out_s / throttled_out_s, unit: x, aside: true}
+    - {id: gateways, label: 'Price gateways needed, with one spare', formula: ceil(throttled_out_s / (gateway_s * gateway_util / 100)) + 1, unit: gateways}
+rubric:
+  strong:
+    - Works out the order rate at the open and the fill and ledger rates that follow, and sizes the log and the ledger from them
+    - Reserves cash or shares in the same step that accepts the order, so two orders sent at once cannot spend the same money
+    - Gives every order its own id for the exchange, so a lost reply and a resend make one order
+    - Books each fill once by the exchange's execution id and releases the reserve by what remains unfilled
+    - Throttles prices per customer and watched symbol, and says what a slow phone receives
+    - Keeps an append-only trail from which any balance can be rebuilt
+  weak:
+    - Reads the balance, then writes the order in a separate call
+    - Resends an order after a timeout with nothing to make it one order
+    - Pushes every price tick to every phone
+    - Treats a cancel as done when it is sent, ignoring a fill that crossed it
+commonMistakes:
+  - Checking the balance and recording the order in two steps, so two orders both pass
+  - Resending an unanswered order with a new id, so the exchange runs it twice
+  - Booking a fill twice when the exchange repeats a message
+  - Releasing the whole reserve on a cancel while a partial fill is still being booked
+  - Pushing every price tick to every device and calling it live
+  - Keeping balances only as a number that is overwritten, with no entries to rebuild it from
+vocabulary: [limit order, market order, partial fill, reserve, ledger entry, sequence number, client order id, execution id, order book, market data feed, throttle, audit trail, reconciliation, collar]

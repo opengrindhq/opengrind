@@ -1,0 +1,474 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  upload_ids: [u-7c31, u-2b90, u-d4e8]
+  uploaded_at: '2026-11-12 21:15'
+  agreements: [1, 0.67, 1]
+  reports: 38
+  zero: 0
+  scores: [0.001, 0.02, 0.4, 0.9]
+  miss_cost: 100
+  review_cost: 0.5
+  review_residual: 5
+  wrong_block_cost: 20
+  ban_upload: u-5a07
+  reupload_id: u-e019
+  appeal_day: '2026-11-16'
+  label_versions: [1, 2]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole moderation system
+  reveal:
+  - {id: start, role: setup, label: one upload from the app to a decision}
+  - {id: people, role: answer, label: people who give verdicts}
+  - {id: log, role: answer, label: what each decision keeps}
+  - {id: sample, role: answer, label: a look at what was allowed}
+  - {id: known, role: answer, label: matching known banned media}
+  - {id: cheap, role: answer, label: small checks for each kind}
+  - {id: heavy, role: answer, label: a heavy model for the unsure}
+  - {id: rules, role: answer, label: cuts and the review limit}
+  - {id: train, role: answer, label: learning from verdicts}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: where people upload}
+    - {id: gateway, label: Upload API, kind: edge, note: asks and answers the app, hover: Calls each check in turn and answers the app}
+    - id: policy
+      label: Policy rules
+      kind: service
+      lane: read
+      note: what counts, and when
+      hover: Each policy's owner sets its cuts from what a mistake costs
+      compartments:
+      - title: kept here
+        lines:
+        - {text: "today's keyword rules"}
+        - {text: a cut for each policy, reveal: rules}
+        - {text: "the day's review quota", reveal: rules}
+        - {text: a reserve for the worst cases, reveal: rules}
+    - id: decisions
+      label: Decision log
+      kind: storage
+      note: every decision, as made
+      hover: Written before the app hears back, so a reply always has a record behind it
+      compartments:
+      - title: each upload decided
+        lines:
+        - {text: upload id and the action}
+        - {text: features as served, reveal: log}
+        - {text: scores and model versions, reveal: log}
+        - {text: its chance of being picked for a look, reveal: sample}
+    - {id: queue, label: Review queue, kind: queue, note: waiting for people, hover: Ordered by risk and how many people may see it, reveal: people}
+    - {id: labels, label: Labels, kind: storage, note: "people's verdicts", hover: 'Panel verdicts with their agreement, and a version an appeal can revise', reveal: people}
+    - {id: hashes, label: Hash bank, kind: cache, note: known banned media, hover: Fingerprints of removed media held in memory, reveal: known}
+    - {id: fast, label: Fast checks, kind: service, lane: read, note: quick scores per kind, hover: 'Small classifiers for text, images and video frames', reveal: cheap}
+    - {id: frames, label: Frame sampler, kind: worker, lane: read, note: picks a few frames, hover: Evenly spaced frames plus extra ones where the scene changes, reveal: cheap}
+    - {id: heavy, label: Heavy model, kind: service, lane: read, note: rereads the unsure, hover: 'Reads all kinds of an upload together, too costly for every upload', reveal: heavy}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: learns from verdicts, reveal: train}
+    - {id: registry, label: Models, kind: storage, note: models ready to serve, hover: 'Each kept with its data, feature and label versions', reveal: train}
+    edges:
+    - {from: client, to: gateway, label: sends an upload}
+    - {from: gateway, to: policy, label: asks what to do}
+    - {from: gateway, to: decisions, label: writes the decision}
+    - {from: decisions, to: queue, label: sends some to people, async: true, reveal: people}
+    - {from: queue, to: labels, label: saves verdicts, async: true, reveal: people}
+    - {from: decisions, to: labels, label: joins by upload id, reveal: log}
+    - {from: gateway, to: hashes, label: looks for a known copy, reveal: known}
+    - {from: gateway, to: fast, label: asks for scores, reveal: cheap}
+    - {from: fast, to: frames, label: gets a few frames, reveal: cheap}
+    - {from: gateway, to: heavy, label: sends the unsure, reveal: heavy}
+    - {from: labels, to: trainer, label: gives examples, reveal: train}
+    - {from: trainer, to: registry, label: stores a new model, reveal: train}
+    - {from: registry, to: fast, label: puts it to work, reveal: train}
+    - {from: registry, to: heavy, label: puts it to work, reveal: train}
+    - {from: trainer, to: hashes, label: adds new fingerprints, reveal: train}
+    - {from: gateway, to: queue, label: sends appeals, reveal: train}
+
+- id: serve
+  form: sequence
+  title: Deciding one upload
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: hashes, of: diagram}
+    - {id: fast, of: diagram}
+    - {id: heavy, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: decisions, of: diagram}
+    frames:
+    - {id: unsure, label: only for unsure uploads, kind: opt}
+    messages:
+    - {from: gateway, label: '{{given.upload_ids[0]}}', detail: 'The app posts the video. The API gives it the upload id {{given.upload_ids[0]}}, which every later record carries, and the clock for the deadline starts.'}
+    - {from: gateway, to: hashes, label: 'known?', detail: 'The upload is matched against the bank of known banned media, held in memory on the node.'}
+    - {from: hashes, to: gateway, label: none, reply: true, detail: 'The bank holds fingerprints that survive re-encoding and small edits, and answers with the nearest one within a set distance, or none. Heavy crops and overlays still slip past, so no match settles nothing.'}
+    - {from: gateway, to: fast, label: score it, detail: 'The API sends the upload to the small check for its kind. For a video, the frame sampler decodes it and picks {{frames_per_video}} spaced evenly, plus extra frames at scene changes.'}
+    - {from: fast, to: gateway, label: unsure, reply: true, detail: 'Each policy gets a chance of violation, and a video takes the largest score over its frames. This one lands in the unsure zone.'}
+    - {from: gateway, to: heavy, label: reread, frame: unsure, detail: 'Only uploads the small checks cannot settle, about {{heavy_pct}} of them, go to the heavy model.'}
+    - {from: heavy, to: gateway, label: '{{given.scores[0]}}', reply: true, frame: unsure, detail: 'It reads the frames, the caption and the sound together and returns new scores. The highest is {{given.scores[0]}}.'}
+    - {from: gateway, to: policy, label: 'decide?', detail: 'Policy takes the largest scaled risk, applies each policy cut and the review quota.'}
+    - {from: policy, to: gateway, label: allow, reply: true, detail: 'The score is under every cut, so it proposes allow. A higher one would hold it for review or block it.'}
+    - {from: gateway, to: decisions, label: write it, detail: 'The decision, the features served and the model versions are written before anyone is told.'}
+    - {from: decisions, to: gateway, label: written, reply: true, detail: 'A successful write permits the reply. A held item would reach the review queue later, without holding up the reply.'}
+    - {from: gateway, label: answers, detail: 'The app gets the action within {{deadline_ms}} of the upload. Allowed uploads publish at once.'}
+
+- id: late
+  form: sequence
+  title: When the heavy model is late
+  reveal:
+  - {id: late, role: answer, label: the deadline passes first}
+  - {id: after, role: answer, label: the scores arrive}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: heavy, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: decisions, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: '{{given.upload_ids[0]}}', detail: 'The video arrives at peak. The small checks are unsure, so it goes on to the heavy model.'}
+    - {from: gateway, to: heavy, label: reread, detail: "The heavy model's queue is deep, and the scores do not come back in time."}
+    - {from: gateway, label: time is up, detail: 'The {{deadline_ms}} allowed has passed with no heavy scores.'}
+    - {from: gateway, to: policy, label: no answer yet, detail: 'The API asks policy what to do with an upload it could not finish.'}
+    - {from: policy, to: gateway, label: hold it, reply: true, detail: 'Running out of time never turns an upload into an allow. It is held out of public view.'}
+    - {from: gateway, to: decisions, label: held for time, detail: 'The hold is written, with the reason, so the share held for time can be watched.'}
+    - {from: gateway, to: client, label: being checked, reply: true, detail: 'The uploader sees it is being checked. Nobody else sees it yet.'}
+    - {from: heavy, to: gateway, label: '{{given.scores[0]}}', reply: true, reveal: after, detail: 'The scores come a moment later.'}
+    - {from: gateway, to: policy, label: 'what to do now?', reveal: after, detail: 'Policy decides as it would have, with the same cuts.'}
+    - {from: policy, to: gateway, label: allow, reply: true, reveal: after, detail: 'The score is under every cut, so the video is allowed.'}
+    - {from: gateway, to: decisions, label: allowed late, reveal: after, detail: 'The new action is written next to the hold, never over it.'}
+    - {from: gateway, to: client, label: published, reply: true, reveal: after, detail: 'The video publishes, a little later than most.'}
+
+- id: learn
+  form: sequence
+  title: Turning verdicts into a new model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: decisions, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: labels, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: fast, of: diagram}
+    messages:
+    - {from: decisions, to: labels, label: '{{given.upload_ids[1]}} as scored', async: true, detail: 'Each decision brings the features that were served, the scores, the action and the model versions.'}
+    - {from: queue, to: labels, label: '{{given.agreements[1]}} agree', async: true, detail: 'Reviewer verdicts join by upload id. A held item trains once its review is done; appeal reversals and late reports only revise a label with a new version.'}
+    - {from: labels, to: trainer, label: examples, detail: 'The trainer takes time-separated examples and keeps the real rate for its test.'}
+    - {from: trainer, to: registry, label: a candidate, detail: 'It stores the model with its data, feature and label versions. Nothing uploaders see has changed yet.'}
+    - {from: registry, to: fast, label: deploy, detail: 'After a shadow run the model goes to a small share of traffic, then to everyone. The heavy model is deployed the same way.'}
+
+- id: verdicts
+  form: sequence
+  title: What a verdict changes later
+  reveal:
+  - {id: ban, role: answer, label: a held image is confirmed}
+  - {id: appeal, role: answer, label: the block is overturned on appeal}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: hashes, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: labels, of: diagram}
+    - {id: trainer, of: diagram}
+    messages:
+    - {from: queue, to: labels, label: '{{given.ban_upload}} banned', detail: 'Two reviewers confirm the held image breaks the violence policy, and it stays blocked. The verdict is saved as label version {{given.label_versions[0]}}.'}
+    - {from: labels, to: trainer, label: a ban, detail: 'The trainer hears of every confirmed ban as it is saved, not at the next training run.'}
+    - {from: trainer, to: hashes, label: add it, detail: 'Within minutes the image is in the bank of known banned media.'}
+    - {from: client, to: gateway, label: '{{given.reupload_id}}', detail: 'Someone uploads the same image again, re-encoded.'}
+    - {from: gateway, to: hashes, label: 'known?', detail: 'The first check matches it.'}
+    - {from: hashes, to: gateway, label: a match, reply: true, detail: 'The fingerprint survives the re-encode.'}
+    - {from: gateway, to: client, label: blocked, reply: true, detail: 'The copy is stopped without any model or person.'}
+    - {from: client, to: gateway, label: appeal, reveal: appeal, detail: 'On {{given.appeal_day}} the first uploader appeals the block.'}
+    - {from: gateway, to: queue, label: look again, reveal: appeal, detail: 'Appeals come out of the same review quota.'}
+    - {from: queue, to: labels, label: 'clean, v{{given.label_versions[1]}}', reveal: appeal, detail: 'A new panel reverses the block. The label is not overwritten: version {{given.label_versions[1]}} says clean, and version {{given.label_versions[0]}} stays for the runs that used it.'}
+    - {from: labels, to: trainer, label: reversed, reveal: appeal, detail: 'The slice the reversal touches is retrained on the new version.'}
+    - {from: trainer, to: hashes, label: take it out, reveal: appeal, detail: 'Its fingerprint leaves the bank, or every copy would still be blocked.'}
+    - {from: gateway, to: client, label: published, reply: true, reveal: appeal, detail: 'The image is restored.'}
+
+- id: load
+  form: chart
+  title: Accelerators needed at peak, to scale
+  caption: What each way of checking would need at peak traffic
+  reveal:
+  - {id: sizes, role: answer, label: checking everything}
+  - {id: staged, role: answer, label: checking in stages}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: All small checks, value: '{{cheap_accelerators_peak}}', reveal: staged}
+      - {label: Heavy model on the unsure share, value: '{{heavy_accelerators_peak}}', tone: accent, reveal: staged}
+      - {label: Heavy model on every upload, value: '{{heavy_all_accelerators_peak}}'}
+      - {label: Every video frame scored, value: '{{dense_video_accelerators_peak}}'}
+
+- id: pipeline
+  form: network
+  title: From decisions and verdicts to examples
+  caption: How logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what is logged and reported}
+  - {id: labels, role: answer, label: verdicts joined after they settle}
+  - {id: features, role: answer, label: features as they were served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Decision log, kind: queue}
+    - {id: verdict, label: Reviewer verdicts and appeals, kind: queue}
+    - {id: served, label: Features as served, kind: storage}
+    - {id: wait, label: Wait for the label window, kind: step, reveal: labels}
+    - {id: label, label: Panel verdict label, kind: storage, reveal: labels}
+    - {id: batch, label: Daily account features, kind: worker, reveal: features}
+    - {id: fresh, label: Live counts and hash version, kind: worker, reveal: features}
+    - {id: join, label: Join by upload id, kind: step, reveal: features}
+    - {id: example, label: Training example, kind: storage, reveal: features}
+    - {id: train, label: Train and test, kind: end, reveal: features}
+    edges:
+    - {from: log, to: served}
+    - {from: log, to: wait}
+    - {from: verdict, to: wait}
+    - {from: wait, to: label}
+    - {from: batch, to: served}
+    - {from: fresh, to: served}
+    - {from: served, to: join}
+    - {from: label, to: join}
+    - {from: join, to: example}
+    - {from: example, to: train}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: upload_examples
+      note: One row per upload. Features are the ones logged when it was decided, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: upload_id, sub: string, badge: pk, note: The upload}
+        - {text: kind, sub: enum, note: 'text, image or video'}
+        - {text: uploaded_at, sub: timestamp, note: When it arrived}
+        - {text: features, sub: 'map<string,float>', note: 'Hash result, scores, account signals at upload time'}
+        - {text: violence, sub: boolean, note: Label for the violence output}
+        - {text: sexual, sub: boolean, note: Label for the sexual content output}
+        - {text: harassment, sub: boolean, note: Label for the harassment output}
+        - {text: spam, sub: boolean, note: Label for the spam output}
+        - {text: agreement, sub: float, note: 'Share of the panel that agreed, used as a weight'}
+      - title: example rows
+        columns: [upload_id, kind, uploaded_at, features, violence, sexual, harassment, spam, agreement]
+        lines:
+        - cells: ['{{given.upload_ids[0]}}', video, '{{given.uploaded_at}}', '{…}', 'false', 'false', 'false', 'false', '{{given.agreements[0]}}']
+        - cells: ['{{given.upload_ids[1]}}', text, '{{given.uploaded_at}}', '{…}', 'false', 'false', 'true', 'false', '{{given.agreements[1]}}']
+        - cells: ['{{given.upload_ids[2]}}', image, '{{given.uploaded_at}}', '{…}', 'true', 'false', 'false', 'false', '{{given.agreements[2]}}']
+
+- id: labels
+  form: row
+  title: One video, scored under two labels
+  caption: One upload, and what each label would call it
+  reveal:
+  - {id: case, role: example, label: what happened to one video}
+  - {id: verdicts, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: 'upload {{given.upload_ids[0]}}'}
+      - {text: 'reports: {{given.reports}}', sub: from one group of accounts}
+      - {text: both reviewers allowed it}
+    - label: User reports as the label
+      reveal: verdicts
+      cells:
+      - {text: violation, tone: bad}
+      - {text: violation, tone: bad}
+      - {text: violation, tone: bad}
+    - label: Panel verdict as the label
+      reveal: verdicts
+      cells:
+      - {text: clean, tone: good}
+      - {text: clean, tone: good}
+      - {text: clean, tone: good}
+      then: A brigade of reports would teach the model to block good videos
+
+- id: selection
+  form: row
+  title: Which uploads ever get a verdict?
+  caption: Four uploads, and what the old system did with each
+  reveal:
+  - {id: old, role: example, label: what the old system did}
+  - {id: result, role: answer, label: who has a label}
+  row:
+    strips:
+    - label: What the old system did
+      cells:
+      - {text: held for review}
+      - {text: held for review}
+      - {text: allowed}
+      - {text: allowed}
+    - label: Does a verdict exist?
+      reveal: result
+      cells:
+      - {text: 'yes', tone: good}
+      - {text: 'yes', tone: good}
+      - {text: none, tone: muted}
+      - {text: none, tone: muted}
+      then: Only a random sample of allowed uploads can say what was missed
+
+- id: stages
+  form: network
+  title: From every upload to a decision
+  caption: Each stage sees fewer uploads and spends more on each
+  reveal:
+  - {id: ends, role: setup, label: all uploads and the outcome}
+  - {id: steps, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pool, label: 'All uploads, {{uploads_per_day}}', kind: state}
+    - {id: hash, label: 'Hash match on every upload', kind: step, reveal: steps}
+    - {id: cheap, label: 'Small check for its kind', kind: step, reveal: steps}
+    - {id: heavy, label: 'Heavy model on {{heavy_per_day}}', kind: step, reveal: steps}
+    - {id: policy, label: Policy thresholds, kind: step, reveal: steps}
+    - {id: review, label: 'Human review for {{review_band_per_day}}', kind: step, reveal: steps}
+    - {id: done, label: Allowed or blocked, kind: end, tone: good}
+    edges:
+    - {from: pool, to: hash}
+    - {from: hash, to: cheap}
+    - {from: cheap, to: heavy, label: unsure}
+    - {from: cheap, to: policy, label: clear}
+    - {from: heavy, to: policy}
+    - {from: policy, to: review, label: in the band}
+    - {from: policy, to: done}
+    - {from: review, to: done}
+
+- id: videopath
+  form: chart
+  title: A video's time against its deadline
+  caption: Two paths of one video, laid against the time allowed
+  reveal:
+  - {id: path, role: answer}
+  chart:
+    x: {kind: number, label: ms after the upload arrives}
+    bands:
+    - id: fastpath
+      label: Settled by small checks
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{video_fast_ms}}', label: 'hash, decode, frames, policy'}
+    - id: slowpath
+      label: Also sent to the heavy model
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{video_heavy_path_ms}}', label: 'small checks, then heavy'}
+    - id: limit
+      label: Deadline
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{deadline_ms}}', label: time allowed, tone: accent}
+
+- id: heads
+  form: network
+  title: From several outputs to one decision
+  caption: What the models predict, and how those predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the models read}
+  - {id: outputs, role: answer, label: what they predict and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Hash result, text, image and frame scores, account signals', kind: state}
+    - {id: shared, label: Small or heavy model, kind: step, reveal: outputs}
+    - {id: pviolence, label: Violence and sexual content, kind: step, reveal: outputs}
+    - {id: pharass, label: Harassment, kind: step, reveal: outputs}
+    - {id: pspam, label: Spam and other, kind: step, reveal: outputs}
+    - {id: score, label: 'One score: largest scaled risk', kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: pviolence}
+    - {from: shared, to: pharass}
+    - {from: shared, to: pspam}
+    - {from: pviolence, to: score}
+    - {from: pharass, to: score}
+    - {from: pspam, to: score}
+
+- id: thresholds
+  form: row
+  title: One policy's score and what it costs
+  reveal:
+  - {id: scores, role: example, label: four risk scores}
+  - {id: actions, role: answer, label: action bands and their costs}
+  row:
+    strips:
+    - label: Risk score
+      cells:
+      - {text: '{{given.scores[0]}}'}
+      - {text: '{{given.scores[1]}}'}
+      - {text: '{{given.scores[2]}}'}
+      - {text: '{{given.scores[3]}}'}
+    - label: Action
+      reveal: actions
+      cells:
+      - {text: allow}
+      - {text: review, tone: accent}
+      - {text: review, tone: accent}
+      - {text: block, tone: bad}
+    - label: Cuts between actions
+      reveal: actions
+      cells:
+      - {text: 'allow below {{given.allow_cut}}'}
+      - {text: 'review from {{given.allow_cut}}'}
+      - {text: 'review below {{given.block_cut}}'}
+      - {text: 'block from {{given.block_cut}}'}
+      then: Review also needs a place in the day's quota
+    - label: Illustrative costs
+      reveal: actions
+      cells:
+      - {text: 'allow {{given.miss_cost}}p'}
+      - {text: 'review {{given.review_cost}} + {{given.review_residual}}p'}
+      - {text: 'review {{given.review_cost}} + {{given.review_residual}}p'}
+      - {text: 'block {{given.wrong_block_cost}}(one minus p)'}
+  data:
+    derive:
+    - {name: allow_cut, formula: 'review_cost / (miss_cost - review_residual)'}
+    - {name: block_cut, formula: '(wrong_block_cost - review_cost) / (review_residual + wrong_block_cost)'}
+
+- id: reviewload
+  form: chart
+  title: A day of review work against the team
+  caption: Where review time goes, and what the team can finish
+  reveal:
+  - {id: work, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Held for review, value: '{{review_band_per_day}}'}
+      - {label: Random sample of allowed, value: '{{audit_per_day}}'}
+      - {label: Appeals of blocks, value: '{{appeals_per_day}}'}
+      - {label: All review work, value: '{{review_load}}', tone: accent}
+      - {label: Plan to stay under, value: '{{review_target}}'}
+      - {label: Most the team can finish, value: '{{review_capacity}}'}

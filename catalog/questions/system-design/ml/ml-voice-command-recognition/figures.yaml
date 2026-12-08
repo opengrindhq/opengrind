@@ -1,0 +1,443 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen value lives here. Sizes are estimates in solution.yaml, never here.
+given:
+  request_ids: [r-7c21, r-7c22, r-7c23]
+  said: [set a timer for ten minutes, dim the kitchen lights to half, what is the weather]
+  slot_values: ['10 min', 'kitchen, 50%']
+  repeat_gap: '5 s'
+  zero: 0
+  wake_cut: 0.8
+  probe_scores: [0.97, 0.88, 0.42, 0.05]
+  avg_success: '93%'
+  slice_success: ['96%', '91%', '95%', '74%']
+  floor: '85%'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole voice command system
+  reveal:
+  - {id: start, role: setup, label: one home command from the room to the action}
+  - {id: label, role: answer, label: what counts as done right}
+  - {id: data, role: answer, label: logs and audio becoming examples}
+  - {id: cloud, role: answer, label: what the speaker sends away}
+  - {id: wake, role: answer, label: what the wake cut leaves out}
+  - {id: profile, role: answer, label: what the home tells the tagger}
+  - {id: check, role: answer, label: training and checking each group}
+  - {id: learn, role: answer, label: new models reaching speakers}
+  - {id: outage, role: answer, label: when the cloud falls behind}
+  network:
+    style: system
+    nodes:
+    - {id: speaker, label: Speaker, kind: client, note: hears and answers}
+    - {id: wake, label: Wake word, kind: service, lane: read, note: listens for one phrase, hover: 'A small model that is always listening, at {{wake_core_pct}} of a core'}
+    - {id: device, label: Device recognizer, kind: service, lane: read, note: does home commands, hover: 'Timers, lights and volume with no network, with a score for how sure it is; the old phrase list stays as its fallback'}
+    - {id: events, label: Event log, kind: queue, note: what each command did, hover: 'Wake score, route, scores, intent, slots, whether the action ran and any repeat, under one request id', reveal: label}
+    - id: examples
+      label: Training examples
+      kind: storage
+      note: one command, judged
+      hover: Built from what was logged as served, never looked up later
+      reveal: label
+      compartments:
+      - title: each example
+        lines:
+        - {text: 'words, intent and slots from a person', reveal: label}
+        - {text: whole frame right → the label, reveal: label}
+        - {text: repeat or cancel → a hint only, reveal: label}
+        - {text: request id joins it all, reveal: data}
+        - {text: home and context as the tagger used them, reveal: data}
+        - {text: chance it was picked → its weight, reveal: data}
+        - {text: random whole days held out to test, reveal: check}
+    - id: samples
+      label: Audio samples
+      kind: storage
+      note: audio people shared
+      hover: 'Audio only from speakers whose owners opted in; access is restricted'
+      reveal: data
+      compartments:
+      - title: what is kept
+        lines:
+        - {text: opted-in homes only, reveal: data}
+        - {text: 'deleted after {{audio_retention_days}}', reveal: data}
+        - {text: snippets just under the wake cut, reveal: wake}
+    - {id: labeling, label: Labeling queue, kind: worker, lane: write, note: people write it down, hover: 'Transcripts and slot labels come back in about {{transcript_days}}', reveal: data}
+    - {id: gateway, label: Voice API, kind: edge, note: passes it to each stage, hover: Calls each cloud stage in turn and sheds load when the cloud is busy, reveal: cloud}
+    - {id: asr, label: Cloud recognizer, kind: service, lane: read, note: writes down the words, hover: 'Returns several ranked guesses of the words, not one', reveal: cloud}
+    - {id: nlu, label: Intent tagger, kind: service, lane: read, note: works out what was meant, reveal: cloud}
+    - {id: router, label: Action router, kind: service, lane: write, note: does what was asked, hover: Starts the timer or the light and says so, reveal: cloud}
+    - {id: profile, label: Home profile, kind: storage, note: rooms and device names, hover: 'A new plug or a renamed room is a change here, not a new model', reveal: profile}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains and checks groups, hover: Checks every accent and noise slice against its floor on the held-out random days, reveal: check}
+    - {id: registry, label: Models, kind: storage, note: keeps models that passed, reveal: check}
+    edges:
+    - {from: speaker, to: wake, label: sends room audio}
+    - {from: wake, to: device, label: wakes it up}
+    - {from: device, to: speaker, label: says it is done}
+    - {from: speaker, to: events, label: logs what happened, async: true, reveal: label}
+    - {from: events, to: examples, label: adds repeats and cancels, async: true, reveal: label}
+    - {from: events, to: samples, label: keeps shared audio, async: true, reveal: data}
+    - {from: events, to: labeling, label: picks what to write down, reveal: data}
+    - {from: samples, to: labeling, label: gives the audio, reveal: data}
+    - {from: labeling, to: examples, label: returns what was said, reveal: data}
+    - {from: device, to: gateway, label: sends it on when unsure, reveal: cloud}
+    - {from: gateway, to: asr, label: streams the audio, reveal: cloud}
+    - {from: gateway, to: nlu, label: passes the guesses, reveal: cloud}
+    - {from: gateway, to: router, label: asks for the action, reveal: cloud}
+    - {from: wake, to: samples, label: keeps a few it nearly woke for, async: true, reveal: wake}
+    - {from: profile, to: nlu, label: gives room names, reveal: profile}
+    - {from: examples, to: trainer, label: gives weighted examples, reveal: check}
+    - {from: trainer, to: registry, label: stores one that passed, reveal: check}
+    - {from: registry, to: wake, label: rolls out in stages, reveal: learn}
+    - {from: registry, to: device, label: rolls out in stages, reveal: learn}
+    - {from: registry, to: asr, label: sends the new model, reveal: learn}
+    - {from: registry, to: nlu, label: sends the new model, reveal: learn}
+    - {from: gateway, to: device, label: asks it to keep more, reveal: outage}
+
+- id: serve
+  form: sequence
+  title: Understanding one command
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: wake, of: diagram}
+    - {id: device, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: asr, of: diagram}
+    - {id: nlu, of: diagram}
+    - {id: router, of: diagram}
+    frames:
+    - {id: escalate, label: only when the device is unsure, kind: opt}
+    messages:
+    - {from: wake, to: device, label: '{{given.request_ids[1]}}', detail: 'The wake model hears the phrase in the room audio, and the device recognizer takes over the stream. The person says "{{given.said[1]}}".'}
+    - {from: device, label: recognize, detail: 'It reads the command for the fixed home grammar and attaches a score for how sure it is. A sure timer or light command is acted on here, with no network.'}
+    - {from: device, to: gateway, label: unsure, frame: escalate, detail: 'As soon as its partial result is unsure or outside the grammar, while the person is still talking, the device streams the audio buffered since the wake to the Voice API. About {{cloud_share_pct}} of commands go this way.'}
+    - {from: gateway, to: asr, label: audio, frame: escalate, detail: The API sends the audio to the cloud recognizer.}
+    - {from: asr, to: gateway, label: best guesses, reply: true, frame: escalate, detail: 'It returns several ranked guesses of the words, not one transcript.'}
+    - {from: gateway, to: nlu, label: the guesses, frame: escalate, detail: 'The tagger reads all the guesses with the home profile and picks one intent and its slot values.'}
+    - {from: nlu, to: gateway, label: 'dim_light, {{given.slot_values[1]}}', reply: true, frame: escalate, detail: 'It returns dim_light with {{given.slot_values[1]}}. Rules then turn spoken times, numbers and room names into fixed values.'}
+    - {from: gateway, to: router, label: dim it, frame: escalate, detail: The API sends the intent to the action router.}
+    - {from: router, to: gateway, label: done, reply: true, frame: escalate, detail: 'The router dims the kitchen lights to half and says so.'}
+    - {from: gateway, to: device, label: answer, reply: true, frame: escalate, detail: 'The answer goes back along the same hops to the speaker. The cloud path takes {{pipeline_ms}} from the end of speech.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what people said
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: speaker, of: diagram}
+    - {id: events, of: diagram}
+    - {id: labeling, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: speaker, to: events, label: '{{given.request_ids[1]}}', async: true, detail: '{{given.request_ids[1]}} logs its wake score, route, intent, slots, whether the action ran and any repeat, under its request id. The person said it again within {{given.repeat_gap}}. Opted-in speakers also send audio.'}
+    - {from: events, to: labeling, label: picked, detail: 'A random slice and the snippets just under the wake cut are picked. Of {{candidates_per_day}} that could be, only {{transcribe_capacity}} can be transcribed.'}
+    - {from: labeling, to: examples, label: dim_light, detail: 'About {{transcript_days}} later, people return the words and the slots, dim_light with {{given.slot_values[1]}}, joined by request id. The served frame matched, so the whole frame was right.'}
+    - {from: events, to: examples, label: repeated, async: true, detail: 'The repeat joins the same example as a column, even though the command was right. Repeats and cancels rank what to transcribe and are never the label.'}
+    - {from: examples, to: trainer, label: examples, detail: 'The trainer reads examples cut at event time minus the transcript delay, weighted by the logged pick chances.'}
+    - {from: trainer, to: registry, label: passed, detail: 'It checks the model on the random-slice set, by slice, and stores it only if it passes. Device models then roll out in stages.'}
+
+- id: outage
+  form: sequence
+  title: When the cloud falls behind at the evening peak
+  reveal:
+  - {id: down, role: answer, label: the cloud stops answering in time}
+  - {id: after, role: answer, label: what still works}
+  sequence:
+    numbered: true
+    actors:
+    - {id: speaker, of: diagram}
+    - {id: device, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: asr, of: diagram}
+    messages:
+    - {from: speaker, to: device, label: '{{given.request_ids[2]}}', detail: 'At the evening peak someone asks "{{given.said[2]}}". It is not a home command.'}
+    - {from: device, to: gateway, label: unsure, detail: 'The device is unsure, so it streams the audio to the Voice API.'}
+    - {from: gateway, to: asr, label: streams the audio, lost: true, detail: 'The cloud recognizer is overloaded and no answer comes back inside {{response_budget_ms}}. The alarms on p95 latency and on the share sent to the cloud fire.'}
+    - {from: gateway, to: device, label: keep more here, reply: true, reveal: after, detail: 'The Voice API sheds load: it tells speakers to lower their escalation cut for a short time, so more commands are answered on the device.'}
+    - {from: device, to: speaker, label: please try again, reply: true, reveal: after, detail: 'For a command it is not fairly sure of, the device says so and asks the person to try again, instead of leaving them waiting.'}
+    - {from: speaker, to: device, label: '{{given.request_ids[0]}}', reveal: after, detail: 'Next someone says "{{given.said[0]}}".'}
+    - {from: device, label: starts the timer, reveal: after, detail: 'Home commands never needed the cloud, so the timer starts as usual. If the device model itself were missing, the grammar matcher would still answer the fixed phrases.'}
+
+- id: load
+  form: chart
+  title: What people can transcribe, to scale
+  caption: Candidate utterances against what can be transcribed and picked at random
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Candidates for transcription, value: '{{candidates_per_day}}'}
+      - {label: People can transcribe, value: '{{transcribe_capacity}}', tone: accent}
+      - {label: Picked at random, value: '{{random_labeled_per_day}}', tone: good}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labelled examples
+  reveal:
+  - {id: logs, role: setup, label: what the speaker logs}
+  - {id: labels, role: answer, label: transcripts joined later}
+  - {id: features, role: answer, label: context and signals as served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram}
+    - {id: pick, label: Pick what to transcribe, kind: step, reveal: labels}
+    - {id: labeling, of: diagram, reveal: labels}
+    - {id: join, label: Join by request id, kind: step, reveal: labels}
+    - {id: examples, of: diagram, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: ctx, label: Context as served, kind: storage, reveal: features}
+    - {id: signal, label: Repeat and cancel signals, kind: step, reveal: features}
+    edges:
+    - {from: events, to: pick}
+    - {from: pick, to: labeling}
+    - {from: labeling, to: join, label: after two days}
+    - {from: join, to: examples}
+    - {from: examples, to: train}
+    - {from: events, to: ctx}
+    - {from: ctx, to: join}
+    - {from: events, to: signal}
+    - {from: signal, to: pick, label: rank}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: utterances
+      label: utterances
+      note: One row per command. The context is the values the tagger used for that request, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: The command}
+        - {text: heard_at, sub: timestamp, note: When it was spoken}
+        - {text: route, sub: enum, note: Device or cloud}
+        - {text: wake_score, sub: float, note: The wake model output}
+        - {text: phrase_said, sub: boolean, note: 'Label for the wake model: the phrase was said'}
+        - {text: context, sub: 'map<string,string>', note: 'Rooms, devices and time of day as served'}
+        - {text: transcript, sub: string, note: Label for the words}
+        - {text: intent, sub: enum, note: 'Label for the intent, or none'}
+        - {text: slots, sub: 'map<string,string>', note: Label for the slot values}
+        - {text: whole_frame, sub: boolean, note: 'Main label: the served intent and every slot match the annotation; it also trains the device''s sure score'}
+        - {text: repeated, sub: boolean, note: 'Noisy signal: repeat or cancel within {{given.repeat_gap}}'}
+        - {text: pick_chance, sub: float, note: The chance it was picked for transcription}
+      - title: example rows
+        columns: [request_id, transcript, intent, slots, whole_frame, repeated]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', '{{given.said[0]}}', set_timer, '{{given.slot_values[0]}}', 'true', 'false']
+        - cells: ['{{given.request_ids[1]}}', '{{given.said[1]}}', dim_light, '{{given.slot_values[1]}}', 'true', 'true']
+        - cells: ['{{given.request_ids[2]}}', '{{given.said[2]}}', get_weather, 'none', 'true', 'false']
+
+- id: command
+  form: row
+  title: Four commands, scored two ways
+  caption: Four commands in one evening, and what each label would call a success
+  reveal:
+  - {id: evening, role: example, label: what happened}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: timer set right, sub: 'said again after {{given.repeat_gap}}'}
+      - {text: wrong room dimmed, sub: person walked away}
+      - {text: lights on right, sub: no repeat}
+      - {text: right song, sub: 'cancelled, changed mind'}
+    - label: Repeat or cancel as the label
+      reveal: scored
+      cells:
+      - {text: failure, tone: bad}
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: failure, tone: bad}
+    - label: Whole-frame match as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: good}
+      - {text: failure, tone: good}
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+      then: The repeat and the silent walk-away are the two the signal gets wrong
+
+- id: selection
+  form: row
+  title: What the logs keep of three households
+  reveal:
+  - {id: homes, role: example, label: three things people did}
+  - {id: kept, role: answer, label: what is kept and what fixes the gap}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: said the phrase clearly, sub: opted-in home}
+      - {text: said it over the TV, sub: opted-in home}
+      - {text: said it clearly, sub: home that shares no audio}
+    - label: What the logs hold
+      reveal: kept
+      cells:
+      - {text: audio and a transcript, tone: good}
+      - {text: 'no audio, the wake word missed it', tone: bad}
+      - {text: timing and intent only, tone: muted}
+    - label: What fixes the gap
+      reveal: kept
+      cells:
+      - {text: a random slice with its chance logged}
+      - {text: snippets just under the wake cut}
+      - {text: top up the thin accent groups}
+      then: Sharing homes may still differ from the rest
+
+- id: tiers
+  form: network
+  title: Where each stage of a command runs
+  caption: Each stage, what it costs and where it runs
+  reveal:
+  - {id: room, role: setup, label: audio from the room}
+  - {id: device, role: answer, label: the stages on the speaker}
+  - {id: cloud, role: answer, label: the stage in the cloud}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: audio, label: Audio from the room, kind: state}
+    - {id: wake, label: 'Wake model: {{wake_core_pct}} of a core, always on', kind: step, reveal: device}
+    - {id: dev, label: 'Device recognizer: {{device_models_mb}} held in memory', kind: step, reveal: device}
+    - {id: sure, label: Sure and in the home grammar, kind: decision, reveal: device}
+    - {id: cloud, label: '{{cloud_share_pct}} of commands go to the cloud', kind: step, reveal: cloud}
+    - {id: done, label: Action starts, kind: end, tone: good, reveal: device}
+    edges:
+    - {from: audio, to: wake}
+    - {from: wake, to: dev, label: fired}
+    - {from: dev, to: sure}
+    - {from: sure, to: done, label: 'yes'}
+    - {from: sure, to: cloud, label: 'no'}
+    - {from: cloud, to: done}
+
+- id: budget
+  form: chart
+  title: A command's cloud path against its deadline
+  caption: Steps from the end of speech to the action, in order
+  reveal:
+  - {id: path, role: answer}
+  chart:
+    x: {kind: number, label: ms after the speaker stops}
+    bands:
+    - id: cloud
+      label: Cloud path
+      ends: half
+      spans:
+      - {id: stop, start: '{{given.zero}}', end: '{{endpoint_ms}}', label: Speech ended}
+      - {id: net, start: '{{endpoint_ms}}', end: '{{t_network_end}}', label: Network}
+      - {id: asr, start: '{{t_network_end}}', end: '{{t_asr_end}}', label: Recognition}
+      - {id: tag, start: '{{t_asr_end}}', end: '{{t_nlu_end}}', label: Tagging}
+      - {id: act, start: '{{t_nlu_end}}', end: '{{pipeline_ms}}', label: Action}
+    - id: limit
+      label: Deadline
+      ends: half
+      spans:
+      - {id: allowed, start: '{{given.zero}}', end: '{{response_budget_ms}}', label: Allowed time, tone: accent}
+
+- id: models
+  form: network
+  title: From audio to an intent with slots
+  caption: What the tagger reads and what it returns
+  reveal:
+  - {id: inputs, role: setup, label: what is known of the speaker and the home}
+  - {id: chain, role: answer, label: how the pieces connect}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: audio, label: Audio frames, kind: state}
+    - {id: profile, label: 'Home profile: rooms and devices', kind: state}
+    - {id: recog, label: Streaming recognizer, kind: step, reveal: chain}
+    - {id: guesses, label: Several ranked guesses of the words, kind: step, reveal: chain}
+    - {id: tagger, label: Intent tagger, kind: step, reveal: chain}
+    - {id: rules, label: Rules fix times and numbers, kind: step, reveal: chain}
+    - {id: out, label: One intent and its slots, kind: end, tone: good, reveal: chain}
+    edges:
+    - {from: audio, to: recog}
+    - {from: recog, to: guesses}
+    - {from: guesses, to: tagger}
+    - {from: profile, to: tagger}
+    - {from: tagger, to: rules}
+    - {from: rules, to: out}
+
+- id: wake
+  form: row
+  title: Four snippets against one wake cut
+  caption: Four snippets with their wake scores, and what a cut does to each
+  reveal:
+  - {id: snippets, role: example, label: what was heard and its score}
+  - {id: cut, role: answer, label: the cut and its two costs}
+  row:
+    strips:
+    - label: What was heard
+      cells:
+      - {text: clear phrase}
+      - {text: TV sounds close}
+      - {text: far-away phrase}
+      - {text: kitchen noise}
+    - label: Wake score
+      cells:
+      - {text: '{{given.probe_scores[0]}}'}
+      - {text: '{{given.probe_scores[1]}}'}
+      - {text: '{{given.probe_scores[2]}}'}
+      - {text: '{{given.probe_scores[3]}}'}
+    - label: Verdict at the cut
+      reveal: cut
+      cells:
+      - {text: accepted, tone: good}
+      - {text: accepted by mistake, tone: bad}
+      - {text: rejected by mistake, tone: bad}
+      - {text: rejected, tone: good}
+      then: 'Accept at or above {{given.wake_cut}}'
+
+- id: slices
+  form: row
+  title: Success in four slices against the average
+  reveal:
+  - {id: slices, role: example, label: four accent and noise slices}
+  - {id: results, role: answer, label: results and the floor}
+  row:
+    strips:
+    - label: Slice
+      cells:
+      - {text: 'Accent A, quiet'}
+      - {text: 'Accent A, TV on'}
+      - {text: 'Accent B, quiet'}
+      - {text: 'Accent B, far-field'}
+    - label: Whole-frame success
+      reveal: results
+      cells:
+      - {text: '{{given.slice_success[0]}}', tone: good}
+      - {text: '{{given.slice_success[1]}}', tone: good}
+      - {text: '{{given.slice_success[2]}}', tone: good}
+      - {text: '{{given.slice_success[3]}}', tone: bad}
+    - label: Overall and the floor
+      reveal: results
+      cells:
+      - {text: 'overall {{given.avg_success}}'}
+      - {text: 'floor for every slice {{given.floor}}'}
+      - {text: '{{slice_examples}} per slice'}
+      then: One failing slice can hide inside a good average

@@ -1,0 +1,79 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: events_per_day, label: Platform events on a usual day, value: 400000000, unit: events/day}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 3}
+    - {id: segment_series, label: Region and product series watched, value: 50000, unit: series}
+    - {id: account_series, label: Per-account series watched, value: 5000000, unit: series}
+    - {id: window_seconds, label: Length of one scoring window, value: 60, unit: s}
+    - {id: history_days, label: Days of history kept to learn the weekly shape, value: 56, unit: days}
+    - {id: detect_target_s, label: Time allowed from incident start to alert, value: 300, unit: s}
+    - {id: pipeline_lag_s, label: Delay from event to a closed window, value: 30, unit: s}
+    - {id: persistence_windows, label: Flagged windows in a row before an alert, value: 3, unit: windows}
+    - {id: cheap_us, label: Time to score one window with the cheap pass, value: 20, unit: µs}
+    - {id: heavy_ms, label: Time to score one window with the heavy model, value: 20, unit: ms}
+    - {id: flag_pct, label: Windows the cheap pass hands on, value: 1, unit: '%'}
+    - {id: ops_capacity, label: Alerts the ops team can read in a day, value: 60, unit: alerts/day}
+    - {id: alert_utilization, label: Share of that capacity we plan to use, value: 80, unit: '%'}
+    - {id: incidents_per_month, label: Incidents that get a ticket each month, value: 30, unit: incidents}
+    - {id: label_months, label: Months of tickets kept for tuning and judging, value: 12, unit: months}
+    - {id: series_per_incident, label: Series an incident touches, value: 12, unit: series}
+    - {id: incident_seconds, label: How long an incident lasts, value: 2700, unit: s}
+    - {id: mark_pct, label: Alerts an operator marks useful or noise, value: 90, unit: '%'}
+    - {id: replay_days, label: Days of history replayed to judge a detector, value: 365, unit: days}
+    - {id: replay_cores, label: Cores given to a replay run, value: 1000, unit: cores}
+    - {id: state_bytes, label: Baseline state kept for one series, value: 2000, unit: bytes}
+    - {id: point_bytes, label: Bytes for one stored metric point, value: 16, unit: bytes}
+    - {id: new_series_per_day, label: New account series starting each day, value: 20000, unit: series/day}
+    - {id: cold_days, label: Days before an account has a baseline of its own, value: 28, unit: days}
+  formulas:
+    - {id: avg_events_per_sec, label: Events per second on average, formula: 'events_per_day / DAY', unit: events/s}
+    - {id: peak_events_per_sec, label: Events per second at peak, formula: 'avg_events_per_sec * peak_factor', unit: events/s}
+    - {id: total_series, label: Series scored in every window, formula: 'segment_series + account_series', unit: series}
+    - {id: windows_per_day, label: Series windows scored each day, formula: 'total_series * DAY / window_seconds', unit: windows/day}
+    - {id: scores_per_sec, label: Scores needed each second, formula: 'total_series / window_seconds', unit: scores/s}
+    - {id: cheap_cores, label: Cores to run the cheap pass on every series, formula: 'scores_per_sec * cheap_us / 1000000', unit: cores}
+    - {id: heavy_all_cores, label: Cores if the heavy model scored every series, formula: 'scores_per_sec * heavy_ms / 1000', unit: cores}
+    - {id: heavy_flagged_per_sec, label: Windows the heavy model sees each second, formula: 'scores_per_sec * flag_pct / 100', unit: windows/s}
+    - {id: heavy_cores, label: Cores for the heavy model on flagged windows, formula: 'heavy_flagged_per_sec * heavy_ms / 1000', unit: cores}
+    - {id: earliest_alert_s, label: Earliest alert after an incident starts, formula: 'persistence_windows * window_seconds + pipeline_lag_s', unit: s}
+    - {id: detect_headroom_s, label: Target time left after the earliest alert, formula: 'detect_target_s - earliest_alert_s', unit: s}
+    - {id: alert_budget, label: Alerts planned per day, formula: 'ops_capacity * alert_utilization / 100', unit: alerts/day}
+    - {id: spare_reads, label: Reads left under capacity each day, formula: 'ops_capacity - alert_budget', unit: reads/day}
+    - {id: windows_per_alert, label: Windows scored for each alert the budget allows, formula: 'windows_per_day / alert_budget', unit: windows/alert}
+    - {id: persistent_flags_per_day, label: Runs of flags per day if windows were independent, formula: 'windows_per_day * (flag_pct / 100) ** persistence_windows', unit: runs/day}
+    - {id: noise_over_budget, label: Those runs over the alert budget, formula: 'persistent_flags_per_day / alert_budget', unit: to one}
+    - {id: labelled_incidents, label: Ticketed incidents available to tune and judge, formula: 'incidents_per_month * label_months', unit: incidents}
+    - {id: positive_windows, label: Series windows inside a ticketed incident, formula: 'labelled_incidents * series_per_incident * incident_seconds / window_seconds', unit: windows}
+    - {id: windows_in_replay, label: Windows in a full replay, formula: 'windows_per_day * replay_days', unit: windows}
+    - {id: windows_per_positive, label: Replayed windows for each incident window, formula: 'windows_in_replay / positive_windows', unit: windows}
+    - {id: replay_core_seconds, label: Core-seconds for a replay with the cheap pass, formula: 'windows_in_replay * cheap_us / 1000000', unit: core-s}
+    - {id: replay_hours, label: Hours for that replay on the cores given, formula: 'replay_core_seconds / replay_cores / HOUR', unit: hours}
+    - {id: replay_heavy_hours, label: Hours to replay the heavy scorer on flagged windows, formula: 'windows_in_replay * flag_pct / 100 * heavy_ms / 1000 / replay_cores / HOUR', unit: hours}
+    - {id: state_total_bytes, label: Baseline state for every series, formula: 'total_series * state_bytes', unit: bytes}
+    - {id: history_bytes, label: Metric history kept for learning the weekly shape, formula: 'windows_per_day * point_bytes * history_days', unit: bytes}
+    - {id: marks_per_month, label: Operator marks gathered each month, formula: 'alert_budget * MONTH * mark_pct / DAY / 100', unit: marks}
+    - {id: cold_series, label: Account series still on a shared baseline, formula: 'new_series_per_day * cold_days', unit: series}
+    - {id: cold_share, label: Share of account series on a shared baseline, formula: '100 * cold_series / account_series', unit: '%'}
+rubric:
+  strong:
+    - Defines an anomaly as something ops would act on, and turns it into a score on the gap from what is normal for that series at that hour of the week
+    - Sets an alert budget from what the ops team can read, and uses persistence, grouping and ranking to stay inside it
+    - Names what is wrong with the labels (late ticket edits, noisy marks, only seen incidents labelled) and adds audited samples and injected incidents
+    - Judges a detector by replaying past incidents, with catch rate, delay and false alerts a day, by slice
+    - Uses a cheap pass on every series and a heavier model on the flagged few, and shows the cost sum
+    - Says how the baselines drift with launches and holidays, and how a quiet failure would be seen
+  weak:
+    - Trains a supervised classifier on a handful of tickets and calls it done
+    - Uses one global threshold for every account and region, ignoring daily and weekly shape
+    - Reports accuracy or overall precision when anomalies are almost never present
+    - Ignores how many alerts the ops team can actually read
+    - Treats every window with no ticket as a clean negative
+commonMistakes:
+  - Using one fixed threshold for all series, so busy hours flood the team and quiet ones are missed
+  - Alerting on every flagged window instead of runs, groups and a daily budget
+  - Treating windows without a ticket as proof of normal behaviour
+  - Judging by accuracy on a shuffled split instead of replaying past incidents in time order
+  - Fitting normal behaviour on history that includes past incidents, so the incident becomes normal
+  - Giving new accounts no baseline until weeks of history exist
+vocabulary: [anomaly, seasonality, baseline, robust spread, streaming window, alert budget, persistence rule, incident grouping, partial pooling, replay, concept drift, cold start, false alert, detection delay, operator feedback]

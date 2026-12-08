@@ -1,0 +1,213 @@
+schema: 1
+scale:
+  - 'About {{members}} are on the network and {{active_members}} are active in a day.'
+  - 'Each active member loads the page about {{views_per_active}}: {{view_qps}} on average and {{peak_view_qps}} at peak.'
+  - 'A member has about {{avg_conn}}, so the graph is {{graph_bytes}}, and one member has {{paths_per_member}} of two steps.'
+  - 'Walking the graph on each request would read {{online_list_reads}} at peak.'
+  - 'Pools of {{candidates_kept}} for every member take {{pool_bytes}}. Building for active members takes {{batch_cores}} at {{batch_util}} use in a window of {{batch_window_s}}.'
+  - 'New connections come at {{new_conn_per_day}}, which means {{incr_peak}} stored changes at peak.'
+  - 'Scoring takes {{rank_scores_s}} at peak, about {{rank_cores}}. The suggestion fleet is about {{serve_servers}} with a spare.'
+  - 'Blocks take {{block_bytes}} and arrive at {{block_writes_s}}, with about {{blocks_in_lag}} inside the copy lag of {{replica_lag_s}}.'
+clarifications:
+  - question: How many members, and how many look at suggestions?
+    answer: 'About {{members}}. A share of {{active_share}} are active in a day, and each looks at the page about {{views_per_active}}.'
+  - question: How many connections does a member have?
+    answer: 'About {{avg_conn}} on average. A few accounts, such as recruiters and creators, have tens of thousands.'
+    figures: [hub:members]
+  - question: How fast must a list come back, and how fresh must it be?
+    answer: Well under a second on our side. A new connection should change the lists around it within minutes.
+  - question: Which signals count?
+    answer: Mutual contacts first, then shared workplace, school and activity. A new member with no contacts still gets a list from workplace, school and contacts they chose to import.
+  - question: What are the privacy rules?
+    answer: A blocked person never appears, in either direction. A member can hide from suggestions, dismissed people stay dismissed, and deleted accounts vanish.
+    figures: [block-case:before]
+  - question: Is a missing suggestion as bad as a wrong one?
+    answer: No. A bad suggestion, such as a former partner, does real harm. A missing one costs almost nothing.
+  - question: What happens if the same connection event is sent twice?
+    answer: It can happen, since the queue may deliver more than once. Say what you do about it.
+    figures: [dupe:delivered]
+  - question: What if a connect and a disconnect for one pair arrive in the wrong order?
+    answer: It can happen too. Say what the edge ends as.
+    figures: [order:arrive]
+  - question: How out of date can a copy of the block store be?
+    answer: 'Up to {{replica_lag_s}}, with new blocks arriving at {{block_writes_s}}.'
+    figures: [lag:rates]
+  - question: What is left out?
+    answer: The invitation flow itself, messaging, the training of the ranking model, feed ranking and ads.
+approaches:
+  - id: walk-live
+    name: Walk the graph on each request
+    idea: On each page load, read the member's connections, then the connections of each, count the people two steps away and rank them.
+    keyInsight: It is correct and always fresh, and the numbers say it reads hundreds of lists for each page.
+    commonMistakes:
+      - Walking the graph live for every request, so each page load reads hundreds of lists
+  - id: rebuild-all
+    name: Rebuild every member each day
+    idea: A nightly job counts two-step paths for every member and stores a list.
+    keyInsight: Reads become cheap, but most of the work is for members who will not open the page, and very large accounts multiply the cost.
+    commonMistakes:
+      - Counting every two-step path through a very large account
+  - id: pools-events-checks
+    name: Pools for active members, changes from events, checks at read time
+    idea: A batch builds a short pool for active members, leaving out very large accounts as middles. Each new connection changes only the pools it touches, by event. Blocks and hidden members are checked against live stores when the list is read, and a learned ranker orders what is left.
+    keyInsight: Each part answers one number. The pool answers the read cost, the limit answers the hub cost, the events answer the freshness, and the read-time checks answer the promise about blocks.
+    strong: true
+    commonMistakes:
+      - Applying blocks only when the pool is built
+      - Failing open when the block store is unreachable
+wrongApproaches:
+  - id: online-walk
+    idea: Run the two-step walk inside each request.
+    whyWrong: One page reads a list for each connection, so the graph store would take millions of list reads a second, and a member next to a very large account reads a list of tens of thousands.
+    counterexample: At peak, every page load reads hundreds of lists.
+    probe: A member has four hundred connections. How many lists does one page read, and what is that across the whole peak?
+    figures: [load:rates]
+  - id: all-middles
+    idea: Count every two-step path, whoever is the middle.
+    whyWrong: A very large account makes pairs in proportion to its list squared, so one such account costs thousands of times an average member and the batch no longer fits its window.
+    counterexample: A recruiter with thirty thousand connections sits among a member's contacts.
+    probe: One of the contacts has thirty thousand connections of their own. What does counting through that contact cost compared with an average one?
+    figures: [hub]
+  - id: filter-at-build
+    idea: Remove blocked people when the pool is built and trust the stored list.
+    whyWrong: The pool is hours old. A block made after it is ignored until the next build, and a person who was just blocked can still be suggested.
+    counterexample: A member blocks someone at noon and the pool was built in the morning.
+    probe: A member blocks someone at noon. What does the page show at five past noon?
+    figures: [block-case]
+  - id: add-twice
+    idea: Add one to the mutual count each time an event arrives.
+    whyWrong: The queue can deliver an event twice, and a retry counts again. Counts drift up with nothing to say which events were counted.
+    counterexample: The same connection event is delivered twice.
+    probe: The same event arrives twice. What does the count for that pair read afterwards?
+    figures: [dupe]
+  - id: fail-open
+    idea: If the block store does not answer, show the list as stored.
+    whyWrong: An unfiltered list can show someone the member blocked, and a bad suggestion costs far more than a missing one.
+    counterexample: The block store is unreachable for a minute at peak.
+    probe: The block store does not answer. What does the member see, and who might be on that page?
+    figures: [serve-path]
+  - id: empty-new
+    idea: Build lists only from contacts of contacts.
+    whyWrong: A member who has just joined has nobody to walk from, so their list is empty on the day it matters most.
+    counterexample: A member joins and has not connected to anyone yet.
+    probe: A member joined an hour ago and has no connections. What do you show?
+hints:
+  - level: 1
+    text: How many lists does one page read if it walks the graph, and how does that compare with the page rate?
+    when: They draw a graph store and a ranker with no numbers.
+  - level: 2
+    text: Some accounts have tens of thousands of connections. What does that do to the pairs you count?
+    when: They precompute but treat every account the same.
+  - level: 3
+    text: A connection is made now. Which lists should change, and which need not?
+    when: They recompute everything or wait for the next night.
+  - level: 4
+    text: The list was built this morning and a block was made at noon. Who stops the person appearing?
+    when: They filter only while building.
+  - level: 5
+    text: The block store is down. Which is worse, an empty list or an unchecked one?
+    when: They have not said what a failure shows.
+deepDives:
+  - question: Hundreds of millions of members, and each page needs people two steps away. How do you find them?
+    goodAnswer: Sizes the walk per request, {{online_list_reads}} at peak, and rejects it. Rejects a rebuild of every member too, at {{paths_all}} visits against {{paths_active_day}} for active members. Builds a pool of {{candidates_kept}} for active members in batch, within the window at {{batch_cores}}. Leaves out middles over {{hub_cap}}, since one account of {{hub_degree}} costs {{hub_cost_ratio}} an average member and the cap leaves {{max_middle_ratio}}. Covers what is lost with workplace and school signals, answers a returning or new member from a short signals-only list and builds their pool that night, and lets the nightly build of active members correct drift rather than rebuilding every pool on a cycle of {{recompute_days}}.
+    push: Every one of a member's contacts is a recruiter with tens of thousands of connections. What does tonight's build give that member, and where do their suggestions come from?
+    figures: [walk-cost, hub, batch]
+  - question: A new connection is made. How do the lists around it change, and what could go wrong with that?
+    goodAnswer: Writes the edge and an event in one transaction, so a crash cannot lose the event, and publishes from that table. A worker reads both ends and changes only the pools the edge touches, at {{incr_peak}} at peak. Keys each change by the event id so a duplicate counts once, and compares a per-edge version so an older connect cannot undo a newer disconnect. Lets the nightly build correct drift, and replays the events after a build's graph read into the pool it writes, so a build never wipes newer changes. For an outage of {{outage_h}} catches up in {{catch_up_h}}, since events are kept {{retention_h}}, which is {{retention_over_outage}} the outage, and past that rebuilds the members in full.
+    push: The workers were down for four days. What is in the queue, and what do you do for the members?
+    figures: [dupe, order, recovery]
+  - question: A member blocks someone at noon and the pool was built in the morning. How do you make sure that person is never shown?
+    goodAnswer: Keeps the block in both directions and checks it when the list is read, against live stores, with hidden members, dismissals and deleted accounts. Leaves them out of pools at build as well, but the read decides. If the block store is down, returns an empty list, never an unfiltered one. Knows copies lag, {{replica_lag_s}} at most with about {{blocks_in_lag}} in flight, and since blocks are rare, confirms a block only once every copy serving reads has it, taking out of reads a copy that cannot confirm, so the blocked side never reads a copy without it either. Says plainly that only explicit blocks and dismissals suppress a sensitive pair, and offers a report control.
+    push: The person who was blocked opens the page one second after the block, and the copy they read from has not seen it. What do they see, and what could you do about it?
+    figures: [block-case, serve-path, lag]
+followUps:
+  - question: What breaks first as the network grows?
+    goodAnswer: The batch window as active members grow, refresh workers on a surge of connections, the block store as reads grow, drift in counts, and ranking at peak. For each, says how they would see it and what they would do.
+  - question: How do you give a brand-new member a list?
+    goodAnswer: From workplace, school and contacts they chose to import, since they have nothing to walk from. The same short list serves a returning member until their pool is built.
+  - question: How would you show why someone is suggested?
+    goodAnswer: Keep the signals on each stored row, such as mutual contacts and a shared school, and show the strongest one beside the person.
+  - question: What changes in several regions?
+    goodAnswer: Pools and block copies sit near members, the graph has one home for writes, and events flow to each region. Blocks need the shortest path, so a member reads their own blocks from the home region.
+rubric:
+  - dimension: requirements
+    strong: Asks about members, active share, connections, freshness and privacy before drawing. Says that a bad suggestion costs more than a missing one and states what is left out.
+    weak: Draws a graph and a ranker straight away, or asks and never uses the answers.
+  - dimension: estimation
+    strong: Works out the list reads of a walk per request against the page rate, the pair count of a very large account, the batch cores, the stored changes and the ranking cores, and uses them to decide.
+    weak: Sizes only storage, and never notices that the walk or the large accounts are the cost.
+  - dimension: architecture
+    strong: Separates reads of a stored pool from the batch and the refresh, keeps checks on the read path, and walks a page, a connection and a block through every part.
+    weak: One service running the walk and the ranking, or boxes with no reason for them.
+  - dimension: deepDive
+    strong: Limits very large accounts and says what that loses. Applies only what an edge changes with an id and a version. Checks blocks at read time and says which way a failure goes.
+    weak: Says precompute or filter with no mechanism, and stays at the surface when pushed on duplicates, order or lag.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as lost mutual contacts, drift between rebuilds and an empty list in an outage. Names what breaks first.
+    weak: Presents choices as simply right.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a monologue with no check-in. The board and the talk drift apart.
+neverReveal:
+  - candidate generation
+  - friends of friends
+  - incremental update
+  - hub cap
+  - serve-time filter
+  - outbox
+  - tombstone
+safeWords:
+  - {for: candidate generation, say: where the possible people come from}
+  - {for: friends of friends, say: people two steps away}
+  - {for: incremental update, say: updating only what a new connection changes}
+  - {for: hub cap, say: a limit on very large accounts}
+  - {for: serve-time filter, say: checks made when the list is read}
+  - {for: outbox, say: a way to never lose the event for a write}
+  - {for: tombstone, say: a mark that a connection was removed}
+interviewerNotes: >-
+  Most candidates draw a graph store and a ranker and say they find friends of friends. The round is about four numbers. The list reads of a walk for each page, so ask for the arithmetic before the design. The pair count of a very large account, which many miss. The cost of a refresh, where they must choose to change only what a new connection touches. And the promise about blocks, where a pool built in the morning meets a block made at noon. Push for what happens on a duplicate, on events out of order and when the block store is down. Do not let the round turn into the ranking model. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Finding people two steps away is cheap for one member and expensive for everyone. So the work is done ahead for those who show up and stored as a short list. A few accounts with huge lists would multiply the cost, so they are left out as middles. When a connection is made only the lists it touches change, with an id so a retry counts once. And because a stored list is old, the promises about blocks are kept when it is read.
+  prerequisites:
+    - What a graph and an adjacency list are
+    - That a queue can deliver an event twice
+    - What a copy of a database is, and that it can lag
+    - What a batch job does
+  analogies:
+    - A guest list prepared before a party. You write it ahead for the guests who are coming, and at the door you still check each name against the people who asked not to be let in today.
+    - A noticeboard of who knows whom. When two people meet you pin one string between them and touch only the names next to them, you do not redraw the board.
+  lesson:
+    - ask: Ana opens the people you may know page. What does each part do with her request, and what comes back?
+      goal: Follows the page box by box, from the app through the gateway to the suggestion service, which reads one list stored for Ana instead of searching anything, and says why that one read is the point.
+      figures: [diagram:start]
+    - ask: What does the stored list keep for each member, and what does a page read?
+      goal: Says each member has one short list found by member alone, with a mutual contact count and shared workplace or school for each person, and that connections, blocks and dismissals are kept apart.
+      figures: [diagram:data]
+    - ask: Why not walk the graph when the page opens? What would that cost, and for whom is building ahead worth it?
+      goal: Works out the page rate against the list reads of a walk for each page, counts the paths for one member, active members and every member, and builds lists each night from the graph only for active members, with a short list from workplace and school for everyone else.
+      figures: [diagram:build, load:rates, walk-cost]
+    - ask: One account has thirty thousand connections. What does it do to the nightly count?
+      goal: Sees that pairs grow with the square of a list, and leaves accounts over the limit out as middles, so one account can't cost thousands of members' work, with workplace and school bringing back the people lost.
+      figures: [diagram:build, hub, batch]
+    - ask: Once there is a list, how does the page put it in order?
+      goal: Sends the short list to a ranker that scores it using stored facts, and sizes the scoring from the page rate and the list length.
+      figures: [diagram:rank]
+    - ask: Ana and Ben connect now. What changes, and what if the event is sent twice, out of order, or the workers stop?
+      goal: Saves the connection with its event in one write, changes only the lists the new connection touches, and keeps each change safe, because an event id makes a repeat count once and a version per pair ignores an older event; pages keep reading stored lists while events wait.
+      figures: [diagram:refresh, load:work, connect, refresh, dupe, order, recovery, outage]
+    - ask: Ana blocks Cy after her list was built this morning. How does Cy stay out?
+      goal: Writes the block both ways and checks blocks, hidden members, dismissals and deleted accounts every time a list is read, because the list is older than the block; shows an empty list when the block store can't answer, and confirms a block only once every copy that serves reads has it.
+      figures: [diagram:privacy, block, schema:privacy, block-case, serve-path, lag]
+    - ask: Walk one page open through every part, with one person blocked.
+      goal: Walks the page hop by hop, reading one list, dropping the blocked person and ordering the rest, without touching the graph.
+      figures: [diagram:privacy, open]
+    - ask: What breaks first as the network grows?
+      goal: Names the batch window, the refresh workers, the block store, drift and ranking, with a signal for each.
+  practiceVariants:
+    - change: Suggestions must also work for companies to follow, not only people.
+      teaches: How the same pools and checks apply when one side of the pair has a very different number of followers.
+    - change: A member can ask never to be suggested to a named group.
+      teaches: How a new kind of block is checked at read time without being baked into every pool.
+    - change: Serve the whole world from three regions.
+      teaches: Which stores stay in one home, where block checks must read from, and how events reach each region.

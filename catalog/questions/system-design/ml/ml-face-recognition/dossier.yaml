@@ -1,0 +1,262 @@
+schema: 1
+scale:
+  - 'About {{device_users}} have face unlock turned on, making {{device_unlocks_per_day}}. These run on the device, so there is no central serving.'
+  - 'Gates take {{gate_entries_per_day}} across {{sites}}: {{gate_peak_qps}} at peak in all, and {{site_peak_qps}} at one site.'
+  - 'The decision must come within {{latency_budget}} of capture. The stages add up to {{decision_ms}}, leaving {{decision_headroom}}.'
+  - 'The target is one false accept in {{far_one_in}}. Showing it for one group takes {{impostor_trials_needed}}, and the test set gives {{impostor_trials_per_group}} for each group.'
+  - 'Checking one claim keeps the rate at one in {{far_one_in}}. Searching a site gallery of {{site_users}} enrolled would fall to one in {{search_one_in}}.'
+clarifications:
+  - question: Where does it run?
+    answer: Two products. Face unlock on a personal device, and face entry at building gates.
+  - question: Does the person say who they are?
+    answer: Yes. On a device it is the owner. At a gate a badge or an entered id names the person. Every attempt is one face against one enrolled person.
+  - question: Which mistake is worse?
+    answer: >-
+      Letting the wrong person in. Aim for one false accept in {{far_one_in}}. A false reject can be fixed by a retry or the passcode or
+      badge, so one in {{genuine_reject_one_in}} is fine.
+  - question: How fast must it answer?
+    answer: Within {{latency_budget}} of capture.
+  - question: Where may faces and templates live?
+    answer: On a device, in secure hardware, never uploaded. At a gate, an encrypted template on the site controller, and no raw photos.
+  - question: Who attacks it?
+    answer: People holding a printed photo, a screen or a mask, and a thief with a stolen device who keeps trying.
+    figures: [spoofcases:attempts]
+  - question: May we collect training photos?
+    answer: Only with consent, kept for a limited time.
+  - question: Do all kinds of people have to be served equally?
+    answer: 'Errors must be reported for groups: skin tone, age, sex, glasses, lighting and camera.'
+    figures: [thresholds:cuts]
+  - question: What do we log today?
+    answer: Nothing leaves a device by default. Gates log scores and outcomes, and keep an image only with consent.
+    figures: [session:evening]
+  - question: Is there an existing system to beat?
+    answer: The passcode or badge. Assume it exists and stays as the fallback.
+  - question: Should I design crowd search or the credential system?
+    answer: No. Both are out of scope. Say where you would call the credential system.
+approaches:
+  - id: credential
+    name: Passcode or badge only
+    idea: Do not use faces. Ask for the existing credential every time.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar for convenience.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: classifier-embedding
+    name: A classifier whose features are compared
+    idea: Train an ordinary identity classifier and compare its features with cosine similarity.
+    keyInsight: A fair second baseline, but it does not push identities far enough apart for a one in a million threshold.
+    commonMistakes:
+      - Reporting accuracy or an equal error point instead of the false accept rate at the working threshold
+  - id: staged-verify
+    name: Quality gate, spoof check, margin-trained embedding, one against one compare, a threshold on the worst group
+    idea: >-
+      A quality gate and a separate spoof model run first. An embedding trained with a margin loss turns the face into a vector,
+      which is compared with the template of the claimed person only. Policy accepts when the similarity clears one threshold, fitted
+      on the worst group, and the spoof check passes. Training uses clean consented data, hard pairs, a randomized slice and red team
+      attacks. Releases pass offline gates, a shadow run, a ramp and an experiment split by site.
+    keyInsight: The error target follows from checking a claim, the threshold follows from the worst group, and the tests follow from how few errors we are allowed.
+    strong: true
+    commonMistakes:
+      - Leaving out the spoof check
+      - Using one average error rate for everyone
+wrongApproaches:
+  - id: unlock-label
+    idea: Label a pair a positive when the old system unlocked, since those are plentiful.
+    whyWrong: It records what the old system accepted, including the wrong people it let in, and says nothing about people it refused.
+    counterexample: A lookalike is accepted by mistake and becomes a positive, while an owner who needed the passcode becomes a negative.
+    probe: A lookalike got in last night. What does a training row built from that say about them?
+    figures: [session]
+  - id: search-gallery
+    idea: Compare the face with every enrolled person at the site and take the best match.
+    whyWrong: Each comparison can be a false accept, so the rate grows with the number of people enrolled.
+    counterexample: A site with a few thousand people turns one in a million into about one in a few hundred.
+    probe: How does your error rate change as more people enrol at one site?
+    figures: [oneinn]
+  - id: average-threshold
+    idea: Pick the threshold that gives the target error over all test pairs together.
+    whyWrong: An average hides the group with the highest impostor scores, which can run far over the target.
+    counterexample: Three of four groups run over the target while the overall number looks fine.
+    probe: Your overall false accept looks right. How do you know it is right for every kind of person?
+    figures: [thresholds]
+  - id: match-only
+    idea: Trust the match score, since the embedding is accurate.
+    whyWrong: A photo, a screen or a mask of the owner looks like the owner to the embedding and passes.
+    counterexample: Someone holds up a printed photo of the owner and the door opens.
+    probe: What stops someone holding a picture of the owner in front of the camera?
+    figures: [spoofcases]
+  - id: offline-only
+    idea: Ship a new model when it beats the old one on held-out pairs.
+    whyWrong: Offline pairs cannot show first-try success, fallback use or a camera on real sites, and a new model leaves old templates behind.
+    counterexample: A model wins offline and sends many more owners to the passcode at sites with old cameras.
+    probe: Your new model wins offline. What happens before every site has it?
+    figures: [release]
+hints:
+  - level: 1
+    text: Before the model, what exactly is one training example, and what is its label?
+    when: They pick a network without saying what is predicted or how a pair is labelled.
+  - level: 2
+    text: Does the person say who they are? What does that do to the number of comparisons?
+    when: They search a gallery or never mention the claim.
+  - level: 3
+    text: How many impostor trials would you need to show an error of one in a million for one group?
+    when: They give a target but have no way to measure it.
+  - level: 4
+    text: Could someone get through without being the owner at all, even with a very good match?
+    when: They never mention fake faces.
+  - level: 5
+    text: Your logs only hold what the old system chose to accept. What does that do to what a new model can learn?
+    when: They trust logged outcomes as labels, or never mention selection.
+deepDives:
+  - question: What is a trustworthy label here, and how could the data mislead the model?
+    goodAnswer: >-
+      Rejects unlock success as a label because it shows only what the old system accepted. A positive is two images of the same
+      verified person on different occasions, a negative a pair of different people with hard mining inside a group. Names the faults:
+      identity noise (about {{mislabelled_images}} of the training images), selection from the old system, consent bias, and that
+      an impostor who got in is never announced. Fixes them with cleaning against identity centres and human review, a randomized
+      slice that forces a second capture with its chance logged and used as a weight, red team attacks, a volunteer test set and a
+      random audit. Gives the limits: the slice costs a second capture, cleaning drops rare faces, consent skews who is in.
+    push: A new gate site has run for a month on the old system. A reviewer says the log looks great as training data. Which people and conditions would it be missing?
+    figures: [session, example, pipeline]
+  - question: Why this embedding model, and how does it fit the deadline?
+    goodAnswer: >-
+      Starts from the passcode baseline and a classifier baseline. Chooses a classifier trained with a margin loss over {{train_identities}}
+      because it separates identities by a gap the threshold can use and scales better than mining triplets over {{train_images}}.
+      The classifier is {{classifier_bytes}}, so it is sharded and used only for training. Shows the stage sum: {{decision_ms}} of
+      {{latency_budget}}, with embedding at {{embed_ms}}. Names re-enrolment or re-embedding when the model changes and says a larger
+      network can miss the deadline. With a margin loss a wrong identity label pulls two different people together hard, which is a lookalike false accept in the making, so about {{mislabelled_images}} are cleaned against identity centres first, and the hard-pair false accept is read per group.
+    push: An audit finds a few thousand images in one training identity that are really two brothers. What did the training loss do with them, and where would you see it in the results?
+    figures: [heads, stages, newmodel]
+  - question: How do you stop a fake face, and where do the templates live?
+    goodAnswer: >-
+      Runs a separate spoof model first, trained on recorded attacks across {{attack_types}} and real faces, tested for each kind of
+      attack, with depth or infrared where the sensor has it. Adds a lockout after {{attempts_before_lockout}} tries. Keeps templates in
+      secure hardware on a device and encrypted at the site, never raw photos or a central gallery. Says a new attack will be ahead of the
+      recorded set, so a red team runs monthly, and an encrypted store still needs key control.
+    push: A thief has the owner's phone, which has no depth sensor, and a clear video of the owner from a public post, played on a tablet at several angles. Walk through each try until the passcode is required.
+    figures: [spoofcases, diagram:picture, lockout]
+  - question: How do you set the threshold, and how do you know the error is within the target for everyone?
+    goodAnswer: >-
+      Rejects the equal error point and a threshold set on the average. Sets one threshold on the false accept rate of the worst
+      group, since the system does not know the group. Sizes the test: {{impostor_trials_needed}} needed for each group against
+      {{impostor_trials_per_group}} held, a thin margin that shrinks once confidence is worked out over people rather than pairs, and inside one group only {{group_pair_trials}} lookalike pairs exist, so errors come with wide bars and the volunteer set grows for the weakest groups. Refits the threshold at every release because
+      the tail moves, and treats the similarity as a score and not a probability. States the cost: more false rejects for the other
+      groups, absorbed by the fallback, and a gap between groups is fixed in the data and the model.
+    push: The volunteer set has very few people in one group and its measured false accept is zero. What can you say, and what do you do?
+    figures: [thresholds, trials, release]
+followUps:
+  - question: A site changes its cameras. What do you see first?
+    goodAnswer: Quality and score distributions for that site move, and the retry and fallback rate rises. Check the quality gate and the camera, then collect volunteers on the new sensor before trusting the old threshold.
+    figures: [pipeline]
+  - question: How do you handle a person who changes a lot, with a beard, glasses or age?
+    goodAnswer: A fallback gets them in, and a high-confidence re-enrolment is capped so the template cannot be poisoned. A fresh enrolment is required every year.
+    figures: [enrol]
+  - question: Which model changes force a re-enrolment?
+    goodAnswer: Any new embedding model, because templates belong to the model that made them. Re-embed from a protected image where allowed, or ask people to enrol again, and plan it as part of the release.
+    figures: [newmodel]
+  - question: First-try success went up but the worst group's false reject also went up. Do you ship?
+    goodAnswer: No. A guardrail was breached. Look at that group, refit on the worst group, collect more data for it, and keep the candidate on a few sites.
+    figures: [release]
+  - question: What breaks first as sites and enrolments grow?
+    goodAnswer: Template storage and key management at the sites, then the cost of a monthly red team. Gate load stays small at {{site_peak_qps}} per site.
+rubric:
+  - dimension: framing
+    strong: >-
+      Frames it as one against one checking of a claimed identity, turns the goal into a pair label and a decision, and states why a false accept is worse. Asks about claim, privacy, attacks and scale.
+    weak: Treats it as classification or a search over many faces, uses accuracy, or never asks what a mistake costs.
+  - dimension: dataAndFeatures
+    strong: >-
+      Builds pairs from clean consented data with hard negatives, names label noise, delay and selection, and uses a randomized slice and independent test sets. Says almost no feature is fresh except the quality and spoof signals, and that templates are versioned.
+    weak: Uses unlock successes as labels, uploads raw faces without a reason, or lists features with no source or freshness.
+  - dimension: modelChoice
+    strong: >-
+      Starts from the credential baseline, chooses a margin-trained embedding over triplet mining and a plain classifier for a reason tied to scale, runs a separate spoof model first, and shows the stage sum against the deadline.
+    weak: Names a network from memory, searches a gallery, or ignores spoofing.
+  - dimension: evaluation
+    strong: >-
+      Reports false accept and false reject for each group at the working threshold, sizes the test so a rare error can be measured, sets the threshold on the worst group, and knows logs cannot show impostors who were refused. Separates a routine refresh from a new design and splits an experiment by site.
+    weak: One average error rate, an equal error point, no groups, or launches after one offline score.
+  - dimension: servingAndMonitoring
+    strong: >-
+      Meets the deadline with stages, keeps templates on the device or encrypted at the site, has a fallback for refused people and a lockout, and watches drift by site with a monthly red team, with a cap on template updates.
+    weak: Treats the model as finished once trained, no plan for new attacks, sensors or a model change that leaves old templates.
+  - dimension: communication
+    strong: Leads from goal to label, data, model, threshold and release, and checks assumptions as each decision depends on one.
+    weak: A generic face feature list, long silences, or the board and the talk drifting apart.
+neverReveal:
+  - angular margin
+  - margin loss
+  - liveness
+  - presentation attack
+  - secure enclave
+  - rule of three
+safeWords:
+  - {for: angular margin, say: a fixed gap kept between identities}
+  - {for: margin loss, say: a training loss that pushes identities apart}
+  - {for: liveness, say: checking that a real face is in front of the camera}
+  - {for: presentation attack, say: holding up a fake of the owner}
+  - {for: secure enclave, say: protected hardware on the device}
+  - {for: rule of three, say: how many error free trials show a rate is low}
+interviewerNotes: >-
+  Most candidates jump to a network or to searching faces. Let them, and see whether they come back to the claim and the error
+  target on their own. Spend about six minutes on framing, about nine on data and labels, about ten on the model, about eleven on
+  the deep dive, which is the threshold and the groups, and about six on evaluation and monitoring. The strongest signals are
+  one against one checking, the spoof check, a threshold set on the worst group with a test big enough to show it, and knowing
+  that logs only hold what the old system accepted. Push on whichever they skip. Do not drill on network architecture past the
+  reason for the loss. Keep the last minutes for drift and fallbacks, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the two mistakes. Letting the wrong person in costs far more than turning the right one away, so the target is one
+    false accept in {{far_one_in}}. Checking one claim keeps that rate. Searching a gallery destroys it. Then ask how anyone could
+    show such a rare error: a test needs millions of impostor trials for each group, and one average threshold would hide the group
+    that fails. Everything else follows: pairs built carefully, a spoof check, templates kept private, and releases in gates.
+  prerequisites:
+    - What an embedding is, and that close vectors mean similar faces
+    - What a false accept and a false reject are
+    - Offline evaluation against an experiment
+    - What a threshold on a similarity does
+  analogies:
+    - A door with a name badge. The guard compares one face with one photo, and does not leaf through the whole staff book.
+    - A smoke alarm test. To show it almost never fires by mistake, you must watch it for a very long time.
+  lesson:
+    - ask: One person looks at the camera and claims to be the owner. What does each part do, and which mistake would you rather make?
+      goal: Follows the face from the camera through the embedder to the matcher, which reads the claimed person's stored face only, says the wrong person getting in is worse, gives a very small false accept target and a looser false reject target, and asks about scale, speed and privacy.
+      figures: [diagram:start]
+    - ask: Why does the person say who they are first, and what happens to someone refused?
+      goal: Works out that a search over a site gallery multiplies the false accept by the number enrolled while a claim keeps it, lets one threshold say yes or no at the target, and sends anyone refused to the passcode or badge, which is why false rejects may be looser.
+      figures: [diagram:decide, oneinn]
+    - ask: Here is one evening at a gate. What would each label call a positive?
+      goal: Rejects an unlock success as the label because the old system's choices decide it, and defines a positive as two images of the same verified person on different occasions, logged only with consent.
+      figures: [diagram:labels, session]
+    - ask: Where do hard pairs and faces of every kind come from, given the logs only hold what the old system chose?
+      goal: Names noise, selection and consent as faults, and fixes them with cleaning, a randomized slice, red team data and a volunteer test set the old system never chose.
+      figures: [diagram:labels, pipeline, example]
+    - ask: Someone holds up a photo of the owner, or a thief keeps trying a stolen phone. What happens?
+      goal: Adds a separate check that runs before the match, trained on recorded attacks, because a perfect match on a photo is still a false accept, and a lockout that hands over to the passcode after a few tries, and says what it still misses.
+      figures: [diagram:picture, spoofcases, lockout]
+    - ask: How does a face get stored in the first place, and what if the wrong one was?
+      goal: Enrols only after the passcode or an identity check, runs the same quality and spoof checks on every capture, logs who approved it so it can be revoked, and caps any later refresh so a slow thief can't move a stored face.
+      figures: [diagram:enrol, enrol]
+    - ask: What steps sit between the camera and the answer, and how much time does each get?
+      goal: Lists quality, spoof check, embed, compare and policy in that order, adds the times, and compares the sum with the budget, with the spoof check first because nothing after it matters on a fake.
+      figures: [diagram:start, stages]
+    - ask: How would you train the model that turns a face into numbers, and what happens when a new one ships?
+      goal: Compares a plain classifier, pair mining and a loss that keeps identities apart, picks one for a reason tied to scale, and says a stored face belongs to the model that made it, so it is made again before the new model decides for that person.
+      figures: [diagram:learn, heads, newmodel]
+    - ask: How do you set the threshold, and for whom?
+      goal: Sets one threshold on the worst group, the one that needs the highest cutoff, sizes the test for it, and names the cost in false rejects to the other groups.
+      figures: [diagram:decide, thresholds, trials]
+    - ask: Walk one attempt through every part, then one night of learning.
+      goal: Walks both flows and says they meet in the model registry and the threshold, where only models that passed every gate cross over.
+      figures: [diagram:learn, serve, learn]
+    - ask: A new model wins offline. What happens before every site has it?
+      goal: Orders offline gates, a shadow run, a ramp and an experiment split by site, with guardrails and reasons to stop early, when treated sites go back to the live model.
+      figures: [diagram:learn, release]
+    - ask: A year on, what would drift first and how would you notice?
+      goal: Names cameras, sensors, new attacks and slow change in stored faces, with a metric and a cadence for each, and keeps the refresh capped because field false accepts are too rare to sample.
+      figures: [diagram:enrol]
+  practiceVariants:
+    - change: Search a small watch list instead of checking a claim.
+      teaches: The false accept grows with the list, so the threshold and the list size are tied together.
+    - change: The product must work with a mask on.
+      teaches: Less of the face is visible, so quality, the test set and the threshold are all redone.
+    - change: Templates must live only in a central store.
+      teaches: A privacy cost and a bigger attack target, so key control and retention become requirements.

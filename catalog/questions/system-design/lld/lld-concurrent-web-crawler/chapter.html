@@ -1,0 +1,294 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A crawler for one site sounds like a graph walk with threads bolted on, and the graph walk is the easy half. The marks are in three small rules: when a page counts as seen, how a worker knows the crawl is over, and what "the same page" means when it is written two ways. Each one decides a class, so find them before you draw anything.</p>
+<p formats="classic">The prompt is only a crawler for one site with several threads. None of what follows is on the table until you ask. Ask the questions that change the classes first, and leave the speed of the network for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> Which links do I follow? Do subdomains or other ports count?</p><p><b>Interviewer:</b> Only links whose host is exactly the start's host. The port doesn't matter; a subdomain is another host.</p></div>
+<div class="talk"><p><b>You:</b> What about cycles, repeated links and links to other sites?</p><p><b>Interviewer:</b> Fetch every page once. Skip links to other hosts and links that aren't URLs, quietly.</p></div>
+<div class="talk"><p><b>You:</b> What happens when a fetch fails?</p><p><b>Interviewer:</b> A failed fetch gives no links, but the page is still visited.</p></div>
+<div class="talk"><p><b>You:</b> Are two URLs that differ only in case, a # part or a trailing slash the same page?</p><p><b>Interviewer:</b> Yes. Lower-case the host, drop the # part, the trailing slashes and an empty ?, and give an empty path one slash.</p></div>
+<div class="talk"><p><b>You:</b> In what order are the URLs returned?</p><p><b>Interviewer:</b> Sorted, since thread order varies. The start is always included, unless it isn't a URL at all, which gives an empty list.</p></div>
+<div class="talk"><p><b>You:</b> How does a worker know the crawl is over?</p><p><b>Interviewer:</b> An empty queue is not enough. It's over only when the queue is empty and nobody is still fetching.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Fetch every page once" with several threads means the check "have I seen it?" and the write "now I have" must be one step, or two workers both pass the check. "Nobody is still fetching" means the shared state must know who is busy, not only what is queued. "Two spellings, one page" means every URL is turned into one plain form before anything compares it. The sorted result matters for the opposite reason: it frees us from promising any visiting order.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Visit every page reachable from the start on the start's host, fetching each one once, and return them sorted.</li>
+<li>Turn every spelling of a URL into one plain form, and judge the host on that form.</li>
+<li>Share one queue and one record of seen pages between numbered workers, and tell a worker to wait or stop.</li>
+<li>Later: paths the crawl must keep away from.</li>
+</ul>
+<p class="note">Left out, and said out loud: real network calls, reading pages and pulling links out of them (the fetcher does that), relative links, retries, how deep a page sits, and more than one site. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: crawler, page, link, URL, host, queue, worker, fetcher, visited set. Then drop the ones with no behaviour of their own. A page and a link are both just a URL string. A worker is a number and whatever it is fetching right now, which is one entry in a map, not an object. The queue and the visited set always change together, so they belong in one class with one lock, not two. What is left is five ideas, the fetcher's interface, and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>WebCrawler</b></td><td>The fake fetcher and the crawl job</td><td>Passes each call along</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>CrawlJob</b></td><td>The frontier, the scope, the start and the worker count; it is handed a fetcher</td><td>Gives workers pages, fetches outside the lock, claims each new link, and runs the crawl to the end</td><td>Touch the queue or the seen pages directly</td></tr>
+<tr><td><b>Frontier</b></td><td>The seen pages, the queue, who is fetching what, and the one lock over all three</td><td>Claims a page, hands out the next one, says wait or done, counts what is left</td><td>Fetch anything, or judge whether a page belongs</td></tr>
+<tr><td><b>Scope</b></td><td>The start's host, and later the paths to keep away from</td><td>Says whether a plain URL belongs to the crawl</td><td>Know what has been seen</td></tr>
+<tr><td><b>UrlRules</b></td><td>Nothing</td><td>Turns any spelling into the plain form, and reads a plain URL's host and path</td><td>Decide what to crawl</td></tr>
+<tr><td><b>Fetcher</b></td><td>Nothing</td><td>The shape of "give me this page's links"</td><td>Say anything about hosts or spellings</td></tr>
+<tr><td><b>FakeFetcher</b></td><td>The made-up site, and a count of fetches per page</td><td>Answers a fetch from its map, and counts it</td><td>Know about threads or the queue</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The frontier never fetches, so its lock is never held across a slow call. The job never touches the frontier's sets, so every change to them goes through a method that holds the lock. The scope never sees the seen pages, so a new rule about which pages count changes one small class.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the left. <code>WebCrawler</code> makes a <code>FakeFetcher</code> and a <code>CrawlJob</code>, and hands the fetcher to the job. The job makes its own <code>Frontier</code> and <code>Scope</code>, and calls <code>UrlRules</code> on every link. What numbered workers, many spellings of one address and paths to skip add is drawn in colour, and most of it is one more method passed along.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines in the picture do most of the work. The first is the line from <code>CrawlJob</code> to <code>Fetcher</code>: the job holds a fetcher it was handed, through an interface, so a real network fetcher, a fake, or a slow one for a test can be swapped in without touching the crawl. The second is that <code>Frontier</code> has no line to anything. It is plain strings in plain collections behind one lock, which is what makes it easy to reason about.</p>
+<p>In Python there is no <code>Fetcher</code> class. The job calls <code>fetch</code> on whatever it was given, and that is enough. In Java the interface says the same thing in a form the compiler checks. The constants <code>WAIT</code>, <code>DONE</code> and <code>MARK</code> are module-level names in Python and static fields in Java.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:fetch-one}} follows one worker through one page: worker W1 takes the root, whose page links to a on the same host and to x on another. Watch where the lock is held. Taking the page is one short call into the frontier. The fetch runs with no lock held at all. Then each link is made plain, judged by the scope, and claimed with one more short call. Last, the worker is released.</p>
+<figure data-figure="fetch-one"></figure>
+<p>The order of the last steps matters more than it looks. The worker is released only after every new link is claimed and queued. While it is still fetching, the frontier counts its page as pending, so no other worker can see an empty queue, an idle crawl, and stop, while new pages are still about to arrive. Release first and claim after, and a crawl can end with pages left on the floor.</p>
+<pre data-code="CrawlJob.finish"></pre>
+<p>Claiming is where most crawlers go wrong. {{fig:race}} shows two workers that each fetched a page linking to c. If "is c seen?" and "mark c seen" are two calls, both workers can ask before either writes, both get no, and c is queued and fetched twice. A thread-safe set does not save you here: each call on it is safe, but the pair is not. The fix is to make the check, the add and the queueing one call under one lock, and to do it when the page is first found, not when it is taken off the queue.</p>
+<figure data-figure="race"></figure>
+<pre data-code="Frontier.claim"></pre>
+<p>A page has a short life, and {{fig:page}} draws all of it. It comes into being when it is first found on the host, already queued, then it is fetched by exactly one worker, then it is done. A link to another host, or one that is not a URL, never makes a page at all. A page only ever moves forward. Every later link to it, from any worker and in any state, queued, being fetched or done, finds it claimed and changes nothing. A failed fetch still moves it to the end, so a bad page can't hang the crawl.</p>
+<figure data-figure="page"></figure>
+<p>The last rule is when to stop. {{fig:ending}} runs two workers on a root that links to a and b. Look at the second column. The queue is empty, but W1 is still fetching the root, and that fetch is about to find two pages. A worker that read "queue empty" as "crawl over" would quit there. So <code>take</code> answers <code>wait</code> while anyone is fetching, and <code>done</code> only when the queue is empty and nobody is.</p>
+<figure data-figure="ending"></figure>
+<pre data-code="Frontier.take"></pre>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Monitor</td><td><code>Frontier</code>: every method holds the same lock</td><td>Reasoning about threads. Each call is one step that others see whole, so the rules are the rules of a single thread</td></tr>
+<tr><td class="good">Producer and consumer</td><td>Workers take from the queue and add to it</td><td>Any number of workers on one queue, with no worker owning a part of the site</td></tr>
+<tr><td class="good">Dependency injection</td><td><code>CrawlJob</code> is handed its <code>Fetcher</code></td><td>Testing with a fake that counts fetches, and swapping in a real or slow fetcher</td></tr>
+<tr><td class="good">Facade</td><td><code>WebCrawler</code></td><td>Callers see eight methods and none of the parts</td></tr>
+<tr><td class="bad">Thread per URL</td><td>Left out</td><td>Nothing. A big site starts thousands of threads, and nobody knows when the last one ends</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides the shared state from tests, and blocks crawling two sites at once</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Claim a page when it is first queued</td><td>A page goes into the queue once, so it is fetched once, whatever the timing</td><td>Marking it when it is taken lets two pages link to it before either is taken, and it is queued twice</td></tr>
+<tr><td class="picked">The seen set, the queue and the busy map under one lock</td><td>They change together, so one lock keeps them agreeing</td><td>A concurrent set and a concurrent queue, each safe alone, still leave the check and the add as two steps, and "empty and nobody busy" can't be read at one moment</td></tr>
+<tr><td class="picked">Fetch outside the lock</td><td>The slow part runs in parallel; the lock is held only for a few map operations</td><td>Holding it across the fetch makes the crawl one thread at a time, with extra steps</td></tr>
+<tr><td class="picked">A count of queued plus fetching pages to end the crawl</td><td>Zero is the only moment no new page can appear</td><td>Stopping on an empty queue quits while a fetch can still find pages</td></tr>
+<tr><td class="picked">A fixed number of workers, given at the start</td><td>Bounded threads, and the same result for one or many</td><td>A thread per page has no bound and no clear end</td></tr>
+<tr><td class="picked">One plain form, made before anything compares URLs</td><td>The seen set, the host check and the result all use one spelling</td><td>Comparing raw strings fetches one page once per spelling; parsing in each place repeats the rules</td></tr>
+<tr><td class="picked">Return the pages sorted</td><td>One right answer, whatever order threads ran in</td><td>Visiting order with threads is not breadth-first or any order you can promise</td></tr>
+</tbody></table>
+<p>The seen set only grows. Every page claimed stays in memory until the crawl ends, which is fine for one site and the first thing to change for a very large one: store a short fingerprint of each URL instead of the string, or move the set to disk.</p>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This question is about threads, but the reference starts none. The tests call one method at a time, and a test must have one right answer, so a worker is a number on the call, and <code>run</code> lets each worker take a turn. The locks in <code>Frontier</code> are real: each is taken and released inside one call, so it never blocks a single thread. Here is what the real version adds.</p>
+<pre data-code="CrawlJob.run"></pre>
+<p>There are three critical sections, and each is a <code>Frontier</code> method. <code>claim</code> checks, adds and queues as one step, so a page can't be queued twice. <code>take</code> pops the next page and records who has it as one step, so two workers can't take the same page, and its "wait or done" reads the queue and the busy map at one moment. <code>release</code> removes the worker from the busy map once its links are claimed. The frontier's other methods, <code>current</code>, <code>busy</code>, <code>pending</code> and <code>visitedSorted</code>, only read, and take the same lock so they never see half of one of those steps. Nothing outside the frontier is shared state. <code>Scope</code> and <code>UrlRules</code> only read, and the scope's list is written by <code>exclude</code>, which a real crawler calls before it starts the workers; to allow it mid-crawl, give it the same lock or a copy-on-write list. The fake fetcher's count is a plain map, so a test that runs real threads gives it a lock of its own.</p>
+<p>A real worker can't spin on <code>wait</code>. It waits on a condition tied to the frontier's lock, and two events wake the waiters: a page is queued, or a worker is released. The last release, the one that leaves nothing queued and nobody fetching, wakes everyone so each can see <code>done</code> and leave. A fetch that throws is caught around the call, and the page is treated as a failed fetch with no links. Without that catch the worker dies while still marked busy, the count never reaches zero, and every other worker waits for ever.</p>
+<pre data-lang="python"><code>def take_waiting(self, worker):
+    with self.changed:  # a threading.Condition on self.lock
+        while not self.queue and self.in_flight:
+            self.changed.wait()
+        if not self.queue:
+            self.changed.notify_all()
+            return DONE
+        url = self.queue.popleft()
+        self.in_flight[worker] = url
+        return url
+
+def work(job, frontier, worker):
+    while True:
+        url = frontier.take_waiting(worker)
+        if url == DONE:
+            return
+        try:
+            links = job.fetcher.fetch(url)  # no lock held
+        except Exception:
+            links = []
+        for link in links:
+            page = UrlRules.normalize(link)
+            if page and job.scope.allows(page):
+                frontier.claim(page)  # notifies the waiters
+        frontier.release(worker)      # notifies the waiters</code></pre>
+<pre data-lang="java"><code>String takeWaiting(int worker) throws InterruptedException {
+    synchronized (lock) {
+        while (queue.isEmpty() &amp;&amp; !inFlight.isEmpty()) lock.wait();
+        if (queue.isEmpty()) {
+            lock.notifyAll();
+            return DONE;
+        }
+        String url = queue.pollFirst();
+        inFlight.put(worker, url);
+        return url;
+    }
+}
+
+void work(int worker) throws InterruptedException {
+    while (true) {
+        String url = frontier.takeWaiting(worker);
+        if (url.equals(Frontier.DONE)) return;
+        List&lt;String&gt; links;
+        try {
+            links = fetcher.fetch(url);  // no lock held
+        } catch (RuntimeException e) {
+            links = List.of();
+        }
+        for (String link : links) {
+            String page = UrlRules.normalize(link);
+            if (!page.isEmpty() &amp;&amp; scope.allows(page)) frontier.claim(page);  // notifies the waiters
+        }
+        frontier.release(worker);  // notifies the waiters
+    }
+}</code></pre>
+<p>The crawl itself then starts the given number of threads, each running <code>work</code> with its own number, and joins them all before it reads the sorted pages.</p>
+<p class="note">One lock is right at this size: it is held for a handful of map operations, while a fetch takes far longer. Splitting the seen set across several locks by a hash of the URL only comes up if the interviewer pushes on hundreds of workers.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py     WebCrawler, the class the tests call
+crawl_job.py    CrawlJob: hands out pages, fetches, claims links
+frontier.py     Frontier, and the words wait and done
+scope.py        Scope: which pages belong
+urls.py         UrlRules: the plain form, host and path
+fetcher.py      FakeFetcher</code></pre>
+<pre data-lang="java"><code>WebCrawler.java
+CrawlJob.java
+Frontier.java   also holds the words wait and done
+Scope.java
+UrlRules.java
+Fetcher.java
+FakeFetcher.java</code></pre>
+<p>Add a small demo that builds a site of five pages, crawls it with one worker and with four, and prints both lists. It is what the reviewer runs first, and the two lists being equal is the point.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the single-threaded crawl passing before you touch workers. A plain loop over a queue that is right at thirty-five minutes beats a threaded one that loses pages. The workers stage gets the most time because it is where the reviewer will spend theirs.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Show me every place the lock is held." Point at the frontier's methods, and say the fetch is not one of them.</li>
+<li>"Why not a concurrent set?" Because the check and the add would still be two steps; claim needs both in one.</li>
+<li>"When does a worker stop?" When the queue is empty and nobody is fetching, read together under the lock.</li>
+<li>"What if fetch throws?" It is caught, the page counts as fetched with no links, and the worker is released.</li>
+<li>"How did you test it without a network?" A fake fetcher from a map, which counts fetches per page.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if the workers stage makes you reopen the claim, the claim was in the wrong place.</p>
+
+<h4 data-stage="crawl"></h4>
+<p>Build the frontier first: a set of seen pages, a double-ended queue, and a map from worker to the page it is fetching. Claim the start in the job's constructor, then loop while anything is queued or being fetched. In each round, <code>run</code> lets every busy worker finish its page, then lets every worker take the next one. With one worker that loop is the plain walk everyone knows. Write it with the worker map from the start and the threaded stage needs nothing new from it.</p>
+<p>The lock is already where it will stay. <code>claim</code>, <code>take</code> and <code>release</code> each hold the frontier's lock for their whole body, and so do the short reads, <code>current</code>, <code>busy</code>, <code>pending</code> and <code>visitedSorted</code>. The fetch in <code>CrawlJob.finish</code> holds no lock: it runs between <code>current</code> and the first <code>claim</code>. With one thread the lock never waits, but putting it in now means the workers stage moves no line.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>claim</code></td><td>O(1) average</td><td>One set lookup and add, one append</td></tr>
+<tr><td>Handling one link</td><td>O(length of the URL)</td><td>One pass to make it plain and read its host</td></tr>
+<tr><td><code>crawl</code></td><td>O(links + pages log pages + rounds × threads)</td><td>Each link handled once per page fetched, then one sort. Each round of <code>run</code> visits every worker twice, and there are at most as many rounds as pages, plus one</td></tr>
+<tr><td><code>fetch_count</code></td><td>O(length of the URL)</td><td>Make it plain, then one map lookup</td></tr>
+</tbody></table>
+<p>Even in this stage the job runs every link through <code>UrlRules.normalize</code>, because that is also the check that a link is a URL at all. A link that is empty, has a blank in it, or is relative because it doesn't start with two slashes comes back as the empty string and is skipped. The host check then lives in one place:</p>
+<pre data-code="Scope.allows"></pre>
+<p><b>Tests that catch people:</b> a cycle back to the root, a page that links to itself, the same link twice on one page, a link to a subdomain, the same host on another port (crawled), a page the fetcher doesn't know (visited and fetched once, no links), a start that isn't a URL (an empty list), crawl called twice (no new fetches), and a thread count of zero, which counts as one.</p>
+
+<h4 data-stage="spellings"></h4>
+<p>Nothing new is stored. The plain form gets its full rules, and the thin class gains <code>normalize</code>, which passes straight to it. Because every URL already went through that one method, no other class changes. {{fig:spellings}} shows five links: the first two are one page, the empty path gains a slash, and the last two show what is kept as written.</p>
+<figure data-figure="spellings"></figure>
+<pre data-code="UrlRules.normalize"></pre>
+<p>Two choices here are worth saying aloud. The path keeps its case, because servers may treat it as part of the name, while the host never is. The query is kept as written, so <code>?q=a</code> and <code>?q=b</code> are two pages; sorting the query's parts would merge pages that a server might tell apart. Both are cheap to change later, because they live in one method.</p>
+<p>No lock moves. <code>normalize</code> reads only its argument, so it needs none, and it runs in <code>finish</code> after the fetch, outside the frontier's lock, as before. Making a URL plain is still one pass over it, O(length of the URL), run once for each link found, each page given to the fake and each <code>fetch_count</code>. Memory is unchanged: one plain string per page seen.</p>
+<p><b>Tests that catch people:</b> a page added to the fake under one spelling and linked under another, a host in capitals passing the host check, two paths differing only in case (two pages), the same path with a port (two pages), several slashes at the end, and a link with a space in it.</p>
+
+<h4 data-stage="workers"></h4>
+<p>The thin class gains three methods, <code>next_url</code>, <code>finish</code> and <code>pending</code>, and each passes straight to <code>CrawlJob</code>, which passes it on in turn. Nothing new is stored. The shared work was done in the first stage: <code>Frontier.take</code> hands out the front of the queue and records the worker, <code>Frontier.claim</code> and <code>Frontier.release</code> add pages and free the worker, and <code>Frontier.pending</code> is the queue's size plus the busy map's. <code>CrawlJob.finish</code> fetches the worker's page, claims its links and releases the worker. The thin class and the job only check the worker's number and pass the calls through. A worker number out of range, a busy worker asking for more, or a finish from a worker with nothing to finish each return the stage's empty answer and change nothing.</p>
+<p>Here is where the lock is held now. <code>take</code> holds it while it pops the queue and records the worker, and when the queue is empty it reads the busy map under the same lock to answer <code>wait</code> or <code>done</code>. In <code>finish</code>, <code>current</code> holds it to read the page, the fetch runs with no lock, each <code>claim</code> holds it for one check, add and append, and <code>release</code> holds it last. <code>pending</code> holds it to read both sizes at one moment.</p>
+<pre data-code="Frontier.take"></pre>
+<p>Every call here is O(1) on average apart from <code>finish</code>, which is O(the page's links × the length of a URL): one pass to make each link plain, one host check, one claim. The lock is held for O(1) work in each call, never for the length of a page. The busy map adds one entry per worker, so memory is O(pages + threads).</p>
+<p>Because a test names each worker's step, it can put a second worker's finish between two others. That is how the tests check the claim: two workers both finish a page linking to c, and c is queued by whichever finishes first and never by the second. A worker that asks while another is still fetching gets <code>wait</code>, and that one call is the termination rule made visible.</p>
+<p><b>Tests that catch people:</b> an empty queue with a fetch in progress (wait, not done), two workers finding the same link in either order, a link to the page another worker is fetching right now (already claimed, so not queued), a finish twice, a failed fetch that still frees the worker, and crawl called halfway through a script, which finishes what is in progress and runs the rest.</p>
+
+<h4 data-stage="exclusions"></h4>
+<p>The scope gains a list of path prefixes, and <code>allows</code> checks a plain URL's path against each. A prefix must start with a slash, and one given twice is kept once. The match is plain text, so <code>/private</code> also keeps out <code>/private-notes</code>, and it reads the path only, never the query. {{fig:fence}} shows four links against one prefix.</p>
+<figure data-figure="fence"></figure>
+<pre data-code="Scope.exclude"></pre>
+<p>The rule applies to links found after it is set. The start was claimed when the job was made, and a page already claimed is already queued, so neither is taken back. Changing that would mean reaching into the frontier, which is a second class to change for a rule that belongs to one.</p>
+<p><b>Tests that catch people:</b> a prefix with no slash (ignored), a start URL under an excluded path (still crawled), a prefix set after its page was claimed, a query that holds the prefix, and the same prefix twice.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The last of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="page-limit">"The crawl must now stop after a set number of pages."</h4>
+<div class="strip">
+<div class="cls changed"><b>Frontier</b> <span>claim refuses once the seen set is full</span></div>
+<div class="cls changed"><b>CrawlJob</b> <span>takes the limit and hands it on</span></div>
+<div class="cls"><b>Scope</b> <span>same</span></div>
+<div class="cls"><b>UrlRules</b> <span>same</span></div>
+<div class="cls"><b>WebCrawler</b> <span>same calls</span></div>
+</div>
+<p>The limit is checked inside <code>claim</code>, under the same lock, or two workers both take the last place. Which pages make it in depends on timing, so say that a test can only check how many, and that with one worker it is the order pages were found.</p>
+
+<h4 data-twist="politeness">"The site asks for a pause between requests."</h4>
+<div class="strip">
+<div class="cls new"><b>HostClock</b> <span>the next time the host may be asked</span></div>
+<div class="cls changed"><b>CrawlJob</b> <span>asks the clock for a turn before each fetch</span></div>
+<div class="cls"><b>Frontier</b> <span>same</span></div>
+<div class="cls"><b>Fetcher</b> <span>same</span></div>
+</div>
+<p>The pause belongs to the host, not the worker. A worker books the host's next free time under a small lock of its own, then waits outside every lock, so others can still claim and queue. With one host and a long pause, more workers stop helping, and saying so shows you see where the time goes.</p>
+
+<h4 data-twist="resume">"A long crawl may be stopped and must later carry on."</h4>
+<div class="strip">
+<div class="cls changed"><b>Frontier</b> <span>writes and reads its seen set and queue</span></div>
+<div class="cls changed"><b>CrawlJob</b> <span>can start from a saved frontier</span></div>
+<div class="cls"><b>Scope</b> <span>same</span></div>
+<div class="cls"><b>UrlRules</b> <span>same</span></div>
+</div>
+<p>The seen set and the queue are the whole state. Pages being fetched go back to the front of the queue when saved, since their links were never claimed. The save is taken under the frontier's lock, so the set and the queue agree; that lock is exactly what makes a consistent snapshot possible.</p>
+
+<h4 data-twist="many-hosts">"Now crawl several sites at once, each kept to its own host."</h4>
+<div class="strip">
+<div class="cls changed"><b>Scope</b> <span>holds a set of hosts</span></div>
+<div class="cls changed"><b>Frontier</b> <span>a queue per host, taken in turn</span></div>
+<div class="cls changed"><b>CrawlJob</b> <span>claims several starts</span></div>
+<div class="cls"><b>UrlRules</b> <span>same</span></div>
+</div>
+<p>The seen set can stay shared, since a URL names its host. One slow site should not hold every worker, so a queue per host, taken round in turn, keeps the others moving. A link from one start's site to another's is now in scope, which is a rule to state out loud.</p>
+
+<h4 data-twist="exclusions">"The site owner sends a list of paths we must stay out of."</h4>
+<div class="strip">
+<div class="cls changed"><b>Scope</b> <span>gains the list and checks the path</span></div>
+<div class="cls changed"><b>UrlRules</b> <span>reads the path of a plain URL</span></div>
+<div class="cls changed"><b>CrawlJob</b> <span>one more call to pass along</span></div>
+<div class="cls changed"><b>WebCrawler</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Frontier</b> <span>same</span></div>
+</div>
+<p>Whether a page belongs was one method on one class, so the list lands there and nothing else learns about it. Pages claimed before the list arrived are a choice; keeping them is the one that leaves the frontier alone.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Marking a page seen when it is taken off the queue, so a page linked from two places is queued and fetched twice.</li>
+<li>Checking the seen set and adding to it as two calls, even on a thread-safe set, so two workers both get "not seen".</li>
+<li>Stopping a worker when the queue is empty, while another worker's fetch is about to find more pages.</li>
+<li>Holding the lock across the fetch, which makes the crawl one thread at a time.</li>
+<li>Releasing the worker before its links are claimed, so the count of pending work reaches zero too early.</li>
+<li>Comparing raw URL strings, so a trailing slash or a # part fetches the same page again.</li>
+<li formats="machine-coding implementation">Letting a malformed link or a failed fetch throw, which kills a worker that is still marked busy and hangs the rest.</li>
+<li formats="classic machine-coding">A thread for every URL, with no bound and no way to know the last one has ended.</li>
+</ul>
+</section>

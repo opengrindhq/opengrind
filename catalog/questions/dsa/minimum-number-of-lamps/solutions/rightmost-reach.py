@@ -1,0 +1,18 @@
+def min_lamps(s: str) -> int:
+    n = len(s)
+    lit = [False] * n
+    for i, c in enumerate(s):
+        if c == '*':
+            for j in (i - 1, i, i + 1):
+                if 0 <= j < n:
+                    lit[j] = True
+    count = 0
+    for i in range(n):
+        if lit[i]:
+            continue
+        count += 1
+        spot = i + 1 if i + 1 < n and s[i + 1] == '.' else i
+        for j in (spot - 1, spot, spot + 1):
+            if 0 <= j < n:
+                lit[j] = True
+    return count

@@ -1,0 +1,494 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+given:
+  review_ids: ['v-7q31', 'v-2m84', 'v-9c05']
+  submitted_at: '2026-11-16 21:07'
+  case_ids: ['c-11a0', 'c-52b9', 'c-83d4', 'c-40e7']
+  report_count: 14
+  account_days: 3
+  scores: [0.01, 0.15, 0.4, 0.9]
+  start_day: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole review checking system
+  reveal:
+  - {id: start, role: setup, label: one review from submit to its record}
+  - {id: verdicts, role: answer, label: investigators and their verdicts}
+  - {id: learn, role: answer, label: turning records and verdicts into a model}
+  - {id: picked, role: answer, label: how each verdict was picked}
+  - {id: signals, role: answer, label: reading signals about the review and its group}
+  - {id: score, role: answer, label: scoring the review}
+  - {id: act, role: answer, label: choosing what happens to it}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Submit review client, kind: client, note: writes a review}
+    - {id: gateway, label: Review API, kind: edge, note: decides each review, hover: Coordinates one decision and returns the publish state}
+    - {id: features, label: Feature store, kind: cache, note: what is known right now, hover: 'Reviewer, product and group signals', reveal: signals}
+    - {id: grouper, label: Group detector, kind: worker, lane: write, note: finds linked reviews, hover: Background job that finds clusters of linked reviews, reveal: signals}
+    - {id: scorer, label: Review model, kind: service, lane: read, note: guesses how risky it is, hover: A small tree model that answers within the time budget, reveal: score}
+    - {id: policy, label: Action policy, kind: service, lane: read, note: picks what happens, hover: 'Turns risk, group score and queue room into an action', reveal: act}
+    - {id: ratings, label: Rating service, kind: service, lane: write, note: weights each review, hover: Applies each review's weight to the product rating, reveal: act}
+    - {id: cases, label: Review queue, kind: worker, lane: write, note: cases for investigators, hover: Kept under its daily target so it never grows without end, reveal: verdicts}
+    - id: events
+      label: Decision log
+      kind: storage
+      note: every decision, kept
+      hover: Written before any reply, so nothing is decided twice
+      compartments:
+      - title: each decision
+        lines:
+        - {text: 'review id → action', reveal: start}
+        - {text: features as they were served, reveal: learn}
+        - {text: model and policy versions, reveal: learn}
+        - {text: risk score, reveal: score}
+    - id: labels
+      label: Verdicts
+      kind: storage
+      note: what investigators found
+      reveal: verdicts
+      compartments:
+      - title: each verdict
+        lines:
+        - {text: 'review id → verdict', reveal: verdicts}
+        - {text: 'label version, after appeals', reveal: learn}
+        - {text: how it was picked and its chance, reveal: picked}
+    - {id: examples, label: Training data, kind: storage, note: rows to learn from, reveal: learn}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: builds new models, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps every model, hover: A new model never overwrites the old one, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: sends the review}
+    - {from: gateway, to: features, label: reads what is known, reveal: signals}
+    - {from: gateway, to: scorer, label: asks how risky, reveal: score}
+    - {from: scorer, to: policy, label: passes the risk, reveal: act}
+    - {from: policy, to: gateway, label: says what to do, reveal: act}
+    - {from: gateway, to: ratings, label: sets its weight, reveal: act}
+    - {from: gateway, to: events, label: writes down the decision}
+    - {from: events, to: cases, label: sends cases to people, async: true, reveal: verdicts}
+    - {from: events, to: grouper, label: passes decisions on, async: true, reveal: signals}
+    - {from: grouper, to: gateway, label: asks to decide again, async: true, reveal: signals}
+    - {from: grouper, to: features, label: saves group scores, reveal: signals}
+    - {from: cases, to: labels, label: records verdicts, reveal: verdicts}
+    - {from: labels, to: examples, label: adds settled verdicts, reveal: learn}
+    - {from: events, to: examples, label: adds what was seen, reveal: learn}
+    - {from: examples, to: trainer, label: feeds examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a new model, reveal: learn}
+    - {from: registry, to: scorer, label: sends the chosen model, reveal: score}
+
+- id: serve
+  form: sequence
+  title: Deciding one submitted review
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: submit, detail: 'The reviewer posts a review. The API gives it a review id and the submit time.'}
+    - {from: gateway, to: features, label: read, detail: 'The API reads reviewer, text, product and group signals in one batch, within {{feature_budget}}.'}
+    - {from: features, to: gateway, label: vector, reply: true, detail: 'The store returns what it holds now, with explicit missing marks. Group scores were written there by the background job.'}
+    - {from: gateway, to: scorer, label: score, detail: 'The model returns a calibrated chance that the review is inauthentic, within {{model_budget}}.'}
+    - {from: scorer, to: gateway, label: risk, reply: true, detail: 'The reply holds the score and the model version, not an action.'}
+    - {from: gateway, to: policy, label: policy, detail: 'Policy applies hard rules, the risk bands, the group score and the room left in the review queue.'}
+    - {from: policy, to: gateway, label: action, reply: true, detail: 'It proposes publish, discount, hold, hide or queue.'}
+    - {from: gateway, to: events, label: commit, detail: 'The frozen vector, score, action and versions are written durably before any reply. The whole path sums to {{decision_ms}}, inside {{submit_budget}}.'}
+    - {from: gateway, to: client, label: state, reply: true, detail: 'The reviewer sees only whether the review is published or hidden, so a discount or a hold does not show where the cuts lie. The rating service gets the review''s weight from the same committed decision.'}
+
+- id: learn
+  form: sequence
+  title: Turning verdicts into a new model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: cases, of: diagram}
+    - {id: labels, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: events, to: cases, label: cases, async: true, detail: 'Cases the policy sent to investigators arrive in the queue, which is kept below {{review_target}}. Two randomized slices join them, with their chances logged: one of all submitted reviews, and one of reviews the policy acted on.'}
+    - {from: cases, to: labels, label: verdicts, detail: 'Investigators work through the queue, up to {{review_capacity}}. Ring findings and appeals are added as further verdicts.'}
+    - {from: labels, to: examples, label: labels, detail: 'A verdict on a hide trains once its appeal is settled, and any other verdict trains at once. A verdict is final only after {{label_wait_days}}, so late appeals and ring findings add a new label version.'}
+    - {from: events, to: examples, label: features, async: true, detail: 'The vector the scorer saw is joined to the verdict by review id.'}
+    - {from: examples, to: trainer, label: examples, detail: 'The trainer takes time-separated examples, with the audited ones weighted by their logged chance.'}
+    - {from: trainer, to: registry, label: model, detail: 'The candidate is stored with its data, feature and label versions. No customer treatment has changed yet.'}
+
+- id: load
+  form: chart
+  title: Daily counts of reviews and labels
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Abusive reviews per day, value: '{{abusive_per_day}}'}
+      - {label: Cases investigators finish, value: '{{review_capacity}}', tone: accent}
+      - {label: Reviews audited, value: '{{audit_per_day}}', tone: accent}
+      - {label: Abusive ones the audit finds, value: '{{audit_positives_per_day}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From decision records to training examples
+  reveal:
+  - {id: records, role: setup, label: what each decision records}
+  - {id: labels, role: answer, label: verdicts after they settle}
+  - {id: features, role: answer, label: values as the scorer saw them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Decision log, kind: queue}
+    - {id: served, label: Served feature vector, kind: storage}
+    - {id: verdicts, label: Investigator and appeal verdicts, kind: queue, reveal: labels}
+    - {id: sample, label: Audited sample verdicts, kind: queue, reveal: labels}
+    - {id: wait, label: Hold hides until appeals settle, kind: step, reveal: labels}
+    - {id: label, label: Final label with its source, kind: storage, reveal: labels}
+    - {id: join, label: Join by review id, kind: step, reveal: features}
+    - {id: example, label: Training example, kind: storage, reveal: features}
+    - {id: train, label: Train and evaluate, kind: end, reveal: features}
+    edges:
+    - {from: log, to: served}
+    - {from: verdicts, to: wait}
+    - {from: sample, to: wait}
+    - {from: wait, to: label}
+    - {from: served, to: join}
+    - {from: label, to: join}
+    - {from: join, to: example}
+    - {from: example, to: train}
+
+- id: example
+  form: network
+  title: One review training example
+  caption: Served inputs, label columns for each output, and where the label came from
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: reviews
+      label: review_examples
+      note: One row per reviewed or audited review. Features are the ones the scorer saw, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: review_id, sub: string, badge: pk, note: The submitted review}
+        - {text: submitted_at, sub: timestamp, note: When it was posted}
+        - {text: vector, sub: 'map<string,float>', note: Served features and missing marks}
+        - {text: label_source, sub: enum, note: 'Investigated, audited or propagated'}
+        - {text: sample_chance, sub: float, note: 'Chance of being picked for audit, empty otherwise'}
+        - {text: abusive, sub: boolean, note: Main label for the review score}
+        - {text: in_ring, sub: boolean, note: Label for the group score}
+        - {text: overturned, sub: boolean, note: An appeal reversed the verdict}
+      - title: example rows
+        columns: [review_id, submitted_at, vector, label_source, sample_chance, abusive, in_ring, overturned]
+        lines:
+        - cells: ['{{given.review_ids[0]}}', '{{given.submitted_at}}', '{…}', propagated, '-', 'true', 'true', 'false']
+        - cells: ['{{given.review_ids[1]}}', '{{given.submitted_at}}', '{…}', audited, '{{audit_pct}}', 'false', 'false', 'false']
+        - cells: ['{{given.review_ids[2]}}', '{{given.submitted_at}}', '{…}', investigated, '-', 'false', 'false', 'true']
+
+- id: labels
+  form: row
+  title: Two reviews, judged two ways
+  reveal:
+  - {id: case, role: example, label: two reviews at submission}
+  - {id: result, role: answer, label: what each label says}
+  row:
+    strips:
+    - label: At submission
+      cells:
+      - {text: '{{given.review_ids[1]}}: negative', sub: 'reported {{given.report_count}} times'}
+      - {text: '{{given.review_ids[2]}}: five stars', sub: 'account {{given.account_days}} days old'}
+    - label: Buyer reports as the label
+      reveal: result
+      cells:
+      - {text: abusive, tone: bad}
+      - {text: fine, tone: bad}
+    - label: Investigated verdict as the label
+      reveal: result
+      cells:
+      - {text: honest, tone: good}
+      - {text: abusive, tone: good}
+      then: Reports can be faked by rivals and avoided by rings
+
+- id: funnel
+  form: network
+  title: Comparing reviews with each other
+  caption: Each stage sees fewer pairs, with its work sized in cores
+  reveal:
+  - {id: library, role: setup, label: every pair in the window}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: allpairs, label: 'Every pair in the window: {{all_pairs}}, needing {{all_pair_cores}}', kind: state}
+    - {id: keys, label: 'Shared keys build candidate pairs: {{candidates_per_review}} per review, compared on {{candidate_cores}}', kind: step, reveal: stages}
+    - {id: cluster, label: Clusters scored by a small tree model, kind: step, reveal: stages}
+    - {id: out, label: Group score for each review, kind: end, tone: good, reveal: stages}
+    edges:
+    - {from: allpairs, to: keys}
+    - {from: keys, to: cluster}
+    - {from: cluster, to: out}
+
+- id: heads
+  form: network
+  title: What feeds the action choice
+  reveal:
+  - {id: inputs, role: setup, label: what the models and policy read}
+  - {id: models, role: answer, label: the two scores}
+  - {id: act, role: answer, label: how they become an action}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: signals, label: 'Reviewer, text and product signals', kind: state}
+    - {id: clusterin, label: Cluster features from candidate pairs, kind: state}
+    - {id: capacity, label: Room left in the review queue, kind: state}
+    - {id: trees, label: Per-review trees, kind: step, reveal: models}
+    - {id: groupmodel, label: Cluster model, kind: step, reveal: models}
+    - {id: policy, label: Action policy, kind: end, tone: good, reveal: act}
+    edges:
+    - {from: signals, to: trees}
+    - {from: clusterin, to: groupmodel}
+    - {from: trees, to: policy, label: review risk}
+    - {from: groupmodel, to: policy, label: group score}
+    - {from: capacity, to: policy}
+
+- id: bands
+  form: row
+  title: Risk scores and what each action costs
+  reveal:
+  - {id: scores, role: example, label: four review scores}
+  - {id: actions, role: answer, label: the action for each and its cost}
+  row:
+    strips:
+    - label: Risk score
+      cells:
+      - {text: '{{given.scores[0]}}'}
+      - {text: '{{given.scores[1]}}'}
+      - {text: '{{given.scores[2]}}'}
+      - {text: '{{given.scores[3]}}'}
+    - label: Action
+      reveal: actions
+      cells:
+      - {text: publish}
+      - {text: discount weight, tone: accent}
+      - {text: hold and queue, tone: accent}
+      - {text: hide, tone: bad}
+    - label: If the review is abusive
+      reveal: actions
+      cells:
+      - {text: counts in full, tone: bad}
+      - {text: counts for less}
+      - {text: not counted yet}
+      - {text: removed, tone: good}
+    - label: If the review is honest
+      reveal: actions
+      cells:
+      - {text: no harm, tone: good}
+      - {text: counts for less}
+      - {text: waits for a verdict}
+      - {text: removed, tone: bad}
+      then: 'Wrong actions on honest reviews stay under {{wrong_removal_cap_pct}}, and a hide has an appeal path'
+
+- id: bias
+  form: row
+  title: Which reviews get a verdict?
+  reveal:
+  - {id: reviews, role: example, label: four submitted reviews}
+  - {id: reach, role: answer, label: who reaches an investigator}
+  row:
+    strips:
+    - label: Submitted reviews
+      cells:
+      - {text: '{{given.case_ids[0]}}', sub: old rule hit}
+      - {text: '{{given.case_ids[1]}}', sub: old rule hit}
+      - {text: '{{given.case_ids[2]}}', sub: no rule hit}
+      - {text: '{{given.case_ids[3]}}', sub: no rule hit}
+    - label: Sent to investigators
+      reveal: reach
+      cells:
+      - {text: "yes"}
+      - {text: "yes"}
+      - {text: only if sampled, tone: muted}
+      - {text: only if sampled, tone: muted}
+      then: Labels cover what the old rules chose, plus a small sampled slice
+
+- id: experiment
+  form: chart
+  title: Experiment length and label wait
+  reveal:
+  - {id: span, role: answer}
+  chart:
+    x: {kind: number, label: days since the test starts}
+    bands:
+    - id: test
+      label: Experiment
+      ends: half
+      spans:
+      - {id: run, start: '{{given.start_day}}', end: '{{experiment_days}}', label: reviews enter}
+    - id: wait
+      label: One review's verdict
+      ends: half
+      spans:
+      - {id: settle, start: '{{given.start_day}}', end: '{{label_wait_days}}', label: appeals and ring findings}
+
+- id: shift
+  form: row
+  title: A familiar tactic and a changed one
+  reveal:
+  - {id: cases, role: example, label: two kinds of abusive reviews}
+  - {id: response, role: answer, label: what monitoring compares}
+  row:
+    strips:
+    - label: Earlier tactic
+      cells:
+      - {text: copied templates}
+      - {text: many reviews at once}
+      - {text: new accounts}
+    - label: New tactic
+      cells:
+      - {text: generated text}
+      - {text: a slow trickle}
+      - {text: aged bought accounts}
+    - label: What moves first
+      reveal: response
+      cells:
+      - {text: text overlap}
+      - {text: hourly volume}
+      - {text: near-threshold counts}
+      then: Seen before verdicts settle
+
+- id: redecide
+  form: sequence
+  title: A review decided again when its group is found
+  reveal:
+  - {id: found, role: answer, label: the cluster's score moves up a band}
+  - {id: again, role: answer, label: the second decision}
+  sequence:
+    numbered: true
+    actors:
+    - {id: grouper, of: diagram}
+    - {id: features, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: grouper, to: features, label: group score, detail: 'Minutes after it was published, the cluster that {{given.review_ids[0]}} sits in has grown and its score moves up a band. The job saves the new score.'}
+    - {from: grouper, to: gateway, label: 'decide {{given.review_ids[0]}} again', async: true, detail: It asks the Review API to decide again for each member of the cluster.}
+    - {from: gateway, to: features, label: read, reveal: again, detail: The vector now holds the new group score.}
+    - {from: gateway, to: scorer, label: risk now, reveal: again, detail: 'The first decision saw a risk of {{given.scores[0]}} and published it.'}
+    - {from: scorer, to: gateway, label: '{{given.scores[1]}}', reply: true, reveal: again, detail: The risk rises with the group score.}
+    - {from: gateway, to: policy, label: what now, reveal: again, detail: The risk alone picks the band.}
+    - {from: policy, to: gateway, label: discount, reply: true, reveal: again, detail: It moves into the discount band.}
+    - {from: gateway, to: events, label: record it, reveal: again, detail: 'Logged under the same review id with its own version, and the rating service takes the lower weight from it. A training row uses the vector of the decision it judges.'}
+
+- id: appeal
+  form: sequence
+  title: A hidden review is appealed
+  reveal:
+  - {id: appeal, role: answer, label: the writer appeals}
+  - {id: verdict, role: answer, label: an investigator finds it honest}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: events, of: diagram}
+    - {id: cases, of: diagram}
+    - {id: labels, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'appeal {{given.review_ids[2]}}', detail: 'Its writer sees it hidden after a risk of {{given.scores[3]}} and appeals.'}
+    - {from: gateway, to: events, label: appeal, detail: The appeal is written beside the decision it disputes.}
+    - {from: events, to: cases, label: a case, async: true, detail: It reaches the queue as a case of its own.}
+    - {from: cases, to: labels, label: honest, reveal: verdict, detail: 'The investigator finds it honest. The overturn is stored as a new label version, the old record is kept, and the hide is undone. This is why only strong evidence hides.'}
+
+- id: queue-full
+  form: sequence
+  title: When the review queue has no room
+  reveal:
+  - {id: full, role: answer, label: a review in the hold band on a full day}
+  - {id: retry, role: answer, label: the app sends the same review again}
+  - {id: wait, role: answer, label: a held review waits too long}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    - {id: ratings, of: diagram}
+    - {id: cases, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'sends {{given.review_ids[1]}}', detail: The queue is already full by midday.}
+    - {from: gateway, to: policy, label: 'risk {{given.scores[2]}}', detail: 'The model scored it in the hold band, and the policy reads the room left in the queue.'}
+    - {from: policy, to: gateway, label: discount weight, reply: true, detail: 'The admission cut has risen, so only the cases with most rating weight at stake are held. This one is published with a discounted weight.'}
+    - {from: gateway, to: events, label: records it}
+    - {from: gateway, to: ratings, label: lower weight}
+    - {from: gateway, to: client, label: published, reply: true, detail: An alert fires on queue age and the share routed.}
+    - {from: client, to: gateway, label: 'resend {{given.review_ids[1]}}', reveal: retry, detail: 'The reply was lost, so the app sends the same review again.'}
+    - {from: gateway, to: events, label: 'seen it?', reveal: retry, detail: The decision is recorded under that review id.}
+    - {from: events, to: gateway, label: discount weight, reply: true, reveal: retry, detail: The recorded action comes back.}
+    - {from: gateway, to: client, label: published, reply: true, reveal: retry, detail: 'No second score, and no queue room spent twice.'}
+    - {from: cases, to: events, label: too long, reveal: wait, detail: A held review that no investigator reaches in time stops waiting.}
+    - {from: events, to: gateway, label: discount it, async: true, reveal: wait, detail: The wait has a cap.}
+    - {from: gateway, to: ratings, label: less weight, reveal: wait, detail: 'It is published at a discounted weight, so an honest review is late but never lost.'}
+
+- id: fallback
+  form: sequence
+  title: When signals or the model don't answer
+  reveal:
+  - {id: gaps, role: answer, label: the feature store is slow}
+  - {id: down, role: answer, label: the model is down too}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'sends {{given.review_ids[1]}}', detail: It is the evening peak.}
+    - {from: gateway, to: features, label: reads signals, lost: true, detail: 'No answer comes back within {{feature_budget}}.'}
+    - {from: gateway, to: scorer, label: gaps marked, detail: 'The vector goes on with explicit missing marks, a case the model was trained with.'}
+    - {from: scorer, to: gateway, label: '{{given.scores[0]}}', reply: true, detail: 'Signals read from the text itself, at submission, still count.'}
+    - {from: gateway, to: policy, label: what now}
+    - {from: policy, to: gateway, label: publish, reply: true, detail: A timeout alone never hides a review.}
+    - {from: gateway, to: scorer, label: how risky, lost: true, reveal: down, detail: The model does not answer either.}
+    - {from: gateway, to: policy, label: rules only, reveal: down, detail: The hand-written rules decide alone.}
+    - {from: policy, to: gateway, label: publish, reply: true, reveal: down, detail: 'Verified purchases count, the hourly cap holds, and a seller''s own accounts are blocked. Nothing is hidden for the outage.'}
+    - {from: gateway, to: events, label: records it, reveal: down, detail: 'Recorded with its missing marks, so the gap shows in monitoring and in training.'}
+    - {from: gateway, to: client, label: published, reply: true, reveal: down}
+
+- id: rollback
+  form: sequence
+  title: A new model goes out, and comes back
+  reveal:
+  - {id: ship, role: answer, label: the new model goes out}
+  - {id: back, role: answer, label: a guardrail breaks}
+  sequence:
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    messages:
+    - {from: trainer, to: registry, label: stores a new version, detail: 'It is kept beside the old one, with its data, feature and label versions.'}
+    - {from: registry, to: scorer, label: use the new one, detail: The serving pointer moves to the new version.}
+    - {from: registry, to: scorer, label: back to the old one, reveal: back, detail: 'Honest reviewers return less. The pointer moves back, and nothing has to be rebuilt.'}

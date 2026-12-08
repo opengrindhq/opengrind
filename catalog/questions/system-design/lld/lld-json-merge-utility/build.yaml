@@ -1,0 +1,216 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Merge two JSON documents into a new one, with a rule for each path that says whose value wins or whether lists are joined.
+
+scenario:
+  opener: Design a JSON merge library.
+  brief: >-
+    A service needs to combine two JSON documents, a base and an update, into a new one, and the inputs must never change.
+    By default the update wins where the two disagree. A caller can say, for any path, that lists are joined instead, or that
+    the base value stays. Documents live inside the library under a name and are built one value at a time with put and push,
+    so a document is plain data and the tests need no parser. Build the classes behind the JsonMerger class described below.
+    How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: JsonMerger
+  constructor: []
+  methods:
+    - name: new_doc
+      params:
+        - {name: doc, type: string}
+      returns: bool
+      stage: documents
+      about: Creates an empty document with this name. False if the name is empty or taken.
+    - name: put
+      params:
+        - {name: doc, type: string}
+        - {name: path, type: string}
+        - {name: value, type: string}
+      returns: bool
+      stage: documents
+      about: Sets the value at the path, given as a JSON literal. False if nothing was changed.
+    - name: push
+      params:
+        - {name: doc, type: string}
+        - {name: path, type: string}
+        - {name: value, type: string}
+      returns: bool
+      stage: documents
+      about: Adds the value to the end of the array at the path, making the array if needed. False if nothing was changed.
+    - name: show
+      params:
+        - {name: doc, type: string}
+      returns: string
+      stage: documents
+      about: The document as compact JSON, or the empty string if there is no such document.
+    - name: merge
+      params:
+        - {name: base, type: string}
+        - {name: update, type: string}
+        - {name: target, type: string}
+      returns: bool
+      stage: merge
+      about: Builds a new document called target from base and update, leaving both as they were. False if nothing was built.
+    - name: set_rule
+      params:
+        - {name: path, type: string}
+        - {name: mode, type: string}
+      returns: bool
+      stage: rules
+      about: Chooses overwrite, append or keep for a path, or for every path when the path is empty. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: names
+    stage: documents
+    text: >-
+      new_doc makes an empty document and returns true. It returns false when the name is empty or a document with that name
+      already exists. put and push on a name with no document return false, and show returns the empty string. Nothing throws.
+    ask: How are documents named, and what happens when one is missing?
+    answer: Any non-empty name, used once. A missing document refuses every call and show gives the empty string. Nothing throws.
+    volunteer: true
+  - id: literals
+    stage: documents
+    text: >-
+      A value is a JSON literal written as text: null, true, false, a whole number with an optional minus sign and no leading
+      zeros (0 is fine, -0 and 01 are not), or a text in double quotes with no double quote or backslash inside it. Any other
+      value makes put or push return false and change nothing.
+    ask: What can a value look like?
+    answer: Null, true, false, a whole number, or a text in double quotes. Anything else is refused and changes nothing.
+  - id: paths
+    stage: documents
+    text: >-
+      A path is keys joined by dots, like a.b.c. A key is not empty and has no double quote or backslash, so the empty path,
+      a..b and .a are invalid and make put and push return false. put creates any missing objects along the path, sets the
+      last key and replaces whatever was there. If a key along the way holds something that is not an object, put returns false
+      and changes nothing.
+    ask: How is a place in a document named, and what if the path runs into a value?
+    answer: Keys joined by dots. Missing objects are made on the way. A path through a number, text, null or list is refused and changes nothing.
+  - id: push
+    stage: documents
+    text: >-
+      push adds the value to the end of the array at the path. If nothing is there it makes the array, and any missing objects
+      before it. If an object or a single value is already there, or the path runs into a value that is not an object, it
+      returns false and changes nothing.
+    ask: How do lists get built, and what if the place is taken?
+    answer: push adds to the end of a list and makes it when missing. It refuses a place that holds an object or a single value.
+  - id: show
+    stage: documents
+    text: >-
+      show writes the document as compact JSON with no spaces. Keys come in the order they were first added, and replacing a
+      value keeps its key where it was. An empty document is {}. Values are written exactly as they were given.
+    ask: In what form and order is a document shown?
+    answer: Compact JSON, keys in the order they were first added, and a replaced value keeps its place.
+  - id: merge-new
+    stage: merge
+    text: >-
+      merge builds a new document called target from base and update and returns true. It returns false if base or update has
+      no document, or if target is empty. If target already names a document, that document is replaced. base and update may
+      be the same document. Nothing in the result is shared with the inputs, so changing the result later never changes them.
+    ask: What does merge produce, and can the inputs be touched?
+    answer: A new document, with nothing shared with the inputs. Missing inputs or an empty target are refused. An existing target is replaced.
+  - id: merge-keys
+    stage: merge
+    text: >-
+      Objects are merged key by key. A key in only one document is copied as it is. When both documents have a key and both
+      values are objects, those objects are merged the same way. Keys come out in the order of base, then the keys that only
+      update has, in update's order.
+    ask: How are two objects combined, and in what key order?
+    answer: Key by key, going down into objects found on both sides. Base keys first in base order, then new keys from update in update order.
+  - id: merge-overwrite
+    stage: merge
+    text: >-
+      When both documents have a key and the two values are not both objects, the update's value wins, whatever the types are.
+      A list replaces a list, an object replaces a number, and null is a value like any other, so it replaces and is replaced.
+    ask: Who wins when the two values disagree, and what about nulls and different types?
+    answer: The update wins, always, and null counts as a value. Lists are replaced whole.
+  - id: rule-modes
+    stage: rules
+    text: >-
+      set_rule takes the mode overwrite, append or keep, in lower case, and a path as in an earlier stage. The empty path sets
+      the default for every key, which starts as overwrite. Any other mode, or an invalid path, returns false and changes
+      nothing. Setting a path again replaces its earlier rule.
+    ask: Which modes are there, and how do I set one for everything?
+    answer: Overwrite, append and keep. An empty path sets the default, which starts as overwrite. Anything else is refused.
+  - id: rule-where
+    stage: rules
+    text: >-
+      A rule belongs to one exact path, keys joined by dots from the top of the document, so a rule for list does not apply to
+      x.list. A key with no rule of its own uses the default. A rule is used only when a key is in both documents, and only by
+      merges made after it was set. Rules are shared by every merge and every document.
+    ask: Does a rule reach below its path, and does it change merges that already happened?
+    answer: A rule is for one exact path only, and only for keys found on both sides. Merges that are done stay as they are.
+  - id: rule-keep
+    stage: rules
+    text: >-
+      keep takes the base value whole and nothing from the update at that key, even when both values are objects.
+    ask: What does keep do with an object?
+    answer: The base object stays exactly as it was, and none of the update's keys inside it are added.
+  - id: rule-append
+    stage: rules
+    text: >-
+      append, when both values are lists, makes one list of the base items followed by the update items, repeats included.
+      Otherwise it behaves as overwrite, so two objects are merged and anything else is replaced by the update's value.
+    ask: What does append do when the values are not both lists?
+    answer: It acts like overwrite. Only two lists are joined, base first, with nothing removed.
+
+stages:
+  - id: documents
+    title: Build and show documents
+    goal: Documents can be made, filled in with values and lists, and shown.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: merge
+    title: Merge two documents
+    goal: Two documents merge into a new one, with the update winning and the inputs untouched.
+    minutes: {machine-coding: 45, implementation: 25}
+  - id: rules
+    title: A rule for each path
+    goal: A caller chooses, for a path or for every path, whether to overwrite, append or keep.
+    minutes: {machine-coding: 30, implementation: 15}
+
+twists:
+  - id: null-removes
+    say: A null in the update should now remove the key instead of replacing the value. What changes?
+    listenFor:
+      - This is one more way of combining a pair of values, so it is a new rule next to the others.
+      - The walk over the keys does not change, only what it asks for a pair.
+  - id: merge-by-key
+    say: Lists of objects should merge by an id field, so two items with the same id become one. How do you add it?
+    listenFor:
+      - A new way of combining two lists, chosen per path like append.
+      - It needs a parameter, the name of the field, so a rule may carry data.
+  - id: custom-rule
+    say: Callers want to plug in their own function for a path. What changes?
+    listenFor:
+      - The rule is already one small interface, so a caller's function is another implementation.
+      - Rules are looked up by path, so a registered function slots in beside the built-in ones.
+  - id: very-deep
+    say: Documents can be thousands of levels deep. What breaks, and what do you do?
+    listenFor:
+      - Recursion depth is the limit, so say what depth is allowed and what a deeper request returns.
+      - Or walk with an explicit stack of pairs instead of calls.
+  - id: many-threads
+    say: Many services call it at once, sharing rules and documents. What makes that safe?
+    listenFor:
+      - A merge builds new values and changes no input, so merges need no lock.
+      - The shared parts are the rules map and the document store, which need a lock or a copy on write.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A workspace owns the named documents, which are trees of objects, arrays and
+    scalar values that can copy themselves. A merger walks two objects key by key and builds a new tree. For each key found
+    on both sides it asks a rules table for a small merge rule, chosen by the key's exact path, and the rule combines the
+    pair. Overwrite, append and keep are three such rules, so a new way of combining is a new class and the walk never changes.
+
+hints:
+  - level: 1
+    text: Decide what a document is made of before anything else. How many kinds of value are there, and which can hold others?
+    when: stuck on where to start
+  - level: 2
+    text: Give every kind of value a way to copy itself and a way to write itself, so the rest of the code never asks which kind it holds.
+    when: the first stage has many type checks
+  - level: 3
+    text: Make put and push check everything before they change anything, so a refused call leaves the document as it was.
+    when: a refused put leaves something behind

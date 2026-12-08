@@ -1,0 +1,539 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  pairing_ids: ['p-chat-07', 'p-doc-04']
+  draft_versions: ['fam-1b-v3', 'oth-1b-v2']
+  copy_ids: ['c-031', 'c-208']
+  passes: [2810, 2630]
+  drafted: [131400, 62900]
+  examined: [91400, 46600]
+  accepted_counts: [68500, 37300]
+  mean_batch: [12, 6]
+  run_ids: ['t-5512', 't-5519']
+  builds: ['r-418', 'r-421']
+  worst_z: [2.9, 6.8]
+  draft_words: [the, cache, is, freed]
+  q_draft_0: 0.6
+  q_draft_1: 0.5
+  q_draft_2: 0.4
+  q_draft_3: 0.7
+  p_target_0: 0.9
+  p_target_1: 0.3
+  p_target_2: 0.1
+  p_target_3: 0.6
+  draws: [0.83, 0.41, 0.72]
+  resampled: was
+  p_a: 50
+  p_b: 30
+  p_c: 20
+  q_a: 70
+  q_b: 10
+  q_c: 20
+  hundred: 100
+  draft_pieces: ['␣the', '␣cac', 'he', '␣is', '␣fre']
+  draft_piece_ends: [4, 8, 10, 13, 17]
+  target_pieces: ['␣the', '␣cache', '␣is', '␣fre']
+  target_piece_ends: [4, 10, 13, 17]
+  resampled_piece: '␣was'
+  newest_pos: 45
+  accepted: 2
+  block_tokens: 16
+  block_index_0: 2
+  block_index_1: 3
+  physical: [7731, 912]
+  seq_ids: ['s-11', 's-12', 's-13']
+  seq_accepted_0: 4
+  seq_accepted_1: 0
+  seq_accepted_2: 2
+  target_adds: 1
+  attempts: [1, 2]
+  spare_copy: 'c-044'
+  resume_index: 38
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one chat request from product to copy}
+  - {id: placing, role: answer, label: a router that sends each kind of request to its pool}
+  - {id: pairing, role: answer, label: which draft each pool runs}
+  - {id: measuring, role: answer, label: what every pass reports}
+  - {id: proving, role: answer, label: measuring and proving a pairing}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Products, kind: client, layer: 0, note: ask for an answer, hover: 'The products that call the model, each request with its own sampling settings'}
+    - {id: checker, label: Pairing checker, kind: worker, lane: write, layer: 0, reveal: proving, note: tests a new draft, hover: 'Measures a candidate draft''s acceptance on replayed prompts, works out its switch batches, and tests that outputs match with speculation on and off'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: holds each stream, hover: 'Checks the caller and holds the stream back to it'}
+    - {id: replays, label: Replay set, kind: storage, layer: 1, reveal: proving, note: prompts kept for tests, hover: 'Prompts kept for testing, by kind of traffic, with their owners'' permission'}
+    - {id: router, label: Router, kind: service, lane: read, layer: 2, reveal: placing, note: picks a pool and a copy, hover: 'Sends chat to the chat pool and long documents to the document pool, and places each where its memory fits'}
+    - {id: copies, label: Model copies, kind: service, lane: read, layer: 3, note: guess and check tokens, hover: 'Each copy holds the target and one draft on the same accelerators, and runs the draft-and-check loop'}
+    - id: stats
+      label: Acceptance log
+      kind: queue
+      layer: 4
+      reveal: measuring
+      note: one row per copy minute
+      hover: 'For every copy and minute: passes, tokens drafted, examined and accepted, batch and pass time'
+      compartments:
+      - title: each copy minute
+        lines:
+        - {text: guesses drafted, reveal: measuring}
+        - {text: guesses examined, reveal: measuring}
+        - {text: guesses kept, reveal: measuring}
+        - {text: batch and pass time, reveal: measuring}
+    - {id: weights, label: Model store, kind: storage, layer: 4, note: every model's weights, hover: 'Weights and tokenizers of every target and draft version, unchanging, with checksums'}
+    - id: pairings
+      label: Pairing table
+      kind: database
+      layer: 4
+      reveal: pairing
+      note: which draft a pool runs
+      hover: 'For each pool: the target and draft versions, the rule, and the draft length to use at each batch and acceptance'
+      compartments:
+      - title: each pairing
+        lines:
+        - {text: 'pool → target and draft', reveal: pairing}
+        - {text: how a guess is judged, reveal: pairing}
+        - {text: draft length by batch, reveal: pairing}
+        - {text: 'shadow, live or refused', reveal: proving}
+    edges:
+    - {from: client, to: gateway, label: asks and gets a stream}
+    - {from: checker, to: gateway, label: sends test prompts}
+    - {from: checker, to: replays, label: takes prompts}
+    - {from: gateway, to: router, label: asks where to send it}
+    - {from: gateway, to: copies, label: sends the request}
+    - {from: router, to: copies, label: sets room aside}
+    - {from: copies, to: stats, label: adds its counts, async: true}
+    - {from: copies, to: weights, label: loads both models}
+    - {from: copies, to: pairings, label: reads which draft}
+    - {from: checker, to: pairings, label: writes the verdict}
+
+- id: serve
+  form: sequence
+  title: Serving one chat request with a draft
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: copies, of: diagram}
+    - {id: stats, of: diagram}
+    frames:
+    - {id: each-pass, label: each pass until the answer ends, kind: loop}
+    messages:
+    - {from: client, to: gateway, label: generate, detail: 'A product sends the prompt, its sampling settings and its own request id, and asks for a stream.'}
+    - {from: gateway, to: router, label: place, detail: 'The gateway checks the caller and asks for a place. The router sees a prompt of chat length and picks the chat pool.'}
+    - {from: router, to: copies, label: reserve, detail: 'The router asks a copy of that pool for room: the target''s cache for the prompt and a first slice of answer, the draft''s cache for the same, and the positions one pass writes ahead.'}
+    - {from: copies, to: router, label: reserved, reply: true, detail: 'The copy sets the blocks aside. Only it knows its free memory.'}
+    - {from: router, to: gateway, label: grant, reply: true, detail: 'The router returns a grant naming the copy and an attempt number, with a short lease.'}
+    - {from: gateway, to: copies, label: generate, detail: 'The gateway sends the request and the grant to that copy.'}
+    - {from: copies, label: read prompt twice, detail: 'Both models read the prompt, in slices beside the streams already answering. The draft''s share is small: it has {{draft_params}} against the target''s {{params}}.'}
+    - {from: copies, label: draft, frame: each-pass, detail: 'The copy''s controller picks a draft length from its batch and the acceptance it measures, and the draft proposes that many tokens, one small step each.'}
+    - {from: copies, label: 'check, accept', frame: each-pass, detail: 'One target pass scores every proposed position at once. Each token is kept or not by the acceptance rule, one more comes from the target, and both caches are cut back to the last kept position.'}
+    - {from: copies, to: gateway, label: tokens, reply: true, frame: each-pass, detail: 'The tokens made in that pass, one to several, each with the request id, the attempt and its index in the answer.'}
+    - {from: gateway, to: client, label: tokens, reply: true, frame: each-pass, detail: 'The gateway drops tokens of any attempt but the current one, checks each index against the stream, and passes the tokens on as they come.'}
+    - {from: copies, to: stats, label: per pass, async: true, frame: each-pass, detail: 'The copy adds the pass to its counts for the minute: tokens drafted, tokens accepted, the batch and the pass time.'}
+    - {from: copies, to: gateway, label: done, reply: true, detail: 'At the end the copy frees both caches and reports the answer''s length in the target''s tokens, for this attempt.'}
+    - {from: gateway, to: client, label: done, reply: true, detail: 'The product gets the end of the stream and the token counts, counted once a request and attempt.'}
+
+- id: lost-copy
+  form: sequence
+  title: A copy is lost in the middle of an answer
+  reveal:
+  - {id: lost, role: setup, label: the copy stops}
+  - {id: resume, role: answer, label: the answer goes on elsewhere}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: copies, of: diagram, label: 'Copy {{given.copy_ids[0]}}'}
+    - {id: other, label: 'Copy {{given.spare_copy}}', kind: service}
+    messages:
+    - {from: copies, to: gateway, label: 'tokens, attempt {{given.attempts[0]}}', reply: true, detail: 'The chat copy streams the answer, a few tokens a pass, each with the request id, the attempt and its index.'}
+    - {from: gateway, to: client, label: tokens, reply: true, detail: 'The gateway passes them on and keeps every token it has sent.'}
+    - {from: copies, label: stops answering, tone: bad, detail: 'Its machine is lost, or it stalls. Both caches of every stream on it are gone with it.'}
+    - {from: gateway, to: router, label: place it again, reveal: resume, detail: 'The gateway asks for a new place in the same pool.'}
+    - {from: router, to: other, label: sets room aside, reveal: resume, detail: 'The router reserves room on another chat copy for both caches and a pass''s writes.'}
+    - {from: router, to: gateway, label: 'grant, attempt {{given.attempts[1]}}', reply: true, reveal: resume, detail: 'The new grant carries the next attempt number, and the gateway cancels the old attempt.'}
+    - {from: gateway, to: other, label: prompt and tokens so far, reveal: resume, detail: 'The new copy reads the prompt and the tokens already sent as its input, with both models. Nothing about guessing has to survive: a pass that was cut off sent nothing it had not checked.'}
+    - {from: other, to: gateway, label: 'from index {{given.resume_index}}', reply: true, reveal: resume, detail: 'It goes on drafting and checking from the next index, under the new attempt.'}
+    - {from: gateway, to: client, label: tokens, reply: true, reveal: resume, detail: 'The product sees one unbroken answer.'}
+    - {from: copies, to: gateway, label: 'a late token, attempt {{given.attempts[0]}}', tone: bad, reveal: resume, detail: 'The old copy was only slow and sends its own token for the same index. The gateway drops it, since it names the old attempt, and counts tokens by request and attempt, so nothing is spliced or billed twice.'}
+
+- id: golive
+  form: sequence
+  title: A new draft goes live for one pool
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: checker, of: diagram}
+    - {id: replays, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: copies, of: diagram}
+    - {id: pairings, of: diagram}
+    - {id: weights, of: diagram}
+    frames:
+    - {id: each-copy, label: every copy of the pool, kind: loop}
+    messages:
+    - {from: checker, to: pairings, label: shadow, detail: 'The checker writes the candidate pairing in state shadow: the target and draft versions and the rule. Only test copies read shadow rows.'}
+    - {from: copies, to: pairings, label: read, detail: 'A test copy of the pool picks up the shadow pairing.'}
+    - {from: copies, to: weights, label: load draft, detail: 'It loads the candidate draft beside the target and checks its checksum.'}
+    - {from: checker, to: replays, label: prompts, detail: 'The checker takes replay prompts of the pool''s kind of traffic.'}
+    - {from: checker, to: gateway, label: measure, detail: 'It sends them with its test key, at each draft length and at several batch sizes, and reads back the tokens drafted, examined and kept, and the pass times.'}
+    - {from: gateway, to: copies, label: generate, detail: 'The test copy answers them like any stream.'}
+    - {from: checker, to: gateway, label: two arms, detail: 'It sends its cases, fixed prompts under a grid of sampling settings, as two arms, speculation forced on and forced off, many samples each, and counts the tokens each arm gave at chosen positions.'}
+    - {from: checker, to: pairings, label: verdict, detail: 'It writes the table of draft lengths it measured and the test''s run. If no position differs beyond the test''s bar, the pairing goes live for that target and build; if one does, it is refused.'}
+    - {from: copies, to: pairings, label: read, frame: each-copy, detail: 'Copies of the pool see the new live pairing at their next check. A copy takes it only if the pairing passed on its own build; otherwise it runs plain.'}
+    - {from: copies, to: weights, label: load draft, frame: each-copy, detail: 'Each loads the draft beside the target, checks its checksum, and switches to it between passes; streams in flight finish on the old draft''s cache, then it is freed.'}
+
+- id: memory
+  form: chart
+  title: What fills the memory of one copy
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: The target's weights, value: '{{weight_bytes}}', tone: accent}
+      - {label: The draft's weights, value: '{{draft_weight_bytes}}', tone: accent}
+      - {label: 'Runtime: activations and buffers', value: '{{runtime_copy}}', tone: muted}
+      - {label: Left for both caches, value: '{{cache_room}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the pipeline keeps
+  caption: 'Pairings, measured acceptance and match tests, with example rows'
+  reveal:
+  - {id: pairings, role: answer, label: which draft each pool runs}
+  - {id: counts, role: answer, label: what each copy measured}
+  - {id: tests, role: answer, label: the tests a pairing passed}
+  network:
+    style: tables
+    nodes:
+    - id: pairings
+      label: pairings
+      note: 'One row a pairing; once live only its status moves. A new draft, rule or table is a new row.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: pairing_id, sub: text, badge: pk, note: Its name}
+        - {text: traffic, sub: text, badge: index, note: chat or document}
+        - {text: target_version, sub: text, note: The target it was measured with}
+        - {text: draft_version, sub: text, note: The draft it loads}
+        - {text: check_rule, sub: text, note: 'chances of both, or the target''s alone'}
+        - {text: length_table, sub: json, note: 'Draft length by batch and acceptance band, from measured pass times'}
+        - {text: draft_len, sub: int, note: 'Its longest draft, at small batches'}
+        - {text: off_batch, sub: int, note: 'Batch above which it drafts nothing, at the measured acceptance'}
+        - {text: status, sub: text, note: 'shadow, live, refused or retired; one live row a pool and target'}
+      - title: example rows
+        columns: [pairing_id, traffic, draft_version, check_rule, off_batch]
+        lines:
+        - cells: ['{{given.pairing_ids[0]}}', chat, '{{given.draft_versions[0]}}', both, '{{chat_off_batch}}']
+        - cells: ['{{given.pairing_ids[1]}}', document, '{{given.draft_versions[1]}}', target only, '{{doc_off_batch}}']
+    - id: acceptance
+      label: acceptance_minute
+      note: 'One row a copy a minute, added up from every pass. Acceptance is accepted over examined. The checker and the dashboards read it.'
+      reveal: counts
+      compartments:
+      - title: columns
+        lines:
+        - {text: copy_id, sub: text, badge: pk, note: The copy}
+        - {text: minute, sub: time, badge: pk, note: The minute counted}
+        - {text: pairing_id, sub: text, badge: fk, ref: pairings.pairing_id, note: What it ran}
+        - {text: passes, sub: int, note: Passes run in the minute}
+        - {text: drafted, sub: int, note: 'Draft tokens proposed, all streams'}
+        - {text: examined, sub: int, note: 'Draft tokens the target looked at: those kept and the one rejected'}
+        - {text: accepted, sub: int, note: Draft tokens accepted}
+        - {text: mean_batch, sub: int, note: Streams in a pass on average}
+      - title: example rows
+        columns: [copy_id, pairing_id, passes, drafted, examined, accepted, mean_batch]
+        lines:
+        - cells: ['{{given.copy_ids[0]}}', '{{given.pairing_ids[0]}}', '{{given.passes[0]}}', '{{given.drafted[0]}}', '{{given.examined[0]}}', '{{given.accepted_counts[0]}}', '{{given.mean_batch[0]}}']
+        - cells: ['{{given.copy_ids[1]}}', '{{given.pairing_ids[1]}}', '{{given.passes[1]}}', '{{given.drafted[1]}}', '{{given.examined[1]}}', '{{given.accepted_counts[1]}}', '{{given.mean_batch[1]}}']
+    - id: match-runs
+      label: match_runs
+      note: 'One row a test of a pairing on a runtime build. A copy takes a pairing only on a build it passed.'
+      reveal: tests
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The test}
+        - {text: pairing_id, sub: text, badge: fk, ref: pairings.pairing_id, note: What it tested}
+        - {text: build, sub: text, note: The runtime build it ran on}
+        - {text: worst_z, sub: number, note: The largest gap found between the arms}
+        - {text: verdict, sub: text, note: pass or fail}
+      - title: example rows
+        columns: [run_id, pairing_id, build, worst_z, verdict]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', '{{given.pairing_ids[0]}}', '{{given.builds[0]}}', '{{given.worst_z[0]}}', pass]
+        - cells: ['{{given.run_ids[1]}}', '{{given.pairing_ids[0]}}', '{{given.builds[1]}}', '{{given.worst_z[1]}}', fail]
+
+- id: pass-time
+  form: chart
+  title: One plain step against one pass with a draft
+  caption: 'One chat stream alone, in seconds'
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: number, label: seconds from the start of a step}
+    bands:
+    - id: plain
+      label: Plain step
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{target_step_s}}', label: read every weight, tone: muted}
+    - id: spec
+      label: Pass with a draft
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{draft_end_one}}', label: draft steps, tone: accent}
+      - {start: '{{draft_end_one}}', end: '{{pass_end_one}}', label: one target check, tone: good}
+
+- id: switch
+  form: chart
+  title: What a chat copy does as its batch grows
+  caption: 'Chat streams on one copy, and the draft each batch runs'
+  reveal:
+  - {id: chat, role: answer}
+  chart:
+    x: {kind: number, label: streams on one copy}
+    bands:
+    - id: chat
+      label: Chat
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{chat_knee_batch}}', label: long draft, tone: good}
+      - {start: '{{chat_knee_batch}}', end: '{{chat_one_knee}}', label: shorter drafts, tone: accent}
+      - {start: '{{chat_one_knee}}', end: '{{chat_off_batch}}', label: one guess, tone: accent}
+      - {start: '{{chat_off_batch}}', end: '{{chat_peak_batch}}', label: 'off, plain steps', tone: muted}
+
+- id: switch-docs
+  form: chart
+  title: What a document copy does as its batch grows
+  caption: 'Document streams on one copy, up to the most that fit with a draft'
+  reveal:
+  - {id: docs, role: answer}
+  chart:
+    x: {kind: number, label: document streams on one copy}
+    bands:
+    - id: docs
+      label: Documents
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{doc_knee_batch}}', label: long draft, tone: good}
+      - {start: '{{doc_knee_batch}}', end: '{{doc_one_knee}}', label: shorter drafts, tone: accent}
+      - {start: '{{doc_one_knee}}', end: '{{doc_fit_spec}}', label: one guess, tone: accent}
+
+- id: window
+  form: row
+  title: One pass of four draft tokens
+  reveal:
+  - {id: proposed, role: example, label: what the draft proposed and the target scored}
+  - {id: checked, role: answer, label: what is kept}
+  data:
+    derive:
+    - {name: ratio_0, formula: 'p_target_0 / q_draft_0'}
+    - {name: ratio_1, formula: 'p_target_1 / q_draft_1'}
+    - {name: ratio_2, formula: 'p_target_2 / q_draft_2'}
+  row:
+    strips:
+    - label: The draft proposed
+      cells:
+      - {text: '{{given.draft_words[0]}}', sub: 'its chance {{given.q_draft_0}}'}
+      - {text: '{{given.draft_words[1]}}', sub: 'its chance {{given.q_draft_1}}'}
+      - {text: '{{given.draft_words[2]}}', sub: 'its chance {{given.q_draft_2}}'}
+      - {text: '{{given.draft_words[3]}}', sub: 'its chance {{given.q_draft_3}}'}
+    - label: The target scored the same tokens
+      cells:
+      - {text: '{{given.p_target_0}}'}
+      - {text: '{{given.p_target_1}}'}
+      - {text: '{{given.p_target_2}}'}
+      - {text: '{{given.p_target_3}}'}
+    - label: Keep if a draw is under the ratio
+      reveal: checked
+      cells:
+      - {text: 'draw {{given.draws[0]}}', sub: 'ratio {{given.ratio_0}}, kept', tone: good}
+      - {text: 'draw {{given.draws[1]}}', sub: 'ratio {{given.ratio_1}}, kept', tone: good}
+      - {text: 'draw {{given.draws[2]}}', sub: 'ratio {{given.ratio_2}}, rejected', tone: bad}
+      - {text: not checked, sub: after a rejection, tone: muted}
+    - label: What the stream gets
+      reveal: checked
+      cells:
+      - {text: '{{given.draft_words[0]}}'}
+      - {text: '{{given.draft_words[1]}}'}
+      - {text: '{{given.resampled}}', sub: from what is left, tone: accent}
+
+- id: rule
+  form: row
+  title: One position with three possible tokens
+  reveal:
+  - {id: chances, role: example, label: the two models' chances}
+  - {id: right, role: answer, label: what the right rule gives}
+  - {id: wrong, role: answer, label: resampling from the whole target}
+  - {id: test, role: answer, label: the test that would notice}
+  data:
+    derive:
+    - {name: kept_a, formula: 'min(p_a, q_a)'}
+    - {name: kept_b, formula: 'min(p_b, q_b)'}
+    - {name: kept_c, formula: 'min(p_c, q_c)'}
+    - {name: left_a, formula: 'max(p_a, q_a) - q_a'}
+    - {name: left_b, formula: 'max(p_b, q_b) - q_b'}
+    - {name: left_c, formula: 'max(p_c, q_c) - q_c'}
+    - {name: lost, formula: 'left_a + left_b + left_c'}
+    - {name: right_a, formula: 'kept_a + left_a'}
+    - {name: right_b, formula: 'kept_b + left_b'}
+    - {name: right_c, formula: 'kept_c + left_c'}
+    - {name: wrong_a, formula: 'round(kept_a + lost * p_a / hundred)'}
+    - {name: wrong_b, formula: 'round(kept_b + lost * p_b / hundred)'}
+    - {name: wrong_c, formula: 'round(kept_c + lost * p_c / hundred)'}
+  row:
+    strips:
+    - label: 'The target''s chances, in {{given.hundred}}'
+      cells:
+      - {text: '{{given.p_a}}', sub: token a}
+      - {text: '{{given.p_b}}', sub: token b}
+      - {text: '{{given.p_c}}', sub: token c}
+    - label: The draft's chances
+      cells:
+      - {text: '{{given.q_a}}', sub: token a}
+      - {text: '{{given.q_b}}', sub: token b}
+      - {text: '{{given.q_c}}', sub: token c}
+    - label: 'Proposed and kept: the smaller'
+      reveal: right
+      cells:
+      - {text: '{{given.kept_a}}'}
+      - {text: '{{given.kept_b}}'}
+      - {text: '{{given.kept_c}}'}
+    - label: 'After a rejection: target above draft'
+      reveal: right
+      cells:
+      - {text: '{{given.left_a}}'}
+      - {text: '{{given.left_b}}', tone: accent}
+      - {text: '{{given.left_c}}'}
+    - label: The stream gets
+      reveal: right
+      cells:
+      - {text: '{{given.right_a}}', tone: good}
+      - {text: '{{given.right_b}}', tone: good}
+      - {text: '{{given.right_c}}', tone: good}
+    - label: Resampling from the whole target
+      reveal: wrong
+      cells:
+      - {text: '{{given.wrong_a}}', tone: bad}
+      - {text: '{{given.wrong_b}}', tone: bad}
+      - {text: '{{given.wrong_c}}', tone: bad}
+    - label: A test of each arm
+      reveal: test
+      cells:
+      - {text: '{{test_n}}', sub: 'an arm, each case'}
+      - {text: '{{test_shift}}', sub: shift it finds}
+
+- id: spans
+  form: row
+  title: Two tokenizers cut the same words
+  reveal:
+  - {id: proposed, role: example, label: the draft's pieces and where they end}
+  - {id: target, role: answer, label: the target's own tokens for that text}
+  - {id: after, role: answer, label: after the check}
+  row:
+    strips:
+    - label: The draft's pieces
+      cells:
+      - {text: '{{given.draft_pieces[0]}}', sub: 'ends at {{given.draft_piece_ends[0]}}'}
+      - {text: '{{given.draft_pieces[1]}}', sub: 'ends at {{given.draft_piece_ends[1]}}'}
+      - {text: '{{given.draft_pieces[2]}}', sub: 'ends at {{given.draft_piece_ends[2]}}'}
+      - {text: '{{given.draft_pieces[3]}}', sub: 'ends at {{given.draft_piece_ends[3]}}'}
+      - {text: '{{given.draft_pieces[4]}}', sub: 'ends at {{given.draft_piece_ends[4]}}'}
+    - label: The target's tokens for the same text
+      reveal: target
+      cells:
+      - {text: '{{given.target_pieces[0]}}', sub: 'ends at {{given.target_piece_ends[0]}}'}
+      - {text: '{{given.target_pieces[1]}}', sub: 'ends at {{given.target_piece_ends[1]}}'}
+      - {text: '{{given.target_pieces[2]}}', sub: 'ends at {{given.target_piece_ends[2]}}'}
+      - {text: '{{given.target_pieces[3]}}', sub: dropped, tone: muted}
+    - label: Checked by the target
+      reveal: after
+      cells:
+      - {text: '{{given.target_pieces[0]}}', sub: kept, tone: good}
+      - {text: '{{given.target_pieces[1]}}', sub: kept, tone: good}
+      - {text: '{{given.resampled_piece}}', sub: resampled, tone: accent}
+    - label: The draft rolls back to
+      reveal: after
+      cells:
+      - {text: '{{given.draft_piece_ends[2]}}', sub: its last whole piece, tone: accent}
+      - {text: '{{given.resampled_piece}}', sub: fed in its pieces}
+
+- id: rollback
+  form: row
+  title: One sequence's caches across one pass
+  reveal:
+  - {id: before, role: setup, label: 'the cache before the pass, and what the pass writes'}
+  - {id: after, role: answer, label: 'after the check keeps two'}
+  - {id: batch, role: answer, label: three sequences in the same pass}
+  data:
+    derive:
+    - {name: cut, formula: 'newest_pos + accepted'}
+    - {name: first_a, formula: 'block_tokens * block_index_0'}
+    - {name: first_b, formula: 'block_tokens * block_index_1'}
+    - {name: made_0, formula: 'seq_accepted_0 + target_adds'}
+    - {name: made_1, formula: 'seq_accepted_1 + target_adds'}
+    - {name: made_2, formula: 'seq_accepted_2 + target_adds'}
+  row:
+    strips:
+    - label: Target cache before the pass
+      cells:
+      - {text: 'block {{given.block_index_0}}', sub: 'from {{given.first_a}}, place {{given.physical[0]}}'}
+      - {text: 'block {{given.block_index_1}}', sub: 'from {{given.first_b}}'}
+      - {text: 'newest token at {{given.newest_pos}}', sub: no cache yet}
+    - label: The pass writes
+      cells:
+      - {text: 'from {{given.newest_pos}}', sub: 'newest, then {{draft_len}} drafted'}
+    - label: Where the rows land
+      reveal: after
+      cells:
+      - {text: 'block {{given.block_index_0}}', sub: to its end}
+      - {text: 'block {{given.block_index_1}}, held before', sub: 'in place {{given.physical[1]}}'}
+    - label: After the check
+      reveal: after
+      cells:
+      - {text: 'valid to {{given.cut}}', sub: length set, tone: good}
+      - {text: 'block {{given.block_index_1}}', sub: held for the next pass, tone: muted}
+      - {text: draft cache, sub: cut there too, tone: accent}
+    - label: Three sequences in one pass
+      reveal: batch
+      cells:
+      - {text: '{{given.seq_ids[0]}}', sub: '{{given.seq_accepted_0}} kept, {{given.made_0}} made', tone: good}
+      - {text: '{{given.seq_ids[1]}}', sub: '{{given.seq_accepted_1}} kept, {{given.made_1}} made', tone: bad}
+      - {text: '{{given.seq_ids[2]}}', sub: '{{given.seq_accepted_2}} kept, {{given.made_2}} made'}
+
+- id: fit
+  form: chart
+  title: How many streams fit in one copy
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Chat, no draft', value: '{{chat_fit_plain}}', tone: muted}
+      - {label: 'Chat, with a draft', value: '{{chat_fit_spec}}', tone: accent}
+      - {label: 'Documents, no draft', value: '{{doc_fit_plain}}', tone: muted}
+      - {label: 'Documents, with a draft', value: '{{doc_fit_spec}}', tone: accent}

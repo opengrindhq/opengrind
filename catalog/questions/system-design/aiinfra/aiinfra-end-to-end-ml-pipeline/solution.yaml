@@ -1,0 +1,120 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: pipelines, label: 'Pipelines in production, one model each', value: 30, unit: pipelines}
+    - {id: reruns_per_pipeline, label: Reruns a day of each pipeline by people trying a change, value: 3, unit: reruns/day}
+    - {id: train_change_share, label: Share of reruns that change training or anything before it, value: 0.5}
+    - {id: new_gb_day, label: New source data a day for one pipeline, value: 4, unit: GB/day}
+    - {id: window_days, label: Days of source data one run trains on, value: 90, unit: days}
+    - {id: keep_days, label: Days a run must stay repeatable, value: 365, unit: days}
+    - {id: cache_days, label: 'Days a feature table or checkpoint is kept after its last use', value: 14, unit: days}
+    - {id: feature_gb, label: Size of one feature table, value: 100, unit: GB}
+    - {id: params, label: Parameters of one pipeline's model, value: 200000000, unit: parameters}
+    - {id: train_tokens, label: Tokens of examples one training reads, value: 12000000000, unit: tokens}
+    - {id: peak_flops, label: 'Dense 16-bit operations a second on one accelerator, round', value: 990000000000000, unit: operations/s}
+    - {id: mfu, label: 'Share of peak the training really reaches, model flops utilisation', value: 0.4}
+    - {id: accels, label: 'Accelerators one training uses, on one machine', value: 4, unit: accelerators}
+    - {id: bytes_state, label: 'Training state a parameter: weights, gradients, master copy, moments', value: 16, unit: bytes}
+    - {id: write_gbps, label: Speed one machine writes to the artifact store, value: 0.5, unit: GB/s}
+    - {id: machine_mtbi_h, label: Mean time between interruptions of one interruptible machine, value: 4, unit: h}
+    - {id: restart_s, label: 'From an interruption to training again: noticed, new machine, loaded', value: 300, unit: s}
+    - {id: ondemand_usd, label: 'Price of one accelerator-hour, never interrupted', value: 2.5, unit: USD/accelerator-hour}
+    - {id: spot_usd, label: 'Price of one accelerator-hour, interruptible', value: 1, unit: USD/accelerator-hour}
+    - {id: prep_h, label: 'Time to take the snapshot, check it and build the feature table', value: 1.4, unit: h}
+    - {id: eval_h, label: Time to score one model on the evaluation set, value: 0.3, unit: h}
+    - {id: deadline_h, label: 'Hours from the night''s start to when the nightly model must be published', value: 8, unit: h}
+    - {id: headroom, label: 'Spare machines held above the need', value: 30, unit: '%'}
+    - {id: eval_examples, label: Examples in the frozen evaluation set, value: 200000, unit: examples}
+    - {id: disagree_share, label: 'Share of examples where exactly one of two models is right', value: 0.08}
+    - {id: z_gate, label: 'Standard errors for a two-sided 95% interval', value: 1.96}
+    - {id: min_gain, label: 'Smallest accuracy gain worth a new design, as a fraction', value: 0.001}
+    - {id: slices, label: Slices that must not get worse, value: 10, unit: slices}
+    - {id: smallest_slice_share, label: Share of the evaluation set in the smallest slice, value: 0.02}
+    - {id: z_slice, label: 'Standard errors for one slice, so ten raise a false alarm 5% of the time', value: 2.58}
+    - {id: seed_std, label: 'Spread of accuracy between trainings that differ only in seed', value: 0.00045}
+    - {id: storage_usd_tb, label: 'Object storage price, per TB a month', value: 20, unit: USD/TB-month}
+  formulas:
+    - {id: reruns_day, label: Reruns a day across all pipelines, formula: 'pipelines * reruns_per_pipeline', unit: reruns/day}
+    - {id: runs_day, label: 'Runs a day, scheduled and reruns', formula: 'pipelines + reruns_day', unit: runs/day}
+    - {id: train_h, label: 'Time one training takes, six operations a parameter and token', formula: '6 * params * train_tokens / (accels * peak_flops * mfu) / HOUR', unit: h}
+    - {id: train_accel_h, label: Accelerator-hours in one training, formula: 'train_h * accels', unit: accelerator-hours}
+    - {id: state_bytes, label: 'Training state of one model, one full copy', formula: 'params * bytes_state', unit: bytes}
+    - {id: full_run_h, label: 'A run from the snapshot to its score, nothing reused', formula: 'prep_h + train_h + eval_h', unit: h}
+    - {id: trainings_day, label: 'Trainings a day, with reuse', formula: 'pipelines + reruns_day * train_change_share', unit: trainings/day}
+    - {id: snapshot_bytes_run, label: Source data one run reads, formula: 'new_gb_day * GB * window_days', unit: bytes}
+    - {id: ckpt_save_s, label: Time to write one checkpoint, formula: 'state_bytes / (write_gbps * GB)', unit: s}
+    - {id: ckpt_interval_s, label: Best time between checkpoints, formula: 'sqrt(2 * ckpt_save_s * machine_mtbi_h * HOUR)', unit: s}
+    - {id: save_share, label: 'Share of training time spent writing checkpoints', formula: 'ckpt_save_s / ckpt_interval_s'}
+    - {id: interruptions, label: Interruptions one training meets on average, formula: 'train_h / machine_mtbi_h', unit: interruptions}
+    - {id: lost_nockpt_h, label: 'Training redone per training with no checkpoint, failed restarts included', formula: '(machine_mtbi_h + restart_s / HOUR) * (2.718281828 ** interruptions - 1) - train_h', unit: h}
+    - {id: lost_ckpt_s, label: 'Time lost at one interruption with checkpoints: half an interval and the restart', formula: 'ckpt_interval_s / 2 + restart_s', unit: s}
+    - {id: lost_ckpt_h, label: 'Training redone per training with checkpoints, on average', formula: 'interruptions * lost_ckpt_s / HOUR', unit: h}
+    - {id: train_cost_ondemand, label: One training on machines never interrupted, formula: 'train_accel_h * ondemand_usd', unit: USD}
+    - {id: train_cost_spot, label: 'One training on interruptible machines, with checkpoints', formula: '(train_h + train_h * save_share + lost_ckpt_h) * accels * spot_usd', unit: USD}
+    - {id: month_ondemand, label: 'Training a month, reuse, never-interrupted machines', formula: 'trainings_day * train_cost_ondemand * MONTH / DAY', unit: USD/month}
+    - {id: month_spot, label: 'Training a month, reuse, interruptible machines, paid by use', formula: 'trainings_day * train_cost_spot * MONTH / DAY', unit: USD/month}
+    - {id: month_nocache, label: 'Training a month, interruptible, every run trains', formula: 'runs_day * train_cost_spot * MONTH / DAY', unit: USD/month}
+    - {id: snap_manifest_bytes, label: 'Source data kept, each file once, a year of runs', formula: 'pipelines * new_gb_day * GB * (window_days + keep_days)', unit: bytes}
+    - {id: snap_month, label: 'Snapshots kept a year, each file once, a month', formula: 'snap_manifest_bytes / TB * storage_usd_tb', unit: USD/month}
+    - {id: snap_copy_month, label: 'Snapshots kept a year as full copies, a month', formula: 'pipelines * snapshot_bytes_run * keep_days / TB * storage_usd_tb', unit: USD/month}
+    - {id: derived_month, label: 'Feature tables kept for their short life, a month', formula: 'runs_day * feature_gb * GB * cache_days / TB * storage_usd_tb', unit: USD/month}
+    - {id: se_gain, label: 'Noise of the gain from which examples were drawn, one set', formula: 'sqrt(disagree_share / eval_examples)'}
+    - {id: gate_noise, label: 'Noise of the gain, examples and both models'' seeds', formula: 'sqrt(se_gain * se_gain + 2 * seed_std * seed_std)'}
+    - {id: gate_needed, label: Measured gain a new design needs to publish, formula: 'min_gain + z_gate * gate_noise'}
+    - {id: slice_examples, label: Examples in the smallest slice, formula: 'eval_examples * smallest_slice_share', unit: examples}
+    - {id: slice_tol, label: 'Drop in the smallest slice that noise can explain, seeds included', formula: 'z_slice * sqrt(disagree_share / slice_examples + 2 * seed_std * seed_std * eval_examples / slice_examples)'}
+    - {id: naive_all_pass, label: 'Chance an unchanged model passes all slices on plain 95% checks', formula: '0.95 ** slices'}
+    - {id: repro_tol, label: 'Gap two trainings that differ only in seed stay within, 95%', formula: 'z_gate * sqrt(2 * seed_std * seed_std)'}
+    - {id: night_machines, label: 'Machines held at night: trainings in waves before the deadline, with headroom', formula: 'ceil(pipelines / floor((deadline_h - prep_h - eval_h) / train_h) * (1 + headroom / 100))', unit: machines}
+    - {id: train_cost_spot_nockpt, label: 'One training on interruptible machines, no checkpoints', formula: '(train_h + lost_nockpt_h) * accels * spot_usd', unit: USD, aside: true}
+    - {id: rerun_train_h, label: 'A rerun that changes training, earlier steps reused', formula: 'train_h + eval_h', unit: h, aside: true}
+    - {id: train_end_h, label: Where training ends in a full run, formula: 'prep_h + train_h', unit: h, aside: true}
+    - {id: nockpt_end_h, label: 'A training with no checkpoints, redone time included', formula: 'train_h + lost_nockpt_h', unit: h, aside: true}
+    - {id: ckpt_end_h, label: 'A training with checkpoints, saves and redone time included', formula: 'train_h + train_h * save_share + lost_ckpt_h', unit: h, aside: true}
+    - {id: snap_copy_bytes, label: 'Source data kept if each nightly snapshot copies its window', formula: 'pipelines * snapshot_bytes_run * keep_days', unit: bytes, aside: true}
+    - {id: derived_bytes, label: 'Feature tables kept for their short life', formula: 'runs_day * feature_gb * GB * cache_days', unit: bytes, aside: true}
+    - {id: gate_needed_n, label: 'Gain needed, in examples right', formula: 'gate_needed * eval_examples', unit: examples, aside: true}
+    - {id: refresh_drop_n, label: 'Drop a nightly refresh may show and still publish, in examples right', formula: 'z_gate * gate_noise * eval_examples', unit: examples, aside: true}
+    - {id: slice_tol_n, label: 'Drop noise allows in the smallest slice, in examples right', formula: 'slice_tol * slice_examples', unit: examples, aside: true}
+    - {id: repro_tol_n, label: 'Gap seeds alone make, in examples right', formula: 'repro_tol * eval_examples', unit: examples, aside: true}
+    - {id: busy_accels, label: 'Accelerators training at any moment, on average', formula: 'trainings_day * train_accel_h * HOUR / DAY', unit: accelerators, aside: true}
+    - {id: day_machines, label: 'Machines held for reruns outside the night, with headroom', formula: 'ceil(reruns_day * train_change_share * train_h / (DAY / HOUR - deadline_h) * (1 + headroom / 100))', unit: machines, aside: true}
+    - {id: fallback_start_h, label: 'Latest hour of the night a nightly training can start and still make it', formula: 'deadline_h - train_h - eval_h', unit: h, aside: true}
+    - {id: fallback_night_usd, label: 'A night when every nightly training falls back to never-interrupted machines', formula: 'pipelines * train_cost_ondemand', unit: USD, aside: true}
+rubric:
+  strong:
+    - Keys each step's output by the hashes of its inputs, its code, its parameters and its image, and says which steps must never be reused
+    - Commits a step's files before marking it done, numbers attempts, and resumes training from its own checkpoint with optimizer and data position
+    - Prices training on interruptible machines against machines never interrupted, and shows checkpoints are what make the cheap ones safe
+    - Scores champion and challenger on one frozen set, sizes the gain needed from the set's size, checks slices without false alarms, and publishes with a conditional swap
+    - Pins data, image, code and seeds, and states how far a rerun's score may move instead of promising identical weights
+  weak:
+    - Reuses a step because its name or date matches, or reads the live source inside a reused step
+    - Marks a step done when its process exits, so a crash leaves a done step with half its files
+    - Restarts a failed training from the first step, or from a checkpoint with only the weights
+    - Publishes on a higher score alone, on a different set for each model, and lets the last writer win
+    - Promises bit-for-bit reruns, or keeps a copy of the data for every run
+commonMistakes:
+  - Reusing a step's output because the step name and the run date match, so a changed parameter or new data still gets the old output
+  - Reading the live source table inside a step that is reused, so the same key stands for different data
+  - Marking a step done before its outputs are fully written, so a crash leaves a done step with missing files
+  - Restarting an interrupted training from the beginning, or from saved weights without the optimizer state and the data position
+  - Publishing on a higher score alone, with each model scored on a different set, no allowance for noise and no slice check
+  - Promising that a rerun months later gives identical weights on accelerators whose parallel sums run in no fixed order
+vocabulary:
+  - content hash
+  - cache key
+  - artifact manifest
+  - snapshot
+  - image digest
+  - step attempt
+  - heartbeat lease
+  - checkpoint
+  - data loader position
+  - champion and challenger
+  - frozen evaluation set
+  - paired comparison
+  - minimum gain
+  - slice check
+  - compare-and-set
+  - run-to-run noise

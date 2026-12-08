@@ -1,0 +1,1 @@
+(clarify to approach once they can say what the model predicts and how success is measured; approach to coding once they can say where the labels and features come from; coding to testing once they can walk a request and a day of training through a whole picture; testing to followUps once they've compared options and thought about what misleads the model)

@@ -1,0 +1,511 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  version_ids: ['enc-6', 'enc-7']
+  job_ids: ['j-5c20', 'j-5c21']
+  worker_ids: ['w-031', 'w-007']
+  shard_ids: [412, 413]
+  shard_docs: '100,000'
+  shard_left: '61,800'
+  attempts: [1, 2]
+  deadline: '2026-11-25 08:00'
+  lease_until: ['2026-11-24 23:41:10', '2026-11-24 23:44:02']
+  job_tokens: ['180B', '2.4B']
+  job_done: ['61B', '2.4B']
+  shares: [0.3, 0.25, 0.1]
+  bulk_weights: [1, 2]
+  remove_after: '2027-02-24'
+  dims: 1024
+  req_sizes: [80, 64, 512]
+  batch_ids: ['b-90f1', 'b-90f2']
+  pass_tokens: [352, 3960]
+  pass_ms: ['2.9', '20.0']
+  item_tokens: [80, 64, 3960, 208]
+  hour: '2026-11-24 23:00'
+  hour_tokens: ['18.2B', '1.46B']
+  hour_acc_s: ['92,000', '12,000']
+  threshold: 0.8
+  flag_rates: [0.02, 0.034, 0.021]
+  index_docs: '900M'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: 'one call from a team to a worker and back'}
+  - {id: shares, role: answer, label: what each team bought}
+  - {id: lanes, role: answer, label: nightly jobs on the same workers}
+  - {id: metering, role: answer, label: what each team used}
+  - {id: versions, role: answer, label: checking a new version before callers move}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Teams, kind: client, note: send text for vectors, layer: 0, hover: 'The services of many teams, sending interactive calls and nightly jobs'}
+    - {id: gateway, label: Gateway, kind: edge, note: admits and counts work, layer: 1, hover: 'Checks the team, turns each input into token ids and holds the team to its share'}
+    - id: quotas
+      label: Team shares
+      kind: database
+      note: what each team bought
+      layer: 2
+      reveal: shares
+      hover: 'Read by the gateway every few seconds, never once a request'
+      compartments:
+      - title: each team
+        lines:
+        - {text: 'guaranteed share, tokens a second', reveal: shares}
+        - {text: may borrow idle room, reveal: shares}
+        - {text: weight for nightly jobs, reveal: lanes}
+    - {id: jobs, label: Job service, kind: service, lane: write, note: plans nightly jobs, layer: 2, reveal: lanes, hover: 'Takes nightly jobs with a deadline, splits them into shards and leases a shard to a worker that is idle'}
+    - {id: workers, label: Encoder workers, kind: service, lane: write, note: run the model, layer: 3, hover: 'One accelerator each, holding every live version, with a queue for the work it is given'}
+    - {id: objects, label: Object store, kind: storage, note: 'jobs'' files in and out', layer: 4, reveal: lanes, hover: 'Inputs of nightly jobs, and the parts of output each shard writes'}
+    - {id: batchlog, label: Batch log, kind: queue, note: one record per pass, layer: 4, reveal: metering, hover: 'One record for every pass: worker, version, lane, time, and the tokens of each team in it'}
+    - {id: meter, label: Meter, kind: worker, lane: write, note: adds up who used what, layer: 5, reveal: metering, hover: 'Splits each pass''s time between the teams in it, and adds up tokens per team and hour'}
+    - {id: checker, label: Version checker, kind: worker, lane: write, note: keeps label rates steady, layer: 5, reveal: versions, hover: 'Compares a new version with the old on mirrored traffic and fits the map that keeps label rates steady'}
+    - {id: ledger, label: Usage ledger, kind: database, note: each team's use by hour, layer: 6, reveal: metering, hover: 'Tokens and accelerator-seconds per team, hour, lane and version'}
+    - id: registry
+      label: Model registry
+      kind: storage
+      note: every version's weights
+      layer: 6
+      reveal: versions
+      hover: 'Never changed once published, so a name always means the same model'
+      compartments:
+      - title: each version
+        lines:
+        - {text: weights and tokenizer, reveal: versions}
+        - {text: 'serving, closing or removed', reveal: versions}
+        - {text: 'score maps, each with its own id', reveal: versions}
+        - {text: removal date, reveal: versions}
+    edges:
+    - {from: client, to: gateway, label: sends work}
+    - {from: gateway, to: quotas, label: reads the shares}
+    - {from: gateway, to: jobs, label: hands over jobs}
+    - {from: gateway, to: workers, label: sends token ids}
+    - {from: jobs, to: workers, label: lends slices to idle ones}
+    - {from: workers, to: objects, label: 'reads documents, writes vectors'}
+    - {from: workers, to: batchlog, label: notes every pass, async: true}
+    - {from: workers, to: registry, label: loads each version}
+    - {from: batchlog, to: meter, label: passes records on, async: true}
+    - {from: batchlog, to: checker, label: passes paired scores, async: true}
+    - {from: meter, to: ledger, label: adds to the hour}
+    - {from: checker, to: registry, label: publishes a score map}
+
+- id: serve
+  form: sequence
+  title: One interactive call
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: quotas, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: batchlog, of: diagram}
+    frames:
+    - {id: refresh, label: every few seconds}
+    messages:
+    - {from: client, to: gateway, label: '{{given.version_ids[1]}}, one query', detail: 'Search sends its key, a request id, the exact version it wants, its inputs, and whether it wants vectors, labels or both.'}
+    - {from: gateway, to: quotas, label: reads shares, frame: refresh, detail: 'The gateway keeps every team''s share in memory and reads it again every few seconds, never once a request.'}
+    - {from: gateway, label: '{{given.item_tokens[0]}} tokens', detail: 'It turns each input into token ids with that version''s tokenizer, cuts it at {{max_input}} and marks it cut, and charges the tokens to the team''s share, or marks them borrowed.'}
+    - {from: gateway, to: workers, label: 'try {{given.attempts[0]}}', detail: 'It sends the ids, with an attempt number, to whichever of two workers picked at random has fewer tokens waiting. A resend after a lost worker gets the next attempt.'}
+    - {from: workers, label: 'one pass', detail: 'The worker waits up to {{window}} to fill a pass, takes teams in turn by tokens up to {{pass_cap}}, and runs it once for vectors and labels together.'}
+    - {from: workers, to: batchlog, label: 'notes {{given.batch_ids[0]}}', async: true, detail: 'It logs the pass: its time, the version, and each item''s team, request id, attempt and tokens. It does not wait.'}
+    - {from: workers, to: gateway, label: 'vector, labels', reply: true, detail: 'Each input gets its vector, its labels with mapped scores, its token count, and whether it was cut.'}
+    - {from: gateway, to: client, label: 'vector, labels', reply: true, detail: 'The gateway writes which attempt answered to its admit log. The answer names the version and the score map that made it, so the caller can store them with the vectors.'}
+
+- id: resend
+  form: sequence
+  title: A worker dies before it answers
+  reveal:
+  - {id: lost, role: answer, label: the call's worker is lost}
+  - {id: again, role: answer, label: the call is sent again}
+  sequence:
+    numbered: true
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: batchlog, of: diagram}
+    messages:
+    - {from: gateway, to: workers, label: 'try {{given.attempts[0]}} to {{given.worker_ids[0]}}', detail: 'The gateway sends the token ids of one query on {{given.version_ids[1]}}, with attempt {{given.attempts[0]}}.'}
+    - {from: workers, label: '{{given.worker_ids[0]}} is lost', detail: 'The worker dies mid-pass. No answer comes, and no record of the pass is written, so nothing is charged for it.'}
+    - {from: gateway, label: no answer in time, reveal: again, detail: 'The gateway sees the wait run out and picks again, so the call is not left hanging.'}
+    - {from: gateway, to: workers, label: 'try {{given.attempts[1]}} to {{given.worker_ids[1]}}', reveal: again, detail: 'The same ids go to another worker with the next attempt.'}
+    - {from: workers, to: batchlog, label: 'notes {{given.batch_ids[0]}}', async: true, reveal: again, detail: 'The new pass is logged with attempt {{given.attempts[1]}}.'}
+    - {from: workers, to: gateway, label: 'vector, labels', reply: true, reveal: again, detail: 'The gateway notes that attempt {{given.attempts[1]}} answered, so only that attempt is charged.'}
+
+- id: bulk
+  form: sequence
+  title: One nightly job
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: objects, of: diagram}
+    frames:
+    - {id: idle, label: while a worker is idle, kind: loop}
+    messages:
+    - {from: client, to: gateway, label: submit, detail: 'Ads names the input files, the version, what it wants back and a deadline.'}
+    - {from: gateway, to: jobs, label: will it fit, detail: 'The job service estimates the job''s tokens from a sample of its files. For every deadline, the tokens due by then, this job''s included, must fit the room forecast up to it, and the team must stay within its weight''s part of the night.'}
+    - {from: jobs, to: gateway, label: 'accepted, due by', reply: true, detail: 'It accepts with the time it expects to finish, or refuses with the earliest deadline it could meet.'}
+    - {from: gateway, to: client, label: '{{given.job_ids[0]}}', reply: true, detail: 'The team gets the job id and polls it, or is told when it is done.'}
+    - {from: workers, to: jobs, label: 'shard {{given.shard_ids[0]}}?', frame: idle, detail: 'An idle worker asks for work. It gets a shard of the job closest to missing its deadline, with an attempt number and a lease of a few minutes.'}
+    - {from: workers, to: objects, label: read inputs, frame: idle, detail: 'It reads the shard''s documents, sorted by length.'}
+    - {from: workers, label: bulk passes, frame: idle, detail: 'It runs bulk passes of {{bulk_batch}} each, and checks its interactive queue before every one.'}
+    - {from: workers, to: objects, label: write part, frame: idle, detail: 'It writes the shard''s vectors as one part, named by job, shard and attempt.'}
+    - {from: workers, to: jobs, label: commit, frame: idle, detail: 'The job service takes the commit only from the attempt holding the lease, adds the part to the job''s manifest, and ignores any other attempt.'}
+
+- id: lost-shard
+  form: sequence
+  title: A worker stalls halfway through its slice
+  reveal:
+  - {id: stall, role: answer, label: the first worker stops and another takes over}
+  - {id: late, role: answer, label: the first worker wakes up an hour later}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workers, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: objects, of: diagram}
+    messages:
+    - {from: workers, to: jobs, label: '{{given.worker_ids[0]}} asks for work', detail: 'Worker {{given.worker_ids[0]}} is idle and gets shard {{given.shard_ids[0]}} of {{given.job_ids[0]}}, held until {{given.lease_until[0]}} unless it renews.'}
+    - {from: jobs, to: workers, label: 'attempt {{given.attempts[0]}}', reply: true, detail: 'Only this attempt may commit the shard while it holds it.'}
+    - {from: workers, label: '{{given.worker_ids[0]}} stalls', detail: 'It stops renewing. Nothing tells the job service why, so it waits for the time to run out.'}
+    - {from: workers, to: jobs, label: '{{given.worker_ids[1]}} asks for work', detail: 'The time has run out, so the job service raises the attempt and gives the same shard to idle worker {{given.worker_ids[1]}}, which starts from its first document.'}
+    - {from: jobs, to: workers, label: 'attempt {{given.attempts[1]}}', reply: true, detail: 'Attempt {{given.attempts[0]}} may no longer commit.'}
+    - {from: workers, to: objects, label: 'part, attempt {{given.attempts[1]}}', detail: 'Its part is named by job, shard and attempt, so it never overwrites another attempt''s.'}
+    - {from: workers, to: jobs, label: 'commits attempt {{given.attempts[1]}}', detail: 'It holds the shard, so the part goes into the job''s manifest. At most one shard''s work was lost.'}
+    - {from: workers, to: objects, label: 'part, attempt {{given.attempts[0]}}', reveal: late, detail: 'An hour later {{given.worker_ids[0]}} wakes up and writes its part under its own name. Nothing of {{given.worker_ids[1]}}''s is touched.'}
+    - {from: workers, to: jobs, label: 'commits attempt {{given.attempts[0]}}', reveal: late, detail: 'It asks to commit a shard it no longer holds.'}
+    - {from: jobs, to: workers, label: refused, reply: true, reveal: late, detail: 'Not the attempt that holds the shard. Its part never reaches the manifest, so no caller reads it, and a sweep deletes it. The meter charges ads only for attempt {{given.attempts[1]}}.'}
+
+- id: load
+  form: chart
+  title: Tokens of work, to scale
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Interactive, a day', value: '{{interactive_tok_day}}', tone: accent}
+      - {label: Nightly jobs, value: '{{bulk_tokens}}', tone: good}
+      - {label: 'Every stored corpus, once', value: '{{corpus_tokens}}', tone: muted}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'Team shares, nightly jobs and their shards, and model versions, with example rows'
+  reveal:
+  - {id: teams, role: answer, label: what each team is promised}
+  - {id: jobs, role: answer, label: nightly jobs and their shards}
+  - {id: versions, role: answer, label: every version and its state}
+  network:
+    style: tables
+    nodes:
+    - id: team-shares
+      label: team_shares
+      note: 'One row per team. Read by the gateway every few seconds, changed rarely.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: team_id, sub: text, badge: pk, note: The team}
+        - {text: share, sub: number, note: 'Guaranteed part of the interactive lane, as a fraction of the tokens a second the peak pool gives at its planned share'}
+        - {text: may_borrow, sub: bool, note: Whether it may use idle room beyond its share}
+        - {text: bulk_weight, sub: int, note: Its weight when nightly jobs compete}
+      - title: example rows
+        columns: [team_id, share, may_borrow, bulk_weight]
+        lines:
+        - cells: [search, '{{given.shares[0]}}', 'yes', '{{given.bulk_weights[0]}}']
+        - cells: [ads, '{{given.shares[1]}}', 'no', '{{given.bulk_weights[1]}}']
+        - cells: [moderation, '{{given.shares[2]}}', 'yes', '{{given.bulk_weights[0]}}']
+    - id: jobs
+      label: jobs
+      note: 'One row per nightly job, kept by the job service.'
+      reveal: jobs
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, note: Made at submit}
+        - {text: team_id, sub: text, badge: index, note: The team that pays for it}
+        - {text: version, sub: text, note: The exact version it runs on}
+        - {text: deadline, sub: time, note: When it must be done}
+        - {text: tokens, sub: bigint, note: 'Estimated at submit, exact once every shard is done'}
+        - {text: done, sub: bigint, note: Tokens of committed shards}
+      - title: example rows
+        columns: [job_id, team_id, version, deadline, tokens, done]
+        lines:
+        - cells: ['{{given.job_ids[0]}}', ads, '{{given.version_ids[1]}}', '{{given.deadline}}', '{{given.job_tokens[0]}}', '{{given.job_done[0]}}']
+        - cells: ['{{given.job_ids[1]}}', search, '{{given.version_ids[1]}}', '{{given.deadline}}', '{{given.job_tokens[1]}}', '{{given.job_done[1]}}']
+    - id: job-shards
+      label: job_shards
+      note: 'One row per shard of {{given.shard_docs}} documents. The lease says who may write it.'
+      reveal: jobs
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, ref: jobs.job_id, note: The job}
+        - {text: shard, sub: int, badge: pk, note: Which slice of its inputs}
+        - {text: worker_id, sub: text, note: The worker holding its lease}
+        - {text: lease_until, sub: time, note: 'Renewed while the shard moves; another worker may take it after'}
+        - {text: attempt, sub: int, note: 'Raised at each new lease; only this attempt may commit'}
+      - title: example rows
+        columns: [job_id, shard, worker_id, lease_until, attempt]
+        lines:
+        - cells: ['{{given.job_ids[0]}}', '{{given.shard_ids[0]}}', '{{given.worker_ids[0]}}', '{{given.lease_until[0]}}', '{{given.attempts[0]}}']
+        - cells: ['{{given.job_ids[0]}}', '{{given.shard_ids[1]}}', '{{given.worker_ids[1]}}', '{{given.lease_until[1]}}', '{{given.attempts[1]}}']
+    - id: model-versions
+      label: model_versions
+      note: 'One row per version. A version never changes once published.'
+      reveal: versions
+      compartments:
+      - title: columns
+        lines:
+        - {text: version, sub: text, badge: pk, note: 'The exact name a caller sends'}
+        - {text: state, sub: text, note: 'serving, closing or removed'}
+        - {text: dims, sub: int, note: 'Size of its vectors, after pooling and a projection'}
+        - {text: score_map, sub: text, note: 'The map, by its own id, that puts its label scores on the scale callers set thresholds on'}
+        - {text: remove_after, sub: date, note: 'End of its window, once callers have moved'}
+      - title: example rows
+        columns: [version, state, dims, score_map, remove_after]
+        lines:
+        - cells: ['{{given.version_ids[0]}}', closing, '{{given.dims}}', its own, '{{given.remove_after}}']
+        - cells: ['{{given.version_ids[1]}}', serving, '{{given.dims}}', 'onto {{given.version_ids[0]}}', …]
+
+- id: pass-time
+  form: chart
+  title: How long one pass takes
+  reveal:
+  - {id: times, role: answer, label: interactive passes}
+  - {id: bulk, role: answer, label: a pass at the cap and a bulk pass}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Reading the weights once, value: '{{read_ms}}', tone: muted}
+      - {label: An interactive pass at peak, value: '{{i_pass_ms}}', tone: good}
+      - {label: A pass at the token cap, value: '{{cap_pass_ms}}', tone: accent, reveal: bulk}
+      - {label: A bulk pass, value: '{{preempt_wait}}', tone: accent, reveal: bulk}
+
+- id: fleet
+  form: chart
+  title: 'Accelerators for a day''s work'
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: The interactive peak alone, value: '{{peak_pool}}', tone: muted}
+      - {label: One pool for peak and night, value: '{{pool}}', tone: good}
+      - {label: Two pools of their own, value: '{{two_pools}}', tone: bad}
+      - {label: 'One pool for the day''s total', value: '{{avg_pool}}', tone: accent}
+
+- id: lanes
+  form: row
+  title: What one worker runs next
+  reveal:
+  - {id: waiting, role: example, label: what is waiting at one worker}
+  - {id: nightly, role: answer, label: what the worker also holds}
+  - {id: order, role: answer, label: the next passes}
+  - {id: peak, role: answer, label: when load passes the plan}
+  row:
+    strips:
+    - label: Interactive queue
+      cells:
+      - {text: '{{given.req_sizes[0]}}', sub: 'tokens, search'}
+      - {text: '{{given.req_sizes[1]}}', sub: 'tokens, moderation'}
+      - {text: '{{given.req_sizes[2]}}', sub: 'tokens, ads'}
+    - label: Nightly work it is on
+      reveal: nightly
+      cells:
+      - {text: an ads job, sub: 'due by morning'}
+      - {text: '{{given.shard_left}}', sub: documents left in its slice}
+    - label: Passes in order
+      reveal: order
+      cells:
+      - {text: a bulk pass, sub: 'ends within {{preempt_wait}}', tone: muted}
+      - {text: short inputs, sub: 'search, moderation', tone: good}
+      - {text: the long input, sub: then bulk again, tone: accent}
+    - label: Past the planned load
+      reveal: peak
+      cells:
+      - {text: no new bulk pass, sub: 'busy over {{target_util}}', tone: bad}
+      - {text: the rest handed back, sub: done documents kept}
+      - {text: another worker, sub: takes it when idle, tone: good}
+
+- id: wait
+  form: chart
+  title: 'An interactive request''s wait on a shared worker'
+  reveal:
+  - {id: alone, role: setup, label: a quiet worker and the target}
+  - {id: behind, role: answer, label: arriving behind bulk and a long pass}
+  chart:
+    x: {kind: number, label: ms after the request reaches its worker}
+    bands:
+    - id: quiet
+      label: A quiet worker
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{window}}', label: fills a pass}
+      - {start: '{{window}}', end: '{{quiet_end}}', label: its pass, tone: good}
+    - id: after-both
+      label: Behind bulk and a long pass
+      ends: half
+      reveal: behind
+      spans:
+      - {start: '{{given.zero}}', end: '{{preempt_wait}}', label: bulk pass, tone: muted}
+      - {start: '{{preempt_wait}}', end: '{{long_start}}', label: long pass, tone: accent}
+      - {start: '{{long_start}}', end: '{{worst_end}}', label: its pass, tone: good}
+    - id: target
+      label: The target
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{latency_target}}', label: 'answer by then', tone: bad}
+
+- id: oversized
+  form: row
+  title: One team starts sending its longest inputs
+  reveal:
+  - {id: case, role: example, label: what moderation sends}
+  - {id: costs, role: answer, label: 'what it costs, and who feels it'}
+  row:
+    strips:
+    - label: 'moderation, before'
+      cells:
+      - {text: '{{req_tokens}}', sub: an average input}
+      - {text: its usual rate, sub: requests a second}
+    - label: 'moderation, now'
+      cells:
+      - {text: '{{max_input}}', sub: every post at the longest}
+      - {text: the same rate, sub: requests a second}
+    - label: What it costs
+      reveal: costs
+      cells:
+      - {text: '{{long_tok_ratio}}', sub: 'the tokens, from its share', tone: good}
+      - {text: '{{long_cost_ratio}}', sub: 'the work', tone: accent}
+      - {text: then borrowed, sub: 'or told to wait', tone: muted}
+    - label: What others feel
+      reveal: costs
+      cells:
+      - {text: long inputs together, sub: in passes of their own, tone: good}
+      - {text: '{{cap_pass_ms}}', sub: 'most a short input waits on one', tone: accent}
+      - {text: less room at night, sub: 'nightly jobs run later', tone: bad}
+
+- id: batch-tables
+  form: network
+  title: What each pass leaves behind
+  caption: 'The record of every pass, its items, and what the meter adds up from them, with example rows'
+  reveal:
+  - {id: log, role: answer, label: a record for every pass}
+  - {id: usage, role: answer, label: what each team used}
+  network:
+    style: tables
+    nodes:
+    - id: batch-log
+      label: batch_log
+      note: 'One row per pass, written by the worker after it ends.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: batch_id, sub: text, badge: pk, note: Made by the worker}
+        - {text: worker_id, sub: text, note: The accelerator that ran it}
+        - {text: version, sub: text, note: The version it ran}
+        - {text: lane, sub: text, note: interactive or bulk}
+        - {text: tokens, sub: int, note: Real tokens in the pass}
+        - {text: pass_ms, sub: number, note: How long the pass took}
+      - title: example rows
+        columns: [batch_id, worker_id, version, lane, tokens, pass_ms]
+        lines:
+        - cells: ['{{given.batch_ids[0]}}', '{{given.worker_ids[0]}}', '{{given.version_ids[1]}}', interactive, '{{given.pass_tokens[0]}}', '{{given.pass_ms[0]}}']
+        - cells: ['{{given.batch_ids[1]}}', '{{given.worker_ids[0]}}', '{{given.version_ids[1]}}', bulk, '{{given.pass_tokens[1]}}', '{{given.pass_ms[1]}}']
+    - id: batch-items
+      label: batch_items
+      note: 'One row per item of a pass, or one per team for a bulk pass.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: batch_id, sub: text, badge: pk, ref: batch_log.batch_id, note: The pass}
+        - {text: item, sub: text, badge: pk, note: 'A request id, or a job and shard'}
+        - {text: attempt, sub: int, badge: pk, note: 'Stamped by the gateway or the job service; only the attempt that answered or committed is charged'}
+        - {text: team_id, sub: text, note: Who pays}
+        - {text: tokens, sub: int, note: Its real tokens}
+      - title: example rows
+        columns: [batch_id, item, attempt, team_id, tokens]
+        lines:
+        - cells: ['{{given.batch_ids[0]}}', r-search, '{{given.attempts[0]}}', search, '{{given.item_tokens[0]}}']
+        - cells: ['{{given.batch_ids[0]}}', r-moderation, '{{given.attempts[0]}}', moderation, '{{given.item_tokens[1]}}']
+        - cells: ['{{given.batch_ids[0]}}', r-ads, '{{given.attempts[0]}}', ads, '{{given.item_tokens[3]}}']
+        - cells: ['{{given.batch_ids[1]}}', '{{given.job_ids[0]}} / {{given.shard_ids[0]}}', '{{given.attempts[0]}}', ads, '{{given.item_tokens[2]}}']
+    - id: usage-hourly
+      label: usage_hourly
+      note: 'Added up by the meter. What bills, quotas reviews and the version report read.'
+      reveal: usage
+      compartments:
+      - title: columns
+        lines:
+        - {text: team_id, sub: text, badge: pk, note: The team}
+        - {text: hour, sub: time, badge: pk, note: The hour counted}
+        - {text: lane, sub: text, badge: pk, note: interactive or bulk}
+        - {text: version, sub: text, badge: pk, note: The version that ran}
+        - {text: tokens, sub: bigint, note: Real tokens encoded}
+        - {text: acc_seconds, sub: number, note: Its share of the passes' time}
+      - title: example rows
+        columns: [team_id, hour, lane, version, tokens, acc_seconds]
+        lines:
+        - cells: [ads, '{{given.hour}}', bulk, '{{given.version_ids[1]}}', '{{given.hour_tokens[0]}}', '{{given.hour_acc_s[0]}}']
+        - cells: [search, '{{given.hour}}', interactive, '{{given.version_ids[1]}}', '{{given.hour_tokens[1]}}', '{{given.hour_acc_s[1]}}']
+
+- id: upgrade
+  form: row
+  title: A new version meets what callers already stored
+  reveal:
+  - {id: stored, role: example, label: what two callers keep}
+  - {id: swap, role: answer, label: the new version under the old name}
+  - {id: vectors, role: answer, label: 'search''s vectors, named'}
+  - {id: scores, role: answer, label: 'moderation''s scores, mapped'}
+  row:
+    strips:
+    - label: 'search, what it stored'
+      cells:
+      - {text: '{{given.index_docs}}', sub: documents in its index}
+      - {text: '{{given.version_ids[0]}}', sub: made every vector}
+    - label: 'moderation, what it set'
+      cells:
+      - {text: '{{given.threshold}}', sub: its threshold on one label}
+      - {text: '{{given.flag_rates[0]}}', sub: of posts flagged}
+    - label: Same name, new model
+      reveal: swap
+      cells:
+      - {text: 'queries by {{given.version_ids[1]}}', sub: 'against {{given.version_ids[0]}} vectors', tone: bad}
+      - {text: no error, sub: wrong neighbours, tone: bad}
+      - {text: '{{given.flag_rates[1]}}', sub: flagged at that threshold, tone: bad}
+    - label: 'search, named versions'
+      reveal: vectors
+      cells:
+      - {text: 'stays on {{given.version_ids[0]}}', sub: while its corpus is encoded again}
+      - {text: switches once, sub: 'queries and index together', tone: good}
+    - label: 'moderation, scores mapped'
+      reveal: scores
+      cells:
+      - {text: '{{shadow_needed}}', sub: mirrored and compared first}
+      - {text: '{{given.flag_rates[2]}}', sub: flagged at its threshold, tone: good}

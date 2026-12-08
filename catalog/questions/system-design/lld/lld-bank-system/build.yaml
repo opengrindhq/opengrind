@@ -1,0 +1,257 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Open accounts, move money in, out and between them without breaking a limit, and apply interest and fees once per period.
+
+scenario:
+  opener: Design a retail bank.
+  brief: >-
+    A small bank opens accounts for customers. Money goes in, comes out and moves between accounts, and no withdrawal may take
+    an account below what its kind allows. At the end of each period the bank pays interest on savings and charges a fee on
+    checking accounts, and it must do so only once for each period, however often it is asked. All money is whole cents.
+    Build the classes behind the Bank class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: Bank
+  constructor: []
+  methods:
+    - name: open_account
+      params:
+        - {name: owner, type: string}
+      returns: string
+      stage: accounts
+      about: Opens a plain account for this owner and returns its id, like A-1, or the empty string if the owner is not valid.
+    - name: deposit
+      params:
+        - {name: account, type: string}
+        - {name: cents, type: long}
+      returns: bool
+      stage: accounts
+      about: Adds money to the account. False if nothing was changed.
+    - name: withdraw
+      params:
+        - {name: account, type: string}
+        - {name: cents, type: long}
+      returns: bool
+      stage: accounts
+      about: Takes money out of the account unless that would break its limit. False if nothing was changed.
+    - name: balance
+      params:
+        - {name: account, type: string}
+      returns: long
+      stage: accounts
+      about: The balance in cents, 0 for an account that does not exist.
+    - name: transfer
+      params:
+        - {name: source, type: string}
+        - {name: target, type: string}
+        - {name: cents, type: long}
+      returns: bool
+      stage: transfers
+      about: Moves money between two accounts, all or nothing. False if nothing was changed.
+    - name: history
+      params:
+        - {name: account, type: string}
+      returns: "list<string>"
+      stage: transfers
+      about: One line for each change to the account's balance, oldest first.
+    - name: open_account_of
+      params:
+        - {name: owner, type: string}
+        - {name: kind, type: string}
+      returns: string
+      stage: kinds
+      about: Opens a checking or savings account and returns its id, or the empty string if the owner or the kind is not valid.
+    - name: set_limit
+      params:
+        - {name: account, type: string}
+        - {name: cents, type: long}
+      returns: bool
+      stage: kinds
+      about: Sets how far below 0 a checking account may go. False if nothing was changed.
+    - name: set_terms
+      params:
+        - {name: interest_bp, type: int}
+        - {name: fee_cents, type: int}
+      returns: void
+      stage: periods
+      about: Sets the interest rate on savings and the fee on checking accounts for the periods that end from now on.
+    - name: end_period
+      params:
+        - {name: period, type: int}
+      returns: int
+      stage: periods
+      about: Pays interest and charges fees for this period, once only, and returns how many accounts changed.
+    - name: freeze
+      params:
+        - {name: account, type: string}
+      returns: bool
+      stage: freeze
+      about: Locks an account so no money moves in or out. False if nothing was changed.
+    - name: unfreeze
+      params:
+        - {name: account, type: string}
+      returns: bool
+      stage: freeze
+      about: Unlocks a frozen account. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: money
+    stage: accounts
+    text: >-
+      Every amount is a whole number of cents. deposit and withdraw need an amount above 0. A call that cannot be
+      carried out returns false (or the empty string for an open) and changes nothing. Nothing throws.
+    ask: What unit is money in, and what should happen on a request that can't be carried out?
+    answer: Whole cents, and an amount must be above 0. A request that can't be carried out changes nothing and says so with false or an empty string. Nothing throws.
+    volunteer: true
+  - id: ids
+    stage: accounts
+    text: >-
+      Account ids are A-1, A-2, A-3 and so on, in the order accounts are opened. An open that fails uses no id.
+      The owner is any non-empty name, and one owner may have many accounts.
+    ask: How are accounts named, and can one customer have several?
+    answer: A-1, A-2 and so on in the order they are opened, and a customer can have as many as they like.
+  - id: plain-account
+    stage: accounts
+    text: >-
+      open_account opens a plain account that starts at 0 and may never go below 0. A withdrawal that would leave
+      less than 0 is refused, but one that leaves exactly 0 is fine. An account that does not exist has balance 0 and
+      refuses every deposit and withdrawal.
+    ask: Can an account go below zero? What if the account doesn't exist?
+    answer: A plain account never goes below 0, but can be emptied to exactly 0. An account that doesn't exist refuses everything and reads as 0.
+  - id: transfer-whole
+    stage: transfers
+    text: >-
+      transfer works only if both accounts exist, they are different accounts, the amount is above 0, and the
+      source can afford it the way a withdrawal would. Then the source goes down and the target goes up by the same amount.
+      Otherwise neither balance changes and nothing is recorded.
+    ask: When can a transfer fail, and what has changed if it does?
+    answer: It fails if either account is missing, if they are the same, if the amount isn't above 0, or if the source couldn't withdraw that amount. When it fails nothing at all has changed.
+  - id: history-lines
+    stage: transfers
+    text: >-
+      history has one line for each change to the balance that succeeded, oldest first: "deposit 500", "withdraw 200",
+      "out 300 A-2" on the source of a transfer to A-2, and "in 300 A-1" on the target of a transfer from A-1.
+      A refused request adds no line. An account that does not exist has an empty history.
+    ask: What should the history of an account show?
+    answer: One line per successful change, oldest first, in the forms deposit 500, withdraw 200, out 300 A-2 and in 300 A-1. Refused requests leave no line.
+  - id: kinds
+    stage: kinds
+    text: >-
+      open_account_of takes the kind checking or savings, in lower case. open_account is the same as a checking account.
+      A checking account starts with a limit of 0. A savings account never goes below 0. Ids are shared by all kinds.
+    ask: What kinds of account are there, and how do they differ?
+    answer: Checking and savings. Checking can be allowed to go below zero up to a limit that starts at 0. Savings never goes below zero.
+  - id: limit
+    stage: kinds
+    text: >-
+      set_limit gives a checking account a limit of 0 or more cents, and replaces the old limit. A withdrawal or a transfer out
+      is allowed while the balance afterwards stays at or above minus the limit. The limit is checked only when money
+      leaves, so lowering it never changes a balance that is already below it. set_limit on a savings account, an account that
+      does not exist, or with a negative amount returns false and changes nothing.
+    ask: How does the overdraft limit work, and what if it is lowered below what is already used?
+    answer: A checking account can go as low as minus its limit. The limit is only checked when money leaves, and an old overdraft just stays. Savings and missing accounts refuse a limit.
+  - id: terms
+    stage: periods
+    text: >-
+      set_terms gives an interest rate in basis points per period (100 is one percent) for savings accounts and a flat
+      fee in cents for checking accounts. Both start at 0. If either value is negative, the call changes nothing.
+    ask: How are the interest and the fee set, and in what units?
+    answer: The rate is in basis points per period, the fee is in cents per period, both start at 0, and a negative value makes the call do nothing.
+  - id: period-once
+    stage: periods
+    text: >-
+      end_period works for any period number of 1 or more, and each number only once: a number that was used, or is below 1,
+      returns 0 and changes nothing. It uses the terms in force when it is called. A period counts as used even when no
+      account changed.
+    ask: What stops interest and fees from being applied twice for a period?
+    answer: Each period number can be ended once. Ending it again, or giving a number below 1, does nothing and returns 0. Periods may be ended in any order.
+  - id: interest
+    stage: periods
+    text: >-
+      A savings account with a balance above 0 earns the balance times the rate divided by 10000, rounded down, added as
+      the line "interest 25". If that is 0, nothing is added. A balance of 0 earns nothing.
+    ask: How is interest worked out, and is there rounding?
+    answer: Balance times the rate in basis points over 10000, rounded down, added to the balance. Nothing is added if it works out to 0.
+  - id: fee
+    stage: periods
+    text: >-
+      A checking account is charged the fee as the line "fee 300", but only if the fee is above 0 and the balance after
+      paying it stays at or above minus the limit. Otherwise that account pays nothing this period. end_period returns how
+      many accounts earned interest or paid a fee.
+    ask: What if the account can't afford the fee?
+    answer: It pays nothing that period, so the fee never pushes a balance past its limit. The call returns how many accounts changed.
+  - id: frozen
+    stage: freeze
+    text: >-
+      freeze locks an account that exists and is not frozen already; unfreeze unlocks one that is frozen. Anything else returns
+      false. A frozen account refuses deposit, withdraw and any transfer in or out, with nothing recorded, and end_period leaves
+      it alone. balance, history and set_limit still work on it.
+    ask: What may and may not happen to a frozen account?
+    answer: No money moves in or out, and periods skip it. Looking at it and changing its limit are still fine.
+
+stages:
+  - id: accounts
+    title: Accounts and money
+    goal: Customers open accounts and put money in and take it out.
+    minutes: {machine-coding: 22, implementation: 12}
+  - id: transfers
+    title: Transfers and history
+    goal: Money moves between accounts as one whole step, and every change is on record.
+    minutes: {machine-coding: 22, implementation: 12}
+  - id: kinds
+    title: Checking and savings
+    goal: Accounts come in kinds with different rules for how low they may go.
+    minutes: {machine-coding: 26, implementation: 14}
+  - id: periods
+    title: Interest and fees
+    goal: At the end of a period savings earn interest and checking accounts pay a fee, once.
+    minutes: {machine-coding: 24, implementation: 12}
+  - id: freeze
+    title: Frozen accounts
+    goal: Support can lock an account, and nothing moves in or out until it is unlocked.
+    minutes: {machine-coding: 16, implementation: 10}
+
+twists:
+  - id: freeze
+    say: Support needs to lock an account when fraud is suspected. What changes?
+    listenFor:
+      - One shared check in front of every way money moves, so a new way of moving money cannot forget it.
+      - The lock is state on the account, not a new kind.
+    stage: freeze
+  - id: fixed-deposit
+    say: A fixed deposit holds money until its term ends and then pays a higher rate. How do you add it?
+    listenFor:
+      - A kind of account owns its own withdrawal and period rules, so a new kind is a new class.
+      - Transfers and history stay the same.
+  - id: statements
+    say: Customers want a monthly statement. What do you keep so it can be produced?
+    listenFor:
+      - Every change to a balance is recorded as a transaction with an amount and a kind.
+      - A statement is a view over transactions between two dates, not another copy of the data.
+  - id: half-done-transfer
+    say: What if the machine stops after taking money from the source but before adding it to the target?
+    listenFor:
+      - Check that everything can happen before changing anything, or undo the first step.
+      - Both sides of a transfer are recorded together.
+      - With many users, the two accounts are locked in a fixed order so two transfers cannot wait on each other.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A ledger owns the accounts, and every way money moves is one of its methods, so
+    every rule is checked in one spot. Each kind of account is a small rule object that says how low a balance may go and,
+    when the ledger hands it an account at the end of a period, changes that balance and returns the line to write. A new
+    kind is a new class and one more name where accounts are opened.
+
+hints:
+  - level: 1
+    text: Decide which one place is allowed to change a balance, and have everything else ask it.
+    when: stuck on where to start
+  - level: 2
+    text: Name each rule once and call it from every place that needs it, so a rule can change in a single spot.
+    when: the same check shows up in several methods
+  - level: 3
+    text: Check that a step can happen before changing anything, so a failure leaves nothing to put back.
+    when: a refused step leaves half of its work behind

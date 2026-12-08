@@ -1,0 +1,215 @@
+schema: 1
+scale:
+  - "About {{pastes_per_day}} arrive each day: {{average_writes}} on average and {{peak_writes}} at peak."
+  - "Each new paste is opened {{opens_per_paste}} times, making {{average_reads}} on average and {{peak_reads}} at peak."
+  - "Text grows by {{text_per_day}}; the planning horizon retains {{retained_text}} before copies and {{stored_text}} in {{storage_copies}}, and each further year adds {{yearly_growth}}. Metadata with its indexes and copies is {{metadata_bytes}}."
+  - "A shared {{viral_paste_bytes}} body at {{viral_opens_per_second}} needs {{viral_origin_bytes}} without an edge, but {{viral_origin_after_edge}} after edge hits."
+  - "At {{ordinary_edge_hit_rate}} ordinary-paste cache hits, peak metadata traffic is {{peak_metadata_reads}}; a cold edge reduces {{uncoordinated_cold_fetches}} concurrent attempts to {{coordinated_cold_fetches}}."
+clarifications:
+  - question: What can a person put in a paste, and how big may it be?
+    answer: Text or code only, up to {{maximum_paste_bytes}}. There are no binary attachments, editing, collaboration or full-text search.
+  - question: Who may read a paste?
+    answer: Anyone holding its link. The link should be difficult to discover, but it is not private access control and a copied link cannot be recalled from another person.
+  - question: What expiry choices are required?
+    answer: A day, a week or no expiry. Once the selected deadline passes, new reads must stop even if byte removal is delayed.
+  - question: Must a creator be able to remove a paste?
+    answer: Yes, if they kept the owner token returned at creation. There are no accounts in this scope.
+  - question: How fast should reads be?
+    answer: A cache hit should finish well under a hundred milliseconds inside the service. Reads should still work from cached copies during a create-path outage.
+  - question: What availability and durability do we need?
+    answer: Reads target {{availability_target}} availability, and accepted creates have a {{durability_target}} durability target. The service must survive the loss of a region, and a deleted or expired paste must never come back after one.
+  - question: Can a request be retried?
+    answer: Yes. The client supplies a {{request_key_bits}} random request key, scoped by source identity. The same scoped key and body return the earlier paste; a different body using that key is refused.
+  - question: What is the viral case?
+    answer: One {{viral_paste_bytes}} paste reaches {{viral_opens_per_second}}. Origin must not send a body to every reader.
+    figures: [viral:demand]
+approaches:
+  - id: database-rows
+    name: Store bodies and state in one database row
+    idea: A single service writes paste text and metadata into a database row, then reads that row for every open.
+    keyInsight: It is a sound starting point for a small service, but large bodies and viral delivery make a separate immutable byte store and an edge path easier to scale.
+    commonMistakes:
+      - Treating a row that contains a large body as equivalent to a small status lookup
+      - Sending every shared read through the same application fleet
+  - id: blob-and-metadata
+    name: Immutable bytes with authoritative metadata
+    idea: Store text once in blob storage and keep a small metadata record for the link, state and expiry. Read metadata before dereferencing bytes.
+    keyInsight: Metadata becomes the one place that decides visibility, while object storage serves the large immutable value efficiently.
+    commonMistakes:
+      - Returning the object name directly as the public link
+      - Leaving expiry to the blob lifecycle alone
+  - id: bounded-edge-delivery
+    name: Metadata authority with edge delivery and bounded expiry
+    idea: Create bytes before active metadata, cache public reads at the edge only until their deadline, coalesce cold misses, and let a worker purge and remove later.
+    keyInsight: A cache makes shared reads cheap without becoming the authority for existence. The deadline is enforced on checked reads, not guessed from cleanup timing.
+    strong: true
+    commonMistakes:
+      - Letting a cache response outlive its expiry
+      - Making every concurrent cold request fetch the same blob
+wrongApproaches:
+  - id: direct-blob-link
+    idea: Return the blob-storage location as the paste URL.
+    whyWrong: The storage location becomes an uncontrolled public capability. Metadata can no longer consistently apply expiry, deletion or the safe reader response.
+    counterexample: The creator deletes a paste, but an already known object location still returns its bytes.
+    probe: If a user has the blob location, where does the service check whether the paste is still active?
+    figures: [diagram]
+  - id: cleanup-is-expiry
+    idea: Run a scheduled job that deletes expired blobs and rely on it to make pastes disappear.
+    whyWrong: Scheduled work can be late, and an edge can still have a response. The deadline is a read decision; cleanup is storage housekeeping.
+    counterexample: The worker is delayed while a paste reaches its expiry instant.
+    probe: What does a read return at the deadline before the worker has run?
+    figures: [expiry]
+  - id: cache-forever
+    idea: Give a public paste an unlimited edge lifetime because its body never changes.
+    whyWrong: Immutable bytes can still expire or be deleted. An unlimited cache makes those state changes invisible.
+    counterexample: A viral paste is deleted while edge locations keep its prior response indefinitely.
+    probe: Which value in your cache response bounds how long a deleted or expired paste may remain visible?
+    figures: [expiry]
+  - id: retry-new-paste
+    idea: Treat each create retry as a fresh create request.
+    whyWrong: A timed-out client can create several links for the same paste, and it cannot know which response was accepted.
+    counterexample: The server commits a paste, but the response is lost before it reaches the browser.
+    probe: The browser retries. How does the service return the original link rather than create another one?
+    figures: [create]
+  - id: origin-for-every-open
+    idea: Scale read servers and have each one fetch a body from origin for every open.
+    whyWrong: More servers do not reduce body bytes from origin. A viral body multiplies the same storage read and network transfer.
+    counterexample: A {{viral_paste_bytes}} body receives {{viral_opens_per_second}}.
+    probe: How many bytes leave origin each second, and what serves the next reader after the first?
+    figures: [viral]
+  - id: execute-paste
+    idea: Render stored code or markup as page content to make the reader look rich.
+    whyWrong: Untrusted content can run in the reader's origin and attack visitors. Syntax display must remain a text transformation, not an execution path.
+    counterexample: A paste contains markup that attempts to run code in every visitor's browser.
+    probe: What response type and rendering boundary stop the paste from acting as part of the reader page?
+hints:
+  - level: 1
+    text: 'Which path carries the heavy cost here: creates, metadata reads, or bytes sent to readers?'
+    when: They begin with one database without using the read and body-size estimates.
+  - level: 2
+    text: Can the same store be best at both deciding whether a paste exists and moving a large immutable body?
+    when: They have not separated metadata from text bytes.
+  - level: 3
+    text: What turns a client retry after a lost response into the same create rather than a second paste?
+    when: Their create path has no request key or durable retry record.
+  - level: 4
+    text: A paste expires while cleanup is delayed. Where is the decision made for the next read?
+    when: They call a periodic deletion job the expiry mechanism.
+  - level: 5
+    text: A hundred readers miss the same cold viral body together. How many storage reads should that cause?
+    when: They add a cache but have no plan for a cold herd.
+  - level: 6
+    text: Does an unguessable link revoke a copy a recipient already has?
+    when: They describe the sharing link as a secret vault or full authorization system.
+deepDives:
+  - question: How do new links resist discovery without relying on luck for uniqueness?
+    goodAnswer: Draws {{random_bits}} secure random bits and encodes them into the link. Across {{yearly_pastes}}, its birthday-bound collision probability is about two to the negative {{identifier_collision_log2}}, but a unique paste-id reservation still decides the outcome. The service retries a duplicate draw before it writes an object. A counter and timestamp are enumerable; a body hash reveals equality and allows guessed-content tests. The link is still a shareable capability, so copied links are not revocable privacy. The owner token is an HMAC of a server secret and paste id, so a completed retry can return the same token without storing it.
+    push: Two servers draw the same identifier at the same moment. Which operation decides the winner, and what does the other server do?
+    figures: [identifiers]
+  - question: How does a viral paste avoid becoming a viral storage read?
+    goodAnswer: Caches the immutable public representation at edge locations and regional shields, with each lifetime bounded by expiry. {{viral_origin_bytes}} without an edge falls to {{viral_origin_after_edge}} at {{edge_hit_rate}} hits. One edge location receives {{viral_reads_per_location}}. During a {{origin_fetch_seconds}} fill, a local leader reduces {{uncoordinated_cold_fetches}} to {{coordinated_cold_fetches}}; shields reduce {{edge_locations}} cold edges to about {{shield_cold_fetches}}. An origin concurrency cap returns a retryable result before a miss storm can exhaust blob storage. TTL jitter spreads revalidation, and stale content is served only before the absolute expiry deadline. Missing identifiers may be cached briefly, but errors are not cached as content.
+    push: Every edge reaches its ordinary cache lifetime while the paste remains popular. What happens at the edge, shield and blob store?
+    figures: [viral]
+  - question: What makes an expired or deleted paste stop being readable?
+    goodAnswer: Metadata is the authority. On an edge miss, the read service checks state and compares now with expiry before fetching bytes; deleted or past-due records answer gone. Cache lifetime is the smaller of remaining expiry and {{edge_ttl_seconds}}, and purge makes deletion faster. The expiry worker removes bytes later, which saves storage but is not the visibility promise. If the worker is an hour behind, checked reads still answer gone because the deadline lives on metadata; an already issued edge response can remain only through its bounded lifetime or until purge arrives, and delayed cleanup grows storage rather than visibility.
+    push: The expiry worker is an hour behind and an edge location has a cached copy. What read paths are blocked, and what residual can remain?
+    figures: [expiry, open]
+  - question: How does the create path remain durable when bytes and metadata live in different stores?
+    goodAnswer: Validates first, then conditionally inserts a creating metadata row by paste id and a source-scoped retry row by request key, with the body hash. The metadata key reserves the identifier for its full lifetime before any blob write. It writes immutable bytes, then activates metadata and completes the retry row in one transaction. The store must offer conditional writes and transactions across these metadata keys. A request key maps a timeout retry to the original result and owner-token HMAC, and a stored body hash rejects conflicting reuse. If the blob write succeeds and the process dies, a retry finds the creating rows, verifies the deterministic object hash and completes activation. If no retry arrives, recovery expires those rows; only then can the orphan sweep remove the object after {{orphan_grace_seconds}}.
+    push: The blob write succeeds, the process dies before active metadata commits, and the browser retries. What state is visible, and how do you clean the first write?
+    figures: [write-recovery, create, schema]
+  - question: How do you limit abuse without making the reader execute a paste?
+    goodAnswer: Caps body size at {{maximum_paste_bytes}}, validates encoding, times out writes and applies source quotas at the gateway before storage. The reader uses a safe content type, escapes text and forces download over {{rendered_body_bytes}}. Rate and size controls bound cost but do not decide whether content is permitted; that requires a distinct policy and review system. A source may start {{source_create_rate}}, but it also has a sustained budget of {{source_budget_bytes_per_second}}; only {{sources_at_peak_create_rate}} at the create-rate limit match the legitimate peak. Global admission and upload limits protect shared workers; accepted bytes, rejected bytes and active uploads show whether those limits are holding.
+    push: An attacker sends many different valid near-limit pastes, so no cache key becomes hot. Which limits protect which resource, and what signal shows that they are working?
+    figures: [protection]
+followUps:
+  - question: A creator asks to remove a viral paste immediately. What happens?
+    goodAnswer: Verify the owner token, atomically mark metadata deleted, request edge purges and return gone on future checked reads. Blob removal can be asynchronous. Explain that cached responses are bounded and copies already downloaded or reshared cannot be recalled.
+    figures: [expiry]
+  - question: What changes if an account can make a paste private to a named group?
+    goodAnswer: The public edge response cannot be reused across viewers. Put an authorization check ahead of the byte read, include viewer scope in cache keys or use signed short-lived delivery, and treat link possession as insufficient.
+  - question: How would you add large attachments?
+    goodAnswer: Use a separate upload protocol with multipart limits, malware scanning and a distinct content policy. Keep metadata as the authority and do not quietly let an attachment share the text reader's permissive path.
+  - question: What would you store for an audit of a deletion request?
+    goodAnswer: Store the time, paste identifier, authenticated owner-token proof outcome and resulting state transition, without retaining the token itself or re-exposing body content in logs.
+  - question: What breaks first as traffic grows?
+    goodAnswer: Origin bytes and concurrent cold reads rise when edge hits fall; writes hit gateway quotas or metadata availability; delayed cleanup grows stored bytes. Watch edge hit rate, origin bytes per second, cold-miss followers, create success, object orphan count, expiry lag and purge delay.
+rubric:
+  - dimension: requirements
+    strong: Asks about body size, expiry semantics, deletion ownership, privacy boundaries, read latency and viral sharing. States that links are shareable rather than private authorization and names what is out of scope.
+    weak: Treats this as only a URL-to-text lookup, or promises that copied links or previously downloaded text can be revoked.
+  - dimension: estimation
+    strong: Computes creates, reads, stored bytes and viral bandwidth, then uses them to separate metadata from blobs and add an edge cache. Sketches create, read and delete APIs with an idempotency key and owner token.
+    weak: Sizes only request counts, ignores body bytes and retention, or writes numbers that do not change a design choice.
+  - dimension: architecture
+    strong: Makes metadata the read authority, stores immutable bodies separately, validates at a gateway, and walks both create and read paths. Explains why a blob location is never itself a public read endpoint.
+    weak: Stores all text in an unbounded cache, returns object locations directly, or cannot identify the durable point of a create.
+  - dimension: deepDive
+    strong: Gives secure random identifiers a definitive uniqueness check, bounds cold viral fan-out, enforces expiry at read time and explains cross-store create recovery. Explains safe rendering and abuse limits without claiming they are a full policy system.
+    weak: Says random string, CDN or cleanup job without explaining collision, cache miss, expiry or failure behavior.
+  - dimension: tradeoffs
+    strong: States the cost of two-store writes, orphan cleanup, cache residue and the inability to recall copied content. Names what to watch and says when it would return a retryable failure to protect origin.
+    weak: Claims cache invalidation or deletion is perfect, or presents a hard-to-guess link as a secret vault.
+  - dimension: communication
+    strong: Leads from requirements to arithmetic, then follows one create and one read through the diagram before going deep on a failure. Uses the distinction between bytes and visibility consistently.
+    weak: Jumps among storage, privacy and caching without saying which component decides whether a paste may be read.
+neverReveal:
+  - conditional insert
+  - single flight
+  - read-time expiry
+  - idempotency key
+safeWords:
+  - {for: conditional insert, say: the database write that refuses a duplicate}
+  - {for: single flight, say: one fetch while nearby requests wait}
+  - {for: read-time expiry, say: the check made before returning an old paste}
+  - {for: idempotency key, say: a request label that makes a retry recognizable}
+interviewerNotes: >-
+  Keep this conversation on the boundary between bytes and visibility. Candidates often reach for a cache before saying what a cache is allowed to return. Ask them to name the durable point of a create, then make the response disappear and see whether their retry makes another paste. For expiry, make the cleanup worker late; a strong candidate moves the enforcement to the read decision and limits edge freshness by the deadline. For viral traffic, insist on bytes per second and a cold cache, not just more servers. Finally test the privacy language: an unguessable link reduces discovery, while a copied link and a downloaded body cannot be recalled. Do not lead them to terms in neverReveal; ask for the failure instead.
+teaching:
+  intuition: >-
+    A paste has two parts that want different treatment. The body is a large, immutable parcel that many people may carry. Metadata is the small card on the parcel that says whether it may still be handed out. Start by separating those two. Then let the edge carry a popular parcel, but only until the card's deadline. Next, make a create retry find the same card instead of making a second parcel. Last, ask what a copied parcel means: server-side deletion stops future authorized hand-outs, not a copy someone already took home.
+  prerequisites:
+    - What a key-value lookup and an immutable object are
+    - Why a client repeats a request after a timeout
+    - What a cache hit and a cache miss mean
+    - Why untrusted text must not become active page content
+  analogies:
+    - A library card and a book. The book can sit on a shelf, but the card tells the librarian whether it may still be lent.
+    - A coat check ticket. The ticket is hard to guess, but anyone you hand it to can use it; it is not a locked safe.
+    - A queue at a popular exhibition. The first person opens the display case while the nearby group waits, rather than everyone reaching in at once.
+  lesson:
+    - ask: Someone makes a paste. What does each part do with it, and when is it safe to hand back the link?
+      goal: Follows the create part by part, the gateway turning bad requests away, the text written once to the blob store and the record made readable after it, and returns the link only once the record is live, so a link never points at nothing.
+      figures: [diagram:start]
+    - ask: What does the record keep for each paste, and why keep the text somewhere else?
+      goal: Says each record holds where the text is, whether it is creating, active or deleted, and its expiry, and that the record alone decides whether the text may be shown, so a public link never points at the stored text itself.
+      figures: [diagram:data]
+    - ask: Opens far outnumber creates. How does an open reach the text, and what must be checked before it is read?
+      goal: Works out the write and read rates, stored text and viral bytes, says reads dominate, and walks an open through the edge, the regional cache and the read service, which checks the record is active and not past its expiry before it reads the text.
+      figures: [diagram:reads, load, open]
+    - ask: How should a new link be hard to guess without hoping two never clash?
+      goal: Chooses secure random bits, and says the record's write refuses a duplicate before any text is written, so the server simply draws again.
+      figures: [diagram:data, identifiers]
+    - ask: A browser loses the create response and retries. How does it get the original result?
+      goal: Sends a request label, records it with the paste and body hash in the same write that makes the paste live, returns the first link on a repeat, refuses the label with different text, and lets recovery clear a create that stopped between the stores.
+      figures: [diagram:retries, schema:retries, create, write-recovery]
+    - ask: A shared paste suddenly receives {{viral_opens_per_second}}. What saves the stores?
+      goal: Lets edge and regional copies serve the reads, computes the cold-fetch reduction, and allows one fetch while nearby readers wait under a cap on fetches to the stores.
+      figures: [diagram:reads, viral]
+    - ask: The creator deletes a paste that is cached everywhere. What does the next reader see?
+      goal: Checks the owner token, makes the guarded change to deleted, asks the caches to forget it, and says a cached copy can last only its short lifetime, so the next checked read answers gone without the text being read.
+      figures: [diagram:expiry, delete]
+    - ask: The deadline arrives while cleanup is late. What does the next read see?
+      goal: Stops the read at the record's check, bounds every cache lifetime by the expiry, and puts forgetting copies and removing the text after that decision, so a late worker only holds space.
+      figures: [diagram:expiry, expiry, expiry-walk]
+    - ask: The region holding the main record is lost. Which reads still work?
+      goal: Keeps cached pastes opening, fails an uncached read rather than trust a copy that might bring a deleted paste back, and resumes once a copy that has every accepted change takes over.
+      figures: [diagram:reads, region-loss]
+    - ask: What abuse and privacy limits remain after the architecture is correct?
+      goal: Names size, encoding, timeout and rate limits at the gateway, safe rendering, copied-link limits and the signals to monitor.
+      figures: [diagram:protection, protection]
+  practiceVariants:
+    - change: Pastes may be shared only with named members of a team.
+      teaches: Public edge responses are no longer safe for every visitor, so access checks and cache keys must carry viewer scope.
+    - change: A paste may contain a large file as well as text.
+      teaches: Upload, scanning and download delivery need a separate path while metadata remains the authority for existence and expiry.

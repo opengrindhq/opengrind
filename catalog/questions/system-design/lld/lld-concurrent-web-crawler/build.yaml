@@ -1,0 +1,254 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Crawl one host's pages in parallel, fetching each page once, with safe shared state.
+
+scenario:
+  opener: Design a web crawler that uses several threads to crawl one website.
+  brief: >-
+    A crawler starts from one URL. A fetcher returns the links found on any page. The crawler visits every page reachable
+    from the start whose host is the start's host, fetches each page at most once, and returns every URL it visited.
+    Several workers fetch at the same time and share what the crawl knows. In the tests the site is made up: you give the
+    fake fetcher each page's links, and it counts how often each page is fetched. A worker is a number given on the call,
+    so a test is a script of which worker does what, in order. Build the classes behind the WebCrawler class described below.
+    How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: WebCrawler
+  constructor:
+    - {name: start_url, type: string}
+    - {name: threads, type: int}
+  methods:
+    - name: add_page
+      params:
+        - {name: url, type: string}
+        - {name: links, type: "list<string>"}
+      returns: void
+      stage: crawl
+      about: Tells the fake fetcher which links this page holds.
+    - name: crawl
+      params: []
+      returns: "list<string>"
+      stage: crawl
+      about: Runs the crawl to the end and returns every visited URL, sorted.
+    - name: fetch_count
+      params:
+        - {name: url, type: string}
+      returns: int
+      stage: crawl
+      about: How many times the fake fetcher has fetched this page.
+    - name: normalize
+      params:
+        - {name: url, type: string}
+      returns: string
+      stage: spellings
+      about: The plain form of the URL, or the empty string if it is not well-formed.
+    - name: next_url
+      params:
+        - {name: worker, type: int}
+      returns: string
+      stage: workers
+      about: Gives this worker the next page to fetch. Returns the URL, or wait, or done, or the empty string for a bad request.
+    - name: finish
+      params:
+        - {name: worker, type: int}
+      returns: int
+      stage: workers
+      about: The worker's fetch completes. Returns how many new pages its links added to the queue, or -1 for a bad request.
+    - name: pending
+      params: []
+      returns: int
+      stage: workers
+      about: How many pages are queued or being fetched.
+    - name: exclude
+      params:
+        - {name: prefix, type: string}
+      returns: void
+      stage: exclusions
+      about: Keeps the crawl away from every path that starts with this prefix.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: url-shape
+    stage: crawl
+    text: >-
+      Every page is on the web, so URLs leave out the scheme. A well-formed URL is two slashes, then a host, an optional colon
+      and port, and then an optional path that starts with a slash and an optional query that starts with ?. The host is not
+      empty, and a port, when there is one, is one or more digits. A URL with a space or any other blank in it is not
+      well-formed. Relative links, such as a bare path, are not well-formed either: they are not resolved against the page.
+    ask: What counts as a URL, and are relative links followed?
+    answer: Only full URLs, written without a scheme as two slashes and a host. A relative link, an empty string or anything else is not a URL.
+  - id: plain-form
+    stage: crawl
+    text: >-
+      In this stage every URL is written in its plain form: the host in lower case, a path that starts with a slash and
+      does not end with one (the root path, a single slash, aside), no # part and no empty query. The crawler uses a link exactly
+      as written.
+    ask: Do I need to worry about the same page being written in different ways?
+    answer: Not yet. For now every URL comes in one plain form, and you can use it as written.
+  - id: same-host
+    stage: crawl
+    text: >-
+      A page belongs to the crawl when its host equals the start URL's host. Only the host is compared: the port does not
+      matter for this check, so a page on another port is still crawled. A subdomain, or the same name with a www in front,
+      is a different host.
+    ask: Which links do I follow? Do subdomains or other ports count?
+    answer: Only links whose host is exactly the start's host. The port doesn't matter; a subdomain is another host.
+  - id: once-each
+    stage: crawl
+    text: >-
+      Each page is fetched at most once, however many pages link to it, and links that form a cycle or point at their own page
+      do not cause another fetch. A link to another host is neither fetched nor returned. A link that is not well-formed is
+      skipped and never causes an error.
+    ask: What about cycles, repeated links and links to other sites?
+    answer: Fetch every page once. Skip links to other hosts and links that aren't URLs, quietly.
+  - id: result
+    stage: crawl
+    text: >-
+      crawl runs the crawl to the end and returns every visited URL once, sorted by plain character code, because the order in
+      which threads visit pages varies. The start URL is always in the result, even when its page has no links or the fetcher
+      knows nothing about it. If the start URL is not well-formed, crawl returns an empty list and fetches nothing. Calling crawl
+      again returns the same list and fetches nothing more.
+    ask: In what order are the URLs returned, and is the start URL included?
+    answer: Sorted, since thread order varies. The start is always included, unless it isn't a URL at all, which gives an empty list.
+    volunteer: true
+  - id: fake-site
+    stage: crawl
+    text: >-
+      add_page tells the fake fetcher which links a page holds, in order; a second add_page for the same page replaces its links.
+      A fetch of a page the fetcher knows nothing about is a failed fetch: it returns no links, but the page still counts as
+      visited and as fetched. fetch_count says how many times a page was fetched, and 0 for a page never fetched or a URL that is
+      not well-formed. add_page with a URL that is not well-formed does nothing.
+    ask: What happens when a fetch fails, and how do the tests see what was fetched?
+    answer: A failed fetch gives no links, but the page is still visited. The fake counts fetches per page.
+  - id: threads
+    stage: crawl
+    text: >-
+      The constructor takes the start URL and the number of worker threads. A number below 1 means 1. The result never
+      depends on the number of threads.
+    ask: How many threads, and does the answer change with more of them?
+    answer: The count is given at the start, at least 1. One thread or many must give the same result.
+  - id: spellings
+    stage: spellings
+    text: >-
+      URLs may now come in any spelling, and two spellings of one page are one page, fetched once. The plain form is made like
+      this: the host (with its port) goes to lower case, the # and everything after it are dropped, an empty path
+      becomes a single slash, every slash at the end of a longer path is dropped, and a ? with nothing after it is dropped.
+      The path's case, the query and the port stay as written, so a different query or a different port is a different page.
+      normalize returns the plain form, or the empty string for a URL that is not well-formed.
+    ask: Are two URLs that differ only in case, a # part or a trailing slash the same page?
+    answer: Yes. Lower-case the host, drop the # part, the trailing slashes and an empty ?, and give an empty path one slash.
+  - id: plain-everywhere
+    stage: spellings
+    text: >-
+      The crawler works with plain forms only: the start URL, each link, the pages given to add_page and the URL given to
+      fetch_count are all turned into their plain form first, and crawl returns plain forms. The host check compares plain hosts,
+      so it ignores case.
+    ask: Which spelling does the result use?
+    answer: The plain form, for every URL, the start included.
+  - id: workers
+    stage: workers
+    text: >-
+      Workers are numbered from 1 to the thread count. next_url gives the worker the page at the front of the queue, and that
+      page is now being fetched by the worker. The start URL is the first page in the queue. A page joins the back of the queue
+      when it is first found, in the order its links appear on the page.
+    ask: How do workers get work?
+    answer: Each worker, by number, takes the page at the front of one shared queue. New pages go to the back, in link order.
+  - id: wait-or-done
+    stage: workers
+    text: >-
+      When the queue is empty, next_url returns wait if any worker is still fetching, because that fetch may find new pages, and
+      done if no worker is. pending counts the pages queued plus the pages being fetched, so the crawl is over when it is 0.
+    ask: How does a worker know the crawl is over?
+    answer: An empty queue is not enough. It's over only when the queue is empty and nobody is still fetching.
+  - id: finish
+    stage: workers
+    text: >-
+      finish completes the worker's fetch: the fetcher is asked for the page's links then, and every link that is well-formed, on
+      the host and not yet claimed is claimed and queued. finish returns how many pages it queued, and the worker is free again.
+      A page is claimed once, when it is first queued, so a page found by two workers is queued and fetched once.
+    ask: When is a page marked as seen?
+    answer: When it is first queued, not when it is fetched, so it can't be queued twice.
+  - id: worker-errors
+    stage: workers
+    text: >-
+      Nothing throws. next_url returns the empty string for a worker number out of range, or for a worker that is still fetching.
+      finish returns -1 for a worker number out of range, or for a worker that is fetching nothing. crawl may be called halfway:
+      it finishes the fetches in progress and runs the rest of the crawl.
+    ask: What if a worker asks for work while busy, or finishes twice?
+    answer: Nothing throws. A busy worker gets the empty string, and a finish with nothing in progress returns -1.
+    volunteer: true
+  - id: exclusions
+    stage: exclusions
+    text: >-
+      exclude names a path prefix the crawl must keep away from. A link whose plain path starts with it, letter for letter, is
+      neither fetched nor returned. It is plain text, so /private also keeps out /private-notes, and it is matched against the
+      path only, not the query. A prefix that does not start with a slash is ignored. An exclusion applies to links found after
+      it is made: pages already claimed stay, and the start URL is always crawled.
+    ask: How are excluded paths matched, and what about pages already found?
+    answer: Plain prefix of the path. It applies from then on; pages already claimed and the start are kept.
+
+stages:
+  - id: crawl
+    title: Crawl one host
+    goal: Every page on the start's host is visited once, and the visited URLs come back sorted.
+    minutes: {machine-coding: 35, implementation: 15}
+  - id: spellings
+    title: One page, many spellings
+    goal: Two spellings of the same page are fetched once and reported once.
+    minutes: {machine-coding: 25, implementation: 15}
+  - id: workers
+    title: Many workers at once
+    goal: Workers share one queue and one set of claimed pages, and know when the crawl is over.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: exclusions
+    title: Paths to keep away from
+    goal: The crawl skips the paths it is told to leave alone.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: page-limit
+    say: The crawl must now stop after a set number of pages. Where does the limit go?
+    listenFor:
+      - The limit is checked in the same step that claims a page, or two workers can both take the last place.
+      - Which pages make it in depends on timing, so a test can only check the count, not the list.
+  - id: politeness
+    say: The site asks for a pause between requests. How do the workers keep to it?
+    listenFor:
+      - The pause belongs to the host, so a worker waits for the host's next free time, not a sleep of its own.
+      - The pause is taken outside the lock, so other work isn't held up.
+  - id: resume
+    say: A long crawl may be stopped and must later carry on where it left off. What do you save?
+    listenFor:
+      - The claimed set and the queue are the whole state; pages being fetched go back to the queue.
+      - Saving needs a moment when the two agree, taken under the lock.
+  - id: many-hosts
+    say: Now crawl several sites at once, each kept to its own host. What changes?
+    listenFor:
+      - Each start gets its own host check, while the workers and the claimed set can be shared.
+      - One slow site should not hold up the others, so work may be queued per host.
+  - id: exclusions
+    say: The site owner sends a list of paths we must stay out of. What changes?
+    listenFor:
+      - The rule that says whether a link belongs to the crawl is one place, so it gains the list and nothing else moves.
+      - Pages already claimed are a choice to make and say out loud.
+    stage: exclusions
+
+design:
+  overview: >-
+    The thin class only passes calls along. A crawl job hands pages to workers from one shared frontier, which keeps the
+    claimed pages, the queue and who is fetching what behind one lock. A page is claimed in the same step that queues it, the
+    fetch runs outside the lock, and the crawl is over only when the queue is empty and no fetch is in progress. One small
+    rule turns every spelling of a URL into one plain form, and another says whether a page belongs to the crawl.
+
+hints:
+  - level: 1
+    text: Start with one thread. Get a plain loop over a queue of pages right before you think about workers at all.
+    when: stuck on where to start
+  - level: 2
+    text: Decide when a page counts as seen. Marking it when you take it off the queue lets it in twice; mark it when it goes on.
+    when: a page is fetched twice
+  - level: 3
+    text: Keep the check of whether a link belongs to the crawl in one small place, apart from the loop that fetches.
+    when: the crawl loop has grown long

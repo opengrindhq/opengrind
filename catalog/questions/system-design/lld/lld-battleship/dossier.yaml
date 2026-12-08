@@ -1,0 +1,255 @@
+schema: 1
+clarifications:
+- question: Are there fixed ships, such as one of each length, that every player must place?
+  answer: No. A player places any ships they like, as long as each one fits. There is no fixed fleet.
+- question: Is the placement random or chosen by the caller?
+  answer: Chosen by the caller, one ship at a time. Nothing is random.
+- question: Can a ship be moved or removed once it is placed?
+  answer: No. A placed ship stays where it is.
+- question: Do I need a screen, a prompt or a main program?
+  answer: No. The tests call the Battleship class directly.
+- question: Is there a time limit on a turn?
+  answer: No timers. The game waits for the next call.
+- question: How big can the grid be?
+  answer: A few dozen cells on a side at most. A scan over the whole grid is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two clients at once, but do not build for it.
+entities:
+- class: Battleship
+  responsibility: The front door the tests call. It passes each call along, builds a straight ship from its arguments, and turns nothing into each method's empty answer. It holds no rule of its own.
+- class: Game
+  responsibility: The rules between the two players. It owns a board for each player, whether play has started, whose turn it is and the victor, and decides which placements and shots are allowed.
+- class: Board
+  responsibility: One player's grid. It owns that player's ships and the cells fired at, places a ship if it fits, answers a shot, counts ships afloat and draws itself for the owner or for the enemy.
+- class: Ship
+  responsibility: A named set of cells and the cells hit so far. It says whether it has sunk, and knows nothing about directions or the grid.
+- class: Cell
+  responsibility: A row and a column as a value, equal to any cell with the same two numbers, so it works as a key in a map or a set.
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: Battleship keeps two grids of characters and a turn flag, and each method does its own checks inline.
+  keyInsight: It passes the first stage, which is why people stop here. Sinking, turns and drawing then all read the same raw arrays, and each later rule is another branch.
+  commonMistakes:
+  - The enemy drawing and the owner drawing written twice, so they drift apart.
+  - A ship found again from its start and direction every time a question needs its cells.
+- id: shared-grid
+  name: One grid for both players
+  idea: A single grid where each cell remembers which player's ship is on it and whether it was fired at.
+  keyInsight: The same coordinates are legal for both players, so every rule must filter by owner, and one slip shows one player the other's ships.
+  commonMistakes:
+  - A name or a cell treated as taken because the other player used it.
+  - A shot answered from the wrong owner's ships.
+- id: game-board-ship
+  name: A game, a board for each player, and a ship as a set of cells
+  strong: true
+  idea: A game owns two boards and decides turns, the victor and which shots are allowed. A board owns one player's ships and shots and answers a shot. A ship is a list of cells and the cells hit, so it sinks when they are the same size.
+  keyInsight: Split what one grid knows from what is decided between players, and make a ship cells and hits rather than a line. A refused request checks everything before writing, so it leaves nothing behind. A new kind of ship is then only a new way to make the list of cells.
+  commonMistakes:
+  - The grid asks whose turn it is, so it must know about the other player.
+  - The turn passes before the shot is checked, so a refused shot costs a turn.
+wrongApproaches:
+- id: one-shared-grid
+  idea: Keep one grid for both players and mark each cell with its owner.
+  whyWrong: Every rule has to filter by owner, the same coordinates are legal for both players, and a slip in one filter shows one player the other's ships.
+  counterexample: Both players place a ship on row 0 and column 0. How does your grid answer, and what does a later shot at that cell hit?
+  probe: Where would you look to learn what cell 0,0 holds for player B alone?
+  figures: [classes:base]
+- id: line-only-ship
+  idea: Store a ship as a start cell, a length and a direction.
+  whyWrong: Every question about a ship, whether it covers a cell, whether it has sunk, what to draw, has to rebuild the cells from those three values. A ship that is not a straight line has no place in it.
+  counterexample: A new kind of ship arrives that is not a straight line. How many methods have to change?
+  probe: What does a ship have to answer, and what does it need to remember to answer it?
+  figures: [sinking]
+- id: write-then-check
+  idea: Write each cell of a new ship as it is checked, and remove the cells again if one of them does not fit.
+  whyWrong: A refused request has already changed something, and the clean-up can go wrong too.
+  counterexample: On a grid of size 5, place a ship of length 3 at row 0 and column 3 going right. It is refused. Now place a ship of length 1 at row 0 and column 3. What happens?
+  probe: After a placement that is refused, what has changed in your grid?
+  figures: [overlap]
+- id: turn-before-check
+  idea: Pass the turn first, then work out whether the shot was allowed.
+  whyWrong: A refused shot costs the player their turn, and it is hard to give it back.
+  counterexample: A fires at a cell that is off the grid. Whose turn is it afterwards, and what should it be?
+  probe: At what point in your code do you know a shot is allowed, and where is the turn changed?
+  figures: [fire]
+- id: grid-knows-turn
+  idea: Let each grid keep the turn and the result of play.
+  whyWrong: A grid must then know about the other player, and a new rule about turns edits the grid.
+  counterexample: A rule about whose turn it is changes. How many classes do you open to change it?
+  probe: Which class would you open if the order of play changed, and why that one?
+  figures: [classes:shots]
+hints:
+- level: 1
+  text: Each player has a grid of their own. What does one grid need to remember, and who holds it?
+  when: They are stuck on where to start, or hold one grid for both players.
+- level: 2
+  text: What is a ship made of? If you can say what one needs to remember, the rest of placing follows.
+  when: They model a ship as a start, a length and a direction.
+- level: 3
+  text: A refused request must change nothing. Which checks can you run before you write anything down?
+  when: A refused placement leaves part of a ship behind.
+- level: 4
+  text: Try splitting what one player's grid knows from what has to be decided between the two players, such as turns.
+  when: One class holds everything, or a grid knows about the opponent.
+- level: 5
+  text: One map from a cell to the ship on it answers 'is anything here?' in one lookup, and keeps the overlap test short.
+  when: Placing scans every ship for every cell.
+deepDives:
+- question: Walk me through placing a ship that would run off the edge of the grid. What has changed when it returns?
+  goodAnswer: Nothing. Every cell is checked, along with the name, before any cell or ship is written, so a refused ship leaves no cell behind and its name stays free.
+  stage: placement
+  push: >-
+    The ship's name is already taken and its cells are all free. Which check runs first, and could a cell have been written by then?
+  figures: [overlap]
+- question: Where do you check that a ship does not overlap another, and how fast is that check?
+  goodAnswer: In the board, with a map from a cell to the ship that covers it. Each cell of the new ship is one lookup, so the check is as long as the ship.
+  stage: placement
+  push: >-
+    Your map goes from a cell to the ship that covers it. What else does that map answer for you once shots arrive?
+  figures: [overlap, classes:base]
+- question: Walk me through one accepted shot, from the call to the answer. Who decides each part?
+  goodAnswer: The game checks that play has started, nobody has won and it is that player's turn. The board of the other player checks the cell, records it and answers miss, hit or sunk. The game then asks whether any ship is afloat, sets the victor and answers win, or passes the turn.
+  stage: shots
+  push: >-
+    The shot sinks B's last ship. Who finds out the game is won, and does the turn still pass?
+  figures: [fire, game]
+- question: A shot is refused. What has changed, and why does the turn stay?
+  goodAnswer: Nothing. The game's checks and the board's checks all run before the shot is recorded, and the turn passes only after an answer, so a refused shot changes no cell and not the turn.
+  stage: shots
+  push: >-
+    A shot at a cell already fired at, and a shot off the grid. Which class refuses each, and has the turn moved?
+  figures: [fire, game]
+- question: How do you know a ship has sunk, and does the order of the hits matter?
+  goodAnswer: The ship keeps the set of cells hit and is sunk when that set is as large as its cells. The order does not matter, and a cell is hit at most once because a repeat is refused.
+  stage: shots
+  push: >-
+    Why a set of hits and not a count? What would a count get wrong if a repeat shot slipped through?
+  figures: [sinking]
+- question: Two clients send a shot in the same instant. What goes wrong and how would you protect it?
+  goodAnswer: Both could pass the turn check before either changes it, so the turn passes twice. All state of one game is reached through the game, so one lock on it around every method, readers included, is enough. The board needs none.
+  stage: shots
+  push: >-
+    Your lock is on the game. Does a view drawn while a shot is being answered need it too, and why?
+  figures: [fire]
+- question: How do you make sure a player cannot learn where the enemy's ships are from what they are shown?
+  goodAnswer: The board draws itself with a flag for whether the viewer is the owner. For the enemy a cell that was not fired at is a dot whatever is on it, and only a ship that has sunk shows all its cells.
+  stage: views
+  push: >-
+    A ship has sunk. What does the enemy now see of it, and which line decides that a cell never hit stays a dot?
+  figures: [symbols, classes:views]
+- question: What did other kinds of ship change in your code, and what stayed?
+  goodAnswer: Only a way to make a ship from a list of cells, and one call on the front door. The board, the game, shots, sinking and drawing never looked at a ship's form, so they stayed.
+  stage: shapes
+  push: >-
+    An L-shaped ship is half hit. Which of your methods ever asked whether a ship was straight?
+  figures: [sinking, classes:shapes]
+followUps:
+- question: Some ships are L-shaped or T-shaped. What changes?
+  goodAnswer: Almost nothing. A ship is a set of cells, so a new way to make a ship from a list of cells is all that is added. Shots, sinking and drawing never look at a ship's form.
+  twist: shapes
+  figures: [classes:shapes]
+- question: A computer should play one side. How do you add it without touching the game loop?
+  goodAnswer: A player becomes something that chooses the next cell from what it can see of the enemy. A small loop outside the game asks whoever is on turn for a cell and fires it. The computer gets only the enemy view, so it sees what a human sees.
+  twist: computer-opponent
+  figures: [symbols]
+- question: Each turn a player fires one shot for every ship they still have afloat. What changes?
+  goodAnswer: The game holds the shots left in this turn and passes the turn only when they are spent, starting from the number of ships afloat. Resolving a single shot does not change. A refused shot should not cost one.
+  twist: salvo
+  figures: [game]
+- question: A hit earns the same player another shot. Where does that go?
+  goodAnswer: Only in the rule that passes the turn, in one place in the game, because the answer is known before the turn is decided. Say whether a sunk ship counts as a hit. It rewrites what earlier tests expect, so it is a change of rules.
+  twist: hit-again
+  figures: [fire]
+- question: Ships may no longer touch, not even at a corner. How do you add that?
+  goodAnswer: One more check in the place where ships are placed, looking at the cells around each cell of the new ship, before anything is written. It works for any kind of ship because it looks at cells. Shots and drawing are untouched.
+  twist: no-touching
+  figures: [overlap]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A refused placement leaves nothing behind, a refused shot leaves the turn alone, and an enemy view never shows a ship cell that was not hit. Each guards a rule that is easy to break silently.
+  figures: [overlap]
+rubric:
+- dimension: modelling
+  strong: Finds a game, a board for each player and a ship as cells and hits. Keeps a player as a name and a shot as a cell in a set.
+  weak: One shared grid with owners, a ship stored as a line, a Player class with no behaviour, or one class that does everything.
+- dimension: extensibility
+  strong: A new kind of ship is a new way to make a list of cells. Rules about turns sit in one place, and they can say which classes stay untouched for each change.
+  weak: Each new rule edits placing, shooting and drawing together.
+- dimension: correctness
+  strong: Refused requests change nothing, the turn passes only after an accepted shot, a ship sinks when all its cells are hit in any order, and the enemy never sees an unhit ship.
+  weak: A cell left behind by a refused placement, a turn lost on a refused shot, a win missed for the last ship, or a view that leaks.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, one place for each rule, checks before writes, and the empty answers only in the front class.
+  weak: Long methods that check and write together, empty strings passed between inner classes, and one drawing written twice.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks the questions that decide which requests are refused first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or talks about screens and fixed fleets nobody asked for while placement is unbuilt.
+neverReveal:
+- facade
+- value object
+- static factory
+- salvo
+- Match
+interviewerNotes: 'The marks are in three places: whether each player has a grid of their own rather than one shared grid, whether a ship is cells and hits rather than a start and a direction, and whether every check runs before the first write. Most candidates draw a Player class and a Ship subclass for each kind of ship; let them say it, then ask what a destroyer does that a carrier does not. In an implementation round keep to the stage that is open: do not hint at turns, drawing or other kinds of ship early, and when a stage''s tests pass give the next stage in a sentence or two. Save time for the twists: other ship forms show whether a ship is really a set of cells, and a computer player shows whether the rules between players sit in one place. If their code passes but a ship keeps its direction, the twists are where they find out; do not tell them before. A candidate who asks for a screen or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from what each player owns. A player owns a grid, and a grid owns ships and remembers where shots landed. What the two players share is only the rules: whose turn it is, which shots are allowed, and who has won. Put those in one class that holds both grids, and keep what one grid knows inside it. Then ask what a ship is. If it is a list of cells and the cells hit, a straight ship and any other form are the same thing, and sinking is just comparing two sizes. The last idea is about secrecy. The owner and the enemy look at the same grid, and only the drawing differs, so one method with a flag is enough.'
+  prerequisites:
+  - Maps and sets keyed by a small value, such as a pair of numbers
+  - Composition, one object holding another and asking it a question
+  - Why a check should run before a write
+  analogies:
+  - Two players sit with a screen between them, each with a sheet of squared paper. The referee knows both sheets and calls the turns, but each sheet knows only its own ships.
+  - A ship is a strip of stickers on the sheet. It sinks when every sticker has been crossed out, in any order.
+  practiceVariants:
+  - change: A ship that is an L or a T.
+    teaches: A ship is a set of cells, so a new form is a new way to make that set.
+  - change: A computer plays one side.
+    teaches: The game asks whoever is on turn for a cell, and a player sees only what a human sees.
+  - change: A hit earns another shot.
+    teaches: A rule about turns lives in one place, and the answer is known before the turn is decided.
+  lesson:
+    - ask: >-
+        Player A fires at a cell of one of B's ships while B has another ship elsewhere. Follow that one call through the classes, and say who checks what, in what order.
+      goal: >-
+        Says the game checks the three things it owns, play has started, nobody has won and it is A's turn, then the board of the player shot at checks the cell and records the shot, and the game then checks for a win and gives the turn to B.
+      figures: [fire]
+    - ask: >-
+        Open the game. What does each player own, and what do the two players share?
+      goal: >-
+        Gives each player a board of their own, and keeps the turn, whether play has started and the victor in the game, which the two players share.
+      figures: [fire]
+    - ask: >-
+        Open the ship and the board. What is a ship if every question about it is asked by cell, and what happens when a boat is placed across the end of a ship already on the grid?
+      goal: >-
+        Makes a ship a set of cells and its hits, with the board keeping a map from cell to ship, and checks every cell of a new ship before any is written, so one taken cell refuses the whole ship and nothing was written.
+      figures: [overlap]
+    - ask: >-
+        What can a game be doing, and what does each call do in each of those?
+      goal: >-
+        Names placing ships, playing and won, says a placement or a start that comes too early and a refused shot change nothing, and that every call after a win is refused.
+      figures: [game]
+    - ask: >-
+        Shots arrive. What did that change touch, and when is a ship of two cells sunk after two shots, and how does the game know someone has won?
+      goal: >-
+        Calls a ship sunk when its hits are as many as its cells, in whatever order, and says the game has a win when the board of the player shot at has no ships left afloat.
+      figures: [classes:shots, sinking]
+    - ask: >-
+        Both players look at the same grid. What did showing each player a view touch, and how does one see their ships and the other only what their shots found?
+      goal: >-
+        Has the board draw itself with a flag for whether the viewer is the owner, showing the owner the full truth and the enemy only misses and hits, with a ship cell never hit shown as a dot.
+      figures: [classes:views, symbols]
+    - ask: >-
+        Ships may now be any shape. What changes in your code?
+      goal: >-
+        Says a ship is already a list of cells, so a new shape is only a new way to make the list, and the board, the game and the views stay as they are.
+      figures: [classes:shapes]
+safeWords:
+  - {for: "facade", say: "the one class the tests call"}
+  - {for: "value object", say: "a small value that never changes"}
+  - {for: "static factory", say: "a named way to make a ship"}
+  - {for: "salvo", say: "several shots in one turn"}
+  - {for: "Match", say: "a series of games"}

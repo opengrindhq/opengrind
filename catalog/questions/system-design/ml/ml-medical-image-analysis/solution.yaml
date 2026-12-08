@@ -1,0 +1,82 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: hospitals, label: Hospitals running the system, value: 40, unit: hospitals}
+    - {id: scans_per_site_day, label: Chest scans per hospital on a usual day, value: 500, unit: scans/day}
+    - {id: peak_factor, label: Busiest hour over the working-hours average, value: 3}
+    - {id: busy_hours, label: Hours a day that scans arrive, value: 10, unit: h}
+    - {id: image_mb, label: Size of one scan file, value: 8, unit: MB}
+    - {id: abnormal_pct, label: Scans with a finding worth reporting, value: 8, unit: '%'}
+    - {id: critical_pct, label: Scans with the rarest urgent finding, value: 0.5, unit: '%'}
+    - {id: finding_types, label: Finding types the model reports, value: 6, unit: types}
+    - {id: urgent_flag_pct, label: Scans flagged urgent, value: 2, unit: '%'}
+    - {id: critical_recall_pct, label: Recall target for an urgent finding, value: 98, unit: '%'}
+    - {id: turnaround_budget, label: Time from scan arrival to a flag on the worklist, value: 60, unit: s}
+    - {id: fetch_ms, label: Time to fetch the scan from the archive, value: 800, unit: ms}
+    - {id: preprocess_ms, label: Time to prepare the image, value: 400, unit: ms}
+    - {id: model_ms, label: Time for the model on one scan, value: 400, unit: ms}
+    - {id: highlight_ms, label: Time to draw the highlighted regions, value: 300, unit: ms}
+    - {id: export_pct, label: Scans copied de-identified for training, value: 10, unit: '%'}
+    - {id: gold_pct, label: Copied scans sent to the expert panel, value: 5, unit: '%'}
+    - {id: gold_reads, label: Panel reads for each expert-labelled scan, value: 2, unit: reads}
+    - {id: disagreement_pct, label: Panel scans where the first two readers disagree, value: 15, unit: '%'}
+    - {id: read_seconds, label: Time for one expert read, value: 240, unit: s}
+    - {id: follow_up_pct, label: Scans with a later confirming result, value: 5, unit: '%'}
+    - {id: follow_up_days, label: Days until that later result arrives, value: 30, unit: days}
+    - {id: miss_bound_pct, label: Miss rate the study must rule out, value: 2, unit: '%'}
+    - {id: rule_of_three, label: Multiplier for a bound after zero misses, value: 3}
+    - {id: study_sites, label: New hospitals in a validation study, value: 4, unit: hospitals}
+    - {id: study_neg_sample_pct, label: Other study scans the panel also reads, value: 5, unit: '%'}
+    - {id: days_per_week, label: Days in a week, value: 7, unit: days}
+    - {id: days_per_month, label: Days in a month, value: 30, unit: days}
+    - {id: scanner_makes, label: Scanner makes across the hospitals, value: 5, unit: makes}
+  formulas:
+    - {id: total_scans_per_day, label: Scans across all hospitals each day, formula: 'hospitals * scans_per_site_day', unit: scans/day}
+    - {id: site_peak_rate, label: Scans per second at one hospital at peak, formula: 'scans_per_site_day * peak_factor / (busy_hours * HOUR)', unit: scans/s}
+    - {id: site_gpu_load, label: Share of one GPU the model needs at peak, formula: 'site_peak_rate * (model_ms + highlight_ms) / 1000', unit: GPUs}
+    - {id: path_ms, label: Time on the path from fetch to highlight, formula: 'fetch_ms + preprocess_ms + model_ms + highlight_ms', unit: ms}
+    - {id: path_share_pct, label: Share of the turnaround budget the path uses, formula: '100 * path_ms / (turnaround_budget * 1000)', unit: '%'}
+    - {id: abnormal_per_day, label: Scans with a finding each day, formula: 'total_scans_per_day * abnormal_pct / 100', unit: scans/day}
+    - {id: critical_per_day, label: Scans with an urgent finding each day, formula: 'total_scans_per_day * critical_pct / 100', unit: scans/day}
+    - {id: critical_per_site_day, label: Urgent scans at one hospital each day, formula: 'scans_per_site_day * critical_pct / 100', unit: scans/day}
+    - {id: urgent_per_site_day, label: Scans flagged urgent at one hospital each day, formula: 'scans_per_site_day * urgent_flag_pct / 100', unit: scans/day}
+    - {id: caught_per_site_day, label: Urgent scans flagged at one hospital each day, formula: 'critical_per_site_day * critical_recall_pct / 100', unit: scans/day}
+    - {id: urgent_ppv, label: Share of urgent flags that are right, formula: '100 * caught_per_site_day / urgent_per_site_day', unit: '%'}
+    - {id: exported_per_day, label: De-identified scans copied each day, formula: 'total_scans_per_day * export_pct / 100', unit: scans/day}
+    - {id: export_bytes_per_day, label: Image data copied each day, formula: 'exported_per_day * image_mb * MB', unit: bytes}
+    - {id: exported_positives, label: Copied scans with a finding each day, formula: 'exported_per_day * abnormal_pct / 100', unit: scans/day}
+    - {id: gold_per_day, label: Scans the panel labels each day, formula: 'exported_per_day * gold_pct / 100', unit: scans/day}
+    - {id: reader_hours_per_day, label: Expert reading time each day, formula: 'gold_per_day * (gold_reads + disagreement_pct / 100) * read_seconds / HOUR', unit: h}
+    - {id: positives_needed, label: Urgent positives to bound the miss rate, formula: 'rule_of_three * 100 / miss_bound_pct', unit: positives}
+    - {id: threshold_positives, label: Positives to set every finding type, formula: 'finding_types * positives_needed', unit: positives}
+    - {id: random_gold_days, label: Days to find those positives in a random panel sample, formula: 'positives_needed / (gold_per_day * critical_pct / 100)', unit: days}
+    - {id: expected_study_misses, label: Misses expected among those positives at the recall target, formula: 'positives_needed * (100 - critical_recall_pct) / 100', unit: misses}
+    - {id: study_scans, label: Scans a validation study must cover, formula: 'positives_needed * 100 / critical_pct', unit: scans}
+    - {id: study_days, label: Days the study takes at the new hospitals, formula: 'study_scans / (study_sites * scans_per_site_day)', unit: days}
+    - {id: study_panel_scans, label: Study scans the panel reads at most, formula: 'study_scans * (urgent_flag_pct + critical_pct + study_neg_sample_pct) / 100', unit: scans}
+    - {id: study_panel_hours, label: Expert reading time for the study, formula: 'study_panel_scans * (gold_reads + disagreement_pct / 100) * read_seconds / HOUR', unit: h}
+    - {id: follow_up_waiting, label: Scans still waiting for a later result, formula: 'total_scans_per_day * follow_up_pct / 100 * follow_up_days', unit: scans}
+    - {id: weekly_misses, label: Urgent findings missed across all hospitals each week, formula: 'critical_per_day * (100 - critical_recall_pct) / 100 * days_per_week', unit: misses}
+    - {id: misses_per_make_week, label: Missed urgent findings per scanner make each week, formula: 'weekly_misses / scanner_makes', unit: misses}
+    - {id: site_misses_month, label: Missed urgent findings at one hospital each month, formula: 'critical_per_site_day * (100 - critical_recall_pct) / 100 * days_per_month', unit: misses}
+rubric:
+  strong:
+    - Frames it as assisting the radiologist and ordering the worklist, with recall per finding type as the aim and false flags priced in reader time
+    - Builds labels from several readers with disagreement kept, blinded to the report and the model, and a random slice for what the old process never sent for follow-up
+    - Keeps training data de-identified and runs the model inside each hospital, saying what leaves and what is still a re-identification risk
+    - Sets an operating point per finding type from a recall target, with a bound on the miss rate and the number of positives it needs
+    - Validates on unseen hospitals and scanner makes in a silent run and a reader study, not an experiment that randomises patients, and watches drift by scanner make
+  weak:
+    - Trains on report text as the truth, and never asks who wrote it or whether the tool influenced it
+    - Splits scans at random, so one hospital or one patient sits on both sides
+    - Reports one overall accuracy or area under the curve with no recall per finding type
+    - Sends full images to a central service with no word on privacy
+    - Proposes an A/B test that randomly withholds a safety tool from patients
+commonMistakes:
+  - Treating one radiologist's report as the reference standard
+  - Splitting by scan so the same patient or hospital appears in training and test
+  - Using one threshold for every finding type and every scanner make
+  - Trusting a highlighted region without checking it against expert outlines
+  - Validating on the hospitals the model was trained on
+  - Counting reports written after launch as independent labels, when the readers saw the flag
+vocabulary: [reader disagreement, reference standard, de-identification, operating point, sensitivity, specificity, saliency map, domain shift, external validation, worklist prioritization, calibration, verification bias, automation bias, scanner make, silent run, reader study]

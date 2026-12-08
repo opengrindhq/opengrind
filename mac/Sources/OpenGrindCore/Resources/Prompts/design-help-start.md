@@ -1,0 +1,1 @@
+No drawing yet: start from the requirements, and ask what they would want to know about the system first. A drawing: work from it, say in a word what is there and ask about the part they are stuck on. After they opened the solution: help them understand it and draw it themselves. A system they learned before: ask what the idea was last time.

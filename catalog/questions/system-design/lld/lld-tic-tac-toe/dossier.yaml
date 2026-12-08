@@ -1,0 +1,309 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do I need to draw the board or print it?
+    answer: No. The tests read the board through the cell call. Drawing it is out of scope.
+  - question: Do the players have names, accounts or ratings?
+    answer: No. A player is only the mark they write, X or O.
+  - question: Should the game keep a score over several games?
+    answer: No. Each game stands alone, and nothing about a finished game needs to be kept.
+  - question: Is there a time limit on a move?
+    answer: No. Time plays no part in this game.
+  - question: How many games run at once?
+    answer: One game per object. A server would make one object for each game.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break if two moves arrived together, but don't build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the TicTacToe class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: TicTacToe
+    responsibility: The front door the tests call. It passes each call on to the game and holds no rule of its own.
+  - class: Game
+    responsibility: The referee. It knows whose turn it is and how the game stands, refuses moves that aren't allowed, places marks, and asks the rule in force what each move did, but never counts marks itself.
+  - class: Board
+    responsibility: The grid. It stores marks and the number of filled cells, and measures the longest straight run of one mark through a cell, but knows nothing about turns or winners.
+  - class: WinRule
+    responsibility: What a line means, as one replaceable part with a single method that names the winner after a move, if any. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: StandardRule
+    responsibility: The usual rule. When the move made a line, the player who moved has won.
+  - class: MisereRule
+    responsibility: The second rule. When the move made a line, the other player has won. Draws stay with the game.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: TicTacToe holds a 3 by 3 grid, a turn flag and the eight winning lines, and checks all eight after every move.
+    keyInsight: It passes the first stage, which is why people stop here. A board of another size or a new meaning for a line means rewriting the check.
+    commonMistakes:
+      - The eight lines typed out by hand, tied to a 3 by 3 board.
+      - The turn flipped before the checks, so a refused move passes the turn.
+  - id: board-judges
+    name: A board that knows who won
+    idea: Game and Board are split, but the board's check returns the winner's mark directly, and the game only relays it.
+    keyInsight: The split looks clean, but what a line means is welded into the board, so a different rule has to edit the class that stores marks.
+    commonMistakes:
+      - The board also tracks whose turn it is.
+      - A draw decided inside the board, before the line check.
+  - id: count-judge-move
+    name: The board counts, a rule judges, the game moves
+    strong: true
+    idea: >-
+      The game checks a move, places the mark on the board, and then asks a replaceable rule object what the move did. The
+      board stores marks and measures the run of one mark through a cell. The rule compares that run with the line length
+      and names the winner, handed the other player by the game. The class the tests call only passes calls along.
+    keyInsight: >-
+      A new line can only run through the cell just marked, so the check is four short walks from that cell on any board. And
+      the thing that changes, what a line means, gets its own class with one method, so the game loop and the board never change.
+    commonMistakes:
+      - The rule works out the other player itself, repeating the turn order.
+      - A new game clears the old board in place and forgets the filled count.
+
+wrongApproaches:
+  - id: fixed-lines
+    idea: List the eight winning lines of a 3 by 3 board and check each one.
+    whyWrong: The list is the board's size written as data. Any other size or line length needs a new list, and nobody wants to type it.
+    counterexample: The board becomes five by five, and three in a row anywhere wins. How many lines would your list hold, and who writes them?
+    probe: What in your win check depends on the board being three by three?
+    figures: [run, classes:base]
+  - id: scan-everything
+    idea: After every move, scan every row, column and diagonal of the whole board for a line.
+    whyWrong: Only lines through the new cell can be new, so the scan does far more work than needed, and it grows with the square of the board.
+    counterexample: On a ten by ten board, each move reads every cell in every direction, though only the cells around the last mark can have changed.
+    probe: Which cells can be part of a line that did not exist before this move?
+    figures: [run]
+  - id: turn-before-checks
+    idea: Flip the turn, or place the mark, before checking that the move is allowed.
+    whyWrong: A refused move must change nothing, and here it has already changed the turn or the board.
+    counterexample: X takes the centre, then O tries the centre too and is refused. Whose turn is it now in your code?
+    probe: After a move returns false, what has changed in your game?
+    figures: [move, game]
+  - id: full-before-line
+    idea: After a move, check whether the board is full first, then look for a line.
+    whyWrong: A last move that completes a line is a win, and this order calls it a draw.
+    counterexample: The ninth move fills the board and completes a diagonal for X. What does your status say?
+    probe: In what order do you check for a full board and for a line, and why that order?
+    figures: [game, move]
+  - id: board-names-winner
+    idea: Let the board decide who won and return the winner's mark.
+    whyWrong: Who wins from a line depends on the rule, so the board must change whenever the rule does, and it starts to need the turn order.
+    counterexample: A new rule changes what a finished line means for the player who made it. Which class do you open, and does it have to learn whose turn it is?
+    probe: What does your board know that it would need to stop knowing if the meaning of a line changed?
+    figures: [outcome, classes:rules]
+  - id: player-subclasses
+    idea: Model the players as a Player class with one subclass for X and one for O.
+    whyWrong: They have no behaviour of their own. A mark is a value, and the classes add types without adding meaning.
+    counterexample: Two player classes differ only by the letter they write. Remove them and see what stops working.
+    probe: What does an X player object do that an O player object doesn't?
+    figures: [classes:base]
+  - id: rules-inside-play
+    idea: Decide what a line means with an if statement inside play.
+    whyWrong: Every new meaning for a line edits the game loop, the one method that should stay stable.
+    counterexample: One more rule for what a line means arrives next week. Count the methods you have to open.
+    probe: If the meaning of a line changed tomorrow, which methods would you edit?
+    figures: [outcome, move]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single class says whether a move is allowed, and which one stores the marks?
+    when: Their classes are drawn or written but checking moves, storing marks and finding a winner are mixed in one place.
+  - level: 2
+    text: After a move, which cells could be part of a line that wasn't there before?
+    when: Their win check lists fixed lines or scans the whole board.
+  - level: 3
+    text: Walk out from the new cell in each direction until the mark changes, and add the two sides together.
+    when: They see that only the new cell matters but not how to count the run.
+  - level: 4
+    text: Let the board only count. Put the decision about what a line made by this move means in a small part of its own, with one method the game calls after each move.
+    when: The board returns a winner, or the meaning of a line sits inside play.
+  - level: 5
+    text: Hand that part everything it needs, the board, the cell, the line length and the other player, so it never works out turns itself.
+    when: The decision is split out but repeats the turn order.
+
+deepDives:
+  - question: Walk me through play on a cell that is already marked. What has changed when it returns?
+    goodAnswer: Nothing. The game checks that it is still being played, that the cell is on the board and that it is free before it places anything, so a refused move leaves the board, the result and the turn as they were.
+    stage: moves
+    push: >-
+      The game is already won and someone plays a free cell. Which check refuses it, and where does it sit in the order?
+    figures: [move, game]
+  - question: How do you find a win after a move without scanning the board, and what does it cost?
+    goodAnswer: A new line has to contain the new mark, so the board walks from that cell both ways along four directions until the mark changes, and adds one. That is O(size) and works on any board.
+    stage: moves
+    push: >-
+      Your walk stops when the mark changes. What stops it at the edge of the board, and which test catches a mistake there?
+    figures: [walk, move]
+  - question: The last free cell is marked and it completes a line. What does your game say, and which line of code makes sure?
+    goodAnswer: A win. The game reads the line check first and only asks whether the board is full when there was no line.
+    stage: moves
+    push: >-
+      How does your game know the board is full without scanning it, and what keeps that count honest?
+    figures: [game]
+  - question: Two moves for the same player arrive at the same moment. What happens in your code?
+    goodAnswer: Both can pass the checks, both place a mark and the turn passes twice, or one overwrites the other and the filled count drifts. One lock on the game around every method makes the check and the move one step. The board and the rules need no lock of their own.
+    stage: moves
+    push: >-
+      Many games now run on one server. Does one lock for each game still work, and what must never be shared between games?
+    figures: [move]
+  - question: On a six by six board with a line of four, what did you have to change in your win check?
+    goodAnswer: Nothing but the length it compares with. The run through the new cell already works at any size and anywhere on the board, and a longer run still counts.
+    stage: boards
+    push: >-
+      The board grows to a thousand by a thousand. What does one move cost now, and what else in your design starts to hurt?
+    figures: [run, classes:boards]
+  - question: start_game is called with a line longer than the board in the middle of a game. What happens?
+    goodAnswer: It returns false before touching anything, so the game in progress carries on with its board, its turn and its result.
+    stage: boards
+    push: >-
+      A valid start_game arrives in the middle of a game. What happens to the rule in force, and to whose turn it is?
+    figures: [start]
+  - question: Why may the rule change only before the first move, and what did the new rule change in your code?
+    goodAnswer: So one game is judged by one rule. The new rule is one new class returning the other player's mark; the game gained a way to pick it by name and the board a check that it is empty. play and the run didn't change.
+    stage: rules
+    push: >-
+      A third rule arrives where a line of exactly the line's length wins and a longer run does not. What does the rule need from the board that it doesn't get today?
+    figures: [gate, outcome, classes:rules]
+
+followUps:
+  - question: A variant arrives where the player who completes a line loses. What changes?
+    goodAnswer: One new rule that returns the other player's mark when a line is made, and a way to choose it before the first move. The game loop, the board and the draw check stay as they are.
+    twist: misere
+    figures: [outcome, classes:rules]
+  - question: Players want to take back the last move, even one that ended the game. How would you add that?
+    goodAnswer: The game keeps its moves in a list. Undo clears the last cell, lowers the filled count and gives the turn back. A game only ends on its last move, so after an undo it is always being played again.
+    twist: undo
+    figures: [game]
+  - question: One side should be played by the computer. Where does that go?
+    goodAnswer: A new part that reads the board and returns a cell, called when it is the computer's turn. Its choice goes through play like any other move, so the game still checks it.
+    twist: computer-player
+    figures: [move]
+  - question: Marks now drop to the lowest free cell of the column a player picks. What changes?
+    goodAnswer: A move becomes a column, the board says the lowest free row in it, and a full column is refused. Once the landing cell is known, placing the mark and checking the run through it are today's code.
+    twist: falling-marks
+    figures: [move, run]
+  - question: A third player joins with a mark of their own. What changes?
+    goodAnswer: The turn becomes a walk round a list of marks inside the game. A rule that hands the win to the other player must say which one, so ask. The board never knew how many marks there are.
+    twist: three-players
+    figures: [game, classes:base]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused move that keeps the turn, a last move that fills the board and makes a line, and a line on a bigger board that doesn't touch a corner. Each guards a rule that breaks silently.
+    figures: [move, game, run]
+
+rubric:
+  - dimension: modelling
+    strong: Finds the game, the board and the rule as parts with one job each, and keeps players, cells and moves as plain values.
+    weak: One class does everything, or a player hierarchy and cell objects appear with no behaviour.
+  - dimension: extensibility
+    strong: A bigger board is a size and a line length; a new meaning for a line is a new class; they can say which classes stay untouched for each twist.
+    weak: The eight lines are typed out, and a new rule is another branch inside play.
+  - dimension: correctness
+    strong: Refused moves change nothing, a last-move line is a win, runs are counted through the new cell in all four directions, and the tests pass stage by stage.
+    weak: The turn passes on a refused move, a full board is checked first, or diagonals away from the corners are missed.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, a file each where the language allows, the run counted in one method, and results stored in one place.
+    weak: Long methods with copied direction loops, magic numbers for the board size, names that don't say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, and names the cases that catch people, like the ninth-move win and the refused move, before the interviewer does.
+    weak: Writes everything before the first run, or tests only a simple row win.
+  - dimension: communication
+    strong: Asks about refused moves and the last move first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or talks about screens and scores nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stage's and twists' words: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - misere
+  - loses
+  - undo
+  - take back
+  - computer
+  - WinRule
+  - StandardRule
+  - MisereRule
+safeWords:
+  - {for: "strategy", say: "a rule for what a line means"}
+  - {for: "misere", say: "the other rule"}
+  - {for: "loses", say: "does not win"}
+  - {for: "undo", say: "going back a move"}
+  - {for: "take back", say: "going back a move"}
+  - {for: "computer", say: "a player that is not a person"}
+  - {for: "WinRule", say: "the part that says who has won"}
+  - {for: "StandardRule", say: "the usual rule"}
+  - {for: "MisereRule", say: "the other rule"}
+
+interviewerNotes: >-
+  The marks are in two places: whether the win check looks only through the cell just marked, so it works on any board, and
+  whether the meaning of a line gets its own part, apart from the board and the game loop. Most candidates list the eight
+  lines; let them, then ask what happens on a five by five board and move on. Watch the order of the checks after a move: a
+  line before a full board. Save ten minutes for twists: the second rule shows the split, and undo shows whether they
+  understand that a game only ends on its last move. In an implementation round, keep to the stage that is open: don't hint at
+  bigger boards or rules early, and when a stage's tests pass, give the next stage in a sentence or two. If their code passes
+  but the rule sits inside play, the twist is where they find out; don't tell them before. A candidate who asks for a demo is
+  told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what changes. The statement already warns that the board will grow and the meaning of a line will change, so
+    those two decisions need homes of their own. The board's only real job is to count: how many of one mark sit in a
+    straight line through a cell. A new line has to contain the mark just placed, so counting outward from that cell in four
+    directions is the whole check, on any size of board. Deciding what that count means, who has won, is a separate small
+    part the game asks after each move. The game itself is the referee: it checks a move, places it, asks, and passes the turn.
+  prerequisites:
+    - Two-dimensional arrays and checking that an index is in bounds
+    - What an interface or a duck-typed method lets a caller ignore
+    - Walking a grid in a direction given as a row step and a column step
+  analogies:
+    - A referee, a scoreboard and a rule book. The referee checks each move, the scoreboard only shows the marks, and the rule book says what a finished line means. Changing the rule book never changes the scoreboard.
+    - Checking a new brick in a wall only needs a look along the rows through that brick, not a survey of the whole wall.
+  lesson:
+    - ask: >-
+        X holds two cells of the top row and plays the third. Follow that one call through the classes.
+      goal: >-
+        Follows play from the front door to the game, the board and the rule and back, and says the game checks before it places and asks about a line only after.
+      figures: [move]
+    - ask: >-
+        Open the game. What does it remember between moves, and what does it check before a mark goes down?
+      goal: >-
+        Names the board, the line, whose turn it is and the result, says a player is only a mark, and that a refused move returns before anything changes.
+    - ask: >-
+        Open the board. How does it find a line through the new mark without scanning every cell?
+      goal: >-
+        Walks from the new cell both ways in four directions until the mark changes, adds one for the cell, and keeps a filled count so a full board is one comparison.
+      figures: [walk]
+    - ask: >-
+        Open the rule. The board says the run is three. Who decides that this means X has won?
+      goal: >-
+        Gives the decision to a small rule part that compares the run with the line and names the winner, handed the other player by the game, so the board only measures and the game never counts. Leaves any other meaning of a line to the change that brings it.
+      figures: [move]
+    - ask: >-
+        What can a game be, and what does each call do in each of those?
+      goal: >-
+        Names playing, won and drawn, says a refused move changes nothing, and that a last move that makes a line is a win and not a draw.
+      figures: [game]
+    - ask: >-
+        Boards now come in bigger sizes with a line shorter than the board. What did that change touch?
+      goal: >-
+        Says the change added only a call that starts a new game with a size and a line, and shows on a bigger board that the same walk finds a run longer than the line, which still counts.
+      figures: [classes:boards, run]
+    - ask: >-
+        Under a new rule, the player who makes a line does not win. What did that change touch?
+      goal: >-
+        Adds one rule class that names the other player when a line is made, plus a way to pick it, and says the board's run and the game's play stay as they are.
+      figures: [classes:rules, outcome]
+    - ask: >-
+        Two short stops. Which calls to start a new game are valid, and when may the rule be changed?
+      goal: >-
+        Refuses a size or line outside the limits before touching anything, has a valid call give a fresh board with X to move and the rule kept, and accepts a known rule name only on an empty board.
+      figures: [start, gate]
+  practiceVariants:
+    - change: A rule where completing a line loses instead of wins.
+      teaches: Adding a rule as a new part rather than a branch in the game loop.
+    - change: Take back the last move.
+      teaches: Keeping a history of moves, and seeing that the result follows from the last move.
+    - change: Marks drop to the lowest free cell of a chosen column.
+      teaches: Working out where a move lands before reusing the same line check.

@@ -1,0 +1,3 @@
+Design a system for an online shop that does two jobs. First, it tells customers when their order changes state, such as paid, packed, shipped, or delivered, by sending notices through the channels they choose. Second, it lets buyers who received an item leave a star rating and a written review, and shows an item's average rating and recent reviews to other shoppers.
+
+Millions of orders move through these states each day, and a rating page is read far more often than it is written. Cover how a status change becomes a delivered message without duplicates or missed notices, how a review is accepted only from a real buyer, how ratings are summarized so the item page loads fast, and how spam or abusive reviews are caught.

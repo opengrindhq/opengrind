@@ -1,0 +1,16 @@
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    int edgeScore(vector<int>& edges) {
+        int n = edges.size();
+        vector<long long> score(n, 0);
+        for (int label = 0; label < n; label++) score[edges[label]] += label;
+        int best = 0;
+        for (int node = 1; node < n; node++) {
+            if (score[node] > score[best]) best = node;
+        }
+        return best;
+    }
+};

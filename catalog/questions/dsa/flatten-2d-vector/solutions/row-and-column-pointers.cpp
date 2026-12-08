@@ -1,0 +1,28 @@
+#include <vector>
+using namespace std;
+
+class Vector2D {
+    vector<vector<int>> rows;
+    size_t row = 0, col = 0;
+
+    // Move past rows with no values left, empty rows included.
+    void skipFinished() {
+        while (row < rows.size() && col == rows[row].size()) {
+            row++;
+            col = 0;
+        }
+    }
+
+public:
+    Vector2D(vector<vector<int>>& vec) : rows(vec) {}
+
+    int next() {
+        skipFinished();
+        return rows[row][col++];
+    }
+
+    bool hasNext() {
+        skipFinished();
+        return row < rows.size();
+    }
+};

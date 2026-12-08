@@ -1,0 +1,265 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: What strings do the sizes come in as?
+    answer: The words small, medium and large, in lower case. Spot names use the capital letter, as in S-1.
+  - question: Do we take payment, print tickets or run the entry gates?
+    answer: No. The garage only places vehicles and works out what they owe. Payment, gates and display boards are out of scope.
+  - question: Can a vehicle reserve a spot before it arrives?
+    answer: No reservations. A spot is given when the vehicle arrives.
+  - question: Do I need to keep a history of past stays?
+    answer: No. Once a vehicle has left, nothing about its stay needs to be kept.
+  - question: How many spots can there be?
+    answer: A few hundred at most. A scan over all of them is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two gates, but don't build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the ParkingLot class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: ParkingLot
+    responsibility: The front door the tests call. It passes each call on and turns "nothing" into each method's empty answer, and holds no rule of its own.
+  - class: Garage
+    responsibility: The bookkeeping. It owns every spot and the open tickets by plate, admits and releases vehicles and counts free spots, but asks someone else which spot to give.
+  - class: Spot
+    responsibility: One place to park, with its name, size, whether it is taken and whether it has a charger. It answers whether a vehicle of some size fits.
+  - class: Ticket
+    responsibility: One stay. It remembers the plate, the spot and when the stay began, so leaving and pricing need nothing else.
+  - class: SpotPicker
+    responsibility: The rule for choosing a spot, as one replaceable part with a single method. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: SmallestFit
+    responsibility: The usual rule. It returns the first spot in the ordered list that is free and fits.
+  - class: ChargerFirst
+    responsibility: The electric car's rule. It tries the spots with a charger first and falls back on the usual rule, without repeating it.
+    optional: true
+  - class: Pricing
+    responsibility: The rates by spot size and the one sum that turns a ticket and a time into cents. It knows nothing about how the spot was chosen.
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: ParkingLot keeps a map of plates to spots and a few counters, and each method does its own work inline.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in park.
+    commonMistakes:
+      - The fit rule copied into park and into the electric car's path.
+      - The fee worked out from the vehicle's size because that is what park was given.
+  - id: textbook-nouns
+    name: A class for every noun
+    idea: Garage, Level, Spot, Vehicle with Car, Bike and Truck below it, Ticket, a gate and a display board, drawn before any rule is known.
+    keyInsight: Many boxes, but the one decision that keeps changing, which spot a vehicle gets, has no home. It ends up as an if chain inside park.
+    commonMistakes:
+      - Vehicle subclasses that differ only by a size.
+      - Levels, gates and boards modelled although the interviewer said to ignore them.
+  - id: split-the-rules
+    name: Bookkeeping, choosing and pricing as three parts
+    strong: true
+    idea: >-
+      A garage owns the spots and the tickets. The rule for choosing a spot is a small replaceable part the garage is handed
+      on each arrival. Pricing is a third part that turns a ticket and a time into a fee. A ticket points at its spot, so the
+      fee follows the spot's size. The class the tests call only passes calls along.
+    keyInsight: >-
+      The thing that changes is the rule for choosing a spot. Give it its own class with one method, and keep the spots in one
+      list already in the order you'd try them. Electric cars then need one new rule that filters and falls back, and the way in
+      and out never changes.
+    commonMistakes:
+      - The picker marks the spot taken itself, so a turned-away request has already changed something.
+      - The charger rule re-implements the fit check instead of asking the usual rule.
+
+wrongApproaches:
+  - id: vehicle-hierarchy
+    idea: Model Car, Bike and Truck as subclasses of Vehicle.
+    whyWrong: They have no behaviour of their own. A size is a value, and a class per value adds types without adding meaning; the fit check still has to look at the size.
+    counterexample: A new kind of vehicle arrives that needs less room than a small spot gives. Its subclass changes nothing; what changes is how a spot counts its room.
+    probe: What does a Truck object do that a Car object doesn't?
+  - id: rules-inside-park
+    idea: Choose the spot with a chain of if statements inside park.
+    whyWrong: Every new rule for choosing a spot edits the way in, and the fit check gets copied into each branch.
+    counterexample: One more rule for choosing arrives, where some vehicles try a certain kind of spot first and otherwise go as usual. Count the methods you have to open.
+    probe: If the rule for choosing a spot changed tomorrow, which methods would you edit?
+    figures: [scan]
+  - id: size-on-ticket
+    idea: Store the vehicle's size on the ticket and price the stay by it.
+    whyWrong: The rate belongs to the spot. A small car moved up to a medium spot is charged the wrong rate.
+    counterexample: Small spots are full, so car A gets M-1. Small is 200 an hour and medium 300. After 30 minutes, what does A owe?
+    probe: When a small car sits in a medium spot, whose rate applies, and where does your fee find it?
+  - id: take-before-checking
+    idea: Pick and mark a spot taken, then check whether the plate is already parked or the size is valid.
+    whyWrong: A request that should change nothing has already used up a spot.
+    counterexample: Park plate A, then park plate A again. The second call returns the empty string, but free_spots is now one lower.
+    probe: After a park that is turned away, what has changed in your garage?
+  - id: float-money
+    idea: Work out hours as a decimal and money as a float.
+    whyWrong: The stay is charged by the started hour, and floats round. A fee one cent out fails.
+    counterexample: A stay of 61 minutes is two hours, not 1.02. A stay of 0 minutes is free.
+    probe: What does your fee give for exactly 60 minutes, and for 61?
+    figures: [hours]
+  - id: singleton-garage
+    idea: Make the garage a singleton so every part can reach it.
+    whyWrong: It hides state from tests, and a second garage becomes a rewrite.
+    counterexample: The company buys a second garage. How many garages can your code hold?
+    probe: How would a test start from an empty garage after another test has filled one?
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single place in your code decides which spot a vehicle gets?
+    when: Their classes are drawn or written but choosing a spot is mixed into park or into the garage's bookkeeping.
+  - level: 2
+    text: Imagine one more rule for choosing a spot arriving next week. What would you have to open?
+    when: They answered level 1 but still see no reason to separate the rule.
+  - level: 3
+    text: Try keeping the rule for choosing a spot apart from the code that records who is parked, so each can change on its own.
+    when: They see the problem but not how to split it.
+  - level: 4
+    text: Keep the spots in one list already in the order you'd try them. Then the usual rule is a single scan for the first free spot that fits.
+    when: The rule is split out but choosing is still a tangle of branches by size.
+  - level: 5
+    text: Hand the garage the rule as an object with one method that picks from a list. A second rule can filter the list and then ask the first one.
+    when: Chargers have arrived and they are about to copy the fit check.
+
+deepDives:
+  - question: Walk me through park when the plate is already parked. What has changed when it returns?
+    goodAnswer: Nothing. The garage checks the plate and the size before it asks for a spot, so a refused request touches no spot and no ticket, and the outer class returns the empty string.
+    stage: park-and-leave
+    push: The size is not one of the three. Which line turns it away, and has anything been read or written by then?
+    figures: [plate, arrival]
+  - question: Where does "smallest spot that fits, then lowest number" live, and how many places would change if that rule changed?
+    goodAnswer: In one place, the picker, and it is short because the spots are kept in the order they are tried. Changing the rule changes that class only.
+    stage: park-and-leave
+    push: Drivers now want the level nearest the entrance first. Show me the one class you would add, and the line that changes to use it.
+    figures: [scan, classes-map]
+  - question: Two cars reach two gates at the same moment, with one small spot left. What happens in your code?
+    goodAnswer: Both could scan, see the spot free and take it. Finding and taking a spot must be one step, which is the garage's admit, so one lock on the garage around admit, release and the reads is enough. The pickers run inside it and need no lock of their own.
+    stage: park-and-leave
+    push: Your lock is on the whole garage. What does a slow pricing call do to cars waiting at the gate?
+    figures: [arrival]
+  - question: A small car is in a medium spot. Whose rate does it pay, and how does your fee find it?
+    goodAnswer: The medium rate, because the rate is the spot's. The ticket points at the spot, so pricing reads the spot's size from it.
+    stage: fees
+    push: The rate for medium spots changes while the car is parked. What does it pay, and which object knows?
+    figures: [classes:fees]
+  - question: How would you test pricing on its own, without a garage?
+    goodAnswer: Make a ticket with a spot and a start time and call the pricing's fee directly. That works only because pricing doesn't reach into the garage.
+    stage: fees
+    push: Which stays would you test, minute by minute, to be sure the rounding is right?
+    figures: [hours]
+  - question: What did chargers change in your code, and what did they leave alone?
+    goodAnswer: The spot got a flag and the garage a way to find a spot by name. A new rule tries the charger spots and falls back on the usual one. The way in and out, tickets and pricing didn't change.
+    stage: chargers
+    push: Your new rule repeats the fit check. What happens to it when the fit rule changes?
+    figures: [charger-scan, classes:chargers]
+
+followUps:
+  - question: Motorcycles are coming, and three can share one small spot. What changes?
+    goodAnswer: A spot gets a capacity and a count instead of taken, and the fit check asks whether there is room. Tickets still point at one spot, so leaving barely moves.
+    twist: motorcycles
+  - question: The first 15 minutes become free, and a day has a maximum charge. Where does that go?
+    goodAnswer: >-
+      In pricing only. The new rules wrap the hourly one rather than adding branches inside it, the same move the charger rule
+      made for choosing a spot. If they ask for the details: a stay of 15 minutes or less costs nothing, a longer one is charged
+      as before from minute zero, and the cap's amount, and whether it is per stay or per day, are theirs to choose.
+    twist: pricing-rules
+  - question: Drivers want a spot on the level closest to the entrance. How would you add that?
+    goodAnswer: A spot gets a level, set by name the way a charger is, and a new rule orders the spots by level. It sits beside the other rules and the way in doesn't change.
+    twist: nearest-level
+  - question: The company buys a second garage. How does one ticket system cover both?
+    goodAnswer: The outer class holds several garages and a map from plate to garage, so a car can't be in both. A ticket says which garage it is in. Nothing was a singleton, so having two is a list.
+    twist: two-garages
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused request changes nothing, a small car moves up only when the small spots are full, and a stay of exactly 60 minutes and of 61. Each guards a rule that is easy to break silently.
+
+rubric:
+  - dimension: modelling
+    strong: Finds the garage, spot, ticket and pricing as parts with one job each, keeps the vehicle as a size and a plate, and points the ticket at the spot.
+    weak: A Vehicle hierarchy, levels and gates drawn before any rule is known, or one class that does everything.
+  - dimension: extensibility
+    strong: Choosing a spot is one replaceable part; chargers and the twists land as new classes or one changed class, and they can say which classes stay untouched.
+    weak: Each new rule is another branch in park; a twist means editing the way in, the fee and the spot together.
+  - dimension: correctness
+    strong: Refused requests change nothing, the smallest-then-lowest order holds, the fee counts started hours in whole numbers by the spot's rate, and the tests pass stage by stage.
+    weak: A spot used up by a refused park, the vehicle's size used for the rate, or float hours that miss 60 and 61 minutes.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, a file each where the language allows it, one place for each rule, and sentinels only at the outer class.
+    weak: Long methods with copied fit checks, empty strings and -1 passed between inner classes, names that don't say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that change the classes first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or talks about gates and boards nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stage's and twists' words: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - charger
+  - electric
+  - motorcycle
+  - picker
+  - decorator
+  - ChargerFirst
+  - SmallestFit
+  - SpotPicker
+safeWords:
+  - {for: strategy, say: the part that chooses a spot}
+  - {for: picker, say: whatever chooses the spot}
+  - {for: charger, say: a new kind of spot}
+
+interviewerNotes: >-
+  The marks are in two places: whether choosing a spot gets its own part, and whether the ticket points at the spot so the fee
+  follows the spot's size. Most candidates start with a Vehicle hierarchy and levels; let them say it, then ask what a Truck does
+  that a Car doesn't, and move on. Save ten minutes for twists: chargers is the one that shows the split, and pricing rules show
+  whether they see the same move a second time. In an implementation round, keep to the stage that is open: don't hint at fees
+  or chargers early, and when a stage's tests pass, give the next stage in a sentence or two. If their code passes but the
+  rule for choosing a spot sits inside park, the twist is where they find out; don't tell them before. A candidate who asks
+  for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what changes. A garage that only ever puts cars in the smallest free spot needs one class. But the questions that
+    follow are all about choosing differently: electric cars, a preferred level, motorcycles sharing. So the decision that keeps
+    changing deserves its own home, and everything else should be able to ask it for an answer without knowing how it decides.
+    Keeping the spots in one list in the order you'd try them makes the usual rule a single scan, and a new rule can filter that
+    list and then ask the usual one. The second idea is about money: the rate belongs to the spot, so a ticket must remember the
+    spot, not the car's size.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it to do part of the work
+    - Whole-number division and rounding up without floats
+  analogies:
+    - A valet desk keeps the book of who is parked where, and a rule card says which spot to try first. Changing the card never changes the book.
+    - A ticket stub is stapled to a spot, not to a car, so the price on the stub is the spot's.
+  lesson:
+    - ask: A small car arrives while the first small spot is free. Follow that one call through the classes.
+      goal: Follows park from the front door to the garage, the choosing part and the spot and back, and says the garage turns away what it can see at once, asks for a spot, then does the bookkeeping.
+      figures: [arrival]
+    - ask: Open the garage. What does it keep, and how does a small car find a spot when both small spots are taken?
+      goal: Says the garage keeps the spots in the order they are tried and the open tickets by plate, so choosing is one scan that stops at the first free spot that fits.
+      figures: [scan]
+    - ask: Open the part that chooses a spot. Why is it not inside the garage?
+      goal: Gives choosing a spot a part of its own with one method that reads the list and names a spot, which the garage is handed and asks, so a new way of choosing touches one place.
+      figures: [arrival]
+    - ask: Open the ticket and the spot. What does each one hold, and why does a ticket point at its spot?
+      goal: Says a ticket holds the plate, the spot and the time it came in, a spot its name, size and whether it is taken, and that the ticket leads to the spot so the fee can find the spot's size.
+      figures: [scan]
+    - ask: What can happen to one plate, call by call?
+      goal: Says every call has an answer whether the plate is parked or not, and that a refused call changes nothing.
+      figures: [plate]
+    - ask: The garage now charges by the hour, at a rate for each size of spot. What did that change touch?
+      goal: Adds a pricing part the front door owns, a way to read a plate's ticket, and says the rate is the spot's, not the car's, so a small car in a medium spot pays the medium rate.
+      figures: [classes:fees]
+    - ask: Some spots get a charger, and electric cars should go there first. What did that change touch?
+      goal: Adds a new way of choosing that tries the spots with a charger first and falls back on the usual one, a flag on the spot and a way to find a spot by name, and nothing else changes.
+      figures: [classes:chargers, charger-scan]
+    - ask: A short stop on the fee. A car stayed this many minutes. How many hours does it pay for, in whole numbers?
+      goal: Rounds up to started hours with whole numbers, so no minutes is free and one minute past the hour is a second hour.
+      figures: [hours]
+  practiceVariants:
+    - change: Electric cars go to a spot with a charger first.
+      teaches: Adding a rule as a new part that wraps the old one, instead of a branch.
+    - change: The first 15 minutes are free and a day has a maximum.
+      teaches: The same wrapping move, applied to pricing.
+    - change: Three motorcycles can share a small spot.
+      teaches: Moving from a yes-or-no taken flag to a capacity, and what that does to the fit check.

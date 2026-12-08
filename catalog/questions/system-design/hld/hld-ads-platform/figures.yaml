@@ -1,0 +1,553 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  camps: ['c-204', 'c-205']
+  ads: ['a-5001', 'a-5002', 'a-5003']
+  budgets: [25000, 4000]
+  bids: [60, 45]
+  versions: [7, 3]
+  days: ['2026-11-05']
+  spent: [18250, 940]
+  times: ['2026-11-05 09:20:11', '2026-11-05 09:20:13']
+  click_ids: ['k-4471', 'k-4472', 'k-4473']
+  new_version: 8
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one page asking for ads}
+  - {id: data, role: answer, label: where the ads come from}
+  - {id: campaigns, role: answer, label: advertisers' edits reaching serving}
+  - {id: budget, role: answer, label: checking budgets and counting spend}
+  - {id: events, role: answer, label: shows and clicks off the request path}
+  - {id: ledger, role: answer, label: one bill for each click}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Browser, kind: client, layer: 0, note: 'loads pages, clicks ads'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets every request in, hover: 'Takes every request from the outside and sends it to the right service'}
+    - {id: adserver, label: Ad server, kind: service, lane: read, layer: 2, note: picks the ads to show, hover: 'Chooses ads, checks they may serve and records what happened. Many copies run in every data center.'}
+    - {id: index, label: Ad index, kind: search, layer: 5, note: 'every ad, held in memory', hover: 'A full copy of every ad, held in memory on every server group'}
+    - {id: campaign, label: Campaign API, kind: service, lane: write, layer: 2, reveal: campaigns, note: takes advertisers' edits, hover: Takes advertisers' edits and writes them with a new version}
+    - id: campaigns
+      label: Campaign store
+      kind: database
+      layer: 3
+      reveal: data
+      note: campaigns and their ads
+      hover: The truth about every campaign and ad
+      compartments:
+      - title: each campaign
+        lines:
+        - {text: 'campaign → live or paused', reveal: data}
+        - {text: daily budget and bid, reveal: data}
+        - {text: who may see its ads, reveal: data}
+        - {text: 'version, up with each edit', reveal: data}
+    - {id: indexer, label: Indexer, kind: worker, lane: write, layer: 4, reveal: data, note: sends changes to serving, hover: 'Builds snapshots of the index and sends revocations for paused ads'}
+    - {id: budget, label: Budget service, kind: service, lane: write, note: hands out short slices, layer: 3, reveal: budget, hover: 'Says whether a campaign may still serve, from small slices of its spend'}
+    - {id: counters, label: Spend counters, kind: database, layer: 5, reveal: budget, note: spent so far today, hover: What each campaign has spent today}
+    - {id: events, label: Event log, kind: queue, layer: 3, reveal: events, note: shows and clicks waiting, hover: 'Every impression and click event, kept until it is processed'}
+    - {id: clicks, label: Click worker, kind: worker, lane: write, layer: 4, reveal: events, note: turns clicks into bills, hover: Turns click events into bills}
+    - id: ledger
+      label: Ledger
+      kind: database
+      layer: 5
+      reveal: ledger
+      note: one row per billed click
+      hover: One row for every click that was billed
+      compartments:
+      - title: each bill
+        lines:
+        - {text: 'click id → one row only', reveal: ledger}
+        - {text: campaign and cost, reveal: ledger}
+        - {text: when it was billed, reveal: ledger}
+    edges:
+    - {from: client, to: gateway, label: asks for ads and clicks}
+    - {from: gateway, to: adserver, label: passes on ads and clicks}
+    - {from: gateway, to: campaign, label: passes on edits, reveal: campaigns}
+    - {from: adserver, to: index, label: finds the ads that fit}
+    - {from: campaign, to: campaigns, label: saves the edit, reveal: campaigns}
+    - {from: campaigns, to: indexer, label: hands over changes, reveal: data}
+    - {from: indexer, to: index, label: 'loads ads, stops paused ones', reveal: data}
+    - {from: adserver, to: budget, label: asks if it may spend, reveal: budget}
+    - {from: budget, to: counters, label: takes a slice, reveal: budget}
+    - {from: adserver, to: events, label: tells what was shown or clicked, async: true, reveal: events}
+    - {from: events, to: clicks, label: passes clicks on, async: true, reveal: events}
+    - {from: clicks, to: counters, label: adds the cost, reveal: events}
+    - {from: clicks, to: ledger, label: writes the bill, reveal: ledger}
+
+- id: load
+  form: chart
+  title: Request and click rates, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Ad requests per second, value: '{{avg_rps}}'}
+      - {label: Ad requests per second at peak, value: '{{peak_rps}}', tone: bad}
+      - {label: Clicks per second at peak, value: '{{peak_clicks}}', tone: accent}
+
+- id: hot-rate
+  form: chart
+  title: How fast one busy campaign could spend
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Spend a second, nothing slowing it', value: '{{hot_unpaced}}', tone: bad}
+      - {label: 'Spend a second, held to a set rate', value: '{{hot_paced}}', tone: good}
+
+- id: schema
+  form: network
+  title: What advertisers set up
+  caption: Campaigns and their ads, with example rows
+  reveal:
+  - {id: camp, role: answer, label: what an advertiser sets for a campaign}
+  - {id: adrows, role: answer, label: the ads inside it}
+  network:
+    style: tables
+    nodes:
+    - id: tbl-campaigns
+      label: campaigns
+      note: 'Written by the campaign service. Every edit makes a new version.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: campaign_id, sub: text, badge: pk, note: The campaign}
+        - {text: advertiser_id, sub: text, badge: index, note: Who owns it and pays}
+        - {text: status, sub: text, note: 'live or paused'}
+        - {text: daily_budget, sub: bigint, note: 'The most it may spend in a day, in cents'}
+        - {text: bid, sub: bigint, note: 'The most it will pay for a click, in cents'}
+        - {text: targeting, sub: text, note: Who may be shown its ads}
+        - {text: version, sub: int, note: Goes up with every edit}
+      - title: example rows
+        columns: [campaign_id, status, daily_budget, bid, version]
+        lines:
+        - cells: ['{{given.camps[0]}}', live, '{{given.budgets[0]}}', '{{given.bids[0]}}', '{{given.versions[0]}}']
+        - cells: ['{{given.camps[1]}}', paused, '{{given.budgets[1]}}', '{{given.bids[1]}}', '{{given.versions[1]}}']
+    - id: tbl-ads
+      label: ads
+      note: Each ad belongs to one campaign. These rows are what the index holds.
+      reveal: adrows
+      compartments:
+      - title: columns
+        lines:
+        - {text: ad_id, sub: text, badge: pk, note: The ad}
+        - {text: campaign_id, sub: text, badge: fk, ref: campaigns.campaign_id, note: The campaign it runs for}
+        - {text: title, sub: text, note: What the person sees}
+        - {text: landing, sub: text, note: Where a click sends them}
+      - title: example rows
+        columns: [ad_id, campaign_id, title]
+        lines:
+        - cells: ['{{given.ads[0]}}', '{{given.camps[0]}}', Spring sale]
+        - cells: ['{{given.ads[1]}}', '{{given.camps[0]}}', Free delivery]
+        - cells: ['{{given.ads[2]}}', '{{given.camps[1]}}', New range]
+
+- id: money-schema
+  form: network
+  title: What counts the money
+  caption: The spend counters and the billing ledger, with example rows
+  reveal:
+  - {id: counters, role: answer, label: the running spend of each campaign}
+  - {id: ledger, role: answer, label: one row for each billed click}
+  network:
+    style: tables
+    nodes:
+    - id: tbl-counters
+      label: spend_counters
+      note: 'Only the click worker adds to spent; only the budget service to issued.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: campaign_id, sub: text, badge: pk, note: The campaign}
+        - {text: day, sub: date, badge: pk, note: One row for each campaign each day}
+        - {text: spent, sub: bigint, note: 'Cents billed so far today, never above the budget'}
+        - {text: issued, sub: bigint, note: 'Cents handed out in slices today, at expected cost'}
+      - title: example rows
+        columns: [campaign_id, day, spent]
+        lines:
+        - cells: ['{{given.camps[0]}}', '{{given.days[0]}}', '{{given.spent[0]}}']
+        - cells: ['{{given.camps[1]}}', '{{given.days[0]}}', '{{given.spent[1]}}']
+    - id: tbl-ledger
+      label: ledger
+      note: Written in the same transaction that adds to the counter. Never changed after.
+      reveal: ledger
+      compartments:
+      - title: columns
+        lines:
+        - {text: click_id, sub: text, badge: unique, note: 'Made at the show, signed with its campaign: one partition. A repeat is refused.'}
+        - {text: campaign_id, sub: text, badge: index, note: The campaign that is billed}
+        - {text: cost, sub: bigint, note: 'Cents charged for this click'}
+        - {text: at, sub: timestamp, note: When the click was billed}
+      - title: example rows
+        columns: [click_id, campaign_id, cost, at]
+        lines:
+        - cells: ['{{given.click_ids[0]}}', '{{given.camps[0]}}', '{{cpc_cents}}', '{{given.times[0]}}']
+        - cells: ['{{given.click_ids[1]}}', '{{given.camps[0]}}', '{{cpc_cents}}', '{{given.times[1]}}']
+
+- id: show
+  form: sequence
+  title: Showing ads on a page
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: adserver, of: diagram}
+    - {id: index, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: ads please, detail: A page is loading and asks for its ads.}
+    - {from: gateway, to: adserver, label: pass on, detail: The gateway sends it to an ad server in the nearest data center.}
+    - {from: adserver, to: index, label: 'which ads fit?', detail: 'The ad server asks its own index for every ad whose targeting fits this person and page.'}
+    - {from: index, to: adserver, label: '{{given.ads[0]}}, {{given.ads[1]}} …', reply: true, detail: 'The index answers from memory, with no network call to a database.'}
+    - {from: adserver, label: pick the best, detail: 'It scores the matches cheaply, keeps the best few, scores those in full and runs the auction that sets each price.'}
+    - {from: adserver, to: budget, label: 'may {{given.camps[0]}} spend?', detail: 'For each winner it checks the campaign still has budget, spending from a small slice its data center already holds.'}
+    - {from: budget, to: adserver, label: 'yes, from the slice', reply: true, detail: 'A campaign with no budget left drops out and the next ad takes its place.'}
+    - {from: adserver, to: events, label: what was shown, async: true, detail: 'It records what was shown and does not wait for the event log.'}
+    - {from: adserver, to: gateway, label: '{{given.ads[0]}}', reply: true, detail: The ad server returns the winning ads with signed click links.}
+    - {from: gateway, to: client, label: '{{given.ads[0]}}', reply: true, detail: The page draws them.}
+
+- id: click
+  form: sequence
+  title: Following a click
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: adserver, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'click {{given.click_ids[0]}}', detail: 'The person clicks an ad, which calls the signed link it came with.'}
+    - {from: gateway, to: adserver, label: pass on, detail: The gateway sends the click to an ad server.}
+    - {from: adserver, label: 'is the link genuine?', detail: 'The ad server checks the click id and its signature, so a made-up or altered link is turned away.'}
+    - {from: adserver, to: events, label: 'one click, {{given.click_ids[0]}}', async: true, detail: 'It records the click and does not wait. Nothing is billed here.'}
+    - {from: adserver, to: gateway, label: go to the advertiser, reply: true, detail: It answers with a redirect to the advertiser's page.}
+    - {from: gateway, to: client, label: go to the advertiser, reply: true, detail: 'The browser follows it, so the person never waits for billing.'}
+
+- id: bill
+  form: sequence
+  title: Billing a click
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: clicks, of: diagram}
+    - {id: counters, of: diagram}
+    - {id: ledger, of: diagram}
+    frames:
+    - {id: near-the-cap, label: when the budget is nearly used}
+    messages:
+    - {from: events, to: clicks, label: '{{given.click_ids[0]}}', async: true, detail: 'The log delivers a click event. It may deliver the same one twice.'}
+    - {from: clicks, label: 'seen it? a bot?', detail: 'The worker drops a click it has billed already and a click that is a repeat or a bot.'}
+    - {from: clicks, label: stop at the budget, frame: near-the-cap, detail: 'If the cost would pass the budget, it is cut so the bill stops at the budget.'}
+    - {from: clicks, to: counters, label: 'add {{cpc_cents}} to {{given.camps[0]}}', detail: The worker adds the cost to the campaign's counter.}
+    - {from: clicks, to: ledger, label: 'one row, {{given.click_ids[0]}}', detail: 'It writes the ledger row in the same transaction, so both happen or neither. A repeated click is refused by the unique key.'}
+
+- id: edit
+  form: sequence
+  title: Saving a campaign edit
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: campaign, of: diagram}
+    - {id: campaigns, of: diagram}
+    - {id: indexer, of: diagram}
+    - {id: index, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'pause {{given.camps[0]}}', detail: 'An advertiser saves a new campaign, a change or a pause.'}
+    - {from: gateway, to: campaign, label: pass on, detail: The gateway sends it to the campaign service.}
+    - {from: campaign, to: campaigns, label: 'version {{given.new_version}}', detail: 'The service writes the campaign with a new version.'}
+    - {from: campaigns, to: campaign, label: saved, reply: true, detail: The store confirms the write.}
+    - {from: campaign, to: gateway, label: saved, reply: true, detail: The advertiser is told it is saved.}
+    - {from: gateway, to: client, label: saved, reply: true, detail: The page shows the saved campaign.}
+    - {from: campaigns, to: indexer, label: changed, async: true, detail: 'The indexer picks the change up, with no one waiting.'}
+    - {from: indexer, to: index, label: 'stop {{given.camps[0]}}', async: true, detail: 'A new campaign goes out in the next snapshot. A pause or a narrowed targeting goes out at once as a revocation.'}
+
+- id: select
+  form: network
+  title: Choosing ads in the time allowed
+  reveal:
+  - {id: filter, role: answer, label: 'filter first, then score a few'}
+  - {id: deadline, role: answer, label: a deadline on the work}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: match, label: 'Match targeting: {{candidates}}'}
+    - {id: cheap, label: Cheap score of each}
+    - {id: top, label: 'Keep the best: {{finalists}}'}
+    - {id: full, label: Score each in full}
+    - {id: time, label: 'Out of time?', kind: decision, reveal: deadline}
+    - {id: best, label: Return the best so far, kind: end, tone: bad, reveal: deadline}
+    - {id: auction, label: Run the auction, reveal: deadline}
+    - {id: answer, label: Answer with the winners, kind: end, tone: good, reveal: deadline}
+    edges:
+    - {from: match, to: cheap}
+    - {from: cheap, to: top}
+    - {from: top, to: full}
+    - {from: full, to: time}
+    - {from: time, to: best, label: 'yes'}
+    - {from: time, to: auction, label: 'no'}
+    - {from: auction, to: answer}
+
+- id: cpu-bars
+  form: chart
+  title: Time to choose ads against the time allowed
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Server time to choose ads, value: '{{cpu_ms}}', tone: accent}
+      - {label: Time left to wait and send, value: '{{latency_room}}', tone: good}
+      - {label: Time allowed in all, value: '{{latency_ms}}'}
+
+- id: region-loss
+  form: row
+  title: One data center goes down
+  reveal:
+  - {id: before, role: example, label: all the data centers serving}
+  - {id: after, role: answer, label: the load on those left}
+  - {id: fleet, role: answer, label: the servers each one runs}
+  row:
+    strips:
+    - label: At the busiest time
+      cells:
+      - {text: '{{regions}}', sub: serving the peak}
+      - {text: '{{peak_rps}}', sub: asked for in all}
+    - label: After one is lost
+      reveal: after
+      cells:
+      - {text: '{{surviving_regions}}', sub: left to serve}
+      - {text: '{{loss_factor}}', sub: the load on each, tone: bad}
+      - {text: '{{peak_per_region_after}}', sub: each must take, tone: bad}
+    - label: What each one runs
+      reveal: fleet
+      cells:
+      - {text: '{{servers_per_region}}', sub: ad servers, tone: good}
+      - {text: '{{target_util}}', sub: used even then, tone: good}
+      - {text: '{{servers_total}}', sub: ad servers in all}
+
+- id: hot-case
+  form: row
+  title: One busy campaign against its budget
+  reveal:
+  - {id: campaign, role: example, label: the busy campaign}
+  - {id: free, role: answer, label: spend with nothing slowing it}
+  - {id: set-rate, role: answer, label: spend held to a set rate}
+  row:
+    strips:
+    - label: The campaign
+      cells:
+      - {text: '{{hot_budget_cents}}', sub: its daily budget}
+      - {text: '{{hot_share_pct}}', sub: of the peak it could win}
+      - {text: '{{hot_imps}}', sub: shows each second}
+    - label: Nothing slows it
+      reveal: free
+      cells:
+      - {text: '{{hot_unpaced}}', sub: spent each second}
+      - {text: '{{hot_gone_s}}', sub: until the budget is gone, tone: bad}
+      - {text: '{{hot_over_unpaced_share}}', sub: more spent by clicks in flight, tone: bad}
+      then: 'Clicks for shows already made keep arriving for {{click_window_s}}'
+    - label: Held to a set rate
+      reveal: set-rate
+      cells:
+      - {text: '{{hot_paced}}', sub: spent each second}
+      - {text: '{{lease_cents}}', sub: one region's slice at a time, tone: accent}
+      - {text: '{{hot_over_paced_share}}', sub: overshoot from clicks in flight, tone: good}
+
+- id: lease
+  form: sequence
+  title: A region asks for a slice of spend
+  reveal:
+  - {id: hops, role: answer, each: true, label: one slice taken and given back}
+  - {id: down, role: answer, label: when the budget service is down}
+  sequence:
+    actors:
+    - {id: adserver, of: diagram}
+    - {id: budget, of: diagram}
+    - {id: counters, of: diagram}
+    messages:
+    - {from: adserver, to: budget, label: 'may {{given.camps[0]}} spend?'}
+    - {from: budget, to: counters, label: 'take {{lease_cents}}'}
+    - {from: counters, to: budget, label: taken, reply: true}
+    - {from: budget, to: adserver, label: 'yes, from the slice', reply: true}
+    - {from: budget, to: counters, label: 'after {{lease_s}}, the rest back'}
+    - {from: adserver, to: budget, label: 'may {{given.camps[0]}} spend?', lost: true, reveal: down}
+    - {from: adserver, label: 'no slice: show another ad', reveal: down}
+
+- id: missed-revoke
+  form: sequence
+  title: A change that one server group misses
+  reveal:
+  - {id: missed, role: setup, label: the change is lost on the way}
+  - {id: stopped, role: answer, label: what stops the ad anyway}
+  sequence:
+    actors:
+    - {id: indexer, of: diagram}
+    - {id: index, of: diagram}
+    - {id: adserver, of: diagram}
+    - {id: budget, of: diagram}
+    messages:
+    - {from: indexer, to: index, label: 'stop {{given.camps[0]}}', lost: true}
+    - {from: adserver, to: index, label: 'which ads fit?'}
+    - {from: index, to: adserver, label: '{{given.ads[0]}}, version {{given.versions[0]}}', reply: true}
+    - {from: adserver, to: budget, label: 'may {{given.camps[0]}} spend?', reveal: stopped}
+    - {from: budget, to: adserver, label: 'version {{given.new_version}}', reply: true, reveal: stopped}
+    - {from: adserver, label: 'older: not shown', reveal: stopped}
+    - {from: index, to: indexer, label: 'missed one: resend', reveal: stopped}
+
+- id: dead-region
+  form: sequence
+  title: A data center dies holding a slice
+  reveal:
+  - {id: taken, role: setup, label: the slice is handed out}
+  - {id: after, role: answer, label: what happens to that money}
+  sequence:
+    actors:
+    - {id: lost, label: Lost data center, kind: service}
+    - {id: budget, of: diagram}
+    - {id: counters, of: diagram}
+    - {id: clicks, of: diagram}
+    messages:
+    - {from: lost, to: budget, label: 'a slice for {{given.camps[0]}}'}
+    - {from: budget, to: counters, label: 'take {{lease_cents}}'}
+    - {from: budget, to: lost, label: 'yours for {{lease_s}}', reply: true}
+    - {from: lost, label: goes dark, reveal: after}
+    - {from: lost, label: its clock ends the slice, reveal: after}
+    - {from: budget, label: 'waits {{lease_s}} + margin', reveal: after}
+    - {from: clicks, to: counters, label: late clicks, reveal: after}
+    - {from: budget, to: counters, label: keeps what was billed, reveal: after}
+
+- id: worker-down
+  form: sequence
+  title: The click worker stops for a while
+  reveal:
+  - {id: down, role: setup, label: the worker stops}
+  - {id: back, role: answer, label: it comes back and everything is sent again}
+  sequence:
+    actors:
+    - {id: events, of: diagram}
+    - {id: clicks, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: events, to: clicks, label: '{{given.click_ids[1]}}', lost: true}
+    - {from: events, label: keeps every click}
+    - {from: events, to: clicks, label: '{{given.click_ids[0]}} again', reveal: back}
+    - {from: clicks, to: ledger, label: 'one row, {{given.click_ids[0]}}', reveal: back}
+    - {from: ledger, to: clicks, label: 'already there: nothing changes', reply: true, reveal: back}
+    - {from: events, to: clicks, label: '{{given.click_ids[1]}}', reveal: back}
+    - {from: clicks, to: ledger, label: 'one row, {{given.click_ids[1]}}', reveal: back}
+    - {from: ledger, to: clicks, label: written, reply: true, reveal: back}
+
+- id: failover
+  form: sequence
+  title: The data center with a campaign's bills is lost
+  reveal:
+  - {id: commit, role: setup, label: a bill is written}
+  - {id: lost, role: answer, label: the copy takes over}
+  sequence:
+    actors:
+    - {id: clicks, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: copy, label: Copy in a second data center, kind: database}
+    messages:
+    - {from: clicks, to: ledger, label: 'one row, {{given.click_ids[1]}}'}
+    - {from: ledger, to: copy, label: the same row}
+    - {from: copy, to: ledger, label: has it, reply: true}
+    - {from: ledger, to: clicks, label: written, reply: true}
+    - {from: ledger, label: its data center is lost, reveal: lost}
+    - {from: copy, label: takes over in seconds, reveal: lost}
+    - {from: clicks, to: copy, label: 'is {{given.click_ids[1]}} billed?', reveal: lost}
+    - {from: copy, to: clicks, label: 'yes, kept', reply: true, reveal: lost}
+
+- id: dup-case
+  form: row
+  title: A click event that arrives twice
+  reveal:
+  - {id: delivered, role: example, label: what the log delivers}
+  - {id: billed, role: answer, label: what is billed}
+  - {id: cost, role: answer, label: the money at stake each day}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: '{{given.click_ids[0]}}', sub: a click}
+      - {text: '{{given.click_ids[1]}}', sub: a click}
+      - {text: '{{given.click_ids[0]}}', sub: delivered a second time}
+      - {text: '{{given.click_ids[2]}}', sub: from a bot}
+    - label: What is billed
+      reveal: billed
+      cells:
+      - {text: '{{given.click_ids[0]}}', sub: '{{cpc_cents}}', tone: good}
+      - {text: '{{given.click_ids[1]}}', sub: '{{cpc_cents}}', tone: good}
+      - {text: skipped, sub: a repeat, tone: muted}
+      - {text: skipped, sub: a bot, tone: muted}
+    - label: If every one were billed
+      reveal: cost
+      cells:
+      - {text: '{{dup_overcharge}}', sub: from repeats, tone: bad}
+      - {text: '{{invalid_cents}}', sub: from repeats or bots, tone: bad}
+
+- id: click-path
+  form: network
+  title: What a click event goes through
+  reveal:
+  - {id: checks, role: answer, label: dropping repeats and bots}
+  - {id: write, role: answer, label: writing the bill}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram}
+    - {id: clicks, of: diagram}
+    - {id: seen, label: 'Already billed?', kind: decision}
+    - {id: repeat, label: 'Repeat, skipped', kind: end, tone: muted}
+    - {id: real, label: 'A real click?', kind: decision}
+    - {id: bot, label: 'Bot click, skipped', kind: end, tone: muted}
+    - {id: room, label: 'Would it pass the budget?', kind: decision, reveal: write}
+    - {id: cap, label: Cut the cost to the cap, reveal: write}
+    - {id: write, label: 'Counter and ledger row, one step', reveal: write}
+    - {id: billed, label: Billed once, kind: end, tone: good, reveal: write}
+    edges:
+    - {from: events, to: clicks, async: true}
+    - {from: clicks, to: seen}
+    - {from: seen, to: repeat, label: 'yes'}
+    - {from: seen, to: real, label: 'no'}
+    - {from: real, to: bot, label: 'no'}
+    - {from: real, to: room, label: 'yes'}
+    - {from: room, to: cap, label: 'yes'}
+    - {from: room, to: write, label: 'no'}
+    - {from: cap, to: write}
+    - {from: write, to: billed}

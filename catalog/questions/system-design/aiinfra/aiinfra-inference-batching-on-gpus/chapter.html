@@ -1,0 +1,295 @@
+<section step="1">
+<p>Most models in production are not chat models. They are classifiers, encoders that turn a text into a vector, and rankers that score a pair. Each request is one pass of the model over one input, and the answer comes back in one piece. Callers send them one at a time, each request on its own connection, from services that want a score in a fraction of a second. Sent one at a time, each request pays a cost that has nothing to do with its size: launching the model's steps on the accelerator, copying the input over, reading the weights. For a short input that fixed cost is most of the work, so an accelerator answering one request at a time spends most of its time on overhead. Grouping requests into one pass shares that cost, and the question is how to group them without making anyone late. A weak answer picks a batch size and a timer and calls it done. A strong one can say how long a batch may wait, given what its own pass will cost; why rows of different lengths must not ride together; how many rows of each length fit in memory, and why that number shrinks with the square of the length; and how to show the gain with a measurement that counts only answers that arrived in time.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What model is it, and what does one request ask of it?</p><p><b>Interviewer:</b> An encoder of {{params}}, {{layers}} deep and {{width}} wide. A request sends one text, and the model reads it in one pass and returns a score or a vector. Nothing is generated token by token. It reads at most {{max_len}}; longer inputs are refused.</p></div>
+<div class="talk"><p><b>You:</b> How long are the inputs?</p><p><b>Interviewer:</b> Mostly short. {{mix_1}} of requests are at most {{first_edge}}. Then each doubling of length holds fewer: {{mix_2}}, {{mix_3}}, {{mix_4}}, {{mix_5}}, {{mix_6}}, and {{mix_7}} are between half the longest and the longest. A few callers send whole documents.</p></div>
+<div class="talk"><p><b>You:</b> What is the latency target, and what happens when it is missed?</p><p><b>Interviewer:</b> {{ceiling_s}} from the moment a request reaches the server to the moment its reply leaves, for every request, at peak. A caller that gets nothing in time falls back to a cheaper answer, so a late score is worth nothing to it. A quick refusal is better than a late answer: the caller can try another server or fall back at once.</p></div>
+<div class="talk"><p><b>You:</b> How much traffic, and what does it look like?</p><p><b>Interviewer:</b> {{peak_rps}} across the fleet at peak, from dozens of services. Arrivals are bursty: a service that pages through results sends a few dozen requests in the same millisecond.</p></div>
+<div class="talk"><p><b>You:</b> What hardware?</p><p><b>Interviewer:</b> One accelerator a server, with {{hbm_bytes}} of memory and about {{peak_flops}} of dense sixteen-bit compute, at about {{price}}. The numbers are round; move them if you like.</p></div>
+<div class="talk"><p><b>You:</b> How will we know it worked?</p><p><b>Interviewer:</b> Tell me how many servers we need with and without your batching, and how you would prove that on real traffic before we buy them.</p></div>
+
+<h3>What we will build</h3>
+<p>The layer inside each model server that turns requests arriving one at a time into passes over many rows. It must do five things:</p>
+<ul>
+<li>Take a request, tokenise it and give it a deadline.</li>
+<li>Group waiting requests by length, so rows that ride together are padded little.</li>
+<li>Decide when each group goes to the accelerator and how many rows it takes.</li>
+<li>Split each pass's output and send every row's answer back to the caller that asked for it.</li>
+<li>Record arrivals so a real day can be replayed against a server.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Inside the ceiling.</b> Every reply leaves within {{ceiling_s}}, or the caller is told busy at once. Nothing is answered late on purpose.</li>
+<li><b>Never out of memory.</b> No pass is sent that the accelerator can't hold, and a pass that runs out anyway costs its rows a retry, not an error.</li>
+<li><b>Every reply to the right caller.</b> One row's failure, a cancelled request or a timeout never touches another row's answer.</li>
+<li><b>A gain we can show.</b> Answers within the ceiling a second, measured on a replay of real arrivals, with batching and without.</li>
+</ul>
+<p>We leave some things to other parts of the platform, each in a line. Models that generate text token by token need batches that change at every step and an attention cache that lives across steps; that is the language model service's problem, not this one. Offline jobs over large datasets can pad and batch with no deadline at all, and belong to the batch inference service. Sharing one fleet fairly between calling teams is the shared scoring service's job; here every request is treated alike. Drafting tokens with a small model to speed up a large one is out of scope too.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, and a few numbers we chose: how much of peak compute a pass really reaches, the fixed cost of one pass, the working memory a token and a pair of tokens take inside a layer, the time a request spends outside the pass, and the share of capacity we plan to use. Each can be moved.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+
+<h3>What one pass costs</h3>
+<p>The model is small. Its {{params}} take two bytes each, a tiny part of the accelerator's {{hbm_bytes}}, so memory for weights is never the question. What a pass costs is time, and it has two parts. The first is fixed: launching the model's many small steps on the accelerator, copying the inputs over and reading the weights once take about {{fixed_s}}, whether the pass holds one row or a thousand. The second grows with the rows. Each token costs two operations for every parameter, a multiply and an add: the weights' work. And each layer compares every token with every other one: {{pair_ops}} for each pair of tokens and each value of the width. That second term grows with the square of the length. For a short input it is small next to the weights' work; for the longest it is more than half the row.</p>
+<p>A pass reaches about {{mfu}} of peak compute, so the average request's own tokens take {{own_s}}. Sent alone, it also pays the whole fixed cost, {{solo_s}} in all, and more than four fifths of that is overhead. {{fig:load}} puts the numbers side by side. In a batch, a row is padded to the length of the rows it rides with, which costs {{padded_s}}, {{pad_factor}} its own work; the deep dive on lengths shows where that comes from. But the fixed cost is shared. At the most a server can carry within the ceiling, each round of passes fills its budget and holds one fixed cost for each of the {{buckets}} that sends a pass; spread over the round's rows, a request then costs {{batched_s}}, fixed costs included. Sending alone against batching, that is {{gain}}, and the server's capacity below rests on that sum.</p>
+<figure data-figure="load"></figure>
+<p>That average hides where the gain comes from. The two longest ranges are only {{mix_6}} and {{mix_7}} of requests, but their padded rows take {{long_share}} of all the row work, and a row of {{max_len}} costs {{row_8192_s}} on its own, several times the fixed cost. Batching saves such a row almost nothing. A short row is the opposite: its own work is less than a twentieth of a pass sent for it alone. So batching pays most where inputs are short, and the design must not let long inputs take that away.</p>
+<p>The gain leans on two numbers we chose. If a pass of a few thousand tokens reaches only {{mfu_low}} of peak, every row's work doubles while the fixed cost does not, so the gain falls to {{gain_low}} and the fleet grows to {{servers_low}}. A fixed cost smaller than {{fixed_s}} shrinks the gain the same way, since there is less overhead to share. The trial passes of step 3 measure both on the real accelerator before anything is bought.</p>
+
+<h3>From one server to the fleet</h3>
+<p>A request may spend {{ceiling_s}} in the server. Of that, {{outside_s}} goes on reading it, tokenising and replying, outside any pass. Step 4 shows that a row can wait for a whole round of passes already under way and then a round holding its own pass, so each round may take at most half of what is left: {{round_budget_s}}. At the most a server carries, every round fills that budget, and the server answers {{max_rps}}. We plan to use {{target_util}} of that at peak, {{server_rps}}, so a burst or a lost server has somewhere to go. The peak of {{peak_rps}} then needs {{servers}}. Sending every request alone, at the same headroom, would need {{solo_servers}}.</p>
+<p>In money, at peak, a million requests cost {{cost_m}} with batching and {{solo_cost_m}} without. The arrival log that lets us prove it is cheap to keep: at most {{log_bytes_day}} a day, since it holds a time, a caller and a length for each request and never the text.</p>
+
+<h3>The API</h3>
+<p>One call does the work. Its reply is one piece: a score, a refusal, or an error for that request alone.</p>
+<pre><code>POST /score
+  body:    requestId, input, deadline (optional, never longer than the ceiling;
+           one under {{round_end_s}} is answered busy at once)
+  returns: requestId, output
+           or busy, with when to try again
+           or tooLong, for an input over the longest length
+           or error, for this request only</code></pre>
+<p class="note">The request id is the caller's own, and the server keys a request by caller and id together, so two callers that happen to pick the same id never meet, and a retry of a request still waiting takes its place and its connection rather than adding a second row.</p>
+<pre><code>Closing the connection cancels the request.
+GET /load
+  returns: predicted wait for a new request, by length range</code></pre>
+<p>The balancer reads <code>/load</code> from every server a few times a second. Sending each request to the server with the least predicted wait would herd: at {{peak_rps}} and a poll every quarter of a second, every balancer picks the same idle server from the same snapshot, and thousands of requests land on it before the next poll. So each balancer picks two servers at random, sends to the one with less predicted wait for this length, and adds the request's predicted time to its own copy of that server's wait until the next poll. A busy reply is tried once on the other of the two. That is all the balancing this question needs.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what one server keeps. <code>pending</code> has a row for every request in the server, in memory only: its caller, the connection to answer on, the length range it was put in, its own length, when it arrived (its deadline is that plus the ceiling), its state, and the pass that holds it once sent. Nothing about a request outlives a fraction of a second, so nothing is written to disk: a server that restarts loses the requests in it, and their callers retry with the same ids on another server. <code>shape_profile</code> holds what each length range costs on this model version, measured on this server, and the caps that follow: the third deep dive is about it. <code>arrival_log</code> records each arrival's time, caller and length, written without waiting, so a real day can be replayed.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the callers on the left. A request reaches the balancer, which picks the less loaded of two servers chosen at random. Inside the server, intake holds the caller's connection: the reply goes back through it, and nothing else writes to that connection. Intake tokenises the input, picks the queue for its length, stamps a deadline, and either queues it or refuses it at once if the work already queued for the next round would make it late. There is one queue for each length range, oldest first. The dispatcher decides which queue goes next and how many rows it takes, checking time and memory against the shape profile, and sends one padded block of rows to the accelerator. The accelerator runs one pass at a time. Its outputs go to the reply router, which matches each row to the request it belongs to and hands it back to intake, and counts replies in time and late in the metrics. The shape profile is filled by trial passes when a model version starts and by every pass since. The arrival log is written by intake without waiting, and the load replayer reads it to send a recorded day back through the balancer. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>Notice where state lives, since that is what a crash loses. The waiting requests and their connections live in intake and the router, in memory. The queues live in the dispatcher's process. The shape profile is kept per model version, so a restart reads it back instead of measuring again. Only the arrival log is durable, and it holds no text. A server that dies loses at most the requests it held, a fraction of a second's worth, and their callers see a dropped connection and retry.</p>
+
+<h3>Scoring one request</h3>
+<p>{{fig:serve}} walks one request through a server. Three things to notice. In step 2 the deadline is set once, at the door: arrival plus the ceiling, so every later choice is a comparison with it. In step 3 intake can refuse: if the predicted time of the work already queued for the next round, plus this row, would take longer than a round may, the caller hears busy in a millisecond instead of nothing for a quarter of a second. And in steps 8 to 10 the pass carries a map from each row to its request id, so the router never has to guess which output is whose.</p>
+<figure data-figure="serve"></figure>
+
+<h3>Learning what each shape costs</h3>
+<p>Every decision the dispatcher makes depends on predicting a pass: how long it takes and how much memory it needs. {{fig:calibrate}} shows where those predictions come from. When a server starts on a model version, before it takes traffic, it runs trial passes of each length at growing row counts and records each one's time and peak memory. From those it fits two numbers per length range, a fixed cost and a cost a row, for time and for memory, and from them each range's caps. In service every pass reports what it really took, and passes that keep running over their prediction lower that range's cap and call for new trials in a quiet moment.</p>
+<figure data-figure="calibrate"></figure>
+
+<h3>Replaying a day</h3>
+<p>{{fig:replay}} shows how the gain is measured, which the last deep dive explains. The replayer reads a recorded day of arrivals and sends each request at its recorded time, scaled to the rate under test, whether or not earlier ones have been answered. Because an encoder's cost depends on the input's length and not its words, it sends made-up inputs of the recorded lengths, so no caller's text is ever stored. It times each reply from the moment it sent the request.</p>
+<figure data-figure="replay"></figure>
+
+<h3>A pass that never comes back</h3>
+<p>{{fig:hang}} draws the one failure that stops a whole server: a pass that hangs. A watchdog ends it after twice its predicted time and retires its id. Its rows and the rows queued behind it hear busy at once, since none can make its deadline now, and if the pass does return, its outputs are dropped, so no caller gets a late second answer. The server takes no traffic until a test pass succeeds. The first deep dive comes back to it.</p>
+<figure data-figure="hang"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. When a batch goes to the accelerator, since that sets both the latency and the gain. How requests of different lengths are grouped. How memory is kept from overflowing when a pass is large. And how every reply reaches the right caller, with the gain shown on real traffic.</p>
+
+<h3>When to send a batch</h3>
+<p>Batching trades waiting for sharing. A row that waits for company shares the fixed cost with more rows, but it waits, and a pass with more rows takes longer to run. The first thing to get right is how much time a row really has. Call a round the passes the dispatcher forms from every queue's waiting rows at one moment; rows that arrive while it runs wait for the next round. {{fig:budget}} lays a request's time against the ceiling. {{outside_s}} goes outside any pass. What is left must cover two things the row can't avoid. When it arrives, the accelerator may be in the middle of other passes, which won't be stopped. Then its own pass has to run, and the passes sent before it in the same round. If every round is kept within {{round_budget_s}}, a row that arrives just as a round starts waits for that round and is answered by the end of the next, at {{ceiling_s}} at the latest. That is why the budget of a round is half of what is left after the time outside.</p>
+<figure data-figure="budget"></figure>
+<p>The same figure shows what happens at the rate we plan for. There, a round of passes takes at most {{cycle_s}}, and the worst request leaves by {{plan_end_s}}, a quarter of the ceiling. The ceiling is reached only at the most a server can carry, which is why we plan below it.</p>
+<p>The second thing is how a pass's time grows with its rows. {{fig:curve}} shows a pass of the shortest rows at three sizes. One row alone takes {{pass_one_s}}, nearly all of it fixed cost. The {{short_batch}} that collect in a round at the planned rate take {{pass_planned_s}}, about twice the lone row's pass for many times the rows. The {{short_batch_peak}} that collect at the most a server carries take {{pass_peak_s}}. A pass of a few hundred short rows still takes a small part of a round, so for short rows the curve is all gain: the batch is limited by how many rows have arrived, never by time. For the longest rows it is the opposite. Each one costs {{row_8192_s}}, and the fixed cost is already small beside it.</p>
+<figure data-figure="curve"></figure>
+<p>That gives the rule its shape. A row has two rounds to wait through, so the longest it may wait in a queue is the ceiling less the time outside less its own round, and what keeps its own round short is a limit on what is let into it. Notice also that the best batch size is not a setting. Rows collect while the accelerator runs the round under way, so the batch grows with the arrival rate on its own: one row at a quiet moment, {{short_batch}} at the planned rate, {{short_batch_peak}} at the most a server carries.</p>
+
+<h4>Option 1: send every request alone</h4>
+<p>No waiting, no grouping. A request costs {{solo_s}} of accelerator time, so a server can carry about a quarter of what it could with batching, and the fleet needs {{solo_servers}} instead of {{servers}}. It is simple and every request sees the shortest possible pass. It wastes the most expensive thing we run on launching passes.</p>
+
+<h4>Option 2: wait for a full batch or a timer</h4>
+<p>The usual first answer: collect rows until there are thirty-two, or until some wait has passed, then send. Both numbers are wrong somewhere. At the planned rate the shortest queue gets over eight hundred rows a second and fills thirty-two in under forty milliseconds, while inputs of the longest lengths arrive about fifteen a second and would take two seconds, so its rows always wait out the timer. A pass of thirty-two of the longest rows would take longer than the ceiling and need more memory than the accelerator has. And at a quiet hour every row waits the whole timer for company that isn't coming, while the accelerator sits idle. A timer long enough to fill batches at low load breaks the ceiling at high load, and one short enough for every load gains little.</p>
+
+<h4>Option 3: send when the accelerator frees, fullest queue first</h4>
+<p>Never wait while the accelerator is idle, and when it frees, send the queue with the most rows, up to its cap. This gets the batch growth of the figure for free and does the most rows per pass. But it starves the rare queues. Near full load the shortest queue refills faster than any other, so it is always the fullest, and a lone row of the longest length waits behind it until its caller has given up.</p>
+
+<h4>Option 4: rounds when the accelerator frees, oldest row first, and refuse at the door</h4>
+<p>Never wait while the accelerator is idle. When it frees and the round under way is done, the dispatcher starts the next round from every queue's waiting rows: one pass for each range that has rows, each capped by time and by memory at its own padded length. It sends them in the order of each queue's oldest row. With one ceiling for everyone that is first come, first served across queues, so a newcomer never goes before an older row. Rows that arrive meanwhile wait for the next round, and no queue can starve, since every queue with a row sends a pass each round.</p>
+<p>Then the door. Intake keeps a running total of the predicted time of the next round, a fixed cost for each queue with rows plus each row's own time, and refuses a new row at once if adding it would take the round past {{round_budget_s}}. That is what proves the ceiling. An admitted row waits at most for the round under way, which was let in under the same limit, then for its own round, which the door keeps within {{round_budget_s}}, and spends {{outside_s}} outside them: {{ceiling_s}} in all. A caller's shorter deadline can't be promised this way, since a pass under way can't be stopped, so a deadline under {{round_end_s}} is answered busy at once. A row that still reaches its deadline queued, because a pass ran long, is answered busy and never sent.</p>
+<p>{{fig:dispatch-options}} compares the four.</p>
+<figure id="dispatch-options"><table class="compare">
+<thead><tr><th>Rule</th><th>Wait at a quiet hour</th><th>At the most a server carries</th><th>Rare lengths</th></tr></thead>
+<tbody>
+<tr><td>Send each alone</td><td class="good">None</td><td class="bad">About a quarter of the batched rate, {{solo_servers}} for the fleet</td><td class="good">Served in order</td></tr>
+<tr><td>Full batch or timer</td><td class="bad">The whole timer, for nothing</td><td class="bad">Long batches break the ceiling and memory</td><td class="bad">Always wait out the timer</td></tr>
+<tr><td>When free, fullest first</td><td class="good">None</td><td class="good">Big passes, few fixed costs</td><td class="bad">Starve behind the short queue</td></tr>
+<tr class="picked"><td><b>Rounds when free, oldest first, refuse at the door</b></td><td class="good">None</td><td class="good">{{max_rps}} within the ceiling</td><td class="good">Sent in the next round, every round</td></tr>
+</tbody></table><figcaption>Four rules for when a batch goes</figcaption></figure>
+<p><b>We choose rounds sent when the accelerator frees, oldest row first, with refusal at the door.</b> The accelerator never waits while rows do, batches grow with load on their own, no queue starves, every admitted row is answered within the ceiling as long as the predictions hold, and a request that can't make it learns so at once, when its caller can still do something about it.</p>
+<div class="talk"><p><b>Interviewer:</b> At a quiet moment the accelerator is idle and one row arrives. Wouldn't holding it a few milliseconds for company be cheaper?</p><p><b>You:</b> Cheaper in fixed costs, but nobody needs that capacity at a quiet moment, so it saves nothing we could use. Holding it makes that row later, every time. Sending it costs at most one small pass, {{pass_one_s}}, in the way of the rows that arrive meanwhile, and they then go together. As load rises the accelerator is busy more of the time, rows collect behind it, and batches grow without anyone choosing a size.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A prediction is wrong.</b> The rule is only as good as the predicted pass time. An accelerator that slows when hot, or a driver change, makes passes run over. Every pass reports its real time, the dispatcher predicts from a high percentile of recent passes of that length rather than their average, and a range whose passes keep running over has its cap lowered at once. The rows behind an overrun lose that time from their margin, and some are answered busy.</li>
+<li><b>One pass hangs.</b> A pass that never returns holds every row in the server. A watchdog ends it after twice its predicted time. Its rows and every row queued behind it are answered busy at once, since none of them can make its deadline now, and the pass's id is retired so a late return is dropped. The server stops taking traffic until a test pass succeeds.</li>
+<li><b>A burst larger than a round.</b> A caller sending a few hundred long inputs in one millisecond asks for more than a round can do. Intake refuses the part that would be late, at once. The caller sees busy for some requests, never late answers for all of them.</li>
+<li><b>A busy accelerator looks full.</b> At the planned rate the accelerator is never idle: rows always arrive during a pass. Yet up to {{fixed_share}} of its time is spent on fixed costs, because rounds are short. As load rises, rounds lengthen and that share falls. Read how full it is from the work it does, not from whether it is busy; the last deep dive comes back to this.</li>
+</ul>
+
+<h3>Grouping requests of different lengths</h3>
+<p>A pass runs over a rectangle: every row is padded to the same length, and padding costs the same as real tokens. Worse, the attention term grows with the square of the padded length. So a short row padded to the length of a long one doesn't cost a little more; it costs as much as the long one. {{fig:joined}} shows the worst case. At the planned rate, two dozen inputs of up to {{first_edge}} are waiting for the next pass when one input of {{max_len}} arrives. Put them in one pass and every row is padded to the longest. The pass takes {{joined_s}}, more than the ceiling on its own, and needs {{joined_bytes}}, three times what the accelerator has. Kept apart, the short ones take {{pass_planned_s}} and the long one {{row_8192_s}} plus a fixed cost.</p>
+<figure data-figure="joined"></figure>
+<p>So rows must be grouped by length. The question is how finely, and what to do with the lengths few requests have.</p>
+
+<h4>Option 1: one queue, padded to the longest in each pass</h4>
+<p>Simple, and fine if every input has much the same length. Ours range over a factor of sixty-four. Any pass that catches one long input pays the case above, and at the planned rate a long input arrives in many rounds.</p>
+
+<h4>Option 2: one queue, sorted into passes</h4>
+<p>Hold the waiting rows for a short window, sort them by length, and cut the sorted list into passes. Neighbours in the list are close in length, so padding is low. But the window is a wait every row pays, and the cut is redone from scratch each time, so a long input can still land with a few shorter ones, and nothing says when the last rows of a window go. It keeps the hard decisions and adds a new one.</p>
+
+<h4>Option 3: a queue for each range of lengths, tops doubling</h4>
+<p>{{buckets}}, from {{first_edge}} up to {{max_len}}, each top {{edge_ratio}} the one before. A row only ever rides with rows of its own range. A pass is padded to its longest row, rounded up to a multiple of sixty-four tokens so the accelerator sees only a modest number of shapes. With many short rows in a pass the longest is close to the top of its range; a lone long row is padded to nothing but its own rounding. Our estimates price every row at the top of its range, so they are an upper bound.</p>
+<p>The padding left can be priced range by range. A row fills about {{fill}} of its range's top on average. In the shortest range, where the weights' work dominates, a padded row costs {{pad_128}} its own work. In the longest, where attention is more than half the row, the square makes it worse: a row fills {{fill}} of the length but about half of the pairs, so it costs {{pad_8192}}. Over the whole mix the average padded row costs {{pad_factor}} its own tokens. That padding is the main thing the batched cost of {{batched_s}} pays beyond a row's own {{own_s}}.</p>
+
+<h4>Option 4: finer ranges</h4>
+<p>Halve the step between tops and the padding falls: rows fill more of a narrower range, so the padding on the weights' work drops from about a third to about a sixth. But there are nearly twice as many queues. Each one non-empty in a round adds a fixed cost to that round, so fixed costs take about a sixth of a round at the most a server carries instead of a twelfth, and each queue's pass is thinner, which matters more at lower rates. At the ceiling the two roughly cancel; below it, the extra fixed costs win. Finer ranges pay only where long inputs are common, since that is where padding costs most.</p>
+<p>{{fig:length-options}} compares them.</p>
+<figure id="length-options"><table class="compare">
+<thead><tr><th>Grouping</th><th>Padding</th><th>Fixed costs a round</th><th>One very long input</th></tr></thead>
+<tbody>
+<tr><td>One queue, pad to longest</td><td class="bad">Unbounded: a short row can cost as much as the longest</td><td class="good">One</td><td class="bad">Takes its whole pass past the ceiling</td></tr>
+<tr><td>One queue, sorted window</td><td class="good">Low</td><td class="good">Few</td><td>Lands with whoever is nearest; the window is a wait for all</td></tr>
+<tr class="picked"><td><b>A queue a range, tops doubling</b></td><td class="good">{{pad_factor}} on average</td><td>One a range, {{buckets}} at most</td><td class="good">Rides only with rows near its own length</td></tr>
+<tr><td>Finer ranges</td><td class="good">Lower</td><td class="bad">Nearly twice as many</td><td class="good">As above</td></tr>
+</tbody></table><figcaption>Four ways to group rows by length</figcaption></figure>
+<p><b>We choose a queue for each range, tops doubling, each pass padded to its longest row.</b> No row ever rides with one more than twice its length, the padding is priced and bounded, and the fixed costs stay a small part of a round at load.</p>
+<p>Now the rare ranges. The longest gets {{mix_7}} of requests, about fifteen a second on a server at the planned rate, so a round of at most {{cycle_s}} usually holds nothing or one row of it. Option 3 of the first deep dive would let such a row starve. Rounds don't: every queue with a row sends a pass in the next round, so a lone row of {{max_len}} goes in the first round after it arrives, whatever the short queue holds. Two rounds are its age limit, the same as every other row's. It costs a pass of its own, one fixed cost for one row, which is cheap at {{mix_7}} of traffic.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not cut a long input into pieces of {{first_edge}} so it rides with the short rows?</p><p><b>You:</b> Because the model would then read something else. Every token of an encoder attends to every other token of its input, so a document cut in pieces gives a different vector than the whole document. Some models are trained to read windows and pool them, and for those the caller can send the windows as separate requests. The server can't make that choice for a model, so it serves the input whole, in its own range.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The mix moves.</b> If one caller starts sending whole documents, the long ranges grow, their rows take most of the accelerator, and a server carries far fewer requests. The predicted wait that intake and the balancer use counts accelerator time, not requests, so servers refuse before they are late, but the fleet is now too small. The metrics show the share of row work by range per caller, and a caller whose share jumps is told before the fleet is resized.</li>
+<li><b>The ranges no longer fit the cost.</b> The tops were chosen for this model. A model with a longer limit, or one whose attention is cheaper, would want other tops. They are set per model version, from its trial passes.</li>
+<li><b>Two long rows in one range.</b> A row of a little over half the longest length rides with one at the top, and is padded to almost twice its length: that is the worst padding inside a range, and it is the {{pad_8192}} above, at most.</li>
+<li><b>A long pass holds up short rows.</b> A pass of the longest rows at their cap of {{mcap_8192}} holds the accelerator {{long_pass_s}}, and every short row behind it waits that long, to save {{fixed_s}} a long row. The door still keeps the round inside its budget, so nobody is late, but short rows' waits rise. If short-row waits matter, cap the long ranges at one or two rows a pass and pay one fixed cost each, so older short rows can go between them; at {{mix_7}} of traffic that is cheap.</li>
+<li><b>Scores that differ in the last digits.</b> A row's output can differ slightly depending on how many rows rode with it, since the accelerator adds in a different order for different shapes. Callers that compare scores across requests must allow for that, and the replay checks batched outputs stay within {{output_tol}} of lone ones.</li>
+</ul>
+
+<h3>Keeping memory from overflowing</h3>
+<p>A pass holds two kinds of memory beyond the weights. Each token needs working memory inside a layer while it runs, about {{token_bytes}}: its values, the queries, keys and values, and the wide middle of the layer. And the attention scores of a layer are held while that layer runs, {{score_bytes}} for each pair of tokens across its heads. Only one layer runs at a time, so a row's peak is one layer's worth of both. The first grows with the length, the second with its square. {{fig:memory}} shows one row at three lengths: {{mem_row_128}} at {{first_edge}}, {{mem_row_4096}} at {{top_4096}}, and {{mem_row_8192}} at {{max_len}}, where the scores are nearly all of it. After the weights and {{runtime_bytes}} kept for the runtime and a margin, a pass has {{free_bytes}}.</p>
+<figure data-figure="memory"></figure>
+<p>So each range has two caps. The time cap is the most rows whose pass fits in a round of {{round_budget_s}}. The memory cap is the most rows that fit in {{free_bytes}}. The rule takes the smaller. {{fig:caps}} puts them side by side, and the answer changes with length.</p>
+<figure id="caps"><table class="compare">
+<thead><tr><th>Range top</th><th>Time cap</th><th>Memory cap</th><th>Which binds</th></tr></thead>
+<tbody>
+<tr><td>{{first_edge}}</td><td>{{tcap_128}}</td><td>More than ten times that</td><td>Time</td></tr>
+<tr><td>{{top_4096}}</td><td>{{tcap_4096}}</td><td>{{mcap_4096}}</td><td>Memory, just</td></tr>
+<tr class="picked"><td>{{max_len}}</td><td>{{tcap_8192}}</td><td>{{mcap_8192}}</td><td>Memory</td></tr>
+</tbody></table><figcaption>The most rows a pass may hold, by length</figcaption></figure>
+<p>The caps in the table are for rows at the top of each range, the worst case. The check itself works from a pass's real padded length, so a pass of shorter rows from the same range can hold more. For short rows memory never matters: a pass at its time cap uses a few gigabytes. For the longest, a pass at its time cap would need {{tcap_8192}} of {{mem_row_8192}} each, more than the {{free_bytes}} free. A rule that capped only by time, or only by rows, would send it. The caps bound one pass and the door bounds a round, so two long ranges at their caps, which together take more than a round, never share one: the door refuses what would not fit, and those callers try another server.</p>
+
+<h4>Option 1: cap a pass by rows</h4>
+<p>Say sixty-four rows a pass. It is far too few for short rows, which could take {{tcap_128}} by time, and far too many for long ones, where {{mcap_8192}} fit. No single number of rows suits a factor of sixty-four in length.</p>
+
+<h4>Option 2: cap a pass by tokens</h4>
+<p>Better: give each pass a budget of padded tokens, so long rows take more of it. It handles the first term, which grows with the length. It misses the second. A token budget big enough for the {{tcap_128}} of {{first_edge}} that time allows admits {{token_over}} as many rows of the longest length as memory holds, because their scores grow with the square of the length while the budget counts only the length.</p>
+
+<h4>Option 3: send it and catch the failure</h4>
+<p>Send whatever the time rule allows, and if the accelerator runs out of memory, split the pass and try again. No model of memory needed. But every failure wastes a pass's time, and the time of every row that waited behind it, and an allocator that ran out may leave its memory fragmented for the next pass. As a backstop it is right; as the plan it fails exactly when load is highest.</p>
+
+<h4>Option 4: check the shape before sending, and split</h4>
+<p>Before a pass goes, the dispatcher works out its peak from its shape: its rows, times its padded length times the working memory a token, plus its rows times the padded length squared times the scores' memory a pair, plus the inputs of the next pass, which are copied over while this one runs. The coefficients are the profile's, measured by the trial passes on this model version and this runtime, not taken from a formula. If the peak would pass the free memory, the pass takes the oldest rows that fit and leaves the rest queued with their deadlines; they go in another pass of that range in the same round. Rows are never failed for being too many. A single row that alone could not fit is refused at intake, which is why the longest length the server accepts is set from memory: one row of {{max_len}} needs {{mem_row_8192}}, well inside what is free.</p>
+<p>{{fig:split}} follows a burst. A caller sends eight inputs of the longest length at once. The door lets all eight in: with the round's other work at the planned rate, at most {{cycle_s}}, they fit in {{round_budget_s}}, and a ninth would not have. The time cap would allow {{tcap_8192}} in one pass, but their shape is over the free memory, so the dispatcher sends a pass of {{mcap_8192}} and the rest in a second pass of the same round, and all eight make their deadline. If the check was wrong and the accelerator runs out of memory anyway, the dispatcher frees the pass, raises that range's memory coefficient by the amount it was out, which lowers its cap, and sends the same rows as two half passes. Their ids and deadlines are untouched, and the failed pass's id is retired so nothing it produced is ever answered.</p>
+<figure data-figure="split"></figure>
+<p>{{fig:memory-options}} compares the four.</p>
+<figure id="memory-options"><table class="compare">
+<thead><tr><th>Cap</th><th>Short rows</th><th>Longest rows</th><th>When it is wrong</th></tr></thead>
+<tbody>
+<tr><td>Rows</td><td class="bad">Far too few</td><td class="bad">Far too many</td><td class="bad">Runs out of memory</td></tr>
+<tr><td>Tokens</td><td class="good">About right</td><td class="bad">More than three times too many</td><td class="bad">Runs out of memory</td></tr>
+<tr><td>Send and catch</td><td class="good">No cap needed</td><td class="bad">Fails at every burst</td><td class="bad">A wasted pass each time</td></tr>
+<tr class="picked"><td><b>Shape check, split</b></td><td class="good">Capped by time</td><td class="good">Capped at {{mcap_8192}}</td><td class="good">Caught, split in half, coefficient raised</td></tr>
+</tbody></table><figcaption>Four ways to keep a pass inside memory</figcaption></figure>
+<p><b>We choose the shape check from measured coefficients, with splitting, and a caught failure as the backstop.</b> It is the only one that counts the square term, it never fails a row for being in a big batch, and when it is wrong it learns.</p>
+<div class="talk"><p><b>Interviewer:</b> An attention step can work through the scores in tiles and never hold all of them at once. Why carry the square term in memory at all?</p><p><b>You:</b> We carry it because the runtime we measured holds the scores, and the check uses what was measured, not what is possible. With a runtime that works in tiles, a row of {{max_len}} needs about a hundredth of the memory, the memory cap rises far past the time cap, and time binds at {{tcap_8192}}. The check stays, because the working memory still grows with rows times length, and the trial passes would simply record smaller coefficients. The time still grows with the square either way: tiles save memory, not arithmetic.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The profile is stale.</b> Coefficients measured on one runtime or driver are wrong after an upgrade. The profile is keyed by model version and runtime ({{fig:schema}}), so an upgrade starts from trial passes, never from an old profile.</li>
+<li><b>Memory fragments over days.</b> The allocator may hold freed memory in pieces too small for the next big pass, so a pass that fits on paper fails. The margin inside the {{runtime_bytes}} covers some of it; caught failures that keep coming on a server that has run for days mean it is restarted in a quiet moment, after the balancer has drained it.</li>
+<li><b>Something else on the accelerator.</b> A second model, or a debugging tool, takes memory the dispatcher doesn't know about. The dispatcher reads the accelerator's free memory before each pass of the longest range and uses the smaller of that and its own figure.</li>
+<li><b>A halved pass fails again.</b> If the coefficient was badly wrong, a half pass can fail too. Each failure halves again, down to one row; by then some rows are near their deadlines and are answered busy rather than late.</li>
+</ul>
+
+<h3>Every reply to the right caller, and proving the gain</h3>
+<p>A pass mixes many callers' requests in one block. Three things can go wrong with that. An answer can reach the wrong caller. One row's failure can fail every row in its pass. And a gain claimed from a test can be a gain nobody sees in production. Each needs its own mechanism.</p>
+<p>Start with the replies. Every request carries its caller's request id from the door to the reply, and the server keys it by caller and id together, so one caller's id can never answer another's request. When the dispatcher sends a pass it gives it an id of its own and a row map: row 0 is this request id, row 1 that one. The router keeps nothing but that map and the pending table. When a pass returns, it walks the output row by row, looks up the request id for that row, and checks three things: the request is still pending, it is in this pass and not a retired one, and its output is a real number and not the result of an overflow. Only then does it hand the output to intake, which writes it to that caller's connection. Rows within a pass can't affect each other, since the attention of each row is masked to its own tokens and padding, so one row's bad output says nothing about the others.</p>
+<p>{{fig:rows}} shows three requests in one pass. A, B and C arrive and are sent together. C's caller hangs up while the pass runs. The pass can't be stopped for one row without wasting the others, so it runs, and C's row is computed and dropped. B's output comes back not a number, so B alone gets an error and may retry. A gets its score. Nothing that happens to one row reaches another.</p>
+<figure data-figure="rows"></figure>
+<p>The other cases follow the same rule. A cancelled request still queued is marked and skipped when its queue is next taken, so it never costs a row. A request whose deadline passes while it is queued is answered busy and never sent. A retry that arrives with the same id while the first is still waiting takes the first one's place and its connection, so the work is done once. A pass that fails as a whole, for a reason other than memory, is split in half and the halves rerun, so a single bad input that slipped past intake's checks is found in a few passes and answered with an error, and every other row is answered normally. If a pass returns after some of its rows' deadlines, those rows are still answered, since their callers may be waiting, and counted as late.</p>
+<p>Now the gain. What a caller sees is an answer within the ceiling or not, so that is what we count: answers within the ceiling a second, called goodput. A server's capacity is the highest arrival rate at which it answers at least {{in_time_floor}} of what it is sent within the ceiling. Our estimate is {{max_rps}} with batching against about a quarter of that sending each alone, {{gain}}. The test has to show it.</p>
+
+<h4>Option 1: a closed-loop test</h4>
+<p>A fixed number of test clients, each sending a request and waiting for its reply before sending the next. It is easy to write and it reports a big number. But it can't see a queue. When the server slows, the clients slow with it, since each waits for its reply, so arrivals fall exactly when they should pile up. It reports the server's peak throughput at whatever latency that takes, often far past the ceiling, and calls it capacity.</p>
+
+<h4>Option 2: an open-loop test at a steady rate</h4>
+<p>Send requests at a fixed rate whether or not earlier ones were answered, and count replies within the ceiling. Now a slow server builds a queue and late replies are counted as failures. But a steady rate, or even random arrivals at a steady average, has none of the bursts real callers send, and lengths drawn from an average have none of the runs of long documents one caller sends together. It overstates the gain, because batching is easiest when arrivals are smooth.</p>
+
+<h4>Option 3: replay recorded arrivals, open loop</h4>
+<p>Replay a real day from the arrival log, each request at its recorded time and length, sent whether or not earlier ones were answered. Run it against one server at a range of speeds, from half the recorded rate to past where the server breaks, once with batching and once sending each request alone, on the same build with a switch. For each speed count goodput, late replies and refusals, by length range. The capacity is the fastest speed at which at least {{in_time_floor}} of requests answer within the ceiling, taken as the lowest of three runs, since runs differ, and we buy on that figure times {{target_util}}. Real arrivals are burstier than the full rounds of the estimate, which are the best case, so the replay should measure somewhat below {{max_rps}}; a figure well under it sends us back to re-measure the fixed cost and the utilisation of step 2. {{fig:speed}} shows one speed of such a run. The gain is the ratio of the two capacities, and it turns straight into servers and dollars: {{servers}} against {{solo_servers}}, {{cost_m}} against {{solo_cost_m}}.</p>
+<p>{{fig:test-options}} compares the three.</p>
+<figure data-figure="speed"></figure>
+<figure id="test-options"><table class="compare">
+<thead><tr><th>Test</th><th>Sees a queue</th><th>Real bursts and lengths</th><th>What it reports</th></tr></thead>
+<tbody>
+<tr><td>Closed loop</td><td class="bad">No: clients slow down with the server</td><td class="bad">No</td><td class="bad">Peak throughput, at any latency</td></tr>
+<tr><td>Open loop, steady rate</td><td class="good">Yes</td><td class="bad">No</td><td>Goodput, too high</td></tr>
+<tr class="picked"><td><b>Open-loop replay of a real day</b></td><td class="good">Yes</td><td class="good">Yes</td><td class="good">Goodput at each speed, with and without batching</td></tr>
+</tbody></table><figcaption>Three ways to measure the gain</figcaption></figure>
+<p><b>We choose replaying recorded arrivals, open loop, with batching on and off.</b> It is the only one that measures what a caller sees under what callers really send, and it measures the alternative on the same hardware the same day.</p>
+<div class="talk"><p><b>Interviewer:</b> In production the accelerator shows busy nearly all the time. Isn't that proof the server is full?</p><p><b>You:</b> No. With our rule the accelerator is never idle once rows keep arriving: at the planned rate it runs round after round, and up to {{fixed_share}} of its time is fixed costs, because rounds are short and passes thin. Push more traffic at it and the rounds lengthen, the passes fill, and the fixed share falls; it absorbs the extra without being any busier. So we read how full it is from the work it does: tokens processed a second against what its peak compute could process, and goodput against the capacity the replay measured.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Tomorrow is not yesterday.</b> A replay of last week's day misses a caller who starts sending documents next week. The replay runs every week on a fresh day, and the share of row work by length range is watched daily; a jump means the capacity figure is stale.</li>
+<li><b>Made-up inputs miss a cost.</b> The model's cost depends on length, but tokenising depends on the text, so a replay with made-up text measures the pass and not the time outside it. The time outside is measured in production separately, and the ceiling keeps {{outside_s}} for it.</li>
+<li><b>One server is not a fleet.</b> The replay tests one server with the balancer in front, not how the balancer spreads a burst over many. A fleet-wide replay on a few servers at the start of each week checks that the predicted waits keep servers evenly loaded.</li>
+<li><b>An answer delivered to the right id can still be wrong.</b> The router checks ids and numbers, not meaning. A replay also compares outputs with and without batching for the same inputs, and fails a build whose batched outputs differ from lone ones by more than {{output_tol}}.</li>
+<li><b>A retry races the old connection's close.</b> A caller gives up on one connection and retries on a new one, and then the old connection's close arrives. If a close cancelled the row, the retry would get nothing. So each row records its current connection, a retry moves it, and a close cancels only if that connection is still the row's.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A server past {{max_rps}}</td><td>Refusals at the door rising, rounds near {{round_budget_s}}</td><td>The balancer moves new requests to servers with less predicted wait; add servers if it lasts</td></tr>
+<tr><td>The length mix, when one caller sends documents</td><td>The share of row work in the two longest ranges climbing past {{long_share}}</td><td>Tell the caller, resize the fleet by accelerator time, not requests</td></tr>
+<tr><td>Memory, on a burst of long inputs</td><td>Passes split by memory, and caught failures, per range</td><td>Splits are normal; failures raise the coefficient, repeated ones drain and restart the server</td></tr>
+<tr><td>Predictions, after an upgrade or when hot</td><td>Passes running over their prediction, rows answered busy at their deadline</td><td>New trial passes; predict from a high percentile; lower the cap of that range</td></tr>
+<tr><td>One server hot while others sit idle</td><td>Predicted wait by server spreading apart</td><td>Balancers pick two servers at random and count what they sent since the last poll; a server that stays hot is drained and checked</td></tr>
+<tr><td>A pass that hangs</td><td>The watchdog firing</td><td>Answer its rows and the rows queued behind it busy, retire its id, take the server out until a test pass succeeds</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Send when free, never wait while idle.</b> Rows never wait for company, at the price of up to {{fixed_share}} of the accelerator's time at the planned rate going on fixed costs.</li>
+<li><b>A ceiling split into two rounds.</b> A simple promise every request can rely on, at the price of planning each round inside half of what is left.</li>
+<li><b>Refuse at the door rather than answer late.</b> Callers learn in a millisecond and fall back, at the price of some refusals in a burst that a longer wait would have served.</li>
+<li><b>Ranges doubling in length.</b> Padding of {{pad_factor}} on average, accepted to keep the fixed costs and the number of thin queues down.</li>
+<li><b>Memory caps from measured shapes.</b> Trial passes on every new version, and a backstop for when they are wrong, so no row ever fails for its company.</li>
+<li><b>A fleet planned at {{target_util}} of capacity.</b> {{servers}}, with room for a burst or a lost server.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Goodput, late replies and refusals at the door, per server and per length range.</li>
+<li>Time in the server at the median and the tail, against {{ceiling_s}}, per range.</li>
+<li>Rows a pass and passes a round, per range, and the share of time on fixed costs.</li>
+<li>Predicted against measured pass time and peak memory, per range and model version.</li>
+<li>Passes split by memory and caught failures.</li>
+<li>Model flops utilisation: the tokens and pairs each pass really processed against the accelerator's peak, never whether it looks busy.</li>
+<li>Dollars a million requests, per day.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Recording the model's steps once per shape and replaying them, which would cut the fixed cost of a pass and make thin passes cheaper at quiet hours.</li>
+<li>Two passes in flight, one copying its inputs while the other computes, so the copy leaves the fixed cost.</li>
+<li>An attention step that works in tiles, so the memory caps of the long ranges rise to their time caps.</li>
+<li>Finer ranges for the longest lengths only, if documents become common.</li>
+</ul>
+</section>

@@ -1,0 +1,403 @@
+schema: 1
+scale:
+  - >-
+    The shop sells {{catalogue_items}}. Shoppers open {{sessions_per_day}} and send {{turns_per_session}} on average, so {{turns_per_day}}, and the busiest hour runs at {{peak_factor}} the average, {{peak_tps}}.
+  - >-
+    Each turn makes two calls to a small hosted model. The reading call has {{ext_instr_tokens}} of cached instructions and attribute list, then {{ext_fresh_tokens}} of record, the last turn as code lists it and the message, and writes {{ext_out_tokens}} of intent and changes. The reply call has {{reply_instr_tokens}} cached, then {{reply_fresh_tokens}} of record, cards and message, and writes {{reply_out_tokens}}.
+  - >-
+    One turn costs {{cost_turn}}: reply input {{cost_reply_in}}, reply output {{cost_reply_out}}, reading input {{cost_ext_in}}, reading output {{cost_ext_out}}, and {{cost_escalate}} for the readings, {{escalate_share}}, that go again to a large model at {{cost_ext_large}} each. A session is {{cost_session}}, the sessions behind one sale {{cost_per_sale}}, and a day {{cost_day}}; caching the fixed instructions saves {{cache_saving_day}}. The large model for both calls would cost {{cost_day_large}}.
+  - >-
+    Resending the transcript, a reply prompt at the end of a session of {{long_turns}} would be {{transcript_tokens_long}}, against {{reply_in_tokens}} at any turn with the record; priced with the cache, {{transcript_fresh_equiv}} against {{record_fresh_equiv}}, about twice. Putting every candidate's card in the prompt would be {{llm_rank_tokens}} a turn and {{llm_rank_cost_day}}.
+  - >-
+    The reading call ends at {{extract_s}}. Search, ranking and the live check take {{find_s}}, so cards are on screen at {{cards_s}}, first words at {{first_word_s}} and the last at {{reply_done_s}}. A reading redone on the large model brings the cards to {{cards_s_escalated}}. At peak the model API takes {{peak_in_tps}} in and writes {{peak_out_tps}}, about {{calls_in_flight}} open at once.
+  - >-
+    The search hands {{ranker_candidates}} to the ranker, {{rank_load}} at peak. The top {{live_checked}} are read by key from the catalogue, {{live_reads}} at peak, and {{items_shown}} are shown.
+  - >-
+    The turn log is {{turn_log_bytes}} a turn, {{log_day}}, {{log_kept}} over ninety days. A replay of {{sim_sessions}} costs {{sim_run_cost}}, the stand-in's messages at {{sim_cost_turn}} each. Conversion is {{base_conv}}; seeing a lift of {{mde_rel}} of that takes about {{ab_per_arm}} in each arm. A clean day of two thousand judged replies bounds unsupported claims under {{judge_bound}}.
+clarifications:
+  - question: >-
+      What does it recommend from, and how big is that?
+    answer: >-
+      A large online shop with {{catalogue_items}} for sale. The same design should carry over to films or restaurants, so don't lean on anything only shoes have.
+  - question: >-
+      How many people chat, and for how long?
+    answer: >-
+      Shoppers open {{sessions_per_day}} and send {{turns_per_session}} on average. The busiest hour runs at {{peak_factor}} the day's average.
+  - question: >-
+      What do we already have?
+    answer: >-
+      A search index over the catalogue, a ranking model trained on browsing and purchases that knows each shopper's history, and the catalogue system, which holds price and stock and changes all day. Each of those is owned by another team.
+  - question: >-
+      What counts as success, and what is the worst failure?
+    answer: >-
+      People find something and buy it, in fewer messages than searching would take. The worst failure is recommending something that doesn't exist, is sold out, or costs more than we said. Next worst is showing something they already turned down.
+  - question: >-
+      How fast must it feel?
+    answer: >-
+      Something useful on screen in about a second. The full reply can follow a moment later.
+  - question: >-
+      Who pays for the model, and is there a limit?
+    answer: >-
+      We pay a hosted model API per token, under a contract with no retention and no training on our data. Tell me what a session costs; it has to be small next to what one sale earns. As for limits, plan for what the peak needs and tell me what quota to ask for.
+  - question: >-
+      Are shoppers signed in, and may we use their history?
+    answer: >-
+      Mostly signed in. History may shape the ranking, but don't announce it back to them unasked.
+  - question: >-
+      What does a typical conversation look like?
+    answer: >-
+      People start vague and add to it. Someone asks for light trail shoes under a hundred and twenty, then turns one down and adds a size and a brand they don't want, then points at another and asks for something like it but darker.
+    figures: [state:said]
+  - question: >-
+      How vague can a first message be?
+    answer: >-
+      Very. A present for my dad, or trail shoes under a hundred and twenty, which matches a few thousand items.
+    figures: [spread:request]
+  - question: >-
+      Who writes the item titles and descriptions?
+    answer: >-
+      Sellers do, and some of them write whatever they think will sell.
+  - question: >-
+      Does it remember a shopper from one visit to the next?
+    answer: >-
+      Not for now. A conversation lasts a session; the ranker's history is the only memory across visits.
+  - question: >-
+      How would we know it helps?
+    answer: >-
+      That is part of the question. We have logs of searches, browsing and purchases, and we can run experiments on a share of traffic.
+    figures: [simcase:logged]
+  - question: >-
+      What is left out?
+    answer: >-
+      Checkout, how the ranker is trained, how the catalogue and its index are kept fresh, voice, and remembering preferences across sessions.
+approaches:
+  - id: transcript-to-model
+    name: Send the conversation to a model and ask what to buy
+    idea: >-
+      Keep the transcript, send it each turn to a large model, and have it name products and write the reply.
+    keyInsight: >-
+      It reads well in a demo, but the model knows no live prices or stock and can name items the shop never sold. The prompt grows each turn to {{transcript_tokens_long}} in a long session, about twice the cost even with the cache, the search gets a sentence rather than limits, and the large model costs {{cost_day_large}}.
+    commonMistakes:
+      - Asking the model to recommend from its own memory of products
+      - Resending the whole conversation each turn
+  - id: query-writer
+    name: The model writes a search query from the conversation
+    idea: >-
+      Keep the transcript or a running summary, have the model write a query string for the shop's search, and describe the results.
+    keyInsight: >-
+      Items are now real, but a query string can't obey limits: a budget is a word, a turned-down brand is matched rather than excluded, and a rejected item comes back. A summary rewritten each turn silently drops a size it forgot.
+    commonMistakes:
+      - Remembering rejected items only in the conversation text
+      - Treating every preference the same way
+  - id: record-compiled-ranked-grounded
+    name: A checked record compiled into a filtered search, the existing ranker, a rule for asking, text about cards, measured by replay and experiment
+    idea: >-
+      A small model reads each message into checked changes to a record of hard constraints, soft preferences, rejected items and an anchor. Code compiles the record into filters, exclusions and keyword and vector queries; the existing ranker orders the candidates with the shopper's history plus a preference match; the top {{live_checked}} are read live; a rule over the candidates decides whether to ask and which attribute; the model writes about the cards by letter, and code checks the text. Replays with a stand-in shopper gate every change, then an experiment on conversion and turns to a choice.
+    keyInsight: >-
+      The model only turns loose words into precise changes and phrases a reply. Everything with one right answer, which items exist, what they cost, what was turned down, whether to ask, is decided by code or by the ranker, so it can be checked, tuned and measured.
+    strong: true
+    commonMistakes:
+      - Making every preference a filter, so one vague word empties the results
+      - Measuring with replays alone and never checking the stand-in against people
+wrongApproaches:
+  - id: model-memory
+    idea: >-
+      Let the model recommend products from what it knows, by name and with prices.
+    whyWrong: >-
+      The model's knowledge of products is months old and incomplete. It names items the shop never stocked, quotes old prices, and can't know what is sold out in a size.
+    counterexample: >-
+      A shopper asks for trail shoes, and the model recommends a model that was discontinued last year, at last year's price.
+    probe: >-
+      The model suggests a shoe by name at a price. Where did that name and that price come from, and how do you know the shop sells it today?
+    figures: [grounded]
+  - id: transcript-resend
+    idea: >-
+      Keep the whole conversation and send it to the model every turn, letting it work out what the shopper wants.
+    whyWrong: >-
+      The prompt grows by a message, the cards and a reply each turn, so each turn re-reads all the turns before it, cheaply while the cache holds and at full price after a pause. The larger fault is that the search still gets a sentence rather than limits. A budget from the first message ends up buried in the middle of a long prompt.
+    counterexample: >-
+      A shopper gives a budget in the first message, then chats for twenty messages about colours and sizes.
+    probe: >-
+      Twenty messages in, the budget from the first message hasn't been mentioned since. How does the search know about it, and what did that turn's prompt cost?
+    figures: [growth, state:said]
+  - id: rejected-in-text
+    idea: >-
+      Let the conversation text carry what was turned down, and trust the model or the search to avoid it.
+    whyWrong: >-
+      Nothing in the search excludes an item because a sentence said no to it. The next search with similar words brings it straight back, often at the top, since it matched well the first time.
+    counterexample: >-
+      A shopper turns down the second shoe shown, then asks for more like the first one.
+    probe: >-
+      The shopper said no to the second shoe two turns ago. The new search is for shoes like the first one, and the second is its closest neighbour. What stops it from coming back?
+    figures: [state:said]
+  - id: model-picks-from-candidates
+    idea: >-
+      Search broadly and put the top few hundred candidates in the prompt, letting the model choose the best four.
+    whyWrong: >-
+      That is {{llm_rank_tokens}} of input every turn, {{llm_rank_cost_day}} against {{cost_day}} for everything else, slow on the path to the cards, blind to the history the ranker learned, and the model can still name an item that wasn't in the list.
+    counterexample: >-
+      Five hundred candidate cards go into every turn's prompt.
+    probe: >-
+      Five hundred candidates, a hundred tokens each, every turn, at your day's volume. What does that cost, and how long does the shopper wait for it?
+  - id: ask-by-feel
+    idea: >-
+      Ask a fixed list of questions before showing anything, or tell the model to ask whenever a request sounds vague.
+    whyWrong: >-
+      A fixed list makes the shopper who was specific answer questions anyway. A model told to ask when vague can't see the candidates, so it asks about colour when colour splits nothing, asks again later, and has no cap and no number to tune.
+    counterexample: >-
+      Trail shoes under a hundred and twenty match a few thousand items, and the question that sounds natural is about colour.
+    probe: >-
+      A few thousand items match. Your assistant asks about colour. Does every shopper answer a colour question? How many items are they left with?
+    figures: [spread:request]
+  - id: model-types-prices
+    idea: >-
+      Let the model write prices and stock into its reply from the item data it was given.
+    whyWrong: >-
+      The model can copy a number wrong or keep a stale one, and a typed price on screen is a promise. A price must be drawn from the catalogue on this turn by code.
+    counterexample: >-
+      The card says ninety-four and the reply says the item is only eighty-nine today.
+    probe: >-
+      The reply says an item is eighty-nine today, and the item page says ninety-four. Which one did the shopper see first, and who wrote it?
+    figures: [grounded:draft]
+  - id: clicks-or-vibes
+    idea: >-
+      Judge the assistant by how pleasant its replies read, by thumbs up, or by clicks on what it showed.
+    whyWrong: >-
+      Pleasant replies don't mean people chose anything, people rate when annoyed, and clicks only exist for what was shown. None of it is gated before a change ships, and none of it is conversion.
+    counterexample: >-
+      A new prompt writes warmer replies, thumbs up rise, and purchases don't move.
+    probe: >-
+      A prompt change makes replies friendlier and thumbs up rise. Do you ship it? What would you look at first?
+    figures: [simcase:logged]
+hints:
+  - level: 1
+    text: >-
+      Which parts of a reply have exactly one right answer, and where should those come from?
+    when: >-
+      They let the model name items or prices.
+  - level: 2
+    text: >-
+      Count one turn's prompt by part. What does the twentieth message's prompt hold, and what can the search do with it?
+    when: >-
+      They resend the conversation, or never price a turn.
+  - level: 3
+    text: >-
+      A budget said in the first message, a brand turned down in the fourth. In what form does the search receive each one?
+    when: >-
+      The search gets a sentence or a summary.
+  - level: 4
+    text: >-
+      The ranker already knows this shopper. What does it not know about this conversation, and how could it be told?
+    when: >-
+      They build a new ranking step or let the model choose items.
+  - level: 5
+    text: >-
+      A question costs the shopper a turn. When does asking save more than it costs?
+    when: >-
+      They always ask, never ask, or let the model decide.
+  - level: 6
+    text: >-
+      A prompt edit ships tomorrow. Before any shopper sees it, what number tells you it didn't make choosing harder?
+    when: >-
+      They plan to measure by looking at replies or by thumbs up.
+deepDives:
+  - question: >-
+      A shopper's wishes arrive over many messages, loosely, and change halfway. What do you keep so that the search in the tenth message still obeys the first?
+    goodAnswer: >-
+      Rejects resending the transcript, which grows to {{transcript_tokens_long}} by the end of a long session, costs about twice as much even with the cache, and gives the search a sentence, and a running summary, which is prose and silently drops what a rewrite forgets. Keeps a record with fixed parts: hard constraints an item must meet, soft preferences with weights that only reorder, rejected items by id with the reason and a scope (the item, its product group or its brand, the group only when the reason isn't a variant such as colour), an anchor item, items shown with the last turn's by position, and attributes already asked. The small model first says whether the message refines, asks about a shown item (answered from that item's attributes, no search) or is something else, then writes only changes, never the record, about {{ext_out_tokens}}; code maps words to catalogue values by aliases and close spelling, then checks each against the category's attribute list, the values the catalogue uses, and the ids that were shown. When unsure, soft. A failed reading goes once to the large model, then falls back to a keyword search with the record unchanged. A version on the record stops two turns from overwriting each other, and the turn ids of the last written and last finished turn make a retry skip the reading or replay its events. The record goes back as chips the shopper can remove. Names the limits: a misread hard constraint hides items, a missed soft one fails silently and only labelled turns catch it, negation and irony slip through, and a long rejected list is kept whole for the filter but shortened for the prompt. Under the push, says a change of category sets aside, greyed, the constraints the new category has no attribute for, keeps the ones it has (size, the excluded brand, the budget), keeps rejected ids for the filter since they can't match road shoes anyway, and drops the trail anchor from the search because its vector would pull back trail shoes; the reply says in a few words what carried over so a wrong carry is one tap away.
+    push: >-
+      Six messages in, the shopper writes: forget the trail ones, show me road shoes, same size. What is in the record after that message, and what does the next search filter on?
+    figures: [state, growth, schema:record, understand]
+  - question: >-
+      What the shopper wants is kept. How does it become four real items, ranked for this shopper, from {{catalogue_items}}, without ever showing a rejected one again?
+    goodAnswer: >-
+      Rejects a query string written by the model, which can't obey limits, and putting candidates in the prompt, {{llm_rank_cost_day}} and slow. Compiles the record by code into filters for hard constraints, exclusions for every rejected id, and its product group when that was the rejection's scope, a keyword query for exact words, a vector query from a sentence built from the preferences, and the anchor's vector; one search runs them under the same filters and merges the lists by rank. The top {{ranker_candidates}} go to the existing ranker with the shopper's history, {{rank_load}} at peak, plus one tuned weight for how well each matches the soft preferences; items passed over are pushed down. The index's price is a copy, so the filter is a little loose and the top {{live_checked}} are read by key, {{live_reads}} at peak, with a deadline; anything over budget or sold out is dropped, rejected ids are checked again by code, and variety is enforced unless a brand or another colour was asked for. When nothing passes, it never loosens a limit by itself: count-only searches with each constraint left out, and the reply offers the one that opens most. Names the limits: items missing an attribute fall out of hard filters, a retrained ranker must pass the replay gate, narrow filters can starve vector search. Under the push, says exclusion is by the catalogue's product group, so if the new listing is grouped with the rejected one it stays out; if it isn't, nothing in the filter knows they are the same, so the pick step also drops a candidate whose vector is nearly identical to a rejected item's and whose brand and title match, and a rejection of a near duplicate is logged so grouping gaps reach the catalogue team.
+    push: >-
+      The shopper turned down a jacket. An hour later another seller lists the same jacket under a new id. On the next turn it would rank first. What happens?
+    figures: [compile, recommend]
+  - question: >-
+      When should the assistant ask a question instead of showing items, and which question?
+    goodAnswer: >-
+      Rejects a fixed list of questions, which taxes the specific shopper, and leaving it to the model, which can't see the candidates and has no cap. A rule after ranking: never ask when the shopper was specific or said just show me; ask without items only when the category is unknown; show when the matches are few or the top four hold most of the score; otherwise, for each askable attribute the record doesn't hold and wasn't asked, take how all the matches spread over its values, from the index's counts per value, and compute the matches expected left, the total times the sum of squared shares if answered, allowing for the share of shoppers who answer that attribute, learned from logs. Asks the best only if it leaves at least a third fewer, always with four items and quick replies made from values present among the candidates. Caps at two in a row and three a session, and an ignored question ends asking. Explores a random askable attribute on a small logged share so answer rates don't come only from the old rule; counts unknown values as their own share. Under the push, says answer rates are learned per surface as well as per attribute, so the same candidates can give a question on the phone and none on the website: with half the answer rate, the expected left rises toward the total, fewer questions clear the third-fewer bar, and the website shows items. The replay's stand-in uses the surface's own rates, and the experiment reads conversion per surface.
+    push: >-
+      On phones, shoppers tap quick replies often; on the website they answer half as often, for every attribute. The same request arrives on both. Does the assistant behave the same?
+    figures: [spread]
+  - question: >-
+      How do you make sure the assistant only mentions real items at real prices, and how do you know the whole thing helps people choose?
+    goodAnswer: >-
+      Items are chosen by code before the reply model is called; it gets cards with letters and names items only by letter. Text streams through a check: a tag with no card drops its sentence, a typed price or stock count is removed because the card draws the live one, an attribute word said of a card that lacks it drops the sentence. Cards hold ids, so a reopened conversation draws today's price, and the basket is the promise. Seller titles are data and reach only the reply call; the reading call gets a list code built of letters, ids and values, so a title can't steer the next reading. A fooled model can't add an item, reorder cards, state a price or show a link. A judge reads two thousand replies a day against attribute values for subtler claims, itself checked against people; a clean day bounds the rate under {{judge_bound}}, so the alarm is on a higher rate and the weekly trend. Measuring: replays of {{sim_sessions}} logged purchases, found through ordinary search too, with a large model playing the shopper from the target's attributes only, against a frozen catalogue, for {{sim_run_cost}}; success by turn five, turns to the target, questions per session, and violations counted by code that must be none; the current version run twice for noise; the stand-in's answers compared with real ones monthly and its ranking of past versions with theirs; labelled turns for reading recall, gated per category group on the low end of its interval, since a slice of a few hundred turns is only known to two or three points. Then an experiment split by shopper, {{ab_per_arm}} per arm, for a week, on conversion with turns to a choice, returns, cost and speed as guardrails. Under the push, says the experiment's unit is the shopper and the measure is every purchase in the session, whatever path it came through, because the question is whether offering the assistant makes people buy; a purchase through search after the chat counts in both arms alike, so it doesn't bias the difference. Counting only purchases of items the chat showed would reward an assistant that shows popular items people would have bought anyway; that share is a diagnostic, not the decision.
+    push: >-
+      In the experiment, many shoppers in both arms leave the chat and buy through ordinary search in the same session. Does that purchase count for the assistant, and does it matter?
+    figures: [grounded, schema:cards, simcase, replay]
+followUps:
+  - question: >-
+      What breaks first, and what quietly gets worse over months?
+    goodAnswer: >-
+      Reading quality after a model or prompt change, cost per turn creeping as more readings go to the large model, a flash sale emptying the checked items, new items missing attributes, the ranker retrained by its team, the stand-in drifting from people, too many questions, the model API slow or down, and one shopper's script chatting all day. For each, a signal and an action; cards don't need the model, so an outage shows cards with no text.
+  - question: >-
+      The hosted model's provider offers a cheaper version of the small model. What do you do?
+    goodAnswer: >-
+      Pin the current one, run the new one on the labelled turns for reading recall per attribute, then the replay beside the current version with the run-to-run difference as the bar, check violations stay none, and watch the share of readings that fail and go to the large model, since a cheaper reader that fails more can cost more. Then a canary on a small share before everyone.
+  - question: >-
+      Would you serve your own model instead of paying per token?
+    goodAnswer: >-
+      Not at {{cost_day}}. Writing {{peak_out_tps}} at peak takes {{gpus_needed}} with headroom, paid all day, {{own_fleet_day}}: about two-thirds of the bill. The rereads, the stand-in and the judge still need a large model, people on call cost about the rest of the saving, and versions become ours to test and roll out. It would pay off if volume grew several times, or if data could no longer leave the company; the labelled turns and the replay would decide whether an open-weights model reads well enough.
+  - question: >-
+      How would you remember a shopper's size and dislikes across visits?
+    goodAnswer: >-
+      With consent, as a separate profile seeded into a new record as soft preferences and shown as chips the shopper can remove, never as hard constraints, with a place to see and delete them. Sizes go stale and people shop for others, so a profile only leans.
+  - question: >-
+      Now it must recommend a whole outfit, or a dinner and a film.
+    goodAnswer: >-
+      The record holds constraints across items, a total budget and items that must go together; retrieval runs per slot, and a small search over combinations of each slot's top few checks the shared constraints. The replay's target becomes a basket.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks what is recommended and how much of it, the existing search and ranker, the latency, the worst failure and who pays. Says what a model must not decide: existence, price, stock and limits come from the catalogue, and the order from the ranker.
+    weak: >-
+      Starts with a model call and a vector store without asking what exists, what failure costs or how fast it must be.
+  - dimension: estimation
+    strong: >-
+      Counts both calls' tokens by part, prices them per turn, per session and per day, sees the cards and output dominate, puts a cached prefix first, and puts the reading call, the search and the reply on a clock against the second.
+    weak: >-
+      Counts requests a second only, or never multiplies tokens by a price, or misses that the prompt grows with the conversation.
+  - dimension: architecture
+    strong: >-
+      A stateless chat service, a session store with a versioned record, the model API, the item index fed by the catalogue's changes, the existing ranker, a live read of the catalogue, a turn log and an eval runner. Walks a message through reading, search, ranking, live check, cards and a streamed reply.
+    weak: >-
+      One box that sends the chat to a model and shows what it says, with no index, no ranker and no live catalogue read.
+  - dimension: deepDive
+    strong: >-
+      Keeps a record of hard, soft, rejected and anchor, changed by checked edits; compiles it into filters and queries for the existing ranker; asks only when a question is expected to narrow the matches, with a cap; names items only from cards with live prices; measures with replays, a checked stand-in and a sized experiment.
+    weak: >-
+      Names memory, retrieval or evaluation with no mechanism, and stays at the surface when pushed on a change of mind, a returning rejected item or a change that pleases but doesn't sell.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: an attribute list per category, a ranker that only sees the conversation through one weight, fewer questions, plainer replies, a stand-in that is only roughly like people. Names what breaks first and what quietly gets worse.
+    weak: >-
+      Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - hard constraint
+  - checked edits
+  - product group
+  - expected left
+  - answer rate
+  - simulated shopper
+  - card letter
+  - count-only search
+  - anchor item
+  - cached prefix
+  - preference record
+safeWords:
+  - for: hard constraint
+    say: something an item must meet
+  - for: checked edits
+    say: how what we keep gets changed
+  - for: product group
+    say: the same item in other colours
+  - for: expected left
+    say: how much a question narrows things
+  - for: answer rate
+    say: how often people reply to a question
+  - for: simulated shopper
+    say: something that plays the customer
+  - for: card letter
+    say: how the reply refers to an item
+  - for: count-only search
+    say: working out why nothing fit
+  - for: anchor item
+    say: the item they pointed at
+  - for: cached prefix
+    say: the part of the prompt that never changes
+  - for: preference record
+    say: what we keep about what they want
+interviewerNotes: >-
+  Most candidates send the conversation to a model and let it say what to buy. The round is about four moments. The third message: push until what the shopper wants is kept in a form the search obeys, and a rejected item can't come back. The search: see whether limits become filters and the existing ranker is reused, rather than the model choosing. A vague request: ask when they would ask a question, and which one, and what stops the assistant asking too much. And the day a prompt changes: ask what number says people still choose, and how the thing that plays the customer is checked. Ask for the cost of a turn early; a strong candidate counts both calls by part without being asked. Don't let the round become the ranker's training, the vector index or how the catalogue stays fresh; each is another question. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures here are only for answering what they ask.
+teaching:
+  intuition: >-
+    The model is a quick reader and a fluent writer who knows nothing current about the shop. So it does only those two jobs: it reads each message into small, checked changes to what the shopper wants, and it writes a line about items it was handed. Everything with one right answer is code's: the limits become filters, what was turned down becomes an exclusion, the existing ranker orders what's left, the catalogue says what things cost right now, and a rule over the items found decides whether a question is worth a turn. Then a stand-in customer replays real purchases before any change ships, and an experiment says whether people really choose.
+  prerequisites:
+    - What a filter in a search does, and how keyword scoring differs from a vector search
+    - What a ranking model does with a user's history
+    - That a model is priced per token, output dearer than input, with a cached prefix cheaper
+    - That an index holds copies of the catalogue, a little behind it
+    - How an experiment splits users into two arms and why its size matters
+  analogies:
+    - A good shop assistant with a notepad, who writes down your size and the brands you hate, checks the stockroom before promising anything, and asks one question only when the rack is too full to choose from.
+    - A form you fill in by talking, where someone else checks every field before it's saved.
+  lesson:
+    - ask: >-
+        A shopper types: trail shoes, light, under a hundred and twenty. Follow that message box by box. What does each part do, and which parts must never come from a model?
+      goal: >-
+        Follows one message: the gateway signs the shopper in and streams back, the chat service keeps nothing and runs the turn, the model reads the message and later writes a line, and the index finds items under filters. Names understanding over turns, live items, when to ask, only real items and measuring choice, and says whether an item exists, its price, its stock and whether it meets a limit come from the catalogue and code, never the model, because the model knows nothing current about the shop.
+      figures: [diagram:start]
+    - ask: >-
+        A turn calls a small model to read the message and again to write the reply. Count each prompt by part. What does a turn cost, and a day?
+      goal: >-
+        Works out the cost of a turn with every reading on the small model, by part, says the reply's input with its cards is the largest part and output costs more per token, and puts the fixed instructions first so they are cached and every turn reuses them.
+      figures: [diagram:start, cost:parts]
+    - ask: >-
+        Something useful must be on screen in about a second. Lay one turn out on the clock.
+      goal: >-
+        Puts the reading call, search and ranking before the cards at {{cards_s}}, streams the text after, and says the cards never wait for the reply model, so a slow reply delays only words.
+      figures: [diagram:start, timing]
+    - ask: >-
+        The shopper says these three things over three messages. What do you keep so the third search still obeys the first, and when does it go?
+      goal: >-
+        Keeps a record in the session store of limits, leanings with weights, turned-down items by id with their reasons, the item pointed at, items shown by position and questions asked, gone a day after the last message. Says resending the transcript would reach {{transcript_tokens_long}} in a long session and still give the search only a sentence, while the record stays small and the search can obey it.
+      figures: [diagram:state, state, growth, schema:record, expire]
+    - ask: >-
+        The model misreads a message, or two messages arrive at once. What protects what you keep?
+      goal: >-
+        Has the model write only changes, which code maps to catalogue values and checks against the category's attributes and the ids shown, retries once on the large model, which brings a turn to {{cost_turn}}, then falls back to keywords and leaves the record as it was. Saves only if the version read is still the latest, so the later of two turns is refused and read again on the newer record and no change is lost; keeps the last turn's id so a retry is not read twice; shows the result as chips the shopper can remove.
+      figures: [diagram:guard, schema:guard, race, cost:escalate]
+    - ask: >-
+        How does what you keep become a few hundred candidates, ranked for this shopper?
+      goal: >-
+        Compiles limits into filters, turned-down items and their other colours into exclusions, leanings into keyword and vector queries and the pointed-at item into a second vector, then reuses the existing ranker with history plus one weight for matching the leanings, because only a filter obeys a limit and the ranker already knows the shopper.
+      figures: [diagram:find, compile:record, compile:query, compile:candidates]
+    - ask: >-
+        The index's prices lag, the catalogue can be slow, and sometimes nothing fits. What do you show?
+      goal: >-
+        Reads the top {{live_checked}} by key for price and stock, drops what fails and reads the next batch when too few pass, cuts a slow read at a deadline and shows only confirmed items, checks turned-down ids again, and when nothing fits never loosens a limit itself but counts what each left-out limit would open and offers the best one as a tap.
+      figures: [diagram:live, compile:shown, checked, nofit]
+    - ask: >-
+        A request matches a few thousand items. Do you ask a question, and which one?
+      goal: >-
+        Asks only when there are many candidates spread over an attribute not yet known, picks the attribute expected to leave the fewest allowing for how often people reply, shows four items with it, records the question so it is never asked twice, and caps the questions.
+      figures: [diagram:state, spread]
+    - ask: >-
+        The reply model writes about the items. How do you stop it from inventing an item or a price, even when a seller's title tells it what to say?
+      goal: >-
+        Hands the model cards with letters, drops sentences naming no card, removes typed prices since cards draw live ones, checks attribute words against the card, keeps seller text out of the reading call, and says what a fooled model can and can't reach: it writes text only, and every item and price on screen comes from code.
+      figures: [diagram:start, grounded, schema:cards]
+    - ask: >-
+        A prompt change ships tomorrow. How do you know people will still choose, before and after it ships?
+      goal: >-
+        Replays logged purchases with a model playing the customer from the target's attributes, counts success, turns and violations by code, checks the stand-in against real answers, then runs an experiment split by shopper sized at {{ab_per_arm}} per arm on conversion with guardrails. Keeps each turn in the log for ninety days and removes a shopper's turns when the account closes.
+      figures: [diagram:learn, schema:turns, simcase, purge]
+    - ask: >-
+        Walk one message from the shopper to chips, cards and a streamed reply, then one logged purchase through a replay.
+      goal: >-
+        Walks reading, checking and saving, then search, ranking, live check, cards before text and the streamed check, then the replay loop, hop by hop.
+      figures: [diagram:learn, understand, recommend, replay]
+    - ask: >-
+        What breaks first, and what quietly gets worse over months?
+      goal: >-
+        Names reading quality after a change, cost creeping with failed readings, flash sales, missing attributes, a retrained ranker, a drifting stand-in and too many questions, each with a signal. When the model is slow or down the cards still go out with no text, and a script past its hour's token budget gets plain search.
+      figures: [diagram:start, outage, budget]
+  practiceVariants:
+    - change: The assistant recommends restaurants instead of products.
+      teaches: >-
+        The same record with other attributes, location and opening hours as live facts in place of stock, and a booking as the measure of choice.
+    - change: Shoppers may now ask it to add an item to the basket.
+      teaches: >-
+        A tool with a side effect: the item by id from a card, a confirmation, and a key so a retry adds it once.
+    - change: The catalogue is in four languages.
+      teaches: >-
+        Attribute values shared across languages so filters still work, a reading set labelled per language, and replays sliced by language.

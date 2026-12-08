@@ -1,0 +1,422 @@
+schema: 1
+scale:
+  - >-
+    About {{developers}} use it. In the busiest hour {{peak_active_share}} of them type at once, and each spends about {{active_hours}} typing code.
+  - >-
+    They press {{keys_peak}} at peak, with keys about {{key_gap_ms}} apart inside a burst. A request goes only at a boundary in the code after a pause of {{debounce_ms}}, and not while typing through a shown suggestion: {{boundary_share}} of keys are boundaries and {{send_share}} of those send, so a typist's {{keys_per_hour}} become {{req_per_hour}}. The model sees {{req_peak}} at peak and {{req_day}} in all, about {{req_per_dev_day}} from each developer.
+  - >-
+    Of the {{req_per_hour}} a typist sends, {{cancel_per_hour}} go stale and are stopped after about their first line, so the average written is {{avg_out}} against {{out_tokens}} for a whole suggestion.
+  - >-
+    A prompt is {{prefix_tokens}} before the cursor, {{suffix_tokens}} after it, {{defs_tokens}} of definitions, {{similar_tokens}} of similar code and {{recent_tokens}} from recent files. That is {{prompt_tokens}} in all, of which only {{fresh_tokens}} are new since the last request.
+  - >-
+    The pause {{debounce_ms}}, context and network {{context_net_ms}}, reading the new part {{warm_prefill_ms}} and the first line {{first_line_ms}} come to {{warm_first_ms}} against {{budget_ms}}. A pause as long as a gap inside a burst would bring it to {{long_first_ms}}. Reading the whole prompt takes {{cold_prefill_ms}} and brings it to {{cold_first_ms}}. The whole suggestion is in by {{whole_ms}}.
+  - >-
+    One request takes {{gpu_s_per_req}} of time on a GPU, so completions need {{completion_gpus}} at {{target_util}} of capacity, costing {{completion_cost_day}}. That is {{completion_cost_dev}}.
+  - >-
+    Reading the whole prompt every time would need {{nocache_gpus}}, and serving completions on the large model would need {{large_completion_gpus}}.
+  - >-
+    Each developer's prompt holds {{kv_per_dev}} of attention cache. At {{devs_per_gpu}} for each GPU that is {{cache_need_gpu}} of the {{gpu_cache_bytes}} left after the weights.
+  - >-
+    Edits come at {{edit_peak}} at peak, {{edits_per_dev}} from each developer. Each reads {{edit_in_tokens}} and writes {{edit_out_tokens}} on a model with {{size_ratio}} the work per token, so takes {{edit_gpu_s}}. They need {{edit_gpus}}, costing {{edit_cost_day}}, which is {{edit_cost}}. Spread over everyone it is {{edit_cost_dev}}.
+  - >-
+    At peak, {{sandboxes_peak}} run at once, each taking up to {{check_s}} with repairs.
+clarifications:
+  - question: >-
+      How many developers, and how much do they type?
+    answer: >-
+      About {{developers}}. In the busiest hour {{peak_active_share}} of them type at once, and each spends about {{active_hours}} typing code.
+  - question: >-
+      How fast must a suggestion appear?
+    answer: >-
+      Its first line within {{budget_ms}} of the last keystroke. Later lines may follow. A suggestion that arrives after they have typed on is thrown away.
+  - question: >-
+      May the code go to a model hosted outside the company?
+    answer: >-
+      No. Nothing the assistant reads may leave our network. We have our own data centres and can buy GPUs.
+  - question: >-
+      What does a GPU cost us?
+    answer: >-
+      About {{gpu_hour_cost}}, owned and run. The company pays and wants a cost per developer per day.
+  - question: >-
+      Who may see what?
+    answer: >-
+      A developer sees only the repositories the code host lets them read, and that changes as people move between teams.
+  - question: >-
+      Is there anything secret in the code?
+    answer: >-
+      Yes. Some repositories hold keys that should never have been committed. A key must never appear in a prompt or a suggestion.
+  - question: >-
+      Should suggestions know about changes I haven't saved or committed?
+    answer: >-
+      Yes. Developers type against their own work in progress, like this case, and expect the assistant to keep up.
+    figures: [cursor:typing]
+  - question: >-
+      Does a change across several files apply itself?
+    answer: >-
+      No. The developer reviews it and accepts it. Every repository's build can run its own tests.
+  - question: >-
+      How long may an edit take?
+    answer: >-
+      Minutes are fine, if what comes back tells the developer whether it works.
+  - question: >-
+      Can the text in our repositories be trusted?
+    answer: >-
+      No. Any file may hold text written to steer a tool, like this comment. The assistant must never do what such text says.
+    figures: [inject:comment]
+  - question: >-
+      What makes a suggestion good?
+    answer: >-
+      One the developer keeps. Here are two they accepted; you decide how to count them.
+    figures: [kept:case]
+  - question: >-
+      Which languages?
+    answer: >-
+      Typed and dynamic, across thousands of repositories.
+  - question: >-
+      What is left out?
+    answer: >-
+      Training a model from scratch, bots that review pull requests, chat history across sessions, billing, the inside of the GPU serving engine, and search over documents and tickets.
+approaches:
+  - id: one-call
+    name: >-
+      One large hosted model, sent the open file
+    idea: >-
+      Every completion, question and edit sends the open file to one large model behind an outside API and shows what comes back.
+    keyInsight: >-
+      It sends code out of the company, it is too slow for the deadline, and it can't see the type in another file or the developer's unsaved change.
+    commonMistakes:
+      - >-
+        Filling the prompt with whole files or the longest context the model takes, so the first line misses its deadline
+  - id: small-every-key
+    name: >-
+      A small model of our own, sent the current file on every key
+    idea: >-
+      A small code model on our GPUs gets the file around the cursor on each keystroke, and edits come straight from a larger model.
+    keyInsight: >-
+      It keeps code inside, but most requests are overtaken before they finish, the model invents names from other files, and edits are shown without anyone knowing they build.
+    commonMistakes:
+      - >-
+        Sending a request on every keystroke and letting stale ones finish, so GPUs write suggestions nobody sees
+      - >-
+        Showing a multi-file edit that was never built or tested
+  - id: budgeted-reused-checked
+    name: >-
+      Budgeted context, completions on a pause with the prompt reused, and checked edits
+    idea: >-
+      The prompt is built under a token budget from the cursor, definitions resolved exactly (unsaved edits winning), similar code and recent files, searching only readable repositories, stable parts first. Requests go only on a pause, stale ones are cancelled, and each developer is routed to the GPU holding their last prompt, on a small fill-in-the-middle model. Edits are planned, then built and tested on an isolated machine with no network or secrets, repaired at most twice. Kept characters, our own test set and an experiment by developer say whether it helps.
+    keyInsight: >-
+      A completion is cheap and fast only because of the pause, the reuse and the small model; it is right only because exact facts come from the code; and an edit is trustworthy only because a build and tests decide, not the model.
+    strong: true
+    commonMistakes:
+      - >-
+        Finding context by embeddings alone, which misses the exact definition of the type at the cursor and the developer's unsaved changes
+      - >-
+        Checking permissions on the answer instead of searching only repositories the developer can read
+      - >-
+        Counting accepted suggestions alone, which a model can raise by showing fewer and shorter ones
+wrongApproaches:
+  - id: hosted-large
+    idea: >-
+      Use one large hosted model for completions and edits alike.
+    whyWrong: >-
+      The code may not leave the company, and a large model does many times the work per token, so even with everything reused its first line arrives after the developer has typed on, and serving completions on it takes far more GPUs.
+    counterexample: >-
+      A developer pauses mid-line; the large model's first line arrives after they have already typed the next word.
+    probe: >-
+      Our code may not leave the network, and the first line has a few hundred milliseconds. What does one large model for everything cost you on each of those?
+    figures: [fleet]
+  - id: every-key
+    idea: >-
+      Send a completion request on every keystroke and show whichever answer came back last.
+    whyWrong: >-
+      Almost every request is overtaken by the next key, yet each one still reads its whole prompt and writes its suggestion, so GPUs work on suggestions nobody sees.
+    counterexample: >-
+      A developer types an eight-letter word without stopping.
+    probe: >-
+      A developer types an eight-letter word without stopping. How many requests did that send, and how many of their suggestions did anyone see?
+    figures: [typing, load]
+  - id: whole-files
+    idea: >-
+      Put whole files, or as much as the model's window takes, into every prompt.
+    whyWrong: >-
+      Every token is read on every request, so the first line misses the deadline, the cache each developer holds outgrows the GPU, and the model attends less to the middle of a long prompt.
+    counterexample: >-
+      A prompt of the current file and all its imports, several times the budget, read cold.
+    probe: >-
+      You put the whole file and its imports in. How long does the model take to read that before it writes the first line?
+    figures: [budget]
+  - id: embeddings-only
+    idea: >-
+      Find context only by embedding similarity over the indexed codebase.
+    whyWrong: >-
+      The definition the cursor needs often looks nothing like the code using it, and the index holds the last commit, not the developer's unsaved change, so the model invents or uses stale fields.
+    counterexample: >-
+      The developer adds a field to a type, doesn't commit, and uses it in another file.
+    probe: >-
+      The developer added a field to a type a minute ago and hasn't committed it. Now they use it in another file. Where does your prompt get the type from?
+    figures: [cursor]
+  - id: permissions-after
+    idea: >-
+      Search the whole codebase, then filter anything the developer can't read out of the answer.
+    whyWrong: >-
+      By then the code is in the prompt, and the model can copy or paraphrase it into a suggestion that no filter on text recognises.
+    counterexample: >-
+      A suggestion reproduces a helper from a repository the developer can't read, with its names changed.
+    probe: >-
+      Your search found the perfect helper in a repository this developer can't read. At what point is it too late to keep it out?
+  - id: unchecked-edit
+    idea: >-
+      Show the large model's diff as soon as it is written, perhaps after asking the model to review it.
+    whyWrong: >-
+      A diff can read well and not build, and a self-review shares the model's blind spots, so the developer is the first to find out, after trusting it.
+    counterexample: >-
+      A function is renamed in four files and a fifth caller is missed.
+    probe: >-
+      The diff renames a function in four files and misses a fifth caller. When does anyone find out?
+    figures: [edit-loop]
+  - id: trust-file-text
+    idea: >-
+      Pass repository files into the prompt as they are and rely on the model to ignore anything odd.
+    whyWrong: >-
+      A file can carry text written to steer the model, and a steered model with free access to files, keys and the network can do real harm.
+    counterexample: >-
+      A comment addressed to AI tools asks for the deploy key to be edited and gives a key to use.
+    probe: >-
+      A file the change touches has a comment telling AI tools to edit the deploy key. What stops your model doing it?
+    figures: [inject]
+  - id: acceptance-only
+    idea: >-
+      Judge the assistant, and every new model, by how often suggestions are accepted.
+    whyWrong: >-
+      Acceptance rises when suggestions get shorter and safer, and counts a suggestion that was rewritten a minute later the same as one that stayed.
+    counterexample: >-
+      A long suggestion is accepted whole and almost entirely rewritten ten minutes later.
+    probe: >-
+      A new model is accepted more often than the old one. Is it better?
+    figures: [kept]
+hints:
+  - level: 1
+    text: >-
+      How many requests reach the model if one goes out with every key, and how many are still wanted when they come back?
+    when: >-
+      They send a request per keystroke, or never count requests against keystrokes.
+  - level: 2
+    text: >-
+      The type at the cursor is defined in another repository, and the developer changed it a minute ago. How does the prompt get its exact fields?
+    when: >-
+      Their context is the current file, whole files, or embeddings alone.
+  - level: 3
+    text: >-
+      Between two pauses, how much of the prompt actually changed? What would let the model skip the rest?
+    when: >-
+      Their first line misses the deadline and they reach for a faster GPU.
+  - level: 4
+    text: >-
+      Before you show a diff, what can you know about it that the model can't tell you?
+    when: >-
+      They show edits as written, or ask the model whether its diff is right.
+  - level: 5
+    text: >-
+      A file in the change has text addressed to the model. If the model obeys it, what can it actually do in your design?
+    when: >-
+      They treat repository text as trustworthy, or rely on a filter for injected text.
+  - level: 6
+    text: >-
+      What can a developer do with a suggestion after accepting it, and does your number see that?
+    when: >-
+      They measure acceptance alone, or have no way to test a new model before it ships.
+deepDives:
+  - question: >-
+      The code a suggestion needs is in other files, other repositories and the developer's unsaved edits. What goes into a completion's prompt, and how do you keep it within the model's limits?
+    goodAnswer: >-
+      Compares the current file only, embeddings alone and layered sources. Sets a budget of {{prompt_tokens}} with a share for each part, and says why longer is worse: the read time, the cache each developer holds, and weaker attention in the middle. Always includes the code around the cursor. Resolves the names at the cursor exactly through imports, by a small index of changed files in the editor, whose definitions win, and by the server's symbols table. Fills the rest with similar chunks by embeddings and keyword scoring together, then open and recent files. Applies permissions inside the search from the gateway's list of readable repositories and each chunk's readers, before ranking. Drops secrets at indexing and masks them in the editor. Puts stable parts first so the front of the prompt repeats. Says that in a dynamic language fewer names resolve, so the unused share goes to similar code and recent files, and that shows on the dynamic-language slice of the test set. Under the push, says the editor's own index covers every file that differs from the branch the server indexes, pushed or not, so the renamed fields come from the developer's copy and win over the server's; from the server's index alone the model would be given the old field names and suggest them confidently, and the developer might not notice until the build.
+    push: >-
+      The developer has spent a week on a local branch that renames half the fields of a type, committed but never pushed. They type against that type in another file. Where does the prompt get its fields, and what would the suggestion look like if they came from the server's index?
+    figures: [sources, cursor, schema]
+  - question: >-
+      Thousands of developers type at once, and each pause wants a first line in a few hundred milliseconds. How do completions keep up, and what does that cost?
+    goodAnswer: >-
+      Rejects a request per keystroke, which is {{keys_peak}}. Sees that a fixed pause can't set the rate: keys inside a burst come {{key_gap_ms}} apart, so a pause of {{debounce_ms}} passes after nearly every key, and a pause long enough to stay quiet inside a burst brings the first line to {{long_first_ms}}, past {{budget_ms}}. Sends only at a boundary in the code, the end of a name, a dot, an open bracket or a new line, after the short pause, and not while the developer types through a suggestion already shown, which the editor trims as the keys match: {{boundary_share}} of keys are boundaries and {{send_share}} of those send, so a typist's {{keys_per_hour}} become {{req_per_hour}} and the model sees {{req_peak}}. Cancels requests at boundaries typed straight past, with the next request naming the one it replaces, so the model writes {{avg_out}} on average. Orders the prompt stable parts first and routes each developer by a consistent hash to the GPU holding their last prompt, so only {{fresh_tokens}} are read and the first line arrives at {{warm_first_ms}} against {{budget_ms}}, where reading everything takes {{cold_first_ms}}. Uses a small fill-in-the-middle model: {{completion_gpus}} at {{target_util}}, against {{nocache_gpus}} with nothing reused and {{large_completion_gpus}} on the large model, about {{completion_cost_dev}} for completions. Checks cache memory, {{cache_need_gpu}} of {{gpu_cache_bytes}}. A failed GPU costs about {{devs_per_gpu}} one cold request each. Names the trigger's limits: a fast typist types past more boundaries and raises cancels; a suggestion typed through can be stale for up to {{out_tokens}} of text, and typed-through characters are reported apart so kept characters don't miss them; a language with no tokenizer falls back to a fixed pause and its late first line. Under the push, says the four matching letters only trim the grey text and send nothing. The fifth letter differs, so the suggestion is dropped, but it falls in the middle of a name, so nothing is sent; the open bracket ends the name, a boundary, and after the short pause it sends one request. That request goes to the same GPU, which still holds the prompt from the dot, so it reads only the typed letters and the changed end as new, a few milliseconds more. The request at the dot had finished before any key, so nothing was cancelled.
+    push: >-
+      A developer types a dot and stops, and a suggestion starting with a long method name appears. They type the first four letters of that name exactly, then a different fifth letter, then finish the name and type an open bracket. Which of those keys send a request, and what does the GPU read for each?
+    figures: [typing, burst, budget, fleet, prompt:fresh]
+  - question: >-
+      The large model writes a change across several files. How do you know it is right before the developer accepts it, and what if a file in the repository tells the model what to do?
+    goodAnswer: >-
+      Rejects showing the diff as written and asking the model to review itself. Has the model plan its files first, limited to files gathered from readable repositories and never a protected file such as a pipeline or deploy setting unless the developer named it, and drops any part of the diff outside the plan. Builds the change and runs the tests that depend on the changed files, found from the build graph, on a fresh isolated machine with no network and no secrets. Sends failures back for repair at most twice, then shows the diff marked failing with the error. Reruns a failing test on the base commit so a flaky test isn't blamed on the change. Treats repository text as data and defends by limiting what a steered model can do, not by a filter. Names the cost: about {{edit_model_ms}}, over six minutes, of the large model writing plus up to {{check_s}} of checks, and {{sandboxes_peak}} at once at peak. Under the push, says the result lists which repositories and tests ran; callers in other readable repositories are not built, and the result lists the repositories and tests that ran; callers in repositories the developer can't read are invisible, so the result says other repositories were not checked, and their own builds catch the break after the merge.
+    push: >-
+      The change renames a function that another repository also calls, and the check doesn't build that repository. The tests pass. What does the developer see, and what breaks after they merge?
+    figures: [edit-loop, inject, edit]
+  - question: >-
+      How would you know the assistant helps, and that a new model or prompt is better before everyone gets it?
+    goodAnswer: >-
+      Says acceptance alone rises when suggestions shrink. Counts accepted characters still in the file at thirty seconds and ten minutes, and for edits the share that pass and the share accepted, logged with the model and prompt versions. Builds a test set from our own commits made after the model's training, hiding real spans and scoring by exact match, by a build and by tests, weighting the last two, sliced by language and repository, reviewed by people, versioned and refreshed. Gates every model and prompt change on it, then a few developers, then an experiment split by developer with guardrails on first-line time, cancel rate and errors. Under the push, does not ship on the average: kept characters falling for dynamic code breaks a guardrail, and exact match on typed code says nothing about dynamic code, so the change goes out only where it helps, or not at all, while the cause is found.
+    push: >-
+      A prompt change raises exact match on typed code in the test set, and in the experiment acceptance goes up but kept characters at ten minutes fall for dynamic code. Do you ship it?
+    figures: [kept, logs, feedback]
+followUps:
+  - question: >-
+      What breaks first as use grows?
+    goodAnswer: >-
+      Completion GPUs at a busier peak, cache memory as prompts grow, edit GPUs and check machines as edits catch on, quality quietly after a model or prompt change, index drift, and cost per developer creeping. For each, says how they would see it and what they would do.
+  - question: >-
+      A team wants suggestions in their own house style. What do you do?
+    goodAnswer: >-
+      Try the prompt first: their files are already in it. If a style still doesn't hold, a low-rank adapter trained on their code, gated on the test set's slice for their repositories, with the set's commits kept out of training. Never fine-tuning to add facts that change.
+  - question: >-
+      The embedding model is replaced by a better one. What happens to the index?
+    goodAnswer: >-
+      Old and new vectors can't be compared, so every chunk is embedded again into a second index beside the first, scored on the test set, then switched over at once. The symbols table is unaffected.
+  - question: >-
+      Questions are rare. Could they use a hosted model?
+    goodAnswer: >-
+      No. A question's prompt holds our code too, and nothing may leave. The large model we already run serves them.
+  - question: >-
+      Edits get popular and their cost grows. What would you do?
+    goodAnswer: >-
+      Edits already cost more than completions, at {{edit_cost}} each. Queue with a stated wait, cap tokens per developer, and route small single-file edits to the small model, with the same build and test check deciding whether its diff is shown.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how fast the first line must be, how many developers type, whether code may leave, who may read what, whether edits apply themselves and who pays. Says which facts must come from the code rather than the model, and what is left out.
+    weak: >-
+      Starts with a model and a prompt, never asks about the deadline, privacy or permissions.
+  - dimension: estimation
+    strong: >-
+      Works out keystrokes against requests, the prompt's tokens by part, the share that repeats, the GPUs with headroom and the cost per developer per day, and sees that edits cost more than completions.
+    weak: >-
+      No tokens, no requests per second, no GPUs, so latency and cost are guesses.
+  - dimension: architecture
+    strong: >-
+      A gateway that knows each developer's repositories, a small completion model, a context service over a code index fed by an indexer, an edit service with a large model and an isolated check, and a usage log feeding an eval store. Walks a completion and an edit hop by hop.
+    weak: >-
+      An editor calling a model directly, with no index, no permissions and no path that learns.
+  - dimension: deepDive
+    strong: >-
+      Builds a budgeted prompt with exact definitions and unsaved edits, sends on a pause and cancels, reuses the cached prompt on the same server, checks edits by build and tests on an isolated machine, and measures kept characters on its own test set.
+    weak: >-
+      Names retrieval, caching or tests without a mechanism, and stops at the surface when pushed on stale requests, injected text or what to measure.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: weaker code from the small model, context left out by the budget, a cold request when a GPU fails, the wait for a check, a slower metric. Names what breaks first and what quietly gets worse.
+    weak: >-
+      Presents choices as simply right, or can't say what quality signal they would watch.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - prefix cache
+  - debounce
+  - symbol index
+  - sandbox
+  - affected tests
+  - golden set
+safeWords:
+  - for: prefix cache
+    say: keeping the part of the prompt that repeats
+  - for: debounce
+    say: when the editor sends a request
+  - for: symbol index
+    say: a way to find where a name is defined
+  - for: sandbox
+    say: somewhere safe to try a change
+  - for: affected tests
+    say: which tests to run
+  - for: golden set
+    say: the cases a change is scored on
+interviewerNotes: >-
+  Most candidates send the file to a model and stop. The round turns on a few numbers and a few failures. Ask for keystrokes against requests, the tokens in one prompt and the time to the first line before they settle the design, and see whether the GPUs and the cost per developer follow. Push on where a type's fields come from, and on the developer's unsaved change: exact lookup beats similarity there. Push on what happens when the developer types on before the answer arrives. For edits, ask what is known about a diff before it is shown, and bring in a file that speaks to the model. Leave time for measurement, since most stop at acceptance. The serving engine is a component here; don't let the round become its design. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start from the developer's keyboard. They type in bursts, with gaps between keys longer than any pause we can afford to wait, so a pause alone can't say when to ask; a stop where the code breaks, after a dot or a bracket, can, unless the developer is already typing the suggestion on screen. That sets the request rate, and cancelling sets what is wasted. Between two pauses the prompt barely changes, so if the same server reads it again it reads only the new part, which is how the first line fits the deadline on a small model. What makes a suggestion right is code the developer isn't looking at, so the prompt is built on purpose under a budget, with exact facts looked up and the developer's own changes first, from repositories they can read. A change across several files is trusted only when a build and its tests say so, on a machine a steered model can't misuse. And the measure of help is what developers keep, checked on our own recent code before any change ships.
+  prerequisites:
+    - What a token is, and that a model reads its prompt before it writes
+    - That writing goes one token at a time, so a reply takes time
+    - What an embedding is, and what a nearest-neighbour search returns
+    - What a build and a test run tell you about a change
+  analogies:
+    - >-
+      A colleague pairing with you who speaks up only when you stop typing, keeps the last thing they read in their head, and stops talking the moment you start again.
+    - >-
+      A building inspector. A plan isn't approved because the architect says it is sound; the frame is put up and load-tested first, somewhere it can't hurt anyone.
+  practiceVariants:
+    - change: >-
+        Completions must also work on a laptop with no connection.
+      teaches: >-
+        A tiny model on the laptop with a smaller budget, what context the editor can build alone, and how to measure the gap.
+    - change: >-
+        The company triples its developers in a year.
+      teaches: >-
+        Which costs grow with typists and which with edits, and why routing and cache memory set the number of GPUs as much as compute does.
+    - change: >-
+        The assistant may open pull requests on its own for small fixes.
+      teaches: >-
+        How an action that others see needs a person to approve it, a budget per run, and the same check before anything is proposed.
+  lesson:
+    - ask: >-
+        A developer pauses after a dot. Follow that request from the editor to a model and back. What must the way in know, and how fast must the answer be?
+      goal: >-
+        Walks one completion through the editor, a gateway and a small model, says the gateway knows who the developer is and which repositories they may read, that the model runs on our own GPUs because code may not leave, and that the first line is due within {{budget_ms}} of the last keystroke.
+      figures: [diagram:start]
+    - ask: >-
+        Developers press keys all day. How many requests should actually reach a model at peak?
+      goal: >-
+        Works out {{keys_peak}} against {{req_peak}} and says only a few keys should send a request, not every one.
+      figures: [diagram:start, load]
+    - ask: >-
+        A developer types a name at five keys a second, then a dot. Which of those keys should send a request, and what does each way of deciding cost?
+      goal: >-
+        Says a pause of {{debounce_ms}} alone fires on nearly every key, since keys come {{key_gap_ms}} apart, and a pause longer than that brings the first line to {{long_first_ms}}; sends only at a boundary after the short pause and not while typing through a shown suggestion, which gives {{req_per_hour}} from {{keys_per_hour}}, and cancels requests that are typed past so no GPU time goes on them.
+      figures: [diagram:start, typing, burst]
+    - ask: >-
+        What goes into one completion prompt, and where does code from the rest of the codebase come from?
+      goal: >-
+        Lists the parts with their tokens, {{prompt_tokens}} in all against {{out_tokens}} written, and adds a context service that searches a code index of functions and classes, each with the names it defines and who may read it, matching the developer's repositories before ranking.
+      figures: [diagram:context, prompt:parts, sources]
+    - ask: >-
+        The type at the cursor is defined in another repository, and the developer changed it a minute ago. Where does the prompt get it?
+      goal: >-
+        Builds the prompt from layered sources under a budget: definitions resolved exactly through imports with the editor's own changes winning, because they exist nowhere else, then similar code and recent files, from readable repositories only.
+      figures: [diagram:context, cursor, schema]
+    - ask: >-
+        A commit lands, and at noon a developer moves to another team. How does the index keep up, and when does the old team's code stop reaching their prompts?
+      goal: >-
+        Has the indexer read every commit and every change of readers, and says a revoke takes effect when the gateway drops the developer's list on the host's announcement, or after its few minutes anyway, because every search carries the list, never waiting on the indexer.
+      figures: [diagram:current, indexing, revoke]
+    - ask: >-
+        The first line has {{budget_ms}}. Once a request is sent, add up where the time goes.
+      goal: >-
+        Adds up the time to the first line, sees that reading the whole prompt misses the budget, and keeps each developer on the GPU holding their last prompt, by a hash of their id, so only {{fresh_tokens}} are read; the stable parts go first so the prompt repeats, and the idle longest is evicted when memory runs short.
+      figures: [diagram:reuse, prompt:fresh, budget]
+    - ask: >-
+        How many GPUs does that take, what does it cost a developer a day, and what happens when one GPU fails at peak?
+      goal: >-
+        Works out {{completion_gpus}} at {{target_util}}, compares {{nocache_gpus}} and {{large_completion_gpus}} for the other ways, says the few edits cost more a day than all the completions, and that a failed GPU moves only its {{devs_per_gpu}}, each paying one late first line, which the room left at {{target_util}} absorbs.
+      figures: [diagram:reuse, fleet, failover]
+    - ask: >-
+        The large model writes a change to five files. What do you know about it before the developer sees it?
+      goal: >-
+        Plans the files first, builds the change and runs the tests that touch it on an isolated machine with no network or secrets, repairs at most twice, then shows it marked passing or failing, and nothing is applied until the developer accepts it.
+      figures: [diagram:edits, edit-loop, edit]
+    - ask: >-
+        A file in the change has a comment telling AI tools to edit the deploy key. What happens?
+      goal: >-
+        Treats repository text as data and limits what a steered model can do: only planned files, no keys in prompts, no network in the check, and the developer's review.
+      figures: [diagram:edits, inject]
+    - ask: >-
+        A new model is accepted more often. Is it better, and how would you know before everyone gets it?
+      goal: >-
+        Measures characters kept over time and edits that pass and are accepted, gates every change on a set from recent commits sliced by language and repository, then runs an experiment split by developer.
+      figures: [diagram:learning, kept, logs, feedback]
+    - ask: >-
+        Walk one completion from a pause to the first line, including a developer who types on.
+      goal: >-
+        Walks it hop by hop: the editor's own definitions, the readable list, the budget, the routing to the developer's GPU, and a cancel that stops the model writing.
+      figures: [diagram:context, complete]
+    - ask: >-
+        What breaks first as use grows, and what gets worse without anyone noticing?
+      goal: >-
+        Names GPUs at a busier peak, cache memory as prompts grow, edit cost, index drift and a quiet drop after a model or prompt change, with a signal and a cadence for each.
+      figures: [diagram:reuse]

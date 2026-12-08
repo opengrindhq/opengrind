@@ -1,0 +1,227 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Run the lights of a road junction through green, yellow and red, never let crossing roads go together, and fit in pedestrians and new light plans.
+
+scenario:
+  opener: Design a traffic signal controller.
+  brief: >-
+    A road junction has four approaches: north, south, east and west. Each has a light that shows green, yellow or red.
+    The junction serves the north and south roads together, then the east and west roads together, and repeats. Each
+    turn is a green, then a yellow, then a short moment when every light is red so that the junction can empty.
+    Crossing roads must never both be allowed to go. Everything runs on whole seconds that the caller passes in.
+    Build the classes behind the SignalController class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: SignalController
+  constructor:
+    - {name: green, type: int}
+    - {name: yellow, type: int}
+    - {name: clearance, type: int}
+  methods:
+    - name: light
+      params:
+        - {name: approach, type: string}
+        - {name: now, type: long}
+      returns: string
+      stage: cycle
+      about: The light of one approach at this time, green, yellow or red, or the empty string for an unknown approach.
+    - name: snapshot
+      params:
+        - {name: now, type: long}
+      returns: string
+      stage: cycle
+      about: The four lights at this time in one line, like N=green S=green E=red W=red.
+    - name: press_walk
+      params:
+        - {name: now, type: long}
+      returns: bool
+      stage: pedestrian
+      about: A pedestrian presses the button. True if a new request was recorded, false if one is already waiting.
+    - name: walk_signal
+      params:
+        - {name: now, type: long}
+      returns: string
+      stage: pedestrian
+      about: Walk while pedestrians may cross, and wait at every other time.
+    - name: set_plan
+      params:
+        - {name: plan, type: "list<string>"}
+        - {name: now, type: long}
+      returns: bool
+      stage: plans
+      about: Replaces the order of the green phases, like N,S then E,W. False, with nothing changed, if the plan is not allowed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: approaches
+    stage: cycle
+    text: >-
+      The junction has four approaches, named N, S, E and W. A light is the string green, yellow or red. light returns
+      the empty string for any other name, whatever its case and even with spaces around it. Nothing throws.
+    ask: What are the approaches called, and what does a light say for a name that is not one of them?
+    answer: N, S, E and W, exactly as written. Any other name gets the empty string, and nothing throws.
+    volunteer: true
+  - id: sequence
+    stage: cycle
+    text: >-
+      At time 0 the junction starts with N and S green and E and W red. A phase runs green for the green time, then yellow
+      for the yellow time, then all four lights are red for the clearance time. Then E and W go through the same three steps,
+      then N and S again, and so on without end. Approaches that go together always show the same light.
+    ask: Which approaches go together, and in what order do the lights change?
+    answer: N and S go together, then E and W. Each goes green, yellow, then everything red for a moment, and the whole cycle repeats.
+  - id: timing
+    stage: cycle
+    text: >-
+      The constructor takes the green, yellow and clearance times in whole seconds. A green or yellow time below 1 counts
+      as 1, and a clearance time below 0 counts as 0.
+    ask: What times does the junction take, and what if one of them makes no sense?
+    answer: Whole seconds for green, yellow and the all-red clearance. A green or yellow under 1 counts as 1, and a clearance under 0 counts as 0.
+  - id: boundaries
+    stage: cycle
+    text: >-
+      A step lasts from its first second up to, but not including, its end. At the second a step ends, the next step is
+      already in force. A clearance of 0 has no all-red moment: the yellow is followed straight by the next green.
+    ask: At the exact second a step ends, which light shows?
+    answer: The next step's light. A step covers its start second but not its end second, and a clearance of 0 is skipped.
+  - id: safety
+    stage: cycle
+    text: >-
+      N or S never shows green or yellow while E or W shows green or yellow. The other road stays red through the whole
+      yellow and the whole clearance.
+    ask: May two roads that cross ever show anything but red at the same time?
+    answer: Never. While one road is green or yellow, the crossing road is red, and the all-red clearance comes before the crossing road starts.
+  - id: time
+    stage: cycle
+    text: >-
+      Time is a whole number of seconds counted from 0, when the junction is built. Calls come in time order, so a later
+      call never carries an earlier time.
+    ask: What unit is time in, and can calls arrive out of order?
+    answer: Whole seconds from 0, and always in order.
+  - id: snapshot-format
+    stage: cycle
+    text: snapshot gives the lights of N, S, E and W in that order, each as the name, an equals sign and the light, with one space between them, like N=green S=green E=red W=red.
+    ask: What does a snapshot look like?
+    answer: The four lights in the order N, S, E, W, written like N=green S=green E=red W=red.
+    volunteer: true
+  - id: button
+    stage: pedestrian
+    text: >-
+      press_walk records a request for pedestrians to cross and returns true. While a request is already waiting, press_walk
+      returns false and changes nothing, so one request waits at a time.
+    ask: What does the button do, and what if it is pressed again while someone is waiting?
+    answer: The first press records a request and returns true. Presses while it waits return false and change nothing.
+  - id: walk-gap
+    stage: pedestrian
+    text: >-
+      A waiting request is served when the all-red clearance after a phase ends, before the next green starts. For 10
+      seconds all four lights stay red and walk_signal returns walk, and then the next phase's green starts as usual with
+      its full time. With a clearance of 0 the moment is when the yellow ends. The request stops waiting when the walk begins.
+    ask: When do pedestrians cross, and what do the cars see meanwhile?
+    answer: After a phase's clearance, before the next green. All four lights are red for 10 seconds while the walk shows, and then the next green starts as normal.
+  - id: walk-idle
+    stage: pedestrian
+    text: Without a waiting request nothing changes, and the lights run as before. walk_signal returns wait at every time outside a walk.
+    ask: What happens if nobody presses the button?
+    answer: Nothing. The cycle is exactly as before and walk_signal says wait.
+  - id: press-tie
+    stage: pedestrian
+    text: >-
+      A press made at the very second a clearance ends (or, with a clearance of 0, the second a yellow ends) is too late for
+      that gap, because the next step is already in force. It waits for the end of the next clearance.
+    ask: What if the button is pressed at the exact second the gap ends?
+    answer: Too late for that gap. The green has started, so the request waits for the next one.
+  - id: press-in-walk
+    stage: pedestrian
+    text: A press made while the walk is showing is a new request and returns true. It is served at the end of the next clearance, after the green that follows this walk.
+    ask: What if someone presses the button during the walk?
+    answer: It counts as a new request, served in the next gap after one more green.
+  - id: plan-format
+    stage: plans
+    text: >-
+      set_plan takes a list of phases. A phase is a string of approach names joined by commas, like N,S, and its approaches
+      go green together. The order of names inside a phase does not matter. The phases run in the listed order and start
+      over after the last one. Until a plan is set, the plan is N,S and then E,W.
+    ask: How is a plan written, and what is the plan before one is set?
+    answer: A list of phases, each a comma-joined set of approaches that go green together, run in order and repeated. The first plan is N,S then E,W.
+  - id: plan-valid
+    stage: plans
+    text: >-
+      A plan is allowed when each of N, S, E and W appears exactly once in it and no phase holds two approaches that
+      conflict. Two approaches conflict unless they are opposite, so only N with S and E with W may share a phase. Names must
+      match exactly, so a phase like N,S, or N, S is not allowed, and neither is an empty list. set_plan returns true for an allowed
+      plan, and false for any other, with nothing changed.
+    ask: Which plans are allowed, and which approaches may go green together?
+    answer: Every approach exactly once, with only opposite approaches sharing a phase. Anything else, including odd spellings and an empty list, is refused with false.
+  - id: plan-when
+    stage: plans
+    text: >-
+      An allowed plan does not change the lights at once. The phase running now finishes with its yellow and its clearance,
+      and then the first phase of the new plan starts, after a walk if one is due. If several allowed plans are set before that
+      moment, the last is used, and a refused plan does not cancel an earlier one. A plan set at the very second a clearance
+      ends is too late for that gap and waits for the next one.
+    ask: When does a new plan take over, and what happens to the phase that is running?
+    answer: The running phase finishes safely with its yellow and clearance, then the new plan starts from its first phase. The last allowed plan wins, and a plan set at the second the gap ends waits for the next gap.
+
+stages:
+  - id: cycle
+    title: The light cycle
+    goal: The four lights run through green, yellow and red in order, and crossing roads never go together.
+    minutes: {machine-coding: 45, implementation: 25}
+  - id: pedestrian
+    title: Pedestrian button
+    goal: A press makes the junction stop all cars for a short walk in the next gap.
+    minutes: {machine-coding: 35, implementation: 18}
+  - id: plans
+    title: Signal plans
+    goal: The order and grouping of the green phases can be replaced while the junction runs, and only safe plans are taken.
+    minutes: {machine-coding: 25, implementation: 12}
+
+twists:
+  - id: plans
+    say: The council wants to change which approaches go together, and in what order, while the signal keeps running. What changes?
+    listenFor:
+      - The cycle is data, a list of phases, so a new order is a new list and not new code.
+      - A plan is checked against which approaches conflict before it is accepted.
+      - The running phase finishes safely before the new plan starts.
+    stage: plans
+  - id: emergency
+    say: An ambulance is coming from the north. Give it a green as soon as it is safe. What changes?
+    listenFor:
+      - It is a request served at a safe point, like the pedestrian walk, and never an instant switch.
+      - The yellow and the clearance still run, so crossing roads are still red before it goes.
+  - id: night-flash
+    say: At night every light should flash yellow, and in the morning the cycle should resume. How do you add it?
+    listenFor:
+      - A mode of the machine beside the cycle, not a new kind of light.
+      - What the cycle resumes from, and how long the flash has to wait for a safe moment.
+  - id: turn-arrows
+    say: Left turns need their own green arrow, which can run while the opposite road goes straight. What changes?
+    listenFor:
+      - A phase is a set of movements and not of approaches, so the conflict matrix grows from approaches to movements.
+      - The sequencing and timing code stays as it is.
+  - id: sensors
+    say: Sensors tell us when no car is waiting on a road. Skip its green then, and extend a green while cars keep coming. Where does that go?
+    listenFor:
+      - How long a phase runs becomes a replaceable decision, and the state machine only asks it.
+      - Safety steps like yellow and clearance never get shortened.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns an unknown approach into the empty string. A junction knows the four
+    approaches and which of them conflict, and builds a plan, a list of phases, only when no phase holds a conflict. A small state
+    machine owns the clock-driven part: it keeps the current step, green, yellow, clearance or walk, and when it ends, and it moves forward
+    through every step whose end time has passed whenever it is asked about a time. A waiting pedestrian request and a waiting plan are both served at
+    the same safe point, the end of a clearance, so neither can ever cut a yellow short.
+
+hints:
+  - level: 1
+    text: Decide what the junction is at any one moment. Which step is it in, and when does that step end?
+    when: stuck on where to start
+  - level: 2
+    text: Answer a question about a time by moving forward through the steps whose end time has passed, one at a time.
+    when: the light for a time is hard to work out
+  - level: 3
+    text: Write the steps of one phase on paper, with the second each begins, and read off the lights for a few seconds before you code.
+    when: the boundaries between steps keep coming out wrong

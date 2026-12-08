@@ -1,0 +1,251 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A wallet looks like a balance with two buttons, but the question is about trust. Money must never appear from nowhere or vanish, a refused request must change nothing, and a retried request must not pay twice. The marks go to the person who finds the few rules that protect those three promises, and builds the smallest model that keeps them.</p>
+<p formats="classic">The prompt is only 'Design a digital wallet.' None of what follows is on the table until you ask. Ask first about the rules that decide whether money may move, because they decide the classes. Notifications and the look of the app can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What unit is money in, and what happens to a request that can't be carried out?</p><p><b>Interviewer:</b> Whole paisa, and an amount must be above 0. A request that fails changes nothing and says so with false, an empty string or a reason. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> How are wallets named, and can one user have several?</p><p><b>Interviewer:</b> W-1, W-2 and so on in the order they are opened. A user can have as many as they like, and a refused open uses no id.</p></div>
+<div class="talk"><p><b>You:</b> What is a card, and can it be linked twice or to several wallets?</p><p><b>Interviewer:</b> A card is just a non-empty name. Linking it twice to one wallet is refused, but one card may be linked to many wallets.</p></div>
+<div class="talk"><p><b>You:</b> When can a transfer fail, which reason comes first, and what has changed if it does?</p><p><b>Interviewer:</b> Six ways, in this order: empty ref, ref already used, a wallet missing, the same wallet, an amount not above 0, and not enough money. When it fails no balance has changed.</p></div>
+<div class="talk"><p><b>You:</b> Can a wallet go below zero?</p><p><b>Interviewer:</b> No. It can be emptied to exactly 0, never below.</p></div>
+<div class="talk"><p><b>You:</b> What if the same transfer is sent twice, say because the caller retried?</p><p><b>Interviewer:</b> Once a ref has moved money, any later transfer with that ref is turned away as a duplicate. A ref that only failed has moved nothing, so it may be tried again.</p></div>
+<div class="talk"><p><b>You:</b> Should a failed transfer leave a trace, and where?</p><p><b>Interviewer:</b> Yes, one line with its ref and the reason, in a list of failures kept in order. No wallet's history changes.</p></div>
+<div class="talk"><p><b>You:</b> What does it mean for the books to balance?</p><p><b>Interviewer:</b> Every movement is recorded as an equal take and put, so the two totals match, and each wallet's balance is the sum of its own history.</p></div>
+<p>Three of those answers shape the design more than they seem to. 'Every movement is an equal take and put' says money is recorded in pairs, and that the pair is the unit the ledger accepts. 'A top-up comes from a linked card' says the card is a place money comes out of, so a top-up is a pair too, with an account outside the wallets on one side. And 'a ref moves money once' says the system must remember which refs it has used, because a caller that retries will ask twice.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Open wallets, link cards, and add money to a wallet from one of its cards.</li>
+<li>Send money between wallets as one whole step, never below 0.</li>
+<li>Record every movement as a balanced pair of ledger entries, and every failed transfer as a line of its own.</li>
+<li>Say whether the books balance.</li>
+<li>Later: two transfers leaving one wallet at the same moment, so that both cannot spend the same money.</li>
+</ul>
+<p class="note">Left out, and said out loud: real card networks, withdrawing to a bank, fees, logins, notifications, dates and real time, and currencies other than one. A card is only a name here. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: user, wallet, card, balance, transfer, ledger, entry, ref, failure. Then drop every noun that has no behaviour of its own. A user is only an owner's name on a wallet. A card is a string in a set. A transfer is a call, and a failure is a line of text. What is left is a wallet, the place that owns wallets, the ledger and its entries, and one class that makes money move, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>DigitalWallet</b></td><td>The wallets, the ledger and the payments part</td><td>Passes each call along, and turns nothing into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Wallets</b></td><td>Every wallet by id, in the order opened</td><td>Opens wallets, finds one by id, links a card</td><td>Move money or write history</td></tr>
+<tr><td><b>Wallet</b></td><td>Its id, owner, cards, balance and version</td><td>Applies one change to its balance and counts it</td><td>Decide whether a change is allowed</td></tr>
+<tr><td><b>Ledger</b></td><td>Every entry ever posted</td><td>Takes a batch only if it adds to zero, and answers history and totals</td><td>Know what a wallet is, or change a balance</td></tr>
+<tr><td><b>Entry</b></td><td>An account, a signed amount and the history line</td><td>Records one side of a movement</td><td>Change once it is made</td></tr>
+<tr><td><b>Payments</b></td><td>The refs already used, the failures, and the transfers waiting to be committed</td><td>Checks each request, records failures, and posts the pair and changes both balances together</td><td>Store wallets or entries itself</td></tr>
+<tr><td><b>Pending</b></td><td>The source, target, amount and ref of a checked transfer, and the source version it saw</td><td>Carries what a thread knew when it began</td><td>Make any money move</td></tr>
+</tbody></table>
+<p>The 'Doesn't' column is the one to say aloud. A wallet changes its balance when it is told to, but never decides whether it may. The ledger refuses anything unbalanced, but knows nothing of wallets. Only the payments part knows the rules, and it does not keep the data. That split is the whole design.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>DigitalWallet</code> makes a <code>Wallets</code>, a <code>Ledger</code> and a <code>Payments</code>, and hands the first two to the third. That is why the payments part only holds them: it never makes them, so a test could give it other ones. <code>Wallets</code> owns the wallets and <code>Ledger</code> owns the entries. What the two-halves transfer added is drawn in colour: a version on each wallet, and the waiting transfers.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture carry the design. The first is that no line runs from <code>Ledger</code> to <code>Wallet</code>. The ledger records movements of named accounts and adds them up, and a wallet is only one of the names. The card a top-up comes from is another name, which is how a top-up stays balanced. The second is that <code>Payments</code> is the only class that touches a wallet's balance and the ledger in the same method, so the two can never be changed in different places.</p>
+<p>There is no interface here, so Python and Java have the same classes. Python keeps <code>Wallet</code> and <code>Wallets</code> in one file, <code>Entry</code> and <code>Ledger</code> in another, and <code>Pending</code> beside <code>Payments</code>. Java gives each its own file.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:topup-call}} follows the plainest call, a top-up of 500 from a linked card. The payments part finds the wallet, checks the card and the amount, posts the pair to the ledger, and only then changes the wallet.</p>
+<figure data-figure="topup-call"></figure>
+<p>{{fig:transfer}} follows <code>transfer("W-1", "W-2", 300, "r1")</code> where W-1 holds 1000. Watch the order. The payments part runs all six checks first, while nothing has changed. Only then does it post the pair to the ledger, change both wallets, and mark the ref as used. A failed check returns its reason before the ledger or any wallet is touched.</p>
+<figure data-figure="transfer"></figure>
+<p>Every movement of money is a pair, and {{fig:pair}} shows two of them. A transfer takes from one wallet and puts in another. A top-up takes from an account named after the card, and puts into the wallet. Because the card account is a name in the ledger like any other, the ledger's total stays at zero, and it is the same check for both. The pair is built in one place and posted as one batch, so there is no way to record half of a movement.</p>
+<figure data-figure="pair"></figure>
+<p>A ref has a short life, and {{fig:ref}} draws all of it. It is unused until a transfer with it succeeds. Every refusal leaves it unused, so the caller may try again. Once it is used, any transfer with it is a duplicate, whatever the wallets and amount. Drawing it early answers 'what if the caller retries?' before the interviewer asks.</p>
+<figure data-figure="ref"></figure>
+<p><b>The books check</b> reads two things. The ledger's total must be zero, and each wallet's balance must equal what that wallet's own entries add up to. A bug that changes a balance without an entry, or an entry without a balance, shows up here.</p>
+<p><b>The two-halves transfer</b> splits one transfer in two so that another thread's call can land in between. <code>beginTransfer</code> runs the same checks, writes down the source's version, and stops. <code>commitTransfer</code> makes the transfer only if the source has not changed since. {{fig:thread}} shows what one thread can be doing. It has nothing pending, or exactly one transfer pending.</p>
+<figure data-figure="thread"></figure>
+<p>{{fig:race}} is the case the split exists for. Two threads begin on the same wallet and both see 500, so both could spend 300. The first commit makes its transfer and moves the version on. The second finds a different version, gets 'conflict', and changes nothing. It must begin again, and this time it sees the new balance.</p>
+<figure data-figure="race"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Double-entry ledger</td><td><code>Ledger</code> and <code>Entry</code></td><td>A new kind of movement is a new pair of entries. The ledger refuses anything that does not add to zero, so a new kind cannot break the books.</td></tr>
+<tr><td class="good">Idempotency key</td><td>The ref, kept in <code>done</code></td><td>A caller may retry a transfer without paying twice</td></tr>
+<tr><td class="good">Optimistic locking</td><td>The version on <code>Wallet</code>, read by <code>commitTransfer</code></td><td>Two transfers from one wallet need no lock held between the steps. The loser finds out and tries again.</td></tr>
+<tr><td class="good">Value object</td><td><code>Entry</code> and <code>Pending</code></td><td>Neither changes after it is made, so what a thread saw cannot shift under it</td></tr>
+<tr><td class="good">Facade</td><td><code>DigitalWallet</code></td><td>Callers see eleven methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="bad">A class for each kind of transaction</td><td>Left out</td><td>Nothing. A top-up and a transfer would differ only by two account names, which are values.</td></tr>
+<tr><td class="bad">Observer, for notifications</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once something must react to a movement.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh wallet service for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Money moves only as a balanced batch</td><td>The ledger refuses a batch that does not add to zero, so no code path can record half a movement</td><td>Changing each side on its own lets one side be forgotten, and the books drift with nothing to show where</td></tr>
+<tr><td class="picked">A top-up is a pair with the card as the other side</td><td>It is recorded like every other movement, so the same books check covers it</td><td>A special deposit that only adds to the balance leaves the ledger without a matching entry, and the total can never be zero again</td></tr>
+<tr><td class="picked">A wallet's history is read from the ledger</td><td>There is one record of what happened, so a history and a balance cannot disagree for long, and the books check can compare them</td><td>A list on each wallet is a second copy to keep in step. The cost of reading from the ledger is a scan of its entries, and a map from account to entries removes that if it matters.</td></tr>
+<tr><td class="picked">Failures live in a list of their own</td><td>A failed transfer moved nothing, so it has no place in a history that must add up to the balance</td><td>Writing failures into the history makes the books check fail on every refusal</td></tr>
+<tr><td class="picked">All checks, then all changes</td><td>A refusal leaves nothing to put back, and once the checks pass nothing between the changes can fail</td><td>Taking from the source first and repairing it on failure needs an undo, and the undo can fail too</td></tr>
+<tr><td class="picked">A ref is used up only by a transfer that succeeded</td><td>A caller whose transfer failed for lack of money may try again with the same ref once the money is there</td><td>Using the ref on any attempt would block a retry that is perfectly safe</td></tr>
+<tr><td class="picked">A version that counts changes, not a copy of the balance</td><td>A deposit of 100 followed by a transfer out of 100 leaves the balance as it was, but the version has moved, so the change is seen</td><td>Comparing balances misses exactly that case</td></tr>
+<tr><td class="picked">One transfer split into two calls</td><td>A test can put another thread's call between the halves, and the answer is the same on every run</td><td>Real threads in the tests make the order change from run to run, so a test has no single right answer</td></tr>
+<tr><td class="picked">Money in whole paisa, held as a long</td><td>Sums are exact, and amounts pass the largest 32-bit number</td><td>Floats round, and a balance a paisa out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when two transfers leave the same wallet at once. W-1 holds 500 and two threads each send 300. Both read 500, both pass the check for enough money, and both take 300 away. The wallet now holds minus 100, which no rule allowed. The same race lets two creates read the same map size and hand out one id twice, and lets two threads with the same ref both find it unused and both pay.</p>
+<p>The reference has no lock, because the tests call it one call at a time. The two-halves transfer is how it shows the race as data: <code>beginTransfer</code> is the check, <code>commitTransfer</code> is the change, and a test puts another thread's call between them. The version is what lets the second half notice. If the source's version is not the one the first half saw, nothing is changed and the caller gets 'conflict'.</p>
+<p>In real code the check of the version and the change of the balance must be one step, or two commits could both pass the check and then both write. There are two ways to make it one step. The first is a lock on the payments part, taken in <code>transfer</code>, <code>topUp</code> and both halves, held for the whole of each call. That is correct and simple, and it makes every transfer wait for every other. The second is to keep the version and the balance together and write them only if the version is still what was read, trying again if not. That needs no lock held between the halves, and it suits wallets that are rarely touched by two threads at once.</p>
+<p>Neither answer covers a transfer by itself, because a transfer changes two wallets. With a lock on each wallet, two transfers going opposite ways, W-1 to W-2 and W-2 to W-1, can each hold one lock and wait for the other forever. Always take the two locks in the order of their ids, and they can't. Wallets here are never removed, so a lock found by id stays valid.</p>
+<p>Be honest about what the version buys. It tells a commit that its source moved, and it gives the same answer whether money arrived or left. A deposit into the source between the halves also causes a conflict, though the money would have been enough. That is a safe answer, never a wrong one, and the caller simply begins again.</p>
+<p>The ref needs its own claim. Two threads with the same ref must not both pass the duplicate check. In the reference the second half checks the ref again, and a real version makes the claim one atomic step, such as adding the ref to a set built for many threads, where only one add succeeds. The ledger's own list of entries needs the same care: it is changed in one place, <code>post</code>, which a lock or a thread-safe list covers.</p>
+<p class="note">One lock per payments part is right at this size. A lock per wallet, taken in id order, only comes up if the interviewer pushes on many transfers at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   DigitalWallet, the class the tests call
+wallets.py    Wallet, Wallets
+ledger.py     Entry, Ledger
+payments.py   Payments, Pending</code></pre>
+<pre data-lang="java"><code>DigitalWallet.java
+Wallets.java
+Wallet.java
+Ledger.java
+Entry.java
+Payments.java
+Pending.java</code></pre>
+<p>Java gives each class its own file, with no package line, side by side the way the Python files sit. Python groups the small value classes with the class that uses them.</p>
+<p>Add a small demo that opens two wallets, links a card, tops up, sends money, prints both histories, a failed transfer and whether the books balance. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get wallets and a whole transfer passing before you make anything pretty: a balanced pair that works beats a clever scheme that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>'Where would I add a refund?' Point at the payments part, and show that it posts one more balanced pair. The ledger and the wallets don't change.</li>
+<li>'Why is there no Transaction class?' Because it would have no behaviour. An entry and a line of text are enough.</li>
+<li>'What happens if a transfer fails halfway?' It can't: every check runs before the first change.</li>
+<li>'How do you know the books balance?' Call <code>booksBalance</code>. It checks the ledger's total and each wallet against its own history.</li>
+<li>'How would you test the ledger alone?' Post a balanced batch and an unbalanced one. No wallets needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things later stages add, such as the version on a wallet. Leave those out until their stage.</p>
+
+<h4 data-stage="wallets"></h4>
+<p>Keep the wallets in one map from id to wallet, in the order they were opened. Every call starts with one lookup there, and a missing id is simply nothing found. The id is the next number after the map's size, which works because wallets are never removed. A refused create returns before it reaches the map, so it uses no id.</p>
+<pre data-code="Wallets.create"></pre>
+<p>Cards are a set on each wallet, so linking twice is one failed insert and a top-up checks one lookup. A top-up is the first movement of money, and it is already recorded as a balanced pair: the card's account loses, the wallet gains. Do this now, even though only one movement exists. The next stage reuses it.</p>
+<pre data-code="Payments.topUp"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>create_wallet</code></td><td>O(1)</td><td>The map's size, then one insert</td></tr>
+<tr><td><code>link_card</code></td><td>O(1)</td><td>One lookup, one insert into a set</td></tr>
+<tr><td><code>top_up</code></td><td>O(1)</td><td>One lookup, one check in a set, one pair of entries</td></tr>
+<tr><td><code>balance</code></td><td>O(1)</td><td>One lookup</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a top-up from a card linked to a different wallet, an amount of 0 or below, an empty card or owner (a refused create must not use an id), the same card linked twice, the same card on two wallets, and amounts too large for a 32-bit number. In Java keep money as a <code>long</code>.</p>
+
+<h4 data-stage="transfers"></h4>
+<p>A transfer is two wallets and one rule: check everything, then change everything. {{fig:checks}} lays out the checks in the order the spec gives. The first one that fails is the answer, and the answer is the reason. Two of the reasons, an empty ref and a duplicate, are turned away without a trace. The other four are written to the list of failures as one line, the ref and the reason.</p>
+<figure data-figure="checks"></figure>
+<p>The ledger is a list of entries. Its one rule is in <code>post</code>: add up the batch, and refuse it if it is empty or does not add to zero.</p>
+<pre data-code="Ledger.post"></pre>
+<p>The transfer then does the checks, and only if there is no reason, builds the pair, posts it, changes both wallets and marks the ref used. The result of <code>post</code> is not read, because the pair is built to add to zero. The ledger's refusal is a safety net, and the books check is what would show a mistake.</p>
+<pre data-code="Payments.transfer"></pre>
+<p>A wallet's history is read from the ledger by account name, and the outer class answers an empty list for a name that is not a wallet, so a card's account is not readable as a history.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>transfer</code></td><td>O(1)</td><td>A few lookups, a set test and one pair of entries</td></tr>
+<tr><td><code>history</code></td><td>O(entries)</td><td>A scan of the ledger. Keep a map from account to its entries if it is called often.</td></tr>
+<tr><td><code>failures</code></td><td>O(failures)</td><td>A copy of the list</td></tr>
+<tr><td><code>books_balance</code></td><td>O(wallets times entries)</td><td>One sum for the ledger, then one scan of the ledger for each wallet</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the same wallet on both sides, either wallet unknown, an amount of 0 or below, a transfer that empties the source to exactly 0 and one paisa more, an empty ref (not recorded), a duplicate (not recorded), a ref that failed and is then used again, and a ref used by a transfer between other wallets. Failures must come out in the order they happened, and history lines must name the other wallet and the ref.</p>
+
+<h4 data-stage="versions"></h4>
+<p>Give each wallet a version that starts at 0 and goes up by one on every change to its balance. The wallet does both in one method, so a balance cannot change without the version moving.</p>
+<pre data-code="Wallet.change"></pre>
+<p>The first half of a transfer runs the same checks as <code>transfer</code>, including recording a failure, then keeps a <code>Pending</code> with the source's version, in a map from thread name to pending transfer. It changes no balance, so it changes no version. A thread with a transfer already pending is turned away at once with 'busy', before any check. The second half takes the thread's pending transfer out of the map, whatever happens next, so a thread is never stuck with one.</p>
+<pre data-code="Payments.commitTransfer"></pre>
+<p>It asks the three questions in the spec's order: is anything pending, has the source's version moved, has the ref been used since. A conflict and a duplicate here are not recorded as failures. If all is well it uses the same <code>apply</code> as a plain transfer, so the two ways in cannot drift apart. It does not check the balance again: an unchanged version means the balance is what the first half saw.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>begin_transfer</code></td><td>O(1)</td><td>The same checks, one insert into the pending map</td></tr>
+<tr><td><code>commit_transfer</code></td><td>O(1)</td><td>One removal, one version test, then the same apply as a transfer</td></tr>
+<tr><td><code>version</code></td><td>O(1)</td><td>One lookup</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> two threads on one wallet where the second must conflict and then succeed on a second try, a plain transfer or a top-up landing between the halves, one pending transfer for each thread, a commit with nothing pending, a begin that failed and so left nothing pending, the same ref begun from two wallets, and two threads on unrelated wallets that must not conflict.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="refund">"A transfer can be refunded later."</h4>
+<div class="strip">
+<div class="cls new"><b>Transfer</b> <span>a record of one successful transfer, so it can be found by its ref</span></div>
+<div class="cls changed"><b>Payments</b> <span>keeps those records instead of a set of refs, and gains a refund call that posts the reverse pair once</span></div>
+<div class="cls changed"><b>DigitalWallet</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Ledger, Entry</b> <span>same</span></div>
+<div class="cls"><b>Wallets, Wallet</b> <span>same</span></div>
+</div>
+<p>A refund is another movement, so it is another balanced pair, never an edit of the old entries. It points back at the original ref, and it can happen only once, the same way a ref moves money once. The ledger and the wallets don't notice. Ask whether the refund may be refused when the target has already spent the money, since the no-overdraft rule still holds.</p>
+
+<h4 data-twist="cashback">"The company pays 2 percent cashback into a wallet after some transfers."</h4>
+<div class="strip">
+<div class="cls new"><b>Cashback</b> <span>a rule that turns a finished transfer into an amount, or none</span></div>
+<div class="cls changed"><b>Payments</b> <span>after a transfer succeeds, asks the rule and posts one more pair</span></div>
+<div class="cls changed"><b>DigitalWallet</b> <span>builds the rule and hands it over</span></div>
+<div class="cls"><b>Ledger, Entry</b> <span>same: the company is one more account name</span></div>
+<div class="cls"><b>Wallets, Wallet</b> <span>same</span></div>
+</div>
+<p>Cashback comes from an account of the company, so it is a balanced pair with the company on the other side. The transfer code doesn't change. A rule decides the amount, and the payments part asks the ledger to post it. Rounding is the question to raise: 2 percent of an odd number of paisa needs a stated rule, such as rounding down.</p>
+
+<h4 data-twist="spending-limit">"Each wallet gets a daily spending limit."</h4>
+<div class="strip">
+<div class="cls new"><b>Limits</b> <span>what each wallet has sent on each day, and the cap</span></div>
+<div class="cls changed"><b>Payments</b> <span>one more check in front of every way money leaves a wallet</span></div>
+<div class="cls changed"><b>DigitalWallet</b> <span>the day comes in on each call, and one call sets a limit</span></div>
+<div class="cls"><b>Ledger, Entry, Wallets, Wallet</b> <span>same</span></div>
+</div>
+<p>It is one more check in one place, and the checks are already one list in order. The day comes in as an argument, so the sum for a day is exact and testable. Decide where the new reason sits in the order, and whether a refused one is recorded.</p>
+
+<h4 data-twist="currencies">"Wallets can hold rupees or dirhams, and a transfer between them converts."</h4>
+<div class="strip">
+<div class="cls new"><b>Rates</b> <span>a stated rate and a stated rounding for each pair of currencies</span></div>
+<div class="cls changed"><b>Entry</b> <span>carries a currency</span></div>
+<div class="cls changed"><b>Ledger</b> <span>a batch must add to zero inside each currency</span></div>
+<div class="cls changed"><b>Wallet</b> <span>has a currency</span></div>
+<div class="cls changed"><b>Payments</b> <span>converts, then posts a pair in each currency</span></div>
+<div class="cls"><b>Wallets</b> <span>same</span></div>
+</div>
+<p>An amount now carries its currency, and a conversion is a movement out of one currency and into another through an account of the company, so each side still balances. The conversion is its own step with a stated rate and rounding, so it can be checked on its own.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Changing a balance without posting an entry, or posting one side of a pair, so the books stop adding up.</li>
+<li>A top-up that only adds to the balance, with no entry on the other side.</li>
+<li>Taking money from the source before checking the target, so a refused transfer leaves half of its work behind.</li>
+<li>Writing failures into a wallet's history, so the history no longer adds up to the balance.</li>
+<li>Using a ref up on a failed attempt, or recording an empty ref or a duplicate as a failure.</li>
+<li>Comparing balances instead of counting changes, which misses a deposit and a withdrawal that cancel out.</li>
+<li>Letting a thread keep a pending transfer after its commit returns, whatever the result.</li>
+<li formats="machine-coding implementation">Money as a float, or amounts held in a 32-bit number.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, an empty string or a reason.</li>
+<li formats="classic machine-coding">No answer for two transfers leaving one wallet at once.</li>
+</ul>
+</section>

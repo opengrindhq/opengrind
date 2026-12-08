@@ -1,0 +1,275 @@
+<section step="1">
+<p>Object storage sounds simple: put some bytes under a name, get them back later. What makes it hard is the promise behind it. Customers pay to keep data here for years, other products are built on top of it, and nothing can rebuild a lost backup. So the store must never lose an object and never hand back the wrong bytes, while disks die every day, racks lose power and now and then a whole zone goes dark. It must also take files from a few bytes to many terabytes, and keep one company's data apart from everyone else's. Before drawing anything, find out how much is stored, how big the files are, and exactly what a reader is promised after a write.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much is stored, and how big are the objects?</p><p><b>Interviewer:</b> About {{objects}}, holding {{data_bytes}} in all, and about {{new_bytes_day}} more arrives each day. Most objects are small, photos and logs, but backups and data sets run to terabytes. The largest we accept is {{max_object_bytes}}.</p></div>
+<div class="talk"><p><b>You:</b> What do tenants do with it, and how often?</p><p><b>Interviewer:</b> Upload, download, delete and list by prefix. At peak about {{peak_gets}}, {{peak_puts}} and {{peak_lists}}. Downloads may ask for a range of bytes, not only the whole object.</p></div>
+<div class="talk"><p><b>You:</b> How durable must it be, and against what?</p><p><b>Interviewer:</b> We promise {{target_nines}}: the chance of keeping any one object through a year. It must survive disks, machines and racks failing, and a whole zone of the region going dark. Wrong bytes count as loss.</p></div>
+<div class="talk"><p><b>You:</b> After an upload is confirmed, must the next read and the next list see it?</p><p><b>Interviewer:</b> Yes. Tenants build pipelines that write a file and read it straight back, or list a folder to find what arrived. An overwrite must be seen at once too, and a delete.</p></div>
+<div class="talk"><p><b>You:</b> Is this one region, and do tenants share the machines?</p><p><b>Interviewer:</b> One region with three zones, each its own buildings, power and network. Tenants share the hardware, but none may see or slow down another's data.</p></div>
+
+<h3>What we will build</h3>
+<p>A store that many companies share. It must do five things:</p>
+<ul>
+<li>Upload an object under a bucket and a name, and download it, whole or by range.</li>
+<li>Delete an object, and list the names in a bucket that start with a prefix, a folder at a time.</li>
+<li>Take objects up to {{max_object_bytes}}, uploaded in parts that can be sent at once and retried alone.</li>
+<li>Keep every byte through disk, rack and zone failures, and find and repair damage before it adds up.</li>
+<li>Keep each tenant's data, names and load apart from every other tenant's.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Durable.</b> {{target_nines}} for each object. A confirmed upload is already on disks in three zones, or in two while one is dark.</li>
+<li><b>Never wrong.</b> A download returns exactly the bytes uploaded, or an error. Never other bytes, never silently damaged ones.</li>
+<li><b>Read after write.</b> Once an upload, overwrite or delete is confirmed, every later download and list sees it.</li>
+<li><b>Available.</b> One zone dark doesn't stop uploads or downloads.</li>
+<li><b>Isolated.</b> A tenant can only reach its own buckets, its bytes are encrypted with its own keys, and its load is capped so it can't starve others.</li>
+</ul>
+<p>We leave out copies to other regions, moving cold data to cheaper storage, searching inside objects, and changing part of an object in place: an object is replaced whole.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the interviewer's numbers, plus a few about disks and the network.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Two very different things are stored, and the numbers show it. The bytes are {{data_bytes}}. The records that say what each object is, its name, size, checksum and where its bytes are, come to only {{meta_bytes}}, about a thousandth as much. But every single request starts with a record, and {{fig:sizes}} shows how many requests there are. Downloads dominate, and every one of them reads a record before it reads a byte. So the records want fast storage, sorted and searchable, and the bytes want cheap disk by the thousand. That split is the first decision in step 3.</p>
+<figure data-figure="sizes"></figure>
+<p>The records fill {{shards}} of {{shard_bytes}}. Size decides the count, not traffic: an average shard sees {{shard_load}} at peak, against {{shard_ops}} it can serve. That headroom matters later, because traffic is never average. A bucket whose new names all sort together lands on one shard.</p>
+<p>The bytes need protection, and how much disk that takes depends on the scheme. Kept as three copies, {{data_bytes}} would take {{raw_copies}}. Cut into pieces with check pieces added, as the second deep dive argues, it takes {{raw_coded}}, which is {{disks}} filled to {{disk_fill}}. With that many disks, about {{failures_day}} fail on an ordinary day, so a dead disk is routine, not an incident. Everything about repair is built around that number.</p>
+
+<h3>The API</h3>
+<p>Every request is signed with the tenant's key, and the bucket is part of the address.</p>
+<pre><code>PUT    /bucket/name                 body, checksum, if-match?
+  returns: version, checksum
+GET    /bucket/name?version&amp;range
+  returns: bytes, version, checksum
+DELETE /bucket/name
+  returns: deleted
+GET    /bucket?prefix&amp;folder=/&amp;after&amp;limit
+  returns: names, folders, next</code></pre>
+<p class="note">A checksum is sent with every upload and returned with every download, so the client can check the bytes end to end. <code>if-match</code> makes an upload happen only if the name still has the version the client last saw.</p>
+<p class="note">A list returns at most {{page_keys}} at a time. <code>next</code> is the point to carry on from, and folders are names cut at the next <code>/</code> after the prefix.</p>
+<pre><code>POST   /bucket/name?parts                    returns: upload id
+PUT    /bucket/name?upload=id&amp;part=n         body, checksum
+  returns: part checksum
+POST   /bucket/name?upload=id                part numbers and checksums
+  returns: version, checksum
+DELETE /bucket/name?upload=id                abandons the upload</code></pre>
+<p class="note">Large objects are uploaded in parts. Nothing appears under the name until the last call, and then the whole object appears at once.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the store keeps besides the bytes themselves. <code>buckets</code> ties each bucket to its tenant and to the key its bytes are encrypted with. <code>objects</code> holds one record per name, sorted by bucket and then by name, which is what makes a list by prefix a short read of neighbouring rows. Its <code>pieces</code> column doesn't name disks. It names extents, large files that hold the bytes of many objects one after another, and an offset in each. <code>extents</code> is a second, much smaller map from each extent to the disks that hold it. And <code>upload_parts</code> holds an upload in parts until it is finished.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the tenant's program. Every request reaches a front end, which checks the signature against the tenant's key, checks the bucket's rules, and applies the tenant's limits on rate and space. From there a request touches two separate stores. The metadata shards hold the records, sorted by bucket and name and split into ranges, each range kept by three replicas in three zones. The storage nodes hold the bytes, in extents, on thousands of plain disks. Between them sits the extent map, which says which disks hold each extent. In the background, coding and repair workers turn full extents from copies into coded pieces, rebuild what dead disks lost, and read every byte back to check it. The key service holds each tenant's keys.</p>
+<figure data-figure="diagram"></figure>
+<p>Two choices in that picture are deliberate. First, names and bytes live apart. A record is small, read on every request and must be exactly right the moment an upload is confirmed, so it lives in a store built for agreement: each shard has a leader, and a change counts once two of its three replicas have it. Bytes are huge and written once, so they live on cheap disks with no agreement protocol at all, only checksums and the extent map. Second, an object's bytes never get a file of their own. They are appended to an open extent shared with other uploads, and when the extent reaches {{extent_bytes}} it is sealed and never changed again. A disk then holds over a hundred thousand large pieces of extents, {{pieces_per_disk}} when full, instead of tens of millions of small files, and the coder can work on whole extents.</p>
+<p>Isolation runs through every layer. The front end turns a signature into a tenant and refuses any bucket that tenant doesn't own. Records are keyed by the bucket's id, not its name, so a bucket made again under an old name can't see the old one's records. Bytes from different tenants share extents, but each bucket's bytes are encrypted with its own data key, which the key service gives only to front ends serving that bucket. A disk read that went to the wrong place would return bytes that fail both decryption and the checksum, and would never be served. Each tenant's rate is counted at the front ends and capped, and shards and disks queue requests fairly by tenant, so one tenant's burst slows that tenant first.</p>
+
+<h3>Uploading one photo</h3>
+<p>{{fig:put}} is an upload. Notice the order. The bytes go to three copies of an open extent, one in each zone, and every copy syncs them to disk before anything else happens. Only then does the front end commit the record, at step 8, and only when a majority of the shard's replicas have the record is the new version real. Until that commit, no reader can find the name, so a reader can never find a name whose bytes are missing. If the upload dies after the bytes but before the record, the bytes are orphans that no record points to, and they are reclaimed later. The framed step runs only when a copy fails mid-upload: the extent is sealed at the length the copies all hold, and the bytes go to a fresh one.</p>
+<p>The write path has to be sized, because syncing is the expensive part. At peak {{peak_in}} arrives, small uploads of about {{new_object_bytes}} each, which is a few times the daily average of {{new_bytes_day}} a day. Spread so that no open extent takes more than one disk's stream, that needs at least {{open_extents}} open at once, three copies each. If every upload synced on its own, each copy of those would make {{copy_syncs}}, far beyond the {{disk_iops}} of small operations a plain disk can do. So each storage node writes appends first to a small flash journal, and syncs it once for every upload waiting, every millisecond or so. The upload is confirmed once the journal is synced, and the extent's bytes go to the plain disk later, in large writes in order. Each open extent has exactly one writing front end, which holds a short lease on it from the extent map. If that front end dies, its lease runs out, and the extent map seals the extent. It first tells every copy it can reach to refuse further appends, then takes their lengths and seals at the length they all hold. Any upload past that point was never confirmed and is sent again. The refusal is what makes the lease safe: a front end that was only paused, and wakes after its lease ran out, finds its appends refused, so it can never confirm bytes past the seal.</p>
+<figure data-figure="put"></figure>
+<p>A download is the same path in the other direction. The front end reads the record from the shard's leader, looks up the extent in its copy of the extent map, and reads the byte range from the disk that holds that part of the extent. If its copy of the extent map is stale because a piece was moved, the storage node answers that it doesn't hold that piece, and the front end fetches the extent's row again and retries. The storage node checks each block's checksum before it sends it, and the front end decrypts and checks again, so a damaged block is never sent; the read is answered from another copy or rebuilt from other pieces instead. Front ends keep a cache of bytes on fast disks, which answers {{cache_hit}} of downloads, so {{disk_reads}} reach the disks. Out of the front ends at peak go {{peak_out}}, so they are many machines, each sized by its network, not its processor. That cache is keyed by version, never by name, and the last deep dive shows why that matters.</p>
+<h3>Deleting an object</h3>
+<p>A delete is one change to a record, and it goes the way an upload's record does. {{fig:delete}} shows it, what the next read of that name sees, and when the bytes really go. The shard's leader commits the removal on a majority, so the next download and the next list see the name gone at once. The bytes stay on disk for a day after the last record pointing at them goes, and then the reclaimer gets their space back, as the first deep dive explains.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="4">
+<p>Six problems deserve more time. Why names live apart from bytes, and how they point at each other. How the bytes are spread and protected, as copies or as coded pieces. Whether the result really meets the promise, worked out in numbers. How a very large file gets in. How a list by prefix stays fast on a bucket of billions. And how a read is sure to see the last write.</p>
+
+<h3>Names apart from bytes</h3>
+<p>A store needs two answers for every request: what is this name, and where are its bytes. The tempting first design puts both on the storage nodes. Hash the name to pick a node, and keep the bytes and a small index of names on that node. It is simple, and each node is independent. It also breaks three things the interviewer asked for. A list by prefix needs every name that starts with <code>logs/2026/</code>, and hashing scatters them over every node, so each list asks the whole fleet. Adding nodes changes where names hash to, so data moves. And a disk that dies takes part of the index with it.</p>
+<p>The other first design keeps all the records in one big database. Listing is easy and every read is consistent. But the records are {{meta_bytes}} and every request touches them, which no single machine holds or serves.</p>
+<p>So the records get a store of their own, and it is split by range, not by hash. Records are sorted by bucket id and then by name, and each shard owns one stretch of that order. A shard splits when it passes {{shard_bytes}}, or when it is too busy, and its two halves go to different machines. Front ends keep the list of shard boundaries, {{shards}} of them, in memory. If a front end's list is out of date, the shard it reached says the name is no longer its, and the front end fetches the new boundaries and tries again.</p>
+<p>The second half of the answer is how a record points at its bytes. {{fig:layers}} follows one name down. The record lists its pieces: an extent, an offset and a length for each run of bytes. The extent map then says which disks hold each extent. That second step is the point. When a disk dies, the {{pieces_per_disk}} on it are rebuilt elsewhere and their extent map rows change, but not one object record changes. Without the extent map, the records of the {{objects_per_disk}} with bytes on that disk would all have to be rewritten, through the busiest store in the system, every day a disk dies.</p>
+<figure data-figure="layers"></figure>
+<figure id="names"><table class="compare">
+<thead><tr><th></th><th>Names hashed to storage nodes</th><th>One database of records</th><th class="picked">Sorted shards of records, and an extent map<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>List by prefix</b></td><td class="bad">Asks every node</td><td class="good">One range read</td><td class="picked good">One range read, on one shard or a few</td></tr>
+<tr><td><b>Grows by</b></td><td class="bad">Adding nodes, which moves data</td><td class="bad">A bigger machine, until there is none</td><td class="picked good">Splitting shards, which moves only records</td></tr>
+<tr><td><b>A disk dies</b></td><td class="bad">Loses part of the index too</td><td class="bad">Records rewritten for every object on it</td><td class="picked good">Only extent map rows change</td></tr>
+<tr><td><b>Costs</b></td><td class="good">Nothing extra</td><td class="good">One machine</td><td class="picked">A second store to run, and one more lookup per read, usually from memory</td></tr>
+</tbody></table><figcaption>Three ways to find an object's bytes from its name</figcaption></figure>
+<p>{{fig:names}} compares them. <b>We choose sorted shards of records, with an extent map between records and disks.</b> Range shards are the only way a prefix stays together, and the extent map is the only way a dead disk stays cheap. The extent map is small enough to cache: {{data_bytes}} in extents of {{extent_bytes}} is a few hundred million rows of a few hundred bytes, and a front end caches the rows it uses.</p>
+<div class="talk"><p><b>Interviewer:</b> Deletes and overwrites leave dead bytes inside sealed extents. Extents never change. How do you get the space back?</p><p><b>You:</b> A reclaimer picks sealed extents where most bytes are dead, copies the live objects' bytes into a new extent, and moves each record to the new pieces with a write that succeeds only if the record still has the version it read. If the object was overwritten meanwhile, that write fails and the copy is simply dropped. Once no record points into the old extent, it is freed. It waits a day after a record goes before freeing its bytes, so a download already under way finishes, and a delete made by mistake can still be undone.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Records and bytes disagree.</b> An upload that died between its bytes and its record leaves orphans. The reclaimer finds them because each run of bytes carries a small header with its bucket, name and version, and a header that no record and no row of an unfinished upload points at, after a day, is dead. Parts of an upload still in progress are kept, however old.</li>
+<li><b>The extent map is a single point of truth.</b> It is itself kept by three replicas in three zones with a leader, like a shard, and front ends cache it, so a short outage of it stops new extents being opened but not downloads.</li>
+<li><b>One huge object.</b> A record of {{max_object_bytes}} would list thousands of pieces. Its pieces are kept in rows of their own under the record, sorted by offset, so a range read finds its piece with one lookup.</li>
+</ul>
+
+<h3>Copies or coded pieces</h3>
+<p>Every extent must survive a dead disk, a dead rack and a dark zone. The question is how to spend disk on that. The obvious answer is copies: three, one in each zone. It is simple, a read needs one disk, and a repair is a plain copy. It is also expensive: {{data_bytes}} becomes {{raw_copies}}.</p>
+<p>The alternative cuts a sealed extent into data pieces and computes check pieces from them, so that any set of pieces as large as the number of data pieces can rebuild the rest. The code we use keeps the data pieces as they are, so a read of healthy data reads the bytes straight from one data piece, with no maths. The check pieces are only read when something is missing. Each of the {{data_frags}} holds one stretch of the extent, {{frag_bytes}}, so an average object, about a megabyte, sits inside one piece and a download still needs one disk.</p>
+<p>The catch is where the pieces go. Coding inside one zone is the cheapest, ten data and four check pieces cost only four tenths more than the data, but a dark zone takes the whole extent with it. So the pieces must be spread over the three zones, and then the arithmetic is about what a dark zone leaves. {{fig:coding}} shows one extent when zone C goes dark, three ways.</p>
+<figure data-figure="coding"></figure>
+<p>Three copies keep two, and one more disk may die. Six data and three check pieces cost the same disk as one and a half copies, but a dark zone leaves exactly six, so the next dead disk anywhere makes the extent unreadable until the zone returns. Nine data and six check pieces, five in each zone, leave ten after a zone goes, one more than needed. That has the same margin as three copies, for {{raw_coded}} of disk instead of {{raw_copies}}. Each piece of an extent also goes to a different rack, so a rack that loses power costs any extent one piece at most.</p>
+<figure id="schemes"><table class="compare">
+<thead><tr><th></th><th>Three copies</th><th>Ten and four, in one zone</th><th>Six and three, over three zones</th><th class="picked">Nine and six, over three zones<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Disk for the data</b></td><td class="bad">{{raw_copies}}</td><td class="good">Four tenths more than the data</td><td class="good">Half as much again</td><td class="picked good">{{raw_coded}}</td></tr>
+<tr><td><b>A zone goes dark</b></td><td class="good">Two copies left</td><td class="bad">The extent is gone</td><td>Readable, nothing to spare</td><td class="picked good">Readable, one disk to spare</td></tr>
+<tr><td><b>A small read when healthy</b></td><td class="good">One disk</td><td class="good">One disk</td><td class="good">One disk</td><td class="picked good">One disk</td></tr>
+<tr><td><b>A small read with a zone dark</b></td><td class="good">One disk</td><td class="bad">None possible</td><td class="bad">Six disks for a third of reads</td><td class="picked bad">Nine disks for a third of reads</td></tr>
+<tr><td><b>Rebuilding one lost piece reads</b></td><td class="good">One copy</td><td class="bad">Ten pieces</td><td class="bad">Six pieces</td><td class="picked bad">Nine pieces, most from other zones</td></tr>
+</tbody></table><figcaption>Four ways to protect one extent</figcaption></figure>
+<p>{{fig:schemes}} compares them. <b>We choose nine data and six check pieces, five in each zone, for every sealed extent,</b> because it survives a dark zone and one more disk, like three copies, for {{raw_coded}} of disk instead of {{raw_copies}}. At this size the difference is thousands of disks. What we pay for it is in the bottom two rows: reads while a zone is dark, and repair traffic across zones.</p>
+<p>Open extents stay as three copies. An extent fills with many small uploads over minutes, and coding needs the whole extent, so new bytes go to three copies and the coder turns each sealed extent into pieces in the background, checking every block's checksum as it reads and every piece as it writes. Only once the extent map points at the pieces are the copies freed.</p>
+<div class="talk"><p><b>Interviewer:</b> Zone C is dark at peak. What happens to the disks in A and B?</p><p><b>You:</b> A third of the data pieces are in C, so a third of downloads that miss the cache must rebuild their bytes from nine of the ten pieces left. Only the bytes asked for are rebuilt, so that is nine small reads, not nine whole pieces. Each download then costs {{degraded_amp}} of disk reads on average, spread over two thirds of the disks, which comes to {{outage_reads}} per lit disk, {{outage_share}} of what one can do. It holds at the peak, with little to spare, so while a zone is dark repair is slowed and big background jobs like reclaiming wait. That assumes the cache still answers {{cache_hit}}, so the front ends of each zone keep their own cache of the busiest objects, and a dark zone takes none of the hits with it. If the hit rate fell, the lit disks would run out of reads.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A zone lost for good.</b> Every extent is down to ten pieces with one to spare. A third of all the pieces must be rebuilt, but the lit disks are filled to {{disk_fill}}, so their free space holds only part of that, and five pieces in one zone was the rule that made a dark zone safe. So the full rebuild goes onto new disks for a replacement zone, and takes weeks. Meanwhile repair rebuilds, into the lit zones, only the extents that lose a second piece, so an extent never waits at no margin for longer than one quick rebuild.</li>
+<li><b>Uploads while a zone is dark.</b> New extents open with their third copy in a second rack of a lit zone, and are coded over all three zones once the dark one is back.</li>
+<li><b>Very small objects.</b> They share extents, so a tiny photo costs no more than its bytes once coded. A tenant who stores billions of tiny objects pays mostly for records, which is why records are billed too.</li>
+</ul>
+
+<h3>Meeting the promise, in numbers</h3>
+<p>{{target_nines}} sounds like "never". Turned into objects it is not: across {{objects}} it allows {{loss_budget}}. The question is whether the design stays under that, and what decides it. With {{failures_day}} dying, the danger is not one dead disk. It is a second and third disk, holding the other copies or pieces of the same extent, dying before the first is rebuilt. So what decides durability is the repair window, the time from a disk dying to its data being whole again.</p>
+<p>{{fig:rebuild}} shows that window three ways. It starts with the wait before a silent disk is called dead, {{detect_h}}, since most silent disks are a machine restarting. Then comes the rebuild. Copying a dead disk's {{disk_used}} onto one spare disk takes most of a day, {{window_slow_h}} in all, because one disk writes only so fast. But the extents on a dead disk have their other copies and pieces scattered over the whole fleet, so every disk can rebuild a little at once, each giving {{repair_mb}}. For copies the rebuild then takes minutes, {{window_copy_h}} in all. Coded pieces read nine pieces for every piece rebuilt, and still finish in {{window_fast_h}}.</p>
+<figure data-figure="rebuild"></figure>
+<p>{{fig:repair}} follows one dead disk through. Repair asks the extent map what the disk held, reads each lost piece's nine others from disks all over the fleet, writes the rebuilt piece somewhere new and changes only the extent's row in the map. No object record is written, which is what the extent map was for.</p>
+<figure data-figure="repair"></figure>
+<p>Now the arithmetic, for three copies, the simplest case. An object is lost if, after one of its disks dies, the disks of both its other copies die inside the window. The chance that a given disk dies inside a window is its yearly rate times the window's share of a year, and both must die, so that chance is squared. Each dead disk puts the {{objects_per_disk}} on it at that risk. Rebuilt onto one spare, the losses come to {{lost_slow}}, far over the {{loss_budget}} allowed. Rebuilt by every disk at once, they come to {{lost_fast}}. Nothing changed but the window, and the losses fell by more than a thousand times, because loss grows with the window raised to the number of copies left to lose. With nine and six, a loss needs six more of an extent's disks to die inside the same window, and each one multiplies an already tiny chance by the same tiny share again. Worked out the same way, with six more of the other fourteen disks inside its {{window_fast_h}} window, the coded scheme loses {{lost_coded}}, which is never. And notice that copies with repair by every disk, at {{lost_fast}}, already meet the {{loss_budget}} budget. So coding is not bought for the promise. It is bought for disk: the same safety for far fewer disks, {{disks}} instead of {{copy_disks}}.</p>
+<p>That is the real lesson of the arithmetic: independent failures are not what loses data. What does is failures that come together, and damage nobody has seen yet.</p>
+<ul>
+<li><b>Failures that come together.</b> A zone, a rack's power, a batch of disks from one bad run. Spreading pieces one per rack and five per zone turns each of these into a single lost piece per extent. Disk batches are mixed across racks.</li>
+<li><b>Damage nobody has seen.</b> A sector can go bad silently and stay unnoticed until it is read, so an extent may already be a piece short when a disk dies. Every block carries a checksum, and repair reads every stored byte back within {{scrub_days}}, which takes {{scrub_share}} of each disk's speed. A block that fails is rebuilt from the other pieces. That bounds how long hidden damage can sit.</li>
+<li><b>Software that deletes.</b> A bug in the reclaimer or the coder can destroy data faster than any disk. Bytes are freed only a day after the last record pointing at them goes, the coder frees copies only after reading its pieces back, and new storage software reaches one zone at a time.</li>
+</ul>
+<figure id="repairs"><table class="compare">
+<thead><tr><th></th><th>Rebuild onto a spare disk</th><th class="picked">Rebuild by every disk at once<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Window for a dead disk</b></td><td class="bad">{{window_slow_h}}</td><td class="picked good">{{window_fast_h}} for coded pieces</td></tr>
+<tr><td><b>Objects lost a year, as copies</b></td><td class="bad">{{lost_slow}}</td><td class="picked good">{{lost_fast}}</td></tr>
+<tr><td><b>Load it adds</b></td><td class="good">One disk busy for a day</td><td class="picked">{{repair_mb}} from every disk, much of it across zones</td></tr>
+<tr><td><b>Needs</b></td><td class="good">A spare per machine</td><td class="picked">Pieces scattered so that every disk shares extents with many others</td></tr>
+</tbody></table><figcaption>Two ways to rebuild a dead disk</figcaption></figure>
+<p>{{fig:repairs}} compares them. <b>We choose to scatter every extent's pieces over the fleet and rebuild by every disk at once,</b> because the window is what durability depends on, and scattering shrinks it from a day to well under an hour. Repair also works in order of danger: an extent missing two pieces is rebuilt before one missing one.</p>
+<div class="talk"><p><b>Interviewer:</b> A whole batch of disks starts failing, a dozen a day instead of one. What changes?</p><p><b>You:</b> The window barely moves, because the rebuild is spread over every disk, so each failure is still repaired in well under an hour. What changes is the chance that two of the dozen share an extent, which grows with the square of how many fail. Repair by danger keeps any extent from sitting short for long, and we would raise each disk's share for repair while it lasts, and pull the batch out of service before its disks die.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Losing the records.</b> Bytes without a record are as lost as bytes gone, so the records need protection of their own. Each shard's log of changes is copied continuously to cold storage, so a shard can be restored to any moment, for instance just before a bad change. And every run of bytes carries a header with its bucket, name and version, so in the worst case the records can be rebuilt by reading the extents.</li>
+<li><b>The model is too kind.</b> Disks don't fail at a steady rate, they fail more when young and when old, and a whole batch can share a fault. The arithmetic shows which knob matters, the window, not the true loss rate. The true rate comes from counting what repair finds.</li>
+<li><b>Repair floods the links between zones.</b> Rebuilding a piece reads nine others, most of them in other zones. Repair's share is capped, and it is raised only when an extent is short of two pieces or more.</li>
+<li><b>A checksum shared with the bug.</b> A checksum computed after the bytes were damaged in memory would match them. So the client's checksum is carried end to end and compared with the stored one, never only recomputed inside the store.</li>
+</ul>
+
+<h3>Large files, in parts</h3>
+<p>The largest object is {{max_object_bytes}}. Over one connection at {{stream_mb}} that takes {{one_stream_h}}, and any dropped connection in those hours starts it all again. One stream through one front end is also one machine's fault away from failing. The problem is to take a huge file quickly, survive failures part way, and still have it appear all at once, never half there.</p>
+<p>The answer is an upload in parts. {{fig:upload}} walks one. The program starts an upload and gets an id. It then sends numbered parts, many at once and through different front ends, each with its own checksum. Each part is stored like a small upload: its bytes go to open extents, and a row records where they are. A part that fails is sent again on its own, and the new row simply replaces the old one. With {{parallel_parts}} at once, at {{stream_mb}} each, the same file arrives in {{parallel_h}}, if the tenant's link can carry that, about thirteen gigabits a second. More parts help only with a faster link. A late retry of a part is harmless: whichever row commits last stands, and the finish checks each part's checksum against the one the client lists, so a part with different bytes fails the finish and is sent again. When every part is in, the program sends the list of part numbers and checksums it wants, and in one write the shard checks them, writes one object record that points at the parts' pieces in order, and removes the upload's rows. No byte is copied, so finishing a terabyte object takes as long as finishing a small one.</p>
+<figure data-figure="upload"></figure>
+<p>The detail that makes the finish safe is where the rows live. An upload's rows are keyed under the object's own name, next to its record, so they sit on the same shard. Shards never split between a name and its uploads, so the finish is one write on one shard, and a reader sees either the old object or the whole new one. The object's checksum is made from its parts' checksums, so a full download checks each part as it goes.</p>
+<figure id="parts"><table class="compare">
+<thead><tr><th></th><th>One long stream</th><th>Parts joined by copying</th><th class="picked">Parts joined by one record<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>The largest object takes</b></td><td class="bad">{{one_stream_h}}</td><td>{{parallel_h}}, then a copy of every byte</td><td class="picked good">{{parallel_h}}</td></tr>
+<tr><td><b>A dropped connection</b></td><td class="bad">Starts again from the beginning</td><td class="good">Resends one part</td><td class="picked good">Resends one part</td></tr>
+<tr><td><b>Finishing</b></td><td class="good">Nothing to do</td><td class="bad">Rewrites the whole object</td><td class="picked good">One record write</td></tr>
+<tr><td><b>Costs</b></td><td class="good">Nothing</td><td class="bad">Twice the writes</td><td class="picked">Part rows to keep, and a list of pieces per object</td></tr>
+</tbody></table><figcaption>Three ways to take a very large file</figcaption></figure>
+<p>{{fig:parts}} compares them. <b>We choose parts joined by one record write,</b> because it is the only way that is fast, resumable and costs no copy. The limit of {{max_parts}} keeps the piece list bounded, so the largest objects need parts of about a gigabyte.</p>
+<div class="talk"><p><b>Interviewer:</b> The finish call times out and the program sends it again. Can that make two objects, or none?</p><p><b>You:</b> Neither. If the first call committed, the upload's rows are gone and the record names that upload id as its source, so the shard answers the retry with the version it already made. If it didn't commit, the rows are still there and the retry does the work. Either way there is one object, and only a finish that commits replaces the old version.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Abandoned uploads.</b> A program that starts uploads and never finishes leaves parts that hold space and are seen by no list. They count against the tenant's space, and a rule abandons an upload after a number of days the bucket sets.</li>
+<li><b>Two uploads of one name at once.</b> Each has its own id and its own parts. Whichever finishes last becomes the current version, the same rule as any upload.</li>
+<li><b>Tiny parts.</b> A file sent as thousands of tiny parts makes a long piece list and slow reads, so every part but the last must be at least a few megabytes.</li>
+</ul>
+
+<h3>Listing by prefix at scale</h3>
+<p>Tenants treat names like paths and lists like folders. A list asks for names that start with a prefix, cut at the next slash, a page at a time. The largest bucket holds {{big_bucket}}, whose records fill {{bucket_shards}}, and a list must still answer a page in milliseconds and see every name just uploaded.</p>
+<p>Because records are sorted by bucket and name, every name with one prefix is a single run of neighbouring rows. A list is a scan that starts at the prefix and stops at the first name past it, crossing into the next shard when the run does. {{fig:listing}} lists one folder. Folders are not stored anywhere. When the scan meets a name with a slash after the prefix, it reports the folder up to that slash, then jumps straight to the first name that sorts after everything in that folder, so a folder of a million names costs one jump, not a million reads. Each page ends with the point to carry on from: the last name or folder returned, sealed so it can't be edited. The next page starts there, so a page is always a short scan, however deep into the bucket it is. A page also stops early once it has done its share of work, such as stepping over a long run of deleted names or reaching the end of a shard. So a short page with a carry-on point is not the end: a client keeps asking until no carry-on point comes back.</p>
+<figure data-figure="listing"></figure>
+<figure id="lists"><table class="compare">
+<thead><tr><th></th><th>Records spread by a hash of the name</th><th>A separate search index, filled after each upload</th><th class="picked">Records sorted by name, scanned in place<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>A page of one folder</b></td><td class="bad">Asks every shard and merges</td><td class="good">One query</td><td class="picked good">A scan with jumps, on one shard or two</td></tr>
+<tr><td><b>Sees a name just uploaded</b></td><td class="good">Yes</td><td class="bad">Only once the index catches up</td><td class="picked good">Yes, it reads the records themselves</td></tr>
+<tr><td><b>New names that all sort together</b></td><td class="good">Spread over every shard</td><td class="good">Spread over every shard</td><td class="picked bad">All land on one shard</td></tr>
+</tbody></table><figcaption>Three ways to answer a list by prefix</figcaption></figure>
+<p>{{fig:lists}} compares them. <b>We choose to scan the sorted records in place,</b> because it is the only way a list is both cheap and up to date, and the interviewer asked for a list to see what just arrived. The cost is the last row: names that sort together also load together.</p>
+<div class="talk"><p><b>Interviewer:</b> A tenant writes logs named by the time, tens of thousands a second. What happens?</p><p><b>You:</b> Every new name sorts after the last one, so every upload lands on the shard that holds the end of the range, and splitting it doesn't help, because the new end is again one shard. That shard caps the stream at about {{shard_ops}}. Uploads past that are slowed for that tenant only. The fix is the tenant's: put something spread first in the name, such as a hash of the source, so names land on many shards. We tell them the cap, and split hot shards at the busiest names for any pattern that isn't strictly in order.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Walking a whole huge bucket.</b> Listing every name of the largest bucket is {{big_bucket}} at {{page_keys}} a page, one page after another. For that we offer a daily file listing every object, written in the background from the shards.</li>
+<li><b>Many names deleted in a row.</b> A scan must step over deleted names until they are cleaned from the shard, so a page after a mass delete can be slow. Cleaning runs as soon as a shard sees a long run of them.</li>
+<li><b>A shard splits during a list.</b> The carry-on point is a name, not a shard or a position, so the next page finds its start in whichever shard holds that name now.</li>
+</ul>
+
+<h3>Seeing your own write</h3>
+<p>The interviewer asked that a read after a confirmed upload, overwrite or delete sees it at once. {{fig:consistency}} is the case: a program uploads <code>report.csv</code>, overwrites it, and reads it back a few milliseconds later. Since bytes are never overwritten, only the record decides which bytes a name means, so the whole question is which copy of the record a read sees.</p>
+<figure data-figure="consistency"></figure>
+<p>A shard's three replicas don't all apply a record at the same moment. A record commits once two have it, and the third may lag. A read sent to any replica, or to a cache of records by name, can get the record from before the overwrite and serve the old bytes. That is fast and spreads the load, and it breaks the promise.</p>
+<p>So reads of records go to the shard's leader, the one replica that orders every write. A leader knows it is still the leader because it holds a lease of {{lease_s}}, renewed by the other replicas, and no new leader may be chosen until the old lease has run out. While the lease holds, the leader has every committed record, so its answer is the latest. A new upload, an overwrite and a delete are all one record commit, and a list reads the same records from the same leaders, so all of them are seen at once.</p>
+<p>The bytes can still be cached, and the cache in the front ends answers {{cache_hit}} of downloads. It is safe because it is keyed by version. A version's bytes never change, so a cached entry is either exactly right for the version the record names or never asked for again. The record decides, and the record always comes from the leader.</p>
+<figure id="reads"><table class="compare">
+<thead><tr><th></th><th>Any replica, or a cache of records</th><th class="picked">The shard's leader, under a lease<span>chosen</span></th><th>A replica that first asks the leader how far it is</th></tr></thead>
+<tbody>
+<tr><td><b>Read after write</b></td><td class="bad">Not promised</td><td class="picked good">Yes</td><td class="good">Yes</td></tr>
+<tr><td><b>Cost per read</b></td><td class="good">One local read</td><td class="picked good">One read on the leader</td><td class="bad">A call to the leader, then a read</td></tr>
+<tr><td><b>Load on one shard</b></td><td class="good">Spread over three replicas</td><td class="picked">All on the leader</td><td class="good">Spread over three replicas</td></tr>
+<tr><td><b>When the leader dies</b></td><td class="good">Reads go on, maybe stale</td><td class="picked bad">That shard pauses, bounded by the {{lease_s}} lease</td><td class="bad">That shard pauses too</td></tr>
+</tbody></table><figcaption>Three ways to read a record</figcaption></figure>
+<p>{{fig:reads}} compares them. <b>We choose to read records from the shard's leader, under its lease.</b> An average shard sees {{shard_load}}, far below what a leader serves, so there is no load to spread, and a read costs no extra call. A shard that turns hot can serve reads from its other replicas the third way, each asking the leader how far it has committed and waiting to catch up before answering.</p>
+<div class="talk"><p><b>Interviewer:</b> Two programs upload the same name at the same moment, through different front ends. Which one wins?</p><p><b>You:</b> The one whose record the leader commits second. Both sets of bytes are stored safely, but the shard orders the two record writes, and the later one is the current version. No clock decides it, so there is no tie. A program that must not overwrite someone else's change uploads with <code>if-match</code> and the version it read, and the leader refuses the write if the name has moved on.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A leader dies.</b> Its shard can't take writes or answer reads until the old lease has run out and a new leader is chosen. The lease is {{lease_s}}, so the pause is bounded by it plus a moment for the vote. That is one shard of {{shards}}, and front ends retry within it.</li>
+<li><b>One object everyone reads.</b> A file that suddenly gets popular sends every download's record read to one shard's leader, past its {{shard_ops}}. Its bytes come from the cache, and each front end sends the leader at most one read of that name at a time. Every download that arrived before that read was sent takes its answer, so none misses a write confirmed before it began, and the leader sees one read per front end at a time, not one per download.</li>
+<li><b>Clocks that run fast or slow.</b> A lease is a length of time measured on each machine's own clock, never a time of day, and the leader stops serving a little before its lease ends, so a clock running slightly fast can't let two leaders serve at once.</li>
+<li><b>A confirmed upload whose answer was lost.</b> The program sees a timeout and uploads again, which makes a second version with the same bytes. Programs that care send a version condition, or an id of their own for the upload, which the record keeps.</li>
+</ul>
+<p>{{fig:failover}} shows that pause for one read: the old leader gives no answer, the other two replicas wait out its lease before choosing a new leader, and the new one, holding every committed record, answers with the latest version.</p>
+<figure data-figure="failover"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>One metadata shard, under names that all sort together</td><td>A shard near {{shard_ops}} while the average is {{shard_load}}</td><td>Slow that tenant down, split at the busiest names, advise spreading names</td></tr>
+<tr><td>Disk reads, while a zone is dark</td><td>Reads on lit disks near {{outage_share}} of what they can do</td><td>Pause repair's background share and reclaiming, grow the byte cache</td></tr>
+<tr><td>Links between zones, after a big loss</td><td>Repair traffic near its cap for hours</td><td>Rebuild the most endangered extents first, raise the cap only for them</td></tr>
+<tr><td>Disk space, as deletes outrun reclaiming</td><td>Dead bytes in sealed extents rising, disks near {{disk_fill}}</td><td>Run the reclaimer harder, add disks before the limit</td></tr>
+<tr><td>Hidden damage, if checking falls behind</td><td>Oldest unchecked extent past {{scrub_days}}</td><td>Give checking a larger share, page before the limit</td></tr>
+<tr><td>The key service</td><td>Front ends failing to unwrap data keys</td><td>Cache unwrapped keys in front ends briefly, run the key service in every zone</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Names apart from bytes.</b> Lists, consistency and cheap repair, at the cost of a second store to run and one more lookup per read.</li>
+<li><b>Nine data and six check pieces over three zones.</b> {{raw_coded}} of disk instead of {{raw_copies}}, paid for with {{degraded_amp}} of reads while a zone is dark and repair that crosses zones.</li>
+<li><b>Copies first, coding later.</b> Uploads stay simple and fast, and new bytes cost three times their size until their extent is sealed and coded.</li>
+<li><b>Repair by every disk at once.</b> A window under an hour instead of a day, at the price of repair load on every disk and every link between zones.</li>
+<li><b>Records sorted by name.</b> Lists that are cheap and current, while names that sort together share one shard's limit.</li>
+<li><b>Every record read from a leader.</b> Read after write for everything, and a pause of {{lease_s}} on a shard whose leader dies.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Extents short of one piece, and of two or more, and how long the oldest has waited.</li>
+<li>Blocks found damaged by reads and by checking, per disk model and batch.</li>
+<li>Upload and download times as tenants see them, per zone, at the slowest.</li>
+<li>Busiest shards against their limit, and tenants being slowed.</li>
+<li>Dead bytes in sealed extents, and orphans found by the reclaimer.</li>
+<li>Records whose checksum didn't match their bytes on a full read, which should always be zero.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Copies to a second region after the fact, for tenants who need to survive losing a region.</li>
+<li>A colder tier with wider codes and slower reads, and rules that move old objects there.</li>
+<li>Keeping old versions of a name, and locks that stop deletes for a set time.</li>
+<li>Telling tenants when objects arrive, so pipelines don't have to keep listing.</li>
+</ul>
+</section>

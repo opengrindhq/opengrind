@@ -1,0 +1,209 @@
+schema: 1
+scale:
+  - 'About {{dau}} open the app on a usual day, each asking for {{requests_per_user}} a day: {{rec_qps}} on average and {{peak_rec_qps}} at peak.'
+  - 'New listings come to about {{new_events_per_day}}, and each stays open for about {{event_life_days}}, so {{live_events}} are open at once, of which {{reachable_events}} are within one person''s reach.'
+  - 'A list must come back within {{latency_budget}} and shows {{shown_per_request}}. Ranking gets {{rank_budget_ms}} of it.'
+  - 'Each day shows {{impressions_per_day}}, about {{buy_pct}} get a ticket or an RSVP, and most of those people then attend.'
+  - 'Scoring every reachable event needs {{cores_all_at_peak}} at peak, against {{cores_staged_at_peak}} for the candidates.'
+clarifications:
+  - question: What should go up if this works?
+    answer: 'People attending events they chose through the app, and coming back. Clicks alone are not the goal.'
+  - question: Where are the suggestions shown?
+    answer: 'A home feed of events near the person and a This weekend list.'
+  - question: What counts as going?
+    answer: 'A ticket bought, or an RSVP for a free event, and then a scan at the door or a check-in. We sell the tickets, so we see sales, refunds and scans.'
+    figures: [labels:afternoon]
+  - question: How many people and events are there?
+    answer: 'About {{dau}} open the app each day and ask for about {{requests_per_user}}. New listings come to about {{new_events_per_day}}, and each stays open for about {{event_life_days}}.'
+  - question: How fast must a list come back?
+    answer: 'Within {{latency_budget}}, inside our servers.'
+  - question: Do we know where the person is?
+    answer: 'The city from the profile, and the live position when the app is open and the person allows it.'
+  - question: Is there anything we must never show?
+    answer: 'A policy flag marks events that may not be shown. Assume it exists.'
+  - question: Is there an existing system to beat?
+    answer: 'Today the feed lists events in the city by date. Assume nothing better exists.'
+  - question: Can we run experiments on real people?
+    answer: 'Yes, on a share of people, for as long as you need.'
+  - question: What is left out?
+    answer: 'Ticket pricing, organiser tools, payments, spam checks of listings and search.'
+approaches:
+  - id: soon-near-popular
+    name: Soon, near and popular
+    idea: 'List events in the city for the next two weeks, sorted by a mix of how soon, how near and how popular, minus ones already seen.'
+    keyInsight: 'A real baseline that needs no training. It is the fallback and the bar every model must beat in an experiment.'
+    commonMistakes:
+      - 'Presenting it as the answer instead of the baseline'
+  - id: one-click-model
+    name: One model on clicks over every event
+    idea: 'Train one model to predict clicks for a person and an event, and score every live event on every request.'
+    keyInsight: 'Right shape for ranking, but it is far too costly to score everything, clicks are the wrong label, and ids have no history.'
+    commonMistakes:
+      - 'Never working out how many events a model could score in the deadline'
+  - id: filtered-staged
+    name: Filter, retrieve by description, rank with several outputs, then rules
+    idea: 'Cut by place, dates, seats and policy. Retrieve {{ranked_per_request}} from event descriptions, friends, popular nearby and followed performers. A ranker with several outputs predicts a purchase, an attendance given a purchase, a click and a hide, combined into one score. Re-ranking adds variety and new events. Served features are logged and become the examples.'
+    keyInsight: 'The label follows from the goal and splits by when it settles, the stages follow from the deadline, and the features follow from events living days.'
+    strong: true
+    commonMistakes:
+      - 'Learning a vector for each event id'
+      - 'Forgetting that events nobody was shown have no labels'
+wrongApproaches:
+  - id: click-label
+    idea: 'Train on clicks, since they are plentiful and immediate.'
+    whyWrong: 'The model learns to recommend whatever gets opened, including far-off events and striking posters that never lead to a visit.'
+    counterexample: 'A person clicks an event across the city and never goes. A click model counts it as a success.'
+    probe: 'A person clicks an event on the far side of the city and does not go. What does your model learn from that?'
+    figures: [labels]
+  - id: wait-for-all
+    idea: 'Wait until attendance is final before training anything.'
+    whyWrong: 'Attendance settles only after the event date, so the model would learn about the world as it was weeks ago, and tickets still waiting would be ignored.'
+    counterexample: 'A holiday weekend changes what sells. A model trained only on finished attendance sees it weeks late.'
+    probe: 'A new season starts. How soon does your training see what changed?'
+    figures: [pipeline]
+  - id: score-all
+    idea: 'Score every live event with the ranking model.'
+    whyWrong: '{{live_events}} are open, and scoring them all cannot fit within {{latency_budget}}, and most lie beyond one person''s reach.'
+    counterexample: 'At the numbers given, scoring everything in reach needs {{cores_all_at_peak}} at peak.'
+    probe: 'How many events could your model score within the time you have for one list, and how many cores would that take?'
+    figures: [funnel, cores]
+  - id: id-embedding
+    idea: 'Learn a vector for every event id, as for a library of videos.'
+    whyWrong: 'An event lives about two weeks and collects only a handful of purchases in all, so an id vector learns little and nothing at all for an event just listed.'
+    counterexample: 'An act announces a date for tomorrow. It has no history, and its id vector is empty.'
+    probe: 'An event was listed ten minutes ago. What does your model know about it?'
+    figures: [vectors]
+  - id: random-rows
+    idea: 'Test on a random share of logged rows.'
+    whyWrong: 'Rows for the same event land in both training and test, so the test sees a near copy of what the model trained on, and the logs only hold what the old feed showed.'
+    counterexample: 'A model memorises one popular concert and scores well on the other rows of it.'
+    probe: 'How do you make sure the test event is one the model never trained on?'
+    figures: [shown]
+hints:
+  - level: 1
+    text: 'Before the model, what exactly counts as a recommendation that worked?'
+    when: 'They pick a model or features without saying what the label is.'
+  - level: 2
+    text: 'Which events can a person even get to, and when do you cut them?'
+    when: 'They rank before filtering, or never mention distance and dates.'
+  - level: 3
+    text: 'How many events could a large model score in the time one list has?'
+    when: 'They score everything, or never mention the deadline.'
+  - level: 4
+    text: 'An event lives a few days. What can you know about it on the first day?'
+    when: 'They learn from event ids or from past attendance alone.'
+  - level: 5
+    text: 'Your logs only hold events the old feed showed. What does that do to what a new model learns?'
+    when: 'They trust offline results, or never mention how the logs were made.'
+deepDives:
+  - question: 'Why is your label the right one, and what does it do while it waits to settle?'
+    goodAnswer: 'Rejects clicks because they reward far-off events and posters. Splits going into a purchase chance that trains after a short window and an attendance chance, for bought tickets only, that trains after the event date. The two multiply, each a chance between zero and one, with small click and hide terms. Names refunds, tickets for friends, missed scans and free events with no check-in as noise, and flags weaker labels. Samples shown-not-bought rows at a fixed ratio with weights restored, and does not treat unseen events as negatives. Names selection: labels only exist for events the old feed showed. For the push: the venue''s bought tickets would all look like no-shows, so a daily check of scans against tickets sold per venue flags the drop, those rows are held out of the attend label as unknown rather than trained as no-shows, and the venue''s events are left out of that week''s calibration read.'
+    push: 'A big venue switches its door scanners off for a weekend. What happens to your attendance label, and what do you do before the next training run?'
+    figures: [labels, pipeline, example]
+  - question: 'How do you get from every live event to one page in the time you have?'
+    goodAnswer: 'Works out that scoring everything in reach needs {{cores_all_at_peak}} at peak, against {{cores_staged_at_peak}} for the candidates, and that core time splits over cores so one list would need about {{parallel_cores_all}} working together. Filters by place, dates, seats and policy first. Uses several sources, with one for fresh events, and measures retrieval apart from ranking. Shares the deadline between stages. For the push: scoring is about {{score_staged_core_s}} a list, so doubled peak doubles the {{cores_staged_at_peak}}. Cut the candidates per list first, since retrieval already orders them, batch harder, and serve the baseline list for overflow rather than miss the deadline.'
+    push: 'Peak traffic doubles on the night a big festival is announced. What do you cut first?'
+    figures: [funnel, cores, budget]
+  - question: 'How do you rank events that have almost no history of their own?'
+    goodAnswer: 'Avoids a vector per event id because each event collects about {{buys_per_event_life}} in its life. Builds the event vector from what describes it: category, performer, venue, date, price and text, so a new event has one at once. Compares trees on content features as a second baseline against a deep model with several outputs, chosen only if it wins in an experiment within the rank budget. New people start from city, signup picks and friends, then update after a few actions. A fixed share of slots helps new events. For the push: the person vector falls back to city and signup picks, the ranker leans on event and pair features such as distance, hours to start and how popular nearby, and the no-history slice is reported apart offline and in the experiment, so a gain for regulars cannot hide a loss for them.'
+    push: '{{no_history_pct}} of the people who open the app have attended nothing yet. What does their first list rank on, and how would you know it serves them worse?'
+    figures: [vectors, heads, serve]
+  - question: 'What do your logs not show, and what do you do about it?'
+    goodAnswer: 'Events never shown have no row, so the model cannot learn about them. Names position bias and selection bias. Gives the model the position when training and fixes it at serving. Runs a small randomized slot whose chances are logged and used as weights, within a budget. Splits the test by event, not by row. Tracks the sold-out guardrail because a full room looks like a failure. For the push: without the slot nothing new teaches the model about events the old feed never showed, so the feed narrows. Shrink its share or draw it from a narrower pool, such as nearby events in the person''s categories, with each pick''s chance still logged, and set the share by an experiment that weighs its cost in attendance against the variety guardrail.'
+    push: 'Product sees that people hide the randomized slot far more often than the others and wants it gone. What do you lose, and what would you offer instead?'
+    figures: [shown, example]
+followUps:
+  - question: 'A new person opens the app with no history. What do they see?'
+    goodAnswer: 'Popular events in their city and their signup picks, quickly updated from the first few actions through features computed at request time. Friends who are going also help.'
+  - question: 'Seats are almost gone for an event. How does that affect the list?'
+    goodAnswer: 'Seats left and sales rate are fresh features read at request time with a stale limit of {{seat_age_s}}. Re-ranking may add urgency items. The sold-out share is a guardrail.'
+  - question: 'The product team wants fewer events from one organiser in a list. Where does that go?'
+    goodAnswer: 'A re-ranking rule, not a retrained model, so it can be changed and tested quickly.'
+  - question: 'How long must an experiment run, and why?'
+    goodAnswer: 'For {{experiment_days}} at least, split by person, and the main read waits until the events bought late in the test have happened, because attendance is the goal. Stop early on hide taps or latency.'
+  - question: 'What breaks first as the number of cities and events grows?'
+    goodAnswer: 'Ranking cost at peak, then the filter index. Cut candidates before shrinking the model, batch on the model servers, and shard the index by city.'
+rubric:
+  - dimension: framing
+    strong: 'Asks what the business wants to move, turns it into a prediction of going with a label split into a fast buy part and a slow attend part, and names metrics offline, online and as guardrails. Rejects clicks for a reason.'
+    weak: 'Starts with a model. Uses clicks or accuracy without asking what success means.'
+  - dimension: dataAndFeatures
+    strong: 'Explains how a shown event becomes a labelled example, how negatives are sampled and weighted, which features must be fresh, why features are logged at show time, and how things that live days are described by content and similar past events.'
+    weak: 'Lists features with no source or freshness. Learns from event ids. Builds training data from today tables. Never mentions where labels come from.'
+  - dimension: modelChoice
+    strong: 'Starts from a baseline, filters before ranking, works out how many events can be scored and the cores needed, splits retrieval from ranking, and compares trees with a deep model with several outputs combined by tunable weights.'
+    weak: 'One model over every event, or a model named from memory with no reason for it.'
+  - dimension: evaluation
+    strong: 'Separates offline gates from an experiment split by person that runs long enough for the event date, with a main metric and guardrails. Knows the logs only show what the old feed chose, handles position, keeps a small randomized slot with logged chances, and holds out whole events.'
+    weak: 'Judges by offline accuracy on shuffled rows alone, has no guardrails, or trusts logged data as if every event had an equal chance.'
+  - dimension: servingAndMonitoring
+    strong: 'Meets the deadline with stages and batching, handles new events and new people, names drift and how they would see it with a cadence, and says how they fall back when a model or a feature fails.'
+    weak: 'Treats the model as finished once trained. No plan for new events, seasons or a missing feature.'
+  - dimension: communication
+    strong: 'Leads from goal to label, features, stages, evaluation and monitoring, checks in at natural points, and keeps the board and the talk in step.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - two-tower
+  - cold start
+  - position bias
+  - exploration
+  - content-based
+  - show-up rate
+safeWords:
+  - {for: two-tower, say: a way to find events near a taste}
+  - {for: cold start, say: a person or event with nothing logged yet}
+  - {for: position bias, say: where an event was shown}
+  - {for: exploration, say: showing some events the model is unsure of}
+  - {for: content-based, say: using what describes an event}
+  - {for: show-up rate, say: the share of ticket holders who attend}
+interviewerNotes: >-
+  Most candidates jump to a model or to the video recommender they know. Let them, and see whether they come back to what is different here: events live days, so ids carry no history, and place and date cut the pool before any model. Spend about six minutes on framing, nine on data and labels, ten on the model and stages, eleven on the deep dive, and six on evaluation and monitoring. The strongest signals are the label split by when it settles, the sum that forces stages, logging features at show time, and knowing the logs only hold what the old feed showed. Push on whichever they skip. Keep the last minutes for evaluation and monitoring, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the goal and work backwards. The business wants people at events, so a recommendation worked if the person went, not if they clicked. Going settles late, so the label splits into a quick buy part and a slow attend part. Then ask what can be known about an event that lives a few days: only what describes it. Place and date cut the pool by about fifty before any model, and a sum on cores shows why even the rest needs stages. Everything else is keeping data honest: features as served, and the logs only show what the old feed chose.
+  prerequisites:
+    - 'What a label and a training example are'
+    - 'What an embedding is, and that close vectors mean similar things'
+    - 'The difference between offline evaluation and an A/B test'
+    - 'What data leakage is'
+  analogies:
+    - 'A concierge who first drops the places too far or closed, then suggests from what a guest liked before.'
+    - 'A restaurant that only seats guests at its best tables learns nothing about the others. A randomized slot seats a few guests elsewhere.'
+  lesson:
+    - ask: 'One person opens the app and asks for a list. What can the simplest list be, and what should go up if recommendations work?'
+      goal: 'Follows one list from the app through the API to the event index, names the plain list that needs no training (events in reach, sorted by how soon, near and popular, minus ones seen) as the bar and the fallback, and says success is people going to events and coming back, not clicks.'
+      figures: [diagram:start]
+    - ask: 'Here is one afternoon. What would each label call a success, and what must the app log so a model can learn it?'
+      goal: 'Rejects clicks because they reward far-off events and posters, picks going split into a buy part and an attend part for bought tickets, and says every shown list is logged with a request id that later buys, RSVPs and door scans carry.'
+      figures: [diagram:log, labels]
+    - ask: 'How do the logs become examples a model can learn from, given that some labels are not final yet?'
+      goal: 'Joins each shown event by request id to the features the ranker served, never looked up later because seats left would show the sell-out that came after, trains the buy part after a short window and the attend part only after the event date, and keeps sampled negatives with their weights.'
+      figures: [diagram:served, pipeline, example, load]
+    - ask: 'How many events could a large model score in the time one list has?'
+      goal: 'Works out how many cores scoring everything would take against scoring {{ranked_per_request}}, filters by place, dates, seats and policy first, and splits the rest into retrieval and ranking with a share of the deadline each.'
+      figures: [diagram:find, cores, funnel, budget]
+    - ask: 'What can a model know about an event that was listed this morning?'
+      goal: 'Uses what describes the event and similar past events, not an id, because each event collects only about {{buys_per_event_life}} in its life, so a new event gets a vector the moment it is listed.'
+      figures: [diagram:find, vectors]
+    - ask: 'What should the ranker predict, and how do several predictions become one order?'
+      goal: 'Predicts the buy and the attend chances plus small click and hide terms, reads fresh facts such as seats left at request time, and multiplies buy by attend because each is a chance between zero and one.'
+      figures: [diagram:score, heads]
+    - ask: 'The same event sits first in one list and tenth in another. What do the logs tell you, and what do they miss?'
+      goal: 'Names where an event was shown and events never shown as causes, gives the model the position and fixes it at serving, and has the re-ranking rules place a randomized slot in a small share of lists whose chance is logged and used as a weight.'
+      figures: [diagram:rules, shown]
+    - ask: 'Walk one request through every part, then one day of learning.'
+      goal: 'Walks both flows and says where the two halves meet: the feature store and event index kept fresh by stream jobs, the event log, the model registry and the embeddings rebuilt with each model.'
+      figures: [diagram:learn, serve, learn]
+    - ask: 'Your new model wins offline. What happens before everyone gets it?'
+      goal: 'Runs an experiment split by person, long enough for the event date, with a main metric and guardrails, after offline gates and a shadow run.'
+    - ask: 'The ranking model stops answering on a busy evening. What does the person see?'
+      goal: 'Says the API stops waiting after ranking''s share of the time and sends the plain list from the event index, so the person still gets events on time, and names the stale feature or missing model that would trigger it.'
+      figures: [diagram:start, fallback]
+
+  practiceVariants:
+    - change: 'The goal becomes how many people attend with a friend.'
+      teaches: 'A pair-level label and friends as a first-class feature.'
+    - change: 'Recommend online events with no place.'
+      teaches: 'The filter loses distance, the pool grows, and time zones replace travel time.'
+    - change: 'Recommend events for one large festival with many stages.'
+      teaches: 'A schedule makes events overlap, so the page must avoid clashes.'

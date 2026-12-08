@@ -1,0 +1,26 @@
+import heapq
+
+
+def earliest_arrival(n: int, edges: list[list[int]], periods: list[int], src: int, des: int) -> int:
+    # Wrong on purpose: always waits a full period, even when the arrival is already on a multiple.
+    adj = [[] for _ in range(n)]
+    for u, v, w in edges:
+        adj[u].append((v, w))
+        adj[v].append((u, w))
+    inf = 1 << 62
+    best = [inf] * n
+    best[src] = 0
+    heap = [(0, src)]
+    while heap:
+        t, u = heapq.heappop(heap)
+        if t > best[u]:
+            continue
+        if u == des:
+            return t
+        p = periods[u]
+        leave = t if u == src else t + p - t % p
+        for v, w in adj[u]:
+            if leave + w < best[v]:
+                best[v] = leave + w
+                heapq.heappush(heap, (leave + w, v))
+    return -1

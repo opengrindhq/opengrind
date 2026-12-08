@@ -1,0 +1,345 @@
+schema: 1
+clarifications:
+- question: Do we take payment or issue tickets?
+  answer: No. The airline only places passengers and records what each seat was sold for. Payment and printed tickets are
+    out of scope.
+- question: Do flights have dates, times or routes?
+  answer: No. A flight is an id and an aircraft model. Nothing reads a clock.
+- question: Can a passenger choose a particular seat?
+  answer: No. The lowest free seat in the cabin is always given.
+  figures: [scan:seats]
+- question: Can a flight sell more seats than it has, to allow for no-shows?
+  answer: No. A seat is sold to one passenger at most, and the count of seats is the limit.
+- question: Do I need a record for each passenger, with an id or contact details?
+  answer: No. A passenger is only a name, and one name has at most one booking on a flight.
+- question: How many flights and seats can there be?
+  answer: A few hundred flights with a few hundred seats each at most. A scan over a flight's seats is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two sales of the last seat, but do not
+    build for it.
+- question: Should I write a main program or a demo?
+  answer: Not here. The tests call the Airline class directly.
+entities:
+- class: Airline
+  responsibility: The front door the tests call. It passes each call along and turns nothing into each method's empty answer,
+    and holds no rule of its own.
+- class: Schedule
+  responsibility: Knows the aircraft models and the flights, and runs every rule for who may be booked. It looks up the rule
+    that prices a refund but never chooses a seat.
+- class: Flight
+  responsibility: One flight with its own seats, its prices and its bookings in the order they were made. It picks the lowest
+    free seat and does the seat bookkeeping.
+- class: Aircraft
+  responsibility: A model's seat map as a plan. It makes a fresh list of seats for each flight and remembers nobody.
+- class: Seat
+  responsibility: One place on one flight, with its name, its cabin and whether it is taken.
+- class: Booking
+  responsibility: One sale as it was made. It keeps the passenger, the seat, the fare type and the exact price paid, so nothing
+    later can change it.
+- class: FareRule
+  responsibility: The rule for how much of a payment comes back, as one replaceable part with a single method. In Python it
+    can be duck typing rather than a class.
+  optional: true
+- class: Flex
+  responsibility: Refundable. It gives back everything that was paid.
+  optional: true
+- class: Saver
+  responsibility: Mostly non-refundable. It gives back a quarter of what was paid, rounded down.
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: Airline keeps a map of seats and a map of bookings, and each method does its own work inline.
+  keyInsight: It passes the first stage, which is why people stop here. Every later rule is copied into book and into the
+    way out.
+  commonMistakes:
+  - One taken flag for a seat name shared by every flight on a model.
+  - The price looked up when it is needed instead of stored on the booking.
+- id: textbook-nouns
+  name: A class for every noun
+  idea: Passenger, Leg, Cabin, Seat with a subclass for each cabin, Ticket and Payment, drawn before any rule is known.
+  keyInsight: Many boxes, but the decision that matters, where the seats of one flight live, has no home. Seat subclasses
+    differ only by a word.
+  commonMistakes:
+  - A Passenger class with a name and no behaviour.
+  - Payment and routes modelled although the interviewer said to leave them out.
+- id: flight-owns-its-seats
+  name: A plan on the aircraft and the state on the flight
+  strong: true
+  idea: An aircraft model only makes a list of seats. Each flight gets its own list, its own prices and its bookings in order.
+    A schedule runs the rules, and a fare type is a small rule object. A booking keeps its seat and the price it was sold
+    at.
+  keyInsight: The seat map is a plan and the sales are per-flight state, so two flights can never sell from one pool. Keeping
+    seats in the order they are handed out makes choosing a seat one scan, and keeping bookings in order makes later moves
+    deterministic.
+  commonMistakes:
+  - Looping a map of bookings whose order differs between languages.
+  - A refund rule that reads the current price instead of what was paid.
+wrongApproaches:
+- id: shared-seat-map
+  idea: Keep the taken flag on the seats of the aircraft model, and let every flight on that model use them.
+  whyWrong: Flights share state they should not. A sale on one flight uses up a seat on every other flight with the same model.
+  counterexample: Two flights fly the same model, which has one economy row. Four passengers fill the economy cabin on the
+    first flight. How many economy seats does the second flight show?
+  probe: Where does the taken flag for seat 2A of one particular flight live?
+  figures: [classes:base]
+- id: price-lookup-later
+  idea: Store only the seat on a booking and look the price up when it is needed.
+  whyWrong: A later price change rewrites history. The booking no longer lists the fare it was sold at, and anything worked
+    out from it is wrong.
+  counterexample: A passenger buys at 9000 and the price is then set to 12000. What does the booking show now?
+  probe: What does a booking remember about the sale, and what does it look up when asked?
+  figures: [booking]
+- id: rules-by-name
+  idea: Keep the fare type as a word and decide the refund with a chain of if statements on that word inside the cancel method.
+  whyWrong: Every new kind of fare edits the way out, and the same word gets tested in several places.
+  counterexample: A new kind of ticket arrives with a rule of its own for what happens when a booking is dropped. Count the
+    methods you have to open.
+  probe: If the refund rule for one kind changed tomorrow, which methods would you edit?
+  figures: [refunds]
+- id: take-before-checking
+  idea: Pick a seat and mark it taken, then check whether the passenger already has a booking.
+  whyWrong: A request that should change nothing has already used up a seat.
+  counterexample: Book passenger A, then book A again on the same flight. The second call returns the empty string. How many
+    seats are free now?
+  probe: After a booking that is turned away, what has changed on your flight?
+  figures: [booking]
+- id: seat-subclass-per-cabin
+  idea: Make a seat subclass for each cabin.
+  whyWrong: They have no behaviour of their own. A cabin is a word, and a class per word adds types without adding meaning.
+  counterexample: A new cabin arrives with its own rows. What do you write, and how many places change?
+  probe: What does a business seat do that an economy seat does not?
+  figures: [classes:base]
+- id: float-money
+  idea: Hold prices and refunds as decimals.
+  whyWrong: Floats round differently in each language, and a refund is rounded down in whole cents.
+  counterexample: A payment of 3 cents with a quarter coming back. What whole number does your code give?
+  probe: What type holds a price, and what does a quarter of 10001 give?
+  figures: [refunds]
+hints:
+- level: 1
+  text: Which single place in your code knows whether a particular seat on a particular flight is taken?
+  when: Their classes are drawn or written but seat state is spread over several of them.
+- level: 2
+  text: A model's seat map is only a plan. What happens to two flights on one model if they use the same seats?
+  when: They keep the taken flag on something every flight shares.
+- level: 3
+  text: Give each flight its own list of seats, made fresh from the plan, so one flight cannot touch another.
+  when: They see the problem but not how to split the plan from the state.
+- level: 4
+  text: Keep the seats in one list in the order you would hand them out. Then choosing a seat is a single scan for the first
+    free one in the cabin.
+  when: Choosing a seat is still a tangle of branches by cabin and row.
+- level: 5
+  text: Run every check before the first change, so a refused request leaves nothing to put back.
+  when: A request that is turned away has already used a seat or written a line.
+- level: 6
+  text: When a rule differs by kind, give each kind its own small object with one method, instead of testing its name in several
+    methods.
+  when: A switch on a name shows up in more than one method.
+deepDives:
+- question: Two flights fly the same aircraft model. Walk me through what happens when the last economy seat is sold on one
+    of them.
+  goodAnswer: Only that flight's list of seats changes. Each flight made its own copy from the model's plan, so the other
+    flight still shows its seats free. The plan holds no taken flags.
+  stage: seats
+  push: >-
+    The airline adds a third flight on that model an hour later. Which seats does it start with, and where did it get them?
+  figures: [classes:base]
+- question: Walk me through a booking when the passenger already has a seat on the flight. What has changed when it returns?
+  goodAnswer: Nothing. The checks run before any seat is marked taken, so a refused request uses no seat and writes no booking,
+    and the outer class returns the empty string.
+  stage: seats
+  push: >-
+    The cabin named is not one of the two. Which check turns it away, and has any seat been read or marked by then?
+  figures: [booking, passenger]
+- question: Where does the rule lowest row first, then letter live, and how many places would change if it changed?
+  goodAnswer: In the order of the flight's seats list, which the aircraft builds once. The scan takes the first free seat
+    in the cabin, so changing the order changes one place.
+  stage: seats
+  push: >-
+    The airline now wants window seats handed out first within a cabin. Show me the one place that changes.
+  figures: [scan]
+- question: Two passengers book the last seat of a cabin at the same moment. What goes wrong and how would you protect it?
+  goodAnswer: Both scan, see the same seat free and take it, so two bookings share a seat. Finding and taking a seat is one
+    method of the flight, so one lock for each flight around it and the other methods that read or write that flight is enough.
+    The reference itself has no lock.
+  stage: seats
+  push: >-
+    Your lock is on each flight. A trip books two flights at once. In what order are the two locks taken, and why?
+  figures: [booking]
+- question: A price changes after a passenger has bought. What does the booking show, and why?
+  goodAnswer: The price it was sold at. The booking stores the number as a plain value when it is made, and a later price
+    change replaces only the entry in the flight's map.
+  stage: fares
+  push: >-
+    A refund is worked out a month later, after two price changes. Which number does the rule read, and from where?
+  figures: [booking, refunds]
+- question: How do you work out a refund, and where does that rule live?
+  goodAnswer: The schedule looks up the rule named on the booking and asks it about the amount that booking paid. Flex returns
+    all of it and saver returns paid times 25 divided by 100 in whole numbers. A booking made without a fare has no rule and
+    gets 0.
+  stage: cancel
+  push: >-
+    A new fare type keeps a fixed fee back. Which classes do you open, and which stay closed?
+  figures: [refunds, classes:cancel]
+- question: A passenger cancels and then books again. Which seat do they get, and where do they stand in the booking order?
+  goodAnswer: The lowest free seat, as for anyone. They are removed from the map on cancel and added at the end on the new
+    booking, so they count as newly booked.
+  stage: cancel
+  push: >-
+    Why must the bookings be kept in the order they were made, and what would a plain hash map do to a later swap?
+  figures: [passenger, reseat]
+- question: How do you move a flight's passengers to a new seat map without losing anyone if it does not fit?
+  goodAnswer: Count each cabin's bookings against the new cabin's seats first and return -1 if any cabin is short, while nothing
+    has changed. Then replace the seats and walk the bookings in booking order, giving each the lowest free seat of its cabin.
+    Fares and refunds do not change.
+  stage: swap
+  push: >-
+    The new model has more seats in total but one fewer in business. What does your swap return, and what has moved?
+  figures: [reseat, classes:swap]
+followUps:
+- question: The airline swaps the aircraft on a flight for another model. What happens to the passengers?
+  goodAnswer: The flight replaces its own seats with a copy of the new plan after checking every cabin fits, and each booking
+    keeps its fare and gets a new seat in booking order. No other flight is touched.
+  twist: swap
+  figures: [reseat, classes:swap]
+- question: A flight is cancelled by the airline. What happens to its bookings?
+  goodAnswer: Every booking is removed in one step and refunded in full, whatever the fare, and the flight stops selling.
+    The fare's own refund rule is for a passenger's cancellation, so the airline's one is a separate rule.
+  twist: cancel-flight
+  figures: [refunds]
+- question: A premium economy cabin is added between business and economy. What changes?
+  goodAnswer: A cabin is a word with a place in an ordered list, so it is one more entry. Row numbering and the list of valid
+    cabins both read that list. The row count for it reaches the top of the API, where a second call keeps today's callers
+    working.
+  twist: premium-cabin
+  figures: [scan]
+- question: A new fare type refunds everything except a fixed change fee. How do you add it?
+  goodAnswer: A new fare rule class that returns the payment less the fee, never below 0, and one more name where the rules
+    are kept. Booking, seats and the swap do not change.
+  twist: change-fee
+  figures: [refunds]
+- question: A trip can have two legs, and the passenger must hold a seat on both or neither. How would you do it?
+  goodAnswer: Check that both legs can sell before taking a seat on either, so a refusal leaves nothing to undo. Each leg
+    stays an ordinary flight, and a refund sums over the legs. With threads, take the two flight locks in a fixed order.
+  twist: connecting-legs
+  figures: [booking]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A full cabin never spills into the other, a refused booking changes nothing, and two flights on one model keep
+    separate seats. Each guards a rule that is easy to break silently.
+  figures: [scan]
+rubric:
+- dimension: modelling
+  strong: Finds the flight as the owner of seats and bookings, the aircraft as a plan, and the booking as a record with the
+    seat and the price paid. Keeps the passenger as a name.
+  weak: Taken flags on the model, a Passenger class with no behaviour, or one class that does everything.
+- dimension: extensibility
+  strong: A new fare type is a new rule class and one more name, a new cabin is one more entry, and they can say which classes
+    stay untouched.
+  weak: Each new rule is another branch in book or cancel; a twist means editing the booking, the refund and the seats together.
+- dimension: correctness
+  strong: Refused requests change nothing, the lowest-seat order holds, a swap checks every cabin before moving anyone, and
+    refunds are whole cents rounded down from what was paid.
+  weak: A seat used up by a refused booking, a refund worked out from today's price, a swap that half-moves, or float money.
+- dimension: codeQuality
+  strong: Small classes named after their jobs, a file each where the language allows it, one place for each rule, and empty
+    answers only at the outer class.
+  weak: Long methods with copied checks, empty strings and -1 passed between inner classes, names that don't say what a thing
+    does.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer
+    does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks the questions that decide where a seat's state lives first, says what each class won't do, and names what is
+    left out.
+  weak: Codes in silence, or talks about payment and routes nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- optimistic
+- versioned
+- FareRule
+- Flex
+- Saver
+- Schedule
+- premium
+- connecting
+- change fee
+interviewerNotes: 'The marks are in two places: whether each flight owns its own seats while the aircraft stays a plan, and
+  whether a booking keeps the seat and the exact price it was sold at. Most candidates start with a Passenger class and seats
+  that live on the model; let them say it, then ask what happens to a second flight on the same model, and move on. Save ten
+  minutes for twists: the aircraft change shows whether the seats really belong to the flight, and the new fare type shows
+  whether a rule is one replaceable part. In an implementation round, keep to the stage that is open: don''t hint at prices,
+  cancelling or an aircraft change early, and when a stage''s tests pass, give the next stage in a sentence or two. If their
+  code passes but the taken flag sits on the model''s seats, the twists are where they find out; don''t tell them before.
+  A candidate who asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from what must never happen: a seat sold twice. A seat is only sold on one flight at a time, so the state
+    of a seat belongs to the flight, not to the model of plane. The model is a plan you copy from. Keeping the copy''s seats
+    in the order you would hand them out makes choosing a seat one scan. The second idea is memory: a booking must keep what
+    it was sold for, so store the price on the booking and never look it up again. The last idea is a rule that differs by
+    kind, which becomes a small object so a new kind is a new class.'
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  - A map that remembers the order things were added in
+  - Whole-number division and rounding down without floats
+  analogies:
+  - An aircraft model is a printed seating chart. Each flight gets its own photocopy and ticks seats off on that copy, so
+    ticking one flight's copy never marks another's.
+  - A receipt keeps the price paid. Looking at the shop's price board later does not change what the receipt says.
+  practiceVariants:
+  - change: A new cabin sits between business and economy.
+    teaches: Cabins as data in an ordered list, not as branches or subclasses.
+  - change: A new kind of ticket refunds everything except a fixed fee.
+    teaches: A rule as a small replaceable object, so a new kind is a new class.
+  - change: A trip over two flights must be held on both or neither.
+    teaches: Check everything first, then change everything, so a refusal leaves nothing to undo.
+  lesson:
+    - ask: >-
+        A passenger books an economy seat at a saver fare. Follow that one call through the classes, and say who turns away which bad request and when the seat is taken.
+      goal: >-
+        Says every check runs before any seat is marked, so a refused booking changes nothing, and the flight takes the seat and writes the booking in one step.
+      figures: [booking]
+    - ask: >-
+        Open the aircraft and the flight. Two flights fly the same aircraft model. What does each flight need to remember, and what can they share?
+      goal: >-
+        Says the model is a plan of seats with no taken flags, and each flight keeps its own copy of the seats and its own bookings.
+      figures: [booking]
+    - ask: >-
+        An economy passenger arrives while the first two economy seats are taken. Which seat do they get, and how does your code find it?
+      goal: >-
+        Keeps the seats in the order they are handed out, so choosing is one scan that stops at the first free seat of the cabin.
+      figures: [scan]
+    - ask: >-
+        What can happen to one passenger on one flight, call by call?
+      goal: >-
+        Says every call has an answer whether the passenger is booked or not, and that booking twice or cancelling twice changes nothing.
+      figures: [passenger]
+    - ask: >-
+        Fares arrive, and the price can change after a passenger has bought. What did that change touch, and what does their booking show?
+      goal: >-
+        Says the booking stores the price it was sold at as a plain number, so a later price change touches no earlier sale.
+      figures: [classes:fares, booking]
+    - ask: >-
+        A passenger cancels. What did that change touch, how much comes back for each fare type in whole cents, and where does that rule live?
+      goal: >-
+        Works out each refund with whole numbers rounded down, and puts the rule on the fare type, which the booking names, not in a switch inside cancel.
+      figures: [classes:cancel, refunds]
+    - ask: >-
+        The aircraft on a flight is swapped for another model. What did that change touch, and how do you move everyone without losing anyone if it doesn't fit?
+      goal: >-
+        Counts each cabin's bookings against the new seats before moving anyone, then reseats in booking order, each to the lowest free seat of their cabin.
+      figures: [classes:swap, reseat]
+safeWords:
+  - {for: "strategy", say: "a rule kept as its own part"}
+  - {for: "optimistic", say: "checking nothing changed before writing"}
+  - {for: "versioned", say: "with a count of changes"}
+  - {for: "FareRule", say: "the rule a fare type follows"}
+  - {for: "Flex", say: "the fare that refunds everything"}
+  - {for: "Saver", say: "the cheaper fare"}
+  - {for: "Schedule", say: "the part that runs the booking rules"}
+  - {for: "premium", say: "a new cabin"}
+  - {for: "connecting", say: "a trip of two flights"}
+  - {for: "change fee", say: "a fixed amount kept back"}

@@ -1,0 +1,3 @@
+Design a system that runs many data pipelines made of Spark jobs, where each job can only start after the jobs it depends on have produced their outputs. Data teams define these pipelines as graphs, and the scheduler decides when each job runs, retries failed ones, and keeps track of which runs succeeded.
+
+Hundreds of teams submit pipelines every day, some with thousands of steps, and a wrong order can silently publish incomplete data. Walk me through how a pipeline graph is stored and validated, how ready jobs are dispatched to the cluster without overloading it, how failures and partial reruns are handled, and how a team can see why a job is waiting.

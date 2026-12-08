@@ -1,0 +1,289 @@
+schema: 1
+
+clarifications:
+  - question: 'Do customers have accounts, ages or licences?'
+    answer: 'No. A customer is only a name on a reservation. Nothing else about them is stored.'
+  - question: 'Do we take payment or a deposit?'
+    answer: 'No. The system only works out what a reservation costs. Payment is out of scope.'
+  - question: 'Can a car be removed, or change its class?'
+    answer: 'No. Once a car is added it stays, and its class never changes.'
+  - question: 'Are there opening hours or times of day at a branch?'
+    answer: 'No. A branch is only a name, and everything is in whole days.'
+  - question: 'How many cars and reservations can there be?'
+    answer: 'A few hundred cars and a few thousand reservations at most. A loop over a car and its reservations is fine.'
+  - question: 'Will calls come from several threads at once?'
+    answer: 'The tests call one method at a time. Be ready to say what would break with two customers booking the last car, but do not build for it.'
+  - question: 'Should I write a main program or a demo?'
+    answer: 'Not for the tests. They call the CarRental class directly.'
+
+entities:
+  - class: CarRental
+    responsibility: 'The front door the tests call. It passes each call along and turns nothing into each method answer, and holds no rule of its own.'
+  - class: Fleet
+    responsibility: 'Owns every car by plate and the branches that have had one. It finds the free cars of a class at a branch, in plate order, and says where a car is.'
+  - class: Car
+    responsibility: 'One car with its class, its branch now and every reservation made on it. It answers whether it is free for a range of days, so that rule lives in one place.'
+  - class: Bookings
+    responsibility: 'Makes reservations, numbers them and moves them through their states: booked, picked up, returned or cancelled. It asks the fleet for a free car and never tests days itself.'
+  - class: Reservation
+    responsibility: 'One promise of a car for a range of days, with its state. It says whether it is live and whether it overlaps a range.'
+  - class: Pricing
+    responsibility: 'The day rate of each class and the list of rules in order. It turns a class and a range of days into cents and knows nothing about cars or customers.'
+  - class: PriceRule
+    responsibility: 'The shape of one rule that takes the total so far and returns a new total. In Python it can be duck typing rather than a class.'
+    optional: true
+  - class: WeekendRule
+    responsibility: 'Adds the extra percent for each weekend day, rounding the price of one day down.'
+    optional: true
+  - class: LongStayRule
+    responsibility: 'Takes a percent off the whole total of a stay that is long enough, rounding down.'
+    optional: true
+
+approaches:
+  - id: one-class
+    name: 'Everything in the class the tests call'
+    idea: 'CarRental keeps a list of cars and a list of reservations, and each method loops and checks days inline.'
+    keyInsight: 'It passes the first stage, which is why people stop here. The overlap test is copied into reserve, available and cancel, and every price rule becomes another branch.'
+    commonMistakes:
+      - 'The overlap test written twice, once with less than and once with less than or equal.'
+      - 'A price stored when the booking is made.'
+  - id: class-counts
+    name: 'Count free cars for each class and branch'
+    idea: 'Keep a number per class and branch, take one away on reserve and give it back on cancel.'
+    keyInsight: 'It looks cheap but a count has no days in it. It cannot say that a car is free from day 3 while it is held until day 3.'
+    commonMistakes:
+      - 'No way to tell which car a reservation holds.'
+      - 'Back to back bookings refused because the count is already zero.'
+  - id: car-owns-its-days
+    name: 'A car answers for its own days, and pricing is a list of small rules'
+    strong: true
+    idea: 'A fleet owns the cars and a car keeps the reservations made on it. One overlap test on a reservation decides if a car is free. A bookings class makes reservations and moves them through their states, and pricing runs a list of rules that each adjust a total.'
+    keyInsight: 'The promise is to a car, so the car must answer whether it is free, and booking, cancelling and returning all use that one rule by changing a state. Pricing is the other thing that keeps changing, so give each rule its own class with one method.'
+    commonMistakes:
+      - 'A cancelled reservation deleted from the map, so ids repeat.'
+      - 'The car chosen in hash order, so two languages disagree.'
+
+wrongApproaches:
+  - id: counts-only
+    idea: 'Keep a count of free cars per class and branch, and change it on every reserve and cancel.'
+    whyWrong: 'A count cannot say which days are taken, so it cannot tell a clash from two bookings that only touch.'
+    counterexample: 'One car. Book it for days 0 to 2, then ask for days 2 to 4. A count says none left. What should happen?'
+    probe: 'How does your code know whether the car is free on day 2?'
+    figures: [overlap]
+  - id: inclusive-end
+    idea: 'Treat the end day as held, so a booking from 0 to 2 holds days 0, 1 and 2.'
+    whyWrong: 'The spec says the end day is not included. With it, every handover day is a clash and a second car is needed.'
+    counterexample: 'One car, booked from day 0 to 3. A second customer wants it from day 3. Do they get it?'
+    probe: 'What does your overlap test say about a range that starts exactly where another one ends?'
+    figures: [overlap]
+  - id: price-stored-at-booking
+    idea: 'Work out the price when the reservation is made and store it on the reservation.'
+    whyWrong: 'The price follows the rate in force when it is asked for, so a stored number goes stale as soon as a rate changes.'
+    counterexample: 'A reservation is made, then the rate for its class is raised. What does a quote now say, and what should it say?'
+    probe: 'Where does your quote get the day rate from, and when is it read?'
+    figures: [classes:pricing]
+  - id: delete-on-cancel
+    idea: 'Remove a cancelled reservation from the map, and number the next one by the map size.'
+    whyWrong: 'Ids then repeat, and a cancelled reservation can no longer be told apart from one that never existed.'
+    counterexample: 'Make R-1 and R-2, cancel R-1, and reserve again. Which id does the third get?'
+    probe: 'After a cancel, what does your code know about that reservation?'
+    figures: [reservation]
+  - id: subclass-per-class
+    idea: 'Model Economy, Suv and Van as subclasses of a Vehicle class.'
+    whyWrong: 'They differ only by a name that the rate already looks up, so each subclass adds a type and no behaviour.'
+    counterexample: 'A new kind of car arrives. How many classes do you add, and what do they do that a name does not?'
+    probe: 'What does a Van object do that a Suv object does not?'
+    figures: [classes-map]
+
+hints:
+  - level: 1
+    text: 'Which single place in your code says whether a car is free for a range of days?'
+    when: 'Their classes are drawn but the overlap test is repeated in several methods.'
+  - level: 2
+    text: 'Two ranges clash when each starts before the other ends. Can you write that once and try its edges, such as a range that starts where another ends?'
+    when: 'They are unsure how to compare dates, or back to back bookings are refused.'
+  - level: 3
+    text: 'The promise is to one car, not to a class. Where would a car keep what has been promised on it?'
+    when: 'They count cars instead of holding reservations.'
+  - level: 4
+    text: 'When a reservation is cancelled, does it still hold its days? What would you change so it stops, without deleting it?'
+    when: 'A cancel removes the reservation, or a cancelled one still blocks the car.'
+  - level: 5
+    text: 'Look at the method that makes a reservation. Does it test days itself, or does it ask the part that owns the answer?'
+    when: 'The method that makes a reservation has grown long or repeats the overlap test.'
+
+deepDives:
+  - question: 'Walk me through a reserve that finds no free car. What has changed when it returns?'
+    goodAnswer: 'Nothing. The customer check and the search for a free car both run before any reservation, id or list is touched, so a refused request uses no number and leaves every car as it was.'
+    stage: booking
+    push: >-
+      The customer name is empty and no car is free either. Which check answers, and has a reservation number been used?
+    figures: [reserve]
+  - question: 'Show me your overlap test, and say what it does for a booking that ends on day 3 and one that starts on day 3.'
+    goodAnswer: 'Each starts before the other ends, with strict comparisons. Touching ranges do not clash, so one car serves both.'
+    stage: booking
+    push: >-
+      A cancelled booking on that car covers the same days. Where does your test skip it, and what goes wrong if it doesn't?
+    figures: [overlap]
+  - question: 'Two customers book the last car at the same moment. What goes wrong and how would you protect it?'
+    goodAnswer: 'Both see it free and both add a reservation, so it is promised twice. Finding a free car and adding the reservation must be one step, so one lock around the public methods, readers too. A lock for each car works if the free check is repeated after taking it.'
+    stage: booking
+    push: >-
+      You chose a lock for each car. Why must the free check run again once the lock is taken, and what happens when it now says no?
+    figures: [reserve]
+  - question: 'A rate is changed after a reservation was made. What does a quote say, and why?'
+    goodAnswer: 'The new rate. The quote reads the rate when it is called and stores nothing, so every quote asked after the change uses it.'
+    stage: pricing
+    push: >-
+      A customer wants the price fixed at the moment of booking. What would you store, and which call would then read it?
+    figures: [classes:pricing]
+  - question: 'How do you apply the two price rules, and does their order matter?'
+    goodAnswer: 'Each rule takes the total so far and returns a new one, in a list. The extra for weekends is added first and the discount is taken from that total, so reversing them gives a different number. Both round down with whole numbers.'
+    stage: rules
+    push: >-
+      A third rule arrives that takes a fixed amount off long stays. Where does it go in the list, and which classes change?
+    figures: [price, classes:rules]
+  - question: 'A car was returned at another branch. What happens to a later booking that was made on it at its old branch?'
+    goodAnswer: 'It stays on the car. A pick-up returns the empty string because the car is elsewhere, and it can still be cancelled. Availability now counts the car at its new branch.'
+    stage: rentals
+    push: >-
+      The customer with that later booking turns up at the old branch. What does pick_up return, and what would you tell the business it needs?
+    figures: [oneway, reservation:rentals]
+
+followUps:
+  - question: 'A customer may now return a car at a different branch. How is that recorded?'
+    goodAnswer: 'The car keeps its own branch and a return changes it, so availability reads where cars are now. The finished reservation stops holding its days because only live ones are tested.'
+    twist: one-way-return
+    figures: [oneway]
+  - question: 'Drivers under 25 pay a fee on top. Where does that go?'
+    goodAnswer: 'A new rule in the list, since pricing is already rules that adjust a total. The age must reach pricing, so the reservation carries it and the rules are handed more than the days and the rate. A new call keeps the old ones working.'
+    twist: young-driver
+    figures: [price, classes:rules]
+  - question: 'A car must be taken off the road for a few days for repairs. What changes?'
+    goodAnswer: 'A repair holds a car days exactly like a booking, so the car keeps it in the same list and the same overlap test keeps it out of availability. It has no price and no pick-up, so it is its own class beside the reservation.'
+    twist: maintenance
+    figures: [overlap]
+  - question: 'A car comes back after its end day and the customer owes extra. How would you charge for it?'
+    goodAnswer: 'The return carries its day and the reservation remembers it. Pricing is handed the longer range, and the same rules price the extra days. Ask what stops the next booking being handed a car that is still out.'
+    twist: late-return
+    figures: [reservation:rentals]
+  - question: 'Two rental companies share one system. What has to change?'
+    goodAnswer: 'A company owns its own set of cars, bookings and pricing, and each call names the company. Plates, ids and rates are then kept for each company with no change inside the parts. Nothing was a singleton, so two is a map.'
+    twist: two-companies
+    figures: [classes-map]
+  - question: 'Which three tests would you write first, and why those?'
+    goodAnswer: 'Two bookings that touch on one day, a cancelled booking whose days are free at once, and a refused reserve that uses no id. Each guards a rule that is easy to break silently.'
+    figures: [overlap, price]
+
+rubric:
+  - dimension: modelling
+    strong: 'Finds that the promise is to a car, gives the car its reservations, keeps class and branch as plain names, and treats a rental as a reservation in a later state.'
+    weak: 'A Vehicle hierarchy, a Customer class with no behaviour, a count of free cars per class, or one class that does everything.'
+  - dimension: extensibility
+    strong: 'The overlap test is written once, and a new way to change a price is a new class in a list. They can say which classes stay untouched for each change.'
+    weak: 'Each new rule is another branch in the price sum, and a new kind of hold means editing every method that tests days.'
+  - dimension: correctness
+    strong: 'The end day is not included, touching bookings share a car, a refused request changes nothing, ids are never reused, and sums use whole numbers that round down.'
+    weak: 'An inclusive end, a cancelled booking that still blocks a car, a price stored too early, or floats for money.'
+  - dimension: codeQuality
+    strong: 'Small classes named for their jobs, a file each where the language allows, one place for each rule, and the empty string and -1 only in the outer class.'
+    weak: 'Long methods with the overlap test copied in, empty strings and -1 passed between inner classes, and names that do not say what a thing does.'
+  - dimension: testing
+    strong: 'Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.'
+    weak: 'Writes everything before the first run, or changes code until a test passes without saying why it failed.'
+  - dimension: communication
+    strong: 'Asks what a date is and when two bookings clash first, says what each class will not do, and names what is left out.'
+    weak: 'Codes in silence, or draws payments and customer accounts nobody asked for while the main flow is unbuilt.'
+
+neverReveal:
+  - strategy
+  - Fleet
+  - PriceRule
+  - WeekendRule
+  - LongStayRule
+  - long-stay
+  - maintenance
+  - repair
+  - late return
+  - companies
+safeWords:
+  - for: "strategy"
+    say: "one small class for each price rule"
+  - for: "Fleet"
+    say: "the set of cars"
+  - for: "PriceRule"
+    say: "a rule that changes the total"
+  - for: "WeekendRule"
+    say: "the rule for weekend days"
+  - for: "LongStayRule"
+    say: "the rule for long bookings"
+  - for: "long-stay"
+    say: "booking many days"
+  - for: "maintenance"
+    say: "time off the road"
+  - for: "repair"
+    say: "fixing a car"
+  - for: "late return"
+    say: "bringing a car back after its end day"
+  - for: "companies"
+    say: "more than one business"
+
+interviewerNotes: 'The marks are in three places: whether the car answers whether it is free, with one overlap test used by every path, whether the end day is left out so touching bookings share a car, and whether cancelling changes a state instead of deleting. Most candidates start with a Vehicle hierarchy and a count of cars per class; let them say it, then ask what a Van does that a Suv does not, and ask them to book a car for days 0 to 2 and then for days 2 to 4. In an implementation round keep to the stage that is open: do not hint at prices or returns early, and when a stage tests pass give the next stage in a sentence or two. Save time for the twists: the extra fee shows whether pricing is a list of rules, and the car taken off the road shows whether the overlap test is really in one place. If their code passes but the test is copied into reserve and available, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+
+teaching:
+  intuition: 'Start from the question a rental company must answer all day: is this car free for these days? A car is the thing that can be promised twice, so the car should hold what has been promised on it and answer that question. Two ranges clash when each starts before the other ends, and because the end day is not included, one that ends where another starts is fine. Booking, cancelling and returning then become small state changes, and a reservation that is not live stops counting. The second idea is about price: it is a total that a list of small rules adjust one after another, so a new rule is a new class and the bookings never see it.'
+  prerequisites:
+    - 'What an interface or a duck-typed method lets a caller ignore'
+    - 'Composition, one object holding a list of others and asking each a question'
+    - 'Whole-number division that rounds down, without floats'
+  analogies:
+    - 'A paper diary for each car. To book it you read the diary for clashing days, and to cancel you cross the line out so it stops counting.'
+    - 'A till receipt: the day price goes in first, then each rule adds or takes off a line, in order.'
+  practiceVariants:
+    - change: 'Drivers under 25 pay a fee on top.'
+      teaches: 'Adding a rule as a new class in the list instead of a branch, and getting new information to pricing.'
+    - change: 'A car is off the road for a few days.'
+      teaches: 'Holding days with something that is not a customer reservation, using the same overlap test.'
+    - change: 'A second company shares the system.'
+      teaches: 'Why nothing is a singleton: a second set of the same parts is only a map.'
+  lesson:
+    - ask: >-
+        A customer books a compact car at a branch for some days, and car A1 is free. Follow that one call through the classes.
+      goal: >-
+        Says bookings turns away an empty customer first, asks the fleet for the first free car, makes the reservation for it, and adds the reservation to the car.
+      figures: [reserve]
+    - ask: >-
+        Open the car. A car is already held for some days. Which new requests can it still take?
+      goal: >-
+        Says two ranges overlap when each starts before the other ends, so a request that ends the day the hold starts, or starts the day it ends, does not clash.
+      figures: [overlap]
+    - ask: >-
+        Open the part that holds the cars. Who answers whether one car is free for some days, and what does a cancelled booking do to that answer?
+      goal: >-
+        Has each car answer for itself from the live reservations on it, and says a cancelled booking is no longer live, so its days are free again.
+      figures: [overlap]
+    - ask: >-
+        What can happen to one reservation, and what does a refused call change?
+      goal: >-
+        Names booked, cancelled, and later picked up and returned, says a live reservation holds its days, and that a refused call changes nothing.
+      figures: [reservation]
+    - ask: >-
+        Prices arrive. A rate changes after a reservation was made. What did that change touch, and what does a quote say now?
+      goal: >-
+        Works a quote out from the rate now in force and the days, and keeps no price on an earlier reservation.
+      figures: [classes:pricing]
+    - ask: >-
+        Weekend days cost more, and long stays get money off. What did the price rules touch, how do the two rules apply, and in which order?
+      goal: >-
+        Gives each rule one method that takes the total so far and returns a new one, applied in a fixed order, weekend first and then long stay on the whole total, rounding down.
+      figures: [classes:rules, weekend, price]
+    - ask: >-
+        Picking up and returning arrive. A car is picked up, then returned at another branch. What did that change touch, and what does availability see?
+      goal: >-
+        Moves the car to the branch it is returned at, finishes the reservation so its days are free again, and has availability read the car's branch.
+      figures: [classes:rentals, oneway]
+    - ask: >-
+        A short stop. Several cars of the class are free. Which one does a booking get?
+      goal: >-
+        Tries the cars in plate order, comparing plates as plain text, and gives the booking the first one that is free.
+      figures: [order]

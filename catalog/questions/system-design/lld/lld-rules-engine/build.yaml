@@ -1,0 +1,272 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Hold configurable rules and judge a batch of records against them, including rules that need many records at once and records that are bad.
+
+scenario:
+  opener: Design a rules engine for expenses.
+  brief: >-
+    A finance team keeps a set of rules and runs them over a batch of expense records. Each record has an id, an owner,
+    a category, an amount in cents and a month. For a record and a rule, the engine says whether the rule triggered or
+    passed. Rules come from configuration, which is a kind and a few text parameters, and never from code. Some rules look
+    at one record, and some need every record of an owner in a month. Some records are bad, because their amount is not a
+    number, and one bad record must not stop the others from being judged. Build the classes behind the RulesEngine class
+    described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: RulesEngine
+  constructor: []
+  methods:
+    - name: add_rule
+      params:
+        - {name: rule_id, type: string}
+        - {name: kind, type: string}
+        - {name: params, type: "list<string>"}
+      returns: bool
+      stage: single-rules
+      about: Adds a rule made from a kind and its text parameters. False if nothing was added.
+    - name: add_record
+      params:
+        - {name: record_id, type: string}
+        - {name: owner, type: string}
+        - {name: category, type: string}
+        - {name: cents, type: long}
+        - {name: month, type: int}
+      returns: bool
+      stage: single-rules
+      about: Adds a record to the batch. False if nothing was added.
+    - name: verdict
+      params:
+        - {name: record_id, type: string}
+        - {name: rule_id, type: string}
+      returns: string
+      stage: single-rules
+      about: What this rule says about this record, or the empty string if either is not there.
+    - name: triggered
+      params:
+        - {name: record_id, type: string}
+      returns: "list<string>"
+      stage: single-rules
+      about: The ids of the rules that triggered on this record, in the order the rules were added.
+    - name: flagged
+      params:
+        - {name: rule_id, type: string}
+      returns: "list<string>"
+      stage: single-rules
+      about: The ids of the records this rule triggers on, in the order the records were added.
+    - name: total
+      params:
+        - {name: owner, type: string}
+        - {name: month, type: int}
+      returns: long
+      stage: batch-rules
+      about: The sum of the amounts of this owner's records in this month, in cents.
+    - name: add_raw_record
+      params:
+        - {name: record_id, type: string}
+        - {name: owner, type: string}
+        - {name: category, type: string}
+        - {name: amount, type: string}
+        - {name: month, type: int}
+      returns: bool
+      stage: bad-records
+      about: Like add_record, but the amount arrives as text and may not be a number.
+    - name: failed
+      params:
+        - {name: rule_id, type: string}
+      returns: "list<string>"
+      stage: bad-records
+      about: The ids of the records this rule could not judge, in the order the records were added.
+    - name: disable_rule
+      params:
+        - {name: rule_id, type: string}
+      returns: bool
+      stage: switch-off
+      about: Switches a rule off without removing it. False if nothing was changed.
+    - name: enable_rule
+      params:
+        - {name: rule_id, type: string}
+      returns: bool
+      stage: switch-off
+      about: Switches a disabled rule back on. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: records
+    stage: single-rules
+    text: >-
+      A record has an id, an owner, a category, an amount in cents and a month. The amount may be any whole number,
+      negative for a refund. add_record stores it and returns true. It returns false and stores nothing when the id, the
+      owner or the category is empty, when the month is below 1, or when the id is already used.
+    ask: What does a record hold, and which records are turned away?
+    answer: Id, owner, category, amount in cents and a month. Negative amounts are fine. An empty id, owner or category, a month below 1 or a used id is turned away with false and changes nothing.
+  - id: rule-config
+    stage: single-rules
+    text: >-
+      A rule is added by an id, a kind and a list of text parameters. The kind over takes one parameter, a limit. The kind
+      blocked takes one or more parameters, each a non-empty category. A whole number is an optional minus sign and then 1
+      to 18 digits, with nothing else in it. add_rule returns false and stores nothing when the id is empty or used, the
+      kind is not one the engine knows, or the parameters do not fit the kind.
+    ask: How is a rule defined, and which definitions are refused?
+    answer: By a kind and text parameters. over takes one whole number as its limit, and blocked takes one or more non-empty categories. A used or empty id, an unknown kind or parameters that do not fit get false and change nothing.
+  - id: verdicts
+    stage: single-rules
+    text: >-
+      A rule on a record says triggered or passed. over triggers when the amount is strictly greater than its limit.
+      blocked triggers when the record's category is exactly one of its categories, capital letters included.
+    ask: When does each kind of rule trigger, and is the limit itself too much?
+    answer: over triggers only when the amount is strictly above the limit, so an amount equal to it passes. blocked triggers on an exact match of the category, with capitals counting.
+  - id: unknown-ids
+    stage: single-rules
+    text: >-
+      verdict returns the empty string when the record or the rule is not there. triggered and flagged return an empty
+      list for an id that is not there. Nothing throws.
+    ask: What do the questions answer for an id that is not there?
+    answer: An empty string for verdict and an empty list for the other two. Nothing throws.
+    volunteer: true
+  - id: orders
+    stage: single-rules
+    text: >-
+      triggered lists rule ids in the order the rules were added. flagged lists record ids in the order the records were
+      added. Neither is sorted by name.
+    ask: In what order do the lists come back?
+    answer: Rules in the order they were added, records in the order they were added. Not sorted.
+    volunteer: true
+  - id: live
+    stage: single-rules
+    text: >-
+      An answer is worked out from the rules and records present when the call is made. A rule or a record added later
+      takes part in every answer after that, and rules and records may be added in any order.
+    ask: Do I judge a record when it arrives, or whenever I am asked?
+    answer: Whenever you are asked, against everything present at that moment. Adding a rule or a record later changes the answers after it.
+  - id: monthly-kind
+    stage: batch-rules
+    text: >-
+      The kind monthly-total takes one parameter, a whole number of 0 or more, which is its limit. It triggers on a record
+      when the total of all records with the same owner and the same month, the record itself included, is strictly
+      greater than the limit. Every record in that group gets the same verdict. A group is never mixed with another owner
+      or another month. A wrong parameter list gets false and stores nothing, as for any rule.
+    ask: How does a rule that looks at many records decide, and what makes up a group?
+    answer: A group is one owner in one month. The rule triggers for every record of a group whose total, with refunds counted, is strictly above the limit, and passes for the others.
+  - id: group-total
+    stage: batch-rules
+    text: >-
+      total returns the sum of the amounts of the owner's records in that month, negative ones included, and 0 when
+      there are none. A record that was turned away is not in the sum.
+    ask: Can I ask for a group's total directly?
+    answer: Yes, through total. It is 0 for an owner or a month with no records.
+  - id: later-records
+    stage: batch-rules
+    text: A record added later changes the verdict of the earlier records in its group, because every answer is worked out when it is asked.
+    ask: If another expense arrives later in the same month, do earlier verdicts change?
+    answer: Yes. Verdicts follow the batch as it is now.
+  - id: raw-records
+    stage: bad-records
+    text: >-
+      add_raw_record takes the amount as text and turns records away in the same cases as add_record. If the amount is a
+      whole number, as defined for rules, the record is an ordinary one. Otherwise the record is stored as a bad record
+      and the call still returns true. Records of both calls share one set of ids.
+    ask: What if the amount arrives as text that is not a number?
+    answer: The record is still stored, marked bad, and the call returns true. Anything that is not an optional minus and 1 to 18 digits is bad. The other refusals are the same as before.
+  - id: error-verdict
+    stage: bad-records
+    text: >-
+      A rule that needs the amount, over and monthly-total, says error on a bad record, never triggered or passed.
+      blocked reads only the category, so its verdict on a bad record is the usual one. A bad record never changes the
+      verdict of any other record.
+    ask: What does a rule say about a record it cannot read?
+    answer: It says error for that record only. blocked does not need the amount, so it still answers normally. Other records are judged as if the bad record were not a problem.
+  - id: bad-in-totals
+    stage: bad-records
+    text: A bad record counts for nothing in a total, and total ignores it.
+    ask: Does a bad record count in a monthly total?
+    answer: No. It is left out of every total.
+  - id: failed-list
+    stage: bad-records
+    text: >-
+      failed returns the ids of the records on which the rule says error, in the order the records were added, and an
+      empty list for a rule that is not there. triggered and flagged never include a record with an error.
+    ask: How do I find out which records a rule could not judge?
+    answer: Through failed, in record order. Errors never show up in triggered or flagged.
+  - id: switch
+    stage: switch-off
+    text: >-
+      disable_rule returns true for a rule that exists and is on, and turns it off. enable_rule returns true for a rule
+      that exists and is off, and turns it on. Anything else returns false and changes nothing. A disabled rule keeps its
+      id and its place in the order.
+    ask: What happens when a rule is switched off or on?
+    answer: It stays where it is, with its id still taken. Switching changes it only if it is not already in that state, and then the call returns true.
+  - id: off-verdict
+    stage: switch-off
+    text: >-
+      A disabled rule says off for every record that exists, a bad record included, and is left out of triggered. flagged
+      and failed return an empty list for it. verdict still returns the empty string when the record is not there. Records
+      added while a rule is off are judged once it is on again.
+    ask: What does a switched-off rule answer?
+    answer: Off for any record that exists, and it triggers nothing and fails nothing. A record that is not there still gets an empty string.
+
+stages:
+  - id: single-rules
+    title: Rules from configuration
+    goal: Rules are made from a kind and parameters, and each record can be judged by each rule.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: batch-rules
+    title: Rules over many records
+    goal: A rule can judge a record by the whole batch, such as an owner's total for a month.
+    minutes: {machine-coding: 25, implementation: 15}
+  - id: bad-records
+    title: Bad records
+    goal: A record that cannot be read is reported for the rules that need it, and everything else is judged as usual.
+    minutes: {machine-coding: 25, implementation: 15}
+  - id: switch-off
+    title: Switching rules off
+    goal: A rule can be switched off and on without being removed.
+    minutes: {machine-coding: 20, implementation: 10}
+
+twists:
+  - id: new-kind
+    say: A new kind of rule arrives, one that flags amounts that are a round thousand. What changes?
+    listenFor:
+      - A kind is one new class and one more name where kinds are looked up.
+      - The part that judges records, the stores and the class the tests call stay the same.
+  - id: severity
+    say: Some rules should only warn, and others should block. How do you carry that?
+    listenFor:
+      - Severity is configuration on a rule, so it is not a new kind of rule.
+      - The verdict stays the same, and what a caller does with it is a separate matter.
+  - id: rolling-window
+    say: The total should cover the last 30 days instead of a calendar month. What changes?
+    listenFor:
+      - A record needs a date, and what makes up a group becomes the rule's choice.
+      - It is a new kind or a parameter of the kind, and the evaluator does not change.
+  - id: broken-rule
+    say: One rule has a bug and fails on some records. How do you keep the batch going?
+    listenFor:
+      - The evaluator guards each rule on each record, so one failure becomes an error for that pair only.
+      - A bad record and a bad rule are reported the same way.
+  - id: switch-off
+    say: Finance wants to switch a rule off for a while without losing it. What changes?
+    listenFor:
+      - On or off is state beside the rule, not part of its kind.
+      - The evaluator asks the state first, so no kind has to know about it.
+    stage: switch-off
+
+design:
+  overview: >-
+    The thin class only passes calls along. A rule book owns the configured rules in the order they were added, and builds
+    each one from its kind name through a small table of kinds, so a new kind is one class and one entry. An item store
+    owns the records in order and answers group totals. Every rule has one method that judges one record, and it is
+    handed the store so a rule that needs many records can ask for them. An evaluator asks the rule book and the store
+    and turns the answers into verdicts, so it never needs to know which kinds exist.
+
+hints:
+  - level: 1
+    text: Think about what a rule must be able to do when it is handed a record. Try to make that one method, the same for every kind of rule.
+    when: stuck on where to start
+  - level: 2
+    text: Make a rule from its configuration in exactly one place, and keep that place separate from the code that judges records.
+    when: the code that adds a rule has grown a branch for each kind
+  - level: 3
+    text: Keep the records in one list in the order they came, so every answer that lists records can follow that order.
+    when: lists come back in an order you cannot explain

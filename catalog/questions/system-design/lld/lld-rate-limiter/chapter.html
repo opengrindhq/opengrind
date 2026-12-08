@@ -1,0 +1,248 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A rate limiter sounds like one counter and one <code>if</code>. The marks go to the person who finds out what "a window" means, what a refusal costs the caller, and what has to change when the way of counting changes. Those three answers decide what you store, and what you store decides the classes.</p>
+<p formats="classic">The prompt is only "Design a rate limiter." None of what follows is on the table until you ask. Ask about the window and the history first, and leave the response headers for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How is the window defined, and in what unit is time?</p><p><b>Interviewer:</b> Whole seconds. Slots of the window's length that start at 0, not at the caller's first request. The count starts over in every slot.</p></div>
+<div class="talk"><p><b>You:</b> Does a refused request count towards the limit?</p><p><b>Interviewer:</b> No. Only requests that were allowed are counted.</p></div>
+<div class="talk"><p><b>You:</b> How are callers told apart, and what if the limit is zero?</p><p><b>Interviewer:</b> By a text key, each with its own count. A limit of zero or less refuses everything.</p></div>
+<div class="talk"><p><b>You:</b> Where does the time come from, and can calls arrive out of order?</p><p><b>Interviewer:</b> It comes in with each call. Calls always arrive in order.</p></div>
+<div class="talk"><p><b>You:</b> Do all callers get the same limit?</p><p><b>Interviewer:</b> A caller can be placed in a named tier, and the tier holds its limit. Callers in no tier get the default. Counts stay per caller.</p></div>
+<div class="talk"><p><b>You:</b> What happens to a caller's count when its limit or tier changes?</p><p><b>Interviewer:</b> The count stays. Only the limit it is compared with changes, from the next call on. A tier that was never defined can't be assigned.</p></div>
+<div class="talk"><p><b>You:</b> What should a refused caller be told about when to come back?</p><p><b>Interviewer:</b> The seconds until the next slot starts, when it will be allowed again. If its limit is zero or less, -1, since waiting never helps.</p></div>
+<div class="talk"><p><b>You:</b> What other ways of counting are wanted?</p><p><b>Interviewer:</b> A sliding window, for now. Look back one window from the moment of the request, and count the allowed requests in that stretch. When you switch, the history stays.</p></div>
+<div class="talk"><p><b>You:</b> Under the sliding window, what do "how many are left" and "how long to wait" mean?</p><p><b>Interviewer:</b> The same things, measured with the look-back. Left is the limit minus the requests in it. The wait is the seconds until enough old ones have left it for one more to fit.</p></div>
+<p>Two of those answers carry more weight than they seem to. "Only allowed requests count" means a refusal must change nothing, so checking and recording are separate steps. "When you switch, the history stays" rules out the obvious design, a counter per caller reset at each slot. A counter can't say which requests are still inside a window that slides. So we keep the times of allowed requests, and every rule reads those.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Allow or refuse a caller's request, counting only the allowed ones, and say how many are left.</li>
+<li>Give callers in a tier that tier's limit.</li>
+<li>Tell a refused caller how many seconds to wait.</li>
+<li>Later: switch from fixed slots to a sliding look-back, keeping the history.</li>
+</ul>
+<p class="note">Left out, and said out loud: response headers and error codes, limits per endpoint, many machines sharing one limit, and a token bucket. Each comes back as a twist, and saying so now stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the brief: limiter, caller, key, window, limit, tier, algorithm, decision. Then drop every noun that has no behaviour of its own. A key is a string. A window is one number that never changes. A decision is the <code>true</code> or <code>false</code> that <code>allow</code> returns, so an object for it would be built only to be taken apart again. A caller has no rule of its own; all it has is a list of times, which lives in a map. What is left is three ideas: the bookkeeping, the tiers, and the rule that counts. Add the class the tests call, and one class for each way of counting.</p>
+<p>The prompt asks for classes for limiters, keys, windows and decisions, and the first idea most people have is a counter per key. This design keeps times instead of counters, and only the limiter of those four becomes a class. Say that out loud and give the reasons above, so the interviewer hears a choice and not a gap.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>RateLimiter</b></td><td>A limiter</td><td>Passes each call along</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Limiter</b></td><td>The window, the tiers, the rule in use, and each caller's times</td><td>Drops times too old to count, asks the rule, records what it allows</td><td>Know how a rule counts, or where a limit comes from</td></tr>
+<tr><td><b>Tiers</b></td><td>The default limit, each tier's limit, and each caller's tier</td><td>Answers what limit a caller has now</td><td>Know anything about time or counts</td></tr>
+<tr><td><b>WindowRule</b></td><td>Nothing</td><td>The shape of a way of counting: how many times count, and how long until one more would</td><td>Record anything</td></tr>
+<tr><td><b>FixedWindow</b></td><td>Nothing</td><td>Counts the times in the slot that holds now, and waits for the next slot</td><td>Know about callers or limits beyond the number it is given</td></tr>
+<tr><td><b>SlidingWindow</b></td><td>Nothing</td><td>Counts the times in the window just before now, and waits for the oldest to leave it</td><td>Keep a list of its own</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The rules hold no state, which is why one of each serves every caller, and why switching rules loses nothing. The limiter holds the state and never asks which rule it has. Tiers answers one question and knows nothing about time.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>RateLimiter</code> owns a <code>Limiter</code>. The limiter owns a <code>Tiers</code> and the rules, and keeps one of them as the rule in use. Both rules implement <code>WindowRule</code>. What each later stage added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>The field that does the most work is <code>history</code>, a map from key to that caller's allowed times, oldest first. Nothing else in the design remembers anything about a request. The rules are handed those times on each call and give back a number. That is why <code>WindowRule</code> has no field, and why its two methods take the times, the time now and the window as arguments.</p>
+<p>The second thing to see is what is not there. No line runs from <code>Tiers</code> to the rules, or from the rules to <code>Tiers</code>. The limiter asks <code>Tiers</code> for a number, asks the rule for a number, and compares the two. A new way of counting never touches the tiers, and a new tier never touches the rules.</p>
+<p>In Python, <code>WindowRule</code> is a small base class whose methods raise, and the two rules sit in a map from name to rule in the rules module, which the limiter keeps as a field. In Java the interface says the same thing in a form the compiler checks, and the limiter builds the map in its constructor.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:request}} follows <code>allow("a", 15)</code> with a limit of 3 and a window of 10, when a was allowed at 8, 12 and 14. Watch who does what. The limiter gets the limit, trims the history, asks the rule, and only then writes. The rule reads the list and answers. It never adds to it.</p>
+<figure data-figure="request"></figure>
+<p>The trim drops every time up to 15 - 10 = 5, which here is none. The fixed rule then counts only the times from the slot's start, 10, so 8 stays in the list but doesn't count. Two of three are used, so the request fits, and 15 is added.</p>
+<p>{{fig:refused}} is the very next call, at 16. Everything runs the same until the rule answers 3. The limiter compares, returns <code>false</code>, and writes nothing. That is the whole of "a refused request is not counted": the refusal is the same path with the write left off.</p>
+<figure data-figure="refused"></figure>
+<p><b>Remaining</b> runs the same path and stops before the write: the limit minus what the rule counts, and never below 0. <b>Retry after</b> also stops before the write. It answers -1 when the limit is 0 or less, 0 when a request would fit now, and only otherwise asks the rule how long to wait. The rule's <code>wait</code> is never called in the other two cases, so it never has to handle them.</p>
+<p>A caller has a short life inside one slot, and {{fig:caller}} draws all of it. It either has room or is at its limit. Every call has an answer in both states, and the notes say what a request does in each. Asking how much is left, or how long to wait, changes nothing. Moving between the states is never a call the caller makes. Time moves on and old requests stop counting, or someone changes its tier or its tier's limit.</p>
+<p>The figure is for a limit above 0. A caller whose limit is 0 or less is in neither state. Every <code>allow</code> is refused, so it gains no times, <code>remaining</code> is 0 and <code>retry_after</code> is -1. The limiter answers those itself before it asks the rule, and the caller leaves that case only when its limit is raised.</p>
+<figure data-figure="caller"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>WindowRule</code>, with <code>FixedWindow</code> and <code>SlidingWindow</code></td><td>A new way of counting is a new class. The limiter, the tiers and the history don't change.</td></tr>
+<tr><td class="good">A map of named rules</td><td>The rules map in the limiter, or in the rules module in Python</td><td>Accepting a new name in <code>set_algorithm</code> is one line, and an unknown name is one failed lookup</td></tr>
+<tr><td class="good">Facade</td><td><code>RateLimiter</code></td><td>The tests fix this class's name and its six methods. Keeping it a pass-through means the design is shaped by what it needs, in the <code>Limiter</code>, and not by the names the tests call</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, and it blocks a limiter per endpoint.</td></tr>
+<tr><td class="bad">A Decision object</td><td>Left out</td><td>Nothing yet. The spec asks three questions with three plain answers. It earns its place only if one call must return all three.</td></tr>
+<tr><td class="bad">A rule factory class</td><td>Left out</td><td>Nothing. The rules hold no state, so one of each, kept in a map, is all the "making" there is.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Keep the times of allowed requests, and let the rule count them</td><td>Both rules read the same history, so a switch needs no conversion, and remaining and retry after come from the same numbers</td><td>A counter and a slot start per caller is smaller, but it can't tell when old requests leave a sliding window</td></tr>
+<tr><td class="picked">The rule is a replaceable part, and the limiter never asks which one it has</td><td>A token bucket or any later way of counting is one new class</td><td>A branch on the algorithm's name in every method grows with each new way, and is easy to miss in one of them</td></tr>
+<tr><td class="picked">Rules hold no state and are handed the times</td><td>One of each serves every caller, and switching keeps the history because the history was never theirs</td><td>A rule with its own map per caller starts from nothing after a switch, which the spec forbids</td></tr>
+<tr><td class="picked">Drop times up to one window back, on each call for that caller</td><td>Calls come in time order, so such a time can never count again, under either rule</td><td>Dropping at the slot's start suits fixed slots, but loses the end of the last slot that sliding still needs. Keeping every time makes each check slower forever.</td></tr>
+<tr><td class="picked">Look up the limit on every call</td><td>A new tier limit, or a move to another tier, reaches the caller on its next call, and the count stays</td><td>Copying the limit to the caller when it is assigned misses every later <code>define_tier</code></td></tr>
+<tr><td class="picked"><code>Tiers</code> is its own class</td><td>It has rules of its own: a caller in no tier gets the default, and a tier never defined can't be assigned. Kept apart, they are tested without any times, and the limiter asks one question</td><td>Two maps inside the limiter work, but then the class that counts also owns who gets which limit, and a limit per endpoint edits the counting class</td></tr>
+<tr><td class="picked">A thin <code>RateLimiter</code> in front of the <code>Limiter</code></td><td>The tests fix the front class's name and methods. Behind it the work can be split as the design needs, and the limiter can be tested on its own</td><td>Doing the work in <code>RateLimiter</code> itself is one class fewer, and a fair choice at this size. Say which you picked; neither costs marks if you can say why</td></tr>
+<tr><td class="picked">The time comes in with each call</td><td>Every answer depends only on the calls, so a test can replay them</td><td>Reading the clock inside the limiter makes the edge of a window impossible to test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about many threads. Picture caller a with a limit of 3, two requests used, and two requests arriving at once. Both threads ask the rule, both hear 2, and both add a time. The caller has now made four requests against a limit of three. That is the one thing a rate limiter must never do.</p>
+<p>The fix is to make counting and adding one step, and that step already exists: it is the body of <code>allow</code>. Take a lock around it. One lock on the limiter is the simple answer, and it is enough at interview size. The better answer is a lock per caller, because two callers never share a list, so they never need to wait on each other. In Java that means synchronizing on the caller's list. In Python it means a lock kept next to each caller's times.</p>
+<p>A lock per caller leaves three shared things to cover. The history map gains new callers from many threads, so it must be a map built for many threads. The tiers maps are written by <code>define_tier</code> and <code>assign_tier</code> and read on every call, so they need the same. The rule in use is swapped by <code>set_algorithm</code> and read by every call, so it must be a field whose new value every thread sees at once, like a <code>volatile</code> in Java.</p>
+<p>That is not enough on its own. <code>retry_after</code> asks the rule two questions: how many count, then how long to wait. If it read the field for each, a switch between the two could send the first question to the sliding rule and the second to the fixed one. The sliding rule says the caller is full, and the fixed rule answers with the seconds to the next slot, which can be far shorter than the wait the look-back needs. The caller comes back on time and is refused again. Nothing crashes, which is what makes it easy to miss. So each call reads the rule once, into a local, and asks that one both questions. The reference already does this. The rules themselves need nothing more. They hold no state, so any number of threads can run them at once.</p>
+<pre data-code="Limiter.retryAfter"></pre>
+<p class="note">The reference has no lock, because the tests call it one call at a time. <code>remaining</code> and <code>retry_after</code> also trim the list, and make an empty one for a key never seen, so they take the caller's lock too. They are not read-only, even though they never count as requests.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre class="code" data-lang="python"><code>solution.py     RateLimiter, for the tests
+limiter.py      Limiter: times and checks
+tiers.py        Tiers: limits by caller
+rules.py        the rules, kept by name</code></pre>
+<pre class="code" data-lang="java"><code>RateLimiter.java
+Limiter.java
+Tiers.java
+WindowRule.java
+FixedWindow.java
+SlidingWindow.java</code></pre>
+<p>Add a small demo that sends five requests from one caller, prints which were allowed and how long the refused one must wait, and runs from one command. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a fixed window that works beats a beautiful half of everything. The fifteen minutes at the end of the bar are for testing, the demo and tidying, so keep the last stage small. It is small if the first stage put the rule behind an interface.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a token bucket?" Point at <code>WindowRule</code>, and say what the bucket needs that a list of times doesn't give it.</li>
+<li>"Why keep times, not a counter?" Because a sliding window needs to know when each request leaves it, and the switch keeps the history.</li>
+<li>"Does <code>remaining</code> change anything?" It never adds a time. It does trim old times, which no answer can see, and for a key never seen it makes an empty list, so the map grows with every key anyone asks about.</li>
+<li>"How would you test the fixed rule alone?" Call <code>used</code> with a list of times. No limiter needed.</li>
+<li>"What stops this growing without end?" Nothing yet. The trim runs only when a caller calls, so a caller who goes quiet keeps what it had: up to about twice its limit under fixed slots. A key that was only asked about keeps an empty list. A long-running service would add a sweep that drops every key whose newest time is a window old, and the empty ones with it.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly.</p>
+
+<h4 data-stage="fixed-window"></h4>
+<p>Keep a map from key to that caller's allowed times, oldest first. In Python the list is a deque, so dropping from the front is cheap. Every call starts by trimming the caller's list: any time up to one window back can never count again, because calls come in time order. {{fig:history}} shows caller a at time 25. The trim drops 8 and 14. It keeps 17, though the fixed rule doesn't count it, because a later rule will.</p>
+<figure data-figure="history"></figure>
+<p>The fixed rule finds the slot's start by rounding the time down to a multiple of the window, and counts the times from there. A new key gets an empty list, so it starts with nothing used.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>allow</code></td><td>O(h)</td><td>h is the times kept for that caller. The rule scans them once. The trim is O(1) per time dropped from a deque, and O(h) in Java, where clearing the front of a list shifts the rest.</td></tr>
+<tr><td><code>remaining</code></td><td>O(h)</td><td>The same trim and count, with no write</td></tr>
+<tr><td>Memory</td><td>O(keys × limit)</td><td>One list for every key ever seen, even one only asked about. h is at most the requests allowed in the last window. For a limit that doesn't change, that is at most twice the limit under fixed slots: the end of the last slot, and the current one.</td></tr>
+</tbody></table>
+<p>The trim, which every call goes through:</p>
+<pre data-code="Limiter.timesOf"></pre>
+<p>And the way in. The check comes first, and the time is added only when the request fits:</p>
+<pre data-code="Limiter.allow"></pre>
+<pre data-code="FixedWindow.used"></pre>
+<p><b>Tests that catch people:</b> slots that start at 0 rather than at the first request, a refused request that must not be counted, <code>remaining</code> asked many times without using anything, a limit of 0 and a negative limit, a window of 1 second, an empty key, which is a key like any other, and a burst across the edge of two slots that fixed slots let through. Times can pass the largest 32-bit number, so in Java keep them as a <code>long</code>.</p>
+
+<h4 data-stage="tiers"></h4>
+<p>Add <code>Tiers</code> beside the history. It keeps two maps: tier name to limit, and key to tier name. Defining a tier, assigning a key and finding a caller's limit are each one or two lookups, so O(1). The limiter's one change is where it gets the limit: it asks <code>Tiers</code> instead of reading the number it was given. Nothing about counting changes, which is how you know the first stage was split well.</p>
+<pre data-code="Tiers.limitFor"></pre>
+<p>A caller's count is its list of times, and the list has nothing to do with tiers. So moving a caller to another tier, or changing a tier's limit, keeps its count without any code for it. The new limit is compared with the same list on the next call. If the limit went down below what is already used, the caller is simply at its limit until old times stop counting.</p>
+<pre data-code="Tiers.assign"></pre>
+<p><b>Tests that catch people:</b> assigning a tier that was never defined, which returns <code>false</code> and keeps the old tier, two callers in one tier with separate counts, a tier whose limit is raised or lowered in the middle of a slot, a tier with a limit of 0, and defining a tier, which must not move anyone into it.</p>
+
+<h4 data-stage="retry"></h4>
+<p>No new data. The limiter decides the two easy answers itself: -1 when the limit is 0 or less, since waiting never helps, and 0 when a request would fit now. Only then does it ask the rule, so the rule's <code>wait</code> can assume the caller is at a limit above 0. Under fixed slots the wait doesn't depend on the times at all. It is the seconds until the next slot starts. At time 4 with a window of 10, that is 10 - 4 = 6. The cost is O(h), for the trim and the count.</p>
+<pre data-code="Limiter.retryAfter"></pre>
+<pre data-code="FixedWindow.wait"></pre>
+<p><b>Tests that catch people:</b> asking from the middle of a slot, asking twice, which must not count, a refusal, which must not move the answer, the tier's limit rather than the default, a limit lowered below what is used, a window of 1 second, and a key never seen, which waits 0.</p>
+
+<h4 data-stage="sliding"></h4>
+<p>One new rule, and a map from name to rule so <code>set_algorithm</code> can find it. The rule counts the times after now minus the window, so a request made exactly one window after an earlier one no longer counts it. The history the trim kept is exactly that look-back, which is why the switch needs no conversion. {{fig:edge}} shows what the new rule is for. With fixed slots, a caller can spend its limit at the end of one slot and again at the start of the next.</p>
+<figure data-figure="edge"></figure>
+<p>The wait is the one place to think. The caller needs its count in the look-back to fall to one below the limit. The times leave oldest first, so the time that has to leave is the one at position count minus limit, counting from 0. It leaves one window after it was made. {{fig:wait}} shows both cases: with a limit of 3 only the oldest must leave, but after the limit is lowered to 2, two must, and the wait is set by the second.</p>
+<figure data-figure="wait"></figure>
+<pre data-code="SlidingWindow"></pre>
+<pre data-code="Limiter.setAlgorithm"></pre>
+<p>The costs stay as they were: O(h) for every call. Under sliding, h is at most the limit while the limit stays the same, since the rule never lets more than that into one look-back. A lowered limit leaves the times already kept until they leave the look-back. Switching is O(1), and an unknown name changes nothing.</p>
+<p><b>Tests that catch people:</b> a request exactly one window after another, a refusal under sliding that must not be recorded, switching with history already there, switching back to fixed, an unknown name, tiers under sliding, and a limit lowered below what the look-back holds.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="sliding-window">"A caller can send the whole limit at the end of one window and again at the start of the next. Stop that."</h4>
+<div class="strip">
+<div class="cls new"><b>SlidingWindow</b> <span>a new rule that looks back one window</span></div>
+<div class="cls changed"><b>Limiter</b> <span>a map of rules by name, and a way to switch</span></div>
+<div class="cls changed"><b>RateLimiter</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>WindowRule</b> <span>same</span></div>
+<div class="cls"><b>FixedWindow</b> <span>same</span></div>
+<div class="cls"><b>Tiers</b> <span>same</span></div>
+</div>
+<p>This is cheap only because the first stage kept times, not a counter. A design built on a counter has to change what it stores here, and that is the rewrite the interviewer is looking for.</p>
+
+<h4 data-twist="token-bucket">"Add a token bucket that lets a caller burst a little and then refills steadily."</h4>
+<div class="strip">
+<div class="cls new"><b>TokenBucket</b> <span>one more rule behind the same interface: how many count, how long to wait</span></div>
+<div class="cls new"><b>Caller</b> <span>what the limiter keeps per key: the times, and now a level and the last refill time</span></div>
+<div class="cls changed"><b>WindowRule</b> <span>handed a caller instead of a bare list, and told when a request is allowed</span></div>
+<div class="cls changed"><b>Limiter</b> <span>a map of callers, not of lists, and the bucket in its map of rules</span></div>
+<div class="cls changed"><b>FixedWindow, SlidingWindow</b> <span>read the times from the caller; they count the same way</span></div>
+<div class="cls"><b>Tiers, RateLimiter</b> <span>same</span></div>
+</div>
+<p>The bucket is a way of counting like the others, so the limiter still never asks which rule it has. What is new is per caller state the window rules never needed. It can't live in the rule: one rule serves every caller, and in Python the one map of rules is shared by every limiter. So it lives where the times live, in the limiter, one small record per key. Nor can the level be worked out again from the times. The trim keeps one window of them, and a bucket that refills more slowly than that would need older ones. So the record keeps the level and the last refill time, a little less than the list it sits beside. The limiter still adds every allowed time, whatever the rule, so a switch back to a window keeps the history.</p>
+<p>Agree what a switch to the bucket means for a caller who already has history. Starting it full is simplest, but a caller who just used a whole window can then burst again. Starting it at the limit minus what the look-back holds is fairer, and the times are there to work it out.</p>
+
+<h4 data-twist="per-endpoint">"Each endpoint needs its own limit as well as each caller."</h4>
+<div class="strip">
+<div class="cls changed"><b>RateLimiter</b> <span>takes an endpoint on each call and passes it along</span></div>
+<div class="cls changed"><b>Limiter</b> <span>keeps times by caller and endpoint, and asks for the limit of the two, kept apart</span></div>
+<div class="cls changed"><b>Tiers</b> <span>a limit per tier and endpoint, kept as data; the tier is still looked up by caller</span></div>
+<div class="cls"><b>WindowRule and both rules</b> <span>same</span></div>
+</div>
+<p>The trap is to join caller and endpoint into one key and pass it everywhere. The history is happy with that, but <code>Tiers</code> looks the tier up by the caller's key. A joined key finds no tier, and every caller quietly falls back to the default. So the limiter keys its history by the pair and hands <code>Tiers</code> the caller and the endpoint as two arguments.</p>
+<p>The other answer is one limiter per endpoint, which changes no class. The cost is that each one has its own tiers, so every <code>define_tier</code> and <code>assign_tier</code> must go to all of them. Either way the limits are data, not code, and a new endpoint is a line of configuration.</p>
+
+<h4 data-twist="many-servers">"The service runs on many machines, and the limit must hold across all of them."</h4>
+<div class="strip">
+<div class="cls new"><b>A shared store</b> <span>each caller's times, and the tiers, where every machine can reach them</span></div>
+<div class="cls changed"><b>Limiter</b> <span>sends the trim, the count and the add to the store as one atomic step</span></div>
+<div class="cls changed"><b>Tiers</b> <span>reads limits and assignments from the store, so a change on one machine reaches all</span></div>
+<div class="cls changed"><b>WindowRule and both rules</b> <span>the same counting, written again as a script or transaction the store runs</span></div>
+<div class="cls"><b>RateLimiter</b> <span>same</span></div>
+</div>
+<p>Two things are easy to miss. A copy of the tiers on each machine drifts: <code>define_tier</code> on one machine never reaches the others, so the tiers go to the store too, or every change is pushed to every machine. And the rules can't stay as they are. If the trim, the count and the add are one atomic step inside the store, the counting has to run there, so each rule is written again as the store's script. The interface stays, as the name of the script to run.</p>
+<p>Each check becomes a round trip, so ask how exact the limit must be. Letting each machine take a small share of the limit, or sync every second, trades a little error for far fewer trips.</p>
+
+<h4 data-twist="threads">"Many threads call the limiter at once."</h4>
+<div class="strip">
+<div class="cls changed"><b>Limiter</b> <span>a lock per caller, a history map built for many threads, and a rule field every thread sees and each call reads once</span></div>
+<div class="cls changed"><b>Tiers</b> <span>maps built for many threads</span></div>
+<div class="cls"><b>WindowRule and both rules</b> <span>same, they hold no state</span></div>
+<div class="cls"><b>RateLimiter</b> <span>same</span></div>
+</div>
+<p>Counting and adding must be one step, or two threads both see room for the last request. A lock per caller keeps callers from waiting on each other. And a call that asks the rule twice must ask the same rule both times.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A <b>counter per caller</b>, reset at each slot. It passes the first stage and has to be thrown away for the sliding window.</li>
+<li>Counting a refused request. Under sliding, a caller who keeps retrying then never gets back under its limit.</li>
+<li>Starting the slot at the caller's first request, when slots start at 0.</li>
+<li>An off-by-one at the edge of the look-back. A request exactly one window later no longer counts the old one.</li>
+<li>A branch on the algorithm's name in <code>allow</code>, <code>remaining</code> and <code>retry_after</code>, so a new way of counting edits all three.</li>
+<li>Copying the tier's limit to the caller when it is assigned, so changing the tier later misses it.</li>
+<li>Classes for <b>Key</b>, <b>Window</b> and <b>Decision</b> that only wrap one value.</li>
+<li formats="machine-coding implementation">Reading the clock inside the limiter, when the time comes in with each call.</li>
+<li formats="machine-coding implementation">Time as an <code>int</code> in Java. Times can pass the largest 32-bit number.</li>
+<li formats="classic machine-coding">No answer for two threads taking the last request at once.</li>
+</ul>
+</section>

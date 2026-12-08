@@ -1,0 +1,243 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Take a card and a PIN, then show a balance, pay out notes and take deposits without letting an account or the machine run short.
+
+scenario:
+  opener: Design an ATM.
+  brief: >-
+    A bank's machine takes a customer's card and PIN, then lets them check the balance, take out notes and pay notes in.
+    The machine holds only the notes it was loaded with, and an account may never go below zero. Money is whole dollars.
+    Build the classes behind the ATM class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: ATM
+  constructor: []
+  methods:
+    - name: add_card
+      params:
+        - {name: card, type: string}
+        - {name: pin, type: string}
+        - {name: balance, type: long}
+      returns: bool
+      stage: session
+      about: Registers a card with its PIN and opening balance, and returns false if it can't.
+    - name: insert_card
+      params:
+        - {name: card, type: string}
+      returns: bool
+      stage: session
+      about: Takes a card into the machine, true if the machine accepts it.
+    - name: enter_pin
+      params:
+        - {name: pin, type: string}
+      returns: bool
+      stage: session
+      about: Checks the PIN for the card in the machine, true if it is right.
+    - name: balance
+      params: []
+      returns: long
+      stage: session
+      about: The account's balance, or -1 if no right PIN has been entered.
+    - name: eject
+      params: []
+      returns: bool
+      stage: session
+      about: Gives back the card in the machine, false if there is none.
+    - name: state
+      params: []
+      returns: string
+      stage: session
+      about: Where the session is, one of idle, awaiting-pin or ready.
+    - name: load_notes
+      params:
+        - {name: note, type: int}
+        - {name: count, type: int}
+      returns: bool
+      stage: cash
+      about: Puts notes of one value into the machine, false if the value or the count is not above 0.
+    - name: machine_cash
+      params: []
+      returns: long
+      stage: cash
+      about: The total value of the notes in the machine.
+    - name: withdraw
+      params:
+        - {name: amount, type: long}
+      returns: "list<list<int>>"
+      stage: cash
+      about: Pays out the amount and returns the notes as pairs of value and count, largest first, or an empty list if it is refused.
+    - name: deposit
+      params:
+        - {name: note, type: int}
+        - {name: count, type: int}
+      returns: bool
+      stage: cash
+      about: Takes notes of one value into the machine and adds them to the account, false if refused.
+    - name: transfer
+      params:
+        - {name: to_card, type: string}
+        - {name: amount, type: long}
+      returns: bool
+      stage: transfer
+      about: Moves money from the account in the machine to another card's account, false if refused.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: cards
+    stage: session
+    text: >-
+      add_card registers a card number with a PIN and an opening balance in whole dollars. The number must not be empty or
+      already registered, the PIN must be exactly four digits from 0 to 9, and the balance must be 0 or more. Otherwise it
+      returns false and nothing is added. One card has one account.
+    ask: How do cards and accounts get into the system, and what makes one valid?
+    answer: Through add_card. A new, non-empty number, a PIN of exactly four digits, and a balance of 0 or more. One card, one account.
+  - id: states
+    stage: session
+    text: >-
+      The machine is always in one of three states, which state returns: idle with no card in it, awaiting-pin once a card
+      is in, and ready once the right PIN is entered. insert_card works only when idle, and only for a card the bank knows
+      that has not been kept; otherwise it returns false and nothing changes. eject gives the card back from awaiting-pin or
+      ready and returns to idle; when idle it returns false.
+    ask: What can the machine be doing between calls, and when does it take or give back a card?
+    answer: Idle, awaiting-pin or ready. A known card that hasn't been kept goes in only when idle. Eject works whenever a card is in and goes back to idle.
+    volunteer: true
+  - id: pin-entry
+    stage: session
+    text: >-
+      enter_pin works only in awaiting-pin. The right PIN moves the machine to ready and returns true. A wrong PIN returns
+      false and the machine keeps waiting. enter_pin when idle or ready returns false, changes nothing and is not counted as a try.
+    ask: What happens on a wrong PIN, and on a PIN typed when none is asked for?
+    answer: A wrong PIN returns false and the machine waits for another. A PIN typed when idle or already ready is ignored and not counted.
+  - id: lockout
+    stage: session
+    text: >-
+      Three wrong PINs in a row for one card make the machine keep that card. On the third, the machine goes back to idle,
+      and insert_card refuses that card from then on. The count belongs to the card and carries over when the card is taken
+      out and put back. Only the right PIN sets it back to zero.
+    ask: How many wrong PINs are allowed, and does taking the card out start the count again?
+    answer: Three in a row and the card is kept for good. The count stays with the card across visits, and only a right PIN clears it.
+  - id: balance-read
+    stage: session
+    text: >-
+      balance returns the account's balance when the machine is ready, and -1 in any other state. Nothing throws: a request
+      that can't be carried out returns false, -1 or an empty list and changes nothing.
+    ask: What does a balance check return before the PIN, and what happens to a request that can't be carried out?
+    answer: Before the right PIN it returns -1. Nothing throws; a refused request says so with false, -1 or an empty list and changes nothing.
+    volunteer: true
+  - id: notes
+    stage: cash
+    text: >-
+      load_notes adds count notes of the value note, in any state. Any value above 0 is a note, so a value the machine has
+      never held becomes a new kind of note. Loads of the same value add up. A value or count that is not above 0 returns
+      false and changes nothing. machine_cash is the sum of value times count over every note in the machine.
+    ask: Which notes does the machine hold, and how is it filled?
+    answer: Whatever it is loaded with. Any value above 0 is a note, loads of one value add up, and a bad value or count is refused.
+  - id: withdraw-checks
+    stage: cash
+    text: >-
+      withdraw works only when the machine is ready. The amount must be above 0 and no more than the balance; a balance may
+      reach exactly 0. If the amount is refused for any reason, the answer is an empty list and no note and no balance
+      changes. If it is paid, the notes leave the machine and the balance drops by the amount.
+    ask: When is a withdrawal refused, and what has changed if it is?
+    answer: Before the PIN, for an amount not above 0, for more than the balance, or when the notes can't make it. A refusal changes nothing.
+  - id: note-choice
+    stage: cash
+    text: >-
+      withdraw picks notes from the largest value down. For each value it takes as many notes as the machine has, without
+      going over what is still to pay. If anything is left to pay after the smallest value, the withdrawal is refused, even
+      if another mix of notes would have made the amount. The answer lists each value used as [value, count], largest value first.
+    ask: How does the machine choose which notes to pay out?
+    answer: Largest value first, as many of each as fit and as it has. If that can't make the exact amount, refuse, even when another mix could.
+  - id: deposit
+    stage: cash
+    text: >-
+      deposit works only when ready. The value and the count must both be above 0. The notes join the machine's cash and can
+      be paid out later, and the balance rises by value times count. Otherwise it returns false and changes nothing.
+    ask: What happens to deposited notes?
+    answer: They go into the machine and can be paid out again, and the account gains their value at once.
+  - id: stay-ready
+    stage: cash
+    text: A withdrawal or a deposit, paid or refused, leaves the machine ready with the same card, until eject.
+    ask: Does the session end after one transaction?
+    answer: No. The customer can keep going until they take the card out.
+    volunteer: true
+  - id: transfer-rules
+    stage: transfer
+    text: >-
+      transfer works only when ready. It needs a card the bank knows that is not the card in the machine, and an amount above
+      0 and no more than the balance. Then the amount leaves this account and arrives in the other one; no notes move.
+      Otherwise it returns false and nothing changes.
+    ask: When can a transfer go through?
+    answer: When the PIN is in, the other card is known and isn't this one, and the amount is above 0 and affordable. No notes move.
+  - id: transfer-kept
+    stage: transfer
+    text: >-
+      A card kept by the machine still has its account, so a transfer to it is paid in as usual. Its owner just can't use
+      the card in the machine again.
+    ask: Can money be sent to a card the machine has kept?
+    answer: Yes. Keeping the card stops the card, not the account.
+
+stages:
+  - id: session
+    title: Card, PIN and balance
+    goal: A customer puts a card in, proves the PIN, reads the balance and takes the card back.
+    minutes: {machine-coding: 45, implementation: 20}
+  - id: cash
+    title: Cash out and cash in
+    goal: The machine pays out notes it holds and takes deposits, never letting an account go below zero.
+    minutes: {machine-coding: 45, implementation: 25}
+  - id: transfer
+    title: Transfers between cards
+    goal: A customer sends money from their account to another card's account.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: transfer
+    say: Customers want to send money to another card from the machine. What changes?
+    listenFor:
+      - A new kind of transaction is a new class beside the others, and the way in through card and PIN doesn't move.
+      - The check that a right PIN is in is shared, so the new transaction can't skip it.
+      - No notes move, so the cash part is untouched.
+    stage: transfer
+  - id: any-mix
+    say: The machine holds one 50 and three 20s, and it refuses 60. Make it pay whenever some mix of notes adds up. What changes?
+    listenFor:
+      - Choosing notes is one part that can be replaced, and the rest of the withdrawal only asks it for a plan.
+      - A search over counts replaces the largest-first rule, with a stated rule for which mix wins, such as fewest notes.
+      - The plan is still made before any note moves, so a refusal changes nothing.
+  - id: daily-limit
+    say: The bank adds a limit on how much one card may take out in a day. Where does that go?
+    listenFor:
+      - Time comes in as an argument, and the running total belongs to the account, not the session.
+      - The check sits in the withdrawal next to the balance check, not in the states.
+  - id: out-of-service
+    say: When the machine has no notes left, it should refuse cards until it is loaded again. What changes?
+    listenFor:
+      - It is a new state, and the state that takes a card is where the change lands.
+      - Loading notes moves the machine back, so the cash part and the session must talk in one place.
+  - id: bank-link
+    say: The accounts now live at the bank, over a network that can fail after the notes are counted but before they come out. What do you do?
+    listenFor:
+      - Hold the money first, then confirm once the notes are out, or release the hold.
+      - Each request carries an id so a retry is not paid twice.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A session holds the card in the machine and a state object, and each card action
+    is answered by the state the session is in, so the rules for when a card goes in, a PIN counts or a card comes out live
+    in three small classes. Everything a customer does once the PIN is right is a transaction object that the session runs
+    only when it is ready. The cash box keeps notes by value and plans a withdrawal largest note first before anything
+    moves, and the bank keeps an account per card with its PIN, its wrong tries and its balance.
+
+hints:
+  - level: 1
+    text: List what the machine can be doing between two calls. The same call means something different in each of those.
+    when: stuck on where to start
+  - level: 2
+    text: Ask where the count of wrong PINs lives. If it lives with the visit, taking the card out and back in resets it.
+    when: the lockout test across visits fails
+  - level: 3
+    text: Put the check "is a right PIN in?" in one place that the balance call, and anything like it later, goes through.
+    when: the same state check is copied into several methods

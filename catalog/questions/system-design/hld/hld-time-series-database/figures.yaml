@@ -1,0 +1,513 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  hosts: ['web-17', 'db-04']
+  series_ids: ['s-9001', 's-9002', 's-9003']
+  times: ['09:14:10', '09:14:20', '09:14:30']
+  values: [0.41, 0.43, 0.97]
+  bucket_start: ['09:10:00', '09:15:00']
+  bucket_min: [0.38, 0.39]
+  bucket_max: [0.97, 0.52]
+  bucket_sum: [11.2, 12.4]
+  bucket_count: [28, 30]
+  sum_a: 12
+  count_a: 30
+  sum_b: 9
+  count_b: 10
+  buckets_n: 2
+  late_text: ['10 min', '3 h']
+  blk: ['b-0412', 'b-0413', 'b-0414', 'b-0415']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one batch from a server to storage}
+  - {id: data, role: answer, label: what a block keeps}
+  - {id: log, role: answer, label: a log for every batch}
+  - {id: index, role: answer, label: finding a series by its labels}
+  - {id: summaries, role: answer, label: summaries that merge exactly}
+  - {id: late, role: answer, label: late readings beside the blocks}
+  - {id: expiry, role: answer, label: how old data leaves}
+  - {id: queries, role: answer, label: dashboards and their queries}
+  network:
+    style: system
+    nodes:
+    - {id: agent, label: Agent, kind: client, layer: 0, note: sends a server's data, hover: Runs on each server and sends batches of readings}
+    - {id: dash, label: Dashboard, kind: client, layer: 0, note: draws charts, reveal: queries, hover: Asks for averages over a range}
+    - {id: lb, label: Balancer, kind: edge, layer: 1, note: spreads the batches}
+    - {id: query, label: Query, kind: service, lane: read, layer: 1, note: picks where to read, reveal: queries, hover: Picks the tier by the range asked and merges the answers}
+    - {id: ingest, label: Ingest, kind: service, lane: write, layer: 2, note: takes readings in, hover: Takes batches of readings and makes them safe}
+    - {id: cache, label: Cache, kind: cache, layer: 2, note: answers just given, reveal: queries}
+    - {id: wal, label: Log, kind: storage, layer: 3, note: keeps each batch safe, reveal: log, hover: Every batch is appended here before it is acknowledged}
+    - {id: head, label: Recent, kind: cache, layer: 3, note: 'the newest, in memory', hover: 'The newest two hours of readings, held in memory'}
+    - {id: index, label: Index, kind: database, layer: 3, note: labels to a short id, reveal: index, hover: Turns a metric and its labels into a series id}
+    - {id: compactor, label: Compactor, kind: worker, lane: write, layer: 3, note: tidies blocks behind, reveal: summaries, hover: 'Merges blocks, builds summaries and drops expired blocks'}
+    - id: blocks
+      label: Blocks
+      kind: storage
+      layer: 4
+      note: closed files of readings
+      hover: 'Closed blocks of two hours each, never changed once written'
+      compartments:
+      - title: each block
+        lines:
+        - {text: 'series id, time, value', reveal: data}
+        - {text: 'two hours, never changed', reveal: data}
+        - {text: side blocks of late readings, reveal: late}
+        - {text: deleted whole when old, reveal: expiry}
+    - id: rollups
+      label: Summaries
+      kind: database
+      layer: 4
+      note: short records of time
+      reveal: summaries
+      hover: 'Buckets of min, max, sum and count for longer ranges'
+      compartments:
+      - title: each bucket
+        lines:
+        - {text: lowest and highest, reveal: summaries}
+        - {text: sum and count, reveal: summaries}
+        - {text: mid-size and coarse sizes, reveal: expiry}
+    edges:
+    - {from: agent, to: lb, label: sends batches}
+    - {from: lb, to: ingest, label: passes them on}
+    - {from: ingest, to: head, label: adds the readings}
+    - {from: head, to: blocks, label: writes out when full}
+    - {from: ingest, to: wal, label: saves the batch first, reveal: log}
+    - {from: ingest, to: index, label: finds series ids, reveal: index}
+    - {from: compactor, to: blocks, label: merges and drops old ones, reveal: summaries}
+    - {from: compactor, to: rollups, label: builds summaries, reveal: summaries}
+    - {from: dash, to: query, label: asks for a range, reveal: queries}
+    - {from: query, to: head, label: reads the newest, reveal: queries}
+    - {from: query, to: blocks, label: reads readings, reveal: queries}
+    - {from: query, to: rollups, label: reads buckets, reveal: queries}
+    - {from: query, to: index, label: finds series, reveal: queries}
+    - {from: query, to: cache, label: keeps answers, reveal: queries}
+
+- id: write
+  form: sequence
+  title: Writing one batch of readings
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: agent, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: index, of: diagram}
+    - {id: wal, of: diagram}
+    - {id: head, of: diagram}
+    messages:
+    - {from: agent, to: lb, label: a batch, detail: 'The agent on {{given.hosts[0]}} sends one reading for each of its {{series_per_server}} in one request. The node joins many such requests into a batch of about {{batch_points}}.'}
+    - {from: lb, to: ingest, label: passes it on, detail: 'The load balancer sends the request to the ingest node that leads the agent''s shard. Series are split into shards by a hash of the host, and each shard lives on {{replicas}}.'}
+    - {from: ingest, to: index, label: 'cpu_busy id?', detail: 'For each metric and its labels the node finds the series id, or makes one if the series is new.'}
+    - {from: index, to: ingest, label: '{{given.series_ids[0]}}', reply: true, detail: 'The node now has an id for every reading: cpu_busy of {{given.hosts[0]}} is {{given.series_ids[0]}}.'}
+    - {from: ingest, to: wal, label: save the batch, detail: 'The whole batch goes to the log in one append, written to {{replicas}}.'}
+    - {from: wal, to: ingest, label: saved, reply: true, detail: 'Once a majority of the copies confirm, the batch survives a crash.'}
+    - {from: ingest, to: head, label: 'add {{given.values[0]}}', detail: 'The points join the recent block in memory, where queries can already see them. The shard''s other nodes read the same log and add the batch to their own copies of the block.'}
+    - {from: ingest, to: lb, label: stored, reply: true, detail: The node tells the agent the batch is stored.}
+    - {from: lb, to: agent, label: ok, reply: true, detail: 'The agent forgets the batch. A batch it never hears about is sent again.'}
+
+- id: year
+  form: sequence
+  title: Asking for a year of averages
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: dash, of: diagram}
+    - {id: query, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: index, of: diagram}
+    - {id: rollups, of: diagram}
+    - {id: head, of: diagram}
+    frames:
+    - {id: reaches-now, label: when the range reaches the present}
+    messages:
+    - {from: dash, to: query, label: a year, detail: 'The dashboard asks for an average over about {{range_days_long}} for {{series_per_query}}.'}
+    - {from: query, to: cache, label: 'seen before?', detail: The query service first looks for a stored answer to the same question.}
+    - {from: cache, to: query, label: not yet, reply: true, detail: 'Nothing stored, so it goes on.'}
+    - {from: query, to: index, label: 'which series?', detail: 'It turns the metric and labels into series ids.'}
+    - {from: index, to: query, label: '{{given.series_ids[0]}}, …', reply: true, detail: The service now knows which series to read.}
+    - {from: query, to: rollups, label: hour buckets, detail: 'A year''s chart has a step of hours, so it reads the coarse buckets: about {{hour_long_points}} for one query, not {{raw_long_points}}.'}
+    - {from: rollups, to: query, label: 'sum and count', reply: true, detail: 'Each bucket holds min, max, sum and count, so an average is sum over count.'}
+    - {from: query, to: head, label: the last hours, frame: reaches-now, detail: 'The last hours are not summarised yet, so the service reads them from the recent block.'}
+    - {from: head, to: query, label: every reading, reply: true, frame: reaches-now, detail: These are merged with the buckets.}
+    - {from: query, to: cache, label: keep it, detail: 'The answer is stored for a short time, with the ends of its range rounded to its step, so a refreshing dashboard asks the same question and does not repeat the work.'}
+    - {from: query, to: dash, label: the lines, reply: true, detail: The dashboard draws the result.}
+
+- id: late
+  form: sequence
+  title: A reading that arrives late
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: ingest, of: diagram}
+    - {id: wal, of: diagram}
+    - {id: head, of: diagram}
+    - {id: blocks, of: diagram}
+    - {id: compactor, of: diagram}
+    - {id: rollups, of: diagram}
+    messages:
+    - {from: ingest, label: '{{given.late_text[1]}} late', detail: 'A reading of {{given.series_ids[0]}} carries its own time, {{given.times[2]}}. The node compares it with the newest time it holds and finds it far behind.'}
+    - {from: ingest, to: wal, label: save it, detail: 'Like any reading, it is appended to the log first, so it is not lost.'}
+    - {from: ingest, to: head, label: aside, detail: 'Inside the window of {{late_window_s}} it joins the recent block, if its time is still in that block''s stretch. Older than that, or in a stretch already closed by a flush, it goes to a small side block.'}
+    - {from: head, to: blocks, label: write out, detail: The side block is written out beside the regular blocks.}
+    - {from: compactor, to: blocks, label: 'spans?', detail: 'The compactor finds side blocks and notes which time spans they touch.'}
+    - {from: blocks, to: compactor, label: readings, reply: true, detail: 'Only the points of that span are read, not whole blocks of the year.'}
+    - {from: compactor, to: rollups, label: 'redo {{given.bucket_start[0]}}', detail: 'It builds again only the buckets that span covers, from the raw points now in place.'}
+
+- id: load
+  form: chart
+  title: Points a second, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Points a second on average, value: '{{avg_points_s}}', tone: accent}
+      - {label: Points a second at a burst, value: '{{peak_points_s}}', tone: bad}
+      - {label: 'What one ingest node takes', value: '{{node_points_per_s}}'}
+      - {label: Late points a second, value: '{{late_points_s}}', tone: muted}
+
+- id: storage
+  form: chart
+  title: Storage of each tier, with copies
+  reveal:
+  - {id: tiers, role: answer, label: the three tiers}
+  - {id: plain, role: answer, label: raw points kept as long as the coarse tier}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Raw points, value: '{{raw_store}}'}
+      - {label: Mid-size buckets, value: '{{store5}}'}
+      - {label: Coarse buckets, value: '{{store1h}}'}
+      - {label: All raw kept for two years, value: '{{raw_two_years}}', tone: bad, reveal: plain}
+
+- id: schema
+  form: network
+  title: What the database keeps
+  caption: 'Series, points and summary buckets, with example rows'
+  reveal:
+  - {id: series, role: answer, label: the series}
+  - {id: points, role: answer, label: the points}
+  - {id: buckets, role: answer, label: the summary buckets}
+  network:
+    style: tables
+    nodes:
+    - id: series
+      label: series
+      note: One row for every metric of every server. Found by its labels.
+      compartments:
+      - title: columns
+        lines:
+        - {text: series_id, sub: text, badge: pk, note: The short id every point carries}
+        - {text: metric, sub: text, note: What is measured}
+        - {text: host, sub: text, note: Which server sends it}
+      - title: example rows
+        columns: [series_id, metric, host]
+        lines:
+        - cells: ['{{given.series_ids[0]}}', cpu_busy, '{{given.hosts[0]}}']
+        - cells: ['{{given.series_ids[1]}}', cpu_busy, '{{given.hosts[1]}}']
+    - id: points
+      label: points
+      note: Appended in time order and never changed. Kept in blocks.
+      reveal: points
+      compartments:
+      - title: columns
+        lines:
+        - {text: series_id, sub: text, badge: fk, ref: series.series_id, note: Which series this reading belongs to}
+        - {text: time, sub: timestamp, note: 'When it was measured, by the sender''s clock'}
+        - {text: value, sub: float, note: The reading}
+      - title: example rows
+        columns: [series_id, time, value]
+        lines:
+        - cells: ['{{given.series_ids[0]}}', '{{given.times[0]}}', '{{given.values[0]}}']
+        - cells: ['{{given.series_ids[0]}}', '{{given.times[1]}}', '{{given.values[1]}}']
+        - cells: ['{{given.series_ids[0]}}', '{{given.times[2]}}', '{{given.values[2]}}']
+    - id: buckets
+      label: buckets
+      note: One row for each series and each stretch of time. What long queries read.
+      reveal: buckets
+      compartments:
+      - title: columns
+        lines:
+        - {text: series_id, sub: text, badge: fk, ref: series.series_id, note: The series summarised}
+        - {text: start, sub: timestamp, note: Where the bucket begins}
+        - {text: min, sub: float, note: Lowest reading in it}
+        - {text: max, sub: float, note: Highest reading in it}
+        - {text: sum, sub: float, note: All readings added}
+        - {text: count, sub: int, note: How many readings}
+      - title: example rows
+        columns: [start, min, max, sum, count]
+        lines:
+        - cells: ['{{given.bucket_start[0]}}', '{{given.bucket_min[0]}}', '{{given.bucket_max[0]}}', '{{given.bucket_sum[0]}}', '{{given.bucket_count[0]}}']
+        - cells: ['{{given.bucket_start[1]}}', '{{given.bucket_min[1]}}', '{{given.bucket_max[1]}}', '{{given.bucket_sum[1]}}', '{{given.bucket_count[1]}}']
+
+- id: writes-cost
+  form: chart
+  title: Disk writes a second under two designs
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One write for every point, value: '{{peak_points_s}}', tone: bad}
+      - {label: One append for every batch, value: '{{batches_s}}', tone: good}
+
+- id: flush
+  form: sequence
+  title: Closing a block of readings
+  reveal:
+  - {id: closing, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: ingest, of: diagram}
+    - {id: head, of: diagram}
+    - {id: blocks, of: diagram}
+    - {id: wal, of: diagram}
+    messages:
+    - {from: ingest, to: head, label: two hours are up}
+    - {from: head, to: blocks, label: 'write {{given.blk[3]}}, squeezed'}
+    - {from: blocks, to: head, label: saved on every copy, reply: true}
+    - {from: ingest, to: wal, label: 'forget batches up to {{given.blk[3]}}'}
+
+- id: restart
+  form: sequence
+  title: An ingest node restarts
+  reveal:
+  - {id: crash, role: setup, label: the node comes back with empty memory}
+  - {id: replay, role: answer, label: what it does next}
+  sequence:
+    actors:
+    - {id: ingest, of: diagram}
+    - {id: wal, of: diagram}
+    - {id: head, of: diagram}
+    messages:
+    - {from: ingest, label: 'restarts, memory empty'}
+    - {from: ingest, to: wal, label: 'batches since {{given.blk[3]}}?', reveal: replay}
+    - {from: wal, to: ingest, label: the batches, reply: true, reveal: replay}
+    - {from: ingest, to: head, label: add them again, reveal: replay}
+
+- id: stall
+  form: sequence
+  title: Blocks cannot be written out
+  reveal:
+  - {id: stuck, role: setup, label: the block store stops answering}
+  - {id: slow, role: answer, label: what the node and the agent do}
+  sequence:
+    actors:
+    - {id: agent, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: wal, of: diagram}
+    - {id: head, of: diagram}
+    - {id: blocks, of: diagram}
+    messages:
+    - {from: head, to: blocks, label: 'write {{given.blk[3]}}', lost: true}
+    - {from: agent, to: lb, label: a batch}
+    - {from: lb, to: ingest, label: passes it on}
+    - {from: ingest, to: wal, label: log grows}
+    - {from: ingest, to: lb, label: slower, reply: true, reveal: slow}
+    - {from: lb, to: agent, label: retry later, reply: true, reveal: slow}
+    - {from: agent, label: buffers a little, reveal: slow}
+
+- id: copy
+  form: sequence
+  title: One copy of the log stops answering
+  reveal:
+  - {id: write, role: setup, label: a batch goes to three copies}
+  - {id: majority, role: answer, label: what the node waits for}
+  sequence:
+    actors:
+    - {id: ingest, of: diagram}
+    - {id: wal, of: diagram}
+    - {id: slow, label: Third copy, kind: storage}
+    messages:
+    - {from: ingest, to: wal, label: save the batch on two copies}
+    - {from: ingest, to: slow, label: save it on the third, lost: true}
+    - {from: wal, to: ingest, label: two of three saved, reply: true, reveal: majority}
+    - {from: ingest, label: tells the agent it is stored, reveal: majority}
+    - {from: ingest, label: 'puts a new copy in the set', reveal: majority}
+
+- id: late-case
+  form: row
+  title: Three late readings
+  reveal:
+  - {id: arrive, role: example, label: what arrives}
+  - {id: where, role: answer, label: where each goes and what happens to its summary}
+  row:
+    strips:
+    - label: Inside the window
+      cells:
+      - {text: '{{given.late_text[0]}}', sub: late}
+      - {text: recent block, sub: where it goes, tone: good, reveal: where}
+      - {text: not built yet, sub: its summary, reveal: where}
+    - label: Far past the window
+      cells:
+      - {text: '{{given.late_text[1]}}', sub: late}
+      - {text: side block, sub: where it goes, tone: accent, reveal: where}
+      - {text: built again, sub: its summary, tone: accent, reveal: where}
+    - label: Far past the window, a time already stored
+      cells:
+      - {text: '{{given.late_text[1]}}', sub: 'late, same series and time'}
+      - {text: side block, sub: where it goes, tone: accent, reveal: where}
+      - {text: last write kept, sub: which value stays, tone: bad, reveal: where}
+
+- id: ageing
+  form: network
+  title: How data changes as it ages
+  reveal:
+  - {id: raw, role: answer, label: raw points and closed blocks}
+  - {id: summaries, role: answer, label: the two summary tiers}
+  - {id: expiry, role: answer, label: what happens at the end of life}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: Readings arrive, kind: state}
+    - {id: recent, label: Recent block in memory, kind: step}
+    - {id: closed, label: 'Closed block, kept {{raw_retention_days}}', kind: step}
+    - {id: mid, label: 'Mid-size buckets, kept {{rollup5_days}}', kind: step, reveal: summaries}
+    - {id: coarse, label: 'Coarse buckets, kept {{rollup1h_days}}', kind: step, reveal: summaries}
+    - {id: gone, label: Whole blocks deleted, kind: end, tone: bad, reveal: expiry}
+    edges:
+    - {from: arrive, to: recent}
+    - {from: recent, to: closed, label: 'every {{block_s}}'}
+    - {from: closed, to: mid, label: 'after {{rollup_ready_s}}'}
+    - {from: mid, to: coarse}
+    - {from: closed, to: gone, label: when expired, tone: bad}
+
+- id: sweep
+  form: sequence
+  title: The oldest block reaches the end of its life
+  reveal:
+  - {id: built, role: answer, label: its summaries are built}
+  - {id: behind, role: answer, label: the compactor has fallen behind}
+  sequence:
+    actors:
+    - {id: compactor, of: diagram}
+    - {id: rollups, of: diagram}
+    - {id: blocks, of: diagram}
+    messages:
+    - {from: compactor, to: rollups, label: 'is {{given.blk[0]}} summarised?'}
+    - {from: rollups, to: compactor, label: 'yes, marked built', reply: true}
+    - {from: compactor, to: blocks, label: 'delete the file {{given.blk[0]}}'}
+    - {from: compactor, to: rollups, label: 'is {{given.blk[1]}} summarised?', reveal: behind}
+    - {from: rollups, to: compactor, label: not yet, reply: true, reveal: behind}
+    - {from: compactor, label: 'keeps {{given.blk[1]}}, raises an alarm', reveal: behind}
+
+- id: avgs
+  form: row
+  title: Averaging two buckets of different size
+  reveal:
+  - {id: buckets, role: example, label: two buckets}
+  - {id: naive, role: answer, label: the average of the averages}
+  - {id: exact, role: answer, label: the sum over the count}
+  data:
+    derive:
+    - {name: avg_a, formula: sum_a / count_a}
+    - {name: avg_b, formula: sum_b / count_b}
+    - {name: naive_avg, formula: '(avg_a + avg_b) / buckets_n'}
+    - {name: exact_avg, formula: '(sum_a + sum_b) / (count_a + count_b)'}
+  row:
+    strips:
+    - label: A full bucket
+      cells:
+      - {text: '{{given.sum_a}}', sub: sum}
+      - {text: '{{given.count_a}}', sub: readings}
+    - label: A short bucket
+      cells:
+      - {text: '{{given.sum_b}}', sub: sum}
+      - {text: '{{given.count_b}}', sub: readings}
+    - label: The average of the two averages
+      reveal: naive
+      cells:
+      - {text: '{{given.avg_a}}', sub: first average}
+      - {text: '{{given.avg_b}}', sub: second average}
+      - {text: '{{given.naive_avg}}', sub: their average, tone: bad}
+    - label: All sums over all counts
+      reveal: exact
+      cells:
+      - {text: '{{given.exact_avg}}', sub: the true average, tone: good}
+
+- id: choose-tier
+  form: network
+  title: Which tier answers a query
+  reveal:
+  - {id: ask, role: setup, label: a query with its range}
+  - {id: tiers, role: answer, label: the tier chosen by range}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrives, label: A query arrives, kind: state}
+    - {id: in-raw, label: 'Step under {{rollup5_s}}?', kind: decision, reveal: tiers}
+    - {id: in-mid, label: 'Step under {{rollup1h_s}}?', kind: decision, reveal: tiers}
+    - {id: raw, label: Read raw blocks, kind: end, tone: good, reveal: tiers}
+    - {id: mid, label: Read mid-size buckets, kind: end, tone: good, reveal: tiers}
+    - {id: coarse, label: Read coarse buckets, kind: end, tone: good, reveal: tiers}
+    edges:
+    - {from: arrives, to: in-raw}
+    - {from: in-raw, to: raw, label: 'yes'}
+    - {from: in-raw, to: in-mid, label: 'no'}
+    - {from: in-mid, to: mid, label: 'yes'}
+    - {from: in-mid, to: coarse, label: 'no'}
+
+- id: year-cost
+  form: chart
+  title: Query nodes for the year-range queries
+  reveal:
+  - {id: nodes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Reading raw points, value: '{{long_nodes_raw}}', tone: bad}
+      - {label: Reading coarse buckets, value: '{{long_nodes_rolled}}', tone: good}
+
+- id: expire
+  form: row
+  title: Dropping old data
+  reveal:
+  - {id: files, role: example, label: blocks on disk}
+  - {id: sweep, role: answer, label: after the sweep}
+  row:
+    strips:
+    - label: Blocks of the raw window
+      cells:
+      - {text: '{{given.blk[0]}}', sub: oldest}
+      - {text: '{{given.blk[1]}}'}
+      - {text: '{{given.blk[2]}}'}
+      - {text: '{{given.blk[3]}}', sub: newest}
+    - label: After the sweep
+      reveal: sweep
+      cells:
+      - {text: '{{given.blk[0]}}', sub: file deleted, tone: bad}
+      - {text: '{{given.blk[1]}}', sub: kept, tone: good}
+      - {text: '{{given.blk[2]}}', sub: kept, tone: good}
+      - {text: '{{blocks_in_raw}}', sub: 'held in all, per shard', tone: muted}
+      then: No point is read or rewritten; one file goes

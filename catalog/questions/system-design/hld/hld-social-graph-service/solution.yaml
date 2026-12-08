@@ -1,0 +1,88 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: users, label: Accounts in the product, value: 1000000000, unit: accounts}
+    - {id: avg_follows, label: Accounts one account follows on average, value: 300, unit: follows}
+    - {id: copies_per_edge, label: Copies kept of each edge (by follower and by followee), value: 2, unit: copies}
+    - {id: entry_bytes, label: Bytes of one stored edge entry with its index, value: 40, unit: bytes}
+    - {id: replicas, label: Nodes holding each shard, value: 3, unit: nodes}
+    - {id: shard_gb, label: Data one shard node can hold, value: 1000, unit: GB}
+    - {id: shard_fill, label: Share of a node we plan to fill, value: 50, unit: '%'}
+    - {id: dau, label: Active accounts a day, value: 300000000, unit: accounts}
+    - {id: reads_per_user, label: Graph reads for one active account a day, value: 300, unit: reads}
+    - {id: peak_factor, label: Peak traffic over average, value: 2.5}
+    - {id: cache_miss, label: Share of reads the caches do not answer, value: 10, unit: '%'}
+    - {id: cached_per_user, label: 'Answers kept for one active account: its counts and the checks its pages ask', value: 200, unit: answers}
+    - {id: answer_bytes, label: 'Bytes of one cached answer, its key and version included', value: 64, unit: bytes}
+    - {id: cache_node_bytes, label: Memory one cache server gives to answers, value: 64000000000, unit: bytes}
+    - {id: node_read_cap, label: Reads one shard node can answer at most, value: 20000, unit: reads/s}
+    - {id: node_util, label: Share of that we plan to use, value: 50, unit: '%'}
+    - {id: follow_changes_day, label: Follows and unfollows a day, value: 50000000, unit: changes/day}
+    - {id: top_followers, label: Followers of the most followed account, value: 150000000, unit: followers}
+    - {id: scan_rows_s, label: Rows a node can scan in a second, value: 5000000, unit: rows/s}
+    - {id: hot_follow_peak, label: Follows a second at the peak of one viral account, value: 3000, unit: follows/s}
+    - {id: row_update_cap, label: Updates a second one stored count can take, value: 500, unit: updates/s}
+    - {id: hot_key_reads, label: Reads a second of one famous account's count, value: 100000, unit: reads/s}
+    - {id: app_servers, label: Graph servers, value: 2000, unit: servers}
+    - {id: local_ttl_s, label: Seconds a graph server keeps a hot count, value: 5, unit: s}
+    - {id: bucket_mb, label: Size we aim for in one piece of a huge follower list, value: 256, unit: MB}
+    - {id: logical_shards, label: Fixed pieces the accounts are hashed into, value: 1024, unit: pieces}
+    - {id: outage_s, label: Longest outage of the applier we plan for, value: 1800, unit: s}
+    - {id: applier_rate, label: Changes the applier can apply a second, value: 10000, unit: changes/s}
+    - {id: retention_h, label: Hours the change log is kept, value: 72, unit: hours}
+    - {id: event_bytes, label: Bytes of one change in the log, value: 100, unit: bytes}
+  formulas:
+    - {id: edges, label: Follow edges in all, formula: users * avg_follows, unit: edges}
+    - {id: entries, label: Stored entries with both copies, formula: edges * copies_per_edge, unit: entries}
+    - {id: total_bytes, label: Bytes of all entries, formula: entries * entry_bytes, unit: bytes}
+    - {id: primaries, label: Shards needed at the planned fill, formula: 'ceil(total_bytes / (shard_gb * GB * shard_fill / 100))', unit: shards}
+    - {id: nodes, label: Nodes with every copy, formula: primaries * replicas, unit: nodes}
+    - {id: read_qps, label: Graph reads a second on average, formula: dau * reads_per_user / DAY, unit: reads/s}
+    - {id: peak_read_qps, label: Graph reads a second at peak, formula: read_qps * peak_factor, unit: reads/s}
+    - {id: store_read_qps, label: Reads a second that reach the shards at peak, formula: peak_read_qps * cache_miss / 100, unit: reads/s}
+    - {id: node_cap_total, label: Reads all nodes take at the planned load, formula: nodes * node_read_cap * node_util / 100, unit: reads/s}
+    - {id: no_cache_over, label: Peak reads with no cache against that, formula: peak_read_qps / node_cap_total, unit: x}
+    - {id: cache_bytes, label: Memory the answers of a day's active accounts take, formula: dau * cached_per_user * answer_bytes, unit: bytes}
+    - {id: cache_servers, label: 'Cache servers that memory needs, at the planned use', formula: 'ceil(cache_bytes / (cache_node_bytes * node_util / 100))', unit: servers}
+    - {id: store_util, label: Share of the planned load the shards take with caches, formula: 100 * store_read_qps / node_cap_total, unit: '%'}
+    - {id: write_qps, label: Follow changes a second on average, formula: follow_changes_day / DAY, unit: changes/s}
+    - {id: peak_write_qps, label: Follow changes a second at peak, formula: write_qps * peak_factor, unit: changes/s}
+    - {id: read_write_ratio, label: Reads for each change, formula: read_qps / write_qps, unit: x}
+    - {id: entry_writes, label: 'Entry writes a second at peak, both sides', formula: peak_write_qps * copies_per_edge, unit: writes/s}
+    - {id: count_scan_s, label: Time to count the top account's followers by scanning, formula: top_followers / scan_rows_s, unit: s}
+    - {id: top_in_bytes, label: Bytes of the top account's follower list, formula: top_followers * entry_bytes, unit: bytes}
+    - {id: buckets, label: Pieces that list is split into, formula: 'ceil(top_in_bytes / (bucket_mb * MB))', unit: pieces}
+    - {id: single_row_over, label: Viral follow rate against one count's limit, formula: hot_follow_peak / row_update_cap, unit: x}
+    - {id: stripes, label: Parts one hot count is split into, formula: 'ceil(hot_follow_peak / (row_update_cap * node_util / 100))', unit: parts}
+    - {id: stripe_load, label: Updates a second on each part at that rate, formula: hot_follow_peak / stripes, unit: updates/s, aside: true}
+    - {id: hot_over_node, label: One count's reads against one node's limit, formula: hot_key_reads / node_read_cap, unit: x}
+    - {id: hot_refill, label: Reads a second the shards see after a short local copy, formula: app_servers / local_ttl_s, unit: reads/s}
+    - {id: backlog_events, label: Changes waiting after the longest applier outage, formula: peak_write_qps * outage_s, unit: changes}
+    - {id: drain_s, label: Time for the applier to clear that backlog, formula: backlog_events / (applier_rate - peak_write_qps), unit: s}
+    - {id: retention_s, label: Seconds the change log is kept, formula: retention_h * HOUR, unit: s}
+    - {id: log_over_outage, label: Log retention against the longest outage, formula: retention_s / outage_s, unit: x}
+    - {id: log_bytes, label: Bytes the change log holds, formula: write_qps * retention_s * event_bytes, unit: bytes}
+    - {id: shards_per_node, label: Fixed pieces each primary shard holds, formula: logical_shards / primaries, unit: pieces}
+    - {id: burst_write_qps, label: Follow changes a second at peak with one viral account, formula: 'peak_write_qps + hot_follow_peak', unit: changes/s}
+rubric:
+  strong:
+    - Works out the read to write ratio and the storage, and sees that a cache keeps reads off the shards while storage sets the node count
+    - Stores every edge twice, by follower and by followee, and says how both copies stay in step after a crash
+    - Makes a follow durable in one transaction on one shard and builds the other side from a log that can be replayed
+    - Serves counts and pages for a famous account without scanning, with split counts and position based paging
+    - Spreads one very large list and one very hot count so no single node carries them
+    - Names the limits, such as lag, a log that is kept too short, and a copy that is behind
+  weak:
+    - Keeps one table of pairs and runs count and list queries over all of it
+    - Writes both sides of an edge in two separate calls with nothing to repair a half write
+    - Counts followers by scanning, or by one row that every follow updates
+    - Pages with an offset, so deep pages scan millions of rows
+    - Never says what a failed shard or a lagging copy shows to a person
+commonMistakes:
+  - Storing only who follows whom by follower, so the follower list of a famous account scans every shard
+  - Writing the two sides of a follow in two calls, so a crash leaves a follow visible on one side only
+  - Keeping one counter per account, so a viral account's count row becomes the limit of the system
+  - Paging a huge list by offset, so each page deeper costs more
+  - Applying a late unfollow before its follow, or replaying a change twice, and ending with the wrong edge
+  - Reading a follow from a copy that is behind and telling the person it did not happen
+vocabulary: [adjacency list, shard, replica, fan-in, hot key, change log, idempotent apply, tombstone, cursor paging, counter, read-your-writes, quorum, consistent hashing, reconciliation]

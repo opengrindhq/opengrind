@@ -1,0 +1,805 @@
+format: 1
+given:
+  campaign: camp-spring
+  other_campaign: camp-river
+  click_ids:
+  - clk-a7
+  - clk-b4
+  - clk-c9
+  - clk-d2
+  receipt_times:
+  - '2026-11-17 10:04:11'
+  - '2026-11-17 10:04:14'
+  - '2026-11-17 10:04:18'
+  event_times:
+  - '2026-11-17 10:03:59'
+  - '2026-11-17 09:58:12'
+  - '2026-11-17 08:17:40'
+  hour_start: 2026-11-17 10:00
+  prior_hour: 2026-11-17 08:00
+  sealed_hour: 2026-11-15 08:00
+  statuses:
+  - open
+  - sealed
+  - correction
+  offsets:
+  - 1048
+  - 1049
+  - 1050
+  attempt_ids:
+  - try-a
+  - try-b
+  invoice: inv-nov
+  count_before: 19
+  new_clicks: 1
+  sealed_count: 21
+  stripe_names:
+  - stripe alpha
+  - stripe beta
+  fingerprints:
+  - fp-a
+  - fp-b
+  dispositions:
+  - applied
+  - applied
+  next_offset: 1051
+  river_partial: 7
+  close_offset: 1052
+  sealed_clicks:
+  - clk-e5
+  - clk-f3
+  sealed_times:
+  - '2026-11-15 08:41:03'
+  - '2026-11-15 08:12:30'
+figures:
+- id: load
+  form: chart
+  title: Click traffic and the work it creates
+  reveal:
+  - id: rates
+    role: answer
+  chart:
+    x:
+      kind: category
+    y:
+      scale: linear
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - label: Average accepted
+        value: '{{average_eps}}'
+        tone: accent
+      - label: Peak accepted
+        value: '{{peak_eps}}'
+      - label: Peak incl. retries
+        value: '{{state_commits_eps}}'
+        tone: bad
+- id: schema
+  form: network
+  title: Click events and durable decisions
+  caption: Example records along the accounting path
+  reveal:
+  - id: event
+    role: answer
+    label: the accepted click
+  - id: seen
+    role: answer
+    label: the record that rejects a repeat
+  network:
+    style: tables
+    nodes:
+    - id: click-events
+      label: click events
+      note: Signed identity fixes source, campaign, occurrence time and stripe. Receipt time is assigned
+        at append.
+      compartments:
+      - title: columns
+        lines:
+        - text: click_id
+          sub: signed id
+          badge: pk
+          note: One logical click from the ad server
+        - text: campaign_id
+          sub: text
+          badge: index
+          note: The campaign charged for this click
+        - text: occurred_at
+          sub: timestamp
+          note: When the ad server accepted the click
+        - text: received_at
+          sub: timestamp
+          note: When this service made it durable
+        - text: partition_offset
+          sub: bigint
+          note: The log place used for replay
+        - text: stripe
+          sub: text
+          note: Immutable route bound into the signed click identity
+        - text: policy_version
+          sub: text
+          note: The source-clock and admission rules used for this receipt
+      - title: example rows
+        columns:
+        - click_id
+        - campaign_id
+        - occurred_at
+        - received_at
+        lines:
+        - cells:
+          - '{{given.click_ids[0]}}'
+          - '{{given.campaign}}'
+          - '{{given.event_times[0]}}'
+          - '{{given.receipt_times[0]}}'
+        - cells:
+          - '{{given.click_ids[1]}}'
+          - '{{given.other_campaign}}'
+          - '{{given.event_times[1]}}'
+          - '{{given.receipt_times[1]}}'
+    - id: seen-clicks
+      label: seen clicks
+      note: Decisions share a shard with partials. Owner epoch means writer generation. Full signatures
+        stay archived.
+      reveal: seen
+      compartments:
+      - title: columns
+        lines:
+        - text: click_id
+          sub: identity key
+          badge: pk
+          note: Immutable source and campaign-stripe key
+        - text: fingerprint
+          sub: digest
+          note: Hash of accounting fields and source evidence
+        - text: disposition
+          sub: text
+          note: The original applied or review decision
+        - text: source_offset
+          sub: bigint
+          note: Original accepted input offset
+      - title: example rows
+        columns:
+        - click_id
+        - fingerprint
+        - disposition
+        - source_offset
+        lines:
+        - cells:
+          - '{{given.click_ids[0]}}'
+          - '{{given.fingerprints[0]}}'
+          - '{{given.dispositions[0]}}'
+          - '{{given.offsets[0]}}'
+        - cells:
+          - '{{given.click_ids[1]}}'
+          - '{{given.fingerprints[1]}}'
+          - '{{given.dispositions[1]}}'
+          - '{{given.offsets[1]}}'
+- id: count-schema
+  form: network
+  title: Partial counts and frozen hours
+  reveal:
+  - id: counts
+    role: answer
+    label: the hourly result and its state
+  - id: sealed
+    role: answer
+    label: the frozen campaign hour
+  network:
+    style: tables
+    nodes:
+    - id: hourly-counts
+      label: partial counts
+      note: One open row per campaign, event-time hour and stable stripe, on the same shard as its click
+        decisions.
+      compartments:
+      - title: columns
+        lines:
+        - text: campaign_id
+          sub: text
+          badge: pk
+          note: The charged campaign
+        - text: hour_start
+          sub: timestamp
+          badge: pk
+          note: The event-time hour
+        - text: stripe
+          sub: text
+          badge: pk
+          note: The fixed subdivision of a campaign
+        - text: clicks
+          sub: bigint
+          note: The number of unique accepted clicks
+        - text: revision
+          sub: bigint
+          note: Raised when a late click changes this row
+        - text: state
+          sub: text
+          note: Open or frozen at a close marker
+          reveal: sealed
+      - title: example rows
+        columns:
+        - campaign_id
+        - hour_start
+        - stripe
+        - clicks
+        lines:
+        - cells:
+          - '{{given.campaign}}'
+          - '{{given.hour_start}}'
+          - '{{given.stripe_names[0]}}'
+          - '{{given.count_before}}'
+        - cells:
+          - '{{given.other_campaign}}'
+          - '{{given.prior_hour}}'
+          - '{{given.stripe_names[1]}}'
+          - '{{given.river_partial}}'
+    - id: sealed-counts
+      label: sealed hours
+      note: Canonical totals are written once from all frozen stripes under the recorded close vector.
+      reveal: sealed
+      compartments:
+      - title: columns
+        lines:
+        - text: campaign_id
+          sub: text
+          badge: pk
+          note: The charged campaign
+        - text: hour_start
+          sub: timestamp
+          badge: pk
+          note: The closed event-time hour
+        - text: clicks
+          sub: bigint
+          note: The sum of all frozen partial counts
+        - text: close_id
+          sub: text
+          note: Immutable revision and partition barrier vector
+      - title: example rows
+        columns:
+        - campaign_id
+        - hour_start
+        - clicks
+        lines:
+        - cells:
+          - '{{given.campaign}}'
+          - '{{given.sealed_hour}}'
+          - '{{given.sealed_count}}'
+        - cells:
+          - '{{given.other_campaign}}'
+          - '{{given.sealed_hour}}'
+          - '{{given.count_before}}'
+- id: diagram
+  form: network
+  title: The whole click-counting system
+  reveal:
+  - {id: start, role: setup, label: one click from the ad server to its count}
+  - {id: data, role: answer, label: what the log and the count store keep}
+  - {id: once, role: answer, label: counting a click once}
+  - {id: close, role: answer, label: closing an hour for billing}
+  - {id: spread, role: answer, label: spreading a busy campaign}
+  - {id: audit, role: answer, label: kept clicks for a recount}
+  - {id: query, role: answer, label: reading counts apart from counting}
+  network:
+    style: system
+    nodes:
+    - {id: ad-server, label: Ad server, kind: client, note: makes one id per click, hover: Creates one click id before any delivery attempt., layer: 0}
+    - {id: advertiser, label: Advertiser, kind: client, note: reads campaign counts, hover: Asks for campaign totals or an invoice., reveal: query, layer: 0}
+    - {id: collector, label: Click collector, kind: edge, note: checks and takes clicks, hover: Validates the event and only acknowledges a durable append., layer: 1}
+    - id: event-log
+      label: Event log
+      kind: queue
+      note: every click, for days
+      hover: Replicated partitions own immutable campaign-stripe routes. Independent readers process and archive the same offsets.
+      layer: 2
+      compartments:
+      - title: each click
+        lines:
+        - {text: 'click id, signed by the ad server', reveal: data}
+        - {text: campaign, reveal: data}
+        - {text: when it happened, reveal: data}
+        - {text: when it arrived, reveal: data}
+        - {text: 'stripe, fixed at the source', reveal: spread}
+    - {id: processor, label: Processor, kind: worker, lane: write, note: counts each click once, hover: Applies each logical click once to its event-time hour., layer: 4}
+    - id: count-store
+      label: Count store
+      kind: database
+      note: counts per campaign hour
+      hover: Replicated decision state and partials on ingestion owners. Committed row changes feed a separate read store.
+      layer: 5
+      compartments:
+      - title: kept together
+        lines:
+        - {text: 'campaign, hour, stripe → count', reveal: data}
+        - {text: 'click id → first decision', reveal: once}
+        - {text: place read up to, reveal: once}
+        - {text: frozen hour totals, reveal: close}
+    - {id: raw-store, label: Raw archive, kind: storage, note: 'every click, kept long', hover: Immutable event copies kept for audit and recomputation., reveal: audit, layer: 3}
+    - {id: query-api, label: Results API, kind: service, lane: read, note: answers advertisers, hover: Reads hourly rows for an advertiser without touching the event log., reveal: query, layer: 1}
+    - {id: billing, label: Billing worker, kind: worker, lane: write, note: closes hours for bills, hover: 'Schedules partition close markers, waits for frozen partials and verified archive coverage, then publishes immutable invoice revisions.', reveal: close, layer: 4}
+    - {id: recount, label: Recount worker, kind: worker, lane: write, note: counts it all again, hover: Independently recomputes closed ranges and stores versioned verification outcomes for billing., reveal: audit, layer: 4}
+    - {id: read-store, label: Read store, kind: database, note: counts copied for reads, hover: Separate hosts and disks serve copied partials and sealed rows. Applied-through positions expose copy lag., reveal: query, layer: 6}
+    edges:
+    - {from: ad-server, to: collector, label: sends the click}
+    - {from: collector, to: event-log, label: writes it down}
+    - {from: event-log, to: processor, label: hands clicks on in order}
+    - {from: processor, to: count-store, label: adds it to its hour}
+    - {from: event-log, to: raw-store, label: copies every click, async: true, reveal: audit}
+    - {from: advertiser, to: query-api, label: asks for counts, reveal: query}
+    - {from: query-api, to: read-store, label: reads the copied counts, reveal: query}
+    - {from: billing, to: count-store, label: freezes the hour's total, reveal: close}
+    - {from: raw-store, to: recount, label: gives the kept clicks, reveal: audit}
+    - {from: recount, to: count-store, label: checks the frozen totals, reveal: audit}
+    - {from: count-store, to: read-store, label: copies the counts across, async: true, reveal: query}
+    - {from: event-log, to: billing, label: says where each hour ends, reveal: close}
+- id: collect-click
+  form: sequence
+  title: Collecting one logical click
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: ad-server
+      of: diagram
+    - id: collector
+      of: diagram
+    - id: event-log
+      of: diagram
+    frames:
+    - id: on-a-retry
+      label: on a delivery retry
+    messages:
+    - from: ad-server
+      label: make {{given.click_ids[0]}}
+      detail: The ad server commits a logical click id to its local outbox before it sends anything.
+    - from: ad-server
+      to: collector
+      label: send {{given.click_ids[0]}}
+      detail: It sends the signed identity binding campaign, occurrence time and stripe, plus acceptance
+        evidence and the policy version.
+    - from: collector
+      to: event-log
+      label: write it down
+      detail: The collector verifies the immutable route; the log leader assigns receipt time and replicates
+        the append.
+    - from: event-log
+      to: collector
+      label: kept
+      reply: true
+      detail: The log confirms that the append survives one machine failure.
+    - from: collector
+      to: ad-server
+      label: accepted
+      reply: true
+      detail: Only now does the collector acknowledge the attempt.
+    - from: ad-server
+      to: collector
+      label: send {{given.click_ids[0]}} again
+      frame: on-a-retry
+      detail: If the acknowledgement was lost, the ad server retries the same logical click rather than
+        minting another id.
+    - from: collector
+      to: event-log
+      label: write it again
+      frame: on-a-retry
+      detail: The log may contain both attempts. The downstream deduplication makes their result one count.
+- id: apply-count
+  form: sequence
+  title: Applying a click to its hour
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: event-log
+      of: diagram
+    - id: processor
+      of: diagram
+    - id: count-store
+      of: diagram
+    messages:
+    - from: event-log
+      to: processor
+      label: read {{given.offsets[0]}}
+      detail: An owner reads the next record on its partition.
+    - from: processor
+      label: find its hour and stripe
+      detail: The signed identity fixes the stripe; validated occurrence time selects the hour.
+    - from: processor
+      to: count-store
+      label: save decision, count and place
+      detail: One epoch-checked conditional batch writes the id decision, partial increment and contiguous
+        input position together.
+    - from: count-store
+      to: processor
+      label: saved
+      reply: true
+      detail: A matching known identity changes no count. A conflicting fingerprint is retained for review.
+- id: close-hour
+  form: sequence
+  title: An hour boundary across the log
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: billing
+      of: diagram
+    - id: event-log
+      of: diagram
+    - id: processor
+      of: diagram
+    - id: count-store
+      of: diagram
+    messages:
+    - from: billing
+      label: mark the hour's end
+      detail: After hour end plus the lateness and clock allowance, billing requests one close marker
+        per required partition.
+      to: event-log
+    - from: event-log
+      to: billing
+      label: marker {{given.close_offset}}
+      detail: The log commits each marker among ordinary appends. Its position, never receipt timestamps,
+        decides which first records can enter the hour.
+    - from: event-log
+      to: processor
+      label: the marker arrives
+      detail: Each state owner receives its input records followed by the marker; idle routes also participate.
+    - from: processor
+      to: count-store
+      label: freeze my part
+      detail: One durable state change freezes the partial revision and records consumed marker progress.
+    - from: billing
+      to: count-store
+      label: every part frozen?
+      detail: Billing waits for every required partition and frozen stripe, then conditionally writes
+        the canonical sealed total.
+    - from: billing
+      to: count-store
+      label: publish {{given.invoice}}
+      detail: Complete archive coverage and an independent passing verification for these exact revisions
+        permit an immutable invoice manifest.
+- id: duplicate
+  form: row
+  title: Delivery attempts for one logical click
+  reveal:
+  - id: attempts
+    role: example
+    label: what arrives from the log
+  - id: result
+    role: answer
+    label: the one count that remains
+  row:
+    strips:
+    - label: Events read in order
+      cells:
+      - text: '{{given.click_ids[0]}}'
+        sub: '{{given.attempt_ids[0]}}'
+      - text: '{{given.click_ids[1]}}'
+        sub: '{{given.attempt_ids[0]}}'
+      - text: '{{given.click_ids[0]}}'
+        sub: '{{given.attempt_ids[1]}}'
+      - text: '{{given.click_ids[2]}}'
+        sub: '{{given.attempt_ids[0]}}'
+    - label: Seen-id decisions
+      reveal: result
+      cells:
+      - text: '{{given.click_ids[0]}}'
+        sub: stored
+        tone: good
+      - text: '{{given.click_ids[1]}}'
+        sub: stored
+        tone: good
+      - text: '{{given.click_ids[0]}}'
+        sub: repeat rejected
+        tone: bad
+      - text: '{{given.click_ids[2]}}'
+        sub: stored
+        tone: good
+    - label: Contributions across campaigns
+      reveal: result
+      cells:
+      - text: '{{given.duplicate_delta}}'
+        sub: distinct logical clicks
+        tone: good
+  data:
+    derive:
+    - name: duplicate_delta
+      formula: new_clicks + new_clicks + new_clicks
+- id: late-event
+  form: row
+  title: A click received long after it occurred
+  reveal:
+  - id: arrival
+    role: example
+    label: an event time and a later receipt time
+  - id: update
+    role: answer
+    label: the hour that changes
+  - id: seal
+    role: answer
+    label: when a billing hour stops changing
+  row:
+    strips:
+    - label: The event that arrives
+      cells:
+      - text: '{{given.click_ids[3]}}'
+        sub: occurred {{given.event_times[2]}}
+      - text: '{{given.receipt_times[2]}}'
+        sub: received later
+    - label: Its event-time bucket
+      reveal: update
+      cells:
+      - text: '{{given.prior_hour}}'
+        sub: the hour to update
+        tone: accent
+      - text: '{{given.river_partial}}'
+        sub: before
+      - text: '{{given.count_after}}'
+        sub: after {{given.new_clicks}} new click
+        tone: good
+    - label: The billing boundary
+      reveal: seal
+      cells:
+      - text: '{{given.hour_start}}'
+        sub: '{{given.statuses[0]}}'
+      - text: '{{given.sealed_hour}}'
+        sub: '{{given.statuses[1]}}'
+        tone: good
+      - text: '{{given.statuses[2]}}'
+        sub: past the agreed window
+        tone: bad
+  data:
+    derive:
+    - name: count_after
+      formula: river_partial + new_clicks
+- id: partitioning
+  form: network
+  title: One campaign across stable routes
+  reveal:
+  - id: keys
+    role: setup
+    label: one campaign at the collector
+  - id: routes
+    role: answer
+    label: fixed subdivisions before delivery
+  - id: workers
+    role: answer
+    label: different partition owners
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - id: campaign-input
+      label: '{{given.campaign}}'
+      kind: state
+    - id: stripe-a
+      label: '{{given.stripe_names[0]}}'
+      reveal: routes
+    - id: stripe-b
+      label: '{{given.stripe_names[1]}}'
+      reveal: routes
+    - id: route-a
+      label: distinct partition A
+      kind: queue
+      reveal: workers
+    - id: route-b
+      label: distinct partition B
+      kind: queue
+      reveal: workers
+    edges:
+    - from: campaign-input
+      to: stripe-a
+      label: signed identity
+    - from: campaign-input
+      to: stripe-b
+      label: signed identity
+    - from: stripe-a
+      to: route-a
+      label: stable owner
+    - from: stripe-b
+      to: route-b
+      label: stable owner
+- id: recover
+  form: sequence
+  title: Recovering after a processor stops
+  reveal:
+  - id: stop
+    role: setup
+    label: an owner loses the commit reply
+  - id: replay
+    role: answer
+    label: restore or resume from durable state
+  sequence:
+    actors:
+    - id: event-log
+      of: diagram
+    - id: processor
+      of: diagram
+    - id: replacement
+      label: Replacement processor
+      kind: worker
+    - id: count-store
+      of: diagram
+    messages:
+    - from: event-log
+      to: processor
+      label: send {{given.offsets[2]}}
+    - from: processor
+      to: count-store
+      label: save id, count and place
+    - from: count-store
+      to: processor
+      label: the reply is lost
+      reply: true
+      lost: true
+    - from: replacement
+      to: count-store
+      label: lock out the old one, load its place
+      reveal: replay
+    - from: event-log
+      to: replacement
+      label: resume {{given.next_offset}}
+      reveal: replay
+    - from: replacement
+      to: count-store
+      label: count the next click
+      reveal: replay
+- id: query-counts
+  form: sequence
+  title: Reading copied hourly counts
+  reveal:
+  - id: totals
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - id: advertiser
+      of: diagram
+    - id: query-api
+      of: diagram
+    - id: read-store
+      of: diagram
+    messages:
+    - from: advertiser
+      to: query-api
+      label: '{{given.campaign}} from {{given.hour_start}}'
+      detail: The advertiser asks only for campaigns it owns and an hour range.
+    - from: query-api
+      to: read-store
+      label: read its stripes' counts
+      detail: The API reads copied rows on separate disks and batches all campaign ranges.
+    - from: read-store
+      to: query-api
+      label: counts and how far copied
+      reply: true
+      detail: Copied applied-through positions disclose lag. Open hours are provisional; only canonical
+        sealed revisions are final.
+    - from: query-api
+      to: advertiser
+      label: hourly counts, open or frozen
+      reply: true
+      detail: The advertiser receives hourly counts and the freshness state.
+- id: archive-proof
+  form: network
+  title: A closed range and its retained evidence
+  reveal:
+  - id: coverage
+    role: answer
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - id: close-range
+      label: Close vector of log offsets
+      kind: state
+    - id: manifest-range
+      label: Complete checksummed manifests
+    - id: recount-range
+      label: Independent identity recount
+    - id: compare-range
+      label: Compare sealed revisions
+    - id: repair-range
+      label: Pass or review adjustment
+      kind: end
+    edges:
+    - from: close-range
+      to: manifest-range
+    - from: manifest-range
+      to: recount-range
+    - from: recount-range
+      to: compare-range
+    - from: compare-range
+      to: repair-range
+- id: overload
+  form: sequence
+  title: A collector that is too far behind
+  reveal:
+  - {id: refuse, role: answer, label: the click is turned away for now}
+  - {id: later, role: answer, label: the same click comes back}
+  sequence:
+    actors:
+    - {id: ad-server, of: diagram}
+    - {id: collector, of: diagram}
+    - {id: event-log, of: diagram}
+    messages:
+    - {from: ad-server, to: collector, label: 'send {{given.click_ids[2]}}', detail: The ad server sends a click from its outbox.}
+    - {from: collector, label: is its route keeping up, detail: 'The collector checks that the click''s partition has room and that its oldest unapplied click is still young enough.'}
+    - {from: collector, to: ad-server, label: try again later, reply: true, detail: 'The route is behind, so the collector refuses before writing anything. Nothing was accepted.'}
+    - {from: ad-server, label: 'keep {{given.click_ids[2]}}', detail: The click stays in the ad server's outbox with its id unchanged.}
+    - {from: ad-server, to: collector, label: 'send {{given.click_ids[2]}} again', reveal: later, detail: 'After a randomized wait, the same id is sent again.'}
+    - {from: collector, to: event-log, label: write it down, reveal: later, detail: 'The route has caught up, so the collector writes the click.'}
+    - {from: event-log, to: collector, label: kept, reply: true, reveal: later, detail: The log has kept it on more than one machine.}
+    - {from: collector, to: ad-server, label: accepted, reply: true, reveal: later, detail: Only now may the ad server drop it from its outbox.}
+- id: stalled
+  form: sequence
+  title: One partition stops before its hour closes
+  reveal:
+  - {id: stuck, role: answer, label: the hour waits for the missing part}
+  - {id: back, role: answer, label: the partition comes back}
+  sequence:
+    actors:
+    - {id: billing, of: diagram}
+    - {id: event-log, of: diagram}
+    - {id: processor, of: diagram}
+    - {id: count-store, of: diagram}
+    messages:
+    - {from: billing, to: event-log, label: mark the hour's end, detail: 'After the hour, its late window and the clock allowance, billing asks for a marker on every partition.'}
+    - {from: event-log, to: processor, label: 'marker {{given.close_offset}}', detail: Partition A's processor reaches its marker.}
+    - {from: processor, to: count-store, label: freeze A's part, detail: Partition A's part of the hour is frozen.}
+    - {from: billing, to: count-store, label: 'every part frozen?', detail: Billing checks every partition the hour needs.}
+    - {from: count-store, to: billing, label: B is missing, reply: true, detail: 'Partition B''s processor stopped before its marker, so B may still hold a click for this hour.'}
+    - {from: billing, label: 'hold {{given.invoice}}', detail: 'The invoice waits. Advertisers still see open counts, marked as not final.'}
+    - {from: processor, to: count-store, label: lock out the old one, reveal: back, detail: 'A replacement takes B over, raises the owner number and loads B''s saved place.'}
+    - {from: event-log, to: processor, label: B's clicks then its marker, reveal: back, detail: It counts B's waiting clicks and then reaches B's marker.}
+    - {from: processor, to: count-store, label: freeze B's part, reveal: back, detail: B's part of the hour is frozen.}
+    - {from: billing, to: count-store, label: write the hour's total, reveal: back, detail: 'Every part is frozen now, so billing writes the total once. The hour was late, never wrong.'}
+- id: after-seal
+  form: sequence
+  title: A click for an hour that is already frozen
+  reveal:
+  - {id: repeat, role: answer, label: a click already counted}
+  - {id: unseen, role: answer, label: a click never seen before}
+  sequence:
+    actors:
+    - {id: event-log, of: diagram}
+    - {id: processor, of: diagram}
+    - {id: count-store, of: diagram}
+    - {id: billing, of: diagram}
+    messages:
+    - {from: event-log, to: processor, label: '{{given.sealed_clicks[0]}} again', detail: 'A resend of a click that happened at {{given.sealed_times[0]}}, in the {{given.sealed_hour}} hour, which is already frozen.'}
+    - {from: processor, to: count-store, label: 'seen {{given.sealed_clicks[0]}}?', detail: The processor looks up the click's first decision.}
+    - {from: count-store, to: processor, label: 'yes, counted', reply: true, detail: 'It was counted before the marker, so nothing changes. The total stays {{given.sealed_count}}.'}
+    - {from: event-log, to: processor, label: '{{given.sealed_clicks[1]}}', reveal: unseen, detail: 'A click that happened at {{given.sealed_times[1]}}, never seen before, arrives after that hour''s marker.'}
+    - {from: processor, to: count-store, label: put it aside for review, reveal: unseen, detail: 'It is kept as a case to look at. The frozen total is not touched.'}
+    - {from: count-store, to: billing, label: a proposed adjustment, reveal: unseen, detail: 'If a person approves it, billing adds an adjustment linked to the old invoice. The sent invoice never changes.'}
+- id: expiry
+  form: sequence
+  title: Old clicks are removed while a bill still needs them
+  reveal:
+  - {id: hold, role: answer, label: a held range stays}
+  - {id: gone, role: answer, label: a needed copy is already gone}
+  sequence:
+    actors:
+    - {id: recount, of: diagram}
+    - {id: raw-store, of: diagram}
+    - {id: cleaner, label: Clean-up job, kind: worker}
+    - {id: count-store, of: diagram}
+    - {id: billing, of: diagram}
+    messages:
+    - {from: raw-store, label: 'hold placed for {{given.invoice}}', detail: 'A hold pins the ranges, their lists and the rules in force for this invoice before any clean-up runs.'}
+    - {from: cleaner, to: raw-store, label: remove old ones, detail: 'The clean-up job deletes ranges past their keeping time. It checks for holds on the same record, so the two can''t pass each other.'}
+    - {from: raw-store, to: cleaner, label: 'held, kept', reply: true, detail: The held ranges stay. Only unheld ones go.}
+    - {from: recount, to: raw-store, label: read them, reveal: gone, detail: A range removed before the hold was placed is now needed.}
+    - {from: raw-store, to: recount, label: one is missing, reply: true, reveal: gone, detail: 'The list shows the gap, so it can''t be mistaken for a quiet campaign.'}
+    - {from: recount, to: count-store, label: no pass, reveal: gone, detail: The recount records that the evidence is not complete.}
+    - {from: billing, to: count-store, label: 'passed?', reveal: gone, detail: Billing looks for a pass record for these exact totals.}
+    - {from: count-store, to: billing, label: not yet, reply: true, reveal: gone, detail: 'Billing holds the invoice. The range comes back from the log if the log still keeps it, or is declared incomplete.'}

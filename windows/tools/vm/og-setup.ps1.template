@@ -1,0 +1,69 @@
+# First-logon setup for the OpenGrind build VM. Runs once from the unattend media.
+# create.sh fills @PASSWORD@ into a copy in the VM folder; this template holds no secret.
+param([string]$Media = "D:")
+$ErrorActionPreference = "Continue"
+function Log($m) { Write-Output ("[{0}] {1}" -f (Get-Date -Format s), $m) }
+
+Log "drivers: virtio-net and virtio-gpu (Arm64)"
+pnputil /add-driver "$Media\drivers\*.inf" /subdirs /install
+
+Log "waiting for the internet"
+for ($i = 0; $i -lt 60; $i++) {
+  try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 https://dot.net/v1/dotnet-install.ps1 -OutFile C:\dotnet-install.ps1; break } catch { Start-Sleep 5 }
+}
+
+Log "OpenSSH Server"
+$cap = Get-WindowsCapability -Online -Name "OpenSSH.Server*" | Select-Object -First 1
+if ($cap -and $cap.State -ne "Installed") { Add-WindowsCapability -Online -Name $cap.Name | Out-Null }
+if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
+  Log "capability missing; trying the Win32-OpenSSH package"
+  $rel = Invoke-RestMethod https://api.github.com/repos/PowerShell/Win32-OpenSSH/releases/latest
+  $msi = $rel.assets | Where-Object { $_.name -like "*Arm64*.msi" } | Select-Object -First 1
+  Invoke-WebRequest -UseBasicParsing $msi.browser_download_url -OutFile C:\openssh.msi
+  Start-Process msiexec -Wait -ArgumentList "/i C:\openssh.msi /qn"
+}
+New-Item -ItemType Directory -Force C:\ProgramData\ssh | Out-Null
+Copy-Item "$Media\authorized_keys" C:\ProgramData\ssh\administrators_authorized_keys -Force
+icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "*S-1-5-32-544:F" /grant "SYSTEM:F"
+Set-Service sshd -StartupType Automatic
+Start-Service sshd
+if (-not (Get-NetFirewallRule -Name og-sshd -ErrorAction SilentlyContinue)) {
+  New-NetFirewallRule -Name og-sshd -DisplayName "OpenSSH (OpenGrind VM)" -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow | Out-Null
+}
+
+Log "auto-logon, no lock, no sleep, no screen saver"
+$wl = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"
+Set-ItemProperty $wl AutoAdminLogon "1"
+Set-ItemProperty $wl DefaultUserName "dev"
+Set-ItemProperty $wl DefaultDomainName "OGWIN"
+Set-ItemProperty $wl DefaultPassword "@PASSWORD@"
+Remove-ItemProperty $wl AutoLogonCount -ErrorAction SilentlyContinue
+New-Item -Force "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device" | Out-Null
+Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device" DevicePasswordLessBuildVersion 0 -Type DWord
+New-Item -Force "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization" | Out-Null
+Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization" NoLockScreen 1 -Type DWord
+Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" InactivityTimeoutSecs 0 -Type DWord
+Set-ItemProperty "HKCU:\Control Panel\Desktop" ScreenSaveActive "0"
+Set-ItemProperty "HKCU:\Control Panel\Desktop" ScreenSaverIsSecure "0"
+# 100% scaling whatever size the display reports, so app pictures match the Mac's point sizes.
+Set-ItemProperty "HKCU:\Control Panel\Desktop" LogPixels 96 -Type DWord
+Set-ItemProperty "HKCU:\Control Panel\Desktop" Win8DpiScaling 1 -Type DWord
+powercfg /hibernate off
+foreach ($s in "monitor-timeout-ac","standby-timeout-ac","disk-timeout-ac","hibernate-timeout-ac") { powercfg /change $s 0 }
+powercfg /setacvalueindex SCHEME_CURRENT SUB_NONE CONSOLELOCK 0
+powercfg /setactive SCHEME_CURRENT
+
+Log "Windows Update: no automatic install, never restart with someone logged on"
+$au = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU"
+New-Item -Force $au | Out-Null
+Set-ItemProperty $au NoAutoUpdate 1 -Type DWord
+Set-ItemProperty $au NoAutoRebootWithLoggedOnUsers 1 -Type DWord
+$ux = "HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings"
+New-Item -Force $ux | Out-Null
+$until = (Get-Date).AddDays(3650).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+Set-ItemProperty $ux PauseUpdatesExpiryTime $until
+Set-ItemProperty $ux PauseFeatureUpdatesEndTime $until
+Set-ItemProperty $ux PauseQualityUpdatesEndTime $until
+
+Log "done"
+Set-Content C:\og-setup-done.txt (Get-Date -Format s)

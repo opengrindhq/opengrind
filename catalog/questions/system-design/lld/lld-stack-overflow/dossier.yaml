@@ -1,0 +1,251 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do users have accounts, profiles or logins?
+    answer: No. A user is only a name that comes in with each call.
+  - question: Can a post be changed after it is posted?
+    answer: No. Posts stay as they were made.
+  - question: Do we need search, notifications or pages?
+    answer: No. The site only records posts and votes and answers the calls in the spec.
+  - question: How many posts can there be?
+    answer: A few thousand at most. A scan over one question's answers is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two people at once, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the QaSite class directly.
+
+entities:
+  - class: QaSite
+    responsibility: The front door the tests call. It passes each call on and turns nothing into the empty string or an empty list, and holds no rule of its own.
+  - class: Forum
+    responsibility: Owns every post and the id counters, checks what each request may do, and asks the other parts only for what is already allowed.
+  - class: Post
+    responsibility: Anything a user posts, with an id, a kind, an author, its text and its parent. Questions, answers and comments are all this one class.
+  - class: Question
+    responsibility: A post that also keeps its answers in the order posted and the one that was accepted.
+    optional: true
+  - class: Votes
+    responsibility: Who voted what on which id. It holds one vote for each user and id and adds up a score, and it knows nothing about the kind of post.
+  - class: Ranking
+    responsibility: Puts a question's answers in order, accepted first and then by score with ties by age. It reads votes and changes nothing.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: QaSite keeps maps of questions, answers and votes and does every check inline in each method.
+    keyInsight: It passes the first stage, which is why people stop here. Each later rule is copied into the methods that need it.
+    commonMistakes:
+      - The one-vote check copied into every kind of post.
+      - An id taken before the checks, so a refused post uses a number.
+  - id: score-on-post
+    name: A class for each kind of post with its own score
+    idea: Question and Answer each carry a score number that goes up or down on a vote.
+    keyInsight: A bare number cannot say who voted, so one vote per user needs a record anyway, and every new kind of post copies the voting code.
+    commonMistakes:
+      - A score that drifts when a vote is switched or taken back.
+      - A vote class for each kind of post.
+  - id: separate-vote-store
+    name: Posts in one place, votes in a store keyed by user and id
+    strong: true
+    idea: One post class stands for every kind of post. A forum owns the posts and makes ids after the checks. A separate store holds one vote for each user and id, and the score is the sum of what it holds. Ordering the answers is a small part that reads the store.
+    keyInsight: The vote store knows only ids, so any new kind of post can be voted on without touching it. The score is worked out, so switching or taking back a vote needs no repair, and the order always matches the votes held now.
+    commonMistakes:
+      - The author check put in the store, which then has to know who wrote what.
+      - Answers kept sorted, so tie order is lost when votes change.
+
+wrongApproaches:
+  - id: score-counter
+    idea: Keep an integer score on each post and add or subtract one on a vote.
+    whyWrong: The number cannot say who voted, so a second vote from the same person cannot be refused, and a switch needs special handling to move by two.
+    counterexample: Bo votes up and then votes down. What is the score, and how does your code know both votes came from Bo?
+    probe: How does your code know a person has already voted on this post?
+    figures: [swing]
+  - id: vote-class-per-kind
+    idea: Write one vote class and one list of votes for each kind of post.
+    whyWrong: The rule is the same for every kind of post, so it is copied each time and the copies drift apart.
+    counterexample: A new kind of post arrives that people can also vote on. Count the classes and methods you must write for it.
+    probe: What would you copy if a third kind of post needed votes?
+    figures: [classes-map]
+  - id: sorted-answers-kept
+    idea: Keep each question's answers sorted by score and re-sort on every vote.
+    whyWrong: The sort happens on every vote even if nobody asks for the order, and the posting order of tied answers is easy to lose.
+    counterexample: Three answers tie at 0. One gets a vote and loses it again. Do they come back in the order they were posted?
+    probe: Where does the posting order of tied answers live in your design?
+    figures: [order]
+  - id: number-before-check
+    idea: Take the next number for a post first and then check the author, text and target.
+    whyWrong: A refused post has already used a number, so the ids have gaps.
+    counterexample: Post a question with an empty title and then a good one. What is the id of the good one?
+    probe: After a post that is refused, what has changed in your site?
+    figures: [numbers]
+  - id: answers-in-a-set
+    idea: Keep a question's answers in an unordered set.
+    whyWrong: The spec lists answers in the order they were posted, and the order of a set is not that order and differs between languages.
+    counterexample: Post three answers and list them. Which order does your list come back in, and is it the same on every run?
+    probe: What decides the order of the list a question returns?
+    figures: [order:answers]
+
+hints:
+  - level: 1
+    text: Look at the things people post. What do they have in common?
+    when: They are drawing a separate class for every kind of thing.
+  - level: 2
+    text: Where are ids handed out? Could a refused request ever use one?
+    when: Posting has several early returns and the ids are taken first.
+  - level: 3
+    text: Where does the list of a question's answers live, so that listing needs no search?
+    when: They scan every post to find the ones that belong to a question.
+  - level: 4
+    text: Imagine a new kind of thing people can post next month that others can judge too. What would you have to copy?
+    when: Their record of judgements is tied to one kind of post.
+  - level: 5
+    text: Keep what people have said about a post apart from the post, in a store keyed by who and which id. Then it never needs to know what kind of post it is.
+    when: They see the copying but not how to avoid it.
+
+deepDives:
+  - question: Walk me through a post that is refused. What has changed when it returns?
+    goodAnswer: Nothing. The checks on the author, the text and the target all run before an id is taken or anything is stored, so a refused post uses no number and leaves no trace.
+    stage: posts
+    push: "An answer is posted to an answer's id. Which check turns it away, and has any counter moved by then?"
+    figures: [numbers]
+  - question: Where does the list of a question's answers live, and what order does it come back in?
+    goodAnswer: In the question itself, in the order posted. Listing is a copy of it, so there is no search and the caller cannot change the real list.
+    stage: posts
+    push: "A caller changes the list your answers call returned. What happens to the question, and what in your code stops it?"
+    figures: [classes:base]
+  - question: Walk me through a vote. Which checks run where, and what does the vote store need to know?
+    goodAnswer: The forum checks that the post exists, the user is not empty, the value is 1 or -1 and the user is not the author. The store sees only the user, the id and the value, and refuses the same value again. It never learns what kind of post the id is.
+    stage: votes
+    push: "cy votes on an answer she wrote herself. Which part refuses it, and why is that check not inside the vote store?"
+    figures: [vote, classes:votes]
+  - question: Two people vote on one post at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both pass the check before either writes, and two writers can corrupt a plain map. The check and the write must be one step, which is the store's cast, so a lock on the store around every method, readers included, is enough. Ids need a lock on the posting path too.
+    stage: votes
+    push: "Your lock covers the vote store. While answers are being put in order, a vote lands. What can the order look like, and how do you avoid that?"
+    figures: [vote]
+  - question: How is the order of answers worked out, and what breaks a tie?
+    goodAnswer: The accepted answer is taken out first, the rest are sorted by score with a stable sort over the list in posting order, so a tie keeps the earlier answer first, and the accepted one goes in front.
+    stage: ranking
+    push: "Your language's sort is not stable. How do you still keep the earlier answer first on a tie?"
+    figures: [order, classes:ranking]
+  - question: Who may accept an answer, and what happens when a different one is accepted later?
+    goodAnswer: Only the author of the question the answer belongs to, and only on an answer id. The new choice replaces the old one. Choosing the one already accepted is refused and changes nothing.
+    stage: ranking
+    push: "The accepted answer is voted below every other answer. Where is it listed now, and does any code have to run when its score moves?"
+    figures: [order]
+  - question: What did comments change in your code, and what did they leave alone?
+    goodAnswer: The post gets a list of its comments and the forum a way to make and list them. The vote store did not change, because a comment id is a target like any other, and the answer lists never show comments.
+    stage: comments
+    push: "Someone posts a comment on a comment. Which check turns it away, and what does the comment counter show afterwards?"
+    figures: [classes:comments]
+
+followUps:
+  - question: People want to comment on questions and answers and vote on the comments too. What changes?
+    goodAnswer: A comment is another post with a parent, so the post gets a list of comments and the forum a way to make them. Voting is kept apart from what is voted on, so the vote store does not change.
+    twist: comments
+    figures: [classes:comments]
+  - question: Users should earn reputation when others vote up their posts. Where does that go?
+    goodAnswer: In a new part that works it out from the current votes and who wrote each post, so a switched or taken-back vote needs no repair. The way votes are recorded stays as it is. A stored total is faster to read but must be adjusted on every change.
+    twist: reputation
+    figures: [swing]
+  - question: Authors can delete their own answers. What happens to the votes and the comments?
+    goodAnswer: The post, its votes and its comments go together so nothing points at a post that is gone, and an accepted answer is cleared. Ids are never reused, because the counters only go up, and the order no longer sees the answer.
+    twist: delete-posts
+    figures: [classes-map]
+  - question: Questions get tags and people can list the questions with a tag. How would you add that?
+    goodAnswer: An index from tag to question ids, updated where a question is posted, so a list is one lookup. The order of the result needs a rule, such as the order posted. Keep today's posting call and add one that takes tags.
+    twist: tags
+    figures: [classes:base]
+  - question: Two people vote on the same post at the same moment. What could go wrong?
+    goodAnswer: A vote is a check and then a write, so two calls can both pass the check, and the map can be corrupted. Make them one step with a lock on the vote store. Read each score once before sorting so a vote during a sort cannot break the order.
+    twist: two-voters-at-once
+    figures: [vote]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused post uses no number, the same vote twice is refused while the opposite vote moves the score by two, and tied answers keep their posting order. Each guards a rule that is easy to break silently.
+    figures: [numbers, swing, order]
+
+rubric:
+  - dimension: modelling
+    strong: Finds one post class for every kind of post, a separate store for votes keyed by user and id, and an owner that checks each request. Keeps the user as a name.
+    weak: A class for each kind of post that copies the voting, a User class with no behaviour, or one class that does everything.
+  - dimension: extensibility
+    strong: A new kind of post can be voted on with no change to the vote store, and they can say which classes stay untouched for each twist.
+    weak: Each new kind of post means new voting code, and each twist edits several classes.
+  - dimension: correctness
+    strong: A refused request changes nothing and uses no number, the score is the sum of current votes, a switch moves it by two, and a tie keeps the earlier answer first.
+    weak: A score that drifts, a gap in the ids after a refused post, or ties in the wrong order.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, each rule written once, and the empty answers only in the outer class.
+    weak: The same checks copied into several methods, and empty strings passed between inner classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that decide how a vote counts first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws accounts and search pages nobody asked for while the main flow is unbuilt.
+
+# The pattern's name, the reference's classes, and the later stage's and twists' words. Those unlock when the room shows them.
+neverReveal:
+  - polymorphic
+  - Forum
+  - Ranking
+  - ranked
+  - reputation
+  - tags
+  - delete
+  - lock
+safeWords:
+  - {for: polymorphic, say: "the same code for any kind of post"}
+  - {for: Forum, say: "the part that owns the posts"}
+  - {for: Ranking, say: "the part that orders answers"}
+  - {for: ranked, say: "put in order"}
+  - {for: reputation, say: "points for the author"}
+  - {for: tags, say: "labels on questions"}
+  - {for: delete, say: "take away"}
+  - {for: lock, say: "making the check and the write one step"}
+
+interviewerNotes: The marks are in two places. First, whether votes live in a store keyed by user and id that knows nothing about the kind of post. Second, whether the score is worked out from stored votes rather than kept as a number. Most candidates start with a class for each kind of post that carries its own score. Let them say it, then ask how the code knows who voted. In an implementation round keep to the stage that is open. Do not hint at ordering or comments early, and when a stage's tests pass, give the next stage in a sentence or two. If their code passes but each kind of post copies the voting, the twists are where they find out, so do not tell them before. Save time for the twists. Comments show whether voting is kept apart, and reputation shows whether they see the same move a second time. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from the one rule, a person votes once on a post. To enforce it you must remember who voted what, so the record cannot be a bare number on the post. Key the record by user and by the id of what was voted on, and it works for anything that has an id. The score is then the sum of the record, so switching a vote moves it by two with no extra code. Ordering the answers is a read of that record, with the accepted answer in front and ties left in the order posted.
+  prerequisites:
+    - Maps from one key to another map, and what a lookup costs
+    - Stable sorting, where equal items keep their order
+    - Composition, one object owning others and asking them to do part of the work
+  analogies:
+    - A ballot box at a show keeps a slip for each person and each act. Counting the slips gives the score, and nobody has to remember a running total.
+    - A librarian's card index is keyed by borrower and book. It does not matter what kind of book it is.
+  lesson:
+    - ask: "bo answers the question Q-1. Follow that one call through the classes."
+      goal: "Runs every check before an id is taken, so a refused post uses no number, then makes the post and adds it to its question's own list of answers."
+      figures: [posting]
+    - ask: "Open the part that owns the posts. Five post calls arrive on an empty site. What does each one return, and when does a call take a number?"
+      goal: "Has one part own every post by id and give out ids, runs every check before an id is taken, so a refused post uses no number, and counts each kind of id on its own."
+      figures: [numbers]
+    - ask: "Open the post and the question. What do they have in common, and what does only a question hold?"
+      goal: "Names a post with an id, an author, a text and a parent, and a question that adds its answers in posting order and the one it accepted."
+      figures: [posting]
+    - ask: "People can now vote. One person votes on the same answer again and again. What did that change touch?"
+      goal: "Adds a vote store beside the owner of the posts, keeps each vote by post id and by user, works the score out as the sum of the stored votes so a switch moves it by two, and puts the checks on the post, the value and the author in front of the store."
+      figures: [classes:votes, vote, swing]
+    - ask: "What can happen to one user's vote on one post, call by call?"
+      goal: "Says the same vote twice is refused, the opposite vote replaces it, and taking back a vote that is not there changes nothing."
+      figures: [ballot]
+    - ask: "Answers now come back best first. What did that change touch, and in what order do four answers with these scores come back?"
+      goal: "Adds a small part that reads the votes, puts the accepted answer first and sorts the rest by score with a stable sort, so a tie keeps the earlier answer first."
+      figures: [classes:ranking, order]
+    - ask: "People can now comment on questions and answers, and vote on the comments. What did that change touch?"
+      goal: "Makes a comment another post with a parent, leaves the vote store as it was, and keeps comments out of the answer lists."
+      figures: [classes:comments]
+    - ask: "A short stop. Who may accept an answer, and what happens when they accept a different one?"
+      goal: "Allows only the question's author and only an answer of that question, replaces the old choice, and refuses the same choice twice."
+      figures: [order:answers]
+  practiceVariants:
+    - change: People can comment on posts and vote on the comments.
+      teaches: A new kind of post is another post with a parent, and the vote store does not change.
+    - change: Users earn a total from the votes on their posts.
+      teaches: Work a total out from the record instead of keeping a second number in step.
+    - change: Authors remove their own answers.
+      teaches: Things that belong together are removed together so nothing points at what is gone.

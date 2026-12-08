@@ -1,0 +1,214 @@
+schema: 1
+scale:
+  - 'New reviews arrive at about {{reviews_per_day}} on a usual day: {{average_qps}} on average and {{peak_qps}} at peak.'
+  - 'About {{abusive_per_day}} of them are abusive, and investigators can finish {{review_capacity}}, which is {{review_share}} of reviews.'
+  - 'A fast score is needed within {{submit_budget}}. The decision path sums to {{decision_ms}}, leaving {{decision_headroom}}.'
+  - 'A random audit picks {{audit_per_day}} and finds only {{audit_positives_per_day}} abusive ones. Verdicts settle after {{label_wait_days}}.'
+clarifications:
+  - question: What counts as abuse, and what does not?
+    answer: 'Sellers reviewing their own products, paid or traded reviews, and review rings. An honest negative review is never abuse.'
+  - question: What can the system do with a review?
+    answer: 'Publish it, publish it with less weight in the product rating, hold it out of the rating, hide it, or send it to investigators. Banning accounts belongs to another team.'
+  - question: How many reviews are there and how fast must we answer?
+    answer: 'About {{reviews_per_day}}. A fast score is needed within {{submit_budget}}, and group analysis can run in the background.'
+  - question: Who looks at uncertain cases?
+    answer: 'Investigators finish about {{review_capacity}}, so review cannot be the default route.'
+  - question: Do we have labels today?
+    answer: 'Only verdicts from investigators on cases that a few hand-written rules sent them. Buyers can also report a review.'
+    figures: [bias:reviews]
+  - question: Can we run experiments?
+    answer: 'Yes, with a cap on harm to honest reviewers.'
+  - question: Is there a system to beat?
+    answer: 'A few hand-written rules, and nothing else is assumed.'
+  - question: What is outside this question?
+    answer: 'Ad fraud, counterfeit listings, account bans, the payment and shipping systems and the investigator tools. Say where you would call or log them.'
+approaches:
+  - id: rules-only
+    name: Hand-written rules
+    idea: 'Count only verified purchases, cap reviews per product per hour and block reviews from accounts a seller owns.'
+    keyInsight: 'A real baseline that needs no training. It is the fallback and the bar every model must beat, but it misses what the rules do not name.'
+    commonMistakes:
+      - Presenting it as the whole answer
+  - id: one-text-model
+    name: One model on each review alone
+    idea: 'Train a classifier on reports and review text, and hide anything above a threshold.'
+    keyInsight: 'It ignores that abuse is coordinated, learns from a weaponised label, and gives honest reviews no cost protection.'
+    commonMistakes:
+      - Using reports as the label
+      - Hiding with no appeal path
+  - id: groups-and-policy
+    name: Per-review trees, a keyed group stage and a banded policy
+    idea: 'Gradient-boosted trees score each review at submission. A background job builds candidate pairs from shared keys, clusters them and scores each cluster. Calibrated risk, the group score and queue room go to a policy that publishes, discounts, holds, hides or queues. Labels come from investigations and a randomly sampled slice weighted by its chance, and launches go through shadow scoring and a test split by product cluster.'
+    keyInsight: 'The unit follows from how abuse works, the stages follow from the pair sum, and the policy follows from the cost of hurting honest reviewers.'
+    strong: true
+    commonMistakes:
+      - Tuning policy cuts without a measured wrong-removal rate
+      - Splitting the experiment by review
+wrongApproaches:
+  - id: reports-label
+    idea: 'Train on buyer reports, since there are plenty of them.'
+    whyWrong: 'Rivals can flood an honest competitor with reports, and rings never report themselves. The model learns who gets reported.'
+    counterexample: 'A fair negative review is reported many times by a rival while a five-star review from a new account is never reported.'
+    probe: 'A review is reported many times and an investigator finds it honest. What did your model just learn from it?'
+    figures: [labels]
+  - id: rule-cases-only
+    idea: 'Train only on cases the old rules sent to investigators.'
+    whyWrong: 'Labels exist only for what the old system flagged, so the model learns the rules and cannot see abuse they never caught.'
+    counterexample: 'Two published reviews with no rule hit are never investigated, so nothing says whether they were abusive.'
+    probe: 'Which reviews ever get a verdict, and what does that do to what a new model can learn?'
+    figures: [bias]
+  - id: all-pairs
+    idea: 'Compare every review with every other review to find groups.'
+    whyWrong: 'The pairs grow with the square of the window and need {{all_pair_cores}} to finish in a few hours.'
+    counterexample: 'At the scale given, the all-pairs job needs a number of cores no marketplace owns.'
+    probe: 'How many pairs are there in the window, and how long would they take?'
+    figures: [funnel]
+  - id: one-hide-threshold
+    idea: 'Hide every review above one score.'
+    whyWrong: 'Every mistake deletes an honest review with no way back, and there is no middle action for uncertain cases.'
+    counterexample: 'An honest reviewer with an unusual rhythm scores just above the line and loses a review.'
+    probe: 'What happens to an honest review that lands just above your cut, and who can undo it?'
+    figures: [bands]
+  - id: split-by-review
+    idea: 'Split an experiment by review.'
+    whyWrong: 'A ring spans many products, so its reviews land in both arms and the arms interfere.'
+    counterexample: 'One ring has reviews in the new arm and the old arm, so the new policy shows an effect that the old arm also feels.'
+    probe: 'One ring posts on hundreds of products. Which arm is that ring in?'
+    figures: [experiment]
+hints:
+  - level: 1
+    text: 'What exactly counts as a review that the system got right?'
+    when: They name a model without saying what the label is.
+  - level: 2
+    text: 'Which reviews ever get looked at by a person, and who chose them?'
+    when: They trust investigator verdicts as if every review had an equal chance.
+  - level: 3
+    text: 'How many pairs of reviews are there in two weeks, and could you compare them all?'
+    when: They propose comparing reviews with one another and never size it.
+  - level: 4
+    text: 'What does it cost an honest reviewer when you are wrong, and what can they do about it?'
+    when: They hide above one threshold.
+  - level: 5
+    text: 'A seller changes tactics next month. How would you notice before labels arrive?'
+    when: They rely on delayed verdicts alone for monitoring.
+deepDives:
+  - question: 'What is a trustworthy label for abuse, and how could it mislead the model?'
+    goodAnswer: 'Rejects buyer reports because rivals can weaponise them and rings avoid them, and rejects old-rule cases alone because labels exist only where the old system looked. Uses investigator verdicts plus a random audit whose chance is logged and used as an inverse propensity weight, with a second randomized slice of reviews the policy discounted, held or hid. Names late settling after appeals, investigator disagreement and few audited positives. Splits the label: a verdict on a review that cannot be appealed trains at once, a hide trains once its appeal is settled, and the group label waits for ring findings. Logs served features under the review id and checks a sample against a fresh computation. For the push: the finding is stored as a new label version for those reviews, never a rewrite, the training runs that used the old version are listed and a replacement is trained, and the miss is counted against the audit, since an honest verdict meant only that nothing was found.'
+    push: 'A ring is found a month after its reviews were judged honest. What happens to those training rows?'
+    figures: [labels, bias, pipeline, example]
+  - question: 'Why is one review not enough to judge, and how do you afford looking at groups?'
+    goodAnswer: 'Works the pair sum: every pair in the window is far too many, so builds candidate pairs from shared keys such as product, device, payment, address and near-duplicate text, then clusters them and scores each with a small tree model. Runs the per-review model first at submission and the group pass in the background. Compares with logistic regression and trees for the per-review score and picks trees for mixed tabular features, few labels and the latency budget. Names the limit that a ring sharing no key is missed. For the push: the shared address and card make a cluster, but the cluster model weighs verified purchases, reviews spread over months and varied wording, so one shared key is not enough; if it still scores high the policy discounts before it hides, the family can appeal, and false alarms on household clusters are measured on audited clusters.'
+    push: 'A large family in one house reviews the same family shop from one home address and one card. What does your group stage do with them?'
+    figures: [funnel, heads, diagram, redecide]
+  - question: 'A score is high. What should happen to the review, and what does a mistake cost?'
+    goodAnswer: 'Separates a calibrated risk from an action. Bands publish, discount the weight, hold and queue, or hide, with hard rules over the score. Prices a wrong hide above a missed fake, sets cuts by a wrong-removal cap and the queue size, gives an appeal path and measures wrong actions on a sampled slice. Checks calibration after resampling. For the push: the audit alone gives only {{audit_wrong_at_cap}} wrong actions at the cap, so a separate random slice of acted-on reviews, weighted by its chance, carries the estimate; reads the upper bound of the interval, not the middle, over weeks; and treats appeal overturns as a fast but biased early signal.'
+    push: 'The honest-review wrong-action rate is estimated from very few audited cases. How do you know you are under the cap?'
+    figures: [bands, diagram:act, appeal]
+  - question: 'How do you test a change when sellers adapt and rings span many products?'
+    goodAnswer: 'Offline gates use time and ring-family splits, audit-weighted recall by tactic and a data-contract replay. Then a week of shadow scoring and a ramp with a control. A new feature or policy gets the full experiment, split by product cluster with a stable hash, a control on the old policy, guardrails on wrong actions and appeals, and a main metric read at the mature label on audited rows only, since investigator cases are chosen by each arm''s policy, about {{experiment_audit_abusive}} in the control, so only a large change shows. Watches for rings moving into control products. A routine refresh uses shadow plus guardrails. Names what would stop it early.'
+    push: 'Two product clusters share one seller account. What does that do to your result?'
+    figures: [experiment, shift]
+followUps:
+  - question: 'A feature source times out at peak. What reaches the model?'
+    goodAnswer: 'An explicit missing value and the reason, a model trained with that condition, and the rules baseline as fallback. Never hide a review on a timeout alone.'
+    figures: [fallback]
+  - question: 'A brand-new reviewer posts their first review. What happens?'
+    goodAnswer: 'Account features are missing, so the model leans on text and product signals and policy stays in gentle bands. A verified purchase counts for a lot.'
+  - question: 'The queue is over capacity for a week. What changes?'
+    goodAnswer: 'Raise the admission cut and publish with a discounted weight. Inspect which band drives demand before adding investigators.'
+    figures: [queue-full]
+  - question: 'Sellers start posting reviews that read like genuine ones. How do you notice?'
+    goodAnswer: 'Text overlap and volume features move first, then near-threshold counts, and the audit positive rate rises. Retrain weekly and keep old ring families as a fixed test.'
+    figures: [shift]
+  - question: 'What breaks first as reviews grow?'
+    goodAnswer: 'The group job and its hot keys, then the queue. Cap pairs per key, sample large clusters and rebuild the keys in parts.'
+    figures: [funnel]
+rubric:
+  - dimension: framing
+    strong: 'Asks what must improve and what must not be hurt, makes the unit a group as well as a review, and turns the goal into a chance of confirmed abuse with metrics offline and online and a separate action policy.'
+    weak: 'Starts with a text classifier, uses reports as the label and never mentions honest reviewers.'
+  - dimension: dataAndFeatures
+    strong: 'Builds labels from investigation and a weighted random sample, names delay, noise and selection by the old rules, logs served features under the review id and checks them against a fresh computation.'
+    weak: 'Lists features with no source or freshness, treats unreviewed reviews as good or builds examples from current tables.'
+  - dimension: modelChoice
+    strong: 'Starts from rules as baseline, works out why every pair is impossible, cuts candidates with shared keys, and picks trees for the per-review score for a reason tied to labels and latency.'
+    weak: 'One model scoring everything, or a model named from memory with no reason.'
+  - dimension: evaluation
+    strong: 'Uses audit-weighted offline metrics by tactic, time and ring-family splits, an experiment split by product cluster, a main metric at the mature label and guardrails with early stops. Knows why offline numbers mislead.'
+    weak: 'Judges by offline accuracy on cases the old system picked, or splits by review.'
+  - dimension: servingAndMonitoring
+    strong: 'Meets the deadline with a fast path and a background group job, falls back to rules, protects queue capacity, watches text and volume drift before labels, and retrains weekly while keeping old families as a test.'
+    weak: 'Treats the model as finished, has no fallback and no plan for evasion or the loop that forgets old tactics.'
+  - dimension: communication
+    strong: 'Leads from goal to label, groups, policy and tests, checks assumptions as each decision depends on one, and keeps the board and talk in step.'
+    weak: 'A generic feature list, jumping between training and serving, or long silences.'
+neverReveal:
+  - graph neighbourhood
+  - burst detection
+  - random audit
+  - inverse propensity
+  - calibration
+safeWords:
+  - {for: graph neighbourhood, say: the other reviews linked to this one}
+  - {for: burst detection, say: spotting many reviews on one product at once}
+  - {for: random audit, say: a small sample of submitted reviews checked whatever the model thinks}
+  - {for: inverse propensity, say: counting a sampled row for how rare it was to be picked}
+  - {for: calibration, say: making a risk score match later outcomes}
+interviewerNotes: >-
+  Spend about six minutes on framing, nine on data and labels, ten on the model and system, eleven on the deep dive and six on
+  evaluation and monitoring. Many candidates start with a text classifier. Let them, then see whether they come back to what the unit is and
+  what the label is. Strong signals are groups as the unit, the pair sum, labels that lean toward what the old rules caught,
+  a price on hurting honest reviewers and an experiment split by product cluster. Push on whichever they skip. Do not drill on
+  architecture beyond a reason for trees. Keep the last six minutes for evaluation and drift, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the goal: ratings buyers can trust and honest reviewers unharmed. Abuse is coordinated, so look at groups. Then size
+    the work: every pair is far too many, but shared keys cut it to something a small job can do. Keep the labels honest by sampling
+    some reviews at random, because the old rules choose what gets looked at. Finally treat an action as a price on each side, and
+    remember sellers will change tactics.
+  prerequisites:
+    - What a label and a training example are
+    - The difference between a score and a decision threshold
+    - Precision and recall
+    - Why a later value can leak into an earlier example
+  analogies:
+    - A teacher who only checks the homework of children already suspected will never learn how common copying is among the rest.
+    - A fire door that locks on a rumour is worse than one that sounds a bell first.
+  lesson:
+    - ask: 'One review is submitted. What should get better for buyers, what must the system not do to honest reviewers, and what happens to that review?'
+      goal: 'Follows the review from submit to its decision, written down before any reply so a retry gets the same answer, and says trusted ratings with honest reviewers unharmed; asks what counts as abuse, what actions exist, how many reviews and how fast.'
+      figures: [diagram:start]
+    - ask: 'Here are two reviews. Which label would you trust to say each one was abusive?'
+      goal: 'Rejects reports as the label because rivals fake them and rings never report themselves, and picks verdicts from investigators, kept by review id.'
+      figures: [diagram:verdicts, labels]
+    - ask: 'How do the records and verdicts become examples a model can learn from?'
+      goal: 'Joins each decision to its verdict by review id, with the features as they were served so the model never learns from the future, waits for appeals on hides, and sizes the labelled set.'
+      figures: [diagram:learn, pipeline, example, load]
+    - ask: 'Which reviews ever get a verdict, and what does that do to a new model?'
+      goal: 'Names that labels cover what the old rules chose and proposes a small randomly sampled slice whose chance of being picked is logged, so each row can count for how rare it was.'
+      figures: [diagram:picked, bias]
+    - ask: 'How many pairs of reviews are there in two weeks, and what do you do about it?'
+      goal: 'Works out that every pair is impossible, cuts candidates with shared keys before a group model, and says a review found later in a group is decided again under the same id.'
+      figures: [diagram:signals, funnel, redecide]
+    - ask: 'What should the per-review model predict, and what else feeds the decision?'
+      goal: 'Predicts a chance of abuse with a tree model that fits the time budget and few labels, adds a group score and queue room, and names the baseline it must beat.'
+      figures: [diagram:score, heads:inputs, heads:models]
+    - ask: 'A score is high. What should happen, and what does a mistake cost on each side?'
+      goal: 'Separates risk from action, discounts before hiding because a wrong discount costs an honest review a little and a wrong hide costs its place, sets a cap and walks an appeal that undoes a hide.'
+      figures: [diagram:act, heads:act, bands, appeal]
+    - ask: 'Walk one submitted review through every part, then one day of learning.'
+      goal: 'Walks both flows and says where the halves meet: the feature store, the decision log and the model registry.'
+      figures: [diagram:start, serve, learn]
+    - ask: 'Your new model wins offline. What happens before it reaches everyone?'
+      goal: 'Orders offline gates, shadow, a ramp and an experiment split by product cluster so one ring stays in one arm, with guardrails, early stops and a rollback that only moves a pointer.'
+      figures: [diagram:score, experiment, rollback]
+    - ask: 'A seller changes tactics next month, a feature source times out at peak and the queue fills by midday. What would you see, and what happens to each review?'
+      goal: 'Names text and volume shifts before verdicts settle and the loop that makes the model forget old tactics; never hides on a timeout alone; publishes at a discounted weight when the queue is full, and a retry spends no queue room twice.'
+      figures: [diagram:signals, shift, fallback, queue-full]
+  practiceVariants:
+    - change: The marketplace also has seller replies and questions.
+      teaches: The same unit and label ideas apply to a different content type with fewer signals.
+    - change: Investigators can finish only a tenth as many cases.
+      teaches: The sampled slice and the queue cuts become much tighter and discounts matter more.
+    - change: Abuse must be explained to the reviewer.
+      teaches: Reason codes and versioned decision records become product requirements.

@@ -1,0 +1,268 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do we talk to a real card network, or check card numbers?
+    answer: No. A card is only a name. Real card networks, checks of card numbers and card limits are out of scope.
+  - question: Can money be taken out of a wallet to a bank account?
+    answer: No. Money goes in from a card and moves between wallets. Taking it out is out of scope.
+  - question: Are there fees on a top-up or a transfer?
+    answer: No fees. Every amount that goes out of one place comes in whole to another.
+  - question: Do I need dates or real time anywhere?
+    answer: No. Nothing in the calls carries a date, and nothing reads a clock.
+  - question: Can a wallet be closed or removed?
+    answer: No. Wallets are never removed once opened.
+  - question: How many wallets and entries can there be?
+    answer: A few thousand wallets and a few thousand entries at most. A scan over the entries is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two transfers leaving one wallet, but don't build real threads.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the DigitalWallet class directly.
+
+entities:
+  - class: DigitalWallet
+    responsibility: The front door the tests call. It passes each call along, turns nothing into each method's empty answer, and holds no rule of its own.
+  - class: Wallets
+    responsibility: Owns every wallet by id in the order opened, opens them, finds one, and links a card. It does not move money.
+    optional: true
+  - class: Wallet
+    responsibility: One wallet with its id, owner, linked cards, balance and a count of its changes. It applies a change when told and never decides whether a change is allowed.
+  - class: Ledger
+    responsibility: The record of every movement. It accepts only a batch of entries that adds to zero, and answers a history and totals for an account name.
+  - class: Entry
+    responsibility: One side of a movement, with an account name, a signed amount and the history line. It never changes once made.
+    optional: true
+  - class: Payments
+    responsibility: The rules of moving money. It checks each request in order, records failures, and posts the balanced pair and changes both wallets together.
+  - class: Pending
+    responsibility: What a thread knew when it began a transfer, the wallets, the amount, the ref and the source's change count, held until the commit.
+    optional: true
+
+approaches:
+  - id: balances-only
+    name: Everything in the class the tests call
+    idea: DigitalWallet keeps a map of balances and does every check inline in each method, with a list of lines for history.
+    keyInsight: It passes the first stage, which is why people stop here. A balance and its history are then two things that can drift apart, and a top-up has nothing on its other side.
+    commonMistakes:
+      - A top-up that only adds to the balance, so nothing can say whether the books add up.
+      - The same checks copied into top-up and into transfer.
+  - id: class-per-transaction
+    name: A class for each kind of transaction
+    idea: A class for a deposit, a class for a transfer and later kinds each carry their own apply method, and a base class holds the shared parts.
+    keyInsight: The kinds differ only by two account names and a sign, which are values. The one thing that really needs a home, the rule that every movement adds to zero, still has none.
+    commonMistakes:
+      - Subclasses that differ only by which accounts they name.
+      - Each kind changing balances itself, so no single place can check the books.
+  - id: ledger-and-rules
+    name: A ledger of balanced pairs, and one part that makes money move
+    strong: true
+    idea: A ledger accepts only batches of entries that add to zero. A part that owns the rules checks a request in order, records the failure if it fails, and otherwise posts one pair and changes both wallets. A wallet counts its own changes.
+    keyInsight: Make the balanced pair the unit of money, so the books cannot be broken by a code path that forgets half. Check everything before changing anything, so a refusal needs no undo. A top-up is a pair with the card as one side. Counting changes on each wallet lets a transfer split in two notice that its source moved.
+    commonMistakes:
+      - Failures written into the history, so history no longer adds up to the balance.
+      - Comparing balances instead of counting changes, which misses a deposit and a withdrawal that cancel.
+
+wrongApproaches:
+  - id: balance-without-entry
+    idea: Change a wallet's balance directly on a top-up and write entries only for transfers.
+    whyWrong: The ledger then has money that came from nowhere, and the total of the entries can never be zero or agree with the balances.
+    counterexample: Top up 500 from a card, then ask whether the books balance. What does your total say, and what does the wallet's own history add up to?
+    probe: Where did the 500 come from, and where is that written down?
+    figures: [pair]
+  - id: transaction-subclasses
+    idea: Model each kind of movement as a subclass of a Transaction base class.
+    whyWrong: The kinds differ only by account names and a sign. A class per value adds types and not meaning, and each still has to remember to balance.
+    counterexample: A new kind of movement arrives that pays money from the company into a wallet. How many classes do you add, and what do they do that the others don't?
+    probe: What does your class for a transfer do that your class for a deposit doesn't?
+    figures: [classes-map]
+  - id: change-then-check
+    idea: Take money from the source first, then check the target and put it back if the checks fail.
+    whyWrong: A refused request has already changed something, and the repair can fail too.
+    counterexample: Send 300 from W-1 to an id that does not exist. After the call returns its reason, what is W-1's balance and history?
+    probe: After a transfer that is refused, what has changed in your service?
+    figures: [transfer, checks]
+  - id: failures-in-history
+    idea: Write a line for a failed transfer into each wallet's history.
+    whyWrong: History must add up to the balance, and a failed transfer moved nothing. The books check fails on every refusal.
+    counterexample: A transfer fails for lack of money. Add up the source's history lines. Does the sum still equal its balance?
+    probe: What should a history add up to, and does a refused request belong in it?
+    figures: [checks]
+  - id: ref-on-every-attempt
+    idea: Mark a ref as used the moment any attempt with it arrives.
+    whyWrong: A caller whose first attempt failed for lack of money can never retry with the same ref, though nothing was paid.
+    counterexample: A transfer with ref r1 fails for lack of money. The wallet is topped up. The caller tries r1 again. What should happen?
+    probe: When should a ref count as used?
+    figures: [ref]
+  - id: float-money
+    idea: Hold money as decimals.
+    whyWrong: Floats round differently in each language, and amounts must be exact to the paisa.
+    counterexample: Add 0.1 and 0.2 and compare with 0.3. Which paisa amount would your wallet report?
+    probe: What type holds a balance, and how large an amount can it hold?
+    figures: [pair]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single place in your code is allowed to change a balance?
+    when: Their classes are drawn but each method checks and changes balances on its own.
+  - level: 2
+    text: A top-up brings money in from outside. How would you record it so that the books still add up?
+    when: They add to the balance on a top-up and have nothing to show where the money came from.
+  - level: 3
+    text: If every movement is recorded as a pair that adds to zero, what stops a lone half from being recorded?
+    when: They see the need for a record but not how to keep it whole.
+  - level: 4
+    text: Run every check before the first change, so a refusal leaves nothing to put back.
+    when: A refused request leaves half of its work behind.
+  - level: 5
+    text: When a request is refused, where do you write it down, and should it appear in a wallet's history?
+    when: Failures are mixed into the histories, or not recorded at all.
+
+deepDives:
+  - question: Walk me through a top-up from a card that is not linked to the wallet. What has changed when it returns?
+    goodAnswer: Nothing. The wallet, the card and the amount are checked before any entry is posted or any balance moves, so a refused top-up leaves no trace.
+    stage: wallets
+    push: The card is linked but the amount is zero. Which check answers, and is anything posted?
+    figures: ['classes:base']
+  - question: Where does the money of a top-up come from in your records?
+    goodAnswer: From an account named after the card. The top-up is a pair, the card's account goes down and the wallet goes up, so the ledger's total stays at zero like any other movement.
+    stage: wallets
+    push: How would you show me, from the ledger alone, how much has ever come in from cards?
+    figures: [pair]
+  - question: Walk me through a transfer. In what order do the checks and the changes happen, and what makes it all or nothing?
+    goodAnswer: The six checks run first, in the spec's order, while nothing has changed. Then the pair is posted, both wallets change and the ref is marked used, with nothing between that can fail. Nothing is undone because nothing half-done happens.
+    stage: transfers
+    push: Posting the pair could fail in a real ledger. What would you have to change so the transfer still never ends half done?
+    figures: [transfer]
+  - question: Which refusals do you write down, and which not? Why?
+    goodAnswer: The four that concern the wallets and the amount are recorded as a ref and a reason, in order. An empty ref has nothing to name and a duplicate repeats a transfer that already happened, so neither is recorded. None of them touches a history.
+    stage: transfers
+    push: A support team needs to see failed transfers for one wallet. Where would you find them, and why not in the wallet's history?
+    figures: [checks]
+  - question: How do you check that the books balance?
+    goodAnswer: The ledger's total is zero, and each wallet's balance equals the sum of its own entries. A balance changed without an entry, or an entry without a balance, shows up in one of the two.
+    stage: transfers
+    push: A bug changes a wallet's balance without an entry. Which of your two checks catches it, and how?
+    figures: [pair]
+  - question: Two transfers of 300 leave a wallet holding 500 at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both read 500, both pass, and the wallet ends at minus 100. The check and the change must be one step, by a lock held across both or by writing only if the wallet is unchanged since it was read. With one lock per wallet, a transfer touches two wallets, so locks are taken in the order of their ids.
+    stage: transfers
+    push: You lock each wallet. Two transfers go opposite ways between the same two wallets. How do you keep them from waiting on each other forever?
+    figures: [transfer]
+  - question: Why does each wallet count its changes instead of comparing balances?
+    goodAnswer: A deposit and a withdrawal of the same amount leave the balance as it was, but the count has moved, so a second half still notices that the source changed in between.
+    stage: versions
+    push: Show me two calls between a begin and its commit that leave the balance where it was. Would comparing balances let the commit through?
+    figures: [race]
+  - question: What happens to a thread's pending transfer when its second half returns a conflict?
+    goodAnswer: It is gone, whatever the result. The thread must begin again, which checks the balance afresh and takes a new version.
+    stage: versions
+    push: The thread begins again after the conflict. What does it see, and could it be refused this time?
+    figures: [race, thread]
+
+followUps:
+  - question: A transfer can be refunded later. How is that added?
+    goodAnswer: A refund is another movement, so it is another balanced pair that points back at the original ref, never an edit of old entries. It can happen only once, and the payments part must keep a record of each successful transfer to find it. Ask what happens if the other side has already spent the money.
+    twist: refund
+    figures: [pair, transfer]
+  - question: The company pays 2 percent cashback into a wallet after some transfers. Where does that go?
+    goodAnswer: A rule decides the amount and the payments part posts one more pair with an account of the company on the other side. The transfer code doesn't change. Rounding must be stated, for example down to a whole paisa.
+    twist: cashback
+    figures: [pair]
+  - question: Each wallet gets a daily spending limit. What changes?
+    goodAnswer: One more check in front of every way money leaves a wallet, in the one place that already holds the checks. The day comes in as an argument, so the sum for a day is exact and testable.
+    twist: spending-limit
+    figures: [checks]
+  - question: Wallets can hold rupees or dirhams, and a transfer between them converts. What changes?
+    goodAnswer: An amount carries its currency, and a balanced batch must add to zero inside each currency. The conversion is its own step through an account of the company, with a stated rate and rounding.
+    twist: currencies
+    figures: [pair]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused request changes nothing, a transfer of exactly the whole balance works and one paisa more does not, and a ref that moved money cannot be used again. Each guards a rule that is easy to break silently.
+    figures: [checks, race]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a ledger that takes only balanced pairs, wallets that count their changes, and one part that owns the rules. Keeps the user as a name and a card as a string.
+    weak: A class for each kind of transaction, a User class with no behaviour, or one class that does everything.
+  - dimension: extensibility
+    strong: A new kind of movement is one more balanced pair posted by the rules part, and a new check goes in the one place that holds the checks. They can say which classes stay untouched.
+    weak: Each new kind or rule edits top-up, transfer and the history together.
+  - dimension: correctness
+    strong: Refused requests change nothing, every movement is a balanced pair, a ref moves money once, failures are recorded in order outside the histories, and a split transfer notices a changed source.
+    weak: A top-up with no entry, half a transfer left behind, failures in the history, or a ref used up by a failed attempt.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, each rule written once, one place that changes a balance, and no inner class returning the outer class's empty answers.
+    weak: Copied checks, balances changed in several places, and magic strings for the reasons scattered about.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that decide whether money may move first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws cards networks and notifications nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stage's and twists' words. Those unlock when the room shows them.
+neverReveal:
+  - optimistic
+  - version
+  - conflict
+  - compare-and-set
+  - Payments
+  - Pending
+  - currencies
+  - dirham
+  - spending limit
+safeWords:
+  - {for: optimistic, say: checking again before writing}
+  - {for: version, say: the wallet's count of changes}
+  - {for: conflict, say: the wallet changed in between}
+  - {for: compare-and-set, say: writing only if nothing changed since the read}
+  - {for: Payments, say: the part that moves money}
+  - {for: Pending, say: a transfer between its two halves}
+  - {for: currencies, say: kinds of money}
+  - {for: dirham, say: another kind of money}
+  - {for: spending limit, say: a cap on what a wallet may pay out}
+
+interviewerNotes: The marks are in three places. Whether every movement of money is a balanced pair that a ledger insists on, whether a top-up is recorded the same way as a transfer, and whether a transfer checks everything before it changes anything. Most candidates start with a User class and a class for each kind of transaction. Let them say it, then ask what a transfer class does that a deposit class does not. In an implementation round keep to the stage that is open. Do not hint at failures, refs or two transfers at once early, and when a stage's tests pass give the next stage in a sentence or two. Save time for the twists. The refund shows whether a new movement is one more pair, and the daily limit shows whether the checks sit in one place. If their code passes but a top-up only adds to a balance, the twists are where they find out. Do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from the promise. Money is never created or lost, so record every movement as a pair, one side taking out of somewhere and one putting into somewhere, and let one record refuse anything that does not add to zero. A top-up is a movement from the card. A transfer checks everything before it changes anything, so it is never half done and needs no undo. A ref is a key. Remember which refs moved money, and a retry does nothing. The last idea is about two at once. If each wallet counts its changes, a step that checked earlier can notice that the wallet changed in between, and start again.
+  prerequisites:
+    - What a signed amount is, and why a pair of opposite amounts adds to zero
+    - Composition, one object holding another and asking it to do part of the work
+    - Whole numbers for money, and why floats are not used
+  analogies:
+    - A paper ledger book where every line has a debit and a credit, and a clerk who refuses a page that does not add up.
+    - A ticket number stamped on a payment slip. A second slip with the same number is thrown away, but a slip that was rejected may be handed in again.
+  practiceVariants:
+    - change: A transfer can be refunded once.
+      teaches: A new kind of movement is one more balanced pair, written by pointing back at the old one, with no edit of old entries.
+    - change: The company pays cashback into a wallet after some transfers.
+      teaches: A rule decides an amount and the same posting path makes the pair, with the company as the other side.
+    - change: Each wallet has a daily limit on what it sends.
+      teaches: One more check in the one place that holds the checks, with the day as an argument.
+  lesson:
+    - ask: A wallet is topped up from a linked card. Follow that one call through the classes.
+      goal: Follows the top-up from the front door to the part that checks and moves money, the wallets and the ledger, and says the checks come first, then the pair is posted, then the wallet changes.
+      figures: [topup-call]
+    - ask: Open the ledger. Money must never be created or lost. How do you record a movement so that promise can be checked, and where does a top-up's money come from in your records?
+      goal: Records every movement as a pair of entries that adds to zero, posted together so half of one can never be written, and gives the card an account of its own so a top-up is a pair like any other and the ledger's total stays at zero.
+      figures: ['pair:moves', pair]
+    - ask: Open the part that checks and moves money. What does it hold, and who gives it the wallets and the ledger?
+      goal: Says it only holds the wallets and the ledger, handed to it by the front door, and uses them to check a request and then make the movement.
+      figures: [topup-call]
+    - ask: A transfer may break several rules at once. What did that change touch, which answer comes back, and which refusals are written down?
+      goal: Gives the checks in their order, says the first that fails is the answer, and says which four are recorded and why two are not.
+      figures: ['classes:transfers', checks]
+    - ask: Follow one transfer that passes. What happens in which order, and why does it never need an undo?
+      goal: Runs every check before anything changes, then posts the pair, changes both wallets and marks the ref used, with nothing between that can fail.
+      figures: [transfer]
+    - ask: The caller sends the same transfer again with the same ref. What happens, and what if the first attempt was refused?
+      goal: Says a used ref turns any transfer into a duplicate, and a refusal leaves the ref unused so the caller can try again.
+      figures: [ref]
+    - ask: Two transfers leave one wallet at the same moment. How can the second notice that the first got there first? What did that change touch?
+      goal: Splits a transfer into a begin that checks and notes the wallet's count of changes, and a commit that moves money only if the count is unchanged.
+      figures: ['classes:versions', thread]
+    - ask: Two threads begin on the same wallet and both see the same count. Walk through the two commits.
+      goal: Has the first commit move the money and the count, and the second find a different count, change nothing and begin again.
+      figures: [race]

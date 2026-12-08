@@ -1,0 +1,1 @@
+An assistant sat in the room: a chat that looks things up in the files as they are now (its searches and reads are in the work log) and can't edit them, so the candidate copied and pasted what they wanted from it. Using it is expected; how they used it is what directing the assistant and checking its work are about.

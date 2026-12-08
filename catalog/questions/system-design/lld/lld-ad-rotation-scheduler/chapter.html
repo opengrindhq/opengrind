@@ -1,0 +1,229 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>An ad scheduler sounds like a question about advertising, but it is really a question about fairness and exact counts. Someone pays for each impression, so a campaign may never be shown one time too many, and nothing may show while a slot is closed. The marks go to the person who finds the one place that says whether a campaign may be shown, and keeps the rule for who goes next in a part of its own.</p>
+<p formats="classic">The prompt is only "Design an ad rotation scheduler." None of what follows is on the table until you ask. Ask first about the rules that decide whether an ad may be shown, because they decide the classes. Ad content and targeting can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How is a slot's window written, and is its end included?</p><p><b>Interviewer:</b> In whole minutes, from start included to end excluded. Names are unique and not empty, and a window must not be empty.</p></div>
+<div class="talk"><p><b>You:</b> In what order do campaigns take turns, and what if the next one has nothing left?</p><p><b>Interviewer:</b> In the order they were added, round and round. One that cannot be shown is skipped, and the next that can is served.</p></div>
+<div class="talk"><p><b>You:</b> What counts as an impression, and can a campaign go over its quota?</p><p><b>Interviewer:</b> Every ad that next_ad returns counts once. A campaign is never shown again once its quota is used up.</p></div>
+<div class="talk"><p><b>You:</b> What does next_ad do when nothing can be shown, and does that use up a turn?</p><p><b>Interviewer:</b> It returns the empty string and changes nothing. A closed slot costs nobody a turn.</p></div>
+<div class="talk"><p><b>You:</b> What unit is time in, and must calls come in time order?</p><p><b>Interviewer:</b> Whole minutes, and the order of times does not matter.</p></div>
+<div class="talk"><p><b>You:</b> How does a campaign get a bigger share, and what is the smallest weight?</p><p><b>Interviewer:</b> By a weight of 1 or more, the number of turns in a row it gets. A plain campaign has weight 1.</p></div>
+<div class="talk"><p><b>You:</b> If a campaign runs in two slots, is its quota per slot or in all?</p><p><b>Interviewer:</b> In all. It has one quota and one count, shared by every slot it runs in.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Skipped, and the next that can is served" says the rotation must be a scan with a front position, not a queue. "A closed slot costs nobody a turn" says the window is checked before the rotation is asked anything. And "one quota, shared" says the count belongs to the campaign, not to the slot that shows it.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Slots with a window, each holding campaigns that take turns in the order they were added.</li>
+<li>An exact quota for each campaign: shown up to it, never past it.</li>
+<li>Weights, so a campaign can get several turns in a row.</li>
+<li>Later: a run time of its own for a campaign, and one campaign running in several slots on one quota.</li>
+</ul>
+<p class="note">Left out, and said out loud: the ad itself, targeting, payment, removing a slot or a campaign, real clocks and dates, and more than one site. A campaign here is a name, a quota and a weight. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: site, slot, ad, campaign, advertiser, schedule, window, quota, impression, rule. Then drop every noun that has no behaviour of its own. An advertiser is only a reason for a quota, and an ad is only the campaign's name. An impression is a count on the campaign. What is left is a slot, a campaign, a window, the rule for who is next, and one class that owns the names, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>AdScheduler</b></td><td>One schedule</td><td>Passes each call along, gives a plain campaign a weight of 1, and turns "nothing" into the empty string</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Schedule</b></td><td>The slots by name, and the campaigns by name</td><td>Checks every request before it changes anything, makes slots and campaigns, and answers how often a campaign was shown</td><td>Choose who is next</td></tr>
+<tr><td><b>Slot</b></td><td>Its name, a window it is handed, its campaigns in the order added, and a rotation</td><td>Checks its own window, asks the rotation for a campaign and counts the impression</td><td>Know a quota or a weight</td></tr>
+<tr><td><b>Campaign</b></td><td>Its name, quota, weight, count and optional window</td><td>Says whether it can be shown at a minute, and counts a show</td><td>Know which slots it runs in</td></tr>
+<tr><td><b>Window</b></td><td>A start and an end</td><td>Says whether a minute is inside it</td><td>Know whose window it is</td></tr>
+<tr><td><b>Rotation</b></td><td>Nothing</td><td>The shape of a rule that picks a campaign from a list</td><td>Change any campaign</td></tr>
+<tr><td><b>BlockRotation</b></td><td>The front position and how many turns the current run has had</td><td>Scans from the front for the first campaign that can be shown, and moves the front on after a full run</td><td>Count impressions or check the slot's window</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The slot doesn't know quotas, the campaign doesn't know slots, and the rotation doesn't count anything. Each question has one owner: the campaign answers "may I be shown now", the rotation answers "who is next", and the slot puts the two together and counts.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>AdScheduler</code> owns a <code>Schedule</code>. The schedule owns every <code>Slot</code> and every <code>Campaign</code>, by name. A slot owns its rotation and holds the campaigns it shows, and both slot and campaign hold a <code>Window</code>. What weights and run times added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines in the picture do most of the work. The first is <code>Slot</code> holding <code>Campaign</code> while <code>Schedule</code> owns it. The campaign is made once, by the schedule, and a slot only keeps a place for it in its list. That is why one campaign can sit in two slots and still have one count. The second is the line from <code>Slot</code> to <code>Rotation</code>. The slot depends on the interface, so a new rule for choosing never edits the slot's scan of the window or its counting. In this reference the slot makes a <code>BlockRotation</code> itself, which is the one place that names it.</p>
+<p>In Python there is no <code>Rotation</code> class. A rotation is any object with a <code>pick</code> method, and that is enough for the slot to call it. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:serving}} follows <code>nextAd("top", 10)</code> on a slot whose first campaign, A, can be shown. Watch who does what. The schedule finds the slot and hands over. The slot checks its window before anything else. The rotation scans and asks each campaign whether it can be shown, and only answers with a campaign. The slot then counts the impression. The rotation never counts, and so an answer of "nothing" leaves no mark on any campaign.</p>
+<figure data-figure="serving"></figure>
+<p>If the slot doesn't exist, or the minute is outside its window, or the rotation finds no campaign, the answer is nothing, and no count and no front has moved. <code>AdScheduler</code> turns that nothing into the empty string. That one rule in one place is why no method throws.</p>
+<p>A campaign has a short life, and {{fig:campaign}} draws all of it. At any minute it can be shown, is outside its own window, or has used its quota. The quota is the only one-way door: once shown reaches the quota, the campaign is skipped for good. Drawing it early answers "can a campaign go over its quota?" before the interviewer asks it.</p>
+<figure data-figure="campaign"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Rotation</code>, with <code>BlockRotation</code></td><td>A new rule for who goes next is a new class. The slot, the campaign and the count don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>AdScheduler</code></td><td>Callers see seven methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="good">Value object</td><td><code>Window</code></td><td>A start and an end travel together, and "is this minute inside" is written once for slots and campaigns alike</td></tr>
+<tr><td class="bad">A subclass for each kind of campaign</td><td>Left out</td><td>Nothing. A weighted campaign differs from a plain one by a number.</td></tr>
+<tr><td class="bad">A heap of campaigns by remaining quota</td><td>Left out</td><td>Nothing. The order is the order added, and a heap would break it.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh scheduler for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Choosing who is next is one replaceable part</td><td>A new rule changes only that part</td><td>An <code>if</code> inside the slot for each rule repeats the scan and grows with each new rule</td></tr>
+<tr><td class="picked">The quota and the count live on the campaign</td><td>A campaign in two slots has one count, so its quota stays exact</td><td>A count in each slot's entry lets a campaign be shown its quota in every slot</td></tr>
+<tr><td class="picked">"Can this be shown now" is one method of the campaign</td><td>The quota test and the run time test sit together, and the rotation asks one question</td><td>The rotation checking quota and time itself copies the rule into every rotation</td></tr>
+<tr><td class="picked">The slot checks its window before asking the rotation</td><td>A closed slot never touches the front or a run, so it costs nobody a turn</td><td>Asking first and discarding the answer would already have moved the front</td></tr>
+<tr><td class="picked">A list in the order added, with a front position</td><td>The order is plain and the same in both languages, and a scan wraps round it</td><td>A map by name has no fixed order in the two languages, and a queue that pops loses the skipped campaigns</td></tr>
+<tr><td class="picked">A weight is the length of a run, not copies in the list</td><td>A weight of 3 gives A, A, A and then the next campaign, and a campaign in two slots is still one entry</td><td>Listing A three times gives A, B, A, B, A and ties the weight to each slot</td></tr>
+<tr><td class="picked">"Nothing" inside, the empty string only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning the empty string from the slot spreads one method's answer through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about two callers at once. Picture a campaign with one impression left, in a slot two callers hit at the same instant. Both scans ask <code>canShow</code> and both see one left. Both then call <code>show</code>. The campaign has been shown one time over its quota, and an advertiser is billed for an ad that was never promised.</p>
+<p>The fix is to make choosing and counting one step. The simplest correct answer is one lock on the schedule, taken in every method: the writers change counts and lists, and the readers, <code>impressions</code> among them, would otherwise see a count in the middle of a change. In Java that is <code>synchronized</code> on the schedule's methods. In Python it is a lock held around their bodies. That also guards each slot's front and run, because they change only inside the same calls.</p>
+<p>The cost is that every slot waits for every other. The next step is a lock for each slot, which guards its list and its rotation. But a campaign can sit in two slots, and two slot locks do not stop the two slots passing <code>canShow</code> on the same last impression. So the check and the count must become one step on the campaign itself: a method that adds one only if the count is still under the quota, under a lock the campaign owns, or as a compare-and-set on the count. The reference doesn't do that, because it checks in <code>canShow</code> and counts in <code>show</code>, and keeps the two together only by being called one at a time.</p>
+<p>If a thread must hold two locks, it takes the slot's first and then the campaign's, and always in that order, so two callers can never wait on each other. The rotation rule needs no lock of its own: it runs inside the slot's lock.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per schedule is right at this size. Locks per slot only come up if the interviewer pushes on many callers at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   AdScheduler, the class the tests call
+schedule.py   Schedule: the slots and campaigns by name
+slot.py       Slot
+models.py     Campaign, Window
+rotation.py   BlockRotation</code></pre>
+<pre data-lang="java"><code>AdScheduler.java
+Schedule.java
+Slot.java
+Campaign.java
+Window.java
+Rotation.java       the interface Python goes without
+BlockRotation.java</code></pre>
+<p>Add a small demo that adds a slot and three campaigns, asks for ten ads, and prints who was shown and each campaign's count. It runs from one command, and it is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty. A fair rotation with exact quotas that works at forty-five minutes beats a beautiful half of everything. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new rule for who goes next?" Point at the rotation, and show that the slot's window check and counting don't change.</li>
+<li>"Why is there no Advertiser or Ad class?" Because it would have no behaviour. A name and a quota are enough.</li>
+<li>"What does next_ad return when nothing can be shown?" The empty string, and nothing has changed.</li>
+<li>"How would you test the rotation alone?" Make a list of campaigns and call <code>pick</code>. No slot needed.</li>
+<li>"Why does the campaign hold the count?" So a campaign in two slots can't pass its quota.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things later stages add, such as the weight and the run time. Leave those out until their stage: in the first stage every campaign has no window of its own, and every run is one turn long.</p>
+
+<h4 data-stage="rotation"></h4>
+<p>Keep the slots in one map by name, and the campaigns in another. Every call starts with one lookup, and a missing name is simply "nothing found". Each slot keeps its campaigns in a list in the order added. Taking turns is then one scan from the front, wrapping round, for the first campaign that can be shown. {{fig:scan}} shows six calls on one slot: A is used up after its first turn, and every later scan steps over it.</p>
+<figure data-figure="scan"></figure>
+<p>The slot does three things in order: checks its window, asks the rotation, counts the impression. Nothing is counted until a campaign has been chosen.</p>
+<pre data-code="Slot.serve"></pre>
+<p>Adding a campaign is the other place a request is checked completely before anything changes.</p>
+<pre data-code="Schedule.addCampaign"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_slot</code>, <code>add_campaign</code></td><td>O(1)</td><td>One lookup in each map, then one insert</td></tr>
+<tr><td><code>next_ad</code></td><td>O(campaigns in the slot)</td><td>One lookup, then a scan that stops at the first campaign that can be shown</td></tr>
+<tr><td><code>impressions</code></td><td>O(1)</td><td>One lookup</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a window that includes its start and excludes its end, a call outside the window that must change nothing, a campaign with a quota of 0, a name that is empty or used twice, an unknown slot, and times that don't fit in 32 bits. In Java keep times as a <code>long</code>.</p>
+
+<h4 data-stage="weights"></h4>
+<p>A weight is the number of turns in a row a campaign gets. The rotation needs two numbers: the front, and how many turns the front campaign has had in its current run. Each serve adds one to that count. When it reaches the campaign's weight, the front moves to the next one and the count starts again. {{fig:blocks}} shows a campaign whose run is cut short by its quota.</p>
+<figure data-figure="blocks"></figure>
+<pre data-code="BlockRotation.pick"></pre>
+<p>The one subtle line is <code>step &gt; 0</code>. If the scan had to skip past the front, the campaign it lands on is starting a new run, so the count starts again, with this serve as its first turn. Weight 1 behaves exactly as stage one did: every serve completes a run. Each slot has its own rotation, so two slots never share a front or a run, and a closed slot returns before the rotation is asked, which leaves a run in progress alone.</p>
+<p>Nothing else changes: <code>add_campaign</code> passes a weight of 1 to the same method that <code>add_weighted_campaign</code> uses, and a weight below 1 is refused. The cost stays O(campaigns in the slot).</p>
+<p><b>Tests that catch people:</b> a run cut short by the quota, a fresh run after a skip, a weight above the quota, a weight of 0 or below, a closed slot in the middle of a run, and two slots that must keep separate runs.</p>
+
+<h4 data-stage="windows"></h4>
+<p>Two small changes, and neither touches the rotation. A campaign gets an optional window of its own, and the one question "can it be shown now" grows to cover it. {{fig:run-times}} shows a campaign outside its run time being skipped just as one with no quota left is.</p>
+<figure data-figure="run-times"></figure>
+<pre data-code="Campaign.canShow"></pre>
+<p>The other change is that a campaign can run in more than one slot. The campaign already holds its quota and its count, and the schedule owns it by name, so <code>also_show</code> only adds the same object to another slot's list, at the end. Its quota and count are one, whichever slot shows it.</p>
+<pre data-code="Schedule.alsoShow"></pre>
+<p>A slot must be able to say whether it already holds a campaign, so the same campaign is never in a list twice. That check is a scan of the list, O(campaigns in the slot), and <code>set_window</code> is O(1).</p>
+<p><b>Tests that catch people:</b> a shared quota that runs out in the other slot, a campaign added to a slot it is already in, an unknown campaign or slot, a window with an end that is not above its start, a window that agrees with the slot's only part of the time, and a campaign that is added to the end of the second slot's order.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="campaign-windows">"Campaigns need their own run times, and one campaign may appear in several slots."</h4>
+<div class="strip">
+<div class="cls changed"><b>Campaign</b> <span>an optional window, and canShow covers it</span></div>
+<div class="cls changed"><b>Schedule</b> <span>alsoShow and setWindow</span></div>
+<div class="cls changed"><b>Slot</b> <span>can say whether it holds a campaign</span></div>
+<div class="cls changed"><b>AdScheduler</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Rotation, BlockRotation, Window</b> <span>same</span></div>
+</div>
+<p>The quota and the count belong to the campaign, not to a slot, so every slot sees the same number. Whether a campaign can be shown is one question the campaign answers, so the rotation never learns that run times exist.</p>
+
+<h4 data-twist="sequential">"One advertiser wants a sequential rule: their campaign is shown until its quota is used before the next one starts."</h4>
+<div class="strip">
+<div class="cls new"><b>SequentialRotation</b> <span>a new rule: the first campaign that can be shown, every time</span></div>
+<div class="cls changed"><b>Slot</b> <span>is handed its rotation, instead of making a BlockRotation itself</span></div>
+<div class="cls changed"><b>Schedule</b> <span>passes the choice when it makes a slot</span></div>
+<div class="cls changed"><b>AdScheduler</b> <span>one more way to add a slot</span></div>
+<div class="cls"><b>Campaign, Window, BlockRotation</b> <span>same</span></div>
+</div>
+<p>The new rule is only a class with a <code>pick</code> method, and the scan from the first campaign is almost the whole of it. The slot as written makes its own block rotation, so the honest change is that a slot is handed one when it is made. The window check and the counting do not move.</p>
+
+<h4 data-twist="new-day">"At midnight every count starts again from zero."</h4>
+<div class="strip">
+<div class="cls changed"><b>Campaign</b> <span>a reset that sets the count to 0</span></div>
+<div class="cls changed"><b>Rotation, BlockRotation</b> <span>a reset that puts the front and the run back to the start</span></div>
+<div class="cls changed"><b>Slot</b> <span>resets its rotation</span></div>
+<div class="cls changed"><b>Schedule</b> <span>a new day that reaches every campaign and every slot</span></div>
+<div class="cls changed"><b>AdScheduler</b> <span>one more call</span></div>
+<div class="cls"><b>Window</b> <span>same</span></div>
+</div>
+<p>Counts live in one place, so a reset is one method that touches each campaign. The front and the run of each slot must start again too, or the first turn of the new day isn't fair. A campaign in two slots is reset once, because the schedule owns it once.</p>
+
+<h4 data-twist="even-pacing">"Spread the impressions evenly over the day, not all used up in the morning."</h4>
+<div class="strip">
+<div class="cls changed"><b>Campaign</b> <span>canShow gains a test against the minute</span></div>
+<div class="cls changed"><b>Schedule</b> <span>a way to turn pacing on for a campaign</span></div>
+<div class="cls changed"><b>AdScheduler</b> <span>one more call</span></div>
+<div class="cls"><b>Slot, Rotation, BlockRotation, Window</b> <span>same</span></div>
+</div>
+<p>The rule only holds ads back. A campaign that is ahead of its pace is skipped the way one with no quota left is, so the quota stays exact and the rotation never learns about pacing. Ask what "evenly" means, because it needs a start and an end for the day.</p>
+
+<h4 data-twist="two-servers">"Two web servers ask for the next ad at the same instant."</h4>
+<div class="strip">
+<div class="cls changed"><b>Campaign</b> <span>checking and counting become one step</span></div>
+<div class="cls changed"><b>Slot</b> <span>a lock around its list and its rotation</span></div>
+<div class="cls changed"><b>Schedule</b> <span>a lock around its two maps</span></div>
+<div class="cls"><b>Rotation, BlockRotation, Window, AdScheduler</b> <span>same</span></div>
+</div>
+<p>The danger is a campaign passing its quota, so the one thing that must be atomic is the check and the count on the campaign. The slot's lock keeps its front right. A campaign shared by two slots needs its own lock, always taken after the slot's, so no two callers can wait on each other. The concurrency part above has the detail.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A count kept in each slot's entry, so a campaign in two slots can be shown its quota twice.</li>
+<li>Choosing who is next with a chain of <code>if</code>s inside the slot, so every new rule edits the slot.</li>
+<li>Moving the front, or counting an impression, on a call that returns nothing. A closed slot must cost nobody a turn.</li>
+<li>Keeping the campaigns in a map by name and taking turns in its order, which differs between languages.</li>
+<li>Listing a heavy campaign several times, which gives A, B, A instead of A, A, B and breaks when it is in two slots.</li>
+<li>Not starting a new run when the front campaign cannot be shown, so the next one gets a short run.</li>
+<li>Drawing advertisers, ads and billing before anyone asked for them.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, an empty string or 0.</li>
+<li formats="machine-coding implementation">Times kept in a 32-bit number. Use a <code>long</code> in Java.</li>
+<li formats="classic machine-coding">No answer for two callers at once on a campaign's last impression.</li>
+</ul>
+</section>

@@ -1,0 +1,469 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen example value lives here. Sizes are estimates in solution.yaml.
+given:
+  zero: 0
+  post_id: p-7c21
+  topic_ids: [t-0412, t-1880, t-0097]
+  uploaded_at: '2026-11-18 20:15'
+  encoder_version: enc-v7
+  random_prob: '0.00005'
+  scores: [0.92, 0.55, 0.2]
+  search_cut: 0.8
+  feed_cut: 0.4
+  slow_post_id: p-7c22
+  slow_caption: sunday ride
+  slow_rule_topic: cycling
+  new_topic_id: t-3021
+  new_topic_name: gravel riding
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one post from the app to its stored topics}
+  - {id: judge, role: answer, label: people judging a sample}
+  - {id: data, role: answer, label: what is logged and joined}
+  - {id: cost, role: answer, label: the media and the rules to fall back on}
+  - {id: newtopic, role: answer, label: a new topic over old posts}
+  - {id: cuts, role: answer, label: a cut for each topic}
+  - {id: learn, role: answer, label: learning from raters and engagement}
+  - {id: watch, role: answer, label: watching the labels}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: App, kind: client, note: where people post}
+    - {id: api, label: Post API, kind: edge, note: takes each upload in, hover: Coordinates one upload and replies once the labels are stored}
+    - {id: encoders, label: Modality encoders, kind: service, lane: read, note: reads each part, hover: 'One encoder for images, one for text, one for context; the costly part, so they run once for each post'}
+    - {id: fusion, label: Fusion and heads, kind: service, lane: read, note: scores every topic, hover: 'Combines the vectors into one, and a small layer for each topic reads it'}
+    - id: labels
+      label: Label store
+      kind: database
+      note: every post, labelled
+      hover: The vector is kept so a new topic can be scored over old posts without encoding them again
+      compartments:
+      - title: each post
+        lines:
+        - {text: 'post id → topics above their cut', reveal: start}
+        - {text: a score for every topic, reveal: start}
+        - {text: fused vector, reveal: data}
+        - {text: encoder version, reveal: data}
+        - {text: model or rules, reveal: cost}
+        - {text: topic list version and cuts used, reveal: cuts}
+    - {id: rating, label: Rating tool, kind: worker, lane: write, note: people judge a sample, hover: 'Random, targeted and disagreement samples; each judged twice, a third rater breaks ties', reveal: judge}
+    - {id: events, label: Event log, kind: queue, note: keeps what was served, hover: 'Scores, vectors and versions as served at upload, and engagement later', reveal: data}
+    - id: examples
+      label: Training examples
+      kind: storage
+      note: posts with their answers
+      hover: Built from the vector that was served, never one computed later
+      reveal: data
+      compartments:
+      - title: each post and topic
+        lines:
+        - {text: 'post and topic → rater label', reveal: data}
+        - {text: vector as served, reveal: data}
+        - {text: random or targeted, reveal: data}
+        - {text: chance it was picked, reveal: cuts}
+        - {text: 'engagement label, final after a week', reveal: learn}
+    - {id: media, label: Media store, kind: storage, note: holds the images, hover: 'Fetching media is the largest part of the time; a repost whose media is known reuses its vector', reveal: cost}
+    - {id: rules, label: Hashtag rules, kind: service, lane: read, note: guesses from tags, hover: 'The baseline every model must beat, and what labels a post when the encoders run slow', reveal: cost}
+    - {id: topics, label: Topic registry, kind: cache, note: the topic list and cuts, hover: 'Each topic''s name, description and threshold; a cut changes without a redeploy', reveal: newtopic}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains scoring layers, reveal: newtopic}
+    - {id: registry, label: Model registry, kind: storage, note: keeps layers that passed, reveal: newtopic}
+    - {id: rescore, label: Backfill job, kind: worker, lane: write, note: scores old posts again, hover: 'Reads thirty days of stored vectors with one new layer; the encoders never run', reveal: newtopic}
+    - {id: feed, label: Feed and search, kind: external, note: shows posts by topic, reveal: cuts}
+    - {id: monitor, label: Monitor, kind: worker, lane: read, note: warns when labels slip, hover: 'Compares each day''s scores with a usual week, and the rated audit with the labels', reveal: watch}
+    edges:
+    - {from: app, to: api, label: sends the post}
+    - {from: api, to: encoders, label: asks what is in it}
+    - {from: encoders, to: fusion, label: hands over the parts}
+    - {from: api, to: labels, label: keeps the topics}
+    - {from: labels, to: rating, label: draws posts to judge, async: true, reveal: judge}
+    - {from: api, to: events, label: logs what it served, async: true, reveal: data}
+    - {from: events, to: examples, label: joins by post, async: true, reveal: data}
+    - {from: rating, to: examples, label: adds judgments, reveal: data}
+    - {from: api, to: media, label: fetches the images, reveal: cost}
+    - {from: api, to: rules, label: asks when encoders are slow, reveal: cost}
+    - {from: topics, to: rating, label: asks for first examples, reveal: newtopic}
+    - {from: examples, to: trainer, label: gives examples, reveal: newtopic}
+    - {from: trainer, to: registry, label: stores a layer that passed, reveal: newtopic}
+    - {from: registry, to: fusion, label: sends layers out, reveal: newtopic}
+    - {from: registry, to: rescore, label: hands over the new layer, reveal: newtopic}
+    - {from: rescore, to: labels, label: labels old posts, reveal: newtopic}
+    - {from: fusion, to: topics, label: reads each cut, reveal: cuts}
+    - {from: labels, to: feed, label: gives the topics, reveal: cuts}
+    - {from: app, to: events, label: logs saves and clicks, async: true, reveal: learn}
+    - {from: registry, to: encoders, label: sends a new encoder, reveal: learn}
+    - {from: labels, to: monitor, label: gives the day's scores, reveal: watch}
+    - {from: rating, to: monitor, label: gives the audit, reveal: watch}
+
+- id: serve
+  form: sequence
+  title: Labelling one upload
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: encoders, of: diagram}
+    - {id: fusion, of: diagram}
+    - {id: topics, of: diagram}
+    - {id: labels, of: diagram}
+    messages:
+    - {from: app, to: api, label: '{{given.post_id}}', detail: 'The app sends post {{given.post_id}} at {{given.uploaded_at}}: images, caption, hashtags and any attached link or place.'}
+    - {from: api, label: gets media, detail: 'The API fetches the media and reads the author''s history, about {{fetch_ms}} at the slowest, and skips encoding for a repost whose media hash is known.'}
+    - {from: api, to: encoders, label: read it, detail: 'Images, text and context go to the encoders in a batch; waiting for the batch takes up to {{queue_ms}}.'}
+    - {from: encoders, to: fusion, label: the parts, detail: 'One vector for each part that exists. A missing part is left out, and the model was trained for that.'}
+    - {from: fusion, to: topics, label: which cuts, detail: 'Fusion reads the topic list version and each topic''s threshold from the registry, which can change without a redeploy.'}
+    - {from: topics, to: fusion, label: cut-offs, reply: true, detail: 'The registry returns thresholds and the list version, so the labels record which list produced them.'}
+    - {from: fusion, to: encoders, label: topics, reply: true, detail: 'Every topic is scored: {{given.topic_ids[0]}} {{given.scores[0]}}, {{given.topic_ids[1]}} {{given.scores[1]}}, {{given.topic_ids[2]}} {{given.scores[2]}}. Topics above their own cut are kept.'}
+    - {from: encoders, to: api, label: topics, reply: true, detail: 'The topics, every score and the fused vector go back to the API with encoder version {{given.encoder_version}}.'}
+    - {from: api, to: labels, label: keep, detail: 'The API commits the labels and the vector under the post id. The whole path is planned at {{path_ms}} of the {{upload_budget_ms}} allowed.'}
+    - {from: labels, to: api, label: kept, reply: true, detail: 'Once the labels are stored, feed and search can read them.'}
+    - {from: api, to: app, label: accepted, reply: true, detail: 'The app gets its reply and the post can appear in the feed.'}
+
+- id: learn
+  form: sequence
+  title: Learning from raters and engagement
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: rating, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: fusion, of: diagram}
+    messages:
+    - {from: events, to: examples, label: join, async: true, detail: 'Each post''s scores, vectors and encoder version are joined to its engagement signals as they settle over about {{engagement_days}}.'}
+    - {from: rating, to: examples, label: judgments, detail: 'Raters judge random, targeted and disagreement samples. Each judgment is rated twice, and a third rater breaks ties.'}
+    - {from: examples, to: trainer, label: examples, detail: 'The trainer reads mature examples. The fast rater labels come first; the slow engagement labels join once they are final.'}
+    - {from: trainer, to: registry, label: passed, detail: 'It trains new scoring layers on the logged vectors and stores them with their data and version.'}
+    - {from: registry, to: fusion, label: send out, detail: 'After the offline gates, a shadow run and a staged ramp, the scoring layers go live. An encoder change waits for a user-split experiment.'}
+
+- id: fallback
+  form: sequence
+  title: When the encoders run slow
+  reveal:
+  - {id: slow, role: answer, label: the encoders fall behind}
+  - {id: after, role: answer, label: the post is labelled again later}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: encoders, of: diagram}
+    - {id: rules, of: diagram}
+    - {id: labels, of: diagram}
+    messages:
+    - {from: app, to: api, label: '{{given.slow_post_id}}', detail: 'Post {{given.slow_post_id}} arrives at the evening peak, a photo captioned {{given.slow_caption}} with no hashtags.'}
+    - {from: api, to: encoders, label: read it, lost: true, detail: 'The encoders are behind, and waiting would break the {{upload_budget_ms}} limit.'}
+    - {from: api, to: rules, label: guess from words, detail: 'The API asks the hashtag rules instead. They run in a few milliseconds.'}
+    - {from: rules, to: api, label: '{{given.slow_rule_topic}}', reply: true, detail: 'The caption''s words match {{given.slow_rule_topic}}. A post with no caption or hashtags would get no topic, which the unlabelled-share guardrail counts.'}
+    - {from: api, to: labels, label: keep, detail: 'The labels are stored in time, marked as coming from the rules, and the post is queued to be read again.'}
+    - {from: api, to: encoders, label: read it now, reveal: after, detail: 'Once the encoders catch up, the queued post is encoded and scored like any other.'}
+    - {from: encoders, to: api, label: topics, reply: true, reveal: after}
+    - {from: api, to: labels, label: replace, reveal: after, detail: 'The model''s topics and the vector replace the rules'' guess, so the post can later be scored for new topics too.'}
+
+- id: newtopic
+  form: sequence
+  title: A topic added today reaches last month's posts
+  reveal:
+  - {id: seed, role: answer, label: the first examples}
+  - {id: old, role: answer, label: old posts get the topic}
+  sequence:
+    numbered: true
+    actors:
+    - {id: rating, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: rescore, of: diagram}
+    - {id: labels, of: diagram}
+    messages:
+    - {from: rating, label: '{{given.new_topic_id}}', detail: 'The topic team adds {{given.new_topic_id}}, {{given.new_topic_name}}, to the registry with a short description. Stored posts close to it become candidates.'}
+    - {from: rating, to: examples, label: judged, detail: 'Raters judge about {{judgments_per_new_topic}} candidates to find {{seed_positives}} confirmed positives.'}
+    - {from: examples, to: trainer, label: examples, detail: 'Each confirmed post comes with the vector that was served for it.'}
+    - {from: trainer, to: registry, label: passed, detail: 'One small scoring layer is trained on the stored vectors. No other topic is touched.'}
+    - {from: registry, to: rescore, label: layer, reveal: old, detail: 'The layer is handed to the backfill job, with the encoder version it was trained for.'}
+    - {from: rescore, to: labels, label: vectors, reveal: old, detail: 'It reads {{backfill_days}} of stored vectors, {{backfill_posts}}, and skips any vector from another encoder version.'}
+    - {from: rescore, to: labels, label: labels, reveal: old, detail: 'It writes {{given.new_topic_id}} on the posts above a high cut, in {{backfill_minutes}} on {{backfill_cores}}. The cut stays high until random rated positives arrive.'}
+
+- id: deadline
+  form: chart
+  title: One upload against its deadline
+  caption: The planned path laid against the time allowed
+  reveal:
+  - {id: path, role: answer}
+  chart:
+    x: {kind: number, label: ms after the upload}
+    bands:
+    - id: planned
+      label: Planned path
+      ends: half
+      spans:
+      - {id: used, start: '{{given.zero}}', end: '{{path_ms}}', label: planned path}
+      - {id: spare, start: '{{path_ms}}', end: '{{upload_budget_ms}}', label: left over}
+    - id: limit
+      label: Time allowed
+      ends: half
+      spans:
+      - {id: allowed, start: '{{given.zero}}', end: '{{upload_budget_ms}}', label: budget}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How logs become labelled examples with the vectors that were served
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels from raters and engagement}
+  - {id: features, role: answer, label: examples with the served vectors}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: post, label: Post log, kind: queue}
+    - {id: vectors, label: Served vectors and scores, kind: storage}
+    - {id: rated, label: Rater judgments, kind: worker, reveal: labels}
+    - {id: engage, label: Engagement signals, kind: queue, reveal: labels}
+    - {id: wait, label: 'Wait for the signal to settle: {{engagement_days}}', kind: step, reveal: labels}
+    - {id: label, label: Topic labels, kind: storage, reveal: labels}
+    - {id: join, label: Join by post id, kind: step, reveal: features}
+    - {id: example, label: Training example, kind: storage, reveal: features}
+    - {id: train, label: Train and evaluate, kind: end, reveal: features}
+    edges:
+    - {from: post, to: vectors}
+    - {from: post, to: wait}
+    - {from: rated, to: label}
+    - {from: engage, to: wait}
+    - {from: wait, to: label}
+    - {from: vectors, to: join}
+    - {from: label, to: join}
+    - {from: join, to: example}
+    - {from: example, to: train}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds, with each label column
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per post and topic. The vector is the one served at upload, never recomputed later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: post_id, sub: string, badge: pk, note: The post}
+        - {text: topic_id, sub: string, badge: pk, note: The topic judged}
+        - {text: uploaded_at, sub: timestamp, note: When it was uploaded}
+        - {text: vector, sub: 'array<float>', note: The fused vector as served}
+        - {text: encoder_version, sub: string, note: Which encoders made the vector}
+        - {text: source, sub: enum, note: random or targeted}
+        - {text: sample_prob, sub: float, note: 'Chance it was picked, logged for weights'}
+        - {text: rater_label, sub: boolean, note: The main label}
+        - {text: engaged_label, sub: boolean, note: 'Noisy secondary label, final after a week'}
+      - title: example rows
+        columns: [post_id, topic_id, uploaded_at, vector, encoder_version, source, sample_prob, rater_label, engaged_label]
+        lines:
+        - cells: ['{{given.post_id}}', '{{given.topic_ids[0]}}', '{{given.uploaded_at}}', '{…}', '{{given.encoder_version}}', random, '{{given.random_prob}}', 'true', 'true']
+        - cells: ['{{given.post_id}}', '{{given.topic_ids[1]}}', '{{given.uploaded_at}}', '{…}', '{{given.encoder_version}}', targeted, none, 'true', 'false']
+        - cells: ['{{given.post_id}}', '{{given.topic_ids[2]}}', '{{given.uploaded_at}}', '{…}', '{{given.encoder_version}}', random, '{{given.random_prob}}', 'false', 'false']
+
+- id: session
+  form: row
+  title: One post, judged by hashtag and by a rater
+  caption: One post and what each label would say about three topics
+  reveal:
+  - {id: post, role: example, label: the post and the topics}
+  - {id: verdicts, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: The post
+      cells:
+      - {text: a photo of a bike on a trail}
+      - {text: 'caption: best ride of the year'}
+      - {text: hashtags fyp and love}
+    - label: Topic asked about
+      cells:
+      - {text: cycling}
+      - {text: outdoors}
+      - {text: love}
+    - label: Hashtag as the label
+      reveal: verdicts
+      cells:
+      - {text: missed, tone: bad}
+      - {text: missed, tone: bad}
+      - {text: applies, tone: bad}
+    - label: Rater as the label
+      reveal: verdicts
+      cells:
+      - {text: applies, tone: good}
+      - {text: applies, tone: good}
+      - {text: does not apply, tone: good}
+      then: The tag the author chose is not what the post is about
+
+- id: stages
+  form: network
+  title: From a new post to its labels
+  caption: Each stage with its size, and what is cut before the expensive one
+  reveal:
+  - {id: arrive, role: setup, label: posts arriving}
+  - {id: stages, role: answer, label: the stages in order}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: 'New posts: {{peak_qps}} at peak', kind: state}
+    - {id: checks, label: 'Cheap checks: language, media hash, repost reuse', kind: step, reveal: stages}
+    - {id: encode, label: 'Encoders: {{gpu_ms_per_post}} of GPU each post', kind: step, reveal: stages}
+    - {id: score, label: 'Fuse, then score {{topics}}: {{heads_ms_per_post}} of CPU', kind: step, reveal: stages}
+    - {id: stored, label: Labels stored, kind: end, tone: good, reveal: stages}
+    edges:
+    - {from: arrive, to: checks}
+    - {from: checks, to: encode}
+    - {from: encode, to: score}
+    - {from: score, to: stored}
+
+- id: fusion
+  form: network
+  title: From a post's parts to topic scores
+  caption: What each part of a post becomes, and how the parts are combined
+  reveal:
+  - {id: inputs, role: setup, label: what a post holds}
+  - {id: encoders, role: answer, label: one vector for each part}
+  - {id: combine, role: answer, label: one vector and the scores}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: image, label: 'Images: the first few', kind: state}
+    - {id: text, label: 'Caption, hashtags, alt text', kind: state}
+    - {id: context, label: 'Author history, link, place, time', kind: state}
+    - {id: ienc, label: Image encoder, kind: step, reveal: encoders}
+    - {id: tenc, label: Text encoder, kind: step, reveal: encoders}
+    - {id: cenc, label: Context encoder, kind: step, reveal: encoders}
+    - {id: fuse, label: Fusion layer, kind: step, reveal: combine}
+    - {id: vec, label: One fused vector, kind: storage, reveal: combine}
+    - {id: scores, label: A small linear layer for each topic, kind: end, tone: good, reveal: combine}
+    edges:
+    - {from: image, to: ienc}
+    - {from: text, to: tenc}
+    - {from: context, to: cenc}
+    - {from: ienc, to: fuse}
+    - {from: tenc, to: fuse}
+    - {from: cenc, to: fuse}
+    - {from: fuse, to: vec}
+    - {from: vec, to: scores}
+
+- id: backfill
+  form: chart
+  title: Two ways to score a new topic over old posts
+  caption: Work needed to cover the stored posts, on a log scale
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Score stored vectors with the new topic, value: '{{backfill_head_core_s}}'}
+      - {label: Re-encode the same posts instead, value: '{{backfill_encode_gpu_s}}', tone: accent}
+
+- id: cutoffs
+  form: row
+  title: One topic's scores and two thresholds
+  caption: Three posts scored for one topic, and who sets each cut
+  reveal:
+  - {id: scores, role: example, label: three posts scored for one topic}
+  - {id: cuts, role: answer, label: what each surface does with them}
+  row:
+    strips:
+    - label: Calibrated score
+      cells:
+      - {text: '{{given.scores[0]}}'}
+      - {text: '{{given.scores[1]}}'}
+      - {text: '{{given.scores[2]}}'}
+    - label: Search page, precision floor
+      reveal: cuts
+      cells:
+      - {text: 'in, cut {{given.search_cut}}', tone: good}
+      - {text: out, tone: muted}
+      - {text: out, tone: muted}
+    - label: Feed, recall target
+      reveal: cuts
+      cells:
+      - {text: 'in, cut {{given.feed_cut}}', tone: good}
+      - {text: in, tone: accent}
+      - {text: out, tone: muted}
+      then: The topic team owns the floors; thresholds change in the registry
+
+- id: gates
+  form: row
+  title: A routine refresh and a new encoder
+  caption: Two kinds of change, and what each must pass
+  reveal:
+  - {id: changes, role: example, label: two kinds of change}
+  - {id: checks, role: answer, label: what each must pass}
+  row:
+    strips:
+    - label: A routine refresh
+      cells:
+      - {text: retrained scoring layers}
+      - {text: new topics added}
+    - label: A new encoder
+      cells:
+      - {text: new encoder or fusion design}
+      - {text: every vector changes}
+    - label: Checks for a refresh
+      reveal: checks
+      cells:
+      - {text: offline gates}
+      - {text: shadow run}
+      - {text: staged ramp}
+    - label: Added for an encoder
+      reveal: checks
+      cells:
+      - {text: user-split experiment}
+      - {text: guardrails}
+      - {text: re-embedding plan}
+      then: A re-embed changes nothing for users until the scoring layers switch together
+
+- id: drift
+  form: row
+  title: A usual week and a changed one
+  caption: Two weeks of posts, and what monitoring compares
+  reveal:
+  - {id: weeks, role: example, label: two weeks of posts}
+  - {id: watch, role: answer, label: what monitoring compares}
+  row:
+    strips:
+    - label: Baseline week
+      cells:
+      - {text: familiar slang}
+      - {text: steady scores}
+      - {text: few posts unlabelled}
+    - label: New week
+      cells:
+      - {text: new slang and memes}
+      - {text: scores move}
+      - {text: more posts unlabelled}
+    - label: What monitoring compares
+      reveal: watch
+      cells:
+      - {text: score histograms per topic}
+      - {text: unlabelled share per language}
+      - {text: weekly rater audit}
+      then: Alert before the audit shows lower recall

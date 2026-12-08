@@ -1,0 +1,14 @@
+def order_of_largest_plus_sign(n: int, mines: list[list[int]]) -> int:
+    grid = [[1] * n for _ in range(n)]
+    for r, c in mines:
+        grid[r][c] = 0
+    best = 0
+    for r in range(n):
+        for c in range(n):
+            k = 0
+            # Ring k: the four cells k steps away from the centre, which must all hold ones.
+            while (r - k >= 0 and r + k < n and c - k >= 0 and c + k < n
+                   and grid[r - k][c] and grid[r + k][c] and grid[r][c - k] and grid[r][c + k]):
+                k += 1
+            best = max(best, k)
+    return best

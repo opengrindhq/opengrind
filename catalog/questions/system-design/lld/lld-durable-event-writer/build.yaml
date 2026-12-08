@@ -1,0 +1,222 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Accept events into a log, make them durable before they are acknowledged, and recover a clean log after a crash.
+
+scenario:
+  opener: Design a component that writes events to a log on disk.
+  brief: >-
+    An application hands events to a writer. The writer keeps them in order and stores them in a log. An event counts as
+    safe only once the writer has synced it to disk, and only then may the caller be told it succeeded. A crash loses
+    whatever was not synced, and it can leave half of a record at the end of the log. After a restart the writer must
+    read back the good records, drop the damaged tail, and carry on. Build the classes behind the EventWriter class
+    described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: EventWriter
+  constructor: []
+  methods:
+    - name: append
+      params:
+        - {name: payload, type: string}
+      returns: long
+      stage: append-and-sync
+      about: Accepts an event into the buffer and returns its number in the log, or -1 if it is not accepted.
+    - name: sync
+      params: []
+      returns: int
+      stage: append-and-sync
+      about: Writes every buffered event to the disk and returns how many became durable.
+    - name: durable_count
+      params: []
+      returns: int
+      stage: append-and-sync
+      about: How many events are durable.
+    - name: read_log
+      params: []
+      returns: "list<string>"
+      stage: append-and-sync
+      about: The payloads of the valid records on the disk, in log order. It changes nothing.
+    - name: crash
+      params:
+        - {name: torn_chars, type: int}
+      returns: void
+      stage: crash-recovery
+      about: Simulates power loss. Buffered events are lost, and part of the first one may reach the disk.
+    - name: recover
+      params: []
+      returns: "list<string>"
+      stage: crash-recovery
+      about: Restarts the writer, drops any damaged tail from the disk, and returns the payloads that survived.
+    - name: damage
+      params:
+        - {name: index, type: int}
+      returns: bool
+      stage: crash-recovery
+      about: Corrupts one character of the disk at this position. False if there is no such position.
+    - name: submit
+      params:
+        - {name: thread, type: string}
+        - {name: payload, type: string}
+      returns: long
+      stage: acknowledgements
+      about: Like append, on behalf of a named caller thread that is acknowledged once its event is durable.
+    - name: take_acks
+      params: []
+      returns: "list<string>"
+      stage: acknowledgements
+      about: The acknowledgements released since the last call, oldest event first, like t1:3.
+    - name: set_batch
+      params:
+        - {name: size, type: int}
+      returns: void
+      stage: acknowledgements
+      about: Makes the writer sync by itself whenever this many events are buffered. Below 1 turns that off.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: numbering
+    stage: append-and-sync
+    text: >-
+      append puts the event in a buffer and returns its number: 1 for the first event of the log, then 2, 3 and so on,
+      in the order the calls arrive. The number is the event's place in the log. Events are never reordered.
+    ask: How are events numbered, and can the order change?
+    answer: Numbers start at 1 and follow the order of the calls. The number is the event's place in the log, and the order never changes.
+  - id: bad-payload
+    stage: append-and-sync
+    text: >-
+      A payload is any non-empty ASCII text. append of an empty payload returns -1 and changes nothing, and it uses up no
+      number. Nothing throws.
+    ask: What if the payload is empty, and does a refused call use a number?
+    answer: An empty payload returns -1, uses no number and changes nothing. Nothing throws.
+    volunteer: true
+  - id: sync-makes-durable
+    stage: append-and-sync
+    text: >-
+      A buffered event is not on the disk yet. sync writes all buffered events to the disk, in order, in one step, and
+      returns how many it wrote. With nothing buffered it returns 0. durable_count is the number of events that
+      sync has written, and it counts nothing that is only buffered.
+    ask: When is an event safe, and what does sync return?
+    answer: Only once sync has written it. sync returns how many events it wrote, 0 if none were waiting, and durable_count counts only those.
+  - id: record-layout
+    stage: append-and-sync
+    text: >-
+      On the disk each event is one record: the payload's length, a colon, a check number, a colon, the payload, and a
+      newline. The check number is the sum of each character's code times its position (the first position is 1), taken
+      modulo 65521. Positions on the disk count characters from 0. read_log reads records from the start of the disk and stops at the first
+      record that is incomplete or whose check number does not match. It returns the payloads read, and changes nothing.
+    ask: What does a record look like on the disk, and how does read_log decide where the log ends?
+    answer: Length, colon, check number, colon, payload, newline, with the check number as described. read_log trusts the disk only up to the first bad record.
+  - id: crash-loses-buffer
+    stage: crash-recovery
+    text: >-
+      crash simulates power loss. Everything that is buffered and not synced is lost. If torn_chars is above 0 and
+      something was buffered, the first torn_chars characters of the first buffered event's record also reach the disk,
+      but never the whole record: the count is capped at one less than the record's length. A torn_chars of 0 or less writes
+      nothing. Synced records are never touched.
+    ask: What does a crash lose, and can a half-written record be left behind?
+    answer: The whole buffer is lost. The first buffered record may leave a partial prefix on the disk, never a complete record. Synced records are safe.
+  - id: down-state
+    stage: crash-recovery
+    text: >-
+      After a crash the writer is down until recover is called. While it is down, append returns -1 and sync returns 0,
+      both changing nothing. A second crash while down does nothing. read_log, durable_count and damage still work.
+    ask: What can the writer do between a crash and the restart?
+    answer: It refuses to accept events, and sync writes nothing. You can still read the disk. Another crash does nothing.
+  - id: recover
+    stage: crash-recovery
+    text: >-
+      recover reads the disk as read_log does, cuts off everything after the last valid record, empties the buffer,
+      brings the writer back up, and returns the surviving payloads. durable_count then equals how many survived, and the
+      next event is numbered one above that. recover on a writer that never crashed is a restart: the buffer is lost
+      and the disk is kept.
+    ask: What does recovery do to the disk, and what is the next number?
+    answer: It truncates the disk after the last valid record, drops the buffer, and returns what survived. Numbering continues after the last survivor. On a healthy writer it acts as a restart.
+  - id: damage
+    stage: crash-recovery
+    text: >-
+      damage replaces the character at that position of the disk with X, or with Y if it already is X, and returns true.
+      A position below 0 or past the end of the disk returns false and changes nothing. Damage does not change
+      durable_count by itself. A damaged record and every record after it are no longer read, because the log is trusted
+      only up to the first bad record.
+    ask: What if a record on the disk is corrupted, even in the middle of the log?
+    answer: The first record that fails its check ends the log. Later records are not read, even if they are fine. durable_count changes only when recover runs.
+  - id: submit-acks
+    stage: acknowledgements
+    text: >-
+      submit(thread, payload) is append for a caller named thread, and returns the same number. When a sync makes its event
+      durable, the caller is acknowledged, and take_acks lists it as thread, a colon and the number, for example t1:3. Acks
+      come out in event number order, and take_acks empties the list. A thread of the empty string is anonymous and is
+      never listed, and append is a submit with an anonymous thread. A refused submit queues no ack.
+    ask: How does a caller learn that its event is durable?
+    answer: take_acks lists thread:number for every event a sync has made durable since the last call, in event order. Anonymous callers and append are never listed.
+  - id: crash-and-acks
+    stage: acknowledgements
+    text: >-
+      A caller whose event was lost in a crash is never acknowledged. Acks already released before the crash stay in the
+      list until take_acks reads them. Events accepted after recover carry on from the next number.
+    ask: What happens to callers who were waiting when the crash came?
+    answer: They are never acknowledged. Acks already released stay until taken.
+  - id: batch
+    stage: acknowledgements
+    text: >-
+      set_batch(size) with size 1 or more makes the writer run sync by itself right after any accepted event that leaves
+      at least size events buffered. A size below 1 turns this off, and it starts off. A refused event does not trigger it.
+      While the writer is down nothing is accepted, so nothing triggers.
+    ask: Can the writer sync by itself, and when?
+    answer: Yes, once at least size events are buffered after an accepted event. Sizes below 1 turn it off, and it starts off.
+
+stages:
+  - id: append-and-sync
+    title: Append and sync
+    goal: Events get a place in the log in order, and become durable only when synced.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: crash-recovery
+    title: Crash and recovery
+    goal: A crash loses the buffer and may leave half a record, and recovery keeps only the good records.
+    minutes: {machine-coding: 45, implementation: 25}
+  - id: acknowledgements
+    title: Acknowledgements and batches
+    goal: Callers are told once their event is durable, and one sync can cover many callers.
+    minutes: {machine-coding: 25, implementation: 15}
+
+twists:
+  - id: new-format
+    say: A team wants the log in a different record format. How do you add it without touching callers?
+    listenFor:
+      - Encoding and decoding sit behind one small interface, so a new format is a new class.
+      - Recovery reads through the same interface, so it still finds the end of the log.
+  - id: rotation
+    say: The log file must not grow forever. How do you start a new file when it is large?
+    listenFor:
+      - The disk becomes a list of segments, and only the last one is written.
+      - Recovery checks the last segment, because older ones were closed cleanly.
+  - id: many-writers
+    say: Fifty threads append at the same time. What breaks, and how do you keep the order?
+    listenFor:
+      - Taking a number and buffering the event must be one step under one lock.
+      - Sync waits for no one, and one sync covers every event buffered before it.
+  - id: reader-while-writing
+    say: A reader tails the log while it is being written. What may it see?
+    listenFor:
+      - A reader may only trust records up to the durable end.
+      - A partly written tail is skipped by the same check recovery uses.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A journal owns the buffer of accepted events, the disk and the queue of
+    callers waiting to be acknowledged, and it is handed a codec that turns a payload into a record and reads one back.
+    Sync writes the whole buffer to the disk in one step and then releases the acks, so nothing is acknowledged before it is
+    on the disk. Recovery scans the disk with the same codec and cuts the log after the last record that passes its check.
+
+hints:
+  - level: 1
+    text: Keep what has been accepted apart from what is on the disk. Which calls move events from one to the other?
+    when: stuck on where to start
+  - level: 2
+    text: A record that can be checked on its own, with a length and a check number, tells you where the good part of a log ends.
+    when: unsure how to find the end of a log
+  - level: 3
+    text: Put the code that writes a record and the code that reads one in one place, so they can never disagree.
+    when: the record format is spread across several methods

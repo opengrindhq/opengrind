@@ -1,0 +1,3 @@
+Design the backend that lets people working in the same document see each other's pointers move in real time. Each person's cursor position is sent many times per second, and everyone in the session should see those positions with very little delay. Cursors are ephemeral, so nothing needs to be saved long term, but a person who joins late must still see where everyone currently is.
+
+Thousands of sessions may run at once, and some are crowded with dozens of people. Walk me through how cursor updates travel from one person to the others, how you keep the update rate under control so a busy session does not flood the network, how you track who is connected and drop people who disappear, and how a newcomer gets the current state quickly.

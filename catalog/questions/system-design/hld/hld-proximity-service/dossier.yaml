@@ -1,0 +1,240 @@
+schema: 1
+scale:
+  - "About {{daily_users}} search in a day, {{searches_per_user}} each, so about {{peak_qps}} in the busiest hour."
+  - "Each search returns a page of {{page_size}}, so {{card_reads}} go out at peak, and place pages add {{page_qps}}."
+  - "Places change about {{change_rate}} and reviews arrive at {{review_rate}}, so searches outnumber changes to places by about a thousand to one, and still do after the few quality updates that reach search."
+  - "The catalog holds {{places}}. Full records take {{db_bytes}}, but the index, the bounds and the cards take {{node_total}}, {{node_share}} of one machine."
+  - "At {{node_searches}} a machine, the peak needs {{nodes_needed}}, and {{nodes}} with a spare."
+  - "Scoring every place for one search would take {{scan_all_s}}. The densest centre holds {{dense_in_radius}} inside a {{radius_km}} circle, {{dense_scan_ms}} to score."
+  - "A six-character cell holds {{fixed_dense}} downtown and {{fixed_rural}} in farmland."
+clarifications:
+  - question: How many places, and how many searches?
+    answer: About {{places}} worldwide. About {{daily_users}} search in a day, {{searches_per_user}} each on average, and the busiest hour is about {{peak_factor}} the average.
+  - question: What does a search ask for?
+    answer: A location, a radius of {{radius_km}} unless the person widens it, optionally a kind of place, and filters such as open now.
+  - question: How should results be ordered?
+    answer: By a mix of distance and rating by default, or by distance only if the person asks. A place with a handful of reviews shouldn't beat a well-loved one on stars alone.
+    figures: [rank:cafes]
+  - question: What happens after a search?
+    answer: Each search leads to about {{views_per_search}} of place pages, to see details, hours, photos and reviews.
+  - question: How often do places change, and how fast must a change show?
+    answer: About {{daily_changes}} a day, counting openings, closures, new hours and moves. A change should show in search within {{fresh_s}}.
+  - question: Who may change a place?
+    answer: Owners who have proved once that they run it. After that their changes go live without review. Reviews come from users, about {{daily_reviews}} a day.
+  - question: How uneven is the density of places?
+    answer: Very. The densest city centres have about {{dense_density}}, a suburb about {{suburb_density}}, and farmland about {{rural_density}}.
+  - question: How fast must a search be?
+    answer: Well under a tenth of a second at the server, wherever the person stands.
+  - question: Do I need several regions?
+    answer: Start with one and say what you would change for several.
+  - question: Are reviews, maps or directions part of this?
+    answer: No. Reviews have their own store and checks, and only their count and stars matter here. Maps and directions are out of scope.
+  - question: What machines can I assume?
+    answer: A search machine with {{node_memory}} of memory that serves about {{node_searches}} at half its cores.
+approaches:
+  - id: two-columns
+    name: A table with latitude and longitude
+    idea: Store places in a database with an index on latitude and one on longitude, and ask for every place between two bounds of each, then sort.
+    keyInsight: It is a fine first sketch, but each index returns a band around the planet, and scoring every row in a dense circle costs {{dense_scan_ms}}.
+    commonMistakes:
+      - Searching only the cell the person stands in, so the nearest place across a cell's edge is missed
+  - id: fixed-grid
+    name: One fixed grid of cells
+    idea: Give each place a cell string, search the person's cell and its eight neighbours, and sort what comes back.
+    keyInsight: It answers a circle with prefix searches, but one cell size holds {{fixed_dense}} downtown and nothing in farmland.
+    commonMistakes:
+      - Scoring every place inside the radius, which downtown is tens of thousands per search
+  - id: tree-bounds-log
+    name: A tree of cells split by count on every machine, opened by the best each cell could hold, and a change log
+    idea: Every search machine holds every open place, its card and a tree of cells that split where places are many, with each cell keeping the best quality inside it. A search opens cells by the best score they could hold, filters while it collects, and stops once nothing unopened can make the page. Every change flows through a log into every machine.
+    keyInsight: The index is small enough to copy everywhere, so the hard parts are making the cost of a search the same everywhere, bounding what one search scores, and getting changes onto every copy within a minute.
+    strong: true
+    commonMistakes:
+      - Storing an open-now flag that has to be rewritten for every place twice a day
+      - Letting a search machine serve before it has caught up with the log after a restart
+wrongApproaches:
+  - id: two-bounds
+    idea: Query the table for latitude between two values and longitude between two others, using an index on each.
+    whyWrong: Each index on its own returns every place in a band around the planet, so the work grows with the catalog rather than with the answer, and the circle is only found by intersecting two huge sets.
+    counterexample: A search in a large city at the busiest hour.
+    probe: Your index on latitude narrows the search to a band. How many places are in that band?
+  - id: own-cell
+    idea: Work out the person's cell and return the places whose cell starts the same way.
+    whyWrong: Two places across a street can sit in cells that share almost no prefix, so the nearest place is missed whenever a line runs between it and the person.
+    counterexample: A person stands near a cell's edge, and the nearest cafe is across the street, in the next cell.
+    probe: The person stands a few metres from the edge of their cell. Where is the nearest cafe, and does your query find it?
+    figures: [edge]
+  - id: one-size
+    idea: Use one cell size everywhere, picked for a typical city.
+    whyWrong: The same cell holds thousands of places downtown and none in the country, so a dense search reads far too much and a sparse one finds nothing and has to start again.
+    counterexample: Downtown, nine cells hold {{fixed_nine}}. In farmland, the same nine are empty.
+    probe: The same search runs downtown and on a farm road. How many places does each one read?
+    figures: [split]
+  - id: raw-stars
+    idea: Sort the places in the circle by their average stars, then by distance.
+    whyWrong: A place with three five-star reviews beats one with thousands of reviews and a slightly lower average, and distance hardly counts.
+    counterexample: A new cafe with three five-star reviews and a well-known one with two thousand reviews averaging a little less.
+    probe: One cafe has three reviews, all five stars. Another has two thousand, averaging a little less. Which do you show first, and why?
+    figures: [rank:cafes]
+  - id: score-everything
+    idea: Return every place inside the circle and score them all.
+    whyWrong: Downtown that is {{dense_in_radius}} per search, {{dense_scan_ms}} of work, which at one machine's rate keeps {{dense_cores}} busy.
+    counterexample: Every search at the evening peak comes from the busiest square downtown.
+    probe: How many places are inside the circle downtown, and how long does scoring them all take?
+  - id: nightly
+    idea: Rebuild the index from the database every night.
+    whyWrong: A place that closes at nine in the morning keeps appearing until the next rebuild, and people walk to a locked door all day.
+    counterexample: A cafe closes for good this morning.
+    probe: A cafe closes for good this morning. When does it stop appearing?
+  - id: result-cache
+    idea: Cache search results by the person's location, rounded to a small cell.
+    whyWrong: Exact points never repeat, and rounded ones shift every distance by up to the cell's width. A cached page keeps showing a closed place until it expires, and a search computed from memory costs only about {{read_ms}} anyway.
+    counterexample: Two people a hundred metres apart get the same cached page with the same distances.
+    probe: Two people a block apart search at the same moment. What does each see, and are the distances right?
+  - id: shard-by-area
+    idea: Split the index across machines by area, one machine per region of the map.
+    whyWrong: The whole index fits in {{node_share}} of one machine, so the split buys nothing, and it makes the downtown machine a hot spot and sends searches near an area's edge to two machines.
+    counterexample: A festival fills one square downtown.
+    probe: How big is the index, and what does splitting it by area buy you?
+    figures: [memory]
+hints:
+  - level: 1
+    text: Before choosing an index, how big is what a search actually needs to read?
+    when: They shard or pick a database before sizing anything.
+  - level: 2
+    text: A circle is a question in two dimensions. What does an index on one column give you?
+    when: They query latitude and longitude between bounds.
+  - level: 3
+    text: What happens to your cells on a downtown block, and on a farm road?
+    when: They use one cell size everywhere.
+  - level: 4
+    text: Downtown, how many places are inside the circle, and do you need to score all of them?
+    when: They return everything in the circle and sort it.
+  - level: 5
+    text: A place closes this morning. Walk me from the owner's tap to the moment it stops appearing.
+    when: They have no way for a change to reach the search index quickly.
+deepDives:
+  - question: How do you find every place within a radius of a point without reading the whole table?
+    goodAnswer: Rejects two indexes on latitude and longitude because each returns a band around the planet. Gives each place a string made by halving the world alternately by longitude and latitude, so nearby places share a prefix and a cell is a prefix search. Knows the edge trap, two places across a street in cells with different prefixes, and covers the neighbouring cells or walks a tree by distance, then measures true distance and drops what is outside. Chooses a tree whose cells are prefixes of that string, four children per level, built in memory from the stored string. Opens cells by the best score they could hold, not every cell in the circle. For a five-kilometre search downtown the half-distance grows with the radius, so the walk still stops within a few hundred metres of the person, a few thousand places, and a cap of {{leaf_budget}} bounds the rare search where it can't, at {{budget_ms}}. A circle across the line where longitude wraps is found the same way, since cells are tested by distance, not by string.
+    push: The radius is five kilometres and the person stands downtown, where leaves are about {{dense_leaf_m}} across. How many cells does your search open?
+    figures: [edge, diagram:cells]
+  - question: Downtown a small area holds thousands of places, and in farmland a large one holds none. How does one design serve both?
+    goodAnswer: Works out that one six-character cell holds {{fixed_dense}} downtown and {{fixed_rural}} in farmland. Splits a cell into four once it holds more than {{leaf_cap}}, and joins four siblings back only when together they fall well under that, so leaves hold about {{avg_leaf}} and run from about {{dense_leaf_m}} across downtown to {{rural_leaf_km}} in farmland. Walks the tree nearest first, so a dense search reads a few leaves and a sparse one keeps going outward, widening to about {{rural_radius}} for a page. Caps the depth for many places at one point. The gap between the split and the join is what stops a leaf near the limit from splitting and joining every time one place opens or closes nearby.
+    push: A leaf near a park holds exactly the number at which it splits, and one food stall there opens and closes every few minutes. What does your tree do all day?
+    figures: [split, schema:cells]
+  - question: The circle holds tens of thousands of places downtown. How do you rank them by distance and quality without scoring them all?
+    goodAnswer: Pulls each place's stars toward the overall average as if it had a set number of extra reviews, so a place with three reviews can't win on stars alone. Multiplies quality by a factor that halves at a distance set from the radius searched, {{half_m}} for a {{radius_km}} search. Keeps in every cell the best quality inside it, overall and per broad group, so a cell's best possible score is that times the distance factor at its nearest point. Opens cells by that bound and stops when the page beats every bound left, so downtown it reads about {{read_places}} within {{prune_m}}, {{read_ms}}, against {{dense_in_radius}} in the circle, with the exact order, and caps a search at {{leaf_budget}}. Tests the kind and open now while collecting, never after, so a page at three in the morning is the best open places. For a sort by rating alone, the distance factor is one, so the walk follows the cells with the best quality straight down to a page of their places, a few dozen leaves, and never touches the rest of the circle.
+    push: Someone sorts by rating only, across a five-kilometre circle downtown. What does your search read, and how many places does it score?
+    figures: [rank, schema:lists]
+  - question: Searches reach {{peak_qps}} and each returns a page of cards. Where does each kind of read go, and what do you cache?
+    goodAnswer: Works out that the index, bounds and cards take {{node_total}}, a third of one machine, so every search machine holds everything and answers alone, {{nodes}} with a spare. Keeps cards in memory so a search needs no second call, which would be {{card_reads}}. Caches place pages whole by id, deleted on change, so the database sees {{page_db_reads}}, and serves photos from an edge cache. Closes the race where a miss read from a lagging copy refills an old page after the delete, by refusing fills older than the version a delete left, with a short expiry as a backstop. Rejects caching search results, since exact points don't repeat and rounded ones shift distances and keep closed places. If the catalog grew tenfold, the cards would leave memory first, into a cache beside search with one batched read per search, while the index, ten times today's {{index_bytes}}, would still fit on one machine, about half of it, so a reload is applied in place with the machine out of the load balancer.
+    push: The catalog grows to a billion places. What leaves memory first, and what does a search cost after that?
+    figures: [memory, diagram:reads, stale-fill]
+  - question: An owner closes a place. How does every search machine stop showing it within {{fresh_s}}?
+    goodAnswer: Rejects a nightly rebuild and rejects asking the database at search time. Commits the change, deletes the cached page with a version so a late fill from a lagging copy can't bring it back, and lets a change log read from the database's own log of commits carry the whole new row to every machine, which applies it by version, so a repeat or an old change does nothing. One writer applies changes in order and swaps in copied cells, so a search never sees a half-done change. Works out opening hours at search time rather than storing a flag that would take {{open_writes}}. Starts a new machine from an hourly saved copy and the log, and keeps it out of the load balancer until it has caught up. If the saved copies stopped, a machine starts from an older one and replays more of the log, which is kept for days, so a day of changes is about {{daily_changes}} plus quality updates, still seconds to a minute of work on top of the minute or two to load the copy, and no load on the database.
+    push: A machine restarts, and the newest saved copy is from yesterday because the builder broke overnight. How does it get current, and what does that cost?
+    figures: [catchup, edit, diagram:changes, log-pause]
+followUps:
+  - question: What changes with several regions?
+    goodAnswer: Each region gets its own search fleet, fed from a copy of the change log, so searches stay local. Writes go to the region that holds the database's primary, and a change reaches the other regions' fleets within seconds more.
+  - question: People search for a dish or a name near them. What changes?
+    goodAnswer: A text index finds matching places, and each match is filtered by cell and distance, or the cell string is added to the text index so a match is found only inside the covering cells.
+  - question: How would you add personal ranking?
+    goodAnswer: As a second pass over the page of candidates, with a model that scores them for this person. The bounded candidate set is what keeps that pass affordable.
+  - question: What if people search along a route instead of around a point?
+    goodAnswer: Cover the route with cells at a width set by how far off the route people will go, walk them in route order, and score by distance from the route instead of from a point.
+  - question: What breaks first as load grows?
+    goodAnswer: Memory as the catalog grows, with cards moving out first. Dense searches as filters multiply. Freshness if the log falls behind. Starting machines if saved copies fail. The database if the page cache is lost. For each, says how they would see it coming and what they would do.
+rubric:
+  - dimension: requirements
+    strong: Asks how many places and searches, what a search filters on, how results are ordered, how fast a change must show, and how uneven density is. States what is left out.
+    weak: Never asks about freshness or density, or treats ranking as plain distance.
+  - dimension: estimation
+    strong: Works out searches and card reads at peak, sizes the index and the cards and sees they fit on one machine, and counts the places inside a dense circle. Sketches search, get place and change calls with versions.
+    weak: Sizes only by rows in the database, or never counts the places in a dense circle.
+  - dimension: architecture
+    strong: Search machines that each hold everything, a place service with a page cache and a database, an edge cache for photos, and a change log with saved copies feeding every machine. Can walk a search and a closure through every part.
+    weak: A database with a spatial query behind a load balancer, and nothing about how changes reach search.
+  - dimension: deepDive
+    strong: Explains cell strings and the edge trap, splits cells by count with a gap between split and join, bounds the candidates of a ranked search, and gets a change onto every machine with versions and a catch-up on start, without being pushed.
+    weak: Names a spatial index with no mechanism, or stops at the surface when pushed on dense areas or freshness.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as applying every change on every machine, a cap that can cut a rare search short, or no cache of results. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - geohash
+  - quadtree
+  - highest rated
+  - Bayesian
+  - change data capture
+safeWords:
+  - for: geohash
+    say: a string for a position
+  - for: quadtree
+    say: cells that can split
+  - for: highest rated
+    say: the best places in an area
+  - for: Bayesian
+    say: a fair rating for few reviews
+  - for: change data capture
+    say: how changes leave the database
+interviewerNotes: >-
+  Many candidates know the name of a spatial index, so the round is about what it does where places are dense, where they are sparse, and right at a cell's edge. Let them sketch, then ask them to size the index: the moment they see it fits on one machine, sharding by area should go away. Push on a dense circle downtown and see whether they bound what one search scores. Leave time for freshness, a place closing this morning, which most answers skip. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Places hardly move, and people read about them far more than anyone changes them. So the whole searchable catalog, kept small, can live in the memory of every machine that answers searches. What is left is making a search cheap everywhere. Cells that split where places are many keep every search reading about the same number of places. Each cell knowing the best it holds lets a search rank a crowded circle without scoring all of it. And a log of changes keeps every copy within seconds of the truth.
+  prerequisites:
+    - What latitude and longitude are, and that a degree of longitude shrinks toward the poles
+    - What a database index does, and that it orders one value
+    - What a tree is, and how a search descends one
+    - What a cache hit and a miss are
+  analogies:
+    - Filing letters by postcode. Each extra character narrows the area, but two houses across a street can have postcodes that start differently.
+    - A library that splits a shelf in two whenever it gets too full. Busy subjects end up with many small shelves and quiet ones with a single long one, and finding a book takes the same few steps either way.
+  lesson:
+    - ask: Someone wants coffee near them. Follow one search from the phone. Where does it go, and what comes back?
+      goal: Follows the search to a search machine that holds every place in memory and answers alone with a page of cards, ranked by distance and quality and filtered by kind and open now, and asks how uneven density is.
+      figures: [diagram:start]
+    - ask: People also open place pages, and owners change their places. How many searches, page opens and changes come at peak?
+      goal: Works out {{peak_qps}} and {{card_reads}} at peak against {{change_rate}}, says searches outnumber changes by hundreds to one, and sends pages and changes to a place service with the database, shown within {{fresh_s}}.
+      figures: [diagram:places, load]
+    - ask: What does the database keep for each place, and what does a search machine keep?
+      goal: Separates the full record from a small entry per place, works out the index at {{index_bytes}}, and says everything a search needs fits on one machine, so every machine holds all of it.
+      figures: [diagram:data]
+    - ask: How does a search machine find the places inside a circle without reading everything?
+      goal: Rejects two plain indexes, files each place under a string of halvings so neighbours share a prefix, and covers the neighbouring cells because two places across a street can sit in cells that share almost nothing.
+      figures: [diagram:cells, edge]
+    - ask: The same search runs downtown and on a farm road. What does each one read?
+      goal: Works out {{fixed_dense}} against {{fixed_rural}} in one cell, splits cells by count and joins only well under it, so a leaf near the limit doesn't split and join all day, and walks the tree nearest first.
+      figures: [diagram:split, split, schema:cells]
+    - ask: Three cafes are in the circle. In what order do you show them?
+      goal: Pulls stars toward the average for few reviews, mixes quality with distance in one score, and explains why the farthest cafe can come first.
+      figures: [diagram:quality, rank, schema:quality]
+    - ask: Downtown the circle holds {{dense_in_radius}}. Do you score them all?
+      goal: Gives each cell a bound from its best quality and its nearest point, opens cells by it until the page beats every bound left, about {{read_places}} downtown, with the exact order because no unopened cell could hold a better place, and filters while collecting.
+      figures: [diagram:bounds, schema:lists]
+    - ask: Walk one search through a machine, step by step.
+      goal: Walks the search from the cells nearest first to the page with cards, all inside one machine with no other call.
+      figures: [diagram:start, search]
+    - ask: Where do place pages and photos come from, and what would you cache?
+      goal: Caches pages by id and photos at the edge, keeps cards in memory, rejects caching results by location, and refuses a page fill older than the version a delete left, so a copy that is behind can't bring a closed place back.
+      figures: [diagram:reads, memory, stale-fill]
+    - ask: An owner closes a place this morning. How does search stop showing it?
+      goal: Commits, deletes the cached page, and carries the whole row through a log to every machine, applied by version so a repeat or an old change does nothing, within {{fresh_s}}, with opening hours worked out at search time.
+      figures: [diagram:changes, edit, schema:changes]
+    - ask: A search machine restarts with an empty memory. What does it do before it serves?
+      goal: Loads a saved copy, replays the log from the offset that copy holds up to, and joins the load balancer only once caught up, never reading the database.
+      figures: [diagram:changes, catchup]
+    - ask: What gives way first as this grows, and what happens if the change log stops?
+      goal: Names memory as the catalog grows, dense filtered searches, the log falling behind and lost saved copies, with what they would watch for each, and says a stopped log leaves search serving slightly old places, pages saying closed, and the backlog applied in seconds when it returns.
+      figures: [diagram:changes, log-pause]
+  practiceVariants:
+    - change: Places now include food trucks that move a few times a day.
+      teaches: How a moved place leaves one leaf and enters another, and where a rarely moving place differs from a tracked one.
+    - change: The catalog grows to a billion places.
+      teaches: What leaves memory first, and when splitting the index by area starts to pay.
+    - change: Results must be personal, from each person's past visits.
+      teaches: Why a bounded candidate set matters, and how a second scoring pass fits in the time.

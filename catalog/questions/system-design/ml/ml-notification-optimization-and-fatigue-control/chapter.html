@@ -1,0 +1,299 @@
+<section step="1">
+<p>A notification system decides whether to interrupt a person. A model asked only whether they will open the message gets this wrong: a message that people open and then mute is a loss. The value of a send is what happens because we sent it, compared with what would have happened if we had held it. Everything below follows from that.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What should go up if this works: opens, return visits, something else?</p><p><b>Interviewer:</b> Return visits that help the user, and fewer mutes and opt-outs. Clicks alone are not the goal.</p></div>
+<div class="talk"><p><b>You:</b> Which channel, and who creates the candidates?</p><p><b>Interviewer:</b> Push first; email is out. Many teams create candidates as a steady stream, each with a type, a priority hint and an expiry.</p></div>
+<div class="talk"><p><b>You:</b> Can a team force a send, and can users mute?</p><p><b>Interviewer:</b> Only rule-bound messages such as security alerts and receipts bypass the model, and they still count toward the person's contact total. Users can mute per channel and per type, and that is a hard rule.</p></div>
+<div class="talk"><p><b>You:</b> How big is this, and how fast must a decision come back?</p><p><b>Interviewer:</b> {{reachable_users}} can receive a push. Teams create about {{candidates_per_user}} for each person, and about {{sends_per_user}} go out today. A decision is due within {{decision_budget}} of a candidate arriving, and a scheduled pass picks the time of day.</p></div>
+<div class="talk"><p><b>You:</b> May we send some messages at random to learn from them?</p><p><b>Interviewer:</b> Yes, a small share, inside a loss budget someone owns.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>The goal is said in business words, so the first job is to turn it into something we can log and count. {{fig:framing}} narrows it step by step. The easy label, an open, is the worst one here: it rewards bait, and it counts people who would have opened anyway.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>More useful return visits, with fewer mutes and opt-outs</td><td>A message people open and then mute makes the product worse.</td></tr>
+<tr><td>What the model predicts</td><td>For one user, one candidate and one moment, the extra value of sending now compared with holding</td><td>A value per candidate can be compared and capped. Wanting happy users cannot.</td></tr>
+<tr><td>A positive example</td><td>A delivered send followed by a real session within a day is the fast label. A return visit within {{retention_days}} is the slow one. A mute or opt-out in the same window is the third.</td><td>Open rewards a tap. Return and mute say what the send did to the relationship.</td></tr>
+<tr class="picked"><td>The task</td><td>Choose at most the remaining sends for the person, and the time for each, from a score built from those three predictions</td><td>The system acts per person, so what matters is which few are sent, not a score for every candidate.</td></tr>
+</tbody></table><figcaption>The goal, narrowed into labels and a decision</figcaption></figure>
+
+<h3>How we will know it worked</h3>
+<p>A model is judged offline on logged data before anyone is affected, and for real in an experiment. Those answer different questions, and {{fig:metrics}} keeps them apart. Guardrails are the metrics a launch must not hurt, even when the main one rises.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, ranking</td><td>How well the value estimate orders candidates on a later day</td><td>Whether the model sorts what it is given</td></tr>
+<tr><td>Offline, probabilities</td><td>Predicted open and mute chances against what happened, checked again after resampling</td><td>Whether the numbers can be added into one score</td></tr>
+<tr><td>Offline, policy value</td><td>An off-policy estimate for the new policy from logged chances, with its effective sample size</td><td>What the new policy might have earned, and how much to trust that</td></tr>
+<tr class="picked"><td>Online, main</td><td>Return visits per user over the long window</td><td>The business goal itself</td></tr>
+<tr><td>Online, guardrails</td><td>Mute and opt-out rate, uninstalls, complaints, sends per user, decision latency</td><td>That a gain did not come from wearing people down or from a slow system</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth testing; the experiment decides what ships</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The numbers decide which designs are possible, so work them out now.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} shows one day. Teams create {{candidates_per_day}}, but only about {{send_share}} of them are ever sent, and only {{positives_per_day}} are followed by a real session. So the data is plentiful at the top and thin at the bottom, and the outcomes we see belong to a small, chosen part of the stream. That is the main fault in this problem, and step 4 returns to it.</p>
+<figure data-figure="load"></figure>
+<p>We leave out how the content is made, the push delivery provider, email and the consent flow. We call them and log what they return.</p>
+</section>
+
+<section step="2">
+<p>A model learns from what was logged, so logging is part of the design. A field that is not logged at the moment of the decision cannot be learned from later.</p>
+
+<h4>What we log</h4>
+<p>Every decision gets a decision id. We log it for every send, for every randomized hold or send, and for a sample of the rest. The record holds the action, the chance of that action, the features the scorer served, the score and the policy version. Delivery receipts, opens, returns and mutes come back later with the same id, and joining them gives an example. {{fig:pipeline}} shows the join.</p>
+<p>The labels do not settle together. An open is final after a day. Return and mute labels need {{retention_days}}, so {{waiting_sends}} sit inside the window at any time. We split the label: the open model trains daily as soon as a day is final, and the value model for return and mute trains weekly on cohorts that have matured. The policy combines the two. Only the slow part waits.</p>
+<figure data-figure="pipeline"></figure>
+
+<h4>The features</h4>
+<p>{{fig:features}} groups them by what they describe. The last column says how fresh each must be, which decides where it is computed.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>User</td><td>Tenure, recent opens by type and hour, mute history, long-run tolerance</td><td>Daily in batch</td></tr>
+<tr><td>Contact load</td><td>Sends in the last day and week, time since the last send</td><td>In a stream within seconds, and read exactly when the cap is checked</td></tr>
+<tr><td>Candidate</td><td>Type, team, age, expiry, topic, predicted relevance</td><td>When the candidate arrives</td></tr>
+<tr><td>Pair and context</td><td>Has this user opened this type lately, local time, device state, last session end</td><td>At decision time, from the groups above</td></tr>
+</tbody></table><figcaption>Features, by what they describe and how fresh they must be</figcaption></figure>
+<p>One rule keeps training honest. The scorer logs the features it actually used, under the decision id, and the examples in {{fig:example}} are built from that log. Looking them up later would put the future into the past: a contact count taken tomorrow includes sends that had not happened. Rebuilding the values as of that moment is better, but a different piece of code computes them, and a default or a stale read at serving time never shows up in training. So we keep what was served, and a daily check recomputes a sample and compares it with the logged values. The contact counts matter most. The cap is not checked against a batch table a day old, nor against the stream counter, which lags by seconds: the commit writes the decision and adds one to the person's count for their local day in the same transaction, keyed by person, so two candidates arriving in the same second cannot both take the last slot. The stream counter only feeds the model's features.</p>
+<figure data-figure="example"></figure>
+<p>The log grows by {{training_bytes_per_day}}, at {{example_bytes}} for each decision. Delivered sends without an open are the negatives. We sample them down and weight the sample back up when training. Receipts, opens and mutes are counted only when they come with a real session: auto-opens, previews and badge refreshes are noise.</p>
+
+<h3>What counts as a good send</h3>
+<p>The label is the most important choice here, because the model becomes very good at whatever it is told. {{fig:labels}} scores four sends two ways. Under open as the label, the send that ended in a mute is a success.</p>
+<figure data-figure="labels"></figure>
+
+<h4>Option 1: the open</h4>
+<p>Plentiful, and final within a day. But it rewards urgent-sounding bait, counts people who would have come back anyway, and says nothing about the mute that follows.</p>
+
+<h4>Option 2: the return visit alone</h4>
+<p>Close to the goal, but it arrives only after {{retention_days}}, and a person returns for many reasons, most of them nothing to do with a message.</p>
+
+<h4>Option 3: three labels, split by speed</h4>
+<p>The open is the fast label. The return and the mute are the slow ones. A return is not credited to the send in full. The return head is trained on the returned column, with each row weighted by the inverse of its logged chance. The return gain is the difference between that head's prediction for send and for hold, read from rows in the randomized slice and the user control group, where both actions had a known chance. Outside those rows the gain is not trained. A mute counts against the send and against the person's contact load.</p>
+<p>{{fig:label-options}} puts the options side by side.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Label</th><th>Arrives</th><th>Matches the goal</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Open</td><td>One day</td><td>Poorly</td><td>Bait, and credit for returns that were coming anyway</td></tr>
+<tr><td>Return alone</td><td>{{retention_days}}</td><td>Partly</td><td>Slow, and mostly not caused by the send</td></tr>
+<tr class="picked"><td>Open, return gain and mute</td><td>One day and {{retention_days}}</td><td>Well</td><td>The slow labels lag, and the gain needs random sends to estimate</td></tr>
+</tbody></table><figcaption>Three ways to say a send worked</figcaption></figure>
+<p><b>We choose</b> the split label, combined once, in one formula used everywhere: the return gain, minus a fatigue cost from the mute risk and the person's contact load, plus a small weight on the open. Each part is scaled to between zero and one before it is added, so a probability and a count of sends can share one score.</p>
+<div class="talk"><p><b>Interviewer:</b> A person opens every message and mutes the app a week later. What did your open model learn from them?</p><p><b>You:</b> That they were an easy success. The mute label arrives late, so the daily open model never sees it. That is why the value model reads matured cohorts and the policy gives the mute its own cost.</p></div>
+<ul>
+<li>Random sends cost real engagement: about {{explore_sends_per_day}} go to people the model would not have picked, so the slice needs a budget and an owner.</li>
+<li>The slow labels lag by {{retention_days}}, so the value model reacts to a change a month late. Fresh signals and the daily open model fill the gap.</li>
+<li>A set of users kept out of optional sends cannot cover rare candidate types: with {{no_send_users}} kept out, a type created for a tiny share of people still has few observations, so its gain stays uncertain and its estimate carries a wide interval.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Its top half answers a candidate within {{decision_budget}}. Its bottom half learns on its own schedule from what the top half did. The two meet in the feature store, the event log and the model registry.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Deciding on one candidate</h4>
+<p>{{fig:serve}} follows one candidate. Sends peak at {{peak_send_qps}}, so every stage must be cheap. Teams call one API; the rules pass runs first, the value model scores only the survivors, and the policy picks. The decision is committed durably before the reply, so a retry of the same candidate returns the same decision and spends no send twice.</p>
+<figure data-figure="serve"></figure>
+<p>{{fig:retry}} shows why the commit comes first: the reply is lost, the team sends the same candidate again, and it gets the same decision without a second send.</p>
+<figure data-figure="retry"></figure>
+
+<h4>Learning from what happened after a send</h4>
+<p>{{fig:learn}} is the slower half. A second clock runs beside it that the flow leaves out: stream jobs read the same log and update contact counts within seconds for the model's features, while the cap itself is checked against the count written at commit.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>The {{decision_budget}} is shared by every stage. {{fig:budget}} shows the split. Reading features takes {{feature_ms}}, scoring takes {{staged_ms}} and the policy with its commit takes {{policy_ms}}. The path totals {{decision_ms}}, which leaves {{decision_headroom}} for the network and the tail.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Stage</th><th>Time</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Eligibility rules</td><td>Very small</td><td>Lookups and comparisons that run side by side</td></tr>
+<tr><td>Reading features</td><td>{{feature_ms}}</td><td>One batched read from memory for every survivor</td></tr>
+<tr class="picked"><td>Value model</td><td>{{staged_ms}}</td><td>The expensive part, and it scores only what the rules left</td></tr>
+<tr><td>Policy and commit</td><td>{{policy_ms}}</td><td>A short pick, then one durable write</td></tr>
+<tr><td>The network and the tail</td><td>{{decision_headroom}}</td><td>Calls between stages and slow outliers</td></tr>
+</tbody></table><figcaption>How one decision's time is shared between the stages</figcaption></figure>
+
+<h4>Start with a baseline</h4>
+<p>Before anything learned, there is a policy that needs no training: a fixed cap for each person per day, candidates in priority order by team, sent in the person's usual hour. It is a fair first answer, every later model must beat it in an experiment, and it stays on as the fallback when a model or a feature source is down. One step up is a set of gradient-boosted trees that predict an open for each send, with a threshold.</p>
+
+<h3>From a person's whole day of candidates to one decision</h3>
+<p>The rich model is accurate and slow. Scoring all {{candidates_per_user}} for one person, one after another on one core, would take {{scan_ms_all}}, more than the whole {{decision_budget}}. {{fig:time}} puts that against the deadline, and {{fig:funnel}} shows the stages that fix it: cheap rules first, the rich model on what is left, then the policy.</p>
+<figure data-figure="time"></figure>
+<figure data-figure="funnel"></figure>
+
+<h4>Option 1: score everything</h4>
+<p>It would need {{full_cores}} of rich scoring on average, more at peak. Scored one after another on one core, one person's candidates miss the deadline. Spread over several cores they fit, but each decision then holds several cores, and most of what they score is something a rule forbids anyway: a muted type, a quiet hour, a full cap.</p>
+
+<h4>Option 2: rules only</h4>
+<p>Mute settings, quiet hours, the day cap, expiry and duplicates are cheap and exact. They are also blind to value, so they cannot choose between two eligible candidates.</p>
+
+<h4>Option 3: rules, then the rich model, then the policy</h4>
+<p>The rules keep about {{eligible_pct}}, which is {{eligible_per_user}} for each person. Scoring those takes {{staged_ms}} and at least {{staged_cores}} on average, a quarter of the cost. That sum scores each candidate once; a candidate held for a later slot is scored again at each later decision for that person, so the real cost is a few times higher, and still small.</p>
+<p>{{fig:held}} follows two held candidates: at the next decision one is past its expiry and is dropped, and the other is scored again and sent at a better hour.</p>
+<figure data-figure="held"></figure>
+<p>{{fig:stage-options}} compares them.</p>
+<figure id="stage-options"><table class="compare">
+<thead><tr><th>Approach</th><th>Time for one person</th><th>Finds</th><th>Misses</th></tr></thead>
+<tbody>
+<tr><td>Score everything with the rich model</td><td>{{scan_ms_all}}</td><td>Everything</td><td>The deadline</td></tr>
+<tr><td>Rules only</td><td>Tiny</td><td>What is allowed</td><td>Which allowed candidate is worth sending</td></tr>
+<tr class="picked"><td>Rules, rich model, policy</td><td>{{staged_ms}} of scoring</td><td>Allowed and valuable candidates</td><td>A good candidate the rules drop</td></tr>
+</tbody></table><figcaption>Ways to get from many candidates to one decision</figcaption></figure>
+<p><b>We choose</b> the three stages. The sum forces it: the model cannot see everything, so the cheap pass decides what it sees, and the policy decides how much of that reaches the person.</p>
+<div class="talk"><p><b>Interviewer:</b> How do you know the rules are not throwing away good candidates?</p><p><b>You:</b> I log a sample of what the rules dropped, with the reason, and the randomized slice can include some of them. Then I can compare their outcomes with what the model chose.</p></div>
+<ul>
+<li>The rules drop some good candidates. Sampled drops and the random slice measure how many, but only for the sample.</li>
+<li>A person with many eligible candidates still has to fit the deadline, so the scored set is capped by priority hint, and the cap is tuned against latency.</li>
+<li>One team can flood the stream; a per-team limit in the rules pass keeps one team from taking every slot.</li>
+</ul>
+
+<h3>What the model predicts and how it is steered</h3>
+<p>The real decision is sequential: what we send now changes what the person tolerates later, and the logs were shaped by the old policy. {{fig:heads}} shows three predictions, each from its own gradient-boosted trees over the same served features, and the one score made from them.</p>
+<figure data-figure="heads"></figure>
+
+<h4>Option 1: trees on open, with a threshold</h4>
+<p>Cheap and easy to train. But a threshold on an open chance cannot say how much to send to one person, and it learns the old policy's habits.</p>
+
+<h4>Option 2: one deep model on a single label</h4>
+<p>It can combine features no one wrote down. It costs more per candidate, and with one label it still cannot trade a click against a mute.</p>
+
+<h4>Option 3: a value per action, inside a policy</h4>
+<p>This is a contextual bandit over the stages: the model estimates the value of each action, send now, send later or hold, with the chance of each action logged, and the policy picks within the person's limits. Gradient-boosted trees remain the predictors inside it.</p>
+<p>{{fig:model-options}} compares them. The score is the return gain, minus a fatigue cost from the mute risk and the contact load, plus a small weight on the open. The weights are a product decision, tuned in experiments against return visits and mutes, not learned.</p>
+<figure id="model-options"><table class="compare">
+<thead><tr><th>Model</th><th>Cost</th><th>Uses the data well</th><th>Changing what we optimize</th></tr></thead>
+<tbody>
+<tr><td>Fixed cap and priority</td><td>None</td><td>Not at all</td><td>Edit a rule</td></tr>
+<tr><td>Trees on open, with a threshold</td><td>Cheap on CPUs</td><td>Only the fast label</td><td>Retrain</td></tr>
+<tr><td>One deep model, one label</td><td>Costly inside {{staged_ms}}</td><td>Only the fast label</td><td>Retrain</td></tr>
+<tr class="picked"><td>Trees per outcome inside a value policy</td><td>Cheap on CPUs</td><td>All three labels and the logged chances</td><td>Change the weights, no retraining</td></tr>
+</tbody></table><figcaption>Models compared by cost, data use and how easy they are to steer</figcaption></figure>
+<p><b>We choose</b> the value policy with trees inside. A neural model earns a place only if it beats the trees inside the time the scorer has. The weights give the product team a dial between returns, opens and mutes that needs an experiment, not a retrain.</p>
+<div class="talk"><p><b>Interviewer:</b> The scorer gets slow at peak. What do you cut first?</p><p><b>You:</b> The number of candidates it scores, not the model. I would tighten the rules pass, then measure in an experiment what that costs in returns.</p></div>
+<ul>
+<li>If the reward is mis-specified, for instance if a send is credited with every return, the policy will send more than it should.</li>
+<li>Weights tuned for one type of message may be wrong for another, so they are set per group of types.</li>
+<li>A value policy changes what data we collect, so the logged chances must stay on, or the next model cannot be trained on it fairly.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A model goes through two kinds of gate. A routine refresh, with the same features and the same label, goes through offline checks, a shadow run and guardrails. A new design, with a new feature, label or policy, changes what future data will contain, so it needs an experiment. {{fig:gates}} lists both.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>What must hold</th><th>Applies to</th></tr></thead>
+<tbody>
+<tr><td>Data contract</td><td>Served features match a fresh computation of a sample, defaults included</td><td>Every candidate model</td></tr>
+<tr><td>Offline, later day</td><td>Ranking holds and probabilities stay calibrated after resampling, by slice</td><td>Every candidate model</td></tr>
+<tr><td>Off-policy estimate</td><td>The new policy's value from logged chances, reported with effective sample size</td><td>New policies</td></tr>
+<tr><td>Shadow run</td><td>Latency and the sends it would make are understood, with nothing sent</td><td>Every candidate model</td></tr>
+<tr class="picked"><td>Experiment by user</td><td>Returns go up, and no guardrail gets worse beyond chance</td><td>New features, labels and policies</td></tr>
+</tbody></table><figcaption>What a model must pass before everyone gets it</figcaption></figure>
+
+<h4>The experiment</h4>
+<p>{{fig:experiment}} shows the test. It splits users, never sends, because a person who sees both policies teaches us nothing about either. A share of {{control_pct}} stays on the current policy: {{control_users}}, observed over {{experiment_days}} for {{control_user_days}} in all. Users are assigned over {{experiment_days}}, and the test is read only after a further {{retention_days}}, since a person assigned on the last day needs the whole window before the return and mute labels settle. Guardrails are the mute and opt-out rate, uninstalls, complaints, sends per user and latency. It stops early on a clear rise in mutes or on a feature outage, and a stopped test is not counted as a win.</p>
+<figure data-figure="experiment"></figure>
+
+<h3>What the logs cannot show</h3>
+<p>Every example comes from what the old system sent. {{fig:bias}} shows one person's candidates. A send that was delivered has an outcome. A send to a device that was off has none, and neither has anything the old system held. About {{undelivered_per_day}} get no outcome at all, and most candidates were never sent. A model trained on this learns to agree with the old system and cannot learn about candidates it never tried.</p>
+<figure data-figure="bias"></figure>
+
+<h4>Option 1: train on the sends and ignore it</h4>
+<p>Simple, and the model slowly narrows what it sends, because it only gets evidence about what the old policy liked.</p>
+
+<h4>Option 2: weight by an estimated chance after the fact</h4>
+<p>Better, but the weights come from a model of the old policy, and where it never sent something the weight is unbounded.</p>
+
+<h4>Option 3: a small random slice, with chances logged</h4>
+<p>For about {{explore_pct}} of sends, pick a candidate at random, with a chosen and logged chance, and weight those examples by it when training. Add a set of users, {{no_send_users}}, who get no optional sends for months, apart from the experiment's control, so we can see what happens when nothing is sent. Labels for held candidates come only from these two.</p>
+<p>{{fig:selection-options}} weighs them.</p>
+<figure id="selection-options"><table class="compare">
+<thead><tr><th>Option</th><th>Learns about held candidates</th><th>Trust in the estimate</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Ignore it</td><td>No</td><td>Looks high, is biased</td><td>A narrowing policy</td></tr>
+<tr><td>Weight by an estimated chance</td><td>Partly</td><td>Only as good as the old-policy model</td><td>Almost nothing</td></tr>
+<tr class="picked"><td>Random slice and users kept out</td><td>Yes</td><td>Known chances, so weights are exact</td><td>Some real engagement</td></tr>
+</tbody></table><figcaption>What to do about the old system's choices in the logs</figcaption></figure>
+<p><b>We choose</b> the random slice with logged chances, plus the user-level control group, and we report the effective sample size beside every off-policy number.</p>
+<div class="talk"><p><b>Interviewer:</b> Offline the new policy wins clearly and the experiment is flat. What do you look at?</p><p><b>You:</b> First, whether the offline set only held what the old system sent. Then whether the gain sat in a slice the experiment barely covers, and whether training saw features that serving does not.</p></div>
+<ul>
+<li>Weights get large where a chance was small, so a few examples can dominate. We clip them and report how the result changes.</li>
+<li>A candidate type the policy never sends has a chance of zero and cannot be evaluated at all. Every type needs a small nonzero chance.</li>
+<li>Random sends cost returns and can cause mutes, so the slice has a budget and a stop rule.</li>
+</ul>
+
+<h3>How much is too much for one person</h3>
+<p>People differ in how often they tolerate contact, and the same person differs by day. {{fig:bands}} shows a person who has already been sent some, with three candidates. A policy that sends all of them is wrong, and so is one that holds all of them.</p>
+<figure data-figure="bands"></figure>
+
+<h4>Option 1: one fixed cap for everyone</h4>
+<p>Simple and safe, and it is our baseline. But it is too much for some people and too little for others.</p>
+
+<h4>Option 2: let the model learn the tolerance</h4>
+<p>The model can learn who tolerates more, but nothing bounds it. A wrong reward then turns into a flood of sends for a person it has decided to like.</p>
+
+<h4>Option 3: a learned tolerance, a fatigue cost and a hard cap</h4>
+<p>The value model includes a fatigue cost that rises with the contact load. The policy sends only while the net value is positive and the remaining sends allow it, and a hard cap of {{hard_cap}} stops every optional send. Rule-bound messages such as security alerts are never held by it, but they count toward it, so a day with several alerts leaves fewer optional sends. If everyone hit it, the load would be {{max_sends_per_day}}, so the cap is also what bounds the push gateway.</p>
+<p>{{fig:alert}} shows a security alert on a day the person is already at the cap: it goes out at once and counts, so the next optional candidate is held.</p>
+<figure data-figure="alert"></figure>
+<p>{{fig:fatigue-options}} compares them.</p>
+<figure id="fatigue-options"><table class="compare">
+<thead><tr><th>Policy</th><th>Adapts to the person</th><th>Bounded</th><th>Risk</th></tr></thead>
+<tbody>
+<tr><td>One fixed cap</td><td>No</td><td>Yes</td><td>Too much for some, too little for others</td></tr>
+<tr><td>Model only</td><td>Yes</td><td>No</td><td>A flood if the reward is wrong</td></tr>
+<tr class="picked"><td>Fatigue cost plus remaining sends plus hard cap</td><td>Yes</td><td>Yes</td><td>Holding too much costs returns</td></tr>
+</tbody></table><figcaption>Three ways to limit contact per person</figcaption></figure>
+<p><b>We choose</b> the third. Both mistakes have a cost: sending too much costs mutes, and about {{muters_per_week}} already mute or opt out in a usual period, while holding too much costs returns. The policy owner sets the fatigue weight and the cap, and changes them only through a reviewed experiment.</p>
+<div class="talk"><p><b>Interviewer:</b> The policy keeps sending to the people who open and starves everyone else. How do you notice?</p><p><b>You:</b> Count the share of users with no send in a week, and the sends per user by decile. Then raise the random slice for them, or add a floor in the policy.</p></div>
+<ul>
+<li>A learned tolerance lags: a person who changes habits is judged on old counts for a while.</li>
+<li>The hard cap has edge cases, such as a day that crosses time zones, so the counter keys on the person's local day.</li>
+<li>The loop that sends more to openers is real, so the starved share is a guardrail, not just a chart.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Serving is where a model meets the world, and the world moves. A new team can flood the stream, habits shift by season, and a model trained last week slowly stops fitting. Most of this step is about noticing. {{fig:shift}} shows what monitoring compares, and {{fig:breaks}} lists what goes wrong first.</p>
+<figure data-figure="shift"></figure>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What goes wrong or drifts first</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>One team's volume jumps</td><td>Share of candidates and sends per team, every day</td><td>Apply the per-team limit; talk to the team</td></tr>
+<tr><td>Open hours shift</td><td>Open rate against predicted, by hour</td><td>Retrain the daily open model; recheck calibration</td></tr>
+<tr><td>Mutes rise in one cohort</td><td>Mute rate per cohort per day</td><td>Raise the fatigue weight for it; pause the candidate policy if a guardrail trips</td></tr>
+<tr><td>A feature is late or missing</td><td>Share of requests with defaults, per feature; latency</td><td>Fall back to the baseline policy; if the contact count itself is missing, hold optional sends until it is back</td></tr>
+<tr><td>The loop starves some users</td><td>Share of users with no send in a week</td><td>Raise the random slice; add a floor in the policy</td></tr>
+</tbody></table><figcaption>What fails quietly, how it shows, and the first response</figcaption></figure>
+<p>{{fig:features-down}} draws the late-feature row: the model does not score on silent defaults, the fixed baseline takes over, and optional sends wait if the contact count itself is gone.</p>
+<figure data-figure="features-down"></figure>
+<p>The open model retrains daily and the value model weekly, because its labels mature slowly. A new model never replaces the serving one in place, so rollback is a pointer change.</p>
+<p>{{fig:rollback}} draws one: mutes rise in a cohort on the new model, the guardrail stops the test, and the pointer goes back to the proven model.</p>
+<figure data-figure="rollback"></figure>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We value a send by its extra return and its mute risk, and accept fewer opens.</li>
+<li>We spend real sends on a random slice and keep users out of optional sends, to learn what the old system hid.</li>
+<li>We keep a hard cap and a fixed fallback, accepting some sends we would otherwise make.</li>
+<li>We wait for matured labels for the slow part and accept a month of lag.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Return visits and mutes for each experiment group, every day.</li>
+<li>Share of sends per team and per type.</li>
+<li>Calibration of open and mute chances after resampling.</li>
+<li>Decision latency by stage, and the share of users with no send.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A model of the whole day for a person, so the policy plans a sequence of sends.</li>
+<li>Better estimates of the return gain for rare types, using the random slice.</li>
+<li>A choice of channel, so a message can go where it is least intrusive.</li>
+</ul>
+</section>

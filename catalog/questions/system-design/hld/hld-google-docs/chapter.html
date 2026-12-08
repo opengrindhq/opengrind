@@ -1,0 +1,256 @@
+<section step="1">
+<p>A shared document looks like a file that many people save, and that is the trap. If each person saves the whole text, the last save wins and everyone else's typing is gone. The real problem is smaller and harder: two people change the same few characters at the same moment, each on their own screen, and both screens must end with the same text, with neither change lost. Everything else in this design, the servers, the log, the copies, the passes, exists to make that one thing true at scale and through failures. A weak answer draws a database and a save button. A strong one can say what an edit is, who decides its order, and what happens to it when it crosses another one.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people are editing at once, and how many in one document?</p><p><b>Interviewer:</b> About {{peak_sessions}} are open at peak, two or three per document on average. A popular document can have up to {{hot_editors}} at once, and a company-wide one may be read live by {{hot_viewers}}.</p></div>
+<div class="talk"><p><b>You:</b> How quickly must others see a change?</p><p><b>Interviewer:</b> Your own typing must feel instant. Other people should see it within a fraction of a second, the way they would in a call.</p></div>
+<div class="talk"><p><b>You:</b> Can someone edit with no connection?</p><p><b>Interviewer:</b> Yes. A person on a plane keeps typing, and when they land their changes join the document without anyone's work being lost.</p></div>
+<div class="talk"><p><b>You:</b> What history do people need?</p><p><b>Interviewer:</b> Undo of their own typing, a list of past versions they can look at, and restoring an old version. Every change must say who made it.</p></div>
+<div class="talk"><p><b>You:</b> Who can see a document?</p><p><b>Interviewer:</b> The owner shares it with people as editors, commenters or viewers, or turns on a link anyone can use. Removing someone must take effect even if they have it open.</p></div>
+
+<h3>What we will build</h3>
+<p>A service where people create, open and edit rich-text documents together. It must do five things:</p>
+<ul>
+<li>Show each person's typing at once on their own screen, and on everyone else's within a fraction of a second.</li>
+<li>Merge edits made at the same moment, so every screen ends with the same text and no edit is lost.</li>
+<li>Show who else is in the document and where their cursors are.</li>
+<li>Keep every edit with its author, offer past versions, and restore one.</li>
+<li>Share a document by person or by link, with roles, and take access away at once.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Same result everywhere.</b> When everyone stops typing, every copy of the document is the same, character for character.</li>
+<li><b>Nothing lost.</b> An edit the server has said it stored survives any single machine failing.</li>
+<li><b>Instant locally.</b> Typing never waits for the network, even with no network at all.</li>
+<li><b>Access holds.</b> A person without the right role can't change the text, whatever their editor sends.</li>
+</ul>
+<p>We leave out comments and suggestions (they hang on ranges of text the same way cursors do), spreadsheets and drawings, search across documents, and printing. We start in one region and say at the end what several would change.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, and a few about our machines and the way people type.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>An edit is not a keystroke. The editor gathers the keys typed in a short moment into one edit, which is why a typing session sends about {{op_rate}}, not one per key. At peak, {{typing_sessions}} are typing, so the system must put {{peak_ops}} in order, and send each to the other people in its document, {{fanout_msgs}}. {{fig:load}} draws these to scale next to the cursor updates, {{cursor_msgs}}, which are nearly as many and never need storing.</p>
+<figure data-figure="load"></figure>
+<p>Two numbers shape the servers. Every document's edits must be ordered in one place, and one server can order {{server_ops}}, so at {{target_util}} busy the peak needs {{doc_servers}}. Each holds about {{docs_per_server}}, whose texts take only {{server_mem}} of memory, so memory is not the limit. The busiest single document, {{hot_editors}} all typing, makes {{hot_ops}}, just {{hot_share}} of one server. So one place per document is never too slow for the document. The connections are the other number: {{peak_sessions}} at {{gateway_conns}} each, with room to spare, need {{gateways}}.</p>
+<p>The log's write rate is the hardest number. {{peak_ops}} conditional appends, each confirmed by a majority of copies, is too many to make one at a time. So the log is split by <code>doc_id</code> into {{log_shards}}. Each shard's leader gathers the appends that reach it for {{commit_ms}} and copies them to its followers as one write, a group commit, while still checking each edit's revision and epoch on its own. A shard then writes about {{batch_edits}} at once, and the whole log makes {{log_writes}}. A document server can't do this gathering itself: its documents are spread over every shard, so its batch would still be one write per shard. The price is those few milliseconds added before other people see an edit.</p>
+<p>Storage is where the numbers grow. A day stores {{day_ops}}, and at {{op_bytes}} each that is {{log_day}}. Keeping every single edit for {{hist_days}} takes {{log_kept}}, and {{log_stored}} on disk with {{log_copies}}. So older edits must be thinned, which the third deep dive is about. Rebuilding a large document from its first edit would take {{replay_full_s}}, far too slow to open it. Full copies every {{snapshot_every}} cap that at {{replay_snap_ms}}, and cost {{snap_day}} a day.</p>
+
+<h3>The API</h3>
+<p>Opening, listing and sharing are ordinary calls to the document service. Editing happens over one live connection per open document, in small messages both ways.</p>
+<pre><code>open(doc_id)
+  returns: a pass for this document and person, valid {{pass_min}}</code></pre>
+<pre><code>share(doc_id, who, role)
+  who: a person, a group, or "link"
+  role: owner, editor, commenter or viewer</code></pre>
+<pre><code>live connection, editor to server:
+  join(pass, session)
+  edit(base_rev, session, client_seq, steps)
+  cursor(rev, from, to)
+
+live connection, server to editor:
+  joined(text, rev, people)
+  stored(client_seq, rev)
+  edit(rev, author, steps)
+  cursor(person, rev, from, to)</code></pre>
+<p class="note">An edit is a list of steps over the text: keep so many characters, insert this, delete so many. <code>base_rev</code> is the last revision the editor had applied when the person typed it. <code>session</code> names one open editor, a device and tab, and <code>client_seq</code> counts the edits it has sent. Together they make a resend stored once, even when one person edits on two devices whose counts both start at one. The server remembers the last count of each session for as long as it keeps the tail since the newest copy, and each full copy stores those counts too. Otherwise an edit stored just before a copy, then resent after a failover, would be stored twice.</p>
+<p class="note">Positions count one agreed unit. Browsers count text in two-byte units, in which an emoji takes two, so editors and server must all count in that unit, or the shifting rules split a character in half.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what is stored. <code>documents</code> and <code>grants</code> are small and ordinary: who owns a document, and who may do what, a link counting as one more "who". <code>edits</code> is the heart of it: every edit of a document in its one order, numbered by <code>rev</code>, with its author and the editor session that sent it. Its rows hold edits as stored, after the server shifted them, so Ana's insert appears at the position it ended up at. <code>snapshots</code> points at full copies of the text at chosen revisions, and a name if someone gave the version one.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the editor. Opening a document goes to the document service, which checks <code>grants</code> and hands back a short pass. The editor then holds one live connection to a gateway, a WebSocket, which passes its messages to the document server that holds that document. Each open document is held by exactly one document server, which keeps the text in memory and decides the order of its edits. The placement directory says which server that is, and each server keeps one lease there, renewed every second. Every edit goes into the edit log before anyone hears of it. A snapshot writer reads the log behind the servers and stores full copies, so a document can be loaded without reading its whole history. When access changes, the document service tells the document server at once.</p>
+<figure data-figure="diagram"></figure>
+<p>The live connection is the first choice. {{fig:transport}} compares the ways to get edits to a browser quickly.</p>
+<figure id="transport"><table class="compare">
+<thead><tr><th>Asking every second</th><th>A held-open request</th><th class="picked">One two-way connection<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Works through anything</li></ul></td><td><ul><li>Works where two-way connections are blocked</li></ul></td><td class="picked"><ul><li>Edits both ways in one round trip</li><li>Cursors cost a few bytes each</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Up to a second late</li><li>{{peak_sessions}} asking each second, mostly for nothing</li></ul></td><td><ul><li>A new request after every message</li><li>Sending needs a second channel</li></ul></td><td class="picked"><ul><li>Gateways hold {{peak_sessions}} connections</li><li>A dropped line must be noticed and resumed</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to carry edits to and from a browser</figcaption></figure>
+<p>A two-way connection it is, with a held-open request kept as a fallback for networks that block it. The gateways do nothing but hold connections, so {{gateways}} is cheap, and a document server never holds a person's connection itself. That keeps a document server's failure from dropping anyone's line.</p>
+
+<h3>One edit</h3>
+<p>{{fig:edit}} follows one edit. Notice the first step: the editor shows the change before the network sees it, which is why typing feels instant at any distance. The edit goes up with its base revision, and the server, which may have ordered other edits since, shifts it past them. It is stored before it is shared, and only then does the sender hear its revision. The last steps are the other direction: an edit from Ben arrives while Ana has typed more, and her editor shifts Ben's edit past her own unstored typing before applying it. An editor keeps at most one edit waiting for the server's answer, and gathers what is typed meanwhile into the next one. That keeps the server's work simple, as the first deep dive explains.</p>
+<figure data-figure="edit"></figure>
+
+<h3>Opening a document</h3>
+<p>{{fig:open}} is the path when nobody has the document open yet. The gateway checks the pass itself, so a join costs no database read. The server that is picked is recorded in the directory with a new epoch, and then seals the log at that epoch before it reads, so no older server can write to the document again. It also reads the document's grants once, so it checks roles from its own state. It reads one full copy and at most {{snapshot_every}} after it, which takes about {{replay_snap_ms}}. When the document is already held, the framed steps are skipped and the server answers from memory.</p>
+<figure data-figure="open"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. How edits that cross are merged. How each document gets one place that orders it, through failures. How history is kept without keeping everything for ever. How two days of offline edits come back. And how cursors, presence and access work while people are connected.</p>
+
+<h3>Merging edits that cross</h3>
+<p>Two people type at once. Each editor applies its own edit first and the other's second, so each applies the other's edit to a text it was not made on. {{fig:merge}} shows what that does. Ben deletes the first word while Ana inserts a word at position four. Applied as sent, Ana's insert lands in the wrong place on Ben's screen, and the two screens no longer agree. Nothing crashed and nothing reports an error; the document is simply different for two people, for good.</p>
+<figure data-figure="merge"></figure>
+<p>There are two families of fix. The first shifts edits: when an edit arrives that was made on an older text, it is rewritten to mean the same thing on the newer one. Ana's insert at four, moved past a delete of four characters before it, becomes an insert at zero. This is operational transform. Each kind of step needs a rule against each other kind (insert past insert, insert past delete, delete past a delete that overlaps it, and the same for formatting), and the rules must be such that both orders give the same text.</p>
+<p>The second gives every character a permanent id, made of who typed it and a counter, and writes an insert as "after the character with this id", never at a number. A delete only marks a character as gone, leaving a tombstone, because others may still be inserting after it. Edits then need no shifting: applied in any order, they give the same text. This is a CRDT, a data type built so that copies always merge.</p>
+<p>Shifting is famous for being hard. The hard part is a case a central server removes. With no server, three editors can each receive the others' edits in different orders. The rules must then agree however edits are combined, and many published rule sets were later found wrong there. With one server per document and at most one edit in flight per editor, every edit is shifted only along the server's single order. The editor only shifts incoming edits past its own few unstored ones. Only the simple two-edit rule is needed, and it can be tested exhaustively.</p>
+<p>Two edits in a row can also be joined into one edit that does both. This is called composing, and it is how an editor gathers what was typed while it waited for an answer.</p>
+<p>Ids cost memory. The large document has {{big_doc_chars}}, but {{ever_typed}} were typed into it over its life, since deleted characters stay as tombstones. At {{crdt_char_bytes}} of id and links for each, that is {{crdt_bytes}}, {{crdt_over_plain}} the {{plain_bytes}} of its text, in every open editor. Well-built ones store runs of characters typed together as one item, which shrinks this many times over, but the tombstones stay until every copy has seen the delete, which an offline editor can delay for days.</p>
+<figure id="merge-options"><table class="compare">
+<thead><tr><th></th><th>Lock the paragraph</th><th class="picked">Shift edits on one server<span>chosen</span></th><th>An id on every character</th></tr></thead>
+<tbody>
+<tr><td><b>Two people in one line</b></td><td class="bad">One waits</td><td class="picked good">Both type</td><td class="good">Both type</td></tr>
+<tr><td><b>Needs a server to order</b></td><td>Yes, for the lock</td><td class="picked">Yes, one per document</td><td class="good">No, any order works</td></tr>
+<tr><td><b>Memory for the large document</b></td><td class="good">{{plain_bytes}}</td><td class="picked good">{{plain_bytes}}, plus recent edits</td><td class="bad">Up to {{crdt_bytes}} before packing runs</td></tr>
+<tr><td><b>Offline for days</b></td><td class="bad">Can't edit</td><td class="picked">Shifted on return, at a cost</td><td class="good">Merges as is</td></tr>
+<tr><td><b>Hard part</b></td><td>Locks left behind</td><td class="picked">A rule for every pair of step kinds</td><td>Tombstones, and words from two people interleaving</td></tr>
+</tbody></table><figcaption>Three ways to let two people change the same text</figcaption></figure>
+<p>{{fig:merge-options}} puts them side by side. <b>We choose to shift edits on one server per document.</b> We need that server anyway: it checks every edit against the person's role, stores the edit with its author before anyone sees it, and numbers history so that "revision 2,340" means one text for everybody. Given the server, shifting needs only the simple rules, keeps the text compact in every editor, and makes rich formatting a matter of more step kinds. If the product were mainly offline, or had no server, such as editing between two phones on a local network, ids on characters would win, and a server could still order and store their edits.</p>
+<div class="talk"><p><b>Interviewer:</b> Ana and Ben both insert at the same position at the same moment. Whose text comes first?</p><p><b>You:</b> The one the server ordered first goes first, and the later one is shifted to after it. Both screens see the server's order, so they agree. On Ana's screen her own text was shown first, so it can jump by a few characters when Ben's earlier edit arrives; that is the only visible cost.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A rule has a mistake.</b> Copies drift apart and nobody notices. Each editor sends a short checksum of its text with every few edits, and the server compares it with its own; a mismatch reloads that editor from the server.</li>
+<li><b>Formatting and structure.</b> Tables, lists and styles each add step kinds, and every new kind needs rules against all the others. Keep the kinds few, and test every pair by machine.</li>
+<li><b>Positions in the wrong unit.</b> If one editor counts an emoji as one and the server as two, every shift after it is off by one. The unit is part of the edit format, and tests include such characters.</li>
+<li><b>Meaning can still clash.</b> Shifting keeps both edits, not both intentions: two people fixing the same typo can leave it fixed twice. That is for people to see and fix.</li>
+</ul>
+
+<h3>Who decides the order?</h3>
+<p>Shifting relies on one order per document, so exactly one server may decide it. "Exactly one" has to survive a server that crashes, and one that only pauses, for a long garbage collection or a network that drops out, and then wakes up believing it still holds the document. {{fig:failover}} shows that case.</p>
+<figure data-figure="failover"></figure>
+<p>Each document server holds one lease in the placement directory, which lasts {{lease_s}} and which it renews every {{renew_s}}. The lease is per server, not per document. Renewing a hold on every open document would be {{per_doc_renewals}}, far more than a small replicated directory can take; one lease per server is {{per_server_renewals}}. The directory writes a document's entry, its server and a new epoch, only when the document is placed or moved.</p>
+<p>When a server stops renewing, its lease runs out. The directory hands each of its documents to another server, with a higher epoch. The new server's first act is to seal the log: it writes the new epoch into the document's log before it reads anything. Then it reads the log to its end and carries on. Gateways ask the directory again. Every editor resends the edit it had not heard back about, with the same session and count, so an edit that was in fact stored is recognised and not stored twice.</p>
+<p>The lease alone is not enough, because the old server doesn't know its lease has gone. The log makes it safe. Every append carries the writer's epoch and the revision it expects to write. The log refuses an append whose revision is taken, or whose epoch is older than the newest it holds for the document. Checking epochs this way is called fencing.</p>
+<p>Is the epoch needed, when the revision check already stops two edits at one revision? It is. Without it, the old server could win the race for the next free revision and keep going, serving its own stale sessions, and the two servers would take turns. With the seal, the old server's next append is refused, and it drops the document for good. An append it made before the seal was stored, and the new server reads it, because it reads only after sealing. So whatever the old server shared was also stored, and is kept.</p>
+<figure id="owner-options"><table class="compare">
+<thead><tr><th>Any server, a lock per edit</th><th>A group of servers that vote per edit</th><th class="picked">One holder, with an epoch checked by the log<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No placement to manage</li></ul></td><td><ul><li>No wait for a lease to run out on failure</li></ul></td><td class="picked"><ul><li>Order decided in memory, no round trip</li><li>A paused old holder can't store anything</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A lock round trip on each of {{peak_ops}}</li><li>Every server must load every document</li></ul></td><td><ul><li>Three servers do the work of one</li><li>A vote on every edit</li></ul></td><td class="picked"><ul><li>Up to {{lease_s}} without the server on failure</li><li>One more service to run</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to give a document one order</figcaption></figure>
+<p>{{fig:owner-options}} compares them. <b>We choose one holder per document, with a lease per server and an epoch the log checks.</b> Ordering happens in memory, which is why {{doc_servers}} are enough, and the log's own replicated write, which we need for durability anyway, is the vote. The cost is up to {{lease_s}} with no server after a crash, and people barely notice: their editors keep showing their typing and send it when the new server answers.</p>
+<div class="talk"><p><b>Interviewer:</b> One document has {{hot_viewers}} watching a company announcement being written. Is one server a problem?</p><p><b>You:</b> Not for ordering: even {{hot_editors}} typing make {{hot_ops}}, {{hot_share}} of a server. Sending is the problem: every edit to every reader is {{viewers_live}}. The editors alone get {{hot_fanout}}, which is fine. So we cap live editors at {{hot_editors}}, and send readers one joined edit every {{viewer_batch_s}}, which is {{viewers_batched}}. The server sends each batch once to each gateway, and the gateway copies it to its own readers.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The directory is down.</b> Servers keep their documents but can't renew, so they must stop when their lease ends. The directory is a small replicated group across zones. It takes only {{per_server_renewals}} of renewals, and writes for documents only on placement.</li>
+<li><b>Ten thousand readers open the document together.</b> Each join would load the whole text from one server. Readers instead load the newest full copy from the snapshot store. The server sends the edits since that copy once to each gateway, which hands them to its readers before the batches that follow. Without that step, a reader would miss everything between the copy and its first batch.</li>
+<li><b>A server dies with many documents.</b> All {{docs_per_server}} move at once, each needing a directory write, a seal and a load. Hand them out across many servers, and let editors retry with a random wait, so the log and the snapshot store aren't hit together.</li>
+<li><b>Moving a document on purpose,</b> to balance load. The old server hands the document back first, and the new one seals the log, so the switch is a short failover with no wait for a lease to run out.</li>
+</ul>
+
+<h3>Opening a long document</h3>
+<p>The log is the truth: every edit, in order, with its author. It makes "nothing lost" simple, since an edit is acknowledged only after a majority of the log's copies have it. But a log alone is slow to read and grows without end. {{fig:history}} shows how one long document is kept.</p>
+<figure data-figure="history"></figure>
+<p>The snapshot writer follows the log behind the servers. Every {{snapshot_every}} of a document, it applies them to the last copy and stores a new full copy, so no load ever applies more than that. Copies are also made when someone names a version, and at the end of each editing session, so the version list has a point for each sitting. Opening reads one copy and a short tail, about {{replay_snap_ms}}, instead of {{replay_full_s}} from the first edit.</p>
+<p>Restoring a version doesn't rewind the log. The server works out one edit that turns today's text into the old copy, and stores it as the next revision. Everyone in the document gets it like any edit, and the restore can itself be undone. </p>
+<p>Undo works the same way, for one person. It is called selective undo. Their editor takes the inverse of their last edit, shifts it past what others have stored since, and sends it as a new edit. So undo never removes someone else's typing. If Ben deleted part of what Ana inserted, undoing her insert removes only what is left of it. A batch stored as one edit, such as an offline return, is one undo step.</p>
+<p>{{fig:undo}} shows Ana undoing her word after Ben has deleted part of it.</p>
+<figure data-figure="undo"></figure>
+<figure id="history-options"><table class="compare">
+<thead><tr><th></th><th>The whole text on every save</th><th>Only the log</th><th class="picked">The log, full copies, then thinning<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Open a long document</b></td><td class="good">One read</td><td class="bad">{{replay_full_s}}</td><td class="picked good">One copy and at most {{replay_snap_ms}} of edits</td></tr>
+<tr><td><b>Who changed what</b></td><td class="bad">Lost between saves</td><td class="good">Every edit</td><td class="picked good">Every edit for {{hist_days}}, then by session</td></tr>
+<tr><td><b>Storage</b></td><td class="bad">{{avg_doc_bytes}} for every save</td><td class="bad">{{log_day}} a day, for ever</td><td class="picked">{{log_kept}} of edits, plus {{snap_day}} of copies a day, thinned</td></tr>
+</tbody></table><figcaption>Three ways to keep a document's history</figcaption></figure>
+<p>{{fig:history-options}} compares them. <b>We choose the log with full copies, thinned after {{hist_days}}.</b> Past that window, single edits are dropped and only the copies at version points stay, which is all the version list ever shows. Copies between version points are dropped too. The newest copy and every edit after it are never thinned, so a document left alone for months still opens. The log for the window is {{log_stored}} with its copies, large but plain sequential data in cheap storage, and it is what makes authorship, restore and offline return work.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone asks who wrote a paragraph that has been edited for a year. What can you say?</p><p><b>You:</b> For the last {{hist_days}}, exactly who typed each character, by walking the log. Before that, which session the text appeared in, from the version copies. If exact authorship for ever were required, we would keep an author span next to the text in each copy, so it survives thinning.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The snapshot writer falls behind.</b> Loads read longer tails and slow down. Watch its lag per document, and let a document server write a copy itself when the tail passes a few times {{snapshot_every}}.</li>
+<li><b>A bad copy.</b> A bug writes a wrong text, and every load from then on is wrong. Each copy stores a checksum of its text, and a writer checks a sample of copies by replaying the log from the copy before.</li>
+<li><b>A very large paste.</b> One edit of a megabyte. Cap an edit's size, and store big pastes as a file the edit points at.</li>
+</ul>
+
+<h3>Offline edits coming back</h3>
+<p>Ana edits on a plane for two days. Her editor keeps the text it last had, its base revision, and her typing, in the browser's own storage. Her typing is {{offline_ops}}, but an editor has at most one edit in flight. So when she lands, it composes them into one edit and sends that, still marked with the old base. Meanwhile the document went on: {{missed_ops}} were stored by others. {{fig:rejoin}} is what the server does.</p>
+<figure data-figure="rejoin"></figure>
+<p>Shifting her {{offline_ops}} one at a time past each of the {{missed_ops}} she missed is {{pair_shifts}}. That takes {{naive_merge_s}} of the document's one ordering server, and everyone else waits. Composing fixes it on both sides. Her editor has already joined her typing into one edit. The server joins the missed edits into one edit too. Then it shifts her one edit past their one edit, once. Composing is linear, and each joined edit is no larger than the text plus what was typed, so the whole merge is about {{joined_merge_ms}}.</p>
+<p>The work is done beside the ordering, on a copy of the text. Only the final shifted edit enters the order. If more edits arrived meanwhile, it is shifted past those few at the end. The cost is that her two days are stored as one batch: one author line in the history, and one step for her undo.</p>
+<p>Two checks come first. Her role is checked again, since she may have been removed while away; if she was, her edits are not stored, and her editor offers them to her as a copy of her own. And if she was away longer than {{hist_days}}, the single edits since her base are gone. Her editor still has its base text, so the server works out one edit from that text to today's and shifts hers past it. The result is the same text; only the record of who did what in between is coarser.</p>
+<figure id="offline-options"><table class="compare">
+<thead><tr><th>Her copy replaces the document</th><th>Shift one edit at a time</th><th class="picked">Compose both sides, then shift once<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to work out</li></ul></td><td><ul><li>Every edit keeps its own place</li></ul></td><td class="picked"><ul><li>About {{joined_merge_ms}} for two days away</li><li>Works past the log's window too</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{missed_ops}} of other people's work lost</li></ul></td><td><ul><li>{{naive_merge_s}} with the document stalled</li></ul></td><td class="picked"><ul><li>Her two days land at once, as one batch</li><li>One undo step, one line in history</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take back two days of offline edits</figcaption></figure>
+<p>{{fig:offline-options}} compares them. <b>We choose to compose both sides, then shift once.</b> It keeps everyone's work, costs milliseconds, and doesn't depend on how long the log is kept.</p>
+<div class="talk"><p><b>Interviewer:</b> She rewrote a section offline that someone else deleted while she was away. What does she see?</p><p><b>You:</b> Her typing is kept: inserts survive, so her new sentences appear where the section was, and the parts of the old text she didn't touch stay deleted. That can read oddly, so after a long absence her editor highlights what changed around her edits, and she can look at the version list to see the state before.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Her browser's storage is cleared.</b> Her offline edits are gone with it. The editor warns before going offline if storage isn't kept, and uploads as soon as any connection appears.</li>
+<li><b>Many people return at once,</b> after a shared outage. Each return is a little work on the document's server; returns to one document are queued, and the editor shows them as syncing.</li>
+<li><b>Edits made offline on two devices of the same person.</b> They are two sessions with two base revisions and two counts, and merge like two people. The session in each edit keeps their counts apart.</li>
+</ul>
+
+<h3>Cursors, presence and access</h3>
+<p>Cursors are edits that are never stored. Each editor sends its cursor and selection a couple of times a second, {{cursor_msgs}} in all, with the revision it was taken at. They go through the document server only to be passed on, and are dropped if a newer one for the same person is waiting. The catch is the position: it is a number in the text at that revision. {{fig:cursor}} shows Ana typing before Ben's cursor.</p>
+<figure data-figure="cursor"></figure>
+<p>A receiving editor shifts a cursor past every edit it has applied since the cursor's revision, with the same rules as an insert of nothing. So Ben's cursor stays in front of the word he is about to type, on every screen. Presence, the list of who is in the document, lives only in the document server's memory: a session joins when it connects and leaves when the gateway sees its line drop. After a failover the new server starts with an empty list, and each editor announces itself again when it rejoins.</p>
+<p>Access is checked in three places. The document service checks <code>grants</code> when someone opens a document and signs a pass that names the document, the person and the role, valid {{pass_min}}. The gateway checks the pass without a database call. And the document server checks the role on every message, against the grants it read when it loaded the document and the changes pushed to it since. A viewer's edit or a commenter's text edit is refused, whatever their editor sends. Reading grants on load matters after a failover: a new server that trusted the role in each pass would let a removed editor back in for up to {{pass_min}}. When the owner removes someone or changes a role, the document service writes <code>grants</code> and tells the document server, which drops or downgrades that session at once. The pass's short life is the backstop for a message that is lost.</p>
+<p>{{fig:remove}} shows Ana removing Ben while he has the document open, and what happens when his editor tries to join again with a pass that has not run out. The server's own roles decide, not the pass.</p>
+<figure data-figure="remove"></figure>
+<figure id="access-options"><table class="compare">
+<thead><tr><th>Check only on open</th><th>Read the access list on every edit</th><th class="picked">A pass, a role on every edit, and a push on change<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Cheapest</li></ul></td><td><ul><li>Always current</li></ul></td><td class="picked"><ul><li>No database read per edit</li><li>Removal takes effect at once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A removed editor keeps typing until they close the page</li></ul></td><td><ul><li>{{peak_ops}} reads of the access list</li></ul></td><td class="picked"><ul><li>A lost push leaves up to {{pass_min}}</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to enforce who may edit</figcaption></figure>
+<p>{{fig:access-options}} compares them. <b>We choose a signed pass, the role checked on every edit, and a push when access changes.</b> It costs nothing per edit and removes someone in the time one message takes.</p>
+<div class="talk"><p><b>Interviewer:</b> The owner turns off link sharing while a hundred people who came by the link are reading. What happens?</p><p><b>You:</b> The document server gets the change and drops every session whose pass came from the link, and their editors show that access has ended. Their passes are refused anyway at the next join. People who also have their own grant join again with a pass of their own.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Cursors at {{hot_editors}} people.</b> Every cursor to everyone grows with the square of the people. Above a few dozen, send cursors only near what each person is looking at, and show the rest as a list of names.</li>
+<li><b>The pass is copied.</b> It names the person, and the gateway ties it to the connection, but a stolen pass works until it expires. Keep it short, and sign it with keys that rotate.</li>
+<li><b>A shared link spreads.</b> Anyone with it gets its role. The owner can make a link work only for people of their organisation, or turn it off.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as use grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Sending, in one document with many readers</td><td>One server's outgoing messages far above the rest</td><td>Readers on batches every {{viewer_batch_s}}, sent once per gateway</td></tr>
+<tr><td>A document server's failure, many documents at once</td><td>A burst of loads on the log and the snapshot store</td><td>Spread the moved documents, retry with random waits</td></tr>
+<tr><td>Copies drifting apart from a rule mistake</td><td>Checksum mismatches between editors and server</td><td>Reload the editor from the server, then find and fix the rule</td></tr>
+<tr><td>The log's size</td><td>Storage for the window passing {{log_kept}}</td><td>Shorter window for single edits, compress old edits</td></tr>
+<tr><td>Loads slowing down</td><td>The snapshot writer's lag, longer tails on load</td><td>More writers, a server writes its own copy past a limit</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Shifting edits on a server, not ids on characters.</b> Compact text and simple rules, at the price of needing the server for every edit and some work when someone comes back from offline.</li>
+<li><b>One holder per document.</b> Ordering in memory and {{doc_servers}} in all, at the price of up to {{lease_s}} without a server after a crash.</li>
+<li><b>Stored before shared.</b> No one ever sees an edit that could be lost, at the price of one log write in every edit's path.</li>
+<li><b>Thinning history after {{hist_days}}.</b> Bounded storage, at the price of coarser authorship for old text.</li>
+<li><b>Readers on batches.</b> A document can have {{hot_viewers}} readers, at the price of their view being up to {{viewer_batch_s}} behind.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from an edit leaving one editor to its appearing on another, at the slowest percentiles.</li>
+<li>Edits waiting for the server's answer, per editor, and resends after failovers.</li>
+<li>Checksum mismatches between editors and servers, which should be zero.</li>
+<li>Edits per second and messages out per second on each document server, and the busiest documents.</li>
+<li>The snapshot writer's lag, and the length of the tail read on each load.</li>
+<li>Refused edits, by reason: old epoch, wrong role, too large.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Comments and suggested edits, anchored to ranges that shift the way cursors do.</li>
+<li>Several regions, with each document's server in the region of most of its editors, and editors far away relying on showing their typing at once.</li>
+<li>Exact authorship kept beside the text in each copy, so it survives thinning.</li>
+<li>Search across a person's documents, fed from the snapshot writer.</li>
+</ul>
+</section>

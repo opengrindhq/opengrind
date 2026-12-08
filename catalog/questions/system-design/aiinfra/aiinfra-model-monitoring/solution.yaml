@@ -1,0 +1,104 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: models, label: Deployed models watched, value: 5000, unit: models}
+    - {id: fleet_preds, label: Predictions per second across all models on average, value: 1000000, unit: predictions/s}
+    - {id: peak_factor, label: Peak traffic over average, value: 2, unit: x}
+    - {id: busiest_preds, label: Predictions per second of the busiest model, value: 50000, unit: predictions/s}
+    - {id: series, label: 'Histograms in one profile: about a hundred inputs and the output score', value: 101, unit: histograms}
+    - {id: profiles_per_model, label: 'Profiles of one model: the whole traffic and its top slices', value: 6, unit: profiles}
+    - {id: sample_cap, label: Rows kept per second for one model at most, value: 10, unit: rows/s}
+    - {id: row_bytes, label: 'Bytes of one kept row: inputs, score, ids, version', value: 600, unit: bytes}
+    - {id: retention_days, label: Days kept rows and outcomes are stored for the label join, value: 45, unit: days}
+    - {id: queue_days, label: Days the sample log keeps rows for replay, value: 3, unit: days}
+    - {id: queue_replicas, label: Copies the sample log keeps of each row, value: 3, unit: copies}
+    - {id: bins, label: 'Fixed bins in one histogram', value: 20, unit: bins}
+    - {id: bin_bytes, label: 'Bytes of one bin''s count', value: 8, unit: bytes}
+    - {id: psi_threshold, label: Drift score that counts as a real shift, value: 0.1}
+    - {id: noise_margin, label: How far under that threshold sampling noise must sit, value: 10, unit: x}
+    - {id: slow_rate, label: Predictions per second of a quiet model, value: 0.1, unit: predictions/s}
+    - {id: check_fp, label: Chance one check trips in a window with no real shift, value: 0.001}
+    - {id: persist_windows, label: Hourly windows in a row a shift must last to alert, value: 3, unit: windows}
+    - {id: rows_per_core, label: Kept rows one core profiles per second, value: 20000, unit: rows/s}
+    - {id: checks_per_core, label: Histogram checks one core runs per second, value: 1000, unit: checks/s}
+    - {id: check_budget_s, label: Time the hourly checks must finish in, value: 300, unit: s}
+    - {id: labels_per_core, label: 'Labels, or rows at a count, one core filters per second', value: 200000, unit: labels/s}
+    - {id: headroom, label: Capacity provisioned over the measured load, value: 2, unit: x}
+    - {id: store_price, label: Object storage price, value: 0.02, unit: '$/GB-month'}
+    - {id: disk_price, label: Disk price for the sample log, value: 0.08, unit: '$/GB-month'}
+    - {id: core_price, label: Price of one core-hour, value: 0.04, unit: '$/core-hour'}
+    - {id: canaries, label: Canary models each given one planted shift a day, value: 20, unit: models}
+    - {id: zero_miss_k, label: 'Misses bound when none are seen, at 95 percent confidence', value: 3}
+    - {id: outcome_bytes, label: Bytes of one matched outcome as kept in its file, value: 48, unit: bytes}
+    - {id: recount_ages, label: Ages at which one day of predictions is counted, value: 6, unit: ages}
+    - {id: review_per_day, label: Rows people label a day for one top-tier model whose owner asks, value: 10, unit: rows/day}
+    - {id: review_price, label: Price of one row labelled by a person, value: 0.5, unit: '$/row'}
+  formulas:
+    - {id: peak_preds, label: Predictions per second across all models at peak, formula: 'fleet_preds * peak_factor', unit: predictions/s}
+    - {id: kept_rows, label: Rows kept per second across all models at most, formula: 'models * sample_cap', unit: rows/s}
+    - {id: fleet_one_in, label: Predictions per kept row across the fleet, formula: 'fleet_preds / kept_rows'}
+    - {id: busiest_one_in, label: Predictions per kept row for the busiest model, formula: 'busiest_preds / sample_cap'}
+    - {id: kept_bytes_day, label: Bytes of kept rows per day, formula: 'kept_rows * row_bytes * DAY', unit: bytes/day}
+    - {id: full_bytes_day, label: Bytes per day if every prediction were logged, formula: 'fleet_preds * row_bytes * DAY', unit: bytes/day}
+    - {id: sample_store, label: Kept rows stored for the label join, formula: 'kept_bytes_day * retention_days', unit: bytes}
+    - {id: full_store, label: Every prediction stored for the same time, formula: 'full_bytes_day * retention_days', unit: bytes, aside: true}
+    - {id: queue_bytes, label: Disk the sample log holds with its copies, formula: 'kept_bytes_day * queue_days * queue_replicas', unit: bytes}
+    - {id: rows_window, label: Rows a capped model fills in one hourly window, formula: 'sample_cap * HOUR', unit: rows}
+    - {id: buffer_bytes, label: 'Memory of the library''s buffer, an hour of a version''s kept rows', formula: 'rows_window * row_bytes', unit: bytes, aside: true}
+    - {id: psi_noise_busy, label: Rough noise floor of the drift score for a capped model, formula: 'bins / rows_window'}
+    - {id: noise_vs_threshold, label: The alert threshold against that noise floor, formula: 'psi_threshold / psi_noise_busy', unit: x}
+    - {id: min_window_rows, label: Rows a window needs to keep noise well under the threshold, formula: 'bins * noise_margin / psi_threshold', unit: rows}
+    - {id: slow_window, label: Window a quiet model needs to fill that many rows, formula: 'min_window_rows / slow_rate / HOUR', unit: h}
+    - {id: profile_window_bytes, label: 'Bytes of one profile''s histograms for one hour', formula: 'series * bins * bin_bytes', unit: bytes}
+    - {id: profile_store, label: Hourly profiles of every model and slice for a year, formula: 'models * profiles_per_model * profile_window_bytes * YEAR / HOUR', unit: bytes}
+    - {id: checks_hour, label: Histogram drift checks each hour across the fleet, formula: 'models * profiles_per_model * series', unit: checks/h}
+    - {id: model_fp_hour, label: False alarms per model per hour with one bad check enough, formula: 'profiles_per_model * series * check_fp', unit: alerts/h}
+    - {id: fleet_fp_hour, label: False alarms per hour across the fleet that way, formula: 'checks_hour * check_fp', unit: alerts/h}
+    - {id: fleet_fp_month_persist, label: 'Fleet false alarms per month needing windows in a row, if independent', formula: 'checks_hour * check_fp ** persist_windows * MONTH / HOUR', unit: alerts/month}
+    - {id: history_tail, label: Passes of that limit a month of quiet history would hold, formula: 'check_fp * MONTH / HOUR', unit: passes, aside: true}
+    - {id: check_reads, label: Profile reads the hourly checks make, formula: 'models * profiles_per_model', unit: reads/h, aside: true}
+    - {id: check_read_rate, label: Those reads per second within the time budget, formula: 'check_reads / check_budget_s', unit: reads/s, aside: true}
+    - {id: check_read_bytes, label: Bytes those reads return per second within the budget, formula: 'check_reads * profile_window_bytes / check_budget_s', unit: bytes/s, aside: true}
+    - {id: outcome_rows_day, label: Matched outcomes per day at most, formula: 'kept_rows * DAY', unit: rows/day}
+    - {id: outcome_store, label: Matched outcomes kept for the retention time, formula: 'outcome_rows_day * outcome_bytes * retention_days', unit: bytes}
+    - {id: outcome_db_cost, label: 'Those outcomes as a table on disk, in the log''s number of copies', formula: 'outcome_store * queue_replicas / GB * disk_price', unit: '$/month', aside: true}
+    - {id: outcome_file_cost, label: Those outcomes as files in the object store, formula: 'outcome_store / GB * store_price', unit: '$/month', aside: true}
+    - {id: profiler_cores, label: Cores the profiler needs with headroom, formula: 'kept_rows / rows_per_core * headroom', unit: cores}
+    - {id: checker_cores, label: Cores the hourly checks need with headroom, formula: 'checks_hour / check_budget_s / checks_per_core * headroom', unit: cores}
+    - {id: joiner_cores, label: Cores the label joiner needs at peak with headroom, formula: 'peak_preds / labels_per_core * headroom', unit: cores}
+    - {id: recount_cores, label: 'Cores to count each day at its ages, rows and outcomes, with headroom', formula: 'recount_ages * (kept_rows + outcome_rows_day / DAY) / labels_per_core * headroom', unit: cores}
+    - {id: total_cores, label: Cores for the whole monitor, formula: 'profiler_cores + checker_cores + joiner_cores + recount_cores', unit: cores}
+    - {id: compute_cost, label: Compute cost per month, formula: 'total_cores * core_price * MONTH / HOUR', unit: '$/month'}
+    - {id: store_cost, label: 'Object storage cost per month for rows, profiles and outcomes', formula: '(sample_store + profile_store + outcome_store) / GB * store_price', unit: '$/month'}
+    - {id: monthly_cost, label: Whole monitor cost per month, formula: 'compute_cost + store_cost + queue_bytes / GB * disk_price', unit: '$/month'}
+    - {id: cost_per_model, label: Cost per model monitored per month, formula: 'monthly_cost / models', unit: '$/model-month'}
+    - {id: full_cost_per_model, label: Storage alone per model per month if everything were logged, formula: 'full_store / GB * store_price / models', unit: '$/model-month', aside: true}
+    - {id: injections_month, label: Planted shifts per month across the canaries, formula: 'canaries * MONTH / DAY', unit: shifts}
+    - {id: miss_bound, label: Miss rate bound after a month with no canary missed, formula: 'zero_miss_k / injections_month'}
+    - {id: review_rows_month, label: Rows people label a month for one model, formula: 'review_per_day * MONTH / DAY', unit: rows, aside: true}
+    - {id: review_bound, label: 'Bound on a mistake''s rate after a clean month of labelled rows', formula: 'zero_miss_k / review_rows_month', aside: true}
+    - {id: review_cost, label: People labelling cost for one model whose owner asks, formula: 'review_rows_month * review_price', unit: '$/model-month', aside: true}
+    - {id: label_wait_days, label: 'Days the slowest wanted outcomes take to arrive, about a month', formula: 'MONTH / DAY', unit: days, aside: true}
+    - {id: label_margin_days, label: Days kept past the slowest wanted outcome, formula: 'retention_days - label_wait_days', unit: days, aside: true}
+rubric:
+  strong:
+    - Caps the rows kept per model and keys the sample by request id, so cost follows the number of models and late labels can still be joined
+    - Shows the sample is big enough by the drift score's noise floor, and widens the window for quiet models
+    - Works out false alarms from checks per hour, and controls them with history-based thresholds, shifts that persist and one alert per model
+    - Judges each label kind its own way, by prediction-day group for late labels and by output drift and proxies when none come
+    - Routes by the registry's owner, groups shared upstream causes, and proves the monitor with planted shifts and a bound on misses
+    - Turns the design into dollars per model per month and names storage as what drives it
+  weak:
+    - Logs every prediction and sizes nothing
+    - Uses a significance test per feature at huge sample sizes, so everything is flagged
+    - Waits for labels before saying anything about a model
+    - Pages once per drifting feature, with no grouping or owner lookup
+    - Says the monitor works without any way to show it would catch a shift
+commonMistakes:
+  - Logging every prediction of every model, so storage grows with traffic instead of with the number of models
+  - Testing every feature every hour by p-value, so huge samples flag tiny shifts and thousands of tests flood owners
+  - Waiting for labels before judging a model, so models labelled after weeks or never go unwatched
+  - Sampling at random rather than by request id, so a label that arrives later can't find its prediction
+  - Paging one alert per feature, with no grouping by model or by a shared upstream source
+  - Never testing the monitor, so a missed drift is found by the business weeks later
+vocabulary: [sampling cap, request id hash, fixed-bin histogram, population stability index, training baseline, effect size, multiple testing, consecutive windows, delayed label join, label maturity, proxy metric, prediction drift, alert grouping, model registry, canary model, backtest]

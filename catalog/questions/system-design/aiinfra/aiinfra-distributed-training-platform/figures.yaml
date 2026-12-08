@@ -1,0 +1,683 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  run_ids: ['llm-400b-r3', 'llm-400b-r2']
+  snapshots: ['snap-1104', 'snap-0920']
+  code_versions: ['c9f41e2', 'a17be03']
+  configs: ['cfg-77', 'cfg-61']
+  past_attempts: 12
+  attempts: [3, 4]
+  steps: [41760, 41796, 41832]
+  died_at: 41820
+  seeds: [7731, 1029]
+  commit_keys: ['ck/41760/a3', 'ck/41796/a3']
+  ranks: [0, 1, 517]
+  skip_from: [30118, 38004]
+  skip_to: [30121, 38006]
+  trace_ranks: [512, 513, 514, 515]
+  busy: [5.61, 5.63, 6.74, 5.6]
+  slow_machine: 'm-0064'
+  health_steps: [60410, 60411, 60412, 60413]
+  losses: ['1.874', '1.872', '1.873', '1.871']
+  norms: ['0.92', '0.91', '0.93', '0.92']
+  bad_machine: 'm-1377'
+  notice_machine: 'm-0412'
+  notice_step: 47115
+  rollback_step: 59780
+  held_a: 5
+  held_b: 3
+  job_need: 6
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: 'one run, from the researcher to the data'}
+  - {id: records, role: answer, label: what the run registry keeps}
+  - {id: launch, role: answer, label: one owner that starts every rank}
+  - {id: saving, role: answer, label: saving progress}
+  - {id: resume, role: answer, label: where the data stood}
+  - {id: recovery, role: answer, label: watching the run and bringing it back}
+  - {id: health, role: answer, label: checking the numbers of a step}
+  network:
+    style: system
+    nodes:
+    - {id: researcher, label: Researcher, kind: client, layer: 0, note: starts and follows a run}
+    - {id: api, label: Job API, kind: service, lane: write, layer: 1, note: takes a run in, hover: 'Takes a run''s spec, records it and asks for machines'}
+    - {id: scheduler, label: Scheduler, kind: service, lane: write, layer: 2, note: finds every machine, hover: 'Places every machine of a run at once, or none of them'}
+    - {id: controller, label: Run controller, kind: service, lane: write, layer: 2, reveal: launch, note: looks after one run, hover: 'Owns one run while it runs: starts and stops every rank'}
+    - id: registry
+      label: Run registry
+      kind: database
+      layer: 3
+      reveal: records
+      note: what each run is
+      hover: 'Each run''s lineage and its state'
+      compartments:
+      - title: each run
+        lines:
+        - {text: 'data snapshot, code, config', reveal: records}
+        - {text: attempt number, reveal: saving}
+        - {text: latest committed checkpoint, reveal: saving}
+        - {text: 'next batch, both seeds', reveal: resume}
+        - {text: batches left out, reveal: health}
+    - {id: workers, label: Workers, kind: worker, lane: write, layer: 3, note: train the model, hover: 'The machines of the run, every rank of the job'}
+    - {id: spares, label: Spares, kind: worker, lane: read, layer: 3, reveal: recovery, note: ready to step in, hover: 'Machines placed with the run and kept warm, ready to take a dead machine''s ranks'}
+    - {id: data, label: Data snapshot, kind: storage, layer: 4, note: 'the training data, fixed', hover: 'A pinned, read-only copy of the training data, with an id'}
+    - id: ckpt
+      label: Checkpoints
+      kind: storage
+      layer: 4
+      reveal: saving
+      note: saved progress
+      hover: 'An object store holding the shards of every checkpoint'
+      compartments:
+      - title: each checkpoint
+        lines:
+        - {text: 'shards, named by step and attempt', reveal: saving}
+        - {text: 'one list of them, written last', reveal: saving}
+        - {text: 'one an hour, kept for going back', reveal: health}
+    - {id: metrics, label: Run metrics, kind: database, layer: 4, reveal: recovery, note: how each machine does, hover: 'Heartbeats, the step time of every rank, the loss and the gradient norm'}
+    edges:
+    - {from: researcher, to: api, label: sends a run}
+    - {from: api, to: registry, label: records the run, reveal: records}
+    - {from: api, to: scheduler, label: asks for every machine}
+    - {from: api, to: controller, label: hands the run over, reveal: launch}
+    - {from: scheduler, to: workers, label: places the run}
+    - {from: scheduler, to: spares, label: keeps spares ready, reveal: recovery}
+    - {from: controller, to: workers, label: starts and stops them, reveal: launch}
+    - {from: controller, to: spares, label: swaps one in, reveal: recovery}
+    - {from: controller, to: registry, label: notes where the run stands, reveal: launch}
+    - {from: controller, to: ckpt, label: makes a save count, reveal: saving}
+    - {from: controller, to: metrics, label: watches, reveal: recovery}
+    - {from: workers, to: data, label: reads its slice each step}
+    - {from: workers, to: ckpt, label: writes their shards, reveal: saving}
+    - {from: workers, to: metrics, label: sends beats and step times, reveal: recovery}
+    - {from: spares, to: ckpt, label: loads the shards, reveal: recovery}
+    - {from: spares, to: metrics, label: sends recomputed sums, reveal: health}
+
+- id: start
+  form: sequence
+  title: Starting a run
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: researcher, of: diagram}
+    - {id: api, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: workers, of: diagram}
+    messages:
+    - {from: researcher, to: api, label: submit, detail: 'The researcher submits the run: the data snapshot id, the code version and the config.'}
+    - {from: api, to: registry, label: record, detail: 'The API records the run and its lineage, as attempt one. Only its attempt and its state change later.'}
+    - {from: api, to: scheduler, label: reserve, detail: 'The API asks for every machine of the run and its spares, as one request.'}
+    - {from: scheduler, to: workers, label: reserve, detail: 'The scheduler reserves {{machines}} on one network block, plus the spares, and starts nothing yet.'}
+    - {from: scheduler, label: all or none, detail: 'Once every machine is reserved, the placement commits as one. If any is still missing at the timeout, every reservation is released, so no half placement holds machines.'}
+    - {from: scheduler, to: api, label: placed, reply: true, detail: 'The placement goes back to the API: which machine runs which ranks, and which machines are spares.'}
+    - {from: api, to: controller, label: start run, detail: 'The API starts the run controller with the run id and the placement.'}
+    - {from: controller, to: workers, label: start, detail: 'The controller starts every rank with the run id, the attempt number and its place in the layout: its slice of each layer, its pipeline stage and its copy.'}
+    - {from: workers, to: controller, label: ready, reply: true, detail: 'Each rank loads the starting weights, joins its collective groups and reports ready.'}
+    - {from: controller, to: api, label: running, reply: true, detail: 'Once all {{accelerators}} report ready, the run takes its first step.'}
+    - {from: api, to: researcher, label: run id, reply: true, detail: 'The researcher gets the run id and follows the run by it.'}
+
+- id: step
+  form: sequence
+  title: One step and one checkpoint
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: data, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: metrics, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: ckpt, of: diagram}
+    - {id: registry, of: diagram}
+    frames:
+    - {id: at-a-checkpoint, label: at a checkpoint step}
+    messages:
+    - {from: workers, to: data, label: read, detail: 'Each copy reads its slice of the batch from the pinned snapshot. The slice is worked out from the step number and the data seed, so it never depends on what was read before.'}
+    - {from: data, to: workers, label: tokens, reply: true, detail: 'The tokens come back, {{batch_tokens}} across the whole step.'}
+    - {from: workers, label: 'step, sync', detail: 'Every rank runs its part of the forward and backward pass. Gradients are reduced across the copies in about {{dp_sync_s}}, overlapped with the backward pass, and each copy updates its own slice of the optimizer state.'}
+    - {from: workers, to: metrics, label: stats, async: true, detail: 'Each rank sends its heartbeat, its step time, the loss and the gradient norm. Nobody waits for this.'}
+    - {from: workers, label: copy out, frame: at-a-checkpoint, detail: 'At a checkpoint step, after the update, each accelerator copies its {{opt_per_chip}} slice to its machine''s own memory in {{snapshot_s}}, then trains on.'}
+    - {from: workers, to: ckpt, label: shards, async: true, frame: at-a-checkpoint, detail: 'In the background, each machine writes its shards under new names keyed by step and attempt, each with a checksum. The whole checkpoint, {{ckpt_bytes}}, takes about {{write_s}}.'}
+    - {from: workers, to: controller, label: done, frame: at-a-checkpoint, detail: 'Each machine reports its shard names and checksums.'}
+    - {from: controller, to: ckpt, label: commit, frame: at-a-checkpoint, detail: 'With every shard in, the controller writes the manifest last: shard names, checksums, the step, the data position and the seeds. Until it exists, the checkpoint does not count.'}
+    - {from: controller, to: registry, label: latest, frame: at-a-checkpoint, detail: 'It records the checkpoint as the latest committed one. A load test on a spare later marks the hourly ones tested.'}
+
+- id: recover
+  form: sequence
+  title: A machine dies mid-run
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: metrics, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: spares, of: diagram}
+    - {id: ckpt, of: diagram}
+    messages:
+    - {from: metrics, to: controller, label: silent, detail: 'A machine''s heartbeats stop arriving and the run''s step stops too, or a collective has waited past its timeout. The controller learns it within seconds.'}
+    - {from: controller, to: workers, label: stop all, detail: 'It stops every rank, since a synchronous step can''t go on with one missing.'}
+    - {from: controller, to: registry, label: attempt, detail: 'It raises the run''s attempt number. Anything an earlier attempt still sends is refused by that number.'}
+    - {from: registry, to: controller, label: latest, reply: true, detail: 'The registry gives back the latest committed checkpoint: its step, its data position and where its shards are.'}
+    - {from: controller, to: spares, label: swap in, detail: 'A warm spare from the run''s own placement takes the dead machine''s ranks. The dead machine goes to repair, and the scheduler returns it to the pool once fixed.'}
+    - {from: spares, to: ckpt, label: load, detail: 'The spare loads the shards of its ranks and checks each checksum.'}
+    - {from: workers, to: ckpt, label: load, detail: 'Every other rank loads its own shards from the same checkpoint. Relaunch and load together take about {{restart_s}}.'}
+    - {from: spares, to: controller, label: ready, reply: true, detail: 'The new machine reports ready.'}
+    - {from: workers, to: controller, label: ready, reply: true, detail: 'So does every other rank.'}
+    - {from: controller, to: workers, label: resume, detail: 'Training resumes at the checkpoint''s step and data position, under the new attempt number.'}
+
+- id: memory
+  form: chart
+  title: 'One accelerator''s memory, to scale'
+  reveal:
+  - {id: parts, role: answer, label: what one accelerator holds}
+  - {id: whole, role: answer, label: with nothing split across copies}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Memory on one accelerator, value: '{{hbm_bytes}}'}
+      - {label: Weights and gradients, value: '{{wg_per_chip}}', tone: accent}
+      - {label: 'Optimizer state, its share', value: '{{opt_per_chip}}', tone: accent}
+      - {label: Activations and buffers, value: '{{act_bytes}}', tone: accent}
+      - {label: Left free, value: '{{mem_left}}', tone: good}
+      - {label: Needed if optimizer state were whole, value: '{{mem_unsharded}}', tone: bad, reveal: whole}
+
+- id: registry
+  form: network
+  title: What the run registry keeps
+  caption: 'Runs, their committed checkpoints and the data left out, with example rows'
+  reveal:
+  - {id: runs, role: answer, label: a run and its lineage}
+  - {id: checkpoints, role: answer, label: what each checkpoint records}
+  - {id: skipped, role: answer, label: data left out on purpose}
+  network:
+    style: tables
+    nodes:
+    - id: runs
+      label: runs
+      note: 'One row per run. Only its attempt and its state change after it starts.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The run}
+        - {text: snapshot_id, sub: text, note: 'The pinned, read-only data it trains on'}
+        - {text: code_version, sub: text, note: The training code it runs}
+        - {text: config_id, sub: text, note: 'Layout, batch, seeds and learning rate'}
+        - {text: attempt, sub: int, note: 'Raised at every restart; older attempts are refused'}
+        - {text: state, sub: text, note: 'placing, running, recovering or done'}
+      - title: example rows
+        columns: [run_id, snapshot_id, code_version, config_id, attempt]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', '{{given.snapshots[0]}}', '{{given.code_versions[0]}}', '{{given.configs[0]}}', '{{given.attempts[1]}}']
+        - cells: ['{{given.run_ids[1]}}', '{{given.snapshots[1]}}', '{{given.code_versions[1]}}', '{{given.configs[1]}}', '{{given.past_attempts}}']
+    - id: checkpoints
+      label: checkpoints
+      note: 'A row is written only once the manifest exists. The object store holds the shards.'
+      reveal: checkpoints
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: runs.run_id, note: The run}
+        - {text: step, sub: bigint, badge: pk, note: Steps done when it was taken}
+        - {text: attempt, sub: int, note: The attempt that wrote it}
+        - {text: manifest_key, sub: text, note: 'Where its manifest is, with shard names and checksums'}
+        - {text: data_step, sub: bigint, note: The batch the loader reads next}
+        - {text: seeds, sub: text, note: 'Data order, then model randomness'}
+        - {text: state, sub: text, note: 'committed, tested or bad'}
+      - title: example rows
+        columns: [step, attempt, manifest_key, data_step, seeds]
+        lines:
+        - cells: ['{{given.steps[0]}}', '{{given.attempts[0]}}', '{{given.commit_keys[0]}}', '{{given.steps[0]}}', '{{given.seeds[0]}}, {{given.seeds[1]}}']
+        - cells: ['{{given.steps[1]}}', '{{given.attempts[0]}}', '{{given.commit_keys[1]}}', '{{given.steps[1]}}', '{{given.seeds[0]}}, {{given.seeds[1]}}']
+    - id: skipped
+      label: skipped_ranges
+      note: 'Batches left out after a rollback, so the data a run saw is known exactly.'
+      reveal: skipped
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: runs.run_id, note: The run}
+        - {text: from_step, sub: bigint, badge: pk, note: First batch left out}
+        - {text: to_step, sub: bigint, note: Last batch left out}
+        - {text: reason, sub: text, note: What the checks saw}
+      - title: example rows
+        columns: [run_id, from_step, to_step, reason]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', '{{given.skip_from[0]}}', '{{given.skip_to[0]}}', loss spike]
+        - cells: ['{{given.run_ids[0]}}', '{{given.skip_from[1]}}', '{{given.skip_to[1]}}', gradient norm spike]
+
+- id: failures
+  form: row
+  title: 'How often does the whole run stop?'
+  reveal:
+  - {id: machine, role: setup, label: 'one machine, and the size of the run'}
+  - {id: run, role: answer, label: the whole run}
+  - {id: spares, role: answer, label: how long the spares last}
+  row:
+    strips:
+    - label: One machine
+      cells:
+      - {text: '{{machine_mtbf_h}}', sub: between its failures}
+      - {text: '{{machines}}', sub: in the run}
+      then: Any one of them stops a synchronous step
+    - label: The whole run
+      reveal: run
+      cells:
+      - {text: '{{job_mtbf_h}}', sub: between failures of the run, tone: bad}
+      - {text: '{{failures_per_day}}', sub: 'the run''s rate', tone: bad}
+      - {text: '{{spare_cover_days}}', sub: 'free spares, none back', reveal: spares}
+
+- id: gang
+  form: row
+  title: Two jobs wait on one block of machines
+  reveal:
+  - {id: jobs, role: example, label: two jobs and the free machines}
+  - {id: grab, role: answer, label: taking machines as they free}
+  - {id: whole, role: answer, label: every machine or none}
+  data:
+    derive:
+    - {name: block_free, formula: 'held_a + held_b'}
+    - {name: wants_a, formula: 'job_need - held_a'}
+    - {name: wants_b, formula: 'job_need - held_b'}
+  row:
+    strips:
+    - label: One block and two jobs
+      cells:
+      - {text: '{{given.block_free}} machines', sub: free in the block}
+      - {text: Job A, sub: 'needs {{given.job_need}}'}
+      - {text: Job B, sub: 'needs {{given.job_need}}'}
+    - label: Each takes machines as they free
+      reveal: grab
+      cells:
+      - {text: 'A holds {{given.held_a}}', sub: 'waits for {{given.wants_a}}', tone: bad}
+      - {text: 'B holds {{given.held_b}}', sub: 'waits for {{given.wants_b}}', tone: bad}
+      then: 'Neither can start, and neither lets go'
+    - label: 'Reserve the whole gang, then commit'
+      reveal: whole
+      cells:
+      - {text: 'A reserves {{given.job_need}}', sub: commits and starts, tone: good}
+      - {text: B holds nothing, sub: waits its turn}
+      then: A reservation still short at its timeout is released whole
+
+- id: seconds
+  form: chart
+  title: Seconds that saving and restarting take
+  reveal:
+  - {id: costs, role: answer, label: a checkpoint and a restart}
+  - {id: stop, role: answer, label: if training stops to write}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Copy to the machine''s memory', value: '{{snapshot_s}}', tone: good}
+      - {label: Training time one checkpoint costs, value: '{{async_cost_s}}', tone: good}
+      - {label: One step, value: '{{step_s}}', tone: accent}
+      - {label: Writing a checkpoint, value: '{{write_s}}'}
+      - {label: Between checkpoints, value: '{{interval_s}}'}
+      - {label: Back from a failure, value: '{{restart_s}}', tone: bad}
+      - {label: Between checkpoints if training stops, value: '{{block_interval_s}}', tone: muted, reveal: stop}
+
+- id: ckpt-write
+  form: sequence
+  title: Saving one checkpoint, message by message
+  reveal:
+  - {id: pause, role: answer, label: the pause in training}
+  - {id: background, role: answer, label: writing while training goes on}
+  - {id: commit, role: answer, label: making the checkpoint count}
+  - {id: late, role: answer, label: a write from an earlier attempt}
+  sequence:
+    actors:
+    - {id: ckpt, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: old, label: Old attempt, kind: worker, reveal: late}
+    messages:
+    - {from: workers, label: copy shards out}
+    - {from: workers, label: train on}
+    - {from: workers, to: ckpt, label: 'shards, new names', async: true, reveal: background}
+    - {from: workers, to: controller, label: 'done, checksums', reveal: background}
+    - {from: controller, to: ckpt, label: 'manifest, last', reveal: commit}
+    - {from: controller, to: registry, label: latest good, reveal: commit}
+    - {from: old, to: ckpt, label: 'shard, attempt {{given.attempts[0]}}', async: true, reveal: late}
+    - {from: old, to: controller, label: 'done, attempt {{given.attempts[0]}}', reveal: late}
+    - {from: controller, to: old, label: 'refused, now {{given.attempts[1]}}', reply: true, tone: bad, reveal: late}
+
+- id: shards
+  form: row
+  title: A machine dies while a checkpoint is written
+  reveal:
+  - {id: writing, role: setup, label: one checkpoint when a machine dies}
+  - {id: loads, role: answer, label: what a restart loads}
+  row:
+    strips:
+    - label: 'Checkpoint of step {{given.steps[2]}}'
+      cells:
+      - {text: 'rank {{given.ranks[0]}}', sub: written, tone: good}
+      - {text: 'rank {{given.ranks[1]}}', sub: written, tone: good}
+      - {text: …}
+      - {text: 'rank {{given.ranks[2]}}', sub: half written, tone: bad}
+      - {text: …, sub: not started, tone: muted}
+      then: A machine dies before every shard is in
+    - label: What the restart looks for
+      reveal: loads
+      cells:
+      - {text: 'step {{given.steps[2]}}', sub: 'no manifest, never loaded', tone: muted}
+      - {text: 'step {{given.steps[1]}}', sub: manifest written last, tone: good}
+      - {text: 'step {{given.steps[0]}}', sub: 'kept, already tested'}
+      then: 'Each shard''s checksum is checked against the manifest before it loads'
+
+- id: resume
+  form: row
+  title: A machine dies between two checkpoints
+  reveal:
+  - {id: stood, role: example, label: where the run stood}
+  - {id: fresh, role: answer, label: a loader that starts afresh}
+  - {id: kept, role: answer, label: a loader that starts from the checkpoint}
+  row:
+    strips:
+    - label: The run
+      cells:
+      - {text: 'step {{given.steps[1]}}', sub: last checkpoint}
+      - {text: 'step {{given.died_at}}', sub: a machine dies, tone: bad}
+    - label: 'A fresh loader, a new seed'
+      reveal: fresh
+      cells:
+      - {text: the first batch, sub: read a second time, tone: bad}
+      - {text: a new order, sub: some examples never read, tone: bad}
+      then: 'Examples the weights already learned come back, and others are skipped'
+    - label: Position and seeds from the checkpoint
+      reveal: kept
+      cells:
+      - {text: 'batch {{given.steps[1]}}', sub: read next, tone: good}
+      - {text: 'seeds {{given.seeds[0]}}, {{given.seeds[1]}}', sub: the same order, tone: good}
+      - {text: 'steps up to {{given.died_at}}', sub: 'run again, as before'}
+      then: 'Steps after the checkpoint died with the run, so reading them again repeats nothing the weights kept'
+
+- id: step-times
+  form: row
+  title: One step across four ranks
+  reveal:
+  - {id: times, role: example, label: how long each rank works in one step}
+  - {id: effect, role: answer, label: what the slow rank does to every step}
+  - {id: action, role: answer, label: what the platform does about it}
+  row:
+    strips:
+    - label: Busy time in one step
+      cells:
+      - {text: '{{given.busy[0]}} s', sub: 'rank {{given.trace_ranks[0]}}'}
+      - {text: '{{given.busy[1]}} s', sub: 'rank {{given.trace_ranks[1]}}'}
+      - {text: '{{given.busy[2]}} s', sub: 'rank {{given.trace_ranks[2]}}'}
+      - {text: '{{given.busy[3]}} s', sub: 'rank {{given.trace_ranks[3]}}'}
+    - label: What every rank waits for
+      reveal: effect
+      cells:
+      - {text: 'step at {{given.busy[2]}} s', sub: set by the slowest, tone: bad}
+      - {text: 'rank {{given.trace_ranks[2]}}', sub: 'machine {{given.slow_machine}}', tone: bad}
+      - {text: '{{straggler_cost_h}}', sub: while it stays slow, tone: bad}
+      then: Every synchronous step runs at the pace of its slowest rank
+    - label: Found and swapped
+      reveal: action
+      cells:
+      - {text: against the median, sub: per-rank step time}
+      - {text: 'slow beyond {{straggler_breakeven_s}} more', sub: 'the swap pays, counted from now'}
+      - {text: swap at the next commit, sub: a warm spare in, tone: good}
+
+- id: spare-pool
+  form: chart
+  title: The spare pool on an ordinary day
+  reveal:
+  - {id: pool, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Spares held, value: '{{spare_machines}}'}
+      - {label: In place of machines in repair, value: '{{in_repair}}', tone: bad}
+      - {label: Checking steps, value: '{{replay_spares}}', tone: muted}
+      - {label: Free to swap in, value: '{{spare_floor}}', tone: good}
+
+- id: loss-trace
+  form: row
+  title: Four steps of a run, by the numbers
+  reveal:
+  - {id: reported, role: example, label: 'a few steps, as the run reports them'}
+  - {id: copies, role: answer, label: comparing the copies}
+  - {id: culprit, role: answer, label: the machine behind it}
+  row:
+    strips:
+    - label: Step
+      cells:
+      - {text: '{{given.health_steps[0]}}'}
+      - {text: '{{given.health_steps[1]}}'}
+      - {text: '{{given.health_steps[2]}}'}
+      - {text: '{{given.health_steps[3]}}'}
+    - label: Loss
+      cells:
+      - {text: '{{given.losses[0]}}'}
+      - {text: '{{given.losses[1]}}'}
+      - {text: '{{given.losses[2]}}'}
+      - {text: '{{given.losses[3]}}'}
+    - label: Gradient norm
+      cells:
+      - {text: '{{given.norms[0]}}'}
+      - {text: '{{given.norms[1]}}'}
+      - {text: '{{given.norms[2]}}'}
+      - {text: '{{given.norms[3]}}'}
+    - label: 'Do the copies'' weights agree?'
+      reveal: copies
+      cells:
+      - {text: 'yes', tone: good}
+      - {text: 'yes', tone: good}
+      - {text: 'no', tone: bad}
+      - {text: 'no', tone: bad}
+    - label: 'Each copy''s hash of that slice'
+      reveal: culprit
+      cells:
+      - {text: 'machine {{given.bad_machine}}', sub: differs from every other copy, tone: bad}
+      - {text: every other copy, sub: agree with each other, tone: good}
+      then: 'Swap it, and roll back to the checkpoint before step {{given.health_steps[2]}}'
+
+- id: health
+  form: network
+  title: 'Judging one step''s health'
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: signals, label: 'A step''s numbers arrive', kind: state}
+    - {id: agree, label: 'Copies agree?', kind: decision}
+    - {id: spike, label: 'Spike or not a number?', kind: decision}
+    - {id: recompute, label: 'Compare the copies'' hashes'}
+    - {id: one-bad, label: 'Only one copy differs?', kind: decision}
+    - {id: carry-on, label: Carry on, kind: end, tone: good}
+    - {id: roll-skip, label: 'Roll back, skip the batches', kind: end, tone: accent}
+    - {id: swap, label: 'Swap it, roll back', kind: end, tone: bad}
+    - {id: person, label: 'Stop, call a person', kind: end, tone: bad}
+    edges:
+    - {from: signals, to: agree}
+    - {from: agree, to: spike, label: 'yes'}
+    - {from: agree, to: recompute, label: 'no'}
+    - {from: spike, to: carry-on, label: 'no'}
+    - {from: spike, to: roll-skip, label: 'yes'}
+    - {from: recompute, to: one-bad}
+    - {from: one-bad, to: swap, label: 'yes'}
+    - {from: one-bad, to: person, label: 'no'}
+
+- id: rollback-span
+  form: chart
+  title: How far back a rollback reaches
+  reveal:
+  - {id: reach, role: answer}
+  chart:
+    x: {kind: number, label: hours before the fault is found}
+    bands:
+    - id: unchecked
+      label: Since the last clean check
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{sweep_h}}', label: one sweep}
+    - id: thrown
+      label: Thrown away
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{rollback_lost_h}}', label: back to a kept checkpoint}
+
+- id: ckpt-test
+  form: sequence
+  title: Testing an hourly checkpoint
+  reveal:
+  - {id: read, role: answer, label: a spare reads it back}
+  - {id: mark, role: answer, label: marking it tested}
+  sequence:
+    actors:
+    - {id: controller, of: diagram}
+    - {id: spares, of: diagram}
+    - {id: ckpt, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: controller, to: spares, label: 'test step {{given.steps[0]}}'}
+    - {from: spares, to: ckpt, label: 'reads {{given.commit_keys[0]}}'}
+    - {from: spares, label: every checksum matches}
+    - {from: spares, label: rebuilds one stage's weights, reveal: mark}
+    - {from: spares, to: controller, label: same as the workers had, reply: true, tone: good, reveal: mark}
+    - {from: controller, to: registry, label: 'step {{given.steps[0]}} tested', reveal: mark}
+
+- id: notice
+  form: sequence
+  title: A machine is due to be taken away
+  reveal:
+  - {id: save, role: answer, label: saving at once}
+  - {id: swap, role: answer, label: swapping at the commit}
+  sequence:
+    actors:
+    - {id: workers, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: ckpt, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: spares, of: diagram}
+    messages:
+    - {from: workers, to: controller, label: '{{given.notice_machine}} goes soon'}
+    - {from: controller, to: workers, label: 'save at step {{given.notice_step}}'}
+    - {from: workers, to: ckpt, label: shards, async: true}
+    - {from: workers, to: controller, label: 'done, checksums'}
+    - {from: controller, to: ckpt, label: make it count}
+    - {from: controller, to: registry, label: 'attempt up, latest {{given.notice_step}}', reveal: swap}
+    - {from: controller, to: spares, label: 'take {{given.notice_machine}}''s ranks', reveal: swap}
+    - {from: spares, to: ckpt, label: 'load {{given.notice_step}}', reveal: swap}
+    - {from: workers, to: ckpt, label: 'load {{given.notice_step}}', reveal: swap}
+    - {from: controller, to: workers, label: 'resume at {{given.notice_step}}', tone: good, reveal: swap}
+
+- id: rollback
+  form: sequence
+  title: A check names a machine that computes wrong
+  reveal:
+  - {id: found, role: answer, label: the check and a second look}
+  - {id: back, role: answer, label: going back and going on}
+  sequence:
+    actors:
+    - {id: spares, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ckpt, of: diagram}
+    messages:
+    - {from: spares, to: controller, label: '{{given.bad_machine}} differs', tone: bad}
+    - {from: controller, to: spares, label: check on another spare}
+    - {from: spares, to: controller, label: 'differs again', reply: true, tone: bad}
+    - {from: controller, to: workers, label: stop all, reveal: back}
+    - {from: controller, to: registry, label: 'attempt up, {{given.rollback_step}}', reveal: back}
+    - {from: controller, to: spares, label: 'take {{given.bad_machine}}''s ranks', reveal: back}
+    - {from: spares, to: ckpt, label: 'load {{given.rollback_step}}', reveal: back}
+    - {from: workers, to: ckpt, label: 'load {{given.rollback_step}}', reveal: back}
+    - {from: controller, to: workers, label: same batches again, tone: good, reveal: back}
+
+- id: handover
+  form: sequence
+  title: The controller dies mid-save
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: workers, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ckpt, of: diagram}
+    messages:
+    - {from: workers, to: ckpt, label: 'half of step {{given.steps[2]}}', async: true}
+    - {from: controller, label: dies, tone: bad}
+    - {from: workers, label: keep training}
+    - {from: controller, to: registry, label: 'standby, newer term'}
+    - {from: registry, label: 'refuses old writes'}
+    - {from: registry, to: controller, label: 'latest: {{given.steps[1]}}', reply: true, tone: good}
+    - {from: controller, to: ckpt, label: 'clears stray shards'}
+
+- id: switch-down
+  form: sequence
+  title: A leaf switch goes down
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: controller, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: spares, of: diagram}
+    - {id: ckpt, of: diagram}
+    frames:
+    - {id: back-in-minutes, label: the switch comes back in minutes}
+    - {id: stays-down, label: the switch stays down}
+    messages:
+    - {from: controller, label: 'a whole copy goes silent', tone: bad}
+    - {from: controller, label: finds the shared switch}
+    - {from: controller, to: workers, label: stop all}
+    - {from: controller, to: registry, label: 'attempt up'}
+    - {from: controller, to: workers, label: 'resume at {{given.steps[1]}}', frame: back-in-minutes, tone: good}
+    - {from: controller, to: spares, label: 'take its ranks', frame: stays-down}
+    - {from: spares, to: ckpt, label: 'load {{given.steps[1]}}', frame: stays-down}
+    - {from: controller, to: workers, label: 'resume at {{given.steps[1]}}', frame: stays-down, tone: good}
+
+- id: slow-store
+  form: sequence
+  title: The store slows and a save is skipped
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: workers, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: ckpt, of: diagram}
+    messages:
+    - {from: workers, to: ckpt, label: 'step {{given.steps[1]}}, writing', async: true}
+    - {from: controller, label: '{{given.steps[2]}} due, last not done'}
+    - {from: controller, to: workers, label: 'skip this save'}
+    - {from: workers, label: keep training}
+    - {from: ckpt, to: controller, label: the write ends, reply: true}
+    - {from: controller, to: ckpt, label: makes it count}
+    - {from: controller, label: 'latest save is older', tone: bad}

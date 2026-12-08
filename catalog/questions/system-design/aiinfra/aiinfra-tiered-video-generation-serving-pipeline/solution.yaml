@@ -1,0 +1,105 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters of the video model, value: 10000000000, unit: params}
+    - {id: bytes_per_param, label: Bytes a parameter at 16 bits, value: 2, unit: bytes}
+    - {id: layers, label: Layers of the model, value: 48, unit: layers}
+    - {id: model_dim, label: Width of the model, value: 4096}
+    - {id: flops_per_param, label: Operations per parameter for each token of one pass, value: 2}
+    - {id: attn_mults, label: 'Products in attention that grow with the square of the tokens, scores and sums', value: 2}
+    - {id: peak_flops, label: 'Dense 16-bit compute of one accelerator, round', value: 990000000000000, unit: flops/s}
+    - {id: mfu, label: Model flops utilisation reached on a pass of thousands of tokens, value: 0.4}
+    - {id: accel_mem, label: High-bandwidth memory of one accelerator, value: 80000000000, unit: bytes}
+    - {id: accels_per_machine, label: Accelerators in one machine, value: 8, unit: accelerators}
+    - {id: seq_par_eff, label: 'Share of compute a final keeps when a machine''s accelerators split its tokens', value: 0.85}
+    - {id: final_height, label: Height of a final clip, value: 720, unit: pixels}
+    - {id: final_width, label: Width of a final clip, value: 1280, unit: pixels}
+    - {id: final_frames, label: 'Frames in a final clip, five seconds of it', value: 120, unit: frames}
+    - {id: preview_scale, label: 'What a preview divides each side and the frame rate by', value: 2}
+    - {id: pixels_per_token, label: 'Pixels one latent token stands for: sixteen by sixteen, over four frames', value: 1024, unit: pixels}
+    - {id: save_bytes_per_token, label: 'Bytes saved per latent token: its latent numbers, two copies at 32 bits', value: 512, unit: bytes}
+    - {id: preview_steps, label: Denoising steps of a preview, value: 8, unit: steps}
+    - {id: fast_steps, label: Denoising steps of a preview in the fast mode used under load, value: 4, unit: steps}
+    - {id: final_steps, label: 'Denoising steps of a final, from the accepted preview''s latents', value: 30, unit: steps}
+    - {id: final_decode_s, label: Accelerator time to decode a final's latents into frames, value: 30, unit: accel-s}
+    - {id: peak_previews, label: Previews asked for each second at the daily peak, value: 20, unit: previews/s}
+    - {id: accept_share, label: Share of previews that people accept for a final, value: 0.1}
+    - {id: big_batch, label: Renders one customer sends at once for a campaign, value: 400, unit: renders}
+    - {id: target_util, label: Share of each tier's accelerators we plan to keep busy at the peak, value: 0.8}
+    - {id: price, label: 'Price of one accelerator-hour, round', value: 2.5, unit: '$'}
+    - {id: spike_factor, label: A sudden spike over the usual peak, value: 4, unit: x}
+    - {id: spike_s, label: How long the spike lasts, value: 900, unit: s}
+    - {id: extra_machines, label: 'Machines more the capacity source can give in a spike, after the lead time', value: 60, unit: machines}
+    - {id: scale_lead_s, label: 'Time from asking for more machines to their first clip, models loaded', value: 600, unit: s}
+    - {id: machine_mtbf_h, label: Mean time between failures of one machine, value: 1000, unit: hours}
+    - {id: lease_s, label: Time a machine may go silent before its work is handed out again, value: 30, unit: s}
+  formulas:
+    - {id: weight_bytes, label: Memory one model's weights take, formula: 'params * bytes_per_param', unit: bytes}
+    - {id: mem_free, label: 'Memory left on an accelerator holding the preview and final models', formula: 'accel_mem - weight_bytes - weight_bytes', unit: bytes, aside: true}
+    - {id: final_tokens, label: Latent tokens in a final clip, formula: 'final_frames * final_height * final_width / pixels_per_token', unit: tokens}
+    - {id: preview_tokens, label: 'Latent tokens in a preview, smaller each side and in time', formula: 'final_tokens / (preview_scale * preview_scale * preview_scale)', unit: tokens}
+    - {id: attn_final, label: 'Attention''s work over the weights'' work, one pass of a final', formula: 'attn_mults * layers * model_dim * final_tokens / params', unit: x}
+    - {id: attn_preview, label: 'Attention''s work over the weights'' work, one pass of a preview', formula: 'attn_mults * layers * model_dim * preview_tokens / params', unit: x}
+    - {id: final_pass_s, label: 'Accelerator time for one denoising step of a final, weights and attention', formula: 'flops_per_param * (params * final_tokens + attn_mults * layers * model_dim * final_tokens * final_tokens) / (peak_flops * mfu)', unit: accel-s}
+    - {id: preview_step_s, label: Accelerator time for one denoising step of a preview, formula: 'flops_per_param * (params * preview_tokens + attn_mults * layers * model_dim * preview_tokens * preview_tokens) / (peak_flops * mfu)', unit: accel-s}
+    - {id: preview_s, label: Accelerator time for one preview, formula: 'preview_steps * preview_step_s + final_decode_s / (preview_scale * preview_scale * preview_scale)', unit: accel-s}
+    - {id: fast_s, label: Accelerator time for one preview in the fast mode, formula: 'fast_steps * preview_step_s + final_decode_s / (preview_scale * preview_scale * preview_scale)', unit: accel-s}
+    - {id: final_accel_s, label: 'Accelerator time for one final, every step and the decode', formula: 'final_steps * final_pass_s + final_decode_s', unit: accel-s}
+    - {id: final_held_s, label: 'Accelerator time a final holds, split over one machine', formula: 'final_accel_s / seq_par_eff', unit: accel-s}
+    - {id: final_wall_s, label: 'Time a final takes on one machine, start to end', formula: 'final_held_s / accels_per_machine', unit: s}
+    - {id: step_wall_s, label: Time one step of a final takes on one machine, formula: 'final_pass_s / (seq_par_eff * accels_per_machine)', unit: s}
+    - {id: final_over_preview, label: A final against a preview in accelerator time, formula: 'final_held_s / preview_s', unit: x, aside: true}
+    - {id: preview_cost, label: Cost of one preview, formula: 'preview_s * price / HOUR', unit: '$'}
+    - {id: final_cost, label: Cost of one final, formula: 'final_held_s * price / HOUR', unit: '$'}
+    - {id: kept_cost, label: 'Cost of one kept clip, its final and the previews behind it', formula: 'final_cost + preview_cost / accept_share', unit: '$'}
+    - {id: provisioned_cost, label: 'Cost of one kept clip with the idle headroom paid for, at the peak', formula: 'kept_cost / target_util', unit: '$', aside: true}
+    - {id: all_final_cost, label: 'Cost of one kept clip if every prompt were made at full quality', formula: 'final_cost / accept_share', unit: '$', aside: true}
+    - {id: final_rate, label: Finals asked for each second at the peak, formula: 'peak_previews * accept_share', unit: finals/s}
+    - {id: preview_need, label: Accelerators previews keep busy at the peak, formula: 'peak_previews * preview_s', unit: accelerators}
+    - {id: render_need, label: Accelerators finals keep busy at the peak, formula: 'final_rate * final_held_s', unit: accelerators}
+    - {id: preview_machines, label: Machines kept for previews with headroom, formula: 'ceil(preview_need / (accels_per_machine * target_util))', unit: machines, aside: true}
+    - {id: preview_accels, label: Accelerators kept for previews with headroom, formula: 'preview_machines * accels_per_machine', unit: accelerators}
+    - {id: render_machines, label: Machines kept for finals with headroom, formula: 'ceil(render_need / (accels_per_machine * target_util))', unit: machines}
+    - {id: fleet_accels, label: Accelerators in the whole pool, formula: 'preview_accels + render_machines * accels_per_machine', unit: accelerators, aside: true}
+    - {id: render_capacity, label: Finals the render machines finish each second, formula: 'render_machines * accels_per_machine / final_held_s', unit: finals/s}
+    - {id: free_every, label: How often some render machine frees up, formula: 'final_wall_s / render_machines', unit: s}
+    - {id: fifo_delay, label: 'Wait added for everyone behind one customer''s campaign, first come first served', formula: 'big_batch * free_every', unit: s, aside: true}
+    - {id: spike_preview_need, label: Accelerators previews need during the spike, formula: 'peak_previews * spike_factor * preview_s', unit: accelerators, aside: true}
+    - {id: spike_fast_need, label: 'Accelerators previews need during the spike, fast mode', formula: 'peak_previews * spike_factor * fast_s', unit: accelerators, aside: true}
+    - {id: borrow_cap, label: 'Render machines previews may borrow: the render fleet''s headroom', formula: 'floor(render_machines - render_need / accels_per_machine)', unit: machines}
+    - {id: preview_reach, label: Accelerators previews can use with every machine they may borrow, formula: 'preview_accels + borrow_cap * accels_per_machine', unit: accelerators, aside: true}
+    - {id: preview_lag, label: 'Wait for a full preview as the spike ends, borrowing capped', formula: '(spike_preview_need - preview_reach) * spike_s / preview_reach', unit: s}
+    - {id: borrow_fast, label: 'Render machines previews borrow in the spike, fast mode, at the planned use', formula: 'ceil((spike_fast_need / target_util - preview_accels) / accels_per_machine)', unit: machines}
+    - {id: spike_backlog, label: 'Finals waiting as the spike ends, with fast previews and the extra machines', formula: '(spike_factor*final_rate - render_capacity)*spike_s + (borrow_fast * spike_s - extra_machines * (spike_s - scale_lead_s)) * accels_per_machine / final_held_s', unit: finals, aside: true}
+    - {id: spike_wait, label: 'Wait of a final accepted as the spike ends, if demand falls to the usual peak', formula: 'spike_backlog / (render_capacity + extra_machines * accels_per_machine / final_held_s - final_rate)', unit: s}
+    - {id: spike_wait_none, label: 'Wait for that final if no extra machines came', formula: '(spike_backlog + extra_machines * accels_per_machine / final_held_s * (spike_s - scale_lead_s)) / (render_capacity - final_rate)', unit: s, aside: true}
+    - {id: end_fast, label: When that final starts with fast previews, formula: 'spike_s + spike_wait', unit: s, aside: true}
+    - {id: pool_mtbf_h, label: Mean time between machine failures in the pool, formula: 'machine_mtbf_h / (render_machines + preview_machines)', unit: hours}
+    - {id: save_bytes, label: 'A final''s saved progress after one step', formula: 'final_tokens * save_bytes_per_token', unit: bytes}
+    - {id: in_flight, label: Finals running at once at the peak, formula: 'final_rate * final_wall_s', unit: finals}
+    - {id: store_rate, label: Saved progress the object store takes at the peak, formula: 'in_flight * save_bytes / step_wall_s', unit: bytes/s}
+    - {id: commits_per_s, label: Step commits a second to the job store at the peak, formula: 'in_flight / step_wall_s', unit: commits/s}
+    - {id: starts_per_s, label: Starts of clips a second at the peak, formula: 'peak_previews + final_rate', unit: starts/s, aside: true}
+    - {id: kept_bytes, label: 'Latents of every preview made in a day at the peak rate, an upper bound', formula: 'peak_previews * DAY * preview_tokens * save_bytes_per_token', unit: bytes, aside: true}
+    - {id: restart_day, label: 'Cost a day of restarting each failed final from its first step', formula: 'DAY / (pool_mtbf_h * HOUR) * final_held_s / 2 * price / HOUR', unit: '$/day', aside: true}
+rubric:
+  strong:
+    - Works out a clip's latent tokens from frames and resolution, shows attention's square growth makes a final many times a preview, and turns both into accelerator-seconds and dollars
+    - Sizes both tiers from the share of previews accepted, with headroom, and says previews are a small part of the pool but all of the people waiting
+    - Shares the pool by accelerator-seconds per customer, charged when work starts, with previews ahead and renders paused only at a step boundary
+    - Meets a spike with a wait shown at admission, borrowed render machines, a cheaper preview mode, and scale-up sized against its lead time
+    - Saves a final's latents after every step, fences every write by an attempt number, bills only committed steps, and never shows progress going back
+  weak:
+    - Sizes the pool by requests a second, or scales cost in line with pixels and forgets attention
+    - Gives previews and renders separate fixed fleets that can't lend to each other
+    - Shares by number of requests, so a render counts the same as a preview
+    - Restarts a failed render from the beginning, or lets a late worker's output or bill count
+    - Promises a wait time it has no way to estimate, or hides a spike behind silent queues
+commonMistakes:
+  - Counting a final as the preview times its extra pixels, with no square term for attention, so finals come out several times too cheap
+  - Planning finals from previews made, not from the share accepted, so the render fleet is off by the acceptance rate
+  - Fair queues counted in requests, so a customer of renders gets many times the hardware of a customer of previews
+  - Charging a customer's share only when a render finishes, so a campaign takes every machine that frees for a whole render's time
+  - Preempting a render mid-step, or with nothing saved, so the paused work is lost and done again
+  - Resuming on a new machine while the old one may still write, with nothing to refuse its late step or its bill
+vocabulary: [latent token, denoising step, guidance, sequence split, accelerator-seconds, acceptance share, weighted fair queue, virtual time, step boundary, preemption, admission control, fast preview, scale-up lead time, attempt number, saved progress, lease]

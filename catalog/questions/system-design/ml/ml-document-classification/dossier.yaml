@@ -1,0 +1,272 @@
+schema: 1
+scale:
+  - "About {{documents_per_day}} arrive each day: {{average_docs_s}} on average and {{peak_docs_s}} at peak."
+  - "{{scanned_docs_day}} are scanned, giving {{pages_per_day}} to OCR and {{peak_ocr_work}} of peak extraction work."
+  - "Routing may complete asynchronously within {{completion_budget}}. An average scanned document has {{document_work_ms}} of serial extraction and scoring work."
+  - "There are {{label_count}} in the approved taxonomy. The audit writes {{prediction_bytes_day}} and keeps {{audit_bytes}} online for {{audit_days}}."
+  - "At the expected review share, routes plus representative samples are {{total_reviews_per_day}} and need {{total_reviewer_days}}."
+  - "At a {{review_spike_percent}} spike, routes plus representative samples are {{total_review_spike_day}} and need {{reviewer_spike_days}}."
+clarifications:
+  - question: What is the business outcome?
+    answer: Reduce manual sorting without silently putting an important document in the wrong folder. A document may be routed to more than one approved folder.
+  - question: Which documents and inputs are in scope?
+    answer: Scanned PDFs and plain text. The storage system already owns originals and permissions; this system receives permitted text, page references and extraction quality.
+  - question: How quickly must it finish?
+    answer: Most documents may complete asynchronously within {{completion_budget}}. The upload response may say that routing is pending.
+  - question: How large is the incoming flow?
+    answer: About {{documents_per_day}} arrive on a usual day, with {{peak_docs_s}} at peak. About {{scanned_percent}} are scanned.
+  - question: How many folders are there, and may a document use more than one?
+    answer: There are about {{label_count}} in the approved taxonomy. Labels can overlap, and the folder meanings change occasionally.
+    figures: [label-case:document]
+  - question: Which folders are most dangerous to misroute?
+    answer: Legal and financial folders. They need {{high_risk_precision}} before automatic routing; ordinary folders need {{general_precision}}.
+  - question: What labels exist today?
+    answer: Reviewer corrections are the strongest labels. Some downstream folder moves are deliberate, but temporary moves and obsolete folders must be filtered out.
+  - question: Can a person review documents?
+    answer: Yes, but the team has finite capacity. At the assumed share, the queue is near {{reviews_per_day}}.
+  - question: Can a new model change live routing immediately?
+    answer: No. It may score documents beside the serving version first, then start with a safe subset and reviewed samples.
+  - question: Should this design extract invoice fields or interpret legal terms?
+    answer: No. It routes documents; field extraction, approval workflow and legal interpretation are separate work.
+approaches:
+  - id: rules-only
+    name: Keywords and a review folder
+    idea: Use language-aware keywords and explicit folder rules. Send anything that does not match clearly to review.
+    keyInsight: A necessary baseline and fallback. It is transparent, but wording, OCR errors and new templates make it incomplete.
+    commonMistakes:
+      - Calling a long list of words a substitute for a measured model
+  - id: one-folder
+    name: One class for every document
+    idea: Train a classifier to choose the single most likely folder and put every document there.
+    keyInsight: It looks simple, but it denies the stated case where several folders are legitimate and hides uncertainty behind a forced winner.
+    commonMistakes:
+      - Choosing the class with the largest score even when the action should be review
+  - id: evidence-led-routing
+    name: Text evidence, several folder scores and review
+    idea: Parse text or OCR it into page-linked chunks, score each valid folder, apply risk-specific action rules, and send uncertain or unreadable documents to review. Train from cleaned reviewed decisions, then release through held-out checks and a safe subset.
+    keyInsight: The label structure follows the business taxonomy, while the action follows the harm of being wrong and the evidence available for that document.
+    strong: true
+    commonMistakes:
+      - Treating old folder moves as labels without checking why they happened
+      - Setting one action cutoff without measuring its queue
+wrongApproaches:
+  - id: forced-winner
+    idea: Pick the folder with the largest score and always route there.
+    whyWrong: A document can have more than one correct label, and the score leader can still be below the safety requirement for its folder.
+    counterexample: One document contains an invoice and changed contract terms, while the score for a legal folder is not strong enough to route automatically.
+    probe: Here is one document with two subjects and a risky third score. Which folders do you route, and which do you hold?
+    figures: [label-case]
+  - id: old-moves-truth
+    idea: Train on every historical folder move as though it were a reviewed label.
+    whyWrong: Some moves are temporary, accidental or attached to a folder whose meaning has changed. The resulting model learns those errors at scale.
+    counterexample: A broad old folder later splits into two meanings, but every old document is renamed to only one of them.
+    probe: A folder changes meaning. Which old documents can supervise the new one?
+    figures: [taxonomy-change]
+  - id: single-cutoff
+    idea: Automatically route every label whose score is above the same cutoff.
+    whyWrong: A high-risk legal route and an ordinary invoice do not have the same cost of error, and poor extraction can make either score untrustworthy.
+    counterexample: An ordinary folder routes safely at its rule, while a similar legal score or poor page quality requires review.
+    probe: Why should the same score have the same action for every folder?
+    figures: [threshold-case]
+  - id: ocr-is-truth
+    idea: Treat OCR output as the document and route whenever text scores are high.
+    whyWrong: A key handwritten clause, a table or a badly scanned page can be wrong or absent. The model can be confidently wrong without a visible failure.
+    counterexample: The readable first page looks like an invoice, while an unreadable later page changes its terms.
+    probe: The score is high but the page that names the terms was extracted poorly. What happens?
+    figures: [long-document]
+  - id: offline-launch
+    idea: Replace the serving model as soon as average held-out F1 improves.
+    whyWrong: Averages hide rare and high-risk folders. The new action rules may overload review, and live extraction or delay can differ from the test set.
+    counterexample: The average improves because common invoices improve, while legal false routes and queue age rise.
+    probe: Your average score went up. What must pass before folders change?
+    figures: [learn]
+hints:
+  - level: 1
+    text: Can one document legitimately belong in more than one folder, and what happens when you are unsure?
+    when: They force every document into one folder or never mention review.
+  - level: 2
+    text: Where would a correct label come from, and which old moves might be misleading?
+    when: They use every historical folder as ground truth.
+  - level: 3
+    text: What information from the extraction tells you that the words may be unreliable?
+    when: They treat a scan's text as perfect or omit the original document.
+  - level: 4
+    text: Should a legal route need the same confidence as an ordinary folder?
+    when: They choose one cutoff for every label.
+  - level: 5
+    text: Could the same template or repeated scan appear on both sides of your test split?
+    when: They split individual rows at random or report only an average score.
+  - level: 6
+    text: What happens if a taxonomy rule is unavailable while extraction has already finished?
+    when: They route with stale meanings or have no operational failure plan.
+deepDives:
+  - question: What should the model predict when several folders can be right?
+    goodAnswer: >-
+      Treats each valid folder as a separate yes-or-no prediction, trained from a set of final labels rather than one winning
+      class. It records every approved label with the decision, does not infer a child folder from a vague parent, and lets
+      explicit hierarchy rules add only reviewed implications. The label set and exact-set metric expose whether combinations
+      are right, while per-folder precision and recall expose a rare failure hidden by micro averages. For the invoice,
+      amendment and middling legal case, it routes only labels whose own action rules pass and holds the legal label. If a
+      later taxonomy makes an approved child imply a parent, it records that rule and version; it still never turns a broad
+      parent score into a guessed child. A keyword baseline remains available when the learned service is unavailable.
+    push: Two child folders require the same parent, but an old parent label has no child detail. Which labels can train each child, and which can only train the parent?
+    figures: [label-case, long-document]
+  - question: How do you build training data that matches what the service saw?
+    goodAnswer: >-
+      Saves document revision, language, page references, extraction confidence, text chunks, taxonomy meaning, scores and
+      inputs as served. It joins only accepted reviewer corrections and vetted downstream changes, and separately keeps
+      {{automatic_sample_day}} because corrections alone are selected from uncertain documents. It groups duplicate hashes,
+      templates and document families before splitting a later holdout period. It excludes target leakage such as the
+      destination folder. For a template repeated across customers, a conservative family key puts all variants on one side
+      of the split and collision samples test that key. If the key is uncertain, it keeps the larger family together rather
+      than claiming a row-level result is independent. A sampled comparison of stored serving inputs with a fresh
+      reconstruction catches changes in extraction or normalization.
+    push: Your family key merges two customers' contracts. How do you check that it is not too broad before trusting the holdout?
+    figures: [pipeline, example]
+  - question: How do you decide which scores become automatic routes?
+    goodAnswer: >-
+      Measures each folder's score reliability on a held-out set and selects a per-folder action rule from precision and
+      coverage curves. High-risk folders meet {{high_risk_precision}} before routing; ordinary folders meet
+      {{general_precision}}. Poor extraction and hierarchy conflicts force review even when a score is high. It forecasts
+      the resulting queue against {{reviews_per_reviewer}}, then watches correction rate, queue age and coverage after
+      release. A rare folder without enough adjudicated examples stays review-first. If a higher cutoff improves an offline
+      precision number but turns the forecast into {{review_spike_day}}, it fails the action gate; staffing or a smaller
+      low-risk release is needed before expanding automation.
+    push: How many clean reviewed positives does the rare legal folder need before a no-error sample can support its precision promise?
+    figures: [threshold-case, label-case]
+  - question: How do you handle a folder whose meaning changes?
+    goodAnswer: >-
+      Records folder meaning with a version, maps historical labels only where the business confirms equivalent meaning, and
+      retains the original historical meaning for audit. A broad parent can remain a parent example; it cannot label a newly
+      split child. The new child begins with reviewed examples and an action that requires review until its own quality is
+      demonstrated. If a document was accepted under the old version while a new version was published, its intake version
+      fixes the policy meaning and a later correction is a new event, not a rewrite of the old decision. Release reports
+      separate errors for mapped history, new taxonomy documents and migration disagreements.
+    push: A reviewed mapping calls two old meanings equivalent, but reviewers now disagree on a sample of the mapped history. What do you change before training the child again?
+    figures: [taxonomy-change]
+  - question: How do you release and investigate this safely?
+    goodAnswer: >-
+      Gates a candidate on time-held-out quality by folder and slice, action coverage, projected review work and score
+      reliability. It then scores beside the serving model, samples changed decisions for people, and releases a safe folder
+      subset with an immediate rollback path. Each decision records model, policy and taxonomy versions, scores, action,
+      extraction quality, supporting page references and correction history. When legal corrections and queue age rise, it
+      first stops the affected policy bundle, returns those folders to review, and uses the audit to identify and reconcile
+      affected decisions. It preserves original access controls rather than copying raw documents broadly into logs. If the
+      shared extractor or policy compiler is implicated, it rolls back the whole bundle rather than only the model weights.
+    push: The model scores look normal, but the audit outbox is failing. Can automatic routing continue?
+    figures: [learn, audit-record]
+followUps:
+  - question: How do you handle a document in a language with little reviewed data?
+    goodAnswer: Route uncertain language detection to review, report quality by language with its sample size, and collect adjudicated examples before allowing automatic routes. A multilingual text encoder can share representations, but it does not remove the need for a language slice.
+  - question: What happens when OCR is unavailable?
+    goodAnswer: Keep the original safely stored and create an extraction-failure task. Plain text documents may still route through their own path; scans never become empty-text predictions.
+  - question: How do you stop a retry from making duplicate assignments?
+    goodAnswer: Intake identifies a document revision and content hash, and routing writes idempotently by document id and taxonomy version. A retry returns or updates the same decision record.
+  - question: A product team wants to add a new folder next week. What is your path?
+    goodAnswer: Define the folder's meaning and harm policy, collect reviewed examples, create a versioned label and keep it review-first. It gets an action rule only after its own held-out quality and queue effect are measured.
+  - question: How would you lower cost if OCR becomes the bottleneck?
+    goodAnswer: Measure by page count and document type, deduplicate before extraction where policy permits, prioritize pages that identify the document, and scale workers from queue lag. Do not skip pages whose content can change a high-risk route.
+rubric:
+  - dimension: framing
+    strong: Defines safe routing as correct multi-label action with a review path, asks which mistakes are costly, and separates model quality from operating outcomes and guardrails.
+    weak: Starts with a model, forces one folder, or calls average accuracy success without asking about harm.
+  - dimension: dataAndFeatures
+    strong: Explains how reviewed decisions become labels, rejects misleading historical moves, groups duplicates and document families in splits, preserves extraction quality and page references, and avoids target leakage.
+    weak: Treats all folder moves or OCR text as truth, splits rows randomly, or lists features with no source or version.
+  - dimension: modelChoice
+    strong: Starts from a keyword baseline, uses text chunks and page evidence, produces independent folder scores, and explains when layout evidence is worth adding.
+    weak: Chooses one winner for every document, starts with an image model without evidence, or names a model without explaining its outputs.
+  - dimension: evaluation
+    strong: Uses per-folder precision, recall, macro F1, exact label sets, coverage and score reliability on later held-out families; reads every result by risk and data-quality slice; and stages a safe release.
+    weak: Reports one average offline score, lets duplicates cross the split, or launches without a live action and queue check.
+  - dimension: servingAndMonitoring
+    strong: Makes extraction asynchronous, routes uncertainty and extraction failure to review, has idempotent writes and rollback, records a controlled audit trail, and watches queue age, drift and corrections.
+    weak: Treats serving as a model call only, has no fallback for OCR or policy failure, or copies sensitive documents into broad logs.
+  - dimension: communication
+    strong: Leads from product harm through labels, data, actions and release; checks choices with the interviewer; and keeps the diagrams and explanation aligned.
+    weak: Gives a long model monologue, skips the business choices, or lets the board drift from the stated design.
+neverReveal:
+  - abstention
+  - calibration
+  - binary cross-entropy
+  - content hash
+  - shadow run
+safeWords:
+  - {for: abstention, say: sending an uncertain document to a person}
+  - {for: calibration, say: checking whether a score matches how often it is right}
+  - {for: binary cross-entropy, say: one yes-or-no training loss for each folder}
+  - {for: content hash, say: a stable mark for the same document contents}
+  - {for: shadow run, say: scoring beside the live system without changing folders}
+interviewerNotes: >-
+  Many candidates call this a text-classification problem and choose a model immediately. Start by asking whether folders
+  overlap and which wrong routes hurt. The strong answer makes the model predict each folder separately, but more importantly
+  turns uncertain scores and poor extraction into a review action. Spend the first six minutes on the goal, labels and scale,
+  then the next nine on how corrections become clean data. Push on old folder moves, a poor OCR page and duplicate templates.
+  In the model part, listen for a text baseline, page-linked chunks and per-folder action rules rather than a named library.
+  Keep the final six minutes for release, queue capacity, taxonomy changes and audit. Exact neural architecture matters less
+  than an answer that can be corrected safely.
+teaching:
+  intuition: >-
+    Work backwards from the harm of a wrong folder. A document may belong in several places, so the system needs several
+    decisions rather than one winner. The score is not the action: evidence quality, the folder's harm and the review queue
+    decide whether to route. Then make the data honest. Reviewed corrections are valuable, but old moves and changed folder
+    meanings are not automatic truth. Finally keep the system repairable: page references explain what to inspect, a staged
+    release limits damage, and the audit trail lets an authorized person correct a decision.
+  prerequisites:
+    - What a label, a feature and a held-out test set are
+    - Why a model score is not automatically a probability of being right
+    - The difference between precision, recall and a review queue
+    - What OCR can lose from a scanned page
+  analogies:
+    - A mail room. Some envelopes go to two teams, and an unreadable address goes to a clerk instead of a guessed desk.
+    - A filing cabinet whose labels change. A tab renamed today does not prove what every old document meant.
+  lesson:
+    - ask: A sender uploads one document. What does each part do with it, and can it end up in more than one folder?
+      goal: Follows the document part by part, from intake and the saved original through reading, scoring and the policy to its folders, and says several folders can be right while a wrong legal or financial route is the harm to avoid.
+      figures: [diagram:start]
+    - ask: One document scores high for two folders and only fair for a risky third. What happens to each?
+      goal: Routes each folder whose own rule passes and sends the risky one to a person, because folders are separate yes-or-no decisions and a forced single winner hides the uncertainty.
+      figures: [diagram:review, label-case]
+    - ask: The page that changes the terms was read badly, yet the score is high. What can the model safely say?
+      goal: Keeps page references and reading quality with the text, so a badly read page that matters sends the document to a person instead of trusting the score.
+      figures: [diagram:start, long-document]
+    - ask: A folder score is high. What else decides whether it routes?
+      goal: Chooses each folder's cutoff from held-out data to meet that folder's precision promise, stricter for legal than for invoices, with poor reading able to override a high score, and checks what the cutoff does to the review queue.
+      figures: [diagram:review, threshold-case]
+    - ask: What does each decision record keep, and why is it written in the same step as the decision?
+      goal: Names the versions, scores, action, reading quality, the page relied on and any later correction, and says the record goes to the outbox with the decision so a decision is never left untraceable.
+      figures: [diagram:audit]
+    - ask: What should count as a trustworthy training label?
+      goal: Keeps final reviewer corrections and checked deliberate moves, rejects temporary or obsolete folder moves, and stores why each label was accepted.
+      figures: [diagram:examples, pipeline:records, pipeline:labels]
+    - ask: What does one training example need to keep?
+      goal: Keeps the document and its family, the inputs exactly as served, the accepted labels and the folder meaning then in force, so training sees what serving saw.
+      figures: [diagram:examples, example, pipeline:features]
+    - ask: How do you stop repeated templates from making the held-out result look better than it is?
+      goal: Groups document families before a later-time split, so a repeat never sits on both sides, and checks samples where two families might collide.
+      figures: [diagram:examples, pipeline:labels]
+    - ask: Which labels can measure the accuracy of an automatic route at its cutoff?
+      goal: Uses a random sample of automatic routes, weighted by its chance, for route precision, since corrections only come from documents already sent to people, and keeps corrections for training and the hard cases.
+      figures: [diagram:review, threshold-case]
+    - ask: A broad folder splits into a new child. Which history can teach it?
+      goal: Lets old broad labels teach only the parent, starts the child review-first with reviewed examples, and judges each document under the folder version it got at intake.
+      figures: [diagram:start, taxonomy-change]
+    - ask: What must be true before a candidate changes live folders?
+      goal: Passes held-out checks by folder and slice, scores beside the live model without moving anything, has sampled decisions reviewed, then goes to a safe folder subset first, with model, cutoffs and folder versions released as one.
+      figures: [diagram:learn, learn]
+    - ask: A reviewer disputes a route. What can they inspect and correct?
+      goal: Names the audit data an authorized reviewer needs, the page excerpt under the original's access rules and every version, and records the correction as a new event.
+      figures: [diagram:audit, audit-record]
+    - ask: A release routes more ordinary documents, but legal corrections rise. Do you roll back everything?
+      goal: Traces the corrections to the release through the audit, sends the affected folders back to review at once, rolls back the whole release only if a shared part is to blame, and fixes routes already made one by one.
+      figures: [diagram:learn, rollback]
+    - ask: What breaks first as automation grows, and what happens when the policy service, page reading or the audit record goes down?
+      goal: Names the review queue as the first limit, and walks each outage, documents wait rather than go to an unknown folder, unreadable scans go to a person with the original, and automatic routes stop while records can't land.
+      figures: [diagram:review, policy-down, ocr-down, audit-down]
+  practiceVariants:
+    - change: The folders are mutually exclusive, but legal documents still require human approval.
+      teaches: One class can be predicted, yet the action policy and audit trail still need separate design.
+    - change: Every document is a photographed form with little usable text.
+      teaches: Layout and image evidence become the primary representation, with the same review and taxonomy controls.
+    - change: Routing must happen before a customer leaves a counter.
+      teaches: A tighter synchronous budget, early-page extraction, explicit fallback and which documents cannot be safely promised that speed.

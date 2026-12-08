@@ -1,0 +1,65 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: readers, label: People who open the feed on a usual day, value: 50000000, unit: readers}
+    - {id: loads_per_reader, label: Feed loads per reader per day, value: 8, unit: loads}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: stories_per_day, label: New stories and real updates arriving per day, value: 200000, unit: stories/day}
+    - {id: pool_days, label: How long a story stays in the pool the feed draws from, value: 2, unit: days}
+    - {id: retrieved, label: 'Candidates one build scores, sources merged and ineligible ones dropped', value: 1500, unit: stories}
+    - {id: cached_len, label: Stories kept in a reader's cached list, value: 200, unit: stories}
+    - {id: shown, label: 'Cards sent per load: the first screen and a short scroll', value: 20, unit: cards}
+    - {id: rank_ms, label: 'Time to score one story on one core, its features in hand', value: 0.1, unit: ms}
+    - {id: open_budget, label: Server time allowed for one feed load at the top percentile, value: 100, unit: ms}
+    - {id: fixed_ms, label: 'Cache read, feature batch read, rules and reply, at the top percentile', value: 30, unit: ms}
+    - {id: followed_pct, label: Share of new stories in one reader's followed topics or breaking set, value: 1, unit: '%'}
+    - {id: refresh_hours, label: 'Rebuild interval, if every reader''s feed were rebuilt on a timer', value: 0.25, unit: hours}
+    - {id: explore_pct, label: 'Share of loads with a random change, which log every story scored', value: 1, unit: '%'}
+    - {id: row_bytes, label: 'Bytes per logged card, features served included', value: 1500, unit: bytes}
+    - {id: entry_bytes, label: 'Bytes per list entry or state row: id, version, score or state, event, time', value: 64, unit: bytes}
+  formulas:
+    - {id: loads_per_day, label: Feed loads per day, formula: readers * loads_per_reader, unit: loads/day}
+    - {id: load_qps, label: Feed loads per second on average, formula: loads_per_day / DAY, unit: loads/s}
+    - {id: peak_qps, label: Feed loads per second at peak, formula: load_qps * peak_factor, unit: loads/s}
+    - {id: stories_per_hour, label: New stories per hour, formula: stories_per_day / DAY * HOUR, unit: stories/hour}
+    - {id: pool, label: Stories in the pool at one time, formula: stories_per_day * pool_days, unit: stories}
+    - {id: pool_s, label: Core time to score the whole pool for one reader, formula: pool * rank_ms / 1000, unit: s}
+    - {id: build_ms, label: Core time for one full build of a reader's list, formula: retrieved * rank_ms, unit: ms}
+    - {id: stories_since, label: 'New stories between two loads of one reader, on average', formula: stories_per_day / loads_per_reader, unit: stories}
+    - {id: fresh_scored, label: 'Of those, the ones in the reader''s topics or breaking set', formula: stories_since * followed_pct / 100, unit: stories}
+    - {id: open_scored, label: Stories scored when a feed opens, formula: cached_len + fresh_scored, unit: stories}
+    - {id: open_ms, label: Core time to score them, formula: open_scored * rank_ms, unit: ms}
+    - {id: load_ms, label: 'One load at the top percentile, scoring and the rest', formula: fixed_ms + open_ms, unit: ms}
+    - {id: most_scored, label: Most stories a load could score within its budget, formula: (open_budget - fixed_ms) / rank_ms, unit: stories}
+    - {id: build_cores, label: 'Cores busy at peak with one build per load', formula: peak_qps * build_ms / 1000, unit: cores}
+    - {id: open_cores, label: Cores busy at peak scoring at open, formula: peak_qps * open_ms / 1000, unit: cores}
+    - {id: timer_builds, label: 'Builds per day, every reader rebuilt on the timer', formula: readers * DAY / (refresh_hours * HOUR), unit: builds/day}
+    - {id: timer_ratio, label: Timer builds over builds after each load, formula: timer_builds / loads_per_day, unit: to one}
+    - {id: cache_bytes, label: Every reader's cached list, formula: readers * cached_len * entry_bytes, unit: bytes}
+    - {id: states_bytes, label: Every story's state row in the pool, formula: pool * entry_bytes, unit: bytes}
+    - {id: sent_rows, label: Cards logged per day, formula: loads_per_day * shown, unit: rows/day}
+    - {id: extra_rows, label: 'Stories scored but not sent, logged on loads with a random change', formula: loads_per_day * explore_pct / 100 * (open_scored - shown), unit: rows/day}
+    - {id: log_bytes, label: Log written per day, formula: (sent_rows + extra_rows) * row_bytes, unit: bytes}
+    - {id: all_bytes, label: 'Log per day, if every story scored were logged', formula: loads_per_day * open_scored * row_bytes, unit: bytes}
+rubric:
+  strong:
+    - Turns "worth reading" into a read of fair length for the story, with hides as a cost, and refuses clicks as the goal
+    - Makes trust a hard rule outside the model, unknown means not shown, and a removal reaches cached feeds before their next load
+    - Scores a story minutes old from what it is about, its outlet and how fast its event is spreading, not from its reads
+    - Splits the work so a load reads a cached list and scores only what is new, and shows with numbers why that loads at once
+    - Folds many versions of one event into one place on the screen, and measures variety beside reads
+    - Knows the logs hold only what the old feed showed and where, and learns from small random changes with their chances logged
+  weak:
+    - Predicts clicks, so the feed fills with headlines built to be clicked
+    - Treats harm as a feature or a penalty in the score, so a high enough score can still lift a bad story
+    - Waits for reads before a new story can rank, so breaking news arrives after it matters
+    - Rebuilds every feed on a timer, or ranks the whole pool on every load
+    - Counts every story not opened as a negative, including ones never on screen
+commonMistakes:
+  - Using clicks as the label, which rewards bait and quick returns
+  - Letting a learned score override the trust state of a story
+  - Building training features later from today's counts, so a story's later popularity leaks into why it was ranked
+  - Showing a reader ten versions of the same event, or the same unread story on every load
+  - Purging cached feeds only on the next scheduled rebuild after a story is removed
+  - Launching on one average, which heavy readers and large regions dominate
+vocabulary: [qualified read, dwell time, cold start, story cluster, candidate retrieval, embedding, multi-task ranker, re-ranking, feed cache, fail closed, position bias, selection bias, exploration, propensity, training-serving skew, guardrail metric]

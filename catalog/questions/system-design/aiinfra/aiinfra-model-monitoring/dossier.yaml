@@ -1,0 +1,250 @@
+schema: 1
+scale:
+  - 'About {{models}} are watched, each with {{profiles_per_model}}: the whole traffic and its top slices. They serve {{fleet_preds}} on average and {{peak_preds}} at peak, and the busiest makes {{busiest_preds}}.'
+  - 'Keeping at most {{sample_cap}} of each model gives {{kept_rows}}, one prediction in {{fleet_one_in}} overall and one in {{busiest_one_in}} for the busiest.'
+  - 'The kept rows come to {{kept_bytes_day}}, and {{sample_store}} held for {{retention_days}}. Logging every prediction would be {{full_bytes_day}}, and {{full_cost_per_model}} in storage alone.'
+  - 'A capped model fills {{rows_window}} in an hour, so the drift score''s noise is about {{psi_noise_busy}}, {{noise_vs_threshold}} under the limit of {{psi_threshold}}. The library''s buffer holds that many rows, {{buffer_bytes}}.'
+  - 'A steady score needs {{min_window_rows}} in a window, so a quiet model at {{slow_rate}} is checked over {{slow_window}}.'
+  - 'Each profile holds {{series}}, one for each input and one for the output score, so the hourly checks come to {{checks_hour}}. At a chance of {{check_fp}} each, alerting on one bad check gives {{model_fp_hour}} per model and {{fleet_fp_hour}} across the fleet. Needing {{persist_windows}} in a row gives {{fleet_fp_month_persist}} if hours were independent.'
+  - 'A month of history would hold {{history_tail}} of a limit that rare, so limits are fitted, not counted. The checks make {{check_reads}}, {{check_read_rate}} within their budget of {{check_budget_s}}.'
+  - 'Histograms take {{profile_window_bytes}} for one profile''s hour and {{profile_store}} for a year of every model and slice.'
+  - 'Matched outcomes are at most {{outcome_rows_day}}, kept {{retention_days}}: {{outcome_store}}, which costs {{outcome_db_cost}} as a table on disk and {{outcome_file_cost}} as files. Counting each day at its {{recount_ages}} needs {{recount_cores}}.'
+  - 'The monitor needs {{total_cores}} with headroom of {{headroom}}, the hourly checks {{checker_cores}} and the label joiner {{joiner_cores}} of it, and costs {{monthly_cost}}, which is {{cost_per_model}}. Object storage, {{store_cost}}, is the largest part of it.'
+  - 'Some models never get an outcome, and the slowest outcomes wanted take up to {{label_wait_days}}. People label {{review_per_day}} for a top-tier model whose owner pays, {{review_rows_month}} a month at {{review_cost}}; a clean month bounds a mistake''s rate under {{review_bound}}.'
+  - 'The test models, {{canaries}}, each get one shift a day, {{injections_month}} in all. None missed in a month bounds the miss rate under {{miss_bound}}.'
+clarifications:
+  - question: How many models are there, and how much traffic do they serve?
+    answer: 'About {{models}}, serving {{fleet_preds}} between them on average and {{peak_preds}} at peak. Most are small. The busiest makes {{busiest_preds}} on its own.'
+    figures: [two-models:traffic]
+  - question: How many inputs does a model take?
+    answer: 'Many, numbers and categories. With the output score, one profile holds {{series}}.'
+  - question: When do the true outcomes arrive?
+    answer: 'It depends on the model. A search ranker learns of a click within minutes. A fraud score learns of a chargeback after weeks, up to {{label_wait_days}}. Some models never learn anything.'
+    figures: [maturity:arrive]
+  - question: How quickly must a problem be found?
+    answer: 'A shift in what comes in, within a few hours. A drop in accuracy, as soon as the outcomes allow.'
+  - question: Who owns a model, and where is that written?
+    answer: 'The model registry has every version with its owning team, its on-call, its tier, the kind of outcome it gets and the training snapshot it was trained on.'
+  - question: What may it cost?
+    answer: 'Cheap enough to run on every model all the time. Aim for about a dollar a model a month.'
+  - question: Should the monitor roll a model back or retrain it?
+    answer: 'No. It tells the owning team, and the team decides.'
+  - question: How many alerts will an owner put up with?
+    answer: 'Few enough that they read every one. Teams already ignore one noisy tool.'
+    figures: [alarms:fleet]
+  - question: Can we change the serving code?
+    answer: 'You can add a small library to the model servers, as long as a prediction never waits for it, even when something behind it is down.'
+  - question: Do predictions carry an id that the outcome comes back with?
+    answer: 'Yes. The serving system gives every prediction a request id, which includes the time it was made, and every label source sends it back with the outcome.'
+  - question: Can we pay people to label some predictions?
+    answer: 'Yes, for a price per row, if the owning team agrees to pay for it.'
+  - question: Do label sources ever send the same outcome twice, or change one?
+    answer: 'Both happen. A source retries after a timeout, and a chargeback can be reversed later.'
+  - question: What is left out?
+    answer: 'Retraining and rollback, explaining single predictions, fairness audits, the serving system itself and the paging tool.'
+approaches:
+  - id: log-and-test
+    name: Log everything, test every feature
+    idea: 'Every prediction of every model goes to a log, and each hour a significance test compares every feature with training and alerts on any failure.'
+    keyInsight: 'A fine sketch for one model. At this fleet the log costs more than the models it watches, and a healthy fleet raises thousands of alarms an hour.'
+    commonMistakes:
+      - 'Logging every prediction of every model, so storage grows with traffic instead of with the number of models'
+      - 'Testing every feature every hour by p-value, so huge samples flag tiny shifts'
+  - id: share-and-wait
+    name: A fixed share of rows, fixed limits, accuracy when outcomes come
+    idea: 'Keep the same share of every model, alert when a feature passes one fixed limit, and measure accuracy once outcomes are in.'
+    keyInsight: 'Cheaper, but quiet models starve, every feature alarms on its own normal swings, and slow models are judged a month late.'
+    commonMistakes:
+      - 'Waiting for labels before judging a model, so models labelled after weeks or never go unwatched'
+  - id: capped-and-calibrated
+    name: A capped sample per model, drift scores with fitted limits, accuracy by prediction day
+    idea: 'Each version keeps at most a fixed number of rows a second, chosen by a hash of the request id, buffered so serving never waits, and counted into hourly histograms on bins fixed from training. A drift score per histogram is compared with limits fitted from its own past and with training, must hold for several hours, and becomes one finding per model, sent through an outbox and routed by the registry. Outcomes are kept in files and counted by the day the prediction was made, at set ages, compared at the same age. Test models with shifts scheduled in advance prove the monitor still sees.'
+    keyInsight: 'Each part answers one number. The cap makes cost follow the number of models, the window rule makes the sample enough, the false alarm sum picks the rule, the prediction day makes slow accuracy fair, files make dedupe cheap, and the scheduled shifts make silence mean something.'
+    strong: true
+    commonMistakes:
+      - 'Sampling at random rather than by request id, so a label that arrives later can''t find its prediction'
+      - 'Never testing the monitor, so a missed drift is found by the business weeks later'
+wrongApproaches:
+  - id: log-everything
+    idea: Log every prediction of every model and compute everything from the full log.
+    whyWrong: 'Storage grows with traffic, not with the number of models. At this fleet it costs many times the rest of the monitor, and a drift score gains nothing from the extra rows.'
+    counterexample: 'The busiest model doubles its traffic after a launch, and its monitoring bill doubles though nothing about it is less certain.'
+    probe: 'How many bytes a day does logging every prediction write, and what does keeping them until the slowest outcome arrives cost?'
+    figures: [load:traffic]
+  - id: same-share
+    idea: Keep one prediction in twenty from every model.
+    whyWrong: 'Busy models keep far more than any check needs and quiet models almost nothing, so a quiet model''s shift takes days to see.'
+    counterexample: A model that makes a prediction every ten seconds.
+    probe: 'A model makes one prediction every ten seconds. Keeping one in twenty, how long before you have enough rows to say its inputs moved?'
+    figures: [two-models:traffic]
+  - id: random-keep
+    idea: Each model server keeps rows at random.
+    whyWrong: 'An outcome that arrives weeks later can''t tell whether its prediction was kept without a lookup, and at the prediction rate those lookups cost more than the whole monitor.'
+    counterexample: A chargeback arrives for a prediction made three weeks ago.
+    probe: 'A chargeback arrives for a prediction made three weeks ago. How does the system know whether it kept that row, and what does finding out cost?'
+    figures: [label]
+  - id: test-per-feature
+    idea: Run a significance test on every feature every hour and alert when one fails.
+    whyWrong: 'With tens of thousands of rows an hour, every small real difference is significant, and across all checks even a strict test trips thousands of times an hour on a healthy fleet.'
+    counterexample: A fleet with nothing wrong at all.
+    probe: 'Every histogram of every model and slice is checked each hour, and each check trips once in a thousand quiet hours. How many alerts does a healthy fleet send?'
+    figures: [alarms]
+  - id: page-per-feature
+    idea: Page the owner for each feature that drifts.
+    whyWrong: 'One upstream change moves dozens of features in dozens of models, and every owner gets a page for each.'
+    counterexample: 'A table many models read changes its units overnight, and forty models'' inputs move in the same hour.'
+    probe: 'A table many models read changes its units overnight. What does each owner''s phone do?'
+  - id: wait-for-labels
+    idea: Judge a model only by its accuracy, once its outcomes are in.
+    whyWrong: 'A fraud model is judged a month late, and a fifth of the models are never judged at all.'
+    counterexample: 'A fraud model''s inputs break on a Monday, and the chargebacks that show it arrive weeks later.'
+    probe: 'A fraud model''s inputs broke yesterday. When does accuracy tell you, and what about a model that never learns its outcomes?'
+    figures: [maturity]
+  - id: count-on-arrival
+    idea: Add each outcome to its day's accuracy the moment it arrives, with a database row per outcome to catch copies.
+    whyWrong: 'Every kept row can get an outcome, so the table holds weeks of them in copies on disk and costs more than the monitor''s compute, and every outcome is a transactional insert.'
+    counterexample: Every model's outcomes are flowing and every kept row has one.
+    probe: 'If every kept row gets an outcome, how many are there a day, how long must you keep them to catch a copy, and where do they live?'
+    figures: [outcome-cost]
+  - id: trust-silence
+    idea: Trust the monitor because it has been quiet.
+    whyWrong: 'Silence looks the same whether the fleet is healthy or the monitor is broken.'
+    counterexample: 'A settings change turns the library off for one version, and its rows stop.'
+    probe: 'The monitor has said nothing for a month. How do you know it would have spoken?'
+hints:
+  - level: 1
+    text: Which of your numbers would grow if the busiest model got twice as busy, and should it?
+    when: They keep every prediction, or never size what they log.
+  - level: 2
+    text: How many rows does a drift score need before chance stops moving it?
+    when: They sample but can't say whether the sample is enough.
+  - level: 3
+    text: Count the checks in an hour, every model, every slice and the output too, and the alarms a fleet with nothing wrong would raise.
+    when: They test every feature and alert on any failure.
+  - level: 4
+    text: If you compare this week's outcomes with something, what would make the comparison fair?
+    when: They wait for every outcome, or use whatever has arrived.
+  - level: 5
+    text: How would you find out the monitor missed something before an owner does?
+    when: They never say how the monitor itself is tested.
+deepDives:
+  - question: The busiest model makes tens of thousands of predictions a second and others a few a minute. What do you keep from each, and how do you know it is enough?
+    goodAnswer: 'Rejects logging everything by its cost, {{full_bytes_day}} and {{full_cost_per_model}} in storage alone, and a fixed share because quiet models starve. Caps each version at {{sample_cap}}, with a rate of one in a power of two set hourly from the last hour''s traffic and stored with the version, chosen by a hash of the request id so every server agrees and a late outcome can tell whether its row was kept. Stores the rate in every row and weights by it. Works out the noise of a capped model, about {{psi_noise_busy}} against a limit of {{psi_threshold}}, and widens a quiet model''s window until it holds {{min_window_rows}}, {{slow_window}} at {{slow_rate}}. Starts a new version at its previous version''s rate, and a model with no previous version at the sparsest rate, about one in {{busiest_one_in}}, resetting it from its first batch. Keeps the library from ever blocking: a buffer of {{rows_window}}, {{buffer_bytes}}, then drops and counts by version and hour, the counts riding on the next batch. Under the push, says predictions wait for nothing; the buffer covers about the first hour, then rows are dropped and counted; the hour is marked a gap and scored only if what remains still fills a window, so it never reads as a shift; and the chargeback passes the joiner''s hash but finds no row when its day is counted, so it is counted as missing, not as a mistake, and a share of missing outcomes that high is shown on the health page.'
+    push: 'The sample log is down for ninety minutes at the evening peak, while the busiest model runs flat out. What does a prediction wait for, what does that model''s hour show the next morning, and what happens three weeks later when a chargeback arrives for a prediction made in the outage?'
+    figures: [bytes, two-models, log-down]
+  - question: You compare every feature of every model with training each hour. How do you keep owners from drowning in false alarms, and how do you know you still catch real shifts?
+    goodAnswer: 'Counts the checks with every slice and the output score, {{checks_hour}}, and at {{check_fp}} a check gets {{fleet_fp_hour}} with nothing wrong. Rejects a significance test, which flags tiny shifts at large samples, and a correction for many tests, which misses single features. Scores the size of a shift with a stability index over fixed bins, and fits each check''s limit rather than counting it, since a month holds only {{history_tail}} of so rare a limit: the usual score for the hour of the week plus a multiple of the spread, from the shape chance gives. Keeps a fixed limit against training, under which a brand-new model is judged alone, as tickets only, since chance sits far under it and only normal swings trip it, once each. Sizes the reads, one range read per profile, {{check_read_rate}}. Requires {{persist_windows}} in a row, makes one finding per model led by the output score, pages only a top-tier model whose output or accuracy moved, groups by upstream source, and sends findings through an outbox, a unique key at the router and the tool''s dedupe key, so each pages once. Proves the monitor with test models given one shift a day at hours only the injector knows, bounding misses under {{miss_bound}}, and replays past incidents before a change ships. Under the push, says the fixed limit against training saw the zeros from the first hours and kept a finding open, since the score against training stayed high however the fitted limit moved. Hours under an open finding are left out of the fitted history, so the zeros never became normal. When the fix lands the feature moves back toward training, its score against training falls, and the finding closes instead of a new one paging.'
+    push: 'An upstream bug sent zeros for one input of the fraud model for six weeks, and today it is fixed. What did the monitor say during those six weeks, and what does it say in the hour the fix lands?'
+    figures: [alarms, decide, page-once, self-test]
+  - question: A fraud model learns its outcomes after weeks, and some models never do. How do you judge them?
+    goodAnswer: 'Sees that early outcomes are biased, so rejects both waiting a month and using what has arrived. Counts each outcome toward the day its prediction was made, per version, and compares a day''s accuracy with past days at the same age, provisional until its share of outcomes reaches what history expects. Sizes the outcomes, up to {{outcome_rows_day}} kept {{retention_days}}, {{outcome_store}}, and rejects a table with a unique key at {{outcome_db_cost}} for files at {{outcome_file_cost}}: the joiner appends batches named by their place in the label stream, and each day is counted at its {{recount_ages}} by reading its rows and outcomes, keeping one outcome per request id, the latest learned, and overwriting the counts, for {{recount_cores}}. Drops and counts outcomes older than {{retention_days}}. For models with no outcomes, uses output drift, proxy rates the owner names, and a paid people-labelled sample for the top tier, {{review_rows_month}} a month at {{review_cost}}, whose clean month bounds a mistake''s rate under {{review_bound}}, never zero. Sees that a model which blocks hides its own outcomes, shows the share blocked beside accuracy, and labels some blocked rows. Under the push, says the resent copies land as new files and change nothing at once: counts already made at earlier ages stay as they were, since they record what was known then. At each day''s next age the count reads all its files and keeps one outcome per request id, the latest learned, so copies count once and reversals replace the old outcome; the cost is the files'' storage, not extra reads, since each day is read the same number of times. Outcomes for days past their last age are counted as too late. The source''s lag finding closes once its days reach the share history expects.'
+    push: 'After fixing a bug, the chargeback source resends its last two weeks of outcomes, and some of them have changed. What do the fraud model''s days of predictions show the next morning, and over the following weeks, and what does it cost?'
+    figures: [maturity, label-day, outcome-cost, records]
+followUps:
+  - question: What breaks first as the fleet grows?
+    goodAnswer: 'The sample log''s disk when many new versions ship at once, the joiner when a source sends a backlog, owners'' trust after false alarms, quiet models'' delay, the monitor failing silently, and cost per model. For each, says how they would see it and what they would do.'
+  - question: Owners want the monitor to roll a bad version back by itself. What would you need?
+    goodAnswer: 'An opt-in per model, only on a clear drop in fast accuracy or a large output shift at the top tier, a previous version known to be good, a limit on how often it may act, and a page to the owner at the same moment. A false alarm then costs a rollback, so the verdict rate must be low first.'
+  - question: Some models take a long list of numbers as one input. How do you watch it?
+    goodAnswer: 'Binning every number is too many checks, so project the list onto a few fixed directions taken from training and bin those, watch the distance from the training average, and lean on the output score.'
+  - question: The fleet grows to ten times as many models. What changes?
+    goodAnswer: 'Rows, outcomes, histograms and checks all grow with the number of models, so the cost per model stays near {{cost_per_model}}. The profiler and checker split by model, the checker keeps its hourly time budget by adding cores, the profile reads stay one per profile, and grouping by upstream source matters more.'
+  - question: An owner marks a finding false. What do you do with that?
+    goodAnswer: 'Count it against the features that raised it, so the real false alarm rate is known per feature and per team, and raise the limit of a feature that is often marked false. Keep the finding and the rows behind it so the verdict can be checked.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks how many models and how busy, when outcomes arrive for each kind of model, how fast a problem must be found, who owns a model and what it may cost. Says what is left out, such as acting on a model.'
+    weak: 'Treats every model alike, or never asks when outcomes arrive.'
+  - dimension: estimation
+    strong: 'Works out what logging everything costs against a cap per model, the drift score''s noise for a capped and a quiet model, the false alarms of a healthy fleet with every slice counted, the outcomes kept for dedupe, the cores with headroom and the cost per model a month.'
+    weak: 'Counts predictions and stops, or sizes nothing the design depends on.'
+  - dimension: architecture
+    strong: 'A library that never blocks serving, a sample log, a profiler into hourly histograms, a checker driven by the registry, a label joiner, an alert router that finds the owner, and a way to test the monitor. Walks a prediction and an outcome through every part.'
+    weak: 'One service that logs and alerts, or boxes with no say on where a late outcome meets its prediction.'
+  - dimension: deepDive
+    strong: 'Caps rows per model by request id, shows the sample is enough, and says what happens when the log is down. Picks a size-of-shift score with fitted limits, shifts that must last and one finding per model, from the false alarm sum. Judges slow outcomes by prediction day at the same age, with dedupe priced, and models without outcomes by output drift, proxies and a sized labelled sample.'
+    weak: 'Names sampling, thresholds or labels with no numbers behind them, and stays at the surface when pushed.'
+  - dimension: tradeoffs
+    strong: 'States what each choice gave up, such as thin slices, hours of delay, provisional accuracy and alerting without acting. Names what breaks first and what they would watch, including the monitor''s own misses.'
+    weak: 'Presents choices as simply right, or never says how the monitor itself could fail.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - hash of the request id
+  - consecutive windows
+  - canary
+  - planted shift
+  - cohort
+  - effect size
+safeWords:
+  - for: hash of the request id
+    say: a way of choosing rows every server agrees on
+  - for: consecutive windows
+    say: how long a shift has to last
+  - for: canary
+    say: something you control that ought to set it off
+  - for: planted shift
+    say: a change made on purpose
+  - for: cohort
+    say: the predictions made on one day
+  - for: effect size
+    say: how big the change is
+interviewerNotes: 'Most candidates draw a log, a job and an alert, and say they will compare with training. The round is about four numbers. What keeping every row costs, against a cap per model, and whether the capped sample is big enough for a quiet model. How many alarms a healthy fleet raises when every histogram of every model and slice is checked hourly; push until they work it out before they pick a rule. When a slow outcome is fair to compare, where the outcomes live and what happens to a model that never gets one. And how they would know the monitor itself still works. Push on failure too: the log down, a copy of an outcome, a page sent twice. Let them treat the serving system and the paging tool as given. Don''t accept add more workers without a per-core rate and a cost per model. The numbers are theirs to work out, so don''t do the arithmetic for them. The scale figures in these notes are only for answering what they ask.'
+teaching:
+  intuition: 'Every part of the design answers one number. Logging everything costs more than the models it watches, so keep the same small number of rows from each model, chosen by the request id so a late outcome can find its row, and buffer them so serving never waits. A drift score needs enough rows, so a quiet model gets a longer window. Millions of checks an hour turn a rare error into a flood, so judge each check against its own past, ask how big a shift is, make it last, and send one finding per model. Slow outcomes arrive in a biased order, so compare each day with past days at the same age, and count them from files rather than a costly table. And a silent monitor proves nothing until it has been shown a shift and spoken.'
+  prerequisites:
+    - What a histogram is, and how two of them can be compared
+    - That a test on a huge sample finds even a tiny difference
+    - That many small chances of error add up across many checks
+    - What a model registry and a training snapshot are
+  analogies:
+    - 'A water company tests a few cups from every street each hour, not every glass, and as many from a quiet lane as from a busy road.'
+    - 'A smoke alarm with a test button. Quiet only means safe once pressing the button makes it sound.'
+  lesson:
+    - ask: One model makes a prediction and its row is kept. What does each part do with it, and what must the prediction never wait for?
+      goal: 'Follows the row from the model server to the sample log, the profiler and an hourly histogram in the profiles database, and says the server sends it without waiting, so serving never slows for the monitor.'
+      figures: [diagram:start]
+    - ask: What does the monitor keep, and what does every check read?
+      goal: 'Keeps the rows themselves as hourly files in cheap storage, and one small histogram an hour for each model, version, slice and feature, which is all a check reads.'
+      figures: [diagram:data]
+    - ask: How much do the models serve, and what would it take to keep all of it?
+      goal: 'Works out the fleet''s rate at peak and the busiest model''s, and says keeping every prediction costs more than it tells.'
+      figures: [load:traffic]
+    - ask: You can't keep every prediction. What do you keep from each model, and how does every server agree on which rows?
+      goal: 'Keeps at most {{sample_cap}} of each version, chosen from the request id so every server agrees and a late outcome can find its row, with a keep rate the profiler sets each hour and stores in the registry, and the rate written in every row so counts scale back to traffic.'
+      figures: [diagram:logging, load:kept, bytes, schema:samples]
+    - ask: Is that enough rows to see a shift in the busiest model, and in a quiet one?
+      goal: 'Works out the score''s noise for a capped model against the limit, and widens a quiet model''s window to {{slow_window}}, since the window is set by rows, not hours.'
+      figures: [diagram:logging, two-models]
+    - ask: The sample log is down for twenty minutes at peak. What does a prediction wait for, and what does that hour show?
+      goal: 'Keeps a bounded buffer of {{rows_window}} that never blocks a prediction, drops and counts rows by version and hour once it is full, and marks the hour as a gap rather than a shift, because the drop counts ride on the first batch that gets through.'
+      figures: [diagram:start, log-down, schema:gaps]
+    - ask: How do you tell whether this hour's inputs look like what the model saw in training?
+      goal: 'Fixes bin edges from the version''s pinned training snapshot, counts every hour on them, and scores the output and each feature against the training shares, so every hour is compared on the same bins.'
+      figures: [diagram:drift]
+    - ask: Every histogram of every model and slice is checked each hour. How many alarms does a healthy fleet raise, and how do you bring that down?
+      goal: 'Works out {{checks_hour}} and {{fleet_fp_hour}}, then fits each check''s limit from its own past, keeps a fixed limit against training for new models, requires a shift to hold {{persist_windows}} and raises one finding per model.'
+      figures: [diagram:drift, alarms, decide, schema:baselines]
+    - ask: A fraud model learns its outcomes weeks later, and some models never do. How do you judge them?
+      goal: 'Counts outcomes toward the day the prediction was made at set ages, compared with past days at the same age so the early bias is on both sides, keeps outcomes in files rather than a table, and judges models with no outcomes by output drift, proxies and a paid labelled sample.'
+      figures: [diagram:join, maturity, label-day, label-late, outcome-cost, records:outcomes]
+    - ask: A finding is raised. Who hears about it, and how loudly, even if a part stops on the way?
+      goal: 'Looks up the owner in the registry, pages only a top-tier model whose output or accuracy moved, opens tickets otherwise, folds findings that share a source, and pages once per finding because the finding is written with an outbox row, the router refuses a key it has seen and the paging tool drops a repeated key.'
+      figures: [diagram:alerting, records:findings, page-once]
+    - ask: Walk one prediction, one hourly check and one late outcome through every part.
+      goal: 'Walks all three paths hop by hop, including a new version''s baseline and an outcome whose row was never kept.'
+      figures: [diagram:start, sample, check, label]
+    - ask: The monitor has been quiet for a month. How do you know it would have spoken?
+      goal: 'Feeds test models a shift at hours only they know, matches findings with the schedule, pages its own team on a miss, and bounds the miss rate under {{miss_bound}}.'
+      figures: [diagram:selftest, self-test, rows-stop]
+    - ask: What breaks first as the fleet grows, and what would you watch?
+      goal: 'Names the sample log under many new versions, the joiner under a backlog, owners'' trust after false alarms and the monitor failing silently, with a signal for each.'
+      figures: [diagram:logging]
+  practiceVariants:
+    - change: Every outcome now arrives within minutes, for every model.
+      teaches: 'Rows need keeping for hours, not weeks, so cost falls, and accuracy can become the main alarm.'
+    - change: The budget falls to a tenth.
+      teaches: 'What to cut first: how long rows are kept, how many slices are profiled, and how long the windows are.'
+    - change: Owners want to know when a model treats groups of users differently.
+      teaches: 'How slices become the main unit of checking, and why small groups need longer windows.'

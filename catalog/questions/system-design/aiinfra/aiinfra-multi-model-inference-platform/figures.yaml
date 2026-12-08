@@ -1,0 +1,536 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  copy_ids: ['c-201', 'c-388', 'c-412']
+  machine_ids: ['m-07', 'm-12', 'm-19']
+  acc_slots: ['0-3', '5', '5']
+  small_accs: 1
+  share_mail: 0.1
+  share_docs: 0.05
+  dem_1: 2.4
+  dem_2: 3.2
+  dem_3: 2.8
+  dem_4: 3.3
+  dem_5: 2.7
+  dem_6: 1.6
+  step_no: 90412
+  step_s: 0.05
+  step_accs: 4
+  tok_search: 450
+  tok_docs: 50
+  minute: '2026-11-23 10:04'
+  min_acc_s_search: 900
+  min_acc_s_docs: 42
+  ttft_p99: [0.62, 0.71]
+  sibling_copy: 'c-233'
+  next_attempt: 2
+  first_attempt: 1
+  request_id: 'r-5c1e'
+  epochs: [7, 8]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from a team to a loaded copy}
+  - {id: memory, role: answer, label: what one copy holds in memory}
+  - {id: data, role: answer, label: what the platform keeps}
+  - {id: packing, role: answer, label: quiet models sharing an accelerator}
+  - {id: placing, role: answer, label: deciding and placing copies}
+  - {id: tiers, role: answer, label: where weights wait between loads}
+  - {id: sleep, role: answer, label: when a quiet model lets go}
+  - {id: metering, role: answer, label: counting what each team uses}
+  - {id: shares, role: answer, label: each team's share and taking room back}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Team apps, kind: client, layer: 0, note: call a model by name, hover: 'The products and jobs of every team, each calling a model by name'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: checks who is calling, hover: 'Checks each caller, tags its team and holds the stream back to it'}
+    - {id: router, label: Router, kind: service, lane: read, layer: 2, note: picks a copy with room, hover: 'Keeps a queue per model and sends each request to a copy with room. The controller is off this path, so a slow decision never slows a request'}
+    - {id: controller, label: Controller, kind: service, lane: write, layer: 3, note: places copies, reveal: placing, hover: 'Decides how many copies each model gets and where they go. It keeps nothing it cannot rebuild, so a standby can take over'}
+    - id: placement
+      label: Placement store
+      kind: database
+      layer: 4
+      note: where every copy is
+      reveal: data
+      hover: 'The truth about models, copies and teams. The router follows it, so it sees a new copy at once'
+      compartments:
+      - title: kept for each
+        lines:
+        - {text: 'model → size, accelerators, cache a token', reveal: data}
+        - {text: 'copy → machine, accelerators', reveal: placing}
+        - {text: 'copy → state, last request', reveal: sleep}
+        - {text: 'team → its share, may it borrow', reveal: shares}
+    - {id: agent, label: Machine agents, kind: worker, lane: write, layer: 4, note: loads and unloads, reveal: placing, hover: 'One on each machine: loads and unloads models and reports free memory'}
+    - id: copies
+      label: Model copies
+      kind: service
+      lane: read
+      layer: 5
+      note: stream the answers
+      hover: 'A loaded model on one accelerator, or on four for a large model, serving many streams'
+      compartments:
+      - title: one copy holds
+        lines:
+        - {text: its weights, reveal: memory}
+        - {text: room for the answers in flight, reveal: memory}
+        - {text: the runtime, reveal: memory}
+        - {text: 'quiet ones share an accelerator', reveal: packing}
+    - {id: hostcache, label: Host memory, kind: cache, layer: 5, note: weights ready nearby, reveal: tiers, hover: 'Weights held in each machine''s own memory, the hottest kept, every model on at least two machines'}
+    - {id: disk, label: Local disk, kind: storage, layer: 5, note: 'all models, each machine', reveal: tiers, hover: 'Every current version of every model, copied out when it is published'}
+    - {id: store, label: Weight store, kind: storage, layer: 5, note: where new versions land, reveal: tiers, hover: 'The remote store every version is published to first, never on the path of an ordinary wake'}
+    - {id: steplog, label: Step log, kind: queue, layer: 6, note: what each step did, reveal: metering, hover: 'A row for every step of every copy: its time and the tokens of each team'}
+    - {id: meter, label: Meter, kind: worker, lane: write, layer: 7, note: adds up use each minute, reveal: metering, hover: 'Turns steps into hardware time per team and model, each minute'}
+    - {id: usage, label: Usage, kind: database, layer: 8, note: use per team per minute, reveal: metering, hover: 'Use per team, per model and per minute, with latency'}
+    edges:
+    - {from: client, to: gateway, label: sends a prompt}
+    - {from: gateway, to: router, label: passes it on}
+    - {from: router, to: placement, label: finds the copies, reveal: data}
+    - {from: router, to: controller, label: asks for copies, reveal: placing}
+    - {from: router, to: copies, label: sends the request}
+    - {from: controller, to: placement, label: writes where copies go, reveal: placing}
+    - {from: controller, to: agent, label: says load or unload, reveal: placing}
+    - {from: usage, to: controller, label: shows who is over, reveal: shares}
+    - {from: agent, to: copies, label: starts and warms, reveal: placing}
+    - {from: agent, to: hostcache, label: reads weights, reveal: tiers}
+    - {from: agent, to: disk, label: reads if not in memory, reveal: tiers}
+    - {from: agent, to: store, label: fetches new versions, reveal: tiers}
+    - {from: copies, to: steplog, label: logs each step, async: true, reveal: metering}
+    - {from: steplog, to: meter, label: passes steps on, async: true, reveal: metering}
+    - {from: meter, to: usage, label: adds to the minute, reveal: metering}
+
+- id: serve
+  form: sequence
+  title: One request to a model that is loaded
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: copies, of: diagram}
+    - {id: steplog, of: diagram}
+    frames:
+    - {id: each-step, label: each step until the answer ends, kind: loop}
+    messages:
+    - {from: client, to: gateway, label: 'a prompt for chat-large', detail: 'A team''s app names the model and sends the prompt, its key and a request id it made, asking for a stream.'}
+    - {from: gateway, to: router, label: passes it on, detail: 'The gateway checks the key, tags the team and passes the request to the router with the model''s name.'}
+    - {from: router, to: copies, label: 'to {{given.copy_ids[0]}}', detail: 'The router looks up the model''s serving copies, which it keeps from the placement store, and sends the request to the one with the most free room in its cache.'}
+    - {from: copies, to: router, label: token, reply: true, frame: each-step, detail: 'The copy adds the request to its next step. Each step gives every stream one more token, sent with the request id, the attempt and its index.'}
+    - {from: router, to: gateway, label: token, reply: true, frame: each-step, detail: 'The router passes each token back on the request''s own connection and counts the tokens for the model''s demand.'}
+    - {from: gateway, to: client, label: token, reply: true, frame: each-step, detail: 'The gateway passes the token to the app that asked.'}
+    - {from: copies, to: steplog, label: step rows, async: true, detail: 'For every step it runs, the copy logs its time and how many tokens of each team it held, without waiting.'}
+    - {from: copies, to: router, label: done, reply: true, detail: 'At the last token the copy frees the stream''s cache and sends the token counts.'}
+    - {from: router, to: gateway, label: done, reply: true, detail: 'The router ends the stream and the gateway sends the counts to the app.'}
+
+- id: wake
+  form: sequence
+  title: One request to a model that is not loaded
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: router, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: placement, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: hostcache, of: diagram}
+    - {id: copies, of: diagram}
+    frames:
+    - {id: miss, label: if not in host memory}
+    messages:
+    - {from: router, to: controller, label: wake, detail: 'The router finds no serving copy of the model. It holds the request in the model''s queue and asks the controller to wake the model.'}
+    - {from: controller, to: placement, label: 'add {{given.copy_ids[2]}}', detail: 'The controller picks an accelerator with room, on a machine whose host memory already holds the weights, and writes a copy row in state loading.'}
+    - {from: controller, to: agent, label: load it, detail: 'It tells that machine''s agent to load the model onto that accelerator.'}
+    - {from: agent, to: hostcache, label: from disk, frame: miss, detail: 'If host memory does not hold the weights, the agent first reads them from local disk into host memory, where they stay for the next wake.'}
+    - {from: agent, to: hostcache, label: read weights, detail: 'The agent copies the weights from host memory to the accelerator over its own link.'}
+    - {from: agent, to: copies, label: 'start, warm', detail: 'The agent starts the copy, sets aside its cache and runs one fixed prompt, comparing its first tokens with those recorded for the version.'}
+    - {from: copies, to: agent, label: ready, reply: true, detail: 'The copy reports that it is warm and how much cache room it has.'}
+    - {from: agent, to: controller, label: ready, reply: true, detail: 'The agent passes it on.'}
+    - {from: controller, to: placement, label: serving, detail: 'The controller marks the copy serving.'}
+    - {from: router, to: placement, label: watch, detail: 'The router follows the placement store, so it sees the new copy at once.'}
+    - {from: router, to: copies, label: held requests, detail: 'It sends the held requests to the new copy, oldest first, and they stream as in a warm request.'}
+
+- id: lost
+  form: sequence
+  title: A machine is lost
+  reveal:
+  - {id: lost, role: setup, label: a machine stops answering}
+  - {id: after, role: answer, label: what happens to its streams and models}
+  sequence:
+    numbered: true
+    actors:
+    - {id: controller, of: diagram}
+    - {id: placement, of: diagram}
+    - {id: router, of: diagram}
+    - {id: copies, of: diagram, label: 'Copy {{given.sibling_copy}}'}
+    - {id: agent, of: diagram}
+    messages:
+    - {from: controller, label: 'no word from {{given.machine_ids[0]}}', detail: 'Machine {{given.machine_ids[0]}} fails. Its agent''s reports stop, and with it go copy {{given.copy_ids[0]}} of chat-large and the weights in its host memory.'}
+    - {from: controller, to: placement, label: '{{given.copy_ids[0]}} gone', reveal: after, detail: 'The controller marks every copy of that machine gone.'}
+    - {from: router, to: placement, label: watch, reveal: after, detail: 'The router follows the store, so it stops sending to {{given.copy_ids[0]}} at once.'}
+    - {from: router, to: copies, label: 'resend, attempt {{given.next_attempt}}', reveal: after, detail: 'Each stream that was answering there goes to a sibling copy on another machine, with its prompt and the tokens already sent, and the attempt raised.'}
+    - {from: copies, to: router, label: the next token, reply: true, reveal: after, detail: 'The stream picks up where it stopped. No two copies of a model share a machine, so a lost machine costs a model at most one copy.'}
+    - {from: controller, to: agent, label: wake it elsewhere, reveal: after, detail: 'A model left with no copy is woken on another machine that holds its weights in host memory, since every model is kept in host memory on more than one machine.'}
+
+- id: router-lost
+  form: sequence
+  title: A router dies mid-stream
+  reveal:
+  - {id: lost, role: setup, label: the router holding a stream stops}
+  - {id: after, role: answer, label: how the stream goes on}
+  sequence:
+    numbered: true
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram, label: Routers}
+    - {id: copies, of: diagram}
+    messages:
+    - {from: gateway, to: router, label: '{{given.request_id}}, attempt {{given.first_attempt}}', detail: 'The gateway sends the request to one router and still holds the caller''s connection.'}
+    - {from: router, label: one router stops, detail: 'That router dies. Its queues were in memory, so what it held is gone.'}
+    - {from: gateway, to: router, label: 'attempt {{given.next_attempt}}', reveal: after, detail: 'The gateway resends the request to another router with the attempt raised.'}
+    - {from: router, to: copies, label: 'cancel attempt {{given.first_attempt}}', reveal: after, detail: 'The old attempt is cancelled on its copy, so it stops spending steps.'}
+    - {from: router, to: copies, label: 'attempt {{given.next_attempt}}', reveal: after, detail: 'The new router sends the new attempt to a copy with room.'}
+    - {from: copies, to: router, label: tokens, reply: true, reveal: after, detail: 'Tokens come back carrying the request id and the attempt.'}
+    - {from: router, to: gateway, label: tokens, reply: true, reveal: after, detail: 'The gateway passes on only tokens of the current attempt, so the caller never sees a token twice.'}
+
+- id: takeover
+  form: sequence
+  title: A standby controller takes over
+  reveal:
+  - {id: cut, role: setup, label: the old controller is cut off but still running}
+  - {id: over, role: answer, label: how the standby takes over safely}
+  sequence:
+    numbered: true
+    actors:
+    - {id: controller, of: diagram, label: 'Controllers, old and standby'}
+    - {id: placement, of: diagram}
+    - {id: agent, of: diagram}
+    messages:
+    - {from: controller, label: 'old one cut off', detail: 'The old controller lost touch with the rest, but it is still running and may still try to give orders.'}
+    - {from: controller, to: placement, label: 'take over, epoch {{given.epochs[1]}}', reveal: over, detail: 'The standby takes a new epoch number from the placement store.'}
+    - {from: placement, to: controller, label: copies and shares, reply: true, reveal: over, detail: 'It reads the truth about models, copies and shares.'}
+    - {from: agent, to: controller, label: what is loaded, reply: true, reveal: over, detail: 'The agents report what is loaded and free, so the controller never had to remember it.'}
+    - {from: controller, to: agent, label: 'unload, epoch {{given.epochs[0]}}', reveal: over, detail: 'A late order from the old controller carries its older epoch.'}
+    - {from: agent, to: controller, label: refused, reply: true, reveal: over, detail: 'The agent refuses anything stamped with an older epoch, and so does the store.'}
+    - {from: controller, to: agent, label: 'load, epoch {{given.epochs[1]}}', reveal: over, detail: 'Orders from the standby carry the new epoch and are carried out.'}
+
+- id: demand
+  form: chart
+  title: Where the pool's accelerators go at peak
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Busy large models, value: '{{large_hot_accs}}', tone: accent}
+      - {label: Busy small models, value: '{{small_copies}}', tone: accent}
+      - {label: Quiet models being tried, value: '{{session_accs}}', tone: good}
+      - {label: Free at peak, value: '{{spare_accs}}', tone: muted}
+      - {label: 'Every model on its own accelerators, at peak', value: '{{dedicated_peak}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the platform keeps
+  caption: 'Models, their copies and each team''s share, with example rows'
+  reveal:
+  - {id: models, role: answer, label: what each model needs}
+  - {id: copies, role: answer, label: where each copy lives}
+  - {id: teams, role: answer, label: what each team is promised}
+  network:
+    style: tables
+    nodes:
+    - id: models
+      label: models
+      note: 'One row per model version. Written when a version is published, read by the controller and the router.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: model_id, sub: text, badge: pk, note: The name teams call}
+        - {text: version, sub: text, badge: pk, note: Which weights}
+        - {text: weight_bytes, sub: bigint, note: Size of its weights}
+        - {text: accs_per_copy, sub: int, note: Accelerators one copy spans}
+        - {text: cache_per_token, sub: int, note: 'Bytes of attention cache a token'}
+      - title: example rows
+        columns: [model_id, version, weight_bytes, accs_per_copy]
+        lines:
+        - cells: [chat-large, v3, '{{large_weight}}', '{{large_accs}}']
+        - cells: [code-small, v7, '{{small_weight}}', '{{given.small_accs}}']
+    - id: copies
+      label: copies
+      note: 'One row per copy, written by the controller. The router follows it to know where to send work.'
+      reveal: copies
+      compartments:
+      - title: columns
+        lines:
+        - {text: copy_id, sub: text, badge: pk, note: The copy}
+        - {text: model_id, sub: text, badge: fk, ref: models.model_id, note: What it runs}
+        - {text: machine, sub: text, badge: index, note: The machine it is on}
+        - {text: accelerators, sub: text, note: Which accelerators of that machine}
+        - {text: state, sub: text, note: 'loading, serving, draining or parked'}
+        - {text: cache_budget, sub: bigint, note: Cache it may hold}
+        - {text: last_request, sub: time, note: 'When it last had work, for the idle rule'}
+      - title: example rows
+        columns: [copy_id, model_id, machine, accelerators, state]
+        lines:
+        - cells: ['{{given.copy_ids[0]}}', chat-large, '{{given.machine_ids[0]}}', '{{given.acc_slots[0]}}', serving]
+        - cells: ['{{given.copy_ids[1]}}', code-small, '{{given.machine_ids[1]}}', '{{given.acc_slots[1]}}', parked]
+        - cells: ['{{given.copy_ids[2]}}', code-small, '{{given.machine_ids[2]}}', '{{given.acc_slots[2]}}', loading]
+    - id: teams
+      label: teams
+      note: 'One row per team. Read by the gateway and the controller, changed rarely.'
+      reveal: teams
+      compartments:
+      - title: columns
+        lines:
+        - {text: team_id, sub: text, badge: pk, note: The team}
+        - {text: share, sub: number, note: 'Guaranteed part of the pool'}
+        - {text: may_borrow, sub: bool, note: Whether it may use idle room beyond its share}
+      - title: example rows
+        columns: [team_id, share, may_borrow]
+        lines:
+        - cells: [search, '{{team_share}}', 'yes']
+        - cells: [mail, '{{given.share_mail}}', 'yes']
+        - cells: [docs, '{{given.share_docs}}', 'no']
+
+- id: pack
+  form: chart
+  title: One accelerator's memory, shared or given to one model
+  reveal:
+  - {id: one, role: setup, label: a busy model on an accelerator of its own}
+  - {id: three, role: answer, label: quiet models packed together}
+  chart:
+    x: {kind: number, label: GB of one accelerator's memory}
+    bands:
+    - id: alone
+      label: One busy small model
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{ded_cache_start}}', label: 'weights, runtime', tone: accent}
+      - {start: '{{ded_cache_start}}', end: '{{hbm_gb}}', label: attention cache, tone: good}
+    - id: packed
+      label: Quiet small models, packed
+      ends: half
+      reveal: three
+      spans:
+      - {start: '{{given.zero}}', end: '{{packed_slot}}', label: model A}
+      - {start: '{{packed_slot}}', end: '{{pack_end_3}}', label: 'models B, C'}
+      - {start: '{{pack_end_3}}', end: '{{hbm_gb}}', label: free, tone: muted}
+
+- id: move
+  form: sequence
+  title: Moving a copy to another machine
+  reveal:
+  - {id: why, role: setup, label: a copy that has to move}
+  - {id: how, role: answer, label: how it moves with nothing dropped}
+  sequence:
+    actors:
+    - {id: controller, of: diagram}
+    - {id: placement, of: diagram}
+    - {id: router, of: diagram}
+    - {id: old, label: Old copy, kind: service}
+    - {id: new, label: New copy, kind: service}
+    messages:
+    - {from: controller, label: this machine is wanted}
+    - {from: controller, to: new, label: 'load, warm', reveal: how}
+    - {from: new, to: controller, label: ready, reply: true, reveal: how}
+    - {from: controller, to: placement, label: 'new serving, old draining', reveal: how}
+    - {from: router, to: new, label: new requests, reveal: how}
+    - {from: old, to: router, label: last tokens, reply: true, reveal: how}
+    - {from: controller, to: old, label: unload, reveal: how}
+
+- id: loads
+  form: chart
+  title: How long a small model takes to wake
+  reveal:
+  - {id: tiers, role: answer}
+  chart:
+    x: {kind: number, label: seconds after the first request}
+    bands:
+    - id: host
+      label: From host memory
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{small_host_xfer}}', label: copy, tone: accent}
+      - {start: '{{small_host_xfer}}', end: '{{small_host_s}}', label: warm up, tone: muted}
+    - id: disk
+      label: From local disk
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{small_disk_s}}', label: 'read, warm up', tone: accent}
+    - id: remote
+      label: From the remote store
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{small_remote_s}}', label: 'fetch, warm up', tone: bad}
+
+- id: model-states
+  form: network
+  title: Where one model's weights can be
+  reveal:
+  - {id: places, role: setup, label: from the store to serving}
+  - {id: sleep, role: answer, label: when it goes quiet}
+  - {id: room, role: answer, label: when its memory is wanted}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: published, label: In the weight store, kind: state}
+    - {id: on-disk, label: On local disk, kind: state}
+    - {id: in-host, label: In host memory, kind: state}
+    - {id: serving, label: Serving, kind: state, tone: good}
+    - {id: parked, label: 'Parked, no cache', kind: state, reveal: sleep, tone: accent}
+    edges:
+    - {from: published, to: on-disk, label: copied to each machine}
+    - {from: on-disk, to: in-host, label: read once}
+    - {from: in-host, to: serving, label: 'load, warm'}
+    - {from: serving, to: parked, label: idle past the timeout}
+    - {from: parked, to: in-host, label: room wanted, reveal: room}
+    - {from: parked, to: serving, label: a request}
+
+- id: scaling
+  form: row
+  title: One model's demand over six minutes
+  reveal:
+  - {id: demand, role: example, label: what the model is asked for}
+  - {id: naive, role: answer, label: copies that follow every minute}
+  - {id: rules, role: answer, label: copies under the scaling rules}
+  data:
+    derive:
+    - {name: c_1, formula: 'ceil(dem_1)'}
+    - {name: c_2, formula: 'ceil(dem_2)'}
+    - {name: c_3, formula: 'ceil(dem_3)'}
+    - {name: c_4, formula: 'ceil(dem_4)'}
+    - {name: c_5, formula: 'ceil(dem_5)'}
+    - {name: c_6, formula: 'ceil(dem_6)'}
+    - {name: h_2, formula: 'max(c_1, c_2)'}
+    - {name: h_3, formula: 'max(h_2, c_3)'}
+    - {name: h_4, formula: 'max(h_3, c_4)'}
+    - {name: h_5, formula: 'max(h_4, c_5)'}
+    - {name: h_6, formula: 'max(h_5, c_6)'}
+  row:
+    strips:
+    - label: 'Demand each minute, in copies at the target'
+      cells:
+      - {text: '{{given.dem_1}}'}
+      - {text: '{{given.dem_2}}'}
+      - {text: '{{given.dem_3}}'}
+      - {text: '{{given.dem_4}}'}
+      - {text: '{{given.dem_5}}'}
+      - {text: '{{given.dem_6}}'}
+    - label: Copies that follow each minute
+      reveal: naive
+      cells:
+      - {text: '{{given.c_1}}'}
+      - {text: '{{given.c_2}}', sub: load, tone: bad}
+      - {text: '{{given.c_3}}', sub: drain, tone: bad}
+      - {text: '{{given.c_4}}', sub: load, tone: bad}
+      - {text: '{{given.c_5}}', sub: drain, tone: bad}
+      - {text: '{{given.c_6}}', sub: drain, tone: bad}
+    - label: 'Copies under the rules'
+      reveal: rules
+      cells:
+      - {text: '{{given.c_1}}'}
+      - {text: '{{given.h_2}}', sub: load, tone: accent}
+      - {text: '{{given.h_3}}', sub: kept, tone: good}
+      - {text: '{{given.h_4}}', sub: kept, tone: good}
+      - {text: '{{given.h_5}}', sub: kept, tone: good}
+      - {text: '{{given.h_6}}', sub: kept, tone: good}
+
+- id: reclaim
+  form: row
+  title: One team borrows while the others are quiet
+  reveal:
+  - {id: peak, role: setup, label: who holds what at peak}
+  - {id: back, role: answer, label: when the others claim their shares}
+  row:
+    strips:
+    - label: 'search, on the large models'
+      cells:
+      - {text: '{{team_accs}}', sub: guaranteed}
+      - {text: '{{large_hot_accs}}', sub: in use at peak}
+      - {text: '{{search_borrow}}', sub: borrowed, tone: accent}
+    - label: Every other team
+      cells:
+      - {text: '{{others_peak}}', sub: in use at peak}
+    - label: The pool
+      cells:
+      - {text: '{{pool_accs}}', sub: in all}
+      - {text: '{{spare_accs}}', sub: free at peak, tone: good}
+    - label: Owed to the others
+      reveal: back
+      cells:
+      - {text: '{{others_accs}}', sub: guaranteed}
+      - {text: '{{acc_per_machine}}', sub: 'kept back, never lent'}
+    - label: When the others claim it
+      reveal: back
+      cells:
+      - {text: '{{team_accs}}', sub: search keeps, tone: good}
+      - {text: '{{search_copies_share}}', sub: large copies left}
+      - {text: '{{search_busy}}', sub: of its demand told busy, tone: bad}
+
+- id: steplog
+  form: network
+  title: From one step to a team's minute
+  caption: 'A step''s row, its tokens by team, and the minute they add up to, with example rows'
+  reveal:
+  - {id: step, role: answer, label: what each step records}
+  - {id: minute, role: answer, label: what each team is charged}
+  data:
+    derive:
+    - {name: acc_s_search, formula: 'step_s * step_accs * tok_search / (tok_search + tok_docs)'}
+    - {name: acc_s_docs, formula: 'step_s * step_accs * tok_docs / (tok_search + tok_docs)'}
+    - {name: min_tok_search, formula: 'min_acc_s_search * (tok_search + tok_docs) / (step_s * step_accs)'}
+    - {name: min_tok_docs, formula: 'min_acc_s_docs * (tok_search + tok_docs) / (step_s * step_accs)'}
+  network:
+    style: tables
+    nodes:
+    - id: steps
+      label: step_tokens
+      note: 'One row per team in each step of a copy, written by the copy to the step log.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: copy_id, sub: text, badge: pk, note: The copy that ran the step}
+        - {text: step, sub: bigint, badge: pk, note: The step's number on that copy}
+        - {text: team_id, sub: text, badge: pk, note: A team with tokens in the step}
+        - {text: step_s, sub: float, note: How long the whole step took}
+        - {text: accelerators, sub: int, note: Accelerators the copy spans}
+        - {text: tokens, sub: int, note: 'That team''s tokens in the step, prompt and answer'}
+        - {text: cache_tokens, sub: int, note: 'Tokens of cache that team held in the copy'}
+        - {text: acc_seconds, sub: float, note: 'Step time times accelerators, split by tokens'}
+      - title: example rows
+        columns: [copy_id, step, team_id, step_s, tokens, acc_seconds]
+        lines:
+        - cells: ['{{given.copy_ids[0]}}', '{{given.step_no}}', search, '{{given.step_s}}', '{{given.tok_search}}', '{{given.acc_s_search}}']
+        - cells: ['{{given.copy_ids[0]}}', '{{given.step_no}}', docs, '{{given.step_s}}', '{{given.tok_docs}}', '{{given.acc_s_docs}}']
+    - id: minutes
+      label: usage_minute
+      note: 'Added up by the meter for each team and model, each minute. What fairness, scaling and bills read.'
+      reveal: minute
+      compartments:
+      - title: columns
+        lines:
+        - {text: team_id, sub: text, badge: pk, note: The team}
+        - {text: model_id, sub: text, badge: pk, note: The model}
+        - {text: minute, sub: time, badge: pk, note: The minute counted}
+        - {text: acc_seconds, sub: float, note: 'Accelerator-seconds of steps, plus memory held while idle'}
+        - {text: tokens, sub: bigint, note: Tokens served}
+        - {text: ttft_p99, sub: float, note: 'Slowest first token of a hundred, from the router'}
+      - title: example rows
+        columns: [team_id, model_id, minute, acc_seconds, tokens, ttft_p99]
+        lines:
+        - cells: [search, chat-large, '{{given.minute}}', '{{given.min_acc_s_search}}', '{{given.min_tok_search}}', '{{given.ttft_p99[0]}}']
+        - cells: [docs, chat-large, '{{given.minute}}', '{{given.min_acc_s_docs}}', '{{given.min_tok_docs}}', '{{given.ttft_p99[1]}}']

@@ -1,0 +1,435 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  hotel: "h-2071"
+  nights: ["2026-12-04", "2026-12-05", "2026-12-06"]
+  held: [2, 0]
+  booked: [118, 64]
+  rate_versions: [7, 8]
+  booking_ids: ["b-90412", "b-90413"]
+  guests: ["g-551", "g-872"]
+  expires: "19:42"
+  cancel_by: "2026-12-02"
+  rooms: ["101", "102"]
+  room_count: 2
+  booked_each_night: 1
+  left_shown: 1
+  left_true: 0
+  rate_fri: 180
+  rate_sat: 220
+  rate_sun: 160
+  rate_sat_new: 300
+  confirm_late: "19:43"
+
+figures:
+- id: load
+  form: chart
+  title: What search reads against what booking writes
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Counters read by search each second, value: '{{cell_reads}}', tone: accent}
+      - {label: Counter writes by booking each second, value: '{{inv_writes}}'}
+      - {label: Holds each second, value: '{{peak_holds}}'}
+
+- id: schema
+  form: network
+  title: What the booking database keeps
+  caption: 'The counters for each room type and night, the holds and reservations, and the prices, with example rows'
+  reveal:
+  - {id: counts, role: answer, label: a counter for each type and night}
+  - {id: bookings, role: answer, label: holds and reservations}
+  - {id: prices, role: answer, label: the price of each night}
+  network:
+    style: tables
+    nodes:
+    - id: inventory
+      label: inventory
+      note: 'One row for each hotel, room type and night, a year ahead. Every hold, sale and cancel changes these numbers.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: hotel_id, sub: text, badge: pk, note: The hotel}
+        - {text: room_type, sub: text, badge: pk, note: 'deluxe, twin, suite'}
+        - {text: night, sub: date, badge: pk, note: The night the guest sleeps there}
+        - {text: total, sub: int, note: Rooms of this type the hotel has that night}
+        - {text: sell_limit, sub: int, note: 'Most that may be held or sold. The total, or more if the hotel chose.'}
+        - {text: held, sub: int, note: Rooms kept for guests still checking out}
+        - {text: booked, sub: int, note: Rooms in confirmed reservations}
+        - {text: stop_sell, sub: bool, note: 'If yes, nothing more is sold this night'}
+      - title: example rows
+        columns: [hotel_id, room_type, night, total, sell_limit, held, booked]
+        lines:
+        - cells: ['{{given.hotel}}', deluxe, '{{given.nights[1]}}', '{{type_rooms}}', '{{sell_limit}}', '{{given.held[0]}}', '{{given.booked[0]}}']
+        - cells: ['{{given.hotel}}', deluxe, '{{given.nights[2]}}', '{{type_rooms}}', '{{type_rooms}}', '{{given.held[1]}}', '{{given.booked[1]}}']
+    - id: bookings
+      label: bookings
+      note: 'A hold and the reservation it becomes are one row. Kept on the same database as its hotel''s counters.'
+      reveal: bookings
+      compartments:
+      - title: columns
+        lines:
+        - {text: booking_id, sub: text, badge: pk, note: 'The hold''s id, and later the confirmation number'}
+        - {text: guest_id, sub: text, note: Who booked}
+        - {text: hotel_id, sub: text, note: 'With room_type, plan, check_in and check_out, what was booked'}
+        - {text: nights, sub: list, note: 'Each night with its price, copied when the hold was made'}
+        - {text: state, sub: text, note: 'held, paying, confirmed, lapsed or cancelled'}
+        - {text: expires_at, sub: time, note: When a hold lapses if not confirmed}
+        - {text: cancel_by, sub: date, note: 'Free to cancel until then, from the plan'}
+        - {text: request_key, sub: text, note: 'From the guest''s app, so a repeated request finds the same hold'}
+      - title: example rows
+        columns: [booking_id, guest_id, state, expires_at, cancel_by]
+        lines:
+        - cells: ['{{given.booking_ids[0]}}', '{{given.guests[0]}}', held, '{{given.expires}}', '{{given.cancel_by}}']
+        - cells: ['{{given.booking_ids[1]}}', '{{given.guests[1]}}', confirmed, …, '{{given.cancel_by}}']
+    - id: rates
+      label: rates
+      note: 'One price for each type, plan and night. The hotel''s pricing tool changes these all day.'
+      reveal: prices
+      compartments:
+      - title: columns
+        lines:
+        - {text: hotel_id, sub: text, badge: pk, note: The hotel}
+        - {text: room_type, sub: text, badge: pk, note: The room type}
+        - {text: plan, sub: text, badge: pk, note: 'flexible, prepaid, with breakfast'}
+        - {text: night, sub: date, badge: pk, note: The night}
+        - {text: price, sub: decimal, note: 'For one room, that night'}
+        - {text: version, sub: bigint, note: Goes up on every change}
+      - title: example rows
+        columns: [room_type, plan, night, price, version]
+        lines:
+        - cells: [deluxe, flexible, '{{given.nights[0]}}', '{{given.rate_fri}}', '{{given.rate_versions[0]}}']
+        - cells: [deluxe, flexible, '{{given.nights[1]}}', '{{given.rate_sat_new}}', '{{given.rate_versions[1]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one hold from guest to database}
+  - {id: data, role: answer, label: what the database keeps}
+  - {id: search, role: answer, label: a fast path for searches}
+  - {id: hotels, role: answer, label: hotels setting rooms and prices}
+  - {id: pay, role: answer, label: paying or guaranteeing a stay}
+  - {id: tell, role: answer, label: telling guests and hotels}
+  - {id: sweep, role: answer, label: tidying holds whose time passed}
+  network:
+    style: system
+    nodes:
+    - {id: guest, label: Guest, kind: client, layer: 0, note: searches and books stays, hover: The app or site a traveller searches and books from}
+    - {id: staff, label: Hotel staff, kind: client, layer: 0, note: run each hotel, reveal: hotels, hover: 'People at each hotel, and the pricing tools that act for them'}
+    - {id: search, label: Search, kind: service, lane: read, layer: 1, note: finds hotels with rooms, reveal: search, hover: 'Answers searches by city and dates. Many copies run, each with the whole year of counts and prices in memory.'}
+    - {id: booking, label: Booking, kind: service, lane: write, layer: 1, note: holds and keeps stays, hover: 'Takes holds, confirms and cancels. It keeps nothing itself, and many copies run.'}
+    - {id: extranet, label: Hotel extranet, kind: service, lane: write, layer: 1, note: hotels set rooms here, reveal: hotels, hover: 'Where hotels set room counts, limits and prices for each type and night'}
+    - {id: sweeper, label: Hold sweeper, kind: worker, lane: write, layer: 1, note: frees unpaid holds, reveal: sweep, hover: 'Every few seconds, lets go of holds, held or paying, whose time has passed and gives their nights back'}
+    - id: inventory
+      label: Booking database
+      kind: database
+      layer: 2
+      note: says if a room is free
+      hover: 'Counters, holds, reservations and prices, split by hotel. The only place that decides whether a room is free.'
+      compartments:
+      - title: each room type and night
+        lines:
+        - {text: 'hotel, type, night → rooms', reveal: data}
+        - {text: 'held, booked', reveal: data}
+        - {text: 'limit, stop selling', reveal: hotels}
+        - {text: price of each plan, reveal: hotels}
+      - title: each stay
+        lines:
+        - {text: 'state, end time', reveal: pay}
+        - {text: "each night's price, copied", reveal: pay}
+    - {id: payments, label: Payments, kind: external, layer: 2, note: checks cards and refunds, reveal: pay, hover: 'Our payment service, with its own design: card forms, guarantees, charges and refunds'}
+    - {id: changes, label: Change stream, kind: queue, layer: 3, note: 'every change, in order', reveal: search, hover: 'Every committed change, written in the same transaction, in order for each hotel'}
+    - {id: index, label: Availability copy, kind: search, note: rooms left for search, layer: 4, reveal: search, hover: 'Each type''s nights with rooms left and prices, kept from the change stream, a second or two behind'}
+    - {id: notifier, label: Notifier, kind: worker, lane: read, layer: 4, note: emails guests and hotels, reveal: tell, hover: 'Emails guests and sends each new reservation to the hotel''s front desk system'}
+    edges:
+    - {from: guest, to: search, label: searches, reveal: search}
+    - {from: guest, to: booking, label: 'holds, books, cancels'}
+    - {from: staff, to: extranet, label: sets rooms and prices, reveal: hotels}
+    - {from: booking, to: inventory, label: takes or gives back nights}
+    - {from: extranet, to: inventory, label: saves rooms and prices, reveal: hotels}
+    - {from: sweeper, to: inventory, label: gives back lapsed holds, reveal: sweep}
+    - {from: booking, to: payments, label: 'checks the card, refunds', reveal: pay}
+    - {from: inventory, to: changes, label: sends each change, async: true, reveal: search}
+    - {from: changes, to: index, label: updates the copy, reveal: search}
+    - {from: changes, to: notifier, label: passes changes on, reveal: tell}
+    - {from: search, to: index, label: reads rooms left, reveal: search}
+
+- id: book
+  form: sequence
+  title: Holding a deluxe room for three nights and confirming it
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: guest, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: changes, of: diagram}
+    frames:
+    - {id: lapsed, label: 'instead, if the hold lapsed while paying'}
+    messages:
+    - {from: guest, to: booking, label: hold, detail: 'The guest picks a deluxe room on the flexible plan for three nights. The request carries a key from the app, so pressing twice finds the same hold.'}
+    - {from: booking, to: inventory, label: take nights, detail: 'One transaction writes the hold with each night''s price and an end time {{hold_s}} away, locks the three nights in date order, checks each is under its limit, and adds one to held on each.'}
+    - {from: inventory, to: booking, label: held, reply: true, detail: 'All three nights were under their limit, so the stay is held. Had any night been full, the transaction would have been undone and that night named.'}
+    - {from: booking, to: guest, label: 'held, prices', reply: true, detail: 'The guest sees the hold, the price of each night and the time it ends.'}
+    - {from: guest, to: booking, label: confirm, detail: 'The guest enters a card in the payment service''s own form and confirms.'}
+    - {from: booking, to: inventory, label: paying, detail: 'Before any card is asked for, the hold turns to paying and gets a short extra time, only if it is still held and its time has not passed.'}
+    - {from: booking, to: payments, label: guarantee, detail: 'For the flexible plan the card is only checked and kept as a guarantee. A prepaid plan sets the money aside instead. The hold id is the key, so a retry is safe.'}
+    - {from: payments, to: booking, label: approved, reply: true, detail: The card is good.}
+    - {from: booking, to: inventory, label: keep, detail: 'One transaction turns the hold to confirmed and moves one from held to booked on each night, only if the hold is still paying.'}
+    - {from: inventory, to: booking, label: confirmed, reply: true, detail: The reservation exists.}
+    - {from: booking, to: guest, label: confirmation, reply: true, detail: 'The guest gets the confirmation number, which is the hold''s id.'}
+    - {from: inventory, to: changes, label: change, async: true, detail: 'The change was written in the same transaction. The notifier sends it to the guest and the hotel, and search applies it.'}
+    - {from: booking, to: payments, label: release, frame: lapsed, detail: 'Had the card taken longer than the extra time and the sweeper let the hold go, nothing is kept: the guarantee or the money set aside is released and the guest is asked to hold again.'}
+
+- id: cancel
+  form: sequence
+  title: Cancelling a reservation
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: guest, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: index, of: diagram}
+    frames:
+    - {id: paid, label: only if money moves}
+    messages:
+    - {from: guest, to: booking, label: cancel, detail: 'The guest cancels by confirmation number.'}
+    - {from: booking, to: inventory, label: give back, detail: 'One transaction turns the reservation to cancelled and takes one off booked on each of its nights, only if it is still confirmed. A second cancel changes nothing.'}
+    - {from: inventory, to: booking, label: cancelled, reply: true, detail: 'The rooms are back in stock now. The reply says what the plan allows: free before the cancel date, one night''s price after it.'}
+    - {from: booking, to: payments, label: refund, frame: paid, detail: 'A prepaid stay is refunded, or a late cancel is charged one night, with the reservation id as the key.'}
+    - {from: booking, to: guest, label: cancelled, reply: true, detail: 'The guest is told it is cancelled and what, if anything, was charged.'}
+    - {from: inventory, to: changes, label: change, async: true, detail: 'The change goes out from the same transaction.'}
+    - {from: changes, to: index, label: apply, detail: 'Search shows the rooms again a second or two later.'}
+
+- id: failover
+  form: sequence
+  title: A database part loses its machine
+  reveal:
+  - {id: before, role: answer, label: a hold is kept twice}
+  - {id: after, role: answer, label: the copy takes over}
+  sequence:
+    numbered: true
+    actors:
+    - {id: guest, of: diagram}
+    - {id: search, of: diagram}
+    - {id: index, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: inventory, of: diagram}
+    messages:
+    - {from: guest, to: booking, label: hold, detail: 'A guest holds a deluxe room at {{given.hotel}}.'}
+    - {from: booking, to: inventory, label: take nights, detail: 'The part that keeps {{given.hotel}} takes the three nights in one transaction.'}
+    - {from: inventory, label: copy kept too, detail: 'Before it answers, the part writes the commit to its copy in another building and waits until the copy has hold {{given.booking_ids[0]}} too.'}
+    - {from: inventory, to: booking, label: held, reply: true, detail: 'Only now is the guest told the stay is held.'}
+    - {from: inventory, label: machine lost, tone: bad, detail: 'The part''s machine dies. Only the hotels kept on this part are touched.'}
+    - {from: booking, to: inventory, label: take nights, lost: true, reveal: after, detail: 'Another hold for {{given.hotel}} gets no answer while the copy takes over.'}
+    - {from: inventory, label: copy takes over, reveal: after, detail: 'Within seconds the copy in the other building becomes the part.'}
+    - {from: booking, to: inventory, label: try again, reveal: after, detail: 'Booking retries with the same request key, so nothing is held twice.'}
+    - {from: inventory, to: booking, label: held, reply: true, tone: good, reveal: after, detail: 'The copy takes the new hold, and {{given.booking_ids[0]}} is still there, because its commit waited for the copy.'}
+    - {from: guest, to: search, label: search, reveal: after, detail: 'Meanwhile another guest searches.'}
+    - {from: search, to: index, label: read, reveal: after, detail: 'Search reads only its copy in memory.'}
+    - {from: index, to: search, label: rooms left, reply: true, tone: good, reveal: after, detail: 'Search never touched the database, so it kept answering the whole time.'}
+
+- id: lapse
+  form: sequence
+  title: A hold whose time runs out
+  reveal:
+  - {id: sweep, role: answer, label: the sweeper lets the hold go}
+  - {id: late, role: answer, label: the guest confirms too late}
+  sequence:
+    actors:
+    - {id: guest, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: sweeper, of: diagram}
+    - {id: inventory, of: diagram}
+    messages:
+    - {from: sweeper, to: inventory, label: 'whose time has passed?', detail: 'Every {{sweep_s}} the sweeper asks for holds past their end time, by the database''s own clock.'}
+    - {from: inventory, to: sweeper, label: '{{given.booking_ids[0]}}', reply: true, detail: 'Hold {{given.booking_ids[0]}} ended at {{given.expires}} and is still only held.'}
+    - {from: sweeper, to: inventory, label: let it go, detail: 'One transaction turns it to lapsed and takes one off held on {{given.nights[0]}}, {{given.nights[1]}} and {{given.nights[2]}}, only if it is still held or paying.'}
+    - {from: inventory, to: sweeper, label: three nights back, reply: true, detail: 'The rooms can be held by the next guest at once.'}
+    - {from: guest, to: booking, label: confirm, reveal: late, detail: 'At {{given.confirm_late}} the guest comes back and presses confirm.'}
+    - {from: booking, to: inventory, label: start paying, reveal: late, detail: 'Turning to paying needs the hold still held and in time.'}
+    - {from: inventory, to: booking, label: already lapsed, reply: true, tone: bad, reveal: late, detail: 'The state has changed, so nothing is done. No card is asked for.'}
+    - {from: booking, to: guest, label: hold again, reply: true, reveal: late, detail: 'The guest is asked to hold again, at today''s prices, and sees the new total before going on.'}
+
+- id: move
+  form: sequence
+  title: Moving a stay one night later
+  reveal:
+  - {id: move, role: answer, label: one change gives back and takes}
+  - {id: full, role: answer, label: if the new night is full}
+  sequence:
+    actors:
+    - {id: guest, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: inventory, of: diagram}
+    frames:
+    - {id: full, label: 'instead, if Sunday is full'}
+    messages:
+    - {from: guest, to: booking, label: move to Sat and Sun, detail: 'Reservation {{given.booking_ids[1]}} has {{given.nights[0]}} and {{given.nights[1]}}. The guest wants {{given.nights[1]}} and {{given.nights[2]}}.'}
+    - {from: booking, to: inventory, label: 'give back Fri, take Sun', detail: 'One transaction locks the nights in the same order every hold uses, gives back Friday, takes Sunday if it is under its limit, and leaves Saturday alone.'}
+    - {from: inventory, to: booking, label: moved, reply: true, tone: good, detail: 'Nobody could take Friday in between, because its row stayed locked until the end.'}
+    - {from: booking, to: guest, label: new dates, reply: true, detail: 'The guest has Saturday and Sunday.'}
+    - {from: inventory, to: booking, label: 'Sun full, all undone', reply: true, tone: bad, frame: full, reveal: full, detail: 'The whole transaction is undone. Friday was never let go.'}
+    - {from: booking, to: guest, label: dates unchanged, reply: true, frame: full, reveal: full, detail: 'The guest still has Friday and Saturday, and is offered other dates or types.'}
+
+- id: split
+  form: row
+  title: Two booked stays and a new four-night request
+  reveal:
+  - {id: case, role: example, label: two stays and a new request}
+  - {id: pinned, role: answer, label: rooms fixed when booked}
+  - {id: counted, role: answer, label: rooms counted each night}
+  row:
+    strips:
+    - label: 'Two deluxe rooms. Booked so far, and a new request'
+      cells:
+      - {text: Ann, sub: Mon and Tue}
+      - {text: Ben, sub: Wed and Thu}
+      - {text: Cara, sub: 'wants Mon to Thu', tone: accent}
+    - label: 'Room {{given.rooms[0]}} if each stay is given a room when booked'
+      reveal: pinned
+      cells:
+      - {text: Ann, sub: Mon}
+      - {text: Ann, sub: Tue}
+      - {text: free, sub: Wed, tone: muted}
+      - {text: free, sub: Thu, tone: muted}
+    - label: 'Room {{given.rooms[1]}} the same way'
+      reveal: pinned
+      cells:
+      - {text: free, sub: Mon, tone: muted}
+      - {text: free, sub: Tue, tone: muted}
+      - {text: Ben, sub: Wed}
+      - {text: Ben, sub: Thu}
+      then: 'No one room is free all four nights, so Cara is turned away'
+    - label: Rooms booked of the type each night
+      reveal: counted
+      cells:
+      - {text: '{{given.booked_each_night}} of {{given.room_count}}', sub: Mon, tone: good}
+      - {text: '{{given.booked_each_night}} of {{given.room_count}}', sub: Tue, tone: good}
+      - {text: '{{given.booked_each_night}} of {{given.room_count}}', sub: Wed, tone: good}
+      - {text: '{{given.booked_each_night}} of {{given.room_count}}', sub: Thu, tone: good}
+      then: 'Cara fits every night. On arrival Ann and Ben share one room and Cara has the other.'
+
+- id: overlap
+  form: sequence
+  title: Two stays want the last room on Saturday
+  reveal:
+  - {id: both, role: setup, label: two overlapping stays ask at once}
+  - {id: outcome, role: answer, label: what each guest gets}
+  sequence:
+    actors:
+    - {id: one, label: Guest one, kind: client}
+    - {id: two, label: Guest two, kind: client}
+    - {id: inventory, of: diagram}
+    messages:
+    - {from: one, to: inventory, label: 'hold Fri and Sat'}
+    - {from: two, to: inventory, label: 'hold Sat and Sun'}
+    - {from: inventory, label: lock nights in date order, reveal: outcome}
+    - {from: inventory, to: one, label: 'both nights free, held', reply: true, tone: good, reveal: outcome}
+    - {from: inventory, to: two, label: 'Sat full, nothing changed', reply: true, tone: bad, reveal: outcome}
+    - {from: two, to: inventory, label: 'hold Sat and Sun, twin', reveal: outcome}
+    - {from: inventory, to: two, label: 'both nights free, held', reply: true, tone: good, reveal: outcome}
+
+- id: overbook
+  form: row
+  title: One sold-out night for a large room type
+  reveal:
+  - {id: night, role: example, label: the rooms and who fails to come}
+  - {id: exact, role: answer, label: selling exactly the rooms there are}
+  - {id: over, role: answer, label: selling a few more}
+  row:
+    strips:
+    - label: A busy night
+      cells:
+      - {text: '{{type_rooms}}', sub: of the type}
+      - {text: '{{noshow}}', sub: 'of guests cancel late or never come'}
+    - label: 'Sell {{type_rooms}}'
+      reveal: exact
+      cells:
+      - {text: '{{exp_empty}}', sub: empty on average, tone: bad}
+      - {text: none, sub: turned away}
+    - label: 'Sell {{sell_limit}}'
+      reveal: over
+      cells:
+      - {text: '{{exp_shows_over}}', sub: expected to come}
+      - {text: '{{exp_empty_over}}', sub: still empty on average, tone: good}
+      - {text: '{{walk_chance}}', sub: chance anyone is turned away, tone: accent}
+      then: 'Guests are turned away only on a rare night, and the hotel finds them a room nearby'
+
+- id: stale
+  form: sequence
+  title: A search while the last room is taken
+  reveal:
+  - {id: race, role: setup, label: the last room goes as a search runs}
+  - {id: hold, role: answer, label: what the hold finds}
+  sequence:
+    actors:
+    - {id: guest, of: diagram}
+    - {id: search, of: diagram}
+    - {id: index, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: changes, of: diagram}
+    messages:
+    - {from: booking, to: inventory, label: other hold}
+    - {from: inventory, to: changes, label: change, async: true}
+    - {from: guest, to: search, label: search}
+    - {from: search, to: index, label: read}
+    - {from: index, to: search, label: '{{given.left_shown}} left', reply: true}
+    - {from: search, to: guest, label: shown, reply: true}
+    - {from: guest, to: booking, label: hold, reveal: hold}
+    - {from: booking, to: inventory, label: take, reveal: hold}
+    - {from: inventory, to: booking, label: '{{given.left_true}} left', reply: true, tone: bad, reveal: hold}
+    - {from: booking, to: guest, label: 'gone, others', reply: true, reveal: hold}
+    - {from: changes, to: index, label: apply, tone: good, reveal: hold}
+
+- id: reprice
+  form: row
+  title: A price changes while a guest checks out
+  reveal:
+  - {id: case, role: example, label: a stay and a price change}
+  - {id: current, role: answer, label: charging today's price}
+  - {id: copied, role: answer, label: keeping the price that was shown}
+  data:
+    derive:
+    - {name: shown_total, formula: rate_fri + rate_sat + rate_sun}
+    - {name: new_total, formula: rate_fri + rate_sat_new + rate_sun}
+  row:
+    strips:
+    - label: Prices the guest is shown when the hold is made
+      cells:
+      - {text: '{{given.rate_fri}}', sub: Fri}
+      - {text: '{{given.rate_sat}}', sub: Sat}
+      - {text: '{{given.rate_sun}}', sub: Sun}
+      - {text: '{{given.shown_total}}', sub: in all, tone: accent}
+    - label: Two minutes later the hotel raises Saturday
+      cells:
+      - {text: '{{given.rate_sat_new}}', sub: Sat, tone: accent}
+    - label: Charge the price in the table at confirmation
+      reveal: current
+      cells:
+      - {text: '{{given.new_total}}', sub: charged, tone: bad}
+      then: The guest pays more than the page said
+    - label: Charge the prices copied into the hold
+      reveal: copied
+      cells:
+      - {text: '{{given.shown_total}}', sub: charged, tone: good}
+      - {text: '{{given.new_total}}', sub: for holds made after}
+      then: 'A hold that lapses is priced again, and the guest sees the new total before confirming'

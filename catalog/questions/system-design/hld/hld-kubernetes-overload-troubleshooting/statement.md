@@ -1,0 +1,3 @@
+Design an observability and triage system that helps engineers debug a Kubernetes cluster that has become overloaded, with pods restarting, requests timing out, and nodes running hot. The on-call engineer needs to find the cause quickly, using the signals the cluster already emits, and then decide what to change without making things worse.
+
+The cluster runs many teams' workloads, and a slow diagnosis means customer-facing errors keep piling up. Walk me through which metrics and events you would look at first, how you separate a node-level problem from a workload-level one, how you find the service or namespace responsible, and how you choose a safe mitigation such as scaling, evicting, or throttling.

@@ -1,0 +1,244 @@
+schema: 1
+
+clarifications:
+  - question: Do I need to store the items themselves?
+    answer: No. Only the bits are kept. That is the point of the filter, and it is why it can never list what was added.
+  - question: Can the filter grow or be resized after it is made?
+    answer: No. The size is fixed when it is made.
+  - question: Do I need to start real threads or take locks in my code?
+    answer: Not for the tests. A thread is a name on a call, and the tests call one method at a time. Be ready to say where a lock would go, but do not build for it.
+  - question: Should the filter be saved to disk?
+    answer: No. It lives in memory only.
+  - question: How many items can there be?
+    answer: Up to a few thousand in the tests. A pass over all the words is fine.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the BloomFilter class directly.
+
+entities:
+  - class: BloomFilter
+    responsibility: The front door the tests call. It passes each call along and turns a count of new bits into true or false, and holds no rule of its own.
+  - class: Filter
+    responsibility: Moves the sizes into range, plans an add, applies it, and answers checks. It is the only class that knows both the rule for positions and the store.
+  - class: BitStore
+    responsibility: The bits packed into words. It reads a word, tests a bit, ors a mask into a word as it is now, and counts the set bits. It knows nothing about items.
+  - class: Pending
+    responsibility: One planned add as plain data, the bits needed in each word and what each word held when the plan was made, so it can wait for its thread to finish it.
+  - class: HashStrategy
+    responsibility: The rule that turns an item into positions, as one replaceable part with a single method. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: Polynomial
+    responsibility: The default rule, from two running sums over the character codes. It touches no bit.
+  - class: SumHash
+    responsibility: The second rule, from a total of the codes and a weighted total. It is a new class under the same interface.
+    optional: true
+  - class: Sizing
+    responsibility: Whole-number sums that say how often the filter will be wrong and how many hashes suit a size. It keeps no state.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: BloomFilter keeps a list of flags, and add and check each work out the positions inline.
+    keyInsight: It passes the first stage, which is why people stop here. The rule for positions is copied into every method, and a changed rule edits them all.
+    commonMistakes:
+      - The position rule copied into add and into the check, so the two drift apart.
+      - A flag for each position, which hides the fact that bits share words.
+  - id: write-back
+    name: Pack bits into words and write back what was read
+    idea: An add reads each word, sets its bits in a local copy, and writes the copy back.
+    keyInsight: It is right for one thread. When two adds touch the same word, the second write replaces the first, and an added item goes missing.
+    commonMistakes:
+      - Calling the write-back safe because each single write is one step.
+      - Making bits visible before the whole add has finished.
+  - id: plan-then-apply
+    name: Plan the add, then or it into the words as they are now
+    strong: true
+    idea: A filter works out which bits an item needs and what its words held, as a plan that changes nothing. Applying the plan ors each mask into the word as it is now. The rule for positions is a small replaceable part.
+    keyInsight: A bit only ever goes from clear to set, so oring into the current word cannot lose another thread's bit, and a check never needs to wait. Keeping the plan as data lets an add be split in two, so an overlap of two threads can be written as a script.
+    commonMistakes:
+      - Counting a position twice when two hashes land on the same place.
+      - Letting the rule change after items were stored.
+
+wrongApproaches:
+  - id: write-back-whole-word
+    idea: Read a word, change a local copy, and write the whole copy back.
+    whyWrong: Another thread may have set bits in that word since the read, and the write replaces them.
+    counterexample: Two adds overlap in time and both touch the same word of bits. The first writes its bit, then the second writes the whole word it read earlier. What happens to the first bit, and can the first item still be found?
+    probe: When two adds touch the same word, which value should each one write, the one it read earlier or the one that is there now?
+    figures: [lost]
+  - id: hash-inside-add
+    idea: Work out the positions inside add, and again inside the check.
+    whyWrong: The rule is copied into two methods, and a new rule must change both or the check looks in the wrong places.
+    counterexample: A new rule for turning an item into positions arrives. Count the methods you have to open, and say what happens if you forget one.
+    probe: If the rule for choosing positions changed tomorrow, which methods would you edit?
+    figures: [positions, classes-map]
+  - id: language-hash
+    idea: Use the language's built-in hash code to pick positions.
+    whyWrong: Built-in hashes can differ between languages and between runs, so the same item gives different positions and no test can name one right answer.
+    counterexample: Run the same item through your code in two different languages. Do both pick the same positions?
+    probe: How do you know the same item gets the same positions every time and everywhere?
+    figures: [positions]
+  - id: visible-half-add
+    idea: Set each bit as soon as its position is found, even in an add that has been started and not finished.
+    whyWrong: A check can see half of an item, and a half-done add cannot be left waiting without changing what everyone reads.
+    counterexample: A thread starts an add and has not finished it. A check for that item runs. What must it say, and what does your code say?
+    probe: What can another thread see of an add that has been started and not finished?
+    figures: [thread]
+
+hints:
+  - level: 1
+    text: Which single place in your code turns an item into the positions it needs?
+    when: Their classes are drawn or written but the position rule is mixed into the add and the check.
+  - level: 2
+    text: A bit only ever goes from clear to set. What does that tell you about a check that runs while an add is going on?
+    when: They are unsure what a check may see, or add a lock to the check.
+  - level: 3
+    text: Keep the rule that picks positions apart from the code that holds the bits, so a different rule is one new part.
+    when: They see the problem but not how to split the rule from the storage.
+  - level: 4
+    text: When two adds touch the same group of bits, should each write the value it read earlier, or add its bits to the value that is there now?
+    when: They have packed bits into words and write back whole words.
+
+deepDives:
+  - question: Why can a check say yes for an item that was never added, but never say no for one that was?
+    goodAnswer: A bit only goes from clear to set. An added item set all its bits and none can go back, so the check finds them all. An item never added can find all its bits set by other items, which is the allowed false alarm.
+    stage: bits
+    push: Two hashes of one item land on the same position. Is the item still found, and how many set bits does it add?
+    figures: [positions]
+  - question: Where does the rule from item to positions live, and how many places change if the rule changes?
+    goodAnswer: In one class with one method. The filter asks it for positions in both add and check, so changing the rule changes that class only.
+    stage: bits
+    push: The rule must now be picked by name while the program runs. Which class holds the choice, and which line uses it?
+    figures: ['classes:base', classes-map]
+  - question: Two threads add items whose bits fall in the same word at the same moment. Walk me through what each does, and what the wrong way is.
+    goodAnswer: Each plans the bits it needs. Each then ors its mask into the word as it is now. The wrong way is to write back the value read at the start, which replaces the other thread's bits. A real version sets the word by compare-and-set and reads again on a clash.
+    stage: threads
+    push: The store now sets a word by compare-and-set. What does a failed compare cost, and when does the loop stop?
+    figures: [race, lost]
+  - question: Can a check see half of an add, and does it matter?
+    goodAnswer: In the reference a waiting add is invisible. In real code a check may see some of an item's bits while its add runs. That is fine, because a check owes an answer only for items whose add has finished, and no bit ever goes back.
+    stage: threads
+    push: In real code each thread keeps its plan in a local variable. Which state is still shared, and where does the map of waiting adds go?
+    figures: [thread]
+  - question: How is the false alarm estimate worked out, and why whole numbers?
+    goodAnswer: The share of set bits, taken to the power of the hash count, in parts per million. Whole numbers rounded down at each step are exact and the same in every language, where floats round differently.
+    stage: sizing
+    push: Why must the products be kept in a long in Java, and which sizes would overflow otherwise?
+    figures: [alarm]
+  - question: Why can the way of choosing bits not change once items are stored?
+    goodAnswer: The items themselves were not kept, so their bits cannot be moved. Looking an item up by a new rule reads other positions and the item goes missing. So the switch works only on an empty filter with nothing waiting.
+    stage: strategies
+    push: An empty item was refused before the switch. Does the switch still work, and why?
+    figures: ['classes:strategies']
+
+followUps:
+  - question: Another team wants to choose the bits in its own way. What changes?
+    goodAnswer: A new class under the same interface, and one more name where the filter switches. The store and the checks do not change. The switch needs a guard, because swapping while items are stored makes them go missing.
+    twist: strategies
+    figures: ['classes:strategies']
+  - question: Items must now be removable. How would you do it?
+    goodAnswer: A clear bit cannot be set back, because other items may share it. Keep a count for each position, count up on an add and down on a removal, and a check asks whether every count is above zero. It costs room, and removing an item that was never added corrupts the counts.
+    twist: removal
+    figures: [classes]
+  - question: Two servers each built a filter. How do you combine them?
+    goodAnswer: Both must have the same size, the same hash count and the same way of choosing bits. Then each word is the or of the two. Merging only sets bits, so no added item is lost.
+    twist: merge
+    figures: [lost]
+  - question: The filter is filling up and false alarms are rising. What can you do?
+    goodAnswer: The bits cannot move to a bigger row because the items were not kept. Start a second, larger filter beside the first, add to the newest, and check all of them.
+    twist: growing
+    figures: [alarm]
+  - question: A reviewer says one lock around the whole filter is too slow. What do you offer?
+    goodAnswer: Setting a bit is an or, so a word can be set by compare-and-set with no lock, and a clash costs one re-read. A check needs no lock because a bit never goes back to clear. A plan stays local to its thread.
+    twist: locks
+    figures: [race]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: Two adds that overlap in one word keep both bits, an added item is always found, and the empty item sets nothing. Each guards a rule that is easy to break silently.
+    figures: [lost, race]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a store of words, a filter that plans and applies, and the rule for positions as its own part. Keeps the item as a string and a thread as a name.
+    weak: One class that does everything, a flag per position, or a Settings class with no behaviour.
+  - dimension: extensibility
+    strong: A new way of choosing bits is a new class, and they can say which classes stay untouched for each twist.
+    weak: The position rule is copied into several methods, so a new rule edits them all.
+  - dimension: correctness
+    strong: An added item is never missed, an add ors into the word as it is now, a waiting add is invisible, and a position set twice counts once.
+    weak: A write-back that loses bits, bits set before the add has finished, or the rule changed after items were stored.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, one place for each rule, and answers made only at the outer class.
+    weak: Long methods, copied position rules, and false or -1 passed between inner classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Says what a check may and may not answer first, explains why a bit only goes one way, and names what is left out.
+    weak: Codes in silence, or talks about removal and disks nobody asked for while the main flow is unbuilt.
+
+neverReveal:
+  - BitStore
+  - HashStrategy
+  - Pending
+  - SumHash
+  - Sizing
+  - compare-and-set
+  - retry
+  - merge
+  - ppm
+safeWords:
+  - {for: BitStore, say: the part that holds the words}
+  - {for: HashStrategy, say: the rule that turns an item into positions}
+  - {for: Pending, say: an add waiting for its finish}
+  - {for: SumHash, say: a second rule for positions}
+  - {for: Sizing, say: the sums about size}
+  - {for: compare-and-set, say: setting a word only if it still holds what was read}
+  - {for: retry, say: a second try}
+  - {for: merge, say: combining two filters}
+  - {for: ppm, say: parts in a million}
+
+interviewerNotes: >-
+  The marks are in three places: whether an add is planned first and then ored into the words as they are then, whether the rule for positions is its own part, and whether they see why a check needs no care. Most candidates start with a flag for each position or a lock on everything; let them say it, then ask what two adds to one word do. In an implementation round keep to the stage that is open. Do not hint at waiting adds, estimates or a second rule early, and when a stage's tests pass, give the next stage in a sentence or two. If their code passes but writes back whole words, the second stage is where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from the one fact about a Bloom filter that never changes: a bit only goes from clear to set. That makes a check safe without any care, because an added item set all its bits and none can go back. The trouble is only on the way in, where bits share words. If two adds read the same word and each writes back its own copy, one copy wins and a bit is lost. So an add is planned first, as data, and then ored into the word as it is now. The rule from item to positions is a separate part, because it is the thing most likely to change.
+  prerequisites:
+    - Bits packed into a word, and how an or sets one without touching the rest
+    - What an interface or a duck-typed method lets a caller ignore
+    - Whole-number division that rounds down, without floats
+  analogies:
+    - A wall of light switches shared by many people. Turning a switch on is safe if you never turn one off. Copying the whole wall's state from your notes and putting it back would undo what others switched.
+    - A recipe card lists the shelves an item needs. The card is made first, and shelving follows later, on whatever is on the shelf by then.
+  practiceVariants:
+    - change: Items must now be removable.
+      teaches: Why a clear bit cannot be set back, and how a count for each position fixes it.
+    - change: Two filters of the same size must be combined.
+      teaches: Merging only sets bits, so oring words together loses nothing.
+    - change: One lock around the filter is too slow.
+      teaches: Setting a bit is an or, so a word can be set without a lock and a check needs none.
+  lesson:
+    - ask: The item ab is added to an empty filter of 64 bits. Follow that one add through the classes.
+      goal: Follows add from the front door to the filter, the rule that gives positions and the store that sets the words, and says the filter plans first, as data, and sets the bits after.
+      figures: [add-call]
+    - ask: Open the filter. What does it keep, and what can a check's answer mean and never mean?
+      goal: Says the filter keeps the size, the number of hashes, the store and the rule, and that an added item is always found while a never-added item may be reported present, because a bit only goes from clear to set.
+      figures: [positions]
+    - ask: Open the rule that turns an item into positions. Why is it a part of its own?
+      goal: Puts the rule in a part of its own that add and check both ask, apart from the words that hold the bits, so they never disagree and a new rule touches one place.
+      figures: [positions]
+    - ask: Open the store of bits. Two adds want a bit in the same word. What should each one write?
+      goal: Says each one ors its mask into the word as it is now, and why writing back the value it read loses the other's bit.
+      figures: [lost]
+    - ask: What can one thread's add be, call by call?
+      goal: Names nothing waiting and an add waiting, says a second begin, an empty item and a finish with nothing waiting change nothing, and that a waiting add is invisible to checks.
+      figures: [thread]
+    - ask: A test starts an add, lets another thread run, and finishes the add later. What did that change touch, and how does your add split in two?
+      goal: Splits an add into a plan that reads and sets nothing, kept by the thread's name, and an apply that sets the bits, and traces both finishes of two begins on one word, keeping both bits and counting one retry on the second.
+      figures: ['classes:threads', race]
+    - ask: How often will a never-added item be reported present, worked out in whole numbers? What did that change touch?
+      goal: Adds a sizing part with no state, multiplies by the share of set bits once for each hash, rounding down at every step, and says why not floats.
+      figures: ['classes:sizing', alarm]
+    - ask: A second way of choosing bits arrives. What did that change touch, and when is it safe to switch?
+      goal: Adds a second rule under the same interface, and allows the switch only with no bit set and no add waiting.
+      figures: ['classes:strategies', positions]

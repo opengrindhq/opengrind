@@ -1,0 +1,403 @@
+schema: 1
+scale:
+  - >-
+    The model has {{params}}, served at {{bytes_per_param}} a parameter, so one version is {{weight_bytes}}. Cut into chunks of at most {{chunk_bytes}}, that is {{chunks}}, and the list of their hashes is {{manifest_bytes}}.
+  - >-
+    The fleet is {{regions}} of {{machines_per_region}}, {{machines}} in all, in racks of {{machines_per_rack}}, so {{racks_per_region}} a region. One version across the fleet is {{fleet_bytes}}.
+  - >-
+    One machine's disks write at {{disk_bw}}, so no machine can take the set faster than {{stream_floor_s}}. The link into a region alone could carry one copy in {{seed_wan_s}}, but the region intake is a fleet machine with the same disks, so it takes the set at the disks' rate too.
+  - >-
+    If every machine reads from the central store, each remote region's link carries a copy for each of its {{machines_per_region}} and the copy takes {{central_s}}, about {{central_h}}. A cache in each region would take {{cache_s}} a region, or {{cache_match}} a region to keep up with the disks.
+  - >-
+    A machine may give the copy a share of {{dist_share}} of its link, {{dist_bw}} each way, so it can feed {{fanout}} at the disks' rate, and every hop runs at {{hop_rate}}. With {{head_children}} fed by each rack's first machine and two hops inside a rack, the deepest machine is {{depth}} from the region intake. The stream enters each rack once and leaves it twice, {{rack_out_share}} of the rack's uplink.
+  - >-
+    Passing each chunk on as soon as it checks, the first one reaches the deepest machine in {{fill_s}}, so a region is ready in {{tree_s}}. Waiting for the whole set at each hop would take {{saf_s}}. The tree uses a share of {{tree_spine_share}} of a region's spine, against {{pull_spine_share}} if every machine pulled on its own.
+  - >-
+    Checking chunks at the hop rate takes {{hash_cores}} a machine. A relay at {{slow_frac}} of its rate would hold the {{top_subtree}} below it to {{slow_s}}; moving its children after {{detect_s}} gets them ready by {{routed_s}}.
+  - >-
+    A rollout has three waves: a rack of {{machines_per_rack}} a region, then {{wave2}}, then {{wave3}}. A machine serves nothing for the {{load_s}} it takes to load, so the registry switches at most a share of {{switch_share}} of a region at a time. The first two waves copy, switch in one slice and soak for {{soak_s}}, {{wave_s}} each; the last takes {{switch_s}} to switch, and the rollout {{rollout_s}}. Switching a whole region, as a rollback does, takes {{switch_all_s}}. A machine not ready {{ready_deadline_s}} after its wave starts is late, and a wave may leave a share of {{late_share}} late, {{late_allowed}} of a region's last wave.
+  - >-
+    Moving data between regions costs {{egress_price}}. With every remote machine pulling its own copy, a rollout costs {{egress_machine}}, {{month_machine}} at {{rollouts_per_month}}. Crossing once per region costs {{egress_region}} a rollout.
+  - >-
+    A fine-tune changes a share of {{changed_share}}, {{changed_bytes}}, which fills a region in {{delta_s}} and costs {{egress_delta}} across regions, {{month_daily}} a month at one a day.
+  - >-
+    Keeping {{keep_versions}} on each machine takes up to {{retained_bytes}} of its {{local_disk}}, a share of {{disk_share}} with one arriving. Keeping every version would fill the disks in {{disk_fill_months}}. A region intake keeps {{seed_versions}}. Re-hashing the kept versions with a share of {{scrub_share}} of the disk's reads takes {{scrub_s}} a pass. A pause loses at most {{window_chunks}} in flight a machine.
+clarifications:
+  - question: >-
+      How big is the model, and in what form is it served?
+    answer: >-
+      A dense model of {{params}}, served at eight bits, {{bytes_per_param}} a parameter. Every serving machine holds the whole set in its accelerators, with no room there for a second copy.
+  - question: >-
+      How big is the fleet, and how is it laid out?
+    answer: >-
+      {{regions}}, each with {{machines_per_region}}, in racks of {{machines_per_rack}} behind one rack switch. The weights are published to one central object store in one of those regions.
+  - question: >-
+      What can one machine take in, and what do the store and the links between regions give?
+    answer: >-
+      Round numbers: each machine has a link of {{nic_bw}} each way, and local disks that write at {{disk_bw}} and read at {{disk_read_bw}}. The central store can give this job {{store_bw}}, and each region has {{wan_bw}} set aside on the link from the store's region. Inside a region the spine is oversubscribed {{oversub}} to one.
+  - question: >-
+      How often do new versions come, and how different are they?
+    answer: >-
+      About {{rollouts_per_month}}. Some are full retrains that change every byte; most are fine-tunes that change part of the weights.
+    figures: [dedupe:change]
+  - question: >-
+      Who decides when traffic moves to the new version, and when to go back?
+    answer: >-
+      The model registry approves a version and switches machines to it; that is another system. You get the version onto the machines, prove it is there and whole, and run the rollout in stages. The registry switches a machine only once you say it is ready.
+  - question: >-
+      Does the copy share the network with serving?
+    answer: >-
+      Yes. Serving traffic must not suffer while the copy runs.
+  - question: >-
+      What does moving data between regions cost?
+    answer: >-
+      {{egress_price}}. Inside a region it is free.
+  - question: >-
+      How fast is "within minutes"?
+    answer: >-
+      The business wants every machine on the new version in under half an hour, and would rather not have two versions answering side by side for long. Say what your design gets and what it gives up for it.
+  - question: >-
+      Do machines fail or run slow during a copy?
+    answer: >-
+      Both. At this size some machine is always dying, and some run slow without failing: a worn disk, a link that dropped to a lower speed, a host busy with something else.
+  - question: >-
+      How much local disk does a serving machine have?
+    answer: >-
+      {{local_disk}}, shared with nothing else that matters here.
+  - question: >-
+      What is left out?
+    answer: >-
+      The decision to switch traffic and to roll back, which the registry owns; loading weights into accelerator memory and caching them in host memory, which the serving platform owns; how one transfer on one machine resumes after a crash, which a downloader on each machine does; and generic edge caching of public files.
+approaches:
+  - id: central-pull
+    name: Every machine downloads from the central store
+    idea: >-
+      Each machine fetches the version from the central object store on its own when told to.
+    keyInsight: >-
+      Each remote region's link carries a copy for each of its {{machines_per_region}} at {{wan_bw}}, so the copy takes {{central_s}}, and a rollout costs {{egress_machine}} across regions.
+    commonMistakes:
+      - Sizing nothing but the store, and never the links into each region
+  - id: region-cache
+    name: A pull-through cache in each region
+    idea: >-
+      A cache in each region fetches each chunk across once, and every machine of the region reads from it.
+    keyInsight: >-
+      The bill is fixed, but the cache serves the whole region: {{cache_s}} a region, or {{cache_match}} a region to keep up with the machines' disks, for bytes the machines could pass to each other.
+  - id: peer-tree
+    name: An intake per region, a tree of machines aware of racks, chunks checked and passed on as they land, waves gated per region
+    idea: >-
+      The publisher cuts the weights into chunks at tensor starts, names each by its hash and signs the list of hashes. A region intake pulls only the chunks it lacks, once per region. Each machine feeds {{fanout}}, set by its link and its disks, checks every chunk against the list, keeps it and passes it on at once. The coordinator moves children away from a slow relay; a child leaves a dead one alone. A machine says ready only after the whole list checks, with a marker written last. Waves run in every region at once, each region judged by its own gates, and a pause holds transfers without deleting anything. Machines keep the last {{keep_versions}} for a local rollback.
+    keyInsight: >-
+      The disks, not the network, set the floor of {{stream_floor_s}}, so a tree that feeds {{fanout}} and relays chunk by chunk fills a region in {{tree_s}}, while each link carries the version once. The same hashes that name chunks prove the version, skip unchanged chunks and make a pause lossless.
+    strong: true
+    commonMistakes:
+      - Letting every child judge its own parent's speed, so a slow machine sets off a stampede below it
+      - Cutting chunks at fixed offsets, so a small change shifts every later hash
+wrongApproaches:
+  - id: everyone-pulls
+    idea: >-
+      Every machine downloads the version straight from the central store.
+    whyWrong: >-
+      Each remote region's link carries a copy for each of its {{machines_per_region}}, so the copy takes {{central_s}}, about {{central_h}}, and costs {{egress_machine}} a rollout across regions.
+    counterexample: >-
+      All {{machines}} start their downloads at the same moment.
+    probe: >-
+      How many copies of the weights cross the link into one remote region, and how long does that take at its bandwidth?
+    figures: [fill-times]
+  - id: whole-file-hops
+    idea: >-
+      Pass the weights machine to machine, each forwarding the set once it has all of it.
+    whyWrong: >-
+      Every level of the tree adds a whole copy's time, so the deepest machine waits {{saf_s}} instead of {{tree_s}}.
+    counterexample: >-
+      The tree is {{depth}} deep, and each machine waits for its last byte before sending its first.
+    probe: >-
+      When does the deepest machine get its first byte, and its last?
+    figures: [ready-times]
+  - id: one-hash
+    idea: >-
+      Publish one hash of the whole set and check it when the copy ends.
+    whyWrong: >-
+      A relay can't check what it passes on, so bad bytes spread down the tree, and a machine that fails the check doesn't know which chunk was wrong and copies {{weight_bytes}} again.
+    counterexample: >-
+      A relay's memory damages one chunk halfway through the copy.
+    probe: >-
+      One chunk arrives damaged at a machine in the middle of the tree. When does anyone find out, and what does fixing it cost?
+    figures: [bad-chunk]
+  - id: ready-at-last-byte
+    idea: >-
+      Call a machine ready when its download finishes, and let the server load whatever is in the folder.
+    whyWrong: >-
+      A crash or a cut-off transfer leaves a set that looks complete by name, and nothing stops the server loading part of it.
+    counterexample: >-
+      A machine restarts with most of the chunks written and the server is pointed at the version.
+    probe: >-
+      The machine restarted part way through the copy. What stops the server loading what is there?
+    figures: [bad-chunk:arrive, bad-chunk:ready]
+  - id: pause-cancels
+    idea: >-
+      Pause a region by cancelling its transfers and clearing the partial copies.
+    whyWrong: >-
+      A resume starts every machine over, and a region that pauses twice may never finish; meanwhile machines that already held the new version lose it.
+    counterexample: >-
+      A region is paused with most machines nine tenths through their copy.
+    probe: >-
+      The region resumes an hour later. What does each machine fetch?
+    figures: [pause, states]
+  - id: children-judge
+    idea: >-
+      Let every machine watch its own parent's speed and move to another parent when it falls.
+    whyWrong: >-
+      A slow machine high in the tree slows the {{top_subtree}} below it, and every one of them sees a slow parent at once and moves, a stampede that wrecks healthy parts of the tree.
+    counterexample: >-
+      One of the first rack machines the intake feeds starts relaying at {{slow_frac}} of its rate.
+    probe: >-
+      Every machine below that one sees its parent slow down at the same moment. Which of them should move?
+    figures: [tree:racks, tree:feeds]
+  - id: fixed-cuts
+    idea: >-
+      Cut the weight files into chunks every fixed number of bytes from the start, and skip chunks whose hash is unchanged.
+    whyWrong: >-
+      A change that adds a few rows near the front shifts every later boundary, so every hash changes and the whole set moves again.
+    counterexample: >-
+      A fine-tune adds a few tokens to the embedding table at the front of the first file.
+    probe: >-
+      Only the top layers and a few embedding rows changed. Which of your chunks have new hashes?
+    figures: [dedupe]
+  - id: keep-only-current
+    idea: >-
+      Delete the old version as soon as the new one serves, to save disk.
+    whyWrong: >-
+      A rollback is then a fresh copy over the network, in the moment the fleet can least afford it, when {{retained_bytes}} of {{local_disk}} would have made it a switch of {{switch_all_s}} a region with no copy.
+    counterexample: >-
+      Ten minutes after a rollout ends, the registry wants the old version back everywhere.
+    probe: >-
+      The registry asks for the previous version on every machine now. Where does it come from?
+    figures: [states]
+hints:
+  - level: 1
+    text: >-
+      How many times does each link carry the weights in your design, and at what rate?
+    when: >-
+      They have every machine read from one store, or never size the links.
+  - level: 2
+    text: >-
+      What limits how fast one machine can take the set, and how many others could it feed while it receives?
+    when: >-
+      They draw machines passing data on but can't say how many each one feeds or how long a region takes.
+  - level: 3
+    text: >-
+      A machine got some bytes from a neighbour. How does it know they are the bytes that were approved?
+    when: >-
+      They trust the transfer, or check only at the end.
+  - level: 4
+    text: >-
+      One region's serving gets worse halfway through. What does that region do, and what happens to what it already copied?
+    when: >-
+      They roll out everywhere at once, or can only stop by cancelling.
+  - level: 5
+    text: >-
+      Most new versions are fine-tunes. What actually needs to move, and what does going back one version cost?
+    when: >-
+      They never price cross-region traffic or plan for a rollback.
+deepDives:
+  - question: >-
+      Every machine needs {{weight_bytes}} within minutes. How do you spread the copy so no link carries it all, and how long does a region take?
+    goodAnswer: >-
+      Shows that the central store alone takes {{central_s}} because each region's link carries a copy for each of its {{machines_per_region}}, and that a region cache would need {{cache_match}} a region. Finds the floor: one machine's disks take the set in {{stream_floor_s}}. Sets the fan-out from the link and the disks: a share of {{dist_share}} of the link, {{dist_bw}}, feeds {{fanout}} at {{hop_rate}}. Builds the tree from a region intake that pulls once, at {{hop_rate}} since it is a fleet machine with the same disks, through the first machine of each rack, so the stream enters each rack once and leaves it twice, {{rack_out_share}} of its uplink, and takes a share of {{tree_spine_share}} of the spine. Relays each chunk as soon as it checks, so the first chunk reaches the deepest of {{depth}} in {{fill_s}} and the region is ready in {{tree_s}}, against {{saf_s}} if each hop waited for the whole set. Picks the chunk size by trading list size and requests against waste on a bad chunk and less sharing between versions. Handles a slow relay through the coordinator, which finds the highest machine whose intake is low while its parent's is normal and moves only its children to standbys in another branch, so the {{top_subtree}} below are ready by {{routed_s}} instead of {{slow_s}}; a child leaves a parent that stops answering on its own. A machine made a leaf stays one for the rollout. Limits: a standby can take only as many as its spare upload; a dead coordinator stops routing around slow relays, and a stale one is fenced by its epoch; hashing on a busy host makes a machine a slow relay, and a fleet of busy hosts needs a copy rate set by its spare cores, with a wider fan-out.
+      On the push: a faster link with the same disks raises the fan-out to about twice as many children, so the tree gets shallower and the first chunk arrives a little sooner, but the fill was already under a second; the region still takes about the disks' floor, since every machine still writes {{weight_bytes}} at {{disk_bw}}. The gain has to come from the disks' side: receiving into host memory and writing to disk behind, so the link sets the floor. Fewer hops also means fewer machines whose slowness can hold others up.
+    push: >-
+      Next year the serving machines get network links twice as fast, with the same local disks. What changes in your tree, and how much faster does a region fill?
+    figures: [fill-times, tree, ready-times]
+  - question: >-
+      Bytes reach a machine from a neighbour, not from the store. How does a machine prove it holds exactly the version it was asked for, and how is a partial set kept from ever being served?
+    goodAnswer: >-
+      Rejects the transport's checksums, which say nothing about whether the sender held the right bytes, and one hash of the whole set, which is known only at the end, lets bad chunks spread, and costs {{weight_bytes}} again. The publisher hashes every chunk and writes a list of hashes with file and offset, {{manifest_bytes}}, signed by a key in a signing service, the signature kept beside the list and outside what is hashed; the version id is the hash of the list, so the id pins every byte. A machine fetches the list first, checks its hash is the id the coordinator asked for and its signature, then hashes every chunk as it lands, before keeping it or passing it on, at a cost of {{hash_cores}}. A bad chunk is dropped, fetched again from the standby, and its sender reported; one sent twice is taken out of the tree. Chunks are written to a temporary name, flushed and renamed to their hash, so a file named by a hash is whole. The ready marker, naming the version and the list's hash, is written last, and the server loads only by version id when the marker names it, hashing chunks as it reads. Says a hash tree pays only when the list is too big to fetch first. Limits: a leaked key until agents drop it; replay of an old list, stopped by the id the coordinator asks for; the right bytes of the wrong checkpoint, which is the registry's to judge.
+      On the push: chunks are named by their hash, so both publishers write the same bytes under the same names, and a second write of a chunk is harmless. Both build the same list body, so its hash, the version id, is the same; the signature sits beside the list, not inside what is hashed, so two signatures don't make two versions. The registry records one id and asks for one rollout; a retried rollout request for that id is the same rollout. Machines can only ever see one version for this checkpoint.
+    push: >-
+      The publisher stalls, the registry times out and publishes the same checkpoint again while the first publish is still running. What ends up in the store, and could machines end up with two versions of one checkpoint?
+    figures: [records, bad-chunk]
+  - question: >-
+      A region could fill in {{tree_s}}. How do you roll out so a bad version or a bad copy reaches only part of the fleet, and how does one region pause without losing what it copied?
+    goodAnswer: >-
+      Compares everything at once, region after region, and waves inside every region judged per region, and picks the last: a rack of {{machines_per_rack}} a region, then {{wave2}}, then {{wave3}}, each soaking for {{soak_s}}. Since a machine serves nothing while it loads, the registry switches at most {{switch_share}} of a region at a time, so the last wave takes {{switch_s}} to switch and the rollout {{rollout_s}}. Sizes each gate to what it can see: the first rack is too small for a latency percentile, so its gate checks mechanics (copied, every hash checked, loaded, a fixed probe answered, no crash); the second adds serving p99 and errors within {{p99_margin}} of a baseline, a late count, late meaning not ready {{ready_deadline_s}} after the wave starts, under a share of {{late_share}} of the wave ({{late_allowed}} in the last), no bad chunk from the intake, and the registry's verdict. A pause holds and never cancels: transfers stop, every checked chunk stays, at most {{window_chunks}} in flight are lost a machine, and a resume asks only for what is missing. Ready machines keep the new version but aren't switched; switched ones keep serving it until the registry decides; both versions are pinned. The controller numbers every pause and resume by compare-and-set, the coordinator stamps them with its epoch, and machines refuse a lower (epoch, number), so neither a late pause nor a replaced coordinator undoes a resume; the same gate failing in two regions pauses every region. Says why the copy is not done everywhere up front: it saves only the later waves' copy time, and a rejected version would sit pinned on every disk. Limits: slow problems pass a short soak; a long pause keeps two versions side by side; a copy that hurt serving shows when the pause stops it, and its share of the link is lowered there; a gate too tight fails good versions on noise.
+      On the push: no copy is needed, since the previous version is still on every machine's disks, but the switch is a load. A machine serves nothing while it loads, so the registry switches a slice of {{switch_share}} of each region at a time, and a whole region takes {{switch_all_s}}, every region at once. Meanwhile each region serves with that slice missing: the rest must absorb the slice's traffic, which is why the slice is small. If the new version is doing harm, the registry may take bigger slices and accept a short loss of capacity; that is its call, not this system's. Nothing is deleted on the way back: the rolled-back version stays kept, so going forward again is also a load.
+    push: >-
+      The registry wants a rollback in every region right after the last stage of the rollout switched. How long does it take, and what does serving do meanwhile?
+    figures: [pause, states, records:rollout]
+  - question: >-
+      What does moving the weights cost, and how do you keep that bill and the disk spent on old versions down?
+    goodAnswer: >-
+      Prices every remote machine pulling at {{egress_machine}} a rollout and {{month_machine}} a month, against {{egress_region}} by crossing once per region, with the second intake copying from the first inside the region. Cuts chunks at the start of each tensor, so an unchanged tensor makes the same chunks and a fine-tune moves only {{changed_bytes}}, {{egress_delta}} across regions, in {{delta_s}} a region, taking unchanged chunks from the machine's own disk. Keeps the last {{keep_versions}} on each machine, up to {{retained_bytes}}, a share of {{disk_share}} with one arriving, so going back needs no copy and takes {{switch_all_s}} a region in slices; region seeds keep {{seed_versions}}. Re-hashes kept versions in the background, a pass every {{scrub_s}}, so a rotted chunk is found before a rollback needs it. Frees a version only when it is outside the last few served and unpinned, and a chunk only when no kept version names it, before a copy starts. Limits: a full retrain, a new layout, tuning every weight or merging an update into its matrices moves everything; a pause pins one more version; if intakes are down, machines wait rather than fetch across regions.
+      On the push: the bill stays small, {{egress_delta}} a release, {{month_daily}} a month. The disks barely grow, since fine-tunes of one base share most chunks and a chunk is stored once. What changes is how far back a local rollback reaches: the same kept versions that cover more than a week today cover only as many days as there are of them. So retention is set by time and by bytes, not by count: keep every version of the last week or so, plus the last full retrain, while the disk share allows. The seeds keep more for the same reason.
+    push: >-
+      A team wants to ship a fine-tune every day instead of {{rollouts_per_month}}. What happens to the bill, to each machine's disks, and to how far back a rollback can go without crossing regions?
+    figures: [egress, dedupe]
+followUps:
+  - question: >-
+      What breaks first as models and the fleet grow?
+    goodAnswer: >-
+      Local disks as weights grow, since they set the floor; the link into a region if versions outgrow it; the coordinator after mass moves at many more machines; hashing on busy hosts; and the time with two versions side by side. For each, how it would be seen (fill time against size over write speed, intake fill near the tree's, planning time, relay rate under load, paused hours) and what would be done.
+  - question: >-
+      The last stage of the rollout is about to switch its {{wave3}} in one region. What does that region's serving do?
+    goodAnswer: >-
+      A machine holds one version in its accelerators and serves nothing for the {{load_s}} it loads, so switching them all at once would leave the region with about a tenth of its machines serving. The registry switches a slice of {{switch_share}} of the region at a time, so the stage takes {{switch_s}} to switch, and the rest of the region carries each slice's traffic meanwhile. The gate's serving readings are taken over the soak after the last slice, not during the switch.
+  - question: >-
+      A newer version is approved while the second stage of the last rollout is still soaking. What happens to its chunks, the space it holds and the check that was running?
+    goodAnswer: >-
+      The older rollout is superseded in every region: the controller stops it and starts the newer one from its first stage, with its own gates and a fresh baseline. Chunks already copied stay under their hashes, and the newer list shares most of them, so machines fetch only the rest. The older version is unpinned on machines that never served it and freed like any old version; machines the registry had switched to it keep serving it until the newer rollout reaches them. Only one rollout runs in a region at a time, so the disk share for one arriving still holds.
+  - question: >-
+      A coordinator was only slow, not dead, and comes back after its replacement has planned. What stops its stale orders?
+    goodAnswer: >-
+      The replacement took the lease by raising the epoch in the region's row of the rollout database. Every plan, hold and resume carries (epoch, number), and machines and the controller refuse a lower epoch, so the old coordinator's plans are ignored and it learns it lost the lease on its next write. The replacement applied the stored pause state before planning, so a pause held throughout. Transfers never stopped, since any parent serves chunks by hash.
+  - question: >-
+      How would you prove the safety mechanisms work before you need them?
+    goodAnswer: >-
+      Drills in the first wave of real rollouts: a relay set to send a damaged chunk, checked to be caught at its children and the relay taken out of the tree; a relay throttled, checked to be routed around within {{detect_s}}; a machine killed mid-copy, checked to resume without restarting; and a region paused and resumed, checked to fetch nothing twice. Each counts what it expects in the metrics store, and a rollback from local disk is timed against {{load_s}}.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks the model's size and format, the fleet's layout, the links, how often versions come and how different they are, who switches traffic, and whether the copy shares the network with serving. States what is left out.
+    weak: >-
+      Starts drawing peers without asking how big the weights are, how the fleet is laid out or what the links give.
+  - dimension: estimation
+    strong: >-
+      Works out the set's size, the bytes across the fleet, one machine's disk floor, the central store's time, the fan-out from link and disks, the region's fill time from chunk size, depth and rate, the hashing cost and the cross-region bill.
+    weak: >-
+      Says peer to peer is fast with no sum of links, fan-out or fill time, and never prices cross-region traffic.
+  - dimension: architecture
+    strong: >-
+      A publisher, a central store, a controller with its rollout database, a coordinator and an intake per region, rack seeds, machines with an agent, metrics and the model server; walks publishing, one wave and a paused region through them.
+    weak: >-
+      One box called the distribution system, or machines pulling from a store with nothing that plans, checks or pauses.
+  - dimension: deepDive
+    strong: >-
+      Sets the fan-out from the numbers and relays chunk by chunk, routes around a slow relay without a stampede, proves the version with a signed list of chunk hashes checked as chunks land with a marker written last, pauses without losing a checked chunk, and cuts chunks so a fine-tune moves only what changed.
+    weak: >-
+      Names a peer network, checksums and canaries without a mechanism, and stops at the surface when asked about a slow machine, a damaged chunk or a pause.
+  - dimension: tradeoffs
+    strong: >-
+      Says what each choice gave up: a coordinator and standbys for a planned tree, hashing cores for checking on every hop, two versions side by side for the waves, disk for local rollback. Names what breaks first and what they would watch.
+    weak: >-
+      Presents choices as simply right, or can't say what the waves or the checks cost.
+  - dimension: communication
+    strong: >-
+      Leads with the arithmetic that drives the design, checks in at natural points, and keeps the board and the talk in step.
+    weak: >-
+      Long silences, or a monologue of mechanisms with no numbers and no check-in.
+neverReveal:
+  - relay tree
+  - standby
+  - ready marker
+  - signed list
+  - canary
+  - content-addressed
+  - wave
+  - gate
+  - region seed
+  - manifest
+  - tensor start
+safeWords:
+  - for: relay tree
+    say: machines passing the copy on to each other
+  - for: standby
+    say: a second machine to read from
+  - for: ready marker
+    say: the last thing a machine writes before it says it is done
+  - for: signed list
+    say: a record of exactly what the version holds
+  - for: canary
+    say: a small first group
+  - for: content-addressed
+    say: named by what is inside
+  - for: wave
+    say: a stage of the rollout
+  - for: gate
+    say: a check before going further
+  - for: region seed
+    say: one machine that takes the copy into a region
+  - for: manifest
+    say: a record of exactly what the version holds
+  - for: tensor start
+    say: where each block of numbers begins
+interviewerNotes: >-
+  This round is arithmetic about links before it is boxes. The candidate who works out that one machine's disks take the set in {{stream_floor_s}}, while the central store alone takes hours because each region's link carries a copy per machine, has found the problem. Push for the fan-out as a number from the link and the disks, and for a region's fill time from chunk size, depth and rate; don't accept "peer to peer is fast". Then push on five moments: a relay that runs slow (who decides it is slow, and what the machines below it do), a damaged chunk (where it is caught and what the server can never load), a region that fails its gate (what is kept, what a resume fetches, and who can still send orders), the switch (a machine serves nothing while it loads, so how much of a region goes at once), and the bill (crossing once per region, and what a fine-tune really moves). Keep the registry's decision to switch traffic, the downloader's resume on one machine and caching on the serving host out of the round; one line each is enough. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start from the floor: one machine's disks take the whole set in {{stream_floor_s}}, so any design that takes hours is limited by links, not by machines. The fix is to make each link carry the version once: one copy into each region, one stream into each rack, and every machine passing what it receives to a few others, as many as its link can feed at the disks' rate, chunk by chunk so depth costs almost nothing. Because bytes now come from neighbours, every chunk is named and checked by its hash against a list the publisher signed, and a machine is done only when the whole list checks. The same hashes make the rest easy: a pause keeps every checked chunk, a fine-tune moves only chunks that changed, and old versions stay on disk for a rollback with no copy.
+  prerequisites:
+    - What a hash is, and that a matching hash means the same bytes
+    - That a link and a disk each have a rate, and the slower one sets the pace
+    - That a region's machines sit in racks behind switches, and the links between racks are shared
+    - What a staged rollout is, and why a bad change should reach a few machines first
+  analogies:
+    - A bucket line at a fire. Nobody runs back to the well; each person passes a bucket on the moment they get it, so the line is as fast as one pair of hands, however long it is.
+    - A parts list with a seal on it. The workshop checks each part against the list as it arrives, and the machine is assembled only when every line is ticked.
+  lesson:
+    - ask: >-
+        One approved version has to reach a serving machine. Walk it from the central store to the model server: what does each part do with it?
+      goal: >-
+        Follows the version from the central store into the region through one machine that takes it in once, on to each serving machine, which checks and keeps every chunk on its own disks, and to the model server, which loads it from local disk only once it is whole; and names the promises: exact, never partial, pausable, cheap.
+      figures: [diagram:start]
+    - ask: >-
+        How long does the copy take if every machine downloads from the central store, and what is the fastest it could ever be?
+      goal: >-
+        Asks the model size and the fleet's layout, works out {{weight_bytes}} a version and {{fleet_bytes}} across the fleet, the disk floor of {{stream_floor_s}} a machine, and {{central_s}} from the central store because each region's link carries a copy for each of its {{machines_per_region}}, so the limit is links, not machines.
+      figures: [diagram:start, fill-times:one, fill-times:central]
+    - ask: >-
+        Before anything moves, what does the publisher produce, so any machine can later tell exactly what it should hold?
+      goal: >-
+        Cuts the weights into chunks named by their hash, writes the list of hashes with file and offset last and signed, so a publisher that dies halfway leaves no version that can be rolled out, and makes the version id the hash of that list, so the id alone pins every byte.
+      figures: [diagram:publish, publish, records:lists]
+    - ask: >-
+        How do you spread the copy inside a region so no link carries it all, and how many machines should each one feed?
+      goal: >-
+        Has one machine in each region pull once and feed the first machine of each rack, and sets the fan-out at {{fanout}} from a share of the link against the disks' rate, so every hop runs at {{hop_rate}} and serving keeps the rest of the link.
+      figures: [diagram:spread, fill-times:seed, tree:racks, tree:feeds]
+    - ask: >-
+        The deepest machine is {{depth}} below the region's first copy. How long until the whole region is ready?
+      goal: >-
+        Relays each chunk as soon as it checks, so depth costs only one chunk's time a hop, works out {{fill_s}} for the first chunk and {{tree_s}} for the region, and compares {{saf_s}} for passing the whole set at each hop.
+      figures: [diagram:spread, ready-times:relay]
+    - ask: >-
+        One machine near the top starts relaying at a quarter of its rate, and another dies. What happens below each, and who decides to move?
+      goal: >-
+        Shows {{top_subtree}} held to {{slow_s}}, has the coordinator find the highest slow machine whose parent is healthy and move only its children to a second parent in another branch, ready by {{routed_s}}, because children judging alone would all leave at once; and lets a child leave a dead parent on its own, asking only for the chunks it lacks.
+      figures: [diagram:spread, tree:standby, ready-times:slow, dead-parent]
+    - ask: >-
+        A chunk arrives from a neighbour with the wrong bytes. What does the machine do, and when may it say it is done?
+      goal: >-
+        Checks each chunk's hash against the signed list before keeping or passing it on, so damage stops at the first machine, drops a bad one and fetches it again elsewhere, and says ready only after the whole list checks, with a marker written last that the server requires before loading, so a half set is never loaded.
+      figures: [diagram:start, bad-chunk:arrive, bad-chunk:act, bad-chunk:ready]
+    - ask: >-
+        A region could fill in {{tree_s}}. Why not do the whole fleet at once, and how would you roll out instead?
+      goal: >-
+        Runs waves inside every region at the same time, a rack, then {{wave2}}, then the rest, each region judged by its own gates sized to what each wave can see, switches a slice of {{switch_share}} of a region at a time because a loading machine serves nothing, for {{rollout_s}} in all.
+      figures: [diagram:waves, wave, records:rollout]
+    - ask: >-
+        Partway through the rollout, the west region's serving gets worse. Walk me through the pause and the resume.
+      goal: >-
+        Holds transfers without deleting a checked chunk, keeps ready machines unswitched, lets a resume fetch only what is missing, and orders commands by an epoch and a number that the controller assigns by compare-and-set, so a late pause can't undo a newer resume.
+      figures: [diagram:pause, pause, states:copy]
+    - ask: >-
+        What does a rollout cost in cross-region traffic, and how do you cut it?
+      goal: >-
+        Prices {{egress_machine}} with every machine pulling against {{egress_region}} by crossing once per region.
+      figures: [diagram:start, egress:pull]
+    - ask: >-
+        Most releases are fine-tunes. What needs to move, and how do you cut the files so that is all that moves?
+      goal: >-
+        Cuts chunks at each tensor's start so unchanged tensors keep their hashes, moves only {{changed_bytes}} in {{delta_s}}, and keeps {{keep_versions}} on each machine so going back needs no copy.
+      figures: [diagram:publish, dedupe:change, dedupe:fixed, dedupe:aligned, egress:delta, states:keep]
+    - ask: >-
+        What gives way first as models and the fleet grow, and what happens when a region's coordinator stalls?
+      goal: >-
+        Names local disks, the link into a region, the coordinator, hashing on busy hosts and the time with two versions side by side, with a signal and a fix for each; and has a replacement take the coordinator's lease with a higher epoch and apply the stored pause before planning, so the old one's late plans are refused.
+      figures: [diagram:takeover, takeover, intake-fails]
+  practiceVariants:
+    - change: The model is four times larger, on the same machines.
+      teaches: How the disk floor and the fill time grow with size while the fan-out stays, and why writing into host memory first becomes worth building.
+    - change: The fleet moves to one huge region of many thousands of machines.
+      teaches: How depth grows only with the logarithm of the racks, and where one coordinator stops keeping up.
+    - change: Every release must be live everywhere in under five minutes.
+      teaches: What the waves and soaks must give up, and how pre-copying to the intakes or to every machine before the switch buys the time back.

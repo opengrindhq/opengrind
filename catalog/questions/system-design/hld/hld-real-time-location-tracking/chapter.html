@@ -1,0 +1,225 @@
+<section step="1">
+<p>Tracking sounds like drawing dots on a map. The trouble is in the dots that arrive late. Devices lose signal in tunnels and depots, keep their positions, and send them all at once when the signal returns. A weak answer writes every point to a database and reads the map from it. A strong one can say what happens when ten minutes of old points land after newer ones, how a repeated upload is kept from doubling, how old the map can be, and how a silent truck differs from a broken pipeline. So we start by asking about the fleet and about what the dispatchers need.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many devices are there, and how often does each report?</p><p><b>Interviewer:</b> About {{devices}} carried by trucks and staff. While connected, each sends a position every {{ping_s}}, and about {{active_share}} are connected at any time.</p></div>
+<div class="talk"><p><b>You:</b> How old may the map be?</p><p><b>Interviewer:</b> A few seconds. Work out what your design gives, and we will see if it fits.</p></div>
+<div class="talk"><p><b>You:</b> What does a device do when it has no signal?</p><p><b>Interviewer:</b> It keeps its positions for up to {{offline_s}} and sends them in one batch when it reconnects. After a tunnel or depot outage, about {{reconnect_share}} of the fleet can come back inside {{catchup_window_s}}.</p></div>
+<div class="talk"><p><b>You:</b> Who watches, and how?</p><p><b>Interviewer:</b> About {{dispatchers}} work as dispatchers. Each has a board of about {{board_devices}}, refreshed every {{map_refresh_s}}.</p></div>
+<div class="talk"><p><b>You:</b> What does silent mean?</p><p><b>Interviewer:</b> No contact for {{silent_after_s}} is shown as stale. Gaps of minutes are normal, so a real alert needs a much longer silence.</p></div>
+<div class="talk"><p><b>You:</b> What history do we keep?</p><p><b>Interviewer:</b> Every position for {{hot_days}}, then one a minute, for a year in all. Review is by device and day.</p></div>
+
+<h3>What we will build</h3>
+<p>A system that must do four things:</p>
+<ul>
+<li>Take positions from devices, including batches of old ones.</li>
+<li>Show the latest position of each device on a board, refreshed every few seconds.</li>
+<li>Mark a device that has gone quiet, and raise an alert for one that is lost.</li>
+<li>Keep every route for later review, and replay one device on one day.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never back in time.</b> A late batch never moves a truck to where it was.</li>
+<li><b>Never doubled.</b> A repeated upload adds nothing to history.</li>
+<li><b>No hole on reconnect.</b> Every buffered point reaches history.</li>
+<li><b>Fresh.</b> The screen is only a few seconds behind the road.</li>
+<li><b>Honest alerts.</b> A short gap is not an alert, and a broken pipeline is one alert, not thousands.</li>
+</ul>
+<p>We leave out routing and arrival times, geofence rules, driver chat, device firmware, drawing map tiles and billing.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The average is gentle: {{ingest_qps}}, doubling to {{peak_ingest_qps}} at a shift start. One number is not gentle. After an outage, {{reconnect_share}} of the fleet comes back inside {{catchup_window_s}}, each device with {{buffered_pings}} buffered. That is {{catchup_qps}}, which is {{surge_over_steady}} the steady rate. {{fig:load}} draws these to scale. Peak and surge together reach {{worst_qps}}, so the gateway needs {{ingest_servers}}, planned at {{target_util}} of what each takes, with one spare. The reads are the tallest bar, but each read is a tiny entry from a cache of {{cache_bytes}}. The writes are the hard part, because they arrive in bursts and out of order.</p>
+<figure data-figure="load"></figure>
+<p>Storage is the other number to size. A day of positions is {{history_bytes_day}}. The position log keeps {{queue_retention_h}} of points, so it holds {{queue_bytes}}. Every position kept for {{hot_days}} is {{hot_bytes}}. After that we keep one a minute for each device, which adds {{cold_bytes}} over the rest of the year. {{fig:history-size}} shows the tiers to scale. Thinning is what keeps the year at {{history_total}} and not many times that.</p>
+<figure data-figure="history-size"></figure>
+
+<h3>The API</h3>
+<p>Four calls cover it. The first is the only one devices use.</p>
+<pre><code>POST /v1/positions
+  body:    deviceId, bootId, points (each with seq, lat, lon, at)
+  returns: ack with the last seq stored</code></pre>
+<p class="note">A device drops points from its buffer only after the ack, and sends the same batch again if none comes.</p>
+<pre><code>GET /v1/board?viewport=...
+  returns: each device in view with its position and how long ago it was heard</code></pre>
+<pre><code>GET /v1/devices/:id/route?day=...
+  returns: the day's points in order</code></pre>
+<pre><code>GET /v1/alerts
+  returns: lost devices, and a pipeline alert when many are quiet together</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what we keep. <code>latest_positions</code> has one row for each device, and it is the only thing the board reads. <code>points</code> has one row for each position ever kept. Its key is the device, the boot id and the sequence number, which is what makes a repeat harmless. <code>device_state</code> holds when we last heard from each device, by our own clock and never the device's. The boot id goes up each time the device starts, and the sequence number counts positions within one boot. So one position is newer than another if its boot id is higher, or the boot id is the same and its sequence number is higher. The device's own timestamp is stored for display, and never used to order points, because device clocks drift. Latest positions and device state live in one replicated in-memory store. History lives in a time-series store, partitioned by device and day, with each row keyed by device, boot id and sequence number. A replay picks the day by the device's own time, which is good enough to choose a day, and draws the line in boot id and sequence order, so a wrong clock can only misplace a point at the day's edge, never scramble the route.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the device. A batch of points goes to an ingest gateway, which appends each point to a position log keyed by device and answers only when the log has them. Two workers read that log independently. The latest updater keeps the board's view, and the history writer keeps every point. The silence watcher looks at when each device was last heard. Dispatchers talk to a map service, which reads the latest positions for a board and the history store for a replay. Notice that nothing in the picture reads the history store to draw a live board.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Reporting positions</h3>
+<p>This is the path that carries all the load. {{fig:report}} walks it step by step. The device keeps its points until step four, so a failure anywhere before then leads to a resend and never to a loss. The framed step runs only when no acknowledgment arrives, and it is safe because of how history is written, which the first deep dive explains.</p>
+<figure data-figure="report"></figure>
+
+<h3>Keeping every position</h3>
+<p>{{fig:keep}} shows the second reader of the log. The history writer works at its own pace, so a slow history store never slows the board. The log is what lets it fall behind and catch up.</p>
+<figure data-figure="keep"></figure>
+
+<h3>Watching the board</h3>
+<p>Dispatchers only ask; nothing is pushed. {{fig:board}} shows one refresh and the loop that repeats it. The map service reads a few grid squares and not one entry for each device, and it draws a device as stale when its age passes the limit.</p>
+<figure data-figure="board"></figure>
+
+<h3>Replaying a route</h3>
+<p>Review is rare and reads a lot from one device. {{fig:replay}} shows the path. A full day for one device is only {{route_bytes_day}}, so one range read answers it and the live board is never involved.</p>
+<figure data-figure="replay"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Points that arrive late, twice or in a flood. Showing the latest position without delay. And telling a silent device from a broken pipeline.</p>
+
+<h3>Late and repeated points</h3>
+<p>A device back from a tunnel uploads {{buffered_pings}} that are up to {{offline_s}} old. When {{reconnect_devices}} come back together, the gateway sees {{catchup_qps}}. {{fig:surge}} lays this out. The points must not move a truck back in time, must not double up in history when a batch is sent twice, and must not knock the stores over.</p>
+<figure data-figure="surge"></figure>
+<p>{{fig:late}} shows the first danger on a small case. The latest position is already at a high sequence number, and then a batch of older ones arrives.</p>
+<figure data-figure="late"></figure>
+
+<h4>Option 1: write each point to both stores</h4>
+<p>The gateway writes every point straight to the history store and to the latest position. It is the shortest path. But the gateway now waits on both stores at {{worst_qps}}, so a slow store slows the acks, and the devices send again, which makes the flood worse. The latest write also has no way to say a point is old.</p>
+
+<h4>Option 2: the last arrival wins</h4>
+<p>Put a log in front, and let the latest updater replace the position with whatever arrives. This is the plain row in {{fig:late}}. The batch of old points is applied last, so the truck jumps back by up to {{offline_s}}. Arrival time says when we heard about a point, not when it happened.</p>
+
+<h4>Option 3: a log, then apply only a newer point</h4>
+<p>The gateway appends to a log keyed by device, so one device's points stay in one order. The updater follows {{fig:newer}}: it replaces the latest position only if the point is newer by boot id and sequence number. The compare and the replace happen as one step inside the store, so two updaters that overlap after a restart cannot undo each other. The history writer upserts under the key of device, boot id and sequence number, so a point it has seen changes nothing.</p>
+<figure data-figure="newer"></figure>
+<figure id="late-options"><table class="compare">
+<thead><tr><th>Write both stores from the gateway</th><th>Log, last arrival wins</th><th class="picked">Log, apply only a newer point<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fewest parts</li></ul></td><td><ul><li>The log absorbs the surge</li><li>Simple updater</li></ul></td><td class="picked"><ul><li>The log absorbs the surge</li><li>Old points never move a truck</li><li>A repeat changes nothing</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A slow store slows every ack</li><li>Old points overwrite newer ones</li></ul></td><td><ul><li>A late batch moves trucks back</li><li>Repeats can double history</li></ul></td><td class="picked"><ul><li>A log to run</li><li>The board is a second or so behind the log</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take in positions</figcaption></figure>
+<p>{{fig:late-options}} compares them. <b>We choose the log with the apply-only-newer rule.</b> The gateway answers when the log has the points, so its speed does not depend on either store. The gateway runs as {{ingest_servers}}, sized for peak and surge together with one spare. If the surge is bigger than planned, it answers try later with a wait. Each device adds a random spread to that wait and keeps buffering, so the devices refused together do not all come back in the same second. Order by sequence and never by the device's clock, because the clock can be wrong and the sequence cannot.</p>
+<p>{{fig:shed}} shows a device refused in a surge and coming back after its wait. It loses nothing, because it drops points only after an answer.</p>
+<figure data-figure="shed"></figure>
+<p>{{fig:resend}} shows the other case a device meets: the log stored its batch but the answer was lost, so it sends the same batch again. The updater finds the point no newer and leaves the truck where it is, and history already holds the row, so nothing doubles.</p>
+<figure data-figure="resend"></figure>
+<div class="talk"><p><b>Interviewer:</b> A device reboots and its counter starts from one again. Why are its new points not ignored?</p><p><b>You:</b> The boot id goes up with every start, and it is compared before the sequence number. A new boot is newer than any point of the old one, whatever its sequence number.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A consumer is down longer than the log keeps points.</b> The log holds {{queue_retention_h}}. A history writer that is down longer loses points for good, so we alert on its lag long before that.</li>
+<li><b>A device is reset and loses its boot counter.</b> Its new points look old and never move the latest position. Re-enrolling the device clears its row. It is rare, and it is a process fix, not a design one.</li>
+<li><b>Shedding goes on too long.</b> A device holds only {{offline_s}} of points, and then drops the oldest. The route then has a gap, and the route view draws it as a gap.</li>
+</ul>
+
+<h3>Latest position without delay</h3>
+<p>Boards refresh {{map_reads}}, and each is up to {{board_devices}} entries, so {{entry_reads}} are read. {{fig:read-load}} sets that against one cache node, which reads {{cache_ops}}. One node is not enough, and the history store, which also takes every write, is a poor place to find the latest row of {{board_devices}} each time.</p>
+<figure data-figure="read-load"></figure>
+
+<h4>Option 1: query the history store</h4>
+<p>Ask for the newest row of each device on the board. It needs no extra copy of the data. But the rows are spread over {{history_total}}, every refresh is thousands of lookups, and they compete with the writes at {{worst_qps}} on the same store.</p>
+
+<h4>Option 2: a latest cache, read by grid square</h4>
+<p>Keep one small entry for each device, {{cache_bytes}} in all, and file each device under the grid square it is in. {{fig:squares}} shows one viewport: a few reads of squares return all the entries in view, and not one read for each truck. The board is small on the wire, {{view_bytes}} for a full board, {{map_egress}} across all dispatchers. A device that crosses into a new square is written under the new square first and removed from the old one after. If the updater dies between the two, the point comes again from the log, but it is no longer newer and is skipped, so nothing would ever clean the old square. So a square lists only device ids, and the map service fetches their rows in one batched read. It drops any device whose own row names a different square, and removes it from that square as it goes, so a ghost is never drawn.</p>
+<figure data-figure="squares"></figure>
+
+<h4>Option 3: push every change</h4>
+<p>Send each dispatcher the changes as they happen. It costs a connection for each dispatcher and bookkeeping for each device in view. And it saves little: about {{delta_share}} of a board changes between refreshes, because a device reports every {{ping_s}} and the board refreshes every {{map_refresh_s}}. So a feed of changes spares a little under half of the bytes, and nothing of the reads.</p>
+<figure id="read-options"><table class="compare">
+<thead><tr><th>Query the history store</th><th class="picked">Latest cache, grid squares, polling<span>chosen</span></th><th>Push every change</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One copy of the data</li></ul></td><td class="picked"><ul><li>A few reads for a board</li><li>History is never touched</li><li>No state for each dispatcher</li></ul></td><td><ul><li>Changes appear at once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Thousands of lookups a refresh</li><li>Competes with the writes</li></ul></td><td class="picked"><ul><li>A second copy to keep right</li><li>A restart empties it</li></ul></td><td><ul><li>A connection for each dispatcher</li><li>Saves little at these rates</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to feed the board</figcaption></figure>
+<p>{{fig:read-options}} compares them. <b>We choose the latest cache with grid squares and short polling.</b> The cache runs as {{read_nodes}} copies, so reads are spread and one can fail, and each copy holds every entry. {{fig:lag}} adds up the delay: a position waits up to {{ping_s}} for the device to send it, {{pipeline_s}} in the pipeline, and up to {{map_refresh_s}} for the next refresh. That is {{worst_lag_s}} at worst and about half that on average, which fits a few seconds. The worst case is longer, and we say so, since only faster reports would cut it.</p>
+<figure data-figure="lag"></figure>
+<div class="talk"><p><b>Interviewer:</b> Could a dispatcher see a position within a second?</p><p><b>You:</b> Not by polling faster. The biggest part of the delay is the device's own report interval, so we would need devices to report more often, and that raises every number in step two in proportion.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A cache copy restarts empty.</b> The other copies keep serving. The restarted copy takes no reads until it has copied every entry from the others, which is quick for {{cache_bytes}}, so no board is drawn from an empty copy. If all are lost, the updater replays the last {{offline_s}} of the log, about {{replay_points}}, and the board fills in as it runs.</li>
+<li><b>Devices quiet for longer than that are missing after a rebuild.</b> One pass reads their last point from the history store. They are stale or lost anyway.</li>
+<li><b>A hot area.</b> A depot with many devices makes one square large. Squares can be split finer there without changing anything else.</li>
+</ul>
+<p>{{fig:restart}} draws both restarts: one copy coming back empty while the others serve, and every copy lost, with the log tail replayed and quiet devices read from history.</p>
+<figure data-figure="restart"></figure>
+
+<h3>Detecting a silent device</h3>
+<p>A device that stops sending is not an error to the system, since nothing arrives to complain. So we decide silence by time since last contact, using our own clock when a batch arrived. Short gaps are normal: across the fleet about {{stale_flags_per_s}} devices turn stale on an ordinary day. {{fig:states}} shows the three states. A device is stale after {{silent_after_s}} and lost after {{lost_after_s}}, and any contact brings it back. The board shows stale, because a dispatcher wants to know now. Only lost raises an alert, because a gap of minutes in a tunnel is not worth waking anyone for.</p>
+<figure data-figure="states"></figure>
+
+<h4>Option 1: sweep every device</h4>
+<p>Every few seconds, read every device's last contact. It reads {{scan_rate}}, which is small next to a node's {{cache_ops}}. So this works at our size, and it is the honest simplest answer.</p>
+
+<h4>Option 2: a timer for each device</h4>
+<p>Reset a timer on every point and fire it when it runs out. Resetting happens at the ingest rate, and a restart of the timer service forgets every timer, so a silent device might never be noticed.</p>
+
+<h4>Option 3: an ordered index by last contact</h4>
+<p>Keep last contact in an index ordered by time. The watcher reads from the oldest end until it meets a device that is recent enough. Its work follows the number of silent devices and not the size of the fleet, and the same index gives a count of silent devices for free. A batch of old points counts as contact, because it proves the device is alive, but it does not move the latest position.</p>
+<figure id="silence-options"><table class="compare">
+<thead><tr><th>Sweep every device</th><th>A timer for each device</th><th class="picked">Ordered index by last contact<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest</li><li>Cheap at this size</li></ul></td><td><ul><li>Fires at the second</li></ul></td><td class="picked"><ul><li>Work follows the silent devices</li><li>Gives the count for a mass alert</li><li>Rebuilt from the log after a restart</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Work grows with the fleet</li></ul></td><td><ul><li>A restart loses every timer</li><li>A reset for every point</li></ul></td><td class="picked"><ul><li>An index to keep</li><li>Slightly more to write for each batch</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find silent devices</figcaption></figure>
+<p>{{fig:silence-options}} compares them. <b>We choose the ordered index.</b> A sweep would pass the check at {{devices}}, so we say so out loud, but the index also gives us the count that the next problem needs.</p>
+<p>That problem is a pipeline that breaks. If the gateway is down, every device looks silent, and a naive watcher raises an alert for each. {{fig:mass}} shows the case. Only {{active_share}} of the fleet is connected at a time, so the rest are quiet all day and must not count. A device switched off at the end of a shift sends a last point that says so and leaves the watch, so it never alerts, and the share counts only devices that were in contact a minute before. If more than {{mass_silent_share}} of those go quiet together, that is {{mass_silent_devices}}, and it points at our side or at a regional outage. The watcher raises one alert for the pipeline, with the gateway's receive rate and the log's lag beside it, and holds back the alert for each device. The board still shows every one of them stale.</p>
+<figure data-figure="mass"></figure>
+<div class="talk"><p><b>Interviewer:</b> Why two limits and not one?</p><p><b>You:</b> They answer different questions. Stale says do not trust this dot, and is cheap to be wrong about. Lost says send someone, and must be rare, or dispatchers learn to ignore it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The watcher restarts.</b> It rebuilds from the index, and each alert is keyed by device and the last contact it was raised for, so a restart does not alert twice.</li>
+<li><b>A real outage is smaller than the share.</b> A depot with a tenth of the fleet gives per-device alerts after {{lost_after_s}}. Those are true alerts, so we accept them.</li>
+<li><b>Slow ingest looks like silence.</b> Last contact is written by the updater, from the gateway's receive time carried in each log entry. While the updater runs behind the log, good devices look quiet, and the receive time alone does not help. So the watcher reads the updater's lag first: while it is more than {{silent_after_s}}, it marks nothing lost and raises the pipeline alert instead. Once the updater catches up, the times are right again.</li>
+</ul>
+<p>{{fig:pipeline-quiet}} shows the watcher when our own side falls behind: it checks the updater first, marks nothing lost and raises one alert. Its second part is a watcher that restarts and finds an alert it has already raised.</p>
+<figure data-figure="pipeline-quiet"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest. {{fig:breaks}} lists what gives way first as the fleet grows, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The gateway, in a bigger surge than planned</td><td>Ack time rising, devices resending, log appends slowing</td><td>Answer try later, add servers, keep the spare</td></tr>
+<tr><td>The history writer, falling behind the log</td><td>Lag between the log's end and its position, rising</td><td>Add writers; alert well before the log's retention ends</td></tr>
+<tr><td>The latest cache, after a full restart</td><td>Empty boards, a replay running</td><td>Keep copies in separate places; replay the log tail</td></tr>
+<tr><td>One crowded grid square</td><td>One read far slower than the rest</td><td>Split that square finer</td></tr>
+<tr><td>False alerts when ingest is unhealthy</td><td>Many devices silent together</td><td>One pipeline alert, per-device alerts held back</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A log in front of both stores.</b> A surge and a slow store are absorbed, and the price is a log to run and a board a second behind it.</li>
+<li><b>Order by sequence, not by clock.</b> Late points can never move a truck back, at the cost of a boot counter on every device.</li>
+<li><b>Polling, not pushing.</b> The board is up to {{worst_lag_s}} behind, and no state is kept for each dispatcher.</li>
+<li><b>Two silence limits.</b> Dispatchers see trouble early and are alerted late, and a long gap can pass as normal for a while.</li>
+<li><b>Thinning old history.</b> A year costs {{history_total}} and not many times that, and old routes lose detail.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Points per second at the gateway, and the time to ack a batch.</li>
+<li>The lag of the updater and of the history writer behind the log.</li>
+<li>The share of points the updater skips as old, and the share of history upserts that change nothing.</li>
+<li>Devices stale and lost, and the share of the fleet quiet at once.</li>
+<li>Read time for a board, and the cache hit rate.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Geofence rules read from the same log.</li>
+<li>Arrival-time estimates from the latest positions.</li>
+<li>A second region, with devices sending to the nearest gateway.</li>
+<li>Smarter thinning, which keeps turns and stops and drops straight stretches.</li>
+</ul>
+</section>

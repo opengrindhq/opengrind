@@ -1,0 +1,3 @@
+Design a service where people upload pictures and share them with others through links. The same picture is often uploaded many times by different users, so the system should store identical content only once while still letting each uploader manage their own copy.
+
+Uploads are frequent and reads are far more common than writes, and storage cost is a major concern. Walk me through how an upload is received and checked for duplicates, how the content is stored and shared without duplication, how a user can delete their picture without breaking anyone else's access, and how viewers get fast access to images from around the world.

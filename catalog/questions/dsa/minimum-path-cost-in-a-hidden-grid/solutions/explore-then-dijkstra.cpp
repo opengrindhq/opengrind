@@ -1,0 +1,70 @@
+#include <map>
+#include <queue>
+#include <set>
+#include <tuple>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    int minCost(GridMaster& master) {
+        const int dx[4] = {-1, 1, 0, 0};
+        const int dy[4] = {0, 0, -1, 1};
+        const char dir[4] = {'U', 'D', 'L', 'R'};
+        const char back[4] = {'D', 'U', 'R', 'L'};
+        map<pair<int, int>, int> cost;
+        set<pair<int, int>> seen;
+        seen.insert({0, 0});
+        pair<int, int> target{0, 0};
+        bool found = master.isTarget();
+        // Each frame: the cell, the next direction to try, and the direction that steps back out.
+        struct Frame {
+            int x, y, k, from;
+        };
+        vector<Frame> stack;
+        stack.push_back({0, 0, 0, -1});
+        while (!stack.empty()) {
+            if (stack.back().k == 4) {
+                int from = stack.back().from;
+                stack.pop_back();
+                if (from >= 0) master.move(back[from]);
+                continue;
+            }
+            Frame& f = stack.back();
+            int k = f.k++;
+            pair<int, int> cell{f.x + dx[k], f.y + dy[k]};
+            if (!seen.insert(cell).second) continue;
+            if (master.canMove(dir[k])) {
+                cost[cell] = master.move(dir[k]);
+                if (master.isTarget()) {
+                    found = true;
+                    target = cell;
+                }
+                stack.push_back({cell.first, cell.second, 0, k});
+            }
+        }
+        if (!found) return -1;
+
+        map<pair<int, int>, int> dist;
+        dist[{0, 0}] = 0;
+        priority_queue<tuple<int, int, int>, vector<tuple<int, int, int>>, greater<tuple<int, int, int>>> pq;
+        pq.push({0, 0, 0});
+        while (!pq.empty()) {
+            auto [best, x, y] = pq.top();
+            pq.pop();
+            if (best > dist[{x, y}]) continue;
+            for (int k = 0; k < 4; k++) {
+                pair<int, int> next{x + dx[k], y + dy[k]};
+                auto c = cost.find(next);
+                if (c == cost.end()) continue;
+                int nd = best + c->second;
+                auto d = dist.find(next);
+                if (d == dist.end() || nd < d->second) {
+                    dist[next] = nd;
+                    pq.push({nd, next.first, next.second});
+                }
+            }
+        }
+        return dist.count(target) ? dist[target] : -1;
+    }
+};

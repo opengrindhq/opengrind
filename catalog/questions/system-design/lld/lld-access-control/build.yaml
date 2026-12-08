@@ -1,0 +1,322 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Decide whether a user may do an action on a resource, from the permissions their roles grant (through a hierarchy) and from rules that look at details known at check time.
+
+scenario:
+  opener: Design an access control system.
+  brief: >-
+    A company wants one place that answers whether a user may do an action on a resource. Users hold roles, and a role can grant permissions.
+    Roles sit in a hierarchy, so a role can inherit what another role grants. On top of the roles there are rules that look at details known
+    only when the check is made, such as who owns the resource and what time of day it is. A rule can allow or deny. Build the classes behind
+    the AccessControl class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: AccessControl
+  constructor: []
+  methods:
+    - name: add_role
+      params:
+        - {name: name, type: string}
+      returns: bool
+      stage: grants
+      about: Creates a role. False if nothing was changed.
+    - name: grant
+      params:
+        - {name: role, type: string}
+        - {name: resource, type: string}
+        - {name: action, type: string}
+      returns: bool
+      stage: grants
+      about: Lets this role do the action on the resource. False if nothing was changed.
+    - name: assign
+      params:
+        - {name: user, type: string}
+        - {name: role, type: string}
+      returns: bool
+      stage: grants
+      about: Gives the user the role. False if nothing was changed.
+    - name: unassign
+      params:
+        - {name: user, type: string}
+        - {name: role, type: string}
+      returns: bool
+      stage: grants
+      about: Takes the role away from the user. False if nothing was changed.
+    - name: check
+      params:
+        - {name: user, type: string}
+        - {name: resource, type: string}
+        - {name: action, type: string}
+      returns: bool
+      stage: grants
+      about: True if the user may do the action on the resource.
+    - name: add_parent
+      params:
+        - {name: role, type: string}
+        - {name: parent, type: string}
+      returns: bool
+      stage: hierarchy
+      about: Makes the role inherit everything the parent role has. False if nothing was changed.
+    - name: effective_roles
+      params:
+        - {name: user, type: string}
+      returns: 'list<string>'
+      stage: hierarchy
+      about: The roles the user holds, directly or through parents, sorted, each once.
+    - name: set_owner
+      params:
+        - {name: resource, type: string}
+        - {name: user, type: string}
+      returns: bool
+      stage: rules
+      about: Records who owns the resource. False if nothing was changed.
+    - name: add_rule
+      params:
+        - {name: rule_id, type: string}
+        - {name: effect, type: string}
+        - {name: kind, type: string}
+        - {name: resource, type: string}
+        - {name: action, type: string}
+        - {name: lo, type: long}
+        - {name: hi, type: long}
+      returns: bool
+      stage: rules
+      about: Adds a rule that allows or denies when its condition holds. False if nothing was changed.
+    - name: remove_rule
+      params:
+        - {name: rule_id, type: string}
+      returns: bool
+      stage: rules
+      about: Removes a rule. False if nothing was changed.
+    - name: check_at
+      params:
+        - {name: user, type: string}
+        - {name: resource, type: string}
+        - {name: action, type: string}
+        - {name: at, type: long}
+      returns: bool
+      stage: rules
+      about: Like check, at a given time in whole minutes, with the rules applied.
+    - name: why
+      params:
+        - {name: user, type: string}
+        - {name: resource, type: string}
+        - {name: action, type: string}
+        - {name: at, type: long}
+      returns: string
+      stage: rules
+      about: What decided a check, as a short phrase such as allow permission or deny rule night.
+    - name: revoke
+      params:
+        - {name: role, type: string}
+        - {name: resource, type: string}
+        - {name: action, type: string}
+      returns: bool
+      stage: changes
+      about: Takes a grant away from a role. False if nothing was changed.
+    - name: remove_parent
+      params:
+        - {name: role, type: string}
+        - {name: parent, type: string}
+      returns: bool
+      stage: changes
+      about: Ends the role's inheritance from the parent. False if nothing was changed.
+    - name: remove_role
+      params:
+        - {name: name, type: string}
+      returns: bool
+      stage: changes
+      about: Deletes a role everywhere. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: names
+    stage: grants
+    text: >-
+      Names of roles, users, resources and actions are plain text, compared exactly, so case matters. A name that is empty makes the
+      call fail: a method that returns bool returns false and changes nothing. Nothing throws.
+    ask: What counts as a valid name, and what happens to a request that can't be carried out?
+    answer: Any non-empty text, compared exactly. A request that can't be carried out changes nothing and returns false. Nothing throws.
+    volunteer: true
+  - id: roles-and-grants
+    stage: grants
+    text: >-
+      add_role creates a role and returns true, or false if the name is empty or already taken. grant needs an existing role, a resource
+      and an action, and returns false if that role already has that grant. A role starts with no grants.
+    ask: How are roles and their permissions created, and what if I do it twice?
+    answer: A role is created once by name. A grant is a resource and an action on a role, and giving the same grant again returns false.
+  - id: assignment
+    stage: grants
+    text: >-
+      assign gives a user a role. The role must exist and the user name must not be empty, and a role the user already holds returns false.
+      Users need no set-up: a name is a user once it is used. unassign returns true only if the user held the role.
+    ask: Do users have to be created first, and can a user hold several roles?
+    answer: No set-up for users. A user may hold any number of roles. Assigning a role twice, or removing one not held, returns false.
+  - id: default-deny
+    stage: grants
+    text: >-
+      check returns true only if a role the user holds grants the resource and action. A user with no roles, or an unknown user,
+      gets false. A check with an empty name returns false.
+    ask: What is the answer when nothing says yes?
+    answer: Deny. A check is true only when a role grants it.
+    volunteer: true
+  - id: wildcard
+    stage: grants
+    text: >-
+      A grant may use the resource * or the action * to mean any. A grant matches a check when each part is * or equal to the check's part.
+      A * in a check is only an ordinary name, and matches only a grant that has * there.
+    ask: Can one grant cover many resources or actions?
+    answer: Yes, with * as the resource, the action, or both. A * written in a check is just text and only a * grant covers it.
+  - id: inheritance
+    stage: hierarchy
+    text: >-
+      add_parent(role, parent) makes role inherit every grant of parent, and of the parent's own parents, and so on. It never works the other
+      way: a parent gets nothing from its children. A link counts at once, for users who already hold the role.
+    ask: Which way do permissions travel through the hierarchy?
+    answer: A role gets what its parents have, and their parents' as well. Parents get nothing from their children. It applies at once.
+  - id: parent-limits
+    stage: hierarchy
+    text: >-
+      add_parent returns false and changes nothing if either role does not exist, if both names are the same, if the link already exists,
+      or if it would make a cycle, meaning the parent already inherits from the role, directly or not. A role may have several parents.
+    ask: Can a role have several parents, and what about loops?
+    answer: Several parents are fine. A link that would close a loop is refused, and so is a repeat, a missing role or a link to itself.
+  - id: effective-roles
+    stage: hierarchy
+    text: >-
+      effective_roles lists the roles a user holds and every role they inherit from, sorted by name and with each role once. An unknown
+      user, or one with no roles, gets an empty list.
+    ask: Can I see everything a user holds once the hierarchy is counted?
+    answer: Yes. effective_roles gives the held roles and all their ancestors, sorted, each once, and an empty list for a user with none.
+  - id: owners
+    stage: rules
+    text: >-
+      set_owner records one owner for a resource, replacing any earlier one, and returns false if the resource or the user is empty.
+      A resource with no owner has none.
+    ask: Where does the owner of a resource come from?
+    answer: It is set with set_owner, one owner per resource. A new call replaces the old owner. Resources with no call have no owner.
+  - id: rule-shape
+    stage: rules
+    text: >-
+      add_rule(rule_id, effect, kind, resource, action, lo, hi) adds a rule. The effect is allow or deny, and the kind is owner or hours.
+      The resource and the action may be *. It returns false and changes nothing if the id is empty or already used, the effect or
+      kind is anything else, or the resource or the action is empty. remove_rule returns true only if the rule existed, and its id
+      can be used again after that.
+    ask: What does a rule look like, and what kinds are there?
+    answer: An id, an allow or deny effect, a kind, the resource and action it covers (with * for any), and two numbers that only the hours kind reads. The kinds are owner and hours.
+  - id: conditions
+    stage: rules
+    text: >-
+      A rule applies to a check when its resource and action match the check's, as grants do, and its condition holds. An owner rule
+      holds when the resource has an owner and the owner is the user asking. An hours rule holds when the minute of the day, which is the
+      time modulo 1440, is at least lo and below hi. If lo is above hi the window wraps past midnight: it holds when the minute is at
+      least lo or below hi. If lo equals hi it never holds. For hours, lo and hi must each be from 0 to 1440 or add_rule returns false.
+      An owner rule ignores lo and hi.
+    ask: When does a rule apply, and how do the hours work?
+    answer: When the resource and action match and the condition holds. Owner means the asker owns the resource. Hours means the minute of the day is from lo up to but not including hi, wrapping past midnight when lo is above hi.
+  - id: time
+    stage: rules
+    text: >-
+      Time is a whole number of minutes. check_at takes it as an argument. check is the same as check_at with time 0. A negative time
+      is not valid, so check_at returns false and why returns deny default for it.
+    ask: Where does the time come from?
+    answer: It is passed in, in whole minutes, never read from a clock. check uses 0. A negative time is refused.
+  - id: conflicts
+    stage: rules
+    text: >-
+      A check is settled in this order. If any applicable rule denies, the answer is deny. Otherwise, if a role the user holds grants it,
+      the answer is allow. Otherwise, if any applicable rule allows, the answer is allow. Otherwise it is deny. A deny rule beats
+      every grant, including * grants.
+    ask: What if one rule allows and another denies?
+    answer: Deny wins over everything. Then role grants. Then allow rules. If nothing says yes, deny.
+  - id: why-phrase
+    stage: rules
+    text: >-
+      why gives the reason for the answer, in one of four forms: deny rule ID, allow permission, allow rule ID, deny default. When
+      several rules could be named, the one whose id sorts first is used. An empty name or a negative time gives deny default.
+      check_at is true exactly when why starts with allow.
+    ask: How do ties between rules break, and can I see what decided?
+    answer: The smallest id wins, compared as text. why returns deny rule ID, allow permission, allow rule ID or deny default.
+  - id: changes-now
+    stage: changes
+    text: >-
+      Every change takes effect for the very next check. revoke returns true only if the role held that exact grant, so revoking doc read
+      does not undo a * grant. remove_parent returns true only if the link existed, and afterwards the link can be added again,
+      even in the other direction.
+    ask: When do changes to roles take effect, and what does revoke undo?
+    answer: At once, on the next check. revoke removes one exact grant. remove_parent removes one exact link.
+  - id: remove-role
+    stage: changes
+    text: >-
+      remove_role deletes a role, its grants, every assignment of it, and every link to it from other roles, then returns true. A role
+      that does not exist returns false. If the same name is created again it starts empty, and nobody holds it. Roles that inherited
+      through the deleted one no longer reach what is above it.
+    ask: What happens to users and children of a role that is deleted?
+    answer: Users lose it, children lose the link to it, and anything they only reached through it is gone. A new role with the same name is a new, empty role.
+
+stages:
+  - id: grants
+    title: Roles and permissions
+    goal: Users hold roles, roles grant permissions, and everything else is denied.
+    minutes: {machine-coding: 25, implementation: 14}
+  - id: hierarchy
+    title: Role hierarchy
+    goal: A role inherits what its parents grant, and loops are refused.
+    minutes: {machine-coding: 25, implementation: 14}
+  - id: rules
+    title: Rules and conflicts
+    goal: Rules that look at the owner and the time can allow or deny, and a conflict is settled the same way every time.
+    minutes: {machine-coding: 35, implementation: 20}
+  - id: changes
+    title: Changing roles
+    goal: Grants, links and roles can be taken away, and the next check is correct at once.
+    minutes: {machine-coding: 20, implementation: 12}
+
+twists:
+  - id: roles-change
+    say: Roles change while the system is in use. Checks must stay fast and must never answer from old data. What do you do?
+    listenFor:
+      - Work out what a role gets through its parents once, keep it, and throw it away on every change that could alter it.
+      - Any one change clears the saved result for all roles, because a parent's change reaches every descendant.
+    stage: changes
+  - id: new-rule-type
+    say: A new kind of rule is needed, one that looks at the caller's department. How do you add it?
+    listenFor:
+      - A rule's condition is its own small class behind one method, so a new kind is a new class.
+      - The check itself, role resolution and conflict handling stay as they are.
+  - id: resource-tree
+    say: Resources are now folders, and a grant on a folder covers everything inside it. What changes?
+    listenFor:
+      - Matching a permission becomes a question about the resource's path, in the permission and not in the check.
+      - Roles, rules and the order of resolution stay the same.
+  - id: timed-assignment
+    say: A user should hold a role only until a given time. Where does that go?
+    listenFor:
+      - An assignment gets an end time, and the check passes the time down to the question of which roles the user holds.
+      - The saved results of roles stay valid, because they do not depend on users.
+  - id: audit-trail
+    say: Every decision must be recorded with what decided it. How would you add that?
+    listenFor:
+      - The reason is already produced by the one place that decides, so recording it is one added step there.
+      - Check and why should not each have their own copy of the decision.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A role graph owns the roles, their parents and grants, and who holds which role, and it keeps
+    each role's full set of permissions saved until any change clears them. Rules are small objects: each has an effect, a resource and
+    action pattern, and a condition behind one method, so a new kind of rule is a new condition class and one more name where rules
+    are made. A decider holds the graph and the rules and settles every check in one fixed order: deny rules, then role grants, then
+    allow rules, then deny.
+
+hints:
+  - level: 1
+    text: Start with one question the whole system answers, and decide which one place answers it.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the data about roles apart from the code that makes a decision, so each can be read on its own.
+    when: the check method has grown long
+  - level: 3
+    text: Say what the answer is when nothing matches, and make that the default, so every other case only has to say yes.
+    when: unsure how to start the first check

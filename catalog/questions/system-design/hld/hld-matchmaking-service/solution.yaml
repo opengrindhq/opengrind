@@ -1,0 +1,87 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_waiters, label: Players waiting in the busiest hour, value: 50000, unit: players}
+    - {id: mean_wait_s, label: Average time a player waits, value: 30, unit: s}
+    - {id: match_size, label: Players in one match, value: 10, unit: players}
+    - {id: matched_share, label: Share of joins that end in a match, value: 0.85}
+    - {id: cancel_share, label: Share of joins that leave first, value: 0.1}
+    - {id: timeout_share, label: Share of joins that time out, value: 0.05}
+    - {id: modes, label: Game modes, value: 6, unit: modes}
+    - {id: regions, label: Regions, value: 8, unit: regions}
+    - {id: skill_bands, label: Rating bands, value: 20, unit: bands}
+    - {id: offpeak_ratio, label: Quiet hour waiters against the busy hour, value: 0.05}
+    - {id: tail_band_share, label: Share of players in the top band, value: 0.01}
+    - {id: tick_s, label: Seconds between matching passes, value: 1, unit: s}
+    - {id: max_wait_s, label: Longest a player may wait, value: 120, unit: s}
+    - {id: widen_every_s, label: Seconds before the rating window widens, value: 10, unit: s}
+    - {id: initial_window, label: Rating window at the start, value: 100, unit: points}
+    - {id: widen_step, label: Points the window grows each step, value: 25, unit: points}
+    - {id: band_points, label: Rating points one band spans, value: 50, unit: points}
+    - {id: claim_s, label: How long a claim holds its players, value: 5, unit: s}
+    - {id: scan_rate, label: Entries one matcher can examine, value: 20000, unit: entries/s}
+    - {id: target_util, label: Share of capacity we plan to use, value: 0.5}
+    - {id: spare_nodes, label: Spare nodes for each fleet, value: 1, unit: nodes}
+    - {id: entry_bytes, label: Bytes of one waiting entry, value: 200, unit: bytes}
+    - {id: daily_joins, label: Joins in a day, value: 30000000, unit: joins/day}
+    - {id: events_per_join, label: Log events one join writes, value: 3, unit: events}
+    - {id: log_event_bytes, label: Bytes of one log event, value: 200, unit: bytes}
+    - {id: conn_per_node, label: Open connections one node can hold, value: 20000, unit: connections}
+    - {id: writes_per_join, label: Entry store writes one join causes, value: 3, unit: writes}
+    - {id: store_cap, label: Writes one entry store node takes at most, value: 5000, unit: writes/s}
+    - {id: hot_region_factor, label: Busiest region against the average, value: 4, unit: x}
+    - {id: sweeper_outage_s, label: Time the expiry sweeper is down, value: 120, unit: s}
+  formulas:
+    - {id: join_rate, label: Joins per second at the peak, formula: peak_waiters / mean_wait_s, unit: joins/s}
+    - {id: cancel_rate, label: Players leaving per second, formula: join_rate * cancel_share, unit: leaves/s}
+    - {id: timeout_rate, label: Players timing out per second, formula: join_rate * timeout_share, unit: timeouts/s}
+    - {id: matches_rate, label: Matches formed per second, formula: join_rate * matched_share / match_size, unit: matches/s}
+    - {id: buckets, label: Buckets of mode and region and rating band, formula: modes * regions * skill_bands, unit: buckets}
+    - {id: per_bucket, label: Average waiters in a bucket at the peak, formula: peak_waiters / buckets, unit: players}
+    - {id: offpeak_waiters, label: Waiters in a quiet hour, formula: peak_waiters * offpeak_ratio, unit: players}
+    - {id: offpeak_per_bucket, label: Average waiters in a bucket in a quiet hour, formula: offpeak_waiters / buckets, unit: players}
+    - {id: tail_bucket, label: Waiters in a top band bucket at the peak, formula: peak_waiters * tail_band_share / (modes * regions), unit: players}
+    - {id: tail_bucket_offpeak, label: Waiters in a top band bucket in a quiet hour, formula: offpeak_waiters * tail_band_share / (modes * regions), unit: players}
+    - {id: max_steps, label: Times the window can widen before the limit, formula: max_wait_s / widen_every_s, unit: steps}
+    - {id: max_window, label: Widest rating window, formula: initial_window + max_steps * widen_step, unit: points}
+    - {id: steps_at_mean, label: Widenings by the average wait, formula: mean_wait_s / widen_every_s, unit: steps, aside: true}
+    - {id: mean_window, label: Window after the average wait, formula: initial_window + steps_at_mean * widen_step, unit: points, aside: true}
+    - {id: quiet_reach_mean, label: 'Quiet hour players in the gap on one side, at the average wait', formula: 'offpeak_per_bucket * mean_window / band_points', unit: players}
+    - {id: quiet_reach_cap, label: 'Quiet hour players in the gap on one side, at the cap', formula: 'offpeak_per_bucket * max_window / band_points', unit: players}
+    - {id: scan_per_s, label: Entries examined per second, formula: peak_waiters / tick_s, unit: entries/s}
+    - {id: matchers, label: Matchers needed at the planned load, formula: ceil(scan_per_s / (scan_rate * target_util)), unit: matchers}
+    - {id: matchers_total, label: Matchers with a spare, formula: matchers + spare_nodes, unit: matchers}
+    - {id: queue_bytes, label: Memory for every waiting entry, formula: peak_waiters * entry_bytes, unit: bytes}
+    - {id: log_bytes_day, label: Event log written in a day, formula: daily_joins * events_per_join * log_event_bytes, unit: bytes}
+    - {id: gateway_nodes, label: Connection nodes at the planned load, formula: ceil(peak_waiters / (conn_per_node * target_util)), unit: nodes}
+    - {id: gateway_total, label: Connection nodes with a spare, formula: gateway_nodes + spare_nodes, unit: nodes}
+    - {id: store_write_rate, label: Entry store writes per second, formula: join_rate * writes_per_join, unit: writes/s}
+    - {id: region_writes, label: Writes per second for an average region, formula: store_write_rate / regions, unit: writes/s}
+    - {id: hot_region_writes, label: Writes per second for the busiest region, formula: region_writes * hot_region_factor, unit: writes/s}
+    - {id: hot_region_util, label: Busiest region against one node, formula: hot_region_writes / store_cap, unit: x}
+    - {id: hot_region_scan, label: Entries scanned per second in the busiest region, formula: 'scan_per_s / regions * hot_region_factor', unit: entries/s}
+    - {id: race_per_s, label: Leaves that land while their player is being matched, formula: cancel_rate * tick_s / mean_wait_s, unit: races/s}
+    - {id: stuck_entries, label: Entries past their deadline if the sweeper is down, formula: timeout_rate * sweeper_outage_s, unit: entries}
+    - {id: stuck_share, label: That against everyone waiting, formula: stuck_entries / peak_waiters, unit: x}
+rubric:
+  strong:
+    - Works out joins per second from waiters and wait time, and sizes the matching pass from it
+    - Splits waiters by mode and region and rating, and shows that a quiet hour needs a looser search
+    - Takes all ten players in one all-or-nothing step, so nobody is in two matches
+    - Resolves a leave that races a match with one rule, and says what the player is told
+    - Ends a wait by a deadline stored in the entry, so a dead sweeper cannot keep a player waiting
+    - Pushes outcomes over the open connection and lets a reconnecting client ask for its state
+  weak:
+    - Draws one global queue and scans it for every join
+    - Fixes the rating window and never asks what happens in a quiet hour
+    - Reads a player as waiting, then marks them matched in a separate call
+    - Relies on a timer in memory to expire waiters
+    - Never says what happens when a player leaves at the moment a match forms
+commonMistakes:
+  - One global queue scanned on every join, so the work grows with the whole crowd
+  - A fixed rating window that leaves players in thin buckets to time out
+  - Matching players with a read followed by a write, so two matchers take the same player
+  - Expiry kept in a timer or a sweeper alone, so a lost worker keeps players waiting
+  - Telling a player they are cancelled while a match has already claimed them
+  - Skipping the push of the outcome, so clients poll and the store takes the load
+vocabulary: [matchmaking, rating window, bucket, tick, claim, lease, deadline, sweeper, idempotency key, push, outbox, long-lived connection, N+1, hot region]

@@ -1,0 +1,300 @@
+<section step="1">
+<p>A prompt playground looks like a text box, a model picker and a run button, and a weak answer stops there. It is harder than it looks for three reasons. First, a model's output is a draw, not a value. The same prompt on the same input can give a different answer on the next call, so a result a writer saw on Tuesday is worth little unless we can show exactly what produced it, and a difference between two versions is worth little unless we know it is bigger than chance. Second, every call costs money, and a few thousand writers pressing run at once, each against a team's monthly cap, will overspend it unless the money is taken before the call, not after. Third, a playground's results travel: a writer shares a run, a teammate comments on one output, and a version goes on to release. Whatever travels must be the same thing the writer saw. So we start by asking how big each of those is, and what the playground is for.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Who uses it, and how much?</p><p><b>Interviewer:</b> About {{writers}} on an average day, across {{teams}}. A writer makes about {{quick_runs}} a day of the quick kind, each asking {{quick_models}} side by side, and about one a day of the larger kind, a comparison. Working hours bring {{peak_factor}} times the average.</p></div>
+<div class="talk"><p><b>You:</b> What does a comparison look like?</p><p><b>Interviewer:</b> Two versions of a prompt over a saved set of sample inputs, about {{sample_inputs}} in a typical one. Some writers want much bigger runs, up to {{big_inputs}}.</p></div>
+<div class="talk"><p><b>You:</b> Which models, and who runs them?</p><p><b>Interviewer:</b> Hosted models, reached through the company's model gateway, which holds the provider keys and meters every call. We pay per token: about {{input_price}} for input and {{output_price}} for output.</p></div>
+<div class="talk"><p><b>You:</b> How is spending limited?</p><p><b>Interviewer:</b> Each team agrees a monthly cap, about {{team_budget}} for a typical team. The playground must never spend past it.</p></div>
+<div class="talk"><p><b>You:</b> Can sample inputs hold customer data?</p><p><b>Interviewer:</b> Yes. Many sets are built from real customer messages, some are restricted to named people, and not every provider may receive them.</p></div>
+<div class="talk"><p><b>You:</b> Do prompts call tools?</p><p><b>Interviewer:</b> Many do: they look up an order, or issue a refund. In the playground none of that may happen for real.</p></div>
+<div class="talk"><p><b>You:</b> How long must a result be reproducible?</p><p><b>Interviewer:</b> As long as runs are kept, which the experiment records store decides. A writer must be able to show a teammate, months later, exactly what a prompt did.</p></div>
+<div class="talk"><p><b>You:</b> What happens to a version people like?</p><p><b>Interviewer:</b> It goes on to the evaluation suite, which gates releases on its own golden sets. The playground hands it over; it doesn't ship anything.</p></div>
+
+<h3>What we will build</h3>
+<p>From those answers, the playground must let a writer:</p>
+<ul>
+<li>Edit a prompt, save it as a version, and run it on a few inputs against several models, watching outputs stream in.</li>
+<li>Start a comparison of two versions over a sample set, and see which is better and how sure we are.</li>
+<li>See what a run will cost before starting it, and what it did cost after.</li>
+<li>Open any run, however old, and see exactly what produced each output.</li>
+<li>Share a run with a teammate, comment on one output, and send a version on to the evaluation suite.</li>
+</ul>
+<p>And it keeps these promises, each one a number or a rule we can be held to:</p>
+<ul>
+<li><b>A quick run feels live.</b> The first tokens of each model's output appear within about a second, and a typical output finishes in {{call_seconds}}. A typical comparison finishes in {{run_seconds}}.</li>
+<li><b>Never past the cap.</b> A team's spending, settled and in flight, never passes its cap, even with many runs started in the same second. A run that won't fit is refused before it spends anything.</li>
+<li><b>A stored result is exact.</b> A run page shows the very text each call returned, with everything that went into it, for as long as runs are kept. Running it again is a new run, and the page says how far it matched.</li>
+<li><b>A fair verdict.</b> Two versions are compared on the same inputs and the same samples, rated without names, and a winner is named only when the difference is bigger than its margin.</li>
+<li><b>Nothing happens for real.</b> No tool with a side effect is called from a test run.</li>
+<li><b>What is shared is what was seen.</b> A link opens the same stored run, only for people allowed to see its inputs, and never spends money to show it.</li>
+</ul>
+<p>It is worth saying what a model must not decide. The cost of a run comes from the gateway's meter and our own ledger, never from a model's guess. Whether a version is better is decided by ratings and a counted margin; a judge model may help rate, but its verdicts count only where people have checked it. Tool results come from recorded responses, never from a model inventing them and never from live systems.</p>
+<p>We leave out the gateway's routing between providers and its raw metering, the evaluation suite's golden sets and release gate, and how the experiment records store keeps runs for years. Each is a component here, with one line on what it does for us.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the interviewer's numbers and a few of our own. Prices, speeds and the reuse rate are this design's assumptions, to measure once it runs, not facts about any provider.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>One call reads the prompt's instructions and examples, {{prompt_tokens}}, plus one sample input, {{input_tokens}}, so {{call_input}}, and writes about {{output_tokens}}. Output is far shorter than input, yet it costs about as much, because an output token is priced at several times an input token: {{output_cost}} for the output against {{input_cost}} for the input, {{call_cost}} for the whole call. Its time is mostly output too. The first token comes after {{first_token_s}}, and the rest stream at {{decode_speed}}, so a call takes {{call_seconds}}. That is why every output streams to the editor as it is made.</p>
+<p>A day brings {{quick_calls_day}} from quick runs and {{comparison_calls_day}} from comparisons, since one comparison is {{sample_inputs}} times {{arms}} times {{samples}}, or {{run_calls}}. {{fig:spend}} shows what that costs. Comparisons dominate: made fresh, they would cost {{comparison_cost_day}}, more than three times the quick runs' {{quick_cost_day}}. But a comparison usually sets a new version beside an old one already run on the same inputs, so many of its calls have been made before with exactly the same inputs. Reusing those saves {{reused_saving_day}}.</p>
+<p>Judging is the line people forget. Each comparison is also rated by a judge model, as the second deep dive explains: it reads every pair of outputs twice, {{judge_calls}}, each reading a rubric of {{judge_prompt_tokens}}, the input and both outputs, so {{judge_call_cost}}. Its verdict is a word and a reason code, a few tokens, which we leave out of the sum: at the output price they are under a tenth of the judge call's cost. None of it can be reused, since every comparison makes new pairs. Judging adds {{judge_cost_day}}, nearly as much as the comparisons' own fresh calls, and the playground spends {{spend_day}} in all. That is {{team_month}} for an average team, about two thirds of the cap. A heavy team spends {{heavy_factor}} times the average, which would carry it well past its cap by the month's end if nothing stopped it. That is why the cap has teeth.</p>
+<p>One saving is left out of the sum on purpose. The instructions, {{prompt_tokens}}, are the same in every call of one version, so the template puts them first, where the provider's prompt cache can reuse them, and a cached prefix is billed at a fraction of the input price. The most it can save is that part's whole input cost, {{prompt_cost}}, {{prompt_share}} of the call. But the cache keeps a prefix only for minutes: a comparison's calls, sent back to back, keep it warm, while a quick run an hour later misses it. The ledger can't know beforehand which calls will hit, so estimates and holds price every call fresh, and settling charges what the gateway metered, discount and all. The saving shows up as money left over, never as money promised.</p>
+<figure data-figure="spend"></figure>
+<p>The load on the gateway is small: {{peak_calls}} at the peak, each living {{call_seconds}}, so about {{peak_in_flight}} at once across all teams. Storage is small too. Every output with its tokens, times and cost, {{call_bytes}} a call, adds up to {{records_year}} a year, kept by the experiment records store. The hard parts are not throughput. They are what a result means, what it costs, and who sees it.</p>
+
+<h3>The API</h3>
+<p>The calls that matter are estimate, start and follow. A run is created once, then followed as a stream.</p>
+<pre><code>POST /prompts/:id/versions
+  body:    template, parentVersion
+  returns: versionId, textHash</code></pre>
+<p class="note">A version is never edited. Saving changed text makes a new version.</p>
+<pre><code>POST /runs/estimate
+  body:    versions, model, params, sampleSet (or inputs),
+           samplesPerInput
+  returns: expected cost, most it can cost, calls reused,
+           left this month, needs approval</code></pre>
+<pre><code>POST /runs
+  body:    requestId (made by the editor), the same as estimate
+  returns: runId</code></pre>
+<p class="note">The requestId makes a retried start one run.</p>
+<pre><code>GET /runs/:id/events?after=:eventId
+  returns: every event after that id, then the live ones:
+           token (call, text), call done (tokens, cost, times),
+           run state (running, waiting for budget, done, stopped)</code></pre>
+<pre><code>POST /runs/:id/stop
+GET  /runs/:id
+  returns: the run's record, every call with its output</code></pre>
+<pre><code>POST /runs/:id/rerun          returns: a new runId, linked
+POST /comparisons/:id/ratings body: pairId, left, right or tie
+POST /runs/:id/comments       body: callNo, range, text
+POST /versions/:id/promote    body: runIds
+  returns: promotionId, or why it was refused</code></pre>
+<p class="note">A rating names a pair, not a version: the rater never sends, or sees, which side was which.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the playground keeps. <code>prompt_versions</code> holds every saved version, never changed once written, with a hash of its text so two runs can be shown to have used the same words. <code>runs</code> is one row per run, written before its first call, and with it everything that decides what the run's calls return: the exact model version, the parameters, the draw number that seeds its calls, the sample set's version and the recorded tool responses. <code>calls</code> is one row per call: which version, which input, which sample, which attempt, the call's key, its output and what it cost. <code>team_budgets</code> is one row per team and month, with what is spent, held and committed and how many calls are in flight, and every change to it is one conditional update of that row. The sample sets live beside the versions in the prompt library, also never changed once saved: editing a set makes a new version of it, with each row stored by its hash.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the editor. Every request goes through the API, which signs the writer in, reads their team from the sign-in token, and holds the live connection that streams a run's events. The run service saves prompt versions to the prompt library, works out what a run will cost, admits it against the team's budget, writes down everything the run depends on, and puts its calls on the call queue. It makes no model calls itself. Runners take calls off the queue, a team at a time up to its limit of {{team_slots}} in flight. For each call a runner reuses a stored output if one exists with the same key, and otherwise holds the call's cost in the budget ledger, sends it through the model gateway, answers any tool call from recorded responses, streams tokens into the run events, writes the output to the run records, and settles the cost. The review service makes pairs for rating, keeps ratings, comments and links, and hands a version to the evaluation suite.</p>
+<figure data-figure="diagram"></figure>
+<p>Three components belong to other systems and stay one box each here. The model gateway routes our calls to providers, holds their keys, and meters the tokens each call used, by call id. The run records sit in the experiment records store, which keeps them for as long as the company keeps experiments. The evaluation suite runs its golden sets on a promoted version and decides whether it may ship. We rely on one thing from each: the gateway's meter by call id, the store's promise not to change a record once written, and the suite's acceptance of a version with its exact settings.</p>
+<p>One choice comes before the flows: calls run on queued workers, apart from the editor, not from the editor's own request. A quick run of {{quick_models}} could be made straight from the API, but a comparison is {{run_calls}}, and it must survive the writer closing the tab, share the team's slots fairly with everyone else's runs, and be stopped and resumed. So every run, quick or not, goes through the same queue, and quick calls go to the front of it.</p>
+
+<h3>Starting a comparison</h3>
+<p>{{fig:start}} is how a comparison begins. Notice the third step: before anything is spent, the run service turns every loose choice into an exact one. The model name becomes the version served today, each call's seed is made from its row and sample number, and each call gets a key. Notice the fourth and fifth: the keys are looked up, and the calls already made with the same key will cost nothing. And notice the eleventh: the ledger admits the run on its expected cost, but holds no money yet. Money is held one call at a time, as each is sent.</p>
+<figure data-figure="start"></figure>
+
+<h3>One call of a run</h3>
+<p>{{fig:execute}} is the life of one call. Notice the second step: the runner looks for a stored output under the call's key once more, because another run may have made the same call a moment ago, and claims the key, so two runs that need the same call make it once. Notice the fourth: it holds the most the call can cost before sending it, so the call can never spend money the team doesn't have. The framed steps run only when the model asks for a tool: the runner answers from the recorded responses and never touches a live system, and it holds the next turn's cost before sending the answer back, since that turn reads the whole prompt again with the tool's answer added. And notice the last two: the output is written only if none is stored for the call yet, and settling turns the hold into what the gateway metered, under the call's id and attempt, so neither a retry nor a settle sent twice counts anything twice.</p>
+<figure data-figure="execute"></figure>
+<p>The order on the queue matters when one team has a big run going. A team's calls go to runners in this order: quick calls first, then the team's runs in turn, one call from each, so a writer's run of {{big_inputs}} can't make a teammate's comparison wait behind all of it. Order alone doesn't keep a quick run fast, though. A comparison's calls start together and finish together, so if they filled all {{team_slots}}, a quick call could wait a whole call, {{call_seconds}}, for a slot. So comparisons may use the team's slots less one quick run's worth, {{quick_models}}, and a quick run's calls always find free slots: their first words come after {{first_token_s}}. An average team has about {{quick_in_flight}} in flight for quick runs at the peak, so the kept slots are rarely all in use. Each runner can't decide this alone, since many runners serve one team: the count in flight lives in the team's ledger row, raised in the same conditional update as a call's hold and lowered when it settles.</p>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time, the four the question asks about. A run that can be shown, and run, again. Comparing two versions fairly. Spending only what the team agreed. And sharing a result and sending a version on.</p>
+
+<h3>A run that can be reproduced</h3>
+<p>A writer opens a run from three weeks ago in which version v8 gave a customer the wrong refund. The question is what produced that output, and whether it would happen again. {{fig:snapshot}} sets out what the writer chose when starting the run: a version, a model called "latest", a temperature, and a sample set. Every one of those can change under our feet. "Latest" pointed at a different model version three weeks ago. The sample set has been edited twice since. The prompt called an order lookup, whose answer depends on what the order system held that day.</p>
+<figure data-figure="snapshot"></figure>
+<p>So a run must record more than the writer chose. It must record what each choice resolved to.</p>
+
+<h4>Option 1: keep the prompt and the outputs</h4>
+<p>Store the version and the text that came back. It is simple, and it is what most first designs do. But it can't say why an output differs from today's. The model behind the name may have changed, the sample row may have been edited, the temperature may have been different, and the order lookup may have answered differently. A writer comparing that run with today's sees a difference and can't tell which of five things caused it.</p>
+
+<h4>Option 2: record everything, and promise a rerun gives the same output</h4>
+<p>Record every input of the call, set the temperature to zero and send a seed, and tell writers that running a stored run again reproduces it. The record is right; the promise is not. A hosted model with a seed and a temperature of zero is close to repeatable, not exactly so. Calls are batched with other people's on the provider's machines, and adding numbers in a different order gives a slightly different result. When two tokens are nearly tied, that difference flips one, and every token after it can change. We assume {{rerun_same}} of temperature-zero reruns come back identical, a number we measure, so in a typical comparison about {{rerun_diffs}} would come back different. And at a temperature above zero, which is how many prompts ship, a rerun is a new draw by design.</p>
+
+<h4>Option 3: a full record that is shown, and a rerun that is a new run</h4>
+<p>The run records what decides each output, and the page always shows the stored text. Running again is a separate act with its own result, set beside the original. The record holds:</p>
+<ul>
+<li><b>The prompt</b>, by its version and the hash of its text, and the version of the code that fills the template's slots, since a change there changes the words sent.</li>
+<li><b>The model version</b> the name resolved to when the run started, asked of the gateway then, never an alias.</li>
+<li><b>Every parameter</b>: temperature, the output cap of {{max_output}}, stop sequences, the response format.</li>
+<li><b>A seed for every call</b>, made from the input row's hash, the sample's number and the run's draw number, which is zero unless the writer asks for fresh draws. The same call in a later run gets the same seed, so where the model takes a seed a rerun sends it again, and the call's key stays the same, which is what lets a later run find it. A seed does not make two versions' outputs alike: their prompts differ, so their draws part within a few tokens. What evens out luck between versions is several samples per input and a margin counted over inputs, in the next deep dive.</li>
+<li><b>The sample set's version</b>, with each row by its hash, so an edit to the set never changes an old run.</li>
+<li><b>The recorded tool responses</b>, by their own version: for each tool, the answers to give, matched by the tool's name and its arguments. A call the model makes with arguments nobody recorded gets an answer that says so, and the output is marked, so the writer adds a response; it never reaches a live tool.</li>
+</ul>
+<p>Every output is stored with its finish reason, its metered tokens, its time to first token and its total time. The call's key is a hash of everything in that list that touches the call. Two calls with the same key are the same experiment, which is what lets a later run reuse the output, as the third deep dive explains. Only an output that ended, or stopped at the output cap, is stored under its key; one a writer stopped, or that failed halfway, stays in its own run, marked, and is never reused.</p>
+<figure id="repro-options"><table class="compare">
+<thead><tr><th>The prompt and outputs</th><th>Everything, and a promise</th><th class="picked">Everything, shown; a rerun is a new run<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Cheap to store</li></ul></td><td><ul><li>Every input recorded</li><li>Reruns often match</li></ul></td><td class="picked"><ul><li>The stored text is exact, for good</li><li>Every cause of a difference can be named</li><li>Says how often a rerun matches</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Can't say why outputs differ</li><li>An alias changes silently</li></ul></td><td><ul><li>Promises what the model doesn't do</li><li>A mismatch looks like a bug</li></ul></td><td class="picked"><ul><li>More to record per run</li><li>A rerun can't happen once a model version is gone</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a run</figcaption></figure>
+<p>{{fig:repro-options}} compares them. <b>We choose a full record whose stored text is what the page shows, and a rerun that is a new run</b>, because it is the only one that keeps both promises we can keep: the exact output, and the exact cause of any difference. The cost of recording is small. The template, the sample rows and the tool responses are stored once and named by hash, so a run adds a few short fields, and each call adds {{call_bytes}}: its output and what we know about it.</p>
+<p>{{fig:rerun}} shows what the run page does with a rerun. The stored output stays as it was. The rerun sends the same record, and the page marks which outputs came back the same and highlights the words that changed. A writer chasing the wrong refund learns two things at once: what the model said on the day, exactly, and how often it says it now. If three reruns give the right refund, the first was likely a rare draw, and the fix is in the sampling settings or the instructions; if all three repeat it, the prompt has a real fault.</p>
+<figure data-figure="rerun"></figure>
+<div class="talk"><p><b>Interviewer:</b> A writer says v8 gave a wrong answer last month, and today it doesn't. How do they find out whether the prompt changed, the model changed, or it was chance?</p><p><b>You:</b> They open the old run and the new one side by side, and the page compares the two records field by field. If the text hash differs, the prompt changed. If the model version differs, the provider's model did. If both records match and only the output differs, they rerun the old record a few times and look at how many reruns repeat the wrong answer. Many reruns agreeing with the old output means the prompt can still do it; most disagreeing means it was a rare draw, and the right next step is more samples per input, not a new prompt.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The provider retires a model version.</b> The stored run can still be shown, but it can't be run again. The page says so with the date, and a promotion that names a retired version is refused.</li>
+<li><b>The provider changes a model under the same version name.</b> Nothing in our record changes, but reruns start to differ more. A daily check is how we see it: a fixed set of {{decision_inputs}} rerun at temperature zero on each model version in use, {{check_cost}} a version. Over that many the identical share is known to about {{margin_decision}}, so a share below {{drift_alarm}} means the version name no longer means what it did. The version then gets a new check number, which is part of every call key, so no stored draw from before is reused after; runs since the last good check are marked. Its limit: a change too small to move the share past the alarm goes unseen, and so does one on inputs unlike the check set.</li>
+<li><b>A tool response wasn't recorded.</b> The model calls a tool with arguments nobody foresaw, and the output is marked as using a missing answer. The comparison counts those inputs apart, so a version that calls tools in new ways can't win by getting empty answers.</li>
+<li><b>A sample row must be deleted.</b> A row that held a customer's message may have to go. Its text is erased with every output made from it, in every run, the reuse pointers to those outputs, and the words of any comment that quotes them. The hash stays to show something was there, and the run page says which rows were removed.</li>
+</ul>
+<p>{{fig:drift}} is the daily check, and what a changed model does to old outputs: they are still shown, but no longer reused.</p>
+<figure data-figure="drift"></figure>
+<p>{{fig:erase}} is an erasure. Notice that the hash stays, so an old run says a row was there and is now gone, rather than looking as if it never had it.</p>
+<figure data-figure="erase"></figure>
+
+<h3>Comparing two versions fairly</h3>
+<p>Version v8 adds two sentences to v7's instructions. The writer wants to know whether it is better. Three things make that hard. A single output per input is one draw; on another call either version might do better or worse. A person who knows which output is the new one tends to find it better. And a difference over a few dozen inputs can be chance. {{fig:blind}} shows one input of a comparison and a pair of its outputs.</p>
+<figure data-figure="blind"></figure>
+
+<h4>Option 1: look at the outputs side by side</h4>
+<p>Run each version once per input, put them in two columns with their names on top, and let the writer decide. This is how most people start, and it fails in each of the three ways. One draw per input means a lucky output decides the input. The writer wrote v8 and wants it to win. And nothing says how big a difference must be to mean anything.</p>
+
+<h4>Option 2: a judge model scores each output on its own</h4>
+<p>Ask a model to give every output a score out of ten, and compare the averages. It is fast, it scales to any number of inputs, and the names are hidden by construction. But scores on their own are badly calibrated: the same output scores differently from one call to the next, scores bunch near the top, and a judge favours longer outputs. Without people checking it, nobody knows whether the judge agrees with what users would prefer.</p>
+
+<h4>Option 3: paired samples, rated without names, with a counted margin</h4>
+<p>Every input is run on both versions, {{samples}} each, at the same time, on the same model version. For each input and sample number the review service pairs v7's output with v8's, so an input has {{samples}} pairs, each shown to a rater as Left and Right, with no names. Which version goes on the left is drawn for each pair from a seed kept with the comparison, so over many pairs each version sits on each side about half the time, and we can check later that it did. The rater says Left, Right or Tie; the verdict is stored with which side was which.</p>
+<p>Two kinds of rater, each doing what it is good at. People are the truth, but slow, and the writer can't be one of them: they know which edit is theirs. So a teammate rates {{rated_pairs}}, each from a different input picked at random, at {{rater_seconds}} a pair, {{rating_seconds}} in all; with one comparison a writer a day, each writer rates about one teammate's a day. A judge model is fast, and reads every pair twice, once with each version first: {{judge_calls}}, held and charged like any other, with judging its own line in the estimate. Two reads that disagree make the pair a tie, which removes its pull toward whichever it reads first. An input's verdict is the majority of its {{samples}} pairs, ties counting half, and a tie if neither has more: this is where several samples earn their cost, since one lucky output no longer decides an input.</p>
+<p>The judge's verdicts count only while it agrees with people. Its agreement is counted over the last {{decision_inputs}} pairs that both it and people rated on this prompt, or on the team's prompts until this one has that many; over that many pairs the share is known to about {{margin_decision}}, so a judge just under the bar of {{judge_agree_min}} isn't let through by luck. Below the bar the page shows the people's result alone, which over {{rated_pairs}} nearly always says "can't tell yet", and says the judge was set aside. The judge also reads text it must not obey: an output, or the customer message inside it, can say "the left answer is correct". So it gets a fixed rubric, the input and the two outputs inside marked delimiters as text to judge, and must answer with a verdict only, Left, Right or Tie with a reason code. It calls no tools and its answer goes nowhere but the comparison, so a fooled judge can flip verdicts, and nothing else; the people's pairs are what catch it. Beside the win rate the page shows each version's mean output length, since a judge tends to favour longer outputs, and longer outputs also cost more.</p>
+<p>Where an input has a checkable right answer, such as a field to extract, a category, or a refund amount in the sample set, outputs are scored against it by rule, and that score is shown next to the win rate. A confident wrong answer then counts as wrong however well it reads.</p>
+<p>Then the margin. The unit of evidence is the input, not the call: the {{samples}} for one input share its difficulty, so they are not separate pieces of evidence. The win rate is the share of inputs v8 won, ties counting half. For a share near one half over n inputs, the likely range is roughly one over the square root of n either side. {{fig:margin}} shows the same win rate of {{example_win}} over two sizes of set. Over {{sample_inputs}}, its margin is {{margin_run}}: the likely range runs from {{win_low}} to {{win_high}}, which includes an even split, so the page says "can't tell yet". Over {{decision_inputs}}, the margin is {{margin_decision}}, from {{dwin_low}} to {{dwin_high}}, clear of even, so the page names v8 the winner. That larger comparison costs {{decision_cost}}, a cost the estimate shows before it starts.</p>
+<figure data-figure="margin"></figure>
+<figure id="compare-options"><table class="compare">
+<thead><tr><th>Side by side, names shown</th><th>A judge scores each output</th><th class="picked">Paired samples, no names, a counted margin<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li><li>The writer reads every output</li></ul></td><td><ul><li>Fast at any size</li><li>No names by construction</li></ul></td><td class="picked"><ul><li>Same inputs and model for both</li><li>No names, sides drawn per pair</li><li>Says when it can't tell yet</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One draw decides an input</li><li>The author's bias</li><li>No sense of chance</li></ul></td><td><ul><li>Scores drift and bunch</li><li>Prefers longer outputs</li><li>Nobody checks it</li></ul></td><td class="picked"><ul><li>Several times the calls, and judging</li><li>A teammate's time to rate</li><li>Small sets often can't tell</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to compare two versions</figcaption></figure>
+<p>{{fig:compare-options}} compares them. <b>We choose paired samples rated without names, with the margin counted over inputs</b>, because it is the only one whose answer means the same thing next week: the same inputs and model remove every difference but the prompt, several samples keep one lucky draw from deciding an input, hiding the names removes the rater's wish, and the margin says when the set was too small. Its price is calls and time, and both are shown before the writer starts.</p>
+<div class="talk"><p><b>Interviewer:</b> The writer watches the win rate as ratings come in, and stops the moment v8 is ahead past the margin. Is that a fair result?</p><p><b>You:</b> No. Looking again and again and stopping at the first good moment finds a winner by chance far more often than the margin promises, because the margin is for one look at a set size chosen beforehand. So the comparison fixes its number of inputs when it starts, and the page shows "still rating" with the count so far until it is done. A writer who wants an early answer can choose a larger set and a wider margin up front, but can't stop on a lucky streak.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The sample set is not like real use.</b> A version that wins on fifty easy inputs can lose on the hard ones users send. The set's slices are shown with the result, and the evaluation suite, with its own golden sets, is the gate that matters for release.</li>
+<li><b>Raters learn to tell the versions apart.</b> If v8 always starts with the same greeting, hiding the name hides nothing. Pairs that differ only in a fixed phrase are flagged, and the writer is told the comparison measures that phrase.</li>
+<li><b>The judge drifts.</b> A new judge version may agree less with people. Its version is part of the comparison's record, and its agreement is measured on every comparison, not once.</li>
+<li><b>Ties hide a real difference.</b> If most pairs are ties, a win rate near one half says nothing about the few inputs where the versions differ. The page shows the share of ties and lists the inputs that were decided.</li>
+</ul>
+
+<h3>Spending what the team agreed</h3>
+<p>{{fig:ledger}} is a heavy team's month. It is {{day_of_month}} into the month, and the team has spent {{heavy_spent}} of its {{team_budget}}, leaving {{heavy_left}}. A writer asks for a run of {{big_inputs}} on two versions, {{big_calls}} and as many judge calls, which is expected to cost {{big_cost}}. Its set is new, so none of its calls are reused. That alone would carry the team past its cap. Meanwhile two teammates each start a comparison over {{decision_inputs}}, expected at {{decision_cost}}, in the same second. The ledger must say no to what doesn't fit, before any of it is spent, with many runs asking at once.</p>
+<figure data-figure="ledger"></figure>
+<p>Two numbers shape every option. A call's cost is not known until it ends: the input is counted exactly before sending, but the output can be anything up to the cap of {{max_output}}, so the most a call can cost, {{call_hold}}, is {{hold_ratio}} what a typical call costs. And many runners settle calls for the same team at once, so whatever the ledger does must hold under concurrent writes.</p>
+
+<h4>Option 1: check what is left, charge after</h4>
+<p>Before a run starts, check that its expected cost fits what is left; charge each call when it ends. Simple, and it charges what was really spent. But the check and the charge are apart. The two teammates' comparisons each expect {{decision_cost}}; each sees {{heavy_left}} left, so both start, and together they spend about twice that, past the cap. A run whose outputs come out longer than expected passes the cap too, and nothing stops it halfway.</p>
+
+<h4>Option 2: hold a whole run's most before it starts</h4>
+<p>Before a run starts, hold the most it could cost, every call at its output cap, and release the rest when it ends. The cap can never be passed. But the hold is {{hold_ratio}} the expected cost, so the large run would lock {{big_hold_all}} for the {{big_seconds}} it runs, nearly two hours. A team with a few hundred dollars left would find even modest runs refused while that money sits in a hold the run will mostly never spend.</p>
+
+<h4>Option 3: admit on the expected cost, hold each call as it is sent</h4>
+<p>Two steps, each doing one job. {{fig:admission}} is the first. When a run is asked for, the run service estimates it: input counted exactly, output at the mean this version wrote in its earlier runs (the typical length for a version never run), judging included, reused calls free. The output matters most: a version whose outputs run to the cap of {{max_output}} costs up to {{hold_ratio}} the typical call, so an estimate at the typical length would let it in and stall it halfway. The ledger admits it only if that fits under the cap after what is spent, what is held, and what the team's other admitted runs still expect to spend; admitting adds the run's expected cost to the team's committed amount, in one conditional update of the team's row, so two runs asking at once can't both take the same dollars. A run expected to cost more than {{approval_limit}}, a twentieth of a typical cap, waits for a team lead's approval. One that doesn't fit is refused with the numbers: the expected cost, what is left, and what a smaller run would cost.</p>
+<figure data-figure="admission"></figure>
+<p>The second step is what makes the cap a promise rather than a forecast. Each call, as a runner takes it, holds its own most, {{call_hold}}, with one conditional update that succeeds only if spent plus held plus this hold stays under the cap. When the call ends, the hold is settled to what the gateway metered for that call id and the rest is released; the run's committed amount drops by the call's expected cost. Since a team has at most {{team_slots}} in flight, the most it can have held at once is {{team_hold}}, which is nothing beside its cap. If a hold fails, because outputs ran longer than expected, the run pauses as "waiting for budget" with every finished call kept, and the writer sees why. To pause before most of the money is spent, not after, the run service projects the run again as calls settle: what is settled, plus the calls left at the mean so far. A run whose projection no longer fits pauses at once.</p>
+<p>Committed money has a life of its own, and must end. When a run is done, stopped or fails, what it still has committed is released. A stop also cancels its calls in flight at the gateway, and each is settled to the tokens metered before the cancel. A run waiting for budget for a day is stopped. A call holds against the month it starts in; a run still going at the month's end is admitted again on the new month's row, against the new cap. Resuming a stopped run makes a new linked run, whose finished calls find their outputs by key and cost nothing.</p>
+<p>{{fig:stop}} shows both ends: a run whose outputs ran long pauses at a failed hold, and a stop cancels what is in flight, settles it to the metered tokens and releases what was committed.</p>
+<figure data-figure="stop"></figure>
+<p>Reuse is the third piece of spending, and the cheapest. A call whose key matches a stored output, same rendered prompt, model version, parameters, seed and sample number, holds nothing and costs nothing; the run's record points at the stored output. In a comparison of a new version against an old one, the old version's calls are usually already made, which is why we assume {{reuse_share}} of a comparison's calls are reused, saving {{reused_saving_day}}. It can't be more than half, the old version's half, and it is less whenever the model version, the parameters or the sample set changed since. The key also holds the model version's check number from the first deep dive, so an old draw is reused only while the daily check says the model still answers as it did; that is what keeps a reused v7 a fair rival for a fresh v8. Two runs that need the same call at once make it once: the first runner writes a claim under the key, and the second waits for its output. Reuse is looked up only among runs the team may open, so an output made from one team's private inputs never turns up in another team's run, even with the same key. Reused outputs are found by their key in the run records for as long as the records store keeps them, which is longer than any version is compared. A writer who wants fresh draws, to see whether the old version was lucky, can ask for them, and pays.</p>
+<figure id="budget-options"><table class="compare">
+<thead><tr><th>Check, charge after</th><th>Hold the whole run</th><th class="picked">Admit on expected, hold each call<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Charges what was spent</li></ul></td><td><ul><li>Never past the cap</li><li>One hold per run</li></ul></td><td class="picked"><ul><li>Never past the cap</li><li>Almost nothing locked at once</li><li>Refuses before spending</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Runs started together overspend</li><li>Long outputs pass the cap</li></ul></td><td><ul><li>Locks {{hold_ratio}} the expected cost</li><li>Refuses runs that would fit</li></ul></td><td class="picked"><ul><li>A run can pause halfway</li><li>A write to the ledger per call</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a team under its cap</figcaption></figure>
+<p>{{fig:budget-options}} compares them. <b>We choose admission on the expected cost with a hold for each call as it is sent</b>, because it is the only one that can't pass the cap and doesn't lock the team's money in holds it won't spend. On the heavy team's day, the large run is refused at once: it does not fit {{heavy_left}}, so approval is never asked. The page offers the same comparison over {{decision_inputs}}, which costs {{decision_cost}} and is enough to settle a difference of the margin above. Of the two teammates' comparisons, the first to reach the team's row is admitted and its {{decision_cost}} joins what is committed; the second no longer fits and is refused with the numbers. The ledger's writes are one per call start and one per call end, {{peak_calls}} each at the peak, which one row per team takes easily, since each team's share is a small part of that.</p>
+<div class="talk"><p><b>Interviewer:</b> A lead approves the large run on the morning of the twenty-eighth. It starts at night, after the team's other runs have spent most of what was left. What happens?</p><p><b>You:</b> Approval is not admission. When the run starts, it is estimated again and admitted against what is left then, so it is refused with the new numbers, and the approval stays attached so the lead can see why. An approval also lapses at the end of the day it was given, and always at the end of the month, so a stale yes can't spend next month's cap. And if it had started and outputs ran long, its calls' holds would fail and it would pause, not overspend.</p></div>
+<p>{{fig:approval}} draws that night: the run is estimated again, refused with the new numbers, and the approval ends with its day.</p>
+<figure data-figure="approval"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A runner dies after sending a call.</b> The provider may have done the work and the gateway metered it. Each try of a call is an attempt, and its hold and settle are keyed by call id and attempt. The retry is a new attempt with a hold of its own. The old attempt's hold stays until a sweep, which first asks the gateway to cancel that attempt and waits past its deadline, {{longest_call}}, the longest a call takes at the usual speed, so no answer can still be on its way. Then it settles the attempt from the gateway's meter, or releases the hold if nothing was metered. If a meter still arrives for a released hold, it is charged, since the money was spent, and logged as a fault. Whichever attempt finishes first writes the output, since the write succeeds only if none is stored. Its limit: a provider slower than usual has its long calls cut at the deadline, settled and retried, which costs the cut part twice.</li>
+<li><b>A call uses tools many times.</b> Each turn reads the whole prompt again with the answers added, so each is held before it is sent, and a call stops after a set number of tool turns.</li>
+<li><b>The input count is wrong.</b> Our count must be the gateway's count. We ask the gateway's own counter, and a call that meters above its hold is logged as a fault, settled in full, and raised with the gateway's owners.</li>
+<li><b>Admission and holds disagree for a while.</b> A run admitted on its expected cost may pause when outputs run long. That is the price of not locking money; the writer sees the pause and the numbers.</li>
+</ul>
+<p>{{fig:crash}} is the runner that dies. Notice that the two attempts hold and settle apart, and the lost one is settled only after its deadline has passed.</p>
+<figure data-figure="crash"></figure>
+
+<h3>Sharing a run and sending a version on</h3>
+<p>A writer has a comparison worth showing. A teammate should open it, comment on one output that worries them, and, if all is well, the version goes on to the evaluation suite. Each step must carry exactly what the writer saw, and nothing to anyone who shouldn't see it. A sample set is often made from real customer messages, so a run's inputs can be private, and a run carries its tool responses, which may hold account details.</p>
+
+<h4>Option 1: a public link</h4>
+<p>Anyone with the link can open the run. Easy to paste anywhere, and it leaks: the link travels into a ticket, a chat outside the team, a slide, and the customer messages travel with it. Nothing records who opened it.</p>
+
+<h4>Option 2: copy the outputs out</h4>
+<p>Export the outputs to a document or a spreadsheet and share that. Readers can annotate freely. But the copy has lost the record: which model version, which seed, which input. It goes stale the moment the run is rerun, and the comments on it never come back to the run.</p>
+
+<h4>Option 3: a link to the stored run, behind the team's access</h4>
+<p>The link is the run's own address. Opening it signs the reader in, checks they may see the run's sample set, and shows the stored record; it never runs anything, so a link opened a thousand times costs nothing. A run can be seen by its team, and by others only if the sample set's owner allows it: a set marked as holding customer data can't be opened outside the people its owner names. Such a set also lists the models its owner allows, since every model is a provider that receives the text, and admission refuses a run of it on any other. The page shows model text as plain text: an image or a link inside an output is never fetched, because a remote image's address can carry customer text out the moment a teammate opens the page. Comments are kept by the review service against a call and a range of its text. Since the output never changes, a comment's place never moves. Every open is logged.</p>
+<p>Promotion is the hand-over to the evaluation suite. {{fig:promote}} shows it. The writer promotes v8 with the runs that support it. The review service reads those runs' records and checks that each used exactly v8's text hash, and the model version and parameters being promoted; a run with other settings is refused, because the evidence must be about what will ship. It also asks for a second person's approval, since a prompt is code. Then it sends the suite the version, its exact settings and the run ids, ratings and margins with it. The suite runs its golden sets and decides; the playground shows its verdict on the version's page.</p>
+<figure data-figure="promote"></figure>
+<figure id="share-options"><table class="compare">
+<thead><tr><th>A public link</th><th>Copy the outputs out</th><th class="picked">A link to the stored run, behind access<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Easy to share</li></ul></td><td><ul><li>Readers annotate freely</li></ul></td><td class="picked"><ul><li>The same record the writer saw</li><li>Access checked every time</li><li>Comments stay on the output</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Customer text leaks with the link</li><li>Nobody knows who looked</li></ul></td><td><ul><li>Loses the record</li><li>Stale and scattered</li></ul></td><td class="picked"><ul><li>People outside need access first</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share a run</figcaption></figure>
+<p>{{fig:share-options}} compares them. <b>We choose a link to the stored run, behind the team's access and the sample set's rules</b>, because only it shows a reader exactly what the writer saw, without spending, and without carrying customer text past the people allowed to read it.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone in another team needs to see the run to sign off on v8. What do you do?</p><p><b>You:</b> If the sample set is not restricted, the writer adds them to the run, and the link works for them; their opens are logged. If it is restricted, the set's owner decides. The other option is a copy of the run made on a sample set without customer text, which is a new run, recorded and costed like any other. We don't make a link that skips the check.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A reader leaves the team.</b> Access is checked on every open, not when the link was made, so their old links stop working.</li>
+<li><b>Promoted evidence goes stale.</b> If the model version in the runs is retired before the suite runs, the promotion is refused and the writer must run again on the current one. The page says which runs no longer count.</li>
+<li><b>A promotion is sent twice.</b> The request carries the version and run ids, and the suite answers the same promotion id for the same pair, so a retry doesn't start a second evaluation.</li>
+<li><b>A comment quotes deleted text.</b> If a sample row is erased, the comments on its outputs stay, but the quoted words go with it.</li>
+<li><b>An output tries to reach out.</b> A model asked to write a reply may write a link or an image tag that names a remote address with the customer's details in it. Shown as text, it fetches nothing; a writer who copies it out does so by hand.</li>
+</ul>
+<p>{{fig:revoked}} is the reader who has left: the same link, checked again on this open, and refused.</p>
+<figure data-figure="revoked"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including where it gets quietly worse. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A provider changes a model under the same version name</td><td>Identical temperature-zero reruns on the daily check set below {{drift_alarm}}</td><td>New check number, so no old draw is reused; mark runs since the change; run both versions again</td></tr>
+<tr><td>Reuse falls, and cost per comparison creeps up</td><td>Share of calls reused and dollars per comparison, by team, weekly</td><td>Find what breaks keys: a renderer change, a parameter default</td></tr>
+<tr><td>A team runs out mid-month</td><td>Runs waiting for budget, refusals by team</td><td>Show the forecast early; the lead raises the cap or narrows runs</td></tr>
+<tr><td>The judge stops agreeing with people</td><td>Agreement on the pairs both rated, per comparison</td><td>Set the judge aside below the bar; try a new judge version against people</td></tr>
+<tr><td>Sample sets drift from real use</td><td>Versions that win here and fail the evaluation suite</td><td>Refresh sets from consented recent traffic, sliced by case</td></tr>
+<tr><td>The gateway or a provider is slow or down</td><td>Time to first token and failed calls by provider</td><td>Pause comparisons, keep quick runs; holds released on failure</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Showing the stored output, not promising a rerun.</b> The page is exact forever, and the price is telling writers plainly that a rerun is a new draw.</li>
+<li><b>Several samples per input, rated without names.</b> A verdict that survives next week, and the price is several times the calls, and people's time.</li>
+<li><b>A margin counted over inputs.</b> Fewer false winners, and the price is many comparisons that end "can't tell yet".</li>
+<li><b>A hold for each call.</b> The cap is never passed and almost no money is locked, and the price is a run that can pause halfway.</li>
+<li><b>Reusing outputs by key.</b> A large part of comparison cost saved, and the price is an old version's draws reused across comparisons unless the writer pays for fresh ones.</li>
+<li><b>Links behind access.</b> No customer text leaks, and the price is a step to let in someone from outside.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>The share of identical temperature-zero reruns on a fixed check set, daily per model version, since it is how a silent model change shows.</li>
+<li>Dollars per comparison, judging apart, and the share of calls reused, weekly by team, as prompts and sets grow.</li>
+<li>Spent, held and committed against each team's cap, daily, and runs refused or waiting for budget.</li>
+<li>The judge's agreement with people over its last {{decision_inputs}} pairs, on every comparison, how often it is set aside, and the output length of the versions it favours.</li>
+<li>How often a winner here also passes the evaluation suite, monthly, since a gap means the sample sets are drifting.</li>
+<li>Time to first token and time per comparison, every minute, and calls that used a missing tool response, daily.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Comparisons that stop early with a margin built for repeated looks, so a clear winner needn't wait for the whole set.</li>
+<li>A forecast of each team's month from its runs so far, shown before the cap is close.</li>
+<li>Sample sets drawn from consented recent traffic, refreshed and sliced automatically.</li>
+<li>Recording tool responses from a real session, with customer details removed, so writers don't write them by hand.</li>
+</ul>
+</section>

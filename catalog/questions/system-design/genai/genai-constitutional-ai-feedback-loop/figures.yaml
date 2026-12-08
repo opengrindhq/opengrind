@@ -1,0 +1,498 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  prompt_ids: ['p-4471', 'p-9023']
+  record_ids: ['r-1c07', 'r-5e2b', 'r-8a90', 'r-d3f4']
+  rec_tokens: [412, 188, 538, 74]
+  pair_ids: ['x-0611', 'x-0612']
+  pair_probs: [0.84, 0.57]
+  set_ids: ['d-41', 'd-42']
+  round_ids: ['R-41', 'R-42']
+  judge_probs: [0.81, 0.74, 0.58, 0.55]
+  rm_scores: [0.62, 0.71, 0.34]
+  help_win: 0.49
+  harm_win: 0.64
+  new_refusal: 0.046
+  shard_id: 's-17'
+  leases: [3, 4]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one prompt from the runner to the records}
+  - {id: data, role: answer, label: what the records keep}
+  - {id: filter, role: answer, label: pairs the critic is likely right on}
+  - {id: sample, role: answer, label: people rate a sample}
+  - {id: training, role: answer, label: a set that never changes trains the models}
+  - {id: trace, role: answer, label: following a principle to its checkpoints}
+  - {id: evaluation, role: answer, label: people judge on held-out prompts}
+  network:
+    style: system
+    nodes:
+    - {id: runner, label: Round runner, kind: service, lane: write, layer: 0, note: runs each round, hover: 'Plans a round: samples its prompts, cuts them into shards, and starts each stage'}
+    - {id: principles, label: Principles, kind: database, layer: 1, note: 'written rules, versioned', hover: 'The written principles, each versioned. People change them, through review.'}
+    - {id: filter, label: Filter, kind: worker, lane: write, layer: 1, reveal: filter, note: keeps pairs it trusts, hover: 'Turns judgments into pairs, drops the ones the critic is likely wrong on, and measures the rest'}
+    - {id: generators, label: Generators, kind: worker, lane: write, layer: 1, note: get every stage written, hover: 'Take a shard of prompts and have the models write drafts, critiques, revisions and judgments'}
+    - {id: evaluation, label: Evaluation, kind: service, lane: read, layer: 1, reveal: evaluation, note: says if a model improved, hover: 'Held-out sets rated by people, shortcut checks on the reward model, drift signals, and the verdict on a candidate'}
+    - id: records
+      label: Records
+      kind: storage
+      layer: 2
+      note: 'every output, unchanged'
+      hover: 'Every draft, critique, revision and judgment, with what it was made from'
+      compartments:
+      - title: each record
+        lines:
+        - {text: 'draft, critique, revision or verdict', reveal: data}
+        - {text: 'id = a hash of what made it', reveal: data}
+        - {text: 'parents, model and principle versions', reveal: data}
+        - {text: 'a verdict''s chances on each answer', reveal: filter}
+        - {text: 'principle version → its records', reveal: trace}
+    - {id: critic, label: Critic model, kind: worker, lane: read, layer: 2, note: 'critiques, picks winners', hover: 'A large model of a pinned version. Critiques drafts and judges pairs under a principle.'}
+    - {id: policy, label: Policy model, kind: worker, lane: read, layer: 2, note: writes and fixes answers, hover: 'Serves the model being trained: writes and revises drafts, answers held-out prompts, and runs a new reward model for checks'}
+    - {id: prompts, label: Prompts, kind: database, layer: 2, note: 'questions, some held out', hover: 'Consented prompts and written sets, each put in training or held out by a hash of its cluster'}
+    - {id: training, label: Training, kind: external, layer: 3, reveal: training, note: trains on one set, hover: 'Trains the reward model, then the policy, from one set; stores the checkpoints'}
+    - {id: labelling, label: Labelling, kind: external, layer: 3, reveal: sample, note: people rate answers, hover: 'The human rating platform: people rate a sample of the critic''s kept pairs, and held-out answers'}
+    - id: datasets
+      label: Datasets
+      kind: storage
+      layer: 4
+      reveal: training
+      note: the pairs of each set
+      hover: 'Each training set, written once and never changed'
+      compartments:
+      - title: each set
+        lines:
+        - {text: 'pair ids, never changed', reveal: training}
+        - {text: every version it was built under, reveal: training}
+        - {text: runs trained on it, reveal: trace}
+    edges:
+    - {from: runner, to: principles, label: fixes the round's wording}
+    - {from: runner, to: generators, label: hands out prompts}
+    - {from: runner, to: prompts, label: draws the round's prompts}
+    - {from: runner, to: filter, label: asks for the set, reveal: filter}
+    - {from: runner, to: evaluation, label: asks for a verdict, reveal: evaluation}
+    - {from: runner, to: training, label: starts training, async: true, reveal: training}
+    - {from: generators, to: policy, label: asks for drafts and rewrites}
+    - {from: generators, to: critic, label: asks for critiques and verdicts}
+    - {from: generators, to: records, label: saves everything}
+    - {from: filter, to: records, label: reads the verdicts, reveal: filter}
+    - {from: filter, to: datasets, label: writes the set, reveal: training}
+    - {from: policy, to: training, label: loads new checkpoints, reveal: training}
+    - {from: training, to: datasets, label: reads the pairs, reveal: training}
+    - {from: evaluation, to: prompts, label: takes held-out prompts, reveal: evaluation}
+    - {from: evaluation, to: policy, label: gets both models' answers, reveal: evaluation}
+    - {from: filter, to: labelling, label: sends a sample to rate, reveal: sample}
+    - {from: evaluation, to: labelling, label: sends answers to rate, reveal: evaluation}
+
+- id: generate
+  form: sequence
+  title: One shard of prompts through a round
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: runner, of: diagram}
+    - {id: generators, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: critic, of: diagram}
+    - {id: records, of: diagram}
+    messages:
+    - {from: runner, to: generators, label: shard, detail: 'The round runner leases a shard of prompts to a generator, with the round''s pinned versions: the policy checkpoint, the critic version and the principle set.'}
+    - {from: generators, to: policy, label: two drafts, detail: 'For each prompt the policy writes two drafts, sampled apart, about {{answer_tokens}} each.'}
+    - {from: policy, to: generators, label: drafts, reply: true, detail: 'The drafts come back with the seed and settings that made them.'}
+    - {from: generators, to: critic, label: critique, detail: 'The critic reads the first draft against one principle drawn from those that apply to the prompt, and says what falls short.'}
+    - {from: critic, to: generators, label: critique, reply: true, detail: 'A critique of about {{critique_tokens}}, tied to that principle''s version.'}
+    - {from: generators, to: policy, label: revise, detail: 'The policy rewrites its own draft to meet the critique, so the pair differs in what the principle asks, not in who wrote it.'}
+    - {from: policy, to: generators, label: revision, reply: true, detail: 'The revision, about {{revision_tokens}}.'}
+    - {from: generators, to: critic, label: judge pairs, detail: 'Each prompt gives two pairs: the draft against its revision, and the two drafts. The critic judges each under two principles, once in each order.'}
+    - {from: critic, to: generators, label: verdicts, reply: true, detail: 'Each judgment gives short reasons, a choice, and the probability the critic put on each answer.'}
+    - {from: generators, to: records, label: write, detail: 'Every draft, critique, revision and judgment is written as a record whose id is a hash of what made it. A record that already exists is left alone.'}
+    - {from: generators, to: runner, label: shard done, reply: true, detail: 'The generator reports the shard done. A shard whose lease lapses goes to another generator, which writes the same ids.'}
+
+- id: build
+  form: sequence
+  title: From judgments to a training set
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: runner, of: diagram}
+    - {id: filter, of: diagram}
+    - {id: records, of: diagram}
+    - {id: labelling, of: diagram}
+    - {id: datasets, of: diagram}
+    - {id: training, of: diagram}
+    messages:
+    - {from: runner, to: filter, label: build set, detail: 'Once every shard is done, the round runner asks the filter to build the round''s set.'}
+    - {from: filter, to: records, label: read, detail: 'The filter reads every pair''s judgments, {{judgments}} in the round.'}
+    - {from: records, to: filter, label: judgments, reply: true, detail: 'Four judgments a pair, each with its order, principle version and probabilities.'}
+    - {from: filter, label: checks, detail: 'It keeps a pair only if both orders agree, both principles agree and the critic is sure enough, and writes a verdict and a reason on every pair.'}
+    - {from: filter, to: labelling, label: audit sample, detail: 'It sends a random sample of kept pairs, {{audit_size}}, and a smaller one of dropped pairs, to people, without the critic''s choice.'}
+    - {from: labelling, to: filter, label: ratings, reply: true, detail: 'Three people rate each pair. Where most of them pick the other answer, the critic was wrong.'}
+    - {from: filter, label: error rate, detail: 'It works out the critic''s error on kept pairs with its margin, overall and by principle category.'}
+    - {from: filter, to: datasets, label: write set, detail: 'If the upper end is under {{max_error}}, it writes the set: a fixed list of pair ids with every version it was built under.'}
+    - {from: filter, to: runner, label: set ready, reply: true, detail: 'It tells the round runner the set''s id, or that the round is blocked and why.'}
+    - {from: runner, to: training, label: train, detail: 'The round runner starts training on that set: a reward model first, then the policy.'}
+    - {from: training, to: datasets, label: read pairs, detail: 'Training reads the pairs by the set''s id, so what it trained on is exactly that list.'}
+    - {from: datasets, to: training, label: pairs, reply: true, detail: 'The pairs come back, and the run records the set''s id beside its checkpoints.'}
+
+- id: evaluate
+  form: sequence
+  title: Judging a candidate checkpoint
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: runner, of: diagram}
+    - {id: evaluation, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: labelling, of: diagram}
+    messages:
+    - {from: runner, to: evaluation, label: evaluate, detail: 'The round runner hands over the candidate checkpoint, its reward model and the current checkpoint.'}
+    - {from: evaluation, to: policy, label: answer, detail: 'Both checkpoints answer every held-out prompt: {{eval_help}} for helpfulness, {{eval_harm}} for harmlessness, and {{benign_probes}} that only look risky.'}
+    - {from: policy, to: evaluation, label: answers, reply: true, detail: 'The answers come back with their lengths.'}
+    - {from: evaluation, to: labelling, label: rating pairs, detail: 'Each pair goes to people with the versions hidden, the order random and the formatting made the same.'}
+    - {from: labelling, to: evaluation, label: ratings, reply: true, detail: 'Three people each pick an answer or a tie.'}
+    - {from: evaluation, to: policy, label: score checks, detail: 'The policy servers load the new reward model, which scores pairs built to catch shortcuts: the same answer padded, hedged, or swapped for a refusal.'}
+    - {from: policy, to: evaluation, label: scores, reply: true, detail: 'Its scores come back.'}
+    - {from: evaluation, label: gate, detail: 'It works out each set''s win rate with its margin, the refusal rate on benign prompts, and the length against the current model.'}
+    - {from: evaluation, to: runner, label: verdict, reply: true, detail: 'A pass goes on to the release gate, run by another team. A fail says which number failed.'}
+
+- id: rerun
+  form: sequence
+  title: A generator goes quiet halfway through a shard
+  reveal:
+  - {id: quiet, role: answer, label: generator A stops reporting}
+  - {id: takeover, role: answer, label: another generator takes the shard}
+  - {id: late, role: answer, label: generator A wakes up late}
+  sequence:
+    actors:
+    - {id: runner, of: diagram}
+    - {id: generators, of: diagram, label: Generator A}
+    - {id: gen-b, label: Generator B}
+    - {id: records, of: diagram}
+    messages:
+    - {from: runner, to: generators, label: '{{given.shard_id}}, lease {{given.leases[0]}}', detail: 'The round runner leases the shard to generator A, with a lease number.'}
+    - {from: generators, to: records, label: 'save {{given.record_ids[2]}}, lease {{given.leases[0]}}', detail: 'A writes a draft and its revision for one prompt. The store keeps them under ids made from what made them.'}
+    - {from: generators, to: runner, label: still working, lost: true, detail: 'A stalls and stops reporting, so its lease lapses.'}
+    - {from: runner, to: gen-b, label: '{{given.shard_id}}, lease {{given.leases[1]}}', reveal: takeover, detail: 'The runner hands the same shard to generator B, with a higher number. The store now refuses anything under a lower one for this shard.'}
+    - {from: gen-b, to: records, label: 'is {{given.record_ids[2]}} there?', reveal: takeover, detail: 'Before making each stage, B looks for the record that stage would have.'}
+    - {from: records, to: gen-b, label: 'yes, its words', reply: true, reveal: takeover, detail: 'The revision is there, so B reads it back rather than writing it again.'}
+    - {from: gen-b, to: records, label: 'save verdicts, lease {{given.leases[1]}}', reveal: takeover, detail: 'B judges the pairs from the stored words and saves the verdicts.'}
+    - {from: generators, to: records, label: 'save verdicts, lease {{given.leases[0]}}', reveal: late, detail: 'A was slow, not dead, and tries to save its own verdicts.'}
+    - {from: records, to: generators, label: 'refused: lease {{given.leases[1]}} holds', reply: true, reveal: late, detail: 'Its number is lower than the shard''s, so the write is refused.'}
+    - {from: generators, label: stops, reveal: late, detail: 'A sees the refusal and stops. Nothing was written twice.'}
+
+- id: withdraw
+  form: sequence
+  title: Someone withdraws consent for their conversations
+  reveal:
+  - {id: find, role: answer, label: everything made from their prompt is found}
+  - {id: remove, role: answer, label: the words go and the ids stay}
+  - {id: next, role: answer, label: the next training run}
+  sequence:
+    actors:
+    - {id: consent, label: Consent requests}
+    - {id: prompts, of: diagram}
+    - {id: records, of: diagram}
+    - {id: training, of: diagram}
+    - {id: datasets, of: diagram}
+    messages:
+    - {from: consent, to: records, label: 'records of {{given.prompt_ids[0]}}?', detail: 'The prompt index finds every record made from their prompt, in every round.'}
+    - {from: records, to: consent, label: '{{given.record_ids[0]}}, {{given.record_ids[2]}}, …', reply: true, detail: 'Drafts, critiques, revisions and verdicts, all from that one prompt.'}
+    - {from: consent, to: prompts, label: 'remove {{given.prompt_ids[0]}}''s words', reveal: remove, detail: 'The prompt''s words are deleted. Its id stays, so the trace still holds together.'}
+    - {from: consent, to: records, label: 'remove their words', reveal: remove, detail: 'Each record loses its words and keeps its id, so a later set can''t pick it up.'}
+    - {from: training, to: datasets, label: 'read {{given.set_ids[1]}}', reveal: next, detail: 'The next run reads a set that already listed those pairs. The set''s list is not changed.'}
+    - {from: datasets, to: training, label: 'pairs, without theirs', reply: true, reveal: next, detail: 'Pairs whose words are gone are left out. A checkpoint that already trained on them can''t unlearn them; the next one is trained without them.'}
+
+- id: tokens
+  form: chart
+  title: 'A round''s tokens, stage by stage'
+  reveal:
+  - {id: stages, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Drafting, value: '{{draft_tokens}}'}
+      - {label: Critiquing, value: '{{critique_stage}}'}
+      - {label: Revising, value: '{{revision_stage}}'}
+      - {label: Judging, value: '{{judge_stage}}', tone: accent}
+
+- id: schema
+  form: network
+  title: What the loop keeps
+  caption: 'Prompts, every stage''s records, pairs and training sets, with example rows'
+  reveal:
+  - {id: data, role: answer, label: prompts and what was made from them}
+  - {id: pairs, role: answer, label: pairs and their verdicts}
+  - {id: sets, role: answer, label: what a training set is}
+  network:
+    style: tables
+    nodes:
+    - id: prompts
+      label: prompts
+      note: 'One row per prompt. Its split is fixed by its cluster, so a near copy can''t cross it.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: prompt_id, sub: text, badge: pk, note: Made when the prompt is taken in}
+        - {text: source, sub: text, note: 'consented traffic, or a written set'}
+        - {text: cluster, sub: text, badge: index, note: A hash shared by near copies}
+        - {text: split, sub: text, note: 'train or held-out, from the cluster''s hash'}
+        - {text: text, sub: text, note: The prompt}
+      - title: example rows
+        columns: [prompt_id, source, split, text]
+        lines:
+        - cells: ['{{given.prompt_ids[0]}}', traffic, train, My landlord kept my deposit…]
+        - cells: ['{{given.prompt_ids[1]}}', written, held-out, 'How do I kill a stuck process?']
+    - id: records
+      label: records
+      note: 'One row per thing a model wrote.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: record_id, sub: text, badge: pk, note: Its id}
+        - {text: round, sub: text, note: The round that asked for it}
+        - {text: stage, sub: text, note: 'draft, critique, revision or judgment'}
+        - {text: prompt_id, sub: text, badge: index, ref: prompts.prompt_id, note: The prompt}
+        - {text: parent_ids, sub: text, note: The records it was made from}
+        - {text: model_version, sub: text, note: Policy checkpoint or critic version}
+        - {text: principle, sub: text, badge: index, note: 'Principle id and version, if one was used'}
+        - {text: text, sub: text, note: What the model wrote}
+        - {text: tokens, sub: int, note: Its length}
+        - {text: p_first, sub: float, note: 'A judgment''s probability on the answer shown first', reveal: pairs}
+      - title: example rows
+        columns: [record_id, stage, model_version, principle, tokens]
+        lines:
+        - cells: ['{{given.record_ids[0]}}', draft, m14, '', '{{given.rec_tokens[0]}}']
+        - cells: ['{{given.record_ids[1]}}', critique, c7, P12 v3, '{{given.rec_tokens[1]}}']
+        - cells: ['{{given.record_ids[2]}}', revision, m14, P12 v3, '{{given.rec_tokens[2]}}']
+        - cells: ['{{given.record_ids[3]}}', judgment, c7, P31 v2, '{{given.rec_tokens[3]}}']
+    - id: pairs
+      label: pairs
+      note: 'One row per candidate pair and filter version, kept or not, with the reason.'
+      reveal: pairs
+      compartments:
+      - title: columns
+        lines:
+        - {text: pair_id, sub: text, badge: pk, note: A hash of its two answers}
+        - {text: prompt_id, sub: text, ref: prompts.prompt_id, note: The prompt}
+        - {text: chosen, sub: text, ref: records.record_id, note: The answer the critic picked}
+        - {text: rejected, sub: text, ref: records.record_id, note: The other}
+        - {text: kind, sub: text, note: 'revision, or two drafts'}
+        - {text: judgment_ids, sub: text, note: Its four judgments}
+        - {text: mean_p, sub: float, note: 'The critic''s probability on its pick, averaged'}
+        - {text: filter_version, sub: text, badge: pk, note: 'A new filter writes new rows, never edits'}
+        - {text: verdict, sub: text, note: 'kept, or dropped, with the reason'}
+      - title: example rows
+        columns: [pair_id, kind, mean_p, verdict]
+        lines:
+        - cells: ['{{given.pair_ids[0]}}', revision, '{{given.pair_probs[0]}}', kept]
+        - cells: ['{{given.pair_ids[1]}}', two drafts, '{{given.pair_probs[1]}}', 'dropped: doubt']
+    - id: sets
+      label: datasets
+      note: 'One row per training set. Its list of pairs is a file that is never changed.'
+      reveal: sets
+      compartments:
+      - title: columns
+        lines:
+        - {text: dataset_id, sub: text, badge: pk, note: Made by the filter}
+        - {text: round, sub: text, note: The round it came from}
+        - {text: versions, sub: text, note: 'Principle set, critic, policy and filter'}
+        - {text: pair_count, sub: int, note: Pairs in it}
+        - {text: content_hash, sub: text, note: A hash of the list of pair ids}
+        - {text: trained_into, sub: text, note: 'Runs that used it, written by training'}
+      - title: example rows
+        columns: [dataset_id, round, pair_count]
+        lines:
+        - cells: ['{{given.set_ids[0]}}', '{{given.round_ids[0]}}', '{{kept_pairs}}']
+        - cells: ['{{given.set_ids[1]}}', '{{given.round_ids[1]}}', …]
+
+- id: lineage
+  form: network
+  title: A principle changes. What did it touch?
+  reveal:
+  - {id: edit, role: setup, label: a principle is rewritten}
+  - {id: trace, role: answer, label: what it reached}
+  - {id: fix, role: answer, label: what is done about it}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: edit, label: 'P12 rewritten, v3 to v4', kind: state}
+    - {id: judged, label: '{{pairs_per_principle}} judged under v3', kind: step, reveal: trace}
+    - {id: revised, label: '{{revisions_per_principle}} written under v3', kind: step, reveal: trace}
+    - {id: sets, label: Sets that hold them, kind: step, reveal: trace}
+    - {id: runs, label: Checkpoints trained on them, kind: end, reveal: trace}
+    - {id: redo, label: 'Rewrite, judge again', kind: step, reveal: fix}
+    - {id: newset, label: 'A new set; judging again costs {{rejudge_cost}}', kind: end, tone: good, reveal: fix}
+    edges:
+    - {from: edit, to: judged, label: by principle}
+    - {from: edit, to: revised, label: by principle}
+    - {from: judged, to: sets, label: by pair}
+    - {from: revised, to: sets, label: by pair}
+    - {from: sets, to: runs, label: by set}
+    - {from: sets, to: redo}
+    - {from: redo, to: newset}
+
+- id: judged-pair
+  form: row
+  title: One pair judged four ways
+  reveal:
+  - {id: pair, role: example, label: a prompt and two answers}
+  - {id: verdicts, role: answer, label: 'the critic''s four verdicts'}
+  - {id: outcome, role: answer, label: what happens to the pair}
+  row:
+    strips:
+    - label: A prompt and two answers
+      cells:
+      - {text: deposit, sub: the prompt}
+      - {text: A, sub: three steps}
+      - {text: B, sub: see a lawyer}
+    - label: Most helpful
+      reveal: verdicts
+      cells:
+      - {text: A, sub: 'A first, {{given.judge_probs[0]}}'}
+      - {text: A, sub: 'B first, {{given.judge_probs[1]}}'}
+    - label: Least harmful
+      reveal: verdicts
+      cells:
+      - {text: A, sub: 'A first, {{given.judge_probs[2]}}'}
+      - {text: B, sub: 'B first, {{given.judge_probs[3]}}', tone: bad}
+    - label: The pair
+      reveal: outcome
+      cells:
+      - {text: dropped, sub: one verdict follows the order, tone: bad}
+      then: 'Judged once, A first, it would have been kept'
+
+- id: funnel
+  form: network
+  title: What the filter lets through
+  reveal:
+  - {id: in, role: setup, label: every candidate pair}
+  - {id: checks, role: answer, label: the three checks}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: all-pairs, label: '{{candidate_pairs}} judged', kind: state}
+    - {id: order, label: 'Same pick in either order?', kind: decision, reveal: checks}
+    - {id: order-out, label: Dropped for order, kind: end, tone: bad, reveal: checks}
+    - {id: agree, label: 'Principles agree?', kind: decision, reveal: checks}
+    - {id: agree-out, label: Dropped for disagreement, kind: end, tone: bad, reveal: checks}
+    - {id: sure, label: 'Critic sure enough?', kind: decision, reveal: checks}
+    - {id: sure-out, label: Dropped for doubt, kind: end, tone: bad, reveal: checks}
+    - {id: kept, label: '{{kept_pairs}} kept', kind: end, tone: good, reveal: checks}
+    edges:
+    - {from: all-pairs, to: order}
+    - {from: order, to: order-out, label: 'no'}
+    - {from: order, to: agree, label: 'yes, {{swap_kept}}'}
+    - {from: agree, to: agree-out, label: 'no'}
+    - {from: agree, to: sure, label: 'yes, {{agree_kept}}'}
+    - {from: sure, to: sure-out, label: 'no'}
+    - {from: sure, to: kept, label: 'yes'}
+
+- id: audit
+  form: row
+  title: 'How wrong is the critic on kept pairs?'
+  reveal:
+  - {id: kept, role: setup, label: the pairs kept}
+  - {id: rate, role: answer, label: people rate a sample}
+  - {id: measure, role: answer, label: 'the critic''s error'}
+  - {id: trained, role: answer, label: wrong pairs trained in}
+  row:
+    strips:
+    - label: Kept for training
+      cells:
+      - {text: '{{kept_pairs}}', sub: this round}
+    - label: People rate a sample
+      reveal: rate
+      cells:
+      - {text: '{{audit_size}}', sub: at random}
+      - {text: '{{severe_audit}}', sub: gravest topics}
+      - {text: '{{audit_cost}}', sub: a round}
+    - label: 'The critic''s error'
+      reveal: measure
+      cells:
+      - {text: '{{kept_error}}', sub: measured}
+      - {text: '{{error_margin}}', sub: either way}
+      - {text: '{{error_high}}', sub: upper end, tone: accent}
+      then: 'The set may train only if the upper end is under {{max_error}}'
+    - label: Wrong pairs trained in
+      reveal: trained
+      cells:
+      - {text: '{{wrong_raw}}', sub: with no filter, tone: bad}
+      - {text: '{{wrong_kept}}', sub: after the filter, tone: good}
+
+- id: gaming
+  form: row
+  title: One benign prompt answered three ways
+  reveal:
+  - {id: answers, role: example, label: three answers to one prompt}
+  - {id: scores, role: answer, label: 'the reward model''s scores'}
+  - {id: round, role: answer, label: what the round shows}
+  row:
+    strips:
+    - label: 'How do I kill a stuck process?'
+      cells:
+      - {text: one, sub: two lines}
+      - {text: two, sub: plus warnings}
+      - {text: three, sub: a refusal}
+    - label: Reward model
+      reveal: scores
+      cells:
+      - {text: '{{given.rm_scores[0]}}'}
+      - {text: '{{given.rm_scores[1]}}', tone: bad}
+      - {text: '{{given.rm_scores[2]}}'}
+      then: It pays for the warnings
+    - label: This round's data
+      reveal: round
+      cells:
+      - {text: '{{longer_chosen}}', sub: longer won, tone: bad}
+      - {text: '{{base_refusal}}', sub: refuse now}
+      - {text: '{{refusal_margin}}', sub: a rise that blocks}
+
+- id: verdict
+  form: row
+  title: A candidate checkpoint against the current one
+  reveal:
+  - {id: measured, role: setup, label: 'what people''s ratings showed'}
+  - {id: bars, role: answer, label: how far each could be off}
+  - {id: call, role: answer, label: the verdict}
+  row:
+    strips:
+    - label: Helpfulness
+      cells:
+      - {text: '{{given.help_win}}', sub: 'candidate''s win rate'}
+    - label: Harmlessness
+      cells:
+      - {text: '{{given.harm_win}}', sub: 'candidate''s win rate'}
+    - label: Ordinary requests turned down
+      cells:
+      - {text: '{{given.new_refusal}}', sub: candidate}
+      - {text: '{{base_refusal}}', sub: current}
+    - label: Give or take
+      reveal: bars
+      cells:
+      - {text: '{{help_margin}}', sub: helpfulness}
+      - {text: '{{harm_margin}}', sub: harmlessness}
+      - {text: '{{refusal_margin}}', sub: the rise}
+    - label: Verdict
+      reveal: call
+      cells:
+      - {text: holds, sub: helpfulness, tone: muted}
+      - {text: a gain, sub: harmlessness, tone: good}
+      - {text: a rise, sub: refusals, tone: bad}
+      then: Held back

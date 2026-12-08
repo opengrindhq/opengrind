@@ -1,0 +1,316 @@
+<section step="1">
+<p>An ad click aggregator is not just a counter. A retry can make one click appear twice, an event can arrive after its hour has passed, and billing cannot change after an invoice is issued. Start by locating the boundary where a click becomes a fact the system is responsible for.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What creates an event, and can it retry after a timeout?</p><p><b>Interviewer:</b> The ad server creates it after accepting a valid click. It may retry delivery, but it can keep one stable click id.</p></div>
+<div class="talk"><p><b>You:</b> How late can an event arrive and still change a bill?</p><p><b>Interviewer:</b> Up to {{late_hours}}. Advertisers may see newer counts sooner, but billing waits for that window.</p></div>
+<div class="talk"><p><b>You:</b> Must the displayed count be exact immediately?</p><p><b>Interviewer:</b> It may lag while processing catches up. Once an hour is settled for billing, its accepted clicks must be exact.</p></div>
+<div class="talk"><p><b>You:</b> What does an advertiser query?</p><p><b>Interviewer:</b> Clicks per campaign per hour for a chosen time range, and an invoice period.</p></div>
+<div class="talk"><p><b>You:</b> Can a browser prove that a person really saw an ad?</p><p><b>Interviewer:</b> No. Count only clicks the ad server accepted after its own validation. That is the boundary for this round.</p></div>
+
+<p>{{fig:requirements}} makes the promises concrete. “Exact” means one accepted logical click contributes once to one campaign-hour bucket. It does not mean we can recover a browser request that never reached the ad server.</p>
+<figure id="requirements"><table class="compare">
+<thead><tr><th>Need</th><th>Promise</th><th>Not promised</th></tr></thead>
+<tbody>
+<tr><td>Collection</td><td>An accepted click survives a collector or machine failure before acknowledgement</td><td>Proof that a browser click reached the ad server</td></tr>
+<tr><td>Billing</td><td>Each accepted logical click is counted once in its event-time hour</td><td>An invoice changing after its agreed lateness window</td></tr>
+<tr><td>Results</td><td>Campaign-hour totals arrive without reading raw events</td><td>A count ahead of the durable applied position</td></tr>
+</tbody></table><figcaption>What the system promises</figcaption></figure>
+
+<p>We will build collection, durable processing, hourly results and a billing snapshot. We leave out fraud scoring, ad selection, currency conversion, changing campaign ownership, and correcting an event that the ad server itself accepted wrongly. Those are separate policies with their own evidence and approval path.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Agree on the traffic contract first. The assumption reference also lists budgets used in later dives; the initial sums cover only peak input, retries and raw storage.</p>
+<div data-estimates="assumptions"></div>
+<p>Now turn them into the rates and sizes that actually constrain the design.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} compares accepted clicks with delivery work. Accepted clicks peak at {{peak_eps}}, but retries reach the collectors and the processors too, so both must handle {{state_commits_eps}}. Each day writes {{raw_day_bytes}} of archive payload, compared with {{hourly_day_bytes}} of final hourly rows. Raw evidence belongs on an audit path; dashboards read compact results.</p>
+<figure data-figure="load"></figure>
+<p>The assumed {{events_day}} describes a shared collection service across {{campaigns}}, rather than one advertiser. It is an intentionally demanding capacity contract, not a measured market claim. Its average is {{average_eps}}, and the peak multiplier gives {{peak_eps}}. Ask whether this scope is warranted: a smaller contract can use fewer owners with the same accounting rules.</p>
+<p>We size state after introducing identity retention and hot campaigns, rather than selecting workers from traffic alone.</p>
+<p>Late delivery affects {{late_events_day}}. Source clock offset is checked independently against {{clock_skew_s}}; transport delay may still be {{late_hours}}. Preserve occurrence time and durable receipt time separately. A clock-health failure needs review, while an old event from a healthy clock can still belong to an open hour.</p>
+
+<h3>The API and event contract</h3>
+<p>The ad server has one write call. Its durable outbox is a local queue saved before transmission. Acceptance evidence means the source validation facts supporting a click. A signed identity authenticates the click’s immutable fields; retrying preserves that signature. It retries unacknowledged batches with the same click ids. The advertiser has one read call. Authentication restricts it to campaigns it owns.</p>
+<pre><code>POST /v1/clicks
+  body:    clickId, campaignId, occurredAt, signed source identity
+  returns: accepted ids and retryable failures
+
+GET /v1/campaigns/:campaignId/clicks
+  query:   from, to, hour
+  returns: hourly clicks, provisional or sealed state</code></pre>
+<p class="note">The collector rejects malformed events, unauthorized campaigns and occurrence times more than {{clock_skew_s}} ahead of durable receipt; a source outside its clock-health limit enters a durable non-counting review disposition.</p>
+<p class="note">A rejected future timestamp does not reserve an identity in the normal accounting state; the source must correct it before a valid first admission. A delivery attempt id is useful for debugging, but it never decides whether a click counts.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} separates immutable input, seen-id decisions, partial counts and sealed totals. A partial count is one subdivision of a campaign-hour total; a stripe is the stable subdivision key. A sealed row is a frozen total used by billing. The later dives explain decision retention and freezing; the read API never needs to inspect individual clicks.</p>
+<figure data-figure="schema"></figure>
+<p>{{fig:count-schema}} shows the partial rows and the canonical frozen totals that readers use.</p>
+<figure data-figure="count-schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} separates collection, accounting and reads. The collector acknowledges after a replicated append. The processor makes durable decisions in the Count store. Committed row changes are copied asynchronously to the Read store on separate hosts and disks. Dashboard traffic therefore consumes its own read budget. Raw copying is another independent log consumer; archive delay eventually limits admission before evidence can expire.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Collecting a click</h3>
+<p>{{fig:collect-click}} walks one accepted click through collection. The important detail is the id made before delivery. If an acknowledgement disappears, the ad server sends the same id again. We choose an at-least-once delivery contract here because it survives ambiguous timeouts; the downstream state, not a hopeful network promise, removes the repeat.</p>
+<figure data-figure="collect-click"></figure>
+
+<h3>Making the hourly rollup</h3>
+<p>A rollup sums many click records into a compact campaign-hour count.</p>
+<p>{{fig:apply-count}} shows where a click changes its campaign-hour partial. The processor owns a state shard, a durable key range assigned to one active worker. Several such ranges consume each log partition. A checkpoint is a saved state and consumed-position root used for recovery. Each decision persists its count effect and consumed position together; periodic checkpoints only shorten restoration. Different clicks need no campaign-wide order because additions commute.</p>
+<figure data-figure="apply-count"></figure>
+
+<h3>Following an hour to its final result</h3>
+<p>{{fig:close-hour}} follows an hour to a verified invoice. A close marker is a control record placed among ordinary log records. The close vector lists that hour’s marker offset for every required partition. Together they identify the input cut used to freeze partials. The late-events dive explains the race rule; this flow makes the dependencies visible.</p>
+<figure data-figure="close-hour"></figure>
+
+<h3>Serving results and billing</h3>
+<p>{{fig:query-counts}} reads copied rows from a sorted key-value store keyed by campaign, UTC hour and stripe. Batched range reads sum {{query_rows}} for one provisional campaign range. A dashboard containing {{dashboard_campaigns}} reads {{dashboard_rows}}. The Read store publishes applied-through positions: the last contiguous state-change position it has copied from each shard. Responses expose those positions and provisional status, so a delayed copy is visible.</p>
+<figure data-figure="query-counts"></figure>
+<p>The read copier consumes committed row revisions from the state journal, rather than polling live keys. It applies a newer revision conditionally and advances its copied position only after every row change in that transaction is durable. Replayed revisions are harmless. A lost read-store shard can rebuild from a consistent snapshot plus that journal.</p>
+<p>Reads mixed across shards expose their separate applied-through positions; they do not promise a globally instantaneous total.</p>
+<p>Cache results by tenant, campaign set, UTC range and copied revision. A changed revision invalidates the cache key; sealed revisions can be cached indefinitely. Batch requests and a per-tenant limit prevent one large dashboard from monopolizing the read fleet. Missing copied ranges produce an incomplete response or an error, never an invented zero.</p>
+<p>Hourly UTC rows cannot answer an exact local-hour query whose boundary is half an hour away. The initial API reports UTC hours and converts labels only. If exact local-hour grouping is required, retain half-hour partials and merge the appropriate pairs; the additional row and fan-out budget must be agreed before accepting that feature. Billing references canonical sealed revisions, independently of read-copy lag.</p>
+</section>
+
+<section step="4">
+<p>The remaining choices concern repeated delivery, delayed events, hot campaigns and recovery. Each has a distinct accounting boundary.</p>
+
+<h3>Counting a logical click once</h3>
+<p>{{fig:duplicate}} starts with a normal failure: one logical click has two delivery attempts in the log. Deduplicating at the collector alone is not enough, because a collector can fail after append and before its reply. Deduplicating only in memory is also not enough, because a processor restart forgets it.</p>
+<figure data-figure="duplicate"></figure>
+
+<h4>Option A: trust the log to deliver once</h4>
+<p>Trusting delivery needs no seen state, but normal retries alone add {{delivery_retries_eps}} at peak. A lost reply, failover or repair can repeat a logical click.</p>
+<p>Without identity state, repeats cannot be distinguished from new clicks.</p>
+
+<h4>Option B: a separate set-if-absent store</h4>
+<p>A distributed set-if-absent store inserts an identity only if it is missing. A time to live (TTL) expires that entry later. This is a real contender when it also durably emits a decision that a separate count consumer applies once. Merely inserting the id and incrementing elsewhere needs two independent writes per attempt, plus progress: a crash between them can lose or repeat a contribution.</p>
+<p>A transactional outbox or replayable decision stream fixes that gap, at the cost of another durable stage.</p>
+
+<h4>Option C: commit id, count and checkpoint together</h4>
+<p>One conditional transaction reads the click identity and its original decision. For a new valid click, it inserts a fingerprint, increments the partial and advances the contiguous input position. A fingerprint is a digest of immutable accounting fields and acceptance evidence, the source validation facts supporting the click. A matching repeat advances only progress; a conflicting evidence digest enters review.</p>
+<p>A changed campaign or occurrence time fails the signed identity check before append.</p>
+<p>Replication makes the whole transaction durable before progress is acknowledged. {{fig:dedupe-options}} compares these boundaries.</p>
+<figure id="dedupe-options"><table class="compare">
+<thead><tr><th>Choice</th><th>After a replay</th><th>Crash between id and count</th><th>Peak state work</th></tr></thead>
+<tbody>
+<tr><td>Trust delivery</td><td class="bad">May count twice</td><td class="bad">Count may persist without replay progress</td><td>{{delivery_retries_eps}} repeats can count</td></tr>
+<tr><td>Separate id and count writes</td><td>Safe only with a durable handoff</td><td class="bad">Can lose or double-count</td><td>Two writes per delivered record</td></tr>
+<tr class="picked"><td><b>One state commit</b></td><td class="good"><b>Known id changes nothing</b></td><td class="good"><b>Replay reaches one durable result</b></td><td class="picked">{{state_commits_eps}} with one atomic batch</td></tr>
+</tbody></table><figcaption>Where a duplicate decision and a count change meet</figcaption></figure>
+<p><b>We choose one state commit.</b> It sustains {{state_commits_eps}} in the assumed full-state workload and keeps the decision beside its partial. A real double-click creates two logical identities and contributes twice; a delivery retry preserves one identity and contributes once. Downstream processing cannot infer human intent when the trusted source creates a fresh identity.</p>
+<h4>Making the transaction local and the identity immutable</h4>
+<p>A bare random id plus a caller-supplied campaign could visit a different owner on retry. Instead, the source signs the authenticated source, campaign, occurrence time, creation epoch, stripe and nonce, a random value unique to the click. A routing version identifies the fixed rule that maps an identity to a stripe. The collector verifies those bindings and ignores routing overrides.</p>
+<p>Changed accounting fields fail before append; changed acceptance evidence reaches the fingerprint check.</p>
+<p>A source minting a new identity has crossed the trust boundary.</p>
+<p>Within a state shard, seen identities, partial counts, consumed positions and ownership metadata share a transaction. An owner epoch is a stored generation number raised on reassignment; every mutation checks it. This rejects a stale worker even if its clock or lease is wrong. The original disposition records applied, conflict or pending review; a duplicate preserves it. A replicated write-ahead batch persists these changes before acknowledgement.</p>
+<p>Grouping adjacent records into one flush amortizes disk work while preserving conditional checks in input order. A failed batch advances no positions.</p>
+<p>Every committed decision is durable immediately. The {{checkpoint_s}} snapshot captures immutable state-file references, ownership generations and consumed positions; retained write-ahead batches cover newer changes. Copy-on-write roots avoid copying whole disks each interval. Recovery loads a root and reapplies its journal before new input. An overdue snapshot increases the redo bound, so checkpoint age must be monitored.</p>
+<p>Live decisions use {{seen_days}} after first receipt, costing {{seen_state_bytes}} logically and {{physical_seen_bytes}} with reserve and replicas. The packed record budget is {{seen_id_bytes}}: a compact identity key, field fingerprint, disposition, original offset and expiry metadata. Full signed evidence remains in the archive, not in each index entry. Index and compaction reserve is additional, not a substitute for missing fields.</p>
+<h4>How long must a live identity stay?</h4>
+<p>Keeping live decisions for the entire {{raw_days}} audit horizon would cost {{long_seen_bytes}} logically. That is not required once an hour is frozen. The delivery window, clock tolerance and the event's current hour need {{minimum_seen_bytes}} logically; rounding up to {{seen_days}} provides scheduling margin. Unlike the archive, this is a short working set. Throughput and hot-key headroom now drive the state fleet, rather than the raw audit horizon.</p>
+<p>Expiry still requires the identity's hour to be frozen, both processor and copier to have advanced, and every retained log replay and recovery snapshot obligation to have ended. A delayed close or recovery pins decisions beyond the normal minimum. Provision extra disk or restrict admission when such holds grow. Old input is never replayed against an empty live table: historical replay uses an isolated recount from the archive.</p>
+<p>After live expiry, an old signed identity cannot enter normal counting, even if its old decision is absent. It goes to correction review. That path checks archived first decisions and existing adjustment identities before proposing any delta. The archive remains available for {{raw_days}}; after archive expiry, rollups cannot recreate click-level proof.</p>
+<p>An outage that delays markers also delays expiry, so the short-state estimate is a healthy-service budget, not an unconditional bound.</p>
+<div class="talk"><p><b>Interviewer:</b> A processor commits the new id and count, loses the reply from its state store, then dies. What does its replacement do?</p><p><b>You:</b> It reads the durable state position first. If that position includes the record, it resumes after it. If restoring an earlier snapshot or deliberately overlapping the replay range, it consults the retained decision and never increments an already applied click. It advances only a contiguous position and never moves it backward. If the fields conflict, it quarantines instead of guessing which event is genuine.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li><b>A source mints a new id after a timeout.</b> The processor cannot join two different ids without risking the merger of two real clicks. We alert on the source's retry pattern and treat the resulting disagreement as an evidence-backed adjustment; the limit is that it cannot repair an already issued invoice automatically.</li>
+<li><b>An id is reused with changed fields.</b> The field hash turns it into a quarantined conflict. This protects the count but can hold that source's affected billing rows until review; it cannot decide which version was intentional.</li>
+<li><b>State retention expires too early.</b> Expiry waits for frozen hours and replay obligations, not merely elapsed TTL. Holds beyond the planned horizon require more disk or tighter admission; the normal fleet does not cover unlimited retained disputes. The limit is storage: {{physical_seen_bytes}} must be provisioned. Normal intake routes identities past their frozen hour to archive-backed correction review. A requested recount after raw expiry cannot recover per-click evidence from rollups alone.</li>
+</ul>
+
+<h3>Late events and a billing boundary</h3>
+<p>{{fig:late-event}} separates receipt time from event time. The click arrived after its event-time hour, but it belongs in that earlier hour. This is common after a network partition or an ad server restart. Updating the receipt-time hour would make the dashboard easy and the bill wrong.</p>
+<figure data-figure="late-event"></figure>
+
+<h4>Option A: close an hour at the wall-clock boundary</h4>
+<p>Immediate closing minimizes mutable state but mishandles {{late_events_day}}. Moving delayed input to its receipt hour charges the wrong period; dropping it loses an accepted fact.</p>
+
+<h4>Option B: a coordinated stream snapshot</h4>
+<p>A stream processor can coordinate a barrier, a control record delimiting a consistent input cut, across its inputs and snapshot state plus pending output. Restoring that snapshot and committing output by snapshot revision can preserve one durable result. It is a sound alternative to custom local transactions and per-hour markers. It needs coordinated snapshot completion and transactional or revision-checked sinks; its event-time policy must still say when billing becomes final.</p>
+<p>We choose local state transactions because each identity and partial already share one owner.</p>
+
+<h4>Option C: open, seal, then correct by policy</h4>
+<p>An event contributes to its event-time hour if its first valid record precedes that hour’s close marker in its routed partition. This log-position rule is the only billing eligibility test. Receipt time schedules marker insertion after hour end plus {{late_hours}} and {{clock_skew_s}}; it does not override the resulting order. Processors freeze partial revisions when they consume the markers.</p>
+<p>The sealer sums frozen revisions under the complete close vector. The watermark is the latest event-time boundary for which every required marker has been applied. {{fig:late-options}} compares the choices.</p>
+<figure id="late-options"><table class="compare">
+<thead><tr><th>Choice</th><th>Late click in the right hour</th><th>Invoice can finish</th><th>Mutable scope</th></tr></thead>
+<tbody>
+<tr><td>Close immediately</td><td class="bad">No</td><td class="good">Yes</td><td>Few rows, {{late_events_day}} mishandled</td></tr>
+<tr><td>Coordinated snapshot</td><td class="good">With event-time policy</td><td class="good">After a complete input cut</td><td>Snapshot state and transactional sinks</td></tr>
+<tr class="picked"><td><b>Watermark and seal</b></td><td class="good"><b>Yes, inside the agreed window</b></td><td class="good"><b>Yes, after the window</b></td><td class="picked">{{open_hour_rows}} mutable</td></tr>
+</tbody></table><figcaption>Choices for late click events</figcaption></figure>
+<p><b>We choose a watermark and sealed snapshot.</b> It bounds mutable data at {{open_hour_rows}} and {{open_hour_bytes}}, makes provisional state explicit to readers, and gives billing an immutable input after the agreement. The correction record contains the original event id, accepted and receipt times, target hour, old sealed revision, proposed delta, reason, and approver.</p>
+<p>A correction produces an invoice adjustment linked to the old invoice; it never overwrites the old invoice or changes the original event.</p>
+<h4>Closing without racing an in-flight event</h4>
+<p>The leader appends ordinary records and close markers in one replicated order. There is no per-hour admission fence or drain. An append racing a close belongs before or after the marker according to its committed offset. A delayed marker extends admission until its actual position; the recorded cut, rather than a nominal timestamp, is authoritative. Leader failover must preserve committed log order, while receipt timestamps may be non-monotone.</p>
+<p>Quiet partitions still receive markers; an unavailable leader delays closing.</p>
+<p>The fixed partition set and routing version are recorded so no former route is omitted.</p>
+<p>When a processor reaches a marker, its transaction freezes that hour’s partial and records the marker offset. Later hours continue processing. A known repeat after closing changes no count. An unseen identity after closing enters review. The sealer requires all frozen revisions under the same close vector and conditionally writes the canonical campaign-hour row. A retry writes the same value.</p>
+<p>Billing requires a passing recount bound to those exact close ids and revisions before conditionally creating one immutable invoice manifest.</p>
+<p>The finite close bounds healthy mutable state at {{open_hour_rows}} and {{open_hour_bytes}}. It delays billing by the delivery window, clock allowance, marker delay and processing lag. During an unrecovered partition outage there is no finite finality deadline. A late marker can also require scanning additional receipt days in the recount; the archive manifest supplies their actual bounds.</p>
+<div class="talk"><p><b>Interviewer:</b> One partition was paused while others advanced. Why does your watermark not seal its hour with an unseen event missing?</p><p><b>You:</b> The global watermark is the minimum durable progress across the partition set that can carry that event-time range, not the fastest partition's clock. The paused partition holds the relevant hour open. That delays finality, but it does not let the other partitions silently declare the aggregate complete.</p></div>
+<p>{{fig:stalled}} shows that wait: one partition's processor stops before its marker, billing holds the invoice, and the hour's total is written only after a replacement freezes the missing part.</p>
+<figure data-figure="stalled"></figure>
+<h4>What can still go wrong</h4>
+<ul>
+<li><b>A source clock drifts.</b> Check source clock-health attestations independently from receipt delay and preserve the policy version. The clock-health limit is {{clock_skew_s}}; exceeding it enters review. A healthy clock with a long network delay can still contribute before its partition marker. Attestations cannot detect a dishonest trusted source, so source validation remains an explicit dependency.</li>
+<li><b>A partition stops progressing.</b> Its progress holds the watermark and invoice candidate open. Operators can fail over and replay it, but they cannot seal around it without changing the exactness promise.</li>
+<li><b>An event arrives after a sealed hour.</b> It is durable evidence for a correction record. The limit is that a correction requires policy and approval; the normal low-latency rollup path deliberately cannot mutate a sent invoice.</li>
+</ul>
+<p>{{fig:after-seal}} shows both cases after an hour is frozen: a repeat of a counted click changes nothing, and a click never seen before goes to review and, if approved, becomes an adjustment linked to the old invoice.</p>
+<figure data-figure="after-seal"></figure>
+
+<h3>Partitions, hot campaigns and backpressure</h3>
+<p>{{fig:partitioning}} starts with campaign routing, but the production key also contains a stable stripe derived from the click id. A campaign has {{stripes_per_campaign}} from its first event under the signed routing version. The same logical click therefore always reaches the same seen-id shard. Its partial campaign-hour count is local to one processor, and readers sum the fixed stripe set.</p>
+<p>This is safe because increments commute: we need exactly-once application, not a total order among different clicks in the same campaign.</p>
+<figure data-figure="partitioning"></figure>
+
+<h4>Option A: one global counter service</h4>
+<p>A single strongly consistent counter handles {{global_counter_rate}}, while the hottest campaign alone produces {{hot_campaign_eps}}. Read replicas cannot increase that write limit. Hashing only by advertiser still leaves this campaign on one route; even the log’s {{partition_rate}} cannot absorb its attempts. Those keys need further subdivision regardless of the storage engine.</p>
+
+<h4>Option B: adaptive campaign stripes</h4>
+<p>Adaptive striping starts a small campaign with one partial and expands popular campaigns. It avoids multiplying every quiet campaign-hour into {{stripes_per_campaign}}. However, expansion must version the route for new identities, preserve the old route for retries, and make queries and sealing include both stripe sets.</p>
+<p>A click-id-partitioned decision stage followed by campaign-hour aggregation is another sound design, provided the handoff preserves one durable decision and the second stage spreads hot campaigns.</p>
+<p>We choose a fixed stripe set to keep that handoff and live expansion out of the initial implementation.</p>
+
+<h4>Option C: stable campaign stripes and partial rollups</h4>
+<p>The source fixes each identity’s campaign stripe before delivery. Its state shard holds the decision, local partial and progress together. The hottest campaign becomes {{hot_stripe_eps}} per stripe with retries. Plan for two hot campaigns aligning: their stripes plus the remaining traffic give {{hot_worker_eps}} on a worker, below the target fraction of {{processor_rate}}. The fixed stripe set costs {{stripe_day_bytes}} versus {{hourly_day_bytes}} of final rows. {{fig:partition-options}} compares the keys.</p>
+<figure id="partition-options"><table class="compare">
+<thead><tr><th>Key</th><th>Ordering and retry route</th><th>Hottest campaign at peak</th><th>Read work</th></tr></thead>
+<tbody>
+<tr><td>Global counter</td><td class="bad">One serialization point</td><td class="bad">{{hot_campaign_eps}} versus {{global_counter_rate}}</td><td>One row</td></tr>
+<tr><td>Adaptive stripes</td><td>Retain old versions for retries</td><td>Expand before a route saturates</td><td>Only assigned stripe versions</td></tr>
+<tr class="picked"><td><b>Campaign and stable stripe</b></td><td class="good"><b>Same click, same shard</b></td><td class="good"><b>{{hot_stripe_eps}} per stripe</b></td><td class="picked">{{query_rows}} partial entries</td></tr>
+</tbody></table><figcaption>Keys for distributing click traffic</figcaption></figure>
+<p><b>We choose campaign keys with stable stripes and a sealed materialized result.</b> It spends {{stripe_day_bytes}} to spread the anticipated burst while preserving every retry’s original decision owner.</p>
+<p>Queries and sealing use the same fixed stripe set.</p>
+<h4>Sizing after retention and hot-key choices</h4>
+<p>Subtract two hot stripes from the target worker throughput. Divide the remaining fleet traffic by that spare budget, then round up to a power of two: {{state_shards}}. Check disk separately below. Append throughput requires {{log_partitions}} at the target utilization. Keeping these counts separate avoids treating the log’s byte appends as equivalent to random state decisions.</p>
+<p>The live seen set is {{seen_state_bytes}}, or {{physical_seen_bytes}} with compaction reserve and copies. At {{state_shards}}, a primary holding stripes of two historically large campaigns needs {{hot_state_bytes}} including reserve, against {{state_disk_bytes}} of disk. The forecast limits each campaign to {{retained_campaign_share}} of retained identities even though an instantaneous burst may reach {{hot_campaign_share}}.</p>
+<p>A permanently hot campaign or extended retention hold can exceed that forecast; disk alarms must inspect each primary and block expiry-sensitive growth before capacity runs out.</p>
+<p>The active fleet is {{processor_fleet}} including a ready replacement. Its rate assumption must be tested against the full disk-sized keyspace, random lookups, compaction and the new-click/retry mix. A memory-only benchmark cannot establish {{processor_rate}}. Partial rows and journals also consume disk; replicas belong on different hosts. Increase capacity or reduce the acceptance contract if these measurements miss the planning limit.</p>
+<p>Collection needs {{collector_fleet}} under the assumed {{collector_rate}} and target utilization. Replicated peak log payload is {{replicated_ingress_bytes}}; {{broker_fleet}} meet the assumed {{broker_bytes_s}} with a spare. These are bandwidth floors: replication protocol traffic, indexes, retention disks and archive-copy reads need additional reserve. The log retains {{log_retained_bytes}} across copies, while the archive retains {{raw_bytes}} before its {{replicas}}.</p>
+<p>At {{dashboard_qps}}, each worst-case uncached request reads {{dashboard_rows}}. Giving a read worker the same row-operation budget as {{processor_rate}} requires {{query_fleet}} with a spare. This is an explicit planning assumption for batched reads, not a measured equivalence to random state writes. Cache hits reduce work; a slower measured store or more dashboard traffic requires a larger read fleet. Separate hardware and tenant quotas prevent those revisions from taking the ingestion disks.</p>
+<p>Backpressure means refusing new work before buffers overflow. It is per route and follows a declared budget. A collector admits an event only while its target partition has replicated-log space and its oldest unapplied receipt is younger than {{admission_lag_s}}. State-store latency is an early alarm, not a synchronous database dependency of collection. Archive lag also blocks admission before log retention would overtake the copier.</p>
+<p>When a threshold fails, it returns a retryable result without acknowledging the event.</p>
+<p>The outbox retries the same identity. Delayed results are preferable to acknowledging volatile input.</p>
+<p>{{fig:overload}} shows one refused click: nothing is written, the ad server keeps the same id, and the retry is accepted once the route has caught up.</p>
+<figure data-figure="overload"></figure>
+<h4>A mapping and an overload limit</h4>
+<p>A stable campaign base plus stripe index, wrapping over {{state_shards}}, places one campaign’s stripes on distinct state owners. A keyed hash spreads unrelated campaign bases. Two aligned hot campaigns are included in {{hot_worker_eps}}; more collisions can still overload an owner. Maximum per-shard rate and lag, rather than fleet averages, control admission.</p>
+<p>Log partitions and state shards are separate units. {{log_partitions}} meet append throughput; {{state_shards}} meet conditional-decision throughput, disk space and hot-campaign headroom. The state-shard index modulo {{log_partitions}} selects its log partition. A dispatcher preserves input order for each state shard and forwards every close marker to all state shards consuming that partition. After dispatcher failure, replay starts from the least advanced shard cursor; it may repeat deliveries but cannot skip them.</p>
+<p>The consumed cursor is contiguous for records addressed to that shard, and includes forwarded close markers. A partition can be reclaimed only after all its state consumers and the archive copier pass the required offsets.</p>
+<p>More virtual shards than workers would allow moving small key ranges independently and packing uneven loads. We omit that layer initially because its directory, per-range cursors and marker membership add coordination; the fixed state ranges already outnumber log partitions. One active worker owns each range. The spare replaces an owner but cannot split one range.</p>
+<p>Migration stops its admission, drains and fences the owner, copies state at a recorded position, and updates the versioned directory.</p>
+<p>Existing identities retain their stripe and ownership history. Further split capacity requires a planned directory expansion or a new stripe version.</p>
+<p>Senders use durable outboxes, randomized exponential delay and per-source attempt budgets. Normal {{retry_fraction}} is not an outage bound. A full outbox must stop accepting new upstream clicks or declare loss before acceptance. Prolonged first-delivery buffering may require correction review even when no accepted evidence was lost.</p>
+<div class="talk"><p><b>Interviewer:</b> A campaign becomes much hotter than expected during a sale. Why do its retries not double-count while workers are being added?</p><p><b>You:</b> The stripe is a pure function of the already stable click id, so it does not change when partitions or workers are reassigned. The controller advances the epoch in the durable shard before handing ownership over, so even an unreachable old owner cannot keep writing. The replacement loads the committed position and replays any overlap against the same seen state.</p>
+<p>A stale owner's transaction fails its epoch check before changing either count or position.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li><b>The hot campaign exceeds the fixed stripe forecast.</b> Alert on the maximum stripe rate and consumer lag before it reaches the planned processor limit. A larger stripe count needs a new signed routing version and a migration that preserves existing identities; it cannot be an emergency live toggle. Until capacity is moved, admission limits the overloaded route.</li>
+<li><b>The sealer falls behind.</b> Readers can still sum {{query_rows}} for provisional results. Billing waits for its complete close vector. This protects final counts while delaying invoice issuance; it cannot preserve both exactness and availability during a missing-shard outage.</li>
+<li><b>One partition is backpressured.</b> The collector sheds only that route with retryable responses and protects other partitions. The limit is the source outbox: if it fills, the ad server must apply its own admission policy rather than fabricate an acknowledgement.</li>
+</ul>
+
+<h3>Recovery, replay and reconciliation</h3>
+<p>{{fig:recover}} shows a replacement loading the durable position after a lost commit reply. It resumes after that position. Snapshot recovery first replays the retained journal; deliberate overlap checks the original decision without incrementing again. The position never moves backward. For warm failover, assume {{recovery_pause_s}} for detection, fencing and replica loading. Backlog includes {{checkpoint_s}} of snapshot redo plus arrivals during that pause.</p>
+<p>At {{hot_worker_eps}} continuing input, draining it takes {{replay_seconds}} after the pause, using only spare processor capacity.</p>
+<p>A cold restore adds arrivals during its actual disk-copy time; no cold deadline is assumed.</p>
+<figure data-figure="recover"></figure>
+
+<h4>Option A: discard processed log data quickly</h4>
+<p>Keeping only the short log saves {{raw_bytes}} of archive payload, but gives up evidence after {{log_days}}. A corrupted total or old dispute cannot be reconstructed from campaign-hour sums.</p>
+<p>The evidence requirement rules out that saving.</p>
+
+<h4>Option B: bill from the batch result</h4>
+<p>Batch billing deduplicates immutable archived identities and produces canonical invoice rows directly. The stream then serves only provisional dashboards. It is a credible simpler source of truth because we already fund {{reconcile_tasks}} for a complete daily recount. It can eliminate the stream’s billing seal dependency, but still needs complete input cuts, archive manifests, immutable output revisions and an adjustment policy.</p>
+<p>Its invoice latency includes full batch completion, and dashboard totals can differ until batch publication.</p>
+<p>We keep streaming sealed totals with independent verification to expose discrepancies before publication; batch-only billing would be preferable if that comparison offered insufficient value for its coordination cost.</p>
+
+<h4>Option C: retain raw events and reconcile sealed hours</h4>
+<p>Keep immutable raw data for {{raw_days}}. The archive records the original log partition and offset, a checksum, and completion manifests, so a missing file is distinguishable from a quiet campaign.</p>
+<p>A scheduled job reads a sealed range, validates each event against the same source and lateness policy, deduplicates by click id, groups by campaign-hour and stripe, and compares the recomputed total and revision with the sealed store. {{reconcile_tasks}} can verify one event-time day per day at the stated rate, including a complete scan of all relevant receipt-day directories.</p>
+<p>The healthy-marker estimate budgets the delivery-window days, the event day, and the two receipt-day directories touched by clock tolerance at its edges; it deliberately includes overlap with adjacent billing runs. That rate must include deduplication, spill and aggregation work. The recount worker stores a verification record naming the close vector, sealed revision, archive-manifest hash, code and policy versions, computed total and a pass/fail outcome.</p>
+<p>The invoice gate requires a pass record for exactly those immutable inputs, complete archive coverage and the full sealed-range comparison; samples are early warnings and never proof that an invoice is correct. A mismatch writes a finding, not a counter mutation. An approved repair writes a new correction revision tied to the evidence. {{fig:recovery-options}} compares the operational cost.</p>
+<figure id="recovery-options"><table class="compare">
+<thead><tr><th>Choice</th><th>Explain a disputed invoice</th><th>Detect state drift</th><th>Recovery evidence</th></tr></thead>
+<tbody>
+<tr><td>Short log only</td><td class="bad">Often cannot</td><td class="bad">No independent record</td><td>Ends with log retention</td></tr>
+<tr><td>Batch as billing truth</td><td>Reproduce batch revision</td><td>Compare dashboards to batch</td><td>{{reconcile_tasks}} and complete input cuts</td></tr>
+<tr class="picked"><td><b>Raw events and reconciliation</b></td><td class="good"><b>Show the accepted inputs</b></td><td class="good"><b>Find drift before billing</b></td><td class="picked">{{reconcile_tasks}} per verified event day</td></tr>
+</tbody></table><figcaption>Choices after the live processor has run</figcaption></figure>
+<p><b>We choose raw retention with reconciliation.</b> The cost is {{raw_bytes}} multiplied by {{replicas}}, plus archive monitoring and {{reconcile_tasks}}. Log and state support immediate recovery; the archive supports old disputes and independent repair.</p>
+<p>A recomputed window produces a proposed correction revision.</p>
+<h4>Archive coverage and an independent recount</h4>
+<p>{{fig:archive-proof}} follows one closing range through evidence coverage, recomputation and a proposed adjustment. Billing needs complete inputs and a matching aggregate.</p>
+<figure data-figure="archive-proof"></figure>
+<p>The log keeps {{log_days}} and costs {{log_retained_bytes}} across replicas at average traffic. Sustained {{peak_ingress_bytes}} input consumes that byte budget sooner. Required processor and copier offsets therefore gate deletion, independently of time.</p>
+<p>The archive keeps {{replicas}} in separate failure domains. It creates immutable objects named by partition, first offset, last offset and content checksum, then atomically publishes a manifest entry only after the object is durable. A retry with the same range and checksum is harmless; a different checksum for that range stops publication. The processor does not also write a second archive copy.</p>
+<p>A high-water manifest proves that every offset up to a bound is present, including repeats, invalid-record dispositions and control markers. The sealer's close vector fixes the exact upper bounds needed for billing. A full event-time day can span several receipt-day directories because delivery is late.</p>
+<p>Its lower receipt bound is the start of that event day minus clock tolerance; its upper bound is the actual final close-marker position for that day in each partition.</p>
+<p>Receipt-day manifests locate those positions, including any marker delay. Read the complete receipt-day directories intersecting those offset bounds, clip them to the sealed close vector and filter records by the occurrence time bound into the signed identity before sorting identities. Every admissible first record for that identity lies in this range: future timestamps beyond clock tolerance were rejected, and records after the marker cannot enter this invoice.</p>
+<p>Scanning just the occurrence-day directory is insufficient, and the estimate pays for reading whole edge directories rather than assuming perfect predicate pruning. A source's original signature, receipt timestamp, acceptance-policy version and routing version travel with each record. Recomputing with today's clock or today's validation policy would reinterpret yesterday's evidence.</p>
+<p>The batch job first partitions by immutable campaign-stripe identity, externally sorts or spills identities that do not fit memory, and reconstructs each identity's first admitted record in partition-offset order, including its fingerprint and original disposition. Only then does it evaluate that original record's eligibility under the archived policy. A pending-review first decision cannot be replaced by a later matching retry that happens to arrive while source health is better.</p>
+<p>Editing occurrence time would invalidate the identity before append.</p>
+<p>Matching repeats preserve the original decision; conflicting fingerprints are findings rather than substitute inputs. File enumeration order never decides which version wins. It then groups accepted identities by event-time hour, emits partial sums and compares the resulting sealed totals under the same close vector. The live seen table is not its deduplication source: reading it would make a corrupted state row contaminate both answers.</p>
+<p>Versioned fixtures cover repeats before and after closing, conflicting identities, source-clock review, an empty partition, a missing object and replay across a snapshot boundary.</p>
+<p>With timely markers, the recount fleet of {{reconcile_tasks}} sustains one verified event-time day per day, including the repeated reads of overlapping receipt directories, with headroom under its assumed rate. It does not promise to repair an arbitrary multi-day backlog before the next invoice. Repair gets a separate resource quota or delays billing while the ordinary pipeline continues.</p>
+<p>A retention hold pins the manifest ranges, raw objects, source-policy versions and sealed revision before their expiry jobs run.</p>
+<p>The deletion job and hold creation serialize on the range metadata: a hold cannot claim to restore an object already deleted, and a delete cannot pass a newly committed hold. If a required object is already absent, recover it from retained log input or declare the affected evidence incomplete and hold billing.</p>
+<p>{{fig:expiry}} shows a held range surviving the clean-up job, and a range removed before its hold stopping the invoice.</p>
+<figure data-figure="expiry"></figure>
+<p>Repeating a recount with the same code is a reproducibility check, not independent proof; the separate implementation and separately checked policy fixtures test shared interpretation errors.</p>
+<p>An operator approves a delta only after both completeness and accounting checks pass.</p>
+<div class="talk"><p><b>Interviewer:</b> A repair job finds a different total for a sealed invoice period. How do you avoid a second bug making the repair worse?</p><p><b>You:</b> Preserve the input manifest, reconciliation code version, parameters, old row revision, and proposed delta. Run the recount into an isolated result set and require it to agree on a repeat run before approval. The approved adjustment is append-only and points back to both the old invoice and the evidence; the live counter is not overwritten.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li><b>An archive copy is incomplete.</b> A manifest and partition-offset coverage check keep its affected period out of the reconciliation pass. The limit is that a retained log can restore only its own retention range; after that, the missing archive is a durability incident rather than a count-store repair.</li>
+<li><b>Log and archive fail together.</b> Put their replicas in separate failure domains and make acknowledgement depend only on the replicated log. The limit is a correlated regional or operator failure: no aggregation algorithm can reconstruct accepted clicks whose durable evidence is gone.</li>
+<li><b>A recount implementation has the same defect as production.</b> Keep it separately deployed, test it against known fixtures, and preserve its version with every finding. The limit is independence, not magic: a shared interpretation of a bad source rule still needs human review.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>{{fig:breaks}} closes the loop by naming what we would see before it becomes a billing problem. Alerts should distinguish a slow dashboard from a lost accounting guarantee; the first can wait, the second needs the ingestion path protected.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What strains first</th><th>How we see it</th><th>What we do</th></tr></thead>
+<tbody>
+<tr><td>A log partition under a sale</td><td>Partition rate and lag rise above its peers</td><td>Use preassigned stripes, then fence and migrate overloaded routes while limiting admission</td></tr>
+<tr><td>A processor task</td><td>Checkpoint age grows and results become stale</td><td>Move its state shard and replay from the committed position</td></tr>
+<tr><td>A source clock or network path</td><td>Event-time delay nears {{late_hours}}</td><td>Alert the source owner and route out-of-window events to reconciliation</td></tr>
+<tr><td>Raw storage or reconciliation</td><td>Archive completeness falls or recomputation differs</td><td>Restore from retained log data and hold the affected invoice period</td></tr>
+<tr><td>Query traffic</td><td>Results latency rises while ingestion is healthy</td><td>Scale the Results API and separate Read store</td></tr>
+</tbody></table><figcaption>What to watch as the system grows</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<ul>
+<li><b>At-least-once delivery over an impossible network promise.</b> We accept retries, then remove them with durable idempotent state.</li>
+<li><b>A lateness window over immediate finality.</b> Advertisers get provisional numbers first; invoices wait so the correct event-time hour can settle.</li>
+<li><b>Raw retention over rollups alone.</b> Rollups make reads cheap, while raw events make a result explainable and repairable.</li>
+<li><b>Commuting additions over campaign-wide order.</b> Stable stripes spread writes, at the cost of partial rows, query fan-out and a closing barrier across owners.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Accepted, rejected and retried clicks by source, plus the fraction of repeat click ids.</li>
+<li>Partition rate, replication health, consumer lag, checkpoint age and the age of the oldest unprocessed event.</li>
+<li>The share of events near or past the lateness boundary, sealed-hour revisions and reconciliation mismatches.</li>
+<li>Results latency, read-copy lag, invoice snapshot failures and raw archive completeness.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A fraud-review stream that can mark a click for an approved billing adjustment without rewriting its source event.</li>
+<li>Regional collectors with a clear campaign home and a tested plan for region loss. Until the home log and its owner epoch are restored, remote collectors buffer without acknowledging on its behalf; losing a whole region is outside the current machine-failure guarantee.</li>
+<li>Per-campaign pacing controls for planned bursts, with any new stripe version tested before it accepts live identities.</li>
+<li>A self-service audit export that shows an advertiser the sealed rows and the revision history behind an invoice.</li>
+</ul>
+</section>

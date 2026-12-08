@@ -1,0 +1,291 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Route sensor readings to subscribers through bounded queues, serve the most urgent first, and keep a scene model that readers see as one consistent snapshot.
+
+scenario:
+  opener: Design the software that routes sensor readings inside a car to the components that need them.
+  brief: >-
+    Cameras, radar and lidar publish readings, and planning and safety components subscribe to the topics they care about.
+    Each subscriber has its own bounded queue, so a slow one only hurts itself. When there is time to deliver, the most
+    urgent subscriber is served first. A shared scene model holds the latest known state of each object around the car,
+    and readers must always see one consistent version of it while new readings keep arriving. Stale and out-of-order
+    readings are rejected. Build the classes behind the VehicleBus class described below. How you split the work between
+    them is up to you.
+
+signature:
+  kind: class
+  name: VehicleBus
+  constructor:
+    - {name: capacity, type: int}
+  methods:
+    - name: subscribe
+      params:
+        - {name: subscriber, type: string}
+        - {name: topic, type: string}
+      returns: bool
+      stage: routing
+      about: Subscribes the subscriber to the topic. False if nothing was changed.
+    - name: unsubscribe
+      params:
+        - {name: subscriber, type: string}
+        - {name: topic, type: string}
+      returns: bool
+      stage: routing
+      about: Removes the subscription. False if nothing was changed.
+    - name: publish
+      params:
+        - {name: topic, type: string}
+        - {name: seq, type: long}
+        - {name: value, type: long}
+      returns: int
+      stage: routing
+      about: Puts a reading in the queue of every subscriber of the topic and returns how many, or -1 if the reading is stale.
+    - name: poll
+      params:
+        - {name: subscriber, type: string}
+      returns: string
+      stage: routing
+      about: Takes the oldest queued reading of the subscriber, like radar:5:100, or the empty string if there is none.
+    - name: pending
+      params:
+        - {name: subscriber, type: string}
+      returns: int
+      stage: routing
+      about: How many readings wait in the subscriber's queue.
+    - name: dropped
+      params:
+        - {name: subscriber, type: string}
+      returns: int
+      stage: routing
+      about: How many readings this subscriber has lost so far.
+    - name: set_priority
+      params:
+        - {name: subscriber, type: string}
+        - {name: level, type: int}
+      returns: bool
+      stage: priority
+      about: Sets how urgent the subscriber is. False if nothing was changed.
+    - name: deliver
+      params:
+        - {name: budget, type: int}
+      returns: "list<string>"
+      stage: priority
+      about: Hands out up to budget readings, most urgent subscriber first, one line per reading.
+    - name: update_object
+      params:
+        - {name: object_id, type: string}
+        - {name: value, type: long}
+        - {name: ts, type: long}
+      returns: bool
+      stage: scene
+      about: Sets the value of an object in the scene if the reading is newer than the one held. False if nothing was changed.
+    - name: scene_version
+      params: []
+      returns: int
+      stage: scene
+      about: The version of the scene now, which counts the updates applied.
+    - name: open_snapshot
+      params:
+        - {name: reader, type: string}
+      returns: int
+      stage: scene
+      about: Pins the scene as it is now for this reader and returns its version, or -1 if nothing was changed.
+    - name: read
+      params:
+        - {name: reader, type: string}
+        - {name: object_id, type: string}
+      returns: long
+      stage: scene
+      about: The value of the object in the reader's pinned scene, or -1 if there is none.
+    - name: read_latest
+      params:
+        - {name: object_id, type: string}
+      returns: long
+      stage: scene
+      about: The value of the object in the scene now, or -1 if there is none.
+    - name: close_snapshot
+      params:
+        - {name: reader, type: string}
+      returns: bool
+      stage: scene
+      about: Lets go of the reader's pinned scene. False if nothing was changed.
+    - name: objects
+      params:
+        - {name: reader, type: string}
+      returns: "list<string>"
+      stage: scene
+      about: Every object in the reader's pinned scene as id=value, sorted by id.
+    - name: set_latest_only
+      params:
+        - {name: subscriber, type: string}
+        - {name: enabled, type: bool}
+      returns: bool
+      stage: conflate
+      about: Makes the subscriber keep only the newest queued reading of each topic. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: capacity
+    stage: routing
+    text: >-
+      Every subscriber has one queue, and it holds at most as many readings as the capacity given to the constructor.
+      A capacity below 1 counts as 1.
+    ask: How big is a subscriber's queue, and is it the same for everyone?
+    answer: One size for every subscriber, given when the bus is made. Below 1 counts as 1.
+  - id: subscribing
+    stage: routing
+    text: >-
+      subscribe returns true when it adds a topic to a subscriber. It returns false, changing nothing, if the subscriber
+      already has that topic or if either name is empty. unsubscribe returns true when it removes a topic and false otherwise.
+      A subscriber is known from its first successful subscribe and stays known after it unsubscribes. Readings already
+      queued stay queued when it unsubscribes.
+    ask: What if someone subscribes twice, and what happens to queued readings when they unsubscribe?
+    answer: A second subscribe to the same topic is refused. Unsubscribing stops new readings only, and what is queued stays.
+  - id: stale
+    stage: routing
+    text: >-
+      Each topic remembers the highest sequence number published to it, starting at 0. A publish whose sequence number is at or
+      below that, or whose topic is empty, is stale: it returns -1 and changes nothing. Topics count separately.
+    ask: What about a reading that arrives late or twice?
+    answer: A reading must have a higher sequence number than the last one on its topic. Otherwise it is thrown away and publish says -1.
+  - id: fan-out
+    stage: routing
+    text: >-
+      A publish that is not stale puts the reading in the queue of every subscriber of that topic at that moment and returns
+      how many that was, 0 if there were none. It counts as the topic's latest sequence number either way.
+    ask: What does publish return, and what if nobody is listening?
+    answer: The number of subscribers it reached, 0 if none. The sequence number still counts.
+  - id: overflow
+    stage: routing
+    text: >-
+      When a reading arrives at a full queue, the oldest reading in that queue is dropped to make room, and that subscriber's
+      dropped count goes up by one. No other subscriber's queue is touched.
+    ask: What happens when a subscriber falls behind and its queue is full?
+    answer: The oldest reading in its queue is dropped and counted. Nobody else is affected.
+  - id: polling
+    stage: routing
+    text: >-
+      poll removes the oldest reading from the subscriber's queue and returns it as topic:seq:value, like radar:5:100.
+      For an unknown subscriber or an empty queue it returns the empty string. pending and dropped return 0 for an unknown subscriber.
+    ask: In what form does a reading come out, and what if there is nothing?
+    answer: As topic, sequence number and value joined by colons. The empty string if there is nothing, and 0 from the counts.
+    volunteer: true
+  - id: priority-level
+    stage: priority
+    text: >-
+      Every subscriber starts with priority 0. set_priority sets any whole number, negative ones too, and returns true for a
+      known subscriber and false for an unknown one. A higher number is more urgent.
+    ask: How is urgency expressed, and what is the default?
+    answer: A whole number, higher means more urgent, 0 to begin with. An unknown subscriber is refused.
+  - id: deliver-order
+    stage: priority
+    text: >-
+      deliver(budget) hands out readings one at a time, up to budget of them. Each time it takes the oldest reading from the
+      subscriber with the highest priority that has a reading waiting, and a tie goes to the subscriber that subscribed first.
+      Each reading is returned as the subscriber's name, a space and the reading as poll writes it. A reading handed out is
+      removed from its queue, as with poll. It stops early when nothing is waiting. A budget of 0 or less returns an empty list.
+    ask: When there is only time for a few readings, whose come first, and how are ties broken?
+    answer: The most urgent subscriber is emptied first, then the next. Equal urgency goes by who subscribed first. A budget of 0 or less gives nothing.
+  - id: scene-update
+    stage: scene
+    text: >-
+      update_object sets an object's value to a whole number of 0 or more, stamped with a time of 0 or more. It is applied
+      only if the object is new or its time is strictly higher than the time of the reading held for it. Otherwise it returns
+      false and changes nothing. An empty id, a negative value or a negative time also returns false. Each object keeps its own time.
+    ask: How do you tell a stale reading from a fresh one, and are times compared across objects?
+    answer: By the time on the reading. It must be strictly newer than the held one for the same object. Times of different objects don't matter to each other.
+  - id: scene-version
+    stage: scene
+    text: The scene starts at version 0 and its version goes up by one for each update that is applied. Refused updates change nothing.
+    ask: What is the version of the scene?
+    answer: A count of applied updates, starting at 0.
+  - id: snapshots
+    stage: scene
+    text: >-
+      open_snapshot pins the scene as it is at that moment for a reader and returns its version. A reader has at most one
+      snapshot: opening a second returns -1 and leaves the first. An empty reader name returns -1. Later updates never change
+      what a pinned reader sees. close_snapshot returns true if the reader had one and false otherwise, and the reader may open a new one.
+    ask: What does a reader see while updates keep arriving, and can it hold two views?
+    answer: The scene exactly as it was when it opened, for as long as it holds it. One view at a time per reader, and it can close and open again.
+  - id: reading
+    stage: scene
+    text: >-
+      read returns an object's value in the reader's pinned scene, and -1 if the reader has no snapshot or the object was not in
+      it. read_latest does the same on the scene as it is now. objects lists every object in the reader's pinned scene as
+      id=value, sorted by id, and is empty for a reader with no snapshot.
+    ask: What do the reads return for something that isn't there?
+    answer: -1 for a missing object or a reader without a view. The listing is sorted by id and empty when there is no view.
+  - id: latest-only
+    stage: conflate
+    text: >-
+      set_latest_only returns true for a known subscriber and false for an unknown one. While it is on, a reading that arrives
+      first removes any reading of the same topic already in that queue, each removal counting as one dropped, and then
+      is queued at the end, with the usual drop of the oldest if the queue is full. Turning it on or off removes nothing by itself.
+    ask: Can a subscriber ask to see only the newest reading of each topic, and what happens to the older ones?
+    answer: Yes. A new reading replaces the queued one of its topic, which counts as dropped. The new one goes to the end of the queue.
+
+stages:
+  - id: routing
+    title: Publish and subscribe
+    goal: Readings reach every subscriber of a topic through bounded queues, and stale ones are refused.
+    minutes: {machine-coding: 35, implementation: 18}
+  - id: priority
+    title: Urgent subscribers first
+    goal: When time is short, the most urgent subscribers get their readings first.
+    minutes: {machine-coding: 25, implementation: 14}
+  - id: scene
+    title: The scene model
+    goal: A shared scene is updated with fresh readings only, and readers see one consistent version of it.
+    minutes: {machine-coding: 35, implementation: 18}
+  - id: conflate
+    title: Newest reading only
+    goal: A subscriber can ask to keep only the newest reading of each topic.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: conflate
+    say: A planner only cares about the newest reading of each sensor. Old ones just waste its queue. What changes?
+    listenFor:
+      - It is a rule of one subscriber's queue, so the rest of the bus does not change.
+      - A replaced reading is counted as lost, not forgotten silently.
+    stage: conflate
+  - id: message-age
+    say: A reading older than 100 milliseconds is useless and should never be delivered. Where does that go?
+    listenFor:
+      - Readings carry a time, and the check happens when a reading is taken from the queue, not only when it is put in.
+      - The time is passed in, never read from a clock, so it can be tested.
+  - id: safety-lane
+    say: Safety subscribers must never share a queue size with the rest, and a burst on a camera must never push out their readings. How?
+    listenFor:
+      - A queue size for each subscriber instead of one for all.
+      - Separate queues or reserved room for urgent subscribers, not just a higher priority.
+  - id: scene-writers
+    say: Radar and lidar now update the scene from two threads at the same time. What goes wrong?
+    listenFor:
+      - Two writers can each copy the same version and one update is lost, so the swap to the new version must be one step.
+      - Readers keep using the old version and need no lock.
+  - id: region-queries
+    say: Planners want every object within 50 metres, not one object by id. How would you add that?
+    listenFor:
+      - Objects get a position, and a snapshot answers range questions over its own copy.
+      - A grid or tree built per version, or built lazily on the first query.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A broker owns the subscribers and the last sequence number of each topic, so
+    stale readings are refused in one place. Each subscriber owns a bounded queue and decides how a new reading enters it,
+    which keeps a slow one from affecting any other and lets a newest-only rule live inside the queue. Delivery is a separate
+    pass over the subscribers in order of urgency. The scene is a chain of immutable snapshots: an update builds a new
+    snapshot and swaps it in, and a reader keeps the one it pinned.
+
+hints:
+  - level: 1
+    text: Decide who owns a queue. If each subscriber owns its own, what can a slow one hurt?
+    when: stuck on where to start
+  - level: 2
+    text: Keep the rule for accepting a reading, stale or not, in one place that every publish goes through.
+    when: the publish method is growing checks
+  - level: 3
+    text: Say in one sentence what happens when a queue is full, and write that sentence as one small method on the queue.
+    when: unsure how overflow should work

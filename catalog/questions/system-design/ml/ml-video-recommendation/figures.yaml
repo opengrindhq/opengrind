@@ -1,0 +1,405 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  request_id: r-81f2
+  video_ids: ["551203", "771940", "220318"]
+  viewer_id: "1002"
+  positions: [3, 4, 5]
+  shown_at: "2026-11-12 19:04"
+  watch_seconds: [412, 9, 0]
+  short_watch: 9 s
+  long_watch_time: 7 min
+  top: 1
+  tenth: 10
+  not_opened: 0
+  new_video_id: "903417"
+  uploaded_ago: 10 min
+  language: Hindi
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one viewer asks for a list}
+  - {id: data, role: answer, label: what is logged and learned from}
+  - {id: label, role: answer, label: what counts as success}
+  - {id: score, role: answer, label: a model that scores videos}
+  - {id: find, role: answer, label: finding candidates}
+  - {id: predict, role: answer, label: what the model predicts}
+  - {id: rules, role: answer, label: rules on top}
+  - {id: slots, role: answer, label: where each video was shown}
+  - {id: learn, role: answer, label: learning from what was watched}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: 'shows lists, plays them'}
+    - {id: gateway, label: Recommendation API, kind: edge, note: builds each list, hover: Calls each stage in turn}
+    - {id: popular, label: Popular videos, kind: cache, note: "this week's most watched", hover: 'The first answer that needs no training, and the fallback when a model is down'}
+    - {id: events, label: Event log, kind: queue, note: 'what was shown, watched', reveal: data}
+    - id: warehouse
+      label: Training examples
+      kind: storage
+      note: rows to learn from
+      hover: One row per video shown, built from what serving logged
+      reveal: data
+      compartments:
+      - title: each video shown
+        lines:
+        - {text: 'request and video → what happened next', reveal: data}
+        - {text: features as served, reveal: data}
+        - {text: a watch that meant something, reveal: label}
+        - {text: 'watch time, click, not interested', reveal: label}
+        - {text: place in the list, reveal: slots}
+        - {text: chance of a tried slot, reveal: slots}
+    - id: ranker
+      label: Ranking model
+      kind: service
+      lane: read
+      note: scores each candidate
+      hover: A large model, so it only sees a few hundred videos
+      reveal: score
+      compartments:
+      - title: what it predicts
+        lines:
+        - {text: chance of a meaningful watch, reveal: predict}
+        - {text: 'watch time, capped and scaled', reveal: predict}
+        - {text: 'chance of a click, of "not interested"', reveal: predict}
+        - {text: one score from fixed weights, reveal: predict}
+    - {id: features, label: Feature store, kind: cache, note: viewer and video facts, hover: Fresh values for serving, reveal: score}
+    - {id: retrieval, label: Candidate retrieval, kind: service, lane: read, note: picks a few hundred, hover: Several sources merged, reveal: find}
+    - {id: ann, label: Video embedding index, kind: search, note: videos near a taste, reveal: find}
+    - {id: rerank, label: Re-ranking and rules, kind: service, lane: read, note: picks the page, hover: Rules the product can change without retraining, reveal: rules}
+    - {id: stream, label: Stream jobs, kind: worker, lane: write, note: keeps counts fresh, hover: Counts updated in minutes, reveal: learn}
+    - {id: trainer, label: Training pipeline, kind: worker, lane: write, note: trains and checks models, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: models that passed, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: asks for a list}
+    - {from: gateway, to: popular, label: "reads what's popular"}
+    - {from: client, to: events, label: tells what was shown and watched, async: true, reveal: data}
+    - {from: events, to: warehouse, label: joins what happened next, async: true, reveal: data}
+    - {from: gateway, to: ranker, label: asks for scores, reveal: score}
+    - {from: ranker, to: features, label: reads features, reveal: score}
+    - {from: ranker, to: events, label: logs the features it used, async: true, reveal: score}
+    - {from: gateway, to: retrieval, label: asks for candidates, reveal: find}
+    - {from: retrieval, to: ann, label: finds nearest videos, reveal: find}
+    - {from: gateway, to: rerank, label: picks the page, reveal: rules}
+    - {from: events, to: stream, label: passes events on, async: true, reveal: learn}
+    - {from: stream, to: features, label: updates fresh counts, reveal: learn}
+    - {from: warehouse, to: trainer, label: feeds examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a model that passed, reveal: learn}
+    - {from: registry, to: ranker, label: rolls it out, reveal: learn}
+    - {from: trainer, to: ann, label: rebuilds it daily, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Asking for a list
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: rerank, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: a list, detail: 'The app asks for viewer {{given.viewer_id}} for videos for the home screen, or for what to play after the video that just ended.'}
+    - {from: gateway, to: retrieval, label: candidates, detail: The API asks retrieval for candidates for this viewer.}
+    - {from: retrieval, label: search, detail: 'Its sources run side by side: the videos whose embeddings sit nearest the viewer''s, videos often watched after recent ones, and fresh uploads.'}
+    - {from: retrieval, to: gateway, label: merged list, reply: true, detail: 'Retrieval merges its sources, drops what the viewer has already seen or that breaks policy, and returns about {{ranked_per_request}}.'}
+    - {from: gateway, to: ranker, label: score, detail: The API sends the candidates to the ranking model.}
+    - {from: ranker, to: features, label: features, detail: The ranker reads the viewer's and each video's features in one batch.}
+    - {from: features, to: ranker, label: values, reply: true, detail: The feature store answers from memory.}
+    - {from: ranker, to: gateway, label: scores, reply: true, detail: The model predicts several outcomes for each candidate and combines them into one score.}
+    - {from: gateway, to: rerank, label: pick, detail: 'The re-ranker takes the top of the list and applies rules: not five videos from one channel in a row, a share of fresh videos, nothing the viewer said they dislike.'}
+    - {from: rerank, to: gateway, label: page, reply: true, detail: 'It returns the page of {{shown_per_request}}.'}
+    - {from: gateway, to: client, label: the list, reply: true, detail: 'The app shows it, with a request id that every later event carries.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what people watched
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: client, to: events, label: watch events, async: true, detail: 'For list {{given.request_id}} and every other: as the viewer watches, skips or likes, the app logs each event with the request id it came from.'}
+    - {from: events, to: warehouse, label: join labels, async: true, detail: 'Once a day, each shown video is joined to what happened next and to the features the ranker logged when it served the list, which makes it a labelled example.'}
+    - {from: warehouse, to: trainer, label: examples, detail: The training pipeline reads the newest days of examples.}
+    - {from: trainer, to: registry, label: new model, detail: 'It trains, checks the new model on a held-out day, and stores it only if it beats the one serving.'}
+    - {from: registry, to: ranker, label: deploy, detail: 'A model that passed goes to a small share of traffic first, then to everyone.'}
+
+- id: load
+  form: chart
+  title: A day of viewing, to scale
+  caption: What a day of viewing gives us to learn from, to scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Videos shown per day, value: '{{impressions_per_day}}'}
+      - {label: Long watches among them, value: '{{positives_per_day}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what the app logs}
+  - {id: labels, role: answer, label: labels joined later}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Event log, kind: queue}
+    - {id: join, label: Join to what happened next, kind: step, reveal: labels}
+    - {id: label, label: Labelled examples, kind: storage, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: batch, label: Daily batch features, kind: worker, reveal: features}
+    - {id: fresh, label: Stream features, kind: worker, reveal: features}
+    - {id: store, label: Feature store, kind: cache, reveal: features}
+    - {id: serve, label: Serving, kind: end, reveal: features}
+    edges:
+    - {from: log, to: join}
+    - {from: join, to: label}
+    - {from: label, to: train}
+    - {from: log, to: batch}
+    - {from: log, to: fresh}
+    - {from: batch, to: store}
+    - {from: fresh, to: store}
+    - {from: store, to: serve}
+    - {from: serve, to: label, label: features as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per video shown. Features are the ones the ranker logged when it served the list, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: The list it was shown in}
+        - {text: video_id, sub: bigint, badge: pk, note: The video shown}
+        - {text: viewer_id, sub: bigint, badge: index, note: Who saw it}
+        - {text: surface, sub: enum, note: home or up next}
+        - {text: position, sub: int, note: 'Its place in the list, counted from {{given.top}} at the top'}
+        - {text: shown_at, sub: timestamp, note: When it was shown}
+        - {text: features, sub: 'map<string,float>', note: Viewer and video features at shown_at}
+        - {text: clicked, sub: boolean, note: Label for the click head}
+        - {text: watch_seconds, sub: float, note: 'Label for the watch head, {{given.not_opened}} if not opened'}
+        - {text: not_interested, sub: boolean, note: Label for the 'not interested' head}
+        - {text: long_watch, sub: boolean, note: The main label}
+      - title: example rows
+        columns: [request_id, video_id, viewer_id, surface, position, shown_at, features, clicked, watch_seconds, not_interested, long_watch]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.video_ids[0]}}', '{{given.viewer_id}}', home, '{{given.positions[0]}}', '{{given.shown_at}}', '{…}', 'true', '{{given.watch_seconds[0]}}', 'false', 'true']
+        - cells: ['{{given.request_id}}', '{{given.video_ids[1]}}', '{{given.viewer_id}}', home, '{{given.positions[1]}}', '{{given.shown_at}}', '{…}', 'true', '{{given.watch_seconds[1]}}', 'false', 'false']
+        - cells: ['{{given.request_id}}', '{{given.video_ids[2]}}', '{{given.viewer_id}}', home, '{{given.positions[2]}}', '{{given.shown_at}}', '{…}', 'false', '{{given.watch_seconds[2]}}', 'true', 'false']
+
+- id: session
+  form: row
+  title: One viewer's evening, scored two ways
+  caption: One viewer's evening, and what each label would call a success
+  reveal:
+  - {id: evening, role: example, label: what the viewer did}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: clicked, sub: 'left after {{given.short_watch}}'}
+      - {text: clicked, sub: 'watched {{given.long_watch_time}}'}
+      - {text: not opened}
+      - {text: clicked, sub: watched to the end}
+    - label: Clicks as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: failure}
+      - {text: success, tone: good}
+    - label: Long watch as the label
+      reveal: scored
+      cells:
+      - {text: failure, tone: good}
+      - {text: success, tone: good}
+      - {text: failure}
+      - {text: success, tone: good}
+      then: The short click is the one the business does not want more of
+
+- id: funnel
+  form: network
+  title: From the whole library to one page
+  caption: Each stage sees fewer videos and spends more on each
+  reveal:
+  - {id: library, role: setup, label: the library and the page}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: library, label: 'The whole library: {{corpus}}', kind: state}
+    - {id: retrieve, label: 'Retrieval: cheap sources keep {{ranked_per_request}}', kind: step, reveal: stages}
+    - {id: rank, label: 'Ranking: a large model scores each one', kind: step, reveal: stages}
+    - {id: rules, label: 'Re-ranking: rules for variety and freshness', kind: step, reveal: stages}
+    - {id: page, label: 'The page: {{shown_per_request}}', kind: end, tone: good}
+    edges:
+    - {from: library, to: retrieve}
+    - {from: retrieve, to: rank}
+    - {from: rank, to: rules}
+    - {from: rules, to: page}
+
+- id: towers
+  form: network
+  title: Finding videos close to a viewer's taste
+  caption: One network embeds the viewer, another embeds each video
+  reveal:
+  - {id: inputs, role: setup, label: what is known of each}
+  - {id: model, role: answer, label: how each becomes a vector}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: viewer, label: 'Viewer: recent watches, searches, language', kind: state}
+    - {id: video, label: 'Video: title words, channel, topic, age', kind: state}
+    - {id: vtower, label: Viewer tower, kind: step, reveal: model}
+    - {id: itower, label: Video tower, kind: step, reveal: model}
+    - {id: dot, label: Similarity of the two vectors, kind: decision, reveal: model}
+    - {id: index, label: Index of every video's vector, kind: search, reveal: model}
+    edges:
+    - {from: viewer, to: vtower}
+    - {from: video, to: itower}
+    - {from: vtower, to: dot}
+    - {from: itower, to: dot}
+    - {from: itower, to: index, label: computed ahead}
+
+- id: heads
+  form: network
+  title: What should the ranker predict?
+  caption: What the ranking model reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the ranker reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Viewer, video and context features', kind: state}
+    - {id: shared, label: Shared layers, kind: step, reveal: outputs}
+    - {id: plong, label: Long watch, kind: step, reveal: outputs}
+    - {id: pwatch, label: Watch time, kind: step, reveal: outputs}
+    - {id: pclick, label: Click, kind: step, reveal: outputs}
+    - {id: pbad, label: Not interested, kind: step, reveal: outputs}
+    - {id: score, label: 'One score: weighted sum', kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: plong}
+    - {from: shared, to: pwatch}
+    - {from: shared, to: pclick}
+    - {from: shared, to: pbad}
+    - {from: plong, to: score}
+    - {from: pwatch, to: score}
+    - {from: pclick, to: score}
+    - {from: pbad, to: score}
+
+- id: positions
+  form: row
+  title: One video at two places in the list
+  caption: The same video, shown at different places in the list
+  reveal:
+  - {id: places, role: example, label: the same video shown first and tenth}
+  - {id: learn, role: answer, label: what the model should learn}
+  row:
+    strips:
+    - label: Shown first
+      cells:
+      - {text: 'position {{given.top}}'}
+      - {text: watched often, tone: accent}
+    - label: Shown tenth
+      cells:
+      - {text: 'position {{given.tenth}}'}
+      - {text: rarely seen at all, tone: muted}
+    - label: What the model should learn
+      reveal: learn
+      cells:
+      - {text: how good the video is}
+      - {text: apart from its place, tone: good}
+
+- id: fresh
+  form: sequence
+  title: A video uploaded ten minutes ago
+  reveal:
+  - {id: today, role: answer, label: the first list it can reach}
+  - {id: tomorrow, role: answer, label: after the index is rebuilt}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ann, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: rerank, of: diagram}
+    messages:
+    - {from: gateway, to: retrieval, label: candidates, detail: 'Viewer {{given.viewer_id}} asks for a list. A channel the viewer follows uploaded video {{given.new_video_id}} {{given.uploaded_ago}} ago.'}
+    - {from: retrieval, to: ann, label: nearest videos, detail: The search for videos close to the viewer's taste runs first.}
+    - {from: ann, to: retrieval, label: not in it yet, reply: true, detail: 'The index is rebuilt once a day, so the new video is not in it.'}
+    - {from: retrieval, label: new uploads, detail: 'The fresh source finds it, beside the other sources.'}
+    - {from: retrieval, to: gateway, label: 'with {{given.new_video_id}}', reply: true}
+    - {from: gateway, to: ranker, label: score these}
+    - {from: ranker, to: features, label: features, detail: 'Stream jobs have counted its first views within minutes; its topic, length and channel came with the upload.'}
+    - {from: ranker, to: gateway, label: scores, reply: true}
+    - {from: gateway, to: rerank, label: pick the page}
+    - {from: rerank, to: gateway, label: kept, reply: true, detail: 'A fixed share of the page is kept for fresh videos, so it can be shown even if it scores a little lower.'}
+    - {from: retrieval, to: ann, label: nearest videos, reveal: tomorrow, detail: The next day.}
+    - {from: ann, to: retrieval, label: from its content, reply: true, reveal: tomorrow, detail: 'After the daily rebuild it is in the index, but its vector comes from its content alone until people have watched it.'}
+
+- id: fallback
+  form: sequence
+  title: When the ranker or one of its features fails
+  reveal:
+  - {id: down, role: answer, label: the ranker does not answer}
+  - {id: missing, role: answer, label: a feature goes missing}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: popular, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: a list, detail: 'Viewer {{given.viewer_id}} opens the app.'}
+    - {from: gateway, to: ranker, label: score these, lost: true, detail: The ranker does not answer within its share of the time.}
+    - {from: gateway, to: popular, label: 'popular in {{given.language}}', detail: 'The API does not wait. It reads the baseline, which needs no model.'}
+    - {from: popular, to: gateway, label: "this week's top", reply: true}
+    - {from: gateway, to: client, label: the list, reply: true, detail: 'Minus what the viewer has seen, still within {{latency_budget}}. Worse than a ranked list, never an empty screen.'}
+    - {from: gateway, to: ranker, label: score these, reveal: missing, detail: Another day the ranker is up.}
+    - {from: ranker, to: features, label: features, reveal: missing}
+    - {from: features, to: ranker, label: a feature missing, reply: true, reveal: missing, detail: 'An upstream job broke, and the share of requests with a default value for that feature jumps.'}
+    - {from: ranker, to: gateway, label: scores, reply: true, reveal: missing, detail: 'Scores come back, a little worse with the default value.'}
+    - {from: registry, to: ranker, label: rolls back, reveal: missing, detail: 'Once the share of defaults shows it, the team puts the last model that does not use that feature back, until the job is fixed.'}

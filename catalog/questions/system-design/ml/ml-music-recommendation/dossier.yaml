@@ -1,0 +1,233 @@
+schema: 1
+scale:
+  - 'About {{dau}} open the app on a usual day, and {{mix_listeners}} get a mix built each night.'
+  - 'The catalogue holds {{catalogue}}, and new releases come to {{uploads_per_day}}.'
+  - 'A mix has {{mix_size}}. The overnight build has {{batch_window}}, and opening a mix or swapping a song must answer within {{latency_budget}}.'
+  - 'A day gives {{plays_per_day}} of mix songs played, with {{early_skips_per_day}} left within seconds and {{saves_per_day}} saved.'
+  - 'Scoring the whole catalogue for everyone would need {{library_cores}} in the window, against {{batch_cores}} for a short list.'
+clarifications:
+  - question: 'What should go up if this works?'
+    answer: 'Listening days and saves. We do not want people pressing play and leaving.'
+  - question: 'When is the mix built and where is it shown?'
+    answer: 'It is built each night and opened once a day. After several quick skips the app asks for a different song.'
+  - question: 'How many listeners and songs are there?'
+    answer: 'About {{dau}} open the app daily and {{mix_listeners}} get a mix built. The catalogue holds {{catalogue}}, and new releases come to {{uploads_per_day}}.'
+  - question: 'How fast must things be?'
+    answer: 'The overnight build has {{batch_window}}. Opening a mix or swapping a song must answer within {{latency_budget}}.'
+  - question: 'What does a listener do with a mix?'
+    answer: 'They play from the top, skip some songs, finish some, and save a few. They get through about {{songs_reached}} of a mix on a usual day.'
+    figures: ['session:morning']
+  - question: 'How strict are repeats and one artist filling a mix?'
+    answer: 'A song from the last {{memory_days}} of mixes does not return unless the listener saved it, and no mix holds more than {{artist_cap}} by one artist.'
+    figures: ['mixset:ranked']
+  - question: 'Are there new songs and new listeners?'
+    answer: 'Yes. {{uploads_per_day}} are released a day, and about {{new_listener_share}} of a day''s listeners are new.'
+  - question: 'What do we log today?'
+    answer: 'What each listener played, skipped and saved, and for how long. You can add what you need.'
+  - question: 'Is there an existing system to beat?'
+    answer: 'Today a mix is the listener''s top genres plus chart songs. Assume nothing better exists.'
+  - question: 'Can we run experiments on real listeners?'
+    answer: 'Yes, on a share of listeners, for as long as you need.'
+  - question: 'What is out of scope?'
+    answer: 'Licensing and payments, search, playlists made by hand and lyrics.'
+approaches:
+  - id: baseline-mix
+    name: Top genres and chart songs
+    idea: 'Fill the mix from the listener''s top genres and chart songs in their language, minus what was in recent mixes.'
+    keyInsight: 'A real baseline that needs no training. It is the fallback mix and the bar every design must beat in an experiment.'
+    commonMistakes:
+      - 'Presenting it as the answer instead of the baseline'
+  - id: one-ranker
+    name: One model ranking song by song
+    idea: 'Train one model to predict a play for a listener and a song, score the catalogue, and take the top songs.'
+    keyInsight: 'It is the right idea for ranking, but the catalogue is far too big to score, plays are the wrong label, and top scores make a mix of one artist.'
+    commonMistakes:
+      - 'Never working out how many songs a model could score in the window'
+      - 'Having no rule on repeats or on artists'
+  - id: staged-set
+    name: Several candidate sources, a three-output ranker, then a set step
+    idea: 'Cheap sources, including vectors made from a song''s sound and words and reserved slots for fresh songs, narrow the catalogue to about a thousand. One network predicts heard through, saved and left within seconds, combined by weights tuned in experiments. A set step picks the mix under hard limits, a memory of recent mixes and a similarity penalty. Served features are logged and become the training examples; experiments decide launches.'
+    keyInsight: 'The label follows from the goal, the stages follow from the cost of scoring, and variety is a rule on the set.'
+    strong: true
+    commonMistakes:
+      - 'Leaving out a way for new songs to appear'
+      - 'Tuning the score weights by offline metrics instead of experiments'
+wrongApproaches:
+  - id: play-label
+    idea: 'Train on plays, since they are plentiful and immediate.'
+    whyWrong: 'The model learns to open the mix with whatever earns a press, including songs people drop within seconds. That is the opposite of the stated goal.'
+    counterexample: 'A song with a catchy start gets played often and left after four seconds; a play model ranks it high.'
+    probe: 'A song gets played a lot and left after four seconds. What does your model learn from that?'
+    figures: ['session']
+  - id: unreached-negatives
+    idea: 'Treat every song in the mix the listener did not play as a negative.'
+    whyWrong: 'The listener never saw those songs, so they gave no verdict. The model learns that whatever sits at the end of a mix is bad.'
+    counterexample: 'A listener plays the first songs and closes the app. The remaining songs are labelled as disliked.'
+    probe: 'The listener closed the app after the first songs. What does your training data say about the rest?'
+    figures: ['example']
+  - id: top-scores
+    idea: 'Take the top scored songs as the mix.'
+    whyWrong: 'Neighbouring songs are alike, so one artist fills the mix and yesterday''s songs return. Variety has no way to appear.'
+    counterexample: 'Ten of the thirty top scores are by one artist.'
+    probe: 'Your top scores are mostly one artist. What does the mix look like?'
+    figures: ['mixset']
+  - id: features-later
+    idea: 'Build training examples later, looking up each song''s features from the current tables.'
+    whyWrong: 'The features then include what happened after the mix was built, so the model learns from the future and looks better offline than it will be.'
+    counterexample: 'A song that went viral after it was shown carries its later early-skip rate into an example from before.'
+    probe: 'For a mix built last Tuesday, which day''s early-skip rate does an example carry?'
+    figures: ['pipeline']
+  - id: no-fresh
+    idea: 'Rely on a model trained on play history to find everything.'
+    whyWrong: 'A new song has no plays and is not in the index until the next rebuild, so new artists reach nobody.'
+    counterexample: 'A song released this morning by an artist the listener follows never appears in their mix.'
+    probe: 'A song was released ten minutes ago. How does it reach anyone''s mix?'
+    figures: ['funnel']
+  - id: split-by-mix
+    idea: 'Run the experiment by assigning each mix to a design at random.'
+    whyWrong: 'A listener opens one mix a day. If they get different designs on different days, one design''s repeats and habits carry into the other, and the arms are no longer separate.'
+    counterexample: 'A listener hears design A on Monday and design B on Tuesday, and Tuesday''s skips reflect Monday''s songs.'
+    probe: 'The same person is in both arms on different days. What does that do to your result?'
+hints:
+  - level: 1
+    text: 'Before the model, what exactly counts as a song in a mix that worked?'
+    when: 'They pick a model or features without saying what the label is.'
+  - level: 2
+    text: 'Is a song left after four seconds the same as one left after a minute?'
+    when: 'They count every skip alike.'
+  - level: 3
+    text: 'How much time would it take to score the whole catalogue for one listener?'
+    when: 'They propose scoring everything, or never mention the cost.'
+  - level: 4
+    text: 'If you pick songs one at a time by score, what does the whole mix look like?'
+    when: 'They rank song by song with no rule on the set.'
+  - level: 5
+    text: 'Your logs only contain songs the old system chose. What does that do to what a new model can learn?'
+    when: 'They trust offline results, or never mention the logs'' bias.'
+deepDives:
+  - question: 'Why is your label the right one, and how could it mislead the model?'
+    goodAnswer: >-
+      Rejects plays because autoplay and idle listening count, and rejects one share-heard number because it cannot rank a save above a finish. Predicts heard through, saved and left within five seconds, with a skip at a minute as neutral and songs never reached left out of the heads. Names delay (a save can come a day later, so the join waits {{label_wait_days}} and holds {{pending_rows}}), noise (sleep, calls, driving) and padding, and says how each is checked. Keeps return visits as the experiment metric. For the push, it compares the heard-through rate by device and app version and finds a device reporting every song as heard through. It keeps that device's rows out of the heard-through head, or uses only songs touched on it, until the client is fixed, and counts how many labels that removes. A label source is checked by slice, not only in total.
+    push: 'A car head unit starts reporting every song as heard through, and car listening grows each week. What happens to your heard-through head, and how do you find out?'
+    figures: ['session', 'example']
+  - question: 'How do you get from the whole catalogue to one mix, and how do new songs and new listeners appear?'
+    goodAnswer: >-
+      Works out that scoring the whole catalogue for one listener costs {{library_scan_s}} time, and for everyone needs {{library_cores}} against {{batch_cores}} for a short list. Splits into retrieval, ranking and a set step. Uses several sources merged: nearest songs from a taste vector, songs played after saved ones, saved artists, and fresh songs found through vectors made from sound and words. Reserves {{fresh_slots}} for fresh songs. Uses onboarding picks for new listeners. Measures retrieval recall apart from ranking. Limits: a daily index, and fresh exposure that averages {{slots_per_fresh_song}} for each fresh song but goes mostly to songs in popular styles. For the push, nobody hears it until tonight's build. Mixes are made at night, so the fresh source reads the new release at build time with a vector made from its sound and words. Its first listeners are those whose taste is close and whose random fresh slot draws it.
+    push: 'A song was released ten minutes ago and has no plays. Which of your sources can find it, and who hears it first?'
+    figures: ['funnel', 'towers', 'build']
+  - question: 'What does the ranker predict, and how does a list of scores become a mix?'
+    goodAnswer: >-
+      Gives the network three outputs that share layers, combined into one score written once and used everywhere: heard through plus a weight on saved minus a weight on left early, all chances, so nothing needs scaling. Compares with a no-training baseline and with trees, and chooses the network because ids, sound and word vectors enter it natively, the rare saves borrow from the plentiful skips, and its cost per song must stay near {{score_cost_s}}. Builds the mix as a set: hard limits on artists and on repeats, then a greedy pick with a similarity penalty, a strong opener and no two songs by one artist side by side. Limits: a one-artist listener needs a relaxed limit, saved favourites return after a longer gap, and the penalty costs some relevance. For the push, the save weight in effect grows, so mixes lean toward songs that look save-worthy and the score drifts with no weight changed. It is caught by comparing predicted and observed saves by score band on a later day at the real rate. The fix is to recalibrate after every change of sampling, as a gate before the score is used.
+    push: 'After a change to how many rows you sample, the save head''s chances run well above the saves that follow. What happens to the mixes, and how do you catch it?'
+    figures: ['heads', 'mixset']
+  - question: 'Your logs come from the old system''s choices. What does that do, and what do you do about it?'
+    goodAnswer: >-
+      Names where a song sat in the mix as a cause, and selection: labels exist only for songs the old system chose and the listener reached. Trains with the position as a feature and fixes it to one value when scoring. Keeps a small, budgeted, randomized set of slots whose chances are logged and used as weights in training. Says the randomized slots cost real listening and need an owner. Says a feedback loop can still narrow what people hear, and uses the artist spread as a guardrail. Also logs served features and checks a sample against a fresh computation. For the push: that song is rarely reached, and unreached rows train nothing, so the logs hold almost no verdict on it. The position feature helps only for the few who reached it, and the fresh draw never picks an old song. Only a randomized draw from ranked candidates outside the top, placed within the songs listeners reach, gives it labels with known chances. The small group's saves then lift it for listeners close to them.
+    push: 'A song that the old system always put near the end is actually loved by a small group. What can the model learn about it, and from what data?'
+    figures: ['positions', 'example']
+  - question: 'How do you decide whether to launch a new design?'
+    goodAnswer: >-
+      Separates a routine refresh from a new label, rule or design. A refresh goes through offline gates, a shadow build of tonight''s mixes beside the live ones and a small ramp. A new design goes through an experiment split by listener, with {{arm_listeners}} in each arm and {{arm_plays}} played over {{experiment_days}}, judged on listening days with guardrails on early skips, repeats, artist spread, plays of new artists, swap latency and build failures. Stops early on a breach. For the push, it would still wait on a gain that shrinks over the test, on a slice such as new listeners or new artists that got worse under a flat total, and on a randomized-slot budget the test spent faster than planned. A small group kept on the old design for longer catches what the test cannot.
+    push: 'Listening days went up and the guardrails held. What would still make you wait?'
+    figures: ['learn']
+followUps:
+  - question: 'A brand-new listener opens the app. What do they get?'
+    goodAnswer: 'No mix was built for them last night, so the API serves a stored baseline mix for the genres and artists they picked at sign-up, in their language. Their first own mix is built that night, with the picks standing in for a taste vector until plays arrive. During the first day only a swap reacts to them, by re-scoring backups with their session skips.'
+  - question: 'The overnight build fails for part of the listeners. What do they open?'
+    goodAnswer: 'Yesterday''s mix with repeats removed, or the baseline mix of top genres and chart songs. The failure share is a guardrail and an alert.'
+  - question: 'Listeners skip a lot in the first minute of a new mix design. How do you tell if it is a problem?'
+    goodAnswer: 'Look at the early-skip rate against the arm that kept the old design, split by new listeners and new songs, and check whether the skips are on fresh slots or on ranked songs. Decide by the experiment, not by one day.'
+  - question: 'How often do you retrain, and why not continuously?'
+    goodAnswer: 'Daily, with stream counts and fresh slots covering the gap. Continuous training adds the risk of a bad update reaching everyone fast, so it comes once the daily pipeline and its checks are trusted.'
+  - question: 'What breaks first as listeners and catalogue grow?'
+    goodAnswer: 'The overnight window, then the memory of recent mixes. Cut the candidates before shrinking the model, build in parts, and keep memory only for listeners who open the app.'
+rubric:
+  - dimension: framing
+    strong: 'Asks what the business wants to move, and turns it into three chances and a label that treats an early skip as strong, a skip at a minute as neutral, and songs never reached as unknown. Rejects plays for a reason.'
+    weak: 'Starts with a model. Uses plays or accuracy without asking what success means. Counts every skip the same.'
+  - dimension: dataAndFeatures
+    strong: 'Explains how a song in a mix becomes a labelled example, what delay, noise and selection do to labels, how negatives are sampled, which features must be fresh, and why features are logged as served and checked daily against a fresh computation.'
+    weak: 'Lists features with no source or freshness. Builds training data from today''s tables. Treats songs never reached as disliked.'
+  - dimension: modelChoice
+    strong: 'Starts from a baseline, works out the cost of scoring the catalogue, splits retrieval from ranking and the set step, gives the ranker three outputs combined by weights the product can tune, and builds the mix as a set with limits and a similarity penalty.'
+    weak: 'One model over the whole catalogue, a model named from memory with no reason, or top scores with no rule on artists or repeats.'
+  - dimension: evaluation
+    strong: 'Separates offline gates from an experiment split by listener, with listening days as the main metric and guardrails. Knows the logs only show what the old system chose, handles the position of a song, and keeps a small randomized slice with logged chances as weights.'
+    weak: 'Judges the model by one offline number, splits by mix, has no guardrails, or trusts the logs as if every song had an equal chance.'
+  - dimension: servingAndMonitoring
+    strong: 'Builds mixes in a window, answers a swap within the deadline by re-scoring stored backups, has a fallback mix, handles new songs and new listeners, and names drift, how it would be seen and how often to retrain.'
+    weak: 'Treats the model as finished once trained. No plan for new songs, drift, a failed build or a missing feature.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - two towers
+  - audio embedding
+  - artist cap
+  - position bias
+  - exploration
+  - recent-mix memory
+safeWords:
+  - {for: two towers, say: 'a way to find songs near a taste'}
+  - {for: audio embedding, say: 'a description of a song''s sound and words'}
+  - {for: artist cap, say: 'a limit on one artist'}
+  - {for: position bias, say: 'where a song sat in the mix'}
+  - {for: exploration, say: 'showing some songs the model is unsure of'}
+  - {for: recent-mix memory, say: 'what was in the last mixes'}
+interviewerNotes: >-
+  Most candidates jump to a model. Let them, and see whether they come back to the label on their own. If they reach the model without saying what a good listen is, that is the first thing the report should say. Aim for about six minutes on framing, nine on data and labels, ten on the model and the stages, eleven on the deep dive, and six on evaluation and monitoring. The strongest signals are the three-outcome label with songs never reached left out, the sum that forces stages, variety as a rule on the set, logging served features, and knowing the logs reflect the old system. Push on whichever they skip. Do not drill on network architecture past the three-output idea: a clear reason beats a named network. Keep the last minutes for evaluation and monitoring, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the goal and work backwards. The business wants people to listen and come back, so a song worked if it was heard through or saved, and failed if it was dropped in seconds. Then work out the cost of scoring: the catalogue is a hundred thousand times larger than a short list, so the design must be stages. A mix is a set, so variety is a rule on the set, not a hope. Everything else is about keeping the data honest: features as they were when the mix was built, and remembering that the logs only show what the old system chose.
+  prerequisites:
+    - 'What a label and a training example are'
+    - 'What an embedding is, and that close vectors mean similar things'
+    - 'The difference between offline evaluation and an A/B test'
+    - 'What data leakage is'
+  analogies:
+    - 'A radio host who picks a hundred records from the shelves before choosing the ones for tonight''s show: candidates, then ranking, then the set.'
+    - 'A dinner menu. Each dish may be good alone, but a menu of ten soups is a bad menu, so the set has its own rules.'
+  lesson:
+    - ask: 'One listener opens their mix of the day. What does each part do with it, and what should go up if the mix works?'
+      goal: 'Follows the open from the app through the Mix API to the mix already stored for that listener, so nothing is computed while they wait, and says success is listening days and saves, not plays, before asking how many listeners and songs there are and what the time limits are.'
+      figures: ['diagram:start']
+    - ask: 'Here is one listener''s morning, as the app logs it. What would each label call a success?'
+      goal: 'Logs every play, skip and save with the request id of its mix, rejects plays as the label because a song dropped in seconds would count as a win, treats a skip in seconds as strong, a skip at a minute as neutral, and a song never reached as unknown.'
+      figures: ['diagram:logs', 'session']
+    - ask: 'How do the logs become examples a model can learn from, and what does one example keep?'
+      goal: 'Joins each song in a mix to what happened next by request id, with its place, its fresh-slot chance and the features as they were served, so training never sees values from after the mix was built; waits {{label_wait_days}} for late saves and drops songs never reached from the labels.'
+      figures: ['diagram:examples', 'pipeline', 'example', 'load']
+    - ask: 'How long would it take to score every song for one listener, and for everyone?'
+      goal: 'Works out {{library_cores}} for the whole catalogue against {{batch_cores}} for a short list, so the work must be split into stages, and builds every mix overnight in the window even though {{unopened_share}} are never opened, because a ready mix opens at once.'
+      figures: ['diagram:mix', 'funnel']
+    - ask: 'How do you find a thousand songs a listener might like, and how do a new song and a new listener get a mix?'
+      goal: 'Merges several cheap sources, one of them vectors for listeners and songs, gives new songs a vector from their sound and words and reserved fresh slots, and serves a new listener a baseline mix for their picks on the first day and a mix of their own from that night.'
+      figures: ['diagram:find', 'towers', 'new-listener']
+    - ask: 'What should the ranker predict, and how do several predictions become one order?'
+      goal: 'Predicts heard through, saved and left early with shared layers, so the rare saves borrow from the plentiful skips, and combines the three chances once, with weights the product can tune and no scaling needed.'
+      figures: ['diagram:score', 'heads']
+    - ask: 'The ranked list is mostly one artist. How do you make a mix out of it?'
+      goal: 'Builds the mix as a set: a limit on one artist and no song from the last {{memory_days}} of mixes unless saved, then a greedy pick with a penalty for songs that sound alike, so variety is a rule that is measured rather than a hope.'
+      figures: ['diagram:rules', 'mixset']
+    - ask: 'The same song does well at the top of a mix and badly far down. What has the model learned?'
+      goal: 'Names where a song sat as a cause, trains with the place as a feature and fixes it when scoring, and keeps a few randomized slots whose chances are logged in each example and used as weights, because only a known chance lets the model learn about songs the old system never showed.'
+      figures: ['diagram:examples', 'positions']
+    - ask: 'A listener skips several songs in a row. What can you do within the time you have?'
+      goal: 'Scores the stored backups again with the skips so far as a feature, which costs {{reserve_score_s}} of the {{latency_budget}}, and picks the best one that still obeys the rules.'
+      figures: ['diagram:swap', 'swap']
+    - ask: 'Walk one mix through every part, then one day of learning.'
+      goal: 'Walks the build, the open and swap, and the learning flow, and says where the two halves meet: the feature store, the recent mixes, the event log and the trainer.'
+      figures: ['diagram:learn', 'build', 'open', 'learn']
+    - ask: 'Tonight''s build fails for some listeners, or a feature stops arriving. What happens?'
+      goal: 'Stores yesterday''s mix with heard songs taken out, or the baseline, so the morning open is as quick as ever and nothing repeats; spots a missing feature by its share of default values and goes back to a model that does without it.'
+      figures: ['diagram:mix', 'build-fails', 'feature-missing']
+    - ask: 'Your new design wins offline. What happens before everyone gets it?'
+      goal: 'Runs offline gates, a shadow build and a small ramp for a refresh, and an experiment split by listener, so nobody carries one design''s repeats into the other, with listening days as the main metric and guardrails for a new design.'
+      figures: ['diagram:learn', 'learn']
+  practiceVariants:
+    - change: 'The mix becomes a station that plays without end.'
+      teaches: 'Every song is a decision, skips are fast feedback, and the session matters more than one list.'
+    - change: 'Recommend podcasts as well as songs.'
+      teaches: 'A very different length changes what heard through means, and the label must scale by length.'
+    - change: 'Recommend for a shared family account.'
+      teaches: 'One taste vector no longer fits, so the listener needs several, and the guardrails change.'

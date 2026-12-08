@@ -1,0 +1,285 @@
+schema: 1
+
+# What the requirements do not answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do we write to a real file, and how big can a payload be?
+    answer: No. The disk is text kept in memory that stands for the file, and the tests read it back through the log. Payloads are short.
+  - question: Do events need a type, a timestamp or any other field?
+    answer: No. An event is its payload and its number, nothing else.
+  - question: Can a sync itself be cut in half?
+    answer: No. A sync writes everything it has in one step. Only a crash can leave a partial record, and only of the first event that was waiting.
+  - question: Do we need to delete, compact or read from the middle of the log?
+    answer: No. The log only grows, and it is read from the start.
+  - question: How many events can there be?
+    answer: A few hundred at most. A scan over the whole disk is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with many threads, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the EventWriter class directly.
+
+entities:
+  - class: EventWriter
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: Journal
+    responsibility: Owns the buffer of accepted events, the disk and the waiting callers, and keeps the order that makes an event durable before its caller is told.
+  - class: Disk
+    responsibility: The text that survives a crash. It appends, reads back, cuts to a size and damages one character, and does not know the text is records.
+  - class: AckQueue
+    responsibility: The callers waiting by event number and the acknowledgements ready to take. It releases everyone up to a number in event order.
+  - class: RecordCodec
+    responsibility: The record format as one replaceable part with two methods, one to write a record and one to read it. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: TextCodec
+    responsibility: The usual format. It writes length, check number, payload and a newline, and rejects anything incomplete or not matching when reading.
+  - class: LogScan
+    responsibility: Reads records from the start of the disk and stops at the first one that is not good, remembering where the good log ended.
+    optional: true
+  - class: Frame
+    responsibility: One payload read back and the position just after its record. A good design may use a plain pair instead.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: EventWriter keeps a list and a string and builds and parses records inline in each method.
+    keyInsight: It passes the first stage, which is why people stop here. The record layout is then written in one method and read in another, and every later rule is another branch.
+    commonMistakes:
+      - The layout copied into the writing code and the reading code, so they drift.
+      - The callers told they succeeded from inside append.
+  - id: lines-on-disk
+    name: One event for each line, trusted as it is read
+    idea: Write each event as a line and split the disk on newlines to read it back.
+    keyInsight: Simple, but a payload may hold a newline, and a half-written last line looks like a short event. Nothing proves a record is whole.
+    commonMistakes:
+      - Splitting on the separator instead of using a length.
+      - Keeping every line after a restart, including the cut one.
+  - id: journal-codec-scan
+    name: One class owns the order, and the record format is a part it is handed
+    strong: true
+    idea: A journal owns the buffer, the disk and the waiting callers. A codec writes and reads records, a small scan finds the end of the good log, and an acknowledgement queue is released only after the write.
+    keyInsight: >-
+      The promise is an order of steps: buffer, write, then tell. Put that order in one class and keep the record format in one
+      replaceable part, so a reader and a writer cannot disagree and a new format changes one class. A record that carries a
+      length and a check finds the end of the log by itself.
+    commonMistakes:
+      - The scan keeps going past the first bad record.
+      - The number of an event kept in a counter that a restart forgets to fix.
+
+wrongApproaches:
+  - id: ack-on-append
+    idea: Tell the caller it succeeded as soon as the event is accepted.
+    whyWrong: The event is only in memory, so a caller has been promised something the power can take away.
+    counterexample: Events 1 and 2 are accepted and their callers are told yes. The power goes before the disk write. Which callers were told something false?
+    probe: At the moment you tell a caller it succeeded, where is its event?
+    figures: [sync]
+  - id: trust-whole-disk
+    idea: After a restart, keep everything on the disk and carry on writing after it.
+    whyWrong: Half a record may be at the end. It is read as nonsense, and every new record is written behind it and never found.
+    counterexample: Half of the last record is on the disk after the power goes. What does the next reader of the log see, and where does the next event go?
+    probe: How does your code know the last record on the disk is whole?
+    figures: [tail]
+  - id: skip-bad-records
+    idea: Skip a record that fails its check and keep reading the ones after it.
+    whyWrong: It leaves a hole in the order, and hunting for the next record can mistake a payload for one.
+    counterexample: One character in the middle of the log is flipped and the records after it are fine. What does your reader return, and what do callers think the later numbers mean?
+    probe: After you skip a bad record, is the log still in the order the events were accepted?
+    figures: [damaged]
+  - id: newline-lines
+    idea: Write one event for each line and find records by splitting on the newline.
+    whyWrong: A payload may hold a newline or a colon, and a half line looks like a short event.
+    counterexample: A payload holds a newline in the middle. How many records does your reader find?
+    probe: How do you tell where one record ends and the next begins?
+    figures: [record]
+  - id: layout-in-two-places
+    idea: Write records in one class and parse them in another.
+    whyWrong: The two copies of the layout drift apart, and a change to the layout is a hunt through the code.
+    counterexample: The team wants the log written in a different layout. List the places you edit.
+    probe: If the record layout changed tomorrow, which methods would you open?
+    figures: ['classes:base']
+
+# The interview ladder, about the design. build.yaml hints are Practice, about getting started.
+hints:
+  - level: 1
+    text: Which calls change what has been accepted, and which change what is on the disk?
+    when: Their classes are drawn but accepted events and written events are mixed in one list.
+  - level: 2
+    text: Say out loud the moment a caller may be told success. What must already be true then?
+    when: They tell the caller from inside append or before the disk is written.
+  - level: 3
+    text: A record that carries its own length and a check on its content can be judged on its own. What would it hold?
+    when: They cannot say how a half-written record would be noticed.
+  - level: 4
+    text: Put the code that writes a record and the code that reads one in the same place, so they can never disagree.
+    when: The layout is written in one method and parsed in another.
+  - level: 5
+    text: Read the disk from the start and stop at the first record that is not good. Everything before it is the log.
+    when: They scan past a bad record or keep the cut end of the disk.
+
+deepDives:
+  - question: Walk me through append and then sync. When is the event on the disk, and what do the durable count and the log say at each point?
+    goodAnswer: After append the event is only in the buffer, so the durable count is unchanged and the log does not show it. Sync writes every buffered event to the disk in one step, and only then does the count rise and the log show them.
+    stage: append-and-sync
+    push: The writer crashes between the append and the sync. What did the caller get back, and what does the log show after a restart?
+    figures: ['classes:base']
+  - question: Why does each record carry a length and a check number, and what happens when the reader meets one that does not fit?
+    goodAnswer: The length finds the end of the record whatever the payload holds, and the check number finds damage. A record that is incomplete or fails the check ends the log, and the reader returns what came before it.
+    stage: append-and-sync
+    push: The payload itself holds a colon and a newline. Show me how the reader still finds where the record ends.
+    figures: [record]
+  - question: Two threads call append at the same moment. What goes wrong and where does the lock go?
+    goodAnswer: Both read the same size and take the same number. Taking the number and buffering the event must be one step, so one lock on the class that owns the buffer, taken in every method including the readers.
+    stage: append-and-sync
+    push: A sync runs while another thread appends. Which events does the sync write, and which number does the new one get?
+    figures: ['classes:base']
+  - question: The power goes with three events buffered and half a record on the disk. What does recovery do, and what number does the next event get?
+    goodAnswer: It scans from the start, stops at the first bad record, cuts the disk there, empties the buffer and sets the durable count to the survivors. The next event is one above that count.
+    stage: crash-recovery
+    push: The half record on the disk happens to be the first record. What does recovery return, and what is the next number?
+    figures: [tail]
+  - question: A character in the middle of the log is damaged. What is read, what is lost, and why not skip the bad record?
+    goodAnswer: The log ends at the damaged record, so the later good records are no longer read and recovery cuts them off. Skipping would leave a hole in the order and could mistake payload text for a record.
+    stage: crash-recovery
+    push: The damage is in the check number, not the payload. Does the scan treat it any differently?
+    figures: [damaged, record]
+  - question: Where exactly is a caller released, and why can that not happen any earlier?
+    goodAnswer: Inside sync, after the disk write has returned and the durable count is raised. It is the only code that releases anyone, so nobody is told before their event is on the disk.
+    stage: acknowledgements
+    push: The disk write returns but the writer crashes before the count is raised. Has anyone been told, and what does recovery find?
+    figures: [sync]
+  - question: One sync covers many callers. How do you keep them in event order and drop those whose events were lost?
+    goodAnswer: Keep the waiting callers by event number in the order they arrive and release everything up to the new durable count. A restart forgets the waiting callers, so a lost event is never acknowledged, while acknowledgements already released stay to be taken.
+    stage: acknowledgements
+    push: A caller's acknowledgement was released, and then the writer crashed before they took it. Is it still there, and why is that right?
+    figures: [acks]
+
+followUps:
+  - question: A team wants the log in a different record format. How do you add it without touching callers?
+    goodAnswer: A new class behind the same small interface that writes and reads records. Only the place that builds the journal names it, and recovery reads through the same interface so it still finds the end of the log. Old logs need a marker or a reader that tries the old format.
+    twist: new-format
+    figures: [record, classes-map]
+  - question: The log file must not grow forever. How do you start a new file when it is large?
+    goodAnswer: The disk becomes a list of segments and only the last is written. Numbers keep running across segments. Recovery scans only the last one, because older ones were closed cleanly.
+    twist: rotation
+    figures: [tail]
+  - question: Fifty threads append at the same time. What breaks, and how do you keep the order?
+    goodAnswer: Taking a number and buffering must be one step under one lock. A sync takes the buffer under the lock, then writes while new events fill a fresh buffer. One sync covers every event buffered before it, and only one sync writes at a time to keep the order.
+    twist: many-writers
+    figures: [sync]
+  - question: A reader tails the log while it is being written. What may it see?
+    goodAnswer: Only records up to the durable end, since the buffer is not on the disk. A partly written tail is skipped by the same length and check test that recovery uses, and the reader remembers the position after its last record.
+    twist: reader-while-writing
+    figures: [damaged]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: An event is not durable until sync, a half-written last record is not read and numbering carries on from the survivors, and a caller is never told success before its event is written. Each guards a promise that is easy to break silently.
+    figures: [tail, acks]
+
+rubric:
+  - dimension: modelling
+    strong: Keeps accepted events apart from written ones, finds one class that owns the order of steps, and makes the record format a part with a write and a read.
+    weak: One list that is both buffer and log, an Event class with no behaviour, or one class that does everything.
+  - dimension: extensibility
+    strong: A new record format is a new class, the callers do not change, and they can say which classes stay untouched for each change.
+    weak: The layout is written in several places, so any change means a hunt through the code.
+  - dimension: correctness
+    strong: Nobody is told success before the write returns, a half-written or damaged record ends the log, recovery cuts the disk, and refused requests change nothing.
+    weak: A caller told early, a scan that goes past a bad record, a cut end left on the disk, or a refused event that uses a number.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, the layout written once, and the sentinel values only in the outer class.
+    weak: Long methods that build and parse records inline, copied checks, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks when an event counts as safe before drawing anything, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about files and compaction nobody asked for while the main flow is unbuilt.
+
+# The pattern name, the reference classes and the words of later stages and twists: they unlock when the room shows them.
+neverReveal:
+  - strategy
+  - journal
+  - codec
+  - RecordCodec
+  - TextCodec
+  - AckQueue
+  - LogScan
+  - Frame
+  - batch
+  - torn
+  - checksum
+  - group commit
+  - rotation
+  - segment
+  - submit
+safeWords:
+  - {for: strategy, say: the part that can be swapped}
+  - {for: journal, say: the part that owns the buffer and the disk}
+  - {for: codec, say: the part that writes and reads a record}
+  - {for: RecordCodec, say: the shape of the record writer}
+  - {for: TextCodec, say: the record writer we have}
+  - {for: AckQueue, say: the callers waiting to be told}
+  - {for: LogScan, say: how far the good log reaches}
+  - {for: Frame, say: one record read back}
+  - {for: batch, say: several events written together}
+  - {for: torn, say: half written}
+  - {for: checksum, say: a number that proves the payload}
+  - {for: group commit, say: one write that covers many callers}
+  - {for: rotation, say: starting a new file}
+  - {for: segment, say: one file of the log}
+  - {for: submit, say: handing in an event}
+
+interviewerNotes: >-
+  The marks are in three places: whether accepted and written events are kept apart, whether a caller is told only after the
+  write returns, and whether a record can prove itself so the end of the log is found without help. Most candidates write
+  straight to a file in append and say it is durable; let them say it, then ask what a caller was told if the power went one
+  line later. In an implementation round keep to the stage that is open: do not hint at restarts, callers or batches early,
+  and when a stage's tests pass give the next stage in a sentence or two. Save time for the twists: a new record format shows
+  whether the layout is in one place, and many threads show whether they see that taking a number and buffering is one step.
+  If their code passes but the layout is written and parsed in different methods, the twists are where they find out; do not
+  tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from a promise: when a caller hears yes, the event must survive. That is only true once it is on the disk, so the writer
+    needs two piles, what it has accepted and what is written, and a single step that moves one into the other. Tell the caller
+    after that step, never before. The disk can still be left with half a record, so a record must prove itself with a length
+    and a check, and a reader trusts the log only up to the first record that fails. Put writing and reading a record in one
+    place and the layout can change without anything else noticing.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it to do part of the work
+    - A running sum taken modulo a number, as a simple check on text
+  analogies:
+    - A clerk writes a request on a slip, files it in a tray, and only stamps receipt after the slip is in the cabinet. The tray is the buffer, the cabinet is the disk and the stamp is the acknowledgement.
+    - A page that carries its own page count and a tick sum can be judged alone, so a torn page at the end of a book is noticed and cut off.
+  practiceVariants:
+    - change: The log must be written in a different record layout.
+      teaches: Keeping encode and decode behind one small interface so the layout is one class.
+    - change: The log is split into files when it gets large.
+      teaches: Which part of recovery can be skipped because older files were closed cleanly.
+    - change: Many threads append at the same time.
+      teaches: Making taking a number and buffering one step, and letting one sync cover many callers.
+  lesson:
+    - ask: Two events are buffered, a from one caller and b from another. Follow one sync through the classes.
+      goal: Follows sync from the front door to the part that keeps the buffer and the disk, and says the records are written in one call and only then does the durable count rise and the buffer empty.
+      figures: [sync]
+    - ask: Open the part that keeps the buffer and the count. When a caller hears yes, the event must survive. What does it keep apart, and when does the durable count change?
+      goal: Says an event is safe only once it is on the disk, keeps two piles, what is accepted and what is written, with one step that moves one into the other, has append only buffer the event and give its number, and has sync write every buffered event in one step before the count rises.
+      figures: [sync]
+    - ask: The payload ab is about to be written. What must the record hold so a reader can trust it, and where do writing a record and reading one live?
+      goal: Writes a length that finds the end whatever the payload holds, and a check number that finds damage, works out the check for ab, and puts both directions of the layout in one part the writer is handed, so the disk never knows it holds records.
+      figures: [record]
+    - ask: The writer crashes. What can happen to it, call by call, until a restart?
+      goal: Draws up and down, with a crash dropping the buffer, every call while down answering at once, and a restart bringing it back.
+      figures: [writer]
+    - ask: The power goes while the second record is half written. What did recovery add, what does it keep, and what number does the next event get?
+      goal: Scans from the start, stops at the first record that is not whole, cuts the disk there and numbers the next event one above the survivors.
+      figures: ['classes:crash-recovery', tail]
+    - ask: One character in the middle record is damaged. What is read, what is lost, and why not skip it?
+      goal: Ends the log at the damaged record, loses the good one after it, and says skipping would leave a hole and could take payload text for a record.
+      figures: [damaged]
+    - ask: Callers now wait to be told their event is safe. What did that change touch, and where exactly is each one released?
+      goal: Releases callers only inside sync, after the disk write returns and the count is raised, everything up to the new count in event order.
+      figures: ['classes:acknowledgements', 'sync:release']
+    - ask: Three callers wait on three events, and one sync writes them all. What do they get, and what does a crash do to them?
+      goal: Moves all three to ready in event order in one pass, and says a crash forgets the waiting callers but keeps those already released.
+      figures: [acks]

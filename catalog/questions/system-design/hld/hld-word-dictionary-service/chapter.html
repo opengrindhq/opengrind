@@ -1,0 +1,103 @@
+<section step="1">
+<p>A dictionary is mostly reads, but lookup semantics and publishing matter as much as speed. We first agree what a term means, what a miss means, and what an update may change.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How large is an edition, how fast is lookup, and how often does it change?</p><p><b>Interviewer:</b> About {{entries}}. A read-optimised edition is expected to be {{indexed_edition_bytes}}, peak traffic is {{peak_qps}}, and editions arrive only a few times a year.</p></div>
+<div class="talk"><p><b>You:</b> Does lowercasing mean the same thing in every locale?</p><p><b>Interviewer:</b> No. The caller supplies the locale. Turkish dotted and dotless i follow different rules, and an apostrophe or hyphen may be meaningful. Keep the display spelling even when a locale rule finds a key.</p></div>
+<div class="talk"><p><b>You:</b> What does a lookup return for a form or an absent spelling?</p><p><b>Interviewer:</b> Return every exact entry and known form relation, with exact entries first. A miss may get a small language-specific suggestion list, but a suggestion never proves absence.</p></div>
+<div class="talk"><p><b>You:</b> What must a new edition guarantee?</p><p><b>Interviewer:</b> Reads continue. A request may finish with the edition it acquired, and we need a quick return to the prior prepared edition if a release is unhealthy.</p></div>
+
+<h3>What we will build</h3>
+<ul><li><b>Lookup.</b> Return matching entries, their display spellings, meanings, pronunciation references and the edition that answered.</li><li><b>Suggestions.</b> Offer bounded spelling help only after exact and form lookup have no result.</li><li><b>Publishing.</b> Build and verify a complete edition before routing traffic to it.</li></ul>
+<p>The normal in-service lookup target is below {{lookup_p99}} at the slow tail. We leave out unrestricted text search, generated definitions, language guessing, personal writing history and audio delivery.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start with the assumptions, then make the choice from the sums rather than from a familiar component.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} separates cacheable replies, local index reads and misses. The full package and its suggestion keys have to fit with a candidate edition; whether that makes a local package reasonable is the first decision in the deep dives.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<pre><code>GET /words/{term}?locale={locale}
+  returns: entries, relation when applicable, edition ETag,
+           suggestions: returned | none | unavailable
+
+GET /editions/current
+  returns: current edition for diagnostics and explicit edition reads</code></pre>
+<p class="note">There is one lookup endpoint. Suggestions are an optional field on a not-found reply, not a second path with different semantics. The edge serves a reply for {{edge_freshness}}, then revalidates it by the edition ETag. Any new edition, an urgent correction too, changes that identity, so an old reply outlives its edition by that time at most.</p>
+
+<h3>What an edition keeps</h3>
+<p>{{fig:schema}} separates definition answers from candidate nomination. A normalized key can name several entries. A form relation is keyed by both form and entry, so it can name several entries too. Exact entries and all relations are combined in that order; only after neither exists can a candidate index run.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the complete system. An edge cache saves serialized responses; a lookup process still has the immutable package beside it when the edge misses. The builder and publisher stay outside the read path, while routing and health are zonal rather than depending on one global router. The {{replicas}} processes sit one to a zone, so losing a zone is losing one process.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Looking up a known form</h3>
+<p>{{fig:lookup-path}} acquires one edition handle before reading. The handle contains its mapped package and a small response cache, so cache data leaves when its handle is retired. The request reads exact entries and form relations from that same handle, then returns the edition as its ETag.</p>
+<figure data-figure="lookup-path"></figure>
+</section>
+
+<section step="4">
+<p>Three choices make the simple read path hold up: where bytes live, how an unknown spelling becomes a small candidate set, and how a new package reaches traffic.</p>
+
+<h3>Keeping exact lookup local</h3>
+<p>A remote store centralizes bytes, but adds a network dependency to every lookup. A cache before it helps popular words but gives a cold word the remote path. The package decision must include two mapped editions, not merely one.</p>
+<p>{{fig:local-options}} compares the choices.</p>
+<figure id="local-options"><table class="compare"><thead><tr><th>Remote store</th><th>Cache before remote store</th><th class="picked">Local immutable package<span>chosen</span></th></tr></thead><tbody><tr><td>One shared copy, but every read waits on another service</td><td>Fast when warm, variable when cold</td><td class="picked">Known words read beside the process</td></tr><tr><td>A store outage affects all words</td><td>A flush makes cold reads remote again</td><td class="picked">Uses replica memory and needs a careful release</td></tr></tbody></table><figcaption>Where exact lookup reads from</figcaption></figure>
+<p><b>We choose the local immutable package.</b> Two packages use {{double_buffer_bytes}} and leave {{memory_headroom}} in a process. The suggestion index estimate is {{suggestion_index_bytes}} from {{suggestion_keys_per_entry}}, so it is a measured part of the package budget, not free metadata. The p99 budget allocates {{request_setup_ms}} to parsing and normalization, {{local_read_ms}} to a local read, {{response_ms}} to response shaping, and leaves {{latency_headroom_ms}} for scheduling variation.</p>
+<p>One process can finish {{process_qps}} of exact lookups, and we plan for {{process_safe_qps}}. Behind a warm edge it sees only {{index_requests_per_process}}. The fleet is sized for the edge going cold: with one process absent, the rest still carry {{surviving_capacity}}, just above the whole {{peak_qps}}.</p>
+<p>{{fig:zone-loss}} shows a zone going down. The router stops sending to it, and the other zones carry the peak.</p>
+<figure data-figure="zone-loss"></figure>
+<p>{{fig:edition-case}} makes the overlap cost and retained rollback target visible.</p>
+<figure data-figure="edition-case"></figure>
+<div class="talk"><p><b>Interviewer:</b> A definition body becomes much larger. Do you still map all of it?</p><p><b>You:</b> Keep keys and promised response fields local, measure the changed package and p99 budget, and reject preparation if the promise no longer fits. Optional media stays outside the lookup path.</p></div>
+<p>What can still go wrong:</p><ul><li>A package can fit alone but not beside a candidate. Never evict the active handle: hold the release, or take one process out of routing at a time and load the new edition alone. The others carry {{surviving_capacity}} meanwhile, but that process loses its quick rollback.</li><li>An edge miss or a handle-cache miss still reads the local indexes, so a cache reset changes work but not correctness. The handle caches and both editions' suggestion keys must fit in {{memory_headroom}}.</li><li>An edge reply can be {{edge_freshness}} old, so a correction reaches every caller only after that. During a canary a caller can also see the prior and candidate editions alternate.</li></ul>
+<p>{{fig:correction}} walks a correction to a caller. The edge answers from its copy until the copy is {{edge_freshness}} old, then rechecks by edition and gets the new reply.</p>
+<figure data-figure="correction"></figure>
+
+<h3>Giving useful suggestions without scans</h3>
+<p>An exact and form miss is not evidence that the spelling is hopeless. {{fig:suggestion}} starts with a misspelt word. For edit distance up to two, the builder stores deletion neighbourhood keys: each word with one or two of its letters taken out. The misspelling and the right word share such a key, so that key nominates the entry; a locale-specific phonetic key also catches sound-alike mistakes. A short prefix can name too many words, and an error in the first letters can miss it entirely.</p>
+<figure data-figure="suggestion"></figure>
+<p>{{fig:candidate-work}} puts the miss work beside the candidate bound.</p>
+<figure data-figure="candidate-work"></figure>
+<p>{{fig:suggestion-options}} compares the alternatives.</p>
+<figure id="suggestion-options"><table class="compare"><thead><tr><th>Compare every entry</th><th>Prefix only</th><th class="picked">Deletion and phonetic keys<span>chosen</span></th></tr></thead><tbody><tr><td>Finds close spellings but grows with the catalogue</td><td>Fast, but short prefixes have too many matches</td><td class="picked">Nominates a bounded union before scoring</td></tr><tr><td>Miss traffic can consume the reader</td><td>An early typo can produce no useful candidate</td><td class="picked">Costs package space and can omit rare alternatives</td></tr></tbody></table><figcaption>Ways to nominate spelling candidates</figcaption></figure>
+<p><b>We choose deletion and phonetic indexes with a bounded union.</b> Each source has a cap, duplicate entry ids are removed, and the scorer examines at most {{suggestion_candidates}}. That makes peak work {{candidate_scores_per_s}}, rather than {{full_scan_scores_per_s}} for exhaustive comparison. The {{suggestion_slots}} limit queue admission; they are not CPU. Suggestions run in their own pool of at most {{suggestion_cores}} of the {{cores}}, at a lower priority than exact lookups. That pool finishes {{suggestion_qps_capacity}} per process against {{suggestion_qps_per_process}} normal misses, or {{suggestion_capacity_headroom}} headroom. Behind a warm edge, exact lookups leave most cores idle. With a cold edge and one process absent, exact lookups need {{cold_exact_cores}} in each process, so the pool gets what is left, its queue fills and suggestions turn unavailable while exact p99 holds.</p>
+<p>{{fig:degradation}} shows where the optional path ends.</p>
+<figure data-figure="degradation"></figure>
+<div class="talk"><p><b>Interviewer:</b> A short unknown input fills the optional-work queue. What reply do you send?</p><p><b>You:</b> Return not found with <code>suggestions: unavailable</code>. Exact and form lookup have already happened, so the reply is correct and the request executor does not wait.</p></div>
+<p>What can still go wrong:</p><ul><li>A source cap can omit a good rare suggestion; record cap and fallback rates by locale before raising it.</li><li>A phonetic rule can be unsuitable for a locale; build and measure it with that locale's edition.</li><li>Candidate-index loss returns <code>suggestions: unavailable</code>, while an ordinary miss returns <code>none</code>.</li></ul>
+
+<h3>Changing editions without stopping reads</h3>
+<p>Replacing live files can expose a partial package. Building indexes on serving processes makes rollout time unpredictable. {{fig:activation}} keeps construction away from readers and requires each process to verify, map and probe a candidate before it is eligible for traffic.</p>
+<figure data-figure="activation"></figure>
+<p>{{fig:rollout-options}} compares the release choices.</p>
+<figure id="rollout-options"><table class="compare"><thead><tr><th>Replace live files</th><th>Build on serving processes</th><th class="picked">Prepare beside the current handle<span>chosen</span></th></tr></thead><tbody><tr><td>Uses less overlap memory</td><td>Moves construction close to serving</td><td class="picked">Verifies bytes before routing changes</td></tr><tr><td>Can expose partial data</td><td>Consumes unpredictable rollout CPU</td><td class="picked">Retains both packages for rollback</td></tr></tbody></table><figcaption>Ways to release an edition</figcaption></figure>
+<p><b>We choose prepared handles and weighted rollout.</b> A request acquires a handle before the process admits it to its read section. Retirement first closes that handle to new acquisitions, then waits for existing readers to drain or reach {{max_request_lifetime}}. The previous prepared package remains mapped for at least {{rollback_window}}, even after its reader count reaches zero, so rollback is a handle-pointer change rather than a rebuild.</p>
+<p>{{fig:retire}} shows a lookup that started before the switch finishing on the edition it acquired, while the next lookup gets the new one.</p>
+<figure data-figure="retire"></figure>
+<div class="talk"><p><b>Interviewer:</b> A prepared process returns malformed responses after activation. How do you limit impact?</p><p><b>You:</b> Give the {{canary_replicas}} candidate process only {{canary_traffic_share}} through router weights, stop expansion on bad edition signals, and change that batch back to the retained prior handle.</p></div>
+<p>{{fig:rollback}} draws both ways back: the quick one while the prior edition is still mapped, and the slower one after {{rollback_window}}.</p>
+<figure data-figure="rollback"></figure>
+<p>What can still go wrong:</p><ul><li>A checksum proves transfer integrity, not semantic correctness; probe lookups and edition-tagged canary errors decide whether to advance.</li><li>A readiness report can become old; route only to fresh reports from the intended zone and edition.</li><li>A zone failure removes both its router and its process; other zones keep their active editions and route through their own healthy edge and router pair.</li><li>A fault found after {{rollback_window}} has no mapped prior package. The prior edition is still whole in the package store, so it goes out again as a new release: prepared, verified and weighted like any other, which takes a preparation, not a pointer change.</li></ul>
+</section>
+
+<section step="5">
+<p>Optional assistance fails before the dictionary answer. The same signals tell us whether to shed suggestions, pause a release or move traffic away from one zone.</p>
+<table class="compare"><thead><tr><th>What breaks first</th><th>How we see it</th><th>What we do</th></tr></thead><tbody><tr><td>Suggestion CPU during miss spikes</td><td>Queue wait and unavailable replies rise while exact p99 stays flat</td><td>Cap optional work and inspect the locale input pattern</td></tr><tr><td>Memory during preparation</td><td>Mapped bytes approach {{process_memory}}</td><td>Hold the release or add capacity</td></tr><tr><td>Bad candidate edition</td><td>Canary responses differ by edition</td><td>Set candidate traffic weight to zero and return to the prior handle</td></tr><tr><td>Zone or edge failure</td><td>Health reports disappear from that zone</td><td>Route other zones independently and retain their active edition</td></tr></tbody></table>
+
+<h3>The trade-offs we made</h3>
+<ul><li><b>Local packages over a remote read store.</b> We reserve {{fleet_memory}} across replicas and {{total_release_memory}} while all prepare, to remove a normal remote read.</li><li><b>Bounded candidate keys over exhaustive comparison.</b> We spend {{suggestion_index_bytes}} and may miss obscure alternatives, instead of {{full_scan_scores_per_s}} at peak.</li><li><b>Retained editions over in-place replacement.</b> We pay {{double_buffer_bytes}} in each prepared process for at least {{rollback_window}} so rollback selects verified bytes.</li><li><b>Short edge freshness over instant corrections.</b> The edge reuses a serialized answer for {{edge_freshness}} at most, then revalidates by edition, so a correction arrives that late but never later.</li></ul>
+
+<h3>What we would watch</h3>
+<p>Watch exact and form hit rates, local p99, candidate caps, unavailable suggestions, edition distribution, preparation time, retained-handle age, mapped bytes and zone health.</p>
+
+<h3>What we would build next</h3>
+<p>Add separately tested locale packs, static audio delivery outside the read path, and independent multi-region package publication.</p>
+</section>

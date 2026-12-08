@@ -1,0 +1,271 @@
+<section step="1">
+<p>A review checker looks like a text classifier, and weak answers start by naming one. The harder fact is that abuse is mostly coordinated: a seller pays a group, a ring trades five-star reviews, a burst lands on one product. The harm is to the rating buyers rely on. And the people the system can hurt, honest reviewers, are the ones the marketplace needs most. So we start from the goal, the unit and the cost of a mistake, then pick a model.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What counts as abuse, and what never does?</p><p><b>Interviewer:</b> Sellers reviewing their own products, paid or traded reviews, and review rings. An honest negative review is never abuse.</p></div>
+<div class="talk"><p><b>You:</b> What can the system do to a review?</p><p><b>Interviewer:</b> Publish it, publish it with a lower weight in the product rating, hold it out of the rating, hide it, or send it to investigators. Banning accounts is a different team.</p></div>
+<div class="talk"><p><b>You:</b> How many reviews, and how fast must we answer?</p><p><b>Interviewer:</b> New reviews arrive at {{reviews_per_day}} on a usual day. A fast score is needed when a review is submitted, within {{submit_budget}}. Finding groups can run in the background.</p></div>
+<div class="talk"><p><b>You:</b> Who looks at uncertain cases?</p><p><b>Interviewer:</b> Investigators finish about {{review_capacity}}, and no more.</p></div>
+<div class="talk"><p><b>You:</b> Can we experiment, and is there a system to beat?</p><p><b>Interviewer:</b> Yes, with a cap on harm to honest reviewers. Today there are a few hand-written rules, and nothing else.</p></div>
+
+<h3>From a trusted rating to a label</h3>
+<p>The goal is said in business words, so the first job is to narrow it into something a model can learn. {{fig:framing}} does this in four levels. The easy label, a buyer report, is worse than it looks, and the label deep dive in step 2 shows why.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>Ratings buyers can trust, with honest reviewers unharmed</td><td>Removing too much hurts the people who write the honest reviews.</td></tr>
+<tr><td>What the model predicts</td><td>For one review, the chance that an investigation or later evidence confirms it as inauthentic. A second output scores the group the review belongs to.</td><td>A chance can be compared with a cost. A yes or no cannot.</td></tr>
+<tr><td>A positive example</td><td>A review confirmed abusive by an investigator, or tied to a seller or payment found in a confirmed ring</td><td>A report or an unhelpful vote is noisy, and rival sellers use both as a weapon.</td></tr>
+<tr class="picked"><td>The action</td><td>Publish, discount, hold, hide or queue, chosen by a policy from the risk, the group score and the room in the queue</td><td>The right action depends on costs and capacity that change, so it is not the label.</td></tr>
+</tbody></table><figcaption>The goal narrowed into a prediction, a label and an action</figcaption></figure>
+
+<h3>How we will know it worked</h3>
+<p>{{fig:metrics}} keeps offline checks apart from the experiment. Offline numbers decide what is worth testing. The experiment decides what ships, and the guardrails are what a launch must not hurt even when the main metric improves.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, capture</td><td>Precision and recall by score band, measured on randomly sampled reviews and not only on cases the old rules chose</td><td>Whether abusive reviews reach a protective action at all</td></tr>
+<tr><td>Offline, harm</td><td>Wrong-removal rate on honest reviews, and recall by tactic and by slice (new reviewers, category, language)</td><td>Where a gain in capture turns into harm, and which tactic is missed</td></tr>
+<tr><td>Offline, probability</td><td>Observed abusive share against predicted risk, by band</td><td>Whether policy can use the score as a chance</td></tr>
+<tr class="picked"><td>Online, main</td><td>Share of product rating weight that comes from confirmed abusive reviews, read at the mature label</td><td>The business goal itself</td></tr>
+<tr><td>Online, guardrails</td><td>Wrong actions on honest reviews under {{wrong_removal_cap_pct}}, appeal overturn rate, honest reviewers' return rate, submit latency, queue age</td><td>That the gain did not come from punishing honest people or slowing the app</td></tr>
+</tbody></table><figcaption>Offline metrics gate the test; the experiment and its guardrails decide the launch</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The numbers decide what is possible, so work them out now.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>Three results shape the design. There are {{average_qps}} on average and {{peak_qps}} at peak, so a fast per-review path is easy. About {{abusive_per_day}} are abusive, yet investigators can look at only {{review_share}} of reviews. And labels are scarce: {{fig:load}} shows the abusive reviews against the cases investigators finish and the small audited sample on a log scale. We are short of labels, not of reviews.</p>
+<figure data-figure="load"></figure>
+<p>We leave out ad fraud, counterfeit listings, account bans, the payment and shipping systems and the investigator tools. We assume they exist, and say where we call or log them.</p>
+</section>
+
+<section step="2">
+<p>A model learns from what was logged, so the logging is part of the design. If a signal is not saved at the moment a review is judged, it cannot be learned from later. The same holds for what the model decided: the old system's choices shape which reviews ever get a label.</p>
+
+<h4>What we log</h4>
+<p>Every submission gets a review id. The decision record holds the exact feature vector the scorer was given, with missing values marked, the score, the action, and the model and policy versions. Verdicts come later from investigators, appeals and ring findings, and join to the record by review id. {{fig:pipeline}} shows the join and the wait for appeals. The group scores written by the background job go into the feature store, so what the scorer was served includes them and we log those values too.</p>
+<figure data-figure="pipeline"></figure>
+
+<h4>The features</h4>
+<p>{{fig:features}} groups them by what they describe. The last column says how fresh each must be, which decides where it is computed.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>Reviewer</td><td>Account age, purchase history, verified purchase, how often and at what hours they review</td><td>History in daily batch; rhythm over the last day at request time</td></tr>
+<tr><td>Review text</td><td>Length, overlap with other reviews, signals of generated text, rating against the sentiment of the words</td><td>At submission, from the text itself</td></tr>
+<tr><td>Product and seller</td><td>Rating jump, reviews in the last hour, ties between the seller and the reviewer</td><td>Daily batch, plus fast counts from a stream for the last hour</td></tr>
+<tr><td>Group</td><td>Shared device, payment or address, and the score of the cluster the review sits in</td><td>By a background job, updated within minutes for hot products</td></tr>
+<tr><td>Context</td><td>Surface, language, device</td><td>At request time</td></tr>
+</tbody></table><figcaption>Features by what they describe and how fresh they must be</figcaption></figure>
+<p>One rule keeps training honest. The scorer logs the values it actually used, under the review id, and {{fig:example}} is built from that log. If we looked features up later, a product's burst count would include reviews that arrived after this one, and the model would learn from the future. Rebuilding the values for that moment is better but still weaker: it runs through different code, and a default or a stale cache at serving never appears in training. So we keep what was served, and a daily check compares a sample of logged vectors with a fresh computation, to catch the two drifting apart.</p>
+<figure data-figure="example"></figure>
+
+<h4>How big is the labelled set?</h4>
+<p>The decision log grows by {{event_bytes_per_day}}, but almost none of it has a label. Only reviewed or randomly sampled rows do. Investigators finish {{review_capacity}}, and a small part of that capacity goes to the audited sample, about {{audit_per_day}}. The queue gives about {{queue_positives_per_day}} confirmed positives, and the audit adds only {{audit_positives_per_day}}. So training rows are the reviewed and audited ones, about {{labeled_rows_per_day}}. The unreviewed majority is not counted as negative. Nobody looked at it.</p>
+
+<h3>What is a trustworthy abuse label?</h3>
+<p>The label is the most important choice here, because the model will become good at whatever it is told. {{fig:labels}} judges two reviews two ways. A negative review of a good product draws many reports from a rival's helpers. A glowing review from a three-day-old account draws none, because the ring that wrote it does not report itself.</p>
+<figure data-figure="labels"></figure>
+
+<h4>Option 1: buyer reports and unhelpful votes</h4>
+<p>Plentiful and immediate. But rival sellers can flood an honest competitor's review with reports, and rings never report their own. The model learns who is reported, not who is abusive.</p>
+
+<h4>Option 2: only what the old rules sent to investigators</h4>
+<p>These labels are good, but they are chosen. {{fig:bias}} shows the effect: reviews that hit an old rule get a verdict, and the rest almost never do. A model trained on them learns to repeat the rules, and cannot learn about abuse the rules never flagged.</p>
+<figure data-figure="bias"></figure>
+
+<h4>Option 3: investigated verdicts plus a randomly audited sample, weighted</h4>
+<p>Verdicts from investigators are the main label. In addition, a randomly chosen {{audit_pct}} of all submitted reviews, whatever action they got, goes to investigators whatever the model thinks. The chance of being picked is logged, and each audited row is weighted by one over that chance when training and when measuring. These rows are the only ones not shaped by the old system, so they anchor precision, recall and calibration. A second slice is drawn at random from the reviews the policy discounted, held or hid, at a higher rate and with its chance logged. Without it a hidden review gets a verdict only if its writer appeals, so nothing would say how many hides were wrong. The second slice is sized to fit the margin of {{queue_margin}} that is left once the audit and the routing target are counted, so it never crowds out the queue.</p>
+<p>{{fig:label-options}} compares the plans.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Label plan</th><th>Plentiful</th><th>Matches the goal</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Buyer reports</td><td>Very</td><td>Poorly</td><td>Rivals use it as a weapon; rings stay silent</td></tr>
+<tr><td>Old-rule cases only</td><td>Some</td><td>Well, for what the rules catch</td><td>The model learns the rules</td></tr>
+<tr class="picked"><td>Investigated plus audited, weighted</td><td>About {{labeled_rows_per_day}}</td><td>Well</td><td>Few audited positives, and verdicts that settle late</td></tr>
+</tbody></table><figcaption>Three label plans and what each costs</figcaption></figure>
+<p><b>We choose</b> investigated verdicts plus the audited sample with weights. A verdict is not final at once. It becomes final after {{label_wait_days}}, because appeals and later ring findings can reverse it. We do not hold back every example for that. Only a hidden review can be appealed, so a verdict on any other review trains the review label as soon as it is given, and a hide trains once its appeal is settled or its window closes. The group label, which needs ring findings, waits the full time and is recut as findings arrive. An appeal that overturns a verdict is stored as a new label version, never a rewrite of the old record. Confirmed rings spread a label to their member accounts, and those rows are marked propagated, so we can report them apart. A propagated label came from the very cluster that the group score describes, so those rows never measure the group detector, and they train the review model with the cluster score masked; otherwise the detector would grade its own finds.</p>
+<div class="talk"><p><b>Interviewer:</b> Two investigators disagree about the same review. What do you train on?</p><p><b>You:</b> We measure agreement on a small double-checked sample first. Where it is low, the tactic is hard to judge, so we mark those rows, give them less weight and send them to a third look.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li>The audit finds only {{audit_positives_per_day}} positives, so a rare tactic can have too few audited examples to measure. Several weeks are pooled, which makes the estimate slower.</li>
+<li>A weight of one over a tiny chance makes a single audited positive count for thousands. We cap weights and report the effective sample size.</li>
+<li>Investigators can be fooled by a careful seller, so a clean verdict means we found nothing, not that nothing is there.</li>
+<li>Propagated labels can wrongly mark a member who only bought once from a seller. Appeals correct this, but only for those who appeal.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. The serving path judges one review inside {{submit_budget}}. The learning path learns, and finds groups, on its own schedule from what the serving path did. The two meet in the feature store, the decision log and the model registry.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Deciding one submitted review</h4>
+<p>{{fig:serve}} follows one review at {{peak_qps}} at peak. The API reads features in one batch, the model returns a risk, and the policy chooses an action. The decision is written durably before any reply, and the rating service takes its weight from that same record.</p>
+<figure data-figure="serve"></figure>
+
+<h4>Learning from verdicts</h4>
+<p>{{fig:learn}} is the slow half. A second clock runs beside it that the flow leaves out: the group detector reads the decision log in the background and writes cluster scores to the feature store within minutes for hot products, and each night it recomputes the quieter ones.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>The submit path has {{submit_budget}}. {{fig:budget}} shows how we spend it. The p99 stage budgets sum to {{decision_ms}}, leaving {{decision_headroom}} for the network, the API and the tail. Quantiles do not add into a guaranteed total, so we measure the whole path at peak.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Stage</th><th>Budget</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Feature read</td><td>{{feature_budget}}</td><td>One batched read from memory, including group scores written earlier</td></tr>
+<tr class="picked"><td>Scoring</td><td>{{model_budget}}</td><td>A bounded tree ensemble over one vector</td></tr>
+<tr><td>Policy and durable commit</td><td>{{policy_budget}}</td><td>A few rules over a short list, then one write</td></tr>
+<tr><td>Everything else</td><td>{{decision_headroom}}</td><td>Network, API and variation</td></tr>
+</tbody></table><figcaption>How one submission's time is shared</figcaption></figure>
+
+<h4>Start with a baseline</h4>
+<p>Before any model there is one that needs no training: a few rules. Only verified purchases count toward the rating, a cap on reviews per product per hour, and no reviews from accounts the seller owns. It is the fallback when the model or the feature store is down, and every later model must beat it in an experiment. It misses anything the rules do not name, which is why it is not the answer.</p>
+
+<h3>Why groups, and how to afford them</h3>
+<p>One review alone often looks fine. The abuse shows when reviews are put side by side: the same device, the same payment, near-identical wording, a burst on one product. So we need a group stage. The danger is cost. {{fig:funnel}} shows the sum. Comparing every review in a {{graph_window_days}} window with every other is {{all_pairs}}. At the cost of one comparison that is {{all_pair_core_s}}, which would take {{all_pair_cores}} to finish inside {{graph_job_hours}}. That is not a plan.</p>
+<figure data-figure="funnel"></figure>
+<p>So we cut the pairs before any model. Each review is indexed by the keys it shares with others: product, device, payment, address and near-duplicate text. Only reviews that share a key become a candidate pair, about {{candidates_per_review}} for each review. That is {{candidate_pairs_per_day}} to compare, or {{candidate_core_s}}, which {{candidate_cores}} can finish inside the job time. Real jobs cost more because of the joins and the hot keys, so we plan a generous multiple of that floor and cap how many pairs one popular key can produce. Candidate pairs are grouped into clusters, and a small tree model scores each cluster on features such as size, how many accounts share a device, how tight the timing is and how many members are new. Each review gets its cluster's score back as a feature.</p>
+
+<h4>Option 1: score every pair</h4>
+<p>The most thorough approach, and impossible at this size.</p>
+<h4>Option 2: rules only on shared keys</h4>
+<p>Flag any two reviews from one device. Cheap, but a family or a shared office is flagged, and a ring that spreads over many devices is missed.</p>
+<h4>Option 3: keyed candidates, clusters and a small tree model</h4>
+<p>The keys are cheap lookups that discard almost all pairs. The tree model weighs the evidence in a cluster, so one shared device alone is not enough.</p>
+<p>{{fig:model-options}} compares them, and adds the choice for the per-review score.</p>
+<figure id="model-options"><table class="compare">
+<thead><tr><th>Approach</th><th>Cost</th><th>Finds</th><th>Misses</th></tr></thead>
+<tbody>
+<tr><td>Every pair, one big model</td><td>{{all_pair_cores}} for the job</td><td>Everything in theory</td><td>The job time</td></tr>
+<tr><td>Hand rules on shared keys</td><td>Tiny</td><td>The obvious</td><td>Rings that spread keys, and false alarms on families</td></tr>
+<tr class="picked"><td>Keyed candidates, clusters, small trees</td><td>{{candidate_cores}} floor</td><td>Rings and bursts, with some context</td><td>Rings that share no key at all</td></tr>
+</tbody></table><figcaption>Ways to find groups of linked reviews</figcaption></figure>
+<p><b>We choose</b> keyed candidates with a small tree model per cluster. For the per-review score we compare the rules baseline, logistic regression and gradient-boosted trees. Logistic regression is a quick, calibrated second baseline, but it needs hand-made interactions between account age, rhythm and text. Gradient-boosted trees handle mixed tabular features and missing values, work with few labels and fit inside {{model_budget}}. A neural text model could find more in the words, but needs far more labels than {{labeled_rows_per_day}} and costs more per review, so it would be tried later and kept only if it adds recall in an experiment. The per-review model runs first, at submission, and the group pass second, so a review is never waiting on the group job.</p>
+<div class="talk"><p><b>Interviewer:</b> A hot product gets thousands of reviews in an hour. What happens to the cost?</p><p><b>You:</b> Its shared keys would make many pairs. We cap pairs per key and sample inside a very large cluster, then score the cluster as one group and flag the product for investigators instead of comparing every pair.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li>A ring that uses fresh devices, new payments and no shared address leaves no key, and the group stage never sees it. Only the per-review model and the audit can catch it.</li>
+<li>Capping pairs per key loses some links inside very large clusters.</li>
+<li>Cluster scores arrive minutes after the review, so the first decision at submission may not have them. When a cluster's score changes band, the group job asks the Review API to decide again for each member with the new vector. That second decision is logged under the same review id with its own version, the rating service takes the new weight, and a training row uses the vector of the decision it judges. A slow ring is still published at full weight until its cluster forms.</li>
+</ul>
+<p>{{fig:redecide}} shows that second decision for one review whose cluster was found after it was published.</p>
+<figure data-figure="redecide"></figure>
+
+<h3>Who turns a risk into an action?</h3>
+<p>The scorer returns a chance. What happens to the review is a policy, with a cost on each side. {{fig:heads}} shows what feeds it: the per-review risk, the group score and the room left in the queue. The group score already enters the review model as a feature, so the policy does not add it to the risk a second time: the risk alone picks the band, and the group score decides only whether a whole cluster goes to investigators as one case. {{fig:bands}} shows four scores and what each action does to an abusive review and to an honest one.</p>
+<figure data-figure="heads"></figure>
+<figure data-figure="bands"></figure>
+<p>Each side of the choice has a price. A missed abusive review keeps skewing the rating, and a hidden honest review costs the reviewer's trust and may cost the marketplace that person. The cost to an honest reviewer is larger than the cost of one missed fake, so a policy owner sets the cuts by two limits: wrong actions on honest reviews stay under {{wrong_removal_cap_pct}}, which is at most {{wrong_cap_per_day}} wrongly acted on, and the queue stays under {{review_target}}.</p>
+
+<h4>Option 1: hide above one threshold</h4>
+<p>Simple, and every mistake is a deleted honest review with no way back.</p>
+<h4>Option 2: only discount the weight</h4>
+<p>Gentle, but a ring's reviews still show on the page and still count for something.</p>
+<h4>Option 3: bands, with a discount before a hide, and an appeal path</h4>
+<p>Low scores publish. The next band publishes with less weight in the rating. The next holds the review out of the rating and queues it, only if there is room. Only the highest band hides, and a hidden review has an appeal path to an investigator. Hard rules, such as a seller reviewing their own product, override the score.</p>
+<p>{{fig:appeal}} follows one hidden review through its appeal. The overturn is a new label version, and the review shows again.</p>
+<figure data-figure="appeal"></figure>
+<figure id="policy-options"><table class="compare">
+<thead><tr><th>Policy</th><th>Harm to honest reviews</th><th>Effect on the rating</th><th>Capacity</th></tr></thead>
+<tbody>
+<tr><td>One hide threshold</td><td>Every mistake is final</td><td>Strong</td><td>No queue bound</td></tr>
+<tr><td>Discount only</td><td>Small</td><td>Weak, ring reviews stay visible</td><td>No queue needed</td></tr>
+<tr class="picked"><td>Bands with discount, hold, hide and appeal</td><td>Mistakes in middle bands are reversible</td><td>Strong where evidence is strong</td><td>Queue kept under {{review_target}}</td></tr>
+</tbody></table><figcaption>Three ways to turn a risk into what happens to a review</figcaption></figure>
+<p><b>We choose</b> bands with a discount before a hide. A wrong discount costs an honest review a little weight, while a wrong hide costs it its place, so only strong evidence hides. The score is used as a chance, so it is calibrated on a later audit-weighted slice and checked again after the audited rows are resampled. If calibration slips in a band, the cuts are not trusted until it is fixed. Cuts and costs change only by a reviewed policy version, with before-and-after action rates by slice.</p>
+<div class="talk"><p><b>Interviewer:</b> The queue is full by midday. What happens to the hold band?</p><p><b>You:</b> The admission cut rises so the cases that remain are the ones with most rating weight at stake. The rest keep a discounted weight and are published, and we alert on queue age and the share routed.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li>The wrong-removal rate is measured on a small sample. Of the {{audit_per_day}} audited, only about {{audit_wrong_at_cap}} would be honest reviews wrongly acted on if we sat at the cap, too few to read in a week. The slice drawn from acted-on reviews, weighted by its chance, gives most of the evidence; we read the upper bound of the estimate, not its middle, over several weeks, and use appeal overturns as the faster, though biased, signal.</li>
+<li>Only reviewers who see a hide can appeal, so overturns undercount silent harm.</li>
+<li>A seller who learns the cuts can aim just under them. Rate limits on probing and rotating rules help, but a cut that never changes can be found.</li>
+<li>Held reviews wait for investigators, so honest reviews can be late. We cap the wait with a default of publishing at a discounted weight.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A new model passes two gates. Offline, on data it never trained on, it must beat the serving model. Online, in an experiment, it must improve the main metric without breaking the guardrails. {{fig:gates}} lists what each gate checks. A routine refresh of the same features and policy uses the shorter path. A new feature, label or action policy changes what future data will contain, so it needs the full experiment.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>What must hold</th><th>Why it comes here</th></tr></thead>
+<tbody>
+<tr><td>Data contract</td><td>A replay of sampled reviews matches the served vectors, defaults and feature versions</td><td>A strong metric on mismatched inputs is no evidence.</td></tr>
+<tr><td>Time-split offline test</td><td>Audit-weighted recall by tactic, wrong-removal rate and calibration hold or improve, and the newest ring families are held out</td><td>Tests a later period and an unseen family, not shuffled copies of the past.</td></tr>
+<tr><td>Shadow scoring for a week</td><td>Score and band movement, missing values and latency are understood without changing any review</td><td>Finds serving failures and surprising action shifts safely.</td></tr>
+<tr><td>Ramp with a control</td><td>Guardrails hold while mature verdicts accumulate</td><td>Measures real treatment of real reviews.</td></tr>
+<tr class="picked"><td>Full experiment, new feature or policy</td><td>Abusive rating weight falls at the mature label and no guardrail breaks</td><td>The final result arrives late, so release stays reversible.</td></tr>
+</tbody></table><figcaption>Gates for a refresh or a new policy</figcaption></figure>
+
+<h4>How offline numbers mislead</h4>
+<p>Offline sets are built from what the old system chose to look at, so recall measured on investigated cases mostly measures agreement with the old rules. We therefore report recall on the audited slice, weighted by chance, beside it. An average can also hide a loss: recall can rise overall while a new tactic or a small category gets worse, so every gate is read by tactic and slice. Shadow scoring never queues a case or changes a weight.</p>
+
+<h3>How do we evaluate against sellers who adapt?</h3>
+<p>Rings change tactics when a tactic stops working, and one ring touches many products. That breaks the usual experiment: if we split by review, one ring has reviews in both arms and the arms interfere. {{fig:experiment}} lays the test against the label wait on one axis of days.</p>
+<figure data-figure="experiment"></figure>
+
+<h4>Option 1: one offline score on a random split</h4>
+<p>Fast, but near-copies of one ring land on both sides, so the test remembers the ring instead of judging the model.</p>
+<h4>Option 2: a time split with one average</h4>
+<p>Better against leakage, but an average hides a tactic the model never learned.</p>
+<h4>Option 3: time and ring-family splits, then a test split by product cluster</h4>
+<p>Hold out the newest mature ring families and gate by tactic. For the live test, assign whole product clusters, found from shared sellers and rings, to the new policy or to the old one, by a stable hash drawn once, so nothing moves between arms. Keep {{control_pct}} of eligible traffic on the old policy. The test runs {{experiment_days}} because rings adapt slowly and the label needs time: a review entering on the first day settles only after {{label_wait_days}}, and the last reviews settle later still, so the main metric is read after the test ends plus that wait.</p>
+<figure id="eval-options"><table class="compare">
+<thead><tr><th>Evaluation plan</th><th>Evidence</th><th>What it misses</th><th>Release decision</th></tr></thead>
+<tbody>
+<tr><td>Random offline split</td><td>Fast historical score</td><td>Related reviews leak across the split</td><td>Never enough</td></tr>
+<tr><td>Time split, one average</td><td>Later mature verdicts</td><td>Harm in one tactic or slice</td><td>An offline gate only</td></tr>
+<tr class="picked"><td>Family splits, shadow, product-cluster test</td><td>A week of shadow, and about {{experiment_reviews}} in the control</td><td>Tactics that start after the test</td><td>A reversible, guarded rollout</td></tr>
+</tbody></table><figcaption>Three ways to test a policy against adaptive sellers</figcaption></figure>
+<p><b>We choose</b> the third. The control holds about {{experiment_abusive}} that are abusive if all traffic is eligible, but that count is not power. Investigator cases are chosen by each arm's own policy, so only audited rows are judged the same way in both arms, and the main metric is read on them: about {{experiment_audit_abusive}} audited abusive reviews in the control. That is enough to see a large change, not a small one, so a small expected gain is read over a second test period rather than claimed from this one. Clustering by product group means the effective sample is the number of clusters, not the number of reviews, so duration is set by clusters, mature verdicts and a detectable difference that we state beforehand. The test stops early if wrong actions on honest reviews exceed {{wrong_removal_cap_pct}}, if appeals jump, or if the action rate moves and nobody can say why.</p>
+<div class="talk"><p><b>Interviewer:</b> The new model removes a lot more abusive weight offline, but honest reviewers return less in the test. Do you ship?</p><p><b>You:</b> No. That is a guardrail. I look at which band and slice caused it, roll back the policy change if needed, and keep the model in shadow until the harm is understood.</p></div>
+<h4>What can still go wrong</h4>
+<ul>
+<li>A test cannot see a tactic that begins after it ends. A longer run covers more shapes, but not the future.</li>
+<li>Product clusters can still be linked through an account that sells in two clusters, so some interference stays. We track how many clusters share accounts.</li>
+<li>The control keeps receiving the old policy's mistakes for {{experiment_days}}, so the share is capped and the loss is budgeted.</li>
+<li>The main metric needs mature verdicts, so a ramp decision is provisional until they arrive.</li>
+<li>Sellers who meet the new policy can move their rings to products in the control, which makes the new arm look better than it is. We compare abusive volume in the control with its level before the test, and treat a rise as interference, not as a win.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Serving is where the model meets sellers who read the page and react. Nothing crashes when this goes wrong. The numbers sag. The rule for the whole service is one order: read signals, score, apply hard rules and the queue snapshot, commit one decision durably, then reply. A retry with the same review id returns the recorded action and spends no queue room twice. A new model never overwrites the old one, so rollback is a pointer change. {{fig:shift}} shows one familiar tactic and a changed one, and what moves first.</p>
+<figure data-figure="shift"></figure>
+<p>{{fig:breaks}} is the operating plan. The loop to remember: when a tactic is removed it vanishes from fresh data, and a model retrained weekly on that data slowly forgets it. We keep old ring families as a fixed test set, and sellers return to them if we stop checking.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks or drifts first</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>A tactic changes: generated text, slow trickles, aged accounts</td><td>Text overlap, hourly volume and near-threshold counts, daily; audit positive rate, weekly</td><td>Refresh the model, add the tactic to the fixed test set, and send more of the band to investigators.</td></tr>
+<tr><td>Features go missing or stale</td><td>Share of requests with defaults, by feature, and submit latency</td><td>Use the tested missing-value path or the rules baseline, and never hide on a timeout alone.</td></tr>
+<tr><td>Calibration slips</td><td>Observed abusive share by band on audited rows, weekly</td><td>Recalibrate on the newest slice, then review the cuts before changing actions.</td></tr>
+<tr><td>Queue exceeds capacity</td><td>Queue age and the share routed, against {{review_target}}</td><td>Raise the admission cut and publish with a discounted weight.</td></tr>
+<tr><td>Honest reviewers are hurt</td><td>Appeal overturn rate and the audited wrong-removal rate, against {{wrong_removal_cap_pct}}</td><td>Pause the policy change, inspect the band and slice, and restore the old version.</td></tr>
+</tbody></table><figcaption>What fails quietly, how it shows and the first response</figcaption></figure>
+<p>Three of those responses are worth drawing. {{fig:fallback}} shows a review at peak when the feature store is slow, and then when the model is down too: the review is scored with its gaps marked, or the rules decide alone, and nothing is hidden for the outage. {{fig:queue-full}} shows a full queue: a review in the hold band is published at a discounted weight, the same review sent again gets its recorded action back without spending queue room twice, and a held review that waits too long is published at a discounted weight. {{fig:rollback}} shows why rolling back is quick: the old model was never overwritten, so the pointer just moves back.</p>
+<figure data-figure="fallback"></figure>
+<figure data-figure="queue-full"></figure>
+<figure data-figure="rollback"></figure>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We wait for settled verdicts and accept slower learning, because a fast but wrong label teaches the wrong thing.</li>
+<li>We spend investigator time on a random audit instead of only on the likeliest cases, accepting fewer confirmed catches today for honest measurement.</li>
+<li>We discount before we hide, accepting that some abusive reviews keep a little weight for a while.</li>
+<li>We retrain weekly rather than continuously, accepting a lag that fresh features and the group job make up for.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>The share of rating weight from confirmed abusive reviews, once verdicts mature.</li>
+<li>Wrong actions on honest reviews, appeal overturns and honest reviewers' return rate.</li>
+<li>Action rates, score bands and text and volume features, daily.</li>
+<li>Queue age, and the agreement rate on double-checked cases.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A text model for generated reviews, tried only if it adds recall in an experiment.</li>
+<li>Signals from outside the platform, such as offers to pay for reviews, once their privacy terms are cleared.</li>
+<li>Faster verdicts for rings, by letting investigators confirm a whole cluster at once.</li>
+</ul>
+</section>

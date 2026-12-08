@@ -1,0 +1,65 @@
+--- a/src/models/product.js
++++ b/src/models/product.js
+@@ -19,7 +19,6 @@
+     this.categoryId = category.id;
+     this.category = category;
+     this.priceCents = priceCents;
+-    this.active = active;
+   }
+ }
+ 
+--- a/src/repositories/categories.js
++++ b/src/repositories/categories.js
+@@ -12,18 +12,19 @@
+     return this.table.where().sort(byName).map((row) => new Category(row));
+   }
+ 
+-  async byId(id) {
+-    const row = this.table.get(id);
+-    return row && new Category(row);
+-  }
+-
+-  /** How many products each category has on sale, by category id; a category with none is left out. */
+-  async activeProductCounts() {
++  /** Every category by name, each with how many of its products are on sale: `[{category, productCount}]`. */
++  async withProductCounts() {
+     const counts = new Map();
+     for (const product of this.products.where((p) => p.active)) {
+       counts.set(product.categoryId, (counts.get(product.categoryId) ?? 0) + 1);
+     }
+-    return counts;
++    return this.table.where((row) => counts.has(row.id)).sort(byName)
++      .map((row) => ({ category: new Category(row), productCount: counts.get(row.id) }));
++  }
++
++  async byId(id) {
++    const row = this.table.get(id);
++    return row && new Category(row);
+   }
+ }
+ 
+--- a/src/routes/catalog.js
++++ b/src/routes/catalog.js
+@@ -22,7 +22,7 @@
+     })
+     .post(jsonBody, async (req, res) => {
+       const data = validate(newProductForm, readBody(req));
+-      res.status(201).json(await catalogService.create(data));
++      res.json(await catalogService.create(data));
+     })
+     .all(methodNotAllowed('GET', 'POST'));
+ 
+--- a/src/services/catalog.js
++++ b/src/services/catalog.js
+@@ -9,9 +9,8 @@
+   }
+ 
+   async listCategories() {
+-    const counts = await this.categories.activeProductCounts();
+-    return (await this.categories.allByName())
+-      .map((c) => ({ id: c.id, name: c.name, productCount: counts.get(c.id) ?? 0 }));
++    return (await this.categories.withProductCounts())
++      .map(({ category, productCount }) => ({ id: category.id, name: category.name, productCount }));
+   }
+ 
+   /** Products on sale by name, with how many of each can still be ordered. */

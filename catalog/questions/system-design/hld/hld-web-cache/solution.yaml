@@ -1,0 +1,83 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_qps, label: Peak browser requests, value: 5000000, unit: requests/s}
+    - {id: cacheable_pct, label: Share of requests that are public and cacheable, value: 90, unit: '%'}
+    - {id: edge_hit_pct, label: Edge hit rate for cacheable requests, value: 90, unit: '%'}
+    - {id: regional_hit_pct, label: Regional hit rate for edge misses, value: 50, unit: '%'}
+    - {id: viral_qps, label: Requests for one viral product page, value: 50000, unit: requests/s}
+    - {id: render_s, label: Origin time to render one page, value: 0.2, unit: s}
+    - {id: page_bytes, label: Average compressed public page object, value: 60000, unit: bytes}
+    - {id: hot_variants, label: Hot public page variants kept in the cache, value: 10000000, unit: variants}
+    - {id: price_fragments, label: Active price and stock fragments, value: 1000000, unit: fragments}
+    - {id: price_ttl_s, label: Maximum age for price and stock, value: 30, unit: s}
+    - {id: shell_ttl_s, label: Fresh lifetime for a product shell, value: 300, unit: s}
+    - {id: shell_stale_s, label: Extra stale lifetime for a product shell, value: 60, unit: s}
+    - {id: expiry_jitter_pct, label: Random spread applied to expiry, value: 10, unit: '%'}
+    - {id: catalog_changes_day, label: Catalog changes that publish an invalidation, value: 100000, unit: changes/day}
+    - {id: invalidation_bytes, label: Bytes in one invalidation event, value: 200, unit: bytes}
+    - {id: regional_memory, label: Memory in one regional cache machine, value: 64000000000, unit: bytes}
+    - {id: node_qps, label: Requests one cache machine serves with headroom, value: 250000, unit: requests/s}
+    - {id: node_egress_bps, label: Usable egress from one cache machine, value: 12500000000, unit: bytes/s}
+    - {id: edge_sites, label: Edge sites that each retain a hot copy, value: 3, unit: sites}
+    - {id: cache_target_pct, label: Planned cache memory occupancy, value: 70, unit: '%'}
+    - {id: follower_wait_s, label: Follower wait budget after a cold miss, value: 0.5, unit: s}
+    - {id: refresh_lease_s, label: Maximum refresh ownership time, value: 0.5, unit: s}
+    - {id: refresh_ahead_pct, label: Portion of a fresh lifetime before refresh ahead starts, value: 80, unit: '%'}
+    - {id: purge_objective_s, label: Target commit-to-purge delay, value: 5, unit: s}
+    - {id: product_render_qps, label: Renders per second the origin's data shard serves for one product, value: 2000, unit: requests/s}
+  formulas:
+    - {id: cacheable_qps, label: Cacheable requests at peak, formula: peak_qps * cacheable_pct / 100, unit: requests/s}
+    - {id: uncacheable_qps, label: Requests that must bypass the shared cache, formula: peak_qps * (100 - cacheable_pct) / 100, unit: requests/s}
+    - {id: edge_hits, label: Edge hits at peak, formula: cacheable_qps * edge_hit_pct / 100, unit: requests/s}
+    - {id: edge_misses, label: Requests reaching regional cache, formula: cacheable_qps * (100 - edge_hit_pct) / 100, unit: requests/s}
+    - {id: regional_hits, label: Regional hits at peak, formula: edge_misses * regional_hit_pct / 100, unit: requests/s}
+    - {id: cache_misses, label: Cacheable misses reaching origin, formula: edge_misses * (100 - regional_hit_pct) / 100, unit: requests/s}
+    - {id: origin_qps, label: Origin requests at peak with the cache, formula: uncacheable_qps + cache_misses, unit: requests/s}
+    - {id: shielding_factor, label: Peak origin reduction from the cache, formula: peak_qps / origin_qps, unit: x}
+    - {id: uncacheable_origin_pct, label: Share of origin peak that bypasses cache, formula: uncacheable_qps * 100 / origin_qps, unit: '%'}
+    - {id: viral_misses, label: Concurrent origin renders after one viral expiry, formula: viral_qps * render_s, unit: renders}
+    - {id: hot_bytes, label: Storage for one copy of the hot public variants, formula: hot_variants * page_bytes, unit: bytes}
+    - {id: edge_memory_nodes, label: Edge machines per site for one hot copy at target occupancy, formula: ceil(hot_bytes / (regional_memory * cache_target_pct / 100)), unit: machines}
+    - {id: edge_request_nodes, label: 'Edge machines per site for request capacity, private requests included', formula: ceil(peak_qps / edge_sites / node_qps), unit: machines}
+    - {id: edge_bandwidth_nodes, label: 'Edge machines per site for egress capacity, private responses included', formula: ceil(peak_qps * page_bytes / edge_sites / node_egress_bps), unit: machines}
+    - {id: edge_nodes_per_site, label: Edge machines per site with one spare, formula: 'max(edge_memory_nodes, edge_request_nodes, edge_bandwidth_nodes) + 1', unit: machines}
+    - {id: regional_memory_nodes, label: Regional machines for one hot copy at target occupancy, formula: ceil(hot_bytes / (regional_memory * cache_target_pct / 100)), unit: machines}
+    - {id: regional_request_nodes, label: Regional machines for edge misses and passing private requests, formula: ceil((edge_misses + uncacheable_qps) / node_qps), unit: machines}
+    - {id: regional_bandwidth_nodes, label: 'Regional machines for egress to edges, private responses included', formula: ceil((edge_misses + uncacheable_qps) * page_bytes / node_egress_bps), unit: machines}
+    - {id: regional_cache_nodes, label: Regional cache machines with one spare, formula: 'max(regional_memory_nodes, regional_request_nodes, regional_bandwidth_nodes) + 1', unit: machines}
+    - {id: cache_nodes, label: Total cache machines across edge and regional layers, formula: edge_nodes_per_site * edge_sites + regional_cache_nodes, unit: machines}
+    - {id: price_refresh_qps, label: Price fragment refreshes per second when each is refreshed once per age, formula: price_fragments / price_ttl_s, unit: refreshes/s}
+    - {id: expiry_jitter_s, label: Random expiry spread for a price fragment, formula: price_ttl_s * expiry_jitter_pct / 100, unit: s}
+    - {id: invalidation_bytes_day, label: Invalidation event bytes per day, formula: catalog_changes_day * invalidation_bytes, unit: bytes/day}
+    - {id: invalidation_qps, label: Average invalidation events per second, formula: catalog_changes_day / DAY, unit: events/s}
+    - {id: shell_lifetime_s, label: Longest time a shell may be served, formula: shell_ttl_s + shell_stale_s, unit: s}
+    - {id: short_page_refresh_qps, label: Page refreshes per second if every shell used the price age, formula: hot_variants / price_ttl_s, unit: refreshes/s}
+    - {id: shell_refresh_ahead_s, label: Shell age when refresh ahead starts, formula: shell_ttl_s * refresh_ahead_pct / 100, unit: s}
+    - {id: price_refresh_ahead_s, label: Price age when refresh ahead starts, formula: price_ttl_s * refresh_ahead_pct / 100, unit: s}
+    - {id: follower_queue, label: Followers waiting for one viral refresh, formula: viral_qps * follower_wait_s, unit: requests}
+    - {id: viral_over_product, label: Viral fetches against what one product's data shard serves, formula: viral_qps / product_render_qps, unit: x}
+    - {id: planned_cache_bytes, label: Memory usable at planned occupancy, formula: cache_nodes * regional_memory * cache_target_pct / 100, unit: bytes}
+    - {id: node_loss_qps, label: Requests on each edge survivor after one node loss at a site, formula: peak_qps / edge_sites / (edge_nodes_per_site - 1), unit: requests/s}
+rubric:
+  strong:
+    - Separates public response classes from authenticated and purchase paths before proposing a cache
+    - Uses per-layer hit-rate arithmetic to size origin protection and each cache fleet by requests, bytes, and egress
+    - Gives price and stock their own bounded-age policy instead of applying one page lifetime everywhere
+    - Coalesces a cold key so a viral expiry creates one refresh rather than a herd of origin renders
+    - Commits a change before publishing an idempotent tag invalidation, and uses expiry as the repair path
+    - Defines a safe cache key and refuses unsafe methods, headers, range responses, and error responses
+  weak:
+    - Caches every successful response by URL without deciding what public means
+    - Claims a long lifetime is adequate for price or stock after a known change
+    - Lets every request on an expired viral page call the origin
+    - Treats a purge delivery as perfect and has no bounded repair for a missed event
+    - Uses a cache response as authority for checkout or a stock reservation
+commonMistakes:
+  - Applying one time to live to a whole product page even though its parts have different freshness needs
+  - Caching a response that varies by a raw cookie or carries a session header
+  - Refreshing every expired request independently and overwhelming the origin on a hot key
+  - Publishing an invalidation before the authoritative write commits
+  - Letting an old refresh overwrite a newer purged representation
+  - Caching fallback errors long enough to turn a brief origin incident into a longer outage
+vocabulary: [cache key, cache control, freshness lifetime, stale window, conditional request, ETag, invalidation tag, purge, request coalescing, cache stampede, surrogate key, revalidation, no-store, cache status]

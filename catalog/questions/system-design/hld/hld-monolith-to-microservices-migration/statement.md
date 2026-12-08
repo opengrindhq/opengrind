@@ -1,0 +1,3 @@
+Design a plan and platform for moving a large, single-codebase application into a set of independently deployed services without stopping the business. Customers keep ordering and paying while the work happens. Each service must eventually own its own data, and the old application must be retired piece by piece rather than replaced in one risky cutover.
+
+The data is the hardest part, because years of records live in one shared database with tables that many features depend on. Walk me through how you would choose the first boundary to extract, how traffic and writes are routed between the old system and the new services during the transition, how data is copied and kept consistent at scale, and how you would roll back safely if a service misbehaves.

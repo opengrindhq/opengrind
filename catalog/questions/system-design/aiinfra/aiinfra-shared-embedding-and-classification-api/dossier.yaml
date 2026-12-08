@@ -1,0 +1,312 @@
+schema: 1
+scale:
+  - >-
+    About {{req_day}} interactive calls across all teams, averaging {{req_tokens}} of input, so {{interactive_tok_day}}, and {{peak_tok_s}} at the peak of {{peak_factor}} the average. At night interactive load falls to {{trough_level}} of its peak.
+  - >-
+    Nightly jobs bring {{bulk_tokens}}, documents averaging {{doc_tokens}}, due within a night window of {{night_h}}. Embedding every stored corpus again would be {{corpus_tokens}}.
+  - >-
+    The encoder has {{layers}} of hidden size {{d_model}}, with about {{weight_factor}} its hidden size squared in weights a layer, so a token passes through {{work_params}}, which take {{weight_bytes}} at sixteen bits. Two versions take {{two_versions_share}} of one accelerator's memory.
+  - >-
+    A token of an average input costs {{flops_tok_i}}. Attention adds at most {{attn_share_max}} of the weights' work, at the longest input of {{max_input}}. An input at the longest is {{long_tok_ratio}} the tokens and {{long_cost_ratio}} the work of an average one.
+  - >-
+    Reading the weights once takes {{read_ms}}. Peak compute would catch up with that read at {{ridge}}. At the {{mfu_i}} an interactive pass really reaches, it catches up at {{knee_i}}, the knee, so passes past that are bound by compute.
+  - >-
+    At {{mfu_i}} of peak an accelerator encodes {{rate_i}} of interactive work, and at {{mfu_b}} {{rate_b}} of nightly work.
+  - >-
+    Planning interactive work at {{target_util}} of the pool at peak gives {{peak_pool}}. At night interactive work keeps {{trough_acc}} busy and gets the same headroom. While bulk runs only {{bulk_fill}} of the pool's time becomes useful passes. So the night needs {{pool}}, and that is the pool.
+  - >-
+    The night window holds {{night_room}}, enough for night interactive load to rise by {{trough_rise}} of itself all night before a job runs late. The busy half's gaps hold another {{day_room}}. At the planned peak each worker is {{peak_load}} busy with interactive work.
+  - >-
+    A pool of its own for the nightly jobs would be {{bulk_pool}}, so {{two_pools}} in all, against {{pool}} for one pool at {{cost_day_shared}}. One pool sized for the day's average, {{avg_pool}}, would be {{avg_pool_peak_util}} busy at peak and hold only {{avg_pool_night}} in the night window.
+  - >-
+    A billion tokens costs {{cost_b_shared}} over everything the shared pool encodes. Priced by lane, interactive work pays for the peak's accelerators at {{cost_b_i}}, and nightly work for what the night adds at {{cost_b_bulk}}. The pool's compute is used {{util_shared}} of the day, two pools {{util_two}}.
+  - >-
+    An interactive pass at peak holds {{i_batch}} and takes {{i_pass_ms}}. A pass at the cap of {{pass_cap}} takes {{cap_pass_ms}}. A bulk pass that ends within {{preempt_wait}} holds {{bulk_batch}}, so the worst interactive request ends at {{worst_end}} against a target of {{latency_target}}. One worker's share of the peak takes {{fill_ms}} to bring in that many tokens.
+  - >-
+    Embedding every corpus again takes {{reembed_acc_h}}, or {{reembed_days}} of the busy half's gaps. Checking one caller's rarest label, at {{rare_rate}}, needs {{shadow_needed}}. The batch log takes {{log_bytes_day}}.
+clarifications:
+  - question: 'What do callers send, and how much of it?'
+    answer: >-
+      About {{req_day}} interactive calls a day across all teams, averaging {{req_tokens}} of input, with the busiest hour at {{peak_factor}} the daily average. At night interactive load drops to about {{trough_level}} of its peak. Inputs longer than {{max_input}} are cut, since that is the longest the model reads.
+  - question: 'And the nightly batches?'
+    answer: >-
+      Teams submit jobs in the evening, about {{bulk_tokens}} on a normal night, with documents averaging {{doc_tokens}}. They must be done by morning, {{night_h}} after they arrive. Now and then teams need a whole corpus embedded again, at most {{corpus_tokens}} for everybody together.
+  - question: 'What latency do interactive callers need?'
+    answer: >-
+      {{latency_target}} at the 99th percentile, measured at our gateway, at any hour. Search and moderation sit on the path of a user's click.
+  - question: 'Which model, and what does it return?'
+    answer: >-
+      One encoder of {{layers}}, each of hidden size {{d_model}}, served at sixteen bits. One pass gives a vector for the input and, through small heads on top, a score for each label a caller asks for. A new version comes a few times a year.
+  - question: 'What hardware do we have?'
+    answer: >-
+      Accelerators with {{hbm_bytes}} of memory, read at {{hbm_bw}}, with about {{peak_flops}} of dense sixteen-bit compute, at {{price}}. Round numbers you may move.
+  - question: 'What do callers do with the results?'
+    answer: >-
+      Search keeps the vectors in its index and compares new queries with them. Moderation acts on a label when its score passes a threshold it tuned.
+    figures: [upgrade:stored]
+  - question: 'What were teams promised?'
+    answer: >-
+      Each team buys a guaranteed share and may borrow what nobody else is using. A team must never wake up to find its search or its flag rate changed because we changed something.
+  - question: 'Can a nightly job be refused?'
+    answer: >-
+      A team would much rather hear in the evening that a deadline can't be met than find out in the morning.
+  - question: 'What does the work waiting at one worker look like?'
+    answer: >-
+      A few interactive requests of different lengths from different teams.
+    figures: [lanes:waiting]
+  - question: 'Do some teams send much longer inputs than others?'
+    answer: >-
+      Yes, and a team can change what it sends without warning. Moderation, for example, could start sending every post at the longest length.
+    figures: [oversized:case]
+  - question: 'How are teams charged?'
+    answer: >-
+      Each team is billed for what it used, and a team will ask why its bill moved. How you count it is yours to decide.
+  - question: 'What is left out?'
+    answer: >-
+      Training the encoder, the search index that stores the vectors, and the pipeline that rebuilds a caller's index. Say where they meet your service.
+approaches:
+  - id: balancer-and-batch-pool
+    name: A load balancer over a pool, and a second pool for the nightly jobs
+    idea: >-
+      Interactive calls go through a load balancer to a pool of accelerators, nightly jobs to a pool of their own, and a new model replaces the old one when it is ready.
+    keyInsight: >-
+      It works as a first sketch. But each pool idles half the day, nothing counts what a team used or stops a team of long inputs taking more, and a model swapped under the same name breaks every stored vector.
+    commonMistakes:
+      - 'Sizing by requests a second when one input can be several times the work of another'
+      - 'Paying for a nightly pool that sits idle all day'
+  - id: one-pool-by-timer
+    name: One pool, nightly work by a timer, metered at the gateway
+    idea: >-
+      One pool for both, with a fixed set of workers moved to nightly work at night and given back in the morning, requests counted at the gateway, and a new version under a new name with no plan for scores.
+    keyInsight: >-
+      Sharing the pool saves accelerators. But the timer uses only room someone predicted, a night surge meets a smaller pool, the gateway never sees nightly work or which retry answered, and thresholds still break.
+    commonMistakes:
+      - 'Moving workers to bulk work for whole hours, so a surge finds them gone'
+      - 'Counting requests at the gateway, so nightly work goes unbilled and a resend is billed twice'
+  - id: shared-pool-lanes-ledger-versions
+    name: One pool for the peak and the night, interactive first at every pass, a ledger from every pass, and named versions with mapped scores
+    idea: >-
+      One pool sized for the larger of the interactive peak and the night, each with headroom. Each worker runs interactive work first whenever a pass ends, and fills every gap with bulk passes short enough to bound the wait. The job service checks every deadline at submit, hands out shards of the job closest to its deadline, and takes only the leased attempt's commit into the job's manifest. Shares are counted in tokens, with guaranteed and borrowable parts. Every pass is logged and split between teams by tokens. Only the attempt that answered or committed is charged, and the ledger is checked against each worker's hour and the gateways' admit logs. Every call names an exact version. Versions are served side by side while callers move, and each new version's scores are mapped onto the old scale and checked at each caller's threshold.
+    keyInsight: >-
+      Every number comes from tokens. The peak and the night in tokens set the pool, the gaps the peak leaves carry the nightly jobs, the latency target sets how long a bulk pass may be, and the same tokens bill each team.
+    strong: true
+    commonMistakes:
+      - 'Letting bulk passes run long, so interactive answers miss their target'
+      - 'Calibrating new scores to labelled data and expecting thresholds set on old scores to hold'
+wrongApproaches:
+  - id: size-by-requests
+    idea: Size the pool and the shares from requests a second, as for a web service.
+    whyWrong: >-
+      An input at the longest is {{long_cost_ratio}} the work of an average one, and a team can switch without sending one more request. A pool or a share sized by requests is off by that much.
+    counterexample: Moderation keeps its request rate but starts sending every post at the longest length.
+    probe: 'Moderation sends the same number of requests, but every post is now as long as the model reads. What happens to your pool and to the other teams?'
+    figures: [oversized]
+  - id: batch-hard
+    idea: Batch interactive requests as hard as possible, waiting to fill large passes, because accelerators like big batches.
+    whyWrong: >-
+      An encoder pass at peak already holds {{i_batch}}, past the knee of {{knee_i}}, so it is bound by compute. A bulk-sized pass does reach more of peak, but one worker's share of the peak takes {{fill_ms}} to bring in that many tokens, longer than the whole {{latency_target}} target.
+    counterexample: The worker waits ten times as long as it does now to fill a pass ten times bigger.
+    probe: 'Why not wait longer and run much bigger interactive passes? What do you gain and what does it cost?'
+    figures: [pass-time]
+  - id: two-pools
+    idea: Keep a separate pool for the nightly jobs so they never touch interactive work.
+    whyWrong: >-
+      It needs {{two_pools}} and uses {{util_two}} of their compute. The peak's {{peak_pool}} sit mostly idle at night, so one pool of {{pool}}, sized for the larger of the peak and the night, does both.
+    counterexample: Finance asks why the nightly pool is idle all day and the interactive pool idle all night.
+    probe: 'How busy is each of your pools over a whole day, and what does that cost?'
+    figures: [fleet]
+  - id: average-pool
+    idea: Add up the day's work and buy one pool for the average.
+    whyWrong: >-
+      At {{avg_pool}} the interactive peak alone would need {{avg_pool_peak_util}} of it, far over the share planned for latency. The night window would hold only {{avg_pool_night}} of the {{bulk_tokens}} due.
+    counterexample: The busiest hour arrives on a pool sized by the daily average.
+    probe: 'Your pool is sized for the day''s total. What happens at the busiest hour, and does the night still finish?'
+    figures: [fleet]
+  - id: long-bulk-passes
+    idea: Run nightly work in passes as large as fit in memory, for the best throughput.
+    whyWrong: >-
+      A pass can't be stopped once started, so an interactive request that arrives behind it waits for all of it. A pass of many seconds' work puts every interactive call on that worker past {{latency_target}}.
+    counterexample: A search query reaches a worker just as it starts a huge bulk pass.
+    probe: 'A search query reaches a worker just as it starts a bulk pass. How long does it wait, and what decides that?'
+    figures: [wait:alone, lanes:waiting]
+  - id: gateway-metering
+    idea: Bill each team from the gateway's count of requests.
+    whyWrong: >-
+      The gateway never sees nightly work, counts a resent request twice unless it knows which attempt answered, and knows nothing of the accelerator time a team's long or badly padded inputs took.
+    counterexample: A worker dies after its pass and before its reply, and the gateway resends every request it held.
+    probe: 'A team asks why its bill rose though it sent the same number of requests. What can you show it?'
+    figures: [batch-tables]
+  - id: same-name-upgrade
+    idea: Roll the new model out behind the same name once it scores better offline.
+    whyWrong: >-
+      New vectors live in a different space, so search compares new queries with old vectors and gets wrong neighbours with no error. Moderation's flag rate moves at the same threshold.
+    counterexample: The new version goes live overnight under the old name.
+    probe: 'The new version goes live tonight. What does search see tomorrow morning, and what does moderation see?'
+    figures: [upgrade]
+  - id: raw-or-calibrated-scores
+    idea: Serve the new version's scores as they are, or fitted to labelled data so they read as chances.
+    whyWrong: >-
+      A caller's threshold was set on the old version's scores, so on either new scale it flags a different share of posts until every caller retunes.
+    counterexample: Moderation keeps its threshold and the new version scores its posts higher.
+    probe: 'Moderation keeps its threshold on the new version. How many posts does it flag, and who notices?'
+    figures: [upgrade:stored]
+hints:
+  - level: 1
+    text: Two inputs, one ten words and one a full page. Do they cost the same, and what would you count instead of requests?
+    when: They size the pool or the shares by requests a second.
+  - level: 2
+    text: The interactive pool is busy all day and quiet all night. What could use its night?
+    when: They buy a second pool for the nightly jobs.
+  - level: 3
+    text: A pass can't be stopped once it starts. What does that say about how long a nightly pass may be?
+    when: They share workers but let bulk passes run as long as they like.
+  - level: 4
+    text: The gateway counts requests. Which work never passes it, and what happens to its count when a worker dies before it replies?
+    when: They bill from the gateway alone.
+  - level: 5
+    text: Search's index holds vectors from last year's model. What happens when today's queries come from a new one?
+    when: They roll out a new model behind the same name.
+deepDives:
+  - question: 'What does one request really cost, and how many accelerators does the day need?'
+    goodAnswer: >-
+      Counts in tokens. A token passes through {{work_params}}, two operations each. Attention adds at most {{attn_share_max}}, because inputs stop at {{max_input}}, so a token is a token to within a few percent. An input at the longest is still {{long_cost_ratio}} the work of an average one. Shows an encoder is unlike a text generator. Reading the weights once takes {{read_ms}}. At the {{mfu_i}} an interactive pass reaches, compute catches up with that read at {{knee_i}}, and a pass at peak holds {{i_batch}}. So passes are bound by compute, and throughput is set by the share of peak reached: {{rate_i}} interactive and {{rate_b}} bulk at {{mfu_b}}. Sizes the pool for two moments. The peak needs {{peak_pool}} at {{target_util}}. The night, with the same headroom for interactive work and {{bulk_fill}} of the pool's time in useful passes, needs {{pool}}. So the night sets the size. Compares two pools, {{two_pools}} using {{util_two}}, and one pool for the day's average, {{avg_pool}}, which is {{avg_pool_peak_util}} busy at peak and holds only {{avg_pool_night}} in the night window. Chooses one pool of {{pool}} at {{cost_day_shared}}, {{cost_b_shared}} over everything. Prices the lanes apart: {{cost_b_i}} interactive, {{cost_b_bulk}} nightly. Says the shares of peak reached are estimates the batch log measures. Under the push, the jobs triple while the peak stays put. The night needs far more than the peak, and each accelerator added gives {{acc_night_tokens}} of room, so the shortfall divided by that is what to buy, before the jobs arrive. First moves jobs that can take later deadlines into the busy half's {{day_room}} of gaps, which may delay buying, and refuses at submit what still doesn't fit. Says the nightly price per billion no longer rides on the peak's idle room. Every added accelerator idles through the busy half unless work with later deadlines fills it, so the nightly lane's price rises toward a pool of its own.
+    push: 'Teams say nightly jobs will triple next quarter while interactive traffic stays flat. What do you buy, when, and what happens to the cost of a billion tokens?'
+    figures: [pass-time:times, load, fleet]
+  - question: 'Interactive calls and nightly jobs share every worker. How does an interactive call still get its answer in time?'
+    goodAnswer: >-
+      Says a pass can't be stopped once launched, so the question is what runs next when a pass ends and how long a pass may be. Each time a pass ends the worker takes interactive work first. Short inputs go together and long ones with long ones, teams in turn by tokens up to {{pass_cap}}. The oldest waiting request picks which length group goes next, so a long input isn't starved. A bulk pass starts only when the interactive queue is empty. So an interactive call waits at most one bulk pass, and the bulk pass is sized from the target. At {{preempt_wait}}, {{bulk_batch}}, a request behind a bulk pass and a full long pass ends by {{worst_end}}, leaving {{worst_slack}} of {{latency_target}} for the network. That pass is far past the ridge, so bulk reaches {{mfu_b}}. At the planned peak a worker is {{peak_load}} busy, so bulk still runs in its gaps. Only past {{target_util}}, in a surge or a lost zone, does a worker stop starting bulk passes and hand back its unfinished documents. The job service gives an idle worker a shard of the job with the least time to spare. At submit it checks every deadline, the new job's tokens included, and holds a team to its weight's part of the night. Only the leased attempt's commit enters the job's manifest. Rejects moving workers by a timer, which loses the busy half's {{day_room}}, and cutting a pass partway, which holds activations or throws work away. Says typical latency rises by part of a bulk pass when bulk runs. Under the push, says the service counts each job's committed tokens as it runs. Once search's job runs a tenth past its estimate, the service plans again with the larger size. Search is told its new expected finish at once, hours before the deadline. Its remaining shards go behind the jobs still on plan, so the jobs accepted behind it keep their deadlines. Search's extra work runs in what the night has left over and, if its deadline can move, in the busy half's gaps. Next time its estimate is taken from a larger sample.
+    push: 'Search''s nightly job was estimated from a sample, and three hours in it is clearly more than twice that size. Other teams'' jobs were accepted behind it. What happens to search''s job and to theirs, and who is told what?'
+    figures: [lanes, wait, pass-time:bulk, bulk]
+  - question: 'Hundreds of teams share the pool. How does each get what it bought, and how do you know what each used?'
+    goodAnswer: >-
+      Counts shares in tokens, since the gateway tokenizes before anything runs. Each team has a guaranteed part of the interactive lane in tokens a second, the shares sold up to what the peak's {{peak_pool}} give at {{target_util}}. Above it, borrowed tokens run only when no guaranteed work waits, and busy is answered at once when a borrowed request would miss the target. Several gateways hold one team to its share, each enforcing a part, and the parts move between them every few seconds. Shows what a team of long inputs still does to others. It spends its own share {{long_tok_ratio}} as fast, though each input costs {{long_cost_ratio}} the work. Long inputs go in passes of their own. A short input waits at most {{cap_pass_ms}} behind one, because no pass holds more than {{pass_cap}}. Every token it spends is room the nightly jobs lose. An input past {{max_input}} is cut, marked cut, and charged the tokens encoded. Meters from a record of every pass: its worker, version, lane, tokens and time, and each item's team, request or shard, attempt and tokens, split by tokens. Rejects gateway counts, which miss nightly work, and timing each request, which counts a shared pass once per item. The gateway numbers every resend and logs which attempt answered, and the job service which attempt committed. The meter charges only those, books the rest as overhead, and counts a duplicate record once. It checks every worker's passes plus idle against its hour, and the ledger against the admit logs, over the day. The log is {{log_bytes_day}}. Under the push, says the old worker's part never commits, since only the attempt holding the lease may commit. Its part is named by attempt and is in no manifest, so it overwrites nothing and is swept away. Its late records carry attempt one, while the committed attempt is two, so the meter books them as overhead, not to ads. The record sent twice has the same item and attempt and counts once. Records for an hour already added up reopen that hour's row, which is why bills close after the day's check. Ads pays the committed attempt's tokens once.
+    push: 'A worker stalls mid-shard on an ads job, its lease lapses and another worker finishes the shard. An hour later the first worker wakes up, writes its part and sends its pass records, one of them twice. What is ads charged, and what ends up in the object store?'
+    figures: [oversized, batch-tables, schema:teams]
+  - question: 'A better encoder is ready. How do you bring it in without breaking what callers stored?'
+    goodAnswer: >-
+      Says new vectors live in another space and new scores on another scale, so swapping under the old name breaks search and moves moderation's flag rate with no error. Every call names an exact version, with no name for the newest. Every answer names the version and the score map, by its own id, that made it. Before callers move, the checker re-embeds a small slice of each caller's corpus and runs the caller's sample queries on both versions, so a caller sees the gain before it spends a night re-encoding. Both versions are served side by side, {{two_versions_share}} of each worker's memory. Each version's traffic goes to its own share of workers, because a version carrying under {{thin_share}} of the traffic, spread over every worker, would fill its passes below the knee. Each caller embeds its corpus again and switches index and queries together. For everyone that is {{corpus_tokens}}, {{reembed_acc_h}}, or {{reembed_days}} of the busy half's gaps. A removal date gives a window of months, and nothing is removed while it carries traffic. Rejects a new model trained to stay near the old space, which holds the new one back. For labels, rejects raw scores and scores fitted to labelled data, since thresholds were set on old scores. Maps each new score to the old score reached by the same share of mirrored traffic, so the same threshold flags the same share. Callers register thresholds, and each is checked at its own. Seeing a tenth's change needs {{shadow_hits}}, so {{shadow_needed}} for a label at {{rare_rate}}. Under the push, says at a few thousand requests a day the caller collects only a few hits a day, months short of {{shadow_hits}}, so sampling its live traffic can't finish in three weeks. Instead mirror all its traffic, and ask it to submit its stored past posts as a nightly job scored by both versions, which reaches {{shadow_needed}} in one night of idle room. If it still can't be checked, agree a later removal date. The old version is never removed under a caller that has not passed, and it is told its check is unfinished, never that it passed.
+    push: 'A small team acts on a label as rare as {{rare_rate}} and sends a few thousand classification requests a day. The old version is to be removed in three weeks. What do you tell them, and what do you do?'
+    figures: [upgrade, schema:versions]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: >-
+      Nightly work outgrowing the night, seen as jobs refused at submit, fixed by {{acc_night_tokens}} for each accelerator added. The interactive peak outgrowing the pool, seen as workers past {{target_util}}. A zone lost at peak, where bulk holds and borrowed work is refused first. A slow worker, seen in its pass times. A team's inputs growing long. A version near its removal date with callers still on it. And a bill that disagrees with the work. Each with how it is seen and what is done.
+  - question: Your bulk lane leases a shard to a worker. What if that worker dies halfway?
+    goodAnswer: >-
+      The lease lapses, the attempt number rises, another idle worker takes the shard from its start, and only the attempt holding the lease may commit. The dead attempt's part never enters the manifest and is swept away. At most one shard of work is lost, and the team pays only for the committed attempt.
+  - question: Your interactive passes run at only {{mfu_i}} of peak. Why not batch harder?
+    goodAnswer: >-
+      A pass at peak is already past the knee of {{knee_i}}, so it is bound by compute. A bulk-sized pass would reach more, but one worker's share of the peak takes {{fill_ms}} to fill it, more than the {{latency_target}} target. The compute left over is spent by bulk passes at {{mfu_b}}.
+  - question: A team's bill went up by a fifth with the same number of requests. How do you answer it?
+    goodAnswer: >-
+      From the ledger by lane and version: longer inputs, a version whose tokenizer cuts text into more tokens, or bigger nightly jobs. Each shows in the hours and passes behind the number.
+  - question: The new version is better. Why not give callers its real scores?
+    goodAnswer: >-
+      They can ask for them. But a threshold is a team's decision about how many posts to act on. Mapping onto the old scale keeps that decision, with better posts flagged, and a team can move its threshold on purpose with the checker's numbers.
+  - question: How would you bring the cost of a billion tokens down?
+    goodAnswer: >-
+      Move work that can wait into the cheaper lane: today interactive tokens cost {{cost_b_i}} and nightly ones {{cost_b_bulk}}. Add a lane with no deadline at all on room left after the nightly jobs, eight-bit weights as a version of their own once the checker shows vectors and rates hold, and a forecast that promises deadlines closer to the real room.
+rubric:
+  - dimension: requirements
+    strong: Asks for input lengths as well as rates, the nightly volume and deadline, the latency target, what callers store and what teams were promised, and says what is left out.
+    weak: Asks only for requests a second, or never asks what callers do with vectors and scores.
+  - dimension: estimation
+    strong: Counts tokens, shows attention is small at these lengths and an encoder pass is bound by compute past about one request's tokens, sizes the pool from the larger of the peak and the night with headroom, and gives the cost of a billion tokens by lane against two pools.
+    weak: Sizes by requests a second, treats the encoder like a text generator, or works out numbers and never uses them.
+  - dimension: architecture
+    strong: A gateway that tokenizes, holds shares and logs which attempt answered, workers each holding every live version, a job service that leases shards with attempts and keeps a manifest, a log of every pass, a meter and ledger, and a version checker. Walks one call and one job through every part and says what a crash loses.
+    weak: A load balancer over a pool and a separate batch pool, with no job service, no metering path and no versions.
+  - dimension: deepDive
+    strong: Runs interactive work first whenever a pass ends with bulk passes sized from the target, checks every deadline at submit, shares in tokens with borrowing, a ledger keyed by item and attempt and checked two ways, and named versions with scores mapped per caller, each with numbers and what can still go wrong.
+    weak: Names priority, quotas or versioning with no mechanism and no number, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as typical latency when bulk runs, bulk throughput lost to short passes, the size of the log, two versions served for months and corpora encoded again, and names what breaks first.
+    weak: Presents choices as free, or claims the pool stays busy with no measure of it.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - pass boundary
+  - least slack
+  - quantile
+  - pinned version
+  - shard lease
+  - mirrored traffic
+safeWords:
+  - for: pass boundary
+    say: 'each time a pass ends'
+  - for: least slack
+    say: 'the job closest to missing its deadline'
+  - for: quantile
+    say: 'putting both versions'' scores on one footing'
+  - for: pinned version
+    say: 'a caller naming the exact model it uses'
+  - for: shard lease
+    say: 'a worker''s right to a slice of a job for a few minutes'
+  - for: mirrored traffic
+    say: 'a copy of a caller''s live requests run on the new model'
+interviewerNotes: >-
+  Most candidates draw a load balancer over accelerators and a second pool for the batches. The round is about tokens and about who pays. Ask what a request costs and listen for tokens, then ask whether an encoder pass is limited by memory or by compute. A strong candidate works out that it is compute-bound at these pass sizes and doesn't batch for its own sake. Ask how big the pool is and whether the nightly jobs need their own accelerators, and wait for a sum over the night: the night, not the peak, turns out to set the size. Then put a search query behind a nightly pass on the same worker and ask how long it waits: the answer should turn the latency target into the length of a bulk pass. Ask how a deadline is promised when jobs arrive one by one. Ask what a team's share is counted in and what one team's long inputs still do to the others. Ask how a bill is made and what a resent request or a lost attempt costs the team. Leave time for a new model: listen for exact versions that callers name, the cost of serving two at once and encoding corpora again, and what happens to a threshold. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    An encoder reads a whole input in one pass, so its work is counted in tokens and its passes are bound by compute once they hold about one request's tokens. That makes it cheap to serve and leaves no trick in batching harder. The pool must cover the interactive peak and the night's jobs, each with headroom, and the night needs more. Since a pass can't be stopped, interactive work goes first whenever one ends, and nightly passes are kept short enough that waiting for one still meets the target. Count every team in tokens from a record of every pass, charging only the attempt that answered, so the bill covers both kinds of work and every retry once. And because callers keep vectors and thresholds, a new model is a new name served beside the old one, with its scores put on the old scale.
+  prerequisites:
+    - What an embedding is and how search compares two of them
+    - What a classifier's score and threshold are
+    - What an accelerator's memory bandwidth and compute are
+    - What a lease and a retry are
+  analogies:
+    - A print shop that runs customers' urgent jobs first and fills every quiet moment with the big overnight orders, never starting a sheet so large that an urgent customer would wait past the promise at the counter.
+    - A city that changes its street numbering. Old maps keep working because both numbers are posted side by side for a while, and every delivery slip says which numbering it uses.
+  lesson:
+    - ask: 'Search sends one query to embed while a user waits. What does each part do with it, and what comes back?'
+      goal: >-
+        Follows the call box by box: the gateway checks the team, turns the text into token ids with the tokenizer of the exact version named, cuts it at {{max_input}}, and sends the ids to a worker; the worker holds every live version, and one pass gives the vector and every label asked for, with the answer naming the version that made it.
+      figures: [diagram:start]
+    - ask: 'What does the service keep about each team?'
+      goal: >-
+        Keeps each team's guaranteed share in tokens a second and whether it may borrow idle room, read by the gateway every few seconds and held in its memory, never looked up once a request.
+      figures: [diagram:shares]
+    - ask: 'What does one token cost an encoder, and is a pass limited by memory or by compute?'
+      goal: >-
+        Works out {{work_params}} a token, says attention adds at most {{attn_share_max}}, and shows that a pass past {{knee_i}} is bound by compute at the share of peak it reaches, with a pass at peak holding {{i_batch}}, so batching harder buys little.
+      figures: [diagram:start, pass-time:times]
+    - ask: 'How many accelerators does the interactive peak need, and do the nightly jobs need their own?'
+      goal: >-
+        Sizes the peak at {{peak_pool}} and the night at {{pool}}, each with headroom, says the night sets the pool, and rejects two pools of {{two_pools}} and one pool of {{avg_pool}} sized by the average, which misses both the peak and the deadline.
+      figures: [diagram:start, load, fleet]
+    - ask: 'The nightly jobs will run on the same workers. A pass can''t be stopped once it starts. What runs next when one ends, and how long may a nightly pass be?'
+      goal: >-
+        Runs interactive work first whenever a pass ends, sizes a bulk pass at {{preempt_wait}} so the worst request ends by {{worst_end}} against {{latency_target}}, and stops starting bulk passes only past {{target_util}}, so interactive work never waits for more than one bulk pass.
+      figures: [diagram:lanes, lanes:waiting, lanes:nightly, lanes, wait, pass-time:bulk]
+    - ask: 'Walk one nightly job from submit to its last shard. What if a worker stalls with a shard half done?'
+      goal: >-
+        Checks every deadline at submit against forecast room, not only the new job's, so an early job can't push a later one past its own, holds each team to its weight's part of the night, gives idle workers a shard of the job closest to its deadline with an attempt number, and takes a commit only from the attempt that holds the shard, so a stalled worker that wakes up late is refused and at most one shard is lost.
+      figures: [diagram:lanes, bulk, lost-shard, schema:jobs]
+    - ask: 'Moderation starts sending every post at the longest length. What does it cost, and who pays?'
+      goal: >-
+        Says each input is now {{long_tok_ratio}} the tokens and {{long_cost_ratio}} the work, that a share counted in tokens makes moderation pay it, and that others still feel a wait of at most {{cap_pass_ms}} and less room at night.
+      figures: [diagram:shares, oversized]
+    - ask: 'How do you know what each team used, down to retries and nightly work?'
+      goal: >-
+        Logs every pass with each item's team, request or shard, attempt and tokens, splits its time by tokens so every accelerator-second is charged once, charges only the attempt that answered or committed, and checks the ledger against each worker's hour and the gateways' admit logs.
+      figures: [diagram:metering, batch-tables]
+    - ask: 'Walk one interactive call through every part now. What if its worker dies before it answers?'
+      goal: >-
+        Walks tokenizing, cutting and charging at the gateway, the worker filling a pass within {{window}} up to {{pass_cap}}, one pass for vectors and labels together, the pass noted without waiting, and the gateway writing which attempt answered, and says a lost worker's request is sent again with the next attempt, so only the attempt that answered is charged.
+      figures: [diagram:metering, serve, resend]
+    - ask: 'A new encoder is ready. Search has an index full of old vectors and moderation a tuned threshold. What do you do?'
+      goal: >-
+        Requires an exact version on every call, serves both side by side at {{two_versions_share}} of memory, has callers check and then encode again, {{reembed_acc_h}} in idle room, and switch queries and index once together, and puts new scores on the old scale, checked at each caller's threshold with {{shadow_needed}} for a rare label, so no stored vector is compared across versions and no rate jumps.
+      figures: [diagram:versions, upgrade, schema:versions]
+    - ask: 'What breaks first as load grows, and what would you watch?'
+      goal: >-
+        Names the night outgrowing its room, the peak outgrowing the pool, a lost zone, a slow worker, long inputs, callers left on an old version and a bill that disagrees, each with the signal that shows it.
+      figures: [diagram:lanes]
+  practiceVariants:
+    - change: The latency target tightens to a fifth of what it is.
+      teaches: How the bulk pass must shrink toward the knee, how much bulk throughput that costs, and when the interactive pool needs more headroom instead.
+    - change: Inputs may be eight times longer.
+      teaches: How attention's share grows with length until a token is no longer a token, and what that does to pricing and to passes of long inputs.
+    - change: Nightly jobs grow to twice the interactive traffic.
+      teaches: How far past the peak the night pushes the pool, and how jobs with later deadlines can move into the day's gaps.

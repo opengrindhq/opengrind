@@ -1,0 +1,244 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Add items to a shared bit set from many threads and check them, never losing a bit and never reporting an added item missing.
+
+scenario:
+  opener: Design a Bloom filter that many threads use at once.
+  brief: >-
+    A Bloom filter is a fixed row of bits. Adding an item sets a few bits that depend on the item. Checking an item looks at the same
+    bits: if any is clear the item was surely never added, and if all are set it probably was. Many threads add and check at the same
+    time, and an added item must never be reported missing, though a small rate of false alarms is fine. A thread here is a name given
+    on the call, and an add can be split into a begin and a finish so a test can place another thread's call between them. Build the
+    classes behind the BloomFilter class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: BloomFilter
+  constructor:
+    - {name: bits, type: int}
+    - {name: hashes, type: int}
+  methods:
+    - name: add
+      params:
+        - {name: item, type: string}
+      returns: bool
+      stage: bits
+      about: Adds the item. True if at least one bit went from clear to set, false otherwise.
+    - name: might_contain
+      params:
+        - {name: item, type: string}
+      returns: bool
+      stage: bits
+      about: False if the item was surely never added, true if all of its bits are set.
+    - name: bits_set
+      params: []
+      returns: int
+      stage: bits
+      about: How many bits are set now.
+    - name: begin_add
+      params:
+        - {name: thread, type: string}
+        - {name: item, type: string}
+      returns: bool
+      stage: threads
+      about: Starts an add for this thread, which reads the words the item needs but sets nothing yet. False if it could not start.
+    - name: finish_add
+      params:
+        - {name: thread, type: string}
+      returns: int
+      stage: threads
+      about: Finishes the thread's add and returns how many bits it newly set, or -1 if the thread has no add pending.
+    - name: retries
+      params: []
+      returns: int
+      stage: threads
+      about: How many times a finishing add found a word changed under it so far.
+    - name: false_alarm_ppm
+      params: []
+      returns: int
+      stage: sizing
+      about: The expected chance, in parts per million, that an item never added is reported present.
+    - name: suggest_hashes
+      params:
+        - {name: bits, type: int}
+        - {name: items, type: int}
+      returns: int
+      stage: sizing
+      about: How many hashes suit a filter of this many bits that will hold this many items.
+    - name: set_hashing
+      params:
+        - {name: name, type: string}
+      returns: bool
+      stage: strategies
+      about: Switches the way item bits are chosen, polynomial or sum. False if it was not switched.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: size
+    stage: bits
+    text: >-
+      The filter has bits positions, numbered from 0, all clear at the start, and uses hashes positions for each item. A bits value
+      below 1 counts as 1 and one above 1000000 counts as 1000000. A hashes value below 1 counts as 1 and one above 32 counts as 32.
+    ask: How big can the filter be, and what if the sizes make no sense?
+    answer: Bits from 1 to 1000000 and hashes from 1 to 32. Anything outside is moved to the nearest end, and nothing throws.
+    volunteer: true
+  - id: positions
+    stage: bits
+    text: >-
+      Items are ASCII and case matters. Take the character codes in order. Start h1 and h2 at 0 and, for each code c, set
+      h1 = (h1 * 31 + c) mod 1000000007 and h2 = (h2 * 131 + c) mod 998244353. Let step be h2 + 1. The item's positions are
+      (h1 + i * step) mod bits for i = 0 up to hashes - 1. Two of them may be the same position. This is the polynomial way.
+    ask: Which positions does an item use?
+    answer: The rule is fixed so every answer is the same. Two running sums over the character codes give a start and a step, and position i is start plus i times step, modulo the size.
+  - id: add-result
+    stage: bits
+    text: >-
+      add returns true if at least one of the item's positions went from clear to set, and false if all were set already.
+      The empty string is not an item: add returns false and sets nothing, and might_contain returns false.
+    ask: What does add return, and what is an empty item?
+    answer: True only when it set something new. The empty string is refused, so add and might_contain both say false.
+    volunteer: true
+  - id: check
+    stage: bits
+    text: >-
+      might_contain returns true if every one of the item's positions is set and false if any is clear. An item that was added is
+      therefore always found. An item that was not added may be found if other items set all its positions, which is a false alarm
+      and is the right answer for that filter.
+    ask: Can a check be wrong?
+    answer: Only one way. An item never added may be reported present, when other items set all its positions. An added item is never reported missing.
+  - id: count
+    stage: bits
+    text: bits_set returns how many positions are set. A position set twice counts once.
+    ask: What does counting the set bits mean?
+    answer: Positions that are set, each once.
+  - id: words
+    stage: threads
+    text: >-
+      Positions are stored 8 to a word. Position p is bit p mod 8 of word p div 8, and a word holds a number from 0 to 255. A word
+      can be read as that number.
+    ask: How are the bits stored?
+    answer: In words of 8 bits. Position p is bit p mod 8 of word p div 8.
+  - id: begin
+    stage: threads
+    text: >-
+      begin_add(thread, item) reads, for each word the item touches, the word's value now, and remembers the item's bits. It sets
+      nothing. It returns false and does nothing if the item is empty or the thread already has an add pending. A thread name is any
+      string. Many threads may have an add pending at once.
+    ask: What does starting an add do, and who may have one pending?
+    answer: It reads the words the item needs and sets no bit. Each thread may have one pending at a time, and different threads can all be pending together.
+  - id: invisible
+    stage: threads
+    text: A pending add is invisible. might_contain, bits_set and false_alarm_ppm see only bits set by adds that have finished. add, called while others are pending, works as in the first stage.
+    ask: Can anyone see an add that has begun but not finished?
+    answer: No. Only finished adds count, and a plain add in between carries on as usual.
+  - id: finish
+    stage: threads
+    text: >-
+      finish_add(thread) sets the remembered bits by or-ing them into each word's value now, not into the value read at the start,
+      so bits set by other threads since then are kept. It returns how many positions were newly set, which may be 0, and the thread
+      has nothing pending after. For a thread with nothing pending it returns -1 and changes nothing.
+    ask: What if another thread changed the same word between begin and finish?
+    answer: Its bits must survive. The finish adds its bits to the word as it is now. It returns how many positions were newly set, or -1 for a thread with no add pending.
+  - id: retry-count
+    stage: threads
+    text: >-
+      finish_add goes through the item's words from the lowest. A word that already holds every bit the item needs is left alone and
+      counts nothing. For any other word whose value is not the value read at begin_add, the add counts one retry and sets its
+      bits all the same. retries returns the total so far. add reads and writes in one step, so it never counts a retry.
+    ask: How do I tell that a race happened?
+    answer: Each word that still needed a bit and had changed since the start counts one retry. Words that already had every bit, and plain adds, count none.
+  - id: rate
+    stage: sizing
+    text: >-
+      false_alarm_ppm starts at 1000000 and repeats hashes times: multiply by the number of bits set and divide by the filter's
+      bits, dropping the remainder each time. The final value is the answer. An empty filter gives 0, a filter with every bit set gives
+      1000000.
+    ask: How is the false alarm rate worked out?
+    answer: It is the share of set bits, taken to the power of the hash count, in parts per million. Use whole numbers, rounded down at each of the steps, so the answer is exact.
+  - id: suggest
+    stage: sizing
+    text: >-
+      suggest_hashes(bits, items) is bits * 693 plus items * 500, divided by items * 1000 with the remainder dropped, but at least 1
+      and at most 32. If bits or items is below 1 it returns 0. It uses only its arguments, not the filter's state.
+    ask: How many hashes should a filter have?
+    answer: About 0.693 times the bits per item, rounded to the nearest whole number, at least 1 and at most 32. It is 0 when either number is below 1.
+  - id: strategies
+    stage: strategies
+    text: >-
+      set_hashing takes polynomial, the way of the first stage and the default, or sum. With sum, h1 is the total of the character
+      codes and step is 1 plus the total of each code times its place, counting places from 1. Positions are then (h1 + i * step) mod
+      bits as before. Any other name, in any other case, is not a strategy.
+    ask: Which ways of choosing bits are there?
+    answer: Two, named polynomial and sum, in lower case. The sum way adds up the codes for the start, and adds each code times its place, plus one, for the step.
+  - id: switch-rule
+    stage: strategies
+    text: >-
+      set_hashing switches only while no bit is set and no thread has an add pending, and then returns true, also when the name is the
+      one already in use. Otherwise it returns false and changes nothing. Items added earlier would otherwise go missing.
+    ask: Can the way of choosing bits change at any time?
+    answer: Only on a filter with no bits set and no add pending. After that it would lose items, so the call returns false and nothing changes.
+
+stages:
+  - id: bits
+    title: Add and check
+    goal: Items go in, and a check never misses an item that was added.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: threads
+    title: Adds from many threads
+    goal: Two adds that overlap in time never lose each other's bits.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: sizing
+    title: Size and false alarms
+    goal: The filter says how often it will be wrong, and how many hashes suit a size.
+    minutes: {machine-coding: 25, implementation: 15}
+  - id: strategies
+    title: A second way to choose bits
+    goal: The way item bits are chosen can be swapped, while it is safe.
+    minutes: {machine-coding: 20, implementation: 10}
+
+twists:
+  - id: strategies
+    say: Another team wants to choose the bits in its own way. What changes?
+    listenFor:
+      - Choosing the bits is one replaceable part, so the storage and the checks do not change.
+      - Swapping while items are stored would make them go missing, so it needs a guard.
+    stage: strategies
+  - id: removal
+    say: Items must now be removable. How would you do it?
+    listenFor:
+      - A clear bit cannot be set back, because other items may share it, so each position needs a count.
+      - The check becomes whether every count is above zero.
+  - id: merge
+    say: Two servers each built a filter. How do you combine them?
+    listenFor:
+      - Both must have the same size and the same way of choosing bits, and then each word is the or of the two.
+      - Merging only ever sets bits, so no added item is lost.
+  - id: growing
+    say: The filter is filling up and false alarms are rising. What can you do?
+    listenFor:
+      - The bits cannot be moved to a bigger row, because the items themselves were not kept.
+      - Start a second, larger filter beside the first, and check both.
+  - id: locks
+    say: A reviewer says one lock around the whole filter is too slow. What do you offer?
+    listenFor:
+      - Setting a bit is an or, so a word can be set by compare-and-set with no lock, and a retry costs only a re-read.
+      - A check needs no lock, because a bit never goes back to clear.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns nothing into each method's answer. A filter keeps its bits packed into
+    words, and an add is planned first, by working out which bits the item needs and what its words held, and applied after, by
+    or-ing those bits into the words as they are then, so a bit set by another thread in between is never lost. The way of
+    choosing bits is a small replaceable part, and the estimate of false alarms is a sum that needs nothing but numbers.
+
+hints:
+  - level: 1
+    text: Start with only the bits. Work out which positions an item needs before you worry about threads at all.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the rule that turns an item into positions apart from the code that stores the bits, so each can be read on its own.
+    when: the add method has grown long
+  - level: 3
+    text: Setting a bit only ever changes a clear bit to a set one. Think about what that means for a check that runs while an add is going on.
+    when: unsure what a check may see

@@ -1,0 +1,60 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_reads, label: Cache reads per second at peak, value: 5000000, unit: reads/s}
+    - {id: db_writes, label: Database writes per second that change a cached value, value: 50000, unit: writes/s}
+    - {id: hit_rate, label: Share of reads the cache answers, value: 95, unit: '%'}
+    - {id: daily_keys, label: Different keys read in a day, value: 1000000000, unit: keys}
+    - {id: entry_bytes, label: Memory per key with its value and bookkeeping, value: 1500, unit: bytes}
+    - {id: node_memory, label: Memory one node gives the cache, value: 64000000000, unit: bytes}
+    - {id: node_reads, label: Reads one node serves with room to spare, value: 250000, unit: reads/s}
+    - {id: key_reads, label: Reads per second of one popular key, value: 100000, unit: reads/s}
+    - {id: viral_reads, label: Reads per second of one viral key, value: 2000000, unit: reads/s}
+    - {id: marker_s, label: How long a delete's marker is kept, value: 10, unit: s}
+    - {id: callers, label: Running instances of the calling services, value: 20000, unit: instances}
+    - {id: near_s, label: How long a client keeps a very hot key in its own memory, value: 1, unit: s}
+  formulas:
+    - {id: db_reads, label: Database reads per second at the normal hit rate, formula: peak_reads * (1 - hit_rate / 100), unit: reads/s}
+    - {id: db_reads_low, label: Database reads per second at a hit rate five points lower, formula: peak_reads * (1 - (hit_rate - 5) / 100), unit: reads/s}
+    - {id: hot_keys, label: Keys that take nearly all reads (a tenth of a day's keys), formula: daily_keys / 10, unit: keys}
+    - {id: data_bytes, label: Memory for one copy of the hot keys, formula: hot_keys * entry_bytes, unit: bytes}
+    - {id: fleet_bytes, label: Memory for two copies of the hot keys, formula: data_bytes * 2, unit: bytes}
+    - {id: nodes_for_memory, label: Nodes needed to hold both copies of the hot keys, formula: ceil(fleet_bytes / node_memory), unit: nodes}
+    - {id: nodes_for_reads, label: Nodes needed to serve the peak, formula: ceil(peak_reads / node_reads), unit: nodes}
+    - {id: nodes, label: Nodes in the fleet with one spare for a node down, formula: 'max(nodes_for_memory, nodes_for_reads) + 1', unit: nodes}
+    - {id: hot_per_node, label: Memory the hot keys take on each node, formula: fleet_bytes / nodes, unit: bytes}
+    - {id: fleet_memory, label: Memory of the whole fleet, formula: nodes * node_memory, unit: bytes}
+    - {id: day_bytes, label: Memory for two copies of every key read in a day, formula: daily_keys * entry_bytes * 2, unit: bytes}
+    - {id: held_share, label: Share of a day's keys the fleet can hold, formula: 100 * fleet_memory / day_bytes, unit: '%'}
+    - {id: db_reads_node_lost, label: Database reads per second with one node lost and no copy, formula: db_reads + peak_reads * hit_rate / 100 / nodes, unit: reads/s}
+    - {id: moved_mod, label: Keys that change node when one node is added and keys go by remainder, formula: 100 * nodes / (nodes + 1), unit: '%'}
+    - {id: moved_ring, label: Keys that change node when one node is added on a ring, formula: 100 / (nodes + 1), unit: '%'}
+    - {id: both_lost, label: Keys whose two copies sit on one given pair of nodes, formula: 200 / (nodes * (nodes - 1)), unit: '%'}
+    - {id: deletes, label: 'Deletes per second on both copies, from the service and from the log', formula: db_writes * 4, unit: deletes/s}
+    - {id: stampede, label: Reads of the popular key that miss during a 50 ms reload, formula: key_reads * 50 / 1000, unit: reads}
+    - {id: viral_over_node, label: One viral key against what one node serves, formula: viral_reads / node_reads, unit: x}
+    - {id: viral_over_two, label: The viral key against its owner and its copy together, formula: viral_reads / (2 * node_reads), unit: x}
+    - {id: viral_after_near, label: Viral key reads reaching its node when each caller keeps it for near_s, formula: callers / near_s, unit: reads/s}
+    - {id: read_bound, label: Longest a fill may take from its miss to its set, formula: marker_s / 2, unit: s}
+rubric:
+  strong:
+    - Works out what a few points of hit rate do to the database before drawing the cache
+    - Sizes the fleet by reads per second as well as by memory, and says which one wins
+    - Places keys on a ring with many points per node, and knows how many keys move when a node joins
+    - Gives a write path that makes a confirmed change visible, and closes the race where a slow reader puts an old value back
+    - Bounds memory in bytes, picks an eviction policy and says what a one-off scan does to it
+    - Keeps a second copy of each key on another node and caps how hard misses can hit the database
+  weak:
+    - Says add a cache without saying where a key lives or how a value goes stale
+    - Spreads keys by remainder of the node count, so a resize empties the cache
+    - Relies on expiry alone for prices and balances
+    - Lets every miss go to the database at once when a node dies or a hot key expires
+    - Says least recently used and never says what full means
+commonMistakes:
+  - Choosing a node by hash modulo the node count
+  - Updating the cache with the new value on a write, so two writers race and the older one can win
+  - Deleting the key on a write and forgetting the reader that is filling it with an older value
+  - Treating the cache as the place data lives, so losing a node loses data
+  - Counting entries instead of bytes, so a few large values push everything else out
+  - Giving every key the same expiry time, so a whole batch expires in the same second
+vocabulary: [cache-aside, read-through, write-through, TTL, LRU, eviction, consistent hashing, virtual node, replica, invalidation, change data capture, thundering herd, hot key, hit rate]

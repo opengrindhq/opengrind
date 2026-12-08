@@ -1,0 +1,3 @@
+Design a platform that pulls data from many different source systems, such as operational databases, event streams, SaaS applications, and flat files, and brings it into one shared store that analysts and products can rely on. Each source has its own schema, its own update pattern, and its own failure modes, and the platform has to absorb all of them without a custom pipeline being written from scratch for each one.
+
+The teams using it need fresh data they can trust, and a single bad source should never silently corrupt what everyone else reads. Walk me through how new sources are onboarded and their schemas tracked, how changes are captured and loaded reliably, how data quality problems are detected and isolated, and how the platform handles backfills and replays.

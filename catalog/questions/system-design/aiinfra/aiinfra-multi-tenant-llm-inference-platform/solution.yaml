@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters of the one model every tenant shares, value: 70000000000, unit: parameters}
+    - {id: bytes_per_value, label: 'Bytes a value at 16 bits, a weight or a cached key or value', value: 2, unit: bytes}
+    - {id: layers, label: Layers of the model, value: 80, unit: layers}
+    - {id: kv_heads, label: Key-value heads a layer with grouped heads, value: 8, unit: heads}
+    - {id: q_heads, label: Query heads a layer, value: 64, unit: heads}
+    - {id: head_dim, label: Size of one head, value: 128, unit: values}
+    - {id: hbm_usable, label: 'Fast memory of one accelerator, after its runtime buffers', value: 131000000000, unit: bytes}
+    - {id: peak_flops, label: Dense 16-bit compute of one accelerator, value: 990000000000000, unit: flops/s}
+    - {id: mfu, label: 'Model flops utilisation in a mixed step, as a share of peak', value: 0.45}
+    - {id: acc_per_copy, label: Accelerators that hold one copy of the model, value: 2, unit: accelerators}
+    - {id: host_cache_per_copy, label: 'Host memory set aside for spilled cache blocks, per copy', value: 360000000000, unit: bytes}
+    - {id: host_link_bw, label: Link from host memory to one accelerator, value: 32000000000, unit: bytes/s}
+    - {id: fetch_bw, label: 'Network read rate one copy gets, its share of its machine''s link', value: 2500000000, unit: bytes/s}
+    - {id: price, label: Price of one accelerator-hour, value: 4, unit: $/accelerator-hour}
+    - {id: hbm_bw, label: Fast-memory read rate of one accelerator, value: 4800000000000, unit: bytes/s}
+    - {id: peak_req_s, label: 'Requests a second at the busiest minute, all tenants', value: 900, unit: requests/s}
+    - {id: texts_in_use, label: 'Distinct fixed openings in use across all tenants, dozens each for thousands', value: 60000, unit: openings}
+    - {id: prefix_tokens, label: 'A request''s opening, the tenant''s long system text, reused', value: 6000, unit: tokens}
+    - {id: suffix_tokens, label: 'The user''s own part of a request, never reused', value: 800, unit: tokens}
+    - {id: output_tokens, label: Answer of an average request, value: 300, unit: tokens}
+    - {id: hit_share, label: 'Share of requests whose opening is found kept, in either memory tier', value: 0.85}
+    - {id: tpot_target, label: Target time per output token, value: 0.04, unit: s}
+    - {id: ttft_target, label: 'Target time to first token at peak, at the median', value: 1, unit: s}
+    - {id: target_util, label: Share of each copy's capacity the autoscaler aims to use, value: 0.75}
+    - {id: burst_util_max, label: 'Highest share of fleet capacity at which a found opening still starts on time', value: 0.85}
+    - {id: boot_s, label: 'Getting a new machine, starting and warming its runtime, before weights', value: 330, unit: s}
+    - {id: tenant_share, label: Share of peak traffic from the largest tenant, value: 0.08}
+    - {id: burst_factor, label: How many times its usual traffic that tenant sends in a burst, value: 4, unit: x}
+    - {id: burst_prompts, label: Prompts of that burst that reach one copy in the same second, value: 10, unit: prompts}
+    - {id: tenant_cap_share, label: 'Most of a step''s prompt budget one tenant takes while another waits', value: 0.5}
+    - {id: block_tokens, label: Tokens in one block of the attention cache, value: 16, unit: tokens}
+    - {id: probe_gap_s, label: Time between leak checks on one copy, value: 10, unit: s}
+  formulas:
+    - {id: weight_bytes, label: Memory for the weights at 16 bits, formula: 'params * bytes_per_value', unit: bytes}
+    - {id: cache_room, label: Fast memory left in one copy for the attention cache, formula: 'hbm_usable * acc_per_copy - weight_bytes', unit: bytes}
+    - {id: kv_per_token, label: Attention cache for one token, formula: '2 * layers * kv_heads * head_dim * bytes_per_value', unit: bytes/token}
+    - {id: seq_tokens, label: 'Tokens one request holds at its end, opening, user part and answer', formula: 'prefix_tokens + suffix_tokens + output_tokens', unit: tokens}
+    - {id: attn_share, label: 'Attention work of a token at the end of a request, against the weights''', formula: '2 * layers * q_heads * head_dim * seq_tokens / params', aside: true}
+    - {id: copy_tok_s, label: 'Tokens one copy processes a second, attention counted at full length', formula: 'peak_flops * acc_per_copy * mfu / (2 * (params + 2 * layers * q_heads * head_dim * seq_tokens))', unit: tokens/s}
+    - {id: work_hit, label: 'Tokens a request makes a copy process, at the share of openings found', formula: 'suffix_tokens + output_tokens + prefix_tokens - prefix_tokens * hit_share', unit: tokens}
+    - {id: batch, label: Streams answering together in one copy at that mix, formula: 'floor(copy_tok_s * tpot_target * output_tokens / work_hit)', unit: streams}
+    - {id: prefill_rate, label: Prompt tokens a copy reads a second beside its answering streams, formula: 'copy_tok_s - batch / tpot_target', unit: tokens/s}
+    - {id: decode_floor_s, label: 'Reading the weights and every stream''s cache once, the least a step can take', formula: '(weight_bytes + batch * seq_tokens * kv_per_token) / (hbm_bw * acc_per_copy)', unit: s}
+    - {id: ttft_hit, label: 'First token when the opening is kept in fast memory, nothing queued', formula: 'suffix_tokens / prefill_rate', unit: s}
+    - {id: ttft_miss, label: 'First token when the opening is read again, nothing queued', formula: '(prefix_tokens + suffix_tokens) / prefill_rate', unit: s}
+    - {id: copy_req_s, label: Requests one copy finishes a second at that mix, formula: 'copy_tok_s / work_hit', unit: requests/s}
+    - {id: ttft_queued, label: 'Average first token of a found opening at peak, found ones read first', formula: 'ttft_hit + copy_req_s * target_util * (hit_share * ttft_hit ** 2 + (1 - hit_share) * ttft_miss ** 2) / (2 - 2 * copy_req_s * target_util * hit_share * ttft_hit)', unit: s}
+    - {id: copies, label: Copies needed at peak at the autoscaler's target, formula: 'ceil(peak_req_s / (copy_req_s * target_util))', unit: copies}
+    - {id: copies_no_cache, label: 'Copies the same peak would need if no opening were ever kept', formula: 'ceil(peak_req_s * seq_tokens / (copy_tok_s * target_util))', unit: copies}
+    - {id: active_bytes, label: 'Cache of the streams in flight on a copy, without their openings', formula: 'batch * (suffix_tokens + output_tokens) * kv_per_token', unit: bytes, aside: true}
+    - {id: prefix_bytes, label: Attention cache of one opening, formula: 'prefix_tokens * kv_per_token', unit: bytes}
+    - {id: opening_room, label: Fast memory a copy has left for kept openings, formula: 'cache_room - active_bytes', unit: bytes, aside: true}
+    - {id: openings_fast, label: Openings that fit in that fast memory, formula: 'floor(opening_room / prefix_bytes)', unit: openings, aside: true}
+    - {id: openings_host, label: Openings that fit in the host memory kept for one copy, formula: 'floor(host_cache_per_copy / prefix_bytes)', unit: openings, aside: true}
+    - {id: host_fetch_s, label: Bringing one opening back from host memory, formula: 'prefix_bytes / (host_link_bw * acc_per_copy)', unit: s}
+    - {id: peer_fetch_s, label: Fetching one opening from another machine over the network, formula: 'prefix_bytes / fetch_bw', unit: s}
+    - {id: recompute_s, label: 'Reading one opening again, in the whole copy''s compute', formula: 'prefix_tokens / copy_tok_s', unit: s}
+    - {id: turnover_s, label: 'How long an unused opening survives in both tiers', formula: '(opening_room + host_cache_per_copy) / (copy_req_s * target_util * prefix_bytes * (1 - hit_share))', unit: s}
+    - {id: turnover_flood_s, label: 'How long an unused opening survives during that flood', formula: '(opening_room + host_cache_per_copy) / (copy_req_s * target_util * prefix_bytes * (1 - hit_share + tenant_share * hit_share))', unit: s}
+    - {id: probe_share, label: 'Share of a copy''s work the leak checks take, three requests of one block each', formula: '3 * block_tokens / (copy_tok_s * probe_gap_s)', aside: true}
+    - {id: checks_month, label: Leak checks across the fleet in a month, formula: 'copies * MONTH / probe_gap_s', unit: checks, aside: true}
+    - {id: home_copies, label: Copies that must keep that tenant's opening at its usual peak, formula: 'ceil(peak_req_s * tenant_share / (copy_req_s * target_util))', unit: copies, aside: true}
+    - {id: burst_extra, label: Requests a second that tenant adds in its burst, formula: 'peak_req_s * tenant_share * (burst_factor - 1)', unit: requests/s}
+    - {id: safe_headroom_req_s, label: 'Requests a second the fleet can add at peak before first tokens run late', formula: 'copies * copy_req_s * burst_util_max - peak_req_s', unit: requests/s}
+    - {id: homed_per_copy, label: Openings each copy must keep if every opening has one home copy, formula: 'ceil(texts_in_use / copies)', unit: openings}
+    - {id: random_hit_cap, label: 'Most share of openings a copy could find, if requests were spread at random', formula: '(openings_fast + openings_host) / texts_in_use', aside: true}
+    - {id: answer_room_tokens, label: 'Longest answer each stream may reserve, every stream with its own opening', formula: '(cache_room - batch * prefix_bytes) / (batch * kv_per_token) - suffix_tokens', unit: tokens}
+    - {id: fifo_ttft, label: 'First token of a prompt behind that burst on one copy, read in arrival order', formula: '(burst_prompts * suffix_tokens + suffix_tokens) / prefill_rate', unit: s}
+    - {id: fair_ttft, label: 'First token of another tenant''s prompt there, with a budget per tenant', formula: 'suffix_tokens / (prefill_rate - prefill_rate * tenant_cap_share)', unit: s}
+    - {id: burst_own_ttft, label: 'First token of the burst''s last prompt there, with a budget per tenant', formula: 'burst_prompts * suffix_tokens / (prefill_rate * tenant_cap_share)', unit: s}
+    - {id: cold_lead_s, label: 'A new machine, from asking for it to its weights loaded', formula: 'boot_s + weight_bytes / fetch_bw', unit: s, aside: true}
+    - {id: fill_s, label: Filling a new copy's fast memory with openings from other machines, formula: 'openings_fast * prefix_bytes / fetch_bw', unit: s}
+    - {id: cold_ready_s, label: 'A new machine, until its cache is filled', formula: 'cold_lead_s + fill_s', unit: s, aside: true}
+    - {id: warm_ready_s, label: 'A warm machine, until its cache is filled', formula: 'weight_bytes / (host_link_bw * acc_per_copy) + fill_s', unit: s, aside: true}
+    - {id: spare_copies, label: 'Warm copies that absorb one burst of the largest tenant at target', formula: 'ceil(burst_extra / (copy_req_s * target_util))', unit: copies}
+    - {id: warm_cost_h, label: 'Dollars an hour the warm copies cost, if they ran nothing else', formula: 'spare_copies * acc_per_copy * price', unit: $/hour, aside: true}
+    - {id: deep_cost_h, label: 'Dollars an hour of the copies added to keep two bursts under that load', formula: '(ceil((peak_req_s + 2 * burst_extra) / (copy_req_s * burst_util_max)) - copies) * acc_per_copy * price', unit: $/hour, aside: true}
+    - {id: cost_work_m, label: 'Dollars a million tokens processed, at the autoscaler''s target', formula: 'acc_per_copy * price * 1000000 / (copy_tok_s * target_util * HOUR)', unit: $/M tokens}
+    - {id: cost_hit_m, label: 'Dollars a million tokens sent, for a tenant whose opening is always found', formula: 'cost_work_m * (suffix_tokens + output_tokens) / seq_tokens', unit: $/M tokens, aside: true}
+    - {id: cost_avg_m, label: 'Dollars a million tokens sent, at the share of openings found', formula: 'cost_work_m * work_hit / seq_tokens', unit: $/M tokens}
+    - {id: breakeven_hits_h, label: 'Hits an hour on a copy at which an opening saves what its fast memory costs', formula: 'acc_per_copy * price * prefix_bytes / cache_room / (prefix_tokens * cost_work_m / 1000000)', unit: hits/hour, aside: true}
+rubric:
+  strong:
+    - 'Sizes one copy''s fast memory, the cache a token takes and an opening''s size, and shows a found opening is what lets the first token meet its target'
+    - 'Keys kept blocks by tenant, model version and the exact tokens, compares them on a hit, names the timing and usage signal a shared key would leak, and runs a leak check sized by its rate'
+    - 'Evicts by what a block saves for the bytes it holds and where it could come back from, adds a host tier, and keeps one-off openings from flushing everyone else'
+    - 'Routes by where an opening is kept and by expected first token, splits each step''s prompt budget between tenants, and refuses early'
+    - 'Scales from a lead time worked out of boot, weights and cache filling, sizes a warm pool, and charges each tenant its share of each step and of memory'
+    - Turns the design into dollars a million tokens per tenant, with and without found openings
+  weak:
+    - Sizes the fleet by requests a second, ignoring how much of each prompt is reused
+    - 'Shares kept openings across tenants by content, or keys them by a hash alone with no comparison'
+    - Evicts by recency alone, so one tenant's one-off openings push out everyone's
+    - 'Spreads requests by load alone, so openings are read again everywhere, or pins a tenant to one copy'
+    - 'Autoscales as if a copy were ready in seconds, with no lead time, warm pool or cost of idle copies'
+commonMistakes:
+  - Sizing by requests a second when most of each prompt could be found already read
+  - Sharing kept openings between tenants because the text is the same
+  - Evicting the least recently used block whatever it would cost to get back
+  - Sending every request to the least loaded copy, so the opening it needs is never there
+  - Scaling on load alone when a new copy takes minutes to load and arrives with an empty cache
+  - Charging every tenant the same price a token whether its openings are found or not
+vocabulary: [attention cache, opening, cache block, host memory tier, time to first token, time per output token, model flops utilisation, timing side channel, prefix-aware routing, second-hit admission, warm pool, lead time, dominant resource, cache quota, leak check, eviction score]

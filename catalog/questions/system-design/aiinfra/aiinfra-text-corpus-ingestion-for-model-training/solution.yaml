@@ -1,0 +1,104 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: raw_docs, label: Documents in the raw store at the current raw version, value: 20000000000, unit: docs}
+    - {id: tokens_per_doc, label: Tokens in the extracted text of an average document, value: 1000, unit: tokens}
+    - {id: raw_bytes_per_doc, label: 'Bytes stored per raw document, as fetched and compressed', value: 20000, unit: bytes}
+    - {id: exact_dup_share, label: Share of documents whose text is an exact copy of another, value: 0.25}
+    - {id: heur_keep, label: Share of unique texts that pass the rules on the text, value: 0.5}
+    - {id: near_dup_share, label: 'Share of those that are near copies, not the one kept', value: 0.3}
+    - {id: clf_keep, label: Share of the remaining documents the scorer keeps, value: 0.6}
+    - {id: cpu_extract_s, label: 'Core time to extract and clean one raw document', value: 0.008, unit: s}
+    - {id: cpu_annotate_s, label: 'Core time for the rules, language and signature of one text', value: 0.003, unit: s}
+    - {id: core_price, label: 'Price of one core-hour on the batch pool, round', value: 0.04, unit: '$'}
+    - {id: bands, label: Bands a signature is split into, value: 20, unit: bands}
+    - {id: rows, label: Hash values in each band, value: 13, unit: values}
+    - {id: sim_mid, label: 'A similarity below the one we aim at', value: 0.7}
+    - {id: sim_high, label: 'A similarity above the one we aim at', value: 0.9}
+    - {id: id_bytes, label: Bytes of one hash value or one document id, value: 8, unit: bytes}
+    - {id: join_machines, label: Machines the bucket join runs on, value: 100, unit: machines}
+    - {id: big_cluster, label: 'Copies of one page template, the largest group we expect', value: 10000000, unit: docs}
+    - {id: clf_params, label: Parameters of the scoring model, value: 300000000, unit: params}
+    - {id: clf_tokens, label: 'Tokens in one window the scorer reads, up to three a document', value: 512, unit: tokens}
+    - {id: judge_params, label: Parameters of a large model used as a judge, value: 8000000000, unit: params}
+    - {id: peak_flops, label: 'Dense 16-bit compute of one accelerator, round', value: 990000000000000, unit: flops/s}
+    - {id: mfu, label: Model flops utilisation reached while scoring, value: 0.4}
+    - {id: accel_price, label: 'Price of one accelerator-hour, round', value: 2.5, unit: '$'}
+    - {id: judge_sample, label: Documents the judge labels to train the scorer, value: 2000000, unit: docs}
+    - {id: hand_labels, label: Documents people label to set the thresholds, value: 4000, unit: docs}
+    - {id: token_id_bytes, label: Bytes of one token id in a shard, value: 4, unit: bytes}
+    - {id: shard_tokens, label: Tokens in one shard, value: 268435456, unit: tokens}
+    - {id: batch_docs, label: Documents in one delivery batch from a source, value: 1000000, unit: docs}
+    - {id: sources, label: 'Sources delivering, about one batch each a day', value: 40, unit: sources}
+    - {id: safety_positives, label: 'Unsafe documents people label, drawn from the judge''s riskiest scores', value: 300, unit: docs}
+    - {id: tb_month_price, label: 'Price of keeping one terabyte a month in the object store, round', value: 20, unit: '$'}
+    - {id: tok_rate, label: Tokens one core turns into ids a second, value: 250000, unit: tokens/s}
+  formulas:
+    - {id: unique_texts, label: Texts left once exact copies are dropped, formula: 'raw_docs * (1 - exact_dup_share)', unit: docs}
+    - {id: heur_docs, label: Texts that pass the rules on the text, formula: 'unique_texts * heur_keep', unit: docs}
+    - {id: keepers, label: 'Documents left with one per group of near copies', formula: 'heur_docs * (1 - near_dup_share)', unit: docs}
+    - {id: kept_docs, label: Documents the scorer keeps, formula: 'keepers * clf_keep', unit: docs}
+    - {id: raw_tokens, label: Tokens in the raw store, formula: 'raw_docs * tokens_per_doc', unit: tokens}
+    - {id: kept_tokens, label: Tokens in one snapshot of the corpus, formula: 'kept_docs * tokens_per_doc', unit: tokens}
+    - {id: kept_share, label: 'Share of the raw store''s tokens a snapshot keeps', formula: 'kept_tokens / raw_tokens'}
+    - {id: annotate_core_h, label: 'Core-hours to extract and annotate the whole raw store', formula: '(raw_docs * cpu_extract_s + unique_texts * cpu_annotate_s) / HOUR', unit: core-hours}
+    - {id: annotate_cost, label: Cost of extracting and annotating the whole raw store, formula: 'annotate_core_h * core_price', unit: '$'}
+    - {id: sig_hashes, label: Hash values in one signature, formula: 'bands * rows', unit: values}
+    - {id: threshold, label: 'Similarity where a pair''s chance of being compared climbs fastest', formula: '(1 / bands) ** (1 / rows)'}
+    - {id: confirm_cut, label: 'Share of the whole signature that must agree, two standard errors below that', formula: 'threshold - 2 * sqrt(threshold * (1 - threshold) / sig_hashes)'}
+    - {id: p_thresh, label: Chance a pair at that similarity is compared, formula: '1 - (1 - threshold ** rows) ** bands'}
+    - {id: p_mid, label: Chance a pair at the lower similarity is compared, formula: '1 - (1 - sim_mid ** rows) ** bands'}
+    - {id: p_high, label: Chance a pair at the higher similarity is compared, formula: '1 - (1 - sim_high ** rows) ** bands'}
+    - {id: band_rows, label: Band keys the join groups, formula: 'unique_texts * bands', unit: keys}
+    - {id: join_bytes, label: 'Bytes the join moves, a key and a document id each', formula: 'band_rows * (id_bytes + id_bytes)', unit: bytes}
+    - {id: join_mem, label: Bytes each join machine holds, formula: 'join_bytes / join_machines', unit: bytes}
+    - {id: naive_pairs, label: 'Pairs in the largest group if every copy is compared with every other', formula: 'big_cluster * (big_cluster - 1) / 2', unit: pairs}
+    - {id: clf_tok_s, label: Tokens one accelerator scores a second, formula: 'peak_flops * mfu / (2 * clf_params)', unit: tokens/s}
+    - {id: clf_accel_h, label: 'Accelerator-hours to score what is left after near copies, three windows each', formula: 'keepers * clf_tokens * 3 / clf_tok_s / HOUR', unit: accel-hours}
+    - {id: clf_cost, label: Cost of that scoring, formula: 'clf_accel_h * accel_price', unit: '$'}
+    - {id: judge_cost, label: 'Cost of a large judge reading each of those documents whole', formula: 'keepers * 2 * judge_params * tokens_per_doc / (peak_flops * mfu) / HOUR * accel_price', unit: '$'}
+    - {id: label_ci, label: 'Error either side of a share measured on the hand labels, about 95%', formula: '1 / sqrt(hand_labels)'}
+    - {id: batch_se, label: Sampling error of one pass rate measured over one batch, formula: 'sqrt(heur_keep * (1 - heur_keep) / batch_docs)'}
+    - {id: raw_store_bytes, label: Bytes in the raw store, formula: 'raw_docs * raw_bytes_per_doc', unit: bytes}
+    - {id: out_bytes, label: Bytes of token ids in one snapshot, formula: 'kept_tokens * token_id_bytes', unit: bytes}
+    - {id: shards, label: Shards in one snapshot, formula: 'kept_tokens / shard_tokens', unit: shards}
+    - {id: snap_month_cost, label: Cost of keeping one snapshot's shards a month, formula: 'out_bytes / TB * tb_month_price', unit: '$'}
+    - {id: rebuild_cost, label: 'Cost of turning one snapshot''s kept text into token ids again', formula: 'kept_tokens / tok_rate / HOUR * core_price', unit: '$'}
+    - {id: reextract_cost, label: 'Cost of extracting the kept documents'' text again', formula: 'kept_docs * cpu_extract_s / HOUR * core_price', unit: '$'}
+    - {id: resign_cost, label: 'Cost of new signatures for every unique text, an upper bound', formula: 'unique_texts * cpu_annotate_s / HOUR * core_price', unit: '$'}
+    - {id: daily_cost, label: 'Cost of extracting and annotating one day of deliveries', formula: 'sources * batch_docs * (cpu_extract_s + (1 - exact_dup_share) * cpu_annotate_s) / HOUR * core_price', unit: '$', aside: true}
+    - {id: judge_sample_cost, label: Cost of the judge labelling the scorer's training set, formula: 'judge_sample * 2 * judge_params * tokens_per_doc / (peak_flops * mfu) / HOUR * accel_price', unit: '$', aside: true}
+    - {id: sa_bytes, label: 'Bytes of an index of every token position, for finding repeated spans', formula: 'unique_texts * tokens_per_doc * id_bytes', unit: bytes, aside: true}
+    - {id: text_cache_bytes, label: 'Bytes of one extractor version''s text, about as many a token as an id takes', formula: 'unique_texts * tokens_per_doc * token_id_bytes', unit: bytes, aside: true}
+    - {id: raw_month_cost, label: Cost of keeping the raw store a month, formula: 'raw_store_bytes / TB * tb_month_price', unit: '$', aside: true}
+    - {id: text_month_cost, label: Cost of keeping one extractor version's text a month, formula: 'text_cache_bytes / TB * tb_month_price', unit: '$', aside: true}
+    - {id: facts_month_cost, label: 'Cost of keeping the band keys a month', formula: 'join_bytes / TB * tb_month_price', unit: '$', aside: true}
+    - {id: shard_bytes, label: Bytes of one shard, formula: 'shard_tokens * token_id_bytes', unit: bytes, aside: true}
+    - {id: breakeven_months, label: 'Months of keeping a snapshot''s shards that cost as much as one rebuild', formula: 'rebuild_cost / snap_month_cost', unit: months, aside: true}
+    - {id: confirm_cost, label: 'Cost of working out signatures again to confirm the near copies', formula: 'unique_texts * near_dup_share * 2 * cpu_annotate_s / HOUR * core_price', unit: '$', aside: true}
+    - {id: hand_judge_cost, label: 'Cost of the judge also scoring the hand-labelled documents', formula: 'hand_labels * 2 * judge_params * tokens_per_doc / (peak_flops * mfu) / HOUR * accel_price', unit: '$', aside: true}
+    - {id: safety_floor, label: 'Share of unsafe text caught that a clean result on those proves, at least', formula: '1 - 3 / safety_positives', aside: true}
+    - {id: scrub_bytes, label: 'Bytes the scrub reads each day, every raw object once in ninety days', formula: 'raw_store_bytes / 90', unit: bytes, aside: true}
+    - {id: false_holds, label: 'Good batches held a week, five numbers each, one-in-a-thousand bound', formula: 'sources * 5 * 7 * 0.001', unit: good batches, aside: true}
+    - {id: score_bytes, label: 'Bytes of two stored scores for every scored document', formula: 'keepers * (token_id_bytes + token_id_bytes)', unit: bytes, aside: true}
+rubric:
+  strong:
+    - 'Sizes the corpus as a funnel from raw documents to kept tokens, and prices each stage in core-hours or accelerator-hours'
+    - 'Finds near copies with banded signatures, sizes the bucket join, links each bucket to one member instead of pairing copies, and keeps the best-ranked copy that passes the cut''s filters'
+    - 'Runs cheap rules on the text before a learned scorer on accelerators, scores one document per group of near copies, and sets thresholds from a hand-labelled sample whose error is known'
+    - 'Defines a snapshot as a raw version plus a rule version, keeps the raw and the model scores that cannot be remade exactly, and rebuilds shards whose checksums match the old record'
+    - 'Writes fixed-token shards in a seeded order with the record of the snapshot written last, and holds a batch whose statistics leave its source''s history out of every cut'
+  weak:
+    - Compares every document with every other, or keeps only exact hash matches
+    - 'Treats quality as one threshold on one model''s score, set by eye, with no idea what it removed from which source'
+    - 'Keeps a copy of every snapshot and calls that reproducible, with no record of why a document was dropped'
+    - 'Lets parallel workers decide the order of the output, so no two builds of the same snapshot match'
+    - 'Finds a bad batch only when the training loss goes wrong'
+commonMistakes:
+  - 'Comparing documents in pairs, which at fifteen billion texts is far beyond any cluster'
+  - 'Keeping a random copy of each group of near duplicates, so two builds of one snapshot keep different documents'
+  - 'Scoring every document with a large model when a small one, trained on the large one''s labels, does the same job for a small part of the cost'
+  - 'Recomputing model scores on a rebuild, so documents near a threshold flip and the snapshot changes'
+  - 'Deleting a removed document from an old snapshot, which shifts every token after it and breaks every run''s saved position'
+  - 'Checking each batch only against the batch before it, so a slow drift is never caught'
+vocabulary: [raw version, rule version, ingest watermark, shingle, MinHash signature, band, locality-sensitive hashing, connected components, keeper, quality scorer, hand-labelled sample, provenance, manifest, fixed-token shard, quarantine, content hash]

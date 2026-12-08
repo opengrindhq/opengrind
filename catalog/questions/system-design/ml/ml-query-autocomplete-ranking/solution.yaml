@@ -1,0 +1,62 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: dau, label: People who search on a usual day, value: 100000000, unit: people}
+    - {id: searches_per_user, label: Searches per person per day, value: 6, unit: searches}
+    - {id: requests_per_search, label: 'Suggestion requests per search (one per keystroke, after pauses)', value: 5, unit: requests}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: shown_per_request, label: Suggestions shown per request, value: 8, unit: suggestions}
+    - {id: prefixes_stored, label: Prefixes with a stored candidate list, value: 500000000, unit: prefixes}
+    - {id: cands_per_prefix, label: Candidates stored per prefix, value: 100, unit: candidates}
+    - {id: bytes_per_cand, label: Bytes per stored candidate, value: 12, unit: bytes}
+    - {id: matching_short_prefix, label: Queries matching a one-letter prefix, value: 20000000, unit: queries}
+    - {id: score_us, label: Ranker time per candidate on one core, value: 10, unit: µs}
+    - {id: server_budget, label: Time allowed for one request inside our servers, value: 30, unit: ms}
+    - {id: log_sample_pct, label: Requests logged with full features, value: 10, unit: '%'}
+    - {id: accept_pct, label: Logged requests where a suggestion is accepted, value: 30, unit: '%'}
+    - {id: success_pct, label: Accepted suggestions followed by a good search, value: 70, unit: '%'}
+    - {id: example_bytes, label: Bytes per logged example with its features, value: 1500, unit: bytes}
+    - {id: label_wait_min, label: Minutes until a session closes and the label is final, value: 30, unit: min}
+    - {id: trend_window_min, label: Minutes within which a rising query must show, value: 5, unit: min}
+    - {id: block_deadline_s, label: Seconds within which a newly blocked query must vanish, value: 60, unit: s}
+    - {id: exploration_pct, label: Requests that swap in one unexplored candidate, value: 1, unit: '%'}
+    - {id: test_pct, label: Users in the new design's experiment group, value: 10, unit: '%'}
+    - {id: experiment_days, label: Days an experiment runs, value: 14, unit: days}
+    - {id: query_chars, label: Characters in an average finished query, value: 22, unit: chars}
+    - {id: typed_at_accept, label: Characters typed when a suggestion is accepted, value: 7, unit: chars}
+  formulas:
+    - {id: requests_per_day, label: Suggestion requests per day, formula: 'dau * searches_per_user * requests_per_search', unit: requests/day}
+    - {id: rec_qps, label: Requests per second on average, formula: 'requests_per_day / DAY', unit: requests/s}
+    - {id: peak_qps, label: Requests per second at peak, formula: 'rec_qps * peak_factor', unit: requests/s}
+    - {id: logged_per_day, label: Requests logged each day, formula: 'requests_per_day * log_sample_pct / 100', unit: requests/day}
+    - {id: accepts_per_day, label: Accepted suggestions logged per day, formula: 'logged_per_day * accept_pct / 100', unit: accepts/day}
+    - {id: positives_per_day, label: Good accepts logged per day, formula: 'accepts_per_day * success_pct / 100', unit: positives/day}
+    - {id: training_bytes_per_day, label: Bytes of logged examples per day (one row per candidate shown), formula: 'logged_per_day * shown_per_request * example_bytes', unit: bytes}
+    - {id: full_scan_s, label: Time to score every match of a short prefix, formula: 'matching_short_prefix * score_us / 1000000', unit: core-s}
+    - {id: stage_ms, label: Time to score the stored candidates of one prefix, formula: 'cands_per_prefix * score_us / 1000', unit: ms}
+    - {id: headroom_ms, label: Time left after scoring, formula: 'server_budget - stage_ms', unit: ms}
+    - {id: ranker_cores, label: Cores busy scoring at peak, formula: 'peak_qps * stage_ms / 1000', unit: cores}
+    - {id: scan_ratio, label: Matches of a short prefix over candidates kept, formula: 'matching_short_prefix / cands_per_prefix', unit: to one}
+    - {id: prefix_store_bytes, label: Size of all stored candidate lists, formula: 'prefixes_stored * cands_per_prefix * bytes_per_cand', unit: bytes}
+    - {id: test_users, label: Users in an experiment group, formula: 'dau * test_pct / 100', unit: people}
+    - {id: keystrokes_saved, label: Keystrokes saved by one accepted suggestion, formula: 'query_chars - typed_at_accept', unit: keystrokes}
+rubric:
+  strong:
+    - Defines a good suggestion as accepted and followed by a good search, with keystrokes saved as a second signal, and says why a plain accept is worse
+    - Precomputes candidates per prefix and works out why scoring every match of a short prefix cannot fit the deadline
+    - Logs the features served under the request id and joins labels after the session closes
+    - Names selection by the old frequent list and position effects, and keeps a small randomized slice with logged chances
+    - Handles trending queries through a fast stream path and keeps unsafe completions out with a filter that overrides the model
+  weak:
+    - Ranks by raw frequency only and never says what a helpful suggestion is
+    - Scores every matching query with a heavy model on each keystroke
+    - Treats a new trending query like any other and rebuilds the lists once a day
+    - Lets the model decide what is safe to show
+commonMistakes:
+  - Using accepts as the only label, which rewards curiosity bait and accidental enter presses
+  - Scoring all matches of a short prefix instead of a precomputed short list
+  - Rebuilding candidate lists daily so a rising query appears a day late
+  - Applying the block list only at index build, so a new bad query stays visible
+  - Judging a launch offline on logs made of the old frequent suggestions
+  - Forgetting that a never-shown query has no label
+vocabulary: [prefix index, candidate list, top-k, static score, gradient-boosted trees, position feature, exploration slice, trend boost, block list, accept rate, keystrokes saved, session window, feature store, training-serving skew, guardrail metric, A/B test]

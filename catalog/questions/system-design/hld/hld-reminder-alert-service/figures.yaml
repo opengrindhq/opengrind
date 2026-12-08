@@ -1,0 +1,416 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  row_id: r-4102
+  row_two: r-4103
+  users: [u-210, u-877]
+  due_at: ['2026-12-01 09:00', '2026-12-01 09:00']
+  bucket: '2026-12-01 09:00'
+  mark_at: '2026-12-01 08:59'
+  shards: [17, 42]
+  version_one: 1
+  next_version: 2
+  keys: ['r-4102:1', 'r-4102:2']
+  sent_at: '2026-12-01 09:00:12'
+  moved_to: '2026-12-01 09:30'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: 'one reminder saved, from phone to store'}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: find, role: answer, label: finding what has fallen due}
+  - {id: send, role: answer, label: handing alerts to the gateways}
+  - {id: safe, role: answer, label: keeping a repeat from going out}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Phone app, kind: client, layer: 0, note: sets reminders}
+    - {id: api, label: Reminder API, kind: service, lane: write, layer: 1, note: takes saves and changes, hover: 'Saves, moves and cancels reminders. Keeps nothing itself, so many copies run.'}
+    - {id: poller, label: Poller, kind: worker, lane: write, note: finds what is due now, layer: 1, reveal: find, hover: 'Many run side by side, each reading its own part of the minute'}
+    - id: marks
+      label: Progress marks
+      kind: database
+      note: where each part left off
+      layer: 2
+      reveal: find
+      hover: How far each part has been handed off, so a restart knows where to begin
+      compartments:
+      - title: each part
+        lines:
+        - {text: 'part → last minute done', reveal: find}
+        - {text: 'held by which poller, until when', reveal: find}
+    - {id: jobs, label: Send queue, kind: queue, layer: 2, note: alerts waiting to go, reveal: send, hover: The poller hands work over here and does not wait for the send}
+    - {id: sender, label: Sender, kind: worker, lane: write, layer: 3, note: sends each alert, reveal: send, hover: Sized for the busiest minute with one spare}
+    - {id: keys, label: Sent keys, kind: database, layer: 4, note: what already went out, reveal: safe, hover: 'One record for each alert that was sent, kept for a few days'}
+    - {id: push, label: Push, kind: external, layer: 4, note: reaches the phone, reveal: send}
+    - {id: mail, label: Email provider, kind: external, layer: 4, note: delivers the email, reveal: send, hover: Caps how fast we may send}
+    - id: store
+      label: Reminder store
+      kind: database
+      layer: 4
+      note: every reminder to come
+      hover: The row and its place in the list of what is due change together, so they never disagree
+      compartments:
+      - title: each reminder
+        lines:
+        - {text: 'id → user, channel, words', reveal: data}
+        - {text: due time, reveal: data}
+        - {text: 'state: waiting, claimed, sent, cancelled', reveal: data}
+        - {text: version, reveal: data}
+        - {text: claimed until, reveal: send}
+      - title: what is due
+        lines:
+        - {text: 'minute and part → reminder', reveal: find}
+    edges:
+    - {from: client, to: api, label: saves or changes one}
+    - {from: api, to: store, label: writes the change}
+    - {from: poller, to: store, label: takes what is due, reveal: find}
+    - {from: poller, to: marks, label: notes how far it got, reveal: find}
+    - {from: poller, to: jobs, label: queues one job each, reveal: send}
+    - {from: jobs, to: sender, label: hands jobs out, async: true, reveal: send}
+    - {from: sender, to: keys, label: notes it before sending, reveal: safe}
+    - {from: sender, to: push, label: sends the push, reveal: send}
+    - {from: sender, to: mail, label: sends the email, reveal: send}
+    - {from: sender, to: store, label: marks it sent, reveal: send}
+
+- id: load
+  form: chart
+  title: Alerts a second, on an average and a busy minute
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Due each second on average, value: '{{avg_fire_qps}}', tone: accent}
+      - {label: Due each second in the busiest minute, value: '{{peak_due_qps}}', tone: bad}
+      - {label: Sends each second at the peak, value: '{{send_rate}}'}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: Reminders, the list of what is due, sent keys and progress marks, with example rows
+  reveal:
+  - {id: reminders, role: answer, label: one row for each reminder}
+  - {id: claims, role: answer, label: who is sending it}
+  - {id: index, role: answer, label: the list of what is due when}
+  - {id: keys, role: answer, label: the record of what was sent}
+  - {id: marks, role: answer, label: how far finding has got}
+  network:
+    style: tables
+    nodes:
+    - id: reminders
+      label: reminders
+      note: Read by id and by user. Never scanned for what is due.
+      compartments:
+      - title: columns
+        lines:
+        - {text: reminder_id, sub: text, badge: pk, note: Made by the API}
+        - {text: user_id, sub: text, badge: index, note: Whose reminder it is}
+        - {text: channel, sub: text, note: Push or email}
+        - {text: body, sub: text, note: The words of the alert}
+        - {text: due_at, sub: time, note: 'The instant to fire, in UTC'}
+        - {text: state, sub: text, note: 'waiting, claimed, sent or cancelled'}
+        - {text: version, sub: int, note: Goes up each time the reminder is moved}
+        - {text: claim_until, sub: time, note: 'Set when a poller takes the row', reveal: claims}
+      - title: example rows
+        columns: [reminder_id, user_id, due_at, state]
+        lines:
+        - cells: ['{{given.row_id}}', '{{given.users[0]}}', '{{given.due_at[0]}}', waiting]
+        - cells: ['{{given.row_two}}', '{{given.users[1]}}', '{{given.due_at[1]}}', cancelled]
+    - id: due-list
+      label: due_list
+      note: One entry for each reminder not yet sent or cancelled. Read by minute and part, never scanned whole.
+      reveal: index
+      compartments:
+      - title: columns
+        lines:
+        - {text: bucket, sub: time, badge: pk, note: The minute the reminder falls due}
+        - {text: shard, sub: int, badge: pk, note: 'Which part of that minute, from a hash of the id'}
+        - {text: reminder_id, sub: text, badge: pk, ref: reminders.reminder_id, note: The reminder due}
+      - title: example rows
+        columns: [bucket, shard, reminder_id]
+        lines:
+        - cells: ['{{given.bucket}}', '{{given.shards[0]}}', '{{given.row_id}}']
+        - cells: ['{{given.bucket}}', '{{given.shards[1]}}', '{{given.row_two}}']
+    - id: sent-keys
+      label: sent_keys
+      note: Written before each send and dropped after a few days.
+      reveal: keys
+      compartments:
+      - title: columns
+        lines:
+        - {text: send_key, sub: text, badge: pk, note: 'Reminder id and version, so a retry finds it'}
+        - {text: sent_at, sub: time, note: When the send was recorded}
+      - title: example rows
+        columns: [send_key, sent_at]
+        lines:
+        - cells: ['{{given.keys[0]}}', '{{given.sent_at}}']
+    - id: marks
+      label: progress_marks
+      note: One row for each part of the minute.
+      reveal: marks
+      compartments:
+      - title: columns
+        lines:
+        - {text: shard, sub: int, badge: pk, note: The part}
+        - {text: done_until, sub: time, note: The last minute with nothing left to send}
+        - {text: owner, sub: text, note: The poller that holds the part now}
+        - {text: owner_until, sub: time, note: When that poller must renew or lose the part}
+      - title: example rows
+        columns: [shard, done_until]
+        lines:
+        - cells: ['{{given.shards[0]}}', '{{given.mark_at}}']
+
+- id: change
+  form: sequence
+  title: Saving, moving or cancelling a reminder
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: store, of: diagram}
+    frames:
+    - {id: too-late, label: when it is already being sent}
+    messages:
+    - {from: client, to: api, label: 'save, {{given.due_at[0]}}', detail: 'The phone sends the time, channel and words, or a move or a cancel for a reminder it already has.'}
+    - {from: api, to: store, label: 'write {{given.row_id}} and its entry', detail: 'One transaction writes the row and its entry in the list of what is due. A move changes the entry and raises the version. A cancel sets cancelled and removes the entry, only if the state is still waiting.'}
+    - {from: store, to: api, label: changed, reply: true, detail: The store confirms that the row changed.}
+    - {from: api, to: client, label: saved, reply: true, detail: The phone shows the new time or the cancel.}
+    - {from: store, to: api, label: nothing changed, reply: true, frame: too-late, detail: 'The state was no longer waiting, so the change did nothing.'}
+    - {from: api, to: client, label: too late, reply: true, frame: too-late, detail: The user is told the alert is already on its way.}
+
+- id: fire
+  form: sequence
+  title: Firing one batch of due reminders
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: poller, of: diagram}
+    - {id: store, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: sender, of: diagram}
+    - {id: keys, of: diagram}
+    - {id: push, of: diagram}
+    messages:
+    - {from: poller, to: store, label: 'take part {{given.shards[0]}}', detail: 'The poller reads its part of each minute up to now, and claims a batch of waiting rows. Each gets state claimed and a claim time of {{lease_s}}.'}
+    - {from: store, to: poller, label: '{{given.row_id}} claimed', reply: true, detail: Only rows still waiting at that moment come back.}
+    - {from: poller, to: jobs, label: one job each, detail: 'It puts one job on the queue for each row, keyed by the reminder id and its version. The poller moves its part''s progress mark past a minute only once that minute has no entries left in its part.'}
+    - {from: jobs, to: sender, label: take it, async: true, detail: A sender takes the job. The poller does not wait for it.}
+    - {from: sender, to: keys, label: 'note {{given.keys[0]}}', detail: 'The sender records the key first. If it is already there, this is a retry: it checks the row, stops if the row is sent, and otherwise sends again with the same key.'}
+    - {from: sender, to: push, label: with the key, detail: 'The gateway gets the key too, so a retry inside its window is dropped there as well.'}
+    - {from: push, to: sender, label: accepted, reply: true, detail: The gateway has taken the alert.}
+    - {from: sender, to: store, label: '{{given.row_id}} sent', detail: 'In one transaction the row becomes sent and its entry leaves the list of what is due. A user who looks at the list sees it done.'}
+
+- id: recover
+  form: sequence
+  title: Catching up after the service was down
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: poller, of: diagram}
+    - {id: marks, of: diagram}
+    - {id: store, of: diagram}
+    - {id: jobs, of: diagram}
+    - {id: sender, of: diagram}
+    frames:
+    - {id: very-late, label: for rows past the cut-off}
+    messages:
+    - {from: poller, to: marks, label: 'where did part {{given.shards[0]}} stop?', detail: The poller restarts and asks how far each of its parts got.}
+    - {from: marks, to: poller, label: '{{given.mark_at}}', reply: true, detail: 'Everything up to that minute was sent or cancelled.'}
+    - {from: poller, to: store, label: 'take from {{given.bucket}} on', detail: 'It walks every minute from the mark to now, oldest first, and claims waiting rows as usual, at no more than the senders can drain.'}
+    - {from: store, to: poller, label: 'waiting rows only', reply: true, detail: Rows already sent or cancelled are not returned.}
+    - {from: poller, to: jobs, label: 'job {{given.keys[0]}}, as on time', detail: Each claimed row becomes a job with the same key it would have had on time.}
+    - {from: poller, to: jobs, label: one missed note, frame: very-late, detail: 'A row later than the cut-off of {{stale_s}} is not sent as the original alert. It goes out once as a note that it was missed.'}
+    - {from: jobs, to: sender, label: hands them out, async: true, detail: The senders send them as in the normal flow.}
+
+- id: scan-cost
+  form: chart
+  title: Reading every waiting reminder against what is due
+  reveal:
+  - {id: costs, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Rows read each second by a full scan, value: '{{scan_rows_s}}', tone: bad}
+      - {label: Alerts due each second at the peak, value: '{{peak_due_qps}}', tone: accent}
+
+- id: parts
+  form: row
+  title: One busy minute, cut into parts
+  reveal:
+  - {id: minute, role: example, label: the busiest minute}
+  - {id: few, role: answer, label: a small number of parts}
+  - {id: many, role: answer, label: a larger number of parts}
+  row:
+    strips:
+    - label: What falls due together
+      cells:
+      - {text: '{{peak_minute_due}}', sub: due in one minute}
+    - label: Cut into a few parts
+      reveal: few
+      cells:
+      - {text: '{{shards_few}}', sub: parts}
+      - {text: '{{few_shard_rows}}', sub: in each part, tone: bad}
+    - label: Cut into many parts
+      reveal: many
+      cells:
+      - {text: '{{bucket_shards}}', sub: parts}
+      - {text: '{{shard_rows}}', sub: in each part, tone: good}
+
+- id: poll
+  form: network
+  title: One poller reading its part of the minutes
+  reveal:
+  - {id: loop, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: read, label: Read the progress mark}
+    - {id: open, label: Open the next minute's part}
+    - {id: claim, label: Claim waiting or lapsed rows}
+    - {id: more, label: 'Any entries left?', kind: decision}
+    - {id: advance, label: Move the mark past that minute, kind: end, tone: good}
+    edges:
+    - {from: read, to: open}
+    - {from: open, to: claim}
+    - {from: claim, to: more}
+    - {from: more, to: claim, label: 'yes', tone: bad}
+    - {from: more, to: advance, label: 'no'}
+
+- id: crash
+  form: sequence
+  title: A sender dies after the gateway took the alert
+  reveal:
+  - {id: died, role: setup, label: the sender is lost before it marks the row}
+  - {id: again, role: answer, label: the same job tried again}
+  sequence:
+    actors:
+    - {id: sender, of: diagram}
+    - {id: keys, of: diagram, reveal: again}
+    - {id: push, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: sender, to: keys, label: 'note {{given.keys[0]}}', reveal: again}
+    - {from: sender, to: push, label: 'send {{given.row_id}}'}
+    - {from: push, to: sender, label: accepted, reply: true}
+    - {from: sender, to: store, label: '{{given.row_id}} sent', lost: true}
+    - {from: sender, to: keys, label: '{{given.keys[0]}} already noted', reveal: again}
+    - {from: sender, to: push, label: 'again, with {{given.keys[0]}}', reveal: again}
+    - {from: push, to: sender, label: already sent, reply: true, reveal: again}
+    - {from: sender, to: store, label: '{{given.row_id}} sent', reveal: again}
+
+- id: lapse
+  form: sequence
+  title: A poller dies holding rows it took
+  reveal:
+  - {id: died, role: setup, label: the poller is lost after taking the rows}
+  - {id: later, role: answer, label: the claim runs out and the next poller takes them}
+  sequence:
+    actors:
+    - {id: poller, of: diagram}
+    - {id: next, label: Next poller, kind: worker}
+    - {id: marks, of: diagram}
+    - {id: store, of: diagram}
+    - {id: jobs, of: diagram}
+    messages:
+    - {from: poller, to: store, label: 'take part {{given.shards[0]}}, {{given.bucket}}', detail: 'The poller claims a batch. Each row is claimed for {{lease_s}}.'}
+    - {from: store, to: poller, label: '{{given.row_id}}, now claimed', reply: true, detail: 'The rows are claimed, and no other poller can take them for now.'}
+    - {from: poller, to: jobs, label: 'job {{given.keys[0]}}', lost: true, detail: 'The poller dies before the job reaches the queue. Nobody is sending the row.'}
+    - {from: next, to: marks, label: 'where did part {{given.shards[0]}} stop?', reveal: later, detail: 'The dead poller''s hold on the part runs out, and the next poller takes the part over.'}
+    - {from: marks, to: next, label: '{{given.mark_at}}', reply: true, reveal: later, detail: 'The mark never passed {{given.bucket}}, because its entry is still in the list.'}
+    - {from: next, to: store, label: 'take waiting or run-out rows', reveal: later, detail: 'Once {{lease_s}} has passed, the row counts as waiting again.'}
+    - {from: store, to: next, label: '{{given.row_id}}, claimed again', reply: true, reveal: later, detail: The row comes back to the new poller.}
+    - {from: next, to: jobs, label: 'job {{given.keys[0]}}', reveal: later, detail: 'Same reminder, same version, so the same key. The push goes out late, never lost.'}
+
+- id: two-claims
+  form: row
+  title: Two pollers read the same waiting row
+  reveal:
+  - {id: both, role: example, label: both read the row as waiting}
+  - {id: result, role: answer, label: what each poller gets}
+  row:
+    strips:
+    - label: The row they both read
+      cells:
+      - {text: '{{given.row_id}}', sub: waiting}
+      - {text: poller one, sub: reads it}
+      - {text: poller two, sub: reads it}
+    - label: What each poller gets
+      reveal: result
+      cells:
+      - {text: claimed, sub: row changed, tone: good}
+      - {text: poller one, sub: sends it, tone: good}
+      - {text: poller two, sub: 'row not waiting, skips it', tone: muted}
+
+- id: race
+  form: row
+  title: A reschedule and a claim at the same moment
+  reveal:
+  - {id: case, role: example, label: a move and a claim together}
+  - {id: move-first, role: answer, label: the move gets there first}
+  - {id: claim-first, role: answer, label: the claim gets there first}
+  row:
+    strips:
+    - label: The row
+      cells:
+      - {text: '{{given.row_id}}', sub: waiting}
+      - {text: 'moved to {{given.moved_to}}', sub: from the phone}
+      - {text: due now, sub: a poller reads it}
+    - label: The move gets there first
+      reveal: move-first
+      cells:
+      - {text: 'version {{given.next_version}}', sub: new time kept, tone: good}
+      - {text: 'claim wants version {{given.version_one}}', sub: changes nothing, tone: muted}
+      - {text: '{{given.keys[1]}}', sub: the key when it falls due, tone: good}
+    - label: The claim gets there first
+      reveal: claim-first
+      cells:
+      - {text: claimed, sub: the alert goes out}
+      - {text: move finds it claimed, sub: changes nothing, tone: muted}
+      - {text: too late, sub: the user is told, tone: bad}
+
+- id: outage
+  form: row
+  title: A thirty-minute outage that covers a peak minute
+  reveal:
+  - {id: down, role: example, label: the service is down}
+  - {id: backlog, role: answer, label: what waits afterwards}
+  - {id: drain, role: answer, label: how long each channel takes to catch up}
+  row:
+    strips:
+    - label: While it is down
+      cells:
+      - {text: '{{outage_s}}', sub: down}
+      - {text: '{{peak_minute_due}}', sub: due in the busiest minute inside it}
+    - label: When it comes back
+      reveal: backlog
+      cells:
+      - {text: '{{backlog}}', sub: waiting to go, tone: accent}
+    - label: Catching up
+      reveal: drain
+      cells:
+      - {text: '{{push_catchup_s}}', sub: for pushes, tone: good}
+      - {text: '{{email_catchup_s}}', sub: for emails, tone: good}
+      - {text: '{{worst_late_s}}', sub: late at most, tone: accent}
+      - {text: '{{stale_s}}', sub: the cut-off for a missed note, tone: muted}

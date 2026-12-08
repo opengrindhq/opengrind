@@ -1,0 +1,470 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  customer: c-42
+  key: "c-42:reports"
+  big_key: "c-913:reports"
+  flood_key: "c-77:search"
+  ok: "200"
+  refused: "429"
+  retry_s: 7
+  old_start: "09:00:00"
+  flood_at: "12:00:03"
+  refused_until: "12:00:10"
+  counts: "80 90 110 95 100 87"
+  newest: "12:00:50"
+  expires: "12:01:50"
+  permits_left: 41
+  lease_until: "12:00:10"
+  versions: [80, 81]
+  effective: "12:05:00"
+  new_limit: 250
+  override_scope: "customer:c-913"
+  override_version: 12
+  burst_times: ["12:00:59", "12:01:00"]
+  burst_s: [59, 60]
+  minutes_s: [0, 60, 120]
+  free_s: 110
+  axis_start: "12:00:00"
+  free_at: "12:01:50"
+  quiet_return: "12:03:10"
+  leaves_at: "12:01:00"
+
+figures:
+- id: load
+  form: chart
+  title: Requests and checks per second at peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Every customer together, value: '{{peak_rps}}', tone: accent}
+      - {label: What one counter node serves, value: '{{shard_ops}}'}
+      - {label: One key that floods, value: '{{flood_rps}}', tone: bad}
+      - {label: The biggest customer at its limit, value: '{{big_rps}}'}
+
+- id: schema
+  form: network
+  title: What the limiter keeps
+  caption: 'Shared counts, plan limits, and what each server holds in memory, with example rows'
+  reveal:
+  - {id: counts, role: answer, label: the shared count for each key}
+  - {id: limits, role: answer, label: the limits and their versions}
+  - {id: permits, role: answer, label: permits a busy server holds}
+  - {id: refusals, role: answer, label: refusals a server remembers}
+  network:
+    style: tables
+    nodes:
+    - id: counts
+      label: counts
+      note: 'On the counter nodes, in memory. One entry for each customer and route, dropped soon after it goes quiet.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: key, sub: text, badge: pk, note: 'The customer, then the route'}
+        - {text: newest, sub: time, note: 'When the newest bucket started, by the node''s own clock'}
+        - {text: counts, sub: int list, note: 'Requests allowed in each bucket, oldest first'}
+        - {text: expires_at, sub: time, note: 'One window after the newest bucket. Then the entry is gone'}
+      - title: example rows
+        columns: [key, newest, counts, expires_at]
+        lines:
+        - cells: ['{{given.key}}', '{{given.newest}}', '{{given.counts}}', '{{given.expires}}']
+    - id: limits
+      label: limits
+      note: 'In the policy service''s database. A customer''s own row wins over its plan''s. A change adds a row with a higher version.'
+      reveal: limits
+      compartments:
+      - title: columns
+        lines:
+        - {text: scope, sub: text, badge: pk, note: 'A plan, or one customer whose limit differs from its plan'}
+        - {text: route, sub: text, badge: pk, note: 'A route, or all routes'}
+        - {text: version, sub: bigint, badge: pk, note: Goes up by one on every change}
+        - {text: per_minute, sub: int, note: Requests allowed in a rolling minute}
+        - {text: starts_at, sub: time, note: When every server switches to this version}
+      - title: example rows
+        columns: [scope, route, version, per_minute, starts_at]
+        lines:
+        - cells: ['plan:pro', reports, '{{given.versions[0]}}', '{{plan_limit}}', '{{given.old_start}}']
+        - cells: ['plan:pro', reports, '{{given.versions[1]}}', '{{given.new_limit}}', '{{given.effective}}']
+        - cells: ['{{given.override_scope}}', reports, '{{given.override_version}}', '{{big_window}}', '{{given.old_start}}']
+    - id: permits
+      label: held_permits
+      note: In each API server's memory. Only for keys busy enough on that server to be worth it.
+      reveal: permits
+      compartments:
+      - title: columns
+        lines:
+        - {text: key, sub: text, badge: pk, note: The customer and route}
+        - {text: permits, sub: int, note: 'Requests this server may still allow without asking'}
+        - {text: until, sub: time, note: 'The end of the bucket they were taken in. What is left goes back'}
+        - {text: version, sub: bigint, note: The limit's version they were taken under}
+      - title: example rows
+        columns: [key, permits, until, version]
+        lines:
+        - cells: ['{{given.big_key}}', '{{given.permits_left}}', '{{given.lease_until}}', '{{given.versions[0]}}']
+    - id: refusals
+      label: refused_keys
+      note: 'In each API server''s memory. A key stays here until the counter node said it may retry.'
+      reveal: refusals
+      compartments:
+      - title: columns
+        lines:
+        - {text: key, sub: text, badge: pk, note: The customer and route}
+        - {text: until, sub: time, note: 'Refuse here, with no call, until this time'}
+        - {text: version, sub: bigint, note: The limit's version the refusal was made under}
+      - title: example rows
+        columns: [key, until, version]
+        lines:
+        - cells: ['{{given.flood_key}}', '{{given.refused_until}}', '{{given.versions[0]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from the customer to its count}
+  - {id: data, role: answer, label: what the shared count keeps}
+  - {id: window, role: answer, label: counting a minute that moves}
+  - {id: batches, role: answer, label: permits a server takes ahead of time}
+  - {id: refusals, role: answer, label: what a server knows after it refused a key}
+  - {id: record, role: answer, label: a record of each refusal}
+  - {id: plans, role: answer, label: limits that change while it runs}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Customer app, kind: client, note: calls the API, hover: 'Calls the public API with its API key, or with no key on sign-in routes'}
+    - {id: lb, label: Load balancer, kind: edge, note: spreads the requests, hover: 'Spreads requests over the API servers and adds the address it saw the caller at'}
+    - {id: api, label: API server, kind: service, lane: write, note: does the work asked for, hover: 'One of the fleet. Runs the handlers, and asks its limiter before reading a request body'}
+    - id: limiter
+      label: Limiter
+      kind: service
+      lane: write
+      note: says yes or no first
+      hover: 'A library inside each API server. Decides, before any work is done, whether a request fits its limit'
+      compartments:
+      - title: in each server's memory
+        lines:
+        - {text: permits for busy keys, reveal: batches}
+        - {text: 'refused keys, until when', reveal: refusals}
+        - {text: every plan's limits, reveal: plans}
+    - id: counters
+      label: Counter store
+      kind: cache
+      note: one shared count per key
+      hover: 'In-memory nodes, each owning a share of the keys and their buckets, each with a copy'
+      compartments:
+      - title: each customer and route
+        lines:
+        - {text: 'customer and route → its count', reveal: data}
+        - {text: gone a minute after it goes quiet, reveal: data}
+        - {text: '{{buckets}} of {{bucket_s}}, by its own clock', reveal: window}
+    - {id: policy, label: Policy service, kind: service, lane: write, note: keeps every limit, hover: 'Keeps every version of every plan''s and customer''s limits and pushes new ones to each limiter', reveal: plans}
+    - {id: console, label: Operator console, kind: client, note: staff change limits here, hover: Where staff change a plan's limits, reveal: plans}
+    - {id: events, label: Usage log, kind: queue, note: keeps each refusal, hover: 'Refusals and fallbacks, for support, dashboards and alerts', reveal: record}
+    edges:
+    - {from: client, to: lb, label: sends a request}
+    - {from: lb, to: api, label: 'passes it on, with the address'}
+    - {from: api, to: limiter, label: asks if it may go}
+    - {from: limiter, to: counters, label: adds one if there is room}
+    - {from: console, to: policy, label: sets a new limit, reveal: plans}
+    - {from: policy, to: limiter, label: sends new limits, reveal: plans}
+    - {from: limiter, to: events, label: notes each refusal, async: true, reveal: record}
+
+- id: check
+  form: sequence
+  title: One request checked against its limit
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: api, of: diagram}
+    - {id: limiter, of: diagram}
+    - {id: counters, of: diagram}
+    frames:
+    - {id: full, label: when the minute is full}
+    messages:
+    - {from: client, to: lb, label: 'POST /reports', detail: 'Customer {{given.customer}} calls the reports route with its API key.'}
+    - {from: lb, to: api, label: '+ address', detail: 'The load balancer passes the request on with the address it saw. It drops any address header the caller sent.'}
+    - {from: api, to: limiter, label: check key, detail: 'Before reading the body, the server asks its limiter, a library in the same process. The key is the customer and the route, from the API key in the header.'}
+    - {from: limiter, label: its limit, detail: 'The API key check that ran before hands over the customer and its plan. The limiter looks in memory for a limit of that customer''s own, then the plan''s: {{plan_limit}} in a rolling minute, version {{given.versions[0]}}. No call.'}
+    - {from: limiter, to: counters, label: take one, detail: 'It sends one check to the counter node that owns the key, with the limit: add one if the last minute holds fewer than that.'}
+    - {from: counters, to: limiter, label: allowed, reply: true, detail: 'The node moves its buckets on by its own clock, sums them, adds one to the newest and answers, all in one step, within {{check_ms}} at the slowest.'}
+    - {from: limiter, to: api, label: allowed, reply: true, detail: 'The limiter hands back the limit, what is left and when the oldest bucket leaves the window.'}
+    - {from: api, label: handle, detail: 'Only now does the server read the body and do the work.'}
+    - {from: api, to: lb, label: '{{given.ok}} + headers', reply: true, detail: 'Every response says the limit, what is left and when more frees up, so a careful customer can slow down before it is refused.'}
+    - {from: lb, to: client, label: '{{given.ok}}', reply: true, detail: The customer gets its answer.}
+    - {from: counters, to: limiter, label: 'full, {{given.retry_s}} s', reply: true, frame: full, detail: 'If the minute is already full, the node adds nothing and says how long until enough of the oldest bucket leaves.'}
+    - {from: limiter, to: api, label: refused, reply: true, frame: full, detail: 'The limiter tells the server to refuse, and when the customer may try again.'}
+    - {from: api, to: lb, label: '{{given.refused}} + retry', reply: true, frame: full, detail: 'The handler never runs. The body gives a stable error code, the limit, and when to try again.'}
+    - {from: lb, to: client, label: '{{given.refused}}', reply: true, frame: full, detail: 'The customer sees a clear refusal in microseconds, not a slow or failed request.'}
+
+- id: publish
+  form: sequence
+  title: Changing a plan's limit
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: console, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: limiter, of: diagram}
+    - {id: counters, of: diagram}
+    frames:
+    - {id: undo, label: if it goes wrong}
+    messages:
+    - {from: console, to: policy, label: 'pro, reports, {{given.new_limit}}', detail: 'An operator lowers the pro plan''s limit on the reports route to {{given.new_limit}} a minute, to start at {{given.effective}}.'}
+    - {from: policy, label: check and preview, detail: 'A limit of zero, or a cut to half the old limit or less, needs a second operator''s approval. The service also lists the customers already above the new limit.'}
+    - {from: policy, to: console, label: customers affected, reply: true, detail: 'The operator sees who would be refused. This cut is to less than half, so a second operator approves it.'}
+    - {from: policy, to: limiter, label: 'version {{given.versions[1]}}, from {{given.effective}}', detail: 'It stores version {{given.versions[1]}} beside version {{given.versions[0]}} and pushes it to every limiter over a stream each one keeps open.'}
+    - {from: limiter, to: policy, label: 'have {{given.versions[1]}}', reply: true, detail: 'Each limiter says it has it, so the service can show which servers are ready before the start time.'}
+    - {from: limiter, label: 'switch at {{given.effective}}', detail: 'At the start time every limiter sends the new limit with its checks.'}
+    - {from: limiter, to: counters, label: 'take one, limit {{given.new_limit}}', detail: 'The counts already in the window stay, so a lower limit applies at once to what was already sent.'}
+    - {from: console, to: policy, label: 'roll back to {{given.versions[0]}}', frame: undo, detail: 'Rolling back is publishing the old limit again as a new version, starting now.'}
+    - {from: policy, to: limiter, label: 'new version, from now', frame: undo, detail: 'Every limiter switches as soon as it hears, with no start time to wait for.'}
+
+- id: split
+  form: row
+  title: One customer's requests over many servers
+  reveal:
+  - {id: spread, role: example, label: where one customer's requests land}
+  - {id: alone, role: answer, label: what each server allows if it counts alone}
+  row:
+    strips:
+    - label: 'Customer {{given.customer}} may send {{plan_limit}} a minute'
+      cells:
+      - {text: api-a, sub: some land here}
+      - {text: api-b, sub: some land here}
+      - {text: api-c, sub: some land here}
+      - {text: '…', sub: '{{api_servers}} in all'}
+    - label: Each server keeps its own count
+      reveal: alone
+      cells:
+      - {text: '{{plan_limit}}', sub: allowed by api-a, tone: bad}
+      - {text: '{{plan_limit}}', sub: allowed by api-b, tone: bad}
+      - {text: '{{plan_limit}}', sub: allowed by api-c, tone: bad}
+      - {text: '…', sub: and so on, tone: bad}
+      then: 'Together they allow {{split_admit}} a minute, not {{plan_limit}}'
+
+- id: lease
+  form: row
+  title: A busy customer and a quiet one, on every server
+  reveal:
+  - {id: rates, role: example, label: what each server sees of two customers}
+  - {id: busy, role: answer, label: taking permits for the busy one}
+  - {id: quiet, role: answer, label: what that would do for the quiet one}
+  row:
+    strips:
+    - label: 'A busy customer, over {{api_servers}}'
+      cells:
+      - {text: '{{big_rps}}', sub: 'requests/s in all'}
+      - {text: '{{big_per_server}}', sub: requests/s on each server}
+    - label: 'A quiet customer, over the same servers'
+      cells:
+      - {text: '{{plan_rps}}', sub: 'requests/s in all'}
+      - {text: '{{plan_per_server}}', sub: requests/s on each server}
+    - label: 'Each server takes permits for {{lease_s}} of its own traffic'
+      reveal: busy
+      cells:
+      - {text: '{{big_lease}}', sub: permits in one check, tone: good}
+      - {text: '{{lease_calls}}', sub: checks/s for this key, tone: good}
+      - {text: '{{big_held}}', sub: permits held at most, tone: muted}
+      then: 'What servers hold is a sliver of the {{big_window}} the plan allows a minute'
+    - label: The same rule for the quiet customer
+      reveal: quiet
+      cells:
+      - {text: '{{req_gap}}', sub: between its requests on one server, tone: muted}
+      - {text: one, sub: permit is all a server needs, tone: muted}
+      then: 'Batches save nothing here, and permits left on idle servers would be lost'
+
+- id: boundary
+  form: chart
+  title: Two bursts on either side of a minute
+  caption: A customer's requests, counted two ways
+  reveal:
+  - {id: bursts, role: example, label: when the requests arrive}
+  - {id: clock, role: answer, label: counting by clock minute}
+  - {id: buckets, role: answer, label: counting the last few buckets}
+  chart:
+    x: {kind: number, label: "seconds after {{given.axis_start}}"}
+    bands:
+    - id: first
+      label: '{{given.burst_times[0]}}'
+      reveal: bursts
+      spans:
+      - {id: burst-1, start: '{{given.burst_s[0]}}', end: '{{given.burst_s[0]}}', label: '{{plan_limit}}'}
+    - id: second
+      label: '{{given.burst_times[1]}}'
+      reveal: bursts
+      spans:
+      - {id: burst-2, start: '{{given.burst_s[1]}}', end: '{{given.burst_s[1]}}', label: '{{plan_limit}}'}
+    - id: clock
+      label: Clock minutes
+      ends: half
+      reveal: clock
+      spans:
+      - {id: minute-1, start: '{{given.minutes_s[0]}}', end: '{{given.minutes_s[1]}}', label: allowed, tone: good}
+      - {id: minute-2, start: '{{given.minutes_s[1]}}', end: '{{given.minutes_s[2]}}', label: 'allowed, count reset', tone: bad}
+    - id: rolling
+      label: Last minute
+      tone: accent
+      reveal: buckets
+      spans:
+      - {id: full, start: '{{given.minutes_s[0]}}', end: '{{given.burst_s[1]}}', label: 'full, refused'}
+      - {id: wait, start: '{{given.burst_s[1]}}', end: '{{given.free_s}}', label: 'free at {{given.free_at}}'}
+
+- id: flood
+  form: sequence
+  title: One key keeps sending after it is refused
+  reveal:
+  - {id: first, role: setup, label: a key already over its limit}
+  - {id: next, role: answer, label: what its next requests cost}
+  sequence:
+    actors:
+    - {id: caller, label: Flooding caller, kind: client}
+    - {id: api, of: diagram}
+    - {id: limiter, of: diagram}
+    - {id: counters, of: diagram}
+    messages:
+    - {from: caller, to: api, label: '{{given.flood_key}} at {{given.flood_at}}'}
+    - {from: api, to: limiter, label: check}
+    - {from: limiter, to: counters, label: take one}
+    - {from: counters, to: limiter, label: 'full, retry in {{given.retry_s}} s', reply: true}
+    - {from: limiter, to: api, label: refused, reply: true}
+    - {from: api, to: caller, label: '{{given.refused}}', reply: true}
+    - {from: caller, to: api, label: next request, reveal: next}
+    - {from: api, to: limiter, label: check, reveal: next}
+    - {from: limiter, label: 'refused until {{given.refused_until}}', tone: good, reveal: next}
+    - {from: limiter, to: api, label: 'refused, no call', reply: true, reveal: next}
+    - {from: api, to: caller, label: '{{given.refused}}', reply: true, reveal: next}
+    - {from: limiter, to: counters, label: 'one check after {{given.refused_until}}', reveal: next}
+
+- id: outage
+  form: sequence
+  title: The counter node stops answering
+  reveal:
+  - {id: down, role: setup, label: a check that gets no answer}
+  - {id: local, role: answer, label: what the limiter does instead}
+  sequence:
+    actors:
+    - {id: api, of: diagram}
+    - {id: limiter, of: diagram}
+    - {id: counters, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: api, to: limiter, label: 'check {{given.key}}'}
+    - {from: limiter, to: counters, label: take one, lost: true}
+    - {from: limiter, label: no answer in time, reveal: local}
+    - {from: limiter, label: 'count here, up to the full limit', reveal: local}
+    - {from: limiter, to: api, label: allowed, reply: true, tone: good, reveal: local}
+    - {from: limiter, to: events, label: counted locally, async: true, reveal: local}
+    - {from: limiter, to: counters, label: one probe a second, reveal: local}
+    - {from: counters, to: limiter, label: answering again, reply: true, reveal: local}
+    - {from: limiter, label: shared counts again, reveal: local}
+
+- id: expiry
+  form: sequence
+  title: A key that goes quiet
+  reveal:
+  - {id: last, role: setup, label: its last request}
+  - {id: quiet, role: answer, label: what the count does when nothing more comes}
+  sequence:
+    actors:
+    - {id: limiter, of: diagram}
+    - {id: counters, of: diagram}
+    messages:
+    - {from: limiter, to: counters, label: 'take one, {{given.key}}', detail: 'A request at {{given.newest}}, the newest bucket of this key.'}
+    - {from: counters, to: limiter, label: allowed, reply: true, detail: 'The node adds one and keeps the entry until {{given.expires}}, one window after the newest bucket began.'}
+    - {from: counters, label: 'nothing new, gone at {{given.expires}}', reveal: quiet, detail: 'No request came, so every bucket has left the window. The node drops the whole entry, which is why memory stays small.'}
+    - {from: limiter, to: counters, label: 'take one at {{given.quiet_return}}', reveal: quiet, detail: 'The customer comes back later.'}
+    - {from: counters, label: a fresh count of one, reveal: quiet, detail: 'Nothing was lost that mattered: those requests had left the window anyway.'}
+    - {from: counters, to: limiter, label: allowed, reply: true, tone: good, reveal: quiet}
+
+- id: give-back
+  form: sequence
+  title: Permits left over when a bucket ends
+  reveal:
+  - {id: end, role: answer, label: the bucket ends with permits unused}
+  - {id: dies, role: answer, label: a server stops while holding permits}
+  sequence:
+    actors:
+    - {id: limiter, of: diagram}
+    - {id: counters, of: diagram}
+    messages:
+    - {from: limiter, label: '{{given.permits_left}} left for {{given.big_key}}', detail: 'The bucket the permits were taken in ends at {{given.lease_until}}, and this server still holds {{given.permits_left}}.'}
+    - {from: limiter, to: counters, label: 'give back {{given.permits_left}}', detail: 'It hands them back to that bucket, once. A give-back is never sent again, since a second copy could free the same permits twice.'}
+    - {from: counters, label: 'that bucket, {{given.permits_left}} fewer', tone: good, detail: 'The count drops, so the customer can use them on any other server.'}
+    - {from: limiter, to: counters, label: 'give back {{given.permits_left}}', lost: true, reveal: dies, detail: 'This time the server stops before its give-back arrives.'}
+    - {from: counters, label: 'still counted until {{given.leaves_at}}', reveal: dies, detail: 'The permits stay counted until their bucket leaves the window, a minute after it began. At most one and a half batches, never longer than that.'}
+
+- id: failover
+  form: sequence
+  title: A counter node's copy takes over
+  reveal:
+  - {id: copying, role: setup, label: a node and its copy}
+  - {id: over, role: answer, label: the copy takes over}
+  sequence:
+    actors:
+    - {id: limiter, of: diagram}
+    - {id: counters, of: diagram}
+    - {id: copy, label: Its copy, kind: cache}
+    messages:
+    - {from: limiter, to: counters, label: 'take one, {{given.key}}', detail: 'The node that owns the key answers as usual.'}
+    - {from: counters, to: copy, label: copies the count, async: true, detail: 'It sends each change to its copy without waiting, so the copy is a few milliseconds behind.'}
+    - {from: counters, to: limiter, label: allowed, reply: true}
+    - {from: limiter, to: counters, label: 'take one, {{given.key}}', lost: true, reveal: over, detail: 'The node stops answering. Until the copy is in charge, the limiter counts this key on its own, as in the outage figure.'}
+    - {from: copy, label: takes over the keys, reveal: over, detail: 'The copy now owns the node''s keys. It has lost the last few milliseconds of counts.'}
+    - {from: limiter, to: copy, label: 'take one, {{given.key}}', reveal: over, detail: 'The limiter''s checks go to the copy.'}
+    - {from: copy, to: limiter, label: allowed, reply: true, tone: good, reveal: over, detail: 'A key gets a few requests extra, once, and shared counts are back.'}
+
+- id: missed-push
+  form: sequence
+  title: A server that misses a new limit
+  reveal:
+  - {id: missed, role: setup, label: the new limit never arrives}
+  - {id: asks, role: answer, label: the server asks on its own}
+  sequence:
+    numbered: true
+    actors:
+    - {id: policy, of: diagram}
+    - {id: limiter, of: diagram}
+    messages:
+    - {from: policy, to: limiter, label: 'version {{given.versions[1]}}, from {{given.effective}}', lost: true, detail: 'The push to this one server is lost.'}
+    - {from: limiter, to: policy, label: 'newest version?', reveal: asks, detail: 'Every few seconds each limiter asks for the newest version, whatever it has heard.'}
+    - {from: policy, to: limiter, label: 'version {{given.versions[1]}}, from {{given.effective}}', reply: true, reveal: asks, detail: 'It gets the version it missed.'}
+    - {from: limiter, label: 'switch at {{given.effective}}', tone: good, reveal: asks, detail: 'A server still on version {{given.versions[0]}} after the start time is reported. While it lags it sends the old limit, so it lets through at most the difference, for those seconds.'}
+
+- id: question
+  form: network
+  title: The question
+  caption: Who calls, the unknown, and the servers behind it
+  reveal:
+  - {id: ask, role: setup, label: 'who calls, and what the system must do'}
+  - {id: change, role: setup, label: what can happen}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: customers, kind: many, label: Customers, note: each with a plan, reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'is this one over its limit?', reveal: ask}
+    - {id: api, kind: many, label: API servers, note: '{{api_servers}}', reveal: ask}
+    - {id: flood, kind: event, label: one customer floods, tone: bad, reveal: change}
+    - {id: plans, kind: event, label: a plan limit changes, tone: good, reveal: change}
+    - {id: peak, kind: chip, label: '{{peak_rps}}', note: at the peak, reveal: ask}
+    - {id: active, kind: chip, label: '{{active_keys}}', note: send in a minute, reveal: ask}
+    - {id: limit, kind: chip, label: '{{plan_limit}}', note: allowed a minute, reveal: ask}
+    - {id: floodrate, kind: chip, label: '{{flood_rps}}', note: from one key, reveal: change}
+    edges:
+    - {from: customers, to: unknown, label: a request, reveal: ask}
+    - {from: unknown, to: api, reveal: ask}
+    - {from: flood, to: unknown, reveal: change}
+    - {from: plans, to: unknown, reveal: change}

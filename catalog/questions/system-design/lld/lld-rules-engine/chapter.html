@@ -1,0 +1,267 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A rules engine sounds like a question about business rules, but it is really a question about shape. Every rule answers the same question about a record, new kinds of rule keep arriving, and some rules cannot decide from one record alone. The marks go to the person who finds the one method every rule shares, and keeps the code that judges records from ever learning which kinds exist.</p>
+<p formats="classic">The prompt is only "Design a rules engine for expenses." None of what follows is on the table until you ask. Ask first what a record holds, how a rule is defined and what a rule may look at, because those decide the classes. Screens and approvals can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What does a record hold, and which records are turned away?</p><p><b>Interviewer:</b> Id, owner, category, amount in cents and a month. Negative amounts are fine. An empty id, owner or category, a month below 1 or a used id is turned away with false and changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> How is a rule defined, and which definitions are refused?</p><p><b>Interviewer:</b> By a kind and text parameters. The kind over takes one whole number as its limit, and blocked takes one or more non-empty categories. A used or empty id, an unknown kind or parameters that do not fit get false and change nothing.</p></div>
+<div class="talk"><p><b>You:</b> Is the limit itself too much?</p><p><b>Interviewer:</b> No. over triggers only when the amount is strictly above the limit. blocked triggers on an exact match of the category, with capitals counting.</p></div>
+<div class="talk"><p><b>You:</b> Do I judge a record when it arrives, or whenever I am asked?</p><p><b>Interviewer:</b> Whenever you are asked, against everything present at that moment. Adding a rule or a record later changes the answers after it.</p></div>
+<div class="talk"><p><b>You:</b> How does a rule that looks at many records decide, and what makes up a group?</p><p><b>Interviewer:</b> A group is one owner in one month. The rule triggers for every record of a group whose total, with refunds counted, is strictly above the limit, and passes for the others.</p></div>
+<div class="talk"><p><b>You:</b> What if the amount arrives as text that is not a number?</p><p><b>Interviewer:</b> The record is still stored, marked bad, and the call returns true. A rule that needs the amount says error for that record only, and every other record is judged as usual.</p></div>
+<p>Three of those answers shape the design. "Whenever I am asked" says nothing is stored about a verdict, so every answer is worked out from the rules and records present. "A group is one owner in one month" says a rule sometimes needs the other records, so every rule must be handed them, not only its own record. And "error for that record only" says a verdict has more words than triggered and passed, and that a bad record is data, not an exception.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Rules made from a kind and text parameters, never from code.</li>
+<li>A batch of records, kept in the order they came.</li>
+<li>A verdict for each rule on each record, and the lists built from those verdicts.</li>
+<li>Rules that judge a record by the whole batch, such as an owner's total for a month.</li>
+<li>Records whose amount cannot be read, and rules that can be switched off and on.</li>
+</ul>
+<p class="note">Left out, and said out loud: a rule language with expressions and nesting, rules that combine other rules, removing or editing a rule or a record, dates, currencies, files and screens. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: rule, record, batch, verdict, kind, parameter, group, total, evaluator. Then ask which of them have behaviour. A record is data with an owner, a month and an amount, so it is a small class with no rules in it. A rule has one job: judge a record. A kind is a name that knows how to make a rule from text. The evaluator is the part that asks every rule about every record. What is left is below, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>RulesEngine</b></td><td>A rule book, an item store and an evaluator</td><td>Passes each call along, and builds an item from the arguments</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>RuleBook</b></td><td>The rule slots in the order they were added, and the table of kinds</td><td>Adds a rule, finds one by id, lists them all, and turns one on or off</td><td>Judge a record, or know what any kind does</td></tr>
+<tr><td><b>RuleSlot</b></td><td>A rule's id, the rule, and whether it is on</td><td>Keeps the on-or-off state beside the rule</td><td>Say anything about a record</td></tr>
+<tr><td><b>RuleKinds</b></td><td>One factory for each kind name</td><td>Makes a rule from a kind and its parameters, or nothing if they do not fit</td><td>Keep the rules it made</td></tr>
+<tr><td><b>RuleFactory</b></td><td>Nothing</td><td>The shape of one way of making a rule from parameters</td><td>Judge anything</td></tr>
+<tr><td><b>Rule</b></td><td>Nothing</td><td>The shape of a rule: one method that judges one record, handed the store</td><td>Know its own id or whether it is on</td></tr>
+<tr><td><b>OverLimit</b></td><td>Its limit</td><td>Triggers when the amount is strictly above the limit</td><td>Look at any other record</td></tr>
+<tr><td><b>BlockedCategory</b></td><td>Its list of categories</td><td>Triggers when the category is exactly one of them</td><td>Read the amount</td></tr>
+<tr><td><b>MonthlyTotal</b></td><td>Its limit</td><td>Triggers when the owner's total for the record's month is strictly above the limit</td><td>Keep a total of its own</td></tr>
+<tr><td><b>Item</b></td><td>Id, owner, category, amount, month, and whether the amount was bad</td><td>Reads an amount from text</td><td>Judge itself</td></tr>
+<tr><td><b>ItemStore</b></td><td>Every item, in the order they were added</td><td>Adds an item, finds one, lists all, and totals an owner's month</td><td>Know any rule</td></tr>
+<tr><td><b>Evaluator</b></td><td>Nothing; it holds the book and the store</td><td>Turns a record id and a rule id into a verdict, and builds the lists from verdicts</td><td>Know which kinds exist</td></tr>
+<tr><td><b>Verdict</b></td><td>The four words a rule can answer with</td><td>Keeps the words in one place</td><td>Decide anything</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The evaluator never learns a kind's name, a rule never learns whether it is on, and the store never learns a rule. Each class can be read, and changed, on its own.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>RulesEngine</code> owns a rule book, an item store and an evaluator, and hands the evaluator the first two. The rule book owns the slots and the table of kinds. Each slot holds one rule, and every kind of rule sits at the bottom under the one interface they share. What the later requirements added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the line from <code>RuleKinds</code> to <code>RuleFactory</code>. The table of kinds is the only place that names a kind, so a new kind is one new class and one more entry there. After a rule is made, everything else sees it only as a <code>Rule</code>. The second is what <code>check</code> is given: the item to judge and the whole store. A rule that needs one record ignores the store, and a rule that needs many asks it. Both are the same method, so the evaluator never branches on the shape of a rule.</p>
+<p>The evaluator and the rule book never meet a kind. <code>Verdict</code> has no line in the picture, because it is only four words that the rules and the evaluator share by name.</p>
+<p>In Python there are no <code>Rule</code> or <code>RuleFactory</code> classes. Every rule has a <code>check</code> method and every kind has a <code>create</code> function, and that is enough for the book and the evaluator to use them. In Java the interfaces say the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:verdict}} follows <code>verdict("e1", "big")</code> on an over rule. Watch who does what. The evaluator finds the item and the slot first, and returns the empty string if either is missing. Then it asks the slot whether the rule is on, and only then calls the rule. The rule answers with a word, and nothing is stored anywhere. Ask again after another record arrives and the answer may differ, which is what the spec wants.</p>
+<figure data-figure="verdict"></figure>
+<p>{{fig:judge}} is the order of the questions behind that one call. Off comes first, so a switched-off rule says off even on a bad record. Next the rule itself decides: a rule that needs the amount says error on a bad record, and any other rule compares. The first answer that applies is the verdict.</p>
+<figure data-figure="judge"></figure>
+<p><b>The lists</b> are built from verdicts and nothing else. <code>triggered</code> walks the rules in the order they were added and keeps the ids whose verdict is triggered. <code>flagged</code> walks the records in the order they were added and keeps those a rule triggers on. <code>failed</code> is the same walk, keeping the errors. Because each list is made from the same single judging step, the three can never disagree.</p>
+<p>A rule id has a short life, and {{fig:rule}} draws all of it. Every call has an answer in every state, and the note under a state holds the answers that change nothing. Drawing it early answers "what does disabling a rule twice do?" before the interviewer asks it.</p>
+<figure data-figure="rule"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Rule</code>, with <code>OverLimit</code>, <code>BlockedCategory</code> and <code>MonthlyTotal</code></td><td>A new kind of rule is a new class. The evaluator, the stores and the thin class don't change.</td></tr>
+<tr><td class="good">A registry of kinds</td><td><code>RuleKinds</code>, a name for each factory</td><td>Rules are defined by data. A name that is not in the table is refused in one place.</td></tr>
+<tr><td class="good">Facade</td><td><code>RulesEngine</code></td><td>Callers see ten methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="bad">Interpreter, with a rule language</td><td>Left out</td><td>Nothing yet. Nobody asked for expressions or nesting, and a parser is a project of its own.</td></tr>
+<tr><td class="bad">A record class for each kind of record</td><td>Left out</td><td>Nothing. Expenses and payouts differ only by values, which an item already holds.</td></tr>
+<tr><td class="bad">Observer, to judge on arrival</td><td>Left out</td><td>Nothing. Verdicts are worked out when asked, so there is nothing to notify.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh engine for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Every rule has one method that judges one record, and is handed the store</td><td>A rule over one record and a rule over many are the same shape, so the evaluator treats them alike</td><td>Two interfaces, one for single rules and one for group rules, make the evaluator branch on the shape, and each new shape edits it</td></tr>
+<tr><td class="picked">Rules are made from a kind and text parameters in one table</td><td>A new kind is one class and one entry, and a bad definition is refused where the kind is known</td><td>A branch on the kind name inside the code that adds a rule grows with each kind. Looking a class up by its name is hidden magic that fails late.</td></tr>
+<tr><td class="picked">Verdicts are worked out when asked</td><td>A record added later changes the verdicts of earlier records in its group, as the spec says</td><td>Storing a verdict when a record arrives goes stale the moment another record joins its group, and a new rule would have to be run over the past</td></tr>
+<tr><td class="picked">Records and rules each sit in an insertion-ordered map</td><td>Lookup by id is one step, and every list comes out in the order things were added with no sorting</td><td>A plain map has no order the languages agree on. Sorting by id breaks the "order added" rule.</td></tr>
+<tr><td class="picked">A group total is a scan of the store</td><td>It is always right, including after a bad record or a refund, and it is two lines of code</td><td>Running totals for each owner and month are faster, but they must be kept in step with every add and every bad record, and they tie the store to one way of grouping</td></tr>
+<tr><td class="picked">On or off lives in the slot, beside the rule</td><td>No kind needs to know about it, and the evaluator asks the slot before it calls the rule</td><td>A flag inside each rule is repeated in every kind, and a new kind can forget it</td></tr>
+<tr><td class="picked">A bad record is an item marked bad, not an exception</td><td>The rules that need the amount say error for it, and every other record is judged as usual</td><td>Throwing while reading a record stops the whole batch for one bad row</td></tr>
+<tr><td class="picked">"Nothing" inside, answers only at the outer class</td><td>A factory returns nothing for parameters that do not fit, and the book turns that into false</td><td>Throwing from a factory needs a catch somewhere, and the spec says nothing throws</td></tr>
+<tr><td class="picked">Verdict words kept as constants in one class</td><td>The thin class returns the evaluator's text as it is, so the words are the answer, and there is one place to spell them</td><td>An enum must be turned back into text at the edge, and gains nothing here</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer may ask what happens when records are added while a batch is being judged. Picture a total over one owner's month, and a second thread adding a record to that owner as the first one asks. The scan sees some of the records and then all of them, so two records of the same group can get different verdicts in one call. Two adds of one id can both find it unused and both store it.</p>
+<p>The fix is to put one lock on the engine, and take it in every public method. An add checks and stores in one step. A question reads the rules and the records as one picture, so a call such as <code>flagged</code> judges every record against the same batch. In Java that is <code>synchronized</code> on the engine's methods. In Python it is a lock held around their bodies.</p>
+<p>Notice what needs nothing more. A rule never changes once it is made: its limit and its categories are set in the constructor, and the categories are copied from the parameters. The evaluator and the factories keep no state. Verdicts are not stored, so there is no cache to keep in step.</p>
+<p>The cost of one lock is that a long batch holds up the adds. If that matters, the next step is to judge a copy: take the lock only to copy the list of items, then judge the copy outside the lock. That gives one consistent batch, at the price of a verdict that may miss a record added a moment later.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock on the engine is right at this size.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   RulesEngine, which the tests call
+book.py       RuleBook, RuleSlot
+evaluator.py  Evaluator
+items.py      Item, ItemStore
+kinds.py      RuleKinds, the table of kinds
+rules.py      Verdict, OverLimit, BlockedCategory, MonthlyTotal</code></pre>
+<pre data-lang="java"><code>RulesEngine.java
+RuleBook.java
+RuleSlot.java
+RuleKinds.java
+RuleFactory.java      the shape of a way of making a rule
+Rule.java             the shape of a rule
+OverLimit.java
+BlockedCategory.java
+MonthlyTotal.java
+Item.java
+ItemStore.java
+Evaluator.java
+Verdict.java</code></pre>
+<p>Java has one file for each class and the two interfaces that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that adds three rules and five records, prints each record's triggered list, and prints a total. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: rules made from configuration, and the lists, beat a clever design that does not run. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new kind of rule?" Point at one class and one entry in the table of kinds. Show that the evaluator doesn't change.</li>
+<li>"Why is there no class for expenses and another for payouts?" Because they would differ only by values.</li>
+<li>"What happens on a bad record?" It is stored, marked bad, and only the rules that need the amount say error.</li>
+<li>"How would you test a rule alone?" Make an item, call <code>check</code> with a store, and read the word. No engine needed.</li>
+<li>"Why does a rule get the store?" So a rule over many records asks for them, while the evaluator treats every rule the same.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries words that later stages add, such as <code>error</code> and <code>off</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="single-rules"></h4>
+<p>Keep the rules in one insertion-ordered map from id to slot, and the records in another from id to item. Both give a lookup by id in one step and a list in the order things were added with no sorting. The table of kinds is a map from a name to a factory. A factory looks at the text parameters and returns a rule, or nothing if they do not fit.</p>
+<pre data-code="RuleKinds.make"></pre>
+<p>The rule book refuses an empty or used id first, and then asks the table. Anything the table cannot make is refused with false and nothing is stored.</p>
+<pre data-code="RuleBook.add"></pre>
+<p>Every rule has one method that returns a word for one record. A verdict is the evaluator's lookup of the item and the slot, and a call to that method. The lists are walks over the rules or the records that keep the ones with a wanted word.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_rule</code></td><td>O(parameters)</td><td>One lookup of the kind, one pass over the parameters</td></tr>
+<tr><td><code>add_record</code></td><td>O(1)</td><td>One lookup of the id, one insert</td></tr>
+<tr><td><code>verdict</code></td><td>O(1)</td><td>Two lookups and one comparison</td></tr>
+<tr><td><code>triggered</code></td><td>O(rules)</td><td>One verdict for each rule</td></tr>
+<tr><td><code>flagged</code></td><td>O(records)</td><td>One verdict for each record, and one lookup of the rule</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an amount equal to the limit (it passes), a category that matches except for capitals, a used rule id or record id, an unknown kind, a rule with no parameters or a blank category, a plus sign or a point in a limit, a limit below zero (it is fine), lists that must come out in the order added and not by name, ids that are not there, and amounts too large for a 32-bit number. In Java keep amounts as a <code>long</code>.</p>
+
+<h4 data-stage="batch-rules"></h4>
+<p>Nothing in stage one changes. The store gains one method, a total for an owner and a month, and one new class joins the table. The rule gets a record and the store, and asks the store for the group. {{fig:group}} shows a limit of 1000 over four records: the two of Ann's first month add up to 1100, so both trigger, though neither does alone, and the same owner's other month is a group of its own.</p>
+<figure data-figure="group"></figure>
+<pre data-code="ItemStore.total"></pre>
+<pre data-code="MonthlyTotal.check"></pre>
+<p>Because verdicts are worked out when asked, a record added later changes the verdict of the earlier records in its group with no extra code. The limit is strict, and refunds count, so a negative amount lowers a group's total.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>total</code></td><td>O(records)</td><td>A scan of the store</td></tr>
+<tr><td><code>verdict</code> for this kind</td><td>O(records)</td><td>One total</td></tr>
+<tr><td><code>flagged</code> for this kind</td><td>O(records squared)</td><td>One total for each record. Running totals fix it, if it ever matters.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a total exactly at the limit, two owners or two months that must stay apart, a refund that brings a group back under the limit, a limit of 0, a negative or text limit (refused), a total for someone with no records, a record added later that changes an earlier verdict, and totals past the 32-bit limit.</p>
+
+<h4 data-stage="bad-records"></h4>
+<p>An amount that arrives as text is read in one place. {{fig:amounts}} shows what counts as a number: an optional minus and then 1 to 18 digits, so a plus sign, a point, a space, an empty text and a 19th digit all fail. A text that does not read is not thrown away. The record is stored with an amount of 0 and the <code>bad</code> flag set.</p>
+<figure data-figure="amounts"></figure>
+<pre data-code="Item.parseCents"></pre>
+<p>The rules that need the amount check the flag first and answer error. The category rule never reads the amount, so a bad record is judged by it as usual. The store leaves bad records out of every total, so they cannot disturb another record.</p>
+<pre data-code="OverLimit.check"></pre>
+<p>The new list, <code>failed</code>, is the same walk as <code>flagged</code>, keeping the error word. Triggered and flagged never include an error. Everything costs what it did before, and the first two stages did not change.</p>
+<p><b>Tests that catch people:</b> a bad record next to good ones in the same group, the category rule on a bad record, a bad record in a total, each shape of bad text (empty, plus, point, space, letters, 19 digits, a lone minus), minus zero (a good number), the same refusals as <code>add_record</code>, and a record id used by both calls.</p>
+
+<h4 data-stage="switch-off"></h4>
+<p>The slot gets a flag, <code>on</code>, and the book gets one method to set it. The method returns true only when the flag really changes, so switching a rule off twice returns false the second time. A rule keeps its id and its place in the order, so switching it back on puts it where it was.</p>
+<pre data-code="RuleBook.setOn"></pre>
+<p>The evaluator asks the slot first. A slot that is off answers off for every record that exists, a bad record included, so off beats error. Because the lists are built from verdicts, a rule that is off leaves <code>triggered</code>, and flags and fails nothing, with no change to the lists. No kind of rule was touched. Records added while a rule is off are judged normally once it is on again.</p>
+<pre data-code="Evaluator.triggered"></pre>
+<p>Both calls on the rule book are O(1).</p>
+<p><b>Tests that catch people:</b> switching off twice or on twice, a rule that is not there, a rule's place in the order after it is switched on again, a switched-off rule on a bad record, a rule id that stays taken, a record that is not there (still the empty string), and a record added while the rule is off.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The last of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="new-kind">"A new kind of rule arrives, one that flags amounts that are a round thousand."</h4>
+<div class="strip">
+<div class="cls new"><b>RoundThousand</b> <span>a new rule, with its own create</span></div>
+<div class="cls changed"><b>RuleKinds</b> <span>one more name in the table</span></div>
+<div class="cls"><b>Evaluator, RuleBook, ItemStore</b> <span>same</span></div>
+<div class="cls"><b>RulesEngine</b> <span>same</span></div>
+</div>
+<p>This is the question the design was built for. A kind is one class and one entry, and nothing that judges records learns its name. Say what the new rule does on a bad record: it reads the amount, so it answers error like the others.</p>
+
+<h4 data-twist="severity">"Some rules should only warn, and others should block."</h4>
+<div class="strip">
+<div class="cls changed"><b>RuleSlot</b> <span>gets a severity beside the rule</span></div>
+<div class="cls changed"><b>RuleBook</b> <span>a way to set it</span></div>
+<div class="cls changed"><b>RulesEngine</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Rule and every kind</b> <span>same</span></div>
+<div class="cls"><b>Evaluator</b> <span>same</span></div>
+</div>
+<p>Severity is configuration on a rule, so it is not a new kind. The verdict stays the same word. What a caller does with a triggered rule, warn or block, is a separate matter. A separate call to set it keeps every caller of the current add call working.</p>
+
+<h4 data-twist="rolling-window">"The total should cover the last 30 days instead of a calendar month."</h4>
+<div class="strip">
+<div class="cls changed"><b>Item</b> <span>gets a day</span></div>
+<div class="cls changed"><b>ItemStore</b> <span>totals the records of an owner between two days</span></div>
+<div class="cls new"><b>RollingTotal</b> <span>a new rule that asks for a window</span></div>
+<div class="cls changed"><b>RuleKinds</b> <span>one more name</span></div>
+<div class="cls changed"><b>RulesEngine</b> <span>a way to add a record with a day</span></div>
+<div class="cls"><b>Evaluator, RuleBook, RuleSlot</b> <span>same</span></div>
+</div>
+<p>A record needs a date, and what makes up a group becomes the rule's choice. The rule asks the store for the records it wants. The evaluator never knew what a group was, so it does not change.</p>
+
+<h4 data-twist="broken-rule">"One rule has a bug and fails on some records. How do you keep the batch going?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Evaluator</b> <span>guards each call to a rule, and turns a failure into error</span></div>
+<div class="cls"><b>Rule and every kind</b> <span>same</span></div>
+<div class="cls"><b>RuleBook, ItemStore, RuleSlot</b> <span>same</span></div>
+<div class="cls"><b>RulesEngine</b> <span>same</span></div>
+</div>
+<p>The reference has no such guard, because its rules cannot throw. With one added, a bad rule and a bad record are reported the same way, through the error word and the list of failures. The guard goes around one rule on one record, so a failure stops that pair and nothing else.</p>
+
+<h4 data-twist="switch-off">"Finance wants to switch a rule off for a while without losing it."</h4>
+<div class="strip">
+<div class="cls changed"><b>RuleSlot</b> <span>gets an on flag</span></div>
+<div class="cls changed"><b>RuleBook</b> <span>a call to set the flag</span></div>
+<div class="cls changed"><b>Evaluator</b> <span>asks the slot before it calls the rule</span></div>
+<div class="cls changed"><b>RulesEngine</b> <span>two more calls to pass along</span></div>
+<div class="cls changed"><b>Verdict</b> <span>one more word</span></div>
+<div class="cls"><b>Rule and every kind</b> <span>same</span></div>
+</div>
+<p>On or off is state beside the rule, not part of its kind. The evaluator asks the state first, so no kind has to know about it, and a new kind gets switching for free.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A branch on the kind's name inside the code that judges records, so every new kind edits the evaluator.</li>
+<li>Two shapes of rule, one for a record and one for a group, so the evaluator has to ask which it holds.</li>
+<li>Storing a verdict when the record arrives, so a later record leaves the earlier answers stale.</li>
+<li>Throwing on a bad amount, so one bad record stops the whole batch.</li>
+<li>Counting a bad record in a total, or letting it change the verdict of another record.</li>
+<li>A limit that triggers at equality. The limit itself passes.</li>
+<li>Lists sorted by name instead of in the order things were added.</li>
+<li>Keeping the on-or-off flag inside every kind of rule, so a new kind can forget it.</li>
+<li formats="machine-coding implementation">Throwing on a refused request. The spec asks for false, an empty string or an empty list.</li>
+<li formats="machine-coding implementation">An amount held in a 32-bit number. Use a long.</li>
+<li formats="classic machine-coding">No answer for records added while a batch is being judged.</li>
+</ul>
+</section>

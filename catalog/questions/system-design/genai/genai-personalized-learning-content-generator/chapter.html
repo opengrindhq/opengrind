@@ -1,0 +1,320 @@
+<section step="1">
+<p>A system that writes study material for each learner sounds like a model with a learner's history in its prompt. Three things make it hard. First, the reader is a child, and a practice question with a wrong answer key does real harm: the child gets it right, is told they are wrong, and learns to distrust what they knew. Second, every piece must fit a curriculum. A grade-five explanation that uses a method taught two years later confuses the learner and undercuts the teacher. Third, the numbers are large. Millions of learners each want a few explanations and a dozen questions a week, and writing all of that fresh, then checking it, costs far more than the platform can spend on a learner. A weak answer sends each learner's history to a model and streams what comes back. A strong one can say where each piece of text came from, how a question's key is proven before a child sees it, what code decides and what the model only writes, and what a learner's week costs.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many learners, and how much do they ask for?</p><p><b>Interviewer:</b> {{active_learners}} use it in a week. Each asks for about {{explain_per_week}} and answers about {{practice_per_week}}. Evenings before tests are busiest: the busiest hour of the week holds {{busiest_share}} of its requests.</p></div>
+<div class="talk"><p><b>You:</b> What is the curriculum, and who owns it?</p><p><b>Interviewer:</b> A curriculum team keeps a map of {{skills}} across every course, each with its grade, the skills it builds on, and the course passages that teach it. Teachers assign skills to their classes. Anything we write must stay inside that map.</p></div>
+<div class="talk"><p><b>You:</b> What counts as a struggle? What do we know about each learner?</p><p><b>Interviewer:</b> Their answers to practice questions on the platform, each marked right or wrong. Nothing else. They are children, so their data stays with us as far as it can.</p></div>
+<div class="talk"><p><b>You:</b> What kinds of questions? Must every answer be marked by a machine?</p><p><b>Interviewer:</b> Mostly maths and science, some reading. Practice must be marked at once, so it needs an answer a machine can mark. Essays are marked by teachers and are not ours.</p></div>
+<div class="talk"><p><b>You:</b> What is the worst failure?</p><p><b>Interviewer:</b> A wrong answer key, or anything unsuitable for a child's age. Teachers will stop using it after a few of those. A plain explanation is far better than a clever wrong one.</p></div>
+<div class="talk"><p><b>You:</b> How fast must it be, and what can we spend?</p><p><b>Interviewer:</b> Help should appear within a second or two of a tap. We use a hosted model API, priced per token, under a contract with no retention and no training on our data. We can spend about {{learner_budget_week}} on model calls. Tell me what a learner's week costs.</p></div>
+<div class="talk"><p><b>You:</b> Do teachers want to see what it writes?</p><p><b>Interviewer:</b> Each subject's teachers will review a sample every term. They can't read everything.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do five things:</p>
+<ul>
+<li>Give a learner an explanation of a skill, fitted to their level and to the mistake they keep making.</li>
+<li>Give them practice questions on that skill, at the right difficulty, and mark each answer at once.</li>
+<li>Write all of it from the approved course passages for that skill, and refuse a request outside the learner's course.</li>
+<li>Check every piece before any learner sees it: the key solved, the methods allowed, the reading level and the age fit.</li>
+<li>Measure how often the checks miss, and let teachers review a sample and pull an item.</li>
+</ul>
+<p>Some of this must not be done by a model at all. Which skill a learner works on, how hard the next question is, and what they are weak at are decided by code from their marked answers. Marking an answer is code comparing it with a checked key. The model writes text and helps check it. It never decides what a child is taught, and it never marks them.</p>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Checked before shown.</b> No generated sentence reaches a learner before every check on it has passed. Nothing is streamed straight from the model.</li>
+<li><b>Inside the curriculum.</b> Every piece is written from passages tagged with its skill, using only methods taught by that point in the course.</li>
+<li><b>One right key.</b> Every question has exactly one right answer, and it has been worked out independently of the writer.</li>
+<li><b>Fast.</b> The explanation appears well under a second after the tap, and the personal part within two seconds.</li>
+<li><b>Cheap per learner.</b> A learner's week costs a small share of what we may spend on them, worked out below.</li>
+<li><b>No name in a prompt.</b> No name from our records reaches a model. Only what a piece needs is sent, and typed words are checked for personal details before anything reads them.</li>
+</ul>
+<p>We leave out how passages are found within a skill's sources, which has a question of its own, the model that estimates mastery from answers, essay marking, and serving a model on our own machines.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, and a few we chose for tokens, prices and how content is cut up. The prices and speeds are this design's assumptions, not facts about any provider.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Start with load. There are {{weekly_requests}}, so {{peak_rps}} at the busiest hour. That is a modest rate for reading a row and fetching a text. It is not modest for a model. Suppose each request waited for a piece written and checked from nothing. A model takes {{model_wait_s}} to start and writes at {{decode_tps}}, so a question is written, then solved blind, then written again when it fails a check: {{fresh_s}} on average. At the peak {{inflight_fresh}} would be in flight at once, each holding a model call open. That is the "thousands at once" of the question, and it is the first sign that writing on request is the wrong shape.</p>
+<p>Now the content. Explanations differ by skill, by the wrong idea they address, by reading band and by style: {{explain_keys}} if every one were made. Practice is a pool of {{pool_size}} for each skill, level and band: {{practice_cells}}, or {{pool_questions}} in all. Together that is {{stored_tokens}} of text, about {{stored_gb}} at {{chars_per_token}}, small enough to keep in memory on every content server. The point is that the number of distinct pieces a learner could need is bounded by the curriculum, not by the number of learners.</p>
+
+<h3>What one checked question costs</h3>
+<p>{{fig:unit-cost}} splits the cost of one practice question that reaches a learner. Writing the draft costs {{write_cost_q}}. The instructions, the skill's entry and its passages, {{prefix_tokens}}, are the same for every draft of a skill, so they are read as a cached prefix at {{price_cached}} instead of {{price_in}}, and the {{question_out}} written at {{price_out}} are most of the draft's cost. Solving it with the key hidden, {{solves}}, costs {{solve_cost_q}}, the biggest part, because each solver writes out its working and, for each wrong idea on the skill's list, the answer that idea leads to. Checking it fits the skill costs {{align_cost_q}} on a small model. And since only {{keep_share}} of drafts pass, the ones thrown away add {{waste_cost_q}}.</p>
+<figure data-figure="unit-cost"></figure>
+<p>So a released question costs {{kept_cost_q}}, and an explanation, whose worked example is solved the same way and whose drafts fail too, {{explain_cost}}. Notice what dominates: the checking, not the writing. It is tempting to cut the solves, and step 4 shows why they stay: they are what keeps a wrong key away from a child.</p>
+<p>Two ways to spend that. Written for each learner, a learner who asks for {{explain_per_week}} and answers {{practice_per_week}} costs {{fresh_learner_week}}, {{fresh_over_budget}} the {{learner_budget_week}} we may spend, or {{fresh_week}} across everyone. Shared by content key, filling every pool and every explanation once costs {{fill_cost}}, which is {{fill_week}} spread over {{term_weeks}}, and the personal notes add {{notes_week}}. That is {{shared_week}}, or {{shared_learner_week}}, a share of {{shared_budget_share}} of the budget, and cheaper by {{saving}}. Step 4 builds this.</p>
+
+<h3>The API</h3>
+<p>Four calls for learners, two for teachers. Help comes as a short stream of events, because the shared text is ready at once and the personal note a moment later.</p>
+<pre><code>POST /help
+  body:    courseId, skillId (picked) or text (typed)
+  returns: a stream of events, each with an id:
+           the request id and the skill it was matched to,
+           the checked explanation (item key, text, source ids),
+           the checked personal note,
+           then a status: complete, refused, held back or failed</code></pre>
+<p class="note">Each event holds checked text only. A dropped connection asks again with the last event id it has, and gets the rest.</p>
+<pre><code>POST /practice/next
+  body:    courseId, skillId
+  returns: an item key, the question and its options
+           (never the answer key)</code></pre>
+<pre><code>POST /practice/answer
+  body:    itemKey, given, attemptId
+  returns: right or wrong, and the worked step for the
+           wrong idea it matched, if any</code></pre>
+<p class="note">The attempt id is made on the device, so a retried answer is counted once.</p>
+<pre><code>POST /help/:requestId/feedback
+  body:    helped or not, a note</code></pre>
+<pre><code>POST /teacher/items/:itemKey/review
+  body:    keep or pull, a reason</code></pre>
+<pre><code>POST /teacher/learners/:learnerId/skills/:skillId/open</code></pre>
+<p class="note">A teacher opens a skill beyond the course for one learner. The learner's later requests for it are then served, not held back.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>skills</code> is the curriculum team's map: each skill's grade, the skills it builds on, the methods taught by that point, and the known wrong ideas with the step each one breaks. <code>content_items</code> holds every checked explanation and question under its content key, with the ids of the passages it was written from, the answer key with the wrong value each wrong idea produces, the result of every check, and the answers it has had since release. <code>learner_skills</code> is one row for each learner and skill they have touched: a mastery estimate, how often each wrong idea showed in their last five answers, their two latest wrong values, the explanation styles they have seen, and the items already shown. <code>answers</code> keeps every marked answer for the term, as given, with the mastery the learner had before it.</p>
+<figure data-figure="schema"></figure>
+<p>The skills and passages live in the curriculum store, versioned by the curriculum team. The content items sit in a key-value store read by key, with a copy in memory on each content server. Beside them is a short held list: items pulled or held, and passages held. Every content server and the grader poll it every five seconds and check it when they serve and when they mark, so a held item is gone from every server within about ten seconds. Learner rows and answers sit in an ordinary database keyed by learner. A row holds a pseudonymous id and no name; the name lives in the account service behind the gateway.</p>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the learner. A request comes through the gateway, which signs the learner in and is the only part that knows their name. Help goes to the content service, which reads the learner's row from the profiles, picks a content key by rule, and fetches the checked text from the content store. It then asks the model API for a short personal note and checks it. An answer goes to the grader, which marks it against the item's checked key and updates the profile. When a key has no checked item yet, the content service puts a job on the job queue. The generator takes it, reads the skill's entry and passages from the curriculum store, and asks the model for drafts. The checker solves each draft with its key hidden, compares by code, runs the fit checks, and releases what passes into the content store. At the bottom, the eval runner sends trial and planted drafts through the same checks before any prompt or model change. Teachers come in through the same gateway. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is which model writes, and where it runs. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>An open-weights model we serve</th><th>A model trained on our courses</th><th class="picked">A hosted model API, large and small<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Children's data never leaves us</li><li>Versions are ours to pin</li></ul></td><td><ul><li>Writes in the house style</li><li>Shorter prompts</li></ul></td><td class="picked"><ul><li>Nothing to run</li><li>Strong at solving, which the checks need</li><li>Pay only for the fill and the notes</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>GPUs kept for a fill that runs a few weeks a term</li><li>Weaker solving makes the checks worse</li></ul></td><td><ul><li>A curriculum change needs a training run</li><li>Still makes mistakes, now harder to trace to a source</li></ul></td><td class="picked"><ul><li>Data leaves us, under contract</li><li>Versions change unless pinned</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a model that writes and solves</figcaption></figure>
+<p><b>We choose a hosted model API.</b> The large model writes drafts and solves them; the work is {{fill_jobs}} a term, bunched in the weeks before it, so our own GPUs would sit idle most of the year. A small model writes the personal notes, {{bridge_rps}} at peak, and checks that drafts fit their skill, both narrow tasks with tight budgets. The second solver is a model from a different family, so the two solvers don't share the same blind spots. Every version is pinned, and none changes without passing the eval runner. What the model sees about a learner is a pseudonymous id's two most recent wrong answers, never a name, under a contract with no retention. Facts come from the passages, never from training: a curriculum change is a new version of the passages, not a training run.</p>
+
+<h3>A learner asks for help</h3>
+<p>{{fig:serve}} is a request for help. Notice the fifth message: code picks the content key from the learner's row, by rule, before any model is involved. Notice the eighth: the shared explanation goes out at {{lookup_s}}, because it was written and checked weeks ago. And notice the twelfth: the personal note is checked by code before it is sent. The small model takes {{model_wait_s}} to start and writes the {{bridge_out}} at {{decode_tps}}, the check by code takes milliseconds, and the learner sees it at {{bridge_ready_s}}. If it fails, a fixed sentence takes its place, and the learner never sees the note that failed.</p>
+<figure data-figure="serve"></figure>
+
+<h3>A missing piece is written and checked</h3>
+<p>{{fig:fill}} is the path every piece takes before any learner sees it. Most of it runs in the weeks before a term, when the fill writes every pool and explanation once. During the term it runs when a pool must grow, when an item is pulled, or when a rare key was never made. Notice the first message: the job's id is the content key, and for a pool its refill count, so two learners asking for the same missing piece start one job, not two, while a later refill is a new job and not a copy of the finished one. Notice the seventh: the solvers never see the key. Notice the frame: a draft that fails is logged with its reason and written again, up to three tries, after which the key is reported to the curriculum team instead of being filled with something weaker. And notice the eleventh: release is one conditional write. Each item's key carries its job and its try, so two tries never overwrite each other, and the write passes only if the skill's curriculum version still equals the draft's, no passage the draft came from is held, and the pool is not yet full. A draft that was in flight when a passage was held or the version rose is thrown away there, not released.</p>
+<figure data-figure="fill"></figure>
+
+<h3>A practice answer is marked</h3>
+<p>{{fig:answer}} is the learner answering a question. The grader marks it by code, with no model, against the checked key. A wrong answer that equals the value a known wrong idea produces is evidence of that idea; one that matches nothing is a slip. The attempt id is unique, so a retried request changes the profile once. Each answer is stored with the mastery the learner had before it, and an answer to an item on the held list is voided, not marked. The item's answer counts go up in the background, split by that earlier mastery, which is how a wrong key that got past every check is still caught, as step 4 shows.</p>
+<figure data-figure="answer"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. Keeping every piece inside the curriculum. Knowing what a learner struggles with, and choosing what to give them. Proving a piece is right before a child sees it. And serving thousands at once for a fraction of a cent each.</p>
+
+<h3>Inside the curriculum</h3>
+<p>A model knows a great deal of mathematics. That is the problem. Asked to explain adding fractions to a ten-year-old, it may reach for the lowest common multiple when the course has only taught multiplying the two bottoms, or write a word problem about a topic the school doesn't allow. Asked about integrals by a curious child in grade five, it will happily explain. None of that is wrong maths. All of it is wrong for this learner. {{fig:offcourse}} takes three requests from one grade-five learner: one picked from their unit, one typed about something no course here teaches, and one typed about a skill four grades ahead.</p>
+<figure data-figure="offcourse"></figure>
+
+<h4>Option 1: tell the model the grade</h4>
+<p>Put the grade and the topic in the prompt and let the model draw on what it knows. It is one prompt and needs no curriculum data. But "grade five" means different methods in different courses, nothing ties the text to what the teacher taught, and nothing can check it afterwards, because there is no list of what was allowed.</p>
+
+<h4>Option 2: find passages by the request's meaning</h4>
+<p>Embed the request and fetch the nearest course passages from any course, then write from them. The text is now grounded in approved material. But the nearest passage to "solve x squared is nine" is in a grade-nine course, so the learner gets a grade-nine explanation, well written and grounded and still wrong for them. Grounding alone doesn't keep a learner inside their course.</p>
+
+<h4>Option 3: map the request to a skill, then write from that skill only</h4>
+<p>First decide the skill, by code. A skill picked from the unit already names its id. Typed words are first checked by code and a small classifier for personal details, such as a name or a phone number, and for unsafe text; what passes is matched against the descriptions of the skills in this learner's course and grade, using embeddings of those descriptions, and the best match must clear a bar set on a labelled sample of typed requests. Then everything downstream is keyed by that skill id. The generator reads the skill's entry and only the passages tagged with that skill and the course's grade or below. The entry lists the methods taught by that point and the vocabulary introduced so far, and both go into the prompt as the rules. How passages are found within a skill's sources is a question of its own; here the tag decides which passages are allowed at all.</p>
+<p>A request that matches nothing in the learner's course is refused, with a pointer to their teacher, and nothing is written. One that matches a skill in a later grade is held back: the learner sees what they need first, and a teacher can open the later skill for them. That decision is made from the match score and the skill map, before any model is called, so no text exists to leak.</p>
+<p>After writing, the draft is checked against the same entry in two ways. Code checks the vocabulary: every term the skill map introduces after this skill is on a list, and a draft that uses one fails. The small model reads the draft beside the entry and says whether it uses only methods on the list. That costs {{align_cost_q}}, and since it is a model, it is measured like the solvers, as the third dive shows.</p>
+<figure id="ground-options"><table class="compare">
+<thead><tr><th>Tell the model the grade</th><th>Passages by meaning</th><th class="picked">Skill first, then its passages<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One prompt, no data</li></ul></td><td><ul><li>Grounded in approved text</li><li>Works for any request</li></ul></td><td class="picked"><ul><li>Every piece tied to a skill id and its sources</li><li>Allowed methods can be checked</li><li>Off-course requests refused before writing</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Methods from any grade</li><li>Nothing to check against</li></ul></td><td><ul><li>Nearest passage may be from another grade</li><li>No list of allowed methods</li></ul></td><td class="picked"><ul><li>Needs a tagged skill map</li><li>A typed request can match the wrong skill</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep writing inside the curriculum</figcaption></figure>
+<p>{{fig:ground-options}} compares them. <b>We choose skill first, then its passages</b>, because it is the only one where "inside the curriculum" is a fact code can check: the content key starts with a skill id and a curriculum version, every item carries the ids of the passages it came from, and the methods it may use are a list. It costs a skill map the curriculum team already keeps, and passage tags, which they add once per passage.</p>
+<p>The curriculum changes too. Every content key starts with the curriculum version. When a skill's passages or methods change, its version goes up and its old items are held at that moment, because they teach a method the class no longer uses. Until new ones are checked, a learner who asks for help on that skill is shown the approved course passage itself; a fallback never crosses a version. Only that skill is filled again, about {{fill_cost}} divided across {{skills}}, a few dollars. Its {{skill_jobs}} go out together: the first alone, so its prefix is in the model API's cache, then the rest side by side. Each takes about {{fresh_s}}, and even one that needs all three tries is done in well under a minute, inside the five minutes or so a hosted cache keeps a prefix.</p>
+<div class="talk"><p><b>Interviewer:</b> A learner types "what is a fraction of a fraction". Two skills in their course match about equally. What happens?</p><p><b>You:</b> When the top two matches are close, we don't guess. The learner is shown both skill names from their unit and picks one, which costs a tap and no model call. Their pick is logged against the typed words, and those pairs become the labelled sample the bar is set on.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A passage itself is wrong.</b> Everything written from it inherits the mistake, and the checks may pass it, since they check against the same entry. Every item carries its source ids, so when a teacher reports one, every item from that passage is held at once and the curriculum team fixes the passage.</li>
+<li><b>The method check is a model.</b> It can pass a draft that slips in a later method in other words. Planted drafts with known method breaks measure how often, and teachers' reviews look at methods first.</li>
+<li><b>A skill with thin sources.</b> A skill with one short passage gives the generator little to stay inside, and drafts drift toward the model's own habits. Skills whose drafts fail the method check more often than others are listed for the curriculum team to add passages.</li>
+<li><b>A typed request that is not about the course at all.</b> It matches no skill and is refused. Typed words reach only the embedding call that matches a skill, never a model that writes, so a typed instruction has nowhere to go.</li>
+<li><b>Text that tries to steer a model.</b> A passage or a draft could still carry an instruction. Both go to models only as data, and a fooled model can reach little. The writer and the solvers have a calculator with no network and nothing else. A draft is parsed into a fixed shape and shown as plain text and maths, so a link, an image or markup fails the shape check. The solvers' answers are values that code compares, so text in a draft cannot declare its key right. The methods check is a model reading the draft and can be fooled, which is why the vocabulary check is code and the planted run includes drafts that carry an instruction.</li>
+</ul>
+<p>{{fig:held-passage}} draws the first of these: a teacher reports a passage, every item from it is held within seconds, a draft still in flight is refused at release, and the skill comes back only as a new version, filled and checked again.</p>
+<figure data-figure="held-passage"></figure>
+
+<h3>What the learner struggled with</h3>
+<p>Personalising means knowing why this learner gets things wrong, not only that they do. Two learners can both score half on adding fractions: one because they add the tops and the bottoms, the other because they slip on times tables. They need different help. {{fig:struggles}} takes four answers from one learner. Read the first strip and decide what you would give them next.</p>
+<figure data-figure="struggles"></figure>
+
+<h4>Option 1: send the history to the model</h4>
+<p>Put the learner's recent answers in the prompt and ask the model what they are weak at and what to write. It sounds the most personal. But it costs tokens on every request, sends a child's history out for every piece, writes something new for every learner so nothing is shared, and gives no way to say why a learner got what they got. And a model asked to diagnose will name a weakness every time, even from one slip.</p>
+
+<h4>Option 2: one mastery number for each skill</h4>
+<p>Keep a mastery estimate per learner and skill, updated on each answer, and choose the skill and level from it. It is cheap and standard. It says that a learner is weak, not why, so every learner below the bar gets the same general explanation, which is the one they have already read.</p>
+
+<h4>Option 3: mastery, plus the wrong idea behind each wrong answer</h4>
+<p>Every practice question is written with wrong options that each come from a named wrong idea on the skill's list. For a typed number, the key lists the wrong value each idea produces: for one half plus one third, adding both parts gives two fifths. Code marks each answer and, when a wrong answer equals one of those values, records that idea. The profile is then numbers code can read: mastery per skill, and how often each wrong idea showed in the last five answers. A rule chooses, in order:</p>
+<ul>
+<li><b>The skill.</b> The one the teacher assigned, unless a skill it builds on is below the mastery bar, seven in ten, in which case that one first.</li>
+<li><b>The wrong idea to address.</b> One that shows in at least two of the last five answers. One showing is a slip and gets nothing special.</li>
+<li><b>The level.</b> One of {{levels}}, starting where the teacher set it. It rises when four or five of the last five answers are right, falls when two or fewer are, and holds at three.</li>
+<li><b>The style.</b> One of {{styles}}: a worked example, a picture described in steps, or a short story. The first one the learner hasn't seen for this idea. When an explanation is followed by the same wrong idea again, the next style is tried, and after all of them the teacher is told.</li>
+</ul>
+<p>In the figure, the learner gets two of four right, but only one of the three with different bottoms. Adding both parts shows twice. The skill below, finding equal fractions, is mastered. So they stay on this skill, at the easiest level, since two or fewer of their recent answers are right, and get the explanation of why the bottoms don't add, as a worked example, a style they haven't seen. Every part of that is a content key, so it was written and checked long ago.</p>
+<figure id="profile-options"><table class="compare">
+<thead><tr><th>History to the model</th><th>One mastery number</th><th class="picked">Mastery plus wrong ideas, chosen by rule<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Most personal on paper</li></ul></td><td><ul><li>Cheap</li><li>Standard</li></ul></td><td class="picked"><ul><li>Says why, not only that</li><li>Each choice is a content key, so it is shared</li><li>Every choice can be explained to a teacher</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Nothing shared, tokens every time</li><li>A child's history sent out for every piece</li><li>Diagnoses from one slip</li></ul></td><td><ul><li>Same help for every weak learner</li></ul></td><td class="picked"><ul><li>Wrong options must each carry a checked tag</li><li>Only ideas on the list are seen</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to know what a learner struggles with</figcaption></figure>
+<p>{{fig:profile-options}} compares them. <b>We choose mastery plus wrong ideas, chosen by rule</b>, because it gives the learner help aimed at their own mistake while every piece stays shared and checked. The model's only personal part is the note in {{fig:serve}}: two or three sentences that join the learner's own wrong answer to the explanation's first step, from the two most recent wrong answers, which are numbers or expressions the grader already parsed and kept in the row. A learner who wrote two fifths reads that two fifths is what adding both parts gives, then the explanation of why the bottoms stay. Code checks every number in the note appears in their answer or the explanation, and the reading level and an age check pass. The mastery estimate itself is a standard model of learning and is left out here.</p>
+<p>A tag is only useful if it is right, so the checker checks tags too, without giving the key away. Telling a solver which wrong idea sits behind each option would tell it which options are wrong, and so the key. Each solver is given the skill's list of wrong ideas instead, not the draft's tags, and after its own answer it says what answer each idea leads to. Code maps those answers onto the options. A tag is kept only when both solvers reach its option; otherwise the option stays a plain wrong answer, with no tag. This is part of each solve's output, so it is already in {{solve_cost_q}}.</p>
+<div class="talk"><p><b>Interviewer:</b> A learner on a multiple-choice question picks at random. How does that not poison the profile?</p><p><b>You:</b> A guess lands on a tagged wrong option often, so one tag means little, which is why an idea counts only after two of the last five. A learner guessing at random lands on several different tags and fewer rights, so mastery falls and no single idea reaches two of five, and they get the easier level with the general explanation, which is the right help for someone lost. Where it matters most, the easiest level asks for typed numbers, not options, so a guess rarely matches a tag at all.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A wrong idea not on the list.</b> The learner's wrong answers match no tag and look like slips. The grader counts answers that match nothing per item, and a value many learners give that matches no tag is sent to the curriculum team as a new wrong idea to name.</li>
+<li><b>A new learner.</b> With no answers, the rule has nothing to read. They start at the level their teacher assigned, with the general explanation, and five answers later the rule has its window.</li>
+<li><b>A key pulled after marking.</b> If an item's key was wrong, learners were marked wrong for being right, and their profiles learned a false idea. The answers table keeps what each learner gave, so the affected rows are rebuilt from their answers with the corrected key, and the learner is told the question was faulty.</li>
+<li><b>Rows for {{active_learners}}.</b> One row per learner and skill touched is a few hundred bytes. Reads are by key at {{peak_rps}} at most, an ordinary load for a partitioned database.</li>
+</ul>
+
+<h3>Checked before a student sees it</h3>
+<p>The model that writes a question also writes its key, and it is sometimes wrong. At our assumption, {{gen_wrong}} of drafts have a wrong key. {{fig:wrongkey}} shows one: a triangle with a base and a height, where the draft's key forgot to halve. A child who halves correctly is told they are wrong. Each check has to catch a particular kind of mistake, and each check has a miss rate of its own that we must know.</p>
+<figure data-figure="wrongkey"></figure>
+
+<h4>Option 1: ask the writer if it is right</h4>
+<p>Show the model its draft and key and ask whether they are correct. Cheap. But a model reading its own working tends to agree with it: the same slip that wrote the wrong key reads it as right. It also never says what it checked.</p>
+
+<h4>Option 2: a teacher reads everything</h4>
+<p>Every item read by a person before release. Trustworthy, one item at a time. But there are {{pool_questions}} and {{explain_keys}}. No subject's teachers can read that, so it either never ships or the reading becomes a glance.</p>
+
+<h4>Option 3: have the model write a program that computes the key</h4>
+<p>For maths there is a stronger rival. The model writes the question as a template with a short program, and code runs the program to get the key and the value each wrong idea gives. The key is then exact, there is no solver to pay, and new numbers in the same template are free. But it covers only skills whose answer is a calculation, which leaves out most of science and all of reading. Questions from one template all look alike. And the program is written by the same model from the same reading of the question, so a question that reads two ways gets a program that computes the wrong reading exactly. The program checks the arithmetic, not whether the question asks what the writer thought it asked.</p>
+
+<h4>Option 4: solve it blind, compare by code, then check its fit</h4>
+<p>{{fig:gate}} is the gate a draft goes through, in order of cost. First its shape, by code: exactly one key, options that differ from each other and from the key, a question that a machine can mark. Then the solve. The draft gets {{solves}}, each by its own solver, one of them from a different model family. Each solver gets the question and its options but never the key, and a calculator they can call, so arithmetic is not left to the model. Each returns an answer and says whether exactly one answer fits. Code compares by kind: a number within its tolerance and in the right unit, an expression by evaluating both at several random points, an option by its letter. Both solves must match the key. Two solvers that agree with each other and not with the key mean the key is wrong; two that disagree with each other mean the question is unclear. Either way the draft is rejected and written again.</p>
+<figure data-figure="gate"></figure>
+<p>Only then the fit checks. The methods check from the first dive. A reading-level score computed by code from sentence length and word frequency, against the band's range. An age check: a classifier for unsafe content, and a list of contexts a word problem may use, so a question for ten-year-olds is about recipes and races, never about betting. An explanation goes through the same gate, with its worked example's final answer solved blind. Its sentences need a check of their own, since a false sentence passes a solved final answer: in the same small-model call as the methods check, each sentence is checked against the passages it cites, and an explanation with an unsupported sentence is written again. That rides a call already paid for, so {{explain_cost}} holds it. How such a claim check is built is a question of its own.</p>
+<figure id="check-options"><table class="compare">
+<thead><tr><th>Ask the writer</th><th>A teacher reads everything</th><th>A program computes the key</th><th class="picked">Solve blind, compare by code, then fit<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Cheap</li></ul></td><td><ul><li>A person's judgement on each item</li></ul></td><td><ul><li>Exact arithmetic</li><li>No solver to pay</li></ul></td><td class="picked"><ul><li>A wrong key must fool two independent solvers</li><li>Code compares, so the verdict is exact</li><li>Each check's miss rate is measured</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Agrees with its own mistake</li><li>Miss rate unknown</li></ul></td><td><ul><li>Too many items to read</li><li>Becomes a glance</li></ul></td><td><ul><li>Calculations only</li><li>Same reading as the writer</li><li>Questions look alike</li></ul></td><td class="picked"><ul><li>Solving is most of the cost</li><li>Only for answers a machine can mark</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to check a question before release</figcaption></figure>
+<p>{{fig:check-options}} compares them. <b>We choose to solve blind and compare by code</b>, because it works for every subject a machine can mark, it is independent of the writer's reading of the question, and its miss rate can be measured and driven down. A program is a good extra check for pure calculation skills, and we would add it there later; it can't be the gate. At our assumption, both solvers miss {{solver_miss}} of wrong keys, so {{delivered_wrong}} of released questions have a wrong key: about {{wrong_in_pool}} across every pool. That is not zero, and the design does not pretend it is.</p>
+<p>The miss rate is measured, not hoped for. The eval runner takes one known-good question from each skill, changes its key, and sends those planted drafts through the gate: one planted wrong key for each of {{skills}}, at {{planted_run_cost}}. A key changed to any wrong number is the easy case, since the solvers find the true answer. So the planted key is the value one of the skill's own wrong ideas gives, the mistake a writer is most likely to share, and every item later pulled after release joins the planted set. At our miss rate about {{planted_misses}} slip through, give or take {{planted_spread}} from run to run, so a doubling of the rate shows in one run and a change of a fifth does not. Planted errors are still made, not found, so the run tracks change between versions; the true rate is what the learners' answers show. The same run plants method breaks, reading-level breaks, unsupported sentences, unsuitable contexts and drafts that carry an instruction, so each fit check has a measured miss rate too. A new prompt or model version runs beside the current one on the same planted set and a set of teacher-approved items, and it ships only if it catches at least ninety-nine in a hundred planted wrong keys, and as many planted errors and good items as the current one, within the difference between two runs of the same version.</p>
+<figure id="check-metrics"><table class="compare">
+<thead><tr><th>Measure</th><th>What it says</th><th>Gate</th></tr></thead>
+<tbody>
+<tr><td><b>Planted wrong keys caught</b></td><td>Share of changed keys the solves reject</td><td>Ninety-nine in a hundred at least; must not fall</td></tr>
+<tr><td><b>Planted fit breaks caught</b></td><td>Methods, reading level, age and instructions in a draft, each apart</td><td>Must not fall</td></tr>
+<tr><td><b>Planted unsupported sentences caught</b></td><td>Share of false sentences in explanations the claim check rejects</td><td>Must not fall</td></tr>
+<tr><td><b>Good items kept</b></td><td>Share of teacher-approved items that still pass</td><td>Watched; drafts thrown away cost money</td></tr>
+<tr><td><b>Teacher agreement</b></td><td>Share of sampled items teachers keep</td><td>Watched by subject</td></tr>
+<tr><td><b>Pulled after release</b></td><td>Items pulled by statistics or teachers, a week</td><td class="bad">Alert on a rise</td></tr>
+</tbody></table><figcaption>What the eval runner and the live checks measure</figcaption></figure>
+<p>{{fig:check-metrics}} lists the measures. Then the teacher sample. Each subject's teachers look at {{term_reviews}} a term, chosen at random from released items, with extra weight on items many learners got wrong. A sample can't prove nothing is wrong: if teachers find no fault in all of them, that bounds the rate of faults they would spot at about three in that many, by the rule of three. For wrong keys it bounds nothing useful: at our rate, a sample that size holds {{sample_wrong}} with a wrong key on average, so it usually holds none whether the checks work or not. The sample is for what only a person sees: an explanation that is correct but confusing, a story that will land badly in a classroom, a method the course teaches differently.</p>
+<p>What catches the wrong keys that got through is the learners' own answers. A released question gets about {{answers_per_item}}. {{fig:after-release}} shows two after a few days. On the first, strong learners, those above the mastery bar on that skill, are rarely marked wrong. On the second, most of them are. Strong learners failing a question their peers find easy is the mark of a wrong key: they are right, and the key says they are not.</p>
+<p>The rule needs care, or it chases its own tail. The grader lowers the mastery of every learner it marks wrong, so under a wrong key strong learners would drop out of the strong group by the very marks that should flag it. So each answer is stored with the mastery the learner had before it, and the split is by that. An item is pulled for a teacher when three things hold: at least ten answers from learners who were above the mastery bar before answering; a wrong share among them at least thirty points above its pool's; and at least six in ten of their wrong answers on one and the same value that is no known wrong idea's. The last is what tells a wrong key from a hard question. Under a wrong key, strong learners converge on the true answer. On a hard question their mistakes scatter, or land on a named wrong idea. A pulled item goes on the held list at once, answers to it are voided, and the affected learners' marks are rebuilt.</p>
+<figure data-figure="after-release"></figure>
+<p>{{fig:pull}} follows one pull through the parts: the item goes on the held list, every content server and the grader see it within about ten seconds, the answers already marked against it are marked again, and the pool gets a new question under a new job.</p>
+<figure data-figure="pull"></figure>
+<p>Shared content is what makes this work. A question written for one learner is answered once, so nobody can see that its key is wrong. With every question written fresh, about {{fresh_wrong_week}} with a wrong key would reach learners, {{fresh_wrong_term}} a term, and none would ever be pulled. With shared pools, the same {{wrong_in_pool}} are met in the first days of a term, and then they are pulled. An item gets about {{answers_per_item}}, so the ten strong answers come within its first week, and at most about {{exposed_marks}} are marked against a wrong key before it comes out.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not solve three times, and skip the statistics?</p><p><b>You:</b> A third solve adds a third of the checking cost to every draft, and it only helps when the errors are independent. The wrong keys that get past two solvers from different families are mostly ones where all of them share the mistake, such as a question that reads two ways, and a third solver shares it too. The learners' answers are independent of every model, cost nothing, and catch exactly that kind. So the money is better spent on planted runs that tell us the rate.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A question that reads two ways.</b> Both solvers read it the same way as the writer, and everyone agrees on a key half the class thinks is wrong. The solvers are asked whether more than one answer fits, and after release such items show many strong learners wrong, so the statistics catch them.</li>
+<li><b>A pulled item still in use.</b> Copies live in the content store, in memory on every content server, in the pool's list, and on a learner's screen. The held list reaches the servers and the grader within about ten seconds; a learner who answers the copy on their screen after that has the answer voided, not marked, and gets the next question.</li>
+<li><b>A pool answered rarely.</b> {{answers_per_item}} is an average. A skill few learners study may take weeks to collect enough strong learners' answers. Those items get a larger share of the teacher sample.</li>
+<li><b>A model version changes.</b> The writer's mistakes and the solvers' blind spots both move. Versions are pinned, and the planted run decides whether a new one is used.</li>
+<li><b>An unmarkable question.</b> A question asking for an explanation in words can't be solved and compared by code, so the shape check rejects it. This system writes only what a machine can mark.</li>
+</ul>
+
+<h3>Thousands at once within cost</h3>
+<p>The statement says thousands of requests at once, and a cost that is controlled. Writing for each learner fails both. At {{peak_rps}}, with each piece taking {{fresh_s}} to write and check, {{inflight_fresh}} would be in flight on the model at once, and each learner would wait. And the money: {{fresh_learner_week}} in model calls, against the {{learner_budget_week}} we may spend. The way out is to see that learners who need the same thing can get the same checked piece. What makes a piece fit a learner is its skill, its level or wrong idea, its reading band and its style, and those take only a few values each. So we key content by them and share it, and personalise only a short last step.</p>
+
+<h4>Option 1: write everything for each learner</h4>
+<p>Every request writes its own explanation or question from the learner's profile, then checks it. Every piece is unique. It costs {{fresh_week}}, keeps {{inflight_fresh}} in flight on the model at the peak, makes the learner wait the whole {{fresh_s}}, and, as the last dive showed, leaves every wrong key that slips through uncaught.</p>
+
+<h4>Option 2: cache answers to repeated prompts</h4>
+<p>Keep writing per request, but store each result under its prompt, and reuse it when the same prompt comes again. It sounds like sharing. But the prompt holds the learner's own answers, so no two prompts are the same and nothing is reused. Keying the cache on similar meaning instead would hand one learner's piece to another whose need only looks alike.</p>
+
+<h4>Option 3: share by content key, personalise a short note</h4>
+<p>A content key is the curriculum version, the skill, the kind of piece, the level or wrong idea, the reading band and the style. It never holds anything about a learner. Pieces are filled ahead of time, checked once, and read by key. The only text written per request is the personal note, on the small model, at {{bridge_cost}}.</p>
+
+<h4>Option 4: share by content key, with no note</h4>
+<p>The same, minus the note. Cheapest of all at {{fill_week}}, and the explanation is still aimed at the learner's wrong idea. But it never mentions what the learner actually wrote, and connecting their own answer to the explanation is what makes it read as help rather than a page from a book.</p>
+<p>{{fig:weekcost}} puts a week of each to scale. Written for each learner, {{fresh_week}}. Shared with a note, {{notes_week}} for the notes and {{fill_week}} for the shared content, which is {{shared_week}} in all, or {{shared_learner_week}}. Of the shared week, the notes are the larger part, which is right: that is where the money buys something only per-learner writing can give.</p>
+<figure data-figure="weekcost"></figure>
+<figure id="reuse-options"><table class="compare">
+<thead><tr><th></th><th>Write for each learner</th><th>Cache by prompt</th><th class="picked">Share by key, with a note<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>A week, everyone</b></td><td class="bad">{{fresh_week}}</td><td class="bad">The same; nothing repeats</td><td class="picked good">{{shared_week}}</td></tr>
+<tr><td><b>In flight on the model at peak</b></td><td class="bad">{{inflight_fresh}}</td><td class="bad">The same</td><td class="picked good">{{inflight_shared}}, on the small model</td></tr>
+<tr><td><b>Time to the explanation</b></td><td class="bad">{{fresh_s}}</td><td class="bad">The same</td><td class="picked good">{{lookup_s}}</td></tr>
+<tr><td><b>Wrong keys caught after release</b></td><td class="bad">Never; each is seen once</td><td class="bad">Never</td><td class="picked good">Within days</td></tr>
+</tbody></table><figcaption>Three ways to serve content to every learner</figcaption></figure>
+<p>{{fig:reuse-options}} compares them. <b>We choose to share by content key and personalise a short note</b>, because it is cheaper by {{saving}}, it makes the explanation instant, and it is what lets learners' answers find a wrong key. The rest is making the shared part cheap to fill and the note safe to write.</p>
+<p>The fill is grouped by skill. All of a skill's jobs, about {{skill_jobs}}, share one prefix of instructions, entry and passages, so the queue releases them together. The first goes alone, so the model API has the prefix in its cache before the others ask; then the rest run side by side and read it cached. Each takes about {{fresh_s}}, so a skill is done in well under a minute, inside the five minutes or so a hosted cache keeps a prefix. If the cache drops one midway, the next draft pays full price for the prefix once and the rest read it cached again. Paying full price for each skill's first prompt adds only {{prefix_first_cost}}. Spread across a term, one job at a time as keys were asked for, every draft would pay the full prefix.</p>
+<p>When a key is missing during the term, the job's id is the key, so a hundred learners asking for it in the same minute start one job. None of them waits for it. Each gets the nearest checked piece of the same curriculum version: the same skill and wrong idea in another style or band, or else the skill's general explanation, or else the approved course passage itself. Nothing unchecked, and nothing from another version, is ever the fallback.</p>
+<p>Pools must be large enough that a learner rarely sees a question twice. A learner works through a level in about a pool's worth of answers at most, and the profile's list of items seen is checked before each pick. A pool whose learners often run out, measured by how often the pick finds nothing unseen, gets a refill job to grow it.</p>
+<div class="talk"><p><b>Interviewer:</b> The platform adds a second language for every course. What happens to cost?</p><p><b>You:</b> The language joins the content key, so the fill doubles to about twice {{fill_cost}}, which is still small next to the notes. The notes don't change, since a learner reads in one language. What does need care is the checks: the reading-level score and the age list have to exist for the new language before anything ships in it, and the planted run gets a slice for it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The note costs grow.</b> They are the biggest part and they scale with explanations asked for. A learner who taps help over and over gets the note once per item, and repeat taps reuse it. A cap of ten notes a learner a day stops a script from spending for them; past it, the fixed sentence goes instead.</li>
+<li><b>The small model is slow, down or at its limit.</b> At the peak the notes take {{note_tps}} on the small model, and an exam night can bring three times that. The contract's limit is set above the usual peak with room, not above every exam night. Past the limit, and whenever a note is not back two seconds after the explanation, the fixed sentence goes instead. Nothing the learner needs depends on the note.</li>
+<li><b>Term start.</b> The fill is {{fill_jobs}} and a hosted API limits tokens per minute, so it runs in the weeks before a term, skill by skill, starting with the skills teachers have assigned first.</li>
+<li><b>The note is the one generated text per learner.</b> Its input is numbers and expressions the grader parsed, never typed words, and code checks every number in it. A note that fails is replaced, never shown, so the worst a bad note can do is be missing.</li>
+</ul>
+<p>{{fig:slow-model}} draws the second of these on an exam night: the shared text still goes out at once, and a note that is not back in time becomes the fixed sentence.</p>
+<figure data-figure="slow-model"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including what gets quietly worse. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A wrong key past both solvers</td><td>Learners above the bar failing one item, on one value</td><td>Pull it, rebuild affected profiles, tell the learners</td></tr>
+<tr><td>The solvers' miss rate, after a model change</td><td>Planted wrong keys caught falling on the run</td><td>Keep the pinned version; nothing ships without a run</td></tr>
+<tr><td>Methods drifting beyond the course</td><td>Teachers flag methods in the sample; planted method breaks slipping</td><td>Tighten the entry's list; add passages for thin skills</td></tr>
+<tr><td>Explanations that don't help</td><td>The same wrong idea returning after each style</td><td>Send that skill's explanations to teachers; write a new style</td></tr>
+<tr><td>A passage that is wrong</td><td>A teacher report, or many items from one source pulled</td><td>Hold every item from it; the curriculum team fixes it</td></tr>
+<tr><td>Note cost creeping up</td><td>Notes per learner per week rising</td><td>Reuse a note per item; cap per learner per day</td></tr>
+<tr><td>The model API, slow or limited</td><td>Note times and refusals rising; the fill falling behind</td><td>Fixed sentence for notes; fill assigned skills first</td></tr>
+<tr><td>Pools running out</td><td>Picks finding nothing unseen</td><td>Grow that pool with a refill job</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Shared pieces, a personal note.</b> No learner gets text written only for them, beyond a few sentences, in exchange for a week that costs {{shared_learner_week}}, an instant explanation, and wrong keys caught by other learners' answers.</li>
+<li><b>Code decides, the model writes.</b> The rule that picks skill, level and style is plainer than a model's judgement would be, so it can be explained to a teacher and checked.</li>
+<li><b>Only what a machine can mark.</b> No open questions, because a question we can't check can't be released.</li>
+<li><b>Checking costs more than writing.</b> Two blind solves are most of each question's cost, because a wrong key is the failure teachers won't forgive.</li>
+<li><b>Refuse and hold back.</b> A curious learner asking about something outside their course gets nothing written, because staying inside the curriculum is a promise to the teacher.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Live: time to the explanation and to the note, the share of notes replaced by the fixed sentence, and refusals and holds by course.</li>
+<li>Daily: items pulled by statistics, by subject; the share of picks that found nothing unseen; model spend against the week's budget.</li>
+<li>Before every prompt or model change, and weekly: the planted run, by check.</li>
+<li>Each term: the teacher sample's verdicts by subject, and whether each wrong idea's explanation is followed by fewer of that idea.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A test of explanation styles: learners split at random by a stable hash, measuring whether the targeted wrong idea falls in the next five answers.</li>
+<li>Questions with diagrams, checked by solving from the diagram's description.</li>
+<li>Reading and writing practice that teachers mark, with the system only suggesting feedback.</li>
+<li>A second language, with its own reading-level score and planted slice.</li>
+</ul>
+</section>

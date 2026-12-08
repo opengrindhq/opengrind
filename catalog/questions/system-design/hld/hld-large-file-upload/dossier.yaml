@@ -1,0 +1,200 @@
+schema: 1
+scale:
+  - '{{uploads_per_day}} are started, which is {{upload_rate}}, with {{concurrent}} open at once.'
+  - 'An average file is {{avg_file_mb}}, so ingest is {{ingest_bps}} on average and {{peak_ingest_bps}} at peak.'
+  - 'Carrying the bytes on our own servers would take {{proxy_servers}}, while the control calls take {{api_servers}} with headroom.'
+  - 'The largest file is {{max_file_gb}}. It takes {{max_upload_s}} to send and meets {{drops_max}} on a poor link.'
+  - 'With {{part_mb}} parts the largest file has {{parts_max}}, under the limit of {{max_parts}}.'
+  - 'Part reports come to {{part_rps}} on average and {{peak_part_rps}} at peak.'
+  - '{{abandoned_per_day}} are never finished, leaving {{orphan_bytes_day}} behind if nothing frees them.'
+  - 'All open upload records together take {{session_store_bytes}}.'
+clarifications:
+  - question: How many uploads a day, and how big is a file?
+    answer: 'About {{uploads_per_day}}, with {{avg_file_mb}} on average and up to {{max_file_gb}} for the largest.'
+  - question: Who uploads, and over what kind of network?
+    answer: 'Laptops and phones on slow links. A poor link drops about every {{drop_every_s}}, and about {{interrupted_pct}} of uploads are interrupted at least once.'
+  - question: Must an upload survive an app restart or a server restart?
+    answer: Yes, both.
+  - question: How long may a paused upload wait?
+    answer: 'It is kept for {{ttl_days}}, then cleaned up.'
+  - question: What does unchanged mean?
+    answer: Any flipped or missing byte must be caught before the file is announced as finished.
+  - question: Do we scan, transcode or share the file?
+    answer: No, leave that out.
+  - question: Are there accounts or quotas?
+    answer: No. Assume the user is already signed in, and leave the rest out.
+  - question: How fast must the finish call be?
+    answer: Quick. The caller should not wait on work proportional to the file size.
+  - question: Do we deduplicate files across users?
+    answer: No, leave it out.
+approaches:
+  - id: one-stream
+    name: One request through one server
+    idea: The client posts the whole file to a server, which writes it to storage.
+    keyInsight: It is fine for small files, but every drop starts again and all the bytes pass through our servers.
+    commonMistakes:
+      - Sending every byte through the application servers and sizing for requests, not bandwidth
+  - id: parts-in-memory
+    name: Parts, with progress kept in a server
+    idea: The file is cut into parts and a server remembers which arrived.
+    keyInsight: A drop now costs one part, but a restart forgets every open upload, and the next request may land elsewhere.
+    commonMistakes:
+      - Keeping upload progress only in memory, so a restart loses every open upload
+  - id: direct-parts-record
+    name: Direct part sends, a durable record, checks, and a lease
+    idea: Clients send fixed-size parts straight to storage with signed addresses. A durable record lists the parts. Each part is checked on write, one check over the part checks is compared at finish, and a lease frees abandoned uploads.
+    keyInsight: Each piece answers one problem. Parts bound the loss from a drop, the record survives restarts, the checks prove the file without a re-read, and the lease bounds the leftovers.
+    strong: true
+    commonMistakes:
+      - Declaring the file intact because the last part arrived, with no check of the pieces
+      - Never cleaning up abandoned uploads so orphan parts fill storage
+wrongApproaches:
+  - id: stream-and-restart
+    idea: Send the file as one stream and start again after a drop.
+    whyWrong: A large file on a poor link meets many drops, so it may never finish, and the bytes already sent are wasted.
+    counterexample: A very large file on a link that drops every twenty minutes.
+    probe: The largest file takes hours and the link drops every twenty minutes. How does it ever finish?
+    figures: [drop-loss]
+  - id: tiny-parts
+    idea: Cut every file into very small parts so a drop costs almost nothing.
+    whyWrong: The object store allows only so many parts in one file, so the largest file does not fit.
+    counterexample: The largest file is cut into small parts and the part count passes the limit.
+    probe: How many parts does the largest file have at your part size, and what does the store allow?
+    figures: [parts-limit]
+  - id: memory-progress
+    idea: Let each API server remember the parts it has seen.
+    whyWrong: A restart forgets the uploads it held, and the next request may reach a server that never heard of them.
+    counterexample: A server restarts in the middle of many open uploads.
+    probe: The server holding an upload restarts. What does the client find when it asks where it was?
+    figures: [crash-gap]
+  - id: last-part-done
+    idea: Call the file finished when the last part has arrived.
+    whyWrong: A part in the middle can be damaged or missing, and nothing would notice.
+    counterexample: One part is flipped on the way and the last part arrives fine.
+    probe: One middle part is damaged on the way. How does your design find out before the file is announced?
+    figures: [flip]
+  - id: reread-at-finish
+    idea: Read the whole file back and hash it inside the finish call.
+    whyWrong: For the largest file that is minutes of work inside one request, so the call times out and the client retries into the same work.
+    counterexample: The largest file is finished and the call has to read it all again.
+    probe: How long does your finish call take for the largest file, and what does the client do while waiting?
+  - id: never-clean
+    idea: Leave unfinished uploads where they are.
+    whyWrong: A steady share of uploads is abandoned, so the leftover bytes add up to a very large size over a year.
+    counterexample: A year of abandoned uploads, none of them freed.
+    probe: After a year, how much storage do the uploads nobody finished hold?
+    figures: [orphans]
+hints:
+  - level: 1
+    text: Which number in your estimates is large, the requests or the bytes?
+    when: They size the servers for requests only.
+  - level: 2
+    text: A drop comes four hours in. What would you like it to cost, and what would you have to keep to get that?
+    when: They restart from zero or keep progress only in memory.
+  - level: 3
+    text: Does every byte have to pass through your own servers?
+    when: They put all the bytes through the API.
+  - level: 4
+    text: How could you know the file is whole without reading all of it again at the end?
+    when: They re-read at finish or trust the connection.
+  - level: 5
+    text: Who gets to say an upload is dead, and what if the thing that frees it is down?
+    when: Cleanup depends on one job or on clients being polite.
+deepDives:
+  - question: A drop comes four hours into the largest upload. How does it resume, and what does it cost?
+    goodAnswer: Cuts the file into fixed-size parts sized against the part limit, so a drop costs at most one part. Keeps a durable record of the parts so a restart loses nothing, and lets the client send bytes straight to storage with signed addresses so the API never carries them. On status, asks storage as well as the record and trusts storage, repairing the record, since a crash can fall between a part and its report. A repeated part is harmless because the bytes are identical. Says an expired address is replaced by a fresh one on the next status call.
+    push: The server crashed just after storage accepted part three, and the client resent part three anyway. What does the record say, and what is stored?
+    figures: [parts-limit, drop-loss, crash-gap, schema:parts, resume]
+  - question: How do you promise the finished file is complete and unchanged, without making the client wait on a long read?
+    goodAnswer: Checks each part on write against the check the client sent, so damage is refused and only that part is resent. At finish the client sends one check over the ordered part checks, and the API compares it with one worked out from the checks storage lists for the parts it holds, before asking storage to join them, so a mismatch names a part to resend while the upload is still open. No file bytes are read, and writing the catalog happens off the request. If the API dies after setting finishing and before the join, a repeated complete or status call finds finishing and asks storage to join again, which is safe to repeat. Makes complete safe to repeat by a conditional change of state and a file row unique on the upload id. Runs a background scrub for rot at rest and says what the check does not prove.
+    push: The API server died right after it set the upload to finishing, before it asked storage to join the parts. The client is still polling. What does it see, and what gets the file built?
+    figures: [flip, states, finish, finalize, finalizer-retry, retry-finish]
+  - question: How do you stop abandoned uploads filling storage?
+    goodAnswer: Puts a lease on each upload that every part pushes forward, long enough that no live upload expires. A sweeper frees uploads past the lease, and a storage-side cleanup rule frees incomplete uploads if the sweeper is down. Settles a race between a late complete and the sweep with one conditional change of state, so exactly one wins. Says a user returning after the lease starts over. After the sweeper has been down, works through the backlog of uploads past their lease oldest first, at a capped rate so the aborts stay inside storage's request limits, while the storage rule has already freed any past its own delay. A user who returns mid-sweep meets the same one conditional change, so either their upload is still open or they are told plainly it is gone.
+    push: The sweeper was down for three days and then came back. What does it free first, and what does a user who returns mid-sweep see?
+    figures: [orphans, states:leaving, free, late-finish]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: The object store's request limits at peak, the API if parts get small, the session store as paused uploads pile up, the finalizer behind a burst of finishes, and orphans if the sweeper stops. For each, says what they would watch and do.
+  - question: What would you add to scan or transcode the file?
+    goodAnswer: Readers of the same storage events, so the upload path is unchanged and a slow reader never delays a finish.
+  - question: How would you serve several regions?
+    goodAnswer: Send uploads to the nearest store, keep each upload in one region, and copy the finished file elsewhere after it is announced.
+  - question: What if two clients upload the same file?
+    goodAnswer: They are two uploads. Deduplication by the check over the part checks could be added later, before bytes are stored again.
+rubric:
+  - dimension: requirements
+    strong: Asks about file size, how often links drop, restarts, how long a paused upload waits and what unchanged means. States what is left out.
+    weak: Draws a server and a database before asking about size or the network.
+  - dimension: estimation
+    strong: Works out bytes per second, parts in the largest file against the limit, and drops expected, and sees that bytes and lost work are the hard part.
+    weak: Sizes only for requests, or skips the part limit.
+  - dimension: architecture
+    strong: Control servers that carry no bytes, a durable record of parts, direct sends to storage, events feeding a finalizer, and a sweeper. Walks one part through every part.
+    weak: One server that streams the whole file, or progress kept in memory.
+  - dimension: deepDive
+    strong: Fixes the part size against the limit, repairs the record from storage, checks parts on write and compares one check at finish, makes finish repeatable, and frees abandoned uploads with a lease and a backstop.
+    weak: Says chunking and checksum without saying where each lives or what a retry does.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as rot waiting for a scrub or bytes living for the lease, and names what breaks first.
+    weak: Presents choices as simply right.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a monologue with no check-in.
+neverReveal:
+  - presigned url
+  - manifest
+  - composite checksum
+  - upload session
+  - lifecycle rule
+safeWords:
+  - {for: presigned url, say: where the client sends bytes}
+  - {for: manifest, say: what the service remembers about each part}
+  - {for: composite checksum, say: one check over all the part checks}
+  - {for: upload session, say: a record of one upload}
+  - {for: lifecycle rule, say: a storage-side cleanup rule}
+interviewerNotes: >-
+  Most candidates draw an upload server and a database and say they will chunk the file. Push on three things. What a drop costs, and where progress lives when a server restarts. How the file is proved whole without a long read at finish, and what a repeated finish does. And who frees the parts nobody finishes. Let them lead, and do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with one request that sends the whole file, then ask what a drop costs. Parts bound the loss, but only if something durable remembers them. The bytes are the heavy part, so they should go straight to storage and not through our servers. Then ask how we know the pieces make the right whole, and who throws away what people leave behind. Each piece of the design answers one of those questions.
+  prerequisites:
+    - What a checksum is
+    - That a request can time out and be sent again
+    - What an object store holds
+    - What a queue gives you when work can wait
+  analogies:
+    - Moving house by the box. Each box is labelled, and a list says which have arrived, so a dropped box costs one trip.
+  practiceVariants:
+    - change: Files up to five terabytes.
+      teaches: How part size and the part limit pull against each other, and why part size must grow with the file.
+    - change: Uploads must be private to one user and scanned before anyone sees them.
+      teaches: Where a reader of the storage events fits without slowing the finish.
+  lesson:
+    - ask: One person uploads a large file. What does each part of the system do with it, and where does the file end up?
+      goal: Follows the upload part by part, the client asking to start and to finish, the API opening the file in storage and later asking it to join the pieces, and asks how big files get, how often links drop and whether restarts must be survived.
+      figures: [diagram:start]
+    - ask: The link drops halfway through. What must the service remember about each upload and each piece, so the client can carry on?
+      goal: Keeps one small record for each upload with its size and piece size, and a line for each piece with its number and check, kept durably so any server can say what is already stored.
+      figures: [diagram:data]
+    - ask: How much arrives each second, and should those bytes pass through our servers?
+      goal: Works out bytes per second and servers for the bytes against servers for the calls, and sends the bytes straight from the client to storage, so the control servers stay a handful and never carry a file.
+      figures: [diagram:direct, load:arrive, servers]
+    - ask: A server restarts in the middle of many uploads, and one piece reached storage just before the crash. What does the client get when it asks what is held?
+      goal: Answers from the durable record and from storage's own list, trusts storage when they disagree and repairs the record, so a restart loses nothing and no stored piece is sent twice.
+      figures: [diagram:data, schema:parts, crash-gap, resume]
+    - ask: A drop comes four hours into the largest file. How big a loss do you accept, and how do you pick the piece size?
+      goal: Sizes pieces against the storage limit on their number, so a drop costs one piece with room to grow, and fixes the size for the whole upload so a piece number always covers the same bytes.
+      figures: [diagram:direct, drop-loss, parts-limit]
+    - ask: How do you know the finished file is whole, without reading it all again?
+      goal: Checks each piece as storage writes it and compares one check over the part checks at finish, so the call reads no bytes, and makes a repeated finish safe because one conditional change to finishing lets only the first start it and the file row is unique by upload.
+      figures: [diagram:finish, flip, states, finish, finalize, schema:files, finalizer-retry, retry-finish]
+    - ask: Many uploads are never finished. What happens to what they left?
+      goal: Puts a lease on each upload that every piece pushes forward, a sweeper that frees uploads past it, and a storage-side cleanup rule for when the sweeper is down, and settles a late finish against the sweep with one conditional change, so exactly one wins and parts are freed only after it.
+      figures: [diagram:cleanup, orphans, free, late-finish, schema:lease]
+    - ask: Walk one upload from start, through a drop, to a finished file.
+      goal: Walks the four flows hop by hop, the bytes never passing the API, a resume that sends only what is missing, and a finish that returns before the file is checked.
+      figures: [diagram:direct, upload, resume, finish, finalize]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names the store request limits, the API with small pieces, the record store as paused uploads pile up and the finalizer behind a burst of finishes, with a signal for each.
+      figures: [diagram:data]

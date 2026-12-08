@@ -1,0 +1,268 @@
+schema: 1
+
+clarifications:
+  - question: What may a name hold, and how long may it be?
+    answer: Any characters except the slash, with no length limit. A file's content is any text.
+  - question: Do entries carry times, owners or rights?
+    answer: No. An entry is a name, plus its text if it is a file. Anything more is out of scope.
+  - question: Is file content text only, or bytes?
+    answer: Text only, held as one string. A file's size is its length in characters.
+  - question: How big can the tree get?
+    answer: A few thousand entries at most, and not very deep. A walk over everything below a folder is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two threads, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the FileSystem class directly.
+
+entities:
+  - class: FileSystem
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: FileTree
+    responsibility: Owns the root folder, walks a path down to the entry it names, and finds every reason to refuse before it changes anything.
+  - class: Path
+    responsibility: A path cut into its parts once, with empty parts, dots and double dots resolved. It says its name, its parent and whether it lies inside another path.
+  - class: Entry
+    responsibility: The one type that a file and a folder share, so callers and folders treat both the same way. In Python it is a base class that subclasses fill in.
+    optional: true
+  - class: File
+    responsibility: A name and some text. It answers for itself what its size and its listing are.
+  - class: Directory
+    responsibility: Its entries by name. It finds, adds and removes one child, and adds up everything inside it for listing, size and search.
+
+approaches:
+  - id: flat-map
+    name: One map from full path to content
+    idea: The file system keeps a map of path text to content, and folders are paths that end with a slash.
+    keyInsight: It passes the first tests, which is why people try it. Listing, removing and moving a folder all become scans of every key, and an empty folder has nowhere to live.
+    commonMistakes:
+      - A prefix test on the text, so /ab is taken for something inside /a.
+      - Path rules repeated in each method.
+  - id: tree-with-type-tests
+    name: A tree, with a type test wherever file and folder differ
+    idea: A node class holds either text or children, and each method checks which one it is looking at.
+    keyInsight: The tree is right, but every method now knows both kinds, so each new kind of node edits all of them.
+    commonMistakes:
+      - The same type test in listing, size and search.
+      - Path text split inside each method.
+  - id: tree-of-entries
+    name: A path value, a tree of entries that answer for themselves, and checks before changes
+    strong: true
+    idea: A small path value turns text into parts once. A file and a folder share one entry type. A folder answers for what is inside it. The tree walks a path and checks every refusal before it changes anything.
+    keyInsight: Text is read in one place, kind differences live in the kinds, and a move is one unlink and one link after every check has passed. A refused call can't leave anything behind.
+    commonMistakes:
+      - Testing that a target is inside the source on text instead of on parts.
+      - Sorting names per folder and trusting that to give full path order.
+
+wrongApproaches:
+  - id: flat-path-map
+    idea: Keep one map from the full path text to the content.
+    whyWrong: A folder has no entry of its own, so an empty folder is lost. Removing or moving a folder means finding every key that begins with its path, and a text prefix is wrong for neighbours.
+    counterexample: Remove /a when /ab also exists. A prefix test on the text takes /ab too. How do you pick out only what is inside /a?
+    probe: How does your code list one folder, and how much of the map does it read?
+    figures: [classes:base]
+  - id: path-rules-everywhere
+    idea: Split the path text with a slash in each method.
+    whyWrong: The rules for empty parts, dots and double dots are copied into every method, and two copies will disagree.
+    counterexample: A double dot at the top must stay at the root. Count the methods you have to open to make that change.
+    probe: If the rule for reading a path changed tomorrow, which methods would you edit?
+    figures: [parse]
+  - id: type-test-per-method
+    idea: One node class holding text or children, with a check of which one in each method.
+    whyWrong: Every method knows both kinds, so every new kind of node edits all of them.
+    counterexample: A third kind of node arrives that lists and sizes differently. How many methods name the kinds in your code?
+    probe: What would listing a file look like if the file answered for itself?
+    figures: [classes:base]
+  - id: change-before-checking
+    idea: Unlink the source first, then look for the target's folder and put the source back if it is missing.
+    whyWrong: A refused move has already changed the tree, and putting it back can fail too.
+    counterexample: Move /a to /x/a where /x does not exist. After the call returns false, where is /a?
+    probe: After a move that is refused, what has changed in your tree?
+    figures: [move]
+  - id: text-prefix-for-inside
+    idea: Refuse a move when the target text starts with the source text.
+    whyWrong: It refuses a legal move, because /ab begins with /a as text but is not inside it.
+    counterexample: Move /a to /ab. Is /ab inside /a? What does your check say?
+    probe: How does your code decide that a target is inside a source?
+    figures: [within]
+
+hints:
+  - level: 1
+    text: Where in your code does the text of a path become the list of names it walks through? Try to make it exactly one place.
+    when: Their classes are drawn or written but each method cuts the text on its own.
+  - level: 2
+    text: Once a path is a list of names, what does walking down it need from each stop on the way?
+    when: They have a list of names but the walk is tangled with checks on what each stop is.
+  - level: 3
+    text: A file and a folder both sit under a name in a folder. Can the walk treat them the same way and ask each for what it needs?
+    when: They test whether an entry is a file or a folder in every method.
+  - level: 4
+    text: Find every reason to refuse before you touch the tree, so a refusal leaves nothing behind to clean up.
+    when: A refused call leaves part of its work behind.
+  - level: 5
+    text: When a call can fail because of something in the way, ask whether you can learn that before any change is made.
+    when: They know the idea but not where to put the checks.
+
+deepDives:
+  - question: Walk me through mkdir of a three-part path where the first part is a file. What has changed when it returns?
+    goodAnswer: Nothing. The walk meets the file before it has made any folder, because anything below a new folder is new too, so the call returns false with the tree as it was.
+    stage: files-and-folders
+    push: 'Now the last part is the file, as in mkdir of /a/b where /a/b is a file. Which check refuses it, and is it the same one?'
+    figures: [path-life, classes:base]
+  - question: Where does a double dot get handled, and how many places would change if its rule changed?
+    goodAnswer: In the one method that reads a path text into parts, and nowhere else. Every call receives a list of parts that is already resolved.
+    stage: files-and-folders
+    push: 'A double dot at the root, as in /../a. Where does it land, and which one line says so?'
+    figures: [parse]
+  - question: Why does listing sort the names, and what would go wrong without it?
+    goodAnswer: A folder keeps its entries in a hash map, and the languages disagree on that order. Sorting a copy of the names, by character code with the slash left out of the sort, gives one answer everywhere.
+    stage: files-and-folders
+    push: 'Two names differ only by case, B and a. Which comes first in your listing, and why is that the answer the spec wants?'
+    figures: [classes:base]
+  - question: Walk me through a move. In what order do the checks and the changes happen, and what makes it all or nothing?
+    goodAnswer: Both paths are valid and not the root, the target is not inside the source, both parent folders exist, the source is there and the target name is free, all before any change. Then one unlink, a rename and one link in a row, none of which can fail.
+    stage: move-and-remove
+    push: 'The target''s parent folder exists but the target name is taken by a file. At which check do you stop, and has the source been touched?'
+    figures: [move, within]
+  - question: How do you decide that a target is inside a source, and why not compare the text?
+    goodAnswer: Compare parts. The target is inside when its parts begin with all of the source's parts. As text, /ab begins with /a but is a different folder.
+    stage: move-and-remove
+    push: 'A move of /a onto /a itself. Which of your checks refuses it, and do you need a special case?'
+    figures: [within]
+  - question: Two threads make the same folder at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both walks see the name missing and both add one, so the second replaces the first and loses anything under it. Make each call one step with one lock on the tree, taken by readers as well, because a folder's map is not safe to read while it is written.
+    stage: move-and-remove
+    push: 'With one lock on the tree, a long find blocks every write. What would you change if that hurt, and what would you have to prove?'
+    figures: [move]
+  - question: How is the size of a folder worked out, and what would caching it cost?
+    goodAnswer: Each entry answers for itself and a folder adds up its children, so folders count nothing of their own. A cached total must be fixed on every ancestor of every write, move and removal.
+    stage: sizes-and-search
+    push: 'A file is overwritten with shorter text, then its folder is moved. With a cached total, which folders must be fixed, and in what order?'
+    figures: [size, classes:sizes-and-search]
+  - question: Why does the search sort once at the end?
+    goodAnswer: Sorting names folder by folder does not give full path order, since a dash sorts before a slash. One sort of the finished list gives the order the spec asks for.
+    stage: sizes-and-search
+    push: '/a-b/k and /a/k are both matches. In what order does the walk meet them, and in what order must they come back?'
+    figures: [classes:sizes-and-search]
+
+followUps:
+  - question: Users want links, an entry that points at another path, so reading the link reads what it points at. What changes?
+    goodAnswer: A link is a third kind of entry, so callers still treat all three alike. The walk follows links, with a cap on how many so a loop of links ends. Removing a link removes only the link, and size must not count the target twice.
+    twist: links
+    figures: [classes:base, path-life]
+  - question: Every entry now has an owner and rights, and every call says who is asking. Where does that go?
+    goodAnswer: The rights are data on each entry, and one check sits in the walk and one before each change, not in every method. A move needs write rights on both folders, checked with the other refusals before anything changes.
+    twist: permissions
+    figures: [move]
+  - question: Add copy, which duplicates a file or a whole folder at a new path. How do you build it?
+    goodAnswer: Each kind of entry duplicates itself, so a folder duplicates its children and a file its text. The same refusals as a move come first, and the duplicate is built whole before it is added.
+    twist: copy
+    figures: [classes:sizes-and-search]
+  - question: A program wants to be told whenever anything changes inside a folder it is watching. What changes?
+    goodAnswer: Every change already goes through the tree, so the tree tells the watchers after a change that worked. A change deep inside reaches the watchers of every folder above it, and a refused call tells no one.
+    twist: watchers
+    figures: [move]
+  - question: The tree must survive a restart. What if the machine stops halfway through a move?
+    goodAnswer: In memory a move checks everything and then does one unlink and one link, so it can't be half done. On disk, write one record of the whole move before changing anything, drop a torn record at restart, and replay the later records in order.
+    twist: restart
+    figures: [move]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused call changes nothing, paths written differently reach the same entry, and a move into a folder whose name only begins like the source. Each guards a rule that is easy to break silently.
+    figures: [within, parse]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a path value, a tree of entries that a folder holds, and a file and a folder that share one type. Keeps a name as a string and does not give an entry a parent link.
+    weak: One map of full paths, or one node class that holds both text and children, or a class for every noun.
+  - dimension: extensibility
+    strong: Path rules live in one method and kind differences live in the kinds, so a new kind of entry or a new operation lands as a new class or one new method, and they can say which classes stay untouched.
+    weak: Each new rule or kind edits every method, and path handling is copied around.
+  - dimension: correctness
+    strong: Every refusal is found before the first change, inside is tested on parts, listing is sorted, and the search is sorted by full path. The tests pass stage by stage.
+    weak: A refused call that leaves part of its work behind, a text prefix test for inside, or a listing in the hash map's order.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, a file each where the language allows, one place for each rule, and answers like false and the empty string only at the outer class.
+    weak: Long methods with type tests and copied path handling, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks about paths and refusals first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws times, rights and disks nobody asked for while the main flow is unbuilt.
+
+neverReveal:
+  - composite
+  - FileTree
+  - copy
+  - duplicate
+  - watcher
+  - watching
+  - journal
+  - restart
+  - replay
+safeWords:
+  - {for: composite, say: one parent type for files and folders}
+  - {for: FileTree, say: the part that walks paths}
+  - {for: copy, say: a new entry made from an old one}
+  - {for: duplicate, say: a second entry like the first}
+  - {for: watcher, say: a program told of changes}
+  - {for: watching, say: asking to be told of changes}
+  - {for: journal, say: a record kept on disk}
+  - {for: restart, say: the machine starting again}
+  - {for: replay, say: doing the recorded steps again}
+
+interviewerNotes: >-
+  The marks are in three places: whether a path is read in one place, whether a file and a folder share one type that callers
+  and folders use without asking which it is, and whether every refusal is found before the first change. Most candidates
+  start with a map of full paths or a node that holds both text and children; let them say it, then ask how they would list one
+  folder or remove one branch, and move on. Save time for the twists: links and permissions show whether the walk is one place,
+  and the copy twist shows whether each kind can do its own part. In an implementation round, keep to the stage that is open:
+  do not hint at sizes, search or later changes early, and when a stage's tests pass, give the next stage in a sentence or two.
+  If their code passes but the inside check compares text, the move tests are where they find out; do not tell them before.
+  A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from the string. Every call begins with a path, and a path has one meaning, so read it once into a list of names and
+    let nothing else look at slashes. Then picture the tree: a folder holds things by name, and a file is one of those things.
+    Because both answer the same questions, the walk down a path never has to ask which one it met, except to ask a folder for
+    a child. The last idea is about refusing: find every reason to say no before touching anything, and a refused call can
+    never leave a mess. A move then becomes one unlink and one link, because the thing moved keeps everything under it.
+  prerequisites:
+    - What a base class lets a caller ignore about the classes below it
+    - Recursion, a folder asking each child the same question
+    - A map from a name to a value, and why its order can't be trusted
+  analogies:
+    - A path is a set of directions, and a double dot is a step back. Read the directions once, then follow them.
+    - Moving a box of files to another shelf is lifting the box, not taking each paper out of it.
+  lesson:
+    - ask: A caller writes the file /a/f with the text hello, where /a is a folder. Follow that one call through the classes.
+      goal: Follows the call from the outer class to the tree, which has the path read into parts, refuses the root, finds the parent folder, asks it whether the name is taken and only then adds the file, and says the outer class only passes the call on.
+      figures: [write-call]
+    - ask: Open the path. Every call takes a path text. How does /a/./b/../c become something the tree can walk, and where does that happen?
+      goal: Reads the text once, in one small part, into a list of parts, skipping empty pieces and dots and letting a double dot drop the part before it.
+      figures: [parse]
+    - ask: Open the folder. What does a folder keep, so that finding one child is quick, and what does walking a path cost?
+      goal: Keeps a map from name to entry in each folder, so a walk is one lookup per part and stops at the first missing part or file.
+      figures: [write-call]
+    - ask: Open the entry. Files and folders answer some of the same questions. How does a caller treat them alike without asking which is which?
+      goal: Gives both one parent type, with each kind answering for itself, such as a folder listing its sorted names and a file listing its own name.
+      figures: ['classes:base']
+    - ask: What can each call do to one path, and what does a refused call change?
+      goal: Says a path holds nothing, a file or a folder, names the moves between them, and says a refused call changes nothing.
+      figures: ['path-life:states']
+    - ask: Moves and removes arrive. What did that change touch, and of a move of /a to /ab/c and one to /a/b/c, which may go ahead and how does your code tell?
+      goal: Compares parts, not text, so a target is inside the source only when its parts begin with all of the source's parts, and a remove takes a folder with all below it.
+      figures: ['classes:move-and-remove', within, 'path-life:removes']
+    - ask: Follow a move of /a/f to /b/g. In what order do the checks and the changes come?
+      goal: Runs every check first, then one unlink, a rename and one link, so a refused move leaves the tree as it was.
+      figures: [move]
+    - ask: Sizes and a search by name arrive. What did that change touch, how big is a folder, and in what order do the found paths come back?
+      goal: Asks each entry for its own size, so a file counts its characters and a folder adds up its children, and walks depth first with each entry adding its own matches, then sorts the full paths once, because name order folder by folder is not full path order.
+      figures: ['classes:sizes-and-search', size]
+  practiceVariants:
+    - change: Some entries point at another path, and reading one reads its target.
+      teaches: A new kind of entry beside the others, and a walk that follows it with a cap.
+    - change: Every entry has an owner and rights, and every call says who is asking.
+      teaches: One check in the walk instead of one in every method.
+    - change: Duplicate a file or a whole folder at a new path.
+      teaches: Each kind builds its own duplicate, and the whole is built before it is added.

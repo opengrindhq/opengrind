@@ -1,0 +1,377 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  key: 'product:7731'
+  strict_key: 'stock:7731'
+  versions: [18, 19]
+  stock_left: 412
+  fresh_until: ['20:00:30', '20:00:12']
+  marker_until: '20:00:17'
+  deleted_version: 20
+  one: 1
+  zero: 0
+
+figures:
+- id: herd
+  form: row
+  title: One popular key expires at the evening peak
+  reveal:
+  - {id: case, role: example, label: a hot key and a slow query}
+  - {id: every, role: answer, label: if every miss reads the backend}
+  - {id: merged, role: answer, label: if misses are merged}
+  row:
+    strips:
+    - label: 'The entry for {{given.key}} expires'
+      cells:
+      - {text: '{{key_reads}}', sub: this key}
+      - {text: '{{backend_ms}}', sub: a backend read}
+      - {text: '{{app_servers}}', sub: asking}
+    - label: Every miss reads the backend
+      reveal: every
+      cells:
+      - {text: '{{herd}}', sub: 'identical, at once', tone: bad}
+      - {text: '{{herd_over}}', sub: what the backend runs, tone: bad}
+      then: 'The backend slows, so the reload takes longer and more reads miss'
+    - label: Each server merges its own misses
+      reveal: merged
+      cells:
+      - {text: '{{per_server_loads}}', sub: 'identical, on one row', tone: accent}
+      - {text: '{{row_over}}', sub: what its shard runs, tone: bad}
+      then: 'It grows with the fleet. After an empty restart every hot key misses at once.'
+    - label: 'Each server alone, every hot key at once'
+      reveal: merged
+      cells:
+      - {text: '{{restart_herd}}', sub: at once, tone: bad}
+      - {text: '{{restart_over}}', sub: what the backend runs, tone: bad}
+    - label: The whole fleet merges its misses
+      reveal: merged
+      cells:
+      - {text: '{{given.one}}', sub: backend read for the key, tone: good}
+
+- id: load
+  form: chart
+  title: Reads a second asked of the backend
+  reveal:
+  - {id: burst, role: answer, label: one hot key against the backend}
+  - {id: restart, role: answer, label: the cache coming back empty}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: What the backend serves, value: '{{backend_qps}}', tone: muted}
+      - {label: Normal misses, value: '{{misses_normal}}', tone: accent}
+      - {label: One hot key while it is missing, value: '{{key_reads}}', tone: bad}
+      - {label: Hot keys with one load each for the fleet, value: '{{one_load_rate}}', tone: good}
+      - {label: Keys missing after an empty restart, value: '{{cold_key_misses}}', tone: bad, reveal: restart}
+      - {label: What the gates let ordinary loads make, value: '{{gate_qps}}', tone: accent, reveal: restart}
+
+- id: schema
+  form: network
+  title: What the cache keeps for each key
+  caption: 'The entry a cache node holds, what a delete leaves, and the rules for each kind of data'
+  reveal:
+  - {id: entries, role: answer, label: a value and when to replace it}
+  - {id: old, role: answer, label: how long an old value may be served}
+  - {id: claims, role: answer, label: who may load it and until when}
+  - {id: markers, role: answer, label: what a delete leaves behind}
+  - {id: failures, role: answer, label: what a failed or empty load leaves}
+  - {id: kinds, role: answer, label: rules for each kind of data}
+  network:
+    style: tables
+    nodes:
+    - id: entries
+      label: entries
+      note: 'Held in memory on the cache node that owns the key, with a copy on one other node. Lost on restart, which costs time but no data.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: key, sub: text, badge: pk, note: 'The kind of data, then its id'}
+        - {text: value, sub: bytes, note: What the backend returned}
+        - {text: version, sub: bigint, note: 'The source row''s version. A set below it is refused.'}
+        - {text: fresh_until, sub: time, note: 'Until then the value is served as it is. Spread at random when stored.'}
+        - {text: stale_until, sub: time, note: 'Fixed when stored, a set time after it. Until then a loose value may still be served.', reveal: old}
+        - {text: claim_token, sub: text, note: 'Set when one request is given the load. Only a set with this token is stored.', reveal: claims}
+        - {text: claim_until, sub: time, note: 'When the claim lapses and another request may take it', reveal: claims}
+        - {text: retry_at, sub: time, note: 'After a failed load, no new load starts before this', reveal: failures}
+        - {text: tries, sub: int, note: 'Failed loads in a row. Each doubles the wait before the next.', reveal: failures}
+        - {text: not_found, sub: bool, note: 'The backend said the key does not exist. Kept for a short life.', reveal: failures}
+      - title: example rows
+        columns: [key, value, version, fresh_until]
+        lines:
+        - cells: ['{{given.key}}', …, '{{given.versions[0]}}', '{{given.fresh_until[0]}}']
+        - cells: ['{{given.strict_key}}', '{{given.stock_left}}', '{{given.versions[1]}}', '{{given.fresh_until[1]}}']
+    - id: markers
+      label: delete_markers
+      note: 'Kept apart from entries, a few bytes each, never evicted. Each lives as long as the longest claim.'
+      reveal: markers
+      compartments:
+      - title: columns
+        lines:
+        - {text: key, sub: text, badge: pk, note: The key a strict write deleted}
+        - {text: version, sub: bigint, note: 'The version it was deleted at. A set below it is refused.'}
+        - {text: until, sub: time, note: When the marker goes}
+      - title: example rows
+        columns: [key, version, until]
+        lines:
+        - cells: ['{{given.strict_key}}', '{{given.deleted_version}}', '{{given.marker_until}}']
+    - id: kinds
+      label: kinds
+      note: 'One row for each kind of data. The owning team sets it, and the cache client applies it.'
+      reveal: kinds
+      compartments:
+      - title: columns
+        lines:
+        - {text: name, sub: text, badge: pk, note: The prefix of every key of this kind}
+        - {text: fresh_s, sub: int, note: Seconds a value stays fresh before the spread is applied}
+        - {text: stale_s, sub: int, note: 'Seconds after that it may still be served. Zero for strict kinds.'}
+        - {text: strict, sub: bool, note: 'If yes, a write deletes the entry, or sets the new value if the key is hot'}
+        - {text: copies_in_servers, sub: bool, note: 'If yes, a hot key of this kind may also be kept inside each server'}
+      - title: example rows
+        columns: [name, fresh_s, stale_s, strict, copies_in_servers]
+        lines:
+        - cells: [product, '{{fresh_s}}', '{{stale_s}}', 'no', 'yes']
+        - cells: [stock, '{{fresh_s}}', '{{given.zero}}', 'yes', 'no']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one read from caller to backend}
+  - {id: data, role: answer, label: what the cache keeps for a key}
+  - {id: shared, role: answer, label: the cache node decides who loads}
+  - {id: old, role: answer, label: old values served meanwhile}
+  - {id: near, role: answer, label: a copy of hot keys in each server}
+  - {id: changes, role: answer, label: writes reaching the cache}
+  - {id: failures, role: answer, label: what a failed load leaves}
+  network:
+    style: system
+    nodes:
+    - {id: caller, label: Caller, kind: client, note: asks for one key, hover: 'A page or another service asking for one key, with a deadline'}
+    - {id: svc, label: Calling service, kind: service, lane: read, note: answers its callers, hover: 'Any of the servers that read through the cache. Its cache client merges the misses of one server, and caps the backend reads that server has open.'}
+    - {id: near, label: Copy in each server, kind: cache, note: 'hot keys, for a second', hover: 'The few keys the cache node has flagged hot, kept inside each server for a second', reveal: near}
+    - id: cache
+      label: Cache node
+      kind: cache
+      note: values kept in memory
+      hover: 'Owns the entry for a key, decides which request loads it, and parks the gets of the others'
+      compartments:
+      - title: each key
+        lines:
+        - {text: 'key → value', reveal: data}
+        - {text: version of the row, reveal: data}
+        - {text: fresh until, reveal: data}
+        - {text: 'who is loading, until when', reveal: shared}
+        - {text: may be served old until, reveal: old}
+        - {text: 'failed, no load before', reveal: failures}
+        - {text: not found, reveal: failures}
+      - title: deleted keys
+        lines:
+        - {text: 'key → version deleted at', reveal: changes}
+    - {id: db, label: Backend, kind: database, note: 'true data, slow to read', hover: 'The source of truth. Slow to read, and sized for the normal misses only.'}
+    - {id: changes, label: Change stream, kind: queue, note: carries each write, hover: 'Carries each committed write, with its key and version, to the cache', reveal: changes}
+    edges:
+    - {from: caller, to: svc, label: asks for a key}
+    - {from: svc, to: near, label: checks its own copy}
+    - {from: svc, to: cache, label: looks up the key}
+    - {from: svc, to: db, label: reads it on a miss}
+    - {from: db, to: changes, label: tells of each write}
+    - {from: changes, to: cache, label: marks old or deletes}
+
+- id: miss
+  form: sequence
+  title: Reading a key nobody holds
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: caller, of: diagram}
+    - {id: svc, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: caller, to: svc, label: 'get {{given.strict_key}}', detail: 'A caller asks for a stock count that was just deleted by a write. Other requests on this server for the same key wait on this one call.'}
+    - {from: svc, to: cache, label: 'get, wait {{wait_ms}}', detail: 'The cache client asks the node that owns the key, and says how long it may be parked. Gets for the key from other servers reach the same node.'}
+    - {from: cache, to: svc, label: 'miss, token L7', reply: true, detail: 'The node finds no entry and no live claim, so in one step it records a claim with a random token and an end time. Gets from other servers that arrive now are parked for at most the wait they asked for.'}
+    - {from: svc, to: db, label: load, detail: 'The load takes one of this server''s few backend slots, and with none free it would fail fast. It carries a timeout below the caller''s deadline, so it gives up before its caller does.'}
+    - {from: db, to: svc, label: 'count, v19', reply: true, detail: 'The backend returns the row and its version, and the slot is given back.'}
+    - {from: svc, to: cache, label: 'set v19, token L7', detail: 'The set carries the token. The node stores it only if the token is still the claim''s and no newer version is known.'}
+    - {from: cache, to: svc, label: stored, reply: true, detail: 'The node clears the claim and answers every get still parked with the new value. Gets whose wait ran out were already answered with a refusal.'}
+    - {from: svc, to: caller, label: value, reply: true, detail: 'The server answers this caller and every request on it that was waiting for the same key.'}
+
+- id: stale
+  form: sequence
+  title: Reading a key just past its fresh life
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: caller, of: diagram}
+    - {id: svc, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: caller, to: svc, label: 'get {{given.key}}', detail: 'A caller asks for a product page that is not hot, so no server keeps a copy of it.'}
+    - {from: svc, to: cache, label: get, detail: 'The cache client asks the owning node.'}
+    - {from: cache, to: svc, label: 'v18, old, you refresh', reply: true, detail: 'The value is past its fresh life but inside its stale window. The node returns it and, since no claim is live, gives this request the refresh.'}
+    - {from: svc, to: caller, label: v18, reply: true, detail: 'The caller gets the old value at once. Nobody waits for the backend.'}
+    - {from: svc, to: db, label: refresh, async: true, detail: 'Separately, the server starts the refresh. No caller waits for it, so it may take the longer background timeout. Every other request for the key gets the old value meanwhile, and none starts a second refresh.'}
+    - {from: db, to: svc, label: v19, reply: true, detail: 'The backend returns the new row.'}
+    - {from: svc, to: cache, label: 'set v19, token', detail: 'The set carries the claim''s token, as on a miss.'}
+    - {from: cache, to: svc, label: stored, reply: true, detail: 'The entry is fresh again, with new fresh and stale times.'}
+
+- id: late
+  form: sequence
+  title: A loader stalls and comes back late
+  reveal:
+  - {id: stall, role: setup, label: one server stalls while another moves on}
+  - {id: refused, role: answer, label: what the node does with the late set}
+  sequence:
+    actors:
+    - {id: a, label: Server A, kind: service}
+    - {id: b, label: Server B, kind: service}
+    - {id: cache, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: a, to: cache, label: 'get {{given.strict_key}}'}
+    - {from: cache, to: a, label: 'miss, token L7', reply: true}
+    - {from: a, to: db, label: read}
+    - {from: db, to: a, label: 'v{{given.versions[0]}}', reply: true}
+    - {from: a, label: stalls a long while}
+    - {from: b, to: cache, label: get}
+    - {from: cache, to: b, label: 'miss, token L8', reply: true, reveal: refused}
+    - {from: b, to: db, label: read, reveal: refused}
+    - {from: db, to: b, label: 'v{{given.versions[1]}}', reply: true, reveal: refused}
+    - {from: b, to: cache, label: 'set v{{given.versions[1]}}, L8', reveal: refused}
+    - {from: a, to: cache, label: 'set v{{given.versions[0]}}, L7', reveal: refused}
+    - {from: cache, to: a, label: 'refused, not your token', reply: true, tone: good, reveal: refused}
+
+- id: strict-write
+  form: sequence
+  title: A stock count is written
+  reveal:
+  - {id: write, role: answer, label: the writer changes the count}
+  - {id: after, role: answer, label: what a late load and the next reader meet}
+  sequence:
+    actors:
+    - {id: writer, label: Writing service, kind: service}
+    - {id: svc, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: writer, to: db, label: 'save v{{given.deleted_version}}', detail: 'The writer commits the new stock count.'}
+    - {from: db, to: writer, label: saved, reply: true, detail: 'The backend has it, but the cache still holds the old count.'}
+    - {from: writer, to: cache, label: 'delete {{given.strict_key}}', detail: 'Before it confirms the write, the writer deletes the key itself, with the new version.'}
+    - {from: cache, to: writer, label: 'gone, marker kept', reply: true, detail: 'The node drops the value, ends any live claim and keeps a marker of v{{given.deleted_version}} until {{given.marker_until}}, as long as the longest claim.'}
+    - {from: writer, label: confirms to its caller, detail: 'Only now is the write confirmed. The change stream deletes it again a moment later.'}
+    - {from: svc, to: cache, label: 'set v{{given.versions[1]}}', reveal: after, detail: 'A load that read the row just before the write comes back with the older count.'}
+    - {from: cache, to: svc, label: 'refused, older than the marker', reply: true, tone: good, reveal: after, detail: 'The marker''s version is newer, so the old count never returns.'}
+    - {from: svc, to: cache, label: 'get {{given.strict_key}}', reveal: after, detail: 'The next reader finds no value.'}
+    - {from: cache, to: svc, label: 'miss, you load', reply: true, reveal: after, detail: 'One request is given the load, and the others wait for it.'}
+    - {from: svc, to: db, label: load, reveal: after, detail: 'It reads the backend, about {{backend_ms}} when healthy.'}
+    - {from: db, to: svc, label: 'count, v{{given.deleted_version}}', reply: true, reveal: after, detail: 'The new count comes back, and its set is stored, since it is not older than the marker.'}
+
+- id: timeline
+  form: row
+  title: One product page over a minute and a half
+  reveal:
+  - {id: entry, role: example, label: one entry and its two times}
+  - {id: early, role: answer, label: a hot key refreshed early}
+  - {id: held, role: answer, label: the flag once every server keeps a copy}
+  - {id: failing, role: answer, label: when every refresh fails}
+  row:
+    strips:
+    - label: '{{given.key}}, seconds since it was stored'
+      cells:
+      - {text: '{{fresh_s}}', sub: fresh}
+      - {text: '{{stale_s}}', sub: 'more, old'}
+      - {text: '{{key_reads}}', sub: of this key}
+    - label: The node has flagged the key hot
+      reveal: early
+      cells:
+      - {text: '{{early_at}}', sub: one read starts a refresh, tone: accent}
+      - {text: '{{fresh_s}}', sub: the new value is in, tone: good}
+      then: 'Nobody waits and nobody sees an old value'
+    - label: Every server now keeps a copy
+      reveal: held
+      cells:
+      - {text: '{{hot_threshold}}', sub: to be flagged}
+      - {text: '{{near_node_reads}}', sub: the node now sees, tone: accent}
+      - {text: '{{hot_exit}}', sub: to start losing it, tone: good}
+      then: 'The flag goes only after a whole fresh life below the lower line'
+    - label: The backend is down from the first try
+      reveal: failing
+      cells:
+      - {text: '{{early_at}}', sub: refresh fails, tone: muted}
+      - {text: '{{fresh_s}}', sub: old value served, tone: accent}
+      - {text: '{{max_age}}', sub: 'too old, refused', tone: bad}
+      then: 'Retries stay one at a time, with a growing wait between them'
+
+- id: pileup
+  form: row
+  title: The backend slows down at peak
+  reveal:
+  - {id: slow, role: example, label: a slow backend and a busy server}
+  - {id: unbounded, role: answer, label: followers that wait as long as it takes}
+  - {id: bounded, role: answer, label: followers with a budget}
+  row:
+    strips:
+    - label: Each backend read now takes far longer
+      cells:
+      - {text: '{{slow_s}}', sub: a backend read, tone: bad}
+      - {text: '{{key_per_server}}', sub: 'one key, a server'}
+      - {text: '{{server_slots}}', sub: a server holds}
+    - label: Followers wait for the load however long it takes
+      reveal: unbounded
+      cells:
+      - {text: '{{pile_per_key}}', sub: wait for one key, tone: bad}
+      - {text: '{{keys_to_fill}}', sub: like it fill a server, tone: bad}
+      then: 'Requests for keys that are cached fail too, because no slot is left'
+    - label: Followers wait within a budget
+      reveal: bounded
+      cells:
+      - {text: '{{wait_ms}}', sub: longest wait}
+      - {text: '{{waiters_budget}}', sub: wait for one key, tone: good}
+      - {text: '{{wait_cap}}', sub: most on a server, tone: good}
+      then: 'Past either, a request gets the old value if it may, or a fast refusal'
+
+- id: decide
+  form: network
+  title: What a read does with the entry it finds
+  reveal:
+  - {id: found, role: setup, label: a fresh value}
+  - {id: old, role: answer, label: a value past its fresh life}
+  - {id: nothing, role: answer, label: nothing that may be served}
+  - {id: failed, role: answer, label: a load that fails or finds nothing}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: fresh, label: 'Fresh?', kind: decision}
+    - {id: serve, label: Serve it, kind: end, tone: good}
+    - {id: stale, label: 'Inside the stale window?', kind: decision, reveal: old}
+    - {id: refresh, label: 'Serve it, one request refreshes', kind: end, tone: good, reveal: old}
+    - {id: allowed, label: 'Free to load now?', kind: decision, reveal: nothing}
+    - {id: load, label: 'Load it, others wait a little', kind: step, reveal: nothing}
+    - {id: refuse, label: Fast refusal with a retry time, kind: end, tone: bad, reveal: nothing}
+    - {id: result, label: 'Found?', kind: decision, reveal: failed}
+    - {id: store, label: Store it with a spread life, kind: end, tone: good, reveal: failed}
+    - {id: absent, label: Store not found briefly, kind: end, tone: accent, reveal: failed}
+    - {id: wait, label: Double the wait before the next try, kind: end, tone: bad, reveal: failed}
+    edges:
+    - {from: fresh, to: serve, label: 'yes'}
+    - {from: fresh, to: stale, label: 'no'}
+    - {from: stale, to: refresh, label: 'yes'}
+    - {from: stale, to: allowed, label: 'no'}
+    - {from: allowed, to: load, label: 'yes'}
+    - {from: allowed, to: refuse, label: 'no'}
+    - {from: load, to: result, label: answered}
+    - {from: load, to: wait, label: failed}
+    - {from: result, to: store, label: 'yes'}
+    - {from: result, to: absent, label: 'no'}

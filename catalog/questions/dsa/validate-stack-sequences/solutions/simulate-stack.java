@@ -1,0 +1,15 @@
+class Solution {
+    public boolean validateStackSequences(int[] pushed, int[] popped) {
+        Deque<Integer> stack = new ArrayDeque<>();
+        int next = 0;
+        for (int value : pushed) {
+            stack.push(value);
+            // Remove as soon as the top is the value the popped list wants next.
+            while (!stack.isEmpty() && stack.peek() == popped[next]) {
+                stack.pop();
+                next++;
+            }
+        }
+        return next == popped.length;
+    }
+}

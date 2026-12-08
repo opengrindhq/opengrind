@@ -1,0 +1,66 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: lookups, label: Lookups per second across every caller at peak, value: 10000000, unit: lookups/s}
+    - {id: clients, label: Caller processes that each hold the placement library, value: 2000, unit: processes}
+    - {id: servers, label: Cache servers today, value: 100, unit: servers}
+    - {id: points_per_server, label: Places on the ring for a server of weight one, value: 200, unit: places}
+    - {id: copies, label: Servers that hold each key (the owner and two more), value: 3, unit: servers}
+    - {id: point_bytes, label: Memory for one place in the sorted list, value: 16, unit: bytes}
+    - {id: member_bytes, label: One server's row in the published list, value: 200, unit: bytes}
+    - {id: core_lookups, label: Lookups one core can do in a second, value: 5000000, unit: lookups/s}
+    - {id: keys, label: Keys held across the cache, value: 1000000000, unit: keys}
+    - {id: value_bytes, label: Average size of one cached value, value: 1000, unit: bytes}
+    - {id: db_spare, label: Spare reads per second the database behind the cache has, value: 30000, unit: reads/s}
+    - {id: server_reads, label: Reads one cache server serves with room to spare, value: 150000, unit: reads/s}
+    - {id: batch, label: Servers added together at the start of a busy hour, value: 10, unit: servers}
+    - {id: hot_key_reads, label: Reads per second of one very popular key, value: 400000, unit: reads/s}
+    - {id: window_s, label: How long a moved key may still be read from its old server, value: 600, unit: s}
+    - {id: local_s, label: How long each caller keeps a very hot key in its own memory, value: 1, unit: s}
+  formulas:
+    - {id: ring_points, label: Places on the ring in all, formula: servers * points_per_server, unit: places}
+    - {id: ring_bytes, label: Memory for the sorted places in each caller, formula: ring_points * point_bytes, unit: bytes}
+    - {id: snapshot_bytes, label: Size of the published list of servers, formula: servers * member_bytes, unit: bytes}
+    - {id: fanout_bytes, label: Bytes sent when every caller fetches a new list, formula: snapshot_bytes * clients, unit: bytes}
+    - {id: scoring_hashes, label: Hashes per second if every lookup scored every server, formula: lookups * servers, unit: hashes/s}
+    - {id: search_steps, label: Comparisons in a binary search of the places, formula: ceil(log2(ring_points)), unit: steps}
+    - {id: fleet_cores, label: Cores spent on lookups across all callers, formula: lookups / core_lookups, unit: cores}
+    - {id: moved_ring, label: Keys that change server when one joins the ring, formula: 100 / (servers + 1), unit: '%'}
+    - {id: moved_mod, label: Keys that change server when one joins and keys go by remainder, formula: 100 * servers / (servers + 1), unit: '%'}
+    - {id: moved_keys, label: Keys that move when one server joins the ring, formula: keys / (servers + 1), unit: keys}
+    - {id: moved_reads, label: Reads per second of moved keys after one server joins, formula: lookups / (servers + 1), unit: reads/s}
+    - {id: lost_reads, label: Reads per second that one dead server was answering, formula: lookups / servers, unit: reads/s}
+    - {id: key_gap, label: Average time between reads of one moved key, formula: moved_keys / moved_reads, unit: s}
+    - {id: cold_over_spare, label: Moved reads against the database's spare reads, formula: moved_reads / db_spare, unit: x}
+    - {id: batch_keys, label: Keys that move when the batch of servers joins, formula: keys * batch / (servers + batch), unit: keys}
+    - {id: batch_reads, label: Reads per second of keys the batch takes over, formula: lookups * batch / (servers + batch), unit: reads/s}
+    - {id: fallback_per_server, label: Extra reads per old server while the batch warms, formula: batch_reads / servers, unit: reads/s}
+    - {id: batch_refill, label: Most bytes per second the batch's moved keys copy in the window, formula: batch_keys * value_bytes / window_s, unit: bytes/s}
+    - {id: spread_pct, label: Typical gap between a server's share and a fair share, formula: 100 / sqrt(points_per_server), unit: '%'}
+    - {id: server_spare, label: Spare reads per second on one server at average load, formula: server_reads - lookups / servers, unit: reads/s}
+    - {id: hot_over_copies, label: One very hot key against the spare reads of all its copies, formula: hot_key_reads / (copies * server_spare), unit: x}
+    - {id: hot_servers, label: Servers whose spare reads one very hot key needs, formula: ceil(hot_key_reads / server_spare), unit: servers}
+    - {id: hot_after_local, label: Reads per second of that key left if callers keep it briefly, formula: clients / local_s, unit: reads/s}
+    - {id: ramp_steps, label: Steps to add one server's places if nothing warms them, formula: ceil(moved_reads / db_spare), unit: steps}
+rubric:
+  strong:
+    - Rejects the remainder by server count with a number, and says how many keys move on a ring when one server joins
+    - Gives each server many places on the ring, and says how that evens out the shares and lets a bigger machine take more
+    - Picks the first copy as the next distinct server clockwise, so it is the server that inherits the key, and applies racks only from the second copy
+    - Publishes whole numbered lists that each caller checks and swaps in at once, and says what callers on two lists do
+    - Separates a planned change, which can read moved keys from their old server, from a failure, which falls back to the copies
+    - Pins the hash, the byte form of a key and the order of ties, and tests fixed keys and the share that moves
+  weak:
+    - Uses the hash of the key modulo the number of servers
+    - Puts one place per server on the ring and calls the load even
+    - Sends every lookup to a central service over the network
+    - Changes the list in place while lookups read it, or applies changes as small edits that can be missed
+    - Treats an even spread of keys as an even spread of requests, and has nothing for one hot key
+commonMistakes:
+  - Taking the hash modulo the number of servers, so one change moves nearly every key
+  - One place per server, so one server can own several times its fair share
+  - Choosing copies as the next places on the ring without skipping places of the same server
+  - Using a language's built-in string hash, which differs between languages and sometimes between runs
+  - Switching every caller to a new list at once with nothing to warm the moved keys
+  - Assuming a balanced count of keys means balanced requests
+vocabulary: [hash ring, consistent hashing, virtual node, weight, replica, successor, rendezvous hashing, epoch, snapshot, membership, draining, dual read, hot key, test vector]

@@ -1,0 +1,232 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>An elevator looks like a question about buttons and motors, but it is really a question about who remembers what. A car must know its own floor, its direction and its stops. A building must know which car to send. The marks go to the person who keeps those two memories apart, so that a new way of choosing a car never has to open a car.</p>
+<p formats="classic">The prompt is only "Design an elevator system." None of what follows is on the table until you ask. Ask first about how a car moves and in what order it stops, because those answers decide the classes. Doors and displays can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are floors and cars numbered, and where do the cars start?</p><p><b>Interviewer:</b> Floors from 0, cars from 0, and every car starts idle at floor 0.</p></div>
+<div class="talk"><p><b>You:</b> What if a rider presses a floor that is not valid, the floor the car is at, or one already pressed?</p><p><b>Interviewer:</b> The first two are refused with false and nothing changes. A floor already pressed is fine and is still one stop.</p></div>
+<div class="talk"><p><b>You:</b> How fast does a car move, and what happens when it reaches a stop?</p><p><b>Interviewer:</b> One floor per tick. Arriving at a stop serves it in that same tick. Cars move on their own.</p></div>
+<div class="talk"><p><b>You:</b> When does a car change direction?</p><p><b>Interviewer:</b> Only when nothing is left ahead of it. It keeps going while any stop lies ahead, then turns round, and it is idle when it has no stops.</p></div>
+<div class="talk"><p><b>You:</b> In what order does a car serve its stops?</p><p><b>Interviewer:</b> It sweeps. It serves everything ahead of it in its direction, nearest first, then turns and serves the rest, nearest first.</p></div>
+<div class="talk"><p><b>You:</b> How is the best car chosen for a call from a floor?</p><p><b>Interviewer:</b> By cost in floors. A car at the floor is free, an idle car or one heading toward the floor costs the distance, and a car heading away costs its trip to the end of its sweep and back. The lower id wins a tie.</p></div>
+<div class="talk"><p><b>You:</b> What does a question about a car that does not exist return?</p><p><b>Interviewer:</b> -1 for the floor, the empty string for the direction, and an empty list for the stops. Nothing throws.</p></div>
+<p>Three of those answers shape the design more than they seem to. "A floor is a stop once" says the stops are a set, not a queue of presses. "It sweeps" says the order is worked out from the car's floor and direction, so it need not be stored. And "cars move on their own" says one car never needs to look at another, which leaves the choosing of a car as the only place where cars are compared.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Cars that keep a set of stops, move one floor a tick and serve the stops in sweep order.</li>
+<li>A call from a floor, given to the car with the lowest cost.</li>
+<li>A choice of rule for picking a car, which can be switched while the building runs.</li>
+</ul>
+<p class="note">Left out, and said out loud: doors and the time they take, weight, riders as people, up and down buttons on the floors, display boards, and real time. A tick is one step of the clock. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: building, floor, car, rider, request, button, direction, stop, schedule. Then drop every noun that has no behaviour of its own. A floor is a whole number, and nothing about it changes. A rider is not modelled at all. A request is a floor handed to a call, and a button press is the same thing from inside a car. A direction is one of three words. What is left is a car, a building that owns the cars, and the rules for picking a car, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>ElevatorSystem</b></td><td>One building</td><td>Passes each call along, so the tests see seven methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Building</b></td><td>The cars, the rules by name and the rule in use</td><td>Checks that a car and a floor exist, hands a call to the rule, presses the stop on the car it picks, and ticks every car</td><td>Order a car's stops, or know how a rule chooses</td></tr>
+<tr><td><b>Car</b></td><td>Its id, floor, direction and set of stops</td><td>Takes a stop, moves one floor, settles its direction, lists its stops in sweep order and says what a floor would cost it</td><td>Know about other cars, or which rule sent it</td></tr>
+<tr><td><b>Dispatcher</b></td><td>Nothing</td><td>The shape of a rule that picks one car from a list for a floor</td><td>Change any car</td></tr>
+<tr><td><b>NearestCar</b></td><td>Nothing</td><td>Returns the car with the lowest cost, the lowest id on a tie</td><td>Count stops</td></tr>
+<tr><td><b>LeastBusy</b></td><td>Nothing</td><td>Returns the car with the fewest stops, then the lowest cost, then the lowest id</td><td>Work out a cost itself</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. A car never looks at another car, and a rule never changes a car. The car answers questions about itself, the rule compares those answers, and the building does the one thing that changes state: it presses the stop on the car the rule picked.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>ElevatorSystem</code> owns a <code>Building</code> and nothing else. The building owns its cars and knows the rule it is using. The rule only reads the cars it is given, which is the dashed line from <code>Dispatcher</code> to <code>Car</code>. What the swappable rule added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture do most of the work. The first is that a car sits at the bottom with no line to anything above it. It holds its own numbers and answers for itself, so a new rule for picking a car never opens it. The second is the interface in the middle: the building holds a <code>Dispatcher</code>, never a particular rule, so changing the rule is one assignment.</p>
+<p>The building keeps every rule it can use in a map by name, and builds them once when it starts. That map is why <code>set_policy</code> is a lookup and nothing else. Both rules are small, and neither holds state, so one object of each is shared by every call.</p>
+<p>In Python there is no <code>Dispatcher</code> class. Both rules have a <code>pick</code> method, and that is enough for the building to call either one. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:press-tick}} follows the plainest calls first: a press of floor 3 on an idle car, then one tick. The building checks that the car and the floor exist and hands the press to the car, which adds the stop and picks its way. A tick makes every car take one step.</p>
+<figure data-figure="press-tick"></figure>
+<p>{{fig:request}} follows <code>request_car(4)</code> when car 0 is idle at floor 0 and car 1 is at floor 3 heading up to 6. Watch who does what. The building checks the floor, then asks the rule for a car. The rule asks each car what floor 4 would cost it, and only compares the numbers. It changes nothing. Then the building presses the floor on the car it was given and returns that car's id.</p>
+<figure data-figure="request"></figure>
+<p>If the floor does not exist, the building returns -1 before any rule runs, and no car has changed. If the car picked is already at the floor, its <code>press</code> says no and adds no stop, but the building still returns that car's id, because that car is the one that answered. A press from inside a car takes the shorter path: the building finds the car, checks the floor, and calls <code>press</code> on it.</p>
+<p><b>A tick</b> is the other main call. The building asks every car to step, one after another. A car with no stops does nothing. A car with stops moves one floor, removes that floor from its stops if it was one, and then settles its direction. No car reads another during a tick, so the order the cars step in changes nothing.</p>
+<p>A car's direction has a short life, and {{fig:car}} draws all of it. A car is idle, going up or going down. The first press on an idle car picks the way. A car keeps going while a stop lies ahead, turns round when stops remain but none are ahead, and is idle again when its last stop is served. Drawing it early answers "what does a car do at the top?" before the interviewer asks it.</p>
+<figure data-figure="car"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Dispatcher</code>, with <code>NearestCar</code> and <code>LeastBusy</code></td><td>A new way of choosing a car is a new class. The cars and the building's calls don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>ElevatorSystem</code></td><td>Callers see seven methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">State, for the direction</td><td>Left out</td><td>Nothing. Three words and one settle method are shorter than three classes.</td></tr>
+<tr><td class="bad">Observer, for floor displays</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once displays are in scope.</td></tr>
+<tr><td class="bad">Command, for each press</td><td>Left out</td><td>Nothing. A press is a floor, and a floor is a number.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh building for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Each car keeps its stops as a set</td><td>A floor pressed twice is still one stop, and removing a served stop is one call</td><td>A queue of presses serves floors in the order they were pressed, which sends a car up and down for no reason, and keeps duplicates</td></tr>
+<tr><td class="picked">The sweep order is worked out when asked, not stored</td><td>It follows from the floor, the direction and the set, so there is nothing to keep in step with them</td><td>A stored list must be fixed after every press and every move, and one missed update shows up as a wrong order</td></tr>
+<tr><td class="picked">The direction is settled at the end of the tick</td><td>The car moves, serves the stop it reached, and only then knows whether anything is ahead</td><td>Deciding before the move turns a car round one tick late, or skips the stop it has just reached</td></tr>
+<tr><td class="picked">The car answers what a floor would cost it</td><td>Only the car knows its floor, direction and far stop, so a rule never reaches into its stops</td><td>A rule that works out costs itself copies the car's inner rules, and breaks when they change</td></tr>
+<tr><td class="picked">Choosing a car is a part the building is handed</td><td>A new rule is a new class, and the cars and the calls stay as they are</td><td>An <code>if</code> on a mode flag inside the call grows with every new rule</td></tr>
+<tr><td class="picked">Ties go to the lower id, in every rule</td><td>A test has one right answer, and the same car wins whichever language runs it</td><td>Leaving a tie to the order of a map gives different cars in different languages</td></tr>
+<tr><td class="picked">A new rule affects only later calls</td><td>Stops already queued stay where they are, so a switch never moves a rider's car</td><td>Re-assigning old stops on every switch needs a way to take a stop back from a car</td></tr>
+<tr><td class="picked">"Nothing" inside, sentinels only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer: -1, the empty string or an empty list</td><td>Returning those values from every inner class spreads one method's answer through the whole design</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about riders pressing buttons while the cars move. Picture a call arriving while a tick is half done. The rule asks car 1 for its cost, and in the middle of that, the tick steps the car and removes its last stop. Now the cost reads the far stop of a car that has none, or compares a floor taken before the move with one taken after it. Two calls at once can also each read the same loads, and both choose the same car for what was meant to be spread.</p>
+<p>The fix is to make each public call one step. Put one lock on the building and take it in every one of its methods. <code>request</code> must hold it from the pick to the press, so that the car chosen is still the right one when its stop is added. <code>tick</code> holds it for the whole loop, so no call sees half the cars moved. The readers, <code>floorOf</code>, <code>directionOf</code> and <code>pendingOf</code>, need it too, or they see a car between two of its changes. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies.</p>
+<p>Nothing else needs its own lock. A car is only ever changed from a building method that already holds the lock, and the rules run inside <code>request</code>, where the lock is held. They only read.</p>
+<p>The cost of one lock is the tick. It holds the lock while every car moves, so with a thousand cars every press waits for the whole loop. The next step is a lock for each car, and a call that takes a snapshot of each car's cost and then presses the one it chose. That makes the choice a little stale, which is fair for a building, because a car can move between the choice and the press anyway. Say that you would accept it.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per building is right at this size. A lock per car only comes up if the interviewer pushes on very large buildings.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   ElevatorSystem, the class the tests call
+building.py   Building: the cars and the rule in use
+car.py        Car
+dispatch.py   NearestCar, LeastBusy</code></pre>
+<pre data-lang="java"><code>ElevatorSystem.java
+Building.java
+Car.java
+Dispatcher.java   what both rules share
+NearestCar.java
+LeastBusy.java</code></pre>
+<p>Java has the interface that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that builds a tall building with two cars, presses a few floors, makes a call, ticks until the cars are idle and prints each car's floor along the way. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty. Cars that sweep correctly beat a clever picking rule on a car that skips stops. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new way of choosing a car?" Point at the rules, and show that the cars and the building's calls don't change.</li>
+<li>"Why is there no Floor or Rider class?" Because they would have no behaviour. A floor is a number.</li>
+<li>"Why is the order not stored?" It follows from the floor, the direction and the set of stops, so there is nothing to keep in step.</li>
+<li>"What does a call do when a car is already on the floor?" That car's id is returned and no stop is added.</li>
+<li>"How would you test a rule alone?" Make two cars, press and tick them to the state you want, and call the rule's <code>pick</code>. No building needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things that later stages add. Leave those out until their stage.</p>
+
+<h4 data-stage="cars"></h4>
+<p>Give each car a floor, a direction and a set of stops. A set is the right shape because a floor pressed twice is still one stop and a served stop is removed in one call. Pressing a floor that is not the car's own adds it, and the first press on an idle car picks the way. The building does the checks that need the whole building, which are whether the car and the floor exist.</p>
+<pre data-code="Car.press"></pre>
+<p>A tick moves a car one floor, drops that floor from the stops if it was one, and only then settles the direction. {{fig:turn}} shows why the order matters: the car reaches floor 3, serves it, and only then sees that the one stop left is behind it.</p>
+<figure data-figure="turn"></figure>
+<pre data-code="Car.step"></pre>
+<p>The order of the stops is not stored. {{fig:sweep}} shows how it is worked out: the stops above the car's floor and the stops below it, each sorted, put together with the side the car is heading for first.</p>
+<figure data-figure="sweep"></figure>
+<pre data-code="Car.order"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>press</code></td><td>O(1) or O(log stops)</td><td>One insert into the set, which is sorted in Java</td></tr>
+<tr><td><code>tick</code></td><td>O(cars × stops) in Python, O(cars × log stops) in Java</td><td>One step for each car. A step reads the nearest and farthest stop, which is O(stops) on Python's plain set and O(log stops) on Java's sorted one.</td></tr>
+<tr><td><code>pending</code></td><td>O(stops log stops)</td><td>A sort of the stops, because the order is not kept</td></tr>
+<tr><td><code>floor_of</code>, <code>direction_of</code></td><td>O(1)</td><td>One lookup of the car, then a field</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> pressing the car's own floor (refused), pressing a floor twice, a car that arrives and must be idle in the same tick, a car that turns round at the top, the first press on an idle car below its floor, ids and floors that don't exist, and a building of one floor where every press is refused.</p>
+
+<h4 data-stage="calls"></h4>
+<p>A call needs a number for each car. The car answers it, because only the car knows its floor, direction and far stop. A car at the floor costs 0. An idle car, or one heading toward the floor, costs the distance. A car heading away must first finish its sweep, so it costs the trip to its farthest stop plus the trip back. {{fig:cost}} shows one car heading away and one idle car.</p>
+<figure data-figure="cost"></figure>
+<pre data-code="Car.cost"></pre>
+<p>The first rule is a small class that compares those numbers and keeps the lowest, so a tie keeps the first car, which has the lower id. The building does the rest: it checks the floor, asks the rule, presses the floor on the car it was given and returns that car's id.</p>
+<pre data-code="NearestCar.pick"></pre>
+<pre data-code="Building.request"></pre>
+<p>The cost of a call is O(cars) rule steps, each one a cost on a car. Nothing in the first stage changes, which is how you know it was split well.</p>
+<p><b>Tests that catch people:</b> a call from the floor a car is already on (its id comes back and no stop is added), a floor that does not exist, a car heading away that must cost more than an idle car farther off, a tie after a trip, the same floor asked for twice, and a very tall building.</p>
+
+<h4 data-stage="policies"></h4>
+<p>The rule is already a part the building holds. Now the building keeps every rule it knows in a map by name and starts with the first one. Setting a rule is one lookup, and an unknown name leaves the old one in place. The new rule is another small class. {{fig:busy}} shows what it looks at first: the number of stops, with cost and id used only to break a tie.</p>
+<figure data-figure="busy"></figure>
+<pre data-code="LeastBusy.pick"></pre>
+<pre data-code="Building.setPolicy"></pre>
+<p>A switch touches no stops. Calls already assigned stay where they are, and only later calls use the new rule. Names are matched exactly, so a name in capitals is refused.</p>
+<p><b>Tests that catch people:</b> an unknown or empty name, a name in capitals, switching back, calls made before a switch that must stay put, equal loads that must fall back on cost, and a floor that does not exist under the new rule.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="policies">"Management wants a different rule for choosing a car, and wants to switch it without touching the cars."</h4>
+<div class="strip">
+<div class="cls new"><b>LeastBusy</b> <span>a new rule beside the first one</span></div>
+<div class="cls changed"><b>Building</b> <span>one more name in the map, and a call to switch</span></div>
+<div class="cls changed"><b>ElevatorSystem</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Car</b> <span>same</span></div>
+<div class="cls"><b>NearestCar</b> <span>same</span></div>
+</div>
+<p>Choosing a car is its own part that the building is handed, so a new rule is a new class. The car does not know which rule chose it.</p>
+
+<h4 data-twist="out-of-service">"Maintenance needs to take a car out of service."</h4>
+<div class="strip">
+<div class="cls changed"><b>Car</b> <span>gets an in-service flag</span></div>
+<div class="cls changed"><b>Building</b> <span>hands the rule only the cars in service, and sets the flag</span></div>
+<div class="cls changed"><b>ElevatorSystem</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>NearestCar, LeastBusy</b> <span>same</span></div>
+</div>
+<p>Filtering in the building means every rule skips the car with no change to any of them. Say what happens to the car's stops: serve them first, which needs no new code, or hand them back to the building, which needs a way to take a stop from a car.</p>
+
+<h4 data-twist="capacity">"A car can only carry so many riders, and a full car should not stop for new calls."</h4>
+<div class="strip">
+<div class="cls changed"><b>Car</b> <span>gets a load and a limit, and says whether it has room</span></div>
+<div class="cls changed"><b>Building</b> <span>hands the rule only the cars with room</span></div>
+<div class="cls"><b>NearestCar, LeastBusy</b> <span>same</span></div>
+<div class="cls"><b>ElevatorSystem</b> <span>same, unless riders need a way to get out</span></div>
+</div>
+<p>Stops already queued are not dropped. Ask what a call does when every car is full, because the rules assume there is always one car to pick.</p>
+
+<h4 data-twist="call-direction">"A call now says up or down, and a car should only take riders who want to go its way."</h4>
+<div class="strip">
+<div class="cls changed"><b>Car</b> <span>a stop remembers which way it was asked for, and the cost counts a car as ahead only when it heads that way</span></div>
+<div class="cls changed"><b>Building</b> <span>request takes the direction</span></div>
+<div class="cls changed"><b>ElevatorSystem</b> <span>the call takes a direction, so that method's signature widens</span></div>
+<div class="cls"><b>NearestCar, LeastBusy</b> <span>same, they only compare numbers</span></div>
+</div>
+<p>A call becomes a floor and a direction. Every other method keeps its signature, and a press from inside a car carries no direction because the rider has already chosen a floor.</p>
+
+<h4 data-twist="zones">"Some cars serve only some floors, such as an express car for the upper floors."</h4>
+<div class="strip">
+<div class="cls changed"><b>Car</b> <span>knows which floors it serves</span></div>
+<div class="cls changed"><b>Building</b> <span>press and request both check the floor against the car, and the rule is handed only cars that serve it</span></div>
+<div class="cls"><b>NearestCar, LeastBusy</b> <span>same</span></div>
+<div class="cls"><b>ElevatorSystem</b> <span>same</span></div>
+</div>
+<p>The sweep order is unchanged, because a car only ever holds stops it serves. A building with no car for a floor needs an answer, such as -1.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Floor, Rider and Request classes with no behaviour, drawn before any rule is known.</li>
+<li>Keeping the stops in the order they were pressed, so a car zig-zags and serves one floor twice.</li>
+<li>Storing the sweep order, and forgetting to fix it after one press or one move.</li>
+<li>Deciding the direction before the move, so a car turns one tick late or skips the stop it reached.</li>
+<li>Choosing the car with a chain of <code>if</code>s inside the call, so every new rule edits the building.</li>
+<li>A cost that is only the distance, which sends a car heading the wrong way because it happens to be close.</li>
+<li>Leaving a tie to the order of a map, so the car sent depends on the language.</li>
+<li>Re-assigning stops already queued when the rule is switched.</li>
+<li formats="machine-coding implementation">Throwing on a floor or car that does not exist. The spec asks for false, -1, the empty string or an empty list.</li>
+<li formats="classic machine-coding">No answer for a call that arrives in the middle of a tick.</li>
+</ul>
+</section>

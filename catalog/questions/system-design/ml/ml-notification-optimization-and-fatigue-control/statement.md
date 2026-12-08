@@ -1,0 +1,3 @@
+Build a system that decides, for each user, whether to send a notification, which one to send, and when. The goal is to bring people back to the product when it helps them, without wearing them down so that they mute the app or leave. Notification candidates come from many teams and arrive as a steady stream, and every user has a different tolerance for how often they are contacted.
+
+Cover how you measure engagement and fatigue, the signals you would use, how the model is trained and checked on past sends where outcomes are seen only for delivered messages, how per-user limits and the tradeoff between short-term clicks and long-term retention are handled, and how it is served and monitored.

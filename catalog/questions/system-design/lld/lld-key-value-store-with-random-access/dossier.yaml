@@ -1,0 +1,305 @@
+schema: 1
+clarifications:
+- question: Is the data saved to disk or only kept in memory?
+  answer: Only in memory, for one program. Saving to disk is out of scope.
+- question: Can a key or a field be removed once it exists?
+  answer: No. Nothing is removed for now, and a field keeps its kind.
+- question: What characters can the data hold?
+  answer: Plain letters, digits, spaces and punctuation. Do not worry about binary data or other alphabets.
+- question: How many keys and fields can there be?
+  answer: A few thousand keys, a handful of fields each, and a field of at most a few thousand positions. Copying a field is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two threads, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the KeyValueStore class directly.
+entities:
+- class: KeyValueStore
+  responsibility: The front door the tests call. It finds the field a call is about, passes the call along and turns nothing into each method's empty answer, and holds no rule of its own.
+- class: Store
+  responsibility: Owns every record by key, creates records and adds fields, and finds the field a call is about without knowing what a position means.
+- class: Document
+  responsibility: One key's record, with its fields by name. It finds a field and puts one in, and never reads or writes its data.
+  optional: true
+- class: Field
+  responsibility: The shape every kind of field shares, so callers never ask which kind they hold. In Python it can be duck typing rather than a class.
+  optional: true
+- class: TextField
+  responsibility: Plain characters where each character is a position. It overwrites, grows when a write reaches past the end, and refuses a gap.
+- class: CounterField
+  responsibility: One whole number at position 0 within a fixed range. It reads and sets the number and moves it by a step that stays in range.
+- class: ListField
+  responsibility: Items in order where each item is a position. It replaces an item, adds one at the end and joins items on a read.
+- class: FieldKinds
+  responsibility: The one place that turns a kind's name into an empty field, so a new kind is one more name there.
+  optional: true
+- class: Transaction
+  responsibility: Runs several steps on copies of the fields they touch and puts the copies in the store only if every step worked.
+- class: WholeNumber
+  responsibility: Reads a whole number written in digits with an optional minus, so a step and a counter read numbers the same way.
+  optional: true
+approaches:
+- id: strings-in-a-map
+  name: A map of maps of strings
+  idea: The store keeps a map from key to a map from field name to a string, and every method checks and changes the strings inline.
+  keyInsight: It passes the first stage, which is why people stop here. Every other kind of field becomes another branch in every method.
+  commonMistakes:
+  - The position test copied into the write and into the read.
+  - A kind name stored beside the data and tested in each method.
+- id: switch-on-kind
+  name: One field class with a kind name inside
+  idea: A single Field class holds a kind name and a value, and each method switches on the name.
+  keyInsight: One class is easy to start but each new kind edits every method, and the rules for different kinds end up tangled together.
+  commonMistakes:
+  - Rules for one kind that can break another kind's tests.
+  - A value held as an object whose type is checked at each use.
+- id: fields-own-their-rules
+  name: Each kind of field is a small class with the same methods
+  strong: true
+  idea: A store finds a field by key and name. Every kind of field has the same few methods and keeps the rules for its own positions. One place makes a field from its kind's name.
+  keyInsight: The thing that changes is what a position means. Give it a home with the data, and the store only finds and hands over. Then a call of several steps can run on copies of fields and swap them in only if all worked, with no rule written twice.
+  commonMistakes:
+  - The position check done in the store instead of the field.
+  - A copy taken after a step has already changed the real field.
+wrongApproaches:
+- id: rules-in-the-store
+  idea: Keep the position and data checks in the store, and have it read and write the raw data.
+  whyWrong: The store must know what a position means for every kind, so each new kind edits it, and the checks are copied into the read and the write.
+  counterexample: A new kind of field arrives where a position means something different. Count the places in your code that now have to know about it.
+  probe: If a position meant something else for one kind of data, which methods would you open?
+  figures: [positions, classes-map]
+- id: kind-name-switch
+  idea: Store a kind name on the field and switch on it inside write, read and size.
+  whyWrong: Every new kind edits every method, and one switch is easy to forget.
+  counterexample: A new kind of field arrives with its own rules for a position. How many places name the kinds in your code?
+  probe: How many methods would you edit to add one more kind?
+  figures: [positions]
+- id: pad-the-gap
+  idea: Allow a write beyond the end and fill the gap with spaces so it always works.
+  whyWrong: The field then holds data nobody wrote, a read returns it, and a caller's mistake is hidden instead of refused.
+  counterexample: Write at position 3 into an empty field, then read from 0. What do you get back and what is the size?
+  probe: What should a write at position 3 of an empty field do, and what does your field hold after it?
+  figures: [overwrite]
+- id: change-then-repair
+  idea: When several changes arrive together, make them on the real fields in order and put things back if one is refused.
+  whyWrong: The store was changed before the failure was known, the repair can fail too, and a reader in between sees half of the work.
+  counterexample: A change is refused after earlier work on the same record was already done. What does the first field read right after the call returns false?
+  probe: After a call that returns false, what has changed in your store?
+  figures: [copies]
+- id: check-then-run
+  idea: Check every change first without making it, then make them all.
+  whyWrong: It writes the rules twice, and the check cannot see what an earlier change does to a later one, such as a write that makes room for the next.
+  counterexample: One change extends a field so the next change at the new end is allowed. Does your check agree with your run?
+  probe: How does your check know what the earlier changes left behind?
+  figures: [apply]
+hints:
+- level: 1
+  text: Where in your code is it decided what a position means for a piece of data? Try to make it exactly one place.
+  when: Their classes are drawn or written but the position rules are spread across methods.
+- level: 2
+  text: Decide on paper what a position equal to the length means, and what one past it means, before writing code.
+  when: The write rule keeps changing as they code.
+- level: 3
+  text: Keep the rules for a position with the data they are about, so the code that finds a record only finds it and hands the call over.
+  when: They see the problem but not how to split it.
+- level: 4
+  text: Give every kind of data the same few methods, so the code that finds it never asks which kind it holds.
+  when: A second kind of data has arrived and they are about to branch on a name.
+- level: 5
+  text: Put the knowledge of kind names in one small place that makes an empty field, and nowhere else.
+  when: Kind names are tested in several methods.
+deepDives:
+- question: Walk me through a write beyond the end of a field. What has changed when it returns?
+  goodAnswer: >-
+    Nothing. The position is checked against the size before the data is touched, so a refused write changes no field. Only
+    a position from 0 up to the size is allowed, so there are never gaps.
+  stage: text-fields
+  push: >-
+    Now the write starts inside the field but runs past its end. What does it do, and how is that different from a write
+    that starts past the end?
+  figures: [overwrite]
+- question: Where does the rule for a position live, and how many places change if that rule changes?
+  goodAnswer: >-
+    In the field, one class for each kind. The store only looks a field up and hands the call over, so a change to a rule
+    changes that field alone.
+  stage: text-fields
+  push: >-
+    Show me the store's code for a write. Which line would have to change if positions were counted from the end instead?
+  figures: [classes-map, classes:base]
+- question: How does a read behave when it starts inside the field but asks for more than is left?
+  goodAnswer: >-
+    It returns what is there, clipped at the end. It returns the empty string only when the position is outside the field,
+    the count is 0 or less, or the key or field is missing.
+  stage: text-fields
+  push: >-
+    A read and a write both start exactly at the size. Why does one give nothing and the other succeed?
+  figures: [overwrite]
+- question: How did adding the other kinds of field change the store and the thin class?
+  goodAnswer: >-
+    They did not change. Each kind has the same methods and answers for its own positions. Only the place that makes a field
+    from its kind's name learned new words.
+  stage: kinds
+  push: >-
+    A counter has only one position. What does it answer to a write at its size, and where is that decided?
+  figures: [positions, classes:kinds]
+- question: A step on a field that cannot do it, such as a number step on text. What happens?
+  goodAnswer: >-
+    That kind answers -1 and changes nothing. The thin class returns the answer as it is, so no code outside the field needs
+    to know which kind it is.
+  stage: kinds
+  push: >-
+    Why give text and lists a method they can never use, rather than check the kind before calling it?
+  figures: [classes:kinds]
+- question: How do several changes work as a whole or not at all in your code?
+  goodAnswer: >-
+    A copy of each touched field is made the first time a step reaches it, every step runs on the copies, and only after the
+    last step do the copies replace the real fields. A failure drops the copies, so nothing was changed.
+  stage: transactions
+  push: >-
+    Why not check every step first and then run them all on the real fields? Give me a call where the check and the run
+    disagree.
+  figures: [copies, transaction]
+- question: Does a step see what an earlier step in the same call did, and how?
+  goodAnswer: >-
+    Yes, because all steps use the same copy of a field. A write can extend a text so that the next write fits, and a counter
+    that went up can come down.
+  stage: transactions
+  push: >-
+    The same call touches one field on two keys. Where are the copies kept, and what does it cost against the size of the
+    store?
+  figures: [apply]
+- question: Two threads write at the end of the same field. What goes wrong and how would you protect it?
+  goodAnswer: >-
+    Both pass the position check and one write lands on the other. Check and change must be one step, so one lock around each
+    call of the thin class, readers included, is enough. A call of several steps holds it from its first step to the last.
+  stage: transactions
+  push: >-
+    The one lock is too slow, so you take a lock for each record. Two calls touch the same two records in opposite orders.
+    What happens, and how do you stop it?
+  figures: [apply, copies]
+followUps:
+- question: Several field changes, maybe on different keys, must happen all together or not at all. What changes?
+  goodAnswer: >-
+    Work on copies of the fields the call touches, by key and name, run each step on its copy, and put the copies in the store
+    only after every step has worked. The rules for one change stay with the field, so nothing is repeated.
+  twist: transactions
+  figures: [copies, classes:transactions]
+- question: A new kind of field arrives, such as a set of unique items. How do you add it?
+  goodAnswer: >-
+    A new class with the same methods as every field, and one more name where fields are made. Decide what a position and a
+    write mean for it. The store, the records and the multi-step call do not change.
+  twist: new-field-type
+  figures: [positions, classes:kinds]
+- question: Keys and fields can be deleted, and a call of several steps may delete too. What changes?
+  goodAnswer: >-
+    A delete is one more step whose effect is held back until the end, so a failed call still leaves everything. A field
+    deleted and added again in one call needs a way to say it is gone in the copies.
+  twist: delete
+  figures: [copies]
+- question: A caller wants to undo the last call of several steps. What do you keep?
+  goodAnswer: >-
+    The end of a call swaps whole fields, so keep the fields it replaced. Undo puts them back as one step. Ask how many calls
+    back it must go to choose a slot or a stack.
+  twist: undo
+  figures: [apply]
+- question: Two threads write to the same store. Where does the lock go?
+  goodAnswer: >-
+    One lock around each call of the thin class, and around a whole multi-step call from its first step to its end. Finer
+    locks for each record need a fixed order, by key, when a call touches more than one record.
+  twist: threads
+  figures: [apply]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: >-
+    A write beyond the end is refused and changes nothing, a write exactly at the end extends the field, and a failed call of
+    several steps leaves every field as it was. Each guards a rule that is easy to break silently.
+  figures: [overwrite, copies]
+rubric:
+- dimension: modelling
+  strong: Finds the store, the record and the field as parts with one job each, puts what a position means with the data, and gives every kind the same methods.
+  weak: One class with a kind name and a switch in every method, or a store that checks positions for every kind.
+- dimension: extensibility
+  strong: A new kind of field is one new class and one more name where fields are made, and they can say which classes stay untouched.
+  weak: Each new kind or rule edits the store, the read, the write and the multi-step call together.
+- dimension: correctness
+  strong: Refused requests change nothing, a write never leaves a gap, reads clip at the end, numbers stay in range, and a failed call of several steps leaves no trace.
+  weak: Padded gaps, a refused write that has already changed something, a read that throws past the end, or half of a call left behind.
+- dimension: codeQuality
+  strong: Small classes named after their jobs, a file each where the language allows it, one place for each rule, and answers like false or -1 only at the outer class.
+  weak: Long methods with copied checks, empty strings and -1 passed between inner classes, names that do not say what a thing does.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks what a position is and what happens at the edges first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or talks about saving to disk and removing keys while the main flow is unbuilt.
+neverReveal:
+- strategy
+- polymorphism
+- factory
+- prototype
+- copy-on-write
+- commit
+- undo
+- rollback
+- increment
+- Document
+- FieldKinds
+- WholeNumber
+- TextField
+- CounterField
+- ListField
+interviewerNotes: 'The marks are in two places: whether what a position means lives with the data in each kind of field, and whether the store only finds a field and hands the call over. Most candidates start with a map of maps of strings and a kind name; let them say it, then ask how many methods they would open to add one more kind, and move on. Watch the edges of the first stage closely, since the write at exactly the size and the read that clips at the end are where most tests catch people. In an implementation round keep to the stage that is open, do not hint at other kinds or at several changes together early, and when a stage''s tests pass give the next stage in a sentence or two. Save time for the twists, since the new kind of field shows whether the split is real and the all-or-nothing call shows whether they work on copies. If their code passes but the position rules sit in the store, the twists are where they find out, so do not tell them before. A candidate who asks for a demo
+  or a main program is told the tests call the class directly.'
+teaching:
+  intuition: Start from what a position means. For text it is a character, for a counter it is the one number, for a list it is an item. So the thing that knows the data should answer for its positions, and everything else should ask it without knowing which kind it is. Give every kind the same few methods, keep the names of the kinds in one place, and the store shrinks to a lookup. The second idea is about failure. If several changes must work together, never change the real fields until every step has worked. Do the steps on copies, and swap the copies in at the end. A failure then costs nothing, because there is nothing to put back.
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  - How a string or a list is sliced and rebuilt
+  analogies:
+  - A filing cabinet where each drawer has its own rules for what a slot is, and the clerk only finds the drawer.
+  - Editing a photocopy of a form and handing in the copy only when it is all filled in correctly, so the original is never marked.
+  practiceVariants:
+  - change: A new kind of field that holds a set of unique items.
+    teaches: A new kind is one new class with its own idea of a position, and the store does not change.
+  - change: Keys and fields can be removed, even inside a call of several steps.
+    teaches: Holding an effect back until the end, and saying a field is gone in the copies.
+  - change: A caller can step back the last call of several steps.
+    teaches: Keeping what a swap replaced so it can be put back as one step.
+  lesson:
+  - ask: A write arrives for a key and a field name. Follow that one call through the classes.
+    goal: Says the thin class asks the store for the field, the store finds the record and then the field, and only the field decides what the position means.
+    figures: [write]
+  - ask: Open the store. A key holds a record of named fields. What do you keep, and what does every call look up first?
+    goal: Keeps a map from key to record and one from name to field, and says a missing key or name is simply nothing found.
+    figures: [write]
+  - ask: Open the text field. The text abcdef gets XYZ written near its end. What does it hold afterwards, and which writes and reads are refused or clipped?
+    goal: Allows a write from position 0 up to the size, overwrites and grows, refuses anything further out with nothing changed, and returns a read clipped at the end, the empty string only when nothing is there.
+    figures: [overwrite]
+  - ask: Counters and lists arrive, and the same three calls must work on them. What does a position mean for each, and where does that rule live?
+    goal: Says text has a character, a counter one number at position 0, and a list an item, and that each kind answers for itself so the store never needs the rule.
+    figures: [positions]
+  - ask: How does the store handle three kinds without asking which kind it holds?
+    goal: Gives every kind the same methods, keeps the kinds' names in one place that makes fields, and leaves the store unchanged.
+    figures: [classes:kinds]
+  - ask: Several steps must work together or not at all. What did that change touch, and how do you keep a failure from leaving anything behind?
+    goal: Names the new class and the one method each kind gained to be duplicated, and runs every step on copies of the touched fields, putting them in the store only after the last step works.
+    figures: [classes:transactions, copies]
+  - ask: Walk one call of two writes on the same field. What does the second step start from?
+    goal: Says both steps share one copy, so a later step sees an earlier one, and the original is untouched until the end.
+    figures: [apply]
+  - ask: A short stop. What can happen to one call of several steps?
+    goal: Says a call keeps running steps until one fails, when every copy is dropped, or the last works, when the copies go into the store, and never stops half way.
+    figures: [transaction]
+safeWords:
+- {for: strategy, say: one class for each kind}
+- {for: factory, say: the one place that makes a field}
+- {for: copy-on-write, say: working on a duplicate}
+- {for: commit, say: the end of the call}
+- {for: undo, say: going back}
+- {for: increment, say: moving a counter by a step}
+- {for: Document, say: the record for a key}
+- {for: FieldKinds, say: the place that makes a field from its kind's name}
+- {for: WholeNumber, say: the code that reads digits}
+- {for: TextField, say: the text kind}
+- {for: CounterField, say: the counter kind}
+- {for: ListField, say: the list kind}

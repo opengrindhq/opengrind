@@ -1,0 +1,228 @@
+schema: 1
+scale:
+  - "About {{peak_sessions}} are open at peak, and {{typing_share}} of them are typing, {{typing_sessions}}."
+  - "A typing session sends about {{op_rate}} after batching keys, so the system orders {{peak_ops}} and sends out {{fanout_msgs}}."
+  - "Cursor updates add {{cursor_msgs}}, never stored."
+  - "One server orders {{server_ops}}, so at {{target_util}} busy the peak needs {{doc_servers}}, each holding about {{docs_per_server}} in {{server_mem}} of memory."
+  - "The busiest document, {{hot_editors}} typing, makes {{hot_ops}}, which is {{hot_share}} of one server. Sending every edit to {{hot_viewers}} would be {{viewers_live}}."
+  - "A day stores {{day_ops}}, which is {{log_day}}, and {{hist_days}} of single edits is {{log_kept}}."
+  - "Rebuilding a large document from its first edit takes {{replay_full_s}}; from a copy every {{snapshot_every}}, at most {{replay_snap_ms}}."
+clarifications:
+  - question: How many people edit at once, overall and in one document?
+    answer: About {{peak_sessions}} are open at peak, two or three per document on average. A popular document can have up to {{hot_editors}} at once.
+  - question: How quickly must others see a change?
+    answer: Your own typing must feel instant. Other people should see it within a fraction of a second.
+  - question: Can someone edit without a connection?
+    answer: Yes. A person on a plane keeps typing for a day or two, and when they land their changes must join the document without losing anyone's work.
+  - question: What history do people need?
+    answer: Undo of their own typing, a list of past versions to look at, and restoring an old one. Every change must say who made it.
+  - question: Who can see or change a document?
+    answer: The owner shares it with people as editors, commenters or viewers, or turns on a link. Removing someone must take effect even while they have it open.
+  - question: Can two people really type in the same sentence at once?
+    answer: Yes, and neither should be blocked. Both changes must survive, and every screen must end up the same.
+    figures: [merge:case]
+  - question: Do people need to see each other in the document?
+    answer: Yes. Who is in it, and where each person's cursor and selection are, live.
+    figures: [cursor:case]
+  - question: How large can a document get?
+    answer: Most are small, about {{avg_doc_bytes}}. A few reach {{big_doc_chars}}, with a history of {{big_doc_ops}}.
+  - question: Is anyone just reading?
+    answer: Sometimes many. A company announcement being written can be read live by {{hot_viewers}}.
+  - question: Do I need comments, spreadsheets or several regions?
+    answer: Leave out comments and other kinds of files. Start in one region and say what several would change.
+approaches:
+  - id: save-whole
+    name: Save the whole text
+    idea: Each editor saves the full document every few seconds, and the server keeps the latest save.
+    keyInsight: Simple, but two people saving together means the second save erases the first person's typing.
+    commonMistakes:
+      - Sending edits as the whole new text, so two people saving together lose one person's work
+  - id: relay-edits
+    name: Pass edits between editors as they are typed
+    idea: Each editor sends small edits at positions, and the server passes them on to the others.
+    keyInsight: Fast and small, but an edit applied to a text that has changed since it was made lands in the wrong place, and screens drift apart.
+    commonMistakes:
+      - Applying a remote edit at the position it was sent with, when the text before it has changed
+  - id: ordered-shifted
+    name: One server per document that orders and shifts edits, with a log and full copies
+    idea: Each document is held by one server that orders its edits, shifts each past the ones it was made without, stores it in a log before sharing, and is loaded from full copies. A lease per server and an epoch sealed in the log make the server unique, and editors keep and resend unstored edits.
+    keyInsight: One order per document makes merging simple and history numbered; the log makes edits safe, the copies make loads fast, and the epoch keeps a paused old server from forking the order.
+    strong: true
+    commonMistakes:
+      - Letting two servers order the same document after a failover, so revision numbers fork
+      - Telling other editors about an edit before it is in the log, so a crash loses an edit they already see
+wrongApproaches:
+  - id: last-save-wins
+    idea: Save the whole text on each change and keep the latest.
+    whyWrong: Two people typing in different paragraphs each save their own version, and whichever arrives second erases the other's work.
+    counterexample: Ana fixes the title while Ben adds a paragraph at the end, both within the same second.
+    probe: Ana and Ben each change a different paragraph in the same second. What does the document hold afterwards?
+  - id: apply-as-sent
+    idea: Pass each edit on with its position and apply it as it is.
+    whyWrong: An edit made on an older text points at the wrong place once something before it has changed, so the screens end up different.
+    counterexample: Ben deletes the first word while Ana inserts a word just after it.
+    probe: Ben deletes the first word while Ana inserts a word after it. Apply each edit as it was sent on the other's screen. What do they each see?
+    figures: [merge]
+  - id: lock-paragraph
+    idea: Lock a paragraph while someone types in it.
+    whyWrong: Others are blocked from text they can see, a lock left by a closed laptop blocks everyone, and offline editing is impossible.
+    counterexample: Ana starts typing in the summary and her laptop's lid shuts.
+    probe: Ana is typing in a paragraph and her laptop goes to sleep. What can Ben do with that paragraph now?
+  - id: two-orderers
+    idea: When a document's server seems dead, start another, and let both serve until things settle.
+    whyWrong: The old one may only be paused. When it wakes it keeps ordering, and the document gets two different revision 501s.
+    counterexample: The server holding a document pauses for ten seconds and then carries on.
+    probe: The server holding a document stops answering for ten seconds, and then carries on as if nothing happened. What stops it storing more edits?
+    figures: [failover:stall]
+  - id: replay-from-start
+    idea: Keep only the log, and rebuild a document from its first edit when it is opened.
+    whyWrong: A large document's history takes {{replay_full_s}} to replay, so every open of it is slow, and the log is never thinned.
+    counterexample: Someone opens a document that has been edited every day for three years.
+    probe: Someone opens a document with {{big_doc_ops}} of history. What does the server read before it can answer?
+    figures: [history:log]
+  - id: check-on-open
+    idea: Check a person's access only when they open the document.
+    whyWrong: A person removed while the document is open keeps editing until they close it.
+    counterexample: The owner removes a contractor who has the document open in a tab all week.
+    probe: The owner removes an editor who has the document open. When does that editor stop being able to change it?
+hints:
+  - level: 1
+    text: Two people type in the same sentence at the same moment. What does each screen do with the other's change?
+    when: They save whole documents, or never say what an edit is.
+  - level: 2
+    text: An edit says "insert at position four". What if the text before position four changed in the meantime?
+    when: They pass edits on with positions and apply them as sent.
+  - level: 3
+    text: Who decides which of two crossing edits came first, and what if that decider is paused, not dead?
+    when: They have no single order per document, or start a second server on failure with nothing to stop the first.
+  - level: 4
+    text: How long does it take to open a document with years of edits?
+    when: They store only edits and replay them all on open.
+  - level: 5
+    text: Someone comes back after two days offline. What did they miss, and what does it cost to merge?
+    when: They have no story for offline edits, or would merge them one at a time.
+deepDives:
+  - question: Two people change the same line at the same moment. How does every screen end up the same with neither change lost?
+    goodAnswer: Shows that edits applied as sent diverge, then compares two fixes. Shifting edits rewrites an edit made on an older text so it means the same on the newer one, with a rule for each pair of step kinds. Ids on characters write inserts relative to permanent ids, keep deleted characters as markers, and merge in any order, at a memory cost, {{crdt_bytes}} against {{plain_bytes}} for the large document before runs are packed. Chooses shifting on one server per document, because the server is needed anyway for roles, storage and numbered history, and with one order and one edit in flight per editor only the simple two-edit rule is needed. Adds checksums to catch drift, and says ids would win for a product with no server. An insert inside a range another edit deleted is moved to where the range began, so her word survives alone where the sentence was, on both screens, and ties at one position go to the edit the server ordered first.
+    push: Ben deletes a whole sentence while Ana, at the same moment, inserts a word in the middle of it. Where does her word end up, on both screens?
+    figures: [merge]
+  - question: Every document needs one order of edits. How do you make sure exactly one server decides it, through crashes and pauses?
+    goodAnswer: Gives each server one lease in a directory, lasting {{lease_s}} and renewed every {{renew_s}}, because a hold per document would be {{per_doc_renewals}} of directory writes against {{per_server_renewals}}. The directory writes a document's server and a new epoch only when it is placed or moved. The new server first seals the log at the new epoch, then reads it, and the log refuses an append with an older epoch or a taken revision. Explains why the epoch is needed beside the revision check, which already stops two edits at one revision. Without it the old server could keep winning free revisions and serving stale sessions. Anything the old server stored before the seal is read by the new one, so nothing shared is lost. Editors resend unstored edits with their session and count so nothing is stored twice. The new server reads grants on load. Notes that ordering is cheap, {{hot_share}} of a server for the busiest document, that the log takes group commits of about {{batch_edits}}, and that sending to many readers is the real limit.
+    push: A document server dies holding {{docs_per_server}}. What happens in the next ten seconds, and what gets hit hardest?
+    figures: [failover, diagram:placement]
+  - question: Every edit is kept. How does a document still open fast, and how do people see and restore old versions?
+    goodAnswer: Stores edits in a log acknowledged by a majority, and full copies every {{snapshot_every}}, at version names and at the end of sessions, written by a worker behind the servers, so a load reads one copy and at most {{replay_snap_ms}} of edits instead of {{replay_full_s}}. Restores as one new edit from today's text to the old copy, so it can be undone and nobody's history is rewritten. Undo is the inverse of a person's own edit, shifted past later edits. Thins single edits after {{hist_days}}, keeping copies at version points, which bounds storage at {{log_kept}}.
+    push: The snapshot writer had a bug and wrote a wrong copy yesterday. How do you find out, and what do people opening the document see meanwhile?
+    figures: [history, diagram:copies]
+  - question: Someone edits offline for two days and comes back. How do their edits join the document, and what does it cost?
+    goodAnswer: The editor keeps its base text, its base revision and her typing in local storage, and with at most one edit in flight it composes her {{offline_ops}} into one edit sent on return. The server checks the role first and offers the edit back as a copy if access was removed. Works out that shifting {{offline_ops}} past {{missed_ops}} one pair at a time is {{pair_shifts}}, about {{naive_merge_s}} of the document's server, so it also composes the missed edits into one and shifts hers past it once, linear work of about {{joined_merge_ms}}, done beside the ordering. Says the cost. Her two days are stored as one batch, one author line and one undo step. If the log no longer has the edits since the base, it makes one edit from the base text her editor kept to today's text and shifts hers past that, so the text comes out the same and only the record of who changed what in between is coarser.
+    push: She comes back after forty days, longer than single edits are kept. What can the server still do with her edits, and what is lost?
+    figures: [rejoin]
+  - question: People see each other's cursors, and access can change while they are connected. How do both work?
+    goodAnswer: Sends cursors a couple of times a second with their revision, never stores them, drops stale ones, and shifts each past the edits applied since its revision, like an empty insert. Keeps presence in the document server's memory, rebuilt on rejoin after a failover. Checks access when a pass is issued, at the gateway by signature, and on every message at the document server by role, from grants it read when it loaded the document, and pushes a change of access to the server so a removed person is dropped at once, with the pass's {{pass_min}} life as the backstop. Edits that come back from offline are checked against the role at the time they arrive, so a removed editor's edits are not stored and their editor offers them back as their own copy.
+    push: An editor is removed while their laptop is offline, and an hour later it reconnects with edits made in the meantime. What happens to those edits?
+    figures: [cursor]
+followUps:
+  - question: What changes with several regions?
+    goodAnswer: Each document's server lives in one region, chosen near most of its editors, and can be moved when that changes. Far editors pay a longer round trip for each stored edit, which showing their typing at once hides. The log is replicated across regions for safety.
+  - question: How would comments and suggested edits work?
+    goodAnswer: A comment hangs on a range of text, which shifts past edits exactly as a cursor does, and is stored with the revision it was made at. A suggestion is an edit kept aside, shifted along with the document until someone accepts it into the order or rejects it.
+  - question: How do you know two copies have not quietly drifted apart?
+    goodAnswer: Editors send a checksum of their text with every few edits, and the server compares it with its own at the same revision. A mismatch reloads that editor and is logged with the edits involved, so the faulty rule can be found.
+  - question: What breaks first as use grows?
+    goodAnswer: Sending in documents with many readers, the burst of loads when a server with many documents fails, the snapshot writer falling behind, and the log's size. For each, says how they would see it and what they would do.
+  - question: A teacher shares a document with a class of thirty, all typing at once. Anything special?
+    goodAnswer: Thirty editors make about ninety edits a second, far under one server, so ordering is fine. Cursors to everyone grow with the square of the people, so past a few dozen they are sent only near where each person is looking.
+rubric:
+  - dimension: requirements
+    strong: Asks how many people share a document, whether offline editing is needed, what history is needed, and how access is shared and removed. States that every copy must end the same and no stored edit may be lost.
+    weak: Treats it as file storage with a save button, or never asks about offline or access.
+  - dimension: estimation
+    strong: Works out edits per second, sending, and cursors, sizes the document servers and gateways, notices that one document is a tiny share of a server, and sizes the log and copies to decide on thinning. Sketches an edit with a base revision and a sender's count.
+    weak: Counts keystrokes as requests, or works out numbers that change nothing in the design.
+  - dimension: architecture
+    strong: Gateways for connections, one document server per document found through a directory, a log written before sharing, full copies written behind, and a document service that checks access. Can walk an edit and an open through every part.
+    weak: A single database that every keystroke writes to, or editors talking to each other with no order.
+  - dimension: deepDive
+    strong: Shows a crossing case and fixes it by shifting or by ids, comparing the two with costs. Makes one server per document safe against a paused holder. Opens from copies and restores as a new edit. Bounds the cost of a long offline return. Shifts cursors and removes access from open sessions.
+    weak: Names a merging method with no example of the problem, or stops at the surface when pushed on failover or offline.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as needing a server for every edit, a few seconds without a server after a crash, coarser old authorship, or readers a second behind. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, uses a small text example to make the merge problem concrete, and keeps the board and the talk in step.
+    weak: Talks in general terms about syncing without one worked case, or lets the board and what they say drift apart.
+neverReveal:
+  - operational transform
+  - CRDT
+  - tombstone
+  - fencing
+safeWords:
+  - for: operational transform
+    say: rewriting an edit to fit a newer text
+  - for: CRDT
+    say: giving every character its own name
+  - for: tombstone
+    say: what a delete leaves behind
+  - for: fencing
+    say: what stops an old server writing
+interviewerNotes: >-
+  Most candidates have heard the names of the merging methods, so the round is about whether they can show the problem and make the fix safe. Ask for a concrete example of two edits crossing early; a candidate who can't produce one usually can't explain the fix either. Then push on the one place that orders each document, with a server that pauses rather than dies, and see whether they find that the log must refuse the old one. Offline return and the cost of merging two days is a good third push for strong candidates. Leave time for history and access, which weaker candidates skip. The numbers are theirs to work out; the scale figures here are only for answering what they ask.
+teaching:
+  intuition: >-
+    Every screen holds its own copy of the text, so the design is about keeping copies the same while people type at once. One server per document puts every edit in a single order, and an edit made on an older text is rewritten to fit the newer one. The log keeps every edit safe before anyone sees it, full copies make a document quick to open, and a hold with an epoch makes sure only one server ever orders a document. Offline edits, cursors and access changes are all the same idea: something based on an older revision is moved forward to the current one.
+  prerequisites:
+    - That a position in a text changes meaning when something is inserted or deleted before it
+    - What a write acknowledged by a majority of copies means
+    - That a server can pause for seconds and then carry on without knowing
+    - What a signed token is and how a server checks it without a database
+  analogies:
+    - Two people marking up printed copies of one page. Before you copy someone's change onto your page, you have to account for the lines you added above it.
+    - A ship's log kept by one officer on watch. When the watch changes, the new officer signs in, and an entry signed by an officer who is no longer on watch is not accepted.
+  lesson:
+    - ask: Ana types a word into a shared document. What does each part do with it, and when is it safe?
+      goal: Follows the edit from her editor, which shows it at once, through the gateway holding her live line, to the one server that orders the document, which stores it in the log before anyone else sees it.
+      figures: [diagram:start]
+    - ask: What does the log keep for each edit, and why does an edit carry its sender's session and count?
+      goal: Says each edit is one row in its document's order, found by its revision, with its author, and that the session and count let a resent edit be stored only once.
+      figures: [diagram:data]
+    - ask: How much traffic does this make, and what decides the number of servers?
+      goal: Works out edits ordered, edits sent out and cursor updates, sizes the document servers and the gateways holding every live line, and says one document is a tiny share of one server that keeps its text in memory, so one server per document is never too slow for it.
+      figures: [diagram:order, load]
+    - ask: Ana and Ben change the same line at once. Apply each edit as it was sent on the other's screen. What happens?
+      goal: Works the example and shows the two screens end with different text.
+      figures: [diagram:start, merge:case, merge:plain]
+    - ask: How do you make both screens agree, and what are the two ways people do it?
+      goal: Has the server that orders the document shift the later edit past the earlier one, describes ids on characters as the other way with its memory cost, and picks one with a reason.
+      figures: [diagram:order, merge:shifted]
+    - ask: Walk one edit from a keystroke to the other screens.
+      goal: Shows the edit at once locally, sends it with its base, session and count, has the server shift and store it before sharing, and shifts incoming edits past unstored ones.
+      figures: [diagram:start, edit, schema:edits]
+    - ask: The server holding a document stops answering for ten seconds and then carries on. What stops two servers ordering the document?
+      goal: Keeps one lease per server in a directory that says which server holds each document, gives a new epoch on takeover and seals it into the log before the new server reads, so the log refuses the old server's next append, and says why the epoch is needed beside the revision check.
+      figures: [diagram:placement, failover, schema:epochs]
+    - ask: A document has years of edits. How does it open quickly, and how do restore and undo work?
+      goal: Keeps full copies every so many edits, written behind the servers, and loads one copy plus a short tail, restores as a new edit, undoes one person's edit by shifting its inverse, and never thins the newest copy or the edits after it.
+      figures: [diagram:copies, history, undo, schema:copies]
+    - ask: Who may open a document? The owner removes Ben while he has it open. When can he no longer edit?
+      goal: Has the document service check grants and sign a short pass that the gateway checks, and the document server check the role on every message from grants it read on load; a removal is pushed to that server, which drops Ben's session at once and refuses him if he joins again, with the short pass as the backstop.
+      figures: [diagram:access, schema:docs, remove]
+    - ask: Walk opening a document that no server has loaded.
+      goal: Checks the pass at the gateway, claims the document with a new epoch and seals the log, then reads the latest copy, the edits after it, and the grants.
+      figures: [diagram:placement, open]
+    - ask: Ana comes back after two days offline with her edits. What does the server do, and what does it cost?
+      goal: Checks her role, works out that one pair at a time costs seconds, composes both sides into one edit each and shifts once beside the ordering, and handles a base older than the log.
+      figures: [diagram:order, rejoin]
+    - ask: Ana types before Ben's cursor. Where should his cursor be drawn on her screen?
+      goal: Shifts the cursor past the edits applied since its revision, and keeps presence in the document server's memory only, rebuilt when editors rejoin after a failover.
+      figures: [diagram:presence, cursor]
+    - ask: Ten thousand people read one document live, and then the server holding it fails. What breaks first?
+      goal: Has readers load from the latest copy and get batches sent once per gateway, then names a failed server's many documents loading at once, and the log's size, each with how to see it and what to do.
+      figures: [diagram:copies]
+  practiceVariants:
+    - change: There is no server. Two phones edit a shared note directly over a local network.
+      teaches: Why ids on characters merge without a central order, and what their tombstones cost.
+    - change: The document is a spreadsheet, where cells change rather than characters.
+      teaches: That a cell's value can take the last write, while inserting rows and columns still needs shifting.
+    - change: Editors are spread over three continents in equal numbers.
+      teaches: Where to place each document's server, and how showing typing at once hides a long round trip.

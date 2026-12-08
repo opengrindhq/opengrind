@@ -1,0 +1,294 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do real threads run, and does a task run any code?
+    answer: No real threads. A task is a name and a cost in time units, and the pool moves forward when it is told the time.
+    figures: [ends:tasks]
+  - question: Does a task return a value that a caller waits for?
+    answer: No. The pool only reports where each task is.
+  - question: Can the number of workers change after the pool is made?
+    answer: No. The number is fixed when the pool is made.
+  - question: How many tasks can there be?
+    answer: A few thousand at most. A scan over the waiting list is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with real workers, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the ThreadPool class directly.
+
+entities:
+  - class: ThreadPool
+    responsibility: The front door the tests call. It passes each call on and turns nothing into each method's empty answer, and holds no rule of its own.
+  - class: Pool
+    responsibility: Owns the workers, the shared queue and the tasks by id. It settles every ending up to a given time, earliest first, and hands tasks to free workers.
+  - class: Worker
+    responsibility: One worker, with its name and the task it runs now. It knows nothing of the queue or the other workers.
+  - class: TaskQueue
+    responsibility: The shared line of waiting tasks in submission order. It hands one over by asking someone else which, and does not choose the order itself.
+  - class: Task
+    responsibility: One task with its cost, its status, its worker and its end time. The same object moves from the queue to a worker, so it cannot run twice.
+  - class: SchedulingPolicy
+    responsibility: The rule for choosing the next waiting task as one replaceable part with one method. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: FifoPolicy
+    responsibility: The usual rule. It returns the task that has waited longest.
+  - class: PriorityPolicy
+    responsibility: Returns the highest priority, and the earliest submitted among equals, without changing the list.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: ThreadPool keeps a list of tasks and a list of busy-until times, and each method does its own work inline.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in the way a worker takes work.
+    commonMistakes:
+      - The next task given the time of the call instead of the moment its worker became free.
+      - Ending all finished tasks first and refilling afterwards.
+  - id: queue-with-order
+    name: A queue that also decides the order
+    idea: The queue is a heap or a sorted list, and the workers and the pool take whatever is at the front.
+    keyInsight: It is fast, but the order is built into the queue, so a different order, or a change of order while tasks wait, means rebuilding or rewriting it.
+    commonMistakes:
+      - A heap that cannot change its order for tasks already waiting.
+      - Ties between equal tasks left to chance.
+  - id: queue-and-rule
+    name: The queue keeps tasks, a small rule chooses, the pool settles
+    strong: true
+    idea: >-
+      A pool owns the workers and one queue of waiting tasks kept in submission order. A small replaceable rule picks one task from that list,
+      and the queue removes what it picks. The pool ends tasks one at a time, earliest end first and lowest worker first, and refills each
+      worker at that task's end time. The class the tests call only passes calls along.
+    keyInsight: >-
+      Two things change independently: which waiting task comes next, and when a worker frees. Give the first its own class with one method,
+      and settle the second by ending one task at a time, so a worker takes its next task at the moment it ended.
+    commonMistakes:
+      - The rule removes the task itself, so a refused pick has already changed the queue.
+      - Time is read once for the whole call, so a task that ended earlier starts its successor late.
+
+wrongApproaches:
+  - id: settle-all-then-refill
+    idea: End every task whose time has come, then give each freed worker a task.
+    whyWrong: A worker that freed at 4 should take its next task at 4, and that task may itself end before the call's time. Settling all first skips that and gives tied workers the wrong tasks.
+    counterexample: One worker runs a task of cost 2 from time 0, with a task of cost 5 waiting, and the next call arrives at time 4. At what time did the second task start, and what is its end time?
+    probe: At what time does the waiting task start in your code, and why?
+    figures: [ends]
+  - id: order-in-the-queue
+    idea: Keep the waiting tasks in a heap that is already ordered by priority.
+    whyWrong: The order is fixed when tasks arrive, so a change of rule while tasks wait cannot take effect, and a new kind of order needs a new queue.
+    counterexample: Tasks are waiting in arrival order, and then the order of choosing changes. Which task does the next free worker take in your code?
+    probe: Where does your code decide which waiting task comes next, and what would change if that decision changed?
+    figures: [pick, classes:policies]
+  - id: every-worker-is-a-thread-of-logic
+    idea: Give each worker its own list of assigned tasks, filled when the task is submitted.
+    whyWrong: Work is decided too early. A task assigned to one worker waits there while another worker sits idle, and the shared queue is gone.
+    counterexample: Two workers, one gets a long task and a short one queued behind it. The other worker finishes early. What does it do?
+    probe: When is a task tied to a worker in your design?
+    figures: [handover, classes:base]
+  - id: wall-clock
+    idea: Read the system clock to decide whether a task has ended.
+    whyWrong: The answer depends on when the code runs, so the same calls give different results. Time has to come from the caller.
+    counterexample: Run the same three calls twice, a second apart. Do the statuses match?
+    probe: What does your code use to know what time it is?
+    figures: [handover]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single place in your code owns the tasks that are waiting for a worker?
+    when: Their classes are drawn or written but tasks are held in several places.
+  - level: 2
+    text: A worker that ends a task takes the next one at the moment it ended. Where does your code work out that moment?
+    when: They use the time of the call for every start.
+  - level: 3
+    text: Handle one ending at a time, the earliest first, and refill that worker before looking at the next ending.
+    when: Several tasks end together and the workers get the wrong tasks.
+  - level: 4
+    text: Imagine the way of choosing the next task changing next week. Which class would you open, and could it be only that one?
+    when: Choosing is mixed into the queue or into the workers.
+  - level: 5
+    text: Hand the queue an object with one method that picks from a list, and let the queue remove what it returns.
+    when: They see the problem but not how to split it.
+
+deepDives:
+  - question: Walk me through a submit when every worker is busy. What has changed when it returns?
+    goodAnswer: The pool first settles every task that ended up to that time. Then the new task is made with the next id, added to the end of the queue, and no worker is free, so it stays queued. Nothing else changed.
+    stage: run-tasks
+    push: >-
+      The submit carries a time earlier than the last call's. What does your pool do, and what should it do?
+    figures: [handover, task:run]
+  - question: Two tasks end at the same moment on two workers, with tasks waiting. Which worker takes which, and why?
+    goodAnswer: The lower-numbered worker ends first and takes the first waiting task before the other worker's task is even ended. The pool ends one task at a time, so the order is always the same.
+    stage: run-tasks
+    push: >-
+      Now the waiting task costs nothing. Walk the same moment again. How many tasks end, and in what order?
+    figures: [ends]
+  - question: Two real workers both finish at once and reach for the last waiting task. What goes wrong and how would you protect it?
+    goodAnswer: Both could see it and both run it. Finding the task, removing it and marking it running must be one step, so one lock on the pool around every method, readers included, is enough. The rule that picks runs inside it and needs no lock.
+    stage: run-tasks
+    push: >-
+      With real threads, a free worker waits while nothing is queued. How does it wait without spinning, and who wakes it?
+    figures: [handover]
+  - question: A task throws. What happens to its worker and to the task?
+    goodAnswer: The task ends as failed after its full cost, and goes in both lists. Its worker is freed by the same lines as after any task and takes the next one. Nothing is queued again.
+    stage: failures
+    push: >-
+      The failing task's cost runs past the call's time. When does it show as failed, and what does it show until then?
+    figures: [task:run, classes:failures]
+  - question: What does shutdown do before it stops intake, and why does that matter?
+    goodAnswer: It settles every ending up to its time first. Otherwise a task that has already ended would still look running, and the pool would not be terminated when it should be.
+    stage: shutdown
+    push: >-
+      A submit arrives after the stop, carrying an earlier time than the stop's. Is it refused, and does it use an id?
+    figures: [task, classes:shutdown]
+  - question: When is the pool terminated, and what is different after shutdown_now?
+    goodAnswer: Once it is stopped and nothing is waiting or running. After shutdown_now the waiting tasks are dropped, so it ends as soon as the running ones do, and the dropped ones never get a worker.
+    stage: shutdown
+    push: >-
+      The stop that throws away waiting work is called twice. What does the second call do, and what does the pool report in between?
+    figures: [task, classes:shutdown]
+  - question: How does a change of rule affect tasks that are already waiting?
+    goodAnswer: The rule in force when a worker picks decides, because the queue only holds tasks and asks the rule each time. Nothing about the waiting tasks has to be rebuilt.
+    stage: policies
+    push: >-
+      Priorities may now change while a task waits. Does your design still pick right without rebuilding anything, and what does each pick cost?
+    figures: [pick, classes:policies]
+
+followUps:
+  - question: Some tasks matter more than others. How does a worker pick the most important one first?
+    goodAnswer: A new rule that scans the waiting list and returns the highest priority, keeping the earliest among equals. The queue and the workers don't change, and tasks carry a priority of 0 unless told otherwise.
+    twist: priority
+    figures: [pick]
+  - question: A failed task should be tried again up to three times. What changes?
+    goodAnswer: A task counts its attempts, and a failure with attempts left goes back in the queue instead of ending. State whether it goes to the back or the front, and keep it out of the finished lists until it really ends.
+    twist: retries
+    figures: [task:run, classes:failures]
+  - question: A caller wants to cancel a task it submitted. How does that work?
+    goodAnswer: The pool finds the task by id. A waiting task is removed from the queue and gets a final status. A running task needs a stated rule, such as being allowed to finish, since nothing is interrupted.
+    twist: cancel
+    figures: [task]
+  - question: The pool should grow when the queue is long and shrink when it is idle. Where does that go?
+    goodAnswer: The number of workers becomes state in the pool. Growing adds workers with the next names. Shrinking marks a worker to leave when its task ends, so running work is never dropped.
+    twist: resize
+    figures: [classes:base]
+  - question: Callers want the value a task returns, and want to wait for it. What do you add?
+    goodAnswer: A future that is empty until the task ends and then holds the result or the failure. A caller that waits is woken at the end of the task, with a condition on the lock, not a loop that keeps checking.
+    twist: results
+    figures: [task:run]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A task starts at the moment its worker frees, not at the time of the call; tasks that end together go in worker order; and a refused request changes nothing and uses no id. Each guards a rule that is easy to break silently.
+    figures: [ends, pick]
+
+rubric:
+  - dimension: modelling
+    strong: Finds the pool, the workers, one queue, the task and a replaceable rule for choosing as parts with one job each, and moves one task object between queue and worker.
+    weak: A class per kind of task, a thread class with nothing to do, or one class that does everything.
+  - dimension: extensibility
+    strong: Choosing the next task is one replaceable part, and the twists land as one new class or a small change in the pool. They can say which classes stay untouched.
+    weak: Each new order or rule is another branch in the way workers take work.
+  - dimension: correctness
+    strong: Each task runs once, a worker takes its next task at the moment it ended, ties go in worker order, and refused requests change nothing.
+    weak: Starts measured from the time of the call, tied workers given the wrong tasks, or a refused submit that used up an id.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, one place for each rule, and sentinels only at the outer class.
+    weak: Long methods that settle, pick and count together, with empty strings passed between inner classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks how work is handed out and how it ends first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or talks about real threads and locks while the main flow is unbuilt.
+
+# The pattern's name, the reference's rule classes, and the words of later stages and twists: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - retry
+  - retries
+  - cancel
+  - resize
+  - dropped
+  - terminated
+  - SchedulingPolicy
+  - FifoPolicy
+  - PriorityPolicy
+safeWords:
+  - {for: "strategy", say: "a rule for choosing the next task"}
+  - {for: "retry", say: "running a failed task again"}
+  - {for: "retries", say: "running a failed task again"}
+  - {for: "cancel", say: "taking back a task that was submitted"}
+  - {for: "resize", say: "changing how many workers there are"}
+  - {for: "dropped", say: "thrown away before it ran"}
+  - {for: "terminated", say: "finished with everything"}
+  - {for: "SchedulingPolicy", say: "the rule for choosing the next task"}
+  - {for: "FifoPolicy", say: "the usual rule"}
+  - {for: "PriorityPolicy", say: "a rule that looks at importance"}
+
+interviewerNotes: >-
+  The marks are in two places: whether a worker takes its next task at the moment its own task ended, and whether choosing the next
+  task has a home of its own. Most candidates start with a thread class and a queue they read the clock for; let them say it, then ask
+  what time the second task starts at when the first ended before the call. Save ten minutes for twists: the order of picking is the one
+  that shows the split, and retries show whether they see that an ending is not always final. In an implementation round, keep to the
+  stage that is open: do not hint at failures, stopping or ordering early, and when a stage's tests pass, give the next stage in a
+  sentence or two. If their code passes but the choice of the next task sits inside the queue, the twist is where they find out; do not
+  tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what a worker does: it finishes something and takes the next waiting thing. Two questions follow. When does it take it,
+    and which one. The first has one answer, the moment it finished, so work out each running task's end time and settle the endings in
+    order, earliest first. The second changes: first come first served today, something else tomorrow. So give it a home, one small part
+    that looks at the waiting list and names one task, and let the queue only keep tasks and remove what is named. Each task is one object
+    that moves from the queue to a worker and never back, which is why it runs once.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it to do part of the work
+    - A shared list that several parties take from, and why taking must be one step
+  analogies:
+    - A counter with several clerks and one ticket line. A clerk who finishes calls the next number at that moment, and a card says which number is next.
+    - "A hand-over at a relay: the baton is one object and it never exists twice."
+  lesson:
+    - ask: >-
+        A worker's task ends while one more task waits. Follow the call that moves time to that moment.
+      goal: >-
+        Ends the task, asks the shared queue for the next one, and starts it on that worker at that same moment.
+      figures: [handover]
+    - ask: >-
+        No real threads run here. What is a task, and how does the pool learn what time it is?
+      goal: >-
+        Says a task is a name and a cost, and time moves only when a call gives it, so nothing reads a clock.
+    - ask: >-
+        Open the pool. Two workers, three tasks, then one call far ahead. When does each task end, and who takes the waiting one?
+      goal: >-
+        Settles the earliest end first and refills its worker then, so the waiting task starts when the first one ends and not at the call's time.
+      figures: [ends]
+    - ask: >-
+        Open the shared queue and the task. What can happen to one task, and can it ever run twice?
+      goal: >-
+        Keeps the waiting tasks in order, names queued, running and ended, and says no arrow leads back, which is how each task runs once.
+      figures: [task:run]
+    - ask: >-
+        Open a worker. What does it hold, and when is a task tied to it?
+      goal: >-
+        Holds only the task it is running, set when it takes one from the queue and cleared when that task ends, and says a task is tied to a worker only from then.
+      figures: [handover]
+    - ask: >-
+        A task can now throw. What did that change on the map, and what happens to the task and to its worker?
+      goal: >-
+        Adds a flag on the task, ends it as failed after its full cost, frees the worker by the same lines as after any task, and queues nothing again.
+      figures: [classes:failures]
+    - ask: >-
+        The pool can now be told to stop. What did that change, and what happens to running work, to waiting work and to new submits?
+      goal: >-
+        Settles every ending up to that time, refuses new tasks, lets running ones finish, throws away waiting ones only when told to, and says when the pool has finished.
+      figures: [classes:shutdown, task]
+    - ask: >-
+        Three tasks wait and a worker frees up. What did choosing the next task change on the map, and which one does it take?
+      goal: >-
+        Keeps the queue in arrival order and asks a rule at each pick, so choosing by priority is one new class and a change of rule rebuilds nothing.
+      figures: [classes:policies, pick]
+  practiceVariants:
+    - change: A task that fails should be tried again.
+      teaches: An ending is not always final, and where a put-back task joins the queue is a rule to state.
+    - change: The pool grows when the queue is long.
+      teaches: The count of workers becomes state, and a worker leaves only after its task ends.
+    - change: A caller waits for a task's value.
+      teaches: A handle that is filled at the end of a task, with a waiter woken instead of a loop that checks.

@@ -1,0 +1,199 @@
+schema: 1
+scale:
+  - 'About {{uploads_per_hour}} arrive on an ordinary day, which is {{uploads_per_s}}, and {{peak_uploads_s}} in a spike.'
+  - 'A video costs {{video_core_s}} for every version and {{first_core_s}} for the first. An ordinary day keeps {{avg_cores}} busy and a spike asks for {{peak_cores}}.'
+  - 'The fleet runs at {{baseline_cores}}, which is {{baseline_machines}}. The budget allows {{max_fleet_cores}}, so a spike is above it by {{gap_cores}}.'
+  - 'New machines take {{scale_lag_s}} to start. In one shared line a new upload would wait {{fifo_wait_s}}, and the first version can afford {{first_budget_s}}.'
+  - 'A video is {{chunks}} and {{tasks_per_video}} in all. With {{task_fail_pct}} of tasks lost, {{any_fail_share}} of videos meet a loss.'
+  - 'Raw files arrive at {{raw_per_day}} a day and {{raw_store}} are kept. Ingest is {{ingest_bytes_s}} in a spike. Finished versions come to {{out_year}} a year.'
+clarifications:
+  - question: How many uploads, and how long is a video?
+    answer: 'About {{uploads_per_hour}} on an ordinary day. An average video runs {{video_s}} and is {{raw_mb}} raw.'
+  - question: What must a creator see, and when?
+    answer: 'A first playable version within {{first_target_s}} of the upload finishing. The full set of versions can come later.'
+  - question: Which versions do we make?
+    answer: Six sizes and bitrates for phones, TVs and slow links. The lowest one plays on anything, so it goes first.
+  - question: How bad is a spike?
+    answer: 'About {{peak_factor}} times the ordinary rate for roughly an hour. The fleet has a budget cap, and new machines take minutes to start.'
+  - question: What fails, and how often?
+    answer: 'Workers die or are reclaimed by the cloud. Assume {{task_fail_pct}} of tasks lose their worker.'
+  - question: How does the creator learn the result?
+    answer: An event on their page, and a push or an email. Nothing real time beyond that.
+  - question: What if two machines end up doing the same piece of work?
+    answer: It can happen, and you decide what the system does about it. The result must be one correct output.
+    figures: [duplicate:runs]
+  - question: What is left out?
+    answer: Live streaming, captions, moderation, recommendations, copy protection, the player and the content network, billing and editing.
+approaches:
+  - id: one-job
+    name: One queue and one job for each video
+    idea: A worker takes a video, makes every version in turn, and writes the result. If it fails, the job runs again.
+    keyInsight: It works on a quiet day, but a loss costs the whole video, and the first version waits for the other five.
+    commonMistakes:
+      - Encoding a whole video in one job, so one lost machine wastes the full cost of the video
+  - id: pieces-one-queue
+    name: Small pieces on one shared queue
+    idea: Cut the video into pieces of equal size, put them all on one queue, and let workers take them in order.
+    keyInsight: Losses now cost one piece, but in a spike a new first version waits behind the whole backlog.
+    commonMistakes:
+      - One shared line for all work, so a spike puts first versions behind hours of other versions
+  - id: tasks-lanes-events
+    name: Recoverable tasks, first versions ahead, events with the commit
+    idea: Small tasks with fixed output names and one commit row each, held by a worker for a limited time. Two queues, with the first version served first, and machines added up to a cap. An event is written in the commit transaction and the notifier drops repeats.
+    keyInsight: Each part answers one failure. A loss redoes one piece, a repeat changes nothing, a spike delays only the versions nobody waits for, and a notice is neither lost nor doubled.
+    strong: true
+    commonMistakes:
+      - Trusting autoscaling to absorb a spike when machines take minutes to start and the budget has a cap
+      - Marking a video ready before every piece is committed, so a player gets gaps
+wrongApproaches:
+  - id: restart-video
+    idea: When any step fails, run the whole video again.
+    whyWrong: A video is many tasks, so most videos meet a loss, and a late loss throws away nearly all of the work. In a spike there is no spare capacity for that.
+    counterexample: A worker is lost on the last piece of a long video.
+    probe: About one task in a hundred loses its worker, and a video is dozens of tasks. What share of videos is that, and what does redoing them cost?
+    figures: [restart-cost]
+  - id: one-line
+    idea: Put all work on one queue in arrival order.
+    whyWrong: In a spike the backlog is mostly other versions, and a new first version waits behind all of it, far past its budget.
+    counterexample: A spike starts while machines are still starting up.
+    probe: A spike begins and new machines take minutes to arrive. How long does the next upload wait for its first version?
+    figures: [shared-line]
+  - id: scale-only
+    idea: Let autoscaling add machines whenever the queue grows.
+    whyWrong: New machines come late, and the budget stops them below what the spike asks for. Something still has to wait, and with one line it is everything.
+    counterexample: The spike asks for more cores than the budget allows.
+    probe: The spike asks for more cores than you are allowed to run. Who waits, and how do you choose?
+    figures: [spike:hour]
+  - id: write-in-place
+    idea: A worker writes its output to a shared name as it goes and marks the task done at the end.
+    whyWrong: A second run of the same task, or a crash midway, leaves a mixed or half-written file, and a player can read it.
+    counterexample: A slow worker and its replacement both write the same piece.
+    probe: Two workers end up running the same piece. What is in the file, and what does the video list say?
+    figures: [duplicate:runs]
+  - id: worker-sends
+    idea: The worker sends the notice to the creator right after it commits.
+    whyWrong: A crash between the commit and the send loses the notice for ever, and a retry of the task could send it twice.
+    counterexample: The machine is reclaimed a moment after the last commit.
+    probe: A worker commits the last piece and the machine is reclaimed before it sends anything. What does the creator see, and what tells you?
+    figures: [done]
+hints:
+  - level: 1
+    text: Which is bigger for this system, the bytes or the machine time? How much machine time is one video?
+    when: They size storage and requests and skip the encoding work.
+  - level: 2
+    text: One in a hundred tasks is lost. If a video is one job, how often is a video affected?
+    when: They treat a video as a single unit of work.
+  - level: 3
+    text: A task runs twice by accident. What would make the second run harmless?
+    when: They retry tasks without saying what a repeat does.
+  - level: 4
+    text: Who is waiting on the first version, and who is waiting on the other five?
+    when: They give all work the same place in line.
+  - level: 5
+    text: Where could the notice be recorded so that it can never be lost, and never sent for work that did not finish?
+    when: They send the notice from the worker.
+deepDives:
+  - question: A worker is lost halfway through a piece of a video. How is the work recovered, and what stops a repeat from making a mess?
+    goodAnswer: 'Works out that with {{task_fail_pct}} of tasks lost and {{tasks_per_video}} for each video, {{any_fail_share}} of videos meet a loss, and restarting a whole video would add up to {{redo_extra_pct}} of work. Cuts the video into pieces of {{segment_s}}. Each task has a fixed output name from the video, version and piece, and is done only when a commit row with a unique key exists. A worker keeps a task by a lease of {{lease_s}} on the queue, renewed by a heartbeat to the queue. A silent worker loses it and the task returns to its queue. Each run writes its own file named by its try number, and the unique commit key keeps one row, which names the file players read; files with no row are deleted later. Says a too short lease causes wasted double runs and a too long one delays a retry, which for a first-version piece gives {{retry_ready_s}} against the {{first_target_s}} target. A task that keeps failing is counted and parked for a person.'
+    push: A worker finishes writing its file and then stalls for a minute before it commits. Meanwhile the replacement writes and commits. Then the first worker wakes and tries to commit too. What is in the store, what does each worker hear, and which file does a player get?
+    figures: [restart-cost, task-states, duplicate]
+  - question: A spike arrives. How do you keep the first version inside its target, and what is late instead?
+    goodAnswer: 'Shows that a spike asks for {{peak_cores}} against a cap of {{max_fleet_cores}}, with {{scale_lag_s}} before new machines help. One shared line builds {{fifo_backlog}} and a new upload waits {{fifo_wait_s}} against {{first_budget_s}} of budget. Puts first versions on their own queue that every worker checks first, since their work in a spike is {{first_peak_cores}}, far under the {{baseline_cores}} running. The other versions fall behind by {{gap_cores}} and catch up in {{drain_s}} after the spike. Autoscaling reads both queue depths and follows with a cool-down. Names the risks: the cap, the start-up lag, and the other queue being starved if first-version work ever outgrows the fleet, with an alarm on the age of its oldest task and a fixed order for shedding load.'
+    push: The spike lasts three hours and not one. What happens to the other versions, to the creators waiting on them, and to the first versions?
+    figures: [waits, shared-line, spike, first-clock]
+  - question: How is a video published only when its pieces are finished, and how is the creator told exactly once?
+    goodAnswer: 'The list a player reads is built only from commit rows, so a piece appears only when fully written. When the last first-version piece commits, the same transaction publishes the first list and writes an event row, an outbox, so neither exists without the other. The notifier reads events, sends, and marks each sent by video and stage. A crash between sending and marking means the next pass finds the event unmarked and sends again; marking cannot stop that, so the key is passed to the push and email services, which drop a repeat where they can. Marks catch an event read again after it was sent, and workers claim events so two do not send one. A slow push never affects the page, which reads the real state. Marked events are removed with the task rows after the keep period.'
+    push: The notifier sends the push, then its machine dies before it marks the event. What does the creator see, and what does the next notifier do?
+    figures: [done, dedupe]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: 'The other versions in a long spike, then the first-version time if tasks run long, then the state store, then raw storage as keep days grow, then the notifier. For each, says how it would be seen and what to do.'
+  - question: Which versions would you skip for a very short clip?
+    goodAnswer: The planner chooses the versions for each video at planning time, so a short clip gets fewer tasks and a smaller plan. Nothing else changes.
+  - question: How would you cut cost without hurting first versions?
+    goodAnswer: Run the other versions on cheaper machines that can be reclaimed, since a lost task costs only a piece, and keep the first versions on reliable ones.
+  - question: What changes with several regions?
+    goodAnswer: Encode near where the raw file lands, keep each video entirely in one region, and send events to one notifier per region. Spikes then have to be handled in each region.
+rubric:
+  - dimension: requirements
+    strong: Asks how many uploads, how long a video is, what the creator must see and when, how bad a spike is, and what fails. States what is left out.
+    weak: Draws a queue and workers before asking about video length or the target for the first version.
+  - dimension: estimation
+    strong: Works out core-seconds for a video and the cores a spike asks for, sizes the fleet with headroom, and notes the cap and the start-up lag.
+    weak: Counts requests and bytes only, and never works out the machine time.
+  - dimension: architecture
+    strong: Planner, small tasks, two queues, encoders, a task state store, an autoscaler and a notifier. Walks an upload and a lost worker through every part.
+    weak: One queue and a pool of workers, with no state for what is finished.
+  - dimension: deepDive
+    strong: Small tasks with committed outputs, a unique commit key, a bounded hold on a task, and a parked task. Two queues with the numbers that justify them. An event written in the commit transaction.
+    weak: Says retry on failure, or autoscale for a spike, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as later other versions, a rare second notice, and more rows to keep. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, and cannot say what would break first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a monologue with no check-in. The board and the talk drift apart.
+neverReveal:
+  - checkpoint
+  - lease
+  - heartbeat
+  - idempotent
+  - priority lane
+  - outbox
+  - poison task
+safeWords:
+  - {for: checkpoint, say: progress saved partway through}
+  - {for: lease, say: how long a worker may hold a task}
+  - {for: heartbeat, say: a worker saying it is still alive}
+  - {for: idempotent, say: harmless to repeat}
+  - {for: priority lane, say: a way for first versions to go ahead}
+  - {for: outbox, say: an event written together with the data it describes}
+  - {for: poison task, say: a task that fails every time}
+interviewerNotes: >-
+  Most candidates draw a queue and workers and say they will autoscale. The round is about three moments. A worker is lost partway: push until a repeat of the same task is harmless and the cost of a loss is one piece. A spike arrives: ask for the numbers before the design, and see whether they notice that waiting depends on who is in line, not only on how many machines. And the notice to the creator: see whether it can be lost or doubled. Leave time for what is late and what breaks first. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with one video and one worker, and count the work. A video is a great deal of machine time, so the work is spread over many machines, and machines are lost, so the work is cut into small pieces whose results are saved one by one. Next, a spike: there is more work than we are allowed to buy, so someone waits, and the sensible someone is whoever is not being waited for. Last, telling the creator: the notice has to be recorded where the work is recorded, or it can be lost.
+  prerequisites:
+    - What a queue gives you when work can wait
+    - That a machine can disappear at any time
+    - What a unique key in a database refuses
+    - What a database transaction guarantees
+  analogies:
+    - A print shop with a rush counter. Small jobs for waiting customers go through a short line, and big orders for later go through another.
+    - A relay of runners who each hand in a signed slip. A runner who vanishes is replaced, and a second slip for the same leg is refused.
+  lesson:
+    - ask: One creator uploads a video. What does each part do with it until a first version can play?
+      goal: Names uploading in parts, a fast first version, the other versions later, recovering a lost step and telling the creator, and follows the upload part by part, the gateway keeping the parts in the raw store, the planner deciding the work and queuing the first pieces, and encoders reading only their piece and saving the result.
+      figures: [diagram:start]
+    - ask: What does the pipeline have to keep exactly about each video and each piece of work?
+      goal: Keeps a row per video with its state and the pieces left, and a row per task with its piece and its tries, all written in one transaction with the video, so a video never exists without its plan.
+      figures: [diagram:data]
+    - ask: How much machine time is one video, and what does a spike ask for?
+      goal: Works out the core-seconds for a video and the cores a spike asks for, sizes the fleet with headroom, and sees the spike is above the cap, so no amount of adding machines closes the gap and someone has to wait.
+      figures: [diagram:data, cores]
+    - ask: About one task in a hundred loses its machine. How do you cut the work so that a loss is cheap?
+      goal: Cuts a video into small tasks with fixed output names and a record of each finished piece whose key is unique, and says why a task run twice is harmless, since each run writes its own file and the second record is refused, so exactly one file is named and a loss costs one piece.
+      figures: [diagram:steps, restart-cost, task-states, schema, duplicate]
+    - ask: A spike starts and new machines take minutes. Who should wait?
+      goal: Shows with numbers that one shared line misses the first-version target, and serves first versions ahead of the other versions, which fall behind and catch up later, because first-version work fits inside the machines already running.
+      figures: [diagram:lanes, waits, shared-line, spike]
+    - ask: The spike asks for more than you can buy. What adds and removes machines, and what are its limits?
+      goal: Scales on how long the lines are up to the cap, names the start-up lag and the cap, says what waits when they bite, and removes a machine only after it finishes the piece it holds, so scaling down loses no work.
+      figures: [diagram:scale, first-clock, scale-down]
+    - ask: When is a video finished, and how does the creator find out exactly once?
+      goal: Publishes only committed pieces, writes the event in the same transaction as the commit so both exist or neither, drops a repeated notice by its key, and says the page shows the real state even when the push service says nothing.
+      figures: [diagram:told, done, dedupe, push-silent]
+    - ask: Walk one upload through every part, then a worker that stops.
+      goal: Walks the upload, the first version, the other versions and a lost worker hop by hop, and says nobody has to notice a loss, since a task not kept alive goes back in line by itself.
+      figures: [diagram:told, upload, first, ladder, dies]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names the other versions in a long spike, the first-version time, the state store and the notifier, with a signal for each, and says a planner that stops before queuing or a state store that is down delays work but loses none.
+      figures: [diagram:data, sweep, store-down]
+  practiceVariants:
+    - change: Videos are live streams cut into pieces as they arrive.
+      teaches: Why pieces must be made in time order, and how the first version becomes the only version that matters.
+    - change: Creators pay for faster processing.
+      teaches: A third queue and the order workers look in, and why starvation needs an alarm.
+    - change: Machines are cheaper but may be reclaimed at any moment.
+      teaches: Why small tasks with committed outputs make cheap machines safe to use.

@@ -1,0 +1,229 @@
+<section step="1">
+<p>A billing system looks like a loop that charges each customer once a month, and that loop is the trap. The hard parts are that money is taken exactly once however often anything is retried, that a bill always matches the plan the customer was on, and that millions of renewals bunch up on a few days. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many paying subscriptions are there, and are they monthly or yearly?</p><p><b>Interviewer:</b> About {{subs}}, and {{yearly_pct}} of them are billed yearly.</p></div>
+<div class="talk"><p><b>You:</b> When does a renewal fall due?</p><p><b>Interviewer:</b> On the anniversary of the start. Many monthly customers started on the first of a month, so renewals bunch.</p></div>
+<div class="talk"><p><b>You:</b> What happens on a plan change?</p><p><b>Interviewer:</b> Upgrades and downgrades take effect at once. The customer pays, or is credited, for the unused part of the period.</p></div>
+<div class="talk"><p><b>You:</b> How do trials and discount codes work?</p><p><b>Interviewer:</b> A trial needs no charge until it ends. A code lowers the price for a set number of periods.</p></div>
+<div class="talk"><p><b>You:</b> Who takes the money?</p><p><b>Interviewer:</b> We have a payment system. It charges cards, answers pending when it is slow, and makes a retried call with the same key safe. Card details never reach billing.</p></div>
+<div class="talk"><p><b>You:</b> What if a payment fails, and what does accounting need?</p><p><b>Interviewer:</b> Retry on a schedule, tell the customer, and cancel at the end. Accounting needs an invoice for each charge, kept for years, and a feed of money events.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do seven things:</p>
+<ul>
+<li>Create a subscription with a plan, an optional trial and an optional code.</li>
+<li>Track when each period renews.</li>
+<li>Charge each period once.</li>
+<li>Prorate a plan change.</li>
+<li>Retry failed payments, and tell the customer.</li>
+<li>Make and keep an invoice for each charge.</li>
+<li>Feed money events to accounting.</li>
+</ul>
+<p>And it keeps four promises:</p>
+<ul>
+<li><b>Never twice.</b> One charge for one period, whatever fails or is retried.</li>
+<li><b>Matches the plan.</b> An invoice shows the price in force for the days it covers, even if the plan changes later.</li>
+<li><b>Late, never lost.</b> A run that did not happen is picked up later.</li>
+<li><b>Kept.</b> Invoices live for the retention period.</li>
+</ul>
+<p>We leave out tax rules by country, pricing based on usage, refunds and disputes, the pricing page, and currency conversion.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>An average day brings {{avg_renewals_day}}, which is {{avg_renewals_s}}. That is nothing. But renewals bunch: the busiest day has {{peak_day_renewals}}, and half of those fall due in one hour, which is {{peak_charge_rps}}. {{fig:load}} draws the rates to scale next to what the payment system takes. It can take {{pay_rate}}, we plan to use {{target_util}} of that, so we send at most {{charge_budget}}. That is {{budget_headroom}} the busiest hour, so the plan holds on average, but not by a wide margin: bursts inside the hour are smoothed by queueing charge rows for the workers, not by sending faster.</p>
+<figure data-figure="load"></figure>
+<p>Two consequences follow. A single nightly job that charges in a loop at {{serial_rate}} needs {{serial_hours}} for the busiest day, so it can never finish before the next run starts. We need many workers sharing the load. Each holds {{worker_conc}} in flight and a call takes about {{charge_latency_s}}, so each makes {{worker_rate}}, and the fleet needs {{workers}}, one of them spare. At the plan rate the whole busiest day drains in {{drain_s}}, so a late start still catches up within the day.</p>
+<p>Storage is not the hard part. An average year makes {{invoices_year}} a year, and over {{retention_years}} the rows come to {{invoice_db_bytes}} while the invoice files come to {{pdf_total_bytes}}. Files go to cheap object storage, and rows are read by key.</p>
+
+<h3>The API</h3>
+<p>Four calls do the work. Each one that changes something carries a request key, so a retried tap makes one change.</p>
+<pre><code>POST /v1/subscriptions
+  body:    plan, discount code (optional), trial (optional)
+  returns: 201 with the subscription and its first period</code></pre>
+<pre><code>POST /v1/subscriptions/:id/plan
+  body:    new plan
+  returns: the invoice lines made, and any amount due</code></pre>
+<pre><code>DELETE /v1/subscriptions/:id
+  returns: 204, effective at the end of the paid period</code></pre>
+<pre><code>GET /v1/invoices/:id
+  returns: the invoice with its lines, and a link to its file</code></pre>
+<p class="note">There is no call that charges. Charging happens only because a period became due, so no caller can make a second charge.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables of one subscription's life. The <code>subscriptions</code> row never holds a price. Every price a subscription has had is a row in <code>plan_versions</code>, added and never edited. Each <code>periods</code> row points at the price in force for it. Each <code>charges</code> row stands for one attempt to be paid for one subscription and period, from one cause: the renewal, or a plan change. The three together are unique, so a change's charge never clashes with the period's renewal. An invoice has lines, and each line keeps the amount it was made at, so a later change cannot reach back into it. A monthly subscription that started on the thirty-first renews on the last day of shorter months, and the period row stores the exact end day, so there is no date arithmetic at read time. The next period's row is made only on the day it starts, by the scheduler, with the price in force that day, so a change made in the period before is charged at its new price from the next renewal.</p>
+<figure data-figure="schema"></figure><p>{{fig:schema-money}} adds the money side: each charge attempt, and the bill with its lines.</p><figure data-figure="schema-money"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the customer. The billing API changes subscriptions and nothing else. A renewal scheduler finds periods that are due and makes a charge row for each. Charge workers claim those rows and call the payment system. Everything runs against one subscription store, which holds subscriptions, prices, periods and charge rows, so one transaction can change several of them together. Every outcome is written in the same transaction as the change that caused it, and goes out on an outcome log. The invoice builder, the notifier and the accounting export each read that log. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Starting a subscription</h3>
+<p>{{fig:start-sub}} shows creation. The API checks the code, then writes the subscription, its first price and its first period in one transaction. The period is due when the trial ends, or now if there is no trial. Only a subscription with no trial gets charged straight away, by the same path as a renewal. A trial that ends is just a period that falls due later.</p>
+<figure data-figure="start-sub"></figure>
+
+<h3>Renewing a period</h3>
+<p>This is the path that carries the load, and {{fig:renew}} walks it. Notice that the scheduler never charges: it only makes rows and tells workers there is work. The worker claims a row, charges with a key, and records the result together with the outcome event. The invoice builder and the notifier see the same event, so neither depends on the other.</p>
+<figure data-figure="renew"></figure>
+
+<h3>Changing plan</h3>
+<p>{{fig:change}} shows a change. One transaction ends the current price, starts the new one and writes the invoice lines. The customer is on the new plan at once. Only when the lines add up to money due does a charge follow, and it is a charge row of its own, sent like any renewal.</p>
+<figure data-figure="change"></figure>
+
+<h3>A payment that is declined</h3>
+<p>{{fig:failure}} shows a failure. The decline is recorded with the time of the next try, and the customer is told. The scheduler later finds charge rows whose next try has come, the same way it finds renewals. After the last try, the subscription is cancelled and the customer is told again.</p>
+<figure data-figure="failure"></figure>
+
+<h3>Cancelling</h3>
+<p>A cancel takes effect at the end of the paid period, and {{fig:cancel}} shows it, and what the end day brings. The API marks the subscription to end on its period's end day, in one transaction, and nothing is charged or refunded. On that day the scheduler finds the period as it finds any renewal, sees the mark, and moves the subscription to cancelled with its event, making no next period and no charge row. With no row, no worker can charge it.</p>
+<figure data-figure="cancel"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Charging exactly once. Changing plan while invoices stay true. And what happens when a payment fails.</p>
+
+<h3>Charging exactly once</h3>
+<p>Every period must be charged once. Yet workers crash, claims lapse, messages repeat and the payment system sometimes answers pending. At {{peak_charge_rps}} in the busiest hour, a rare race happens many times a day. {{fig:same-period}} shows the simplest bad case: two workers reach for the same renewal.</p>
+<figure data-figure="same-period"></figure>
+
+<h4>Option 1: check, then charge</h4>
+<p>Read whether the period is charged, and if not, charge it. It looks right and fails the moment two workers read at once: both see not charged, both charge. A retry after a lost answer does the same.</p>
+
+<h4>Option 2: a lock in a cache</h4>
+<p>Take a lock named for the period before charging. It is quick, but the lock lives outside the store that holds the truth. A failover can lose it, and a lock with a time limit can run out while a slow call is still in flight. Either way a second worker charges.</p>
+
+<h4>Option 3: one row for the period, and one key for the charge</h4>
+<p>The scheduler inserts a charge row for each subscription and period, and the pair is unique, so a second insert is refused. A worker claims a row for a short time, a little longer than the {{charge_timeout_s}} it waits for an answer. It then charges with a key that names the attempt: the subscription, the period, and the try number. The payment system gives the same answer to the same key. So there are two guards. The row stops two attempts being made. The key stops one attempt being charged twice, even if a claim lapses and a second worker sends the same call. {{fig:charge-states}} shows the life of a row.</p>
+<figure data-figure="charge-states"></figure>
+<p>The result is recorded together with the outcome event in one transaction, so a paid row without its event, or an event without its row, cannot exist. A relay then copies new events to the outcome log. A consumer may see an event twice, so the invoice builder keeps one invoice for each charge row, and the notifier and the export skip an event id they have already handled.</p>
+
+<figure id="charge-options"><table class="compare">
+<thead><tr><th>Check, then charge</th><th>A lock in a cache</th><th class="picked">A unique row and a key per attempt<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td><ul><li>Fast</li><li>Expiry comes built in</li></ul></td><td class="picked"><ul><li>A second row is refused by the store</li><li>A repeated call returns the first answer</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Two workers both pass the check</li><li>A retry charges again</li></ul></td><td><ul><li>A failover loses the lock</li><li>The lock can run out mid-call</li></ul></td><td class="picked"><ul><li>Needs a recovery job for unknown answers</li><li>Relies on the payment system keeping keys</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a period from being charged twice</figcaption></figure>
+<p>{{fig:charge-options}} compares them. <b>We choose the unique row with a key for each attempt</b>, because the store that holds the truth refuses the second row, and the payment system refuses the second charge. Neither guard needs a timer to be right.</p>
+<div class="talk"><p><b>Interviewer:</b> A worker dies just after the card was charged, before it recorded the result. What now?</p><p><b>You:</b> {{fig:crash}} shows it. The row stays claimed. When the claim runs out, the scheduler finds the old claim and sends it to a worker. The worker does not charge again. It asks the payment system about the attempt by its key, hears already approved, and records that result.</p></div>
+<figure data-figure="crash"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A claim lapses while a call is in flight.</b> A second worker sends the same attempt with the same key and gets the first answer, so the card is charged once. This is why the claim is longer than the wait for an answer.</li>
+<li><b>Many charges are in doubt at once.</b> If the payment system stops answering, every worker's slots fill with calls that get no answer: {{in_doubt}} at once, and that many more after each timeout while it stays silent. The recovery job asks about each by key. A charge the payment system has no record of never arrived, so the job sends it again with the same key, which is safe. Any other answer is recorded as it is.</li>
+<li><b>The payment system forgets keys after a time.</b> Recovery must run well inside that time, and we keep an alert on the age of the oldest unknown row.</li>
+<li><b>The relay or a consumer repeats an event.</b> Invoices are unique for each charge row, and the other consumers skip an event id they have seen.</li>
+</ul>
+
+<h3>Changing plan, and invoices that match</h3>
+<p>A customer on one plan asks for another halfway through a period. The invoice must show what they were charged for each stretch of days. Each day-count and price must still be readable years later, when the plan has changed again. An average day brings {{change_day}} like this, from {{change_pct}} of customers each month.</p>
+
+<h4>Option 1: change at the next renewal</h4>
+<p>Nothing is prorated, and nothing is wrong on an invoice. But the customer asked for the change now, and the interviewer promised it takes effect at once.</p>
+
+<h4>Option 2: edit the subscription and recompute</h4>
+<p>Store the current plan on the subscription and change it in place. It is easy, but old invoices are built from the current plan, so a bill from last year changes when the plan does. It no longer matches the plan the customer was on.</p>
+
+<h4>Option 3: versioned prices, with lines for the change</h4>
+<p>A change closes the current price row and opens a new one, in one transaction. It writes two lines on an invoice: the unused part of the old plan handed back, and the rest of the period on the new plan. {{fig:upgrade}} works one through. The credit is the old price times the unused share of the period. The charge is the new price times the same share. The net is their difference. If the net is negative, as in a downgrade, it is carried as a credit on the next renewal invoice, and nothing is refunded. Amounts are whole units of the smallest coin, each line is rounded on its own, and the total is the sum of the lines, so an invoice always adds up. Several changes in one period each close and open a price from their own day.</p>
+<figure data-figure="upgrade"></figure>
+
+<figure id="change-options"><table class="compare">
+<thead><tr><th>Change at the next renewal</th><th>Edit in place, recompute</th><th class="picked">Versioned prices and lines<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No proration at all</li></ul></td><td><ul><li>One row to change</li></ul></td><td class="picked"><ul><li>Effective at once</li><li>Old invoices never change</li><li>Any date can be rebuilt</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The customer waits up to a period</li></ul></td><td><ul><li>An old invoice changes with the plan</li><li>History is lost</li></ul></td><td class="picked"><ul><li>More rows to write</li><li>A change inside a renewal must be ordered</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to handle a plan change</figcaption></figure>
+<p>{{fig:change-options}} compares them. <b>We choose versioned prices with lines</b>, because the invoice is then a record of what was true, not a view of what is true now.</p>
+<div class="talk"><p><b>Interviewer:</b> The change lands in the middle of the renewal. Which price is charged?</p><p><b>You:</b> {{fig:race}} shows it. Of the {{change_day}}, only {{change_collisions_day}} fall inside the {{renew_window_s}} a renewal is being worked on. A change that commits before the scheduler makes the period gets the new price. A change that arrives while the period's charge row is claimed holds no lock across the payment call. Its transaction sees the claim, saves the change as pending on the subscription, and answers that it is being applied. The transaction that records the charge's result also applies any pending change, prorating from the price stored on the period, so the change lands after the charge. If the claim lapses with no result, the recovery job's record does the same. The invoice is built from the price stored on the period, not from the subscription's current plan, so the later change cannot rewrite it.</p></div>
+<figure data-figure="race"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The change waits on a charge.</b> It sits pending until the charge's result is recorded, at most a claim's length, a little over {{charge_timeout_s}}, or until recovery records it after a crash. It happens a couple of times a day, so we accept it. The customer's page says the change is being applied.</li>
+<li><b>A change during a trial.</b> Nothing has been paid for the days left, so no lines are written: the same transaction points the waiting first period at the new price, and the trial's end charges that.</li>
+<li><b>A discount code ends mid-change.</b> The discount is its own line on each invoice it covers, so it is prorated like any other amount.</li>
+<li><b>The invoice builder is behind.</b> It reads the price from the period row, so a late build still makes the right invoice. Watch the number of paid periods that have no invoice.</li>
+</ul>
+
+<h3>When a payment fails</h3>
+<p>A card is declined. Renewals on an average day give {{first_fail_per_day}} on the first try, from {{decline_pct}} of first attempts. Most are soft: no funds today, a bank that says try later. Some are hard: a closed card that will never work. The system must try again at the right times, stop at the right moment, and tell the customer without burying them.</p>
+
+<h4>Option 1: retry every day for ever</h4>
+<p>Simple, but it never ends. A closed card is charged against every day, the bank sees a stream of refusals, and the customer is never told to fix anything.</p>
+
+<h4>Option 2: retry only when the customer next logs in</h4>
+<p>Cheap on the payment system. But money is only asked for when the customer happens to show up, and many never do.</p>
+
+<h4>Option 3: a timed schedule with rules for the answer</h4>
+<p>Retry up to {{retry_attempts}} after the first failure, each one spaced further from the last, over days. A hard decline stops the retries at once, since that card will never work. The customer is asked for a new card, and the subscription is cancelled at the schedule's end unless one arrives. Each retry recovers about {{retry_recover_pct}} of what is still unpaid, so the schedule shrinks the pile step by step, as {{fig:unpaid}} shows, and ends with {{involuntary_cancel_day}}. The customer is told twice, at the first failure and at the cancel, which makes {{dunning_emails_day}}, not one for every retry. While retries run, the subscription is past due and the customer keeps their access. {{fig:sub-states}} shows the states.</p>
+<figure data-figure="unpaid"></figure>
+<figure data-figure="sub-states"></figure>
+
+<figure id="retry-options"><table class="compare">
+<thead><tr><th>Retry every day for ever</th><th>Retry at the next login</th><th class="picked">A timed schedule, stop on a hard decline<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li></ul></td><td><ul><li>No load on payments</li></ul></td><td class="picked"><ul><li>Recovers many renewals</li><li>Ends, and the customer knows when</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Never ends</li><li>Hammers a dead card</li></ul></td><td><ul><li>Money waits on the customer</li><li>No end date</li></ul></td><td class="picked"><ul><li>Needs a schedule and states to keep</li><li>A bank outage looks like mass declines</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to retry a failed payment</figcaption></figure>
+<p>{{fig:retry-options}} compares them. <b>We choose the timed schedule</b>, because it recovers what can be recovered, stops where it is pointless, and tells the customer at two clear moments. The retries, {{retry_charges_day}} in all, are spread over days, and on top of the average load they sit far under the {{charge_budget}} the plan allows.</p>
+<div class="talk"><p><b>Interviewer:</b> The customer pays by hand while a retry is in flight. Do they get charged twice?</p><p><b>You:</b> No. A manual payment takes the same claim on the charge row that a retry takes, so the two cannot both run. If the manual payment finishes first, the row is paid and the scheduler skips it. The key of a retry includes its try number, so a declined answer is never replayed to a new try, and the claim, not the key, is what keeps two attempts apart.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A bank outage looks like mass declines.</b> Every card fails at once and the decline rate leaps far above its usual {{decline_pct}}. Cancels are the harmful step, so a watch on the decline rate pauses them while it is high. Retries carry on, as {{fig:bank-outage}} shows.</li>
+<li><b>A customer fixes their card during the schedule.</b> Updating the card makes an immediate try, taken through the same claim, so it cannot clash with a scheduled one.</li>
+<li><b>The notice is lost.</b> It is sent from the outcome event, which can repeat, so the notifier records each event id it has sent. A lost email is not a lost charge.</li>
+<li><b>Trials add first charges.</b> Trials ending come to {{trial_ends_day}}, and about half become paying, {{trial_charges_day}}, which go through the same scheduler as renewals.</li>
+</ul>
+<figure data-figure="bank-outage"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The payment system's rate at the busiest hour</td><td>Charges per second near the {{pay_rate}} it takes, rising pending answers</td><td>Slow the workers to the plan, and let the rest of the day catch up</td></tr>
+<tr><td>Charges in doubt after a payment outage</td><td>Rows in the unknown state, and the age of the oldest</td><td>Run recovery sooner, and ask by key before anything else</td></tr>
+<tr><td>Mass declines from a bank problem</td><td>Decline rate far above its usual share</td><td>Pause cancels, keep retries going</td></tr>
+<tr><td>The invoice builder behind the outcome log</td><td>Paid periods with no invoice</td><td>Add builders, since each invoice is for one row</td></tr>
+<tr><td>The one subscription store</td><td>Slow claims and slow scheduler scans</td><td>Split it by subscription, keeping a subscription's rows together</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A row and a key for each charge.</b> Two guards and a recovery job, in exchange for never charging twice.</li>
+<li><b>Versioned prices.</b> More rows and lines to write, in exchange for invoices that never change.</li>
+<li><b>A plan change that waits on a charge.</b> A short wait a couple of times a day, in exchange for a clear order.</li>
+<li><b>A timed schedule with notices at two points.</b> Some customers lose a subscription they might have kept, in exchange for an ending the customer can see coming.</li>
+<li><b>Invoices built from events.</b> An invoice can be a little late, but it is always right.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Charges per second against the plan, and the age of the oldest due row.</li>
+<li>Rows in the unknown state, and how long they stay there.</li>
+<li>Decline rate, and recoveries at each retry.</li>
+<li>Outcome log lag, and paid periods with no invoice.</li>
+<li>Total of invoice lines against money that payments says it took.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Tax by country on each invoice line.</li>
+<li>Pricing based on usage, billed in arrears.</li>
+<li>Refunds and disputes as their own lines.</li>
+<li>Splitting the subscription store by subscription.</li>
+</ul>
+</section>

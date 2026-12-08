@@ -1,0 +1,17 @@
+class Solution {
+    public int[] corpFlightBookings(int[][] bookings, int n) {
+        // Index f is flight f. The spare slot n + 1 takes back the seats of bookings that end at flight n.
+        int[] diff = new int[n + 2];
+        for (int[] booking : bookings) {
+            diff[booking[0]] += booking[2];
+            diff[booking[1] + 1] -= booking[2];
+        }
+        int[] answer = new int[n];
+        int total = 0;
+        for (int flight = 1; flight <= n; flight++) {
+            total += diff[flight];
+            answer[flight - 1] = total;
+        }
+        return answer;
+    }
+}

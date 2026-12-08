@@ -1,0 +1,295 @@
+schema: 1
+
+# What the requirements do not answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Is the text plain characters, or do I need fonts, tabs or other encodings?
+    answer: Plain characters. An offset counts the characters of the string, and nothing needs fonts or encodings.
+  - question: Do I draw anything, scroll, or handle key presses?
+    answer: No. The model is only text, cursor and selection. Nothing is shown and no keys are read.
+  - question: Do I read or save files?
+    answer: No files. The document lives in memory.
+  - question: How big can a document be?
+    answer: A few thousand characters at most. Copying the string on each edit is fine.
+  - question: Is there a limit on how many steps are kept?
+    answer: No limit.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two threads on one editor, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the TextEditor class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: TextEditor
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: Editor
+    responsibility: Checks each request, works out the range it covers, builds the edit for it and hands it to the history. A refused request builds nothing.
+  - class: Document
+    responsibility: Holds the text, the cursor and the selection, replaces a range, finds lines, and saves and restores the cursor and selection. It decides nothing.
+  - class: Command
+    responsibility: The shape of one edit, with a way to apply itself and a way to undo itself. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: ReplaceRange
+    responsibility: The one edit that changes text. It remembers the start, the text it removed and the text it put in, so it can swap them back.
+  - class: Batch
+    responsibility: Several edits that count as one. It applies them in order and undoes them in reverse.
+  - class: History
+    responsibility: Runs an edit, records the cursor and selection around it, and moves steps between an undo stack and a redo stack. It never looks inside an edit.
+  - class: Entry
+    responsibility: One recorded step, with the edit and the state before and after it.
+    optional: true
+  - class: Snapshot
+    responsibility: A cursor and a selection, the state that undo and redo put back.
+    optional: true
+  - class: Selection
+    responsibility: A start and an end naming a stretch of text.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: The editor keeps a string, a cursor and a few lists, and every method changes the string and records its own way of reversing.
+    keyInsight: It passes the first stage, which is why people stop here. Every later action brings its own reversing code, and the rules for the cursor are repeated in each.
+    commonMistakes:
+      - Reversing code written separately for each action, so each one forgets something different.
+      - A step recorded before the checks pass.
+  - id: whole-copies
+    name: A copy of the whole document before each step
+    idea: Before every change, push the whole text, cursor and selection on a stack. Undo pops it back.
+    keyInsight: It is correct and simple, and it needs no edit objects. But memory grows with the document times the number of steps, and a step cannot be described, only restored.
+    commonMistakes:
+      - Forgetting to clear the redo copies after a new edit.
+      - Taking the copy for a request that was refused.
+  - id: edits-as-objects
+    name: One edit object that swaps a range, and a history that keeps the state around it
+    strong: true
+    idea: Every change to the text is a start, the text taken out and the text put in. An object holds those and can apply or undo itself. A history runs the objects and records the cursor and selection before and after each one.
+    keyInsight: Insert, delete, cut, paste and change case are all the same move. One class reverses all of them, and a new command is a new object or a batch of existing ones. The history never looks inside, so many edits can be one step.
+    commonMistakes:
+      - Each edit computing its own cursor instead of the history restoring the state.
+      - Replacing matches left to right, so later starts are wrong.
+
+wrongApproaches:
+  - id: class-per-action
+    idea: Write a separate class for insert, delete, cut and paste, each with its own reversing code.
+    whyWrong: They differ only by what they take out and put in, so the swap and the reversing are written four times and drift apart.
+    counterexample: A new action arrives that changes some text in a way nobody planned. How much new reversing code does it need?
+    probe: What does a delete do that an insert does not, once you look at the text it changes?
+    figures: [edits]
+  - id: copy-everything
+    idea: Keep a full copy of the document before every change and restore it to take a change back.
+    whyWrong: Memory grows with the size of the document for every step, and nothing says what a step was.
+    counterexample: A document of a few thousand characters is edited a thousand times. How much do you keep?
+    probe: What exactly does one step need to remember to be taken back?
+    figures: [stacks, insert]
+  - id: document-keeps-stacks
+    idea: Let the document hold its own stacks and decide what is allowed.
+    whyWrong: Storage, rules and order all sit in one class, so a rule change or a new kind of change reopens it.
+    counterexample: A request is refused for a reason. Has anything already been recorded by the time the document finds out?
+    probe: After a refused request, what has changed in your document?
+    figures: [classes:base, insert]
+  - id: restore-text-only
+    idea: Take a change back by restoring the text and leave the cursor and selection where they are.
+    whyWrong: The spec says the cursor and selection come back exactly, and a text-only restore leaves them pointing at the wrong place.
+    counterexample: Type a letter in the middle of a word, move to the end, then take the letter back. Where is the cursor now, and where should it be?
+    probe: What state besides the text does a step change?
+    figures: [insert, classes:undo]
+  - id: lines-as-list
+    idea: Store the document as a list of lines with a position of line and column.
+    whyWrong: Joining and splitting lines becomes a special case in every edit, and a range that spans lines needs its own code.
+    counterexample: Backspace at the start of the second line. What does your code do differently from backspace in the middle of a line?
+    probe: Is a line break a character or a boundary in your model?
+    figures: [classes:base]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: What has to be remembered about an edit so that it can be taken back, and who should hold it?
+    when: They have drawn classes but no plan for reversing a change.
+  - level: 2
+    text: Insert, delete and every other change to the text. Is there one move they all are?
+    when: They have separate code for each kind of change.
+  - level: 3
+    text: Keep what is allowed apart from what is stored. Which class says no, and which class only holds text and cursor?
+    when: Checks and storage are mixed in one class.
+  - level: 4
+    text: Give each change an object that can apply itself and reverse itself, and let one other class keep those objects in order.
+    when: They see the shared move but not where it lives.
+  - level: 5
+    text: Reversing the text is not enough. What else must be put back, and who is best placed to save it?
+    when: Their reversing leaves the cursor in the wrong place.
+
+deepDives:
+  - question: Walk me through backspace at the start of the text, and then at the start of a second line. What has changed after each?
+    goodAnswer: At offset 0 nothing changes and it returns false. At the start of a second line it removes the line break, which is a character like any other, so the two lines join and the cursor moves back one.
+    stage: typing
+    push: >-
+      The document now holds a million characters. What does each backspace cost in your design, and what would you change first?
+    figures: [classes:base]
+  - question: Where do you check that a request is allowed, and what happens to the text and the cursor when it is refused?
+    goodAnswer: In the class that builds the edit, before anything is built. A refused request leaves the text, the cursor and everything else as they were, so there is nothing to put back.
+    stage: typing
+    push: >-
+      A request is refused after the editor has already worked out its range. Show me that nothing it computed has reached the document or the steps.
+    figures: [insert]
+  - question: What does one step remember so it can be taken back, and what does the history add around it?
+    goodAnswer: The step remembers the start, the text it removed and the text it put in, which is enough to swap back. The history records the cursor and selection before and after, so the step deals with text only.
+    stage: undo
+    push: >-
+      Undo puts the cursor back where it was. Where did that cursor come from, and what if an edit moved it somewhere the step itself doesn't know?
+    figures: [insert, stacks]
+  - question: After an undo you type something new. What happens to redo, and what if the new request is refused?
+    goodAnswer: A new edit that works clears the redo steps, because that future is gone. A refused edit builds nothing and reaches nothing, so the redo steps stay.
+    stage: undo
+    push: >-
+      Two undos, then a refused insert, then redo. What does redo give back, and why?
+    figures: [stacks]
+  - question: What do typing, backspace and cut do over a selection, and how many different edits did you need for that?
+    goodAnswer: Each replaces the selected range, with the new text, or with nothing. No new edit was needed, only a different range, which the editor works out from the selection or the cursor.
+    stage: selection
+    push: >-
+      A selection runs across a line break and the person types one letter. How many lines are left, and did any code need to know about lines?
+    figures: [edits, selection]
+  - question: Replace all matches three places with a longer text, then one undo. Why do you apply the edits in the order you do?
+    goodAnswer: Right to left, so changing a later place never moves an earlier start. The edits sit in one batch, which undoes them in reverse, so a single undo takes back every match.
+    stage: commands
+    push: >-
+      You replace with a shorter text instead. Does the order still matter, and which test would show it?
+    figures: [rightleft, classes:commands]
+  - question: Two threads use one editor, one typing and one calling undo. What goes wrong and how would you protect it?
+    goodAnswer: An edit built from a stale cursor remembers the wrong removed text, and a later undo corrupts the document. One lock on the editor around every method, readers included, makes each request one step.
+    stage: undo
+    push: >-
+      Your lock covers every method, readers included. Why do the readers need it, if they change nothing?
+    figures: [insert]
+
+followUps:
+  - question: Typing a word letter by letter makes one undo for each letter. How do you make one undo take back the word?
+    goodAnswer: The history decides when a new edit joins the last step, for example when it starts where the last ended. The step keeps the state from before the first letter, so undo still restores the exact state. The commands do not change.
+    twist: typing-groups
+    figures: [stacks, classes:undo]
+  - question: Users want several cursors, each typing at once. How would you support that?
+    goodAnswer: The cursor and selection become lists, and one keystroke builds one batch with an edit for each place, so it is one step. Edits at earlier offsets move later cursors, so apply from the last place to the first and set every cursor after.
+    twist: multiple-cursors
+    figures: [rightleft]
+  - question: Add a command that selects the next match after the cursor. What does it touch?
+    goodAnswer: Only the selection, so it builds no edit and makes no step, like select. It reuses the search that replace all uses.
+    twist: find-next
+    figures: [selection, rightleft]
+  - question: The cursor should be shown as a line and a column, and a person can jump to one. Where does that go?
+    goodAnswer: The offset stays the one real position. A conversion between offset and line and column lives in the document, which already finds lines, and nothing in the edits or the stacks changes.
+    twist: line-and-column
+    figures: [classes:base]
+  - question: New commands keep arriving. What does adding one cost?
+    goodAnswer: One class with apply and undo, or a batch of existing ones, plus one method on the editor that checks and builds it. The stacks never change and a command of several edits is one step.
+    twist: new-commands
+    figures: [edits, classes:commands]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused request leaves no step, undo restores text and cursor exactly, and a new edit clears the redo steps. Each guards a rule that is easy to break silently.
+    figures: [stacks, insert]
+
+rubric:
+  - dimension: modelling
+    strong: Sees every change as one replaced range, keeps checks, storage and order in separate classes, and keeps the cursor and selection out of the edits.
+    weak: A class for each action with its own reversing code, or one class that stores text, checks requests and keeps the stacks.
+  - dimension: extensibility
+    strong: A new command is a new object or a batch of old ones, the stacks never change, and they can say which classes stay untouched.
+    weak: Each new action edits the stacks and the way requests are checked.
+  - dimension: correctness
+    strong: Refused requests change nothing and make no step, undo restores text, cursor and selection exactly, and a new edit clears the redo steps.
+    weak: A step for a request that did nothing, a cursor left in the wrong place after undo, or later matches shifted by a longer replacement.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, a file each where the language allows it, one place for each rule, and answers of false or 0 instead of exceptions.
+    weak: Long methods with the same swap copied in each, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what the text and the cursor are first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about drawing and fonts nobody asked for while typing is unbuilt.
+
+# The pattern's helpers, the reference's classes, and the later stages and twists words: those unlock when the room shows them.
+neverReveal:
+  - memento
+  - composite
+  - inverse
+  - ReplaceRange
+  - Batch
+  - Snapshot
+  - History
+  - Entry
+  - upper
+  - column
+  - group
+safeWords:
+  - {for: "memento", say: "a saved copy of the state from before a step"}
+  - {for: "composite", say: "several edits kept as one step"}
+  - {for: "inverse", say: "the swap that takes an edit back"}
+  - {for: "ReplaceRange", say: "the one edit that swaps a stretch of text"}
+  - {for: "Batch", say: "a list of edits kept as one step"}
+  - {for: "Snapshot", say: "the cursor and selection kept around a step"}
+  - {for: "History", say: "the part that keeps the steps"}
+  - {for: "Entry", say: "one kept step"}
+  - {for: "upper", say: "changing the case of the selection"}
+  - {for: "column", say: "a place along a line"}
+  - {for: "group", say: "making several edits count as one"}
+
+interviewerNotes: >-
+  The marks are in three places: whether every change is seen as one replaced range, whether a refused request is kept out of the steps, and whether the cursor and selection come back with the text. Most candidates start with a class for each action and a copy of the whole text; let them say it, then ask how much memory a thousand steps take and what a delete does that an insert does not. In an implementation round keep to the stage that is open, and when a stage's tests pass give the next stage in a sentence or two. Save time for the twists: grouping typing shows whether the stacks are one small class, and several cursors show whether a batch of edits is really one step. If their code passes but each action has its own reversing code, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from what has to be true for a change to be taken back. Typing, deleting, cutting and pasting look different to a user, but each one takes some text out and puts some text in at a place. If one object remembers the place, the text it took out and the text it put in, it can swap them back, and every action is that one object. The text is not the only thing a step changes, so a second part records the cursor and selection around each step and puts them back. Keep the checks in a third part, so a refused request never makes a step. Many edits that must count as one are just a list of these objects, undone in reverse.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it to do part of the work
+    - Two stacks, and what moving an item from one to the other means
+  analogies:
+    - A pencil edit with an eraser note. Each note says where, what was rubbed out and what was written, so any note can be reversed alone.
+    - A film editor keeps each cut as a note with the frames before and after, and reverses a scene by reading the notes backwards.
+  lesson:
+    - ask: >-
+        Type one letter after the a in abc so that it can be taken back. Follow that one call through the classes.
+      goal: >-
+        Checks the text is not empty before anything is built, works out the range, builds an edit that remembers the text it removed and the text it put in, and hands it on to be kept with the cursor and selection around it.
+      figures: [insert]
+    - ask: >-
+        Open the part that checks requests. Backspace at the very start of the text, then at the start of a second line. What has changed after each?
+      goal: >-
+        Says the first is refused and changes nothing, builds no edit and keeps no step, and the second removes the line break, so the two lines join and the cursor moves back one.
+      figures: [insert]
+    - ask: >-
+        Open the document. What does it hold, and is a line break a character or a boundary?
+      goal: >-
+        Keeps the text as one string and the cursor as an offset into it, with a line break a character like any other, so lines are found by reading the string, and decides nothing itself.
+      figures: [insert]
+    - ask: >-
+        Typing, deleting, cutting and pasting look different. What does each one take out and put in?
+      goal: >-
+        Says each one takes some text out and puts some text in at a start, so every edit is the same small object.
+      figures: [edits]
+    - ask: >-
+        Undo and redo can now be asked for. What did that change touch, and what does a kept step hold?
+      goal: >-
+        Adds a part that keeps the steps and records the cursor and selection around each, leaves the edits and the checks alone, and has the step hold the edit with the state from before and after.
+      figures: [classes:undo, stacks]
+    - ask: >-
+        Two inserts, an undo, then a new insert. What is on each stack after each?
+      goal: >-
+        Moves the top step across on undo, and empties the redo stack when a new edit works, but not when one is refused.
+      figures: [stacks]
+    - ask: >-
+        Selection and the clipboard can now be used. What did that change touch, and what can the selection be?
+      goal: >-
+        Adds a selection to the document and a clipboard to the editor, says a good select starts it, a move or edit that works ends it, a bad range is refused, and typing over it replaces that stretch.
+      figures: [classes:selection, selection]
+    - ask: >-
+        Replace every match of a word, and take it all back with one undo. In what order do the edits go?
+      goal: >-
+        Finds every start first, applies the edits from the last start to the first, and keeps them as one step that undoes in reverse.
+      figures: [classes:commands, rightleft]
+  practiceVariants:
+    - change: Typing a word letter by letter is one undo.
+      teaches: The stacks, not the edits, decide what counts as one step.
+    - change: Several cursors type at once.
+      teaches: One keystroke is a batch of edits applied from the last place to the first.
+    - change: Selecting the next match of a word.
+      teaches: A command that changes only the selection makes no step and reuses the search.

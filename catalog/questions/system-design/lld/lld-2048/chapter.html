@@ -1,0 +1,225 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>The 2048 game looks like a puzzle question, but it is a question about one small rule done many times. Every move is the same job, sliding a line of numbers, applied to rows or columns in some order. The marks go to the person who finds that job, makes it one place, and keeps the grid and the directions out of it.</p>
+<p formats="classic">The prompt is only "Design the 2048 game." Nothing below is on the table until you ask. Ask first about the rules that change the classes: how merging works, and who decides where a new tile goes.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How big is the grid, and what if the size makes no sense?</p><p><b>Interviewer:</b> Square, numbered from 0 at the top left. Sizes from 2 to 8 are allowed, and any other size means 4. A cell off the grid reads as empty.</p></div>
+<div class="talk"><p><b>You:</b> What values may a tile have, and how do tiles get on the grid?</p><p><b>Interviewer:</b> Powers of two from 2 to 65536, put there by set_tile. Zero clears a cell. Anything else is refused and changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> In what order do merges happen, and can a new tile merge again?</p><p><b>Interviewer:</b> Nearest the edge first, and each tile merges at most once. Three equal tiles make one pair and one leftover. A merged tile waits for the next move.</p></div>
+<div class="talk"><p><b>You:</b> What does slide return, and what if nothing changes?</p><p><b>Interviewer:</b> The points from merges, 0 when tiles only moved, and -1 when no cell changed.</p></div>
+<div class="talk"><p><b>You:</b> Where does the new tile go, and who decides?</p><p><b>Interviewer:</b> The caller gives a number. Count the empty cells in reading order after the slide and use that number modulo how many there are.</p></div>
+<div class="talk"><p><b>You:</b> When is the game won, and when is it lost?</p><p><b>Interviewer:</b> Won as soon as a tile reaches the target, and winning beats losing. Lost when the grid is full and no neighbouring pair is equal.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Nearest the edge first" says the order of a line matters, so a line must be read from the edge it slides toward. "The caller decides" says nothing is random inside the game, which is what makes it testable. And "-1 when no cell changed" says the game must notice a move that did nothing, because that move adds no tile and no points.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>A square grid of tiles, with tiles put on it and read back.</li>
+<li>A slide in four directions that moves tiles to the edge and merges equal pairs once.</li>
+<li>A move that adds one new tile where the caller says, and a score that adds up.</li>
+<li>A status of won, lost or playing, and the best tile on the grid.</li>
+</ul>
+<p class="note">Left out, and said out loud: drawing the grid, reading key presses, saving a game, more than one player, and real random numbers. The caller supplies the choices. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: grid, tile, row, column, direction, move, merge, score, target. Then drop every noun with no behaviour of its own. A tile is only a number, so it stays an int in the grid. A move is a call, not an object. What is left is a board, a direction, a slider for one line, the rule for merging, and one class for the game itself, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Game2048</b></td><td>One game</td><td>Passes each call along, so the tests see eight methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Game</b></td><td>The board, the merge rule, the target and the score</td><td>Checks each request, runs a slide, adds a tile, keeps the points, and says won, lost or playing</td><td>Know how a line slides or how a direction reads cells</td></tr>
+<tr><td><b>Board</b></td><td>The grid of numbers and a line slider</td><td>Reads a line in the order a direction asks, writes it back, places a tile, counts empty cells, and finds the largest tile</td><td>Decide when two tiles merge</td></tr>
+<tr><td><b>Direction</b></td><td>Its name</td><td>Maps a line number and a place along it to a cell</td><td>Touch the grid</td></tr>
+<tr><td><b>LineSlider</b></td><td>Nothing</td><td>Slides one list of numbers toward its front and merges pairs</td><td>Know about rows, columns or the grid</td></tr>
+<tr><td><b>SlideResult</b></td><td>The new list and the points</td><td>Carries two answers back from the slider</td><td>Change once it is made</td></tr>
+<tr><td><b>MergeRule</b></td><td>Nothing</td><td>The shape of a rule: what a tile may be, when two merge, and what they become</td><td>Hold any tile</td></tr>
+<tr><td><b>Doubling</b></td><td>Nothing</td><td>The usual rule: equal powers of two merge into their sum</td><td>Know about the grid</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The slider doesn't know the grid, and the board doesn't know when tiles merge. The slider takes a list and a rule and gives back a list and points. That is the whole trick, and it is what lets four directions and any merge rule share one piece of code.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Game2048</code> owns a <code>Game</code>. The game owns a <code>Board</code> and a merge rule, and the board owns a <code>LineSlider</code>. What moves, score and status added is drawn in colour, so you can see that no class was added later and only members were.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the one from <code>Board</code> to <code>Direction</code>. A direction is only a mapping from a line number and a place to a cell, with place 0 always the edge the tiles slide toward. The board uses it to read a line in the right order and to write the answer back to the same cells. The second is the missing line: nothing runs from <code>LineSlider</code> back to <code>Board</code>. The slider gets a plain list and a rule and gives back a <code>SlideResult</code>, so it can be tested with no grid at all.</p>
+<p>In Python there is no <code>MergeRule</code> class. <code>Doubling</code> has <code>is_tile</code>, <code>merges</code> and <code>result</code>, and that is enough for the slider to call it. In Java the interface says the same thing in a form the compiler checks. <code>SlideResult</code> is a dataclass in Python and a small class in Java.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:move}} follows <code>move("left", 0, 2)</code> on a grid with one tile. Watch who does what. The game refuses bad requests first, before anything can change. The board reads each line, hands it to the slider, and writes back only the cells that differ. Only if some cell changed does the game add points and ask the board to place the new tile.</p>
+<figure data-figure="move"></figure>
+<p>If the direction is unknown, or the pick is below 0, or the value is not 2 or 4, the game returns -1 before the slide, so not even the slide happens. If the slide changes nothing, the board answers -1 and the game returns it, with no tile added and no points. <code>slide</code> is the same path without the last two steps: it never places a tile.</p>
+<p>The status of a game is not stored. {{fig:status}} shows what <code>status</code> answers, and it works that out from the grid each time it is asked. A tile at or above the target means won, even if the grid is full. Otherwise a full grid with no equal neighbours means lost. Because it is worked out, there is no state to keep in step. Clearing a cell with <code>set_tile</code> can turn a lost game back to playing, and the picture shows it.</p>
+<figure data-figure="status"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>MergeRule</code>, with <code>Doubling</code></td><td>A different rule for when tiles merge is a new class. The slider and the board don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>Game2048</code></td><td>Callers see eight methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Value object</td><td><code>SlideResult</code></td><td>The slider returns two answers as one thing, and nothing is changed behind its back</td></tr>
+<tr><td class="bad">A Tile class</td><td>Left out</td><td>Nothing. A tile would hold one number and no behaviour, and the grid would become a grid of objects to copy.</td></tr>
+<tr><td class="bad">Command, for each move</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once moves must be replayed or reversed.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh game for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One slider for every line, toward its front</td><td>Left, right, up and down differ only in which cells make a line and in what order, and a direction answers that</td><td>Four copies of the loop, one for each direction, so a fix to merging must be made four times</td></tr>
+<tr><td class="picked">The slider takes a list and a rule</td><td>It can be tested alone, and it works on any grid shape</td><td>A slider that reads the grid ties merging to the shape of the board</td></tr>
+<tr><td class="picked">A merged tile is marked fresh inside the slider</td><td>It stops one tile merging twice in a move, and it is one local flag</td><td>Merging in place on the grid and scanning twice, which can merge a result with the next tile</td></tr>
+<tr><td class="picked">The caller says where a new tile goes</td><td>Nothing is random, so every test has one right answer</td><td>A random number inside the game, which no test can repeat</td></tr>
+<tr><td class="picked">The board answers -1 when no cell changed</td><td>The game can skip the new tile and the points with one comparison</td><td>Comparing whole grids before and after, which copies the grid on every move</td></tr>
+<tr><td class="picked">Status is worked out when asked</td><td>No stored flag to forget to update, and set_tile can change it freely</td><td>A stored status that every method must remember to refresh</td></tr>
+<tr><td class="picked">Tiles are plain whole numbers</td><td>Equality and doubling are exact, and a grid is an array of ints</td><td>A tile object per cell, which adds identity nobody uses</td></tr>
+<tr><td class="picked">The merge rule also says what a tile may be</td><td>set_tile asks it, so another rule can have other valid tiles</td><td>A fixed check for powers of two inside the game</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>One player means one caller, but the interviewer may ask about two threads on one game, say a timer and a key press. Two moves at once can both read the same grid, both slide it, and write over each other's cells. The score can lose a gain the same way, and a new tile can land on a cell the other move has just filled.</p>
+<p>The fix is to make a whole move one step. Put one lock on the <code>Game</code> and take it in every public method: <code>move</code> and <code>slide</code> because they read and then write, and <code>status</code>, <code>score</code>, <code>tile</code> and the rest because they must not see a grid with half its lines written. In Java that is <code>synchronized</code>. In Python it is a lock held around each body.</p>
+<p>Nothing else needs its own lock. The slider keeps no state and only works on the list it is given. The merge rule keeps none either. The board is only reached through the game, while the lock is held. A lock inside the board would be the wrong place, because a move is several board calls and the lock must cover all of them.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per game is right at this size.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    Game2048, which the tests call
+game.py        Game
+board.py       Board
+directions.py  Direction, and the four of them by name
+sliding.py     LineSlider, SlideResult
+rules.py       Doubling</code></pre>
+<pre data-lang="java"><code>Game2048.java
+Game.java
+Board.java
+Direction.java    also holds the four directions
+LineSlider.java
+SlideResult.java
+MergeRule.java    what Python leaves to duck typing
+Doubling.java</code></pre>
+<p>Add a small demo that sets a few tiles, makes three moves with chosen picks and prints the rows and the score. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a slide that merges correctly in all four directions is the heart of the game, and the rest is small. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a different merge rule?" Point at the rule, and show that the slider and the board don't change.</li>
+<li>"Why is there no Tile class?" Because it would have no behaviour. A number in the grid is enough.</li>
+<li>"How do you test sliding alone?" Call the slider with a list and a rule. No grid needed.</li>
+<li>"What happens when a move changes nothing?" The answer is -1, and no tile and no points are added.</li>
+<li>"Why does the caller choose where a tile goes?" So a test can say exactly what the grid will be.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it may already carry details a later stage adds. Leave those out until their stage.</p>
+
+<h4 data-stage="slide"></h4>
+<p>Start with one list. Walk it from the front, skip the zeros, and build the answer in a second list. A value either joins the last tile of the answer, if the two merge and that last tile is not fresh, or is added after it. Then pad the answer with zeros to the old length. {{fig:line}} shows 2 0 2 2 becoming 4 2 0 0: the first two 2s merge, and the third meets a fresh tile, so it starts again.</p>
+<figure data-figure="line"></figure>
+<pre data-code="LineSlider.slide"></pre>
+<p>Now the grid. Keep it as a size by size array of numbers. A move treats each row or column as a line, and a direction decides which cells form line number n and in what order, with place 0 the edge the tiles slide toward. {{fig:directions}} shows the cells for line 1. The board reads each line through the direction, slides it, and writes it back through the same mapping, so right, up and down are not new code.</p>
+<figure data-figure="directions"></figure>
+<pre data-code="Board.slide"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>slide</code></td><td>O(size squared)</td><td>Each of the size lines is read, slid and written in O(size)</td></tr>
+<tr><td><code>set_tile</code>, <code>tile</code></td><td>O(1)</td><td>One cell, after a range check</td></tr>
+<tr><td><code>row_values</code></td><td>O(size)</td><td>A copy of one row</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> three equal tiles, where the pair nearest the edge merges and so the answer differs between left and right, a merged tile that must not merge again, a move that only moves tiles and scores 0, a move that changes nothing and answers -1 even on an empty grid, a bad direction word, a value that is not a power of two, a cell off the grid, and sizes below 2 or above 8 that mean 4.</p>
+
+<h4 data-stage="play"></h4>
+<p>A move is a slide followed by one new tile. The game checks the direction, the pick and the value first, so a refused request has changed nothing. Then it slides. If the board says -1, the game says -1 and stops. Otherwise it adds the points and asks the board to place the tile. The score is one number on the game, and <code>slide</code> adds to it too.</p>
+<pre data-code="Game.move"></pre>
+<p>Placing is a count and a scan. Count the empty cells, take the pick modulo that count, and walk the grid in reading order to the cell with that number. {{fig:pick}} shows it for a lone tile that slid to the bottom left. The place is found after the slide, so cells the slide freed count as empty.</p>
+<figure data-figure="pick"></figure>
+<pre data-code="Board.place"></pre>
+<p>Both parts are O(size squared). Nothing from the first stage changes.</p>
+<p><b>Tests that catch people:</b> a pick that is larger than the number of empty cells, a pick counted in the wrong order, a refused move that must change nothing and score nothing, a merge and a new tile on the cell the merge freed, a last empty cell that fills, and a value other than 2 or 4.</p>
+
+<h4 data-stage="status"></h4>
+<p>Two new questions of the board: what is the largest tile, and is any move left? A move is left if a cell is empty or two neighbours are equal. Checking each cell against its right and lower neighbour covers every pair once. The game compares the largest tile to the target first, so winning beats losing.</p>
+<pre data-code="Game.status"></pre>
+<pre data-code="Board.hasMove"></pre>
+<p>Both are O(size squared). A target below 4 is replaced by 2048 when the game is made, and the game goes on after a win, since nothing in the code ever stops it.</p>
+<p><b>Tests that catch people:</b> a full grid with a vertical pair and no horizontal one, a full grid where a win and a loss are both true, a tile above the target, a target below 4, a grid that is full and stuck only after the new tile arrives, and the best tile of an empty grid.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">There is no twist stage here. If time is left after the last stage, you may get one of these to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="other-merge-rule">"A variant lets tiles merge when they are neighbours in the Fibonacci sequence instead of equal."</h4>
+<div class="strip">
+<div class="cls new"><b>FibonacciRule</b> <span>a new rule for what a tile is, when two merge and what they become</span></div>
+<div class="cls changed"><b>Game</b> <span>builds the other rule</span></div>
+<div class="cls"><b>LineSlider</b> <span>same</span></div>
+<div class="cls"><b>Board, Direction</b> <span>same</span></div>
+</div>
+<p>The slider only asks the rule whether two tiles merge and what they become, so it never changes. The rule also says what a tile may be, so set_tile follows it for free. Ask whether merging stays order free, since a pair of 1 and 2 is the same pair either way round.</p>
+
+<h4 data-twist="rectangular-grid">"The grid should be able to have a different number of rows and columns."</h4>
+<div class="strip">
+<div class="cls changed"><b>Board</b> <span>keeps rows and columns, and asks the direction for the right count of lines</span></div>
+<div class="cls changed"><b>Direction</b> <span>maps with the rows and the columns, not one size</span></div>
+<div class="cls changed"><b>Game, Game2048</b> <span>take two sizes</span></div>
+<div class="cls"><b>LineSlider, MergeRule</b> <span>same</span></div>
+</div>
+<p>The slider never knew the shape of the grid, only the length of the list it was handed. Left and right have as many lines as there are rows, and up and down as many as there are columns, so the direction is where the two numbers meet.</p>
+
+<h4 data-twist="undo">"Players want to undo their last move."</h4>
+<div class="strip">
+<div class="cls new"><b>Snapshot</b> <span>a copy of the grid and the score</span></div>
+<div class="cls changed"><b>Game</b> <span>saves a snapshot before a move that will change something, and restores it on request</span></div>
+<div class="cls changed"><b>Board</b> <span>can copy itself and be set from a copy</span></div>
+<div class="cls changed"><b>Game2048</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>LineSlider, Direction, Doubling</b> <span>same</span></div>
+</div>
+<p>A refused move changes nothing, so there is nothing to save for it. Ask how far back undo goes. One step is one saved copy, and many steps are a stack of them. Saving the grid is simpler than reversing a move, because merges can't be run backward.</p>
+
+<h4 data-twist="real-randomness">"Now the game places new tiles by chance, with a 90 percent chance of a 2."</h4>
+<div class="strip">
+<div class="cls new"><b>Chooser</b> <span>says which empty cell and which value, handed to the game</span></div>
+<div class="cls changed"><b>Game</b> <span>asks the chooser instead of taking numbers from the caller</span></div>
+<div class="cls changed"><b>Game2048</b> <span>takes the chooser in its constructor, or builds one</span></div>
+<div class="cls"><b>Board, LineSlider, Direction</b> <span>same</span></div>
+</div>
+<p>The board still places a tile at a number it is given, so it doesn't change. Only the source of the number moves. A test hands in a chooser with fixed answers, and the real game hands in one that draws by chance. Say that the constructor then changes, which the first stage had fixed, so this is best added beside it.</p>
+
+<h4 data-twist="blocked-cells">"Some cells are walls that tiles cannot enter."</h4>
+<div class="strip">
+<div class="cls changed"><b>Board</b> <span>knows which cells are blocked, and cuts each line into runs between them</span></div>
+<div class="cls changed"><b>Game</b> <span>counts empty and full over open cells only</span></div>
+<div class="cls"><b>LineSlider, MergeRule, Direction</b> <span>same</span></div>
+</div>
+<p>Each run between walls is a list of its own, so the slider is used once for each run, unchanged. The board does the cutting, and the cells a run covers go back through the same direction mapping.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Four loops, one for each direction, so every rule is written four times.</li>
+<li>A Tile class that holds one number and no behaviour.</li>
+<li>Letting a merged tile merge again in the same move, so 2 2 4 becomes 8.</li>
+<li>Merging from the far end, so three equal tiles merge the wrong pair.</li>
+<li>Adding a new tile after a move that changed nothing, or adding its points.</li>
+<li>Counting the empty cells before the slide, so the pick lands in the wrong place.</li>
+<li>Calling a full grid lost without checking both neighbours of every cell.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for -1, false, 0 or an empty list.</li>
+<li formats="classic machine-coding">No answer for two moves at once on the same game.</li>
+</ul>
+</section>

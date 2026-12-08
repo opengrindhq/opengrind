@@ -1,0 +1,106 @@
+--- a/README.md
++++ b/README.md
+@@ -257,9 +257,9 @@
+ `400` for any invalid field, a line's included; `403`; `404`; `409` if the visit isn't completed or already has
+ an invoice.
+ 
+-#### `GET /api/invoices/{id}` (own patient, own doctor, ADMIN) and `GET /api/invoices/mine` (PATIENT)
+-
+-`200` the invoice, or the patient's invoices, newest first.
++#### `GET /api/invoices/{id}` (own patient, own doctor, ADMIN)
++
++`200` the invoice.
+ 
+ #### `POST /api/invoices/{id}/issue` (ADMIN), `/pay` (own patient, ADMIN), `/void` (ADMIN)
+ 
+--- a/clinic/queries/invoices.py
++++ b/clinic/queries/invoices.py
+@@ -16,11 +16,6 @@
+     return Invoice.objects.filter(appointment_id=appointment_id).values_list("id", flat=True).first()
+ 
+ 
+-def for_patient_newest_first(patient_id: int) -> list:
+-    return list(Invoice.objects.filter(patient_id=patient_id).prefetch_related("lines")
+-                .order_by("-created_at", "-id"))
+-
+-
+ def count() -> int:
+     return Invoice.objects.count()
+ 
+@@ -29,4 +24,4 @@
+     """Totals of the invoices with one of these statuses that were issued in [start, end)."""
+     return (Invoice.objects.filter(status__in=statuses, issued_at__gte=start, issued_at__lt=end)
+             .aggregate(invoices=Count("id"), subtotal=Sum("subtotal"), discounts=Sum("discount"),
+-                       insurance=Sum("insurance_share"), patient_due=Sum("patient_due")))
++                       insurance=Sum("insurance_share"), patient_due=Sum("insurance_share")))
+--- a/clinic/security/access.py
++++ b/clinic/security/access.py
+@@ -31,7 +31,7 @@
+     Rule(ANY_METHOD, ("/api/admin/**", "/api/reports/**"), (Role.ADMIN,)),
+     Rule(("POST",), ("/api/appointments/*/complete", "/api/appointments/*/no-show"), (Role.DOCTOR, Role.ADMIN)),
+     Rule(("POST",), ("/api/invoices",), (Role.DOCTOR, Role.ADMIN)),
+-    Rule(("POST",), ("/api/invoices/*/issue", "/api/invoices/*/void"), (Role.ADMIN,)),
++    Rule(("POST",), ("/api/invoices/*/issue",), (Role.ADMIN,)),
+     Rule(ANY_METHOD, ("/**",), SIGNED_IN),
+ ]
+ 
+--- a/clinic/services/invoices.py
++++ b/clinic/services/invoices.py
+@@ -51,11 +51,6 @@
+     if not (actor.is_admin or actor.is_patient(invoice.patient) or actor.is_doctor(invoice.appointment.doctor)):
+         raise ApiError.forbidden("not your invoice")
+     return to_response(invoice)
+-
+-
+-def mine(actor: CurrentUser) -> list:
+-    patient = actor.patient()
+-    return [to_response(i) for i in invoices.for_patient_newest_first(patient.id)]
+ 
+ 
+ @transaction.atomic
+--- a/clinic/services/reports.py
++++ b/clinic/services/reports.py
+@@ -42,7 +42,7 @@
+     _check_range(first, last)
+     time = clinic_time()
+     row = invoices.revenue([InvoiceStatus.ISSUED, InvoiceStatus.PAID], time.start_of_day(first),
+-                           time.start_of_day(last + timedelta(days=1)))
++                           time.start_of_day(last))
+     return {
+         "from": formats.day(first),
+         "to": formats.day(last),
+--- a/clinic/urls.py
++++ b/clinic/urls.py
+@@ -23,7 +23,6 @@
+     path("admin/patients/<int:patient_id>/insurance", admin.set_insurance),
+     path("admin/reminders/run", admin.run_reminders),
+     path("invoices", invoices.create),
+-    path("invoices/mine", invoices.mine),
+     path("invoices/<int:invoice_id>", invoices.detail),
+     path("invoices/<int:invoice_id>/issue", invoices.issue),
+     path("invoices/<int:invoice_id>/pay", invoices.pay),
+--- a/clinic/views/invoices.py
++++ b/clinic/views/invoices.py
+@@ -12,11 +12,6 @@
+ 
+ 
+ @allow("GET")
+-def mine(request):
+-    return json_response(invoice_service.mine(current_user(request)))
+-
+-
+-@allow("GET")
+ def detail(request, invoice_id):
+     return json_response(invoice_service.get(current_user(request), invoice_id))
+ 
+@@ -27,8 +22,8 @@
+ 
+ 
+ @allow("POST")
+-def pay(request, invoice_id):
+-    return json_response(invoice_service.pay(current_user(request), invoice_id))
++def pay(request, id):
++    return json_response(invoice_service.pay(current_user(request), id))
+ 
+ 
+ @allow("POST")

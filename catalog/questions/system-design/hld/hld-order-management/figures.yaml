@@ -1,0 +1,471 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  orders: ['o-5001', 'o-5002']
+  keys: ['w-88412', 'a-1207']
+  hashes: ['c41f…', 'e07a…']
+  created: '201'
+  ok: '200'
+  conflict: '409'
+  version_now: 3
+  next_version: 4
+  seqs: [1, 2]
+  placed_at: ['2026-11-05 09:14', '2026-11-05 09:15']
+  step_at: ['2026-11-05 09:14:02', '2026-11-05 09:14:09']
+  changes: ['c-7001', 'c-7002']
+  cancelled_order: 'o-5003'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one order from a channel to the store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: once, role: answer, label: an order sent twice}
+  - {id: changes, role: answer, label: a stream of every change}
+  - {id: steps, role: answer, label: moving an order through outside services}
+  - {id: search, role: answer, label: finding orders}
+  - {id: bulk, role: answer, label: editing many orders}
+  network:
+    style: system
+    nodes:
+    - {id: channel, label: Sales channels, kind: client, note: send in orders, hover: 'Web shop, apps and marketplace feeds that send orders'}
+    - {id: intake, label: Order intake, kind: service, lane: write, note: takes orders in, hover: 'Accepts an order and answers the channel, and only writes'}
+    - id: orders
+      label: Order store
+      kind: database
+      note: every order, its steps
+      hover: 'Sharded by order id. Holds orders, step history, submission keys and pending changes.'
+      compartments:
+      - title: each order
+        lines:
+        - {text: 'order id → its step now', reveal: data}
+        - {text: 'channel, when placed', reveal: data}
+        - {text: 'the channel''s id for it, only once', reveal: once}
+        - {text: changes waiting to go out, reveal: changes}
+        - {text: 'every step it took, and a number each move raises', reveal: steps}
+    - {id: events, label: Order events, kind: queue, note: every change in turn, reveal: changes, hover: 'Every committed change of an order, sent on after the commit'}
+    - {id: workflow, label: Order workflow, kind: worker, lane: write, note: moves orders along, reveal: steps, hover: 'Moves each order along its steps and calls the outside services'}
+    - {id: payments, label: Payments, kind: external, note: takes and returns money, reveal: steps, hover: 'Slow, and can say pending'}
+    - {id: fulfilment, label: Warehouse and carriers, kind: external, note: pack and ship, reveal: steps, hover: 'Report back by callbacks that can repeat or come late'}
+    - {id: indexer, label: Index builder, kind: worker, lane: write, note: fills the search copy, reveal: search, hover: Copies changes into the search index}
+    - {id: search, label: Order index, kind: search, note: a copy to search, reveal: search, hover: 'A copy that lags the store by seconds'}
+    - {id: staff, label: Staff console, kind: client, note: finds and edits orders, reveal: search, hover: 'Where staff look up and edit orders'}
+    - {id: bulk, label: Bulk edit service, kind: service, lane: write, note: edits in paced batches, reveal: bulk, hover: Edits many orders in batches under a share of capacity}
+    edges:
+    - {from: channel, to: intake, label: sends an order}
+    - {from: intake, to: orders, label: saves it once}
+    - {from: orders, to: events, label: tells of each change, async: true, reveal: changes}
+    - {from: events, to: workflow, label: passes changes on, reveal: steps}
+    - {from: workflow, to: orders, label: moves it a step, reveal: steps}
+    - {from: workflow, to: payments, label: takes or returns money, reveal: steps}
+    - {from: workflow, to: fulfilment, label: asks to pack and ship, reveal: steps}
+    - {from: fulfilment, to: workflow, label: reports back, async: true, reveal: steps}
+    - {from: events, to: indexer, label: passes changes on, reveal: search}
+    - {from: indexer, to: search, label: copies them in, reveal: search}
+    - {from: staff, to: search, label: looks orders up, reveal: search}
+    - {from: staff, to: bulk, label: asks for a big edit, reveal: bulk}
+    - {from: bulk, to: orders, label: edits in small batches, reveal: bulk}
+
+- id: place
+  form: sequence
+  title: Placing an order
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: channel, of: diagram}
+    - {id: intake, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: events, of: diagram}
+    frames:
+    - {id: on-a-repeat, label: when the same order is sent again}
+    messages:
+    - {from: channel, to: intake, label: 'send {{given.keys[0]}}', detail: 'The channel posts the order with its own id for it.'}
+    - {from: intake, to: orders, label: 'save it, once', detail: 'Intake picks the shard from a hash of the channel and its id, so every copy lands on one shard. One transaction there writes the order, that id and a pending change. The id is unique there, so a second copy is refused.'}
+    - {from: orders, to: intake, label: stored, reply: true, detail: The store confirms the whole transaction.}
+    - {from: intake, to: channel, label: '{{given.created}}', reply: true, detail: The channel gets the new order id.}
+    - {from: orders, to: events, label: tells of it, async: true, detail: 'The pending change is sent on after the commit, so the workflow and the index hear of the order.'}
+    - {from: channel, to: intake, label: 'resend {{given.keys[0]}}', frame: on-a-repeat, detail: 'The reply was lost, so the channel sends the same order again.'}
+    - {from: intake, to: orders, label: find it by its id, frame: on-a-repeat, detail: 'The insert is refused as a repeat, and intake reads the order already stored.'}
+    - {from: orders, to: intake, label: same order, reply: true, frame: on-a-repeat, detail: Nothing new is written.}
+    - {from: intake, to: channel, label: '{{given.ok}}', reply: true, frame: on-a-repeat, detail: The channel gets the same order id as before.}
+
+- id: move
+  form: sequence
+  title: Moving an order from placed to packed
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: workflow, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: fulfilment, of: diagram}
+    messages:
+    - {from: events, to: workflow, label: order placed, detail: The workflow reads the change that says a new order exists.}
+    - {from: workflow, to: payments, label: 'charge {{given.orders[0]}}', detail: 'It asks for the money with the order id as the key, so a retried call charges once. A pending answer is checked again later.'}
+    - {from: payments, to: workflow, label: approved, reply: true, detail: The payment system confirms the charge.}
+    - {from: workflow, to: orders, label: placed to paid, detail: 'The step changes only if the order is still at placed and its version is the one the workflow read.'}
+    - {from: orders, to: workflow, label: moved, reply: true, detail: 'One row changed, so this worker owns the move. Had none changed, the event would be dropped.'}
+    - {from: workflow, to: fulfilment, label: 'pack {{given.orders[0]}}', detail: The warehouse is asked to pack the order.}
+    - {from: fulfilment, to: workflow, label: packed, reply: true, async: true, detail: 'The warehouse calls back later, and the call may repeat.'}
+    - {from: workflow, to: orders, label: paid to packed, detail: 'The same guarded change moves the order on only if it is still at paid.'}
+
+- id: undo
+  form: sequence
+  title: Undoing steps when packing is refused
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workflow, of: diagram}
+    - {id: fulfilment, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: orders, of: diagram}
+    frames:
+    - {id: if-the-reply-is-lost, label: if the refund's reply is lost}
+    - {id: if-an-undo-fails, label: if an undo fails}
+    messages:
+    - {from: fulfilment, to: workflow, label: pack refused, async: true, detail: 'The warehouse says it cannot pack the order, after the money was taken.'}
+    - {from: workflow, to: orders, label: paid to cancelled, detail: 'First the order moves to cancelled by the guarded change. That stores the decision, stops any forward move, and its change drives the undos again if this worker dies.'}
+    - {from: workflow, to: fulfilment, label: release the pack request, detail: 'The undo uses the order id as its key, so asking twice releases once.'}
+    - {from: fulfilment, to: workflow, label: released, reply: true, detail: The warehouse confirms.}
+    - {from: workflow, to: payments, label: 'refund {{given.orders[0]}}', detail: 'The refund also carries the order id as its key, so a retry refunds once.'}
+    - {from: payments, to: workflow, label: refunded, reply: true, detail: The payment system confirms the refund.}
+    - {from: workflow, to: payments, label: 'refund {{given.orders[0]}} again', frame: if-the-reply-is-lost, detail: 'Had that reply been lost, the workflow asks again with the same order id as the key.'}
+    - {from: payments, to: workflow, label: the same refund, reply: true, frame: if-the-reply-is-lost, detail: 'The payment system knows the key and returns the refund it already made, so the customer is refunded once.'}
+    - {from: workflow, to: orders, label: cancelled to refunded, detail: 'Once the refund is confirmed, the order moves to refunded. An order still at cancelled with money taken is one whose undos are not finished.'}
+    - {from: workflow, label: retry later, frame: if-an-undo-fails, detail: 'A failed undo is retried with a wait between tries. After the limit, the order goes to a person.'}
+
+- id: relay
+  form: sequence
+  title: A change sent twice after a crash
+  reveal:
+  - {id: send, role: answer, label: a change goes out}
+  - {id: crash, role: answer, label: the sender dies before it marks it sent}
+  sequence:
+    actors:
+    - {id: orders, of: diagram}
+    - {id: relay, label: Relay, kind: worker}
+    - {id: events, of: diagram}
+    - {id: workflow, of: diagram}
+    messages:
+    - {from: relay, to: orders, label: 'what is waiting?', detail: 'The relay reads the changes waiting to go out in its shard.'}
+    - {from: orders, to: relay, label: '{{given.changes[1]}}', reply: true, detail: 'One change waits: {{given.orders[1]}} was placed. It was written in the same transaction as the order.'}
+    - {from: relay, to: events, label: '{{given.changes[1]}}', detail: It sends the change onto the stream.}
+    - {from: relay, label: 'dies, not marked', reveal: crash, detail: 'The relay stops before it marks the change sent, so the change is still waiting.'}
+    - {from: relay, to: orders, label: 'what is waiting?', reveal: crash, detail: 'A new relay reads the waiting changes again.'}
+    - {from: orders, to: relay, label: '{{given.changes[1]}} again', reply: true, reveal: crash, detail: The same change is still there. Nothing was lost.}
+    - {from: relay, to: events, label: '{{given.changes[1]}} again', reveal: crash, detail: It is sent a second time.}
+    - {from: relay, to: orders, label: mark it sent, reveal: crash, detail: 'This time the relay marks it sent.'}
+    - {from: events, to: workflow, label: again, reveal: crash, detail: 'The workflow hears of the order twice.'}
+    - {from: workflow, label: no move, reveal: crash, detail: 'The order has already moved on from placed, so the guarded change finds no row and the repeat is dropped.'}
+
+- id: stuck
+  form: sequence
+  title: A carrier that never calls back
+  reveal:
+  - {id: find, role: answer, label: finding an order that waits too long}
+  - {id: ask, role: answer, label: asking and moving it on}
+  sequence:
+    actors:
+    - {id: check, label: Stuck-order check, kind: worker}
+    - {id: orders, of: diagram}
+    - {id: fulfilment, of: diagram}
+    messages:
+    - {from: check, to: orders, label: 'who has waited too long?', detail: 'A small job looks for orders that have sat at a step longer than that step normally takes. The step history says when each step was entered.'}
+    - {from: orders, to: check, label: '{{given.orders[0]}}, at packed', reply: true, detail: 'This order has been packed, at version {{given.version_now}}, and no carrier has called back.'}
+    - {from: check, to: fulfilment, label: 'where is {{given.orders[0]}}?', reveal: ask, detail: The job asks the carrier for the status.}
+    - {from: fulfilment, to: check, label: shipped, reply: true, reveal: ask, detail: The carrier says it shipped.}
+    - {from: check, to: orders, label: packed to shipped, reveal: ask, detail: 'It applies the answer through the same guarded change, only if the order is still at packed and at version {{given.version_now}}.'}
+    - {from: orders, to: check, label: 'moved, version {{given.next_version}}', reply: true, reveal: ask, detail: 'Had the callback come in the meantime, no row would change and the job would do nothing.'}
+
+- id: load
+  form: chart
+  title: What the order store takes at peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Submissions at peak, value: '{{submissions_peak}}'}
+      - {label: State writes at peak, value: '{{transitions_peak}}', tone: bad}
+      - {label: One shard at the planned load, value: '{{plan_per_shard}}', tone: accent}
+
+- id: schema
+  form: network
+  title: What the order store keeps
+  caption: 'Orders, their steps, remembered submissions and pending changes, with example rows'
+  reveal:
+  - {id: orders, role: answer, label: the order itself}
+  - {id: steps, role: answer, label: the history of its steps}
+  - {id: keys, role: answer, label: what remembers a submission}
+  - {id: pending, role: answer, label: changes waiting to go out}
+  network:
+    style: tables
+    nodes:
+    - id: orders
+      label: orders
+      note: 'One row per order. Sharded by order id.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: order_id, sub: text, badge: pk, note: 'Made by intake, naming the shard its channel id hashes to'}
+        - {text: channel, sub: text, note: Where it came from}
+        - {text: status, sub: text, note: The step it is at now}
+        - {text: version, sub: int, note: 'Rises with every move', reveal: steps}
+        - {text: placed_at, sub: time, note: When it arrived}
+      - title: example rows
+        columns: [order_id, status, placed_at]
+        lines:
+        - cells: ['{{given.orders[0]}}', paid, '{{given.placed_at[0]}}']
+        - cells: ['{{given.orders[1]}}', placed, '{{given.placed_at[1]}}']
+    - id: order-steps
+      label: order_steps
+      note: 'Every move of an order, in order. Never changed after.'
+      reveal: steps
+      compartments:
+      - title: columns
+        lines:
+        - {text: order_id, sub: text, badge: fk, ref: orders.order_id, note: The order}
+        - {text: seq, sub: int, badge: pk, note: 'Its place in the order''s history'}
+        - {text: step, sub: text, note: The step it moved to}
+        - {text: at, sub: time, note: When it moved}
+      - title: example rows
+        columns: [order_id, seq, step, at]
+        lines:
+        - cells: ['{{given.orders[0]}}', '{{given.seqs[0]}}', placed, '{{given.step_at[0]}}']
+        - cells: ['{{given.orders[0]}}', '{{given.seqs[1]}}', paid, '{{given.step_at[1]}}']
+    - id: submission-keys
+      label: submission_keys
+      note: 'Kept for {{key_ttl_days}}, written with the order.'
+      reveal: keys
+      compartments:
+      - title: columns
+        lines:
+        - {text: channel, sub: text, badge: unique, note: 'With the next column, unique'}
+        - {text: channel_order_id, sub: text, badge: unique, note: 'The channel''s own id for the order'}
+        - {text: order_id, sub: text, badge: fk, ref: orders.order_id, note: The order it made}
+        - {text: body_hash, sub: text, note: A fingerprint of what was sent}
+      - title: example rows
+        columns: [channel, channel_order_id, order_id, body_hash]
+        lines:
+        - cells: [web, '{{given.keys[0]}}', '{{given.orders[0]}}', '{{given.hashes[0]}}']
+        - cells: [app, '{{given.keys[1]}}', '{{given.orders[1]}}', '{{given.hashes[1]}}']
+    - id: pending-changes
+      label: pending_changes
+      note: 'Written in the same transaction as the move, then sent on.'
+      reveal: pending
+      compartments:
+      - title: columns
+        lines:
+        - {text: change_id, sub: text, badge: pk, note: Names the change}
+        - {text: order_id, sub: text, badge: fk, ref: orders.order_id, note: The order}
+        - {text: to_step, sub: text, note: The step it moved to}
+        - {text: sent_at, sub: time, note: Empty until it is sent on}
+      - title: example rows
+        columns: [change_id, order_id, to_step, sent_at]
+        lines:
+        - cells: ['{{given.changes[0]}}', '{{given.orders[0]}}', paid, '…']
+        - cells: ['{{given.changes[1]}}', '{{given.orders[1]}}', placed, '…']
+
+- id: storage
+  form: chart
+  title: Where the bytes sit over the retention period
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Orders, value: '{{order_storage}}'}
+      - {label: Step history, value: '{{event_storage}}', tone: accent}
+      - {label: Search index, value: '{{index_storage}}'}
+
+- id: dup
+  form: row
+  title: One order sent more than once
+  reveal:
+  - {id: sent, role: example, label: what the channel sends}
+  - {id: returned, role: answer, label: what comes back each time}
+  row:
+    strips:
+    - label: First send
+      cells:
+      - {text: '{{given.keys[0]}}', sub: the channel's id for it}
+      - {text: the order body}
+    - label: Sent again after a lost reply
+      cells:
+      - {text: '{{given.keys[0]}}', sub: the channel's id for it}
+      - {text: the same body}
+    - label: Sent again with the body changed
+      cells:
+      - {text: '{{given.keys[0]}}', sub: the channel's id for it}
+      - {text: a changed body}
+    - label: Answer to the first send
+      reveal: returned
+      cells:
+      - {text: '{{given.created}}', sub: a new order, tone: good}
+      - {text: '{{given.orders[0]}}', sub: the order id}
+    - label: Answer to the resend
+      reveal: returned
+      cells:
+      - {text: '{{given.ok}}', sub: the same order, tone: good}
+      - {text: '{{given.orders[0]}}', sub: the same id}
+    - label: Answer to the changed body
+      reveal: returned
+      cells:
+      - {text: '{{given.conflict}}', sub: refused, tone: bad}
+
+- id: key-memory
+  form: chart
+  title: Key memory against the longest retry
+  reveal:
+  - {id: days, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: A channel keeps retrying, value: '{{retry_horizon_days}}'}
+      - {label: A key is remembered, value: '{{key_ttl_days}}', tone: accent}
+
+- id: lifecycle
+  form: network
+  title: The steps of one order
+  reveal:
+  - {id: path, role: setup, label: the steps in order}
+  - {id: exits, role: answer, label: ways out before delivery}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: placed, label: Placed, kind: state}
+    - {id: paid, label: Paid, kind: state}
+    - {id: packed, label: Packed, kind: state}
+    - {id: shipped, label: Shipped, kind: state}
+    - {id: delivered, label: Delivered, kind: end, tone: good}
+    - {id: cancelled, label: Cancelled, kind: end, tone: bad, reveal: exits}
+    - {id: refunded, label: Refunded, kind: end, tone: muted, reveal: exits}
+    edges:
+    - {from: placed, to: paid}
+    - {from: paid, to: packed}
+    - {from: packed, to: shipped}
+    - {from: shipped, to: delivered}
+    - {from: placed, to: cancelled}
+    - {from: paid, to: cancelled}
+    - {from: packed, to: cancelled}
+    - {from: cancelled, to: refunded, label: if money was taken}
+
+- id: late
+  form: row
+  title: Callbacks that repeat or arrive late
+  reveal:
+  - {id: arrive, role: example, label: what the warehouse reports}
+  - {id: result, role: answer, label: what is done with each}
+  row:
+    strips:
+    - label: The order
+      cells:
+      - {text: packed, sub: 'version {{given.version_now}}'}
+    - label: Callbacks in the order they arrive
+      cells:
+      - {text: shipped, sub: first}
+      - {text: shipped, sub: again}
+      - {text: packed, sub: late}
+    - label: What is done
+      reveal: result
+      cells:
+      - {text: moved to shipped, sub: 'version {{given.next_version}}', tone: good}
+      - {text: ignored, sub: already shipped, tone: muted}
+      - {text: ignored, sub: behind the order, tone: muted}
+
+- id: decide
+  form: network
+  title: One callback, from arrival to outcome
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: A callback arrives, kind: state}
+    - {id: expected, label: 'At the step it expects?', kind: decision}
+    - {id: move, label: 'Move on, raise the version', kind: end, tone: good}
+    - {id: past, label: 'Already past it?', kind: decision}
+    - {id: drop, label: Ignore it, kind: end, tone: muted}
+    - {id: park, label: Hold it for a limited time, kind: end, tone: accent}
+    edges:
+    - {from: arrive, to: expected}
+    - {from: expected, to: move, label: 'yes'}
+    - {from: expected, to: past, label: 'no'}
+    - {from: past, to: drop, label: 'yes'}
+    - {from: past, to: park, label: 'no'}
+
+- id: undo-case
+  form: row
+  title: Payment taken, then packing refused
+  reveal:
+  - {id: done, role: example, label: the steps already taken}
+  - {id: undone, role: answer, label: what is done about them}
+  row:
+    strips:
+    - label: Steps already done
+      cells:
+      - {text: payment taken}
+      - {text: pack requested}
+      - {text: pack refused, tone: bad}
+    - label: Cancelled, then undone last first
+      reveal: undone
+      cells:
+      - {text: order cancelled, tone: good}
+      - {text: pack request released, tone: good}
+      - {text: payment refunded, tone: good}
+    - label: How often, and what if an undo fails
+      reveal: undone
+      cells:
+      - {text: '{{reversals_day}}', sub: need this, tone: accent}
+      - {text: retried, sub: then a person}
+
+- id: bulk
+  form: row
+  title: One large bulk edit
+  reveal:
+  - {id: edit, role: example, label: the edit staff ask for}
+  - {id: run, role: answer, label: how it is run}
+  - {id: skip, role: answer, label: an order that changed meanwhile}
+  row:
+    strips:
+    - label: The edit
+      cells:
+      - {text: '{{bulk_orders}}', sub: selected by staff}
+      - {text: '{{batch_size}}', sub: in each batch}
+    - label: 'Run at {{bulk_share}} of capacity'
+      reveal: run
+      cells:
+      - {text: '{{bulk_batches}}', sub: to send, tone: accent}
+      - {text: '{{bulk_budget}}', sub: the most it may use}
+      - {text: '{{bulk_s}}', sub: to finish, tone: good}
+    - label: A customer cancelled one midway
+      reveal: skip
+      cells:
+      - {text: '{{given.cancelled_order}}', sub: already cancelled}
+      - {text: move not allowed, tone: muted}
+      - {text: skipped, sub: noted in the result, tone: good}

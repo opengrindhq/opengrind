@@ -1,0 +1,627 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  start: 0
+  budget: 120
+  size: 11
+  skus: ['sku-4471', 'sku-2093', 'sku-8810', 'sku-5126', 'sku-6604', 'sku-7735']
+  session_ids: ['s-7f3a', 's-91c0']
+  turn_ids: ['s-7f3a/1', 's-7f3a/2']
+  matches: 3400
+  cush_max: 0.46
+  cush_bal: 0.38
+  cush_min: 0.16
+  water_yes: 0.3
+  water_no: 0.7
+  col_black: 0.3
+  col_blue: 0.25
+  col_green: 0.25
+  col_other: 0.2
+  ans_cush: 0.8
+  ans_water: 0.9
+  ans_col: 0.35
+  price_typed: 89
+  price_live: 94
+  card_prices: [109, 94]
+  rec_version: 7
+  next_version: 8
+  quick_reply: 'Max cushion'
+  typed: 'and waterproof'
+  last_msg: '2026-11-12 19:04'
+  back_msg: '2026-11-13 20:10'
+  keep_days: 90
+  stretch_price: 135
+  stretch_count: 14
+  width_count: 9
+  brand_count: 6
+  passed_live: 2
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one message from the shopper to the items}
+  - {id: state, role: answer, label: 'what the shopper wants, kept'}
+  - {id: guard, role: answer, label: what keeps a save safe}
+  - {id: find, role: answer, label: ordering the items for this shopper}
+  - {id: live, role: answer, label: price and stock as they are now}
+  - {id: learn, role: answer, label: logs and measured quality}
+  network:
+    style: system
+    nodes:
+    - {id: shopper, label: Shopper, kind: client, layer: 0, note: says what they want, hover: 'The chat panel in the shop''s app'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: 'signs in, streams back', hover: 'Signs the shopper in and carries the stream of events back'}
+    - {id: evals, label: Eval runner, kind: worker, lane: write, layer: 1, reveal: learn, note: tries changes first, hover: 'Replays logged sessions with a stand-in customer before any prompt, model or ranker change, and grades a sample of live turns'}
+    - {id: evalmodel, label: Eval model, kind: external, layer: 2, reveal: learn, note: plays the customer, hover: 'The large model under its own key and budget: it plays the shopper in replays and judges a sample of live replies, so offline runs never use up the live rate limit'}
+    - {id: chat, label: Chat service, kind: service, lane: write, layer: 2, note: runs each turn, hover: 'Runs one turn. Keeps no state of its own'}
+    - {id: logs, label: Turn log, kind: database, note: each turn as it ran, layer: 3, reveal: learn, hover: 'Each turn as it ran: the message, the changes, the query, the ids shown and every version, kept for ninety days'}
+    - id: sessions
+      label: Session store
+      kind: database
+      layer: 3
+      reveal: state
+      note: what each shopper wants
+      hover: 'One record per session. Each message is read into checked changes to it, a failed reading is redone by a large model, and the record goes back as chips'
+      compartments:
+      - title: each session
+        lines:
+        - {text: 'what must hold, what is only preferred', reveal: state}
+        - {text: 'items turned down, and why', reveal: state}
+        - {text: 'the item they pointed at, items shown, questions asked', reveal: state}
+        - {text: 'gone a day after the last message', reveal: state}
+        - {text: 'version, raised on each save, and the last turn saved', reveal: guard}
+    - {id: model, label: Model API, kind: external, layer: 4, note: 'reads, then writes words', hover: 'A hosted small model, with a large one for readings that fail their checks'}
+    - {id: ranker, label: Ranker, kind: service, lane: read, layer: 4, reveal: find, note: orders for this shopper, hover: 'The shop''s existing ranking model with each shopper''s history. The chat service adds how well each item matches what is preferred. A question of its own'}
+    - {id: catalogue, label: Catalogue, kind: database, layer: 4, reveal: live, note: price and stock now, hover: 'The system of record for items, attributes, price and stock. A question of its own'}
+    - {id: indexer, label: Indexer, kind: worker, lane: write, layer: 5, reveal: live, note: copies changes in, hover: 'Embeds changed items and writes them to the index, from the catalogue''s change feed, so the index is a little behind'}
+    - {id: search, label: Item index, kind: search, layer: 6, note: finds items that fit, hover: 'Keyword and vector search over every item, with attribute filters'}
+    edges:
+    - {from: shopper, to: gateway, label: sends a message}
+    - {from: gateway, to: chat, label: passes the turn on}
+    - {from: evals, to: chat, label: replays old sessions, reveal: learn}
+    - {from: evals, to: logs, label: draws a sample, reveal: learn}
+    - {from: evals, to: evalmodel, label: 'plays the shopper, judges', reveal: learn}
+    - {from: chat, to: sessions, label: loads and saves it, reveal: state}
+    - {from: chat, to: model, label: 'reads the message, writes a line'}
+    - {from: chat, to: logs, label: records the turn, async: true, reveal: learn}
+    - {from: chat, to: ranker, label: puts them in order, reveal: find}
+    - {from: chat, to: catalogue, label: checks price and stock, reveal: live}
+    - {from: chat, to: search, label: looks for items}
+    - {from: catalogue, to: indexer, label: sends each change, async: true, reveal: live}
+    - {from: indexer, to: search, label: updates the copies, reveal: live}
+
+- id: understand
+  form: sequence
+  title: Reading a message into the record
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: shopper, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: sessions, of: diagram}
+    - {id: model, of: diagram}
+    frames:
+    - {id: fails, label: when the reading fails the checks}
+    messages:
+    - {from: shopper, to: gateway, label: message, detail: 'The shopper types a message or taps a quick reply, and the panel keeps a stream open to the gateway.'}
+    - {from: gateway, to: chat, label: turn, detail: 'The gateway checks the sign-in and passes the message on with the session id and the shopper id.'}
+    - {from: chat, to: sessions, label: load, detail: 'The chat service reads the session''s record and its version.'}
+    - {from: sessions, to: chat, label: record, reply: true, detail: 'The record comes back: what must hold, what is preferred, what was rejected, the items shown last turn by position, and the questions already asked.'}
+    - {from: chat, to: model, label: read, detail: 'The small model gets the instructions and attribute list as a cached prefix, then the record, the last turn as code lists it (card letters, ids, values, the question) and the message, no seller text. It returns an intent and changes.'}
+    - {from: model, to: chat, label: changes, reply: true, detail: 'For example: refine; add size, reject card b because of its brand, add brand B to what must not appear. A question about a shown item, or a thanks, skips the search.'}
+    - {from: chat, label: check, detail: 'Code maps each word to a catalogue value by aliases and close spelling, then checks every change: the attribute is in the category''s list, the value is one the catalogue has, and any item id is one that was shown.'}
+    - {from: chat, to: model, label: read again, frame: fails, detail: 'A reading that fails is sent once to the large model with the same prompt and the reason it failed.'}
+    - {from: model, to: chat, label: changes, reply: true, frame: fails, detail: 'If that fails too, the message is kept as a keyword query for this turn and the record is left as it was.'}
+    - {from: chat, to: sessions, label: write, detail: 'The changes are applied and written as the next version with the turn id, only if the version read is still the latest. If another turn wrote first, the message is read again against the newer record.'}
+    - {from: sessions, to: chat, label: saved, reply: true, detail: The new version is stored.}
+    - {from: chat, to: gateway, label: chips, reply: true, detail: 'The record goes out as an event, drawn as chips the shopper can remove with a tap.'}
+    - {from: gateway, to: shopper, label: chips, reply: true, detail: 'The shopper sees what was understood before any item arrives, so a misreading is fixed in one tap.'}
+
+- id: recommend
+  form: sequence
+  title: From the record to cards and a reply
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: search, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: catalogue, of: diagram}
+    - {id: model, of: diagram}
+    messages:
+    - {from: chat, label: compile, detail: 'Code turns the record into filters, a keyword query, a vector query and, when there is one, the vector of the item the shopper pointed at.'}
+    - {from: chat, to: search, label: search, detail: 'One search runs keyword scoring and vector search under the filters, with every rejected id as an exclusion.'}
+    - {from: search, to: chat, label: candidates, reply: true, detail: 'The two lists are merged by rank, and the top {{ranker_candidates}} come back.'}
+    - {from: chat, to: ranker, label: rank, detail: 'The ranker scores them with the shopper''s history; the chat service adds how well each matches the soft preferences.'}
+    - {from: ranker, to: chat, label: order, reply: true, detail: 'The candidates come back in order of score.'}
+    - {from: chat, to: catalogue, label: 'price, stock', detail: 'The top {{live_checked}} are read by key from the catalogue: price now, and stock in the shopper''s size.'}
+    - {from: catalogue, to: chat, label: live, reply: true, detail: 'Anything sold out or over budget at today''s price is dropped.'}
+    - {from: chat, label: pick, detail: 'Code checks once more that no rejected id or near copy of one is left, keeps variety unless the shopper asked for one brand, and decides whether to ask a question with the items.'}
+    - {from: chat, to: gateway, label: cards, reply: true, detail: 'The cards go out first, each an id with its live price, drawn by the panel, after {{cards_s}}.'}
+    - {from: chat, to: model, label: write, detail: 'The small model gets the cards and the record and writes a short reply that names items only by their card letter.'}
+    - {from: model, to: chat, label: tokens, reply: true, detail: 'Tokens stream back. A card tag is held until it closes and dropped if it names no card; a price typed in the text is removed.'}
+    - {from: chat, to: gateway, label: text, reply: true, detail: 'The first words arrive after {{first_word_s}}, the last after {{reply_done_s}}. The turn is logged with every id and version.'}
+
+- id: replay
+  form: sequence
+  title: Replaying a logged purchase offline
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: evals, of: diagram}
+    - {id: logs, of: diagram}
+    - {id: evalmodel, of: diagram}
+    - {id: chat, of: diagram}
+    frames:
+    - {id: loop, label: 'each turn, until found or turn five'}
+    messages:
+    - {from: evals, to: logs, label: sample, detail: 'The runner samples {{sim_sessions}} that ended in a purchase, from search and browsing as well as chat, so the targets aren''t only what the old assistant found.'}
+    - {from: logs, to: evals, label: targets, reply: true, detail: 'Each comes back as the item bought and its attributes, the shopper''s history up to that day, and the catalogue as it was.'}
+    - {from: evals, to: evalmodel, label: play shopper, detail: 'The large model is given the target''s attributes, never its name or id, and a manner (terse, changes mind, ignores questions) and writes the opening message.'}
+    - {from: evalmodel, to: evals, label: message, reply: true, detail: 'Code checks the message holds no name or id of the target.'}
+    - {from: evals, to: chat, label: turn, frame: loop, detail: 'The message goes through the real turn path, the candidate''s prompts and versions, against a frozen copy of the index and prices.'}
+    - {from: chat, to: evals, label: cards, reply: true, frame: loop, detail: 'The cards and the reply come back.'}
+    - {from: evals, label: score, frame: loop, detail: 'Code counts whether the target or its product group is shown, and any rejected item shown again or any shown item that breaks a hard constraint.'}
+    - {from: evals, to: evalmodel, label: answer, frame: loop, detail: 'The simulated shopper answers the question or rejects items, only from the target''s attributes.'}
+    - {from: evalmodel, to: evals, label: next message, reply: true, frame: loop, detail: 'Its next message starts the next turn.'}
+    - {from: evals, to: logs, label: results, detail: 'Success by turn five, turns to the target, questions asked and the violations counted by code are stored by run, beside the current version''s run.'}
+
+- id: cost
+  form: chart
+  title: Cost of one turn, by part
+  caption: 'Each part of one turn''s model cost, to scale'
+  reveal:
+  - {id: parts, role: answer, label: the two small-model calls}
+  - {id: escalate, role: answer, label: readings sent to the large model}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Reply: input', value: '{{cost_reply_in}}', tone: accent}
+      - {label: 'Reply: output', value: '{{cost_reply_out}}', tone: accent}
+      - {label: 'Reading: input', value: '{{cost_ext_in}}'}
+      - {label: 'Reading: output', value: '{{cost_ext_out}}'}
+      - {label: Large-model readings, value: '{{cost_escalate}}', tone: bad, reveal: escalate}
+
+- id: timing
+  form: chart
+  title: One turn on the clock
+  caption: 'The steps of one turn, and what is on screen, in seconds after the message is sent'
+  reveal:
+  - {id: steps, role: answer, label: the steps in order}
+  - {id: screen, role: answer, label: what the shopper sees}
+  chart:
+    x: {kind: number, label: seconds after the message is sent}
+    bands:
+    - id: steps
+      label: The turn
+      ends: half
+      spans:
+      - {start: '{{given.start}}', end: '{{extract_s}}', label: read message}
+      - {start: '{{extract_s}}', end: '{{cards_s}}', label: find, tone: accent}
+      - {start: '{{cards_s}}', end: '{{first_word_s}}', label: first token, tone: muted}
+      - {start: '{{first_word_s}}', end: '{{reply_done_s}}', label: stream reply}
+    - id: screen
+      label: On screen
+      ends: half
+      reveal: screen
+      spans:
+      - {start: '{{extract_s}}', end: '{{cards_s}}', label: chips, tone: muted}
+      - {start: '{{cards_s}}', end: '{{first_word_s}}', label: cards, tone: good}
+      - {start: '{{first_word_s}}', end: '{{reply_done_s}}', label: cards and text, tone: good}
+
+- id: schema
+  form: network
+  title: What the assistant keeps
+  caption: 'The session and its record, each turn as logged, and what a card is built from, with example rows'
+  reveal:
+  - {id: record, role: answer, label: the session and its record}
+  - {id: guard, role: answer, label: what makes a write safe to repeat}
+  - {id: turns, role: answer, label: each turn as logged}
+  - {id: cards, role: answer, label: what a card is built from}
+  network:
+    style: tables
+    nodes:
+    - id: sessions-table
+      label: sessions
+      note: 'One row per chat session, in the session store. Read and written on every turn.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: session_id, sub: text, badge: pk, note: The session}
+        - {text: shopper_id, sub: text, note: 'Who is chatting, for history'}
+        - {text: hard, sub: list, note: 'Attribute, operator, value, the turn it came from'}
+        - {text: soft, sub: list, note: 'Attribute or words, a weight, the turn'}
+        - {text: rejected, sub: list, note: 'Item ids, each with the reason given'}
+        - {text: anchor, sub: text, note: 'An item to find more like, if any'}
+        - {text: shown, sub: list, note: 'Every item id shown, the last turn''s by position'}
+        - {text: asked, sub: list, note: Attributes already asked about}
+        - {text: expires_at, sub: time, note: 'A day after the last message'}
+        - {text: version, sub: int, reveal: guard, note: 'Raised on every write; a write must name the version it read'}
+        - {text: turn_id, sub: text, reveal: guard, note: 'The turn whose changes were written last, and those changes'}
+        - {text: done_turn_id, sub: text, reveal: guard, note: 'The last turn whose cards and question were stored'}
+      - title: example rows
+        columns: [session_id, hard, rejected]
+        lines:
+        - cells: ['{{given.session_ids[0]}}', 'trail, ≤ {{given.budget}}, size {{given.size}}, wide, not B', '{{given.skus[1]}}']
+        - cells: ['{{given.session_ids[1]}}', 'vegetarian, open late', '—']
+    - id: turns-table
+      label: turns
+      note: 'One row per turn, in the turn log. Kept for a limited time.'
+      reveal: turns
+      compartments:
+      - title: columns
+        lines:
+        - {text: turn_id, sub: text, badge: pk, note: The session and the turn number}
+        - {text: session_id, sub: text, badge: fk, ref: sessions.session_id, note: The session}
+        - {text: message, sub: text, note: What the shopper wrote}
+        - {text: changes, sub: list, note: The checked changes to the record}
+        - {text: shown_ids, sub: list, note: 'The items shown, in order, with prices read'}
+        - {text: versions, sub: text, note: 'Prompt, model, ranker and index versions'}
+        - {text: outcome, sub: text, note: 'Clicked, added to basket, bought, or none'}
+      - title: example rows
+        columns: [turn_id, shown_ids, outcome]
+        lines:
+        - cells: ['{{given.turn_ids[0]}}', '{{given.skus[0]}}, {{given.skus[1]}}', none]
+        - cells: ['{{given.turn_ids[1]}}', '{{given.skus[2]}}, {{given.skus[3]}}, {{given.skus[5]}}', added to basket]
+    - id: cards-table
+      label: item_cards
+      note: 'Built per turn from the catalogue. Never stored with a price.'
+      reveal: cards
+      compartments:
+      - title: columns
+        lines:
+        - {text: item_id, sub: text, badge: pk, note: The catalogue's id}
+        - {text: title, sub: text, note: 'Written by the seller, so treated as data'}
+        - {text: attributes, sub: map, note: 'From the attribute list: weight, width, cushioning'}
+        - {text: price_now, sub: money, note: Read by key for this turn}
+        - {text: in_stock, sub: bool, note: 'In the shopper''s size, read for this turn'}
+      - title: example rows
+        columns: [item_id, price_now, in_stock]
+        lines:
+        - cells: ['{{given.skus[2]}}', '{{given.card_prices[0]}}', 'true']
+        - cells: ['{{given.skus[3]}}', '{{given.card_prices[1]}}', 'true']
+
+- id: state
+  form: row
+  title: Three messages and what is kept after each
+  reveal:
+  - {id: said, role: example, label: what the shopper says}
+  - {id: must, role: answer, label: what must hold}
+  - {id: prefer, role: answer, label: what is preferred}
+  - {id: items, role: answer, label: items turned down or pointed at}
+  row:
+    strips:
+    - label: The shopper
+      cells:
+      - {text: 'Trail shoes, light', sub: 'under {{given.budget}}'}
+      - {text: Not the second one, sub: 'no brand B, size {{given.size}}, wide'}
+      - {text: More like the first, sub: but darker}
+    - label: Hard constraints
+      reveal: must
+      cells:
+      - {text: 'trail, ≤ {{given.budget}}'}
+      - {text: '+ size {{given.size}}, wide, not B', tone: accent}
+      - {text: unchanged, tone: muted}
+    - label: Soft preferences
+      reveal: prefer
+      cells:
+      - {text: light}
+      - {text: light, tone: muted}
+      - {text: '+ dark colour', tone: accent}
+    - label: Rejected and anchor
+      reveal: items
+      cells:
+      - {text: none, tone: muted}
+      - {text: '{{given.skus[1]}}', sub: rejected, tone: bad}
+      - {text: '{{given.skus[2]}}', sub: anchor, tone: good}
+
+- id: growth
+  form: chart
+  title: A reply prompt at the end of a long session
+  caption: 'The reply prompt at the last turn of a long session, two ways, as tokens and as fresh-priced tokens'
+  reveal:
+  - {id: both, role: answer, label: the two prompts}
+  - {id: priced, role: answer, label: priced with the cache}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Whole transcript resent, value: '{{transcript_tokens_long}}', tone: bad}
+      - {label: The record and the cards, value: '{{reply_in_tokens}}', tone: good}
+      - {label: 'Transcript, priced', value: '{{transcript_fresh_equiv}}', tone: bad, reveal: priced}
+      - {label: 'Record, priced', value: '{{record_fresh_equiv}}', tone: good, reveal: priced}
+
+- id: compile
+  form: network
+  title: From the record to four cards
+  reveal:
+  - {id: record, role: setup, label: the record after a turn}
+  - {id: query, role: answer, label: what the record becomes}
+  - {id: candidates, role: answer, label: finding and ranking}
+  - {id: shown, role: answer, label: what may be shown}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: rec, label: The record, kind: state}
+    - {id: filters, label: 'Filters, rejected ids', kind: step, reveal: query}
+    - {id: words, label: Keyword and vector query, kind: step, reveal: query}
+    - {id: anchor, label: Anchor item's vector, kind: step, reveal: query}
+    - {id: find, label: 'Search {{catalogue_items}}, top {{ranker_candidates}}', kind: step, reveal: candidates}
+    - {id: rank, label: 'Ranker, history, preference match', kind: step, reveal: candidates}
+    - {id: live, label: Live price and stock, kind: step, reveal: shown}
+    - {id: pick, label: 'Rejected? sold out? same brand?', kind: decision, reveal: shown}
+    - {id: cards, label: The cards shown, kind: end, tone: good, reveal: shown}
+    edges:
+    - {from: rec, to: filters}
+    - {from: rec, to: words}
+    - {from: rec, to: anchor}
+    - {from: filters, to: find}
+    - {from: words, to: find}
+    - {from: anchor, to: find}
+    - {from: find, to: rank}
+    - {from: rank, to: live, label: 'top {{live_checked}}'}
+    - {from: live, to: pick}
+    - {from: pick, to: cards, label: the best that pass}
+
+- id: spread
+  form: row
+  title: A request and three questions we could ask
+  data:
+    derive:
+    - {name: left_cush, formula: 'round(matches * (cush_max * cush_max + cush_bal * cush_bal + cush_min * cush_min))'}
+    - {name: left_water, formula: 'round(matches * (water_yes * water_yes + water_no * water_no))'}
+    - {name: left_col, formula: 'round(matches * (col_black * col_black + col_blue * col_blue + col_green * col_green + col_other * col_other))'}
+    - {name: exp_cush, formula: 'round(ans_cush * left_cush + matches - ans_cush * matches)'}
+    - {name: exp_water, formula: 'round(ans_water * left_water + matches - ans_water * matches)'}
+    - {name: exp_col, formula: 'round(ans_col * left_col + matches - ans_col * matches)'}
+  reveal:
+  - {id: request, role: example, label: the request and its matches}
+  - {id: split, role: answer, label: how the matches split}
+  - {id: expected, role: answer, label: allowing for who answers}
+  - {id: asked, role: answer, label: the question chosen}
+  row:
+    strips:
+    - label: The request
+      cells:
+      - {text: 'Trail shoes under {{given.budget}}', sub: '{{given.matches}} match'}
+    - label: Cushioning
+      reveal: split
+      cells:
+      - {text: 'max, balanced, minimal', sub: '{{given.cush_max}}, {{given.cush_bal}}, {{given.cush_min}}'}
+      - {text: '{{given.left_cush}} left if answered', sub: 'answered by {{given.ans_cush}}'}
+    - label: Waterproof
+      reveal: split
+      cells:
+      - {text: 'yes, no', sub: '{{given.water_yes}}, {{given.water_no}}'}
+      - {text: '{{given.left_water}} left if answered', sub: 'answered by {{given.ans_water}}'}
+    - label: Colour
+      reveal: split
+      cells:
+      - {text: 'black, blue, green, other', sub: '{{given.col_black}}, {{given.col_blue}}, {{given.col_green}}, {{given.col_other}}'}
+      - {text: '{{given.left_col}} left if answered', sub: 'answered by {{given.ans_col}}'}
+    - label: Expected left
+      reveal: expected
+      cells:
+      - {text: '{{given.exp_cush}}', sub: cushioning, tone: good}
+      - {text: '{{given.exp_water}}', sub: waterproof}
+      - {text: '{{given.exp_col}}', sub: colour, tone: muted}
+    - label: Asked, with four items
+      reveal: asked
+      cells:
+      - {text: 'Max cushion, balanced or minimal?', sub: three quick replies, tone: good}
+
+- id: grounded
+  form: row
+  title: A drafted reply and the cards it was given
+  reveal:
+  - {id: draft, role: setup, label: the cards and the draft}
+  - {id: checked, role: answer, label: what the shopper sees}
+  row:
+    strips:
+    - label: Cards handed over
+      cells:
+      - {text: '{{given.skus[2]}}'}
+      - {text: '{{given.skus[3]}}'}
+      - {text: '{{given.skus[5]}}'}
+    - label: The draft
+      cells:
+      - {text: 'first card: light, grips well'}
+      - {text: a waterproof one nobody was shown}
+      - {text: 'third card: only {{given.price_typed}}'}
+    - label: What reaches the panel
+      reveal: checked
+      cells:
+      - {text: kept, sub: '[a] names a card', tone: good}
+      - {text: dropped, sub: '[f] has no card', tone: bad}
+      - {text: number removed, sub: '[c] card shows {{given.price_live}}', tone: accent}
+
+- id: simcase
+  form: row
+  title: One logged purchase played back
+  reveal:
+  - {id: logged, role: example, label: a purchase from the log}
+  - {id: played, role: answer, label: the replay turn by turn}
+  row:
+    strips:
+    - label: From the log
+      cells:
+      - {text: '{{given.skus[4]}}', sub: bought after a search}
+      - {text: 'wide, waterproof, max cushion'}
+    - label: The stand-in shopper
+      reveal: played
+      cells:
+      - {text: 'Trail shoes, wide feet'}
+      - {text: Max cushion}
+      - {text: Has to be waterproof}
+    - label: The assistant shows
+      reveal: played
+      cells:
+      - {text: four, sub: none close, tone: muted}
+      - {text: four, sub: two close, tone: accent}
+      - {text: '{{given.skus[4]}}', sub: second card, tone: good}
+      then: 'Found at turn three, so a success by turn five'
+- id: expire
+  form: sequence
+  title: A shopper comes back the next day
+  reveal:
+  - {id: back, role: setup, label: a message a day after the last}
+  - {id: fresh, role: answer, label: what the chat service finds}
+  sequence:
+    actors:
+    - {id: shopper, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: sessions, of: diagram}
+    messages:
+    - {from: shopper, to: gateway, label: 'last message {{given.last_msg}}'}
+    - {from: shopper, to: gateway, label: 'new message {{given.back_msg}}'}
+    - {from: gateway, to: chat, label: 'turn, {{given.session_ids[0]}}'}
+    - {from: chat, to: sessions, label: loads the record, reveal: fresh}
+    - {from: sessions, to: chat, label: 'gone after a day', reply: true, reveal: fresh}
+    - {from: chat, label: starts an empty record, tone: good, reveal: fresh}
+
+- id: purge
+  form: sequence
+  title: How long a turn is kept
+  reveal:
+  - {id: kept, role: setup, label: a turn written to the log}
+  - {id: gone, role: answer, label: when it is removed}
+  sequence:
+    actors:
+    - {id: chat, of: diagram}
+    - {id: logs, of: diagram}
+    messages:
+    - {from: chat, to: logs, label: 'turn {{given.turn_ids[0]}}', async: true}
+    - {from: logs, label: 'past {{given.keep_days}} days: removed', reveal: gone}
+    - {from: logs, label: "account closed: that shopper's turns removed", tone: good, reveal: gone}
+
+- id: race
+  form: sequence
+  title: Two messages a moment apart
+  reveal:
+  - {id: both, role: setup, label: a tap and a typed message}
+  - {id: second, role: answer, label: what the later save does}
+  sequence:
+    actors:
+    - {id: shopper, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: sessions, of: diagram}
+    messages:
+    - {from: shopper, to: gateway, label: '{{given.quick_reply}}'}
+    - {from: shopper, to: gateway, label: '{{given.typed}}'}
+    - {from: gateway, to: chat, label: two turns}
+    - {from: chat, to: sessions, label: 'save, read at {{given.rec_version}}'}
+    - {from: sessions, to: chat, label: 'now {{given.next_version}}', reply: true, tone: good}
+    - {from: chat, to: sessions, label: 'save, read at {{given.rec_version}}', reveal: second}
+    - {from: sessions, to: chat, label: 'refused, already {{given.next_version}}', reply: true, tone: bad, reveal: second}
+    - {from: chat, label: reads it again on the newer record, reveal: second}
+    - {from: chat, to: sessions, label: 'save, read at {{given.next_version}}', reveal: second}
+    - {from: sessions, to: chat, label: saved, reply: true, tone: good, reveal: second}
+
+- id: nofit
+  form: sequence
+  title: When nothing fits every limit
+  reveal:
+  - {id: none, role: setup, label: a search that comes back empty}
+  - {id: offer, role: answer, label: what the shopper is offered}
+  sequence:
+    actors:
+    - {id: shopper, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: search, of: diagram}
+    messages:
+    - {from: chat, to: search, label: 'size {{given.size}}, wide, ≤ {{given.budget}}, not B'}
+    - {from: search, to: chat, label: no items, reply: true, tone: bad}
+    - {from: chat, to: search, label: 'count, no price limit', reveal: offer}
+    - {from: chat, to: search, label: 'count, any width', reveal: offer}
+    - {from: chat, to: search, label: 'count, brand B too', reveal: offer}
+    - {from: search, to: chat, label: '{{given.stretch_count}}, {{given.width_count}}, {{given.brand_count}}', reply: true, reveal: offer}
+    - {from: chat, to: gateway, label: an offer, reply: true, reveal: offer}
+    - {from: gateway, to: shopper, label: '{{given.stretch_count}} at up to {{given.stretch_price}}?', reply: true, tone: good, reveal: offer}
+    - {from: shopper, to: gateway, label: taps yes, reveal: offer}
+
+- id: checked
+  form: sequence
+  title: When the live check falls short
+  reveal:
+  - {id: sale, role: setup, label: most items sold out}
+  - {id: slow, role: answer, label: the catalogue is slow}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: catalogue, of: diagram}
+    frames:
+    - {id: late, label: when the catalogue is slow}
+    messages:
+    - {from: chat, to: catalogue, label: 'price, stock of the top ones'}
+    - {from: catalogue, to: chat, label: 'only {{given.passed_live}} pass', reply: true, tone: bad}
+    - {from: chat, to: catalogue, label: reads the next ones}
+    - {from: catalogue, to: chat, label: four pass, reply: true, tone: good}
+    - {from: chat, to: catalogue, label: 'price, stock', frame: late, reveal: slow}
+    - {from: chat, label: deadline passes, frame: late, tone: bad, reveal: slow}
+    - {from: chat, to: gateway, label: only confirmed items, reply: true, frame: late, tone: good, reveal: slow}
+
+- id: outage
+  form: sequence
+  title: When the model is slow or down
+  reveal:
+  - {id: down, role: setup, label: a turn with the model failing}
+  - {id: cards, role: answer, label: what the shopper still gets}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: model, of: diagram}
+    - {id: search, of: diagram}
+    - {id: catalogue, of: diagram}
+    messages:
+    - {from: gateway, to: chat, label: turn}
+    - {from: chat, to: model, label: read the message, lost: true, tone: bad}
+    - {from: chat, label: the message as keywords, reveal: cards}
+    - {from: chat, to: search, label: looks for items, reveal: cards}
+    - {from: search, to: chat, label: candidates, reply: true, reveal: cards}
+    - {from: chat, to: catalogue, label: 'price, stock', reveal: cards}
+    - {from: catalogue, to: chat, label: live, reply: true, reveal: cards}
+    - {from: chat, to: gateway, label: cards with no text, reply: true, tone: good, reveal: cards}
+
+- id: budget
+  form: sequence
+  title: A script that chats all day
+  reveal:
+  - {id: busy, role: setup, label: one shopper far above the rest}
+  - {id: capped, role: answer, label: what it gets past its budget}
+  sequence:
+    actors:
+    - {id: shopper, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: search, of: diagram}
+    messages:
+    - {from: shopper, to: gateway, label: another message}
+    - {from: gateway, to: chat, label: turn}
+    - {from: chat, label: "past this hour's tokens", tone: bad, reveal: capped}
+    - {from: chat, to: search, label: plain search, reveal: capped}
+    - {from: search, to: chat, label: items, reply: true, reveal: capped}
+    - {from: chat, to: gateway, label: results with no model, reply: true, tone: good, reveal: capped}

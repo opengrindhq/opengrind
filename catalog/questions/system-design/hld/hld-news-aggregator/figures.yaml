@@ -1,0 +1,498 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  hashes: ['c41e9a…', '7b02d1…']
+  fetched: ['2026-11-05 09:14', '2026-11-05 09:16']
+  story_ids: ['s-4411', 's-4412']
+  sizes: [9, 3]
+  readers: ['u-310', 'u-944']
+  built_at: ['2026-11-05 09:12', '2026-11-05 09:15']
+  zero: 0
+  epochs: [7, 8]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one page load from reader to stories}
+  - {id: data, role: answer, label: what the story store keeps}
+  - {id: crawl, role: answer, label: collecting articles}
+  - {id: cluster, role: answer, label: grouping one event}
+  - {id: rank, role: answer, label: a page for each reader}
+  - {id: cache, role: answer, label: keeping a page for a few minutes}
+  network:
+    style: system
+    nodes:
+    - {id: reader, label: Reader, kind: client, layer: 0, note: opens the front page}
+    - {id: scheduler, label: Crawl scheduler, kind: service, lane: write, note: picks what to look at, layer: 0, reveal: crawl, hover: 'Visits each source as often as it posts, and picks articles to look at again'}
+    - {id: api, label: Feed API, kind: service, lane: read, layer: 1, note: answers every page load, hover: 'Keeps nothing itself, and never calls a crawler'}
+    - {id: crawler, label: Crawlers, kind: worker, lane: write, layer: 1, reveal: crawl, note: fetch feeds and pages, hover: 'Keep to each publisher''s rate cap, however many run'}
+    - {id: pagecache, label: Cache, kind: cache, layer: 2, reveal: cache, note: pages kept for minutes, hover: 'One ranked page for each reader who loaded recently, with spare entries'}
+    - {id: ranker, label: Ranker, kind: service, lane: read, layer: 2, reveal: rank, note: ranks stories for one, hover: 'Scores stories held in its own memory, only when no live page is kept'}
+    - {id: queue, label: Queue, kind: queue, layer: 2, reveal: crawl, note: articles in line, hover: 'New and gone articles in order for each language, kept long enough for a consumer to be down and catch up'}
+    - {id: publishers, label: Publishers, kind: external, layer: 3, reveal: crawl, note: post the articles}
+    - {id: raw, label: Raw page store, kind: storage, layer: 3, reveal: crawl, note: keeps fetched pages, hover: 'So any article can be read again without asking the publisher'}
+    - {id: profiles, label: Profiles, kind: database, layer: 3, reveal: rank, note: what each reader likes, hover: 'One interest vector for each reader, read once for each miss'}
+    - {id: extractor, label: Extractor, kind: worker, lane: write, layer: 4, reveal: cluster, note: turns text into a vector, hover: 'The costly part, and it keeps no state, so many run side by side'}
+    - {id: clusterer, label: Clusterer, kind: worker, lane: write, layer: 5, reveal: cluster, note: files each article, hover: 'Exactly one owner for each language, so two articles on one event never open two stories'}
+    - id: stories
+      label: Stories
+      kind: database
+      layer: 6
+      note: every article and story
+      hover: 'What is live, what has been removed, and which story each article joined'
+      compartments:
+      - title: kept
+        lines:
+        - {text: 'article address → its story', reveal: data}
+        - {text: live or removed, reveal: data}
+        - {text: a hash of the text, reveal: data}
+        - {text: 'story → average vector', reveal: cluster}
+        - {text: the story it joined, reveal: cluster}
+    edges:
+    - {from: reader, to: api, label: loads a page}
+    - {from: api, to: stories, label: reads the stories}
+    - {from: api, to: pagecache, label: looks for a kept page, reveal: cache}
+    - {from: api, to: ranker, label: asks for a ranked page, reveal: rank}
+    - {from: ranker, to: profiles, label: reads what they like, reveal: rank}
+    - {from: ranker, to: stories, label: loads stories to score, reveal: rank}
+    - {from: scheduler, to: crawler, label: says what is due, reveal: crawl}
+    - {from: scheduler, to: stories, label: finds what to look at again, reveal: crawl}
+    - {from: crawler, to: publishers, label: fetches feeds and pages, reveal: crawl}
+    - {from: crawler, to: raw, label: keeps the page, reveal: crawl}
+    - {from: crawler, to: stories, label: saves the article, reveal: crawl}
+    - {from: crawler, to: queue, label: tells of a new or gone article, async: true, reveal: crawl}
+    - {from: queue, to: extractor, label: passes articles on, async: true, reveal: cluster}
+    - {from: extractor, to: clusterer, label: hands over the vector, async: true, reveal: cluster}
+    - {from: clusterer, to: stories, label: joins or opens a story, reveal: cluster}
+
+- id: load
+  form: chart
+  title: Collecting against reading, at peak
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: New articles per second at peak, value: '{{peak_article_qps}}', tone: accent}
+      - {label: Requests to publishers per second, value: '{{crawl_qps}}'}
+      - {label: Page loads per second at peak, value: '{{peak_read_qps}}', tone: bad}
+      - {label: Pages ranked per second with a cache, value: '{{miss_qps}}'}
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: 'Articles, stories and the pages built for readers, with example rows'
+  reveal:
+  - {id: articles, role: answer, label: one row for every article}
+  - {id: stories, role: answer, label: one row for every story}
+  - {id: pages, role: answer, label: the page built for each reader}
+  network:
+    style: tables
+    nodes:
+    - id: article-rows
+      label: articles
+      note: 'Written by the crawlers. Never deleted: a removed article only changes state.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: url, sub: text, badge: pk, note: The address the article was fetched from}
+        - {text: publisher, sub: text, badge: index, note: Who published it}
+        - {text: canonical, sub: text, badge: unique, note: 'The address the publisher says is the real one, so copies join up'}
+        - {text: content_hash, sub: text, note: 'Changes when the text changes'}
+        - {text: state, sub: text, note: 'live or removed'}
+        - {text: fetched_at, sub: timestamp, note: When it was last fetched}
+      - title: example rows
+        columns: [canonical, state, content_hash, fetched_at]
+        lines:
+        - cells: ['…/storm-hits-coast', live, '{{given.hashes[0]}}', '{{given.fetched[0]}}']
+        - cells: ['…/coast-rocked', removed, '{{given.hashes[1]}}', '{{given.fetched[1]}}']
+    - id: story-rows
+      label: stories
+      note: 'One row for each event, with the vector that stands for its articles.'
+      reveal: stories
+      compartments:
+      - title: columns
+        lines:
+        - {text: story_id, sub: text, badge: pk, note: The story}
+        - {text: language, sub: char, note: 'Stories are grouped within one language'}
+        - {text: centroid, sub: vector, note: 'The average of its articles'}
+        - {text: size, sub: int, note: How many live articles it holds}
+        - {text: state, sub: text, note: 'open, closed or merged'}
+        - {text: merged_into, sub: text, badge: fk, ref: stories.story_id, note: 'Set when the story joined another'}
+      - title: example rows
+        columns: [story_id, language, size, state, merged_into]
+        lines:
+        - cells: ['{{given.story_ids[0]}}', en, '{{given.sizes[0]}}', open, …]
+        - cells: ['{{given.story_ids[1]}}', en, '{{given.sizes[1]}}', merged, '{{given.story_ids[0]}}']
+    - id: page-rows
+      label: pages
+      note: 'Kept in the page cache, one row for each reader, and dropped after a few minutes.'
+      reveal: pages
+      compartments:
+      - title: columns
+        lines:
+        - {text: reader_id, sub: text, badge: pk, note: The reader}
+        - {text: story_ids, sub: list, note: 'Ranked story ids, more than one page of them'}
+        - {text: built_at, sub: timestamp, note: When it was ranked}
+      - title: example rows
+        columns: [reader_id, story_ids, built_at]
+        lines:
+        - cells: ['{{given.readers[0]}}', '{{given.story_ids[0]}}, {{given.story_ids[1]}}', '{{given.built_at[0]}}']
+        - cells: ['{{given.readers[1]}}', '{{given.story_ids[1]}}, {{given.story_ids[0]}}', '{{given.built_at[1]}}']
+
+- id: collect
+  form: sequence
+  title: Collecting one article
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: crawler, of: diagram}
+    - {id: publishers, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: extractor, of: diagram}
+    - {id: clusterer, of: diagram}
+    messages:
+    - {from: crawler, label: due, detail: 'The scheduler says this publisher is due, and a crawler takes the job, keeping to that publisher''s rate cap.'}
+    - {from: crawler, to: publishers, label: 'feed changed?', detail: 'The crawler asks for the feed only if it changed since the last check, so a quiet feed costs almost nothing.'}
+    - {from: publishers, to: crawler, label: new links, reply: true, detail: 'The feed lists the links it holds. The crawler skips any link it has fetched before.'}
+    - {from: crawler, to: publishers, label: get the page, detail: 'It fetches each new article page and stores the raw page.'}
+    - {from: publishers, to: crawler, label: the page, reply: true, detail: 'The publisher returns the page.'}
+    - {from: crawler, to: queue, label: an article, async: true, detail: 'It writes an event for …/storm-hits-coast with the canonical address the page names to the queue, placed by language, and does not wait. A page whose canonical address is already known writes no event.'}
+    - {from: queue, to: extractor, label: in order, async: true, detail: 'The extractor reads the event in order.'}
+    - {from: extractor, label: vector, detail: 'It pulls out the title, snippet, image link and text, and turns the text into a vector.'}
+    - {from: extractor, to: clusterer, label: the vector, async: true, detail: 'The article goes to the one consumer that owns its language.'}
+    - {from: clusterer, label: search, detail: 'The clusterer looks for the open story nearest to the article, in memory.'}
+    - {from: clusterer, label: join or open, detail: 'If one is near enough, here {{given.story_ids[0]}}, the article joins it. Otherwise it opens a new story. Either way the story row is written.'}
+
+- id: page
+  form: sequence
+  title: Loading a front page
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: reader, of: diagram}
+    - {id: api, of: diagram}
+    - {id: pagecache, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: profiles, of: diagram}
+    - {id: stories, of: diagram}
+    frames:
+    - {id: on-a-miss, label: on a miss}
+    messages:
+    - {from: reader, to: api, label: load, detail: 'Reader {{given.readers[0]}} opens the front page.'}
+    - {from: api, to: pagecache, label: 'a page?', detail: 'The feed service asks the cache for this reader''s page.'}
+    - {from: pagecache, to: api, label: page or none, reply: true, detail: 'A live page comes straight back. Otherwise the cache says it has none.'}
+    - {from: api, to: ranker, label: rank, frame: on-a-miss, detail: 'On a miss the service asks the ranker for this reader.'}
+    - {from: ranker, to: profiles, label: interests, frame: on-a-miss, detail: 'The ranker reads the reader''s interest vector.'}
+    - {from: profiles, to: ranker, label: vector, reply: true, frame: on-a-miss, detail: 'The profile store returns it. An anonymous reader gets the shared vector.'}
+    - {from: ranker, label: score, frame: on-a-miss, detail: 'It scores the stories held in its own memory by interest, size and age.'}
+    - {from: ranker, to: api, label: top stories, reply: true, frame: on-a-miss, detail: 'It returns more entries than one page needs.'}
+    - {from: api, to: pagecache, label: keep the page, frame: on-a-miss, detail: 'The service stores them in the cache for {{feed_ttl_s}}.'}
+    - {from: api, to: stories, label: the stories, detail: 'It reads the rows of the entries and skips any story that has been removed.'}
+    - {from: stories, to: api, label: rows, reply: true, detail: 'The story store returns the rows.'}
+    - {from: api, to: reader, label: the page, reply: true, detail: 'The reader gets the first {{page_size}}.'}
+
+- id: removal
+  form: sequence
+  title: An article that goes away
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: crawler, of: diagram}
+    - {id: publishers, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: extractor, of: diagram}
+    - {id: clusterer, of: diagram}
+    messages:
+    - {from: crawler, label: due, detail: 'The scheduler picks the article for a recheck, sooner if its story is on pages now. A takedown call from the publisher skips this and goes straight to the removal.'}
+    - {from: crawler, to: publishers, label: 'still there?', detail: 'The crawler asks for …/coast-rocked again.'}
+    - {from: publishers, to: crawler, label: gone, reply: true, detail: 'The publisher says the page is missing or gone.'}
+    - {from: crawler, to: queue, label: gone event, async: true, detail: 'The crawler writes a gone event for the article.'}
+    - {from: queue, to: extractor, label: passes it on, async: true, detail: 'The event passes the extractor untouched.'}
+    - {from: extractor, to: clusterer, label: gone, async: true, detail: 'It reaches the consumer that owns the article''s story.'}
+    - {from: clusterer, label: mark removed, detail: 'The clusterer marks the article removed, recomputes the story''s vector, picks a new lead for its card if needed, and drops the story if nothing live is left. Cached pages are not touched: they hide the story on the next read.'}
+
+- id: crawl-load
+  form: chart
+  title: Where requests to publishers go
+  reveal:
+  - {id: split, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Feed checks per second, value: '{{poll_qps}}', tone: accent}
+      - {label: New article fetches per second, value: '{{article_qps}}'}
+      - {label: Rechecks per second, value: '{{recheck_qps}}'}
+      - {label: All requests per second, value: '{{crawl_qps}}', tone: bad}
+
+- id: recheck
+  form: network
+  title: When an article is looked at again
+  reveal:
+  - {id: schedule, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: fetched, label: Article fetched, kind: state}
+    - {id: hot, label: 'In a story on pages now?', kind: decision}
+    - {id: often, label: Recheck often}
+    - {id: aging, label: Recheck less as it ages}
+    - {id: fetch, label: Fetch the page again}
+    - {id: there, label: 'Still there?', kind: decision}
+    - {id: keep, label: Keep it and refresh the text, kind: end, tone: good}
+    - {id: gone, label: Mark it removed, kind: end, tone: bad}
+    edges:
+    - {from: fetched, to: hot}
+    - {from: hot, to: often, label: 'yes'}
+    - {from: hot, to: aging, label: 'no'}
+    - {from: often, to: fetch}
+    - {from: aging, to: fetch}
+    - {from: fetch, to: there}
+    - {from: there, to: keep, label: 'yes'}
+    - {from: there, to: gone, label: 'no'}
+
+- id: fresh
+  form: chart
+  title: A post's wait before a reader sees it
+  reveal:
+  - {id: waits, role: answer}
+  chart:
+    x: {kind: number, label: seconds after the post}
+    bands:
+    - id: busy
+      label: A busy publisher
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{big_poll_s}}', label: next check}
+      - {start: '{{big_poll_s}}', end: '{{big_fetched_s}}', label: to a story}
+      - {start: '{{big_fetched_s}}', end: '{{big_pooled_s}}', label: stories rebuilt}
+      - {start: '{{big_pooled_s}}', end: '{{fresh_big_s}}', label: page kept, tone: accent}
+    - id: quiet
+      label: A quiet publisher
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{small_poll_s}}', label: next check}
+      - {start: '{{small_poll_s}}', end: '{{quiet_fetched_s}}', label: to a story}
+      - {start: '{{quiet_fetched_s}}', end: '{{quiet_pooled_s}}', label: stories rebuilt}
+      - {start: '{{quiet_pooled_s}}', end: '{{fresh_quiet_s}}', label: page kept, tone: bad}
+
+- id: outlets
+  form: row
+  title: Two outlets, one event
+  reveal:
+  - {id: posts, role: example, label: two outlets post within seconds}
+  - {id: outcome, role: answer, label: what each way of matching makes}
+  row:
+    strips:
+    - label: Outlet one
+      cells:
+      - {text: Quake hits coastal city, sub: the title}
+    - label: Outlet two
+      cells:
+      - {text: Coastal city rocked by tremor, sub: the title}
+    - label: Matching titles exactly
+      reveal: outcome
+      cells:
+      - {text: Story one, sub: the first outlet, tone: bad}
+      - {text: Story two, sub: the second outlet, tone: bad}
+      then: The reader sees one event twice
+    - label: Matching by meaning
+      reveal: outcome
+      cells:
+      - {text: One story, sub: both articles, tone: good}
+
+- id: race
+  form: sequence
+  title: Two articles for one event, two workers
+  reveal:
+  - {id: search, role: setup, label: both workers search at the same moment}
+  - {id: result, role: answer, label: what each worker does next}
+  sequence:
+    actors:
+    - {id: one, label: Worker one, kind: worker}
+    - {id: two, label: Worker two, kind: worker}
+    - {id: stories, of: diagram}
+    messages:
+    - {from: one, to: stories, label: 'nearest open story?'}
+    - {from: two, to: stories, label: 'nearest open story?'}
+    - {from: stories, to: one, label: no match, reply: true}
+    - {from: stories, to: two, label: no match, reply: true}
+    - {from: one, to: stories, label: 'open {{given.story_ids[0]}}', reveal: result, tone: bad}
+    - {from: two, to: stories, label: 'open {{given.story_ids[1]}}', reveal: result, tone: bad}
+
+- id: writer
+  form: sequence
+  title: The clusterer and two articles on one event
+  reveal:
+  - {id: order, role: answer, label: one consumer takes articles in order}
+  - {id: late, role: answer, label: two stories that drift together}
+  sequence:
+    actors:
+    - {id: extractor, of: diagram}
+    - {id: clusterer, of: diagram}
+    - {id: stories, of: diagram}
+    messages:
+    - {from: extractor, to: clusterer, label: first article, async: true}
+    - {from: clusterer, label: 'no match, so open a story'}
+    - {from: clusterer, to: stories, label: 'open {{given.story_ids[0]}}'}
+    - {from: extractor, to: clusterer, label: second article, async: true}
+    - {from: clusterer, label: 'finds {{given.story_ids[0]}}'}
+    - {from: clusterer, to: stories, label: 'join {{given.story_ids[0]}}', tone: good}
+    - {from: clusterer, label: '{{given.story_ids[1]}} has come close', reveal: late}
+    - {from: clusterer, to: stories, label: 'join {{given.story_ids[1]}} into {{given.story_ids[0]}}, leave a pointer', reveal: late}
+
+- id: memory
+  form: chart
+  title: Memory held by each part
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Stories the ranker scores, value: '{{pool_bytes}}'}
+      - {label: Open stories for grouping, value: '{{cluster_bytes}}', tone: accent}
+      - {label: Live cached pages at peak, value: '{{feed_cache_bytes}}'}
+      - {label: Reader interest vectors, value: '{{profile_bytes}}'}
+
+- id: rank-cores
+  form: chart
+  title: Cores to rank pages, three ways
+  reveal:
+  - {id: cores, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Rank every load, value: '{{cores_no_cache}}', tone: bad}
+      - {label: Rank every reader ahead of time, value: '{{precompute_cores}}', tone: bad}
+      - {label: Rank only the misses, value: '{{cores_cached}}', tone: good}
+      - {label: 'Misses, with headroom', value: '{{ranker_cores}}', tone: accent}
+
+- id: decide
+  form: network
+  title: One page load, from request to page
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: load, label: A load arrives, kind: state}
+    - {id: cached, label: 'Live page cached?', kind: decision}
+    - {id: busy, label: 'Ranker full?', kind: decision}
+    - {id: rank, label: Rank for this reader}
+    - {id: keep, label: Keep the page}
+    - {id: rows, label: Check each story row}
+    - {id: show, label: Show the first stories, kind: end, tone: good}
+    - {id: shared, label: Shared top page, kind: end, tone: muted}
+    edges:
+    - {from: load, to: cached}
+    - {from: cached, to: rows, label: 'yes'}
+    - {from: cached, to: busy, label: 'no'}
+    - {from: busy, to: shared, label: 'yes', tone: bad}
+    - {from: busy, to: rank, label: 'no'}
+    - {from: rank, to: keep}
+    - {from: keep, to: rows}
+    - {from: rows, to: show}
+
+- id: backfill
+  form: row
+  title: A removed story on a cached page
+  reveal:
+  - {id: page, role: example, label: a page that lists five stories}
+  - {id: after, role: answer, label: the page once a story is removed}
+  row:
+    strips:
+    - label: A reader's page
+      cells:
+      - {text: Story A}
+      - {text: Story B}
+      - {text: Story C}
+      - {text: Story D}
+      - {text: Story E}
+    - label: Story B is removed
+      reveal: after
+      cells:
+      - {text: Story A}
+      - {text: Story B, sub: skipped on read, tone: bad}
+      - {text: Story C}
+      - {text: Story D}
+      - {text: Story E}
+    - label: What the reader sees
+      reveal: after
+      cells:
+      - {text: Story A}
+      - {text: Story C}
+      - {text: Story D}
+      - {text: Story E}
+      - {text: Story F, sub: 'from the spare entries', tone: good}
+      then: 'Entries kept for each one shown: {{backfill_margin}}'
+
+- id: takedown
+  form: sequence
+  title: A takedown while the queue is behind
+  reveal:
+  - {id: call, role: setup, label: the publisher asks for an article to go}
+  - {id: next, role: answer, label: the next page load}
+  sequence:
+    actors:
+    - {id: publishers, of: diagram}
+    - {id: crawler, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: stories, of: diagram}
+    - {id: api, of: diagram}
+    - {id: reader, of: diagram}
+    messages:
+    - {from: publishers, to: crawler, label: take it down, detail: 'The publisher sends a signed takedown call for …/coast-rocked.'}
+    - {from: crawler, to: queue, label: gone event, async: true, detail: 'The crawl tier writes the gone event at once. It waits behind whatever the queue holds for that language.'}
+    - {from: crawler, to: stories, label: add to removed list, detail: 'It also writes the address at once to a small list of removed addresses in the story store.'}
+    - {from: reader, to: api, label: 'load, {{given.readers[0]}}', reveal: next, detail: 'A reader whose kept page lists the story loads it.'}
+    - {from: api, to: stories, label: the stories, reveal: next, detail: 'The feed service reads the removed list with the story rows.'}
+    - {from: stories, to: api, label: rows and list, reply: true, reveal: next, detail: 'The address is on the list.'}
+    - {from: api, to: reader, label: page without it, reply: true, reveal: next, tone: good, detail: 'The article is hidden on this read, before the clusterer has reached its gone event. When it does, it marks the article removed for good.'}
+
+- id: failover
+  form: sequence
+  title: The owner of a language stalls
+  reveal:
+  - {id: stall, role: setup, label: the owner of one language pauses}
+  - {id: after, role: answer, label: a new owner takes over}
+  sequence:
+    actors:
+    - {id: old, label: Paused owner, kind: worker}
+    - {id: clusterer, of: diagram}
+    - {id: stories, of: diagram}
+    messages:
+    - {from: old, to: stories, label: 'join {{given.story_ids[0]}}, epoch {{given.epochs[0]}}', detail: 'The owner of the English stories writes with the epoch of its lease, {{given.epochs[0]}}.'}
+    - {from: old, label: pauses, detail: 'It stalls and stops renewing its lease, with one write still in hand.'}
+    - {from: clusterer, label: 'takes the lease, epoch {{given.epochs[1]}}', reveal: after, detail: 'A new consumer waits out the old lease, a few seconds of lag, and takes it with a higher epoch.'}
+    - {from: clusterer, label: replays from the last committed position, reveal: after, detail: 'It replays from the last committed position. An article already joined is found by its address and joins nothing again.'}
+    - {from: clusterer, to: stories, label: 'join, epoch {{given.epochs[1]}}', reveal: after, detail: 'Its writes carry the new epoch.'}
+    - {from: old, to: stories, label: 'late write, epoch {{given.epochs[0]}}', reveal: after, tone: bad, detail: 'The old owner wakes and sends the write it had in hand.'}
+    - {from: stories, to: old, label: refused, reply: true, reveal: after, tone: good, detail: 'The store has seen epoch {{given.epochs[1]}}, so it refuses the write from epoch {{given.epochs[0]}}.'}

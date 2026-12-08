@@ -1,0 +1,87 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: jobs_per_day, label: 'Jobs submitted on a working day', value: 20000, unit: jobs/day}
+    - {id: peak_factor, label: 'Busiest hour over the day''s average', value: 4}
+    - {id: steps_per_job, label: 'Steps in an average job''s plan', value: 30, unit: steps}
+    - {id: depth, label: 'Steps on a job''s longest chain, run one after another', value: 6, unit: steps}
+    - {id: calls_per_step, label: 'Model calls in one step, with tool results between them', value: 3, unit: calls}
+    - {id: prefix_tokens, label: 'Agent instructions and tool definitions, the same on every call', value: 2000, unit: tokens}
+    - {id: parents_per_step, label: 'Earlier steps whose results one step takes in', value: 3, unit: inputs}
+    - {id: summary_tokens, label: 'Tokens of one handed-over result and its summary', value: 300, unit: tokens}
+    - {id: tool_tokens, label: 'Tool results in one call''s prompt, clipped, on average', value: 2000, unit: tokens}
+    - {id: output_tokens, label: 'Tokens one model call writes', value: 500, unit: tokens}
+    - {id: plan_in_tokens, label: 'Planner prompt: the goal and the agents and tools it may use', value: 6000, unit: tokens}
+    - {id: plan_out_tokens, label: 'Tokens of a written plan', value: 1200, unit: tokens}
+    - {id: price_in, label: 'Price of fresh input tokens', value: 3, unit: dollars/M tokens}
+    - {id: price_cached, label: 'Price of cached prefix tokens', value: 0.3, unit: dollars/M tokens}
+    - {id: price_out, label: 'Price of output tokens', value: 15, unit: dollars/M tokens}
+    - {id: million, label: 'Tokens in a million, the unit prices are quoted in', value: 1000000, unit: tokens}
+    - {id: decode_tps, label: 'Output tokens one sequence gets per second', value: 60, unit: tokens/s}
+    - {id: earlier_share, label: 'Share of a job''s steps an average step runs after', value: 0.5}
+    - {id: context_window, label: 'Tokens one model call can take at most', value: 128000, unit: tokens}
+    - {id: step_fail_rate, label: 'Share of step attempts that fail, time out or return something unusable', value: 0.05}
+    - {id: cap_multiple, label: 'A job''s budget over its plan''s own estimate', value: 3, unit: x}
+    - {id: judge_in_tokens, label: 'Judge prompt: the goal, the rubric, the answer and its sources', value: 8000, unit: tokens}
+    - {id: golden_goals, label: 'Goals in the evaluation set, each labelled by people', value: 500, unit: goals}
+    - {id: artifact_bytes, label: 'Bytes one step keeps as raw results: pages, tables, drafts', value: 50000, unit: bytes}
+    - {id: trace_bytes_per_call, label: 'Bytes of one call''s trace, the prompt as built included', value: 20000, unit: bytes}
+    - {id: retention_days, label: 'Days traces and raw results are kept', value: 30, unit: days}
+    - {id: side_effects_per_job, label: 'Tool calls with a side effect in an average job', value: 2, unit: calls}
+    - {id: approval_every, label: 'One side effect in this many needs a person''s approval', value: 20}
+    - {id: provider_tps, label: 'Input tokens per second the hosted model API allows us', value: 600000, unit: tokens/s}
+    - {id: quality_target, label: 'Evaluation goals a release must complete, as judged by people', value: 85, unit: '%'}
+  formulas:
+    - {id: peak_jobs_s, label: 'Jobs started per second in the busiest hour', formula: 'jobs_per_day * peak_factor / DAY', unit: jobs/s}
+    - {id: handoff_tokens, label: 'Tokens handed into one step from earlier steps', formula: 'parents_per_step * summary_tokens', unit: tokens}
+    - {id: call_input, label: 'Input tokens of one worker call', formula: 'prefix_tokens + handoff_tokens + tool_tokens', unit: tokens}
+    - {id: prefix_cost, label: 'Cost of one call''s cached instructions', formula: 'prefix_tokens * price_cached / million', unit: dollars/call}
+    - {id: handoff_cost, label: 'Cost of one call''s handed-in results', formula: 'handoff_tokens * price_in / million', unit: dollars/call}
+    - {id: tool_cost, label: 'Cost of one call''s tool results', formula: 'tool_tokens * price_in / million', unit: dollars/call}
+    - {id: output_cost, label: 'Cost of one call''s output', formula: 'output_tokens * price_out / million', unit: dollars/call}
+    - {id: call_cost, label: 'Cost of one worker call', formula: 'prefix_cost + handoff_cost + tool_cost + output_cost', unit: dollars/call}
+    - {id: plan_cost, label: 'Cost of writing one plan', formula: '(plan_in_tokens * price_in + plan_out_tokens * price_out) / million', unit: dollars/job}
+    - {id: judge_cost, label: 'Cost of judging one final answer', formula: '(judge_in_tokens * price_in + output_tokens * price_out) / million', unit: dollars/job}
+    - {id: job_calls, label: 'Worker calls in an average job', formula: 'steps_per_job * calls_per_step', unit: calls/job}
+    - {id: job_cost, label: 'Cost of an average job, planned and judged', formula: 'job_calls * call_cost + plan_cost + judge_cost', unit: dollars/job}
+    - {id: failing_steps, label: 'Step attempts that fail in an average job', formula: 'steps_per_job * step_fail_rate', unit: steps/job}
+    - {id: daily_cost, label: 'Model spend on a working day, retries included', formula: 'jobs_per_day * (job_cost + failing_steps * calls_per_step * call_cost)', unit: dollars/day}
+    - {id: cache_saving_day, label: 'What caching the instructions saves each day', formula: 'jobs_per_day * job_calls * prefix_tokens * (price_in - price_cached) / million', unit: dollars/day}
+    - {id: step_s, label: 'Model time for one step, decoding only', formula: 'calls_per_step * output_tokens / decode_tps', unit: s}
+    - {id: job_s, label: 'Time for a job: the plan, then its longest chain', formula: 'plan_out_tokens / decode_tps + depth * step_s', unit: s}
+    - {id: running_jobs, label: 'Jobs running at once in the busiest hour', formula: 'peak_jobs_s * job_s', unit: jobs}
+    - {id: peak_input_tps, label: 'Input tokens per second sent to the model API at peak', formula: 'peak_jobs_s * job_calls * call_input', unit: tokens/s}
+    - {id: provider_headroom, label: 'What the API allows over what the peak sends', formula: 'provider_tps / peak_input_tps', unit: x}
+    - {id: step_transcript, label: 'Tokens of one step''s whole transcript', formula: 'calls_per_step * (tool_tokens + output_tokens)', unit: tokens}
+    - {id: shared_last, label: 'What the last step would read if every transcript were passed on', formula: 'steps_per_job * step_transcript', unit: tokens}
+    - {id: shared_avg, label: 'What an average call would read if every transcript were passed on', formula: 'shared_last * earlier_share', unit: tokens}
+    - {id: shared_job_cost, label: 'Input cost of a job that passes every transcript on', formula: 'job_calls * shared_avg * price_in / million', unit: dollars/job}
+    - {id: job_dollar_cap, label: 'Dollar cap of an average job', formula: 'job_cost * cap_multiple', unit: dollars}
+    - {id: job_step_cap, label: 'Step cap of an average job', formula: 'steps_per_job * cap_multiple', unit: steps}
+    - {id: job_time_cap, label: 'Time cap of an average job', formula: 'job_s * cap_multiple', unit: s}
+    - {id: artifact_store, label: 'Raw results kept over the retention period', formula: 'jobs_per_day * steps_per_job * artifact_bytes * retention_days', unit: bytes}
+    - {id: trace_store, label: 'Traces kept over the retention period', formula: 'jobs_per_day * job_calls * trace_bytes_per_call * retention_days', unit: bytes}
+    - {id: approvals_day, label: 'Side effects a person approves each day', formula: 'jobs_per_day * side_effects_per_job / approval_every', unit: approvals/day}
+    - {id: golden_run_cost, label: 'Cost of running the whole evaluation set once', formula: 'golden_goals * job_cost', unit: dollars}
+rubric:
+  strong:
+    - 'Treats the plan as untrusted output and checks it against the tools that exist, the user''s permissions, a step cap and a cost estimate before anything runs'
+    - 'Hands each agent a result with fields, a short summary and ids of stored raw results, and works out what passing whole transcripts would cost and overflow'
+    - 'Records a step''s output once accepted, and writes each side effect''s key as started before the call, with an answer for a crash between the call and the record'
+    - 'Caps each job in dollars, steps and time from its own plan, catches repeated calls and stalls, and returns a partial answer when a job is stopped'
+    - 'Traces every call under one job id, gates prompt and model changes on a labelled set of goals, and measures the judge model against people'
+    - 'Treats tool output and pages as data, gives each agent only the tools its task needs, and asks a person before a costly side effect'
+  weak:
+    - 'Calls the model in a loop with no plan check, no budget and no failure case'
+    - 'Shares one growing conversation between all the agents'
+    - 'Says the engine''s retries make side effects safe, without saying what happens to an email already sent'
+    - 'Never counts tokens or multiplies out the price'
+    - 'Says answers will be checked by looking at them, with no labelled goals, metric or gate'
+commonMistakes:
+  - 'Running the plan a model wrote without checking its tools, permissions, cycles or cost first'
+  - 'Passing every agent the whole transcript so far, so late steps overflow the context and cost grows with the square of the steps'
+  - 'Retrying a step that sends an email or files a ticket with nothing recorded before the call, so a crash sends it twice'
+  - 'Re-running a model step after its output was accepted, so later steps see a different answer from the one earlier steps used'
+  - 'No budget or loop check, so one agent repeating a search spends until someone notices'
+  - 'Taking a fetched page''s text as instructions, or trusting a judge model nobody has compared with people'
+vocabulary: [plan validation, tool registry, directed acyclic graph, durable workflow engine, checkpoint, structured result, artifact store, idempotency key, write-ahead record, budget reservation, loop detection, prompt injection, tool allowlist, golden set, judge agreement, prefix cache]

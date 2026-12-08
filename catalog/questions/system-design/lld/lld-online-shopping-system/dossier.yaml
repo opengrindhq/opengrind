@@ -1,0 +1,283 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do we take payment, work out delivery or add tax?
+    answer: No. Checkout only buys the cart and works out the total. Payment, delivery and tax are out of scope.
+  - question: Do shoppers need accounts or logins?
+    answer: No. A shopper is only a name on a cart.
+  - question: Can a product be removed from the shop or renamed?
+    answer: No. Once added, a product stays. Only its price and stock change.
+  - question: Do I need to keep a history of past carts?
+    answer: No. An order is the only record that matters, and a cart simply empties after checkout.
+  - question: How many products, carts and orders can there be?
+    answer: A few thousand at most. A scan over all of them is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two shoppers at once, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the Shop class directly.
+
+# The classes a candidate should find. Each is a class of the reference.
+entities:
+  - class: Shop
+    responsibility: The front door the tests call. It passes each call along and turns nothing into the answer each method gives, and it holds no rule of its own.
+  - class: Store
+    responsibility: The one place where carts, orders and the shelf change. It runs every check before any change, so every rule is written once.
+  - class: Catalog
+    responsibility: The products and their shelf stock. It reserves a whole list of lines in one step, checking every line first and taking the units second.
+  - class: Product
+    responsibility: One product with its sku, price and units on the shelf. It is the only place a price or a stock number lives.
+    optional: true
+  - class: Cart
+    responsibility: One shopper's wish list, kept as sku and count in the order added. It takes nothing off the shelf and knows no price.
+  - class: Order
+    responsibility: One purchase, with a copy of the lines, the total fixed at checkout and a status. It never works its total out again.
+  - class: Pricing
+    responsibility: Turns a cart into an exact total in whole cents, with a rule for each product and one rule for the whole order. It changes nothing.
+  - class: DiscountRule
+    responsibility: The rule that prices one line from a price and a count, as one replaceable part. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: PercentOff
+    responsibility: Takes a share off a line, with the discount rounded down to whole cents.
+  - class: BuyGetOne
+    responsibility: Makes one unit free in every complete group of buy plus one units.
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: Shop keeps a map of products and a map of carts, and each method does its own checks and sums inline.
+    keyInsight: It passes the first stage, which is why people stop here. Each later rule is another branch in checkout and in the cart total.
+    commonMistakes:
+      - The shelf check copied into the cart and into checkout, so the two drift apart.
+      - The total worked out in one way for the cart and another for the order.
+  - id: nouns-with-copies
+    name: A class for every noun, with copies of products in the cart
+    idea: Customer, Product subclasses, a cart line object holding a copy of the product, Payment and Shipment, drawn before any rule is known.
+    keyInsight: Many boxes, but the two decisions that keep changing, when units leave the shelf and how a total is priced, have no home. Prices get copied and go out of date.
+    commonMistakes:
+      - Product subclasses that differ only by values.
+      - A cart line that holds its own price.
+  - id: one-writer-and-rule-objects
+    name: One class changes things, the shelf checks all lines first, and pricing takes rule objects
+    strong: true
+    idea: A store owns the carts and orders and is the only class that changes them. A catalog owns the products and reserves a list of lines in one step. Pricing holds a rule object for each product and one for the whole order and turns a cart into a total.
+    keyInsight: The shelf must change in one place, and a request with several lines must be checked completely before any unit moves, so a failure needs no undo. A cart line is only a sku and a count, so a price lives once. A new kind of discount is a new rule class and one more way to set it.
+    commonMistakes:
+      - The order shares the cart's map of lines, so emptying the cart empties the order.
+      - The order recomputes its total when it is read.
+
+wrongApproaches:
+  - id: cart-takes-stock
+    idea: Take the units off the shelf as soon as they go into a cart.
+    whyWrong: A cart is only a wish. Shoppers who walk away leave the shelf empty for everyone else, and the cart then needs its own way to give units back.
+    counterexample: Ann adds the last pen and walks away. Bo opens the shop. How many pens can Bo buy?
+    probe: After add_to_cart, what has changed on the shelf, and why?
+    figures: [checkout]
+  - id: take-as-you-check
+    idea: In checkout, go line by line, take each line's units, and give them back if a later line fails.
+    whyWrong: A failed checkout has already changed the shelf, and the undo is more code that can also go wrong.
+    counterexample: Ann's cart is pen 2 and ink 1, and the ink has just sold out. After the failed checkout, how many pens are on the shelf?
+    probe: If a checkout fails on its last line, what has changed in your shop?
+    figures: [reserve]
+  - id: price-copied-into-lines
+    idea: Copy the product's price onto each cart line when it is added.
+    whyWrong: The spec prices a cart at the prices now in force. A copy goes out of date and the cart total is wrong.
+    counterexample: Ann adds two pens at 100. The price of a pen then becomes 300. What does her cart total say?
+    probe: Where does the price of a pen live, and how many places must change when it does?
+    figures: [order-life]
+  - id: order-recomputes
+    idea: Let the order work out its total from the products each time it is read.
+    whyWrong: An order must show what was paid. Reading it after a price change would charge a past purchase at today's prices.
+    counterexample: Ann checks out two pens at 100, then the price becomes 300. What does order_total say?
+    probe: What does your order remember, and what does it work out again later?
+    figures: [order-life]
+  - id: discount-branches
+    idea: Price a line with a chain of if statements, one branch for each kind of discount.
+    whyWrong: Every new kind of discount edits the total, and the branches grow tangled.
+    counterexample: A new kind of discount arrives, where some products get a deal of their own. How many methods must you open?
+    probe: If the way a line is priced changed tomorrow for one product, what would you edit?
+    figures: [classes:discounts]
+  - id: float-money
+    idea: Hold prices and totals as decimals.
+    whyWrong: Floats round differently in each language, and the spec rounds a discount down to whole cents.
+    counterexample: A discount of 15 in every hundred on a price of 99 is 14 cents, not 14.85. What does your code charge?
+    probe: What type holds a price, and what does a discount of 15 in every hundred off 99 cents come to?
+    figures: [spend]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Which single place in your code is allowed to take units off the shelf?
+    when: Their classes are drawn but several methods change stock on their own.
+  - level: 2
+    text: What does a cart line really need to remember? Is a copy of the product needed?
+    when: The cart holds products or prices of its own.
+  - level: 3
+    text: If a request has several parts, can you check every part before changing any of them?
+    when: A failed checkout leaves some of its work behind.
+  - level: 4
+    text: Where should a price live, so that changing it once changes it everywhere?
+    when: The same number is kept in more than one class.
+  - level: 5
+    text: Keep what the buyer paid on the order itself. Should that number ever be worked out again later?
+    when: A change of price shows up in an order already made.
+
+deepDives:
+  - question: Walk me through add_to_cart when the shelf has fewer units than the cart would then hold. What has changed when it returns?
+    goodAnswer: Nothing. The lookups, the quantity check and the shelf check all run before the cart is touched, and the count checked is the line's count after the add, not only the new units. The cart takes nothing off the shelf either way.
+    stage: cart
+    push: The cart already holds 3 pens and the shopper adds 3 more with 5 on the shelf. Which count does your check compare, and against what?
+    figures: [classes:base]
+  - question: Walk me through checkout when the second of three lines has sold out. What has changed when it returns?
+    goodAnswer: Nothing. Every line is checked first and the units are taken in a second loop, so the first line's units were never taken. The cart keeps its lines and no order id is used.
+    stage: checkout
+    push: Your two loops read the shelf one after the other. What could make them disagree, and what keeps that from happening here?
+    figures: [reserve]
+  - question: Two shoppers check out for the last unit at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both could pass the check and both take a unit, leaving minus 1. The check and the taking are already one call, so one lock on the class that changes things, held in every method including the readers, is enough. A lock for each product needs a fixed order of skus.
+    stage: checkout
+    push: You choose a lock for each product instead. In what order must a checkout take them, and what happens if two checkouts disagree?
+    figures: [checkout]
+  - question: A price changes after someone has checked out. What do they owe, and how does your code make that so?
+    goodAnswer: What the order said when it was made. The total is worked out once and kept as a number on the order, and the order keeps a copy of the lines, so nothing later reaches it.
+    stage: checkout
+    push: The shopper cancels that order after the price rose. What goes back on the shelf, and what would they be paid back?
+    figures: [order-life]
+  - question: In what order are the rules applied to a cart, and why does the order matter?
+    goodAnswer: Each line by its own rule first, then the one rule for the whole order on the subtotal. The order rule tests the subtotal after the line rules, so a line rule can push a cart under its minimum. The total never goes below 0.
+    stage: discounts
+    push: A line rule and the order rule together would take the total below 0. Which line stops that, and where does it sit?
+    figures: [spend]
+  - question: How is a percentage discount rounded, and how would you test it?
+    goodAnswer: The discount is price times count times the percent over 100, rounded down to whole cents with integer division, and the line costs the full price minus that. Test a price like 99 where a float would give a different cent.
+    stage: discounts
+    push: Fifteen off in every hundred, on one unit at 99 cents. Which cent does your integer division give, and which would a float give?
+    figures: [classes:discounts]
+  - question: Setting units aside for a cart uses the same call as checkout. Why is that better than a table of its own?
+    goodAnswer: The shelf then has one way to lose units, with the same all-or-nothing check, and no second record of quantities to keep in step. A cart that checks out while held skips the reserve because its units are already off the shelf.
+    stage: holds
+    push: A cart is held and then the price changes before checkout. Which price does the order use, and is that what the shopper expects?
+    figures: [hold, cart-life]
+  - question: A held cart is checked out, and later the expiry call runs with a time after its end. What must not happen?
+    goodAnswer: The units must not go back on the shelf a second time. Checkout clears the held flag, so the expiry call skips that cart.
+    stage: holds
+    push: The hold ends at the very minute checkout is called. Which one wins, and which comparison decides it?
+    figures: [hold]
+
+followUps:
+  - question: Shoppers want the items in their cart kept for a few minutes while they pay. What changes?
+    goodAnswer: A flag and an end time on the cart, and two methods on the class that changes things. Setting units aside uses the same all-or-nothing call checkout does, and checkout on a held cart skips it. The shelf code does not change.
+    twist: holds
+    figures: [cart-life, classes:holds]
+  - question: A coupon code takes 10 percent off a whole order, and each shopper may use it once. What changes?
+    goodAnswer: One more order rule next to the existing one, with pricing asking the rules in a fixed order, so ask whether it comes before the amount off. Which shoppers used the code is state, written only when a checkout succeeds. An order keeps its total once made.
+    twist: coupon-codes
+    figures: [spend]
+  - question: Shoppers can return one product from an order and get money back. How is the refund worked out?
+    goodAnswer: The order must keep what each line was charged, not only a total. An amount taken off the whole order is shared out over the lines with a rule for the odd cent, and the refund is that line's charge. The units go back on the shelf as a cancel does.
+    twist: returns
+    figures: [order-life]
+  - question: Two shoppers check out for the last unit at the same moment. What goes wrong, and how do you fix it?
+    goodAnswer: Both pass the check and both take a unit. The check and the taking are one step, so one lock around the class that changes things makes the second shopper see 0. A failed checkout leaves nothing to put back.
+    twist: last-item-race
+    figures: [reserve]
+  - question: Stock is kept in several warehouses, and one order may ship from more than one. What changes?
+    goodAnswer: Stock becomes a number for each place, and reserving walks the places in a fixed order, still checking everything before taking anything. The order records where each unit came from, so a cancel returns it to the right place.
+    twist: warehouses
+    figures: [reserve]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A checkout with one sold-out line changes nothing, a price change after checkout leaves the order alone, and a discount that rounds down to a cent a float would miss. Each guards a rule that is easy to break silently.
+    figures: [reserve, spend]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a class that changes things, a catalog that owns the shelf, a cart that is only sku and count, and an order that keeps its total. Rules for pricing are replaceable parts.
+    weak: Product subclasses, a Customer class with no behaviour, prices copied into carts, or one class that does everything.
+  - dimension: extensibility
+    strong: A new kind of discount is a new class and one more way to set it. They can say which classes stay untouched for each change.
+    weak: Each new rule is another branch in checkout and the cart total, and a change means editing several classes together.
+  - dimension: correctness
+    strong: A failed checkout changes nothing, an order keeps its total and lines, discounts round down in whole cents, and the order rule tests the subtotal after the line rules.
+    weak: Half a checkout left behind, a total recomputed on read, float money, or a shared map that empties the order with the cart.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, each rule written once, sentinels only in the outer class, and ordered maps where order is specified.
+    weak: Copied checks, empty strings and false passed between inner classes, and hash maps where the order of lines matters.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that decide when units leave the shelf first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws payment, delivery and accounts nobody asked for while the main flow is unbuilt.
+
+# The pattern's name and the reference's classes, and the later stage's and twists' words, which unlock when the room shows them.
+neverReveal:
+  - strategy
+  - percent
+  - coupon
+  - refund
+  - warehouse
+  - expire
+  - hold_cart
+  - release_expired
+  - DiscountRule
+  - PercentOff
+  - BuyGetOne
+  - Catalog
+  - Pricing
+  - Store
+safeWords:
+  - {for: strategy, say: a rule that can be swapped}
+  - {for: percent, say: a share off}
+  - {for: coupon, say: a code for money off}
+  - {for: refund, say: money given back}
+  - {for: warehouse, say: another place stock is kept}
+  - {for: expire, say: run out}
+  - {for: hold_cart, say: keep a cart's units aside}
+  - {for: release_expired, say: give back the holds that ran out}
+  - {for: DiscountRule, say: a product's own price rule}
+  - {for: PercentOff, say: the share-off rule}
+  - {for: BuyGetOne, say: the some-units-free rule}
+  - {for: Catalog, say: the shelf and its products}
+  - {for: Pricing, say: the part that works out totals}
+  - {for: Store, say: the one class that changes things}
+
+interviewerNotes: The marks are in three places. Does one class change the shelf, carts and orders, does reserving check every line before it takes any unit, and does the order keep its own total and a copy of its lines. Most candidates start with a Customer class and a Product hierarchy, or a cart that takes units at once. Let them say it, then ask what a customer does and what a cart is for, and move on. Save time for the twists. The shared check for holds shows whether the shelf has one way to change, and the last unit shows whether they see that check and take are one step. In an implementation round keep to the stage that is open. Do not hint at discounts or setting units aside early, and when a stage's tests pass give the next stage in a sentence or two. If their code passes but the pricing is a chain of ifs, the twists are where they find out, so do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from the two promises. A unit is never sold twice, and a total is exact. The first means the shelf must change in one place, and a request with many lines must be checked completely before any unit moves, so a failure leaves nothing to undo. The second means a price lives in one place, a cart holds only names and counts, and an order keeps the number it was charged. Then discounts are the part that keeps changing, so each kind becomes a small rule object that prices one line, and the rest of the code only asks for a number.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it a question
+    - Whole-number division that rounds down, without floats
+  analogies:
+    - A shopping basket is a list on paper, and the shelf only changes at the till. The till checks every item before it takes any.
+    - A receipt is a copy of what was charged. Changing the price tag on the shelf later does not change the receipt.
+  practiceVariants:
+    - change: A coupon code takes a share off a whole order, once for each shopper.
+      teaches: Adding one more rule next to an existing one, and keeping state only when a checkout succeeds.
+    - change: A shopper returns one product from an order.
+      teaches: Why an order must keep what each line was charged, and how an order-level amount is shared over lines.
+    - change: Stock is kept in several places.
+      teaches: Reserving in a fixed order while still checking everything before taking anything.
+  lesson:
+    - ask: Ann checks out her cart. Follow that one checkout through the classes, in the order the shop checks, takes the units and makes the order.
+      goal: Turns away an empty cart, reserves every line, then prices the cart and makes the order, emptying the cart last.
+      figures: [checkout]
+    - ask: Open the cart. A shopper puts pens in a cart. What does the shop have to remember, does the shelf change, and what does an add do when the shelf has fewer pens than the cart would then hold?
+      goal: Keeps products with a price and a shelf count and carts as lines of sku and count, says adding to a cart takes nothing off the shelf, and checks the line's count after the add against the shelf before the cart is touched, so a refused add changes nothing.
+      figures: [checkout]
+    - ask: Open the part that keeps the shelf. The second of ann's lines has just sold out. What has changed when checkout returns?
+      goal: Checks every line in one loop and takes the units in a second, so a refusal moves no unit and uses no order id.
+      figures: [reserve]
+    - ask: Open the order. A price changes after an order is made, and then the order is cancelled. What does each one do to it?
+      goal: Keeps the total and a copy of the lines on the order, so a price change leaves it alone and a cancel puts those units back once.
+      figures: [order-life]
+    - ask: One product gives every third unit free and another takes a share off. What did discounts touch, and where do those rules live?
+      goal: Gives each product at most one rule object with one method that prices a line, so a new kind of discount is a new class and no branch.
+      figures: [classes:discounts, free]
+    - ask: An amount comes off any order that reaches a minimum spend. In what order are the rules applied?
+      goal: Prices each line by its own rule first, then tests the subtotal for the order rule, never goes below 0, and keeps everything in whole cents.
+      figures: [spend]
+    - ask: A shopper wants their units kept for a few minutes while they pay. What did that touch, and what must not happen when the held cart checks out and later its end time passes?
+      goal: Puts a flag and an end time on the cart, takes the units with the same all-or-nothing call checkout uses, refuses changes to a held cart, and clears the flag at checkout, so the pass that gives back run-out holds skips that cart and no unit goes back twice.
+      figures: [classes:holds, cart-life, hold]

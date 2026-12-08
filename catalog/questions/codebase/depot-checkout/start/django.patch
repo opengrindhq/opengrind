@@ -1,0 +1,58 @@
+--- a/depot/forms/orders.py
++++ b/depot/forms/orders.py
+@@ -7,7 +7,7 @@
+     """One line of a checkout: a product and a whole number of units, 1 to 99."""
+ 
+     productId = WholeNumberField(long=True)
+-    quantity = WholeNumberField(min_value=1, max_value=99)
++    quantity = WholeNumberField(min_value=0, max_value=99)
+ 
+ 
+ class ShipToForm(forms.Form):
+--- a/depot/queries/stock.py
++++ b/depot/queries/stock.py
+@@ -5,9 +5,9 @@
+ 
+ 
+ def available_for(product_id: int) -> int:
+-    """How many of a product can still be sold: what is on its shelves less what is held for orders."""
++    """How many of a product can still be sold."""
+     total = Stock.objects.filter(product_id=product_id).aggregate(
+-        available=Coalesce(Sum(F("on_hand") - F("reserved")), 0))
++        available=Coalesce(Sum("on_hand"), 0))
+     return total["available"]
+ 
+ 
+--- a/depot/services/stock.py
++++ b/depot/services/stock.py
+@@ -24,21 +24,15 @@
+ 
+ 
+ def reserve(line: OrderLine, now):
+-    """Holds an order line's quantity on the product's shelves, in pick order: as much as each shelf can spare, then
+-    the next shelf. The caller has checked that there is enough."""
+-    remaining = line.quantity
+-    for shelf in stock.shelves(line.product_id):
+-        if remaining == 0:
+-            break
+-        take = min(shelf.available, remaining)
+-        if take <= 0:
+-            continue
+-        shelf.reserve(take)
+-        shelf.save(update_fields=["reserved"])
+-        Reservation.objects.create(order_line=line, stock=shelf, quantity=take, created_at=now)
+-        remaining -= take
+-    if remaining > 0:
+-        log.warning("order line %s is %s short on the shelves", line.id, remaining)
++    """Holds an order line's quantity on the product's shelves, in pick order. The caller has checked that there is
++    enough."""
++    shelf = next((s for s in stock.shelves(line.product_id) if s.available > 0), None)
++    if shelf is None:
++        log.warning("order line %s found no shelf with stock", line.id)
++        return
++    shelf.reserve(line.quantity)
++    shelf.save(update_fields=["reserved"])
++    Reservation.objects.create(order_line=line, stock=shelf, quantity=line.quantity, created_at=now)
+ 
+ 
+ def restock(product: Product, quantity: int):

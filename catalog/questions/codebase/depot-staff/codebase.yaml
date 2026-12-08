@@ -1,0 +1,49 @@
+schema: 1
+formats: [assessment, inherited-project, on-your-own]
+
+phases:
+  - id: fix
+    title: Fix the sign-in problems
+    brief: >-
+      Three problems came in. Pickers are signed out eight minutes into their shift: the login answer says the token
+      expires at 09:08. When a token has run out, or there is none, the API answers 403 instead of the 401 that sends
+      people to the sign-in screen. And a customer who signed up as Kim.Lowe@Mail.test can't sign in with that
+      address, while signing up again in lower case made a second account. Each has a failing test in the sign-in
+      tests. Every test signs in the usual way, so a change that stops tokens working turns them all red.
+    minutes: {assessment: 40, inherited-project: 35}
+    tests: [a-login-lasts-eight-hours, a-request-without-a-token-must-sign-in,
+            a-customer-who-signs-up-with-capitals-can-sign-in, a-signed-in-customer-reads-their-profile,
+            a-wrong-password-is-refused, a-customer-cannot-open-the-reports, a-staff-login-lasts-eight-hours-too,
+            a-token-that-ran-out-must-sign-in-again, a-forged-token-must-sign-in-again,
+            a-token-for-later-today-still-works, a-picker-cannot-open-the-admin-pages,
+            an-email-taken-in-other-capitals-is-refused, the-sign-up-profile-shows-the-email-in-lower-case]
+  - id: build
+    title: Add staff accounts
+    brief: >-
+      Admins need to add staff. Add POST /api/admin/users for admins only, with a body such as {"email": "...",
+      "password": "...", "fullName": "...", "role": "PICKER"}. The role is PICKER, MANAGER or ADMIN. It answers 201
+      with the profile, as GET /api/me shows it; 400 for a bad field or the role CUSTOMER; 409 if the email is taken.
+      The password follows the sign-up rules, and the new account can sign in at once. Add it to the README.
+    minutes: {assessment: 20, inherited-project: 25}
+    tests: [an-admin-adds-a-picker, a-new-picker-can-sign-in, a-customer-account-cannot-be-made-here,
+            a-staff-email-already-taken-is-a-conflict, a-manager-cannot-add-staff,
+            a-staff-password-needs-eight-characters, the-new-staff-profile-matches-me, an-admin-can-add-another-admin]
+
+bugs:
+  - id: T1
+    reported: Pickers are signed out eight minutes into their shift; the login answer says the token expires at 09:08.
+    what: The token lifetime is configured as eight minutes instead of the README's eight hours (Spring's depot.token.ttl, Django's TOKEN_TTL, Express's tokenTtlMs). Writing a bare 8 instead makes every token expire on issue in Spring (8 milliseconds) and Express, so every test's sign-in then fails.
+    tests: [a-login-lasts-eight-hours, a-staff-login-lasts-eight-hours-too]
+    neverReveal: [PT8M, "timedelta(minutes=8)", "tokenTtlMs: 8 * MINUTE"]
+  - id: T2
+    reported: When a token has run out, or there is none, the API answers 403 instead of 401.
+    what: A request that needs a signing-in but has no good token is refused as forbidden instead of answered 401 "authentication required" (Spring's filter chain lost its authentication entry point, so Spring's default answers 403; Django's and Express's access check folds the missing principal into the role check). Answering 401 for every refusal instead breaks the 403 for the wrong role, which tests check.
+    tests: [a-request-without-a-token-must-sign-in, a-token-that-ran-out-must-sign-in-again,
+            a-forged-token-must-sign-in-again]
+    neverReveal: [authenticationEntryPoint, entry point, "error_response(401", "sendError(res, 401"]
+  - id: T3
+    reported: A customer who signed up as Kim.Lowe@Mail.test can't sign in with that address, and signing up again in lower case made a second account.
+    what: The helper that creates an account stores and checks the email as typed (only trimmed), while signing in looks it up in lower case, so an address with capitals can't sign in and the taken check misses the same address in other capitals. Normalising only in register leaves the admin path storing capitals.
+    tests: [a-customer-who-signs-up-with-capitals-can-sign-in, an-email-taken-in-other-capitals-is-refused,
+            the-sign-up-profile-shows-the-email-in-lower-case]
+    neverReveal: ["normalise(email)", "_normalise(email)", stored as typed]

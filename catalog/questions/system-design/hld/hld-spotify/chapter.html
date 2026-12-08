@@ -1,0 +1,250 @@
+<section step="1">
+<p>Streaming music sounds like downloading files, and that is the trap. The files are tiny beside the crowd. The hard parts are sending a huge amount of audio to people on bad networks without a stall, saying exactly how often each track was played, and keeping a playlist the same on a phone and a laptop that are both being edited. A weak answer streams audio from application servers and adds one to a counter on every play. A strong one works out the audio first, sends it from a CDN, and treats the counts and the playlists as problems with retries and two writers. So we start by asking how big the crowd is and what the networks are like.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people listen, and how much do they play?</p><p><b>Interviewer:</b> About {{concurrent}} at the same moment at peak. On an ordinary day {{daily_active}} listen, and each starts about twenty-five tracks. The catalog is {{catalog_tracks}}.</p></div>
+<div class="talk"><p><b>You:</b> Which devices and networks?</p><p><b>Interviewer:</b> Phones, laptops and speakers. A mobile link can be as slow as {{slow_net_bytes_s}}, which is below the rate we would normally send.</p></div>
+<div class="talk"><p><b>You:</b> How do playlists behave?</p><p><b>Interviewer:</b> Some are private and some are shared with friends. An edit must show on every device within a few seconds, and a listener who stops on one device resumes on another at the same track and place.</p></div>
+<div class="talk"><p><b>You:</b> How exact must play counts be?</p><p><b>Interviewer:</b> Exact enough to pay rights holders. A play counts after thirty seconds. Retries and replays must not inflate it.</p></div>
+<div class="talk"><p><b>You:</b> What plays next, and where may a track be played?</p><p><b>Interviewer:</b> The listener's queue first, then an autoplay list that is worked out ahead of time. The ranking itself is out of scope. A track may be blocked in some countries.</p></div>
+<div class="talk"><p><b>You:</b> Do we need offline downloads?</p><p><b>Interviewer:</b> Not now. They would reuse the same audio files.</p></div>
+
+<h3>What we will build</h3>
+<p>The conversation gives us five things the system must do:</p>
+<ul>
+<li>Search the catalog.</li>
+<li>Play a track at once, with no stall.</li>
+<li>Keep playlists and the resume position the same on every device.</li>
+<li>Choose the next track.</li>
+<li>Count plays for rights holders.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Starts fast, never stalls.</b> A slow link gets audio it can keep up with.</li>
+<li><b>No silent loss.</b> A playlist edit is never thrown away without the device being told.</li>
+<li><b>Never counted twice.</b> A retry, a replay or a crash does not change what rights holders are paid.</li>
+<li><b>Only what is allowed.</b> A listener is never sent a track that is blocked in their country.</li>
+</ul>
+<p>We leave out recommendation models, uploading new tracks, payments and plans, offline downloads, podcasts and video, and lyrics.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first number to look at is the audio. {{concurrent}} listening at the normal rate is {{egress}} going out at peak. {{fig:egress}} draws it to scale. No set of application servers sends that, so audio must leave from a CDN, with only {{origin_egress}} left for the audio store after the edge and a shared cache have answered what they can. At {{target_util}} of each machine, that is {{edge_sites}} at the edge, a shield of {{shield_nodes}} for the {{shield_egress}} that edge misses ask of it, and {{origin_nodes}} audio store machines, each count with one spare.</p>
+<figure data-figure="egress"></figure>
+<p>Our own servers face a different set of numbers. {{fig:load}} puts them side by side. The piece requests are the CDN's work. What reaches our services is plays starting, play events, and the resume position. The position is the surprise: saved once a minute by everyone listening and again at every change of track, it is {{position_qps}}, more than the play events, and it needs {{position_nodes}} library store machines with one spare. Audio for the whole catalog at three rates comes to {{storage}}. A day of raw play events is {{event_log_day}}, and the ids kept to spot repeats come to {{dedupe_bytes}}. Every playlist entry together is {{playlist_bytes}}. All of that is small beside the audio, so the metadata is not what shapes the design.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>Six calls do the work. The audio pieces themselves are fetched from the CDN with the links that the manifest holds, not through this API.</p>
+<pre><code>GET /v1/search?q=...
+  returns: track ids with titles</code></pre>
+<pre><code>GET /v1/tracks/:id/manifest
+  returns: every piece at each rate, with signed links that expire
+           403 if the track is blocked in this country</code></pre>
+<pre><code>POST /v1/plays
+  body:    eventId, trackId, playedSeconds
+  returns: 202, always at once</code></pre>
+<p class="note">The device makes the event id and sends the same one on every retry.</p>
+<pre><code>PATCH /v1/playlists/:id
+  body:    seenVersion, one edit (add, remove or move an entry)
+  returns: the new version, or the playlist if it has moved on</code></pre>
+<pre><code>PUT /v1/me/position
+  body:    trackId, positionSeconds
+  returns: 204</code></pre>
+<pre><code>GET /v1/playlists/:id?since=version
+  returns: what changed since that version</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables. <code>tracks</code> and <code>renditions</code> describe the catalog: one row for each track and rate, while the pieces themselves live in the audio store. A playlist is a row and a set of entries, with a version that every edit raises. An entry has a sort key that sits between its neighbours, so a move changes one row. Plays are kept as raw events and as small daily totals, and the resume position is one row for each listener that is overwritten, never added to.</p>
+<figure data-figure="schema"></figure><p>{{fig:schema-plays}} adds the tables for plays: each play event, the counts by day, and where each listener stopped.</p><figure data-figure="schema-plays"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the player app. Every call except audio goes through the API gateway. Audio pieces go straight to a CDN edge, which asks a shared cache on a miss, and only then the audio store. The playback service checks the right to play and hands out the manifest. The library service keeps playlists and the resume position. Search has its own service. Play events go to a collector that does nothing but append them to a log and answer. A counter reads the log later. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>Search is a service over an index of the catalog, fed from the track table, and it returns track ids that the app then plays. The next track comes from the listener's queue first, then from an autoplay list that a job computed ahead of time and the library service holds with the queue.</p>
+
+<h3>Playing a track</h3>
+<p>This is the path that must feel instant. {{fig:play}} walks it message by message. The framed part runs only when the edge lacks the piece, which should be rare. Notice that our services touch the first five steps only. After the manifest, every piece comes from the edge. The last framed step is the app starting the next track early.</p>
+<figure data-figure="play"></figure>
+<p>The promise that a blocked track is never sent is kept at the first step. {{fig:blocked}} shows a listener pressing play on a track that may not play in their country: playback answers 403 and hands out no list of pieces, so there is no link to fetch a single piece with.</p>
+<figure data-figure="blocked"></figure>
+
+<h3>Editing a playlist</h3>
+<p>An edit is small and it carries the version the device saw. {{fig:edit}} shows the path. The framed step is the interesting one: it only runs when another device got there first, and the second deep dive is about it. Notice that the other devices are told that a newer version exists, and then fetch only what changed.</p>
+<figure data-figure="edit"></figure>
+
+<h3>Counting a play</h3>
+<p>The device answers for its own plays, and the server counts them later. {{fig:count}} shows the split: the app gets its answer as soon as the event is in the log, and the counter works at its own pace. Once a day a job recounts from the raw events and writes the totals over the live ones.</p>
+<figure data-figure="count"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Sending audio on a slow link is where the load and the stalls are. Counting plays exactly is where the money is. And playlists on several devices are where two writers meet.</p>
+
+<h3>Audio with no stall on a slow link</h3>
+<p>Two facts shape this. The audio is {{egress}} and must not touch our servers. And a slow link delivers {{slow_net_bytes_s}}, less than the normal rate of {{audio_bytes_per_s}}, so a listener on it cannot be sent the normal rate at all. We take the form of the audio first, then the rate, then the piece length.</p>
+
+<h4>Option 1: one file for each track</h4>
+<p>The app downloads a whole track and plays it. It is simple, but nothing can play until enough has arrived, a listener who skips has fetched a track they did not hear, and the app cannot change its mind about the rate halfway through.</p>
+
+<h4>Option 2: small pieces at one rate</h4>
+<p>Cut each track into pieces of a few seconds and list them in a manifest. The app fetches one piece after another and plays as soon as the first has arrived. A skip costs one piece, and a CDN caches each piece like any file. But a single rate still fails on the slow link. {{fig:fetch}} shows why: a piece at the normal rate holds {{chunk_bytes}} and takes {{normal_fetch_s}} to fetch, longer than the {{chunk_s}} it plays for. Every piece makes the gap bigger, and the listener hears a stall.</p>
+<figure data-figure="fetch"></figure>
+
+<h4>Option 3: pieces at three rates, and the app chooses</h4>
+<p>Keep each track at a low, a normal and a high rate, all cut at the same places. The app starts with the low rate, whose piece takes {{low_fetch_s}} on the slow link, which is inside the {{chunk_s}} it plays for. Then it times every piece against the seconds it plays. Only when the link keeps up, does it step up to the next rate. If it falls behind, it steps down at once, and it keeps a buffer of a few pieces so that one slow piece is not heard. The high rate on that link would take {{high_fetch_s}}, so a listener on a slow link simply never leaves the low rate.</p>
+<figure id="audio-options"><table class="compare">
+<thead><tr><th>One whole file</th><th>Pieces at one rate</th><th class="picked">Pieces at three rates, the app chooses<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Very simple</li></ul></td><td><ul><li>Starts after one piece</li><li>A skip costs one piece</li></ul></td><td class="picked"><ul><li>Starts fast on any link</li><li>Climbs to better audio only when it can</li><li>Every piece is cacheable</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Waits for a whole track</li><li>Cannot react to a link that changes</li></ul></td><td><ul><li>Stalls on a slow link</li></ul></td><td class="picked"><ul><li>Three copies of every track</li><li>The app must measure well</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to cut and send a track</figcaption></figure>
+<p>{{fig:audio-options}} compares them. The three copies cost {{storage}}, which is small beside what a failed stream costs us in listeners.</p>
+
+<h4>How long is a piece?</h4>
+<p>A short piece reacts quickly, but every piece is a request. A long piece makes few requests, but the first one is slow to arrive. {{fig:pieces}} shows the requests each second at peak for three lengths.</p>
+<figure data-figure="pieces"></figure>
+<figure id="piece-options"><table class="compare">
+<thead><tr><th></th><th>Short, {{short_chunk_s}}</th><th class="picked">Medium, {{chunk_s}}<span>chosen</span></th><th>Long, {{long_chunk_s}}</th></tr></thead>
+<tbody>
+<tr><td><b>Piece requests each second</b></td><td class="bad">{{short_chunk_rps}}</td><td class="picked">{{chunk_rps}}</td><td>{{long_chunk_rps}}</td></tr>
+<tr><td><b>Wait for the first piece at the low rate on a slow link</b></td><td class="good">{{short_start_s}}</td><td class="picked">{{low_fetch_s}}</td><td class="bad">{{long_start_s}}</td></tr>
+<tr><td><b>Reacts to a slower link</b></td><td class="good">Within a short piece</td><td class="picked">Within one piece</td><td class="bad">Only after a long piece</td></tr>
+</tbody></table><figcaption>What each piece length costs</figcaption></figure>
+<p>{{fig:piece-options}} puts the trade in numbers. The short pieces ask for {{short_chunk_rps}}, which is five times the medium and is too many requests for what they buy. The long pieces make a slow listener wait {{long_start_s}} before anything plays. <b>We choose {{chunk_s}} pieces at three rates, with an app that starts low and climbs.</b> One gap is left: at the low rate on a slow link the first sound still waits {{low_fetch_s}}, too long for a play button. So the first piece of every track, at every rate, is cut at {{short_chunk_s}}. It arrives in {{short_start_s}}, and it adds only {{first_piece_rps}} to the {{chunk_rps}} the edge already takes. A track fetched ahead starts at once anyway.</p>
+
+<h4>Who answers the request</h4>
+<p>{{fig:layers}} shows where a piece is answered. The edge site nearest the listener answers {{edge_hit_pct}} of requests. A miss goes to one shared cache that sits between the edge sites and the store, which answers {{shield_hit_pct}} of what is left. Only the rest reaches the audio store, which is why it sees {{origin_egress}} and not {{egress}}. Each layer keeps a copy of what it fetches, so the next listener is answered nearer. The edge checks a link's signature and expiry, then keys its copy by the piece's path alone, so every listener's own link shares one copy. Keyed by the whole signed link, no two listeners would share a copy and the hit rate would collapse.</p>
+<figure data-figure="layers"></figure>
+<p>The dangerous moment is a new release. {{fig:release}} follows the first minute. If {{release_fans}} start it in {{release_window_s}}, that is {{first_chunk_rps}} for the very same first piece, and none of the edge sites has it yet. Spread over {{edge_sites}}, each site takes a share of that, and every ask that arrives before its first copy lands is a miss. Passed on one by one, each of those misses would reach the shield, and on a cold shield the store, all for the same piece. So an edge site that has an unanswered miss for a piece holds back any other ask for it, and answers them all when the one reply comes. The shared cache does the same for the edge sites. The store reads the piece once. As a second defence, the first pieces of a release, at all three rates, are placed on the edge before it goes live.</p>
+<figure data-figure="release"></figure>
+<p>The last piece of the puzzle is the gap between tracks. A listener who hears silence at every change would say the service stalls. {{fig:ahead}} shows the answer: near the end of a track the app fetches the start of the next one, {{prefetch_s}} of audio, which is {{prefetch_bytes}}. Some of those tracks are skipped. If {{prefetch_waste_pct}} of them are, the extra audio sent is {{waste_share}} of the total, a price worth paying for a silent change.</p>
+<figure data-figure="ahead"></figure>
+<div class="talk"><p><b>Interviewer:</b> A listener's link halves in speed in the middle of a track. What does the app do?</p><p><b>You:</b> It times every piece against the {{chunk_s}} the piece plays for. When a piece takes most of that, it asks for the next one at the lower rate, before the buffer is empty. A low piece takes {{low_fetch_s}} even on a slow link, so the buffer refills. It climbs again only after several pieces have kept up.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A merged ask fails.</b> Every listener waiting on it fails together. The edge retries once after a short pause, and does not keep the failure, so the next ask starts fresh.</li>
+<li><b>A signed link leaks.</b> It works for anyone until it expires. Links live a few minutes, and the app asks the manifest for fresh ones while it plays. A leaked link gives away one track for a few minutes, not the catalog.</li>
+<li><b>A track fetched early is skipped.</b> It costs {{waste_share}} of the audio overall, which the edge absorbs. The app also checks the right to play the next track before it starts it early.</li>
+<li><b>The rate guess is wrong.</b> A link that collapses near the end of the buffer still stalls. The app drops to the low rate early rather than late, and keeps the buffer.</li>
+<li><b>An edge site fails.</b> The nearby sites take its listeners. We planned {{edge_sites}} with one spare at {{target_util}}, so the rest are not overloaded.</li>
+</ul>
+<p>{{fig:fresh-links}} draws the links running out: the app swaps in fresh ones while it plays, and a copied link is refused once its few minutes are up.</p>
+<figure data-figure="fresh-links"></figure>
+
+<h3>Exact play counts</h3>
+<p>Rights holders are paid from this number, so it must not move when a phone retries, a phone has been offline, or a worker crashes. At peak {{event_qps_peak}} arrive from devices, and a day of them is {{event_log_day}}. {{fig:dupes}} shows the three cases we must get right: an event that arrives twice, a short play, and an event from a phone that was offline.</p>
+<figure data-figure="dupes"></figure>
+
+<h4>Option 1: count in the playback request</h4>
+<p>When the app asks for a track, add one to its counter. It is exact about how many times a track was asked for, and that is not how many times it was played. A listener who skips after two seconds counts, and so does a retry of the same call.</p>
+
+<h4>Option 2: count from the CDN logs</h4>
+<p>The logs hold every piece that was sent. But a piece fetched ahead and skipped looks like a play, a track fetched twice in a session looks like two, and the pieces of one play must be put together from a huge log that arrives late.</p>
+
+<h4>Option 3: events from the app, each with an id</h4>
+<p>The app knows when a track has really been heard. It sends a start event when a play begins and an end event when it finishes, is skipped or stops, carrying the seconds heard. Each has an id the app made itself, sent again unchanged on every retry, and an end event that cannot be sent waits on the phone until it can. The collector stamps the arrival time and appends the event to a durable log, and answers at once. A counter reads the log in order. It skips an id it has already counted and any play shorter than the threshold, and adds the rest to that track's daily count. Once a day a job reads the whole day of raw events and writes the totals over the live ones.</p>
+<figure id="count-options"><table class="compare">
+<thead><tr><th>Count in the playback request</th><th>Count from the CDN logs</th><th class="picked">Events with ids, a log, a daily recount<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing for the app to send</li></ul></td><td><ul><li>Nothing for the app to send</li><li>Sees every piece</li></ul></td><td class="picked"><ul><li>Counts what was heard</li><li>A retry is harmless</li><li>Can be recounted from the log</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Counts skips and retries</li><li>A write on the playback path</li></ul></td><td><ul><li>Cannot tell a play from a piece fetched ahead</li><li>Late and hard to join up</li></ul></td><td class="picked"><ul><li>Counts lag by seconds</li><li>Ids must be kept to spot repeats</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to count a play</figcaption></figure>
+<p>{{fig:count-options}} compares them. <b>We choose events with ids, in a log, with a daily recount</b>, because only the app knows what was heard, and the log keeps every event so any day can be counted again.</p>
+<p>Where does the repeat get caught? In the counter, which keeps the ids it has seen, and writes them in the same batch as the totals they changed. The counter notes its place in the log after that batch. If it dies between the two, it reads some events again, and the ids it has just stored drop them, so nothing is added twice. The ids of one day come to {{dedupe_bytes}}. They live in the counts database beside the totals, both split by track as the log is, so one transaction on one partition writes a batch's ids and its totals together. With the ids in another store, a crash between the two writes would count a batch twice or drop it. A late event is counted on the day it arrives, by the collector's clock, because a phone's clock cannot be trusted.</p>
+<div class="talk"><p><b>Interviewer:</b> What if the counter crashes after it added a batch but before it noted its place in the log?</p><p><b>You:</b> It restarts from the old place and reads the same events again. Each id was stored with the totals, so every one of them is dropped as seen. The totals are right, and the only cost is the time to read them again.</p></div>
+<p>{{fig:counter-crash}} draws that crash and the restart, with the batch read twice and counted once.</p>
+<figure data-figure="counter-crash"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A repeat arrives after the ids are gone.</b> The live path keeps a day of ids. The daily recount reads the raw log of the last week and drops repeats across all of it. The collector refuses an event older than a week and the app is told, so a play held back longer than that is not counted; that is a stated limit, not a silent loss.</li>
+<li><b>The counter falls behind.</b> Live counts lag by minutes, not seconds. Nothing is lost, since the log keeps every event. The recount of a day starts only once the counter has read past that day's last event, and it marks the day closed. The counter adds nothing to a closed day, so a late live batch can't land on top of the recounted total.</li>
+<li><b>Bots inflate plays.</b> Thirty seconds of audio costs a bot almost nothing. A separate fraud pass, by account, device and pattern, runs before anything is paid, and it works on the raw log.</li>
+<li><b>The device lies.</b> It can send an event for a track it never played. The collector only checks the track exists, and the fraud pass catches the rest, so the number paid is the number after both.</li>
+</ul>
+
+<h3>Playlists and position on several devices</h3>
+<p>A playlist is edited from a phone and a laptop that may not be talking to each other. And the resume position is saved from everyone listening. These are two different problems, and we take them in turn. First the playlist. {{fig:merge-edits}} shows two devices that last saw the same version and then each send an edit.</p>
+<figure data-figure="merge-edits"></figure>
+
+<h4>Option 1: last write wins on the whole playlist</h4>
+<p>Each device sends the whole playlist when it changes. It is the easiest to build, and in {{fig:merge-edits}} it throws away one of the two edits, silently. The listener who removed a track sees it come back.</p>
+
+<h4>Option 2: a lock on the playlist</h4>
+<p>A device takes a lock, edits and releases it. It is correct, but a phone that loses its signal while holding the lock blocks every other device until the lock expires, and an offline device cannot edit at all.</p>
+
+<h4>Option 3: edits with the version seen, and a rebase</h4>
+<p>Each edit is one add, remove or move of one entry, and it carries the version the device saw. The library writes the edit and the new version together, only if the stored version is still the one the device saw. If another device got there first, the library does not refuse. It applies the edit on top of the newer playlist. Two removes of one entry are harmless. A move of an entry that is already gone is dropped and the device is told, and then it fetches the playlist.</p>
+<figure id="edit-options"><table class="compare">
+<thead><tr><th>Last write wins on the whole playlist</th><th>A lock</th><th class="picked">One edit with the version seen, rebased<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest</li></ul></td><td><ul><li>Never two writers at once</li></ul></td><td class="picked"><ul><li>Neither edit is lost silently</li><li>An offline device can edit</li><li>Sends and stores only what changed</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One device's edit is lost</li><li>Sends the whole playlist every time</li></ul></td><td><ul><li>A lost phone blocks everyone</li><li>Offline editing is impossible</li></ul></td><td class="picked"><ul><li>Rules for each pair of edits to write and test</li><li>A device can see a rejection</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to let devices edit one playlist</figcaption></figure>
+<p>{{fig:edit-options}} compares them. <b>We choose edits with the version seen, rebased by the library</b>, because it is the only option in which a second device's edit is neither lost nor blocked. A move puts an entry between two neighbours by giving it a sort key between theirs, so two moves to different places do not touch each other's rows. If two moves land in the same gap, the entry id breaks the tie. The app gives each edit an id, and the library stores the ids of the last edits with the version, so an edit whose reply was lost, and which the app sends again, is applied once.</p>
+<p>The resume position is the opposite kind of problem. It is one small row for each listener, overwritten each time, so the last write wins, by the server's time. It is saved on pause, on a seek, at a change of track, and once a minute. At peak that is {{position_qps}}, which needs {{position_nodes}} library store machines at {{target_util}}, with one spare. We do not save on every second, which would be a write each second from each of {{concurrent}} at once.</p>
+<p>{{fig:resume}} follows one pause on a phone: the place is written over in one row, and the listener's other devices are told within seconds, so pressing play on a laptop starts the same track at the same place.</p>
+<figure data-figure="resume"></figure>
+<div class="talk"><p><b>Interviewer:</b> A phone was offline on a flight and edited a playlist for hours. What happens when it lands?</p><p><b>You:</b> It sends its edits one at a time, each with the version it had. The library rebases each on the newer playlist. Most apply. An edit to an entry that someone else removed is dropped, and the phone is told and fetches the playlist. The listener sees what happened to the playlist, and nothing is lost without a word.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two edits race for one version.</b> One write wins and the other finds the version changed. The library reads again and applies it again, which is cheap, since an edit is one row.</li>
+<li><b>An offline device replays days of edits.</b> Some are rejected. The app shows what was dropped, and keeps no edit it has been told is gone.</li>
+<li><b>The position jumps back.</b> A device that saved a minute ago can be the last write, so the listener resumes up to a minute early. That is a small annoyance, not a lost edit, and the other devices are told of the change within seconds.</li>
+<li><b>A very popular shared playlist.</b> Many editors raise one row's version, so conflicts and retries climb. We bound the retries and ask the app to try again later.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the crowd grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The audio store, when an edge goes cold or a release lands</td><td>Edge hit rate falls and store egress climbs past {{origin_egress}}</td><td>Place first pieces before a release, merge identical misses, add store machines</td></tr>
+<tr><td>An edge site that fails</td><td>Hit rate and latency worsen in one region</td><td>Move its listeners to the nearest sites, which the spare sized for</td></tr>
+<tr><td>The library store, from the resume position</td><td>Write latency rising at {{position_qps}}</td><td>Add machines, skip a save when nothing moved</td></tr>
+<tr><td>The play counter, behind the log</td><td>The age of the oldest unread event grows</td><td>Add counters by track, and let the daily recount catch up</td></tr>
+<tr><td>A shared playlist with many editors</td><td>Version conflicts and retries per playlist</td><td>Bound the retries, limit editors</td></tr>
+<tr><td>Inflated counts from bots</td><td>Plays per account or device far above normal</td><td>Fraud pass on the raw log before any payment</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+<p>{{fig:edge-down}} draws the second row: when the nearest edge site stops answering, the next nearest takes its listeners, and the shared cache behind it keeps the audio store out of it.</p>
+<figure data-figure="edge-down"></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Three copies of every track.</b> Storage grows threefold, and in return a slow link plays without a stall.</li>
+<li><b>A starting low rate.</b> The first seconds sound worse for some listeners, so that none of them waits.</li>
+<li><b>Audio fetched ahead.</b> A little extra audio is sent, so that a change of track is silent.</li>
+<li><b>Counts that lag.</b> The collector answers at once, and the totals are seconds behind, then put right each day.</li>
+<li><b>Rebasing edits.</b> More rules to write, and nothing silently overwritten.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>The share of plays that stall, and the time to the first sound, by network type.</li>
+<li>The edge hit rate, and the audio store's egress.</li>
+<li>The age of the oldest event the counter has not read, and the gap between live and recounted totals.</li>
+<li>Rejected playlist edits, and the position write latency.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Offline downloads, which reuse the same pieces.</li>
+<li>Several regions, each with its own audio store copies and library store.</li>
+<li>A fraud model on the raw events.</li>
+<li>A smarter autoplay list that the library service reads from the queue.</li>
+</ul>
+</section>

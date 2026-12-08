@@ -1,0 +1,546 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  eval_ids: ['e-50211', 'e-50212']
+  cand_id: 'c-7731'
+  model_ids: ['m:4be1…', 'm:91c0…']
+  run_keys: ['k:07fa…', 'k:c3d2…']
+  scenario_ids: ['s-10442', 's-03318']
+  scenario_vers: [7, 3]
+  sim_id: 'sim:e20a…'
+  sensor_id: 'sen:5f7d…'
+  seeds: [17, 18]
+  attempts: [1, 2]
+  fail_rates: ['0.08', '0.01']
+  pass_flags: ['pass', 'hard brake']
+  chances: ['1.0', '0.31', '0.02']
+  machines: ['g-0218', 'g-0733']
+  brake_at: '21.4'
+  steps_same: [211, 213, 214]
+  steps_differ: [212, 214, 215]
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one candidate from team to its first run}
+  - {id: data, role: answer, label: what the stores keep}
+  - {id: tiers, role: answer, label: choosing what to run}
+  - {id: reuse, role: answer, label: results found again}
+  - {id: score, role: answer, label: logs scored apart from runs}
+  - {id: gate, role: answer, label: deciding a release}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Team client, kind: client, layer: 0, note: sends candidates in, hover: 'An engineer or a team''s build job. It submits candidates and reads reports.'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets teams in, hover: Signs teams in and limits how fast they call}
+    - {id: evals, label: Eval service, kind: service, lane: write, layer: 2, note: follows each candidate, hover: 'Takes a candidate, tracks its progress, and answers with reports'}
+    - {id: planner, label: Planner, kind: worker, lane: write, layer: 3, note: picks the runs, hover: 'Chooses the runs of each tier for a candidate, and asks only for the ones not already done'}
+    - {id: gate, label: Release gate, kind: service, lane: write, layer: 3, reveal: gate, note: says ship or not, hover: 'Compares a candidate with the release it would replace and gives the verdict'}
+    - {id: scheduler, label: Run scheduler, kind: service, lane: write, layer: 4, note: gives runs to machines, hover: 'Hands each free accelerator the most urgent run'}
+    - id: catalog
+      label: Scenario store
+      kind: database
+      layer: 4
+      note: each scene, each version
+      hover: 'Every scenario, each version kept, with its tags'
+      compartments:
+      - title: each scenario
+        lines:
+        - {text: 'version, tags', reveal: data}
+        - {text: always run or not, reveal: tiers}
+        - {text: recent failures, reveal: tiers}
+    - {id: workers, label: Sim workers, kind: worker, lane: read, layer: 5, note: drive the scenarios, hover: 'One per accelerator, each running one scenario at a time with the model under test'}
+    - {id: scorer, label: Scorer, kind: worker, lane: write, layer: 6, reveal: score, note: marks each run, hover: 'Reads a run''s log and works out its checks and metrics, on ordinary processors'}
+    - {id: artifacts, label: Artifact store, kind: storage, layer: 6, note: models and simulators, hover: 'Models, scenarios, simulator builds and sensor models, each kept by what it holds and never changed'}
+    - id: results
+      label: Result store
+      kind: database
+      layer: 7
+      note: every run and verdict
+      hover: 'One row per candidate and tier, and one per run, found by what went into it'
+      compartments:
+      - title: each candidate
+        lines:
+        - {text: 'tier and state', reveal: data}
+        - {text: the release it faces, reveal: data}
+        - {text: versions it is judged on, reveal: reuse}
+        - {text: 'verdict, runs behind it', reveal: gate}
+      - title: each run
+        lines:
+        - {text: 'outcome, try that wrote it', reveal: data}
+        - {text: 'why picked, its chance', reveal: tiers}
+        - {text: hashes of all it read, reveal: reuse}
+        - {text: scoring version, reveal: reuse}
+    - {id: logs, label: Run logs, kind: storage, layer: 7, reveal: score, note: each run step by step, hover: 'What happened in each run, step by step'}
+    edges:
+    - {from: client, to: gateway, label: 'sends a candidate, asks for reports'}
+    - {from: gateway, to: evals, label: passes it on}
+    - {from: evals, to: results, label: 'writes it down, reads verdicts'}
+    - {from: evals, to: planner, label: asks for a tier, async: true}
+    - {from: evals, to: gate, label: asks for a verdict, reveal: gate}
+    - {from: planner, to: catalog, label: reads the scenarios}
+    - {from: planner, to: scheduler, label: hands over runs, async: true}
+    - {from: planner, to: results, label: finds runs already done, reveal: reuse}
+    - {from: scheduler, to: workers, label: gives a run}
+    - {from: scheduler, to: results, label: claims the run}
+    - {from: workers, to: artifacts, label: loads the inputs}
+    - {from: workers, to: logs, label: writes what happened, reveal: score}
+    - {from: workers, to: scorer, label: says the log is ready, async: true, reveal: score}
+    - {from: scorer, to: logs, label: reads the log, reveal: score}
+    - {from: scorer, to: results, label: writes the outcome, reveal: score}
+    - {from: gate, to: results, label: 'reads pairs, asks for replays', reveal: gate}
+    - {from: gate, to: catalog, label: adds the failures, reveal: gate}
+
+- id: submit
+  form: sequence
+  title: Submitting a candidate
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: evals, of: diagram}
+    - {id: planner, of: diagram}
+    - {id: catalog, of: diagram}
+    - {id: results, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: sends it, detail: 'The team posts the model''s artifact, a note of which parts of the stack changed, and a key that makes a retried post the same candidate.'}
+    - {from: gateway, to: evals, label: passes on, detail: 'The gateway checks the team and forwards the request.'}
+    - {from: evals, to: results, label: writes it, detail: 'The evaluation service inserts the evaluation, unique on the team and its key, pinned to today''s simulator, sensor models and baseline. A retried post finds the row already there.'}
+    - {from: evals, to: planner, label: plan a tier, async: true, detail: 'It asks the planner for the smoke tier, and does not wait.'}
+    - {from: evals, to: gateway, label: accepted, reply: true, detail: 'It answers at once with the evaluation''s id; nothing waits for runs.'}
+    - {from: gateway, to: client, label: accepted, reply: true, detail: 'The team gets the id through the gateway.'}
+    - {from: planner, to: catalog, label: reads, detail: 'The planner reads the tier''s scenarios at their current versions, with the tags and failure history it weighs them by.'}
+    - {from: planner, to: results, label: finds done, detail: 'For every run it wants, the candidate''s and the baseline''s on the same scenario and seed, it looks the result up by everything that went into it.'}
+    - {from: planner, to: results, label: asks rest, detail: 'It inserts only the runs with no result yet, joins any already running, and links them all to the evaluation.'}
+
+- id: run
+  form: sequence
+  title: Running one scenario
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: results, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: artifacts, of: diagram}
+    - {id: logs, of: diagram}
+    - {id: scorer, of: diagram}
+    frames:
+    - {id: not-cached, label: if not on the machine already}
+    - {id: each-step, label: for each step, kind: loop}
+    messages:
+    - {from: scheduler, to: results, label: claims, detail: 'When an accelerator is free, the scheduler takes the most urgent waiting run and, in one write, raises its try, names the worker and gives it a lease that the worker''s heartbeat renews.'}
+    - {from: scheduler, to: workers, label: gives run, detail: 'It sends the run''s inputs, each named by the hash of its contents, with the seed and the try.'}
+    - {from: workers, to: artifacts, label: loads, frame: not-cached, detail: 'The worker fetches any input its machine does not hold yet, and checks each against its hash.'}
+    - {from: workers, label: one step, frame: each-step, detail: 'It renders the sensors at the current simulated time, runs the model, applies the model''s answer a fixed step later, moves the world one step on, and hashes the state. A model that does not answer within a cap ends the run as a failure.'}
+    - {from: workers, to: logs, label: writes log, detail: 'At the end it writes the log, with every step''s hashes and the machine it ran on, under the run''s key and try.'}
+    - {from: workers, to: scorer, label: log ready, async: true, detail: 'It tells the scorer, and is free for the next run.'}
+    - {from: scorer, to: logs, label: reads the log, detail: 'The scorer reads the log.'}
+    - {from: scorer, to: results, label: writes outcome, detail: 'It writes the checks and metrics only if this try is current and no result is there; an earlier result with other hashes raises an alarm.'}
+
+- id: lapse
+  form: sequence
+  title: A worker goes silent halfway through a run
+  reveal:
+  - {id: lapse, role: answer, label: the lease lapses}
+  - {id: late, role: answer, label: the silent worker writes late}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: results, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: logs, of: diagram}
+    - {id: scorer, of: diagram}
+    messages:
+    - {from: scheduler, to: results, label: 'try {{given.attempts[0]}} to {{given.machines[0]}}', detail: 'In one write the scheduler raises the run''s try to {{given.attempts[0]}}, names the worker on {{given.machines[0]}} and starts its lease.'}
+    - {from: scheduler, to: workers, label: 'run {{given.run_keys[0]}}', detail: 'It sends the run''s inputs and seed to that worker.'}
+    - {from: workers, to: scheduler, label: still here, detail: 'The worker renews its lease every few seconds.'}
+    - {from: workers, label: stops answering, detail: 'Halfway through, the machine stalls and its heartbeats stop.'}
+    - {from: scheduler, to: results, label: 'try {{given.attempts[1]}} to {{given.machines[1]}}', detail: 'The lease lapses. In one write the scheduler raises the try to {{given.attempts[1]}}, names a worker on {{given.machines[1]}} and starts a new lease.'}
+    - {from: scheduler, to: workers, label: 'run {{given.run_keys[0]}} again', detail: 'The run starts again from its first step on the other machine.'}
+    - {from: workers, to: logs, label: 'log, try {{given.attempts[0]}}', reveal: late, detail: 'The first machine wakes and finishes. Its log is kept under the run''s key and try {{given.attempts[0]}}, so it can''t overwrite the log of try {{given.attempts[1]}}.'}
+    - {from: workers, to: scorer, label: log ready, async: true, reveal: late, detail: 'It tells the scorer as usual.'}
+    - {from: scorer, to: results, label: 'outcome, try {{given.attempts[0]}}', reveal: late, detail: 'The scorer writes an outcome only if its try is still the current one.'}
+    - {from: results, to: scorer, label: refused, reply: true, reveal: late, detail: 'Try {{given.attempts[1]}} is current, so the late write is refused, and only the new try''s outcome can count.'}
+
+- id: outage
+  form: sequence
+  title: The result store is down for a while
+  reveal:
+  - {id: down, role: answer, label: the store is down}
+  - {id: back, role: answer, label: the store comes back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workers, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: results, of: diagram}
+    messages:
+    - {from: workers, to: scheduler, label: still here, detail: 'Workers keep running and keep sending heartbeats.'}
+    - {from: scheduler, to: results, label: renew the leases, lost: true, detail: 'The store is down, so no lease can be renewed, and every lease runs out on paper.'}
+    - {from: scheduler, to: results, label: every lease one term more, reveal: back, detail: 'When the store is back, every lease looks lapsed at once. Before acting on any of them, the scheduler extends every lease by one term.'}
+    - {from: workers, to: scheduler, label: still here, reveal: back, detail: 'Workers that are alive renew within that term, so their runs carry on.'}
+    - {from: scheduler, to: results, label: hand out the silent ones, reveal: back, detail: 'Only runs whose lease still lapses are handed out again, each under its next try.'}
+
+- id: decide
+  form: sequence
+  title: Judging a tier and reading the report
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: evals, of: diagram}
+    - {id: gate, of: diagram}
+    - {id: results, of: diagram}
+    - {id: catalog, of: diagram}
+    frames:
+    - {id: failing, label: if a failure would decide it}
+    messages:
+    - {from: evals, to: gate, label: judge it, detail: 'A sweep every few seconds finds a tier whose runs all have results, and the evaluation service asks the gate for its verdict.'}
+    - {from: gate, to: results, label: reads pairs, detail: 'The gate reads each candidate run beside the baseline run of the same scenario version, seed and simulator.'}
+    - {from: gate, to: results, label: replays, frame: failing, detail: 'A failure only the candidate has is run again on another machine, and on more seeds for both models; the gate waits for them before it decides.'}
+    - {from: gate, to: catalog, label: adds failures, detail: 'It adds the tier''s failures to each scenario''s history, which weights the next candidates'' samples.'}
+    - {from: gate, to: results, label: verdict, detail: 'It writes the verdict on the evaluation row, with the key of every run behind it, in one transaction.'}
+    - {from: gate, to: evals, label: done, reply: true, detail: 'It tells the evaluation service, which asks the planner for the next tier if this one passed.'}
+    - {from: client, to: gateway, label: asks, detail: 'The team asks for its candidate''s report.'}
+    - {from: gateway, to: evals, label: passes on, detail: 'The gateway forwards it.'}
+    - {from: evals, to: results, label: reads, detail: 'The evaluation service reads the evaluation, its verdicts and its runs.'}
+    - {from: results, to: evals, label: rows, reply: true, detail: 'The store returns them, each run with its key and outcome.'}
+    - {from: evals, to: gateway, label: report, reply: true, detail: 'It answers with each tier''s verdict, the failures with links to their logs, and what is still running.'}
+    - {from: gateway, to: client, label: report, reply: true, detail: 'The team reads it through the gateway.'}
+
+- id: demand
+  form: chart
+  title: Runs asked for against runs the cluster finishes
+  caption: 'Every candidate on every scenario and seed, against one day of the cluster'
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Every candidate, every scenario', value: '{{everything_runs}}', tone: bad}
+      - {label: Runs the cluster finishes, value: '{{day_capacity}}', tone: accent}
+
+- id: schema
+  form: network
+  title: What the platform keeps
+  caption: 'Evaluations, scenarios and runs, with example rows'
+  reveal:
+  - {id: core, role: answer, label: 'candidates, scenarios and runs'}
+  - {id: chances, role: answer, label: why each run was picked}
+  - {id: key, role: answer, label: what a run is found by}
+  network:
+    style: tables
+    nodes:
+    - id: eval-rows
+      label: evaluations
+      note: 'One row per candidate and tier. Written by the evaluation service.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: eval_id, sub: text, badge: pk, note: Made at submission}
+        - {text: candidate, sub: text, note: The candidate being tested}
+        - {text: baseline, sub: text, note: The release it is compared with}
+        - {text: tier, sub: text, note: Which stage of the plan the row is for}
+        - {text: state, sub: text, note: 'running, passed, failed or held'}
+        - {text: pinned, sub: text, note: 'Simulator, sensor models and scorer it is judged on', reveal: key}
+      - title: example rows
+        columns: [eval_id, candidate, tier, state]
+        lines:
+        - cells: ['{{given.eval_ids[0]}}', '{{given.cand_id}}', first, passed]
+        - cells: ['{{given.eval_ids[1]}}', '{{given.cand_id}}', second, running]
+    - id: scenario-rows
+      label: scenarios
+      note: 'One row per version of a scenario. An edit makes a new version.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: scenario, sub: text, badge: pk, note: Stable across edits}
+        - {text: version, sub: int, badge: pk, note: Raised by every edit}
+        - {text: tags, sub: text, note: 'Road, weather, actors, the behaviour it tests'}
+        - {text: required, sub: bool, note: In the regression set, reveal: chances}
+        - {text: fail_rate, sub: number, note: 'Failures over recent candidate runs, smoothed', reveal: chances}
+      - title: example rows
+        columns: [scenario, version, tags]
+        lines:
+        - cells: ['{{given.scenario_ids[0]}}', '{{given.scenario_vers[0]}}', 'merge, dusk']
+        - cells: ['{{given.scenario_ids[1]}}', '{{given.scenario_vers[1]}}', 'junction, rain']
+      - title: how it is weighed
+        reveal: chances
+        columns: [scenario, required, fail_rate]
+        lines:
+        - cells: ['{{given.scenario_ids[0]}}', 'true', '{{given.fail_rates[0]}}']
+        - cells: ['{{given.scenario_ids[1]}}', 'false', '{{given.fail_rates[1]}}']
+    - id: run-rows
+      label: runs
+      note: 'One row per run, inserted once by the planner, finished by the scorer.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_key, sub: text, badge: pk, note: Names one run}
+        - {text: model, sub: text, note: Hash of the model artifact, reveal: key}
+        - {text: scenario_version, sub: text, note: Hash of that version, reveal: key}
+        - {text: simulator, sub: text, note: 'Hash of the simulator modules it uses, and the machine image', reveal: key}
+        - {text: sensors, sub: text, note: Hash of the sensor models, reveal: key}
+        - {text: seed, sub: int, note: 'Drives every random choice in the run', reveal: key}
+        - {text: attempt, sub: int, note: Raised each time the run is handed out}
+        - {text: outcome, sub: text, note: 'pass, or the first check it failed'}
+        - {text: scorer, sub: text, note: 'Version of the scoring rules behind outcome, outside the key', reveal: key}
+        - {text: final_hash, sub: text, note: 'Of the last step''s state', reveal: key}
+      - title: example rows
+        columns: [run_key, attempt, outcome]
+        lines:
+        - cells: ['{{given.run_keys[0]}}', '{{given.attempts[0]}}', '{{given.pass_flags[0]}}']
+        - cells: ['{{given.run_keys[1]}}', '{{given.attempts[1]}}', '{{given.pass_flags[1]}}']
+      - title: what went in
+        reveal: key
+        columns: [model, simulator, sensors, seed]
+        lines:
+        - cells: ['{{given.model_ids[0]}}', '{{given.sim_id}}', '{{given.sensor_id}}', '{{given.seeds[0]}}']
+        - cells: ['{{given.model_ids[1]}}', '{{given.sim_id}}', '{{given.sensor_id}}', '{{given.seeds[0]}}']
+    - id: link-rows
+      label: eval_runs
+      note: 'Which runs each evaluation counts, and the chance each had of being drawn.'
+      reveal: chances
+      compartments:
+      - title: columns
+        lines:
+        - {text: eval_id, sub: text, badge: pk, ref: evaluations.eval_id, note: The evaluation}
+        - {text: run_key, sub: text, badge: pk, ref: runs.run_key, note: A run it counts}
+        - {text: paired_with, sub: text, note: 'The baseline run of the same scenario and seed'}
+        - {text: why, sub: text, note: 'Why it was picked: required or sampled'}
+        - {text: chance, sub: number, note: 'Its chance of being drawn, one for a required run'}
+
+- id: plan
+  form: row
+  title: Choosing the runs for one candidate
+  reveal:
+  - {id: candidate, role: example, label: the candidate}
+  - {id: always, role: answer, label: what always runs}
+  - {id: drawn, role: answer, label: what is drawn by risk}
+  - {id: total, role: answer, label: what the tier costs}
+  row:
+    strips:
+    - label: 'Candidate {{given.cand_id}}'
+      cells:
+      - {text: merge planner, sub: changed}
+    - label: Always run
+      reveal: always
+      cells:
+      - {text: the regression set, sub: '{{required}}', tone: accent}
+      - {text: smoke runs in it, sub: already done, tone: good}
+    - label: Weighed by
+      reveal: drawn
+      cells:
+      - {text: past failures}
+      - {text: what changed, sub: merges}
+      - {text: drove differently, sub: in some smoke runs}
+    - label: Drawn by risk
+      reveal: drawn
+      cells:
+      - {text: highway merge, sub: 'chance {{given.chances[0]}}', tone: accent}
+      - {text: rain at a junction, sub: 'chance {{given.chances[1]}}'}
+      - {text: empty car park, sub: 'chance {{given.chances[2]}}', tone: muted}
+      then: 'About {{sampled}} drawn, each chance kept with its run'
+    - label: The tier
+      reveal: total
+      cells:
+      - {text: '{{cand_runs}}'}
+      - {text: '{{cand_h}}'}
+      - {text: '{{cand_cost}}', tone: good}
+
+- id: budget
+  form: chart
+  title: 'One day of the cluster, tier by tier'
+  caption: 'The day at the busy share, the tiers laid end to end, and the same tiers with nothing reused'
+  reveal:
+  - {id: day, role: setup, label: the day at the busy share}
+  - {id: tiers, role: answer, label: the tiers with results reused}
+  - {id: fresh, role: answer, label: the same tiers with nothing reused}
+  chart:
+    x: {kind: number, label: accelerator-hours in one day}
+    bands:
+    - id: whole-day
+      label: The day
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{day_budget_h}}', label: at the busy share}
+    - id: reused
+      label: Results reused
+      ends: half
+      reveal: tiers
+      spans:
+      - {start: '{{given.zero}}', end: '{{cand_day_h}}', label: candidate tiers, tone: accent}
+      - {start: '{{cand_day_h}}', end: '{{fresh_h}}', label: the other tiers}
+    - id: fresh-all
+      label: Nothing reused
+      ends: half
+      reveal: fresh
+      tone: bad
+      spans:
+      - {start: '{{given.zero}}', end: '{{requested_h}}', label: every pair run fresh}
+
+- id: invalidate
+  form: row
+  title: Four changes land in one week
+  reveal:
+  - {id: changes, role: example, label: the four changes}
+  - {id: stale, role: answer, label: what each one makes run again}
+  row:
+    strips:
+    - label: Changes to inputs
+      cells:
+      - {text: one scenario edited, sub: a walker starts later}
+      - {text: rain renderer fixed}
+    - label: What runs again
+      reveal: stale
+      cells:
+      - {text: that scenario only, sub: for each model compared, tone: accent}
+      - {text: runs that drew rain, sub: their keys name it, tone: accent}
+    - label: Deeper changes
+      cells:
+      - {text: new tyre model, sub: in the physics}
+      - {text: new braking limit, sub: in the scoring}
+    - label: What runs again
+      reveal: stale
+      cells:
+      - {text: every result, sub: '{{rebase_runs}} for the baseline', tone: bad}
+      - {text: nothing, sub: logs scored again, tone: good}
+
+- id: fingerprint
+  form: row
+  title: One key run twice on two machines
+  reveal:
+  - {id: runs, role: example, label: two runs that should match}
+  - {id: hashes, role: answer, label: where they first part}
+  - {id: verdict, role: answer, label: what the platform does}
+  row:
+    strips:
+    - label: The same scenario, model, versions and seed
+      cells:
+      - {text: 'machine {{given.machines[0]}}', sub: '{{given.pass_flags[0]}}', tone: good}
+      - {text: 'machine {{given.machines[1]}}', sub: '{{given.pass_flags[1]}} at {{given.brake_at}} s', tone: bad}
+    - label: Sensor frames
+      reveal: hashes
+      cells:
+      - {text: 'same to step {{given.steps_same[0]}}', tone: good}
+      - {text: 'differ from step {{given.steps_differ[0]}}', sub: lidar only, tone: bad}
+    - label: Model output
+      reveal: hashes
+      cells:
+      - {text: 'same to step {{given.steps_same[1]}}', tone: good}
+      - {text: 'differs from step {{given.steps_differ[1]}}', tone: bad}
+    - label: World state
+      reveal: hashes
+      cells:
+      - {text: 'same to step {{given.steps_same[2]}}', tone: good}
+      - {text: 'differs from step {{given.steps_differ[2]}}', tone: bad}
+      then: 'The lidar frame parted first: its sums ran in another order'
+    - label: What follows
+      reveal: verdict
+      cells:
+      - {text: not repeatable, tone: bad}
+      - {text: failure counts}
+      - {text: simulator bug, tone: accent}
+
+- id: known-answer
+  form: row
+  title: Each machine checks itself before it takes work
+  reveal:
+  - {id: machines, role: setup, label: two machines start the day}
+  - {id: check, role: answer, label: the known run's hashes}
+  - {id: after, role: answer, label: what follows}
+  row:
+    strips:
+    - label: One fixed scenario, run at start-up
+      cells:
+      - {text: 'machine {{given.machines[0]}}'}
+      - {text: 'machine {{given.machines[1]}}'}
+    - label: Against the known hashes
+      reveal: check
+      cells:
+      - {text: same to the last step, tone: good}
+      - {text: 'differ from step {{given.steps_differ[0]}}', tone: bad}
+    - label: What follows
+      reveal: after
+      cells:
+      - {text: takes work, tone: good}
+      - {text: taken out, tone: bad}
+      - {text: its runs since run again, tone: accent}
+      - {text: verdicts on them reopened}
+
+- id: ladder
+  form: row
+  title: What a candidate hears, and when
+  reveal:
+  - {id: start, role: setup, label: a candidate is submitted}
+  - {id: smoke, role: answer, label: the first answer}
+  - {id: cand, role: answer, label: the answer the same day}
+  - {id: night, role: answer, label: the answer by morning}
+  - {id: claim, role: answer, label: the answer that ships it}
+  row:
+    strips:
+    - label: Submitted in working hours
+      cells:
+      - {text: 'candidate {{given.cand_id}}'}
+    - label: Smoke tier
+      reveal: smoke
+      cells:
+      - {text: '{{smoke_scenarios}}'}
+      - {text: '{{smoke_wait_s}}', sub: idle lane}
+      - {text: stops the broken, tone: accent}
+    - label: Candidate tier
+      reveal: cand
+      cells:
+      - {text: '{{cand_runs}}'}
+      - {text: '{{cand_h}}'}
+      - {text: 'up to {{burst_h}}', sub: after a burst}
+    - label: Nightly full tier
+      reveal: night
+      cells:
+      - {text: '{{full_runs}}'}
+      - {text: '{{full_h}}'}
+      - {text: by morning, sub: nominated candidates only}
+    - label: Release claim
+      reveal: claim
+      cells:
+      - {text: '{{claim_runs}}', sub: two machines each}
+      - {text: '{{claim_h}}'}
+      - {text: one a release, sub: of the simulator, tone: good}
+
+- id: claim
+  form: chart
+  title: How many runs a rare-failure claim needs
+  caption: 'Critical runs in a nightly tier, against the runs a claim at the target needs, two ways'
+  reveal:
+  - {id: have, role: setup, label: what the nightly tier already runs}
+  - {id: zero, role: answer, label: if no failure may be seen}
+  - {id: one, role: answer, label: if one failure may be seen}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Critical runs in a nightly tier, value: '{{critical_nightly}}', tone: muted}
+      - {label: None may fail, value: '{{claim_zero}}', reveal: zero}
+      - {label: One may fail, value: '{{claim_one}}', tone: accent, reveal: one}

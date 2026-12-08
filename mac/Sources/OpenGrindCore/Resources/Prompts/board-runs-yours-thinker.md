@@ -1,0 +1,1 @@
+When their code has failed a test and they say they don't see why, or guess, the next line shows their run rather than tracing it in words: run yours, then one step a line, asking what happens next before each; only what the Run line gives, never the bug or its fix.

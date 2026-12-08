@@ -1,0 +1,573 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  none: 0
+  convs: ['c-7f2a', 'c-91bd']
+  users: ['u-4410', 'u-8823']
+  updated: ['2026-11-02 21:14', '2026-11-17 08:03']
+  seqs: [1, 2, 3, 4]
+  lease: '2026-11-17 08:04:10'
+  msg_in: 5150
+  msg_out: 470
+  sum_versions: [3, 4]
+  covers: [120, 160]
+  sum_tokens: [940, 980]
+  day: '2026-11-17'
+  in_used: [16400, 212000]
+  out_used: [5200, 31000]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one message from the app to the model}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: context, role: answer, label: keeping long chats within a budget}
+  - {id: reuse, role: answer, label: what a replica keeps from the last turn}
+  - {id: fleet, role: answer, label: one model server's memory}
+  - {id: serving, role: answer, label: 'limits, checks and the peak'}
+  - {id: streaming, role: answer, label: replies that survive a drop}
+  - {id: learning, role: answer, label: measuring each version}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: App, kind: client, layer: 0, note: where people chat, hover: 'The web page or phone app a person chats in'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets people in, hover: 'Signs people in, reads their tier from the sign-in token, and holds streaming connections'}
+    - {id: chat, label: Chat service, kind: service, lane: write, layer: 2, note: builds each turn, hover: 'Builds each prompt, owns each reply''s state and writes its stream events. Keeps nothing itself.'}
+    - {id: quotas, label: Quotas, kind: cache, layer: 3, reveal: serving, note: tokens left per person, hover: 'A token bucket per user and tier, debited by processed tokens'}
+    - {id: checks, label: Checks, kind: service, lane: read, layer: 3, reveal: serving, note: checks words in and out, hover: 'Classifiers on the message going in and the reply coming out'}
+    - {id: summarizer, label: Summarizer, kind: worker, lane: write, note: folds older turns, layer: 3, reveal: context, hover: 'Folds a chat''s older turns into a short versioned summary, off the request path'}
+    - {id: router, label: Scheduler, kind: service, lane: read, note: decides who runs next, layer: 3, hover: 'Queues work for the model servers by tier and decides which replica runs it'}
+    - id: convstore
+      label: Conversations
+      kind: database
+      layer: 4
+      note: every chat, by its owner
+      hover: 'Every chat and message, read only by its owner'
+      compartments:
+      - title: each chat
+        lines:
+        - {text: owner and title, reveal: data}
+        - {text: messages in order, reveal: data}
+        - {text: the app's id for each send, reveal: data}
+        - {text: 'older turns, condensed', reveal: context}
+        - {text: tokens each reply used, reveal: serving}
+        - {text: each reply's state, reveal: streaming}
+    - {id: streamlog, label: Stream buffer, kind: cache, layer: 4, reveal: streaming, note: each live reply's words, hover: 'The events of each live reply, by message id, kept for a while after it ends'}
+    - id: large
+      label: Large model
+      kind: worker
+      lane: read
+      layer: 4
+      note: writes the replies
+      hover: 'Our own large model on GPU replicas'
+      compartments:
+      - title: one replica's memory
+        lines:
+        - {text: the model itself, reveal: fleet}
+        - {text: room for each live reply, reveal: fleet}
+        - {text: 'recent chats, kept to reuse', reveal: reuse}
+    - {id: small, label: Small model, kind: worker, lane: read, layer: 4, reveal: context, note: a cheaper model, hover: 'Writes summaries, and serves free users when the large one is full'}
+    - {id: usage, label: Usage log, kind: queue, layer: 5, reveal: learning, note: what each request used, hover: 'One record per request: ids, versions, tokens processed, timings and reactions'}
+    - {id: evals, label: Evaluation, kind: service, lane: write, layer: 6, reveal: learning, note: tests each new version, hover: 'The golden set, the judge, and the gate on every new version'}
+    edges:
+    - {from: app, to: gateway, label: 'sends, gets the reply'}
+    - {from: gateway, to: quotas, label: checks what is left, reveal: serving}
+    - {from: gateway, to: chat, label: passes each turn on}
+    - {from: chat, to: quotas, label: takes off what was used, reveal: serving}
+    - {from: chat, to: checks, label: checks both ways, reveal: serving}
+    - {from: chat, to: summarizer, label: hands over older turns, async: true, reveal: context}
+    - {from: chat, to: router, label: asks for a reply}
+    - {from: chat, to: convstore, label: saves and reads the chat}
+    - {from: chat, to: streamlog, label: writes each batch, reveal: streaming}
+    - {from: summarizer, to: convstore, label: saves the summary, reveal: context}
+    - {from: summarizer, to: small, label: asks for a summary, reveal: context}
+    - {from: router, to: large, label: sends the prompt}
+    - {from: router, to: small, label: sends free overflow, reveal: serving}
+    - {from: router, to: usage, label: records what was used, async: true, reveal: learning}
+    - {from: router, to: evals, label: runs versions for it, reveal: learning}
+    - {from: usage, to: evals, label: passes samples on, async: true, reveal: learning}
+
+- id: send
+  form: sequence
+  title: Sending a message, reply streamed
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: convstore, of: diagram}
+    - {id: router, of: diagram}
+    - {id: large, of: diagram}
+    messages:
+    - {from: app, to: gateway, label: '{{given.convs[0]}}', detail: 'The app sends the new message with an id it made itself, so a retried send becomes one message, not two.'}
+    - {from: gateway, to: chat, label: 'forward', detail: 'The gateway checks the allowance left in tokens and forwards the message, with the user and tier taken from the sign-in token.'}
+    - {from: chat, to: convstore, label: 'save #{{given.seqs[2]}}', detail: 'The chat service saves the message and an empty reply row marked streaming, and reads the summary and the recent turns.'}
+    - {from: convstore, to: chat, label: '#{{given.seqs[0]}}, #{{given.seqs[1]}}', reply: true, detail: 'The store returns only this owner''s conversation: the summary and the turns since it.'}
+    - {from: chat, label: build prompt, detail: 'It builds the prompt under the budget: instructions first, then the summary, the recent turns and the new message, at most {{capped_input}}.'}
+    - {from: chat, to: router, label: 'generate', detail: 'It asks the scheduler to generate, with the tier and the prompt''s token count.'}
+    - {from: router, to: large, label: prompt, detail: 'The scheduler queues it by tier and sends it to a replica that ran this conversation before, so its earlier part may still be in memory. The replica prefills, then decodes.'}
+    - {from: large, to: router, label: 'tokens', reply: true, detail: 'Tokens come back as they are made, at about {{decode_speed}}.'}
+    - {from: router, to: chat, label: tokens, reply: true, detail: 'The scheduler passes them on and counts what was processed.'}
+    - {from: chat, to: gateway, label: events, reply: true, detail: 'The chat service writes each batch as an event with an id in order, and sends it on.'}
+    - {from: gateway, to: app, label: events, reply: true, detail: 'The app shows the words as they arrive; the first come within about a second.'}
+    - {from: chat, to: convstore, label: 'done #{{given.seqs[3]}}', detail: 'Only when the model says the reply has ended does the chat service store it as complete, with the tokens processed and the model version.'}
+
+- id: resume
+  form: sequence
+  title: A dropped stream, then stop
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: streamlog, of: diagram}
+    - {id: router, of: diagram}
+    - {id: large, of: diagram}
+    frames:
+    - {id: on-stop, label: if the person presses stop}
+    messages:
+    - {from: large, to: router, label: tokens, reply: true, detail: The replica keeps decoding the reply.}
+    - {from: router, to: chat, label: tokens, reply: true, detail: The scheduler passes the tokens to the chat service that asked for them.}
+    - {from: chat, to: streamlog, label: append, detail: 'The chat service appends each batch to the stream buffer under the message id, with an event id that only grows.'}
+    - {from: chat, to: gateway, label: events, reply: true, detail: It sends the same events on toward the app.}
+    - {from: gateway, to: app, label: events, reply: true, lost: true, detail: 'The phone''s connection drops and these events never arrive. Generation goes on, and the buffer keeps filling.'}
+    - {from: app, to: gateway, label: resume, detail: 'The app reconnects and asks for the reply, giving the id of the newest event it showed.'}
+    - {from: gateway, to: chat, label: resume, detail: 'The gateway checks the reply is this user''s and sends the request to any chat server.'}
+    - {from: chat, to: streamlog, label: what came after, detail: The chat service reads every event after that id from the buffer.}
+    - {from: streamlog, to: chat, label: the rest, reply: true, detail: 'The buffer returns the missed events in order, then keeps following new ones.'}
+    - {from: chat, to: gateway, label: the rest, reply: true, detail: 'They go back out, each with its id, so nothing is shown twice.'}
+    - {from: gateway, to: app, label: the rest, reply: true, detail: The app adds the missing words and carries on streaming.}
+    - {from: app, to: gateway, label: stop, frame: on-stop, detail: 'If the person presses stop, the app sends stop for this message.'}
+    - {from: gateway, to: chat, label: stop, frame: on-stop, detail: The gateway passes it to the chat service.}
+    - {from: chat, to: router, label: cancel, frame: on-stop, detail: The chat service tells the scheduler to cancel the sequence.}
+    - {from: router, to: large, label: cancel, frame: on-stop, detail: 'The replica drops the sequence and frees its cache memory, so no more tokens are made or counted.'}
+    - {from: chat, label: stopped, frame: on-stop, detail: 'The chat service stores the reply as stopped with the text so far, and appends a final stopped event.'}
+
+- id: rollout
+  form: sequence
+  title: Proving a new version
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: large, of: diagram}
+    - {id: router, of: diagram}
+    - {id: evals, of: diagram}
+    - {id: usage, of: diagram}
+    messages:
+    - {from: evals, to: router, label: golden prompts, detail: 'The evaluation service sends every prompt of the golden set, {{golden_size}}, through the scheduler.'}
+    - {from: router, to: large, label: both versions, detail: 'The scheduler runs each one on the current version and on the candidate, on replicas set aside for it.'}
+    - {from: large, to: router, label: replies, reply: true, detail: Both replies come back.}
+    - {from: router, to: evals, label: pairs, reply: true, detail: The scheduler returns the pairs.}
+    - {from: evals, label: judge pairs, detail: 'A judge model compares each pair twice, once each way round, and two verdicts that disagree count as a tie. People label a sample to check the judge.'}
+    - {from: evals, to: router, label: canary share, detail: 'If the candidate wins by more than {{golden_margin}}, the scheduler is told to send it a small share of users, chosen by user.'}
+    - {from: router, to: usage, label: signals, async: true, detail: 'Every request''s record carries its model version, tokens, first-token time, regenerations, thumbs down and refusals.'}
+    - {from: usage, to: evals, label: samples, async: true, detail: 'The usage log feeds the evaluation service, with consented samples that become new golden cases.'}
+    - {from: evals, label: compare guardrails, detail: 'Each hour it compares the canary''s guardrails with everyone else''s.'}
+    - {from: evals, to: router, label: widen or roll back, detail: 'The share widens step by step, or goes back to zero if a guardrail is crossed.'}
+
+- id: replica-down
+  form: sequence
+  title: A model replica dies in the middle of replies
+  reveal:
+  - {id: crash, role: setup, label: a replica dies mid-reply}
+  - {id: after, role: answer, label: what the person gets next}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram}
+    - {id: convstore, of: diagram}
+    - {id: router, of: diagram}
+    - {id: large, of: diagram}
+    messages:
+    - {from: large, to: router, label: tokens, reply: true, detail: 'The replica is writing this reply and up to {{seqs_per_replica}} others.'}
+    - {from: large, to: router, label: dies, reply: true, lost: true, detail: 'The replica dies. Every reply it was writing stops at once.'}
+    - {from: router, to: chat, label: lost, reveal: after, detail: 'The scheduler sees the replica gone and tells each chat service whose reply it was running.'}
+    - {from: chat, to: convstore, label: failed, reveal: after, detail: 'The chat service stores the reply as failed, never as complete.'}
+    - {from: chat, to: gateway, label: failed, reply: true, reveal: after, detail: 'It sends a final failed event.'}
+    - {from: gateway, to: app, label: 'retry?', reply: true, reveal: after, detail: 'The app shows the reply as cut off and offers a retry.'}
+    - {from: app, to: gateway, label: retry, reveal: after, detail: 'The person retries.'}
+    - {from: gateway, to: chat, label: forwards, reveal: after, detail: 'The gateway sends it to any chat server.'}
+    - {from: chat, to: router, label: again, reveal: after, detail: 'The chat service asks the scheduler again.'}
+    - {from: router, to: large, label: another, reveal: after, detail: 'The scheduler sends it to a replica that is still up. The fleet''s headroom takes the load.'}
+
+- id: tokens
+  form: chart
+  title: 'One request''s tokens, part by part'
+  reveal:
+  - {id: parts, role: answer, label: one average request}
+  - {id: fresh, role: answer, label: what is new to the replica}
+  chart:
+    x: {kind: number, label: tokens}
+    bands:
+    - id: input
+      label: Input
+      ends: half
+      spans:
+      - {start: '{{given.none}}', end: '{{system_tokens}}', label: instructions}
+      - {start: '{{system_tokens}}', end: '{{before_msg}}', label: history}
+      - {start: '{{before_msg}}', end: '{{avg_input}}', label: message, tone: accent}
+    - id: reply
+      label: Reply
+      ends: half
+      spans:
+      - {start: '{{given.none}}', end: '{{reply_tokens}}', label: reply}
+    - id: fresh
+      label: Read fresh
+      ends: half
+      reveal: fresh
+      spans:
+      - {start: '{{fresh_from}}', end: '{{avg_input}}', label: new to the replica, tone: good}
+- id: schema
+  form: network
+  title: What the chat service keeps
+  caption: 'Chats, messages, summaries and daily usage, with example rows'
+  reveal:
+  - {id: messages, role: answer, label: chats and their messages}
+  - {id: summaries, role: answer, label: what stands in for older turns}
+  - {id: usage, role: answer, label: what each reply processed}
+  - {id: states, role: answer, label: the state of each reply}
+  network:
+    style: tables
+    nodes:
+    - id: conversations
+      label: conversations
+      note: 'One row per chat. Read only by its owner, listed by user and time.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: conversation_id, sub: text, badge: pk, note: Made by the chat service}
+        - {text: user_id, sub: text, badge: index, note: 'The owner; every read checks it'}
+        - {text: title, sub: text, note: Shown in the list of chats}
+        - {text: updated_at, sub: time, note: Sorts the list}
+      - title: example rows
+        columns: [conversation_id, user_id, title, updated_at]
+        lines:
+        - cells: ['{{given.convs[0]}}', '{{given.users[0]}}', Trip plan, '{{given.updated[0]}}']
+        - cells: ['{{given.convs[1]}}', '{{given.users[1]}}', Essay draft, '{{given.updated[1]}}']
+    - id: messages
+      label: messages
+      note: 'One row per message, in order. A reply''s row exists from before its first token.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: conversation_id, sub: text, badge: pk, ref: conversations.conversation_id, note: The chat}
+        - {text: seq, sub: int, badge: pk, note: Order within the chat}
+        - {text: client_id, sub: text, badge: unique, note: 'The app''s id for a send, so a retry is one message'}
+        - {text: role, sub: text, note: user or assistant}
+        - {text: text, sub: text, note: 'What was said, or what has arrived so far'}
+        - {text: model_version, sub: text, note: Which version wrote it, reveal: usage}
+        - {text: input_tokens, sub: int, note: 'Processed, fresh and reused', reveal: usage}
+        - {text: output_tokens, sub: int, note: Tokens generated, reveal: usage}
+        - {text: state, sub: text, note: 'pending, streaming, complete, stopped or failed', reveal: states}
+        - {text: lease_until, sub: time, note: 'When a stream nobody renews counts as lost', reveal: states}
+      - title: example rows
+        columns: [seq, role, text]
+        lines:
+        - cells: ['{{given.seqs[0]}}', user, …plan three days in Lisbon]
+        - cells: ['{{given.seqs[1]}}', assistant, '…Day one, the old town']
+        - cells: ['{{given.seqs[2]}}', user, …and a rainy day plan]
+      - title: what each reply processed
+        reveal: usage
+        columns: [seq, model_version, input_tokens, output_tokens]
+        lines:
+        - cells: ['{{given.seqs[1]}}', v7, '{{given.msg_in}}', '{{given.msg_out}}']
+      - title: the state of each reply
+        reveal: states
+        columns: [seq, state, lease_until]
+        lines:
+        - cells: ['{{given.seqs[1]}}', complete, …]
+        - cells: ['{{given.seqs[3]}}', streaming, '{{given.lease}}']
+    - id: summaries
+      label: summaries
+      note: 'Written by the summarizer off the request path. A request reads the newest version.'
+      reveal: summaries
+      compartments:
+      - title: columns
+        lines:
+        - {text: conversation_id, sub: text, badge: pk, ref: conversations.conversation_id, note: The chat}
+        - {text: version, sub: int, badge: pk, note: Raised each time older turns are folded in}
+        - {text: covers_up_to, sub: int, note: The last turn it covers}
+        - {text: text, sub: text, note: 'At most {{summary_tokens}}'}
+        - {text: tokens, sub: int, note: Its length}
+      - title: example rows
+        columns: [conversation_id, version, covers_up_to, tokens]
+        lines:
+        - cells: ['{{given.convs[0]}}', '{{given.sum_versions[0]}}', '{{given.covers[0]}}', '{{given.sum_tokens[0]}}']
+        - cells: ['{{given.convs[0]}}', '{{given.sum_versions[1]}}', '{{given.covers[1]}}', '{{given.sum_tokens[1]}}']
+    - id: usage-records
+      label: usage_records
+      note: 'Added up from the usage log. The allowance itself is a token bucket in Quotas.'
+      reveal: usage
+      compartments:
+      - title: columns
+        lines:
+        - {text: user_id, sub: text, badge: pk, note: The account}
+        - {text: day, sub: date, badge: pk, note: One row per user per day}
+        - {text: tier, sub: text, note: free or paid}
+        - {text: input_tokens, sub: bigint, note: Fresh input processed}
+        - {text: output_tokens, sub: bigint, note: 'Generated, weighted {{output_weight}} in the allowance'}
+      - title: example rows
+        columns: [user_id, day, tier, input_tokens, output_tokens]
+        lines:
+        - cells: ['{{given.users[0]}}', '{{given.day}}', free, '{{given.in_used[0]}}', '{{given.out_used[0]}}']
+        - cells: ['{{given.users[1]}}', '{{given.day}}', paid, '{{given.in_used[1]}}', '{{given.out_used[1]}}']
+
+- id: prompt
+  form: row
+  title: What goes into one request of a long chat
+  reveal:
+  - {id: chat, role: example, label: a long chat picked up again}
+  - {id: budget, role: answer, label: the request under a budget}
+  row:
+    strips:
+    - label: A long chat, picked up weeks later
+      cells:
+      - {text: '{{long_chat_turns}}', sub: so far}
+      - {text: turn one, sub: states the goal}
+      - {text: '{{user_msg_tokens}}', sub: a new message}
+      - {text: '{{context_window}}', sub: 'the model''s window'}
+    - label: 'The request, part by part'
+      reveal: budget
+      cells:
+      - {text: '{{system_tokens}}', sub: instructions, tone: accent}
+      - {text: '{{summary_tokens}}', sub: 'older turns, condensed'}
+      - {text: '{{recent_tokens}}', sub: recent turns}
+      - {text: '{{user_msg_tokens}}', sub: the new message}
+      then: 'At most {{capped_input}} whatever the length of the chat'
+
+- id: growth
+  form: chart
+  title: 'One long chat''s input, two ways'
+  reveal:
+  - {id: totals, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Resending every turn, value: '{{naive_chat_input}}', tone: bad}
+      - {label: Under the budget, value: '{{capped_chat_input}}', tone: good}
+
+- id: window
+  form: chart
+  title: The last turn of a long chat
+  reveal:
+  - {id: last, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Last turn, resending everything', value: '{{naive_last_input}}', tone: bad}
+      - {label: 'The model''s window', value: '{{context_window}}'}
+      - {label: 'Last turn, under the budget', value: '{{capped_input}}', tone: good}
+
+- id: cache-hit
+  form: row
+  title: Which part of a turn the replica has seen
+  reveal:
+  - {id: parts, role: setup, label: 'one turn''s prompt'}
+  - {id: reuse, role: answer, label: what the replica already holds}
+  - {id: others, role: answer, label: another person on the same replica}
+  row:
+    strips:
+    - label: 'A turn''s prompt'
+      cells:
+      - {text: instructions, sub: same for everyone}
+      - {text: 'summary, recent turns', sub: this chat so far}
+      - {text: new message, sub: just typed}
+    - label: Held from this chat's last turn
+      reveal: reuse
+      cells:
+      - {text: reused, sub: shared by all, tone: good}
+      - {text: reused, sub: 'on {{prefix_hit_rate}} of turns', tone: good}
+      - {text: fresh, sub: computed now, tone: accent}
+      then: 'Fresh input averages {{avg_fresh}} of {{avg_input}}'
+    - label: 'Another person''s turn'
+      reveal: others
+      cells:
+      - {text: reused, sub: the instructions only, tone: good}
+      - {text: never reused, sub: keys differ by user, tone: muted}
+      - {text: fresh, sub: their own}
+
+- id: fleet
+  form: row
+  title: 'One replica''s memory, and the fleet at peak'
+  reveal:
+  - {id: replica, role: answer, label: one replica}
+  - {id: peak, role: answer, label: the fleet at peak}
+  - {id: cost, role: answer, label: what it costs}
+  row:
+    strips:
+    - label: One replica
+      cells:
+      - {text: '{{replica_memory}}', sub: GPU memory}
+      - {text: '{{weight_bytes}}', sub: weights}
+      - {text: '{{seq_cache_bytes}}', sub: one average sequence}
+      - {text: '{{seqs_per_replica}}', sub: at once, tone: accent}
+    - label: At the evening peak
+      reveal: peak
+      cells:
+      - {text: '{{peak_msg_rate}}', sub: arriving}
+      - {text: '{{concurrent_seqs}}', sub: live at once}
+      - {text: '{{busy_replicas}}', sub: busy}
+      - {text: '{{fleet_replicas}}', sub: 'at {{target_util}} busy', tone: accent}
+    - label: What it costs
+      reveal: cost
+      cells:
+      - {text: '{{fleet_cost_day}}', sub: the fleet}
+      - {text: '{{cost_per_msg}}', sub: one message}
+      - {text: '{{output_weight}}', sub: an output token over an input one}
+      - {text: '{{nocache_busy}}', sub: busy if nothing were reused, tone: bad}
+
+- id: overload
+  form: network
+  title: A message at the evening peak
+  reveal:
+  - {id: arrival, role: setup, label: a message arrives at the peak}
+  - {id: route, role: answer, label: where it is served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: A message arrives, kind: state}
+    - {id: allowance, label: 'Allowance left?', kind: decision, reveal: route}
+    - {id: over, label: Allowance note, kind: end, tone: bad, reveal: route}
+    - {id: tier, label: 'Paid?', kind: decision, reveal: route}
+    - {id: room, label: 'Large model in time?', kind: decision, reveal: route}
+    - {id: large, of: diagram, label: Large model, kind: end, tone: good, reveal: route}
+    - {id: spare, label: 'Small model has room?', kind: decision, reveal: route}
+    - {id: small, of: diagram, label: 'Small model, marked', kind: end, tone: accent, reveal: route}
+    - {id: wait, label: Short wait note, kind: end, tone: bad, reveal: route}
+    edges:
+    - {from: arrive, to: allowance}
+    - {from: allowance, to: over, label: 'no'}
+    - {from: allowance, to: tier, label: 'yes'}
+    - {from: tier, to: large, label: 'yes'}
+    - {from: tier, to: room, label: 'no'}
+    - {from: room, to: large, label: 'yes'}
+    - {from: room, to: spare, label: 'no'}
+    - {from: spare, to: small, label: 'yes'}
+    - {from: spare, to: wait, label: 'no'}
+
+- id: surge
+  form: row
+  title: 'A launch day''s demand'
+  reveal:
+  - {id: day, role: setup, label: a launch day against the fleet}
+  - {id: split, role: answer, label: where the work goes}
+  row:
+    strips:
+    - label: A launch day
+      cells:
+      - {text: '{{surge_factor}}', sub: times the usual peak}
+      - {text: '{{paid_share}}', sub: share of work that is paid}
+      - {text: '{{fleet_replicas}}', sub: in the fleet}
+    - label: Where the work goes
+      reveal: split
+      cells:
+      - {text: '{{paid_need}}', sub: paid needs, tone: good}
+      - {text: '{{free_overflow}}', sub: past the fleet, tone: bad}
+      - {text: '{{small_pool}}', sub: small model serves it, tone: accent}
+      then: Free users past that get a short wait note
+
+- id: lifecycle
+  form: network
+  title: The life of one reply
+  reveal:
+  - {id: writing, role: setup, label: a reply being written}
+  - {id: ends, role: answer, label: how a reply ends}
+  network:
+    style: states
+    nodes:
+    - {id: pending, label: Pending, start: true}
+    - {id: streaming, label: Streaming, tone: accent}
+    - {id: complete, label: Complete, tone: good, reveal: ends}
+    - {id: stopped, label: Stopped, reveal: ends}
+    - {id: failed, label: Failed, tone: bad, reveal: ends}
+    edges:
+    - {from: pending, to: streaming, label: first token}
+    - {from: streaming, to: complete, label: the model ends it}
+    - {from: streaming, to: stopped, label: stop pressed}
+    - {from: streaming, to: failed, label: writer lost}
+    - {from: pending, to: failed, label: never started}
+
+- id: drop
+  form: sequence
+  title: A chat server dies in the middle of a reply
+  reveal:
+  - {id: crash, role: setup, label: a server dies mid-reply}
+  - {id: after, role: answer, label: what the app gets next}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: chat, of: diagram, label: Server A}
+    - {id: two, label: Server B, kind: service}
+    - {id: streamlog, of: diagram}
+    - {id: convstore, of: diagram}
+    messages:
+    - {from: chat, to: streamlog, label: append e41}
+    - {from: chat, to: gateway, label: e41, reply: true}
+    - {from: gateway, to: app, label: e41, reply: true}
+    - {from: chat, to: gateway, label: e42, lost: true}
+    - {from: app, to: gateway, label: after e41, reveal: after}
+    - {from: gateway, to: two, label: resume, reveal: after}
+    - {from: two, to: streamlog, label: read after e41, reveal: after}
+    - {from: streamlog, to: two, label: nothing new, reply: true, reveal: after}
+    - {from: two, to: convstore, label: 'lease lapsed?', reveal: after}
+    - {from: convstore, to: two, label: failed, reply: true, reveal: after}
+    - {from: two, to: gateway, label: failed, reply: true, reveal: after}
+    - {from: gateway, to: app, label: 'failed, retry', reply: true, reveal: after}
+
+- id: judge
+  form: row
+  title: 'One golden prompt, judged two ways'
+  reveal:
+  - {id: pair, role: example, label: a prompt and two replies}
+  - {id: verdicts, role: answer, label: 'the judge''s verdicts'}
+  - {id: people, role: answer, label: what people said}
+  - {id: set, role: answer, label: over the whole set}
+  row:
+    strips:
+    - label: The prompt and two replies
+      cells:
+      - {text: Explain compound interest, sub: a golden prompt}
+      - {text: reply A, sub: 'short, correct'}
+      - {text: reply B, sub: 'long, one slip'}
+    - label: 'Judge, A shown first'
+      reveal: verdicts
+      cells:
+      - {text: A wins}
+    - label: 'Judge, B shown first'
+      reveal: verdicts
+      cells:
+      - {text: B wins, tone: bad}
+      then: 'The two orders disagree, so it counts as a tie'
+    - label: Two people
+      reveal: people
+      cells:
+      - {text: A wins, sub: the slip matters, tone: good}
+    - label: The golden set
+      reveal: set
+      cells:
+      - {text: '{{golden_size}}', sub: judged both ways}
+      - {text: '{{golden_margin}}', sub: margin on a win rate, tone: accent}

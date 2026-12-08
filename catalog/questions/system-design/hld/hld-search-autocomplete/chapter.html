@@ -1,0 +1,252 @@
+<section step="1">
+<p>Autocomplete looks like a lookup: the person types a few letters, and we show the most popular searches that start with them. The trap is doing that lookup while the person waits. Under a short prefix like "c" there are millions of queries, and the answer has to arrive before the next key is pressed, hundreds of thousands of times a second. So the real design is about work done ahead of time: which lists to make, how to make them from what people searched, how to keep them current when something new happens, and how to keep the wrong suggestions out of them. A weak answer stores queries in a tree and walks it on each request. A strong one says what each prefix keeps, how it got there, and how long any copy of it may live.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much traffic, and how many requests does one search make?</p><p><b>Interviewer:</b> About {{searches_day}} across every language. People type about {{query_chars}} on average. How many requests that makes is up to you.</p></div>
+<div class="talk"><p><b>You:</b> How fast must suggestions appear?</p><p><b>Interviewer:</b> Within about {{target_ms}} of the last key the person types, counting any wait before the page asks. Later than that and they have typed past it.</p></div>
+<div class="talk"><p><b>You:</b> How fresh must they be?</p><p><b>Interviewer:</b> What is popular this week should be there within a day. When something big happens, people expect to see it within minutes.</p></div>
+<div class="talk"><p><b>You:</b> Should suggestions be personal?</p><p><b>Interviewer:</b> The main list is the same for everyone in a language and region. A person may also see their own recent searches, but nothing one person typed may ever be shown to someone else.</p></div>
+<div class="talk"><p><b>You:</b> What must never be suggested?</p><p><b>Interviewer:</b> Anything offensive, anything that reveals personal details such as a phone number or a home address, and anything a reviewer removes for legal or safety reasons. A removal must take effect quickly, not tomorrow.</p></div>
+
+<h3>What we will build</h3>
+<p>A suggestion service behind a search box. It must do four things:</p>
+<ul>
+<li>Show up to eight completions for a typed prefix, best first, for the person's language and region.</li>
+<li>Rank them by how much people searched them recently, so this week counts more than last year.</li>
+<li>Show queries that start rising within minutes, without waiting for the next full build.</li>
+<li>Keep offensive and personal suggestions out, and remove one on request within minutes.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> A list shows within {{target_ms}} of the last key, including when it has to come from far away.</li>
+<li><b>Private.</b> A query becomes a suggestion only once many different people have typed it within the last week.</li>
+<li><b>Cheap at peak.</b> Most requests are answered close to the person, so serving is sized for what is left.</li>
+<li><b>Safe to fail.</b> If the service is down, the search box still works, only without suggestions.</li>
+</ul>
+<p>We leave out spelling correction beyond a short note, ranking search results, and ads. The suggestions are a hint for the search box, never part of what the search returns.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the interviewer's numbers, plus a few about the machines and the choices we will argue for.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first sums are about requests. A search of {{query_chars}} would send one request a key, but the page waits for a short pause, so it sends about {{requests_per_search}} and {{pause_saved}} of keys send nothing. That is still {{requests_day}}, and {{peak_rps}} in the busiest hour. {{fig:load}} shows how fast this falls as layers answer it. The page answers {{browser_share}} itself, from lists it already has. The edges answer {{edge_share}} of the rest, because short prefixes are few and shared by everyone. Serving sees {{origin_rps}}, only {{origin_share}} of the requests typed.</p>
+<figure data-figure="load"></figure>
+<p>That changes the size of serving more than anything else, though not all of it. Every region must hold every shard, each with a spare, so regions and shards set a floor that no cache removes. Above that floor the caches decide: with none, {{peak_rps}} would need {{fleet_no_cache}}; with them, {{origin_rps}} needs {{fleet}}. What the caches cut is the copies kept for load, not the floor.</p>
+<p>The second set of sums is about memory. A week brings {{week_queries}}, each counted once however often it was typed, and most were typed by one person once. Keeping only those typed by at least {{min_users}} leaves {{kept_queries}}, just {{kept_share}} of them. Those share their beginnings, so each adds about {{prefixes_per_query}} that no other query has, {{prefixes}} in all. Each prefix row holds the small ids of its best {{top_k}}, about {{prefix_row_bytes}} a row, so prefixes take {{prefix_bytes}}, and the text of each kept query, stored once, takes {{text_bytes}}.</p>
+<p>A node has {{node_ram}}, but it can only give one copy of the table half of that, {{table_budget}}, because it must load the next build beside the current one before switching. So the prefixes are cut into {{shards}}, each with the full text table, {{shard_bytes}} a node. Each region holds every shard, with {{per_shard}} for each, one of them spare, which makes {{fleet}} across {{regions}}. A region's copies serve {{region_capacity}} without the spare, and with one region down each of the others takes {{region_load_down}}, so losing a region needs no new machines.</p>
+<p>The build's largest step is reading a day of logs, {{log_day_bytes}}. Each machine counts the queries in its own slice before sending anything, so what crosses the network to be grouped by query is about one row per query per day, {{day_shuffle_bytes}}, {{log_shrink}} smaller than the logs. Beside the logs the build keeps, for every query seen in the last week, its score and a small sketch of the people who typed it each day, {{state_bytes}} in all, so it never rereads an old log. Making the lists then works on the {{kept_queries}} alone.</p>
+
+<h3>The API</h3>
+<p>One call does the work on the request path, and it is shaped so that its answer can be cached and shared.</p>
+<pre><code>GET /suggest?market=en-US&amp;q=ca
+  returns: up to ten completions, best first, whether the list is complete,
+           and how long it may be kept</code></pre>
+<p class="note">The request carries only the market and the normalized prefix. No cookie and no person id, so one cached list answers everyone who types the same thing.</p>
+<pre><code>POST /removals   {pattern, market, match, reason}
+  returns: done once serving has the new list and the edges are purged</code></pre>
+<p class="note">Used by reviewers, not by the page. A person's own recent searches never reach the service: the page keeps them on the device and mixes them in.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>prefix_lists</code> is what serving reads: for each market and prefix, the ids of its best completions, made by one build. <code>suggestions</code> holds the text of each kept query once, so each list stays small, with a stable key made from a hash of market and text that means the same thing in every build. <code>daily_counts</code> is what the build keeps from the logs: searches per query per day, and a sketch of the hashed ids that typed it, which can be merged across days to count different people over the week. <code>removals</code> is the list of what must never be shown, which both the build and serving obey.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the search box. The page waits for a pause in typing and asks the nearest edge for the prefix's list. The edge keeps each list for a few minutes, so most short prefixes end there. On a miss it asks the suggest service in the nearest region, which normalizes the prefix, asks the one shard that holds it, mixes in any rising queries, and drops anything on the removal list. Two more paths make what it reads. Once a day a builder turns the search logs into a new build of every list and writes it to the build store, and each shard loads its part. Every minute a counter compares recent searches with their usual rates and publishes the queries that are rising now. The removal list feeds both paths, and purges edge copies when something is removed.</p>
+<figure data-figure="diagram"></figure>
+<p>The table is too big for half a node, so it has to be cut, and how is the first real choice. {{fig:sharding}} compares three ways.</p>
+<figure id="sharding"><table class="compare">
+<thead><tr><th>By first letter</th><th>By market</th><th class="picked">By a hash of market and prefix<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>A walk down the tree stays on one node</li></ul></td><td><ul><li>A market's lists live together</li><li>Small markets are cheap</li></ul></td><td class="picked"><ul><li>Even sizes and even load</li><li>Any number of shards, chosen fresh at each build</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>"s" holds many times what "x" does</li><li>Different in every script</li></ul></td><td><ul><li>The largest market is still too big for one node</li></ul></td><td class="picked"><ul><li>No walk across prefixes on one node</li><li>Every shard needs the full text table</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to cut the table</figcaption></figure>
+<p>We hash, because a lookup reads exactly one row and never walks from one prefix to the next, so nothing is lost by scattering them. And because the whole table is rebuilt each day, changing the number of shards costs nothing: the next build is simply cut a different way. A hash evens out sizes, not load: "s" is one row on one shard, asked for far more than "sx". The edges hide that. Each edge asks serving for a prefix at most about once a lifetime, and sends one request when many people miss the same prefix at once, so a hot short prefix costs serving a trickle.</p>
+
+<h3>Suggestions for one prefix</h3>
+<p>{{fig:suggest}} is the path that runs {{peak_rps}} at peak. Notice where it stops. Step 1 is in the page and step 3 is at the edge, and together they answer most requests. The framed part from step 4 runs for {{origin_share}} of requests, and even there the shard does one read of one row: all the ranking was done before anyone typed.</p>
+<figure data-figure="suggest"></figure>
+
+<h3>Turning a day of searches into a new build</h3>
+<p>{{fig:build}} is the other path, run once a day. The builder never rereads old logs: it keeps a running score and a week of people sketches for each query and adds one day to them. It filters before it ranks, so nothing it drops can take a place in a list. It compares the new build with the last before writing it, and the shards switch to the new build only once it is fully loaded, so a node always answers from one build, never half of two. A new build may be cut into a different number of shards, so each node reports the builds it holds, and the suggest service picks one build for a lookup and normalizes and cuts the key the way that build did. A region moves to the new build only once every one of its shards is loaded, one region at a time, and the old build stays in the store for a quick way back.</p>
+<figure data-figure="build"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Finding the best completions without searching at request time. Building them from the logs so this week counts most. Showing what is rising within minutes. Answering inside a keystroke. And keeping offensive and personal suggestions out.</p>
+
+<h3>Finding the best completions for a prefix</h3>
+<p>The obvious way is to keep every query sorted, find the ones that start with the prefix, and sort them by score. For a long prefix that works, since few queries match. For "c" it means finding and sorting millions of queries on every request, and short prefixes are the most common requests of all. Walking a tree of prefixes is no better on its own: reaching the node for "c" is quick, but finding the best queries below it still means visiting everything underneath.</p>
+<p>The fix is to do that work once, before anyone types. Each node of the tree keeps the ids of its best {{top_k}} completions, worked out when the tree is built. {{fig:trie}} shows a small case, with the best three kept at each node, and {{fig:topk}} lists what each prefix keeps.</p>
+<figure data-figure="trie"></figure>
+<figure data-figure="topk"></figure>
+<p>Look at how the lists differ. "coffee" is in the list for "c" but not "ca", and "cars" only reaches the list for "car", where fewer queries compete. Each node's list is the best of what is below it, so a parent's list can be made from its children's lists alone: take the best of their lists and keep the top {{top_k}}. That is how the build fills the tree. It sorts each market's kept queries by their text, which puts every prefix's queries next to each other, and walks them once. When the walk leaves a prefix, that prefix's list is finished from its children's, and the parent takes it into its own. Nothing is sorted by score but ten entries at a time, and the work is a sort of {{text_bytes}}, small next to reading the logs.</p>
+<p>Serving then has no use for the tree's shape. A lookup goes straight to one node, so the tree is stored flat, as a table from prefix to list, and a lookup is one read by key. A node with only a few queries below it needs no row for each later letter. The build stops making rows once a list holds everything below its prefix, and marks that list complete. The page, which already holds it from the letters before, filters it by what is typed next and sends no more requests. That is why a query adds only about {{prefixes_per_query}}, not one for every letter.</p>
+<p>A request can still arrive for a prefix past a complete list: the page's copy expired, or the text was pasted. Its row is missing, and an empty answer would be wrong. The rows under one query run unbroken from its first letter, so the service finds the longest prefix that has a row by halving the length, a few reads at most, and filters that list if it is complete. If the longest row found is not complete, no kept query starts with the text, and an empty list is right.</p>
+<figure id="lookup"><table class="compare">
+<thead><tr><th></th><th>Sort what matches, per request</th><th>Walk the tree, gather below</th><th class="picked">A stored list at every prefix<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Work for "c"</b></td><td class="bad">Millions of queries found and sorted</td><td class="bad">Every node below it visited</td><td class="picked good">One read</td></tr>
+<tr><td><b>Work for a long prefix</b></td><td class="good">A few queries</td><td class="good">A short walk</td><td class="picked good">One read</td></tr>
+<tr><td><b>Memory</b></td><td class="good">The queries only</td><td>The tree</td><td class="picked">{{prefix_bytes}} for the lists, on top of {{text_bytes}} of text</td></tr>
+<tr><td><b>Fresh data</b></td><td class="good">A new query counts at once</td><td class="good">A new query counts at once</td><td class="picked bad">Waits for a build, or a separate path</td></tr>
+</tbody></table><figcaption>Three ways to find the best completions</figcaption></figure>
+<p>{{fig:lookup}} puts them side by side. <b>We choose a stored list at every prefix,</b> because it makes every lookup the same cost, one read, whatever the prefix, and the most common prefixes are exactly the ones that would cost most otherwise. The price is memory and freshness. Memory we have sized. Freshness is the third deep dive.</p>
+<p>Lists hold small ids rather than text, which keeps a row to {{prefix_row_bytes}}. Storing the text in each list instead would repeat "car wash" in every list it appears in, several times the memory. A small id only means something inside the build that made it, so the ids and the text table travel together under one build number and are swapped together. Anything that must outlive a build, such as a tag on an edge copy or a removal, uses the stable key instead, which is the same in every build.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone types "restuarant". What do they see?</p><p><b>You:</b> The tree has no such prefix, so the plain lookup returns an empty or short list. For that case the service does a second, smaller lookup in a table of common misspellings, built from the logs: people who typed one thing and then searched another a moment later. It only runs when the first list is short, so it adds nothing to most requests.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A removal leaves a gap.</b> The page shows eight, and each list keeps {{top_k}}, so a removal at serve time still leaves a full list. A list hit by more removals than that shows fewer until the next build.</li>
+<li><b>A prefix that holds only removed or rising entries.</b> The merge must still return something sensible. If every entry is dropped, the service returns an empty list rather than reaching for lower ones it does not have.</li>
+<li><b>A complete list goes out of date.</b> The page filters a list marked complete instead of asking again, but only while its copy lives. Once it expires the page asks again, so a rising query under that prefix shows within the same bound as anywhere else.</li>
+<li><b>Pasted text.</b> Someone pastes a long query into an empty box. No row is that long, so the service steps back to the longest row as above. It caps the prefix it accepts, so a paste costs a few reads, never one for every letter.</li>
+</ul>
+
+<h3>Building the lists from query logs</h3>
+<p>The score decides what each list holds, and the interviewer said this week should count more than last year. A plain count over all time fails that: a query popular for years outranks one that took off this week, for months. A count over the last seven days is better, but recounting seven days of logs every day is wasteful, and a query falls off a cliff on the eighth day. {{fig:decay}} shows two queries over four days, and what a plain sum and a fading weight make of them.</p>
+<figure data-figure="decay"></figure>
+<p>With a plain sum, the steady query ranks first, though the other is plainly what people want now. With each day weighted by how recent it is, the rising one ranks first. The weight halves every {{half_life_days}}, and it can be kept as a running score: each day, multiply yesterday's score by the weight one day takes off and add today's count. The build reads one day of logs and yesterday's scores, never the whole history. A search from a week ago counts {{week_weight}} of one today, and one from last year counts nothing.</p>
+<figure id="ranking"><table class="compare">
+<thead><tr><th>Count for all time</th><th>Count the last seven days</th><th class="picked">A running score that fades<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple and stable</li></ul></td><td><ul><li>Ignores last year</li></ul></td><td class="picked"><ul><li>Reads one day of logs a day</li><li>Old searches fade smoothly</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Old favourites never leave</li></ul></td><td><ul><li>Rereads a week of logs every day</li><li>A query drops all at once on day eight</li></ul></td><td class="picked"><ul><li>One more number to tune</li><li>A burst lingers for a few days</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to score a query</figcaption></figure>
+<p>{{fig:ranking}} compares them. <b>We choose a running score that fades,</b> with a half-life of {{half_life_days}}. It follows this week, it costs one day of logs a day, and its one setting says exactly how fast the past is forgotten.</p>
+<p>Three more parts of the build matter as much as the score:</p>
+<ul>
+<li><b>Normalizing.</b> Every query is folded the same way before counting: lower case, the language's accents folded where people type without them, spaces squeezed. Serving folds the prefix with the same code, shipped with the build, or a lookup misses the row it should find. Where the keyboard composes characters from a spelling of their sound, as in several Asian languages, each query is also stored under the spelling people type before it is converted. In scripts written without spaces, a prefix is counted in characters, not words, so prefixes are shorter and more of them are shared.</li>
+<li><b>The privacy floor.</b> A query is kept only if, over the last week, it was typed by at least {{min_users}}, each counted once. Daily counts of people can't be added, since one person searching every day would count seven times. So each query keeps a sketch of the hashed ids that typed it each day, a small structure that estimates how many different ids it has seen, and the seven days' sketches merge into one count for the week. Every query seen in the week keeps them, not only the kept ones, since a query below the floor today may pass it tomorrow. That is the {{state_bytes}} above. The floor drops all but {{kept_share}} of queries, and it is what stops one person's search being shown to everyone else.</li>
+<li><b>A build is a version.</b> Each build has a number. Serving switches to a new one only when it is fully loaded and the build has passed its checks against the last: no list empty that was full, no large share of prefixes changed, a sample checked against the rules. A bad build stops before it reaches anyone, and the last one stays in the store to go back to.</li>
+</ul>
+<div class="talk"><p><b>Interviewer:</b> A build goes out with a bug that drops every query with an accent. How do you notice, and what do you do?</p><p><b>You:</b> The comparison step should catch it first: a large share of prefixes in one language would have changed or emptied. If it gets past that, the share of empty lists by market jumps within minutes of the swap. Either way we switch the shards back to the previous build, which is still in the store, and the next build runs with the fix.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A burst lingers.</b> A query that spiked for a day keeps a high score for several days while it fades. That is usually right, since people keep searching after news, and the fast path below drops it once it stops rising.</li>
+<li><b>Logs arrive late.</b> A day's logs from one region come in after the build starts. The build waits for every region's day to close, or counts the missing part in the next day.</li>
+<li><b>Gaming.</b> Many accounts typing one query can lift it. Counting different people, and capping how much one network or one device range can add, makes that expensive.</li>
+</ul>
+
+<h3>Fresh trends within minutes</h3>
+<p>A daily build means a new query can wait up to {{base_delay_h}} before it shows. When a storm warning goes out, people type it within minutes, and a box that only suggests yesterday's searches looks broken. There are three ways to close the gap.</p>
+<p>Building more often helps a little, but each build still takes about {{build_h}}, so it can never get under that. Updating the serving table for every search as it happens sounds direct, but it means writing into the lists from {{peak_searches}}, each search touching every prefix of its query, on nodes built for reads. It also skips the build's checks: a single search would reach the lists before anything looked at it. The third way leaves the daily build alone and adds a small list of what is rising now, merged in when a request is answered. {{fig:spike}} shows how a query gets onto it.</p>
+<figure data-figure="spike"></figure>
+<p>The counter reads every search from the log stream and counts each query over the last {{trend_window_s}}, about {{window_searches}} at peak. Its usual rate is the counter's own: the average count for the same hour and weekday over the last few weeks, since a query searched every morning should not look like it is rising every morning. It keeps those rates only for the {{kept_queries}} of the last build, one for each hour of the week, so its memory is set by the kept queries, not by every query typed. Any other query gets a small fixed usual rate. A query is rising when it reaches {{trend_ratio}} its usual rate, has enough searches to matter, and was typed by at least {{min_users}}. The storm warning passes all three. The weather is busy but normal. The unusual name is far above its usual rate, but almost no one typed it, which is what a single person or a script looks like.</p>
+<p>Every {{trend_step_s}} the counter publishes a few thousand rising queries for each market, each with its recent rate. Serving holds them sorted in memory, finds the ones that start with the prefix by a binary search, and ranks them with the daily lists on one scale: a rising query's recent count is scaled to the score a query searched at that rate every day would have. A query in both lists is kept once, by its stable key. The merged list is then cut to the eight shown, with at most two rising entries among them. Rising entries take shown places; the two spare ids below the eight are only there to fill gaps a removal leaves. Capping them at two places means a bad rising query can push out at most two good ones. Rising queries go through the same rules as the build, and every new one is shown to reviewers as it appears.</p>
+<figure id="freshness"><table class="compare">
+<thead><tr><th>Build more often</th><th>Update lists on every search</th><th class="picked">A rising list merged in<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new to run</li></ul></td><td><ul><li>New searches count at once</li></ul></td><td class="picked"><ul><li>Minutes, not hours</li><li>The daily build stays simple and checked</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Never faster than one build</li><li>Pays a full build each time</li></ul></td><td><ul><li>Writes into nodes made for reads</li><li>Skips every check</li></ul></td><td class="picked"><ul><li>A second path to run and watch</li><li>Edge copies still delay it</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to show what is rising</figcaption></figure>
+<p>{{fig:freshness}} compares them. <b>We choose a rising list merged in at serve time,</b> because it gets a new query to people in minutes while the large table stays read only and checked. The copies bound how fast: one step to count, one to publish, up to {{edge_ttl_s}} for an edge copy to expire, then up to {{browser_ttl_s}} for a page copy taken from it, so a rising query reaches everyone within {{trend_delay_s}} at the worst, against {{base_delay_h}} for the daily build.</p>
+<div class="talk"><p><b>Interviewer:</b> A script types one query from thousands of accounts. Does it get on the rising list?</p><p><b>You:</b> Counting different people is the first defence, but thousands of accounts would pass {{min_users}}. So the counter also caps how much one network, one device range or one set of new accounts can add to a query, and a query whose searches come from a narrow range is held for review instead. It costs us a few minutes on a real burst from one city, which is a fair trade.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A rising query that should not be shown.</b> News about a tragedy, or a private person's name, rises fastest of all. The rising list runs the same rules as the build, and its entries are the first thing reviewers watch.</li>
+<li><b>The counter stops.</b> Serving keeps the last rising list for a few steps, then drops it and serves the daily build alone. Suggestions get older, never wrong.</li>
+<li><b>The edge's copy delays a rise.</b> A list cached a minute before the rise holds the old order for up to {{edge_ttl_s}}. For the busiest few prefixes a rise can also purge their edge copies, as a removal does.</li>
+</ul>
+
+<h3>Answering inside a keystroke</h3>
+<p>The interviewer gave {{target_ms}} from the last key to a list. The page first waits {{pause_ms}} to be sure typing has paused. A request that misses the edge then takes {{miss_ms}}: {{edge_rtt_ms}} to the edge, {{origin_rtt_ms}} on to serving, and {{lookup_ms}} there. So a miss shows its list {{key_to_list_ms}} after the last key, leaving {{slack_ms}}, and an edge hit takes {{key_to_hit_ms}}. The pause is the largest part, and the trade is plain: a shorter pause sends more requests, a longer one makes every list later. {{fig:keystrokes}} follows one person typing a search.</p>
+<figure data-figure="keystrokes"></figure>
+<p>Three things happen. First, the page sends a request only after the pause, so keys typed in a burst send nothing: five keys make three lookups, and only two leave the page. Second, the page keeps every list it got, so backing up one letter shows a list at once. Third, the edge answers most of what is left, because a short prefix's list is the same for everyone in a market and is asked for constantly.</p>
+<p>The edge can only share a list because the request carries nothing personal. That is why a person's own recent searches are kept on the device and mixed in by the page: the moment the service mixed them in, no list could be shared, and every request would reach serving. The page also guards against replies arriving out of order. It shows a list only if what is in the box still starts with the prefix it was for, and filters the last list by the letters typed since, so a slow reply is still useful and a stale one is never shown.</p>
+<figure id="caching"><table class="compare">
+<thead><tr><th></th><th>No caches</th><th>Edge only</th><th class="picked">Page and edge, shared lists<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Serving nodes for the requests</b></td><td class="bad">{{fleet_no_cache}}</td><td>Fewer, with the edge's share gone</td><td class="picked good">{{fleet}}</td></tr>
+<tr><td><b>Backing up a letter</b></td><td class="bad">A full round trip</td><td>A trip to the edge</td><td class="picked good">Instant</td></tr>
+<tr><td><b>Own searches mixed in</b></td><td>By the service</td><td>By the page</td><td class="picked">By the page</td></tr>
+<tr><td><b>A removal reaches everyone</b></td><td class="good">At once</td><td>When the edge is purged</td><td class="picked bad">Within {{removal_s}}</td></tr>
+</tbody></table><figcaption>Three ways to cache the lists</figcaption></figure>
+<p>{{fig:caching}} compares them. <b>We choose caching in the page and at the edge, with lists shared by everyone.</b> It cuts serving from {{fleet_no_cache}} to {{fleet}} and puts most answers a short trip away. What it costs is time: every copy is a place an old list can live. The edge keeps a list for {{edge_ttl_s}} and can be purged. The page keeps one for {{browser_ttl_s}} and cannot, which is why that life is short. A search is typed in seconds, so backing up still finds the list; what the short life costs is a fresh request when someone comes back to the box after a minute or two.</p>
+<div class="talk"><p><b>Interviewer:</b> A person on a slow phone network has a {{target_ms}} round trip just to the edge, on top of the pause. What do they see?</p><p><b>You:</b> Every reply lands after they have typed more. The page still shows the last list filtered by the letters typed since, so they see something sensible at once, and the next reply replaces it if it still matches. The pause before sending can also grow with the network's speed, so a slow connection sends fewer requests that would arrive too late anyway.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An edge restarts empty.</b> Its share of requests goes to serving until the common prefixes are back, which takes seconds since there are few of them. The edge sends one request for a key that many people miss at once, and a region's copies have room: they serve {{region_capacity}} against a normal quarter of {{origin_rps}}.</li>
+<li><b>Lists differ between people.</b> Two people a minute apart can see different lists, from different edge copies. That is acceptable for a hint, and why no promise is made about the order.</li>
+<li><b>A shard node is slow.</b> Serving gives each lookup a short deadline and asks another copy if it passes, since a late list is no list.</li>
+</ul>
+<p>{{fig:edge-restart}} shows the first of these: an edge that starts again with nothing in it holds everyone asking for the same prefix behind one request, so serving sees one read for "ca", not thousands.</p>
+<figure data-figure="edge-restart"></figure>
+
+<h3>Keeping offensive and personal suggestions out</h3>
+<p>A suggestion is the service speaking, not the person, so a bad one does more harm than a bad search result. Three kinds must never appear: offensive ones, ones that reveal personal details, and ones a reviewer removes. {{fig:filter}} follows five candidates under the prefix "jo" through the rules, each with how many people typed it this week.</p>
+<figure data-figure="filter"></figure>
+<p>The build does most of the work, because it sees every candidate and has time. The privacy floor drops the private name, typed by a handful of people. Detectors for personal details drop anything that looks like a phone number, an email address, an id number or a street address, by pattern and by a classifier for each language. A classifier and term lists for each language drop the insult. A query that passes everything is kept, which is right for a job search and, until someone says otherwise, for a name in the news.</p>
+<p>Then the news turns, and a reviewer removes the name. The build would not drop it until tomorrow, so serving checks every answer against the removal list it pulls every {{trend_step_s}}. Only once every region reports holding that version are the edges' copies of every list holding it purged. Purged earlier, an edge would miss, ask a region that has not pulled yet, and keep the removed entry for another {{edge_ttl_s}}. Each cached list is tagged with the stable keys of what it holds, never the build's small ids, so a copy made from yesterday's build is found as surely as today's. The page's copies cannot be reached, so with their life of {{browser_ttl_s}} a removal is gone everywhere within {{removal_s}}. A page life of ten minutes would have made that eleven, which is why it is kept short.</p>
+<p>{{fig:removal}} follows that removal, and the next person who types "jo". Notice the order: serving holds the removal before any edge is cleared, so the edge that asks again gets a list without the name.</p>
+<figure data-figure="removal"></figure>
+<figure id="filtering"><table class="compare">
+<thead><tr><th>At build time only</th><th>At serve time only</th><th class="picked">At both<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Heavy checks, run once</li><li>Nothing slows a request</li></ul></td><td><ul><li>A removal acts in a minute</li></ul></td><td class="picked"><ul><li>Heavy checks run once</li><li>A removal acts within {{removal_s}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A removal waits up to {{base_delay_h}}</li></ul></td><td><ul><li>No time for heavy checks on every request</li><li>A removed entry leaves a gap in the list</li></ul></td><td class="picked"><ul><li>Two places to keep in step</li><li>Edge copies to purge</li></ul></td></tr>
+</tbody></table><figcaption>Where to apply the rules</figcaption></figure>
+<p>{{fig:filtering}} compares the choices. <b>We choose both:</b> the build runs the heavy checks on every candidate once a day, and serving runs only a fast check against the removal list on each answer. The two ids each list keeps beyond the eight shown fill the gap a removal leaves.</p>
+<div class="talk"><p><b>Interviewer:</b> A removal says any query containing a certain name. How do you find every list that shows one?</p><p><b>You:</b> Serving doesn't need to: it checks each answer's text against the removal patterns, which is a fast match over ten short strings. For the edges, the removal service finds every kept query that matches in the text table and in the current rising list, turns each into its stable key, and purges by those keys, since each cached list is tagged with them, whichever build made it. The next build drops them for good.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A classifier misses.</b> New slang, or an insult spelled to dodge a list. Reports from people go straight to reviewers, and a removal acts within minutes, so a miss is short lived.</li>
+<li><b>Too much is dropped.</b> A strict classifier can remove harmless queries in one language. Measure what each rule drops by market, and sample it for review.</li>
+<li><b>The removal list can't be reached.</b> Serving keeps the last list it had and refuses to start without one, so it never serves with no removals at all. A region that falls behind holds up the purge, so the removal is not reported done, and an alert fires, until it catches up.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as traffic and content grow, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Serving, when edge hits fall</td><td>Edge hit rate by market dropping, serving load rising toward {{edge_rps}}</td><td>Look for a request that has started carrying something personal, lengthen the edge life for short prefixes</td></tr>
+<tr><td>Memory, as markets and queries grow</td><td>Shard size nearing {{table_budget}}</td><td>Cut the next build into more shards, which costs nothing but nodes</td></tr>
+<tr><td>Freshness, when the build fails</td><td>Age of the serving build passing {{base_delay_h}}</td><td>Keep serving the last good build, alert, and let the rising list carry new queries</td></tr>
+<tr><td>Safety, when a bad suggestion spreads</td><td>Reports per market, and removals per hour</td><td>Remove at serve time, purge edges, then fix the rule in the build</td></tr>
+<tr><td>Latency, in a region far from serving</td><td>Slowest list times by country rising past {{target_ms}}</td><td>Add a serving region nearer, or keep more lists at its edges</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+<p>The build failing is the one to walk through. {{fig:bad-build}} shows both ways it goes: a build that fails its comparison is never written, and one that got out wrong is swapped back from the store. Either way serving answers from one good build, and the rising list carries what is new.</p>
+<figure data-figure="bad-build"></figure>
+<p>The two feeds serving pulls every minute can stop too. {{fig:feeds-stop}} shows what it does with each: without the counter it falls back to the daily lists, and without the removal list it keeps the last version it had and never serves with none.</p>
+<figure data-figure="feeds-stop"></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A stored list at every prefix.</b> Every lookup is one read, at the cost of {{prefix_bytes}} of memory and lists that change only with a build.</li>
+<li><b>A daily build with a separate rising list.</b> The large table stays simple and checked, at the cost of a second path to run.</li>
+<li><b>Lists shared by everyone.</b> The page and the edge can answer most requests, at the cost of mixing a person's own searches in on the device.</li>
+<li><b>Short lives for copies.</b> A removal reaches everyone within {{removal_s}}, at the cost of more requests reaching the edges and serving.</li>
+<li><b>A privacy floor of {{min_users}}.</b> No one's private search is shown, at the cost of rare but real queries never being suggested.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Hit rates in the page and at the edges, by market, and requests reaching serving.</li>
+<li>Time from the last key to a list shown, as the page measures it, by country.</li>
+<li>Age of the serving build and of the rising list.</li>
+<li>Share of empty or short lists by market, which shows a bad build or a normalizing mismatch.</li>
+<li>How often a suggestion is picked, by position, which shows whether the ranking helps.</li>
+<li>Reports and removals per market, and what each rule drops.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Ranking beyond popularity: how often a suggestion is picked, and the place people search from.</li>
+<li>Completions for the middle of a query, so "insurance" finds "car insurance".</li>
+<li>Suggestions for signed-in people that use their history, served apart from the shared lists so those stay cacheable.</li>
+<li>Close spellings for languages where the misspelling table is thin.</li>
+</ul>
+</section>

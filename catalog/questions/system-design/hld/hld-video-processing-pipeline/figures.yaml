@@ -1,0 +1,503 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  videos: ["v-4411", "v-4412"]
+  creators: ["c-77", "c-91"]
+  tasks: ["t-9001", "t-9002", "t-9003"]
+  chunk_ix: [3, 4]
+  tries: [0, 1]
+  keys: ["v-4411/low/c03", "v-4411/low/c04"]
+  uploaded: ["2026-11-05 09:14", "2026-11-05 09:15"]
+  committed: ["2026-11-05 09:16:02", "2026-11-05 09:16:05"]
+  notice: "v-4411/first"
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one upload until a first version plays}
+  - {id: data, role: answer, label: what is kept exactly}
+  - {id: steps, role: answer, label: small pieces that survive a lost machine}
+  - {id: lanes, role: answer, label: first versions go ahead of the rest}
+  - {id: scale, role: answer, label: machines added and removed}
+  - {id: told, role: answer, label: telling the creator}
+  network:
+    style: system
+    nodes:
+    - {id: creator, label: Creator, kind: client, layer: 0, note: sends and watches videos}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: takes uploads in parts, hover: 'Takes an upload in parts, so a dropped connection resumes'}
+    - {id: planner, label: Job planner, kind: service, lane: write, layer: 2, note: decides the work, hover: Decides what work each upload needs}
+    - {id: rawstore, label: Raw store, kind: storage, layer: 6, note: the video as it was sent, hover: Keeps the raw upload until every version exists}
+    - id: taskdb
+      label: Task state
+      kind: database
+      layer: 6
+      reveal: data
+      note: what is done and left
+      hover: One row per task and per committed output
+      compartments:
+      - title: kept exactly
+        lines:
+        - {text: 'video → state, pieces left', reveal: data}
+        - {text: 'task → which piece, tries', reveal: data}
+        - {text: 'finished piece → its one file', reveal: steps}
+        - {text: news not yet sent, reveal: told}
+    - {id: firstq, label: First queue, kind: queue, layer: 3, note: first-version work}
+    - {id: workers, label: Encoders, kind: worker, lane: write, layer: 5, note: turn pieces into video}
+    - {id: outstore, label: Video store, kind: storage, layer: 6, note: finished pieces, hover: 'Finished pieces, one file each. The list players read is built from commit rows in the task state'}
+    - {id: fullq, label: Ladder queue, kind: queue, layer: 3, reveal: lanes, note: the other versions}
+    - {id: scaler, label: Autoscaler, kind: worker, lane: read, layer: 4, reveal: scale, note: adds or drops machines, hover: Reads how deep the queues are and adds or removes machines}
+    - {id: notifier, label: Notifier, kind: worker, lane: read, layer: 7, reveal: told, note: tells the creator, hover: Sends the push and the email from events it reads}
+    edges:
+    - {from: creator, to: gateway, label: 'sends the video, plays it'}
+    - {from: gateway, to: rawstore, label: keeps the parts}
+    - {from: gateway, to: planner, label: says it has all arrived}
+    - {from: planner, to: taskdb, label: writes the plan, reveal: data}
+    - {from: planner, to: firstq, label: queues the first pieces}
+    - {from: planner, to: fullq, label: queues the rest, reveal: lanes}
+    - {from: firstq, to: workers, label: hands out a piece}
+    - {from: fullq, to: workers, label: hands out a piece, reveal: lanes}
+    - {from: workers, to: rawstore, label: reads its piece}
+    - {from: workers, to: outstore, label: saves the result}
+    - {from: workers, to: taskdb, label: records it done, reveal: steps}
+    - {from: scaler, to: workers, label: adds or removes machines, reveal: scale}
+    - {from: firstq, to: scaler, label: how long the line is, async: true, reveal: scale}
+    - {from: fullq, to: scaler, label: how long the line is, async: true, reveal: scale}
+    - {from: taskdb, to: notifier, label: passes on news, async: true, reveal: told}
+
+- id: cores
+  form: chart
+  title: Cores the work asks for against cores we can have
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Busy on an ordinary day, value: '{{avg_cores}}'}
+      - {label: Kept running, value: '{{baseline_cores}}', tone: accent}
+      - {label: Most the budget allows, value: '{{max_fleet_cores}}', tone: good}
+      - {label: Asked for in a spike, value: '{{peak_cores}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the pipeline keeps
+  caption: 'Videos, tasks and outputs, with example rows'
+  reveal:
+  - {id: videos, role: answer, label: one row per upload}
+  - {id: tasks, role: answer, label: one row per piece of work}
+  - {id: outputs, role: answer, label: one row per finished piece}
+  network:
+    style: tables
+    nodes:
+    - id: videos
+      label: videos
+      note: What the creator sees. Its manifest lists only finished pieces.
+      compartments:
+      - title: columns
+        lines:
+        - {text: video_id, sub: text, badge: pk, note: Made when the upload starts}
+        - {text: creator_id, sub: text, badge: index, note: Who to tell}
+        - {text: state, sub: text, note: 'uploading, encoding, first ready or done'}
+        - {text: pieces_left, sub: int, note: 'Pieces of the current stage not yet committed. The commit that makes it zero publishes'}
+        - {text: uploaded_at, sub: time, note: When the last part arrived}
+      - title: example rows
+        columns: [video_id, creator_id, state, uploaded_at]
+        lines:
+        - cells: ['{{given.videos[0]}}', '{{given.creators[0]}}', encoding, '{{given.uploaded[0]}}']
+        - cells: ['{{given.videos[1]}}', '{{given.creators[1]}}', uploading, '{{given.uploaded[1]}}']
+    - id: tasks
+      label: tasks
+      note: 'Planned in one transaction with the video. Read by task id, and by video to see what is left.'
+      reveal: tasks
+      compartments:
+      - title: columns
+        lines:
+        - {text: task_id, sub: text, badge: pk, note: One piece of work}
+        - {text: video_id, sub: text, badge: fk, ref: videos.video_id, note: The video it belongs to}
+        - {text: kind, sub: text, note: 'First version, the other versions of a piece, planning or publishing'}
+        - {text: chunk, sub: int, note: Which piece of the video}
+        - {text: tries, sub: int, note: How many times it has been taken}
+      - title: example rows
+        columns: [task_id, video_id, kind, chunk, tries]
+        lines:
+        - cells: ['{{given.tasks[0]}}', '{{given.videos[0]}}', low, '{{given.chunk_ix[0]}}', '{{given.tries[0]}}']
+        - cells: ['{{given.tasks[1]}}', '{{given.videos[0]}}', low, '{{given.chunk_ix[1]}}', '{{given.tries[1]}}']
+        - cells: ['{{given.tasks[2]}}', '{{given.videos[1]}}', plan, …, '{{given.tries[0]}}']
+    - id: outputs
+      label: outputs
+      note: A row exists only once its file is fully written.
+      reveal: outputs
+      compartments:
+      - title: columns
+        lines:
+        - {text: output_key, sub: text, badge: unique, note: 'Video, version and piece. A second row for it is refused.'}
+        - {text: task_id, sub: text, badge: fk, ref: tasks.task_id, note: The task that made it}
+        - {text: committed_at, sub: time, note: When the row was written}
+      - title: example rows
+        columns: [output_key, task_id, committed_at]
+        lines:
+        - cells: ['{{given.keys[0]}}', '{{given.tasks[0]}}', '{{given.committed[0]}}']
+        - cells: ['{{given.keys[1]}}', '{{given.tasks[1]}}', '{{given.committed[1]}}']
+
+- id: upload
+  form: sequence
+  title: Uploading a video
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: creator, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: rawstore, of: diagram}
+    - {id: planner, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: firstq, of: diagram}
+    messages:
+    - {from: creator, to: gateway, label: '{{given.videos[0]}} parts', detail: 'The app sends the file in parts. After a dropped connection it asks which parts arrived and sends the rest.'}
+    - {from: gateway, to: rawstore, label: keep them, detail: The gateway writes each part to the raw store.}
+    - {from: creator, to: gateway, label: that is all, detail: The app says the last part is sent.}
+    - {from: gateway, to: planner, label: all here, detail: The gateway hands the finished upload to the planner.}
+    - {from: planner, to: taskdb, label: the plan, detail: 'The planner writes the video and every task for it, about {{tasks_per_video}}, in one transaction. It only plans a video still marked uploading, so a complete sent twice changes nothing.'}
+    - {from: planner, to: gateway, label: plan saved, reply: true, detail: 'The planner answers once the plan is written, so no video is accepted without its tasks.'}
+    - {from: gateway, to: creator, label: being made, reply: true, detail: The creator sees the video is being processed.}
+    - {from: planner, to: firstq, label: first pieces, detail: 'It puts only the first version''s tasks on the first-version queue. Each is a piece of {{segment_s}}.'}
+
+- id: first
+  form: sequence
+  title: Making the first version
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: firstq, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: rawstore, of: diagram}
+    - {id: outstore, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: notifier, of: diagram}
+    messages:
+    - {from: firstq, to: workers, label: '{{given.tasks[0]}}', detail: 'A worker takes one task. It is kept by that worker for {{lease_s}} at a time while it is still working.'}
+    - {from: workers, to: rawstore, label: 'piece {{given.chunk_ix[0]}}', detail: The worker asks for only its piece of the raw file.}
+    - {from: rawstore, to: workers, label: the piece, reply: true, detail: The piece comes back.}
+    - {from: workers, to: outstore, label: save it, detail: 'It encodes the piece and writes it under a name made from the video, the version and the piece number.'}
+    - {from: workers, to: taskdb, label: 'piece {{given.chunk_ix[0]}} done', detail: 'It writes one row for that name and lowers the video''s count of pieces left, a row the commits take turns on. The commit that brings it to zero also publishes the first list of pieces and records an event, in the same transaction.'}
+    - {from: taskdb, to: notifier, label: first ready, async: true, detail: 'The notifier reads the event and sends the creator a push and an email. The first version is playable.'}
+
+- id: ladder
+  form: sequence
+  title: Making the other versions
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: planner, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: fullq, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: outstore, of: diagram}
+    - {id: notifier, of: diagram}
+    messages:
+    - {from: planner, to: taskdb, label: first done, detail: The planner sees that every first-version piece is committed.}
+    - {from: planner, to: fullq, label: the rest, detail: The planner puts the tasks for the other versions on the full-ladder queue.}
+    - {from: fullq, to: workers, label: a piece, detail: 'Workers take these when no first-version task is waiting for them, in any order.'}
+    - {from: workers, to: outstore, label: save it, detail: Each worker writes its piece under its own name.}
+    - {from: workers, to: taskdb, label: done, detail: 'Each commit adds that piece to the video''s list, so a player sees more versions as they finish.'}
+    - {from: taskdb, to: notifier, label: all ready, async: true, detail: 'The last commit marks the video done, lets the raw file expire later and records one event.'}
+
+- id: dies
+  form: sequence
+  title: A worker stops in the middle of a task
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workers, of: diagram}
+    - {id: fullq, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: outstore, of: diagram}
+    messages:
+    - {from: fullq, to: workers, label: '{{given.tasks[1]}}', detail: A worker takes a task and the queue starts a timer for it.}
+    - {from: workers, to: fullq, label: still working, detail: 'While it works it tells the queue so every few seconds, which pushes back the timer and keeps its hold on the task.'}
+    - {from: workers, to: fullq, label: still working, lost: true, detail: 'The machine is reclaimed. Its next message never arrives.'}
+    - {from: fullq, label: 'back in line', detail: 'After {{lease_s}} of silence the task returns to the queue. Nobody has to notice the loss.'}
+    - {from: fullq, to: workers, label: '{{given.tasks[1]}} again', detail: Another worker takes the same task.}
+    - {from: workers, to: outstore, label: 'save, try {{given.tries[1]}}', detail: 'It writes a file of its own, named with its try number, so the first run''s half-written file is never read and is deleted later.'}
+    - {from: workers, to: taskdb, label: record it done, detail: The commit row is added.}
+    - {from: taskdb, to: workers, label: recorded, reply: true, detail: 'Had the first worker finished after all, this commit would be refused and nothing would change.'}
+
+- id: restart-cost
+  form: chart
+  title: How many videos meet a lost task
+  reveal:
+  - {id: shares, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Videos that lose any task, value: '{{any_fail_share}}', tone: accent}
+      - {label: Videos that lose a first-version task, value: '{{first_stage_fail_share}}'}
+      - {label: Extra work if a loss restarts the video, value: '{{redo_extra_pct}}', tone: bad}
+
+- id: task-states
+  form: network
+  title: The life of one task
+  reveal:
+  - {id: take, role: setup, label: a task waiting and a task taken}
+  - {id: lost, role: answer, label: when its worker goes silent}
+  - {id: done, role: answer, label: when it finishes}
+  - {id: stuck, role: answer, label: when it keeps failing}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: queued, label: Waiting on a queue, kind: state}
+    - {id: running, label: Taken by a worker, kind: state}
+    - {id: committed, label: Output and commit row written, kind: end, tone: good, reveal: done}
+    - {id: parked, label: Set aside for a person, kind: end, tone: bad, reveal: stuck}
+    edges:
+    - {from: queued, to: running, label: a worker takes it}
+    - {from: running, to: committed, label: commit accepted}
+    - {from: running, to: queued, label: silent too long, tone: bad, reveal: lost}
+    - {from: running, to: parked, label: tries run out, reveal: stuck}
+
+- id: duplicate
+  form: row
+  title: One task that two workers both run
+  reveal:
+  - {id: runs, role: example, label: a slow worker and its replacement}
+  - {id: commits, role: answer, label: what the commit rows keep}
+  row:
+    strips:
+    - label: Two runs of one piece
+      cells:
+      - {text: first run, sub: 'piece {{given.keys[0]}}'}
+      - {text: second run, sub: the same piece}
+    - label: Each run writes its own file
+      reveal: commits
+      cells:
+      - {text: 'try {{given.tries[0]}}', sub: file of the first run}
+      - {text: 'try {{given.tries[1]}}', sub: file of the second run}
+    - label: Both runs commit
+      reveal: commits
+      cells:
+      - {text: first commit, sub: accepted, tone: good}
+      - {text: second commit, sub: refused, tone: muted}
+      - {text: one row, sub: 'names one file for {{given.keys[0]}}', tone: good}
+      then: Players read the file the row names; the other file is deleted later
+
+- id: waits
+  form: chart
+  title: Waiting times in a spike
+  reveal:
+  - {id: budget, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Waiting a first version can afford, value: '{{first_budget_s}}', tone: good}
+      - {label: Wait for a new upload in one shared line, value: '{{fifo_wait_s}}', tone: bad}
+      - {label: Time for other versions to catch up, value: '{{drain_s}}', tone: accent}
+
+- id: shared-line
+  form: row
+  title: One shared line when the spike starts
+  reveal:
+  - {id: onset, role: setup, label: the spike arrives and machines are still starting}
+  - {id: backlog, role: answer, label: what builds up in one line}
+  row:
+    strips:
+    - label: When the spike begins
+      cells:
+      - {text: '{{peak_cores}}', sub: cores asked for}
+      - {text: '{{baseline_cores}}', sub: cores running}
+      - {text: '{{scale_lag_s}}', sub: before new machines help}
+    - label: What is waiting by then
+      reveal: backlog
+      cells:
+      - {text: '{{fifo_backlog}}', sub: of work, tone: bad}
+      - {text: '{{fifo_wait_s}}', sub: for a new upload, tone: bad}
+      - {text: '{{first_budget_s}}', sub: it could afford, tone: good}
+      then: Every new first version waits behind the other versions
+
+- id: spike
+  form: row
+  title: One hour at the spike rate
+  reveal:
+  - {id: hour, role: setup, label: the spike against the budget}
+  - {id: split, role: answer, label: who waits and who does not}
+  row:
+    strips:
+    - label: The spike
+      cells:
+      - {text: '{{peak_uploads_s}}', sub: uploads each second}
+      - {text: '{{peak_cores}}', sub: cores asked for}
+      - {text: '{{max_fleet_cores}}', sub: cores allowed, tone: muted}
+    - label: First versions
+      reveal: split
+      cells:
+      - {text: '{{first_peak_cores}}', sub: cores needed, tone: good}
+      - {text: '{{baseline_cores}}', sub: cores running, tone: good}
+      then: Never starved, and served first
+    - label: Other versions
+      reveal: split
+      cells:
+      - {text: '{{gap_cores}}', sub: cores short, tone: accent}
+      - {text: '{{ladder_backlog}}', sub: of work behind, tone: accent}
+      - {text: '{{drain_s}}', sub: to catch up after, tone: accent}
+
+- id: first-clock
+  form: row
+  title: Where the first two minutes go
+  reveal:
+  - {id: target, role: setup, label: the promise to the creator}
+  - {id: parts, role: answer, label: the work and the room left}
+  row:
+    strips:
+    - label: The promise
+      cells:
+      - {text: '{{first_target_s}}', sub: until a first version plays}
+    - label: With no waiting
+      reveal: parts
+      cells:
+      - {text: '{{first_task_s}}', sub: to encode one piece}
+      - {text: '{{overhead_s}}', sub: to cut and publish}
+      - {text: '{{first_ready_s}}', sub: in all, tone: good}
+      - {text: '{{first_budget_s}}', sub: left for waiting, tone: accent}
+      then: One lost task adds a wait and a rerun
+    - label: After one lost task
+      reveal: parts
+      cells:
+      - {text: '{{retry_ready_s}}', sub: until it plays, tone: bad}
+
+- id: done
+  form: sequence
+  title: Finishing a video and telling the creator
+  reveal:
+  - {id: commit, role: setup, label: the last piece is committed}
+  - {id: told, role: answer, label: what follows the commit}
+  sequence:
+    actors:
+    - {id: workers, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: notifier, of: diagram}
+    messages:
+    - {from: workers, to: taskdb, label: 'done: {{given.keys[1]}}'}
+    - {from: taskdb, label: 'list and event, together', reveal: told}
+    - {from: taskdb, to: notifier, label: '{{given.notice}}', async: true, reveal: told}
+    - {from: notifier, to: taskdb, label: mark sent, reveal: told}
+
+- id: dedupe
+  form: row
+  title: A notice that arrives twice
+  reveal:
+  - {id: arrive, role: example, label: what the notifier reads}
+  - {id: sent, role: answer, label: what the creator gets}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: '{{given.notice}}', sub: first copy}
+      - {text: '{{given.notice}}', sub: a repeat, tone: bad}
+    - label: What is sent
+      reveal: sent
+      cells:
+      - {text: '{{given.notice}}', sub: sent once, tone: good}
+      - {text: dropped, sub: already marked sent, tone: muted}
+
+- id: sweep
+  form: sequence
+  title: The planner stops before it queues the work
+  reveal:
+  - {id: crash, role: setup, label: the plan is saved and the planner stops}
+  - {id: swept, role: answer, label: the minute's check puts the work back}
+  sequence:
+    actors:
+    - {id: planner, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: firstq, of: diagram}
+    - {id: workers, of: diagram}
+    messages:
+    - {from: planner, to: taskdb, label: 'plan for {{given.videos[0]}}', detail: 'The planner writes the video and all its tasks first.'}
+    - {from: taskdb, to: planner, label: plan saved, reply: true, detail: The plan is safe in the task state.}
+    - {from: planner, to: firstq, label: first pieces, lost: true, detail: 'The planner stops before the tasks reach the queue. Nothing waits for them yet.'}
+    - {from: planner, to: taskdb, label: 'never taken, not done?', reveal: swept, detail: 'Every minute a check asks for tasks of a released stage with no commit row that no worker ever took.'}
+    - {from: taskdb, to: planner, label: '{{given.tasks[0]}}, {{given.tasks[1]}}', reply: true, reveal: swept, detail: The two first-version tasks come back.}
+    - {from: planner, to: firstq, label: queue them again, reveal: swept, detail: 'They go back in line. One queued twice is harmless, since a second record of the same piece is refused.'}
+    - {from: firstq, to: workers, label: '{{given.tasks[0]}}', reveal: swept, detail: A worker takes it as if nothing had happened.}
+
+- id: store-down
+  form: sequence
+  title: When the task state is down
+  reveal:
+  - {id: down, role: setup, label: a worker finishes while the task state is down}
+  - {id: back, role: answer, label: the task state comes back}
+  sequence:
+    actors:
+    - {id: workers, of: diagram}
+    - {id: outstore, of: diagram}
+    - {id: taskdb, of: diagram}
+    messages:
+    - {from: workers, to: outstore, label: 'save {{given.keys[1]}}', detail: The worker finishes its piece and saves the file.}
+    - {from: workers, to: taskdb, label: record it done, lost: true, detail: 'The task state does not answer, so nothing says the piece exists. No player sees it.'}
+    - {from: workers, label: 'keep the file, wait', detail: 'The worker keeps holding its task and tries again a little later. No video is published, and no work is lost.'}
+    - {from: workers, to: taskdb, label: record it done, reveal: back, detail: The task state is back and the worker tries again.}
+    - {from: taskdb, to: workers, label: recorded, reply: true, reveal: back, detail: 'The piece is real now, and the video''s list picks it up.'}
+
+- id: scale-down
+  form: sequence
+  title: Taking a machine away without losing its work
+  reveal:
+  - {id: quiet, role: setup, label: the lines get short}
+  - {id: leave, role: answer, label: the machine finishes before it goes}
+  sequence:
+    actors:
+    - {id: firstq, of: diagram}
+    - {id: scaler, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: taskdb, of: diagram}
+    messages:
+    - {from: firstq, to: scaler, label: line is short, async: true, detail: The autoscaler reads how long the lines are.}
+    - {from: scaler, label: wait a while, detail: 'It waits through a cool-down first, so a short lull doesn''t remove machines it will want back.'}
+    - {from: scaler, to: workers, label: stop taking work, reveal: leave, detail: One machine is chosen to go. It takes no new task.}
+    - {from: workers, to: taskdb, label: 'done: {{given.keys[0]}}', reveal: leave, detail: It finishes the piece it holds and records it.}
+    - {from: workers, to: scaler, label: free to go, reply: true, reveal: leave, detail: 'Only then is the machine removed, so scaling down loses no work.'}
+
+- id: push-silent
+  form: sequence
+  title: The push service says nothing
+  reveal:
+  - {id: silent, role: setup, label: a notice goes out and gets no answer}
+  - {id: later, role: answer, label: a later pass and the creator's page}
+  sequence:
+    actors:
+    - {id: creator, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: taskdb, of: diagram}
+    - {id: notifier, of: diagram}
+    - {id: push, label: Push service, kind: service}
+    messages:
+    - {from: taskdb, to: notifier, label: '{{given.notice}}', async: true, detail: The notifier reads the news that the first version is ready.}
+    - {from: notifier, to: push, label: 'send {{given.notice}}', lost: true, detail: 'The push service is slow and says nothing.'}
+    - {from: notifier, to: push, label: try again, lost: true, detail: 'It tries a few times, then leaves the news unmarked for a later pass.'}
+    - {from: creator, to: gateway, label: 'open {{given.videos[0]}}', reveal: later, detail: The creator opens the video's page anyway.}
+    - {from: gateway, to: creator, label: first version plays, reply: true, reveal: later, detail: 'The page reads the list of finished pieces, not the notice, so it always shows the real state.'}
+    - {from: notifier, to: push, label: 'send {{given.notice}}', reveal: later, detail: 'A later pass sends it again with the same key, which the push service uses to drop a repeat.'}
+    - {from: push, to: notifier, label: sent, reply: true, reveal: later, detail: This time it answers.}
+    - {from: notifier, to: taskdb, label: mark it sent, reveal: later, detail: 'The news is marked, so it is not sent again.'}

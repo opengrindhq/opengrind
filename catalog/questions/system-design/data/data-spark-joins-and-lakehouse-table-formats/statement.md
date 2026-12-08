@@ -1,0 +1,3 @@
+Design the batch processing layer for a company that joins very large event and dimension tables and keeps them in a lakehouse. The team needs joins over two tables with billions of rows to finish on a predictable schedule, and analysts need reliable reads while writers are still committing new data. Data is stored as files on cheap object storage, so both how the engine moves data across the cluster and how the table tracks its files matter.
+
+Walk me through how the engine chooses a join strategy and what happens to data during a shuffle when keys are skewed, how a table format records commits and handles concurrent writers, and how it supports time travel and schema changes. Explain how you would pick a table format.

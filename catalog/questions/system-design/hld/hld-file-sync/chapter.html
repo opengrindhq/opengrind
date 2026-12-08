@@ -1,0 +1,255 @@
+<section step="1">
+<p>File sync sounds like uploading files, and uploading is the easy part. The hard parts are elsewhere. A save of a large file must not send the whole file again. A device that was offline for a week must learn exactly what it missed, no more and no less. A phone must hear about a change in a second without asking every second. Two people who edited the same file on a plane must both find their work afterwards. And a folder shared by a team must be one folder, not many copies. A weak answer draws a client, a server and a bucket. A strong one can say how each of those five works. So we start by asking what may never happen, and how big it is.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people, and how many devices each?</p><p><b>Interviewer:</b> About {{accounts}}, most of them rarely used. On a given day {{daily_users}} use it, with about {{devices}} each: a laptop, a phone, maybe a desktop at work.</p></div>
+<div class="talk"><p><b>You:</b> How much do they store, and how often do files change?</p><p><b>Interviewer:</b> An average account has {{files_per_account}} of about {{file_bytes}} each, and a daily user changes about {{changes_per_user}} a day. Some files are large and saved again and again, such as a project file of {{big_file_bytes}}.</p></div>
+<div class="talk"><p><b>You:</b> When two devices change the same file before they sync, what should happen?</p><p><b>Interviewer:</b> Never lose either version. The user can sort it out, but only if both are still there.</p></div>
+<div class="talk"><p><b>You:</b> How fast should a change show up on the other devices?</p><p><b>Interviewer:</b> Within a few seconds when both are online. A device that was offline should catch up as soon as it is back.</p></div>
+<div class="talk"><p><b>You:</b> Can folders be shared with other people?</p><p><b>Interviewer:</b> Yes, with people who may view or edit. Some company folders have thousands of members.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that keeps a user's folders the same on every device they link, and in the cloud. It must:</p>
+<ul>
+<li>Notice a change on any device and send it up, sending only the parts of a file that changed.</li>
+<li>Bring every other device up to date, quickly when it is online and fully when it comes back.</li>
+<li>Keep both versions when two devices changed one file from the same starting point.</li>
+<li>Let a person share a folder, so every member sees one folder that all of them change.</li>
+<li>Give a new device the whole folder quickly enough to use it at once.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Nothing confirmed is lost.</b> Once the server says a version is saved, it stays saved, and it is never overwritten by an edit that did not see it.</li>
+<li><b>Every device ends up the same.</b> Given time and a connection, every device that can see a folder holds exactly its latest state.</li>
+<li><b>Cheap on the network.</b> Small edits to big files send little, and the same bytes are not sent twice by one account.</li>
+<li><b>Private.</b> Nobody can read a file, or learn that someone holds it, without access to a folder that holds it.</li>
+</ul>
+<p>We leave out editing a document together in real time, search inside files, and the photo and preview features around the files. The bytes themselves are kept by an object store, which is a question of its own: we use it as it is, as a place that keeps a block safely under its name.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus a few choices about the design and the machines.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Three numbers decide the design. The first is bytes. If every save sent the whole file, uploads would come to {{whole_day}} a day. Sending only new or changed blocks brings that to {{blocks_day}}, and skipping blocks the account already has brings it to {{sent_day}}, or {{peak_in}} at peak. {{fig:load}} draws the four to scale. Notice where the saving comes from: edits. A new file has to be sent whatever we do, so the real lever is that an edit sends {{edit_blocks}} instead of the whole file. Notice too that the last bar, what is stored once across accounts, is lower than what is sent. That gap is a privacy choice, and the first deep dive explains it.</p>
+<figure data-figure="load"></figure>
+<p>The second is commits: {{changes_day}} a day, {{peak_commits}} at peak. The current file table is {{meta_bytes}}, which takes {{meta_shards}}, so an average shard takes {{shard_load}} at peak against the {{shard_commits}} one leader can take. Bytes decide how many metadata shards there are, not commits. The journal of a month's changes adds {{journal_bytes}}, a small part of that. The rest is blocks. The {{logical_bytes}} of every account's files come to {{stored_bytes}} once each block is kept only once, and their index by hash is {{block_index_bytes}}. Beside it, a second index records which account has which block, {{account_index_bytes}}; the first deep dive shows why it is needed. Both are sharded by hash. Every save changes a count for each of its blocks, about {{count_writes}} at peak, spread over those shards. Taking in {{peak_in}} needs {{block_servers}}. The user's other online devices fetch about as many bytes again, which a server's link carries in the other direction at the same time. Every one of these stores keeps three copies on separate machines, so the disks hold three times the sizes above; the shard counts are of data before copies.</p>
+<p>The third is connections. {{online_devices}} are online at peak, and each must hear about changes within seconds. If each asked every {{poll_s}}, that would be {{poll_qps}} of mostly empty answers. Holding a quiet connection to each takes {{notify_servers}}, and the pings for real changes come to about {{pings}}. That is why devices are told, not asked.</p>
+
+<h3>The API</h3>
+<p>Four calls do the work. All of them are made by the sync client, never by a person.</p>
+<pre><code>commit(folder, path, parent_seq, block_hashes, size, commit_id)
+  returns: saved at seq, or need [hashes], or saved as a copy at another path</code></pre>
+<p class="note"><code>parent_seq</code> is the number of the content version this device last had of the file, the one it edited. It is how the server knows whether the edit saw the latest content. <code>commit_id</code> is made by the device, so a retry gets the first answer back instead of making a second commit.</p>
+<pre><code>list_changes(folder, after_seq, limit)
+  returns: entries after that number, the number to ask from next, or reset</code></pre>
+<pre><code>put_block(hash, bytes)
+  returns: stored, the same answer whether the block was new or not</code></pre>
+<pre><code>get_block(folder, file_id, hash)
+  returns: the bytes, if this user may read that file and a kept version of it names that hash</code></pre>
+<pre><code>wait(folders)
+  holds a connection open; returns a ping naming a folder that moved on</code></pre>
+<p class="note">A block is fetched by naming the file it belongs to, not by its hash alone. The first deep dive says why.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the service keeps. The <code>journal</code> is the heart of it: every change to a folder, numbered one after another, with the file's content written as the list of its block hashes. Each entry carries the id the device gave its commit, so a retry is recognised. <code>files</code> is the folder as it is now, changed in the same transaction, so a new device can load the folder without reading its history. Its <code>content_seq</code> is the entry that last changed a file's content, and it is what a commit's parent is checked against: a rename or a move leaves it alone. <code>blocks</code> is the index of stored blocks by hash, with how many kept versions name each one, and <code>account_blocks</code> says which accounts have each block. <code>device_reads</code> is how far each device has applied each folder, and <code>mounts</code> is who sees which shared folder, and at what path.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the sync client, the app on each device. It watches the folder for changes, and keeps a small local database: for each file, its id, the number of the version it has, its block hashes, and the size and time it last saw, so a rescan only hashes what really changed. It talks to three services. The metadata service takes commits and answers what changed, and keeps each folder's journal in a database sharded by folder, so all of one folder's changes are ordered by one shard leader. The block service takes and serves blocks by hash, keeps an index of them, and puts their bytes in the object store. The notification service holds an open connection to every online device and pings it when one of its folders moves on, which it learns from a change feed the metadata service writes to after each commit. A block cleaner, off to the side, removes blocks that no kept version names any more. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Saving an edited file</h3>
+<p>{{fig:commit}} is what happens when the laptop saves a file. Notice that the commit comes first and the bytes second: the client asks the server what it lacks, and sends only that. The first commit writes nothing, it only answers which blocks are missing. The second one, once the block is stored, is the one that counts. It is accepted only if every hash it names is in this account's rows of the index, and it is a single transaction on one shard: check that the file's latest content version is still the parent the laptop edited, add the entry with the next number, and update the file table. If the laptop never hears the answer and sends the commit again, the server finds the commit's id already in the journal and gives the same answer, so a retry never makes a second entry. If the upload dies halfway, nothing is in the journal yet, and the next try asks again and sends only what is still missing. So a large upload resumes for free.</p>
+<figure data-figure="commit"></figure>
+
+<h3>Another device picks up the change</h3>
+<p>{{fig:fetch}} is the other half. The ping carries no names and no content, only that a folder moved on. The phone then asks for every entry after the last one it applied, and the metadata service checks its access as it answers. Notice the order of the last step: the phone writes the new file beside the old one, swaps it in, and only then saves its new number. If it crashes in between, it asks again from the old number and applies the same entry a second time, which changes nothing, because the file already has those hashes.</p>
+<figure data-figure="fetch"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. How files are cut into blocks and what a block's hash allows. How each folder's journal lets a device catch up. How devices hear about changes. What happens when two offline edits collide. And how a folder is shared.</p>
+
+<h3>Cutting files into blocks, and what a hash allows</h3>
+<p>A file is stored as a list of blocks, and each block is named by the hash of its bytes. That one idea gives three things at once. An edit only sends the blocks that changed. Two files with the same bytes share blocks. And a device can tell whether it already holds a block without asking anyone. But it only works if a small edit leaves most block hashes the same, and that depends on where the cuts fall.</p>
+<h4>Where to cut</h4>
+<p>The simple way is to cut every few megabytes. It works for an edit that overwrites bytes in place, and fails for one that inserts or deletes them. {{fig:chunks}} shows a few bytes going into the first part of a file. Every cut after the insert moves along by those few bytes, so every block's bytes change and every hash with them. An insert near the start resends nearly the whole file. Even one halfway into the {{big_file_bytes}} project file resends about {{fixed_resent}}.</p>
+<figure data-figure="chunks"></figure>
+<p>The fix is to let the bytes choose the cuts. The client slides a small window, a few dozen bytes wide, over the file and keeps a hash of the window that is cheap to update one byte at a time. Once a block has reached a smallest size of a quarter of a megabyte, the client cuts wherever that hash's low bits are all zero. The number of bits is chosen so a cut comes on average about three quarters of a megabyte past the smallest size, which makes blocks average about {{chunk_bytes}}. Because a cut depends only on the bytes right before it, an insert changes the block it falls in, and the cutter finds the same cuts again a little later. The same insert resends about {{cdc_resent}}. The smallest size stops a run of lucky bytes making tiny blocks, and a largest of four megabytes stops a run of zeros making one huge one.</p>
+<figure id="cutting"><table class="compare">
+<thead><tr><th></th><th>The whole file</th><th>Blocks at fixed sizes</th><th class="picked">Blocks cut where the bytes say<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Sent for an insert halfway into the large file</b></td><td class="bad">{{big_file_bytes}}</td><td class="bad">{{fixed_resent}}</td><td class="picked good">{{cdc_resent}}</td></tr>
+<tr><td><b>Sent for an overwrite in place</b></td><td class="bad">The whole file</td><td class="good">One block</td><td class="picked good">One block</td></tr>
+<tr><td><b>Resume a broken upload</b></td><td class="bad">Start again</td><td class="good">Send the missing blocks</td><td class="picked good">Send the missing blocks</td></tr>
+<tr><td><b>Work on the client</b></td><td class="good">None</td><td class="good">One hash for each block</td><td class="picked">A rolling hash over every byte, then one for each block</td></tr>
+</tbody></table><figcaption>Three ways to send a changed file</figcaption></figure>
+<p>{{fig:cutting}} compares the three. <b>We choose blocks cut where the bytes say, averaging {{chunk_bytes}}.</b> Inserts are what real edits do, and the extra work is a pass over the file the client makes anyway to hash it. The size is a trade: smaller blocks send less for each edit, but every block is a hash in the file's record and a row in the index. At {{chunk_bytes}}, the large file is {{big_file_blocks}}, a list of about thirteen kilobytes, and the index is {{block_index_bytes}}. Each block is named by a strong cryptographic hash, thirty-two bytes long. Two different blocks sharing a hash is so unlikely that it is not a design concern, and the block service hashes every block it receives anyway, so a client that names a block wrongly is refused.</p>
+<h4>What a hash lets a client skip</h4>
+<p>The tempting next step is to skip the upload of any block that any account has stored. It saves the most, and it is a hole. If the server says "already have it" for a block of someone else's file, then anyone holding a file's hashes can learn whether someone has stored it. Worse, if a commit naming those hashes were accepted, the file would appear in the attacker's folder, ready to download, without the attacker ever having had its bytes. A hash is a name, not proof of having the bytes.</p>
+<p>So the server needs a record of which account has which block, and the block index alone, keyed by hash, can't say. That is <code>account_blocks</code> in {{fig:schema}}: a row for each account and hash, written when this account uploads the block or a commit of one of its folders names it, and counted down like the block itself. The answer to "which are missing?" is read only from this account's rows. A shared folder's blocks get rows for each member as they sync it, so a file moved or copied within what the user can see is never sent again. A block only another account holds is sent anyway: the block service sees the hash is already stored, checks the bytes match, keeps one copy, adds this account's row, and answers exactly as it would for a new block, so the answer gives nothing away. And a commit is accepted only if every hash it names has this account's row. Without that last rule, an attacker would skip the question and commit the hashes straight away.</p>
+<p>That is why {{fig:load}} shows {{sent_day}} sent but only {{stored_day}} stored: the difference is the price of not leaking, paid in bandwidth, not storage. And it is why <code>get_block</code> names a file: the block service checks that the user may read that file and that a kept version of it names that hash, found through the journal, so a device applying an older entry, or a restore of an old version, can still fetch it.</p>
+<figure id="skipping"><table class="compare">
+<thead><tr><th>Never skip</th><th>Skip any block anyone has</th><th class="picked">Skip blocks this account can see<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to leak</li></ul></td><td><ul><li>Sends the least</li></ul></td><td class="picked"><ul><li>Moves and copies within an account cost nothing</li><li>Nothing about other accounts is revealed</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A moved or copied file is sent again</li></ul></td><td><ul><li>Says who holds a file</li><li>A hash becomes a key to someone's file</li></ul></td><td class="picked"><ul><li>Bytes another account has are still sent</li><li>The check needs the account's folders</li></ul></td></tr>
+</tbody></table><figcaption>Which blocks a client may skip sending</figcaption></figure>
+<p>{{fig:skipping}} compares the options. <b>We choose to skip only blocks this account can already see,</b> because the extra bytes sent, the gap between {{sent_day}} and {{stored_day}}, are cheap next to what a leak would cost.</p>
+<h4>When a block can go</h4>
+<p>Blocks are shared, so deleting a file can't delete its blocks. Each block's record counts how many kept versions name it. The metadata service keeps the counts: up for each block of a new version just before its commit, down when compaction drops an old version after its {{journal_keep_days}} of history. A count at zero does not delete the block at once, because a commit might be about to name it: the "which are missing?" check said it was present a moment ago. So the block becomes unused and waits out a grace period of a day. The block cleaner then has the block service delete it in three steps: flip the record from unused to deleting with a compare-and-set, delete the bytes, and only then remove the record. A commit that names an unused block flips it back to live with the same compare-and-set, so one of the two wins, and if the delete wins, the commit is told to send the block again. An upload decides by the record, never by finding bytes in the store: while a block is deleting it waits until the record is gone and then writes the bytes afresh. Deleting the record last is what makes that safe. Had the record gone first, an upload could find the old bytes still there, skip writing them, and then watch the cleaner delete the only copy of a block it had just been told was stored. A count that drifts, say from a crash between a commit and its count, is caught by a slow full recount from the journal, and it can only err on the safe side if counts go up before a version is visible and down only after it is gone.</p>
+<p>{{fig:cleanup}} follows one block from a deleted file to its removal. Notice the order at the end: the record flips to deleting before the bytes go, and goes only after them.</p>
+<figure data-figure="cleanup"></figure>
+<div class="talk"><p><b>Interviewer:</b> Why not smaller blocks, say {{small_chunk_bytes}}, so an edit sends even less?</p><p><b>You:</b> The saving is real: with {{small_chunk_bytes}} blocks a day's uploads would fall from {{sent_day}} to {{small_sent_day}}, nearly half, because edits are most of the saves. But it is bought dearly. Every large file's record carries sixteen times as many hashes, the block index grows from {{block_index_bytes}} to {{small_index_bytes}}, the object store holds several times as many objects, and every block is a request to send and to fetch. So we keep blocks of about a megabyte and win part of the rest another way: blocks are compressed before they are sent, and a client sends many small blocks in one request. If uploads became the cost that mattered most, smaller blocks for large files only would be the next step.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Files an app rewrites whole.</b> A compressed or encrypted file changes every byte on each save, so no cut lines up and the whole file is sent. Nothing at this layer can fix that; the client should at least compress blocks before sending them.</li>
+<li><b>Many tiny files.</b> A folder of ten thousand small files is ten thousand blocks and ten thousand commits. The client batches small blocks into one upload and many entries into one commit.</li>
+<li><b>A block in a great many files.</b> A common block, such as a run of zeros or a widely shared installer, is named by saves from everywhere, so its one count is a hot record. Its count is split into several parts on different keys, each commit adding to one at random, and the block is unused only when every part reads zero.</li>
+<li><b>A very large file.</b> A file of hundreds of gigabytes has hundreds of thousands of hashes, too many for one record. Its block list is stored in pieces, itself by hash, and the record names the pieces.</li>
+</ul>
+
+<h3>Each folder's journal, and how far each device has read</h3>
+<p>Every device must learn exactly what changed since it last looked, after a minute or after a month, and apply it in the right order. The obvious ways each fail somewhere. Comparing the whole tree with the server works but costs the whole file list every time: for the heavy account that is {{snapshot_bytes}} to learn that one file changed. Asking for everything changed since a time sounds cheap, but whose time? A device's clock can be minutes wrong, and two commits in the same millisecond are hard to split, so a change can fall between two asks and be missed for ever.</p>
+<p>The fix is a number the server gives out. Each folder has its own journal, and each commit gets the next number in it, with no gaps, from the folder's shard leader inside the commit's transaction. A device remembers, for each folder, the last number it applied. Catching up is one question, "what is after forty-three?", and the answer is complete by construction. {{fig:cursor}} shows three devices asking.</p>
+<figure data-figure="cursor"></figure>
+<p>The laptop is current, so it gets nothing. The phone is three behind and gets three entries in order. The old tablet has been away so long that its entries have been compacted: the journal keeps {{journal_keep_days}}, and after that only the current file table remains. So the server answers "reset", and the tablet loads the folder as it is now, at a known number, and follows the journal from there. A reset is not a failure. It is the same path a new device takes.</p>
+<figure id="ordering"><table class="compare">
+<thead><tr><th>Compare whole trees</th><th>Changes since a time</th><th class="picked">A numbered journal per folder<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always right in the end</li><li>Needs no history</li></ul></td><td><ul><li>Small answers</li></ul></td><td class="picked"><ul><li>Small answers that are always complete</li><li>One order every device applies</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The whole list every time, {{snapshot_bytes}} for the heavy account</li></ul></td><td><ul><li>Device clocks are wrong</li><li>A change can fall between two asks</li></ul></td><td class="picked"><ul><li>One leader orders each folder</li><li>History must be kept, then compacted</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a device to learn what changed</figcaption></figure>
+<p>{{fig:ordering}} compares them. <b>We choose a numbered journal for each folder,</b> because it turns catching up into one cheap, complete question, and it gives every device the same order. Its cost is that one shard leader orders all of a folder's commits. That limit is per folder, not per user or for the whole service: even the busiest company folder, at {{team_commits}}, is far under the {{shard_commits}} a leader takes.</p>
+<h4>A new device</h4>
+<p>A new laptop starts with no numbers. It asks for each folder's file table as of a number, a read of the <code>files</code> rows at one point, which for the heavy account is {{snapshot_bytes}}, a few seconds' download. Now it knows every name, size and hash, and can show the whole tree at once. The bytes are another matter: an average account takes {{first_sync_s}} on a good connection, but the heavy account takes {{big_sync_h}}. So the client fetches recently used files first, shows the rest as placeholders it fetches when opened, and, when another of the user's devices is on the same home network, fetches blocks from it instead of the cloud. That is safe, because a block is checked against its hash wherever it comes from.</p>
+<div class="talk"><p><b>Interviewer:</b> Why one run of numbers per folder? Why not one per user, or one for the whole service?</p><p><b>You:</b> One for the whole service would put every commit through one counter, {{peak_commits}} at peak, which no single leader takes. One per user breaks on sharing: a shared folder's changes would need a number in every member's run, so one commit would become thousands of writes. A folder is the unit that is changed together and shared together, so it is the unit that gets an order. A device with several folders just keeps one number for each.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The device saves its number too early.</b> If it saves before applying and then crashes, it skips the change for ever. It must apply first and save after, and applying an entry twice must change nothing.</li>
+<li><b>A folder with millions of files.</b> Its reset is a big read. Snapshots are paged, by path, at one fixed number, so a device can stop and resume.</li>
+<li><b>Renaming a big folder.</b> With one entry for each file, renaming a folder of {{big_account_files}} writes that many entries, about {{snapshot_bytes}}. The server writes them in pages, each its own transaction, and devices apply them like any other entries. It records the rename as one job first, so a crash halfway is resumed, not left half done. A folder id in each entry, so a rename becomes one entry, would be the fix if this became common.</li>
+<li><b>A device back after more than {{journal_keep_days}}.</b> Its reset shows the folder as it is now, and a local file missing from it could be one deleted on the server or one made offline. The client's local database settles it: a file whose hashes still match the version it last synced was deleted elsewhere, so it is removed, and anything else is new or changed here, so it is committed, as a copy if its name is now taken.</li>
+<li><b>A shard leader fails.</b> A new one is elected from the shard's copies and must hold every committed entry, so numbers never repeat. Commits to that shard's folders pause for a few seconds.</li>
+</ul>
+<p>{{fig:failover}} shows a save caught by a leader failing. The new leader holds every committed entry, and the retry carries the same commit id, so the save is added once and the folder's numbers have no gap.</p>
+<figure data-figure="failover"></figure>
+
+<h3>Telling devices to look</h3>
+<p>A device knows how to catch up. The question is when to ask. Asking every {{poll_s}} from {{online_devices}} is {{poll_qps}}, nearly all answered "nothing new", and still up to {{poll_s}} late. The other way is for the server to tell the device. Each online device holds one quiet connection to a notification server, which takes {{notify_servers}} at peak. After every commit, one line goes to the change feed: this folder is now at this number. It is not sent by the request handler after the commit, where a crash could lose it. A log reader in the metadata service tails the shard's own log of committed entries and writes the line, so every commit reaches the feed. The feed is split into partitions by folder. A small routing table says, for each folder, which notification servers hold a device watching it; a server adds itself when such a device connects and leaves when the last one goes. Feed readers send each line only to those servers, which ping their devices. There are billions of folders, so nothing like a topic for each one is kept.</p>
+<p>The ping is only a hint. It holds the folder and nothing else, no names or content, for two reasons. A device may have lost access since it connected, so content must only come from the metadata service, which checks. And pings get lost, as {{fig:notify}} shows: a device in a tunnel misses two. Nothing is lost with them, because the device's own number is the truth. Whenever it connects again, it asks what is after its number and gets both entries.</p>
+<figure data-figure="notify"></figure>
+<figure id="telling"><table class="compare">
+<thead><tr><th>Devices poll</th><th>Push the change itself</th><th class="picked">Push a ping, then the device asks<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple, no connections to hold</li></ul></td><td><ul><li>One message, no second request</li></ul></td><td class="picked"><ul><li>Fast, and a lost ping costs nothing</li><li>Access is checked on every read</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{poll_qps}}, nearly all empty</li><li>Up to {{poll_s}} late</li></ul></td><td><ul><li>A lost message is a lost change</li><li>Content reaches a device that lost access</li></ul></td><td class="picked"><ul><li>{{notify_servers}} holding connections</li><li>Two steps for each change</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a device to hear about a change</figcaption></figure>
+<p>{{fig:telling}} compares them. <b>We choose a ping, then the device asks,</b> because it is as fast as pushing and as safe as asking: the ping can be lost, late or doubled and the result is the same.</p>
+<div class="talk"><p><b>Interviewer:</b> The busy company folder has {{team_members}} and changes at {{team_commits}}. What does that do to pings?</p><p><b>You:</b> If every change pinged every member's devices, that folder alone would be {{team_pings}}, more than all other pings together. But a device only needs to know the folder moved on, not how many times. So a notification server sends one device at most one ping for each folder a second, holding the highest number, which caps that folder at {{team_pings_capped}}, one a second for each of the members' devices. Each device's one list call then picks up that second's changes at once. Those list calls are many reads of the same few entries, and an entry never changes once written, so they are served from the shard's copies and a cache by folder and number, not by the leader.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A notification server dies.</b> Its half a million devices reconnect at once. They wait a random few seconds first, and each one's first act on connecting is to ask what it missed, which covers anything changed while it was cut off.</li>
+<li><b>Phones in the background.</b> A phone's system won't keep an app's connection open while it sleeps. The phone gets its pings through the phone maker's own push service instead, and mostly fetches the list, not the bytes, until a file is opened.</li>
+<li><b>The change feed falls behind.</b> Pings come late, never wrong. As a floor, every connected device sends its numbers to its notification server every {{floor_s}}. That is {{floor_qps}}, answered from the server's memory of the latest number of every folder it routes. That memory can't come from the feed, which is the thing that fell behind, so each notification server also refreshes it straight from the shards' copies every {{floor_s}}, one batched read for each shard. Only a device that is behind goes on to the metadata service, so a stalled feed delays a change by at most {{floor_s}}, not for ever.</li>
+</ul>
+<p>{{fig:outage}} walks the first minute after a notification server dies, for one of its devices. Nothing is lost with the server, because the device asks from its own number.</p>
+<figure data-figure="outage"></figure>
+
+<h3>Two edits to one file</h3>
+<p>The laptop and the phone both have plan.docx as of entry forty-one, and both edit it offline. Whichever commits second edited a version that is no longer the latest. If the server just took the last upload, the first edit would vanish, which is the one thing the interviewer said must never happen. Timestamps don't help: the devices' clocks disagree, and even with perfect clocks, "later" doesn't mean the second edit included the first.</p>
+<p>The fix is the parent number on every commit. The phone's commit says "this is an edit of the content at forty-one". The server's file table says the latest content is now from entry forty-four. The parent is old, so the two edits are concurrent, and the server keeps both: the phone's version is saved under a new name as a new entry, plan (phone copy).docx in the figure; the real name also carries the date, so the user can tell copies apart. {{fig:conflict}} shows it. Every device then learns both entries the normal way and ends with the same two files, and the user merges them by hand. The server makes the copy, not the device, so every device sees the same name. And because the phone's commit carries its own id, a retry after a lost answer gets the same answer back, so there is one copy however many times it retries. The id matters for the laptop too: if its answer is lost and it retries after the phone's commit, the server finds its id and does not mistake the laptop's own saved edit for a stale one.</p>
+<figure data-figure="conflict"></figure>
+<p>Three other collisions follow the same rule, that no content is ever dropped. An edit and a delete: if the delete came first, the edit's parent is old, and the file comes back with the edit, since a delete removed nothing anyone wrote. If the edit came first, the delete's parent is old, and the delete is refused, so the device fetches the new version back. A rename and an edit: the edit names the file by its <code>file_id</code>, and a rename leaves <code>content_seq</code> alone, so the parent still matches and the edit lands on the file at its new path. And two identical edits, such as the same file saved on two devices, have the same hashes, so the server sees no difference and makes no copy.</p>
+<figure id="conflicts"><table class="compare">
+<thead><tr><th></th><th>Last upload wins</th><th>Lock the file to edit it</th><th>Version vectors on each file</th><th class="picked">Parent number checked at the journal<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Loses an edit</b></td><td class="bad">Yes, silently</td><td class="good">No</td><td class="good">No</td><td class="picked good">No</td></tr>
+<tr><td><b>Works offline</b></td><td class="good">Yes</td><td class="bad">No, the lock needs the server</td><td class="good">Yes</td><td class="picked good">Yes</td></tr>
+<tr><td><b>What each version carries</b></td><td>Nothing</td><td>A lock owner</td><td class="bad">A counter for every device that ever edited it</td><td class="picked good">One number</td></tr>
+<tr><td><b>Needs a single order</b></td><td>No</td><td>Yes</td><td class="good">No, devices can sync with each other</td><td class="picked">Yes, the folder's journal</td></tr>
+</tbody></table><figcaption>Four ways to handle two edits of one file</figcaption></figure>
+<p>{{fig:conflicts}} compares them. A version vector, a counter for each device, is what a system needs to detect concurrent edits when there is no single place that orders them, for example devices syncing metadata directly with each other. <b>We choose the parent number,</b> because every folder already has one journal that orders its commits, and against that order one number says everything a vector would. Devices on one network share blocks directly, but never metadata, so they never need the vector.</p>
+<div class="talk"><p><b>Interviewer:</b> Many apps save by writing a temporary file, deleting the original and renaming the temporary one into place. What does your client see?</p><p><b>You:</b> A delete and a new file, which would lose the file's identity and history, and could turn a real conflict into two unrelated files. So the client waits a moment after a delete, and when a file appears at the same path within that moment, it treats the pair as an edit of the same file, with the same <code>file_id</code> and the parent it had. The commit then carries the right parent and the server's check works as before.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A device with a bad clock or a bug commits again and again.</b> Each stale commit makes a copy. The server refuses a second copy whose hashes match an existing copy, and limits copies per file per device.</li>
+<li><b>An edit inside a folder that was deleted or renamed elsewhere.</b> The folder comes back, holding only the edited file, so nothing is lost and the user sees why.</li>
+<li><b>People expect a merge.</b> For arbitrary files there is no safe merge. The copy is the honest answer, and apps that can merge, like a document editor, do it themselves above this layer.</li>
+</ul>
+
+<h3>Sharing a folder</h3>
+<p>Asha shares her folder Launch with Ben, who may edit it. Both must see one folder: Ben's edit appears for Asha, and hers for him. The tempting way is to copy the files into Ben's account, and then each side's edits stay on its side. The next is to keep the files once but write every change into each member's own journal, which works for two people and fails for the company folder: one change would be {{team_members}} writes.</p>
+<p>The fix is that a shared folder is a folder of its own, with its own journal, its own numbers and its own members in <code>mounts</code>. Each member's tree mounts it at a path they choose. {{fig:sharing}} shows it: Asha sees it at /Launch and Ben at /Shared/Launch, but both paths name the same folder, so there is one list of changes. Each of Ben's devices follows two folders, his home and Launch, with a number for each. Joining is an entry in Ben's home journal, "mount this folder here", so his devices learn of it the normal way and start the new folder from a snapshot.</p>
+<figure data-figure="sharing"></figure>
+<p>Moving a file between folders is a delete in one journal and an add in another, and the two are on different shards, so they can't be one transaction. The add goes first: a crash between the two leaves the file in both places, never in neither. The client writes the move into its local database before it starts and finishes the deletes when it restarts. The blocks are already stored and visible to Ben, so the move sends no bytes. Access is checked everywhere content leaves the server: listing a folder's changes, committing to it, where a viewer is refused, and fetching a block, which names a file in a folder the user can see.</p>
+<figure id="sharing-options"><table class="compare">
+<thead><tr><th>Copy into each member</th><th>Write each change to every member</th><th class="picked">One journal, mounted by each member<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No new idea needed</li></ul></td><td><ul><li>Each user has one journal</li></ul></td><td class="picked"><ul><li>One write for each change, however many members</li><li>Members can mount it anywhere</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Edits never meet</li></ul></td><td><ul><li>{{team_members}} writes for one change in the company folder</li><li>Members can disagree on the order</li></ul></td><td class="picked"><ul><li>A device follows several journals</li><li>A move between folders is two commits</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to give several people one folder</figcaption></figure>
+<p>{{fig:sharing-options}} compares them. <b>We choose one journal per shared folder, mounted by each member,</b> because it costs one write per change whatever the number of members, and it gives every member the same order, which the conflict check depends on.</p>
+<div class="talk"><p><b>Interviewer:</b> Ben is removed from Launch while his laptop is offline with edits in it. What happens when it comes back?</p><p><b>You:</b> It catches up on his home journal first and finds the entry that unmounts Launch. Its pending commits to Launch are refused, so the client moves those edited files into Ben's home folder as copies, so his work is not lost, and then removes the rest of Launch from the laptop. Files he already copied elsewhere stay his: removing access can stop future reads, not recall past ones.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A huge shared folder.</b> Every new member's devices load its whole file table. Paged snapshots and placeholders keep that from blocking the rest of their tree.</li>
+<li><b>Two members mount at clashing paths.</b> Paths are per person, so a clash is only in one tree, and that person's client renames the mount.</li>
+<li><b>A viewer edits offline.</b> The commit is refused when it reaches the server, and the client saves the edit in the viewer's own home folder instead.</li>
+<li><b>Running out of space.</b> Each account has a quota, counted from the file versions kept in the folders it owns, so a shared folder counts against its owner alone, not against every member who has synced it, and a block another account also holds still counts for this one. A commit that would pass it is refused, and the device keeps the file locally and says so.</li>
+<li><b>A lost laptop.</b> The user removes the device, which revokes its token. Its connections are closed, every call it makes is refused, and if it ever connects again it is told to delete its copies. Nothing can wipe it while it stays offline.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as it grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Upload bandwidth, when people save large files rewritten whole</td><td>Bytes sent per save rising while edits per user stay flat</td><td>Compress blocks, and find the file types that defeat the cutting</td></tr>
+<tr><td>A metadata shard, under one very busy folder</td><td>One leader's commits and lag far above the rest</td><td>Split that folder's shard alone, and batch the busy client's commits</td></tr>
+<tr><td>Notification servers, after one fails</td><td>Connection count and list calls jumping together</td><td>Spread reconnects over random delays, keep a spare server warm</td></tr>
+<tr><td>Freshness, when the change feed falls behind</td><td>The gap between commit and ping growing</td><td>Scale the feed, and rely on the periodic ask as the floor</td></tr>
+<tr><td>Storage, when the cleaner falls behind</td><td>Unused blocks piling up past their grace period</td><td>Scale the cleaner, which is safe because it only deletes what stayed unused</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each gave something up on purpose.</p>
+<ul>
+<li><b>Cuts chosen by the bytes.</b> A pass of extra hashing on the client, so an insert sends one block instead of the rest of the file.</li>
+<li><b>Skipping only the account's own blocks.</b> The gap between {{sent_day}} and {{stored_day}} is sent for nothing, so a hash never reveals or opens another account's file.</li>
+<li><b>One journal per folder.</b> One leader orders each folder, and history must be kept and compacted, so catching up is one complete question.</li>
+<li><b>A ping, not the change.</b> Two steps for each change, so a lost ping costs nothing and content always passes an access check.</li>
+<li><b>Copies on conflict.</b> The user sometimes merges by hand, so no edit is ever lost.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Bytes sent per save, and the share of blocks a commit already had, by file type.</li>
+<li>Commit time and commits per second on each shard leader, and refused commits by reason.</li>
+<li>Time from a commit to the other devices applying it, at the median and the slowest.</li>
+<li>Conflict copies made per day, and per device, to catch a misbehaving client.</li>
+<li>Resets per day, and how far behind the devices that ask are.</li>
+<li>Blocks waiting to be deleted, and the cleaner's lag.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Selective sync, so a laptop keeps only some folders, and placeholders by default on phones.</li>
+<li>Restoring a whole folder to how it was at a past moment, from the journal.</li>
+<li>Encryption where only the user's devices hold the keys, which gives up skipping blocks across files.</li>
+<li>Links that let someone outside the account read one file or folder.</li>
+</ul>
+</section>

@@ -1,0 +1,521 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  order_ids: ['o-5121', 'o-5122', 'o-5130', 'o-5133']
+  wait_ms: 2000
+  wait_ms_2: 2400
+  pool_now: 41200
+  pool_before: 0
+  timeout_now: 9800
+  timeout_before: 600
+  declined_now: 3100
+  declined_before: 2900
+  t_deploy: '14:02'
+  t_first: '14:04'
+  t_alert: '14:05'
+  pool_old: 50
+  pool_new: 10
+  status: '503'
+  trace_wait_s: 2.1
+  new_pod_errors: 41100
+  old_pod_errors: 90
+  req_now: 1180
+  req_before: 1150
+  db_ms_now: 12
+  db_ms_before: 11
+  card: '4000123456789010'
+  card_tail: '9010'
+  client_ip: '203.0.113.9'
+  investigation_id: 'inv-3071'
+  source_ids: ['ln-88213004', 'dep-5521']
+  ranks: [1, 2]
+  keep_days: 30
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one question from the console to the model}
+  - {id: evidence, role: answer, label: where the facts come from}
+  - {id: steps, role: answer, label: the same steps every time}
+  - {id: kept, role: answer, label: what an investigation keeps}
+  - {id: checks, role: answer, label: checks and their verdicts}
+  - {id: privacy, role: answer, label: the real values kept apart}
+  - {id: learning, role: answer, label: learning from closed incidents}
+  network:
+    style: system
+    nodes:
+    - {id: console, label: Console, kind: client, layer: 0, note: where the engineer asks, hover: 'Where an engineer on an incident asks, reads hypotheses and opens the lines they cite'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: knows who is asking, hover: 'The one way in: who the engineer is, and which logs they may read'}
+    - id: investigator
+      label: Investigator
+      kind: service
+      lane: write
+      layer: 2
+      note: same steps every time
+      hover: 'A fixed workflow, not an agent, so time, cost and reads stay bounded; the model is called only where judgement is needed'
+      compartments:
+      - title: its steps
+        lines:
+        - {text: 'first, narrow the logs', reveal: steps}
+        - {text: then propose causes, reveal: steps}
+        - {text: then check each one, reveal: steps}
+        - {text: 'last, rank by what survived', reveal: steps}
+    - {id: evidence, label: Evidence, kind: service, lane: read, layer: 3, note: fetches and tags facts, hover: 'Every read of the system goes through here, read-only; each item it returns gets a short id the model can point at'}
+    - {id: redactor, label: Redactor, kind: service, lane: write, layer: 3, note: hides customer details, hover: 'Swaps customer identifiers for numbered substitutes before the model, scans what leaves, and puts real values back only on an allowed screen'}
+    - id: invstore
+      label: Investigations
+      kind: database
+      layer: 3
+      note: each case, no customers
+      hover: 'Saved in redacted form, so the history and shared transcripts never hold a customer''s details'
+      reveal: kept
+      compartments:
+      - title: each investigation
+        lines:
+        - {text: 'item id → what the model saw', reveal: kept}
+        - {text: where the raw item lives, reveal: kept}
+        - {text: 'cause → its steps and cited ids', reveal: kept}
+        - {text: each check's verdict, reveal: checks}
+        - {text: the engineer's verdict, reveal: learning}
+    - {id: logs, label: Log store, kind: search, layer: 4, note: every service's lines, hover: 'Searchable by time, service, level and text. Another design owns it'}
+    - {id: telemetry, label: 'Metrics, traces', kind: database, layer: 4, note: counts and request paths, reveal: evidence, hover: 'Time series and sampled request traces, with the call graph between services'}
+    - {id: code, label: 'Code, deploys', kind: search, layer: 4, note: code and every change, reveal: evidence, hover: 'The code index, and every deploy and config change with its diff'}
+    - {id: vault, label: Vault, kind: database, note: real details for a while, layer: 4, reveal: privacy, hover: 'The sealed real values behind each substitute, per investigation, deleted on a timer after the incident closes'}
+    - {id: model, label: Hosted model, kind: external, layer: 4, note: proposes causes, hover: 'A large model behind an outside API that keeps nothing it is sent; a tenth of the cost of serving our own'}
+    - {id: evals, label: Eval store, kind: database, note: past cases and causes, layer: 4, reveal: learning, hover: 'Closed incidents replayed on every prompt or model change before it ships'}
+    edges:
+    - {from: console, to: gateway, label: asks}
+    - {from: gateway, to: investigator, label: starts an investigation}
+    - {from: investigator, to: evidence, label: asks for the evidence}
+    - {from: investigator, to: redactor, label: 'hides details, puts them back'}
+    - {from: investigator, to: invstore, label: saves every step, reveal: kept}
+    - {from: evidence, to: logs, label: searches the window}
+    - {from: evidence, to: telemetry, label: reads counts and paths, reveal: evidence}
+    - {from: evidence, to: code, label: finds code and changes, reveal: evidence}
+    - {from: redactor, to: vault, label: locks real values away, reveal: privacy}
+    - {from: redactor, to: model, label: asks for causes}
+    - {from: invstore, to: evals, label: copies closed cases, async: true, reveal: learning}
+
+- id: ask
+  form: sequence
+  title: A symptom becomes ranked hypotheses
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: console, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: investigator, of: diagram}
+    - {id: evidence, of: diagram}
+    - {id: redactor, of: diagram}
+    - {id: model, of: diagram}
+    messages:
+    - {from: console, to: gateway, label: ask, detail: 'The engineer describes the symptom, or opens the assistant from an alert, which brings the service and the start time with it.'}
+    - {from: gateway, to: investigator, label: start, detail: 'The gateway adds who the engineer is and which logs they may read. The alert''s start time comes from the alerting system, never from the model.'}
+    - {from: investigator, to: evidence, label: narrow, detail: 'The investigator asks for the evidence: a window round the start, the services near the symptom, and the error signature.'}
+    - {from: evidence, label: group, detail: 'The evidence service queries the stores, groups the error lines by shape, compares the counts with an earlier window, and fetches traces, the code that writes the top lines, and recent deploys.'}
+    - {from: evidence, to: investigator, label: pack, reply: true, detail: 'It returns about {{pack_lines}}, examples with their counts, three traces, code and diffs, each item with a short id.'}
+    - {from: investigator, to: redactor, label: prompt, detail: 'The investigator builds the prompt: the fixed instructions first, then the evidence as quoted data.'}
+    - {from: redactor, label: swap, detail: 'Customer identifiers become stand-ins whose real values go to the vault. A last scan refuses the prompt if anything that looks like one is left.'}
+    - {from: redactor, to: model, label: generate, detail: 'The redacted prompt, {{prompt_tokens}} in all, goes to the hosted model.'}
+    - {from: model, to: redactor, label: answer, reply: true, detail: 'The model streams {{hypotheses}}, each a chain of steps citing item ids, and the checks that would test it.'}
+    - {from: redactor, to: investigator, label: answer, reply: true, detail: 'The stream comes back unchanged, still in stand-ins.'}
+    - {from: investigator, label: check cites, detail: 'Runs on each hypothesis as soon as its last step arrives, so the first goes out while the model writes the next. Each cited id must be one this investigation fetched and agree with its step; a step that fails is a guess.'}
+    - {from: investigator, to: gateway, label: stream, reply: true, detail: 'Each hypothesis goes out as an event with an id, saved before it is sent, so a dropped connection resumes from the last one. The first goes out at {{first_hyp_s}}.'}
+    - {from: gateway, to: console, label: stream, reply: true, detail: 'The console shows the steps with their ids. Stand-ins are restored on screen only where this engineer may see the real value.'}
+
+- id: check
+  form: sequence
+  title: Testing the hypotheses against the system
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: console, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: investigator, of: diagram}
+    - {id: evidence, of: diagram}
+    - {id: redactor, of: diagram}
+    - {id: model, of: diagram}
+    frames:
+    - {id: open, label: 'if more than one is open, or the one left is untested'}
+    messages:
+    - {from: investigator, to: evidence, label: checks, detail: 'The investigator sends the proposed checks, up to {{checks_round}} a round, each with the result that would confirm its hypothesis and the one that would rule it out.'}
+    - {from: evidence, label: read, detail: 'Each check must be a listed kind, inside the incident''s services and a bounded time, with a rule-out. It runs with a control, the earlier window or the other pods, under the engineer''s read rights for at most {{check_timeout_s}}.'}
+    - {from: evidence, to: investigator, label: results, reply: true, detail: 'Results come back as new items with ids. Code compares each with its stated outcomes: confirmed, ruled out, or inconclusive, which it also is when the control meets the confirming outcome.'}
+    - {from: investigator, label: rank, detail: 'Code ranks from the verdicts: ruled-out ones last with the check that ruled them out, survivors by the checks that told them apart. The model never reorders.'}
+    - {from: investigator, to: gateway, label: ranked, reply: true, detail: 'The ranking goes out at {{ranked_s}}, before the model has written anything about it.'}
+    - {from: gateway, to: console, label: ranked, reply: true, detail: 'The engineer sees the ranking and every check behind it. Any fix is theirs to make; the assistant can''t change anything.'}
+    - {from: investigator, to: redactor, label: results, detail: 'The results and the verdicts go into the next prompt, after everything the model already read.'}
+    - {from: redactor, to: model, label: explain, detail: 'The model reads only the new part fresh, the rest from its cache, and explains the ranking. If two are still open, or the one left is untested, it proposes one check to settle it.'}
+    - {from: model, to: redactor, label: explanation, reply: true, detail: 'The explanation comes back in stand-ins and is streamed to the console like the ranking.'}
+    - {from: investigator, to: evidence, label: round two, frame: open, detail: 'The one check runs the same way, with its control. There is never a third round.'}
+    - {from: evidence, to: investigator, label: results, reply: true, frame: open, detail: 'Its verdict comes back, and code ranks again, by {{second_ranked_s}}.'}
+
+- id: close
+  form: sequence
+  title: An incident closes
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: console, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: investigator, of: diagram}
+    - {id: invstore, of: diagram}
+    - {id: evals, of: diagram}
+    messages:
+    - {from: console, to: gateway, label: verdict, detail: 'The engineer marks a hypothesis as the cause, ruled out, or not sure.'}
+    - {from: gateway, to: investigator, label: verdict, detail: 'The gateway passes it on with who said it.'}
+    - {from: investigator, to: invstore, label: save, detail: 'The verdict is saved against the hypothesis id, with the prompt and model versions that wrote it.'}
+    - {from: console, to: gateway, label: close, detail: 'When the incident closes, its review states the cause and the lines and changes that proved it.'}
+    - {from: gateway, to: investigator, label: close, detail: 'The gateway passes the close on.'}
+    - {from: investigator, to: invstore, label: save case, detail: 'The investigation is marked closed with the known cause beside what the assistant said.'}
+    - {from: invstore, to: evals, label: case, async: true, detail: 'A copy goes to the eval store: the redacted error lines of the window, the evidence ids, the known cause and the lines that proved it.'}
+    - {from: evals, label: replay, detail: 'Every prompt or model change is run against every case before it ships.'}
+
+- id: outage
+  form: sequence
+  title: A question while the hosted model is down
+  reveal:
+  - {id: down, role: answer, label: the model does not answer}
+  - {id: after, role: answer, label: what the engineer gets instead}
+  sequence:
+    numbered: true
+    actors:
+    - {id: console, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: investigator, of: diagram}
+    - {id: evidence, of: diagram}
+    - {id: redactor, of: diagram}
+    - {id: model, of: diagram}
+    messages:
+    - {from: console, to: gateway, label: ask, detail: 'The engineer asks from the alert, as on any other day.'}
+    - {from: gateway, to: investigator, label: start, detail: 'The gateway adds who the engineer is and which logs they may read.'}
+    - {from: investigator, to: evidence, label: narrow, detail: 'Narrowing needs no model, so it runs as usual.'}
+    - {from: evidence, to: investigator, label: pack, reply: true, detail: 'The new and rising line shapes with their counts, three traces, the code and the deploys, each with an id.'}
+    - {from: investigator, to: redactor, label: prompt, detail: 'The prompt is built and redacted as always.'}
+    - {from: redactor, to: model, label: generate, lost: true, detail: 'The model''s API errors or says nothing. Nothing is sent anywhere else, and nothing is sent without redaction.'}
+    - {from: investigator, to: gateway, label: evidence, reply: true, reveal: after, detail: 'When the model gives nothing back, the investigator sends the narrowed evidence on its own, marked as having no hypotheses.'}
+    - {from: gateway, to: console, label: evidence, reply: true, reveal: after, detail: 'The engineer sees what changed against a normal hour, the deploys and the traces. It is useful without a single hypothesis.'}
+
+- id: expiry
+  form: sequence
+  title: The real values are deleted after an incident closes
+  reveal:
+  - {id: close, role: answer, label: the incident closes}
+  - {id: after, role: answer, label: '{{given.keep_days}} days later, someone reopens it'}
+  sequence:
+    numbered: true
+    actors:
+    - {id: console, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: investigator, of: diagram}
+    - {id: redactor, of: diagram}
+    - {id: vault, of: diagram}
+    messages:
+    - {from: console, to: gateway, label: close, detail: 'The incident closes.'}
+    - {from: gateway, to: investigator, label: pass on, detail: 'The gateway passes the close on.'}
+    - {from: investigator, to: redactor, label: closed, detail: 'The investigator tells the redactor the investigation is over.'}
+    - {from: redactor, to: vault, label: set a timer, detail: 'The vault sets a timer on every real value sealed for {{given.investigation_id}}.'}
+    - {from: vault, label: delete, reveal: after, detail: 'The timer runs out and the vault deletes the values.'}
+    - {from: console, to: gateway, label: open, reveal: after, detail: 'An engineer reads the old investigation.'}
+    - {from: gateway, to: investigator, label: pass on, reveal: after, detail: 'The saved investigation was always in redacted form, so it is all still there.'}
+    - {from: investigator, to: redactor, label: restore, reveal: after, detail: 'The redactor is asked to show the real value to this responder.'}
+    - {from: redactor, to: vault, label: 'e1?', reveal: after, detail: 'It asks the vault.'}
+    - {from: vault, to: redactor, label: gone, reply: true, reveal: after, detail: 'Nothing is left to give back.'}
+    - {from: investigator, to: gateway, label: 'email:e1', reply: true, reveal: after, detail: 'The step goes out with email:e1 as it is.'}
+    - {from: gateway, to: console, label: 'email:e1', reply: true, reveal: after, detail: 'The pattern, one customer behind every failure, is still readable; who it was is not.'}
+
+- id: prompt
+  form: chart
+  title: One investigation's tokens, call by call
+  reveal:
+  - {id: parts, role: answer, label: 'the first call''s parts, and its answer'}
+  - {id: later, role: answer, label: what a later call adds}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Instructions and check list, value: '{{instruction_tokens}}', tone: muted}
+      - {label: Example log lines, value: '{{log_pack_tokens}}', tone: accent}
+      - {label: 'Traces, code and diffs', value: '{{trace_code_tokens}}'}
+      - {label: Hypotheses written, value: '{{first_out_tokens}}', tone: muted}
+      - {label: 'A later call: new input', value: '{{later_fresh_tokens}}', reveal: later}
+      - {label: 'A later call: written', value: '{{later_out_tokens}}', tone: muted, reveal: later}
+
+- id: schema
+  form: network
+  title: What an investigation keeps
+  caption: 'What an investigation keeps, with example rows'
+  reveal:
+  - {id: items, role: answer, label: everything fetched}
+  - {id: chains, role: answer, label: hypotheses and their steps}
+  - {id: sealed, role: answer, label: the real values kept apart}
+  network:
+    style: tables
+    nodes:
+    - id: items
+      label: evidence
+      note: 'One row per item fetched, in redacted text. The raw line stays in the log store.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: item_id, sub: text, badge: pk, note: 'Short, per investigation: L for a line shape, D for a deploy, K for a check'}
+        - {text: kind, sub: text, note: 'line shape, span, code, deploy, check'}
+        - {text: source, sub: text, note: 'Where the raw item lives: a log line id, a deploy id, a file at a commit'}
+        - {text: text, sub: text, note: What the model was shown}
+        - {text: investigation_id, sub: text, badge: index}
+        - {text: counts, sub: json, note: 'For a line shape: now, in the earlier window, and when first seen'}
+      - title: example rows
+        columns: [item_id, kind, source, text]
+        lines:
+        - cells: [L7, line shape, '{{given.source_ids[0]}}', 'pool exhausted after <*> ms']
+        - cells: [D1, deploy, '{{given.source_ids[1]}}', 'payments v412, pool {{given.pool_old}} to {{given.pool_new}}']
+    - id: hyps
+      label: hypotheses
+      note: One row per hypothesis, ranked again after each round of checks.
+      reveal: chains
+      compartments:
+      - title: columns
+        lines:
+        - {text: hyp_id, sub: text, badge: pk}
+        - {text: investigation_id, sub: text, badge: index}
+        - {text: rank, sub: int, note: After the last round of checks}
+        - {text: status, sub: text, note: 'open, survived, ruled out, or the cause'}
+      - title: example rows
+        columns: [hyp_id, investigation_id, rank, status]
+        lines:
+        - cells: [H1, '{{given.investigation_id}}', '{{given.ranks[0]}}', survived]
+        - cells: [H2, '{{given.investigation_id}}', '{{given.ranks[1]}}', ruled out]
+    - id: steps
+      label: steps
+      note: 'One row per causal step. A step with no valid citation is kept, and shown as a guess.'
+      reveal: chains
+      compartments:
+      - title: columns
+        lines:
+        - {text: hyp_id, sub: text, badge: fk, ref: hyps.hyp_id}
+        - {text: claim, sub: text, note: In redacted form}
+        - {text: cites, sub: list, note: Item ids the checker accepted}
+        - {text: cited, sub: bool, note: 'false shows it as a guess'}
+        - {text: n, sub: int, note: Its place in the chain}
+      - title: example rows
+        columns: [hyp_id, claim, cites, cited]
+        lines:
+        - cells: [H1, v412 shrank the pool, D1, 'true']
+        - cells: [H1, the database was slow too, …, 'false']
+    - id: sealed
+      label: sealed_values
+      note: 'In the vault, apart from everything else. Never sent to the model or saved in a transcript.'
+      reveal: sealed
+      compartments:
+      - title: columns
+        lines:
+        - {text: stand_in, sub: text, badge: pk, note: 'What the model sees, such as email:e1, numbered in the order met'}
+        - {text: kind, sub: text, note: 'email, card, address, account, secret'}
+        - {text: shown_to, sub: text, note: 'Who may see it restored: the incident''s responders, or nobody'}
+        - {text: investigation_id, sub: text, badge: pk}
+        - {text: value, sub: sealed, note: 'Encrypted with this investigation''s own key'}
+        - {text: expires, sub: time, note: 'Deleted {{given.keep_days}} days after the incident closes'}
+      - title: example rows
+        columns: [stand_in, kind, shown_to]
+        lines:
+        - cells: ['email:e1', email, responders]
+        - cells: ['card:c1', card, nobody]
+
+- id: funnel
+  form: network
+  title: From every line in the window to what the model reads
+  reveal:
+  - {id: start, role: setup, label: the window round the alert}
+  - {id: scope, role: answer, label: where to look}
+  - {id: shape, role: answer, label: grouping and comparing}
+  - {id: pack, role: answer, label: what is sent}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: window, label: Every line in the window, kind: state}
+    - {id: near, label: Services near the symptom, note: '{{scope_lines}}', hover: 'The service with the symptom, what it calls two hops down, and its callers', reveal: scope}
+    - {id: errors, label: Errors and signatures, note: '{{error_lines}}', hover: 'Warning and error lines, and lines naming the error the engineer reported', reveal: scope}
+    - {id: shapes, label: Grouped by shape, note: a few hundred shapes, hover: 'Numbers, ids and addresses replaced by a wildcard, so lines that differ only there are one shape', reveal: shape}
+    - {id: compare, label: New or rising, note: '{{anomalous_templates}}', hover: 'Each shape''s count now against the same stretch an hour and a day earlier', reveal: shape}
+    - {id: send, label: Example lines sent, kind: end, tone: good, note: '{{pack_lines}}, {{log_pack_tokens}}', reveal: pack}
+    edges:
+    - {from: window, to: near, label: time and graph}
+    - {from: near, to: errors, label: level}
+    - {from: errors, to: shapes}
+    - {from: shapes, to: compare}
+    - {from: compare, to: send, label: a few each}
+
+- id: shapes
+  form: row
+  title: Four lines from the payments service
+  reveal:
+  - {id: lines, role: example, label: lines from the window}
+  - {id: grouped, role: answer, label: grouped by shape}
+  - {id: kept, role: answer, label: what reaches the model}
+  data:
+    derive:
+    - {name: timeout_rise, formula: 'round(timeout_now / timeout_before)'}
+  row:
+    strips:
+    - label: Lines in the window
+      cells:
+      - {text: pool exhausted, sub: '{{given.order_ids[0]}}, {{given.wait_ms}} ms'}
+      - {text: pool exhausted, sub: '{{given.order_ids[1]}}, {{given.wait_ms_2}} ms'}
+      - {text: timeout, sub: '{{given.order_ids[2]}}'}
+      - {text: declined, sub: '{{given.order_ids[3]}}'}
+    - label: Shapes, now against an hour before
+      reveal: grouped
+      cells:
+      - {text: 'pool exhausted <*>', sub: '{{given.pool_now}} now, {{given.pool_before}} before', tone: bad}
+      - {text: 'timeout <*>', sub: '{{given.timeout_now}} now, {{given.timeout_before}} before', tone: bad}
+      - {text: 'declined <*>', sub: '{{given.declined_now}} now, {{given.declined_before}} before', tone: muted}
+    - label: Sent to the model
+      reveal: kept
+      cells:
+      - {text: new, sub: 'first at {{given.t_first}}', tone: accent}
+      - {text: risen, sub: '{{given.timeout_rise}} times', tone: accent}
+      - {text: left out, sub: steady, tone: muted}
+      then: 'Shapes that are new or rising go in, with their counts; steady ones stay out'
+
+- id: timeline
+  form: chart
+  title: From the question to a checked ranking
+  reveal:
+  - {id: ours, role: answer, label: narrowed before the model}
+  - {id: agent, role: answer, label: the model choosing each query}
+  - {id: checked, role: answer, label: checks and a ranking}
+  chart:
+    x: {kind: number, label: s after the engineer asks}
+    bands:
+    - id: due
+      label: Budget
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{first_budget_s}}', label: first hypothesis due, tone: muted}
+    - id: narrowed
+      label: Narrowed
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{read_end_s}}', label: 'narrow, read'}
+      - {start: '{{read_end_s}}', end: '{{first_hyp_s}}', label: first hypothesis, tone: good}
+      - {start: '{{first_hyp_s}}', end: '{{all_hyp_s}}', label: the rest, tone: good}
+    - id: checked
+      label: Checked
+      ends: half
+      reveal: checked
+      spans:
+      - {start: '{{all_hyp_s}}', end: '{{ranked_s}}', label: 'checks, ranked', tone: accent}
+      - {start: '{{ranked_s}}', end: '{{explained_s}}', label: explained, tone: good}
+    - id: picking
+      label: Model picks queries
+      ends: half
+      reveal: agent
+      spans:
+      - {start: '{{given.zero}}', end: '{{agent_search_s}}', label: one query at a time, tone: bad}
+      - {start: '{{agent_search_s}}', end: '{{agent_read_s}}', label: read}
+      - {start: '{{agent_read_s}}', end: '{{agent_first_s}}', label: first, tone: bad}
+
+- id: chain
+  form: row
+  title: One hypothesis and the items it leans on
+  reveal:
+  - {id: fetched, role: example, label: what the investigation fetched}
+  - {id: steps, role: answer, label: the hypothesis step by step}
+  - {id: checked, role: answer, label: what the checker makes of each step}
+  row:
+    strips:
+    - label: Items fetched, with their ids
+      cells:
+      - {text: D1, sub: 'v412 at {{given.t_deploy}}'}
+      - {text: L7, sub: 'pool out, {{given.t_first}}'}
+      - {text: T2, sub: 'waits {{given.trace_wait_s}} s'}
+      - {text: L2, sub: '{{given.status}} from {{given.t_alert}}'}
+    - label: Steps of the hypothesis
+      reveal: steps
+      cells:
+      - {text: pool cut, sub: cites D1}
+      - {text: pool empty, sub: cites L7}
+      - {text: database slow, sub: cites L9}
+      - {text: checkout fails, sub: 'cites T2, L2'}
+    - label: After the citation check
+      reveal: checked
+      cells:
+      - {text: cited, sub: D1 before L7, tone: good}
+      - {text: cited, sub: names the pool, tone: good}
+      - {text: guess, sub: L9 not fetched, tone: bad}
+      - {text: cited, sub: 'wait, then {{given.status}}', tone: good}
+      then: 'Three of the four steps cite fetched items; the step that cites L9 is shown as a guess'
+
+- id: checks
+  form: row
+  title: Three hypotheses for one outage
+  reveal:
+  - {id: hyps, role: example, label: three hypotheses}
+  - {id: predict, role: answer, label: what each check should show}
+  - {id: results, role: answer, label: what the checks found}
+  row:
+    strips:
+    - label: Hypotheses
+      cells:
+      - {text: H1, sub: v412 shrank the pool}
+      - {text: H2, sub: a surge of traffic}
+      - {text: H3, sub: the database slowed}
+    - label: 'If true, the check shows'
+      reveal: predict
+      cells:
+      - {text: by version, sub: 'v412 only, if H1'}
+      - {text: traffic, sub: 'well up, if H2'}
+      - {text: database, sub: 'slower, if H3'}
+    - label: What came back
+      reveal: results
+      cells:
+      - {text: '{{given.new_pod_errors}} against {{given.old_pod_errors}}', sub: 'v412 pods against the rest', tone: good}
+      - {text: '{{given.req_now}} against {{given.req_before}}', sub: 'requests a second, now against a day earlier', tone: bad}
+      - {text: '{{given.db_ms_now}} against {{given.db_ms_before}}', sub: ms at the slow end, tone: bad}
+      then: 'H1 survives; H2 and H3 are ruled out, with the check that ruled each out'
+
+- id: redact
+  form: row
+  title: One log line on its way to the model and back
+  reveal:
+  - {id: raw, role: example, label: the line as written}
+  - {id: sent, role: answer, label: what the model is sent}
+  - {id: shown, role: answer, label: what the engineer sees}
+  row:
+    strips:
+    - label: The line in the log store
+      cells:
+      - {text: email, sub: 'ana.k@mailhost'}
+      - {text: card, sub: '{{given.card}}'}
+      - {text: address, sub: '{{given.client_ip}}'}
+      - {text: token, sub: Zk9qT2xw}
+    - label: In the prompt
+      reveal: sent
+      cells:
+      - {text: 'email:e1', sub: same each line, tone: accent}
+      - {text: 'card:c1', sub: same each line, tone: accent}
+      - {text: 'addr:a1', sub: same each line, tone: accent}
+      - {text: dropped, tone: muted}
+    - label: On the responder's screen
+      reveal: shown
+      cells:
+      - {text: restored, sub: 'ana.k@mailhost', tone: good}
+      - {text: last four, sub: '…{{given.card_tail}}', tone: muted}
+      - {text: restored, sub: '{{given.client_ip}}', tone: good}
+      - {text: never, tone: muted}
+      then: 'The real values live only in the vault and on an allowed screen'

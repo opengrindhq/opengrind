@@ -1,0 +1,249 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A circuit breaker looks small, and the trap is to treat it as a counter with an if. It is a state machine that many callers share, and the hard part is the calls that are still running when the state changes. The marks go to the person who finds that case early and gives it a clear rule.</p>
+<p formats="classic">The prompt is only "Design a circuit breaker." None of what follows is on the table until you ask. Ask about what counts as a failure, what a call is, and what happens to a call that straddles a change of state. Leave the metrics screen for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What states are there, and what does a call get in each?</p><p><b>Interviewer:</b> Closed, open and half-open. Closed lets calls through. Open turns them away at once, and a turned-away call counts for nothing.</p></div>
+<div class="talk"><p><b>You:</b> When exactly does it open, and how long does it stay open?</p><p><b>Interviewer:</b> It opens when a set number of results in a row are failures. It turns half-open exactly one cooldown after it opened.</p></div>
+<div class="talk"><p><b>You:</b> What does half-open let through, and what decides where it goes next?</p><p><b>Interviewer:</b> One trial call at a time. Its success closes the breaker, and its failure opens it again for a full cooldown.</p></div>
+<div class="talk"><p><b>You:</b> A call began while closed and finishes after the breaker opened. Does its result count?</p><p><b>Interviewer:</b> No. Once the state has changed since a call began, its result is ignored, though finish still returns true.</p></div>
+<div class="talk"><p><b>You:</b> What if two calls in flight have the same name?</p><p><b>Interviewer:</b> The second begin is turned away and changes nothing. A name is free again once its call has finished.</p></div>
+<div class="talk"><p><b>You:</b> What unit is time in, and can calls arrive out of order?</p><p><b>Interviewer:</b> Whole milliseconds, always in order, and nothing throws.</p></div>
+<p>Three of those answers shape the design more than they seem to. "A call can finish after the state changed" says a call needs an identity that survives between begin and finish, so the breaker keeps a map of calls in flight. "The result is ignored once the state has changed" says each call must remember which state it began under. And "exactly one cooldown after" with time passed in as an argument says there is no timer: the breaker works out its state from the time on each call.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Let calls through while closed, count their results, and open after enough failures in a row.</li>
+<li>Turn every call away while open, and go half-open after the cooldown.</li>
+<li>Let one trial through while half-open, and close or reopen by how it goes.</li>
+<li>Later: a log of every change of state, other rules for what counts as a failure and when to open, and several trial calls.</li>
+</ul>
+<p class="note">Left out, and said out loud: making the remote call itself, retries, fallbacks, metrics, real clocks and timers, and one breaker for many services. The caller runs the call and tells the breaker when it begins and when it ends. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: breaker, state, call, failure, threshold, cooldown, trial, rule, log. Then drop every noun that has no behaviour of its own. A state is only a word and a few branches, so it stays a string. A threshold is a number inside a rule. What is left is a state machine, the call it tracks, the two small decisions it asks others to make, a counter for trials, and a way to tell the program what happened.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>CircuitBreaker</b></td><td>One breaker and the log</td><td>Passes each call along, and hands the log to the breaker as a listener</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Breaker</b></td><td>The current state, the calls in flight, the state number, when it opened, and its parts</td><td>Lets a call through or turns it away, applies a result, and moves between states</td><td>Decide when to open, or whether a call counts as failed</td></tr>
+<tr><td><b>Call</b></td><td>Its name, its start time and the state number it began under</td><td>Records one call that has begun and not finished</td><td>Change once it is made</td></tr>
+<tr><td><b>TripRule</b></td><td>Nothing</td><td>The shape of a rule that reads results and says when to open</td><td>Know about time or states</td></tr>
+<tr><td><b>ConsecutiveFailures</b></td><td>The threshold and the run so far</td><td>Opens after that many failures in a row</td><td>Look at how long a call took</td></tr>
+<tr><td><b>FailureRate</b></td><td>A window of recent results</td><td>Opens when enough of the last few failed</td><td>Look at how long a call took</td></tr>
+<tr><td><b>FailureCheck</b></td><td>The limit for a slow call</td><td>Says whether a finished call counts as a failure</td><td>Count anything, or open the breaker</td></tr>
+<tr><td><b>Trials</b></td><td>How many trials are allowed, started and passed</td><td>Lets trials through up to the limit and says when all have passed</td><td>Know which call is which</td></tr>
+<tr><td><b>StateListener</b></td><td>Nothing</td><td>The shape of something told about each change of state</td><td>Change a decision</td></tr>
+<tr><td><b>TransitionLog</b></td><td>The lines written so far</td><td>Writes down each change of state, oldest first</td><td>Know why the state changed</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The breaker decides <i>when</i> things happen and keeps the state. The rule decides whether results are bad enough, the check decides whether one result is bad, and the trials counter decides how many probes go through. None of them reaches into another's job, so each can change on its own.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>CircuitBreaker</code> owns a <code>Breaker</code> and a <code>TransitionLog</code>, and hands the log to the breaker. The breaker owns the calls in flight, a failure check and a trials counter, and it knows one trip rule at a time. What the later stages added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Three lines carry the design. The first is <code>Breaker</code> to <code>TripRule</code>. The breaker knows a rule only through its interface, so failures in a row and a failure rate are interchangeable, and the breaker never asks which one it has. The second is the hollow diamond from <code>Breaker</code> to <code>StateListener</code>. The breaker is handed its listeners and never makes one, so the log, or anything else that wants to watch, plugs in without an edit to the breaker. The third is what is missing: no line runs from a rule or the check back to the breaker. They only answer questions, and the breaker acts on the answers.</p>
+<p>Notice that <code>Call</code> holds a number, <code>epoch</code>, that the breaker also holds. The breaker adds one to its number on every change of state, and stamps each new call with the current value. That pair of numbers is the cheapest way to say "this result is from before the state changed", and it is why a call needs no link back to the breaker.</p>
+<p>In Python there is no <code>TripRule</code> or <code>StateListener</code> class. Both rules have <code>record</code> and <code>reset</code>, the log has <code>changed</code>, and that is enough for the breaker to call them. In Java the interfaces say the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:finish}} follows <code>finish("b", 15, false)</code> on a closed breaker with a threshold of 2, where one failure is already counted. Watch the order. The breaker first brings itself up to the time, then takes the call out of the map. A call that is not there is the end of it. A call stamped with an older number is the end of it too, with true returned and nothing counted. Only a call that still belongs reaches the check and the rule.</p>
+<figure data-figure="finish"></figure>
+<p>The change of state is one method, and it always does the same four things in the same order: set the new state, add one to the number, reset the rule and the trials counter, and tell the listeners. Because every way of changing state goes through it, a rule such as "every change of state starts the count from 0" is written once. The log is one of the listeners, so a change is recorded as a side effect, never by a separate call that someone could forget.</p>
+<p><b>Begin</b> is shorter. The breaker brings itself up to the time, turns the call away if its name is in flight or the state is open, asks the trials counter when half-open, and otherwise stores a new call stamped with the current number. Notice that the name check comes before the trial check, so a repeated name never uses up a trial.</p>
+<p>A breaker has a short life, and {{fig:breaker}} draws all of it. Closed lets calls through and counts results. Open turns calls away until the cooldown is over. Half-open lets trials through, and one failed trial sends it back to open for a full cooldown. Drawing it early answers "what happens to a call that arrives in the gap?" before the interviewer asks.</p>
+<figure data-figure="breaker"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>TripRule</code>, with <code>ConsecutiveFailures</code> and <code>FailureRate</code></td><td>A new rule for when to open is a new class. The way in and the way out don't change.</td></tr>
+<tr><td class="good">Observer</td><td><code>StateListener</code>, with <code>TransitionLog</code></td><td>Anything that wants to know about a change of state is added without touching the state machine</td></tr>
+<tr><td class="good">Facade</td><td><code>CircuitBreaker</code></td><td>Callers see a few methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="good">A version number on each call</td><td><code>epoch</code> on <code>Breaker</code> and <code>Call</code></td><td>A late result is dropped with one comparison, and no call needs to be found and cancelled</td></tr>
+<tr><td class="bad">A class for each state</td><td>Left out</td><td>Nothing yet. Three states and a handful of branches don't need three classes that repeat the same checks.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, and it blocks having a breaker for each endpoint.</td></tr>
+<tr><td class="bad">A decorator that wraps the remote call</td><td>Left out</td><td>Nothing. The breaker never runs the call, so it has nothing to wrap.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A call is two steps, begin and finish</td><td>The remote call runs between them, outside any lock, and the breaker still sees each end</td><td>A method that runs the call inside the breaker would hold the breaker for as long as the remote service takes</td></tr>
+<tr><td class="picked">Each call is stamped with the state number it began under</td><td>A late result is ignored by one comparison, so it can neither trip nor close the breaker by mistake</td><td>Counting every result mixes up results from different states. Cancelling the calls in flight needs a way to reach each caller.</td></tr>
+<tr><td class="picked">No timer: the state is worked out from the time on each call</td><td>Time is an argument, so a test is exact, and nothing runs in the background</td><td>A timer thread that flips to half-open is hard to test and races with the calls it serves</td></tr>
+<tr><td class="picked">A move to half-open carries the time it was due</td><td>The log says when the cooldown ended, not when someone next looked</td><td>Stamping the time of the call that noticed makes the log depend on how often the breaker is used</td></tr>
+<tr><td class="picked">When to open and whether a call failed are two separate parts</td><td>A slow call is a new answer to "did it fail", and a rate is a new answer to "is that enough". Neither edits the other.</td><td>One class that does both grows a branch for every new rule</td></tr>
+<tr><td class="picked">A name stays in flight until its finish, whatever the state does</td><td>A caller that finishes late still gets true, and the name is not reused while its first call runs</td><td>Clearing the map on each change of state would let a late finish look like a call that was never let through</td></tr>
+<tr><td class="picked">Trials are counted by their own small part</td><td>Counting begins and successes in one place keeps the half-open branch of begin and finish short</td><td>Two more fields in the breaker, reset in several places, are easy to leave out of one of them</td></tr>
+<tr><td class="picked">States as three strings</td><td>The branches are few and they read as the spec does</td><td>A class per state earns its place only when each state has much behaviour of its own</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>This is the question where the interviewer will always ask about threads, because the statement does. Picture the breaker half-open with a limit of one trial, and two callers both calling <code>begin</code> at once. Both see that no trial has started, both are let through, and the service gets two probes when it was meant to get one. The same race lets two failing results both read a count of 1 and both write 2, so the breaker opens one failure late, or two callers both move the state and the number goes up by one instead of two.</p>
+<p>The fix is one lock on the breaker, taken in every one of its methods: <code>begin</code>, <code>finish</code>, <code>state</code>, <code>advance</code>, and the setters. Each of those checks something and then changes something, so the check and the change must be one step. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. The thin class's <code>transitions</code> calls <code>advance</code> and then reads the log, so it needs the same lock held across both, or the two steps move into one method of the breaker. The same goes for <code>setSlow</code> and <code>setTrials</code>, which write fields the other methods read.</p>
+<p>The number on each call is not a replacement for the lock. It only makes a late result harmless, by agreement: a result from an older state is dropped, wherever it comes from. The counts and the state still need the lock, because two results from the same state race on the same counter.</p>
+<p>The shape of begin and finish is what keeps the lock cheap. The remote call runs between them, with no lock held, so the breaker is locked only for a few reads and writes, never for as long as the service takes. A design with one method that runs the call would hold the lock for the whole call, or give it up and race.</p>
+<p>Listeners are the one thing to be careful about. They are called while the lock is held, which keeps the log in the order the changes happened. A slow listener holds up every caller, though, so a listener should only write a line. If one must do real work, collect the changes under the lock and send them after it is released, in the same order.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per breaker is right at this size. Atomic counters only come up if the interviewer pushes on the cost of one lock under heavy load, and a counter on its own can't make a check and a change one step.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   CircuitBreaker, which the tests call
+breaker.py    Breaker, the state machine
+calls.py      Call, FailureCheck
+rules.py      ConsecutiveFailures, FailureRate
+trials.py     Trials
+reporting.py  TransitionLog</code></pre>
+<pre data-lang="java"><code>CircuitBreaker.java
+Breaker.java
+Call.java
+FailureCheck.java
+TripRule.java
+ConsecutiveFailures.java
+FailureRate.java
+Trials.java
+StateListener.java
+TransitionLog.java</code></pre>
+<p>Java has one file for each type, and two files that Python goes without: the interfaces. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that makes a breaker, fails a few calls, prints the state at three times and prints the log. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a breaker that opens, waits and recovers correctly beats a clever set of rules that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new rule for when to open?" Point at the rules. Show that the breaker only calls <code>record</code> and <code>reset</code>.</li>
+<li>"What happens to a call that began before the breaker opened?" Its number is older than the breaker's, so its result is ignored and finish still returns true.</li>
+<li>"Why is there no timer?" Because time comes in as an argument, so every test is exact and nothing races.</li>
+<li>"How would you test the failure check alone?" Make a call and call <code>FailureCheck.failed</code>. No breaker needed.</li>
+<li>"What does begin return when the same name is already running?" False, and nothing changes, not even a trial count.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries parts that later stages add, such as the failure check and the trials counter. In the first stage they are the plain cases: a call fails when it reports failure, and half-open lets one trial through.</p>
+
+<h4 data-stage="trip"></h4>
+<p>Keep the state as a string, the time it opened, a number that goes up on every change of state, and a map from name to call for the calls in flight. A map makes "is this name already running?" one lookup, and finishing a call one removal. The failures in a row live in a small rule object that the breaker resets on each change of state.</p>
+<p>The cooldown has no timer. Every method starts by calling <code>advance</code> with the time it was given, and <code>advance</code> moves an open breaker to half-open if the cooldown is over. A call at exactly the opening time plus the cooldown finds it half-open. This is what the way in looks like:</p>
+<pre data-code="Breaker.begin"></pre>
+<p>And this is the way out, with every early return that keeps a late or unknown call from changing anything:</p>
+<pre data-code="Breaker.finish"></pre>
+<p>{{fig:epoch}} shows the stamp at work. Two calls begin under number 0. The first fails and opens the breaker, so the number is now 1, and when the second finishes it is ignored.</p>
+<figure data-figure="epoch"></figure>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>begin</code></td><td>O(1)</td><td>One lookup in the map, one insert</td></tr>
+<tr><td><code>finish</code></td><td>O(1)</td><td>One removal, one comparison, one call to the rule</td></tr>
+<tr><td><code>state</code></td><td>O(1)</td><td>One comparison of the time</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a call that begins while closed and finishes after the breaker opened, the same name begun twice, a finish for a name that was never let through, a success in the middle of a run of failures, a threshold or cooldown below 0, a state asked for exactly at the end of the cooldown, a begin turned away while a trial is in flight, and times beyond a 32-bit number. In Java keep times as a <code>long</code>.</p>
+
+<h4 data-stage="report"></h4>
+<p>Add a log that the breaker tells about each change. The breaker keeps a list of listeners, and the thin class makes a <code>TransitionLog</code> and hands it over. Nothing in stage one changes. The move to half-open is the one to get right: when no call arrives for a long time, the log must say when the cooldown was due, not when someone looked. {{fig:due}} shows the case, and <code>advance</code> is where the due time is used.</p>
+<figure data-figure="due"></figure>
+<pre data-code="Breaker.advance"></pre>
+<p>The log only turns a change into a line, the time and the new state, and hands out a copy of its list.</p>
+<pre data-code="TransitionLog.changed"></pre>
+<p><code>transitions</code> in the thin class calls <code>advance</code> first, so a breaker that is due half-open shows it even if no other call has come. Both calls are cheap: the log is O(1) to add to and O(lines) to copy.</p>
+<p><b>Tests that catch people:</b> a half-open move stamped with the call's time instead of the due time, a cooldown of 0 (open and half-open carry the same time), results that were ignored (they add no line), asking twice (the list must not grow), and a breaker that never changed (an empty list).</p>
+
+<h4 data-stage="rules"></h4>
+<p>Two new rules, and each one is a small part that the breaker doesn't know the details of. Whether a finished call failed moves into <code>FailureCheck</code>. It counts a call as failed when it reported failure, or when a limit is on and the call took longer than that limit. Exactly the limit is not slow, and a limit of 0 or less turns the check off.</p>
+<pre data-code="FailureCheck.failed"></pre>
+<p>When to open becomes a replaceable rule. The failures-in-a-row rule from the first stage and the new failure-rate rule both answer one question: given this result, should the breaker open now? The rate rule keeps the last few results in a queue and a count of the failures in it. It opens only when the queue is as long as the window, and the failures times 100 reach the percent times the window. Whole numbers do all of it. {{fig:window}} shows a window of four at 50 percent.</p>
+<figure data-figure="window"></figure>
+<pre data-code="FailureRate.record"></pre>
+<p>A bad window or percent returns nothing from <code>FailureRate.of</code>, so the breaker keeps its old rule and <code>use_rate</code> returns false. A new rule starts empty, and the breaker resets the rule in force on every change of state, so no rule remembers results from before. Both rules cost O(1) for each result, because the queue drops one result as it adds one.</p>
+<p><b>Tests that catch people:</b> a call exactly at the slow limit, a slow call that succeeded, a fast call that failed, a slow trial (it reopens the breaker), a limit of 0 or below, a window that isn't full yet, results from before <code>use_rate</code> that must not count, a bad window or percent that keeps the old rule, and calling <code>use_rate</code> again to start a fresh window.</p>
+
+<h4 data-stage="trials"></h4>
+<p>Half-open already lets one trial through, and the counter that does it is the small class <code>Trials</code>. This stage gives it a limit that can be set. It counts how many trials have started and how many have passed, resets both on every change of state, and says when all have passed. A begin beyond the limit is turned away, and one failed trial opens the breaker at once. {{fig:trial-count}} shows a limit of three.</p>
+<figure data-figure="trial-count"></figure>
+<pre data-code="Trials.tryStart"></pre>
+<pre data-code="Trials.succeed"></pre>
+<p>The breaker changes in one way only: <code>set_trials</code> refuses a count below 1 and otherwise sets the limit. A call that began under an older state is not a trial, because its number doesn't match, so it is ignored before it can pass or fail one. A turned-away begin never started, so it is never counted. The new count applies from the next begin or finish, so a count raised while half-open lets more trials through straight away. Every operation stays O(1).</p>
+<p><b>Tests that catch people:</b> a count of 0 or below, a count set back to 1, a call begun before half-open that finishes during it, turned-away begins that must not count as trials, a slow trial, one failure among several trials, and a count raised while half-open.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="trials">"When the service comes back it is fragile. Let a set number of trial calls through, and close only when all of them succeed."</h4>
+<div class="strip">
+<div class="cls new"><b>Trials</b> <span>a counter of started and passed trials, reset on each change of state</span></div>
+<div class="cls changed"><b>Breaker</b> <span>asks it in begin and finish, and sets its limit</span></div>
+<div class="cls changed"><b>CircuitBreaker</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>TripRule, ConsecutiveFailures, FailureRate</b> <span>same</span></div>
+<div class="cls"><b>Call, FailureCheck, TransitionLog</b> <span>same</span></div>
+</div>
+<p>Counting trials is its own small part, and it is reset by the same change of state that resets the rules. The way in and the rules for when to open don't change.</p>
+
+<h4 data-twist="timeouts">"Some calls never return, and their callers hang. How would you treat a call that has been in flight too long?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Breaker</b> <span>has a deadline, and at the top of each call it finishes every call past it as a failure</span></div>
+<div class="cls changed"><b>CircuitBreaker</b> <span>one call to set the deadline</span></div>
+<div class="cls"><b>Call</b> <span>same, it already holds its start time</span></div>
+<div class="cls"><b>FailureCheck, TripRule, Trials</b> <span>same</span></div>
+</div>
+<p>A call already carries its start time, so a deadline is checked against the time on any later call, with no timer. An expired call goes through the same code as a reported failure and frees its name. Ask what happens if its caller finishes later: the name is gone, so that finish returns false and counts for nothing.</p>
+
+<h4 data-twist="backoff">"Each time a trial fails, wait twice as long before the next try, up to a cap."</h4>
+<div class="strip">
+<div class="cls new"><b>Backoff</b> <span>says how long the next cooldown is, and counts reopens in a row</span></div>
+<div class="cls changed"><b>Breaker</b> <span>asks it for the pause when it opens, and tells it when it closes</span></div>
+<div class="cls changed"><b>CircuitBreaker</b> <span>builds it, and may take a cap</span></div>
+<div class="cls"><b>Call, Trials, FailureCheck, TripRule</b> <span>same</span></div>
+</div>
+<p>The pause is no longer a number the breaker keeps. It becomes a part the breaker asks, the same move the rules made. Only a part that remembers how many times in a row the breaker has reopened can double the wait, and a close resets it. The constructor's cooldown stays as the first pause.</p>
+
+<h4 data-twist="endpoints">"One client talks to twenty endpoints of the service, and one bad endpoint must not block the others."</h4>
+<div class="strip">
+<div class="cls new"><b>Endpoints</b> <span>a map from name to breaker, made on first use</span></div>
+<div class="cls changed"><b>CircuitBreaker</b> <span>picks the breaker for the endpoint on each call</span></div>
+<div class="cls"><b>Breaker</b> <span>same, one of several</span></div>
+<div class="cls"><b>Call, TripRule, Trials, FailureCheck, TransitionLog</b> <span>same</span></div>
+</div>
+<p>A breaker was never a singleton, so having twenty is only a map. Each endpoint gets its own state, its own calls in flight and its own log, so one bad endpoint opens only its own breaker.</p>
+
+<h4 data-twist="rejections">"Operations want to count how many calls were turned away, per state."</h4>
+<div class="strip">
+<div class="cls new"><b>Rejections</b> <span>a listener that keeps one count for each state</span></div>
+<div class="cls changed"><b>StateListener</b> <span>a second method, called when a begin is turned away</span></div>
+<div class="cls changed"><b>Breaker</b> <span>tells the listeners in begin when it turns a call away</span></div>
+<div class="cls changed"><b>TransitionLog</b> <span>gets the new method and ignores it</span></div>
+<div class="cls"><b>CircuitBreaker, Call, TripRule, Trials</b> <span>same</span></div>
+</div>
+<p>Counters inside the state machine would mix reporting with decisions. A listener only reads what it is told, so it can't change an answer, and a second kind of event reaches it through the same way the log already uses.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Counting a result that belongs to an older state, so a late failure reopens a breaker that is already trying again, or a late success closes it.</li>
+<li>A class for each state that repeats the same checks, or a switch on the state name inside every method.</li>
+<li>Counting a call that was turned away as a failure, or letting it change anything.</li>
+<li>Using up a trial for a name that was already in flight, because the trial was counted before the name was checked.</li>
+<li>A timer thread that flips the state, instead of working it out from the time on each call.</li>
+<li>Stamping the move to half-open with the time of the call that noticed, instead of the time it was due.</li>
+<li>Not starting the count again on a change of state, so old failures count towards the next opening.</li>
+<li formats="machine-coding implementation">Counting a call that took exactly the slow limit as slow, or opening on a window that isn't full yet.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false.</li>
+<li formats="classic machine-coding">No answer for two callers racing in half-open, or holding the lock for the whole remote call.</li>
+</ul>
+</section>

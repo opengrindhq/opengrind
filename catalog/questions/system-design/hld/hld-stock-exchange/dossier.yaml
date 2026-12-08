@@ -1,0 +1,433 @@
+schema: 1
+scale:
+  - "Orders come in at about {{messages_per_day}} a day, over {{trading_seconds}} of trading: {{avg_qps}} on average and {{peak_qps}} at peak."
+  - "Peaks are {{peak_factor}} times the average, at the open and the close."
+  - "There are {{symbols}}, and the busiest takes {{hot_share}} of all traffic, which is {{hot_symbol_qps}} at peak."
+  - "One engine thread sustains {{engine_capacity}}, which is {{hot_headroom}} what the busiest symbol needs."
+  - "Kept at {{target_util}} busy, the whole peak needs {{engine_threads}}, each with a standby."
+  - "One sequencer thread can number {{sequencer_capacity}}, {{sequencer_headroom}} the peak, because it does far less per message than matching."
+  - "The journal takes {{journal_rate}} on each replica at peak, and keeps {{log_stored_per_day}} a day across its {{replicas}}."
+  - "At {{message_bytes}} a message, the journal grows by {{log_per_day}} a day."
+  - "There are {{subscribers}} taking market data. A separate copy to each would be {{unicast_qps}} at peak."
+clarifications:
+  - question: What load should we plan for?
+    answer: >-
+      About {{messages_per_day}} a day, orders, cancels and replaces together, over {{trading_seconds}} of trading. Peaks are
+      {{peak_factor}} times the average at the open and the close.
+  - question: How many symbols, and how uneven are they?
+    answer: "{{symbols}}. The busiest one takes about {{hot_share}} of all traffic."
+  - question: What matters more, speed or correctness?
+    answer: >-
+      Correctness first. Speed means small and steady latency, judged at the slowest orders and not the average.
+  - question: Which order types?
+    answer: >-
+      Limit and market orders, good for the day or immediate-or-cancel, plus cancel and replace. Leave out stops, icebergs and
+      auctions.
+  - question: How are orders matched?
+    answer: >-
+      Best price first, and among orders at the same price, whoever arrived first. A buy can fill against several sell orders.
+    figures: [matching:book]
+  - question: What does fair mean here?
+    answer: >-
+      Two things. Orders are handled strictly in the order the exchange received them, and every subscriber gets the same market
+      data at the same moment.
+  - question: One site or two?
+    answer: A primary site and a disaster recovery site. Say how failover works at each level.
+  - question: How many firms take market data?
+    answer: "About {{subscribers}}, all reading the same feed."
+  - question: What happens if a subscriber misses some data?
+    answer: >-
+      It happens, mostly in bursts. A subscriber must be able to catch up on its own, without slowing anyone else.
+    figures: [gap:arrives]
+  - question: Do we check orders before they trade?
+    answer: >-
+      Yes. Each firm has a limit on the value of its open orders, and a price far from the market is refused. A refused order
+      must never reach the book.
+    figures: [risk-state:firm]
+  - question: Can a broker resend an order after its connection drops?
+    answer: >-
+      Yes, with the same client order id. A resend must never enter the book twice.
+  - question: Who else needs the trades?
+    answer: >-
+      Clearing, which another team runs. Send it every trade. It must never miss one, and it can drop a repeat it recognises.
+  - question: Do we need to show a regulator what happened?
+    answer: >-
+      Yes. Any day must be replayable exactly, and the records are kept for years.
+  - question: What is out of scope?
+    answer: >-
+      Listing companies, clearing and settlement themselves, options and other products, and opening and closing auctions.
+approaches:
+  - id: database-book
+    name: The book in a database
+    idea: >-
+      Each order is a row. A service matches by querying the best opposite orders and updating them inside a transaction with
+      row locks, and every service reads the same database.
+    keyInsight: >-
+      It is correct for a few orders a second. At {{hot_symbol_qps}} on one symbol every order fights for the same few rows,
+      latency jumps with lock waits, and the order trades happen in is decided by whichever transaction got its lock first,
+      which nobody can replay.
+    commonMistakes:
+      - Wanting a distributed database to hold the order book
+      - Using wall clock times to order events
+  - id: threads-and-copies
+    name: Many threads on the book, with a hot backup
+    idea: >-
+      Gateways hand orders straight to a pool of matching threads that lock the book, and the engine copies its state to a
+      backup as it changes.
+    keyInsight: >-
+      Faster, but not fair or safe. Thread timing now decides who trades first, so two runs of the same morning differ, and a
+      backup fed by copies can disagree with the primary at the moment it dies.
+    commonMistakes:
+      - Matching with many threads and locks
+      - Copying state to a backup instead of replaying a log
+  - id: sequenced-log
+    name: One sequence, one thread per book, a replicated journal
+    idea: >-
+      Gateways and in-memory risk checks sit in front of a sequencer that numbers every accepted message. The numbered messages
+      go into a journal that a majority of replicas must hold before anyone acts. One thread per group of symbols reads the
+      journal in order and matches with no locks and no I/O, and a standby engine reads the same journal. Every output carries
+      the number of the message that caused it. Market data goes out once, numbered, on multicast, with a replay service for
+      gaps.
+    keyInsight: >-
+      Make the engine a pure function of a numbered input. Then one order is the numbering, recovery is reading the journal
+      again, a repeat is recognised by its number, and fairness is sending the same bytes once to everyone.
+    strong: true
+    commonMistakes:
+      - Acknowledging an order before it is durable
+      - Letting two components both believe they are the primary
+      - Putting a slow check inside the matching thread
+wrongApproaches:
+  - id: gateway-clocks
+    idea: Order events by the time each gateway received them.
+    whyWrong: >-
+      Gateway clocks disagree by more than the gap between two orders, so there is no single order, and a replay can't decide
+      who was first any better than the live system did.
+    counterexample: >-
+      Two sells at the same price reach two gateways a microsecond apart, and the gateway that was second has the earlier clock.
+    probe: Two orders at the same price reach two different gateways within a microsecond. Which is first, and who decides?
+    figures: [sequencing]
+  - id: parallel-matching
+    idea: Let several threads match one book at once, with locks around each price level.
+    whyWrong: >-
+      Who trades first now depends on which thread got the lock, so the same input gives different trades on different runs.
+      The backup and any replay can disagree with what really happened, and lock waits make latency jump at peak.
+    counterexample: >-
+      Run the same morning twice. One fill goes to a different firm the second time.
+    probe: Feed the same morning's orders through your engine twice. Do you get the same trades?
+    figures: [determinism]
+  - id: ack-before-durable
+    idea: Confirm an order as soon as the engine has it, and write the log a moment later.
+    whyWrong: >-
+      If the machine dies in that moment, a firm holds a confirmation for an order the exchange no longer knows about, and
+      possibly for a trade nobody else will ever see.
+    counterexample: The engine confirms a fill, and the machine fails before the log write reaches any disk.
+    probe: You confirmed the order and the machine died a microsecond later. Where is that order now?
+    figures: [quorum]
+  - id: copy-state
+    idea: Protect the engine by taking snapshots of the books, or by copying each change to a backup.
+    whyWrong: >-
+      Snapshots lose everything since the last one. Streaming changes slows the one thread that must never wait, and the copy
+      and the original can disagree at exactly the moment the primary dies.
+    counterexample: The primary dies between two snapshots, after several confirmed trades.
+    probe: The primary dies between two snapshots. What does the backup know about the trades made in between?
+    figures: [failover]
+  - id: no-fencing
+    idea: When the primary stops answering, promote the standby and carry on.
+    whyWrong: >-
+      A primary that was only paused comes back still believing it leads. Two writers then number different messages the same,
+      and the single order is gone.
+    counterexample: The old primary was stuck for two seconds in a long pause, wakes up and appends the next message.
+    probe: The old primary was only paused, and it wakes up after the standby has taken over. What stops it writing?
+  - id: risk-in-engine
+    idea: Check each firm's limits inside the matching thread, asking a risk service or a database.
+    whyWrong: >-
+      The matching thread is the one place nothing may wait. A call there stalls every order on that group of symbols, and the
+      engine grows rules that have nothing to do with matching.
+    counterexample: The risk store is slow for half a second at the open, and every book on that thread freezes.
+    probe: Your risk check reads from a store. What does one slow read do to every other order on that thread?
+    figures: [risk-path]
+  - id: copy-per-subscriber
+    idea: Send market data over a separate connection to each subscriber.
+    whyWrong: >-
+      The work grows with the audience, and the copies leave one after another, so the first subscriber in the loop always
+      hears first. That is unfair, and a slow subscriber can hold up the sender.
+    counterexample: The subscriber at the end of the send loop sees every trade later than the one at the start.
+    probe: "With {{subscribers}} subscribers, who sees a trade first, and how many messages do you send at peak?"
+    figures: [fanout]
+  - id: split-the-book
+    idea: Split the busiest symbol's book across several machines to spread its load.
+    whyWrong: >-
+      Price then time needs one queue at each price. Two halves each have their own earliest order, so who trades first stops
+      meaning anything.
+    counterexample: A sell arrives that orders in both halves could fill at the same price.
+    probe: You split one symbol's book across two machines. A sell arrives that both halves could fill. Who gets it?
+    figures: [matching:book]
+hints:
+  - level: 1
+    text: Your numbers give the whole market's rate. Is that the number that matters, or is there a smaller one?
+    when: They plan many machines for one problem without asking what the books share.
+  - level: 2
+    text: Whoever trades first makes the money. Who in your design decides what first means?
+    when: They let gateways, threads or clocks decide the order.
+  - level: 3
+    text: If the engine always gives the same output for the same input, what do you actually need to protect?
+    when: They copy engine state to a backup, or take snapshots and hope.
+  - level: 4
+    text: When exactly is an order safe to confirm to the broker?
+    when: They confirm before anything is durable, or never say when.
+  - level: 5
+    text: The standby takes over and sends a trade the receiver has already seen. How could the receiver know?
+    when: Their failover can repeat a trade, or loses track of what was sent.
+  - level: 6
+    text: Is there a way to send one message to everyone at once, instead of once to each?
+    when: They give each subscriber its own connection and can't make it fair.
+deepDives:
+  - question: How do you give every order one strict order at this speed, and where does matching run?
+    goodAnswer: >-
+      Every accepted message goes through one sequencer that gives it the next number, and that number is the order. No clock
+      decides anything. Books share nothing, so the busiest symbol is the load that matters: {{hot_symbol_qps}} against
+      {{engine_capacity}} for one thread, {{hot_headroom}} the need. So one thread per group of symbols reads its messages in
+      number order and matches with no locks and no I/O. The book is in memory, each side a sorted set of price levels with a
+      queue of orders at each, so the best price is at hand and a cancel finds its order by id. Speed comes from preallocated
+      memory, a pinned core and batching journal writes, not from parallel threads.
+    push: "The sequencer has to number {{peak_qps}}. What does it do for each message, and what must it never do?"
+    figures: [matching, sequencing, load]
+  - question: An engine dies in the middle of the day. How do you lose no trade and repeat none?
+    goodAnswer: >-
+      The engine is deterministic, so two engines reading the same journal reach the same books and the same trades. The
+      journal is therefore all that needs protecting: nothing acts on a message until a majority of replicas hold it, which is
+      also the moment it may be confirmed. A standby reads the same journal and stays close behind, so it takes over in seconds
+      with no state to transfer. Every output carries the number of its cause, and trade ids are built from it, so the
+      standby's outputs have the same ids. It resends from the last point each receiver acknowledged, and receivers drop what
+      they have seen. Snapshots of the books bound how much journal a restart must read, but they are never the truth.
+    push: >-
+      Clearing gets the same trade from the old primary and from the new one. How does it know they are one trade, and what if
+      trade ids came from a counter in memory?
+    figures: [determinism, quorum, failover]
+  - question: How do you make sure two machines never both act as the primary?
+    goodAnswer: >-
+      Every journal append carries a term number, and a new primary is chosen by the majority of replicas with a higher term.
+      Replicas refuse appends from a lower term, so an old primary that wakes up cannot write. A primary cut off with a minority
+      of replicas cannot reach a majority, so it commits nothing and stops accepting orders rather than diverge. Receivers
+      ignore outputs from an old term. Says the price: a split leaves the minority side unable to trade, by design.
+    push: >-
+      The network splits. The old sequencer still reaches one replica and all the brokers. What exactly happens to the orders
+      it receives in the next second?
+    figures: [schema:events, term, quorum]
+  - question: How do you check a firm's limits without slowing the engine?
+    goodAnswer: >-
+      Before the sequencer, in memory. Each firm's orders go to one risk instance, so its counters have one writer. An accepted
+      order reserves its value against the limit at once, and a fill or a cancel coming back from the engine's outputs gives
+      it back, so the counters can only err toward refusing. A refused order takes no sequence number and the engine never
+      sees it. Price bands compare against the last trade. A risk instance that dies is rebuilt from the journal's outputs,
+      because its state is worked out from the log too. A firm's kill switch is an ordinary sequenced message. A hold is keyed
+      by session and client order id, so a broker's resend reuses its hold instead of taking a second one, and a hold whose
+      order never shows up in the journal is dropped when the risk instance next rebuilds from it, after a failover.
+    push: >-
+      An order passes the risk check and holds part of the firm's limit, then the primary fails before the order is numbered,
+      so it never reaches the journal. The broker resends it a second later. What happens to the firm's limit?
+    figures: [risk-path, risk-state]
+  - question: How does market data reach thousands of subscribers fairly, and what happens when one misses something?
+    goodAnswer: >-
+      One publisher builds each public message from the engine's outputs and numbers it, then sends it once on multicast, so
+      every subscriber gets the same bytes at the same moment and the work doesn't grow with the audience. A copy each would be
+      {{unicast_qps}}. It sends on two separate feeds, and subscribers take the first copy of each number. A subscriber that
+      sees a missing number holds what follows and asks a replay service for the gap, which hears the same feed and keeps every
+      message of the day. For a large gap it loads a snapshot of
+      the book and rejoins from a known number. A slow subscriber only falls behind itself. A standby publisher builds the same
+      numbers from the same events, so a publisher failure shows no gap.
+    push: >-
+      A subscriber was cut off for a minute during the open, and replaying every message would take longer than the gap keeps
+      growing. What does it do?
+    figures: [fanout, gap, market]
+followUps:
+  - question: One symbol becomes far busier than one thread can handle. What do you do?
+    goodAnswer: >-
+      Never split its book, which would break who trades first. Move it to an engine of its own, make that thread faster with
+      batching and memory layout, and cap its rate per firm at the gateway so the queue in front of it stays bounded.
+    figures: [load]
+  - question: A cancel and a fill for the same order arrive at nearly the same time. What happens?
+    goodAnswer: >-
+      Whichever has the lower sequence number wins. If the fill came first, the cancel is answered too late to cancel, with
+      what was left of the order. Both sides see the same answer because the engine only follows the numbers.
+    figures: [order]
+  - question: The whole primary site is lost. What then?
+    goodAnswer: >-
+      The journal is shipped to the recovery site as it is written, with snapshots. Shipping it without waiting keeps latency
+      low but can lose the last moments, so firms compare their own records with the exchange's after a failover. Waiting for
+      the far site adds the distance to every order. Says which they chose and why.
+  - question: How would you add opening and closing auctions?
+    goodAnswer: >-
+      As states of the engine, entered and left by sequenced messages. During an auction orders collect without matching, and
+      at the close of the call the engine finds the one price that trades the most and fills everyone at it.
+  - question: Listings grow and one sequencer is no longer enough. What changes?
+    goodAnswer: >-
+      Give each group of symbols its own sequencer and journal. That keeps order within each group, which is what matching
+      needs, but gives up the single order across all symbols the requirements asked for, so it needs the interviewer's
+      agreement, and an audit then merges the journals by group.
+  - question: How would you show a regulator that a day was fair?
+    goodAnswer: >-
+      Replay that day's journal through the same engine version and show it produces the same trades and the same market data,
+      byte for byte, with every message's number and arrival time kept.
+  - question: How would you add circuit breakers and self-trade prevention?
+    goodAnswer: >-
+      A circuit breaker is a rule in the engine that halts a symbol after a large move, entered as a state like an auction.
+      Self-trade prevention checks, when two orders would match, whether they belong to the same firm, and cancels one of them
+      by a rule the firm chose. Both run on the same numbered input, so a replay gives the same result.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks about load, how uneven the symbols are, order types, what fair means and how many sites. Pins down the promises: one
+      order, nothing lost or repeated, fair data, replayable. States what is left out.
+    weak: Starts drawing a generic web service, or never asks what fair or confirmed has to mean.
+  - dimension: estimation
+    strong: >-
+      Works out the peak rate and the busiest symbol's rate, sees that books share nothing so one thread can carry a symbol, and
+      works out what a copy per subscriber would cost. Sketches a session with new, cancel and replace, execution reports, and
+      a numbered feed with a way to ask for a gap.
+    weak: Plans many machines for the whole market's rate, or skips the numbers. No API, or a request and response API with no session.
+  - dimension: architecture
+    strong: >-
+      Gateway, risk, a sequencer, a replicated journal, engines reading it in order, a standby, a market data publisher with a
+      replay service, and clearing. Can walk one order from broker to report and say where it becomes durable.
+    weak: Puts the book in a database, or has no single point that decides the order.
+  - dimension: deepDive
+    strong: >-
+      Explains why one thread per book gives determinism and why that makes recovery a replay. Confirms only after a majority
+      holds a message, fences an old primary with a term, numbers outputs by their cause, keeps risk off the matching thread,
+      and repairs market data gaps without pausing the feed.
+    weak: Copies state to a backup, confirms before anything is durable, or can't say what happens to a trade when the primary dies.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice costs: a symbol capped at one core, latency added by the majority write, multicast needing gap
+      repair, risk limits that can be slightly behind. Names what breaks first and the number they would watch.
+    weak: Presents the design as simply fast and safe, with no cost and nothing to watch.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and walks a failure through the board one message at a time, so it
+      is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - sequencer
+  - one thread
+  - single thread
+  - deterministic
+  - majority
+  - multicast
+safeWords:
+  - for: sequencer
+    say: whatever decides the order
+  - for: one thread
+    say: how many workers a book gets
+  - for: single thread
+    say: how many workers a book gets
+  - for: deterministic
+    say: whether two runs agree
+  - for: majority
+    say: how many copies are enough
+  - for: multicast
+    say: how one message reaches every subscriber
+interviewerNotes: >-
+  This question looks like it is about speed, and it is really about order. A candidate who reaches for many machines and a
+  distributed database has missed that the books share nothing, so ask what their own numbers say about the busiest symbol.
+  The design turns on one idea: make the engine a pure function of a numbered input. Once they have it, recovery, fairness
+  and audit follow, so give them room to find it and push on whatever they leave vague: when exactly an order is confirmed,
+  what stops two primaries, and how a receiver recognises a repeat. Ask how market data stays fair if they don't raise it.
+  Numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for
+  answering what they ask.
+teaching:
+  intuition: >-
+    Start from what an exchange sells: an order everyone agrees on. Whoever trades first makes the money, so first must mean
+    one thing, and no clock can decide it, because gateway clocks disagree. So every message passes through one point that
+    numbers it, and the number is the order. Then look at the load: books share nothing, so one symbol is the real load, and
+    one thread carries it. A thread with no locks and no clock gives the same trades for the same input, every time. That one
+    property pays for everything else. A second engine reading the same numbered journal holds the same books, so recovery is
+    reading the journal again, and only the journal needs protecting, by having a majority of replicas hold each message
+    before anyone acts on it. Outputs carry the number of their cause, so a repeat is recognised. Market data is sent once to
+    everyone, numbered, so it is fair and a gap shows itself.
+  prerequisites:
+    - What an order book is, and what a limit order and a market order are
+    - Why clocks on different machines can't decide which of two close events came first
+    - What a majority of replicas buys you when one fails
+    - The difference between sending one copy to each receiver and one copy to all of them
+  analogies:
+    - A deli counter's ticket machine. Customers come in through several doors, but the ticket number decides who is served first, not who thinks they arrived first.
+    - Two people following the same recipe with the same ingredients in the same order get the same cake. Protect the recipe and the shopping list, not the cake.
+    - A radio station. It broadcasts once, every listener hears it at the same moment, and a listener who missed a bit calls in for a recap without stopping the show.
+  lesson:
+    - ask: A broker sends one buy. Which parts does it pass, and what comes back, and to whom?
+      goal: >-
+        Follows the order from the broker through the gateway and the limit check to the engine, and back as a fill report,
+        with the trade sent on to clearing, and notices that something between the check and the engine still has to decide
+        which order came first.
+      figures: [diagram:start]
+    - ask: The buy in the picture meets this book. What does the engine hold for a stock, and what trades come out?
+      goal: >-
+        Says each stock's book holds buys highest price first and sells lowest first, earliest first at each price, then fills
+        the cheapest sell first, stops at the buy's limit, and leaves what is above it waiting.
+      figures: [diagram:book, matching]
+    - ask: How many messages a second at peak, and how many for the busiest symbol? What does that say about one engine?
+      goal: >-
+        Works out both rates, says books share nothing so one symbol is the load that counts, and sees one engine can carry it
+        with room to spare, so a group of symbols per engine is enough.
+      figures: [diagram:book, load]
+    - ask: Orders for one book reach three gateways at once, and their clocks disagree. Who decides which came first?
+      goal: >-
+        Sends every message through one point that gives it the next number and stores it before the engine sees it, and says
+        that number is the order, not any clock, since the engine takes messages from the store in number order only.
+      figures: [diagram:order, sequencing]
+    - ask: What does the exchange keep, and which part of it is the truth?
+      goal: >-
+        Keeps the numbered record of every message as the truth, says the book is worked out from it, and builds trade ids from
+        the number, so working the record through again gives the same ids.
+      figures: [diagram:order, schema]
+    - ask: How many workers should match one book, and what do you get from your answer?
+      goal: >-
+        Gives each group of symbols one worker reading in number order with no locks, and says the same input then always
+        gives the same trades, because nothing it does depends on a clock or on another worker's timing.
+      figures: [diagram:book]
+    - ask: The engine dies in the middle of the day. How does another take over with no trade lost or repeated?
+      goal: >-
+        Keeps a second engine reading the same journal, says it reaches the same books and trade ids, resends from what each
+        receiver acknowledged, and says receivers drop a repeat by its id, so the journal is the only thing to protect.
+      figures: [diagram:standby, determinism, failover]
+    - ask: When is it safe to confirm an order to the broker?
+      goal: >-
+        Confirms only once more than half the replicas hold the message, so any later group of most replicas still has it, and
+        says what one slow replica and the extra write cost.
+      figures: [diagram:order, quorum]
+    - ask: The old primary was only paused, and it wakes up still believing it leads. What stops it writing?
+      goal: >-
+        Stamps each append with a term, has replicas refuse a lower one once they have seen a higher, and says a side cut off
+        from most replicas stops rather than diverge.
+      figures: [diagram:standby, schema:events, term]
+    - ask: Where do you check a firm's limits, so the engine never has to wait?
+      goal: >-
+        Checks before the numbering, in memory, with one writer per firm and fills from the journal updating it, and says a
+        refused order takes no number and the engine never sees it.
+      figures: [diagram:risk, risk-path, risk-state]
+    - ask: How does a trade reach thousands of subscribers at the same moment?
+      goal: >-
+        Sends each numbered message once to all of them, and works out what a copy each would cost and why it is unfair.
+      figures: [diagram:feed, fanout, market]
+    - ask: A subscriber loses a message in a burst. What does it do?
+      goal: >-
+        Spots the missing number, holds what follows, asks for the gap or loads a snapshot for a large one, and says the feed
+        never waits, because the replay service answers from its own copy.
+      figures: [diagram:feed, gap]
+    - ask: Walk one order from the broker to its execution report.
+      goal: >-
+        Walks every hop, and says where the order becomes durable and that matching itself does no I/O.
+      figures: [diagram:order, order]
+    - ask: What breaks first as load grows, and how would you see it coming?
+      goal: >-
+        Names the journal's write, the busiest symbol's thread and the bursts at the open and close, with the number to watch
+        for each.
+      figures: [diagram:order]
+  practiceVariants:
+    - change: The requirement for one order across all symbols is dropped, and only each symbol needs its own order.
+      teaches: Sequencers per group of symbols scale out, and what an audit loses when there is no single order.
+    - change: The recovery site must lose nothing, even if the primary site is destroyed.
+      teaches: Waiting for a far replica on every message, and what that does to latency and to the design of the journal.
+    - change: Add an opening auction.
+      teaches: An engine with states, entered by sequenced messages, and finding the single price that trades the most.

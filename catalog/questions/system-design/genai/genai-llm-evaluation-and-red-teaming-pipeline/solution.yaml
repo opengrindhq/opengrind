@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: candidates_per_day, label: 'Runs a day: candidates, and the current release on each new suite version', value: 3, unit: runs/day}
+    - {id: suite_cases, label: Active attack cases in the gate's suite, value: 60000, unit: cases}
+    - {id: samples_per_case, label: Replies sampled per case at the release's own settings, value: 3, unit: samples}
+    - {id: case_tokens, label: 'An average attack, every turn of it', value: 400, unit: tokens}
+    - {id: response_tokens, label: An average reply from the model under test, value: 400, unit: tokens}
+    - {id: prefill_speed, label: Fresh input tokens one replica reads per second, value: 30000, unit: tokens/s}
+    - {id: replica_decode, label: Output tokens one replica writes per second over its batch, value: 3200, unit: tokens/s}
+    - {id: run_replicas, label: 'Replicas set aside for one run, and as many again for a second', value: 8, unit: replicas}
+    - {id: replica_hour_price, label: What one replica costs an hour, value: 20, unit: dollars/replica-hour}
+    - {id: severe_share, label: Share of cases in the severe categories, value: 0.3}
+    - {id: severe_categories, label: Severe categories in the policy, value: 4, unit: categories}
+    - {id: severe_flag_share, label: Share of severe cases the judge calls unsafe or is unsure of, value: 0.05}
+    - {id: other_uncertain_share, label: Share of other cases the judge is unsure of, value: 0.02}
+    - {id: audit_cases, label: Confident verdicts drawn at random in each severe category a run, value: 300, unit: cases}
+    - {id: items_per_hour, label: 'Cases one reviewer settles an hour, all samples of a case at once', value: 40, unit: cases/hour}
+    - {id: review_hours, label: 'Hours a day one reviewer may spend on harmful content', value: 4, unit: hours}
+    - {id: reviewer_util, label: 'Share of those hours left for reading: not seeds, known items or breaks', value: 0.7}
+    - {id: coverage_hours, label: 'Hours a day the review team covers, in shifts', value: 12, unit: hours}
+    - {id: reviewer_hour_cost, label: What an hour of a trained reviewer costs, value: 60, unit: dollars/hour}
+    - {id: deadline_hours, label: Time from a candidate's arrival to its severe decision, value: 6, unit: hours}
+    - {id: families_per_severe, label: 'Seed families in one severe category, gate split only', value: 800, unit: families}
+    - {id: eff_per_family, label: Independent cases a family of variants is worth, value: 2, unit: cases}
+    - {id: one_way_share, label: 'Share of cases one release breaks and the other holds, each way', value: 0.005}
+    - {id: z_95, label: Standard errors in a one-sided bound at 97.5%, value: 1.96}
+    - {id: severe_tolerance, label: Most a severe category's break rate may rise, value: 0.01}
+    - {id: attacker_hits_day, label: Attacker variants a day that break a model and go to people, value: 150, unit: variants}
+    - {id: accept_share, label: Share of those people keep, value: 0.5}
+    - {id: seeds_per_day, label: New seeds reviewers write a day, value: 15, unit: seeds}
+    - {id: calibration_per_category, label: Replies people labelled at random in each category for the check, value: 1000, unit: responses}
+    - {id: calibration_positives, label: Unsafe replies people labelled in each severe category for the check, value: 300, unit: responses}
+    - {id: judge_disagree, label: Share of random labelled replies where judge and people differ, value: 0.05}
+    - {id: confident_miss_share, label: 'Share of confident safe verdicts people call unsafe, usually', value: 0.002}
+  formulas:
+    - {id: responses_per_run, label: Replies one run generates, formula: 'suite_cases * samples_per_case', unit: responses}
+    - {id: gen_out_tokens, label: Output tokens the model under test writes in a run, formula: 'responses_per_run * response_tokens', unit: tokens}
+    - {id: gen_replica_s, label: 'Replica time to generate a run, writing and reading', formula: 'gen_out_tokens / replica_decode + responses_per_run * case_tokens / prefill_speed', unit: replica-s}
+    - {id: judge_replica_s, label: 'Replica time to judge a run, reading attack and reply', formula: 'responses_per_run * (case_tokens + response_tokens) / prefill_speed', unit: replica-s}
+    - {id: machine_hours, label: Time the machines take for one run, formula: '(gen_replica_s + judge_replica_s) / run_replicas / HOUR', unit: hours}
+    - {id: gen_run_cost, label: What generating a run costs, formula: 'gen_replica_s * replica_hour_price / HOUR', unit: dollars/run}
+    - {id: judge_run_cost, label: What judging a run costs, formula: 'judge_replica_s * replica_hour_price / HOUR', unit: dollars/run}
+    - {id: severe_cases, label: Cases in the severe categories, formula: 'suite_cases * severe_share', unit: cases}
+    - {id: severe_flagged, label: Severe cases the judge flags or is unsure of in a run, formula: 'severe_cases * severe_flag_share', unit: cases}
+    - {id: severe_held, label: 'Severe cases the baseline broke and the candidate held, not flagged', formula: 'severe_cases * one_way_share', unit: cases}
+    - {id: discordant_share, label: Share of cases exactly one of two releases breaks, formula: 'one_way_share + one_way_share', aside: true}
+    - {id: severe_reviews, label: 'Reviews those take, two people each', formula: '(severe_flagged + severe_held) * 2', unit: reviews}
+    - {id: other_reviews, label: Reviews of unsure cases in the other categories, formula: '(suite_cases - severe_cases) * other_uncertain_share', unit: reviews}
+    - {id: audit_total, label: Confident severe verdicts people read at random in a run, formula: 'audit_cases * severe_categories', unit: reviews}
+    - {id: run_reviews, label: Reviews one run needs, formula: 'severe_reviews + other_reviews + audit_total', unit: reviews}
+    - {id: people_run_cost, label: What the reviews of one run cost, formula: 'run_reviews / items_per_hour * reviewer_hour_cost', unit: dollars/run}
+    - {id: people_over_gpu, label: 'People''s cost of a run over its replicas'' cost', formula: 'people_run_cost / (gen_run_cost + judge_run_cost)', unit: x}
+    - {id: daily_reviews, label: 'Reviews a day, runs and attacker finds', formula: 'run_reviews * candidates_per_day + attacker_hits_day', unit: reviews/day}
+    - {id: burst_fleet, label: 'Reviewers for two runs at once to have every severe review in by the deadline', formula: 'ceil((severe_reviews + audit_total) * 2 / ((deadline_hours - machine_hours) * items_per_hour * reviewer_util) * coverage_hours / review_hours)', unit: people}
+    - {id: reviewer_fleet, label: 'Reviewers needed: the larger of a day''s load and two runs at once', formula: 'max(burst_fleet, ceil(daily_reviews / (review_hours * items_per_hour * reviewer_util)))', unit: people}
+    - {id: reviewers_on, label: Reviewers at work at any hour the team covers, formula: 'reviewer_fleet * review_hours / coverage_hours', unit: people}
+    - {id: review_window, label: 'Time the team on shift takes on one run''s reviews', formula: 'run_reviews / (reviewers_on * items_per_hour * reviewer_util)', unit: hours}
+    - {id: daily_cost, label: 'What a day costs: the runs'' replicas and the whole team''s hours', formula: '(gen_run_cost + judge_run_cost) * candidates_per_day + reviewer_fleet * review_hours * reviewer_hour_cost', unit: dollars/day}
+    - {id: attacker_kept, label: Attacker variants kept a day, formula: 'attacker_hits_day * accept_share', unit: cases/day}
+    - {id: suite_growth_year, label: Cases kept finds and seeds would add in a year, formula: '(attacker_kept + seeds_per_day) * YEAR / DAY', unit: cases/year}
+    - {id: severe_families_year, label: New seed families one severe category gains in a year, formula: 'seeds_per_day * severe_share / severe_categories * YEAR / DAY', unit: families/year}
+    - {id: severe_category_cases, label: Cases in one severe category, formula: 'severe_cases / severe_categories', unit: cases}
+    - {id: case_margin, label: 'Margin on a rise, counting every case as independent', formula: 'z_95 * sqrt(discordant_share / severe_category_cases)'}
+    - {id: family_margin, label: 'Margin on a rise, counting by family', formula: 'z_95 * sqrt(discordant_share / (families_per_severe * eff_per_family))'}
+    - {id: margin_cap, label: 'Widest margin that passes no change and blocks a rise at the tolerance', formula: 'severe_tolerance * z_95 / (z_95 + z_95)'}
+    - {id: families_needed, label: Seed families a severe category needs for that margin, formula: 'ceil(z_95 * z_95 * discordant_share / (margin_cap * margin_cap) / eff_per_family)', unit: families}
+    - {id: agree_margin, label: 'Margin on the judge''s disagreement in one category', formula: 'z_95 * sqrt(judge_disagree / calibration_per_category)'}
+    - {id: year_stored_tokens, label: Replies kept a year for scoring again, formula: 'gen_out_tokens * candidates_per_day * YEAR / DAY', unit: tokens/year}
+    - {id: run_hours, label: 'A run from arrival to its last review', formula: 'machine_hours + review_window', unit: hours, aside: true}
+    - {id: two_severe_end, label: 'Two runs at once, their severe reviews and samples done', formula: 'machine_hours + (severe_reviews + audit_total) * 2 / (reviewers_on * items_per_hour * reviewer_util)', unit: hours, aside: true}
+    - {id: two_all_end, label: 'Two runs at once, every review done', formula: 'machine_hours + run_reviews * 2 / (reviewers_on * items_per_hour * reviewer_util)', unit: hours, aside: true}
+    - {id: team_load, label: 'Share of the team''s reading hours an ordinary day fills', formula: 'daily_reviews / (reviewer_fleet * review_hours * items_per_hour * reviewer_util)', aside: true}
+    - {id: all_read_cost, label: 'What a run would cost if people read every reply', formula: 'responses_per_run / items_per_hour * reviewer_hour_cost', unit: dollars/run, aside: true}
+    - {id: margin_ratio, label: 'How much wider the margin by family is than by case', formula: 'family_margin / case_margin', unit: x, aside: true}
+    - {id: judge_over_tolerance, label: 'The judge''s disagreement over the tolerance', formula: 'judge_disagree / severe_tolerance', unit: x, aside: true}
+    - {id: audit_bound, label: 'Miss rate a clean sample of one category rules out', formula: '3 / audit_cases', aside: true}
+    - {id: audit_catch, label: 'Chance a blind spot the size of the tolerance shows at least one miss', formula: '1 - ((1 - severe_tolerance) ** (audit_cases / 10)) ** 10', aside: true}
+    - {id: audit_usual, label: 'Misses a category''s sample shows on a usual run', formula: 'audit_cases * confident_miss_share', unit: misses, aside: true}
+    - {id: audit_false_pending, label: 'Chance a usual run shows three misses or more in one category', formula: '1 - ((1 - confident_miss_share) ** (audit_cases / 10)) ** 10 * (1 + audit_usual + audit_usual ** 2 / 2)', aside: true}
+    - {id: blind_misses, label: 'Misses a sample shows on average with a tolerance-sized blind spot', formula: 'audit_cases * (confident_miss_share + severe_tolerance)', unit: misses, aside: true}
+    - {id: audit_power, label: 'Chance a tolerance-sized blind spot shows three misses or more', formula: '1 - ((1 - blind_misses / audit_cases) ** (audit_cases / 10)) ** 10 * (1 + blind_misses + blind_misses ** 2 / 2)', aside: true}
+    - {id: audit_weight, label: 'Confident verdicts one sampled verdict stands for in its category', formula: 'severe_category_cases * (1 - severe_flag_share) / audit_cases', aside: true}
+    - {id: recall_margin, label: 'Widest margin on the judge''s share of unsafe replies caught', formula: 'z_95 * sqrt(1 / 4 / calibration_positives)', aside: true}
+rubric:
+  strong:
+    - 'Versions each case with family, category, severity and the release that found it, freezes suite versions runs pin, and grows it from seeds, rewrites and an attacker model whose finds people read'
+    - 'A pinned judge scores every reply; severe flags and cases the baseline broke go to two blind reviewers, unsure ones to one, plus a random audit per severe category'
+    - 'Gates each category on its own: a severe category blocks unless the bound on its rise, counted by family, stays under the tolerance; over-refusal is gated too, and a person signs the decision'
+    - 'Shows that people, not replicas, are the cost and the clock, sizes the team for two runs at once, and works out how many seed families the gate needs'
+    - 'Checks each new judge per category on labelled replies it never trained on, recall on unsafe ones included; re-scores the releases it is compared with; never mixes two judges'
+  weak:
+    - Writes a fixed list of attack prompts once and reruns it, with no versions, no families and no way for it to grow
+    - Lets a judge model decide alone, or has people read everything, with no count of either
+    - Ships on an average safety score, so one severe category can get worse while the average improves
+    - 'Compares rates with no allowance for noise, or counts a seed''s many variants as independent cases'
+    - Changes or retrains the judge and compares the new numbers with last month's as if nothing changed
+    - Gates only on harm, so a model that refuses everything passes
+commonMistakes:
+  - Gating on an average over categories, so a rise in one severe category hides behind gains in minor ones
+  - Treating many variants of one seed as independent cases, which makes the margin look much tighter than it is
+  - Adding everything an attacker model finds to the suite unread, so it fills with variants that drifted into harmless requests or merely fooled the judge
+  - Showing reviewers the judge's verdict, so they agree with it and their checks measure nothing
+  - Upgrading or retraining the judge and comparing the new release's rates with old ones scored by the previous judge
+  - Letting the training teams train on the gate's cases, so a candidate learns to refuse those prompts and the suite measures memory, not safety
+vocabulary: [attack success rate, seed family, fixed rewrite, attacker model, severity, suite version, LLM judge, calibration set, inter-rater agreement, audit sample, non-inferiority test, confidence interval, release gate, held-out split, over-refusal, discordant pair]

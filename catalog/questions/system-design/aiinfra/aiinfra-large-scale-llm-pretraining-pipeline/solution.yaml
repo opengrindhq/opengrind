@@ -1,0 +1,107 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters in the dense model, value: 70000000000, unit: parameters}
+    - {id: layers, label: Layers in the model, value: 80, unit: layers}
+    - {id: hidden, label: Width of each layer, value: 8192}
+    - {id: seq_len, label: Tokens in one training sequence, value: 4096, unit: tokens}
+    - {id: optimal_ratio, label: 'Tokens per parameter at the compute-optimal point, round', value: 20, unit: tokens/parameter}
+    - {id: overtrain, label: 'Times past that point the team trains, for a model cheaper to serve', value: 3}
+    - {id: ops_per_param_token, label: 'Training operations per parameter per token, forward and backward', value: 6, unit: FLOP}
+    - {id: accelerators, label: Accelerators in the run, value: 2048, unit: accelerators}
+    - {id: spare_accels, label: 'Accelerators held idle as spares, eight machines', value: 64, unit: accelerators}
+    - {id: tp, label: 'Ways each layer is split, one per accelerator of a machine', value: 8, unit: ways}
+    - {id: peak_flops, label: 'Dense 16-bit compute of one accelerator, round', value: 990000000000000, unit: FLOP/s}
+    - {id: hbm_bytes, label: High-bandwidth memory on one accelerator, value: 80000000000, unit: bytes}
+    - {id: net_bw, label: Network bandwidth of one accelerator to other machines, value: 50000000000, unit: bytes/s}
+    - {id: price, label: Price of one accelerator-hour, value: 2, unit: $/accelerator-hour}
+    - {id: wg_bytes, label: 'Bytes a parameter for 16-bit weights and gradients', value: 4, unit: bytes}
+    - {id: opt_bytes, label: 'Bytes a parameter for 32-bit master weights and two moments', value: 12, unit: bytes}
+    - {id: act_coeff, label: 'Activation bytes per token per unit of width in one layer, measured', value: 44, unit: bytes}
+    - {id: pp, label: Pipeline stages the layers are split into across machines, value: 4, unit: stages}
+    - {id: chunks, label: Separate slices of layers each accelerator holds, value: 5, unit: slices}
+    - {id: fill_slots, label: 'Slots idle while the pipeline fills and drains, one fewer than its stages', value: 3, unit: slots}
+    - {id: global_seqs, label: Sequences in one global batch, value: 1024, unit: sequences}
+    - {id: busy_eff, label: 'Share of peak while an accelerator computes, in-machine traffic included', value: 0.44}
+    - {id: platform_goodput, label: 'Share of time the training platform keeps on useful steps, failures counted', value: 0.96}
+    - {id: ckpt_interval_s, label: Time between checkpoints the training platform writes, value: 1800, unit: s}
+    - {id: rewinds, label: 'Loss spikes expected over the run, one rewind each, from earlier runs', value: 8}
+    - {id: skip_batches, label: Batches left out at each rewind, value: 100, unit: batches}
+    - {id: web_size, label: 'Unique tokens of filtered web text', value: 3600000000000, unit: tokens}
+    - {id: code_size, label: Unique tokens of source code, value: 500000000000, unit: tokens}
+    - {id: curated_size, label: 'Unique tokens of books, papers and worked mathematics', value: 150000000000, unit: tokens}
+    - {id: code_epochs, label: Times the run reads the code, value: 2}
+    - {id: curated_epochs, label: 'Times the run reads the curated text, at the cap', value: 4}
+    - {id: eval_tokens, label: 'Tokens in one evaluation pass, held-out text and benchmarks', value: 10000000, unit: tokens}
+  formulas:
+    - {id: optimal_tokens, label: Tokens at the compute-optimal point, formula: optimal_ratio * params, unit: tokens}
+    - {id: train_tokens, label: Tokens the run trains on, formula: optimal_tokens * overtrain, unit: tokens}
+    - {id: attention_share, label: 'Attention work left out of the operation count, as a share of it', formula: 'seq_len / (ops_per_param_token * hidden)'}
+    - {id: batch_tokens, label: Tokens in one global step, formula: global_seqs * seq_len, unit: tokens}
+    - {id: steps, label: Optimizer steps in the run, formula: train_tokens / batch_tokens, unit: steps}
+    - {id: dp, label: Copies of the model training side by side, formula: 'accelerators / (tp * pp)', unit: copies}
+    - {id: micro, label: Micro-batches each copy runs in one step, formula: global_seqs / dp, unit: micro-batches}
+    - {id: wg_per_chip, label: '16-bit weights and gradients on one accelerator', formula: 'params * wg_bytes / (tp * pp)', unit: bytes}
+    - {id: opt_per_chip, label: Master weights and moments on one accelerator once shared out, formula: params * opt_bytes / accelerators, unit: bytes}
+    - {id: act_per_chip, label: 'Activations one accelerator holds, with nothing recomputed', formula: 'layers * act_coeff * seq_len * hidden / tp', unit: bytes}
+    - {id: interleave_act, label: 'Extra activations in flight because each accelerator holds several slices', formula: 'act_per_chip * fill_slots / (pp * chunks)', unit: bytes}
+    - {id: mem_room, label: Memory left on one accelerator before slices, formula: hbm_bytes - wg_per_chip - opt_per_chip - act_per_chip, unit: bytes, aside: true}
+    - {id: mem_left, label: Memory left on one accelerator, formula: hbm_bytes - wg_per_chip - opt_per_chip - act_per_chip - interleave_act, unit: bytes}
+    - {id: mem_flat, label: 'Memory one accelerator needs with no pipeline', formula: 'params * wg_bytes / tp + opt_per_chip + act_per_chip', unit: bytes, aside: true}
+    - {id: mem_unsharded, label: 'Memory one accelerator needs with the optimizer state kept whole', formula: 'wg_per_chip + params * opt_bytes / (tp * pp) + act_per_chip + interleave_act', unit: bytes, aside: true}
+    - {id: compute_s, label: Time one step spends computing on every accelerator, formula: 'ops_per_param_token * params * batch_tokens / (accelerators * peak_flops * busy_eff)', unit: s}
+    - {id: bubble_s, label: 'Time a step waits while the pipeline fills and drains', formula: 'fill_slots * compute_s / (chunks * micro)', unit: s}
+    - {id: plain_bubble_s, label: 'That wait if each accelerator held one slice of layers', formula: fill_slots * compute_s / micro, unit: s, aside: true}
+    - {id: dp_traffic_s, label: 'Time to move one step''s gradients and weights between copies', formula: 'params * wg_bytes / (tp * pp * net_bw)', unit: s}
+    - {id: hide_s, label: 'Traffic that hides under the last micro-batch''s work', formula: compute_s / micro, unit: s}
+    - {id: exposed_s, label: Traffic between copies that the step waits for, formula: dp_traffic_s - hide_s, unit: s}
+    - {id: send_s, label: 'Time one accelerator spends sending activations between stages a step', formula: 'chunks * micro * 2 * seq_len * hidden * 2 / (tp * net_bw)', unit: s, aside: true}
+    - {id: idle_s, label: 'Time a step is not computing: the wait and the traffic', formula: bubble_s + exposed_s, unit: s, aside: true}
+    - {id: plain_idle_s, label: 'Time not computing if each accelerator held one slice', formula: plain_bubble_s + exposed_s, unit: s, aside: true}
+    - {id: step_s, label: Time of one optimizer step, formula: compute_s + idle_s, unit: s}
+    - {id: mfu, label: Model flops utilisation the layout reaches, formula: busy_eff * compute_s / step_s}
+    - {id: plain_mfu, label: 'Model flops utilisation with one slice per accelerator', formula: 'busy_eff * compute_s / (compute_s + plain_idle_s)', aside: true}
+    - {id: pp8_mfu, label: 'Model flops utilisation with eight stages of five slices', formula: 'busy_eff * compute_s / (compute_s + 7 * compute_s / (chunks * micro * 2) + max(dp_traffic_s / 2 - hide_s / 2, 0))', aside: true}
+    - {id: flat_traffic_s, label: 'Traffic between copies a step with no pipeline', formula: 'params * wg_bytes / (tp * net_bw)', unit: s, aside: true}
+    - {id: flat_exposed_s, label: 'Traffic the step waits for with no pipeline', formula: 'flat_traffic_s - compute_s * accelerators / (tp * global_seqs)', unit: s, aside: true}
+    - {id: flat_mfu, label: Model flops utilisation with no pipeline, formula: 'busy_eff * compute_s / (compute_s + flat_exposed_s)', aside: true}
+    - {id: ideal_days, label: 'Days of training at that utilisation, nothing lost', formula: steps * step_s / DAY, unit: days}
+    - {id: optimal_days, label: Days to train only to the compute-optimal point, formula: ideal_days / overtrain, unit: days, aside: true}
+    - {id: rewind_days, label: Days the rewinds throw away, formula: rewinds * ckpt_interval_s / DAY, unit: days}
+    - {id: wall_days, label: 'Days the run takes, failures and rewinds counted', formula: ideal_days / platform_goodput + rewind_days, unit: days}
+    - {id: run_cost, label: 'Cost of the run, spares and the evaluation machine included', formula: '(accelerators + spare_accels + tp) * wall_days * DAY / HOUR * price', unit: dollars}
+    - {id: point_cost, label: What one point of utilisation is worth over the run, formula: run_cost * 0.01 / mfu, unit: dollars}
+    - {id: plain_extra_cost, label: Extra cost of the run with one slice per accelerator, formula: '(accelerators + spare_accels + tp) * price * ideal_days * (mfu - plain_mfu) / plain_mfu / platform_goodput * DAY / HOUR', unit: dollars, aside: true}
+    - {id: overtrain_extra, label: Cost of training past the compute-optimal point, formula: run_cost - run_cost / overtrain, unit: dollars, aside: true}
+    - {id: skipped_tokens, label: Tokens left out by the rewinds, formula: rewinds * skip_batches * batch_tokens, unit: tokens}
+    - {id: code_tokens, label: Tokens drawn from code, formula: code_size * code_epochs, unit: tokens}
+    - {id: curated_tokens, label: Tokens drawn from curated text, formula: curated_size * curated_epochs, unit: tokens}
+    - {id: web_tokens, label: 'Tokens drawn from the web, the rest of the run', formula: train_tokens - code_tokens - curated_tokens, unit: tokens}
+    - {id: web_epochs, label: Times the run reads the web text, formula: web_tokens / web_size}
+    - {id: web_per_batch, label: Web sequences in each global batch, formula: web_tokens * global_seqs / train_tokens, unit: sequences}
+    - {id: code_per_batch, label: Code sequences in each global batch, formula: code_tokens * global_seqs / train_tokens, unit: sequences, aside: true}
+    - {id: curated_per_batch, label: Curated sequences in each global batch, formula: curated_tokens * global_seqs / train_tokens, unit: sequences, aside: true}
+    - {id: eval_s, label: 'One evaluation pass on one machine, counted at a training step''s cost a token', formula: 'eval_tokens * ops_per_param_token * params / (tp * peak_flops * busy_eff)', unit: s}
+rubric:
+  strong:
+    - Sets the tokens from a compute-optimal ratio and says why the run goes past it, then works out days and dollars at a stated model flops utilisation and prices one point of it
+    - Chooses the layout by sums, memory per accelerator, traffic between copies against the time it can hide under, and the idle share of the pipeline from its micro-batch count
+    - Counts weights, gradients, optimizer state and activations on one accelerator and decides recomputation from that sum rather than by habit
+    - Watches loss, gradient norm and update size against recent baselines and answers with a ladder of skipping an update, going back to a save with the data left out, and lowering the rate
+    - Draws every batch as a pure function of the mixture, the seed and the batch number, so restarts, rewinds and skips are exact, and records what was skipped
+    - Sizes the mixture by tokens and epochs per source, caps repeats of small sources, and evaluates saved checkpoints on a schedule apart from the run
+  weak:
+    - Gives days or accelerators with no utilisation, or a utilisation with no way to measure it
+    - Picks a layout by name with no memory or traffic sum behind it
+    - Sizes memory by the weights alone, or recomputes every activation without checking it is needed
+    - Restarts from the last save after a spike with the same data, so the same batch triggers it again
+    - Mixes sources by file order or weights alone, with no count of how often a small source repeats
+    - Evaluates only at the end, so a run going wrong is found weeks late
+commonMistakes:
+  - Planning the run by accelerators and weeks without the operations count and a stated utilisation
+  - Splitting layers across machines over the network, where each layer's traffic is far too large for it
+  - Using a long pipeline with few micro-batches, so a large share of every step is spent waiting
+  - Rewinding after a spike but feeding the same batches again, so the spike comes back
+  - Letting each rank decide alone whether to skip an update, so copies drift apart
+  - Repeating a small source many times because its weight looked modest
+vocabulary: [model flops utilisation, compute-optimal ratio, tensor parallelism, pipeline parallelism, sharded data parallelism, micro-batch, pipeline bubble, interleaved pipeline stages, activation recomputation, gradient norm, update-to-weight ratio, loss spike, data mixture, epochs over a source, deterministic sampler, evaluation checkpoint]

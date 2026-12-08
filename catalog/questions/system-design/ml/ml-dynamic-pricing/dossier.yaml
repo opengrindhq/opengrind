@@ -1,0 +1,225 @@
+schema: 1
+scale:
+  - 'About {{riders_per_day}} ask for a quote on a usual day, about {{quotes_per_rider}} each: {{quote_qps}} on average and {{peak_quote_qps}} at peak.'
+  - 'Each quote scores a grid of {{candidate_prices}}, so about {{scores_per_sec}} at peak. A quote must be back within {{quote_budget}} inside our servers.'
+  - 'The planned path is {{online_ms}}, leaving {{headroom_ms}} for the network and the slow tail.'
+  - 'About {{book_pct}} of quotes book and {{complete_pct}} of bookings complete. Refunds and disputes settle in {{refund_days}}.'
+  - 'An average zone and slot holds only {{quotes_per_cell}}, so demand is thin.'
+  - 'Fares come to about {{revenue_cents_per_day}} before refunds.'
+clarifications:
+  - question: What should go up if this works?
+    answer: 'Net revenue per request, from completed trips after refunds, without losing riders or making pickups slow.'
+  - question: Is the price shown a promise?
+    answer: 'Yes. The price shown is the price charged, to the cent, for a short validity.'
+  - question: Who owns the rules around the price?
+    answer: 'A pricing team owns the base fare table, a cap, a floor and fairness rules. No price may rise because of who the rider is.'
+  - question: What runs today?
+    answer: 'The base fare times a multiplier from the zone ratio of demand to free drivers. Assume nothing better exists.'
+  - question: How big is it and how fast must a quote come back?
+    answer: 'About {{riders_per_day}} ask on a usual day, about {{quotes_per_rider}} each, and a quote must be back within {{quote_budget}} inside our servers.'
+  - question: What does one request look like in the data?
+    answer: 'A zone, a time, a trip and a price from a set of possible prices. Each request is quoted one price.'
+    figures: [ladder:request]
+  - question: What do the old logs look like?
+    answer: 'The old rules set the price for each request, and the logs hold that price and what the rider did.'
+    figures: [tangle:hours]
+  - question: Do riders in one zone share drivers?
+    answer: 'Yes. Riders in a zone draw on the same free drivers, so what one pays can change what another finds.'
+    figures: [blocks:shared]
+  - question: Can we run price experiments on real riders?
+    answer: 'Yes, within a loss budget and under the caps, for as long as you need.'
+  - question: What is out of scope?
+    answer: 'Payment processing, driver pay, dispatch and matching, and tax. Assume they exist and say where you call them.'
+approaches:
+  - id: base-table
+    name: Base fare times a table
+    idea: 'Multiply the base fare by a number looked up from the zone ratio of demand to free drivers, capped.'
+    keyInsight: 'A real baseline that needs no training. It is the fallback and the bar every model must beat in an experiment.'
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: price-model
+    name: One model that outputs the price
+    idea: 'Train a model on past quotes to output the price that earns the most.'
+    keyInsight: 'It confuses the old rules choices with demand, has no place for exact cents and caps, and cannot be steered without retraining.'
+    commonMistakes:
+      - Never asking why a price was set in the logs
+  - id: forecast-chances-optimizer
+    name: Forecast, conversion model, optimizer and guardrails
+    idea: 'A demand forecast pools thin zones. A tree model predicts the chance of booking and of completion at each price, with the chance falling as price rises. An optimizer scores a small grid with one score and picks the best. Guardrails in the pricing service round to whole cents, cap, floor and limit the step, and a stored quote is committed before the reply. A small randomized price slice with logged chances teaches the curve. Tests alternate zone and time blocks.'
+    keyInsight: 'The label follows from the goal, the curve needs randomized prices, and money rules belong to a service that checks every price.'
+    strong: true
+    commonMistakes:
+      - Tuning the pickup delay weight from offline metrics instead of an experiment
+      - Skipping the fallback to the base table
+wrongApproaches:
+  - id: logs-as-is
+    idea: 'Fit how bookings change with price directly on the old logs.'
+    whyWrong: 'The old rules raised the price when demand was already high, so price and bookings rose together. The fit reads that a higher price brings more bookings and pushes prices up everywhere.'
+    counterexample: 'In a quiet hour, a few of twenty book at the base price. In a busy hour, over half of twenty book at a higher price. A fit says the high price caused the bookings.'
+    probe: 'Why were the high prices in your logs high in the first place, and what does that do to the line you fit?'
+    figures: [tangle]
+  - id: booking-rate
+    idea: 'Train on whether the rider books, and choose the price with the highest booking rate.'
+    whyWrong: 'A cheap price books the most and then cancels, or leaves a rider waiting when drivers are short. It also ignores what the price pays.'
+    counterexample: 'A very low price books nearly everyone in a zone with few drivers. Many trips never complete and revenue falls.'
+    probe: 'If a price books almost everyone, what happens to the trips and to revenue?'
+    figures: [ladder]
+  - id: model-sets-price
+    idea: 'Charge whatever price the model outputs.'
+    whyWrong: 'One bad feature, such as a supply count read as zero, prices a zone at nonsense for every rider, and nothing stops it. The model is also retrained often while money rules must stay fixed.'
+    counterexample: 'A feature store timeout turns free drivers into zero. The model prices a zone many times the base fare for hours.'
+    probe: 'A feature is wrong for ten minutes. What stands between that and the rider?'
+    figures: [guardrails]
+  - id: float-money
+    idea: 'Let the model and every service handle the price as a decimal number.'
+    whyWrong: 'Different services round differently, so the price shown and the price charged can differ by a cent, which is a billing fault for every rider it hits.'
+    counterexample: 'The app shows one amount and the charge service rounds the same number the other way, so the rider is charged a cent more than quoted.'
+    probe: 'Two services each round the price. How do you know the rider is charged exactly what they saw?'
+    figures: [guardrails]
+  - id: split-by-rider
+    idea: 'Test a new pricing design by giving it to a random half of riders.'
+    whyWrong: 'Riders in a zone share the same drivers. What one arm does changes what the other arm finds, so the difference is blurred or lost.'
+    counterexample: 'A higher price lowers bookings in one arm, which frees drivers for the other arm, so that arm looks better than it would in a real launch.'
+    probe: 'Two riders in one zone are in different arms. Who gets the nearest driver?'
+    figures: [blocks]
+  - id: wait-for-refunds
+    idea: 'Train only once refunds have settled, so every label is exact.'
+    whyWrong: 'The model then always learns from data that is two weeks old, and misses an event as it happens. Most of the label is known long before refunds.'
+    counterexample: 'A big event ends on Saturday. A model that waits for refunds learns its effect two weeks later.'
+    probe: 'What do you know about a quote an hour after the trip ends, and what do you still not know?'
+    figures: [labelparts]
+hints:
+  - level: 1
+    text: 'Before the model, what exactly counts as a good quote?'
+    when: 'They pick a model without saying what the label is.'
+  - level: 2
+    text: 'In the old logs, why was each price what it was?'
+    when: 'They fit the demand curve directly on the logs.'
+  - level: 3
+    text: 'What would you need to see to learn what a different price would have done?'
+    when: 'They see the logs are tangled but have no way to learn from them.'
+  - level: 4
+    text: 'Who checks the number before a rider is charged, and what do they check?'
+    when: 'They let the model output the final price.'
+  - level: 5
+    text: 'Riders in a zone share drivers. What does that do to your test?'
+    when: 'They split a pricing test by rider.'
+deepDives:
+  - question: 'The logs show one price for each request. How do you learn what a different price would have done?'
+    goodAnswer: 'Names the tangle: the old rules set high prices when demand was already high, so a fit reads that higher prices raise bookings. Rejects a rule-based correction as a guess. Runs a small randomized price slice, a random multiplier in a narrow band, logs the chance of each draw, and weights those rows by the inverse of that chance (inverse propensity weights), capped, with the effective sample size reported. Keeps held-out markets. Knows the limits: it costs fares, it is narrow, the cap makes draws one-sided, and it must run continuously.'
+    push: 'The cap binds in a busy zone for several hours. What do your logs say about prices above it?'
+    figures: [ladder, tangle]
+  - question: 'Refunds settle weeks after the trip. How does the label work?'
+    goodAnswer: 'Splits the label by delay: booking trains when the quote validity ends, completion once trips finish on booked rows, and net revenue after refunds only for final evaluation. The score multiplies the two chances once. Treats trips in progress as censored, groups repeated quotes by trip intent, and compares predicted with settled net revenue by price band to see whether refunds favour lower prices.'
+    push: 'Settled net revenue comes in lower than predicted for the highest price band only. What do you change?'
+    figures: [labelparts, pipeline]
+  - question: 'How does the model choose a price, and why not something simpler?'
+    goodAnswer: 'Starts from the base fare table as baseline and fallback, and a logistic curve for each zone as a simple model. Chooses gradient-boosted trees for the booking and completion chances, with a monotone constraint so the booking chance never rises with price, and an optimizer over a small grid using the one score with a delay penalty. Uses a demand forecast because zone and slot cells are thin. Names the bandit as a later step. Checks calibration by price band on a later day, since slice rows are weighted in training. For the push, checks how many slice rows sit near the top of the grid in that zone and their effective sample size, since a curve resting on few rows can be flat by accident. Lets the cap, the step limit and the share at the cap hold prices while the slice collects more.'
+    push: 'In one zone the optimizer picks the top of the grid in every slot for a whole evening, and bookings there hold up. What do you look at before you believe that price?'
+    figures: [heads, forecast]
+  - question: 'What stops a bad price before a rider sees it, and how do you keep cents exact?'
+    goodAnswer: 'Keeps money as integer cents in the pricing service with one rounding rule, not in the model. Applies a cap, a floor from the base table, a step limit from the last slot and a sanity check against the baseline, with a fallback to the table. Stores the quote with its id and versions in a durable ledger before the reply, so a retry returns the same quote and quoted equals charged. If the ledger cannot commit, returns a retryable failure. Adds a circuit breaker per zone and guardrails on the share at the cap. For a supply count stuck at zero, knows the table and the sanity check read the same count. The step limit holds the price near the last slot, while a range check marks the feature missing and the table uses the zone''s last good ratio.'
+    push: 'The supply feature reads as zero for ten minutes in one zone. Walk me through the first minute of what a rider sees.'
+    figures: [guardrails]
+  - question: 'How do you test a new pricing design when riders share drivers?'
+    goodAnswer: 'Splits by zone and time block, a switchback test, not by rider, because spillover through shared drivers blurs the arms. Shuffles block order for each zone, groups neighbouring zones, drops the start of each block, and keeps held markets for slow effects. Runs two weeks, reads the final net revenue after refunds later, and sets guardrails and early stops: a breach, any quoted versus charged mismatch, or falling completion.'
+    push: 'A block is two hours but riders take longer than that to learn prices are high at five. What does your test miss, and how would you see it?'
+    figures: [blocks]
+followUps:
+  - question: 'A big event ends and demand drops in one zone within minutes. What happens first?'
+    goodAnswer: 'The fresh demand counts and supply move in minutes, so the model sees it. The forecast is refreshed each slot. Calibration for each price band and the share at the cap show whether the model is slow, and a retrain can start early.'
+  - question: 'The pricing team wants to weigh pickup delay more. Where does that go?'
+    goodAnswer: 'It is a weight in the score, a product setting, so it changes without retraining, but it needs a shadow run and an experiment because it changes prices across the market.'
+  - question: 'What is different for hotel rooms or seats?'
+    goodAnswer: 'Free inventory replaces free drivers, the use date is far away so the forecast reaches further, and a price can be changed many times before use, so the quote and its validity matter more.'
+  - question: 'How often do you retrain, and why not continuously?'
+    goodAnswer: 'The chances daily, the forecast every slot. Continuous retraining lets a bad update reach every rider fast, so it waits until the shadow run, ramp and guardrails are trusted.'
+  - question: 'What breaks first as the market grows?'
+    goodAnswer: 'Thin zones and the size of the slice, not compute. Scoring is cheap at the numbers given. Forecast pooling and the loss budget for the slice need more attention.'
+rubric:
+  - dimension: framing
+    strong: 'Asks what the business wants to move, and turns it into a booking chance and a completion chance for each price, with an optimizer, guardrails and a score written once. Rejects booking rate and revenue per sale for a reason.'
+    weak: 'Names a model first. Optimizes the booking rate or revenue per sale, or lets the model output the final price.'
+  - dimension: dataAndFeatures
+    strong: 'Logs the quote with its price in cents, served features and any random draw, joins outcomes by quote id, groups repeats by trip intent, and splits the label by delay. Logs features as served and checks them daily against a fresh computation.'
+    weak: 'Lists features with no freshness. Rebuilds features later from tables. Waits for refunds for every row or ignores the delay.'
+  - dimension: modelChoice
+    strong: 'Starts from the base fare table, compares a logistic curve, chooses constrained trees with a forecast and an optimizer, and explains the choice by thin data, interactions and the deadline. Checks calibration by price band on a later day, since slice rows are weighted in training.'
+    weak: 'Names a model from memory. Fits the demand curve on past logs and concludes that higher prices raise bookings.'
+  - dimension: evaluation
+    strong: 'Knows the logs show one price for each request and fixes it with a small randomized slice with logged chances used as weights. Separates a routine refresh from a new design, tests by zone and time block, and sets guardrails and early stops.'
+    weak: 'Judges by offline accuracy, trusts the logs as if every price had been tried, or splits the test by rider.'
+  - dimension: servingAndMonitoring
+    strong: 'Keeps money as integer cents with caps, floors, a step limit and a sanity check, stores the quote before the reply, falls back to the base table, and watches calibration by price band, share at the cap and forecast error.'
+    weak: 'No fallback, no cap or exact cents, no plan for drift or for a missing feature.'
+  - dimension: communication
+    strong: 'Leads from goal to label to data, model, guardrails and test, and keeps the board and the talk in step.'
+    weak: 'A long monologue, or a jump from model to launch with no label, guardrails or test.'
+neverReveal:
+  - monotone
+  - price elasticity
+  - switchback
+  - circuit breaker
+  - inverse propensity
+  - randomized price slice
+safeWords:
+  - {for: monotone, say: a curve that only ever falls or stays level as the price rises}
+  - {for: price elasticity, say: how much bookings change when the price changes}
+  - {for: switchback, say: a test that alternates designs over blocks of time}
+  - {for: circuit breaker, say: a switch that moves a zone to the safe table}
+  - {for: inverse propensity, say: weights that count a rare draw more}
+  - {for: randomized price slice, say: a small share of quotes priced by a coin inside a narrow band}
+interviewerNotes: >-
+  Most candidates jump to a model that outputs a price. Let them, and see whether they come back to the label and to what the logs can show. About six minutes for framing, nine for data and labels, ten for the model and the system, and eleven for the deep dive, where this problem is hardest: what the logs cannot show, the cent-exact guardrails and a test with shared drivers. Keep about six minutes for evaluation and monitoring. The strongest signals are a label that rejects bookings alone, a randomized slice with logged chances, integer cents with guardrails and a stored quote, and a test that is not split by rider. Push on whichever of those they skip. Do not drill on tree details past the constraint on price.
+teaching:
+  intuition: >-
+    Start from the goal. The business wants more net revenue, so a price worked if the rider booked and the trip completed. Then notice that the logs hold one price for each request, and that price was set by the old rules when demand was already high, so a curve read from them is upside down. A small share of prices set by a coin repairs that. Everything after is about care: the model only predicts, an optimizer chooses, a service checks every price in whole cents, and a test must allow for drivers that riders share.
+  prerequisites:
+    - What a label and a training example are
+    - What calibration means for a probability
+    - The difference between offline evaluation and an experiment
+    - Why a price that was not chosen at random cannot show cause and effect
+  analogies:
+    - A shop that only ever sets one price a day learns nothing about other prices. A coin that sometimes sets a slightly different price lets it learn.
+    - A cashier who can type any number still has a till that refuses an impossible amount. That is the guardrail layer.
+  lesson:
+    - ask: 'A rider asks the app for a quote. What does each part do with it today, and what does the business want to move?'
+      goal: 'Follows the quote from the app to the pricing API, which reads the zone''s demand and free drivers and quotes the base fare times a table multiplier, the baseline any model must beat and the fallback, then says the goal is net revenue after refunds, so a success is a booked and completed trip, not a booking alone.'
+      figures: [diagram:start]
+    - ask: 'Every quote is saved, and the app says what the rider did. Here is one request that could be quoted at several prices. What would the logs tell you?'
+      goal: 'Saves each quote with its price, zone, time and base fare, logs what the rider did next, and says the logs hold a reaction only to the one price shown.'
+      figures: [diagram:logs, ladder:request]
+    - ask: 'How do the logs become examples a model can learn from?'
+      goal: 'Joins outcomes to each quote by its id, with the features as served rather than rebuilt later, so training sees what serving saw, and groups repeated quotes of one trip by its intent id so one rider''s retries do not count as many riders.'
+      figures: [diagram:data, pipeline]
+    - ask: 'In the old logs, why was each price what it was, and what does that do to a curve fitted on them?'
+      goal: 'Explains that high prices came with high demand, so the fit reads the wrong direction, and proposes a small share of prices set by a coin inside a narrow band, keyed by trip intent and slot so a refresh cannot fish for a low draw, with each draw''s chance saved in the quote and used as a weight.'
+      figures: [diagram:coin, ladder, tangle, example]
+    - ask: 'An average zone and slot sees only a handful of quotes. Where does the model get fresh demand from?'
+      goal: 'Counts events within minutes into the feature store, and adds a forecast of the next slots that borrows evidence from the zone''s recent slots, its neighbours and longer history, because one cell is too thin to read alone.'
+      figures: [diagram:read, forecast]
+    - ask: 'What should the model predict, and how do predictions become one price?'
+      goal: 'Predicts the chance of booking and of completion at each price on a small grid, multiplies them into one score with a pickup delay penalty, and lets a separate optimizer pick the best, so the money rules and the weight can change without retraining.'
+      figures: [diagram:price, heads]
+    - ask: 'What stands between the optimizer and the rider, and how do you keep money exact?'
+      goal: 'Rounds to whole cents with one rule in the pricing service, caps, floors and limits the step from the last slot, falls back to the table, and saves the quote with its versions before the reply, so a failed save shows nothing and a retry returns the stored cents, which keeps quoted equal to charged.'
+      figures: [diagram:check, guardrails, tablezone, commit]
+    - ask: 'Refunds settle weeks later. What waits for them and what does not?'
+      goal: 'Trains booking and completion as soon as each is known, so the model learns from today, and uses net revenue after refunds only for final evaluation.'
+      figures: [diagram:learn, labelparts]
+    - ask: 'Walk one quote through every part, then one day of learning.'
+      goal: 'Walks both flows and says where the two halves meet: the quote ledger, the event log, the feature store and the model registry.'
+      figures: [diagram:learn, serve, learn]
+    - ask: 'Riders in a zone share drivers. How do you test a new pricing design?'
+      goal: 'Alternates designs over zone and time blocks, not riders, because one arm''s prices free or take drivers the other arm finds, with held markets and early stops.'
+      figures: [diagram:price, blocks]
+    - ask: 'A month from now, what has quietly gone wrong, and how would you see it?'
+      goal: 'Names demand shifts and the loop with our own prices, and the metrics that show them.'
+      figures: [diagram:learn]
+  practiceVariants:
+    - change: 'Price hotel rooms for a date months away.'
+      teaches: 'Inventory replaces drivers, the forecast reaches further, and a price can change many times before use.'
+    - change: 'The pricing team asks for different prices for loyal riders.'
+      teaches: 'A fairness rule becomes a hard constraint and a guardrail check, not a feature.'
+    - change: 'Prices must be shown to many riders at once, as on a screen of seats.'
+      teaches: 'Interference moves from drivers to shared inventory, and a quote is held for many viewers.'

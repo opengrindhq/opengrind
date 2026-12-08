@@ -1,0 +1,196 @@
+schema: 1
+scale:
+  - 'About {{users}} have linked accounts, with {{history_months}} of history each. Transactions arrive at {{txn_qps}} on average and {{peak_txn_qps}} at peak.'
+  - 'A history holds {{history_txns}}. With no grouping that means {{all_pairs}} to compare, and inside merchant groups {{grouped_pairs}}, a saving of {{pair_ratio}}.'
+  - 'A full rescan inside groups needs {{cores_grouped}} in {{batch_window_hours}}. Refreshing one group on a new charge takes {{incr_ms}}, which is {{incr_cores_peak}} at peak.'
+  - 'Each day {{new_series_per_day}} are shown and {{labels_per_day}} are answered. The next-charge label for a monthly series is final after {{hit_label_wait}}.'
+clarifications:
+  - question: What does the app do with the result?
+    answer: It warns people about charges due in a few days and totals their fixed monthly costs.
+  - question: How many people and how much history?
+    answer: About {{users}} have linked accounts, each with {{history_months}} of history.
+  - question: How fast must it react?
+    answer: A new transaction should update the list within about a second. Warnings run daily, and the list is read within {{latency_budget}}.
+  - question: What do we have for labels?
+    answer: People can confirm or dismiss a detected charge. A team can also annotate whole histories for a sample of people.
+    figures: [case:events]
+  - question: Is there a merchant list?
+    answer: No. Only raw bank descriptors and a small alias table you may grow.
+    figures: [names:raw]
+  - question: Which charges count?
+    answer: Fixed-schedule charges such as rent, subscriptions, memberships and loans. A variable bill counts when its dates are regular and its amount stays in a band.
+  - question: What does sensitivity mean?
+    answer: A setting, per person or a default, that trades fewer false warnings against fewer missed charges.
+    figures: [threshold:scores]
+  - question: What is left out?
+    answer: Payment execution, budgeting advice, how banks are connected, and finding income.
+approaches:
+  - id: three-similar
+    name: Any three similar charges
+    idea: Flag a group of at least three charges with similar gaps and amounts.
+    keyInsight: A fair first rule and the fallback, but it flags habits such as a weekly coffee, and it cannot weigh a late day against a changed amount.
+  - id: compare-all
+    name: Compare every pair of transactions
+    idea: For each person, compare all transactions with each other to find regular gaps.
+    keyInsight: At the sizes given it costs thousands of cores for a rescan, and it still does not know which charges belong to one merchant.
+  - id: grouped-scored
+    name: Clean and group, find a period, score each candidate
+    idea: Map raw names to merchants, look for a weekly, monthly or yearly period inside each group with tolerance, and score each candidate with a model that predicts a real series and a next charge in its window. A cut on the score sets sensitivity, and the rule that fired explains it.
+    keyInsight: The sum forces grouping first, the label follows the goal, and the split label trains without waiting for dates.
+    strong: true
+wrongApproaches:
+  - id: similar-gaps-label
+    idea: Call any group of three charges with similar gaps a positive example.
+    whyWrong: It labels habits as subscriptions, so the model learns to warn about a coffee shop. It also teaches the model what the rule already did.
+    counterexample: A coffee shop visited every Friday has regular gaps and similar amounts, yet nobody wants a warning about it.
+    probe: A person buys coffee every Friday. What does your label say about it, and what should it say?
+    figures: [labels]
+  - id: compare-every-pair
+    idea: Compare every pair of a persons transactions to find repeats.
+    whyWrong: The comparisons grow with the square of the history, and most pairs belong to different merchants.
+    counterexample: At the sizes given, a full rescan with no grouping needs thousands of cores in the window.
+    probe: How many comparisons does one history need, and what would a rescan of everyone cost?
+    figures: [cores]
+  - id: wait-for-all-labels
+    idea: Hold all training until each example has its next charge.
+    whyWrong: Most of the label is known once a person answers, so waiting leaves the model without feedback for over a month.
+    counterexample: A series confirmed today has a next charge a month away, and nothing trains on it until then.
+    probe: A person confirms a series today. When can your model first learn from that?
+    figures: [case]
+  - id: answers-only
+    idea: Train on the confirmations and dismissals the app has collected.
+    whyWrong: Only series the old detector showed are answered, so the model learns the old cut and never meets what lay just below it.
+    counterexample: A real series sitting just under the old cut is never shown, never answered, and never learned.
+    probe: Which series can never appear in your training data, and why?
+    figures: [selection]
+  - id: slider-without-score
+    idea: Offer a sensitivity slider that moves a rule tolerance.
+    whyWrong: Nothing says what a position means, so people cannot trust it and the team cannot check it.
+    counterexample: Moving the slider up changes the total, but nobody can say how many warnings were right.
+    probe: What does the slider position mean, and how would you check it against what happened?
+hints:
+  - level: 1
+    text: Before any method, what exactly counts as a positive example?
+    when: They name a method without saying what a positive is.
+  - level: 2
+    text: How many comparisons does one history need if you compare everything with everything?
+    when: They compare all transactions with each other.
+  - level: 3
+    text: What could shrink the set before you compare anything?
+    when: They see the cost but have no way around it.
+  - level: 4
+    text: Which part of the label is known the moment a person answers, and which part has to wait?
+    when: They wait for all outcomes before training.
+  - level: 5
+    text: Your logs only hold series the old detector chose to show. What does that do to a new model?
+    when: They trust answers or offline results without question.
+deepDives:
+  - question: Why is your label the right one, and when can you write each part of it?
+    goodAnswer: Rejects any group of similar charges as the label because it catches habits. Uses a series label that is confirmed or judged by an annotator, and a separate next-charge label. The series part trains as soon as it is answered, and the next-charge part waits for the due date plus grace. Names selection in the answers and fixes it with a randomized slice below the cut, with logged chances used as weights, plus randomly chosen annotated histories. Names noise from cancelled series and annotator disagreement.
+    push: A real series sits just under the cut the old detector used, and nobody has ever seen it. How could your model ever learn about it?
+    figures: [case, labels, selection, example]
+  - question: How do you choose the scorer, and what does it predict?
+    goodAnswer: Starts from rules as baseline and fallback, then logistic regression, then gradient-boosted trees because the data is small and tabular and short histories have missing values. Two outputs, a real series and a next charge in its window, multiplied into one score. Both are probabilities, so nothing needs scaling. Corrects the score on natural-rate annotated histories, since the training mix is not the natural rate, by period type. Shows the sum that scoring is cheap, so the choice is about quality and explanation. For a merchant never seen, the trees lean on the gap features and weak merchant features, so the score stays low until people answer or the merchant is annotated; the share of unseen merchants among missed annotated series is the number to watch.
+    push: 'A new streaming brand launches, and many people have a short run of monthly charges from it. Your trees have never seen the merchant. What score do those series get, and what would you look at?'
+    figures: [heads, stages, serve]
+  - question: How do messy names and drifting amounts become one series?
+    goodAnswer: Fuzzy match alone merges different merchants that share a prefix, an alias table alone misses new names. Uses aliases first, a learned match above a high bar for the rest, and counts unmatched names. Searches weekly, monthly and yearly periods with a tolerance for late days and an amount band that re-centres after one lasting step. Names two merchants behind one descriptor and a price rise read as a new series.
+    push: A payment processor appears as one descriptor on charges from many different merchants. What happens to your groups?
+    figures: [names, stages]
+  - question: How do you set the point where a warning starts?
+    goodAnswer: Prices a false warning against a missed charge, and warns above a cut on the score. The person moves the cut and the default is the lowest cut that keeps warned precision above a floor. The score is checked against what happened and corrected by period type. The total uses the same score and cut. After a price rise for everyone, the next charges land outside the amount band, so warned charges miss and the next-charge chance falls; the band re-centres once the step persists, calibration is read by drift slice, and the cut is left alone, since the costs did not change.
+    push: 'A large streaming service raises its price for everyone on the same day. Over the next week, what happens to the warnings and the monthly total, and what do you change?'
+    figures: [threshold, heads]
+followUps:
+  - question: A new person has only a few weeks of history. What do they see?
+    goodAnswer: Mostly series from merchants that recur across many people, scored with missing history flagged. A cautious default cut, and the list grows as charges arrive.
+  - question: A big merchant changes how its name appears on statements. What happens?
+    goodAnswer: The share of unmatched transactions jumps, so the daily check fires. Add the new alias, and groups that split are merged again from the log.
+  - question: Dismissals rise after a model refresh. What do you do?
+    goodAnswer: Check the shadow comparison and slices, roll back to the previous model, and look at which period type or drift slice moved.
+  - question: How often do you retrain, and why not continuously?
+    goodAnswer: Weekly, with the alias table daily. The series label is final at once and the date label waits, so a week is simple and safe, and continuous training adds the risk of a bad update reaching everyone.
+  - question: What breaks first as people and history grow?
+    goodAnswer: The period search in large groups, then the storage of served features. Cap group size, cache the unchanged groups, and refresh only the group of the new charge.
+rubric:
+  - dimension: framing
+    strong: Asks what the app does with the result, turns the goal into a series label with a reason, and rejects any run of similar charges. Names metrics offline, in an experiment and as guardrails.
+    weak: Names a clustering method first. Uses accuracy or a count of found series without asking what success is.
+  - dimension: dataAndFeatures
+    strong: Logs the series with its served features under a series id, builds examples from that log, and checks a sample against a fresh computation. Splits the label so only the date part waits. Names selection, noise and delay in the labels, and why an unanswered candidate is not a negative.
+    weak: Lists features with no source or freshness. Rebuilds features later from tables. Waits for every label before training.
+  - dimension: modelChoice
+    strong: Starts from rules as baseline and fallback, shows the sum that makes grouping first necessary, and picks trees over simpler models for a reason tied to small tabular data. Two outputs become one score.
+    weak: Names a model from memory. Compares every pair. Gives no reason a model beats the rules.
+  - dimension: evaluation
+    strong: Judges offline on independent annotated histories, held out by person and scored as of a later month, reported by period type and drift slice, with unjudged candidates kept apart. Gates a refresh differently from a new design, and splits an experiment by person. Knows the logs only show what the old detector chose.
+    weak: Trusts answers as if every candidate was shown. Judges by one offline average. Experiments split by transaction.
+  - dimension: servingAndMonitoring
+    strong: Keeps the read inside the budget by serving stored lists, updates the group of a new charge only, falls back to rules, and watches unmatched names, dismissals and calibration with a cadence for each. Sets sensitivity as a cut on a checked score.
+    weak: Treats the model as finished once trained. A slider with no score behind it. No plan for drift or a broken alias table.
+  - dimension: communication
+    strong: Leads from the goal to the label, the sum, the stages, the score and the cut, and checks assumptions as each choice depends on one.
+    weak: Jumps between methods, or cannot say why the score and the rule that fired can differ.
+neverReveal:
+  - merchant normalization
+  - interval clustering
+  - calibrated threshold
+  - annotated sample
+  - shadow scoring
+safeWords:
+  - {for: merchant normalization, say: turning messy bank names into one merchant}
+  - {for: interval clustering, say: grouping charges by the gaps between them}
+  - {for: calibrated threshold, say: a cut on a score that matches what happened}
+  - {for: annotated sample, say: whole histories judged by hand}
+  - {for: shadow scoring, say: running a candidate beside the live one without showing it}
+interviewerNotes: >-
+  Most candidates start with a method. Let them, and see whether they come back to what a positive example is. Spend about six minutes on framing, about nine on data and labels, about ten on the model and the stages, about eleven on the deep dive, and the last six on evaluation and monitoring. Strong signals are the sum that forces grouping first, the split label, logging features as served, and knowing that answers only cover what the old detector showed. Push on whichever they skip. A clear reason for the model beats a named method. Weak answers stop at training, so leave time for drift.
+teaching:
+  intuition: >-
+    Start from the goal. People want fewer surprises and a total they trust, so a wrong warning costs more than a missed one. A positive is a real recurring charge, not a habit. Then do the sum: comparing every pair in one history is hundreds of thousands of comparisons, but inside a merchant group it is a few thousand, so names are cleaned first. A label that waits a month need not hold back training, because the series part is known when it is answered. Finally, remember that answers only exist for what the old detector showed.
+  prerequisites:
+    - What a label and a training example are
+    - The difference between offline evaluation and an experiment
+    - What a probability score and a threshold are
+    - Why a later value can leak into an earlier example
+  analogies:
+    - A tailor who only hears from customers who bought a suit never learns about the people who walked out.
+    - A mail sorter who first puts letters by street, then checks each street, never compares every letter with every other.
+  lesson:
+    - ask: A person opens their list of recurring charges. Follow that read box by box. What comes back, and what should one entry on it be?
+      goal: Follows the read from the app through the API to the series store, which answers within the read budget because the list is stored ahead and the read never waits for detection, and says one entry is a real recurring charge, not any run of similar charges.
+      figures: [diagram:start]
+    - ask: Four candidates sit on that list. Which are positives, and when could each part of the label be written?
+      goal: Calls a habit a negative because only a person's or an annotator's judgement tells it apart, and says the series part is final once answered while only the next-charge part waits for its date plus grace.
+      figures: [diagram:answers, labels, case]
+    - ask: How do the logs become examples a model can learn from?
+      goal: Keeps each series as shown, with its score, rule and features as served, joins each answer to it by series id, and keeps a later dismissal as a new example instead of rewriting the old one, so training sees what the person saw.
+      figures: [diagram:data, pipeline, example, cancel]
+    - ask: How many comparisons does one history need, and what would a rescan of everyone cost?
+      goal: Works out the pairs with and without grouping, and says names must be cleaned first, because comparing only inside a merchant group cuts the work by that ratio.
+      figures: [diagram:clean, cores]
+    - ask: What stages take one history down to a short list, and when does a warning go out?
+      goal: Names clean and group, period search with tolerance, a loose gate, scoring and display rules, with a size for each, and a daily job that warns from the stored series.
+      figures: [diagram:detect, stages]
+    - ask: What should the scorer predict, how does a person move the sensitivity, and what does the list show when the scorer is down?
+      goal: Predicts two chances and multiplies them into one score, sets the cut by pricing a false warning against a missed charge, uses the same cut for warnings and the total, and falls back to the rule that fired when the scorer does not answer.
+      figures: [diagram:score, heads, threshold, read]
+    - ask: Three descriptors look alike, and a plan's price goes up. Which charges belong to one series?
+      goal: Uses an alias table first and a learned match above a high bar, grows the table from matches people accept, does not merge on a shared prefix, and re-centres the amount band only once a price step persists.
+      figures: [diagram:names, names, price-step]
+    - ask: Whose answers are in the logs, and whose are missing?
+      goal: Says only shown series are answered, and fixes it with a randomized slice just under the cut whose chance of showing is kept with the series and used as a weight, plus histories judged by hand for the region far below.
+      figures: [diagram:slice, selection]
+    - ask: Walk one new charge through every part, then one day of learning.
+      goal: Walks both flows, says they meet at the series store, which keeps what was shown, and says a model that passed replaces the live one only after running beside it.
+      figures: [diagram:learn, serve, learn]
+    - ask: A new model wins offline. What happens before everyone gets it, and what drifts afterwards?
+      goal: Runs gates, a run beside the live one, then an experiment split by person with guardrails, names descriptors, prices and calibration as what moves first, and marks a quiet bank's next-charge labels unknown, not missed.
+      figures: [diagram:learn, quiet-bank]
+  practiceVariants:
+    - change: Detect income as well as charges.
+      teaches: Positive amounts need their own label and the same grouping and period search.
+    - change: Warn only for charges above a large amount.
+      teaches: Costs depend on the amount, so the cut moves with it.
+    - change: Only a few days of history are available per person.
+      teaches: Most series cannot be found by period, so merchant features and cold-start rules carry the load.

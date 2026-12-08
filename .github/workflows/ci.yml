@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 0"  # every question, weekly; pushes and pull requests check only what they touch
+
+jobs:
+  # Which questions to verify, and over how many machines: a big run (every question, or a wave of new
+  # ones) is split so each part stays well under the 6-hour job limit. While the repo is private,
+  # minutes count, so the weekly run waits until it is public.
+  plan:
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.plan.outputs.ids }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            ids=all
+          else
+            ids=$(python3 jobs/verify/changed.py "$BASE" | xargs)
+          fi
+          if [ "$ids" = all ]; then n=$(ls catalog/questions/dsa | wc -l); else n=$(echo $ids | wc -w); fi
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          echo "shards=$(python3 -c "import json; print(json.dumps(list(range(max(1, min(8, -(-$n // 60)))))))")" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: pip install pyyaml jsonschema
+      - name: Verify the questions this change touches
+        env:
+          IDS: ${{ needs.plan.outputs.ids }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          if [ "$IDS" = all ]; then python jobs/verify/verify.py --jobs=$(nproc) --shard=$SHARD
+          elif [ -z "$IDS" ]; then python jobs/verify/verify.py --lists-only
+          else python jobs/verify/verify.py --jobs=$(nproc) --shard=$SHARD $IDS; fi
+
+  checks:
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: pip install pyyaml jsonschema
+      - name: Docs live only in README.md and docs/
+        run: python jobs/check-docs/check_docs.py
+      - name: Formats
+        run: python jobs/verify/formats.py
+      - name: Every harness builds every kind
+        run: python jobs/verify/kinds.py
+      - name: Build the catalog
+        run: python jobs/build/build.py
+      - name: The write API and the jobs parse
+        run: node --check server/src/index.js && python -m py_compile jobs/review/posts.py jobs/verify/changed.py jobs/verify/runner.py jobs/verify/kinds.py jobs/verify/formats.py jobs/publish/*.py
+      - name: The Publisher's tests
+        run: pip install cryptography && python -m unittest discover -s jobs/publish -p 'test_*.py'
+
+  # The whole Swift suite, as `jobs/local/local.sh tests` runs it on a maintainer's Mac. Mac minutes cost ten times
+  # Linux ones while the repo is private, so it waits until it is public; the weekly run leaves it out.
+  mac-tests:
+    if: github.event_name != 'schedule' && !github.event.repository.private
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      # The packages and the last build of main, so a run compiles only what changed.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            mac/.build
+            ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('mac/Package.resolved') }}-${{ github.sha }}
+          restore-keys: swiftpm-${{ runner.os }}-${{ hashFiles('mac/Package.resolved') }}-
+      - name: Set up
+        run: jobs/local/local.sh setup
+      - name: The Swift suite
+        run: jobs/local/local.sh tests
+
+  # The Windows app's logic and its tests, as docs/two-apps.md runs them: from windows/, whose global.json picks the SDK and the test runner.
+  windows-tests:
+    if: github.event_name != 'schedule' && !github.event.repository.private
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {global-json-file: windows/global.json}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('windows/**/*.csproj', 'windows/Directory.Build.props', 'windows/global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: dotnet test
+        run: dotnet test --solution OpenGrind.slnx

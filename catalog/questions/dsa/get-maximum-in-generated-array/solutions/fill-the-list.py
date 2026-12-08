@@ -1,0 +1,13 @@
+def get_maximum_generated(n: int) -> int:
+    if n == 0:
+        return 0
+    values = [0] * (n + 1)
+    values[1] = 1
+    best = 1
+    for k in range(2, n + 1):
+        if k % 2 == 0:
+            values[k] = values[k // 2]
+        else:
+            values[k] = values[k // 2] + values[k // 2 + 1]
+        best = max(best, values[k])
+    return best

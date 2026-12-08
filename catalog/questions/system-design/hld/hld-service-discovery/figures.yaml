@@ -1,0 +1,372 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  instances: ["pay-17", "pay-18", "pay-31"]
+  addresses: ["10.4.2.17:8443", "10.4.9.31:8443"]
+  versions: [1881, 1882, 1883, 1884]
+  lids: ["l-9f21", "l-a07c", "l-5e3b"]
+  expires: ["10:42:17", "10:42:09"]
+  eject_after: 5
+  eject_s: 15
+
+figures:
+- id: load
+  form: chart
+  title: Lookups, renewals and changes per second, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Lookups per second, one for every call', value: '{{calls}}', tone: bad}
+      - {label: Renewals per second, value: '{{renewals}}', tone: accent}
+      - {label: 'Changes sent to callers per second, average day', value: '{{avg_pushes}}'}
+
+- id: schema
+  form: network
+  title: What the registry keeps
+  caption: 'Instance records, the leases that keep them, and each service''s numbered changes, with example rows'
+  reveal:
+  - {id: records, role: answer, label: where each instance can be reached}
+  - {id: leases, role: answer, label: what keeps a record alive}
+  - {id: changes, role: answer, label: each service's numbered changes}
+  network:
+    style: tables
+    nodes:
+    - id: records
+      label: instances
+      note: 'One row for each running instance. Written only through the leader, and copied to every registry machine.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: service, sub: text, badge: pk, note: 'The name callers ask for, such as payments'}
+        - {text: instance, sub: text, badge: pk, note: 'A slot of that service. A restart in the same slot keeps the name.'}
+        - {text: address, sub: text, note: Host and port to call}
+        - {text: zone, sub: text, note: 'Which zone it runs in, so callers can prefer their own'}
+        - {text: protocol, sub: text, note: 'Which version of the service''s interface it speaks'}
+        - {text: state, sub: text, note: 'ready, unready, or draining while it shuts down'}
+        - {text: lease_id, sub: text, note: 'The lease that keeps this row alive', reveal: leases}
+        - {text: version, sub: bigint, note: 'The service''s version when this row last changed', reveal: changes}
+      - title: example rows
+        columns: [instance, address, zone, state]
+        lines:
+        - cells: ['{{given.instances[0]}}', '{{given.addresses[0]}}', zone-a, ready]
+        - cells: ['{{given.instances[2]}}', '{{given.addresses[1]}}', zone-b, ready]
+    - id: leases
+      label: leases
+      note: 'Created and ended through the log. Renewals touch only the leader''s memory and are never written down.'
+      reveal: leases
+      compartments:
+      - title: columns
+        lines:
+        - {text: lease_id, sub: text, badge: pk, note: 'Given out at registration. Every renewal and deregistration names it.'}
+        - {text: instance, sub: text, note: The row it keeps alive}
+        - {text: ttl, sub: int, note: Seconds it lives without a renewal}
+        - {text: expires_at, sub: time, note: 'By the leader''s own clock. Each renewal pushes it back.'}
+      - title: example rows
+        columns: [lease_id, instance, ttl, expires_at]
+        lines:
+        - cells: ['{{given.lids[0]}}', '{{given.instances[0]}}', '{{lease_s}}', '{{given.expires[0]}}']
+        - cells: ['{{given.lids[2]}}', '{{given.instances[2]}}', '{{lease_s}}', '{{given.expires[1]}}']
+    - id: changes
+      label: changes
+      note: 'Kept for an hour for each service, so a caller that reconnects can catch up on what it missed.'
+      reveal: changes
+      compartments:
+      - title: columns
+        lines:
+        - {text: service, sub: text, badge: pk, note: The service that changed}
+        - {text: version, sub: bigint, badge: pk, note: 'Goes up by one with every change to this service'}
+        - {text: instance, sub: text, note: The instance it is about}
+        - {text: change, sub: text, note: 'added, a new state, or removed, with the new row'}
+      - title: example rows
+        columns: [service, version, instance, change]
+        lines:
+        - cells: [payments, '{{given.versions[0]}}', '{{given.instances[0]}}', added]
+        - cells: [payments, '{{given.versions[1]}}', '{{given.instances[0]}}', draining]
+        - cells: [payments, '{{given.versions[2]}}', '{{given.instances[0]}}', removed]
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one call from orders to payments}
+  - {id: registry, role: answer, label: a list instances write themselves into}
+  - {id: copies, role: answer, label: copies of the list that serve callers}
+  - {id: timers, role: answer, label: a clock on every registration}
+  - {id: changes, role: answer, label: every change numbered}
+  - {id: aside, role: answer, label: callers avoid what fails them}
+  network:
+    style: system
+    nodes:
+    - {id: caller, label: Calling service, kind: client, note: needs another service, hover: 'Any service that needs another, such as orders calling payments'}
+    - id: lib
+      label: Discovery client
+      kind: service
+      lane: read
+      note: picks where calls go
+      hover: 'A library inside every instance. It watches the lists its service needs, picks an instance for each call and sets aside ones that fail.'
+      compartments:
+      - title: inside each caller
+        lines:
+        - {text: a list for each service it calls}
+        - {text: a copy of the lists on disk, reveal: copies}
+        - {text: the last change number it applied, reveal: changes}
+        - {text: instances it has set aside, reveal: aside}
+    - {id: inst, label: Service instance, kind: service, lane: write, note: does the work, hover: 'One running copy of a service. Its own discovery client registers it and renews it while it is ready.'}
+    - id: leader
+      label: Registry leader
+      kind: database
+      note: takes every write
+      hover: 'One of the registry machines, chosen by the others. It takes every write and keeps every timer.'
+      reveal: registry
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'each instance → address, zone, state', reveal: registry}
+        - {text: 'a clock for each instance, in memory', reveal: timers}
+        - {text: 'each service''s numbered changes', reveal: changes}
+    - {id: follower, label: Registry follower, kind: database, note: tells callers of changes, hover: 'The other registry machines. Each holds a copy of the log and serves watching callers.', reveal: copies}
+    edges:
+    - {from: caller, to: lib, label: asks for an instance}
+    - {from: lib, to: inst, label: sends the call}
+    - {from: inst, to: leader, label: 'writes itself in, checks in', reveal: registry}
+    - {from: leader, to: follower, label: copies each change, reveal: copies}
+    - {from: lib, to: follower, label: listens for changes, reveal: copies}
+
+- id: join
+  form: sequence
+  title: A new payments instance comes up
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: inst, of: diagram}
+    - {id: leader, of: diagram}
+    - {id: follower, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: caller, of: diagram}
+    messages:
+    - {from: inst, label: 'ready?', detail: 'The new instance loads its settings, opens its database connections and passes its own readiness check. Only then does it register.'}
+    - {from: inst, to: leader, label: 'register {{given.instances[0]}}', detail: 'It sends its name, address, zone and interface version, and asks for a lease.'}
+    - {from: leader, to: follower, label: 'append {{given.versions[0]}}', detail: 'The leader writes the change to its log as payments version {{given.versions[0]}} and copies it to the followers.'}
+    - {from: follower, to: leader, label: stored, reply: true, detail: 'Once most of the registry machines hold it, the change is committed and can''t be lost.'}
+    - {from: leader, to: inst, label: 'ok, {{given.lids[0]}}', reply: true, detail: 'The leader starts the lease''s timer and returns its id.'}
+    - {from: follower, to: lib, label: 'added, {{given.versions[0]}}', async: true, detail: 'Every registry machine sends the change to the callers watching payments, such as each orders instance.'}
+    - {from: lib, label: new list, detail: 'The orders client builds a new list with {{given.instances[0]}} in it and swaps it in at once, so a pick never sees half a change.'}
+    - {from: caller, to: lib, label: pick, detail: 'An orders request needs payments. The client picks from memory, preferring its own zone, with no network call.'}
+    - {from: lib, to: inst, label: call, detail: 'The call goes straight to the instance''s address.'}
+    - {from: inst, to: leader, label: renew, detail: 'From now on the instance renews every {{renew_s}}, but only while its readiness check passes.'}
+
+- id: stop
+  form: sequence
+  title: Shutting a payments instance down
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: inst, of: diagram}
+    - {id: leader, of: diagram}
+    - {id: follower, of: diagram}
+    - {id: lib, of: diagram}
+    messages:
+    - {from: inst, label: told to stop, detail: 'A rollout asks {{given.instances[0]}} to stop. It keeps serving and does not exit yet.'}
+    - {from: inst, to: leader, label: mark draining, detail: 'It asks the leader to set its state to draining. The row stays, so it is still known.'}
+    - {from: leader, to: follower, label: 'append {{given.versions[1]}}', detail: 'The change is committed as payments version {{given.versions[1]}}.'}
+    - {from: follower, to: lib, label: 'draining, {{given.versions[1]}}', async: true, detail: 'Watching clients hear of it, most within a moment and the slowest within {{watch_delay_s}}.'}
+    - {from: lib, label: no new calls, detail: 'Clients stop picking it for new calls. Calls already sent carry on.'}
+    - {from: inst, label: keep listening, detail: 'It keeps its port open for at least {{grace_s}}, longer than the slowest watcher takes to hear, and serves whatever still arrives.'}
+    - {from: inst, to: lib, label: move elsewhere, reply: true, detail: 'On a long-lived connection it finishes the request in hand, then tells the caller to reconnect elsewhere.'}
+    - {from: inst, to: lib, label: last replies, reply: true, detail: 'It finishes the calls it holds, up to a deadline.'}
+    - {from: inst, to: leader, label: 'deregister {{given.lids[0]}}', detail: 'With the grace period over and nothing in flight, or at the deadline, it ends its lease. It names the lease, so it can only remove its own row.'}
+    - {from: leader, to: follower, label: 'append {{given.versions[2]}}', detail: 'The removal is committed as payments version {{given.versions[2]}}.'}
+    - {from: follower, to: lib, label: removed, async: true, detail: 'Clients drop it from their lists.'}
+    - {from: inst, label: exit, detail: 'Only now does the process exit. A caller that heard late still found it listening.'}
+
+- id: crash
+  form: row
+  title: An instance's host loses power
+  reveal:
+  - {id: dark, role: setup, label: 'it renews, then its host goes dark'}
+  - {id: after, role: answer, label: who stops calling it and when}
+  row:
+    strips:
+    - label: 'What {{given.instances[0]}} sends'
+      cells:
+      - {text: registered}
+      - {text: renew, sub: one period later}
+      - {text: renew, sub: one period later}
+      - {text: power lost, sub: nothing more, tone: bad}
+    - label: 'Who stops, and when'
+      reveal: after
+      cells:
+      - {text: each caller, sub: retries elsewhere, tone: good}
+      - {text: the leader, sub: when renewals stop}
+      - {text: every list, sub: once told}
+      then: The leader alone needs most of a lease to notice
+
+- id: zombie
+  form: sequence
+  title: A stalled process wakes after its replacement starts
+  reveal:
+  - {id: stall, role: setup, label: the old process stalls and is replaced}
+  - {id: late, role: answer, label: what its late messages get}
+  sequence:
+    actors:
+    - {id: old, label: 'Old {{given.instances[0]}}', kind: service}
+    - {id: leader, of: diagram}
+    - {id: new, label: 'New {{given.instances[0]}}', kind: service}
+    messages:
+    - {from: old, to: leader, label: 'renew {{given.lids[0]}}'}
+    - {from: leader, to: old, label: ok, reply: true}
+    - {from: old, label: stalls}
+    - {from: leader, label: 'time runs out, row removed'}
+    - {from: new, to: leader, label: 'register {{given.instances[0]}}'}
+    - {from: leader, to: new, label: 'ok, {{given.lids[1]}}', reply: true}
+    - {from: old, label: wakes up, reveal: late}
+    - {from: old, to: leader, label: 'renew {{given.lids[0]}}', reveal: late}
+    - {from: leader, to: old, label: 'refused, no such lease', reply: true, tone: good, reveal: late}
+    - {from: old, to: leader, label: 'deregister {{given.lids[0]}}', reveal: late}
+    - {from: leader, to: old, label: 'refused, not this row''s lease', reply: true, tone: good, reveal: late}
+    - {from: old, label: stops taking work, reveal: late}
+
+- id: gap
+  form: row
+  title: A caller's watch misses a change
+  reveal:
+  - {id: seen, role: setup, label: what the caller has applied and what arrives}
+  - {id: mend, role: answer, label: what the client does}
+  row:
+    strips:
+    - label: Changes to payments the orders client has applied
+      cells:
+      - {text: '{{given.versions[0]}}', sub: '{{given.instances[0]}} added'}
+      - {text: '{{given.versions[1]}}', sub: '{{given.instances[0]}} draining'}
+    - label: The next change to arrive
+      cells:
+      - {text: '{{given.versions[3]}}', sub: '{{given.instances[2]}} added', tone: bad}
+    - label: What the client does
+      reveal: mend
+      cells:
+      - {text: 'expected {{given.versions[2]}}', sub: one is missing, tone: bad}
+      - {text: fetch the whole list, sub: 'as of {{given.versions[3]}}', tone: accent}
+      - {text: 'watch from {{given.versions[3]}}', sub: then changes only, tone: good}
+      then: 'The removal of {{given.instances[0]}} at {{given.versions[2]}} is in the whole list'
+
+- id: eject
+  form: row
+  title: One payments instance starts failing calls
+  reveal:
+  - {id: list, role: setup, label: the orders client's list for payments}
+  - {id: fails, role: setup, label: the calls one instance gets}
+  - {id: aside, role: answer, label: what the client does}
+  - {id: most, role: answer, label: when most of the list fails}
+  row:
+    strips:
+    - label: 'Orders'' list, in zone-a'
+      cells:
+      - {text: '{{given.instances[0]}}', sub: zone-a}
+      - {text: '{{given.instances[1]}}', sub: zone-a}
+      - {text: '{{given.instances[2]}}', sub: zone-b}
+    - label: 'Calls to {{given.instances[1]}}'
+      reveal: fails
+      cells:
+      - {text: refused, tone: bad}
+      - {text: refused, tone: bad}
+      - {text: timed out, tone: bad}
+      - {text: refused, tone: bad}
+      - {text: refused, tone: bad}
+    - label: What the client does next
+      reveal: aside
+      cells:
+      - {text: '{{given.instances[0]}}', sub: takes the calls, tone: good}
+      - {text: '{{given.instances[1]}}', sub: 'set aside {{given.eject_s}} s', tone: bad}
+      - {text: '{{given.instances[2]}}', sub: 'other zone, in reserve', tone: muted}
+      then: 'After {{given.eject_after}} failures in a row. A trial call later'
+    - label: If most of the list fails at once
+      reveal: most
+      cells:
+      - {text: '{{given.instances[0]}}', sub: failing, tone: bad}
+      - {text: '{{given.instances[1]}}', sub: failing, tone: bad}
+      - {text: '{{given.instances[2]}}', sub: failing, tone: bad}
+      then: 'Fewer than half usable, so the client uses the whole list'
+
+- id: partition
+  form: sequence
+  title: Zone-c loses its link to the registry
+  reveal:
+  - {id: cut, role: setup, label: 'renewals stop, calls still work'}
+  - {id: hold, role: answer, label: what the leader does}
+  - {id: back, role: answer, label: if the link returns}
+  - {id: dead, role: answer, label: if the zone really died}
+  sequence:
+    actors:
+    - {id: zone, label: Instances in zone-c, kind: service}
+    - {id: leader, of: diagram}
+    - {id: follower, of: diagram}
+    - {id: lib, of: diagram}
+    messages:
+    - {from: zone, to: leader, label: renew, lost: true}
+    - {from: lib, to: zone, label: calls still answered}
+    - {from: leader, label: 'all {{zone_instances}} silent'}
+    - {from: leader, label: 'past {{pause_at}}: pause removals', tone: good, reveal: hold}
+    - {from: leader, label: alert the operators, reveal: hold}
+    - {from: zone, to: leader, label: renew, reveal: back}
+    - {from: leader, label: removals resume, reveal: back}
+    - {from: lib, to: zone, label: calls fail, tone: bad, reveal: dead}
+    - {from: lib, to: follower, label: 'set aside: zone-c', reveal: dead}
+    - {from: follower, to: leader, label: callers agree, reveal: dead}
+    - {from: leader, label: 'remove, a share each period', tone: good, reveal: dead}
+
+- id: deposed
+  form: sequence
+  title: The leader is cut off with the smaller side
+  reveal:
+  - {id: split, role: setup, label: the leader can reach only one other machine}
+  - {id: sides, role: answer, label: what each side does}
+  sequence:
+    actors:
+    - {id: inst, of: diagram}
+    - {id: old, label: Old leader, kind: database}
+    - {id: newer, label: New leader, kind: database}
+    messages:
+    - {from: old, label: hears only one other}
+    - {from: inst, to: old, label: renew}
+    - {from: old, label: 'no majority: step down', tone: good, reveal: sides}
+    - {from: old, to: inst, label: 'refused, not leader', reply: true, reveal: sides}
+    - {from: newer, label: every timer from full, reveal: sides}
+    - {from: inst, to: newer, label: renew, reveal: sides}
+    - {from: newer, to: inst, label: ok, reply: true, tone: good, reveal: sides}
+
+- id: outage
+  form: sequence
+  title: The registry can't be reached
+  reveal:
+  - {id: cut, role: setup, label: 'the watch drops, a call still comes'}
+  - {id: restart, role: answer, label: if orders restarts meanwhile}
+  - {id: back, role: answer, label: when the registry is back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: caller, of: diagram}
+    - {id: lib, of: diagram}
+    - {id: follower, of: diagram}
+    - {id: inst, of: diagram}
+    messages:
+    - {from: lib, to: follower, label: 'listen from {{given.versions[3]}}', lost: true, detail: 'The orders client''s watch drops, and no registry machine answers.'}
+    - {from: lib, label: keep the list, detail: 'It keeps its last list for payments, marked stale, and never empties it.'}
+    - {from: caller, to: lib, label: pick, detail: 'An orders request needs payments. The pick works from memory as before.'}
+    - {from: lib, to: inst, label: call, detail: 'The call goes straight to the instance and is answered.'}
+    - {from: lib, label: orders restarts, reveal: restart, detail: 'The process restarts while the registry is still out of reach.'}
+    - {from: lib, label: read the list from disk, reveal: restart, detail: 'It starts from the copy it kept on local disk, marked stale, instead of with nothing.'}
+    - {from: lib, to: inst, label: call, reveal: restart, detail: 'Calls go on to the instances it knew.'}
+    - {from: lib, to: follower, label: 'changes after {{given.versions[3]}}', reveal: back, detail: 'When a registry machine answers again, the client asks only for what it missed.'}
+    - {from: follower, to: lib, label: what changed, reply: true, tone: good, reveal: back, detail: 'It applies the changes and the list is current again.'}

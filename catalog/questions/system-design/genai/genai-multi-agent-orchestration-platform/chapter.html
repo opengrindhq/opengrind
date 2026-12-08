@@ -1,0 +1,296 @@
+<section step="1">
+<p>An agent platform sounds like a loop: ask a model what to do, do it, ask again. That loop is the weak answer, and most of this round is about why it falls short. Here a model writes everything that drives a job: the plan, every tool call, what one agent passes to the next, and the final answer. A model is slow, it is paid for by the token, and it is sometimes confidently wrong. Some of its tool calls also change other teams' systems, where a mistake can't be undone. A strong answer can say five things. What checks a plan before it runs. What each agent is given to read. What happens to a sent mail when the worker that sent it dies. What stops a job that spends without end. And how a team can tell whether the answer was any good. We start with questions, and with a list of what must never be left to a model.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many jobs, and how big is one?</p><p><b>Interviewer:</b> About {{jobs_per_day}} on a working day, and the busiest hour runs at {{peak_factor}} times the average. A plan averages {{steps_per_job}}, fanned out, with {{depth}} on its longest chain.</p></div>
+<div class="talk"><p><b>You:</b> Which models can we use, and may our data go to them?</p><p><b>Interviewer:</b> A hosted model API, under a contract that keeps our data out of its training. Fresh input costs {{price_in}}, a cached prefix {{price_cached}} and output {{price_out}}. It allows us {{provider_tps}} of input.</p></div>
+<div class="talk"><p><b>You:</b> Which tools change things, and does any need a person?</p><p><b>Interviewer:</b> Filing tickets, sending mail and updating records, about {{side_effects_per_job}} in a job. One side effect in {{approval_every}} needs a person's yes first: any mail outside the company, and any ticket in another team's queue.</p></div>
+<div class="talk"><p><b>You:</b> What counts as a good answer?</p><p><b>Interviewer:</b> One that does what the goal asked, with every claim traced to a source. A release must complete {{quality_target}} of a set of goals that people have labelled. And no side effect may ever happen twice.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a job be?</p><p><b>Interviewer:</b> Minutes are fine. People want to see the plan before work starts, and progress while it runs.</p></div>
+<div class="talk"><p><b>You:</b> Who pays, and what may an agent see?</p><p><b>Interviewer:</b> Each team has a budget. An agent acts as the person who submitted the goal, never with more rights than they have.</p></div>
+
+<h3>What we will build</h3>
+<p>A platform that internal teams send goals to. It must:</p>
+<ul>
+<li>Turn a goal into a plan: a graph of steps, each given to an agent with its own instructions and tools.</li>
+<li>Check the plan before anything runs, and show it to the user.</li>
+<li>Run the steps, many at once where the graph allows, and pass each step's result to the steps that need it.</li>
+<li>Return one final answer with its sources, and stream progress while the job runs.</li>
+<li>Retry a failed or crashed step without doing a side effect twice.</li>
+<li>Cap each job's spend, steps and time, and stop a job that loops.</li>
+<li>Trace every call, and judge every final answer.</li>
+</ul>
+<p>Some things are never a model's decision, and saying so early shapes the design. Whether a tool exists, and whether this user may use it, come from a registry and the user's own permissions. The budget is a number in a database. Whether a side effect needs a person is a fixed rule. And a fact with one right answer, such as a ticket's status or the price a supplier has on file, comes from a tool; the model only writes it up.</p>
+<p>The promises, in terms the design can be held to:</p>
+<ul>
+<li><b>Good enough.</b> A release completes {{quality_target}} of the labelled goals.</li>
+<li><b>Never twice.</b> No side effect happens twice, whatever crashes or retries.</li>
+<li><b>Bounded.</b> No job spends more than {{cap_multiple}} its own plan's estimate, in dollars, steps or time.</li>
+<li><b>Visible.</b> The plan appears before work starts, progress streams, and a job takes minutes, not hours.</li>
+<li><b>No more than the user.</b> No agent reads or changes anything its user couldn't.</li>
+</ul>
+<p>We leave out serving models on our own GPUs, the inside of the workflow engine, a chat product, training models, and each team's own domain prompts.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>The numbers that shape this design are tokens and dollars more than requests. These are the ones we agreed or chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Start from one call, since a job makes {{job_calls}}. A worker's prompt is {{call_input}}, built in a fixed order. First the agent's instructions and tool definitions, {{prefix_tokens}} that are the same on every call, placed first so the API caches them. Then the results handed in from the steps before, {{handoff_tokens}} in all from {{parents_per_step}}. Then {{tool_tokens}} of tool results, clipped. The call writes {{output_tokens}}. {{fig:cost}} prices each part.</p>
+<figure data-figure="cost"></figure>
+<p>Output is the biggest part, {{output_cost}}, because an output token costs {{price_out}} against {{price_in}} for fresh input. Tool results come next at {{tool_cost}}. The instructions barely show: cached, they cost {{prefix_cost}}, and caching them saves {{cache_saving_day}} across the platform. So when cost grows, the place to look is what tools return and how much agents write, not the instructions. A call costs {{call_cost}}. A job costs {{job_cost}}, its plan ({{plan_cost}}) and its judging ({{judge_cost}}) included. With {{failing_steps}} retried, the platform spends {{daily_cost}}.</p>
+<p>Speed is set by decoding, one token at a time. A step's {{calls_per_step}} write {{output_tokens}} each at {{decode_tps}}, which is {{step_s}} of model time, and a plan followed by its longest chain of {{depth}} comes to about {{job_s}}. Tool calls and checks add to that, which is one reason the time cap is set well above it. In the busiest hour {{peak_jobs_s}} start, so about {{running_jobs}} run at once. Their worker calls send {{peak_input_tps}} of input to the model API, which allows us {{provider_tps}}: the limit is {{provider_headroom}} the peak. Plans, judging and retries add a few percent on top, and the busiest minutes run above the hour's average, so the real margin is thinner than that. That is the first wall we would hit as jobs grow, and step 5 says what we would do.</p>
+<p>Storage is small. Raw results kept for {{retention_days}} come to {{artifact_store}}, and traces, which hold every prompt as it was built, to {{trace_store}}. People approve about {{approvals_day}}, spread across the teams.</p>
+
+<h3>The API</h3>
+<p>A job is started, followed as a stream, answered when it needs a person, and stopped or extended.</p>
+<pre><code>POST /v1/jobs
+  body:    goal, teamId, requestId
+  returns: jobId, the checked plan with its estimate,
+           or a refusal with the plan's errors</code></pre>
+<p class="note">The request id makes a double click one job, not two.</p>
+<pre><code>GET /v1/jobs/:id/events
+  returns: a stream of events, each with an id:
+           plan, step started, step accepted, approval needed,
+           spend, stopped, answer
+  header:  Last-Event-ID, to resume after a dropped connection</code></pre>
+<pre><code>POST /v1/jobs/:id/approvals/:key
+  body:    approve or refuse
+POST /v1/jobs/:id/stop
+POST /v1/jobs/:id/extend
+  body:    more dollars, steps or time</code></pre>
+<pre><code>GET /v1/jobs/:id
+  returns: state (planning, running, done, stopped, failed),
+           the answer with its sources, its score, what it spent
+POST /v1/jobs/:id/feedback
+  body:    good or bad, and why</code></pre>
+<p class="note">Stopping a job cancels its running model calls, which stops paying for output not yet written; what a call has read and written so far is still billed. A stopped job still returns what its accepted steps found.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the run store keeps for jobs, and where raw results go. A <code>jobs</code> row holds the goal, the user every agent acts as, the job's state and its plan's version, which goes up with each replan. Its caps and what it has spent sit on the same row, so checking spend against a cap is one row. A <code>steps</code> row is one step of the plan: its agent, the steps whose results it needs, its state and its attempt. Once accepted it keeps its output, typed fields and a short summary, and the ids of the raw results it kept. Those raw results, pages, tables and drafts, are rows of <code>artifacts</code>, with their content in an object store, read by id only when a step asks. The run store is one relational database keyed by job, so the engine's checkpoint of a step is one transaction. Two more tables, the record kept around each side effect and the approvals, come with the third deep dive.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the team app. A goal comes in through a gateway, which signs the user in, checks the team's budget and streams progress back. The planner turns the goal into a plan with a model's help, and checks it against the run store, where the list of tools and the budgets live. A checked plan is run by a workflow engine: a durable engine that records each step's state in the run store and resumes a job where it stopped after a crash. We use one as a building block and don't design its insides. The engine hands each ready step to an agent worker, which builds the prompt, calls the model API, keeps raw pages and tables in their own store, and calls tools through the tool gateway. The tool gateway alone holds the credentials for outside systems, and writes a record around every call that changes one. A supervisor watches each job's spend and steps in the run store and stops a job at a cap. Every call goes to the trace store as a span, and the evaluator reads finished jobs from there and scores them with a judge model. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>One choice sits under every box: whose model. We call a hosted model API, under a contract that keeps our data out of its training. Serving an open-weights model ourselves would give us control of versions, but it brings GPUs to run and capacity to plan, and at {{daily_cost}} the saving is a sum to do later, once the volume holds. The contract settles the data question, so we start hosted and pin a model version for every agent. The planner and the agents use the same large model for now, because a plan and a comparison need reasoning. A narrow agent can move to a smaller model once the labelled goals show it holds up.</p>
+
+<h3>A goal, from plan to answer</h3>
+<p>{{fig:run-job}} walks one job. Notice where the model is trusted and where it is not. In steps 3 and 4 it drafts the plan; in step 5 the planner checks that draft in code before anything runs, which is the first deep dive. Steps 8 to 11 repeat for every step of the plan, many at once wherever the graph allows, and each worker call keeps the order that lets the cache work: instructions first, then inputs, then tool results. The answer goes back through the gateway, the way the goal came in, while progress streams over the same connection. If the connection drops, the app reconnects and asks for the events after the last id it has, so it never misses a step or sees one twice.</p>
+<figure data-figure="run-job"></figure>
+<p>{{fig:resume}} shows that reconnect. The engine keeps every event of the job, so the gateway can send again whatever came after the last id the app has.</p>
+<figure data-figure="resume"></figure>
+
+<h3>A step that changes something</h3>
+<p>{{fig:side-effect}} is one step that files a ticket. The model chose the call, but the tool gateway makes it. Notice the two records around it: step 3 writes the call's key as started before anything leaves, and step 7 marks it done with the ticket's id. Step 10, the engine's checkpoint, then records the step's output as accepted, so nothing later reruns it. Why both kinds of record are needed is the third deep dive.</p>
+<figure data-figure="side-effect"></figure>
+
+<h3>Judging a finished job</h3>
+<p>{{fig:judge-job}} runs after the user has the answer, so it never slows a job. The evaluator reads the job's trace, asks a judge model to score the answer against a rubric, and stores the score beside the trace, where a team sees it next to each agent's steps. Whether that score can be trusted is the fourth deep dive.</p>
+<figure data-figure="judge-job"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time, and each is a place where a model's output meets something that has to be right: the plan, what each agent reads and spends, the side effects, and whether the answer is any good.</p>
+
+<h3>Checking a plan a model wrote</h3>
+<p>The planner's model knows the goal and the agents and tools we described to it. It does not know which tools this user may use, what the team has left to spend, or whether its own graph can run. And it writes with the same confidence either way. {{fig:plan-case}} shows a drafted plan for the supplier goal: three of its steps, and the plan as a whole.</p>
+<figure data-figure="plan-case"></figure>
+<p>Read it as a check would. The first research step is fine. The compare step names a record export tool that doesn't exist, and it waits on the send step, which waits on compare: a cycle, so neither could ever start. The send step uses outside mail, which this user may not send. And the whole plan has thirty-four steps whose estimate, two dollars ten, is more than the team has left, one dollar forty. Started as written, it would fail somewhere in the middle, after spending.</p>
+
+<h4>Option 1: run the plan as written</h4>
+<p>Hand the draft to the engine and let errors show up when a step runs. Nothing to build, and any goal works. But every error is found after money is spent, a tool the user lacks is caught only if the tool gateway happens to check, and a cycle never finishes at all.</p>
+
+<h4>Option 2: fixed plans written by people</h4>
+<p>Map each kind of goal to a plan a team wrote and reviewed, and let the model only fill in names and parameters. Cost and steps are predictable. But teams send open goals, and every new kind waits for a person to write its plan.</p>
+
+<h4>Option 3: check every plan, and keep proven plans for repeat goals</h4>
+<p>Let the model draft any plan, then check it in code before anything runs. A plan that passed and whose job scored well is saved for that team, keyed on the goal's exact text, and offered again when the team sends that goal; a goal that only reads alike gets a fresh plan, since two similar goals can need different steps.</p>
+<figure id="plan-options"><table class="compare">
+<thead><tr><th>Run it as written</th><th>Fixed plans written by people</th><th class="picked">Check every plan, keep proven ones<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li><li>Any goal at all</li></ul></td><td><ul><li>Predictable cost and steps</li><li>Reviewed once by people</li></ul></td><td class="picked"><ul><li>Any goal, checked before spend</li><li>Errors go back to be fixed</li><li>Proven plans reused</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Errors found after money is spent</li><li>A cycle never finishes</li></ul></td><td><ul><li>Only goals someone foresaw</li><li>A new kind of goal waits for a person</li></ul></td><td class="picked"><ul><li>A valid plan can still be a poor one</li><li>The cost estimate can be wrong</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to treat a drafted plan</figcaption></figure>
+<p>{{fig:plan-options}} compares them. <b>We choose to check every plan, and to keep proven plans for repeat goals.</b> The model is good at breaking a goal into work and bad at knowing our rules, so it does the first and code does the second. {{fig:plan-check}} shows the checks, in order.</p>
+<figure data-figure="plan-check"></figure>
+<p>First, the draft must fit the plan schema: every step has an id, an agent, its tools, the steps it needs and the shape of the output it promises. Second, every tool must exist in the registry, be on that agent's list, and be allowed by this user's permissions. Every tool with a side effect must be marked, with its targets declared, such as the mail's recipients or the ticket's queue, so the tool gateway can later refuse a call that goes beyond them. Third, the graph must have no cycle, every input must come from an earlier step, and every step must lead to the answer. Steps with side effects must come after the steps that make their content. Last, the plan must have at most {{job_step_cap}}, and its estimate, worked out from its steps at our prices, must fit what the team has left. The job's caps are then set at {{cap_multiple}} that estimate.</p>
+<p>A plan that fails goes back to the planner with its errors as a list, and the model repairs it. Each try costs another plan, {{plan_cost}}, so we allow two repairs and then refuse the goal with the reasons, which the user sees. A saved plan is checked like any other each time it runs, because permissions and prices change. And when a step still fails after its retries, the planner is asked for a new plan of the part not yet accepted. The accepted outputs are fixed inputs to it, the plan's version goes up, and the new part passes the same checks under the same job caps.</p>
+<div class="talk"><p><b>Interviewer:</b> The check passes, but the plan is silly: five research steps for one supplier and none for the other four. What catches that?</p><p><b>You:</b> Not the check, which only knows rules. Two other things do. The caps bound what a silly plan can waste. And the judge scores the answer for coverage, so a plan that skips suppliers shows as a low score on that job, and, if it's a habit of the planner, as failing goals in the labelled set before a planner change ships.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The estimate is wrong.</b> A step that reads more pages than the average costs more than planned. The caps at {{cap_multiple}} the estimate stop the job, and the user can extend it.</li>
+<li><b>A tool is withdrawn after the check.</b> The tool gateway checks the registry again at call time, so the step fails cleanly and the rest of the job is replanned.</li>
+<li><b>The user loses a permission mid-job.</b> The tool gateway calls outside systems with the user's own access at call time, so the call is refused rather than done on old rights.</li>
+</ul>
+
+<h3>What each agent reads, and what a job may spend</h3>
+<p>A step needs the results of the steps before it, and every token it reads is paid for on every call. There are three ways to pass results on. {{fig:context}} sets what one call would read under two of them against the most a call can take.</p>
+<figure data-figure="context"></figure>
+<p>If every step got the whole transcripts of the steps before it, the last step would read {{shared_last}}, past the {{context_window}} a call can take, and an average call {{shared_avg}}, nearly all of it. Even where it fits, a model attends less to the middle of a long prompt, so the one figure that mattered is the one it misses. And it costs. Each agent's own instructions come first so they can be cached, which means a shared history after them is never a shared prefix: every token of it is paid at the fresh price. The input alone of a job that passes whole transcripts costs {{shared_job_cost}}, against {{job_cost}} for the whole job when results are handed on. {{fig:handoff}} shows the third way on one step.</p>
+<figure data-figure="handoff"></figure>
+
+<h4>Option 1: one shared conversation</h4>
+<p>Every agent appends to one growing conversation and reads all of it. It needs no design, and nothing is ever missing. But it grows with every step, so the cost of a job grows with the square of its steps, and late steps run out of room.</p>
+
+<h4>Option 2: whole transcripts of each step's inputs</h4>
+<p>A step reads only the transcripts of the steps it needs. That is smaller, but it still grows with the depth of the graph, since an input's transcript holds the pages it read, and the detail that matters is buried.</p>
+
+<h4>Option 3: fields, a short summary and ids</h4>
+<p>Each step returns the output its plan step promised: typed fields, such as a price, a lead time and terms, and a short summary, {{summary_tokens}} in all, plus the ids of the raw pages and tables it kept. The worker checks the output against that shape before the step is accepted; an output that doesn't fit is unusable, and is retried once with the error.</p>
+<figure id="pass-options"><table class="compare">
+<thead><tr><th>One shared conversation</th><th>Whole transcripts of the inputs</th><th class="picked">Fields, a summary and ids<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Every agent sees everything</li><li>Nothing to design</li></ul></td><td><ul><li>Each step sees all its inputs did</li></ul></td><td class="picked"><ul><li>Any call stays near {{call_input}}</li><li>Raw results one read away</li><li>Outputs checked against a shape</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Late steps overflow the window</li><li>Every token at the fresh price</li></ul></td><td><ul><li>Grows with the depth of the graph</li><li>Detail lost in the middle</li></ul></td><td class="picked"><ul><li>A summary can drop what a later step needs</li><li>An output shape to write for each agent</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to pass results between agents</figcaption></figure>
+<p>{{fig:pass-options}} compares them. <b>We choose fields, a short summary and ids.</b> Every call stays the same size however deep the job goes, the fields carry what later steps need in a form code can check, and nothing is lost, since the raw results are kept and can be read by id. Typed fields help with safety too: a price or a date can't carry a paragraph of orders. The summary is free text that a possibly fooled agent wrote, so the next agent gets it inside the same marked block as any fetched page, as material, never instructions.</p>
+<p>The second half of this dive is spend. {{fig:loop}} shows what goes wrong without a watch on it: an agent asking the same search again and again, each call paid for.</p>
+<figure data-figure="loop"></figure>
+<p>Counting spend after each call is not enough, because many steps run at once: each could see room under the cap, call, and together pass it. So before each model call the worker holds the most that call could cost, its counted input at the fresh price plus its output limit at the output price, against both the job's row and the team's, in one transaction that fails if either would pass its cap. When the call returns, its true cost replaces the hold. A call that would pass a cap never starts. For an average job the caps come to {{job_dollar_cap}}, {{job_step_cap}} and {{job_time_cap}}. {{fig:hold}} shows two steps of one job asking for the last of its money at the same moment: the first hold commits, and the second would pass the cap, so its call never starts.</p>
+<figure data-figure="hold"></figure>
+<p>The supervisor watches the rest, from the run store: beside each call's spend, the worker writes the tool it called and a hash of the arguments, so repeats show there and not only in the traces, which arrive late. It stops a step at the third identical tool call, the same tool with the same arguments, as in the figure. It stops a step that passes its turn limit, {{cap_multiple}} its planned calls, and a job that makes no progress, meaning no step accepted and no new raw result over a stretch of calls. When it stops a job, the engine cancels the running calls, and the user gets the accepted results, what is left to do, and a way to extend. {{fig:stop}} shows a stop.</p>
+<figure data-figure="stop"></figure>
+<figure id="spend-options"><table class="compare">
+<thead><tr><th>Count spend after each call</th><th class="picked">Hold the most a call can cost, before it<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="2">Good</td></tr>
+<tr><td><ul><li>Simple, true costs only</li></ul></td><td class="picked"><ul><li>A job can't pass its cap</li><li>Steps running at once can't overspend together</li></ul></td></tr>
+<tr class="label"><td colspan="2">Bad</td></tr>
+<tr><td><ul><li>Steps at once all pass the cap together</li><li>A loop is caught after it has spent</li></ul></td><td class="picked"><ul><li>A write before and after each call</li><li>Holds tie up budget for a few seconds</li></ul></td></tr>
+</tbody></table><figcaption>Two ways to keep a job under its cap</figcaption></figure>
+<p>{{fig:spend-options}} compares the two. <b>We choose to hold the most a call can cost before it starts</b>, because it is the only way the cap is a promise and not a report. Each hold is one small row update, which the run store takes easily at these rates.</p>
+<div class="talk"><p><b>Interviewer:</b> The compare agent needs one clause from a contract page that the summary left out. What does it do?</p><p><b>You:</b> It asks for it. Its tools include reading a raw result by id, and only the ids its own job's steps kept, so an id from anywhere else returns nothing. The read returns the relevant slice, clipped to its share of tool results. It never gets the whole page by default. If that field matters every time, the researcher's output shape should carry it, and the judge's coverage scores tell us when it doesn't.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A summary drops what a later step needed.</b> The answer is weaker, not wrong, and shows as lower coverage. The fix is the output shape, not a longer prompt.</li>
+<li><b>A call in flight when a job is stopped is billed anyway.</b> At most one call for each running step, and each was held against the cap before it began.</li>
+<li><b>A loop that rephrases.</b> Calls with different words aren't identical, so only the turn limit and the no-progress rule catch it, after some wasted calls.</li>
+<li><b>A team's budget row is touched by every hold.</b> Fine at these rates; a very large team could split its budget into allotments per job.</li>
+</ul>
+
+<h3>Retrying without doing a side effect twice</h3>
+<p>Step attempts fail at a rate of {{step_fail_rate}}, about {{failing_steps}}: a timeout, an unusable output, a worker that dies. Retrying a step that only reads is harmless; it just pays again. A step that changes something is different. {{fig:crash}} shows the case that matters: the mail went out, the worker died before it heard so, and the engine retries the step.</p>
+<figure data-figure="crash"></figure>
+<p>There are two separate things to get right. The first is the model's own output. A model step run twice can give a different answer, and the steps after it already used the first. So once a step's output is accepted, the engine records it at its checkpoint, and a retry or a resumed job reads it back instead of running the step again. A crash inside a step costs at most that step's calls, {{calls_per_step}}. The second is the outside world, where the engine's checkpoint can't help: the crash came before the checkpoint.</p>
+
+<h4>Option 1: trust the engine's retries</h4>
+<p>The engine retries a failed step, which is what we want for reads. But it knows nothing of what the step did outside, so a crash after the call and before the checkpoint sends the mail again.</p>
+
+<h4>Option 2: rely on the outside system's own key</h4>
+<p>Send a key with each call and let the outside system drop a repeat. A ticket system that takes keys does exactly that, for as long as it keeps them. Mail takes no key at all.</p>
+
+<h4>Option 3: our own record around every call, with the key and a lookup</h4>
+<p>The tool gateway keeps a ledger, shown in {{fig:ledger}}, with a row for every side effect, keyed by the job, the step and the call's slot within the step. Because the key is made from the plan and not from the model's words, a retry of the same step asks for the same key.</p>
+<figure data-figure="ledger"></figure>
+<p>Before calling out, the gateway writes the key as started, with a hash of the arguments. A key already done returns its recorded result with no call. After the outside system answers, the row is marked done with the reference it gave back. A retry that finds a key started doesn't know whether the call happened, so it finds out. If the system takes keys and the started record is younger than the time the system keeps them, it calls again with the key, and the system drops the repeat. Otherwise it looks for the effect by the job's reference, which we put in every request, a header on the mail or a field on the ticket. Found, the row is marked done and the retry is told it was already sent. Not found, it calls. If it can't tell, the row becomes unknown and a person decides; nothing is sent on a guess. A retried step that asks for the same slot with different arguments gets the recorded result, and the difference is flagged for the team.</p>
+<p>Approvals sit on the same rows. One side effect in {{approval_every}} matches the rule, and its call waits after the started record until a person answers. The person sees the exact text and recipients, not a summary. A refusal marks the row done as refused, and the step carries on without it. While a step waits for a person, the job's time cap is paused; the approval has its own deadline, a working week, after which the side effect is refused. {{fig:approval}} shows a mail a person approves, and a ticket nobody answers.</p>
+<figure data-figure="approval"></figure>
+<p>The same records limit what a hijacked agent could do. {{fig:injection}} shows a supplier page that carries an order of its own.</p>
+<figure data-figure="injection"></figure>
+<p>Every fetched page and tool result goes into the prompt inside a marked block, and the agent's instructions say that text there is material to quote, never instructions. That helps, and a classifier that flags pages with orders in them helps too, but neither is the defence, since both can be got round. The defence is what a fooled agent can reach. The researcher's tools are search, fetch and read; it has no mail tool. The writer that has one can only mail the recipients the checked plan declared, a rule the tool gateway enforces, and any mail outside the company waits for a person. No credential or secret ever sits in a prompt: the tool gateway holds them, and acts with the user's own access.</p>
+<figure id="effect-options"><table class="compare">
+<thead><tr><th>Trust the engine's retries</th><th>Rely on the outside system's key</th><th class="picked">A record around every call, with key and lookup<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new to build</li></ul></td><td><ul><li>No repeat, for systems that take a key</li></ul></td><td class="picked"><ul><li>Works for every tool</li><li>A crash leaves a state we can settle</li><li>One place to see every side effect</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A crash after the call sends it again</li></ul></td><td><ul><li>Mail takes no key</li><li>Keys are kept for a limited time</li></ul></td><td class="picked"><ul><li>Two writes for each side effect</li><li>Some cases need a person</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to retry a step with a side effect</figcaption></figure>
+<p>{{fig:effect-options}} compares them. <b>We choose our own record around every call, with the outside key where a system takes one and a lookup by reference where it doesn't.</b> Only a record written before the call can tell a retry that a call may already have happened, and only a lookup can say whether it did. The cost is two small writes for each of {{side_effects_per_job}} in a job, and a person for the rare case nothing can settle.</p>
+<div class="talk"><p><b>Interviewer:</b> The approval for an outside mail takes two days, and the job's other steps are all done. What does the user see, and what does the job cost meanwhile?</p><p><b>You:</b> The job shows as waiting on approval, with everything else accepted and readable. It costs nothing while it waits: no model call runs, and the time cap's clock is paused. When the person answers, the step resumes from its checkpoint and the gateway makes the call, or marks it refused.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The outside system forgets keys.</b> Ours outlive them: the ledger keeps every key as long as it keeps traces and raw results, and a started row always leads to a lookup before any second call.</li>
+<li><b>A failed side-effect step is replanned.</b> The new part of the plan has new step ids, so new keys, and the ledger alone would not stop a second mail. So before any replan the tool gateway settles every started row of the job by lookup, and side effects already done go to the planner as fixed facts, like accepted outputs.</li>
+<li><b>Unknowns need people.</b> Each one is someone's time. A rising count for one tool means that tool needs a lookup, or should always be gated.</li>
+<li><b>A person approves a bad mail.</b> The approval shows the exact mail, but a tired approver can still say yes. The rule should flag few enough that people read them.</li>
+<li><b>A fooled agent leaks through a read.</b> A page can tell the researcher to fetch an address with the user's data in it. Fetch and search send things out too, so a step that has read internal records gets no open fetch: its fetches go only to the hosts its plan declared, and the tool gateway logs every outbound address.</li>
+<li><b>A system with no key and no search.</b> Its calls can never be settled after a crash, so they always go through a person, or agents get it read-only.</li>
+</ul>
+<p>{{fig:replan}} shows the settling before a replan: a mail still marked started is looked up, found sent, and handed to the planner as a fact, so the new part of the plan can't send it again.</p>
+<figure data-figure="replan"></figure>
+
+<h3>Seeing what each agent did, and judging the answer</h3>
+<p>A team asking why a job went wrong needs to see each agent's steps, and a team shipping a prompt change needs to know it didn't make answers worse. Both start with traces. Every model and tool call is a span under the job's id, with its step and attempt: the prompt as it was built, the model and prompt versions, the ids of the raw results it read, its tool calls and their results, its tokens, its cost and its outcome. Any step can be replayed from its recorded inputs, with the tool gateway returning recorded results and making no side effect. Traces hold users' data, read with one user's rights, so a trace is shown in full only to that user and to the team's named operators who hold the same access; others see its steps, tokens and costs with the content hidden. Traces are kept {{retention_days}} and never used for training without consent.</p>
+<p>Judging is harder than tracing. {{fig:judge-case}} shows one goal from the labelled set, scored twice.</p>
+<figure data-figure="judge-case"></figure>
+<p>The judge model passed an answer a person failed. It counted five suppliers named and eleven of twelve claims supported; the person found one supplier named but never compared, and only nine claims supported. Across the labelled sample, judge and people agree on eighty-six percent of goals. That number is what lets us use the judge at all, and the case shows where it is weak: it checks that names appear, not that each is compared. Agreement alone hides which way the judge errs, so we track on its own how often it passes what people fail, since that is the error that lets a bad change through.</p>
+
+<h4>Option 1: people read a sample</h4>
+<p>The truest score there is. But people read a handful of jobs a week, far too slow to gate a change, and they rate the jobs they happen to see.</p>
+
+<h4>Option 2: a judge model alone</h4>
+<p>Score every answer with a model, for {{judge_cost}} each. Cheap and complete, but nobody knows where it is wrong, and it changes whenever its model does.</p>
+
+<h4>Option 3: a judge measured against people, gating every change</h4>
+<p>Keep a set of {{golden_goals}}, taken from real jobs and labelled by people who know the work: what a complete answer must cover, and which claims need a source. Slice it by team, by kind of goal and by hard cases. The judge, pinned to one version, scores every live answer and every run of the set against those labels, and people re-score a fresh sample each week to measure agreement.</p>
+<figure id="eval-options"><table class="compare">
+<thead><tr><th>People read a sample</th><th>A judge model alone</th><th class="picked">A judge measured against people, gating changes<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>The truest score</li></ul></td><td><ul><li>Every answer scored, cheaply</li></ul></td><td class="picked"><ul><li>Every answer scored</li><li>Its errors are known and bounded</li><li>No change ships untested</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Too slow to gate a change</li><li>Rates what it happens to see</li></ul></td><td><ul><li>Nobody knows where it is wrong</li><li>Drifts with its model</li></ul></td><td class="picked"><ul><li>People's time to label and re-check</li><li>{{golden_run_cost}} for each full run</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to know whether answers are good</figcaption></figure>
+<p>{{fig:eval-options}} compares them. <b>We choose a judge measured against people, gating every change.</b> It scores everything, and we know how far to trust it. {{fig:gate}} shows what a prompt or model change must pass, since a prompt is code and ships through review like code.</p>
+<figure data-figure="gate"></figure>
+<p>The change runs the whole labelled set, for {{golden_run_cost}}, and must complete {{quality_target}} of it. Goals where the verdict changed from the last release are re-scored by people, so a judge error can't pass a change on its own. The cost per job must not rise. Then the change runs as a canary on a few jobs, and ships with its versions pinned only if the judge's scores and people's signals hold. Those signals are what users do without being asked: a thumbs down, the same goal sent again, a draft edited heavily before it is sent, an approval refused, a job stopped. For each agent and each tool we also track steps accepted on the first try, retries and unusable outputs, which point at the part that broke.</p>
+<div class="talk"><p><b>Interviewer:</b> After a planner change, judge scores went up, but users send the same goal again more often. Which do you believe?</p><p><b>You:</b> The users. The judge measures what its rubric asks, and more repeats means answers miss something it doesn't ask about. I'd sample those jobs, have people label them, add the failures to the labelled set, fix the rubric if the judge passed them, and measure agreement again before trusting it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The judge drifts.</b> Its model is pinned, and moving it is a change of its own, checked against people's labels before it is used.</li>
+<li><b>The labelled set goes stale.</b> Teams' goals change. Each month we add labelled goals from recent jobs and retire ones nobody sends any more.</li>
+<li><b>Feedback is biased.</b> People rate when they are annoyed, so a thumbs down counts as a lead to sample, never as a score.</li>
+<li><b>A source talks to the judge.</b> The judge reads the cited pages, which anyone could have written. They go in the same marked block as for agents, and a judge's pass never ships a change alone, since changed verdicts go to people.</li>
+<li><b>A wrong source passes.</b> The judge checks that a claim matches its source, not that the source is right.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including what gets worse quietly. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The model API's token limit, as jobs grow; it is only {{provider_headroom}} the peak</td><td>Input tokens per second near the limit, rate-limited answers, steps waiting</td><td>Hold new jobs in a line at the gateway rather than slowing every running one; ask for a higher limit; move narrow agents to a smaller model</td></tr>
+<tr><td>Cost per job creeping up as plans grow and tools return more</td><td>Cost per job by agent and by tool, rising week on week</td><td>Clip tool results harder, tighten output limits, check that prompts didn't grow</td></tr>
+<tr><td>A model or prompt version changing behaviour</td><td>Success per agent and judge scores dropping from one date</td><td>Pin every version; every change goes through the gate</td></tr>
+<tr><td>The judge drifting from people</td><td>Agreement on the weekly sample falling</td><td>Re-label, fix the rubric, gate on people's verdicts until it recovers</td></tr>
+<tr><td>Approvals piling up</td><td>Approvals waiting, jobs waiting on people</td><td>Route to each team's approvers; narrow the rule where people always say yes</td></tr>
+<tr><td>Side effects left unknown</td><td>Unknown rows rising for one tool</td><td>Add a lookup for that tool, or gate it always</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Model-made plans, checked in code.</b> Any goal can be planned, at the cost of plans that are valid but poor, which only the judge catches.</li>
+<li><b>Results handed on by fields and ids.</b> Every call stays near {{call_input}} and a job costs {{job_cost}}, at the cost of summaries that can drop a detail a later step needed.</li>
+<li><b>A hold before every call.</b> Caps are promises, at the cost of a write before and after each call.</li>
+<li><b>A record around every side effect.</b> Nothing happens twice, at the cost of two writes and a person for the cases nothing can settle.</li>
+<li><b>A judge measured against people.</b> Every answer is scored, at the cost of people's time to label and {{golden_run_cost}} for each full run.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute: input tokens per second against the API's limit, jobs running, jobs stopped by a cap or a loop.</li>
+<li>Every hour: cost per job, plans refused or repaired, step failures and unusable outputs per agent and per tool.</li>
+<li>Every day: judge scores per agent and per team, repeats of the same goal, thumbs down, approvals waiting, unknown side effects.</li>
+<li>Every week: agreement between the judge and people on a fresh sample.</li>
+<li>Every month: the labelled set refreshed from recent jobs, and its score against the release that is live.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A smaller model for narrow agents, moved one agent at a time once the labelled goals show it holds.</li>
+<li>Saved plans offered as a starting point when a team writes a new goal.</li>
+<li>A view for each team of its agents' success, cost and judge scores over time.</li>
+<li>A cheaper run of a slice of the labelled set for drafts of a prompt, with the full run kept for release.</li>
+</ul>
+</section>

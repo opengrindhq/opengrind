@@ -1,0 +1,55 @@
+class Solution {
+    private static class Node {
+        final long total, prefix, suffix, best;
+
+        Node(long total, long prefix, long suffix, long best) {
+            this.total = total;
+            this.prefix = prefix;
+            this.suffix = suffix;
+            this.best = best;
+        }
+    }
+
+    private Node[] tree;
+    private int[] arr;
+
+    public long[] maxSubarrayQueries(int[] arr, int[][] queries) {
+        this.arr = arr;
+        int n = arr.length;
+        tree = new Node[4 * n];
+        build(1, 0, n - 1);
+        long[] out = new long[queries.length];
+        for (int i = 0; i < queries.length; i++) {
+            out[i] = query(1, 0, n - 1, queries[i][0], queries[i][1]).best;
+        }
+        return out;
+    }
+
+    private Node combine(Node a, Node b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return new Node(a.total + b.total,
+                Math.max(a.prefix, a.total + b.prefix),
+                Math.max(b.suffix, b.total + a.suffix),
+                Math.max(Math.max(a.best, b.best), a.suffix + b.prefix));
+    }
+
+    private void build(int node, int lo, int hi) {
+        if (lo == hi) {
+            long v = arr[lo];
+            tree[node] = new Node(v, v, v, v);
+            return;
+        }
+        int mid = (lo + hi) / 2;
+        build(2 * node, lo, mid);
+        build(2 * node + 1, mid + 1, hi);
+        tree[node] = combine(tree[2 * node], tree[2 * node + 1]);
+    }
+
+    private Node query(int node, int lo, int hi, int l, int r) {
+        if (r < lo || hi < l) return null;
+        if (l <= lo && hi <= r) return tree[node];
+        int mid = (lo + hi) / 2;
+        return combine(query(2 * node, lo, mid, l, r), query(2 * node + 1, mid + 1, hi, l, r));
+    }
+}

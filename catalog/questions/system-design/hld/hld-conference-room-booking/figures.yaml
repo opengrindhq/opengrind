@@ -1,0 +1,537 @@
+# The figures of this question, in figure format 1.
+format: 1
+
+given:
+  room_ids: ['r-204', 'r-310']
+  booking_ids: ['b-9014', 'b-9015']
+  owners: ['u-310', 'u-944']
+  day: '2026-11-05'
+  starts: ['2026-11-05 10:00', '2026-11-05 11:00']
+  ends: ['2026-11-05 11:00', '2026-11-05 12:00']
+  slot_starts: ['10:00', '10:30', '11:00', '11:30', '14:00', '14:30']
+  after_booked: '12:00'
+  move_end: '15:00'
+  late_slots: ['15:00', '15:30']
+  tags: ['q-41a7']
+  change_ids: ['c-88120', 'c-88121']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: 'one look at a room''s day, from laptop to store'}
+  - {id: data, role: answer, label: what the store keeps for each booking}
+  - {id: screens, role: answer, label: wall screens fetching a day}
+  - {id: slots, role: answer, label: one row for each slot taken}
+  - {id: book, role: answer, label: knowing who books}
+  - {id: mail, role: answer, label: each change recorded and mailed}
+  - {id: instant, role: answer, label: bookings reaching screens at once}
+  - {id: copy, role: answer, label: a copy that confirms each commit}
+  network:
+    style: system
+    nodes:
+    - {id: laptop, label: Laptop, kind: client, note: looks and books, layer: 0}
+    - {id: screen, label: Screen, kind: client, note: shows one room's day, layer: 0, reveal: screens, hover: Hangs outside a room and shows its day; people can book from it too}
+    - {id: gateway, label: Gateway, kind: edge, note: lets calls in, layer: 1, hover: Knows the caller from their sign-in}
+    - {id: booking, label: Booking, kind: service, lane: read, note: does every call, layer: 2, hover: Keeps nothing itself; many copies can run}
+    - {id: directory, label: Directory, kind: external, note: says who a person is, layer: 3, reveal: book, hover: 'Asked on writes only, so reads carry on without it'}
+    - id: db
+      label: Store
+      kind: database
+      note: decides every slot
+      layer: 3
+      hover: The only place a slot is decided
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'booking → owner, room, times', reveal: data}
+        - {text: 'every time in UTC', reveal: data}
+        - {text: 'room + slot start → booking', reveal: slots}
+        - {text: 'owner + tag → booking', reveal: book}
+        - {text: 'a change for each room day', reveal: mail}
+    - {id: replica, label: Store copy, kind: database, note: confirms each commit, layer: 4, reveal: copy, hover: 'Two copies; a commit waits for either one, so failing over loses nothing'}
+    - {id: changes, label: Feed, kind: queue, note: lists what changed, layer: 4, reveal: mail, hover: A small relay copies change records from the store onto it}
+    - {id: push, label: Screen notices, kind: service, lane: read, note: tells screens first, layer: 5, reveal: instant, hover: Holds one connection to each screen}
+    - {id: notifier, label: Notifier, kind: worker, lane: read, note: mails the owner, layer: 5, reveal: mail, hover: Skips a change it has already mailed}
+    edges:
+    - {from: laptop, to: gateway, label: asks for a day or books}
+    - {from: screen, to: gateway, label: fetches its day, reveal: screens}
+    - {from: gateway, to: booking, label: passes it on}
+    - {from: booking, to: directory, label: asks who this is, reveal: book}
+    - {from: booking, to: db, label: 'reads, books, moves, cancels'}
+    - {from: db, to: replica, label: copies each commit, reveal: copy}
+    - {from: db, to: changes, label: hands on changes, async: true, reveal: mail}
+    - {from: changes, to: push, label: passes changes on, async: true, reveal: instant}
+    - {from: changes, to: notifier, label: passes changes on, async: true, reveal: mail}
+    - {from: screen, to: push, label: keeps a line open, reveal: instant}
+
+- id: load
+  form: chart
+  title: Where the requests come from, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Wall screens polling slowly, value: '{{screen_reads}}', tone: accent}
+      - {label: People looking at free times, value: '{{person_reads}}'}
+      - {label: Bookings and changes at peak, value: '{{peak_write_qps}}', tone: good}
+      - {label: Screens polling to look instant, value: '{{poll_fast_qps}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the booking store keeps
+  caption: 'Bookings, slots and changes, with example rows'
+  reveal:
+  - {id: bookings, role: answer, label: one row for each booking}
+  - {id: slots, role: answer, label: one row for each slot taken}
+  - {id: changes, role: answer, label: a record of each change}
+  network:
+    style: tables
+    nodes:
+    - id: bookings
+      label: bookings
+      note: One row for each booking. Read by id, and by owner.
+      compartments:
+      - title: columns
+        lines:
+        - {text: booking_id, sub: text, badge: pk, note: Made by the booking service}
+        - {text: owner_id, sub: text, badge: index, note: Who may change or cancel it}
+        - {text: room_id, sub: text, note: The room}
+        - {text: starts_at, sub: timestamp, note: 'First slot, in UTC'}
+        - {text: ends_at, sub: timestamp, note: 'End of the last slot, in UTC'}
+        - {text: request_id, sub: text, badge: unique, note: 'With owner_id, unique: a retry finds the same row'}
+      - title: example rows
+        columns: [booking_id, owner_id, room_id, starts_at, ends_at]
+        lines:
+        - cells: ['{{given.booking_ids[0]}}', '{{given.owners[0]}}', '{{given.room_ids[0]}}', '{{given.starts[0]}}', '{{given.ends[0]}}']
+        - cells: ['{{given.booking_ids[1]}}', '{{given.owners[1]}}', '{{given.room_ids[0]}}', '{{given.starts[1]}}', '{{given.ends[1]}}']
+    - id: slots
+      label: slots
+      note: 'One row for each slot taken. A second row for the same room and start is refused.'
+      reveal: slots
+      compartments:
+      - title: columns
+        lines:
+        - {text: room_id, sub: text, badge: pk, note: The room}
+        - {text: slot_start, sub: timestamp, badge: pk, note: 'Start of the slot, in UTC'}
+        - {text: booking_id, sub: text, badge: fk, ref: bookings.booking_id, note: The booking that holds it}
+      - title: example rows
+        columns: [room_id, slot_start, booking_id]
+        lines:
+        - cells: ['{{given.room_ids[0]}}', '{{given.slot_starts[0]}}', '{{given.booking_ids[0]}}']
+        - cells: ['{{given.room_ids[0]}}', '{{given.slot_starts[1]}}', '{{given.booking_ids[0]}}']
+        - cells: ['{{given.room_ids[0]}}', '{{given.slot_starts[2]}}', '{{given.booking_ids[1]}}']
+    - id: change-log
+      label: changes
+      note: Written in the same transaction as the booking it describes.
+      reveal: changes
+      compartments:
+      - title: columns
+        lines:
+        - {text: change_id, sub: text, badge: pk, note: One for each change}
+        - {text: room_id, sub: text, note: The room that changed}
+        - {text: day, sub: date, note: The day that changed}
+        - {text: kind, sub: text, note: 'booked, moved or canceled'}
+        - {text: booking_id, sub: text, note: 'The booking, so the notifier knows whom to mail'}
+        - {text: sent_at, sub: timestamp, note: 'Set by the relay once on the feed; empty means waiting'}
+      - title: example rows
+        columns: [change_id, room_id, day, kind]
+        lines:
+        - cells: ['{{given.change_ids[0]}}', '{{given.room_ids[0]}}', '{{given.day}}', booked]
+        - cells: ['{{given.change_ids[1]}}', '{{given.room_ids[0]}}', '{{given.day}}', canceled]
+
+- id: see
+  form: sequence
+  title: Seeing a room's free times
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: laptop, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: laptop, to: gateway, label: get a room day, detail: 'The laptop asks for one room and one day.'}
+    - {from: gateway, to: booking, label: forward, detail: 'The gateway sends it to a booking server.'}
+    - {from: booking, to: db, label: read slots, detail: 'It reads the slot rows of that room and day. Each room day holds {{slots_per_room_day}}, so a read returns a few rows at most.'}
+    - {from: db, to: booking, label: booked slots, reply: true, detail: 'The store returns only the slots that are taken.'}
+    - {from: booking, to: gateway, label: free times, reply: true, detail: 'Free times are the gaps between the taken slots. Free is never stored.'}
+    - {from: gateway, to: laptop, label: free times, reply: true, detail: 'The laptop draws the day.'}
+
+- id: book
+  form: sequence
+  title: Making a booking
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: laptop, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: directory, of: diagram}
+    - {id: db, of: diagram}
+    - {id: changes, of: diagram}
+    frames:
+    - {id: slot-taken, label: 'instead, if a slot is taken'}
+    messages:
+    - {from: laptop, to: gateway, label: book, detail: 'The laptop sends the room, the start and how many slots, with a tag that stays the same on a retry or a double click.'}
+    - {from: gateway, to: booking, label: forward, detail: 'The gateway sends it to a booking server.'}
+    - {from: booking, to: directory, label: who is this, detail: 'The service asks the directory who the person is.'}
+    - {from: directory, to: booking, label: the person, reply: true, detail: 'The directory answers with the owner.'}
+    - {from: booking, to: db, label: insert slots, detail: 'One transaction inserts the booking row with the tag first, then one row for each slot, earliest first.'}
+    - {from: db, to: booking, label: stored, reply: true, detail: 'Every row went in, so the booking exists.'}
+    - {from: booking, to: gateway, label: confirmed, reply: true, detail: 'The service answers with the booking.'}
+    - {from: gateway, to: laptop, label: confirmed, reply: true, detail: 'The laptop shows the room as booked.'}
+    - {from: db, to: changes, label: change, async: true, detail: 'A record of the change was written in the same transaction. The notifier reads it and mails the owner, and screens hear of it.'}
+    - {from: db, to: booking, label: refused, reply: true, frame: slot-taken, detail: 'A slot was already taken, so the store writes nothing at all.'}
+    - {from: booking, to: gateway, label: pick again, reply: true, frame: slot-taken, detail: 'The service answers that the time is taken, with the current day.'}
+    - {from: gateway, to: laptop, label: pick again, reply: true, frame: slot-taken, detail: 'The laptop shows the day as it is now, so the person can pick again.'}
+
+- id: reach
+  form: sequence
+  title: A change reaching a wall screen
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: db, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: push, of: diagram}
+    - {id: screen, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    messages:
+    - {from: db, to: changes, label: change, async: true, detail: 'A committed booking, move or cancel leaves a change for one room and one day.'}
+    - {from: changes, to: push, label: notify, async: true, detail: 'The feed hands it to the box that tells screens.'}
+    - {from: push, to: screen, label: day changed, async: true, detail: 'It tells the one screen outside that room, over the connection it holds.'}
+    - {from: screen, to: gateway, label: fetch the day, detail: 'The screen asks for its room day again.'}
+    - {from: gateway, to: booking, label: forward, detail: 'The gateway sends it on.'}
+    - {from: booking, to: db, label: read slots, detail: 'The service reads that room day.'}
+    - {from: db, to: booking, label: booked slots, reply: true, detail: 'The store returns the taken slots.'}
+    - {from: booking, to: gateway, label: free times, reply: true, detail: 'The service works out the gaps.'}
+    - {from: gateway, to: screen, label: free times, reply: true, detail: 'The screen redraws, within a second or two of the booking.'}
+
+- id: decide
+  form: network
+  title: One booking attempt, from arrival to answer
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: A booking arrives, kind: state}
+    - {id: seen, label: 'Tag already stored?', kind: decision}
+    - {id: same, label: Return that booking, kind: end, tone: good}
+    - {id: write, label: Insert the slots in order}
+    - {id: taken, label: 'A slot refused?', kind: decision}
+    - {id: undo, label: Undo and show the day, kind: end, tone: bad}
+    - {id: commit, label: Commit with the change}
+    - {id: done, label: Confirmed, kind: end, tone: good}
+    edges:
+    - {from: arrive, to: seen}
+    - {from: seen, to: same, label: 'yes'}
+    - {from: seen, to: write, label: 'no'}
+    - {from: write, to: taken}
+    - {from: taken, to: undo, label: 'yes'}
+    - {from: taken, to: commit, label: 'no'}
+    - {from: commit, to: done}
+
+- id: gaps
+  form: row
+  title: From taken slots to free times
+  reveal:
+  - {id: taken, role: example, label: the slots of one room that are taken}
+  - {id: free, role: answer, label: the times shown as free}
+  row:
+    strips:
+    - label: Taken slots of one room
+      cells:
+      - {text: '{{given.slot_starts[0]}}', sub: taken, tone: muted}
+      - {text: '{{given.slot_starts[1]}}', sub: taken, tone: muted}
+      - {text: '{{given.slot_starts[3]}}', sub: taken, tone: muted}
+    - label: Times shown as free
+      reveal: free
+      cells:
+      - {text: 'before {{given.slot_starts[0]}}', sub: free, tone: good}
+      - {text: '{{given.slot_starts[2]}}', sub: one slot, tone: good}
+      - {text: 'from {{given.after_booked}}', sub: free, tone: good}
+      then: Nothing about free times is stored
+
+- id: race
+  form: sequence
+  title: Two people book one slot at the same moment
+  reveal:
+  - {id: both, role: setup, label: two people book one slot together}
+  - {id: outcome, role: answer, label: what each person gets}
+  sequence:
+    actors:
+    - {id: one, label: Person one, kind: client}
+    - {id: two, label: Person two, kind: client}
+    - {id: db, of: diagram}
+    messages:
+    - {from: one, to: db, label: 'book {{given.late_slots[0]}}'}
+    - {from: two, to: db, label: 'book {{given.late_slots[0]}}'}
+    - {from: db, label: 'one at a time, on the slot', reveal: outcome}
+    - {from: db, to: one, label: stored, reply: true, tone: good, reveal: outcome}
+    - {from: db, to: two, label: refused, reply: true, tone: bad, reveal: outcome}
+    - {from: two, to: db, label: 'book {{given.late_slots[1]}}', reveal: outcome}
+    - {from: db, to: two, label: stored, reply: true, tone: good, reveal: outcome}
+
+- id: partial
+  form: row
+  title: A two-slot booking that meets a taken slot
+  reveal:
+  - {id: wanted, role: example, label: the slots wanted and one already taken}
+  - {id: result, role: answer, label: what the store keeps}
+  row:
+    strips:
+    - label: Slots wanted
+      cells:
+      - {text: '{{given.slot_starts[4]}}', sub: free}
+      - {text: '{{given.slot_starts[5]}}', sub: 'booked by {{given.owners[1]}}', tone: muted}
+    - label: What the store does
+      reveal: result
+      cells:
+      - {text: '{{given.slot_starts[4]}}', sub: 'written, then undone', tone: muted}
+      - {text: '{{given.slot_starts[5]}}', sub: refused, tone: bad}
+      - {text: no rows kept, sub: the booking does not exist, tone: good}
+
+- id: double-click
+  form: row
+  title: A double click on Book
+  reveal:
+  - {id: clicks, role: example, label: two clicks of one button}
+  - {id: stored, role: answer, label: what is stored}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: Book, sub: 'tag {{given.tags[0]}}'}
+      - {text: Book again, sub: 'tag {{given.tags[0]}}', tone: muted}
+    - label: What is stored
+      reveal: stored
+      cells:
+      - {text: one booking, sub: '{{given.booking_ids[0]}}', tone: good}
+      - {text: second finds it, sub: nothing new written, tone: good}
+
+- id: move
+  form: row
+  title: Moving a booking to a new time
+  reveal:
+  - {id: case, role: example, label: a booking and the time wanted}
+  - {id: gap, role: answer, label: 'cancel, then book again'}
+  - {id: step, role: answer, label: a move as one step}
+  row:
+    strips:
+    - label: The move asked for
+      cells:
+      - {text: '{{given.room_ids[0]}}', sub: the room}
+      - {text: '{{given.slot_starts[0]}} – {{given.slot_starts[2]}}', sub: now}
+      - {text: '{{given.slot_starts[4]}} – {{given.move_end}}', sub: wanted}
+    - label: Cancel, then book again
+      reveal: gap
+      cells:
+      - {text: old slots freed, sub: first step}
+      - {text: someone else books them, sub: in the gap, tone: bad}
+      - {text: the owner is left with nothing, sub: if the new time is taken, tone: bad}
+    - label: If the new time is free
+      reveal: step
+      cells:
+      - {text: old slots deleted, sub: one transaction}
+      - {text: new slots inserted, sub: same transaction}
+      - {text: moved, sub: the owner holds the new time, tone: good}
+    - label: If the new time is taken
+      reveal: step
+      cells:
+      - {text: new slots refused, tone: bad}
+      - {text: everything undone}
+      - {text: old booking kept, sub: as it was, tone: good}
+
+- id: poll-load
+  form: chart
+  title: Ways to keep a screen current, by reads
+  reveal:
+  - {id: options, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Screens polling slowly, value: '{{screen_reads}}', tone: accent}
+      - {label: Screens polling to look instant, value: '{{poll_fast_qps}}', tone: bad}
+      - {label: Screens refreshing rarely, value: '{{safety_qps}}', tone: good}
+      - {label: What one database copy takes, value: '{{read_capacity}}'}
+
+- id: stale
+  form: row
+  title: A booking from an out-of-date screen
+  reveal:
+  - {id: shown, role: example, label: what the screen shows and what is stored}
+  - {id: result, role: answer, label: what happens on Book}
+  row:
+    strips:
+    - label: On the screen
+      cells:
+      - {text: '{{given.slot_starts[4]}}', sub: shown as free}
+    - label: In the store
+      cells:
+      - {text: '{{given.slot_starts[4]}}', sub: 'booked by {{given.owners[1]}}', tone: muted}
+    - label: When Book is pressed
+      reveal: result
+      cells:
+      - {text: refused, sub: the slot is taken, tone: bad}
+      - {text: day shown again, sub: current}
+      - {text: still one booking, sub: never two, tone: good}
+
+- id: cancel
+  form: sequence
+  title: Canceling a booking, and pressing Cancel twice
+  reveal:
+  - {id: cancel, role: answer, label: the owner cancels}
+  - {id: again, role: answer, label: the second press arrives after someone else booked}
+  sequence:
+    actors:
+    - {id: laptop, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: db, of: diagram}
+    - {id: changes, of: diagram}
+    messages:
+    - {from: laptop, to: gateway, label: 'cancel {{given.booking_ids[0]}}', detail: 'The owner {{given.owners[0]}} cancels the booking of {{given.room_ids[0]}}.'}
+    - {from: gateway, to: booking, label: passes it on}
+    - {from: booking, to: db, label: 'delete as {{given.owners[0]}}', detail: 'One transaction deletes the slot rows and the booking row, and only if the id and the owner both match.'}
+    - {from: db, to: changes, label: 'canceled, {{given.change_ids[1]}}', async: true, detail: 'The change record was written in the same transaction, so the screen and the mail hear of it.'}
+    - {from: db, to: booking, label: deleted, reply: true}
+    - {from: booking, to: gateway, label: canceled, reply: true}
+    - {from: gateway, to: laptop, label: canceled, reply: true, tone: good}
+    - {from: laptop, to: gateway, label: 'cancel {{given.booking_ids[0]}}', reveal: again, detail: 'The second press arrives after {{given.owners[1]}} has booked the freed slot.'}
+    - {from: gateway, to: booking, label: passes it on, reveal: again}
+    - {from: booking, to: db, label: 'delete as {{given.owners[0]}}', reveal: again}
+    - {from: db, to: booking, label: nothing found, reply: true, reveal: again, detail: 'The old booking is gone, and the new one has its own id and owner, so nothing matches.'}
+    - {from: booking, to: gateway, label: already canceled, reply: true, reveal: again}
+    - {from: gateway, to: laptop, label: already canceled, reply: true, tone: good, reveal: again, detail: 'The new booking is untouched.'}
+
+- id: failover
+  form: sequence
+  title: The store's main copy fails just after a booking
+  reveal:
+  - {id: commit, role: answer, label: a commit waits for a copy}
+  - {id: fails, role: answer, label: the main copy fails}
+  sequence:
+    actors:
+    - {id: booking, of: diagram}
+    - {id: db, of: diagram}
+    - {id: replica, of: diagram}
+    messages:
+    - {from: booking, to: db, label: 'book {{given.booking_ids[1]}}', detail: 'A booking of {{given.room_ids[0]}} from {{given.slot_starts[2]}}.'}
+    - {from: db, to: replica, label: copy the commit, detail: 'The store sends the commit to its copies.'}
+    - {from: replica, to: db, label: kept, reply: true, detail: 'One copy has it. The commit waits for this, and for either copy, so one copy down stalls nothing.'}
+    - {from: db, to: booking, label: stored, reply: true, tone: good}
+    - {from: db, label: the main copy fails, tone: bad, reveal: fails}
+    - {from: replica, label: takes over, reveal: fails, detail: 'Bookings pause for a few seconds while it does.'}
+    - {from: replica, label: '{{given.booking_ids[1]}} still holds {{given.slot_starts[2]}}', tone: good, reveal: fails, detail: 'The copy had the booking before the owner was told, so the next person to try that slot is refused. No committed booking is lost.'}
+
+- id: missed
+  form: sequence
+  title: A screen that misses a notice
+  reveal:
+  - {id: lost, role: answer, label: the notice never arrives}
+  - {id: net, role: answer, label: the slow refresh catches it}
+  sequence:
+    actors:
+    - {id: db, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: push, of: diagram}
+    - {id: screen, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    messages:
+    - {from: db, to: changes, label: '{{given.room_ids[1]}} changed', async: true, detail: 'A booking of {{given.room_ids[1]}} commits, with its change record.'}
+    - {from: changes, to: push, label: passes it on, async: true}
+    - {from: push, to: screen, label: day changed, async: true, tone: bad, detail: 'The connection to that screen had just dropped, so the notice is lost.'}
+    - {from: screen, label: old day, tone: bad, detail: 'A person who books from it now is refused and shown the current day.'}
+    - {from: screen, to: gateway, label: fetch the day, reveal: net, detail: 'Every {{safety_refresh_s}}, the screen fetches its day anyway.'}
+    - {from: gateway, to: booking, label: passes it on, reveal: net}
+    - {from: booking, to: db, label: read slots, reveal: net}
+    - {from: db, to: booking, label: booked slots, reply: true, reveal: net}
+    - {from: booking, to: gateway, label: free times, reply: true, reveal: net}
+    - {from: gateway, to: screen, label: free times, reply: true, tone: good, reveal: net, detail: 'The screen is current again. Stale for at most {{safety_refresh_s}}, and never a double booking.'}
+
+- id: reconnect
+  form: sequence
+  title: The box that tells screens restarts
+  reveal:
+  - {id: drop, role: answer, label: every screen loses its line}
+  - {id: back, role: answer, label: each one comes back at its own moment}
+  sequence:
+    actors:
+    - {id: push, of: diagram}
+    - {id: screen, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    messages:
+    - {from: push, label: restarts, tone: bad, detail: 'Every screen held by it loses its connection at once.'}
+    - {from: screen, label: waits a random time, reveal: back, detail: 'Each screen picks its own wait, spread over {{screen_refresh_s}}, so they come back a few at a time.'}
+    - {from: screen, to: push, label: opens a new line, reveal: back}
+    - {from: screen, to: gateway, label: fetch the day, reveal: back, detail: 'It fetches its day in case it missed a notice while it was away.'}
+    - {from: gateway, to: booking, label: passes it on, reveal: back}
+    - {from: booking, to: gateway, label: free times, reply: true, reveal: back}
+    - {from: gateway, to: screen, label: free times, reply: true, tone: good, reveal: back, detail: 'All screens together read about {{screen_reads}}, no more than slow polling, instead of {{rooms}} at the same moment.'}
+
+- id: mail-once
+  form: sequence
+  title: One change, handed over twice
+  reveal:
+  - {id: first, role: answer, label: the first mail}
+  - {id: repeat, role: answer, label: the same change again}
+  sequence:
+    actors:
+    - {id: changes, of: diagram}
+    - {id: notifier, of: diagram}
+    - {id: mailer, label: Mail sender, kind: external}
+    messages:
+    - {from: changes, to: notifier, label: '{{given.change_ids[0]}}, booked', async: true, detail: 'The feed hands every change on at least once.'}
+    - {from: notifier, label: 'notes {{given.change_ids[0]}} as sent'}
+    - {from: notifier, to: mailer, label: 'mail {{given.owners[0]}}', tone: good}
+    - {from: changes, to: notifier, label: '{{given.change_ids[0]}}, booked', async: true, reveal: repeat, detail: 'After a restart the feed hands the same change on again.'}
+    - {from: notifier, label: 'already sent, skips it', tone: good, reveal: repeat, detail: 'The owner gets one mail. If the mail sender is down, changes wait, and bookings and reads carry on.'}
+
+- id: directory-down
+  form: sequence
+  title: The directory is down
+  reveal:
+  - {id: read, role: answer, label: someone looks at a day}
+  - {id: write, role: answer, label: someone tries to book}
+  sequence:
+    actors:
+    - {id: laptop, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: booking, of: diagram}
+    - {id: directory, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: laptop, to: gateway, label: 'get {{given.room_ids[0]}}, {{given.day}}'}
+    - {from: gateway, to: booking, label: passes it on}
+    - {from: booking, to: db, label: read slots, detail: 'A read needs nobody''s identity, so it never asks the directory.'}
+    - {from: db, to: booking, label: booked slots, reply: true}
+    - {from: booking, to: gateway, label: free times, reply: true}
+    - {from: gateway, to: laptop, label: free times, reply: true, tone: good}
+    - {from: laptop, to: gateway, label: 'book {{given.slot_starts[4]}}', reveal: write}
+    - {from: gateway, to: booking, label: passes it on, reveal: write}
+    - {from: booking, to: directory, label: who is this, reveal: write}
+    - {from: directory, to: booking, label: no answer, reply: true, tone: bad, reveal: write}
+    - {from: booking, to: gateway, label: 'cannot book now', reply: true, reveal: write}
+    - {from: gateway, to: laptop, label: 'cannot book now, try again', reply: true, tone: bad, reveal: write, detail: 'A clear error, and nothing is written. Looking at rooms carries on.'}

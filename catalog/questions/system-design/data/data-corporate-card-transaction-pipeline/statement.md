@@ -1,0 +1,3 @@
+Design a pipeline that takes purchase records from a company's corporate cards and makes them ready for expense reports, budget tracking, and finance review. Card networks and banks send these records as files or feeds that arrive at unpredictable times, sometimes late, sometimes twice, and sometimes with corrections to earlier entries.
+
+Finance teams rely on these numbers to close each month, so accuracy and traceability matter more than raw speed. Cover how records are ingested and deduplicated, how late and corrected transactions are handled after a period has been reported, how merchant and category data is cleaned and enriched, and how the team can verify that totals match what the bank says was charged.

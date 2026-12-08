@@ -1,0 +1,414 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  names: ["web-21", "web-22", "web-23", "web-24"]
+  counts: [9, 3, 14, 8]
+  new_server: "web-301"
+  old_server: "web-14"
+  failing: ["web-17", "web-18", "web-19"]
+  fast_ms: 1
+  zero: 0
+  timeout_s: 2
+  browser_timeout_s: 10
+  addresses: ["10.0.4.21", "10.0.4.22", "10.0.6.30", "10.0.5.14"]
+  weights: [100, 10, 0]
+  versions: [41, 42, 43]
+  rise_count: 3
+  slow_start_s: 60
+  drain_deadline_s: 30
+  queue_ms: [100, 0]
+  busy_code: "503"
+  out_until: "10:00:34"
+  session: "s-918"
+  session_hash: "0x50"
+  nodes: ["lb-07", "lb-03"]
+  points: ["0x12", "0x3a", "0x58", "0x81", "0xa4", "0xd9"]
+
+figures:
+- id: load
+  form: chart
+  title: 'Requests per second: arriving and answerable'
+  reveal:
+  - {id: rates, role: answer, label: the peak and the fleet}
+  - {id: surge, role: answer, label: a surge from quiet hours}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Arriving at the peak, value: '{{peak_rps}}', tone: accent}
+      - {label: 'Peak fleet, one zone lost', value: '{{zone_lost_capacity}}'}
+      - {label: Arriving three minutes into a surge, value: '{{surge_demand}}', tone: accent, reveal: surge}
+      - {label: Quiet-hours fleet, value: '{{quiet_capacity}}', tone: bad, reveal: surge}
+
+- id: schema
+  form: network
+  title: What the balancer tier keeps
+  caption: 'The server list, each balancer node''s own view of the servers, and the rules for each route, with example rows'
+  reveal:
+  - {id: servers, role: answer, label: the list of servers}
+  - {id: view, role: answer, label: what each balancer node counts}
+  - {id: routes, role: answer, label: rules for each route}
+  network:
+    style: tables
+    nodes:
+    - id: servers
+      label: servers
+      note: 'Kept by the server registry. Every change raises the version, and each balancer node holds the whole list in memory.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: server, sub: text, badge: pk, note: The server's name}
+        - {text: zone, sub: text, note: Where it runs}
+        - {text: address, sub: text, note: Where requests go}
+        - {text: weight, sub: int, note: 'Its share of new work, out of a full weight'}
+        - {text: state, sub: text, note: 'warming, ready or draining'}
+        - {text: version, sub: bigint, note: The list's version when this row last changed}
+      - title: example rows
+        columns: [server, zone, address, weight, state, version]
+        lines:
+        - cells: ['{{given.names[0]}}', zone-a, '{{given.addresses[0]}}', '{{given.weights[0]}}', ready, '{{given.versions[0]}}']
+        - cells: ['{{given.names[1]}}', zone-a, '{{given.addresses[1]}}', '{{given.weights[0]}}', ready, '{{given.versions[0]}}']
+        - cells: ['{{given.new_server}}', zone-c, '{{given.addresses[2]}}', '{{given.weights[0]}}', warming, '{{given.versions[1]}}']
+        - cells: ['{{given.old_server}}', zone-b, '{{given.addresses[3]}}', '{{given.weights[0]}}', draining, '{{given.versions[2]}}']
+    - id: view
+      label: server_view
+      note: 'In one balancer node''s memory only. Never shared, so a request costs no network call to keep it.'
+      reveal: view
+      compartments:
+      - title: columns
+        lines:
+        - {text: server, sub: text, badge: pk, note: One row for each server on the list}
+        - {text: in_flight, sub: int, note: 'Requests this node has sent it that have not finished'}
+        - {text: errors_in_row, sub: int, note: Failed real requests since its last success}
+        - {text: out_until, sub: time, note: 'Set when it is taken out. After this it is tried again.'}
+        - {text: weight_now, sub: int, note: 'Its weight, ramped up from a low start when it joins'}
+      - title: example rows
+        columns: [server, in_flight, errors_in_row, out_until, weight_now]
+        lines:
+        - cells: ['{{given.names[0]}}', '{{given.counts[0]}}', '{{given.zero}}', …, '{{given.weights[0]}}']
+        - cells: ['{{given.failing[2]}}', '{{given.zero}}', '{{eject_errors}}', '{{given.out_until}}', '{{given.weights[2]}}']
+        - cells: ['{{given.new_server}}', '{{given.counts[1]}}', '{{given.zero}}', …, '{{given.weights[1]}}']
+    - id: routes
+      label: routes
+      note: 'Set by the teams that own each route, and sent with the server list.'
+      reveal: routes
+      compartments:
+      - title: columns
+        lines:
+        - {text: prefix, sub: text, badge: pk, note: The start of the request's path}
+        - {text: pool, sub: text, note: Which servers may answer it}
+        - {text: sticky, sub: bool, note: 'If yes, a session keeps to one server'}
+        - {text: priority, sub: text, note: 'Who is refused first when the fleet is full'}
+        - {text: max_wait_ms, sub: int, note: Longest it may wait for a free server}
+      - title: example rows
+        columns: [prefix, pool, sticky, priority, max_wait_ms]
+        lines:
+        - cells: [/login, web, 'no', critical, '{{given.queue_ms[0]}}']
+        - cells: [/cart, web, 'yes', normal, '{{given.queue_ms[0]}}']
+        - cells: [/export, export, 'no', bulk, '{{given.queue_ms[1]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from a user to a server}
+  - {id: pick, role: answer, label: how a node picks a server}
+  - {id: health, role: answer, label: noticing a server going wrong}
+  - {id: fleet, role: answer, label: a server list that changes while it runs}
+  - {id: sessions, role: answer, label: where sessions live}
+  - {id: overload, role: answer, label: more requests than the fleet answers}
+  network:
+    style: system
+    nodes:
+    - {id: user, label: Users, kind: client, note: know one address, hover: 'Browsers and apps. They know one name and one address.', layer: 0}
+    - {id: edge, label: Edge routers, kind: edge, note: hold the one address, hover: 'Spread connections over balancer nodes by a hash of each connection, so all of a connection reaches one node. A node that fails their checks gets no new connections. They read only addresses and ports, so a few carry the whole peak.', layer: 1}
+    - id: lb
+      label: Balancer node
+      kind: service
+      lane: read
+      note: picks a server
+      hover: 'Ends TLS so it can read paths and cookies, picks a server for each request from what it holds in memory, and keeps its own counts. All nodes are alike, in every zone, so losing one loses a share, not the site.'
+      layer: 2
+      compartments:
+      - title: in its own memory
+        lines:
+        - {text: requests in flight per server, reveal: pick}
+        - {text: 'errors in a row, out until', reveal: health}
+        - {text: where each session starts, reveal: sessions}
+        - {text: 'slots per server, by priority', reveal: overload}
+    - {id: web, label: Web server, kind: service, lane: write, note: answers requests, hover: 'Runs the application. Reports whether it is ready for new work.', layer: 3}
+    - {id: store, label: Session store, kind: cache, note: shared sessions, hover: 'Where servers keep the sessions they can share, so most routes need no affinity at all.', reveal: sessions, layer: 4}
+    - id: registry
+      label: Server registry
+      kind: database
+      note: the list of servers
+      hover: 'Balancer nodes watch it and keep a copy, so choosing a server never waits on it. If it is down, nodes keep routing on the last list they had.'
+      reveal: fleet
+      layer: 2
+      compartments:
+      - title: the list
+        lines:
+        - {text: 'server → zone, address', reveal: fleet}
+        - {text: 'weight and state', reveal: fleet}
+        - {text: version of the list, reveal: fleet}
+        - {text: rules for each route, reveal: sessions}
+    - {id: scaler, label: Autoscaler, kind: worker, lane: write, note: adds and drains servers, hover: 'Adds servers when load climbs and drains them before stopping them. Deploys go through it too.', reveal: fleet, layer: 3}
+    edges:
+    - {from: user, to: edge, label: connects to one address}
+    - {from: edge, to: lb, label: hands each connection on}
+    - {from: lb, to: web, label: 'sends requests, checks it'}
+    - {from: web, to: store, label: keeps sessions, reveal: sessions}
+    - {from: registry, to: lb, label: sends the server list, reveal: fleet}
+    - {from: scaler, to: registry, label: adds and drains servers, reveal: fleet}
+    - {from: scaler, to: web, label: starts and stops, reveal: fleet}
+
+- id: node-lost
+  form: sequence
+  title: A balancer node dies
+  reveal:
+  - {id: dies, role: answer, label: a node stops while a request is on it}
+  - {id: after, role: answer, label: the browser connects again}
+  sequence:
+    numbered: true
+    actors:
+    - {id: user, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: web, of: diagram}
+    messages:
+    - {from: user, to: edge, label: GET /cart, detail: 'A browser sends a request down a connection it keeps open.'}
+    - {from: edge, to: lb, label: 'to {{given.nodes[0]}}', detail: 'The connection''s hash leads to {{given.nodes[0]}}, as it does for every packet of that connection.'}
+    - {from: lb, to: web, label: request, detail: 'The node passes the request to a web server. Then the node dies.'}
+    - {from: edge, to: lb, label: 'are you up?', detail: 'The edge routers check every node. {{given.nodes[0]}} stops answering, and within a few seconds it gets no new connections.'}
+    - {from: edge, to: user, label: connection broken, reply: true, detail: 'TLS ended on the dead node, so its open connections break and the requests on them fail. Nothing else on the node needed saving.'}
+    - {from: user, to: edge, label: GET /cart again, reveal: after, detail: 'The browser opens a new connection, and the read is retried.'}
+    - {from: edge, to: lb, label: 'to {{given.nodes[1]}}', reveal: after, detail: 'New connections go only to nodes that pass the checks.'}
+    - {from: lb, to: web, label: request, reveal: after, detail: 'This node has its own copy of the server list, and its counts build up from the next requests, so it picks a server at once.'}
+    - {from: web, to: lb, label: response, reply: true, reveal: after, detail: The answer streams back.}
+    - {from: lb, to: edge, label: response, reply: true, reveal: after, detail: The node writes it on the new connection.}
+    - {from: edge, to: user, label: response, reply: true, reveal: after, detail: 'The user saw one failed load and a retry, and the site stayed up.'}
+
+- id: route
+  form: sequence
+  title: One request through the balancer
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: user, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: web, of: diagram}
+    frames:
+    - {id: refused, label: if the connection is refused}
+    messages:
+    - {from: user, to: edge, label: GET /cart, detail: 'A browser sends a request to the one public address, over a connection it keeps open.'}
+    - {from: edge, to: lb, label: by connection hash, detail: 'The edge router hashes the connection''s addresses and ports, so every packet of it reaches the same balancer node.'}
+    - {from: lb, label: 'match route, pick two', detail: 'The node finds the route''s rules, then takes two ready servers at random and keeps the one with fewer requests in flight. No network call.'}
+    - {from: lb, to: web, label: request, detail: 'It sends the request over a connection it already holds to that server, and adds one to its count.'}
+    - {from: lb, to: web, label: same request elsewhere, frame: refused, detail: 'Only if the server refused the connection, so no byte of the request reached it: once, to another server.'}
+    - {from: web, to: lb, label: response, reply: true, detail: 'The answer streams back. The node takes one off the count and notes the time and status.'}
+    - {from: lb, to: edge, label: response, reply: true, detail: The node writes the answer on the user's connection.}
+    - {from: edge, to: user, label: response, reply: true, detail: 'The user sees one address and one answer, whichever server gave it.'}
+
+- id: deploy
+  form: sequence
+  title: Replacing one server with another
+  reveal:
+  - {id: steps, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scaler, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: web, of: diagram}
+    messages:
+    - {from: scaler, to: web, label: 'start {{given.new_server}}', detail: 'The autoscaler starts a new server. It loads its code and warms up.'}
+    - {from: scaler, to: registry, label: 'add, warming', detail: 'It adds the server to the list as warming, which raises the list''s version.'}
+    - {from: registry, to: lb, label: 'list v{{given.versions[1]}}', detail: 'Every balancer node gets the new version and starts probing the server. It sends it no requests yet.'}
+    - {from: lb, to: web, label: 'ready?', detail: 'Each node asks the server''s readiness check every probe interval.'}
+    - {from: web, to: lb, label: 'ready, {{given.rise_count}} times', reply: true, detail: 'After passing a few probes in a row, the server is ready on that node.'}
+    - {from: lb, label: weight ramps up, detail: 'The node starts it at a small weight and raises it to full over {{given.slow_start_s}} seconds, so a cold server is not flooded.'}
+    - {from: scaler, to: registry, label: 'drain {{given.old_server}}', detail: 'Now the old server can go. The autoscaler marks it draining.'}
+    - {from: registry, to: lb, label: 'list v{{given.versions[2]}}', detail: 'Every node stops giving it new requests. Requests already on it carry on.'}
+    - {from: scaler, to: web, label: finish and report, detail: 'The old server also fails its own readiness check from now on, in case a node missed the new list.'}
+    - {from: web, to: scaler, label: idle, reply: true, detail: 'Once nothing is in flight, or the deadline passes, it says so.'}
+    - {from: scaler, to: web, label: stop, detail: The autoscaler stops it.}
+    - {from: scaler, to: registry, label: 'remove {{given.old_server}}', detail: It takes the server off the list for good.}
+
+- id: registry-down
+  form: sequence
+  title: The registry is down in the middle of a deploy
+  reveal:
+  - {id: keeps, role: answer, label: requests carry on from the last list}
+  - {id: waits, role: answer, label: the change waits}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scaler, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: web, of: diagram}
+    messages:
+    - {from: scaler, to: registry, label: 'drain {{given.old_server}}', detail: 'The autoscaler asks to drain the old server, but the registry is down, so the list stays at v{{given.versions[1]}}.'}
+    - {from: lb, label: keeps the last list, reveal: keeps, detail: 'The node still holds v{{given.versions[1]}} in memory. Choosing a server never needed the registry.'}
+    - {from: lb, to: web, label: request, reveal: keeps, detail: 'Requests go on as before. A server that crashes meanwhile is still taken out by the node''s own probes and errors.'}
+    - {from: web, to: lb, label: response, reply: true, reveal: keeps, detail: Users see no change.}
+    - {from: scaler, to: registry, label: 'drain {{given.old_server}}, again', reveal: waits, detail: 'When the registry is back, the autoscaler asks again. No server joins or leaves until then, so the deploy waits.'}
+    - {from: registry, to: lb, label: 'list v{{given.versions[2]}}', reveal: waits, detail: 'Every node gets the new list and stops giving the old server new requests.'}
+
+- id: pick
+  form: row
+  title: Where the next request goes
+  reveal:
+  - {id: servers, role: example, label: four servers and their requests in flight}
+  - {id: turns, role: answer, label: what taking turns picks}
+  - {id: two, role: answer, label: what comparing two picks}
+  row:
+    strips:
+    - label: Requests in flight on each server, from one balancer node
+      cells:
+      - {text: '{{given.names[0]}}', sub: '{{given.counts[0]}} in flight'}
+      - {text: '{{given.names[1]}}', sub: '{{given.counts[1]}} in flight'}
+      - {text: '{{given.names[2]}}', sub: '{{given.counts[2]}}, slow exports'}
+      - {text: '{{given.names[3]}}', sub: '{{given.counts[3]}} in flight'}
+    - label: Taking turns, and it is this server's turn
+      reveal: turns
+      cells:
+      - {text: '{{given.names[2]}}', sub: 'already the busiest', tone: bad}
+      then: Its turn comes whatever it holds, so the slow work piles up
+    - label: 'Two at random: {{given.names[0]}} and {{given.names[1]}}'
+      reveal: two
+      cells:
+      - {text: '{{given.names[0]}}', sub: '{{given.counts[0]}} in flight', tone: muted}
+      - {text: '{{given.names[1]}}', sub: '{{given.counts[1]}} in flight', tone: good}
+      then: 'The one with fewer in flight gets it, and its count goes up by one'
+
+- id: failures
+  form: row
+  title: Three ways a server goes wrong
+  reveal:
+  - {id: kinds, role: example, label: what the balancer sees from each}
+  - {id: caught, role: answer, label: how real requests catch each}
+  - {id: probes, role: answer, label: what probes add}
+  row:
+    strips:
+    - label: What a balancer node sees
+      cells:
+      - {text: '{{given.failing[0]}} crashed', sub: connection refused}
+      - {text: '{{given.failing[1]}} hangs', sub: no answer at all}
+      - {text: '{{given.failing[2]}} is broken', sub: 'an error in {{given.fast_ms}} ms'}
+    - label: Caught by real requests
+      reveal: caught
+      cells:
+      - {text: retried at once, sub: 'nothing reached it', tone: good}
+      - {text: its count climbs, sub: 'so it stops winning', tone: good}
+      - {text: wins every pair, sub: 'out after {{eject_errors}} in a row', tone: bad}
+    - label: 'Caught by probes, in seconds'
+      reveal: probes
+      cells:
+      - {text: 'out in {{detect_s}}', sub: 'every node agrees', tone: muted}
+      - {text: 'out in {{detect_s}}', sub: 'stuck ones end at {{given.timeout_s}} s', tone: muted}
+      - {text: 'back after {{given.rise_count}} passes', sub: once it is fixed, tone: muted}
+
+- id: drain
+  form: row
+  title: Taking a busy server out of the fleet
+  reveal:
+  - {id: work, role: example, label: what the server is doing}
+  - {id: cut, role: answer, label: if it is stopped at once}
+  - {id: drained, role: answer, label: if new work stops first}
+  row:
+    strips:
+    - label: What the server is doing at that moment
+      cells:
+      - {text: page loads, sub: a few ms left}
+      - {text: an upload, sub: seconds left}
+      - {text: an open stream, sub: no end}
+      - {text: idle connections, sub: kept open by nodes}
+    - label: Off the list and stopped at once
+      reveal: cut
+      cells:
+      - {text: errors, tone: bad}
+      - {text: upload lost, tone: bad}
+      - {text: stream cut, tone: bad}
+      - {text: reset, sub: next request fails, tone: bad}
+    - label: No new work, then wait
+      reveal: drained
+      cells:
+      - {text: finish, tone: good}
+      - {text: finishes, sub: 'up to {{given.drain_deadline_s}} s', tone: good}
+      - {text: reconnects, sub: elsewhere, tone: good}
+      - {text: closed, sub: after a reply, tone: good}
+
+- id: affinity
+  form: row
+  title: Where one session's requests go
+  reveal:
+  - {id: ring, role: setup, label: three servers and their places on a circle}
+  - {id: lands, role: answer, label: where the session's first request lands}
+  - {id: leaves, role: answer, label: when its server leaves}
+  - {id: joins, role: answer, label: when a new server joins}
+  row:
+    strips:
+    - label: Places on the circle, clockwise
+      cells:
+      - {text: '{{given.points[0]}}', sub: '{{given.names[0]}}'}
+      - {text: '{{given.points[1]}}', sub: '{{given.names[1]}}'}
+      - {text: '{{given.points[2]}}', sub: '{{given.names[2]}}'}
+      - {text: '{{given.points[3]}}', sub: '{{given.names[0]}}'}
+      - {text: '{{given.points[4]}}', sub: '{{given.names[1]}}'}
+      - {text: '{{given.points[5]}}', sub: '{{given.names[2]}}'}
+    - label: 'Session {{given.session}} hashes to {{given.session_hash}}'
+      reveal: lands
+      cells:
+      - {text: '{{given.session_hash}}', sub: the session}
+      - {text: '{{given.points[2]}}', sub: '{{given.names[2]}}', tone: good}
+      then: 'The node sends it there, and the response sets a signed cookie naming {{given.names[2]}}'
+    - label: '{{given.names[2]}} is drained'
+      reveal: leaves
+      cells:
+      - {text: '{{given.session_hash}}', sub: the session}
+      - {text: '{{given.points[2]}}', sub: gone, tone: muted}
+      - {text: '{{given.points[3]}}', sub: '{{given.names[0]}}', tone: good}
+      then: 'Every node picks the same next place, and a new cookie names {{given.names[0]}}'
+    - label: '{{given.new_server}} joins'
+      reveal: joins
+      cells:
+      - {text: cookie, sub: '{{given.names[0]}}'}
+      - {text: '{{given.names[0]}}', sub: still ready, tone: good}
+      then: The cookie wins while its server is ready, so the session stays put
+
+- id: overload
+  form: row
+  title: Requests arrive faster than the fleet answers
+  reveal:
+  - {id: surge, role: setup, label: a surge before new servers are ready}
+  - {id: line, role: answer, label: if every request waits its turn}
+  - {id: shed, role: answer, label: 'a short wait, then a fast refusal'}
+  row:
+    strips:
+    - label: Three minutes into a surge, each second
+      cells:
+      - {text: '{{surge_demand}}', sub: arriving}
+      - {text: '{{quiet_capacity}}', sub: answered}
+    - label: 'One line with no limit, in seconds'
+      reveal: line
+      cells:
+      - {text: 'grows for {{overload_s}}', sub: before new servers land, tone: bad}
+      - {text: 'then waits {{wait_at_boot}}', sub: 'past the browser''s {{given.browser_timeout_s}} s', tone: bad}
+      - {text: work for nobody, sub: users have gone, tone: bad}
+    - label: Bounded wait by priority
+      reveal: shed
+      cells:
+      - {text: /login, sub: 'reserved slots, waits {{given.queue_ms[0]}} ms', tone: good}
+      - {text: /cart, sub: 'waits {{given.queue_ms[0]}} ms, then {{given.busy_code}}', tone: accent}
+      - {text: /export, sub: 'refused first, {{given.busy_code}}', tone: bad}
+      then: 'Per cent refused at once, with a time to retry: {{shed_share}}. The rest are answered in time'

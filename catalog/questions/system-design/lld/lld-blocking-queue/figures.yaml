@@ -1,0 +1,263 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place.
+given:
+  capacity: 1
+  plain_now: 0
+  empty_size: 0
+  timed_start: 5
+  timed_out: 10
+  time_before: 14
+  time_after: 16
+
+figures:
+- id: classes
+  form: network
+  title: The blocking queue's classes
+  caption: The whole design, with what each later stage added in colour
+  reveal:
+  - {id: base, role: answer, label: 'the items, the two lines and the log'}
+  - {id: timeouts, role: answer, stage: timeouts, label: what timeouts add}
+  - {id: interrupts, role: answer, stage: interrupts, label: what interrupts add}
+  - {id: close, role: answer, stage: close, label: what shutting down adds}
+  network:
+    style: classes
+    nodes:
+    - id: bounded-queue
+      label: BoundedQueue
+      note: what the tests call
+      layer: 0
+      compartments:
+      - title: fields
+        lines:
+        - text: 'channel: Channel'
+      - title: methods
+        lines:
+        - text: put(thread, item)
+        - text: take(thread)
+        - text: size()
+        - text: waitingThreads()
+        - text: woken()
+        - text: consistent()
+        - text: putTimed(thread, item, now, timeout)
+          reveal: timeouts
+        - text: takeTimed(thread, now, timeout)
+          reveal: timeouts
+        - text: advance(now)
+          reveal: timeouts
+        - text: interrupt(thread)
+          reveal: interrupts
+        - text: close()
+          reveal: close
+        - text: isClosed()
+          reveal: close
+    - id: channel
+      label: Channel
+      note: the items and the two lines
+      layer: 1
+      compartments:
+      - title: fields
+        lines:
+        - text: 'capacity: int'
+        - text: 'items: Deque<String>'
+        - text: 'producers: WaitList'
+        - text: 'consumers: WaitList'
+        - text: 'log: WakeLog'
+        - text: 'closed: boolean'
+          reveal: close
+        - text: 'nextSeq: long'
+      - title: methods
+        lines:
+        - text: put(thread, item, now, timeout)
+        - text: take(thread, now, timeout)
+        - text: size()
+        - text: waitingThreads()
+        - text: woken()
+        - text: consistent()
+        - text: expire(now)
+          reveal: timeouts
+        - text: interrupt(thread)
+          reveal: interrupts
+        - text: close()
+          reveal: close
+        - text: isClosed()
+          reveal: close
+    - id: wake-log
+      label: WakeLog
+      note: who was woken, in order
+      kind: data
+      layer: 2
+      compartments:
+      - title: fields
+        lines:
+        - text: 'lines: List<String>'
+      - title: methods
+        lines:
+        - text: add(line)
+        - text: drain()
+    - id: wait-list
+      label: WaitList
+      note: threads waiting, oldest first
+      layer: 2
+      compartments:
+      - title: fields
+        lines:
+        - text: 'waiters: List<Waiter>'
+      - title: methods
+        lines:
+        - text: add(waiter)
+        - text: poll()
+        - text: has(thread)
+        - text: remove(thread)
+          reveal: interrupts
+        - text: expire(now)
+          reveal: timeouts
+        - text: all()
+        - text: drain()
+          reveal: close
+        - text: isEmpty()
+    - id: waiter
+      label: Waiter
+      note: one waiting thread
+      layer: 2
+      compartments:
+      - title: fields
+        lines:
+        - text: 'thread: String'
+        - text: 'item: String'
+        - text: 'seq: long'
+        - text: 'deadline: long'
+          reveal: timeouts
+    edges:
+    - from: bounded-queue
+      to: channel
+      kind: owns
+    - from: channel
+      to: wait-list
+      label: two lists
+      kind: owns
+    - from: channel
+      to: wake-log
+      kind: owns
+    - from: channel
+      to: waiter
+      label: makes
+      kind: uses
+    - from: wait-list
+      to: waiter
+      kind: knows
+
+- id: take
+  form: sequence
+  title: One take while a producer waits
+  caption: take(c1) on a queue of capacity {{given.capacity}} that holds a, while p2 waits holding b
+  reveal:
+  - {id: calls, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: queue, label: BoundedQueue}
+    - {id: ch, label: Channel}
+    - {id: prod, label: 'WaitList, producers'}
+    - {id: log, label: WakeLog}
+    messages:
+    - {from: queue, to: ch, label: 'take(c1, {{given.plain_now}}, FOREVER)'}
+    - {from: ch, to: ch, label: c1 is not waiting}
+    - {from: ch, to: ch, label: 'remove the front: a'}
+    - {from: ch, to: prod, label: poll()}
+    - {from: prod, to: ch, label: 'p2, holding b', reply: true}
+    - {from: ch, to: ch, label: add b at the back}
+    - {from: ch, to: log, label: 'add: p2 stored'}
+    - {from: ch, to: queue, label: a, reply: true}
+
+- id: thread
+  form: network
+  title: The life of one thread name
+  reveal:
+  - {id: fifo, role: answer, label: waiting and being served}
+  - {id: timeouts, role: answer, stage: timeouts, label: giving up in time}
+  - {id: interrupts, role: answer, stage: interrupts, label: being taken out of line}
+  - {id: close, role: answer, stage: close, label: when the queue shuts}
+  network:
+    style: states
+    nodes:
+    - {id: free, label: Not waiting, start: true}
+    - {id: waiting, label: Waiting, note: 'a put or a take from it is turned away'}
+    edges:
+    - {from: free, to: free, label: a call finishes at once}
+    - {from: free, to: waiting, label: a call cannot finish}
+    - {from: waiting, to: free, label: it is served}
+    - {from: waiting, to: free, label: its time is up, reveal: timeouts}
+    - {from: waiting, to: free, label: it is interrupted, reveal: interrupts}
+    - {from: waiting, to: free, label: the queue shuts, reveal: close}
+
+- id: handoff
+  form: row
+  title: A put arrives while two consumers wait
+  caption: put(p1, x) while c1 and c2 are both waiting for an item
+  reveal:
+  - {id: waiting, role: example, label: who waits when the put arrives}
+  - {id: served, role: answer, label: where x goes}
+  row:
+    strips:
+    - label: The waiting consumers, oldest first
+      cells:
+      - {text: c1, sub: waiting longest}
+      - {text: c2, sub: waiting}
+      then: Now p1 puts x
+    - label: After the put
+      reveal: served
+      cells:
+      - {text: c1 got x, sub: woken, tone: good}
+      - {text: c2, sub: still waiting, tone: muted}
+      - {text: 'size {{given.empty_size}}', sub: items stay empty, tone: muted}
+      then: The oldest consumer gets the item, and the queue never holds it
+
+- id: deadline
+  form: row
+  title: A timed take, then the clock moves on
+  caption: take_timed(c1, {{given.timed_start}}, {{given.timed_out}}) puts c1 in line, then the time moves on
+  reveal:
+  - {id: calls, role: example, stage: timeouts, label: the times the clock is moved to}
+  - {id: expired, role: answer, stage: timeouts, label: which call ends the wait}
+  data:
+    derive:
+    - {name: due, formula: timed_start + timed_out}
+  row:
+    strips:
+    - label: 'c1 waits from {{given.timed_start}}, with a timeout of {{given.timed_out}}'
+      cells:
+      - {text: 'advance({{given.time_before}})'}
+      - {text: 'advance({{given.due}})'}
+      - {text: 'advance({{given.time_after}})'}
+      then: Which of these calls ends c1's wait?
+    - label: 'The deadline is {{given.timed_start}} + {{given.timed_out}} = {{given.due}}'
+      reveal: expired
+      cells:
+      - {text: 'advance({{given.time_before}})', sub: nobody, tone: muted}
+      - {text: 'advance({{given.due}})', sub: c1 gives up, tone: accent}
+      - {text: 'advance({{given.time_after}})', sub: nobody, tone: muted}
+      then: A thread is removed once its deadline is at or before the time given
+
+- id: closing
+  form: row
+  title: Shutting down while two producers wait
+  caption: close() on a queue of capacity {{given.capacity}} that holds a, with p2 and p3 waiting
+  reveal:
+  - {id: before, role: example, stage: close, label: the queue just before}
+  - {id: woken, role: answer, stage: close, label: what each one is told}
+  row:
+    strips:
+    - label: Just before the call
+      cells:
+      - {text: a, sub: in the queue, tone: muted}
+      - {text: p2, sub: waits holding b}
+      - {text: p3, sub: waits holding c}
+      then: Now the producers are done, and the queue is shut
+    - label: The lines woken returns
+      reveal: woken
+      cells:
+      - {text: p2 refused, tone: bad}
+      - {text: p3 refused, tone: bad}
+      - {text: a, sub: still comes out of take, tone: good}
+      then: Everyone who waits is woken, oldest first, and told it is over

@@ -1,0 +1,15 @@
+/**
+ * @param {number[]} nums
+ * @return {boolean}
+ */
+function check(nums) {
+    const n = nums.length;
+    let drops = 0;
+    for (let i = 0; i < n; i++) {
+        // The last pair wraps around to the first value, because a shift moves the join there.
+        if (nums[i] > nums[(i + 1) % n]) {
+            drops++;
+        }
+    }
+    return drops <= 1;
+}

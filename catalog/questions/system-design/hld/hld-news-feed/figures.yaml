@@ -1,0 +1,551 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  created: "201"
+  post_ids: [7301882, 7301890]
+  authors: [4410, 9921]
+  media_id: 552
+  posted_at: ["2026-11-05 09:14", "2026-11-05 09:15"]
+  person: 1002
+  followed_at: ["2026-03-11 18:02", "2026-10-29 07:40"]
+  scores: [0.91, 0.88]
+  pushed: [p91, p88, p85]
+  pulled: [p90, p86]
+
+figures:
+- id: load
+  form: chart
+  title: Feed opens, posts and pushed inserts, to scale
+  reveal:
+  - id: rates
+    role: answer
+  chart:
+    x:
+      kind: category
+    y:
+      scale: linear
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - label: New posts per second
+        value: '{{post_qps}}'
+        tone: accent
+      - label: Feed opens per second
+        value: '{{feed_qps}}'
+      - label: Feed opens at peak
+        value: '{{peak_feed_qps}}'
+      - label: Inserts if every post is pushed
+        value: '{{fanout_qps}}'
+        tone: accent
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: The three tables, with example rows
+  reveal:
+  - id: posts
+    role: answer
+    label: the posts
+  - id: follows
+    role: answer
+    label: who follows whom
+  - id: entries
+    role: answer
+    label: what each person's feed holds
+  network:
+    style: tables
+    nodes:
+    - id: posts
+      label: posts
+      note: Partitioned by post_id. Ids sort by time, so newest first needs no extra index.
+      compartments:
+      - title: columns
+        lines:
+        - text: post_id
+          sub: bigint
+          badge: pk
+          note: Unique, and sorts by the time it was made
+        - text: author_id
+          sub: bigint
+          badge: index
+          note: Who wrote it. A global index, partitioned by author, newest first
+        - text: text
+          sub: text
+          note: What the post says
+        - text: media_ids
+          sub: bigint[]
+          note: Images, kept elsewhere
+        - text: created_at
+          sub: timestamp
+          note: When it was posted
+        - text: deleted
+          sub: boolean
+          note: Hides it from every feed at once
+      - title: example rows
+        columns: [post_id, author_id, text, media_ids, created_at, deleted]
+        lines:
+        - cells: ['{{given.post_ids[0]}}', '{{given.authors[0]}}', Back from the coast, '[]', '{{given.posted_at[0]}}', 'false']
+        - cells: ['{{given.post_ids[1]}}', '{{given.authors[1]}}', New release is out, '[{{given.media_id}}]', '{{given.posted_at[1]}}', 'false']
+    - id: follows
+      label: follows
+      note: Stored twice, once each way, to list who a person follows and who follows an account.
+      reveal: follows
+      compartments:
+      - title: columns
+        lines:
+        - text: follower_id
+          sub: bigint
+          badge: pk
+          note: The person following
+        - text: account_id
+          sub: bigint
+          badge: pk
+          note: The account being followed
+        - text: created_at
+          sub: timestamp
+          note: When they followed
+      - title: example rows
+        columns: [follower_id, account_id, created_at]
+        lines:
+        - cells: ['{{given.person}}', '{{given.authors[0]}}', '{{given.followed_at[0]}}']
+        - cells: ['{{given.person}}', '{{given.authors[1]}}', '{{given.followed_at[1]}}']
+    - id: feed-entries
+      label: feed_entries
+      note: Lives only in the feed cache, a bounded list per person. It can always be rebuilt.
+      reveal: entries
+      compartments:
+      - title: columns
+        lines:
+        - text: person_id
+          sub: bigint
+          badge: pk
+          note: Whose feed this is
+        - text: post_id
+          sub: bigint
+          badge: pk
+          ref: posts.post_id
+          note: An id only, never the post itself
+        - text: score
+          sub: double
+          note: Where it sorts in the list
+      - title: example rows
+        columns: [person_id, post_id, score]
+        lines:
+        - cells: ['{{given.person}}', '{{given.post_ids[1]}}', '{{given.scores[0]}}']
+        - cells: ['{{given.person}}', '{{given.post_ids[0]}}', '{{given.scores[1]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one feed open from the app to the posts}
+  - {id: data, role: answer, label: what the stores keep}
+  - {id: posting, role: answer, label: posting kept apart from reading}
+  - {id: lists, role: answer, label: a list per person ready in memory}
+  - {id: background, role: answer, label: filling the lists in the background}
+  - {id: big, role: answer, label: very large accounts merged in on open}
+  - {id: entries, role: answer, label: what one entry in a list holds}
+  - {id: own, role: answer, label: the author sees their own post at once}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: posts and reads feeds}
+    - {id: gateway, label: API gateway, kind: edge, note: checks who is asking, hover: Checks the session and sends each call on}
+    - {id: post, label: Post service, kind: service, lane: write, note: saves new posts, hover: Kept apart from the feed service because opens far outnumber posts, reveal: posting}
+    - id: postdb
+      label: Post store
+      kind: database
+      note: every post, for good
+      compartments:
+      - title: each post
+        lines:
+        - {text: 'post id → text and images', reveal: data}
+        - {text: author, reveal: data}
+        - {text: time posted, reveal: data}
+        - {text: deleted or not, reveal: data}
+        - {text: each author's newest posts, reveal: big}
+    - {id: queue, label: Fan-out queue, kind: queue, note: posts waiting to spread, reveal: background}
+    - {id: fanout, label: Fan-out workers, kind: worker, lane: write, note: fill followers' lists, reveal: background}
+    - {id: graph, label: Follow graph, layer: 6, kind: database, note: who follows whom, hover: 'Kept both ways, to list who a person follows and who follows an account'}
+    - id: feedcache
+      label: Feed cache
+      kind: cache
+      note: a ready list per person
+      reveal: lists
+      compartments:
+      - title: each person's list
+        lines:
+        - {text: 'person → newest posts first', reveal: lists}
+        - {text: a post id and a score, reveal: entries}
+        - {text: 'the newest {{feed_length}} only', reveal: entries}
+    - {id: feed, label: Feed service, kind: service, lane: read, note: builds a feed page, hover: Merges and ranks}
+    edges:
+    - {from: client, to: gateway, label: requests}
+    - {from: gateway, to: post, label: sends a new post, reveal: posting}
+    - {from: gateway, to: feed, label: opens the feed}
+    - {from: post, to: postdb, label: saves the post, reveal: posting}
+    - {from: post, to: feedcache, label: adds it to the author's list, reveal: own}
+    - {from: post, to: queue, label: tells of the new post, async: true, reveal: background}
+    - {from: queue, to: fanout, label: passes posts on, async: true, reveal: background}
+    - {from: fanout, to: feedcache, label: adds the id to each list, reveal: background}
+    - {from: fanout, to: graph, label: lists the followers, reveal: background}
+    - {from: feed, to: feedcache, label: reads the person's list, reveal: lists}
+    - {from: feed, to: graph, label: asks who they follow}
+    - {from: feed, to: postdb, label: loads the posts}
+
+- id: read
+  form: sequence
+  title: Opening the feed
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: feed, of: diagram}
+    - {id: feedcache, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: postdb, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: GET feed, detail: 'Person {{given.person}} opens the app, and it asks for the first page of the feed.'}
+    - {from: gateway, to: feed, label: pass on, detail: The gateway checks the session and passes the request on.}
+    - {from: feed, to: feedcache, label: 'list for {{given.person}}', detail: The feed service reads this person's list of post ids. Nearly always it is already there.}
+    - {from: feedcache, to: feed, label: newest ids, reply: true, detail: 'The cache returns the newest ids with their scores, {{given.post_ids[1]}} first.'}
+    - {from: feed, to: graph, label: big accounts, detail: It asks which very large accounts this person follows. Their posts were never pushed.}
+    - {from: graph, to: feed, label: a short list, reply: true, detail: 'That list is short, a handful of accounts at most.'}
+    - {from: feed, to: postdb, label: load posts, detail: 'In one batch, it asks for the bodies of those ids and the latest posts of the big accounts.'}
+    - {from: postdb, to: feed, label: posts, reply: true, detail: The store returns them. A deleted post simply does not come back.}
+    - {from: feed, label: merge, detail: It merges the two sets by score and cuts a page.}
+    - {from: feed, to: gateway, label: a page, reply: true, detail: It answers with the page and a cursor for the next one.}
+    - {from: gateway, to: client, label: a page, reply: true, detail: The app shows the feed.}
+
+- id: publish
+  form: sequence
+  title: Publishing a post
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: post, of: diagram}
+    - {id: postdb, of: diagram}
+    - {id: feedcache, of: diagram}
+    - {id: queue, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: POST /v1/posts, detail: 'Account {{given.authors[1]}} sends its post, with an idempotency key.'}
+    - {from: gateway, to: post, label: pass on, detail: The gateway checks the session and passes it on.}
+    - {from: post, to: postdb, label: save it, detail: 'The post service saves post {{given.post_ids[1]}}. From here on, it cannot be lost.'}
+    - {from: post, to: feedcache, label: own list, detail: 'It puts the post in the author''s own feed straight away, so they see it at once.'}
+    - {from: post, to: queue, label: a new post, async: true, detail: 'It publishes an event, and does not wait for what happens next.'}
+    - {from: post, to: gateway, label: '{{given.created}}', reply: true, detail: 'It answers. As far as the author is concerned, the post is done.'}
+    - {from: gateway, to: client, label: '{{given.created}}', reply: true, detail: The app shows the post.}
+
+- id: spread
+  form: sequence
+  title: Spreading it to followers
+  reveal:
+  - id: hops
+    role: answer
+    each: true
+  sequence:
+    numbered: true
+    actors:
+    - {id: queue, of: diagram}
+    - {id: fanout, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: feedcache, of: diagram}
+    messages:
+    - {from: queue, to: fanout, label: 'post {{given.post_ids[1]}}', async: true, detail: 'Some moments later, a worker takes the event. If the author is a very large account, it stops here.'}
+    - {from: fanout, to: graph, label: 'who follows {{given.authors[1]}}?', detail: 'Otherwise it reads the author''s followers, in batches.'}
+    - {from: graph, to: fanout, label: 'followers, {{given.person}} among them', reply: true, detail: The graph returns them.}
+    - {from: fanout, to: feedcache, label: 'add {{given.post_ids[1]}} to each list', detail: 'It adds the post id to each follower''s list that exists, which keeps only its newest entries. Adding an id already there changes nothing, so a repeated event is harmless.'}
+
+- id: delete
+  form: sequence
+  title: Deleting a post
+  reveal:
+  - {id: delete, role: answer, label: the author deletes a post}
+  - {id: after, role: answer, label: a follower opens the feed next}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: post, of: diagram}
+    - {id: feed, of: diagram}
+    - {id: feedcache, of: diagram}
+    - {id: postdb, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: delete it, detail: 'Account {{given.authors[0]}} deletes its post {{given.post_ids[0]}}.'}
+    - {from: gateway, to: post, label: pass on, detail: 'A delete is a change, so it goes the way posts are made.'}
+    - {from: post, to: postdb, label: mark deleted, detail: 'The post is marked deleted, and its cached body is dropped as the store writes, so no cached copy outlives it.'}
+    - {from: post, to: gateway, label: done, reply: true, detail: 'Nobody went round the followers'' lists. There was nothing to copy back.'}
+    - {from: gateway, to: client, label: done, reply: true, detail: The author sees it gone.}
+    - {from: client, to: gateway, label: GET feed, reveal: after, detail: 'Person {{given.person}}, who follows {{given.authors[0]}}, opens the feed.'}
+    - {from: gateway, to: feed, label: pass on, reveal: after, detail: The gateway passes it on.}
+    - {from: feed, to: feedcache, label: '{{given.person}}''s ids', reveal: after, detail: 'The list still holds {{given.post_ids[0]}}, because a list holds only ids.'}
+    - {from: feedcache, to: feed, label: two ids, reply: true, reveal: after, detail: 'It returns {{given.post_ids[1]}} and {{given.post_ids[0]}}.'}
+    - {from: feed, to: postdb, label: load both, reveal: after, detail: It loads the bodies in one batch.}
+    - {from: postdb, to: feed, label: one post, reply: true, reveal: after, detail: 'The deleted post does not come back. A cleanup trims its id from the lists later.'}
+    - {from: feed, to: gateway, label: the page, reply: true, reveal: after, detail: The page is cut from what came back.}
+    - {from: gateway, to: client, label: the page, reply: true, reveal: after, detail: 'The deleted post is gone from the feed at once.'}
+
+- id: unfollow
+  form: sequence
+  title: Someone unfollows an account
+  reveal:
+  - {id: unfollow, role: setup, label: person unfollows an account}
+  - {id: gone, role: answer, label: its posts leave their list}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: feed, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: feedcache, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: unfollow, detail: 'Person {{given.person}} stops following account {{given.authors[0]}}.'}
+    - {from: gateway, to: feed, label: pass on}
+    - {from: feed, to: graph, label: drop the follow, reveal: gone, detail: 'The follow is removed, so later posts of that account are not added to this list.'}
+    - {from: feed, to: feedcache, label: 'drop {{given.authors[0]}}''s entries', reveal: gone, detail: 'The list still holds that account''s ids, so they are removed, a scan of at most {{feed_length}}.'}
+    - {from: feed, to: gateway, label: done, reply: true, reveal: gone}
+    - {from: gateway, to: client, label: done, reply: true, reveal: gone, detail: 'The next open no longer shows that account.'}
+
+- id: one-post
+  form: chart
+  title: Feed inserts for a single post, to scale
+  reveal:
+  - id: inserts
+    role: answer
+  chart:
+    x:
+      kind: category
+    y:
+      scale: linear
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - label: An average account
+        value: '{{avg_followers}}'
+      - label: The biggest accounts
+        value: '{{celeb_followers}}'
+        tone: accent
+
+- id: hybrid
+  form: network
+  title: What a fan-out worker does with each post
+  reveal:
+  - id: rule
+    role: answer
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - id: event
+      label: A post is created
+      kind: state
+    - id: big
+      label: A very large account?
+      kind: decision
+    - id: push
+      label: Add the id to each follower's list
+    - id: skip
+      label: Do nothing, and flag it for merging
+      kind: step
+    - id: done
+      label: Cheap to read on open
+      kind: end
+      tone: good
+    - id: merged
+      label: Merged in on open
+      kind: end
+      tone: good
+    edges:
+    - from: event
+      to: big
+    - from: big
+      to: push
+      label: 'no'
+    - from: big
+      to: skip
+      label: 'yes'
+    - from: push
+      to: done
+    - from: skip
+      to: merged
+
+- id: merge
+  form: row
+  title: Building one page of the feed from two sources
+  reveal:
+  - id: sources
+    role: setup
+    label: the person's list and the big accounts' latest
+  - id: page
+    role: answer
+    label: the page they see
+  row:
+    strips:
+    - label: From this person's list in the cache
+      cells:
+      - text: '{{given.pushed[0]}}'
+      - text: '{{given.pushed[1]}}'
+      - text: '{{given.pushed[2]}}'
+    - label: The latest from big accounts they follow
+      cells:
+      - text: '{{given.pulled[0]}}'
+        tone: accent
+      - text: '{{given.pulled[1]}}'
+        tone: accent
+    - label: What the person sees, merged by score
+      reveal: page
+      cells:
+      - text: '{{given.pushed[0]}}'
+      - text: '{{given.pulled[0]}}'
+        tone: accent
+      - text: '{{given.pushed[1]}}'
+      - text: '{{given.pulled[1]}}'
+        tone: accent
+      - text: '{{given.pushed[2]}}'
+
+- id: entry
+  form: row
+  title: The same feed entry, stored two ways
+  reveal:
+  - id: copy
+    role: setup
+    label: a full copy in every list
+  - id: pointer
+    role: answer
+    label: an id and a score
+  row:
+    strips:
+    - label: A full copy of the post in every list
+      cells:
+      - text: post id
+      - text: author
+      - text: text
+      - text: media
+      - text: time
+      - text: 'about {{post_bytes}}'
+        sub: per follower
+        tone: bad
+    - label: An id and a score
+      reveal: pointer
+      cells:
+      - text: post id
+      - text: score
+      - text: '{{entry_bytes}}'
+        sub: per follower
+        tone: good
+
+
+- id: rebuild
+  form: sequence
+  title: Someone returns after a month and their list is gone
+  reveal:
+  - {id: empty, role: setup, label: an open that finds no list}
+  - {id: refill, role: answer, label: how the list is filled again}
+  sequence:
+    actors:
+    - {id: feed, of: diagram}
+    - {id: feedcache, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: postdb, of: diagram}
+    messages:
+    - {from: feed, to: feedcache, label: 'list for {{given.person}}'}
+    - {from: feedcache, to: feed, label: nothing, reply: true}
+    - {from: feed, to: graph, label: 'who does {{given.person}} follow?', reveal: refill}
+    - {from: graph, to: feed, label: '{{given.authors[0]}} and {{given.authors[1]}}', reply: true, reveal: refill}
+    - {from: feed, to: postdb, label: their recent posts, reveal: refill}
+    - {from: postdb, to: feed, label: the posts, reply: true, reveal: refill}
+    - {from: feed, label: merge by time, reveal: refill}
+    - {from: feed, to: feedcache, label: fill the list, reveal: refill}
+
+- id: own-post
+  form: sequence
+  title: The author posts and reloads at once
+  reveal:
+  - {id: reload, role: setup, label: 'a post, then a reload before any worker runs'}
+  - {id: entry, role: answer, label: where the post comes from}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: post, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: feed, of: diagram}
+    - {id: feedcache, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'post {{given.post_ids[1]}}'}
+    - {from: gateway, to: post, label: pass on}
+    - {from: post, to: feedcache, label: own list, reveal: entry}
+    - {from: post, to: queue, label: a new post, async: true}
+    - {from: post, to: gateway, label: done, reply: true}
+    - {from: gateway, to: client, label: done, reply: true}
+    - {from: client, to: gateway, label: reload}
+    - {from: gateway, to: feed, label: pass on}
+    - {from: feed, to: feedcache, label: 'list for {{given.authors[1]}}', reveal: entry}
+    - {from: feedcache, to: feed, label: it is there, reply: true, tone: good, reveal: entry}
+    - {from: feed, to: gateway, label: on top, reply: true, tone: good, reveal: entry}
+    - {from: gateway, to: client, label: on top, reply: true, tone: good, reveal: entry}
+
+- id: lost-event
+  form: sequence
+  title: The server dies just after saving a post
+  reveal:
+  - {id: crash, role: setup, label: a post saved and then the server dies}
+  - {id: relay, role: answer, label: how the post still spreads}
+  sequence:
+    actors:
+    - {id: post, of: diagram}
+    - {id: postdb, of: diagram}
+    - {id: relay, label: Relay, kind: worker}
+    - {id: queue, of: diagram}
+    messages:
+    - {from: post, to: postdb, label: the post and its event together, detail: 'One transaction saves the post and a row saying it still has to be sent.'}
+    - {from: postdb, to: post, label: saved, reply: true}
+    - {from: post, label: the server dies, tone: bad, detail: 'It dies before telling the queue anything.'}
+    - {from: relay, to: postdb, label: 'anything not yet sent?', reveal: relay, detail: The relay keeps reading the rows still to be sent.}
+    - {from: postdb, to: relay, label: 'post {{given.post_ids[1]}}', reply: true, reveal: relay}
+    - {from: relay, to: queue, label: a new post, async: true, reveal: relay, detail: 'The post spreads as if nothing had happened.'}
+    - {from: relay, to: postdb, label: mark it sent, reveal: relay, detail: 'A relay that dies before this sends it again, and the workers already treat a repeat as harmless.'}
+
+- id: question
+  form: network
+  title: The question
+  caption: The reader, the poster, the unknown, and who sees what
+  reveal:
+  - {id: ask, role: setup, label: 'who asks, and what the system must do'}
+  - {id: change, role: setup, label: 'a very big account'}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: reader, kind: person, label: A reader, note: opens the app, reveal: ask}
+    - {id: poster, kind: person, label: A poster, note: writes a post, reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'whose posts, in what order?', reveal: ask}
+    - {id: feed, kind: page, label: a feed of recent posts, reveal: ask}
+    - {id: followers, kind: many, label: Followers, note: see it soon, reveal: ask}
+    - {id: big, kind: event, label: the biggest account posts, reveal: change}
+    - {id: dau, kind: chip, label: '{{dau}}', note: open the feed, reveal: ask}
+    - {id: opens, kind: chip, label: '{{opens_per_user}}', note: 'each, every day', reveal: ask}
+    - {id: posts, kind: chip, label: '{{posts_per_day}}', note: written, reveal: ask}
+    - {id: celeb, kind: chip, label: '{{celeb_followers}}', note: the biggest account has, reveal: change}
+    edges:
+    - {from: reader, to: unknown, label: opens the feed, reveal: ask}
+    - {from: poster, to: unknown, label: a new post, reveal: ask}
+    - {from: unknown, to: feed, reveal: ask}
+    - {from: unknown, to: followers, reveal: ask}
+    - {from: big, to: followers, reveal: change}

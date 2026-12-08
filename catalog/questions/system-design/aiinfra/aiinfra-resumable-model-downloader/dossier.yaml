@@ -1,0 +1,388 @@
+schema: 1
+scale:
+  - >-
+    A model of {{params}} at sixteen bits is {{model_bytes}}, cut into {{chunks}} of {{chunk_bytes}}.
+  - >-
+    One connection carries its {{tcp_window}} window every {{rtt_s}}, so {{stream_bw}}. Filling a machine's {{fetch_bw}} takes {{streams}}, and a machine alone fetches the version in {{alone_s}}.
+  - >-
+    A connection has even odds of lasting {{drop_half_life_s}}. If any drop meant starting the whole version over, a fetch would need {{no_resume_tries}} on average; restarting only the file that dropped, a file of {{file_s}} needs {{file_tries}}.
+  - >-
+    The progress record is replaced every {{state_every_s}}, so it lags by at most {{state_lag_chunks}}; a crash costs at most {{crash_loss_bytes}} fetched again, and the restart hashes again for {{recheck_s}}.
+  - >-
+    Reading the whole version back from disk at {{disk_read_bw}} takes {{full_recheck_s}}; hashing it front to back on one core would take {{serial_hash_s}}.
+  - >-
+    Serving runs on {{machines_per_region}} in each of {{regions}}, the model in {{files}}. A region's cache of {{cache_nodes}} sends {{region_cache_bw}} at {{target_util}} of its bandwidth; after losing a node the average is {{util_after_loss}} and the busiest, at {{node_skew}} times the average, {{busiest_after_loss}}. A whole region pulling at once gets {{region_share}} a machine and takes {{region_pull_s}} once the cache is full; the cache fills from the origin in {{fill_s}}, so a cold region is ready {{region_ready_s}} after the first byte.
+  - >-
+    With no cache the origin would face {{no_cache_requests}} at once and send {{no_cache_bytes}} for one version, and one region would take {{no_cache_link_s}} over its {{fill_bw}} link. Caches that don't merge misses would send {{unmerged_requests}} at once, retrying at {{backoff_rate}} even with backoff. Merging caches send {{coalesced_requests}}, under the origin's {{origin_cap}}, and {{cache_bytes}} in all, using {{origin_fill_share}} of its {{origin_bw}}.
+  - >-
+    A cold region waiting for a version costs {{idle_cache}} of machine time through its cache and {{idle_no_cache}} without one.
+  - >-
+    From another region a machine takes {{mirror_s}} with {{mirror_streams}}, and the link between regions carries about {{mirror_machines}} at once.
+  - >-
+    A source with no verified chunk for {{stall_s}} is left, against a normal gap of {{region_chunk_gap_s}} and a longest backoff wait of {{backoff_cap_s}}; the version fails after {{give_up_s}}, which is {{deadline_factor}} times the slowest healthy case.
+  - >-
+    The disk keeps {{local_disk}} for model files, {{kept_bytes}} of it for the {{versions_kept}} kept ready. A fetch needs {{disk_needed}} in all, leaving {{disk_free}}: abandoned partial fetches fill it after {{partials_fit}}.
+clarifications:
+  - question: >-
+      How big is one model, and how many machines fetch it?
+    answer: >-
+      A model of {{params}} at sixteen bits, so {{model_bytes}} in {{files}}. {{machines_per_region}} in each of {{regions}}.
+  - question: >-
+      What is the network like from a serving machine?
+    answer: >-
+      A machine may use {{fetch_bw}} for downloads. Inside a region the round trip is {{rtt_s}} and one connection keeps about {{tcp_window}} in flight. Between regions the round trip is {{mirror_rtt_s}}.
+  - question: >-
+      How often does the network drop?
+    answer: >-
+      Often. A single connection has even odds of lasting {{drop_half_life_s}}. Work out what that means for one download.
+  - question: >-
+      Where do versions come from?
+    answer: >-
+      An origin store in one region holds every version and sends at most {{origin_bw}}. A registry lists the versions. Assume the origin can't take every machine at once; it admits about {{origin_cap}} at a time.
+  - question: >-
+      Can a version change after it is published?
+    answer: >-
+      A version never changes. But people do repoint a name like prod-latest at a newer version, sometimes in the middle of a rollout.
+    figures: [moved:change]
+  - question: >-
+      Who decides what a machine fetches, and when it takes traffic?
+    answer: >-
+      A scheduler. It tells the machine which version to hold, and routes traffic for that model to it only once it says the version is ready. Loading the weights into the accelerators is another team's job.
+  - question: >-
+      How fast must a version arrive?
+    answer: >-
+      No fixed target. A machine waiting for a model costs {{machine_price}} and serves nothing. Say what your design gets alone and when a whole region asks at once.
+  - question: >-
+      Do all the machines of a region ever ask at the same moment?
+    answer: >-
+      Yes, when a new model is placed on a region or a region comes back after an outage. Rolling out in waves across the fleet is another system's job, so plan for a whole region at once.
+  - question: >-
+      What is on the machine's disk?
+    answer: >-
+      {{local_disk}} of the local disk is set aside for model files; images and logs share the same file system. Keep the version that is serving and the one before it.
+  - question: >-
+      Can I add servers inside each region?
+    answer: >-
+      Yes, if you say what they are for. Each region's link to the others keeps {{fill_bw}} for model traffic.
+  - question: >-
+      What is left out?
+    answer: >-
+      Spreading a version across the whole fleet, machines relaying to each other and rollout waves; loading weights into accelerator memory; and uploading versions to the origin.
+approaches:
+  - id: one-request
+    name: One fetch of the whole version, retried from the start
+    idea: >-
+      The agent downloads the whole version and starts it again from zero on any failure, then tells the scheduler it is done.
+    keyInsight: >-
+      Fine on a good link. Here a connection has even odds of lasting {{drop_half_life_s}}, so a fetch that restarts the whole version on any drop needs {{no_resume_tries}} on average, and nothing proves the bytes are right.
+    commonMistakes:
+      - Restarting a whole download after a drop
+  - id: resume-and-check
+    name: Resume from the file's length, check a hash at the end
+    idea: >-
+      One connection per file appends bytes and, after a drop, asks for the rest from the current length. A hash of each file is checked when it is complete.
+    keyInsight: >-
+      It finishes, since a file of {{file_s}} needs only {{file_tries}} even restarted. But the length is not proof of what is on disk after a power cut, a bad hash at the end means fetching a whole file again, a file is no unit a cache can merge, and every machine still pulls from the origin.
+    commonMistakes:
+      - Trusting a file's length as progress
+  - id: chunks-record-cache
+    name: Signed chunks by range, a record written after the data, a merging cache, progress clocks
+    idea: >-
+      The version is cut into fixed chunks listed with their hashes in a signed list, and fetched by byte range on as many connections as fill the machine's allowance. Each chunk is hashed before it is written and recorded only after it is flushed, in a record replaced whole once a second. The whole version is read back from disk and committed by one rename. Each region has a cache that merges misses, machines start at staggered chunks, the origin enforces a limit per caller, and refused callers back off at random. Clocks on verified progress move to another region's cache and fail the version in bounded time, with the state reported to the scheduler and the disk claimed first.
+    keyInsight: >-
+      Every part follows from three numbers: drops every few minutes against a fetch of {{alone_s}} or more, a wrong weight that fails silently, and every machine asking for {{no_cache_requests}} at once from an origin that admits {{origin_cap}}.
+    strong: true
+    commonMistakes:
+      - Recording a chunk before its bytes are flushed
+      - Fetching by a name that can move
+wrongApproaches:
+  - id: restart-whole
+    idea: >-
+      Fetch the whole version and start it again from zero after any drop.
+    whyWrong: >-
+      A try succeeds only if no connection drops for its whole length. At even odds of a connection lasting {{drop_half_life_s}}, that takes {{no_resume_tries}} on average, and each failed try wastes the source's bandwidth.
+    counterexample: >-
+      A fetch keeps several connections open for over a minute while connections drop every few minutes.
+    probe: >-
+      How likely is it that none of your connections drops during one whole download, given how often they drop?
+    figures: ['fetch-time:alone']
+  - id: record-before-flush
+    idea: >-
+      Mark a chunk done in the progress file as soon as it is written, before the data is flushed.
+    whyWrong: >-
+      A crash after the record but before the data reaches the disk leaves a chunk marked done whose bytes were never stored. A restart trusts it and the version has a hole.
+    counterexample: >-
+      The machine loses power a moment after the progress file is updated.
+    probe: >-
+      The power goes out right after your progress file says a piece is done. Is the piece on disk?
+    figures: [crash]
+  - id: by-name
+    idea: >-
+      Ask for files by a name such as prod-latest.
+    whyWrong: >-
+      If the name moves to a new version mid-download, later chunks come from the new version. Every file has the right size and the model loads, built from two versions.
+    counterexample: >-
+      Halfway through the fetch, prod-latest is pointed at a newer version.
+    probe: >-
+      Someone repoints the name you are downloading while you are halfway through. What ends up on disk?
+    figures: [moved]
+  - id: write-in-place
+    idea: >-
+      Download straight into the directory the model server reads.
+    whyWrong: >-
+      The model server, or a restart of it, can open a version that is half written or not yet checked, and load wrong weights without crashing.
+    counterexample: >-
+      The model server restarts while the download is at sixty percent.
+    probe: >-
+      The model server restarts in the middle of a download. What does it load?
+    figures: [fetch]
+  - id: all-to-origin
+    idea: >-
+      Let every machine pull from the origin, retrying on a fixed timer.
+    whyWrong: >-
+      Every machine asking at once is {{no_cache_requests}} against an origin that admits {{origin_cap}}, and a region's link would take {{no_cache_link_s}} to carry a copy for every machine. Retries on a fixed timer come back together every second.
+    counterexample: >-
+      A new model is placed on every machine of every region at once.
+    probe: >-
+      Every machine in every region asks for the new model in the same minute. What does the origin see?
+    figures: ['region-load:none']
+  - id: fixed-timeout
+    idea: >-
+      Give up on any download that takes longer than a few times a single machine's fetch.
+    whyWrong: >-
+      When a whole region pulls together each machine gets {{region_share}} and takes {{region_pull_s}}, so a timeout set from {{alone_s}} fails every healthy machine, and their retries add to the load. Set it to hours instead and a stuck machine idles for hours.
+    counterexample: >-
+      Every machine in one region starts the same version at once.
+    probe: >-
+      How long does a download take when the whole region asks at once, and what does your timeout do then?
+    figures: ['fetch-time:alone', 'fetch-time:region']
+hints:
+  - level: 1
+    text: >-
+      How many times does a connection drop during one download of this size?
+    when: >-
+      They fetch each file in one request with retries.
+  - level: 2
+    text: >-
+      After a crash, how does the agent know which parts on disk it can trust?
+    when: >-
+      They resume but can't say what is written to disk, in what order.
+  - level: 3
+    text: >-
+      What would let you prove a piece is right the moment it arrives, from any source?
+    when: >-
+      They only check sizes, or one hash at the very end.
+  - level: 4
+    text: >-
+      Five hundred machines ask for the same piece in the same second. How many times should the origin send it?
+    when: >-
+      Every machine pulls from the origin.
+  - level: 5
+    text: >-
+      What exactly makes the agent decide a download has failed, and who hears about it?
+    when: >-
+      They retry for ever, or use one fixed timeout.
+deepDives:
+  - question: >-
+      A download on this link will see drops, and the agent can crash or the machine reboot at any moment. How does a download continue where it stopped, and how much is fetched twice?
+    goodAnswer: >-
+      Rejects starting the whole version over, which needs {{no_resume_tries}} on average, and a connection per file resuming from its length, which finishes (a file needs {{file_tries}} even restarted) but trusts a length that can run ahead of the data after a power cut, gives a cache no unit to merge and ties each file to one source. Cuts the version into chunks of {{chunk_bytes}}, fetched by byte range, and sizes the chunk from the round trip's share, {{request_overhead}} against {{small_overhead}} for smaller chunks (which pipelining the next request removes, leaving ten times the entries to track), and the loss at each drop. Opens {{streams}} at {{stream_bw}} to fill {{fetch_bw}}, adjusting to the measured verified rate and never past {{max_streams}}. Hashes each chunk in memory before writing it at its offset in files sized in advance. Every {{state_every_s}} flushes the data, then writes a new record (version id, hash of all chunk hashes, start time, a bit per chunk, its own checksum) to a temporary file, flushes it, renames it over the old one and flushes the directory. On restart, checks the record belongs to the signed list, trusts older chunks, hashes again those the last record added in {{recheck_s}}, refetches the rest, at most {{crash_loss_bytes}}, and leaves older damage to the read-back. Holds an exclusive lock on the staging directory so two agents never write it, and falls back to rehashing everything, {{full_recheck_s}}, if the record fails its checksum. Under the push, sees that about an eighth of the chunks belong to the slow node, so each takes ten times {{chunk_s}}, and that no clock fires: bytes still arrive and other chunks keep verifying, so the source is not stalled. Connections that finish fast chunks take new ones while those on slow chunks stay, so more than half the connections end up waiting on that node and the verified rate about halves; adding connections up to {{max_streams}} helps a little. Adds a rule per request: a chunk taking several times the median chunk time is cancelled and asked of the node with the next highest score, which fills it from the origin like a miss inside the region's quota, and the agent reports the node so the cache takes it out of the set. Notes the cost: that node's eighth is filled twice in the region.
+    push: >-
+      In the middle of a download, one of the region's eight cache nodes starts answering every request at a tenth of its usual rate, while its health check still passes. What does your agent notice, and when, and where do those requests go?
+    figures: [write-order, crash, records:progress]
+  - question: >-
+      How do you know a version is complete and unchanged before anything loads it, and what makes it visible to the model server?
+    goodAnswer: >-
+      Rejects trusting transport and sizes, and one hash per file at the end, which says nothing until the end, refetches whole files and takes {{serial_hash_s}} on one core. Has the publisher sign a list with every chunk's hash and the hash of all of them, with the id inside; checks the signature and the id, so the list and the chunks can come from any source. Hashes each chunk on arrival and refetches a bad one alone. When a chunk fails from two sources, fails the version on that machine and reports it to the registry, which alerts the publisher once two machines in different racks report the same chunk; a machine alone in its reports marks itself for repair, since bad memory fails every source. Asks for chunks only by version id, never by a name that can move, with the cache keyed by id and the fill tied to the origin object's tag. Reads the whole version back from disk with the page cache bypassed, in {{full_recheck_s}} across cores, recomputes the hash of all the hashes and checks sizes and stray files. Flushes, makes it read-only and renames the staging directory into the ready directory on the same file system, flushes the parent, and only then answers ready. Says what can still go wrong: a leaked key, a version that is exactly as published and still bad, damage after the commit. Under the push, sees that a chunk is hashed against the signed list the moment it arrives, so bad bytes in the cache can never reach a disk as good, and that the cache node hashed the chunk when it filled it, so its copy went bad after it was stored, or it serves something else under that key. The first machine's copy of that chunk passed its hash and is fine, whether it was fetched before the cache's copy went bad or from another node. The fault is the cache node that owns that chunk: the agents report the node and the chunk, the node drops the entry and fills it again, and a node with repeated reports leaves the set. Nothing ready needs to be fetched again.
+    push: >-
+      A machine reported ready an hour ago and is serving. Now a different machine in the same region fails the hash of piece four hundred and twelve three times from the usual shared server in its region, then gets it from one in another region without trouble. What went wrong, and do you need to do anything about the first machine?
+    figures: [moved, 'records:listing', 'records:pieces', fetch]
+  - question: >-
+      A new version is placed on every machine of a region, or of every region, at once. How do you keep the origin from being overwhelmed, and how long does a region take?
+    goodAnswer: >-
+      Works out the origin's load without a cache: {{no_cache_requests}} at once against {{origin_cap}}, {{no_cache_bytes}} for one version, and {{no_cache_link_s}} for a region over its {{fill_bw}} link, a cold region's wait costing {{idle_no_cache}}. Shows a cache that fills each miss alone still sends {{unmerged_requests}} when a version is new, and about a thousand a region even with staggered starts. Puts a read-through cache in each region whose chunks are owned by one node by rendezvous hashing, so a miss opens one fill and every other request joins it as a waiter; the origin sends {{cache_bytes}} in all and sees {{coalesced_requests}} at once. Starts each machine at a chunk picked by a hash of its name, so the region's demand spreads over every node instead of hitting one node of {{cache_node_bw}}, and reads ahead on a miss, with fills a machine waits on ahead of read-ahead. Has each node hash what it fills, about one core a region at {{hash_bw}}. Says the region moves at the fill's pace for the first {{fill_s}}, so a cold region is ready in {{region_ready_s}}. Sizes the cache at {{target_util}} with a spare node, {{util_after_loss}} on average after a loss but {{busiest_after_loss}} on the busiest node, and a lost node's eighth refilled in {{rehome_s}}. Has the origin enforce {{origin_cap}} itself, with a quota per caller known by region, a region's {{fill_concurrency}} shared out as a fixed number a node, answering busy at once, and callers back off with a doubling wait chosen at random, which brings retries to {{backoff_rate}} where caches don't merge. Gives a region {{region_pull_s}} at {{region_share}} a machine once the cache is full. Under the push, counts six fill pools of {{fill_concurrency}}, still {{coalesced_requests}} under {{origin_cap}}, at {{origin_fill_share}} of the origin's egress, so the origin is fine. In the region with two nodes down, the six left can send three quarters of what eight could, a little under the {{region_cache_bw}} the region was sized to use, and the busiest of them carries {{node_skew}} times the average, so it runs flat out and the chunks it owns set the pace; the pull stretches by about a sixth, still far inside {{give_up_s}}. Their chunks were moved to the remaining nodes when they left, and those nodes fill them from the origin like any miss. Says the scheduler should hold that region's placement until the nodes return, or accept a slower pull with no room for a third loss.
+    push: >-
+      A new version goes out to all six regions in the same minute, and in one region two of the eight cache nodes are down for maintenance. Walk me through the first minutes, at the origin and in that region.
+    figures: [region-load, merge, fetch-time]
+  - question: >-
+      Sometimes a download will never finish: the source is down, the disk is full, or the version is gone. How does the machine decide, what does it do, and who knows?
+    goodAnswer: >-
+      Rejects one fixed timeout, which either fails every healthy machine when the region pulls together in {{region_pull_s}} or idles a stuck machine for hours, and retrying for ever, where the scheduler can't tell slow from stuck. Counts only verified chunks as progress. Cancels a request with no bytes for {{stall_s}}; calls a source stalled after {{stall_s}} with no verified chunk, against a normal gap of {{region_chunk_gap_s}}, and a clock longer than two of the longest backoff waits, {{backoff_cap_s}} each, so a cache that answers busy is not taken for dead; moves to another region's cache, which needs {{mirror_streams}} a machine and carries only about {{mirror_machines}} at once over the {{fill_bw}} link, so it turns the rest away; leaves a source early when its rate projects past the deadline; and fails the version after {{give_up_s}}, set from the slowest healthy case, a cold region, and counted from the start time in the record so a crash loop can't reset it. Reports fetching, checking, ready or failed with progress to the scheduler; takes no traffic for a version that isn't ready; keeps serving an older ready version; fails a version the origin no longer has once no cache or mirror holds a missing chunk. Checks space first, deletes unwanted partials and then the oldest version that is neither serving nor kept for rollback, and sizes the files in advance so the space is claimed. Deletes a partial when its version is deleted, when space is needed or after a day, keeping one only replaced by a newer request, since abandoned ones fill the space after {{partials_fit}}. Ignores late requests, deletes included, by the scheduler's generation number, kept on disk across restarts. Under the push, sees that every request carries a higher generation, so the agent fetches only the newest and ignores any late message. Each version has its own staging directory, its files sized in advance to {{model_bytes}}, and its own record, so going back to A resumes from A's record and rechecks only its last record's chunks; each switch loses only the chunks in flight, under {{crash_loss_bytes}}. A and B were replaced, not deleted, so both partials are kept, and with C reserved they take two of the {{partials_fit}} the disk has room for, so C fits. Says each partial holds its full size however little it has fetched, so a scheduler that flaps over more versions fills the room, and the agent then deletes the partial least recently wanted first; and that damping the flapping is the scheduler's job, not the agent's.
+    push: >-
+      In ten minutes the scheduler asks one machine for version A, then B, then A again, then B, then C. Walk me through what the agent fetches, what is on its disk at the end, and what work is lost.
+    figures: [lifecycle, disk, give-up, records:report, delete]
+followUps:
+  - question: >-
+      The model server wants to start loading before the last piece arrives. How do you allow that without it ever loading anything unchecked?
+    goodAnswer: >-
+      Orders the fetch by what the server loads first, file by file. Commits each file on its own once all its chunks are verified and it has been read back from disk, renaming it into the version's loading directory, and the server opens only committed files. The version is ready, and takes traffic, only when every file is committed and the hash of all the chunk hashes matches. The cost is a commit per file and less freedom in fetch order, so machines of a region start nearer the same chunk and the cache's load is less even.
+  - question: >-
+      The next model is five times larger. What changes?
+    goodAnswer: >-
+      A region-wide pull takes about five times {{region_pull_s}}, so the deadline, set from that case, grows with it. The disk needs five times the space for each kept version, which no longer fits beside what else is there, so fewer versions are kept or disks grow. Chunks per version grow too, making the signed list and the record five times larger but still small. The origin sends five times {{cache_bytes}}. Relaying between machines in a region starts to pay.
+  - question: >-
+      How would you test that resuming really works?
+    goodAnswer: >-
+      Kill the agent at random moments in a loop, including between the data flush and the record's rename, cut power on lab machines mid-fetch, drop connections on purpose, and check every finished version by its read-back. Count bytes fetched twice per crash against {{crash_loss_bytes}}.
+  - question: >-
+      What does a region-wide cold start cost, and what would bring it down?
+    goodAnswer: >-
+      About {{idle_cache}} of machine time through the cache against {{idle_no_cache}} without one. The pull is limited by the cache's {{region_cache_bw}}, so more cache nodes, or machines relaying chunks to each other, shorten it; fetching the chunks the model server loads first lets loading start earlier.
+  - question: >-
+      A version shares most of its files with the one before. Can you avoid fetching them again?
+    goodAnswer: >-
+      Key chunks by their hash rather than by version and place. The agent copies any chunk whose hash it already has on disk from the older version, after checking it, and fetches only the rest. The signed list still names every chunk, so the checks are unchanged.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks the model's size, the link's speed and how often it drops, where versions live and whether they change, who decides traffic, what the disk holds, and whether a whole region asks at once. Leaves out fleet-wide rollout and loading into accelerators.
+    weak: >-
+      Starts with a download tool and retries, without asking how often the link drops or how many machines ask at once.
+  - dimension: estimation
+    strong: >-
+      Works out the version's size and chunk count, one connection's rate from its window and round trip, the connections needed, the tries a fetch without resume would need, the region-wide share and time, the origin's load with and without a cache, the disk needed and a cold region's cost.
+    weak: >-
+      Gives a download time from the bandwidth alone, with no drops, no sharing among machines and no load on the source.
+  - dimension: architecture
+    strong: >-
+      A fetch agent on each machine, a registry of signed lists, a cache in each region over the origin, another region's cache as a second source, a staging and a ready directory, and a scheduler that routes only to ready machines. Walks a fetch and a give-up through every part.
+    weak: >-
+      Machines downloading straight from one store into the directory the server reads, with nothing between them.
+  - dimension: deepDive
+    strong: >-
+      Chunks by range with a record written after the data and replaced whole; a signed list of chunk hashes, a version by id, a read-back from disk and a rename; a cache that merges misses with staggered starts and a limit the origin enforces; clocks on verified progress, a second source with a quota, a reported failure and disk claimed first.
+    weak: >-
+      Says "resume" and "checksum" with no order of writes, no read-back, no merging and no rule for giving up.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice cost: a few percent of each connection for chunk requests, a second of work lost at a crash, the read-back added to every fetch, cache servers to run, and a deadline that lets a stuck machine wait. Names what breaks first and what they would watch.
+    weak: >-
+      Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - manifest
+  - byte range
+  - rendezvous
+  - coalescing
+  - jitter
+  - fsync
+  - chunk
+  - atomic rename
+  - read-through cache
+  - exponential backoff
+safeWords:
+  - for: manifest
+    say: the published list a version is checked against
+  - for: byte range
+    say: asking for one piece of a file at a time
+  - for: rendezvous
+    say: how a request finds the server that holds a piece
+  - for: coalescing
+    say: what a shared server does when many ask for the same piece
+  - for: jitter
+    say: how retries are spread out
+  - for: fsync
+    say: making sure written bytes are really on the disk
+  - for: chunk
+    say: one piece of a file
+  - for: atomic rename
+    say: making a finished version appear in one step
+  - for: read-through cache
+    say: a shared server in the region that fetches for the others
+  - for: exponential backoff
+    say: waiting longer after each refusal
+interviewerNotes: >-
+  This round is about one machine's downloader, and the boxes are the easy part. What separates candidates is the order of writes on disk and the sums. Push early for how often a connection drops during one download: a candidate who works out that restarting the whole version needs about twenty tries sees why resuming is the core, and one who restarts only the dropped file should still be asked what proves the bytes. Then push on four moments. A crash: exactly what is on disk, in what order it was written, and what a restart trusts. A wrong byte: how it is caught from any source, and how the model server never sees an unchecked version. A region asking at once: what the origin sees with and without a cache, and what happens when many ask for one piece. A source that dies: what clock decides, where the machine goes next, and what the scheduler hears. Don't let "use checksums" pass without saying what is hashed, when and against what. Fleet-wide rollout waves and machines relaying to each other are another question; if the candidate goes there, bring them back to one machine and one region. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Treat the download as a ledger, not a stream. The version is a list of numbered pieces, each with the fingerprint it must have, and the publisher signs that list. The machine fetches pieces in any order from any source, checks each against the list as it arrives, writes it, and only then notes it in a small ledger that is replaced whole, so a crash never leaves the ledger claiming more than the disk holds. When every piece is noted, the machine reads them all back from the disk and checks them again, then makes the version appear in one step. Many machines share one server per region that fetches each piece from the source once. And a clock that counts only checked pieces decides when to try elsewhere and when to give up and say so.
+  prerequisites:
+    - That a connection's speed is limited by how much it keeps in flight over the round trip
+    - What a cryptographic hash and a signature prove
+    - That a write is not on disk until it is flushed, and that renaming a file is a single step
+    - What a cache that fetches on a miss does
+  analogies:
+    - A removals company moving a library box by box. Each box has a numbered label and a list of its books signed by the owner. A box is ticked off only once it is on the shelf, and the new house opens only when every shelf has been checked against the list.
+    - A bakery with one courier per town. However many shops in the town want the same loaf, the courier collects it from the central kitchen once.
+  lesson:
+    - ask: >-
+        The scheduler wants one version on one serving machine. What does each part do with it, and what has to be true before the model server may load it?
+      goal: >-
+        Follows the version box by box, the scheduler asking the agent, the agent fetching from the region's shared copy onto the disk and the model server reading it, names carrying on after failures, checking before use, making the version visible in one step and giving up with a report, and asks the model size, the link, how often it drops and how many machines ask at once.
+      figures: [diagram:start]
+    - ask: >-
+        How long does one machine take to fetch a version, and what happens if every dropped connection means starting over?
+      goal: >-
+        Works out {{model_bytes}}, {{stream_bw}} a connection from the window and the round trip, {{streams}} to fill {{fetch_bw}}, {{alone_s}} alone, that starting the whole version over would take {{no_resume_tries}}, and that restarting one file of {{file_s}} takes {{file_tries}}.
+      figures: [diagram:start, fetch-time:alone]
+    - ask: >-
+        What does a machine need to know about a version before it fetches a byte of it?
+      goal: >-
+        Asks for a version by its id, gets a signed list from the registry, and checks the signature and that the list names the id it asked for, so nothing it fetches can be checked against the wrong list.
+      figures: [diagram:listing]
+    - ask: >-
+        How does the download carry on after a dropped connection, and how big is each piece?
+      goal: >-
+        Cuts the version into fixed pieces fetched by range on parallel connections, each with its hash in the signed list, and picks {{chunk_bytes}} by comparing the wait for a first byte, {{request_overhead}} against {{small_overhead}}, with the loss at each drop.
+      figures: [diagram:pieces]
+    - ask: >-
+        The agent dies partway through. What is on disk, and what can the restart trust?
+      goal: >-
+        Hashes before writing, records only after the data is flushed, replaces the record whole with a rename so a crash leaves the old record or the new one and never half of one, and on restart trusts older pieces, hashes the last record's again in {{recheck_s}} and refetches at most {{crash_loss_bytes}}.
+      figures: [diagram:record, write-order, crash, records:progress]
+    - ask: >-
+        Someone points the name you are using at a new version halfway through. What ends up on disk?
+      goal: >-
+        Fetches only by version id, so the new version's pieces fail their hash against the signed list, and fails the version when a piece fails from two sources.
+      figures: [diagram:listing, moved]
+    - ask: >-
+        Every piece passed its hash. Can the model server load it now?
+      goal: >-
+        Reads the whole version back from disk with the page cache bypassed in {{full_recheck_s}}, checks the hash of all the hashes, then makes it visible with one rename into the ready directory and only then says ready, so the model server sees all of a version or none of it.
+      figures: [diagram:ready, 'fetch-time:alone', 'fetch-time:check']
+    - ask: >-
+        Every machine in every region asks for the same version at once. What does the origin see?
+      goal: >-
+        Works out {{no_cache_requests}} from the whole fleet against {{origin_cap}} and {{no_cache_link_s}} for a region without a cache, puts one shared copy in each region that fills from the origin, and shows each machine then gets {{region_share}} and the region takes {{region_pull_s}}.
+      figures: [diagram:cache, region-load, 'fetch-time:region', 'fetch-time:fill']
+    - ask: >-
+        Five hundred machines miss the same piece at the cache in the same second. What should the cache do?
+      goal: >-
+        Has the node that owns the piece open one fill that every other request joins, staggers each machine's starting piece so one node isn't hit by all, and keeps the origin at {{coalesced_requests}} under its {{origin_cap}}.
+      figures: [diagram:cache, 'merge:misses', 'merge:one-fill']
+    - ask: >-
+        The origin is full and says busy. What do the callers do, and what stops them all coming back at once?
+      goal: >-
+        Has the origin enforce its own limit with a quota per caller, and callers wait a random time whose upper end doubles with each refusal, which brings retries to {{backoff_rate}} even without merging.
+      figures: [diagram:cache, merge:busy]
+    - ask: >-
+        The region's cache stops answering one machine. How does it decide, and where does it go?
+      goal: >-
+        Counts only verified pieces, calls a source stalled after {{stall_s}}, against a normal gap of {{region_chunk_gap_s}} and backoff waits of up to {{backoff_cap_s}}, moves to another region's cache, and knows that link carries only about {{mirror_machines}} at once.
+      figures: [diagram:mirror, give-up]
+    - ask: >-
+        When does the machine give up, and what happens to traffic and disk then?
+      goal: >-
+        Fails the version after {{give_up_s}} set from the slowest healthy case, reports it so the scheduler routes nothing to it, checks and claims space before starting, deletes partial fetches since abandoned ones fill the space after {{partials_fit}}, never deletes the version serving, and ignores a late request with an older generation so a dropped version can't come back.
+      figures: [diagram:record, lifecycle, disk, records:report, delete]
+    - ask: >-
+        Walk me through one version, from the scheduler's request to ready.
+      goal: >-
+        Tells the hops from request to ready in order, and names where the disk is claimed, where each check happens and where the commit is.
+      figures: [diagram:ready, fetch]
+    - ask: >-
+        What gives way first as models and regions grow?
+      goal: >-
+        Names the region's cache bandwidth, the link between regions when a cache fails, local disk and the origin's limit, with a signal for each.
+      figures: [diagram:mirror]
+  practiceVariants:
+    - change: The machines are at the edge, behind home-grade links that drop every few seconds and change address.
+      teaches: How a much shorter connection life pushes the chunk smaller and the record more often, and why sources must accept a resume from a new address.
+    - change: Versions are fine-tunes that share nine tenths of their bytes with the version before.
+      teaches: How keying chunks by content lets a machine copy what it has and fetch only what changed, with the same checks.
+    - change: The model server must start loading before the last chunk arrives.
+      teaches: How to order chunks by what loads first, and how to keep the promise that nothing unchecked is loaded.

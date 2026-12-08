@@ -1,0 +1,217 @@
+<section step="1">
+<p>Email looks like a solved problem, which is why it makes a good question. Every message is a promise that it arrived, and the hard parts sit in the gaps: between accepted and delivered, between a crash and a retry, between two devices that both think they are right. A weak answer draws a mail server and a database. A strong one can say when a message is safe, what a retry does, why a dead server must not hurt the healthy ones, and how a delete on a laptop reaches a phone that was offline. So we start by asking about size, and about what counts as failure.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many accounts, and how much mail does each one handle?</p><p><b>Interviewer:</b> About {{users}} have a mailbox. Each sends {{sent_per_user}}, and receives {{received_per_user}} that it wants. Only {{legit_pct}} of everything that reaches us is wanted. The rest is spam.</p></div>
+<div class="talk"><p><b>You:</b> How bad is a lost message, and how bad is a duplicate?</p><p><b>Interviewer:</b> A lost invoice does real harm, so an accepted message must never be lost. A password reset that arrives twice is also harm, so duplicates must be rare and we must be able to say how rare.</p></div>
+<div class="talk"><p><b>You:</b> What if the other mail server is down?</p><p><b>Interviewer:</b> Keep trying for {{give_up_days}}, then tell the sender it failed.</p></div>
+<div class="talk"><p><b>You:</b> How many devices does a person use?</p><p><b>Interviewer:</b> {{devices_per_user}} each, and a phone may be offline for days. A read or a delete on one device must show up on the others.</p></div>
+<div class="talk"><p><b>You:</b> How big is a message, and what about attachments?</p><p><b>Interviewer:</b> Take {{message_bytes}} as the average. Attachments sit in an object store, once.</p></div>
+
+<h3>What we will build</h3>
+<p>That conversation gives us four things the system must do:</p>
+<ul>
+<li>Accept outgoing mail from an app, and deliver it to other mail servers.</li>
+<li>Receive mail from other servers, filter out spam and put the rest in the right mailbox.</li>
+<li>Keep each mailbox the same on every device.</li>
+<li>Retry temporary failures, and bounce mail that cannot be delivered.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never lose an accepted message.</b> Accepted means stored on several machines.</li>
+<li><b>Duplicates are rare.</b> Where one can still happen, we say where and how often.</li>
+<li><b>One mailbox, one truth.</b> Devices may lag, but they converge on the same state.</li>
+<li><b>Spam does not cost full price.</b> Most of it is turned away cheaply.</li>
+<li><b>A dead server hurts only its own mail.</b> Healthy destinations keep flowing.</li>
+</ul>
+<p>We leave out calendars and contacts, how the search index is built, attachment previews, a rich text composer, billing, mailing list expansion, and the details of the mail-sending protocol beyond what we need.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Outgoing delivery is modest: {{outbound_qps}}, from {{outbound_per_day}}. Wanted mail arrives at {{inbound_legit_qps}}. But only {{legit_pct}} of what reaches us is wanted, so everything that arrives is {{arriving_qps}}. {{fig:load}} draws these to scale. The tallest bar is the spam we never wanted, and that is the first thing to notice: a design sized for wanted mail alone would be buried. The mailbox changes, at {{change_qps}}, are the other large flow, and they come from reads, moves and deletes as much as from arrivals.</p>
+<figure data-figure="load"></figure>
+<p>Storage is large but simple: {{storage_year}} a year, written once and read by key. The traffic is the hard part, and so are the failures. Two sizes matter later. When one big destination goes down, a backlog builds ({{backlog_msgs}} in the case we work through). And the device connections that wait for changes are many: {{connections}} open at once.</p>
+
+<h3>The API</h3>
+<p>Three calls carry the design. The first accepts mail, the second lets a device follow its mailbox, and the third changes a flag.</p>
+<pre><code>POST /v1/send
+  header:  Request-Key (made by the app for this send)
+  body:    from, to, subject, body, attachment references
+  returns: accepted, with a job id for each destination</code></pre>
+<p class="note">The key is made once by the app and reused on every retry of the same send.</p>
+<pre><code>GET /v1/mailbox/changes?after=cursor
+  returns: the changes after that cursor, and the new cursor
+           (held open until something arrives)</code></pre>
+<pre><code>POST /v1/messages/:id/flags
+  body:    flag, version the device saw
+  returns: applied, or conflict with the current version</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables. A <code>messages</code> row holds the flags and a version, but not the body, which sits once in the message store. A <code>send_jobs</code> row is one mail to one destination, so a mail with recipients at three destinations makes three jobs, each tried and retried on its own. Its <code>request_key</code> is unique together with the destination, which is what makes a repeated send find the same jobs. Since jobs are spread by destination, that check stays inside one shard. <code>mailbox_changes</code> is one numbered list for each mailbox, and every change to the mailbox adds one entry in the same transaction. <code>refused_addresses</code> remembers who has said no for good. Mailbox data is spread by mailbox, so one mailbox always lives on one shard with one leader. Jobs are spread by destination, so everything about pacing one destination is in one place. The biggest destination is the exception. It takes {{domain_share}} of all jobs, {{peak_domain_qps}} at peak and {{backlog_msgs}} after the outage we work through later, so its jobs get several shards of their own, split by request key, with one limit in the pacer shared between them.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the mail app. It reaches a gateway, which holds the device connections and passes requests on. The submit service takes outgoing mail: it writes the body to the message store first, then appends a job to the outbound queue, and keeps a copy in the sender's Sent folder. Delivery workers take jobs from the queue and hand the mail to other mail servers, and they write the outcome, a bounce included, back to the mailbox store. Mail coming the other way arrives at a receiving server, passes the spam filter and lands in the mailbox store. The sync service answers what changed in a mailbox. Because devices hold a long request open through the gateway, there is no arrow back to the app.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Sending a mail</h3>
+<p>This path has one rule: say accepted only when losing the mail would take several machines failing at once. {{fig:send-mail}} walks it. Notice that the body is already in the message store before the job is appended, and that the reply to the app waits for the queue to confirm the job is replicated. Delivery happens afterwards, by a different worker, with no user waiting. The framed steps run when the other server refuses for now.</p>
+<figure data-figure="send-mail"></figure>
+
+<h3>Receiving a mail</h3>
+<p>Here the order of the steps is the saving. {{fig:receive-mail}} shows the filter judging the sender before the body is sent, so a bad sender is refused without anyone reading its mail. The receiving server answers success only after the mail is stored. If the store write fails, it answers with a temporary refusal and the other server tries again. If the store write worked and the answer was lost, the retry arrives again, and the store drops a message id it already holds for that mailbox, using the message id header the sender put on the mail and a unique key on mailbox and message id, so the repeat lands once. A sender that gives no message id can still be delivered twice.</p>
+<figure data-figure="receive-mail"></figure>
+<p>Why bother judging early? {{fig:scan}} sizes the scanning. Turning away {{early_reject_pct}} of the unwanted mail before its body leaves {{scanned_qps}} to scan instead of {{arriving_qps}}. At peak, planned at {{target_util}} busy, that is {{scan_cores}} against {{no_early_cores}} without it. The early checks are cheap, since they read only the sender's address, its reputation and its authentication.</p>
+<figure data-figure="scan"></figure>
+
+<h3>Following a mailbox</h3>
+<p>{{fig:sync-mailbox}} shows a device staying in step. It remembers the number of the last change it saw and asks for what came after. If nothing is newer, the request waits, so there is no polling storm. When a change arrives it is answered at once. When the user reads a message, the app sends the read mark together with the version it saw, and the store accepts it only if that is still the message's version.</p>
+<figure data-figure="sync-mailbox"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Accepting mail without losing it or doubling it. Retrying, bouncing and living through a remote server that is down for days. And keeping a mailbox the same on every device.</p>
+
+<h3>Accepting without losing or doubling</h3>
+<p>Two things can go wrong with a send. The app can retry because it lost our reply, and a delivery worker can die somewhere between handing the mail over and recording that it did. They are different cases and need different fixes. {{fig:resend}} shows the first: the app sends, the reply is lost, and the app sends again.</p>
+<figure data-figure="resend"></figure>
+<p>{{fig:crash}} shows the second. The worker delivers, the other server answers that it has the mail, and the worker dies before it can mark the job done.</p>
+<figure data-figure="crash"></figure>
+
+<h4>Option 1: send while the app waits</h4>
+<p>The submit service connects to the other server and returns when it answers. It is simple, but the app's wait is now at the mercy of a remote server that may be slow, and a crash in the middle leaves the app not knowing what happened.</p>
+<h4>Option 2: queue it, send later</h4>
+<p>Accept the mail into a durable queue and deliver from there. The app is answered quickly, and a slow server costs only its own mail. But a plain queue only moves the question: a job is taken, the worker dies, and nobody knows whether the mail went.</p>
+<h4>Option 3: queue it, and let a worker claim each job</h4>
+<p>As option 2, but a job is taken with a claim that runs out. The worker records the claim and the attempt on the job. If the worker dies, the claim runs out and the job is due again. The app's key is unique on the job, so a repeated submit finds the job it already made.</p>
+<figure id="accept-options"><table class="compare">
+<thead><tr><th>Send while the app waits</th><th>Queue, send later</th><th class="picked">Queue, and a claim on each job<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to run besides the sender</li><li>The app sees the real answer</li></ul></td><td><ul><li>A quick reply to the app</li><li>A slow server costs only its own mail</li></ul></td><td class="picked"><ul><li>A crashed worker loses nothing</li><li>A repeated submit makes one job</li><li>Attempts are recorded</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A slow server blocks the user</li><li>A crash leaves the outcome unknown</li></ul></td><td><ul><li>A crash after taking a job is not handled</li><li>A retried submit makes a second job</li></ul></td><td class="picked"><ul><li>A queue to run and watch</li><li>A resend is possible after a crash</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to accept outgoing mail</figcaption></figure>
+<p>{{fig:accept-options}} compares them. <b>We choose the queue with a claim on each job.</b> The mail is safe once the job is on several machines, and the app's own key makes a retried submit return the same job. For the second case the honest answer is that delivery is at least once. A worker that dies after the other server answered, and before it marks the job done, sends the mail again. We keep the same message id on both tries, and many receivers drop a repeat of a message id, but we cannot count on it.</p>
+<div class="talk"><p><b>Interviewer:</b> Can you promise exactly once?</p><p><b>You:</b> Not across two machines we do not control. We can promise that nothing accepted is lost, and that a duplicate needs a crash in a narrow gap. At most {{dup_candidates}} are at risk: {{crashes_per_day}}, each leaving {{inflight_per_worker}} in flight, out of {{outbound_per_day}}.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A claim that is shorter than a slow delivery.</b> A second worker takes the job while the first is still talking to the remote server, and the mail goes twice. Keep the connection and answer timeouts under the claim, and cap the whole delivery by it. Also refuse a late worker's writes. Each claim raises the job's attempt number, and done or try later applies only while the job still holds that number, so a worker that stalled past its claim cannot set back a job another worker has finished.</li>
+<li><b>A crash in the narrow gap.</b> The duplicate above. Bounded by the numbers, not removed.</li>
+<li><b>A crash between the job and the Sent copy.</b> They live in different stores. The Sent copy is written before the app is told accepted, so a crash between the two leaves the app with no answer. The app retries with the same key, the submit service finds the jobs and writes the Sent copy again, keyed by message id so it lands once.</li>
+<li><b>The queue loses a machine.</b> A job confirmed on several machines survives one failing, but not all of them at once. That is why the app is told accepted only after the confirmation.</li>
+</ul>
+<p>{{fig:stall}} draws the first of these: a worker stalls past its claim, another delivers and finishes the job, and the first worker's late write is refused because the job has moved on to a higher try number.</p>
+<figure data-figure="stall"></figure>
+
+<h3>Retries, bounces and a server down for days</h3>
+<p>The biggest destination takes {{domain_share}} of our outgoing mail, which is {{domain_qps}} on average and {{peak_domain_qps}} at peak. If it is down for {{outage_hours}}, {{backlog_msgs}} queue up, taking {{backlog_queue_bytes}} of queue entries, plus {{backlog_body_bytes}} of bodies that sit once in the message store. The question is what the senders do now, and what they do the moment the server comes back. {{fig:lifecycle}} shows the life of one job: it is tried, and it is delivered, tried again later, or bounced.</p>
+<figure data-figure="lifecycle"></figure>
+
+<h4>Option 1: retry at a fixed short interval</h4>
+<p>Try again after the first wait of {{base_retry_s}}, every time. Over {{give_up_days}} that is {{flat_attempts}} for each mail, most of them pointless. Worse, when the server comes back the whole backlog retries together: {{flat_retry_qps}}, which is {{flat_over_limit}} our limit of {{domain_limit}}. The recovering server is knocked over again by us.</p>
+<h4>Option 2: waits that grow, with a cap and some spread</h4>
+<p>The wait doubles after each failure until it reaches a cap of {{retry_cap_s}}. That takes {{doublings}}, about {{ramp_s}}. After that it retries at the cap, about {{capped_attempts}} more before we give up, so {{total_attempts}} in all against {{flat_attempts}}. {{fig:attempts}} shows the difference. Each wait also has a random spread added, so jobs that failed together do not come back together. Once every job's wait has reached the cap, the spread lays the backlog over it and retries come at about {{capped_retry_qps}}, under our limit, as {{fig:rates}} shows. But a job reaches the cap only after {{ramp_s}} of failing, and the outage lasts {{outage_hours}}, so when the server comes back only the mail queued early in the outage is there. Mail queued late in the outage still has short waits. The first minutes after recovery therefore bring well above {{capped_retry_qps}}, on top of {{peak_domain_qps}} of new mail, and together they can pass our limit. Growing waits cut the tries; they do not by themselves protect a recovering server.</p>
+<figure data-figure="attempts"></figure>
+<figure data-figure="rates"></figure>
+<p>The cost is delay: a mail can wait up to {{retry_cap_s}} longer after the server is back. That is acceptable for a retry, but it is not what a user would want for a backlog of {{backlog_msgs}}.</p>
+<h4>Option 3: growing waits, plus a pacer for each destination</h4>
+<p>Add a small pacer between the queue and the workers, with state for each destination. It lets through at most {{domain_limit}} to one destination, however many workers there are, and it lowers that limit when the destination starts refusing for now. When a destination looks down, the pacer stops handing out its jobs and lets one probe mail through. When the probe is accepted, it releases the queue at the limit. With peak traffic still running, a backlog of {{backlog_msgs}} clears in {{drain_s}}, a little under three hours, instead of waiting out the long waits. {{fig:pacer}} shows where it sits.</p>
+<figure data-figure="pacer"></figure>
+<figure id="retry-options"><table class="compare">
+<thead><tr><th>Fixed short interval</th><th>Growing waits with a cap</th><th class="picked">Growing waits, plus a pacer and a probe<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Mail is delivered soon after recovery</li></ul></td><td><ul><li>Far fewer tries</li><li>Load on a recovering server is spread</li></ul></td><td class="picked"><ul><li>A dead server costs one probe</li><li>The backlog drains at a safe rate</li><li>Healthy destinations are untouched</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Wasted tries, and a rush on recovery</li><li>Workers kept busy with dead destinations</li></ul></td><td><ul><li>Mail may wait up to the cap after recovery</li><li>Nothing slows a healthy but busy destination</li></ul></td><td class="picked"><ul><li>A pacer to run and keep correct</li><li>A wrong guess that a destination is down delays mail</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to retry</figcaption></figure>
+<p>{{fig:retry-options}} compares them. <b>We choose growing waits with a cap and spread, plus a pacer and a probe.</b> The waits keep the number of tries sensible. The pacer protects the destination and keeps one dead server from tying up our workers, which is the promise that a dead server hurts only its own mail.</p>
+<p>Bounces have their own rules. A permanent refusal, such as an address that does not exist, bounces at once, and the address goes into the refused list so we stop sending to it. Only an answer about the address itself, such as no such user, adds it. A permanent refusal that blames us, such as a block on our sending servers, bounces the mail and adds nothing. An entry lapses after some months, so a reopened address can receive again. A temporary refusal, or no answer at all, is retried. When {{give_up_days}} pass, the job bounces too. A bounce goes only to our own user's mailbox, since outgoing mail is always from one of our authenticated users, and it is never itself bounced. We refuse bad mail during the connection, not after accepting it, so we never send a bounce to a forged address. Bounces come to {{bounces_per_day}}, a small share of outgoing mail.</p>
+<div class="talk"><p><b>Interviewer:</b> How do you tell a temporary refusal from a permanent one?</p><p><b>You:</b> By the class of the answer. A temporary one says try later and a permanent one says never. Some servers answer temporary for what is really permanent, so a mail that keeps getting temporary answers is bounced when the days run out. We never bounce early on a temporary answer, because a lost mail is worse than a late one.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The pacer thinks a healthy destination is down.</b> Its mail waits for the probe. Keep the probe interval short and count only connection failures and temporary answers as evidence.</li>
+<li><b>The pacer is unreachable.</b> Workers fall back to a fixed rate of their own for each destination, the limit divided by the number of workers, so mail slows but does not stop and no destination is flooded.</li>
+<li><b>A very long outage.</b> After {{give_up_days}} the mail bounces. The sender is told, and the sender decides what to do.</li>
+<li><b>The queue grows with the backlog.</b> It takes {{backlog_queue_bytes}} for one big destination, which is small, and the bodies stay once in the message store.</li>
+</ul>
+
+<h3>Keeping a mailbox the same on every device</h3>
+<p>A person reads a message on a phone, deletes another on a laptop, and a new one arrives. Every device must end up showing the same mailbox. {{fig:devices}} shows the case that breaks naive designs: a laptop deletes a message while a phone, offline, marks the same one read.</p>
+<figure data-figure="devices"></figure>
+
+<h4>Option 1: fetch the whole mailbox each time</h4>
+<p>The device asks for everything and compares. It is simple and always correct, but it costs far too much for a large mailbox and says nothing about what a change meant.</p>
+<h4>Option 2: the last write wins, by clock time</h4>
+<p>Each change carries the time of the device that made it, and the latest wins. The phone's clock may be wrong, and worse, its read mark was made before it saw the delete but sent after. By time it wins, and the deleted message comes back.</p>
+<h4>Option 3: an ordered list of changes for each mailbox, and a version on each message</h4>
+<p>Every change to a mailbox gets the next number in that mailbox's own list, written in the same transaction as the change. A device remembers the last number it saw and asks for what came after. A flag change carries the version of the message the device saw, and the store refuses it if the message has moved on. The device then catches up and tries again.</p>
+<figure id="sync-options"><table class="compare">
+<thead><tr><th>Fetch the whole mailbox</th><th>Last write wins by clock</th><th class="picked">Ordered changes, a version per message<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always right</li><li>Nothing to keep</li></ul></td><td><ul><li>Easy to build</li></ul></td><td class="picked"><ul><li>A device asks only for what it missed</li><li>A stale change is refused</li><li>Deletes are never undone by accident</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Cost grows with the mailbox</li><li>Many connections at once, all fetching</li></ul></td><td><ul><li>A delete can be undone by an older mark</li><li>Depends on every device clock</li></ul></td><td class="picked"><ul><li>A list to keep, and to cut after a while</li><li>One writer for each mailbox</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep devices in step</figcaption></figure>
+<p>{{fig:sync-options}} compares them. <b>We choose ordered changes and a version on each message.</b> One leader writes each mailbox, so its numbers have no gaps, and a device that sees a gap knows to ask again. A delete is kept as a marker entry, so a device that catches up learns of it, and the body is removed later. Deletes win over flag edits. Flags on a message that is still there merge, because a read mark and a star do not fight. The list is kept for {{sync_days}}, which takes {{changelog_bytes}} across all mailboxes at {{change_qps}}.</p>
+<div class="talk"><p><b>Interviewer:</b> How do {{connections}} waiting devices not melt the system?</p><p><b>You:</b> Each waiting request costs a connection and almost nothing else. A gateway holds up to {{conn_per_gateway}}, so at the planned load of {{target_util}} it takes {{gateways}}. Nothing is polled. Each sync server tells the mailbox store which mailboxes it has requests waiting for, and a committed change notifies only those servers, so a change wakes only the requests of that mailbox. A waiting request also ends after a minute or so and the app asks again from its cursor, so a lost notice costs at most that wait. When a gateway dies, its devices reconnect after a random delay, so the store does not take all their reads in one second.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A device offline for longer than the kept changes.</b> Its cursor points at changes that are gone, so it does a full resync of the mailbox, once.</li>
+<li><b>The mailbox leader fails.</b> A change counts, and is shown to any device, only once a majority of the mailbox's copies hold it. So the copy that takes over has every number a device could have seen, and continues after the last one. A number the old leader gave but never got confirmed was never shown, so giving it to another change is safe. Without that rule a device could hold a number that now means a different change, and skip that change for good.</li>
+<li><b>A very busy mailbox, such as one that receives a large mailing list.</b> Send changes to devices in batches, so one device is not woken for every single mail.</li>
+<li><b>A stale flag change.</b> It is refused with the current version. The app catches up and sends again, and gives up quietly if the message is gone.</li>
+</ul>
+<p>{{fig:resync}} draws the phone that was away too long: its number is older than the kept changes, so it reads its mailbox whole, once, and follows from there. {{fig:failover}} draws the leader failing: a change shown to a device was held by a majority, so the copy that takes over goes on after it, and a number the old leader gave but never got confirmed goes to a new change without a device noticing a gap.</p>
+<figure data-figure="resync"></figure>
+<figure data-figure="failover"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A spam wave, when more arrives than the scanning was planned for</td><td>Scan queue growing, scanner busy well above plan</td><td>Add scanning capacity, and turn away more at the sender check</td></tr>
+<tr><td>The outbound queue, when many destinations are down together</td><td>Queue size and oldest due job climbing</td><td>Add queue capacity, keep waits capped, raise the alarm on the oldest job</td></tr>
+<tr><td>A destination that rate limits us</td><td>A rising share of temporary refusals from one place</td><td>The pacer lowers its limit; look at our reputation with that destination</td></tr>
+<tr><td>A hot mailbox on one shard</td><td>One shard's write rate far above the others</td><td>Batch its changes; move the mailbox to a shard of its own</td></tr>
+<tr><td>Gateways, when the connections outgrow them</td><td>Connections per gateway near the limit</td><td>Add gateways; they hold no state, so this is quick</td></tr>
+<tr><td>Duplicates, if crashes rise</td><td>Repeat deliveries per day above the planned bound</td><td>Find the crashing workers and shorten what each has in flight</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Accept after replication.</b> The app waits a little longer for its answer, and in exchange nothing accepted is lost.</li>
+<li><b>At least once delivery.</b> A rare duplicate after a crash, in exchange for never losing a mail.</li>
+<li><b>Growing waits with a cap.</b> Mail may be late after a long outage, in exchange for a gentle load on recovering servers. The pacer and its probe win some of that time back.</li>
+<li><b>Turning spam away early.</b> A wanted mail from a poor sender can be refused for now, and a good server tries again.</li>
+<li><b>One leader for each mailbox.</b> Ordered, gapless changes, at the cost of a ceiling on how fast one mailbox can change.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>The age of the oldest due job in the outbound queue, and the share of jobs that need more than one try.</li>
+<li>Temporary and permanent refusals for each destination, and the pacer's limit for each.</li>
+<li>Share of arriving mail turned away early, and scanning load against plan.</li>
+<li>Time from a change to every device seeing it, and the rate of full resyncs.</li>
+<li>Repeat deliveries, counted by message id.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Shared mailboxes and mailing list expansion, with their own limits.</li>
+<li>Search over the mailbox, fed from the same changes.</li>
+<li>Several regions, with a mailbox homed in one and read near the person.</li>
+<li>A feedback loop from what users mark as spam into the sender checks.</li>
+</ul>
+</section>

@@ -1,0 +1,3 @@
+Design a serving system that turns users' prompts into short videos in two stages. A quick, low-cost preview comes back first so people can judge the idea, and a slower, high-fidelity render follows once they accept it. Both stages run on expensive accelerators that are shared by many customers, so the platform must keep them busy without letting one heavy job starve everyone else.
+
+Demand is bursty and rendering a video takes minutes, so requests wait in queues and users watch progress. Walk me through how jobs move from submission to preview to final render, how you plan GPU capacity for the two tiers and handle sudden spikes, how queues are prioritized and kept fair, and what happens when a worker fails partway through a render.

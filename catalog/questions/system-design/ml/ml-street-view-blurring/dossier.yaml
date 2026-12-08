@@ -1,0 +1,232 @@
+schema: 1
+scale:
+  - 'About {{panos_per_day}} a day, each {{pano_width}} wide, processed as a batch inside {{window_hours}}.'
+  - 'Each panorama holds about {{objects_per_pano}}, so the system must find {{sensitive_per_day}}.'
+  - 'Cutting each panorama into {{tiles_per_pano}} overlapping pieces, plus one pass over the shrunk whole, gives {{tile_scans_per_day}}, which is {{accel_seconds}} of accelerator work, so {{accelerators}} at {{accel_util_pct}} busy.'
+  - 'Review covers {{review_images_per_day}} doubtful ones and {{audit_images_per_day}} random ones, which takes {{reviewers}}. Checking every image by hand would take {{manual_reviewers}}.'
+  - 'The target is {{miss_target_pct}} of objects left unblurred, which is {{misses_per_thousand_images}} per thousand images. Clearing a new city needs {{city_check_images}} hand-checked.'
+clarifications:
+  - question: What counts as sensitive?
+    answer: Faces and car licence plates, of any person or car, at any angle, however far away or half hidden.
+  - question: What must the published image guarantee?
+    answer: Nobody can be identified from it, and the original is never published.
+  - question: How many images are there and how fast must they be done?
+    answer: About {{panos_per_day}} a day, each {{pano_width}} wide, as a batch. A day of them must be finished inside {{window_hours}}.
+  - question: Is there a deadline for one image?
+    answer: No. It is a batch job, so only the day's window matters.
+  - question: How small can a face be and still need blurring?
+    answer: Down to about {{smallest_face_px}} in the original image. Anything smaller identifies nobody and is tracked as its own low-priority kind.
+    figures: [scale:case]
+  - question: Is there staff who can check images?
+    answer: Yes, a team that checks the images the system flags.
+  - question: Do we have labelled data?
+    answer: Some, from earlier cities. Reviewers see only the images the current system flags.
+    figures: [bias:day]
+  - question: How do people complain about a published image?
+    answer: They send a blur request, which is honoured at once.
+  - question: Can we run an experiment on users?
+    answer: Not in the usual sense. You can run a new model beside the live one on the same images, and you can draw published images at random to check by hand.
+  - question: What is outside this question?
+    answer: Identifying anyone, blurring buildings, image upload and storage, the viewer, and the legal text.
+approaches:
+  - id: hold-back
+    name: Hold images back or blur a whole band
+    idea: Publish nothing, or blur the whole band of each image where people and cars appear.
+    keyInsight: It needs no model and nothing is left clear, so it is the fallback. It destroys the images, so it cannot be the answer.
+    commonMistakes:
+      - Presenting it as the design instead of the fallback
+  - id: one-scale
+    name: One generic detector on the whole panorama
+    idea: Fit the whole panorama into the detector input and blur what it finds.
+    keyInsight: It is cheap, but a panorama shrinks by {{shrink_ratio}} and small faces lose their pixels, so it misses the faces that matter.
+    commonMistakes:
+      - Never working out what size a far face has after shrinking
+  - id: pieces-review
+    name: Overlapping pieces, a whole-panorama pass, a low cut, review and a random audit
+    idea: Cut each panorama into overlapping pieces and run a single-stage detector on them and on one shrunk copy of the whole panorama. Merge the boxes, join those cut by an edge, and set the cut from a random hand-checked audit at a miss target. Doubtful images go to a person. The blur is padded and cannot be undone. Each new city is cleared by its own sample before it goes live.
+    keyInsight: Misses are the goal, so the cut, the labels and the checks are all built to show them.
+    strong: true
+    commonMistakes:
+      - Tuning the cut on images reviewers flagged
+      - Clearing a new city from the results of other cities
+wrongApproaches:
+  - id: balanced-cut
+    idea: Choose the cut that gives the best balance of precision and recall.
+    whyWrong: It prices a wrongly blurred wheel like a missed face. The far, low-confidence faces fall just under such a cut and stay clear.
+    counterexample: A small face scores low, a wheel scores a little lower. At the balanced cut the face is left clear and the image is published.
+    probe: A far face gets a low confidence. Is it blurred at your cut, and what did a miss cost you?
+    figures: [cuts]
+  - id: flagged-only
+    idea: Train and score the model on the images reviewers labelled.
+    whyWrong: Reviewers only see what the old system flagged, so a face it misses is never labelled and never counted. Recall looks high on a set with no misses in it.
+    counterexample: A face the old system missed is never shown to a reviewer, so it appears in no label and no score.
+    probe: Where in your evaluation set would a missed face show up?
+    figures: [bias]
+  - id: shrink-whole
+    idea: Shrink each panorama to the detector input and run it once.
+    whyWrong: The shrink ratio leaves a far face at a few pixels, below what any detector can find.
+    counterexample: A face that is forty pixels across in the original has about seven left in the input.
+    probe: How many pixels does a face that is forty across in the original have in the detector input?
+    figures: [scale]
+  - id: global-recall
+    idea: Report one recall over all cities and ship if it is high.
+    whyWrong: Plates, cameras and scenes differ by place. A high average over known cities says little about a city the model has not seen.
+    counterexample: A country with a different plate shape has a poor recall that vanishes inside a large average.
+    probe: Recall is excellent on the cities you trained on and a new country opens next month. What do you know about it?
+    figures: [city]
+  - id: light-blur
+    idea: Blur each box with a light filter, exactly the size of the box.
+    whyWrong: A light blur can be partly reversed, and a box that is loose or cut leaves an edge of the face clear.
+    counterexample: A blurred plate is sharpened by a deblurring step and read.
+    probe: How could someone get a face back from the published image?
+hints:
+  - level: 1
+    text: Which is worse here, a wrongly blurred sign or a face left clear? What does that do to the goal?
+    when: They optimize accuracy or balance without saying which error matters.
+  - level: 2
+    text: How big is a far face once the whole panorama fits the detector input?
+    when: They run the detector once on the whole panorama.
+  - level: 3
+    text: Which images does a reviewer ever look at, and what would never be among them?
+    when: They trust the reviewer labels as the full truth.
+  - level: 4
+    text: How would you show the system is safe in a place you have no data from?
+    when: They claim a new city is covered by the overall result.
+  - level: 5
+    text: What would you do with an image the detector is unsure about, before it is published?
+    when: They publish everything the model touches.
+deepDives:
+  - question: Reviewers only see what the old system flagged. What does that do to your labels and your evaluation, and how do you fix it?
+    goodAnswer: >-
+      Says a missed face is never flagged, so never reviewed, so never a label, and that a set built from reviewed images has no misses in it.
+      Adds a random draw of published images at a known, logged chance, checked in full. Trains on the audit and the reviewer boxes weighted by the
+      inverse of their chance, and keeps the newest weeks and a held-out city for evaluation only. Names the limits: the audit costs {{audit_images_per_day}} of review a day,
+      reviewers who see the model boxes agree with them, and tiny objects stay noisy. For the push, it labels the missed images, adds the older ones to training
+      with weights, keeps the newest as evaluation, and never lets the audit be chosen by the model.
+    push: A week of audit shows many misses on one camera model. What do you do with those images, and what must you leave untouched?
+    figures: [bias, pipeline]
+  - question: How does a detector find a small face in a very wide image and still finish the day inside its window?
+    goodAnswer: >-
+      Works out that the whole panorama shrinks by {{shrink_ratio}}, turning a face of {{smallest_face_px}} into {{face_px_shrunk}}. Cuts it into {{tiles_per_pano}} overlapping pieces,
+      so a face narrower than the overlap sits whole in one piece, and adds one pass over the whole panorama shrunk to fit, for large close faces that every piece cuts. Sums the cost: {{tile_scans_per_day}} scans,
+      {{accel_seconds}} of accelerator work, which splits over {{accelerators}} within the window. Prefers a single-stage detector over a slower two-stage one. Merges duplicates and joins boxes cut by an edge.
+      For the push, a face narrower than the overlap also sits whole in the neighbouring piece, and a wider one is whole in the shrunk pass; the merger joins the halves rather than dropping them, and halves scoring in the doubtful band under the cut are blurred anyway and their image goes to a person.
+    push: A small face is cut in half by the edge between two pieces and each half scores low. What reaches the blur?
+    figures: [scale, stages, heads, serve]
+  - question: Where do you set the cut, and how does a box become a blur nobody can undo?
+    goodAnswer: >-
+      Prices the two errors: a false alarm costs some image and review time, a miss costs a person their privacy. Sets the cut on the weighted audit set to meet the miss target in misses per thousand images,
+      not at the best balance. Blurs the doubtful band just under the cut by default, sends those images to review, holds back an uncleared region apart from its check sample, and keeps the share near {{review_pct}} so {{reviewers}} can clear it.
+      Pads boxes, joins overlapping ones, uses a heavy irreversible blur, and publishes only the blurred image. For the push, it checks on the audit what a higher cut would cost in misses before moving it,
+      and first looks at what wheels and signs the model confuses, which more training examples of those can fix.
+    push: Reviewers say most flagged boxes are wheels and want a higher cut. What do you do?
+    figures: [cuts, heads]
+  - question: How do you show the system is safe in a city it has never seen?
+    goodAnswer: >-
+      Says one global recall hides a weak place. Draws a random sample from the city, labels every object by hand, and requires no miss among {{audit_objects_needed}}, about {{city_check_images}}.
+      Explains that a clean sample shows the rate is under the target only when the true rate is well under it, so the check is strict. On the first miss it pauses the city, labels what was missed, retrains and samples again.
+      Counts each class apart. For the push, it keeps drawing until the rare class has its own count, and holds the city until then.
+    push: The check finds no misses, but the plates there are a new shape and only a handful appeared. Can the city go live?
+    figures: [city]
+followUps:
+  - question: A new camera rig starts producing panoramas. What happens?
+    goodAnswer: Its low-confidence share and score distribution move, which the daily check shows. More of it goes to review, a sample is labelled, and the model is retrained on a trigger. It gets its own slice in evaluation.
+  - question: Someone sends a blur request for a published image. What does the system do?
+    goodAnswer: Blurs the region at once, adds the object to the labelled set as a miss, and counts the request per city. It is an alarm, not a measure, since only noticed objects are reported.
+    figures: [learn]
+  - question: The review queue is far above what the team can clear. What do you change?
+    goodAnswer: Looks at which cut, camera or city is driving it before adding staff. Never publishes unreviewed doubtful images to catch up, and holds back instead.
+    figures: [stages]
+  - question: The detector service is down halfway through a window. What is published?
+    goodAnswer: Nothing unblurred. The affected images are held back, which is the no-training fallback, and the window is extended or accelerators added.
+    figures: [serve]
+  - question: People start wearing a new kind of mask. When do you find out?
+    goodAnswer: The share of low-confidence boxes moves first, then audit misses for a slice, then blur requests. A trigger retrains sooner than the monthly cycle, and the audit stays random so the loop cannot hide it.
+rubric:
+  - dimension: framing
+    strong: Says a miss is far worse than a false alarm, makes it the goal, and turns it into a per-object label and a miss target in misses per thousand images. Rejects a whole-image yes or no for a reason.
+    weak: Optimizes accuracy or a balanced score. Never asks which error matters or what the blur must guarantee.
+  - dimension: dataAndFeatures
+    strong: Sees that reviewers only see flagged images, adds a random audit with a logged chance, weights rows back, samples empty and confusing pieces, and logs the crop and scale served. Keeps metadata as a slicing key, not an input.
+    weak: Trusts reviewer labels as the whole truth. Lists features with no source. Cannot say where the labels of misses come from.
+  - dimension: modelChoice
+    strong: Works out the shrink and the cost, starts from a no-training fallback and a one-scale detector, and chooses overlapping pieces plus a whole-panorama pass with a reason tied to the numbers. Merges boxes across edges.
+    weak: Names a detector from memory, or shrinks the whole panorama. Never checks that the work fits the window.
+  - dimension: evaluation
+    strong: Sets the cut from the audit at the miss target, checks by slice, splits by city, runs a shadow run, and gates each new city with its own sample, saying what a clean sample does and does not prove and what the first miss triggers.
+    weak: Uses one average recall, or an evaluation set built from images the old system flagged. Calls a clean sample proof of zero.
+  - dimension: servingAndMonitoring
+    strong: Meets the window with accelerators, sends doubtful images to review with a bounded queue, makes the blur irreversible, falls back to holding images, and watches score shifts, audit misses and blur requests with a cadence and a retrain trigger.
+    weak: Treats the model as finished. No plan for a new camera or country, or publishes anything unblurred when something fails.
+  - dimension: communication
+    strong: Leads from the cost of a miss to labels, model, blur and checks, and keeps the board and the talk in step.
+    weak: Jumps between topics, or lists techniques with no order. The board and the talk drift apart.
+neverReveal:
+  - tiling
+  - hard negative
+  - rule of three
+  - mask padding
+  - stratified audit
+safeWords:
+  - {for: tiling, say: cutting a large image into smaller overlapping parts}
+  - {for: hard negative, say: an empty thing that looks like a target}
+  - {for: rule of three, say: the usual bound after a clean sample}
+  - {for: mask padding, say: a margin around each box}
+  - {for: stratified audit, say: a random check drawn separately for each kind or place}
+interviewerNotes: >-
+  Most candidates start with a detector. Let them, and see whether they come back to which error matters; if they reach the model without saying that a miss is the cost, that is the first thing the report should say.
+  Spend about six minutes on framing, nine on data and labels, ten on the model, eleven on the deep dive, and the last six on evaluation and monitoring.
+  The strongest signals are the miss target, the shrink sum that forces smaller parts, the random audit that shows misses, and a separate check for each new city with what the first miss triggers.
+  Push on whichever they skip. Do not drill on detector architecture past single stage against two stage: a clear reason beats a named network.
+  Keep the last minutes for drift, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start with the cost. A blurred sign is cheap and a clear face is not, so the goal is to leave nothing identifiable, and the number to watch is misses. Then work out what the numbers do:
+    a wide image shrinks to fit the model, and a far face loses its pixels, so the image is cut into overlapping parts. Then ask how misses could ever be seen at all, since reviewers only see what the old system flagged.
+    A random check, drawn at a known chance, is the answer. Everything after that is a way to prove recall in a place with no data, and to notice when the world moves.
+  prerequisites:
+    - What a bounding box and an object detector are
+    - What recall and precision measure
+    - The difference between a label and a prediction
+    - Why a test set must not come from the model that is being tested
+  analogies:
+    - A smoke alarm. A false alarm is a nuisance and a missed fire is a disaster, so the alarm is set to be jumpy.
+    - A customs officer who only inspects bags that the machine flagged never learns what the machine missed. A random check is how they find out.
+  lesson:
+    - ask: One panorama arrives from a camera. Walk it through every part to a published image. What must that image guarantee, and which mistake is worse?
+      goal: Follows the panorama from the camera through intake and the raw store, the cutter, the detector and the merger, to the blur and the published images, says the original is never published and nobody may be identifiable, that a missed face is worse than a false alarm, and asks about volume, timing and review staff.
+      figures: [diagram:start]
+    - ask: Here is one image with four objects. What would each way of marking success say about it?
+      goal: Rejects a whole-image yes or no because it hides which object was missed, and wants a verdict per object, because only a box per object lets each miss be counted.
+      figures: [diagram:start, session]
+    - ask: Reviewers look at flagged images. Which misses would ever reach a person?
+      goal: Sees that a miss is never flagged, so never shown to a person or labelled, and adds a random audit of published images at a known, logged chance beside the review queue, since only a draw the model did not choose can show what it misses.
+      figures: [diagram:check, bias]
+    - ask: What is kept for learning, and how do logs and hand-drawn boxes become training rows?
+      goal: Keeps the drawn box, the class, where the row came from and a weight that undoes its draw, joined to the scores and model version logged when the image was scored, and logs the exact crop served, so training sees the pixels the detector saw.
+      figures: [diagram:labels, example, pipeline]
+    - ask: A panorama is much wider than the detector input. What happens to a far face?
+      goal: Works out the shrink and the size of the face afterwards, cuts the image into overlapping parts with one pass over the shrunk whole, merges boxes across edges, and checks that the scans fit the window on the accelerators.
+      figures: [diagram:start, scale, stages:start, stages:path]
+    - ask: The detector gives each box a confidence. Where do you cut, and what does a box become?
+      goal: Sets the cut for the miss target on the weighted audit, not for balance, because a missed face costs far more than a blurred wheel, and pads, joins and heavily blurs each box so it cannot be undone.
+      figures: [diagram:start, heads, cuts]
+    - ask: Some images are doubtful. Who sees them, how many can be handled, and what if there are too many?
+      goal: Sends doubtful and new-region images to review with their boxes blurred by default, sizes the team from the numbers, keeps the random audit, and holds images back rather than publish them unchecked when the queue is full.
+      figures: [diagram:check, load, stages:review, queue-full]
+    - ask: A new city opens. How do you show the system is safe there?
+      goal: Asks for a random hand-checked sample from that city, says a clean sample shows the rate is under the target only when it is well under, and that the first miss pauses the city, is labelled and retrained on, and a fresh sample is drawn.
+      figures: [diagram:check, city]
+    - ask: Walk one panorama through every part, then one round of learning, then a blur request.
+      goal: Walks both flows and says they meet in the review queue, the labelled set and the models; a new model is stored only after a city it never saw and a shadow run, and a blur request is honoured at once and becomes a label only once a person confirms it.
+      figures: [diagram:learn, serve, learn, blur-request]
+    - ask: Six months on, what would drift first, how would you see it, and what is published if the detector stops mid-window?
+      goal: Names camera and plate changes, watches the share of low-confidence boxes daily and audit misses weekly, keeps the audit random so the loop cannot hide misses, and holds back any image the detector did not finish, since an image without boxes is never blurred or published.
+      figures: [diagram:start, detector-down]
+  practiceVariants:
+    - change: The system must also blur whole bodies.
+      teaches: A larger class with different sizes and shapes, and a new check per class before launch.
+    - change: Images arrive as video and must be blurred within seconds.
+      teaches: A deadline brings back stages, and tracking across frames helps a face found once be blurred in the next.
+    - change: A country requires that blurred originals can be deleted on request.
+      teaches: Retention and the audit trail become part of the design, and requests become a first-class input.

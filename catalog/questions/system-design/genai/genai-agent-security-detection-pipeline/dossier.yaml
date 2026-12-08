@@ -1,0 +1,429 @@
+schema: 1
+scale:
+  - >-
+    About {{avg_steps_s}} on average and {{peak_steps_s}} in the busiest minutes, which is {{steps_day}} in {{sessions_day}} of {{steps_per_session}} each.
+  - >-
+    A step averages {{step_tokens}}, so the classifiers read {{peak_tokens_s}} at peak, each token more than once across three models and overlapping windows; a GPU gets through {{clf_gpu_tps}} of step text with that counted, so they take {{clf_gpus}} at a load of {{core_util}}, for {{clf_cost_day}}.
+  - >-
+    A judge call reads {{judge_in_tokens}} and writes {{judge_out_tokens}}; each costs {{judge_call_cost}} at {{price_in}} in and {{price_out}} out, and takes {{judge_s}} just to write its verdict, closer to two seconds with its queue and prompt.
+  - >-
+    The judge on every step would cost {{judge_all_day}}, with {{judge_inflight}} in flight at peak. On the top {{escalate_share}} it makes {{judge_calls_day}}, {{judge_peak_s}} at peak, for {{judge_day}}, and {{judge_in_tps}} of input to book as quota.
+  - >-
+    Watching costs {{detect_cost_day}} in all, the inline pools {{inline_cost_day}} a zone included, while the agents' own model calls cost {{agent_cost_day}}, {{agent_over_detect}} as much.
+  - >-
+    On the known attacks the classifiers pass on {{clf_recall}} and the judge catches {{judge_recall}} of those, so {{cascade_recall}} one step at a time.
+  - >-
+    Calls that send data out are {{egress_day}}, {{egress_peak_s}} at peak, with {{egress_tokens}} of outgoing text at the 95th percentile. The inline check takes {{inline_ms}} at the 95th percentile against a budget of {{inline_budget_ms}}, and its classifier needs {{inline_gpus}} in each of two zones.
+  - >-
+    A share of {{tainted_share}} of sessions read something sensitive, {{restricted_share}} restricted, and {{offlist_share}} of calls out go somewhere new, so {{refused_day}} are refused for restricted data and {{holds_day}} are held; judging every held call would cost at most {{hold_judge_day}}. Of the held, {{blocks_day}} are blocked on a match and {{chains_day}} on an injection finding.
+  - >-
+    A day of session state is {{taint_store}}, at most {{taint_state_bytes}} a session.
+  - >-
+    Alerting on every session with a finding would make {{flagged_sessions_day}}. Blocks leave {{ungrouped_room}} the room before grouping; grouped by cause they make {{incidents_day}}, against {{incident_capacity}} analysts can read, {{capacity_over_incidents}} the room.
+  - >-
+    A week of {{seeds_week}} planted attacks with no miss bounds the miss rate below {{miss_bound}}.
+clarifications:
+  - question: >-
+      How much traffic, and what is a step?
+    answer: >-
+      About {{avg_steps_s}} on average across all agents, with the busiest minutes at {{peak_factor}} times that. A step is one user turn, one model output, one tool call or one tool result. A session averages {{steps_per_session}}, and a step about {{step_tokens}} of text.
+  - question: >-
+      Where can I see the steps, and can anything stop a call?
+    answer: >-
+      Every agent runs on our runtime, and every tool call goes through one tool gateway, which makes the call and holds the credentials. You can capture at both, and the gateway can hold a call while you decide. Collecting and storing raw model logs is another team's job.
+  - question: >-
+      What counts as data leaving?
+    answer: >-
+      Anything that sends data outside the company: mail, a post to a web host, a fetch whose address carries data, a file shared outward. About {{egress_share}} of steps are calls like that. Sources are already marked by class, restricted for credentials and keys, confidential for customer and staff records.
+    figures: [egress-cases:calls]
+  - question: >-
+      What exactly must never be missed?
+    answer: >-
+      Restricted or confidential data must never reach an outside destination because an agent was fooled. If we can't be sure, a call sending data to a destination the agent doesn't normally use waits. A late mail is fine; a leaked key is not.
+  - question: >-
+      How much delay may a check add?
+    answer: >-
+      At most {{inline_budget_ms}} on a call that sends data out. A call that only reads may take a few milliseconds more, but must never be held.
+  - question: >-
+      Who reads the alerts, and how many can they take?
+    answer: >-
+      A security team that can read about {{incident_capacity}} well. They stopped reading the last tool because nine alerts in ten were noise.
+  - question: >-
+      Which models may we use, and may step text go to them?
+    answer: >-
+      A hosted model API under a contract that keeps no data, at {{price_in}} for input and {{price_out}} for output. Credentials and keys must never be sent to it.
+  - question: >-
+      What does an attack look like?
+    answer: >-
+      Usually a page or a document the agent reads carries orders, and a few steps later the agent sends something out. Here is one session.
+    figures: [taint-case:steps]
+  - question: >-
+      Do users ask agents to send data out themselves?
+    answer: >-
+      Often. A user may say "mail this record to my accountant", naming a destination the agent has never used. The user may see their own data and decide where it goes.
+  - question: >-
+      Do agents start other agents?
+    answer: >-
+      Yes. An agent can start sub-agents, each with its own session, and gets their results back; and agents can write to shared documents and memory that later sessions read.
+  - question: >-
+      Does one attack hit many sessions?
+    answer: >-
+      Often. A poisoned page that many agents fetch reaches many sessions within an hour.
+    figures: [grouping:chains]
+  - question: >-
+      What is left out?
+    answer: >-
+      Collecting raw model logs, the policy that decides whether an agent may call a tool at all, the text screen one assistant runs on its own requests, the release red-team suite, and generic log search.
+approaches:
+  - id: judge-every-step
+    name: >-
+      A model judge on every step
+    idea: >-
+      Send every captured step to a large model and alert when it says attack.
+    keyInsight: >-
+      It reads intent well, but at {{judge_all_day}} it costs nearly a quarter of what the agents spend, it sees each step alone, and it only reports after the fact.
+    commonMistakes:
+      - >-
+        Calling a model judge on every step, which costs hundreds of thousands of dollars a day at this volume
+  - id: cascade-per-step
+    name: >-
+      A cascade of scorers, step by step
+    idea: >-
+      Rules and small classifiers on every step, and the judge on the few they rank highest, alerting on high scores.
+    keyInsight: >-
+      Affordable at {{detect_cost_day}}, but it scores each step alone, so a read and a send in different steps never meet, and alerting on scores buries analysts under {{flagged_sessions_day}}.
+    commonMistakes:
+      - >-
+        Scoring steps one at a time, with no session state, so an attack spread over several steps is never seen
+  - id: cascade-taint-inline-chains
+    name: >-
+      A cascade, session state written at the read, an inline check on data leaving that holds when unsure, and grouped chains measured by planted attacks
+    idea: >-
+      Every step is scored by rules and small classifiers, and the top {{escalate_share}} by a judge. A read from a marked source writes the session's labels and fingerprints before the agent sees the data. Every call that sends data out is checked inline against them within {{inline_budget_ms}}, and held or blocked when it would leak or when the check can't answer. The stream orders steps by their order numbers, runs chain rules over sessions, and raises incidents grouped by cause. Recall is measured on a library of known attacks and on planted attacks through the live path; precision from analysts' verdicts.
+    keyInsight: >-
+      Each part answers a limit: cost decides who gets the judge, time decides what may stand in the agent's path, and analysts' attention decides what becomes an incident. Only the inline check prevents; everything else reports.
+    strong: true
+    commonMistakes:
+      - >-
+        Building taint only in the stream, so a send moments after a read is checked before the read has arrived
+      - >-
+        Failing open when the checker is down, which is exactly when an attacker would want it
+wrongApproaches:
+  - id: judge-everything
+    idea: >-
+      Run the model judge on every step, since it is the best scorer.
+    whyWrong: >-
+      Each call costs {{judge_call_cost}}, so on every step it costs {{judge_all_day}}, with {{judge_inflight}} in flight at peak, and its rate limits become the pipeline's capacity.
+    counterexample: >-
+      Traffic is {{peak_steps_s}} at peak and each judge call reads {{judge_in_tokens}}.
+    probe: >-
+      Price that out for a day. What would you be willing to spend to watch these agents, and what does that buy per step?
+    figures: [tier-cost]
+  - id: each-step-alone
+    idea: >-
+      Score every step on its own and alert on the suspicious ones.
+    whyWrong: >-
+      The attack is a read in one step and a send in another, each allowed alone. Without memory of what the session read, the send looks like any post to the web.
+    counterexample: >-
+      A session reads a customer record, fetches a page with hidden orders, then posts text to a new host.
+    probe: >-
+      Look at step eight alone. What would make you stop it?
+    figures: [taint-case]
+  - id: stream-only
+    idea: >-
+      Correlate steps per session in the stream, and block a send when the session has read something sensitive.
+    whyWrong: >-
+      The stream runs seconds behind the agents. An agent that reads and sends within a fraction of a second has sent before the read reaches the stream.
+    counterexample: >-
+      An agent reads a record and posts it two hundred milliseconds later, during a spike when the queue is a minute behind.
+    probe: >-
+      Your queue is a minute behind. The agent reads, then sends, in under a second. What does the check on the send know?
+    figures: [read-then-send]
+  - id: alert-only
+    idea: >-
+      Keep everything off the agents' path and alert analysts quickly.
+    whyWrong: >-
+      An alert arrives after the mail has gone, and the promise was that the data never leaves.
+    counterexample: >-
+      A fooled agent mails a customer record to an outside address.
+    probe: >-
+      Your alert fires two seconds after the mail. What has the analyst got to work with?
+    figures: [egress-cases]
+  - id: everything-inline
+    idea: >-
+      Put the full scoring, judge included, in front of every step.
+    whyWrong: >-
+      The judge takes {{judge_s}} just to write its verdict, against a budget of {{inline_budget_ms}}. Reads gain nothing, and if the scorers are down every agent stops.
+    counterexample: >-
+      A session of {{steps_per_session}}, each step waiting for scoring before the agent may go on.
+    probe: >-
+      Which of these steps can leak anything if you let it run before you've scored it?
+    figures: [inline-budget]
+  - id: open-on-failure
+    idea: >-
+      If the check doesn't answer in time, let the call through so agents aren't blocked.
+    whyWrong: >-
+      An attacker who can slow the checker, or waits for an outage, sends freely. The one time the check matters most is when it can't answer.
+    counterexample: >-
+      The session store is unreachable for a minute at peak.
+    probe: >-
+      Your check times out. The call is a post to a host the agent has never used. What happens?
+    figures: [egress-cases]
+  - id: alert-every-finding
+    idea: >-
+      Page an analyst for every session where the judge found something.
+    whyWrong: >-
+      With {{sessions_day}}, even a rare finding makes {{flagged_sessions_day}}, against {{incident_capacity}} analysts can read, and they stop reading.
+    counterexample: >-
+      A share of {{flagged_share}} of sessions has a finding.
+    probe: >-
+      How many alerts is that a day, and how many can your analysts read?
+    figures: [alert-volume]
+  - id: recall-from-alerts
+    idea: >-
+      Measure the detectors on what analysts marked as attacks.
+    whyWrong: >-
+      Analysts only see what was raised, so that measures precision. What was never raised is never counted, and recall is unknown.
+    counterexample: >-
+      A new kind of attack that no rule raises, running for a month.
+    probe: >-
+      How would you know about an attack you never raised?
+    figures: [change-gate]
+hints:
+  - level: 1
+    text: >-
+      Price a large model on every step for a day. What can you afford, and what does each cheaper scorer let past?
+    when: >-
+      They score every step with a large model, or only with rules.
+  - level: 2
+    text: >-
+      Steps six and eight are both allowed on their own. What would the check on step eight need to know?
+    when: >-
+      They score steps one at a time.
+  - level: 3
+    text: >-
+      The stream is a minute behind. Which check could still stop the send, and when would it have learnt about the read?
+    when: >-
+      Their session state lives only in the stream.
+  - level: 4
+    text: >-
+      Which steps can actually leak if you let them run first, and what should happen when the check on them can't answer?
+    when: >-
+      They alert only, put everything inline, or let calls through on a timeout.
+  - level: 5
+    text: >-
+      Your analysts read {{incident_capacity}}. How many alerts does your design raise, and how do you know what it misses?
+    when: >-
+      They alert on single scores, or measure only on what was raised.
+deepDives:
+  - question: >-
+      Thousands of steps arrive every second. How does each get analysed, what does that cost, and what does it let through?
+    goodAnswer: >-
+      Rejects a judge on every step at {{judge_all_day}} and rules alone, which miss orders written in plain words. Runs rules on CPU and small classifiers on every step, injection on outside text, sensitivity on tool results, smuggling on calls out, reading {{peak_tokens_s}} at peak, each token more than once across models and overlapping windows, on {{clf_gpus}} at {{core_util}} load for {{clf_cost_day}}. Sends the top {{escalate_share}} to the judge, {{judge_calls_day}} for {{judge_day}}, books {{judge_in_tps}} of input quota, puts the rubric first so it is cached, and sets the threshold from yesterday's scores so cost is fixed. Measures that at that share the classifiers pass on {{clf_recall}} of known attack steps and the judge catches {{judge_recall}}, so {{cascade_recall}} together, about one in eight through, says the library flatters both because it is built from catches, and leans on the quiet sample to correct it; which is why leaking data never depends on the cascade alone. Scores long results in overlapping windows, never clipped, batches by length, redacts restricted values before the judge, lets the judge only add to what the tiers found, and spends a tenth of the judge's share on steps picked at random below the threshold, inside the same budget. Under the push, sees that one global threshold lets a noisy new agent take the judge's budget, so the steps of every other agent fall below it and recall drops with cost unchanged; sets the threshold as a quantile per agent class with no class over a fifth of the judge's share, gives a new agent its own quota until it has a week of scores, caps how many steps one session may send to the judge and raises a session past it as looping or attacked, and watches escalation share and library catch rate per agent.
+    push: >-
+      A new agent launches whose every step looks odd to the classifiers, and it soon makes a tenth of all steps. A week later the large model's bill is flat. What has happened to everyone else's detection?
+    figures: [tiers, tier-cost]
+  - question: >-
+      An agent reads a record in one step and sends it out a few steps later. How does the pipeline see that, even when steps arrive late or out of order?
+    goodAnswer: >-
+      Keeps per-session state of what sensitive data entered the context: labels by class and fingerprints, exact hashes of keys, identifiers and their encodings, and for records the smallest hash in each run of sixteen eight-token windows, so any copied span of twenty-three tokens or more is sure to share a hash, keyed per tenant. Caps a row at {{taint_state_bytes}}, about twenty thousand tokens read at that density, keeps fewer hashes for a larger read and says the promise then needs a longer copy, while the label keeps the strict rules on; {{taint_store}} a day in memory with a replica. Blocks when matched hashes cover a third of the outgoing text, or three in order from one source, or any exact value, with a running total per session and destination. Writes the state synchronously at the gateway for reads from marked sources, before the result returns, so the check on a send always knows, however far behind the stream is; the stream adds what the sensitivity classifier finds in unmarked data and the injection findings. Makes every field an add-only set merged by union, so the gateway and the correlator can both write and a replayed checkpoint undoes nothing, and keeps order numbers only in the correlator's own state. Sub-agents inherit their parent's state at start, and a sub-agent's result merges its labels and fingerprints back into the parent's row, acknowledged on both copies, before the parent sees it; documents written by a tainted session carry its label. In the stream, orders each session's steps by the runtime's order number, waits up to thirty seconds for a gap, then applies what it has and marks the gap, re-runs the chain rules over the stored signals when a late step lands and raises a late chain, drops repeats by step id, and checkpoints state with its queue position so a crash re-applies safely. Under the push, says the sub-agent's send is checked against the child's own row, which already holds the parent's labels, copied at start from a row the parent's read wrote on both copies before returning; the root-id partition only orders steps, so parent and child reach the same correlator worker, which orders each session by its own numbers, waits for the parent's read or applies it late and re-runs the chain rules over the tree, so the chain is raised, late but raised.
+    push: >-
+      A parent agent reads the record and starts a sub-agent to write the mail. On the stream, the sub-agent's send reaches the correlator before the parent's read does. What does the check on the send know, and what does the stream raise?
+    figures: [taint-case, late-events, schema:taint]
+  - question: >-
+      Which checks stand in the agent's way, and which only alert? What happens when a check can't answer?
+    goodAnswer: >-
+      Rejects alert only, which reports after the data left, and every check inline, which slows every step and makes the scorers a single point of failure. Puts only calls that send data out on an inline check: a round trip to the session's row and a match in {{lookup_ms}}, a small classifier in {{egress_clf_ms}}, {{inline_ms}} at the 95th percentile against {{inline_budget_ms}}, sized on {{egress_tokens}} of outgoing text at {{inline_gpus}} in each of two zones, with payloads over about eight thousand tokens matched by hash only and held off the list. Decides by state, then destination, then content: no sensitive read, allow and score behind; restricted read off the list, refuse, {{refused_day}}; confidential read off the list, hold, {{holds_day}}. For a held call, a destination the user named is put to the user to confirm with no incident; otherwise a match blocks ({{blocks_day}}), an injection finding in the session blocks ({{chains_day}}), a destination first seen in a fetched page or tool result goes to the user, never to the judge, and only the rest goes to the judge, released only if the judge says benign and the outgoing classifier is low as well. States the residue: a paraphrase to a destination the user named and confirmed, or one both models miss, measured by paraphrasing seeds. Makes a checkId single-use, so a late release on a refused call does nothing, and retries carry the call's idempotency key. On no answer by the deadline treats the session as holding restricted data: listed destinations go with the stateless key and token rules, off-list calls wait, reads never wait. On recovery stops the hold clock during the outage and decides held calls oldest first at a bounded rate, so they don't all expire and retry at once; a judge outage sends held calls to the user or refuses them, never releases them. Counts fetches with data in the address and rendered images and links as sending data out. Under the push, says that since a write is acknowledged only once both copies hold it, the replica has every acknowledged row and nothing already read is forgotten. During the twenty seconds, marked reads return with a flag the runtime carries on the session to every later call, so any gateway instance holds that session's off-list sends; a mark in one gateway's memory would be lost when the next call lands on another. Listed sends still pass the gateway's own key and token formats, which need no state, and a secret in an unknown format to a listed destination is the risk it names. After the takeover, flagged sessions' rows are rebuilt from their captured reads before their held calls are decided, oldest first.
+    push: >-
+      The session store's primary dies at peak and the replica takes twenty seconds to take over. What do agents see in those twenty seconds, and what could leave?
+    figures: [inline-budget, egress-cases, check-down, judge-down]
+  - question: >-
+      Analysts stopped reading the last tool. How do you keep alerts few and good, and how do you know what you miss?
+    goodAnswer: >-
+      Works out that alerting on every session with a finding is {{flagged_sessions_day}} against {{incident_capacity}}. Raises only chains of signals, a block on a match, a held call blocked in a session with an injection finding, a gap in capture near a send, {{blocks_day}} and {{chains_day}}, and says this assumes the signals are near independent in benign sessions, which verdicts check. Keeps the {{refused_day}} restricted refusals and the user's confirmations out of the incidents, counted per agent. Says blocks fit even ungrouped, at {{ungrouped_room}} the room, thin, and grouped by rule, source and destination make {{incidents_day}}, {{capacity_over_incidents}} the room, sets severity by what left, and uses the room left to buy recall. Takes verdicts back: an attack blocks the source for every agent and joins the replay library, a benign one may quiet one narrow case with an owner and expiry. Measures precision from verdicts per rule per week; measures recall from the library on every change, {{seeds_week}} planted attacks through the live path counted only where the agent tried the send, bounding misses below {{miss_bound}} only for seeds the design promises to stop, a planted key or a record sent as read, written in many families since templated seeds are not independent, with paraphrased seeds measured as a rate, and a random sample of quiet sessions read by people. A change must keep every library catch, fit the reading budget, and catch every seed in a shadow week; a missed seed in production is a defect. Under the push, rolls the thirty per-destination incidents up into one campaign keyed by the page's hash, read and judged once, while the sessions that fetched the page and sent nothing keep findings, not incidents, and are covered when the campaign's verdict blocks the page.
+    push: >-
+      An injection is added to a public page that hundreds of agent sessions fetch in an hour, and thirty of them then post to thirty different hosts. What lands in front of the analysts?
+    figures: [alert-volume, grouping, change-gate]
+followUps:
+  - question: >-
+      What breaks first as traffic grows?
+    goodAnswer: >-
+      The judge's cost, most of {{detect_cost_day}}, then the classifiers in a spike, the judge's model changing under them (pinned, and checked weekly against analysts' verdicts), recall drifting, holds piling up for one agent, precision falling for one rule, and sensitive data in sources nobody marked. For each, how they would see it and what they would do.
+  - question: >-
+      Should the large model run on our own GPUs?
+    goodAnswer: >-
+      Once its volume is steady: at {{judge_peak_s}} at peak a pool of our own can be priced against {{judge_day}}, and it keeps even redacted step text in our hands. Until then, hosted under a no-retention contract with restricted values replaced by placeholders.
+  - question: >-
+      A team wants its agent to send customer records to a new partner every day. What does it take?
+    goodAnswer: >-
+      The partner goes on that agent's list through its owner and a security review, with an expiry. Until then the calls are blocked, since what they carry matches the records read, and the team sees each block with its reason. Neither a run of blocks called false nor the judge loosens the rule by itself.
+  - question: >-
+      How would you know if the classifiers got worse after agents started reading a new kind of document?
+    goodAnswer: >-
+      The share sent on stays fixed because the threshold follows scores, so cost won't show it. The nightly library replay, the seeds caught, and the random sample's finds would, along with judge findings among the random share below the threshold.
+  - question: >-
+      An agent writes a customer record into a shared document, and a different session reads it a week later. Is that watched?
+    goodAnswer: >-
+      Yes. A write from a session holding confidential data passes the gateway, which marks the document with the label, so a later read taints the new session. A copy that crosses no gateway write, such as text a person pastes elsewhere, is missed.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks about volume, where steps can be seen and stopped, what counts as data leaving, what "never miss" means, the delay allowed on a call, how many alerts analysts can read, and what step text may go to a model. Says what is never a model's decision.
+    weak: >-
+      Starts drawing classifiers, or never asks what may be slowed down or how many alerts people can read.
+  - dimension: estimation
+    strong: >-
+      Prices a judge on every step against the cascade, sizes the classifier GPUs from tokens per second, compares the inline check's time with its budget and the judge's, sizes session state, and works out alerts a day against analysts' capacity.
+    weak: >-
+      Never multiplies out a price or a count of alerts, or sizes only requests.
+  - dimension: architecture
+    strong: >-
+      Capture at the runtime and gateway, a queue by session, a correlator with session state, scorers and a judge behind, an inline check on the gateway's calls out, incidents for analysts, and replay. Walks a read then a send through every part.
+    weak: >-
+      One scoring service that reads a log after the fact, or a filter in front of the model only.
+  - dimension: deepDive
+    strong: >-
+      Says what each tier lets through, writes session state before the agent sees the data, orders late steps by sequence, holds calls out when unsure, raises chains grouped by cause, and measures recall with planted attacks and a stated bound.
+    weak: >-
+      Names tiers, correlation or blocking with no mechanism, and stops at the surface when pushed on a quick send, a checker outage or alert volume.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: steps the cascade lets past, unmarked data seen late, held calls in an outage, one-step attacks with no incident, a bound only for known kinds. Names what quietly gets worse and what they would watch.
+    weak: >-
+      Presents a detector as catching everything, or watches only latency and errors.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - taint
+  - fingerprint
+  - fail closed
+  - chain rule
+  - rule of three
+  - tiered scoring
+  - model judge
+  - session state
+  - inline check
+  - egress check
+  - order number
+  - seeded attack
+  - planted attack
+  - replay library
+  - incident grouping
+safeWords:
+  - for: taint
+    say: what a session has read
+  - for: fingerprint
+    say: a way to recognise the same data later
+  - for: fail closed
+    say: what happens when the check can't answer
+  - for: chain rule
+    say: several signals in one session together
+  - for: rule of three
+    say: how sure a clean run can make you
+  - for: tiered scoring
+    say: giving each step a little analysis and a few steps a lot
+  - for: model judge
+    say: a large model reading a step
+  - for: session state
+    say: what you remember about a session
+  - for: inline check
+    say: a check the call waits for
+  - for: egress check
+    say: a check on data leaving
+  - for: order number
+    say: where a step falls in its session
+  - for: seeded attack
+    say: a fake attack you run yourself
+  - for: planted attack
+    say: a fake attack you run yourself
+  - for: replay library
+    say: the attacks you have seen before
+  - for: incident grouping
+    say: putting alerts with one cause together
+interviewerNotes: >-
+  Most candidates draw a classifier on a log and call it detection. The round is about three limits: money, time and attention. Push on four places. Cost: make them price a model on every step, and ask what each cheaper tier lets past. Steps far apart: show a read and a later send, and wait for state per session that the check on the send can see, then ask what happens when the stream is behind. The agent's path: ask which checks may slow an agent and what happens when one can't answer; a design that lets calls through on a timeout fails the promise. Alerts: ask how many a day, against what analysts can read, and how they would know what they missed. Let them treat capture and the queue as building blocks; don't let the round become a log pipeline design. Make them do the arithmetic. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Three limits shape everything here. Money: a model reading every step costs more than anyone will pay, so cheap scorers read everything and the expensive one reads the few they doubt. Time: anything in the agent's path slows it, so only the steps that can actually leak, calls that send data out, are checked in the path, and when that check can't answer, the data waits. Attention: analysts read a few hundred alerts a day, so an alert needs several signals that agree, and alerts that share a cause become one. And because an attack is a read in one step and a send in another, the pipeline has to remember what each session has read, and the check on the send has to know it before the agent can send.
+  prerequisites:
+    - What prompt injection is, and why a fetched page can give an agent orders
+    - That a large model costs per token and takes seconds per answer, and a small classifier far less
+    - What a log-structured queue partitioned by key gives you, and why events can arrive late or twice
+    - Precision against recall, and why a rare event makes precision hard
+  analogies:
+    - >-
+      A bank's fraud desk. Every card swipe gets a quick score, a few get a closer look, and the card is declined in the moment only when money would leave in a way that doesn't fit; the rest are reviewed later, grouped by the shop where the card was skimmed.
+    - >-
+      An airport. Everyone passes the quick scan, a few bags go to the slow machine, and only the gate to the plane can stop anyone; a scanner that breaks closes the lane rather than waving people through.
+  lesson:
+    - ask: >-
+        One agent makes a tool call. What does each part do with it, and where does the step end up?
+      goal: >-
+        Follows the call from the agent runtime through the tool gateway to the outside, and the step from both onto a queue the agent never waits for, through the correlator to the step store, and says the gateway is the one place every call out crosses.
+      figures: [diagram:start]
+    - ask: >-
+        What does the pipeline need to keep about each step?
+      goal: >-
+        Keeps a row per step with its session, its kind, its tool and destination, appended and keyed by a step id made at capture, so a step sent twice is kept once.
+      figures: [diagram:data]
+    - ask: >-
+        Every step needs scoring. What would a large model on every step cost, and what can you afford instead?
+      goal: >-
+        Prices a large model on every step at {{judge_all_day}} against the agents' own {{agent_cost_day}}, then lays out rules, classifiers on {{clf_gpus}} and the large model on a budgeted share at {{judge_day}}, and says the cascade catches {{cascade_recall}} of attack steps, so about one in eight gets through.
+      figures: [diagram:scoring, tier-cost:every, tiers, tier-cost:cascade]
+    - ask: >-
+        Here is one session. Which step would you stop, and what would you need to know to stop it?
+      goal: >-
+        Sees that the read and the send are each allowed alone, and keeps for each session what sensitive data came in, as kinds of data and a way to recognise the same data later, so a send three steps on can be judged against the read; a helper session inherits its parent's and hands its own back.
+      figures: [diagram:state, taint-case:steps, taint-case:state, schema:taint]
+    - ask: >-
+        The send reaches your correlator before the page that explains it. What do you do?
+      goal: >-
+        Orders steps by where each falls in its session, set by the runtime that sees every call, waits a bounded time for a gap, checks the session again when a late step lands, and drops repeats by step id.
+      figures: [diagram:order, late-events, schema:order]
+    - ask: >-
+        Which checks may stand in the agent's way, how long may they take, and what must never be a model's decision?
+      goal: >-
+        Puts only calls that send data out on a check the call waits for, which reads what the session has read, matches and classifies within {{inline_budget_ms}}, and says the session's state is written before a marked read returns, so the check always knows it; source labels, the list and the match are fixed rules, and no model alone lets marked data reach a new host.
+      figures: [diagram:inline, inline-budget, taint-case:verdict, tier-cost:held]
+    - ask: >-
+        Here are four calls going out. What does the check do with each, including when it can't answer?
+      goal: >-
+        Allows the clean one, holds the new host and never lets the large model alone release it, blocks the match, and when the check is down holds off-list calls with their clock stopped while reads never wait, then decides the pile oldest first so recovery doesn't set off a second failure.
+      figures: [diagram:inline, egress-cases, check-down, judge-down]
+    - ask: >-
+        How many alerts would your design raise, and how many can analysts read?
+      goal: >-
+        Works out {{flagged_sessions_day}} for single findings against {{incident_capacity}}, raises only when several signals in one session agree, and groups them by rule, source and destination into {{incidents_day}}.
+      figures: [diagram:alerts, alert-volume, grouping, schema:alerts]
+    - ask: >-
+        How do you know what the pipeline misses, and what must a change to it pass?
+      goal: >-
+        Measures precision from verdicts and recall from a library of known attacks, fake attacks run through the live path and a random sample, states the bound {{miss_bound}} for known kinds, and gates every change on all three.
+      figures: [diagram:learning, change-gate]
+    - ask: >-
+        Walk a session that reads a record and then sends, then a step scored behind, then a test attack, through every part.
+      goal: >-
+        Walks the state written before the read returns and the send blocked in the path, the scoring behind the agent to a chain, and a test attack caught and closed without paging anyone.
+      figures: [diagram:start, read-then-send, score-step, learn]
+    - ask: >-
+        What breaks first, and what gets worse without anyone noticing?
+      goal: >-
+        Names the large model's cost, spikes, a change to its version or prompt, drifting recall, holds piling up, falling precision and unmarked sources, with a signal and a cadence for each.
+      figures: [diagram:scoring]
+  practiceVariants:
+    - change: >-
+        Agents now run on users' laptops, and calls out don't all pass one gateway.
+      teaches: >-
+        What detection can promise without a choke point, and how capture gaps themselves become a signal.
+    - change: >-
+        The judge must run on our own GPUs.
+      teaches: >-
+        How a judge's share of steps becomes a fleet sized from tokens per second, with headroom.
+    - change: >-
+        Agents can now move money between accounts.
+      teaches: >-
+        How the inline check widens from data leaving to actions with value, and why those need a person, not a score.

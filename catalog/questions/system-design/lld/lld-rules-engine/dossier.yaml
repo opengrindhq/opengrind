@@ -1,0 +1,292 @@
+schema: 1
+clarifications:
+- question: Do I need a language for writing rules, with expressions and nesting?
+  answer: No. A rule is a kind name and a list of text parameters, and nothing more.
+- question: Can a rule or a record be removed or edited after it is added?
+  answer: Not for now. Rules and records are only added.
+- question: Do records carry dates or a clock?
+  answer: No. A record has a month and nothing finer, and no call reads the time.
+- question: Are expenses and payouts different kinds of record?
+  answer: No. Both are an id, an owner, a category, an amount and a month.
+- question: How many records and rules can there be?
+  answer: A few thousand records and a few dozen rules at most. A scan over all of them is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two writers, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the RulesEngine class directly.
+entities:
+- class: RulesEngine
+  responsibility: The front door the tests call. It passes each call along, builds an item from the arguments, and holds no rule of its own.
+- class: RuleBook
+  responsibility: Keeps the configured rules in the order they were added and builds each one through the table of kinds. It never judges a record.
+- class: RuleSlot
+  responsibility: One configured rule with its id and its on-or-off state beside it, so no kind has to know about that state.
+  optional: true
+- class: RuleKinds
+  responsibility: The table from a kind name to the way of making that rule from text parameters. It is the only place that names a kind.
+- class: Rule
+  responsibility: The shape every rule shares, one method that judges one record and is handed the store. In Python it can be duck typing rather than a class.
+  optional: true
+- class: OverLimit
+  responsibility: A rule over one record. It triggers when the amount is strictly above its limit.
+- class: MonthlyTotal
+  responsibility: A rule over many records. It asks the store for the owner's total in the record's month and triggers when that is strictly above its limit.
+- class: Item
+  responsibility: One record to judge, with its owner, category, amount and month, and whether its amount could be read.
+- class: ItemStore
+  responsibility: Keeps the records in the order they were added and totals an owner's month, leaving unreadable records out.
+- class: Evaluator
+  responsibility: Turns a record id and a rule id into a verdict and builds every list from verdicts, without knowing which kinds exist.
+- class: Verdict
+  responsibility: The words a rule can answer with, kept in one place.
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: RulesEngine keeps lists of rules and records and judges each record with a branch on the rule's kind name.
+  keyInsight: It passes the first requirements, which is why people stop here. Every new kind adds a branch, and a rule that needs many records has nowhere clean to live.
+  commonMistakes:
+  - The kind name checked again in triggered, flagged and verdict.
+  - Parameters parsed inside the code that judges, so a bad definition is found late.
+- id: two-shapes
+  name: One interface for single rules and another for group rules
+  idea: A rule over one record and a rule over a batch are different types, and the evaluator asks which one it holds.
+  keyInsight: It works, but the evaluator now knows about shapes and each new shape edits it. The difference is only what the rule reads, not how it is called.
+  commonMistakes:
+  - A type check in the evaluator.
+  - Group rules that keep a total of their own and go stale.
+- id: one-method-rules
+  name: Every rule judges one record and is handed the store
+  strong: true
+  idea: A rule book builds rules by kind name from a table. Every rule has one method that returns a word for one record, given the store. An evaluator builds every answer from that method.
+  keyInsight: Make the rule's input the item and the whole store, and a rule over one record and a rule over many are the same shape. The only place that names a kind is the table, so a new kind is one class and one entry.
+  commonMistakes:
+  - The evaluator branching on a kind's name.
+  - A verdict stored when the record arrives, so later records leave it stale.
+wrongApproaches:
+- id: branch-on-kind
+  idea: Keep the kind name and branch on it wherever a record is judged.
+  whyWrong: Every new kind edits every place that judges, and the branches are copied into each list method.
+  counterexample: A new kind of rule arrives. Count the methods you have to open to support it.
+  probe: If a new kind of rule came tomorrow, which methods would you edit?
+  figures:
+  - classes-map
+- id: store-verdicts
+  idea: Judge each record when it arrives and keep the answer.
+  whyWrong: A record added later in the same owner's month changes the verdicts of the earlier ones, and a rule added later has to be run over the past.
+  counterexample: Record e1 of 600 passes a limit of 1000 for the month. Then e2 of 500 arrives for the same owner. What does e1 say now?
+  probe: When another record joins a group, what happens to the answers you already gave?
+  figures:
+  - group
+- id: record-only-rules
+  idea: A rule receives only the record it judges.
+  whyWrong: A rule that needs the owner's other records has no way to get them, so group rules end up as special cases outside the rule shape.
+  counterexample: A rule must say whether an owner's records in a month add up to more than a limit. What does your rule see?
+  probe: What does a rule need to be given to judge a record by the others?
+  figures:
+  - group:records
+- id: record-per-kind
+  idea: Make a subclass of the record for expenses and another for payouts.
+  whyWrong: They differ only by values, so the subclasses add types without adding meaning, and every rule must handle each one.
+  counterexample: A third kind of record arrives with the same fields. How many classes change?
+  probe: What does an expense object do that a payout object does not?
+- id: float-amounts
+  idea: Hold amounts as decimals.
+  whyWrong: Amounts are whole cents and a limit is compared strictly, so a rounding error flips a verdict.
+  counterexample: An amount of 1000 against a limit of 1000 must pass, and 1001 must trigger. What does your code do near the limit?
+  probe: What type holds an amount, and what happens at exactly the limit?
+hints:
+- level: 1
+  text: What is the one thing every rule must be able to do when it is handed a record?
+  when: Their classes are drawn but the code that judges records is a chain of branches on a kind name.
+- level: 2
+  text: Imagine one more kind of rule arriving next week. What would you have to open?
+  when: They answered level 1 but still see no reason to separate making a rule from judging with it.
+- level: 3
+  text: Try making a rule from its configuration in exactly one place, apart from the code that judges records.
+  when: They see the problem but not how to split it.
+- level: 4
+  text: Some rules need many records. What could a rule be handed so that a rule over one record and a rule over many are called in the same way?
+  when: The code that judges has a separate path for rules that look at a group.
+- level: 5
+  text: Keep the records in one list in the order they came, and build each answer from the same judging step, so no list can disagree with another.
+  when: Their lists come back in an order they cannot explain or disagree with the verdicts.
+deepDives:
+- question: Walk me through add_rule with parameters that do not fit the kind. What has changed when it returns?
+  goodAnswer: Nothing. The id is checked first, then the table makes the rule or returns nothing, and only a rule that was made is stored, so a refused call changes no rule and uses no id.
+  stage: single-rules
+  figures:
+  - classes:base
+  push: The kind is known but its limit is the text 1.5. Which part refuses it, and what has been stored by then?
+- question: Where does the list of triggered rules get its order, and how does flagged get its own?
+  goodAnswer: From insertion-ordered maps. Rules are walked in the order they were added and records in the order they were added, and each list keeps the entries whose verdict is wanted. Nothing is sorted.
+  stage: single-rules
+  figures:
+  - verdict
+  push: Rules r2 and then r10 are added. Why does your triggered list never put r10 first, and what would sorting break?
+- question: Two threads add records at once while a third asks for a list. What goes wrong and how would you protect it?
+  goodAnswer: Two adds of one id can both store it, and a list can be built from a half-changed batch. One lock on the engine around every public method fixes both, because rules never change once made and verdicts are not stored.
+  stage: single-rules
+  figures:
+  - verdict
+  push: Your lock is held while flagged judges a long batch. How would you keep adds from waiting, and what does that cost?
+- question: How does a rule over many records get the other records, and why does the evaluator not need to know?
+  goodAnswer: Every rule is handed the item and the store, so a rule over one record ignores the store and a rule over many asks it for a total. It is the same call either way, so the evaluator never branches on a shape.
+  stage: batch-rules
+  figures:
+  - group
+  - classes:batch-rules
+  push: Why not give rules over many records an interface of their own? What would the evaluator have to do then?
+- question: A new record arrives for an owner and month that already have records. What happens to earlier verdicts?
+  goodAnswer: They change when asked again, because nothing is stored and every verdict is worked out from the batch as it is now. That is what the spec asks for.
+  stage: batch-rules
+  figures:
+  - group
+  push: Running totals by owner and month would make flagged faster. What would they have to stay in step with?
+- question: An amount arrives as the text 12x. What is stored, and what does each rule say?
+  goodAnswer: The record is stored with the bad flag. Rules that need the amount say error for that record only, the category rule answers as usual, and the record is left out of every total.
+  stage: bad-records
+  figures:
+  - amounts
+  - judge:bad
+  push: The bad record sits in a group beside a good one. What does the monthly rule say about the good one, and why?
+- question: How does a rule that is off answer, and where does that check live?
+  goodAnswer: It says off for every record that exists, even a bad one. The state sits beside the rule in its slot and the evaluator asks it first, so no kind of rule needs to know and the lists need no change.
+  stage: switch-off
+  figures:
+  - rule
+  - judge:off
+  push: A paused rule is asked about a bad record. Which answer wins, and which line decides it?
+followUps:
+- question: A new kind of rule arrives, one that flags amounts that are a round thousand. What changes?
+  goodAnswer: One new class with its own way of being made, and one more name in the table of kinds. The evaluator, the stores and the thin class stay the same, and it answers error on a bad record like the other rules that read the amount.
+  twist: new-kind
+  figures:
+  - classes-map
+- question: Some rules should only warn, and others should block. How do you carry that?
+  goodAnswer: As configuration on the slot beside the rule, set by a separate call so today's callers keep working. It is not a new kind, and the verdict word stays the same. What a caller does with it is a separate matter.
+  twist: severity
+  figures:
+  - classes:switch-off
+- question: The total should cover the last 30 days instead of a calendar month. What changes?
+  goodAnswer: A record gets a day and the store can total an owner between two days. A new kind of rule asks for its window, so a group is the rule's choice. The evaluator never knew what a group was and does not change.
+  twist: rolling-window
+  figures:
+  - group
+- question: One rule has a bug and fails on some records. How do you keep the batch going?
+  goodAnswer: The evaluator guards each call of a rule on a record, and a failure becomes an error for that pair only. A bad rule and a bad record are reported the same way, through the same word and the same list.
+  twist: broken-rule
+  figures:
+  - judge
+- question: Finance wants to switch a rule off for a while without losing it. What changes?
+  goodAnswer: A flag on the slot, a call on the book to set it, and a check in the evaluator before it calls the rule. No kind changes. Its id and its place in the order stay, and it answers off.
+  twist: switch-off
+  figures:
+  - rule
+- question: Which three tests would you write first, and why those?
+  goodAnswer: An amount exactly at the limit passes, a record added later changes an earlier verdict in its group, and a refused rule definition changes nothing. Each guards a rule that is easy to break silently.
+rubric:
+- dimension: modelling
+  strong: Finds a rule as one method on one record, a table that makes rules from a kind name, a store of records, and an evaluator that builds answers. Keeps a record as plain data.
+  weak: A record class for each kind of record, one class that does everything, or two shapes of rule.
+- dimension: extensibility
+  strong: A new kind is one class and one entry, a new state sits beside the rule in its slot, and they can say which classes stay untouched.
+  weak: Each new kind or state edits the evaluator and every list method.
+- dimension: correctness
+  strong: Limits are strict, groups are one owner in one month with refunds counted, lists follow insertion order, refused requests change nothing, and a bad record disturbs nobody.
+  weak: A limit that triggers at equality, verdicts stored and stale, lists sorted by name, or a bad record stopping the batch.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, each rule written once, every list built from the same judging step, and answers like false or the empty string only at the outer class.
+  weak: Copied branches on the kind name, parsing mixed into judging, and sentinels passed between inner classes.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks what a record holds and how a rule is defined first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or draws a rule language and screens nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- registry
+- factory
+- RuleKinds
+- RuleBook
+- RuleSlot
+- RuleFactory
+- ItemStore
+- OverLimit
+- BlockedCategory
+- MonthlyTotal
+- severity
+- rolling
+- RoundThousand
+- RollingTotal
+- disable
+- switch
+- error
+interviewerNotes: The marks are in two places, whether every rule has the same one method, handed the records, so a rule over many records is not a special case, and whether the only code that names a kind is one small table. Most candidates start with a class for expenses and another for payouts, or with a branch on the kind name. Let them say it, then ask what an expense does that a payout does not, and what they would open for a new kind. In an implementation round keep to the stage that is open, do not hint at bad amounts or at turning rules off early, and when a stage's tests pass give the next stage in a sentence or two. Save time for the twists, where the new kind shows whether the split is real. If their code passes but the evaluator branches on the kind name, the twist is where they find out. Do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+teaching:
+  intuition: Start from what stays the same. Every rule, whatever it checks, answers one question about one record, so give every rule exactly one method for that. Some rules need to see the other records, so hand every rule the store too, and a rule over one record just ignores it. Then the part that judges never needs to know what kinds exist. Making a rule from configuration is a separate job, and it belongs in one small table from a name to a way of making. A new kind is then one class and one line in that table. Last, do not store answers. Work them out when asked, and later records and later rules take part in every answer after them.
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - A map that keeps the order things were added in
+  - Composition, one object holding another and asking it a question
+  analogies:
+  - A panel of judges who each score one entry with the same scorecard, while a clerk who only hands out scorecards decides which judges sit.
+  - A recipe book where each recipe is a name and a few ingredients, and a new dish is one new page.
+  practiceVariants:
+  - change: A new rule flags amounts that are a round thousand.
+    teaches: A new kind is one class and one entry in the table, and nothing that judges changes.
+  - change: The total covers a window of days instead of a month.
+    teaches: A group is the rule's choice, so the store answers a question the rule asks.
+  - change: One rule can fail on some records.
+    teaches: Guard one rule on one record, so a failure is a verdict and not a crash.
+  lesson:
+  - ask: Follow one verdict, a record judged by an over rule, through your parts.
+    goal: Traces the lookups of the record and the rule and the one call to the rule, and says nothing is stored, so every answer is worked out when it is asked.
+    figures: [verdict]
+  - ask: Open the part that judges. In what order do triggered and flagged come back, and how do they always agree with verdict?
+    goal: Builds every list by walking the rules or the records in the order they were added and keeping the ones with the wanted word, with no sorting.
+    figures: [verdict]
+  - ask: Open the rule. Whatever it checks, it answers one question about one record. Write that question as one method.
+    goal: Gives every rule one method that takes a record and returns triggered or passed, the same for every kind.
+    figures: [judge:compare]
+  - ask: Open the place that makes rules. A rule arrives as a kind name and some text. Where is it made, so that a new kind touches one place?
+    goal: Puts the making of rules in one small table from a kind name to a way of making it, apart from the code that judges, and has it refuse parameters that do not fit.
+    figures: [verdict]
+  - ask: Open the record. What does it hold, and which records and rule definitions are turned away?
+    goal: Names the five fields, says a negative amount is a refund and is fine, and that a refused add returns false and changes nothing.
+    figures: [verdict]
+  - ask: A rule must now judge a record by its owner's total for the month. What did that change touch?
+    goal: Hands every rule the whole set of records beside the one it judges, so a rule over many records keeps the same one method and the judging part does not change, and says that a record added later changes the answers already given the next time they are asked, because no answer is stored.
+    figures: [classes:batch-rules, group]
+  - ask: Amounts now arrive as text. What did that change touch, and which texts read as numbers?
+    goal: Reads an amount in one place, stores an unreadable record marked bad, and has only the rules that read the amount give a third answer for that record alone.
+    figures: [classes:bad-records, amounts, judge:bad]
+  - ask: Finance wants to pause a rule without losing it. What did that change touch, and what does a paused rule answer?
+    goal: Keeps on or off beside the rule, asked first by the part that judges, so no kind changes and the rule keeps its id and its place in the order.
+    figures: [classes:switch-off, rule, judge:off]
+safeWords:
+- for: strategy
+  say: one shape every rule shares
+- for: registry
+  say: one place that names the kinds
+- for: factory
+  say: the way a rule is made
+- for: RuleKinds
+  say: the table of kinds
+- for: RuleBook
+  say: the part that keeps the rules
+- for: RuleSlot
+  say: the place one rule sits
+- for: ItemStore
+  say: the part that keeps the records
+- for: MonthlyTotal
+  say: the rule over a month of records
+- for: severity
+  say: how serious a rule is
+- for: disable
+  say: pause a rule
+- for: switch
+  say: turn a rule on or off
+- for: error
+  say: an answer that it could not judge

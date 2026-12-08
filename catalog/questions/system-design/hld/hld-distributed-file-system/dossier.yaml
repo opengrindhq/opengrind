@@ -1,0 +1,253 @@
+schema: 1
+scale:
+  - About {{data_bytes}} is stored in {{files}} and {{dirs}}, growing by {{growth_bytes_day}} and {{growth_files_day}} a day after deletes.
+  - With {{copies}} of every chunk and {{machine_bytes}} on a full machine, the cluster needs {{machines}}. The peak reads of {{read_tb}} and writes of {{peak_write_gb}} take {{disk_load}} of every disk's speed.
+  - With chunks of {{chunk_bytes}} there are {{chunks}}, and the namespace takes {{meta_bytes}} of memory, {{meta_fill}} of the {{master_ram}} one machine gives it.
+  - The namespace grows by {{growth_meta_day}} a day, so one machine is full in {{full_days}}, and a year from now it needs {{meta_year}}.
+  - With chunks of {{small_chunk_bytes}} the namespace would need {{meta_small}}, and finding chunks would take {{lookups_small}}.
+  - The leader sees {{ns_calls}} about names, {{lookups}} for chunk places and {{heartbeats}} from heartbeats, {{master_busy}} of what it serves.
+  - A machine holds {{chunks_per_machine}}. Copied back onto one machine that takes {{one_target_h}}; with every machine helping, {{spread_min}}.
+  - One shared file takes {{append_mb}} from {{appenders}}, which needs {{open_chunks}} open at once.
+clarifications:
+  - question: How much is stored, and in how many files?
+    answer: About {{data_bytes}}, in {{files}} and {{dirs}}. After deletes it grows by about {{growth_bytes_day}} and {{growth_files_day}} a day. Most files are hundreds of megabytes or more, with a long tail of small ones.
+  - question: How are files written? Can a file be changed in place?
+    answer: A task writes a file once, from start to end, then closes it. Nobody changes bytes in the middle of a file.
+  - question: Do several tasks ever write to the same file?
+    answer: Yes. Some files are shared outputs and logs that many tasks add records to at once, up to {{appenders}} on one file. The order of records from different tasks doesn't matter to them.
+    figures: [append:records]
+  - question: What does saved mean, and what may a reader see?
+    answer: Once a close or an append has returned, those bytes must survive any machine dying. A reader must never get a half-written file, and in a shared file, never part of a record.
+  - question: How busy is it at peak?
+    answer: About {{tasks}} run at once. Each reads about {{task_read_mb}}, and between them they write {{peak_write_gb}}. Each makes a couple of calls a second about names, such as opens, creates, listings and renames.
+  - question: What are the machines like, and do the tasks run on them?
+    answer: Ordinary machines with {{disks_per_machine}} of {{disk_bytes}} each, in racks of a few dozen. Disks and machines die every week, and now and then a rack loses its switch. Tasks run on the same machines.
+  - question: Do jobs depend on renames?
+    answer: Yes. Job frameworks write output under a temporary name and rename it into place when the job succeeds. A slow task is sometimes run twice, and both runs write output.
+    figures: [rename:case]
+  - question: How fast must a single read be?
+    answer: Throughput matters, not the speed of one small read. Jobs stream large files and care about bytes per second across the cluster.
+  - question: Is this one cluster, or several regions?
+    answer: One cluster in one building. Say what you would add for a second one.
+  - question: Who may see which files?
+    answer: Many teams share the cluster. Each file and directory has an owner and permissions, and a team's jobs may only read what they are allowed to.
+  - question: Are there many small files?
+    answer: Some teams write millions of files of a few kilobytes. They are a small share of the bytes, but you should say what they cost you.
+  - question: How many machines are added at a time?
+    answer: The cluster grows by a rack of new, empty machines every few weeks.
+    figures: [joins:fleet]
+approaches:
+  - id: one-server
+    name: One big file server
+    idea: One machine with many disks holds every file and serves every read and write.
+    keyInsight: It is a fine first sketch, but the bytes alone need {{machines}}, and the tasks read {{read_tb}}, which no one machine's network or disks can carry.
+    commonMistakes:
+      - Sizing by space and forgetting the bytes per second
+  - id: leader-carries-bytes
+    name: A metadata server in front of many storage machines, carrying the bytes
+    idea: One server knows every name and passes each read and write on to the storage machine that holds the block.
+    keyInsight: The names are in one place, but every byte crosses one machine's network, and small blocks make its memory and calls grow with every byte stored.
+    commonMistakes:
+      - Sending file bytes through the metadata service
+      - Choosing small blocks
+  - id: leader-chunks-primary
+    name: A memory-resident leader of names, large chunks moved directly, one copy ordering each chunk
+    idea: A leader with a replicated log holds names under each directory's id and every chunk in memory, clients cache places and move bytes straight to chunkservers, one copy of each open chunk orders its writes and a chunk is closed for good when a copy fails, namespaces split by top directory, and repair copies back from every machine at once.
+    keyInsight: Each part answers one requirement. Directories by id make a commit one rename, large chunks keep the leader small, one ordering copy keeps the copies alike, closing a chunk on failure means readers never see what some copy lacks, and spread repair keeps the window short.
+    strong: true
+    commonMistakes:
+      - Keying names by full path
+      - Letting two copies both order a chunk's writes after a network cut
+wrongApproaches:
+  - id: bytes-through-leader
+    idea: Clients send every read and write to the metadata server, which passes them to the storage machines.
+    whyWrong: Every byte crosses one machine's network, a few gigabytes a second, while the tasks need {{read_tb}}.
+    counterexample: Twenty thousand tasks start reading their input at the same moment.
+    probe: All the tasks start reading at once. Which machine's network card does every byte cross?
+  - id: full-paths
+    idea: Keep the namespace as one sorted table of whole paths, since a listing is then a prefix scan.
+    whyWrong: Renaming a directory changes the path of every file under it, so a job's commit rewrites thousands of rows, and a reader in between sees half the output moved.
+    counterexample: A job renames its temporary output directory of twenty thousand files to its final name.
+    probe: The job renames its output directory, which holds twenty thousand files. How many rows change, and what does a reader see while they do?
+    figures: [rename]
+  - id: small-blocks
+    idea: Split files into small blocks of about a megabyte, so space is never wasted and reads spread widely.
+    whyWrong: The leader then tracks a hundred times more blocks. Its memory reaches {{meta_small}} and finding blocks takes {{lookups_small}}, far past one machine.
+    counterexample: The cluster holds {{data_bytes}} in blocks of {{small_chunk_bytes}}.
+    probe: With blocks of a megabyte, how much memory does the leader need, and how many calls does reading take?
+    figures: [lookups]
+  - id: clients-write-each-copy
+    idea: The writing client sends each write to all three copies itself, and each copy applies writes as they arrive.
+    whyWrong: Two writers' messages reach the copies in different orders, so the copies hold the same records in different places, and a write that fails half way leaves copies of different lengths.
+    counterexample: Two tasks append to the same chunk at the same moment.
+    probe: Two tasks write to the same chunk at the same moment. In what order does each copy hold their bytes?
+  - id: two-orderers
+    idea: When the copy that orders a chunk's writes goes quiet, name another copy to order them and carry on in the same chunk.
+    whyWrong: The quiet copy may only be cut off from the leader and still be taking writes, so two copies order writes at once and the copies differ.
+    counterexample: The ordering copy loses contact with the leader but not with the writing task.
+    probe: The leader can't reach the copy that orders a chunk's writes, but the writing task still can. You name a new one. What happens to the next two writes?
+    figures: [lease]
+  - id: read-anything
+    idea: Let readers read whatever bytes a copy has, so they see new records sooner.
+    whyWrong: A copy can hold bytes that never reached the others, and that write may be retried elsewhere or cut away, so a reader gets a record that later vanishes or a record cut in half.
+    counterexample: A copy has applied a record when another copy's machine dies before getting it.
+    probe: One copy holds a record that the other two don't. A reader reads that copy. What has it seen, and will it still be there?
+    figures: [append:records]
+  - id: most-room
+    idea: Place every new chunk on the machine with the most free space, so the cluster fills evenly.
+    whyWrong: 'A new, empty machine then gets a copy of every new chunk until it catches up, {{peak_write_gb}} at peak aimed at one machine''s {{disks_per_machine}}, so every write waits on it, and the next day''s reads of those files land on it too.'
+    counterexample: A rack of empty machines joins a cluster that is three quarters full.
+    probe: An empty machine joins. Where does each new chunk go for the next few days, and who reads those chunks?
+    figures: [joins:fleet]
+hints:
+  - level: 1
+    text: Before drawing boxes, what is the leader's memory made of, and how big is it?
+    when: They draw a metadata box without working out its size.
+  - level: 2
+    text: Which machine does each byte of a read cross on its way to the task?
+    when: They send data through the metadata service.
+  - level: 3
+    text: A job renames a directory of twenty thousand files. What has to change?
+    when: They store names as whole paths, or never say how a rename works.
+  - level: 4
+    text: Two tasks write to one chunk at once. What makes the three copies agree on the order?
+    when: They let clients write each copy on their own.
+  - level: 5
+    text: A copy's machine dies in the middle of a write. What may a reader see afterwards?
+    when: They have no story for a write that fails half way.
+  - level: 6
+    text: A machine with a hundred and forty terabytes dies. How long until its chunks have three copies again?
+    when: They say three copies and stop.
+deepDives:
+  - question: A job must publish twenty thousand output files at once under a final name, and its tasks create files in one directory in the same second. How do you store directories?
+    goodAnswer: Rejects a table of whole paths, because a directory rename rewrites every name under it. Keys each entry by its parent directory's id and its name, so a rename is one entry out and one in, in one log record, and a listing is a scan of one parent's entries. Takes read locks along the path and a write lock on the one name changed, so creates in one directory run side by side, and takes locks from the root down so renames can't deadlock. Refuses a rename into its own subtree. Commits by renaming each attempt's file to the task's name, where the second attempt finds it taken, then renaming the job's directory. Deletes by moving into a trash directory, with chunks cleaned up through heartbeats. Pushed on a rename racing a create, says whichever takes its lock first wins. If the create holds its read lock on the directory first, the rename waits and the file ends up inside the renamed output. If the rename wins, the create's path no longer exists and it fails with not found, and the framework only renames once every task has closed, so that task was never part of the output.
+    push: The framework starts renaming the job's temporary directory while one task of the job is still creating a file inside it. What happens to that file?
+    figures: [rename, delete]
+  - question: Every call about names goes to the metadata service. How does it stay fast and safe, and what happens as the namespace grows?
+    goodAnswer: Keeps the namespace in memory, about {{meta_bytes}}, with every change in a log on a majority of three replicas, written in batches, and snapshots to keep the log short. Leaves where each copy is out of the log and rebuilds it from heartbeats, sent to all three replicas. Shows large chunks and asking for {{batch_chunks}} at a time bring chunk lookups from {{lookups_small}} to {{lookups}}, so the leader's load is {{master_load}}. Works out that one machine is full in {{full_days}}, and splits the namespace by top directory into several, each with its own leader and followers, found through a map in the client. Accepts that a rename between namespaces is refused. Pushed on a takeover, says every chunkserver reports to all three replicas, so the new leader already knows the copy, and that without it the copy would look extra or missing, which is why a new leader deletes nothing until it has heard from nearly every machine.
+    push: A follower takes over as leader. Just before the old leader died, a chunkserver finished a new copy of a chunk and reported it. Does the new leader know the copy exists, and what would go wrong if it didn't?
+    figures: [lookups, load, diagram:many, failover]
+  - question: Three copies of a chunk must hold the same bytes in the same order. Who decides the order, and what happens if that copy goes quiet?
+    goodAnswer: Rejects the leader ordering every write, because {{peak_write_gb}} would cross it, and clients writing each copy, because copies would differ. Lets one copy of each open chunk decide the order for {{lease_s}} at a time, renewed by heartbeats. Pushes bytes along a chain and commits only once all three copies have synced, then moves the length readers may see. When the primary goes quiet, has the leader first raise the chunk's version on the copies it can reach, so they refuse the old primary's writes, then take their lengths and close the chunk for good at the shortest, counting only whole writes, with a longer copy cutting back to it. Knows that asking for lengths before raising the version leaves a gap for one more write. The old primary can never commit again. The writer carries on in a new chunk from that length. Knows a copy that missed the closing reports an old version and is replaced. Pushed on a primary only the leader can't reach, says nothing is wrong, since every write still reaches every copy in one order. When its time runs out the primary stops, the task's next write fails, and the leader closes the chunk at the length the copies hold, which loses nothing confirmed.
+    push: The leader can't reach the primary, but the writing task and both other copies still can, and writes keep succeeding. Is anything wrong, and what happens when the primary's time to decide the order runs out?
+    figures: [lease, diagram:order]
+  - question: A thousand tasks append records to one shared file. How do they write without waiting on each other, and what can a reader see?
+    goodAnswer: Rejects locking the file and one file per task. Has a task send each record to the primary of an open chunk, which picks the offset, never lets a record cross a chunk, and closes a full chunk for good, wasting at most {{seal_waste}}. Keeps {{open_chunks}} open because one chunk's machines take only {{chunk_append_mb}} of the {{append_mb}}. Commits a record only when every copy holds it, so readers read up to that point and never see part of a record. When a copy fails, closes the chunk at the shortest length the live copies report. If the failed copy is alive and missed the record, the record is cut and sent once to the next chunk. If its machine died, the live copies keep the record, the task sends it again, and the file holds it twice. Puts a task id and a sequence number on every record, because a lost answer makes a repeat no storage can tell from a new record. Pushed on a retry landing in another open chunk, says that primary can't see the first copy, so the reader drops it. A task's records can sit in chunks out of file order, so the reader can't keep only the highest number seen; it keeps, per task, a mark below which every number has been seen and the few numbers seen above it, which stays small because each task's numbers run without gaps.
+    push: The file has several open chunks. A task's append times out and its retry goes to a different open chunk, where it succeeds. The first one had in fact committed. Who catches the repeat, and how much do they have to remember?
+    figures: [append]
+  - question: A machine dies with {{machine_bytes}} on it, and new empty machines join every few weeks. How do you keep three copies and keep machines evenly used?
+    goodAnswer: Waits {{dead_after_min}} before calling a silent machine dead so a restart costs no copying, but repairs a disk the machine reports at once. Has every machine copy a few of the dead one's chunks, each giving {{repair_mb}}, which takes {{spread_min}} instead of {{one_target_h}} onto one machine, with chunks down to one copy first. Deletes stale copies by version and extra copies from the fullest machines when a machine returns. Rejects placing new chunks on the emptiest machine, spreads them at random with a cap per machine, and has a balancer move old chunks onto new machines at {{balance_mb}}, copying before deleting so no chunk has fewer than three. Pushed on two machines dying four minutes apart, says the chunks with a copy on each are down to one, and they are copied first, without waiting out the full silence on the second machine, within the first minute or two, before the rest of the first machine's chunks.
+    push: Two machines in different racks die four minutes apart, and some chunks had a copy on each. What does repair do in the first quarter of an hour?
+    figures: [repair, joins, diagram:repair]
+followUps:
+  - question: What breaks first as it grows?
+    goodAnswer: A namespace's leader memory as files grow, a job that lists and opens too much, small files, one shared file's open chunks, and copies after a rack fails. For each, says how they would see it coming and what they would do.
+  - question: A team stores millions of files of a few kilobytes each. What does that cost, and what do you do?
+    goodAnswer: Each file costs the leader {{entry_meta_bytes}} and a chunk's bookkeeping whatever its size, so tiny files fill the leader long before the disks. Count files in quotas as well as bytes, pack small files into archives, and give such a team its own namespace.
+  - question: A team wants to change bytes in the middle of an existing file. Would you allow it?
+    goodAnswer: Not in place. Writing a new file and renaming it over the old one keeps every promise. In-place writes would need a new primary and version for closed chunks and would let readers see a mix, so they belong in a different store.
+  - question: How would you let a team take a cheap snapshot of a directory?
+    goodAnswer: Copy the directory's entries and files in the leader, mark its chunks as shared, and copy a chunk only when one side would delete or change it. Since chunks are written once, sharing them is safe and costs almost nothing.
+  - question: Tasks read bytes straight from chunkservers. How do you stop a team reading a file it may not see?
+    goodAnswer: The leader checks permissions on open and locate and returns a short-lived token it signs, naming the file's chunks and whether the task may read or write them. Chunkservers check the token on every call and refuse without one, and a task gets a fresh token with its next locate.
+  - question: What changes with a second cluster in another building?
+    goodAnswer: Each cluster has its own leaders and chunks. Chosen directories are copied in the background from closed chunks and files, and a file is published in the second cluster only once it is whole there, by the same rename.
+rubric:
+  - dimension: requirements
+    strong: Asks how files are written and whether they change in place, what saved means, what a reader may see during a write or an append, and whether jobs rely on renames. States what is left out.
+    weak: Treats it as a general disk shared over the network, or never asks what a reader may see.
+  - dimension: estimation
+    strong: Works out the machines from the bytes and copies, the leader's memory from files and chunks, and how long one machine holds it, and shows how chunk size moves both. Sketches an API with create, close, append and rename.
+    weak: Sizes only the disks, or works out numbers and never uses them to choose the chunk size or split the namespace.
+  - dimension: architecture
+    strong: A memory-resident leader with a replicated log, chunkservers that clients talk to directly, a primary per open chunk, a map of namespaces, and a repair worker. Can walk a read and a write through every part.
+    weak: One box marked metadata, with bytes flowing through it, or no story for how a client finds a chunk.
+  - dimension: deepDive
+    strong: Makes a directory rename one change and commits by rename, orders writes with one copy and fences it by closing the chunk and raising its version, shows readers only what every copy holds, and copies a dead machine back from every machine at once, without being pushed.
+    weak: Names replication or an ordering copy with no mechanism, and stops at the surface when pushed on a failure in the middle of a write.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as renames between namespaces, a chunk's bookkeeping for every small file, the slowest copy's speed, no order between appending tasks, and minutes a copy short before repair. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - lease
+  - committed length
+  - seal
+  - parent id
+  - record id
+safeWords:
+  - for: lease
+    say: how long one copy may decide the order
+  - for: committed length
+    say: how far a reader may read
+  - for: seal
+    say: closing a chunk for good
+  - for: parent id
+    say: how a name points at its directory
+  - for: record id
+    say: a way to spot a record sent twice
+interviewerNotes: >-
+  Many candidates have heard of the classic designs and will draw a leader and chunkservers in a minute, so the round is about what the leader holds and what happens in the middle of a failure. Let them sketch, then make them size the leader's memory and say how long one machine holds it. Push on three places. A job's output is renamed into place, so ask how a directory rename works. A copy dies in the middle of a write or an append, so ask what a reader sees afterwards. A machine dies, so ask how long its chunks are short and what repair costs. Good candidates separate bytes from names without being asked; if they don't, ask which network card each byte crosses. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Keep the names small and in one place, and keep the bytes big and everywhere. Large chunks are what let one machine hold every name and answer every call from memory. Directories stored under their own id make a job's commit one rename. Every other promise comes from one rule about writes. One copy decides their order, a write counts only when every copy has it, and when anything goes wrong the chunk is closed for good and writing goes on in a new one. So readers never meet bytes that some copy lacks. Repair is fast because every machine shares a little of every other machine's chunks.
+  prerequisites:
+    - How a disk file system stores directories and files by id
+    - What a replicated log with a leader and a majority gives you
+    - That networks can cut one machine off from some others but not all
+    - That disks and machines in a large cluster fail every week
+  analogies:
+    - A library's catalogue and its shelves. The catalogue is a small book that says where every volume is, and you go to the shelf yourself. Nobody carries every book past the catalogue desk.
+    - A shared ledger kept in three copies. One clerk reads out each entry and the other two write it down in the same place. If the clerk falls silent, the page is ruled off, and a new page starts with a new clerk.
+  lesson:
+    - ask: A task reads its input file. What does each part do, and which box carries the bytes?
+      goal: Follows the read box by box, the client asking the leader where the chunks are and then reading straight from a chunkserver, and says the leader never carries a byte, or the cluster would read at one network card's speed.
+      figures: [diagram:start]
+    - ask: What does the leader keep, and where does it learn where each copy is?
+      goal: Says the leader keeps each name under its directory, each file's chunks in order and where every copy is, all in memory, and that the places are rebuilt from what chunkservers report rather than saved, because the machines are the truth about what they hold.
+      figures: [diagram:data]
+    - ask: A job's output must appear all at once under its final name. How do you make that happen?
+      goal: Stores each name under its directory's id so a directory rename is one change, and commits a job by renaming, with the second attempt's rename failing because the leader applies renames one at a time.
+      figures: [diagram:data, schema:names, rename]
+    - ask: Someone deletes a directory of twenty thousand files. What does a reader see, and when do the bytes go?
+      goal: Makes a delete a move into a trash directory in one step, so the name is gone at once and can be brought back, and lets heartbeats clear the chunks that no file owns days later.
+      figures: [diagram:data, delete]
+    - ask: How many machines does it take, and can one leader hold every name and answer every call?
+      goal: Works out {{machines}} from the bytes and copies and the namespace at {{meta_bytes}}, {{meta_fill}} of one machine and full in {{full_days}}, and shows large chunks and asking for several at once bring lookups from {{lookups_small}} to {{lookups}}, so the load is {{master_load}}.
+      figures: [diagram:data, load, lookups]
+    - ask: The names live in memory, but a confirmed create must survive a crash. What happens when the leader dies mid-job?
+      goal: Keeps every change in a log on a majority of three replicas, with heartbeats to all three, so the follower with the most of the log takes over under a new term after waiting out the old leader's time, nobody gets an old answer, reads under way go on, and only calls about names pause.
+      figures: [diagram:log, failover]
+    - ask: One machine's memory is full in {{full_days}}. How do the names outgrow it?
+      goal: Splits the namespace by top directory, each part with its own leader and followers, found through a map every client keeps, and refuses renames between them.
+      figures: [diagram:many]
+    - ask: Walk one task reading its input, call by call.
+      goal: Finds the namespace from the map in memory, opens the file, gets the places of several chunks in one call, caches them, and reads from the nearest copy naming the version.
+      figures: [diagram:many, read]
+    - ask: Three copies of a chunk must hold the same bytes in the same order. Who decides the order?
+      goal: Makes one copy decide the order for a short time, pushes bytes along a chain, and counts a write only when all three copies have synced it, which is why any copy can serve any read.
+      figures: [diagram:order, schema:chunks, schema:order, write]
+    - ask: The copy that decides the order goes quiet in the middle of a write. What now?
+      goal: Has the leader first raise the chunk's version on the copies it can reach, so the quiet copy's later writes are refused, then close it at the shortest length they hold, and goes on in a new chunk; asking for lengths first would leave a gap for one more write.
+      figures: [diagram:order, lease]
+    - ask: A thousand tasks add records to one file at once. How do they write without waiting for each other?
+      goal: Lets the ordering copy pick each record's offset, keeps a record inside one chunk, keeps {{open_chunks}} open at once, and lets readers read only what every copy holds.
+      figures: [diagram:order, append:records]
+    - ask: A copy's machine dies while records are arriving. What does the file end up holding?
+      goal: Closes the chunk at what the live copies hold, cuts an unconfirmed record or keeps it when its copy died, and drops repeats from retries and lost answers by an id on each record.
+      figures: [append]
+    - ask: A machine dies. How long are its chunks short of a copy, and how do you shorten that?
+      goal: Waits {{dead_after_min}}, then has every machine copy a few, {{spread_min}} instead of {{one_target_h}}, with chunks down to one copy first.
+      figures: [diagram:repair, repair]
+    - ask: A new, empty machine joins. Where should new chunks go?
+      goal: Rejects the emptiest machine, spreads new chunks with a cap, and moves old chunks in slowly, copying before deleting so no chunk ever has fewer than three.
+      figures: [diagram:repair, joins]
+  practiceVariants:
+    - change: Most files are now a few kilobytes, such as images and small logs.
+      teaches: Why large chunks stop helping, what small files cost the leader, and when to pack them into archives or use a different store.
+    - change: Files may now be changed in the middle, by one writer at a time.
+      teaches: How versions and a new primary for a closed chunk would work, and what a reader of a changing file may see.
+    - change: The namespace must reach ten times today's size with renames anywhere.
+      teaches: When namespaces split by directory stop being enough, and what a sharded store of entries with transactions costs on every call.

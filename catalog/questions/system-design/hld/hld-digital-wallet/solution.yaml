@@ -1,0 +1,75 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: transfers_per_day, label: Wallet payments and transfers per day, value: 50000000, unit: transfers/day}
+    - {id: peak_factor, label: Peak traffic over average, value: 4}
+    - {id: legs_per_transfer, label: 'Halves of one transfer, each its own transaction', value: 2, unit: transactions}
+    - {id: entries_per_transfer, label: 'Ledger entries one transfer writes, both halves', value: 4, unit: entries}
+    - {id: entry_bytes, label: Bytes per ledger entry with its indexes, value: 200, unit: bytes}
+    - {id: retention_years, label: Years the ledger is kept, value: 7, unit: years}
+    - {id: shard_txn, label: Transactions one ledger shard takes at most, value: 3000, unit: transactions/s}
+    - {id: target_util, label: Share of that we plan to use, value: 50, unit: '%'}
+    - {id: hot_peak_rps, label: Payments per second into one merchant in a flash sale, value: 3000, unit: payments/s}
+    - {id: row_updates_s, label: Updates per second one balance row can take, value: 400, unit: updates/s}
+    - {id: bank_share, label: Share of transfers that touch a bank, value: 10, unit: '%'}
+    - {id: unknown_pct, label: Share of bank calls that end with an unknown result, value: 0.2, unit: '%'}
+    - {id: bank_status_checks, label: Status checks on one unknown result before a person looks, value: 6, unit: checks}
+    - {id: avg_amount_cents, label: Average amount of a transfer, value: 4000, unit: cents}
+    - {id: retry_pct, label: Share of requests that arrive a second time, value: 5, unit: '%'}
+    - {id: key_days, label: Days a request key is kept, value: 7, unit: days}
+    - {id: key_bytes, label: Bytes per stored request key and its result, value: 100, unit: bytes}
+    - {id: mismatch_pct, label: Share of bank lines that disagree with our books, value: 0.02, unit: '%'}
+    - {id: reviewer_per_day, label: Mismatches one person can settle a day, value: 150, unit: cases/day}
+    - {id: bank_line_bytes, label: Bytes per line of the bank's daily file, value: 150, unit: bytes}
+    - {id: balance_reads_per_day, label: Balance and statement reads per day, value: 200000000, unit: reads/day}
+  formulas:
+    - {id: avg_tps, label: Transfers per second on average, formula: transfers_per_day / DAY, unit: transfers/s}
+    - {id: peak_tps, label: Transfers per second at peak, formula: avg_tps * peak_factor, unit: transfers/s}
+    - {id: leg_peak, label: Ledger transactions per second at peak, formula: peak_tps * legs_per_transfer, unit: transactions/s}
+    - {id: sale_leg_peak, label: Ledger transactions per second at peak with a flash sale on top, formula: '(peak_tps + hot_peak_rps) * legs_per_transfer', unit: transactions/s}
+    - {id: one_db_over, label: That peak against what one shard takes, formula: leg_peak / shard_txn, unit: x}
+    - {id: shard_usable, label: Transactions one shard is planned to take, formula: shard_txn * target_util / 100, unit: transactions/s}
+    - {id: shards, label: Ledger shards needed at plan, formula: ceil(sale_leg_peak / shard_usable), unit: shards}
+    - {id: shard_load_pct, label: Load on each shard during a sale at that count, formula: 100 * sale_leg_peak / shards / shard_txn, unit: '%', aside: true}
+    - {id: cross_shard_share, label: Transfers whose two sides sit on different shards, formula: 100 * (shards - 1) / shards, unit: '%'}
+    - {id: entries_per_day, label: Ledger entries written a day, formula: transfers_per_day * entries_per_transfer, unit: entries/day}
+    - {id: total_entries, label: Entries kept over the retention period, formula: entries_per_day * 365 * retention_years, unit: entries}
+    - {id: ledger_bytes, label: Storage for the whole ledger, formula: total_entries * entry_bytes, unit: bytes}
+    - {id: hot_over_row, label: Flash sale rate against one balance row, formula: hot_peak_rps / row_updates_s, unit: x}
+    - {id: hot_subs, label: Sub-balances a hot merchant needs at plan, formula: ceil(hot_peak_rps / (row_updates_s * target_util / 100)), unit: balances}
+    - {id: hot_row_each, label: Updates per second on each sub-balance, formula: hot_peak_rps / hot_subs, unit: updates/s, aside: true}
+    - {id: hot_per_shard, label: Flash sale credits each shard takes with the parts spread, formula: hot_peak_rps / shards, unit: updates/s}
+    - {id: holding_row_rate, label: Writes per second on one shard's holding account at peak, formula: peak_tps * cross_shard_share / 100 * legs_per_transfer / shards, unit: updates/s}
+    - {id: bank_calls_per_day, label: Bank calls a day, formula: transfers_per_day * bank_share / 100, unit: calls/day}
+    - {id: unknown_per_day, label: Bank calls a day with an unknown result, formula: bank_calls_per_day * unknown_pct / 100, unit: calls/day}
+    - {id: status_checks_day, label: Status checks a day to settle them, formula: unknown_per_day * bank_status_checks, unit: checks/day}
+    - {id: unknown_cents, label: Money in doubt each day, formula: unknown_per_day * avg_amount_cents, unit: cents}
+    - {id: retry_peak, label: Repeated requests per second at peak, formula: peak_tps * retry_pct / 100, unit: requests/s}
+    - {id: dup_cents_day, label: Money charged twice a day if repeats were applied, formula: transfers_per_day * retry_pct / 100 * avg_amount_cents, unit: cents}
+    - {id: key_total_bytes, label: Storage for request keys, formula: transfers_per_day * key_days * key_bytes, unit: bytes}
+    - {id: mismatches, label: Bank lines to settle by hand each day, formula: bank_calls_per_day * mismatch_pct / 100, unit: cases/day}
+    - {id: reviewers, label: People needed to settle them, formula: ceil(mismatches / reviewer_per_day), unit: people}
+    - {id: recon_file_bytes, label: Size of the bank's daily file, formula: bank_calls_per_day * bank_line_bytes, unit: bytes}
+    - {id: read_peak, label: Balance and statement reads per second at peak, formula: balance_reads_per_day / DAY * peak_factor, unit: reads/s}
+rubric:
+  strong:
+    - Records every transfer as entries that sum to zero, so both sides agree and the books can be checked
+    - Checks the balance and takes the money in one statement, so simultaneous payments cannot overspend
+    - Makes a retry safe with a stored request key written in the same transaction as the money movement
+    - Settles an unknown bank result by asking the bank for our reference, and keeps the money in a pending state meanwhile
+    - Handles a transfer across shards without losing money in between, and says what the sender sees
+    - Reconciles with the bank each day by reference and says who settles the differences
+  weak:
+    - Updates two balances with no transaction, or reads a balance then writes it
+    - Retries a timed out payment blindly, or never retries
+    - Stores money as floating point numbers
+    - Keeps only balances and edits them, with no history to check
+    - Treats a bank timeout as a failure and refunds at once
+commonMistakes:
+  - Reading the balance, then writing a new one, so two payments overspend
+  - Charging again when a phone retries after a lost reply, because nothing remembers the first attempt
+  - Treating a bank timeout as declined, then finding the bank did take the money
+  - Updating one balance row for every payment into a busy merchant
+  - Keeping balances only, so a mistake leaves nothing to reconcile against
+  - Storing money as decimals that round
+vocabulary: [double-entry, ledger entry, idempotency key, in-transit account, outbox, optimistic lock, row lock, sub-account, reconciliation, saga, pending state, status lookup, shard key, cents]

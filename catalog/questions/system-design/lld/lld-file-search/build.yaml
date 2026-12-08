@@ -1,0 +1,283 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Walk a tree of folders and return the files that match conditions you can combine with AND, OR and NOT.
+
+scenario:
+  opener: Design a file search.
+  brief: >-
+    A file system is a tree. Folders hold files and other folders, and the root folder is written /. A search starts at a folder,
+    looks at every file below it and returns the paths of the files that match what the caller asked for. A caller can ask about
+    a file's extension, its name or its size, and can combine those conditions with AND, OR and NOT. Some folders cannot be read,
+    and a search must carry on without them. There is no real disk: the tree is built by calls. Build the classes behind the
+    FileSearch class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: FileSearch
+  constructor: []
+  methods:
+    - name: add_dir
+      params:
+        - {name: path, type: string}
+      returns: bool
+      stage: tree
+      about: Creates an empty folder at this path. False if nothing was changed.
+    - name: add_file
+      params:
+        - {name: path, type: string}
+        - {name: size, type: long}
+      returns: bool
+      stage: tree
+      about: Creates a file of this many bytes at this path. False if nothing was changed.
+    - name: files_under
+      params:
+        - {name: root, type: string}
+      returns: "list<string>"
+      stage: tree
+      about: The paths of all files at any depth below the root folder, in order, or an empty list.
+    - name: define_extension
+      params:
+        - {name: name, type: string}
+        - {name: ext, type: string}
+      returns: bool
+      stage: criteria
+      about: Defines a condition under this name that matches files with this extension. False if nothing was changed.
+    - name: define_name
+      params:
+        - {name: name, type: string}
+        - {name: text, type: string}
+      returns: bool
+      stage: criteria
+      about: Defines a condition under this name that matches files whose name contains this text. False if nothing was changed.
+    - name: define_size
+      params:
+        - {name: name, type: string}
+        - {name: min_bytes, type: long}
+        - {name: max_bytes, type: long}
+      returns: bool
+      stage: criteria
+      about: Defines a condition under this name that matches files within a size range. False if nothing was changed.
+    - name: search
+      params:
+        - {name: root, type: string}
+        - {name: criterion, type: string}
+      returns: "list<string>"
+      stage: criteria
+      about: The paths of the files below the root that match the named condition, in order, or an empty list.
+    - name: define_and
+      params:
+        - {name: name, type: string}
+        - {name: first, type: string}
+        - {name: second, type: string}
+      returns: bool
+      stage: combine
+      about: Defines a condition that matches when both named conditions match. False if nothing was changed.
+    - name: define_or
+      params:
+        - {name: name, type: string}
+        - {name: first, type: string}
+        - {name: second, type: string}
+      returns: bool
+      stage: combine
+      about: Defines a condition that matches when either named condition matches. False if nothing was changed.
+    - name: define_not
+      params:
+        - {name: name, type: string}
+        - {name: other, type: string}
+      returns: bool
+      stage: combine
+      about: Defines a condition that matches when the named condition does not. False if nothing was changed.
+    - name: set_readable
+      params:
+        - {name: path, type: string}
+        - {name: readable, type: bool}
+      returns: bool
+      stage: unreadable
+      about: Marks a folder as readable or not. False if nothing was changed.
+    - name: unreadable_under
+      params:
+        - {name: root, type: string}
+      returns: "list<string>"
+      stage: unreadable
+      about: The unreadable folders a walk from this root runs into, in order.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: paths
+    stage: tree
+    text: >-
+      A path starts with / and joins folder names and a last name with /, like /docs/a.txt. The root folder is /, and it exists
+      from the start, empty. A path that is empty, does not start with /, ends with / (other than the root itself) or has an empty
+      part, like //x, is not valid.
+    ask: How are paths written, and what exists at the start?
+    answer: Names joined by / and starting with /. Only the empty root folder / exists at the start. Anything that does not follow that shape is not a valid path.
+  - id: adding
+    stage: tree
+    text: >-
+      add_dir(path) and add_file(path, size) create the folder or the file and return true. They return false and change nothing
+      if the path is not valid, if it is /, if its parent folder does not exist, or if the parent already holds something with that
+      name, whether a file or a folder. add_file also returns false for a size below 0. A size of 0 is fine. Sizes are whole bytes.
+    ask: When can adding a file or a folder fail?
+    answer: When the path is not valid, when its parent folder is missing, when the name is already taken in that folder, or when a file's size is below 0. A failed add changes nothing.
+  - id: listing
+    stage: tree
+    text: >-
+      files_under(root) returns the full path of every file at any depth below the root folder, sorted by comparing the paths as
+      plain text, character by character. Folders are never listed. A folder is below another one only through the tree, so the
+      files under /docs do not include the files under /docs2. If root is not an existing folder, the list is empty.
+    ask: In what order do results come, and what if the root is not a folder?
+    answer: Sorted by full path as plain text, so the order never depends on when files were added. A root that is not an existing folder gives an empty list.
+  - id: no-throw
+    stage: tree
+    text: Nothing throws. A request that cannot be carried out returns false or an empty list, and changes nothing.
+    ask: What should happen on a request that can't be met?
+    answer: Nothing throws. Return false from the calls that change things and an empty list from the ones that list.
+    volunteer: true
+  - id: named-conditions
+    stage: criteria
+    text: >-
+      A condition is defined under a name with define_extension, define_name or define_size, and used by that name in search.
+      A define returns false and changes nothing if the name is empty, if the name is already used by any condition of any kind,
+      or if its arguments are not valid. A defined condition never changes.
+    ask: How does a caller say what to search for, and can a name be reused?
+    answer: Define a condition under a name, then search by that name. A name can be defined once, and never changes after that.
+  - id: extension
+    stage: criteria
+    text: >-
+      A file's extension is the text after the last dot in its name, in lower case. A name with no dot, with its only dot at the
+      start (.bashrc) or with a dot at the very end (a.) has no extension. define_extension(name, ext) matches files whose
+      extension equals ext ignoring case. ext is written without a dot, and an empty ext is not valid.
+    ask: What counts as a file's extension, and does case matter?
+    answer: The text after the last dot, ignoring case. Hidden files like .bashrc and names ending in a dot have none. The caller writes ext without the dot.
+  - id: name-text
+    stage: criteria
+    text: >-
+      define_name(name, text) matches files whose own name, the last part of the path, contains text, ignoring case. The folders
+      on the way do not count. An empty text is not valid.
+    ask: Does a name search look at the folders on the way, and does case matter?
+    answer: Only the file's own name, ignoring case. An empty text is refused.
+  - id: size-range
+    stage: criteria
+    text: >-
+      define_size(name, min_bytes, max_bytes) matches files whose size is at least min_bytes and at most max_bytes, both ends
+      included. A min_bytes below 0, or a max_bytes below min_bytes, is not valid.
+    ask: Are the ends of a size range included, and what is not a valid range?
+    answer: Both ends are included. A range that starts below 0 or ends before it starts is refused.
+  - id: search
+    stage: criteria
+    text: >-
+      search(root, criterion) returns the paths of the files below root that match the named condition, in the same order as
+      files_under. A condition is tested on files only, never on folders. An unknown condition name, or a root that is not an
+      existing folder, gives an empty list.
+    ask: What does a search return, and what if the condition or root is unknown?
+    answer: The matching files below the root, in the same order as the plain listing. An unknown name or a root that is not a folder gives an empty list.
+  - id: and-or
+    stage: combine
+    text: >-
+      define_and(name, first, second) matches a file when both named conditions match it, and define_or when either does. Each
+      returns false and changes nothing if the name is empty or already used, or if either operand is not defined.
+    ask: How are two conditions combined, and what if one of them does not exist?
+    answer: One call for AND and one for OR, each taking two defined names. If either is missing, or the new name is taken, nothing is defined.
+  - id: negation
+    stage: combine
+    text: >-
+      define_not(name, other) matches a file when the named condition does not match it. It fails in the same cases as define_and.
+      Only files are tested, so a folder never appears in a result, however a condition is combined.
+    ask: Can a condition be turned around, and do folders ever show up in results?
+    answer: Yes, with a NOT over a defined name. Results are always files, so folders never appear.
+  - id: nesting
+    stage: combine
+    text: >-
+      An operand may itself be a combined condition, to any depth, and one condition may be used as an operand any number of
+      times, even twice in the same call. Operands are looked up when the combined condition is defined, and never change after.
+    ask: Can combined conditions be nested or shared?
+    answer: Yes, to any depth, and a condition can be used in many places. What a name means is fixed at the moment it is defined.
+  - id: readable
+    stage: unreadable
+    text: >-
+      Every folder is readable at the start. set_readable(path, readable) returns true if path is an existing folder and its state
+      changed. It returns false if path is not a folder, is a file or does not exist, or the folder is already in that state.
+      Adding files and folders under an unreadable folder still works.
+    ask: How does a folder become unreadable, and what can still be done to it?
+    answer: set_readable flips it and says whether anything changed. Building the tree under it still works, because only walking is affected.
+  - id: skipping
+    stage: unreadable
+    text: >-
+      A walk skips everything inside an unreadable folder, whether it is the root of the search or deeper down, and carries on with
+      the rest. This holds for files_under and for search. Only the folders a walk reaches are checked: an unreadable folder above
+      the root of the search does not matter, and one inside another unreadable folder is never reached.
+    ask: What does a search do when it meets a folder it cannot read?
+    answer: It skips that folder and everything inside it and goes on. Only folders the walk actually reaches count, starting with the root of the search.
+  - id: unreadable-list
+    stage: unreadable
+    text: >-
+      unreadable_under(root) returns the paths of the unreadable folders the walk from root reaches, the root itself included,
+      sorted as plain text. It is empty if root is not an existing folder.
+    ask: Can the caller find out which folders were skipped?
+    answer: Yes, unreadable_under lists the unreadable folders a walk from that root would reach, sorted like every other list.
+
+stages:
+  - id: tree
+    title: Build the tree and list files
+    goal: Folders and files can be added, and every file below a folder can be listed.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: criteria
+    title: Search by one condition
+    goal: A caller can define a condition on extension, name or size and search with it.
+    minutes: {machine-coding: 35, implementation: 15}
+  - id: combine
+    title: AND, OR and NOT
+    goal: Conditions can be combined, nested and turned around.
+    minutes: {machine-coding: 30, implementation: 15}
+  - id: unreadable
+    title: Unreadable folders
+    goal: A search skips folders that cannot be read, and can say which ones.
+    minutes: {machine-coding: 25, implementation: 15}
+
+twists:
+  - id: unreadable
+    say: Some folders cannot be read. The search must not fail, and the caller wants to know which ones were skipped. What changes?
+    listenFor:
+      - Whether a folder can be read is state on the folder, and the walk is the one place that checks it.
+      - Skipping is not an error, so nothing throws and the rest of the tree is still searched.
+    stage: unreadable
+  - id: modified-date
+    say: Callers also want to search by the date a file was last changed. How would you add it?
+    listenFor:
+      - A new condition is a new class with the same one method, so the walk and the combinations do not change.
+      - The date is a new fact about a file, so the file gains a field and the call that adds a file gains a value.
+  - id: deep-tree
+    say: A tree can be hundreds of thousands of levels deep, and a recursive walk crashes. What do you do?
+    listenFor:
+      - Keep the folders still to visit in a list of your own instead of the call stack.
+      - The order of the results must not depend on the order the walk visits folders in.
+  - id: links
+    say: Some folders are shortcuts that point back up the tree. How do you avoid walking forever?
+    listenFor:
+      - Remember which folders have been visited, and skip a folder that is seen twice.
+      - A shortcut is a new kind of entry in a folder, so only the tree changes, not the conditions.
+  - id: first-matches
+    say: Callers only want the first ten matches and the tree is huge. What changes?
+    listenFor:
+      - The walk can stop once it has enough, but the order of results is by path, so visiting order must give the smallest paths first.
+      - Otherwise the walk has to collect everything and then cut the list.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns "nothing" into each method's answer. A tree owns the folders and files and
+    knows how to walk them, with an explicit list of folders still to visit, skipping any folder that cannot be read. What counts
+    as a match is a separate small idea, a criterion with one method that looks at one file. Extension, name and size are
+    criteria, and AND, OR and NOT are criteria that hold other criteria, so a new condition is a new class and the walk never
+    changes. A book keeps the defined criteria by name.
+
+hints:
+  - level: 1
+    text: A directory holds files and other directories. What does each of the two need to remember, and where does a path come from?
+    when: stuck on where to start
+  - level: 2
+    text: Keep walking the tree apart from deciding whether one file matches, so each can be read on its own.
+    when: the walk and the matching are in one long method
+  - level: 3
+    text: Keep a list of folders still to visit and take one off it at a time, so a very deep tree never overflows the call stack.
+    when: the walk calls itself and the first stage is working

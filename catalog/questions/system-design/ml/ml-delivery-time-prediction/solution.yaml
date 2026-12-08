@@ -1,0 +1,68 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: completed_deliveries_day, label: Completed deliveries on a usual day, value: 10000000, unit: deliveries/day}
+    - {id: predictions_per_delivery, label: Post-order forecasts made for each completed delivery, value: 3, unit: forecasts}
+    - {id: browse_impressions_per_delivery, label: Browse estimate impressions for each completed delivery, value: 30, unit: impressions}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 5}
+    - {id: row_bytes, label: Bytes in one served prediction record, value: 3000, unit: bytes}
+    - {id: retention_days, label: Days of prediction records retained, value: 30, unit: days}
+    - {id: response_budget, label: Time allowed to answer one forecast, value: 250, unit: ms}
+    - {id: fresh_feature_budget, label: Time allowed to read current facts, value: 80, unit: ms}
+    - {id: model_ms, label: Time for one compact model prediction, value: 2, unit: ms}
+    - {id: median_elapsed, label: Median remaining time at the accepted stage, value: 32, unit: min}
+    - {id: p90_elapsed, label: Ninetieth percentile remaining time at the accepted stage, value: 48, unit: min}
+    - {id: promise_coverage, label: Promises intended to cover completed deliveries, value: 90, unit: "%"}
+    - {id: upper_quantile, label: Quantile used for the upper prediction, value: 0.9}
+    - {id: merchant_stats_bytes, label: Rolling facts kept for one merchant, value: 100, unit: bytes}
+    - {id: merchants, label: Merchants with rolling facts, value: 100000, unit: merchants}
+    - {id: feature_sources, label: Sources read for one forecast, value: 5, unit: sources}
+    - {id: max_feature_age, label: Oldest accepted live supply or traffic fact, value: 5, unit: min}
+    - {id: audit_percent, label: Served snapshots checked against source history, value: 1, unit: '%'}
+    - {id: calibration_min_rows, label: Completed rows needed for one local correction, value: 1000, unit: examples}
+    - {id: calibration_days, label: Completed-delivery window for a correction, value: 7, unit: days}
+    - {id: fallback_budget_percent, label: Forecasts allowed to use a conservative fallback, value: 5, unit: '%'}
+    - {id: canary_percent, label: Live traffic for a candidate model, value: 5, unit: '%'}
+  formulas:
+    - {id: delivery_qps, label: Completed deliveries per second, formula: completed_deliveries_day / DAY, unit: deliveries/s}
+    - {id: peak_delivery_qps, label: Completed deliveries per second at peak, formula: delivery_qps * peak_factor, unit: deliveries/s}
+    - {id: forecasts_day, label: Forecasts made on a usual day, formula: completed_deliveries_day * predictions_per_delivery, unit: forecasts/day}
+    - {id: browse_impressions_day, label: Browse estimate impressions on a usual day, formula: completed_deliveries_day * browse_impressions_per_delivery, unit: impressions/day}
+    - {id: browse_impression_qps, label: Browse estimate impressions per second, formula: browse_impressions_day / DAY, unit: impressions/s}
+    - {id: peak_browse_impression_qps, label: Browse estimate impressions per second at peak, formula: browse_impression_qps * peak_factor, unit: impressions/s}
+    - {id: forecast_qps, label: Forecasts made per second, formula: forecasts_day / DAY, unit: forecasts/s}
+    - {id: peak_forecast_qps, label: Forecasts made per second at peak, formula: forecast_qps * peak_factor, unit: forecasts/s}
+    - {id: model_concurrency, label: Model work in flight at peak, formula: peak_forecast_qps * model_ms / 1000, unit: model-seconds}
+    - {id: record_bytes_day, label: Served prediction records written each day, formula: forecasts_day * row_bytes, unit: bytes/day}
+    - {id: retained_record_bytes, label: Prediction records retained, formula: record_bytes_day * retention_days, unit: bytes}
+    - {id: merchant_stats_bytes_total, label: Rolling merchant facts in memory, formula: merchants * merchant_stats_bytes, unit: bytes}
+    - {id: unspent_budget, label: Time left after fresh facts and the model, formula: response_budget - fresh_feature_budget - model_ms, unit: ms}
+    - {id: p90_gap, label: Gap between the median and the upper tail, formula: p90_elapsed - median_elapsed, unit: min}
+    - {id: source_budget, label: Time per source under an equal serial split, formula: fresh_feature_budget / feature_sources, unit: ms}
+    - {id: serial_feature_wait, label: Fresh-read time if every source waits in sequence, formula: fresh_feature_budget * feature_sources, unit: ms}
+    - {id: audit_rows_day, label: Served snapshots audited each day, formula: forecasts_day * audit_percent / 100, unit: forecasts/day}
+    - {id: correction_rows_window, label: Completed rows in one correction window, formula: completed_deliveries_day * predictions_per_delivery * calibration_days, unit: examples}
+    - {id: fallback_forecasts_day, label: Forecasts allowed to use a conservative fallback, formula: forecasts_day * fallback_budget_percent / 100, unit: forecasts/day}
+    - {id: canary_forecasts_day, label: Candidate forecasts during one canary day, formula: forecasts_day * canary_percent / 100, unit: forecasts/day}
+rubric:
+  strong:
+    - Turns a reliable arrival promise into a stage-specific elapsed-time label and separates the central estimate from the upper promise
+    - Records the feature snapshot actually served, its cutoff and the prediction stage, so training cannot learn from later events
+    - Starts with a zone and merchant historical baseline, then chooses compact quantile tree models because serving facts are tabular and fresh
+    - Handles a new or changing merchant with shrinkage to broader priors, missingness indicators and a wider promise
+    - Gates a routine refresh differently from a new design, and judges both with coverage, lateness and slices before an experiment
+    - Serves inside the deadline with bounded feature calls, conservative fallbacks, versioned snapshots and residual monitoring
+  weak:
+    - Predicts one average time and calls low mean error a reliable customer promise
+    - Uses the delivered timestamp, pickup completion or a later courier location in a checkout example
+    - Trains every prediction stage in one data set despite different information being known
+    - Treats cancelled deliveries as ordinary elapsed-time labels or discards their effect without tracking it
+    - Ships a new model when average offline error improves, without checking underpromises or coverage by slice
+commonMistakes:
+  - Optimizing only average absolute error even though an optimistic promise hurts more than an equally cautious one
+  - Recomputing old examples from current merchant or traffic tables, which leaks future information
+  - Giving checkout a courier location or an actual preparation completion that is not known yet
+  - Using a global average for a new merchant and displaying it with the same certainty as a well-known merchant
+  - Automatically promoting a daily retrain during a storm or a logging incident
+  - Treating a low average error as proof that promises are reliable in every zone and at every hour
+vocabulary: [arrival promise, quantile regression, coverage, calibration, pinball loss, point-in-time feature, prediction stage, residual, shrinkage, baseline, training-serving skew, feature freshness, canary, fallback, drift, selection bias]

@@ -1,0 +1,472 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  pipes: ['p-5001', 'p-5002']
+  team_ids: ['team-17', 'team-203']
+  commits: ['c91a4e', 'b7e20d']
+  jobs: ['j-88101', 'j-88102', 'j-88103']
+  attempts: [1, 2]
+  at: ['2026-11-05 09:20:11', '2026-11-05 09:26:14']
+  digests: ['d3f9a1', 'e71c0b']
+  approvers: ['u-310', 'u-944']
+  expires: '2026-11-05 13:20'
+  deploy_key: 'dep-4410-s3'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one push from developer to run store}
+  - {id: data, role: answer, label: what the run store keeps}
+  - {id: queue, role: answer, label: a queue and a scheduler for the machines}
+  - {id: isolation, role: answer, label: 'a separate pool for untrusted code, and secrets'}
+  - {id: records, role: answer, label: where logs and builds go}
+  - {id: release, role: answer, label: 'checks, approvals and deploys'}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Developer, kind: client, layer: 0, note: pushes code}
+    - {id: trigger, label: Trigger, kind: service, lane: write, layer: 1, note: turns a push into jobs, hover: 'Writes everything down before it queues anything, so a crash costs a delay and never a job.'}
+    - {id: sched, label: Scheduler, kind: service, lane: write, layer: 1, reveal: queue, note: hands jobs to machines, hover: 'Picks the next job from the team furthest under its promised slots.'}
+    - {id: deploy, label: Deploy service, kind: service, lane: write, layer: 1, reveal: release, note: puts builds on stages}
+    - {id: queue, label: Job queue, kind: queue, layer: 2, reveal: queue, note: jobs ready to run, hover: 'Only a list of the jobs marked queued in the run store, so it can be rebuilt from there.'}
+    - {id: policy, label: Policy service, kind: service, lane: read, layer: 2, reveal: release, note: allows a release or not, hover: 'Decides whether a release may go on. The pipeline never decides this itself.'}
+    - {id: runners, label: Runners, kind: worker, lane: write, layer: 3, reveal: queue, note: run reviewed code, hover: 'A new machine for every job, thrown away when it ends.'}
+    - {id: untrusted, label: Untrusted pool, kind: worker, lane: write, layer: 3, reveal: isolation, note: runs strangers' code, hover: 'Runs forks and unreviewed code. It can never reach a secret.'}
+    - {id: secrets, label: Secret broker, kind: service, lane: read, layer: 4, reveal: isolation, note: hands out secrets, hover: 'Serves only a trusted job, for the machine its credential names.'}
+    - {id: logs, label: Log store, kind: storage, layer: 4, reveal: records, note: every log line}
+    - {id: artifacts, label: Artifact store, kind: storage, layer: 4, reveal: records, note: finished builds, hover: 'The build running on each stage is pinned, so there is always one to go back to.'}
+    - id: db
+      label: Run store
+      kind: database
+      layer: 4
+      note: the truth on every run
+      hover: 'Pipelines, jobs, state changes, approvals and the audit trail, all in one place.'
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'pipeline → team, commit, trusted or not', reveal: data}
+        - {text: 'job → state, attempt', reveal: data}
+        - {text: 'every change of state, never edited', reveal: data}
+        - {text: 'approval → exact build, approver, expiry', reveal: release}
+    edges:
+    - {from: client, to: trigger, label: pushes code}
+    - {from: trigger, to: db, label: writes the pipeline down}
+    - {from: trigger, to: queue, label: queues ready jobs, reveal: queue}
+    - {from: sched, to: queue, label: takes the next job, reveal: queue}
+    - {from: sched, to: runners, label: starts a job, reveal: queue}
+    - {from: sched, to: untrusted, label: starts a fork's job, reveal: isolation}
+    - {from: sched, to: policy, label: asks if it may run, reveal: release}
+    - {from: sched, to: db, label: records job state, reveal: queue}
+    - {from: runners, to: secrets, label: asks for secrets, reveal: isolation}
+    - {from: runners, to: logs, label: sends log lines, reveal: records}
+    - {from: runners, to: artifacts, label: uploads the build, reveal: records}
+    - {from: runners, to: db, label: writes the result, reveal: queue}
+    - {from: untrusted, to: logs, label: sends log lines, reveal: records}
+    - {from: untrusted, to: artifacts, label: uploads the build, reveal: records}
+    - {from: untrusted, to: db, label: writes the result, reveal: isolation}
+    - {from: deploy, to: policy, label: asks if it may go on, reveal: release}
+    - {from: deploy, to: artifacts, label: fetches the build, reveal: release}
+    - {from: deploy, to: db, label: records the stage, reveal: release}
+    - {from: policy, to: db, label: reads checks and approvals, reveal: release}
+
+- id: load
+  form: chart
+  title: Slots a team uses against the fleet, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Slots an average team uses at peak, value: '{{team_slots}}', tone: accent}
+      - {label: Even share of the fleet for one team, value: '{{fair_slots}}'}
+      - {label: Slots busy at peak, value: '{{peak_slots}}', tone: bad}
+      - {label: Slots to run, value: '{{fleet_slots}}'}
+
+- id: schema
+  form: network
+  title: What the run store keeps
+  caption: 'Pipelines, jobs, their history and approvals, with example rows'
+  reveal:
+  - {id: runs, role: answer, label: one row for every pipeline}
+  - {id: jobs, role: answer, label: one row for every job}
+  - {id: history, role: answer, label: every change of state}
+  - {id: approvals, role: answer, label: approvals for a release}
+  network:
+    style: tables
+    nodes:
+    - id: pipelines
+      label: pipelines
+      note: 'One row for each push. Read by id and by team.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: pipeline_id, sub: text, badge: pk, note: Made by the trigger service}
+        - {text: team_id, sub: text, badge: index, note: 'The team that owns it, from the org directory'}
+        - {text: commit, sub: text, note: The code that was pushed}
+        - {text: source, sub: text, note: 'trusted, or untrusted for forks and unreviewed code'}
+        - {text: digest, sub: text, note: 'Names the exact build, set when the build ends', reveal: approvals}
+      - title: example rows
+        columns: [pipeline_id, team_id, commit, source]
+        lines:
+        - cells: ['{{given.pipes[0]}}', '{{given.team_ids[0]}}', '{{given.commits[0]}}', trusted]
+        - cells: ['{{given.pipes[1]}}', '{{given.team_ids[1]}}', '{{given.commits[1]}}', untrusted]
+    - id: jobs
+      label: jobs
+      note: 'One row for each job of a pipeline. The scheduler reads the queued ones.'
+      reveal: jobs
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, note: One job}
+        - {text: pipeline_id, sub: text, badge: fk, ref: pipelines.pipeline_id, note: The pipeline it belongs to}
+        - {text: pool, sub: text, note: 'trusted or untrusted, fixed from the pipeline'}
+        - {text: state, sub: text, note: 'waiting, queued, running, done, failed or lost'}
+        - {text: attempt, sub: int, note: 'Counts retries after a lost machine'}
+        - {text: lease_until, sub: time, note: 'Written at start as a floor for a standby; heartbeats extend it in the scheduler''s memory'}
+      - title: example rows
+        columns: [job_id, pipeline_id, pool, state, attempt]
+        lines:
+        - cells: ['{{given.jobs[0]}}', '{{given.pipes[0]}}', trusted, running, '{{given.attempts[0]}}']
+        - cells: ['{{given.jobs[1]}}', '{{given.pipes[1]}}', untrusted, queued, '{{given.attempts[0]}}']
+        - cells: ['{{given.jobs[2]}}', '{{given.pipes[0]}}', trusted, queued, '{{given.attempts[1]}}']
+    - id: job-events
+      label: job_events
+      note: 'Appended to and never changed. The audit trail.'
+      reveal: history
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: uuid, badge: pk, note: Lets a repeat be spotted}
+        - {text: job_id, sub: text, badge: fk, ref: jobs.job_id, note: The job}
+        - {text: kind, sub: text, note: 'queued, started, finished and so on'}
+        - {text: at, sub: timestamp, note: When it happened}
+      - title: example rows
+        columns: [job_id, kind, at]
+        lines:
+        - cells: ['{{given.jobs[0]}}', started, '{{given.at[0]}}']
+        - cells: ['{{given.jobs[0]}}', finished, '{{given.at[1]}}']
+    - id: approvals
+      label: approvals
+      note: 'One row per build and approver. Approving again moves expires_at.'
+      reveal: approvals
+      compartments:
+      - title: columns
+        lines:
+        - {text: digest, sub: text, badge: pk, note: 'The exact build approved'}
+        - {text: approver_id, sub: text, badge: pk, note: 'Never the author of the change'}
+        - {text: expires_at, sub: timestamp, note: After this the approval no longer counts}
+      - title: example rows
+        columns: [digest, approver_id, expires_at]
+        lines:
+        - cells: ['{{given.digests[0]}}', '{{given.approvers[0]}}', '{{given.expires}}']
+
+- id: run
+  form: sequence
+  title: Running one pipeline
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: trigger, of: diagram}
+    - {id: db, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: sched, of: diagram}
+    - {id: runners, of: diagram}
+    messages:
+    - {from: client, to: trigger, label: pushes, detail: The developer pushes code and the source host calls the trigger service.}
+    - {from: trigger, to: db, label: writes it, detail: 'The trigger service writes the pipeline and its jobs, so nothing is lost if it dies next.'}
+    - {from: trigger, to: queue, label: queues jobs, detail: 'Only jobs with no unfinished dependency go on the queue.'}
+    - {from: sched, to: queue, label: takes one, detail: 'The scheduler takes the next job from the team furthest below its guaranteed slots.'}
+    - {from: sched, to: runners, label: start, detail: 'It gives the job a fresh machine and a time limit on the lease. The runner streams its logs and uploads its artifacts as it goes.'}
+    - {from: runners, to: sched, label: alive, async: true, detail: 'The runner reports it is alive every few seconds. A silent runner loses the job, which goes back on the queue.'}
+    - {from: runners, to: db, label: result, detail: 'The result is written to the run store with the state change.'}
+    - {from: sched, to: queue, label: queues next, detail: 'Jobs that were waiting on this one become ready. Each moves from waiting to queued by one conditional write in the run store, so two parents finishing at once queue it only once.'}
+
+- id: requeue
+  form: sequence
+  title: The trigger dies after writing a push down
+  reveal:
+  - {id: crash, role: answer, label: it dies before the queue hears}
+  - {id: repair, role: answer, label: the job is put back}
+  sequence:
+    actors:
+    - {id: trigger, of: diagram}
+    - {id: db, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: repair, label: Repair job, kind: worker}
+    messages:
+    - {from: trigger, to: db, label: '{{given.pipes[0]}} and its jobs', detail: 'The pipeline and its jobs are written down first.'}
+    - {from: db, to: trigger, label: saved, reply: true, detail: 'The run store has them, with {{given.jobs[0]}} marked queued.'}
+    - {from: trigger, to: queue, label: 'queue {{given.jobs[0]}}', lost: true, detail: 'The trigger dies before the queue hears of the job.'}
+    - {from: repair, to: db, label: which jobs are queued, reveal: repair, detail: 'A small repair job reads the queued rows.'}
+    - {from: db, to: repair, label: '{{given.jobs[0]}}', reply: true, reveal: repair, detail: 'It finds one the queue does not hold.'}
+    - {from: repair, to: queue, label: 'put {{given.jobs[0]}} back', reveal: repair, detail: 'The queue ignores a job id it already holds, so putting one back twice is harmless. The crash cost a delay and no job.'}
+
+- id: untrusted-run
+  form: sequence
+  title: Running a job from a fork
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: sched, of: diagram}
+    - {id: untrusted, of: diagram}
+    - {id: logs, of: diagram}
+    - {id: artifacts, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: sched, label: read the source flag, detail: 'The scheduler sees the pipeline came from a fork or an unreviewed branch.'}
+    - {from: sched, to: untrusted, label: start, detail: 'It starts the job on a fresh machine in the untrusted pool. The job gets no secret token.'}
+    - {from: untrusted, to: logs, label: stream logs, detail: Logs are kept as for any other job.}
+    - {from: untrusted, to: artifacts, label: upload, detail: 'Artifacts are stored as normal, marked untrusted.'}
+    - {from: untrusted, to: db, label: result as untrusted, detail: 'The result is recorded with an untrusted mark, so it can never satisfy a release check.'}
+
+- id: release
+  form: sequence
+  title: Releasing one stage
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: deploy, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: db, of: diagram}
+    - {id: artifacts, of: diagram}
+    frames:
+    - {id: on-a-failed-check, label: on a failed health check}
+    messages:
+    - {from: deploy, to: policy, label: may this build go on, detail: 'The deploy service names the exact build and the stage it wants to start.'}
+    - {from: policy, to: db, label: read checks and approval, detail: 'The policy service reads the required checks and the approval for that build.'}
+    - {from: db, to: policy, label: what is recorded, reply: true, detail: 'Checks from untrusted jobs do not count, and neither does an approval that has expired or came from the author.'}
+    - {from: policy, to: deploy, label: allowed, reply: true, detail: 'The decision is written to the audit trail with the reason.'}
+    - {from: deploy, to: artifacts, label: pull the build, detail: The deploy service fetches that build and puts it on the stage.}
+    - {from: deploy, label: health check, detail: 'It waits for the stage to report healthy before going further.'}
+    - {from: deploy, to: db, label: record the stage, detail: 'On success the stage is recorded and the next one can ask the policy service.'}
+    - {from: deploy, to: artifacts, label: pull last good build, frame: on-a-failed-check, detail: 'On a failed check it fetches the last good build, which is pinned so it is still there.'}
+    - {from: deploy, to: db, label: record rollback, frame: on-a-failed-check, detail: The rollback is recorded as its own step.}
+
+- id: burst
+  form: row
+  title: One team queues a mass rebuild
+  reveal:
+  - {id: case, role: example, label: the burst and the fleet}
+  - {id: designs, role: answer, label: what each way of scheduling does}
+  row:
+    strips:
+    - label: At the start
+      cells:
+      - {text: '{{burst_jobs}}', sub: queued by one team}
+      - {text: '{{teams}}', sub: share the platform}
+      - {text: '{{fleet_slots}}', sub: in the fleet}
+    - label: One plain queue
+      reveal: designs
+      cells:
+      - {text: '{{fifo_wait_s}}', sub: every other team waits, tone: bad}
+    - label: Each team confined to its own slots
+      reveal: designs
+      cells:
+      - {text: '{{fair_slots}}', sub: for each team}
+      - {text: '{{static_drain_s}}', sub: for the burst to drain, tone: bad}
+      then: Idle machines sit beside a long queue
+    - label: Idle slots lent out
+      reveal: designs
+      cells:
+      - {text: '{{heavy_drain_s}}', sub: for the burst to drain, tone: good}
+      - {text: untouched, sub: other teams, tone: good}
+
+- id: waits
+  form: chart
+  title: Time to get through a burst
+  reveal:
+  - {id: plain, role: answer, label: one plain queue}
+  - {id: own, role: answer, label: a team confined to its own slots}
+  - {id: lent, role: answer, label: idle slots lent out}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Others wait, one plain queue', value: '{{fifo_wait_s}}', tone: bad}
+      - {label: 'Burst drains, own slots only', value: '{{static_drain_s}}', tone: bad, reveal: own}
+      - {label: 'Burst drains, idle slots lent', value: '{{heavy_drain_s}}', tone: good, reveal: lent}
+
+- id: pick
+  form: network
+  title: Which job takes a slot that frees up
+  reveal:
+  - {id: rule, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: free, label: A slot frees up, kind: state}
+    - {id: below, label: 'A team under its guaranteed slots has a job waiting?', kind: decision}
+    - {id: most, label: Take from the team furthest under}
+    - {id: any, label: 'Any team has a job waiting?', kind: decision}
+    - {id: lend, label: Lend the slot to the next team in turn}
+    - {id: idle, label: Leave it idle, kind: end, tone: muted}
+    - {id: start, label: The job starts, kind: end, tone: good}
+    edges:
+    - {from: free, to: below}
+    - {from: below, to: most, label: 'yes'}
+    - {from: below, to: any, label: 'no'}
+    - {from: any, to: lend, label: 'yes'}
+    - {from: any, to: idle, label: 'no'}
+    - {from: most, to: start}
+    - {from: lend, to: start}
+
+- id: paths
+  form: network
+  title: Where a job runs and what it can read
+  reveal:
+  - {id: arrive, role: setup, label: a job about to start}
+  - {id: pools, role: answer, label: 'two pools, and the only way to a secret'}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: sched, of: diagram}
+    - {id: fork, label: 'From a fork or unreviewed code?', kind: decision}
+    - {id: untrusted, of: diagram, reveal: pools}
+    - {id: runners, of: diagram, reveal: pools}
+    - {id: secrets, of: diagram, reveal: pools}
+    - {id: nosecret, label: No secret can reach it, kind: end, tone: good, reveal: pools}
+    edges:
+    - {from: sched, to: fork}
+    - {from: fork, to: untrusted, label: 'yes'}
+    - {from: fork, to: runners, label: 'no'}
+    - {from: runners, to: secrets, label: job token}
+    - {from: untrusted, to: nosecret}
+
+- id: pools
+  form: row
+  title: The two pools and their sizes
+  reveal:
+  - {id: sizes, role: answer, label: slots in each pool}
+  - {id: boot, role: answer, label: machines kept ready}
+  row:
+    strips:
+    - label: Untrusted pool
+      cells:
+      - {text: '{{untrusted_fleet}}', sub: with no secrets}
+      - {text: '{{untrusted_share}}', sub: of jobs run here}
+    - label: Trusted pool
+      cells:
+      - {text: '{{trusted_fleet}}', sub: may hold secrets}
+      - {text: '{{secret_reads_s}}', sub: at peak, tone: accent}
+    - label: Booting a machine for every job
+      reveal: boot
+      cells:
+      - {text: '{{boot_overhead}}', sub: of a slot lost, tone: bad}
+      - {text: '{{warm_pool}}', sub: kept ready hide it, tone: good}
+
+- id: lifecycle
+  form: network
+  title: The life of one release
+  reveal:
+  - {id: built, role: setup, label: a finished build and its checks}
+  - {id: approval, role: answer, label: when a person has to approve}
+  - {id: rollout, role: answer, label: going out one stage at a time}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: built, label: Build finished, kind: state}
+    - {id: checked, label: Checks run, kind: state}
+    - {id: waiting, label: Awaiting approval, kind: state, reveal: approval}
+    - {id: approved, label: Approved, kind: state, tone: accent, reveal: approval}
+    - {id: lapsed, label: Approval lapsed, kind: end, tone: bad, reveal: approval}
+    - {id: deploying, label: Deploying a stage, kind: state, reveal: rollout}
+    - {id: promoted, label: Promoted, kind: end, tone: good, reveal: rollout}
+    - {id: rolledback, label: Rolled back, kind: end, tone: bad, reveal: rollout}
+    edges:
+    - {from: built, to: checked, label: checks start}
+    - {from: checked, to: waiting, label: needs approval}
+    - {from: checked, to: deploying, label: no approval}
+    - {from: waiting, to: approved, label: signed}
+    - {from: waiting, to: lapsed, label: time runs out}
+    - {from: approved, to: deploying, label: stage starts}
+    - {from: deploying, to: promoted, label: health passes}
+    - {from: deploying, to: rolledback, label: health fails}
+
+- id: stale
+  form: row
+  title: An approval and a later push
+  reveal:
+  - {id: case, role: example, label: an approved build and a newer one}
+  - {id: checks, role: answer, label: what each kind of release check decides}
+  row:
+    strips:
+    - label: Approved earlier
+      cells:
+      - {text: '{{given.digests[0]}}', sub: the build approved}
+      - {text: '{{given.approvers[0]}}', sub: who approved it}
+    - label: Pushed afterwards
+      cells:
+      - {text: '{{given.digests[1]}}', sub: a new build on the same branch}
+    - label: A check by branch name
+      reveal: checks
+      cells:
+      - {text: allowed, sub: the branch was approved, tone: bad}
+    - label: A check on the exact build
+      reveal: checks
+      cells:
+      - {text: refused, sub: this build has no approval, tone: good}
+      then: The new build must be approved on its own
+
+- id: retry
+  form: sequence
+  title: A deploy step that is sent twice
+  reveal:
+  - {id: first-run, role: setup, label: a worker that dies mid-step}
+  - {id: second-try, role: answer, label: the same step sent again}
+  sequence:
+    actors:
+    - {id: deploy, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: deploy, to: db, label: 'claim {{given.deploy_key}}'}
+    - {from: db, to: deploy, label: claimed, reply: true}
+    - {from: deploy, label: apply to the stage}
+    - {from: deploy, to: db, label: mark done, lost: true}
+    - {from: deploy, to: db, label: 'claim {{given.deploy_key}} again', reveal: second-try}
+    - {from: db, to: deploy, label: 'already claimed, check the stage', reply: true, reveal: second-try}
+    - {from: deploy, to: db, label: mark done, reveal: second-try}
+
+- id: lost
+  form: sequence
+  title: A runner goes silent halfway through a job
+  reveal:
+  - {id: silent, role: answer, label: the runner stops reporting}
+  - {id: again, role: answer, label: the job runs again}
+  - {id: late, role: answer, label: the slow runner reports late}
+  sequence:
+    actors:
+    - {id: sched, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: runners, of: diagram}
+    - {id: db, of: diagram}
+    messages:
+    - {from: sched, to: runners, label: 'start {{given.jobs[0]}}, try {{given.attempts[0]}}', detail: 'The job starts on a fresh machine.'}
+    - {from: runners, to: sched, label: still alive, async: true, detail: 'The runner reports every {{heartbeat_s}}, and each report pushes its time forward.'}
+    - {from: runners, to: sched, label: still alive, lost: true, detail: 'The machine stops reporting.'}
+    - {from: sched, label: three reports missed, detail: 'After three missed reports, the job is taken back.'}
+    - {from: sched, to: db, label: 'lost, now try {{given.attempts[1]}}', reveal: again, detail: 'The job is marked lost and its attempt raised, so anyone can see it was run again.'}
+    - {from: sched, to: queue, label: 'queue {{given.jobs[0]}} again', reveal: again, detail: 'It goes back in line.'}
+    - {from: sched, to: runners, label: 'start {{given.jobs[0]}}, try {{given.attempts[1]}}', reveal: again, detail: 'A new machine runs it, after the row moves from queued to running for this attempt in one conditional write.'}
+    - {from: runners, to: db, label: 'result of try {{given.attempts[0]}}', reveal: late, detail: 'The first machine was only slow, and finishes late.'}
+    - {from: db, to: runners, label: 'refused, try {{given.attempts[1]}} is current', reply: true, reveal: late, detail: 'Only the current attempt''s result is kept, so the late one is dropped.'}

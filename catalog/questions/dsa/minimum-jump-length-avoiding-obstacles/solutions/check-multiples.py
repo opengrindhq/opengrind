@@ -1,0 +1,7 @@
+def min_jump_length(obstacles: list[int]) -> int:
+    blocked = set(obstacles)
+    top = max(obstacles)
+    jump = 1
+    while any(spot in blocked for spot in range(jump, top + 1, jump)):
+        jump += 1
+    return jump

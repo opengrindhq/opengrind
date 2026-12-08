@@ -1,0 +1,3 @@
+Design the layer that sits in front of a shared API used by many paying customers, deciding how much each customer may call and recording what they actually used. Each customer has a plan with request limits and a monthly spending cap, and no single heavy tenant should slow down the others. Usage records feed invoices, so the counts must be trustworthy even when the system is under heavy load.
+
+Requests arrive at high volume, and the quota check must add almost no delay. Cover how a request is admitted or rejected against a customer's quota, how usage is counted and aggregated across many servers, how the system stays fair when one tenant spikes, and how a customer can see their consumption and cost in near real time.

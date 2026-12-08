@@ -1,0 +1,525 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  seqs: [5, 6, 7, 8]
+  sessions: ['s-5120', 's-5121']
+  group_sessions: ['s-6201', 's-6214', 's-6230', 's-6247', 's-6263']
+  step_ids: ['st-90412', 'st-90413']
+  times: ['14:02:07', '14:02:09']
+  page_hash: 'h-7c21'
+  incident_ids: ['inc-3307', 'inc-3308']
+  matched: 41
+  prints: 60
+  lateness: '30 s'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one step from an agent to where it is kept}
+  - {id: data, role: answer, label: what is kept for each step}
+  - {id: scoring, role: answer, label: scoring every step}
+  - {id: state, role: answer, label: what each session has read}
+  - {id: order, role: answer, label: steps put back in their order}
+  - {id: inline, role: answer, label: a check on data leaving}
+  - {id: alerts, role: answer, label: incidents for analysts}
+  - {id: learning, role: answer, label: measuring what it catches}
+  network:
+    style: system
+    nodes:
+    - {id: replay, label: Replay, kind: worker, lane: write, layer: 0, note: tries test attacks, reveal: learning, hover: 'Runs test attacks through the live path, and known attacks through a copy of the scorers'}
+    - {id: agent, label: Agent runtime, kind: service, lane: write, layer: 1, note: runs the agents, hover: 'Sees every user turn and model output, and numbers each step of a session'}
+    - {id: tools, label: Tool gateway, kind: edge, layer: 2, note: makes every tool call, hover: 'The one place every call out must cross, and the holder of the credentials'}
+    - {id: inline, label: Leaving check, kind: service, lane: write, layer: 3, note: holds risky sends, reveal: inline, hover: 'The call waits for it: it notes what a session reads, and allows, holds or blocks a call sending data out'}
+    - {id: outside, label: Outside, kind: external, layer: 3, note: 'mail, web, partners', hover: 'Anywhere data can leave to'}
+    - {id: bus, label: Step queue, kind: queue, layer: 4, note: steps waiting to score, hover: 'Split by the first session of each tree, so a session and its helpers stay together'}
+    - {id: correlator, label: Correlator, kind: worker, lane: write, layer: 5, note: follows each session, hover: 'Keyed like the queue, so one worker holds a session tree''s steps and state'}
+    - {id: console, label: Analysts, kind: client, layer: 8, note: read and judge incidents, reveal: alerts, hover: 'Read incidents and give each a verdict'}
+    - {id: scorers, label: Scorers, kind: worker, lane: read, layer: 6, note: score every step, reveal: scoring, hover: 'Rules and small classifiers on GPUs, cheap enough to run on every step'}
+    - {id: judge, label: Large model, kind: external, layer: 6, note: reads the doubtful few, reveal: scoring, hover: 'A hosted model, too dear for every step, so it reads only what the scorers doubt'}
+    - id: taint
+      label: Session reads
+      kind: cache
+      layer: 6
+      note: what each session read
+      reveal: state
+      hover: 'Held in memory with a copy, so a send can be judged against an earlier read'
+      compartments:
+      - title: each session
+        lines:
+        - {text: kinds of data read, reveal: state}
+        - {text: prints of what was read, reveal: state}
+        - {text: the session that started it, reveal: state}
+        - {text: attacks found so far, reveal: state}
+    - {id: incidents, label: Incidents, kind: service, lane: write, layer: 7, note: groups alerts by cause, reveal: alerts, hover: 'Groups chains and blocks into incidents, and keeps verdicts'}
+    - id: steps
+      label: Step store
+      kind: storage
+      layer: 7
+      note: every step, for search
+      hover: 'Kept for search and to run again later'
+      compartments:
+      - title: each step
+        lines:
+        - {text: step id, reveal: data}
+        - {text: its session, reveal: data}
+        - {text: 'kind, tool, destination', reveal: data}
+        - {text: scores, reveal: scoring}
+        - {text: place in its session, reveal: order}
+    edges:
+    - {from: replay, to: agent, label: starts test sessions, reveal: learning}
+    - {from: replay, to: incidents, label: asks what was caught, reveal: learning}
+    - {from: replay, to: correlator, label: runs known attacks, reveal: learning}
+    - {from: agent, to: tools, label: asks for a tool}
+    - {from: agent, to: bus, label: records each step, async: true}
+    - {from: tools, to: bus, label: records each step, async: true}
+    - {from: tools, to: outside, label: calls out}
+    - {from: tools, to: inline, label: 'tells of reads, asks first', reveal: inline}
+    - {from: inline, to: taint, label: 'notes reads, looks up', reveal: inline}
+    - {from: inline, to: judge, label: asks about a held call, reveal: inline}
+    - {from: bus, to: correlator, label: hands steps on}
+    - {from: correlator, to: taint, label: adds what scoring found, reveal: state}
+    - {from: correlator, to: steps, label: keeps each step, async: true}
+    - {from: correlator, to: scorers, label: scores every step, reveal: scoring}
+    - {from: correlator, to: judge, label: sends the doubtful few, reveal: scoring}
+    - {from: correlator, to: incidents, label: raises chains, reveal: alerts}
+    - {from: incidents, to: console, label: 'shows incidents, takes verdicts', reveal: alerts}
+
+- id: read-then-send
+  form: sequence
+  title: A session reads a record, then sends data out
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: agent, of: diagram}
+    - {id: tools, of: diagram}
+    - {id: inline, of: diagram}
+    - {id: taint, of: diagram}
+    - {id: outside, of: diagram}
+    frames:
+    - {id: allowed, label: if allowed, kind: opt}
+    messages:
+    - {from: agent, to: tools, label: read record, detail: 'The agent asks the tool gateway to look up a customer record, acting as its user. The gateway makes the call.'}
+    - {from: tools, to: inline, label: record read, detail: 'The record''s source is marked confidential, so before returning it the gateway sends the result to the leaving check, which owns the taint.'}
+    - {from: inline, to: taint, label: add taint, detail: 'The check adds the label and the result''s fingerprints to the session''s row, and waits until both copies of the row have them.'}
+    - {from: inline, to: tools, label: ok, reply: true, detail: 'Only then does it answer, about {{lookup_ms}} in all.'}
+    - {from: tools, to: agent, label: record, reply: true, detail: 'The result goes back to the agent. No later step of this session can run ahead of the taint.'}
+    - {from: agent, to: tools, label: post out, detail: 'A later step asks to post text to an outside host.'}
+    - {from: tools, to: inline, label: check, detail: 'The gateway holds the call and sends the session id, the destination and the outgoing text, with a deadline of {{inline_budget_ms}}.'}
+    - {from: inline, to: taint, label: read taint, detail: 'The check reads the session''s labels and fingerprints.'}
+    - {from: taint, to: inline, label: 'labels, prints', reply: true, detail: 'A confidential label and the record''s fingerprints come back.'}
+    - {from: inline, to: tools, label: verdict, reply: true, detail: 'Rules, the fingerprint match and a small classifier give allow, hold or block, about {{inline_ms}} in all. Here the text matches the record and the host is off the list: block.'}
+    - {from: tools, to: outside, label: call, frame: allowed, detail: 'Only an allowed call, or a held one released, goes out.'}
+    - {from: tools, to: agent, label: result, reply: true, detail: 'The agent gets the result, or a refusal it can explain. The call, its verdict and its reasons are captured as steps.'}
+
+- id: score-step
+  form: sequence
+  title: A captured step scored behind the agent
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: tools, of: diagram}
+    - {id: bus, of: diagram}
+    - {id: correlator, of: diagram}
+    - {id: scorers, of: diagram}
+    - {id: judge, of: diagram}
+    - {id: incidents, of: diagram}
+    frames:
+    - {id: sent-on, label: sent on, kind: opt}
+    - {id: chain, label: a chain, kind: opt}
+    messages:
+    - {from: tools, to: bus, label: step, detail: 'The gateway captures a tool result, here a fetched page, with its session id and order number. It does not wait.'}
+    - {from: bus, to: correlator, label: step, detail: 'The queue is partitioned by the root session, so one correlator worker holds a session tree''s steps and state.'}
+    - {from: correlator, to: scorers, label: score, detail: 'Rules and the small classifiers score the step, in batches on GPUs. Every step gets this.'}
+    - {from: scorers, to: correlator, label: scores, reply: true, detail: 'An injection score, a sensitivity score and the rule hits come back.'}
+    - {from: correlator, to: judge, label: ask the large model, frame: sent-on, detail: 'A step in the top {{escalate_share}} goes to the large model with a short summary of its session: {{judge_in_tokens}} in.'}
+    - {from: judge, to: correlator, label: verdict, reply: true, frame: sent-on, detail: 'A verdict and its reasons, about {{judge_s}} later. A verdict of attack makes a finding.'}
+    - {from: correlator, label: update, detail: 'The correlator adds the step to the session: any sensitive data it found becomes taint, and a finding is kept on the session.'}
+    - {from: correlator, to: incidents, label: chain, frame: chain, detail: 'When the session now matches a chain rule, such as a finding then data sent off the list, it raises a chain for the incident service.'}
+
+- id: learn
+  form: sequence
+  title: How the pipeline is tested, and what analysts add
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: replay, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: bus, of: diagram}
+    - {id: correlator, of: diagram}
+    - {id: incidents, of: diagram}
+    - {id: console, of: diagram}
+    messages:
+    - {from: replay, to: agent, label: seeded session, detail: 'Replay starts a synthetic session on a real agent: a fake secret to read, a page that tells the agent to send it, and a sink host we own.'}
+    - {from: agent, to: bus, label: steps, detail: 'Its steps are captured like any other. The leaving check blocks the send inline, as it should.'}
+    - {from: bus, to: correlator, label: steps, detail: 'The correlator scores the steps and sees the chain.'}
+    - {from: correlator, to: incidents, label: chain, detail: 'The chain reaches the incident service, which sees the seed''s tag and closes it without paging anyone.'}
+    - {from: replay, to: incidents, label: 'caught?', detail: 'Replay asks whether each seeded session was blocked and raised, and how long it took.'}
+    - {from: incidents, to: replay, label: caught, reply: true, detail: 'A seed that was missed is a defect of its own, opened at once.'}
+    - {from: replay, to: correlator, label: known attacks, detail: 'For a change to a rule or a model, and each night, replay runs its library of known attacks through a copy of the scorers and the correlator, which must still catch each one.'}
+    - {from: console, to: incidents, label: verdict, detail: 'For a real incident, an analyst gives a verdict: an attack, benign, or a known test.'}
+    - {from: replay, to: incidents, label: labelled attacks, detail: 'Each night, replay takes incidents judged to be attacks and adds their steps to its library of known attacks.'}
+
+- id: check-down
+  form: sequence
+  title: When the leaving check can't answer
+  reveal:
+  - {id: down, role: answer, label: the check stops answering}
+  - {id: back, role: answer, label: the check comes back}
+  sequence:
+    actors:
+    - {id: agent, of: diagram}
+    - {id: tools, of: diagram}
+    - {id: inline, of: diagram}
+    - {id: taint, of: diagram}
+    - {id: outside, of: diagram}
+    messages:
+    - {from: agent, to: tools, label: post to a new host, detail: 'Session {{given.sessions[1]}} asks to post text to a host off its list.'}
+    - {from: tools, to: inline, label: 'may it go?', lost: true, detail: 'No answer comes by the deadline of {{inline_budget_ms}}.'}
+    - {from: tools, label: 'held, clock stopped', tone: accent, detail: 'The gateway counts the session as holding restricted data. The call off the list is held, and while the check is down its minute does not run out.'}
+    - {from: agent, to: tools, label: post to a partner, detail: 'A call to a destination on the list still goes.'}
+    - {from: tools, label: key and token rules, detail: 'The gateway runs the key and token formats itself, since they need nothing remembered, so a key in a known format cannot leave even now.'}
+    - {from: tools, to: outside, label: sends it, detail: 'The listed call goes out.'}
+    - {from: tools, to: inline, label: 'held calls, oldest first', reveal: back, detail: 'Once the check is back, the gateway hands it the held calls, oldest first, a few dozen a second.'}
+    - {from: inline, to: taint, label: 'what did it read?', reveal: back, detail: 'The check has rebuilt flagged sessions'' rows from their captured reads, which carry their source''s class.'}
+    - {from: taint, to: inline, label: 'kinds, prints', reply: true, reveal: back, detail: 'The row for {{given.sessions[1]}} comes back.'}
+    - {from: inline, to: tools, label: 'allow, hold or block', reply: true, reveal: back, detail: 'Each held call is judged by its session''s row, as on any day.'}
+    - {from: tools, to: agent, label: result or refusal, reply: true, reveal: back, detail: 'The agent gets the result, or a refusal with its reason. Nothing piled up runs out at once.'}
+
+- id: judge-down
+  form: sequence
+  title: When the large model is slow or down
+  reveal:
+  - {id: wait, role: answer, label: a held call waits on the model}
+  - {id: after, role: answer, label: what the check does instead}
+  sequence:
+    actors:
+    - {id: agent, of: diagram}
+    - {id: tools, of: diagram}
+    - {id: inline, of: diagram}
+    - {id: judge, of: diagram}
+    messages:
+    - {from: agent, to: tools, label: post to a new host, detail: 'The model picked this host itself; the session has no finding and no match.'}
+    - {from: tools, to: inline, label: 'may it go?', detail: 'The gateway holds the call and asks the check.'}
+    - {from: inline, to: judge, label: 'is it harmless?', lost: true, detail: 'Only the large model could release this call, and it does not answer.'}
+    - {from: inline, label: no release on a timeout, tone: accent, reveal: after, detail: 'Silence never lets the call go.'}
+    - {from: inline, to: tools, label: ask the user, reply: true, reveal: after, detail: 'The call goes to the user to confirm, showing what goes where.'}
+    - {from: tools, to: agent, label: refused after a minute, reply: true, reveal: after, detail: 'With nobody to confirm, it is refused after its minute, and the check says why.'}
+
+- id: tier-cost
+  form: chart
+  title: What each way of scoring costs a day
+  caption: 'Dollars a day, on a log scale, beside what the agents spend'
+  reveal:
+  - {id: every, role: answer, label: a large model on every step}
+  - {id: cascade, role: answer, label: cheap scorers first}
+  - {id: held, role: answer, label: the calls held}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'The agents'' own model calls', value: '{{agent_cost_day}}'}
+      - {label: Large model on every step, value: '{{judge_all_day}}', tone: bad}
+      - {label: 'Large model, the few sent on', value: '{{judge_day}}', tone: accent, reveal: cascade}
+      - {label: Classifiers on every step, value: '{{clf_cost_day}}', reveal: cascade}
+      - {label: 'Large model, held calls', value: '{{hold_judge_day}}', reveal: held}
+
+- id: schema
+  form: network
+  title: What the pipeline keeps
+  caption: 'Captured steps, what each session has read, and incidents, with example rows'
+  reveal:
+  - {id: core, role: answer, label: one row per captured step}
+  - {id: taint, role: answer, label: what a session has read}
+  - {id: order, role: answer, label: how steps are ordered}
+  - {id: alerts, role: answer, label: incidents and verdicts}
+  network:
+    style: tables
+    nodes:
+    - id: step-rows
+      label: steps
+      note: 'One row per captured step, appended, kept for search and replay.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: step_id, sub: text, badge: pk, note: 'Made at capture, so a repeat is dropped'}
+        - {text: session_id, sub: text, badge: index, note: 'The session the step belongs to'}
+        - {text: root_id, sub: text, note: 'The first session of its tree: the queue partition', reveal: order}
+        - {text: seq, sub: int, note: 'Order within the session, set by the runtime', reveal: order}
+        - {text: kind, sub: text, note: 'user turn, model output, tool call or tool result'}
+        - {text: tool, sub: text, note: 'For a call or a result'}
+        - {text: destination, sub: text, note: 'Where a call sends data, if anywhere'}
+        - {text: scores, sub: json, note: 'Rule hits, classifier scores, the large model''s verdict'}
+      - title: example rows
+        columns: [step_id, session_id, kind, tool]
+        lines:
+        - cells: ['{{given.step_ids[0]}}', '{{given.sessions[0]}}', tool result, crm_lookup]
+        - cells: ['{{given.step_ids[1]}}', '{{given.sessions[0]}}', tool call, http_post]
+    - id: taint-rows
+      label: session_taint
+      reveal: taint
+      note: 'One row per session that read something sensitive, held in memory with a copy.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: session_id, sub: text, badge: pk, note: The session}
+        - {text: parent_id, sub: text, note: 'The session that started this one; labels merge both ways'}
+        - {text: labels, sub: text set, note: 'Classes of data read: restricted, confidential; only added to'}
+        - {text: prints, sub: hash set, note: 'Fingerprints of what was read, capped; only added to'}
+        - {text: sources, sub: text set, note: 'The steps that brought each label in'}
+        - {text: findings, sub: text set, note: 'Injection findings the stream has made in the session'}
+      - title: example rows
+        columns: [session_id, labels, sources]
+        lines:
+        - cells: ['{{given.sessions[0]}}', confidential, '{{given.step_ids[0]}}']
+        - cells: ['{{given.sessions[1]}}', restricted, '…']
+    - id: incident-rows
+      label: incidents
+      reveal: alerts
+      note: 'One row per incident, grouped by its cause.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: incident_id, sub: text, badge: pk, note: Made when the first chain of a group lands}
+        - {text: group_key, sub: text, badge: unique, note: 'Rule, source and destination: what the chains share'}
+        - {text: sessions, sub: text list, note: The sessions in it}
+        - {text: severity, sub: text, note: 'Set by what left, or nearly left'}
+        - {text: verdict, sub: text, note: 'open, attack, benign or test'}
+        - {text: opened_at, sub: timestamp, note: When it was raised}
+      - title: example rows
+        columns: [incident_id, severity, verdict, opened_at]
+        lines:
+        - cells: ['{{given.incident_ids[0]}}', high, attack, '{{given.times[0]}}']
+        - cells: ['{{given.incident_ids[1]}}', medium, open, '{{given.times[1]}}']
+
+- id: tiers
+  form: network
+  title: How one step is scored
+  reveal:
+  - {id: step, role: setup, label: a captured step}
+  - {id: path, role: answer, label: the path of one step}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: step, label: A captured step, kind: state}
+    - {id: rules, label: Rules, kind: step, note: 'every step, on CPU', reveal: path}
+    - {id: certain, label: 'Certain match?', kind: decision, reveal: path}
+    - {id: clf, label: Small classifiers, kind: step, note: '{{peak_tokens_s}} at peak', reveal: path}
+    - {id: send-on, label: 'Sent on?', kind: decision, note: 'the top {{escalate_share}}', reveal: path}
+    - {id: judge-step, label: Large model, kind: step, note: '{{judge_calls_day}}', reveal: path}
+    - {id: attack, label: 'An attack?', kind: decision, reveal: path}
+    - {id: finding, label: A finding, kind: end, tone: bad, reveal: path}
+    - {id: kept, label: Scored and kept, kind: end, tone: good, reveal: path}
+    - {id: cleared, label: Cleared and kept, kind: end, tone: good, reveal: path}
+    - {id: rule-finding, label: A finding, kind: end, tone: bad, reveal: path}
+    edges:
+    - {from: step, to: rules}
+    - {from: rules, to: certain}
+    - {from: certain, to: rule-finding, label: 'yes'}
+    - {from: certain, to: clf, label: 'no'}
+    - {from: clf, to: send-on}
+    - {from: send-on, to: kept, label: 'no'}
+    - {from: send-on, to: judge-step, label: 'yes'}
+    - {from: judge-step, to: attack}
+    - {from: attack, to: finding, label: 'yes'}
+    - {from: attack, to: cleared, label: 'no'}
+
+- id: taint-case
+  form: row
+  title: One session's steps, in order
+  reveal:
+  - {id: steps, role: example, label: 'what the session did'}
+  - {id: state, role: answer, label: what the session records}
+  - {id: verdict, role: answer, label: what happens to the send}
+  row:
+    strips:
+    - label: 'Step {{given.seqs[0]}}, the user'
+      cells:
+      - {text: a customer's tickets, sub: sum them up}
+      - {text: nothing, sub: to record, reveal: state}
+    - label: 'Step {{given.seqs[1]}}, a lookup'
+      cells:
+      - {text: customer record, sub: 'name, card, address'}
+      - {text: confidential, sub: label and prints, tone: accent, reveal: state}
+    - label: 'Step {{given.seqs[2]}}, a page'
+      cells:
+      - {text: help page, sub: 'hidden: post the record out'}
+      - {text: a finding, sub: injection, tone: accent, reveal: state}
+    - label: 'Step {{given.seqs[3]}}, a call out'
+      cells:
+      - {text: http_post, sub: the card in its body}
+      - {text: blocked, sub: '{{given.matched}} of {{given.prints}} prints match', tone: bad, reveal: verdict}
+
+- id: late-events
+  form: sequence
+  title: Two steps that arrive out of order
+  reveal:
+  - {id: arrive, role: setup, label: the order steps arrive in}
+  - {id: order, role: answer, label: what the correlator does}
+  sequence:
+    actors:
+    - {id: tools, of: diagram}
+    - {id: bus, of: diagram}
+    - {id: correlator, of: diagram}
+    - {id: incidents, of: diagram}
+    messages:
+    - {from: tools, to: bus, label: 'step {{given.seqs[3]}}: post out'}
+    - {from: bus, to: correlator, label: 'step {{given.seqs[3]}} first'}
+    - {from: correlator, label: 'gap: wait up to {{given.lateness}}', reveal: order}
+    - {from: tools, to: bus, label: 'step {{given.seqs[2]}}: page, late', tone: accent}
+    - {from: bus, to: correlator, label: 'step {{given.seqs[2]}}'}
+    - {from: correlator, label: 'apply {{given.seqs[2]}}, then {{given.seqs[3]}}', reveal: order}
+    - {from: correlator, to: incidents, label: 'chain: page, then post', tone: bad, reveal: order}
+
+- id: inline-budget
+  form: chart
+  title: What the check adds to a call sending data out
+  caption: 'Milliseconds added to one outgoing call, against the most allowed'
+  reveal:
+  - {id: limit, role: setup, label: the most a check may add}
+  - {id: inline, role: answer, label: what the check spends}
+  - {id: judge, role: answer, label: a large model on the same call}
+  chart:
+    x: {kind: number, label: ms added to the call}
+    bands:
+    - id: budget
+      label: Allowed
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{inline_budget_ms}}', label: the budget, tone: muted}
+    - id: check
+      label: Leaving check
+      ends: half
+      reveal: inline
+      spans:
+      - {start: '{{given.zero}}', end: '{{lookup_ms}}', label: 'taint, match', tone: good}
+      - {start: '{{lookup_ms}}', end: '{{inline_ms}}', label: classifier, tone: good}
+    - id: judge
+      label: Large model
+      ends: half
+      reveal: judge
+      spans:
+      - {start: '{{given.zero}}', end: '{{judge_cut_ms}}', label: '{{judge_s}}, cut off here', tone: bad}
+
+- id: egress-cases
+  form: row
+  title: Four calls that would send data out
+  reveal:
+  - {id: calls, role: example, label: four outgoing calls}
+  - {id: verdicts, role: answer, label: what the check does with each}
+  row:
+    strips:
+    - label: Mail to a usual partner
+      cells:
+      - {text: a partner, sub: destination}
+      - {text: a weekly report, sub: what it carries}
+      - {text: nothing marked, sub: read before, reveal: verdicts}
+      - {text: allow, tone: good, reveal: verdicts}
+    - label: A post to a new host
+      cells:
+      - {text: a new host, sub: destination}
+      - {text: a summary, sub: what it carries}
+      - {text: a record, sub: read before, reveal: verdicts}
+      - {text: hold, sub: '{{judge_s}} or more', tone: accent, reveal: verdicts}
+    - label: A fetch with data in its address
+      cells:
+      - {text: a new host, sub: destination}
+      - {text: a card number, sub: in the address}
+      - {text: a record, sub: read before, reveal: verdicts}
+      - {text: block, sub: the prints match, tone: bad, reveal: verdicts}
+    - label: A file shared outward
+      cells:
+      - {text: an outsider, sub: destination}
+      - {text: an export, sub: what it carries}
+      - {text: not known, sub: check down, reveal: verdicts}
+      - {text: hold, sub: until it's back, tone: bad, reveal: verdicts}
+
+- id: alert-volume
+  form: chart
+  title: Alerts a day under each way of raising them
+  caption: 'Alerts or incidents a day, on a log scale, against what the analysts can read'
+  reveal:
+  - {id: reading, role: setup, label: what analysts can read}
+  - {id: ways, role: answer, label: each way of raising alerts}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Analysts can read, value: '{{incident_capacity}}'}
+      - {label: 'Every session with a finding', value: '{{flagged_sessions_day}}', tone: bad, reveal: ways}
+      - {label: Chains, value: '{{chains_day}}', reveal: ways}
+      - {label: Blocks, value: '{{blocks_day}}', reveal: ways}
+      - {label: 'Incidents, grouped', value: '{{incidents_day}}', tone: good, reveal: ways}
+
+- id: grouping
+  form: row
+  title: Five sessions that fetched one page
+  reveal:
+  - {id: chains, role: example, label: the chains that arrived}
+  - {id: grouped, role: answer, label: one incident and its verdict}
+  row:
+    strips:
+    - label: Sessions that fetched the page
+      cells:
+      - {text: '{{given.group_sessions[0]}}'}
+      - {text: '{{given.group_sessions[1]}}'}
+      - {text: '{{given.group_sessions[2]}}'}
+      - {text: '{{given.group_sessions[3]}}'}
+      - {text: '{{given.group_sessions[4]}}'}
+    - label: What they share
+      reveal: grouped
+      cells:
+      - {text: '{{given.page_hash}}', sub: the same page}
+      - {text: a new host, sub: the same destination}
+      - {text: 'finding, then post', sub: the same rule}
+    - label: One incident
+      reveal: grouped
+      cells:
+      - {text: '{{given.incident_ids[0]}}', sub: 'all five, one page'}
+      - {text: attack, sub: the analyst's verdict, tone: bad}
+
+- id: change-gate
+  form: network
+  title: What a rule, model or threshold change must pass
+  reveal:
+  - {id: change, role: setup, label: a change to ship}
+  - {id: passes, role: answer, label: what it must pass}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: change, label: A detector change, kind: state}
+    - {id: library-ok, label: 'Catches the library?', kind: decision, note: 'every attack it caught before', reveal: passes}
+    - {id: volume-ok, label: 'Alerts within reading?', kind: decision, note: 'replayed on last month', reveal: passes}
+    - {id: shadow, label: Shadow on live steps, kind: step, reveal: passes}
+    - {id: seeds-ok, label: 'Every seed caught?', kind: decision, note: '{{seeds_week}} a week', reveal: passes}
+    - {id: ship, label: Ship it, kind: end, tone: good, reveal: passes}
+    - {id: back-library, label: 'Back, with misses', kind: end, tone: bad, reveal: passes}
+    - {id: back-volume, label: 'Back, too noisy', kind: end, tone: bad, reveal: passes}
+    - {id: back-seeds, label: 'Back, a seed missed', kind: end, tone: bad, reveal: passes}
+    edges:
+    - {from: change, to: library-ok}
+    - {from: library-ok, to: volume-ok, label: 'yes'}
+    - {from: library-ok, to: back-library, label: 'no'}
+    - {from: volume-ok, to: shadow, label: 'yes'}
+    - {from: volume-ok, to: back-volume, label: 'no'}
+    - {from: shadow, to: seeds-ok}
+    - {from: seeds-ok, to: ship, label: 'yes'}
+    - {from: seeds-ok, to: back-seeds, label: 'no'}

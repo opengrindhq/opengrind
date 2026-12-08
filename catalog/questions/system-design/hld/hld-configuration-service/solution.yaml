@@ -1,0 +1,62 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: services, label: Services that read settings, value: 400, unit: services}
+    - {id: instances, label: Running instances of those services in all, value: 20000, unit: instances}
+    - {id: peak_requests, label: Requests per second the instances serve at peak, value: 2000000, unit: requests/s}
+    - {id: reads_per_request, label: Settings one request reads, value: 5, unit: reads}
+    - {id: changes_per_day, label: Setting changes engineers make in a day, value: 2000, unit: changes}
+    - {id: keys_per_namespace, label: Settings in one service's namespace, value: 300, unit: keys}
+    - {id: value_bytes, label: Bytes per setting with its name and type, value: 200, unit: bytes}
+    - {id: namespaces_per_instance, label: 'Namespaces one instance reads, its own and shared ones', value: 4, unit: namespaces}
+    - {id: streams_per_node, label: Open change streams one distribution node holds comfortably, value: 10000, unit: streams}
+    - {id: poll_s, label: How often a simple design would ask for changes, value: 30, unit: s}
+    - {id: service_instances, label: 'Instances of the example service, checkout', value: 200, unit: instances}
+    - {id: service_requests, label: Requests per second checkout serves, value: 10000, unit: requests/s}
+    - {id: wave1_share, label: Share of instances in the first wave, value: 5, unit: '%'}
+    - {id: wave2_share, label: Share of instances in the second wave, value: 25, unit: '%'}
+    - {id: waves, label: Waves a normal change goes through, value: 3, unit: waves}
+    - {id: bake_min, label: How long each wave is watched before the next, value: 10, unit: min}
+    - {id: store_replicas, label: Replicas of the config store, value: 5, unit: replicas}
+    - {id: detect_s, label: How long health checks take to see a bad change, value: 120, unit: s}
+  formulas:
+    - {id: setting_reads, label: Setting reads per second across the fleet, formula: peak_requests * reads_per_request, unit: reads/s}
+    - {id: change_rate, label: Changes per second on average, formula: changes_per_day / DAY, unit: changes/s}
+    - {id: read_ratio, label: Setting reads for every change, formula: setting_reads / change_rate, unit: reads}
+    - {id: namespace_bytes, label: Size of one namespace, formula: keys_per_namespace * value_bytes, unit: bytes}
+    - {id: instance_bytes, label: Settings one instance holds in memory, formula: namespace_bytes * namespaces_per_instance, unit: bytes}
+    - {id: store_bytes, label: Every service's current settings, formula: services * namespace_bytes, unit: bytes}
+    - {id: history_year, label: A year of versions kept whole, formula: changes_per_day * namespace_bytes * YEAR / DAY, unit: bytes}
+    - {id: history_copies, label: A year of whole versions on every replica of the store, formula: history_year * store_replicas, unit: bytes}
+    - {id: dist_nodes, label: Distribution nodes with one spare, formula: ceil(instances / streams_per_node) + 1, unit: nodes}
+    - {id: poll_rate, label: Requests per second if every instance asked for changes, formula: instances / poll_s, unit: requests/s}
+    - {id: full_push, label: Bytes sent if a shared namespace goes whole to every instance, formula: instances * namespace_bytes, unit: bytes}
+    - {id: delta_push, label: Bytes sent if only the changed setting goes to every instance, formula: instances * value_bytes, unit: bytes}
+    - {id: reconnect_full, label: Bytes sent if one node's streams all reload everything, formula: streams_per_node * instance_bytes, unit: bytes}
+    - {id: wave1_instances, label: Checkout instances in the first wave, formula: service_instances * wave1_share / 100, unit: instances}
+    - {id: wave2_instances, label: Checkout instances in the second wave, formula: service_instances * wave2_share / 100, unit: instances}
+    - {id: rollout_min, label: Time for a normal change to reach every instance, formula: bake_min * waves, unit: min}
+    - {id: failed_all, label: Checkout requests that fail if a bad change reaches every instance at once, formula: service_requests * detect_s, unit: requests}
+    - {id: failed_wave, label: Checkout requests that fail if the bad change reaches the first wave only, formula: failed_all * wave1_share / 100, unit: requests}
+rubric:
+  strong:
+    - Works out that setting reads outnumber changes by hundreds of millions and so keeps every read in the process's memory
+    - Makes every change a new numbered version that is never edited, so a rollback is a move back to a version that already ran
+    - Checks a change before it is saved, and refuses one written against a version that is no longer current
+    - Sends a change to a small wave first, compares its health with the rest, and stops on its own when it is worse
+    - Has each process build a whole new set of settings and swap it in at once, and keep the last good set on disk
+    - Says which settings can change live and which need new connections or a restart
+  weak:
+    - Has every request read the store, so the store's outage is every service's outage
+    - Overwrites a setting in place, so there is nothing to roll back to and no record of who changed it
+    - Checks only that the text parses, so a timeout of five milliseconds goes out as valid
+    - Sends every change to every instance at once
+    - Lets a process start with empty or default settings when the store is unreachable
+commonMistakes:
+  - Reading settings from the store on every request instead of from memory
+  - Updating a setting in place, so the old value is lost and rollback means retyping it
+  - Applying a change key by key while requests read, so a request sees half of two related settings
+  - Sending the whole namespace on every change, and again to every instance that reconnects
+  - Treating a rollback as an ordinary change that waits through the waves
+  - Keeping passwords and keys in the configuration service instead of a secrets store
+vocabulary: [namespace, version, snapshot, last known good, watch stream, delta, staged rollout, canary, health gate, rollback, compare-and-set, quorum, schema validation, audit log]

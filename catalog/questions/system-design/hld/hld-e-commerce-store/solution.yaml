@@ -1,0 +1,77 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: products, label: Products in the catalog, value: 20000000, unit: products}
+    - {id: orders_per_day, label: Orders placed on an ordinary day, value: 5000000, unit: orders/day}
+    - {id: items_per_order, label: Items in an average order, value: 3, unit: items}
+    - {id: views_per_order, label: Product page views for each order, value: 150, unit: views}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: cdn_hit, label: Share of page views the CDN answers, value: 95, unit: '%'}
+    - {id: search_share, label: Share of views that are searches, value: 30, unit: '%'}
+    - {id: search_node_qps, label: Queries one search node answers at most, value: 1500, unit: queries/s}
+    - {id: target_util, label: Share of a limit we plan to use, value: 60, unit: '%'}
+    - {id: spare_nodes, label: Spare search nodes for failures, value: 1, unit: nodes}
+    - {id: product_bytes, label: Bytes of one product record, value: 2000, unit: bytes}
+    - {id: retention_years, label: Years an order is kept, value: 7, unit: years}
+    - {id: order_bytes, label: Bytes of one order with its lines and payment, value: 3000, unit: bytes}
+    - {id: cart_ops_per_order, label: Cart changes for each order placed, value: 8, unit: changes}
+    - {id: flash_stock, label: Units of the hot item in a sale, value: 5000, unit: units}
+    - {id: flash_buyers, label: Shoppers who want it in the first minute, value: 500000, unit: shoppers}
+    - {id: flash_window_s, label: Length of that first rush, value: 60, unit: s}
+    - {id: hot_row_rate, label: Updates one stock row takes at most, value: 1000, unit: updates/s}
+    - {id: hold_s, label: How long stock is kept for a checkout, value: 900, unit: s}
+    - {id: pay_timeout_s, label: Longest we wait on one payment call, value: 30, unit: s}
+    - {id: abandon_pct, label: Share of reserved units whose card is declined or never settles, value: 5, unit: '%'}
+    - {id: events_per_order, label: Outbox events written for each order, value: 5, unit: events}
+    - {id: relay_rate, label: Events the relay can publish at most, value: 5000, unit: events/s}
+    - {id: relay_outage_s, label: Longest relay outage we plan for, value: 600, unit: s}
+    - {id: unknown_pct, label: Share of payments whose outcome is unknown after a timeout, value: 0.5, unit: '%'}
+    - {id: dup_pct, label: Share of orders sent twice by a retry or double click, value: 2, unit: '%'}
+    - {id: check_every_s, label: How often the reconciler looks for stuck orders, value: 60, unit: s}
+  formulas:
+    - {id: order_qps, label: Orders per second on average, formula: orders_per_day / DAY, unit: orders/s}
+    - {id: peak_order_qps, label: Orders per second at peak, formula: order_qps * peak_factor, unit: orders/s}
+    - {id: view_qps_peak, label: Page views per second at peak, formula: order_qps * views_per_order * peak_factor, unit: views/s}
+    - {id: origin_view_qps, label: Page views per second that pass the CDN, formula: view_qps_peak * (100 - cdn_hit) / 100, unit: views/s}
+    - {id: search_qps, label: Searches per second at peak, formula: view_qps_peak * search_share / 100, unit: queries/s}
+    - {id: search_nodes, label: Search nodes with headroom and a spare, formula: 'ceil(search_qps / (search_node_qps * target_util / 100)) + spare_nodes', unit: nodes}
+    - {id: catalog_bytes, label: Size of the whole catalog, formula: products * product_bytes, unit: bytes}
+    - {id: orders_kept, label: Orders kept over the retention period, formula: order_qps * YEAR * retention_years, unit: orders}
+    - {id: order_storage, label: Storage for all orders, formula: orders_kept * order_bytes, unit: bytes}
+    - {id: cart_qps, label: Cart changes per second at peak, formula: peak_order_qps * cart_ops_per_order, unit: changes/s}
+    - {id: flash_rate, label: Attempts per second for the hot item, formula: flash_buyers / flash_window_s, unit: attempts/s}
+    - {id: flash_over_row, label: That rate against what one stock row takes, formula: flash_rate / hot_row_rate, unit: x}
+    - {id: sellout_s, label: Seconds to sell every unit at one row's limit, formula: flash_stock / hot_row_rate, unit: s}
+    - {id: told_no, label: Shoppers who cannot get a unit at first, formula: flash_buyers - flash_stock, unit: shoppers}
+    - {id: buckets, label: Stock buckets so each stays under plan, formula: ceil(flash_rate / (hot_row_rate * target_util / 100)), unit: buckets}
+    - {id: bucket_units, label: Units in each bucket, formula: flash_stock / buckets, unit: units}
+    - {id: back_units, label: Reserved units that come back unpaid after the hold, formula: flash_stock * abandon_pct / 100, unit: units}
+    - {id: hold_over_timeout, label: The hold against one payment call, formula: hold_s / pay_timeout_s, unit: x, aside: true}
+    - {id: events_rate, label: Outbox events per second at peak, formula: peak_order_qps * events_per_order, unit: events/s}
+    - {id: backlog, label: Events waiting after the longest relay outage, formula: events_rate * relay_outage_s, unit: events}
+    - {id: catchup_s, label: Seconds for the relay to clear that backlog, formula: backlog / (relay_rate - events_rate), unit: s}
+    - {id: unknown_per_day, label: Payments a day with an unknown outcome, formula: orders_per_day * unknown_pct / 100, unit: payments/day}
+    - {id: per_check, label: Unknown payments found by one reconciler pass on average, formula: unknown_per_day / (DAY / check_every_s), unit: payments}
+    - {id: dup_per_day, label: Orders a day that arrive twice without a key, formula: orders_per_day * dup_pct / 100, unit: orders/day}
+rubric:
+  strong:
+    - Works out the hot item's rate against one stock row and uses the gap to split stock and reserve with an expiry
+    - Gives each order one key that the payment call reuses, so a retry or a lost reply never charges twice
+    - Sets money aside, sells the stock, then takes the money, and says what happens when the outcome is unknown
+    - Writes the order change and the event to send in one transaction, and makes every consumer safe to repeat
+    - Keeps browse and search on a CDN and a search index so they stay up when checkout is slow
+    - Says what each fix still cannot do, with a number or a reason
+  weak:
+    - Reads stock then writes it in two steps, so two buyers can take the last unit
+    - Charges the card and writes the order as two steps with nothing to repair a crash between them
+    - Retries a payment with no key, or treats a timeout as a failure
+    - Sends events after the commit with no record, so a crash loses the shipment
+    - Meets the sale by adding servers while every buyer still ends at one row
+commonMistakes:
+  - Checking stock in one call and decrementing in another, so the last unit is sold twice
+  - Retrying a payment after a timeout with no key, so the card is charged twice
+  - Taking the money before the stock is confirmed, then needing refunds when it is gone
+  - Writing the order and publishing the event as two steps, so a crash ships nothing or ships unpaid
+  - Reserving stock with no end time, so an abandoned checkout keeps units for ever
+  - Sizing search and pages for the average, not for the sale peak
+vocabulary: [idempotency key, saga, outbox, compensation, authorization, capture, void, reconciler, conditional update, reservation, stock bucket, CDN, search index, order state machine, at-least-once]

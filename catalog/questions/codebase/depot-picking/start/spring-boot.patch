@@ -1,0 +1,180 @@
+--- a/README.md
++++ b/README.md
+@@ -90,9 +90,8 @@
+ 
+ ## Fulfilment
+ 
+-Paid orders wait in the picking queue, longest-paid first, each with the shelves its stock is held on. Picking an
+-order takes the held units off those shelves (`onHand` and `reserved` both go down). A picked order is shipped with
+-a carrier and a tracking code.
++Picking a paid order takes its held units off the shelves they are held on (`onHand` and `reserved` both go down).
++A picked order is shipped with a carrier and a tracking code.
+ 
+ ## Returns and refunds
+ 
+@@ -244,16 +243,6 @@
+ or `PAID`.
+ 
+ ### Fulfilment
+-
+-#### `GET /api/picking/queue` (staff)
+-
+-`200` the paid orders, longest-paid first:
+-
+-```json
+-[{"orderId": 8, "number": "D-1008", "customerName": "Tom Weber", "paidAt": "2027-03-12T14:05:00Z",
+-  "picks": [{"lineId": 12, "sku": "KIT-KTL-02", "name": "Kettle, 1.5 litres", "locationCode": "A-01",
+-             "quantity": 1}]}]
+-```
+ 
+ #### `POST /api/orders/{id}/pick` (staff)
+ 
+--- a/src/main/java/com/example/depot/controller/FulfilmentController.java
++++ b/src/main/java/com/example/depot/controller/FulfilmentController.java
+@@ -1,8 +1,5 @@
+ package com.example.depot.controller;
+ 
+-import java.util.List;
+-
+-import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+@@ -10,7 +7,6 @@
+ import org.springframework.web.bind.annotation.RestController;
+ 
+ import com.example.depot.dto.OrderDtos.OrderResponse;
+-import com.example.depot.dto.OrderDtos.PickTicket;
+ import com.example.depot.dto.OrderDtos.ShipRequest;
+ import com.example.depot.service.FulfilmentService;
+ 
+@@ -27,11 +23,6 @@
+         this.fulfilmentService = fulfilmentService;
+     }
+ 
+-    @GetMapping("/picking/queue")
+-    public List<PickTicket> queue() {
+-        return fulfilmentService.queue();
+-    }
+-
+     @PostMapping("/orders/{id}/pick")
+     public OrderResponse pick(@PathVariable Long id) {
+         return fulfilmentService.pick(id);
+@@ -39,6 +30,6 @@
+ 
+     @PostMapping("/orders/{id}/ship")
+     public OrderResponse ship(@PathVariable Long id, @Valid @RequestBody ShipRequest request) {
+-        return fulfilmentService.ship(id, request);
++        return fulfilmentService.ship(id, request.trackingCode(), request.carrier());
+     }
+ }
+--- a/src/main/java/com/example/depot/dto/OrderDtos.java
++++ b/src/main/java/com/example/depot/dto/OrderDtos.java
+@@ -40,7 +40,7 @@
+ 
+     public record ShipRequest(
+             @NotBlank @Size(max = 40) String carrier,
+-            @NotBlank @Size(max = 64) String trackingCode) {
++            @Size(max = 64) String trackingCode) {
+     }
+ 
+     public record LineResponse(Long id, Long productId, String sku, String name, int quantity, int unitPriceCents,
+@@ -61,10 +61,4 @@
+             int itemCount, int totalCents, List<SummaryLine> lines) {
+     }
+ 
+-    public record Pick(Long lineId, String sku, String name, String locationCode, int quantity) {
+-    }
+-
+-    /** What a picker takes from which shelf for one paid order. */
+-    public record PickTicket(Long orderId, String number, String customerName, Instant paidAt, List<Pick> picks) {
+-    }
+ }
+--- a/src/main/java/com/example/depot/model/Stock.java
++++ b/src/main/java/com/example/depot/model/Stock.java
+@@ -79,10 +79,9 @@
+         reserved = Math.max(0, reserved - quantity);
+     }
+ 
+-    /** The goods leave the shelf: they were reserved, and now they are gone. */
++    /** A picker takes units of an order off this shelf. */
+     public void pick(int quantity) {
+         onHand -= quantity;
+-        reserved -= quantity;
+     }
+ 
+     public void adjust(int delta) {
+--- a/src/main/java/com/example/depot/repository/OrderRepository.java
++++ b/src/main/java/com/example/depot/repository/OrderRepository.java
+@@ -29,10 +29,6 @@
+     @EntityGraph(attributePaths = "customer")
+     Page<Order> findByCustomerId(Long customerId, Pageable pageable);
+ 
+-    /** Paid orders waiting to be picked, the longest-waiting first. */
+-    @EntityGraph(attributePaths = "customer")
+-    List<Order> findByStatusOrderByPaidAtAscIdAsc(OrderStatus status);
+-
+     List<Order> findByStatus(OrderStatus status);
+ 
+     interface Sales {
+--- a/src/main/java/com/example/depot/service/FulfilmentService.java
++++ b/src/main/java/com/example/depot/service/FulfilmentService.java
+@@ -2,16 +2,11 @@
+ 
+ import java.time.Clock;
+ import java.util.List;
+-import java.util.Map;
+-import java.util.stream.Collectors;
+ 
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ import com.example.depot.dto.OrderDtos.OrderResponse;
+-import com.example.depot.dto.OrderDtos.Pick;
+-import com.example.depot.dto.OrderDtos.PickTicket;
+-import com.example.depot.dto.OrderDtos.ShipRequest;
+ import com.example.depot.exception.ApiException;
+ import com.example.depot.model.Order;
+ import com.example.depot.model.OrderStatus;
+@@ -44,25 +39,6 @@
+         this.clock = clock;
+     }
+ 
+-    /** Paid orders, the longest-waiting first, each with the shelves to pick from. */
+-    @Transactional(readOnly = true)
+-    public List<PickTicket> queue() {
+-        List<Order> paid = orders.findByStatusOrderByPaidAtAscIdAsc(OrderStatus.PAID);
+-        if (paid.isEmpty()) {
+-            return List.of();
+-        }
+-        Map<Long, List<Reservation>> held = reservations.findActiveForOrders(paid.stream().map(Order::getId).toList())
+-                .stream().collect(Collectors.groupingBy(r -> r.getOrderLine().getOrder().getId()));
+-        return paid.stream()
+-                .map(o -> new PickTicket(o.getId(), o.getNumber(), o.getCustomer().getFullName(), o.getPaidAt(),
+-                        held.getOrDefault(o.getId(), List.of()).stream()
+-                                .map(r -> new Pick(r.getOrderLine().getId(), r.getOrderLine().getProduct().getSku(),
+-                                        r.getOrderLine().getProduct().getName(), r.getStock().getLocation().getCode(),
+-                                        r.getQuantity()))
+-                                .toList()))
+-                .toList();
+-    }
+-
+     /** Takes a paid order's goods off their shelves. */
+     @Transactional
+     public OrderResponse pick(Long id) {
+@@ -77,13 +53,13 @@
+     }
+ 
+     @Transactional
+-    public OrderResponse ship(Long id, ShipRequest request) {
++    public OrderResponse ship(Long id, String carrier, String trackingCode) {
+         Order order = orderService.find(id);
+         if (order.getStatus() != OrderStatus.PICKED) {
+             throw ApiException.conflict("order " + order.getNumber() + " is " + order.getStatus()
+                     + "; only a picked order can be shipped");
+         }
+-        order.markShipped(clock.instant(), request.carrier().trim(), request.trackingCode().trim());
++        order.markShipped(clock.instant(), carrier.trim(), trackingCode.trim());
+         return mapper.toResponse(order);
+     }
+ }

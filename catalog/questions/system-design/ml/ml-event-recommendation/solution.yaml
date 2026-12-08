@@ -1,0 +1,64 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: dau, label: People who open the app on a usual day, value: 4000000, unit: people}
+    - {id: requests_per_user, label: Lists asked for per person per day, value: 3, unit: lists}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: new_events_per_day, label: Events listed per day, value: 60000, unit: events/day}
+    - {id: event_life_days, label: Days an event stays open for recommendation, value: 14, unit: days}
+    - {id: reach_pct, label: Live events within one person's reach and dates, value: 2, unit: '%'}
+    - {id: ranked_per_request, label: Candidates the ranking model scores per list, value: 300, unit: candidates}
+    - {id: shown_per_request, label: Events shown per list, value: 10, unit: events}
+    - {id: buy_pct, label: Shown events that get a ticket or an RSVP, value: 0.3, unit: '%'}
+    - {id: show_up_pct, label: Ticket holders who attend, value: 80, unit: '%'}
+    - {id: avg_lead_days, label: Days from purchase to the event, value: 10, unit: days}
+    - {id: example_bytes, label: Bytes per logged example with its features, value: 1500, unit: bytes}
+    - {id: model_us, label: Core time to score one candidate, value: 300, unit: µs}
+    - {id: rank_budget_ms, label: Time one list gives to ranking, value: 100, unit: ms}
+    - {id: latency_budget, label: Time allowed for one list, value: 250, unit: ms}
+    - {id: no_history_pct, label: People who open with no event attended yet, value: 35, unit: '%'}
+    - {id: explore_pct, label: Lists with one randomized slot, value: 3, unit: '%'}
+    - {id: test_pct, label: People in each arm of an experiment, value: 5, unit: '%'}
+    - {id: experiment_days, label: Days an experiment runs, value: 21, unit: days}
+    - {id: negative_ratio, label: Sampled shown-not-bought examples per positive, value: 20, unit: per positive}
+    - {id: seat_age_s, label: Longest age allowed for a seats-left count, value: 30, unit: s}
+  formulas:
+    - {id: rec_qps, label: Lists asked for per second, formula: 'dau * requests_per_user / DAY', unit: lists/s}
+    - {id: peak_rec_qps, label: Lists asked for per second at peak, formula: 'rec_qps * peak_factor', unit: lists/s}
+    - {id: live_events, label: Events open at any time, formula: 'new_events_per_day * event_life_days', unit: events}
+    - {id: reachable_events, label: Events within one person's reach, formula: 'live_events * reach_pct / 100', unit: events}
+    - {id: library_ratio, label: Reachable events over what the ranker sees, formula: 'reachable_events / ranked_per_request', unit: to one}
+    - {id: impressions_per_day, label: Events shown per day, formula: 'dau * requests_per_user * shown_per_request', unit: impressions/day}
+    - {id: buys_per_day, label: Tickets or RSVPs per day, formula: 'impressions_per_day * buy_pct / 100', unit: buys/day}
+    - {id: attendees_per_day, label: People attending per day, formula: 'buys_per_day * show_up_pct / 100', unit: people/day}
+    - {id: tickets_pending, label: Tickets bought and still waiting for their event, formula: 'buys_per_day * avg_lead_days', unit: tickets}
+    - {id: buys_per_event_life, label: Purchases an average event gets in its whole life, formula: 'buys_per_day * event_life_days / live_events', unit: buys/event}
+    - {id: score_all_core_s, label: Core time to score every reachable event for one list, formula: 'reachable_events * model_us / 1000000', unit: core-s}
+    - {id: score_staged_core_s, label: Core time to score the candidates for one list, formula: 'ranked_per_request * model_us / 1000000', unit: core-s}
+    - {id: cores_all_at_peak, label: Cores to score everything at peak, formula: 'peak_rec_qps * score_all_core_s', unit: cores}
+    - {id: cores_staged_at_peak, label: Cores to score the candidates at peak, formula: 'peak_rec_qps * score_staged_core_s', unit: cores}
+    - {id: parallel_cores_all, label: Cores one list would need to score everything in its ranking time, formula: 'score_all_core_s * 1000 / rank_budget_ms', unit: cores}
+    - {id: people_no_history, label: People with no attended event on a usual day, formula: 'dau * no_history_pct / 100', unit: people}
+    - {id: explore_lists_per_day, label: Lists with a randomized slot per day, formula: 'dau * requests_per_user * explore_pct / 100', unit: lists/day}
+    - {id: arm_buys, label: Tickets or RSVPs in one arm over an experiment, formula: 'buys_per_day * test_pct / 100 * experiment_days', unit: buys}
+    - {id: training_rows_per_day, label: Training rows a day with sampled negatives, formula: 'buys_per_day + buys_per_day * negative_ratio', unit: rows/day}
+    - {id: training_bytes_per_day, label: Logged training examples per day, formula: 'training_rows_per_day * example_bytes', unit: bytes}
+rubric:
+  strong:
+    - Turns more attended events into a label that rewards going, not clicking, and splits it into a fast buy part and a slow attend part
+    - Filters by place and date before any model, then retrieves from what describes an event, since an event has almost no history of its own
+    - Logs the features the ranker served and builds examples from them, and treats what the old feed showed as a bias to correct
+    - Works out why scoring every reachable event is too costly and how many candidates the ranker can afford
+    - Plans for new people and new events, and runs an experiment by person long enough for the event date to pass
+  weak:
+    - Optimizes clicks and never asks what the business wants to move
+    - Learns an embedding per event id, though each event lives a few days
+    - Recommends events too far away or already past or sold out
+    - Calls it done once an offline metric on shuffled rows goes up
+commonMistakes:
+  - Using clicks as the label, which rewards striking posters and far-off events
+  - Learning from event ids when each event gets a handful of purchases before it is gone
+  - Ranking before filtering by distance, date and seats, so most of the work is wasted
+  - Waiting for every attendance to be final before training anything, instead of training the buy part first
+  - Holding out random rows rather than whole events, so the model sees a near copy of the test event in training
+vocabulary: [candidate retrieval, embedding, content features, geo filter, ranking, multi-task model, re-ranking, label delay, position bias, selection bias, exploration, feature store, training-serving skew, cold start, A/B test, guardrail metric]

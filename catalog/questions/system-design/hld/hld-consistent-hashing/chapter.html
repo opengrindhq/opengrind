@@ -1,0 +1,245 @@
+<section step="1">
+<p>This question is about one small piece of code that many services run: given a key and the current set of cache servers, say which servers hold it. It sounds like one line, hash the key and pick a server. The hard parts are what that line does when the set changes. Every caller must give the same answer, a change must move only a few keys, no server may get far more than its share, and the whole thing must behave the same way in every language and every run. A weak answer stops at the hash. A strong one can say how many keys move, how callers agree on the set, and how you would prove it works.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many lookups, and from how many places?</p><p><b>Interviewer:</b> About {{lookups}} at peak, from about {{clients}} running services. Every cache request starts with one.</p></div>
+<div class="talk"><p><b>You:</b> How many servers, and how often does that change?</p><p><b>Interviewer:</b> About {{servers}} today. We add {{batch}} or so at the start of a busy hour and remove them after it. A server also dies now and then.</p></div>
+<div class="talk"><p><b>You:</b> Are the servers all the same size?</p><p><b>Interviewer:</b> Mostly, but newer ones have twice the memory.</p></div>
+<div class="talk"><p><b>You:</b> What happens to a key that lands on a server that doesn't have it?</p><p><b>Interviewer:</b> It's a miss, and the caller reads the database. The database has only about {{db_spare}} to spare.</p></div>
+<div class="talk"><p><b>You:</b> Does this component copy data between servers?</p><p><b>Interviewer:</b> No. The cache layer stores and copies values. You decide where each key belongs, and tell the cache layer when that changes.</p></div>
+
+<h3>What we will build</h3>
+<p>A placement component: a library inside every caller, and a small service that owns the list of servers. It must do four things:</p>
+<ul>
+<li>Map a key to its owner and to a few more servers for copies, the same answer in every caller.</li>
+<li>Let servers join, drain and die, moving only the keys that must move.</li>
+<li>Give each server a share of keys in line with its size.</li>
+<li>Explain any answer it gives, so a wrong one can be traced.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> A lookup is a calculation in memory, well under a microsecond, with no network call.</li>
+<li><b>Stable.</b> When one server joins or leaves, about one key in a hundred and one moves, not nearly all of them.</li>
+<li><b>Agreed.</b> All callers converge on one list within seconds, and are never left half way between two.</li>
+<li><b>Predictable.</b> The same key, list and code version give the same servers, in every language, on every run.</li>
+</ul>
+<p>We leave out storing values, copying them, eviction and expiry. Those belong to the cache layer. We also leave out keeping requests even when one key is very popular: placement decides where a key lives, not how often it is asked for, and we will say what the layer above must do about it.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few about machines and the database.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The lookup itself is cheap, and that settles where it runs. The ring has {{ring_points}} in all, which takes {{ring_bytes}} in each caller and needs {{search_steps}} to search. All lookups together take about {{fleet_cores}} across the whole fleet. A network call to a lookup service would cost more than the lookup by a factor of thousands, so the lookup runs in the caller.</p>
+<p>The cost that matters is the misses a change causes. When a server joins with nothing warm, the keys it takes over are read at {{moved_reads}}, and the first read of each moved key misses. That is {{cold_over_spare}} the spare reads of the database at the start. The burst fades as moved keys fill: one moved key is read on average every {{key_gap}}, so most of it is over in a few minutes, well inside the window, and popular keys fill within seconds. When {{batch}} join together they take {{batch_keys}}, read at {{batch_reads}}. When a server dies, the reads it was answering, {{lost_reads}}, have nowhere to go but the database. {{fig:load}} draws these against what the database can absorb.</p>
+<figure data-figure="load"></figure>
+<p>So even the best placement, moving the fewest keys possible, can't simply switch. Every change needs a way to fill moved keys from somewhere other than the database, and every failure needs a copy. That shapes the rest of the design. With keys spread by remainder of the server count, one server joining would move {{moved_mod}} of keys, and nearly all of {{lookups}} would miss at once, which is the cache gone.</p>
+<p>The list of servers is small: {{snapshot_bytes}}. Even if every caller fetches a whole new list on each change, that is {{fanout_bytes}} in all, so there is no reason to send small edits instead.</p>
+
+<h3>The API</h3>
+<p>The library has three calls. Callers use the first on every request. The other two are for the cache layer and for people.</p>
+<pre><code>locate(key, copies)
+  returns: list number, servers in order (the owner first),
+           and the old owner if the key moved recently</code></pre>
+<p class="note">The servers are always different machines, and on different racks when there are enough racks. A caller tries them in the order given and never invents one.</p>
+<pre><code>changed(from_list, to_list)
+  returns: the arcs of the ring whose owner changed, with old and new owners</code></pre>
+<p class="note">The cache layer uses it to warm or copy the keys of those arcs. It needs no key list: the arcs are ranges of hash values.</p>
+<pre><code>explain(key)
+  returns: the key's bytes, its place, the places chosen and why, and the list number</code></pre>
+<p class="note">For tracing a wrong answer. It returns a hash of the key's bytes, not the key, so logs never hold customer data.</p>
+<p>The membership service has its own calls, used by servers and by the health checker: join, leave, and report a server down. Nobody else changes the list.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the three things the component works from. <code>members</code> is the truth: every server's name, address, rack, weight and state. The name is what gets hashed, so it never changes, even when a server moves to a new address. <code>published_lists</code> is how the truth reaches callers: a whole file for each change, numbered, with a format version and a checksum. <code>ring_places</code> lives only in each caller's memory. The library builds it from a list, one row for each place a server takes, sorted, so a lookup is a binary search.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the calling service. Before every cache request, it asks the placement library inside it for the key's servers, then talks to those servers directly. The library has the ring in memory, so that costs no network call. The membership service is the one place that decides who is in the list. It writes each new list to a store of static files, and every library fetches from there, so a thousand callers checking for news cost the service nothing. Servers ask to join or leave. The health checker probes every server and reports one that stops answering. The membership service is on no request's path: if it stops, nothing changes, and callers keep using the last list they have.</p>
+<figure data-figure="diagram"></figure>
+<p>Where the lookup runs is the first real choice, and {{fig:where}} compares the three answers.</p>
+<figure id="where"><table class="compare">
+<thead><tr><th>A lookup service</th><th>A proxy in front of the cache</th><th class="picked">A library in each caller<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One answer, in one place</li><li>Easy to change the rules</li></ul></td><td><ul><li>Callers need no library</li><li>One place to change routing</li></ul></td><td class="picked"><ul><li>No extra hop</li><li>Nothing extra to run at {{lookups}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A network call before every request</li><li>A service that must survive {{lookups}}</li></ul></td><td><ul><li>An extra hop on every request</li><li>A second fleet sized for the peak</li></ul></td><td class="picked"><ul><li>A library in every language, which must agree exactly</li><li>Callers can briefly hold different lists</li></ul></td></tr>
+</tbody></table><figcaption>Three places to turn a key into its servers</figcaption></figure>
+<p>The library is the cheapest by far, and its two costs are the subjects of two deep dives: callers on different lists, and libraries in different languages that must agree to the bit.</p>
+
+<h3>Finding the servers for one key</h3>
+<p>{{fig:lookup}} is the path that runs {{lookups}}. Steps 2 and 3 happen in memory. Step 4 returns servers in order, and the caller keeps to that order: if the owner times out, it tries the next one in the answer, never a server of its own choosing. That keeps every caller's fallback the same, so a copy is always where a caller looks for it.</p>
+<figure data-figure="lookup"></figure>
+
+<h3>A server joins</h3>
+<p>{{fig:change}} is the other path, the one that runs a few times a day. Two rules make it safe. A list is never edited: each change is a new file with the next number, so a caller holds either the old list or the new one, never a mix. And a library swaps lists in one step, after it has checked and built the new one off the request thread. Step 9 is the part that protects the database: for a while after a change, a key that moved also carries its old owner.</p>
+<figure data-figure="change"></figure>
+<h3>A server dies</h3>
+<p>{{fig:dies}} shows the change nobody plans. Callers don't wait for it: a request to the dead owner times out, and the caller tries the next server of the same answer, the first copy, which already holds the key. The health checker reports the server only after three missed probes in a row from at least two places. The next list then makes the first copy the owner, so it confirms what callers are already doing. Why the first copy is always the next owner is in the deep dive on copies.</p>
+<figure data-figure="dies"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Placing keys so a change moves few of them. Keeping the share of each server fair. Choosing the copies. Changing the list without a burst of misses or callers that disagree. And making all of it predictable enough to test.</p>
+
+<h3>Placing keys so a change moves few</h3>
+<p>The obvious placement takes the hash of the key and the remainder by the number of servers. It spreads keys evenly and costs one division. But a key keeps its server only if its remainder is the same by {{servers}} and by one more, which almost no key's is: {{moved_mod}} of keys move. The problem is that every key's answer depends on the count, so changing the count changes every answer.</p>
+<p>A ring fixes that by making each key's answer depend only on its neighbours. Hash servers and keys into the same range of numbers, and think of the range as a circle. A key belongs to the first server place at or after its own, wrapping past the top to the start. {{fig:ring}} shows a small ring, with the first four hex digits of each place. The real hash has sixty-four bits, but the rule is the same.</p>
+<figure data-figure="ring"></figure>
+<p>When cache-d joins, it takes the arc just before its place, and only from the server that owned that arc. Every other key keeps its owner, because its next place hasn't changed. With {{servers}}, a new server of the same size takes about {{moved_ring}} of keys, {{moved_keys}} in all. We checked this with a million keys and {{servers}} of our own: adding one moved a share very close to that, and every moved key went to the new server. Leaving works the same way in reverse: a server's arcs pass to the places after them.</p>
+<p>There are two other ways to get the same small movement, and {{fig:placement}} compares them.</p>
+<figure id="placement"><table class="compare">
+<thead><tr><th></th><th>Remainder by count</th><th>Score every server</th><th class="picked">Ring of places<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Keys moved when one joins</b></td><td class="bad">{{moved_mod}}</td><td class="good">{{moved_ring}}</td><td class="picked good">{{moved_ring}}</td></tr>
+<tr><td><b>Work for one lookup</b></td><td class="good">One hash</td><td class="bad">A hash for each of {{servers}}</td><td class="picked good">One hash and {{search_steps}}</td></tr>
+<tr><td><b>Servers of different sizes</b></td><td class="bad">No</td><td class="good">A weight in the score</td><td class="picked good">More places</td></tr>
+<tr><td><b>Copies</b></td><td>The next numbers</td><td class="good">The next best scores</td><td class="picked good">The next servers clockwise</td></tr>
+<tr><td><b>Memory in each caller</b></td><td class="good">None</td><td class="good">The list of servers</td><td class="picked">{{ring_bytes}}</td></tr>
+</tbody></table><figcaption>Three ways to give each key an owner</figcaption></figure>
+<p>Scoring every server, where each key goes to the server with the highest hash of key and server together, moves just as few keys and needs no ring. It is a good choice for a handful of servers. At {{servers}}, it hashes once for every server on every lookup: {{scoring_hashes}} across the fleet, against one hash a lookup for the ring, and the ring's memory is tiny. Two more kinds exist. A numbered-bucket method needs no table at all, but it can only add or remove the last server, so a dead server in the middle can't simply leave. And a table of fixed slots, each assigned to a server, moves exactly the slots you choose, but the table is one more thing to store, publish and keep in step. <b>We choose the ring.</b> It is the cheapest lookup at this size, and its arcs make it easy to say which keys a change moved, which the cache layer needs.</p>
+<div class="talk"><p><b>Interviewer:</b> If the ring only moves {{moved_ring}}, why does a join still hurt the database?</p><p><b>You:</b> Because that small share is still {{moved_keys}}, read at {{moved_reads}}, against {{db_spare}} to spare. Placement keeps the move small. Something else has to keep it warm, which is the fourth deep dive.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two places hash to the same number.</b> Very unlikely at sixty-four bits, but it can happen in principle. Break the tie by server name, in every language, so the order is the same everywhere.</li>
+<li><b>A server's name changes.</b> Its places all move, so all its keys move. The name hashed is a name that never changes, never an address.</li>
+</ul>
+
+<h3>Keeping each server's share fair</h3>
+<p>With one place per server, the arcs between places are random, and random arcs are very uneven. {{fig:balance}} shows four servers with one place each, from our own hash: one owns more than two thirds of the ring and another under a twentieth. With {{servers}} and one place each, we measured the busiest server at about six times its fair share.</p>
+<figure data-figure="balance"></figure>
+<p>The fix is many places per server, as {{fig:many-places}} draws: the same four servers, each with its places spread round the ring. Each server's share is then the sum of many small random arcs, and sums of many random parts are close to their average: the typical gap from a fair share shrinks as one over the square root of the places, about {{spread_pct}} at {{points_per_server}}. With {{servers}} and {{points_per_server}} each we measured the busiest server at about one and a sixth times its fair share. Many places do a second job too: when a server leaves, its arcs pass to many different servers instead of all to one neighbour, so no one server inherits all its load.</p>
+<figure data-figure="many-places"></figure>
+<p>Weights fall out of the same idea. A server with twice the memory gets twice the places, and so about twice the keys, which we also measured. The weight is in the list, so every caller agrees on it.</p>
+<figure id="balance-options"><table class="compare">
+<thead><tr><th></th><th>One place each</th><th class="picked">{{points_per_server}} each, times weight<span>chosen</span></th><th>Thousands each</th></tr></thead>
+<tbody>
+<tr><td><b>Busiest server, against a fair share</b></td><td class="bad">About six times</td><td class="picked good">About one and a sixth times</td><td class="good">Nearly even</td></tr>
+<tr><td><b>Memory in each caller</b></td><td class="good">Tiny</td><td class="picked good">{{ring_bytes}}</td><td>Megabytes</td></tr>
+<tr><td><b>Who inherits a leaving server's keys</b></td><td class="bad">One neighbour</td><td class="picked good">Most of the fleet</td><td class="good">The whole fleet</td></tr>
+<tr><td><b>Time to build a new ring</b></td><td class="good">None</td><td class="picked good">Milliseconds</td><td>Longer, on every change</td></tr>
+</tbody></table><figcaption>How many places each server takes</figcaption></figure>
+<p>{{fig:balance-options}} compares the counts. <b>We choose {{points_per_server}} for a server of weight one.</b> It brings the busiest server close to a fair share, the ring stays small, and the list of servers is all a caller needs to rebuild it.</p>
+<p>A fair share of keys is still not a fair share of requests. The next deep dive comes back to that once copies are in place.</p>
+<div class="talk"><p><b>Interviewer:</b> One server has plenty of memory but a slow processor. What weight do you give it?</p><p><b>You:</b> One weight can only follow one resource. Weight it for whichever runs out first, usually requests, and watch both. If the fleet really mixes machines that differ in different ways, I would group them, rather than try to make one number say two things.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A weight change moves keys.</b> Doubling a weight adds places, so it moves keys like a join does. It goes through the same change path, not straight into the list.</li>
+<li><b>Even arcs, uneven keys.</b> If many keys share a prefix that the hash treats badly, arcs are even but keys are not. A good hash makes this vanish, and the tests in the last deep dive check it.</li>
+</ul>
+
+<h3>Choosing the copies</h3>
+<p>The cache layer keeps each key on {{copies}}, so a dead server doesn't send {{lost_reads}} to the database. Placement says which. The natural choice is the next places clockwise after the owner. But with many places per server, the next place often belongs to the same server, and a copy on the same machine is no copy. {{fig:copies}} shows the walk: keep going clockwise and skip any place whose server is already chosen.</p>
+<figure data-figure="copies"></figure>
+<p>The first copy has one property worth more than any other. When the owner dies and the next list removes its places, the key's new owner is the next distinct server clockwise, whatever its rack. So the first copy is always exactly that server, with no rack rule applied to it. It is then already where the new list will send readers, and a failure needs no copying before it is safe: callers fail over to the first copy at once, on their own, and the new list confirms what they are already doing. If the rack rule also chose the first copy, about a third of keys would skip to a server on another rack, and their new owner would be a server that never held them.</p>
+<figure id="copy-options"><table class="compare">
+<thead><tr><th>The next places clockwise</th><th>A second, separate ring</th><th class="picked">The next distinct servers clockwise<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest</li></ul></td><td><ul><li>Copies independent of owners</li></ul></td><td class="picked"><ul><li>The first copy is the next owner</li><li>Copies on different machines, the second on another rack</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Often the same server twice</li></ul></td><td><ul><li>A copy can land on the owner</li><li>The next owner holds no copy</li></ul></td><td class="picked"><ul><li>A walk that skips, a little longer</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose the servers that hold copies</figcaption></figure>
+<p>{{fig:copy-options}} compares them. <b>We choose the next distinct servers clockwise, with racks only from the second copy.</b> The first copy is the next server not already chosen, whatever its rack. From the second copy on, while racks remain unused, the walk also skips a server on a rack already chosen. So the owner and its first copy may share a rack, but the second copy never does, and a rack that loses power can't take every copy of a key.</p>
+<div class="talk"><p><b>Interviewer:</b> The owner is alive but slow. Do callers fail over?</p><p><b>You:</b> Each caller gives up on a server after a few times a normal reply's time and tries the next server in the answer, so a slow owner costs one timeout per request, not an outage. The health checker reports a server only after three missed probes in a row from at least two places, so one slow moment doesn't change the list for everyone.</p></div>
+<p>Copies also bring back the question the last deep dive left open: requests that aren't even. One key can be read at {{hot_key_reads}}. No placement fixes that, since the key has to live somewhere. What counts is not what a server can serve but what it has spare: at average load a server has {{server_spare}} left. Even across all {{copies}} the key is {{hot_over_copies}} their spare, so three copies are not enough; it would take the spare of {{hot_servers}}. So the cache layer does one of two things for a key it sees running hot. Each caller keeps the key in its own memory for {{local_s}}, so the servers see about {{hot_after_local}} for it, one read per caller each time it refreshes. Or it puts extra read copies of that key on more servers, the next ones along the same walk. The first is simpler and is our default; the second is for keys that may not be even a second stale.</p>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The owner and its first copy die together,</b> perhaps because they share a rack. The second copy, on another rack, still has the key, and callers read it next. The next list may make some other server the owner, which starts cold, so the cache layer copies those keys to it from the second copy. Only keys whose three servers were all lost miss.</li>
+<li><b>A copy is gone after a death.</b> The dead server's keys have two copies until the cache layer copies them to their new third server. It finds which arcs need that from <code>changed</code>, and copies at a capped rate so repair never competes with reads.</li>
+<li><b>Fewer racks than copies.</b> The walk then allows a rack twice, and says so in its explanation, so it shows on a dashboard instead of silently.</li>
+</ul>
+
+<h3>Changing the list without a burst of misses</h3>
+<p>Two things go wrong when the list changes. Callers don't all switch at the same moment, so for a few seconds some send a moved key to its old owner and some to its new one. And a moved key's new owner has never seen it, so its first reads miss: at {{moved_reads}} for one server, against {{db_spare}} spare. The first is about agreement, the second about warmth.</p>
+<p>Agreement comes from the shape of the list. Each list is whole, numbered and checked, and a library only moves to a higher number. A library that missed several lists fetches the newest one whole, never a chain of edits it might have half applied. A list that fails its checksum or has an unknown format is thrown away, and the library keeps the one it has. So at any moment a caller holds one complete list. Libraries check for a new list every five seconds, so callers that are running normally differ by at most the changes published in the last five seconds, usually one. A caller paused for longer can be several lists behind, which is why it reports its list number.</p>
+<p>Warmth comes from the old owner, which still has the value. For a while after a change, {{window_s}} at most, <code>locate</code> also returns a moved key's old owner. {{fig:moved}} shows the first read of a key after it moved: the new owner misses, the caller asks the old owner, and puts the value on the new owner. After that it is an ordinary hit. A caller still on the old list goes to the old owner directly, which still holds the key, so both lists give a correct read.</p>
+<p>Writes need the same care as reads, or the window lets an old value win. During the window the old owner stays where writes land: a set or a delete goes to the old owner, and the new owner gets only a delete of that key. The new owner gains a value only by a fill copied from the old owner, an add-if-absent that carries the value's version, and a delete leaves a marker with its version for the window. A server refuses a version older than the one it holds or has marked deleted, so a fill still in flight can never bring back a value that was changed or deleted meanwhile.</p>
+<p>That rule only holds if every writer knows the new owner exists. A caller still on the old list doesn't, so its writes would reach the old owner alone while new-list callers read the new one. So a join takes two lists. The first names the new server as joining: callers start sending it those deletes, but still read the old owner. Only when every caller reports holding that list does the membership service publish the second, which makes the new server the owner. By the time anyone reads the new owner, no caller writes to the old one alone.</p>
+<p>A second change can land inside the window, such as a join and then a death ten minutes apart. So the library keeps every list it has used from at least {{window_s}} ago, and for a key compares the owner on each of them. A key may then have more than one old owner, and the caller tries them newest first. A batch of servers is one list and one change, so adding {{batch}} counts once.</p>
+<figure data-figure="moved"></figure>
+<p>The cost lands on the old owners, not the database. When {{batch}} join at once, the moved keys are read at {{batch_reads}}, which spread over the old servers is {{fallback_per_server}} extra each, small against {{server_spare}} spare. Copying all {{batch_keys}} once, in the worst case, is at most {{batch_refill}} across the fleet during the window. A planned removal is the same in reverse: the leaving server is marked draining, it is the old owner for {{window_s}}, and only then is it gone.</p>
+<figure id="change-options"><table class="compare">
+<thead><tr><th>Switch at once</th><th>Add places in steps</th><th class="picked">Read the old owner on a miss<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Needs nothing from the cache layer</li><li>Each step moves a small share</li></ul></td><td class="picked"><ul><li>The database sees almost no extra reads</li><li>A batch costs the same as one</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{moved_reads}} of misses, {{cold_over_spare}} the spare</li></ul></td><td><ul><li>{{ramp_steps}} for one server, longer for a batch</li><li>Each step still misses</li></ul></td><td class="picked"><ul><li>Two reads for a moved key's first miss</li><li>Needs the old owner alive</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to move keys to a new owner</figcaption></figure>
+<p>{{fig:change-options}} compares them. <b>We choose reading the old owner on a miss, for planned joins and removals.</b> Adding places in steps is kept for one case: when no old owner can be read, such as after an outage. A failure is different from both: the old owner is gone, so it is the copies, not the old owner, that keep the reads off the database.</p>
+<p>The list itself needs guarding, since one bad list moves keys for every caller at once. The membership service refuses to publish a list that would move more than a set share of keys, set a little above the largest planned batch, unless an operator forces it. A rollback never goes back to an old number, since libraries only move up: it publishes the old list's contents under the next number, and that change moves keys back through the same window as any other. The membership service has one writer at a time, chosen by a lease, with a standby that takes over. A new number is written only if the one before it is still the latest, so two writers can never publish the same number with different contents.</p>
+<div class="talk"><p><b>Interviewer:</b> A caller deletes a key on its new owner while another caller, still on the old list, reads it from the old owner. What does it see?</p><p><b>You:</b> The old value, until it switches. So during the window, the cache layer sends deletes to both the new and the old owner. Placement makes that possible by returning both, and the window is bounded, so it ends.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The membership service is down.</b> No new lists, so no joins or planned removals, and a dead server stays on the list. Callers keep routing on the last list, and fail over to copies on their own when a server dies. It can be down for an hour without harm to reads, though a dead server's keys run on two copies meanwhile.</li>
+<li><b>A server flaps.</b> Up, down, up again, and each change moves keys. Require a server to pass its checks for a full minute before it joins, and three missed probes before it is reported down.</li>
+<li><b>A caller stops updating.</b> Its list grows old while everyone else moves on. Each library reports the number of the list it holds, and an old one raises an alarm. A caller that never reports the joining list also holds the join back; after a bound an operator takes that caller out of service, or forces the list and accepts that its writes can leave a stale value on the new owner until the value expires.</li>
+</ul>
+
+<h3>Making it predictable enough to test</h3>
+<p>A placement that two callers compute differently fails quietly. Nothing errors: the two callers just store and read the same key on different servers, so the hit rate sags and a delete misses a copy. {{fig:encoding}} shows the commonest way it happens. Two services build the same key, one writes it as UTF-8 text and the other as UTF-16, and the bytes hashed differ.</p>
+<figure data-figure="encoding"></figure>
+<p>Everything a lookup depends on must be pinned. The bytes of a key: its kind, a colon and its id, as UTF-8 text, with ids written in plain decimal. The hash: one named 64-bit function with a fixed seed, never a language's built-in string hash, which differs between languages and in some languages between runs. The places: the server's name, a separator and the place number, hashed the same way. And ties, broken by server name. All of it carries the list's format number, so a change to any rule is a new format that every library must know before it reads such a list.</p>
+<p>We choose to write these rules down once and check every library against the same file of fixed keys, rather than let each library prove itself with tests of its own. Two callers that disagree raise no error anywhere, so only a test that both of them must pass can catch it, and it catches it at build time, before a single key lands on the wrong server.</p>
+<p>Then it can be tested like a function, which it is. {{fig:tests}} lists the tests and what each one catches.</p>
+<figure id="tests"><table class="compare">
+<thead><tr><th>Test</th><th>What it checks</th><th>What it catches</th></tr></thead>
+<tbody>
+<tr><td>Fixed keys, in every language</td><td>A shared file of keys, their places and their servers on a fixed list. Every library must match it exactly</td><td>A wrong encoding, a different hash, a wrong tie order</td></tr>
+<tr><td>Edges of the ring</td><td>A key past the last place, a key equal to a place, one server, no servers</td><td>Wrapping and boundary mistakes</td></tr>
+<tr><td>Copies</td><td>Every answer has distinct servers, and different racks where racks allow</td><td>A server chosen twice</td></tr>
+<tr><td>Movement</td><td>A million random keys before and after one join. The share moved is close to {{moved_ring}}, and every moved key went to the new server</td><td>A placement that depends on the count</td></tr>
+<tr><td>Balance and weight</td><td>Shares across {{servers}} stay within bounds, and a weight of two gets about twice the keys</td><td>Too few places, a bad hash</td></tr>
+<tr><td>Replaying changes</td><td>A sequence of lists, applied in order and out of order, ends on the highest</td><td>A library that goes back, or applies half a list</td></tr>
+</tbody></table><figcaption>Tests of the placement library</figcaption></figure>
+<p>The movement and balance tests take a fixed seed for their random keys, so they give the same result on every run, and a failure can be replayed. In production, <code>explain</code> closes the loop: when a caller reports a miss it didn't expect, two callers' explanations of the same key show where they differ.</p>
+<div class="talk"><p><b>Interviewer:</b> You want to change the hash. How?</p><p><b>You:</b> A new hash moves nearly every key, so it is a migration, not a setting. Ship libraries that know the new format, wait until every caller reports it, then publish lists in the new format during a quiet hour, with old owners readable for the window. I would want a very good reason to do it at all.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A library is copied by hand into a new language.</b> It passes its own tests and fails the shared ones, which is why the shared file is part of every library's build.</li>
+<li><b>A test that only checks a server comes back.</b> It passes with any placement. Every test above checks which server, or how many keys moved.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>One server, under a very hot key</td><td>One server's reads far above the others', its slowest replies rising</td><td>Keep that key in callers for {{local_s}}, or give it extra read copies, since its {{copies}} have only {{server_spare}} spare each</td></tr>
+<tr><td>The database, after a change with nothing warm</td><td>Misses jumping on the moved arcs, database reads toward {{db_spare}}</td><td>Make sure the window is on; add places in steps when no old owner is readable</td></tr>
+<tr><td>Agreement, when a library falls behind</td><td>Callers reporting old list numbers, misses on keys that moved</td><td>Alarm on old lists, fix or restart those callers</td></tr>
+<tr><td>Agreement, when two libraries compute differently</td><td>Callers' explanations of one key differing, a hit rate that sags with no change</td><td>Run the shared fixed keys in every library's build</td></tr>
+<tr><td>Balance, as the fleet mixes machine sizes</td><td>Requests per server spreading apart while keys stay even</td><td>Weight by the resource that runs out first, watch both</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<ul>
+<li><b>A library in every caller over a lookup service.</b> No hop on {{lookups}}, at the cost of a library in each language that must agree to the bit.</li>
+<li><b>A ring over scoring every server.</b> One hash a lookup instead of one for each of {{servers}}, at the cost of {{ring_bytes}} in each caller and a ring to rebuild on each change.</li>
+<li><b>Whole lists over small edits.</b> {{fanout_bytes}} sent on each change, so no caller can ever hold half a change.</li>
+<li><b>Two reads for a moved key's first miss.</b> A little extra load on old owners for {{window_s}}, so the database barely notices a join.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Keys and requests per server, against their weights.</li>
+<li>The share of keys each change moved, against what it should have been.</li>
+<li>The list number each caller holds, and how old the oldest one is.</li>
+<li>How often callers read an old owner after a change, and how long that lasts.</li>
+<li>Callers that disagree on a key, from sampled explanations.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Warming a new server ahead of the change, using <code>changed</code> to copy its arcs before it takes any reads.</li>
+<li>Separate weights for memory and requests, for a fleet of mixed machines.</li>
+<li>Pushing new lists to callers, instead of their asking every few seconds, if the window of disagreement must shrink.</li>
+<li>A ring for each region, so a change in one never moves keys in another.</li>
+</ul>
+</section>

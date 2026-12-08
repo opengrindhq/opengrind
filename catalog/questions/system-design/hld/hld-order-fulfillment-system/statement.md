@@ -1,0 +1,3 @@
+Design the back-end that takes a placed order and gets it packed and shipped. It must reserve stock, charge the customer, and coordinate several warehouses and carriers, with each step able to fail and recover without leaving the order in a broken state. Shoppers and operations staff depend on it, and a flash sale can push order volume far above normal.
+
+Cover how the steps of an order are sequenced and tracked, how stock is reserved without overselling, how payment and inventory are kept in agreement when something goes wrong, how work is routed to the right warehouse, and how the team sees the status of every order at any moment.

@@ -1,0 +1,3 @@
+Design the backend for a network of electric vehicle charging stations spread across a country. Drivers find a nearby station with a free stall, start a charge, and are billed for the energy they take. Each stall reports its status and power readings back to the network many times a minute, and operators need to see which stalls are working.
+
+Drivers expect a suggested station to actually have a free stall when they arrive, and they should never be charged twice or for a session that did not happen. Cover how nearby available stalls are found quickly, how live stall telemetry is ingested and kept fresh, how a charging session is started, metered and billed reliably, and how stalls that go offline are detected and handled.

@@ -1,0 +1,3 @@
+Design the core of a falling-blocks puzzle game where players rotate and drop pieces made of four squares onto a grid. Completed rows clear and the pieces above them shift down, and the game ends when new pieces no longer fit. Players expect the controls to respond instantly and the piece order to feel fair, so the design has to balance both.
+
+The game runs on a single device, but it must support pausing, saving a match, and replaying a recorded game exactly. Walk me through the main objects and how they relate, how a piece moves and rotates, how full rows are detected and cleared, how the next piece is chosen, and how you would test that the rules behave correctly.

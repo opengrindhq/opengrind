@@ -1,0 +1,514 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  request_id: r-5c1d
+  viewed_id: L-7731
+  listing_ids: ['L-2084', 'L-9157', 'L-4410']
+  buyer_id: B-3092
+  slots: [2, 5, 8]
+  shown_at: '2026-11-18 20:15'
+  short_dwell: 6 s
+  long_dwell: 2 min
+  dates_text: '2026-12-18 to 2026-12-21'
+  area_cell: d-14
+  price_text: 90 to 130 a night
+  top_slot: 1
+  low_slot: 9
+  added_at: '2026-11-18 20:09'
+  booked_at: '2026-11-18 20:12'
+  model_new: rk-0412
+  model_old: rk-0411
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one listing page from the app to the index of every listing}
+  - {id: logs, role: answer, label: what buyers were shown and did}
+  - {id: examples, role: answer, label: examples with their labels and served features}
+  - {id: find, role: answer, label: searching a small part of every listing}
+  - {id: new, role: answer, label: new listings placed by their details}
+  - {id: score, role: answer, label: a model that scores the candidates}
+  - {id: rules, role: answer, label: rules in the search and on the page}
+  - {id: slice, role: answer, label: a small random slice with its chances}
+  - {id: learn, role: answer, label: training and shipping models}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: shows the strip, hover: 'Sends the listing on screen, the dates the buyer chose and the surface'}
+    - {id: gateway, label: Similar API, kind: edge, note: runs each step, hover: Calls each stage in turn and falls back to newest first when one fails}
+    - {id: retrieval, label: Retrieval, kind: service, lane: read, note: finds candidates, hover: 'Searches the index and the buffer together, merges them and drops duplicates'}
+    - id: ann
+      label: Vector index
+      kind: search
+      note: every listing
+      hover: 'Fits in memory over a few machines; the cost is searching it at peak, not keeping it'
+      compartments:
+      - title: each listing
+        lines:
+        - {text: 'listing → its vector, linked to close ones', reveal: find}
+        - {text: the encoder version that made it, reveal: new}
+        - {text: 'area, price band, type', reveal: rules}
+        - {text: 'free dates, minutes old', reveal: rules}
+        - {text: a delete mark once sold, reveal: rules}
+    - {id: fresh, label: Fresh buffer, kind: cache, note: newest listings, hover: 'Small enough to compare against all of it on every request', reveal: new}
+    - {id: encoder, label: Listing encoder, kind: worker, lane: write, note: places listings, hover: 'Blends what buyers viewed together with photos, text, price and area', reveal: new}
+    - {id: ranker, label: Ranker, kind: service, lane: read, note: scores them, hover: 'Predicts two chances for each candidate and writes down the feature values it used', reveal: score}
+    - {id: features, label: Feature store, kind: cache, note: facts to score, hover: 'Daily batch values, plus views and saves of the last hour from the stream', reveal: score}
+    - {id: rerank, label: Rules, kind: service, lane: read, note: variety and fresh share, hover: 'Not many from one host, a share of fresh listings, nothing the buyer dismissed', reveal: rules}
+    - {id: calendar, label: Calendar service, kind: external, note: which dates are free, hover: We only read it; booking writes it, reveal: rules}
+    - {id: events, label: Event log, kind: queue, note: shown and done, hover: 'Every shown listing, click, save, dwell and contact, under the strip''s request id', reveal: logs}
+    - id: warehouse
+      label: Training examples
+      kind: storage
+      note: what models learn
+      hover: 'Every engaged or contacted row, and a sample of the rest weighted back up'
+      reveal: examples
+      compartments:
+      - title: each shown listing
+        lines:
+        - {text: 'request id, slot, source', reveal: examples}
+        - {text: features as served, reveal: examples}
+        - {text: 'engaged: known by the next day', reveal: examples}
+        - {text: 'contacted: final after {{label_wait_days}}', reveal: examples}
+        - {text: the chance it was swapped in, reveal: slice}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains models, hover: 'Checks each model on a later day, by new and old listings, before storing it', reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: models that pass, hover: 'Keeps the previous version, so going back is a pointer change', reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: asks for similar listings}
+    - {from: gateway, to: retrieval, label: asks for candidates}
+    - {from: retrieval, to: ann, label: finds the closest listings}
+    - {from: client, to: events, label: tells what was shown and done, async: true, reveal: logs}
+    - {from: events, to: warehouse, label: joins what happened next, async: true, reveal: examples}
+    - {from: events, to: encoder, label: sends new listings, async: true, reveal: new}
+    - {from: encoder, to: fresh, label: adds it within minutes, async: true, reveal: new}
+    - {from: encoder, to: ann, label: merges in batches, async: true, reveal: new}
+    - {from: retrieval, to: fresh, label: searches the newest too, reveal: new}
+    - {from: gateway, to: ranker, label: asks for scores, reveal: score}
+    - {from: ranker, to: features, label: reads features, reveal: score}
+    - {from: ranker, to: events, label: writes the values it used, async: true, reveal: score}
+    - {from: gateway, to: rerank, label: asks for the page, reveal: rules}
+    - {from: retrieval, to: calendar, label: checks the survivors' dates, reveal: rules}
+    - {from: warehouse, to: trainer, label: hands over examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores models that pass, reveal: learn}
+    - {from: registry, to: ranker, label: loads the new model, reveal: learn}
+    - {from: registry, to: encoder, label: loads the new encoder, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Asking for similar listings
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: rerank, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'like {{given.viewed_id}}', detail: 'The app asks for listings like {{given.viewed_id}}, the one on screen, sending its id, the dates the buyer chose, if any, and the surface.'}
+    - {from: gateway, to: retrieval, label: candidates, detail: The API asks retrieval for candidates for this viewed listing.}
+    - {from: retrieval, label: search, detail: 'The vector index and the fresh buffer are searched together, with the rules on area, dates and price band applied inside the search.'}
+    - {from: retrieval, to: gateway, label: the closest, reply: true, detail: 'Retrieval merges the sources, drops duplicates and what fails the late checks, such as hidden or just-booked listings, and returns the closest {{ranked_per_request}} of the {{ann_candidates}} it found.'}
+    - {from: gateway, to: ranker, label: score these, detail: The API sends the candidates to the ranker.}
+    - {from: ranker, to: features, label: features, detail: 'The ranker reads listing, buyer and pair features in one batch.'}
+    - {from: features, to: ranker, label: values, reply: true, detail: The feature store answers from memory.}
+    - {from: ranker, to: gateway, label: a score each, reply: true, detail: The model predicts two chances for each candidate and combines them into one score.}
+    - {from: gateway, to: rerank, label: pick the page, detail: 'Rules take the top of the list: not many from one host, a share of fresh listings, nothing the buyer dismissed.'}
+    - {from: rerank, to: gateway, label: '{{shown_per_request}}', reply: true, detail: 'The rules return the page of {{shown_per_request}}.'}
+    - {from: gateway, to: client, label: the strip, reply: true, detail: 'The app shows it, with request id {{given.request_id}}, which every later event carries.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what buyers did
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: client, to: events, label: what they did, async: true, detail: 'The app logs each click, save, dwell and contact with the request id it came from.'}
+    - {from: events, to: warehouse, label: join labels, async: true, detail: 'Each shown listing is joined to what happened next and to the features the ranker served. The fast label is ready the next day; the contact label waits {{label_wait_days}}.'}
+    - {from: warehouse, to: trainer, label: examples, detail: The trainer reads the newest finished examples.}
+    - {from: trainer, to: registry, label: passed, detail: 'It trains, checks the model on a later day, and stores it only if it beats the one serving.'}
+    - {from: registry, to: ranker, label: load it, detail: 'A passing model runs beside the live one first, then goes to a small share of traffic, then to everyone.'}
+
+- id: load
+  form: chart
+  title: A day of browsing, to scale
+  caption: What a day of listing pages gives us to learn from
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Listings shown per day, value: '{{impressions_per_day}}'}
+      - {label: Saves or long dwells, value: '{{engaged_per_day}}', tone: accent}
+      - {label: Contacts, value: '{{contacts_per_day}}', tone: accent}
+
+- id: search-cost
+  form: chart
+  title: Cores needed to search at peak
+  caption: Comparing against every listing, and visiting a small part of the index
+  reveal:
+  - {id: cores, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Compare against every listing, value: '{{brute_cores_peak}}', tone: bad}
+      - {label: Visit a part of the index, value: '{{ann_cores_peak}}', tone: good}
+
+- id: budget
+  form: chart
+  title: Where the planned time of one strip goes
+  caption: The planned time of each stage and what is left
+  reveal:
+  - {id: plan, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Retrieval, value: '{{retrieval_budget}}'}
+      - {label: Reading features, value: '{{feature_budget}}'}
+      - {label: Ranking, value: '{{rank_budget}}', tone: accent}
+      - {label: Rules, value: '{{rules_budget}}'}
+      - {label: Left for network and tails, value: '{{headroom}}', tone: muted}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what the app logs}
+  - {id: labels, role: answer, label: a fast label and a slow label}
+  - {id: features, role: answer, label: features as they were served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram, label: Event log}
+    - {id: fast, label: 'Fast label: save or long dwell', kind: step, reveal: labels}
+    - {id: slow, label: 'Contact label, final after {{label_wait_days}}', kind: step, reveal: labels}
+    - {id: join, label: Join by request id, kind: step, reveal: labels}
+    - {id: warehouse, of: diagram, label: Training examples, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: batch, label: Daily batch features, kind: worker, reveal: features}
+    - {id: stream, label: Stream features, kind: worker, reveal: features}
+    - {id: features, of: diagram, label: Feature store, reveal: features}
+    - {id: served, label: Features as served, kind: storage, reveal: features}
+    edges:
+    - {from: events, to: fast}
+    - {from: events, to: slow}
+    - {from: events, to: batch}
+    - {from: events, to: stream}
+    - {from: batch, to: features}
+    - {from: stream, to: features}
+    - {from: features, to: served, label: logged when served}
+    - {from: fast, to: join}
+    - {from: slow, to: join}
+    - {from: served, to: join}
+    - {from: join, to: warehouse}
+    - {from: warehouse, to: train}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per listing shown. Features are the ones the ranker logged when it served the strip, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: The strip it was shown in}
+        - {text: listing_id, sub: string, badge: pk, note: The listing shown}
+        - {text: viewed_id, sub: string, note: The listing being viewed}
+        - {text: buyer_id, sub: string, badge: index, note: Who saw it}
+        - {text: slot, sub: int, note: 'Its place in the strip, counted from {{given.top_slot}} at the start'}
+        - {text: source, sub: enum, note: 'Which source found it: session, content or fresh'}
+        - {text: shown_at, sub: timestamp, note: When it was shown}
+        - {text: features, sub: 'map<string,float>', note: 'Listing, buyer and pair features at shown_at'}
+        - {text: engaged, sub: boolean, note: 'Label for the fast head: clicked, then saved or long dwell'}
+        - {text: contacted, sub: enum, note: 'Label for the slow head: yes, no, or pending until {{label_wait_days}} pass'}
+      - title: example rows
+        columns: [request_id, listing_id, viewed_id, buyer_id, slot, source, shown_at, features, engaged, contacted]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.listing_ids[0]}}', '{{given.viewed_id}}', '{{given.buyer_id}}', '{{given.slots[0]}}', session, '{{given.shown_at}}', '{…}', 'true', pending]
+        - cells: ['{{given.request_id}}', '{{given.listing_ids[1]}}', '{{given.viewed_id}}', '{{given.buyer_id}}', '{{given.slots[1]}}', content, '{{given.shown_at}}', '{…}', 'false', 'no']
+        - cells: ['{{given.request_id}}', '{{given.listing_ids[2]}}', '{{given.viewed_id}}', '{{given.buyer_id}}', '{{given.slots[2]}}', fresh, '{{given.shown_at}}', '{…}', 'true', 'yes']
+
+- id: session
+  form: row
+  title: One buyer's session, scored two ways
+  caption: One session, and what each label would call a success
+  reveal:
+  - {id: session, role: example, label: what the buyer did}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: clicked, sub: 'left after {{given.short_dwell}}'}
+      - {text: clicked, sub: saved it}
+      - {text: clicked, sub: 'read for {{given.long_dwell}}'}
+      - {text: not opened}
+    - label: Clicks as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+      - {text: failure}
+    - label: Save or long dwell as the label
+      reveal: scored
+      cells:
+      - {text: failure, tone: good}
+      - {text: success, tone: good}
+      - {text: success, tone: good}
+      - {text: failure}
+      then: The quick click is the one the business does not want more of
+
+- id: funnel
+  form: network
+  title: From every live listing to one strip
+  caption: Each stage sees fewer listings and spends more on each
+  reveal:
+  - {id: library, role: setup, label: the listings and the strip}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: library, label: 'Every live listing: {{active_listings}}', kind: state}
+    - {id: ann, of: diagram, label: 'Search with the rules inside: {{ann_candidates}} found', reveal: stages}
+    - {id: late, label: 'Merge and late checks keep {{ranked_per_request}}', kind: step, reveal: stages}
+    - {id: ranker, of: diagram, label: 'Ranker: about {{per_score_us}} for each', reveal: stages}
+    - {id: rules, label: 'Rules for variety and recency', kind: step, reveal: stages}
+    - {id: page, label: 'The strip: {{shown_per_request}}', kind: end, tone: good}
+    edges:
+    - {from: library, to: ann}
+    - {from: ann, to: late}
+    - {from: late, to: ranker}
+    - {from: ranker, to: rules}
+    - {from: rules, to: page}
+
+- id: towers
+  form: network
+  title: Giving every listing a place in the index
+  caption: Two parts are blended into one vector, which goes to the index and the buffer
+  reveal:
+  - {id: inputs, role: setup, label: what is known of a listing}
+  - {id: model, role: answer, label: how it becomes one vector}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: sessions, label: 'Listings viewed in the same sessions', kind: state}
+    - {id: details, label: 'Photos, text, price, area', kind: state}
+    - {id: sencoder, label: Session encoder, kind: step, reveal: model}
+    - {id: cencoder, label: Detail encoder, kind: step, reveal: model}
+    - {id: blend, label: Blend weighted by views, kind: decision, reveal: model}
+    - {id: vector, label: Listing vector, kind: step, reveal: model}
+    - {id: fresh, of: diagram, label: Fresh buffer, reveal: model}
+    - {id: ann, of: diagram, label: Vector index, reveal: model}
+    edges:
+    - {from: sessions, to: sencoder}
+    - {from: details, to: cencoder}
+    - {from: sencoder, to: blend}
+    - {from: cencoder, to: blend}
+    - {from: blend, to: vector}
+    - {from: vector, to: fresh, label: within minutes}
+    - {from: vector, to: ann, label: merged on refresh}
+
+- id: heads
+  form: network
+  title: What should the ranker predict?
+  caption: What the ranker reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the ranker reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Listing, buyer, pair and context features', kind: state}
+    - {id: shared, label: Shared layers, kind: step, reveal: outputs}
+    - {id: pengaged, label: Engaged chance, kind: step, hover: Trained daily on fast labels, reveal: outputs}
+    - {id: pcontact, label: Contact chance, kind: step, hover: Trained only on examples whose contact label is final, reveal: outputs}
+    - {id: score, label: 'One score: engaged chance plus weighted contact chance', kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: pengaged}
+    - {from: shared, to: pcontact}
+    - {from: pengaged, to: score}
+    - {from: pcontact, to: score}
+
+- id: filters
+  form: row
+  title: One request with dates, an area and a price band
+  caption: One request, and where the rules run in the search
+  reveal:
+  - {id: request, role: example, label: the request}
+  - {id: where, role: answer, label: where the rules run}
+  row:
+    strips:
+    - label: The request
+      cells:
+      - {text: 'viewing {{given.viewed_id}}'}
+      - {text: 'dates {{given.dates_text}}'}
+      - {text: 'area {{given.area_cell}}'}
+      - {text: 'price {{given.price_text}}'}
+    - label: Rules after taking the nearest {{ann_candidates}}
+      reveal: where
+      cells:
+      - {text: 'nearest {{ann_candidates}} taken first'}
+      - {text: most fail the rules, tone: bad}
+      - {text: 'strip under {{shown_per_request}}', tone: bad}
+    - label: Rules inside the search
+      reveal: where
+      cells:
+      - {text: 'only matching listings visited'}
+      - {text: '{{ann_candidates}} that fit', tone: good}
+      - {text: 'strip of {{shown_per_request}}', tone: good}
+      then: A rule that is too tight can still empty the list
+
+- id: slots
+  form: row
+  title: One listing in two slots
+  caption: The same listing, shown at different places in the strip
+  reveal:
+  - {id: places, role: example, label: the same listing shown first and last}
+  - {id: learn, role: answer, label: what the model should learn}
+  row:
+    strips:
+    - label: Shown first
+      cells:
+      - {text: 'slot {{given.top_slot}}'}
+      - {text: engaged often, tone: accent}
+    - label: Shown last
+      cells:
+      - {text: 'slot {{given.low_slot}}'}
+      - {text: rarely looked at, tone: muted}
+    - label: What the model should learn
+      reveal: learn
+      cells:
+      - {text: how good the listing is}
+      - {text: apart from its slot, tone: good}
+
+- id: new-listing
+  form: sequence
+  title: A listing added a few minutes ago reaches a strip
+  reveal:
+  - {id: add, role: answer, label: a host adds a listing}
+  - {id: merge, role: answer, label: the next merge}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: encoder, of: diagram}
+    - {id: fresh, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ann, of: diagram}
+    messages:
+    - {from: events, to: encoder, label: 'new: {{given.listing_ids[2]}}', detail: 'A host adds {{given.listing_ids[2]}} at {{given.added_at}}. The event reaches the listing encoder.'}
+    - {from: encoder, label: by its details, detail: 'It has no views yet, so its vector comes from its photos, text, price and area alone, made by the same encoder version as the index.'}
+    - {from: encoder, to: fresh, label: add it, detail: 'Within minutes it sits in the fresh buffer, which holds about {{buffer_listings}} between merges.'}
+    - {from: retrieval, to: fresh, label: 'close ones?', detail: 'A strip asked for nearby compares against the whole buffer exactly, {{buffer_ops}} of arithmetic, beside the search of the index.'}
+    - {from: fresh, to: retrieval, label: '{{given.listing_ids[2]}}', reply: true, detail: 'The new listing comes back as a candidate, and the page rules keep a share of slots for fresh listings.'}
+    - {from: encoder, to: ann, label: merge the buffer, reveal: merge, detail: 'Every {{index_refresh_s}} the batched merge adds what the buffer holds to the big index.'}
+    - {from: fresh, label: start over, reveal: merge, detail: 'The buffer then holds only listings added since, so it stays small enough to compare against whole.'}
+
+- id: sold
+  form: sequence
+  title: One listing booked and another taken down between merges
+  reveal:
+  - {id: booked, role: answer, label: a listing is booked a minute before a request}
+  - {id: down, role: answer, label: a listing is taken down}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ann, of: diagram}
+    - {id: calendar, of: diagram}
+    - {id: encoder, of: diagram}
+    messages:
+    - {from: calendar, label: '{{given.listing_ids[1]}} booked', detail: 'At {{given.booked_at}} {{given.listing_ids[1]}} is booked for {{given.dates_text}}. The dates stored in the index still show it free until the next merge.'}
+    - {from: gateway, to: retrieval, label: 'like {{given.viewed_id}}', detail: 'A buyer viewing {{given.viewed_id}} has picked {{given.dates_text}}.'}
+    - {from: retrieval, to: ann, label: closest that fit, detail: 'The search applies area, price band and the stored dates, so {{given.listing_ids[1]}} still fits.'}
+    - {from: ann, to: retrieval, label: '{{ann_candidates}}', reply: true, detail: 'The candidates come back, merged with the buffer''s.'}
+    - {from: retrieval, to: calendar, label: 'still free?', detail: 'The late check reads the calendar for the survivors only.'}
+    - {from: calendar, to: retrieval, label: '{{given.listing_ids[1]}} taken', reply: true, detail: 'It is dropped before the ranker sees it. If too few remain, the rules relax, price band first and then area, and the baseline fills the rest.'}
+    - {from: retrieval, to: gateway, label: '{{ranked_per_request}}', reply: true, detail: 'Only listings that can still be booked go on to the ranker.'}
+    - {from: ann, label: 'delete mark on {{given.listing_ids[0]}}', reveal: down, detail: 'A host takes {{given.listing_ids[0]}} down. It gets a delete mark at once, and retrieval checks the mark before returning anything.'}
+    - {from: encoder, to: ann, label: merge, reveal: down, detail: 'At the next merge, at most {{index_refresh_s}} later, the index drops it for good.'}
+
+- id: ranker-down
+  form: sequence
+  title: The ranker stops answering at peak
+  reveal:
+  - {id: down, role: answer, label: the ranker gives no answer}
+  - {id: back, role: answer, label: the ranker answers again}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: rerank, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'like {{given.viewed_id}}', detail: 'A buyer opens {{given.viewed_id}} at peak, one of {{peak_qps}}.'}
+    - {from: gateway, to: retrieval, label: find candidates, detail: 'Retrieval works as usual.'}
+    - {from: retrieval, to: gateway, label: '{{ranked_per_request}}', reply: true, detail: 'They already fit the area, the dates and the price band.'}
+    - {from: gateway, to: ranker, label: score these, lost: true, detail: 'No answer within its {{rank_budget}}.'}
+    - {from: gateway, label: newest first, detail: 'Rather than show nothing, the API orders the candidates the way the baseline does: same area and price band, newest first.'}
+    - {from: gateway, to: rerank, label: pick the page, detail: 'The page rules still apply, so variety and the fresh share hold.'}
+    - {from: rerank, to: gateway, label: '{{shown_per_request}}', reply: true, detail: 'A full page, ordered less well.'}
+    - {from: gateway, to: client, label: the strip, reply: true, detail: 'The buyer sees a strip, not an empty space.'}
+    - {from: gateway, to: ranker, label: score these, reveal: back, detail: 'The next request tries the ranker again.'}
+    - {from: ranker, to: gateway, label: a score each, reply: true, reveal: back, detail: 'Once it answers, strips are ranked as before.'}
+
+- id: rollback
+  form: sequence
+  title: Going back to the previous model
+  reveal:
+  - {id: ramp, role: answer, label: a new model goes out}
+  - {id: back, role: answer, label: going back}
+  sequence:
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: trainer, to: registry, label: '{{given.model_new}} passed', detail: 'A new model passes the offline gates and is stored beside {{given.model_old}}, which stays.'}
+    - {from: registry, to: ranker, label: 'load {{given.model_new}}', detail: 'It runs beside the live model first, then serves a small share of traffic.'}
+    - {from: ranker, label: a guardrail sags, detail: 'Say the share of short strips rises for buyers on the new model.'}
+    - {from: registry, label: 'pointer to {{given.model_old}}', reveal: back, detail: 'No model was replaced in place, so going back is a pointer change.'}
+    - {from: registry, to: ranker, label: 'load {{given.model_old}}', reveal: back, detail: 'The ranker serves the previous version again.'}

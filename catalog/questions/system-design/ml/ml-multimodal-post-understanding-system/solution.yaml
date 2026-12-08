@@ -1,0 +1,78 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: posts_per_day, label: New posts per day, value: 300000000, unit: posts/day}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 3}
+    - {id: images_per_post, label: Images encoded per post on average, value: 2, unit: images}
+    - {id: topics, label: Topics live in the list, value: 3000, unit: topics}
+    - {id: topics_per_post, label: True topics per post on average, value: 3, unit: topics}
+    - {id: new_topics_per_week, label: Topics added each week, value: 20, unit: topics/week}
+    - {id: upload_budget_ms, label: Time from upload to labels in the store, value: 500, unit: ms}
+    - {id: fetch_ms, label: p99 time to fetch the media and read the context, value: 120, unit: ms}
+    - {id: queue_ms, label: p99 wait for a batch on the encoders, value: 50, unit: ms}
+    - {id: encode_latency_ms, label: p99 time to encode one post with images side by side, value: 60, unit: ms}
+    - {id: fuse_ms, label: p99 time to fuse and score every topic, value: 10, unit: ms}
+    - {id: write_ms, label: p99 time to commit the labels, value: 20, unit: ms}
+    - {id: image_gpu_ms, label: GPU time to encode one image in a batch, value: 12, unit: ms}
+    - {id: text_gpu_ms, label: GPU time to encode the text of one post, value: 3, unit: ms}
+    - {id: fusion_gpu_ms, label: GPU time for the fusion layer of one post, value: 1, unit: ms}
+    - {id: gpu_utilization_pct, label: Share of GPU time kept busy at peak, value: 50, unit: '%'}
+    - {id: embedding_dim, label: Values in one fused vector, value: 512, unit: values}
+    - {id: bytes_per_value, label: Bytes for one stored value, value: 2, unit: bytes}
+    - {id: topic_score_us, label: CPU time to score one vector against one topic head, value: 1, unit: µs}
+    - {id: backfill_days, label: Days of stored vectors scored for a new topic, value: 30, unit: days}
+    - {id: backfill_minutes, label: Time allowed to score a new topic over those days, value: 30, unit: min}
+    - {id: rated_per_day, label: Posts raters can judge on a day, value: 30000, unit: posts/day}
+    - {id: eval_positives, label: Rated positives needed to set one topic's threshold, value: 150, unit: posts}
+    - {id: seed_positives, label: Confirmed positives needed to start a new topic, value: 200, unit: posts}
+    - {id: seed_precision_pct, label: Share of candidates raters confirm for a new topic, value: 40, unit: '%'}
+    - {id: engaged_pct, label: Posts with enough engagement to give a topic signal, value: 10, unit: '%'}
+    - {id: engagement_days, label: Days before an engagement signal is final, value: 7, unit: days}
+  formulas:
+    - {id: average_qps, label: Posts per second on average, formula: posts_per_day / DAY, unit: posts/s}
+    - {id: peak_qps, label: Posts per second at peak, formula: average_qps * peak_factor, unit: posts/s}
+    - {id: gpu_ms_per_post, label: GPU time to encode and fuse one post, formula: images_per_post * image_gpu_ms + text_gpu_ms + fusion_gpu_ms, unit: ms}
+    - {id: gpu_busy_peak, label: GPUs kept fully busy at peak, formula: peak_qps * gpu_ms_per_post / 1000, unit: GPUs}
+    - {id: gpus_needed, label: GPUs to provision at that utilization, formula: ceil(gpu_busy_peak * 100 / gpu_utilization_pct), unit: GPUs}
+    - {id: heads_ms_per_post, label: CPU time to score all topics for one post, formula: topics * topic_score_us / 1000, unit: ms}
+    - {id: path_ms, label: Planned time for the whole upload path, formula: fetch_ms + queue_ms + encode_latency_ms + fuse_ms + write_ms, unit: ms}
+    - {id: latency_headroom, label: Budget left after the planned path, formula: upload_budget_ms - path_ms, unit: ms}
+    - {id: embedding_bytes, label: Size of one stored fused vector, formula: embedding_dim * bytes_per_value, unit: bytes}
+    - {id: embedding_bytes_per_day, label: Fused vectors stored each day, formula: posts_per_day * embedding_bytes, unit: bytes/day}
+    - {id: backfill_storage, label: Stored vectors a new topic is scored over, formula: embedding_bytes_per_day * backfill_days, unit: bytes}
+    - {id: backfill_posts, label: Posts a new topic is scored over, formula: posts_per_day * backfill_days, unit: posts}
+    - {id: backfill_head_core_s, label: CPU work to score one new topic over those posts, formula: backfill_posts * topic_score_us / 1000000, unit: core-s}
+    - {id: backfill_cores, label: Cores to finish that work in the time allowed, formula: ceil(backfill_head_core_s / (backfill_minutes * 60)), unit: cores}
+    - {id: backfill_encode_gpu_s, label: GPU work to re-encode the same posts instead, formula: backfill_posts * gpu_ms_per_post / 1000, unit: GPU-s}
+    - {id: backfill_encode_gpus, label: GPUs to re-encode them in the time allowed, formula: ceil(backfill_encode_gpu_s / (backfill_minutes * 60)), unit: GPUs}
+    - {id: rated_positives_per_topic_day, label: Rated positives a random sample gives one average topic, formula: rated_per_day * topics_per_post / topics, unit: posts/day}
+    - {id: prevalence_pct, label: Posts an average topic applies to, formula: 100 * topics_per_post / topics, unit: '%'}
+    - {id: days_to_eval, label: Days of random rating to set one average topic's threshold, formula: eval_positives / rated_positives_per_topic_day, unit: days}
+    - {id: judgments_per_new_topic, label: Judgments to find the seed positives for one new topic, formula: seed_positives * 100 / seed_precision_pct, unit: judgments}
+    - {id: new_topic_judgments_week, label: Judgments the new topics need each week, formula: judgments_per_new_topic * new_topics_per_week, unit: judgments/week}
+    - {id: new_topic_rater_share, label: Share of weekly rating the new topics take, formula: 100 * new_topic_judgments_week / (rated_per_day * 7), unit: '%'}
+    - {id: engagement_signals_per_day, label: Posts a day that give an engagement signal, formula: posts_per_day * engaged_pct / 100, unit: posts/day}
+    - {id: backfill_bytes_per_core, label: Stored vectors each backfill core would read, formula: backfill_storage / backfill_cores, unit: bytes}
+rubric:
+  strong:
+    - Turns feed and search needs into a label of what the post is about, confirmed by raters, and says why a hashtag or a click is worse
+    - Fuses image, text and context into one vector, and says what happens when one is missing
+    - Adds a topic without retraining the rest, and shows the sum that makes re-encoding old posts too costly
+    - Sets a threshold for each topic on a rated sample at the real rate, checks calibration, and sizes the sample for tail topics
+    - Names label delay, noise and selection by the old rules, and fixes them with a random rated sample and targeted sampling
+    - Gates a routine refresh differently from a new encoder, with a user-split experiment, guardrails and a fallback
+  weak:
+    - Names one large model without saying what a positive is or where labels come from
+    - Uses hashtags or engagement as the label and trusts them
+    - Retrains everything every time a topic is added
+    - Uses one threshold for every topic and reports an average that hides the tail
+    - Ignores the upload deadline, or the cost of encoding images
+    - Calls it done once offline accuracy rises
+commonMistakes:
+  - Treating hashtags or clicks as the topic label
+  - Re-encoding every old post to add one topic
+  - One threshold for all topics, or averaging quality over topics so the tail hides
+  - Calling unrated posts negatives
+  - Training on features that were not what the system saw at upload
+  - Forgetting that a post can lack an image, a caption or context
+vocabulary: [multi-label classification, image encoder, text encoder, embedding, fusion, topic head, threshold, calibration, inter-rater agreement, modality dropout, nearest-neighbour search, backfill, concept drift, shadow run, guardrail metric, feature store]

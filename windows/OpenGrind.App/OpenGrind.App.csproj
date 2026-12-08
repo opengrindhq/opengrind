@@ -1,0 +1,89 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Windows app: WinUI 3 on the Windows App SDK, the twin of mac/Sources/OpenGrindApp. Unpackaged and self-contained
+       for development; it builds on Windows only (windows/tools/vm/win.sh build), so it isn't in OpenGrind.slnx, which the Mac builds. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>OpenGrind.App</RootNamespace>
+    <AssemblyName>OpenGrind</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>ARM64;x64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">ARM64</Platform>
+    <RuntimeIdentifiers>win-arm64;win-x64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-arm64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- Native AOT friendly: compiled x:Bind, no reflection. Publishing with AOT is a release step. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Unsafe code: CsWinRT writes the marshalling for the generic collections the app passes to WinUI (List<FrameworkElement>...) ahead of time, and
+         Sam's orb draws with Direct3D 11 through TerraFX's pointer bindings (SamOrbRenderer). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>0.1.3</Version>
+  </PropertyGroup>
+  <!-- The MSIX package: dotnet publish -p:Packaged=true, run by windows/tools/package.ps1. Single-project MSIX: Package.appxmanifest and the
+       logos in Assets/Package are the whole of it. The .NET runtime and the Windows App SDK travel inside the package, so it asks the machine for nothing but
+       the Visual C++ runtime, which the manifest names as a dependency. -->
+  <PropertyGroup Condition="'$(Packaged)' == 'true'">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <SelfContained>true</SelfContained>
+    <!-- Native AOT: one native exe, so Windows Defender's first scan takes seconds rather than a minute, and every start is faster.
+         -p:Aot=false (package.ps1 -ReadyToRun) builds the trimmed ReadyToRun package it replaced. -->
+    <Aot Condition="'$(Aot)' == ''">true</Aot>
+    <PublishTrimmed>true</PublishTrimmed>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxBundle>Never</AppxBundle>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <GenerateTemporaryStoreCertificate>false</GenerateTemporaryStoreCertificate>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Packaged)' == 'true' and '$(Aot)' == 'true'">
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Packaged)' == 'true' and '$(Aot)' != 'true'">
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+  <!-- An unpackaged `dotnet publish` leaves out the compiled XAML (App.xbf) and the resource index (OpenGrind.pri) that a build puts beside the exe, and the
+       app then dies in CoreMessagingXP at start. Copying them into the publish folder is what makes a published folder run, which the start-up measurements
+       (windows/tools/measure-variants.ps1) need. The MSIX pipeline packs them itself. -->
+  <Target Name="OgPublishXamlResources" AfterTargets="Publish" Condition="'$(WindowsPackageType)' == 'None'">
+    <Copy SourceFiles="$(OutDir)App.xbf;$(OutDir)OpenGrind.pri" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+    <!-- CommonMark and GitHub's tables for the statement page (MarkdownHTML): the Mac parses with Foundation's cmark-gfm, which .NET lacks.
+         BSD-2, pure managed, AOT friendly. -->
+    <PackageReference Include="Markdig" Version="0.41.3" />
+    <!-- Direct3D 11, DXGI and the shader compiler as plain pointer bindings, for Sam's orb: MIT, no wrapper layer, AOT friendly. -->
+    <PackageReference Include="TerraFX.Interop.Windows" Version="10.0.26100.6" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OpenGrind.Data/OpenGrind.Data.csproj" />
+    <ProjectReference Include="../OpenGrind.Dossier/OpenGrind.Dossier.csproj" />
+    <ProjectReference Include="../OpenGrind.Session/OpenGrind.Session.csproj" />
+    <!-- The speech engines: ONNX Runtime, NAudio. onnxruntime.dll comes with the app, never from System32. -->
+    <ProjectReference Include="../OpenGrind.Speech/OpenGrind.Speech.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The colour themes, one copy for both apps, and the server's address and keys. -->
+    <EmbeddedResource Include="../../shared/look/themes.json" LogicalName="Themes/themes.json" />
+    <EmbeddedResource Include="../../formats/server.json" LogicalName="formats/server.json" />
+    <!-- Cascadia Mono, Microsoft's OFL release, for what the Mac sets in SF Mono. -->
+    <Content Include="Assets/Fonts/*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets/*.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The package's logos, all scales (windows/tools/make-logos.py); the manifest names them. -->
+    <Content Include="Assets/Package/*.png" />
+    <!-- The code editor's page, one copy for both apps (shared/web/editor), beside the app as Resources/Editor: WebView2 serves the folder under a
+         host of its own (EditorController). -->
+    <Content Include="../../shared/web/editor/**" LinkBase="Resources/Editor" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The whiteboard's page (Excalidraw), one copy for both apps (shared/web/board), beside the app as Resources/Board, served the same way
+         (BoardController). -->
+    <Content Include="../../shared/web/board/**" LinkBase="Resources/Board" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The bundled shards (windows/tools/bundle-shards.sh), beside the app as Resources/Shards: the first launch needs no network. -->
+    <Content Include="Resources/Shards/**" Exclude="Resources/Shards/.gitkeep" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,240 @@
+schema: 1
+scale:
+  - "About {{peak_ids}} at peak across every service, from about {{instances}}. A bulk import can ask for {{burst_ids}} at once."
+  - "An id must fit one integer of {{word_bits}}. Time, machine and counter fields of {{time_bits}}, {{worker_bits}} and {{seq_bits}} take {{id_bits}}, leaving {{sign_bits}} kept zero."
+  - "The time field lasts {{span_years}}, well past the {{years_needed}} needed."
+  - "There are {{worker_ids}} for machines, and one node can make {{seq_values}} in a millisecond, which is {{node_max}}."
+  - "One node answers {{node_calls}}, so the peak needs {{nodes_for_load}}. With {{per_zone}} in each of {{zones}}, the fleet is {{fleet}}, and a node makes {{node_ids}}, {{node_ids_down}} with a zone lost, and {{node_ids_worst}} with a zone and one more node lost."
+  - "If the time stood still on one node, its counter would last {{freeze_cover}} at its share of the peak."
+  - "With random lower bits, about {{tick_ids}} share each millisecond, which gives about {{random_clashes}} that repeat."
+  - "Clocks under time sync are within about {{clock_skew_s}} of each other, and the fleet makes {{skew_ids}} in that time."
+  - "Ids pass what a browser number holds exactly, {{js_bits}}, after {{js_safe_days}} from the start date."
+clarifications:
+  - question: How many ids a second, and from how many callers?
+    answer: About {{peak_ids}} at peak across every service, from about {{instances}} of those services. A bulk import sometimes asks for {{burst_ids}} at once.
+  - question: How big may an id be?
+    answer: It is the primary key of busy tables, so it must fit in one integer column of {{word_bits}}.
+  - question: How sorted must the ids be?
+    answer: Sorting by id should give roughly the order things were made, so recent rows sit together and pages come out newest first. Nobody needs the exact order of two things made within a few milliseconds of each other.
+    figures: [order:events]
+  - question: May an id show when it was made, or how many we make?
+    answer: Inside the company, yes. Ids customers see in links get a separate random token, so guessing is not a concern.
+  - question: How long must the ids last?
+    answer: At least {{years_needed}}.
+  - question: May there be gaps in the numbers?
+    answer: Yes. Nobody relies on ids being consecutive.
+  - question: How fast must a call be?
+    answer: Well under a millisecond inside a zone. A service should never notice asking for an id.
+  - question: Can two requests arrive in the very same millisecond?
+    answer: All the time. At peak dozens of ids are asked for in every millisecond, from many services.
+    figures: [same-ms:asks]
+  - question: Can a machine's clock be wrong?
+    answer: Yes. Machines sync with time servers and stay within about {{clock_skew_s}} of each other, but a sync can move a clock backwards, and now and then one jumps by minutes.
+    figures: [clock:readings]
+  - question: How many zones and regions?
+    answer: One region with {{zones}}. It must keep working with a zone lost. Say what you would change for more regions.
+  - question: Do browsers or other languages read the ids?
+    answer: Yes. Web pages show them and send them back.
+approaches:
+  - id: one-counter
+    name: One counter in a database
+    idea: A single row or sequence in a database that goes up by one for every id, perhaps handing out blocks of numbers to cut the writes.
+    keyInsight: Unique and ordered, but one machine every create in the company waits on. Blocks soften the load and break the time order, since one block is used long after another.
+    commonMistakes:
+      - Calling a primary with a standby always available
+  - id: random-ids
+    name: Random ids
+    idea: Each caller makes a random id of twice the size, or keeps the time and fills the rest with random bits.
+    keyInsight: No coordination at all, but the large one doesn't fit the column or sort, and the small one clashes about {{random_clashes}} at our peak.
+    commonMistakes:
+      - Calling the chance of a clash small without working it out
+  - id: time-machine-counter
+    name: Time, machine number and counter, from a few nodes that each hold a claimed number
+    idea: A few generator nodes in each zone make ids from the time, a machine number they claimed from a small store with a time reserved ahead, and a counter. A node's time never goes down, and a big clock step makes it claim a fresh number.
+    keyInsight: Uniqueness comes from the fields, not from any record. The time a claim reserves ahead keeps an old and a new holder of a number apart even if both run, and holding the time still makes a backward clock harmless.
+    strong: true
+    commonMistakes:
+      - Trusting the clock after a restart
+      - Letting a number go to a new node while the old one may still be issuing
+wrongApproaches:
+  - id: db-counter
+    idea: One database sequence hands out every id.
+    whyWrong: Every create in every service waits on one machine's durable write, and when that machine fails or fails over, nothing in the company can be created.
+    counterexample: The database holding the counter fails over at the evening peak.
+    probe: The machine holding your counter goes down for thirty seconds at peak. What happens to orders, messages and sign-ups?
+  - id: time-random
+    idea: Keep the time in the high bits and fill the rest with random bits, so no coordination is needed.
+    whyWrong: Every id made in the same millisecond shares the time, and at peak dozens are. Their random bits match often enough to give about {{random_clashes}}.
+    counterexample: The peak, with about {{tick_ids}} made in every millisecond.
+    probe: At our peak, about how many ids share each millisecond? With the bits you have left for randomness, how often do two of them match in a day?
+    figures: [same-ms:asks]
+  - id: host-hash
+    idea: Work each node's machine number out by hashing its host name.
+    whyWrong: Two hosts can land on the same number by chance, about one time in {{hash_odds}} even for our small fleet and more as hosts are replaced, and nothing notices until ids clash.
+    counterexample: A replacement host hashes to the number a running node already has.
+    probe: A host dies and its replacement comes up with a new name. What guarantees its number isn't one already in use?
+  - id: trust-clock
+    idea: Read the wall clock for every id and reset the counter whenever the millisecond changes.
+    whyWrong: When time sync moves the clock back, the node reaches milliseconds it has already used, starts the counter at zero again, and repeats ids.
+    counterexample: The clock reads two hundred twenty-two, then two hundred nineteen.
+    probe: Your node's clock reads one millisecond, then a value three milliseconds earlier. What id does the next call get?
+    figures: [clock:readings]
+  - id: expiring-claim
+    idea: A node holds its machine number with a claim that simply expires if not renewed, and the number goes to the next node that asks.
+    whyWrong: A node cut off from the store doesn't know its claim lapsed and keeps issuing, while the new holder starts with the same number, so their ids can meet.
+    counterexample: The network splits one node from the store but not from its callers.
+    probe: A node loses touch with the store but its callers can still reach it. Its claim lapses and another node takes the number. What are both doing a minute later?
+    figures: [takeover:cut]
+  - id: library-everywhere
+    idea: Put the generator inside every calling instance, each with its own machine number.
+    whyWrong: It can work, but {{instances}} need {{lib_bits}} of machine number, and twice as many numbers while a deploy's dropped claims stay reserved. Every deploy takes and drops thousands of claims, and every service in every language must carry the claim and clock rules.
+    counterexample: A deploy restarts every instance of a large service at once.
+    probe: Every caller holds its own number. A deploy restarts all of them. How many numbers are taken or reserved during the next hour?
+  - id: big-stock
+    idea: Each caller fetches a large stock of ids and hands them out from memory.
+    whyWrong: An average caller uses only a few dozen ids a second, so ids from a useful stock are seconds old when used and sort far out of place, and a restart throws the stock away.
+    counterexample: A small service takes a stock of a thousand ids and uses them over the next ten minutes.
+    probe: A service takes a stock of ids at noon and uses the last of them ten minutes later. Where does that last id sort?
+    figures: [order:events]
+hints:
+  - level: 1
+    text: What would two machines have to share to never pick the same number without asking each other?
+    when: They reach for one counter or for random numbers.
+  - level: 2
+    text: You have one number of a fixed size. What could each part of it hold?
+    when: They want uniqueness without coordination but have no layout.
+  - level: 3
+    text: How does a node come to own its part of the number, and what if it is cut off while it owns it?
+    when: They give out machine numbers by hand or from host names.
+  - level: 4
+    text: What does a node do if its clock reads earlier than the last time it used?
+    when: They trust the clock.
+  - level: 5
+    text: How far apart can two machines' clocks be, and what does that do to the order?
+    when: They promise ids sort in the true order of events.
+deepDives:
+  - question: You have a fixed number of bits. How do you make two machines never produce the same id, without them asking each other?
+    goodAnswer: Splits the bits into time in milliseconds, highest so later ids are bigger, then a machine number no two live nodes share, then a counter reset each millisecond. Keeps the top bit zero so the id is positive. Works out the trade, {{span_years}} of time, {{worker_ids}}, {{seq_values}} a millisecond, and checks each against the need. Rejects time plus random bits with the number, about {{random_clashes}}, and rejects a wider counter because calls, not counters, limit a node. Plans a versioned second layout long before the time runs out, and never a new start date on the same layout. Names an id of twice the size with the time first as the simpler answer where keys may be that big, and says the {{word_bits}} column is why bits are spent carefully here. From {{fleet}} to {{worker_ids}} is about seven doublings, so a fleet doubling yearly runs short in about seven years, sooner because stopped nodes hold numbers for an hour; before then, regions get ranges or bits move from the counter.
+    push: Your fleet doubles every year. When do you run out of machine numbers, and what do you do before then?
+    figures: [layout, same-ms]
+  - question: How does each node come to own its machine number, and what stops two nodes using the same one, even through restarts and network splits?
+    goodAnswer: Rejects numbers set by hand or worked out from host names, about one clash in {{hash_odds}} for our fleet. Claims a number from a small store that agrees by majority. Renews every {{renew_s}} and reserves {{reserve_s}} ahead, and never puts a later time into an id. The store gives a number away only after its reserved end has passed, and the new holder waits until its own clock passes that end, so an old and a new holder can't meet even if both run and their clocks disagree. A restart needs no memory, since it claims a fresh number. With the store down, nodes run at least {{outage_cover}}, and new nodes can't start. Every claim and renewal is a conditional write on the number's row, so two starting nodes can't both win a number and a late renewal from a cut-off holder is refused. A node checks its reserved end before every id. A pause shorter than {{outage_cover}} costs nothing, and one paused past its end stops on waking and claims afresh.
+    push: A cut-off node's renewal sat in the network and reaches the store just after the store gave that number to a new node. What does the store do with it, and what does each node do next?
+    figures: [takeover, start, diagram:claims]
+  - question: A node's clock jumps backwards. What happens to its ids, and what do you do?
+    goodAnswer: Sees that trusting the clock repeats ids, and that time sync causes steps back rather than preventing them. Keeps the last millisecond used and takes the later of it and the clock, so time never goes down and the counter keeps counting. Works out that the counter lasts {{freeze_cover}} at a node's share of the peak, so small steps cost nothing. Sees that how long the counter lasts depends on load, about a millisecond during a bulk import, so the rule rests on the step's size. For a step of up to a couple of seconds the node waits and refuses calls, which clients send to other nodes, at no store trip and no number. Past that it claims a fresh number whose reserved end the new clock has passed, which costs some order and never uniqueness. If the time servers send a bad time to a whole zone, nodes refuse to follow a jump bigger than a limit and alert. If they did follow it, the zone's nodes wait or claim fresh numbers together; while the store is slow those nodes refuse calls, clients go to the other two zones, which carry the peak by design, and the store sees only {{per_zone}} claims. Reads the wall clock, guarded so time never goes down, rather than counting from a clock that never goes back, which would ignore every later correction from time sync; relies on the store's reservation across restarts.
+    push: The time servers send a bad time to a whole zone at once, so all its nodes claim fresh numbers together while the store is slow. What do callers in that zone see?
+    figures: [clock, diagram:time]
+  - question: How does a caller get ids quickly, and how sorted are they really?
+    goodAnswer: One hop to a node in the same zone over an open connection, found from the claim rows, answered from memory, with a timeout of a couple of milliseconds and another node after it. Bulk callers ask for a count up to {{seq_values}}. Rejects large stocks in callers because their ids are old when used. Defines sorted with a number, ids further apart than the clocks' gap of {{clock_skew_s}} sort right, and about {{skew_ids}} around any moment may not. Says the ids are not a true order and sends them to browsers as text, since they pass {{js_bits}} after {{js_safe_days}}. Separates unique ids from doing a request once. Says ids rise on a node unless it took a fresh number. Replies a few milliseconds apart may swap, so a conversation that needs its exact order numbers its messages in the one place that owns the conversation.
+    push: A chat team sorts the messages of a conversation by id. Two people reply a few milliseconds apart. Is that good enough, and if not, what gives them the order they need?
+    figures: [order, issue]
+followUps:
+  - question: Customers will see some ids in links. Is that a problem?
+    goodAnswer: An id shows when it was made and hints at how many are made. Links get a separate random token mapped to the id, and nothing decides who may see a row from the id.
+  - question: Every new row goes to the newest end of the index. Is that a problem?
+    goodAnswer: For one database it helps, since recent pages stay in memory. In a store split by key range, one piece takes every insert, so split those tables by a hash of the id.
+  - question: A team splits a table over sixteen databases by the id's remainder. What happens?
+    goodAnswer: The low bits are the counter, which is usually zero or near it, so a few databases get most rows. Hash the whole id before taking the remainder.
+  - question: Why not an id twice the size, with the time first and random bits after?
+    goodAnswer: It sorts as well and needs no machine numbers, and its random part is wide enough that clashes stop mattering. Where keys may be that big it is the simpler answer. The constraint here is the {{word_bits}} column.
+  - question: Why not two databases, one counting odd numbers and one even?
+    goodAnswer: It removes one machine as the single point of failure, but each still writes for every id, a third can't be added without renumbering, and when one runs ahead the ids stop sorting by time.
+  - question: A caller's call timed out and it retried, so one order got two ids. Is that the generator's problem?
+    goodAnswer: No. Unique ids don't make a request happen once. The caller keeps its own key for the request with the order, so a retry finds the first one. Unused ids are only gaps.
+  - question: What breaks first as load grows?
+    goodAnswer: Calls to one node, long before its counter. Then the store if it stays down past the reservation, machine numbers if the fleet grows a lot, and the time field decades away. For each, says how they would see it coming and what they would do.
+rubric:
+  - dimension: requirements
+    strong: Asks how many ids, how big an id may be, how sorted they must be, how long they must last and whether gaps are allowed. States that the ids are not a true order of events and not secret.
+    weak: Never asks about size or order, or promises an exact order.
+  - dimension: estimation
+    strong: Works out what each bit split allows, years, machines and ids per millisecond, and sizes the fleet by calls with a zone lost. Works out the clash rate of random bits. Sketches a call that returns a count of ids.
+    weak: Picks a bit split without working out what it gives, or never sizes the fleet.
+  - dimension: architecture
+    strong: A few generator nodes in each zone that answer from memory, a small store that hands out machine numbers, and a client that retries another node. Explains why the generator isn't in every caller or in one database.
+    weak: One database counter, or a generator with no story for how it gets its machine number.
+  - dimension: deepDive
+    strong: Makes uniqueness follow from the fields. Keeps an old and a new holder of a number apart through splits and restarts with a time reserved ahead. Holds time still on a small backward step and takes a fresh number on a big one. Defines sorted with the clocks' gap.
+    weak: Trusts the clock or a lapsing claim, and stops at the surface when pushed on a restart or a split.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as order within the clocks' gap, a hop per call, and ids that show their time. Names what breaks first and what they would watch.
+    weak: Presents the layout as simply right, or can't say what it costs.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - worker id
+  - lease
+  - fencing
+  - reserved time
+  - monotonic clock
+safeWords:
+  - {for: worker id, say: the part of the id that says which node made it}
+  - {for: lease, say: how a node comes to own its number}
+  - {for: fencing, say: what keeps an old owner from clashing with a new one}
+  - {for: reserved time, say: how far ahead a node may go}
+  - {for: monotonic clock, say: a clock that only measures elapsed time}
+interviewerNotes: >-
+  Most candidates know the time, machine and counter layout by heart, so the round is about what makes it safe. Let them lay out the bits and work out what each part allows, then push on the two things the layout leans on: that no two live nodes share a machine number, and that a node's time never goes back. The richest push is a node cut off from the store while it still answers callers; many give a claim that expires and stop, so ask what both nodes are doing a minute later. Then the clock: ask what happens when it reads three milliseconds earlier, then two seconds, then ten minutes. Leave a few minutes for what sorted really means, and for browsers. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Two machines can never pick the same number if they own different parts of the number space. So each id carries who made it, a machine number no two live nodes share, plus the time and a counter, which keep one node from repeating itself. Everything else protects those two promises. A time reserved ahead in a small store keeps an old and a new owner of a number apart even if both are running. And a node that never lets its own time go down, and takes a fresh number when the clock jumps far back, can't reach a millisecond it has already used.
+  prerequisites:
+    - How bits make up an integer, and that n bits hold two to the n values
+    - That a database index works best when new keys arrive in order
+    - That machines' clocks drift and are corrected by syncing with time servers
+    - That a network can split, leaving a machine running but unreachable
+  analogies:
+    - A ticket printer in each shop of a chain. Every ticket shows the shop's number, the minute and a count within that minute, so two shops can print at once and never print the same ticket.
+    - A hotel key card that stops working at checkout time. The next guest gets the room only after it, so even a guest who never returned the card can't get in alongside them.
+  lesson:
+    - ask: A service needs an id for a new order. Walk the ask through every part and back, and say what that id must promise.
+      goal: Follows the ask from the service to its id client, to a node that answers from memory, and back to the service, which saves the row with the id as its key; says ids must be unique forever and roughly sorted by time, and asks how many a second, how big an id may be and how sorted it must be.
+      figures: [diagram:start]
+    - ask: The node has one number of a fixed size to fill. How could many nodes fill it in without ever asking each other?
+      goal: Splits the bits into time, a number for each machine and a counter, with the time highest, and says why that makes two machines' ids differ.
+      figures: [diagram:id, layout:word, layout:fields]
+    - ask: What does your split allow?
+      goal: Works out {{span_years}} for the time, {{worker_ids}} and {{seq_values}} a millisecond, and checks each against the need.
+      figures: [diagram:id, layout:limits]
+    - ask: Two services ask for an id in the very same millisecond. What does each get?
+      goal: Says the time may match and the counter may match, but the machine part never does, and a second ask on one node takes the next counter.
+      figures: [diagram:id, same-ms]
+    - ask: Why not keep the time and fill the rest with random bits?
+      goal: Works out that about {{tick_ids}} share each millisecond at peak and that random lower bits give about {{random_clashes}} that repeat.
+      figures: [diagram:id]
+    - ask: How many nodes make ids, and where should they run?
+      goal: Sizes the fleet by calls to {{fleet}} across the zones, so the rest carry the peak with a zone lost, and rejects a generator inside every caller because there are {{instances}} against {{worker_ids}}.
+      figures: [diagram:start, load]
+    - ask: Walk one id from the caller and back. What does the client do when a node, or a whole zone, doesn't answer?
+      goal: Walks the call hop by hop, with the node answering from memory, the client trying another node when one is slow and another zone when its own is out, which is safe because a node that never answered used up nothing.
+      figures: [diagram:start, issue, zone-down]
+    - ask: How does a node come to own its machine number?
+      goal: Claims the number from a small store in one conditional write, so two nodes starting at once can't both win it, renews often, and makes no id before its clock passes the number's last end.
+      figures: [diagram:claims, start]
+    - ask: A node is cut off from the store but its callers can still reach it. Another node wants a number. What happens?
+      goal: Says each renewal moves the node's end about an hour ahead and it puts no later time into an id, so the cut-off node stops at its end, and the new holder waits until its clock passes that end, so the two can't make the same id even if both run; a node frozen past its end checks before every id and refuses on waking.
+      figures: [diagram:ahead, schema:claims, takeover, paused]
+    - ask: The claim store goes down. What happens to ids, and to a node that starts now?
+      goal: Says ids go on from memory for at least {{outage_cover}}, since each node already holds an hour, that a new node can't start, which is the right failure, and that the first renewal after the store returns puts every end an hour ahead again.
+      figures: [diagram:ahead, store-down]
+    - ask: A node's clock reads a few milliseconds earlier than the last one it used. What should the next id carry?
+      goal: Never lets the node's time go down, either holding it at the last millisecond and counting on or waiting for the clock, and works out that the counter lasts {{freeze_cover}} at a node's share of the peak.
+      figures: [diagram:time, schema:state, clock:readings, clock:held]
+    - ask: Now the clock steps back two seconds on one node, and ten minutes on another. What does each do?
+      goal: Waits out the short step while clients use other nodes, and for ten minutes claims a fresh number whose last end the new clock has passed, so it has no ids behind it to clash with, accepting some ids out of order.
+      figures: [diagram:time, clock:jump]
+    - ask: How sorted are the ids really, and what should nobody use them for?
+      goal: Says ids further apart than the clocks' gap sort right and about {{skew_ids}} around any moment may not, rules out using them as a true order, and sends them to browsers as text.
+      figures: [diagram:time, order]
+    - ask: What gives way first as this grows, and what would you watch?
+      goal: Names calls per node before the counter, a long store outage, running short of machine numbers and the time field's end, each with how they would see it.
+      figures: [diagram:start]
+  practiceVariants:
+    - change: Ids must be half the size, for a system with small keys.
+      teaches: How few bits force a coarser time, fewer machines or a counter that runs out, and when a central counter becomes the better answer.
+    - change: Run in three regions that must work when cut off from each other.
+      teaches: Splitting machine numbers into ranges by region, and what clocks across regions do to the order.
+    - change: Ids must be impossible to guess.
+      teaches: Why the layout leaks time and volume, and how a random token beside the id answers it.

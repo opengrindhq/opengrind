@@ -1,0 +1,312 @@
+schema: 1
+scale:
+  - "The API takes {{peak_rps}} at the busiest hour, over {{api_servers}}."
+  - "A standard plan allows {{plan_limit}} a minute on a route, which is {{plan_rps}}, or {{plan_per_server}} on each server."
+  - "If each server counted alone, a standard customer could get {{split_admit}} a minute."
+  - "A counter node serves {{shard_ops}}, so one check per request needs {{shards}}, {{counter_nodes}} with copies. Every active key's counts take only {{store_bytes}} with copies."
+  - "The limiter may add {{budget_ms}} at the slowest, and one check takes {{check_ms}} at the slowest."
+  - "The biggest customer sends {{big_rps}} on one route, which is {{big_per_server}} on each server."
+  - "One key that floods can send {{flood_rps}}, which is {{flood_over_shard}} what one counter node serves."
+  - "Keeping every request's time means trimming and counting a list on every check, and {{log_bytes_big}} for the biggest key with per-entry overhead."
+clarifications:
+  - question: Who is a limit for?
+    answer: Mostly a customer on a route. Routes called before we know the caller, such as sign-in, are limited by the caller's address.
+  - question: How much traffic, and over how many servers?
+    answer: About {{peak_rps}} at the busiest hour, over {{api_servers}}.
+  - question: What are the limits?
+    answer: A standard plan allows {{plan_limit}} a minute on a route. A few large customers have a limit of their own by contract; the biggest is allowed about {{big_rps}}. Some routes, like sign-in, allow only a few tries a minute.
+  - question: Is a limit per clock minute, or any sixty seconds?
+    answer: Any sixty seconds, rolling, not the minute on the clock.
+    figures: [boundary:bursts]
+  - question: How exact must it be?
+    answer: Close. A few requests over for a moment is fine. Several times the plan is not, and neither is an honest customer refused while under it.
+  - question: How does the load balancer spread requests?
+    answer: Over every server, roughly evenly. Some customers keep one connection open for a long time, so all their requests reach one server.
+    figures: [split:spread]
+  - question: How much time may the check add?
+    answer: No more than {{budget_ms}} at the slowest. Customers should not notice it.
+  - question: What should a refused customer see?
+    answer: A fast, clear refusal they can act on, including when to try again. Every answer should also say how much of the limit is left.
+  - question: How often do limits change?
+    answer: A few times a week, by staff. A change should start at a time we choose, on every server at once, and be easy to undo.
+  - question: Do customers ever flood the API by accident?
+    answer: Yes. A broken script can send {{flood_rps}} on one key, and keep going after it is refused.
+  - question: What if the limiter itself breaks?
+    answer: That is yours to decide. Honest customers should not lose the API because of our own outage, and the API still needs protecting.
+  - question: Is this one region?
+    answer: One region to start. Say what you would change for several.
+approaches:
+  - id: counter-per-server
+    name: A counter in each API server
+    idea: Each server keeps a count per customer in memory and refuses past the limit.
+    keyInsight: It is fast and simple, but the load balancer spreads requests over {{api_servers}}, so a customer can get {{split_admit}} a minute.
+    commonMistakes:
+      - Counting on each API server alone, so the real limit is the plan's limit times the number of servers
+  - id: shared-every-request
+    name: One shared count, checked on every request
+    idea: A store holds one count per key per clock minute, and every server increments it.
+    keyInsight: Every limit is now one limit, but a clock minute lets twice the limit through at its edge, and one flooding key overloads the node that holds its count.
+    commonMistakes:
+      - Reading the count and then writing it in two steps, so two servers both see room for the last request
+  - id: buckets-batches-memory
+    name: Shared buckets, batches for busy keys, refusals remembered, and a local count when the store is down
+    idea: Counter nodes hold a few buckets per key and check and add in one step. Servers take permits in batches for keys they see often, remember refusals until the retry time, and count locally up to the full limit when a node does not answer. Limits are versions with a start time.
+    keyInsight: Each part answers one number. Sharing stops the multiplied limit, buckets stop the boundary burst for a few counts, batches take the biggest keys down to {{lease_calls}}, remembered refusals take a flood down to {{flood_calls}}, and the local count keeps honest customers working while a flood stays under {{outage_rps}}.
+    strong: true
+    commonMistakes:
+      - Taking a batch of permits for every key, so a quiet customer's permits sit unused on forty servers
+      - Returning a refusal when the limiter's own store is down, so customers are blamed for an outage they did not cause
+wrongApproaches:
+  - id: per-server
+    idea: Each API server keeps its own count for each customer and refuses past the limit.
+    whyWrong: The load balancer spreads a customer's requests over every server, so each server allows the full limit and the customer gets the limit times the fleet.
+    counterexample: A customer allowed {{plan_limit}} a minute whose requests are spread over {{api_servers}}.
+    probe: This customer's requests land on every server. How many can they send in a minute?
+    figures: [split]
+  - id: divide-by-servers
+    idea: Each server keeps its own count, with the limit divided by the number of servers.
+    whyWrong: A customer on one long-lived connection reaches one server and gets a small share of their plan, and the share is wrong every time the fleet changes size.
+    counterexample: A customer keeps one connection open all day, so every request reaches the same server.
+    probe: One customer keeps a single connection open. What limit do they really get?
+    figures: [split:spread]
+  - id: clock-minute
+    idea: Count each customer's requests per clock minute and reset at the turn of the minute.
+    whyWrong: A customer can send the whole limit just before the minute turns and again just after, so twice the limit arrives within a second.
+    counterexample: A full limit sent in the last second of one minute and another in the first second of the next.
+    probe: A customer sends their whole limit at the last second of a minute, and again one second later. What happens?
+    figures: [boundary]
+  - id: every-timestamp
+    idea: Keep the time of every request and count those in the last sixty seconds.
+    whyWrong: It is exact, but every check must drop old times and count the rest, on the node that must answer in {{check_ms}}. For the biggest key that list holds {{big_window}} entries, {{log_bytes_big}} with the store's per-entry overhead.
+    counterexample: The biggest customer at {{big_rps}}, for a minute.
+    probe: How much does your counter node hold for the biggest customer, and what does one check do with it?
+  - id: full-token-bucket
+    idea: Give each key a bucket of tokens the size of the whole limit, refilled at the limit's pace.
+    whyWrong: A customer can spend the full bucket at once and then the refill, so nearly twice the limit arrives in one minute. Making the bucket small instead refuses the bursts a per-minute plan allows.
+    counterexample: A customer sends the whole limit in one second, then keeps sending at the refill pace for the rest of the minute.
+    probe: Your bucket is full. The customer empties it at once and keeps sending as fast as it refills. How many get through in that minute?
+  - id: batch-everything
+    idea: Every server takes a batch of permits for every key, so it rarely asks the shared count.
+    whyWrong: A standard customer reaches each server only every few seconds, so the batches sit unused on most servers while counting against the customer, who is refused far below their plan.
+    counterexample: A standard customer at {{plan_rps}}, spread over {{api_servers}}, with each server taking a batch of twenty.
+    probe: Each server takes twenty at a time for this customer. How many does the customer really get to use in a minute?
+    figures: [lease:rates]
+  - id: refuse-on-outage
+    idea: When the counter store can't be reached, refuse the request, since it can't be checked.
+    whyWrong: Customers are refused for an outage of ours, and a broken limiter becomes a broken API.
+    counterexample: One counter node goes down at the busiest hour.
+    probe: A counter node stops answering. What do the customers whose counts it held see?
+    figures: [outage:down]
+  - id: trust-header
+    idea: Limit callers with no key by the address in a header the request carries.
+    whyWrong: The caller writes that header, so a flooder sends a new address on every request and is never limited.
+    counterexample: A script guessing passwords sets a different address header on every try.
+    probe: Where does the address you limit by come from, and who can change it?
+hints:
+  - level: 1
+    text: The customer's requests reach many servers. Where does the count live?
+    when: They keep a counter in each server, or never say where it is kept.
+  - level: 2
+    text: What does your store see every second, and what can one node take?
+    when: They have a shared count but never size the store, or size it by memory.
+  - level: 3
+    text: A customer sends their whole limit just before a minute turns, and again just after. What happens?
+    when: They count per clock minute.
+  - level: 4
+    text: Your bucket refills steadily. How many requests can arrive in any one minute?
+    when: They pick a bucket of tokens sized to the whole limit and stop there.
+  - level: 5
+    text: One key keeps sending after it is refused. What does each refusal cost, and where?
+    when: Every refused request still makes a call to the store.
+  - level: 6
+    text: The store stops answering. What does an honest customer see, and what does a flood get?
+    when: They have no plan for the store failing, or refuse everything.
+deepDives:
+  - question: A customer's requests reach every server. How do the servers share one count without asking it on every request for the busiest keys?
+    goodAnswer: >-
+      Rejects counting alone, since the customer gets {{split_admit}} a minute.
+      Rejects dividing the limit, since a customer on one connection gets {{fallback_split}} a minute.
+      Keeps one shared count per key on the node that owns it, checked and added in one step.
+      At {{peak_rps}} that needs {{shards}}.
+      Notices the busiest key at {{big_rps}} is a large share of one node.
+      So a server takes permits in batches for a key it sees more than once every {{lease_s}}.
+      For the biggest key that is {{big_lease}} at a time, and {{lease_calls}} for the key whatever its rate.
+      Keeps quiet keys at one check a request, because a standard key reaches a server only every {{req_gap}}.
+      Gives back what is left at the end of a bucket.
+      Bounds what servers hold to {{big_held}}, counting the next batch each fetches at half used.
+      For the push, each batch is sized from that server's own recent rate.
+      Traffic that moves onto two servers makes their batches bigger within a fraction of a second.
+      The key's checks fall rather than rise, and the idle servers give their leftovers back at the bucket's end.
+    push: The busiest customer's client starts reusing two connections, so all its traffic lands on two servers. What happens to its batches and to the node holding its count?
+    figures: [split, lease]
+  - question: What does "a minute" mean for a limit, and how do you count it without keeping every request?
+    goodAnswer: >-
+      Shows the clock minute lets twice the limit through at its edge.
+      Rejects keeping every request's time, because every check must drop old times and count the rest.
+      For the biggest key that is a list of {{big_window}} entries on one node, {{log_bytes_big}} with per-entry overhead.
+      Splits the window into {{buckets}} of {{bucket_s}}, adds to the newest and sums them.
+      States the error. A request is forgotten up to {{bucket_s}} early, so no span of {{span_safe}} holds more than the limit.
+      Prefers buckets to two weighted counts, which guess at how last minute was spread.
+      Weighs a token bucket. It holds two numbers and allows bursts, but sized to the limit it lets nearly twice the limit through in a minute.
+      Places buckets by the counter node's clock.
+      For the push, the burst sits in one bucket, so the customer is refused until that bucket leaves the window.
+      That is up to a full minute after the bucket began, so if the burst came early in its bucket the wait is nearly a minute.
+      Retry-After says the seconds until that bucket leaves, not a guess.
+    push: The whole limit lands in one bucket, in the first second of it. How long is the customer shut out, and what does Retry-After say?
+    figures: [boundary]
+  - question: One customer's script floods a key with {{flood_rps}} and ignores every refusal. What does that do to the limiter, and how do you stop it?
+    goodAnswer: >-
+      Works out that one check per refusal is {{flood_over_shard}} the capacity of the node holding that key.
+      So every customer on that node slows down.
+      Remembers the refusal on each server until the node's retry time, so the flood costs about {{flood_calls}}.
+      Explains why that is safe. A refusal only ends when old requests leave the window.
+      Accepts that given-back permits or a failover can free room sooner, so a refusal may last up to one bucket too long.
+      Clears remembered refusals when the limits change.
+      Does not count refused requests, so a client that waits gets back in.
+      Limits callers with no key by the address the load balancer saw, by prefix for IPv6, never a header the caller sent.
+      Keeps address limits generous, because many people share an address.
+      For the push, room returns as the oldest buckets leave, never later than the retry time the node gave.
+      Refusals were not counted, so the customer is not punished for them.
+      Each server checks again once its remembered time passes.
+    push: The flood stops, and the customer's real traffic starts again a moment later. How soon is it allowed, and who decides when?
+    figures: [flood]
+  - question: A counter node stops answering at the busiest hour. What happens to the requests whose counts it held?
+    goodAnswer: >-
+      Rejects refusing, which blames customers for our outage.
+      Rejects allowing everything, which lets a flood through at {{flood_rps}}.
+      Times out within the {{budget_ms}} budget and stops calling the node after a few timeouts.
+      Counts locally with the same buckets, up to the full limit on each server.
+      Not a share, since a share would hold a single-connection customer to {{fallback_split}} a minute.
+      Works out the bound. At most {{split_admit}} a minute per key, and {{outage_rps}} for a flood.
+      Probes once a second and logs every local count.
+      Lets strict routes refuse with an unavailable error, never a rate-limit refusal.
+      For the push, treats a slow answer like none.
+      A check past the budget falls back for that request, and a run of them stops calls to that node.
+      Slowness is alerted on like failure, since a slow node costs every request the whole budget until the limiter stops waiting.
+    push: The counter node is not down, only slow, and half its answers take several milliseconds. What does your limiter do?
+    figures: [outage]
+followUps:
+  - question: How does a new limit reach every server, and how do you undo a bad one?
+    goodAnswer: >-
+      A change is a new version with a start time.
+      A limit of zero, or a cut to half the old limit or less, needs a second operator's approval, after a preview of who would be refused.
+      It is pushed ahead of time and acknowledged, and every server switches at the start time.
+      Each server also polls, in case it missed the push.
+      Rolling back is publishing the old limit again, starting now.
+    figures: [publish]
+  - question: One large customer has a contract with a different limit from its plan. Where does that live?
+    goodAnswer: >-
+      In the same limits table, as a row scoped to that customer, which wins over the plan's row.
+      The API key check hands the limiter the customer and its plan, so the limiter finds either in memory with no call.
+  - question: What does a customer see on an allowed request, and on a refused one?
+    goodAnswer: >-
+      Every answer carries the limit, what is left and when more frees up.
+      For batched keys those two are close estimates.
+      A refusal is a 429 with Retry-After from the node's own buckets and a stable error code.
+      Clients should add a little random delay before retrying.
+      Our own failures are never a 429.
+    figures: [check]
+  - question: What changes with several regions?
+    goodAnswer: >-
+      A check that crossed regions would blow the time budget, so each region has its own counter store.
+      Each region gets a share of each global limit, in proportion to where the customer's traffic has been arriving.
+      Regions exchange their counts every few seconds and move the shares.
+      A customer can briefly get a little more than the limit while shares catch up.
+  - question: Some calls cost far more than others. How would you limit cost instead of count?
+    goodAnswer: >-
+      Each route has a cost, and a check takes that many units at once.
+      The buckets and the batches work unchanged.
+  - question: What breaks first as traffic grows?
+    goodAnswer: >-
+      One counter node under one busy key, then the whole store's checks per node, then the time budget if the store drifts away from the servers.
+      Says how each would be seen and what they would do.
+rubric:
+  - dimension: requirements
+    strong: Asks who a limit is for, how exact it must be, how much time it may add, what a refused customer sees, how limits change, and what should happen when the limiter breaks. States what is left out.
+    weak: Starts drawing with no idea of the limits, the traffic or what a refusal looks like.
+  - dimension: estimation
+    strong: Works out that counting alone gives {{split_admit}} a minute, sizes the store by checks per second and says memory is not the constraint, and sees one flooding key exceeds a node. Sketches the refusal with its headers and the check with its limit.
+    weak: Sizes only memory, or never uses the numbers to choose anything.
+  - dimension: architecture
+    strong: A limiter in each server before the handler, a shared counter store keyed by customer and route, a policy service with versions, and a record of refusals. Walks an allowed and a refused request through every part.
+    weak: A limiter box with no say on where the count lives or how servers agree.
+  - dimension: deepDive
+    strong: Shares the count and batches only busy keys, bounds the window's error, stops a flood from overloading its node, and decides what happens when the store is down, each with numbers, without being pushed.
+    weak: Names an algorithm and stops at the surface when asked about many servers, floods or failures.
+  - dimension: tradeoffs
+    strong: States what each choice cost, such as a round trip for quiet keys, a request forgotten early, or a bounded excess during an outage. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - sliding window
+  - lease
+  - fail open
+  - remembered refusal
+  - local fallback
+safeWords:
+  - for: sliding window
+    say: a window that moves with time
+  - for: lease
+    say: permits a server takes ahead of time
+  - for: fail open
+    say: letting requests through when the count can't be reached
+  - for: remembered refusal
+    say: what a server knows after it refused a key
+  - for: local fallback
+    say: what a server does on its own
+interviewerNotes: >-
+  Most candidates know an algorithm by name, so the round is about the fleet. Let them sketch, then push on four places a limiter goes wrong: where the count lives when requests reach many servers, what a minute means, what a flood does to the limiter itself, and what happens when its store breaks. The richest is sharing: many put a counter in each server, so ask how many requests a customer gets across the fleet. Good candidates size the store by checks per second without being asked; if they don't, ask what one node can take. Leave a few minutes for the outage, where weak answers either refuse everything or never thought about it. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A limit belongs to a customer, but the customer's requests reach many servers, so the count must be shared, and asking the shared count is the cost to manage. Ask once per request for most keys, and in batches for the few keys busy enough on a server. Count a minute in a few buckets, which costs a few numbers and forgets a request at most one bucket early. Remember a refusal until the time the count said, so a flood costs almost nothing. And when the count can't be reached, count on each server up to the full limit, so honest customers never pay for our outage and a flood stays bounded.
+  prerequisites:
+    - What a hash does, and that keys can be spread over machines by one
+    - That a load balancer spreads requests over servers
+    - That an operation can read and write in one step, so two callers can't both see the same value
+    - What a status code and a response header are
+  analogies:
+    - A nightclub with many doors and one capacity. Each doorman counting alone lets in many times the room. They need one shared clicker, or a few passes each for the busy doors.
+    - A bouncer who has already turned someone away. He doesn't phone the manager again every time the same person comes back; he remembers until the time he was told.
+  lesson:
+    - ask: One customer sends one request. What does each part do with it, and what can come back?
+      goal: Follows the request box by box, says the limiter in the API server decides before any work is done by adding one to a shared count in one step, and names the two answers, allowed with what is left, or refused with when to try again.
+      figures: [diagram:start]
+    - ask: What does the shared count keep for each customer and route?
+      goal: Says each customer and route has one small entry of counts, in memory with no disk, dropped a minute after the key goes quiet, so losing it costs at most one extra minute's limit.
+      figures: [diagram:data]
+    - ask: A customer's requests are spread over every server. If each server counts alone, what does the customer get, and what must one shared count take?
+      goal: Works out {{split_admit}} instead of {{plan_limit}}, so the count must be shared, then sizes the store by checks per second at {{shards}}, says memory is no constraint at {{store_bytes}}, and notices one flooding key exceeds a node.
+      figures: [diagram:start, split, load]
+    - ask: Walk one request through, and then one that is refused.
+      goal: Walks the request hop by hop, with one check that sums and adds in one step so two servers never both see room for the last request, and says what the refused customer sees and when they may retry.
+      figures: [diagram:start, check]
+    - ask: A customer sends their whole limit at the end of a minute, and again at the start of the next. What happens?
+      goal: Shows the clock minute lets twice the limit through, and counts the last few buckets instead, placed by the counter node's clock so drifting servers agree, with the error stated.
+      figures: [diagram:window, boundary, schema:counts]
+    - ask: Why not keep the time of every request, and what happens to a key that goes quiet?
+      goal: Says every check must trim and count a list, works out {{log_bytes_big}} for the biggest key with per-entry overhead, keeps buckets, and says a quiet key's entry is dropped once all its buckets leave the window.
+      figures: [diagram:window, expiry]
+    - ask: The biggest customer sends {{big_rps}}. What does that do to the node holding its count, and what can a server do about it?
+      goal: Takes permits in batches for keys a server sees often, works out {{big_lease}} at a time and {{lease_calls}} for the key, keeps quiet keys at one check per request, and gives leftovers back once at the bucket's end, so a lost give-back only leaves permits counted until their bucket leaves.
+      figures: [diagram:batches, lease, schema:permits, give-back]
+    - ask: One key floods and ignores its refusals. What does each refusal cost?
+      goal: Works out {{flood_over_shard}} a node, keeps a refused key on each server until the node's retry time, which is safe because room only appears as old requests leave, and gets the flood down to {{flood_calls}}.
+      figures: [diagram:refusals, flood, schema:refusals]
+    - ask: A counter node stops answering. What should a server do with a request it can't check?
+      goal: Rejects refusing and allowing everything, counts on each server up to the full limit and notes it in the usage log, works out the bound of {{outage_rps}} for a flood, and says the node's copy takes over missing only a few counts.
+      figures: [diagram:record, outage, failover]
+    - ask: Staff lower a plan's limit. How does every server switch at once, and how do they undo it?
+      goal: Publishes a version with a start time, pushed ahead and acknowledged, has each server ask for the newest version in case it missed the push, and rolls back by publishing the old limit again.
+      figures: [diagram:plans, publish, schema:limits, missed-push]
+    - ask: What gives way first as traffic grows?
+      goal: Names one hot counter node, the store's checks per node and the time budget, with how each would be seen.
+      figures: [diagram:data]
+  practiceVariants:
+    - change: Limits are now on cost, and one report call costs a hundred simple ones.
+      teaches: How a check takes many permits at once, and why batches and buckets still work.
+    - change: The API runs in three regions, and a customer's limit is global.
+      teaches: Why a check can't cross regions in time, and how each region gets a share of a limit.
+    - change: A payments route must never let an extra call through, even when the store is down.
+      teaches: When refusing is right, and why it must be an unavailable error rather than a rate-limit refusal.

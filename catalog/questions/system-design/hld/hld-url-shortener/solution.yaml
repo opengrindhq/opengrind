@@ -1,0 +1,59 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: new_per_day, label: New links per day, value: 100000000, unit: links/day}
+    - {id: read_write_ratio, label: Opens per new link, value: 100}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: retention_years, label: Years a link is kept, value: 5, unit: years}
+    - {id: bytes_per_record, label: Bytes per stored link, value: 500, unit: bytes}
+    - {id: hot_links, label: Links worth caching, value: 100000000, unit: links}
+    - {id: cache_entry_bytes, label: Bytes per cache entry, value: 200, unit: bytes}
+    - {id: replicas, label: Copies kept of each link row, value: 3, unit: copies}
+    - {id: server_reads, label: Opens one redirect server can answer per second, value: 20000, unit: reads/s}
+    - {id: cache_node_ops, label: Lookups one cache node can answer per second, value: 100000, unit: reads/s}
+    - {id: target_util, label: Share of its capacity each server is sized to use, value: 0.5}
+    - {id: viral_qps, label: Opens per second of one viral link, value: 50000, unit: reads/s}
+    - {id: near_ttl, label: Lifetime of an entry in a redirect server's own small cache, value: 5, unit: s}
+    - {id: event_bytes, label: Bytes per click event, value: 100, unit: bytes}
+    - {id: dedupe_window, label: How long the counter remembers an event id, value: 600, unit: s}
+    - {id: id_bytes, label: Bytes per remembered event id, value: 16, unit: bytes}
+  formulas:
+    - {id: write_qps, label: Creates per second, formula: new_per_day / DAY, unit: writes/s}
+    - {id: read_qps, label: Opens per second, formula: write_qps * read_write_ratio, unit: reads/s}
+    - {id: peak_read_qps, label: Opens per second at peak, formula: read_qps * peak_factor, unit: reads/s}
+    - {id: total_links, label: Links stored over the retention period, formula: new_per_day * 365 * retention_years, unit: links}
+    - {id: storage, label: Storage for all links, formula: total_links * bytes_per_record, unit: bytes}
+    - {id: stored_bytes, label: Storage for all links with every copy, formula: storage * replicas, unit: bytes}
+    - {id: code_length, label: Base 62 characters needed per code, formula: ceil(log2(total_links) / log2(62)), unit: characters}
+    - {id: code_space, label: Distinct codes of that length, formula: 62 ** code_length, unit: codes}
+    - {id: cache_size, label: Memory for the hot links, formula: hot_links * cache_entry_bytes, unit: bytes}
+    - {id: redirect_servers, label: Redirect servers for the peak with headroom, formula: 'ceil(peak_read_qps / (server_reads * target_util))', unit: servers}
+    - {id: cache_nodes, label: Cache nodes for the peak with headroom, formula: 'ceil(peak_read_qps / (cache_node_ops * target_util))', unit: nodes}
+    - {id: node_budget, label: Lookups one cache node is meant to carry, formula: cache_node_ops * target_util, unit: reads/s}
+    - {id: near_reads, label: Cache reads per second for one viral link behind the small caches, formula: redirect_servers / near_ttl, unit: reads/s}
+    - {id: clicks_per_day, label: Click events per day, formula: new_per_day * read_write_ratio, unit: events/day}
+    - {id: click_bytes, label: Raw click events written per day, formula: clicks_per_day * event_bytes, unit: bytes/day}
+    - {id: dedupe_mem, label: Memory for the event ids the counter remembers, formula: peak_read_qps * dedupe_window * id_bytes, unit: bytes}
+    - {id: spill_per_hour, label: Click events one redirect server holds per hour without the queue, formula: peak_read_qps / redirect_servers * event_bytes * HOUR, unit: bytes}
+    - {id: codes_5, label: Codes of five characters, formula: 62 ** 5, unit: codes, aside: true}
+    - {id: codes_6, label: Codes of six characters, formula: 62 ** 6, unit: codes, aside: true}
+    - {id: codes_8, label: Codes of eight characters, formula: 62 ** 8, unit: codes, aside: true}
+rubric:
+  strong:
+    - Splits the create path from the redirect path and sizes each, since opens outnumber creates
+    - Says how codes avoid clashes instead of saying random string
+    - Explains 301 against 302 and picks one for a reason
+    - Keeps counting off the redirect path
+    - Does the capacity maths aloud and uses it for code length, storage and cache
+  weak:
+    - Draws boxes before asking about scale or the read to write ratio
+    - Hashes and truncates with no answer for a clash
+    - Puts one database behind everything and never mentions a cache
+    - Never raises expiry, deletion or abuse
+commonMistakes:
+  - Using 301, then being unable to count opens or change a link
+  - Random codes with no unique key, so two links clash silently
+  - A database write inside every redirect
+  - Sizing for writes and forgetting that opens are far heavier
+  - Showing plain counters as codes, so anyone can list every link
+vocabulary: [base 62, redirect, "301", "302", collision, idempotency key, LRU, TTL, hot key, sharding, read replica, consistent hashing]

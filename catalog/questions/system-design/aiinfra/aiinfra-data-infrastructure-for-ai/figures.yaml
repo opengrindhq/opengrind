@@ -1,0 +1,531 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  version_ids: ['v-7f3a91', 'v-c20e44']
+  aliases: ['mm-nov-16', 'mm-nov-23']
+  transform: 'tx-4b21'
+  shard_keys: ['sh-9a1f03', 'sh-e7720b', 'sh-31cc58']
+  batches: ['img-feed-0412', 'txt-crawl-1187', 'logs-svc-0930']
+  records: [8321, 8329]
+  sizes: [998412288, 266534912]
+  part_keys: ['p-text-5d2e', 'p-img-a417', 'p-logs-0c93', 'p-img-b882']
+  q_seq: [118, 131]
+  run_id: 'run-mm-207'
+  steps: [0, 973500]
+  seed: 7731
+  reader: 'rd-3.2'
+  skip_step: 1204736
+  skip_slot: 2817
+  skip_shard: 'sh-5be210'
+  skip_range: 41
+  restart_step: 1310720
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: 'one step''s samples from the store to the trainers'}
+  - {id: layout, role: answer, label: how the store holds the samples}
+  - {id: ingest, role: answer, label: taking data in}
+  - {id: versions, role: answer, label: making a version}
+  - {id: reading, role: answer, label: a local disk under each reader}
+  - {id: records, role: answer, label: 'what a run read, and sources pulled'}
+  network:
+    style: system
+    nodes:
+    - {id: sources, label: Sources, kind: client, layer: 0, reveal: ingest, note: send numbered batches, hover: 'Crawls, image feeds, text dumps and service logs, each sending numbered batches'}
+    - {id: researcher, label: Researcher, kind: client, layer: 0, reveal: versions, note: asks for versions}
+    - {id: trainers, label: Trainers, kind: worker, lane: read, layer: 0, note: train a step at a time, hover: 'The training processes, one per accelerator, asking for each step''s samples'}
+    - {id: ingest, label: Ingest, kind: worker, lane: write, layer: 1, reveal: ingest, note: checks and packs batches, hover: 'Checks each batch, drops exact duplicates and packs records into shard files'}
+    - {id: api, label: Data API, kind: service, lane: write, layer: 1, reveal: versions, note: answers people and jobs, hover: 'Versions and lineage, for people and jobs'}
+    - {id: readers, label: Readers, kind: worker, lane: read, layer: 1, note: hand out each step, hover: 'One per training machine: hands each accelerator its samples every step'}
+    - {id: hashidx, label: Hash index, kind: database, note: hashes of kept samples, layer: 2, reveal: ingest, hover: 'The content hash of every sample kept, for exact duplicates'}
+    - {id: builder, label: Version builder, kind: service, lane: write, layer: 3, reveal: versions, note: 'writes a version''s lists', hover: 'Writes a version as lists of shards'}
+    - {id: cache, label: Local disk, kind: cache, layer: 2, reveal: reading, note: 'the machine''s own copy', hover: 'Each training machine''s own disk: a fixed share of its shards, and what comes next'}
+    - id: catalog
+      label: Catalog
+      kind: database
+      layer: 2
+      reveal: ingest
+      note: what exists, what ran
+      hover: 'Batches, versions and their aliases, and each run''s record'
+      compartments:
+      - title: it keeps
+        lines:
+        - {text: each batch and its shards, reveal: ingest}
+        - {text: versions and their names, reveal: versions}
+        - {text: 'shards passed over, numbered', reveal: records}
+        - {text: 'what each run read, and ranges skipped', reveal: records}
+    - id: shards
+      label: Object store
+      kind: storage
+      layer: 4
+      note: every byte, in big files
+      hover: 'The shared object store: raw batches, shard files and version lists'
+      compartments:
+      - title: it holds
+        lines:
+        - {text: 'shard files, one source and kind each', reveal: layout}
+        - {text: a checksum on every block, reveal: layout}
+        - {text: raw batches as they came, reveal: ingest}
+        - {text: 'each version''s lists, root last', reveal: versions}
+    edges:
+    - {from: sources, to: ingest, label: send batches, reveal: ingest}
+    - {from: ingest, to: hashidx, label: asks if seen before, reveal: ingest}
+    - {from: ingest, to: catalog, label: registers the batch, reveal: ingest}
+    - {from: ingest, to: shards, label: 'keeps raw, writes shards', reveal: ingest}
+    - {from: researcher, to: api, label: asks for a version, reveal: versions}
+    - {from: trainers, to: api, label: records what it read, reveal: records}
+    - {from: readers, to: api, label: reads and writes run rows, reveal: records}
+    - {from: api, to: shards, label: deletes removed content, reveal: records}
+    - {from: api, to: builder, label: asks for a build, reveal: versions}
+    - {from: api, to: catalog, label: reads and writes rows, reveal: versions}
+    - {from: catalog, to: builder, label: says what changed, reveal: versions}
+    - {from: builder, to: shards, label: writes the lists, reveal: versions}
+    - {from: trainers, to: readers, label: ask for the next samples}
+    - {from: readers, to: cache, label: reads and fills, reveal: reading}
+    - {from: readers, to: shards, label: reads big ranges}
+
+- id: land
+  form: sequence
+  title: A batch arrives from a source
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: sources, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: hashidx, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: catalog, of: diagram}
+    messages:
+    - {from: sources, to: ingest, label: batch, detail: 'A source sends a numbered batch: a crawl''s images, a text dump, an hour of logs, with its own checksums.'}
+    - {from: ingest, to: shards, label: keep raw, detail: 'The batch is kept as it came, under the source and the batch number, so new cleaning code can run on it again later.'}
+    - {from: ingest, label: check, detail: 'Bytes against the source''s checksums, each record against its kind''s schema, and the batch''s counts against the source''s history. A batch that fails is held.'}
+    - {from: ingest, to: hashidx, label: look up, detail: 'Each record''s content hash is looked up. A hash held by a lower-numbered batch that is registered and not quarantined means a duplicate: dropped and counted. A hash held only by later batches is kept, so a re-run packs the same records.'}
+    - {from: ingest, to: shards, label: write shards, detail: 'Records go into shard files of about {{shard_bytes}}, one source and one kind to a shard, each named by its content hash, with a checksum per block.'}
+    - {from: shards, to: ingest, label: stored, reply: true, detail: 'The store confirms each shard, and its checksum is compared with the one ingest computed.'}
+    - {from: ingest, to: catalog, label: register, detail: 'Ingest checks every listed shard is in the store, then records the batch''s shard list with an insert keyed by the batch number, so a retried batch is recorded once.'}
+    - {from: ingest, to: hashidx, label: add hashes, detail: 'Only now does the index take this batch''s hashes, keeping the lowest batch number for each. A batch that died halfway added nothing, so it hides no record from anyone.'}
+
+- id: build
+  form: sequence
+  title: Making a new dataset version
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: researcher, of: diagram}
+    - {id: api, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: catalog, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: researcher, to: api, label: new version, detail: 'A researcher asks for a version: its parent, the batches to add, and a weight for each source.'}
+    - {from: api, to: builder, label: build, detail: 'The API hands the request to the builder.'}
+    - {from: builder, to: catalog, label: what changed, detail: 'The builder reads the parent''s root, the batches registered since, and the quarantine list.'}
+    - {from: catalog, to: builder, label: lists, reply: true, detail: 'It gets back the parent''s parts, the new batches'' shards and every quarantined shard.'}
+    - {from: builder, to: shards, label: write parts, detail: 'It writes a new part for each source that changed, named by its own hash. Unchanged parts are named again, never copied.'}
+    - {from: builder, to: shards, label: write root, detail: 'Last, the root: the parts'' hashes, the transform code version, the parent and the weights. The root''s hash is the version id.'}
+    - {from: builder, to: catalog, label: commit, detail: 'The version is recorded with an insert that succeeds once per id, then the alias moves with a compare-and-set, so a retried build changes nothing.'}
+    - {from: builder, to: api, label: version id, reply: true, detail: 'The builder returns the id.'}
+    - {from: api, to: researcher, label: version id, reply: true, detail: 'The researcher gets the id. A run pins the id, never the alias.'}
+
+- id: read
+  form: sequence
+  title: Feeding one machine of the job
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: api, of: diagram}
+    - {id: trainers, of: diagram}
+    - {id: readers, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: shards, of: diagram}
+    frames:
+    - {id: at-a-checkpoint, label: at a checkpoint step}
+    messages:
+    - {from: trainers, to: readers, label: start, detail: 'Each machine''s reader starts with the version id, the seed, the step to start from, the quarantine number in force and the slots its accelerators serve.'}
+    - {from: readers, to: shards, label: lists, detail: 'It reads the version''s root by its id, the parts it names (about {{manifest_bytes}}) and the quarantine list, checking each against the hash it is named by.'}
+    - {from: readers, label: plan, detail: 'From the lists and the seed it works out, for each of its slots, the order of shards for this pass, before reading any data.'}
+    - {from: readers, to: cache, label: 'local?', detail: 'A shard this machine keeps is read from local disk: a share of {{pinned_share}} of its shards from the second pass on.'}
+    - {from: readers, to: shards, label: ranged reads, detail: 'The rest comes in ranges of {{range_bytes}}, {{lead_s}} ahead of training, each block checked against its checksum, then written to local disk.'}
+    - {from: readers, to: trainers, label: samples, reply: true, detail: 'Each step every slot hands over {{per_slot_step}} from its window, so each accelerator gets {{samples_per_accel}}, decoded and ready.'}
+    - {from: trainers, to: api, label: record number, frame: at-a-checkpoint, detail: 'At a checkpoint step the first rank asks for the latest quarantine number and records it for this step, with an insert keyed by the run and the step.'}
+    - {from: api, to: trainers, label: row in force, reply: true, frame: at-a-checkpoint, detail: 'It gets the row for that step back: the one just written, or the one already there from before a restart. The same number goes to every rank.'}
+    - {from: trainers, to: readers, label: 'number, position', frame: at-a-checkpoint, detail: 'Each reader leaves those shards out of the blocks it starts from this step, and hands over its position: the step, with the run''s rows.'}
+
+- id: rates
+  form: chart
+  title: What the job reads against what the store gives
+  reveal:
+  - {id: need, role: answer, label: the job and its share of the store}
+  - {id: slow, role: answer, label: while the store is slow}
+  - {id: warm, role: answer, label: once the local disks are full}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: The job consumes, value: '{{job_bw}}', tone: accent}
+      - {label: 'The store''s share for the job', value: '{{store_job_bw}}', tone: good}
+      - {label: That share while the store is slow, value: '{{slow_got}}', tone: bad, reveal: slow}
+      - {label: Read from the store once disks are full, value: '{{cached_need}}', tone: good, reveal: warm}
+
+- id: catalog
+  form: network
+  title: What the catalog keeps
+  caption: 'Versions, the lines of a version''s list, and example rows'
+  reveal:
+  - {id: version, role: answer, label: a version and what it lists}
+  - {id: after, role: answer, label: bad shards and what a run read}
+  network:
+    style: tables
+    nodes:
+    - id: versions
+      label: versions
+      note: 'One row per version, never changed once written, except its state.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, note: 'The hash of its root list'}
+        - {text: alias, sub: text, note: 'A name people use; it moves, the id never does'}
+        - {text: parent_id, sub: text, ref: versions.version_id, note: The version it was built from}
+        - {text: transform, sub: text, note: The cleaning code that wrote its shards}
+        - {text: state, sub: text, note: 'building, ready or retired'}
+      - title: example rows
+        columns: [version_id, alias, parent_id, transform]
+        lines:
+        - cells: ['{{given.version_ids[1]}}', '{{given.aliases[1]}}', '{{given.version_ids[0]}}', '{{given.transform}}']
+        - cells: ['{{given.version_ids[0]}}', '{{given.aliases[0]}}', '…', '{{given.transform}}']
+    - id: parts
+      label: list_lines
+      note: 'A line of one part of a version''s list, a file in the object store, not a table row.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: shard_key, sub: text, badge: pk, note: 'The shard''s content hash, so also its checksum'}
+        - {text: batch, sub: text, note: The source batch it came from}
+        - {text: records, sub: int, note: Samples in it}
+        - {text: bytes, sub: bigint, note: Its size}
+      - title: example rows
+        columns: [shard_key, batch, records, bytes]
+        lines:
+        - cells: ['{{given.shard_keys[0]}}', '{{given.batches[0]}}', '{{given.records[0]}}', '{{given.sizes[0]}}']
+        - cells: ['{{given.shard_keys[1]}}', '{{given.batches[1]}}', '{{given.records[1]}}', '{{given.sizes[1]}}']
+    - id: quarantine
+      label: quarantine
+      note: 'Append-only. Each row has a number, so a run can say how far it has applied them.'
+      reveal: after
+      compartments:
+      - title: columns
+        lines:
+        - {text: q_no, sub: bigint, badge: pk, note: Rises by one for each row}
+        - {text: shard_key, sub: text, note: The shard passed over from now on}
+        - {text: reason, sub: text, note: 'bad bytes, bad records, or a source found wrong'}
+      - title: example rows
+        columns: [q_no, shard_key, reason]
+        lines:
+        - cells: ['{{given.q_seq[0]}}', '{{given.shard_keys[2]}}', block checksum]
+        - cells: ['{{given.q_seq[1]}}', '{{given.shard_keys[0]}}', captions wrong]
+    - id: runs
+      label: run_data
+      note: 'What a run read: one row from its start, and one more each time it took in new quarantine rows.'
+      reveal: after
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The training run}
+        - {text: from_step, sub: bigint, badge: pk, note: The first step this row holds for}
+        - {text: version_id, sub: text, ref: versions.version_id, note: The version it reads}
+        - {text: seed, sub: bigint, note: The shuffle seed}
+        - {text: reader_version, sub: text, note: The reader code that dealt and permuted}
+        - {text: q_upto, sub: bigint, ref: quarantine.q_no, note: Quarantine rows in force}
+      - title: example rows
+        columns: [run_id, from_step, version_id, seed, reader_version, q_upto]
+        lines:
+        - cells: ['{{given.run_id}}', '{{given.steps[0]}}', '{{given.version_ids[0]}}', '{{given.seed}}', '{{given.reader}}', '{{given.q_seq[0]}}']
+        - cells: ['{{given.run_id}}', '{{given.steps[1]}}', '{{given.version_ids[0]}}', '{{given.seed}}', '{{given.reader}}', '{{given.q_seq[1]}}']
+    - id: skips
+      label: run_skips
+      note: 'A range a reader could not read, written before the block that holds it is handed out.'
+      reveal: after
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: run_data.run_id, note: The training run}
+        - {text: step, sub: bigint, badge: pk, note: The first step of the block the range falls in}
+        - {text: slot, sub: int, badge: pk, note: The slot that skipped it}
+        - {text: shard_key, sub: text, note: The shard it is in}
+        - {text: range, sub: int, note: 'Which of the shard''s ranges, in order'}
+      - title: example rows
+        columns: [run_id, step, slot, shard_key, range]
+        lines:
+        - cells: ['{{given.run_id}}', '{{given.skip_step}}', '{{given.skip_slot}}', '{{given.skip_shard}}', '{{given.skip_range}}']
+
+- id: slowdown
+  form: chart
+  title: Half an hour of a slow store, against two ways to read
+  reveal:
+  - {id: slow, role: setup, label: the store slows down}
+  - {id: memory, role: answer, label: reading only a window ahead}
+  - {id: disk, role: answer, label: reading far ahead onto local disk}
+  chart:
+    x: {kind: number, label: seconds from the start of the slowdown}
+    bands:
+    - id: store
+      label: The store at a quarter of its share
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{slow_s}}', label: slowed, tone: bad}
+    - id: memory
+      label: 'Only a window ahead, in memory'
+      ends: half
+      reveal: memory
+      spans:
+      - {start: '{{ram_lasts_s}}', end: '{{slow_s}}', label: 'at the store''s pace', tone: bad}
+    - id: disk
+      label: '{{lead_s}} ahead, on local disk'
+      ends: half
+      reveal: disk
+      spans:
+      - {start: '{{given.zero}}', end: '{{slow_s}}', label: full speed throughout, tone: good}
+
+- id: cycle
+  form: row
+  title: Five shards read in a loop through room for three
+  reveal:
+  - {id: order, role: example, label: the second pass and the room}
+  - {id: recent, role: answer, label: keeping the most recent}
+  - {id: fixed, role: answer, label: keeping a fixed three}
+  row:
+    strips:
+    - label: 'Second pass, room for three'
+      cells:
+      - {text: A}
+      - {text: B}
+      - {text: C}
+      - {text: D}
+      - {text: E}
+    - label: Keep the most recent
+      reveal: recent
+      cells:
+      - {text: miss, tone: bad}
+      - {text: miss, tone: bad}
+      - {text: miss, tone: bad}
+      - {text: miss, tone: bad}
+      - {text: miss, tone: bad}
+      then: Each shard was pushed out just before its turn came round
+    - label: Keep A, B and C for good
+      reveal: fixed
+      cells:
+      - {text: hit, tone: good}
+      - {text: hit, tone: good}
+      - {text: hit, tone: good}
+      - {text: miss, tone: bad}
+      - {text: miss, tone: bad}
+      then: 'Hits match the share the disk can hold, pass after pass'
+
+- id: versions
+  form: row
+  title: What does the next version write?
+  reveal:
+  - {id: before, role: setup, label: the week since the last version}
+  - {id: after, role: answer, label: what the next one writes}
+  row:
+    strips:
+    - label: This week
+      cells:
+      - {text: text, sub: unchanged}
+      - {text: images, sub: 'new batches, one feed pulled'}
+      - {text: logs, sub: unchanged}
+    - label: 'Version {{given.version_ids[0]}}'
+      reveal: after
+      cells:
+      - {text: text part, sub: '{{given.part_keys[0]}}'}
+      - {text: images part, sub: '{{given.part_keys[1]}}'}
+      - {text: logs part, sub: '{{given.part_keys[2]}}'}
+    - label: 'Version {{given.version_ids[1]}}'
+      reveal: after
+      cells:
+      - {text: text part, sub: same file, tone: good}
+      - {text: '{{given.part_keys[3]}}', sub: 'new batches in, the feed out', tone: accent}
+      - {text: logs part, sub: same file, tone: good}
+      then: 'One new part and a new root are written; every old shard is shared'
+
+- id: shuffle
+  form: network
+  title: From a version's shards to one step
+  reveal:
+  - {id: shards, role: setup, label: 'the version''s shards'}
+  - {id: whole, role: answer, label: the order of whole shards}
+  - {id: memory, role: answer, label: mixing inside memory}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: listed, label: 'The version''s shards', kind: state}
+    - {id: order, label: 'Deal them to slots once, by seed', reveal: whole}
+    - {id: deal, label: 'Each pass, reorder each slot', reveal: whole}
+    - {id: two, label: Each slot opens one shard of each kind, reveal: memory}
+    - {id: window, label: Fill a block by the mix and shuffle it, reveal: memory}
+    - {id: step, label: Each step takes its share, kind: end, tone: good, reveal: memory}
+    edges:
+    - {from: listed, to: order}
+    - {from: order, to: deal}
+    - {from: deal, to: two}
+    - {from: two, to: window}
+    - {from: window, to: step}
+
+- id: quarantine-path
+  form: sequence
+  title: A feed is pulled while a run is reading it
+  reveal:
+  - {id: pull, role: answer, label: marking the shards}
+  - {id: running, role: answer, label: the run that is reading}
+  sequence:
+    actors:
+    - {id: researcher, of: diagram}
+    - {id: api, of: diagram}
+    - {id: catalog, of: diagram}
+    - {id: trainers, of: diagram}
+    - {id: readers, of: diagram}
+    messages:
+    - {from: researcher, to: api, label: pull the feed}
+    - {from: api, to: catalog, label: 'rows to {{given.q_seq[1]}}'}
+    - {from: trainers, to: api, label: 'record the step, latest', reveal: running}
+    - {from: api, to: catalog, label: run row, reveal: running}
+    - {from: api, to: trainers, label: '{{given.q_seq[1]}} from this step', reply: true, reveal: running}
+    - {from: trainers, to: readers, label: same number to all, reveal: running}
+    - {from: readers, label: pass over them, reveal: running}
+
+- id: choices
+  form: row
+  title: A feed found wrong on day nine of the run
+  reveal:
+  - {id: found, role: setup, label: where the run stands}
+  - {id: finish, role: answer, label: finishing as it is}
+  - {id: restart, role: answer, label: starting the pass again on the new version}
+  - {id: pass, role: answer, label: passing over the shards from a checkpoint}
+  row:
+    strips:
+    - label: When the feed is found
+      cells:
+      - {text: '{{found_day}}', sub: into the run}
+      - {text: '{{bad_feed_share}}', sub: of the images}
+    - label: Finish on the old version
+      reveal: finish
+      cells:
+      - {text: '{{bad_seen}}', sub: already trained on, tone: bad}
+      - {text: '{{bad_left}}', sub: more to come, tone: bad}
+      - {text: one order, sub: rerun exactly, tone: good}
+    - label: Restart on the new version
+      reveal: restart
+      cells:
+      - {text: '{{switch_repeats}}', sub: read twice, tone: bad}
+      - {text: two versions, sub: in its lineage}
+    - label: Pass over them from a checkpoint
+      reveal: pass
+      cells:
+      - {text: '{{bad_before_exclusion}}', sub: 'more at most, before it applies', tone: good}
+      - {text: same relative order, sub: for every other sample, tone: good}
+      then: 'A rerun replays the version, the seed, and the step each quarantine row came in'
+
+- id: outage
+  form: sequence
+  title: The store is gone for hours
+  reveal:
+  - {id: gone, role: answer, label: the store stops answering}
+  - {id: stand, role: answer, label: the local disk runs out}
+  sequence:
+    actors:
+    - {id: controller, label: Job controller, kind: service}
+    - {id: trainers, of: diagram}
+    - {id: readers, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: readers, to: shards, label: no answer, detail: 'The store stops answering. The reader stops fetching and keeps asking.'}
+    - {from: readers, to: cache, label: reads its own disk, detail: 'Training goes on from what is already on local disk: the pinned shards and the lead. A warm machine lasts about {{outage_lasts_s}}, a cold one {{lead_s}}.'}
+    - {from: readers, to: trainers, label: samples, reply: true, detail: 'Each step still gets its samples, in the planned order.'}
+    - {from: trainers, label: stands still, reveal: stand, detail: 'The disk runs out, and every accelerator waits for its next samples.'}
+    - {from: controller, to: trainers, label: 'checkpoint, stop', reveal: stand, detail: 'After standing still for one checkpoint interval, {{ckpt_interval_s}}, the job controller, not each machine, has the job checkpoint and give its accelerators back.'}
+    - {from: controller, to: trainers, label: resume, reveal: stand, detail: 'When the store answers again, the run resumes from that checkpoint, and each reader rebuilds its place from the step.'}
+
+- id: bad-block
+  form: sequence
+  title: A block that fails its checksum
+  reveal:
+  - {id: refetch, role: answer, label: the copy on local disk fails}
+  - {id: skip, role: answer, label: 'the store''s copy fails too'}
+  sequence:
+    actors:
+    - {id: readers, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: shards, of: diagram}
+    - {id: api, of: diagram}
+    - {id: catalog, of: diagram}
+    messages:
+    - {from: readers, to: cache, label: 'range {{given.skip_range}} of {{given.skip_shard}}', detail: 'A block read from local disk does not match its checksum.'}
+    - {from: readers, to: shards, label: fetch it once more, detail: 'The local copy may be what broke, so the block is fetched once more from the store.'}
+    - {from: shards, to: readers, label: fails again, reply: true, reveal: skip, detail: 'The store''s copy fails its checksum too. The reader can''t hand out what it can''t read.'}
+    - {from: readers, to: api, label: 'skip at step {{given.skip_step}}', reveal: skip, detail: 'It writes a skip row for slot {{given.skip_slot}}, with the step of the block the range falls in, before that block is handed out. It works {{lead_s}} ahead, so there is time.'}
+    - {from: api, to: catalog, label: skip row, reveal: skip, detail: 'A replay applies this row and never decides a skip of its own.'}
+    - {from: readers, to: api, label: report the shard, reveal: skip, detail: 'Then it reports the shard, and the shard is passed over for everyone, the way a pulled feed is.'}
+
+- id: restart
+  form: sequence
+  title: The job restarts on half as many machines
+  reveal:
+  - {id: rows, role: answer, label: what a new reader is given}
+  - {id: rebuild, role: answer, label: finding its place}
+  sequence:
+    actors:
+    - {id: trainers, of: diagram}
+    - {id: readers, of: diagram}
+    - {id: api, of: diagram}
+    - {id: catalog, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: trainers, to: readers, label: 'step {{given.restart_step}}', detail: 'From the checkpoint: version {{given.version_ids[0]}}, seed {{given.seed}}, reader code {{given.reader}} and the step. No state from the old machines.'}
+    - {from: readers, to: api, label: 'the run''s rows', detail: 'It asks for the rows of run {{given.run_id}}.'}
+    - {from: api, to: catalog, label: 'rows of {{given.run_id}}'}
+    - {from: catalog, to: api, label: 'rows, one skip', reply: true, detail: 'Rows up to {{given.q_seq[1]}} in force from step {{given.steps[1]}}, and the skip at step {{given.skip_step}} in slot {{given.skip_slot}}.'}
+    - {from: api, to: readers, label: the rows, reply: true}
+    - {from: readers, label: deal and walk, reveal: rebuild, detail: 'It deals the shards to the slots by the seed, as at the start, and takes its own slots, twice as many as before. For each it walks the passes from the first by the counts in the lists alone, applying each row from its step.'}
+    - {from: readers, to: shards, label: 'the block''s shards', reveal: rebuild, detail: 'The walk ends at the block holding the step, and the reader fetches that block''s shards.'}
+    - {from: readers, label: same order, reveal: rebuild, detail: 'It rebuilds the block''s order from its seed and skips to the offset.'}
+    - {from: readers, to: trainers, label: 'samples from {{given.restart_step}}', reply: true, reveal: rebuild, detail: 'The step gets the same samples, in the same order, as the old machines would have handed out: none repeated, none skipped.'}
+
+- id: removal
+  form: sequence
+  title: Content that must be removed
+  reveal:
+  - {id: remove, role: answer, label: removing it}
+  - {id: replay, role: answer, label: a later replay of an old run}
+  sequence:
+    actors:
+    - {id: researcher, of: diagram}
+    - {id: trainers, of: diagram}
+    - {id: api, of: diagram}
+    - {id: catalog, of: diagram}
+    - {id: shards, of: diagram}
+    messages:
+    - {from: researcher, to: api, label: 'remove {{given.batches[0]}}', detail: 'This batch must be removed, by law or by contract, not only passed over.'}
+    - {from: api, to: catalog, label: pass over its shards, detail: 'A row for each of its shards, so running jobs stop reading them. The controller calls a checkpoint at once, so the rows apply now.'}
+    - {from: api, to: shards, label: delete shards and raw, detail: 'Its shards and its raw batch are deleted for good.'}
+    - {from: api, to: catalog, label: mark versions unreadable, detail: 'Every version that named them, {{given.version_ids[0]}} and {{given.version_ids[1]}}, is marked unreadable.'}
+    - {from: trainers, to: api, label: 'replay {{given.run_id}}', reveal: replay, detail: 'Months later someone replays a run that read {{given.version_ids[0]}}.'}
+    - {from: api, to: catalog, label: 'state of {{given.version_ids[0]}}', reveal: replay}
+    - {from: catalog, to: api, label: unreadable, reply: true, reveal: replay}
+    - {from: api, to: trainers, label: refused, reply: true, reveal: replay, detail: 'The replay fails loudly, rather than reading something else and calling it the same run.'}

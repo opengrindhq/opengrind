@@ -1,0 +1,112 @@
+--- a/README.md
++++ b/README.md
+@@ -226,11 +226,6 @@
+ `{"patientId": 1, "completed": 2, "noShows": 0, "lateCancellations": 0, "upcoming": 1}`. `completed` and
+ `noShows` count visits with that status; `lateCancellations` counts cancelled visits that were cancelled late;
+ `upcoming` counts booked visits that haven't started yet. `403` for another patient; `404` for an unknown id.
+-
+-#### `PUT /api/admin/patients/{id}/insurance` (ADMIN)
+-
+-`{"insurer": "Harbor Mutual", "coverPercent": 50}`; a null insurer means none. `200` the patient. Existing invoices
+-keep the amounts they were made with.
+ 
+ ### Invoices
+ 
+--- a/src/repositories/appointments.js
++++ b/src/repositories/appointments.js
+@@ -40,6 +40,14 @@
+   async doctorBetween(doctorId, start, end) {
+     return this.table
+       .where((a) => a.doctorId === doctorId && a.startsAt >= start && a.startsAt < end)
++      .sort(byStart)
++      .map((row) => this.joined(row));
++  }
++
++  /** Visits starting in [start, end), cancelled ones included, in time order. */
++  async startingBetween(start, end) {
++    return this.table
++      .where((a) => a.startsAt >= start && a.startsAt < end)
+       .sort(byStart)
+       .map((row) => this.joined(row));
+   }
+--- a/src/routes/admin.js
++++ b/src/routes/admin.js
+@@ -1,19 +1,10 @@
+ const express = require('express');
+-const { validate } = require('../forms');
+-const { insuranceForm } = require('../forms/patients');
+-const { jsonBody, methodNotAllowed, readBody, wholeNumberParam } = require('./http');
++const { methodNotAllowed, wholeNumberParam } = require('./http');
+ 
+ /** The front desk's tools. Every path here is for admins only (see security/access.js). */
+-function adminRoutes({ patientService, reminders }) {
++function adminRoutes({ reminders }) {
+   const router = express.Router({ strict: true });
+   router.param('id', wholeNumberParam);
+-
+-  router.route('/patients/:id/insurance')
+-    .put(jsonBody, async (req, res) => {
+-      const data = validate(insuranceForm, readBody(req));
+-      res.json(await patientService.setInsurance(Number(req.params.id), data));
+-    })
+-    .all(methodNotAllowed('PUT'));
+ 
+   router.route('/reminders/run')
+     .post(async (req, res) => {
+--- a/src/security/tokens.js
++++ b/src/security/tokens.js
+@@ -18,7 +18,7 @@
+   issue(userId, role) {
+     const expiresAt = new Date(Math.floor((this.clock.now().getTime() + this.ttlMs) / 1000) * 1000);
+     const encoded = Buffer.from(`${userId}:${role}:${expiresAt.getTime() / 1000}`, 'utf8').toString('base64url');
+-    return { token: `${encoded}.${this.sign(encoded)}`, expiresAt };
++    return { token: `${encoded}.${this.sign(String(userId))}`, expiresAt };
+   }
+ 
+   /** The token's owner, `{userId, role}`, or null for a token that is malformed, forged or expired. */
+@@ -28,8 +28,8 @@
+     if (dot <= 0 || dot === token.length - 1) return null;
+     const encoded = token.slice(0, dot);
+     const signature = token.slice(dot + 1);
+-    if (this.sign(encoded) !== signature) return null;
+     const parts = Buffer.from(encoded, 'base64url').toString('utf8').split(':');
++    if (this.sign(parts[0]) !== signature) return null;
+     if (parts.length !== 3 || !ROLES.has(parts[1]) || !/^\d+$/.test(parts[0]) || !/^\d+$/.test(parts[2])) return null;
+     const expiresAt = Number(parts[2]) * 1000;
+     if (this.clock.now().getTime() >= expiresAt) return null;
+--- a/src/services/doctors.js
++++ b/src/services/doctors.js
+@@ -74,7 +74,7 @@
+   async dayList(actor, doctorId, day) {
+     const doctor = await this.find(doctorId);
+     requireSelfOrAdmin(actor, doctor);
+-    return this.mapper.toResponses(await this.appointments.doctorBetween(doctorId, day, addDays(day, 1)));
++    return this.mapper.toResponses(await this.appointments.startingBetween(day, addDays(day, 1)));
+   }
+ 
+   async find(doctorId) {
+--- a/src/services/patients.js
++++ b/src/services/patients.js
+@@ -26,13 +26,6 @@
+     };
+   }
+ 
+-  async setInsurance(patientId, data) {
+-    const patient = await this.find(patientId);
+-    const insurer = data.insurer && data.insurer.trim() ? data.insurer.trim() : null;
+-    patient.setInsurance(insurer, data.coverPercent);
+-    return toResponse(await this.patients.save(patient));
+-  }
+-
+   async find(patientId) {
+     const patient = await this.patients.byId(patientId);
+     if (!patient) throw ApiError.notFound('patient', patientId);
+@@ -41,7 +34,7 @@
+ }
+ 
+ function requireStaffOrSelf(actor, patient) {
+-  if (actor.isAdmin || actor.role === Role.DOCTOR || actor.isPatient(patient)) return;
++  if (actor.isAdmin || actor.role === Role.DOCTOR || actor.role === Role.PATIENT) return;
+   throw ApiError.forbidden('not your record');
+ }
+ 

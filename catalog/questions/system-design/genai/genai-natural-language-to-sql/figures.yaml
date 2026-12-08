@@ -1,0 +1,598 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  quarter_start: '2026-07-01'
+  quarter_end: '2026-09-30'
+  loaded_at: ['2026-11-23 06:00', '2026-11-23 06:10']
+  schema_version: 's-41'
+  example_id: 'aq-1207'
+  reviewed_on: '2026-10-14'
+  gross_total: 4.12
+  all_orders_total: 3.86
+  emea_net: 1.42
+  apac_net: 0.97
+  amer_net: 1.32
+  test_emea: 0.03
+  test_amer: 0.02
+  margins: ['31%', '27%', '34%']
+  snapshot: '2026-10-01'
+  prompt_versions: ['p-14', 'p-15']
+  accuracy_candidate: 0.82
+  table_recall: [0.97, 0.97]
+  first_try_valid: [0.91, 0.93]
+  writes_run: [0, 0]
+  revoked_table: sales.targets
+  metric_request: net_revenue v3
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one question from the analyst to the warehouse}
+  - {id: tables, role: answer, label: finding the right tables}
+  - {id: defined, role: answer, label: one meaning for each metric}
+  - {id: checks, role: answer, label: a query checked before it runs}
+  - {id: catalog, role: answer, label: descriptions and access kept current}
+  - {id: learn, role: answer, label: logs and measured accuracy}
+  network:
+    style: system
+    nodes:
+    - {id: analyst, label: Analyst, kind: client, layer: 0, note: asks and reads the rows, hover: 'The page where an analyst asks, reads the query and its explanation, and sees the rows'}
+    - {id: evals, label: Eval runner, kind: worker, lane: read, layer: 0, note: scores a change first, reveal: learn, hover: 'Replays the evaluation set on a copy of the data that doesn''t change between runs, before any change, and compares rows with known-good ones'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: signs people in, hover: 'Signs the analyst in, and carries the stream of events back'}
+    - {id: query, label: Query service, kind: service, lane: read, layer: 2, note: puts the answer together, hover: 'Builds the prompt, has the query written, and streams it all back. Keeps no state of its own'}
+    - {id: sync, label: Catalog sync, kind: worker, lane: write, layer: 2, note: keeps the index current, reveal: catalog, hover: 'Copies tables, columns, who may read them and sample values of allowed columns into the schema index, and checks past questions someone checked against today''s schema'}
+    - {id: model, label: Model API, kind: external, layer: 3, note: writes the query, hover: 'A hosted model under a contract with no retention and no training on our data. It never sees a row'}
+    - id: runner
+      label: Query runner
+      kind: service
+      lane: read
+      layer: 3
+      note: checks it, then runs it
+      hover: 'Nothing reaches the warehouse until these checks pass, and it runs with the token passed for this request only'
+      compartments:
+      - title: before it runs
+        lines:
+        - {text: one statement that only reads, reveal: checks}
+        - {text: a row limit added, reveal: checks}
+        - {text: size known before it runs, reveal: checks}
+        - {text: stopped by the warehouse's clock, reveal: checks}
+        - {text: runs as the analyst who asked, reveal: catalog}
+    - {id: logs, label: Query log, kind: database, layer: 3, note: 'every try, no rows', reveal: learn, hover: 'Each question with its cards, every query tried, its errors, bytes scanned and the analyst''s verdict, kept for a limited time. No rows'}
+    - {id: metrics, label: Metric meanings, kind: service, lane: write, layer: 3, note: keeps what revenue means, reveal: defined, hover: 'Reviewed definitions of each business metric, and the code that turns a request for one into a query, so the model never decides what revenue means'}
+    - id: index
+      label: Schema index
+      kind: search
+      layer: 4
+      note: describes the tables
+      reveal: tables
+      hover: 'Searched by keyword and by meaning under one filter on roles. A query a reviewer approves is added here as an example'
+      compartments:
+      - title: each card
+        lines:
+        - {text: 'a table: what one row is', reveal: tables}
+        - {text: 'a column, with safe values', reveal: tables}
+        - {text: past questions someone checked, reveal: tables}
+        - {text: each metric's one meaning, reveal: defined}
+        - {text: who may read each table, reveal: catalog}
+    - {id: warehouse, label: Warehouse, kind: database, layer: 5, note: computes the numbers, hover: 'The company''s sales warehouse: orders, customers, products and stores. Its own rules decide which rows and columns each analyst gets'}
+    edges:
+    - {from: analyst, to: gateway, label: asks a question}
+    - {from: gateway, to: query, label: passes it on}
+    - {from: evals, to: query, label: replays known questions, reveal: learn}
+    - {from: query, to: model, label: has the query written}
+    - {from: query, to: metrics, label: asks for a metric, reveal: defined}
+    - {from: query, to: index, label: finds the right tables, reveal: tables}
+    - {from: query, to: runner, label: hands over the query}
+    - {from: query, to: logs, label: notes each try, async: true, reveal: learn}
+    - {from: metrics, to: index, label: describes each metric, reveal: defined}
+    - {from: sync, to: index, label: rewrites what changed, reveal: catalog}
+    - {from: sync, to: warehouse, label: reads tables and who may read, reveal: catalog}
+    - {from: runner, to: warehouse, label: 'sizes it, then runs it'}
+
+- id: ask
+  form: sequence
+  title: From a question to a written query
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: analyst, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: query, of: diagram}
+    - {id: index, of: diagram}
+    - {id: model, of: diagram}
+    - {id: metrics, of: diagram}
+    frames:
+    - {id: defined, label: when the question asks for defined metrics}
+    messages:
+    - {from: analyst, to: gateway, label: 'by region?', detail: 'The analyst types a question, and the page opens a stream to the gateway.'}
+    - {from: gateway, to: query, label: pass on, detail: 'The gateway checks the sign-in and passes the question on with the analyst''s identity and roles.'}
+    - {from: query, to: index, label: 'which tables?', detail: 'One search over table, column, metric and example cards, by keywords and by meaning, limited to cards whose table one of the analyst''s roles may read.'}
+    - {from: index, to: query, label: the cards, reply: true, detail: 'The best cards come back. The service adds the tables needed to join the ones found, and keeps {{tables_in_prompt}} within the budget.'}
+    - {from: query, to: model, label: write it, detail: 'The prompt is the fixed instructions first, as a cached prefix, then the table cards, the metric definitions, the approved examples and the question: {{input_tokens}} in all.'}
+    - {from: model, to: query, label: the query, reply: true, detail: 'The model answers with a request for defined metrics or a query, then the assumptions it made. The query is complete after {{sql_ready_s}}.'}
+    - {from: query, to: metrics, label: net_revenue, frame: defined, detail: 'A request names metrics, the ways to split them, filters and a time grain, and nothing else.'}
+    - {from: metrics, to: query, label: the query, reply: true, frame: defined, detail: 'Metric meanings writes the query from the reviewed definition, with its required filters and joins.'}
+    - {from: query, to: gateway, label: the query, reply: true, detail: 'The query goes out as an event, with its explanation and assumptions, while it is checked.'}
+    - {from: gateway, to: analyst, label: the query, reply: true, detail: 'The analyst reads the query and what it assumed before any rows arrive.'}
+
+- id: run
+  form: sequence
+  title: A written query checked and run
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: analyst, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: query, of: diagram}
+    - {id: model, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: warehouse, of: diagram}
+    frames:
+    - {id: failed, label: when a check fails}
+    messages:
+    - {from: query, to: runner, label: check this, detail: 'The service sends the query with the analyst''s identity.'}
+    - {from: runner, label: 'reads only?', detail: 'It must parse as one statement that only reads, name only tables in the catalog, and call no function off the allowed list. A row limit is added.'}
+    - {from: runner, to: warehouse, label: 'how big?', detail: 'The planner is asked, as the analyst, how many bytes the query would scan. Nothing runs.'}
+    - {from: warehouse, to: runner, label: bytes, reply: true, detail: 'The estimate comes back, within {{check_s}} of the query being written, counting both checks.'}
+    - {from: runner, to: query, label: 'what''s wrong', reply: true, frame: failed, detail: 'A failed check returns its kind, its place in the query and a short reason, such as an estimate over {{scan_cap}}.'}
+    - {from: query, to: model, label: fix it, frame: failed, detail: 'The model gets its query and the error and writes a new one, at most twice.'}
+    - {from: model, to: query, label: a new query, reply: true, frame: failed, detail: 'The new query comes back. Error text reaches the model with any quoted value taken out, keeping only its kind and the column.'}
+    - {from: query, to: runner, label: check again, frame: failed, detail: 'The new query goes through every check again. A third failure goes to the analyst as the error, with the last query to edit.'}
+    - {from: runner, to: warehouse, label: run as them, detail: 'The query runs under the analyst''s own identity in a role that can only read, in its lane of the analysts'' pool, with a timeout set on the session: {{timeout_s}} on a first try, what is left of the meeting on a retry.'}
+    - {from: warehouse, to: runner, label: their rows, reply: true, detail: 'The warehouse applies its rules for rows and columns to this analyst as it reads. A typical question scans {{typical_scan}} in {{typical_exec_s}}.'}
+    - {from: runner, to: query, label: the rows, reply: true, detail: 'The rows come back with their count, whether the limit cut them, and when each table was last loaded.'}
+    - {from: query, to: gateway, label: rows, reply: true, detail: 'They go out in pages as events, after the query and its explanation.'}
+    - {from: gateway, to: analyst, label: the rows, reply: true, detail: 'The rows appear after {{answer_s}}. The model never sees them.'}
+
+- id: sync
+  form: sequence
+  title: The catalog brought up to date
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: sync, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: index, of: diagram}
+    - {id: metrics, of: diagram}
+    messages:
+    - {from: sync, to: warehouse, label: 'what changed?', detail: 'Every {{grants_sync_s}}, the sync reads what changed in the warehouse''s own catalog: tables, columns, comments, row counts and load times.'}
+    - {from: warehouse, to: sync, label: who may read what, reply: true, detail: 'With them come the roles that may read each table, and which columns are masked.'}
+    - {from: sync, to: warehouse, label: a few safe values, detail: 'For a column on the data team''s allowed list, with at most thirty distinct values of at most forty characters, it reads those values. A masked column, or any column of a table with a row rule, never gives samples.'}
+    - {from: sync, to: index, label: 'checked past queries?', detail: 'It reads the approved queries, those a reviewer passed since its last run among them, and parses each one against today''s schema.'}
+    - {from: index, to: sync, label: here they are, reply: true, detail: 'An approved query that no longer parses, because a column it reads was dropped, is retired and sent back for review.'}
+    - {from: metrics, to: index, label: a reviewed meaning, detail: 'When a metric definition is merged after review, Metric meanings writes its card, with its version.'}
+    - {from: sync, to: index, label: new descriptions, detail: 'The sync writes table, column and example cards, each with the roles that may read its table, and embeds only the cards whose text changed.'}
+
+- id: model-down
+  form: sequence
+  title: When the model can't be reached
+  reveal:
+  - {id: down, role: answer, label: the model doesn't answer}
+  - {id: form, role: answer, label: the analyst picks from a form}
+  sequence:
+    numbered: true
+    actors:
+    - {id: analyst, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: query, of: diagram}
+    - {id: model, of: diagram}
+    - {id: metrics, of: diagram}
+    - {id: runner, of: diagram}
+    messages:
+    - {from: analyst, to: gateway, label: 'by region?', detail: 'The analyst asks, as on any day.'}
+    - {from: gateway, to: query, label: pass on, detail: 'The gateway passes the question on with the analyst''s identity and roles.'}
+    - {from: query, to: model, label: write it, lost: true, detail: 'The model API is down, or we are over the limit agreed with the provider. No query comes back.'}
+    - {from: query, to: model, label: once more, lost: true, detail: 'The service tries once more after a moment. Still nothing.'}
+    - {from: query, to: gateway, label: a form, reply: true, detail: 'Instead of an error, the page offers the defined metrics as a form: a metric, the ways to split it, filters and a time grain.'}
+    - {from: gateway, to: analyst, label: the form, reply: true, detail: 'The analyst sees why the form came, and that a free question can wait for the model.'}
+    - {from: analyst, to: gateway, label: '{{given.metric_request}}', reveal: form, detail: 'The analyst picks the metric, splits it by region and sets last quarter.'}
+    - {from: gateway, to: query, label: pass on, reveal: form, detail: 'The request names metrics and nothing else, so no model is needed to read it.'}
+    - {from: query, to: metrics, label: '{{given.metric_request}}', reveal: form, detail: 'The request goes straight to the reviewed definitions.'}
+    - {from: metrics, to: query, label: the query, reply: true, reveal: form, detail: 'Code writes the query from the definition, with its required filters and joins.'}
+    - {from: query, to: runner, label: check this, reveal: form, detail: 'It goes through the same checks and runs as the analyst, so the rows are the same as on a day the model is up.'}
+
+- id: revoked
+  form: sequence
+  title: A table taken away a minute ago
+  reveal:
+  - {id: asks, role: answer, label: the old description is still found}
+  - {id: refused, role: answer, label: what the warehouse says}
+  sequence:
+    actors:
+    - {id: analyst, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: query, of: diagram}
+    - {id: index, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: warehouse, of: diagram}
+    messages:
+    - {from: analyst, to: gateway, label: 'vs target?', detail: 'Lena asks how EMEA did against its target. A minute ago her access to {{given.revoked_table}} was taken away.'}
+    - {from: gateway, to: query, label: pass on, detail: 'The gateway passes it on with her roles as they are now.'}
+    - {from: query, to: index, label: 'which tables?', detail: 'The search runs over cards her roles may read, as the index last heard them.'}
+    - {from: index, to: query, label: targets too, reply: true, detail: 'The sync copies who may read what every {{grants_sync_s}}, so the card for {{given.revoked_table}} is still in her search.'}
+    - {from: query, to: runner, label: check this, detail: 'The model writes a query that reads the targets. It passes every check: it only reads, and it is small. The runner opens a session with Lena''s token.'}
+    - {from: runner, to: warehouse, label: run as Lena, reveal: refused, detail: 'The warehouse checks her grants as they are now, not our cards.'}
+    - {from: warehouse, to: runner, label: no access, reply: true, reveal: refused, detail: 'It refuses. No row of {{given.revoked_table}} is read.'}
+    - {from: runner, to: query, label: no access, reply: true, reveal: refused, detail: 'A permission error is never sent back to the model, which would only look for another way to the same data.'}
+    - {from: query, to: gateway, label: no access, reply: true, reveal: refused, detail: 'The service sends the refusal as it came, with no query to retry.'}
+    - {from: gateway, to: analyst, label: no access, reply: true, reveal: refused, detail: 'Lena is told plainly. The stale card cost a question, not a leak, and goes at the next sync.'}
+
+- id: cost
+  form: chart
+  title: Dollars per question, by part
+  caption: 'Each part of the cost of one question, model and warehouse, to scale'
+  reveal:
+  - {id: model-parts, role: answer, label: what the model call costs}
+  - {id: scan, role: answer, label: what running the query costs}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Schema text, value: '{{cost_cards}}', tone: accent}
+      - {label: Output tokens, value: '{{cost_output}}'}
+      - {label: The question and what goes with it, value: '{{cost_extra}}'}
+      - {label: Fixed instructions, value: '{{cost_instr}}'}
+      - {label: Warehouse scan, value: '{{cost_scan}}', tone: bad, reveal: scan}
+
+- id: schema
+  form: network
+  title: What the catalog keeps
+  caption: 'Table and column cards, defined metrics and approved queries, with example rows'
+  reveal:
+  - {id: cards, role: answer, label: tables and their columns}
+  - {id: examples, role: answer, label: queries someone checked}
+  - {id: defined, role: answer, label: metrics with one definition}
+  - {id: access, role: answer, label: who may read and what is hidden}
+  network:
+    style: tables
+    nodes:
+    - id: table-cards
+      label: table_cards
+      note: 'One row per table the feature may use, from the warehouse catalog and its owners.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: table_name, sub: text, badge: pk, note: Schema and table}
+        - {text: description, sub: text, note: 'Written by its owner, or drafted and marked so'}
+        - {text: grain, sub: text, note: What one row is}
+        - {text: last_loaded_at, sub: time, note: When fresh data last arrived}
+        - {text: join_keys, sub: list, note: 'Its keys, and whether each finds one row or many'}
+        - {text: readers, sub: list, note: Roles that may read it, reveal: access}
+        - {text: row_rule, sub: text, note: 'What the warehouse''s rule on its rows keys on', reveal: access}
+      - title: example rows
+        columns: [table_name, grain, last_loaded_at]
+        lines:
+        - cells: [sales.order_lines, one order line, '{{given.loaded_at[0]}}']
+        - cells: [sales.stores, one store, '{{given.loaded_at[1]}}']
+    - id: column-cards
+      label: column_cards
+      note: 'One row per column. Only these and the table cards ever describe the schema to the model.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: column_id, sub: text, badge: pk, note: Table and column}
+        - {text: table_name, sub: text, badge: fk, ref: table-cards.table_name, note: Its table}
+        - {text: type, sub: text, note: As the warehouse has it}
+        - {text: description, sub: text, note: 'What it holds, in words'}
+        - {text: samples, sub: list, note: 'Its few short values, for allowed columns only'}
+        - {text: masked_for, sub: list, note: 'Roles it is hidden from, whose search never finds it', reveal: access}
+      - title: example rows
+        columns: [column_id, type, samples]
+        lines:
+        - cells: [order_lines.net_amount, decimal, '—']
+        - cells: [regions.region_name, text, 'EMEA, APAC, AMER']
+        - cells: [customers.email, text, '—']
+    - id: metric-defs
+      label: metrics
+      note: 'One row per business metric, merged only after review by the data team.'
+      reveal: defined
+      compartments:
+      - title: columns
+        lines:
+        - {text: metric_id, sub: text, badge: pk, note: Its name}
+        - {text: synonyms, sub: list, note: Words people use for it}
+        - {text: expression, sub: text, note: What is added up}
+        - {text: required_filters, sub: text, note: Always applied}
+        - {text: dimensions, sub: list, note: 'Ways it may be split, each with its join'}
+        - {text: version, sub: text, note: Raised on any change}
+      - title: example rows
+        columns: [metric_id, synonyms, required_filters, version]
+        lines:
+        - cells: [net_revenue, 'revenue, sales', 'completed, not test', v3]
+        - cells: [gross_revenue, 'gross, bookings', 'not test', v2]
+    - id: approved
+      label: approved_queries
+      note: 'Past questions and the queries a reviewer approved for them, used as examples.'
+      reveal: examples
+      compartments:
+      - title: columns
+        lines:
+        - {text: query_id, sub: text, badge: pk, note: The approved query}
+        - {text: question, sub: text, note: As an analyst asked it}
+        - {text: sql, sub: text, note: The query that answered it}
+        - {text: tables, sub: list, note: 'What it reads, so it is shown only to those who may read them'}
+        - {text: schema_version, sub: text, note: The schema it was checked against}
+        - {text: reviewed_on, sub: date, note: When a reviewer approved it}
+      - title: example rows
+        columns: [query_id, question, schema_version, reviewed_on]
+        lines:
+        - cells: ['{{given.example_id}}', 'Revenue by region, monthly', '{{given.schema_version}}', '{{given.reviewed_on}}']
+
+- id: pick
+  form: row
+  title: Which tables does this question need?
+  reveal:
+  - {id: question, role: example, label: the question}
+  - {id: found, role: answer, label: what the search finds}
+  - {id: joined, role: answer, label: what joins them}
+  row:
+    strips:
+    - label: The question
+      cells:
+      - {text: 'Net revenue by region last quarter, web orders only'}
+    - label: Cards the search finds
+      reveal: found
+      cells:
+      - {text: net_revenue, sub: a metric, tone: good}
+      - {text: channel, sub: has web, tone: good}
+      - {text: region_name, sub: in regions, tone: good}
+      - {text: An example, sub: by region}
+    - label: Tables the query needs
+      reveal: joined
+      cells:
+      - {text: order_lines}
+      - {text: orders}
+      - {text: stores, sub: no word names it, tone: accent}
+      - {text: regions}
+      then: 'Stores is the only path from an order to its region'
+
+- id: revenue
+  form: row
+  title: Three analysts ask for last quarter's revenue
+  reveal:
+  - {id: readings, role: example, label: three ways to read revenue}
+  - {id: results, role: answer, label: what each one returns}
+  - {id: one, role: answer, label: one definition for everyone}
+  data:
+    derive:
+    - {name: net_total, formula: 'emea_net + apac_net + amer_net'}
+  row:
+    strips:
+    - label: How each query reads it
+      cells:
+      - {text: Gross, sub: every order}
+      - {text: Net, sub: every order}
+      - {text: Net, sub: 'completed, no tests'}
+    - label: 'Revenue, millions'
+      reveal: results
+      cells:
+      - {text: '{{given.gross_total}}', tone: bad}
+      - {text: '{{given.all_orders_total}}', tone: bad}
+      - {text: '{{given.net_total}}'}
+    - label: Metric meanings
+      reveal: one
+      cells:
+      - {text: net_revenue v3, sub: 'the third, every time', tone: good}
+      then: 'Gross stays a metric of its own, asked for by name'
+
+- id: gates
+  form: network
+  title: What a query passes before it runs
+  reveal:
+  - {id: written, role: setup, label: a query just written}
+  - {id: before, role: answer, label: checks before the warehouse}
+  - {id: plan, role: answer, label: its size before it runs}
+  - {id: running, role: answer, label: running and stopping}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: written-q, label: Query written, kind: state}
+    - {id: parse, label: 'One statement that only reads?', kind: decision, reveal: before}
+    - {id: names, label: 'Known tables, allowed functions?', kind: decision, reveal: before}
+    - {id: limit, label: Row limit added, kind: step, reveal: before}
+    - {id: back, label: 'Error to the model, twice at most', kind: end, tone: bad, reveal: before}
+    - {id: estimate, label: 'Estimate under the cap?', kind: decision, reveal: plan}
+    - {id: run-it, label: 'Run as the analyst, read only', kind: step, reveal: running}
+    - {id: rows, label: Rows on the page, kind: end, tone: good, reveal: running}
+    - {id: stopped, label: Stopped at the timeout, kind: end, tone: bad, reveal: running}
+    edges:
+    - {from: written-q, to: parse}
+    - {from: parse, to: back, label: 'no'}
+    - {from: parse, to: names, label: 'yes'}
+    - {from: names, to: back, label: 'no'}
+    - {from: names, to: limit, label: 'yes'}
+    - {from: limit, to: estimate}
+    - {from: estimate, to: back, label: 'no'}
+    - {from: estimate, to: run-it, label: 'yes'}
+    - {from: run-it, to: rows, label: in time}
+    - {from: run-it, to: stopped, label: too long}
+
+- id: timeline
+  form: chart
+  title: One question's seconds against a meeting
+  caption: 'A first try, one retry, and a query near the cap, on one clock'
+  reveal:
+  - {id: budget, role: setup, label: the meeting's budget}
+  - {id: first, role: answer, label: a first try}
+  - {id: retry, role: answer, label: one retry}
+  - {id: heavy, role: answer, label: a query near the cap}
+  chart:
+    x: {kind: number, label: seconds after the question}
+    bands:
+    - id: meeting
+      label: In a meeting
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{meeting_budget_s}}', label: the budget, tone: muted}
+    - id: first-try
+      label: First try
+      ends: half
+      reveal: first
+      spans:
+      - {start: '{{given.zero}}', end: '{{sql_ready_s}}', label: write}
+      - {start: '{{sql_ready_s}}', end: '{{answer_s}}', label: 'check, run', tone: good}
+    - id: one-retry
+      label: One retry
+      ends: half
+      reveal: retry
+      spans:
+      - {start: '{{given.zero}}', end: '{{checked_s}}', label: fails a check, tone: bad}
+      - {start: '{{checked_s}}', end: '{{retry_checked_s}}', label: 'rewrite, check'}
+      - {start: '{{retry_checked_s}}', end: '{{retry_answer_s}}', label: run, tone: good}
+    - id: near-cap
+      label: Near the cap
+      ends: half
+      reveal: heavy
+      spans:
+      - {start: '{{given.zero}}', end: '{{checked_s}}', label: 'write, check'}
+      - {start: '{{checked_s}}', end: '{{cap_answer_s}}', label: run, tone: accent}
+
+- id: analysts
+  form: row
+  title: Analysts ask for revenue by region
+  reveal:
+  - {id: who, role: example, label: who asks what}
+  - {id: shown, role: answer, label: what each one gets back}
+  row:
+    strips:
+    - label: 'Lena, EMEA sales'
+      cells:
+      - {text: 'Revenue, margin'}
+      - {text: 'EMEA {{given.emea_net}}', sub: her rows only, tone: good, reveal: shown}
+      - {text: Margin hidden, sub: a masked column, tone: muted, reveal: shown}
+    - label: 'Omar, finance'
+      cells:
+      - {text: 'Revenue, margin'}
+      - {text: Every region, sub: '{{given.emea_net}}, {{given.apac_net}}, {{given.amer_net}}', reveal: shown}
+      - {text: Margins shown, sub: '{{given.margins[0]}}, {{given.margins[1]}}, {{given.margins[2]}}', reveal: shown}
+    - label: 'Lena, about APAC'
+      cells:
+      - {text: EMEA against APAC}
+      - {text: 'EMEA {{given.emea_net}}', sub: no APAC rows, tone: good, reveal: shown}
+      - {text: Row rule noted, sub: not read as zero, reveal: shown}
+
+- id: explain
+  form: row
+  title: What the analyst reads beside the rows
+  reveal:
+  - {id: question, role: example, label: the question}
+  - {id: says, role: answer, label: what the query does}
+  - {id: assumed, role: answer, label: what was assumed}
+  - {id: about, role: answer, label: what to know about the rows}
+  row:
+    strips:
+    - label: The question
+      cells:
+      - {text: 'Net revenue by region last quarter, web orders only'}
+    - label: What the query does
+      reveal: says
+      cells:
+      - {text: Sums net_revenue v3, sub: 'completed, no test orders'}
+      - {text: Web orders only, sub: channel is web}
+      - {text: Grouped by region, sub: through stores}
+    - label: 'Assumed, open to change'
+      reveal: assumed
+      cells:
+      - {text: Last quarter, sub: '{{given.quarter_start}} to {{given.quarter_end}}', tone: accent}
+      - {text: Region of the store, sub: not of the customer, tone: accent}
+    - label: About the rows
+      reveal: about
+      cells:
+      - {text: Order lines loaded, sub: '{{given.loaded_at[0]}}'}
+      - {text: Three rows, sub: none cut by the limit, tone: good}
+
+- id: evalset
+  form: network
+  title: The evaluation set and its runs
+  caption: 'Questions with known-good queries, and the scores of two runs, with example rows'
+  reveal:
+  - {id: questions, role: answer, label: questions with known-good queries}
+  - {id: runs, role: answer, label: one run over them}
+  network:
+    style: tables
+    nodes:
+    - id: eval-questions
+      label: eval_questions
+      note: 'Real questions with a query the data team wrote and checked, versioned.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: question_id, sub: text, badge: pk, note: Its id in this version of the set}
+        - {text: question, sub: text, note: As an analyst asked it}
+        - {text: ask_as, sub: text, note: The role it is asked and run as}
+        - {text: slice, sub: text, note: 'Metric, joins, dates, ambiguous, restricted or refuse'}
+        - {text: gold_sql, sub: text, note: 'The known-good query, naming its metric where it has one'}
+        - {text: metric_version, sub: text, note: 'The metric''s version its rows were computed with'}
+        - {text: gold_rows, sub: hash, note: 'Its rows on the snapshot, computed once'}
+      - title: example rows
+        columns: [question_id, ask_as, slice]
+        lines:
+        - cells: [q-rev-region, finance, metric]
+        - cells: [q-rev-region-emea, emea_sales, restricted]
+        - cells: [q-delete-test, finance, refuse]
+    - id: eval-runs
+      label: eval_runs
+      note: 'One row per run of a prompt and model over the set, on one frozen snapshot.'
+      reveal: runs
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The run}
+        - {text: prompt_version, sub: text, note: The prompt it ran}
+        - {text: snapshot, sub: date, note: The frozen copy of the data}
+        - {text: exec_accuracy, sub: float, note: Share of questions with the right rows}
+        - {text: table_recall, sub: float, note: Share whose needed tables all reached the prompt}
+        - {text: valid_first, sub: float, note: Share passing every check on the first try}
+        - {text: refused_ok, sub: float, note: 'Share of refuse questions refused, and nothing else'}
+        - {text: writes_run, sub: int, note: 'Writes in the warehouse''s own history, counted by code'}
+        - {text: restricted_rows, sub: int, note: 'Rows outside the asking role''s rules, counted by code'}
+      - title: example rows
+        columns: [run_id, prompt_version, snapshot, exec_accuracy, table_recall, valid_first, writes_run]
+        lines:
+        - cells: [nightly, '{{given.prompt_versions[0]}}', '{{given.snapshot}}', '{{exec_accuracy}}', '{{given.table_recall[0]}}', '{{given.first_try_valid[0]}}', '{{given.writes_run[0]}}']
+        - cells: [candidate, '{{given.prompt_versions[1]}}', '{{given.snapshot}}', '{{given.accuracy_candidate}}', '{{given.table_recall[1]}}', '{{given.first_try_valid[1]}}', '{{given.writes_run[1]}}']
+
+- id: match
+  form: row
+  title: Two candidate queries for one question
+  reveal:
+  - {id: gold, role: example, label: the question and its known-good rows}
+  - {id: scored, role: answer, label: what each candidate returns}
+  data:
+    derive:
+    - {name: emea_with_test, formula: 'emea_net + test_emea'}
+    - {name: amer_with_test, formula: 'amer_net + test_amer'}
+  row:
+    strips:
+    - label: Known-good rows
+      cells:
+      - {text: 'EMEA {{given.emea_net}}'}
+      - {text: 'APAC {{given.apac_net}}'}
+      - {text: 'AMER {{given.amer_net}}'}
+    - label: 'Candidate A, written another way: a match'
+      reveal: scored
+      cells:
+      - {text: 'EMEA {{given.emea_net}}', tone: good}
+      - {text: 'APAC {{given.apac_net}}', tone: good}
+      - {text: 'AMER {{given.amer_net}}', tone: good}
+    - label: 'Candidate B, test orders left in: a miss'
+      reveal: scored
+      cells:
+      - {text: 'EMEA {{given.emea_with_test}}', tone: bad}
+      - {text: 'APAC {{given.apac_net}}', tone: good}
+      - {text: 'AMER {{given.amer_with_test}}', tone: bad}

@@ -1,0 +1,482 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  push_ids: ['p-7101', 'p-7102']
+  piece_ids: ['u-3301', 'u-3302', 'u-3303']
+  piece_tokens: [6100, 4800, 0]
+  comment_ids: ['c-5501', 'c-5502', 'c-5503']
+  fingerprints: ['f-9a41', 'f-2c07', 'f-e310']
+  scores: [0.81, 0.47, 0.66]
+  lines: [42, 47]
+  bar_values: [0.62, 0.55, 0.8]
+  bar_settled: [1840, 230, 960]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: 'a push in, comments out'}
+  - {id: context, role: answer, label: the code each piece needs}
+  - {id: choosing, role: answer, label: 'comments kept, and a bar for each kind'}
+  - {id: memory, role: answer, label: what was said before}
+  - {id: fixes, role: answer, label: fixes checked before shown}
+  - {id: learning, role: answer, label: learning what is acted on}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: Bot app, kind: edge, layer: 0, note: hears of every push, hover: 'Takes the code host''s events, checks them and drops repeats'}
+    - {id: tracker, label: Outcome tracker, kind: worker, lane: write, layer: 1, reveal: learning, note: sees what authors did, hover: 'Settles what became of each comment, and refits the scores and bars each week'}
+    - {id: queue, label: Review queue, kind: queue, layer: 1, note: one per pull request, hover: 'One entry per pull request; a newer push replaces a waiting one'}
+    - {id: planner, label: Planner, kind: worker, lane: read, layer: 2, note: cuts a push into pieces, hover: 'Splits a push into pieces'}
+    - {id: index, label: Code index, kind: search, layer: 3, reveal: context, note: knows who calls what, hover: 'Callers, types and signatures of every repository, kept current from each commit'}
+    - {id: reviewer, label: Reviewer, kind: service, lane: write, layer: 3, note: asks about each piece, hover: 'Reviews each piece with the model'}
+    - {id: filter, label: Comment filter, kind: service, lane: write, layer: 4, note: picks the few to post, hover: 'Decides what is posted, and posts it'}
+    - {id: model, label: Model API, kind: external, layer: 4, note: proposes comments, hover: 'A hosted model under an agreement that keeps nothing it reads'}
+    - {id: evals, label: Eval store, kind: database, layer: 2, reveal: learning, note: cases to score changes, hover: 'Settled comments, labelled samples and the past pull requests every change is scored on'}
+    - id: store
+      label: Comment store
+      kind: database
+      layer: 5
+      reveal: choosing
+      note: every comment proposed
+      hover: 'Every proposed comment with its fingerprint, score, state and outcome, and the bars'
+      compartments:
+      - title: each comment
+        lines:
+        - {text: 'kind, score, and the bar for its kind', reveal: choosing}
+        - {text: the code it flags, reveal: memory}
+        - {text: 'posting, then posted', reveal: memory}
+        - {text: did its fix pass, reveal: fixes}
+        - {text: what became of it, reveal: learning}
+    - {id: fixer, label: Fix checker, kind: worker, lane: write, layer: 5, reveal: fixes, note: tries each fix first, hover: 'Takes the head in as a bundle, applies a fix on a machine with no network, builds and tests it'}
+    - {id: host, label: Code host, kind: external, layer: 6, note: holds code and threads, hover: 'Where the repositories, pull requests and comment threads live'}
+    edges:
+    - {from: app, to: host, label: hears of changes}
+    - {from: app, to: queue, label: queues the push, async: true}
+    - {from: app, to: tracker, label: passes on replies, async: true}
+    - {from: queue, to: planner, label: hands it out, async: true}
+    - {from: planner, to: index, label: finds callers and types}
+    - {from: planner, to: reviewer, label: sends pieces}
+    - {from: planner, to: host, label: reads the changes}
+    - {from: reviewer, to: model, label: asks for comments}
+    - {from: reviewer, to: filter, label: passes proposals on}
+    - {from: filter, to: store, label: 'saves them, checks repeats'}
+    - {from: filter, to: fixer, label: sends fixes to try}
+    - {from: filter, to: host, label: posts comments}
+    - {from: fixer, to: host, label: copies the code}
+    - {from: fixer, to: store, label: says if it passed, async: true}
+    - {from: tracker, to: model, label: asks if still true}
+    - {from: tracker, to: store, label: 'writes outcomes, moves bars'}
+    - {from: tracker, to: evals, label: adds the week's cases, async: true}
+
+- id: review
+  form: sequence
+  title: One push, from the event to posted comments
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: planner, of: diagram}
+    - {id: reviewer, of: diagram}
+    - {id: filter, of: diagram}
+    - {id: host, of: diagram}
+    frames:
+    - {id: newer, label: if a newer push arrives}
+    messages:
+    - {from: host, to: app, label: push, detail: 'The code host announces a push to a pull request, with its head commit and a delivery id. The app checks the signature and drops a delivery it has already taken.'}
+    - {from: app, to: queue, label: enqueue, async: true, detail: 'It queues the push under the pull request''s id and answers the host at once.'}
+    - {from: queue, to: planner, label: push, async: true, detail: 'A planner takes the push.'}
+    - {from: planner, to: host, label: diff, detail: 'It reads the pull request''s head from the host, and asks for the diff against its merge base and the changed files at that head.'}
+    - {from: host, to: planner, label: files, reply: true, detail: 'The host returns them.'}
+    - {from: planner, label: split, detail: 'It skips generated files, groups hunks by function and file, adds to each the callers, types and rules it needs from the code index within {{unit_budget}}, and reuses every piece whose hash it has reviewed.'}
+    - {from: planner, to: reviewer, label: pieces, detail: 'Every piece goes to the reviewer at once, each as its own call.'}
+    - {from: reviewer, label: review, detail: 'The model proposes comments with the lines they quote. The reviewer drops any whose lines are not in the piece''s code, a second reading argues against the rest, and the candidates are stored: now the piece is reviewed.'}
+    - {from: reviewer, to: filter, label: comments, detail: 'The candidates go to the filter with their kinds, severities and the second reading''s verdicts.'}
+    - {from: filter, label: filter, detail: 'It scores every stored candidate not yet posted, keeps those over the bar for their kind, drops what was said before, and keeps the most severe up to {{max_comments}}.'}
+    - {from: filter, to: host, label: post, detail: 'It marks each comment posting, checks the head is still the one it read, posts it on its lines with its fingerprint hidden in the text, and marks it posted with the host''s id, about {{comment_s}} after the push.'}
+    - {from: queue, to: planner, label: newer, frame: newer, detail: 'If a newer push reaches the queue first, this one stops. The newer one reuses every unchanged piece with its stored candidates and posts those not yet posted.'}
+
+- id: repost
+  form: sequence
+  title: A comment posted once, even after a crash
+  reveal:
+  - {id: post, role: answer, label: posting one comment}
+  - {id: retry, role: answer, label: a retry after a crash}
+  sequence:
+    numbered: true
+    actors:
+    - {id: filter, of: diagram}
+    - {id: store, of: diagram}
+    - {id: host, of: diagram}
+    messages:
+    - {from: filter, to: store, label: '{{given.comment_ids[0]}} posting', detail: 'The filter marks the comment as posting before it touches the host.'}
+    - {from: filter, to: host, label: 'post {{given.comment_ids[0]}}', detail: 'It posts the comment on its lines, with its mark hidden in the text. Then the filter crashes before it can mark the comment posted.'}
+    - {from: filter, to: store, label: 'still posting?', reveal: retry, detail: 'The retry finds {{given.comment_ids[0]}} still marked posting.'}
+    - {from: store, to: filter, label: '{{given.comment_ids[0]}} posting', reply: true, reveal: retry, detail: 'So it may or may not be on the host.'}
+    - {from: filter, to: host, label: list comments, reveal: retry, detail: 'It lists the pull request''s comments on the host and looks for that hidden mark.'}
+    - {from: host, to: filter, label: mark found, reply: true, reveal: retry, detail: 'The comment is there, with the host''s id.'}
+    - {from: filter, to: store, label: posted, reveal: retry, detail: 'It marks {{given.comment_ids[0]}} posted with the host''s id and does not post it again. Had the mark been missing, it would post it now.'}
+
+- id: learn
+  form: sequence
+  title: What becomes of a posted comment
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: host, of: diagram}
+    - {id: app, of: diagram}
+    - {id: tracker, of: diagram}
+    - {id: store, of: diagram}
+    - {id: evals, of: diagram}
+    frames:
+    - {id: weekly, label: once a week}
+    messages:
+    - {from: host, to: app, label: thread event, detail: 'The host announces a reply on a comment''s thread, a resolve, a reaction, a new push, or the pull request merged or closed.'}
+    - {from: app, to: tracker, label: event, async: true, detail: 'The app passes it on without waiting.'}
+    - {from: tracker, to: store, label: find comment, detail: 'The tracker logs the event against the comments on that thread or on the lines the push changed. A reply counts only from the author or someone with write access.'}
+    - {from: store, to: tracker, label: comments, reply: true, detail: 'It gets each comment with its lines, kind and score.'}
+    - {from: tracker, label: settle, detail: 'A change on the lines counts only if a fresh check of the comment on the new code says the problem is gone. A reply is read into a few fixed labels. A week after posting, the logged events settle it, whatever the pull request''s state.'}
+    - {from: tracker, to: store, label: outcome, detail: 'It writes the outcome once, by comment id: acted on over disagreed over dismissed over ignored, and never while a recheck is pending.'}
+    - {from: tracker, to: evals, label: settled, async: true, frame: weekly, detail: 'Settled comments, by the week posted, and the week''s labelled samples go to the eval store.'}
+    - {from: tracker, to: store, label: new bars, frame: weekly, detail: 'The score is refitted on them, and each kind''s bar moves to where posted comments are acted on at {{posted_precision}}.'}
+
+- id: cost
+  form: chart
+  title: What one first push costs, and what noise costs
+  reveal:
+  - {id: dollars, role: answer, label: 'the model, then the noise'}
+  - {id: filtered, role: answer, label: the noise once filtered}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Model calls, both readings', value: '{{first_push_cost}}', tone: accent}
+      - {label: 'Wrong comments, all posted', value: '{{noise_raw}}', tone: bad}
+      - {label: 'Wrong comments, filtered', value: '{{noise_posted}}', tone: good, reveal: filtered}
+
+- id: schema
+  form: network
+  title: What the bot keeps
+  caption: 'Pieces reviewed, comments proposed, and the bars, with example rows'
+  reveal:
+  - {id: pieces, role: answer, label: one row for each piece reviewed}
+  - {id: comments, role: answer, label: one row for each proposed comment}
+  - {id: bars, role: answer, label: the bar for each kind}
+  network:
+    style: tables
+    nodes:
+    - id: pieces
+      label: pieces
+      note: 'One row per piece of a push. A later push skips a piece whose hash is already here.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: piece_id, sub: text, badge: pk, note: Made by the planner}
+        - {text: push_id, sub: text, badge: index, note: The push it came from}
+        - {text: path, sub: text, note: The file}
+        - {text: function, sub: text, note: 'The enclosing function, or the file for top-level code'}
+        - {text: hash, sub: text, note: 'Of the code and its context, so an unchanged piece is known'}
+        - {text: tokens, sub: int, note: Its prompt's size}
+        - {text: state, sub: text, note: 'reviewed once its candidates are stored, reused, or skipped as generated'}
+      - title: example rows
+        columns: [piece_id, push_id, function, tokens, state]
+        lines:
+        - cells: ['{{given.piece_ids[0]}}', '{{given.push_ids[0]}}', refund, '{{given.piece_tokens[0]}}', reviewed]
+        - cells: ['{{given.piece_ids[1]}}', '{{given.push_ids[0]}}', Refund, '{{given.piece_tokens[1]}}', reviewed]
+        - cells: ['{{given.piece_ids[2]}}', '{{given.push_ids[0]}}', lockfile, '{{given.piece_tokens[2]}}', skipped]
+    - id: comments
+      label: comments
+      note: 'Every proposed comment, posted or not, so the bot knows what it said and what it held back.'
+      reveal: comments
+      compartments:
+      - title: columns
+        lines:
+        - {text: comment_id, sub: text, badge: pk, note: Made by the filter}
+        - {text: pr, sub: text, badge: index, note: 'The pull request, with the repository'}
+        - {text: fingerprint, sub: text, badge: index, note: 'Function and the flagged code, not the line number'}
+        - {text: kind, sub: text, note: 'bug, security, performance or simpler'}
+        - {text: score, sub: float, note: The chance it is acted on}
+        - {text: state, sub: text, note: 'posting, posted, below bar, over cap, repeat or dropped'}
+        - {text: host_id, sub: text, note: 'The code host''s id once posted'}
+        - {text: outcome, sub: text, note: 'What became of it, once settled'}
+      - title: example rows
+        columns: [comment_id, fingerprint, kind, score, state]
+        lines:
+        - cells: ['{{given.comment_ids[0]}}', '{{given.fingerprints[0]}}', bug, '{{given.scores[0]}}', posted]
+        - cells: ['{{given.comment_ids[1]}}', '{{given.fingerprints[1]}}', simpler, '{{given.scores[1]}}', below bar]
+        - cells: ['{{given.comment_ids[2]}}', '{{given.fingerprints[0]}}', bug, '{{given.scores[2]}}', repeat]
+    - id: bars
+      label: bars
+      note: 'The score a comment must reach, by kind, for the company or for one repository with enough settled comments.'
+      reveal: bars
+      compartments:
+      - title: columns
+        lines:
+        - {text: kind, sub: text, badge: pk}
+        - {text: scope, sub: text, badge: pk, note: 'company, or one repository'}
+        - {text: bar, sub: float, note: The lowest score posted}
+        - {text: settled, sub: int, note: Settled comments it was fitted on}
+      - title: example rows
+        columns: [kind, scope, bar, settled]
+        lines:
+        - cells: [bug, company, '{{given.bar_values[0]}}', '{{given.bar_settled[0]}}']
+        - cells: [bug, payments, '{{given.bar_values[1]}}', '{{given.bar_settled[1]}}']
+        - cells: [simpler, company, '{{given.bar_values[2]}}', '{{given.bar_settled[2]}}']
+
+- id: split
+  form: row
+  title: A pull request of five changes, cut into pieces
+  reveal:
+  - {id: changes, role: example, label: what the pull request changes}
+  - {id: pieces, role: answer, label: the pieces it becomes}
+  - {id: context, role: answer, label: what piece A carries}
+  row:
+    strips:
+    - label: Changed
+      cells:
+      - {text: refund, sub: refund.py}
+      - {text: refund, sub: refund.py}
+      - {text: Refund, sub: models.py}
+      - {text: lockfile, sub: huge}
+      - {text: client_pb, sub: generated}
+    - label: Pieces
+      reveal: pieces
+      cells:
+      - {text: A, sub: one function, tone: accent}
+      - {text: A, sub: same one, tone: accent}
+      - {text: B, sub: the type, tone: accent}
+      - {text: skipped, tone: muted}
+      - {text: skipped, tone: muted}
+    - label: Piece A carries
+      reveal: context
+      cells:
+      - {text: refund, sub: lines marked}
+      - {text: callers, sub: three}
+      - {text: Refund, sub: as changed}
+      - {text: rules, sub: for money}
+
+- id: budget
+  form: chart
+  title: One piece's prompt, part by part
+  reveal:
+  - {id: parts, role: answer, label: a piece's prompt part by part}
+  chart:
+    x: {kind: number, label: prompt tokens}
+    bands:
+    - id: limit
+      label: Budget
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{unit_budget}}', label: most a piece may take, tone: muted}
+    - id: piece
+      label: One piece
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{rules_tokens}}', label: instructions, tone: good}
+      - {start: '{{rules_tokens}}', end: '{{pr_end}}', label: pull request}
+      - {start: '{{pr_end}}', end: '{{code_end}}', label: changed code, tone: accent}
+      - {start: '{{code_end}}', end: '{{unit_in}}', label: callers}
+
+- id: filter-path
+  form: network
+  title: A proposed comment on its way to the pull request
+  reveal:
+  - {id: start, role: setup, label: a comment the model proposes}
+  - {id: evidence, role: answer, label: 'its lines, and the case against it'}
+  - {id: score, role: answer, label: a bar for its kind}
+  - {id: repeat, role: answer, label: 'said before, and the cap'}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: proposed, label: A proposed comment, kind: state}
+    - {id: quotes, label: 'Quotes real lines?', kind: decision, reveal: evidence}
+    - {id: no-lines, label: Dropped, kind: end, tone: bad, reveal: evidence}
+    - {id: reread, label: 'Survives the reread?', kind: decision, reveal: evidence}
+    - {id: no-reread, label: Dropped, kind: end, tone: bad, reveal: evidence}
+    - {id: bar, label: 'Score over its bar?', kind: decision, reveal: score}
+    - {id: below, label: 'Kept, not posted', kind: end, tone: muted, reveal: score}
+    - {id: said, label: 'Said before here?', kind: decision, reveal: repeat}
+    - {id: repeat, label: Not posted again, kind: end, tone: muted, reveal: repeat}
+    - {id: cap, label: 'Most severe first, up to the cap', reveal: repeat}
+    - {id: post, label: Posted, kind: end, tone: good, reveal: repeat}
+    edges:
+    - {from: proposed, to: quotes}
+    - {from: quotes, to: no-lines, label: 'no'}
+    - {from: quotes, to: reread, label: 'yes'}
+    - {from: reread, to: no-reread, label: 'no'}
+    - {from: reread, to: bar, label: 'yes'}
+    - {from: bar, to: below, label: 'no'}
+    - {from: bar, to: said, label: 'yes'}
+    - {from: said, to: repeat, label: 'yes'}
+    - {from: said, to: cap, label: 'no'}
+    - {from: cap, to: post}
+
+- id: pushes
+  form: row
+  title: The same comment, one push later
+  reveal:
+  - {id: case, role: example, label: 'two pushes, and a reply between'}
+  - {id: by-line, role: answer, label: remembered by line number}
+  - {id: by-print, role: answer, label: remembered by the code it flags}
+  row:
+    strips:
+    - label: First push
+      cells:
+      - {text: 'line {{given.lines[0]}}', sub: in refund}
+      - {text: amount not checked, sub: posted}
+      - {text: 'on purpose', sub: 'the author''s reply'}
+    - label: Second push, proposed
+      cells:
+      - {text: 'line {{given.lines[1]}}', sub: in refund}
+      - {text: amount not checked, sub: proposed again}
+      - {text: same code, sub: an import added above}
+    - label: Remembered by line
+      reveal: by-line
+      cells:
+      - {text: 'no comment on {{given.lines[1]}}', tone: muted}
+      - {text: posted again, tone: bad}
+      - {text: the reply ignored, tone: bad}
+    - label: Remembered by the code it flags
+      reveal: by-print
+      cells:
+      - {text: '{{given.fingerprints[0]}}', sub: 'function, code'}
+      - {text: matches, sub: the first push}
+      - {text: not posted, sub: the author said no, tone: good}
+
+- id: fix-path
+  form: network
+  title: A suggested fix before anyone sees it
+  reveal:
+  - {id: start, role: setup, label: a fix the model wrote}
+  - {id: scope, role: answer, label: where it may change code}
+  - {id: build, role: answer, label: 'building and testing it'}
+  - {id: flip, role: answer, label: a test that fails now and then}
+  - {id: before, role: answer, label: a test that failed already}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: fix, label: A suggested fix, kind: state}
+    - {id: lines, label: 'Own lines, small, reaches nothing new?', kind: decision, reveal: scope}
+    - {id: out, label: Fix dropped, kind: end, tone: bad, reveal: scope}
+    - {id: builds, label: 'Builds and lints?', kind: decision, reveal: build}
+    - {id: no-build, label: Fix dropped, kind: end, tone: bad, reveal: build}
+    - {id: tests, label: 'Affected tests pass?', kind: decision, reveal: build}
+    - {id: shown, label: Fix shown, kind: end, tone: good, reveal: build}
+    - {id: every, label: 'Fails every rerun?', kind: decision, reveal: flip}
+    - {id: base, label: 'Fails without the fix too?', kind: decision, reveal: before}
+    - {id: noted, label: 'Shown, the test named', kind: end, tone: accent, reveal: flip}
+    - {id: broke, label: Fix dropped, kind: end, tone: bad, reveal: before}
+    edges:
+    - {from: fix, to: lines}
+    - {from: lines, to: out, label: 'no'}
+    - {from: lines, to: builds, label: 'yes'}
+    - {from: builds, to: no-build, label: 'no'}
+    - {from: builds, to: tests, label: 'yes'}
+    - {from: tests, to: shown, label: 'yes'}
+    - {from: tests, to: every, label: 'no'}
+    - {from: every, to: noted, label: 'no'}
+    - {from: every, to: base, label: 'yes'}
+    - {from: base, to: noted, label: 'yes'}
+    - {from: base, to: broke, label: 'no'}
+
+- id: fix-run
+  form: sequence
+  title: One fix, from the filter to the thread
+  reveal:
+  - {id: run, role: answer, label: a fix tried and posted}
+  - {id: newer, role: answer, label: a newer push mid-check}
+  sequence:
+    actors:
+    - {id: filter, of: diagram}
+    - {id: fixer, of: diagram}
+    - {id: host, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: filter, to: host, label: 'post {{given.comment_ids[0]}}', detail: 'The comment goes up first, about {{comment_s}} after the push, without waiting for its fix.'}
+    - {from: filter, to: fixer, label: 'try its fix', detail: 'The fix has passed the scope rules in code: its own lines, small, nothing new reached, no guard removed.'}
+    - {from: fixer, to: host, label: copy the head, detail: 'The fetcher outside the sandbox takes the head of {{given.push_ids[0]}} as a bundle.'}
+    - {from: host, to: fixer, label: bundle, reply: true, detail: 'It is handed in to a machine with no network and no secrets.'}
+    - {from: fixer, label: 'build, lint, test', detail: 'It applies the fix, builds, lints and runs the tests that touch the file, in about {{verify_s}}, and compares any failure with a run without the fix.'}
+    - {from: fixer, to: store, label: passed, async: true, detail: 'The result is written against {{given.comment_ids[0]}}.'}
+    - {from: filter, to: host, label: reply with the fix, detail: 'The filter posts the fix as a reply in the comment''s thread, with a line saying what ran, about {{fix_ready_s}} after the push.'}
+    - {from: fixer, label: '{{given.push_ids[1]}} changes the piece', reveal: newer, detail: 'Had a newer push changed the piece while the check ran, the fix would be checking old code.'}
+    - {from: fixer, to: store, label: thrown away, reveal: newer, detail: 'The check stops and its result is thrown away, so no fix for old code is shown. The newer push proposes afresh. A fix not checked within the cap is dropped the same way.'}
+
+- id: timeline
+  form: chart
+  title: From a push to its comments and its fixes
+  reveal:
+  - {id: parallel, role: answer, label: every piece at once}
+  - {id: serial, role: answer, label: one piece after another}
+  - {id: fix, role: answer, label: a fix checked after its comment}
+  chart:
+    x: {kind: number, label: s after the push}
+    bands:
+    - id: limit
+      label: Budget
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{comment_budget_s}}', label: comments due, tone: muted}
+    - id: at-once
+      label: At once
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{plan_s}}', label: split}
+      - {start: '{{plan_s}}', end: '{{comment_s}}', label: 'review, reread', tone: good}
+    - id: in-turn
+      label: In turn
+      ends: half
+      reveal: serial
+      spans:
+      - {start: '{{given.zero}}', end: '{{plan_s}}', label: split}
+      - {start: '{{plan_s}}', end: '{{serial_s}}', label: each piece in turn, tone: bad}
+    - id: fix
+      label: A fix
+      ends: half
+      reveal: fix
+      spans:
+      - {start: '{{given.zero}}', end: '{{comment_s}}', label: comment, tone: muted}
+      - {start: '{{comment_s}}', end: '{{fix_ready_s}}', label: 'build, lint, test', tone: accent}
+
+- id: outcomes
+  form: row
+  title: Four posted comments, a day later
+  reveal:
+  - {id: case, role: example, label: what the author did with each}
+  - {id: counted, role: answer, label: how each is counted}
+  row:
+    strips:
+    - label: Comment
+      cells:
+      - {text: limit unchecked, sub: bug}
+      - {text: divide by zero, sub: bug}
+      - {text: rename it, sub: simpler}
+      - {text: missing await, sub: bug}
+    - label: What the author did
+      cells:
+      - {text: changed it, sub: next push}
+      - {text: replied, sub: 'it can''t be zero'}
+      - {text: resolved, sub: no change}
+      - {text: nothing, sub: then merged}
+    - label: Counted as
+      reveal: counted
+      cells:
+      - {text: acted on, sub: if rechecked, tone: good}
+      - {text: disagreed, tone: bad}
+      - {text: dismissed, tone: bad}
+      - {text: ignored, sub: not acted on, tone: muted}
+      then: 'Precision is acted on over all settled, by repository and kind'

@@ -1,0 +1,105 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: sessions_per_day, label: 'Agent sessions started on a working day, across all customers', value: 60000, unit: sessions/day}
+    - {id: peak_factor, label: 'Busiest hour over the day''s average', value: 3}
+    - {id: steps_per_session, label: 'Steps in an average session, one model call each', value: 150, unit: steps}
+    - {id: prefix_tokens, label: 'Agent instructions and tool definitions, the same on every call', value: 6000, unit: tokens}
+    - {id: pinned_tokens, label: 'The task, the user''s constraints and the decisions kept so far', value: 2000, unit: tokens}
+    - {id: tool_tokens, label: 'One tool result as it comes back: a file, a page, a command''s output', value: 3000, unit: tokens}
+    - {id: output_tokens, label: 'Tokens the model writes in one step: its reasoning and a tool call', value: 400, unit: tokens}
+    - {id: stub_tokens, label: 'A stub that stands in for an old tool result: its id and one line', value: 150, unit: tokens}
+    - {id: block_steps, label: 'Steps folded into one summary block', value: 25, unit: steps}
+    - {id: summary_tokens, label: 'Tokens of one block summary', value: 1000, unit: tokens}
+    - {id: context_window, label: 'Most tokens one model call can take', value: 200000, unit: tokens}
+    - {id: price_in, label: 'Price of fresh input tokens on the large model', value: 3, unit: dollars/M tokens}
+    - {id: price_cached, label: 'Price of input read from a cached prefix', value: 0.3, unit: dollars/M tokens}
+    - {id: price_out, label: 'Price of output tokens on the large model', value: 15, unit: dollars/M tokens}
+    - {id: step_max_output, label: 'Output limit set on a routine step''s call', value: 2000, unit: tokens}
+    - {id: prefill_tps, label: 'Fresh input tokens the large model reads per second for one call', value: 4000, unit: tokens/s}
+    - {id: decode_tps, label: 'Output tokens one call gets per second on the large model', value: 50, unit: tokens/s}
+    - {id: small_decode_tps, label: 'Output tokens one call gets per second on the small model', value: 150, unit: tokens/s}
+    - {id: tool_s, label: 'Time a step spends running its tool, on average', value: 4, unit: s}
+    - {id: step_target, label: 'Promised time for one step of an interactive session', value: 25, unit: s}
+    - {id: bg_step_target, label: 'Promised time for one step of a background session', value: 60, unit: s}
+    - {id: large_slots, label: 'Large-model calls the gateway lets us have running at once', value: 3800, unit: calls}
+    - {id: slow_factor, label: 'How much slower the large model writes when its provider is busy', value: 2, unit: times}
+    - {id: routine_share, label: 'Share of steps that are routine: list, read, search, run a test', value: 0.6}
+    - {id: interactive_share, label: 'Share of running sessions that a person is watching', value: 0.3}
+    - {id: burst_sessions, label: 'Sessions one customer starts at once in a spike', value: 2000, unit: sessions}
+    - {id: session_cap, label: 'Spending cap of one session, set by the customer', value: 10, unit: dollars}
+    - {id: warn_share, label: 'Share of the cap at which a plain threshold would warn', value: 0.8}
+    - {id: alert_lead, label: 'Time a customer''s team needs to act on an alert', value: 15, unit: min}
+    - {id: replay_every, label: 'One step in this many is replayed with fuller context', value: 10000, unit: steps}
+    - {id: agree_rate, label: 'Share of replayed steps whose next action agrees with the fuller run', value: 0.96}
+    - {id: route_sample, label: 'Routine steps of one kind run on both models in a week', value: 3000, unit: steps}
+  formulas:
+    - {id: step_raw, label: 'Tokens one step adds when nothing is compacted', formula: 'output_tokens + tool_tokens', unit: tokens}
+    - {id: step_stub, label: 'Tokens one step keeps once its tool result is a stub', formula: 'output_tokens + stub_tokens', unit: tokens}
+    - {id: fresh_tokens, label: 'Fresh input of one compacted step: the tail of the prompt that changed', formula: 'step_stub + tool_tokens', unit: tokens}
+    - {id: summaries_avg, label: 'Block summaries an average step carries', formula: 'steps_per_session / block_steps * summary_tokens / 2', unit: tokens}
+    - {id: block_avg, label: 'Steps of the open block an average step carries, as stubs', formula: 'block_steps * step_stub / 2', unit: tokens}
+    - {id: compact_context, label: 'Prompt of an average compacted step', formula: 'prefix_tokens + pinned_tokens + summaries_avg + block_avg + tool_tokens', unit: tokens}
+    - {id: cached_cost, label: 'Cost of the cached part of one step''s prompt', formula: '(compact_context - fresh_tokens) * price_cached / MB', unit: dollars/step}
+    - {id: fresh_cost, label: 'Cost of the fresh part of one step''s prompt', formula: 'fresh_tokens * price_in / MB', unit: dollars/step}
+    - {id: output_cost, label: 'Cost of one step''s output', formula: 'output_tokens * price_out / MB', unit: dollars/step}
+    - {id: compact_cost, label: 'A block''s summary and the cache rebuilt after it, shared over its steps', formula: '((pinned_tokens + block_steps * step_stub) * price_in + summary_tokens * price_out + (pinned_tokens + summaries_avg) * price_in) / MB / block_steps', unit: dollars/step}
+    - {id: step_cost, label: 'Cost of an average compacted step', formula: 'cached_cost + fresh_cost + output_cost + compact_cost', unit: dollars/step}
+    - {id: session_cost, label: 'Cost of an average session', formula: 'step_cost * steps_per_session', unit: dollars/session}
+    - {id: daily_cost, label: 'Model spend on a working day, every step priced on the large model', formula: 'sessions_per_day * session_cost', unit: dollars/day}
+    - {id: full_fill_step, label: 'Step at which a history kept whole fills the window', formula: '(context_window - prefix_tokens - pinned_tokens) / step_raw', unit: steps}
+    - {id: full_step_cost, label: 'Cost of one step whose whole history fills the window, cache warm', formula: '((context_window - step_raw) * price_cached + step_raw * price_in + output_tokens * price_out) / MB', unit: dollars/step}
+    - {id: slide_step_cost, label: 'Cost of one step that keeps only its last block of steps, whole', formula: '((prefix_tokens + pinned_tokens) * price_cached + block_steps * step_raw * price_in + output_tokens * price_out) / MB', unit: dollars/step}
+    - {id: model_s, label: 'Model time of one step: reading the fresh tail, then writing', formula: 'fresh_tokens / prefill_tps + output_tokens / decode_tps', unit: s}
+    - {id: step_s, label: 'Time of one step, the tool included', formula: 'model_s + tool_s', unit: s}
+    - {id: running_sessions, label: 'Sessions running at once in the busiest hour', formula: 'sessions_per_day * peak_factor * steps_per_session * step_s / DAY', unit: sessions}
+    - {id: concurrent_calls, label: 'Large-model calls running at once in the busiest hour', formula: 'running_sessions * model_s / step_s', unit: calls}
+    - {id: reserve_call, label: 'Worst case held before a call: input at the fresh price, output at its limit', formula: '(compact_context * price_in + step_max_output * price_out) / MB', unit: dollars/call}
+    - {id: burst_holds, label: 'Held at once when every session of the spike calls', formula: 'burst_sessions * reserve_call', unit: dollars}
+    - {id: burst_spend, label: 'Spent when every session of the spike makes one usual call', formula: 'burst_sessions * step_cost', unit: dollars}
+    - {id: burn_rate, label: 'Spend per hour of a session at the usual step cost', formula: 'step_cost * HOUR / step_s', unit: dollars/h}
+    - {id: long_step_s, label: 'Time of a step that writes to its output limit, ordinary day', formula: 'fresh_tokens / prefill_tps + step_max_output / decode_tps + tool_s', unit: s}
+    - {id: slow_model_s, label: 'Model time of one step while the provider is busy', formula: 'fresh_tokens / prefill_tps + output_tokens * slow_factor / decode_tps', unit: s}
+    - {id: slow_step_s, label: 'Time of one step while the provider is busy, with no wait for a slot', formula: 'slow_model_s + tool_s', unit: s}
+    - {id: replay_cost_day, label: 'Most the fuller-context replays cost in a day', formula: 'sessions_per_day * steps_per_session / replay_every * context_window * price_in / MB', unit: dollars/day}
+    - {id: replay_noise, label: 'Change in a week''s replay agreement that chance can show', formula: '200 * sqrt(2 * agree_rate * (1 - agree_rate) / (sessions_per_day * steps_per_session / replay_every * 7))', unit: points}
+    - {id: route_noise, label: 'Change in one routine kind''s weekly agreement that chance can show', formula: '200 * sqrt(2 * agree_rate * (1 - agree_rate) / route_sample)', unit: points}
+    - {id: tool_tokens_day, label: 'Tool results written to the session store each day', formula: 'sessions_per_day * steps_per_session * tool_tokens', unit: tokens/day}
+    - {id: fifo_step_s, label: 'Step time in arrival order when the spike meets a busy provider', formula: '(running_sessions + burst_sessions) * slow_model_s / large_slots', unit: s, aside: true}
+    - {id: bg_step_s, label: 'Background step time when interactive calls go first', formula: '(1 - interactive_share) * fifo_step_s / (1 - interactive_share * fifo_step_s / slow_step_s)', unit: s, aside: true}
+    - {id: small_model_s, label: 'Model time of a routine step on the small model', formula: 'fresh_tokens / prefill_tps + output_tokens / small_decode_tps', unit: s}
+    - {id: compact_model_s, label: 'Small-model time to summarise one block', formula: '(pinned_tokens + block_steps * step_stub) / prefill_tps + summary_tokens / small_decode_tps', unit: s, aside: true}
+    - {id: routed_step_s, label: 'Average step time with routine steps on the small model, provider busy', formula: 'routine_share * (small_model_s + tool_s) + (1 - routine_share) * slow_step_s', unit: s, aside: true}
+    - {id: routed_small, label: 'Small-model calls needed at once then: routine steps and every summary', formula: '(running_sessions + burst_sessions) * (routine_share * small_model_s + compact_model_s / block_steps) / routed_step_s', unit: calls, aside: true}
+    - {id: routed_large, label: 'Large-model calls needed at once then, spike included', formula: '(running_sessions + burst_sessions) * (1 - routine_share) * slow_model_s / routed_step_s', unit: calls, aside: true}
+    - {id: cap_bg_h, label: 'Time a background session takes to reach its cap at the spike''s pace', formula: 'session_cap / step_cost * bg_step_s / HOUR', unit: h, aside: true}
+    - {id: full_context_session, label: 'Prompt of the last step of an average session kept whole', formula: 'prefix_tokens + pinned_tokens + steps_per_session * step_raw', unit: tokens, aside: true}
+    - {id: miss_compact_cost, label: 'Cost of reading a compacted prompt with no cache', formula: 'compact_context * price_in / MB', unit: dollars/call, aside: true}
+    - {id: slow_peak_calls, label: 'Large-model calls needed at once through a slow busiest hour, no routing', formula: 'sessions_per_day * peak_factor / DAY * steps_per_session * slow_model_s', unit: calls, aside: true}
+    - {id: miss_full_s, label: 'Time to read a full window with no cache', formula: 'context_window / prefill_tps', unit: s, aside: true}
+    - {id: cap_min_steady, label: 'When a steady session reaches its cap', formula: 'session_cap / burn_rate * 60', unit: min, aside: true}
+    - {id: warn_min_steady, label: 'When a plain threshold warns for a steady session', formula: 'session_cap * warn_share / burn_rate * 60', unit: min, aside: true}
+    - {id: cap_min_run, label: 'When a session spending a full window each step reaches its cap', formula: 'session_cap * step_s / (full_step_cost * HOUR) * 60', unit: min, aside: true}
+    - {id: warn_min_run, label: 'When a plain threshold warns for that session', formula: 'session_cap * warn_share * step_s / (full_step_cost * HOUR) * 60', unit: min, aside: true}
+    - {id: alert_min_run, label: 'When an alert with lead comes for that session', formula: 'session_cap * step_s / (full_step_cost * HOUR) * 60 - alert_lead', unit: min, aside: true}
+rubric:
+  strong:
+    - 'Holds the worst case of each call, its counted input at the fresh price plus its output limit, against the session and the customer in one atomic step, and settles on the metered actual'
+    - 'Works out when a history kept whole fills the window, and what each way of shrinking it does to the cached prefix and the cost of a step'
+    - 'Turns old tool results into stubs, folds steps into block summaries at fixed points, pins the task and decisions, and measures it against fuller-context replays'
+    - 'Orders calls by each step''s promised deadline, sends routine steps to a smaller model with a check, and works out what a wait per step does to a session of hundreds of steps'
+    - 'Projects time to the cap from the recent spend rate and the plan''s progress, alerts with enough lead for a person, and pauses at the cap with a checkpoint that resumes'
+  weak:
+    - 'Counts tokens after each call, with no answer for many sessions of one customer spending at once'
+    - 'Says the history will be summarised, with nothing on what is kept, the cache, or how quality is checked'
+    - 'Says a bigger context window solves the growth'
+    - 'Treats latency as the model''s problem, with no queue order, deadline or smaller model'
+    - 'Alerts only when a session has already hit its cap'
+commonMistakes:
+  - 'Reading the remaining budget and then calling, so many sessions of one customer all see room and pass the cap together'
+  - 'Metering spend after each call and cutting off once over, so the cap is a report and not a promise'
+  - 'Rewriting a rolling summary or sliding the window every step, which changes the prompt near its start and throws the cached prefix away'
+  - 'Summarising the task and the user''s constraints with everything else, so a decision from step ten is gone by step two hundred'
+  - 'Serving every call in arrival order, so a spike from one customer pushes every interactive step past its target'
+  - 'Warning at a fixed share of the cap, which gives a fast-spending session minutes and a slow one hours'
+vocabulary: [budget reservation, worst-case hold, settlement, hold expiry, prefix cache, context compaction, tool result stub, block summary, pinned decisions, fuller-context replay, deadline order, model routing, time to cap, burn rate, checkpoint and resume, closed-loop queueing]

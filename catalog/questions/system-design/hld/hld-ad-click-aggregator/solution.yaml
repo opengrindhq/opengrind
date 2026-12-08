@@ -1,0 +1,326 @@
+schema: 1
+estimation:
+  assumptions:
+  - id: events_day
+    label: Accepted click events each day
+    value: 50000000000
+    unit: events/day
+  - id: peak_multiple
+    label: Peak traffic divided by the daily average
+    value: 3
+    unit: x
+  - id: event_bytes
+    label: Bytes in one stored click event
+    value: 240
+    unit: bytes
+  - id: raw_days
+    label: Days immutable attempted deliveries remain available for audit
+    value: 90
+    unit: days
+  - id: late_hours
+    label: Hours an event may arrive late for billing
+    value: 48
+    unit: h
+  - id: partition_rate
+    label: Events one log partition can accept
+    value: 200000
+    unit: events/s
+  - id: processor_rate
+    label: Durable conditional decisions per task at its full state size
+    value: 100000
+    unit: decisions/s
+  - id: campaigns
+    label: Campaigns with clicks in a day
+    value: 10000000
+    unit: campaigns
+  - id: count_row_bytes
+    label: Bytes in one hourly count row
+    value: 96
+    unit: bytes
+  - id: query_span
+    label: Hours in a common advertiser query
+    value: 24
+    unit: h
+  - id: checkpoint_s
+    label: Seconds between completed incremental state snapshot roots
+    value: 30
+    unit: s
+  - id: target_util
+    label: Target utilization for a normally healthy worker
+    value: 0.7
+    unit: x
+  - id: retry_fraction
+    label: Normal retry attempts divided by accepted clicks
+    value: 0.01
+    unit: x
+  - id: seen_id_bytes
+    label: Bytes per packed identity decision including fingerprint and offset
+    value: 80
+    unit: bytes
+  - id: late_fraction
+    label: Accepted clicks arriving inside the late window
+    value: 0.005
+    unit: x
+  - id: clock_skew_s
+    label: Largest source clock offset accepted without review
+    value: 300
+    unit: s
+  - id: hot_campaign_share
+    label: Peak traffic belonging to the hottest campaign
+    value: 0.2
+    unit: x
+  - id: stripes_per_campaign
+    label: Stable count stripes assigned to each campaign
+    value: 16
+    unit: stripes
+  - id: global_counter_rate
+    label: Safe write rate of one strongly consistent counter
+    value: 100000
+    unit: events/s
+  - id: reconcile_rate
+    label: Events one recount worker can scan and aggregate
+    value: 100000
+    unit: events/s
+  - id: replicas
+    label: Copies across separate failure domains
+    value: 3
+    unit: copies
+  - id: state_amplification
+    label: Index and compaction reserve over logical seen state
+    value: 2
+    unit: x
+  - id: state_disk_bytes
+    label: Primary state disk budget per processing shard
+    value: 8000000000000
+    unit: bytes
+  - id: log_days
+    label: Days delivery attempts remain in the replay log
+    value: 2
+    unit: days
+  - id: admission_lag_s
+    label: Oldest processing lag before route admission stops
+    value: 3600
+    unit: s
+  - id: retained_campaign_share
+    label: Maximum retained-click share forecast for one campaign
+    value: 0.01
+    unit: x
+  - id: recovery_pause_s
+    label: Assumed detection fencing and warm-replica loading pause
+    value: 60
+    unit: s
+  - id: seen_days
+    label: Normal minimum days live decisions remain after first receipt
+    value: 3
+    unit: days
+  - id: collector_rate
+    label: Validated delivery attempts per collector at full capacity
+    value: 100000
+    unit: attempts/s
+  - id: broker_bytes_s
+    label: Replicated write bandwidth per broker at full capacity
+    value: 500000000
+    unit: bytes/s
+  - id: dashboard_qps
+    label: Uncached advertiser dashboard requests each second
+    value: 100
+    unit: requests/s
+  - id: dashboard_campaigns
+    label: Campaigns in one dashboard request
+    value: 500
+    unit: campaigns
+  formulas:
+  - id: average_eps
+    label: Average accepted click events per second
+    formula: events_day / DAY
+    unit: events/s
+  - id: peak_eps
+    label: Peak accepted click events per second
+    formula: average_eps * peak_multiple
+    unit: events/s
+  - id: delivery_retries_eps
+    label: Repeated delivery attempts at peak
+    formula: peak_eps * retry_fraction
+    unit: attempts/s
+  - id: state_commits_eps
+    label: Durable processor decisions including retries at peak
+    formula: peak_eps + delivery_retries_eps
+    unit: decisions/s
+  - id: raw_day_bytes
+    label: Delivery-attempt archive bytes written each day
+    formula: events_day * (1 + retry_fraction) * event_bytes
+    unit: bytes/day
+  - id: raw_bytes
+    label: Delivery-attempt archive retained before redundancy
+    formula: raw_day_bytes * raw_days
+    unit: bytes
+  - id: hourly_day_bytes
+    label: Compact final campaign-hour bytes made each day
+    formula: campaigns * DAY / HOUR * count_row_bytes
+    unit: bytes/day
+    aside: true
+  - id: seen_state_bytes
+    label: Logical seen-click state through the retention horizon
+    formula: events_day * seen_days * seen_id_bytes
+    unit: bytes
+    aside: true
+  - id: physical_seen_bytes
+    label: Seen state including reserve and replicas
+    formula: seen_state_bytes * state_amplification * replicas
+    unit: bytes
+    aside: true
+  - id: log_partitions
+    label: Replay log partitions required for append throughput
+    formula: 2 ** ceil(log2(state_commits_eps / (partition_rate * target_util)))
+    unit: partitions
+    aside: true
+  - id: hot_campaign_eps
+    label: Accepted peak events for the hottest campaign
+    formula: peak_eps * hot_campaign_share
+    unit: events/s
+    aside: true
+  - id: hot_stripe_eps
+    label: Hottest campaign attempts per stable stripe at peak
+    formula: hot_campaign_eps * (1 + retry_fraction) / stripes_per_campaign
+    unit: decisions/s
+    aside: true
+  - id: state_shards
+    label: State shards required for two aligned hot campaigns
+    formula: 2 ** ceil(log2((state_commits_eps - 2 * hot_stripe_eps * stripes_per_campaign) / (processor_rate
+      * target_util - 2 * hot_stripe_eps)))
+    unit: shards
+    aside: true
+  - id: processor_fleet
+    label: Active processor fleet and one ready replacement
+    formula: state_shards + 1
+    unit: tasks
+    aside: true
+  - id: late_events_day
+    label: Accepted late events inside the normal window each day
+    formula: events_day * late_fraction
+    unit: events/day
+    aside: true
+  - id: open_hour_rows
+    label: Conservative open campaign-hours including skew and current hour
+    formula: campaigns * (late_hours + ceil(clock_skew_s / HOUR) + 1)
+    unit: campaign-hours
+    aside: true
+  - id: open_hour_bytes
+    label: Open partial-count bytes before replicas and indexes
+    formula: open_hour_rows * stripes_per_campaign * count_row_bytes
+    unit: bytes
+    aside: true
+  - id: hot_worker_eps
+    label: Two aligned hot stripes plus remaining background on one worker
+    formula: 2 * hot_stripe_eps + (state_commits_eps - 2 * hot_campaign_eps * (1 + retry_fraction)) /
+      state_shards
+    unit: decisions/s
+    aside: true
+  - id: replay_seconds
+    label: Backlog drain after the assumed warm failover pause at peak traffic
+    formula: hot_worker_eps * (checkpoint_s + recovery_pause_s) / (processor_rate - hot_worker_eps)
+    unit: s
+    aside: true
+  - id: query_rows
+    label: Partial rows a common provisional campaign query reads
+    formula: query_span * stripes_per_campaign
+    unit: rows
+    aside: true
+  - id: reconcile_tasks
+    label: Recount fleet for one event-time day across overlapping receipt days
+    formula: ceil(events_day * (1 + retry_fraction) * (ceil(late_hours * HOUR / DAY) + 3) / (DAY * reconcile_rate
+      * target_util))
+    unit: tasks
+    aside: true
+  - id: log_retained_bytes
+    label: Replicated log bytes at average arrivals for its retention period
+    formula: raw_day_bytes * log_days * replicas
+    unit: bytes
+    aside: true
+  - id: peak_ingress_bytes
+    label: Peak delivery payload before replication
+    formula: state_commits_eps * event_bytes
+    unit: bytes/s
+    aside: true
+  - id: stripe_day_bytes
+    label: Daily partial-count bytes before replicas and indexes
+    formula: campaigns * DAY / HOUR * stripes_per_campaign * count_row_bytes
+    unit: bytes/day
+    aside: true
+  - id: long_seen_bytes
+    label: Logical decision state if live ids followed the raw audit horizon
+    formula: events_day * raw_days * seen_id_bytes
+    unit: bytes
+    aside: true
+  - id: minimum_seen_bytes
+    label: Logical decisions for late window plus skew and current hour
+    formula: events_day * (late_hours * HOUR + clock_skew_s + HOUR) / DAY * seen_id_bytes
+    unit: bytes
+    aside: true
+  - id: collector_fleet
+    label: Collectors at target utilization with one ready spare
+    formula: ceil(state_commits_eps / (collector_rate * target_util)) + 1
+    unit: collectors
+    aside: true
+  - id: replicated_ingress_bytes
+    label: Peak log payload writes across all copies
+    formula: peak_ingress_bytes * replicas
+    unit: bytes/s
+    aside: true
+  - id: broker_fleet
+    label: Bandwidth-sized log brokers with one ready spare
+    formula: ceil(replicated_ingress_bytes / (broker_bytes_s * target_util)) + 1
+    unit: brokers
+    aside: true
+  - id: dashboard_rows
+    label: Partial rows read by a multi-campaign dashboard
+    formula: dashboard_campaigns * query_rows
+    unit: rows/request
+    aside: true
+  - id: query_fleet
+    label: Read workers at processor-rate row budget with one spare
+    formula: ceil(dashboard_qps * dashboard_rows / (processor_rate * target_util)) + 1
+    unit: read workers
+    aside: true
+  - id: hot_state_bytes
+    label: Hot primary decision bytes with reserve at forecast retained skew
+    formula: seen_state_bytes * state_amplification * (2 * retained_campaign_share / stripes_per_campaign
+      + (1 - 2 * retained_campaign_share) / state_shards)
+    unit: bytes
+    aside: true
+rubric:
+  strong:
+  - Separates the logical click id from delivery attempts, and makes the ad server retry with the same
+    id.
+  - Sizes the log and processors from the peak event rate, then uses those figures to choose partitioned
+    processing.
+  - Makes one durable decision per logical click survive replay without losing its event-time contribution.
+  - Keeps hourly buckets open for the agreed late-arrival window and makes billing read a sealed snapshot.
+  - Keeps raw events long enough to audit and recompute, while advertiser queries read only small rollups.
+  - Says what is impossible to prove from a browser and names the boundary at which exactness begins.
+  weak:
+  - Treats a delivery retry as a new click or assumes a message queue delivers each event once.
+  - Updates one global campaign counter so a popular campaign serializes the whole system.
+  - Seals an hour as soon as wall time passes it and silently discards late events.
+  - Makes the query path scan raw events or lets billing read a changing count.
+  - Promises exact billing without a durable source, a replay plan or a trust boundary.
+commonMistakes:
+- Using a random identifier at the collector, so a retry cannot be recognized.
+- Acknowledging an ad server before the event is durable in the replicated log.
+- Keeping duplicate ids only in process memory, so a restart counts a replay twice.
+- Keying log partitions by advertiser, which leaves one large campaign on one hot partition.
+- Treating an event timestamp as trustworthy without validating it against receipt time.
+- Reading live rollups for an invoice after the billing cutoff.
+vocabulary:
+- logical click
+- delivery attempt
+- append-only log
+- partition key
+- watermark
+- deduplication
+- idempotent consumer
+- checkpoint
+- rollup
+- sealed bucket
+- reconciliation
+- backpressure

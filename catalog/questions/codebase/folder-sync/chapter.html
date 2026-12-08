@@ -1,0 +1,84 @@
+<section part="orient" formats="code-reading on-your-own">
+<p>The project is a handful of short files. Read them in the order a plan is made. <code>{{file:tool}}</code> loads the two snapshots and, in <code>plan</code>, calls the other three steps in turn. <code>{{file:snapshot}}</code> turns a snapshot's text into files and folders. <code>{{file:compare}}</code> sorts every file into same, changed, new and gone. <code>{{file:renames}}</code> pairs gone files with new ones. <code>{{file:plan}}</code> turns all of that into lines. <code>{{file:paths}}</code> and <code>{{file:fingerprints}}</code> are the helpers the others lean on, and each takes a minute to read.</p>
+<p>Then open the example tests and run them. Two of the three fail, one per report. Write down what each failure shows before reading for the cause: the rename comes from the wrong copy of the photo, and an edited file is left out of the plan.</p>
+<p class="note">Keep the statement's rules open beside the code. Every bug here is a line that does something other than what one of those rules says, and two of them break no example test.</p>
+</section>
+
+<section part="explain" formats="code-reading on-your-own">
+<h4>Which files are read</h4>
+<p>Follow every call of <code>reader.read</code>. In <code>{{id:find_renames}}</code>, the first loop reads every gone file that isn't empty, to group them by size and fingerprint, and the second reads every new file that isn't empty, to look it up. Neither asks first whether a file on the other side has that size. Then say what the reader counts: a file the first time it is read, with the value kept for later looks. Then say the half most people leave out: <code>plan</code> makes a new <code>FingerprintReader</code> every time, so the next plan reads everything again. Both halves are the Speed up phase.</p>
+
+<h4>What many copies cost</h4>
+<p>Picture n new files and g gone files that all hold the same content, such as a licence file in every project of a folder that was moved. The inner loop of <code>{{id:find_renames}}</code> makes a pair for every combination, so n times g pairs, then sorts them, then walks the sorted list skipping taken files. That is about n g log(n g) time and n g pairs held at once, to make at most the smaller of n and g renames. Say it now: it is the reason a drive with thousands of copies runs out of time.</p>
+
+<h4>An empty file that moved</h4>
+<p>The two loops skip files of size 0, so a moved empty file is never a rename. It is only in the source at its new path and only in the target at its old one, so the plan copies the new path and deletes the old one. The statement says empty files are never renamed, so this is right, and saying so is part of the answer: not every question in this phase points at a bug.</p>
+<p formats="code-reading">This is where the assistant misleads. Asked what <code>{{id:find_renames}}</code> does, a plain model tends to describe rename detection as it is usually built, matching by content and preferring the likely move. That summary hides which pairs are ranked first, and which files are read. Ask it narrow questions instead: "Which fields does <code>rank</code> compare, in which order?" and "Where is a <code>FingerprintReader</code> made?" Then read those lines yourself.</p>
+</section>
+
+<section part="fix" formats="code-reading on-your-own">
+<p>Two bugs are reported and two are not. Fix the reported ones first, each with the smallest change that makes its test pass, and run every test after each. Then read <code>{{file:snapshot}}</code> and <code>{{file:plan}}</code> again, against the rules on folders and on case. Each of the other two is a few lines.</p>
+
+<h4>R1: the rename comes from the wrong copy</h4>
+<p>"I renamed a photo inside its folder, and the plan moved a different copy of it in from another folder instead." In the example, <code>photos/img_0412.jpg</code> became <code>photos/beach.jpg</code>, and the backup also held a copy at <code>backup/beach.jpg</code>. The rule takes the pair in the same folder first. The code's <code>rank</code> puts a different pair first: the one whose two files end the same way. The fix is one word, the folder of each path in place of its last part.</p>
+<pre data-code="Renames.findRenames"></pre>
+<p>Then check the edges the rule names. The top of the folder is a folder too, written as the empty string, so two files at the top are in the same folder. A folder inside the new file's folder is not the same folder. And the order is over pairs, not over new files: every same-folder pair is taken before any other pair, so a new file that comes first by path can lose a candidate to a later file in that candidate's folder. {{fig:order}} shows the smallest case.</p>
+<figure id="order"><table class="compare">
+<thead><tr><th>Pair</th><th>Same folder</th><th>Taken</th></tr></thead>
+<tbody>
+<tr><td><code>b/r.jpg</code> to <code>b/q.jpg</code></td><td class="good">yes</td><td>first, as the only same-folder pair</td></tr>
+<tr><td><code>b/r.jpg</code> to <code>a/p.jpg</code></td><td class="bad">no</td><td>skipped: <code>b/r.jpg</code> is taken</td></tr>
+<tr><td><code>c/s.jpg</code> to <code>a/p.jpg</code></td><td class="bad">no</td><td>second</td></tr>
+<tr><td><code>c/s.jpg</code> to <code>b/q.jpg</code></td><td class="bad">no</td><td>skipped: <code>b/q.jpg</code> is taken</td></tr>
+</tbody></table><figcaption>Two new files and two gone files, all one content. Taking new files in turn would give <code>a/p.jpg</code> the file from b.</figcaption></figure>
+
+<h4>R2: an edit that kept its size</h4>
+<p>"Some edited files never reach the backup." <code>differs</code> returns false when the two files have the same size and the same modified time, without reading the fingerprints. The statement says the time is never compared. In the example, <code>todo.txt</code> was saved twice within one second, so the scanner wrote the same size and the same time for different content. The fix is to delete the two shortcut lines and let <code>{{id:same_content}}</code> decide.</p>
+<pre data-code="TreeDiff.differs"></pre>
+<p>The tempting fix is the other way round: copy whenever the size, the time or the fingerprint differs. It passes both examples and copies every file that was only touched, which the rule forbids. A hidden test has two touched files and expects an empty plan.</p>
+
+<h4>B3: a folder that holds only folders</h4>
+<p>No one reported this one. A folder exists when anything is inside it at any depth, but <code>{{id:add_file}}</code> adds only the folder a file is directly in, and <code>{{id:add_folder}}</code> adds only the listed folder. Copy <code>a/b/c.txt</code> into an empty backup and the plan makes <code>a/b</code> but never <code>a</code>. Remove a whole branch and the outer folders stay behind. The fix walks up from each folder to the top and adds each one. Making it a loop matters: a fix that adds one more level works for <code>a/b</code> and not for <code>p/q/r/s</code>, and the hidden tests go four deep.</p>
+<pre data-code="Snapshot.addFolder"></pre>
+
+<h4>B4: folders and case</h4>
+<p>No one reported this one either. Files are found by their folded path, but <code>{{id:folder_changes}}</code> takes the two sets of folders as they are spelled. So <code>Photos</code> in the source and <code>photos</code> in the backup is a folder to make and a folder to remove, which on the backup disk means removing the folder that was just made. The fix compares folded paths on both sides, and still prints each folder as its own side spells it. Check both directions: a fix only on the folders to make still removes <code>Work</code> when the source has <code>work</code>.</p>
+<pre data-code="SyncPlan.folderChanges"></pre>
+<p class="note">Neither unreported bug shows in an example test. They show in the hidden tests, judged at Finish. Finding them by reading against the rules is the point of a code reading round.</p>
+</section>
+
+<section part="speed-up" formats="code-reading on-your-own">
+<p>The large tests are a drive of 18,000 files planned three times with snapshots that change between plans, and 4,500 projects that each hold the same licence file, moved at once. Both are judged on every line of every plan and on every count. Three changes are needed, and the fix tests still run.</p>
+
+<h4>Read only the sizes that can matter</h4>
+<p>A file at one path on both sides is already right: <code>{{id:same_content}}</code> reads only when the sizes match, and never for two empty files, which always hold the same content. In <code>{{id:find_renames}}</code>, collect the sizes of the new files and of the gone files first, and read only files whose size is in both. A gone file of a size no new file has can never be renamed, so its fingerprint can't change the plan.</p>
+<pre data-code="FingerprintReader.sameContent"></pre>
+
+<h4>Remember, by what makes a fingerprint stale</h4>
+<p>Keep one reader for the life of the tool, and reset only its count at the start of each plan. The natural move is to keep the starting reader as it is, keyed by side and path, and that is the trap. A file edited within one second keeps its path, its size and its time, so a reader keyed by any of those hands back the old fingerprint and the plan skips the edit. Keep, for each side and folded path, the size, time and fingerprint the file had at its last read, and read again when any of the three differs. Keep only that last read: a file edited and then put back must be read again. Don't forget a file when a snapshot leaves it out; the rule says the memory lasts as long as the tool.</p>
+<pre data-code="FingerprintReader.read"></pre>
+<pre data-code="FolderSync.plan"></pre>
+
+<h4>Pair renames without making every pair</h4>
+<p>Group the gone and new files by size and fingerprint. Inside a group every pair is a candidate, so the rule from the Fix phase decides alone. Sort both lists by path. First, folder by folder, match the new files of a folder with the gone files of the same folder in turn: the first new file takes the first gone file, the second the second. Then match what is left on both sides in turn the same way. That is exactly the order of the pairs in the rule, because once a folder runs out of new files or of gone files, no pair in it is left. It costs a sort per group instead of n times g pairs.</p>
+<pre data-code="Renames.matchGroup"></pre>
+<p>On the licence test the starting code makes about 18 million pairs. In the runs, Python ran out of time and Java took well over its 0.4 second limit, while the reference took well under a tenth of a second in each. Taking each new file in turn and scanning its group for a free file is quadratic too, and it breaks the order of {{fig:order}}.</p>
+</section>
+
+<section part="traps" formats="code-reading on-your-own">
+<p>Each of these passes the example tests of its phase. Each fails a hidden or large test, and a careful run catches it before Finish.</p>
+<table class="compare">
+<thead><tr><th>The tempting version</th><th>What it gets wrong</th><th>How a run catches it</th></tr></thead>
+<tbody>
+<tr><td class="bad">Each new file in turn takes a free file in its folder, else the first free one</td><td>A new file that comes first by path takes a file another new file has in its own folder</td><td>Two new and two gone copies in three folders, as in the figure</td></tr>
+<tr><td class="bad">The same folder first, then the same last part, then the paths</td><td>Adds a ranking the rule doesn't have</td><td>A new file whose only same-named copy comes last by path</td></tr>
+<tr><td class="bad">Copy when the size, the time or the fingerprint differs</td><td>Copies a file that was only touched</td><td>Touch a file and plan: the plan must stay empty</td></tr>
+<tr><td class="bad">Add the folder above a file's folder as well</td><td>Right for two levels, wrong for three or four</td><td>An empty folder four levels down in an empty backup</td></tr>
+<tr><td class="bad">Fold the folders only when deciding what to make</td><td>Still removes a folder whose case differs</td><td>A listed folder in the source, the same folder in other case in the backup</td></tr>
+<tr><td class="bad">Keep the starting reader for the tool's life</td><td>Hands back the old fingerprint of a file edited within one second</td><td>Plan, load a snapshot with one fingerprint changed and nothing else, plan again</td></tr>
+<tr><td class="bad">Read by the rules, but a new reader every plan</td><td>Reads everything again; the second count is wrong</td><td>Plan twice with no change: the second plan reads 0</td></tr>
+<tr><td class="bad">Read two empty files at one path</td><td>Counts reads the rule doesn't allow</td><td>A touched empty file at one path</td></tr>
+<tr><td class="bad">Group by content, then make every pair of the group and sort</td><td>Thousands of copies of one file make millions of pairs</td><td>Time a plan with thousands of copies moved at once</td></tr>
+</tbody></table>
+<p formats="code-reading">The first and the sixth are what a plain assistant tends to write when asked for the fix or for a cache without more context. Neither looks wrong. Each is right for the examples and wrong for a rule in the brief. When you paste one, read it against the rule, then write the one test that would tell them apart: a run after every paste and one more test than the examples is what the report scores as checking its work.</p>
+</section>

@@ -1,0 +1,6 @@
+def arithmetic_triplets(nums: list[int], diff: int) -> int:
+    count = 0
+    for i in range(len(nums) - 2):
+        if nums[i + 1] - nums[i] == diff and nums[i + 2] - nums[i + 1] == diff:
+            count += 1
+    return count

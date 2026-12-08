@@ -1,0 +1,245 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Access control sounds like a question about security, but it is really a question about order. Several things can say yes or no to one check, and they can disagree. The marks go to the person who decides, before drawing anything, who wins when they do, and who keeps that decision in one place.</p>
+<p formats="classic">The prompt is only: design an access control system. Ask about the answer when nothing says yes, about the way permissions travel, and about what happens when two rules disagree. Those three decide the classes. Login screens can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What is the answer when nothing says yes?</p><p><b>Interviewer:</b> Deny. A check is true only when a role grants it.</p></div>
+<div class="talk"><p><b>You:</b> Can one grant cover many resources or actions?</p><p><b>Interviewer:</b> Yes, with a star as the resource, the action, or both. A star written in a check is just text, and only a star grant covers it.</p></div>
+<div class="talk"><p><b>You:</b> Which way do permissions travel through the hierarchy?</p><p><b>Interviewer:</b> A role gets what its parents have, and their parents as well. Parents get nothing from their children. It applies at once.</p></div>
+<div class="talk"><p><b>You:</b> Can a role have several parents, and what about loops?</p><p><b>Interviewer:</b> Several parents are fine. A link that would close a loop is refused, and so is a repeat, a missing role or a link to itself.</p></div>
+<div class="talk"><p><b>You:</b> What if one rule allows and another denies?</p><p><b>Interviewer:</b> Deny wins over everything. Then role grants. Then allow rules. If nothing says yes, deny. Ties between rules go to the smallest id.</p></div>
+<div class="talk"><p><b>You:</b> Where does the time come from?</p><p><b>Interviewer:</b> It is passed in, in whole minutes, never read from a clock. A plain check uses time 0.</p></div>
+<div class="talk"><p><b>You:</b> When do changes to roles take effect?</p><p><b>Interviewer:</b> At once, on the very next check.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Deny wins, then grants, then allow rules" is a written order, so it must live in one place and not be rebuilt in each method. "The smallest id wins" means the result can never depend on the order rules were added or on the way a map happens to iterate. And "at once" says that anything saved to make checks fast must be thrown away on every change that could alter it.</p>
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Roles that grant a resource and an action, with a star for any, and users who hold roles.</li>
+<li>Roles that inherit from parent roles, with loops refused.</li>
+<li>Rules that allow or deny from the owner of a resource or the time of day, settled in one fixed order, with a reason for each answer.</li>
+<li>Taking grants, links and whole roles away, with the next check correct.</li>
+</ul>
+<p class="note">Left out, and said out loud: passwords and sessions, users as records of their own, groups of users, a clock, and storing anything on disk. A user is only a name. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns: user, role, permission, resource, action, rule, owner, time. Drop the ones with no behaviour of their own. A user is a name, a resource is a name, and an action is a name, so none of them is a class. A role, a permission and a rule each have something to do. What is left is a graph of roles, a way to look at details, and one class that settles a check.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>AccessControl</b></td><td>The role graph, the rule set and the decider</td><td>Passes each call along, and turns a decision phrase into true or false</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>RoleGraph</b></td><td>The roles by name, who holds which role, and the saved permission sets</td><td>Creates, links, grants and takes away, and says whether a user's roles grant a pair</td><td>Know about rules, owners or time</td></tr>
+<tr><td><b>Role</b></td><td>Its name, its own grants and the names of its parents</td><td>Records what one role grants and inherits from</td><td>Know its users or its children</td></tr>
+<tr><td><b>Permission</b></td><td>A resource and an action</td><td>Says whether it matches a request, with a star for any</td><td>Know which role holds it</td></tr>
+<tr><td><b>RuleSet</b></td><td>The rules by id</td><td>Makes a rule from its kind, removes it, and lists the rules that apply in id order</td><td>Decide what happens when rules disagree</td></tr>
+<tr><td><b>Rule</b></td><td>An id, an effect, a resource and action pattern, and a condition</td><td>Says whether it applies to a request</td><td>Know how its condition works</td></tr>
+<tr><td><b>Condition</b></td><td>Nothing</td><td>The shape of one detail to look at, with a single method</td><td>Know the effect of the rule that uses it</td></tr>
+<tr><td><b>OwnerOnly</b></td><td>Nothing</td><td>Holds when the resource has an owner and the owner is the one asking</td><td>Read the time</td></tr>
+<tr><td><b>DuringHours</b></td><td>The start and end of its window</td><td>Holds when the minute of the day is in the window, which may wrap past midnight</td><td>Know who is asking</td></tr>
+<tr><td><b>Decider</b></td><td>The owner of each resource, and the graph and rule set it is handed</td><td>Settles every check in one fixed order and returns the reason</td><td>Change any role or rule</td></tr>
+<tr><td><b>Request</b></td><td>The user, resource, action, time and owner of one check</td><td>Carries what is known at check time to the conditions</td><td>Change after it is made</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The graph knows nothing about rules, a rule knows nothing about roles, and only the decider sees both. That is why a new kind of rule never touches the graph, and a change to roles never touches a rule.</p>
+</section>
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>AccessControl</code> owns a <code>RoleGraph</code>, a <code>RuleSet</code> and a <code>Decider</code>. The decider is handed the other two, which is why it holds them and does not own them. The graph owns the roles, the rule set owns the rules, and each rule holds one condition, with two kinds of condition at the bottom. What later stages added is drawn in colour.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the one from <code>Rule</code> to <code>Condition</code>. A rule is handed its condition and asks one question of it, so a new kind of rule is a new class behind that one method. The decider, the graph and the other rules never learn the kind. Only <code>RuleSet.add</code> names the kinds, because it is the one place that turns the word owner or hours into an object.</p>
+<p>The second is the pair from <code>Decider</code> to the graph and the rule set. The decider is the only class that sees both, and it builds a <code>Request</code> for each check, so conditions get everything they need in one value. The graph never hears about owners or time.</p>
+<p>In Python there is no <code>Condition</code> class. <code>OwnerOnly</code> and <code>DuringHours</code> both have a <code>holds</code> method, which is enough for a rule to call either one, and the rule classes share one file. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:check}} follows <code>check_at("ann", "doc", "read", 720)</code>, where Ann holds a role that grants read and no rule applies. Watch where the work goes. <code>AccessControl</code> asks the decider one question, and gets back a phrase. The decider turns away empty names and negative times first. Then it asks the rule set which rules apply, and only after that asks the graph about grants.</p>
+<figure data-figure="check"></figure>
+<p>{{fig:order}} shows the order the decider follows. The first step that answers ends the check, so a deny rule wins even over a star grant, and a grant wins over an allow rule. Because rules come back in id order, the rule named in the reason is the one with the smallest id, whatever order they were added in.</p>
+<figure data-figure="order"></figure>
+<p>The decider returns a phrase, such as <code>deny rule night</code>, not a yes or no. <code>check</code>, <code>check_at</code> and <code>why</code> all call it, and the first two only test whether the phrase starts with allow. So the answer and its reason can never disagree, and there is one copy of the decision.</p>
+<p>A role name has a short life, and {{fig:role}} draws all of it. Before it is created every call on it fails. Once it exists it can be granted, assigned and linked. Removing it sends the name back to the start, and a new role with the same name begins empty.</p>
+<figure data-figure="role"></figure>
+</section>
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>Condition</code>, with <code>OwnerOnly</code> and <code>DuringHours</code></td><td>A new kind of rule is a new class. The check, the graph and the order of settling don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>AccessControl</code></td><td>Callers see fifteen methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">One place that decides</td><td><code>Decider</code></td><td>The order of settling is written once, so the answer and its reason always agree</td></tr>
+<tr><td class="good">A saved result with clear-all</td><td>The saved permission sets in <code>RoleGraph</code></td><td>A check reads one set per role, and any change drops them all, so none can be stale</td></tr>
+<tr><td class="bad">Composite for roles</td><td>Left out</td><td>Nothing. A role may have several parents, so roles form a graph and not a tree.</td></tr>
+<tr><td class="bad">Observer, to tell a cache of a change</td><td>Left out</td><td>Nothing. The graph makes every change itself, so it can clear its own saved sets.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh system for each case.</td></tr>
+</tbody></table>
+</section>
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One class settles every check, in a written order</td><td>Deny rules, then grants, then allow rules, then deny. Two rules that disagree always give the same answer.</td><td>The first rule that matches wins is easy to write but depends on the order rules were added in, which no caller can see</td></tr>
+<tr><td class="picked">Default is deny, and only a grant, or an allow rule, says yes</td><td>Anything unknown is refused, so a mistake fails safe</td><td>Allow unless told otherwise grants access to every user or name the system has not heard of</td></tr>
+<tr><td class="picked">A rule's condition is its own class behind one method</td><td>A new kind of detail is a new class. Only <code>RuleSet.add</code> learns its name.</td><td>An if on the kind inside the check grows with every kind, and every kind edits the check</td></tr>
+<tr><td class="picked">A role holds its parents' names, not copies of their grants</td><td>A change to a parent reaches every child at once</td><td>Copying a parent's grants into the child when they are linked goes stale on the next change</td></tr>
+<tr><td class="picked">Walk up the parents with a set of roles already seen</td><td>A role reached by two paths is counted once, and the walk always ends</td><td>Plain recursion repeats shared parents, and loops forever if a loop ever gets in</td></tr>
+<tr><td class="picked">A link is refused before it is made if it would close a loop</td><td>The graph is always a graph without loops, so no walk needs a guard against one</td><td>Accepting every link and breaking loops during checks hides a mistake and makes every check pay for it</td></tr>
+<tr><td class="picked">One saved permission set per role, all dropped on any change</td><td>A check reads one set per role it holds. Dropping all of them is right because a parent's change reaches every descendant.</td><td>Working out which roles a change reaches is more code and more room for a stale answer, for a graph this small</td></tr>
+<tr><td class="picked">Rules kept by id, and listed in id order</td><td>The tie rule, smallest id first, is true by construction</td><td>A hash map's order differs between languages, so a tie could be settled differently in each</td></tr>
+<tr><td class="picked">Time is an argument</td><td>The same call always gives the same answer, so a test can repeat it</td><td>Reading a clock inside the check makes every hours test depend on when it runs</td></tr>
+</tbody></table>
+</section>
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when checks and changes arrive from different threads. Take a check that finds no saved set for a role. It works the set out from the graph. While it does, another thread revokes a grant and clears the saved sets. The first thread then stores the set it worked out, which is now old, and every later check answers from data that no longer exists. That is exactly the stale answer the spec forbids.</p>
+<p>The fix is to make working out a set, and storing it, one step with the changes. Put one lock on the graph, and take it in every one of its methods, readers included: <code>allows</code> and <code>effectiveRoles</code> as well as <code>grant</code>, <code>addParent</code>, <code>removeRole</code> and the rest. In Java that is <code>synchronized</code>. In Python it is a lock held around the bodies. A reader that skips the lock can see a role half removed.</p>
+<p>A check also reads the rule set and the owners, so those need protection as well. The simplest answer is one lock on <code>AccessControl</code> that covers a whole call, so a check sees one consistent state of roles, rules and owners together. Two locks, one on the graph and one on the rules, are enough only if you accept that a check may see a new rule beside an old role.</p>
+<p>The cost of one lock is that every check waits for every other, and a check is mostly reading. A read-write lock lets many checks run at once and makes a change wait for them. It is the natural next step. Checks that fill a saved set are then writers too, which is why many designs fill the sets at change time instead.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. Nothing here keeps a check from seeing half a change except that agreement. One lock is right at this size.</p>
+</section>
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py  AccessControl, which the tests call
+roles.py     RoleGraph
+rules.py     Rule, RuleSet, OwnerOnly, DuringHours
+decider.py   Decider
+models.py    Permission, Role, Request</code></pre>
+<pre data-lang="java"><code>AccessControl.java  which the tests call
+RoleGraph.java
+Role.java
+Permission.java
+RuleSet.java
+Rule.java
+Condition.java      what both conditions share
+OwnerOnly.java
+DuringHours.java
+Decider.java
+Request.java</code></pre>
+<p>Java has the interface that Python goes without, and each Java class sits in its own file. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that makes two roles with a parent link, gives a user one, adds a deny rule for the night, and prints a few answers with their reasons. It is what the reviewer runs first.</p>
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get roles and grants passing before you make anything pretty: a plain check that works at twenty-five minutes beats a half finished set of rules. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a rule that looks at some other detail of the request?" Point at the conditions. Show that only <code>RuleSet.add</code> learns the new name.</li>
+<li>"Why is there no User class?" Because it would have no behaviour. A name is enough.</li>
+<li>"What if a deny rule and a grant disagree?" The decider checks deny rules first, so deny wins.</li>
+<li>"How do you know the answer is the same in both languages?" Rules come back in id order, and roles are sorted when listed, so no answer depends on a map's order.</li>
+<li>"How would you test the hours rule alone?" Make a request and call the condition's <code>holds</code>. No graph needed.</li>
+</ul>
+</section>
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries things later stages add, such as the saved permission sets and the rule checks. Leave those out until their stage.</p>
+<h4 data-stage="grants"></h4>
+<p>Keep the roles in one map from name to role, and the assignments in a map from user to the set of role names that user holds. Each role holds a set of permissions, which are a resource and an action. Setting up is a lookup and an insert, and a repeat is just a set that did not change.</p>
+<p>A check is then a scan: for each role the user holds, does any of its permissions match? Matching is one small rule. A permission part matches when it is a star or equal to the check's part. A star in the check itself is only text, so it matches only a star in the grant.</p>
+<pre data-code="Permission.matches"></pre>
+<pre data-code="RoleGraph.allows"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_role</code>, <code>grant</code>, <code>assign</code>, <code>unassign</code></td><td>O(1)</td><td>One lookup, one set insert or remove</td></tr>
+<tr><td><code>check</code></td><td>O(held roles x grants)</td><td>A scan of each held role's permissions. Users hold few roles.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a user with no roles, a role that does not exist, empty names, a repeat that must return false, a star in a check, a star in only one part of a grant, and names that differ only in case.</p>
+<h4 data-stage="hierarchy"></h4>
+<p>A role keeps the names of its parents, never copies of their grants. Everything the role has is then found by walking up. {{fig:reach}} shows it for a user who holds c, where c has parent b and b has parent a. The walk keeps a set of the roles it has seen, so a role that two paths lead to is counted once, and the walk stops at the top.</p>
+<figure data-figure="reach"></figure>
+<p>Adding a link is the one place a loop could get in, so it is where a loop is refused. If the parent's own walk already reaches the role, the new link would close a loop. The link is also refused when either role is missing, when both names are the same, and when the link already exists.</p>
+<pre data-code="RoleGraph.addParent"></pre>
+<p><code>effective_roles</code> joins the walks of every role the user holds into one sorted set, so each role appears once and the order is the same in every language.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_parent</code></td><td>O(roles above the parent)</td><td>One walk to test for a loop</td></tr>
+<tr><td><code>effective_roles</code></td><td>O(roles reached)</td><td>One walk for each held role, then a sort</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a link back to the same role, a loop of three roles, a diamond where one role is reached twice, a parent that gets nothing from its child, a link made after a check, and a role held and also inherited, which must be listed once.</p>
+<h4 data-stage="rules"></h4>
+<p>Rules live in a map ordered by id, so listing them is always in id order. Each rule has an effect, a resource and action pattern, and a condition. The rule set makes the condition from the kind word, and refuses a bad effect, a bad kind, an empty part, or an hours window with a number outside 0 to 1440.</p>
+<pre data-code="RuleSet.add"></pre>
+<p>The hours condition takes the time modulo 1440, which gives the minute of the day, and holds when it is in the window. {{fig:hours}} shows the edges. The start is included and the end is not. If the start is above the end, the window wraps past midnight and holds when the minute is at least the start or below the end. If they are equal it never holds.</p>
+<figure data-figure="hours"></figure>
+<pre data-code="DuringHours.holds"></pre>
+<p>The decider puts it together. A rule applies when its pattern matches and its condition holds. The decider walks the applicable rules for a deny, then asks the graph, then looks for an allow, so the order of settling is plain to read.</p>
+<pre data-code="Decider.decide"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_rule</code>, <code>remove_rule</code></td><td>O(log rules)</td><td>An ordered map by id</td></tr>
+<tr><td><code>check_at</code>, <code>why</code></td><td>O(rules) plus the role scan</td><td>Every rule is tested once. The Python version sorts the ids on each call.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the minute just before, at and after each window edge, an overnight window, a time many days in, a deny rule that beats a star grant, ties settled by the smallest id, an owner rule on a resource with no owner, an owner that changes, a plain check that means time 0, and a negative time.</p>
+<h4 data-stage="changes"></h4>
+<p>Taking things away is the same lookups run backwards, each returning true only if it removed something. <code>revoke</code> removes one exact grant, so revoking a read does not undo a star grant. <code>remove_parent</code> removes one exact link, and afterwards the reverse link may be added.</p>
+<p>The graph now keeps one saved permission set for each role, built by one walk and one join of the grants. Every change that could alter a set clears all of them, because a change at a parent reaches every descendant. {{fig:cache}} shows it. The next check that needs a role builds its set again.</p>
+<figure data-figure="cache"></figure>
+<pre data-code="RoleGraph.revoke"></pre>
+<p><code>remove_role</code> takes the role out of the map, out of every role's parent set and out of every user's held set, then clears the sets. Roles that reached something only through it no longer do.</p>
+<pre data-code="RoleGraph.removeRole"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>revoke</code>, <code>remove_parent</code></td><td>O(saved sets)</td><td>One removal, then clearing the saved sets</td></tr>
+<tr><td><code>remove_role</code></td><td>O(roles + users)</td><td>Every parent set and every held set is visited</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a revoke at a parent that must reach its children, a grant or a link made after a check that was cached, a role reached by a second path that still grants after one path is revoked, a removed role whose name is created again and must start empty, and removing the middle role of a chain.</p>
+</section>
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+<h4 data-twist="roles-change">"Roles change while the system is in use. Checks must stay fast and must never answer from old data."</h4>
+<div class="strip">
+<div class="cls changed"><b>RoleGraph</b> <span>saves each role's full permission set, and drops every set on any change</span></div>
+<div class="cls"><b>Role, Permission</b> <span>same</span></div>
+<div class="cls"><b>Decider, RuleSet, Rule</b> <span>same</span></div>
+<div class="cls"><b>AccessControl</b> <span>same</span></div>
+</div>
+<p>Work out what a role gets through its parents once, keep it, and throw it away on every change. Any one change clears all of them, because a parent's change reaches every descendant. In the reference this is already built, and it lives in one class.</p>
+<h4 data-twist="new-rule-type">"A new kind of rule is needed, one that looks at the caller's department."</h4>
+<div class="strip">
+<div class="cls new"><b>DepartmentIs</b> <span>a new condition</span></div>
+<div class="cls changed"><b>RuleSet</b> <span>makes one more kind in add</span></div>
+<div class="cls changed"><b>Request</b> <span>carries the caller's department</span></div>
+<div class="cls changed"><b>Decider</b> <span>looks the department up when it builds the request</span></div>
+<div class="cls changed"><b>AccessControl</b> <span>a call to set a department, and a way to give a rule its department</span></div>
+<div class="cls"><b>Rule, RoleGraph, OwnerOnly, DuringHours</b> <span>same</span></div>
+</div>
+<p>The condition itself is one new class. What reaches the top is the data it needs: the department must come from somewhere, and a rule needs a place to say which department. Ask where departments are set, and add a number-free way to name one, since lo and hi are only numbers.</p>
+<h4 data-twist="resource-tree">"Resources are now folders, and a grant on a folder covers everything inside it."</h4>
+<div class="strip">
+<div class="cls changed"><b>Permission</b> <span>matches by path, so a folder covers what is inside it</span></div>
+<div class="cls changed"><b>Rule</b> <span>asks a permission to match, where it repeats the test today</span></div>
+<div class="cls"><b>RoleGraph, Decider, Role</b> <span>same</span></div>
+<div class="cls"><b>OwnerOnly, DuringHours</b> <span>same</span></div>
+</div>
+<p>Matching a permission is a question about the resource's path, and it belongs in the permission. The reference tests the pattern in two places, in <code>Permission</code> and in <code>Rule</code>, so the change is a good moment to give both one copy.</p>
+<h4 data-twist="timed-assignment">"A user should hold a role only until a given time."</h4>
+<div class="strip">
+<div class="cls changed"><b>RoleGraph</b> <span>an assignment keeps an end time, and the held roles are asked at a time</span></div>
+<div class="cls changed"><b>Decider</b> <span>passes the time down</span></div>
+<div class="cls changed"><b>AccessControl</b> <span>assign takes an end time</span></div>
+<div class="cls"><b>Role, Permission, Rule, Request</b> <span>same</span></div>
+</div>
+<p>The saved permission sets stay valid, because they depend on roles and never on users. Only the question of which roles a user holds gains a time. Whether a plain check, with time 0, sees the role as held is a rule to state first.</p>
+<h4 data-twist="audit-trail">"Every decision must be recorded with what decided it."</h4>
+<div class="strip">
+<div class="cls new"><b>AuditLog</b> <span>keeps one entry for each decision</span></div>
+<div class="cls changed"><b>Decider</b> <span>adds an entry before it returns</span></div>
+<div class="cls changed"><b>AccessControl</b> <span>makes the log, hands it to the decider, and passes a read call along</span></div>
+<div class="cls"><b>RoleGraph, RuleSet, Rule, Condition</b> <span>same</span></div>
+</div>
+<p>The reason is already made in one place, so recording it is one added step there. Check and why must not each keep their own copy of the decision, or the log and the answer could drift apart. Ask whether why itself should write an entry.</p>
+</section>
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Letting the first rule that matches win, so the answer depends on the order rules were added in.</li>
+<li>Allowing by default, so an unknown user or role gets access.</li>
+<li>Copying a parent's grants into a child when they are linked, so a later change at the parent never reaches the child.</li>
+<li>Following parents with no set of roles already seen, so a shared parent is counted twice, or a loop never ends.</li>
+<li>An if on the kind of rule inside the check, so every new kind edits the way a check is decided.</li>
+<li>Keeping saved permission sets and forgetting to drop them on a revoke, a removed link or a removed role.</li>
+<li>Letting a revoke of one exact grant undo a star grant, or the reverse.</li>
+<li formats="machine-coding implementation">Reading the time from a clock instead of taking it as an argument, or listing roles in map order instead of sorted.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, or the phrase deny default.</li>
+<li formats="classic machine-coding">No answer for a change and a check at the same moment.</li>
+</ul>
+</section>

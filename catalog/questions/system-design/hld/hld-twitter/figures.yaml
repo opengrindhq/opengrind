@@ -1,0 +1,535 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+# Post ids are 64-bit numbers that sort by time; figures show them by their last four digits.
+given:
+  created: "201"
+  post_ids: ["…0112", "…3168", "…7740"]
+  authors: ["…4410", "…9921", "…2087"]
+  reader: "…1002"
+  followed_at: ["2026-03-11 18:02", "2026-10-29 07:40"]
+  liked_at: ["2026-11-17 09:15:40", "2026-11-17 09:16:02"]
+  counts: [18204, 3311, 912]
+  counts_b: [41, 2, 7]
+  pushed: ["…9130", "…9126", "…9121", "…9117"]
+  big_a: ["…9128", "…9110"]
+  big_b: ["…9124"]
+  late_ids: ["…7716", "…7741"]
+  made_at: ["12:00:01.2", "12:00:02.9"]
+  refresh_at: ["12:00:03", "12:00:06"]
+  landed_at: "12:00:04.5"
+  now_monday: 96000
+  base_monday: 95900
+  now_eclipse: 24000
+  base_eclipse: 700
+  now_fair: 900
+  base_fair: 200
+  floor: 100
+
+figures:
+- id: load
+  form: chart
+  title: 'Posts, likes, page reads and pushed inserts, to scale'
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: New posts per second, value: '{{post_qps}}', tone: accent}
+      - {label: 'Likes, reposts and replies per second', value: '{{engage_qps}}'}
+      - {label: Timeline pages per second at peak, value: '{{peak_read_qps}}'}
+      - {label: Inserts if every post is pushed, value: '{{fanout_qps}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: 'Posts, the follow graph, ready timelines and likes, with example rows'
+  reveal:
+  - {id: posts, role: answer, label: posts and how they link back}
+  - {id: follows, role: answer, label: who follows whom}
+  - {id: timeline, role: answer, label: what a ready timeline holds}
+  - {id: engage, role: answer, label: likes and their counts}
+  network:
+    style: tables
+    nodes:
+    - id: posts
+      label: posts
+      note: 'Partitioned by post_id. The id holds the time, so there is no separate time column.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: post_id, sub: bigint, badge: pk, note: 'Sorts by the time it was made'}
+        - {text: author_id, sub: bigint, badge: index, note: 'Who wrote it. The index lists an author''s posts, newest first'}
+        - {text: reply_to_id, sub: bigint, note: The post this one answers}
+        - {text: reshare_of_id, sub: bigint, note: The post this one passes on}
+        - {text: conversation_id, sub: bigint, badge: index, note: 'The first post of the thread, so a whole thread loads in one read'}
+        - {text: text, sub: text, note: 'What it says, mentions included'}
+        - {text: deleted, sub: boolean, note: Hides it everywhere at once}
+      - title: example rows
+        columns: [post_id, author_id, reply_to_id, reshare_of_id]
+        lines:
+        - cells: ['{{given.post_ids[0]}}', '{{given.authors[0]}}', '', '']
+        - cells: ['{{given.post_ids[1]}}', '{{given.authors[1]}}', '{{given.post_ids[0]}}', '']
+        - cells: ['{{given.post_ids[2]}}', '{{given.authors[2]}}', '', '{{given.post_ids[0]}}']
+    - id: follows
+      label: follows
+      note: 'Kept twice, once each way: who an account follows, and who follows it.'
+      reveal: follows
+      compartments:
+      - title: columns
+        lines:
+        - {text: follower_id, sub: bigint, badge: pk, note: The person following}
+        - {text: account_id, sub: bigint, badge: pk, note: The account followed}
+        - {text: created_at, sub: timestamp, note: When they followed}
+      - title: example rows
+        columns: [follower_id, account_id, created_at]
+        lines:
+        - cells: ['{{given.reader}}', '{{given.authors[0]}}', '{{given.followed_at[0]}}']
+        - cells: ['{{given.reader}}', '{{given.authors[1]}}', '{{given.followed_at[1]}}']
+    - id: timeline
+      label: timeline_entries
+      note: 'Only in the timeline cache, a capped list for each active person. It can always be rebuilt.'
+      reveal: timeline
+      compartments:
+      - title: columns
+        lines:
+        - {text: owner_id, sub: bigint, badge: pk, note: Whose timeline this is}
+        - {text: post_id, sub: bigint, badge: pk, ref: posts.post_id, note: 'The post to show, and the sort order'}
+        - {text: author_id, sub: bigint, note: 'Who wrote or passed it on, for mutes and blocks'}
+        - {text: origin_id, sub: bigint, note: 'The original post of a reshare, to show it once'}
+      - title: example rows
+        columns: [owner_id, post_id, author_id, origin_id]
+        lines:
+        - cells: ['{{given.reader}}', '{{given.post_ids[2]}}', '{{given.authors[2]}}', '{{given.post_ids[0]}}']
+        - cells: ['{{given.reader}}', '{{given.post_ids[0]}}', '{{given.authors[0]}}', '']
+    - id: likes
+      label: likes
+      note: 'Partitioned by user_id, so one viral post''s likes spread over every partition.'
+      reveal: engage
+      compartments:
+      - title: columns
+        lines:
+        - {text: user_id, sub: bigint, badge: pk, note: Who liked}
+        - {text: post_id, sub: bigint, badge: pk, note: 'What they liked. A second like of the same post finds the row'}
+        - {text: state, sub: enum, note: 'liked or unliked. An unlike keeps the row, so a late like can be told apart'}
+        - {text: acted_at, sub: timestamp, note: 'When the person last liked or unliked. An older request is ignored'}
+      - title: example rows
+        columns: [user_id, post_id, state, acted_at]
+        lines:
+        - cells: ['{{given.reader}}', '{{given.post_ids[0]}}', liked, '{{given.liked_at[0]}}']
+        - cells: ['{{given.authors[1]}}', '{{given.post_ids[0]}}', unliked, '{{given.liked_at[1]}}']
+    - id: counts
+      label: post_counts
+      note: 'Partitioned by post_id. Written by the counter in batches, never once a like.'
+      reveal: engage
+      compartments:
+      - title: columns
+        lines:
+        - {text: post_id, sub: bigint, badge: pk, note: The post counted}
+        - {text: likes, sub: bigint, note: Sum of the batches added so far}
+        - {text: reshares, sub: bigint}
+        - {text: replies, sub: bigint}
+      - title: example rows
+        columns: [post_id, likes, reshares, replies]
+        lines:
+        - cells: ['{{given.post_ids[0]}}', '{{given.counts[0]}}', '{{given.counts[1]}}', '{{given.counts[2]}}']
+        - cells: ['{{given.post_ids[1]}}', '{{given.counts_b[0]}}', '{{given.counts_b[1]}}', '{{given.counts_b[2]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one post from the app to the store}
+  - {id: data, role: answer, label: what the store keeps for a post}
+  - {id: read, role: answer, label: a service for reading pages}
+  - {id: push, role: answer, label: lists made ready when a post is written}
+  - {id: big, role: answer, label: the biggest accounts' posts on every node}
+  - {id: deletes, role: answer, label: a delete reaching every page}
+  - {id: entries, role: answer, label: what one list entry holds}
+  - {id: counts, role: answer, label: likes and terms counted from the log}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: App, kind: client, note: posts and reads, layer: 0}
+    - {id: gw, label: API gateway, kind: edge, note: lets people in, hover: 'Signs people in, limits rates, and routes each call', layer: 1}
+    - {id: posts, label: Post service, kind: service, lane: write, note: saves posts and likes, hover: 'Gives each post an id and saves it. Saves likes too.', layer: 2}
+    - {id: timeline, label: Timeline service, kind: service, lane: read, note: builds a page, hover: 'Builds a page: ready ids from the cache, then bodies and counts. Also serves the trend list.', reveal: read, layer: 2}
+    - {id: queue, label: Event log, kind: queue, note: events kept for days, hover: 'Post and like events, kept for days so a consumer can replay', reveal: push, layer: 3}
+    - id: store
+      label: Post store
+      kind: database
+      note: every post and like
+      hover: 'Posts and likes, with a cache in front for bodies'
+      layer: 3
+      compartments:
+      - title: each post
+        lines:
+        - {text: 'id, which holds the time', reveal: data}
+        - {text: who wrote it, reveal: data}
+        - {text: the post it answers or passes on, reveal: data}
+        - {text: the thread's first post, reveal: data}
+        - {text: a deleted mark, reveal: deletes}
+      - title: each like
+        lines:
+        - {text: 'person → post', reveal: counts}
+        - {text: 'liked or unliked, and when', reveal: counts}
+    - {id: fanout, label: Fan-out workers, kind: worker, lane: write, note: copy posts to followers, hover: 'Copy a new post''s id into each follower''s ready timeline', reveal: push, layer: 4}
+    - {id: counter, label: Counters, kind: worker, lane: write, note: add up likes and terms, hover: 'Add up likes for each post, and terms for trends, and write once a second', reveal: counts, layer: 4}
+    - {id: graph, label: Follow graph, kind: database, note: who follows whom, hover: 'Who follows whom, both ways, with each account''s follower count', reveal: push, layer: 5}
+    - {id: counts, label: Count store, kind: database, note: counts and trend lists, hover: 'Like, reshare and reply counts for each post, and the current trend lists', reveal: counts}
+    - id: tlcache
+      label: Timeline cache
+      kind: cache
+      note: a ready list per person
+      hover: 'A capped list of entries for each active person, kept on two nodes'
+      reveal: push
+      layer: 6
+      compartments:
+      - title: each person's list
+        lines:
+        - {text: 'post id · author · original', reveal: entries}
+        - {text: 'newest first, capped', reveal: entries}
+      - title: on every node
+        lines:
+        - {text: the biggest accounts' recent ids, reveal: big}
+        - {text: which of them each person follows, reveal: big}
+    edges:
+    - {from: app, to: gw, label: sends posts and asks for pages}
+    - {from: gw, to: posts, label: a post or a like}
+    - {from: gw, to: timeline, label: asks for a page, reveal: read}
+    - {from: posts, to: store, label: saves the post}
+    - {from: posts, to: queue, label: tells of the post, async: true, reveal: push}
+    - {from: posts, to: tlcache, label: adds it to the author's list, reveal: push}
+    - {from: queue, to: fanout, label: passes posts on, async: true, reveal: push}
+    - {from: queue, to: counter, label: passes likes on, async: true, reveal: counts}
+    - {from: queue, to: timeline, label: passes deletes on, async: true, reveal: deletes}
+    - {from: fanout, to: graph, label: finds the followers, reveal: push}
+    - {from: fanout, to: tlcache, label: adds to followers' lists, reveal: push}
+    - {from: counter, to: counts, label: adds once a second, reveal: counts}
+    - {from: timeline, to: store, label: loads the posts, reveal: read}
+    - {from: timeline, to: counts, label: reads the counts, reveal: counts}
+    - {from: timeline, to: tlcache, label: reads the ready list, reveal: push}
+
+- id: publish
+  form: sequence
+  title: Posting
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: gw, of: diagram}
+    - {id: posts, of: diagram}
+    - {id: store, of: diagram}
+    - {id: tlcache, of: diagram}
+    - {id: queue, of: diagram}
+    messages:
+    - {from: app, to: gw, label: post, detail: 'The app sends the text, an optional post it replies to or passes on, and a key so a retry does not post twice.'}
+    - {from: gw, to: posts, label: pass on, detail: 'The gateway checks who is posting and how fast, then hands the call on.'}
+    - {from: posts, label: new id, detail: 'The service makes an id from the time in milliseconds, its own machine number and a counter, so the id sorts by when the post was made.'}
+    - {from: posts, to: store, label: save the post, detail: 'It saves the post with any reply or reshare link, and an outbox row in the same write.'}
+    - {from: store, to: posts, label: saved, reply: true, detail: 'The post is now durable. Mentions are read from the text and indexed from the outbox.'}
+    - {from: posts, to: tlcache, label: add to own list, detail: 'It puts the post into the author''s own ready timeline, so a reload shows it at once.'}
+    - {from: posts, to: queue, label: tell of the post, async: true, detail: 'A relay sends the outbox row to the event log. If the service dies first, the relay still sends it.'}
+    - {from: posts, to: gw, label: '{{given.created}} with id', reply: true, detail: 'The author gets an answer here, before a single follower has been touched.'}
+    - {from: gw, to: app, label: posted, reply: true, detail: 'The app shows the post at the top of the author''s timeline.'}
+
+- id: spread
+  form: sequence
+  title: Getting a post to its followers
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: queue, of: diagram}
+    - {id: fanout, of: diagram}
+    - {id: graph, of: diagram}
+    - {id: tlcache, of: diagram}
+    frames:
+    - {id: ordinary, label: an ordinary account}
+    - {id: over, label: an account over the line}
+    messages:
+    - {from: queue, to: fanout, label: a new post, detail: 'A worker takes the next event. It splits the work into one task per page of followers on a second queue, so one post spreads over every worker.'}
+    - {from: fanout, to: graph, label: 'is it big?', detail: 'The graph keeps a flag on every account over the line, read with the follower count.'}
+    - {from: fanout, to: graph, label: followers, frame: ordinary, detail: 'Each task reads one page of followers, a few thousand. For a reply, one batched question to the graph keeps only those who also follow the account answered.'}
+    - {from: graph, to: fanout, label: a page of ids, reply: true, frame: ordinary, detail: 'Each page comes back grouped by the cache node that holds those people''s timelines.'}
+    - {from: fanout, to: tlcache, label: add to their lists, frame: ordinary, detail: 'One batched insert per cache node. A person with no ready timeline is skipped, and each list is trimmed to its cap.'}
+    - {from: fanout, to: tlcache, label: add to its big list, frame: over, detail: 'For an account over the line the worker only appends the id to that account''s recent list, which every cache node keeps a copy of.'}
+
+- id: read
+  form: sequence
+  title: Reading a page of the timeline
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: gw, of: diagram}
+    - {id: timeline, of: diagram}
+    - {id: tlcache, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: app, to: gw, label: page, detail: 'The app asks for a page newer than the top it has, or older than the bottom.'}
+    - {from: gw, to: timeline, label: pass on, detail: The gateway sends it to any timeline server.}
+    - {from: timeline, to: tlcache, label: ready ids, detail: 'One call to the node that holds the person''s list, from the cursor on.'}
+    - {from: tlcache, label: merge, detail: 'The node holding the list also holds every big account''s recent ids. It merges in the ones this person follows, kept beside the list, by id.'}
+    - {from: tlcache, to: timeline, label: entries, reply: true, detail: 'Entries come back with their author and original ids, newest first.'}
+    - {from: timeline, label: filter, detail: 'It drops muted and blocked authors and any id in the set of recent deletes, and shows a reshared post once.'}
+    - {from: timeline, to: store, label: load the posts, detail: 'One batched read of the posts on the page, nearly all from the cache in front of the store. Counts come from the count store in the same moment.'}
+    - {from: store, to: timeline, label: posts, reply: true, detail: 'Bodies come back. A post deleted since it was pushed is missing and is left out.'}
+    - {from: timeline, to: gw, label: page, reply: true, detail: 'The page goes back with the ids of its top and bottom posts as the cursors.'}
+    - {from: gw, to: app, label: page, reply: true, detail: The app shows it.}
+
+
+- id: delete
+  form: sequence
+  title: Deleting a post
+  reveal:
+  - {id: delete, role: answer, label: the author deletes a post}
+  - {id: after, role: answer, label: a reader's next page}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: gw, of: diagram}
+    - {id: timeline, of: diagram}
+    - {id: posts, of: diagram}
+    - {id: store, of: diagram}
+    - {id: queue, of: diagram}
+    messages:
+    - {from: app, to: gw, label: 'delete {{given.post_ids[0]}}', detail: 'The author deletes {{given.post_ids[0]}}, a post already in many ready lists.'}
+    - {from: gw, to: posts, label: pass on, detail: 'Deleting is a change, so it goes the way posts are made.'}
+    - {from: posts, to: store, label: mark deleted, detail: 'The row is marked deleted at once, so its body stops loading anywhere.'}
+    - {from: posts, to: queue, label: gone, async: true, detail: 'A delete event goes on the log, the way a new post does.'}
+    - {from: posts, to: gw, label: deleted, reply: true, detail: Done.}
+    - {from: gw, to: app, label: deleted, reply: true, detail: The author sees it gone.}
+    - {from: queue, to: timeline, label: 'drop {{given.post_ids[0]}}', async: true, detail: 'Every timeline server adds the id to its small set of recent deletes, kept for a few days, and drops any hot copy it holds.'}
+    - {from: app, to: gw, label: next page, reveal: after, detail: 'Reader {{given.reader}}, who follows the author, refreshes a moment later.'}
+    - {from: gw, to: timeline, label: pass on, reveal: after, detail: 'The gateway sends it to any timeline server, which reads the ready list. The list still holds {{given.post_ids[0]}}: nobody went looking for its copies, and they age out.'}
+    - {from: timeline, label: filter,  reveal: after, detail: 'The filter finds {{given.post_ids[0]}} in the set of recent deletes and drops it before anything is loaded.'}
+    - {from: timeline, to: store, label: load posts, reveal: after, detail: 'Bodies for the rest of the page. A body that comes back deleted is dropped here too.'}
+    - {from: store, to: timeline, label: posts, reply: true, reveal: after, detail: The posts come back.}
+    - {from: timeline, to: gw, label: page, reply: true, reveal: after, detail: The page goes back without the deleted post.}
+    - {from: gw, to: app, label: without it, reply: true, reveal: after, detail: 'The delete reached this reader within seconds.'}
+
+- id: node-down
+  form: sequence
+  title: A timeline cache node dies
+  reveal:
+  - {id: down, role: setup, label: one reader's list was on the node that died}
+  - {id: copy, role: answer, label: the second copy takes over}
+  sequence:
+    actors:
+    - {id: fanout, of: diagram}
+    - {id: timeline, of: diagram}
+    - {id: tlcache, of: diagram, label: Node that died}
+    - {id: copy, label: Second copy, kind: cache}
+    - {id: fresh, label: Replacement node, kind: cache}
+    messages:
+    - {from: timeline, to: tlcache, label: 'ids for {{given.reader}}', lost: true, detail: 'The node that held this reader''s list is gone.'}
+    - {from: timeline, to: copy, label: 'ids for {{given.reader}}', reveal: copy, detail: 'Reads of that node''s lists go to their second copy at once.'}
+    - {from: copy, to: timeline, label: entries, reply: true, reveal: copy, detail: 'The reader sees no gap, only one copy for a while.'}
+    - {from: fanout, to: copy, label: add to their lists, reveal: copy, detail: 'New posts go to the second copy too.'}
+    - {from: copy, to: fresh, label: fills it slowly, reveal: copy, detail: 'The replacement is filled at a capped rate, so the copying never crowds out new posts.'}
+    - {from: fresh, to: timeline, label: ready to serve, reveal: copy, detail: 'It takes reads only once it holds the big lists and is caught up.'}
+
+- id: merge
+  form: row
+  title: One reader's page from two kinds of list
+  reveal:
+  - {id: lists, role: setup, label: what was pushed to one reader}
+  - {id: big, role: answer, label: two big accounts' recent posts}
+  - {id: page, role: answer, label: the page served}
+  row:
+    strips:
+    - label: 'Pushed into this reader''s timeline, newest first'
+      cells:
+      - {text: '{{given.pushed[0]}}', sub: ordinary}
+      - {text: '{{given.pushed[1]}}', sub: ordinary}
+      - {text: '{{given.pushed[2]}}', sub: ordinary}
+      - {text: '{{given.pushed[3]}}', sub: ordinary}
+    - label: Recent posts of two big accounts the reader follows
+      reveal: big
+      cells:
+      - {text: '{{given.big_a[0]}}', sub: big A, tone: accent}
+      - {text: '{{given.big_a[1]}}', sub: big A, tone: accent}
+      - {text: '{{given.big_b[0]}}', sub: big B, tone: accent}
+    - label: 'The page, newest first'
+      reveal: page
+      cells:
+      - {text: '{{given.pushed[0]}}', sub: ordinary}
+      - {text: '{{given.big_a[0]}}', sub: big A, tone: accent}
+      - {text: '{{given.pushed[1]}}', sub: ordinary}
+      - {text: '{{given.big_b[0]}}', sub: big B, tone: accent}
+      - {text: '{{given.pushed[2]}}', sub: ordinary}
+      then: 'Ids sort by time, so the merge compares numbers and loads no post'
+
+- id: memory
+  form: chart
+  title: What the timeline cache needs for each kind of entry
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Whole posts in every timeline, value: '{{full_copy_bytes}}', tone: bad}
+      - {label: 'Small entries, one copy', value: '{{timeline_bytes}}', tone: accent}
+      - {label: 'Small entries, every copy', value: '{{fleet_bytes}}'}
+
+- id: late
+  form: row
+  title: A post that lands after the next one
+  reveal:
+  - {id: posts, role: example, label: two posts and when each was made}
+  - {id: refreshes, role: setup, label: what one reader's timeline holds over time}
+  - {id: above, role: answer, label: asking only for newer ids}
+  - {id: overlap, role: answer, label: asking from a little earlier}
+  row:
+    strips:
+    - label: Two posts by people the reader follows
+      cells:
+      - {text: '{{given.late_ids[0]}}', sub: 'A, made {{given.made_at[0]}}'}
+      - {text: '{{given.late_ids[1]}}', sub: 'B, made {{given.made_at[1]}}'}
+    - label: 'Refresh at {{given.refresh_at[0]}}'
+      reveal: refreshes
+      cells:
+      - {text: '{{given.late_ids[1]}}', sub: B, tone: good}
+      - {text: A not here yet, tone: muted}
+    - label: 'A lands at {{given.landed_at}}'
+      reveal: refreshes
+      cells:
+      - {text: '{{given.late_ids[1]}}', sub: B}
+      - {text: '{{given.late_ids[0]}}', sub: A}
+    - label: 'Refresh at {{given.refresh_at[1]}}, ids above B'
+      reveal: above
+      cells:
+      - {text: nothing new, tone: bad}
+      then: 'A sorts below B, so this reader never sees it'
+    - label: 'Refresh at {{given.refresh_at[1]}}, from {{deliver_s}} before B'
+      reveal: overlap
+      cells:
+      - {text: '{{given.late_ids[1]}}', sub: 'B, seen, dropped', tone: muted}
+      - {text: '{{given.late_ids[0]}}', sub: 'A, shown', tone: good}
+
+- id: like-burst
+  form: sequence
+  title: One post liked by many people at once
+  reveal:
+  - {id: burst, role: setup, label: 'likes arrive for one post'}
+  - {id: path, role: answer, label: where each like goes}
+  sequence:
+    actors:
+    - {id: people, label: People, kind: client}
+    - {id: posts, of: diagram}
+    - {id: store, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: counter, of: diagram}
+    - {id: counts, of: diagram}
+    messages:
+    - {from: people, to: posts, label: like}
+    - {from: people, to: posts, label: like}
+    - {from: posts, to: store, label: add row, reveal: path}
+    - {from: store, to: posts, label: new, reply: true, reveal: path}
+    - {from: posts, to: queue, label: plus one, async: true, reveal: path}
+    - {from: queue, to: counter, label: events, async: true, reveal: path}
+    - {from: counter, label: add up, reveal: path}
+    - {from: counter, to: counts, label: one write, tone: good, reveal: path}
+
+- id: trend
+  form: row
+  title: Three terms in the last quarter hour
+  data:
+    derive:
+    - {name: score_monday, formula: now_monday / (base_monday + floor)}
+    - {name: score_eclipse, formula: now_eclipse / (base_eclipse + floor)}
+    - {name: score_fair, formula: now_fair / (base_fair + floor)}
+  reveal:
+  - {id: terms, role: example, label: three terms and their counts now}
+  - {id: by-count, role: answer, label: ranked by count}
+  - {id: by-rise, role: answer, label: ranked by rise over usual}
+  row:
+    strips:
+    - label: Posts with the term in the last quarter hour
+      cells:
+      - {text: '{{given.now_monday}}', sub: '#monday'}
+      - {text: '{{given.now_eclipse}}', sub: '#eclipse'}
+      - {text: '{{given.now_fair}}', sub: '#townfair'}
+    - label: Ranked by count
+      reveal: by-count
+      cells:
+      - {text: '#monday', tone: bad}
+      - {text: '#eclipse'}
+      - {text: '#townfair'}
+      then: The same everyday word tops the list every week
+    - label: The same quarter hour on a usual day
+      reveal: by-rise
+      cells:
+      - {text: '{{given.base_monday}}', sub: '#monday'}
+      - {text: '{{given.base_eclipse}}', sub: '#eclipse'}
+      - {text: '{{given.base_fair}}', sub: '#townfair'}
+    - label: 'Ranked by now over usual plus {{given.floor}}'
+      reveal: by-rise
+      cells:
+      - {text: '{{given.score_eclipse}}', sub: '#eclipse', tone: good}
+      - {text: '{{given.score_fair}}', sub: '#townfair'}
+      - {text: '{{given.score_monday}}', sub: '#monday', tone: muted}
+
+- id: event
+  form: chart
+  title: The fan-out fleet in a major news event
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Inserts on a usual day, value: '{{fanout_qps}}'}
+      - {label: Inserts at a usual peak, value: '{{peak_inserts}}'}
+      - {label: What the fleet can make, value: '{{fanout_capacity}}', tone: accent}
+      - {label: Inserts in the event if all are pushed, value: '{{event_inserts}}', tone: bad}
+      - {label: Inserts in the event for people online, value: '{{event_online_inserts}}', tone: good}
+
+- id: question
+  form: network
+  title: The question
+  caption: The reader, the poster, the unknown, and who sees what
+  reveal:
+  - {id: ask, role: setup, label: 'who asks, and what the system must do'}
+  - {id: change, role: setup, label: 'a busy day'}
+  network:
+    style: flow
+    direction: across
+    nodes:
+    - {id: reader, kind: person, label: A reader, note: opens a timeline, reveal: ask}
+    - {id: poster, kind: person, label: A poster, note: posts an update, reveal: ask}
+    - {id: unknown, kind: unknown, label: '?', note: 'whose posts, in what order?', reveal: ask}
+    - {id: timeline, kind: page, label: a timeline of posts, reveal: ask}
+    - {id: followers, kind: many, label: Followers, note: see it soon, reveal: ask}
+    - {id: news, kind: event, label: a major news event, reveal: change}
+    - {id: big, kind: event, label: the biggest account posts, reveal: change}
+    - {id: dau, kind: chip, label: '{{dau}}', note: read each day, reveal: ask}
+    - {id: posts, kind: chip, label: '{{posts_per_day}}', note: written, reveal: ask}
+    - {id: celeb, kind: chip, label: '{{celeb_followers}}', note: the biggest account has, reveal: change}
+    - {id: soon, kind: chip, label: '{{deliver_s}}', note: for a post to arrive, reveal: change}
+    edges:
+    - {from: reader, to: unknown, label: opens a timeline, reveal: ask}
+    - {from: poster, to: unknown, label: a new post, reveal: ask}
+    - {from: unknown, to: timeline, reveal: ask}
+    - {from: unknown, to: followers, reveal: ask}
+    - {from: news, to: unknown, reveal: change}
+    - {from: big, to: followers, reveal: change}

@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: orders_day, label: Orders that end in a full render each day, value: 20000, unit: orders/day}
+    - {id: preview_rounds, label: 'Preview rounds per rendered order, those of orders that stop early included', value: 4, unit: rounds/order}
+    - {id: candidates, label: Candidate previews in one round, value: 4, unit: images}
+    - {id: peak_factor, label: 'Busiest hour''s load over the day''s average', value: 2.5, unit: x}
+    - {id: tile_px, label: 'Side of a preview, of the approved base, and of one tile: the trained size', value: 1024, unit: px}
+    - {id: overlap_px, label: Overlap between neighbouring tiles, value: 128, unit: px}
+    - {id: preview_steps, label: Steps the fast preview model takes for one picture, value: 8, unit: steps}
+    - {id: step_s, label: 'GPU time for one step on one 1024 picture or tile', value: 0.2, unit: GPU-s}
+    - {id: tile_steps, label: Steps run on each tile at the standard setting, value: 12, unit: steps}
+    - {id: detail_steps, label: Steps run on each tile at the detail setting, value: 20, unit: steps}
+    - {id: vae_tile_s, label: 'GPU time to encode and decode one 1024 picture or tile', value: 0.25, unit: GPU-s}
+    - {id: fast_tile_s, label: GPU time for a fast upscaler to double one tile with no denoising, value: 0.05, unit: GPU-s}
+    - {id: gpu_hour_price, label: Price of one GPU for one hour, value: 3, unit: dollars/GPU-h}
+    - {id: paid_util, label: 'Share of paid GPU time that does order work, over a whole day', value: 0.65}
+    - {id: order_price, label: 'What one order pays, when the designer starts it', value: 0.9, unit: dollars/order}
+    - {id: compute_share, label: Share of the order price that compute may take, value: 0.6}
+    - {id: target_util, label: Busy share a pool is sized for at the peak, value: 0.7}
+    - {id: gpu_mem, label: Memory of one GPU, value: 80000000000, unit: bytes}
+    - {id: weights_bytes, label: 'Weights of the preview and full models, both kept on every GPU', value: 48000000000, unit: bytes}
+    - {id: vae_bytes_px, label: 'Decoder activations alive at once, per output pixel', value: 2048, unit: bytes/px}
+    - {id: latent_bytes_px, label: 'Bytes of latent per image pixel, one cell per 8 by 8 pixels', value: 0.5, unit: bytes/px}
+    - {id: attn_s, label: 'GPU time of one tile step in attention, which grows with the square of size', value: 0.06, unit: GPU-s}
+    - {id: print_channels, label: 'Bytes per pixel of the print file, four inks at 8 bits', value: 4, unit: bytes/px}
+    - {id: link_bytes_s, label: 'A designer''s download speed', value: 2500000, unit: bytes/s}
+    - {id: look_s, label: 'Time a person takes for a close look at one finished file', value: 90, unit: s}
+    - {id: golden_renders, label: Approved base images in the evaluation set, value: 300, unit: renders}
+    - {id: sample_one_in, label: 'One delivered render in this many gets a person''s close look', value: 50}
+    - {id: preview_target_s, label: Longest a designer should wait for a preview round, value: 10, unit: s}
+    - {id: render_target_s, label: Longest a designer should wait for a finished file, value: 900, unit: s}
+    - {id: around_s, label: 'Time around a preview round off its GPU: the checks, storing and sending back', value: 1, unit: s}
+    - {id: assemble_s, label: 'Assembling, converting, scoring every edge and uploading one file', value: 90, unit: s}
+    - {id: repair_tiles_n, label: 'Tiles one edge repair redraws: two failing tiles and the ring round them', value: 12, unit: tiles}
+  formulas:
+    - {id: px4, label: Side after the second doubling, formula: 'tile_px + tile_px + tile_px + tile_px', unit: px, aside: true}
+    - {id: px8, label: Side of the finished image, formula: 'px4 + px4', unit: px}
+    - {id: tiles2, label: Tiles at the first stage, formula: 'ceil((tile_px + tile_px - overlap_px) / (tile_px - overlap_px)) * ceil((tile_px + tile_px - overlap_px) / (tile_px - overlap_px))', unit: tiles, aside: true}
+    - {id: tiles4, label: Tiles at the second stage, formula: 'ceil((px4 - overlap_px) / (tile_px - overlap_px)) * ceil((px4 - overlap_px) / (tile_px - overlap_px))', unit: tiles, aside: true}
+    - {id: tiles8, label: Tiles at the last stage, formula: 'ceil((px8 - overlap_px) / (tile_px - overlap_px)) * ceil((px8 - overlap_px) / (tile_px - overlap_px))', unit: tiles}
+    - {id: tile_s, label: 'GPU time for one tile at the standard setting, encode and decode included', formula: 'tile_steps * step_s + vae_tile_s', unit: GPU-s}
+    - {id: stage2_s, label: GPU time for the first stage, formula: 'tiles2 * tile_s', unit: GPU-s, aside: true}
+    - {id: stage4_s, label: GPU time for the second stage, formula: 'tiles4 * tile_s', unit: GPU-s, aside: true}
+    - {id: stage8_s, label: GPU time for the last stage, formula: 'tiles8 * tile_s', unit: GPU-s}
+    - {id: render_s, label: GPU time for a full render at the standard setting, formula: 'stage2_s + stage4_s + stage8_s', unit: GPU-s}
+    - {id: overlap_cost, label: Pixels denoised at the last stage over pixels in the image, formula: 'tiles8 * tile_px * tile_px / (px8 * px8)', unit: x}
+    - {id: preview_round_s, label: GPU time for one preview round, formula: 'candidates * (preview_steps * step_s + vae_tile_s)', unit: GPU-s}
+    - {id: previews_s, label: GPU time for the previews of an average order, formula: 'preview_rounds * preview_round_s', unit: GPU-s, aside: true}
+    - {id: order_gpu_s, label: 'GPU time for an average order, previews and render', formula: 'previews_s + render_s', unit: GPU-s}
+    - {id: paid_s_price, label: 'Cost of one GPU-second of order work, idle time included', formula: 'gpu_hour_price / (HOUR * paid_util)', unit: dollars/GPU-s}
+    - {id: order_cost, label: Compute cost of an average order, formula: 'order_gpu_s * paid_s_price', unit: dollars/order}
+    - {id: budget, label: Compute budget of one order, formula: 'order_price * compute_share', unit: dollars/order}
+    - {id: budget_gpu_s, label: GPU time that budget buys, formula: 'budget / paid_s_price', unit: GPU-s}
+    - {id: free_rounds, label: Preview rounds that fit beside a standard render, formula: 'floor((budget_gpu_s - render_s) / preview_round_s)', unit: rounds}
+    - {id: detail_s, label: GPU time for a full render at the detail setting, formula: '(tiles2 + tiles4 + tiles8) * (detail_steps * step_s + vae_tile_s)', unit: GPU-s}
+    - {id: fast_order_s, label: 'GPU time for an order whose last doubling is the fast upscaler', formula: 'previews_s + stage2_s + stage4_s + tiles8 * fast_tile_s', unit: GPU-s}
+    - {id: two_doublings_end, label: 'Where the first two doublings end, after the previews', formula: 'previews_s + stage2_s + stage4_s', unit: GPU-s, aside: true}
+    - {id: repairs, label: Edge repairs that fit inside the budget after an average order, formula: 'floor((budget_gpu_s - order_gpu_s) / (repair_tiles_n * tile_s))', unit: repairs}
+    - {id: breakeven_util, label: 'Paid busy share below which an average order costs more than its budget', formula: 'order_gpu_s * gpu_hour_price / (HOUR * budget)'}
+    - {id: one_pass_s, label: 'GPU time for the last stage as one pass, no tiles', formula: 'tile_steps * ((step_s - attn_s) * px8 * px8 / (tile_px * tile_px) + attn_s * (px8 * px8 / (tile_px * tile_px)) ** 2)', unit: GPU-s}
+    - {id: one_pass_cost, label: Compute cost of that one pass, formula: 'one_pass_s * paid_s_price', unit: dollars/order, aside: true}
+    - {id: mem_full, label: 'GPU memory to decode the whole image at once, the decoder alone', formula: 'px8 * px8 * vae_bytes_px', unit: bytes}
+    - {id: mem_tile, label: 'GPU memory to decode one tile, weights included', formula: 'weights_bytes + tile_px * tile_px * vae_bytes_px', unit: bytes, aside: true}
+    - {id: latent_bytes, label: Latent of the whole finished image, formula: 'px8 * px8 * latent_bytes_px', unit: bytes}
+    - {id: preview_pool, label: 'GPUs in the preview pool, sized for the peak', formula: 'ceil(orders_day * preview_rounds * peak_factor / DAY * preview_round_s / target_util)', unit: GPUs}
+    - {id: render_pool, label: 'GPUs in the render pool, sized for the peak', formula: 'ceil(orders_day * peak_factor / DAY * render_s / target_util)', unit: GPUs}
+    - {id: work_cost_day, label: GPU time of a day of orders at list price, formula: 'orders_day * order_gpu_s * gpu_hour_price / HOUR', unit: dollars/day}
+    - {id: peak_fleet_cost_day, label: Both pools kept at their peak size all day, formula: '(preview_pool + render_pool) * gpu_hour_price * DAY / HOUR', unit: dollars/day}
+    - {id: revenue_day, label: What a day of orders pays, formula: 'orders_day * order_price', unit: dollars/day}
+    - {id: step_loss_s, label: One denoising step of the last stage over every tile, formula: 'tiles8 * step_s', unit: GPU-s}
+    - {id: wait_pause_s, label: 'A preview round that pauses a render first, checks and hand-back included', formula: 'max(step_s, vae_tile_s) + preview_round_s + around_s', unit: s, aside: true}
+    - {id: wait_stage_s, label: 'Worst case: a preview round that waits for a last stage to end', formula: 'stage8_s + preview_round_s + around_s', unit: s, aside: true}
+    - {id: wait_render_s, label: 'Worst case: a preview round that waits for a whole render', formula: 'render_s + preview_round_s + around_s', unit: s, aside: true}
+    - {id: free_gap_s, label: 'Gap between lent GPUs coming free, when each holds a last stage', formula: 'stage8_s / preview_pool', unit: s}
+    - {id: burst_room, label: 'Preview rounds the pool can take over the busiest hour''s rate', formula: 'preview_pool / preview_round_s / (orders_day * preview_rounds * peak_factor / DAY)', unit: x, aside: true}
+    - {id: lent_value_day, label: 'Idle preview GPU time lent to renders, at list price', formula: '(preview_pool - orders_day * preview_rounds * preview_round_s / DAY) * gpu_hour_price * DAY / HOUR', unit: dollars/day}
+    - {id: finish_s, label: 'A render, its assembly, one repair and one lost step, end to end', formula: 'render_s + assemble_s + repair_tiles_n * tile_s + step_loss_s', unit: s}
+    - {id: file_bytes, label: The print file, formula: 'px8 * px8 * print_channels', unit: bytes}
+    - {id: files_day, label: Print files made in a day, formula: 'file_bytes * orders_day', unit: bytes/day}
+    - {id: download_s, label: 'Time to download it at a designer''s speed', formula: 'file_bytes / link_bytes_s', unit: s, aside: true}
+    - {id: golden_cost, label: GPU cost of one run of the evaluation set, formula: 'golden_renders * render_s * gpu_hour_price / HOUR', unit: dollars/run}
+    - {id: look_hours, label: 'People''s time for the close looks', formula: 'orders_day / sample_one_in * look_s / HOUR', unit: h/day, aside: true}
+    - {id: sampled_month, label: Delivered renders a person looks at closely in a month, formula: 'orders_day * MONTH / (DAY * sample_one_in)', unit: renders, aside: true}
+rubric:
+  strong:
+    - 'Works out GPU-seconds per stage, sees the last doubling takes most of a render, and prices an order against what it pays'
+    - 'Approves a small base image first, then doubles it in overlapping tiles blended at every step under one prompt, one noise field and the base as a guide'
+    - Shows with memory arithmetic why the whole image can't be decoded or attended over at once
+    - 'Keeps previews on their own queue and pool, lets renders fill idle preview GPUs, and pauses them at a tile boundary with a checkpoint'
+    - 'Estimates each stage before it starts, offers cheaper settings or a smaller file when the order can''t pay, and records GPU-seconds per stage and attempt'
+    - 'Checks seams and colour before delivery, uploads in parts, and gives a signed link that resumes'
+  weak:
+    - Asks the model for the full-size image in one call
+    - 'Upscales tiles one by one and blends them only at the end, or never says what stops a seam'
+    - Puts previews and renders in one line by arrival
+    - 'Never counts GPU-seconds or dollars per order, or starts a render without knowing it can be paid for'
+    - Delivers a huge file as one download with no resume and no check for seams
+commonMistakes:
+  - 'Asking for the full-size image in one pass, though its decode needs more memory than a GPU has and its attention grows with the square of the pixels'
+  - 'Denoising tiles one at a time and feathering the overlaps at the end, which leaves ghost edges where two tiles drew different detail'
+  - 'One queue by arrival, so a preview waits minutes behind a render'
+  - 'Pausing a render only between stages, so a preview can wait for the whole last stage'
+  - 'Starting a render with no estimate, then finding halfway that it costs more than the order pays'
+  - 'Sending the finished file as one download, so a dropped connection starts it again from the first byte'
+vocabulary: [base image, coarse-to-fine stages, tile overlap, step-wise blending, shared noise field, image guide, latent, decoder memory, preview pool, render pool, pause point, checkpoint, GPU-second budget, multipart upload, signed link, colour profile]

@@ -1,0 +1,498 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+given:
+  story_ids: ['s-9001', 's-9002']
+  owners: ['u-101', 'u-102']
+  viewers: ['u-310', 'u-311', 'u-312']
+  made_at: ['2026-11-05 09:14', '2026-11-05 09:20']
+  ends_at: ['2026-11-06 09:14', '2026-11-06 09:20']
+  late_at: '2026-11-06 09:15'
+  created: '201'
+  ok: '200'
+  gone: '410'
+  bucket_of: [3, 11, 3]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one post from the app to the stores}
+  - {id: data, role: answer, label: what the story store keeps}
+  - {id: tray, role: answer, label: the tray of friends}
+  - {id: play, role: answer, label: playing media from nearby}
+  - {id: expiry, role: answer, label: removing stories at their end}
+  - {id: views, role: answer, label: counting views off the request path}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, layer: 0, note: posts and plays stories}
+    - {id: cdn, label: CDN, kind: edge, layer: 1, reveal: play, note: keeps media near viewers, hover: Serves media near the viewer and checks the end time in the link}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: checks who is asking}
+    - {id: story, label: Story service, kind: service, lane: write, layer: 2, note: takes posts and views, hover: Takes uploads and records views}
+    - {id: tray, label: Tray service, kind: service, lane: read, layer: 2, reveal: tray, note: builds the friends row, hover: Builds the tray only from friends who have a live story}
+    - {id: sweeper, label: Expiry sweeper, kind: worker, lane: write, layer: 2, reveal: expiry, note: frees space later, hover: Its lateness only holds space; reads refuse ended stories on their own}
+    - {id: friends, label: Friend graph, kind: service, lane: read, layer: 3, reveal: tray, note: who is friends with whom}
+    - {id: traycache, label: Tray cache, kind: cache, layer: 3, reveal: tray, note: ready trays for a minute}
+    - id: storedb
+      label: Story store
+      kind: database
+      layer: 3
+      note: every live story
+      compartments:
+      - title: each story
+        lines:
+        - {text: 'story → owner, photo or video', reveal: data}
+        - {text: 'end time, from its own clock', reveal: data}
+        - {text: each user's newest story, reveal: tray}
+    - {id: media, label: Media store, kind: storage, layer: 3, note: 'the photos and videos', hover: 'Holds about a day of media, since stories go'}
+    - {id: viewq, label: View queue, kind: queue, layer: 3, reveal: views, note: views waiting to save}
+    - {id: recorder, label: View recorder, kind: worker, lane: write, layer: 4, reveal: views, note: writes each viewer once}
+    - id: views
+      label: View store
+      kind: database
+      layer: 5
+      reveal: views
+      note: who watched each story
+      compartments:
+      - title: each view
+        lines:
+        - {text: 'story, bucket, viewer', reveal: views}
+        - {text: a count for each bucket, reveal: views}
+    edges:
+    - {from: client, to: gateway, label: sends requests}
+    - {from: client, to: cdn, label: fetches the media, reveal: play}
+    - {from: gateway, to: story, label: passes posts and views on}
+    - {from: gateway, to: tray, label: asks for the tray, reveal: tray}
+    - {from: story, to: media, label: keeps the bytes}
+    - {from: story, to: storedb, label: saves the story}
+    - {from: story, to: viewq, label: tells of the view, async: true, reveal: views}
+    - {from: tray, to: traycache, label: looks for a ready tray, reveal: tray}
+    - {from: tray, to: friends, label: gets the friends, reveal: tray}
+    - {from: tray, to: storedb, label: reads newest stories, reveal: tray}
+    - {from: cdn, to: media, label: fetches if no copy, reveal: play}
+    - {from: viewq, to: recorder, label: passes views on, async: true, reveal: views}
+    - {from: recorder, to: views, label: adds the viewer, reveal: views}
+    - {from: sweeper, to: storedb, label: finds ended stories, reveal: expiry}
+    - {from: sweeper, to: media, label: removes the bytes, reveal: expiry}
+
+- id: load
+  form: chart
+  title: Rates at peak, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Stories posted per second, value: '{{peak_post_qps}}', tone: accent}
+      - {label: Tray opens per second, value: '{{peak_tray_qps}}'}
+      - {label: Stories watched per second, value: '{{peak_view_qps}}', tone: bad}
+      - {label: Views of one big story at its start, value: '{{hot_view_qps}}'}
+
+- id: schema
+  form: network
+  title: What it keeps
+  caption: The tables, with example rows
+  reveal:
+  - {id: stories, role: answer, label: one row for each story}
+  - {id: heads, role: answer, label: the newest story of each user}
+  - {id: viewers, role: answer, label: who viewed which story}
+  network:
+    style: tables
+    nodes:
+    - id: stories
+      label: stories
+      note: One row per story. Read by key.
+      compartments:
+      - title: columns
+        lines:
+        - {text: story_id, sub: text, badge: pk, note: Made by the story service}
+        - {text: owner_id, sub: text, badge: index, note: Who posted it}
+        - {text: kind, sub: text, note: photo or video}
+        - {text: created_at, sub: time, note: From the database clock}
+        - {text: expires_at, sub: time, badge: index, note: 'Set when the row is written. After it, no read answers.'}
+      - title: example rows
+        columns: [story_id, owner_id, kind, created_at, expires_at]
+        lines:
+        - cells: ['{{given.story_ids[0]}}', '{{given.owners[0]}}', photo, '{{given.made_at[0]}}', '{{given.ends_at[0]}}']
+        - cells: ['{{given.story_ids[1]}}', '{{given.owners[1]}}', video, '{{given.made_at[1]}}', '{{given.ends_at[1]}}']
+    - id: story-heads
+      label: story_heads
+      note: One row per user with a live story. What the tray reads.
+      reveal: heads
+      compartments:
+      - title: columns
+        lines:
+        - {text: owner_id, sub: text, badge: pk, ref: stories.owner_id, note: The user}
+        - {text: story_id, sub: text, note: Their newest story}
+        - {text: expires_at, sub: time, note: Checked on every read}
+      - title: example rows
+        columns: [owner_id, story_id, expires_at]
+        lines:
+        - cells: ['{{given.owners[0]}}', '{{given.story_ids[0]}}', '{{given.ends_at[0]}}']
+        - cells: ['{{given.owners[1]}}', '{{given.story_ids[1]}}', '{{given.ends_at[1]}}']
+    - id: story-views
+      label: story_views
+      note: One row per viewer of a story, spread over buckets.
+      reveal: viewers
+      compartments:
+      - title: columns
+        lines:
+        - {text: story_id, sub: text, badge: pk, ref: stories.story_id, note: The story watched}
+        - {text: bucket, sub: int, badge: pk, note: Chosen from the viewer}
+        - {text: viewer_id, sub: text, badge: pk, note: 'One row per viewer, so a repeat is refused'}
+      - title: example rows
+        columns: [story_id, bucket, viewer_id]
+        lines:
+        - cells: ['{{given.story_ids[0]}}', '{{given.bucket_of[0]}}', '{{given.viewers[0]}}']
+        - cells: ['{{given.story_ids[0]}}', '{{given.bucket_of[1]}}', '{{given.viewers[1]}}']
+        - cells: ['{{given.story_ids[0]}}', '{{given.bucket_of[2]}}', '{{given.viewers[2]}}']
+
+- id: post
+  form: sequence
+  title: Posting a story
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: story, of: diagram}
+    - {id: media, of: diagram}
+    - {id: storedb, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: post a photo, detail: 'The app sends the photo or video with an idempotency key, in parts, so a bad connection can resume.'}
+    - {from: gateway, to: story, label: passes it on, detail: The gateway checks the user and sends it to a story server.}
+    - {from: story, to: media, label: keep the parts, detail: 'The bytes go to the media store, with smaller copies made. A retried part with the same key stores nothing twice.'}
+    - {from: media, to: story, label: stored, reply: true, detail: The media store confirms the bytes are kept.}
+    - {from: story, to: storedb, label: 'save {{given.story_ids[0]}}', detail: 'It inserts the story with its end time from the database clock, and in the same transaction sets the owner''s newest story, only if this one is newer. The change stream then tells every tray server, so a crash loses nothing.'}
+    - {from: storedb, to: story, label: saved, reply: true, detail: 'The row is committed, so the post is not lost.'}
+    - {from: story, to: gateway, label: '{{given.created}}', reply: true, detail: The service answers that the story exists.}
+    - {from: gateway, to: client, label: '{{given.created}}', reply: true, detail: The app shows the story in its own tray at once.}
+
+- id: tray-open
+  form: sequence
+  title: Opening the tray
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: tray, of: diagram}
+    - {id: traycache, of: diagram}
+    - {id: friends, of: diagram}
+    - {id: storedb, of: diagram}
+    frames:
+    - {id: on-a-miss, label: on a cache miss}
+    messages:
+    - {from: client, to: gateway, label: open, detail: 'Viewer {{given.viewers[0]}} opens the app, which asks for the tray.'}
+    - {from: gateway, to: tray, label: pass on, detail: The gateway sends it to a tray server.}
+    - {from: tray, to: traycache, label: 'ready tray?', detail: The tray server asks the cache for this viewer's tray.}
+    - {from: traycache, to: tray, label: 'found?', reply: true, detail: 'A hit returns the finished tray. The server drops any entry whose end time has passed, then skips ahead to the reply.'}
+    - {from: tray, to: friends, label: 'friends?', frame: on-a-miss, detail: 'On a miss it reads the viewer''s friends, and keeps only those who have a live story.'}
+    - {from: friends, to: tray, label: friends, reply: true, frame: on-a-miss, detail: The friend graph returns the list.}
+    - {from: tray, to: storedb, label: newest stories, frame: on-a-miss, detail: 'It reads the newest story of each of those friends, about {{tray_entries}}, and drops any whose end time has passed.'}
+    - {from: storedb, to: tray, label: stories, reply: true, frame: on-a-miss, detail: The rows come back.}
+    - {from: tray, to: traycache, label: keep it, frame: on-a-miss, detail: 'It puts the tray in the cache for a minute at most, and never past the earliest end time in it, so the next open is a hit.'}
+    - {from: tray, to: gateway, label: tray, reply: true, detail: The tray goes back along the way it came.}
+    - {from: gateway, to: client, label: tray, reply: true, detail: The app draws the row of friends.}
+
+- id: play
+  form: sequence
+  title: Playing a story and recording the view
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: cdn, of: diagram}
+    - {id: media, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: story, of: diagram}
+    - {id: viewq, of: diagram}
+    frames:
+    - {id: edge-miss, label: if the edge has no copy}
+    messages:
+    - {from: client, to: cdn, label: 'play {{given.story_ids[0]}}', detail: 'The app asks the edge for the media, using the link the tray gave it.'}
+    - {from: cdn, to: media, label: a copy, frame: edge-miss, detail: 'If the edge has no copy it fetches one, with the same link.'}
+    - {from: media, to: cdn, label: bytes, reply: true, frame: edge-miss, detail: The media store returns the bytes.}
+    - {from: cdn, to: client, label: bytes, reply: true, detail: The story starts playing.}
+    - {from: client, to: gateway, label: watched, detail: The app reports the view while the story plays.}
+    - {from: gateway, to: story, label: passes it on, detail: The gateway sends it to a story server.}
+    - {from: story, to: viewq, label: one view, async: true, detail: It drops a view event on the queue and does not wait.}
+    - {from: story, to: gateway, label: '{{given.ok}}', reply: true, detail: It answers at once.}
+    - {from: gateway, to: client, label: '{{given.ok}}', reply: true, detail: The app carries on.}
+
+- id: tray-options
+  form: chart
+  title: Three ways to build a tray, by load
+  reveal:
+  - {id: options, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: A lookup per friend on every open, value: '{{naive_head_reads}}', tone: bad}
+      - {label: A write into every follower's tray, value: '{{write_fanout_peak}}', tone: bad}
+      - {label: 'Cached tray, live friends only', value: '{{head_reads_peak}}', tone: good}
+
+- id: tray-build
+  form: network
+  title: Building one tray on a miss
+  reveal:
+  - {id: build, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: want, label: A tray is wanted, kind: state}
+    - {id: cached, label: 'Cached tray?', kind: decision}
+    - {id: list, label: Read the friend list}
+    - {id: live, label: Keep friends with a live story}
+    - {id: newest, label: Read each one's newest story}
+    - {id: past, label: 'End time passed?', kind: decision}
+    - {id: drop, label: Leave it out, kind: end, tone: muted}
+    - {id: done, label: Tray to the app, kind: end, tone: good}
+    edges:
+    - {from: want, to: cached}
+    - {from: cached, to: past, label: 'yes'}
+    - {from: cached, to: list, label: 'no'}
+    - {from: list, to: live}
+    - {from: live, to: newest}
+    - {from: newest, to: past}
+    - {from: past, to: drop, label: 'yes'}
+    - {from: past, to: done, label: 'no'}
+
+- id: one-open
+  form: row
+  title: One open that misses the cache
+  reveal:
+  - {id: friends, role: example, label: a viewer with a long friend list}
+  - {id: cut, role: answer, label: what the builder reads}
+  row:
+    strips:
+    - label: The viewer's friends
+      cells:
+      - {text: '{{friends}}', sub: in the list}
+    - label: What the builder reads
+      reveal: cut
+      cells:
+      - {text: '{{tray_entries}}', sub: have a live story, tone: accent}
+      - {text: '{{tray_entries}}', sub: newest stories read, tone: good}
+      then: The rest of the list is never read
+
+- id: lifecycle
+  form: row
+  title: One story, from post to its end
+  reveal:
+  - {id: posted, role: example, label: a story and the time it was posted}
+  - {id: ends, role: answer, label: when it stops and when its bytes go}
+  row:
+    strips:
+    - label: Posted
+      cells:
+      - {text: '{{given.made_at[0]}}', sub: posted}
+      - {text: '{{story_hours}}', sub: it lives}
+    - label: Ended
+      reveal: ends
+      cells:
+      - {text: '{{given.ends_at[0]}}', sub: no read answers after this, tone: bad}
+      - {text: sweeper, sub: frees the bytes soon after, tone: muted}
+
+- id: expiry-states
+  form: network
+  title: The states of a story
+  reveal:
+  - {id: life, role: setup, label: a story while it lives}
+  - {id: after, role: answer, label: after its end time}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: live, label: Playable}
+    - {id: ended, label: Past its end time, tone: bad, reveal: after}
+    - {id: freed, label: Bytes removed, tone: muted, reveal: after}
+    edges:
+    - {from: live, to: ended, label: the time passes}
+    - {from: ended, to: freed, label: the sweeper runs}
+
+- id: late-play
+  form: sequence
+  title: A play after the end time
+  reveal:
+  - {id: ask, role: setup, label: a play after the end time}
+  - {id: edge, role: answer, label: what the edge does}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: cdn, of: diagram}
+    - {id: media, of: diagram}
+    messages:
+    - {from: client, to: cdn, label: 'get media at {{given.late_at}}'}
+    - {from: cdn, label: link has ended, reveal: edge}
+    - {from: cdn, to: client, label: '{{given.gone}}', reply: true, tone: good, reveal: edge}
+
+- id: view-path
+  form: sequence
+  title: Where a view is recorded
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: story, of: diagram}
+    - {id: viewq, of: diagram}
+    - {id: recorder, of: diagram}
+    - {id: views, of: diagram}
+    frames:
+    - {id: repeat, label: if the viewer is already there}
+    messages:
+    - {from: client, to: gateway, label: '{{given.viewers[0]}} watched'}
+    - {from: gateway, to: story, label: passes it on}
+    - {from: story, to: viewq, label: one view, async: true}
+    - {from: story, to: gateway, label: '{{given.ok}}', reply: true}
+    - {from: gateway, to: client, label: '{{given.ok}}', reply: true}
+    - {from: viewq, to: recorder, label: passes it on, async: true}
+    - {from: recorder, to: views, label: 'add {{given.viewers[0]}}'}
+    - {from: views, to: recorder, label: already there, reply: true, frame: repeat}
+
+- id: hot-crowd
+  form: row
+  title: One very large account posts
+  reveal:
+  - {id: crowd, role: example, label: the followers and the first minutes}
+  - {id: split, role: answer, label: the viewer list across partitions}
+  row:
+    strips:
+    - label: At the start
+      cells:
+      - {text: '{{celebrity_followers}}', sub: followers}
+      - {text: '{{hot_view_qps}}', sub: views a second wanting a row}
+      - {text: '{{partition_writes}}', sub: one partition takes, tone: muted, reveal: split}
+    - label: What the list needs
+      reveal: split
+      cells:
+      - {text: '{{hot_buckets}}', sub: partitions to share it, tone: good}
+      then: Owners read every one and merge
+
+- id: viewer-buckets
+  form: row
+  title: Which partition a viewer's row goes to
+  reveal:
+  - {id: viewers, role: example, label: three viewers of one story}
+  - {id: placed, role: answer, label: the partition each one gets}
+  row:
+    strips:
+    - label: First viewer
+      cells:
+      - {text: '{{given.viewers[0]}}', sub: the viewer}
+      - {text: '{{given.bucket_of[0]}}', sub: partition, tone: good, reveal: placed}
+    - label: Second viewer
+      cells:
+      - {text: '{{given.viewers[1]}}', sub: the viewer}
+      - {text: '{{given.bucket_of[1]}}', sub: partition, tone: good, reveal: placed}
+    - label: Third viewer
+      cells:
+      - {text: '{{given.viewers[2]}}', sub: the viewer}
+      - {text: '{{given.bucket_of[2]}}', sub: partition, tone: good, reveal: placed}
+
+- id: dedupe
+  form: row
+  title: A view event that arrives twice
+  reveal:
+  - {id: delivered, role: example, label: what the queue delivers}
+  - {id: kept, role: answer, label: what the view store keeps}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: '{{given.viewers[0]}}', sub: 'watched {{given.story_ids[0]}}'}
+      - {text: '{{given.viewers[1]}}', sub: 'watched {{given.story_ids[0]}}'}
+      - {text: '{{given.viewers[1]}}', sub: a repeat, tone: bad}
+    - label: What is kept
+      reveal: kept
+      cells:
+      - {text: '{{given.viewers[0]}}', sub: 'bucket {{given.bucket_of[0]}}', tone: good}
+      - {text: '{{given.viewers[1]}}', sub: 'bucket {{given.bucket_of[1]}}', tone: good}
+      then: The repeat finds its row there and changes nothing
+
+- id: sweep
+  form: sequence
+  title: After a story ends, before and after the sweeper
+  reveal:
+  - {id: read, role: setup, label: a tray build a minute after the end}
+  - {id: sweep, role: answer, label: the sweeper frees the space}
+  sequence:
+    actors:
+    - {id: tray, of: diagram}
+    - {id: storedb, of: diagram}
+    - {id: sweeper, of: diagram}
+    - {id: media, of: diagram}
+    messages:
+    - {from: tray, to: storedb, label: 'newest story of {{given.owners[0]}}', detail: 'At {{given.late_at}}, a tray build reads the newest story of {{given.owners[0]}}. The sweeper has not run yet.'}
+    - {from: storedb, to: tray, label: '{{given.story_ids[0]}}, ends {{given.ends_at[0]}}', reply: true, detail: The row is still there.}
+    - {from: tray, label: leave it out, detail: 'Its end time has passed, so the tray leaves it out. Nothing ended is shown while the sweeper is late.'}
+    - {from: sweeper, to: storedb, label: 'which have ended?', reveal: sweep, detail: The sweeper finds ended stories by their end time.}
+    - {from: storedb, to: sweeper, label: '{{given.story_ids[0]}}', reply: true, reveal: sweep, detail: 'One of them is {{given.story_ids[0]}}.'}
+    - {from: sweeper, to: media, label: remove its bytes, reveal: sweep, detail: The photo and its smaller copies go.}
+    - {from: sweeper, to: storedb, label: remove the story, reveal: sweep, detail: 'Then the row, and the owner''s newest story if it was their last. That change takes {{given.owners[0]}} out of every tray server''s list of users with a live story.'}
+
+- id: view-outage
+  form: sequence
+  title: The view store is down for a while
+  reveal:
+  - {id: down, role: setup, label: plays while the view store is down}
+  - {id: back, role: answer, label: the recorder catches up}
+  sequence:
+    actors:
+    - {id: story, of: diagram}
+    - {id: viewq, of: diagram}
+    - {id: recorder, of: diagram}
+    - {id: views, of: diagram}
+    messages:
+    - {from: story, to: viewq, label: '{{given.viewers[0]}} watched', async: true, detail: 'The play is answered at once, as always.'}
+    - {from: viewq, to: recorder, label: passes it on, async: true}
+    - {from: recorder, to: views, label: 'add {{given.viewers[0]}}', lost: true, detail: 'The store is down, so the write fails and the recorder stops taking from the queue.'}
+    - {from: story, to: viewq, label: '{{given.viewers[1]}} watched', async: true, detail: Plays carry on. Their views wait on the queue.}
+    - {from: recorder, to: views, label: 'add {{given.viewers[0]}}', reveal: back, detail: 'The store is back. The recorder starts again from the first view it had not written.'}
+    - {from: views, to: recorder, label: added, reply: true, reveal: back}
+    - {from: viewq, to: recorder, label: passes it on, async: true, reveal: back}
+    - {from: recorder, to: views, label: 'add {{given.viewers[1]}}', reveal: back, detail: 'It drains what waited, with the room left at its planned load. Nothing is lost while the queue still keeps the views.'}
+    - {from: views, to: recorder, label: added, reply: true, reveal: back}
+
+- id: cold-tray
+  form: sequence
+  title: Two opens of one tray while the cache is cold
+  reveal:
+  - {id: misses, role: setup, label: two opens find no ready tray}
+  - {id: one-build, role: answer, label: one build answers both}
+  sequence:
+    actors:
+    - {id: one, label: First open, kind: client}
+    - {id: two, label: Second open, kind: client}
+    - {id: tray, of: diagram}
+    - {id: traycache, of: diagram}
+    - {id: storedb, of: diagram}
+    messages:
+    - {from: one, to: tray, label: 'tray for {{given.viewers[0]}}'}
+    - {from: two, to: tray, label: 'tray for {{given.viewers[0]}}'}
+    - {from: tray, to: traycache, label: 'ready tray?'}
+    - {from: traycache, to: tray, label: none, reply: true}
+    - {from: tray, to: storedb, label: one build, reveal: one-build}
+    - {from: storedb, to: tray, label: the stories, reply: true, reveal: one-build}
+    - {from: tray, to: traycache, label: keep it, reveal: one-build}
+    - {from: tray, to: one, label: the tray, reply: true, reveal: one-build}
+    - {from: tray, to: two, label: the tray, reply: true, reveal: one-build}

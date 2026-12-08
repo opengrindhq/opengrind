@@ -1,0 +1,227 @@
+schema: 1
+scale:
+  - 'Servers write {{avg_lines_s}} on average, which is {{avg_bytes_s}}, and about {{peak_factor}} times that in a bad outage, {{peak_bytes_s}}.'
+  - 'A day is {{bytes_day}} of raw logs.'
+  - 'Keeping the last {{hot_days}} searchable with an index and {{replicas}} of each shard takes {{hot_stored}}, which fits on {{hot_nodes}} with one spare.'
+  - 'Keeping {{retention_days}} as compressed files takes {{cold_stored}}. Indexing every day would take {{all_hot_stored}}, {{cold_over_hot}} that.'
+  - 'The queue keeps {{queue_hours}} with {{queue_copies}} of each partition, which is {{queue_bytes}}.'
+  - 'An agent can spool {{agent_buffer_mb}}, which lasts {{buffer_s}} at the average rate and {{buffer_peak_s}} at the outage rate, against an outage we plan for of {{outage_s}}.'
+  - 'After that outage {{backlog_bytes}} wait, and the indexers catch up in {{drain_s}} while live logs keep coming.'
+  - 'Scanning one archived day takes {{cold_scan_s}} across every service, and {{cold_service_scan_s}} for one service of average size.'
+  - 'Searches of {{search_qps}} reading {{shards_per_search}} each make {{shard_reads}}, which is {{shard_reads_node}} on a node that can answer {{node_shard_reads}}.'
+  - 'The ingest tier is {{ingest_nodes}} at {{ingest_util}} of its rate at peak, one of them spare.'
+clarifications:
+  - question: 'How many servers are there, and how much does each one log?'
+    answer: 'About {{servers}}, each writing around {{lines_per_server_s}} of roughly {{bytes_per_line}} each. In a bad outage the volume is about {{peak_factor}} times that.'
+  - question: 'How fresh must a log be when someone searches it?'
+    answer: 'Searchable within seconds of being written, for the recent days. Engineers mostly search the last hour or the last day.'
+  - question: 'How long do we keep logs?'
+    answer: '{{retention_days}}. The first {{hot_days}} must be fast. Older logs may be slower, and must be cheap.'
+  - question: 'Can we lose logs?'
+    answer: 'Not on purpose. A short gap during an incident is the worst time to lose lines, so a failing part must not mean missing logs.'
+  - question: 'Who may read the logs?'
+    answer: 'Logs hold personal data. Access is by team and service, and every search is recorded.'
+  - question: 'Can one request be followed across services?'
+    answer: 'Yes. Every line carries the name of its service and a tag for the request it belongs to.'
+    figures: [cross:lines]
+  - question: 'What if the same line shows up twice?'
+    answer: 'It can happen when a send is repeated. Decide what the engineer should see, and say how you would get there.'
+    figures: [dedupe:delivered]
+  - question: 'What if the pipeline is down for an hour during a big incident?'
+    answer: 'Servers keep logging at the outage rate. Nothing may be lost for a one hour outage, and the logs must be searchable soon after it ends.'
+    figures: [backlog:outage]
+  - question: 'Should a team be able to search any service?'
+    answer: 'No. A team reads only the services it owns, and a search for another service is not allowed.'
+    figures: [access-order:case]
+  - question: 'What is left out?'
+    answer: 'Metrics, traces as a product, alert rules, dashboards, billing, and any query language beyond text, field filters and time.'
+approaches:
+  - id: one-cluster
+    name: Every server writes straight to one search cluster
+    idea: 'Each server sends its lines to a search cluster, which indexes and keeps all of them.'
+    keyInsight: 'It works at a small scale. At this volume the cluster sits in the way of every server, and half a year of indexed logs costs far more than anyone needs.'
+    commonMistakes:
+      - 'Making the app wait for the log call, so a slow pipeline slows the product'
+  - id: buffer-queue
+    name: A local spool and a replicated queue in the middle
+    idea: 'An agent on each server spools lines on disk and ships them through a gateway to a queue. The index reads from the queue, not from the servers.'
+    keyInsight: 'A queue lets each reader work at its own pace, so a failing part costs delay and not lines.'
+    commonMistakes:
+      - 'Moving a queue position before the index write, so a crash loses lines'
+  - id: tiers-policy
+    name: Spool and queue, two tiers, and access checked first
+    idea: 'The queue feeds an indexer for the recent days and an archiver for compressed files. A query service asks the access policy before it reads, and filters every shard by the allowed services.'
+    keyInsight: 'Each choice answers one number or one promise. Fast recent search needs an index, cheap old logs need files, and a safe search needs the check before the read.'
+    strong: true
+    commonMistakes:
+      - 'Indexing every day for the full retention'
+      - 'Filtering results by team after fetching them'
+wrongApproaches:
+  - id: straight-to-index
+    idea: 'Each agent writes its batches directly to the search cluster.'
+    whyWrong: 'When the cluster slows, every server waits or drops lines, at the time the most is being logged.'
+    counterexample: 'In a big incident a search node fails, and the cluster slows its writes while it copies that node''s shards again.'
+    probe: 'A search node fails in the middle of a big incident and the cluster slows its writes. What does each server do with the lines it is still writing?'
+  - id: drop-on-failure
+    idea: 'The agent sends a batch and moves on if the send fails.'
+    whyWrong: 'Every outage leaves a hole in the logs, and the hole is at the moment someone needs them.'
+    counterexample: 'The gateway is down for an hour in the middle of an incident.'
+    probe: 'The gateway is down for an hour. Which lines can an engineer find afterwards?'
+    figures: [buffer]
+  - id: all-searchable
+    idea: 'Index every day for the whole retention so every search is fast.'
+    whyWrong: 'It costs many times the disk of keeping the old days as compressed files, and nobody searches most of it.'
+    counterexample: 'Price the disk for every day against the disk for the recent days and for the compressed files.'
+    probe: 'What does it cost to keep every day searchable, and how often is a six month old line searched?'
+    figures: [tiers-size]
+  - id: commit-early
+    idea: 'The indexer moves its place in the queue as soon as it has read a batch.'
+    whyWrong: 'If it crashes before the index write, the batch is never read again, and its lines are gone.'
+    counterexample: 'The indexer crashes just after reading a batch and before writing it.'
+    probe: 'The indexer crashes between reading a batch and writing it. Where does it start again, and what is missing?'
+    figures: [dedupe]
+  - id: filter-after
+    idea: 'Run the search, then drop the rows the team may not see.'
+    whyWrong: 'The search already read the other service shards, so a bug or a slow query can show data the team may not read.'
+    counterexample: 'A team searches a service it does not own.'
+    probe: 'A team searches a service it does not own. What did your system read before it said no?'
+    figures: [access-order]
+  - id: scan-everything
+    idea: 'Keep everything as files and scan on demand.'
+    whyWrong: 'A search for the last ten minutes becomes a scan of files, far too slow when someone is waiting.'
+    counterexample: 'An engineer searches the last ten minutes of one service during an outage.'
+    probe: 'How long does a scan of a whole day of files take, and how fast does an outage search need to be?'
+    figures: [cold-scan]
+hints:
+  - level: 1
+    text: 'Which number in your estimates decides how the logs are stored?'
+    when: 'They draw boxes without using the volume per day.'
+  - level: 2
+    text: 'What should a server do with a line if the thing it sends to is not answering?'
+    when: 'Their servers send straight to a store and never fail.'
+  - level: 3
+    text: 'Who needs the last hour in seconds, and who needs last month at all?'
+    when: 'They keep every day in the same kind of store.'
+  - level: 4
+    text: 'If the same batch arrives twice, how does the store know?'
+    when: 'They retry sends but say nothing about repeats.'
+  - level: 5
+    text: 'At what moment in a search is it safe to look at what a team may read?'
+    when: 'They check access on the results.'
+deepDives:
+  - question: 'You get a day of logs every day and keep half a year. How do you keep recent searches in seconds without paying to search all of it?'
+    goodAnswer: 'Compares indexing every day, keeping files only, and splitting the two. Works out {{all_hot_stored}} for every day indexed against {{cold_stored}} for compressed files, and {{hot_stored}} on {{hot_nodes}} for the recent days. Indexes the recent days in shards cut by time, so a search for the last hour never opens older ones. Keeps the rest as files named by service, day and hour, so a narrow search of an old day takes about {{cold_service_scan_s}} against {{cold_scan_s}} for all services. The archiver writes straight from the queue, and the index drops an hour only after the archive is checked complete. Says what goes wrong, such as an archiver that falls behind or a wide search. Under the push, sees that a day behind is past the queue''s {{queue_hours}}, so those lines are no longer in the queue and the hot shards are their only copy. The drop stays blocked, the slack left at {{fill_pct}} holds about one more day, and the missing hours'' files are written from the hot shards before they go.'
+    push: 'The archiver has been behind for a day and the oldest shards are due to be dropped. What do you do, and what does an engineer searching that day see?'
+    figures: [tiers-size, day-shard, read-path, cold-scan, age-out]
+  - question: 'A gateway, the queue or an indexer goes down in the middle of an incident. How do you make sure no line is lost?'
+    goodAnswer: 'Rejects sending straight to the index and dropping on failure. Has the agent spool unsent batches on disk, which lasts {{buffer_s}} at the average rate and {{buffer_peak_s}} at the outage rate against an outage of {{outage_s}}. Acknowledges a batch only when at least two of the {{queue_copies}} hold it, keeps {{queue_hours}} in the queue, and moves the indexer place only after the index write. Gives each line a stable tag made by the agent so a repeated batch is written over itself. Works out the backlog of {{backlog_bytes}} and a catch-up of {{drain_s}} when it waits in the queue. Sees that a backlog held in the spools comes back through ingest, taking {{spool_drain_s}}, or {{peak_spool_drain_s}} at the outage rate, which is why ingest is planned well below its rate. Under the push, has agents send their backlog at a capped rate with a random delay and ingest answer slow down past its rate, so the gateway sees a steady climb, and each agent keeps its spool until it is acknowledged. Says what limits it: a spool that fills drops the lowest priority lines and marks the gap, and an indexer down past the retention loses the oldest batches.'
+    push: 'The gateway comes back after an hour and five thousand agents send their backlogs at once. What does it see in the first minute, and what does each agent do?'
+    figures: [retry, outage, dedupe, buffer, backlog, noisy]
+  - question: 'An engineer wants to follow one request across services, but a team must see only its own services. How do you search?'
+    goodAnswer: 'Puts a tag for the request on every line, set at the first service, passed on and indexed, so one search finds the lines across services. Resolves the services a team may read before any shard is touched and adds them as a mandatory filter, so a search for another service is refused before it reads anything. Rejects filtering afterwards and a store for each team for a reason. Records every search. Says what limits it: patterns the agent does not recognise, services that drop the tag, clocks that differ, a leaked pass, and a heavy team that needs its own quota. Under the push, says what is already on screen stays, but the cursor holds only a place in the results, never the services allowed, so the next page or a new search asks the policy again, and the removal reaches it within {{policy_cache_s}}.'
+    push: 'A person leaves a team this morning. A search they started yesterday is still open in their browser. What can they see now?'
+    figures: [access-order, cross, schema:rules, revoke]
+followUps:
+  - question: 'What breaks first as logging grows?'
+    goodAnswer: 'Disk on the recent tier as busy days grow, spools in a long outage, the queue retention when readers fall behind, wide old searches, one noisy service, and access rules going stale. For each, says how they would see it and what they would do.'
+  - question: 'One service logs far more than the rest. What stops it from starving others?'
+    goodAnswer: 'A limit for each service at the ingest. Past it the ingest tells the agent to slow down, the agent spools, and if the spool fills the lowest priority lines go first with a marker for the gap.'
+  - question: 'How would you add alerts on the log stream?'
+    goodAnswer: 'A reader of the queue with its own place, so alert rules run before and apart from the index, and a slow rule never delays search.'
+  - question: 'What changes with several regions?'
+    goodAnswer: 'Logs are kept in the region that wrote them, and a search fans out to the regions the team may read. The access check still comes first, and cross region searches are slower.'
+  - question: 'How do you stop personal data from reaching the logs at all?'
+    goodAnswer: 'Remove known patterns at the agent, add checks in the services that log, and rely on the access rules and the search record for what slips through. Extend the patterns when one is found.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks how many servers, how much each logs, how fresh a search must be, how long logs are kept, whether lines may be lost and who may read. States what is left out.'
+    weak: 'Starts drawing at once, or never asks who may read the logs or what happens in an outage.'
+  - dimension: estimation
+    strong: 'Works out lines and bytes per second and per day, at the outage rate as well as the average, and uses them to size the recent store, the archive, the queue and the spool.'
+    weak: 'Skips the numbers, or sizes for the average and forgets the outage.'
+  - dimension: architecture
+    strong: 'An agent with a local spool, a gateway and ingest, a queue in the middle, an indexer and an archiver as separate readers, a query service and an access policy. Walks a line from a server to a search.'
+    weak: 'Every server writes straight to one search cluster, with no buffer and no sizing.'
+  - dimension: deepDive
+    strong: 'Splits recent and old logs and prices both. Says where a repeat or a gap can appear and what removes or marks it. Checks access before the search fans out.'
+    weak: 'Stays at the surface when pushed. Says logs are replicated without saying what happens to a line when the pipeline is down.'
+  - dimension: tradeoffs
+    strong: 'States what each choice gave up, such as a slower old search, repeats to remove, or dropped low priority lines. Names what breaks first and what they would watch.'
+    weak: 'Presents each choice as simply right, and cannot say what breaks first.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step.'
+    weak: 'Long silences, or a long monologue with no check in.'
+neverReveal:
+  - hot tier
+  - cold tier
+  - object store
+  - inverted index
+  - request id
+  - backpressure
+  - disk buffer
+  - at least once
+  - line id
+safeWords:
+  - {for: hot tier, say: where recent logs live}
+  - {for: cold tier, say: where old logs live}
+  - {for: object store, say: cheap bulk storage}
+  - {for: inverted index, say: what makes a text search fast}
+  - {for: request id, say: a tag every line carries so one request can be followed}
+  - {for: backpressure, say: how the system tells senders to slow down}
+  - {for: disk buffer, say: what the agent does when the gateway is unreachable}
+  - {for: at least once, say: a batch can arrive more than once}
+  - {for: line id, say: a stable tag the agent gives each line}
+interviewerNotes: >-
+  Most candidates draw agents, a queue and a search cluster, and say it scales. The round is about three moments. The size: ask for the volume per day before the design, and see whether they notice that indexing every day is a different order of cost from storing files. The failure: ask what happens to a line while the gateway or the indexer is down, and push until they name where it waits and how a repeat is told from a new line. The read: ask when access is checked, since many check on the results. Let them lead, and leave time for what breaks first. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A log line is a small thing that must travel a long way without anyone waiting for it. So the server writes it to a file and moves on, and a helper on the server carries it, keeping it until someone confirms it has arrived. A queue in the middle lets the readers behind it fall behind and catch up. The size decides the storage: recent days are searched all the time and earn an index, old days are rarely searched and are kept as cheap compressed files. Because a line can be sent twice, each carries a stable tag so a repeat can be spotted. And because logs hold private data, the question of who may read comes before the search, not after it.
+  prerequisites:
+    - 'What a queue gives you when readers fall behind'
+    - 'What a search index is, and why it costs disk'
+    - 'That a send can succeed while its reply is lost'
+    - 'What compressing a file trades away'
+  analogies:
+    - 'A mail room. Each office hands letters to a clerk who keeps them until the sorting room signs for them.'
+    - 'A library with a reading room for this week and a store for the rest. You pay for shelves where people read.'
+  lesson:
+    - ask: 'A server writes one log line. Follow it until an engineer could find it. What does each part do with it, and when is the server done with it?'
+      goal: 'Has the app write a file and carry on, an agent send batches through a gateway and ingest to a queue that holds them for hours, and an indexer make them searchable, and says the agent moves its place in the file only after the acknowledgement.'
+      figures: [diagram:start]
+    - ask: 'What has to travel with each line so it can be found and checked later?'
+      goal: 'Names the time and server, the service, a tag for the request, a stable tag for the line itself and the cleaned message, and says why the line''s tag must come out the same when a batch is sent again.'
+      figures: [diagram:data]
+    - ask: 'How many bytes arrive each second and each day, and what does an outage do to that?'
+      goal: 'Works out the rate on average and in an outage and the daily volume, sees that indexing has room even in an outage, and says disk is the large number.'
+      figures: [diagram:start, load]
+    - ask: 'You keep half a year and engineers search the last day. Where do the logs live, and when may an hour leave the fast store?'
+      goal: 'Splits recent logs in a fast indexed store, one index per hour, from old logs in compressed files written straight from the queue, backs it with the sizes, and drops an hour''s shards only once the archive is checked complete for it.'
+      figures: [diagram:tiers, tiers-size, schema:files, day-shard, age-out]
+    - ask: 'The gateway is down for an hour. What happens to the lines still being written?'
+      goal: 'Has the agent keep batches on its own disk and send them again oldest first, moving its place only on an acknowledgement, and says how long that lasts at the outage rate.'
+      figures: [diagram:start, outage, buffer]
+    - ask: 'A batch arrives twice, and the pipeline comes back with a backlog. What is searchable, and when?'
+      goal: 'Removes repeats by keying each stored line on its stable tag, commits the queue place only after the index write, and works out the catch-up time with ingest kept below full use.'
+      figures: [diagram:start, retry, dedupe, backlog]
+    - ask: 'One service starts logging far more than usual. What happens to everyone else?'
+      goal: 'Keeps a limit for each service at ingest that answers slow down, has the agent keep and send slower, and when its disk fills drop debug lines first with a marker so the gap shows.'
+      figures: [diagram:start, noisy]
+    - ask: 'An engineer searches during the outage. Where does the search read, and what if the range is old?'
+      goal: 'Fans the search out to the shards of the hours asked, reads only the files of one service and day for older ranges, and merges in time order.'
+      figures: [diagram:search, read-path, cold-scan]
+    - ask: 'A team searches a service it does not own, and a person leaves a team. At what moment do you stop each?'
+      goal: 'Looks up the services the team may read before any shard is touched, adds them as a filter and records the search, and asks again on every page so a removal reaches searches within the policy''s cache time.'
+      figures: [diagram:access, access-order, schema:rules, cross, revoke]
+    - ask: 'Walk a line from a server to a search result, then an old search.'
+      goal: 'Walks the three flows hop by hop, including a lost acknowledgement and an older range.'
+      figures: [diagram:start, ship, index, search]
+    - ask: 'What breaks first as logging grows, and what would you watch?'
+      goal: 'Names the recent store disk, the agents'' spools in a long outage, the queue retention and wide old searches, with a signal for each.'
+      figures: [diagram:tiers]
+  practiceVariants:
+    - change: 'Logs must also be searchable for one year for audit.'
+      teaches: 'How the archive grows and why the recent store is unchanged, and what a yearly search costs.'
+    - change: 'Servers sit in several regions and logs must stay in their region.'
+      teaches: 'Which parts stay local, and how a search fans out across regions with the access check first.'
+    - change: 'Engineers want alerts when an error line appears.'
+      teaches: 'A separate reader of the queue, so alerts never slow search and search never slows alerts.'

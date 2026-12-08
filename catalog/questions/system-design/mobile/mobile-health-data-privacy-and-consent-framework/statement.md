@@ -1,0 +1,3 @@
+Design a shared library that lets several health apps on a person's phone and watch read and share health readings while respecting exactly what the person has agreed to. The library handles asking for permission, remembering each choice, and checking every read or upload against those choices before data leaves the device.
+
+Users trust these apps only if no reading is ever shared without a clear, recorded yes, and if they can withdraw consent at any time with effect right away. Cover how consent is requested and stored, how permissions are enforced on both the phone and the watch, how withdrawal propagates to data already queued for upload, and how the library stays correct across app updates and offline use.

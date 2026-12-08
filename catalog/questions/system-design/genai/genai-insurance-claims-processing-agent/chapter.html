@@ -1,0 +1,309 @@
+<section step="1">
+<p>A claims agent sounds like a model that reads an email and says yes or no. That is the part to be most careful with. A claim is a request for money under a contract, and the contract is one policy, in one version, with its own wording. Whether a burst pipe is covered, or a slow leak counts as wear, has an answer, and it lives in that wording and the policy's declared values, not in a model's sense of what insurance usually covers. A wrong yes pays money that wasn't owed. A wrong no refuses someone who was owed, and a regulator can ask why. So most of this design is about what surrounds the model: which policy text it is given, what it may decide, who does the arithmetic, when a person takes over, what a claim costs in a storm, and how anyone can see, years later, what happened.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many claims, and how uneven is it?</p><p><b>Interviewer:</b> About {{claims_per_day}} normally. After a big storm it runs at {{storm_claims}} for a few days, mostly from one region and mostly roofs, fences and water.</p></div>
+<div class="talk"><p><b>You:</b> Which kinds of claims?</p><p><b>Interviewer:</b> Home and auto property damage. Anything with an injury goes to a person from the start, and so does anything that mentions a lawyer.</p></div>
+<div class="talk"><p><b>You:</b> What may the agent do on its own?</p><p><b>Interviewer:</b> Approve and pay, or hand the claim to an adjuster. How large a payment it may approve alone is yours to propose. Every refusal must quote the policy wording it rests on; that is the law in our states.</p></div>
+<div class="talk"><p><b>You:</b> Where do policies live?</p><p><b>Interviewer:</b> The policy system keeps every version of every policy with its declared limits and deductibles. The wording is a few hundred form editions and endorsements, as documents.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a claim be handled?</p><p><b>Interviewer:</b> Acknowledged within a day. Decided or with an adjuster within two days, storms included. A family that can't live in its home is urgent.</p></div>
+<div class="talk"><p><b>You:</b> May claim documents go to a hosted model?</p><p><b>Interviewer:</b> Yes, under terms of no retention and no training.</p></div>
+<div class="talk"><p><b>You:</b> What does good look like?</p><p><b>Interviewer:</b> Wrong automatic decisions under {{wrong_target_pct}}, and every decision explainable to an auditor years later. Finance also wants to know what a claim costs in model usage, and what a storm will cost, before it happens.</p></div>
+<p>We set the limit ourselves: the agent may approve up to {{auto_limit}} alone. And we add one rule of our own, argued in the deep dives: the agent never refuses a claim. It may draft a refusal, with the clause quoted, for an adjuster to sign.</p>
+
+<h3>What we will build</h3>
+<p>A backend that takes claims from email and the portal and ends each one in one of two places: paid by the agent, or on an adjuster's desk with the work already done. It must:</p>
+<ul>
+<li>Take in emails and PDF forms, number each claim at once, and notice a claim sent twice without merging two claims into one.</li>
+<li>Turn the documents into facts, each pointing at its page. That reading is its own system, a document pipeline; here it is one component.</li>
+<li>Find the policy version in force when the damage happened, and the clauses of its wording that bear on this claim.</li>
+<li>Decide coverage in steps, each citing the clause that settles it, with the amount worked out by rules from the policy's declared values.</li>
+<li>Pay alone only when every gate passes, and otherwise route to an adjuster with a packet that lets them pick up where the agent stopped.</li>
+<li>Keep a trace of every fact, clause, model call, version and decision.</li>
+</ul>
+<p>And it keeps these promises, each one a number the design can be held to:</p>
+<ul>
+<li><b>Right when alone.</b> Automatic decisions are wrong less than {{wrong_target_pct}} of the time, measured per claim type on decisions adjusters review at random.</li>
+<li><b>Grounded.</b> Every step of every decision cites a clause of the claimant's own policy version, and every amount comes from rules, not from the model.</li>
+<li><b>Bounded.</b> No claim costs more than a ceiling computed in advance, and a storm's bill is known before it.</li>
+<li><b>On time.</b> Urgent claims are decided or with an adjuster within a day, everything else within two, even at {{storm_claims}}.</li>
+<li><b>Traceable.</b> Any decision can be shown fact by fact and clause by clause, and its arithmetic re-run, for as long as the law keeps the file.</li>
+</ul>
+<p>Say aloud what the model must not decide. Which policy version applies is a lookup by date. The deductible, the limit and any sublimit are declared values, and the amount is arithmetic on them. Whether a claim type may be decided alone, whether the amount is under the limit, whether a fraud score is high: all rules. A refusal is a person's signature. What is left for the model is the reading: does water in a bedroom fit "direct loss by windstorm, including rain that enters through an opening the wind made", or does the roofer's note about curling shingles point at the exclusion for wear? That is where it earns its place and where it can be wrong, so every answer must point at the words it rests on.</p>
+<p>We leave out how documents are read into fields, how fraud is scored (the claims system hands us a score), injury claims, the payments themselves (the claims system pays), and the letters it writes.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Volume first, then tokens per claim, then money and the limits a storm runs into. The prices are our own assumptions for a hosted model, not anyone's price list.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The volume is small: {{claims_per_day}}, and {{storm_claims}} in a storm. A claim is a job of minutes or hours, and its model calls are where the tokens and the money go.</p>
+<p>A claim passes through three model stages. Extraction reads the pages of an average claim, {{extract_in_tokens}}, and writes {{facts_tokens}} of facts. It runs on a small model, since reading fields off a form is routine work. The coverage stage is the one that reasons: it reads its fixed instructions ({{prefix_tokens}}, the same for every claim, placed first and cached), the facts, and the policy wording it pulled, {{clauses_per_claim}} at {{clause_tokens}}, so {{clause_set_tokens}}. That is {{decide_in_tokens}} of input on the large model, and it writes {{decide_out_tokens}} of decision steps. A routed claim also gets a summary from the small model. {{fig:stage-cost}} turns each stage into money.</p>
+<figure data-figure="stage-cost"></figure>
+<p>Extraction reads the most tokens but costs only {{extract_cost}}, because the small model's prices are a twelfth of the large one's here. The coverage stage's facts and clauses are the largest line at {{decide_fresh_cost}}, and its written steps come next at {{decide_out_cost}}, though they are about a sixth as many tokens: output is five times the price of input. The cached instructions cost {{prefix_cost}}, a tenth of what they would fresh, and the summary {{summary_cost}}. That saving needs the cache to hold the prefix between calls. We assume an entry lives at least five minutes after its last use; on a normal day a coverage call comes about every twenty seconds, and in a storm every two, so the prefix stays warm. After a quiet night the first call pays it fresh, which costs less than a cent. A claim comes to {{claim_cost}}, a normal day to {{day_cost}}. Sending the whole policy form, {{form_tokens}}, instead of the pulled clauses would make a claim cost {{whole_form_claim}}, nearly three times as much.</p>
+<p>So the model is cheap next to an adjuster's {{adjuster_cost}}, and cost is a question of predictability. Two numbers carry it. The first is the ceiling. With caps on every stage (at most {{extract_cap}} read and {{facts_cap}} of facts written, at most {{clause_cap}} given, at most {{decide_out_cap}} written, and two tries of the coverage stage at most), no claim can cost more than {{cap_claim_cost}}. A storm day of {{storm_claims}} can't cost more than {{storm_cap_day}}, and each claim beyond that adds at most the same {{cap_claim_cost}}. The second is throughput. Large-model input runs at {{normal_tph}} on a normal day and {{storm_tph}} on a storm day, against the {{rate_limit_tph}} we agreed for real-time calls. A normal day fits easily. A storm doesn't, even on its average hour, which is why the third deep dive needs a second way to send work. The small model has a limit of its own, {{small_rate_limit_tph}}, which the third deep dive checks too.</p>
+<p>Two more sizes matter later. About {{auto_claims}} are decided with no adjuster, {{auto_pct}} of the total, which saves {{adjuster_saved}} of adjuster time. And each claim's trace holds {{trace_bytes}} of text beyond the files themselves (the coverage and summary prompts as built, and what came back), {{trace_bytes_year}} at the normal rate: cheap, but full of people's losses, so every read of it is logged.</p>
+
+<h3>The API</h3>
+<p>A claim is a job, not a chat, so nothing streams token by token. The portal needs a status it can follow from where it left off.</p>
+<pre><code>POST /v1/claims
+  header:  the claimant's session (the portal), or a mail gateway's key
+  body:    files, policy number, description
+  returns: claim_id, status: received</code></pre>
+<p class="note">Email arrives at an intake address and takes the same path. A resend of the same files, or of the same policy, loss date and damaged property, returns the existing claim_id.</p>
+<pre><code>GET /v1/claims/:id/events?after=:eventId
+  returns: events in order, each with an id:
+           received, reading, deciding, paid, with_adjuster, closed</code></pre>
+<p class="note">The portal follows a claim from the last event it saw, so a dropped page picks up where it left off.</p>
+<pre><code>GET /v1/claims/:id/decision
+  returns: outcome, amount, the steps with the clause each cites, version ids</code></pre>
+<pre><code>GET /v1/claims/:id/trace            (staff only, every read logged)
+POST /v1/claims/:id/review          (an adjuster's own outcome for a sampled claim)
+POST /v1/claims/:id/replay          (re-runs the rules and checks on the stored inputs)</code></pre>
+<p class="note">The trace and replay are for adjusters, auditors and the evals worker, never for the claimant's session.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:tables-claim}} shows the claim's side and the policy's side. A claim's <code>loss_date</code> is a fact with a page, not the day the email came: it is what chooses the policy version. Each row of <code>facts</code> names the stored file, the page, the confidence and whether a cross-check passed, so a step can point at the exact page. On the policy side, a renewal or a mid-term change is a new row of <code>policy_versions</code>, never an edit, and its limits and deductibles are values, not prose. The wording sits in <code>clauses</code>, one row per clause of a form edition or endorsement, with its kind, the perils it touches, its text and a hash of it, tagged once per edition and checked by a person.</p>
+<figure data-figure="tables-claim"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the top. Intake stores every file as received, matches a resend to its claim, and acknowledges with a claim number. The document pipeline reads the pages into facts with their sources and queues the claim. The workflow runs the same fixed stages for each claim: the policy version and its clauses from the policy store, coverage steps from the model API, the amount and the gates from the arithmetic and checks, then a payment by the claims system or a packet to the adjusters' desk. Every stage writes to the trace, and so does the desk. The evals worker reads the trace, measures wrong decisions per claim type, and writes the table of types that may be decided alone, which the arithmetic and checks read. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is which model, and who runs it. {{fig:model-options}} compares three ways.</p>
+<figure id="model-options"><table class="compare">
+<thead><tr><th>One large hosted model for every stage</th><th class="picked">A small and a large hosted model<span>chosen</span></th><th>Open-weights models we serve</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One model to prompt and test</li></ul></td><td class="picked"><ul><li>Routine stages at a twelfth of the price</li><li>Reasoning gets the stronger model</li><li>A batch option for storms</li></ul></td><td><ul><li>Documents never leave</li><li>Versions never retired under us</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Extraction and summaries priced as reasoning</li><li>One rate limit for everything</li></ul></td><td class="picked"><ul><li>Two versions to pin and test</li><li>A provider can retire a version</li></ul></td><td><ul><li>Accelerators sized for the storm, idle most days</li><li>Saves little at {{day_cost}}</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to run the model</figcaption></figure>
+<p><b>We choose a small and a large hosted model.</b> Documents may go to a hosted model under no retention, so the strongest reason to serve our own is gone, and a fleet sized for {{storm_tph}} would sit almost idle at {{normal_tph}}. Both versions are pinned, and a new one is treated like a prompt change: it is replayed against reviewed claims before any live claim sees it. We do not fine-tune to teach the model insurance: what matters is this policy's wording, and that comes from the policy store every time.</p>
+
+<h3>A claim arrives</h3>
+<p>{{fig:arrive}} follows a claim from the claimant's email to the queue. Step two catches a resend: the same files, or the same policy, loss date and damaged property, join the open claim, so two emails and an upload are not three claims. Policy and date alone are not enough: a roof and a car damaged by the same storm are two claims with two deductibles. When only policy and date match, intake opens a linked claim, and both route, so a person decides whether they are one. Step four answers before any reading starts, so the acknowledgement holds however long the queue is. Which lane the claim waits in at step six is the third deep dive's subject.</p>
+<figure data-figure="arrive"></figure>
+
+<h3>Deciding one claim</h3>
+<p>{{fig:decide}} is the path from a queued claim to an amount. Notice two things. In step one the policy is asked for by the loss date, not by today. In steps five to seven, code checks the model's citations and then the arithmetic and checks, not the model, produce the amount, so the model never writes a number that is paid.</p>
+<figure data-figure="decide"></figure>
+<p>{{fig:pay}} is what happens when that claim may be paid alone. The decision is recorded with its key in step three before the claims system is asked to pay in step five, and step four runs the gates again on the claim as it is now. If the workflow crashes between recording and paying, it finds the recorded decision on restart, runs step four again (every payment attempt does), and asks under the same key, which the claims system treats as the same payment. The claims system also takes a damage key, the policy, the loss date and the damaged property, and refuses a second payment on it, so two claim ids for one roof that race each other through the gates can't both be paid.</p>
+<figure data-figure="pay"></figure>
+<p>{{fig:resume}} draws that crash in its hardest form: the payment went out and the reply was lost. On restart the trace shows a decision with no payment, the gates run again, and the same key brings back the first payment instead of a second.</p>
+<figure data-figure="resume"></figure>
+
+<h3>A routed claim and its review</h3>
+<p>{{fig:route}} is the other ending, and the path that learns. When a gate fails, the small model writes a summary from the work already done, and code puts it in a packet with the facts, the steps and the amount, so the adjuster starts from the agent's work. The adjuster's decision goes to the claims system, and their outcome, step by step, to the trace. Each day the evals worker reads those outcomes, with the random sample of automatic decisions that adjusters reviewed, and updates which claim types may be decided alone.</p>
+<figure data-figure="route"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time: grounding each decision in the claimant's own policy wording; the rule that says when the agent decides and when it routes; keeping the cost of a claim fixed and known when a storm arrives; and a trace that lets staff follow a decision and lets the team measure how often decisions are wrong.</p>
+
+<h3>The policy behind each decision</h3>
+<p>A claim about a roof is not judged against "home insurance". It is judged against one policy, in the version in force when the wind blew, built from one form edition and the endorsements this household bought. {{fig:roof-claim}} shows such a claim, and what a decision grounded in it looks like.</p>
+<figure data-figure="roof-claim"></figure>
+<p>The policy was renewed after the loss date with a higher wind deductible, so the earlier version applies. Water in a bedroom is covered only if it came through an opening the wind made, and the roofer's estimate says it did. The exclusion for wear is in play for any roof, and its step must say why it doesn't apply. Then the arithmetic and checks subtract that version's deductible from the estimate and checks the limit. Three ways to get there:</p>
+<h4>Option 1: give the model the whole policy and ask</h4>
+<p>Send the form and endorsements, {{form_tokens}}, with the facts, and ask for a decision and an amount. It is the least to build. It costs {{whole_form_cost}} of input alone, leaves the model to notice the one exclusion that matters in the middle of a long document, and has it read a deductible off a page and subtract, the part with one right answer. Nothing says which version it read.</p>
+<h4>Option 2: search the wording for passages like the claim</h4>
+<p>Cut the forms into chunks, embed them, and put the passages most similar to the claim's description in the prompt. Cheaper, and it finds the windstorm grant easily. But the exclusion that decides a claim is often the passage least like it: wind lifting shingles shares no words with "wear, tear, rot or slow decay". A search that misses an exclusion doesn't fail loudly; it produces a confident approval. And unless filtered by version, it returns this year's wording for last year's loss.</p>
+<h4>Option 3: the version by date, then the clauses by kind and peril</h4>
+<p>First the policy store finds the version whose dates contain the loss date. If the loss date falls within a week of a version boundary (a renewal, a change mid-term), the claim is marked as near a policy change, because a loss date misread by a day would change the wording, and the decide-or-route rule routes it. The workflow still runs the coverage stage under each version the date could fall in, and the packet carries both clause sets and the rules' amount under each, so the adjuster settles the date and nothing else.</p>
+<p>Then the clause set is built by rule, not by similarity. Every clause of the version's form edition and endorsements carries its kind and the perils it touches, tagged once per edition by a model and checked by a wording specialist. An edition is about {{form_tokens}}, near a hundred clauses at {{clause_tokens}}, so a few hundred editions hold tens of thousands of clauses. At a minute a clause that is a few months of one person, or a few weeks of a small team. Every exclusion's and every grant's peril tags are checked in full, since a wrong one there hides a clause; definitions and conditions are checked on a sample. For a wind claim the set is the grants for the damaged property, every grant, condition and exclusion tagged for wind or for all perils, the limit and deductible clauses, and the definitions they use. An endorsement that replaces a clause takes its place; one that adds coverage is added. An average claim gets {{clauses_per_claim}}, {{clause_set_tokens}}, and the set is complete for exclusions by construction: none can be left out because the claim used other words. As a backstop for a tagging mistake, a keyword and meaning search over the rest of the edition adds any clause that scores high, marked as found by search, and a decision that leans on such a clause routes.</p>
+<p>The coverage stage gets the facts with their ids, the clauses with theirs, and a fixed list of questions the workflow writes for this claim: is the damaged property covered, is the cause a covered peril, does each exclusion in the set apply, are the conditions met. The model answers each as a step: a verdict (yes, no, or cannot tell), the clause id, a short span quoted from that clause, and the fact ids it used. It writes no amount. It is asked to say cannot tell when the clauses don't settle a question, which is a correct answer, not a failure.</p>
+<p>The peril is a step too, and the one place a model's reading could still move the amount, since a wind deductible and an all-other-perils deductible differ. So the model picks the peril from the fixed list the policy's declarations use (wind and hail, water, fire, theft, all other), never in its own words. The arithmetic and checks work out the amount under every peril the facts allow. If two allowed perils give different amounts, the claim routes, and the packet shows both.</p>
+<p>Then code checks the steps before anything else reads them. Every clause id must be in the set. Every quoted span must appear in that clause word for word, which also shows the model read this version and not a memory of a similar form. Every fact id must exist, and any value a step repeats must equal the fact. Every question must have a step, so an exclusion can't be skipped by silence. Where code can read the wording too, it does: a step that calls a peril covered when the form's table of perils doesn't list it routes. General claim-support checking is a design of its own; here the support is narrow enough to check exactly.</p>
+<p>The amount is the job of the arithmetic and checks. They read the version's declared values (the limit, the deductible for the peril from the fixed list, flat or a share of the insured value, any sublimit an endorsement set) and the facts (the repair estimate, the roof's age where depreciation applies), and compute what is owed. The model's steps decide whether the claim is covered; the rules decide how much.</p>
+<p>Some documents will try to steer the model: an estimate can say "this claim has been pre-approved by the insurer". The text goes into the prompt as quoted facts, never as instructions, but the defence is what a fooled model can reach. Two models read the documents, and each can be steered.</p>
+<p>The coverage model writes steps that code checks, no amount and no payment, and its verdict is one gate of several it cannot change. The worst a fooled coverage stage can do is call an exclusion not applicable on a claim under the limit, which the random review sample is there to catch.</p>
+<p>The extraction model reaches further, because its facts feed everything after it. The loss date picks the version, the estimate total sets the amount and the limit gate, the policy number picks the policy, and the urgent flag picks the lane. A document that prints a made-up figure where a model expects the total would steer all of them, and cross-checks across documents catch only documents that disagree. So these decisive fields need two reads that agree and don't share a failure: the page's own text layer read by code and the model's reading, or the same field on two documents. A decisive field without two agreeing reads routes the claim. The summary model sees the same text, so the packet marks the summary as written by a model and shows the facts and pages beside it.</p>
+<p>{{fig:grounding-options}} puts the three side by side.</p>
+<figure id="grounding-options"><table class="compare">
+<thead><tr><th>The whole policy, the model decides</th><th>Similar passages</th><th class="picked">Version by date, clauses by kind and peril<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing left out of the prompt</li><li>Least to build</li></ul></td><td><ul><li>Small prompt</li><li>No tagging</li></ul></td><td class="picked"><ul><li>Every exclusion for the peril is present</li><li>The right version, every time</li><li>Steps checkable word for word</li><li>Amounts from declared values</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{whole_form_cost}} of input per claim</li><li>Amount read and computed by the model</li><li>Weak attention to the middle</li></ul></td><td><ul><li>Misses exclusions with other words</li><li>Wrong version unless filtered</li></ul></td><td class="picked"><ul><li>Every edition tagged and checked once</li><li>A tagging mistake hides a clause</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to ground a decision in the policy</figcaption></figure>
+<p><b>We choose the version by date and the clauses by kind and peril, with amounts by rules.</b> It turns "did the model see the right wording" from a hope into something code checks.</p>
+<div class="talk"><p><b>Interviewer:</b> The household bought an endorsement that adds back water from a backed-up drain, up to a sublimit. A claim comes in for exactly that. How does the endorsement reach the decision?</p><p><b>You:</b> The policy version lists the endorsement, and its clauses are tagged like any other: a grant for water backup, and a sublimit. The set for a water claim holds the base form's exclusion for backed-up drains and the endorsement's grant that overrides it, so the step on that exclusion must cite the endorsement to say it doesn't apply. The sublimit is a declared value of the version, so the arithmetic and checks cap the amount at it. If the model cites the base exclusion and calls the claim excluded, it routes with a drafted refusal, and the adjuster sees the endorsement in the same packet.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A clause is tagged wrongly.</b> An exclusion tagged only for flood misses a wind claim it bears on. The backstop search catches some; reviews catch the rest, since the trace records which clauses each wrong decision did and didn't see, and a tag fixed is fixed for every later claim. A new edition can't be decided alone until it has been tagged and checked.</li>
+<li><b>Courts read a clause differently by state.</b> A clause can carry a note saying so; a step citing it routes in that state.</li>
+<li><b>The facts are wrong.</b> A loss date misread from a form picks the wrong version. Two agreeing reads of each decisive field and the near-a-change rule narrow it. A date that is wrong on every document, because the claimant wrote it wrong everywhere, still gets through, and the review sample is what finds it.</li>
+<li><b>A correct quote, a wrong conclusion.</b> The check shows the clause was read, not that it was understood. That residue is what the wrong-decision rate measures.</li>
+</ul>
+
+<h3>Decide, or route to an adjuster</h3>
+<p>Every claim the agent decides alone saves an adjuster's time, and every one it gets wrong costs money and trust. {{fig:day-money}} puts a normal day's numbers side by side.</p>
+<figure id="day-money"><table class="compare">
+<thead><tr><th>On a normal day</th><th>Money</th><th>From</th></tr></thead>
+<tbody>
+<tr><td>Adjuster time saved</td><td>{{adjuster_saved}}</td><td>{{auto_claims}} decided alone, at {{adjuster_cost}}</td></tr>
+<tr><td>Wrong decisions at the target</td><td>{{wrong_auto_cost}}</td><td>{{wrong_auto}} wrong, at {{wrong_cost}} each</td></tr>
+<tr><td>Reviewing the random sample</td><td>{{review_cost}}</td><td>{{review_pct}} of those decided alone</td></tr>
+<tr><td>The whole model bill</td><td>{{day_cost}}</td><td>Every claim, every stage</td></tr>
+</tbody></table><figcaption>What deciding alone saves and costs in a day</figcaption></figure>
+<p>At the target of {{wrong_target_pct}}, wrong decisions cost about an eighth of the time saved, and the model bill hardly shows. Deciding alone saves nothing once wrong decisions reach {{breakeven_pct}}; the target sits far below that, because a wrong decision also costs trust. The question is which claims to decide alone.</p>
+<h4>Option 1: decide whenever the model is confident</h4>
+<p>Pay when the coverage stage says it is sure enough. A model's own confidence is a poor signal: it is often most sure about the exclusion it never saw, and it hedges on easy claims with long wording. Nor does it say whether this kind of claim was ever checked against an adjuster.</p>
+<h4>Option 2: decide every claim under an amount</h4>
+<p>Pay anything under {{auto_limit}} the model approves. The limit caps the loss on one claim, but not the rate: a claim type the agent gets wrong one time in ten passes the same test as one it never gets wrong. Small claims are not easy claims; a slow leak behind a wall is cheap and hard.</p>
+<h4>Option 3: gates, each measured or checked, and no refusals alone</h4>
+<p>{{fig:gate}} shows the gates in the order they run. Each is a rule in the arithmetic and checks, not a judgement of the model's.</p>
+<figure data-figure="gate"></figure>
+<p><b>The claim type is on.</b> A claim type is a line and a peril: home wind, home burst pipe, auto glass. A type starts off. While it is off, every claim of it goes to an adjuster, and the agent's decision is recorded beside the adjuster's without acting, in shadow mode.</p>
+<p>The record counts only the claims the type would really decide alone: those that pass every other gate. A shadow claim with a failed check, an unsettled step or an amount over the limit is compared too, but kept apart, since live it would route and its result says nothing about the claims that are paid.</p>
+<p>A type is turned on once that record reaches {{shadow_reviews}}, and the one-sided upper bound at ninety-five per cent on its wrong-decision rate is under {{wrong_target_pct}}. With no wrong decisions in that many the bound is three in a thousand, and four wrong is about the most that keeps it under one in a hundred. That test is strict on purpose. A type whose true rate is half the target expects five wrong and fails about half the time, so only a type well under the target passes, and one that fails stays in shadow for another round. A type with a few hundred claims a day gets there in under a week; a rare type may never, and stays with adjusters. A type just turned on has its review share doubled for its first months.</p>
+<p><b>Every check passes.</b> Each decisive field (the loss date, the estimate total, the policy number, the urgent flag) has two reads that agree, and no other fact the decision uses has low confidence. The policy was in force on the loss date and the premium was paid. The loss is not near a policy change. The fraud score from the claims system is under its threshold, and there is no earlier claim on the same damage. No page went unread because of a cap.</p>
+<p><b>Every step is settled.</b> Every step cites a clause that passed the checks, no step says cannot tell, no clause found only by the backstop search is leaned on, and no exclusion applies. If an exclusion applies, the agent drafts a refusal with the clause quoted, and routes: a refusal is signed by a person.</p>
+<p>Wrong refusals are rarer than wrong approvals, but each harms someone owed money, and the law asks for a person's reasons. The adjuster still saves time, since the refusal is drafted and the clause found.</p>
+<p><b>The amount is under the limit.</b> The amount from the arithmetic and checks is at most {{auto_limit}}, and so is the repair estimate it came from, so a large estimate cut down by a deductible doesn't slip through.</p>
+<p>Only a claim that passes all four is paid alone: about {{auto_pct}} on a normal day. The gates run once when the decision is made and again, on the current state, just before the claims system is asked to pay. A claim decided in the batch lane may wait hours. In that time a policy can be cancelled, a second claim on the same roof arrive, a fraud score change, or the claimant send one more page. The second pass compares the claim's count of files with the count the decision saw, so a new file sends the claim back through reading and deciding, and any other failure routes with the reason. A decision more than a day old is re-gated from the start.</p>
+<p>A routed claim is not a failure; it is most of the work, and it must not start over. The packet holds the facts with links to their pages, the clause set, the steps with their verdicts and quotes, the amount and how the rules reached it, the gate that failed and why, and a drafted letter. It is built by code from the trace, so nothing in it is the summary's invention, and the adjuster's screen opens at the gate that failed. The time saved is measured: the desk records each adjuster's time per routed claim, and the trace which steps they changed.</p>
+<p>{{fig:route-options}} compares the three.</p>
+<figure id="route-options"><table class="compare">
+<thead><tr><th>When the model is confident</th><th>Under an amount</th><th class="picked">Measured types, checks, settled steps, a limit<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Most claims decided alone</li></ul></td><td><ul><li>The loss on one claim is capped</li><li>Simple to explain</li></ul></td><td class="picked"><ul><li>Each type earns its way on with evidence</li><li>Each gate measured on its own</li><li>No refusal without a person</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Confident about what it never saw</li><li>No evidence per type</li></ul></td><td><ul><li>Hard small claims paid wrongly</li><li>Refusals by a model</li></ul></td><td class="picked"><ul><li>New types wait for evidence</li><li>Fewer claims decided alone at first</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide when the agent acts alone</figcaption></figure>
+<p><b>We choose measured types, checks, settled steps and a limit, with refusals always routed.</b> When the wrong-decision rate moves, the trace shows which gate let the claims through.</p>
+<div class="talk"><p><b>Interviewer:</b> Adjusters overturn three automatic decisions of one type on the same day. Is that noise?</p><p><b>You:</b> It depends on how many of that type they reviewed. If the type runs at a few hundred decisions a day, the random sample is a dozen or so, and three wrong in a dozen is far above one in a hundred; at the target, three in fifteen would happen less than once in two thousand days. When a day's reviewed wrong count passes a bound set for that sample size, the arithmetic and checks stop deciding the type alone at once, and its claims route while the team reads the three traces. The same clause, fact or version in all three means a fault the type shares, and it goes back to shadow. Three different causes mean it goes back on, with a higher review share. If the three came from complaints rather than the random sample, they say nothing about the rate, but they still go into the replay set.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A type's claims change.</b> A storm brings roofs older than the shadow period saw. The rate is measured per month and per region in the review sample, and a type is switched off by region if one region drifts.</li>
+<li><b>The limit attracts claims just under it.</b> Estimates cluster below {{auto_limit}}. The fraud score sees clustering, and claims in a small band under the limit are sampled for review at a higher rate, with their weights recorded.</li>
+<li><b>Adjusters agree too easily.</b> An adjuster who saw the agent's answer first measures agreement, so they work from the files and the whole policy and record their own outcome before the agent's is shown.</li>
+<li><b>The sample can't see a type's drift for weeks.</b> Take a type with three hundred automatic decisions a day: it gets fifteen reviews a day, four hundred and fifty a month. A clean month proves only that its rate is under about three in four hundred and fifty, two thirds of one per cent. A rule of "ten wrong in thirty days" switches it off in about one month in sixty by chance at the target, and catches a type that has drifted to three per cent in nine months of ten. But a type at two per cent, twice the target, is caught only about four months in ten. So a type is also judged on a rolling ninety days: twenty-two wrong in that window fires by chance about one time in fifty, and catches a type at two per cent more than eight times in ten. A type too small for either is reviewed at a higher share.</li>
+<li><b>A gate that never fails stops being checked.</b> One that has routed nothing in a month gets a planted claim that should fail it.</li>
+</ul>
+
+<h3>A predictable cost per claim through a storm</h3>
+<p>Finance and operations need the bill predictable per claim and per day, and a storm turned into a known bill and finishing time. That depends less on prices than on the shape of the work. {{fig:spend}} shows one claim's spend, and the most it can ever be.</p>
+<figure data-figure="spend"></figure>
+<p>An average claim spends {{claim_cost}}, most of it in the coverage stage. The same claim with every stage at its cap and the coverage stage retried once spends {{cap_claim_cost}}: about three and a half times the average, and no more, whatever is attached. That ceiling is what makes a storm plannable. Three ways to run the work:</p>
+<h4>Option 1: an agent that chooses its own steps</h4>
+<p>Give a model tools to open each attachment, look up the policy, search the wording and decide when it is done. It copes with odd claims, and its cost has no shape. It keeps every document it opens in its context, so an agent that opens eight attachments one at a time sends the first one eight times. It can search again when unsure, or loop. Its tokens vary many times over between similar claims, so neither the cost of a claim nor how many fit under a rate limit is known ahead, and its steps differ, so there is no fixed list for code to check.</p>
+<h4>Option 2: a fixed workflow on one large model</h4>
+<p>The same stages for every claim, so the cost has a shape. But extraction and summaries run at large-model prices, twelve times the small model's here, so extraction alone would cost more than the whole claim does now, for work a small model does as well. And every stage competes for one rate limit.</p>
+<h4>Option 3: a fixed workflow with caps, small models for routine stages, and lanes</h4>
+<p>The workflow runs the same three model stages for every claim, each with a cap. Before each call it counts the input and sets the output limit to the stage's cap, and it records the tokens the API reports in the trace. A cap never cuts text silently. Extraction reads pages in the order the pipeline ranks them (the form, then estimates and invoices, then photos) and stops when its input reaches {{extract_cap}}; a claim with pages left unread can't be decided alone, and the packet says which pages were not read. Its facts stop at {{facts_cap}}, and a claim whose facts would run past that routes. A clause set over {{clause_cap}} routes.</p>
+<p>A coverage answer that hits {{decide_out_cap}} routes at once: the same inputs would run long again. An answer of the wrong shape, or one whose steps fail the citation checks, is retried once, with the failed check named in the second prompt; a second failure routes. A retry is a new call with its own id, and both are paid and counted, which is why the ceiling allows for two tries and no more.</p>
+<p>The workflow checkpoints every stage in the trace as it finishes. A workflow that crashes resumes a claim at the next unfinished stage and never pays for a finished one again. A call whose reply was lost is the one other case where a stage is paid twice, and it uses the same retry. Each claim has that one retry slot; a claim that would need a third coverage call routes.</p>
+<p>Throughput is the second half. {{fig:storm}} sets the large model's input an hour against the limit we agreed for real-time calls.</p>
+<figure data-figure="storm"></figure>
+<p>A normal day needs {{normal_tph}}, well under the {{rate_limit_tph}} limit. A storm day needs {{storm_tph}}, more than the limit even on its average hour. At {{decide_in_tokens}} a claim, the real-time limit carries at most {{realtime_capacity}} through the coverage stage, against {{storm_claims}} arriving, so {{storm_overflow}} must go another way. Because tokens per claim are capped, that number is known before the storm.</p>
+<p>The queue has three lanes. Urgent claims (a home that can't be lived in, a car needed for work, picked by rules on the facts) are {{urgent_pct}} of a storm, and need {{urgent_tph}} of the limit, kept for them first. Real-time claims use the rest of the hour's budget, a token bucket the workflow refills each hour, oldest first. Since no claim can take more than its cap, one large claim can't hold the small ones behind it for long. When the bucket is empty, claims go to the batch lane. Their coverage calls go out each hour to the provider's batch interface, which charges {{batch_price_pct}} of the real-time price, runs under its own quota, and promises results within a day, usually within hours. A batch call may not find the instructions cached, so we price it with them paid fresh: {{batch_coverage_cost}}.</p>
+<p>A batched call carries a custom id of claim, stage and attempt, so every result is matched to the try that asked for it. A batched claim whose answer fails its shape or its checks is retried in real time, at the head of the line, rather than waiting another day.</p>
+<p>{{fig:batch}} follows one storm claim into the batch lane, and what happens if its answer is late: the real-time retry decides, and the late answer is kept but never acted on.</p>
+<figure data-figure="batch"></figure>
+<p>Extraction has a limit too. On a storm day it needs {{storm_extract_tph}} of small-model input against {{small_rate_limit_tph}}; a normal day needs a tenth as much. It fits on the storm's average hour. In a storm's first hours, when most claims arrive, claims wait to be read, oldest first, and are read within hours, which the two-day promise allows.</p>
+<p>Only the coverage stage is batched. Batching the small-model stages too would save little and put two or three day-long waits in a row in front of one claim. With one batched stage, a claim in the batch lane is decided or with an adjuster well within the two days we promised. With the overflow batched, a storm day costs {{storm_batch_cost}} instead of {{storm_day_cost}}; batching every claim would bring it to {{all_batch_cost}}, which isn't worth a day's wait for claims the limit can carry. For {{storm_claims}} it can't cost more than {{storm_cap_day}}, and each claim beyond that adds at most {{cap_claim_cost}}.</p>
+<p>{{fig:cost-options}} compares the three.</p>
+<figure id="cost-options"><table class="compare">
+<thead><tr><th>An agent choosing its steps</th><th>Fixed workflow, one large model</th><th class="picked">Fixed workflow, caps, small models, lanes<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Copes with odd claims</li><li>Little to design up front</li></ul></td><td><ul><li>Cost has a shape</li><li>Same steps every time</li></ul></td><td class="picked"><ul><li>A ceiling of {{cap_claim_cost}}</li><li>Routine stages at a twelfth of the price</li><li>A storm's capacity known ahead</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>No ceiling on tokens or time</li><li>Earlier steps paid again each step</li><li>No fixed list to check</li></ul></td><td><ul><li>Routine work at reasoning prices</li><li>One limit for every stage</li></ul></td><td class="picked"><ul><li>Odd claims hit a cap and route</li><li>Batch results can take a day</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to run the work of a claim</figcaption></figure>
+<p><b>We choose a fixed workflow with caps, small models for routine stages, and lanes.</b> The steps of a claim are known, so no agent needs to choose them, and fixed steps give a ceiling per claim and an hourly throughput that can be planned. The claims that hit a cap are exactly the ones a person should see.</p>
+<div class="talk"><p><b>Interviewer:</b> Halfway through the storm, the provider cuts your real-time limit in half. What changes?</p><p><b>You:</b> The cost per claim doesn't change, since the caps don't. Real-time capacity halves, to about thirteen thousand claims a day. Urgent claims need {{urgent_tph}}, which still fits, at under a third of what is left, and it is kept first, so they are untouched; more of the rest goes to the batch lane, which has its own quota, and those claims are decided later in the day or the next morning instead of within the hour. The bill falls a little, because more of it is at the batch price. What I would watch is the batch lane's age: if the oldest claim in it nears a day and a half, the next hour's real-time budget goes to the oldest claims first.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The batch interface is late.</b> The promise is a day; a slow day leaves claims waiting. A batch claim older than a day and a half moves back to the real-time lane ahead of new ones. A sent batch call can't be taken back, so the move uses the claim's one retry slot. Whichever valid answer comes first decides; the other is kept in the trace as superseded and never acted on, and both are billed inside the ceiling. A claim whose retry is already spent goes to an adjuster with the facts already read.</li>
+<li><b>Adjusters are the real bottleneck.</b> In a storm about seven in ten claims still route, {{storm_routed}}. The model can't fix that, but the packet shortens each one, and the lane order sends urgent claims to adjusters first.</li>
+<li><b>Caps hide a slow creep.</b> A prompt edit raises every claim's cost a little without hitting a cap. Tokens per stage are charted daily, and a change's replay reports its tokens beside its accuracy.</li>
+<li><b>A retry that keeps failing.</b> A model version that writes the wrong shape for one form fails twice on every such claim and routes them all, paying double. Routes by reason are watched per stage, and a jump in shape failures pins the previous version.</li>
+</ul>
+
+<h3>A trace staff can follow</h3>
+<p>Months later, an auditor picks a claim and asks why it was paid that amount. "The model said so" is not an answer. The answer is: these facts, from these pages; this policy version, these clauses; these steps; this model and prompt version; these rules, this amount; these gates, this outcome; and if a person changed it, who and why. {{fig:tables-trace}} shows what the trace keeps for one claim.</p>
+<figure data-figure="tables-trace"></figure>
+<h4>Option 1: application logs</h4>
+<p>Cheap and already there. But logs are kept for weeks, written for engineers, and hold too little to re-run a decision or tie a review to the wrong step.</p>
+<h4>Option 2: store the outcome and an explanation</h4>
+<p>Readable, and misleading: an explanation written afterwards is a story about the decision, not a record of what was given and returned. It can cite a clause the coverage stage never saw.</p>
+<h4>Option 3: a structured, append-only trace of everything that decided</h4>
+<p>The trace records, under the claim's id, every fact with its file, page and confidence; the policy version and the ids and text hashes of the clauses in the set; every model call with its model version, prompt version, the prompt as built, the output as returned and the tokens the API counted; every step and what the checks found; the rules version, its inputs and the amount; the gate table version and each gate's result; and the decision, with who made it. A changed decision, an adjuster's or a correction, is a new version, never an edit, and a new version pays only its difference from what was already paid, so a correction never pays twice. The trace sits in write-once storage, locked for the years the law requires, at {{trace_bytes}} and {{trace_bytes_year}}. It is written as each stage finishes, so it is also the workflow's checkpoint, and the decision is written before the payment is asked for, so there is never a payment the trace doesn't know about.</p>
+<p>{{fig:correction}} shows a change after payment: a second invoice opens a new decision version beside the first, and the new one pays only the difference.</p>
+<figure data-figure="correction"></figure>
+<p>Staff read it through a view that puts each step's clause beside the page its facts came from. {{fig:replay}} follows an auditor's three questions about a claim paid a year ago. Replay re-runs what is deterministic. The arithmetic and checks of the recorded version, kept as a versioned library that can still be loaded, takes the stored inputs and must produce the stored amount, and the checks re-run on the stored steps must pass the same way. The model is not re-run: it doesn't answer the same way twice, and its version may be gone. The stored output is the record. Whether today's prompt and model would decide the same is a separate question, answered by replaying them on the stored inputs; a different answer is a finding about today's version, and last year's record is never rewritten to match.</p>
+<figure data-figure="replay"></figure>
+<p>The same trace is how wrong decisions are measured. Each day the evals worker draws {{review_pct}} of automatic decisions at random, {{reviews_day}}, and an adjuster reviews each. They get the claim's files and the whole policy version, as they would for a claim of their own, and record their own outcome and amount. Only then do they see the agent's facts, clause set and result. So a fact the agent misread, or a clause missing from its set, is not repeated by the reviewer, and the review measures accuracy, not agreement. A disagreement records the first wrong step.</p>
+<p>Reviewers make mistakes too. A small share of reviews goes to a second adjuster, blind. Both reviews are kept as rows, the rate uses the settled one, and the gap between reviewers widens the interval. The wrong-decision rate is wrong over reviewed, per claim type and month, with its interval. At the target, a month's reviews, {{reviews_month}}, find about {{wrong_month}} that are wrong, across all types; one type gets a share of that, so its bound is read monthly, not daily. Reviews drawn more heavily near the limit carry their weights, so the rate is still that of all automatic decisions. Complaints and appeals are kept out of the rate, since they come from claims that went wrong loudly, but go into the replay set.</p>
+<p>Three more numbers come out of the same rows. How often the clause that decided a reviewed claim was missing from its set, which measures the clause tagging. How often a routed claim was closed by the adjuster with no step changed, which measures needless routing. And how often a step said cannot tell where the adjuster found the wording clear, which says whether the prompt is too timid.</p>
+<p>The replay set gates every change. Every reviewed claim keeps its facts, clause set and the adjuster's outcome, so a new prompt or model version can run against the last month's random reviews and shadow comparisons, a few thousand claims, with nothing paid. Random reviews alone would miss the change that matters most. They hold only claims the live version decided alone, so a less timid prompt that approves claims the live one routed is never tested on them. So the set also holds routed claims with the adjuster's outcome, weighted back to their share of traffic.</p>
+<p>A change must pass three tests on every claim type. It must not be wrong more often than the live version by more than the gap between two runs of the live version itself, since the model's own variation would otherwise fail every change. Its share decided alone must not fall far, or a prompt that routes everything would pass. And among the claims it would newly decide alone, its wrong approvals must stay under the target. A type with too few reviewed claims to show that gap is reported, not gated, and stays at its current version. A change that passes runs on a share of claims with the review sample doubled for those, then on all.</p>
+<p>{{fig:trace-options}} compares the three.</p>
+<figure id="trace-options"><table class="compare">
+<thead><tr><th>Application logs</th><th>Outcome and an explanation</th><th class="picked">Structured append-only trace<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Already there</li><li>Cheap</li></ul></td><td><ul><li>Readable by anyone</li></ul></td><td class="picked"><ul><li>Every input and version kept</li><li>Arithmetic re-runs exactly</li><li>Reviews tie to the wrong step</li><li>A replay set for every change</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Kept for weeks</li><li>Can't re-run anything</li></ul></td><td><ul><li>A story told afterwards</li><li>Can cite what was never seen</li></ul></td><td class="picked"><ul><li>Personal data kept for years</li><li>Old rules versions kept runnable</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a record of a decision</figcaption></figure>
+<p><b>We choose a structured, append-only trace.</b> It alone answers the auditor with what happened, and it makes the wrong-decision rate measurable and every change testable on reviewed claims.</p>
+<div class="talk"><p><b>Interviewer:</b> A claimant says the agent ignored a page they sent. How do you show whether it did?</p><p><b>You:</b> The file store has every file under its hash, and the trace lists the pages extraction read, in order, with the facts each one gave. If the page is there and gave a fact, the steps show whether any used it. If it was past the page cap, the trace says so, and the claim could not have been paid alone: the cap gate would have routed it, and the packet named the unread pages. If the page arrived after the decision, intake's record shows when, and it opens a new decision version, never an edit to the old one.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The model version is retired.</b> Nothing can re-run its calls, which is why prompt and output are stored whole, not rebuilt from a template.</li>
+<li><b>An old rules version can't be loaded.</b> Each rules version is tested on its own stored cases whenever the platform changes, and kept runnable as long as its decisions are kept.</li>
+<li><b>The sample is too small for a rare type.</b> A type with a few automatic decisions a day gets a review or two a week, and its rate can't be told from the target for months. Such a type is reviewed at a higher share or kept with adjusters.</li>
+<li><b>The trace holds hostile text.</b> The staff view shows a document's words as plain text, never as anything a browser would run or follow.</li>
+<li><b>A claimant asks for deletion.</b> The law that keeps a claim's file usually wins; the trace is deleted when that period ends.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest, including what quietly gets worse while every claim still goes through. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The real-time limit in a storm</td><td>The token bucket empty early in the hour, the batch lane growing</td><td>The batch lane as designed; raise the agreed limit ahead of storm season; oldest batch claims back to real time</td></tr>
+<tr><td>Adjusters in a storm</td><td>Routed claims waiting more than a day</td><td>Urgent first; packets that shorten each claim; no loosening of the gates</td></tr>
+<tr><td>A new model version from the provider</td><td>Replay of reviewed claims worse on some type; more shape failures</td><td>Pin versions; replay and a share first, every time</td></tr>
+<tr><td>A new form edition</td><td>Claims under it routing as untagged</td><td>Tag and check it before its first renewals take effect; its types run in shadow again if the wording changed what is covered</td></tr>
+<tr><td>A claim type drifting</td><td>Its monthly reviewed rate rising, or one region's</td><td>Back to shadow for that type or region</td></tr>
+<tr><td>Cost per claim creeping up</td><td>Tokens per stage rising in the trace, the cached share falling</td><td>Find the prompt or form change; caps hold the ceiling meanwhile</td></tr>
+<tr><td>A tagging mistake</td><td>Wrong decisions citing, or missing, the same clause</td><td>Fix the tag; replay the type's reviewed claims</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each gave something up on purpose.</p>
+<ul>
+<li><b>Rules over the model for every number.</b> More to build, in exchange for amounts that are never invented.</li>
+<li><b>Clauses by tag over search.</b> A one-time tagging job per edition, in exchange for exclusions that can't be missed because the claim used other words.</li>
+<li><b>No refusals alone.</b> Fewer claims decided alone, in exchange for every refusal signed by a person who can be asked why.</li>
+<li><b>Types earn their way on.</b> New and rare types stay with adjusters, in exchange for an accuracy that is measured, not hoped for.</li>
+<li><b>A fixed workflow over an agent.</b> Odd claims hit a cap and route, in exchange for a known ceiling per claim and a storm that can be planned.</li>
+<li><b>Batch in a storm.</b> Some claims wait hours longer, in exchange for room under the real-time limit for urgent claims.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute: the queue by lane and age, the token bucket, model errors and shape failures, stages stuck past their time, payments asked for without a recorded decision (always none).</li>
+<li>Every day: claims routed by gate, tokens and dollars per stage, the share decided alone by type, reviewed wrong decisions by type, adjusters' time per routed claim.</li>
+<li>Every month: the wrong-decision rate per type and region with its interval, how often the deciding clause was missing from the set, needless routes, the replay set refreshed.</li>
+<li>Every change: replay of reviewed claims per type, then a share with doubled review.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Shadow mode for the next types by volume, starting with those storms bring most.</li>
+<li>Payments the agent can make in part: the covered part of a claim paid at once, the disputed part routed.</li>
+<li>A check of photos against the description, as one more fact with its source.</li>
+<li>Advance payments for urgent claims, a fixed sum by rule while the claim is decided.</li>
+</ul>
+</section>

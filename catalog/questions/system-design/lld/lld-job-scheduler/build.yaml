@@ -1,0 +1,260 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Run one-time and repeating jobs on a pool of workers when they fall due, once for each due time, so that a failing job holds up nothing else.
+
+scenario:
+  opener: Design a job scheduler.
+  brief: >-
+    A small service runs background jobs. Some run once at a set time, and some repeat at a fixed interval. A pool of
+    workers runs them: each worker runs one job at a time, and the service is told when a run ends and whether it
+    worked. A job must start when it is due, must never start twice for one due time, and a job that fails must not
+    hold up the others. Time is a whole number passed into the calls, and jobs only start when tick is called.
+    Build the classes behind the JobScheduler class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: JobScheduler
+  constructor:
+    - {name: workers, type: int}
+  methods:
+    - name: schedule_once
+      params:
+        - {name: name, type: string}
+        - {name: at, type: long}
+      returns: bool
+      stage: run-once
+      about: Adds a job that is due once, at this time. False if nothing was added.
+    - name: tick
+      params:
+        - {name: now, type: long}
+      returns: "list<string>"
+      stage: run-once
+      about: Starts the due jobs that free workers can take, and returns each one as name@W-k, in the order they started.
+    - name: finish
+      params:
+        - {name: name, type: string}
+      returns: bool
+      stage: run-once
+      about: Ends a running job's run as a success and frees its worker. False if the job is not running.
+    - name: status
+      params:
+        - {name: name, type: string}
+      returns: string
+      stage: run-once
+      about: The job's state, such as waiting, running or done, or the empty string for a name never scheduled.
+    - name: schedule_every
+      params:
+        - {name: name, type: string}
+        - {name: start, type: long}
+        - {name: interval, type: long}
+      returns: bool
+      stage: repeating
+      about: Adds a job that is due at start and then again after every interval. False if nothing was added.
+    - name: runs
+      params:
+        - {name: name, type: string}
+      returns: int
+      stage: repeating
+      about: How many times the job has started, or 0 for a name never scheduled.
+    - name: cancel
+      params:
+        - {name: name, type: string}
+      returns: bool
+      stage: repeating
+      about: Stops a waiting job for good. False if nothing was changed.
+    - name: fail
+      params:
+        - {name: name, type: string}
+        - {name: now, type: long}
+      returns: bool
+      stage: failures
+      about: Ends a running job's run as a failure and frees its worker. False if the job is not running.
+    - name: set_retries
+      params:
+        - {name: retries, type: int}
+        - {name: delay, type: long}
+      returns: void
+      stage: failures
+      about: Sets how many times a failed run is tried again, and how long after the failure.
+    - name: results
+      params:
+        - {name: name, type: string}
+      returns: "list<string>"
+      stage: failures
+      about: One entry for each run of the job that ended, ok or failed, oldest first.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: once-jobs
+    stage: run-once
+    text: >-
+      schedule_once adds a job that is due once, at the time given. A name is one job for the life of the scheduler, so
+      a name that was ever used is refused, even after its job is done. schedule_once returns false and changes nothing
+      when the name is empty, the time is below 0, or the name is used.
+    ask: What makes a job, and can a name be used again?
+    answer: A name and a due time of 0 or more. Each name is one job for good, so a used name is refused even once its job is done.
+  - id: workers
+    stage: run-once
+    text: >-
+      The pool has the number of workers the constructor gives, called W-1, W-2 and so on. A pool of 0 or fewer workers
+      never starts a job. A started job takes the lowest-numbered free worker and holds it until its run ends.
+    ask: How many workers are there, and which one takes a job?
+    answer: As many as the constructor says, named W-1 upwards. A job takes the lowest-numbered free one and keeps it until its run ends.
+  - id: due-order
+    stage: run-once
+    text: >-
+      tick(now) starts due jobs, one at a time, while a worker is free. A job is due when its due time is at or before now.
+      The earliest due time starts first, and on a tie the job scheduled first starts first. tick returns one entry for each
+      job started, in the order they started, written as the name, an at sign and the worker, like backup@W-1. A due job
+      that finds no free worker keeps waiting, and keeps its place in line, until a later tick.
+    ask: When more jobs are due than workers are free, which go first?
+    answer: Earliest due time first, and on a tie the one scheduled first. The rest wait for a later tick and keep their place.
+    volunteer: true
+  - id: start-once
+    stage: run-once
+    text: >-
+      Jobs start only inside tick. finish frees a worker but starts nothing by itself. A job due at some time starts once
+      for it, however late the tick that starts it, and a running job is never started again.
+    ask: What if no tick comes until long after a job is due?
+    answer: It starts at that late tick, once. Nothing starts between ticks, not even when a worker comes free.
+  - id: finish
+    stage: run-once
+    text: >-
+      finish(name) ends the run of a running job as a success and frees its worker. A one-time job is then done. status
+      gives waiting, running or done, and the empty string for a name never scheduled. finish returns false and changes
+      nothing for a job that is not running.
+    ask: How does the scheduler learn that a run is over, and how can I see where a job is?
+    answer: The worker calls finish. status says waiting, running or done, or the empty string for an unknown name. finish on a job that isn't running returns false.
+  - id: time
+    stage: run-once
+    text: >-
+      Times are whole numbers. Calls come in time order, so a call never carries an earlier time than one before it,
+      though two calls may carry the same time. Nothing throws: a request that can't be carried out returns false, 0,
+      an empty list or the empty string, as each method says.
+    ask: What unit is time in, can calls arrive out of order, and what happens on a bad request?
+    answer: Whole numbers, always in order, and the same time may come twice. Nothing throws; a bad request returns false or an empty answer.
+    volunteer: true
+  - id: every-jobs
+    stage: repeating
+    text: >-
+      schedule_every(name, start, interval) adds a job due at start, then at start plus the interval, start plus twice the
+      interval, and so on. Names are shared with one-time jobs. It returns false and changes nothing when the name is empty
+      or used, start is below 0, or the interval is below 1.
+    ask: How is a repeating job described?
+    answer: A start time of 0 or more and an interval of 1 or more. It is due at the start and every interval after it.
+  - id: next-due
+    stage: repeating
+    text: >-
+      When a repeating job starts at time now, its next due time becomes the first of its times that is later than now.
+      Times that passed while it waited or ran are skipped, never made up. A repeating job never runs twice at once: it is
+      not started while running, and after finish it waits for that next due time. On a tie with another job it keeps the
+      place it had from when it was first scheduled.
+    ask: What happens to due times that go by while a repeating job is busy or waiting for a worker?
+    answer: They are skipped. When it starts, its next due time is its first time after that start, and it never runs twice at once.
+  - id: runs
+    stage: repeating
+    text: >-
+      runs(name) is how many times the job has started, and 0 for a name never scheduled. The status of a repeating job is
+      waiting or running, and never done.
+    ask: How can I see how often a job has run?
+    answer: runs counts every start, and gives 0 for an unknown name. A repeating job is never done.
+  - id: cancel
+    stage: repeating
+    text: >-
+      cancel(name) stops a waiting job for good: its status becomes cancelled, it gives up its place in line and it never
+      starts again. It returns false and changes nothing for a running job, a job that is done or cancelled, and a name
+      never scheduled.
+    ask: Can a job be cancelled, and what if it is running?
+    answer: Only while it waits. A running job can't be cancelled; let its run end and cancel it then.
+  - id: fail
+    stage: failures
+    text: >-
+      fail(name, now) ends the run of a running job as a failure and frees its worker, so the next tick can give that
+      worker to another job. It returns false and changes nothing for a job that is not running.
+    ask: How does the scheduler learn that a run failed, and what happens to its worker?
+    answer: The worker calls fail with the time. The worker is free at once for any other job.
+  - id: retries
+    stage: failures
+    text: >-
+      set_retries(retries, delay) sets how many times a failed run is tried again, and how long after the failure. Both
+      start at 0. If either is below 0, the call changes nothing. The values in force when fail is called are the ones used.
+    ask: Is a failed job tried again, and who decides how often?
+    answer: set_retries decides, for failures reported after it. Both numbers start at 0, and a negative one makes the call do nothing.
+  - id: retry-rule
+    stage: failures
+    text: >-
+      Each job counts its failures in a row. When a run fails, the job looks at how many failures in a row it had before
+      this one. If that is below retries, the count goes up by one and the job waits again, due at now plus delay.
+      Otherwise the job gives up: its count goes back to 0, a one-time job becomes failed, and a repeating job waits for
+      its next due time. finish also puts the count back to 0. A retry starts like any run: it counts in runs and, for a
+      repeating job, sets the next due time as any start does.
+    ask: When is a failed job tried again, and when does it give up?
+    answer: After the delay, while its failures in a row are fewer than the retries; a success resets the count. When they run out, a one-time job is failed and a repeating job waits for its next time.
+  - id: results
+    stage: failures
+    text: >-
+      results(name) gives one entry for each run that ended, oldest first: ok for finish and failed for fail. A name never
+      scheduled gives an empty list. cancel works on a job waiting for a retry, and returns false for a job that is failed.
+    ask: What record is kept of how each run went?
+    answer: One entry per ended run, ok or failed, oldest first. An unknown name gives an empty list.
+
+stages:
+  - id: run-once
+    title: Run jobs once
+    goal: One-time jobs start on free workers when they are due, in a fixed order.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: repeating
+    title: Repeating jobs
+    goal: Jobs can repeat at an interval, once for each due time, and a waiting job can be cancelled.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: failures
+    title: Failures and retries
+    goal: A run can fail without holding up others, and a failed run is tried again a set number of times.
+    minutes: {machine-coding: 25, implementation: 15}
+
+twists:
+  - id: cron-rule
+    say: A team wants rules like every weekday at nine, or the first day of each month. How do you add that?
+    listenFor:
+      - A schedule is one replaceable part that answers the next due time after a given time.
+      - The new rule is a new class, and the queue, the workers and the way runs end don't change.
+  - id: priorities
+    say: Some jobs are urgent. When more jobs are due than workers are free, the urgent ones should start first. What changes?
+    listenFor:
+      - Only the order of the waiting line changes, so the comparison is the one place to edit.
+      - A tie still needs a rule, and the old order is the natural one.
+  - id: timeouts
+    say: Sometimes a worker dies and never reports. How do you stop its job holding a worker forever?
+    listenFor:
+      - A run gets a deadline when it starts, and passing it counts as a failure.
+      - The check runs in tick, from the time passed in, so tests stay exact.
+  - id: restart
+    say: The scheduler process restarts. How do you make sure no due time runs twice and none is lost?
+    listenFor:
+      - Each job's next due time and state are saved when a run starts or ends.
+      - A run that was running at the crash needs a rule, such as counting it as a failure.
+  - id: two-machines
+    say: Two scheduler machines share one list of jobs. How do you stop both starting the same run?
+    listenFor:
+      - Starting a run is a claim that only one machine can win, such as a conditional update on the job's due time.
+      - The loser simply moves on to the next job.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns "nothing" into each method's answer. A scheduler owns the jobs by name,
+    a queue of waiting jobs ordered by due time and then by the order they were scheduled, a pool of workers, and the retry
+    settings. Each job holds a schedule that answers one question, its next due time after a given time, so a new kind of
+    schedule is a new class. tick takes due jobs from the queue while a worker is free; a run that ends, well or badly,
+    gives its worker back and puts the job back in the queue at its next due time, at a retry time, or nowhere.
+
+hints:
+  - level: 1
+    text: Which part of your code decides what starts next? Make it one place that can name the earliest due job without looking at every job.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the free workers apart from the jobs, so a job can take a worker and give it back without either knowing the other's insides.
+    when: tick has grown long
+  - level: 3
+    text: A heap ordered by due time and then by the order jobs arrived gives the next job at once and breaks every tie the same way.
+    when: picking the next job scans every job

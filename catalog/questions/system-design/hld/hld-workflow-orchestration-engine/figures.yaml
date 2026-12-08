@@ -1,0 +1,460 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  wf: wf-5120
+  versions: [1, 2, 3, 4, 5]
+  key: wf-5120/charge-card
+  tenant: t-88
+  tenant_limit: 3000
+  task: k-901
+  claim_until: '2026-11-09 09:30:20'
+  fire_at: '2026-11-12 09:30'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one start from the client to the store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: restart, role: answer, label: carrying on after a restart}
+  - {id: steps, role: answer, label: running steps on workers}
+  - {id: payment, role: answer, label: calling a payment service}
+  - {id: waits, role: answer, label: waits that last days}
+  - {id: tenants, role: answer, label: what each tenant may use}
+  - {id: operators, role: answer, label: seeing where it is stuck}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Client, kind: client, layer: 0, note: starts and signals}
+    - {id: console, label: Operator console, kind: client, layer: 0, note: operators look and act, reveal: operators}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: knows who is calling, hover: 'Checks the tenant, what it may start, and its limit'}
+    - {id: workers, label: Workers, kind: worker, lane: write, note: run the business steps, layer: 1, reveal: steps, hover: 'Run the business code of a step, on fleets the business owns'}
+    - {id: frontend, label: Service, kind: service, lane: write, layer: 2, note: passes each call on, hover: 'Takes starts, signals and queries, and passes decisions to the engine. It decides nothing itself'}
+    - {id: payments, label: Payments, kind: external, layer: 2, note: takes the money, reveal: payment, hover: Another team and another design. We only call it}
+    - {id: engine, label: Engine, kind: service, lane: write, layer: 3, note: decides the next step, hover: 'One owner for each workflow, so one node decides what happens next'}
+    - {id: tasks, label: Queue, kind: queue, layer: 4, note: steps waiting to run, reveal: steps, hover: 'Split by tenant and read with a fair share'}
+    - id: history
+      label: History
+      kind: database
+      layer: 4
+      note: everything that happened
+      hover: 'The only place progress lives. All of one workflow sits in one shard'
+      compartments:
+      - title: each workflow
+        lines:
+        - {text: 'every event, in order', reveal: data}
+        - {text: "each event's place in the list", reveal: data}
+        - {text: the order to run the next step, reveal: restart}
+        - {text: when each wait gives up, reveal: waits}
+        - {text: "each tenant's commits a second", reveal: tenants}
+    - {id: visibility, label: Visibility index, kind: search, note: finds stuck workflows, layer: 5, reveal: operators, hover: 'Lets an operator find workflows by state, step or error. It may lag a few seconds'}
+    edges:
+    - {from: client, to: gateway, label: starts or signals}
+    - {from: console, to: gateway, label: looks and acts}
+    - {from: gateway, to: frontend, label: passes on}
+    - {from: frontend, to: engine, label: hands it to the owner}
+    - {from: engine, to: history, label: saves what happened}
+    - {from: engine, to: tasks, label: queues the next step}
+    - {from: workers, to: tasks, label: take a step}
+    - {from: workers, to: frontend, label: report the result}
+    - {from: workers, to: payments, label: 'charge, same key each try'}
+    - {from: history, to: visibility, label: copies changes a bit late, async: true}
+    - {from: frontend, to: visibility, label: searches}
+
+- id: starting
+  form: sequence
+  title: Starting a workflow
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: frontend, of: diagram}
+    - {id: engine, of: diagram}
+    - {id: history, of: diagram}
+    - {id: tasks, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: start, detail: 'The client starts a workflow by name and version, with its input.'}
+    - {from: gateway, to: frontend, label: pass on, detail: 'The gateway checks who the tenant is and what it may start, then forwards.'}
+    - {from: frontend, to: engine, label: start, detail: 'The service asks the engine node that owns this workflow id.'}
+    - {from: engine, to: history, label: save, detail: 'One commit holds the started event, the first step and the order to run it. It carries the version the engine expects, so a second writer is refused.'}
+    - {from: history, to: engine, label: committed, reply: true, detail: 'The store confirms. Nothing is promised to the client before this.'}
+    - {from: engine, to: tasks, label: queue the step, detail: 'A relay reads the order written in that commit and puts the first step on the task queue. If the engine dies here, the order is still in the store and the relay sends it.'}
+    - {from: engine, to: frontend, label: '{{given.wf}}', reply: true, detail: 'The engine returns the workflow id.'}
+    - {from: frontend, to: gateway, label: started, reply: true, detail: 'The service passes the id back.'}
+    - {from: gateway, to: client, label: '{{given.wf}}', reply: true, detail: 'The client holds an id it can use to signal or query the workflow later.'}
+
+- id: running-step
+  form: sequence
+  title: Running one step on a worker
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workers, of: diagram}
+    - {id: tasks, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: frontend, of: diagram}
+    - {id: engine, of: diagram}
+    - {id: history, of: diagram}
+    messages:
+    - {from: workers, to: tasks, label: ask for a step, detail: 'A worker asks the queue for a step of a kind it can run.'}
+    - {from: tasks, to: workers, label: step, reply: true, detail: 'The queue hands over the step and a short claim on it. The worker must keep sending heartbeats to hold the claim.'}
+    - {from: workers, to: payments, label: '{{given.key}}', detail: 'For a payment step the worker sends the charge with a key made from the workflow id and the step id. The key is the same on every attempt.'}
+    - {from: payments, to: workers, label: charged, reply: true, detail: 'The provider answers. Asked again with the same key, it gives the same answer and charges nothing.'}
+    - {from: workers, to: frontend, label: report, detail: 'The worker reports the result to the workflow service.'}
+    - {from: frontend, to: engine, label: result, detail: 'The service passes it to the engine node that owns the workflow.'}
+    - {from: engine, to: history, label: save, detail: 'One commit holds the completed event, the next step and the order to run it. The engine reads the step first: a report for a step already completed, or from a try that is not the current one, is dropped.'}
+    - {from: engine, to: tasks, label: queue the next, async: true, detail: 'The next step goes on the queue from the order in the commit, and the loop starts again.'}
+
+- id: waiting
+  form: sequence
+  title: Waiting days for a person
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: frontend, of: diagram}
+    - {id: engine, of: diagram}
+    - {id: history, of: diagram}
+    - {id: tasks, of: diagram}
+    frames:
+    - {id: timer-instead, label: 'instead, when a timer fires'}
+    messages:
+    - {from: engine, to: history, label: save, detail: 'The engine writes that the workflow is waiting, and a timer row for when to give up. No worker and no thread is held.'}
+    - {from: history, label: wait, detail: 'The workflow costs one row of history and one timer row until something happens.'}
+    - {from: client, to: gateway, label: signal, detail: 'The person acts, and the client app sends a signal to the workflow.'}
+    - {from: gateway, to: frontend, label: pass on, detail: 'The gateway checks the tenant and forwards.'}
+    - {from: frontend, to: engine, label: signal, detail: 'The service finds the owning engine node and delivers the signal.'}
+    - {from: engine, to: history, label: save, detail: 'One commit holds the signal, the next step and the order to run it.'}
+    - {from: engine, to: tasks, label: queue the next, detail: 'The next step is queued.'}
+    - {from: history, to: engine, label: 'due {{given.fire_at}}', frame: timer-instead, detail: 'The shard scans for due timers. If the person never acted, the due timer is found.'}
+    - {from: engine, to: history, label: save, frame: timer-instead, detail: 'The engine writes that the timer fired and the next step, in one commit, exactly as a signal would.'}
+
+- id: wake-race
+  form: sequence
+  title: The person acts just as the wait runs out
+  reveal:
+  - {id: both, role: setup, label: a signal and a due timer at once}
+  - {id: outcome, role: answer, label: what each one moves}
+  sequence:
+    numbered: true
+    actors:
+    - {id: frontend, of: diagram}
+    - {id: engine, of: diagram}
+    - {id: history, of: diagram}
+    messages:
+    - {from: frontend, to: engine, label: approved, detail: 'The person approves, and the signal reaches the owner of {{given.wf}}.'}
+    - {from: history, to: engine, label: 'due {{given.fire_at}}', detail: 'In the same moment, the shard''s scan finds the timer due.'}
+    - {from: engine, to: history, label: 'signal, expects version {{given.versions[3]}}', reveal: outcome, detail: 'The signal is saved first: the next step, its order, and the timer row deleted, in one commit.'}
+    - {from: history, to: engine, label: 'saved as {{given.versions[4]}}', reply: true, tone: good, reveal: outcome, detail: 'The wait is over.'}
+    - {from: engine, to: history, label: 'timer, expects version {{given.versions[3]}}', reveal: outcome, detail: 'The timer''s wake-up tries to save that the wait gave up.'}
+    - {from: history, to: engine, label: 'refused, version moved', reply: true, tone: bad, reveal: outcome, detail: 'The list has moved on, so the store refuses it.'}
+    - {from: engine, label: 'reads again: wait over, nothing moves', reveal: outcome, detail: 'It reads the history, finds the wait already ended, and does nothing. The workflow moves on once.'}
+
+- id: undoing
+  form: sequence
+  title: Undoing a workflow that cannot finish
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workers, of: diagram}
+    - {id: frontend, of: diagram}
+    - {id: engine, of: diagram}
+    - {id: history, of: diagram}
+    - {id: tasks, of: diagram}
+    messages:
+    - {from: workers, to: frontend, label: final failure, detail: 'A step has failed for good, or has used all its tries. The worker reports that.'}
+    - {from: frontend, to: engine, label: failure, detail: 'The service passes it to the owning engine node.'}
+    - {from: engine, to: history, label: 'save failed, undo steps', detail: 'One commit records the failure and schedules the undo steps of the earlier steps, newest first.'}
+    - {from: engine, to: tasks, label: queue the newest undo, detail: 'Only the first undo step is queued. The next is queued when this one completes, so the order holds.'}
+    - {from: workers, to: tasks, label: ask for a step, detail: 'A worker takes the undo step, like any other step.'}
+    - {from: tasks, to: workers, label: undo step, reply: true, detail: 'The step carries its own key, so a retried undo is one undo.'}
+    - {from: workers, to: frontend, label: undo done, detail: 'The worker reports the undo.'}
+    - {from: frontend, to: engine, label: result, detail: 'The engine records it, and queues the next undo, or closes the workflow as failed when none is left.'}
+
+- id: load
+  form: chart
+  title: What the engine has to carry
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Workflows started, value: '{{start_qps}}', tone: accent}
+      - {label: Heartbeats from running steps, value: '{{heartbeat_rate}}'}
+      - {label: Steps run, value: '{{step_rate}}'}
+      - {label: Commits at peak, value: '{{peak_commit_rate}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the engine keeps
+  caption: 'History, tasks, timers and tenant limits, with example rows'
+  reveal:
+  - {id: log, role: answer, label: what happened to each workflow}
+  - {id: tasks, role: answer, label: steps waiting for a worker}
+  - {id: timers, role: answer, label: waits that last}
+  - {id: quota, role: answer, label: what each tenant may use}
+  network:
+    style: tables
+    nodes:
+    - id: history
+      label: history
+      note: 'Written only by appending. All of one workflow sits in one shard.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: workflow_id, sub: text, badge: pk, note: The workflow}
+        - {text: version, sub: int, badge: pk, note: 'Its place in this workflow, counted from the first event'}
+        - {text: type, sub: text, note: What happened}
+        - {text: payload, sub: json, note: 'Input, result or error of that event'}
+      - title: example rows
+        columns: [workflow_id, version, type]
+        lines:
+        - cells: ['{{given.wf}}', '{{given.versions[0]}}', started]
+        - cells: ['{{given.wf}}', '{{given.versions[1]}}', step scheduled]
+        - cells: ['{{given.wf}}', '{{given.versions[2]}}', step completed]
+    - id: tasks
+      label: tasks
+      note: 'Written in the same commit as the step that made it.'
+      reveal: tasks
+      compartments:
+      - title: columns
+        lines:
+        - {text: task_id, sub: text, badge: pk, note: One queued step}
+        - {text: workflow_id, sub: text, badge: index, note: The workflow it belongs to}
+        - {text: step, sub: text, note: Which step to run}
+        - {text: attempt, sub: int, note: 'Which try this is. A report from any other try is dropped'}
+        - {text: claim_until, sub: time, note: 'Pushed on by heartbeats. Past it, another worker may take the step.'}
+      - title: example rows
+        columns: [task_id, workflow_id, step, claim_until]
+        lines:
+        - cells: ['{{given.task}}', '{{given.wf}}', charge-card, '{{given.claim_until}}']
+    - id: timers
+      label: timers
+      note: 'Scanned by the shard that owns the workflow, by due time.'
+      reveal: timers
+      compartments:
+      - title: columns
+        lines:
+        - {text: workflow_id, sub: text, badge: pk, note: The workflow that waits}
+        - {text: fire_at, sub: time, badge: index, note: When it wakes}
+        - {text: kind, sub: text, note: 'A wait for a person, or a delay'}
+      - title: example rows
+        columns: [workflow_id, fire_at, kind]
+        lines:
+        - cells: ['{{given.wf}}', '{{given.fire_at}}', wait for a person]
+    - id: quotas
+      label: tenant_limits
+      note: 'Read by the gateway and by the engine.'
+      reveal: quota
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant_id, sub: text, badge: pk, note: Whose workflows}
+        - {text: commits_limit, sub: int, note: 'Commits a second the tenant may use'}
+      - title: example rows
+        columns: [tenant_id, commits_limit]
+        lines:
+        - cells: ['{{given.tenant}}', '{{given.tenant_limit}}']
+
+- id: burst
+  form: chart
+  title: One tenant's burst against the shards
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Commits at peak, value: '{{peak_commit_rate}}'}
+      - {label: Commits the shards take at plan, value: '{{capacity}}', tone: good}
+      - {label: Commits one tenant burst needs, value: '{{burst_commit_rate}}', tone: bad}
+
+- id: history-log
+  form: row
+  title: What one workflow's record holds
+  reveal:
+  - {id: events, role: setup, label: what was written for one workflow}
+  - {id: state, role: answer, label: what is read back from it}
+  row:
+    strips:
+    - label: Written in order
+      cells:
+      - {text: started, sub: 'version {{given.versions[0]}}'}
+      - {text: charge-card scheduled, sub: 'version {{given.versions[1]}}'}
+      - {text: charge-card completed, sub: 'version {{given.versions[2]}}'}
+      - {text: ship-order scheduled, sub: 'version {{given.versions[3]}}'}
+    - label: What the engine reads from it
+      reveal: state
+      cells:
+      - {text: open, sub: still running, tone: muted}
+      - {text: charge-card, sub: done, tone: good}
+      - {text: ship-order, sub: next to run, tone: accent}
+      then: 'Nothing else is kept in memory, so another node can read the same list and carry on'
+
+- id: two-writers
+  form: sequence
+  title: Two engine nodes append to one workflow
+  reveal:
+  - {id: both, role: setup, label: both nodes think they own the workflow}
+  - {id: outcome, role: answer, label: what the store does with each}
+  sequence:
+    actors:
+    - {id: old, label: Old owner, kind: service}
+    - {id: new, label: New owner, kind: service}
+    - {id: history, of: diagram}
+    messages:
+    - {from: old, to: history, label: 'append, expects version {{given.versions[3]}}'}
+    - {from: new, to: history, label: 'append, expects version {{given.versions[3]}}'}
+    - {from: history, to: old, label: accepted, reply: true, tone: good, reveal: outcome}
+    - {from: history, to: new, label: 'refused, version moved', reply: true, tone: bad, reveal: outcome}
+    - {from: new, to: history, label: 'read again, then append at version {{given.versions[4]}}', reveal: outcome}
+
+- id: lost-report
+  form: row
+  title: A worker that dies after the call
+  reveal:
+  - {id: case, role: example, label: a payment step whose worker dies before it reports}
+  - {id: bare, role: answer, label: a retry that matches nothing}
+  - {id: keyed, role: answer, label: a retry the payment service can match}
+  row:
+    strips:
+    - label: The first attempt
+      cells:
+      - {text: charge sent}
+      - {text: payment taken}
+      - {text: worker dies, sub: before it reports}
+    - label: The retry, with nothing to match
+      reveal: bare
+      cells:
+      - {text: charge sent again}
+      - {text: taken twice, tone: bad}
+      - {text: '{{lost_reports}}', sub: charged twice, tone: bad}
+      then: 'Nothing in the request says it is the same charge'
+    - label: The retry, with one request key
+      reveal: keyed
+      cells:
+      - {text: '{{given.key}}', sub: the same on both attempts}
+      - {text: the first answer returned, tone: good}
+      - {text: taken once, tone: good}
+
+- id: retry
+  form: sequence
+  title: A worker dies mid-step
+  reveal:
+  - {id: crash, role: setup, label: a worker dies after charging}
+  - {id: handover, role: answer, label: what the step does next}
+  sequence:
+    actors:
+    - {id: wa, label: Worker A, kind: worker}
+    - {id: tasks, of: diagram}
+    - {id: wb, label: Worker B, kind: worker}
+    - {id: payments, of: diagram}
+    - {id: frontend, of: diagram}
+    messages:
+    - {from: wa, to: tasks, label: ask for a step}
+    - {from: tasks, to: wa, label: step, reply: true}
+    - {from: wa, to: payments, label: '{{given.key}}'}
+    - {from: payments, to: wa, label: charged, reply: true}
+    - {from: wa, label: dies}
+    - {from: tasks, label: claim ends, reveal: handover}
+    - {from: tasks, to: wb, label: step again, reply: true, reveal: handover}
+    - {from: wb, to: payments, label: '{{given.key}} again', reveal: handover}
+    - {from: payments, to: wb, label: first result, reply: true, tone: good, reveal: handover}
+    - {from: wb, to: frontend, label: report, reveal: handover}
+    - {from: wa, to: frontend, label: report never sent, lost: true, reveal: handover}
+
+- id: retry-undo
+  form: network
+  title: What a failing step does next
+  reveal:
+  - {id: attempt, role: setup, label: one try of a step}
+  - {id: again, role: answer, label: trying again}
+  - {id: giveup, role: answer, label: when no try is left}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: run, label: Run the step}
+    - {id: worked, label: 'Worked?', kind: decision}
+    - {id: next, label: Schedule the next step, kind: end, tone: good}
+    - {id: tries, label: 'Tries left?', kind: decision, reveal: again}
+    - {id: backoff, label: 'Wait, then try again', reveal: again}
+    - {id: undo, label: 'Run undo steps, newest first', reveal: giveup}
+    - {id: undone, label: 'Each undo worked?', kind: decision, reveal: giveup}
+    - {id: failed, label: Workflow closed as failed, kind: end, tone: muted, reveal: giveup}
+    - {id: operator, label: Handed to an operator, kind: end, tone: bad, reveal: giveup}
+    edges:
+    - {from: run, to: worked}
+    - {from: worked, to: next, label: 'yes'}
+    - {from: worked, to: tries, label: 'no'}
+    - {from: tries, to: backoff, label: 'yes'}
+    - {from: backoff, to: run}
+    - {from: tries, to: undo, label: 'no'}
+    - {from: undo, to: undone}
+    - {from: undone, to: failed, label: 'yes'}
+    - {from: undone, to: operator, label: 'no', tone: bad}
+
+- id: step-states
+  form: network
+  title: The life of one step
+  reveal:
+  - {id: path, role: setup, label: a step that goes well}
+  - {id: trouble, role: answer, label: a step that fails}
+  network:
+    style: states
+    nodes:
+    - {id: scheduled, label: Scheduled, kind: state, start: true}
+    - {id: running, label: Running, kind: state}
+    - {id: done, label: Done, kind: end, tone: good}
+    - {id: retrying, label: Retrying, kind: state, tone: accent, reveal: trouble}
+    - {id: failed, label: Failed, kind: end, tone: bad, reveal: trouble}
+    edges:
+    - {from: scheduled, to: running, label: taken}
+    - {from: running, to: done, label: reported}
+    - {from: running, to: retrying, label: error}
+    - {from: retrying, to: running, label: backoff}
+    - {from: running, to: failed, label: no tries}
+
+- id: parked-wait
+  form: row
+  title: A wait of days, held two ways
+  reveal:
+  - {id: case, role: example, label: a step that waits for a person}
+  - {id: held, role: answer, label: a worker kept for the wait}
+  - {id: parked, role: answer, label: a row kept for the wait}
+  row:
+    strips:
+    - label: The wait
+      cells:
+      - {text: wait for approval}
+      - {text: '{{lifetime_days}}', sub: average time open}
+    - label: Held by a worker
+      reveal: held
+      cells:
+      - {text: '{{pending_timers}}', sub: 'workers held, one each', tone: bad}
+      then: 'Nothing else could use them, and a restart would lose every wait'
+    - label: Parked as a timer row
+      reveal: parked
+      cells:
+      - {text: '{{timer_storage}}', sub: of rows in the store, tone: good}
+      - {text: found by a scan, sub: when due}

@@ -1,0 +1,41 @@
+/**
+ * @param {number[]} nums
+ * @param {number} target
+ * @return {number[][]}
+ */
+function fourSum(nums, target) {
+    nums = [...nums].sort((a, b) => a - b);
+    const n = nums.length;
+    const result = [];
+    for (let i = 0; i < n - 3; i++) {
+        if (i > 0 && nums[i] === nums[i - 1]) {
+            continue;
+        }
+        for (let j = i + 1; j < n - 2; j++) {
+            if (j > i + 1 && nums[j] === nums[j - 1]) {
+                continue;
+            }
+            let left = j + 1, right = n - 1;
+            while (left < right) {
+                const total = nums[i] + nums[j] + nums[left] + nums[right];
+                if (total < target) {
+                    left++;
+                } else if (total > target) {
+                    right--;
+                } else {
+                    result.push([nums[i], nums[j], nums[left], nums[right]]);
+                    left++;
+                    right--;
+                    // Skip repeated values so the same group is not reported twice.
+                    while (left < right && nums[left] === nums[left - 1]) {
+                        left++;
+                    }
+                    while (left < right && nums[right] === nums[right + 1]) {
+                        right--;
+                    }
+                }
+            }
+        }
+    }
+    return result;
+}

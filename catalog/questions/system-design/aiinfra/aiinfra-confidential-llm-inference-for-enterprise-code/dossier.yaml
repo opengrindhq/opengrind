@@ -1,0 +1,313 @@
+schema: 1
+scale:
+  - >-
+    {{tenants}}, each with about {{active_devs}} typing at its busiest hour, each sending {{dev_req_hour}}. One enterprise at its peak sends {{tenant_peak_req}}; the fleet's busiest hour carries {{overlap}} of all peaks added, {{fleet_peak_req}}.
+  - >-
+    A request carries {{prompt_tokens}} of context, of which {{new_tokens}} are new since the developer's last one, and gets back {{output_tokens}}. {{hit_share}} of requests find the developer's context still cached, so an average request costs {{req_tokens}} of work; with no kept cache it would cost {{nocache_factor}} that.
+  - >-
+    The model has {{params}}, at eight bits {{weight_bytes}}, on one accelerator of {{hbm_bytes}}. After {{runtime_bytes}} for the runtime, {{cache_room}} is left for the attention cache.
+  - >-
+    The attention cache costs {{kv_per_token}}, so one context is {{ctx_bytes}} and one accelerator keeps {{contexts_per_copy}}.
+  - >-
+    A step lasts {{tpot_s}} and can process {{step_budget}}. The encrypted hand-off between machine and accelerator takes {{cc_step_s}} a step, {{cc_share}} of it, leaving {{cc_budget}}: about {{decode_batch}} answering and {{prefill_per_step}} reading contexts.
+  - >-
+    One copy finishes {{copy_req_s}} when full and serves {{copy_devs}} at {{target_util}} of its capacity, fewer than the contexts it keeps.
+  - >-
+    The network both ways takes {{net_s}}. Cached requests are read first, so their first token is back after {{hit_ttft}}; a miss waits {{queue_mean_s}} on average behind other misses and is back after {{miss_ttft}} at the mean and {{miss_p95_ttft}} at the 95th percentile, against a target of {{ttft_target}}. Checking the key bundle inline on a miss would make it {{cold_ttft}}; the check itself takes {{verify_s}}.
+  - >-
+    A copy per enterprise sized for its own peak needs {{dedicated_copies}}, at {{dedicated_cost}}. Moving accelerators by the hour needs {{sliced_copies}}, at {{sliced_cost}}: one enterprise needs {{sliced_exact}} in the fleet's busiest hour and gets whole copies. Batching everyone together needs {{shared_copies}}, at {{shared_cost}}. These leave out booted spares and the prober.
+  - >-
+    A move between enterprises takes an accelerator out of work for {{move_s}}, of which loading the weights through the encrypted channel is {{weights_load_s}}.
+  - >-
+    A cached request's text sits in machine memory for {{answer_s}}. At planned load an idle context stays cached about {{idle_life_s}} before newer ones push it out, under a ceiling of five minutes. Wiping freed cache costs {{wipe_share}} of a step's memory traffic. If a copy dies, re-reading its developers' contexts in the spare part of one other copy's steps takes {{refill_s}}.
+  - >-
+    A long file of {{long_tokens}} holds {{long_bytes}} of cache, and its attention adds {{long_attn_tokens}} of weight work. Read again it takes {{long_recompute_s}} at best and {{long_shared_s}} at peak; copied back through the encrypted channel at {{bounce_bw}}, {{long_bounce_s}}; over a plain link at {{link_bw}}, {{long_link_s}}. A copy keeps {{long_fit}} beside its typing developers.
+clarifications:
+  - question: 'Who exactly must not be able to see the code?'
+    answer: >-
+      Anyone at the provider: operators with root on the hosts, whoever runs the hypervisor, the network and the load balancers, support staff. Assume they could be careless, curious or forced to hand data over. You may trust the chips' maker, its hardware and the keys it signs with.
+  - question: 'What does never stored mean? Can I keep anything between requests?'
+    answer: >-
+      Nothing may reach a disk, a log or anything that outlives the machine. Holding code in protected memory for a few minutes while the developer keeps typing is acceptable, if you say how long and how it is erased.
+  - question: 'How many customers, and how much traffic?'
+    answer: >-
+      About {{tenants}}, each with thousands of engineers. At an enterprise's busiest hour about {{active_devs}} are typing, each sending about {{dev_req_hour}}. They sit in different time zones, so their busy hours differ.
+  - question: 'How fast must a suggestion come back?'
+    answer: >-
+      The first token must reach the editor within {{ttft_target}} of the request leaving it, or the developer has typed past it. Tell me what you promise at the median and at the tail. After that, a token every {{tpot_s}} is fine.
+  - question: 'What do requests look like, and which model?'
+    answer: >-
+      One code model of {{params}}. A request carries about {{prompt_tokens}} of context and gets back about {{output_tokens}}. Most of a request repeats the developer's previous one; about {{new_tokens}} are new. Some carry a long generated file, up to {{long_tokens}}.
+  - question: 'What hardware is there?'
+    answer: >-
+      Machines of eight accelerators, each with {{hbm_bytes}} of fast memory. Both the CPUs and the accelerators have a confidential mode: the CPU encrypts a virtual machine's memory with a key the host never sees, and the accelerator walls off its own memory and can sign a report of its state. An accelerator-hour in that mode costs about {{price}}. Round numbers; move them if you like.
+  - question: 'What must the customer be able to check?'
+    answer: >-
+      That their code was never read or kept. They have a security team who will read code and run checks themselves. They will not accept a promise.
+  - question: 'Do the enterprises mind sharing hardware with each other?'
+    answer: >-
+      They want to be kept apart from each other as well as from you. Where the line goes is yours to decide, and to price.
+  - question: 'Do we ship the editor plugin?'
+    answer: >-
+      Yes. The customer installs it through its own software channel and can read its source.
+  - question: 'Our operators still have to run this. What may they see?'
+    answer: >-
+      Whatever you like, so long as no code reaches them or anything they keep. Say how you would find a bug.
+  - question: 'What is left out?'
+    answer: >-
+      Which files go into the prompt and how a completion or an edit is chosen, training the model, and attacks that need the chips opened in a laboratory.
+approaches:
+  - id: tls-and-contract
+    name: Encryption to the front door, and a contract
+    idea: >-
+      Requests are encrypted to the provider's load balancer, travel inside in the clear, and policies, audits and access controls keep staff away from them.
+    keyInsight: >-
+      It costs nothing in latency, but whoever runs the machines can read their memory, and every record that says nobody did is one the provider wrote, so the customer has nothing to check.
+    commonMistakes:
+      - 'Ending encryption at a load balancer the provider runs, so its staff can read every request'
+  - id: checked-connection-per-machine
+    name: Protected machines, with a checked connection to each
+    idea: >-
+      Each copy runs in a confidential machine with its accelerator walled off. The editor opens an encrypted connection that ends inside one machine and checks that machine's signed report on every new connection.
+    keyInsight: >-
+      The customer now checks what it talks to, but every connection pays a round trip and {{verify_s}} of checking, pins the editor to one machine, and breaks whenever copies move or fail; checked inline on a miss, the first token comes at {{cold_ttft}}, past the target even at the mean wait.
+    commonMistakes:
+      - 'Checking the machine''s signed report on every request, which spends the typing budget on one check'
+  - id: sealed-moved-counted
+    name: Requests sealed to an hourly tenant key, accelerators moved by the hour, counts only
+    idea: >-
+      The editor checks a key bundle once an hour in the background: a hardware-signed report of the key service, the tenant's own signed policy of approved images, and proofs that the key and images are in a public log that witnesses cosign. Every request is sealed to the tenant's key, which the key service hands only to copies whose chips report an approved image, protected mode, no debugging and new enough firmware, recording each handover in the log. Each accelerator serves one enterprise at a time and is moved between enterprises by the hour, its machine destroyed and its memory cleared in between. Text exists only in protected memory, the cache kept per tenant and developer and wiped when freed; nothing leaves a copy but counts. The first-token budget is summed part by part, and a long file's cache stays on the accelerator rather than in a slower encrypted tier.
+    keyInsight: >-
+      The customer checks the chain itself, against a record the provider can't rewrite, and pays for it once an hour, not per keystroke; the hardware boundary between enterprises costs {{sliced_extra}} the accelerators of batching everyone, and confidentiality costs {{cc_share}} of each step.
+    strong: true
+    commonMistakes:
+      - 'Keeping request logs, traces or crash dumps that hold code, then calling the service unstored'
+      - 'Sharing a cache of opening text across enterprises, so one can time whether another''s code is cached'
+wrongApproaches:
+  - id: front-door-encryption
+    idea: Encrypt from the editor to the provider's load balancer, and keep staff out by policy.
+    whyWrong: >-
+      Inside the front door the request is plain text in memory the provider's operators control. A policy says what people intend; it gives the customer nothing to check.
+    counterexample: An operator with root on one host reads a process's memory while a developer types.
+    probe: 'An operator with root on the host where a request is being answered decides to look. What stops them, and how would the customer know?'
+    figures: [plaintext]
+  - id: check-every-request
+    idea: Have the editor check the serving machine's signed report on every request, to be sure.
+    whyWrong: >-
+      Each check costs a round trip and {{verify_s}}, so a miss's first token comes at {{cold_ttft}}, past the {{ttft_target}} target, and it learns nothing a recorded hourly check hasn't already shown: a machine can only open a request if it already passed that check.
+    counterexample: A developer opens a new file and starts typing.
+    probe: 'Walk me through the first token''s path on a request whose context isn''t cached, with your check in it. Where does it land against the target?'
+    figures: [budget]
+  - id: keep-logs
+    idea: Keep request logs and crash dumps for debugging, filtered or sealed.
+    whyWrong: >-
+      A filter is a guess about what code looks like, and one missed field or exception message carries text out; sealed logs put the code on disks for as long as they live, and a later break of that key opens all of it. Either breaks never stored.
+    counterexample: An exception message in a parser includes the line it failed on.
+    probe: 'A copy throws an exception while parsing a request. Where does the message go, and what is in it?'
+    figures: [plaintext]
+  - id: shared-batches
+    idea: Batch every enterprise's requests together inside each protected machine, to use the fewest accelerators.
+    whyWrong: >-
+      It still keeps the provider out, but the only thing between two enterprises is the serving code's bookkeeping, every copy holds every tenant's key, and no record can show a customer which machines held only its code. Against moving accelerators by the hour it saves only the difference between {{sliced_copies}} and {{shared_copies}}, and most of that is the rounding up to whole copies.
+    counterexample: A bug hands one sequence's cache block to another sequence.
+    probe: 'A bug in your cache bookkeeping hands one request a block that belongs to another. Whose code could that be, and what would the customer see in their records?'
+    figures: [fleet-size]
+  - id: shared-opening-cache
+    idea: Share cached contexts between anyone who sends the same opening text, to save work.
+    whyWrong: >-
+      A cached context answers sooner, so one requester can time its own requests to learn whether someone else has that text open. Across enterprises that leaks code; inside one, it leaks between developers with different repositories, and every typing developer's context already fits, so sharing saves nothing measurable.
+    counterexample: Two developers at different companies open the same widely used file.
+    probe: 'A developer can send any text they like and time the first token. What could they learn about someone else?'
+  - id: audit-proves-nobody-read
+    idea: Tell the customer that the signed reports prove nobody read their code.
+    whyWrong: >-
+      A report proves which code ran on which chips in which mode. It doesn't prove the code is free of bugs, says nothing about the chips' own design or a stolen vendor key, and the accelerator's memory is walled off, not encrypted.
+    counterexample: A flaw in the accelerator's protected mode is published next month.
+    probe: 'Your customer''s lawyer reads your audit and writes that nobody could have read their code. Would you sign that sentence?'
+    figures: [chain]
+  - id: confidentiality-free
+    idea: Treat confidential mode as free, or keep the usual tier of evicted caches in machine memory.
+    whyWrong: >-
+      Every transfer between machine and accelerator is encrypted through a shared buffer at {{bounce_bw}} instead of {{link_bw}}, so a long file's cache comes back in {{long_bounce_s}}, several times the target, and the tier is a second place the code sits under a second clock.
+    counterexample: A developer returns to a long generated file after a coffee break.
+    probe: 'A long file''s cache was freed while its developer was away. How do you get it back, and how long does each way take in this mode?'
+    figures: [reload]
+hints:
+  - level: 1
+    text: Who runs the machines that open a request, and what could they read if they wanted to?
+    when: They stop at encryption to the front door and a policy.
+  - level: 2
+    text: The customer won't take your word. What could the chips themselves tell the customer, and who should check it?
+    when: They name protected machines but no way for the customer to check them.
+  - level: 3
+    text: A developer sends a request every few seconds. How often does a check really need to happen, and what makes a once-an-hour check enough?
+    when: They check the machine on every request or every connection.
+  - level: 4
+    text: Follow one request's code from the keyboard to the end of its answer. Where is it, and what ends each place?
+    when: They never say where the text goes, or keep logs and dumps.
+  - level: 5
+    text: Two enterprises in one machine are both safe from you. Are they safe from each other?
+    when: They batch every enterprise together without weighing it.
+  - level: 6
+    text: Add up the first token's path for a request whose context isn't cached. Which part did each guarantee add?
+    when: They call confidentiality free, or ruinous, with no budget.
+deepDives:
+  - question: 'How does a customer know, without taking your word for it, that its code only reached machines it approved?'
+    goodAnswer: >-
+      Says what the hardware gives: a confidential machine whose memory the CPU encrypts with a key the host never sees, an accelerator walled off from the host, and reports of firmware, boot chain and everything loaded, signed by keys the vendor put in the chips. Builds a chain on that: images built from published source by a build anyone can repeat, their hashes in a public append-only log before they run; a tenant policy of accepted image hashes and oldest firmware, valid only under the tenant's own admin key; a key service, itself in a checked confidential machine, that gives a copy the tenant's hourly key only if both reports chain to the vendor's root, carry its fresh nonce, show protected mode, no debugging, new enough firmware and an image in the policy and the log, and that records every handover in the log, sealed to a key the copy made inside its machine. Has the editor check the key service's own report and image, the policy's signature, and log proofs against a head witnesses cosigned, so the provider can't show one tenant one history and its auditor another, and seals each request to the tenant key once that passes, in {{verify_s}} once an hour in the background. Closes rollback: the editor keeps the highest policy version it has seen and refuses a lower one, takes only a head cosigned within the key's hour, and the key service refuses a policy older than the tenant's newest in the log. Keeps the public log from showing who the customers are: it holds only hashes and a tag each tenant's auditor can recompute, the entries sealed to that auditor. Compares a contract, a checked connection per machine and the sealed key, and says the price of the choice: a broken chip exposes one tenant's hour. Says what the audit shows and doesn't: which code could read the requests, not that the code is correct; nothing about the chips' design or a stolen vendor key. Under the push, says reports signed by that generation's chips could have been forged since the leak, so a release in the log to such a chip may have gone to a machine that only claimed to be protected: lists, from the log, every release of each tenant's key to that generation since the leak and tells each customer which hours of its traffic could be exposed; the key service takes the vendor's revoked certificates and refuses that generation, so no new key goes there; every tenant's key is replaced at once rather than at the hour; copies move to other chips; and the honest statement is that those hours' sealed traffic is readable by whoever holds a key handed to a forged report.
+    push: 'The chip vendor announces that a signing key for one generation of its accelerators leaked a month ago. Half your fleet is that generation. What does each customer''s record now prove, and what do you do in the next hour?'
+    figures: [chain, schema:releases, schema:record, join]
+  - question: 'Where does one request''s code exist while it is answered, for how long, and what ends each place?'
+    goodAnswer: >-
+      Follows the request: sealed and padded on the wire and at the router, the answer sent in frames of one size, padded to the request's bucket so neither token lengths nor the answer's length show; opened in the confidential machine's encrypted memory for {{answer_s}} on a cached request, until the answer ends, then zeroed; tokens crossing to the accelerator through an encrypted shared buffer under a session key set up after the driver checked the accelerator's report; the context's cache in the accelerator's walled-off memory, keyed by tenant, developer, model version and the exact tokens, freed after at most five minutes idle and at planned load after about {{idle_life_s}}, as newer contexts push idle ones out, and overwritten with zeros, which costs {{wipe_share}} of a step's memory traffic. Closes the usual leaks in the image the customer reads: no swap, a read-only checked root file system, crash dumps off with the machine destroyed and the accelerator reset on a crash, and a logging call that takes only an event code and numbers. Compares filtered logs, logs sealed to the customer and counts only, and chooses counts, with staging on synthetic code under a debug image that can never get a tenant key, and examples only from the customer's own hand. Sizes the marker prober: one test a minute on every copy, each minute a different kind, so a path that carries text on every request shows in a minute and one reached by a single kind only if that kind is sent. Says counts carry meaning, so they are kept per tenant and hour in buckets. Under the push, says the machine is gone with its memory key and there is no dump, so the on-call engineer gets the error code, image version, copy, time and size bucket, and the crash rate per image; reproduces with synthetic code of that size bucket and with fuzzed inputs on staging; if crashes cluster in one tenant and staging can't reproduce them, asks the customer through support for an example; the developer's next request goes to another copy as a miss; and accepts that some bugs take longer to find, because nothing about the request's content can be had any other way.
+    push: 'One copy crashes three times in an hour with a memory fault, always in the middle of an answer for the same enterprise. The on-call engineer wants the request that did it. What can they get, and how do they find the bug?'
+    figures: [plaintext, diagram:counts, schema:usage]
+  - question: 'Two enterprises in one protected machine are both safe from you. How do you keep them safe from each other, and what does it cost?'
+    goodAnswer: >-
+      Works out the three boundaries at the same targets: a fixed set per enterprise sized for its own peak of {{tenant_peak_req}}, {{dedicated_copies}} at {{dedicated_cost}}; accelerators moved between enterprises by the hour, sized to each one's use in the fleet's busiest hour, {{sliced_copies}} at {{sliced_cost}}; everyone batched together, {{shared_copies}} at {{shared_cost}}. Sees that most of the gap between moving and batching is rounding: one enterprise needs {{sliced_exact}} in that hour and gets whole copies, so the hardware boundary itself costs little and the floor of whole copies costs the rest. Says time zones make the difference, since the busiest hour carries {{overlap}} of the peaks added. Chooses moves: drain, destroy the machine so its memory key is gone, reset the accelerator so it clears its memory, boot a new machine for the next enterprise, load the weights through the encrypted channel and get that tenant's key, about {{move_s}} a move, only at the edges of an enterprise's day. Keeps the line checkable: the accelerator's report shows it was freshly put in protected mode, so a fleet manager that skipped the reset gets no key. Keeps the cache keyed by tenant and developer, since a quicker start lets one developer time whether another's text is cached, and shows it costs nothing because every typing developer's context fits. Names the price: {{sliced_extra}} the accelerators of batching everyone, no borrowing in a surge, a floor of two copies for small enterprises, and CPU neighbours on one machine. Under the push, works out that the plan came from the same hour of past weeks, which a holiday makes low, and that twice the plan is about the enterprise's ordinary peak of {{tenant_peak_req}}, while its copies were sized for {{overlap}} of that at {{target_util}}, so they are past full; adds that after a holiday every cache is empty, so each developer's first request reads the whole context, up to {{nocache_factor}} the work of the usual mix, which makes the first minutes worse than twice; the router answers busy with a time to retry once a predicted wait would pass the target, spares already booted with the weights loaded join with one check and one key, and the fleet manager moves accelerators from enterprises going quiet, {{move_s}} each; other enterprises see nothing, because nothing they hold is lent.
+    push: 'One enterprise''s developers come back from a holiday all at once at nine in the morning, at twice the hour you planned for them, during the fleet''s busiest hour. What do its developers see in the first ten minutes, and what do the other enterprises see?'
+    figures: [fleet-size, move, diagram:partitions]
+  - question: 'What does each guarantee cost on the way to the first token, and where does the budget break?'
+    goodAnswer: >-
+      Sums the path against {{ttft_target}}: {{net_s}} for network and router; cached requests read first, so they wait at most a step and read their new part in {{hit_prefill_s}}, a first token at {{hit_ttft}} even at the tail; a miss waits {{queue_mean_s}} on average behind other misses and reads the whole context in {{miss_prefill_s}}, at {{miss_ttft}}, and at the 95th percentile {{miss_p95_ttft}}, so the target is promised at the median for every request and at the tail for cached ones; a check of the key bundle inline would push a miss to {{cold_ttft}}, so it runs in the background once an hour. Prices each guarantee: sealing a fraction of a millisecond; the encrypted hand-off {{cc_step_s}} a step, {{cc_share}} of the accelerator's work; separate hardware costs capacity, not latency; per-developer keys cost nothing at these numbers. Finds where it breaks: a long file of {{long_tokens}}, whose attention adds {{long_attn_tokens}} because it grows with the square of the length, takes {{long_recompute_s}} even with a step's whole context slice, and can't have it without stalling every ordinary miss behind it, so it is read in the part planned load leaves free, {{long_shared_s}} at peak. Compares reading again, a tier in machine memory that comes back through the encrypted channel in {{long_bounce_s}} rather than {{long_link_s}} over a plain link and is a second place the code sits, and keeping long contexts on the accelerator, room for {{long_fit}} a copy, and chooses the last. Under the push, says a cache is reused only up to the first token that differs, so typing at the top of a long file makes every request read nearly the whole file again, up to {{long_shared_s}} at peak, longer than any pause in steady typing, so each read is cancelled by the next keystroke and none returns; the copy must drop a cancelled read at its next step so it costs other developers nothing, and the editor must stop sending the whole file there: it sends the ordinary window around the cursor while the developer types near the top, and the whole file only after a long pause; the kept long context helps only for edits below the long part.
+    push: 'A developer opens a long generated file and types steadily at its very top. The editor sends a request at each pause and cancels it when they type on. What do they see, what does their copy spend, and what would you change?'
+    figures: [budget, reload]
+followUps:
+  - question: What breaks first as the service grows?
+    goodAnswer: >-
+      A flaw published in the chips' protected mode, the key service when bundles expire, an enterprise past its plan within the hour, cache room as long files spread, tenants slow to approve a new image, and a fork between log heads. For each, how they would see it and what they would do.
+  - question: The key service's replicas all restart at once. What is lost, and what do developers see?
+    goodAnswer: >-
+      The tenants' hourly keys, which lived only in memory. Nothing is restored: the replicas check each other's reports, make new keys, copies ask again and pass the same checks, editors fetch new bundles. Copies keep answering with the old key until it expires, and editors refresh well before expiry, so developers see nothing unless the outage outlasts the margin; then completions stop, safely.
+  - question: A new image fixes a serious bug. How does it reach a tenant who hasn't approved it?
+    goodAnswer: >-
+      It can't be pushed: a copy on an unapproved image gets no key. Its hash goes into the log, the tenant's team rebuilds and reviews it and its admin signs a new policy; until then the fleet manager keeps a pool of old-image copies for that tenant. A tenant may pre-approve images the provider signs that have sat in the log for a set time, and its auditor still sees each one.
+  - question: A copy dies at the fleet's busiest hour. What do its developers see, and for how long?
+    goodAnswer: >-
+      Its machine is gone with its memory key, so all {{copy_devs}} it served miss on their next request. Sent to one neighbour with its spare room, re-reading those contexts would take {{refill_s}}, so the router spreads the dead copy's sessions by hash over every surviving copy of that tenant, answers busy once a predicted wait would pass the target, and the dip lasts seconds. The fleet manager brings in a booted spare with one check and one key.
+  - question: How would you shrink what one broken chip exposes?
+    goodAnswer: >-
+      A key per copy instead of per tenant, so a broken chip exposes one copy's hour; the editor must then learn which copy it will reach, from the router, and check that copy's handover in the log. Shorter key lives shrink it further, at more handovers an hour.
+  - question: How would you bring the cost of a million tokens down?
+    goodAnswer: >-
+      Move accelerators more finely than by the hour where enterprises' curves allow, keep booted spares few, store the attention cache at eight bits for twice the room, and fill quiet hours with work that can wait. Measure the cost per enterprise from the counts, against {{sliced_cost}} today and {{shared_cost}} if everyone were batched together.
+rubric:
+  - dimension: requirements
+    strong: Asks who must not see the code and who may be trusted, what never stored allows, the first-token target, request shape, the hardware's protected mode and what the customer must be able to check, and says what is left out.
+    weak: Asks only for traffic, or never settles who is not trusted.
+  - dimension: estimation
+    strong: Works out weights, cache per token and contexts per accelerator, the step budget and the hand-off's share of it, the first token cached and not, accelerators for three ways of keeping enterprises apart with cost per million tokens, and what a long file's attention adds.
+    weak: Counts requests a second with no tokens, or calls confidentiality free or ruinous with no number.
+  - dimension: architecture
+    strong: An editor that checks and seals, a router that sees nothing, copies in protected machines, a key service that hands keys only to checked copies and records them in a public log, a fleet manager, counts as the only output, and an auditor. Walks one request through every part.
+    weak: A load balancer that ends encryption in front of ordinary servers, with keys and logs held by the provider.
+  - dimension: deepDive
+    strong: Builds the chain the customer checks and says what it proves and doesn't, names every place the text sits and what ends it, prices the hardware boundary between enterprises, and sums the first-token budget with each guarantee in it, then holds under a second push.
+    weak: Says use enclaves with no report, no key handover rule and no record, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as one tenant's hour exposed by a broken chip, slower debugging, the extra accelerators of moving by the hour, a slow first request on a long file, and fixes that wait for the customer's approval.
+    weak: Presents choices as free, or overclaims what an audit proves.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - attestation
+  - transparency log
+  - key release
+  - bounce buffer
+  - reproducible build
+  - sealed request
+  - measured boot
+  - tenant partition
+  - memory scrub
+  - signed tree head
+safeWords:
+  - for: attestation
+    say: 'the chips signing a report of what they run'
+  - for: transparency log
+    say: 'a public record nobody can rewrite'
+  - for: key release
+    say: 'handing a machine the tenant''s key'
+  - for: bounce buffer
+    say: 'the encrypted copy between machine and accelerator'
+  - for: reproducible build
+    say: 'a build anyone can repeat to the same hash'
+  - for: sealed request
+    say: 'a request only a checked machine can open'
+  - for: measured boot
+    say: 'the machine''s boot recorded as it loads'
+  - for: tenant partition
+    say: 'an accelerator that serves one enterprise at a time'
+  - for: memory scrub
+    say: 'clearing an accelerator''s memory'
+  - for: signed tree head
+    say: 'a summary of the log that outside parties countersign'
+interviewerNotes: >-
+  Most candidates encrypt to the front door and promise not to look, or say they will use enclaves and stop. The round is about a chain the customer can check and what it costs. Ask who runs the machines and what they could read. When they reach protected machines, ask who checks the signed report, how often, and what the customer holds that the provider can't rewrite. Listen for keys handed only to checked machines and every handover recorded. Ask what an audit proves; a strong candidate says which code ran, not that nobody read anything. Ask them to follow one request's text and name each place and what ends it, including dumps and logs, and how they would debug with counts only. Ask whether two enterprises in one protected machine are safe from each other, and push for the accelerators and cost of each boundary. Leave time for the budget: ask for the first token's path summed against the target, cached and not, with the wait in the queue, at the median and the tail, and where a long file breaks it. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Stop asking the customer to trust the provider and give them something to check instead. The chips sign what they run; the customer approves the code that may run and can rebuild it; a key service, itself checked, hands the customer's key only to machines that prove they run approved code, and writes every handover into a public record. The editor checks all of that once an hour and seals every request to that key, so nothing else can open it. Then the text must really go nowhere: it lives in protected memory only while it is useful, is wiped when freed, and nothing but numbers ever leaves. Keep enterprises on separate hardware at any moment by moving accelerators between them through the day, and price every guarantee in the few hundred milliseconds a typing developer allows.
+  prerequisites:
+    - What public-key encryption and a digital signature do
+    - That a language model reads its context into an attention cache and then writes one token a step
+    - What a virtual machine and a hypervisor are
+    - What a hash of a file proves
+  analogies:
+    - A sealed ballot box. Voters can't watch every official, so the box is sealed with a tag they can check, anyone can inspect how boxes are built, and every time a box is opened it is written in a public register with the observers' signatures.
+    - A hotel room safe that sets its own code. Staff can bring the safe, move it and clean the room, but only the guest's code opens it, and when the guest leaves, the safe is reset before the next guest arrives.
+  lesson:
+    - ask: 'A developer types and the editor sends its code. What does each part do with it, who on the way could read it, and how soon must an answer come back?'
+      goal: >-
+        Follows the request from the editor through the router to a model copy, says the router and every host the provider runs could read it unless it is sealed in the editor and opened only inside a protected machine, trusts only the chips and code the customer can read, and states the first-token target of {{ttft_target}}.
+      figures: [diagram:start]
+    - ask: 'What may this service keep at all, and what is allowed to leave a copy?'
+      goal: >-
+        Lets only numbers leave a copy, counts per tenant and hour, so no record the service keeps has a column that could hold a line of code.
+      figures: [diagram:counts, schema:usage]
+    - ask: 'What does one copy''s accelerator have to hold to answer a typing developer quickly?'
+      goal: >-
+        Works out {{weight_bytes}} of weights, {{kv_per_token}} of cache, {{ctx_bytes}} a context, and says one accelerator keeps {{contexts_per_copy}}, enough to keep each typing developer's context between keystrokes.
+      figures: [diagram:start, memory]
+    - ask: 'How long is one step, how much work fits in it, and how fast is the first token?'
+      goal: >-
+        Sets the step at {{tpot_s}} with {{step_budget}}, works out {{req_tokens}} for an average request with the cache, {{copy_req_s}} a copy, the wait in the queue, and a first token at {{hit_ttft}} cached and {{miss_ttft}} not, with a miss's tail at {{miss_p95_ttft}}, because cached requests are read first and misses queue behind each other.
+      figures: [diagram:start, budget:cached, budget:missed]
+    - ask: 'The customer won''t take your word. Before a copy can open anything, what must it show, and who checks it?'
+      goal: >-
+        Adds a key service that hands the tenant's key, sealed to a key pair the copy made inside its machine, only to copies whose chip-signed reports, with a fresh nonce, show an image in the tenant's signed policy, protected mode, debugging off and new enough firmware, so a machine booted any other way can never open a request.
+      figures: [diagram:keys, schema:policy]
+    - ask: 'The key service is yours too. What lets the customer check where its key went, and how does an editor get the key?'
+      goal: >-
+        Records every handover in a public record that only grows, whose summary outside witnesses cosign, and has the editor check the key service's own report, the tenant's policy and the record before it seals, once an hour in the background, so a key given anywhere else would have to show up in the record and no keystroke waits for a check.
+      figures: [diagram:record, chain, schema:releases, schema:record, session]
+    - ask: 'What would an audit of all this prove, and what wouldn''t it?'
+      goal: >-
+        Says it proves which code could read the requests, on which chips and in which mode, and not that the code is bug-free, nor anything about a chip flaw or a stolen vendor key.
+      figures: [diagram:record]
+    - ask: 'Follow one request''s code from the keyboard to the end of its answer. Where is it, and what ends each place?'
+      goal: >-
+        Names the sealed wire with frames of one size, machine memory for {{answer_s}} then zeroed, the accelerator's cache freed after about {{idle_life_s}} idle at peak and overwritten with zeros, and no swap, dumps or text in logs, and debugs with counts, staging and the customer's own examples, because the logging interface can carry only numbers and fixed codes.
+      figures: [diagram:counts, plaintext, idle]
+    - ask: 'Two enterprises in one protected machine are both safe from you. Are they safe from each other, and what would keeping them apart cost?'
+      goal: >-
+        Works out {{dedicated_copies}} for fixed sets, {{sliced_copies}} moved by the hour and {{shared_copies}} batched together, chooses moves with the machine destroyed and the accelerator cleared between owners, walks a new copy proving itself before it gets work, and keys every cache by tenant and developer.
+      figures: [diagram:partitions, fleet-size, move, join, surge]
+    - ask: 'Sum the first token''s path. What does each guarantee add, and when does it break?'
+      goal: >-
+        Prices the hand-off at {{cc_share}} of a step and the inline check at {{cold_ttft}}, keeps the check in the background, and says a long file takes up to {{long_shared_s}} at peak, so long contexts stay on the accelerator rather than in a slower encrypted tier.
+      figures: [diagram:keys, budget:inline, reload]
+    - ask: 'Walk one completion from the keystroke to its first token.'
+      goal: >-
+        Walks seal, route by session, open inside the copy, refuse a replayed id, read only the new part, stream sealed numbered frames of one size, count, and zero the request.
+      figures: [diagram:start, complete]
+    - ask: 'What breaks first, and what keeps each from hurting?'
+      goal: >-
+        Walks a copy lost at the peak, its developers spread over the tenant's other copies, the key service down at an hour's end, where completions stop safely and a restart makes new keys, a published chip flaw that the tenant's raised floor shuts out within the hour, and a forked record the editor refuses, and a fixed image the tenant hasn't approved, which gets no key until its admin signs, with a signal for each.
+      figures: [diagram:partitions, crash, keys-down, flaw, fork, urgent]
+  practiceVariants:
+    - change: The customer forbids keeping any context between requests.
+      teaches: Every request reads its whole context, {{nocache_factor}} the work, so copies and cost grow and misses set the first-token budget.
+    - change: A newer accelerator encrypts its own memory and its link to the machine at full speed.
+      teaches: How the encrypted tier for freed caches becomes worth having, and what a customer's audit can now claim about the accelerator's memory.
+    - change: One enterprise insists on whole machines that no one else ever uses.
+      teaches: How the hardware boundary moves from accelerators to machines, what that costs at its own peak, and what it removes from the neighbours' risk.

@@ -1,0 +1,402 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen value lives here. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  forecast_ids: ['f-3q9x', 'f-3q9y', 'f-3q9z']
+  product_ids: ['80412', '80412', '19377']
+  store_id: '0417'
+  origin: '2026-11-02'
+  last_good_origin: '2026-10-26'
+  horizons: [1, 3, 2]
+  plan_text: ['20% off', none, '10% off']
+  units_sold: [38, 30, 0]
+  in_stock_days: [7, 5, 0]
+  stock_start: 30
+  case_sold: 30
+  case_days: 3
+  week_days: 7
+  cap_factor: 2
+  origin_a: 80
+  origin_b: 88
+  origin_c: 96
+
+figures:
+- id: diagram
+  form: network
+  title: The whole forecasting system
+  reveal:
+  - {id: start, role: setup, label: planners read this week's table}
+  - {id: order, role: answer, label: the number to order}
+  - {id: label, role: answer, label: sales and empty shelves}
+  - {id: inputs, role: answer, label: the plan and features as of Monday}
+  - {id: model, role: answer, label: one model for every series}
+  - {id: outputs, role: answer, label: what one forecast holds}
+  - {id: totals, role: answer, label: warehouse totals that agree}
+  - {id: learn, role: answer, label: learning and grading}
+  network:
+    style: system
+    nodes:
+    - {id: planners, label: Planners, kind: client, note: place warehouse orders}
+    - {id: api, label: Forecast API, kind: edge, note: hands over the table}
+    - id: forecasts
+      label: Forecast table
+      kind: database
+      note: this week's numbers
+      hover: 'One row per product, store, week and level'
+      compartments:
+      - title: each row
+        lines:
+        - {text: 'product + store + week ahead'}
+        - {text: order level that covers most weeks, reveal: order}
+        - {text: model version + features as served, reveal: inputs}
+        - {text: expected units + high level → risk flag, reveal: outputs}
+        - {text: warehouse rows that agree with stores, reveal: totals}
+    - {id: scorer, label: Scorer, kind: worker, lane: write, note: forecasts every week, hover: Weekly batch run after the sales feed closes}
+    - {id: sales, label: Sales log, kind: queue, note: 'what sold, day by day', reveal: label}
+    - id: history
+      label: Training data
+      kind: storage
+      note: past weeks and what sold
+      hover: Built from the rows as they were scored, never looked up later
+      reveal: label
+      compartments:
+      - title: each example
+        lines:
+        - {text: units sold + in-stock days, reveal: label}
+        - {text: 'label: as sold, scaled, floor or left out', reveal: label}
+        - {text: plan as it stood on the forecast Monday, reveal: inputs}
+        - {text: features as served, reveal: inputs}
+    - {id: plan, label: Promotion plan, kind: external, note: promotions and prices, hover: 'Promotions, prices and holidays planned ahead', reveal: inputs}
+    - {id: features, label: Feature table, kind: database, note: each series' recent past, hover: Weekly history features and the plan as it stood on Monday, reveal: inputs}
+    - {id: registry, label: Models, kind: storage, note: keeps the serving model, hover: 'One model for all series, with its weekly recalibration', reveal: model}
+    - {id: totals, label: Warehouse totals, kind: worker, lane: write, note: makes warehouses agree, hover: Forecasts made directly at warehouse level, reveal: totals}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains a model monthly, reveal: learn}
+    - {id: accuracy, label: Accuracy check, kind: worker, lane: read, note: grades past forecasts, hover: Compares each forecast with what sold, reveal: learn}
+    edges:
+    - {from: planners, to: api, label: open the week's table}
+    - {from: api, to: forecasts, label: reads the rows}
+    - {from: scorer, to: forecasts, label: writes the week's rows}
+    - {from: sales, to: history, label: joins in-stock days, async: true, reveal: label}
+    - {from: scorer, to: features, label: reads each series, reveal: inputs}
+    - {from: plan, to: features, label: adds the plan as of Monday, reveal: inputs}
+    - {from: sales, to: features, label: adds recent weeks, async: true, reveal: inputs}
+    - {from: registry, to: scorer, label: gives the model, reveal: model}
+    - {from: scorer, to: totals, label: hands on store forecasts, reveal: totals}
+    - {from: totals, to: forecasts, label: adds warehouse rows, reveal: totals}
+    - {from: history, to: trainer, label: gives final weeks, reveal: learn}
+    - {from: trainer, to: registry, label: stores a candidate, reveal: learn}
+    - {from: forecasts, to: accuracy, label: what was forecast, async: true, reveal: learn}
+    - {from: sales, to: accuracy, label: what sold, async: true, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Publishing a week's forecasts
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: features, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: totals, of: diagram}
+    - {id: forecasts, of: diagram}
+    - {id: api, of: diagram}
+    messages:
+    - {from: scorer, to: features, label: '{{given.origin}} features', detail: 'After the sales feed closes on {{given.origin}}, the scorer reads every series history features and the plan as it stands: {{given.product_ids[0]}} at store {{given.store_id}} has {{given.plan_text[0]}} planned.'}
+    - {from: features, to: scorer, label: values, reply: true, detail: 'The table returns the values, with the in-stock fraction and the flag for a week cut short by a stockout.'}
+    - {from: scorer, to: registry, label: load model, detail: 'The scorer loads the serving model version, and its recalibration for the week.'}
+    - {from: registry, to: scorer, label: model, reply: true, detail: 'The registry returns one model for all series.'}
+    - {from: scorer, label: score, detail: 'It scores {{forecast_rows}}, three values each. On the batch cores that takes about {{forecast_wall_s}}, a small part of the {{publish_window_hours}} window; building the features is the slow part.'}
+    - {from: scorer, to: totals, label: forecasts, detail: 'The store forecasts go to the totals job, which also holds forecasts made directly for each product and warehouse.'}
+    - {from: totals, to: scorer, label: totals, reply: true, detail: 'It returns warehouse rows whose expected units agree with the stores they cover.'}
+    - {from: scorer, to: forecasts, label: '{{given.forecast_ids[0]}} and the rest', detail: 'The scorer writes every row under a forecast id, such as {{given.forecast_ids[0]}}, with the model version and the features as served.'}
+    - {from: api, to: forecasts, label: read, detail: 'A planner opens the tool, and the API reads the table. The planner never waits on scoring.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what sold
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: sales, of: diagram}
+    - {id: history, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: accuracy, of: diagram}
+    messages:
+    - {from: sales, to: history, label: '{{given.units_sold[0]}} sold', async: true, detail: 'Sales are joined to in-stock days and to the plan as it stood at the forecast date: {{given.forecast_ids[0]}} sold {{given.units_sold[0]}} in {{given.in_stock_days[0]}} days, so its label is used as sold.'}
+    - {from: history, to: trainer, label: training sets, detail: 'The trainer builds sets by forecast date: each horizon is used once its week is final.'}
+    - {from: trainer, to: registry, label: candidate, detail: 'It trains on a sample, backtests the candidate over many forecast dates, and stores it with its data and label versions.'}
+    - {from: sales, to: accuracy, label: actuals, async: true, detail: 'Every week the accuracy job compares the forecasts that are now final with what sold, by horizon and slice.'}
+    - {from: registry, to: scorer, label: deploy, detail: 'A candidate that passed the offline gates and a shadow week is deployed to the scorer.'}
+
+- id: late-feed
+  form: sequence
+  title: When Monday's sales feed is late
+  reveal:
+  - {id: late, role: answer, label: the feed does not arrive}
+  - {id: after, role: answer, label: the table still goes out}
+  sequence:
+    actors:
+    - {id: sales, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: forecasts, of: diagram}
+    messages:
+    - {from: sales, to: features, label: '{{given.origin}} sales', lost: true, detail: 'The feed has not closed when the window should start, or a share of stores is missing. Lateness raises an alert.'}
+    - {from: scorer, to: features, label: last good week, reveal: after, detail: 'The scorer reads the features built from the feed of {{given.last_good_origin}}.'}
+    - {from: scorer, label: baseline for the gaps, reveal: after, detail: 'Stores with no usable rows get the four-week average times the seasonal index, which needs no training.'}
+    - {from: scorer, to: forecasts, label: rows with a flag, reveal: after, detail: 'Every row says which feed it came from. Planners see the flag, so stale rows never go out silently.'}
+
+- id: load
+  form: chart
+  title: A week of series, to scale
+  caption: The sizes that shape the weekly run, to scale
+  reveal:
+  - {id: week, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Pairs forecast, value: '{{series}}'}
+      - {label: Pairs that sell in few weeks, value: '{{sparse_series}}'}
+      - {label: Weeks cut short by a stockout, value: '{{censored_per_week}}', tone: accent}
+      - {label: New pairs with no history, value: '{{new_series_per_week}}', tone: muted}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How sales, stock and plan logs become training rows and weekly features
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels from sales and stock}
+  - {id: features, role: answer, label: features as served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: sales, of: diagram}
+    - {id: stock, label: In-stock days, kind: queue}
+    - {id: plan, label: Plan snapshot at origin, kind: storage}
+    - {id: join, label: Join by series and week, kind: step, reveal: labels}
+    - {id: history, of: diagram, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: weekly, label: Weekly feature build, kind: worker, reveal: features}
+    - {id: features, of: diagram, reveal: features}
+    - {id: score, label: Scoring, kind: end, reveal: features}
+    edges:
+    - {from: sales, to: join}
+    - {from: stock, to: join}
+    - {from: join, to: history}
+    - {from: plan, to: history}
+    - {from: history, to: train}
+    - {from: sales, to: weekly}
+    - {from: plan, to: weekly}
+    - {from: weekly, to: features}
+    - {from: features, to: score}
+    - {from: score, to: history, label: features as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds, with the label columns
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per series, forecast Monday and horizon. Features and plan are the ones logged at the forecast, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: forecast_id, sub: string, badge: pk, note: The forecast this row belongs to}
+        - {text: product_id, sub: bigint, badge: index, note: The product}
+        - {text: store_id, sub: string, badge: index, note: The store}
+        - {text: origin, sub: date, note: The Monday the forecast was made}
+        - {text: horizon, sub: int, note: Weeks ahead of the origin}
+        - {text: features, sub: 'map<string,float>', note: History and calendar features as served}
+        - {text: plan, sub: string, note: Promotion plan as it stood at the origin}
+        - {text: units_sold, sub: float, note: Label for all three outputs}
+        - {text: in_stock_days, sub: int, note: Days the shelf had stock that week}
+        - {text: label_rule, sub: enum, note: 'How the label is used: as sold, scaled, one-sided or masked'}
+      - title: example rows
+        columns: [forecast_id, product_id, store_id, origin, horizon, features, plan, units_sold, in_stock_days, label_rule]
+        lines:
+        - cells: ['{{given.forecast_ids[0]}}', '{{given.product_ids[0]}}', '{{given.store_id}}', '{{given.origin}}', '{{given.horizons[0]}}', '{…}', '{{given.plan_text[0]}}', '{{given.units_sold[0]}}', '{{given.in_stock_days[0]}}', as sold]
+        - cells: ['{{given.forecast_ids[1]}}', '{{given.product_ids[1]}}', '{{given.store_id}}', '{{given.origin}}', '{{given.horizons[1]}}', '{…}', '{{given.plan_text[1]}}', '{{given.units_sold[1]}}', '{{given.in_stock_days[1]}}', scaled]
+        - cells: ['{{given.forecast_ids[2]}}', '{{given.product_ids[2]}}', '{{given.store_id}}', '{{given.origin}}', '{{given.horizons[2]}}', '{…}', '{{given.plan_text[2]}}', '{{given.units_sold[2]}}', '{{given.in_stock_days[2]}}', masked]
+
+- id: stock-week
+  form: row
+  title: One shelf for one week, read two ways
+  caption: One shelf that ran out, and what each label calls demand
+  reveal:
+  - {id: week, role: example, label: what happened on the shelf}
+  - {id: read, role: answer, label: what each label calls demand}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: 'stock on Monday: {{given.stock_start}}'}
+      - {text: 'in stock {{given.case_days}} of {{given.week_days}} days'}
+      - {text: 'sold: {{given.case_sold}}'}
+    - label: Sales as the label
+      reveal: read
+      cells:
+      - {text: 'demand {{given.case_sold}}', tone: bad}
+      - {text: the empty days count as no demand, tone: bad}
+    - label: Stock-aware label
+      reveal: read
+      cells:
+      - {text: 'at least {{given.case_sold}}'}
+      - {text: 'scaled to {{given.scaled_demand}}', tone: good}
+      - {text: 'capped at {{given.cap_factor}} times sales', tone: muted}
+      then: A short stockout then cannot inflate the label
+  data:
+    derive:
+    - {name: scaled_demand, formula: 'min(case_sold * week_days / case_days, cap_factor * case_sold)'}
+
+- id: costs
+  form: row
+  title: What a missing unit and a spare unit cost
+  reveal:
+  - {id: prices, role: example, label: the two costs}
+  - {id: level, role: answer, label: the share of weeks stock should cover}
+  row:
+    strips:
+    - label: One unit short
+      cells:
+      - {text: '{{shortage_cost}}', tone: bad}
+    - label: One unit left over
+      cells:
+      - {text: '{{excess_cost}}', tone: accent}
+    - label: Share of weeks the stock should cover
+      reveal: level
+      cells:
+      - {text: '{{target_quantile}}', tone: good}
+      then: Shortage over shortage plus excess, not the average
+
+- id: heads
+  form: network
+  title: What does one forecast hold?
+  caption: What the model reads, what it outputs, and which output sets the order
+  reveal:
+  - {id: inputs, role: setup, label: what the model reads}
+  - {id: outputs, role: answer, label: three outputs and the order level}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'History, product, store, calendar, plan, horizon', kind: state}
+    - {id: model, label: One global tree model, kind: step, reveal: outputs}
+    - {id: median, label: Expected units, kind: step, reveal: outputs}
+    - {id: ratio, label: Cost-ratio level, kind: step, reveal: outputs}
+    - {id: high, label: High level, kind: step, reveal: outputs}
+    - {id: totals, label: Expected units for totals, kind: end, reveal: outputs}
+    - {id: order, label: 'Order level, set at {{target_quantile}}', kind: end, tone: good, reveal: outputs}
+    - {id: risk, label: Planner risk flag, kind: end, reveal: outputs}
+    edges:
+    - {from: inputs, to: model}
+    - {from: model, to: median}
+    - {from: model, to: ratio}
+    - {from: model, to: high}
+    - {from: median, to: totals}
+    - {from: ratio, to: order}
+    - {from: high, to: risk}
+
+- id: levels
+  form: network
+  title: Forecasts at store and warehouse level
+  caption: Two levels forecast directly and then made to agree
+  reveal:
+  - {id: levels, role: setup, label: the two levels}
+  - {id: agree, role: answer, label: how they are combined}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: stores, label: 'Product by store: {{series}}', kind: state}
+    - {id: wares, label: 'Product by warehouse: {{warehouse_series}}', kind: state}
+    - {id: medians, label: Store expected units scaled to the warehouse total, kind: step, reveal: agree}
+    - {id: wlevel, label: Warehouse order level read from the warehouse model, kind: step, reveal: agree}
+    - {id: table, label: Published rows for both levels, kind: end, tone: good, reveal: agree}
+    edges:
+    - {from: stores, to: medians}
+    - {from: wares, to: medians}
+    - {from: wares, to: wlevel}
+    - {from: medians, to: table}
+    - {from: wlevel, to: table}
+
+- id: horizon
+  form: chart
+  title: One forecast date and the weeks after it
+  caption: A forecast's reach, the order lead time and a store test, in weeks
+  reveal:
+  - {id: weeks, role: answer}
+  chart:
+    x: {kind: number, label: weeks after the forecast date}
+    bands:
+    - id: cover
+      label: One forecast
+      ends: half
+      spans:
+      - {id: whole, start: '{{given.zero}}', end: '{{horizon_weeks}}', label: weeks forecast}
+    - id: orders
+      label: Orders
+      ends: half
+      spans:
+      - {id: transit, start: '{{given.zero}}', end: '{{order_lead_weeks}}', label: in transit, tone: muted}
+      - {id: open, start: '{{order_lead_weeks}}', end: '{{horizon_weeks}}', label: can still change an order, tone: good}
+    - id: store-test
+      label: A store test
+      ends: half
+      spans:
+      - {id: run, start: '{{given.zero}}', end: '{{experiment_weeks}}', label: stores follow the forecast}
+      - {id: arrive, start: '{{experiment_weeks}}', end: '{{observe_weeks}}', label: last orders arrive, tone: accent}
+
+- id: backtest
+  form: chart
+  title: Forecast dates rolled over the history
+  caption: Each date trains on the weeks before it and is scored on later weeks
+  reveal:
+  - {id: first, role: setup, label: the history and one forecast date}
+  - {id: more, role: answer, label: later dates rolled forward}
+  chart:
+    x: {kind: number, label: weeks since the history began}
+    bands:
+    - id: kept
+      label: History kept
+      ends: half
+      spans:
+      - {id: all-weeks, start: '{{given.zero}}', end: '{{history_weeks}}', label: weeks of history}
+    - id: date-a
+      label: First date
+      ends: half
+      spans:
+      - {id: a-train, start: '{{given.zero}}', end: '{{given.origin_a}}', label: trained on, tone: good}
+      - {id: a-test, start: '{{given.origin_a}}', end: '{{history_weeks}}', label: held back, tone: muted}
+    - id: date-b
+      label: Next date
+      reveal: more
+      ends: half
+      spans:
+      - {id: b-train, start: '{{given.zero}}', end: '{{given.origin_b}}', label: trained on, tone: good}
+      - {id: b-test, start: '{{given.origin_b}}', end: '{{history_weeks}}', label: held back, tone: muted}
+    - id: date-c
+      label: Latest date
+      reveal: more
+      ends: half
+      spans:
+      - {id: c-train, start: '{{given.zero}}', end: '{{given.origin_c}}', label: trained on, tone: good}
+      - {id: c-test, start: '{{given.origin_c}}', end: '{{history_weeks}}', label: held back, tone: muted}

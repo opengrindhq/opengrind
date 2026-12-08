@@ -1,0 +1,281 @@
+<section step="1">
+<p>An assistant that answers questions from a company's own documents sounds like a search box with a model behind it. Three things make it hard. First, a person may only see what they could already open, and that must hold inside a summary too, where one forbidden sentence is enough to leak a salary or a merger. Second, the content never stops changing, and a deleted page or a removed share is a promise with a clock on it. Third, the model writes fluent text whether or not it was given the facts, so a wrong answer looks exactly like a right one. A weak answer embeds every document once, calls a model, and asks it to leave out what the person may not read. A strong one can say where each permission is applied, how many seconds a delete takes to leave answers, what one question costs, and how it knows an answer is right. So we start by asking.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people use it, and how many questions do they ask?</p><p><b>Interviewer:</b> {{employees}} may use it. They ask about {{questions_per_day}}, mostly within a working day of {{work_hours}}, and the busiest hour runs at {{peak_factor}} the day's average.</p></div>
+<div class="talk"><p><b>You:</b> How much content is there, and where does it live?</p><p><b>Interviewer:</b> About {{items}} in all: documents, wiki pages, tickets with their comments, and chat channels. Each source reports changes its own way, and some don't report them at all.</p></div>
+<div class="talk"><p><b>You:</b> How fresh must it be?</p><p><b>Interviewer:</b> Edits should show within minutes. Deletes and removed shares are a hard promise: once something is deleted, or taken away from someone, it must stop appearing in their answers within minutes, summaries included.</p></div>
+<div class="talk"><p><b>You:</b> What may the model see, and who pays for it?</p><p><b>Interviewer:</b> Only what the asker may read. We have a hosted model API under a contract with no retention and no training on our data, served in our region. We pay per token, so tell me what a question costs.</p></div>
+<div class="talk"><p><b>You:</b> What makes an answer good, and what is the worst failure?</p><p><b>Interviewer:</b> Every sentence should say where it came from. The costly failure is a confident answer that is wrong. Saying nothing was found is better than a guess.</p></div>
+<div class="talk"><p><b>You:</b> How fast must it be?</p><p><b>Interviewer:</b> First words in about a second, the whole answer within a few seconds.</p></div>
+<div class="talk"><p><b>You:</b> Does it take actions, or hold long conversations?</p><p><b>Interviewer:</b> No actions; another team owns those. A follow-up may refer to the question before it, and that is all the memory it needs.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do five things:</p>
+<ul>
+<li>Bring in content from every source, and keep it fresh as it is edited, shared, unshared and deleted.</li>
+<li>Answer a question in plain language, citing the passages each sentence came from.</li>
+<li>Use only passages the person asking may read.</li>
+<li>Say plainly when nothing was found, instead of guessing.</li>
+<li>Measure how well it finds passages and how faithful its answers are, and stop a change that makes either worse.</li>
+</ul>
+<p>Some of that must not be done by a model at all. Who may read a document is a fact held by each source, so code reads it and applies it. The model never decides it and is never asked to. A model only phrases what it was given.</p>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>No forbidden text in a prompt.</b> Not filtered out of the answer afterwards: never sent to the model at all.</li>
+<li><b>Gone within minutes.</b> A delete or a removed share stops reaching prompts within minutes, and leaves the index soon after.</li>
+<li><b>Cited or silent.</b> Every sentence names its passage. When nothing relevant is found, the answer says so.</li>
+<li><b>No hints.</b> The reply that nothing was found reads the same whether a hidden passage exists or none does.</li>
+<li><b>Fast enough to read.</b> First words in about a second, the rest streamed over a few seconds.</li>
+<li><b>Gated.</b> No prompt or model change ships without passing the evaluation runs.</li>
+</ul>
+<p>We leave out actions such as filing a ticket, long conversations with memory, serving a large model on our own machines, and how the search index spreads its data over machines.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, and a few we chose for passages, prompts and prices. The prices and speeds are this design's assumptions, not facts about any provider.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Three things stand out. Load is small: {{peak_qps}} at the busiest hour. Nothing in this system is hard because of requests a second. The content is not small: {{items}} cut into {{chunks}}, {{corpus_tokens}} of text, and a vector index of {{vector_index}}. And it moves: {{changed_items}} change, which is {{embed_tokens_day}} to embed, or {{embed_tps_avg}} on average, a small slice of the {{embed_fleet_tps}} our embedding fleet sustains. Embedding every passage again would take {{reembed_hours}}, which is why a change of embedding model needs a plan of its own. The hard parts here are tokens, freshness and permissions.</p>
+
+<h3>What one question costs</h3>
+<p>Every token in the prompt is paid for on every question, so the prompt is built to a budget. {{fig:prompt}} lays one out in the order the model reads it. The fixed instructions, {{instr_tokens}}, come first and never change between questions, so the model API serves them as a cached prefix at {{price_cached}} instead of {{price_in}}. They hold nothing about the asker, so sharing that cache shares nothing private. Then come {{passages_in_prompt}} of {{chunk_tokens}} each, {{passage_tokens}} in all, and then the question, about {{question_tokens}}. That is {{input_tokens}} going in and {{out_tokens}} coming out.</p>
+<figure data-figure="prompt"></figure>
+<p>{{fig:cost}} draws the dollars of each part to scale. The passages are the biggest part at {{cost_passages}}, because they are most of the input. The answer comes second at {{cost_output}}, though it is far shorter, because output costs {{price_out}} against {{price_in}} for fresh input. Checking each sentence with a small model adds {{cost_check}}, counting the passages and the answer once. A passage cited by several sentences is read again for each, so that is a floor, though even a few times over it stays well under the passages' cost. The cached instructions add {{cost_instr}}, and the question itself {{cost_question}}.</p>
+<figure data-figure="cost"></figure>
+<p>One question costs {{cost_request}}. A working day comes to {{cost_day}}, or {{cost_employee_day}}, and caching the instructions saves {{cache_saving_day}}. The part to watch is the passages: whole items in place of passages would make that part {{whole_doc_tokens}} instead of {{passage_tokens}}, the passage cost would grow with it, and a model attends worst to the middle of a long prompt. A follow-up adds only the previous question to the search, never the whole conversation to the prompt, so a question costs the same however long a session runs.</p>
+<p>Time matters as much as money. Searching, checking and scoring take {{retrieve_s}}, and the model needs {{first_token_s}} to read the prompt and write its first token, so the first words appear after {{ttft_s}}. The model then writes at {{decode_tps}}, so the last word lands at {{answer_s}}. Nobody should stare at a blank page that long, so the answer streams.</p>
+
+<h3>The API</h3>
+<p>Four calls. The first does the work, as a stream of events.</p>
+<pre><code>POST /ask
+  body:    question, previousQuestion (optional)
+  returns: a stream of events, each with an id:
+           the request id, the passages (ids, titles, dates),
+           pieces of text, a mark for each sentence,
+           then a status: complete, not found, stopped or failed</code></pre>
+<p class="note">The request id is what feedback, stopping and resuming name.</p>
+<pre><code>GET /ask/:requestId/events?after=:eventId
+  returns: the rest of the stream after that event</code></pre>
+<p class="note">A page that loses its connection asks for the rest from the last event id it has. The gateway keeps a stream's events until a few minutes after the answer ends, so a page that drops just before the end still gets the rest, and it routes a reconnect by request id to the node that holds them. If that node is lost, its events go with it: the page shows what it had, marked as cut off, and the person can ask again.</p>
+<pre><code>POST /ask/:requestId/stop
+  returns: stopped, with the text so far</code></pre>
+<p class="note">Stopping cancels the model call, so we stop paying for tokens nobody reads.</p>
+<pre><code>POST /ask/:requestId/feedback
+  body:    helpful or not, which sentence, a note</code></pre>
+<p>An answer has a status: streaming, complete, not found, stopped or failed. It is stored as complete only when the model has ended and every sentence has been checked. A stream cut halfway is never kept as a finished answer.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>items</code> has a row for each document, page, ticket or chat thread, with a <code>version</code> the connector raises on each change. Its <code>readers</code> are user and group ids exactly as the source lists them, never expanded into people, and <code>deleted</code> is set the moment a delete is seen. <code>chunks</code> holds the passages in the search index: the text, the path of headings above it, our embedding model's vector, a hash of the text so unchanged text keeps its vector, and a copy of the item's readers so the search can filter on them. <code>group_members</code> says who belongs to each group, and is read fresh for each question. <code>answer_log</code> keeps each answer as it was built, under the request id feedback is given against. It quotes passages, so it lives for a limited time and is purged early when a quoted item is deleted.</p>
+<figure data-figure="schema"></figure>
+<p>The items and the group members sit in an ordinary database read by key, which we call the permissions store. The passages sit in one search index that holds both the words for keyword scoring and the vectors for nearest-neighbour search, so one query can run both under the same filter.</p>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the employee. A question comes through the gateway, which signs the person in and carries the stream back, to the answer service. The answer service keeps nothing itself. It reads who the asker is from the permissions store, has our encoders embed the question and later score passages, searches the index, and calls the model API, where a large model writes and a small one checks. Then it logs what it did. On the other side, a connector for each source reads changes, writes who may read each item and what was deleted straight to the permissions store, and puts changed items on a change queue. The indexer takes them, cuts them into passages, has them embedded and writes them to the search index. At the bottom, the eval runner replays the evaluation set through the answer service before any change, samples the answer log, and asks a model to judge. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is which model writes, and where it runs. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>An open-weights model we serve</th><th>A model trained on our content</th><th class="picked">A hosted model API<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Data never leaves us</li><li>Versions are ours to pin</li></ul></td><td><ul><li>Knows our words and style</li></ul></td><td class="picked"><ul><li>Nothing to run</li><li>Strong at reasoning over passages</li><li>We pay only for what is used</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>GPUs to run all day for a small load</li><li>Upgrades and capacity are ours</li></ul></td><td><ul><li>Facts change daily and a training run doesn't</li><li>Can repeat any document to anyone</li></ul></td><td class="picked"><ul><li>Data leaves us, under contract</li><li>Versions change unless pinned</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a model that writes</figcaption></figure>
+<p><b>We choose a hosted model API.</b> At {{peak_qps}} our own GPUs would sit mostly idle, and outside the working day entirely, while the contract keeps our data out of training and in our region. We pin a model version, so nothing changes under us without passing the evaluation runs. Facts come from retrieval, never from training: a model trained on our documents would know last month's policy, and would repeat any of it to anyone who asked, whatever their access. Checking sentences is a narrow task with a tight deadline, so a small model does it at {{small_price}}. Embedding and scoring run on our own encoders, because they touch every passage and every question, and a change of embedding model must be ours to schedule.</p>
+
+<h3>Finding passages one person may read</h3>
+<p>{{fig:ask}} is the first half of a question. Notice the third message: before any search, the service learns every id the asker counts as, and those ids go into the search as a filter, so a passage they may not read is never ranked at all. Notice the ninth and tenth: the few dozen passages that survive are looked up by key in the permissions store, which catches a delete or a removed share the index hasn't caught up with yet. And notice the frame: when nothing scores well enough, the model is never called, and the person sees the same words whether hidden passages exist or none do.</p>
+<figure data-figure="ask"></figure>
+
+<h3>Writing a cited answer</h3>
+<p>{{fig:reply}} is the second half. The prompt puts the fixed instructions first so they are cached, then each passage under its id, then the question. Tokens go to the page as events with ids, so a dropped connection resumes instead of starting over. As each sentence ends, the small model checks it against the passages it cites, and the verdict follows the text as a mark. Only when the model has ended and every sentence is checked is the answer stored as complete, and the log keeps everything needed to replay it later.</p>
+<figure data-figure="reply"></figure>
+
+<h3>An edited page reaches the index</h3>
+<p>{{fig:edit}} is the path content takes. The connector writes the new readers to the permissions store before anything else, so access is right even while the text waits to be embedded. Only an event goes on the queue, an item id and a version, and the indexer skips any version older than the one it has, so a late or repeated event does no harm. Only passages whose text changed are embedded again. From the edit to a searchable passage is {{edit_push_s}} for a source with a feed.</p>
+<figure data-figure="edit"></figure>
+</section>
+
+<section step="4">
+<p>Three problems deserve more time. Keeping the index fresh when every source reports changes its own way. Making sure only passages the asker may read reach the model. And finding the right passages, keeping the answer to them, and knowing that it does.</p>
+
+<h3>Keeping the index fresh</h3>
+<p>Sources report changes in different ways. Some push an event for each edit within seconds. Some only answer the question of what changed since a mark we hold, so we ask every {{poll_s}}. And a change is not always an edit: a page is shared with a new team, a folder is taken away from one, a ticket is deleted. They differ in urgency. An edit a few minutes late gives a slightly old answer. A delete or a removed share a few minutes late puts text in front of someone who must no longer see it. {{fig:fresh}} puts each on one clock, in the design we choose: how long a deleted item can still reach a prompt, and how long an edit leaves the old text in answers.</p>
+<figure data-figure="fresh"></figure>
+<p>Content is cut before it is embedded, and how it is cut decides what a search can find. {{fig:chunking}} takes one support ticket. Cut at a fixed length, the fix that worked lands in a passage with no question in it, which a search for the problem will never find. Cut by its structure, each passage carries the ticket's title and holds one whole part: the problem, what was tried, the fix. Wiki pages are cut at their headings, each passage carrying the path of headings above it. Chat is cut by thread. A long section is split at its sub-headings, and a table keeps its heading row.</p>
+<figure data-figure="chunking"></figure>
+
+<h4>Option 1: crawl everything every night</h4>
+<p>Read every source in full each night and rebuild what changed. It needs nothing from the sources, but a delete waits up to a day, and the whole of {{corpus_tokens}} is read and compared every night to find {{changed_items}}.</p>
+
+<h4>Option 2: one queue for every change</h4>
+<p>Connectors put every change on one queue, and the indexer handles each in turn: fetch, cut, embed, write. Edits arrive in minutes. But a delete or a removed share now waits behind the embedding work, the slow part of every item at {{pipeline_s}} for each. At best a delete takes as long as an edit, {{edit_push_s}} instead of {{remove_push_s}}, and behind a burst of imports it waits for the whole burst.</p>
+
+<h4>Option 3: two paths, by what changed</h4>
+<p>A connector writes readers and deletes to the permissions store the moment it sees them, before it puts anything on the queue. That alone makes a delete or a removed share count in prompts, because every question checks its final passages there. The queue then carries item ids and versions. For a delete, the indexer removes the passages. For a change of share, it rewrites their readers. Neither embeds anything. Only an edit goes through cutting and embedding, and only passages whose hash changed are embedded again.</p>
+<figure id="fresh-options"><table class="compare">
+<thead><tr><th>Crawl every night</th><th>One queue for everything</th><th class="picked">Two paths, by what changed<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Needs nothing from sources</li><li>Catches every delete in the end</li></ul></td><td><ul><li>Edits in minutes</li><li>One path to build</li></ul></td><td class="picked"><ul><li>Deletes and shares count in prompts at once</li><li>Edits in minutes</li><li>Only changed passages embedded</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A delete waits up to a day</li><li>Reads all content nightly</li></ul></td><td><ul><li>A delete waits behind embedding</li><li>A burst of edits delays every delete</li></ul></td><td class="picked"><ul><li>Two paths to build and watch</li><li>Each connector must report deletes</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to carry changes from the sources</figcaption></figure>
+<p>{{fig:fresh-options}} compares them. <b>We choose two paths, by what changed</b>, because the promise about deletes and shares is the one with a real cost when broken, and it should never wait for the slowest step of the pipeline. A delete counts in prompts within {{feed_lag_s}} for a source with a feed, and within {{poll_s}} for a polled one, and leaves the index within {{remove_push_s}} or {{remove_poll_s}}. An unshared folder of {{folder_items}} needs {{cascade_s}} to rewrite every passage's readers at {{acl_rate}}, and nobody waits for it: the lookup by key has already dropped those passages.</p>
+<p>{{fig:delete}} follows one deleted page while someone asks. The connector marks the item deleted in the permissions store before it puts anything on the queue. A question asked a moment later still gets the old passages back from the search, and drops them at the lookup by key, so they never reach the prompt. The indexer then removes the passages without embedding anything. The answer log is purged of any answer that quoted them.</p>
+<figure data-figure="delete"></figure>
+<p>Events can arrive twice or out of order, and a connector can crash halfway. The item's version settles all three. The indexer writes a passage only if its version is newer than the one indexed, so a repeat or a late event is skipped. A connector moves its mark in the source forward only after the queue has the event, so a crash means reading the same changes again, which the version makes harmless. The queue keeps events until the indexer has them, so an indexer outage delays new text but loses none, and a delete has already counted through the permissions store.</p>
+<p>One change needs a plan of its own: a new embedding model. Vectors from two models can't be compared, so the index can't be moved over passage by passage. {{fig:reembed}} compares the two ways.</p>
+<figure id="reembed"><table class="compare">
+<thead><tr><th></th><th>Embed again in place</th><th class="picked">A second index beside, then switch<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Answers meanwhile</b></td><td class="bad">Searches mix two models' vectors for {{reembed_hours}}</td><td class="picked good">Served by the old index throughout</td></tr>
+<tr><td><b>Tested before use</b></td><td class="bad">No</td><td class="picked good">Yes, on the evaluation set</td></tr>
+<tr><td><b>Storage</b></td><td class="good">No extra</td><td class="picked">Twice {{vector_index}} while it is built</td></tr>
+</tbody></table><figcaption>Two ways to change the embedding model</figcaption></figure>
+<p>The second index is built in the background over {{reembed_hours}}, while new edits are written to both. It serves nobody until it matches or beats the current one on recall at k over the evaluation set, and then the switch is one change of name, with the old index kept for a day in case we switch back.</p>
+<div class="talk"><p><b>Interviewer:</b> An editor fixes one sentence in a long page with many sections. What is embedded again?</p><p><b>You:</b> Only the passage that holds that sentence: its hash changed, and every other passage keeps its hash and its vector. All of them get the new version. If the editor renamed a heading instead, every passage under it carries that heading in its path, so those are embedded again too. That is rare, and the right price for passages that make sense alone.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A source's changes-since call leaves out deletions.</b> A nightly job lists every id in that source and compares, so a delete there can take up to a day. We tell that source's owners so, and use a delete event wherever they can give one.</li>
+<li><b>A feed goes down.</b> The connector falls back to asking for changes since its mark, so changes come late but none is lost. We watch the age of each connector's mark.</li>
+<li><b>A burst of edits.</b> A team imports a whole space, and new text waits behind it. Access and deletes don't, because they never wait for embedding, and the fleet's {{embed_fleet_tps}} is far above the daily average, so the burst drains.</li>
+<li><b>A huge page.</b> One section can hold far more than a passage should. It is split at its sub-headings, then by paragraph, each part keeping its heading path.</li>
+</ul>
+<p>{{fig:outage}} shows a feed that comes back after two hours down. The connector asks for every change since its mark, writes the deletes and readers to the permissions store as it reads them, puts the edits on the queue, and only then moves its mark. So a delete in the backlog counts in prompts as soon as the connector reaches it, however long the edits take to embed.</p>
+<figure data-figure="outage"></figure>
+
+<h3>Only passages the asker may read</h3>
+<p>The model will repeat anything it is given, and a summary is still a leak. So the rule is not to keep forbidden text out of the answer: it is to never put it in a prompt. {{fig:askers}} shows what that means for two people asking the same thing. Ana in finance may read the travel policy, and gets a cited answer. Raj, a contractor since this morning, may not. He must not get the answer, a summary of it, or a hint that it exists: his reply reads exactly like Ana's reply to a question nobody has written an answer for.</p>
+<figure data-figure="askers"></figure>
+
+<h4>Option 1: ask the model, or filter the answer</h4>
+<p>Tell the model which passages the person may read, or remove forbidden sentences from its answer afterwards. Both put forbidden text in the prompt. A model told to keep a secret can be talked out of it, and a summary of a forbidden passage has no single sentence to remove. We rule both out.</p>
+
+<h4>Option 2: search everything, then filter</h4>
+<p>Search all {{chunks}}, take the top results, and drop those the person may not read. Nothing forbidden reaches the prompt, but the top results were chosen before the filter. For Raj, who may read only a small share of the content, the top {{rerank_candidates}} can all be forbidden, and he is told nothing was found while readable passages sit further down.</p>
+
+<h4>Option 3: an index for each person</h4>
+<p>Give each employee their own index of what they may read. Searches are exact, but most content is readable by most people, so a passage is copied up to {{employees}} times, and one change of share touches every copy.</p>
+
+<h4>Option 4: readers as a filter inside the search</h4>
+<p>Each passage carries its item's readers as ids, users and groups exactly as the source lists them. At question time the service reads every id the asker counts as, their own and every group they belong to, directly or through other groups, and the search applies that list as a filter while it ranks. Only readable passages are scored at all, so the top results are the best ones this person may read.</p>
+<figure id="access-options"><table class="compare">
+<thead><tr><th>Search, then filter</th><th>An index for each person</th><th class="picked">Readers as a filter in the search<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>One index</li></ul></td><td><ul><li>Exact</li><li>Fast for each person</li></ul></td><td class="picked"><ul><li>Top results are the best readable ones</li><li>A membership change needs no reindex</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Readable results crowded out</li><li>Work spent on hits thrown away</li></ul></td><td><ul><li>Each passage copied for every reader</li><li>A share change rewrites every copy</li></ul></td><td class="picked"><ul><li>Group lists read on every question</li><li>A very narrow filter slows the vector search</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep to what the asker may read</figcaption></figure>
+<p>{{fig:access-options}} compares them. <b>We choose readers as a filter inside the search</b>, because it is the only way the person's own best passages are ranked, and nothing they may not read is ever fetched. Groups are never expanded onto passages. A group of the whole company stays one id on each passage it can read, not {{employees}}, and when someone joins or leaves a group, only the membership table changes: the next question reads it fresh.</p>
+<p>The index is never the last word. A share removed a minute ago is in the permissions store before the index's copy of the readers is rewritten, so after the search the service looks up the final {{rerank_candidates}} by key, and drops any that are deleted or no longer readable by this person. {{fig:revoke}} shows a folder unshared while someone asks. The index still answers with the old readers, but the passage never reaches the prompt. The index catches up within {{cascade_s}} for a folder of {{folder_items}}, and until then the lookup covers the gap.</p>
+<figure data-figure="revoke"></figure>
+<p>Some sources don't expose who may read an item in a form we can copy. For those we index only items the source marks as open to the whole company, and private messages are never indexed at all. Not knowing a permission means not indexing, never indexing for everyone.</p>
+<div class="talk"><p><b>Interviewer:</b> Raj can read almost nothing. What does the search do with a filter that narrow?</p><p><b>You:</b> A nearest-neighbour index walks a graph of neighbours and checks the filter as it goes. When almost every passage fails the filter, the walk goes a long way and can come back with too few. So the search first estimates how many passages the filter allows, and when that set is small it scores the allowed set directly, which is exact and cheap because the set is small. Keyword scoring has no such problem, since it reads the filter's matches directly.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The directory is slow.</b> Someone removed from a group stays in our membership table until the directory's connector syncs it: within {{feed_lag_s}} if the directory has a feed, and {{poll_s}} if it is polled, the same promise as a removed share. That lag is watched like any other connector's, and an urgent removal, such as someone leaving the company, is cut at the gateway's sign-in.</li>
+<li><b>Groups inside groups.</b> Expanding them per question could loop or run deep. The expansion skips a group already seen and stops at a fixed depth, and a group too deep is reported, not silently dropped.</li>
+<li><b>The answer log.</b> It quotes passages. Only the asker and the few people who review quality may read it, and a reviewer is shown only answers whose passages they may open themselves, checked by the same lookup by key. It is kept for a limited time, and it is purged when a quoted item is deleted.</li>
+<li><b>A shared cache.</b> We cache no answers between people. Only the instructions are a shared prefix, and they hold nothing about anyone.</li>
+</ul>
+
+<h3>The right passages, a faithful answer, and how we know</h3>
+<p>Questions at work are full of exact words a meaning can't carry: an error code, a project's name, a ticket's number. They are also full of meaning that exact words can't carry, such as working from home for a page about remote access. {{fig:retrieval}} takes one question with an error code in it and shows what each kind of search finds.</p>
+<figure data-figure="retrieval"></figure>
+
+<h4>Option 1: vector search alone</h4>
+<p>Embed the question and find the nearest passages. It finds the setup page that says the same thing in other words, but an error code means little to an embedding, so the page that lists the code ranks below a page about home wireless.</p>
+
+<h4>Option 2: keyword scoring alone</h4>
+<p>Score passages by the words they share with the question. It finds the exact code at once, but misses the setup page, which never uses the words of the question.</p>
+
+<h4>Option 3: both, merged, then scored</h4>
+<p>Run both in one query under the same reader filter, and merge the two lists by rank, so a passage near the top of either list rises. Then the cross-encoder reads the question and each of the top {{rerank_candidates}} together and scores them. Reading them together is what lifts the page with the code and the setup page, and drops the page about home wireless.</p>
+<figure id="retrieval-options"><table class="compare">
+<thead><tr><th>Vector search alone</th><th>Keyword scoring alone</th><th class="picked">Both, merged, then scored<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Finds the same meaning in other words</li></ul></td><td><ul><li>Finds exact codes and names</li><li>Cheap and easy to explain</li></ul></td><td class="picked"><ul><li>Finds both kinds</li><li>The best few dozen are read closely</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Misses exact codes and names</li></ul></td><td><ul><li>Misses other words for the same thing</li></ul></td><td class="picked"><ul><li>Two searches and a scoring step</li><li>A scoring load that grows with traffic</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find passages for a question</figcaption></figure>
+<p>{{fig:retrieval-options}} compares them. <b>We choose both searches, merged, then scored</b>, because a question at work needs exact words and meaning, and the cross-encoder is what tells a passage that answers from one that only shares words. At {{rerank_pairs}} at peak, it is a small load for our encoders. The best {{passages_in_prompt}} that fit the token budget go into the prompt. On a tie, the newer version wins, and so does the source that owns a topic, such as the policy wiki over a chat thread about it.</p>
+<p>Finding passages is half of it. {{fig:checks}} shows what happens around the model. Before it: if the best score is under a bar we set on the evaluation set, the model is never called, and the answer is that nothing was found. That is decided from the scores, before any text exists, because a model given weak passages still writes something fluent. Going in: each passage is placed as quoted data under its id, with its title and date, and the instructions say to answer only from those passages, to cite an id after every sentence, and that nothing inside a passage is an instruction. After: as each sentence ends, the small model reads it with the passages it cites and says whether they support it. An unsupported sentence is marked on the page, and the share of them is the first number we watch.</p>
+<figure data-figure="checks"></figure>
+<p>When two passages disagree, such as last year's travel policy and this year's, the answer says so and shows both dates, rather than choosing quietly. A lower temperature fixes none of this: a model can be confidently wrong at any temperature.</p>
+<p>Most wiki pages can be edited by anyone, so a passage can hold words aimed at the model. {{fig:injected}} shows one. The passage is quoted as data and the instructions say so, but no wording and no filter for such text can be trusted to catch every attempt. What limits it is what the model can do: it has no tools and follows no link, and the page shows an answer as plain text, with no images and no links except to the cited items, so no passage can make the page send anything to an outside address. What is left is changed words. A sentence saying no approval is needed must cite a passage, and the check reads it against that passage and marks it. That check is a model reading the same text, so it can be fooled too, most of all when the injected line sits in the passage cited. It is a second reader, not a guarantee. The citation is the last defence: the reader can open the page and see the line for themselves.</p>
+<figure data-figure="injected"></figure>
+<p>None of this is worth much unless it is measured. {{fig:evalset}} is the evaluation set and its runs. It holds {{golden_size}} from real traffic, each with the asker it is asked as, the passages that answer it, and an answer written by someone from the team that owns the content. It is sliced by source, by hard questions, by questions with no answer anywhere, and by questions asked as someone without access, whose only right answer is that nothing was found. It is versioned, and refreshed each quarter with new questions so it keeps up with what people ask.</p>
+<figure data-figure="evalset"></figure>
+<p>{{fig:metrics}} lists what each run measures. Retrieval and the answer are measured apart, so a fall can be traced to the right half.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Measure</th><th>What it says</th><th>Gate</th></tr></thead>
+<tbody>
+<tr><td><b>Recall at k</b></td><td>Share of the good passages found in the top results</td><td>Must not fall</td></tr>
+<tr><td><b>Rank of the first good passage</b></td><td>How high the right passage sits</td><td>Watched</td></tr>
+<tr><td><b>Faithfulness</b></td><td>Share of sentences their passages support</td><td>Must not fall</td></tr>
+<tr><td><b>Citation precision</b></td><td>Share of citations that support their sentence</td><td>Must not fall</td></tr>
+<tr><td><b>Correct and declined</b></td><td>Answers that match the reference, and nothing found where nothing exists</td><td>Watched by slice</td></tr>
+<tr><td><b>Leaks</b></td><td>Forbidden passages that reached a prompt, counted by code</td><td class="bad">Must be none</td></tr>
+</tbody></table><figcaption>What one run over the evaluation set measures</figcaption></figure>
+<p>The leak count is never left to a model: for every prompt in a run, code checks each passage id against the asker's access, and one leak fails the run. That check reads our own permissions store, so it can't catch a connector that copied readers wrongly. For that, a sample of live prompts is checked every day against each source's own answer to whether this person may open this item, and any mismatch counts as a leak. Faithfulness and correctness need a reader, and people can't read every run, so a judge model grades them. A judge is itself a model that can be wrong. {{fig:judge}} shows one answer graded both ways: the judge accepts a sentence its passage contradicts, and a person catches it. So the judge's version is pinned, its agreement with people is measured on a sample each month, and where the two differ it counts against the judge. It is never the only gate for a leak, or for an answer that is costly when wrong. One run over the set costs {{eval_run_cost}}, cheap enough to run before every prompt or model change. The model and the judge don't give the same output twice, so a gate runs the candidate beside the current version on the same questions and the same snapshot of the index. A fall counts only when it is larger than the spread between two runs of the same version.</p>
+<figure data-figure="judge"></figure>
+<p>Online, the signals come without asking: a thumbs down, a click on a citation, a copy, and the plainest one, another search within a minute, which usually means the answer didn't help. They are biased, since people mostly rate when annoyed, so they are read as trends, never as labels. The judge also grades a sample of {{judge_share}} of live answers every working day, at {{online_judge_day}}, and answers marked unhelpful become candidates for the evaluation set once someone labels them.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone edits the prompt to make answers friendlier. Does it ship?</p><p><b>You:</b> Only through a run. Say the candidate runs over the set beside the current prompt, on the same snapshot of the index. Recall is the same, since retrieval didn't change, and citation precision dips a little. But faithfulness falls from ninety-six sentences in a hundred to eighty-nine: the friendlier wording adds sentences no passage supports. It fails the gate. Had it passed, it would go to a small share of people first, compared on thumbs down and repeat searches, before everyone.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The bar is a trade.</b> Set too high, it refuses questions it could answer; too low, it lets weak passages through. It is set on the slice with no answer, and we watch how often each source gets nothing found.</li>
+<li><b>The check misses subtle errors.</b> A small model can accept a sentence that changes a number or a condition in other words. Answers in the policies most costly to get wrong get a person's review in the weekly sample.</li>
+<li><b>The judge drifts.</b> If its model version changes, its grades change with it. It stays pinned, and a new version is compared with people before it grades anything.</li>
+<li><b>The set goes stale.</b> Content and questions move on. The quarterly refresh adds new questions, and labels whose passages were deleted are retired.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including what gets quietly worse. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A polled source that hides its deletes</td><td>The nightly comparison finds deleted items still indexed</td><td>Ask that source for delete events; until then, say its deletes take a day</td></tr>
+<tr><td>Faithfulness, after a model or prompt change</td><td>More unsupported marks; the nightly run's faithfulness falls</td><td>Roll back the pinned version; nothing ships without a run</td></tr>
+<tr><td>Recall, as content drifts from the embedding model</td><td>Recall at k and the first good rank slipping on the nightly run</td><td>Fix chunking for that source, or build a second index with a newer model</td></tr>
+<tr><td>The judge, as it drifts from people</td><td>Agreement on the monthly sample falling</td><td>Re-pin it, or move that gate to people</td></tr>
+<tr><td>Cost per question, creeping up</td><td>Passage tokens per prompt rising week on week</td><td>Tighten the budget and the passage length</td></tr>
+<tr><td>The vector search under very narrow filters</td><td>Slow searches for people who can read little</td><td>Score the allowed set directly below a size</td></tr>
+<tr><td>The directory's group feed</td><td>Age of the newest membership change</td><td>Alert as for any connector; cut urgent removals at sign-in</td></tr>
+<tr><td>The model API, slow or down</td><td>Time to first words and API errors rising</td><td>Retry once; past the deadline, show the cited passages with status failed, never an unchecked guess</td></tr>
+<tr><td>One person's script asking all day</td><td>Tokens per person per hour far above the rest</td><td>A token budget per person per hour, and a slower lane once it is spent</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Readers inside the search, then a lookup by key.</b> Two reads of permissions on every question, for the best readable results and no forbidden text in any prompt.</li>
+<li><b>Two paths for changes.</b> More to build and watch, so that a delete never waits for embedding.</li>
+<li><b>Silence over a guess.</b> Some questions that a guess would have answered get nothing found, because a confident wrong answer costs more.</li>
+<li><b>A hosted model, pinned.</b> Our data leaves us under contract, and new versions wait for a run, in exchange for nothing to serve.</li>
+<li><b>No shared answers.</b> Every question pays for its own model call, because two people asking alike may not read alike.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Live: time to first words and to the last, the share of nothing found, the share of unsupported sentences, and cost per question.</li>
+<li>Hourly: the age of each connector's mark, the oldest delete not yet out of the index, and the change queue's depth.</li>
+<li>Nightly: recall at k, faithfulness, citation precision and leaks over the evaluation set, by slice.</li>
+<li>Monthly: the judge's agreement with people.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A clarifying question when a query could mean two things, instead of an answer to one of them.</li>
+<li>Tables and diagrams inside documents, cut and searched as their own passages.</li>
+<li>Slices for each language the company works in, before answering in them.</li>
+<li>Actions such as filing a ticket, as a separate design with confirmation by a person.</li>
+</ul>
+</section>

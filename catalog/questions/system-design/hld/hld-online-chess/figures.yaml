@@ -1,0 +1,498 @@
+format: 1
+
+given:
+  game_a: g-5521
+  game_b: g-5522
+  players: [p-204, p-871]
+  ratings: [1612, 1588]
+  seqs: [1, 2, 3]
+  seq_now: 13
+  seq_early: 15
+  log_to: 12
+  epochs: [2, 1]
+  results: ['1-0', '0-1']
+  ended: ['2026-11-05 09:29:12', '2026-11-05 09:31:55']
+  deadlines: ['2026-11-05 09:24:03', '2026-11-05 09:24:31', '2026-11-05 09:24:58']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one move from the player to its log}
+  - {id: data, role: answer, label: what the log keeps}
+  - {id: matching, role: answer, label: pairing players and finding the server}
+  - {id: order, role: answer, label: where each move sits in the game}
+  - {id: handover, role: answer, label: handing a game to a new server}
+  - {id: clocks, role: answer, label: clocks kept as times}
+  - {id: results, role: answer, label: recording a finished game once}
+  - {id: spectators, role: answer, label: watchers kept off the game server}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Player app, kind: client, layer: 0, note: the player's board}
+    - {id: gateway, label: Connection gateway, kind: edge, layer: 1, note: holds the players' lines, hover: 'Holds the sockets and runs no game logic.'}
+    - {id: matcher, label: Matchmaker, kind: service, lane: write, layer: 2, note: pairs players by rating, reveal: matching}
+    - {id: game, label: Game server, kind: service, lane: write, layer: 2, note: runs each game it owns, hover: 'Runs each live game it owns: rules, order and clock.'}
+    - {id: router, label: Game directory, kind: cache, layer: 3, note: knows where games run, reveal: matching, hover: 'Says which server runs which game, and for how long.'}
+    - id: movelog
+      label: Move log
+      kind: database
+      layer: 3
+      note: every move, in order
+      hover: 'One append-only log for each game, confirmed by two copies before a player is answered.'
+      compartments:
+      - title: each game
+        lines:
+        - {text: 'game → its players and its server', reveal: data}
+        - {text: a number that grows on each hand-over, reveal: handover}
+      - title: each move
+        lines:
+        - {text: the move and who played it, reveal: data}
+        - {text: its place in the game, reveal: order}
+        - {text: time left and when the side to move runs out, reveal: clocks}
+    - {id: relay, label: Spectator relay, kind: service, lane: read, layer: 3, note: passes moves to watchers, reveal: spectators}
+    - {id: resultq, label: Result queue, kind: queue, layer: 3, note: results waiting, reveal: results}
+    - {id: resultw, label: Result writer, kind: worker, lane: write, layer: 4, note: records each result once, reveal: results}
+    - {id: archive, label: Game archive, kind: storage, layer: 5, note: every finished game, reveal: results}
+    - id: ratings
+      label: Rating store
+      kind: database
+      layer: 5
+      note: "each player's rating"
+      reveal: results
+      compartments:
+      - title: each player
+        lines:
+        - {text: 'player → rating', reveal: results}
+        - {text: the last game that changed it, reveal: results}
+      - title: each finished game
+        lines:
+        - {text: 'one result, never a second', reveal: results}
+    edges:
+    - {from: client, to: gateway, label: keeps a line open}
+    - {from: gateway, to: matcher, label: asks for a game, reveal: matching}
+    - {from: gateway, to: game, label: passes the move on}
+    - {from: gateway, to: router, label: asks who runs the game, reveal: matching}
+    - {from: matcher, to: router, label: "records the game's server", reveal: matching}
+    - {from: game, to: router, label: keeps hold of its games, reveal: handover}
+    - {from: game, to: movelog, label: writes the move down}
+    - {from: game, to: relay, label: sends each move, async: true, reveal: spectators}
+    - {from: game, to: resultq, label: hands on the result, async: true, reveal: results}
+    - {from: resultq, to: resultw, label: passes results on, reveal: results}
+    - {from: resultw, to: archive, label: stores the whole game, reveal: results}
+    - {from: resultw, to: ratings, label: records result and ratings, reveal: results}
+
+- id: load-rates
+  form: chart
+  title: Rates at peak, to scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Games started per second, value: '{{peak_games_s}}'}
+      - {label: Rating updates per second, value: '{{rating_writes_s}}'}
+      - {label: Messages to watchers of one game, value: '{{fanout_s}}', tone: accent}
+      - {label: Moves per second, value: '{{peak_moves_s}}', tone: bad}
+
+- id: load-counts
+  form: chart
+  title: Games and players at once, to scale
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Players waiting for a match, value: '{{match_pool}}', tone: accent}
+      - {label: Games running at peak, value: '{{peak_live}}'}
+      - {label: Open connections at peak, value: '{{connections}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'Games, moves, ratings and results, with example rows'
+  reveal:
+  - {id: games, role: answer, label: one row for each game}
+  - {id: moves, role: answer, label: the moves of a game}
+  - {id: ratings, role: answer, label: each player's rating}
+  - {id: results, role: answer, label: one row for each finished game}
+  - {id: epoch, role: answer, label: who owns a game now}
+  - {id: clock, role: answer, label: the clocks kept with each move}
+  network:
+    style: tables
+    nodes:
+    - id: games
+      label: games
+      note: 'One row when a game starts, naming the server that runs it.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: game_id, sub: text, badge: pk, note: Made by the matchmaker}
+        - {text: white, sub: text, note: The player with the white pieces}
+        - {text: black, sub: text, note: The player with the black pieces}
+        - {text: started_at, sub: time, note: When the game began}
+        - {text: owner, sub: text, note: 'The game server that runs it now'}
+        - {text: owner_epoch, sub: int, note: 'Goes up each time a new server takes the game', reveal: epoch}
+      - title: example rows
+        reveal: epoch
+        columns: [game_id, white, black, owner_epoch]
+        lines:
+        - cells: ['{{given.game_a}}', '{{given.players[0]}}', '{{given.players[1]}}', '{{given.epochs[0]}}']
+        - cells: ['{{given.game_b}}', '{{given.players[1]}}', '{{given.players[0]}}', '{{given.epochs[1]}}']
+    - id: moves
+      label: moves
+      note: 'Append only. One row for each accepted move.'
+      reveal: moves
+      compartments:
+      - title: columns
+        lines:
+        - {text: game_id, sub: text, badge: pk, ref: games.game_id, note: The game}
+        - {text: seq, sub: int, badge: pk, note: 'Its place in the game, counted from one'}
+        - {text: mover, sub: text, note: Who played it}
+        - {text: move, sub: text, note: The move itself}
+        - {text: clock_deadline, sub: time, note: 'When the side to move runs out, set as this move is accepted', reveal: clock}
+        - {text: mover_left, sub: interval, note: 'Time the mover had left, fixed while their clock is stopped', reveal: clock}
+      - title: example rows
+        reveal: clock
+        columns: [game_id, seq, mover, move, clock_deadline]
+        lines:
+        - cells: ['{{given.game_a}}', '{{given.seqs[0]}}', '{{given.players[0]}}', e2e4, '{{given.deadlines[0]}}']
+        - cells: ['{{given.game_a}}', '{{given.seqs[1]}}', '{{given.players[1]}}', e7e5, '{{given.deadlines[1]}}']
+        - cells: ['{{given.game_a}}', '{{given.seqs[2]}}', '{{given.players[0]}}', g1f3, '{{given.deadlines[2]}}']
+    - id: ratings
+      label: ratings
+      note: Changed only by the result writer.
+      reveal: ratings
+      compartments:
+      - title: columns
+        lines:
+        - {text: player_id, sub: text, badge: pk, note: The player}
+        - {text: rating, sub: int, note: The current rating}
+        - {text: last_game, sub: text, note: The last game that changed it}
+      - title: example rows
+        columns: [player_id, rating, last_game]
+        lines:
+        - cells: ['{{given.players[0]}}', '{{given.ratings[0]}}', '{{given.game_a}}']
+        - cells: ['{{given.players[1]}}', '{{given.ratings[1]}}', '{{given.game_a}}']
+    - id: results
+      label: results
+      note: 'One row for each finished game, never changed after.'
+      reveal: results
+      compartments:
+      - title: columns
+        lines:
+        - {text: game_id, sub: text, badge: unique, note: 'One result for each game, so a repeat is refused'}
+        - {text: result, sub: text, note: Who won or a draw}
+        - {text: reason, sub: text, note: 'Checkmate, time or abandonment'}
+        - {text: ended_at, sub: time, note: When the game ended}
+      - title: example rows
+        columns: [game_id, result, reason, ended_at]
+        lines:
+        - cells: ['{{given.game_a}}', '{{given.results[0]}}', checkmate, '{{given.ended[0]}}']
+        - cells: ['{{given.game_b}}', '{{given.results[1]}}', abandonment, '{{given.ended[1]}}']
+
+- id: find
+  form: sequence
+  title: Finding a game
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: matcher, of: diagram}
+    - {id: router, of: diagram}
+    - {id: game, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: find a game, detail: 'The player asks for a game with a time control.'}
+    - {from: gateway, to: matcher, label: pass on, detail: 'The gateway passes the search on to the matchmaker.'}
+    - {from: matcher, label: '{{given.ratings[0]}} meets {{given.ratings[1]}}', detail: 'The matchmaker looks for a waiting player of similar rating. The window starts tight and widens the longer a search waits.'}
+    - {from: matcher, to: router, label: 'home of {{given.game_a}}', detail: 'It picks a game server with room and records that server as the game''s home.'}
+    - {from: router, to: matcher, label: recorded, reply: true, detail: 'The directory confirms which server runs the new game.'}
+    - {from: matcher, to: gateway, label: you are white, reply: true, detail: 'Both players are told their opponent, their colour and the game id.'}
+    - {from: gateway, to: client, label: you are white, reply: true, detail: 'The app shows the board.'}
+    - {from: client, to: gateway, label: 'open {{given.game_a}}', detail: 'Each player opens the game over their socket.'}
+    - {from: gateway, to: game, label: join the game, detail: 'The gateway links both sockets to the game server that runs it.'}
+
+- id: play
+  form: sequence
+  title: Playing one move
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: game, of: diagram}
+    - {id: movelog, of: diagram}
+    - {id: relay, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'move {{given.seq_now}}', detail: 'The app sends the game id, the move and its place in the game.'}
+    - {from: gateway, to: router, label: who runs it, detail: 'The gateway asks the directory which server runs this game.'}
+    - {from: router, to: gateway, label: that server, reply: true, detail: 'The directory names the server.'}
+    - {from: gateway, to: game, label: pass on, detail: 'The gateway passes the move to that server.'}
+    - {from: game, label: is it fine, detail: 'The server checks it is this player''s turn, the move is legal and the clock has time left.'}
+    - {from: game, to: movelog, label: 'write down {{given.seq_now}}', detail: 'The move is added to the game''s log, and only if it is the next one.'}
+    - {from: movelog, to: game, label: saved, reply: true, detail: 'The log confirms the write.'}
+    - {from: game, to: gateway, label: played, reply: true, detail: 'The server answers the mover and sends the move to the opponent.'}
+    - {from: gateway, to: client, label: played, reply: true, detail: 'The mover''s app shows the move as played.'}
+    - {from: game, to: relay, label: 'move {{given.seq_now}}', async: true, detail: 'The server hands the move to the relay for watchers and does not wait.'}
+
+- id: finish
+  form: sequence
+  title: Finishing a game
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: game, of: diagram}
+    - {id: movelog, of: diagram}
+    - {id: resultq, of: diagram}
+    - {id: resultw, of: diagram}
+    - {id: ratings, of: diagram}
+    frames:
+    - {id: if-delivered-twice, label: if it comes twice}
+    messages:
+    - {from: game, label: checkmate, detail: 'The server sees checkmate, a flag fall or an abandonment and decides the result.'}
+    - {from: game, to: movelog, label: 'move, {{given.results[0]}}', detail: 'The result is written in the same append as the final move, so a crash cannot separate them.'}
+    - {from: movelog, to: game, label: saved, reply: true, detail: 'The log confirms the write.'}
+    - {from: game, to: resultq, label: 'ended', async: true, detail: 'A result entry goes on the queue with the game id.'}
+    - {from: resultq, to: resultw, label: pass on, detail: 'The queue hands the entry to the result writer.'}
+    - {from: resultw, label: archive the game, detail: 'It puts the full game in the archive under its game id, which a repeat only writes again.'}
+    - {from: resultw, label: record once, detail: 'The writer inserts the result row. The game id is unique, so a second insert is refused.'}
+    - {from: resultw, to: ratings, label: both ratings, detail: 'In the same transaction both ratings are updated, so the result and the ratings can never disagree.'}
+    - {from: resultq, to: resultw, label: again, frame: if-delivered-twice, detail: 'Queues deliver at least once, so the entry can come again.'}
+    - {from: resultw, label: there already, frame: if-delivered-twice, detail: 'The writer finds the row and stops. Nothing is changed twice.'}
+
+- id: retry
+  form: sequence
+  title: A move whose reply is lost
+  reveal:
+  - {id: first, role: setup, label: a move is accepted and the reply is lost}
+  - {id: again, role: answer, label: the app sends it again}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: game, of: diagram}
+    - {id: movelog, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'move {{given.seq_now}}'}
+    - {from: gateway, to: game, label: pass on}
+    - {from: game, to: movelog, label: 'write down {{given.seq_now}}'}
+    - {from: movelog, to: game, label: saved, reply: true}
+    - {from: game, to: gateway, label: played, reply: true, lost: true}
+    - {from: client, to: gateway, label: 'move {{given.seq_now}} again', reveal: again}
+    - {from: gateway, to: game, label: pass on, reveal: again}
+    - {from: game, label: 'already has {{given.seq_now}}', reveal: again}
+    - {from: game, to: gateway, label: the earlier answer, reply: true, reveal: again}
+    - {from: gateway, to: client, label: played, reply: true, reveal: again}
+
+- id: dupes
+  form: row
+  title: Three requests reach one game
+  reveal:
+  - {id: arrive, role: example, label: what reaches the server}
+  - {id: kept, role: answer, label: what the log does with each}
+  row:
+    strips:
+    - label: The log so far
+      cells:
+      - {text: '{{given.log_to}}', sub: its last entry}
+    - label: What arrives
+      cells:
+      - {text: '{{given.seq_now}}', sub: first try}
+      - {text: '{{given.seq_now}}', sub: a retry}
+      - {text: '{{given.seq_early}}', sub: sent too early}
+    - label: What the log does
+      reveal: kept
+      cells:
+      - {text: appended, tone: good}
+      - {text: same answer again, sub: nothing appended, tone: muted}
+      - {text: refused, sub: there is a gap, tone: bad}
+
+- id: takeover
+  form: network
+  title: A game server stops answering
+  reveal:
+  - {id: crash, role: setup, label: a server that stops answering}
+  - {id: recover, role: answer, label: a new server takes the game}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: dead, label: Server stops answering, kind: state}
+    - {id: pick, label: Directory names a new server, reveal: recover}
+    - {id: claim, label: New server claims the game with a higher owner epoch, reveal: recover}
+    - {id: replay, label: 'Replays the log, {{replay_moves}} for its games', reveal: recover}
+    - {id: live, label: Players reconnect and play on, kind: end, tone: good, reveal: recover}
+    - {id: stale, label: 'Old server wakes, its append is refused', kind: end, tone: bad, reveal: recover}
+    edges:
+    - {from: dead, to: pick}
+    - {from: pick, to: claim}
+    - {from: claim, to: replay}
+    - {from: replay, to: live}
+    - {from: claim, to: stale, label: if it comes back}
+
+- id: lag
+  form: row
+  title: A player on a poor line
+  reveal:
+  - {id: case, role: example, label: the player and the line}
+  - {id: full, role: answer, label: charging the whole round trip}
+  - {id: capped, role: answer, label: forgiving lag up to a cap}
+  row:
+    strips:
+    - label: One player
+      cells:
+      - {text: '{{rtt_ms}}', sub: round trip}
+      - {text: '{{moves_per_player}}', sub: each plays}
+      - {text: '{{base_s}}', sub: on the clock to start}
+    - label: Charging the whole round trip
+      reveal: full
+      cells:
+      - {text: '{{lag_full_s}}', sub: lost over the game, tone: bad}
+      - {text: '{{lag_full_share}}', sub: of the starting time}
+    - label: Forgiving lag up to a cap
+      reveal: capped
+      cells:
+      - {text: '{{lag_charged_s}}', sub: lost over the game, tone: good}
+      - {text: '{{lag_gain_s}}', sub: most a cheat could gain, tone: accent}
+
+- id: clock
+  form: network
+  title: Whose clock runs between two moves
+  reveal:
+  - {id: turn, role: setup, label: the side to move}
+  - {id: handoff, role: answer, label: stopping and starting the clocks}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: run, label: 'Side to move, clock running', kind: state}
+    - {id: stop, label: 'Move accepted, this clock stops', reveal: handoff}
+    - {id: start, label: 'Opponent''s clock starts; measured lag comes off their next move', reveal: handoff}
+    - {id: flag, label: Time runs out, kind: end, tone: bad, reveal: handoff}
+    edges:
+    - {from: run, to: stop, label: move arrives}
+    - {from: stop, to: start}
+    - {from: run, to: flag, label: no move in time}
+
+- id: away
+  form: network
+  title: A player whose connection drops
+  reveal:
+  - {id: drop, role: setup, label: 'a player who is connected, then not'}
+  - {id: end, role: answer, label: how it ends}
+  network:
+    style: states
+    nodes:
+    - {id: here, label: Connected, kind: state, start: true}
+    - {id: gone, label: Dropped, kind: state}
+    - {id: lost, label: Abandoned, kind: end, tone: bad, reveal: end}
+    edges:
+    - {from: here, to: gone, label: drops}
+    - {from: gone, to: here, label: returns, reveal: end}
+    - {from: gone, to: lost, label: time ends, reveal: end}
+
+- id: reconnect
+  form: sequence
+  title: A player's line drops and comes back
+  reveal:
+  - {id: drop, role: setup, label: a line drops in the middle of a turn}
+  - {id: back, role: answer, label: the player comes back}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: game, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: line drops, lost: true, detail: 'The phone loses signal, or the gateway holding its line fails.'}
+    - {from: game, label: clock keeps running, detail: 'The clock of {{given.players[0]}} runs on, so pulling a cable never pauses a losing game. After {{abandon_s}} without a return the game is lost.'}
+    - {from: client, to: gateway, label: connect again, reveal: back, detail: 'After a short random wait, so the players of a failed gateway do not all return at once. Any gateway can take the line.'}
+    - {from: gateway, to: router, label: 'who runs {{given.game_a}}?', reveal: back, detail: 'The gateway asks the directory, as for any move.'}
+    - {from: router, to: gateway, label: that server, reply: true, reveal: back, detail: 'The game has not moved.'}
+    - {from: gateway, to: game, label: 'rejoin {{given.game_a}}', reveal: back, detail: 'The gateway links the line to the game again.'}
+    - {from: game, to: gateway, label: 'moves to {{given.log_to}}, the time left', reply: true, reveal: back, detail: 'The server sends the moves so far and the stored time the player runs out.'}
+    - {from: gateway, to: client, label: the board as it is, reply: true, reveal: back, detail: 'The player lost only the time that passed, and gained none.'}
+
+- id: deadline
+  form: row
+  title: A server restarts in the middle of a game
+  reveal:
+  - {id: case, role: example, label: a game in play and a restart}
+  - {id: counter, role: answer, label: the clock as a counter in memory}
+  - {id: stored, role: answer, label: the clock as a time kept in the log}
+  row:
+    strips:
+    - label: The case
+      cells:
+      - {text: a game in play}
+      - {text: its server restarts}
+    - label: A counter in memory
+      reveal: counter
+      cells:
+      - {text: memory is lost}
+      - {text: 'freezes, or resets to {{base_s}}', tone: bad}
+    - label: A time kept in the log
+      reveal: stored
+      cells:
+      - {text: read back from the log}
+      - {text: time left is right, tone: good}
+
+- id: result-twice
+  form: sequence
+  title: A result that is delivered twice
+  reveal:
+  - {id: first, role: setup, label: a result is delivered and not acknowledged}
+  - {id: again, role: answer, label: the same result comes again}
+  sequence:
+    actors:
+    - {id: resultq, of: diagram}
+    - {id: resultw, of: diagram}
+    - {id: ratings, of: diagram}
+    messages:
+    - {from: resultq, to: resultw, label: 'result {{given.game_a}}'}
+    - {from: resultw, to: ratings, label: 'record {{given.results[0]}}, both ratings'}
+    - {from: ratings, to: resultw, label: saved, reply: true}
+    - {from: resultw, to: resultq, label: done, reply: true, lost: true}
+    - {from: resultq, to: resultw, label: 'result {{given.game_a}} again', reveal: again}
+    - {from: resultw, to: ratings, label: 'record {{given.results[0]}}', reveal: again}
+    - {from: ratings, to: resultw, label: already there, reply: true, reveal: again}
+    - {from: resultw, to: resultq, label: done, reply: true, reveal: again}
+
+- id: watch
+  form: network
+  title: One game, very many watchers
+  reveal:
+  - {id: one, role: setup, label: one game and its relay}
+  - {id: copies, role: answer, label: copies of the relay for the crowd}
+  - {id: copydies, role: answer, label: a copy dies}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: game, of: diagram}
+    - {id: relay, of: diagram}
+    - {id: copies, label: Relay copies, kind: service, reveal: copies}
+    - {id: watchers, label: Watchers, kind: client, reveal: copies}
+    - {id: rejoin, label: 'A copy dies: its watchers join the others after a random wait and get the game so far', kind: end, tone: good, reveal: copydies}
+    edges:
+    - {from: game, to: relay, label: one copy of each move}
+    - {from: relay, to: copies, reveal: copies}
+    - {from: copies, to: watchers, label: '{{fanout_s}}', reveal: copies}
+    - {from: copies, to: rejoin, label: if one dies, reveal: copydies}

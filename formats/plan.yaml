@@ -1,0 +1,199 @@
+# What the app may rely on from the paid plan's server. The paid plan's server is not part of this repo; this file is the
+# whole of it the app sees, and the Mac app is built against it. The payment company's events go to a route this file doesn't list.
+openapi: 3.1.0
+info:
+  title: OpenGrind plan
+  version: "1"
+  description: >
+    Rules for every client. Send OpenGrind-Client on each call, as with the API. The session is the one the API gave
+    at sign-in: either sign-in works. Ignore response fields you don't know. The app is never told an amount of money,
+    tokens or allowance; use is a whole percentage. The plan sells two things: a monthly subscription and a one-time
+    pack that lasts a few months. Packs stack, each with its own end date. A subscriber's month is used first and packs
+    only after it, the pack ending soonest first; someone with no subscription can use packs alone. After a 401, ask
+    the person to sign in again: it comes for an expired session and for an account that no longer exists. A 403
+    forbidden means the plan isn't available to this account: say so, offer the person's own key, and don't retry.
+    After a 402, from error.code: no_plan means no subscription is active and no pack has use left; used_up means the
+    month and every pack are used up. Offer a pack, the person's own key, or the reset. After a 409 wrong_model, ask for
+    the plan again before the next call. After a 429, wait for Retry-After: daily_limit until 00:00 UTC; rate_limited
+    (Retry-After 30) while one of the account's calls, a report, is near the limit, so a call that can't wait says to
+    try again in a moment; any other 429 asks for about a second. A 503 unavailable, the account check not done, is
+    temporary: retry briefly. After a 426, show the update screen. A talker call asks for at most 4,000 output tokens.
+servers: [{url: "{planBase}", description: "planBase from the signed latest.json. No planBase, no plan offered.", variables: {planBase: {default: "https://example.invalid"}}}]
+security: [{session: []}]
+paths:
+  /v1/plan:
+    get:
+      operationId: plan
+      summary: >
+        Asked when Settings opens and at the start of every Learn or Interview session on the plan. Answers for anyone
+        signed in; a person who never bought one gets status none.
+      parameters: [{$ref: "#/components/parameters/client"}]
+      responses:
+        "200": {description: The plan's state, content: {application/json: {schema: {$ref: "#/components/schemas/Plan"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/plan/checkout:
+    post:
+      operationId: checkout
+      summary: >
+        A checkout page for this account, opened in the browser. The purchase lands on this account whatever email is
+        typed there. kind monthly answers 409 conflict while a subscription is active; a pack can always be bought.
+      parameters: [{$ref: "#/components/parameters/client"}]
+      requestBody:
+        required: false
+        description: "What to buy. No body means monthly, as older apps send."
+        content: {application/json: {schema: {$ref: "#/components/schemas/Checkout"}}}
+      responses:
+        "200": {description: The page to open, content: {application/json: {schema: {$ref: "#/components/schemas/Page"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/plan/manage:
+    post:
+      operationId: manage
+      summary: >
+        The payment company's page for this customer, opened in the browser: cancel, change the card, receipts.
+        Answers 402 no_plan for someone who never bought one.
+      parameters: [{$ref: "#/components/parameters/client"}]
+      responses:
+        "200": {description: The page to open, content: {application/json: {schema: {$ref: "#/components/schemas/Page"}}}}
+        default: {$ref: "#/components/responses/error"}
+  /v1/ai/claude/v1/messages:
+    post:
+      operationId: claude
+      summary: >
+        A Claude Messages call, sent exactly as to the provider with the session in x-api-key. The app's Claude client
+        uses {planBase}/v1/ai/claude as its base.
+      security: [{claudeKey: []}]
+      parameters: [{$ref: "#/components/parameters/client"}, {$ref: "#/components/parameters/role"}]
+      requestBody: {$ref: "#/components/requestBodies/call"}
+      responses:
+        "200": {$ref: "#/components/responses/reply"}
+        default: {$ref: "#/components/responses/error"}
+  /v1/ai/chat/chat/completions:
+    post:
+      operationId: chat
+      summary: >
+        An OpenAI-style chat call, sent exactly as to the provider with the session as the bearer key. The app's
+        OpenAI-compatible client uses {planBase}/v1/ai/chat as its base. The server asks the provider for usage itself.
+      parameters: [{$ref: "#/components/parameters/client"}, {$ref: "#/components/parameters/role"}]
+      requestBody: {$ref: "#/components/requestBodies/call"}
+      responses:
+        "200": {$ref: "#/components/responses/reply"}
+        default: {$ref: "#/components/responses/error"}
+  /v1/ai/gemini/v1beta/models/{call}:
+    post:
+      operationId: gemini
+      summary: >
+        A Gemini call, sent exactly as to the provider with the session in x-goog-api-key. The app's Gemini client uses
+        {planBase}/v1/ai/gemini as its base.
+      security: [{geminiKey: []}]
+      parameters:
+        - {$ref: "#/components/parameters/client"}
+        - {$ref: "#/components/parameters/role"}
+        - {name: call, in: path, required: true, schema: {type: string, pattern: '^[a-z0-9.-]+:(generateContent|streamGenerateContent)$'}}
+      requestBody: {$ref: "#/components/requestBodies/call"}
+      responses:
+        "200": {$ref: "#/components/responses/reply"}
+        default: {$ref: "#/components/responses/error"}
+components:
+  securitySchemes:
+    session: {type: http, scheme: bearer, description: "The session from the API's sign-in. Also the bearer key of a chat call."}
+    claudeKey: {type: apiKey, in: header, name: x-api-key, description: "The session, where a Claude key would go."}
+    geminiKey: {type: apiKey, in: header, name: x-goog-api-key, description: "The session, where a Gemini key would go."}
+  parameters:
+    client:
+      name: OpenGrind-Client
+      in: header
+      required: true
+      description: "Platform and app version. Used to answer 426 and never stored against a person."
+      schema: {type: string, pattern: '^[a-z]+/[0-9]+\.[0-9]+\.[0-9]+$', examples: [mac/1.0.0]}
+    role:
+      name: OpenGrind-Role
+      in: header
+      required: true
+      description: "Which role makes the call. The server refuses a model that isn't this role's, and a reply size over the role's cap."
+      schema: {$ref: "#/components/schemas/Role"}
+  requestBodies:
+    call:
+      required: true
+      description: The provider's own request, unchanged. Its model must be the one the plan gave this role.
+      content: {application/json: {schema: {type: object}}}
+  responses:
+    reply:
+      description: >
+        The provider's own reply, passed through as it streams (text/event-stream) or whole (application/json). A
+        provider's own error comes back in its own shape and status, except 401 and 403, which mean the server's key is
+        wrong and come back as 503 unavailable.
+    error:
+      description: "The server's own refusals, with the status codes 400, 401 (unauthorized: an expired session, or an account that no longer exists), 402, 403 (forbidden: the plan isn't available to this account), 409, 426, 429, 503 (unavailable: the account check couldn't be done, or the server's key is wrong) and 5xx. A 429 and a 503 also send Retry-After; daily_limit waits until 00:00 UTC, rate_limited 30 seconds, any other 429 about a second."
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string, enum: [bad_request, unauthorized, forbidden, conflict, no_plan, used_up, daily_limit, wrong_model, rate_limited, update_required, unavailable, server]}
+            message: {type: string, description: Written for a person.}
+    Role: {type: string, enum: [talker, thinker, report, teacher, assistant], description: "assistant is the Codebase room's assistant; its strong model on request is the thinker's."}
+    Checkout:
+      type: object
+      properties: {kind: {type: string, enum: [monthly, pack], description: "monthly when left out."}}
+    Page:
+      type: object
+      required: [page]
+      properties: {page: {type: string, pattern: '^https://'}}
+    Plan:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [none, active, ending, on_hold]
+          description: "The subscription's state. none: never subscribed, or ended. ending: cancelled, works until resets. on_hold: a payment failed; manage fixes it, and only a pack's use works until then."
+        used: {type: integer, minimum: 0, maximum: 100, description: "Percent of this month's use, rounded down. Present unless status is none."}
+        resets: {type: string, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$', description: "When use goes back to 0, or the plan ends if ending. Present unless status is none."}
+        pack: {$ref: "#/components/schemas/Pack"}
+        estimates: {$ref: "#/components/schemas/Estimates"}
+        roles: {$ref: "#/components/schemas/Roles"}
+      example: {status: active, used: 37, resets: "2026-12-17T09:30:00Z", pack: {left: 80, until: "2027-05-20T09:30:00Z"}, estimates: {interview: 12, lesson: 6, report: 4, summary: 1}, roles: {talker: {format: claude, model: claude-haiku-5-5, effort: null}, thinker: {format: claude, model: claude-sonnet-5-5, effort: medium}, report: {format: claude, model: claude-opus-5-5, effort: high}, teacher: {format: claude, model: claude-sonnet-5-5, effort: low}}}
+    Roles:
+      type: object
+      description: "Present while calls are allowed: status active or ending, or pack present. Use these for the whole session, even if the plan changes them meanwhile."
+      required: [talker, thinker, report, teacher]
+      properties:
+        talker: {$ref: "#/components/schemas/RoleModel"}
+        thinker: {$ref: "#/components/schemas/RoleModel"}
+        report: {$ref: "#/components/schemas/RoleModel"}
+        teacher: {$ref: "#/components/schemas/RoleModel"}
+        assistant: {$ref: "#/components/schemas/RoleModel", description: "Optional, so a reply from an older server still parses. Without it a With AI session can't start on the plan, and the app says why."}
+    Pack:
+      type: object
+      description: "Present only when some pack hasn't ended and has use left. Packs are used after the month."
+      required: [left, until]
+      properties:
+        left: {type: integer, minimum: 0, maximum: 100, description: "Percent of all unended packs' use left, rounded down."}
+        until: {type: string, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$', description: "The latest end date among packs with use left."}
+    Estimates:
+      type: object
+      description: >
+        Present whenever roles is. What a typical session of each kind uses, as a whole percent of the month's share, or
+        of all unended packs', as pack.left counts them, for someone with no active month, rounded up. A rough guide to show before starting, not a promise.
+      required: [interview, lesson, report, summary]
+      additionalProperties: false
+      properties:
+        interview: {type: integer, minimum: 0, maximum: 100}
+        lesson: {type: integer, minimum: 0, maximum: 100}
+        report: {type: integer, minimum: 0, maximum: 100}
+        summary: {type: integer, minimum: 0, maximum: 100}
+        help: {type: integer, minimum: 0, maximum: 100, description: "A help session's, when the server sends it. Optional: without it the app shows the lesson's."}
+        assisted: {type: integer, minimum: 0, maximum: 100, description: "A With AI practice's: the assistant's calls and the review after Finish. Optional, sent only once measured; without it the start sheet shows none."}
+        assistedInterview: {type: integer, minimum: 0, maximum: 100, description: "A With AI interview's. Optional, sent only once measured; without it the start sheet shows none."}
+    RoleModel:
+      type: object
+      required: [format, model]
+      properties:
+        format: {type: string, enum: [claude, chat, gemini], description: Which route and client the role's calls use.}
+        model: {type: string, minLength: 1, description: The model id to send.}
+        effort: {type: [string, "null"], description: The role's effort as the app's settings name it; null for the model's default.}

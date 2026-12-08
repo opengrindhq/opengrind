@@ -1,0 +1,9 @@
+def multiply(num1: str, num2: str) -> str:
+    # Wrong on purpose: the columns are written as they are, so a column above 9 becomes two digits.
+    n, m = len(num1), len(num2)
+    cells = [0] * (n + m)
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            cells[i + j + 1] += (ord(num1[i]) - 48) * (ord(num2[j]) - 48)
+    digits = "".join(str(c) for c in cells).lstrip("0")
+    return digits or "0"

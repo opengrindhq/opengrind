@@ -1,0 +1,398 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen example value lives here. Sizes belong to solution.yaml.
+given:
+  sub_ids: ['s-3f9a', 's-71c2', 's-0b44']
+  snapshot_date: '2026-03-02'
+  cancel_page_date: '2026-03-12'
+  cancel_pressed_date: '2026-03-14'
+  ends_date: '2026-04-05'
+  hours_month: [3.5, 12, 9]
+  risk_scores: [0.62, 0.55, 0.30, 0.04]
+  week2_date: '2026-03-09'
+  month2_date: '2026-04-06'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one week's list from the snapshot to marketing}
+  - {id: row, role: answer, label: what one row may use}
+  - {id: data, role: answer, label: logs becoming labelled rows}
+  - {id: pending, role: answer, label: people already on their way out}
+  - {id: score, role: answer, label: a model that ranks them}
+  - {id: lists, role: answer, label: the list's rules}
+  - {id: effect, role: answer, label: what an offer changes}
+  - {id: learn, role: answer, label: a new model each month}
+  - {id: watch, role: answer, label: watching what happened}
+  network:
+    style: system
+    nodes:
+    - id: snapshots
+      label: Weekly snapshot
+      kind: storage
+      note: one row per person
+      hover: One row per subscriber with features as of the snapshot date; the scorer and the trainer read the same stored rows
+      compartments:
+      - title: each row
+        lines:
+        - {text: 'subscriber + snapshot date', reveal: row}
+        - {text: facts from before that date, reveal: row}
+        - {text: no cancel page or button, reveal: row}
+        - {text: no one already leaving, reveal: pending}
+    - {id: scorer, label: Batch scorer, kind: worker, lane: read, note: ranks every subscriber, hover: 'Today a rule on falling hours; later a model, with the rule kept as the fallback'}
+    - {id: builder, label: List builder, kind: service, lane: write, note: keeps the top that fit, hover: Applies the exclusions and the cap and draws the random group}
+    - {id: list, label: Weekly list, kind: storage, note: who to contact this week, hover: Each listed person carries a flag for whether they get an offer}
+    - {id: campaign, label: Campaign tool, kind: external, note: sends the offers}
+    - {id: events, label: Usage events, kind: queue, note: what people watch and do, reveal: data}
+    - {id: outcomes, label: Cancel records, kind: storage, note: who left and when, hover: Request date and effective date of every cancel, reveal: data}
+    - id: examples
+      label: Training examples
+      kind: storage
+      note: a row, and what followed
+      hover: Built from the stored snapshot rows, never recomputed later
+      reveal: data
+      compartments:
+      - title: each example
+        lines:
+        - {text: the snapshot row as scored, reveal: data}
+        - {text: asked to cancel inside the window, reveal: data}
+        - {text: final once the window has passed, reveal: data}
+        - {text: offered from its own list → left out, reveal: effect}
+        - {text: withheld → weighted by its chance, reveal: effect}
+    - {id: registry, label: Model registry, kind: storage, note: keeps the serving model, reveal: score}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains a model monthly, reveal: learn}
+    - {id: monitor, label: Monitor, kind: worker, lane: read, note: checks what lists did, hover: Also compares a candidate with the live model before it serves, reveal: watch}
+    edges:
+    - {from: snapshots, to: scorer, label: gives every row}
+    - {from: scorer, to: builder, label: hands on the ranking}
+    - {from: builder, to: list, label: writes the list}
+    - {from: list, to: campaign, label: is read each week}
+    - {from: events, to: snapshots, label: are cut each week, async: true, reveal: data}
+    - {from: events, to: outcomes, label: record cancels, async: true, reveal: data}
+    - {from: snapshots, to: examples, label: gives the rows, reveal: data}
+    - {from: outcomes, to: examples, label: adds what happened, reveal: data}
+    - {from: outcomes, to: builder, label: names who is already leaving, reveal: pending}
+    - {from: registry, to: scorer, label: gives the model, reveal: score}
+    - {from: list, to: builder, label: names who was listed this month, reveal: lists}
+    - {from: examples, to: trainer, label: gives final examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a candidate, reveal: learn}
+    - {from: list, to: monitor, label: who was listed, reveal: watch}
+    - {from: outcomes, to: monitor, label: what happened, reveal: watch}
+    - {from: monitor, to: registry, label: lets a better model serve, reveal: watch}
+
+- id: serve
+  form: sequence
+  title: Building one week's list
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: snapshots, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: list, of: diagram}
+    - {id: campaign, of: diagram}
+    messages:
+    - {from: snapshots, to: scorer, label: '{{given.snapshot_date}}', detail: 'The weekly snapshot of {{given.snapshot_date}}, taken just before scoring, gives the scorer one row of features for every subscriber.'}
+    - {from: registry, to: scorer, label: model, detail: The scorer loads the model version that is serving.}
+    - {from: scorer, to: builder, label: scores, detail: 'It scores every subscriber, which one core finishes well inside the window, and sends the scores on. {{given.sub_ids[0]}} gets {{given.risk_scores[0]}}.'}
+    - {from: builder, to: list, label: the top, detail: 'The builder drops people with a cancel already scheduled and anyone contacted this month, keeps the highest {{list_capacity}}, draws a small random group to be withheld, and writes the list with that flag.'}
+    - {from: list, to: campaign, label: the list, detail: 'Marketing''s tool reads the list and sends offers to everyone not withheld.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what subscribers did
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: outcomes, of: diagram}
+    - {id: snapshots, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: monitor, of: diagram}
+    messages:
+    - {from: outcomes, to: examples, label: cancels, async: true, detail: 'Once {{label_window_days}} have passed since a snapshot, each of its rows is joined to the cancels recorded in that window and becomes final. {{given.sub_ids[0]}} asked to cancel on {{given.cancel_pressed_date}}, so its row is a positive.'}
+    - {from: snapshots, to: examples, label: rows, async: true, detail: 'The stored snapshot rows are the features, exactly as they were scored.'}
+    - {from: examples, to: trainer, label: final weeks, detail: 'The trainer reads the newest final snapshots, leaving out the last weeks that are not labelled yet.'}
+    - {from: trainer, to: registry, label: a candidate, detail: 'It trains, checks on a later period and stores a candidate.'}
+    - {from: monitor, to: registry, label: lets it serve, detail: 'The monitor compares the candidate with the live model on recent weeks, and only then does it replace that model.'}
+
+- id: fallback
+  form: sequence
+  title: When this week's snapshot is late or wrong
+  reveal:
+  - {id: late, role: answer, label: the rows do not come right}
+  - {id: after, role: answer, label: the list still lands}
+  sequence:
+    numbered: true
+    actors:
+    - {id: snapshots, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: list, of: diagram}
+    - {id: campaign, of: diagram}
+    messages:
+    - {from: snapshots, to: scorer, label: this week, lost: true, detail: 'The snapshot job is late, or its row counts disagree with last week, or the weekly comparison with a fresh recomputation fails. The owner is alerted.'}
+    - {from: snapshots, to: scorer, label: '{{given.snapshot_date}}', reveal: after, detail: 'The scorer goes back to the last snapshot that passed its checks.'}
+    - {from: scorer, to: builder, label: by falling hours, reveal: after, detail: 'It ranks by the rule that needs no training, the drop in hours against the person''s own level. The same rule stands in if the model itself fails.'}
+    - {from: builder, to: list, label: the top that fit, reveal: after}
+    - {from: list, to: campaign, label: on time, reveal: after, detail: 'Marketing gets a plainer list on time, not an empty week.'}
+
+- id: arms
+  form: sequence
+  title: One subscriber across two months of lists
+  reveal:
+  - {id: first, role: answer, label: the first week it makes the list}
+  - {id: week2, role: answer, label: a week later}
+  - {id: month2, role: answer, label: the next month}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scorer, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: list, of: diagram}
+    - {id: campaign, of: diagram}
+    messages:
+    - {from: scorer, to: builder, label: '{{given.sub_ids[2]}} scores high', detail: '{{given.sub_ids[2]}} makes the top of the list from the snapshot of {{given.snapshot_date}}.'}
+    - {from: builder, to: list, label: withheld, detail: 'Its arm comes from a stable hash of the id, salted for this read, looked up only now that it is listed. The hash says withheld.'}
+    - {from: list, to: campaign, label: no offer}
+    - {from: scorer, to: builder, label: '{{given.sub_ids[2]}} still high', reveal: week2, detail: 'On {{given.week2_date}} it scores high again.'}
+    - {from: list, to: builder, label: listed this month, reveal: week2, detail: 'A withheld person counts as contacted, just as an offered one does, so the monthly rule drops it this week.'}
+    - {from: scorer, to: builder, label: '{{given.sub_ids[2]}} high again', reveal: month2, detail: 'On {{given.month2_date}}, a new month, it makes the list again.'}
+    - {from: builder, to: list, label: withheld again, reveal: month2, detail: 'The same hash gives the same arm, so it never sits in both arms during the read.'}
+
+- id: timeline
+  form: row
+  title: One subscriber around a snapshot date
+  caption: One subscriber's dates, and what a snapshot row may use
+  reveal:
+  - {id: dates, role: example, label: what happened and when}
+  - {id: row, role: answer, label: what the row uses and its label}
+  row:
+    strips:
+    - label: Dates
+      cells:
+      - {text: snapshot, sub: '{{given.snapshot_date}}'}
+      - {text: cancel page opened, sub: '{{given.cancel_page_date}}'}
+      - {text: cancel pressed, sub: '{{given.cancel_pressed_date}}'}
+      - {text: subscription ends, sub: '{{given.ends_date}}'}
+    - label: What the row may use
+      reveal: row
+      cells:
+      - {text: viewing before the snapshot, tone: good}
+      - {text: left out, tone: bad}
+      - {text: left out, tone: bad}
+      - {text: not a feature, tone: muted}
+    - label: Label
+      reveal: row
+      cells:
+      - {text: positive, sub: 'request inside {{label_window_days}}', tone: good}
+      then: A row is final only once its window has passed
+
+- id: example
+  form: network
+  title: One snapshot row
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: snapshot-rows
+      label: snapshot-rows
+      note: One row per subscriber per weekly snapshot. People with a cancel already scheduled are not in the table. A row offered from its own week's list is left out of training.
+      compartments:
+      - title: columns
+        lines:
+        - {text: subscriber_id, sub: bigint, badge: pk, note: Who the row is about}
+        - {text: snapshot_date, sub: date, badge: pk, note: The day the features were cut}
+        - {text: features, sub: 'map<string,float>', note: 'Values as of the snapshot date, never later'}
+        - {text: hours_month, sub: float, note: Hours watched in the month before the snapshot}
+        - {text: offered_before, sub: boolean, note: Got an offer on an earlier list}
+        - {text: held_out, sub: boolean, note: Drawn to get no offer when listed}
+        - {text: cancelled_in_window, sub: boolean, note: 'The label: a cancel request inside {{label_window_days}} of the snapshot'}
+      - title: example rows
+        columns: [subscriber_id, snapshot_date, features, hours_month, offered_before, held_out, cancelled_in_window]
+        lines:
+        - cells: ['{{given.sub_ids[0]}}', '{{given.snapshot_date}}', '{…}', '{{given.hours_month[0]}}', 'true', 'false', 'true']
+        - cells: ['{{given.sub_ids[1]}}', '{{given.snapshot_date}}', '{…}', '{{given.hours_month[1]}}', 'false', 'false', 'false']
+        - cells: ['{{given.sub_ids[2]}}', '{{given.snapshot_date}}', '{…}', '{{given.hours_month[2]}}', 'false', 'true', 'false']
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labelled rows and a scoring table
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: features, role: answer, label: features cut at the snapshot}
+  - {id: labels, role: answer, label: labels joined later}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram}
+    - {id: outcomes, of: diagram}
+    - {id: snapshots, of: diagram, reveal: features}
+    - {id: score, label: Batch scoring, kind: end, reveal: features}
+    - {id: wait, label: Wait out the window, kind: step, reveal: labels}
+    - {id: join, label: Join rows to cancels, kind: step, reveal: labels}
+    - {id: examples, of: diagram, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    edges:
+    - {from: events, to: snapshots}
+    - {from: snapshots, to: score, label: same stored rows}
+    - {from: outcomes, to: wait}
+    - {from: snapshots, to: join}
+    - {from: wait, to: join}
+    - {from: join, to: examples}
+    - {from: examples, to: train}
+
+- id: load
+  form: chart
+  title: A month of subscribers, to scale
+  caption: How many people cancel, and how many a list can reach
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Cancels in a month, value: '{{monthly_churners}}'}
+      - {label: Cancels in a week, value: '{{weekly_churners}}'}
+      - {label: Cancels already scheduled, value: '{{pending_cancels}}', tone: muted}
+      - {label: People on one list, value: '{{list_capacity}}', tone: accent}
+      - {label: Listed people who cancel, value: '{{list_churners}}', tone: good}
+
+- id: model-path
+  form: network
+  title: From features to a ranked list
+  caption: What the scorer reads and what it hands to the list builder
+  reveal:
+  - {id: inputs, role: setup, label: what the scorer reads}
+  - {id: model, role: answer, label: the model and what it hands on}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: usage, label: 'Usage: hours, days active, trend', kind: state}
+    - {id: account, label: 'Account, support and offers', kind: state}
+    - {id: context, label: 'Context: season, new releases', kind: state}
+    - {id: trees, label: Boosted trees, kind: step, reveal: model}
+    - {id: fix, label: Score mapped to a chance on a later slice, kind: step, reveal: model}
+    - {id: risk, label: Chance of leaving in the window, kind: end, tone: good, reveal: model}
+    edges:
+    - {from: usage, to: trees}
+    - {from: account, to: trees}
+    - {from: context, to: trees}
+    - {from: trees, to: fix}
+    - {from: fix, to: risk}
+
+- id: list-steps
+  form: network
+  title: From every score to the weekly list
+  caption: What the list builder does with the scores
+  reveal:
+  - {id: pool, role: setup, label: the scored pool}
+  - {id: cuts, role: answer, label: 'the cuts, the cap and the draw'}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pool, label: 'Every scored subscriber: {{subscribers}}', kind: state}
+    - {id: pending, label: 'Drop scheduled cancels: {{pending_cancels}}', kind: step, reveal: cuts}
+    - {id: contacted, label: Drop anyone contacted this month, kind: step, reveal: cuts}
+    - {id: top, label: 'Keep the highest {{list_capacity}}', kind: step, reveal: cuts}
+    - {id: draw, label: 'Draw a random group to withhold: {{holdout_per_week}}', kind: step, reveal: cuts}
+    - {id: list, of: diagram, reveal: cuts}
+    edges:
+    - {from: pool, to: pending}
+    - {from: pending, to: contacted}
+    - {from: contacted, to: top}
+    - {from: top, to: draw}
+    - {from: draw, to: list}
+
+- id: cases
+  form: row
+  title: Four subscribers and one offer
+  caption: Four subscribers, their scores, and what an offer would do
+  reveal:
+  - {id: people, role: example, label: four subscribers}
+  - {id: scored, role: answer, label: score and what an offer changes}
+  row:
+    strips:
+    - label: Who they are
+      cells:
+      - {text: 'A: long tenure, hours falling'}
+      - {text: 'B: new plan, hours falling'}
+      - {text: 'C: heavy user, steady'}
+      - {text: 'D: light user, steady'}
+    - label: Chance of leaving
+      reveal: scored
+      cells:
+      - {text: '{{given.risk_scores[0]}}'}
+      - {text: '{{given.risk_scores[1]}}'}
+      - {text: '{{given.risk_scores[2]}}'}
+      - {text: '{{given.risk_scores[3]}}'}
+    - label: What an offer changes
+      reveal: scored
+      cells:
+      - {text: leaves either way, tone: bad}
+      - {text: stays only if offered, tone: good}
+      - {text: stays either way, tone: muted}
+      - {text: stays either way, tone: muted}
+      then: Only the second is worth an offer, and the score alone cannot say which
+
+- id: holdout-size
+  form: chart
+  title: How big is the group with no offer?
+  caption: People withheld each week, over one read, and those expected to cancel
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Withheld each week, value: '{{holdout_per_week}}'}
+      - {label: Withheld over one read, value: '{{holdout_total}}'}
+      - {label: Of them expected to cancel, value: '{{holdout_churners}}', tone: accent}
+
+- id: drift
+  form: row
+  title: Two periods of viewing compared
+  caption: An earlier period and a later one, and what monitoring compares
+  reveal:
+  - {id: periods, role: example, label: two periods}
+  - {id: checks, role: answer, label: what monitoring compares}
+  row:
+    strips:
+    - label: Earlier weeks
+      cells:
+      - {text: usual releases}
+      - {text: steady prices}
+      - {text: familiar viewing habits}
+    - label: Later weeks
+      cells:
+      - {text: a big release}
+      - {text: a price change}
+      - {text: new viewing habits}
+    - label: What shows first
+      reveal: checks
+      cells:
+      - {text: spread of each feature}
+      - {text: histogram of scores}
+      - {text: 'precision at the top, a month later'}
+      then: The first two are seen weekly; the last waits for the window

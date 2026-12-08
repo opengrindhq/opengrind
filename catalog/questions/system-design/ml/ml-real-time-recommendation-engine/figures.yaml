@@ -1,0 +1,481 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  top: 1
+  request_id: r-5c9a
+  item_ids: ['90417', '90418', '90419']
+  user_id: '7731'
+  positions: [2, 6, 9]
+  shown_at: '2026-11-12 20:15'
+  short_dwell: 3 s
+  long_dwell: 48 s
+  search_time: '20:15:02'
+  list_time: '20:15:06'
+  event_id: e-30d7
+  late_event_id: e-2f91
+  late_event_time: '20:09:40'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole recommendation system
+  reveal:
+  - {id: start, role: setup, label: the app asks for a list and gets it scored}
+  - {id: label, role: answer, label: what people did next}
+  - {id: split, role: answer, label: two labels that settle at different speeds}
+  - {id: find, role: answer, label: finding candidates first}
+  - {id: fresh, role: answer, label: events reaching signals within seconds}
+  - {id: served, role: answer, label: the values the ranker used}
+  - {id: score, role: answer, label: what the ranker predicts}
+  - {id: rules, role: answer, label: rules on top}
+  - {id: proof, role: answer, label: a few slots swapped by chance}
+  - {id: learn, role: answer, label: learning from what was shown and bought}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: shows the list}
+    - {id: gateway, label: Recommendation API, kind: edge, note: calls each stage in turn, hover: 'One request id per list, carried by every later event'}
+    - id: ranker
+      label: Ranking model
+      kind: service
+      lane: read
+      note: puts candidates in order
+      hover: A deep model over the capped recent events, with several outputs
+      compartments:
+      - title: for each candidate
+        lines:
+        - {text: 'reads: the last events, capped', reveal: score}
+        - {text: engaged click + purchase given engaged + hide tap, reveal: score}
+        - {text: 'one score, written once', reveal: score}
+    - {id: features, label: Feature store, kind: cache, note: keeps each item's values, hover: Batch values and fast counters for serving}
+    - {id: events, label: Event log, kind: queue, note: records what people do, hover: 'Clicks, searches, buys and hides, each with its request id and event time', reveal: label}
+    - id: warehouse
+      label: Training examples
+      kind: storage
+      note: shown items and results
+      hover: Built from what the ranker served, never looked up later
+      reveal: label
+      compartments:
+      - title: each shown item
+        lines:
+        - {text: request id + item → what happened next, reveal: label}
+        - {text: 'engaged: final in about half an hour', reveal: split}
+        - {text: 'purchased: waits for its window', reveal: split}
+        - {text: values as served, reveal: served}
+        - {text: chance of a swapped slot → weight, reveal: proof}
+    - {id: retrieval, label: Candidate retrieval, kind: service, lane: read, note: picks a few hundred, hover: Several sources merged, reveal: find}
+    - {id: ann, label: Item index, kind: search, note: finds nearby items, hover: Item vectors rebuilt daily, reveal: find}
+    - {id: session, label: Session state, kind: cache, note: remembers this visit, hover: 'The last events of each active person, capped', reveal: fresh}
+    - {id: stream, label: Stream jobs, kind: worker, lane: write, note: updates within seconds, hover: Drop repeats by id and order by event time, reveal: fresh}
+    - {id: rerank, label: Re-ranking and rules, kind: service, lane: read, note: applies the page's rules, hover: 'Variety, stock, policy and a share of fresh items', reveal: rules}
+    - {id: trainer, label: Training pipeline, kind: worker, lane: write, note: trains new models, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps the serving model, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: asks for a list}
+    - {from: gateway, to: ranker, label: asks for scores}
+    - {from: ranker, to: features, label: reads item values}
+    - {from: client, to: events, label: 'sends clicks, searches, buys', async: true, reveal: label}
+    - {from: events, to: warehouse, label: joins what happened next, async: true, reveal: label}
+    - {from: gateway, to: retrieval, label: asks for candidates, reveal: find}
+    - {from: retrieval, to: ann, label: finds nearby items, reveal: find}
+    - {from: events, to: stream, label: reads new events, async: true, reveal: fresh}
+    - {from: stream, to: session, label: updates the visit, reveal: fresh}
+    - {from: stream, to: features, label: updates fast counts, reveal: fresh}
+    - {from: retrieval, to: session, label: reads the last events, reveal: fresh}
+    - {from: ranker, to: session, label: reads the visit, reveal: fresh}
+    - {from: ranker, to: warehouse, label: logs the values it used, async: true, reveal: served}
+    - {from: gateway, to: rerank, label: picks the page, reveal: rules}
+    - {from: warehouse, to: trainer, label: gives examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores a new model, reveal: learn}
+    - {from: registry, to: ranker, label: deploys, reveal: learn}
+    - {from: trainer, to: ann, label: adds new item vectors, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Asking for a list
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: rerank, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'for {{given.user_id}}', detail: 'At {{given.list_time}} the app asks for items for person {{given.user_id}} on search results. The surface (home, search results, a product page or the cart strip) is an input.'}
+    - {from: gateway, to: retrieval, label: candidates, detail: 'The API gives the list request id {{given.request_id}} and asks retrieval for candidates for this person.'}
+    - {from: retrieval, label: searches, detail: 'Its sources run side by side: items near the person''s current session, items bought with the last ones viewed, trending items, items matching their search words and items added since the last index rebuild.'}
+    - {from: retrieval, to: gateway, label: merged list, reply: true, detail: 'Retrieval merges its sources, drops what policy bars, and returns about {{ranked_per_request}}.'}
+    - {from: gateway, to: ranker, label: score these, detail: The API sends the candidates to the ranking model.}
+    - {from: ranker, to: features, label: reads, detail: 'The ranker reads each item''s features from the store in one batched read, and the person''s session state beside it.'}
+    - {from: features, to: ranker, label: values, reply: true, detail: The store answers from memory.}
+    - {from: ranker, to: gateway, label: scores, reply: true, detail: 'The model predicts several outcomes for each candidate and combines them into one score; {{given.item_ids[0]}} comes out near the top.'}
+    - {from: gateway, to: rerank, label: picks, detail: 'The re-ranker takes the top and applies rules: variety of categories, stock, policy and a share of fresh items.'}
+    - {from: rerank, to: gateway, label: page, reply: true, detail: 'It returns the page of {{shown_per_request}}.'}
+    - {from: gateway, to: client, label: '{{given.request_id}}', reply: true, detail: 'The app shows it with request id {{given.request_id}}, which every later event carries.'}
+
+- id: learn
+  form: sequence
+  title: One event and the learning that follows
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: stream, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: client, to: events, label: 'click {{given.item_ids[0]}}', async: true, detail: 'Person {{given.user_id}} clicks {{given.item_ids[0]}} and reads for {{given.long_dwell}}. The click is logged as {{given.event_id}}, with request id {{given.request_id}} and its own event time.'}
+    - {from: events, to: stream, label: reads, async: true, detail: The stream jobs read the same log within moments.}
+    - {from: stream, label: updates, detail: 'They drop repeated events by id, order by event time, update the person''s session state and the fast counters, and write them where serving reads.'}
+    - {from: events, to: warehouse, label: joins, async: true, detail: 'Each shown item of {{given.request_id}} is joined to what happened next and to the features the ranker served. The engaged label is final soon; the purchase label waits for its window.'}
+    - {from: warehouse, to: trainer, label: examples, detail: The training pipeline reads the newest examples.}
+    - {from: trainer, label: trains, detail: 'It trains, then checks the new model on a held-out day against the one serving.'}
+    - {from: trainer, to: registry, label: stores, detail: 'A model that passes is stored, then deployed to a small share of traffic first, then to everyone.'}
+
+
+- id: repeat
+  form: sequence
+  title: One click sent twice, and one that comes late
+  reveal:
+  - {id: twice, role: answer, label: the app sends a click again}
+  - {id: late, role: answer, label: a click arrives late}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: stream, of: diagram}
+    - {id: session, of: diagram}
+    messages:
+    - {from: client, to: events, label: 'click {{given.event_id}}', async: true, detail: 'Person {{given.user_id}} clicks {{given.item_ids[0]}}. The app sends the click with event id {{given.event_id}}.'}
+    - {from: client, to: events, label: '{{given.event_id}} again', async: true, detail: 'The reply was lost, so the app sends the same click again with the same id.'}
+    - {from: events, to: stream, label: reads both copies, async: true, detail: The stream jobs read both copies from the log.}
+    - {from: stream, label: drops the repeat, detail: 'They keep the ids they have seen for a while, so the second {{given.event_id}} is dropped and the click counts once.'}
+    - {from: stream, to: session, label: one update, detail: 'The visit gains one click on {{given.item_ids[0]}}, placed by its event time.'}
+    - {from: client, to: events, label: 'click {{given.late_event_id}}', async: true, reveal: late, detail: 'A phone that was offline sends a click with event time {{given.late_event_time}}, minutes after the state moved on.'}
+    - {from: events, to: stream, label: reads it late, async: true, reveal: late, detail: It is past the short lateness the stream allows.}
+    - {from: stream, label: leaves live state alone, reveal: late, detail: 'The stream drops it from the live state. It stays in the log, where the daily replay of the log counts it and builds examples from it.'}
+
+- id: lag
+  form: sequence
+  title: When the stream jobs fall behind
+  reveal:
+  - {id: behind, role: answer, label: a spike doubles the events}
+  - {id: after, role: answer, label: lists still go out}
+  sequence:
+    actors:
+    - {id: events, of: diagram}
+    - {id: stream, of: diagram}
+    - {id: session, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: gateway, of: diagram}
+    messages:
+    - {from: events, to: stream, label: a flood, async: true, detail: 'A traffic spike doubles the events, and the stream jobs fall behind. Lag is watched every minute against {{freshness_target}}, and each hop has its own alert.'}
+    - {from: stream, to: session, label: late, detail: 'Updates reach the session state late, so its values are older than usual. Each value carries its age.'}
+    - {from: ranker, to: session, label: with age, reveal: after, detail: 'The ranker reads each value with its age as a feature. Training aged or blanked a share of examples at the rates of past spikes, so it has seen stale values before.'}
+    - {from: ranker, label: long-term, reveal: after, detail: 'Past the target the session values are marked stale, and the ranker leans on the long-term features.'}
+    - {from: ranker, to: gateway, label: scores, reply: true, reveal: after, detail: 'The scores still come back, so the page can be built.'}
+    - {from: gateway, label: batch lists, reveal: after, detail: 'Where scores are missing, the daily batch lists fill the page. The same holds if the stream jobs are down for an hour. No list is refused.'}
+
+- id: load
+  form: chart
+  title: Peak traffic on each path, to scale
+  caption: Lists asked for, events arriving and signal writes, at peak
+  reveal:
+  - {id: peak, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Lists asked for, value: '{{peak_rec_qps}}'}
+      - {label: Events arriving, value: '{{peak_event_qps}}', tone: accent}
+      - {label: Signal writes, value: '{{feature_writes_peak}}', tone: accent}
+
+- id: freshness
+  form: chart
+  title: From a click to a usable signal
+  caption: Each hop an event takes, along the time since the click
+  reveal:
+  - {id: target, role: setup, label: the time allowed}
+  - {id: path, role: answer, label: the hops an event takes}
+  chart:
+    x: {kind: number, label: seconds after the click}
+    bands:
+    - id: limit
+      label: Allowed
+      ends: half
+      reveal: target
+      spans:
+      - {id: target-span, start: '{{given.zero}}', end: '{{freshness_target}}', label: target}
+    - id: hops
+      label: Event to signal
+      ends: half
+      reveal: path
+      spans:
+      - {id: ingest, start: '{{given.zero}}', end: '{{ingest_s}}', label: log}
+      - {id: stream-job, start: '{{ingest_s}}', end: '{{fresh_stream_end}}', label: stream job}
+      - {id: store-write, start: '{{fresh_stream_end}}', end: '{{freshness_path}}', label: readable}
+
+- id: budget
+  form: chart
+  title: One list against its deadline
+  caption: The four serving stages end to end, along the time since the request
+  reveal:
+  - {id: deadline, role: setup, label: the time allowed}
+  - {id: stages, role: answer, label: the stages end to end}
+  chart:
+    x: {kind: number, label: ms after the request arrives}
+    bands:
+    - id: allowed
+      label: Allowed
+      ends: half
+      reveal: deadline
+      spans:
+      - {id: limit, start: '{{given.zero}}', end: '{{latency_budget}}', label: deadline}
+    - id: stages
+      label: Serving stages
+      ends: half
+      reveal: stages
+      spans:
+      - {id: retrieve, start: '{{given.zero}}', end: '{{retrieval_ms}}', label: retrieval}
+      - {id: read, start: '{{retrieval_ms}}', end: '{{serve_end_features}}', label: features}
+      - {id: rank, start: '{{serve_end_features}}', end: '{{serve_end_rank}}', label: ranking}
+      - {id: rules, start: '{{serve_end_rank}}', end: '{{serve_ms}}', label: rules}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features, and where the served values come back in
+  reveal:
+  - {id: logs, role: setup, label: what the app logs}
+  - {id: labels, role: answer, label: labels joined later}
+  - {id: features, role: answer, label: signals for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: impr, label: Impression log, kind: queue}
+    - {id: events, of: diagram, kind: queue}
+    - {id: join, label: Join by request id, kind: step, reveal: labels}
+    - {id: fast, label: Engaged label, kind: step, reveal: labels}
+    - {id: slow, label: 'Purchase label, waits {{purchase_window_hours}}', kind: step, reveal: labels}
+    - {id: warehouse, of: diagram, label: Labelled examples, kind: storage, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: batch, label: Daily batch values, kind: worker, reveal: features}
+    - {id: stream, of: diagram, label: Stream state, kind: worker, reveal: features}
+    - {id: features, of: diagram, label: Signal store, kind: cache, reveal: features}
+    - {id: ranker, of: diagram, label: Ranker at serving, kind: end, reveal: features}
+    edges:
+    - {from: impr, to: join}
+    - {from: events, to: join}
+    - {from: join, to: fast}
+    - {from: join, to: slow}
+    - {from: fast, to: warehouse}
+    - {from: slow, to: warehouse}
+    - {from: warehouse, to: train}
+    - {from: events, to: batch}
+    - {from: events, to: stream}
+    - {from: batch, to: features}
+    - {from: stream, to: features}
+    - {from: features, to: ranker}
+    - {from: ranker, to: warehouse, label: vector as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: One row per item shown. Features are the vector the ranker logged when it served the list, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: The list it was shown in}
+        - {text: item_id, sub: bigint, badge: pk, note: The item shown}
+        - {text: user_id, sub: bigint, badge: index, note: Who saw it}
+        - {text: surface, sub: enum, note: 'home, search, product or cart'}
+        - {text: position, sub: int, note: 'Its place in the list, counted from {{given.top}} at the top'}
+        - {text: shown_at, sub: timestamp, note: When it was shown}
+        - {text: features, sub: 'map<string,float>', note: 'Session, user, item and context values at shown_at'}
+        - {text: engaged, sub: boolean, note: 'Label for the engaged head, a click with real dwell'}
+        - {text: purchased, sub: boolean, note: 'Label for the purchase head, final after its window'}
+        - {text: hidden, sub: boolean, note: Label for the hide head}
+      - title: example rows
+        columns: [request_id, item_id, user_id, surface, position, shown_at, features, engaged, purchased, hidden]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.item_ids[0]}}', '{{given.user_id}}', search, '{{given.positions[0]}}', '{{given.shown_at}}', '{…}', 'true', 'true', 'false']
+        - cells: ['{{given.request_id}}', '{{given.item_ids[1]}}', '{{given.user_id}}', search, '{{given.positions[1]}}', '{{given.shown_at}}', '{…}', 'false', 'false', 'false']
+        - cells: ['{{given.request_id}}', '{{given.item_ids[2]}}', '{{given.user_id}}', search, '{{given.positions[2]}}', '{{given.shown_at}}', '{…}', 'false', 'false', 'true']
+
+- id: visit
+  form: row
+  title: One visit, scored two ways
+  caption: One visit, and what each label would call a success
+  reveal:
+  - {id: happened, role: example, label: what the person did}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: clicked, sub: 'left after {{given.short_dwell}}'}
+      - {text: clicked, sub: 'read for {{given.long_dwell}}'}
+      - {text: not opened}
+      - {text: clicked, sub: bought within the window}
+    - label: Click as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: failure}
+      - {text: success, tone: good}
+    - label: Engaged click or purchase as the label
+      reveal: scored
+      cells:
+      - {text: failure, tone: good}
+      - {text: success, tone: good}
+      - {text: failure}
+      - {text: success, tone: good}
+      then: The short click is the one the business does not want more of
+
+- id: minute
+  form: row
+  title: One list asked seconds after a search
+  reveal:
+  - {id: moment, role: example, label: what the person did}
+  - {id: lists, role: answer, label: the list under each state of the signals}
+  row:
+    strips:
+    - label: What the person did
+      cells:
+      - {text: 'searched at {{given.search_time}}'}
+      - {text: 'asked for a list at {{given.list_time}}'}
+    - label: Signals not yet updated
+      reveal: lists
+      cells:
+      - {text: search not seen, tone: bad}
+      - {text: older interests shown, tone: bad}
+    - label: Signals already updated
+      reveal: lists
+      cells:
+      - {text: search seen, tone: good}
+      - {text: matching items shown, tone: good}
+
+- id: funnel
+  form: network
+  title: From the whole catalogue to one page
+  caption: Each stage sees fewer items and spends more on each
+  reveal:
+  - {id: catalog, role: setup, label: the catalogue and the page}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: catalog, label: 'The whole catalogue: {{catalog}}', kind: state}
+    - {id: pool, label: 'Scoring all of it: {{library_scan_s}} for one list', kind: end, tone: bad, reveal: stages}
+    - {id: pick, label: 'Retrieval: cheap sources keep {{ranked_per_request}}', kind: step, reveal: stages}
+    - {id: rank, label: 'Ranking: {{per_score_us}} each, {{ranker_cores}} busy at peak', kind: step, reveal: stages}
+    - {id: rules, label: 'Re-ranking: variety, stock and policy', kind: step, reveal: stages}
+    - {id: page, label: 'The page: {{shown_per_request}}', kind: end, tone: good, reveal: stages}
+    edges:
+    - {from: catalog, to: pool}
+    - {from: catalog, to: pick}
+    - {from: pick, to: rank}
+    - {from: rank, to: rules}
+    - {from: rules, to: page}
+
+- id: heads
+  form: network
+  title: What should the ranker predict?
+  caption: What the ranking model reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the ranker reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'User, recent events, item and context', kind: state}
+    - {id: shared, label: Shared layers, kind: step, reveal: outputs}
+    - {id: peng, label: Engaged click, kind: step, reveal: outputs}
+    - {id: ppur, label: Purchase given engaged, kind: step, reveal: outputs}
+    - {id: pval, label: Hide taps, kind: step, reveal: outputs}
+    - {id: score, label: One score, kind: end, tone: good, hover: 'A weight on the engaged chance, plus engaged chance times purchase chance scaled up a little by item value (capped and scaled first), minus a penalty on the hide chance', reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: peng}
+    - {from: shared, to: ppur}
+    - {from: shared, to: pval}
+    - {from: peng, to: score}
+    - {from: ppur, to: score}
+    - {from: pval, to: score}
+
+- id: bias
+  form: row
+  title: Three items and what the old lists recorded
+  reveal:
+  - {id: items, role: example, label: three items and where the old lists put them}
+  - {id: logs, role: answer, label: what the logs can say about each}
+  row:
+    strips:
+    - label: Where the old lists put it
+      cells:
+      - {text: ranked high}
+      - {text: ranked low}
+      - {text: never ranked}
+    - label: What the logs hold
+      reveal: logs
+      cells:
+      - {text: plenty of labels, tone: good}
+      - {text: few labels, tone: muted}
+      - {text: no label at all, tone: bad}
+      then: A new model cannot learn about what the old lists never showed
+
+- id: arms
+  form: row
+  title: Two arms of one experiment
+  reveal:
+  - {id: design, role: setup, label: the two arms}
+  - {id: reading, role: answer, label: what is compared and what is diluted}
+  row:
+    strips:
+    - label: One arm
+      cells:
+      - {text: 'events usable within {{freshness_path}}'}
+    - label: The other arm
+      cells:
+      - {text: 'signals refreshed every {{control_refresh_s}}'}
+    - label: Lists that can differ
+      reveal: reading
+      cells:
+      - {text: '{{sensitive_pct}} of lists', tone: accent}
+    - label: Judged on
+      reveal: reading
+      cells:
+      - {text: purchases per person, tone: good}
+      - {text: engaged visits per person, tone: good}
+    - label: Must not get worse
+      reveal: reading
+      cells:
+      - {text: hide taps}
+      - {text: list latency}
+      - {text: variety of categories}

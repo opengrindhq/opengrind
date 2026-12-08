@@ -1,0 +1,211 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Send a car to each call and keep every car's stops in order, with a scheduling rule that can be swapped.
+
+scenario:
+  opener: Design an elevator system.
+  brief: >-
+    A building has several floors, numbered from 0, and several elevator cars that all start at floor 0. Riders inside a car
+    press the floor they want. Riders on a floor ask for a car, and the system decides which car answers. Each car keeps the
+    floors it still has to stop at and serves them in a sensible order, moving one floor at a time. Build the classes behind
+    the ElevatorSystem class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: ElevatorSystem
+  constructor:
+    - {name: floors, type: int}
+    - {name: cars, type: int}
+  methods:
+    - name: press
+      params:
+        - {name: car, type: int}
+        - {name: floor, type: int}
+      returns: bool
+      stage: cars
+      about: A rider inside the car asks for this floor. False if nothing was changed.
+    - name: tick
+      params: []
+      returns: void
+      stage: cars
+      about: Time moves on by one step, and every car with stops moves one floor.
+    - name: floor_of
+      params:
+        - {name: car, type: int}
+      returns: int
+      stage: cars
+      about: The floor the car is at, or -1 if there is no such car.
+    - name: direction_of
+      params:
+        - {name: car, type: int}
+      returns: string
+      stage: cars
+      about: up, down or idle, or the empty string if there is no such car.
+    - name: pending
+      params:
+        - {name: car, type: int}
+      returns: "list<int>"
+      stage: cars
+      about: The floors the car still has to stop at, in the order it will serve them.
+    - name: request_car
+      params:
+        - {name: floor, type: int}
+      returns: int
+      stage: calls
+      about: A rider on this floor asks for a car. Returns the id of the car sent, or -1 if the floor does not exist.
+    - name: set_policy
+      params:
+        - {name: name, type: string}
+      returns: bool
+      stage: policies
+      about: Chooses the rule that picks a car for later calls. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: layout
+    stage: cars
+    text: >-
+      The building has at least 1 floor and at least 1 car. Floors are numbered from 0 up to floors minus 1, and cars from 0 up
+      to cars minus 1. Every car starts at floor 0 with no stops, and is idle.
+    ask: How are floors and cars numbered, and where do the cars start?
+    answer: Floors from 0, cars from 0, and every car starts idle at floor 0.
+    volunteer: true
+  - id: press-rules
+    stage: cars
+    text: >-
+      press adds the floor to the car's stops and returns true. It returns false and changes nothing when the car does not
+      exist, when the floor does not exist, or when the floor is the one the car is at right now. Pressing a floor that is
+      already a stop returns true and changes nothing, so a floor is a stop once.
+    ask: What if a rider presses a floor that is not valid, the floor the car is at, or one already pressed?
+    answer: The first two are refused with false and nothing changes. A floor already pressed is fine and is still one stop.
+  - id: one-floor-a-tick
+    stage: cars
+    text: >-
+      Each tick, every car that has stops moves exactly one floor in its direction. If the floor it reaches is one of its
+      stops, it stops there and that stop is removed in the same tick. A car with no stops does nothing. Cars never wait for
+      each other.
+    ask: How fast does a car move, and what happens when it reaches a stop?
+    answer: One floor per tick. Arriving at a stop serves it in that same tick. Cars move on their own.
+  - id: direction
+    stage: cars
+    text: >-
+      A car with no stops is idle. The first press on an idle car sets its direction toward that floor. A car keeps its
+      direction while it has a stop ahead of it, meaning a stop further in that direction. When it has stops but none ahead,
+      it reverses. When its last stop is served it becomes idle. The direction is settled at the end of the tick the car
+      arrives in.
+    ask: When does a car change direction?
+    answer: Only when nothing is left ahead of it. It keeps going while any stop lies ahead, then turns round, and it is idle with no stops.
+  - id: stop-order
+    stage: cars
+    text: >-
+      pending lists the car's stops in the order they will be served. For a car going up that is the stops above its floor,
+      lowest first, and then the stops below its floor, highest first. For a car going down it is the stops below, highest
+      first, and then the stops above, lowest first. An idle car has none.
+    ask: In what order does a car serve its stops?
+    answer: It sweeps. It serves everything ahead of it in its direction, nearest first, then turns and serves the rest, nearest first.
+  - id: bad-car
+    stage: cars
+    text: >-
+      Nothing throws. floor_of returns -1 for a car that does not exist, direction_of returns the empty string, and pending
+      returns an empty list.
+    ask: What do the questions about a car that does not exist return?
+    answer: -1 for the floor, the empty string for the direction, and an empty list for the stops.
+    volunteer: true
+  - id: call-assign
+    stage: calls
+    text: >-
+      request_car sends one car and returns its id. The car gets the floor as a stop, the same way a press would add it. A
+      floor that does not exist returns -1 and changes nothing. If the car sent is already at that floor, its id is returned
+      and no stop is added.
+    ask: What does a call do, and what if a car is already on that floor?
+    answer: One car is chosen and the floor becomes one of its stops. A car already there answers at once and nothing is queued. A floor that does not exist gives -1.
+  - id: car-cost
+    stage: calls
+    text: >-
+      The car chosen is the one with the lowest cost for the floor, and each car's cost is a whole number. A car at the floor
+      costs 0. An idle car costs the distance in floors. A moving car costs the same distance when the floor is ahead of it
+      in its direction. When the floor is behind it, the car must first finish its sweep, and it costs the distance to its
+      farthest stop in its direction, plus the distance from that stop back to the floor.
+    ask: How is the best car chosen for a call?
+    answer: By cost in floors. A car at the floor is free, an idle car or one heading toward the floor costs the distance, and a car heading away costs its trip to the end of its sweep and back.
+  - id: call-ties
+    stage: calls
+    text: When two cars have the same lowest cost, the one with the lower id is sent. The first policy is the default and is the one just described.
+    ask: What if two cars are equally good?
+    answer: The lower id wins.
+    volunteer: true
+  - id: policy-names
+    stage: policies
+    text: >-
+      set_policy takes nearest or least-busy, in lower case, and returns true. Any other name returns false and keeps the
+      rule as it was. The rule starts as nearest, and a change affects only the calls made after it. Stops already queued
+      stay where they are.
+    ask: Which rules can be chosen, and what happens to calls already assigned?
+    answer: nearest, which is the cost rule, and least-busy. Anything else is refused. A new rule applies to later calls only.
+  - id: least-busy
+    stage: policies
+    text: >-
+      Under least-busy the car chosen is the one with the fewest stops pending. Among cars with the same number of stops, the
+      one with the lowest cost is chosen, and then the lowest id. Everything else about a call stays as it was.
+    ask: How does least-busy choose, and how are ties broken?
+    answer: Fewest pending stops first. Then lowest cost. Then lowest id.
+
+stages:
+  - id: cars
+    title: Cars and stops
+    goal: Each car keeps its stops, moves one floor a tick and serves them in sweep order.
+    minutes: {machine-coding: 45, implementation: 25}
+  - id: calls
+    title: Calls from floors
+    goal: A call from a floor is given to the best car.
+    minutes: {machine-coding: 35, implementation: 20}
+  - id: policies
+    title: Swappable policies
+    goal: The rule that picks a car can be switched while the building runs.
+    minutes: {machine-coding: 15, implementation: 10}
+
+twists:
+  - id: policies
+    say: Management wants a different rule for choosing a car, and wants to switch it without touching the cars. What changes?
+    listenFor:
+      - Choosing a car is its own part that the building is handed, so a new rule is a new class.
+      - The car does not know which rule chose it.
+    stage: policies
+  - id: out-of-service
+    say: Maintenance needs to take a car out of service. What changes?
+    listenFor:
+      - A flag on the car, checked by the code that picks a car, so every rule skips it.
+      - Its existing stops need a decision, such as serving them first or handing them back.
+  - id: capacity
+    say: A car can only carry so many riders, and a full car should not stop for new calls. What changes?
+    listenFor:
+      - The car needs a load, and the picking rule needs to ask whether the car has room.
+      - Stops already queued are not dropped.
+  - id: call-direction
+    say: A call now says up or down, and a car should only take riders who want to go its way. How would you add that?
+    listenFor:
+      - A call becomes a floor and a direction, and a stop remembers which way it was asked for.
+      - The cost rule counts a car as ahead only when it is heading the right way.
+  - id: zones
+    say: Some cars serve only some floors, such as an express car for the upper floors. What changes?
+    listenFor:
+      - Each car knows which floors it serves, and the picking rule and the press both check it.
+      - The sweep order is unchanged.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A building owns the cars and the rule that picks a car for a call. Each car owns
+    its own floor, direction and set of stops, and puts them in sweep order. The picking rule is a small replaceable part with
+    one method, so a new rule is a new class and no car changes.
+
+hints:
+  - level: 1
+    text: Decide what one car must remember on its own, and keep the rest of the building out of it.
+    when: stuck on where to start
+  - level: 2
+    text: Keep the stops as a set of floors, and work out the order they are served in from the car's floor and direction when asked.
+    when: the order of stops is hard to keep
+  - level: 3
+    text: Move a car one floor, then check whether that floor is a stop, and only then decide the direction for next time.
+    when: the car skips a stop or never turns round

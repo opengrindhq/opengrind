@@ -1,0 +1,134 @@
+schema: 1
+formats: [inherited-project, assessment, on-your-own]
+signature:
+  kind: class
+  name: Suggester
+  constructor: []
+  methods:
+    - name: add
+      params:
+        - {name: word, type: string}
+        - {name: count, type: int}
+      returns: void
+      about: Counts count more searches for the word; a word not seen before starts with count.
+    - name: count
+      params:
+        - {name: word, type: string}
+      returns: int
+      about: How many times the word has been searched in all, or 0 for a word the service doesn't hold.
+    - name: suggest
+      params:
+        - {name: prefix, type: string}
+        - {name: k, type: int}
+      returns: list<string>
+      about: Up to k words that start with the prefix, most searched first, at most 10.
+    - name: remove
+      params:
+        - {name: word, type: string}
+      returns: void
+      phase: build
+      about: Takes the word and its count out of the service; longer words that start with it stay.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+names:
+  folder: suggest
+  files:
+    ranking: Ranking.java
+    report: Report.java
+    searchlog: SearchLog.java
+    suggester: Suggester.java
+    tree: PrefixTree.java
+    wordfile: WordFile.java
+    words: Words.java
+
+phases:
+  - id: fix
+    title: Fix the reported bugs
+    brief: >-
+      People have reported odd suggestions: a word they typed in full isn't suggested, a word they keep
+      searching for doesn't climb, words on the same count come in a strange order, and words sent with
+      capital letters never show up. Four tests fail at the start. Make them pass without breaking anything
+      that works today.
+    minutes: {inherited-project: 10, assessment: 20}
+  - id: build
+    title: Take words out
+    brief: >-
+      Some searches should never be suggested again, and support needs to take them out. Add remove(word):
+      the word and its count leave the service, so it is no longer suggested and count gives 0. Words that
+      start with it, and words it starts with, stay as they were. Letters match in either case, as everywhere
+      else. Removing a word the service doesn't hold, or anything that isn't a word, changes nothing. A word
+      added again after it was removed starts again from that add's count. When a removed word was among the
+      suggestions, the next best word takes its place.
+    minutes: {inherited-project: 30, assessment: 35}
+  - id: scale
+    title: A busy day
+    brief: >-
+      On a busy day the service holds tens of thousands of words, and every keystroke in the box asks for
+      suggestions, usually for what was typed a moment ago plus one more character. Searches keep adding to
+      the counts all the while. The service can't keep up. The tests now play such a day. Make every one
+      finish within its time limit, with the same answers.
+    minutes: {inherited-project: 10}
+
+bugs:
+  - id: B1
+    reported: Typing a whole word doesn't suggest that word.
+    what: The walk that gathers the words under a prefix checks only the nodes below the prefix's own node, so a word equal to the prefix is never gathered.
+    tests: [fix-typing-a-whole-word, fix-whole-word-least-searched, fix-whole-word-most-searched, fix-whole-word-alone, fix-whole-word-in-the-middle, fix-one-letter-word, fix-whole-phrase]
+    neverReveal: [start node, starting node, the prefix's own node, only the children, below the prefix, "start.count"]
+  - id: B2
+    reported: A word people keep searching for doesn't climb.
+    what: add stores the new count in place of the word's total, because it reuses the tree's put, which the nightly load uses to set counts.
+    tests: [fix-searched-again, fix-searched-three-times, fix-smaller-count-later, fix-re-added-word-overtakes, fix-re-added-at-the-limit, fix-total-past-a-million]
+    neverReveal: [replaced, replaces, overwrites, overwritten, "put(word, count)", sets the count]
+  - id: B3
+    reported: Words on the same count come in a strange order.
+    what: The sort turns the whole key around, so equal counts come in reverse alphabetical order.
+    tests: [fix-same-count, fix-ties-at-the-cutoff, fix-ties-below-the-leader, fix-word-before-longer-words, fix-ties-with-spaces-and-digits, fix-two-groups-of-ties]
+    neverReveal: [reverse, reversed, reverse alphabetical, whole key, "reverse=True"]
+  - id: B4
+    reported: Words sent with capital letters never show up.
+    what: The word and prefix checks allow only lower-case letters and run before the text is put in lower case, so any capital letter makes the text rejected.
+    tests: [fix-capital-letters, fix-capitals-typed, fix-count-asked-with-capitals, fix-all-capitals, fix-capital-after-a-digit, fix-capitals-inside-what-is-typed]
+    neverReveal: [pattern, regex, regular expression, lower-case letters only, before lower, "A-Z"]
+
+wrong:
+  - id: sort-every-match
+    idea: The starting design with the four fixes and remove added; every keystroke gathers every word under the prefix and sorts them all.
+    caughtBy: [scale-day-of-typing, scale-breaking-news]
+  - id: scan-every-word
+    idea: Keeps the words in a plain map and, on every keystroke, checks every word for the prefix and sorts the matches.
+    caughtBy: [scale-day-of-typing, scale-breaking-news]
+  - id: scan-the-matching-range
+    idea: Keeps the words in alphabetical order as well, finds the run that starts with the prefix by binary search, and picks the best ten of that run with a small heap on every keystroke.
+    caughtBy: [scale-breaking-news]
+  - id: narrow-last-matches
+    idea: Remembers the last keystroke's matches and, when the next prefix extends it with nothing changed between, filters them instead of walking the tree; anything else walks and sorts.
+    caughtBy: [scale-breaking-news]
+  - id: cache-cleared-on-change
+    idea: Remembers each prefix's suggestions, but forgets them all whenever a count changes, which happens after every search.
+    caughtBy: [scale-day-of-typing, scale-breaking-news]
+  - id: best-words-not-refilled
+    idea: Keeps each node's best ten words, but remove only takes the word out of those lists, so a node can show fewer words than it has.
+    caughtBy: [build-next-best-fills-in, build-empty-prefix-after-remove]
+  - id: remove-drops-longer-words
+    idea: Removes a word by cutting its node out of the tree, which takes every longer word under it too.
+    caughtBy: [build-longer-words-stay, build-whole-word-removed]
+  - id: remove-keeps-the-count
+    idea: Hides a removed word but keeps its count, so the word comes back with its old total when it is searched again.
+    caughtBy: [build-add-after-remove, build-remove-then-grow]
+  - id: whole-word-put-first
+    idea: Fixes the whole-word bug by putting the typed word at the front of the suggestions whenever it is a word.
+    caughtBy: [fix-whole-word-least-searched, fix-whole-word-in-the-middle]
+  - id: whole-word-put-last
+    idea: Fixes the whole-word bug by adding the typed word after the other suggestions when there is room.
+    caughtBy: [fix-whole-word-most-searched, fix-whole-word-in-the-middle]
+  - id: count-keeps-the-larger
+    idea: Fixes the re-added word by keeping the larger of its old count and the new one.
+    caughtBy: [fix-smaller-count-later, fix-re-added-at-the-limit, fix-total-past-a-million]
+  - id: ties-left-to-the-walk
+    idea: Fixes the tie order by sorting on the count alone, so equal counts keep the order the walk found them in.
+    caughtBy: [fix-ties-at-the-cutoff, fix-two-groups-of-ties]
+  - id: capitals-only-when-added
+    idea: Fixes capital letters by putting the word in lower case in add only, so a prefix or a count asked with capitals still finds nothing.
+    caughtBy: [fix-capitals-typed, fix-count-asked-with-capitals, fix-capitals-inside-what-is-typed]

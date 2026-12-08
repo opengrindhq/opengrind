@@ -1,0 +1,232 @@
+schema: 1
+scale:
+  - "At peak {{online_drivers}} are online, and each phone sends its position every {{location_interval}}, which is {{location_qps}}."
+  - "There are {{rides_per_day}} a day: {{ride_qps}} on average and {{peak_ride_qps}} at peak."
+  - "Peak traffic is {{peak_factor}} times the average."
+  - "A trip lasts about {{trip_seconds}}, so about {{concurrent_trips}} are under way at once, and riders watching their car get {{trip_push_qps}}."
+  - "A position update is about {{location_bytes}}. Keeping every one would come to {{location_per_day}} a day."
+  - "The newest position of every online driver, at about {{index_entry_bytes}} each, fits in {{index_size}}."
+clarifications:
+  - question: How many drivers and rides?
+    answer: At peak {{online_drivers}} are online, and there are {{rides_per_day}} a day.
+  - question: How often does a driver's phone send its position?
+    answer: Every {{location_interval}}, more often when the car moves fast.
+  - question: Do we need road-accurate arrival times?
+    answer: Yes, from a routing service you can call.
+  - question: Is the price fixed?
+    answer: Dynamic. Busy places cost more, and the price is shown first and honoured.
+  - question: Can the price change after the rider has seen it?
+    answer: What the rider was shown is what they pay, unless they change the destination or the route turns out very different.
+  - question: Worldwide, or one city?
+    answer: Design one city, and say how the design scales to many.
+  - question: Can a driver decline a ride?
+    answer: Yes. An offer the driver doesn't answer lapses after a short time.
+  - question: How quickly must a rider be matched?
+    answer: Within seconds.
+  - question: Shared rides, or rides booked for later?
+    answer: Leave both out. One rider, one car, now.
+  - question: Do we build the payment side?
+    answer: No. Call a payment service at the end of the trip. The processor itself is out of scope, and so is signing up drivers.
+  - question: How reliable is the drivers' signal?
+    answer: Poor in places. Phones lose signal in tunnels and car parks and come back, and positions must keep flowing when they do.
+approaches:
+  - id: one-database
+    name: One database for positions and trips
+    idea: Every position is written to a database table with a location index. A request queries it for the nearest available driver and sends an offer.
+    keyInsight: Fine for a small town, but {{location_qps}}, each an indexed write, all day, swamp the same store that has to keep trips and claims correct.
+    commonMistakes:
+      - Putting position writes through the same database as trips
+      - Searching a single global index for every request
+  - id: memory-index-broadcast
+    name: Positions in memory, offers to many
+    idea: Positions go to an index kept in memory. A request sends the offer to every nearby driver, and the first to accept gets the ride.
+    keyInsight: The location path is now right, because the live data is small. But with no single claim, two rides can take one driver, and drivers who lose races stop accepting.
+    commonMistakes:
+      - Broadcasting to all nearby drivers without a claim
+      - Using locks held in one server's memory for the driver claim
+  - id: grid-claim-quote
+    name: A grid in memory, one claim per driver, a locked quote
+    idea: Phones send positions over open connections into a stream partitioned by region. An in-memory grid keeps only the newest position per driver and answers nearby from the rider's grid cell and its neighbours. Matching narrows by distance, asks for road ETAs for the closest few, and claims one driver with a conditional write whose offer expiry lives in the store. The price is a quote fixed when it is shown, carried by the request and charged at the end with an idempotency key.
+    keyInsight: It is two systems. One is a flood of positions where losing an update costs nothing; the other is a careful path where one write prevents double booking. The live positions take only {{index_size}}, so they belong in memory; only their rate is large.
+    strong: true
+    commonMistakes:
+      - Trusting the phone's clock for offer expiry
+      - Re-computing the fare at the end of the trip
+wrongApproaches:
+  - id: positions-in-trip-store
+    idea: Write every position to the trip database and query it by distance.
+    whyWrong: That is {{location_qps}}, each an indexed write, all day, through the store that must keep trips and claims correct. When positions back up, matching slows with them.
+    counterexample: At rush hour position writes back up, and every claim waits behind them.
+    probe: Where do the {{location_qps}} go in your design, and what else lives in that store?
+    figures: [load]
+  - id: own-cell-only
+    idea: Search only the rider's own area of the map.
+    whyWrong: The closest driver may be just across the edge, so the search misses them or finds nobody at all.
+    counterexample: The rider stands at the edge of an area, and the nearest car is a few metres away on the other side.
+    probe: The rider is standing at the edge of the area you search. Where might the nearest driver be?
+    figures: [grid]
+  - id: straight-line
+    idea: Offer the ride to the driver who is closest in a straight line.
+    whyWrong: Straight distance misleads across a river or a motorway, so the closest driver can be the furthest away by road.
+    counterexample: The closest driver is across a river, a long way from the nearest bridge.
+    probe: The nearest driver is across a river. Is that the one to send?
+    figures: [narrowing]
+  - id: memory-lock
+    idea: Lock the driver in the matching server's memory while an offer is out.
+    whyWrong: Another matching server can't see that lock, and the lock dies with the process, leaving the driver stuck or taken twice.
+    counterexample: Two matching servers pick the same driver, and each takes its own lock.
+    probe: Two matching servers pick the same driver at the same instant. What stops both offers going out?
+    figures: [race]
+  - id: first-accept-wins
+    idea: Offer the ride to every nearby driver, and the first to accept wins.
+    whyWrong: Without one place that decides, two accepts can both succeed, and drivers who lose races get annoyed.
+    counterexample: Two drivers tap accept within the same second.
+    probe: Two drivers accept the same ride a moment apart. Who gets it, and who decides?
+    figures: [states]
+  - id: phone-clock-expiry
+    idea: Let the driver's app decide whether an offer has expired.
+    whyWrong: Phone clocks are wrong and can be changed, so a late accept would be taken as on time.
+    counterexample: A driver's clock runs slow, and they accept after the offer has lapsed.
+    probe: A driver taps accept after the offer ended. Whose clock decides?
+    figures: [states]
+  - id: fare-at-end
+    idea: Compute the fare at the end of the trip from the distance driven and the current price.
+    whyWrong: Prices move during the trip, so the rider can pay more than they were shown, which breaks the promise.
+    counterexample: Demand jumps while the rider is on the way, and the fare jumps with it.
+    probe: The rider saw a price, then demand jumps during the trip. What do they pay?
+    figures: [quote]
+hints:
+  - level: 1
+    text: Put your two biggest rates side by side. Do they need the same kind of storage?
+    when: Positions and trips go through the same store.
+  - level: 2
+    text: How big is the newest position of every driver, all together?
+    when: They reach for a database to answer who is nearby.
+  - level: 3
+    text: How could you avoid looking at every driver in the city for one rider?
+    when: Their search scans or queries everything.
+  - level: 4
+    text: Two rides choose the same driver at the same moment. Where is the one place that could say no to one of them?
+    when: They have no single claim, or a lock in a server's memory.
+  - level: 5
+    text: The price changes every minute. When should this rider's price stop changing?
+    when: They compute the fare at the end of the trip.
+  - level: 6
+    text: The driver's phone goes quiet in a tunnel. What happens to their entry, and what does the rider see?
+    when: They haven't covered phones that drop out.
+deepDives:
+  - question: How do you find the drivers nearest a rider, fast, while {{location_qps}} keep arriving?
+    goodAnswer: Sees the live data is only {{index_size}}, so keeps it in memory, split by region. Divides the map into cells with a list of drivers per cell, so an update just overwrites one entry. Looks in the rider's cell and the eight around it, because the closest driver may be over an edge. Narrows by distance, then asks routing for road times for only the closest few, since a straight line misleads across a river. Entries expire when updates stop, so a dead phone drops out. Compares a geospatial database, which makes every update an indexed write, and scanning every driver. A lost index node rebuilds from the stream within one interval, and a dense cell after an event is split, with candidates capped.
+    push: A stadium empties and thousands of drivers wait in the same few streets. What does a search there cost, and what do you change?
+    figures: [grid, narrowing]
+  - question: How do you make sure one driver never gets two rides, and one ride never gets two drivers?
+    goodAnswer: Each driver has one record with a few states, available, offered and on a trip, in a strongly consistent store. Each change is a write that succeeds only if the state is still what it expected, so of two matching servers claiming one driver, exactly one wins and the other tries the next driver. The claim moves the driver and the trip together in one transaction, so a slow matching server and its replacement can't each give the same trip a different driver. One offer at a time, with the expiry kept in the store and checked on the server, so an offer lapses even if the server that made it dies; a sweeper sends a trip whose offer lapsed back to matching. A late accept fails the write, judged by the store's clock, and the app says the offer ended. A rider's request sent twice returns the existing trip, because a quote starts only one trip.
+    push: The matching server that made an offer dies before the driver answers. What happens to the driver, and who notices?
+    figures: [states, race]
+  - question: How do all those positions flow through the system, in and out?
+    goodAnswer: Phones keep a connection open and send without waiting for an answer. Each update is written once to a stream partitioned by region and driver, and each reader, the index, surge pricing and trip tracking, keeps its own place, so a slow one holds nobody up. {{trip_push_qps}} go back out to riders. Phones send less when the car is slow or still, and keep their recent points while offline, sending them on reconnect so the recorded route has no gap; the burst is ordered by the device's timestamps and anything older than the index entry is ignored. A rider's map holds the last point and marks it stale. If the stream falls behind, alert on lag and let matching widen its search.
+    push: A driver comes out of a long tunnel with a burst of old points. What does the index do with them, and what did the rider's map show meanwhile?
+    figures: [stream, position]
+  - question: How does the price the rider was shown end up as the price charged?
+    goodAnswer: Pricing stores a quote with an expiry when it is shown. The request must carry it, the ride service checks it is still valid, and the charge at the end uses it, with the trip's id as the idempotency key so a retry is not a second charge. Ending the trip writes a pending charge in the same transaction, and a worker sends it until it is confirmed. A changed destination or a very different route is a recorded adjustment, not a fresh calculation. If pricing is down, fall back to the last published price per cell, with a small limit on markup, rather than blocking requests. If the charge fails, the trip is still complete and the driver is paid; the charge is retried with the same key, and the rider can't request again until it is settled.
+    push: The charge at the end times out, and you don't know whether it went through. What do you do next, and why is that safe?
+    figures: [quote]
+followUps:
+  - question: What changes when you go from one city to many?
+    goodAnswer: Each region gets its own index, stream partitions and matching, so a busy city can't slow the others, and the heaviest cities get clusters of their own. Little has to cross regions.
+  - question: How would shared rides change matching?
+    goodAnswer: Matching becomes route planning. A driver can hold several riders, so the claim covers seats along a route, and the price depends on who else joins.
+  - question: How would you let riders book for later?
+    goodAnswer: Reserve a driver ahead of time with a booking that becomes an ordinary claim close to the pickup, and fall back to live matching if the reserved driver isn't available.
+  - question: A driver fakes their position. How would you notice?
+    goodAnswer: The location service already drops impossible jumps. Add checks of speed against the road network, compare positions with how trips turned out, and flag drivers for review.
+  - question: What breaks first as load grows?
+    goodAnswer: The index and stream partition of one city during a big event, seen as index lag climbing in that region; split its cells and partitions and give it its own cluster. The state store if claims contend on a few drivers, seen as failed claims per second rising; spread candidates and cap retries. Matching latency if road-time lookups aren't limited; keep them to the closest few and cache them per cell.
+rubric:
+  - dimension: requirements
+    strong: Asks how many drivers are online, how often phones report, how the price is set, and whether it is one city. Pins down no double booking and the price promise, and states what is left out.
+    weak: Starts drawing maps straight away, or never asks how the price works.
+  - dimension: estimation
+    strong: Works out position updates against ride requests and sees how far apart they are, then sees that all live positions fit in memory. Sketches a quote call, a request that carries the quote, and an accept that can be refused.
+    weak: Sizes only the rides, or works out the position rate and still writes every update to a database. No API, or no way for an accept to fail.
+  - dimension: architecture
+    strong: Separates the high-rate location path, through a stream into an in-memory index, from the careful ride, matching and trip path on a strongly consistent store. Pricing and routing as services. Can walk a request from the quote to the offer.
+    weak: Everything in one database, or no point at which a trip is stored before matching starts.
+  - dimension: deepDive
+    strong: Searches nearby cells rather than the whole city, and narrows before asking for road times. Claims a driver with one conditional write and a server-side expiry, and explains the race. Pins the price with a quote and makes the charge safe to retry.
+    weak: Broadcasts with no claim, uses straight-line distance only, or never covers a driver or a service failing midway.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as one offer at a time being slower, soft state lost if a whole region fails, and a locked quote putting risk on the company. Says what breaks first, such as one city's partition during a big event, and what they would watch.
+    weak: Can't say what the design costs or what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - geohash
+  - quad tree
+  - grid cell
+  - conditional write
+  - compare and set
+  - locked quote
+safeWords:
+  - for: geohash
+    say: a code for a patch of the map
+  - for: quad tree
+    say: a map split into smaller and smaller squares
+  - for: grid cell
+    say: a square of the map
+  - for: conditional write
+    say: a write that checks the record first
+  - for: compare and set
+    say: a change that only happens if nothing else changed first
+  - for: locked quote
+    say: the price the rider was shown
+interviewerNotes: >-
+  The insight is that this is two systems: a flood of positions where losing one is fine, and a careful path where one write prevents double booking. Candidates who put both in one database usually haven't looked at their own numbers, so ask them to compare the two rates. Let them draw, then push on the claim: two matching servers, one driver, the same instant. A lock in memory or first accept wins isn't finished until they say what the store does. The price promise is often forgotten; if time is short, ask it as one question rather than a full deep dive. A phone going quiet in a tunnel is worth a question too. Numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with the two things phones send: positions all day long, and ride requests now and then. Put the two rates side by side and they are far apart, and losing a position costs nothing because another arrives seconds later. So they don't belong in the same place. Then look at how big the positions are: only the newest per driver matters, and all of them fit in memory, so finding who is nearby becomes a lookup in a grid, the rider's square and the ones around it. Matching then narrows, a cheap filter first and road times for only a few. The careful part is the claim: one record per driver, changed only if it still says what you read, so two rides can't both win. And the price is written down when it is shown, so the end of the trip has nothing to recompute.
+  prerequisites:
+    - Why a write to an indexed database costs more than overwriting a value in memory
+    - What a stream is, and that several readers can each keep their own place in it
+    - What it means to change a record only if it still holds the value you read
+    - Why straight-line distance isn't travel time
+  analogies:
+    - A map with squares drawn on it. To find a taxi near you, you look in your square and the eight around it, not at the whole city.
+    - A single coat hook. Whoever hangs a coat first has the hook, and the next person sees it is taken; no amount of hurry puts two coats on it.
+    - The price tag on a shelf. The price on the tag when you picked the item up is what you pay at the till, even if the shop changes its prices while you queue.
+  lesson:
+    - ask: One rider asks for a ride. What does each part do with it, and what has to be safe before anything else happens?
+      goal: Follows the request from the rider app through the gateway to the ride service, which saves the trip before anything else, so a crash after that point cannot lose the ride.
+      figures: [diagram:start]
+    - ask: What does the store keep for each trip and each driver, and which of it must be exactly right?
+      goal: Keeps each trip and the one record of who holds each driver in a consistent store, and says positions will live somewhere else, as a recent guess.
+      figures: [diagram:data]
+    - ask: How many positions arrive a second, against ride requests, and where do they go without slowing the trips?
+      goal: Works out both rates and that all live positions fit in memory, and sends positions through their own service and stream into an index in memory, where each new one overwrites the last and nobody waits.
+      figures: [load, diagram:positions, position]
+    - ask: Who is near the rider, and how do you find them fast?
+      goal: Divides the map into squares, searches the rider's square and the eight around it because the closest driver may be just across an edge, and asks for road times for only the closest few.
+      figures: [diagram:nearby, grid, narrowing]
+    - ask: Two rides pick the same driver at the same moment. What stops both of them getting that driver?
+      goal: Gives each driver one record with a few states, and claims driver and trip in one write that lands only if both still hold what was read, so the store takes two claims in turn and the second finds the driver taken; the offer's end is kept in the store.
+      figures: [diagram:claim, match, states, race]
+    - ask: The driver taps accept after the offer ran out, or the matching server dies mid-offer. What happens to the trip?
+      goal: Refuses the late accept by the store's clock, never the phone's, and has the sweeper hand a trip whose offer lapsed back to matching, so no trip waits forever.
+      figures: [diagram:claim, lapse]
+    - ask: The rider saw a price, then demand jumps during the trip. What do they pay?
+      goal: Stores the price shown with an expiry and makes the request carry it, so the charge uses that price and one quote starts only one trip, which makes a resent request safe.
+      figures: [diagram:price, quote, request]
+    - ask: The trip ends, and the charge gets no answer. Is the rider charged, and only once?
+      goal: Writes the charge still to send in the same transaction that ends the trip, and has a worker send it with the trip's id as its key until the processor confirms, so it is never forgotten and never doubled.
+      figures: [diagram:price, charge]
+    - ask: Who else needs the positions, and what happens when a car goes through a tunnel or an index node is lost?
+      goal: Writes each update once to a stream that the index, pricing and trip tracking each read at their own pace; a phone back from a tunnel sends what it kept and the index takes only newer points; a lost index node fills again from the next round of updates.
+      figures: [diagram:positions, stream, tunnel, index-lost]
+  practiceVariants:
+    - change: Riders can share a car with strangers going the same way.
+      teaches: Matching becomes route planning, and a claim covers seats along a route rather than a whole driver.
+    - change: A stadium empties and a crowd requests rides from one place at once.
+      teaches: A dense cell must be split and candidates capped, and pricing reads the supply per cell from the same stream.
+    - change: The service launches in many cities at once.
+      teaches: Partition by region so one busy city can't slow the others, and give the heaviest cities their own clusters.

@@ -1,0 +1,238 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A question and answer site looks like a question about web pages. It is really a question about one rule, one vote per person on each post, and about where that rule lives. The marks go to the person who finds that the vote record has nothing to do with what is being voted on, and builds the model around that.</p>
+<p formats="classic">The prompt is only to design a question and answer site for programmers. None of what follows is on the table until you ask. Ask about the rules that change the classes first, and leave profiles and search for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are posts named, and does a refused post use up a number?</p><p><b>Interviewer:</b> Q-1, Q-2 for questions and A-1, A-2 for answers, each counted on its own in the order made. A refused post uses no number.</p></div>
+<div class="talk"><p><b>You:</b> What can an answer be posted to?</p><p><b>Interviewer:</b> Only a question that exists. Anything else is refused with the empty string.</p></div>
+<div class="talk"><p><b>You:</b> What if the same person votes twice on one post?</p><p><b>Interviewer:</b> The same vote again is refused. The opposite vote replaces the first one, so the score moves by two. The score is always the sum of the current votes.</p></div>
+<div class="talk"><p><b>You:</b> Can people vote on their own posts?</p><p><b>Interviewer:</b> No. It is refused.</p></div>
+<div class="talk"><p><b>You:</b> How are answers ordered, and what breaks a tie?</p><p><b>Interviewer:</b> The accepted answer first, then highest score first. A tie goes to the answer posted earlier. The plain answers list keeps its posting order.</p></div>
+<div class="talk"><p><b>You:</b> Who can accept an answer?</p><p><b>Interviewer:</b> Only the author of the question it belongs to. A new choice replaces the old one, and choosing the same answer again is refused.</p></div>
+<div class="talk"><p><b>You:</b> What can be commented on, and can a comment be voted on?</p><p><b>Interviewer:</b> Questions and answers, not other comments. A comment is voted on by the same rules as any post, and its score is its own.</p></div>
+<p>Three of those answers shape the design more than they seem to. "The score is the sum of the current votes" says a score is something you work out from stored votes, not a number you nudge. "One vote per person on each post" says the store must be keyed by who and which post. And "a comment is voted on like any post" says the vote store must not care what kind of post it is voting on.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Post questions and answers, with ids made in one place, and list a question's answers in the order posted.</li>
+<li>Vote a post up or down, once for each user, with a score that is the sum of the votes held right now.</li>
+<li>Order a question's answers best first, with the accepted answer ahead of the rest.</li>
+<li>Later: comments on questions and answers, voted on like any post.</li>
+</ul>
+<p class="note">Left out, and said out loud: user accounts and logins, editing a post, search, notifications, and anything that stores data on disk. A user is only a name. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: user, question, answer, comment, vote, score, tag, site. Then drop every noun that has no behaviour of its own. A user is only a name, so it stays a string. A score is not stored anywhere, it is a sum. Questions, answers and comments are all things a person posts, so they share one class, and only a question has more to it. What is left is a post, a question, a vote store, an ordering part, and one class that owns the posts, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>QaSite</b></td><td>One forum</td><td>Passes each call along, and turns "nothing" into the empty string or an empty list</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Forum</b></td><td>Every post by id, the questions by id, the id counters, the votes and the ordering part</td><td>Makes posts, checks what each request may do, and hands the vote store only requests that are already allowed</td><td>Remember who voted what, or sort answers</td></tr>
+<tr><td><b>Post</b></td><td>Its id, kind, author, text, parent and its comments</td><td>Stands for a question, an answer or a comment</td><td>Hold its own votes or its own score</td></tr>
+<tr><td><b>Question</b></td><td>Its answers and the accepted one</td><td>Is a post that keeps a list of answers</td><td>Decide who may accept</td></tr>
+<tr><td><b>Votes</b></td><td>For each target id, the vote of each user</td><td>Records a vote, takes it back, and adds up a score</td><td>Know what kind of post an id is, or who wrote it</td></tr>
+<tr><td><b>Ranking</b></td><td>Nothing</td><td>Puts a question's answers in order: accepted first, then by score, ties by age</td><td>Change any vote or answer</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The vote store never learns what a question is, so a new kind of post can be voted on without touching it. The forum is the one that knows who wrote what, so the rule that nobody votes on their own post sits there and not in the store.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>QaSite</code> owns a <code>Forum</code> and nothing else. The forum owns every <code>Post</code>, the <code>Votes</code> and the <code>Ranking</code>. A <code>Question</code> is a post that also keeps its answers. What each later stage added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture do most of the work. The first is that <code>Votes</code> has no line to <code>Post</code>. It is keyed by id strings, so it works for anything that has an id. That is the whole answer to "how would a new kind of content be voted on". The second is the dashed line from <code>Ranking</code> to <code>Votes</code>. The ordering part reads scores through the store's public method, so a change in how votes are kept cannot break it.</p>
+<p>Not every field is a line. A question's list of answers and its accepted answer, and a post's list of comments, are fields of the post classes, and the answers and comments in them are posts the forum already owns. In Python the classes sit in a few files and have the same names, in snake case. Post and question are plain classes in both languages, and <code>Question</code> extends <code>Post</code> in both.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:posting}} follows <code>post_answer("bo", "Q-1", text)</code>. The forum checks the question exists and the text is not empty before it takes a number. Only then does it make the post and add it to its question's own list of answers.</p>
+<figure data-figure="posting"></figure>
+<p>{{fig:vote}} follows <code>vote("cy", "A-1", 1)</code>. Watch who knows what. The forum checks everything it can see: the post exists, the user is not empty, the value is 1 or -1, and the user is not the author. Only then does it ask the store to record the vote. The store sees only three strings and a number, and answers whether anything changed.</p>
+<figure data-figure="vote"></figure>
+<p>If any check fails, the forum returns false before the store is called, so a refused vote leaves no trace. An unvote goes straight to the store, which refuses it when the user has no vote there. The store has one check of its own: the same value from the same user again changes nothing. <b>Posting</b> has the same shape. The forum checks the author, the text and the target, and only then asks for a number, so a refused post can never use one. {{fig:numbers}} shows the counters at work.</p>
+<figure data-figure="numbers"></figure>
+<p>A vote has a short life, and {{fig:ballot}} draws all of it. A user has no vote, an up vote or a down vote on a post. The opposite vote replaces the old one, the same vote is refused, and <code>unvote</code> goes back to the start. Every call has an answer in every state, and the loops are the answers that change nothing.</p>
+<figure data-figure="ballot"></figure>
+<p>The score is worked out, not kept. {{fig:swing}} shows one user's calls and the sum after each. Because the store holds the current vote and not a running total, switching a vote moves the score by two with no special case.</p>
+<figure data-figure="swing"></figure>
+<p><b>Ordering the answers</b> is a read. The ranking part takes the question, puts the accepted answer first, and sorts the others by score, highest first. The sort keeps the posting order of answers that tie, which is the rule the spec gives.</p>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Facade</td><td><code>QaSite</code></td><td>Callers see ten methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">A store keyed by id</td><td><code>Votes</code></td><td>Any new kind of post that has an id can be voted on, with no new voting code</td></tr>
+<tr><td class="good">Inheritance, once</td><td><code>Question</code> extends <code>Post</code></td><td>A question gets its answers and its accepted answer, and shares everything else with the other posts</td></tr>
+<tr><td class="bad">Strategy for ordering</td><td>Left out</td><td>Nothing yet. There is one ordering, so one small class is enough. A second ordering is the day to add an interface.</td></tr>
+<tr><td class="bad">Observer, for scores</td><td>Left out</td><td>Nothing. A score is a sum worked out when asked, so nothing needs telling when a vote changes.</td></tr>
+<tr><td class="bad">A subclass for each kind of post</td><td>Left out</td><td>Nothing. Answer and Comment would differ from Post by one word, which is already a field.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh site for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Votes live in their own store, keyed by target id and user</td><td>One vote per user is a map lookup, and the store works for any post without knowing its kind</td><td>A score field on each post cannot say who voted, so it cannot refuse a second vote. A vote list inside each kind of post repeats the logic for every kind.</td></tr>
+<tr><td class="picked">The score is a sum of the stored votes</td><td>Switching or taking back a vote needs no repair, because there is no second number to keep in step</td><td>A running total is faster to read, but every path that changes a vote must adjust it, and one missed path makes it wrong</td></tr>
+<tr><td class="picked">One post class, with a kind and a parent</td><td>Answers and comments share ids, authors and voting. A comment is a post whose parent is a post.</td><td>A class for each kind copies the same fields and makes every list of posts a list of three types</td></tr>
+<tr><td class="picked">Ids made in one method, after every check</td><td>A refused post cannot use a number, and each kind is counted on its own</td><td>Taking a number first and giving it back on failure needs an undo, and numbers would skip</td></tr>
+<tr><td class="picked">A question keeps its answers in a list</td><td>Listing is a copy with no search, and the order posted is the order of the list</td><td>Scanning every post for the ones whose parent matches is slower and gets slower as the site grows</td></tr>
+<tr><td class="picked">The ordering is read when asked</td><td>The order always matches the votes held right now</td><td>Keeping each question's answers sorted means a re-sort on every vote, and tie order is easy to lose</td></tr>
+<tr><td class="picked">"Nothing" inside, sentinels only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning the empty string from the forum spreads one method's answer through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer may ask about two people voting on the same post at the same moment. Both calls ask the store whether the user's vote is already there, both see nothing, and both write. With two different users that is still a race on the map itself: two writers on a plain map can lose an entry, or corrupt the map. With the same user from two tabs, both calls pass the check and both report success, though only one vote exists.</p>
+<p>The fix is to make the check and the write one step. That step already exists: it is <code>cast</code>. Put one lock on the vote store and take it in <code>cast</code>, <code>retract</code> and <code>score</code>. The reader needs it too, or it sums a map while another thread changes it. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. A lock for each target id is the next step only if one hot post makes everyone wait.</p>
+<p>The id counters have the same race. Two posts can read the same counter and both be given Q-5. The counter and the maps that hold the new post must change under one lock on the forum, taken in each method that makes a post.</p>
+<p>The ordering has a quieter problem. It sorts answers by a score it reads on every comparison, and a vote that lands during the sort can make two comparisons disagree. Java's sort may throw when that happens. Python computes each key once before sorting, so it is safe there, but a Java comparator that reads scores live is not. Read each answer's score once into a list before sorting, and sort that.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. The checks in the forum run before the store is called, and the lock belongs on the store, where the check and the write meet.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py  QaSite, the class the tests call
+forum.py     Forum: the posts, the ids and every check
+models.py    Post, Question
+votes.py     Votes
+ranking.py   Ranking</code></pre>
+<pre data-lang="java"><code>QaSite.java
+Forum.java
+Post.java
+Question.java
+Votes.java
+Ranking.java</code></pre>
+<p>Add a small demo that posts a question and three answers, casts a few votes, accepts one answer and prints the ordered list. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get posting and voting passing before you make anything pretty: a vote store that works beats a clever ordering that sits on a broken one. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add another kind of post?" Point at the one post class, and show that the vote store does not change.</li>
+<li>"Why is there no User class?" Because it would have no behaviour. A name is enough.</li>
+<li>"What happens if I vote twice?" The store sees the same value and returns false, and the score does not move.</li>
+<li>"How would you test the ordering alone?" Build a question with answers and a vote store, and call <code>Ranking.rank</code>. No forum needed.</li>
+<li>"Why does the forum check the author and not the store?" The store knows only ids. Who wrote a post is the forum's knowledge.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries a little that later stages add, such as the comments list on a post. Leave those out until their stage.</p>
+
+<h4 data-stage="posts"></h4>
+<p>Keep every post in one map from id to post, and every question in a second map, so an answer's target is one lookup and an answer id is simply not found there. Ids come from a counter for each prefix, taken only after every check has passed, as {{fig:numbers}} shows.</p>
+<pre data-code="Forum.askQuestion"></pre>
+<p>A question keeps its answers in a list, in the order posted. Listing them is a copy of that list, so the caller cannot change the real one.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>post_question</code>, <code>post_answer</code></td><td>O(1)</td><td>One lookup, one counter step, one insert</td></tr>
+<tr><td><code>answers</code></td><td>O(answers)</td><td>A copy of the question's list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a refused post that must use no number, an answer posted to an answer id or an unknown id, the empty string as an author or title, a single space (which is not empty), the same text posted twice, and answer numbers that run across all questions.</p>
+
+<h4 data-stage="votes"></h4>
+<p>Add the vote store beside the forum. It is a map from target id to a map from user to value. A vote is one lookup, one write, and a score is a sum over the voters of one post. {{fig:ballot}} is the life of one user's vote, and the code is as short as the picture.</p>
+<pre data-code="Votes.cast"></pre>
+<p>The forum does the checks the store cannot: the post exists, the user is not empty, the value is 1 or -1, and the user did not write the post.</p>
+<pre data-code="Forum.vote"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>vote</code>, <code>unvote</code></td><td>O(1)</td><td>Two map lookups and one write or remove</td></tr>
+<tr><td><code>score</code></td><td>O(voters)</td><td>A sum over one post's votes. Keep a running total only if it is read far more than it is written.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the same vote twice, a switch that moves the score by two, a value of 0 or 2, voting on your own post, an unknown post or an empty user, unvote by someone who never voted, and votes on two posts that must not touch each other.</p>
+
+<h4 data-stage="ranking"></h4>
+<p>Add the ordering as its own small class, and let it read the store. The accepted answer is taken out first, the rest are sorted by score, highest first, and the accepted one is put back at the front. {{fig:order}} shows four answers with the last one accepted.</p>
+<figure data-figure="order"></figure>
+<pre data-code="Ranking.rank"></pre>
+<p>The sort is stable in both languages. The list it sorts is in posting order, and equal scores stay where they were, so a tie goes to the earlier answer without any code for it. Accepting is a check in the forum: the user must not be empty, the answer must exist and be an answer, and only the question's author may choose it, and not an answer that is already accepted.</p>
+<pre data-code="Forum.accept"></pre>
+<p>Ordering costs O(n log n) comparisons, each reading a score that is a sum over the voters of that answer. <code>accept</code> is O(1).</p>
+<p><b>Tests that catch people:</b> a tie that must keep posting order, an accepted answer with a lower score than the rest, accepting by someone who is not the question's author, accepting the same answer again, accepting a question id, scores that go negative, and an order that must follow votes as they change.</p>
+
+<h4 data-stage="comments"></h4>
+<p>A comment is another post. It has an id, an author, a body, and a parent that is a question or an answer. The forum makes it the same way as an answer, with its own counter, and adds it to the parent's list of comments. It does not go into the question's list of answers, which is why answers and ranked answers never show it.</p>
+<pre data-code="Forum.comment"></pre>
+<p>Nothing in the vote store changes. A comment id is a target like any other, so voting on a comment already works, and its score is its own. The only new rule is that a comment cannot be the parent of another comment.</p>
+<p><b>Tests that catch people:</b> a comment on a comment, an unknown parent, an empty author or body, comment numbers counted apart from the others, comments kept out of the answer lists, and a vote on a comment that must leave its parent's score alone.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="comments">"People want to comment on questions and answers, and vote on the comments too."</h4>
+<div class="strip">
+<div class="cls changed"><b>Post</b> <span>gets a list of comments</span></div>
+<div class="cls changed"><b>Forum</b> <span>a method to make a comment, and one to list them</span></div>
+<div class="cls changed"><b>QaSite</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>Votes</b> <span>same</span></div>
+<div class="cls"><b>Ranking, Question</b> <span>same</span></div>
+</div>
+<p>Voting is kept apart from what is voted on, so a new kind of post needs no new voting code. A comment is another post with a parent, and the lists of answers stay as they were.</p>
+
+<h4 data-twist="reputation">"Users should earn reputation when others vote up their posts."</h4>
+<div class="strip">
+<div class="cls new"><b>Reputation</b> <span>a part that works a user's total out from the posts and votes</span></div>
+<div class="cls changed"><b>Votes</b> <span>gains a read that counts up votes on one id</span></div>
+<div class="cls changed"><b>Forum</b> <span>hands the new part its posts and the store</span></div>
+<div class="cls changed"><b>QaSite</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Post, Question, Ranking</b> <span>same</span></div>
+</div>
+<p>Work it out from the current votes and who wrote each post, and a switched or taken-back vote needs no repair, as with the score. Keeping a stored total per user is faster to read, but every change to a vote must then adjust it. The way votes are recorded stays as it is.</p>
+
+<h4 data-twist="delete-posts">"Authors can delete their own answers. What happens to the votes and the comments?"</h4>
+<div class="strip">
+<div class="cls changed"><b>Forum</b> <span>removes the answer, its comments and its votes together, and clears the accepted answer if it was this one</span></div>
+<div class="cls changed"><b>Votes</b> <span>gains a way to drop everything held for one id</span></div>
+<div class="cls changed"><b>QaSite</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Ranking</b> <span>same: it reads the question's list, so it never sees the answer</span></div>
+<div class="cls"><b>Post</b> <span>same</span></div>
+</div>
+<p>The post, its votes and its comments go together, so nothing is left pointing at a post that is gone. Ids are never reused, because the counters only go up.</p>
+
+<h4 data-twist="tags">"Questions get tags, and people can list the questions with a tag."</h4>
+<div class="strip">
+<div class="cls new"><b>TagIndex</b> <span>a map from tag to question ids, in the order posted</span></div>
+<div class="cls changed"><b>Forum</b> <span>adds a new question to the index as it is posted</span></div>
+<div class="cls changed"><b>QaSite</b> <span>a way to post with tags, and a call to list by tag</span></div>
+<div class="cls"><b>Votes, Ranking, Post</b> <span>same</span></div>
+</div>
+<p>The index is updated where a question is made, so a list by tag is one lookup. The order of the result needs a rule, and the order posted is the same one the rest of the site uses. Keep today's posting call working, and add a new one that takes the tags.</p>
+
+<h4 data-twist="two-voters-at-once">"Two people vote on the same post at the same moment."</h4>
+<div class="strip">
+<div class="cls changed"><b>Votes</b> <span>takes a lock in cast, retract and score</span></div>
+<div class="cls changed"><b>Forum</b> <span>takes a lock around making an id and storing the post</span></div>
+<div class="cls changed"><b>Ranking</b> <span>reads each score once before it sorts</span></div>
+<div class="cls"><b>QaSite, Post, Question</b> <span>same</span></div>
+</div>
+<p>A vote is a check and then a write, so two calls can both pass the check. The check and the write must be one step, which the store's <code>cast</code> already is, so the lock goes there.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A score field on each post that is added to on a vote, so nothing can say who voted and a second vote cannot be refused.</li>
+<li>A subclass for each kind of post, so every new kind needs new voting code.</li>
+<li>Taking a number for a post before the checks, so a refused post leaves a gap in the ids.</li>
+<li>Letting a user vote on their own post, or treating the same vote twice as a new one.</li>
+<li>Keeping the answers sorted when votes change, and losing the posting order of ties.</li>
+<li>Putting a comment in the question's list of answers, so it shows up in the ordering.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, an empty string or an empty list.</li>
+<li formats="classic machine-coding">No answer for two votes on one post at once.</li>
+</ul>
+</section>

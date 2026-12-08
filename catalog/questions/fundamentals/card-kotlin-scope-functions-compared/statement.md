@@ -1,0 +1,1 @@
+Kotlin has five scope functions: let, run, with, apply and also. How do they differ in how they refer to the object and in what they return, and when do you pick each one, especially with nullable values?

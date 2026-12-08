@@ -1,0 +1,264 @@
+schema: 1
+scale:
+  - 'About {{sessions_per_day}}, and {{booking_pct}} of them book: {{bookings}}, each with {{items_per_trip}} on average, so {{booking_calls}} to suppliers.'
+  - 'At the busiest hour, {{peak_factor}} the average, the model sees {{peak_calls}} and suppliers see {{peak_searches}}.'
+  - 'A model call carries {{input_tokens}} in: {{prefix_tokens}} of fixed instructions placed first, {{history_tokens}} of conversation and {{offers_tokens}} of offer fields. It writes {{output_tokens}}.'
+  - 'At {{input_price}} fresh, {{cached_price}} cached and {{output_price}} out, a call costs {{call_cost}}, of which the written output is the largest part at {{output_cost}}. Paid fresh, the instructions would make it {{uncached_call_cost}}.'
+  - 'A session of {{calls_per_session}} costs {{session_cost}}, the day {{daily_model_cost}}, and each booked trip carries {{trip_model_cost}} against a commission of {{commission}}.'
+  - 'An open loop of {{loop_steps}}, each adding {{result_tokens}} of raw results, reads {{loop_input}} a session. With its earlier prompt cached it costs {{loop_trip_cost}} of model cost, {{loop_uncached_trip}} without, takes {{loop_time_s}} to a shortlist, and makes {{loop_per_booking}} from suppliers against {{workflow_per_booking}} for steps in code.'
+  - 'Reading the request takes {{parse_s}} and the slowest supplier {{search_s}}, so cards appear at {{search_done_s}}; the write-up starts at {{ttft_s}} and ends at {{finish_s}}.'
+  - '{{fail_pct}} of booking calls fail outright, so {{undone_trips}} have a failed booking, about half of them after another booking went through. {{lost_pct}} lose their reply: {{lost_calls}}, which retried as new would book {{lost_exposure}} twice.'
+  - 'An item costs about {{item_value}}. Where the stay can''t be refunded, booking it before the ticket would lose {{bad_order_loss}} on average, against a commission of {{commission}}.'
+  - '{{moved_pct}} of confirmed trips see a price or seat move before every supplier confirms: {{reasks}}.'
+  - 'Wrong trips must stay under {{wrong_target_pct}}, about {{wrong_trips}}. The labelled set holds {{golden_size}}, and at the target would show only {{golden_expected_wrong}}.'
+  - 'The audit takes {{entries_day}} of about {{entry_bytes}} each: {{audit_bytes_day}}, {{audit_bytes_year}} a year, of which the money entries kept seven years are {{money_bytes_year}}.'
+clarifications:
+  - question: How many people plan trips, and how many book?
+    answer: 'About {{sessions_per_day}}, and {{booking_pct}} of them end in a booked trip. The busiest hour is {{peak_factor}} the average.'
+  - question: What does a trip contain?
+    answer: 'A flight there and back and a place to stay, for one or more travellers. Cars and activities come later.'
+  - question: What do the suppliers let us do?
+    answer: 'Search, book and cancel. Airlines also let you hold a seat and fare unpaid for about half an hour, and void a ticket for free on the day it was issued. Stays sell refundable and non-refundable rates.'
+    figures: [undo-order:items]
+  - question: What happens if we send a supplier the same booking request twice?
+    answer: 'It depends on the supplier. Some treat a repeat with the same key as one booking. Others only let you look a booking up by a reference you gave them. A few offer neither.'
+  - question: Who takes the money, and how?
+    answer: 'We do: we sell the trip and pay the suppliers ourselves. The payment service can authorise a card, take the money later, or drop the authorisation, each under a key. An authorisation holds for about a week.'
+  - question: Do prices stay the same between search and payment?
+    answer: 'No. Search prices are indicative, holds and rechecks can come back different, and a fare class can sell out between a press and the ticket.'
+    figures: [price-moved:case]
+  - question: How fast must it be?
+    answer: 'Options on screen within five seconds of the request; after a confirm, each step is reported as it finishes.'
+  - question: What may go to a hosted model?
+    answer: 'The request and the offers, under terms of no retention and no training. Passport details and card numbers may not.'
+  - question: What does good look like?
+    answer: 'Wrong trips under {{wrong_target_pct}} of trips booked, no traveller ever charged twice, and the whole thing costing a small slice of the commission, {{commission}}.'
+  - question: What does support need from us when a traveller complains?
+    answer: 'To see what was done on the trip, by whom, and what the traveller agreed to, and to answer from evidence. How you keep that is yours to decide.'
+    figures: [audit-trail:complaint]
+  - question: What is left out?
+    answer: 'Cars and activities, changes after booking, loyalty schemes, how suppliers keep their inventory, the payment rails themselves and fraud scoring.'
+approaches:
+  - id: model-with-everything
+    name: A model with search and booking tools
+    idea: 'Give a model tools to search flights and stays, compare and book, and let it work until the trip is done.'
+    keyInsight: 'It demos well and fails on money: prices pass through the model, cost and searches have no ceiling, a failure midway leaves half a trip, and nothing ties a charge to what the traveller agreed.'
+    commonMistakes:
+      - 'Giving the model search and booking tools in an open loop, so cost, searches and time per trip have no ceiling and no two sessions take the same path'
+      - 'Letting the model copy prices out of raw results into its reply, so a misread fare is what the traveller agrees to'
+  - id: workflow-book-in-turn
+    name: A fixed search in code, then bookings one by one
+    idea: 'The model reads the request, code searches and ranks, the traveller picks, and code books each item and charges the card.'
+    keyInsight: 'Prices and cost are now under control, but a failure after the first booking strands the traveller, a timeout is a guess, and a price that moved is paid without being seen.'
+    commonMistakes:
+      - 'Booking the non-refundable item first, so a later failure leaves money that can''t be recovered'
+      - 'Capturing payment at confirmation, before the suppliers have confirmed, so every failure becomes a refund the traveller waits days for'
+  - id: workflow-saga-quote-audit
+    name: 'Steps in code, a booking run as ordered steps with undos, a press bound to an exact quote, and a checked record'
+    idea: 'The model reads the request into a checked spec and writes the comparison; code searches, filters by budget and ranks, with every price from a supplier field. A pick places holds and a quote of exact items, rules and total, with a hash over it. A press on that quote authorises the card and starts a plan of steps written before any runs, ordered by what undoing each costs, each with an undo and a key kept across retries and crashes; a lost reply is settled by asking the supplier. Any change after the press is a new ask. Money is taken once every supplier confirms. Every step lands in an append-only record checked each night against supplier and payment reports.'
+    keyInsight: 'The model never touches a price, a total, the order of bookings or the decision that the traveller said yes. What is left to it is small enough to measure, and everything that moves money can be undone, retried safely or read back by a person.'
+    strong: true
+    commonMistakes:
+      - 'Treating a timeout as a failure and either compensating something that did happen or booking it again under a new key'
+      - 'Taking a typed yes as confirmation of whatever the model last described, instead of a press bound to an exact quote'
+wrongApproaches:
+  - id: open-loop
+    idea: 'Let the model search, compare and shortlist in a loop with tools, reading raw supplier results.'
+    whyWrong: 'Each booked trip carries {{loop_trip_cost}} of model cost even with caching, against {{trip_model_cost}} when code runs the steps; it takes {{loop_time_s}} to a shortlist, makes {{loop_per_booking}} from suppliers, and copies prices out of raw text.'
+    counterexample: 'A loop of {{loop_steps}} that keeps half of what it has read in its prompt reads about {{loop_input}} in one session, and most sessions book nothing.'
+    probe: 'How many tokens does one session read if the model searches until it is happy, and what does a booked trip carry of that?'
+    figures: [trip-bills]
+  - id: model-prices
+    idea: 'Have the model write the options with their prices, taken from the search results it read.'
+    whyWrong: 'A price the traveller sees has passed through a model that can misread or mix up fields. The model has no reason to be right about a number it copied.'
+    counterexample: 'Two stays in the results cost eight hundred and eight hundred and fourteen; the write-up gives the cheaper price to the dearer stay.'
+    probe: 'Where does the price on the option the traveller is about to pick come from, character for character?'
+  - id: nonref-first
+    idea: 'Book the items in any order, or the stay first because it is cheaper to find.'
+    whyWrong: 'When the non-refundable stay is booked first and the ticket then fails, the stay is lost. On average that is {{bad_order_loss}}, against a commission of {{commission}}.'
+    counterexample: 'A trip pairs a ticket that can be voided today with a stay that can''t be refunded at all, and the second booking fails.'
+    probe: 'Which of these two bookings would you rather have done when the other one fails?'
+    figures: [undo-order]
+  - id: retry-as-new
+    idea: 'When a booking call times out, send it again as a new request, or mark the step failed and undo the rest.'
+    whyWrong: 'A timeout says nothing about whether the ticket was issued. Sent again, it may buy a second one; undone, the trip fails while a real ticket exists.'
+    counterexample: 'The airline issues the ticket, the reply is lost, and the worker that sent it stops before writing anything.'
+    probe: 'The airline issued the ticket but the reply never arrived, and the worker died. What does the next worker do with that step?'
+    figures: [resume]
+  - id: charge-first
+    idea: 'Take the money when the traveller confirms, then book, and refund if a supplier fails.'
+    whyWrong: 'Every failed trip becomes a refund that takes days to reach the traveller, and every change after the press means refunding and charging again.'
+    counterexample: 'The stay fails after the card is charged; the traveller has no trip and is out fourteen hundred dollars until the refund lands.'
+    probe: 'The second supplier fails after the traveller pressed confirm. Where is their money at that moment?'
+  - id: standing-permission
+    idea: 'Ask once for permission to book within the budget, or treat "yes, book it" as consent, and proceed.'
+    whyWrong: 'The traveller never sees the exact items, fare rules or a price that moved, and the model decides from words what they agreed to.'
+    counterexample: 'After the press the stay comes back fourteen dollars dearer, still under the budget.'
+    probe: 'The price changes after the traveller said yes but stays within budget. Do they see it, and what records that they accepted it?'
+    figures: [price-moved]
+  - id: logs-only
+    idea: 'Keep application logs of what each service did, and look there when someone complains.'
+    whyWrong: 'Logs can miss a call made just before a crash, tie no charge to the press that allowed it, and are never checked against what suppliers and the payment service say happened.'
+    counterexample: 'A traveller sees two Lisbon charges on their card and asks support which one is real.'
+    probe: 'A traveller says they were charged twice. What do you open, and how do you prove what happened?'
+    figures: [audit-trail]
+hints:
+  - level: 1
+    text: 'Which parts of planning a trip have one right answer, and who holds it?'
+    when: 'They let the model produce prices, totals or the shortlist.'
+  - level: 2
+    text: 'What does one model call cost, and what does a booked trip carry, given how many sessions book nothing?'
+    when: 'They have not counted tokens or compared cost with what a trip earns.'
+  - level: 3
+    text: 'The flight is booked and the stay fails. What can you do about the flight, and would the answer change if you had done them the other way round?'
+    when: 'Bookings are made one by one with no plan for a failure midway.'
+  - level: 4
+    text: 'A booking call times out. Was the booking made?'
+    when: 'Supplier calls have no plan for a lost reply or a crash.'
+  - level: 5
+    text: 'The price changes after the traveller agreed. What exactly did they agree to?'
+    when: 'Consent is a sentence in the chat, or covers any amount under the budget.'
+  - level: 6
+    text: 'A traveller says they were charged twice. What would you show them?'
+    when: 'There is no record that ties a charge to a decision.'
+deepDives:
+  - question: 'A trip is a flight from an airline and a stay from a hotel supplier. The stay fails after the flight succeeded. How do you book them so the traveller never ends up with half a trip, and what if your service crashes in the middle?'
+    goodAnswer: 'Rejects booking one by one, which leaves about half of {{undone_trips}} half booked, and a transaction across suppliers, which none offer. Runs the trip as a saga: a list of steps, each with a compensation, run in reverse when a later step fails. Orders the steps by what undoing them costs: holds and the card authorisation first, refundable bookings next, the ticket that can be voided only today after them, and the one step that can''t be undone at all last, as the pivot, with only retriable steps such as the capture after it. Works out that the wrong order loses {{bad_order_loss}} on average, against a commission of {{commission}}. Writes every step at confirm, marks a step sent before calling, under a key built from the quote, its version and the step''s place, so retries and resumes reuse it, and done or failed after. A worker holds a lease with an epoch, and the store refuses writes from an old epoch; every call, retry included, follows such a write; and since a worker can stall between the write and the send, the adapter sends only while the lease has at least the supplier''s timeout left, and a new owner waits the old lease plus that timeout before trusting a lookup. On resume, a sent step is unknown: asks the supplier by key or by our reference, waits before trusting "not found", and sends a person a step whose supplier offers neither, while the traveller sees the trip as being confirmed, with nothing taken. Says a trip with two steps that can''t be undone is told to the traveller, not absorbed. Under the push, the auth is voided at once, independent of the stay; the stay''s cancel is retried under its own key with growing waits; an alert fires well before the free-cancel deadline, and a person cancels by the supplier''s other channel and records it in the audit; if the deadline passes, the agency pays and the reconciler counts it as an orphan, and the traveller is told the trip failed and nothing was charged.'
+    push: 'A ticket has just failed on a trip whose refundable stay is booked. The stay supplier''s cancel call has been down for six hours, and the stay''s free cancellation ends in four. Walk me through those four hours.'
+    figures: [undo-order, stay-fails, resume, tables-book:steps]
+  - question: 'The traveller pressed confirm at one total, and at booking one supplier wants more. What did the press allow, and when do you take the money?'
+    goodAnswer: 'Rejects a standing permission up to the budget, which never shows items, rules or a moved price, and a tolerance, which pays an amount never seen and can''t cover fare rules. Builds a quote after the holds: exact items with supplier references, travellers, fare rules as fields, item prices and the total, an expiry no later than the hold''s, and a digest over all of it. Draws the card from the quote in code; the press carries the quote id, version and digest; the service checks owner, digest, payment method and expiry and records the press id. A typed yes only brings the card back. Compares every supplier answer with the quote; anything in the traveller''s disfavour stops the saga before anything is bought, because the book call carries the quoted price or a price check runs just before it, and on a non-refundable stay that check runs before the ticket; it writes a new version with what changed and asks again, with the ticket not yet issued (a change found after a ticket lapses in ten minutes and the ticket is voided the same day), and the new version''s plan copies steps already done across as done rather than sending them again; a lower price for the same items and rules goes ahead and is told. Authorises at the press, authorises the new total and voids the old on a re-ask (if the larger is declined, voids the first and tries once more, then asks for another payment method), and captures once after every supplier confirms. Counts {{reasks}}. Under the push, does not book: the price fell but the rules got worse, so it is a new ask showing the rule change, and the traveller chooses.'
+    push: 'After the press, the airline says the fare class is gone and offers the same flight for twenty dollars less, but non-refundable. Do you book it?'
+    figures: [price-moved, tables-book:quote]
+  - question: 'Should planning be an agent that searches until it has a good shortlist? Where do the prices on screen come from, and what does a trip cost to plan?'
+    goodAnswer: 'Works the open loop out: {{loop_input}} a session, {{loop_trip_cost}} of model cost even cached, {{loop_uncached_trip}} without, {{loop_time_s}} to a shortlist and {{loop_per_booking}} from suppliers, against {{trip_model_cost}} and {{workflow_per_booking}} for a fixed workflow and a commission of {{commission}}. Chooses the fixed workflow: the small model reads the request into a spec in a fixed shape, code checks it and asks one question for a missing or ambiguous field; code fans out the searches side by side with timeouts, normalises and de-duplicates offers, filters by the spec and the total budget, ranks and keeps three that differ; cards are drawn from supplier fields; the large model writes about options by id, and every amount, time and stated fact (refundable, stops, baggage, cabin, nights) in a sentence is checked against the fields before release, and the refund clause comes from a template. Refinements change the spec and rerun only what changed. Keeps descriptions and reviews out of the prompt, and says what a fooled model can reach: only words, not ranking, prices or booking. Under the push, says the model check passes because the wrong price is in the field itself, and a hold or recheck goes through the same adapter and misreads it the same way. What stops it: a plausible range per market in the adapter, checked against the same item at other suppliers and that supplier''s last seven days, rejecting the price and switching its search off; at booking, the amount in the supplier''s confirmation compared with the quote, stopping on a difference; and a capture that is the sum of confirmed amounts, never above the authorised.'
+    push: 'One supplier starts sending prices in cents instead of dollars for one market. Your sentence check passes, because the write-up matches the fields. What stops a traveller seeing, or paying, the wrong amount?'
+    figures: [trip-bills, diagram:search]
+  - question: 'A week later a traveller says they were charged twice. How does a person find out what happened, and how do you know how often things like this go wrong?'
+    goodAnswer: 'Rejects application logs, which miss calls before a crash and tie nothing to consent, and the saga''s own tables, whose rows change and hold only our side. Keeps an append-only audit: every search, hold, quote, press, authorisation, booking, ticket, capture, void and cancel, with the trip, the step key, the outside reference, the amount, who acted and what caused it, written in the same transaction as the step through an outbox, with each entry holding the previous entry''s hash and each day''s head hashes sent to a store its writers can''t change, money entries kept seven years at {{money_bytes_year}} a year. Reads it as a timeline per trip. Reconciles nightly against supplier booking reports and the payment settlement report: no supplier booking without a confirmed trip, captures matching confirmed quotes once, every booked trip booked at each supplier; and an hourly pass over today''s tickets, whose void closes the same day. Measures double charges and bookings not as confirmed (none), wrong trips under {{wrong_target_pct}} from changes a person marks and the audit, orphan bookings, and spec misreads on a labelled set of {{golden_size}} scored field by field, candidate against live on the same requests, failing a slice only when its own errors exceed live''s by more than twice the square root of their sum, since at the target the set would hold only {{golden_expected_wrong}}. Under the push, groups the payment service''s captures by our key: several captures under different keys for one trip mean a key was remade on retry, a bug; captures with no key of ours were made outside the saga, by hand; captures whose entries arrived late point at the relay; each case is checked against the trip''s quote.'
+    push: 'Finance finds forty more charges in last Tuesday''s settlement report than in your audit. Where do you look first, and what could each cause be?'
+    figures: [audit-trail, diagram:record]
+followUps:
+  - question: What breaks first, and what quietly gets worse over time?
+    goodAnswer: 'A supplier at the busiest hour, a supplier that changes its answer, a new model version or a prompt edit that misreads dates, cost per booked trip creeping up as refinements grow, compensations failing quietly into orphan bookings, and searches per booking drifting toward a supplier''s limit. Each with a signal and a cadence: price changes at hold per supplier, spec edits on the card by field, the nightly match.'
+  - question: The traveller wants to change dates on a booked trip. What changes in your design?
+    goodAnswer: 'A change is a new quote with the change fee and fare difference from the airline, confirmed on its own card, run as its own saga whose first step holds the new flight and whose last cancels or exchanges the old ticket, with the same keys, audit and capture rules.'
+  - question: Searches per booking are near a supplier's limit. What would you do?
+    goodAnswer: 'Measure it per supplier; search fewer suppliers for low-intent sessions; cache search answers per route and date for a few minutes, since the hold reprices anyway; and fold refinements into reruns of only the part that changed.'
+  - question: At what point would you serve your own model?
+    goodAnswer: 'When data may not leave, when the bill grows far past {{daily_model_cost}}, or when a small tuned model reads requests well enough. Then size it from calls a second at the busiest hour, tokens each, the memory each sequence holds and a target utilisation with a spare machine.'
+rubric:
+  - dimension: requirements
+    strong: 'Asks what a trip contains, what suppliers allow (holds, voids, refundable rates, repeated requests), who takes the money and how, and the bars for wrong trips and double charges. Says which answers must never come from the model.'
+    weak: 'Starts from a model with tools and never asks what suppliers allow or what a wrong booking costs.'
+  - dimension: estimation
+    strong: 'Counts tokens and dollars per call and per booked trip, sees that output is the largest part, compares an open loop with a fixed workflow against the commission, sizes searches per booking, and lays out the time to cards. Sketches an API with a hold, a quote and a confirm bound to it.'
+    weak: 'No tokens or dollars, or a cost per request with nothing to compare it to.'
+  - dimension: architecture
+    strong: 'A gateway passing identity, a trip agent that alone calls the model, search and supplier adapters, a booking saga with a trip store, the payment service, an append-only audit fed by every step, a reconciler and an evals worker. Walks a request and a booking through every part.'
+    weak: 'A model calling supplier and payment APIs directly, with nothing between them.'
+  - dimension: deepDive
+    strong: 'Orders bookings by what undoing costs with the pivot last; writes steps before calling and settles lost replies by asking; binds consent to an exact quote and re-asks; authorises then captures; keeps a reconciled record and measures the promised rates.'
+    weak: 'Says "retry on failure" or "ask the user" with no mechanism, and stops at the surface on a lost reply or a moved price.'
+  - dimension: tradeoffs
+    strong: 'States what each choice cost: fewer request shapes than a loop, interrupted travellers on a re-ask, two holds on a card, a ticket waiting on a stay, an audit kept for years. Names what quietly gets worse.'
+    weak: 'Presents choices as simply right, and watches only latency and errors.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - saga
+  - compensation
+  - pivot
+  - idempotency key
+  - digest
+  - fencing
+  - reconciler
+  - fixed workflow
+  - capture
+  - append-only
+safeWords:
+  - for: saga
+    say: a booking run as a list of steps that can each be undone
+  - for: compensation
+    say: the step that undoes an earlier one
+  - for: pivot
+    say: the step after which the trip will certainly happen
+  - for: idempotency key
+    say: something that makes a repeated request count as the same one
+  - for: digest
+    say: a fingerprint of exactly what was shown
+  - for: fencing
+    say: refusing writes from a worker that has lost its turn
+  - for: reconciler
+    say: something that checks our record against the suppliers' and the bank's
+  - for: fixed workflow
+    say: steps that run in the same order every time, in code
+  - for: capture
+    say: taking the reserved money
+  - for: append-only
+    say: a record that is only ever added to
+interviewerNotes: >-
+  Most candidates draw a chat window, a model and a list of tools, and let the model search and book. The round is about four moments where that fails: a trip across two suppliers when the second fails, a booking call whose reply never comes, a price that moves after the traveller agreed, and a complaint a week later. Push each one to a mechanism. Ask early what a session costs and what a booked trip carries, and whether they compare it with what a trip earns. Ask which booking they would do first and why. Ask what the next worker does after a crash mid-call. Show the moved price if they treat consent as a sentence. Leave time for the record and the rates: a candidate who says "we log everything" has not answered. Supplier inventory and the payment rails are given, so don't let the round become a payment or reservation design. The numbers are theirs to work out; don't do the arithmetic for them. The scale figures here are only for answering what they ask.
+teaching:
+  intuition: >-
+    The model is good at two things here: turning a loose request into an exact one, and explaining options in plain words. Everything else is taken away from it. Prices come from suppliers and are drawn by code; the shortlist is a ranking in code; the traveller's yes is a press on a card that names exact items and a total. Booking is a list of steps sorted so the one that can't be undone comes last, each step written down before it runs and asked about rather than guessed at when its reply is lost. Money is reserved at the press and taken only when every supplier has said yes. And every step leaves an entry that a person can read and a nightly check compares with what suppliers and the bank say.
+  prerequisites:
+    - 'What a tool call is: a model asking for a function to be run and reading its result'
+    - That a hosted model charges per token, with input and output at different prices
+    - That a request can succeed while its reply is lost
+    - 'The difference between authorising a card and taking the money'
+    - What a lease is, and why a worker can wake up after losing it
+  analogies:
+    - 'Planning a wedding with several vendors. You book the ones you can cancel for free first, and pay the non-refundable deposit last, once everything else is in place.'
+    - 'A shop that pre-authorises your card at the pump. The money is held, not taken, and the final amount is charged only once the tank is full.'
+  lesson:
+    - ask: 'A traveller types "Lisbon, mid-March, two of us, under fifteen hundred". What does each part do with it, and what must the model never decide?'
+      goal: 'Follows the request box by box: the gateway passes the signed-in traveller''s id, the trip agent alone builds the prompt and asks the small model to fill a trip spec, code checks it and asks one question for a missing field, and the trip is saved; says prices, totals, the ranking and the yes never come from the model.'
+      figures: [diagram:start]
+    - ask: 'What does the trip store keep for each trip, and why not the traveller''s words?'
+      goal: 'Says each trip is one row holding the checked spec, its state, the traveller from the sign-in and the prompt version that read it, so a misread can be traced to a version.'
+      figures: [diagram:data]
+    - ask: 'What does one model call cost, and what does a booked trip carry of it?'
+      goal: 'Lists the parts of a call with token counts, works out {{call_cost}}, says the written output is the largest part and the fixed instructions go first so they are cached, and turns a session into {{trip_model_cost}} of model cost against {{commission}}.'
+      figures: [diagram:start, call-costs]
+    - ask: 'Which model reads the request, and which writes about options?'
+      goal: 'Gives the small model the reading and the large one the write-up, keeps prices out of both, and says why serving our own is not worth it at {{daily_model_cost}}, and shows the search form when the model can''t be reached.'
+      figures: [diagram:start, model-down]
+    - ask: 'Should the model search until it finds a good shortlist, or should code run the search?'
+      goal: 'Works out the open loop''s cost per booked trip and searches per booking against the steps in code, chooses code for search, filtering, budget and ranking through one adapter per supplier, and keeps the model to reading the request and writing about options by id, so every price on screen is a supplier''s field.'
+      figures: [diagram:search, trip-bills, tables-trip]
+    - ask: 'The traveller wants options within five seconds. What waits for what?'
+      goal: 'Starts every supplier search together after the request is read, shows cards at {{search_done_s}} before the write-up, and streams the words after.'
+      figures: [diagram:search, shortlist-time]
+    - ask: 'Where do holds, bookings and the card sit in the system?'
+      goal: 'Adds a booking service that holds, writes quotes and runs steps through the supplier adapters, keeps its quotes and steps in the trip store, and uses a payment service that reserves money and takes it later.'
+      figures: [diagram:book]
+    - ask: 'This trip needs a ticket and a non-refundable stay. In what order do you book, and what happens if one fails?'
+      goal: 'Orders the steps by what undoing each costs, puts the one that can''t be undone last with only retriable steps after it, walks a stay refused after the ticket being undone in reverse order with nothing lost, and says the other order loses {{bad_order_loss}}.'
+      figures: [diagram:book, undo-order, stay-fails]
+    - ask: 'What exactly does the traveller agree to, and what if the price moves after?'
+      goal: 'Binds the press to a quote of exact items, rules and total with a fingerprint over it, so a change can''t ride on an old press, re-asks on any change against the traveller before anything is bought, reserves money at the press and takes it only after every supplier confirms.'
+      figures: [diagram:quote, tables-book:quote, price-moved]
+    - ask: 'The worker sending the ticket request, on a trip with a refundable stay, dies before the reply. What does the next worker do?'
+      goal: 'Writes each step before calling under a key that never changes, treats a sent step as unknown and asks the supplier before doing anything, refuses late writes from the old worker by its lease number, and stops a stalled worker from sending once its lease is nearly out, so a call is never sent twice as two bookings.'
+      figures: [diagram:steps, tables-book:steps, resume]
+    - ask: 'A traveller says they were charged twice. How does a person find out, and how often does it happen?'
+      goal: 'Keeps a record only ever added to, written with each step, with references and the press that allowed it, checks it nightly against supplier and payment reports, and names the rates measured with their bars.'
+      figures: [diagram:record, audit-trail]
+    - ask: 'A prompt edit is ready. How do you know it still reads requests right?'
+      goal: 'Scores a labelled set of real requests field by field, sliced by hard cases, compares the candidate with live request by request with an allowance for chance, and says the wrong-trip rate itself comes from the record, not the set.'
+      figures: [diagram:record]
+    - ask: 'Walk one request and one booking through every part.'
+      goal: 'Walks both flows hop by hop, including the spec check, the searches side by side, the holds before the card, the steps written before the first runs, and the money taken last.'
+      figures: [diagram:book, plan, book]
+    - ask: 'What breaks first, and what quietly gets worse over time?'
+      goal: 'Names a supplier at peak, a supplier changing its answer, a model or prompt change, cost creep and quiet failures to undo, each with a signal and a cadence.'
+      figures: [diagram:search]
+  practiceVariants:
+    - change: Trips may include a rental car whose supplier charges a no-show fee but allows free cancellation until pickup.
+      teaches: Where a new step goes in the order by what undoing it costs, and when it becomes the step that can't be undone.
+    - change: Corporate travellers book within a company policy and a manager approves trips over a limit.
+      teaches: 'A second person''s approval bound to the same exact quote, and how holds expire while waiting.'
+    - change: The agent may watch a fare and book automatically when it drops below a price the traveller set.
+      teaches: 'What a standing permission must bind to when nobody presses at the moment of booking.'

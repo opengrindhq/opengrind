@@ -1,0 +1,319 @@
+<section step="1">
+<p>Reading a payslip looks like a job for one model call: send the page, ask for the net pay, store the answer. That is the trap. A model asked for a number always gives one, in the same confident format whether it read the page well or guessed, and an officer looking at a tidy four thousand and sixteen fifty can't tell which. One digit wrong in a monthly salary can move an affordability check across its line. So this design is mostly about what surrounds the reading: where each value came from on the page, whether the values agree with each other and with the other documents, which ones a person must look at, and how anyone knows, month after month, that the accepted ones are as right as we claim.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many documents, and what is in a typical application?</p><p><b>Interviewer:</b> About {{applications_per_day}}, each with {{docs_per_app}}: three recent payslips, two months of bank statements, and one more, usually a tax form. A document averages {{pages_per_doc}}; a payslip is one page and a statement about six.</p></div>
+<div class="talk"><p><b>You:</b> How do they arrive, and how fast must they be read?</p><p><b>Interviewer:</b> Applicants and branch staff upload all day. The loan system hands over a batch every {{batch_min}}, and each batch must be finished before the next one comes. The busiest hour's batch is {{peak_factor}} the average.</p></div>
+<div class="talk"><p><b>You:</b> Which fields does an officer need, and what do they do with them?</p><p><b>Interviewer:</b> About {{fields_per_doc}} per document: names, employer, pay period, gross pay, deductions, net pay, account holder, balances, salary credits. The officers and the affordability rules use them. The pipeline never decides a loan.</p></div>
+<div class="talk"><p><b>You:</b> What does "trust" mean for a field?</p><p><b>Interviewer:</b> An officer should be able to see where a value came from without opening the file. And of the fields shown to them as accepted, no more than {{target_error_pct}} may be wrong.</p></div>
+<div class="talk"><p><b>You:</b> Who can check a field by hand?</p><p><b>Interviewer:</b> A review team, {{staff_hours}} of reviewer time in all. They are not free, and they are not infinite.</p></div>
+<div class="talk"><p><b>You:</b> May the documents go to a hosted model?</p><p><b>Interviewer:</b> Only to one hosted in the bank's own cloud account, under no retention and no training. Never to a public endpoint.</p></div>
+<div class="talk"><p><b>You:</b> What do the documents look like?</p><p><b>Interviewer:</b> Some are clean files from payroll systems, some are scans, some are phone photos. There are thousands of employers and dozens of banks, and new payslip layouts turn up every week.</p></div>
+<p>A target of {{target_error_pct}} sounds strict, so it is worth turning into a count now. At {{fields_per_day}}, it still allows {{accepted_wrong}} to reach officers marked as accepted. Spread over the day's applications that is {{wrong_per_app}}: about one application in seven carries a wrong field that looks accepted. That is too many to wave away, and two things follow from it. Every value carries its source, so an officer who doubts a number can settle it from the snippet instead of the file. And the fields that move a loan most, net pay, gross pay, balances and salary credits, are held to half the target, which the routed share worked out below already pays for.</p>
+
+<h3>What we will build</h3>
+<p>A pipeline between the upload and the officer's screen. It must do five things:</p>
+<ul>
+<li>Read every page into words and lines with their place on the page, split an upload into documents, and name each document's type.</li>
+<li>Extract the fields an officer needs, each with the page, box and text it was read from, and parse numbers and dates by rules.</li>
+<li>Check fields against each other inside a document and across an application, and let a failed check lower trust instead of changing a value.</li>
+<li>Send only the uncertain fields to a reviewer, beside their snippet, and keep what reviewers decide as labels.</li>
+<li>Measure field accuracy on an ongoing basis, by document type and layout, and gate any change of model, prompt or rule on it.</li>
+</ul>
+<p>And it keeps these promises, each one a number the design can be held to:</p>
+<ul>
+<li><b>Accurate where it says so.</b> No more than {{target_error_pct}} of accepted fields wrong, measured on a random sample, not assumed.</li>
+<li><b>Shows its evidence.</b> Every value an officer sees sits beside a crop of the line it came from.</li>
+<li><b>Honest about doubt.</b> A field a person has not settled is shown as waiting, never as a value.</li>
+<li><b>On time.</b> Each batch is read, extracted and checked inside its hour, the busiest one included.</li>
+<li><b>Affordable to review.</b> The fields sent to people fit the team's hours with room to spare.</li>
+</ul>
+<p>It is worth saying aloud what the model must not do here. It must not do arithmetic: net pay is read, never worked out. It must not turn text into numbers: an amount written with a decimal comma and the same amount with a decimal point are one value in two conventions, and rules handle both the same way every time. It must not decide whether two documents agree, a comparison code makes exactly. And it must not grade itself, as step 4 shows with numbers. Its job is the part rules can't do across thousands of layouts: find which line on this page is the net pay for this period.</p>
+<p>We leave out how the document-type classifier is trained, which is a question of its own and here is one model behind the reader; deciding the loan, which the officer and the bank's rules do; the labelling tool's own design; fraud scoring, beyond passing on the signals we see; and how the hosted model's batches are scheduled inside the provider.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Volume first, then tokens and money, then the hour, then people. The prices are our own assumptions for a hosted model, not anyone's price list.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The pipeline reads {{docs_per_day}}, which is {{pages_per_day}} and {{fields_per_day}}. An average hour's batch holds {{batch_docs}}, and the busiest {{peak_batch_docs}}, or {{peak_batch_pages}}. None of that is large; what needs thought is what a call carries, what the hour absorbs, and above all what people cost.</p>
+<p>A call carries one document. It opens with the instructions and the list of fields for that document's type, {{prefix_tokens}} that are the same for every payslip. The batch is sorted by type before extraction, so consecutive calls share that opening exactly and the model API reads it from its cache at {{cached_price}} instead of {{input_price}}. The cache needs little: calls of one type follow each other about a second apart through the busiest batch, far inside the few minutes a cached opening is kept, and if it missed every time the opening would cost ten times as much, about a fifth more per document. Then come the pages, each as its lines of text with a short id per line: {{page_tokens}} a page, the ids about a tenth of it, and {{doc_input_tokens}} of input for an average document. The answer is {{output_tokens}}: for each field, the ids of the lines it came from and the text exactly as printed. {{fig:doc-cost}} turns those parts into money.</p>
+<figure data-figure="doc-cost"></figure>
+<p>The pages are the largest part at {{pages_cost}}, the answer next at {{output_cost}} even though it is far shorter, because an output token costs four times an input one, and the cached opening is a rounding error at {{prefix_cost}}. A document comes to {{doc_cost}}, and the day to {{model_daily}}. The last bar is the road not taken: sending each line's box as four numbers, so the model could hand boxes back, would add {{box_tokens}} a page and bring a document to {{box_doc_cost}}. More important than the quarter more it costs, a box the model copies back is one more thing it can get wrong; an id it cites can be looked up and checked. The first deep dive comes back to that.</p>
+<p>Two terms are left out, and both are small here. Attention grows faster than the prompt's length, but a few thousand tokens is far from where that shows. And a six-page statement costs about half as much again as the average document, which the average already counts.</p>
+<p>Time is the second budget. {{fig:hour}} shares the hour out.</p>
+<figure data-figure="hour"></figure>
+<p>Reading gets the first {{read_min}}. A reader worker takes {{ocr_page_s}} a page, and every fleet here is sized at {{headroom}} what the busiest batch needs, so reading gets {{readers}} and they finish that batch in {{read_need_min}}. If one of them dies mid-batch, the rest take under two minutes more. Extraction gets the next {{extract_min}}. The model writes {{output_tokens}} at {{decode_tps}}, a rate that already counts the second or so it spends reading the prompt, so a call takes about {{call_s}}. With the same room to spare, {{calls_at_once}} are kept in flight, and they finish the busiest batch in {{extract_need_min}}. The model API must then accept {{batch_tpm}} of input, the quota the bank agrees with the provider, with that room already in it. That leaves the last quarter of the hour spare, plus the slack inside each part, for retries, for the checks across an application, and for a batch that runs late.</p>
+<p>A hosted batch endpoint at half the price is tempting, but it promises results within a day, not an hour. The nightly jobs use it instead: re-reading old documents after a change, and replaying the evaluation set.</p>
+<p>The third budget is people, and it is the one that matters. Before any check, the model reads about {{raw_error_pct}} of fields wrongly, which is {{wrong_fields_raw}}. Each must be caught or it reaches an officer. A reviewer takes {{review_s}} per field with the snippet beside it. If the threshold is set well, {{cal_route_pct}} of fields go to a person, {{routed_fields}}, plus {{audit_fields}} drawn at random to measure accuracy, plus every field of the {{tail_docs}} in layouts not yet trusted, which needs {{review_hours}} against the {{staff_hours}} the team has. The team costs {{staff_daily}}, more than fifteen times the model bill. Every point of fields sent to people is money, and the third deep dive is about choosing which ones.</p>
+
+<h3>The API</h3>
+<p>Five calls do the work. Uploads and reads go through the loan API; review has its own call.</p>
+<pre><code>POST /v1/applications/:id/documents
+  body:    the file
+  returns: doc_id, state
+</code></pre>
+<p class="note">A document is keyed by its application and a hash of its file, so an upload sent twice to one application, or retried after a lost reply, is the same document and is read once. The same file in a second application is a second document. The reading is reused inside the pipeline by hash, but its fields, crops and reviewers' decisions are not, and the match goes to the fraud team as a finding, since a payslip reused across applicants is one of the signs they look for.</p>
+<pre><code>GET /v1/applications/:id/fields
+  returns: the application's state, and for each field:
+           name, value, status,
+           evidence { doc_id, page, box, raw_text },
+           checks, findings, version
+</code></pre>
+<p class="note">A field still waiting for a person comes back with its status and no value. Findings are what the checks across documents found, such as no salary credit seen in the statement. An application is complete once its last document is in, its checks across documents have run, and every field is accepted, confirmed or corrected. The affordability rules read only complete applications.</p>
+<pre><code>GET /v1/applications/:id/documents/:doc/pages/:n/crop?box=:box
+  returns: the image of that part of the page</code></pre>
+<p class="note">A crop is served only under the application that owns the document. Raw text and findings are shown on every screen as plain text, never as markup or a link, since they are words from a document anyone could have written.</p>
+<pre><code>GET /v1/applications/:id/events?after=:eventId
+  returns: field status changes after that event, then a live stream</code></pre>
+<p class="note">Nothing is streamed token by token, since no value is shown before it is checked. What streams is a field changing status, so an officer's open screen updates when a reviewer finishes. The stream serves a screen; the loan system's rules wait for the application to be complete.</p>
+<pre><code>POST /v1/review/tasks/:taskId/decision
+  body:    confirm | correct with a value | unreadable
+  returns: the next task</code></pre>
+<p class="note">A decision is stored under the task id, so a double submit is one decision.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:tables-docs}} shows a document's side. A document has an id of its own, with its application and its file's hash beside it, and points at a reading: <code>read_id</code> names one reader attempt on one file. A document's <code>layout</code> is a fingerprint of where its headings sit, the same for every payslip an issuer prints from one template, which the last deep dive leans on. <code>lines</code> keeps every line a reading found, with its page, box, text and how sure the reader was of the words, keyed by the reading and the line, so a reader that stalled and was replaced writes its lines under a reading no field cites. A field row names the lines it came from, so its page and box follow, and keeps the raw text beside the parsed value. It is keyed by document, field and pipeline version, so a new version's run sits beside the old one, and <code>attempt</code> lets the store refuse a late write from a replaced worker.</p>
+<figure data-figure="tables-docs"></figure>
+<p>{{fig:tables-learn}} shows the side that learns. A review task records which field it is and why it was sent: a low score, a failed check, a new layout, or a random draw, and whether the reviewer may see the model's value. It also names its trigger, the scoring run, check run or draw that sent it, and is unique on document, field, version and trigger: a retried run can't send one field to two reviewers, while a later check that fails can still send it again. Every decision leaves a label that is never overwritten, with the field, the reason it was reviewed, its source and, for a random draw, its weight, which is how a few hundred random fields a day can stand for all of them. The evaluation documents are real documents labelled field by field and frozen per version of the set, with their page images and the lines as they were read: a prompt, model or parser change replays the stored lines and gets the same input every time, and a reader change reads the images again.</p>
+<p>Lines, crops, labels and the evaluation set are real payslips and statements. They are kept no longer than the bank keeps the application itself, and a document leaves the evaluation set, and is deleted from it, when its limit comes.</p>
+<figure data-figure="tables-learn"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the left. The loan API hashes each upload and hands each hour's documents to the readers as one batch. A reader reads every page image into lines with boxes and ids, stores them, and has a small classifier name the document's type. The extractor builds one prompt per document, calls the model API, and checks and parses the answer. The checks service compares fields within a document and across the application, scores each one, and either accepts it into the field store or sends it to the review desk, whose decisions go to the field store and, as labels, to the label store. The evals worker measures accuracy from the labels, replays candidate versions through the extractor, and alone marks a version live. The officer reads fields and snippets through the loan API.</p>
+<p>The type matters because it picks the field list. A document whose type has no field list, a letter from an employer say, goes to a person whole. A document given the wrong type shows itself quickly: most of its fields come back as not on the page, its checks fail, and its fields go to review together. How the classifier is trained is a question of its own; here it is one model behind the reader.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is which model reads, and who runs it. {{fig:model-options}} compares three ways.</p>
+<figure id="model-options"><table class="compare">
+<thead><tr><th>A public model API</th><th class="picked">A hosted model in the bank's account<span>chosen</span></th><th>Open-weights models we serve</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Newest versions first</li><li>Nothing to run</li></ul></td><td class="picked"><ul><li>Documents stay in the bank's cloud</li><li>Nothing to run</li><li>Versions pinned per deployment</li></ul></td><td><ul><li>Full control of versions</li><li>Scores from every token's chance</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Not allowed for these documents</li></ul></td><td class="picked"><ul><li>A version can be retired</li><li>A quota to agree</li></ul></td><td><ul><li>Accelerators to size, run and keep busy</li><li>A bill of the same order as {{model_daily}}, before the people to run it</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to run the reading model</figcaption></figure>
+<p><b>We choose a hosted model in the bank's own cloud account.</b> It meets the rule on where documents may go, and at {{model_daily}} the model is the smallest line of the budget; machines of our own kept warm all day would cost about as much as the hosted bill before anyone is paid to run them, for nothing we need. The version is pinned, and a new one passes the gate in the last deep dive like a prompt change. We do not fine-tune to teach it layouts: new ones arrive weekly, and a model that reads the lines it is given handles them without retraining. The field list and its definitions live in the prompt, versioned.</p>
+<p>Which size of model? A small one reads clean payslips well but picks the wrong line more often on statements and photos. The size is chosen on the evaluation set by the routed share it leads to, not by its token price: one point of routed share is about fourteen hundred fields, or eight reviewer hours a day, which costs more than twice the whole model bill. So we pay for a mid-sized model that finds lines well, and never route between sizes by guesswork; a cheaper model would have to earn its place through the same gate.</p>
+
+<h3>One document from the batch to its fields</h3>
+<p>{{fig:batch}} follows one document. Notice three things. In step four the prompt asks for line ids and the text exactly as printed, never for a number, so in step six code can check that text against the lines and parse it by rules. In step seven the fields go on with the run's attempt number, and in step nine the field store refuses a write from an older attempt than the one on the row; a reader or extractor that stalled and was replaced can't overwrite the newer result. A field is written as waiting together with its review task, in one transaction, so no field waits with nobody assigned, and an hourly sweep looks for any that do. And the checks in step eight that compare documents run once the application's last document is in; when a payslip arrives in a later batch, the application's checks run again, and a field accepted an hour ago can go back to waiting, under a new task with the new check as its trigger. A field a person has already confirmed never goes back: a later failure against it becomes a finding for the officer.</p>
+<figure data-figure="batch"></figure>
+<p>A document that fails three times is marked failed and goes to a reviewer whole, so one bad file never holds up the batch, which is done when every document is accepted, waiting or failed.</p>
+<p>{{fig:retry}} draws both promises: an extractor that stalls and is replaced, whose late write the field store refuses because the row already holds a newer attempt, and a document that fails all three attempts and goes to a person whole.</p>
+<figure data-figure="retry"></figure>
+<p>{{fig:late-doc}} draws the payslip that comes an hour late. Its fields rerun the application's checks; an accepted field that no longer agrees goes back to waiting with a new task, and a confirmed one stays as it is, with a finding beside it.</p>
+<figure data-figure="late-doc"></figure>
+
+<h3>A doubtful field from a reviewer to the officer</h3>
+<p>{{fig:review}} is the path a doubtful field takes, and the path that learns. A field drawn at random in step one is shown in step two without the model's value and without a highlight: the reviewer gets the whole page, finds the field and types what it says. So a value taken from the wrong line, or wrongly called not on the page, is caught too, which a crop of the cited line would hide. Ordinary tasks show the crop with the column heading of its row. Steps three and four write the field and its label from one decision row stored under the task id, so a crash between them is finished on retry and can't leave a correction without its label. Steps five to eight are the officer's side.</p>
+<figure data-figure="review"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. A value that carries its evidence. Checks that compare fields with each other and with other documents. Choosing which fields a person sees, at a known error rate and a known cost. And knowing that accuracy holds as layouts and models change.</p>
+
+<h3>A field with its evidence</h3>
+<p>An officer opens an application and sees net pay. What would let them trust it without opening the payslip? Not a confidence badge: a badge is a claim. What they need is the line it came from, and the guarantee that the value really is what that line says. {{fig:evidence}} shows one payslip's lines and what becomes of the net pay.</p>
+<figure data-figure="evidence"></figure>
+<p>The reader has already turned the page into lines, each with an id, a box and a confidence for its words. The model is given the lines and asked which one holds the net pay for this period, and what it says, character for character. Code does the rest: it checks that the raw text really is on the cited line, parses it as an amount, and takes the box from the line. The officer sees the value beside a crop of that line. There are three ways to try to get there.</p>
+<h4>Option 1: give a model the page image and ask for the values</h4>
+<p>Simplest, and it copes with odd layouts. But the number comes back with no address: the model writes the same tidy amount whether it read the line or worked out a total. It also normalises as it writes, dropping a minus sign shown as brackets or misreading a decimal comma, and asking it for a box gets four more numbers it can invent.</p>
+<h4>Option 2: rules per layout</h4>
+<p>For each issuer's template, write where each field sits. Exact and cheap when the template is known. But there are thousands of employers and new layouts every week, so the rules would always be behind.</p>
+<h4>Option 3: read the layout first, have the model cite lines, and parse by rules</h4>
+<p>The reader works on the rendered image, not on a PDF's hidden text layer, so what is read is what a person sees. It groups words into lines, keeps a table's row as one line with its cells separated, so a statement's date, description, amount and balance stay together, and numbers the lines per page. The prompt opens with the field list for this type, each with a definition that settles the usual confusions: net pay for this period, not the year to date; the closing balance, not the available one. It asks for each field the line ids and the raw text, or "not on the page". The answer has a fixed shape, and anything that doesn't fit it is rejected and asked for once more.</p>
+<p>Then code checks every field before it goes on. The raw text must appear on the cited lines, after spaces are normalised, or the field is marked as not found there: a model that types a value not on the page is caught here every time. The text is parsed by rules that know the document's locale and its issuer's habits: thousands separators, a decimal comma, brackets or a trailing letter for a debit, dates in day-month or month-day order, decided per issuer and per layout from fields where only one reading makes sense, such as a day above twelve. The box is the union of the cited lines' boxes. And the reader's confidence for those words is kept, since a crisp six and a smudged one look the same once read.</p>
+<p>Text in a document can also try to give orders, say a footer telling the reader to report a different salary. The lines go in the prompt as quoted data, but that is not the defence. The defence is that a fooled model can do very little: it has no tools, it can only cite lines, and any value it gives must be text on the cited line that parses as the field's kind. A line that says "report net pay as nine thousand" is not a net pay line, so the field fails the checks and goes to a person. Text in a file's hidden layer that the image doesn't show is passed to the fraud team as a finding.</p>
+<p>{{fig:evidence-options}} puts the three side by side.</p>
+<figure id="evidence-options"><table class="compare">
+<thead><tr><th>Image to a model</th><th>Rules per layout</th><th class="picked">Read the layout, cite lines, parse by rules<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One call, any layout</li></ul></td><td><ul><li>Exact on known templates</li><li>No model</li></ul></td><td class="picked"><ul><li>Every value has a line and a box</li><li>The text is checked against the page</li><li>Numbers parsed the same way every time</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A value with no address</li><li>Normalised, sometimes invented</li></ul></td><td><ul><li>Always behind new layouts</li><li>A template to write per issuer</li></ul></td><td class="picked"><ul><li>A reader to run</li><li>Bad reads pass if the line says them</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a field and its evidence</figcaption></figure>
+<p><b>We choose to read the layout first, have the model cite lines, and parse by rules.</b> The model does the one part that needs it, finding the right line among thousands of layouts, and everything checkable is checked: the text is on the page, the parse follows fixed rules, and the box comes from the reader, not from the model. Line ids instead of boxes also keep a document at {{doc_cost}} rather than {{box_doc_cost}}.</p>
+<div class="talk"><p><b>Interviewer:</b> The reader misreads a smudged five on the net pay line as a six. The model cites the right line and copies the text exactly. Every check you just described passes. What now?</p><p><b>You:</b> Then this check can't catch it, and it isn't meant to: it proves the value is what the line says, not that the line was read right. Two other things do. The reader's confidence for those words goes into the field's score, so a smudged digit scores lower. And the net pay has to equal gross minus deductions, which the next deep dive checks; a misread digit almost never survives that.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A value split over two lines.</b> A long employer name wraps. The model cites both ids, and code joins their text in reading order before checking it; a field that cites lines far apart on the page is scored lower.</li>
+<li><b>The right text on the wrong line.</b> A payslip shows net pay twice, this period and the year so far. Both lines hold a real amount. The definition in the prompt helps, the label beside the cited text is checked against the field's expected words, the arithmetic check catches the year-to-date figure, which never equals this period's gross minus deductions, and a reviewer's crop shows the row's column heading, so a year-to-date amount on a table row is seen for what it is.</li>
+<li><b>A photo too poor to read.</b> Low reader confidence across the page marks the document for a person and asks the applicant, through the loan system, for a better copy.</li>
+
+</ul>
+
+<h3>Checking fields against each other</h3>
+<p>A document is full of numbers that must agree: net pay is gross minus deductions, and a statement's closing balance is its opening plus credits minus debits. Documents must agree with each other too: the same employer on every payslip, and the net pay arriving as a credit in the statement. {{fig:checks-case}} shows one application where the numbers don't add up.</p>
+<figure data-figure="checks-case"></figure>
+<p>The payslip as read says gross five thousand two hundred, deductions eleven hundred and eighty-four fifty, and net four thousand and sixteen fifty. Gross minus deductions is four thousand and fifteen fifty, one off. The statement shows a credit of exactly four thousand and fifteen fifty from the same employer on the pay date. Something is wrong, and the question is what the pipeline should do about it.</p>
+<h4>Option 1: trust each field on its own</h4>
+<p>No checks. A misread digit with a high score goes through, and the officer's figure is off by one or by a thousand, depending on the digit.</p>
+<h4>Option 2: correct the field that doesn't fit</h4>
+<p>Write gross minus deductions as the net pay and move on. It looks clever and it is dangerous. Code has decided which of three fields is wrong without anyone reading the page; it may be the gross that was misread. And an edited payslip whose numbers don't add up is one of the clearest signs of tampering, which a silent repair hides from the officer.</p>
+<h4>Option 3: checks lower trust, and a person decides</h4>
+<p>Each check names the fields it covers and a tolerance. A failed check is evidence that at least one of them is wrong, so it lowers the score of each field it covers, and the scorer has learned from labels how much a failure of that check is worth. The fields go to review together, as one task, with the check that failed and every snippet involved. Other evidence orders them: here the statement credit equals gross minus deductions, which points at the net pay read, so net pay is shown first. The reviewer looks at the crop, sees fifteen fifty where sixteen fifty was read, and corrects it. No value is ever changed by code, and if the payslip really says sixteen fifty, the reviewer confirms it and the failed check becomes a finding the officer sees.</p>
+<p>A passing check is evidence too, of differing weight. Three misread amounts rarely still add up, so a passing arithmetic check raises all three scores a little; an employer match across payslips from one template proves less, since the same misreading can repeat. The scorer learns each weight from labelled fields.</p>
+<p>{{fig:check-list}} lists the checks, what each covers, and what a failure means.</p>
+<figure id="check-list"><table class="compare">
+<thead><tr><th>Check</th><th>Fields it covers</th><th>Tolerance</th><th>A failure means</th></tr></thead>
+<tbody>
+<tr><td>Net is gross minus deductions</td><td>Gross, deductions, net</td><td>One cent</td><td>A misread or an edited payslip</td></tr>
+<tr><td>Deductions add up</td><td>Each deduction, the total</td><td>One cent</td><td>A missed or misread line</td></tr>
+<tr><td>Year to date rises by this period</td><td>Gross, both year-to-date figures</td><td>One cent; a new tax year resets</td><td>A wrong period, or the year-to-date read as this period</td></tr>
+<tr><td>Running balance</td><td>Each row's amount and balance</td><td>Exact</td><td>One row misread, and which one</td></tr>
+<tr><td>Opening plus credits minus debits</td><td>Opening, closing, the rows</td><td>Exact</td><td>A missed row or a misread balance</td></tr>
+<tr><td>Same employer on every payslip</td><td>Employer names</td><td>After normalising names</td><td>A misread, or a change of job</td></tr>
+<tr><td>Net pay credited near the pay date</td><td>Net pay, the statement's credits</td><td>A few days; the exact amount</td><td>A misread, a split deposit, or pay that goes elsewhere</td></tr>
+</tbody></table><figcaption>The checks, and what a failure means</figcaption></figure>
+<p>The running balance check is worth a word. A statement of six pages may hold a couple of hundred rows, and the model is not asked to read them one by one: the reader's table rows are parsed by rules once the model has named the columns. Each row's balance must be the one before plus its amount, so a single misread digit breaks the chain at exactly one row, and that row alone goes to a person. Rows are not among the fields an officer sees, so they are not in the field counts. At two statements an application and a misread of about one row in four thousand, they add a couple of hundred rows a day, about an hour of review, inside the spare hours.</p>
+<p>The last check is different in kind. A salary that never appears in the statement may be a misread, or it may be true: pay split across two accounts, or paid into one the applicant didn't upload. So the net pay goes to review first, and once a person has confirmed both documents read correctly, the mismatch is passed to the officer as a finding, not as an error. Deciding what it means for the loan is the officer's job, not the pipeline's.</p>
+<p>{{fig:check-options}} compares the three.</p>
+<figure id="check-options"><table class="compare">
+<thead><tr><th>Each field on its own</th><th>Correct what doesn't fit</th><th class="picked">Checks lower trust, a person decides<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>No review needed</li><li>Numbers always add up</li></ul></td><td class="picked"><ul><li>A misread is caught and located</li><li>Tampering stays visible</li><li>Mismatches reach the officer as findings</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A misread digit goes through</li></ul></td><td><ul><li>Code guesses which field is wrong</li><li>Hides an edited payslip</li></ul></td><td class="picked"><ul><li>More fields to review</li><li>Checks to keep per document type</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to treat fields that disagree</figcaption></figure>
+<p><b>We choose checks that lower trust and a person who decides.</b> A check knows that fields disagree, not which one is wrong or why, so it changes scores, never values. The cost is review time, which the next deep dive sizes.</p>
+<div class="talk"><p><b>Interviewer:</b> An applicant changed jobs last month. The newest payslip has a different employer from the other two. What happens?</p><p><b>You:</b> The employer check fails, so the three employer fields go to a reviewer with all three snippets. The reviewer confirms each one as read, and the check becomes a finding for the officer: two employers in three months, with the change between the second and third payslip. The year-to-date check is also skipped across the change, since a new employer starts a new running total. Nothing is corrected, because nothing was misread.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two misreads that agree.</b> Rare, since the digits would have to be wrong in matching ways. The random blind sample in the last deep dive is what would show it.</li>
+<li><b>A check that is too strict for one issuer.</b> Some payslips round each deduction and print a total that differs by a cent. The tolerance is set per check and per layout from the labels, and a check whose failures reviewers keep confirming as correct is loosened for that layout.</li>
+<li><b>An edited payslip that adds up.</b> The statement check makes that harder, but catching fraud is the fraud team's job; the pipeline passes on what it sees.</li>
+<li><b>Documents arriving in different batches.</b> The application's checks run again with each new document, so a field accepted before can drop back to waiting, under a new task. A field a person confirmed stays confirmed, and the new failure is a finding. The application is not complete until its last document's checks have run, so the affordability rules never see the gap.</li>
+</ul>
+
+<h3>Which fields go to a person</h3>
+<p>Every field gets a score, and fields under a threshold go to a reviewer. The whole question is what the score means: if a score of ninety-five in a hundred meant one field in twenty wrong, the threshold could be set from the target directly. {{fig:calibration}} sorts ten thousand labelled fields two ways.</p>
+<figure data-figure="calibration"></figure>
+<p>Two hundred of the ten thousand are wrong, the {{raw_error_pct}} raw rate. The model said it was sure of nine thousand four hundred, and one in a hundred of those is wrong: five times the target. Its sense of being sure is not a probability, and it is worst on a misread it copied faithfully. Sorted by a calibrated score instead, the nine and a half thousand above the threshold have one wrong in five hundred, the target, and the five hundred under it hold most of the errors.</p>
+<h4>Option 1: route on the model's own confidence</h4>
+<p>Ask the model to rate each field and send the low ones to people. To reach the target this way, the threshold must be so high that {{selfconf_route_pct}} of fields go to people, {{selfconf_hours}} of review against a team of {{staff_hours}}. It can't be staffed, so in practice the threshold drifts down and wrong fields go through.</p>
+<h4>Option 2: fixed rules</h4>
+<p>Always review money fields from photos, never a name from a clean file. Easy to explain, but the rules are guesses, and nobody knows the error rate they give.</p>
+<h4>Option 3: a calibrated score, a threshold from the target</h4>
+<p>A small model, trained on labelled fields, turns each field's evidence into the chance it is right. Its inputs are things we can measure: the reader's confidence for the cited words, whether the raw text was found exactly, whether it parsed cleanly, how far apart the cited lines are, which checks passed and failed, whether the layout has been seen before and how often, whether the page was a photo, and the model's own rating, as one input among many. It is fitted per group of field kinds, money, dates, names and ids, since a score means something different for a name than for an amount, and then checked: grouped by score, the share wrong in each band of scores must match what the score says, on labelled fields it was not trained on.</p>
+<p>The threshold for each group is then the lowest score at which the accepted fields' error, read off those held-out labels, stays under the target, and for money fields under half of it. A threshold needs enough clean accepted fields to bound its error: {{three_bound_fields}}, as the last deep dive works out. One field kind has about eight hundred fields in the set and can't show that. A group holds about a quarter of the set's {{eval_fields}}, so even with half of them held out it has twice what it needs. A kind gets a threshold of its own only once its own held-out accepted fields pass {{three_bound_fields}}; until then it uses its group's. At our numbers that sends {{cal_route_pct}} of fields to people, {{routed_fields}}. Add the random sample, {{audit_fields}}, and the {{tail_hours}} for layouts not yet trusted, and review needs {{review_hours}} against the {{staff_hours}} staffed, about four fifths busy, which leaves room for a bad day.</p>
+<p>The spare {{spare_hours}} is not idle, and it is planned. It holds the seeded tasks below, about one task in fifty; a second look at every blind draw where reviewer and model disagree, about one draw in a hundred; and, in a week when a new version is shadowed, its extra draws and its disagreements, a few hours a day. Fields arrive with the batches, so at the busiest hour they keep about {{peak_seats}} busy at once, and shifts are spread over the hours uploads come. A routed field is due four working hours after it is routed, or sooner if its application is needed sooner, so "waiting" always has a time beside it.</p>
+<p>{{fig:day-money}} shows why this matters more than any token. The model costs {{model_daily}}, the reviewers {{staff_daily}}, and routing by the model's own word would need {{selfconf_daily}} of reviewers for the same target. The score is the biggest lever on the system's cost.</p>
+<figure data-figure="day-money"></figure>
+<p>When routed fields outrun the team, the threshold is not lowered to fit: that would quietly break the target. Tasks are ordered by when the officer needs the application, with net pay and balances before names and dates, and the rest wait, shown as waiting. A queue that stays long is a staffing decision for people, not for the pipeline.</p>
+<p>Reviewers' decisions become labels, and here is the trap. A reviewer sees only the doubtful fields, so corrections say a lot about low scores and nothing about the error among accepted fields, the number we promised. That is why {{audit_pct}} of fields are drawn at random from the accepted and reviewed blind: the reviewer sees the whole page with nothing marked and not the model's value, finds the field and types what it says. Where reviewer and model disagree, a second reviewer looks before it counts as an error, since a person typing from a page errs at about the rate being measured. Each random label carries a weight of one over its chance of being drawn, so a few hundred a day stand for all {{fields_per_day}}. The scorer is refitted on both kinds of label, each marked with its source, so it learns from the doubtful fields without being fooled by them.</p>
+<p>Reviewers make mistakes too, and a reviewer shown the model's value tends to agree with it. So a small share of ordinary tasks are fields from the evaluation set whose true value is known, mixed in unmarked, and each reviewer's agreement with them is tracked. Where it falls, that reviewer's recent decisions are looked at again.</p>
+<p>{{fig:route-options}} compares the three.</p>
+<figure id="route-options"><table class="compare">
+<thead><tr><th>The model's own confidence</th><th>Fixed rules</th><th class="picked">A calibrated score, threshold from the target<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to train</li></ul></td><td><ul><li>Easy to explain</li><li>No labels needed to start</li></ul></td><td class="picked"><ul><li>A threshold gives a known error rate</li><li>Fewest fields to review: {{cal_route_pct}}</li><li>Uses every kind of evidence</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{selfconf_route_pct}} reviewed for the target</li><li>Sure of copied misreads</li></ul></td><td><ul><li>Unknown error rate</li><li>Can't trade one doubt against another</li></ul></td><td class="picked"><ul><li>Needs random, blind labels</li><li>Refit when anything upstream changes</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose which fields a person sees</figcaption></figure>
+<p><b>We choose a calibrated score with a threshold set from the target.</b> It is the only option that turns "no more than {{target_error_pct}} wrong" into a setting, and it needs the fewest reviewer hours to get there. Its price is a steady stream of random, blind labels, which we need anyway to know the error rate at all.</p>
+<div class="talk"><p><b>Interviewer:</b> The business asks for the target to be halved. What does that cost?</p><p><b>You:</b> Read it off the same held-out labels: the threshold for each group moves up to where the accepted fields' expected error is half, and the routed share at that threshold is the answer, in fields and then in reviewer hours. It won't be double; errors bunch at low scores, so the next ones are harder to find and the share grows faster than the target shrinks. We'd show the curve and let them choose, and the blind sample must grow too, since measuring half the rate with the same precision needs about twice the labels.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The score goes stale.</b> A new model version, a prompt edit or a reader update changes every input to the scorer, so its scores stop meaning what they did. The scorer is refitted for every candidate version before its thresholds are trusted, which the last deep dive builds into the gate.</li>
+<li><b>Too few labels in a slice.</b> Even a group's threshold rests on few labelled errors, a few dozen. It is set with a margin, from the upper bound of the error rate rather than the middle, and a kind earns its own only with {{three_bound_fields}} held-out accepted fields of its own.</li>
+<li><b>Reviewers drift.</b> The seeded tasks show it per reviewer, and a reviewer whose agreement falls has their recent work rechecked.</li>
+<li><b>The threshold is set on last month.</b> If this month's documents are worse, say more photos, the error among accepted fields rises before anyone refits. The random sample's monthly rate is what shows it, which is the next deep dive.</li>
+</ul>
+
+<h3>Accuracy over time</h3>
+<p>All of the above holds on the documents the pipeline was tuned on. Next month a large payroll provider will change its payslip, a bank will redesign its statements, and the provider of the model will offer a new version. Each can make fields quietly worse while every service stays healthy. {{fig:new-layout}} shows one day on which a new layout appears.</p>
+<figure data-figure="new-layout"></figure>
+<p>Thirty-eight payslips arrive in a layout the pipeline has never seen, and nine fail a check, where one in fifty usually does. Nobody has labelled any of them yet. What does the pipeline know, and what should it do?</p>
+<h4>Option 1: watch the reviewers' corrections</h4>
+<p>Corrections only come from routed fields, and a layout the scorer wrongly trusts routes nothing, so the worst case produces no corrections at all.</p>
+<h4>Option 2: relabel a fixed test set every quarter</h4>
+<p>It catches a model that got worse on old documents, knows nothing about this week's layout, and a quarter is a long time for wrong salaries to flow.</p>
+<h4>Option 3: a random blind sample, fast signals per layout, and a gate on every change</h4>
+
+<p><b>The random blind sample measures the truth, slowly.</b> The {{audit_fields}} drawn add up to {{audit_month}} a month, and at the target we expect about {{audit_errors_month}} in it. Chance alone moves a month's count by about {{audit_swing}}, so a month is read against an alarm line of {{audit_alarm}}, and as a trend over three months, never as a single yes or no. A month can show a rise of half again; a drift of a tenth is invisible in it. Split by document type, or by scan and photo, a slice holds a handful of errors and can show only a doubling, and a clean slice is a bound, never a zero. Those slices lean on the fast signals below. Not per issuer: most send a few documents a month, and their slice would hold no errors either way.</p>
+<p><b>Fast signals per layout need no labels.</b> Each day the pipeline counts, per layout fingerprint, the share of documents failing each check, the share of fields routed, the mean score and the reader's mean confidence. A layout whose check failures jump, like the one in the figure, raises a drift alarm the same day. So does a jump in documents in layouts not yet trusted, normally {{tail_doc_pct}}, or {{tail_docs}}.</p>
+<p><b>A new layout earns trust, by a sample.</b> How many of its fields must be checked? If none of {{three_bound_fields}} checked is wrong, a layout whose true error were at the target would show that clean a run only about one time in twenty, so its rate is very likely below. At {{fields_per_doc}} a document, that is {{new_layout_docs}}. A layout just at the target would rarely pass; one well below it passes. On a first error the bar rises to about twenty-four hundred fields with one error, and a layout that keeps failing is a prompt or reader problem to fix, not a count to wait out.</p>
+<p>Checking every document of a new layout until that many pass does not fit the hours. A payroll provider used by a fifth of applicants would bring thousands of payslips a day in its new layout, hundreds of reviewer hours against a team of {{staff_hours}}. So the check is a sample. For a layout not yet trusted, {{new_layout_docs}} of its documents are drawn at random and reviewed blind, {{sample_hours}} of review, taken from the spare hours. Its other documents are held as waiting meanwhile, and released with their scores if the sample is clean, or all sent to people if it isn't; the officer sees them as waiting for a morning. Layouts are also pooled by family. A payroll product or a bank's statement design changes its template more often than it changes how it lays out fields, so a new layout whose fingerprint is close to a known family's starts from that family's record and gets a short sample, a tenth of the full one. Only a new family needs all {{new_layout_docs}}.</p>
+<p>What a sample can't serve is the long tail. Thousands of small employers each print their own payslip, and many send three a month, so they never reach {{new_layout_docs}}. Their documents, about {{tail_doc_pct}} of all, {{tail_docs}}, go to people in full: {{tail_hours}} of review, already in the {{review_hours}}.</p>
+<p><b>Every change passes a gate.</b> A new model version, a prompt edit, a reader update or a change to the parsing rules is a candidate. The evals worker replays the evaluation set under the candidate: {{eval_docs}}, real and labelled field by field, {{eval_fields}} in all, sliced by type, issuer, layout and scan or photo. A prompt, model or parser change replays the stored lines, so the input is identical. A reader change must read the stored page images again, which the readers do in {{eval_read_min}} between batches. One run's model calls cost {{eval_run_cost}}, so cost is no reason to skip it. The scorer is refitted on the candidate's outputs, since a new model changes what every score means, and here is a trap: a scorer fitted and judged on the same labels passes by construction. So the set is split in two halves, the scorer fitted on one and its thresholds judged on the other, then swapped, and both results reported. {{fig:gates}} lists what it must pass.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Measure</th><th>How it is scored</th><th>The gate</th></tr></thead>
+<tbody>
+<tr><td>Field error, raw</td><td>Exact match after parsing, per field kind</td><td>Not worse than live beyond noise, on any slice</td></tr>
+<tr><td>Error among accepted fields</td><td>At thresholds fitted on the other half of the set</td><td>At or under the target within the set's noise; the shadow week's blind draws decide</td></tr>
+<tr><td>Routed share</td><td>At those thresholds</td><td>Fits the team's hours</td></tr>
+<tr><td>Evidence holds</td><td>Raw text found on the cited lines</td><td>Not lower than live</td></tr>
+<tr><td>Answers that parse</td><td>Shape and kind checks</td><td>Not lower than live</td></tr>
+<tr><td>Time per document</td><td>Replayed at the busiest batch's rate</td><td>Fits the hour</td></tr>
+</tbody></table><figcaption>What a candidate must pass before it reads real documents</figcaption></figure>
+<p>A model does not answer the same way twice, even at its lowest temperature, so the live version is run on the set twice, and "worse beyond noise" means worse by more than the gap between those two runs on that slice; a slice too small to show such a gap is reported, not gated. At the target the set expects about {{eval_expected_wrong}} wrong among accepted fields, half that in each half: enough to see a doubling, not a rise of a quarter, and nothing at all in a thin slice. So the set screens a candidate, and the verdict on the promise comes from live documents. Passing earns a shadow run, not a switch: for a week the candidate reads every live document beside the live version, for about a week of the model bill, its fields stored under its own version and never shown. Its accepted fields get the same blind draws as live ones, about five thousand over the week, expecting about ten errors at the target, enough to see a doubling; every disagreement with the live version goes to a reviewer too. Both fit in the spare hours. Then the evals worker marks it live, and the extractor picks it up at the next batch, never in the middle of one.</p>
+<p>{{fig:switch}} draws the whole move, from the replay on the labelled set, through the week beside the live version, to the switch between batches.</p>
+<figure data-figure="switch"></figure>
+<p>{{fig:accuracy-options}} compares the three.</p>
+<figure id="accuracy-options"><table class="compare">
+<thead><tr><th>Watch corrections</th><th>A fixed set each quarter</th><th class="picked">Blind sample, fast signals, a gate<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Free, already there</li></ul></td><td><ul><li>Catches a worse model</li></ul></td><td class="picked"><ul><li>The true error, every month</li><li>A new layout seen the same day</li><li>No change ships unmeasured</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Blind to what is trusted wrongly</li></ul></td><td><ul><li>Blind to new layouts</li><li>Slow</li></ul></td><td class="picked"><ul><li>Reviewer hours for the sample</li><li>A set to keep labelling</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to know accuracy holds</figcaption></figure>
+<p><b>We choose a random blind sample, fast signals per layout, and a gate on every change.</b> The sample is the only honest measure of the number we promised, the signals see trouble before the sample can, and the gate keeps a change from being the trouble.</p>
+<div class="talk"><p><b>Interviewer:</b> The provider retires your pinned version next month. The new one passes the gate on average, but its error on statements from one bank is higher, in a slice of forty documents. What do you do?</p><p><b>You:</b> Forty documents can't settle it either way, so the gate reports it rather than passing or failing on it. We'd label more of that bank's statements now, from the last month's uploads, and run both versions on them. During the shadow week, every disagreement on that bank's statements goes to a reviewer. If the new version is really worse there, we fix the prompt's definitions for that layout, or send that layout's fields to people until it clears, before the old version is retired.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The set goes stale.</b> Documents from layouts that have vanished stay in it, and new ones are missing. Each month documents from new layouts and from drift alarms are labelled and added, and the set's version moves on, so a candidate is always compared with live on the same version.</li>
+<li><b>A fingerprint that changes without the layout changing.</b> A scanner's margins shift the headings. Fingerprints are matched with a tolerance, and a person merges a "new" layout that checks like an old one.</li>
+<li><b>A slow drift no alarm catches.</b> Photos get a little worse each month. The monthly sample's error by scan or photo shows it, and the scorer, refitted monthly, raises the routed share on its own; the routed share is watched for that reason.</li>
+<li><b>Labelling falls behind.</b> The sample and the seeded tasks are planned inside the {{staff_hours}}. On a long day, fields an officer is waiting for come first and the sample waits a day, but it is never dropped, since nothing else measures the promise.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest, including what quietly gets worse while every service looks healthy. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Review queue at a busy week's end</td><td>Waiting fields older than their due time, routed share rising</td><td>Order by due time and field weight; move hours; never lower the bar to fit</td></tr>
+<tr><td>A large issuer's new template</td><td>Check failures and unseen layouts jump the same day</td><td>Sample it blind, hold its fields as waiting, add it to the set</td></tr>
+<tr><td>A new model version from the provider</td><td>Gate scores, the refitted scorer's thresholds, the routed share</td><td>Pin versions; gate, shadow, then switch between batches</td></tr>
+<tr><td>Accepted error creeping up</td><td>The blind sample's monthly rate by type and by photo or scan</td><td>Refit the scorer, raise thresholds, look for the slice that moved</td></tr>
+<tr><td>The model API at the busiest batch</td><td>Calls queueing on the quota, extraction running into the spare quarter</td><td>Raise the agreed quota before month ends; a batch that runs late finishes before the next starts</td></tr>
+<tr><td>Reviewers agreeing too readily</td><td>Seeded tasks answered wrongly, confirm rates near total</td><td>Recheck that reviewer's recent work, retrain, rotate</td></tr>
+<tr><td>Cost per document creeping up</td><td>Tokens per document by part, the cached share</td><td>Keep the opening identical per type, sort batches by type</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A reader before the model.</b> One more stage to run, in exchange for every value having a line and a box the model didn't invent.</li>
+<li><b>Rules for numbers, not the model.</b> A parser to maintain per locale and issuer, in exchange for parsing that never varies.</li>
+<li><b>Checks that change scores, never values.</b> More fields to review, in exchange for misreads located and tampering left visible.</li>
+<li><b>A calibrated score over the model's word.</b> A scorer to fit and refit, in exchange for a threshold with a known error rate and about a third of the review hours.</li>
+<li><b>A blind random sample every day.</b> Reviewer time spent on fields we already accept, in exchange for knowing the one number we promised.</li>
+<li><b>Hosted in the bank's account.</b> Versions the provider can retire, which the gate absorbs, in exchange for no fleet to run.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every batch: time to finish against the hour, documents failed, calls queued on the quota.</li>
+<li>Every day: per layout, check failures, routed share, mean score and reader confidence; the share in unseen layouts; review queue age; cost per document by part.</li>
+<li>Every week: each reviewer's agreement on seeded tasks; layouts still earning trust.</li>
+<li>Every month: error among accepted fields from the blind sample, by type and by photo or scan, against the target; the scorer's calibration on fresh labels.</li>
+<li>Every change: every gate on the set, then the shadow run's disagreements.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Asking the applicant at upload for a better photo when the reader's confidence is low, before the document ever reaches a batch.</li>
+<li>Fixed rules for the largest issuers' templates, as a second opinion beside the model; where the two agree, a field can be accepted with less review.</li>
+<li>Reading salary credits straight from the bank's own account data where the applicant consents, so the statement check needs no reading at all.</li>
+<li>A model served by us, if volume grows far beyond today's and token-level chances become worth having as a score input.</li>
+</ul>
+</section>

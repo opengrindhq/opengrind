@@ -1,0 +1,549 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  account_ids: ['a-7q3z', 'a-2k9d', 'a-5m1x']
+  follows_hour: 140
+  strangers_week: 260
+  link_counts: [1, 6, 19, 41]
+  risk_scores: [0.04, 0.22, 0.61, 0.88]
+  case_reporters: 4
+  review_days: 5
+  snapshot_ids: ['s-31a0', 's-52c9', 's-90e4']
+  snapshot_times: ['2026-11-02 10:15', '2026-11-09 08:40', '2026-11-12 22:05']
+  weight_fake: 1
+  weight_honest: 4.8
+  scores: [0.02, 0.15, 0.5, 0.9]
+  honest_harm: 35
+  fake_harm: 70
+  review_cost: 7
+  near_scores: [0.78, 0.82]
+  late_account: a-6h2w
+  stale_group_hours: 9
+  appeal_account: a-8c4n
+  appeal_risk: 0.86
+  wave_week: '2026-11-16'
+  model_versions: [m-41, m-42]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one sign-up asks for a decision}
+  - {id: signals, role: answer, label: what is known about an account over time}
+  - {id: labels, role: answer, label: who says an account was fake}
+  - {id: record, role: answer, label: what is kept to learn from}
+  - {id: score, role: answer, label: a second look at young accounts}
+  - {id: act, role: answer, label: actions and the review queue}
+  - {id: learn, role: answer, label: making and loading new models}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Sign-up app, kind: client, note: asks to join}
+    - {id: gateway, label: Account API, kind: edge, note: answers each decision, hover: Coordinates one decision and returns one action}
+    - {id: features, label: Feature store, kind: cache, note: recent counts and groups, hover: 'Cached timeline and group signals for serving, each with its age', reveal: signals}
+    - id: events
+      label: Account events
+      kind: queue
+      note: all an account does
+      hover: The decision is written here before the reply, so a retry gets the same answer
+      reveal: signals
+      compartments:
+      - title: each account
+        lines:
+        - {text: 'account id → what it did', reveal: signals}
+        - {text: 'snapshot id → served values', reveal: record}
+        - {text: action and its reason, reveal: act}
+    - {id: jobs, label: Signal jobs, kind: worker, lane: write, note: keeps counts fresh, hover: Stream counters within minutes and the hourly build of linked-account groups, reveal: signals}
+    - {id: scorer, label: Light scorer, kind: service, lane: read, note: a quick risk score, hover: Runs inside the sign-up deadline}
+    - {id: heavy, label: Deep scorer, kind: worker, lane: read, note: rechecks young accounts, hover: Batch rescoring of young and flagged accounts with their linked accounts, reveal: score}
+    - {id: policy, label: Action policy, kind: service, lane: read, note: picks the action, hover: 'Allow, limit or review, from the cost of each mistake; the rules from outside the model apply here too'}
+    - {id: reviewer, label: Review queue, kind: worker, lane: write, note: people decide cases, hover: 'Shared by new cases, appeals and the random checks', reveal: labels}
+    - {id: outcomes, label: Outcomes, kind: storage, note: verdicts and appeals, hover: 'Reviews settle in days, a quiet window in weeks', reveal: labels}
+    - id: examples
+      label: Training examples
+      kind: storage
+      note: rows to learn from
+      hover: Built from what the scorer served, never looked up later
+      reveal: record
+      compartments:
+      - title: each snapshot
+        lines:
+        - {text: 'served values → label', reveal: record}
+        - {text: 'fake, honest or unknown', reveal: record}
+        - {text: weight for its chance, reveal: act}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: builds and checks models, hover: Trains weekly on settled snapshots and calibrates on a later slice, reveal: learn}
+    - {id: registry, label: Models, kind: storage, note: every approved version, hover: A rollback is a pointer moving back, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: asks to join}
+    - {from: gateway, to: features, label: reads what is known, reveal: signals}
+    - {from: gateway, to: scorer, label: asks how risky}
+    - {from: scorer, to: policy, label: passes the risk}
+    - {from: policy, to: gateway, label: returns the action}
+    - {from: gateway, to: events, label: writes the decision down, reveal: signals}
+    - {from: events, to: jobs, label: passes events on, async: true, reveal: signals}
+    - {from: jobs, to: features, label: updates counts and groups, reveal: signals}
+    - {from: events, to: heavy, label: sends young accounts, async: true, reveal: score}
+    - {from: heavy, to: policy, label: scores them again, reveal: score}
+    - {from: policy, to: reviewer, label: sends the unsure band, reveal: act}
+    - {from: reviewer, to: outcomes, label: records verdicts, reveal: labels}
+    - {from: outcomes, to: examples, label: adds settled labels, reveal: record}
+    - {from: events, to: examples, label: passes served features, async: true, reveal: record}
+    - {from: examples, to: trainer, label: feeds settled weeks, reveal: learn}
+    - {from: trainer, to: registry, label: stores a checked model, reveal: learn}
+    - {from: registry, to: scorer, label: loads the model, reveal: learn}
+    - {from: registry, to: heavy, label: loads the model, reveal: learn}
+    - {from: gateway, to: reviewer, label: passes appeals, reveal: labels}
+    - {from: scorer, to: heavy, label: flags an account, async: true, reveal: score}
+
+- id: serve
+  form: sequence
+  title: Deciding one sign-up
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: join, detail: 'The app sends new account {{given.account_ids[1]}} with its device, network, email domain and profile. A later checkpoint sends only the account id.'}
+    - {from: gateway, to: features, label: 'facts?', detail: 'The API reads cached timeline and linked-account signals in one batch, plus the sign-up burst counters.'}
+    - {from: features, to: gateway, label: the values, reply: true, detail: 'The store returns the values it has, with missing flags and ages, never a silent zero.'}
+    - {from: gateway, to: scorer, label: 'risk?', detail: 'The light model returns a calibrated chance that the account is confirmed fake; the whole decision path takes about {{sync_ms}}.'}
+    - {from: scorer, to: gateway, label: '{{given.scores[1]}}', reply: true, detail: 'The reply carries the model version and the risk, not an action.'}
+    - {from: gateway, to: policy, label: 'action?', detail: 'Policy applies the hard rules from outside the model, the score bands and the review target of {{review_target}}.'}
+    - {from: policy, to: gateway, label: review, reply: true, detail: 'It returns allow, limit or review, with a ranked admission when the action is review.'}
+    - {from: gateway, to: events, label: write it down, detail: 'The API commits the snapshot id, the frozen feature vector, the action and any review reservation before it replies.'}
+    - {from: events, to: gateway, label: written, reply: true, detail: 'A committed record lets the reply go; a retry with the same snapshot id returns the same action.'}
+    - {from: gateway, to: client, label: review, reply: true, detail: 'The app gets the action, and the sign-up goes on within the {{signup_budget}} it can wait.'}
+
+- id: learn
+  form: sequence
+  title: Turning outcomes into a new model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: outcomes, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    messages:
+    - {from: events, to: examples, label: served, async: true, detail: 'Each checkpoint adds a snapshot: the vector the scorer served, its missing flags, the linked-account version, the risk and the action.'}
+    - {from: outcomes, to: examples, label: verdicts, async: true, detail: 'Reviewer verdicts, appeals and reports join by account id. Verdicts settle in days; the slow part waits {{label_wait_days}}.'}
+    - {from: examples, to: trainer, label: settled, detail: 'The trainer takes settled snapshots with one cutoff per snapshot and keeps the real rate of fakes for evaluation.'}
+    - {from: trainer, to: registry, label: candidate, detail: 'The candidate is stored with its data, feature and label versions. Nobody is treated differently yet.'}
+    - {from: registry, to: scorer, label: try it, detail: 'After a shadow run and offline checks, the light scorer loads the candidate for a small share first.'}
+
+- id: load
+  form: chart
+  title: A day of accounts and reviewers, to scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Confirmed fakes, value: '{{fake_per_day}}', tone: bad}
+      - {label: Accounts limited, value: '{{limited_per_day}}'}
+      - {label: Review cases planned, value: '{{review_target}}', tone: accent}
+      - {label: Appeals, value: '{{appeals_per_day}}'}
+      - {label: Honest limits allowed at most, value: '{{wrong_limit_cap}}'}
+      - {label: Random checks, value: '{{audit_per_day}}'}
+
+- id: timeline
+  form: row
+  title: One account against the accounts linked to it
+  reveal:
+  - {id: month, role: example, label: the account and its links over a month}
+  - {id: scored, role: answer, label: what a score would say at each point}
+  row:
+    strips:
+    - label: 'Account {{given.account_ids[0]}}'
+      cells:
+      - {text: sign-up, sub: from a new device}
+      - {text: first day, sub: '{{given.follows_hour}} follows an hour'}
+      - {text: first week, sub: '{{given.strangers_week}} strangers messaged'}
+      - {text: first month, sub: still posting}
+    - label: Accounts sharing its device or network
+      cells:
+      - {text: '{{given.link_counts[0]}} linked'}
+      - {text: '{{given.link_counts[1]}} linked'}
+      - {text: '{{given.link_counts[2]}} linked'}
+      - {text: '{{given.link_counts[3]}} linked'}
+    - label: Risk at that checkpoint
+      reveal: scored
+      cells:
+      - {text: '{{given.risk_scores[0]}}', tone: good}
+      - {text: '{{given.risk_scores[1]}}', tone: muted}
+      - {text: '{{given.risk_scores[2]}}', tone: accent}
+      - {text: '{{given.risk_scores[3]}}', tone: bad}
+      then: Each checkpoint sees more behaviour and a bigger group
+
+- id: label-case
+  form: row
+  title: One reported account and what to call it
+  reveal:
+  - {id: case, role: example, label: the account and what followed}
+  - {id: verdicts, role: answer, label: what each rule would call it}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: reported, sub: 'by {{given.case_reporters}} people'}
+      - {text: reviewed, sub: 'cleared after {{given.review_days}} days'}
+      - {text: quiet, sub: 'through {{label_wait_days}}'}
+    - label: A report as the verdict
+      reveal: verdicts
+      cells:
+      - {text: fake, tone: bad}
+      then: People report accounts they dislike
+    - label: A settled review as the verdict
+      reveal: verdicts
+      cells:
+      - {text: honest, tone: good}
+      then: Reviewers can still disagree, so a sample is read twice
+
+- id: pipeline
+  form: network
+  title: From account events to training examples
+  reveal:
+  - {id: records, role: setup, label: what the platform records}
+  - {id: labels, role: answer, label: outcomes that settle at different speeds}
+  - {id: features, role: answer, label: values as the scorer saw them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram}
+    - {id: served, label: Served features, hover: The feature vector the scorer used at each checkpoint, kind: storage}
+    - {id: fast, label: Verdict or quiet window, hover: A reviewer decides fast; otherwise no harm through the whole window, kind: step, reveal: labels}
+    - {id: sample, label: Random check, hover: A random sample of allowed accounts sent to reviewers, kind: step, reveal: labels}
+    - {id: label, label: Settled label, kind: storage, reveal: labels}
+    - {id: join, label: Join by snapshot id, kind: step, reveal: features}
+    - {id: examples, of: diagram, reveal: features}
+    - {id: train, label: Train weekly, kind: end, reveal: features}
+    edges:
+    - {from: events, to: served}
+    - {from: events, to: fast}
+    - {from: fast, to: label}
+    - {from: sample, to: label}
+    - {from: served, to: join}
+    - {from: label, to: join}
+    - {from: join, to: examples}
+    - {from: examples, to: train}
+
+- id: example
+  form: network
+  title: One account snapshot as a training example
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: snapshots
+      label: snapshot_examples
+      note: One row per account per checkpoint. Features are the values the scorer served, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: snapshot_id, sub: string, badge: pk, note: One scored checkpoint}
+        - {text: account_id, sub: bigint, badge: index, note: The account}
+        - {text: checkpoint, sub: enum, note: 'signup, day1, day7 or day30'}
+        - {text: snapshot_time, sub: timestamp, note: When it was scored}
+        - {text: features, sub: 'map<string,float>', note: 'Served values, missing flags, ages and the linked-account version'}
+        - {text: reviewer_fake, sub: boolean, note: 'Fast label, set when a reviewer decides'}
+        - {text: survived_clean, sub: boolean, note: 'Slow label, set when the window ends with no report'}
+        - {text: label, sub: enum, note: 'fake, honest or censored'}
+        - {text: weight, sub: float, note: Sampling and selection weight}
+      - title: example rows
+        columns: [snapshot_id, account_id, checkpoint, snapshot_time, features, reviewer_fake, survived_clean, label, weight]
+        lines:
+        - cells: ['{{given.snapshot_ids[0]}}', '{{given.account_ids[0]}}', day7, '{{given.snapshot_times[0]}}', '{…}', 'true', 'false', fake, '{{given.weight_fake}}']
+        - cells: ['{{given.snapshot_ids[1]}}', '{{given.account_ids[1]}}', signup, '{{given.snapshot_times[1]}}', '{…}', 'false', 'true', honest, '{{given.weight_honest}}']
+        - cells: ['{{given.snapshot_ids[2]}}', '{{given.account_ids[2]}}', day1, '{{given.snapshot_times[2]}}', '{…}', 'none', 'none', censored, n/a]
+
+- id: funnel
+  form: network
+  title: From every live account to one decision
+  reveal:
+  - {id: base, role: setup, label: the accounts and the sign-up deadline}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: live, label: 'Every live account: {{active_accounts}}', kind: state}
+    - {id: light, label: 'Light scoring on cached features: {{sync_ms}} a decision', kind: step, reveal: stages}
+    - {id: everyone, label: 'Heavy rescoring of every live account: {{full_rescore_cores}}', kind: step, tone: bad, reveal: stages}
+    - {id: young, label: 'Cut by age: young accounts, {{young_accounts}}', kind: step, reveal: stages}
+    - {id: flagged, label: Plus any account the light score flags, kind: step, reveal: stages}
+    - {id: heavy, label: 'Heavy rescoring with linked accounts: {{young_rescore_cores}}', kind: step, reveal: stages}
+    - {id: act, label: 'Policy: allow, limit or review', kind: end, tone: good, reveal: stages}
+    edges:
+    - {from: live, to: light}
+    - {from: live, to: everyone, label: the alternative}
+    - {from: light, to: young}
+    - {from: light, to: flagged}
+    - {from: young, to: heavy}
+    - {from: flagged, to: heavy}
+    - {from: heavy, to: act}
+
+- id: model-path
+  form: network
+  title: From account signals to a risk
+  reveal:
+  - {id: inputs, role: setup, label: the signals a scorer reads}
+  - {id: models, role: answer, label: the two stages}
+  - {id: calibrated, role: answer, label: a risk that means a chance}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: signup, label: Sign-up signals, kind: state}
+    - {id: behaviour, label: Behaviour so far, kind: state}
+    - {id: links, label: Linked accounts, kind: state}
+    - {id: scorer, of: diagram, reveal: models}
+    - {id: heavy, of: diagram, reveal: models}
+    - {id: calibrate, label: Calibration on a later slice, kind: step, reveal: calibrated}
+    - {id: risk, label: Chance of confirmed fake, kind: end, tone: good, reveal: calibrated}
+    edges:
+    - {from: signup, to: scorer}
+    - {from: behaviour, to: scorer}
+    - {from: links, to: scorer}
+    - {from: scorer, to: heavy, label: young or flagged}
+    - {from: scorer, to: calibrate}
+    - {from: heavy, to: calibrate}
+    - {from: calibrate, to: risk}
+
+- id: bands
+  form: row
+  title: Risk scores, actions and what each mistake costs
+  reveal:
+  - {id: scores, role: example, label: four accounts and their risks}
+  - {id: actions, role: answer, label: the bands and the costs behind them}
+  row:
+    strips:
+    - label: Risk score
+      cells:
+      - {text: '{{given.scores[0]}}'}
+      - {text: '{{given.scores[1]}}'}
+      - {text: '{{given.scores[2]}}'}
+      - {text: '{{given.scores[3]}}'}
+    - label: Action
+      reveal: actions
+      cells:
+      - {text: allow, tone: good}
+      - {text: review, tone: accent}
+      - {text: review, tone: accent}
+      - {text: limit, tone: bad}
+    - label: Band edges
+      reveal: actions
+      cells:
+      - {text: 'allow below {{given.review_cut}}'}
+      - {text: 'review from {{given.review_cut}}'}
+      - {text: 'review below {{given.limit_cut}}'}
+      - {text: 'limit from {{given.limit_cut}}'}
+    - label: Illustrative costs
+      reveal: actions
+      cells:
+      - {text: 'honest account wrongly limited: {{given.honest_harm}}'}
+      - {text: 'one review: {{given.review_cost}}'}
+      - {text: 'one review: {{given.review_cost}}'}
+      - {text: 'fake left live: {{given.fake_harm}}'}
+      then: Edges come from these costs, and review work is capped by the queue
+  data:
+    derive:
+    - {name: limit_cut, formula: '(honest_harm - review_cost) / honest_harm'}
+    - {name: review_cut, formula: 'review_cost / fake_harm'}
+
+- id: probe
+  form: row
+  title: Two accounts on either side of a cut
+  reveal:
+  - {id: pair, role: example, label: two accounts scored just apart}
+  - {id: response, role: answer, label: what the system does and what is watched}
+  row:
+    strips:
+    - label: Account
+      cells:
+      - {text: busy office network, sub: new sign-up}
+      - {text: fresh device farm, sub: new sign-up}
+    - label: Risk score
+      cells:
+      - {text: '{{given.near_scores[0]}}'}
+      - {text: '{{given.near_scores[1]}}'}
+    - label: Action
+      reveal: response
+      cells:
+      - {text: review, tone: accent}
+      - {text: limit, tone: bad}
+    - label: Watched without limiting
+      reveal: response
+      cells:
+      - {text: a small share of would-be limits}
+      - {text: '{{probe_per_day}}', tone: accent}
+      then: Each one is logged with its chance, and the damage is capped
+
+- id: shift
+  form: row
+  title: A familiar sign-up pattern and a changed one
+  reveal:
+  - {id: batches, role: example, label: two weeks of sign-ups}
+  - {id: watch, role: answer, label: what monitoring compares first}
+  row:
+    strips:
+    - label: Earlier week
+      cells:
+      - {text: known device types}
+      - {text: usual channels}
+      - {text: slow sign-ups}
+    - label: This week
+      cells:
+      - {text: new device farms}
+      - {text: a new channel}
+      - {text: sign-up bursts}
+    - label: What moves first
+      reveal: watch
+      cells:
+      - {text: feature distributions}
+      - {text: action rates}
+      - {text: calibration by band}
+      then: The first two move before any label settles
+
+- id: split
+  form: row
+  title: One ring of accounts in a test
+  reveal:
+  - {id: ring, role: example, label: three accounts made from one device}
+  - {id: arms, role: answer, label: which arm each account lands in}
+  row:
+    strips:
+    - label: Accounts of one ring
+      cells:
+      - {text: first account, sub: same device}
+      - {text: second account, sub: same device}
+      - {text: third account, sub: same device}
+    - label: Split by account
+      reveal: arms
+      cells:
+      - {text: control, tone: muted}
+      - {text: candidate, tone: accent}
+      - {text: control, tone: muted}
+      then: The ring acts across both arms and blurs the result
+    - label: Split by device group at sign-up
+      reveal: arms
+      cells:
+      - {text: candidate, tone: good}
+      - {text: candidate, tone: good}
+      - {text: candidate, tone: good}
+
+- id: outage
+  form: sequence
+  title: When a signal is late or old, or the app asks again
+  reveal:
+  - {id: late, role: answer, label: a counter source misses the deadline}
+  - {id: stale, role: answer, label: the overnight group build failed}
+  - {id: retry, role: answer, label: the app sends the same sign-up again}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: join, detail: 'Account {{given.late_account}} signs up at the evening peak, one of {{peak_signup_qps}}.'}
+    - {from: gateway, to: features, label: 'facts?', detail: 'The read has {{feature_ms}} of the wait.'}
+    - {from: features, to: gateway, label: counts missing, reply: true, detail: 'The counter source does not answer in time. Its fields carry missing flags, never a silent zero.'}
+    - {from: gateway, to: scorer, label: with flags, detail: 'Training hid whole groups of features at the rates seen in outages, so the model has met this case before.'}
+    - {from: gateway, to: policy, label: 'action?', detail: 'The rules from outside the model still apply, so a missing source leans on them rather than on a guess.'}
+    - {from: policy, to: gateway, label: in time, reply: true, detail: 'Still inside the {{signup_budget}} wait; the share of requests with missing flags is watched per feature.'}
+    - {from: gateway, to: features, label: 'groups?', reveal: stale, detail: 'Account {{given.account_ids[0]}} at its day-seven check, the morning after the hourly group build stopped.'}
+    - {from: features, to: gateway, label: '{{given.stale_group_hours}} hours old', reply: true, reveal: stale, detail: 'Each group value carries its age and the version of the build it came from.'}
+    - {from: gateway, to: policy, label: old groups, reveal: stale, detail: 'Policy discounts group values that old and leans on the rules until the build is back.'}
+    - {from: gateway, to: events, label: with ages, reveal: stale, detail: 'The snapshot keeps the version and the age, so the next training run sees these hours as the degraded case, and the daily check flags the gap.'}
+    - {from: client, to: gateway, label: again, reveal: retry, detail: 'The reply to {{given.account_ids[1]}} was lost on the phone, so the app sends the same sign-up with snapshot id {{given.snapshot_ids[1]}}.'}
+    - {from: gateway, to: events, label: 'seen {{given.snapshot_ids[1]}}?', reveal: retry, detail: 'The decision was written down before the first reply.'}
+    - {from: events, to: gateway, label: 'yes: review', reply: true, reveal: retry, detail: 'The same action comes back. Nothing is scored twice, and one sign-up never gets two answers.'}
+
+- id: backlog
+  form: sequence
+  title: A week when twice as many accounts land in the review band
+  reveal:
+  - {id: wave, role: answer, label: the band doubles}
+  - {id: lighter, role: answer, label: what the rest get}
+  - {id: labels, role: answer, label: what that week's verdicts can teach}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: heavy, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: reviewer, of: diagram}
+    - {id: outcomes, of: diagram}
+    - {id: examples, of: diagram}
+    messages:
+    - {from: events, to: heavy, label: young, async: true, detail: 'In the week of {{given.wave_week}} a spam wave arrives.'}
+    - {from: heavy, to: policy, label: twice, detail: 'Twice as many accounts as usual score between the review and limit edges.'}
+    - {from: policy, to: reviewer, label: top only, detail: 'Admission is ranked by expected avoided harm per reviewer minute within each hour''s share of {{review_new_cases}}, so the queue stays at its target.'}
+    - {from: policy, label: rest capped, reveal: lighter, detail: 'An account the queue cannot take gets a challenge or a rate cap, logged with that reason.'}
+    - {from: events, to: heavy, label: youngest, async: true, reveal: lighter, detail: 'If the deep scorer falls behind too, the age cut moves first: older clean accounts wait a day, and the light score and the rules keep running.'}
+    - {from: reviewer, to: outcomes, label: verdicts, reveal: labels, detail: 'This week every verdict comes from the riskiest end of the band.'}
+    - {from: outcomes, to: examples, label: flagged, reveal: labels, detail: 'They carry a source flag and are not read as the band''s fake rate. The random checks and the watch-only slice still give that rate.'}
+
+- id: appeal
+  form: sequence
+  title: A limited person asks for another look
+  reveal:
+  - {id: limit, role: answer, label: an account is limited and appeals}
+  - {id: label, role: answer, label: what the answer teaches}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: reviewer, of: diagram}
+    - {id: outcomes, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'join, {{given.appeal_account}}', detail: A new sign-up from a busy office network.}
+    - {from: gateway, to: policy, label: '{{given.appeal_risk}}', detail: 'The risk lands in the limit band.'}
+    - {from: policy, to: gateway, label: limit, reply: true, detail: 'No messages to strangers for now.'}
+    - {from: client, to: gateway, label: appeals, detail: 'The owner appeals, as about {{appeal_pct}} of limited accounts do.'}
+    - {from: gateway, to: reviewer, label: an appeal, detail: 'Appeals take about {{appeals_per_day}} of the review capacity before any new case.'}
+    - {from: reviewer, to: outcomes, label: 'overturned: honest', reveal: label, detail: 'An upheld appeal is an honest label.'}
+    - {from: outcomes, label: from an appeal, reveal: label, detail: 'It keeps its own source flag. Appeals come only from limited accounts whose owners bothered, so they are never read as the honest share of everything limited.'}
+
+- id: rollback
+  form: sequence
+  title: A new model goes out, and comes back
+  reveal:
+  - {id: ship, role: answer, label: a checked model goes out}
+  - {id: back, role: answer, label: honest harm starts to rise}
+  sequence:
+    actors:
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    messages:
+    - {from: examples, to: trainer, label: settled weeks, detail: 'Fast verdicts and fully matured weeks, with one cutoff per snapshot.'}
+    - {from: trainer, to: registry, label: 'stores {{given.model_versions[1]}}', detail: 'Kept beside {{given.model_versions[0]}}, with its data, feature and label versions.'}
+    - {from: registry, to: scorer, label: 'shadow, then a small share', detail: 'It scores beside the live model first, then decides for a small share under guardrails.'}
+    - {from: registry, to: scorer, label: 'back to {{given.model_versions[0]}}', reveal: back, detail: 'The honest share of the watch-only would-be limits rises, and so does the appeal overturn rate. One pointer moves back; nothing is rebuilt.'}
+    - {from: registry, label: 'returns {{given.model_versions[1]}} to shadow', reveal: back, detail: 'The candidate keeps scoring in shadow while the slice is inspected.'}

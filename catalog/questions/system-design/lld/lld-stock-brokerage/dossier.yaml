@@ -1,0 +1,281 @@
+schema: 1
+
+clarifications:
+  - question: Do we need orders with no price, which take whatever is there?
+    answer: No. Every order has a price. Orders without one are out of scope.
+  - question: Is there more than one stock or more than one book?
+    answer: No. One share, one book.
+  - question: Do trades need ids or time stamps?
+    answer: No. A trade is only its line, in the order it happened.
+  - question: Do we check that a trader has cash or shares before an order is accepted?
+    answer: Not for now. A valid request is accepted. A trader is only the text of an id.
+  - question: How many orders can be waiting?
+    answer: A few thousand at most. A scan over one price level is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two threads, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the Exchange class directly.
+
+entities:
+  - class: Exchange
+    responsibility: The front door the tests call. It passes each call along and turns nothing into each method's own empty answer, and holds no rule of its own.
+  - class: OrderBook
+    responsibility: Owns both sides, every order ever accepted by id and the trade log. It checks a request before storing anything and runs the one matching loop.
+  - class: BookSide
+    responsibility: The waiting orders of one side, with prices kept in order and the best price first. It adds and removes orders and writes depth lines.
+  - class: PriceLevel
+    responsibility: The first-in first-out queue of orders waiting at one price, which is what gives arrival order at that price.
+  - class: Order
+    responsibility: One order with its id, side, price, quantity, quantity filled and a cancelled flag. It works out what remains and its status from those.
+  - class: Trade
+    responsibility: One match, with the buy id, the sell id, the quantity and the price, written as a line.
+  - class: OrderKind
+    responsibility: The rule for what happens to an order once it is placed, as one replaceable part with a single method. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: Limit
+    responsibility: The usual rule. It matches, then rests what is left at the order's own price.
+    optional: true
+  - class: ImmediateOrCancel
+    responsibility: Matches, then cancels what is left so the order never waits.
+    optional: true
+  - class: FillOrKill
+    responsibility: Counts what is available without changing the book, then matches the whole order or cancels it.
+    optional: true
+
+approaches:
+  - id: one-list
+    name: One list of all orders
+    idea: Exchange keeps one list of orders and scans it for the best match on every call.
+    keyInsight: It passes small tests, which is why people stop here. Every new order costs a full scan, and the rule for who goes first is rewritten in each method that scans.
+    commonMistakes:
+      - Sorting by price and forgetting to break ties by arrival.
+      - Trading at the incoming order's price.
+  - id: sorted-orders
+    name: One sorted list of orders for each side
+    idea: Each side is a list kept sorted by price and then by arrival, and the best order is the first item.
+    keyInsight: The best order is first, but every insert shifts the list, and the sort order for buys and sells is easy to flip by mistake. There is still no home for the queue at one price.
+    commonMistakes:
+      - Inserting a new order ahead of an older one at the same price.
+      - Removing an order from the middle and breaking the order.
+  - id: levels-of-queues
+    name: A sorted map of prices, each with a queue
+    strong: true
+    idea: A book owns two sides. Each side keeps its prices in order, best first, and each price owns a first-in first-out queue. Matching is one loop on the book.
+    keyInsight: Price priority comes from the sorted prices and time priority from the queue, so the best order is always the first one looked at. A trade happens at the waiting order's price. Every request is checked before anything is stored, so a refused call changes nothing.
+    commonMistakes:
+      - Leaving an emptied price level in the map, so the best price has nothing waiting.
+      - Storing the order before the request is checked, which uses up the id of a refused request.
+
+wrongApproaches:
+  - id: scan-everything
+    idea: Keep all orders in one list and scan it for the best match each time.
+    whyWrong: Each trade costs a pass over every waiting order, and the rule for who goes first is repeated wherever the list is read.
+    counterexample: Ten thousand orders are waiting and a new order arrives that trades with one of them. How many orders does your code look at?
+    probe: How does your code find the best waiting order, and what does that cost when many are waiting?
+    figures: [book]
+  - id: price-only
+    idea: Pick the best price and then take any order at that price.
+    whyWrong: At one price the order that arrived first must go first, and an unordered pick breaks that.
+    counterexample: Two buys wait at 100, B1 first and then B2. A sell of 5 arrives at 100. Which buy trades?
+    probe: At one price, what decides which waiting order goes first, and where is that kept?
+    figures: [book]
+  - id: newcomer-price
+    idea: Trade at the price of the order that just arrived.
+    whyWrong: The waiting order set the price first. A late order must not change it.
+    counterexample: A buy waits at 100 and a sell arrives at 95. At what price is the trade, and why?
+    probe: Whose price does a trade use, the order that waited or the one that arrived?
+    figures: [match]
+  - id: store-before-check
+    idea: Store the new order, then check whether the request was valid.
+    whyWrong: A request that should change nothing has already used up its id.
+    counterexample: Place an order with a price of 0, which is refused. Then place the same id with a good price. What does the second call return?
+    probe: After a refused request, what has changed in your book?
+    figures: [match]
+  - id: buy-sell-subclasses
+    idea: Make Buy and Sell subclasses of Order.
+    whyWrong: They differ only by one comparison, and a side is already a word on the order. Matching still has to look at the side.
+    counterexample: A new kind of order arrives that is neither more buy nor more sell. What would the subclasses give you?
+    probe: What does a Sell object do that a Buy object doesn't?
+    figures: [classes-map]
+  - id: float-prices
+    idea: Hold price and quantity as decimals.
+    whyWrong: Floats round, and trades must be exact to the paisa.
+    counterexample: A buy of 3000000000 at 4000000000 meets a sell for 1000000000. What type holds that, and is the trade line exact?
+    probe: What type holds a price, and how large can it get?
+
+hints:
+  - level: 1
+    text: What must be true of the waiting orders so that the best one is always the first one you look at?
+    when: Their classes are drawn but matching scans or sorts all waiting orders.
+  - level: 2
+    text: At one price, what decides who goes first, and what shape of container gives that for free?
+    when: They handle ties with extra code or a timestamp field.
+  - level: 3
+    text: Keep the prices in order, best first, and give each price its own first-in first-out line that grows at the back.
+    when: They see the problem but not how to store the orders.
+  - level: 4
+    text: Write matching for one new order alone. Take the best opposite price, trade, and repeat until it is used up or nothing suits it.
+    when: The structure is chosen but the matching code is hard to start.
+  - level: 5
+    text: Let the inner classes say nothing when a request fails, and let only the class the tests call turn that into -1 or an empty answer.
+    when: Sentinel values are spread through the inner classes.
+
+deepDives:
+  - question: A buy of 8 at 101 arrives while S1 holds 5 at 101, and S2 and S3 hold 5 each at 100, S2 first. What trades, at what price, and what is left?
+    goodAnswer: S2 trades 5 at 100 and then S3 trades 3 at 100. The cheapest price goes first, and at that price the earlier arrival. S1 is not touched, S3 keeps 2, and the buy is used up so nothing rests.
+    stage: place-and-match
+    push: "Now the same buy is for 20. What trades, and what happens to the part that is left?"
+    figures: [book, match]
+  - question: Where is the best price kept, and what do adding an order and finding the best cost?
+    goodAnswer: Each side keeps its prices in a sorted map with the best first, and each price holds a queue. Adding is a lookup of the level and an append. Finding the best is the first entry, logarithmic in the number of prices. A plain map with a scan is linear.
+    stage: place-and-match
+    push: "The prices sit in a plain hash map instead. What do best_ask and a depth of three levels cost now?"
+    figures: [classes:base]
+  - question: A refused place came in. What has changed when it returns?
+    goodAnswer: Nothing. The book checks the id, side, price and quantity before it stores the order, so no order is stored, no id is used and nothing trades.
+    stage: place-and-match
+    push: "The id belongs to an order that has since filled. Which check refuses it, and what keeps that id known after the order is done?"
+    figures: [match]
+  - question: A cancel arrives for an order after it traded fully. What does it return, and how is a cancel before the trade different?
+    goodAnswer: It returns false, because the order has nothing waiting. A cancel that came first removes the order from its queue, so it takes no part in later trades. Whichever call came first wins.
+    stage: cancel-and-amend
+    push: "A cancel comes for an order that has partly traded. What does it return, and what do status, remaining and filled_qty say afterwards?"
+    figures: [order]
+  - question: How does a lowered quantity keep its place, and what happens to depth?
+    goodAnswer: The order is changed in place and never leaves its queue, so it stays where it was. Depth totals the waiting quantity at a price, so it shows the lowered number. A larger number is refused.
+    stage: cancel-and-amend
+    push: "Someone asks to raise the quantity instead. Why is that refused, and what would it do to the orders behind it?"
+    figures: [reduce]
+  - question: How is the status of an order worked out, and why is it not stored?
+    goodAnswer: From the quantity, the amount filled and the cancelled flag. Cancelled wins, then filled when everything traded, then partial or open. Stored, it would have to be updated in every place that fills or cancels, and one would be forgotten.
+    stage: cancel-and-amend
+    push: "An order is cancelled after part of it traded. Which status does it show, and which line of your code decides that?"
+    figures: [order]
+  - question: How does an all-or-nothing order avoid changing the book when it fails?
+    goodAnswer: It first counts what suits its price, level by level, reading only. If there is enough it matches with the usual routine, and if not it cancels itself and the book is exactly as it was.
+    stage: order-types
+    push: "Your count stops at the first level that gives enough. What would go wrong if it also counted prices that do not suit the order?"
+    figures: [fok]
+  - question: What happens to the id of an order that traded nothing and was cancelled at once?
+    goodAnswer: It stays used. The book stores every accepted order by id for good, and only a refused request leaves its id free.
+    stage: order-types
+    push: "A request names a kind that does not exist. Is its id used, and where in your code is that decided?"
+    figures: [classes:order-types]
+
+followUps:
+  - question: Some traders want an order that never waits, and some want all or nothing. What changes?
+    goodAnswer: A rule for what happens to the rest of an order, chosen by the kind. One matches and cancels the rest, the other counts first and then matches all or cancels. Matching stays one routine, and the count must not change the book.
+    twist: order-types
+    figures: [classes:order-types, fok]
+  - question: A stop order sleeps until the price of the last trade reaches its trigger, then becomes a normal order. How do you add it?
+    goodAnswer: Sleeping orders live outside the book, keyed by trigger, so matching never sees them. The book remembers the last trade price and checks triggers after every trade. A woken order goes through the usual submit, and its trades can wake more, so the check loops.
+    twist: stop-orders
+    figures: [classes-map]
+  - question: A large order should show only a slice of its quantity and refill the slice as it trades. What changes?
+    goodAnswer: The order holds a hidden quantity beside the shown slice, and a level totals only shown slices. A refilled slice goes to the back of the queue so time priority stays honest.
+    twist: iceberg
+    figures: [reduce]
+  - question: Traders have cash and shares, and an order must be covered. Where does that go?
+    goodAnswer: In a separate class for accounts. Cover is reserved when an order is accepted and released when it is cancelled or used up. A trade settles both accounts together. The book still matches the same way.
+    twist: accounts
+    figures: [classes-map]
+  - question: A cancel and a match arrive from two threads at the same moment. How do you decide who wins?
+    goodAnswer: Both change the one book, so one lock around the book gives them a single order. Whichever takes the lock first wins, and the loser sees an honest answer such as false. Readers take the lock too, and the front class must read an order under it.
+    twist: cancel-race
+    figures: [order]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A buy and a sell at the same price trade, two orders at one price trade in arrival order, and a refused request leaves its id free. Each guards a rule that is easy to break silently.
+    figures: [book, match]
+
+rubric:
+  - dimension: modelling
+    strong: Finds the book, a side, a price level with its queue, an order and a trade, keeps a trader as an id, and lets prices be ordered by structure rather than by code.
+    weak: Buy and Sell subclasses, a Trader class with no behaviour, or one class that does everything.
+  - dimension: extensibility
+    strong: What happens to the rest of an order is one replaceable part, so a new kind is a new class, and they can say which classes stay untouched for each change.
+    weak: Each new kind of order is another branch inside matching.
+  - dimension: correctness
+    strong: Best price first, earliest arrival at a price, trades at the waiting order's price, refused requests change nothing, and every number is exact.
+    weak: A late order jumping ahead at one price, the newcomer's price used, an emptied level left in the map, or floats.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, one matching loop, remaining and status worked out from fields, and sentinels only in the outer class.
+    weak: Long methods, a stored status that drifts from the fills, and -1 passed between inner classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks about price, time and trade price first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or talks about cash and fees nobody asked for while matching is unbuilt.
+
+neverReveal:
+  - strategy
+  - fill-or-kill
+  - fok
+  - ioc
+  - iceberg
+  - amend
+  - reduce
+  - OrderKind
+  - FillOrKill
+  - ImmediateOrCancel
+  - PriceLevel
+  - BookSide
+safeWords:
+  - {for: strategy, say: "a part chosen by the order's kind"}
+  - {for: fill-or-kill, say: "all or nothing"}
+  - {for: fok, say: "all or nothing"}
+  - {for: ioc, say: "an order that never waits"}
+  - {for: iceberg, say: "an order that shows only part of itself"}
+  - {for: amend, say: "change an order"}
+  - {for: reduce, say: "lower"}
+  - {for: OrderKind, say: "the part chosen by kind"}
+  - {for: FillOrKill, say: "the all-or-nothing part"}
+  - {for: ImmediateOrCancel, say: "the never-wait part"}
+  - {for: PriceLevel, say: "the line at one price"}
+  - {for: BookSide, say: "one side of the book"}
+
+interviewerNotes: >-
+  The marks are in two places: whether the waiting orders are stored so the best one is always first, with a queue at each price, and whether a refused request is checked before anything is stored. Most candidates start with a Trader class and a list of all orders; let them say it, then ask how they find the best order and what that costs when many are waiting. In an implementation round keep to the stage that is open. Do not hint at cancelling, status or kinds of order early, and when a stage's tests pass give the next stage in a sentence or two. Save time for the twists: the kinds of order show whether matching is one routine, and the stop order shows whether they see the same loop again. If their code passes but the rule for the rest of an order sits inside matching, the twist is where they find out, so do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what must be true of the waiting orders. If the best order is always the first one you look at, matching is a short loop: take the best, trade, repeat. Price order comes from keeping the prices sorted, and arrival order from a queue at each price, so neither needs a rule in the loop. The second idea is about price: the order that waited sets it. The third is care with refusal, which means checking a request fully before storing anything, so that a refused call changes nothing and its id stays free.
+  prerequisites:
+    - A sorted map, and what finding its first entry costs
+    - A first-in first-out queue
+    - Whole-number arithmetic with values past 32 bits
+  analogies:
+    - A market stall line for each price, where the cheapest line is served first and each line is served in the order people joined it.
+    - A ticket stub that says when you joined the line, so nobody can jump ahead of you by changing their own order.
+  lesson:
+    - ask: "A limit buy B1 is placed while three sells wait. Follow that one call through the classes."
+      goal: "Checks the whole request before storing anything, so a refused call changes nothing, then loops on the best order until the buy is used up or nothing suits it."
+      figures: [match]
+    - ask: "Open the book. What must be true of the waiting orders, so that the best one is always the first one you look at?"
+      goal: "Keeps each side's prices in order, best first, with a first-in first-out queue of orders at each price."
+      figures: [match]
+    - ask: "B1 buys 8 at 101 while these sells wait. What trades, at what price, and what is left?"
+      goal: "Trades best price first and oldest first at one price, at the waiting order's price, and says what each order has left."
+      figures: [book]
+    - ask: "Open the order. What does one order remember, and what does the book own besides the orders?"
+      goal: "Has the exchange own one book, the book own two sides, every order and the trades, and each side keep a queue for each price."
+      figures: [match]
+    - ask: "Orders can now be cancelled and their progress read. What did that change touch?"
+      goal: "Says the order gains a cancelled flag and a few methods, the book gains a cancel and a lower, and matching does not change."
+      figures: [classes:cancel-and-amend]
+    - ask: "What states can one order be in?"
+      goal: "Names open, partial, filled and cancelled, says cancelled wins over partial, and works the status out instead of storing it."
+      figures: [order]
+    - ask: "Some traders want orders that never wait, and some want all or nothing. What did that change touch, and how does an all-or-nothing buy decide?"
+      goal: "Gives each kind of order a small part that decides what happens to the rest, while matching stays one routine, and has an all-or-nothing buy count what suits its price level by level, reading only, matching only when there is enough, otherwise cancelling it with the book untouched."
+      figures: [classes:order-types, fok]
+    - ask: "A short stop. Two buys wait at one price and the first one is lowered. Which of them trades first with the next sell, and how much?"
+      goal: "Changes the quantity in place so the order keeps its place in the queue, and refuses a number that is not below what waits."
+      figures: [reduce]
+  practiceVariants:
+    - change: Some orders must never wait in the book.
+      teaches: Matching stays one routine, and a small part decides what happens to the rest.
+    - change: A sleeping order wakes when the last trade price reaches a trigger.
+      teaches: Keeping orders outside the book and running a check after every trade.
+    - change: A big order shows only a slice of its quantity.
+      teaches: Hiding part of an order without breaking time priority.

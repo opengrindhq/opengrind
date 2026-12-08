@@ -1,0 +1,81 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: tenants, label: Paying tenants with a plan, value: 100000, unit: tenants}
+    - {id: avg_rps, label: Calls per second over a whole day, value: 200000, unit: requests/s}
+    - {id: peak_rps, label: Calls per second at the busiest hour, value: 1000000, unit: requests/s}
+    - {id: node_rps, label: 'Calls one gateway node handles while about 60% busy, room for a lost node', value: 25000, unit: requests/s}
+    - {id: quota_ops, label: 'Checks one quota node serves while about 70% busy', value: 80000, unit: checks/s}
+    - {id: check_ms, label: 'One check against a quota node, at the slowest (p99)', value: 1, unit: ms}
+    - {id: budget_ms, label: 'Time the quota check may add to a call, at the slowest (p99)', value: 2, unit: ms}
+    - {id: plan_rate, label: 'A standard plan''s steady rate', value: 100, unit: requests/s}
+    - {id: plan_burst, label: 'A standard plan''s burst: calls it may send at once after a quiet spell', value: 500, unit: requests}
+    - {id: spike_rps, label: 'Calls per second from one standard tenant whose script goes wrong', value: 10000, unit: requests/s}
+    - {id: cap_dollars, label: 'A standard tenant''s monthly spending cap', value: 10000, unit: dollars}
+    - {id: max_cost, label: The most one call can cost at its largest output, value: 0.04, unit: dollars}
+    - {id: avg_cost, label: What a typical call really costs, value: 0.021, unit: dollars}
+    - {id: grant_dollars, label: Credit the balance service hands a quota node at once, value: 100, unit: dollars}
+    - {id: rollup_lag_s, label: How far behind the minute totals run in normal running, value: 120, unit: s}
+    - {id: rollup_s, label: Length of one row of usage totals, value: 60, unit: s}
+    - {id: event_bytes, label: 'One usage event: tenant, ids, product, units, price version, cost, times', value: 160, unit: bytes}
+    - {id: call_s, label: How long a typical call takes on the shared API, value: 0.1, unit: s}
+    - {id: backend_slots, label: Calls the shared API can work on at once, value: 150000, unit: calls}
+    - {id: big_rate, label: 'The largest tenant''s plan rate, by its own contract', value: 5000, unit: requests/s}
+    - {id: big_conc, label: 'Calls at once that tenant''s plan allows', value: 1000, unit: calls}
+    - {id: slow_call_s, label: How long that tenant's calls take when it sends heavy work, value: 20, unit: s}
+    - {id: log_s, label: 'One append to the usage log, kept on three machines, at the slowest (p99)', value: 0.005, unit: s}
+    - {id: left_dollars, label: What the tenant in the cap example has left under its cap, value: 0.1, unit: dollars}
+  formulas:
+    - {id: gateways, label: Gateway nodes for the peak, formula: ceil(peak_rps / node_rps), unit: nodes}
+    - {id: quota_shards, label: Quota nodes for one check per call at peak, formula: ceil(peak_rps / quota_ops), unit: nodes}
+    - {id: split_rate, label: What a standard tenant gets if each gateway node keeps its own bucket, formula: plan_rate * gateways, unit: requests/s}
+    - {id: plan_per_node, label: 'A standard tenant''s rate, spread over every gateway node', formula: plan_rate / gateways, unit: requests/s}
+    - {id: burst_s, label: Quiet time that fills an empty bucket again, formula: plan_burst / plan_rate, unit: s}
+    - {id: first_admit, label: Calls the broken script gets through in its first second, formula: plan_burst + plan_rate, unit: requests}
+    - {id: spike_refused, label: Calls refused each second after that, formula: spike_rps - plan_rate, unit: requests/s}
+    - {id: spike_over, label: The broken script against its plan's rate, formula: spike_rps / plan_rate, unit: x}
+    - {id: flood_share, label: 'The broken script''s checks against what its quota node serves', formula: spike_rps / quota_ops, unit: x}
+    - {id: big_share, label: 'The largest tenant''s checks against what its quota node serves', formula: big_rate / quota_ops, unit: x}
+    - {id: tenant_spend, label: A standard tenant's spend at its full rate, formula: plan_rate * avg_cost, unit: dollars/s}
+    - {id: cap_hit_s, label: Time a standard tenant at its full rate takes to reach its cap, formula: cap_dollars / tenant_spend, unit: s}
+    - {id: lag_over, label: How far past its cap that tenant goes if the cap is checked against the totals, formula: tenant_spend * rollup_lag_s, unit: dollars}
+    - {id: burst_charge, label: What a whole burst can cost at the most, formula: plan_burst * max_cost, unit: dollars}
+    - {id: burst_over, label: 'How far past its cap the example tenant goes, if spend is counted at the finish', formula: burst_charge - left_dollars, unit: dollars}
+    - {id: fit_calls, label: 'Calls that fit in what the example tenant has left, each held at the most', formula: floor(left_dollars / max_cost), unit: calls}
+    - {id: released, label: What a typical call gives back of what was held for it, formula: max_cost - avg_cost, unit: dollars}
+    - {id: grant_s, label: 'How long one grant lasts a standard tenant at full rate, each call held at most', formula: grant_dollars / (plan_rate * max_cost), unit: s}
+    - {id: grant_rate, label: 'Grants per second at peak, if every call were held at the most', formula: peak_rps * max_cost / grant_dollars, unit: grants/s}
+    - {id: day_events, label: Usage events in a day, formula: avg_rps * DAY, unit: events}
+    - {id: day_bytes, label: Bytes of usage events in a day, formula: day_events * event_bytes, unit: bytes}
+    - {id: month_bytes, label: Bytes of usage events in a month, formula: avg_rps * MONTH * event_bytes, unit: bytes}
+    - {id: tenant_month_calls, label: 'Events in a month for a standard tenant at its full rate', formula: plan_rate * MONTH, unit: events}
+    - {id: month_minutes, label: 'Rows of minute totals in one tenant''s month', formula: MONTH / rollup_s, unit: rows}
+    - {id: minute_rows_day, label: 'Rows of minute totals in a day, if every tenant called every minute', formula: tenants * DAY / rollup_s, unit: rows}
+    - {id: inflight_peak, label: Calls in progress on the shared API at peak, formula: peak_rps * call_s, unit: calls}
+    - {id: spare_slots, label: Calls the shared API can still take on at peak, formula: backend_slots - inflight_peak, unit: calls}
+    - {id: big_normal_inflight, label: 'The largest tenant''s calls in progress, at its rate, when its calls are typical', formula: big_rate * call_s, unit: calls}
+    - {id: big_slow_inflight, label: 'Its calls in progress, at the same rate, when its calls are heavy', formula: big_rate * slow_call_s, unit: calls}
+    - {id: big_capped_rate, label: 'Its calls per second once heavy calls meet its limit of calls at once', formula: big_conc / slow_call_s, unit: requests/s}
+    - {id: log_share, label: 'The append to the log against a typical call''s time', formula: log_s / call_s, unit: x}
+rubric:
+  strong:
+    - Keeps one bucket of tokens per tenant in a shared place, refilled at the plan's rate and capped at its burst, and works out what a broken script gets through
+    - Holds the most a call can cost before it runs and settles the real cost after, so a monthly cap is never passed, with numbers for what lag or after-the-fact counting would let through
+    - Gives every usage event an id from the call, writes it durably before it can be lost, drops repeats, and computes the invoice again from the raw events
+    - Limits calls in progress per tenant as well as calls per second, sells those limits against the API's room, and states the share a tenant is guaranteed
+    - Shows usage from minute totals with the time they are complete through, and says the page is provisional until the invoice
+    - Says what happens to admissions, money and records when a quota node, the balance service, the log or an API node fails
+  weak:
+    - Checks the cap against the usage totals or the dashboard, so spend runs past the cap by however far behind they are
+    - Counts usage from access logs, or from a counter that can't be replayed
+    - Limits only calls per second and calls the noisy neighbour solved
+    - Calls a central database for every request to check money
+    - Shows a live counter as the bill
+commonMistakes:
+  - Checking the monthly cap against totals that lag, so a fast tenant spends past its cap by minutes of traffic
+  - Counting spend only when a call finishes, so a burst of calls started together all see room under the cap
+  - Writing a usage event with no id from the call, so a resend or a replay bills the same call twice
+  - Billing from access logs, which can be sampled or lost, and hold refused calls too
+  - Limiting the rate only, so one tenant's slow calls fill the shared API while it stays under its rate
+  - Keeping one bucket per gateway node, so a tenant gets its rate times the number of nodes
+vocabulary: [token bucket, burst, refill rate, concurrency limit, spending cap, credit grant, hold and settle, usage event, idempotency key, deduplication, minute totals, provisional usage, invoice close, noisy neighbour, weighted queue, price version]

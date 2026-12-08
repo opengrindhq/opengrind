@@ -1,0 +1,236 @@
+<section step="1">
+<p>A job scheduler sounds like a list of times and a loop that watches the clock. The loop is the easy part. The hard parts are what happens around it: two machines both deciding a time has come, a worker that dies or goes quiet halfway through a four-hour job, a retry that hits a database already on its knees, an outage that leaves thousands of times in the past, and one team's backfill standing in front of everyone else's nightly jobs. A weak answer draws a cron box and a queue. A strong one can say, for each of those, exactly what happens and what it costs. So we start by asking what "once" and "on time" have to mean here.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many jobs, and how often do they run?</p><p><b>Interviewer:</b> About {{schedules}} are recurring, each running about {{runs_per_schedule}} on average. One-off jobs add about {{oneoff_day}} on top. About {{tenants}} use it.</p></div>
+<div class="talk"><p><b>You:</b> Do the times spread out evenly?</p><p><b>Interviewer:</b> No. People write "every hour" as minute zero. About {{top_share}} of an hour's recurring runs are set for its first minute.</p></div>
+<div class="talk"><p><b>You:</b> How exact must the start be?</p><p><b>Interviewer:</b> A few jobs, about {{strict_share}}, really must start on the minute, such as closing the books. For the rest, a few minutes late is fine, but a run must never be silently lost.</p></div>
+<div class="talk"><p><b>You:</b> Once means what, if a worker dies halfway?</p><p><b>Interviewer:</b> The run must finish, and the team must be able to tell a second attempt from a second run. Teams own their job code and can make it safe to repeat if you give them what they need.</p></div>
+<div class="talk"><p><b>You:</b> Do we run the code, or only tell teams when to?</p><p><b>Interviewer:</b> You run it. A job is a container with a command, on a shared fleet of workers. Runs take from seconds to hours, about {{avg_run_s}} on average.</p></div>
+
+<h3>What we will build</h3>
+<p>A shared service that runs teams' jobs at their times. It must do five things:</p>
+<ul>
+<li>Register a job with a cron line in a time zone, or with one time, or to run now.</li>
+<li>Start each due time as one run, on a worker with a free slot.</li>
+<li>Retry a failed run a set number of times, then mark it failed and tell its team.</li>
+<li>Deal with times that passed while the service was down, by a rule each job chooses.</li>
+<li>Show every run of every job: when it was due, when it started, each attempt, how it ended, and its output.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>No lost runs.</b> Once a time has passed, its run is made, made up or written down as skipped, and the team can see which.</li>
+<li><b>One run for each time.</b> Two schedulers never make two runs for the same time, and a second attempt is always marked as one.</li>
+<li><b>On time where it matters.</b> Strict jobs start within a couple of seconds of their minute; the rest within their window.</li>
+<li><b>Fair.</b> One team's flood of work can't hold up another team's on-time runs.</li>
+</ul>
+<p>We leave out chains of jobs that wait for each other, streams of work that never end, and the build of the containers. A job is something with a start and an end.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer said, plus a few choices about the machines and the rules.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The average is small: {{runs_day}} is only {{avg_rate}}. The trouble is the top of the hour. {{top_runs}} are set for its first minute, and if every one of them started on time the fleet would have to start {{unspread_rate}}. {{fig:load}} draws that next to the average, and next to what happens when only the strict ones start on the minute and the rest spread over a {{spread_s}} window: {{peak_rate}}.</p>
+<figure data-figure="load"></figure>
+<p>That window is what sizes the fleet. Runs going at once is starts per second times how long a run takes, so the spread peak needs {{peak_running}} going at once, and at {{slot_util}} full that is {{slots}}, or {{workers}} of {{slots_per_worker}} each. Without the window it would be {{unspread_slots}}, {{spread_saving}} as many, mostly idle for the rest of every hour.</p>
+<p>Slots are counted over minutes, but the strict runs are a burst of seconds. {{strict_burst}} must start within {{strict_window_s}} of the hour, on top of the spread runs and the average, so for those seconds the dispatcher must hand out {{burst_rate}}. One dispatcher does {{disp_claims}}, which leaves {{burst_claim_headroom}} the room it needs: enough, but not much. The store is where the burst would break. If strict runs were made at their time, every one of them would need its insert, its next-time move and its claim in those seconds, {{burst_writes_naive}} with the heartbeats, against {{store_writes}} for one primary. So every run is made up to {{lookahead_s}} ahead, and only its claim is left for the burst: {{burst_writes}}, which leaves {{burst_write_headroom}}. The writes don't vanish; they move to the minute before, when all {{top_runs}} must be made. Every one of them enters the look-ahead in the same second, so a scheduler that wrote them as fast as it could would hit the store with all of them at once. Instead each scheduler makes them strict ones first, then in order of start time, at an even pace over the minute: {{premake_writes}} with the heartbeats, which leaves {{premake_headroom}}. Two rules keep it there. A team may mark only so many jobs strict, so the strict share can't grow past {{strict_share}}, and the dispatcher keeps enough slots free before the top of the hour for the strict runs it already holds.</p>
+<p>That is why the design below has a single store and a single dispatcher leader, and says what splits first when they are outgrown. History is the biggest thing kept: {{history_bytes}} for {{history_days}} of runs, which a relational database holds if it is split into a table for each day and old days are dropped whole.</p>
+
+<h3>The API</h3>
+<p>Teams register jobs and read runs. They never talk to workers or to the scheduler.</p>
+<pre><code>put_job(job_id, schedule, time_zone, container, strict, missed, max_tries, max_runtime)
+  returns: the job and its next time</code></pre>
+<p class="note">The schedule is a cron line, or one time for a one-off job. missed is latest, all or none, and says what to do with times that passed during an outage.</p>
+<pre><code>run_now(job_id, key)
+  returns: the run, or the run already made with this key</code></pre>
+<pre><code>list_runs(job_id, from, to)
+  returns: each run's time, state, attempts and a link to its output</code></pre>
+<p class="note">Inside the job, the worker sets two values: the run id, the same on every attempt, and the attempt number. A job that writes somewhere keys its writes by the run id and stores the attempt with them, so its writes are safe to repeat and an older attempt can't overwrite a newer one.</p>
+<p class="note">strict is refused when the team's jobs would start more strict runs in one minute than its <code>strict_allowed</code>.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the store. <code>jobs</code> is what teams register, with the one column the scheduler lives on: <code>next_fire_at</code>, in universal time and indexed, so finding what is due is a short range read. <code>runs</code> has one row for each time a job is due, and its id is a hash of the job and that time, so the same time can never make two rows. It is split into a table for each day, so its key is the day and the id; a time always falls in one day, so the key is still unique. Queued and running rows are a sliver of the history, at most the {{top_runs}} made ahead for the top of the hour plus the {{peak_running}} going at once, so they get their own small index, on state and the time a claim ends. The columns that say who holds a run and until when, and the <code>owners</code> table that says which scheduler owns which jobs and which dispatcher leads, are the subject of the first two deep dives. <code>teams</code> holds each team's promised slots, its strict allowance and its share of the spare ones.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the team. A team registers a job through the job API, which checks the cron line, works out the first time in the job's zone and writes the job to the store. A few scheduler instances each own some partitions of the jobs; each one loads the times due in its partitions over the next minute and turns each into a run in the store, ahead of its time. The dispatcher holds each run until its start time, then keeps a queue of ready runs for each team and hands them to workers, which ask for work whenever a slot is free and report while they run. Each job's output goes to a log store. The API answers status and history from the store, with a link the team reads the output from. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The statement asks for the trade-off between strict timing and reliability, and it is the first real choice. {{fig:promise}} sets out three promises a scheduler can make.</p>
+<figure id="promise"><table class="compare">
+<thead><tr><th>Exactly on time, at most once</th><th>Exactly once, whatever it takes</th><th class="picked">At least once, on time within a window<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Never runs twice</li><li>Simple to explain</li></ul></td><td><ul><li>What everyone wants</li></ul></td><td class="picked"><ul><li>No run is ever lost</li><li>Each attempt is numbered, so a repeat can be spotted</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A worker that dies loses the run</li><li>A late start means a skipped run</li></ul></td><td><ul><li>Can't be kept: a worker that goes quiet may still be running</li><li>Would need the job's own writes inside our transaction</li></ul></td><td class="picked"><ul><li>A job's work must be safe to repeat</li><li>Most jobs start up to {{spread_s}} after their time</li></ul></td></tr>
+</tbody></table><figcaption>Three promises a scheduler can make</figcaption></figure>
+<p>We take the third. A run that never happens is the failure teams can't see, so the system errs towards running again, and makes every repeat visible through the run id and the attempt number. Timing is bought where it is needed: strict jobs get the minute, the rest a window.</p>
+
+<h3>Turning a due time into a run</h3>
+<p>{{fig:fire}} is what each scheduler does every second. Notice step 3: the run is written and the job's next time is moved on in one transaction, and only while the scheduler still owns the partition. If the next time moved first and the scheduler crashed before writing the run, that run would be lost. If the run were written and the next time not moved, the next owner would try the same time again, and the run's id would stop it. The run is made up to {{lookahead_s}} before its time, which takes its writes out of the strict burst. Step 5 may be lost without harm, since the run is already in the store as queued and the dispatcher reads queued runs back on every start and every few seconds.</p>
+<figure data-figure="fire"></figure>
+
+<h3>A worker takes a run and finishes it</h3>
+<p>{{fig:claim}} is the other path. The worker asks; the dispatcher picks whose turn it is, then claims the run in the store with one conditional update, so only one claim can ever win. The claim runs out after {{lease_s}} unless the worker's heartbeat, every {{heartbeat_s}}, moves it on. Its end is always set and read by the store's clock, never the worker's or the dispatcher's, so machines whose clocks drift can't disagree about it. Every message after the claim carries the attempt number, and the store only accepts a heartbeat or a finish whose attempt is still the current one. That is what lets the system hand a run to a second worker without the first one's late report undoing it, which the second deep dive is about.</p>
+<figure data-figure="claim"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Firing each time once and on time, across several schedulers. Making sure one worker at a time holds a run. Retrying without making a bad day worse. Times that pass during an outage. And sharing one fleet fairly between {{tenants}}.</p>
+
+<h3>Firing each time once, on time</h3>
+<p>Something has to notice, every second, which of {{schedules}} has come due. Reading the whole jobs table each second is the obvious way, and it fails twice: it reads a million rows to find a few hundred, and a single loop is a single point of failure. Keeping every timer in one machine's memory is fast, and loses every time it held when that machine restarts.</p>
+<p>The design splits the jobs into partitions by a hash of their id, and gives each partition one owner at a time through a row in <code>owners</code> with a lease and an epoch. The owner reads only the next {{lookahead_s}} of its partitions from the index on <code>next_fire_at</code> and makes each run in the store at once, with the time it may start. The dispatcher holds the runs in a heap and releases each at its start. Nothing that matters is only in memory, so a restart costs nothing: a new owner reads from the last next time written, and the dispatcher reads queued runs back. And if two schedulers ever fire the same time, which can happen when a paused owner wakes up after its partition has moved, the run's id is the same, so the second insert finds the row already there and does nothing.</p>
+<p>{{fig:handover}} shows that case. A scheduler pauses while it owns a partition. Its lease runs out, another scheduler takes the partition with a higher epoch and makes the run that was not yet made, and when the old one wakes and writes, it is refused twice over: by its older epoch, and by the run already being there.</p>
+<figure data-figure="handover"></figure>
+<p>The top of the hour is the other half of "on time". Most jobs written as "every hour" don't care about the exact minute, but they all ask for it. Each job that isn't strict gets a fixed place in its window, worked out from a hash of its id. {{fig:spread}} shows four jobs set for the same minute.</p>
+<figure data-figure="spread"></figure>
+<p>The place comes from the id, not from chance, so a job runs at the same second every hour and its runs stay an hour apart. Strict jobs start on the minute. They are capped by each team's <code>strict_allowed</code>, so all of them together stay near {{strict_burst}}, which the dispatcher hands out at {{burst_rate}} with {{burst_claim_headroom}} to spare. Before the top of the hour it stops lending free slots to long borrowed runs, so that many are free when the minute comes.</p>
+<figure id="timer-options"><table class="compare">
+<thead><tr><th>Scan every job each second</th><th>Every timer in one machine's memory</th><th class="picked">Partitions, each loading its next minute<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple, nothing kept in memory</li></ul></td><td><ul><li>Fires to the millisecond</li><li>No reads while waiting</li></ul></td><td class="picked"><ul><li>Reads only what is due soon</li><li>A restart loses nothing</li><li>Owners can be added as jobs grow</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{schedules}} read to find a few hundred</li><li>One loop, one failure</li></ul></td><td><ul><li>A restart loses every time held</li><li>Memory and start-up grow with every job</li></ul></td><td class="picked"><ul><li>Owners need leases and an epoch</li><li>A new owner starts up to a lease late</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to notice that a time has come</figcaption></figure>
+<p>{{fig:timer-options}} compares them. <b>We choose partitions, each loading its next minute,</b> because a restart then costs one range read, not a lost hour, and duplicates are stopped by the run's id rather than by hoping two owners never overlap.</p>
+<div class="talk"><p><b>Interviewer:</b> A job runs at half past two every night, in a zone that changes its clocks. What happens on the two nights a year it does?</p><p><b>You:</b> The next time is always worked out in the job's own zone and then stored in universal time. On the night the clocks go forward, half past two doesn't exist, so the job runs at the first minute that does, three o'clock. On the night they go back, half past two happens twice, and the job runs at the first one only. That needs care: asking for the next half past two after the run it just made would find the repeat an hour later. So the next time is the next local date that has half past two, which is the following night. Jobs that must run every hour of real time are written in universal time instead.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An owner dies.</b> Its partitions wait until their lease runs out before another scheduler takes them. Runs already made are in the store and start on time; only times less than a minute away and not yet made can be late. Keep that lease short, a few seconds, so the new owner still makes them before their time.</li>
+<li><b>One partition gets too many strict jobs.</b> Partitions are by hash, so they even out, but watch the busiest one's lag at the top of the hour and split partitions when it grows.</li>
+<li><b>The store is down.</b> Nothing can be written, so nothing fires: schedulers can't make runs, and the dispatcher keeps its heap of runs already made but can't claim them. Once the store is back, those runs start late, and times that passed meanwhile follow each job's rule for missed times.</li>
+</ul>
+
+<h3>One worker at a time</h3>
+<p>A run is claimed in one conditional update, so two workers can't both win it. The harder question is what happens after. A worker can die, lose its network or stop for a long pause, and the run must not wait for ever. So a claim is a lease: it lasts {{lease_s}}, and the worker's heartbeat every {{heartbeat_s}} moves it on. Every {{reap_s}} the dispatcher looks for leases that have run out and puts those runs back in the queue. A dead worker's run is handed out again within {{restart_delay}}. {{fig:zombie}} shows what happens when the worker wasn't dead.</p>
+<figure data-figure="zombie"></figure>
+<p>Worker B now holds attempt two. When worker A comes back and reports, its report says attempt one, which no longer holds the run, so it is refused and A is told to stop. The attempt number is a fencing token: every write the scheduler accepts names it, and only the newest counts. A worker also stops its job on its own once nearly a lease has passed since it sent its last heartbeat that was accepted. It counts from the sending, not the answer, so it stops before the store's lease ends and, in the usual case, before anyone else is given the run. The overlap is still not zero: a worker frozen for longer than a lease, by a long pause or a suspended machine, wakes up still running, and both may run until it notices. That is why the promise is at least once, and why the job gets its run id and attempt. The scheduler fences only its own records. Fencing the team's database is the team's job, and the rule we give them is short: write keyed by run id, store the attempt beside the row, and refuse a write whose attempt is lower than the one stored. Then a second attempt replaces the first instead of adding to it, and a late write from attempt one can't land on top of attempt two's.</p>
+<figure id="claim-options"><table class="compare">
+<thead><tr><th>A lock with no end</th><th>Delete from a queue on delivery</th><th class="picked">A lease with heartbeats and an attempt number<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Never two holders</li></ul></td><td><ul><li>Nothing to track</li></ul></td><td class="picked"><ul><li>A dead worker's run goes on within {{restart_delay}}</li><li>A late report can't undo a newer attempt</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A dead worker holds its run for ever</li></ul></td><td><ul><li>A worker that dies loses the run</li></ul></td><td class="picked"><ul><li>Two attempts can overlap for a moment</li><li>{{heartbeats}} at the peak</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to give a run to one worker</figcaption></figure>
+<p>{{fig:claim-options}} compares them. <b>We choose a lease with heartbeats and an attempt number,</b> because it is the only one that neither loses a run nor holds it for ever, and its cost is a write every {{heartbeat_s}} for each running job, which the store has room for.</p>
+<div class="talk"><p><b>Interviewer:</b> Couldn't you just promise exactly once?</p><p><b>You:</b> Not for the job's effects. After a lease runs out, the scheduler can't know whether the old worker is dead or only quiet, and it either waits, and may wait for ever, or starts again, and may run twice. What I can promise is exactly one run row for each time, and a run id and attempt number for the job to make its own writes safe to repeat. A job that truly can't repeat sets its tries to one, and a lost lease then marks the run as unknown for a person to check instead of starting it again.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A long pause inside the worker.</b> A worker paused longer than the lease wakes up still believing it holds the run. It must check how long since its last heartbeat was accepted before every write it makes on the scheduler's behalf.</li>
+<li><b>The store fails over.</b> If its copy were behind, a claim the worker was told about could vanish, and the same attempt number be handed to a second worker, which breaks the fence. So the store answers a write only once one replica has it, which costs a millisecond or two on every claim and heartbeat.</li>
+<li><b>A job that never ends.</b> Heartbeats keep its lease alive for ever. Each job has a <code>max_runtime</code>, and the worker stops it and reports a failure once that passes.</li>
+<li><b>The dispatcher fails over.</b> The leader holds the <code>dispatcher</code> row of <code>owners</code>, with an epoch, and every claim, extension, finish and sweep it writes is checked against that epoch, so an old leader that wakes up can't claim or put back a run. The standby takes the row once its hold runs out, reads queued and running runs back, and rebuilds each team's running count from them. Workers keep running meanwhile; heartbeats fail for a few seconds, which is why a lease is three heartbeats long.</li>
+<li><b>The dispatcher's other load.</b> Its {{disp_claims}} is a count of store round trips. It also holds one waiting request from each of {{workers}}, not one for each slot, and takes {{heartbeats}}, which a worker sends together for all its slots, so they are a few hundred messages a second and one batched write each.</li>
+</ul>
+
+<h3>Retries that don't make things worse</h3>
+<p>A failed run should be tried again, but not at once and not for ever. A run gets {{max_attempts}} in all. After a failure it waits, and each wait is {{backoff}} the one before: {{retry_base_s}}, then {{retry_wait_2}}, then {{retry_wait_3}}, so the last try comes {{retry_span}} after the first failure. Each wait is a random time up to its length, so a thousand runs that failed in the same second don't all come back in the same second. The run keeps its id through every try; only the attempt number changes. {{fig:retries}} follows one run through a bad outage.</p>
+<figure data-figure="retries"></figure>
+<p>The run in the figure fails because its team's database is down for {{downstream_down_min}}, {{down_over_span}} the length of all its retries together. Backoff alone burns every try during the outage and marks the run failed while the database is still down. Worse, every one of that team's runs does the same, and their retries are load on a database that is trying to come back. So the dispatcher counts failures of the kind worth retrying, by team: when most of a team's recent runs fail that way, it holds that team's retries without using up their tries, tells the team the hold has started, and lets one test run through each minute.</p>
+<p>A hold must end two ways. When a test run works, the held retries don't all go at once, which would be the flood again: {{release_start}} of the team's quota goes in the first minute, twice as much the next, and so on, always inside the team's share and behind its on-time runs. And if no test works within {{hold_max_min}}, the hold ends anyway: the held runs spend their tries as usual and are marked failed, and the team is told. A job with a bug of its own fails its test runs too, so it can't be held for ever.</p>
+<figure id="retry-options"><table class="compare">
+<thead><tr><th>Retry at once</th><th>A fixed wait</th><th class="picked">Growing random waits, held while a team fails<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>A passing fault clears fast</li></ul></td><td><ul><li>Easy to reason about</li></ul></td><td class="picked"><ul><li>Rides out short faults and long ones</li><li>Never piles load on a failing service</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every try used in seconds</li><li>A flood on whatever failed</li></ul></td><td><ul><li>Runs that failed together retry together</li></ul></td><td class="picked"><ul><li>A held team's runs finish late</li><li>A rule to tune per team</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to try a failed run again</figcaption></figure>
+<p>{{fig:retry-options}} compares them. <b>We choose growing random waits, held while a team's runs mostly fail,</b> because the waits spread a burst of failures out, and holding keeps the tries for when they can succeed.</p>
+<div class="talk"><p><b>Interviewer:</b> Should every failure be retried?</p><p><b>You:</b> No. The worker reports why a run ended. A container that can't be pulled, a bad command or an exit code the team marked as final fails at once, since another try will fail the same way. A lost lease, a worker that died, or an exit code the team marked as passing is retried. A run that hit its <code>max_runtime</code> is retried only if the team says so, since it may just be too slow.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A run that fails every time.</b> It uses its {{max_attempts}} and is marked failed. The team is told once, not on every try, and the job's next time still fires, unless the team has asked to pause a job after several failed runs in a row.</li>
+<li><b>Retries crowd out on-time runs.</b> Retries queue behind their team's on-time runs, and inside the team's share, so a team's bad day uses only its own slots.</li>
+</ul>
+
+<h3>Times that pass during an outage</h3>
+<p>If the whole scheduler is down for {{outage_h}}, the runs due in that time, {{missed}}, never fire. When it comes back, every job's next time is in the past. Firing them all at once is the wrong answer, and so is firing none: a report that should have run at two o'clock may be useless at nine, while a job that sends each hour's invoices must send every one. So each job says, in its <code>missed</code> column, what it wants. {{fig:catchup}} shows the three rules for an hourly job.</p>
+<figure data-figure="catchup"></figure>
+<p>A run that is late by less than a short grace, a minute or so, is just a late run, whatever the rule. Past that, latest makes one run for the newest missed time and writes the others down as skipped, all makes one run for each missed time, one after another, and none skips them all and waits for the next time. Every skipped time still gets a row in <code>runs</code>, in the state skipped, so the history shows what didn't happen and why.</p>
+<p>Making up is also a load. One-off jobs due in the outage have one time each, so every one of them runs whatever the rule. With latest for the recurring jobs, that makes {{catchup_runs}}. At the average load the fleet has {{spare_rate}} to spare, so that backlog takes about {{drain_latest_min}}; with all for every job it would take {{drain_all_min}}. The store has its share too: a row for each skipped time and the writes of each made-up run come to {{catchup_writes}}, which take {{write_drain_min}} with what the store has spare, so the fleet, not the store, sets the pace. So made-up runs queue below on-time runs, inside each team's share, and the fleet starts them as slots free up rather than all at once, as {{fig:catchup}} shows for the rule that runs every time.</p>
+<figure id="missed-options"><table class="compare">
+<thead><tr><th>Fire everything missed at once</th><th>Skip everything missed</th><th class="picked">A rule for each job, latest by default<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing is missed</li></ul></td><td><ul><li>No load after an outage</li></ul></td><td class="picked"><ul><li>Each job gets what it needs</li><li>The backlog is at most {{catchup_runs}} by default</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{missed}} at once floods the fleet</li><li>Stale reports run for nothing</li></ul></td><td><ul><li>An invoice job loses hours of invoices</li></ul></td><td class="picked"><ul><li>Teams must choose well</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to handle times that passed</figcaption></figure>
+<p>{{fig:missed-options}} compares them. <b>We choose a rule for each job, with latest as the default,</b> because most recurring jobs only need the newest result, and the few that need every time can ask for it and pay for it in catch-up time.</p>
+<div class="talk"><p><b>Interviewer:</b> An hourly job sometimes takes two hours. What happens to the run in between?</p><p><b>You:</b> That is the same question as a missed time, only caused by the job itself, so each job also says what to do when its last run is still going. The default is to skip the new time and write it down as skipped, since two copies of one job running at once often fight over the same data. A job can instead ask to queue it until the last one ends, or to allow both.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A job set to all after a long outage.</b> An hourly job down for a day makes up twenty-four runs. Cap made-up runs for each job, and tell the team what was dropped.</li>
+<li><b>A partial outage.</b> If only one scheduler's partitions stopped firing, only their jobs are late. The rule is the same, applied by whichever owner picks the partition up.</li>
+</ul>
+
+<h3>Sharing the workers between teams</h3>
+<p>{{tenants}} share {{slots}}, and their needs are far from even. A team starting a backfill can add {{burst_runs}} at once. If the dispatcher took the oldest run first, every other team's runs would queue behind it. {{fig:fair}} shows two teams waiting for the same slots.</p>
+<figure data-figure="fair"></figure>
+<p>Oldest first makes billing's hourly runs wait {{fifo_wait_min}}, behind the whole backfill. So the dispatcher keeps a queue for each team and, when a slot frees, gives it to the team furthest below its share. Each team has a quota, slots it can always get, and a weight, its share of whatever is spare. A team below its quota is served first; above it, teams split the spare slots by weight. Inside a team, strict runs go first, then on-time runs, then retries, then made-up runs. A slot that billing doesn't need goes to search, so the backfill still uses the whole fleet when it is quiet.</p>
+<p>Strict runs need one more rule, or a team at its quota would make its strict run wait for a slot, and the minute would be missed. A team's strict runs, up to its <code>strict_allowed</code>, are counted inside its quota but may start even when the team is at it: they take a slot from the reserve the dispatcher kept free before the top of the hour, and the team's next freed slot pays it back, so its other runs wait instead. The sum of every team's allowance is what the reserve must hold, about {{strict_burst}}, and the API refuses an allowance that would take it higher.</p>
+<p>Slots are not all the same, either. A job says how much processor and memory it needs, and a worker reports what it has free, so a claim matches a run to a worker with room, not just to any slot. Each run is its own container, with only its own team's secrets put in at start, so one team's job can't read another's. A team can cancel a run: it is marked as cancelling, and the worker stops it at its next heartbeat.</p>
+<figure id="fair-options"><table class="compare">
+<thead><tr><th>One queue, oldest first</th><th>A hard cap for each team</th><th class="picked">A quota for each team, spare slots by weight<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Uses every slot</li></ul></td><td><ul><li>No team can hurt another</li></ul></td><td class="picked"><ul><li>Every team gets its quota at once</li><li>Spare slots are never idle</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A backfill holds up everyone for {{fifo_wait_min}}</li></ul></td><td><ul><li>Slots sit idle while a team waits at its cap</li></ul></td><td class="picked"><ul><li>A team on borrowed slots can't keep them when others need them</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share the fleet</figcaption></figure>
+<p>{{fig:fair-options}} compares them. <b>We choose a quota for each team, with spare slots shared by weight,</b> because it keeps every team's promise and still leaves no slot idle. With {{burst_claim_headroom}} the room it needs even in the strict burst, one dispatcher can make this choice for the whole fleet, which is far simpler than sharing quotas between several.</p>
+<div class="talk"><p><b>Interviewer:</b> A team needs three times its quota for one day. What do you tell them?</p><p><b>You:</b> They can have it when the fleet is quiet, since spare slots go by weight, but nothing is promised beyond their quota. If they need it promised, their quota is raised for that day, and the sum of all quotas must stay below the fleet, or the promises can't all be kept at once. Quotas are an agreement with each team, so they change through a request, not by the scheduler on its own.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Borrowed slots held by long runs.</b> A slot is only given back when its run ends, so counting runs is not enough: share by slot time, and let a team borrow for long runs only if they are marked as safe to stop.</li>
+<li><b>Quotas that add up to more than the fleet.</b> Then a quota is a hope. The API refuses a quota that would take the total past the fleet, less a spare for a lost machine.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The worker fleet at the top of the hour</td><td>The delay from a run's time to its start growing every hour at minute zero</td><td>Widen windows for jobs that aren't strict, add workers, ask teams to move big jobs off the hour</td></tr>
+<tr><td>The store's writes, from heartbeats</td><td>Writes per second nearing {{store_writes}}, claim times rising</td><td>Keep leases in the dispatcher's memory and write them less often, or split runs by team over more primaries</td></tr>
+<tr><td>The single dispatcher</td><td>Claims per second nearing {{disp_claims}}</td><td>Split teams into groups, a dispatcher for each, with a slice of the fleet each</td></tr>
+<tr><td>History</td><td>The runs table and its index outgrowing the database</td><td>Move old days to cheaper storage, keep a summary per job</td></tr>
+<tr><td>A team's job that can't repeat safely</td><td>Attempts above one for runs that changed data twice</td><td>Give them tries of one, or help them key their writes by run id</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>At least once, not at most once.</b> No run is lost, at the cost of jobs that must be safe to repeat.</li>
+<li><b>A window for most jobs.</b> {{spread_saving}} fewer slots, at the cost of most jobs starting up to {{spread_s}} after their time.</li>
+<li><b>Only a minute in memory.</b> A restart costs one read, at the cost of a scheduler always reading ahead.</li>
+<li><b>One dispatcher.</b> Fair choices over the whole fleet are simple, at the cost of a leader to fail over and a ceiling we will one day reach.</li>
+<li><b>Latest by default for missed times.</b> A short catch-up, at the cost of jobs that need every time having to say so.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Start delay, from a run's time to its claim, for strict jobs and the rest, by partition.</li>
+<li>Runs with a second attempt, and lease losses, by worker and by team.</li>
+<li>Queued runs by team, and how long the oldest has waited.</li>
+<li>Failures by team and job, and teams whose retries are held.</li>
+<li>Skipped and made-up runs after any outage.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Jobs that start when another job finishes, kept as edges between jobs.</li>
+<li>Running jobs on a team's own workers, which ask the same dispatcher for that team's runs only.</li>
+<li>A second region, with partitions owned in one region at a time.</li>
+<li>Pausing and resuming a job, and backfilling a past range of its times on purpose.</li>
+</ul>
+</section>

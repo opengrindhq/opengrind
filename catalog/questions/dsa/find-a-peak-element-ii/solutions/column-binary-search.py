@@ -1,0 +1,19 @@
+def find_peak_grid(mat: list[list[int]]) -> list[int]:
+    m, n = len(mat), len(mat[0])
+    low, high = 0, n - 1
+    while low <= high:
+        mid = (low + high) // 2
+        best_r = 0
+        for r in range(1, m):
+            if mat[r][mid] > mat[best_r][mid]:
+                best_r = r
+        val = mat[best_r][mid]
+        left = mat[best_r][mid - 1] if mid > 0 else -1
+        right = mat[best_r][mid + 1] if mid + 1 < n else -1
+        if val > left and val > right:
+            return [best_r, mid]
+        if left > val:
+            high = mid - 1
+        else:
+            low = mid + 1
+    return [0, 0]

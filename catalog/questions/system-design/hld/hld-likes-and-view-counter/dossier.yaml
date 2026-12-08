@@ -1,0 +1,535 @@
+schema: 1
+scale:
+  - >-
+    Qualified view receipts arrive at {{views_day}}, like changes at {{likes_day}}, and public lookups at {{reads_day}}.
+    The accepted-event rate is {{avg_ingest}} on average and {{peak_ingest}} at normal peak; lookups peak at {{peak_reads}}.
+  - >-
+    The stated {{viral_likes_hour}} averages {{viral_like_rate}}, or {{viral_row_share}} of the assumed {{row_rate}} row capacity.
+    The stronger {{stress_views}} burst is {{hot_row_ratio}} that row capacity.
+  - >-
+    With {{lanes}}, the stress contribution is {{hot_lane_rate}} per lane. Across {{partitions}}, normal
+    background averages {{partition_base}} per partition, giving {{partition_busy}} with one stress lane
+    below {{partition_target}}, preserving {{headroom}} headroom against {{ticket_shard_qps}} of capacity.
+  - >-
+    Normal freshness budgets total {{fresh_s}}. At the stress rate, that corresponds to {{fresh_gap}} not yet reflected.
+    Server p99 targets are {{read_deadline_ms}} for a public lookup and {{write_deadline_ms}} for acceptance.
+  - >-
+    Event data is {{log_day}} logically per day and {{log_all}} with retention and copies. Ingress and applied-view identities
+    take about {{receipt_storage}} at their normal horizons; combined source and counting pair state takes {{like_storage}}.
+  - >-
+    One public cache copy is {{cache_storage}}. Provision {{read_servers}} with headroom. At {{cache_hit}},
+    about {{snapshot_reads}} reach the snapshot store; with cold caches the exposure is {{peak_reads}}.
+  - >-
+    The source write capacity equivalent is {{state_shards}} at {{ticket_shard_qps}}. Personal reads before
+    caching are {{personal_reads}}, with {{personal_backing}} reaching replicas at the hit target and
+    {{personal_shards}} of read capacity. Counting assigns an independently placed shard to each of {{partitions}} at the same
+    event target, averaging {{counting_storage}} of replicated applied identities each. Batching reduces the
+    busy item's lane writes to {{hot_flush_writes}}, but distinct-item traffic can still need
+    {{worst_lane_writes}} for both lane writes and publications. The chosen tiered design uses one cold lane and {{lanes}} for hot items. A {{cold_share}} cold
+    publication share needs {{tier_probes}}, or {{publication_read_shards}} of dedicated read capacity with headroom.
+    Fixed lanes would need {{publication_probes}} at the same publication rate.
+  - >-
+    A consistent scan of {{like_edges}} at {{repair_scan_rate}} takes {{repair_scan_s}} before tail catch-up. A public overhang of
+    {{gap_removed}} takes {{floor_recovery_s}} to consume at net growth of {{gap_growth}}; with no growth it can last indefinitely.
+
+clarifications:
+  - question: What is a like, and may the person remove it?
+    answer: >-
+      One signed-in person can have one active like per item. They may remove it and add it again. Repeating a submission
+      must not create another like or undo a later deliberate change.
+  - question: What counts as a view?
+    answer: >-
+      A qualified playback as decided by the trusted playback service. A later legitimate playback may count again.
+      Retrying the report for the same playback does not. Distinct-viewer analytics are out of scope.
+    figures: [actions:requests]
+  - question: How do removals fit with a total that never falls?
+    answer: >-
+      Never go backwards.
+    figures: [publish:correction]
+  - question: How fast must acceptance and reads be?
+    answer: >-
+      Server p99 below {{write_deadline_ms}} for acceptance and {{read_deadline_ms}} for a public lookup.
+      Normal reflection of an accepted action within {{fresh_s}}. During failure, an old total with freshness status is acceptable.
+  - question: How much traffic should I assume?
+    answer: >-
+      {{views_day}}, {{likes_day}} and {{reads_day}}. Normal peak is {{peak_factor}} the daily average.
+      One viral item gains {{viral_likes_hour}}; also test an extra {{stress_views}} on one item.
+  - question: Is accepting an action allowed to lose it after a crash?
+    answer: >-
+      No. An accepted action is durable. The surrounding playback or page may continue when counting is unavailable,
+      but an unaccepted report must not be described as saved.
+  - question: Should my own like appear immediately?
+    answer: >-
+      Your own confirmed like state should be available immediately. The shared public total can lag within its normal budget.
+      These are separate product promises.
+  - question: Does this service detect fraudulent engagement itself?
+    answer: >-
+      No. Trusted playback and moderation services supply qualification and eligibility decisions. The counter must support
+      later removals, enforce authentication and reject repeated or invalid submissions.
+  - question: What can the playback service provide?
+    answer: >-
+      A signed identity binds the playback to its item and subject or session. Server-enforced expiry and clock allowance fit inside ingress retention. Trusted evidence establishes qualification. Issuance is rate limited.
+  - question: Do we need several regions accepting changes independently?
+    answer: >-
+      Begin with one write region across independent failure domains. Describe global reads as an extension.
+      Independent regional write availability is not required.
+  - question: How much history should remain recoverable?
+    answer: >-
+      Keep {{log_days}} online for ordinary recovery. Older historical corrections require retained trusted evidence;
+      do not promise a lifetime recount after deleting that evidence. State your archive and checkpoint policy.
+  - question: Do we need ranking, billing or unique viewers?
+    answer: >-
+      No. Keep those out of scope. They need different accuracy, identity or aggregation contracts.
+
+approaches:
+  - id: item-row
+    name: One durable total per item
+    idea: >-
+      Authenticate requests and increment a database row for each item. Read that same row for every page lookup.
+    keyInsight: >-
+      A useful baseline, and the stated hourly like average does not by itself defeat it. But a total alone does not enforce
+      one current like per person, and the stress view workload exceeds its assumed per-row capacity.
+    commonMistakes:
+      - Describing an hourly volume as if it were a per-second rate
+      - Treating arbitrary increments as proof of genuine likes
+  - id: buffered-totals
+    name: Buffer changes and cache totals
+    idea: >-
+      Collect increments in each service, periodically flush them into partial totals, and cache a sum for reads.
+    keyInsight: >-
+      Batching reduces repeated total-row writes, but acknowledgement before durability loses actions, retries still inflate
+      totals, and a restart needs a precise boundary rather than a best-effort flush.
+    commonMistakes:
+      - Acknowledging an in-memory buffer
+      - Assuming a flush timer establishes replay correctness
+  - id: domain-state-and-snapshots
+    name: Durable action identities, parallel counting and public snapshots
+    idea: >-
+      Serialize each like relationship, accept each qualified playback identity once, commit an event obligation with source
+      state, spread counting through stable lanes, and publish versioned snapshots from atomic partition progress.
+    keyInsight: >-
+      The domain decides whether an action is new, durable progress decides whether delivery has been applied, and the public
+      record states what the result means. Corrected valid totals and the nondecreasing display are deliberately distinct.
+    strong: true
+    commonMistakes:
+      - Keeping the transport keyed only by item while expecting downstream lanes to parallelize it
+      - Deleting applied identities by age without establishing safe replay coverage
+
+wrongApproaches:
+  - id: request-equals-like
+    idea: >-
+      Add one for every authenticated request with a new client request id.
+    whyWrong: >-
+      The same person can generate many request ids for the same relationship. A delayed old instruction can also undo a newer removal.
+    counterexample: >-
+      One person taps like repeatedly, removes it on another device, and an old request arrives last.
+    probe: >-
+      Which of these requests describes a new relationship, and which state should the person see at the end?
+    figures: [actions:requests]
+  - id: dedupe-person-views
+    idea: >-
+      Deduplicate every view by the person and item forever.
+    whyWrong: >-
+      This changes qualified-playback counts into distinct-person counts and discards later legitimate playback activity.
+    counterexample: >-
+      A person finishes a playback, retries its report, then watches the same item again later.
+    probe: >-
+      Which reports should add to the total, and can your chosen key distinguish them?
+    figures: [actions:requests]
+  - id: buffered-ack
+    idea: >-
+      Return success as soon as a process has incremented its local buffer.
+    whyWrong: >-
+      A process crash loses acknowledged work. A timer does not make memory durable.
+    counterexample: >-
+      The action API restarts immediately after telling the user the report was accepted.
+    probe: >-
+      What durable record tells the restarted system what it still owes this person?
+    figures: [accept]
+  - id: item-log
+    idea: >-
+      Split total rows but put every event for an item in the same log partition.
+    whyWrong: >-
+      All of that item's events still pass through one worker. The database split does not remove the upstream serialization point.
+    counterexample: >-
+      One item's views arrive faster than a single counting worker can process them.
+    probe: >-
+      Follow that item's events through every queue and worker. Where can two workers actually make progress at once?
+    figures: [lanes]
+  - id: offset-only
+    idea: >-
+      Regard every new broker offset as a new action, then save the consumer offset after incrementing.
+    whyWrong: >-
+      A crash between writes repeats effects, and a source resend can carry the same action at a later broker offset.
+    counterexample: >-
+      The database commits, the worker dies before acknowledging, and the source later resends the same accepted report.
+    probe: >-
+      Which durable facts distinguish work already committed from a later copy of the same report?
+    figures: [commit]
+  - id: max-is-accurate
+    idea: >-
+      Keep the maximum displayed number and call it the corrected current total.
+    whyWrong: >-
+      Removals can make the valid number smaller indefinitely. Taking a maximum enforces a presentation policy and cannot establish accuracy.
+    counterexample: >-
+      Invalid likes are removed from an item that receives no further engagement.
+    probe: >-
+      When does the displayed value become accurate again if no new activity arrives?
+    figures: [publish:correction]
+  - id: live-replacement
+    idea: >-
+      Scan current source rows, sum them, and replace the live count when the scan ends.
+    whyWrong: >-
+      The scan combines different moments while counting continues. The replacement can erase new actions or include some twice.
+    counterexample: >-
+      Likes are added and removed throughout a long source scan, and accepted events keep reaching the live workers.
+    probe: >-
+      Which accepted changes are already in your replacement, and which ones must still be applied?
+    figures: [repair]
+
+hints:
+  - level: 1
+    text: >-
+      After a like is removed, can an accurate current count still be required never to fall?
+    when: >-
+      They accept both requirements without resolving their meanings.
+  - level: 2
+    text: >-
+      Is another report from the same person always another contribution? Is the answer the same for likes and playbacks?
+    when: >-
+      Their API accepts arbitrary increments, or they use one identity rule for everything.
+  - level: 3
+    text: >-
+      Pick the moment you return success. What remains after that process crashes?
+    when: >-
+      They acknowledge a buffer or have a gap between source persistence and background work.
+  - level: 4
+    text: >-
+      Follow one busy item's events from acceptance through every worker. Which part still handles all of them alone?
+    when: >-
+      They split storage but leave a single transport or processing bottleneck.
+  - level: 5
+    text: >-
+      A worker commits and loses the reply. What can the next worker read to decide whether that work already happened?
+    when: >-
+      They rely on ordinary queue delivery or cannot explain the replay boundary.
+  - level: 6
+    text: >-
+      Your recount takes time while new actions continue. At what moment are its answer and the live answer comparable?
+    when: >-
+      They propose a repair without a consistent boundary or matching evidence.
+
+deepDives:
+  - question: >-
+      How do you distinguish another real contribution from a repeat, including after a timeout or a later removal?
+    goodAnswer: >-
+      Uses authoritative person-item state with a conditional revision check for likes, and a trusted expiring
+      playback identity for views. Same-pair concurrent changes have one source order. A stale revision with
+      desiredActive equal to current active returns success with current state. A different desired state
+      conflicts. Eligibility changes advance the same revision, and events contain absolute effective state.
+      Counting stores greatest pair revisions and derives the change from prior effective state, so out-of-order delivery converges. A view receipt and its outbox commit together; counting also stores applied
+      playback identities because a source resend may have a new log offset. Ingress expiry rejects new use
+      after receipt cleanup. Downstream identity cleanup requires both the normal {{apply_days}} horizon and
+      evidence that source dispatch, broker-enforced relay generations and retained replay cannot introduce
+      old identities. A replacement relay advances a producer generation at the broker so a paused old
+      publisher cannot append after its authority expires. Restored backups carry matching identity state;
+      archive reprocessing uses a shadow generation. If safe-cleanup proof is missing, keep identities longer
+      and report storage debt. A unique identity does not establish genuine viewing; trusted qualification and
+      later moderation remain necessary.
+    push: >-
+      A relay offline eleven days wakes and resends a counted playback. What happens?
+    figures: [actions, schema:rules, accept, late-report, forget]
+  - question: >-
+      What keeps one viral item from forcing all of its write traffic through one row or worker?
+    goodAnswer: >-
+      First computes {{viral_like_rate}} and says the hourly example alone does not prove overload. Uses the {{stress_views}}
+      case to motivate {{lanes}}. Source transactions spread by pair or ticket, not item. Stable trusted hashes assign lanes,
+      and distinct lanes reach distinct physical partitions in the fixed routing map. Each lane sees {{hot_lane_rate}} from the
+      stress item, with {{partition_busy}} including balanced background, below the {{partition_target}} demand ceiling
+      that preserves {{headroom}} headroom. Cold items use one lane; hot items use {{lanes}}. Batches reduce hot-item total writes to
+      {{hot_flush_writes}} but do not remove unique receipt, mirror or long-tail writes. Physical capacity still needs partition
+      skew, transaction overhead and headroom. If multiple items collide, pause bounded fetching, preserve durable backlog,
+      prioritize affected work and arrange a fenced routing migration; do not silently change a divisor or increase consumers
+      beyond the usable partitions. Tier changes never stop acceptance: new actions are stamped with a pending generation and held in the outbox, while old
+      ingress is fenced, old outboxes and lanes drain to recorded cuts, and consumers
+      and publishers are fenced. Transfer pair mirrors, tombstones, retained playback identities and totals into the new generation.
+      Reconstruct like subtotals from effective mirrors, carry the lifetime view sum as a baseline and initialize progress at the cut.
+      Publish its baseline preserving public high-water marks and correction status, compare-and-set the old generation to activate routing, and release the held
+      rows only after both are durable. A failed migration leaves the held rows in the outbox and the old public snapshot available.
+      Promote early using rate and backlog; demote after sustained quiet using the same protocol. Sudden bursts grow
+      the held rows and leave counts stale during migration, without slowing acceptance. Retain old state until replay and relays cannot reach it.
+    push: >-
+      Two unrelated items have the same base partition and become busy together. What happens to the busiest
+      partition, and how can the system recover without losing or duplicating accepted actions?
+    figures: [lanes, load, diagram:counting]
+  - question: >-
+      A worker can fail between any two writes. What makes resuming it safe?
+    goodAnswer: >-
+      Places a partition's applied identities, pair mirrors, lane totals, dirty markers and checkpoint in one transactional
+      counting shard. Commits bounded consecutive ranges conditionally on the old checkpoint and current ownership token,
+      then acknowledges the broker. Restart trusts the database checkpoint. A new ownership generation fences a paused old
+      worker at commit time. Distinguishes replay at an old offset from the same action at a new offset, which still requires
+      semantic deduplication. Recovery restores a complete consistent partition checkpoint, not totals alone. If only lane rows
+      were restored, stop live replay, locate a matched backup or rebuild the partition in a shadow generation from a valid source
+      cut and retained tail, then validate and switch. Never infer missing applied identities from a displayed integer.
+    push: >-
+      An operator restores lane totals from yesterday but leaves today's progress and applied identities in place. Can the service
+      resume, and how would you recover without guessing what is missing?
+    figures: [commit]
+  - question: >-
+      How does a reader get one fast total, and what happens to its meaning when likes are removed?
+    goodAnswer: >-
+      Publishes one complete item snapshot rather than making readers sum lanes. A candidate carries a generation and applied-position
+      vector. It replaces the prior snapshot only when its vector dominates; incomparable candidates reload state to build a dominating
+      vector, rather than winning by numeric total or arrival time. Versions order cache fills and session observations. Public totals
+      are persisted maxima of validated valid totals, so removals create a public-valid gap that can persist indefinitely. Creators
+      see the valid total, boundary and correction status. Normal age is {{fresh_s}} and can imply {{fresh_gap}} still missing under
+      stress. All cache layers preserve a common expiry deadline; clients reject responses below their last seen version.
+      A stale lane keeps processed-through age old. Publication versions and a current write timestamp alone do not prove freshness.
+    push: >-
+      Two publishers each read some lanes before the other, so neither snapshot includes all the progress of the other. One total is
+      larger. Which candidate may replace the current snapshot, and what must the loser do?
+    figures: [publish, read, diagram:reading]
+  - question: >-
+      How do you establish the right total again after a counting or qualification bug while users keep making changes?
+    goodAnswer: >-
+      Separates an audit of lane sums from an independent source rebuild. Takes a consistent source snapshot with source-shard
+      change positions, builds shadow pair and lane state, and applies the retained tail to an explicit end cut. A like snapshot
+      includes eligibility and inactive revisions. Views require matching checkpoint identity state or trusted accepted-event
+      archives; expired ingress receipts cannot reconstruct lifetime totals. Source and broker positions are different boundaries:
+      outbox coverage manifests must prove that every source event up to the cut is dispatched and represented, including delayed
+      events. Later events remain on the tail. Compare live and shadow only at equivalent coverage, then conditionally switch the
+      generation while preserving the public floor and recording corrections. If coverage is unknown, retain data and wait or abort;
+      never declare equality merely because broker consumers are caught up. Record repair reason, rules, cuts and validation.
+    push: >-
+      Every broker consumer is caught up, but one source shard still has undispatched actions from before the rebuild's source cut.
+      Is the replacement complete, and how can you prove that without stopping all new writes?
+    figures: [repair]
+
+followUps:
+  - question: >-
+      What if the product now requires the public count to be an accurate current number after removals?
+    goodAnswer: >-
+      Change the contract to allow decreases. Publish the corrected valid total with its version and boundary, show a correction
+      explanation where appropriate, and stop presenting the display floor as a current count. Retain ordering and retry safety.
+    figures: [publish]
+  - question: >-
+      What changes if people in several regions must submit likes during a regional disconnection?
+    goodAnswer: >-
+      One home authority preserves the existing pair order but limits write availability. Independent writers require a new conflict
+      policy and explicit convergence, including removals and moderation. Local public reads can already use replicated versioned
+      snapshots with age. A sum of independently incremented regional totals does not resolve conflicting like state.
+  - question: >-
+      The cache fleet restarts at peak. What keeps the count store alive?
+    goodAnswer: >-
+      Warm hot keys, combine same-key refreshes within each server and bound misses across the fleet. Hot-key
+      refreshes are near one refresh per read server under the stated interval, but cold distinct-item traffic
+      can expose {{peak_reads}}. Serve a retained previous value with age when possible; otherwise return
+      unavailable rather than a fabricated zero.
+    figures: [read]
+  - question: >-
+      Moderation bans an account with many old likes. Is its valid count corrected immediately everywhere?
+    goodAnswer: >-
+      Eligibility updates share each pair's authoritative ordering and emit new absolute effective state.
+      A user-keyed secondary index locates pairs despite the hashed primary key. Close the eligibility gate,
+      wait for index coverage through that source boundary, then enumerate with resumable progress.
+      Concurrent source updates recheck the gate. Expose index, correction and publication progress.
+    figures: [actions]
+  - question: >-
+      The online log has expired. What does a successful checkpoint restore prove about past view quality?
+    goodAnswer: >-
+      It proves what was counted at that checkpoint, provided state and identities match. It does not prove every view was genuine.
+      Historical requalification needs retained trusted playback evidence. If that was deleted, report the limitation and use an
+      explicit correction policy rather than claiming an exact historical recount.
+    figures: [repair]
+  - question: >-
+      How would you add unique-viewer counts?
+    goodAnswer: >-
+      Treat them as another metric with a declared identity scope and time window. Exact sets can be expensive; approximate distinct
+      structures trade space for error. Keep the qualified-playback total and its ticket identity unchanged, and do not substitute
+      one product's number for the other.
+
+rubric:
+  - dimension: requirements
+    strong: >-
+      Defines a current like and a qualified playback, distinguishes retries from new playbacks, resolves nondecreasing display
+      against removals, and separates durable acceptance, personal state and delayed public totals. States fraud and regional scope.
+    weak: >-
+      Accepts arbitrary increments, promises an exact current total that never falls, or treats all reports as real engagement.
+  - dimension: estimation
+    strong: >-
+      Divides the viral hourly rate correctly, sizes the stronger burst through source and counting partitions, includes receipt
+      retention and log copies, and distinguishes hot-item batching from long-tail writes and cold-cache reads.
+    weak: >-
+      Sizes only the final integer, asserts overload from an hourly number, or uses the hot-item batching gain for all writes.
+  - dimension: architecture
+    strong: >-
+      Commits source state with its event obligation, routes stable domain identities through parallel lanes, keeps atomic internal
+      progress, and publishes one versioned read record. Walks acceptance, retry, cache miss and delayed publication through the parts.
+    weak: >-
+      Acknowledges memory, leaves an unprotected source-to-log gap, or makes every page read all internal counters.
+  - dimension: deepDive
+    strong: >-
+      Explains absolute pair revisions, applied-view identity retention, ownership fencing and atomic progress. Orders publications by
+      included work, exposes display overhang, and rebuilds at equivalent source and processing boundaries with retained evidence.
+    weak: >-
+      Says exactly once without a mechanism, deduplicates only at ingress, or replaces a live total with a scan from mixed moments.
+  - dimension: tradeoffs
+    strong: >-
+      Names the storage and transaction price of correctness, the freshness cost of publication and caching, and the accuracy cost
+      of a display floor. Gives limits and operational responses for skew, cleanup debt, cold reads and expired evidence.
+    weak: >-
+      Calls asynchronous counting automatically accurate, treats retention as unlimited, or assumes a maximum repairs a bad number.
+  - dimension: communication
+    strong: >-
+      Starts with count semantics, uses arithmetic to select the real bottleneck, and traces concrete failures at commit boundaries.
+      Keeps valid totals, displayed totals and personal state distinct throughout the conversation.
+    weak: >-
+      Lists technologies without invariants, changes the meaning of the count mid-answer, or leaves the board unrelated to the talk.
+
+neverReveal:
+  - transactional outbox
+  - fencing token
+  - snapshot cut
+  - high-water mark
+safeWords:
+  - for: transactional outbox
+    say: what accepted work leaves for the background
+  - for: fencing token
+    say: how a replacement owner excludes an old worker
+  - for: snapshot cut
+    say: the moment a recount represents
+  - for: high-water mark
+    say: the public number previously shown
+interviewerNotes: >-
+  Let the candidate establish semantics before scaling. The defining conflict is a nondecreasing public total
+  after removals; let the candidate propose a display policy and explain its accuracy cost. Compare a
+  persisted floor with session-local monotonicity. The stated hourly rate is deliberately not a proof that one
+  row fails. A strong candidate divides it correctly and asks about burstiness. Use the stronger view burst
+  for the scale discussion. Save most time for the two identities and the crash boundaries. Ask what survives
+  a restart after acceptance, then after counting commits. Do not accept broker offsets as semantic
+  deduplication. If the design stays strong, push on deletion of applied identities, incomparable publication
+  progress, or delayed source dispatch during repair. Each tests a boundary the first sketch can hide. Do not
+  require a particular database brand or repeat technique names to rescue a vague mechanism. The figures'
+  example groups support clarification; later groups are earned answers.
+teaching:
+  intuition: >-
+    A counter is a projection of decisions about contributions. First decide whether a person currently has a like and whether a
+    playback qualified. Then make accepted decisions durable, spread their processing, and publish a compact read result. The same
+    report can travel twice without being two contributions. A displayed maximum can remain above the valid total without making
+    that valid total wrong. Recovery works only when the restored facts and the progress describing those facts refer to the same
+    boundary. These separations explain the design more clearly than naming a fast counter store.
+  prerequisites:
+    - What a conditional database update and a unique constraint guarantee
+    - Why a timed-out request may already have committed
+    - The difference between a durable log position and an application action identity
+    - What asynchronous processing and cache expiry do to observed freshness
+    - Why a consistent snapshot must be paired with changes after its boundary
+  analogies:
+    - >-
+      A membership register and a turnstile record different things. The register says whether somebody currently belongs;
+      the turnstile records separate visits. Reprinting a visit ticket does not create another visit.
+    - >-
+      A scoreboard can keep the highest number announced while an official register records disqualifications. Keeping both
+      numbers is honest only when their different meanings remain visible.
+  practiceVariants:
+    - change: >-
+        The public count must now reflect removals accurately even when it falls.
+      teaches: >-
+        Changing presentation semantics without weakening durable acceptance, replay correctness or publication ordering.
+    - change: >-
+        Independent regions must accept conflicting like changes while disconnected.
+      teaches: >-
+        Why regional availability needs a declared conflict policy rather than summing independently changed integers.
+    - change: >-
+        Old playback evidence must be deleted before the historical audit window ends.
+      teaches: >-
+        How evidence retention limits reconstructibility, and why restoring a number does not establish its qualification quality.
+  lesson:
+  - ask: One person taps like. What does each part do with it, and when may the app say it worked?
+    goal: Follows the like from the client through the action API to the action store, and says success means the
+      like is saved durably, not that the public number already shows it.
+    figures:
+    - diagram:start
+  - ask: What makes a like count, and when are two playback reports two views?
+    goal: Keeps one current active and eligible like per signed-in person and item, found by both together, and counts
+      a view per qualified playback, so a retry of one playback adds nothing while a later playback adds one.
+    figures:
+    - diagram:data
+    - actions:requests
+  - ask: An accepted action must survive a process restart. What does the caller wait for, and how does the action
+      reach counting?
+    goal: Saves the action and the work it owes counting in one local transaction before answering, so a crash can
+      never keep one without the other; a relay sends that work to the log and workers add it up later.
+    figures:
+    - diagram:counting
+    - accept
+  - ask: A removal and a later like reach counting out of order. What state should remain?
+    goal: Raises the pair's revision on every change and sends the absolute state, so counting keeps the newest
+      revision and ignores older ones, and the like converges whatever order they arrive in.
+    figures:
+    - diagram:order
+    - actions
+    - schema:rules
+  - ask: The same accepted playback arrives at another log offset. Should it contribute?
+    goal: Keeps the playbacks already counted next to the totals, so a resend at a new offset is found and adds
+      nothing, since an offset alone can't tell a new action from a second delivery.
+    figures:
+    - diagram:repeats
+    - actions
+  - ask: An old playback report arrives after its receipt is removed. What decides whether it is accepted?
+    goal: Lets the trusted ticket's expiry decide, and keeps receipts longer than any ticket lives, so a report whose
+      receipt is gone is refused and the count does not change.
+    figures:
+    - diagram:expiry
+    - late-report
+  - ask: What evidence permits counting to delete an applied-playback identity?
+    goal: Requires that all earlier work was sent on, that old senders are shut out and that no replay can bring it
+      back, and keeps the identity longer when any of these is unproven, since age alone is not enough.
+    figures:
+    - diagram:repeats
+    - forget
+  - ask: What load does one item put on one row, and what durable storage does a day need?
+    goal: Compares {{viral_like_rate}} and {{stress_views}} with {{row_rate}} to identify the workload that exceeds
+      one row, and computes {{log_all}} for retained replicated events and {{receipt_storage}} for ingress and
+      applied-view identities.
+    figures:
+    - diagram:counting
+    - load
+  - ask: Trace the stress workload from acceptance to persistence. What limits its throughput?
+    goal: Spreads the busy item over {{lanes}} by a stable hash of the pair or ticket, from the log through the
+      totals, and batches each lane's total, so no single row or worker carries the whole burst.
+    figures:
+    - diagram:lanes
+    - lanes
+    - promote
+  - ask: Counting commits and its reply is lost. What does a replacement worker do?
+    goal: Commits a batch's effects and its ending position together, conditioned on the owner's generation, so a
+      replacement reads that position and skips the covered range, and a paused old worker can't commit at all.
+    figures:
+    - diagram:commit
+    - commit
+  - ask: What does a page read?
+    goal: Reads one versioned public snapshot from the cache, refilled only by a newer version, and never sums
+      lanes on a read.
+    figures:
+    - diagram:reading
+    - read
+  - ask: Fake likes are removed. Can the shown number never go backwards and still be exact?
+    goal: Keeps the shown total at the greater of the last shown and the valid total, says it can overstate a quiet
+      item, and compares that with a floor kept only within one visit.
+    figures:
+    - diagram:floor
+    - publish
+  - ask: Counting stops for a while. What does a page show, and what happens to new likes?
+    goal: Keeps accepting and saving actions, whose work waits in the outbox and log, and serves the last snapshot
+      marked with its age rather than a wrong or empty total.
+    figures:
+    - diagram:reading
+    - stall
+  - ask: During a long recount users keep making changes. What moment does the replacement represent?
+    goal: Builds a shadow from a consistent source boundary plus the retained tail after it, compares at one
+      boundary, and switches generations only after it validates, keeping the shown floor.
+    figures:
+    - diagram:counting
+    - repair

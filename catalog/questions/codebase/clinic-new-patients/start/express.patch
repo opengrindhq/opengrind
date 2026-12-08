@@ -1,0 +1,143 @@
+--- a/README.md
++++ b/README.md
+@@ -132,9 +132,9 @@
+ 
+ ### Doctors
+ 
+-#### `GET /api/doctors?specialty=` (anyone)
+-
+-`200`, a list ordered by name, optionally only one specialty (case doesn't matter):
++#### `GET /api/doctors` (anyone)
++
++`200`, every doctor, ordered by name:
+ 
+ ```json
+ [{"id": 1, "fullName": "Dr Maya Okafor", "specialty": "General practice", "room": "1", "slotMinutes": 30,
+--- a/src/app.js
++++ b/src/app.js
+@@ -51,7 +51,7 @@
+   const visitOutcomes = new VisitOutcomeService({ appointments, appointmentService, invoiceService, mapper, clinicTime });
+   return {
+     settings, clock, clinicTime, log, repositories, tokens,
+-    authService: new AuthService({ users, patients, doctors, tokens, clock, settings }),
++    authService: new AuthService({ users, patients, doctors, tokens, clock, clinicTime, settings }),
+     doctorService,
+     appointmentService,
+     visitOutcomes,
+--- a/src/errors.js
++++ b/src/errors.js
+@@ -59,7 +59,6 @@
+       return sendError(res, 409, 'the change conflicts with existing data');
+     }
+     // The JSON body parser's own errors.
+-    if (err.type === 'entity.parse.failed') return sendError(res, 400, BAD_BODY);
+     if (err.type === 'entity.too.large') return sendError(res, 413, 'the request body is too large');
+     if (err.type === 'charset.unsupported' || err.type === 'encoding.unsupported') {
+       return sendError(res, 415, 'the request body\'s encoding is not supported');
+--- a/src/forms/auth.js
++++ b/src/forms/auth.js
+@@ -1,19 +1,15 @@
+-const { FieldError, date, form, text } = require('./fields');
++const { Role } = require('../models');
++const { FieldError, choice, date, form, text } = require('./fields');
+ 
+ /** Self sign-up; it always makes a patient. Doctors and admins are created by the clinic. */
+-function registerForm(clinicTime) {
++function registerForm() {
+   return form({
+     email: text({ blankOk: false, maxLength: 120, email: true }),
+     password: text({ blankOk: false, minLength: 8, maxLength: 72 }),
++    role: (value) => (value == null ? null : choice(Object.values(Role))(value)),
+     fullName: text({ blankOk: false, maxLength: 120 }),
+     dateOfBirth: date({ optional: true }),
+     phone: text({ pattern: /[0-9 +()-]{6,32}/, patternMessage: 'must be a phone number' }),
+-  }, {
+-    check(data) {
+-      if (data.dateOfBirth !== null && data.dateOfBirth >= clinicTime.today()) {
+-        throw Object.assign(new FieldError('must be a past date'), { field: 'dateOfBirth' });
+-      }
+-    },
+   });
+ }
+ 
+--- a/src/repositories/doctors.js
++++ b/src/repositories/doctors.js
+@@ -18,11 +18,10 @@
+     return row && this.withName(row);
+   }
+ 
+-  /** Every doctor, or those of one specialty (case doesn't matter), by name. */
+-  async search(specialty) {
+-    const wanted = specialty == null ? null : specialty.toLowerCase();
++  /** Every doctor, by name. */
++  async search() {
+     return this.store.doctors
+-      .where((d) => wanted === null || d.specialty.toLowerCase() === wanted)
++      .where()
+       .map((row) => this.withHours(row))
+       .sort((a, b) => (a.fullName < b.fullName ? -1 : a.fullName > b.fullName ? 1 : a.id - b.id));
+   }
+--- a/src/routes/doctors.js
++++ b/src/routes/doctors.js
+@@ -9,8 +9,7 @@
+ 
+   router.route('/')
+     .get(async (req, res) => {
+-      const specialty = typeof req.query.specialty === 'string' ? req.query.specialty : null;
+-      res.json(await doctorService.list(specialty));
++      res.json(await doctorService.list());
+     })
+     .all(methodNotAllowed('GET'));
+ 
+--- a/src/services/auth.js
++++ b/src/services/auth.js
+@@ -6,8 +6,8 @@
+ const BAD_LOGIN = 'invalid email or password';
+ 
+ class AuthService {
+-  constructor({ users, patients, doctors, tokens, clock, settings }) {
+-    Object.assign(this, { users, patients, doctors, tokens, clock, settings });
++  constructor({ users, patients, doctors, tokens, clock, clinicTime, settings }) {
++    Object.assign(this, { users, patients, doctors, tokens, clock, clinicTime, settings });
+   }
+ 
+   async register(data) {
+@@ -15,11 +15,14 @@
+     if (await this.users.emailTaken(email)) throw ApiError.conflict('an account with this email already exists');
+     const user = await this.users.insert(new User({
+       email, passwordHash: await hashPassword(data.password, this.settings.passwordCost),
+-      fullName: data.fullName.trim(), role: Role.PATIENT, createdAt: this.clock.now(),
++      fullName: data.fullName.trim(), role: data.role ?? Role.PATIENT, createdAt: this.clock.now(),
+     }));
+     const patient = await this.patients.insert(new Patient({
+       userId: user.id, dateOfBirth: data.dateOfBirth, phone: data.phone,
+     }));
++    if (data.dateOfBirth !== null && data.dateOfBirth >= this.clinicTime.today()) {
++      throw ApiError.badRequest('dateOfBirth: must be a past date');
++    }
+     return profileResponse(user, patient.id, null);
+   }
+ 
+@@ -27,7 +30,7 @@
+     const user = await this.users.byEmail(data.email.trim());
+     if (!user || !(await checkPassword(data.password, user.passwordHash))) throw ApiError.unauthorized(BAD_LOGIN);
+     const issued = this.tokens.issue(user.id, user.role);
+-    return { token: issued.token, expiresAt: formats.instant(issued.expiresAt), userId: user.id, role: user.role };
++    return { token: issued.token, expiresAt: issued.expiresAt, userId: user.id, role: user.role };
+   }
+ 
+   async profile(userId) {
+--- a/src/services/doctors.js
++++ b/src/services/doctors.js
+@@ -11,9 +11,8 @@
+     Object.assign(this, { doctors, appointments, mapper, clinicTime });
+   }
+ 
+-  async list(specialty) {
+-    const wanted = specialty && specialty.trim() ? specialty.trim() : null;
+-    return (await this.doctors.search(wanted)).map(toResponse);
++  async list() {
++    return (await this.doctors.search()).map(toResponse);
+   }
+ 
+   async get(doctorId) {

@@ -1,0 +1,316 @@
+schema: 1
+clarifications:
+- question: Do we need customers as records, with logins or cards?
+  answer: No. A customer is only the owner's name on an account. Logins, cards and currencies are out of scope.
+- question: Can an account be closed or removed?
+  answer: No. Accounts are never removed once opened.
+- question: Do I need dates or real time anywhere?
+  answer: No. Nothing in the calls carries a date, and nothing reads a clock.
+- question: Is there more than one branch or bank?
+  answer: No. One bank, one set of accounts.
+- question: How many accounts can there be?
+  answer: A few thousand at most. A loop over all of them is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two cash machines on one account, but
+    do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the Bank class directly.
+entities:
+- class: Bank
+  responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+- class: Ledger
+  responsibility: The one place where balances change. It owns the accounts by id and runs every check before any change,
+    so every rule is written once.
+- class: Account
+  responsibility: One account with its id, owner, kind, balance, limit and history. It says whether it can pay an amount by
+    asking its kind for the lowest balance.
+- class: AccountKind
+  responsibility: 'The rules of one kind of account as a single replaceable part: how low a balance may go, whether it takes
+    a limit, and what the end of a period does.'
+  optional: true
+- class: Checking
+  responsibility: Lets the balance reach minus the limit and charges the fee only when the floor allows it.
+- class: Savings
+  responsibility: Keeps the balance at 0 or above and pays interest, rounded down, on a balance above 0.
+- class: Terms
+  responsibility: The interest rate and the fee as one pair that is replaced whole, so a period never mixes an old value with
+    a new one.
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: Bank keeps a map of balances and does every check inline in each method.
+  keyInsight: It passes the first stage, which is why people stop here. Each later rule is copied into deposit, withdraw and
+    transfer.
+  commonMistakes:
+  - The floor test copied into withdraw and into transfer, so the two drift apart.
+  - A history line written before the checks have passed.
+- id: account-subclasses
+  name: A subclass of Account for each kind
+  idea: CheckingAccount and SavingsAccount extend Account and override withdraw.
+  keyInsight: Each subclass copies the balance, history and checks to change one comparison. Transfers still need to know
+    which kind they hold.
+  commonMistakes:
+  - A transfer that tests the kind with a type check.
+  - Every account changing its own balance, so no single place holds the rules.
+- id: rules-in-one-place
+  name: One class moves money, and each kind is a rule object
+  strong: true
+  idea: A ledger owns the accounts and every way money moves is one of its methods. Each account holds a kind object that
+    gives its lowest balance and what a period pays.
+  keyInsight: Every rule is checked in one class, and the floor depends on the kind, so a kind is a small part the account
+    asks. A transfer checks everything first, then changes everything, so it never needs an undo. A new kind is a new class
+    and one more name where accounts are opened.
+  commonMistakes:
+  - The limit stored inside the kind object, so one kind object cannot serve many accounts.
+  - Remembering only the last period ended instead of the set of ended periods.
+wrongApproaches:
+- id: subclass-per-kind
+  idea: Make CheckingAccount and SavingsAccount subclasses of Account.
+  whyWrong: They copy the balance and history and differ by one floor. Transfers and periods then branch on the subclass.
+  counterexample: A third kind of account arrives with its own floor. Count the methods you have to open to add it.
+  probe: What does a savings account do that a checking account does not, apart from how low it may go?
+  figures: [classes:kinds]
+- id: kind-name-switch
+  idea: Keep a kind name on the account and switch on it inside withdraw, transfer and the period loop.
+  whyWrong: Every new kind edits every operation, and one switch is easy to forget.
+  counterexample: A new kind of account arrives with a different floor and a different end-of-period rule. How many places
+    name the kinds in your code?
+  probe: If a new kind came tomorrow, which methods would you edit?
+  figures: [classes:kinds]
+- id: change-then-check
+  idea: Take money from the source first, then check the target and repair the source if it fails.
+  whyWrong: A refused transfer has already changed something, and the repair can fail too.
+  counterexample: Transfer 300 from A-1 to an id that does not exist. After the call returns false, what is A-1's balance
+    and history?
+  probe: After a transfer that is refused, what has changed in your bank?
+  figures: [checks]
+- id: last-period-only
+  idea: Remember only the highest period number ended and refuse anything at or below it.
+  whyWrong: Periods may be ended in any order, so period 2 after period 5 must still run once.
+  counterexample: End period 5, then period 2, then period 5 again. What should each call return?
+  probe: How does your code know that a period has already been paid?
+  figures: [periods]
+- id: float-money
+  idea: Hold money and interest as decimals.
+  whyWrong: Floats round differently in each language, and interest is rounded down in whole cents.
+  counterexample: A savings balance of 999 at 150 basis points earns 14 cents, not 14.985. What does your code write?
+  probe: What type holds a balance, and what does interest on 67 cents give?
+  figures: [interest]
+hints:
+- level: 1
+  text: Which single place in your code is allowed to change a balance?
+  when: Their classes are drawn but each method checks and changes balances on its own.
+- level: 2
+  text: Does a transfer use the same test as a withdrawal? Where does that test live?
+  when: The floor test is copied into more than one method.
+- level: 3
+  text: Different accounts may go to different lows. Can an account ask something else how low it may go, so no method has
+    to know the kind?
+  when: They branch on the account's kind name.
+- level: 4
+  text: Run every check before the first change, so a refusal leaves nothing to put back.
+  when: A refused transfer or request leaves half of its work behind.
+- level: 5
+  text: Keep the numbers on the account and let the kind object hold none, so one kind object can serve many accounts.
+  when: They store the limit inside the kind.
+deepDives:
+- question: Walk me through a withdrawal that would leave the balance one cent too low. What has changed when it returns?
+  goodAnswer: Nothing. The lookup, the amount check and the floor test all run before the balance or history is touched, so
+    a refused call changes no balance and writes no line.
+  stage: accounts
+  push: >-
+    The account is already below a floor that was just lowered. Does a deposit go through, and does a withdrawal of one cent?
+  figures: [floors]
+- question: Walk me through transfer. In what order do the checks and the changes happen, and what makes it all or nothing?
+  goodAnswer: Both accounts found, not the same, amount above 0, and the source can pay, all while nothing has changed. Then
+    both balances and both history lines change in a row with nothing between them that can fail. Nothing is undone because
+    nothing half-done ever happens.
+  stage: transfers
+  push: >-
+    The target id doesn't exist. Which check catches it, and has the source's history got a line by then?
+  figures: [checks, transfer]
+- question: Two cash machines each withdraw 300 from an account holding 500 at the same moment. What goes wrong and how would
+    you protect it?
+  goodAnswer: Both see 500 and both take 300, leaving minus 100. The check and the change must be one step, and each is already
+    one method of the class that moves money, so one lock there around every method, readers included, is enough.
+  stage: transfers
+  push: >-
+    Two transfers run at once, one from A to B and one from B to A. With a lock on each account, what can happen, and how do you stop it?
+  figures: [transfer]
+- question: Where does the lowest allowed balance come from, and how does a transfer use it?
+  goodAnswer: The account asks its kind. Checking says minus the limit and savings says 0. A transfer calls the same can-pay
+    test as a withdrawal on the source, so it can never go lower than a withdrawal could.
+  stage: kinds
+  push: >-
+    Why does the kind hold no numbers of its own, and what breaks if the limit lives inside it?
+  figures: [classes:kinds]
+- question: The limit is lowered below the overdraft already used. What happens to the balance, and to later requests?
+  goodAnswer: The balance stays. The limit is checked only when money leaves, so deposits still work and no money can leave
+    until the balance is back above the floor.
+  stage: kinds
+  push: >-
+    A savings account is asked to take a limit. Which object refuses, and what does the call return?
+  figures: [floors]
+- question: How do you make sure interest and fees are applied once for a period, even if a caller retries?
+  goodAnswer: Keep a set of ended period numbers and add the number before paying anyone. A number below 1 or already in the
+    set returns 0 at once, and a period counts as used even if no account changed.
+  stage: periods
+  push: >-
+    Period 3 is ended before period 2, and then period 3 again. What does each call return, and what does your code remember?
+  figures: [periods, period]
+- question: A checking account cannot afford the fee. What do you charge?
+  goodAnswer: Nothing at all. The kind charges the whole fee only if the balance after it stays at or above minus the limit,
+    never part of it.
+  stage: periods
+  push: >-
+    Interest on 999 cents comes to a fraction of a cent. What do you pay, and what do you write when it comes to nothing?
+  figures: [interest, period]
+- question: Which operations needed a change when accounts could be locked, and which needed none?
+  goodAnswer: 'One check in each of the four ways money moves: deposit, withdraw, both sides of a transfer, and the loop at
+    the end of a period. Kinds, terms and the account''s rules did not change, because every way money moves is a method of
+    one class.'
+  stage: freeze
+  push: >-
+    A new way of moving money is added next month. What stops it from moving money out of a locked account?
+  figures: [frozen, classes:freeze]
+followUps:
+- question: Support needs to lock an account when fraud is suspected. What changes?
+  goodAnswer: A flag on the account and one check in each way money moves, all in the class that moves money. The lock is
+    state, not a new kind, and a new way of moving money sits beside the others and cannot miss it.
+  twist: freeze
+  figures: [frozen, classes:freeze]
+- question: A fixed deposit holds money until its term ends and then pays a higher rate. How do you add it?
+  goodAnswer: A new kind class. Until the term ends its floor is the balance itself, so every withdrawal and transfer out
+    is refused with no new check. Its period rule pays the higher rate after the term. It remembers its own term, so each
+    account needs its own object. The rate reaches the top through the terms, where a separate call keeps today's callers
+    working.
+  twist: fixed-deposit
+  figures: [classes:kinds]
+- question: Customers want a monthly statement. What do you keep so it can be produced?
+  goodAnswer: Record each balance change as a transaction with an amount, a kind and the other account, and build a statement
+    as a view over one account's transactions between two times. History becomes those transactions turned into lines. Ask
+    what monthly means first, since the calls carry no dates and a clock or a period number must supply the time.
+  twist: statements
+  figures: [checks]
+- question: What if the machine stops after taking money from the source but before adding it to the target?
+  goodAnswer: In memory the checks come first so it cannot happen. Once balances must survive a restart, write one journal
+    entry holding both halves before changing either balance, drop a torn entry on restart, and replay entries above the last
+    saved number. For two machines at once, lock the two accounts in a fixed order of their ids.
+  twist: half-done-transfer
+  figures: [transfer]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A refused request changes nothing, a withdrawal that lands exactly on the floor works and one cent more does
+    not, and a transfer that fails leaves both balances and histories as they were. Each guards a rule that is easy to break
+    silently.
+  figures: [floors]
+rubric:
+- dimension: modelling
+  strong: Finds one class that moves money, an account that holds its kind, and a kind as a rule object. Keeps the customer
+    as a name and a transaction as a line.
+  weak: A subclass of Account for each kind, a Customer class with no behaviour, or one class that does everything.
+- dimension: extensibility
+  strong: A new kind is a new class and one more name where accounts open. A new way to move money is one more method beside
+    the others, and they can say which classes stay untouched.
+  weak: Each new kind or rule edits deposit, withdraw, transfer and the period loop together.
+- dimension: correctness
+  strong: Refused requests change nothing, a transfer checks everything before changing anything, a period pays once in any
+    order, and interest rounds down in whole cents.
+  weak: Half a transfer left behind, a history line for a refused request, a period tracked by its highest number only, or
+    money held as floats.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, each rule written once, the floor test shared by withdrawals and transfers,
+    and sentinels only in the outer class.
+  weak: Copied checks, a switch on kind names, and false or empty strings passed between inner classes.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer
+    does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks the questions that decide whether money may move first, says what each class will not do, and names what is
+    left out.
+  weak: Codes in silence, or draws customers, cards and branches nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- ledger
+- AccountKind
+- freeze
+- frozen
+- fraud
+- journal
+- Terms
+interviewerNotes: 'The marks are in three places: whether every rule lives in one class that moves money, whether the floor
+  belongs to the kind of account rather than to subclasses of Account, and whether a transfer checks everything before it
+  changes anything. Most candidates start with a Customer class and subclasses for each kind; let them say it, then ask what
+  a customer does and what a savings account does that a checking account does not. In an implementation round keep to the
+  stage that is open: do not hint at kinds, periods or locking early, and when a stage''s tests pass give the next stage in
+  a sentence or two. Save time for the twists: the lock on an account shows whether the checks sit in one place, and the fixed
+  deposit shows whether a new kind is really one new class. If their code passes but the floor test is copied into withdraw
+  and transfer, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program
+  is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from the rules, not the nouns. Money may move in only a few ways, and each way runs the same checks, so
+    put those ways in one place and write each check once. One check depends on the kind of account, how low a balance may
+    go, so the account asks a small rule object that holds no numbers of its own. A transfer then checks everything first
+    and changes everything after, so it is never half done and needs no undo. The last idea is that a period number is a key:
+    remember which numbers have been ended, and a retry does nothing.'
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it a question
+  - Whole-number division that rounds down, without floats
+  analogies:
+  - A bank teller's window is the only way to touch the books, so every rule is checked at one window.
+  - A rule card for each kind of account says how low it may go. The teller reads the card and the account's own numbers,
+    and the card holds none.
+  practiceVariants:
+  - change: A fixed deposit that refuses money out until its term ends.
+    teaches: A new kind is one new class with its own floor, and the transfer path does not change.
+  - change: Customers want a statement of one account between two times.
+    teaches: Record each change as a transaction and build the statement as a view over them.
+  - change: A crash can stop a transfer after the first of its two writes.
+    teaches: Save one entry that holds both halves, so there is no point where only one is saved.
+  lesson:
+    - ask: >-
+        Money moves from one account to another, from a checking account with no overdraft limit. Follow that one call through the classes.
+      goal: >-
+        Says every check runs while nothing has changed, only the last check asks the account's kind how low the balance may go, and the changes and the history lines follow.
+      figures: [transfer]
+    - ask: >-
+        Open the part that holds every account. A customer opens an account, and three calls open accounts with the middle one refused. What does the bank remember, and what ids do the other two get?
+      goal: >-
+        Keeps the accounts in one map by id, with owner, kind, balance, limit and history, gives the next id as the size plus one, and says a refused call added nothing so the next id is unchanged.
+      figures: [ids]
+    - ask: >-
+        Transfers and history arrive. What did that change touch, and in what order do the checks and the changes go?
+      goal: >-
+        Checks everything first while nothing has changed, then makes all four changes in a row, and writes a history line on each account.
+      figures: [classes:transfers, checks]
+    - ask: >-
+        Checking may go below zero up to a limit, and savings may not. Where does that rule live, and what happens when the limit is lowered below what the account already owes?
+      goal: >-
+        Puts the lowest balance on the account's kind, checked only when money leaves, so a lowered limit changes no balance and later withdrawals are refused until it is covered.
+      figures: [classes:kinds, floors]
+    - ask: >-
+        At the end of a period savings earn interest and checking pays a fee. What did that change touch, and what stops a second payment?
+      goal: >-
+        Keeps the terms in force and the set of ended periods in the ledger, adds a period to the set before any account is paid, and has each kind work out its own line.
+      figures: [classes:periods, period]
+    - ask: >-
+        Two short stops. What does a balance of 999 cents earn, and what happens when the same period is ended twice or out of order?
+      goal: >-
+        Rounds interest down in whole cents and writes no line for none, and pays a period number once, whatever order the numbers come in, with a number below one doing nothing.
+      figures: [interest, periods]
+    - ask: >-
+        Support must stop all money moving in or out of one account. What did that change touch, and which calls still work?
+      goal: >-
+        Adds a flag on the account checked in each of the ledger's four ways of moving money, refuses them with nothing recorded, and lets reads, the limit and the unlock still work.
+      figures: [classes:freeze, frozen, account]
+safeWords:
+  - {for: "strategy", say: "a small rule object the account asks"}
+  - {for: "ledger", say: "the one class that moves money"}
+  - {for: "AccountKind", say: "the kind of an account"}
+  - {for: "freeze", say: "locking an account"}
+  - {for: "frozen", say: "locked"}
+  - {for: "fraud", say: "suspected misuse"}
+  - {for: "journal", say: "a saved record holding both halves"}
+  - {for: "Terms", say: "the rates in force"}

@@ -1,0 +1,115 @@
+schema: 1
+formats: [inherited-project, assessment, on-your-own]
+signature:
+  kind: class
+  name: Installer
+  constructor: []
+  methods:
+    - name: publish
+      params:
+        - {name: name, type: string}
+        - {name: version, type: string}
+        - {name: requirements, type: string}
+      returns: void
+      about: Adds a release to the registry, with the requirements it lists.
+    - name: install
+      params:
+        - {name: name, type: string}
+        - {name: wanted, type: string}
+      returns: string
+      about: Installs the package and what it requires; returns what it installed, requirements first, or why it couldn't.
+    - name: installed
+      params: []
+      returns: string
+      about: Every installed release, in order of package name.
+    - name: remove
+      params:
+        - {name: name, type: string}
+      returns: string
+      phase: build
+      about: Removes a package an install named, and whatever only it needed; returns what went, in order of package name.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 512}
+
+names:
+  folder: installer
+  files:
+    installer: Installer.java
+    ranges: Range.java
+    registry: Registry.java
+    requirements: Requirement.java
+    resolver: Resolver.java
+    versions: Version.java
+
+phases:
+  - id: fix
+    title: Fix the reported installs
+    brief: >-
+      Users have reported four wrong installs. "Installing log gives 1.9.0, though 1.10.0 is out." "util 2.1
+      installs as util@2.1." "app asks for log ^1.2.0 and gets 1.2.0, though 1.9.0 is out." "app was installed
+      with log 1.4.0, though it needs log >=2.0.0, and nothing said so." Four tests fail at the start, one for
+      each. Make them pass without breaking anything that works today.
+    minutes: {inherited-project: 10, assessment: 20}
+  - id: build
+    title: Remove packages
+    brief: >-
+      Add remove(name). A package is asked for once an install names it and succeeds, including an install
+      that finds it already there. remove(name) stops asking for the package, then removes every installed
+      release that is no longer needed: a release is needed if it is asked for, or if a needed release requires
+      it. It returns the removed releases as name@version in order of package name, joined by spaces, or the
+      empty string when nothing goes. A package that isn't asked for, such as one installed only because
+      another requires it, can't be removed by name: remove returns the empty string and changes nothing.
+    minutes: {inherited-project: 30, assessment: 35}
+  - id: scale
+    title: Big registries
+    brief: >-
+      The registry now holds tens of thousands of releases, some packages sit at the top of chains hundreds of
+      thousands of packages deep, and the tests install and remove packages tens of thousands of times. Today
+      that crashes or runs out of time. Make every test finish within its time limit, with the same answers.
+    minutes: {inherited-project: 10}
+    stackMb: 8
+
+bugs:
+  - id: P1
+    reported: Installing log gives 1.9.0, though 1.10.0 is out.
+    what: The registry picks the highest of the matching releases by comparing their version text, so 1.9.0 beats 1.10.0.
+    tests: [fix-newest-release, fix-newest-major, fix-newest-patch, fix-newest-hundredth, fix-newest-below-a-bound, fix-newest-for-a-requirement]
+    neverReveal: [as text, lexicograph, string order, compares strings, "key=lambda release: release.version", "comparing((Release release) -> release.version)"]
+  - id: P2
+    reported: util 2.1 installs as util@2.1.
+    what: Reading a version keeps only the numbers written, so 2.1 differs from 2.1.0, is shown as 2.1 and sorts below it.
+    tests: [fix-version-2-1, fix-version-one-number, fix-exact-short-version, fix-below-short-version, fix-republish-short-version, fix-short-version-in-a-requirement, fix-short-upper-bound]
+    neverReveal: [pad, "new int[3]", parts.length, len(parts), shorter tuple, fewer numbers]
+  - id: P3
+    reported: app asks for log ^1.2.0 and gets 1.2.0, though 1.9.0 is out.
+    what: The upper bound of ^ and ~ raises the number after the ones that must stay the same, so ^1.2.0 stops below 1.3.0 and ~1.2.3 below 1.2.4.
+    tests: [fix-caret-range, fix-caret-next-major, fix-caret-zero-major, fix-tilde-range, fix-tilde-in-a-requirement, fix-caret-within-a-major, fix-caret-zero-zero]
+    neverReveal: [_first_past, firstPast, "numbers[keep]", keep - 1, off by one, upper bound]
+  - id: P4
+    reported: app was installed with log 1.4.0, though it needs log >=2.0.0, and nothing said so.
+    what: A requirement of a package that is already installed or picked is passed over without checking its range against that version.
+    tests: [fix-two-ranges-for-log, fix-conflict-with-installed, fix-conflict-on-install-by-name, fix-conflict-further-down, fix-conflict-after-good-installs]
+    neverReveal: [have.version, "if have is not None", "have != null", never checks the range, passed over]
+
+wrong:
+  - id: recursive-walk
+    idea: Fixes every bug, keeps the registry by name and removes with counts, but walks requirements by calling itself for each package.
+    caughtBy: [scale-deep-chain]
+  - id: scan-the-registry
+    idea: Fixes every bug and adds remove with counts, but still finds a package's releases by looking through every release in the registry.
+    caughtBy: [scale-busy-registry, scale-deep-chain]
+  - id: remove-by-walking-everything
+    idea: Removes a package by working out again, from every package an install named, what is still needed.
+    caughtBy: [scale-many-removes]
+  - id: remove-the-whole-tree
+    idea: Removes the package and everything it requires, directly or through others, without asking whether anything else still needs them.
+    caughtBy: [build-keep-what-others-need, build-shared-further-down]
+  - id: text-length-then-text
+    idea: Fixes the newest-release bug by comparing the version text's length first, then the text.
+    caughtBy: [fix-shorter-text-is-newer]
+  - id: check-only-this-install
+    idea: Checks the range of a package picked earlier in the same install, but not of one installed before.
+    caughtBy: [fix-conflict-with-installed, fix-conflict-on-install-by-name]
+  - id: caret-call-only
+    idea: Fixes ^ by passing one number fewer where ^ asks for its bound, leaving ~ as it was.
+    caughtBy: [fix-tilde-range, fix-tilde-in-a-requirement]

@@ -1,0 +1,218 @@
+schema: 1
+scale:
+  - 'About {{orders_per_day}} are placed, which is {{avg_orders_s}} on average and {{peak_orders_s}} at peak.'
+  - 'About {{retry_share}} of submissions are repeats, so {{submissions_peak}} reach intake at peak, and {{dup_per_day}} are repeats.'
+  - 'Each order is written about {{events_per_order}} over its life, so state writes reach {{transitions_peak}} at peak.'
+  - 'One shard takes {{shard_writes}} and is planned at {{plan_per_shard}}, so one database would face {{single_db_x}} what it can take. That needs {{shards_needed}} with a spare, but at {{shard_bytes}} a shard the stored bytes need {{storage_shards}}.'
+  - 'Orders kept for {{retention_years}} come to {{total_orders}}: {{order_storage}} of orders, {{event_storage}} of step history and {{index_storage}} of search index.'
+  - 'Remembering each submission for {{key_ttl_days}} takes {{key_store}}, and channels retry for up to {{retry_horizon_days}}.'
+  - 'Staff make {{search_qps}}. A large edit of {{bulk_orders}} runs in {{bulk_batches}} at a budget of {{bulk_budget}}, and finishes in about {{bulk_s}}.'
+  - 'About {{reversals_day}} need earlier steps undone.'
+clarifications:
+  - question: How many orders are there, and where do they come from?
+    answer: 'About {{orders_per_day}}, from a web shop, apps and marketplace feeds. In a sale the peak is {{peak_factor}} times the average.'
+  - question: Do the channels retry?
+    answer: 'Yes. They resend after a timeout, and about {{retry_share}} of submissions are repeats. A channel keeps retrying one order for up to {{retry_horizon_days}}.'
+    figures: [dup:sent]
+  - question: Which steps does an order go through?
+    answer: Placed, paid, packed, shipped and delivered, plus cancelled and refunded. No step may be skipped and none may go backwards.
+  - question: Who takes the money, packs and ships?
+    answer: Outside services we call. Payment is slow and may answer pending. The warehouse and carriers call us back, and a call can repeat or arrive late.
+    figures: [late:arrive]
+  - question: What happens if packing is refused after the money was taken?
+    answer: The customer must not be left charged for an order that will never ship. You decide what the system does.
+    figures: [undo-case:done]
+  - question: What do staff do with orders?
+    answer: 'They search by customer, status, channel and date, and they edit many orders at once, such as cancelling a batch. A large edit is about {{bulk_orders}}.'
+    figures: [bulk:edit]
+  - question: Must search be exact at once?
+    answer: A few seconds old is fine for search. The page of one order should be right.
+  - question: How long are orders kept?
+    answer: '{{retention_years}} online.'
+  - question: What is left out?
+    answer: The storefront and cart, pricing and tax, stock levels, the payment system's own design, carrier routing and returns.
+approaches:
+  - id: one-table
+    name: One table with a status field
+    idea: Intake writes the order to one database, and every service sets the status when it has news.
+    keyInsight: It works for one order at a time. A resend makes a duplicate, a late callback moves an order backwards, and the writes at peak are far over what one database takes.
+    commonMistakes:
+      - Letting any service set the status, so a late callback moves an order backwards
+  - id: sharded-with-checks
+    name: Shard the store, check before acting
+    idea: Shard by order id, look for an existing order before inserting, and check the status in code before each move.
+    keyInsight: The sharding is right, but each check is a read followed by a write, so two copies or two workers can both pass it.
+    commonMistakes:
+      - Checking whether an order exists, then inserting it, so two retries both pass the check
+  - id: guarded-chain
+    name: Unique channel ids, guarded moves, a chain of undos, throttled edits
+    idea: The channel's own id is unique and written with the order in one transaction. A move is one guarded change on the current step and version. Each step has an undo that is safe to repeat. Bulk edits run in batches under a share of capacity through the same moves.
+    keyInsight: Each promise is kept by the store, not by a check in code. One transaction decides whether an order exists, one guarded change decides a move, and the order id as key makes every undo repeatable.
+    strong: true
+    commonMistakes:
+      - Treating payment, packing and shipping as one transaction across outside services
+      - Running a bulk edit at full speed during a sale and starving live orders
+wrongApproaches:
+  - id: check-then-insert
+    idea: Look for an existing order from this channel, and insert one if there is none.
+    whyWrong: Two copies of the same order can both find nothing before either writes, and both insert. The customer is charged for two.
+    counterexample: A channel resends within a millisecond of the first send because its reply was slow.
+    probe: The same order arrives twice at the same moment, at two intake servers. Walk me through what each one reads and writes.
+    figures: [dup]
+  - id: free-status
+    idea: Let each service set the order's status when it has news.
+    whyWrong: A delayed callback arrives after a newer one and sets the status back. The order looks packed when it has shipped, and the next step runs twice.
+    counterexample: The warehouse reports shipped, then a late packed report lands.
+    probe: An order is shipped, and then an old packed report arrives. What is the status afterwards, and who decided?
+    figures: [late]
+  - id: one-transaction
+    idea: Take payment, packing and shipping in one transaction that commits or rolls back together.
+    whyWrong: The services are not ours, they are slow, and they cannot take part in our transaction. One that is down holds the others.
+    counterexample: Payment is taken and the warehouse refuses to pack.
+    probe: Payment went through, and the warehouse says it cannot pack. What brings the customer's money back, and who does it?
+    figures: [undo-case]
+  - id: retry-forever
+    idea: Retry a failed step until it works.
+    whyWrong: Some failures never clear, such as a refused address. The customer has paid and nothing ships, and the retries never stop.
+    counterexample: The warehouse refuses an address it cannot deliver to.
+    probe: A step can never succeed. When do you stop retrying, and what does the customer have by then?
+    figures: [undo-case:undone]
+  - id: bulk-full-speed
+    idea: Run a bulk edit as fast as the stores will take it.
+    whyWrong: The edit and the live orders use the same shards. A large edit in a sale takes the writes customers need.
+    counterexample: Staff cancel a large batch during the peak of a sale.
+    probe: Staff start a large edit at the start of a sale. What happens to customers' orders while it runs?
+    figures: [bulk]
+  - id: read-from-index
+    idea: Show an order's page from the search index, since it already has everything.
+    whyWrong: The index lags the store by seconds, so a customer service agent can see an old status and promise the wrong thing.
+    counterexample: An order moved to shipped a moment ago and the page still says packed.
+    probe: An agent opens an order a second after it ships. Where does the page read from, and what does it say?
+hints:
+  - level: 1
+    text: Which number in your estimates says one database is not enough?
+    when: They are drawing one database for all orders.
+  - level: 2
+    text: A channel sends the same order twice at the same moment. What decides that only one is made?
+    when: They check for an existing order and then insert.
+  - level: 3
+    text: A message arrives that is older than the order's current step. What should it be able to change?
+    when: They let services set the status.
+  - level: 4
+    text: Money was taken, and a later step cannot succeed. What should the customer and the order end up with, and what if the fix fails too?
+    when: They retry for ever or cancel without undoing.
+  - level: 5
+    text: A large edit and a sale share the same stores. What should give way?
+    when: They write bulk edits straight to the store.
+deepDives:
+  - question: A channel sends the same order twice because a reply was lost. How do you make it land once, and for how long do you remember?
+    goodAnswer: Rejects looking first and then writing, and rejects a second store of keys that can disagree with the order store. Takes the channel's own id for the order and writes it with the order, in one transaction, with the channel and id unique. It picks the shard from a hash of the channel and id, so every copy meets on one shard and a second copy cannot be inserted. The loser reads the winner and returns the same order id. Keeps a fingerprint of the body so the same id with a different body is refused. Remembers the id for {{key_ttl_days}}, which is {{ttl_over_horizon}} the longest retry of {{retry_horizon_days}}, for {{key_store}}, and says what a resend after that does. Knows that a channel reusing one of its ids inside that memory is refused with a conflict, and past it makes a new order, so ids must not be reused sooner.
+    push: 'A marketplace starts its own order ids again from one every few days. What happens when it reuses an id you still remember, and when it reuses one you have forgotten?'
+    figures: [dup, schema:keys, key-memory]
+  - question: Callbacks repeat, arrive late or arrive out of order, and two workers touch one order. How do you keep its status right?
+    goodAnswer: Rejects any service setting the status, and rejects keeping only events. Keeps a table of allowed next steps and moves an order with one guarded change on the step and version the worker read, so one changed row means this worker owns the move. A repeat or a late message changes nothing and is answered ok. A message ahead of the order is held for a limited time. A job asks the carrier about orders that sit at a step for too long, since a lost callback would otherwise leave the order for ever.
+    push: The warehouse sends shipped twice, and an old paid event is read again by a second workflow that tries to move the order on to packed. Which of these change anything, and what version does the order end at?
+    figures: [lifecycle, late, decide, schema:steps, stuck]
+  - question: Payment has been taken and then packing cannot succeed. How do you put things right across services you do not own?
+    goodAnswer: 'Rejects one transaction across the services and rejects retrying for ever. After a limit of retries, moves the order to cancelled first by the guarded change, so the decision survives a crash. Then runs the undos in reverse, releasing the pack request and then refunding, and moves the order to refunded only once the money is back. After a crash the next worker sees cancelled with money still taken and repeats each undo by its key. Gives each undo the order id as its key so a repeat does it once. Retries a failed undo with a growing wait and then hands the order to a person, since about {{reversals_day}} need this path. Cancels a pending payment by the order id so a late approval is voided.'
+    push: 'The workflow crashed after asking for the refund and before hearing back. An hour later another worker picks the order up. How does it know where the undo stopped, and could the customer end up refunded twice or not at all?'
+    figures: [undo-case, lifecycle:exits, diagram:steps]
+  - question: Staff edit tens of thousands of orders while customers keep buying. How do you keep the edit from hurting them?
+    goodAnswer: Rejects one big transaction and rejects full speed. Takes ids from the search index, edits in batches of {{batch_size}} through the same guarded moves as a single edit, and spends at most {{bulk_share}} of capacity, a budget of {{bulk_budget}}, so {{bulk_orders}} finish in about {{bulk_s}}. Skips an order that has moved on and reports it. Records finished batches so a restart carries on, and slows down when live writes rise. Can pause the job between batches. Orders it already cancelled cannot move back, so their undos run as for any cancel, which is why staff confirm a count of matching orders before a large edit writes anything.
+    push: 'Halfway through a cancel of {{bulk_orders}}, staff see the filter was wrong and it is cancelling orders that should ship. What can you stop, and what happens to the orders already cancelled?'
+    figures: [bulk, diagram:bulk]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: One shard in a sale, storage per shard, the event stream if the workflow falls behind, an outside service slowing, and the search index lagging. For each, says how they would see it and what they would do.
+  - question: How would you add returns?
+    goodAnswer: A second path of steps from delivered, each with an undo of its own, through the same guarded moves and the same history.
+  - question: A channel wants to retry for ten days. What changes?
+    goodAnswer: The memory of submissions has to outlast the retry, so it grows with the time kept. Say what it costs, or ask the channel to stop earlier.
+  - question: How do you serve several regions?
+    goodAnswer: Each order is owned by one region so its moves are decided in one place. Search copies can be local, and a resent order must reach its owner.
+rubric:
+  - dimension: requirements
+    strong: Asks how many orders, how often channels retry, which steps exist, who performs them, what staff do and how long orders are kept. States what is left out.
+    weak: Starts drawing a database, or never asks what a repeated or late message does.
+  - dimension: estimation
+    strong: Works out peak submissions and state writes, compares them with one shard at a planned load, and derives shards with a spare. Sizes storage, keys and the bulk budget.
+    weak: Sizes only the daily total, or says one database will do.
+  - dimension: architecture
+    strong: Intake writes once, a store sharded by order id decides every move, a stream feeds the workflow and the index, outside services are called by the workflow, and bulk edits go through the same rules. Walks an order and an undo through every part.
+    weak: One service and one database with a status field, or boxes with no reason for any of them.
+  - dimension: deepDive
+    strong: Makes a resent order land once in the order's own transaction, moves steps by a guarded change, undoes earlier steps with repeatable undos, and runs bulk edits in throttled batches. Says what each can still get wrong.
+    weak: Says deduplicate or retry without saying what decides, and stays at the surface when pushed on timing.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a lagging search copy or a slow bulk edit, and names what breaks first and what they would watch.
+    weak: Presents choices as simply right, and cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and the talk drift apart.
+neverReveal:
+  - idempotency key
+  - state machine
+  - saga
+  - compensation
+  - outbox
+  - optimistic version
+  - unique constraint
+safeWords:
+  - {for: idempotency key, say: how a retry is recognised}
+  - {for: state machine, say: what decides a valid next step}
+  - {for: saga, say: how earlier steps are undone}
+  - {for: compensation, say: the step that takes back an earlier one}
+  - {for: outbox, say: how a change is saved and announced together}
+  - {for: optimistic version, say: how two workers on one order are told apart}
+  - {for: unique constraint, say: what the store refuses}
+interviewerNotes: >-
+  Most candidates draw intake, a database and a status field, then talk about queues. The round is about four moments: a resend, a late message, a step that cannot succeed after money was taken, and a large edit in a sale. Let them lead and push when they stop at a word such as deduplicate or retry. Ask what decides in the store, and what happens when two copies or two workers meet. Good candidates raise the late callback on their own; if they do not, ask. Leave time for what breaks first. The payment system and the warehouse are services they can call; do not let the round become a design of either. Numbers are theirs to work out. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Every part of the design answers one question about a moment when two things could happen. When the same order is sent twice, the store holds one record that says whether it exists, so only one is made. When a message is late, the order moves only from the step it is at, so an old message cannot change it. When a step cannot succeed after money was taken, each earlier step has an undo that is safe to run twice. And when staff edit many orders, the edit spends a share of capacity and goes through the same rules as one order.
+  prerequisites:
+    - What a database transaction is
+    - What a shard is, and why a database is split
+    - That a request can time out and be sent again
+    - What a queue gives you when work can wait
+  analogies:
+    - A post room with numbered pigeonholes. A second copy of a parcel with the same number goes to the same hole and is recognised, not stored again.
+    - A returns desk working backwards through a receipt. The last thing bought is the first thing given back, and a refund slip is only honoured once.
+  lesson:
+    - ask: One channel sends one order. What does each part do with it, and what comes back?
+      goal: Follows the order from the channel through intake into the store and back, says intake only writes, and that the channel gets the new order id.
+      figures: [diagram:start]
+    - ask: What does the store keep for each order, and what does every move read?
+      goal: Says each order is one row found by its id, holding the step it is at now, its channel and when it was placed.
+      figures: [diagram:data]
+    - ask: How many writes a second does a sale bring, and can one database take them and the years of bytes?
+      goal: Works out peak submissions and state writes against one shard at a planned load, sizes orders, history and index over the retention period, and says the store is split by order id, with size setting how many pieces.
+      figures: [diagram:data, load, storage]
+    - ask: A channel sends the same order twice. What decides that only one is made, and how long do you remember?
+      goal: Makes the store refuse a second copy with a record written in the order's own transaction, sends both copies to the same shard by hashing the channel's id so they meet on one unique pair, returns the same order on a repeat, refuses a changed body, and remembers longer than any retry.
+      figures: [diagram:once, dup, schema:keys, key-memory]
+    - ask: Other parts must hear of every new order and every move. How is a change sent on so that none is lost?
+      goal: Writes the change in the same transaction as the move and sends it on after the commit, marking it sent only afterwards, so a crash only delays a change and a change sent twice moves nothing.
+      figures: [diagram:changes, schema:pending, relay]
+    - ask: The warehouse reports back twice, and once late. What keeps the order's step right?
+      goal: Lets an order move only from its current step to an allowed next one, changing it only if it is still at the step and number the worker read, so two workers never both win; ignores a repeat or a late report, holds one that is ahead, and has a job ask about orders that wait too long.
+      figures: [diagram:steps, lifecycle:path, late, decide, schema:steps, stuck]
+    - ask: Money was taken and packing was refused. What happens, and in what order?
+      goal: Moves the order to cancelled first so the decision is stored, then undoes earlier steps last first, each carrying the order id as its key so a retry does it once, and hands the order to a person after the limit.
+      figures: [diagram:steps, undo-case, lifecycle:exits]
+    - ask: Staff search orders and edit tens of thousands. What do you protect?
+      goal: Says search is a copy fed from the stream that lags by seconds, and runs a bulk edit in batches under a share of capacity, each order through the same guarded move, so an order that changed meanwhile is skipped.
+      figures: [diagram:search, diagram:bulk, bulk]
+    - ask: Walk one order in, then through to packed, then one that has to be undone.
+      goal: Walks the three paths hop by hop, including a resend, a guarded move and a refund whose reply is lost and is asked for again.
+      figures: [diagram:steps, place, move, undo]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names a shard in a sale, a lagging stream or index and a slow outside service, with a signal for each.
+      figures: [diagram:data]
+  practiceVariants:
+    - change: Orders can be split into several shipments.
+      teaches: How one order owns several smaller sequences of steps, and when the order itself counts as delivered.
+    - change: A channel retries for ten days.
+      teaches: How memory of submissions grows with the retry horizon, and what to do when it cannot.
+    - change: Orders must be served from three regions.
+      teaches: Which region owns an order, and how a resend reaches its owner.

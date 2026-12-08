@@ -1,0 +1,32 @@
+class Solution {
+    public boolean canPartitionKSubsets(int[] nums, int k) {
+        int total = 0;
+        for (int x : nums) total += x;
+        if (total % k != 0) return false;
+        int target = total / k;
+        int n = nums.length;
+        // sums[m]: the total of the numbers picked by the subset m.
+        int[] sums = new int[1 << n];
+        for (int m = 1; m < (1 << n); m++) {
+            for (int i = 0; i < n; i++) {
+                if (((m >> i) & 1) == 1) {
+                    sums[m] = sums[m ^ (1 << i)] + nums[i];
+                    break;
+                }
+            }
+        }
+        // reachable[m]: the numbers in m can be lined up so that each group closes exactly at the target.
+        boolean[] reachable = new boolean[1 << n];
+        reachable[0] = true;
+        for (int m = 0; m < (1 << n); m++) {
+            if (!reachable[m]) continue;
+            int filled = sums[m] % target;
+            for (int i = 0; i < n; i++) {
+                if (((m >> i) & 1) == 0 && filled + nums[i] <= target) {
+                    reachable[m | (1 << i)] = true;
+                }
+            }
+        }
+        return reachable[(1 << n) - 1];
+    }
+}

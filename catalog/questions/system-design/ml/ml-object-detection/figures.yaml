@@ -1,0 +1,471 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen value for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  frame_ids: [f-7a31, f-7a32]
+  store_id: st-0412
+  camera_id: cam-07
+  captured_at: '2026-11-12 10:15'
+  model_version: v-31
+  candidate_model: v-32
+  failed_at: '2026-11-12 10:21'
+  new_context_version: cv-4
+  context_version: cv-3
+  images: ['img/st-0412/cam-07/f-7a31.jpg', 'img/st-0412/cam-07/f-7a32.jpg']
+  pick_prob: 0.0003
+  box_ids: [b-1, b-2, b-3]
+  box_coords: ['412 210 80 120', '96 300 60 170', '640 150 200 90']
+  annotator: a-12
+  raw_scores: [0.88, 0.74, 0.31]
+  overlap: 0.83
+  far_overlap: 0.12
+  cut_trolley: 0.4
+
+figures:
+- id: diagram
+  form: network
+  title: The whole detection system
+  reveal:
+  - {id: start, role: setup, label: one frame from a camera to the shelf app}
+  - {id: logs, role: answer, label: what the store device keeps for each frame}
+  - {id: labels, role: answer, label: choosing frames and drawing their labels}
+  - {id: learn, role: answer, label: training a model and sending it to stores}
+  network:
+    style: system
+    nodes:
+    - {id: camera, label: Camera, kind: client, note: takes shelf pictures}
+    - id: edge
+      label: Store device
+      kind: worker
+      lane: write
+      note: runs the model
+      hover: Samples a few frames a minute and runs the model inside the store
+      compartments:
+      - title: each frame it logs
+        lines:
+        - {text: 'frame id, store, camera, time', reveal: logs}
+        - {text: the exact image the model saw, reveal: logs}
+        - {text: raw boxes and every score, reveal: logs}
+        - {text: 'model and context versions', reveal: logs}
+    - {id: detector, label: Detector, kind: service, lane: read, note: finds the objects}
+    - {id: filter, label: Box filter, kind: service, lane: read, note: one box per object, hover: Merges overlapping boxes and applies a cut-off for each class}
+    - {id: api, label: Detection API, kind: edge, note: hands out boxes}
+    - {id: results, label: Result store, kind: database, note: latest boxes}
+    - {id: app, label: Shelf app, kind: client, note: alerts staff}
+    - {id: picker, label: Frame picker, kind: worker, lane: write, note: picks frames to label, hover: 'Mostly frames the model doubts, plus a random share whose chances are logged', reveal: labels}
+    - {id: labeling, label: Label queue, kind: queue, note: frames to be drawn, hover: A vendor draws boxes from a blank frame and a second person reviews a share, reveal: labels}
+    - id: examples
+      label: Training set
+      kind: storage
+      note: what the model learns
+      hover: Whole stores are kept out of it for testing
+      reveal: labels
+      compartments:
+      - title: each labeled frame
+        lines:
+        - {text: the image as the device saw it, reveal: labels}
+        - {text: 'how it was picked, and its chance', reveal: labels}
+        - {text: 'each drawn box: class and place', reveal: labels}
+        - {text: 'who drew it, and if it was checked', reveal: labels}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: makes a new model, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: models that passed, hover: A model reaches stores in stages after a shadow run, reveal: learn}
+    edges:
+    - {from: camera, to: edge, label: sends a frame}
+    - {from: edge, to: detector, label: hands it over resized}
+    - {from: detector, to: filter, label: proposes boxes}
+    - {from: filter, to: api, label: passes the kept boxes}
+    - {from: api, to: results, label: saves them}
+    - {from: app, to: api, label: asks for a camera}
+    - {from: edge, to: picker, label: sends up unsure frames, async: true, reveal: labels}
+    - {from: picker, to: labeling, label: chooses which to draw, reveal: labels}
+    - {from: labeling, to: examples, label: adds the drawn boxes, reveal: labels}
+    - {from: examples, to: trainer, label: trains on them, reveal: learn}
+    - {from: trainer, to: registry, label: stores one that passed, reveal: learn}
+    - {from: registry, to: edge, label: ships it to stores, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: One frame, from camera to app
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: camera, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: detector, of: diagram}
+    - {id: filter, of: diagram}
+    - {id: api, of: diagram}
+    - {id: app, of: diagram}
+    messages:
+    - {from: camera, to: edge, label: '{{given.frame_ids[0]}}', detail: 'Camera {{given.camera_id}} in store {{given.store_id}} takes frame {{given.frame_ids[0]}} at {{given.captured_at}}. A camera is sampled a few times a minute and the device receives one encoded frame.'}
+    - {from: edge, to: detector, label: resized, detail: 'The device resizes and normalises the frame exactly as in training and runs the detector, model {{given.model_version}}, which takes about {{model_ms}}.'}
+    - {from: detector, to: filter, label: raw boxes, detail: 'The detector returns many overlapping boxes, each with a class and a score, such as three trolley boxes at {{given.raw_scores[0]}}, {{given.raw_scores[1]}} and {{given.raw_scores[2]}}. These raw boxes are kept in the log.'}
+    - {from: filter, to: api, label: kept boxes, detail: 'The filter merges overlapping boxes of one class and drops those under their class cut-off, in about {{nms_ms}}. The kept boxes go to the API.'}
+    - {from: app, to: api, label: asks, detail: 'The shelf app asks for the boxes of camera {{given.camera_id}}. The API has already written each frame result to the result store.'}
+    - {from: api, to: app, label: boxes, reply: true, detail: 'The API answers with the labelled boxes and scores from the result store, where they landed within {{latency_budget}} of capture.'}
+
+- id: learn
+  form: sequence
+  title: Turning chosen frames into a new model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: edge, of: diagram}
+    - {id: picker, of: diagram}
+    - {id: labeling, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: edge, to: picker, label: two frames, async: true, detail: 'The device uploads {{given.frame_ids[0]}}, which the model doubted, and {{given.frame_ids[1]}}, a random pick with chance {{given.pick_prob}}, each with the exact image it saw and its raw boxes.'}
+    - {from: picker, to: labeling, label: to label, detail: 'The picker fills the monthly budget of {{labeled_frames_per_month}}: most by model doubt and a share at random, with the random chances logged.'}
+    - {from: labeling, to: examples, label: drawn boxes, detail: 'Annotator {{given.annotator}} at a vendor draws and names boxes from a blank frame, and a second person reviews a share. Finished frames join the training set.'}
+    - {from: examples, to: trainer, label: trains, detail: 'The trainer reads the newest labeled frames and keeps whole stores out of training for testing.'}
+    - {from: trainer, to: registry, label: '{{given.candidate_model}}', detail: 'It fine-tunes the detector, checks it on the held-out stores and stores it as {{given.candidate_model}} only if it passes.'}
+    - {from: registry, to: edge, label: ships it, detail: 'A model that passed runs in shadow on a few devices, then goes out to stores in stages.'}
+
+- id: load
+  form: chart
+  title: Frames made against frames sent up
+  caption: Frames the fleet produces in a day, and those devices upload
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Frames produced per day, value: '{{frames_per_day}}'}
+      - {label: Frames uploaded per day, value: '{{uploaded_per_day}}', tone: accent}
+
+- id: deadline
+  form: chart
+  title: One frame against its deadline
+  caption: Where the time goes between capture and the result store
+  reveal:
+  - {id: budget, role: answer}
+  chart:
+    x: {kind: number, label: ms after capture}
+    bands:
+    - id: frame
+      label: One frame
+      ends: half
+      spans:
+      - {id: detect, start: '{{given.zero}}', end: '{{edge_ms}}', label: Detector and clean-up}
+      - {id: rest, start: '{{edge_ms}}', end: '{{latency_budget}}', label: Network and the rest, tone: muted}
+
+- id: pipeline
+  form: network
+  title: From frame logs to labels and inputs
+  caption: How logged frames become labels, and what the model reads
+  reveal:
+  - {id: logs, role: setup, label: what the device logs}
+  - {id: labels, role: answer, label: frames chosen and labeled}
+  - {id: inputs, role: answer, label: inputs for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Frame log, kind: queue}
+    - {id: pick, label: Pick within the budget, kind: step, reveal: labels}
+    - {id: draw, label: Vendor draws boxes, kind: step, reveal: labels}
+    - {id: label, label: Labeled frames, kind: storage, reveal: labels}
+    - {id: prep, label: Same resize and normalise, kind: step, reveal: inputs}
+    - {id: meta, label: Camera metadata, kind: cache, reveal: inputs}
+    - {id: train, label: Training, kind: end, reveal: inputs}
+    edges:
+    - {from: log, to: pick}
+    - {from: pick, to: draw}
+    - {from: draw, to: label}
+    - {from: log, to: prep, label: image as served}
+    - {from: label, to: train}
+    - {from: prep, to: train}
+    - {from: meta, to: train, label: versions as served}
+
+- id: example
+  form: network
+  title: One labeled frame
+  caption: What one labeled frame and its boxes hold
+  reveal:
+  - {id: rows, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: frames
+      label: frames
+      note: One row per frame uploaded. The image is the exact encoding the device used.
+      compartments:
+      - title: columns
+        lines:
+        - {text: frame_id, sub: string, badge: pk, note: The frame}
+        - {text: store_id, sub: string, badge: index, note: Which store}
+        - {text: camera_id, sub: string, note: Which camera}
+        - {text: captured_at, sub: timestamp, note: When it was taken}
+        - {text: model_version, sub: string, note: The model that saw it}
+        - {text: image, sub: string, note: The encoded frame as the model saw it}
+        - {text: context_version, sub: string, note: Camera context and shelf reference the device read}
+        - {text: pick_source, sub: enum, note: Doubt or random}
+        - {text: pick_prob, sub: float, note: 'Chance of being picked, logged for random picks'}
+      - title: example rows
+        columns: [frame_id, store_id, camera_id, captured_at, model_version, image, context_version, pick_source, pick_prob]
+        lines:
+        - cells: ['{{given.frame_ids[0]}}', '{{given.store_id}}', '{{given.camera_id}}', '{{given.captured_at}}', '{{given.model_version}}', '{{given.images[0]}}', '{{given.context_version}}', doubt, n/a]
+        - cells: ['{{given.frame_ids[1]}}', '{{given.store_id}}', '{{given.camera_id}}', '{{given.captured_at}}', '{{given.model_version}}', '{{given.images[1]}}', '{{given.context_version}}', random, '{{given.pick_prob}}']
+    - id: boxes
+      label: boxes
+      note: The label columns. One row per object drawn by an annotator who started from a blank frame.
+      compartments:
+      - title: columns
+        lines:
+        - {text: frame_id, sub: string, badge: pk, note: The frame it is in}
+        - {text: box_id, sub: string, badge: pk, note: The drawn object}
+        - {text: class, sub: enum, note: Label for the class}
+        - {text: box, sub: 'list<int>', note: 'Label for where it is, as left, top, width, height'}
+        - {text: annotator, sub: string, note: Who drew it}
+        - {text: reviewed, sub: boolean, note: Whether a second person checked it}
+      - title: example rows
+        columns: [frame_id, box_id, class, box, annotator, reviewed]
+        lines:
+        - cells: ['{{given.frame_ids[0]}}', '{{given.box_ids[0]}}', trolley, '{{given.box_coords[0]}}', '{{given.annotator}}', 'true']
+        - cells: ['{{given.frame_ids[0]}}', '{{given.box_ids[1]}}', person, '{{given.box_coords[1]}}', '{{given.annotator}}', 'false']
+        - cells: ['{{given.frame_ids[0]}}', '{{given.box_ids[2]}}', bottle group, '{{given.box_coords[2]}}', '{{given.annotator}}', 'true']
+
+- id: labelcase
+  form: row
+  title: One shelf frame, labeled two ways
+  caption: One frame, and what each kind of label would record
+  reveal:
+  - {id: frame, role: example, label: what is in the frame}
+  - {id: scored, role: answer, label: what each label records}
+  row:
+    strips:
+    - label: What is in the frame
+      cells:
+      - {text: trolley}
+      - {text: person}
+      - {text: gap on the shelf}
+      - {text: box on the floor}
+    - label: Staff tap as the label
+      reveal: scored
+      cells:
+      - {text: 'no alert, no label', tone: muted}
+      - {text: 'no alert, no label', tone: muted}
+      - {text: tapped as right, tone: good}
+      - {text: tapped as wrong alert, tone: bad}
+    - label: Drawn boxes as the label
+      reveal: scored
+      cells:
+      - {text: boxed and named, tone: good}
+      - {text: boxed and named, tone: good}
+      - {text: boxed and named, tone: good}
+      - {text: boxed and named, tone: good}
+      then: A tap exists only where an alert was raised
+
+- id: funnel
+  form: network
+  title: From camera video to labeled frames
+  caption: How many frames survive each cut
+  reveal:
+  - {id: video, role: setup, label: the video and the labels}
+  - {id: cuts, role: answer, label: the cuts between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: video, label: 'Camera video: {{video_fps}} each', kind: state}
+    - {id: sampled, label: 'Sampling: {{frames_per_day}}', kind: step, reveal: cuts}
+    - {id: device, label: 'Detection: the model runs on every sampled frame', kind: step, reveal: cuts}
+    - {id: uploaded, label: 'Upload the uncertain ones: {{uploaded_per_day}}', kind: step, reveal: cuts}
+    - {id: labeled, label: 'Labeled: {{labeled_frames_per_month}} in a month', kind: end, tone: good, reveal: cuts}
+    edges:
+    - {from: video, to: sampled}
+    - {from: sampled, to: device}
+    - {from: device, to: uploaded}
+    - {from: uploaded, to: labeled}
+
+- id: place
+  form: chart
+  title: What one camera costs each month, by place
+  caption: Cloud GPUs against a store device, per camera
+  reveal:
+  - {id: cost, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Cloud GPUs, value: '{{cloud_cost_per_camera}}'}
+      - {label: Store device, value: '{{edge_cost_per_camera}}', tone: accent}
+
+- id: model
+  form: network
+  title: From a frame to raw boxes
+  caption: What the detector reads and what it returns
+  reveal:
+  - {id: inputs, role: setup, label: what the detector reads}
+  - {id: model, role: answer, label: how it makes boxes}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: image, label: 'Frame, resized and normalised', kind: state}
+    - {id: context, label: 'Camera context: height, angle, time of day', kind: state}
+    - {id: reference, label: Empty-shelf reference image, kind: state}
+    - {id: backbone, label: 'Pretrained backbone, fine-tuned', kind: step, reveal: model}
+    - {id: heads, label: Box and class heads, kind: step, reveal: model}
+    - {id: raw, label: Raw boxes with scores, kind: end, reveal: model}
+    edges:
+    - {from: image, to: backbone}
+    - {from: context, to: backbone}
+    - {from: reference, to: backbone}
+    - {from: backbone, to: heads}
+    - {from: heads, to: raw}
+
+- id: boxes
+  form: row
+  title: Overlapping boxes on one trolley
+  caption: Three raw boxes near one object, and what the filter does with them
+  reveal:
+  - {id: raw, role: example, label: raw boxes and their scores}
+  - {id: kept, role: answer, label: what the filter keeps}
+  row:
+    strips:
+    - label: Raw boxes
+      cells:
+      - {text: 'trolley, score {{given.raw_scores[0]}}'}
+      - {text: 'trolley, score {{given.raw_scores[1]}}'}
+      - {text: 'trolley, score {{given.raw_scores[2]}}'}
+    - label: Overlap with the best box
+      reveal: kept
+      cells:
+      - {text: itself}
+      - {text: 'overlaps by {{given.overlap}}'}
+      - {text: 'overlaps by {{given.far_overlap}}'}
+    - label: Verdict
+      reveal: kept
+      cells:
+      - {text: kept, tone: good}
+      - {text: dropped as a copy, tone: bad}
+      - {text: 'dropped under the cut-off {{given.cut_trolley}}', tone: bad}
+      then: Each class has its own cut-off, set from the false-alert budget
+
+- id: shift
+  form: row
+  title: A familiar store and a newly opened one
+  caption: Two stores seen by the same model
+  reveal:
+  - {id: stores, role: example, label: two stores}
+  - {id: watch, role: answer, label: what monitoring compares}
+  row:
+    strips:
+    - label: Familiar store
+      cells:
+      - {text: bright aisles}
+      - {text: usual packaging}
+      - {text: cameras at the usual height}
+    - label: New store
+      cells:
+      - {text: dim aisles}
+      - {text: new packaging}
+      - {text: cameras at an angle}
+    - label: What changes first
+      reveal: watch
+      cells:
+      - {text: boxes per frame}
+      - {text: confidence histogram}
+      - {text: rare-class misses}
+      then: Seen before any new label arrives
+
+- id: experiment
+  form: row
+  title: A candidate group of stores and the rest
+  caption: Two groups of stores under test, and the checks before wider release
+  reveal:
+  - {id: groups, role: example, label: the two groups of stores}
+  - {id: checks, role: answer, label: the checks on the candidate}
+  row:
+    strips:
+    - label: Candidate group
+      cells:
+      - {text: '{{experiment_stores}}', reveal: checks}
+      - {text: candidate model}
+      - {text: 'run {{experiment_days}}', reveal: checks}
+    - label: Other stores
+      cells:
+      - {text: the rest of the chain}
+      - {text: current model}
+      - {text: same weeks}
+    - label: Checks on the candidate
+      reveal: checks
+      cells:
+      - {text: alerts staff confirm}
+      - {text: missed gaps in random audits}
+      - {text: 'false alerts under {{alert_budget}}'}
+      - {text: device latency}
+      then: Every guardrail must hold for the candidate to spread
+
+- id: device-down
+  form: sequence
+  title: A store device stops working
+  reveal:
+  - {id: down, role: answer, label: the store goes blind}
+  - {id: cover, role: answer, label: what covers it until a spare arrives}
+  sequence:
+    actors:
+    - {id: camera, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: cloud, label: Cloud copy, kind: service}
+    - {id: api, of: diagram}
+    - {id: app, of: diagram}
+    messages:
+    - {from: camera, to: edge, label: frame, lost: true, detail: 'At {{given.failed_at}} the device in store {{given.store_id}} has died, so no new boxes are made for any of its cameras.'}
+    - {from: app, to: api, label: asks, detail: 'The shelf app keeps asking for camera {{given.camera_id}} as usual.'}
+    - {from: api, to: app, label: old boxes, reply: true, detail: 'The API answers with the last result, from {{given.captured_at}}. The app shows its age, never old boxes passed off as new, so staff know the store is not being watched.'}
+    - {from: camera, to: cloud, label: frames, reveal: cover, detail: 'A spare device is sent. Meanwhile the frames of this one store go to the cloud copy, as long as the store link holds; one store is a small share of one GPU.'}
+    - {from: cloud, to: api, label: boxes, reveal: cover, detail: 'The cloud copy of the served model scores the frames of this one store, and its kept boxes go to the API.'}
+    - {from: api, to: app, label: fresh boxes, reply: true, reveal: cover, detail: 'Fresh boxes return; the spare device takes over when it is installed.'}
+
+- id: bad-release
+  form: sequence
+  title: A new model that makes devices crash
+  reveal:
+  - {id: crash, role: answer, label: the first stage of devices fails}
+  - {id: back, role: answer, label: the ramp stops and the last model returns}
+  sequence:
+    actors:
+    - {id: registry, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: detector, of: diagram}
+    messages:
+    - {from: registry, to: edge, label: 'ships {{given.candidate_model}}', detail: 'The new model goes to the first few devices only, after passing its offline gates and shadow run.'}
+    - {from: edge, to: detector, label: loads it, detail: 'The detector crashes on the new model.'}
+    - {from: edge, label: compares with the empty shelf, reveal: back, detail: 'Until a model runs again, the device falls back to the reference comparison: it flags regions that differ from the empty-shelf picture, with no classes, so the app still sees gaps and clutter.'}
+    - {from: registry, label: stops the ramp, reveal: back, detail: 'The crashes pause the ramp, so no other store gets {{given.candidate_model}}.'}
+    - {from: registry, to: edge, label: 'back to {{given.model_version}}', reveal: back, detail: 'The failed devices get the last model back, and normal boxes return.'}
+
+- id: camera-moved
+  form: sequence
+  title: A camera is knocked out of place
+  reveal:
+  - {id: knocked, role: answer, label: what a moved camera looks like}
+  - {id: fix, role: answer, label: what is done about it}
+  sequence:
+    actors:
+    - {id: camera, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: picker, of: diagram}
+    messages:
+    - {from: camera, to: edge, label: wrong view, detail: 'Camera {{given.camera_id}} has been knocked and no longer looks at its shelf.'}
+    - {from: edge, label: almost no boxes, detail: 'Boxes per frame for this one camera fall suddenly, while the other cameras of the store look normal. The monitoring of boxes per frame sees the fall.'}
+    - {from: edge, label: 'flags {{given.camera_id}}', reveal: fix, detail: 'The camera is flagged for staff to put back.'}
+    - {from: picker, label: 'skips {{given.camera_id}}', reveal: fix, detail: 'Its frames are dropped from picking, so labels are not spent on a wrong view.'}
+    - {from: camera, to: edge, label: 'back, under {{given.new_context_version}}', reveal: fix, detail: 'Once it is put back, its camera context and empty-shelf reference are refreshed as {{given.new_context_version}}, and picking starts again.'}

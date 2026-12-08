@@ -1,0 +1,7 @@
+def count_key_changes(s: str) -> int:
+    # Wrong on purpose: a capital and a small letter count as two different keys.
+    changes = 0
+    for i in range(1, len(s)):
+        if s[i] != s[i - 1]:
+            changes += 1
+    return changes

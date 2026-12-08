@@ -1,0 +1,319 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do the items have names, or kinds of their own?
+    answer: No. A slot has a price and a count, and what the item is changes no rule.
+  - question: Do we drive the keypad, the display or the motor that drops the item?
+    answer: No. The machine only decides whether a sale goes through and how much change comes out.
+  - question: Is staff access checked before a restock?
+    answer: No. Any restock call is trusted. Logins and keys are out of scope.
+  - question: Is there a limit on how many items a slot holds, or how many coins the machine holds?
+    answer: No limit on either.
+  - question: Can an item jam, so the customer pays and gets nothing?
+    answer: No. A sale that goes through always hands the item over.
+  - question: How many slots can there be?
+    answer: A few dozen at most. Finding a slot by its number is all that is needed.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what breaks if staff and a customer use the machine at once, but don't build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the VendingMachine class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: VendingMachine
+    responsibility: The front door the tests call. It passes each call on, turns a refused sale into -1, and holds no rule of its own.
+  - class: Shelf
+    responsibility: The numbered slots, and the one place an item leaves the machine. It checks the slot, asks a way of paying whether it covers the price, and only then takes the item and the money.
+  - class: Slot
+    responsibility: One numbered slot with its price and how many items are left. It takes a restock and gives up one item.
+  - class: Payment
+    responsibility: The two questions any way of paying answers, whether it covers a price and paying it, so the sale never learns how it was paid. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: CoinPayment
+    responsibility: The coins put in for the sale in progress. It says whether they cover a price with change the box can make, hands them back on cancel, and on a sale moves them into the box and pays the change.
+  - class: CoinBox
+    responsibility: The coins the machine holds and the largest coin first rule, as a plan worked out in full before any coin moves, so a refused sale leaves the box as it was.
+  - class: CardPayment
+    responsibility: Pays a price from one card's balance. It is made fresh for each card sale and moves no coin.
+  - class: Cards
+    responsibility: Every card's balance by name. It tops a card up, says what it holds and charges it.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: VendingMachine keeps lists of prices and counts, a credit total and a map of coins, and buy does every check and every change inline.
+    keyInsight: It passes the simple sales, which is why people stop here. The slot checks, the credit and the change rule tangle in one method, and a sale that fails late has to undo what it already did.
+    commonMistakes:
+      - The credit kept as a total only, so the plan for change can't count the coins just put in.
+      - Coins taken out for change before anyone knows the change can be finished.
+  - id: states-and-products
+    name: A class for every state and every product
+    idea: Idle, has-money and sold-out states as classes, with Chips and Candy below a Product class, drawn before the money rules are known.
+    keyInsight: Many boxes, but the rule behind most refusals, whether the change can be paid from the coins held, has no home and is copied into each state.
+    commonMistakes:
+      - Product subclasses that differ only by a price.
+      - A refused sale that moves the machine to a state that forgets the credit.
+  - id: split-the-money
+    name: The sale, the credit and the coins held as separate parts
+    strong: true
+    idea: >-
+      A shelf owns the slots and is the one place an item leaves. It is handed a way of paying and asks it two questions:
+      does this cover the price, and take it. The coins put in for the sale in progress are one way of paying, kept apart
+      from the coin box until a sale goes through. The box plans the whole of the change, largest coin first and counting the
+      coins just paid, before any coin moves.
+    keyInsight: >-
+      A refused sale must change nothing, so every check runs before every change, and the change is a plan that moves no coin
+      until the sale is sure. Keep the credit apart from the box and give paying its own small part, and a new way to pay never
+      touches the sale.
+    commonMistakes:
+      - The plan made from the box alone, refusing a sale the customer's own coins could change.
+      - One loop to check the change and another to pay it, which drift apart.
+
+wrongApproaches:
+  - id: product-hierarchy
+    idea: Model each kind of snack as a subclass of Product.
+    whyWrong: The subclasses have no behaviour of their own. A price and a count already say everything a sale needs, and the slot still has to read them.
+    counterexample: A new kind of product arrives, sold from a slot at its own price. Its subclass adds nothing the slot doesn't already say.
+    probe: What does one of your product subclasses do that another doesn't?
+    figures: [classes:base]
+  - id: state-classes
+    idea: A class for each state of the machine, such as idle, has money and sold out, each handling every call.
+    whyWrong: The only thing that lasts between calls is the credit, and sold out is a slot's count. A class per state copies the slot check and the change rule into each one.
+    counterexample: A customer puts in a dollar, the sale is refused because no change can be made, and they put in a quarter and try again. Follow that through your state classes and count how many check the slot.
+    probe: Which of your states knows how change is worked out?
+    figures: [credit]
+  - id: pay-then-check
+    idea: Take the change out of the coins held one value at a time, and stop when it can't finish.
+    whyWrong: By the time it fails, coins have already left, so a refused sale has changed the machine.
+    counterexample: The machine holds one quarter and three dimes, and a customer pays a dollar for a 70 cent item. Largest first takes the quarter and then finds no nickel. What does your machine hold after the refusal?
+    probe: After a sale is refused, what has changed in the coins your machine holds?
+    figures: [change-plan]
+  - id: change-from-held-coins-only
+    idea: Plan the change only from the coins the machine held before the sale.
+    whyWrong: The coins of the sale join the machine's coins before change is paid, so a customer's own coin can be their change.
+    counterexample: The machine holds no coins and a customer puts in four quarters for a 75 cent item. One of their own quarters can be the change. Does your machine sell?
+    probe: Which coins are allowed to pay the change?
+    figures: [coins-move, sale]
+  - id: credit-in-the-box
+    idea: Put every coin into the machine's own coins the moment it is inserted.
+    whyWrong: Until a sale goes through the coins are the customer's. The machine's count is wrong while a sale is open, and cancel has to pull coins back out.
+    counterexample: A customer puts in a quarter and walks away without buying. How many quarters does the machine hold, and whose are they?
+    probe: At what moment does a customer's coin become the machine's?
+    figures: [coins-move, credit]
+  - id: branches-on-how-paid
+    idea: Let buy branch on how the customer pays.
+    whyWrong: Every new way to pay edits the sale, and the change rule gets tangled with the slot checks.
+    counterexample: A second way to pay arrives that has no coins and gives no change. Count the lines in your buy that assume coins.
+    probe: If a new way of paying came tomorrow, which methods would you open?
+    figures: [card-sale, classes:cards]
+  - id: float-money
+    idea: Keep money as decimal dollars in floats.
+    whyWrong: Floats round, and change a cent out fails.
+    counterexample: A 65 cent item paid with a dollar must give back exactly 35, as a quarter and a dime.
+    probe: What does your machine give back for 65 cents paid with a dollar, coin by coin?
+    figures: [change-plan:box]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: What does the machine have to remember between one call and the next?
+    when: They are writing one class that does everything, or drawing states before the money rules are known.
+  - level: 2
+    text: Which single method lets an item leave the machine? Try putting every check there, before any change.
+    when: Checks are spread over several methods, or a refused sale changes something.
+  - level: 3
+    text: Keep the coins the customer has put in apart from the coins the machine holds. When does a coin move from one to the other?
+    when: Coins join the machine's own coins as soon as they are inserted, or cancel is hard to write.
+  - level: 4
+    text: Work out the change as how many of each coin, without moving any, and use that same answer both to check and to pay.
+    when: Change is paid coin by coin and a failure leaves coins out, or the check and the payment use two loops.
+  - level: 5
+    text: The sale needs two answers from the money, whether it covers this price and paying it. Give those two questions a small object of their own, and the sale never asks how it was paid.
+    when: The sale reads the coins directly, so a second way of paying would mean editing it.
+
+deepDives:
+  - question: A sale is refused because the change can't be paid. Walk me through what has changed when buy returns.
+    goodAnswer: Nothing. The slot check and the change plan both run before anything moves, so the slot keeps its item, the coin box keeps its coins, and the credit is still the customer's for another coin or a cancel.
+    stage: sales
+    push: >-
+      The customer puts in one more coin and tries again. Which coins can the change come from now, and does the plan change?
+    figures: [change-plan, credit]
+  - question: Where does the largest coin first rule live, and how many places would change if the rule changed?
+    goodAnswer: In one method of the coin box that returns a plan without moving coins. Both the check and the payment call it, so changing the rule changes that method only, and the two can't disagree.
+    stage: sales
+    push: >-
+      The check and the payment both ask for the plan. What could go wrong if the payment worked out its own change instead?
+    figures: [change-plan, sale]
+  - question: Staff restock a slot while a customer is halfway through paying for it. What could go wrong, and where would the lock go?
+    goodAnswer: The price could change between the change check and the payment, so change is paid for a price that was never planned. One lock for the machine, taken in every method of the class the tests call, makes the checks and the changes one step; nothing behind it needs its own lock.
+    stage: sales
+    push: >-
+      Your lock is held for the whole sale. If paying out change took a second, what would every other caller see meanwhile?
+    figures: [sale]
+  - question: Do the coins of a sale in progress show when staff count the coin box? What in your design makes that true?
+    goodAnswer: No. They stay in the credit until a sale goes through and join the box only then, so the count reads the box alone and needs no special case.
+    stage: coins
+    push: >-
+      Staff add coins while a customer's credit is open. Can that customer's change come from the new coins, and should it?
+    figures: [coins-move, classes:coins]
+  - question: How would you test the change rule without a slot or a sale?
+    goodAnswer: Make a coin box, put coins in, and ask it for a plan for an amount. That works because the box knows nothing about slots or prices.
+    stage: coins
+    push: >-
+      Which amounts would you put to the box first, coin by coin, to be sure the rule you wrote is largest coin first?
+    figures: [change-plan]
+  - question: What did cards change in your code, and what did they leave alone?
+    goodAnswer: A new way of paying that answers the same two questions, the balances behind it, and two calls on the outer class. The sale, the slots, the credit and the coin box didn't change, and a card sale never touches the coins.
+    stage: cards
+    push: >-
+      A customer has a quarter in the credit and then pays the other way. What happens to the quarter, and which call gives it back?
+    figures: [card-sale, classes:cards]
+  - question: Two machines share one card's balance on a server and sell on it at once. What breaks?
+    goodAnswer: Both can check the balance, see enough, and both charge it, leaving it below zero. The check and the charge must be one step where the balance lives, under its lock or a compare-and-set, and then the sale should charge before handing the item over, because the charge can now fail.
+    stage: cards
+    push: >-
+      You now charge before handing the item over. If the charge succeeds and the sale then fails, what do you owe, and where is that recorded?
+    figures: [card-sale]
+
+followUps:
+  - question: Change should now use the fewest coins possible, even where largest coin first gets stuck. Where does that go?
+    goodAnswer: >-
+      In the coin box's plan only. The check and the payment both call it, so they stay in step. With four coin values a small
+      search over how many of each larger coin to take is enough, with a stated rule for ties, such as more large coins first.
+    twist: fewest-coins
+    figures: [change-plan]
+  - question: Hot drinks are made to order, so a slot never runs out, but each needs water and a cup from a shared supply. What changes?
+    goodAnswer: A slot asks what it holds whether one can be sold, instead of reading a count; a drink checks the shared supplies. The sale keeps its order, every check first, then the item and the money.
+    twist: hot-drinks
+    figures: [sale]
+  - question: The machine should show exact change only when it might not be able to give change. How would you work that out?
+    goodAnswer: A read-only question to the coin box, for each price on sale and each change a customer could be owed, asked without the customer's coins so it errs towards showing the sign. No new state, and nothing in the sale moves.
+    twist: exact-change
+    figures: [change-plan:box]
+  - question: Staff want a report of how many items each slot sold and how much money came in. Where is that kept?
+    goodAnswer: One record written at the one place a sale completes, so no way of paying can skip it. Each way of paying says its name so card and coin money are told apart, and the report is sorted by slot number.
+    twist: sales-report
+    figures: [sale, card-sale]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A sale refused for change that leaves the credit and the coins alone, change paid from an earlier customer's coins, and largest first failing where another mix would work. Each guards a rule that is easy to break silently.
+    figures: [change-plan, coins-move]
+
+rubric:
+  - dimension: modelling
+    strong: Finds the slots, the credit, the coins held and a way of paying as parts with one job each, keeps products as a price and a count, and keeps the credit apart from the coins held.
+    weak: A Product hierarchy and a class per state, or one class that does everything.
+  - dimension: extensibility
+    strong: Paying is one replaceable part, so a new way to pay is a new class, and a new change rule is one method; they can say which classes stay untouched.
+    weak: Each new way to pay or change rule edits buy, the change loop and the state classes together.
+  - dimension: correctness
+    strong: Refused sales change nothing and keep the credit, the change counts the coins just paid, largest first is followed even when it refuses, and the tests pass stage by stage.
+    weak: Coins out after a refused sale, credit cleared on refusal, or change planned from the wrong coins.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, one plan used by both the check and the payment, and -1 only at the outer class.
+    weak: Long methods with copied change loops, -1 passed between inner classes, names that don't say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the change cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks about change and refusals first, says what each class won't do, and names what is left out.
+    weak: Codes in silence, or spends the opening on states and buttons while the sale is unbuilt.
+
+# The pattern's name, the reference's held-back classes, and the later stages' and twists' words.
+neverReveal:
+  - strategy
+  - card
+  - prepaid
+  - top up
+  - load coins
+  - loading coins
+  - fewest
+  - hot drink
+  - exact change
+  - sales report
+  - CoinPayment
+  - CardPayment
+  - Shelf
+safeWords:
+  - {for: "strategy", say: "a way of paying as its own part"}
+  - {for: "card", say: "another way to pay"}
+  - {for: "prepaid", say: "paid for in advance"}
+  - {for: "top up", say: "adding to a balance"}
+  - {for: "load coins", say: "putting coins in for change"}
+  - {for: "loading coins", say: "putting coins in for change"}
+  - {for: "fewest", say: "a better mix of coins"}
+  - {for: "hot drink", say: "an item made to order"}
+  - {for: "exact change", say: "a sign about change"}
+  - {for: "sales report", say: "a record of what was sold"}
+  - {for: "CoinPayment", say: "paying with coins"}
+  - {for: "CardPayment", say: "the other way of paying"}
+  - {for: "Shelf", say: "the part that sells from the slots"}
+
+interviewerNotes: >-
+  The marks are in two places: whether a refused sale changes nothing, which needs the change planned before any coin moves,
+  and whether the credit is kept apart from the coins the machine holds. Most candidates start by drawing states; let them,
+  then ask which state knows how change is made, and move on. The largest coin first refusal surprises people: if they want
+  a smarter rule, point them back to the requirement, because that is a twist. Save ten minutes for twists: cards show
+  whether paying was split out, and fewest coins shows whether the change rule lives in one method. In an implementation
+  round, keep to the stage that is open: don't hint at loading coins or cards early, and when a stage's tests pass, give
+  the next stage in a sentence or two. A candidate who asks for a demo is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what must never happen: a customer pays, the machine can't finish, and something has already moved. So every
+    check comes before every change, and the change is worked out as a plan before a single coin leaves. The second idea is
+    about ownership: the coins put in are the customer's until the sale goes through, so they sit apart from the machine's
+    coins, and cancel just hands them back. The plan may still count them, because they join the machine's coins the moment
+    the sale is sure. Last, the sale only needs two answers from the money, whether it covers the price and paying it, so
+    paying can be its own small part.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Checking everything before changing anything, so a failure needs no undo
+    - Whole-number division and remainders
+  analogies:
+    - A shop assistant counts out your change on the counter before handing over the item. If they come up short, nothing has left the till.
+    - Your coins sit on the counter until you agree to buy. Change your mind and you sweep them back; they never went in the till.
+  lesson:
+    - ask: >-
+        A customer puts in a dollar for an item. Follow that one sale through the classes.
+      goal: >-
+        Checks the slot and plans the change before anything moves, then takes the item, adds the coins to the box and pays out the change.
+      figures: [sale]
+    - ask: >-
+        Open the slot and the shelf. What does a slot keep, and who decides the sale can go ahead?
+      goal: >-
+        Keeps the number, the price and a count in the slot, and has the shelf ask the paying part whether it can pay before anything moves, then take one and ask it to pay.
+      figures: [sale]
+    - ask: >-
+        Open the paying part for coins. What can the credit be, and what does each call do to it?
+      goal: >-
+        Says it is empty or holds coins, a refused buy leaves it as it was, and a sale or a cancel empties it.
+      figures: [credit]
+    - ask: >-
+        Where is each coin before that sale, and where is it after?
+      goal: >-
+        Says the dollar is the customer's until the sale goes through, then joins the box, so the change may come from it.
+      figures: [coins-move]
+    - ask: >-
+        Open the coin box. It holds a quarter and three dimes, and a little more than a quarter is owed. What does largest coin first do?
+      goal: >-
+        Walks the coin values largest first, finds it cannot finish, refuses the sale with nothing moved, and names the mix the rule never tries.
+      figures: [change-plan]
+    - ask: >-
+        Staff can now put coins in for change. What did that change on the map, and what do they see if they count the box while a sale is open?
+      goal: >-
+        Adds coins only to the box and counts the box alone, so a sale's coins show only once the sale goes through.
+      figures: [classes:coins]
+    - ask: >-
+        A second way of paying arrives that has no coins and gives no change. What did that change on the map?
+      goal: >-
+        Adds one new way of paying that answers the same two questions as coins do, and says the sale, the slots, the credit and the coin box stay as they are.
+      figures: [classes:cards, card-sale]
+  practiceVariants:
+    - change: Change should use the fewest coins possible.
+      teaches: Replacing one method behind a check and a payment that both call it.
+    - change: Some items are made to order from shared supplies.
+      teaches: Asking a slot whether it can sell instead of reading its count.
+    - change: Staff want a report of sales by slot.
+      teaches: Writing one record at the one place a sale completes.

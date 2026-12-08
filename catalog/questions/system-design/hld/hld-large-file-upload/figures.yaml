@@ -1,0 +1,473 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  sid: u-4410
+  file_id: f-9021
+  file_name: clip.mov
+  part_nos: [1, 2, 3]
+  checks: ['9c1e…a7', '4b20…e3', 'd7f5…18', '4b21…e3']
+  whole_check: 'e8a2…0b'
+  lapsed_sid: u-3187
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one upload from client to storage}
+  - {id: data, role: answer, label: what is remembered about each upload}
+  - {id: direct, role: answer, label: bytes going straight to storage}
+  - {id: finish, role: answer, label: proving and announcing the finished file}
+  - {id: cleanup, role: answer, label: freeing abandoned uploads}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Client, kind: client, layer: 0, note: sends a file, hover: 'A laptop or phone on a slow link'}
+    - {id: lb, label: Load balancer, kind: edge, layer: 1, note: spreads the calls}
+    - {id: api, label: Upload API, kind: service, lane: write, layer: 2, note: 'starts, ends uploads', hover: 'Keeps no state of its own, so many copies run and any one can answer'}
+    - {id: sweeper, label: Cleanup sweeper, kind: worker, lane: write, layer: 2, reveal: cleanup, note: clears given-up uploads, hover: 'Finds uploads whose time has run out and frees their parts'}
+    - {id: store, label: Object store, kind: storage, layer: 3, note: holds the bytes, hover: 'Checks each part as it is written, so a damaged part never lands'}
+    - {id: events, label: Storage events, kind: queue, layer: 4, reveal: finish, note: news of joined files, hover: 'The finish call returns without waiting for the checks'}
+    - {id: finalizer, label: Finalizer, kind: worker, lane: write, layer: 5, reveal: finish, note: proves files whole, hover: 'Checks the joined file against the record and writes the catalog once'}
+    - id: sessions
+      label: Session store
+      kind: database
+      layer: 6
+      reveal: data
+      note: what each upload has
+      hover: 'Durable, so a restarted server or a returning client finds every part already stored'
+      compartments:
+      - title: each upload
+        lines:
+        - {text: 'id → size, part size', reveal: data}
+        - {text: 'state: uploading, finishing, done', reveal: finish}
+        - {text: 'keep until', reveal: cleanup}
+      - title: each part
+        lines:
+        - {text: 'number → its check', reveal: data}
+        - {text: sent or stored, reveal: data}
+    - {id: catalog, label: File catalog, kind: database, layer: 6, reveal: finish, note: every finished file, hover: 'One row for each upload, so a repeated finish finds the same file'}
+    edges:
+    - {from: client, to: lb, label: asks to start and finish}
+    - {from: lb, to: api, label: passes calls on}
+    - {from: api, to: sessions, label: records each part, reveal: data}
+    - {from: api, to: store, label: opens and joins the file}
+    - {from: client, to: store, label: sends the parts itself, reveal: direct}
+    - {from: store, to: events, label: says the file is joined, async: true, reveal: finish}
+    - {from: events, to: finalizer, label: hands it on, async: true, reveal: finish}
+    - {from: finalizer, to: sessions, label: marks it done, reveal: finish}
+    - {from: finalizer, to: catalog, label: writes the file once, reveal: finish}
+    - {from: sweeper, to: sessions, label: finds lapsed uploads, reveal: cleanup}
+    - {from: sweeper, to: store, label: frees their parts, reveal: cleanup}
+
+- id: load
+  form: chart
+  title: Bytes arriving each second
+  reveal:
+  - {id: arrive, role: answer, label: uploads arriving}
+  - {id: check, role: answer, label: the background re-read}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Average ingest, value: '{{ingest_bps}}', tone: accent}
+      - {label: Ingest at peak, value: '{{peak_ingest_bps}}', tone: bad}
+      - {label: Re-read by the background check, value: '{{scrub_bps}}', reveal: check}
+
+- id: servers
+  form: chart
+  title: Servers for the bytes against servers for the calls
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: If servers carried every byte, value: '{{proxy_servers}}', tone: bad}
+      - {label: For the control calls, value: '{{api_servers}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'Uploads, their parts and finished files, with example rows'
+  reveal:
+  - {id: uploads, role: answer, label: one row for every upload}
+  - {id: parts, role: answer, label: one row for every part}
+  - {id: files, role: answer, label: the finished files}
+  - {id: lease, role: answer, label: when an upload is given up}
+  network:
+    style: tables
+    nodes:
+    - id: uploads
+      label: uploads
+      note: 'One row for each upload. A small record, read by id only.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: upload_id, sub: text, badge: pk, note: 'Made when the upload starts'}
+        - {text: client_key, sub: text, badge: unique, note: 'Made by the client, so a retried start finds this row'}
+        - {text: name, sub: text, note: 'The file name the client gave'}
+        - {text: size, sub: bytes, note: 'The whole file, fixed at the start'}
+        - {text: part_size, sub: bytes, note: 'Fixed for the whole upload, so a part always covers the same bytes'}
+        - {text: state, sub: text, note: 'uploading, finishing, done or gone'}
+        - {text: lease_until, sub: time, note: 'Pushed forward by every part', reveal: lease}
+      - title: example rows
+        columns: [upload_id, name, size, part_size, state]
+        lines:
+        - cells: ['{{given.sid}}', '{{given.file_name}}', '{{avg_file_mb}}', '{{part_mb}}', uploading]
+    - id: parts
+      label: parts
+      note: 'One row for each part the service has been told about.'
+      reveal: parts
+      compartments:
+      - title: columns
+        lines:
+        - {text: upload_id, sub: text, badge: fk, ref: uploads.upload_id, note: 'The upload it belongs to'}
+        - {text: part_no, sub: int, badge: pk, note: 'Where in the file it goes'}
+        - {text: size, sub: bytes, note: 'What storage reported'}
+        - {text: check, sub: text, note: 'The check of this part, verified on write'}
+        - {text: state, sub: text, note: 'sent or stored'}
+      - title: example rows
+        columns: [part_no, size, check, state]
+        lines:
+        - cells: ['{{given.part_nos[0]}}', '{{part_mb}}', '{{given.checks[0]}}', stored]
+        - cells: ['{{given.part_nos[1]}}', '{{part_mb}}', '{{given.checks[1]}}', stored]
+        - cells: ['{{given.part_nos[2]}}', '{{part_mb}}', '{{given.checks[2]}}', sent]
+    - id: files
+      label: files
+      note: 'Written once, when the checks pass. Never changed after.'
+      reveal: files
+      compartments:
+      - title: columns
+        lines:
+        - {text: file_id, sub: text, badge: pk, note: 'What the client gets back'}
+        - {text: upload_id, sub: text, badge: unique, ref: uploads.upload_id, note: 'One file for each upload, so a repeated finish finds it'}
+        - {text: name, sub: text, note: 'The file name'}
+        - {text: size, sub: bytes, note: 'The size of the whole file'}
+        - {text: whole_check, sub: text, note: 'One check over all the part checks'}
+      - title: example rows
+        columns: [file_id, upload_id, name, size, whole_check]
+        lines:
+        - cells: ['{{given.file_id}}', '{{given.sid}}', '{{given.file_name}}', '{{avg_file_mb}}', '{{given.whole_check}}']
+
+- id: upload
+  form: sequence
+  title: Sending a file in parts
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: api, of: diagram}
+    - {id: sessions, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: client, to: lb, label: 'start {{given.file_name}}', detail: 'The client says the file name, its size and the part size it wants.'}
+    - {from: lb, to: api, label: pass on, detail: 'The load balancer sends it to any API server.'}
+    - {from: api, to: store, label: open it, detail: 'The API asks storage to open a multipart upload for this file.'}
+    - {from: api, to: sessions, label: record it, detail: 'It writes the record of this upload, with its state and its lease.'}
+    - {from: api, to: lb, label: '{{given.sid}}', reply: true, detail: 'It returns the upload id and signed addresses for the parts.'}
+    - {from: lb, to: client, label: '{{given.sid}}', reply: true, detail: 'The client now knows where to send each part.'}
+    - {from: client, to: store, label: 'part {{given.part_nos[0]}}', detail: 'The client sends part one straight to storage, with the check of that part in a header. The API never sees these bytes.'}
+    - {from: store, to: client, label: stored, reply: true, detail: 'Storage re-computes the check on write. A mismatch is refused and the client sends the part again.'}
+    - {from: client, to: lb, label: part done, detail: 'The client tells the API the part is stored, with its check.'}
+    - {from: lb, to: api, label: pass on, detail: 'The load balancer passes it on.'}
+    - {from: api, to: sessions, label: record the part, detail: 'The API adds the part to the record and pushes the lease forward.'}
+
+- id: resume
+  form: sequence
+  title: Picking an upload up after a drop
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: api, of: diagram}
+    - {id: sessions, of: diagram}
+    - {id: store, of: diagram}
+    frames:
+    - {id: when-lists-differ, label: when the two lists differ}
+    messages:
+    - {from: client, to: lb, label: 'what of {{given.sid}}?', detail: 'After a drop or a restart, the client asks what the service already has for its upload id.'}
+    - {from: lb, to: api, label: pass on, detail: 'Any API server can answer, since none keeps state.'}
+    - {from: api, to: sessions, label: read the record, detail: 'The API reads the parts the record lists.'}
+    - {from: api, to: store, label: list the parts, detail: 'It also asks storage which parts it really holds.'}
+    - {from: store, to: api, label: the parts, reply: true, detail: 'Storage answers from what it has stored.'}
+    - {from: api, to: sessions, label: repair, frame: when-lists-differ, detail: 'If storage holds a part the record lacks, the record is corrected. Storage is trusted.'}
+    - {from: api, to: lb, label: 'parts {{given.part_nos[0]}}, {{given.part_nos[1]}}', reply: true, detail: 'The API returns the part numbers held, with fresh signed addresses for the rest.'}
+    - {from: lb, to: client, label: 'parts {{given.part_nos[0]}}, {{given.part_nos[1]}}', reply: true, detail: 'The client works out which parts are missing.'}
+    - {from: client, to: store, label: 'missing part {{given.part_nos[2]}}', detail: 'It sends only the missing parts, straight to storage.'}
+
+- id: finish
+  form: sequence
+  title: Asking for the file to be finished
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: api, of: diagram}
+    - {id: sessions, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: client, to: lb, label: 'complete {{given.sid}}', detail: 'The client sends the ordered part numbers and its check over all of them.'}
+    - {from: lb, to: api, label: pass on, detail: 'The load balancer passes it on.'}
+    - {from: api, to: store, label: list parts, detail: 'The API lists the parts storage holds, with the check storage verified for each. For the largest file that is a few pages of a list, never a read of the bytes.'}
+    - {from: store, to: api, label: parts and checks, reply: true, detail: 'The API works out one check over them in the client''s order and compares it with the client''s. A missing part or a mismatch is answered at once with the part to send again, and the upload stays open.'}
+    - {from: api, to: sessions, label: finishing, detail: 'On a match it changes the state from uploading to finishing in one conditional step, so a repeated complete cannot start a second finish.'}
+    - {from: api, to: store, label: assemble, detail: 'It asks storage to join the parts, naming each with the check it listed, so storage refuses if a part changed since. Asking again is safe, and storage does not re-read the bytes.'}
+    - {from: api, to: lb, label: finishing, reply: true, detail: 'The call returns finishing. A repeated complete that finds finishing asks storage to join again and returns finishing. Once the state is done it returns the file id.'}
+    - {from: lb, to: client, label: finishing, reply: true, detail: 'The client polls status until it gets a file id.'}
+
+- id: finalize
+  form: sequence
+  title: Checking and announcing the file
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: store, of: diagram}
+    - {id: events, of: diagram}
+    - {id: finalizer, of: diagram}
+    - {id: sessions, of: diagram}
+    - {id: catalog, of: diagram}
+    messages:
+    - {from: store, to: events, label: file built, async: true, detail: 'Storage announces that the parts are joined.'}
+    - {from: events, to: finalizer, label: deliver, async: true, detail: 'The event may arrive twice. The finalizer checks the state first and skips a repeat.'}
+    - {from: finalizer, to: sessions, label: read expected, detail: 'It reads what the record expects: the size, and the one check the API matched at finish.'}
+    - {from: finalizer, label: compare, detail: 'It compares them with the joined file''s size and the whole check storage worked out when joining.'}
+    - {from: finalizer, to: catalog, label: 'write {{given.file_id}}', detail: 'If they match it writes the file row once. Upload id is unique there, so a retry cannot make a second file.'}
+    - {from: finalizer, to: sessions, label: state done, detail: 'The state becomes done, with the file id. The next status call or repeated complete returns it. A mismatch refuses the finish instead.'}
+
+- id: parts-limit
+  form: chart
+  title: Part size against the part limit
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Most parts allowed, value: '{{max_parts}}', tone: muted}
+      - {label: Largest file in small parts, value: '{{parts_small}}', tone: bad}
+      - {label: Largest file in chosen parts, value: '{{parts_max}}', tone: good}
+
+- id: drop-loss
+  form: chart
+  title: What one drop costs an average file
+  reveal:
+  - {id: loss, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Lost with no parts, value: '{{lost_no_parts_mb}}', tone: bad}
+      - {label: 'Lost with parts, at most', value: '{{part_mb}}', tone: good}
+
+- id: crash-gap
+  form: row
+  title: A crash between a part and its report
+  reveal:
+  - {id: case, role: setup, label: what each list holds after the crash}
+  - {id: answer, role: answer, label: what status returns}
+  row:
+    strips:
+    - label: What storage holds
+      cells:
+      - {text: 'part {{given.part_nos[0]}}'}
+      - {text: 'part {{given.part_nos[1]}}'}
+      - {text: 'part {{given.part_nos[2]}}'}
+    - label: What the record lists
+      cells:
+      - {text: 'part {{given.part_nos[0]}}'}
+      - {text: 'part {{given.part_nos[1]}}'}
+    - label: What status returns
+      reveal: answer
+      cells:
+      - {text: 'part {{given.part_nos[0]}}', tone: good}
+      - {text: 'part {{given.part_nos[1]}}', tone: good}
+      - {text: 'part {{given.part_nos[2]}}', sub: added to the record, tone: accent}
+      then: The client does not resend a part storage already has
+
+- id: flip
+  form: row
+  title: One part damaged on the way
+  reveal:
+  - {id: sent, role: setup, label: the checks the client worked out}
+  - {id: arrived, role: answer, label: the checks storage worked out}
+  row:
+    strips:
+    - label: Check of each part, at the client
+      cells:
+      - {text: '{{given.checks[0]}}', sub: 'part {{given.part_nos[0]}}'}
+      - {text: '{{given.checks[1]}}', sub: 'part {{given.part_nos[1]}}'}
+      - {text: '{{given.checks[2]}}', sub: 'part {{given.part_nos[2]}}'}
+    - label: Check of each part, at storage
+      reveal: arrived
+      cells:
+      - {text: '{{given.checks[0]}}', sub: matches, tone: good}
+      - {text: '{{given.checks[3]}}', sub: differs, tone: bad}
+      - {text: '{{given.checks[2]}}', sub: matches, tone: good}
+      then: 'The damaged part is refused on write, and only that part is sent again'
+
+- id: states
+  form: network
+  title: The life of one upload
+  reveal:
+  - {id: live, role: setup, label: an upload that has started}
+  - {id: closing, role: answer, label: finishing the file}
+  - {id: leaving, role: answer, label: other ways out}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: started, label: Started, kind: state}
+    - {id: uploading, label: Uploading parts, kind: state}
+    - {id: finishing, label: Finishing, kind: state, tone: accent, reveal: closing}
+    - {id: done, label: Done, kind: end, tone: good, reveal: closing}
+    - {id: refused, label: Finish refused, kind: end, tone: bad, reveal: closing}
+    - {id: expired, label: Freed by the sweep, kind: end, tone: muted, reveal: leaving}
+    - {id: aborted, label: Aborted by the client, kind: end, tone: muted, reveal: leaving}
+    edges:
+    - {from: started, to: uploading, label: first part}
+    - {from: uploading, to: finishing, label: complete}
+    - {from: finishing, to: done, label: checks pass}
+    - {from: finishing, to: refused, label: checks fail}
+    - {from: uploading, to: expired, label: lease runs out}
+    - {from: uploading, to: aborted, label: abort}
+
+- id: orphans
+  form: chart
+  title: Bytes left behind by abandoned uploads
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Left behind each day, value: '{{orphan_bytes_day}}', tone: accent}
+      - {label: Left behind in a year, value: '{{orphan_bytes_year}}', tone: bad}
+
+- id: late-finish
+  form: row
+  title: A late complete meets the sweep
+  reveal:
+  - {id: case, role: setup, label: both arrive at the same moment}
+  - {id: outcome, role: answer, label: who wins}
+  row:
+    strips:
+    - label: The same moment
+      cells:
+      - {text: sweep, sub: lease has passed}
+      - {text: complete, sub: from a returning client}
+    - label: Each tries one conditional change of state
+      reveal: outcome
+      cells:
+      - {text: 'sweep first', sub: 'complete is refused, the upload starts over', tone: bad}
+      - {text: 'complete first', sub: the sweep skips it, tone: good}
+      then: Exactly one change happens, so no file is half freed and half built
+
+- id: retry-finish
+  form: sequence
+  title: A finish cut short by a crash
+  reveal:
+  - {id: crash, role: answer, label: the server dies mid-finish}
+  - {id: again, role: answer, label: the client asks again}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: api, of: diagram}
+    - {id: sessions, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: client, to: lb, label: 'complete {{given.sid}}', detail: 'The client asks for its file to be finished.'}
+    - {from: lb, to: api, label: pass on, detail: 'An API server takes the call.'}
+    - {from: api, to: sessions, label: now finishing, detail: 'The checks match, and the one conditional change from uploading to finishing succeeds.'}
+    - {from: api, to: store, label: join the parts, lost: true, detail: 'The server dies before this goes out. No file is joined, so no event comes.'}
+    - {from: client, to: lb, label: 'complete {{given.sid}}', reveal: again, detail: 'No reply came, so the client sends complete again.'}
+    - {from: lb, to: api, label: pass on, reveal: again, detail: 'Another API server takes it. None keeps state, so any can.'}
+    - {from: api, to: sessions, label: now finishing, reveal: again, detail: 'The conditional change finds the state already finishing, so no second finish starts.'}
+    - {from: sessions, to: api, label: already finishing, reply: true, reveal: again, detail: 'The record says where the first call got to.'}
+    - {from: api, to: store, label: join the parts, reveal: again, detail: 'It asks storage to join again. Storage treats it as the same request, so asking twice is safe.'}
+    - {from: api, to: lb, label: finishing, reply: true, reveal: again, detail: 'It returns finishing. The joined file sends its event, and the finalizer takes it from there.'}
+    - {from: lb, to: client, label: finishing, reply: true, reveal: again, detail: 'The client polls status until it gets the file id.'}
+
+- id: finalizer-retry
+  form: sequence
+  title: A check cut short by a crash
+  reveal:
+  - {id: crash, role: answer, label: the finalizer dies mid-check}
+  - {id: again, role: answer, label: the event comes again}
+  sequence:
+    actors:
+    - {id: events, of: diagram}
+    - {id: finalizer, of: diagram}
+    - {id: sessions, of: diagram}
+    - {id: catalog, of: diagram}
+    messages:
+    - {from: events, to: finalizer, label: deliver, async: true, detail: 'The news that the file is joined reaches a finalizer.'}
+    - {from: finalizer, to: sessions, label: read expected, lost: true, detail: 'The finalizer dies in the middle of its check. Nothing was written yet.'}
+    - {from: events, to: finalizer, label: deliver again, async: true, reveal: again, detail: 'The event was never confirmed, so it is delivered again.'}
+    - {from: finalizer, to: sessions, label: read expected, reveal: again, detail: 'The state is still finishing, so the check starts over.'}
+    - {from: finalizer, to: catalog, label: 'write {{given.file_id}}', reveal: again, detail: 'The file row is written once. Upload id is unique there, so a repeat could not make a second file.'}
+    - {from: finalizer, to: sessions, label: state done, reveal: again, detail: 'The state becomes done, with the file id.'}
+
+- id: free
+  form: sequence
+  title: Freeing an upload nobody finishes
+  reveal:
+  - {id: abort, role: answer, label: the client gives up and says so}
+  - {id: sweep, role: answer, label: the sweep frees one left behind}
+  - {id: back, role: answer, label: the user comes back too late}
+  - {id: backstop, role: answer, label: the sweeper is down}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: api, of: diagram}
+    - {id: sweeper, of: diagram}
+    - {id: sessions, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: client, to: lb, label: give up, detail: 'A polite client says it is abandoning the upload.'}
+    - {from: lb, to: api, label: pass on, detail: 'Any API server takes it.'}
+    - {from: api, to: sessions, label: now gone, detail: 'One conditional change from uploading to gone.'}
+    - {from: api, to: store, label: free parts, detail: 'Only after that change succeeded, storage drops the parts it held.'}
+    - {from: api, to: lb, label: gone, reply: true, detail: 'The upload is gone.'}
+    - {from: lb, to: client, label: gone, reply: true, detail: 'The client is told.'}
+    - {from: sweeper, to: sessions, label: 'time up?', reveal: sweep, detail: 'The sweeper looks for uploads whose lease has passed. Every part pushes the lease forward, so only an upload with no part for {{ttl_days}} is found.'}
+    - {from: sessions, to: sweeper, label: '{{given.lapsed_sid}}', reply: true, reveal: sweep, detail: 'A closed laptop left this one, and never called to give up.'}
+    - {from: sweeper, to: sessions, label: now gone, reveal: sweep, detail: 'The same one conditional change. If a late complete changed the state first, this fails and the sweep skips the upload.'}
+    - {from: sweeper, to: store, label: free parts, reveal: sweep, detail: 'It frees only the storage upload the record names, and only after the change succeeded.'}
+    - {from: client, to: lb, label: 'carry on?', reveal: back, detail: 'The user comes back after the lease and asks to carry on.'}
+    - {from: lb, to: api, label: pass on, reveal: back, detail: 'Any API server takes it.'}
+    - {from: api, to: sessions, label: read it, reveal: back, detail: 'The API reads the record.'}
+    - {from: sessions, to: api, label: gone, reply: true, reveal: back, detail: 'The parts were freed, so there is nothing to carry on from.'}
+    - {from: api, to: lb, label: start again, reply: true, reveal: back, detail: 'A clear answer, not a half upload.'}
+    - {from: lb, to: client, label: start again, reply: true, reveal: back, detail: 'The client is told.'}
+    - {from: store, label: frees, reveal: backstop, detail: 'If the sweeper stops, storage''s own cleanup rule for unfinished uploads frees their parts after a longer delay, counted from the day each upload started.'}

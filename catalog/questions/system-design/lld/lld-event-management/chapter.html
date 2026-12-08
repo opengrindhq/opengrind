@@ -1,0 +1,245 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>An event platform looks like a booking form, but the question is about one promise: never give out more than there is. A capacity, a quota on a ticket type and a numbered seat are three kinds of 'more than there is'. The marks go to the person who sees that they are one check, and puts that check in one place.</p>
+<p formats="classic">The prompt is only 'Design an event management system.' None of what follows is on the table until you ask. Ask first about the rules that decide whether a person gets a place, because they decide the classes. Venues and dates can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are events and registrations named?</p><p><b>Interviewer:</b> E-1, E-2 in the order events are created, and R-1, R-2 in the order people sign up, counted across all events. A refused request uses no id.</p></div>
+<div class="talk"><p><b>You:</b> What happens when the event is full?</p><p><b>Interviewer:</b> The request is refused with the empty string and nothing changes.</p></div>
+<div class="talk"><p><b>You:</b> Can one attendee sign up twice?</p><p><b>Interviewer:</b> Not for the same event while they hold a place there. In other events, yes. Names are compared exactly.</p></div>
+<div class="talk"><p><b>You:</b> What does cancel do, and what if it is asked twice?</p><p><b>Interviewer:</b> It frees the place and returns true. A second cancel, or an unknown id, returns false. The attendee may sign up again with a new id.</p></div>
+<div class="talk"><p><b>You:</b> How do a ticket quota and the event's capacity work together?</p><p><b>Interviewer:</b> Both must have room. A cancelled ticket gives its quota back. A plain sign-up has no type, costs 0 and uses no quota.</p></div>
+<div class="talk"><p><b>You:</b> When is a seat request refused?</p><p><b>Interviewer:</b> When the event has no seats, the seat does not exist, someone holds it, or the attendee or the event would be refused anyway. A refused request changes nothing.</p></div>
+<p>Three of those answers shape the design more than they seem to. 'Both must have room' says one request meets several limits at once, so all of them must be checked before any is used up. 'A cancelled ticket gives its quota back' says a registration must remember what it took, or a cancel cannot give it back. And 'a refused request changes nothing' says the order of work is: check everything, then change everything.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Create events with a capacity, sign attendees up, and give a place back when a registration is cancelled.</li>
+<li>Ticket types on an event, each with a price and a quota, and the takings added up.</li>
+<li>Events with numbered seats, where no seat is ever held by two attendees.</li>
+<li>List who holds a place, and which seats are free.</li>
+</ul>
+<p class="note">Left out, and said out loud: payment, emails, dates and real time, venues as records of their own, organisers' logins, and more than one platform. A venue here is only a hall of seats. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: organiser, event, venue, session, attendee, ticket, registration, seat, price. Then drop every noun that has no behaviour of its own. An attendee is a name, so it stays a string. An organiser does nothing in these rules. A venue is only a hall of seats, which is a small class that knows which seats are taken. What is left is an event, the registrations it holds, its ticket types, its seats, and one class that makes the ids, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>EventPlatform</b></td><td>One registry</td><td>Passes each call along, and turns nothing into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Registry</b></td><td>The events and every registration, by id</td><td>Makes the ids, finds the event for a request, and hands the request to it</td><td>Check capacity, quotas or seats</td></tr>
+<tr><td><b>Event</b></td><td>Its capacity, its ticket types, its seats if it has any, and the registrations that hold a place</td><td>Checks every rule of a sign-up and then changes everything, frees a place on cancel, and adds up the takings</td><td>Make ids, or know about other events</td></tr>
+<tr><td><b>Registration</b></td><td>The id, the attendee, the event, and the type, price and seat it took</td><td>Remembers what it took, so a cancel can give each back</td><td>Decide whether it may exist</td></tr>
+<tr><td><b>TicketType</b></td><td>A kind, a price, a quota and how many are sold</td><td>Says whether its quota is used up</td><td>Know about capacity or seats</td></tr>
+<tr><td><b>SeatMap</b></td><td>Which seat names exist, in order, and which are taken</td><td>Gives the first free seat, and takes and frees a seat by name</td><td>Know who holds a seat</td></tr>
+</tbody></table>
+<p>The 'Doesn't' column is the one to say aloud. The registry makes ids and finds things, the event is the only place a rule is checked, and a seat map answers questions about seats. No class reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>EventPlatform</code> owns a <code>Registry</code> and nothing else. The registry owns every <code>Event</code>, and also keeps every registration in a map by id, so cancel and price can find one without knowing its event. Each event owns its ticket types and the registrations that hold a place, and is handed a seat map if it has seats. What ticket types and seats added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture carry the design. The first is that <code>Event</code> only holds its <code>SeatMap</code>: the registry builds the map when a seated event is created and hands it in, so an event without seats simply holds nothing, and no rule asks which kind of event it is. The second is that a registration knows its event, and the registry's map keeps every registration, cancelled ones too, so ids stay unique and an old id is never made again.</p>
+<p>The registry's map of registrations is drawn as a field and not as a line, because a line from the registry down to <code>Registration</code> would cross the event it already reaches. Nothing here is an interface, so Python and Java say the same thing. Python keeps <code>Event</code>, <code>TicketType</code> and <code>Registration</code> together in <code>models.py</code>.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:signup}} follows <code>signUp(E-1, ann)</code> on a seated event whose seat A1 is free. Watch who does what. The registry finds the event and works out the next registration id, and then the event does all the thinking. It checks, asks the seat map for the first free seat, takes it, and records the registration. The registry files the result only if the event returned one.</p>
+<figure data-figure="signup"></figure>
+<p>{{fig:checks}} shows the method the event runs. Every check comes first, while nothing has changed. Only then do the changes run, one after the other, and none of them can fail. That is how a refused request leaves nothing behind: not by undoing a step, but by never starting one that might not finish. It is also why a refused request uses no id. The registry puts a registration in its map only when the event returned one.</p>
+<figure data-figure="checks"></figure>
+<p><b>Cancelling</b> is the mirror. The registry finds the registration, and refuses at once if it is cancelled or unknown. Otherwise the event removes it from its active list, marks it inactive, gives the quota back to its type and the seat back to the seat map. Each of those is read off the registration, which is why it remembers what it took.</p>
+<p>A registration has a short life, and {{fig:registration}} draws all of it. A refused request never becomes one. Once made it holds a place until it is cancelled, and from then on every question about it answers as if it was never there: price -1, no seat, and a cancel that returns false.</p>
+<figure data-figure="registration"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Facade</td><td><code>EventPlatform</code></td><td>Callers see a few methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">One owner for each rule</td><td><code>Event.admit</code>, with <code>SeatMap</code> and <code>TicketType</code> as helpers</td><td>A new limit is one more check in one method, and a cancel only undoes what the sign-up did</td></tr>
+<tr><td class="good">Check, then change</td><td>The order of work inside <code>admit</code></td><td>A refused request leaves nothing to undo</td></tr>
+<tr><td class="bad">Strategy for pricing</td><td>Left out</td><td>Nothing yet. A price is one number on the type, so a rule object would have nothing to decide. It earns its place when prices depend on a group or a date.</td></tr>
+<tr><td class="bad">Observer, for notifications</td><td>Left out</td><td>Nothing yet. No requirement sends anything.</td></tr>
+<tr><td class="bad">A Seat class for each seat</td><td>Left out</td><td>Nothing. A seat is a name and a yes or no, which a map holds.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh platform for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The event checks capacity, quota and seat in one method</td><td>One request meets several limits, and they must all pass before any is used up</td><td>Each limit in its own class with its own call leaves a window where one is used and the next fails</td></tr>
+<tr><td class="picked">Places left come from the list of active registrations</td><td>The count can never drift: capacity minus the size of the list is always true</td><td>A separate counter must be kept in step by every sign-up and cancel, and a second cancel can push it past the capacity</td></tr>
+<tr><td class="picked">A registration remembers its type, price and seat</td><td>A cancel gives each back from the registration alone, and a price cannot change under it</td><td>Looking the price up again at cancel time gives the wrong answer if the type changes, and a seat would have to be searched for</td></tr>
+<tr><td class="picked">The registry keeps cancelled registrations in its map</td><td>Ids stay unique, and the next id is the map's size plus one</td><td>Removing a cancelled registration reuses an id, so an old id could point at a new person</td></tr>
+<tr><td class="picked">Seats are a map in the order they are given out</td><td>The order of the map is the order of preference, so the first free seat is one scan, and A10 follows A9 because the map was built that way</td><td>Sorting the names as text puts A10 before A2</td></tr>
+<tr><td class="picked">A plain event has no seat map at all</td><td>No rule asks which kind of event it is. A missing map means no seats.</td><td>A seat map with zero seats makes every seat request fail the same way, but it hides the difference between a plain and a seated event</td></tr>
+<tr><td class="picked">Nothing inside the model, sentinels only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning the empty string or -1 from deep inside spreads one method's answer through every class</td></tr>
+<tr><td class="picked">Money in whole cents, revenue as a long</td><td>Prices add up exactly, and a few large prices pass the 32-bit limit</td><td>Floats round, and an int sum overflows</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about two attendees at once. An event has one place left, and two sign-ups arrive together. Both calls ask for the places left and both see 1. Both add a registration, and the event now holds one more than its capacity. The same race lets two attendees take the same seat, because each sees it free before either takes it, and lets two sign-ups read the registry's size and make the same id.</p>
+<p>The fix is to make the check and the change one step, and that step already exists: it is <code>Event.admit</code>. Put one lock on each event and take it in <code>admit</code>, <code>release</code> and every read, <code>seatsLeft</code>, <code>attendees</code>, <code>freeSeats</code> and <code>revenue</code>, or a reader sees a sign-up half made. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. The seat map and the ticket types need no lock of their own, because they are only reached from inside the event.</p>
+<p>The id is the part a lock on the event does not cover. The registry reads its map's size to make the next id before the event runs, and files the registration after. Two sign-ups for two different events can each read the same size. The simplest fix is one lock on the registry's <code>admit</code>, which also covers cancel. A finer one is an atomic counter for registration ids, with a lock per event, but then ids no longer match the size of the map, so the map must be keyed by the counter's value.</p>
+<p>Compare-and-set is the other answer an interviewer may want. A counter of places left that is only decreased if it is still what you read needs no lock for a plain event. It does not cover a sign-up that must also take a seat and a quota, which is several changes as one step, so the lock stays.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per event is right at this size. A lock per seat only comes up if the interviewer pushes on thousands of people choosing seats at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   EventPlatform, the class the tests call
+registry.py   Registry: ids, events, registrations
+models.py     Event, TicketType, Registration
+seats.py      SeatMap</code></pre>
+<pre data-lang="java"><code>EventPlatform.java
+Registry.java
+Event.java
+Registration.java
+TicketType.java
+SeatMap.java</code></pre>
+<p>Java has one file for each class, and the files have no package line. Python groups the three small data-holding classes in <code>models.py</code>. Add a small demo that creates an event, signs three people up, cancels one, and prints who is left and what is earned. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: events that never pass their capacity beat a clever seat map that does not compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>'Where is the capacity checked?' Point at <code>Event.admit</code>, and show that nothing else counts places.</li>
+<li>'Why is there no Attendee class?' Because it would have no behaviour. A name is enough.</li>
+<li>'What if a sign-up fails halfway?' It cannot: every check runs before the first change.</li>
+<li>'What happens to a seat when a registration is cancelled?' The registration remembers its seat, and the event gives it back to the seat map.</li>
+<li>'How would you test the seat order alone?' Build a seat map and call <code>firstFree</code> and <code>take</code>. No event needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries checks that later stages add, such as the type and seat checks in <code>admit</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="sign-up"></h4>
+<p>The registry keeps two maps: events by id and registrations by id. Both ids are the next number after the map's size, which works because nothing is ever removed from either map. A refused request returns before it reaches a map, so it uses no id. The event keeps a list of the registrations that hold a place, in the order they signed up. Places left is the capacity minus the size of that list, so there is no counter to keep right.</p>
+<pre data-code="Registry.admit"></pre>
+<p>Every request follows the same shape in the event: return nothing on any check that fails, and only then add the registration. Put the checks in one method now, even though only three exist in this stage. The next stages add to the same method.</p>
+<pre data-code="Event.admit"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>create_event</code></td><td>O(1)</td><td>The map's size, then one insert</td></tr>
+<tr><td><code>sign_up</code></td><td>O(attendees)</td><td>One lookup, then a scan of the active list for the same name</td></tr>
+<tr><td><code>cancel</code></td><td>O(attendees)</td><td>One lookup, then removing from the list</td></tr>
+<tr><td><code>seats_left</code></td><td>O(1)</td><td>Capacity minus the list's size</td></tr>
+</tbody></table>
+<p>The scan for a repeat name is the one cost to mention. A set of names beside the list makes it O(1), but it must be kept in step with every cancel. At this size the scan is fine.</p>
+<p>Cancelling takes the registration out of the list and marks it inactive, and the registry's lookup treats an inactive registration as not there:</p>
+<pre data-code="Event.release"></pre>
+<p><b>Tests that catch people:</b> a full event, a refused request that must use no id, an attendee signing up twice in one event but once in each of two, a cancel asked twice, an id that was never made, an empty name or a capacity of 0, someone who cancels and comes back (they go last in the list), and a capacity near the 32-bit limit.</p>
+
+<h4 data-stage="tickets"></h4>
+<p>An event gets a map from kind to ticket type, in the order they were added. Adding a type checks the name, the price, the quota and that the name is new, and then stores it. Each type counts how many are sold, and it is sold out when that reaches the quota. Nothing in stage one changes: a plain sign-up has no type, so it costs 0 and uses no quota.</p>
+<pre data-code="Event.addType"></pre>
+<pre data-code="TicketType.soldOut"></pre>
+<p>Signing up with a type adds two checks to <code>admit</code>: the kind exists, and it is not sold out. The capacity still applies, so a quota of 5 on an event with one place left gives one ticket, not five. The registration copies the type's price when it is made. That is why <code>price_of</code> is one lookup and <code>revenue</code> is a sum over the active list, and why a cancelled registration stops counting at once.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_ticket_type</code></td><td>O(1)</td><td>One map lookup and one insert</td></tr>
+<tr><td><code>sign_up_as</code></td><td>O(attendees)</td><td>The same scan as before, plus one lookup of the type</td></tr>
+<tr><td><code>price_of</code></td><td>O(1)</td><td>One lookup of the registration</td></tr>
+<tr><td><code>revenue</code></td><td>O(attendees)</td><td>A sum over the active list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a quota that is used up while the event has room, the event's capacity beating a large quota, an unknown or empty kind, kinds that differ only by case, a cancel that gives the quota back, a plain sign-up that must not use a quota, a type added after people signed up, a type that belongs to one event only, and revenue past 32 bits, so in Java keep it a <code>long</code>.</p>
+
+<h4 data-stage="seats"></h4>
+<p>A seated event gets a <code>SeatMap</code>: a map from seat name to a yes or no for taken, filled in the order seats are given out. Row A by number comes first, then row B. {{fig:seat-order}} shows why the order is built into the map and not left to sorting: as text, A10 would come before A2.</p>
+<figure data-figure="seat-order"></figure>
+<p>The first free seat is one scan of the map, which stops at the first seat that is not taken. A named seat is one lookup. Both come through the same path in <code>admit</code>: a request with a seat checks that seat, and a request without one asks for the first free seat. Either way the event then checks that the seat is free. A seat that does not exist is simply not free.</p>
+<pre data-code="SeatMap.firstFree"></pre>
+<p>An event without a seat map refuses a request that names a seat and gives no seat to anyone else. A cancel gives the registration's seat back by the name the registration remembers. The next arrival without a named seat gets it only if no free seat comes before it in the hall's order.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>book_seat</code></td><td>O(attendees)</td><td>One lookup of the seat, plus the usual scan for a repeat name</td></tr>
+<tr><td><code>sign_up</code> on a seated event</td><td>O(seats)</td><td>The scan for the first free seat</td></tr>
+<tr><td><code>free_seats</code></td><td>O(seats)</td><td>One pass over the map</td></tr>
+<tr><td><code>seat_of</code></td><td>O(1)</td><td>The registration remembers it</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> two attendees asking for one seat, a seat name in lower case or with a zero, a row past the last, an event with no seats, the order after A9, a cancelled registration that must report no seat, a full hall, one attendee asking for two seats, and halls that are separate: the same name in two events is two seats. Seat counts reach 2600 at most.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">None of these is a stage, so none is built for you. If time is left after the last stage, you may get one to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="waitlist">'When an event is full, people join a waiting list, and a cancelled place goes to the first of them.'</h4>
+<div class="strip">
+<div class="cls changed"><b>Event</b> <span>keeps a queue of names, and release hands the freed place to the first of them</span></div>
+<div class="cls changed"><b>Registry</b> <span>files the registration that release makes</span></div>
+<div class="cls changed"><b>EventPlatform</b> <span>a call to join the list and one to read it</span></div>
+<div class="cls"><b>Registration, TicketType, SeatMap</b> <span>same</span></div>
+</div>
+<p>The event decides what a freed place does, so the rule lives where the capacity check lives. A person on the list is not a registration yet: it becomes one only when a place is free, and it must pass the same checks, so a name already signed up is skipped. Ask what happens when the first person's ticket type is sold out.</p>
+
+<h4 data-twist="group-booking">'A group of five signs up together at a lower price, and either all five get a place or none do.'</h4>
+<div class="strip">
+<div class="cls changed"><b>Event</b> <span>an admit for many names that checks room for all of them first</span></div>
+<div class="cls new"><b>PriceRule</b> <span>a replaceable part that turns a type and a group size into a price</span></div>
+<div class="cls changed"><b>Registry</b> <span>makes the ids of the whole group</span></div>
+<div class="cls changed"><b>EventPlatform</b> <span>one more call</span></div>
+<div class="cls"><b>TicketType, SeatMap, Registration</b> <span>same</span></div>
+</div>
+<p>The check for room runs once for the whole group, before anything changes, which is the same check-then-change move that admit already makes. A group price is a new rule and not a branch in sign-up. That is the one place where a price rule as its own part starts to pay.</p>
+
+<h4 data-twist="sessions">'An event has several sessions, each with its own capacity, and an attendee picks sessions.'</h4>
+<div class="strip">
+<div class="cls new"><b>Session</b> <span>takes the capacity, the ticket types and the seats from the event</span></div>
+<div class="cls changed"><b>Event</b> <span>becomes a group of sessions</span></div>
+<div class="cls changed"><b>Registration</b> <span>points at a session</span></div>
+<div class="cls changed"><b>Registry</b> <span>finds a session by id</span></div>
+<div class="cls changed"><b>EventPlatform</b> <span>calls take a session</span></div>
+</div>
+<p>The capacity rule moves to the thing that has places, which is now the session. An attendee may hold one place in each session, so the repeat check moves with it. Most of what <code>Event</code> does today is what a <code>Session</code> would do, which is a sign the first split was right.</p>
+
+<h4 data-twist="seat-hold">'A seat should be held for ten minutes while the attendee pays, and freed if they do not.'</h4>
+<div class="strip">
+<div class="cls changed"><b>SeatMap</b> <span>a seat is free, held until a time, or taken</span></div>
+<div class="cls changed"><b>Event</b> <span>takes a time, and releases holds that have run out before it checks</span></div>
+<div class="cls changed"><b>EventPlatform</b> <span>calls to hold and to confirm, each with a time</span></div>
+<div class="cls"><b>Registry, TicketType</b> <span>same</span></div>
+<div class="cls"><b>Registration</b> <span>same until a hold is confirmed</span></div>
+</div>
+<p>A hold is a state of a seat between free and taken, with an end time that comes in as an argument. Time is never read from a clock. A hold that has run out is released at the start of the next call, before any check, so no seat stays stuck.</p>
+
+<h4 data-twist="refunds">'A cancelled ticket is refunded in full until a week before the event, and by half after that.'</h4>
+<div class="strip">
+<div class="cls new"><b>RefundRule</b> <span>a replaceable part that takes a registration and a time</span></div>
+<div class="cls changed"><b>Event</b> <span>knows its date, and asks the rule at release</span></div>
+<div class="cls changed"><b>EventPlatform</b> <span>cancel takes a time and returns the amount</span></div>
+<div class="cls"><b>Registration</b> <span>same: it already carries its price</span></div>
+<div class="cls"><b>SeatMap, TicketType</b> <span>same</span></div>
+</div>
+<p>The refund is worked out from the price the registration already carries, which is why the price was copied onto it at sign-up. The rule is one replaceable part, so a change to the policy is a new class. The signature of cancel does widen, so say so before you change it.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A separate counter of places left that drifts, for example when the same registration is cancelled twice.</li>
+<li>Checking the capacity in <code>sign_up</code> and the quota in another method, so a request can use one and then fail on the other.</li>
+<li>Taking the seat before checking the type, so a refused request still uses up a seat.</li>
+<li>Looking the price up again when someone cancels, instead of keeping it on the registration.</li>
+<li>Drawing venues, organisers and attendees as classes before any of them has a rule.</li>
+<li>Sorting seat names as text, so A10 comes before A2.</li>
+<li>Reusing a registration id after a cancel, so an old id points at a new person.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false, -1 or 0.</li>
+<li formats="machine-coding implementation">Revenue as an int, which overflows with a few large prices.</li>
+<li formats="classic machine-coding">No answer for two sign-ups for the last place at once.</li>
+</ul>
+</section>

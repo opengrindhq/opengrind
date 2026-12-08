@@ -1,0 +1,209 @@
+schema: 1
+scale:
+  - 'About {{devices}} are active and each handles {{commands_per_device}} a day, which is {{commands_per_day}}: {{avg_qps}} on average and {{peak_qps}} at peak.'
+  - 'About {{cloud_share_pct}} of commands go to the cloud, so peak is {{cloud_peak_qps}} with {{concurrent_streams}} open at once, needing about {{cloud_cores}}.'
+  - 'The action must start within {{response_budget_ms}} of the end of speech. The cloud path takes {{pipeline_ms}}, leaving {{latency_headroom}}.'
+  - 'Of about {{candidates_per_day}} that could be transcribed, only {{transcribe_capacity}} can be, which is {{transcribed_share}} of them.'
+clarifications:
+  - question: Which commands must it understand?
+    answer: 'Timers and alarms, lights by room, volume, music play and stop, the weather and a few simple questions. Dictation, calls, shopping and searching music by lyrics are out.'
+  - question: How fast must it feel?
+    answer: 'The action starts within {{response_budget_ms}} of the end of speech. Lights and timers must not depend on the network.'
+  - question: Must it work with no internet?
+    answer: 'The core home commands must. The rest may need the cloud.'
+  - question: How many speakers and commands?
+    answer: 'About {{devices}} are active, each handling about {{commands_per_device}} a day, and a command is a few seconds of speech.'
+  - question: Which audio may we keep?
+    answer: 'Only from speakers whose owners opted in. Everyone else gives intent logs and timing, never audio.'
+  - question: Is there a system today?
+    answer: 'A grammar matcher for a fixed list of phrases. Assume it stays.'
+  - question: What are the rooms like?
+    answer: 'Many accents. A TV, a busy kitchen and speaking from across the room are normal.'
+    figures: [slices:slices, selection:homes]
+  - question: Do we have human labels?
+    answer: 'People can transcribe and annotate some utterances, with about {{transcript_days}} for them to come back. Capacity is far smaller than the amount of audio.'
+    figures: [command:evening]
+  - question: Can we run experiments on real homes?
+    answer: 'Yes, on a share of households, for as long as you need.'
+approaches:
+  - id: grammar
+    name: Grammar matcher
+    idea: 'Match the existing recognizer output against a fixed list of phrases.'
+    keyInsight: 'A real baseline that needs no training. It stays as the fallback and every new model must beat it in an experiment.'
+    commonMistakes:
+      - 'Presenting it as the answer instead of the baseline'
+  - id: all-cloud
+    name: Send all audio to a big cloud model
+    idea: 'Stream every command to one large recognizer and tagger.'
+    keyInsight: 'Most accurate and easy to update, but it needs the network for lights and timers and sends audio out of homes.'
+    commonMistakes:
+      - 'Never working out the time budget or the cloud cost'
+  - id: tiered
+    name: A tiered chain with a tagger over several guesses
+    idea: 'A small always-on wake model, a device recognizer for the home grammar, and the cloud for the rest. A tagger reads several ranked guesses of the words with the home profile, and rules fix times and numbers. Labels are whole-frame matches to human annotations, chosen partly at random with logged chances.'
+    keyInsight: 'The tiers follow from the compute and time sums, the tagger follows from recognition slips, and the random slice follows from what the logs cannot show.'
+    strong: true
+    commonMistakes:
+      - 'Judging by word error rate alone'
+      - 'Reporting one average and no slices'
+wrongApproaches:
+  - id: repeat-label
+    idea: 'Train on repeats and cancels, because they are free and instant.'
+    whyWrong: 'People repeat for reasons that are not errors, and give up quietly after a wrong action. The model learns to please, not to be right.'
+    counterexample: 'A person says a timer again because the music was loud, and walks away from a wrong room being dimmed without a word.'
+    probe: 'A person walks away from a wrong room being dimmed and says nothing. What does your label say about that command?'
+    figures: [command]
+  - id: always-on
+    idea: 'Run the full recognizer on the speaker all the time, so there is no wake step.'
+    whyWrong: 'It would use several times the compute allowed for background work, and the device would heat and drain.'
+    counterexample: 'At the numbers given, the full recognizer takes many times the share of a core that always-on work may use.'
+    probe: 'How much of a core does your always-on part use, against what the speaker can spare?'
+    figures: [tiers]
+  - id: accepted-only
+    idea: 'Label and train on what the logs hold, since that is real traffic.'
+    whyWrong: 'Audio exists only where the wake word fired and the owner opted in, so missed wakes and non-sharing accents never appear.'
+    counterexample: 'A person says the phrase over a TV and the wake model misses it. There is no audio and no label.'
+    probe: 'A person says the phrase over the TV and nothing happens. Where does that show up in your data?'
+    figures: [selection]
+  - id: average-only
+    idea: 'Ship when overall accuracy goes up.'
+    whyWrong: 'An average is dominated by the common voices and rooms, so a group can fail while it rises.'
+    counterexample: 'Overall success is high while one accent in a far-field room is far below the rest.'
+    probe: 'Overall success rose. How would you know a group did not get worse?'
+    figures: [slices]
+  - id: one-transcript
+    idea: 'Take the recognizer best guess as text and match it to intents with rules.'
+    whyWrong: 'One slip in the words becomes a wrong intent and the tagger never sees the other candidates.'
+    counterexample: 'A bedroom light is heard as a bed room and the wrong thing is switched.'
+    probe: 'The recognizer was torn between two phrases. What did your next step see?'
+    figures: [models]
+hints:
+  - level: 1
+    text: 'Before any model, what exactly counts as a command done right?'
+    when: 'They name a model without saying what the label is.'
+  - level: 2
+    text: 'How much of a core could an always-listening part use, and how much does a full recognizer need?'
+    when: 'They put the whole recognizer on the speaker, or never mention compute.'
+  - level: 3
+    text: 'Add up each step after the person stops talking. Does it fit the deadline?'
+    when: 'They give no time budget.'
+  - level: 4
+    text: 'Your audio comes only from what the speaker accepted and what owners shared. Whose voices and what mistakes are missing?'
+    when: 'They trust the logs as if they were a fair sample.'
+  - level: 5
+    text: 'Overall accuracy rose. Who might still be worse off?'
+    when: 'They judge by one overall number.'
+deepDives:
+  - question: 'Why is your label the right one, and what is wrong with it?'
+    goodAnswer: 'Rejects the repeat or cancel as the label because it is noisy both ways, and rejects word error alone because the slot can be wrong with perfect words. Uses a whole-frame match to a human annotation. Names delay (transcripts take {{transcript_days}}, so the snapshot cuts at event time minus that), noise (annotator disagreement on slots, measured and double-labelled) and selection (audio only from what the wake word accepted and from opted-in homes). Fixes selection with a random slice whose chances are logged and used as weights, sampled snippets under the wake cut, and top-ups for thin accent groups, and states the limits.'
+    push: 'Most of your labelling budget goes to the utterances the signals rank highest. What does your model never learn about?'
+    figures: [command, selection, example, pipeline]
+  - question: 'What runs on the speaker and what runs in the cloud?'
+    goodAnswer: 'Works out that the full recognizer always on would take {{asr_always_core_pct}} of a core against {{background_core_pct}} allowed, while the wake model takes {{wake_core_pct}}. Notes the memory headroom of {{device_mem_headroom}} and the offline need. Chooses tiers, sets a score cut for escalation as a policy checked by noise slice, and keeps the grammar baseline as fallback. Adds the time sum {{pipeline_ms}} against {{response_budget_ms}}, and sees that only {{latency_headroom}} is left. So a slow uplink breaks the deadline for that home: the device answers what it is fairly sure of and tells the person it is working, and latency is watched by type of home network.'
+    push: 'One home''s network is far slower than usual on every upload. Walk me through a command that is not in the home grammar.'
+    figures: [tiers, budget, serve]
+  - question: 'How does recognized speech become an intent with slots?'
+    goodAnswer: 'A tagger reads several ranked guesses with the home profile, so a slip in one is outvoted by context, and rules turn spoken times and numbers into fixed values. Compares with one transcript and with end to end, and says a new room needs only a profile change. Measures retrieval of the right room among the guesses apart from the tagger.'
+    push: 'A new smart plug is named lamp by the kitchen sink. Walk me through the first command that uses it.'
+    figures: [models]
+  - question: 'How do you know it works for every accent and every room?'
+    goodAnswer: 'Evaluates on the random-slice set by accent and noise slice with a floor for each, because an average hides a failing slice. Sizes the set: {{eval_set}} over {{slices}} gives about {{slice_examples}} each, enough for several points but not one. Tops up thin slices, keeps the set out of training, and uses the experiment by slice as a veto.'
+    push: 'A new model is better overall and worse for one accent in a far-field room. You have one week. What do you do?'
+    figures: [slices]
+  - question: 'Where do you cut the wake score, and who decides?'
+    goodAnswer: 'A policy with a cost on both sides. Privacy fixes the false accepts per device-day, about {{false_wake_per_device_day}}, and product watches the cost of a false reject. Finds the cut per model version at the fixed rate on random and TV sets and compares models at that rate. Fixes a bad slice by improving the model, not by moving the cut for everyone. Also reports false accepts by speaker hardware, since one cut per model version assumes every microphone scores alike. A hardware or firmware change halts that rollout, and the cut for that hardware is set against the same cap.'
+    push: 'A firmware update changes the microphone gain on one speaker model, and false wakes on that model jump while the others hold. What happens to your cut?'
+    figures: [wake]
+followUps:
+  - question: 'A new device model has a different microphone. What changes?'
+    goodAnswer: 'Repeat rate and low-score share for that device rise first. Collect shared audio from it, add a slice, and hold its rollout until the slice passes its floor.'
+  - question: 'The product wants a follow-up like a little brighter. What does it need?'
+    goodAnswer: 'The last command as context in the tagger, logged as served, and labels for follow-ups in the random slice.'
+  - question: 'How often do you retrain?'
+    goodAnswer: 'The cloud weekly and device models monthly through staged rollout. Pseudo-labels are limited and checked against the random slice.'
+  - question: 'What breaks first as speakers grow?'
+    goodAnswer: 'Cloud cores at peak, then labelling capacity. Raise the device share before shrinking models, and spend labels where slices are thin.'
+rubric:
+  - dimension: framing
+    strong: 'Turns instant, correct commands into a whole-frame label, treats the wake word as a separate prediction, and says why a repeat or cancel is only a noisy signal. Asks about commands, deadline, offline use and audio rights.'
+    weak: 'Starts with a speech model, or optimizes word error without asking what success is.'
+  - dimension: dataAndFeatures
+    strong: 'Explains what is logged and what audio may be kept, how transcripts become labels with their delay and noise, the selection in the audio, and why the context is logged as served under the request id.'
+    weak: 'Lists features with no source. Treats the logs as a fair sample. Keeps or sends all audio.'
+  - dimension: modelChoice
+    strong: 'Starts from the grammar baseline, works out why the big recognizer cannot always run, splits wake, device and cloud, and reads several guesses in the tagger with rules for slots.'
+    weak: 'Names one big model with no place to run it, or an end-to-end model with no reason.'
+  - dimension: evaluation
+    strong: 'Evaluates by accent and noise slice on a set with the real mix, with floors, and knows an average can hide a slice. Separates a refresh from a new design, splits by household, runs long enough, and sets guardrails.'
+    weak: 'Reports one accuracy, trusts what the wake word accepted, or launches after an offline gain.'
+  - dimension: servingAndMonitoring
+    strong: 'Adds up the time budget, keeps home commands working with no network, falls back to the baseline, and names drift (TV, new devices, new microphones) with daily metrics and a retrain cadence. Names the loop of training on own transcripts.'
+    weak: 'Treats the model as finished. No fallback or monitoring.'
+  - dimension: communication
+    strong: 'Leads from goal to label, to where each part runs, to evaluation, checking assumptions and keeping the board in step.'
+    weak: 'Jumps between parts, or gives a list of models with no reasons.'
+neverReveal:
+  - keyword spotting
+  - endpointing
+  - N-best
+  - near-miss
+  - active learning
+  - confidence threshold
+safeWords:
+  - {for: keyword spotting, say: a small model that listens for one phrase}
+  - {for: endpointing, say: deciding that the person has stopped talking}
+  - {for: N-best, say: several ranked guesses of the words}
+  - {for: near-miss, say: snippets that just missed the wake cut}
+  - {for: active learning, say: choosing which utterances to label}
+  - {for: confidence threshold, say: the cut on how sure the model is}
+interviewerNotes: >-
+  Most candidates name a recognizer first. Let them, then see whether they ask where it runs and how long each step takes. Spend about six minutes on framing, nine on data and labels, ten on the model and the split of work, and eleven on the deep dive into accents, noise and the wake cut, and keep six for evaluation and monitoring. The strongest signals are the whole-frame label, the compute and time sums that force tiers, the selection in the audio, and slice evaluation. Push on whichever they skip. Do not drill on network architecture; a clear reason beats a named model.
+teaching:
+  intuition: >-
+    Start with what the person wants: the right thing done once, instantly, at home. Then do the sums. A full recognizer is far too costly to leave on, so a small model listens and wakes the bigger ones, and the steps after the person stops talking must fit the deadline. Then look at the data: audio exists only where the wake model fired and the owner agreed, so a random slice with logged chances is what makes a fair test. Finally, look by group, not by average.
+  prerequisites:
+    - 'What a label and a training example are'
+    - 'What word error rate and slot filling mean'
+    - 'The difference between offline evaluation and an experiment'
+    - 'What a false accept and a false reject are'
+  analogies:
+    - 'A receptionist who only listens for your name, then fetches someone who can help, is a wake word.'
+    - 'A poll that only phones people who answered last time shows what they think, not what everyone does.'
+  lesson:
+    - ask: 'A person in the kitchen says a timer command. Walk it from the room to the timer starting. What does the business want, and what would make a command count as done right?'
+      goal: 'Follows the room audio through the phrase listener to the device recognizer, which starts a home command itself with no network; says the right action started once without a repeat, and asks about commands, the deadline, offline use and audio rights.'
+      figures: ['diagram:start']
+    - ask: 'Here are four commands from one evening. What would each label call a success?'
+      goal: 'Rejects the repeat or cancel as the label because people repeat for reasons that are not errors and walk away silently from a wrong action, keeps it as a hint in the log, and labels a command right only when the intent and every slot match a person''s annotation.'
+      figures: ['diagram:label', 'command']
+    - ask: 'How do the logs become examples, and what is wrong with them?'
+      goal: 'Joins transcripts to the context logged as served by request id, so a room renamed later never rewrites an old example; names delay, noise and selection, keeps audio only from opted-in homes and deletes it on schedule, and fixes selection with a random slice whose pick chances are logged and used as weights.'
+      figures: ['diagram:data', 'pipeline', 'example', 'selection', 'load']
+    - ask: 'How much of a core could an always-on recognizer use, and what follows?'
+      goal: 'Works out the cost against the allowance and splits the work: a phrase listener always on, a device recognizer for home commands, and the cloud only when the device is unsure, so lights and timers never wait for the network.'
+      figures: ['diagram:cloud', 'tiers']
+    - ask: 'After the person stops talking, where does the time go?'
+      goal: 'Adds the steps of the cloud path, compares them to the deadline, sees how little is left, and says the device streams the buffered audio while the person is still talking and that the device path skips the network.'
+      figures: ['diagram:cloud', 'budget']
+    - ask: 'How do you decide whether the wake phrase was said?'
+      goal: 'Treats the cut as a policy with a cost on each side, set by a fixed number of false accepts per device-day, and keeps a few snippets just under the cut so the misses it never wakes for can still be labelled.'
+      figures: ['diagram:wake', 'wake']
+    - ask: 'How does recognized speech become an intent with slots?'
+      goal: 'Reads several guesses with the home profile in a tagger, so a slip in one guess is outvoted by the home''s own room names, uses rules for times and numbers, and says a new device is a profile change, not a new model.'
+      figures: ['diagram:profile', 'models']
+    - ask: 'Overall success is high. How would you know someone is left out?'
+      goal: 'Trains on weighted examples and checks each accent and noise slice against a floor on random whole days held out from training, because an average hides a failing slice; a model is stored only if every slice passes.'
+      figures: ['diagram:check', 'slices']
+    - ask: 'Walk one command through every part, then one day of learning.'
+      goal: 'Walks both flows and says they meet in the event log and the models store, that training lags by the transcript delay, and that device models roll out in stages.'
+      figures: ['diagram:learn', 'serve', 'learn']
+    - ask: 'A new model wins offline. What happens before it reaches everyone, what drifts afterward, and what if the cloud falls behind at the evening peak?'
+      goal: 'Runs offline gates, a shadow run, a staged rollout and a household-level experiment with guardrails, names what drifts first, and when the cloud is slow has speakers keep more commands on the device, ask to try again when unsure, and fall back to the grammar list, so home commands never stop.'
+      figures: ['diagram:outage', 'outage']
+  practiceVariants:
+    - change: 'The speaker must also work in a language it has no transcripts for.'
+      teaches: 'A cold start for labels, where the random slice and cross-language sharing decide what can be learned.'
+    - change: 'All recognition must run on the device with no audio ever leaving it.'
+      teaches: 'The tiers collapse, and the memory sums and the labels from opted-in homes become the limit.'
+    - change: 'Add a second wake phrase for children only.'
+      teaches: 'A second false-accept cap and a slice by voice type.'

@@ -1,0 +1,398 @@
+schema: 1
+scale:
+  - >-
+    {{pipelines}} run nightly and people add {{reruns_per_pipeline}} each, so there are {{reruns_day}} on top, {{runs_day}} in all.
+  - >-
+    One training is six operations for each of {{params}} and each of {{train_tokens}}. At {{mfu}} of {{peak_flops}} on each of {{accels}}, it takes {{train_h}}, which is {{train_accel_h}}.
+  - >-
+    The training state is {{state_bytes}}, a small share of one accelerator's memory, so nothing is sharded and one machine writes one checkpoint.
+  - >-
+    A run with nothing reused takes {{full_run_h}}; a rerun that changes training takes {{rerun_train_h}}, and one that changes only scoring takes {{eval_h}}. With reuse there are {{trainings_day}} instead of {{runs_day}}, keeping about {{busy_accels}} busy on average. The nightly model is due {{deadline_h}} after the night starts, which leaves room for two waves of trainings, so the night holds {{night_machines}} with {{headroom}} headroom, and reruns need {{day_machines}} through the rest of the day. A nightly training still waiting {{fallback_start_h}} into the night moves to machines never taken back; a night when all do costs {{fallback_night_usd}}.
+  - >-
+    One training costs {{train_cost_ondemand}} on machines never taken back and {{train_cost_spot}} on interruptible ones with checkpoints. A month of training is {{month_ondemand}}, {{month_nocache}} without reuse on the cheap machines, and {{month_spot}} with it.
+  - >-
+    A checkpoint takes {{ckpt_save_s}} to write, the best interval is {{ckpt_interval_s}}, and saving takes {{save_share}} of training. A training meets {{interruptions}}; starting over redoes {{lost_nockpt_h}} on average, resuming redoes {{lost_ckpt_h}}.
+  - >-
+    A run reads {{snapshot_bytes_run}}. Full copies for a year would be {{snap_copy_bytes}}, costing {{snap_copy_month}}; listing files and storing each once is {{snap_manifest_bytes}}, costing {{snap_month}}. Feature tables kept {{cache_days}} after their last use are {{derived_bytes}}, costing {{derived_month}}.
+  - >-
+    The evaluation set has {{eval_examples}}; the gain's noise from the examples is {{se_gain}}, and with both models' seeds it is {{gate_noise}}, so a new design needs {{gate_needed}}, which is {{gate_needed_n}}, and a nightly refresh may be up to {{refresh_drop_n}} worse. The smallest of {{slices}} holds {{slice_examples}}, where a drop under {{slice_tol}} is noise. Plain checks on every slice would pass an unchanged model only {{naive_all_pass}} of the time.
+  - >-
+    Trainings that differ only in seed spread by {{seed_std}}, so a repeat lands within {{repro_tol}} of the original nineteen times in twenty, which is {{repro_tol_n}}.
+clarifications:
+  - question: >-
+      Who uses it, and how many pipelines are there?
+    answer: >-
+      About a dozen small teams with {{pipelines}} in production, one model each. Each runs nightly on the day's new data, and people rerun them to try changes, about {{reruns_per_pipeline}} each.
+  - question: >-
+      How big are the data and the models?
+    answer: >-
+      Each pipeline gets {{new_gb_day}} of new source data and trains on the last {{window_days}}. Models have about {{params}}, read {{train_tokens}} in one training, and train on one machine of {{accels}}.
+  - question: >-
+      What does it mean for a model to beat the current one?
+    answer: >-
+      Each pipeline names one metric, accuracy here, on held-out examples. Teams also name groups of users that must not get worse, such as new users. A model that wins overall but hurts one of them is not published.
+    figures: [gate:scores]
+  - question: >-
+      How long must a run stay repeatable?
+    answer: >-
+      {{keep_days}}. Teams want to rebuild a model from the same inputs, and sometimes with one thing changed.
+    figures: [rerun-diff:case]
+  - question: >-
+      What machines do we train on?
+    answer: >-
+      A shared pool. Interruptible machines cost {{spot_usd}} and are taken back about every {{machine_mtbi_h}}; machines never taken back cost {{ondemand_usd}}.
+  - question: >-
+      Is serving part of this?
+    answer: >-
+      A model server and a model registry exist. The pipeline's job ends when the registry says which model is current.
+  - question: >-
+      Can the source tables change after the fact?
+    answer: >-
+      New days arrive as new partitions, and once in a while a past day is corrected. Rows are also removed when a user asks to be deleted.
+  - question: >-
+      When a person reruns a pipeline, what usually changes?
+    answer: >-
+      Often a training parameter, sometimes the feature code, sometimes only how the model is scored. They want an answer the same day, and within the hour when only scoring changed.
+    figures: [cache-key:inputs]
+  - question: >-
+      Is there a deadline for the nightly model?
+    answer: >-
+      It should be published within {{deadline_h}} of the night's start, before traffic rises in the morning.
+  - question: >-
+      Can two runs of the same pipeline run at once?
+    answer: >-
+      Yes. A nightly run and someone's rerun often overlap, and both may try to publish.
+  - question: >-
+      What is left out?
+    answer: >-
+      The general engine that runs a graph of tasks, the screens for comparing runs, approving and rolling out a model to traffic, building features as of a past moment, hyperparameter search, and training across several machines.
+approaches:
+  - id: scripts
+    name: A chain of scripts on a timer
+    idea: >-
+      Run the export, the feature notebook, training and a copy of the model file in order each night, from one scheduled job.
+    keyInsight: >-
+      It is what the teams do now. Any failure starts the whole chain again, nothing records what data a model saw, and the model is copied over whatever was serving.
+    commonMistakes:
+      - Restarting an interrupted training from the beginning, or from saved weights without the optimizer state and the data position
+  - id: graph-no-reuse
+    name: A graph of steps that always runs in full
+    idea: >-
+      Declare the steps and their order, run each run from the start, and publish when the new score is higher.
+    keyInsight: >-
+      The order is right, but every rerun waits {{full_run_h}} on fresh data, and the gate publishes on luck, on a different set for each model.
+    commonMistakes:
+      - Publishing on a higher score alone, with each model scored on a different set, no allowance for noise and no slice check
+  - id: reuse-by-name
+    name: A graph that copies steps from the parent run
+    idea: >-
+      A rerun copies every step from its parent up to the first one whose parameters changed.
+    keyInsight: >-
+      It saves the wait for a parameter change, and reuses a stale output after a code fix or a rebuilt image under the same tag.
+    commonMistakes:
+      - Reusing a step's output because the step name and the run date match, so a changed parameter or new data still gets the old output
+  - id: keyed-steps-gated-publish
+    name: Steps keyed by what they read, committed before done, resumed from checkpoints, published through a fair gate
+    idea: >-
+      Only the snapshot step reads the source and turns it into an id. Every other step is keyed by the hashes of its inputs, its own code, its canonical parameters and its image digest, and reused only when that key has a committed output. A step is done only when the run store records it after its files and their list are written; attempts are numbered and fenced, and training resumes from its own recorded checkpoint on interruptible machines. The gate scores champion and challenger on one sealed, frozen set, example by example, asks a new design for the minimum gain plus what the examples and both seeds can make and a nightly refresh only not to be worse, checks every slice at a level that keeps false alarms rare, and swaps the champion only if it is still the one compared with. Every run pins data, image, code and seeds, and a repeat must match CPU steps exactly and training within the measured seed spread.
+    keyInsight: >-
+      Each promise in the statement has a mechanism and a number: reuse that is right by construction, a failure that costs minutes, a design's gain past {{gate_needed}} that is rarely chance, and a repeat within {{repro_tol}}.
+    strong: true
+    commonMistakes:
+      - Marking a step done before its outputs are fully written, so a crash leaves a done step with missing files
+      - Reading the live source table inside a step that is reused, so the same key stands for different data
+wrongApproaches:
+  - id: same-name-same-output
+    idea: >-
+      Reuse a step's output when the step's name and its parameters match the parent run's.
+    whyWrong: >-
+      The output also depends on the step's code, its image and its input data. A fix to the feature code with the same parameters gets the old, buggy table back.
+    counterexample: >-
+      A person fixes a bug in the feature code, changes no parameter, and reruns.
+    probe: >-
+      Someone fixes a bug in the feature step and reruns with the same parameters. Which feature table does training read?
+    figures: [cache-key]
+  - id: live-read-in-step
+    idea: >-
+      Let the feature step query the last {{window_days}} of the warehouse table directly, and reuse it like any other step.
+    whyWrong: >-
+      The query returns different rows tomorrow under the same parameters, so a reused output stands for data it never read, and a rerun can't be compared with its parent.
+    counterexample: >-
+      A rerun the next morning reuses last night's feature table, though a day has been added and a past day corrected.
+    probe: >-
+      Your feature step reads the last {{window_days}} of a live table. A rerun starts the next morning with nothing changed. What data does it train on, and what did the original run train on?
+  - id: done-on-exit
+    idea: >-
+      Mark a step done when its process exits cleanly.
+    whyWrong: >-
+      A process can exit after writing half its files, or a worker can crash between writing and reporting. A downstream step then reads an output that is incomplete, and a retry may skip it.
+    counterexample: >-
+      A worker writes most of the feature files, the machine is taken back, and the next step starts.
+    probe: >-
+      The feature step's machine is taken back after it wrote most of its files. What does the next step read, and how would anyone know?
+    figures: [commit]
+  - id: restart-training
+    idea: >-
+      Retry a failed training from its start, or from a file of saved weights.
+    whyWrong: >-
+      On interruptible machines a training meets {{interruptions}} on average and starting over redoes {{lost_nockpt_h}}, more as trainings grow. Weights alone leave out the optimizer's moments and the data position, so the resumed training repeats some examples and skips others.
+    counterexample: >-
+      A training is taken back a little before the end, and its saved file holds only the weights.
+    probe: >-
+      Training is taken back near its end. What do you restart from, and what exactly must that saved state hold for the rest to go as if nothing happened?
+    figures: [resume]
+  - id: higher-score-wins
+    idea: >-
+      Publish when the challenger's score is higher than the champion's recorded score.
+    whyWrong: >-
+      The two scores come from different examples months apart, a few examples' difference is chance, and a model can win overall while a group of users gets worse.
+    counterexample: >-
+      The challenger gets six hundred and forty more right overall and eighty fewer right among new users.
+    probe: >-
+      Your challenger scores a little higher than the champion did when it was published. How sure are you it is better, and better for whom?
+    figures: [gate]
+  - id: last-writer-publishes
+    idea: >-
+      The publish step writes the new model as current.
+    whyWrong: >-
+      Two runs that both beat the same champion both write, and the later one wins even if its model is worse than the first's.
+    counterexample: >-
+      A nightly run and a rerun pass their gates within a minute of each other.
+    probe: >-
+      Two runs pass their gates against the same champion a minute apart. Which model is serving afterwards, and was it compared with the other one?
+    figures: [race:both]
+  - id: bit-for-bit
+    idea: >-
+      Promise that a repeat months later produces the same model bytes.
+    whyWrong: >-
+      Accelerators add in no fixed order and drivers pick other kernels, so weights differ. The promise fails on the first repeat and leaves no way to judge a repeat that is merely different.
+    counterexample: >-
+      A repeat on the same data gets a hundred fewer examples right than the original.
+    probe: >-
+      A repeat of last year's run gives different weights. Is it a failed repeat, and what would make you say so?
+    figures: [rerun-diff:case]
+hints:
+  - level: 1
+    text: >-
+      A person changes one training parameter and reruns. Which steps really need to run again, and how does the system know?
+    when: >-
+      They rerun every step on every run.
+  - level: 2
+    text: >-
+      What exactly would have to be the same for an old output to be the right answer now?
+    when: >-
+      They reuse by step name, date or run.
+  - level: 3
+    text: >-
+      A machine dies after a step wrote half its files. What does the next step read?
+    when: >-
+      They mark a step done when its process ends.
+  - level: 4
+    text: >-
+      How big a difference in accuracy could two equally good models show on this many examples?
+    when: >-
+      They publish whenever the score is higher.
+  - level: 5
+    text: >-
+      Run the same training twice from the same inputs. Will the weights match, and what would you compare instead?
+    when: >-
+      They promise identical reruns.
+deepDives:
+  - question: >-
+      A person changes the learning rate and reruns. How does the system decide which steps run again, and which steps must never be reused at all?
+    goodAnswer: >-
+      Rejects rerunning everything, which waits {{full_run_h}} and reads new data, and reusing by name and run, which returns a stale table after a code fix or a rebuilt image. Keys each step by the hash of its name, the ids of the artifacts it reads, its own code file with the shared folder and the lock file, its parameters in one canonical form, and its image digest; an artifact's id is the hash of its file list and a file is named by the hash of its bytes, so a change ripples down exactly as far as it reaches. Reuses only a committed output whose files all still exist, pushing its keep date on by {{cache_days}} in the same transaction, and writes an entry only if the key has none, so a later committer adopts the artifact already there. Names the steps never reused: the snapshot, which alone reads the source and turns it into an id; any step that reads the clock or a remote service, unless the answer is a recorded input such as the champion's version; publishing; and failures. Makes the seed a parameter, drawn and recorded if the person gives none. Under the push, says a change in the shared folder changes every step's code hash, so the nightly run and any rerun on the parent's snapshot redo every step, a training at {{train_cost_spot}} each. That is the safe direction, never stale, and the fix if it happens often is a narrower shared folder per step, never hashing that ignores comments, since a rule that decides what doesn't matter is how a stale output slips in.
+    push: >-
+      A team edits only a comment in the shared helpers folder that every step imports, then starts a rerun on last night's data. What runs, what does it cost, and would you change the rule?
+    figures: [turnaround, cache-key, schema:reuse]
+  - question: >-
+      A training is taken back about an hour and three quarters in. How is it retried without redoing the steps before it or that time, and what stops the old attempt from spoiling anything if it comes back?
+    goodAnswer: >-
+      A step is done only when the run store records it, in one transaction, after the worker has written its files under their hashes and then the list; done is set once, so a late report from a replaced attempt is refused, and downstream steps start only from done steps. Attempts are numbered, hold a lease renewed by heartbeat, and a lapsed lease starts the next attempt and asks the pool to kill the old one. Checkpoints hold weights, master copy, optimizer moments, step, schedule position, data loader position and every worker's random state; each is written under its attempt's path with its list last, after a check that the loss is finite and not jumping, and counts only once the runner records it, which it does only for the current attempt; tracker metrics carry the attempt number too. The interval is the square root of twice the save time times the mean time between interruptions, {{ckpt_interval_s}}, costing {{save_share}} of training; an interruption loses {{lost_ckpt_s}} at worst, less when a notice lets one last save of {{ckpt_save_s}} in, so a training redoes {{lost_ckpt_h}} against {{lost_nockpt_h}} when starting over, which is what makes {{spot_usd}} machines usable. Code errors are not retried; two attempts lost after the same checkpoint stop the retries. Under the push, says attempt one's later checkpoints exist only as files under its own path and were never recorded, so neither attempt two nor a later attempt three can resume from them; attempt three resumes from the newest recorded checkpoint, which is attempt two's. If attempt one's report reaches the runner before attempt two commits, its model is taken and attempt two cancelled, since both read the same inputs; otherwise its report is refused and its files are swept a week after they were last written. The half hour it ran is paid for and wasted, which is why the pool is told to kill it at the lease's end.
+    push: >-
+      Attempt one is cut off from the run store by a network fault, but keeps training and saving for half an hour after attempt two has resumed from the last saved state, number fourteen. Then attempt two's machine is taken back too. Where does attempt three start, and what becomes of attempt one's work?
+    figures: [commit, resume, schema:retry]
+  - question: >-
+      A challenger scores a little higher than the champion. How do you decide it really beats it, for everyone, and what happens when two runs decide that at the same moment?
+    goodAnswer: >-
+      Scores both on one frozen set drawn by a stable hash of the user, whose users never enter training, sealed so runs see only the verdict, refreshed quarterly with the champion scored again. Compares example by example, so the noise from the examples is the square root of the share where exactly one is right over the set's size, {{se_gain}}; adds both models' seed spread of {{seed_std}}, since the question is whether the change is better, for a noise of {{gate_noise}}; and asks a new design for the minimum gain plus {{z_gate}} of those, {{gate_needed}}, so a change with no real gain passes about one try in a thousand. Tells a nightly refresh, the champion's own recipe on newer data, from a new design by lineage, and asks a refresh only not to be worse by more than {{refresh_drop_n}}, also against the last model published on a real gain so slips can't add up. Lets only the scheduled run and reruns marked to publish on the newest snapshot reach the gate, a few a day, and counts them. Checks {{slices}} at a stricter level so false alarms stay near one in twenty overall, since plain checks would pass an unchanged model only {{naive_all_pass}} of the time; on the smallest slice a drop past {{slice_tol}} blocks. Reuses the champion's stored answers. Publishes with a swap that succeeds only if the champion is still the version compared with, logged by run id so a retry after a lost reply gets the logged answer instead of checking again; a run that loses gates again against the new champion from stored answers in seconds. Under the push, says the gate is doing its job: a few hundred is inside the {{gate_needed_n}} needed, and most of {{gate_noise}} is seeds, not examples, so a bigger set alone barely helps. What helps is several seeds of the challenger and of the champion's recipe, compared by their means, which divides the seed part of the noise by their number at the price of that many trainings; or the team lowering its own minimum of {{min_gain}}, on the record. Rerunning until one passes is what the count of marked tries is there to stop.
+    push: >-
+      A team's change gets a few hundred more right answers on every rerun they mark, and the gate refuses it every time. They say the gate is broken. What do you tell them, and what would let them ship it?
+    figures: [gate, race, publish]
+  - question: >-
+      Six months on, a team wants to rebuild one of last November's models. What must the run have kept, and what will the rebuild match?
+    goodAnswer: >-
+      The run record pins the snapshot's id with its files kept {{keep_days}}, and the hashes and scores of every output the original made, while feature tables and checkpoints live only {{cache_days}} since a repeat remakes them, the image by digest held in our own image store, the commit and each step's code hash, every parameter and seed, and the hardware class and driver. Keeps snapshots as lists of files never changed, so a day is stored once: {{snap_manifest_bytes}} for a year instead of {{snap_copy_bytes}} as copies. Says training does not repeat bit for bit on accelerators, since sums run in no fixed order, data workers can reorder batches and drivers pick other kernels, so the promise is CPU steps exactly and training within {{repro_tol}}, from a seed spread of {{seed_std}} measured each quarter; repeat mode reuses nothing and compares each output; a fixed-order mode exists for chasing a bug on one machine. Under the push, says matching snapshot and feature hashes clear the data and the CPU steps, so the gap is in training's inputs or in the tolerance: compares the recorded image digest, hardware class, driver and seeds with the repeat's, checks whether the original resumed from a checkpoint after an interruption, and then trains the original configuration with a few seeds today. If those spread as wide as the gap, the seed spread has grown and the tolerance was stale; if they cluster near the original, something unrecorded differs and is found by comparing the two runs' step by step metrics.
+    push: >-
+      A repeat lands at three times the allowed gap from the original score, yet its data and feature table hashes both match. Where do you look, and in what order?
+    figures: [rerun-diff]
+followUps:
+  - question: >-
+      Yesterday's load into the source failed, and tonight's partition arrives empty. What happens to tonight's model?
+    goodAnswer: >-
+      If the source never marks the day complete, the snapshot step waits, and once no training could still finish by the deadline the run is marked late and the team told. If the day is marked complete but empty or thin, the check step fails it on the row count against the last snapshot, in minutes, before any training. Either way the champion keeps serving a model a day older, which costs a day of freshness and nothing else. When the data lands, the scheduled run is started again on a new snapshot. A day that arrives later with corrections is copied as a new version of that partition, so earlier snapshots still read what they read.
+  - question: >-
+      At the night's peak the pool has no interruptible machines for half the pipelines. What happens, and what does it cost?
+    goodAnswer: >-
+      Nightly trainings go before reruns, and the waiting ones wait only as long as they can still finish: a nightly training still waiting {{fallback_start_h}} into the night moves to machines never taken back. The worst night, every training falls back, costs {{fallback_night_usd}} against {{train_cost_spot}} a training on the cheap machines, so a few such nights move the month's {{month_spot}} little. Starts are spread across the two waves the deadline allows, so the night never asks for all {{night_machines}} in the first minutes, and a shortage that lasts is a reason to hold a few never-interrupted machines all night rather than to raise the headroom.
+  - question: >-
+      A user whose rows trained the current champion asks to be deleted. What has to change, and how fast?
+    goodAnswer: >-
+      The affected partitions are written again without the rows under new hashes, and the kept snapshots' lists are rewritten to name them, the one change ever made to a list, noted in each run record. Cache entries whose lineage reaches an old file are revoked and feature tables built from them purged, which {{cache_days}} bounds anyway. The champion is replaced by the next nightly refresh trained without the user, which normally passes the next morning; if none passes within {{cache_days}}, the best model trained without them is published through the registry's approval. Older published models built on the rows are deleted, and repeats of those runs read less data by design.
+  - question: >-
+      How would you cut the bill?
+    goodAnswer: >-
+      Training is nearly all of it. Train on interruptible machines with checkpoints, {{month_spot}} against {{month_ondemand}}; reuse unchanged steps, which saves the difference from {{month_nocache}}; pay the pool by use rather than holding the night's {{night_machines}} all day; and let reruns wait for daytime. Snapshot storage is {{snap_month}} only because days are stored once, and feature tables {{derived_month}} only because they live {{cache_days}}.
+  - question: >-
+      A team's model outgrows one machine. What changes?
+    goodAnswer: >-
+      The training state is sharded across machines, so a checkpoint becomes shards written in parallel with one list written last as the commit, and one machine's interruption stops all of them, so the interval shortens as the machines multiply. Reuse, the gate and repeats are unchanged.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how many pipelines and reruns, how big the data and model, what counts as beating the current model and for which groups, how long runs stay repeatable, what machines training uses, and whether the source can change. States what is left out.
+    weak: >-
+      Draws five steps in a row, and never asks what beating means, how long a run must be repeatable or whether machines can be taken back.
+  - dimension: estimation
+    strong: >-
+      Works out training time from parameters, tokens and utilisation, prices a month on both kinds of machine with and without reuse, sizes the night's machines from the deadline, sizes snapshot storage as copies against files stored once, and sizes the gain the evaluation set and the seeds let it see. Sketches the pipeline, run, retry and artifact calls.
+    weak: >-
+      Says training takes a while and storage is cheap, with no sums, or works out numbers it never uses again.
+  - dimension: architecture
+    strong: >-
+      A pipeline API and run store, a step runner, workers in pinned images, an artifact store named by content, a snapshot step as the only reader of the source, a run tracker, and a registry the server follows. Walks a nightly run and a publish through every part.
+    weak: >-
+      One scheduler running scripts that read and write wherever they like, with the model copied straight to serving.
+  - dimension: deepDive
+    strong: >-
+      Keys steps by everything they read and names the steps never reused, commits files before done with fenced attempts and full checkpoints, gates on one frozen set with a gain sized by noise and strict slice checks and a conditional swap, and pins inputs with a stated tolerance for repeats.
+    weak: >-
+      Names caching, retries, an evaluation and reproducibility with no mechanism, and stays at the surface on half-written outputs, slow workers, noise and accelerator non-determinism.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: every input declared, checkpoints written and fenced, small real gains refused, small slice drops unseen, and identical weights given up for a tolerance. Names what breaks first and what they would watch.
+    weak: >-
+      Presents choices as free, and can't say what they cost or what would break first.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - content hash
+  - cache key
+  - compare-and-set
+  - conditional swap
+  - paired
+  - standard error
+  - lease
+  - checkpoint
+  - snapshot
+  - frozen evaluation set
+  - image digest
+  - tolerance
+safeWords:
+  - {for: content hash, say: a name that comes from the bytes themselves}
+  - {for: cache key, say: what decides that an old output can be used}
+  - {for: compare-and-set, say: how the registry refuses a stale update}
+  - {for: conditional swap, say: how the registry refuses a stale update}
+  - {for: paired, say: how the two models' answers are compared}
+  - {for: standard error, say: how much the gain moves by chance}
+  - {for: lease, say: how the runner knows an attempt is still alive}
+  - {for: checkpoint, say: the training's saved state}
+  - {for: snapshot, say: the data a run read}
+  - {for: frozen evaluation set, say: the same held-out examples for both models}
+  - {for: image digest, say: the exact environment a step ran in}
+  - {for: tolerance, say: how close a repeat must come}
+interviewerNotes: >-
+  This one looks like five boxes in a row, and most candidates stop there. The round is about what has to be true before an output may be used. Push on four moments: a rerun after a code fix with the same parameters; a machine taken back halfway through training, and the old worker coming back; a challenger that wins by a little, or wins overall and loses for new users, and two runs publishing at once; and a repeat months later whose weights differ. Ask for the training time and the month's bill before they choose machines, and see whether they price interruptible machines against checkpoints. Many say the gate compares scores; ask how big a difference chance makes on this many examples. Let them rely on an existing graph engine, run tracker and registry, and don't let the round become a design of any of those. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Treat every step as a function of what it reads. If you can name everything it reads, and name each input by its bytes, an old output is the right answer whenever those names match, and nothing else needs trusting. Make a step's output count only once all of it exists, and give every try a number so a late one can't overwrite a newer one. Save a training's whole state often enough that losing a machine costs minutes. Compare two models on the same examples and ask how big a difference chance alone could make. And for a repeat, keep every input and say honestly how close a training can come, since accelerators don't add in a fixed order.
+  prerequisites:
+    - What a hash of a file is, and why two different files almost never share one
+    - What a training checkpoint holds beyond the weights
+    - That a score on a sample has noise, which shrinks with the square root of the sample's size
+    - That floating-point addition gives slightly different results in a different order
+  analogies:
+    - A kitchen's prep list. Yesterday's chopped onions are fine if they are the same onions, cut the same way, by the same recipe; a changed recipe or a new sack means chopping again.
+    - A sealed exam. Two students are graded on the same paper, and a mark or two apart says little about who knows more.
+  lesson:
+    - ask: >-
+        A team's pipeline runs tonight. What must the system do for it, and what does each part do with the run?
+      goal: >-
+        Names running steps nightly and on demand, redoing only what changed, retrying without redoing earlier steps, publishing only a better model and repeating runs, then follows the run from the person through the API and the step runner to a worker that copies only the new source data and writes its files to the artifact store.
+      figures: [diagram:start]
+    - ask: >-
+        What does the system record about a run and its outputs?
+      goal: >-
+        Keeps runs with every parameter and seed, one row per try of each step, and outputs as lists of files with their hashes, all in one transactional store, because the moment a step becomes done has to be one write.
+      figures: [diagram:data]
+    - ask: >-
+        How long does one training take, and what does a month of training cost?
+      goal: >-
+        Works out {{train_h}} from parameters, tokens and utilisation, says training dominates a run of {{full_run_h}}, and prices a month at {{month_ondemand}} on machines never taken back against {{month_spot}} on cheap ones with reuse.
+      figures: [diagram:start, cost]
+    - ask: >-
+        Walk me through tonight's run, from the source tables to a trained model. Where does each step's environment come from, and when does an output count?
+      goal: >-
+        Says workers pull each step's environment by its digest from our own image store, the snapshot step waits for complete partitions, copies only new files and writes their list, whose hash becomes the data's id, a check step catches broken data before training, and a step's files and list are written before the runner records it done.
+      figures: [diagram:keep, run, schema:files]
+    - ask: >-
+        Once a model is trained, how does it reach the app, and who records what?
+      goal: >-
+        Has the evaluate step ask the registry for the champion and record the answer, score the challenger against the champion's stored answers, send the numbers to the run tracker pass or fail, publish only if the champion is unchanged, and has the model server load the new files beside the old ones before it switches.
+      figures: [diagram:publish, publish]
+    - ask: >-
+        A person changes the learning rate and reruns. Which steps should run again, and how does the system know?
+      goal: >-
+        Keys each step by the ids of its inputs, its own code, its canonical parameters and its image digest, reuses only a committed output under that key, and shows a scoring-only change waits {{eval_h}} instead of {{full_run_h}}, since a change ripples down exactly as far as it reaches.
+      figures: [diagram:reuse, turnaround, cache-key, schema:reuse]
+    - ask: >-
+        Which steps would give a wrong answer if you reused them, and what stops an old output vanishing just as it is reused?
+      goal: >-
+        Names the step reading the live source, steps reading the clock or a remote service unless the answer is recorded, an unrecorded seed, publishing, and failures, and says a hit checks every file still exists and pushes the keep date on by {{cache_days}} in the same write, so retention can't delete what it found.
+      figures: [diagram:reuse, expiry]
+    - ask: >-
+        The feature step's machine dies after writing half its files. What happens next, and what if the old worker comes back?
+      goal: >-
+        Marks a step done only by one transaction after its files and list exist, numbers attempts with a heartbeat that lapses, and refuses a late report because done is set once and only the current attempt's saves are recorded.
+      figures: [diagram:retry, commit, schema:retry]
+    - ask: >-
+        Training on cheap machines is taken back about every {{machine_mtbi_h}}. How do you keep that from costing the whole training?
+      goal: >-
+        Saves weights, optimizer moments, step, schedule, data position and random states every {{ckpt_interval_s}}, records only the current attempt's checkpoints and only after a health check, and shows resuming redoes {{lost_ckpt_h}} against {{lost_nockpt_h}} when starting over.
+      figures: [diagram:retry, resume]
+    - ask: >-
+        A challenger scores a little higher than the champion. Should it be published?
+      goal: >-
+        Scores both on one frozen, sealed set, compares example by example, counts both seeds in the noise and asks a new design for {{gate_needed}}, asks a nightly refresh only not to be worse, checks slices at a stricter level so an unchanged model isn't blocked, and refuses the case's model for its slice drop.
+      figures: [diagram:publish, gate]
+    - ask: >-
+        Two runs pass the gate against the same champion a minute apart. What ends up serving?
+      goal: >-
+        Publishes only if the champion is still the version compared with, logs the swap by run id so a retry gets the logged answer instead of checking again, and has the losing run gate again against the new champion from stored answers.
+      figures: [diagram:swap, race]
+    - ask: >-
+        A team wants to rebuild a model from six months ago. What must have been kept, and what will the rebuild match?
+      goal: >-
+        Pins snapshot, image digest, code, seeds and the original outputs' hashes, keeps snapshots as file lists at {{snap_month}} against {{snap_copy_month}} as copies and feature tables only {{cache_days}}, and promises CPU steps exactly and training within {{repro_tol}}, explaining why weights differ.
+      figures: [diagram:repeat, rerun-diff]
+    - ask: >-
+        What breaks first as it grows, and what happens on a night the cheap machines run out?
+      goal: >-
+        Names the night's peak on the accelerator pool, clustered interruptions, reuse missing from a broad shared folder, a stale evaluation set and storage growth, each with a signal and an action, and moves a nightly training still waiting {{fallback_start_h}} into the night to machines never taken back so the morning's model is on time.
+      figures: [diagram:start, fallback]
+  practiceVariants:
+    - change: >-
+        Models grow too big for one machine.
+      teaches: >-
+        Sharded checkpoints committed by one list, and a checkpoint interval that shortens as the machines multiply.
+    - change: >-
+        Labels arrive weeks after the predictions they judge.
+      teaches: >-
+        A gate that must wait or score on older examples, and how the frozen set's age trades against the label delay.
+    - change: >-
+        Teams share feature steps across pipelines.
+      teaches: >-
+        Reuse across pipelines by the same key, and who may delete an output many runs depend on.

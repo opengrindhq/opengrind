@@ -1,0 +1,125 @@
+schema: 1
+formats: [inherited-project, assessment, on-your-own]
+signature:
+  kind: class
+  name: Leaderboard
+  constructor: []
+  methods:
+    - name: submit
+      params:
+        - {name: player, type: string}
+        - {name: score, type: int}
+      returns: void
+      about: Takes the score of one finished game; the board keeps each player's best.
+    - name: rank
+      params:
+        - {name: player, type: string}
+      returns: int
+      about: The player's place, 1 for the leader, or 0 for a player who isn't on the board.
+    - name: top
+      params:
+        - {name: k, type: int}
+      returns: list<string>
+      about: The first k entries, best first, each as the id, a space and the score.
+    - name: around
+      params:
+        - {name: player, type: string}
+        - {name: distance, type: int}
+      returns: list<string>
+      about: The entries from distance places above the player to distance places below, the player included.
+    - name: ban
+      params:
+        - {name: player, type: string}
+      returns: void
+      phase: build
+      about: Takes the player off the board and ignores their scores until they are unbanned.
+    - name: unban
+      params:
+        - {name: player, type: string}
+      returns: void
+      phase: build
+      about: Puts a banned player back on the board with the score they had.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+names:
+  folder: board
+  files:
+    entry: Entry.java
+    leaderboard: Leaderboard.java
+    log: SubmissionLog.java
+    names: Names.java
+    report: Report.java
+    snapshot: Snapshot.java
+    standings: Standings.java
+    window: Window.java
+
+phases:
+  - id: fix
+    title: Fix the reported bugs
+    brief: >-
+      Players have reported wrong standings. Four tests fail at the start. Make them pass without breaking
+      anything that works today.
+    minutes: {inherited-project: 10, assessment: 20}
+  - id: build
+    title: Ban and unban players
+    brief: >-
+      Moderators need to take cheaters off the board. Add ban(player): the player leaves the board, everyone
+      below moves up a place, rank gives 0 and around gives an empty list. Until they are unbanned, their
+      submissions are ignored and not kept for later. ban works on any valid id, even one with no score yet,
+      and banning a banned player changes nothing. Add unban(player): the player comes back with the best score
+      they had when banned, and for ties it still counts as reached when they first reached it. unban of a
+      player who isn't banned changes nothing.
+    minutes: {inherited-project: 30, assessment: 35}
+  - id: scale
+    title: A busy evening
+    brief: >-
+      On a busy evening the board has up to two hundred thousand players, and new scores arrive between the game's
+      questions about ranks all the time. The service can't keep up. The tests now play such an evening.
+      Make every one finish within its time limit, with the same answers.
+    minutes: {inherited-project: 10}
+
+bugs:
+  - id: B1
+    reported: Two players on the same score are shown the wrong way round.
+    what: The board sorts on score and then submission number, both from high to low, so a later submission wins a tie.
+    tests: [fix-equal-scores, fix-three-tied-at-the-top, fix-tie-below-a-gap, fix-same-score-sent-again, fix-drawing-level-later, fix-ties-on-two-scores]
+    neverReveal: [reverse, reversed, both from high to low, both descending, later submission wins]
+  - id: B2
+    reported: null
+    what: A player with no entry yet is treated as having a best of 0, so a first score of 0 or below is dropped.
+    tests: [fix-score-of-zero, fix-negative-score, fix-negative-then-better, fix-lowest-allowed-score, fix-zero-then-lower]
+    neverReveal: [best of 0, "best = entry.score", "entry != null ? entry.score : 0", treated as 0, no entry yet]
+  - id: B3
+    reported: The players-around list is missing someone.
+    what: around stops one place short at the bottom, because the slice's end leaves out the last place it should show.
+    tests: [fix-players-around, fix-around-the-leader, fix-around-near-the-bottom, fix-around-distance-zero, fix-around-two-each-side]
+    neverReveal: [one place short, "index + distance + 1", end is exclusive, exclusive end, slice end]
+  - id: B4
+    reported: A player who beats their best shows the new score but keeps their old place.
+    what: An existing player's better score is written into their entry, but the order is never marked as changed, so the next query reuses the old sort.
+    tests: [fix-a-better-score-moves-up, fix-last-to-first, fix-overtaken-player-drops, fix-climbing-in-steps]
+    neverReveal: [changed(), never marked, old sort, stale, cache]
+
+wrong:
+  - id: sort-on-every-change
+    idea: The starting design with the four fixes and ban added; every score that changes the board makes the next query sort the whole board again.
+    caughtBy: [scale-busy-evening, scale-crowded-scores]
+  - id: count-players-ahead
+    idea: Keeps no order; rank counts the players ahead of the player, and top and around sort the board when they are asked.
+    caughtBy: [scale-busy-evening, scale-crowded-scores]
+  - id: walk-from-the-top
+    idea: Keeps the board sorted as scores arrive, but finds a player's place by walking the order from the top.
+    caughtBy: [scale-busy-evening, scale-crowded-scores]
+  - id: equal-score-counts-again
+    idea: Fixes the dropped first scores by keeping a score that equals the best too, so sending the same score again moves the player behind everyone tied with them.
+    caughtBy: [fix-same-score-sent-again, fix-negative-score]
+  - id: unban-as-a-new-score
+    idea: Brings an unbanned player back by submitting their old score again, so for ties they count as reaching it at the unban.
+    caughtBy: [build-unban-keeps-the-tie-order, build-ban-then-tie]
+  - id: banned-resend-counts-again
+    idea: Ignores a banned player's lower and higher scores, but a resend of their best stamps it as reached again, so they come back behind everyone tied with them.
+    caughtBy: [build-same-score-while-banned]
+  - id: scores-kept-while-banned
+    idea: Keeps raising a banned player's best while they are banned, so they come back with a score the board never showed.
+    caughtBy: [build-scores-while-banned]

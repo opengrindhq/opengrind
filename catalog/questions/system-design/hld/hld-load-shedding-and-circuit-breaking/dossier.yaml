@@ -1,0 +1,260 @@
+schema: 1
+scale:
+  - "Inventory runs {{inv_instances}}, each working on {{inv_workers}} at once at {{inv_service_s}} a call, so one instance completes {{inst_capacity}} and the fleet {{inv_capacity}}."
+  - "At a normal peak it gets {{inv_peak}}: checkout {{crit_rps}}, product pages {{normal_rps}} and the sync job {{bg_rps}}. That keeps {{inst_inflight}} busy on each instance."
+  - "A flash sale brings {{surge_rps}}, which is {{excess}} more than the fleet completes."
+  - "Refused at random, that costs checkout {{crit_refused_random}}. Refused by kind, checkout keeps all {{crit_surge}}, the pages lose {{normal_refused}} and the sync job its {{bg_surge}}."
+  - "In one unbounded line, {{backlog}} are waiting after {{window_s}}, and a new call waits {{backlog_wait}} against checkout's {{deadline_s}}."
+  - "With a slow database a call takes {{slow_service_s}} and the fleet completes only {{slow_capacity}}, so {{slow_refused}} are refused even at a normal peak, though every call taken succeeds."
+  - "Each of {{inv_callers}} callers sends {{per_caller}} and sees {{window_calls}} in a {{window_s}} window. If inventory hangs at the sale's peak, each would hold {{hung_inflight}} open. While inventory answers it never needs more than {{caller_cap}}, so that is its cap."
+  - "If {{layers}} each made {{tries}} on a failure, a failing inventory would see {{storm_rps}}. Keeping to one retry in ten, it sees {{budget_rps}}."
+  - "There are {{breakers}}, and a shedder in every instance. Their summaries, {{summaries}}, cost {{summary_mb}}, against {{event_mb}} if every call's outcome were sent."
+clarifications:
+  - question: Which service should I design around, and how much does it take?
+    answer: Inventory, which every shopping path calls. It runs {{inv_instances}}, each working on {{inv_workers}} at once, and a call takes about {{inv_service_s}} when healthy. At a normal peak it gets {{inv_peak}}.
+  - question: Who calls it, and do they matter equally?
+    answer: No. Checkout reserves stock, about {{crit_rps}}, and a lost call is a lost order. Product pages read counts, {{normal_rps}}. A sync job for the warehouse reads lists, {{bg_rps}}, and can wait an hour.
+  - question: What is the worst load to plan for?
+    answer: A flash sale, when every kind of call runs at {{surge_x}} its normal peak. And separately, a day when inventory's own database is slow.
+    figures: [surge:arrivals]
+  - question: How long does a user wait for checkout?
+    answer: The app gives up after {{deadline_s}}. Anything later is wasted.
+  - question: Can a call be repeated safely?
+    answer: Reads can. A reservation can only if it carries the same order key, which checkout already sends.
+  - question: How big is the platform this runs in?
+    answer: About {{instances}} make calls, each to about {{deps}}, {{platform_rps}} in all. The layer runs on all of them.
+  - question: Are there services we can't change?
+    answer: Yes. Inventory's own database and an outside payment provider. You can't put anything in front of them on their side.
+  - question: Is a stale stock count acceptable?
+    answer: On a product page, a count up to a minute old is fine, as long as checkout checks again. Never for a reservation.
+  - question: How quickly should callers notice that a service is failing?
+    answer: Within a few seconds. Users shouldn't keep waiting out timeouts on a service that answers nothing.
+  - question: What do operators need during an outage?
+    answer: To see which services are refusing calls and whose, and to keep checkout going by hand if they must. Any change they make has to be easy to undo.
+  - question: Where does it run, one region or several?
+    answer: Start with one region. Say what you would change for several.
+approaches:
+  - id: timeouts-only
+    name: A timeout on every call
+    idea: Every call gets a timeout, and callers give up after it.
+    keyInsight: It bounds one wait, but a hung service still holds the rate times the timeout, {{hung_inflight}} on every caller, and it keeps receiving the full load while it tries to recover.
+    commonMistakes:
+      - Queueing calls without a bound, so work is done for callers who have already given up
+  - id: breaker-only
+    name: A breaker on every call, and nothing else
+    idea: Each caller stops calling a service that fails too often, and tries again after a while.
+    keyInsight: It helps a broken service, but a full and healthy one gets no help, since its calls succeed. And if its refusals count as failures, the breaker cuts off calls it could have served.
+    commonMistakes:
+      - Counting refusals for overload as failures, so a busy but healthy service gets cut off
+      - Opening the breaker on a single error, or on a share of very few calls
+  - id: guard-and-shedder
+    name: A guard in every caller and a shedder in every service, with rules from one place
+    idea: The caller's guard checks the time left, its cap and its breaker, and keeps retries to a budget. The service's shedder takes calls up to its limit, lets a few wait briefly, and refuses by kind. A policy service pushes the rules as versions, and summaries feed dashboards.
+    keyInsight: A broken service and a full one need different answers, and each end of a call knows something the other can't. The caller can stop and fall back; the service knows how full it is. Neither decision waits on a network call.
+    strong: true
+    commonMistakes:
+      - Letting every caller close its breaker at the same moment after a fixed wait
+      - Retrying at every layer of a call chain
+wrongApproaches:
+  - id: open-on-one
+    idea: Open the breaker on any error, or after a couple of failures.
+    whyWrong: One bad call, or one sick instance of many, stops all calls to a healthy service, and callers fall back for no reason.
+    counterexample: One inventory instance out of {{inv_instances}} drops a few connections during a deploy.
+    probe: A single call to inventory fails. What does every later call from that caller do?
+    figures: [breaker]
+  - id: overload-is-failure
+    idea: Count every refusal and error alike, so a service that refuses a lot is treated as broken.
+    whyWrong: A full service refusing some calls is working. Opening breakers on its refusals cuts off the calls it would have taken, so a partial slowdown becomes a full outage.
+    counterexample: Inventory's database is slow and inventory refuses a share of calls, while every call it takes succeeds.
+    probe: Inventory is refusing some calls but answering every call it takes. Should callers stop calling it?
+    figures: [load]
+  - id: unbounded-line
+    idea: Let every call that can't start wait its turn, so nobody is refused.
+    whyWrong: The line grows by the excess every second, the wait passes the caller's time, and the service works at full speed on calls nobody is waiting for.
+    counterexample: The sale brings {{excess}} more than inventory completes, for a few seconds.
+    probe: Ten seconds into the sale, a checkout call joins the back of the line. When is it answered, and is anyone still waiting for it?
+    figures: [queue]
+  - id: random-refusal
+    idea: When there is too much, refuse a random share of calls, or the latest arrivals, whoever they are.
+    whyWrong: Every kind loses the same share, so checkout loses orders while a job that could wait an hour keeps most of its calls.
+    counterexample: The sale doubles every kind of call to inventory.
+    probe: You have to refuse {{excess}}. How many of them are checkout's?
+    figures: [surge]
+  - id: caller-picks-priority
+    idea: Each caller marks its own calls with how important they are.
+    whyWrong: Every team marks its calls important, so the mark means nothing at the moment it matters.
+    counterexample: The sync job's team marks its calls critical to stop them being refused during the sale.
+    probe: A team marks all its calls as the most important kind. What does the service do with them?
+    figures: [surge]
+  - id: retry-everywhere
+    idea: Retry every failure a few times, at every layer.
+    whyWrong: The attempts multiply layer by layer, so a failing service gets many times its normal load exactly when it is trying to recover, and a reservation can be repeated.
+    counterexample: Inventory fails, and the app, the edge and checkout each try every call three times.
+    probe: Every layer retries a failed call twice. How many attempts reach inventory for each call the user makes?
+    figures: [retries]
+  - id: all-back-at-once
+    idea: After a fixed wait, every caller goes back to calling as before.
+    whyWrong: All callers saw the same failure, so they all come back in the same second, with the full load, to a service that has only just recovered.
+    counterexample: Inventory's database comes back and can serve only part of the normal load.
+    probe: Every caller's breaker opened in the same second. What does inventory see when they close?
+    figures: [ramp]
+  - id: ask-a-central-service
+    idea: Before each call, ask a central service whether it may go.
+    whyWrong: It adds a network call to every call on the platform and fails at the moment it is most needed.
+    counterexample: The platform makes {{platform_rps}}, and the central service is slow during the outage it is meant to manage.
+    probe: The service that decides is itself slow. What happens to every call on the platform?
+hints:
+  - level: 1
+    text: Before drawing anything, how many calls can inventory finish in a second, and how many arrive during the sale?
+    when: They draw boxes without working out capacity or the excess.
+  - level: 2
+    text: Inventory's database is slow, and every call it takes still succeeds. Is it broken, or something else?
+    when: They treat every refusal or slow answer as a failure.
+  - level: 3
+    text: You must refuse some calls. Does it matter whose?
+    when: They refuse at random or first come, first served.
+  - level: 4
+    text: A call waits a few seconds for a worker. Is its caller still waiting for the answer?
+    when: They queue extra calls without a bound.
+  - level: 5
+    text: Your breaker has opened. What does the moment it closes look like, for the service and for every caller?
+    when: They close after a fixed wait, all at once.
+  - level: 6
+    text: Count the attempts reaching inventory for one user's click, if every layer retries.
+    when: They retry every failure, at every layer.
+deepDives:
+  - question: The sale brings more calls than inventory can finish. Which calls do you refuse, and who decides?
+    goodAnswer: >-
+      Rejects refusing at random, which costs checkout {{crit_refused_random}}. Refuses by kind at each instance: a freed worker takes the most important line first, background is refused once the instance is mostly full, and normal goes before critical. At the sale's peak checkout keeps all {{crit_surge}}, the pages lose {{normal_refused}} and the sync job waits. The kind comes from the rules for the caller's proven identity and the call, looked up by the guard and again by the shedder, which keeps the lower of that and any kind sent along. Each caller has a share within its kind. Says what can still go wrong: critical alone outgrowing capacity, and the cost of refusing at very high rates. When pushed: The fleet completes only {{slow_capacity}}. Checkout still gets all {{crit_surge}}, the pages get {{bad_sale_pages}}, and the sync job nothing. Checkout survives only because the rules keep critical traffic under what inventory completes on its bad day, so that is the cap on critical, enforced when a team asks for more.
+    push: The sale lands on the day inventory's database is slow. Who is served now, and what does that tell you about how much critical traffic you may allow?
+    figures: [surge, diagram:shed]
+  - question: Why not let the extra calls wait their turn? And how many calls should one instance work on at once?
+    goodAnswer: >-
+      Works out that an unbounded line holds {{backlog}} after {{window_s}} and makes a new call wait {{backlog_wait}}, against checkout's {{deadline_s}}, so the service works at full speed for callers who have left. Bounds the wait at {{queue_wait_s}}, about {{inst_queue}} per instance, and refuses a call whose time left is shorter than a call takes. Sets the limit to what the instance completes at full speed, {{inv_workers}}, not its thread pool, which would make each call take {{big_latency}} for no more work, and lowers it when calls at the limit slow down, never below a floor. Puts work that can wait in a durable job queue on its own side. When pushed: It refuses them all at once as too late, doing no work, which is right but serves nobody. The problem is upstream. Some caller is using up the time before it calls, or not passing the time left on, so calls start with a fresh timeout deep in the chain. The dashboards show time left at arrival for each caller, and that caller is fixed, not inventory.
+    push: Every call reaching one inventory instance arrives with less time left than a call takes. What does the shedder do, and where is the real problem?
+    figures: [diagram:wait, queue]
+  - question: Inventory's database goes down. How does a caller decide to stop calling, and what does it count?
+    goodAnswer: >-
+      Keeps a window of {{window_s}} in one-second buckets per caller and service, counting good, failed and slow calls, where slow means past a line the rules set for each call, {{slow_s}} for inventory. Sets that line above anything overload alone causes, since an admitted call takes at most {{worst_admitted_s}} even on a slow day. Opens once at least half are failed or slow and there are enough calls to judge. A caller sending {{per_caller}} sees {{window_calls}}, so it opens about half a window after everything starts failing, while its cap of {{caller_cap}} limits what a hung service holds. Counts timeouts, broken connections and the service's own errors; not refusals for overload, and not the caller's own bad requests. Knows one sick instance doesn't open it, which is the instance picker's job, and that a quiet caller needs a run of timeouts in a row instead. When pushed: No, and it shouldn't. Calls it admits take at most {{worst_admitted_s}}, a wait plus the slower call, under the {{slow_s}} line, and the calls it can't take come back as refusals, which don't count. Inventory is full, not broken, and the shedder is handling it. It would open only if admitted calls went past the line, which overload can't cause while the limit and the wait are right. That would mean a hang or a fault, or a limit set too high, and the dashboards tell those apart by refusals rising or not.
+    push: Inventory's database slows so that every call takes twice its usual time. Callers see some refusals and slower answers. Does any caller's breaker open, and should it?
+    figures: [breaker, outage, schema:breaker]
+  - question: The breaker has been open a while. How does it start calling again without a second outage?
+    goodAnswer: >-
+      Rejects a fixed wait then everything, since every caller saw the same failure and would return in the same second. Spreads each caller's wait at random around {{window_s}}, lets a handful of safe trial calls through, then lets a share through in steps, stepping up only while failures and slow calls stay low. Explains that with a shedder the extra {{slow_refused}} would just be refused, but services with no shedder of their own, such as a database or an outside provider, would slow, open every breaker again and repeat. Trial outcomes are counted before any fallback. When pushed: The breaker opens again at that step, waits its spread time, runs trials, and steps up from the bottom again, stalling at the same place. Every caller does the same, so the dashboards show many callers stuck stepping. That is the sign the service is short of capacity, not that the breakers are wrong, so the operator adds instances or sets the service to critical only.
+    push: The trials pass, but at the half step calls start timing out again. Walk through the next minute for one caller, and say what the dashboards should tell an operator.
+    figures: [ramp, breaker:back]
+  - question: Retries help with blips. How do you keep them from making an outage worse?
+    goodAnswer: >-
+      Works out that {{layers}} each making {{tries}} send {{storm_rps}} to a failing inventory. Keeps retries to about one in ten first attempts per guard, with tokens capped, which even at every layer gives {{budget_rps}}. Retries at the layer nearest the failure only, marking errors passed up so no layer above retries them. Retries a reservation only because inventory records each order key with a fingerprint of the request and its answer, in the same transaction, returns the stored answer for a repeat, refuses the same key with a different request, and keeps rows for a day. Retries only calls safe to repeat, only failures that may pass, after a growing random wait, and only if the time left covers another attempt. Turns off retries hidden in libraries. When pushed: Each app retry arrives as a new request, so the guards see it as a first attempt and it even earns retry tokens, and inventory gets about three times the load from those users. From our side, the edge treats the app as one more layer. It counts each client's repeated requests against a budget of its own and answers the extras with a refusal that tells the app when to try again. Inventory's key record turns the repeats into one reservation. The breakers, being open, refuse at the caller at no cost to inventory.
+    push: The app above the edge retries a failed checkout three times on its own, and you can't change every app tonight. Inventory is down. What reaches it, and what can you do from your side?
+    figures: [retries, schema:keys, repeat]
+  - question: You are on call during the sale. What do you look at, and how do you change the layer's behaviour safely?
+    goodAnswer: >-
+      Reads per-window summaries, {{summary_mb}}, not per-call events at {{event_mb}}. Looks at breakers open per service, refusals by kind and reason, time left at arrival, retries against budget and fallbacks served, and above all whether checkout is served. Changes rules only as a new version through the policy service, with a reason and an expiry, tried on a couple of instances before all, and undone by going back a version. Knows decisions keep working when the policy service or the pipeline is down, and that an override expires on each instance by itself. When pushed: For ten minutes pages and the sync job are refused though inventory could serve them, which is the cost of a fixed expiry. Then the old version comes back on every instance by itself. To shorten it, the dashboards show every override in force next to the service's health, and alert when an override outlives the problem it was for, so the next on-call person ends it early. Overrides can't be set without an expiry or renewed without a person.
+    push: An operator sets inventory to critical only for fifteen minutes and goes off shift. The outage ends five minutes later. What happens for the next ten minutes, and what would you change?
+    figures: [override, diagram:watch]
+followUps:
+  - question: What breaks first as the platform grows?
+    goodAnswer: Critical traffic outgrowing what a service completes on a bad day, limits that no longer match a service after releases, callers that drop the time left, retries hidden in libraries, and breakers stuck stepping because a service is short of capacity. For each, says how they would see it and what they would do.
+  - question: Inventory calls an outside payment provider you can't change. What protects it?
+    goodAnswer: Only the caller's side. The guard's cap, timeout, breaker and budget are all there is, so the stepped return matters most here, and the cap should match what the provider allows. A fallback, such as holding the order and confirming payment later, keeps checkout going.
+    figures: [ramp]
+  - question: What changes with several regions?
+    goodAnswer: Each region runs its own guards, shedders and policy copies, and decides on its own. A service failing in one region opens breakers there only. Sending calls to another region is a fallback with its own cap, so one region's outage can't overload the next.
+  - question: How do you know any of this works before a real outage?
+    goodAnswer: Rehearse it. Make a service fail or slow on purpose in a quiet hour, on a few callers first, and watch the breakers open, the fallbacks serve and the steps come back as designed.
+  - question: How would limits keep up with a service that changes every week?
+    goodAnswer: Let each shedder adjust its limit from measured times, raising it slowly while calls at the limit stay as fast as usual and cutting it when they slow, within a floor and a ceiling set in the rules.
+rubric:
+  - dimension: requirements
+    strong: Asks who calls the service and how much each matters, how long users wait, which calls can be repeated, and what a stale answer costs. Separates a broken service from a full one early.
+    weak: Treats every call the same, or never asks how long anyone waits.
+  - dimension: estimation
+    strong: Works out what an instance and the fleet complete from workers and time per call, the excess during the sale, what an unbounded line does to wait times, and what retries at every layer multiply to. Uses the numbers to choose limits, caps and budgets.
+    weak: No capacity sum, or numbers worked out and never used.
+  - dimension: architecture
+    strong: A guard in every caller and a shedder in every service, deciding in memory, with rules pushed from a policy service and summaries to a metrics pipeline. Walks one call through, including a refusal.
+    weak: One breaker box with no story for what it counts, or a central service asked on every call.
+  - dimension: deepDive
+    strong: Refuses by kind with kinds set by policy, bounds waits by time and time left, opens breakers on a share of a window with a minimum and slow calls counted, comes back with spread trials and steps, and keeps retries to a budget at one layer.
+    weak: Names the patterns with no mechanism, and stops at the surface when pushed on who is refused or how traffic returns.
+  - dimension: tradeoffs
+    strong: Says what each choice costs, such as starving background work, refusing calls a longer wait would have served, callers disagreeing for a few seconds, and a slower return. Names what breaks first and what they would watch.
+    weak: Presents choices as free, or can't say who loses when calls are refused.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - retry budget
+  - half-open
+  - bulkhead
+  - jitter
+  - "Little's law"
+  - deadline propagation
+safeWords:
+  - for: retry budget
+    say: a limit on how many retries a caller may make
+  - for: half-open
+    say: the state where a caller tries again
+  - for: bulkhead
+    say: a cap on what one caller can tie up
+  - for: jitter
+    say: a random spread in the waits
+  - for: "Little's law"
+    say: the sum that links calls in flight to time per call
+  - for: deadline propagation
+    say: passing the time left along the chain
+interviewerNotes: >-
+  Most candidates know the names here, so the round is about mechanisms and numbers. Let them sketch, then push on the distinction that matters most: a broken service needs its callers to stop, a full one needs to refuse some calls, and the two must not be confused. Ask for the capacity sum early; good candidates get calls per second from workers and time per call without help. Then push on who is refused during the sale, why nothing should wait long, what opens a breaker and what it counts, how traffic comes back, and what retries at every layer do. Leave a few minutes for operators during an outage. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A service can fail in two ways, and each needs a different answer. When it is broken, its callers must stop leaning on it, fall back, and come back gently. When it is full, it must refuse some calls quickly, choosing the least important, and never let calls wait past the point anyone wants the answer. The caller's guard handles the first, because only the caller can stop and fall back. The service's shedder handles the second, because only the service knows how full it is. Both decide in memory, from rules pushed from one place, so the protection never depends on something that might itself be down.
+  prerequisites:
+    - Calls in flight equal calls per second times the time each takes
+    - What a timeout does, and what it doesn't
+    - That a call can be repeated safely only if repeating it changes nothing
+    - That many machines reacting to the same event react at the same moment
+  analogies:
+    - A restaurant kitchen on a busy night. When it is full, the host stops seating walk-ins before regulars with bookings, rather than letting everyone wait two hours for cold food.
+    - A fuse box. When a circuit keeps tripping, you stop plugging things into it, and when you switch it back on, you plug things in one at a time.
+  lesson:
+    - ask: Checkout reserves one item on a normal day. What does each part do with the call, and what can come back?
+      goal: Follows the call from the app through the edge, which marks its kind and the time the user will wait, to checkout's guard, which checks the time left, its breaker and its cap in memory, then to inventory's shedder, which lets it in if there is room, and names the answers, reserved, or refused at once with a reason.
+      figures: [diagram:start]
+    - ask: How many calls can inventory finish in a second, what does the sale bring, and what changes on the day its database is slow?
+      goal: Works out {{inst_capacity}} per instance from its workers and time per call and {{inv_capacity}} for the fleet, says the sale brings {{excess}} more than anyone can serve, and that on the slow day inventory is full, not broken, completing {{slow_capacity}}, so it needs some calls refused, not all calls stopped.
+      figures: [diagram:start, load]
+    - ask: Why decide at both ends of the call, in memory, rather than ask one central service? Walk the reservation, and then the same call refused.
+      goal: Says only the caller can stop calling and fall back and only the service knows how full it is, rejects a central service that adds a call to {{platform_rps}} and fails when it is needed, and says a refusal for overload is quick, does no work and is not a failure.
+      figures: [diagram:start, call]
+    - ask: Who sets the rules for each call, and what does each caller do when refused?
+      goal: Keeps rules per route as numbered versions pushed whole from a policy service that is never in the call path, and gives each kind its own fallback, an honest error, an old count or try later.
+      figures: [diagram:policy, schema:rules]
+    - ask: The sale arrives. Which calls does the shedder refuse, and who decides their kind?
+      goal: Refuses the least important first with kinds set by the rules for the caller's proven identity, never by the caller, keeps all {{crit_surge}} of checkout, and compares that with {{crit_refused_random}} lost at random.
+      figures: [diagram:shed, surge, schema:gate]
+    - ask: Why not let the extra calls wait their turn?
+      goal: Works out {{backlog}} waiting and a {{backlog_wait}} wait against {{deadline_s}}, and bounds each wait by a short time and by the call's own time left, so every answer reaches a caller still waiting.
+      figures: [diagram:wait, queue]
+    - ask: Inventory's database goes down. How does a caller decide to stop calling, and what does it count?
+      goal: Counts failed and slow calls over a window, opens at half with a minimum count, and leaves refusals for overload out of the count, because the slow line sits above anything overload alone causes, so a full service never looks broken; then refuses at once and falls back.
+      figures: [diagram:breaker, breaker:count, breaker:stop, outage, schema:breaker]
+    - ask: When and how does the caller start calling again?
+      goal: Spreads each caller's wait, sends a few trial calls counted before any fallback, then lets a share through in steps, and says why everyone returning at once fails a service with nothing in front.
+      figures: [diagram:back, breaker:back, ramp]
+    - ask: Every layer retries a failed call twice. What reaches inventory, and when is repeating a reservation safe?
+      goal: Works out {{storm_rps}}, then keeps retries to about one in ten, at one layer and for safe calls only, which gives {{budget_rps}}, and says a repeated reservation is safe because inventory writes the order key and its answer in the same transaction as the reservation and returns that answer to a repeat.
+      figures: [diagram:retries, retries, schema:keys, repeat]
+    - ask: You are on call during the sale. What do you look at, what can you change, and what if the policy service is down?
+      goal: Reads per-window summaries rather than per-call events, changes rules as a new version with an expiry, tried on a few instances first, and says every instance keeps deciding from the last version it holds and ends an override on time by itself.
+      figures: [diagram:watch, override, policy-down]
+    - ask: What gives way first as the platform grows?
+      goal: Names critical traffic outgrowing a bad day's capacity, stale limits, callers that drop the time left and hidden retries, and how each would show.
+      figures: [diagram:shed]
+  practiceVariants:
+    - change: Inventory's main caller is an outside partner you can't change, calling through the gateway.
+      teaches: How much of the protection moves to the edge, and how refusals are told to a caller you don't control.
+    - change: The dependency is a database with no shedder of its own.
+      teaches: Why the caller's cap and the stepped return carry all the weight, and how a cap is sized from the database's connections.
+    - change: Background work must finish within the hour even during a sale.
+      teaches: How to give background a small reserved share instead of none, and what that costs the pages.

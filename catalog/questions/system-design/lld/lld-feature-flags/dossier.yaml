@@ -1,0 +1,281 @@
+schema: 1
+
+clarifications:
+  - question: Where do flags come from, a file or a server?
+    answer: They are defined through the calls, in memory. Loading from files or a server is out of scope.
+  - question: Can a flag be deleted or renamed?
+    answer: No. Once a name is defined it stays, and the only way to change its answers is to change its rules.
+  - question: Can a flag have a value other than on or off?
+    answer: No. Every flag answers on or off.
+  - question: How many flags and rules can there be?
+    answer: A few hundred flags and a handful of rules each. A walk over a flag's rules is fine.
+  - question: Do we keep a record of who was asked what?
+    answer: No. Nothing about past questions needs to be kept.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two threads, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the FeatureFlags class directly.
+
+entities:
+  - class: FeatureFlags
+    responsibility: The front door the tests call. It passes each call along, builds the context and the condition a call needs, and holds no rule of its own.
+  - class: FlagStore
+    responsibility: Owns the flags by name, refuses a bad define, and turns an unknown flag into the safe answer of off.
+  - class: Flag
+    responsibility: One flag with its default and its rules in the order they were added. Answering is one walk that stops at the first rule that fits.
+  - class: Rule
+    responsibility: A condition plus the value it gives. It asks the condition whether a request fits and knows nothing about what the condition looks at.
+  - class: Condition
+    responsibility: One question about a request as a single replaceable part, so a new kind of rule is a new class. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: Context
+    responsibility: What is known about one request, made once and never changed after.
+  - class: Bucketer
+    responsibility: Turns a flag name and a user into a fixed bucket, as a pure function with no memory.
+    optional: true
+
+approaches:
+  - id: one-map
+    name: One map from flag to answer
+    idea: Keep a map of flag names to a default and a few maps of users and tenants to values, and look in each map in turn.
+    keyInsight: It passes the first steps, which is why people stop here. It cannot say which of two matching entries came first, and each new kind of match is another map and another branch.
+    commonMistakes:
+      - A map from user to value, which loses the order rules were added in.
+      - The default returned from several places instead of one.
+  - id: if-chain
+    name: One evaluator with an if for each kind of rule
+    idea: Store rules as a kind name and a value, and let the evaluator switch on the kind while it walks the list.
+    keyInsight: The order is right, but every new kind edits the walk, and the walk and the meaning of each kind are tangled in one method.
+    commonMistakes:
+      - A type check on every rule inside the loop.
+      - Matching code copied between the loop and the code that adds a rule.
+  - id: walk-and-parts
+    name: A flag walks a list of rules, and each rule holds a small condition
+    strong: true
+    idea: A store owns the flags by name. A flag keeps its default and an ordered list of rules. A rule is a condition plus a value, and each condition answers one question about the context. A rollout works out a fixed bucket from the flag name and the user.
+    keyInsight: The walk is written once and stops at the first rule that fits, with the default at the end, so an empty list needs no special case. What a rule means lives in its own class, so a new kind never opens the walk. A bucket depends on nothing but its two inputs, so the same user always lands on the same side.
+    commonMistakes:
+      - The percent compared with at or below, so zero still lets one bucket through.
+      - An empty user hashed instead of kept out of a rollout.
+
+wrongApproaches:
+  - id: kind-if-chain
+    idea: Keep a kind name on each rule and switch on it inside the walk.
+    whyWrong: Every new way of matching a request edits the walk, and the walk and the matching end up in one method.
+    counterexample: One more way of matching a request arrives, looking at something new about the caller. Count the methods you have to open.
+    probe: If a new way of matching a caller came tomorrow, which methods would you edit?
+    figures: [classes:rules]
+  - id: map-per-kind
+    idea: Keep one map of users to values and one map of tenants to values, and look in them in a fixed order.
+    whyWrong: The order rules were added in is lost, so two matching entries cannot be told apart by which came first.
+    counterexample: A rule turns a flag off for ann, and then another turns it on for her tenant. Ann is in that tenant. Which answer is right, and which does your code give?
+    probe: How does your code know which of two matching entries was added first?
+    figures: [order]
+  - id: random-share
+    idea: Pick a random number for each question and compare it with the share.
+    whyWrong: The same caller gets a different answer from one call to the next, and a test with one right answer is impossible.
+    counterexample: Ask for the same user ten times at half. Should the answer be the same each time, and is it in your code?
+    probe: What makes the same user land on the same side next week, after a restart?
+    figures: [bucket, percent]
+  - id: throw-on-unknown
+    idea: Throw an error when a flag is not defined or a rule cannot be added.
+    whyWrong: A caller in the middle of a request has to catch it, and a missed catch turns a missing flag into an outage. Off is the safe answer.
+    counterexample: A flag nobody has defined is asked about. What does your call do, and what does the caller see?
+    probe: What should a caller get for a flag you know nothing about?
+    figures: [flag]
+  - id: default-in-the-store
+    idea: Let the store decide the default after asking the flag whether any rule matched.
+    whyWrong: The flag then has two ways to answer, and an empty list and a list with no match are treated as different cases.
+    counterexample: A flag has no rules at all, and another has rules that fit nobody. Do both answer from the same place in your code?
+    probe: Where in your code is the default read, and how many places read it?
+    figures: [flag]
+
+hints:
+  - level: 1
+    text: What should the call answer when it knows nothing about the flag, and why is that the safe answer?
+    when: They have classes drawn but an unknown flag is not settled.
+  - level: 2
+    text: Keep what is known about one flag in one object, apart from whatever looks flags up by name.
+    when: The lookup and the answering are in one class.
+  - level: 3
+    text: Think of answering as one place that walks what it knows about the flag and falls back on the default at the end.
+    when: The answer is a tangle of branches over several maps.
+  - level: 4
+    text: Ask what one more way of matching a caller would need you to open. Try to make the answer nothing but a new class.
+    when: They see the walk but still branch on a kind inside it.
+  - level: 5
+    text: Give each way of matching its own small object with one method that says yes or no for a request, and let the entry in the list hold it with the value.
+    when: They have the idea of a replaceable part but not its shape.
+
+deepDives:
+  - question: Walk me through is_on for a flag with no rules and a user nobody has heard of. Where does the answer come from?
+    goodAnswer: The store finds the flag, the flag walks an empty list and returns its default. An undefined flag never reaches the walk, because the store answers off first. One walk with the default at the end handles both lists with no match and empty lists.
+    stage: flags
+    push: 'A rule is added for a flag nobody defined. What does your code return, and what does is_on say for that name afterwards?'
+    figures: [flag, classes:base]
+  - question: Two rules both fit the same caller and give opposite values. Which wins, and how does your code make that so?
+    goodAnswer: The one added first, because the flag keeps a list in the order of adding and returns at the first match. The later rule is never asked, so no rule needs to know about the others.
+    stage: rules
+    push: 'Product now wants a user rule to beat a tenant rule whatever order they came in. What would you change, and what does it cost the walk?'
+    figures: [order]
+  - question: A thread adds a rule to a flag while another is walking its list. What can go wrong, and how would you protect it?
+    goodAnswer: The walk may throw or skip a rule, and two defines of one name may both succeed. Either a lock on the store around each change and each walk, or build a new copy of the list and swap it in so a reader finishes on a list that was true at one moment. The conditions and contexts hold no changing state, so they need no lock.
+    stage: rules
+    push: 'You copy the list and swap it in. Two writers add a rule to the same flag at the same moment. Can one of the two rules be lost?'
+    figures: [classes:rules, walk]
+  - question: How does a share of users get decided, and why does the same user get the same answer every time?
+    goodAnswer: Each user gets a number from 0 to 99 worked out from the flag name and the user by a fixed sum, and a user is inside when that number is below the percent. Nothing is stored, nothing is random, so the answer is the same on every call and after a restart.
+    stage: rollout
+    push: 'Two flags both roll out to half the users. Is it the same half, and which part of the sum decides that?'
+    figures: [bucket]
+  - question: What do zero, one hundred and an empty user do in a share, and why?
+    goodAnswer: Below the percent means zero is nobody and one hundred is every known user. An empty user is kept out, since there is nothing stable to work a number from. Raising the percent only adds users, because the numbers never move.
+    stage: rollout
+    push: 'Someone asks for a rollout of half a percent. What in your sum and your compare would have to change?'
+    figures: [percent, bucket]
+  - question: What did request details change in your code, and what did they leave alone?
+    goodAnswer: The context gained the details and one new condition class looks them up. The store, the flag, the rule and the walk did not change, and only the thin class gained a method that passes calls along.
+    stage: attributes
+    push: 'A rule should now fit when the plan is pro or team. Is that a new kind of match, a change to the walk, or two rules?'
+    figures: [details, classes:attributes]
+
+followUps:
+  - question: Some flags should depend on a detail of the request, like the plan. What changes?
+    goodAnswer: A new condition class that looks up one key in the context, and the context carries the details. The walk, the store and the order stay as they are.
+    twist: attributes
+    figures: [details, classes:attributes]
+  - question: Support needs to turn one flag off everywhere at once, whatever its rules say. Where does that go?
+    goodAnswer: A switch on the flag, checked before the walk, and not a rule at the head of the list. Turning it back on restores the rules exactly as they were, because nothing was deleted.
+    twist: kill-switch
+    figures: [flag, classes]
+  - question: New configuration arrives while requests are being answered. How do you pick it up safely?
+    goodAnswer: Build the new set of flags off to the side, then swap it in with one step. Each question reads one snapshot at its start and finishes on it, so it never sees half of an update.
+    twist: live-reload
+    figures: [walk]
+  - question: A rollout should move whole tenants at once. What changes?
+    goodAnswer: Only what is hashed. A small BucketKey says whether the text is the user or the tenant, and the rollout asks it. The walk, the order and the sum stay as they are, and a request with no tenant is kept out like an empty user.
+    twist: tenant-rollout
+    figures: [bucket]
+  - question: A flag should be able to return a name, not only on or off. How would you add it?
+    goodAnswer: A FlagValue type replaces the boolean on the flag and the rule. The conditions never look at the value, so they do not change. An unknown flag needs a stated safe value for the type.
+    twist: string-values
+    figures: [classes]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: An unknown flag is off, two rules that both fit give the first one's value, and the same user asked twice at a share gets the same answer. Each guards a rule that is easy to break silently.
+    figures: [order, percent]
+
+rubric:
+  - dimension: modelling
+    strong: Finds a store, a flag that keeps a list of rules, and a rule that holds a condition and a value. Keeps a user and a tenant as plain text in a context.
+    weak: One class with several maps, a subclass for each kind of rule, or classes for users and tenants with no behaviour.
+  - dimension: extensibility
+    strong: A new kind of rule is a new class with one method, and they can say which classes stay untouched for each change that comes.
+    weak: Every new kind of match edits the walk, the store and the way a rule is added.
+  - dimension: correctness
+    strong: An unknown flag is off, the first match decides, a share is stable and only grows, an empty user is kept out, and a refused request changes nothing.
+    weak: Random draws, a bucket that ignores the flag name, an at-or-below compare, or an exception on a flag nobody defined.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, one place for the walk and one for the default, and answers of nothing turned into values at the edge.
+    weak: A long evaluator with a switch on kinds, and false or empty text passed between inner classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what the caller gets when nothing is known and what order rules are tried in first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about dashboards and file formats nobody asked for while the main walk is unbuilt.
+
+neverReveal:
+  - strategy
+  - chain of responsibility
+  - Condition
+  - FlagStore
+  - Bucketer
+  - UserIs
+  - TenantIs
+  - InRollout
+  - HasAttribute
+  - BucketKey
+  - FlagValue
+  - bucket
+  - hash
+  - snapshot
+  - kill switch
+  - reload
+  - attribute
+safeWords:
+  - {for: strategy, say: a small part for each way of matching}
+  - {for: chain of responsibility, say: trying each rule in turn}
+  - {for: Condition, say: the question a rule asks of a request}
+  - {for: FlagStore, say: the part that finds flags by name}
+  - {for: Bucketer, say: the sum that gives each user a number}
+  - {for: UserIs, say: a match on one user}
+  - {for: TenantIs, say: a match on one tenant}
+  - {for: InRollout, say: a match on a share of users}
+  - {for: HasAttribute, say: a match on a request detail}
+  - {for: BucketKey, say: what the sum is worked from}
+  - {for: FlagValue, say: the type of what a flag answers}
+  - {for: bucket, say: the user's fixed number}
+  - {for: hash, say: a fixed sum over the characters}
+  - {for: snapshot, say: one copy read from start to end}
+  - {for: kill switch, say: a way to turn a flag off everywhere}
+  - {for: reload, say: picking up new configuration}
+  - {for: attribute, say: a detail of the request}
+
+interviewerNotes: >-
+  The marks are in three places: whether answering is one walk over an ordered list with the default at the end,
+  whether each way of matching a request is its own small part so the walk never opens for a new one, and whether a
+  share of users is stable because nothing about it is random or stored. Most candidates start with maps of users and
+  tenants; let them say it, then ask which of two matching entries came first. Save time for the twists: request
+  details show whether a new kind of match is really one new class, and the whole-tenant rollout shows whether they
+  can name the one thing that changes. In an implementation round keep to the stage that is open: do not hint at
+  shares or request details early, and when a stage's tests pass give the next stage in a sentence or two. If their
+  code passes but the walk has an if for each kind of rule, the twists are where they find out; do not tell them
+  before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what the caller needs: a yes or no, always, even when we know nothing. So the safe answer for an unknown
+    flag is no, and it is decided in one place. A flag with rules is a list tried in order, with the default waiting
+    at the end, and the first rule that fits decides. Each way of fitting is its own small question about the request,
+    so a new way is a new class and the walk never changes. For a share of users, nothing is stored and nothing is
+    random: work a fixed number from the flag name and the user, and let a user in when the number is under the share.
+    The same user then lands on the same side every time, and raising the share only adds users.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it a question
+    - Whole-number arithmetic with a remainder, without floats
+  analogies:
+    - A doorman with a list of names reads it from the top and lets in whoever the first matching line allows. If no line matches, the house rule at the bottom decides.
+    - Every guest is given a fixed seat number by their name and the party, so the same guest always gets the same seat and a bigger room only adds seats.
+  lesson:
+    - ask: A caller asks whether the flag f is on for ann at acme. Follow that one question through the classes.
+      goal: Follows the question from the front door, which builds the context, to the part that finds the flag and the flag that answers, and says the front door only builds the context and passes the call on.
+      figures: [walk]
+    - ask: Open the part that finds flags by name. A caller asks about a flag nobody has defined. What should it get, and which part should decide that?
+      goal: Says off, decided once in the part that finds flags by name, so no call ever throws.
+      figures: [walk]
+    - ask: Open the flag. At the first stage, what does one flag remember, and where does its answer come from?
+      goal: Keeps a name and a default in one object, apart from the lookup by name, and answers from a method on the flag.
+      figures: [walk]
+    - ask: What can happen to one flag name, call by call?
+      goal: Draws not defined, defined with no rules and defined with rules, says every call has an answer in each, and that a second define, a rule on an undefined name and a question about one never change anything.
+      figures: [flag]
+    - ask: Two rules both fit ann at acme and give opposite values. Which one wins, what does that say about how a flag keeps its rules, and how would you add one more way of matching without opening that walk?
+      goal: Keeps the rules in one list in the order they were added, stops at the first that fits, and falls back on the default after the last, and makes a rule a small check plus a value, each kind of check its own class with one method, so the walk is written once.
+      figures: ['classes:rules', order]
+    - ask: Half of the users should see a flag, and the same user must get the same answer every time. What did that change touch, and how do you pick them?
+      goal: Works a fixed number from the flag name and the user, with nothing random and nothing stored, and lets a user in when it is below the percent.
+      figures: ['classes:rollout', bucket]
+    - ask: What do 0, 100, an empty user and raising the percent each do to who is inside?
+      goal: Says 0 is nobody, 100 is every known user, an empty user is never inside, and raising the percent only adds users.
+      figures: [percent]
+    - ask: A request now carries details such as plan=pro. What did that change touch, and what is kept of odd entries?
+      goal: Splits the details once when the request's context is made, drops entries with no key, keeps the last of a repeated key, and adds one new kind of check and nothing else.
+      figures: ['classes:attributes', details, 'walk:attrs']
+  practiceVariants:
+    - change: Support turns a flag off everywhere at once, whatever its rules say.
+      teaches: A switch checked before the walk, so nothing is deleted and turning it back on restores the rules.
+    - change: A rollout moves whole tenants at once.
+      teaches: Only what is hashed changes, so the choice of key becomes its own part.
+    - change: A flag returns a name instead of on or off.
+      teaches: Giving a value a type of its own, and stating the safe value for an unknown flag.

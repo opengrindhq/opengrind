@@ -1,0 +1,395 @@
+schema: 1
+scale:
+  - >-
+    The archive holds {{files}} across every organisation, the largest alone {{big_org_files}}. Each file becomes {{frames_per_file}}, so the index holds {{entries}}, {{index_bytes}} in all, on {{total_shards}}; the largest organisation needs {{big_org_shards}}.
+  - >-
+    Searches come to {{searches_per_day}}, and the busiest hour runs at {{peak_factor}} the average, so {{peak_qps}} at peak.
+  - >-
+    Access is the main write load. Grants, removals, moves and link changes come to {{access_events_per_day}}, each reaching about {{files_per_event}}, so reader rows take {{acl_file_changes}}, {{acl_writes_per_s}} with readers kept once per file, against {{acl_entry_writes_per_s}} if every entry held them. Content changes only {{changed_entries_day}}, {{content_writes_per_s}}.
+  - >-
+    The heaviest user holds {{heavy_principals}}. On one shard their principals list {{heavy_postings}}, merged into a filter in {{filter_ms}}, against {{filter_entry_ms}} if readers sat on every entry.
+  - >-
+    An exact comparison covers {{scan_limit}} in the time of a graph walk, {{scan_share}} of a shard. Filtering afterwards at that share means fetching {{postfilter_candidates}} to keep {{rerank_candidates}}.
+  - >-
+    The organisation is a principal on every shard, so a member of the largest organisation reaches all {{big_org_shards}}. Each of those shards takes {{big_org_shard_calls_per_s}} at peak, which keeps {{big_org_shard_cores}} busy at the heaviest cost.
+  - >-
+    One search takes {{search_ms}}: the query embedded in {{embed_ms}}, the shard's filter and walk, scoring in {{rerank_ms}} and the page check in {{recheck_ms}}, which leaves {{headroom_ms}} of the {{budget_ms}} budget.
+  - >-
+    The cross-encoder scores {{rerank_pairs}} at peak on {{rerank_gpus}}. Captioning changed frames takes {{caption_s}} each, {{caption_tokens_day}} and {{caption_gpus}}. The GPUs cost {{gpu_cost_day}}. The index machines, every shard with its copy, cost {{shard_cost_day}}, so in all {{total_cost_day}}, or {{searches_per_dollar}}. Captioning the whole archive would take {{backfill_gpu_days}}, {{backfill_cost}}.
+  - >-
+    A grant on one file counts within {{lag_s}}; on the largest team, {{big_container_files}}, within {{big_grant_s}}. The page check makes {{recheck_rps}} at peak, and the thumbnail check about as many again. An edit's words and picture are searchable {{content_visible_s}} after the last change.
+  - >-
+    The sampled leak checks look again at {{oracle_searches_month}} a month. A daily sweep of every file's readers and every principal set runs at {{sweep_files_per_s}}, well under the fan-out's {{fanout_files_per_s}}.
+clarifications:
+  - question: >-
+      Who searches, and how often?
+    answer: >-
+      Many organisations use our design tool, and search runs inside one organisation at a time. Across all of them it gets about {{searches_per_day}}, and the busiest hour runs at {{peak_factor}} the day's average.
+  - question: >-
+      How big is the archive?
+    answer: >-
+      About {{files}} across every organisation, and growing. The largest organisation holds {{big_org_files}}. A file holds pages, pages hold frames, and teams publish libraries of components that other files use.
+  - question: >-
+      What does a search give back?
+    answer: >-
+      A page of frames, components and files, each with a thumbnail and a line saying why it matched. Nobody wants a written answer; they want to open the right file.
+  - question: >-
+      How is access given?
+    answer: >-
+      On a team, a project, a folder or a file, to a person or a group, and groups can hold groups. Access flows down, except that a folder can be marked restricted, and then it keeps only its own grants. Files can also be shared by link, and agencies get guest accounts.
+    figures: [flatten:grants]
+  - question: >-
+      If a file is shared with anyone in the organisation who has the link, should everyone find it?
+    answer: >-
+      That is yours to decide. People do share drafts that way with two or three colleagues and would not expect thousands to stumble on them.
+  - question: >-
+      How fast must a change of access count?
+    answer: >-
+      Once access is removed, that person must never see the file again in search: not as a result, a thumbnail or a snippet. A new grant can take a couple of minutes to show.
+  - question: >-
+      Who are the heavy users?
+    answer: >-
+      Design operations and some leads belong to about {{heavy_principals}} each, counting groups, teams and projects. At the other end, an agency guest may see a handful of files out of millions.
+    figures: [users:who]
+  - question: >-
+      How fast must a search be?
+    answer: >-
+      A page within {{budget_ms}} at the ninety-fifth percentile, for everyone, the heavy users included.
+  - question: >-
+      Where may models run, and who pays?
+    answer: >-
+      The files are customers' unreleased work, and their contracts say it never leaves our machines. Search is free to users, so tell me what a search costs us.
+  - question: >-
+      Are frames well named?
+    answer: >-
+      Often not. Plenty are left at whatever the tool called them, and people search by what a screen shows, not by its name.
+    figures: [frame:frame]
+  - question: >-
+      What is not mine to design?
+    answer: >-
+      The access service exists: it owns grants and groups and answers whether a person may open a file, and it publishes every change. Written answers over the results belong to another team, and so do the vector index's internals.
+  - question: >-
+      How would we know it never leaks?
+    answer: >-
+      That is part of the question. Tell me what you would run, and what a clean result would let us say to a customer.
+approaches:
+  - id: embed-and-drop
+    name: Embed everything, drop what the person can't open
+    idea: >-
+      Embed every file's thumbnail once, search everyone's files together, and remove from the top results the files the access service refuses.
+    keyInsight: >-
+      Nothing forbidden is shown, but at {{scan_share}} of a shard, keeping {{rerank_candidates}} means pulling {{postfilter_candidates}}; Sam, who reads a handful, gets an empty page, and unnamed frames are found only by their picture.
+    commonMistakes:
+      - Filtering results after the search, so a person who can read little gets nothing
+      - Indexing file names and pictures with no text or captions
+  - id: members-on-entries
+    name: Readers in the index, expanded and on every frame
+    idea: >-
+      Store on every entry the users who may open its file, and filter the search by the asker's user id.
+    keyInsight: >-
+      The filter is one id and applied inside the search, but one membership change rewrites up to {{big_container_files}}, and every access change rewrites a file's frames too, {{acl_entry_writes_per_s}}.
+    commonMistakes:
+      - Expanding groups into users on every file
+      - Putting the readers on every frame instead of once per file
+  - id: readers-per-file-checked
+    name: Readers once per file, pushed down, a filter of files, a checked page, measured
+    idea: >-
+      Work out each file's readers from team, project, restricted folder, file and link visits as unexpanded principals, keep them in one row per file beside the shard's entries, and push grant changes down with versioned writes. Build the person's filter as a union of their principals' file sets, pick an exact comparison or a filtered graph walk by its size, and send the query only to shards their ids reach. Index names, on-screen text, a picture vector and a caption for each frame, score the top candidates with a cross-encoder, check the page against the access service, cut snippets only from each result's own file, and check sampled pages, generated worlds and planted files against the access service.
+    keyInsight: >-
+      Each kind of change lands where it is cheap: memberships with people, grants with files, once per file. The filter costs {{filter_ms}} for the heaviest user, the page check makes a removal count at once, and the independent checks turn "should not leak" into a measured rate.
+    strong: true
+    commonMistakes:
+      - Making a file searchable by everyone who could open its link
+      - Testing the filter alone, never the responses people are shown
+wrongApproaches:
+  - id: filter-after
+    idea: >-
+      Search the whole organisation, take the top results, then drop the files the person may not open.
+    whyWrong: >-
+      The top results are chosen before the filter. For a guest who can open a handful of files, every one of them is refused and the page comes back empty while their files sit far below.
+    counterexample: >-
+      Sam, an agency guest, can open a few files in an organisation of millions and searches for the checkout screen he is working on.
+    probe: >-
+      Sam can open a few files out of millions. You take the top hundred and drop what he can't open. What is on his page?
+    figures: ['users:who']
+  - id: expand-members
+    idea: >-
+      Copy every member of each group onto each file the group may open, so the filter is the user's own id.
+    whyWrong: >-
+      Memberships change far more often than grants, and one person joining the group that reads a whole team's work rewrites up to {{big_container_files}}.
+    counterexample: >-
+      A new designer joins the group that can read everything Team Design owns.
+    probe: >-
+      A new designer joins the group that reads everything Team Design owns. What has to be written before their first search finds those files?
+  - id: readers-on-frames
+    idea: >-
+      Keep the readers on every frame entry, next to its vector.
+    whyWrong: >-
+      Every access change rewrites each frame of the file, {{acl_entry_writes_per_s}} instead of {{acl_writes_per_s}}, and the heaviest user's filter grows by the same factor, to {{filter_entry_ms}} on each shard.
+    counterexample: >-
+      A project's grant changes, and Mia, in thousands of groups, searches a moment later.
+    probe: >-
+      Count the writes when a project's grant changes, and the time to build Mia's filter on one shard. Where do the readers live in your index?
+    figures: [writes, 'latency:per-entry']
+  - id: index-only
+    idea: >-
+      Trust the readers stored in the index, and show whatever its filter lets through.
+    whyWrong: >-
+      Pushing a change down to millions of files takes time, so a file whose access was removed a minute ago still passes the filter for anyone the old row lists.
+    counterexample: >-
+      An admin removes the agency group from the whole Design team, and Sam searches ten seconds later.
+    probe: >-
+      An admin removes the agency group from all of Team Design. Sam searches ten seconds later. What decides what he sees?
+    figures: [share]
+  - id: link-is-everyone
+    idea: >-
+      A file shared with anyone in the organisation who has the link is searchable by the whole organisation.
+    whyWrong: >-
+      A draft shared quietly with three colleagues by link becomes findable by thousands, which turns a link into a publication.
+    counterexample: >-
+      A designer shares an unannounced product's screens by link with two people.
+    probe: >-
+      A designer sends a link to two colleagues for an unannounced product. Who can now find those screens by searching?
+    figures: [flatten]
+  - id: snippet-from-library
+    idea: >-
+      Show with each result whatever text matched, wherever it was indexed, including the notes of components it uses.
+    whyWrong: >-
+      A component's notes live in the library file, and the person may open the file that uses the button but not the library, so the snippet leaks text from a file they can't open.
+    counterexample: >-
+      A checkout screen uses a button from the brand library, whose notes mention an unreleased plan, and the person can't open the library.
+    probe: >-
+      The checkout screen uses a button from a library Sam can't open, and the library's notes mention next quarter's plan. What may his snippet show?
+    figures: [frame]
+  - id: unit-tests-only
+    idea: >-
+      Prove there are no leaks with unit tests of the filter.
+    whyWrong: >-
+      They test one function, not the page. A snippet cut from the wrong file, a thumbnail link, or a path that skips the check passes every filter test.
+    counterexample: >-
+      Every filter test passes, and a snippet on Sam's page is cut from the brand library's notes.
+    probe: >-
+      Every filter test is green. How would you know a snippet on a real page came from a file the person can't open?
+    figures: [oracle]
+hints:
+  - level: 1
+    text: >-
+      The access service answers whether one person may open one file. What does a search over millions of files need instead, and where is that kept?
+    when: >-
+      They call the access service per candidate, or leave access to after the search.
+  - level: 2
+    text: >-
+      Count the writes a day when a project's grant changes, and when someone joins a big group. Which kind of change should touch the index at all?
+    when: >-
+      They expand groups or put readers on every frame.
+  - level: 3
+    text: >-
+      An agency group is removed from a team of millions of files. Walk the seconds until that stops showing, and what happens to a search in the middle.
+    when: >-
+      They trust the index's copy of access, or rebuild it on a schedule.
+  - level: 4
+    text: >-
+      Mia belongs to thousands of groups and Sam to two. Work out the filter's cost on one shard for each, and what the search does once it has it.
+    when: >-
+      They have one filter strategy and no numbers for heavy users or guests.
+  - level: 5
+    text: >-
+      A frame is still called "Frame". What about it can a search use?
+    when: >-
+      They index names only.
+  - level: 6
+    text: >-
+      What would you look at every day to know nothing on a real page came from a file the person can't open?
+    when: >-
+      Their proof is unit tests.
+deepDives:
+  - question: >-
+      The access service answers one file at a time, but search needs every file a person may open. How do you model access with its inheritance, and how does a change reach the index?
+    goodAnswer: >-
+      Grants on team, project, folder and file, to users and nested groups; a restricted folder keeps only its own grants; view and edit both mean "may open". Works out each file's readers ahead of time as unexpanded principals and keeps one row per file in an access column on the file's own shard, with the access version it was read at. Makes a link searchable only after a visit, recorded as a grant to that user. Rejects asking the access service per candidate ({{postfilter_candidates}} for a narrow reader), expanding members (one join rewrites up to {{big_container_files}}) and resolving ancestors per search (every file shared with everyone grows every set). A membership change touches only the person's principal set; a grant is pushed down by fan-out workers that ask the access service for the readers now and write each row stamped with the organisation's access version, one counter per organisation, only if it is newer, so late and repeated events do no harm and a crash redoes a page: {{lag_s}} for one file, {{big_grant_s}} for the largest team. Entries carry their saved version too, deletes and moves leave a marker for an hour, and a move to another shard writes the new shard before deleting the old. A removal counts at once because the final page is checked against the access service, {{recheck_rps}} at peak, and the thumbnail call checks again. Says what can still go wrong: an organisation-wide change takes {{org_fanout_s}} and runs in its own lane; a lost event, or a lost membership change that hides files silently, is caught by a daily sweep of rows and principal sets at {{sweep_files_per_s}}, kept well under the fan-out's rate so the repair doesn't swamp the access service; the access service down means errors, never unchecked results; deny rules are not modelled. Under the push, says the worker for the grant asks for current readers, so whichever worker finishes last writes the newest version, and the move re-derives readers from the new place with a newer version that the older grant's write can't overwrite; meanwhile files Leo lost still pass his filter but the page check drops them, and files he gained wait until their rows arrive.
+    push: >-
+      A folder inside Checkout is moved into the restricted Pricing folder while the grant on Checkout is still being written to its files. What readers do its files end with, and what does Leo, who can open Checkout but not Pricing, see in the meantime?
+    figures: [flatten, schema:access, share, writes]
+  - question: >-
+      Mia belongs to thousands of groups and Sam to two. How does one search stay fast for both?
+    goodAnswer: >-
+      Rejects filtering after the search ({{postfilter_candidates}} to fetch at {{scan_share}}, an empty page for Sam) and readers on every entry ({{acl_entry_writes_per_s}} of rewrites first, and {{filter_entry_ms}} per shard for Mia when a file's entries are numbered apart). Keeps, per shard, each principal's files as a compressed set of file numbers, so Mia's filter is a union of {{heavy_postings}} built in {{filter_ms}}, and an entry passes if its file is in it. Uses the filter's known size to pick the search: an exact comparison of every allowed entry under {{scan_limit}}, a starting cut-off later set where a measured walk costs the same as a scan, and a filtered graph walk above it; keyword scoring reads the same filter. Places a team's files together and sends a query only to shards that list the person's ids, but sees that the organisation principal lists files on every shard, so Leo and Mia both reach all {{big_org_shards}} and only guests and small organisations are pruned; each of those shards takes {{big_org_shard_calls_per_s}}, {{big_org_shard_cores}} busy. Totals {{search_ms}} against {{budget_ms}}, and says that waiting for the slowest of many shards means each must meet its part nearly every time. Sends the user id and set version, not thousands of ids, and a shard fetches a new set once per version. Names what can still go wrong: a share just above the cut-off returns too few, and the walk there visits about as many entries as filtering afterwards would, so it falls back to exact at a cost and a shadow exact comparison measures its recall; the slowest shard is hedged to a second copy, with hedges capped at one request in twenty and off when queues are deep; and the organisation principal is the largest set, kept uncompressed. Under the push, says each change gives Mia's set a new version, so her next search after each one makes every shard she reaches fetch the set once, {{heavy_principals}} sent to each of {{big_org_shards}}, a few kilobytes apiece, and the rest of her searches in that hour reuse it; no file row or entry is written, and the extra fetch on the first search is a small share of the {{headroom_ms}} left.
+    push: >-
+      During a reorganisation, Mia's memberships change twenty times in an hour while she searches every few minutes. What does that cost each search, the shards and the network?
+    figures: [users, latency]
+  - question: >-
+      Many frames are called "Frame", and people describe what a screen shows. How does a frame become findable, and what may be shown beside it?
+    goodAnswer: >-
+      Makes the frame the unit, with entries for components in their library and one per file. Indexes names, page and component names and on-screen text as words, leaving default layer names out; a picture vector from an image-text model in the query's space; and a one-sentence caption from a vision-language model, at {{caption_s}} each. Rejects names only (unnamed frames lost) and captioning everything up front ({{backfill_gpu_days}}, {{backfill_cost}}): captions new and changed frames as they settle after {{quiet_s}}, skipping frames whose hash didn't change, and works the backlog in spare GPU time ordered by how recently a file was opened, the query pool lending only idle slots that a waiting search takes back between steps. Runs keywords and vectors together under the filter, merges by rank, and has a cross-encoder score the top {{rerank_candidates}}, the biggest GPU line at {{rerank_gpus}}. Cuts every snippet from the result's own file only, signs thumbnails for one user after the page check and checks access again when one is fetched, shows no count, and suggests only from the person's own past searches. Measures recall at {{recheck_count}} and first right rank against a stated target on a sliced set of real queries asked as named people, with labels pooled from the old system, the new one and an exact scan, and leaks counted by code; a candidate fails if a slice falls by more than its spread on resampled queries; a shadow exact comparison measures the filtered walk's recall by filter size; logs are kept thirty days with deletes reaching them. Names wrong captions, text in a frame steering its caption or the scorer (it only moves that file's rank for people who may open it, and files in an unusual share of queries are flagged), a library edit re-queuing every frame that uses it, frames that never settle, and stale snippets. Under the push, says the picture vector and the text on screen find it at once, with no caption needed; a file opened today moves to the front of the backlog, so its frames are captioned within a few GPU-seconds of the next batch; once captioned, the cross-encoder can read what the screen shows, and the slice of default-named frames tells whether that helped.
+    push: >-
+      A file fifty people opened today has every frame still called "Frame", and none has a caption yet. Someone searches "onboarding carousel". What finds it now, and when does it get better?
+    figures: [frame, edit, diagram:ingest]
+  - question: >-
+      Each part has a reason to be right. How do you prove nothing on a real page ever comes from a file the person can't open?
+    goodAnswer: >-
+      Defines a leak as anything on the page, result, snippet, thumbnail or suggestion, drawn from a file the person may not open at the access version the page check read. Keeps unit tests as a first line but says they test one function. Runs generated worlds every build: nested groups, restricted folders, link visits, moves, heavy users and guests, random changes with searches for planted words, a reference model written apart, and injected faults such as a killed worker, repeated or reordered events and an access timeout that must show an error. Checks {{oracle_sample}} of live searches again, {{oracle_searches_month}} a month, against the access service directly, never the index or principal sets, finding each snippet's source by looking its text up in the entries and counting a part with no stamped version as a leak. Plants files readable by one synthetic user and has others search for their words every minute. Sorts mismatches into leaks and misses. Says a clean month bounds the rate below about three in that many searches, about five in a million, never zero, and per search rather than per result since a page's results fail together; weights the sample toward guests, later pages and recent changes; feeds a known bad response through the second checker hourly; keeps planted files ordinary. Under the push, treats the hit as a leak, not noise: a planted file's access never changes, so no lag or race can explain it and some path skipped or misread the check; takes the request id, the access version and which part of the page showed it, finds the path (a shard copy, a cache, a retry after a timeout), shuts that path, and adds the case to the generated worlds so a build catches it.
+    push: >-
+      At three in the morning one planted-file probe in one region gets a hit, and the next minute is clean again. What do you conclude, and what do you look at first?
+    figures: [oracle, schema:audit, diagram:learn]
+followUps:
+  - question: >-
+      What breaks first, and what gets quietly worse over months?
+    goodAnswer: >-
+      The access service slowing the page check, a whole-organisation reorganisation backing up the fan-out, a lost event found by the sweep, recall falling after a model change, captions drifting as styles change, the cross-encoder at peak, guests just above the cut-off, and cost per search creeping. Each with its signal and action.
+  - question: >-
+      The access service is down for ten minutes. What do people see?
+    goodAnswer: >-
+      An error, never results the page check didn't pass. Search can be no more available than the access service, which is already on the path of every file opened, and a slow check goes to a second copy.
+  - question: >-
+      Could we stop checking each page against the access service and save {{recheck_rps}}?
+    goodAnswer: >-
+      Only by letting a removal wait for the fan-out, up to {{big_grant_s}} for a large team, which breaks the promise that a removal counts at once. The check is one batched call of {{recheck_count}} per search.
+  - question: >-
+      Could we cut the cost of a search?
+    goodAnswer: >-
+      The index machines are the largest line, {{shard_cost_day}} against {{gpu_cost_day}} of GPUs, so first shrink what each entry takes and the shards we hold. Then the cross-encoder, the largest GPU line: halving its candidates roughly halves it, changed only after the evaluation runs show the quality cost, and trimmed under load first.
+  - question: >-
+      The customer wants a written answer over the results. What changes?
+    goodAnswer: >-
+      A separate design that reuses this retrieval and its page check unchanged, so the model only ever sees what passed the check, and cites the files it used.
+  - question: >-
+      A rule now removes access from one person inside an allowed group. What changes?
+    goodAnswer: >-
+      Each row needs a second list of denied principals and the filter must exclude it; the fan-out writes both, and the second checker's reference model learns the rule before it ships.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how access is given and inherited, how fast a removal and a grant must count, who the heaviest and narrowest users are, how fast a page must be, where models may run, and how leaks would be proven. Says code, not a model, decides access, and what is left out.
+    weak: >-
+      Jumps to embeddings and a vector database without asking about access, its changes or heavy users.
+  - dimension: estimation
+    strong: >-
+      Sees that access changes write far more than content, sizes the filter for a user in thousands of groups, adds up one search against the budget, and prices the cross-encoder and captioning in GPU time.
+    weak: >-
+      Counts searches a second and index size only, with no number for access changes or the filter.
+  - dimension: architecture
+    strong: >-
+      A stateless search service, principal sets, shards with entries and an access column, fan-out workers, an indexer with its own model pool, query models, a page check against the access service, a second checker and an eval runner. Walks a search, a grant change and an edit through every part.
+    weak: >-
+      One index and one model with no path for access changes and no place for access in the search.
+  - dimension: deepDive
+    strong: >-
+      Works out readers per file as principals and pushes changes with versions; checks the page so removals count at once; builds a filter of files and picks the search by its size; indexes words, pictures and captions with snippets from the own file; proves it with generated worlds, sampled checks and planted files, with a bound.
+    weak: >-
+      Names filtering, embeddings or testing with no mechanism, and stays at the surface when pushed on a removed share, a heavy user or a clean month.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: minutes for a large grant, search down when access is down, links searchable only after a visit, GPUs to run, old frames waiting for captions. Names what breaks first.
+    weak: >-
+      Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - readers per file
+  - pushed down
+  - exact comparison
+  - planted file
+  - generated world
+  - link visit
+  - page check
+  - leak oracle
+safeWords:
+  - for: readers per file
+    say: where the list of who may open a file is kept
+  - for: pushed down
+    say: how a grant reaches the files under it
+  - for: exact comparison
+    say: how to search when someone may open very little
+  - for: planted file
+    say: a file only one made-up person may open
+  - for: generated world
+    say: a made-up organisation played through changes
+  - for: link visit
+    say: what a link share should mean for search
+  - for: page check
+    say: what happens to the final page before the person sees it
+  - for: leak oracle
+    say: a second checker that never trusts the index
+interviewerNotes: >-
+  Most candidates embed thumbnails, search, and drop what the person can't open. The round is about four moments. The moment access changes: push until they say where each file's readers are kept, why a membership change writes nothing to the index, and how a removal counts before the index catches up. The search of someone in thousands of groups, and of a guest who sees a handful: ask for the filter's cost on one shard and what the search does with it. The frame named "Frame": see whether pictures and on-screen text are indexed, and where a snippet may come from. And the day a customer asks for proof: ask what a clean month lets them say. Ask early where the access writes come from; a strong candidate sees they outnumber content writes. Don't let the round turn into the access service's internals or the vector index's layout on disk; both are out of scope. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    The search is only allowed to see what the person could open, so the question is where that list lives. Access is given high up and flows down, so each file's list is worked out ahead of time, in groups rather than people, and kept once per file next to its frames. Changes to groups touch people, changes to grants touch files, and a last look at the access service catches whatever hasn't caught up. The person's groups become a set of files, and its size says how to search: compare everything for a guest, walk the graph for someone who reads most. A frame is found by its words, its picture and a sentence about it, and nothing shown with it comes from another file. Then checks that look at real pages, made-up organisations and booby-trapped files turn "it shouldn't leak" into a number.
+  prerequisites:
+    - What an embedding is, and that pictures and text can share one space
+    - What a nearest-neighbour graph search returns, and that a filter changes how far it must look
+    - That access is given to users and groups, and groups can hold groups
+    - What an event log is, and why an event can arrive twice or late
+    - That a sample with no failures bounds a rate, but never proves it is zero
+  analogies:
+    - A building's badge system, where a door's list names departments, not people, and the guard still phones security before opening the vault.
+    - A library catalogue that hides the cards of locked rooms from you, with an inspector who borrows random books under false names to see what slips out.
+  lesson:
+    - ask: >-
+        Mia types "dark checkout with saved cards". What does each part do with her search, and what may come back?
+      goal: >-
+        Follows the search from the designer through the gateway, which fixes who is asking from the session, to the search service and the index, and says the page may only show files she could open herself.
+      figures: [diagram:start]
+    - ask: >-
+        What does the index keep for each frame, and how big is it?
+      goal: >-
+        Keeps an entry per frame, component and file with its words, a sentence about its picture, a picture vector and the saved version it came from, and works out {{index_bytes}} on {{total_shards}}.
+      figures: [diagram:data]
+    - ask: >-
+        Where do the index's writes come from: content or access?
+      goal: >-
+        Works out {{acl_writes_per_s}} from access against {{content_writes_per_s}} from content, and says access is the main write load.
+      figures: [writes:causes]
+    - ask: >-
+        A frame is called "Frame" and shows a dark card form. What turns a description into something the index can match?
+      goal: >-
+        Adds query models that embed the query in the same space as the pictures and score the best candidates, and says no model writes text at query time.
+      figures: [diagram:index]
+    - ask: >-
+        How does that frame get into the index, and what happens when it is edited or deleted?
+      goal: >-
+        Indexes its words, a picture vector and a caption, waits for edits to settle, re-embeds only changed frames on GPUs of their own, refuses a write older than the entry, and keeps a marker after a delete so a late write can't bring the frame back.
+      figures: [diagram:ingest, frame, schema:content, edit, delete]
+    - ask: >-
+        Access is given on teams, projects, folders, files and links. How does a search know who may open each file?
+      goal: >-
+        Works out each file's readers as unexpanded principals through restricted folders and opened links, keeps them once per file beside its entries, and says why not per frame or per user.
+      figures: [diagram:access, flatten, schema:access, writes:every-entry]
+    - ask: >-
+        An admin removes the agency group from a whole team. Walk the seconds until it stops showing.
+      goal: >-
+        Pushes the change to each file with writes stamped by the access version, so a late or repeated event does no harm, gives {{big_grant_s}} for the largest team, and checks the final page against the access service so the removal counts at once.
+      figures: [diagram:push, share]
+    - ask: >-
+        Mia belongs to thousands of groups and Sam to two. How does a shard search for each?
+      goal: >-
+        Builds the filter as a union of file sets in {{filter_ms}}, compares every allowed entry directly when the set is small and walks the graph when it is large, and says which shards each person's query reaches.
+      figures: [diagram:access, users]
+    - ask: >-
+        Walk Mia's search from the search box to a page of checked results with thumbnails. How long does it take?
+      goal: >-
+        Walks both halves part by part, including the cross-encoder, the check on the final page, snippets from each result's own file and thumbnails checked again, and adds one search up to {{search_ms}}.
+      figures: [diagram:index, find, page, latency]
+    - ask: >-
+        A customer asks you to prove nothing leaks. What do you run, and what can you tell them?
+      goal: >-
+        Checks sampled live pages, made-up organisations with faults and booby-trapped files against the access service, never the index, and says a clean month bounds the leak rate below about three in {{oracle_searches_month}}.
+      figures: [diagram:learn, oracle, schema:audit]
+    - ask: >-
+        What breaks first, and what quietly gets worse over months?
+      goal: >-
+        Names the access service on the path, where search shows an error rather than anything unchecked, a reorganisation's fan-out, a lost event that the daily sweep finds and repairs, recall after a model change, caption drift and creeping cost, with a signal for each.
+      figures: [diagram:access, outage, sweep]
+  practiceVariants:
+    - change: Access can now be denied to one person inside an allowed group.
+      teaches: >-
+        A second list per file, a filter that excludes it, and teaching the checks the new rule before it ships.
+    - change: The search must write a short answer over the results.
+      teaches: >-
+        Reusing the checked retrieval so a model sees only what passed, with citations to the files it used.
+    - change: Guests work for many organisations and want one search across them.
+      teaches: >-
+        Running one organisation's filter at a time and merging, with each organisation's access kept apart.

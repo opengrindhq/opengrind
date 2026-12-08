@@ -1,0 +1,283 @@
+<section step="1">
+<p>Search ranking sounds like a model question: pick a learner, feed it clicks. The interviewer is waiting for something earlier. What does "the best page" mean, who decides, and how would you measure it for a query you have never seen? Clicks are the obvious answer and a trap. They are plentiful and they lie in ways that matter: people click what is near the top, click attractive titles, and often get their answer without clicking at all.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Which part is mine? Finding the pages, or ordering them?</p><p><b>Interviewer:</b> Ordering them. Assume an index and a retrieval step already hand you the matching pages for each query.</p></div>
+<div class="talk"><p><b>You:</b> How big is this, and how fast must it be?</p><p><b>Interviewer:</b> About {{searches_per_day}}, over an index of {{corpus}}. Retrieval gives you about {{candidates}} for each, and the first page shows {{shown}}. Ranking has {{rank_budget}} of the search's time.</p></div>
+<div class="talk"><p><b>You:</b> Do people grade results today, or do we only have logs?</p><p><b>Interviewer:</b> Both. Trained raters grade about {{graded_queries_per_week}}, {{pages_per_graded_query}} deep each, by written guidelines. And we log every search and click.</p></div>
+<div class="talk"><p><b>You:</b> How much does spam matter?</p><p><b>Interviewer:</b> A lot. People build pages only to rank. A spammy page must never beat a clearly better one for a common query.</p></div>
+<div class="talk"><p><b>You:</b> Is it one model for every language and country?</p><p><b>Interviewer:</b> Many languages, many countries. You decide how the model handles them, but quality must not drop in the smaller ones.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>"The best pages first" is a business goal. A model needs something narrower: a prediction for one query and one page, and a label to learn it from. {{fig:framing}} narrows one into the other.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>People find what they searched for quickly, and trust what ranks first</td><td>The interviewer said so, and spam was named as the thing to stop.</td></tr>
+<tr><td>What the model predicts</td><td>For a query and a page, how well the page answers it</td><td>A score per pair can be sorted. "Show good pages" can't.</td></tr>
+<tr><td>The label</td><td>A grade from no use to answers it fully, from raters; and click evidence, cleaned and weighted</td><td>A grade says how good a page is. A click says what was looked at and tempting. The deep dive in step 2 tests this.</td></tr>
+<tr class="picked"><td>The task</td><td>Order the candidates so the highest grades sit at the top</td><td>Only the order of the first {{shown}} is seen, and the top few far more than the rest.</td></tr>
+</tbody></table><figcaption>The goal, narrowed step by step into something a model can learn</figcaption></figure>
+<p>The task is learning to rank. We don't need the score to mean anything on its own. We need it to put a better page above a worse one for the same query.</p>
+
+<h3>How we will know it worked</h3>
+<p>Offline we judge a ranker on queries whose pages people graded. The measure is NDCG over the first ten: each result earns more the higher its grade, and less the further down it sits, and the sum is divided by what the best possible order would earn. A perfect order scores one. It suits search because a mistake at the top costs far more than one at the bottom. Online we judge it in an experiment. {{fig:metrics}} keeps the two apart, with the guardrails a launch must not hurt.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, quality</td><td>NDCG of the first ten on graded queries, overall and by kind of query, language and how common the query is</td><td>Whether the order agrees with people's grades, everywhere and not just on average</td></tr>
+<tr><td>Offline, spam</td><td>How often a page known to be spam reaches the first page, on a set kept for this</td><td>Whether the ranker can be gamed by tricks we have seen before</td></tr>
+<tr class="picked"><td>Online, main</td><td>The share of searches that end well: a click followed by a long stay, or an answer read on the page, with no rewritten search after</td><td>The goal itself, measured on real people</td></tr>
+<tr><td>Online, guardrail</td><td>Quick returns to the results, rewritten searches, complaints, latency at the top percentiles, results from one site</td><td>That the gain didn't come from bait, from hiding good answers, or from a slower page</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth testing; the experiment decides what ships</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The numbers decide which models we can afford, so work them out now.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>Three of them shape the design. At peak there are {{peak_qps}}. The full model on every candidate would take {{one_pass_ms}} of core time, more than ranking's whole {{rank_budget}}; that sum comes back in step 3. Scoring the whole index with it would take {{corpus_days}} for one query, so ranking only ever sees what retrieval found. And labels are lopsided: the logs show {{impressions_per_day}}, and people grade {{graded_per_week}}: shown results outnumber graded pairs {{shown_per_graded}}. Clicks are plentiful and noisy; grades are trusted and scarce.</p>
+<p>We leave out crawling, the index, retrieval, the snippets under each result, ads and policy decisions. We assume a policy service marks pages that must never be shown, and that retrieval returns pages that match the query in words or in meaning.</p>
+</section>
+
+<section step="2">
+<p>A ranker learns from what was logged and what was graded. If a field isn't logged when a result is shown, it can't be learned from later. So the logging is part of the design.</p>
+
+<h4>What we log</h4>
+<p>Every search gets a request id. When the page is shown, we log each result, its place, and the features the ranker used for it. When the searcher clicks, we log the click, how long they stayed before coming back, and the next search they typed, all under the same request id. The page shows {{shown}}, but the models score {{kept}}. On a tenth of searches we log the features of every page scored, shown or not, which comes to {{log_rows_per_day}} and {{log_bytes_per_day}} a day in all. Without those rows a model never sees the pages it chose not to show. A small share of searches also has two neighbouring results swapped, or a deeper page moved up, at random, with the chance logged; step 4 explains why. A day later, joining the two gives, for every result shown, what happened next. {{fig:pipeline}} shows that join beside the two ways features are made.</p>
+<figure data-figure="pipeline"></figure>
+
+<h4>The features</h4>
+<p>{{fig:features}} groups them by what they describe. The last column says how fresh each must be, which decides where it is computed.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>Query</td><td>Its words, language, length, spelling confidence, and its kind: one site wanted, fresh news, a place nearby, or a general question</td><td>At request time, by query understanding</td></tr>
+<tr><td>Page</td><td>Topic, language, age, last real change, links from other sites and how trusted they are, spam score, how often it satisfied searchers before</td><td>Daily in batch from the crawl and the logs</td></tr>
+<tr><td>Query and page together</td><td>Query words in the title and the text, phrase matches, closeness of their meaning as learned vectors, whether the page is in the place asked about</td><td>At request time; the light pass's share sits with the index</td></tr>
+<tr><td>Context</td><td>Country, device, safe-search setting</td><td>At request time</td></tr>
+</tbody></table><figcaption>Features, by what they describe and how fresh they must be</figcaption></figure>
+<p>One rule keeps training honest: an example carries the features the ranker logged when it served the page, never values looked up later. A page's link count or click history today includes what happened after it was shown. A model trained on that learns from the future: it looks excellent offline and disappoints live. A daily check recomputes a sample of logged features and compares them, to catch the serving and training code drifting apart.</p>
+<p>One feature feeds on its own output: how often a page satisfied searchers before. Those clicks came from the places the old ranker gave it, so a page ranked high collects more and is ranked higher again. We count it against what its places would have earned (its clicks over the clicks expected at each place), cap it, and give a new page no value at all, marked as missing, so the model leans on its other features instead of reading the gap as a bad page.</p>
+
+<h4>One example</h4>
+<p>{{fig:example}} shows the two sources of labels side by side. A logged row says where a page was shown and what the searcher did. A graded row says what a person thought of the page for the query, under a version of the guidelines.</p>
+<figure data-figure="example"></figure>
+<p>Grades are expensive, so where they are spent matters. Common queries would fill the sample if we drew searches at random, so we draw by kind of query instead: common and rare, each language, fresh and lasting, and ones that were often rewritten. Each query is graded {{pages_per_graded_query}} deep, well past the {{shown}} anyone sees, with deeper pages drawn from the live ranker and from any ranker being tested. That makes grades the only label not tied to the old ranker's order. Two raters grade each pair, a third settles large disagreements, and the guidelines' version is kept, so grades made under different rules are never mixed.</p>
+
+<h3>What counts as a good result</h3>
+<p>The label decides what the ranker becomes good at. {{fig:grades}} takes one search and scores it two ways. The first result got a click and was left in seconds. The second got no click because its snippet already held the answer. Nobody scrolled down to the fourth. Clicks call three of the four wrong.</p>
+<figure data-figure="grades"></figure>
+
+<h4>Option 1: clicks as they come</h4>
+<p>Plentiful, free and fresh. But a click measures where a result was and how tempting its title is, as much as how good it is. And the best answers are sometimes read without a click.</p>
+
+<h4>Option 2: grades only</h4>
+<p>Trusted and graded, which is what the measure needs. But at {{graded_per_week}} they cover a sliver of queries, and a model trained only on them knows little about the rare ones, which is where most distinct queries are.</p>
+
+<h4>Option 3: clicks cleaned into graded labels, with grades on top</h4>
+<p>Turn what happened into a grade of our own. A click followed by a long stay and no rewritten search is a strong positive. A click followed by a quick return is a negative. A result skipped above a clicked one was probably seen and passed over, a mild negative. A result below the last click is unknown, not negative: maybe nobody looked. Weight each by how likely its place was to be looked at. Then add the people's grades as a smaller set with a much larger weight.</p>
+<p>{{fig:labels}} puts them side by side.</p>
+<figure id="labels"><table class="compare">
+<thead><tr><th>Label</th><th>How much there is</th><th>Matches "best page"</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Raw clicks</td><td>{{impressions_per_day}} to learn from</td><td>Poorly</td><td>Learns the old ranker's order and tempting titles</td></tr>
+<tr><td>Grades only</td><td>{{graded_per_week}}</td><td>Well</td><td>Too few for the long tail of queries</td></tr>
+<tr class="picked"><td>Cleaned clicks, weighted by place, plus grades</td><td>Both</td><td>Well, where grades check it</td><td>The cleaning rules can be wrong in ways only grades reveal</td></tr>
+</tbody></table><figcaption>Three ways to say a result was good</figcaption></figure>
+<p><b>We choose</b> cleaned clicks as the bulk of training, grades as a heavily weighted label and as the only measure every model is judged on. Grades keep the click rules honest: if the click labels and the grades disagree on a kind of query, the rules are wrong there.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone searches for the weather, sees it on the results page and leaves. What does your label say?</p><p><b>You:</b> A search with no click and no next search. For a query whose answer fits on the page, that is a success, not a failure. The click rules treat it as unknown, and the online metric counts it as a good ending when the page showed an answer. Grades tell us which kinds of query behave like that.</p></div>
+<ul>
+<li>A page can earn long stays by being slow to give its answer, so stay time is capped and never the only signal.</li>
+<li>Raters see a page differently from searchers; they miss how a page feels on a phone or in a hurry.</li>
+<li>Guidelines change. Grades under an old version must be re-graded or kept apart.</li>
+<li>Click rules learned on common queries may not hold in a language with little traffic.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Its two halves meet in the feature store, the event log and the model registry. The top half answers a search within the deadline. The bottom half learns, each day, from what the top half showed and from what people graded.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Answering one search</h4>
+<p>{{fig:serve}} follows one search. At peak there are {{peak_qps}}. Ranking is a funnel of three steps. On the shards, a cheap text-and-quality score cuts every matching page down to about {{candidates}} in all; that is the retrieval the interviewer gave us. The light model then scores those, also on the shards, next to the compact signals it reads, so they never cross the network with their features. Only the best {{kept}} go on to the full ranker.</p>
+<figure data-figure="serve"></figure>
+
+<h4>Learning from clicks and grades</h4>
+<p>{{fig:learn}} is the daily half. Results are joined to what happened, grades are added, and both models are retrained, checked and rolled out. Two other jobs run beside it that the flow leaves out: the page signal jobs recompute quality, link and spam scores from each day's crawl, and they refresh the compact signals the index shards keep.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>The {{rank_budget}} is shared, so the full model gets only part of it. {{fig:budget}} shows the split.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Stage</th><th>Share of the budget</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Query understanding</td><td>Small</td><td>Runs once per search, and often comes from a cache for common queries</td></tr>
+<tr><td>Cheap score and light pass on the shards</td><td>Small</td><td>The light model's {{light_ms}} of core time on {{candidates}}, spread over the shards</td></tr>
+<tr class="picked"><td>Full pass, its feature read included</td><td>The largest</td><td>{{rich_ms}}: one batched read from memory, then the trees, on one core</td></tr>
+<tr><td>Rules and the reply</td><td>What is left</td><td>A short list, then the network</td></tr>
+</tbody></table><figcaption>How ranking's time is shared between its stages</figcaption></figure>
+
+<h4>Start with a baseline</h4>
+<p>Before any learning, there is a formula: a text-match score that counts query words in the title and the text, weighting rare words more, plus a page quality score from links, with weights set by hand. It is a fair first answer and it stays on as the fallback. Every learned model must beat it, on grades and in an experiment.</p>
+
+<h4>The ranking model</h4>
+<p>A model can learn from one page at a time, predicting its grade; or from pairs, learning which of two pages for one query is better. The pairs can be weighted: each wrong pair costs as much as swapping the two would change the page's NDCG. That weighting makes a pair loss act like a loss on the whole list. The last fits the goal best: swapping the first and second results matters, swapping the ninth and tenth barely does. {{fig:rankers}} compares the choices.</p>
+<figure id="rankers"><table class="compare">
+<thead><tr><th>Ranker</th><th>Quality</th><th>Cost per page</th><th>Fits the measure</th></tr></thead>
+<tbody>
+<tr><td>Hand-weighted formula</td><td>Baseline</td><td>Tiny</td><td>No</td></tr>
+<tr><td>Trees, one page at a time</td><td>Good</td><td>Small</td><td>Partly: it fits grades, not order</td></tr>
+<tr class="picked"><td>Trees, pairs weighted by NDCG</td><td>Better at the top</td><td>Small</td><td>Yes: mistakes at the top cost most</td></tr>
+<tr><td>A deep model reading query and page text together</td><td>Best on meaning</td><td>Large</td><td>Yes, if trained on the list</td></tr>
+</tbody></table><figcaption>Four rankers, by quality, cost and fit to the measure</figcaption></figure>
+<p><b>We choose</b> gradient-boosted trees trained on pairs weighted by NDCG for the full pass. The features are mixed (counts, ages, scores, vectors' closeness), trees handle them well, their cost per page is steady, and we can see which features drive a ranking when a result looks wrong. The deep model's meaning comes in as a feature: the closeness of the query's and the page's learned vectors, computed ahead for pages. A model that reads both texts together is the next step, on the top few results only.</p>
+
+<h4>One model for many languages</h4>
+<p>The interviewer asked for quality that holds in the smaller languages. Most grades and clicks come from a few large ones, so the choice is how much a small language borrows from them. {{fig:languages}} compares the options.</p>
+<figure id="languages"><table class="compare">
+<thead><tr><th>Option</th><th>Large languages</th><th>Small languages</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>One model, language ignored</td><td>Good</td><td>Poor: tuned to the large ones' habits</td><td>One model</td></tr>
+<tr><td>One model per language</td><td>Best</td><td>Poor: too few labels to train on</td><td>Many models to train, check and serve</td></tr>
+<tr class="picked"><td>One shared model with language and country as features, and features that carry across languages</td><td>Good</td><td>Good: borrows from the large ones</td><td>One model, checked language by language</td></tr>
+</tbody></table><figcaption>How one ranker serves many languages</figcaption></figure>
+<p><b>We choose</b> one shared model. Language and country are features, and the closeness of query and page meaning comes from vectors trained on many languages, so it carries to small ones. Every gate reads each language apart. A large language gets a model of its own only if an experiment shows the gain is worth a second model.</p>
+
+<h3>Ranking every candidate in time</h3>
+<p>Retrieval's cheap score hands over {{candidates}}, and the full model costs {{rich_us}} a page, its feature read included. {{fig:timing}} shows what that means: {{one_pass_ms}} for one search, over ranking's whole {{rank_budget}}.</p>
+<figure data-figure="timing"></figure>
+<p>We could split the work over cores and meet the deadline. But time is also money: at {{peak_qps}}, the full model on every candidate keeps {{one_pass_cores}} busy just ranking. So we narrow once more, as {{fig:cascade}} shows: a light model with few features scores the {{candidates}} the cheap score kept, and the full model scores only the best {{kept}}.</p>
+<figure data-figure="cascade"></figure>
+<p>The light pass is a small tree model over signals stored beside the index: text match, the page's quality score, its language. It is trained on the same labels, and judged by one thing: how often the pages the full model would put in the top {{shown}} survive its cut.</p>
+<figure id="passes"><table class="compare">
+<thead><tr><th>Plan</th><th>Time per search</th><th>Cores at peak</th><th>Risk</th></tr></thead>
+<tbody>
+<tr><td>Full model on every candidate</td><td>{{one_pass_ms}}, over budget</td><td>{{one_pass_cores}}</td><td>Misses the deadline on one core; costly on many</td></tr>
+<tr><td>Light model only</td><td>{{light_ms}}</td><td>Few</td><td>Too weak at the top, where it matters</td></tr>
+<tr class="picked"><td>Light pass keeps {{kept}}, full pass orders them</td><td>{{two_pass_ms}}</td><td>{{two_pass_cores}}</td><td>A good page cut by the light pass is lost</td></tr>
+<tr><td>Add a third pass that reads the texts together</td><td>More, on the top few</td><td>More</td><td>Worth it only if an experiment shows the gain</td></tr>
+</tbody></table><figcaption>Ways to rank every candidate within the deadline</figcaption></figure>
+<p>{{fig:passes}} compares the plans. <b>We choose</b> two passes, with the light pass on the shards. It meets the deadline with room for the feature read and the network, at a fraction of the cores. Each stage has its own timeout: if the full pass is late, the page is served in the light pass's order and the miss is counted.</p>
+<p>{{fig:fallback}} draws both timeouts: a full pass that misses its deadline, where the page goes out in the light pass's order, and a slow shard, whose replica is read or which is left out rather than waited for.</p>
+<figure data-figure="fallback"></figure>
+<div class="talk"><p><b>Interviewer:</b> Retrieval starts returning twice as many candidates. What do you change?</p><p><b>You:</b> The light pass scales with it and is cheap, so keep it on all of them. Keep the full pass at {{kept}} unless measuring shows good pages being cut. I would check how often the full model's top results were in the light pass's cut, before and after.</p></div>
+<ul>
+<li>The light pass can't see what only the full model's features show, such as freshness for a news query, so it may cut a page the full model would like.</li>
+<li>Training the full model only on pages the light pass kept teaches it nothing about the rest; that is fine only while the cut is good.</li>
+<li>Latency at the top percentiles comes from the slowest shard, so a slow shard is answered without, not waited for.</li>
+</ul>
+
+<h3>Keeping spam below a better page</h3>
+<p>Spam is a ranking problem with an opponent. Whatever the model rewards, someone will fake. {{fig:spam}} has two pages for one query. Page A was built to rank: every query word in its title, links bought from new sites, a tempting title that people click and leave. Page B is a guide someone keeps up. A model that leans on text match orders them the wrong way.</p>
+<figure data-figure="spam"></figure>
+
+<h4>Option 1: let the ranker learn it from clicks</h4>
+<p>Quick returns do push spam down, eventually. But the first clicks are what spam is built to win, and a new trick has no history.</p>
+
+<h4>Option 2: rules and block lists only</h4>
+<p>Exact and fast to change. But each rule stops one trick, and the rest slip through until someone writes the next.</p>
+
+<h4>Option 3: spam signals as features, a hard limit, and a test set</h4>
+<p>The page signal jobs score each page and site for spam: links from new or linked-up sites, text written for machines, copies of other pages, sudden changes. Those scores are features, so the ranker learns to weigh them. On top, a hard limit: a page the spam check flags can't reach the first page, whatever the model scores it. And every new model is tested on a set of known spam pages before it ships. {{fig:spam-options}} weighs the three.</p>
+<figure id="spam-options"><table class="compare">
+<thead><tr><th>Option</th><th>Stops known tricks</th><th>Stops new ones</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Learn from clicks</td><td>Slowly</td><td>No</td><td>Spam wins its first clicks</td></tr>
+<tr><td>Rules and block lists</td><td>Yes</td><td>No</td><td>A rule for every trick</td></tr>
+<tr class="picked"><td>Spam features, a hard limit, a spam test set, and fast rules</td><td>Yes</td><td>Partly, through signals that generalize</td><td>Reviewers to grade spam, and a check in every release</td></tr>
+</tbody></table><figcaption>Ways to keep spam off the first page</figcaption></figure>
+<p><b>We choose</b> all of it in layers: spam scores as features, a hard limit the learned score can't override, a spam test set in every gate, and block-list rules for the fast fixes while a model catches up. The hard limit is what keeps the interviewer's promise: no learned weight can lift a flagged page.</p>
+<div class="talk"><p><b>Interviewer:</b> A new spam trick appears today. Nothing is labelled yet. What notices it?</p><p><b>You:</b> Changes that don't look natural: many pages climbing at once for common queries, a jump in quick returns on those results, link patterns that are new. Those go to reviewers, a rule stops the worst as fast as a rule can be shipped, and their grades join the spam set for the next model.</p></div>
+<ul>
+<li>A flag that is wrong buries a good page, so flags need an appeal and a review sample.</li>
+<li>Spammers test against the ranker. Signals that are hard to fake, such as links from long-trusted sites, matter more than easy ones.</li>
+<li>A strong hard limit in one language can be weak in another where reviewers are few.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A new ranker passes two gates. Offline, on graded queries it never trained on, it must beat the live one without getting worse on any kind of query. Online, it must improve searches that end well without hurting the guardrails. {{fig:gates}} lists what each checks.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Offline, quality</td><td>The latest graded week, held out, plus grades asked for on demand</td><td>NDCG of the first ten goes up overall and drops on no slice beyond chance, with few unjudged results in its top ten</td></tr>
+<tr><td>Offline, spam</td><td>The set of known spam pages and their queries</td><td>No more of them reach the first page</td></tr>
+<tr><td>Shadow</td><td>Live searches, scored but not shown</td><td>Latency fits the budget, and the results it would show change by a sane amount</td></tr>
+<tr><td>Interleaved test</td><td>A small share of searches, two rankers' results merged into one page</td><td>Its results win more of the clicks that end well</td></tr>
+<tr class="picked"><td>Experiment</td><td>A random share of searchers for at least a week</td><td>Searches ending well go up, and no guardrail gets worse beyond chance</td></tr>
+</tbody></table><figcaption>What a ranker must pass before everyone gets it</figcaption></figure>
+<p>Not every model goes through every gate. The same design retrained on a new day passes the offline gates and the shadow run, then serves a small share for a day while the guardrails are watched, then everyone: a week-long experiment every day would never end. A new design or a new feature set goes through the interleaved test and the experiment as well.</p>
+<p>Offline NDCG has a trap. A new ranker brings up pages nobody graded, and an ungraded page counts as no use, so the measure punishes change itself. So we report NDCG on graded pages beside the share of the top ten that is unjudged, and before a decision we send the new ranker's ungraded top results to raters, so the comparison is made on grades.</p>
+<p>The interleaved test is how search tests rankers cheaply. For one search, the page is made by taking results from the two rankers in turn, and we count whose results get the clicks that end well. Each searcher compares both at once, so it needs far fewer searches to find a winner than an experiment. It tells us which order people prefer, not what the change does to a whole visit, so the winner still goes to an experiment that splits searchers, not searches, and runs at least a week to cover weekday and weekend habits.</p>
+<p>Results are read by slice. Common queries dominate traffic, so an average can rise while rare queries, a smaller language or fresh-news queries get worse. Each slice is reported on its own, and a drop in any of them stops the launch until someone has looked. Rare queries have few grades, so their numbers are noisy; we oversample them for grading and read their results with that in mind.</p>
+
+<h3>Clicks depend on where a result was shown</h3>
+<p>Every click in the logs came from a page the old ranker built. People look at the top far more than the bottom, so the top gets clicks partly for being the top. {{fig:positions}} shows the same page shown first and shown sixth: its click rate falls to a fraction, with nothing about the page changed. A model trained on raw clicks learns to agree with the old ranker.</p>
+<figure data-figure="positions"></figure>
+
+<h4>Option 1: ignore it</h4>
+<p>Simple, and the model keeps rewarding what was already on top. Good pages ranked low never get the clicks that would lift them.</p>
+
+<h4>Option 2: the place as a feature</h4>
+<p>Train with the place as a feature, so the model puts the effect of the place there. When serving, give every page the same place, so they are compared as if shown in the same spot. Cheap, but the model can blur the place into other features.</p>
+
+<h4>Option 3: measure the effect of the place, and weight by it</h4>
+<p>In a small share of searches, swap two neighbouring results at random and log that a swap happened. Neighbours are close in quality, so the difference in their clicks is mostly the place. Each swap gives a ratio: how likely the lower place is to be looked at, against the one above it. Chaining the ratios down from the top gives the chance for every place. Each click is then weighted by one over that chance, so a click at the sixth place counts for more than one at the first. The weight goes on clicks only; a page not clicked keeps its weight.</p>
+<p>Swaps fix the place, not the choice. Labels exist only for what the old ranker showed, about the top {{shown}}, while the models score {{candidates}} and {{kept}}. So on a small share of searches we also move one deeper page from the full model's order into a lower slot of the page, with its chance logged, and the logged rows of pages scored but not shown give the models their features. Grades, drawn deep, check what neither can. {{fig:bias}} weighs these and one more.</p>
+<figure id="bias"><table class="compare">
+<thead><tr><th>Option</th><th>Removes the place's effect</th><th>Costs searchers</th><th>Needs</th></tr></thead>
+<tbody>
+<tr><td>Ignore it</td><td>No</td><td>Nothing now; a stuck ranking later</td><td>Nothing</td></tr>
+<tr><td>Place as a feature</td><td>Partly</td><td>Nothing</td><td>The place logged</td></tr>
+<tr class="picked"><td>Random swaps of neighbours, clicks weighted by the chance of being looked at, and deeper pages moved up now and then</td><td>Mostly, and learns about pages never shown</td><td>A little, on a small share of searches</td><td>Swaps, moves and their chances logged; grades drawn deep</td></tr>
+<tr><td>Shuffle the whole page at random</td><td>Fully</td><td>A lot: good answers sink</td><td>Searchers who accept worse pages</td></tr>
+</tbody></table><figcaption>What to do about the place each click came from</figcaption></figure>
+<p><b>We choose</b> random swaps of neighbours to measure the effect, clicks weighted by it, deeper pages moved up on a small share of searches, and the place as a feature as well. The swaps cost little, because swapping close neighbours rarely makes a page much worse.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not shuffle all ten for a small share of searches? That measures everything.</p><p><b>You:</b> Because those searchers would get worse pages: the best answer sinks to the bottom. Swapping neighbours measures the same thing, a place at a time, at a fraction of the harm.</p></div>
+<ul>
+<li>The effect differs by device and by kind of query, so it is measured for each.</li>
+<li>Very small chances give huge weights and noisy training, so weights are capped.</li>
+<li>Results with pictures or answers draw the eye differently, so the effect of a place changes when the page's layout does.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Serving is where a ranker meets a moving world. New words appear, news breaks, spammers adapt, and a ranker trained last month slowly stops fitting. Nothing crashes. The searches that end well just sag. So most of this step is about noticing, and about serving something good when a part fails.</p>
+<p>{{fig:breaks}} lists what goes wrong first, how we would see it, and what we would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What goes wrong</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>The feature store is slow</td><td>Full-pass timeouts per minute</td><td>Serve the light pass's order and count it; never hold the search past its deadline</td></tr>
+<tr><td>An index shard is down</td><td>Searches answered without a shard</td><td>Read from its replica; else serve without it and log the gap</td></tr>
+<tr><td>Features drift from training</td><td>Daily comparison of each feature's spread, serving against training, and the share of default values</td><td>Find the change upstream; retrain sooner</td></tr>
+<tr><td>A new model goes wrong</td><td>Score spread collapses, spam hits jump, or results change far more than in shadow</td><td>Roll back to the previous model in the registry</td></tr>
+<tr><td>Logs stop arriving</td><td>Joined examples per hour against the usual count</td><td>Search carries on; stop promoting models until the gap is filled</td></tr>
+<tr><td>Spam climbs on common queries</td><td>Reviewers' sample of top results, and quick returns per query</td><td>A rule today, grades for the spam set, then a retrain</td></tr>
+</tbody></table><figcaption>What breaks first, how we would see it, and what we would do</figcaption></figure>
+<p>{{fig:rollback}} follows two of those rows: logs that stop arriving, where search carries on and no model is promoted until the gap is filled, and a new model that goes wrong, which the registry rolls back.</p>
+<figure data-figure="rollback"></figure>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We trust grades over clicks, and accept that grades are few and slow to change.</li>
+<li>We rank in two passes, and accept that a page the light pass cuts can never reach the top.</li>
+<li>We let a hard spam limit override the model, and accept that a wrong flag buries a good page until it is reviewed.</li>
+<li>We spend a little quality on random swaps, to learn what clicks really say.</li>
+<li>We retrain daily rather than continuously: simpler and safer, at the cost of a day's lag for fresh queries, which query features at request time make up for.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Searches that end well, and quick returns, for each experiment group and each slice, every day.</li>
+<li>Spam on the first page for common queries, from a reviewers' sample.</li>
+<li>Full-pass timeouts and latency at the top percentiles, per stage.</li>
+<li>How often the light pass cuts a page the full model would have ranked in the top {{shown}}.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A third pass with a model that reads the query and the page's text together, on the top few results.</li>
+<li>Results that change with the searcher's place and language more finely.</li>
+<li>Freshness weighed by what the query wants: high for news, near nothing for a recipe.</li>
+</ul>
+</section>

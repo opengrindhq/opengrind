@@ -1,0 +1,3 @@
+Design a pipeline that takes log lines and numeric metrics from thousands of running services and makes them queryable within a few seconds. Engineers use it to watch dashboards and set alerts, so a delayed or lost data point can hide an outage.
+
+Volume is high and bursty, since a single bad deploy can multiply output in minutes, and the data often arrives out of order or more than once. Walk me through how data is collected and carried to storage, how you keep counts correct when events repeat or arrive late, how you turn raw points into rolled-up views for fast dashboards, and how you keep the pipeline from falling behind during a spike.

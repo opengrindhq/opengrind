@@ -1,0 +1,82 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: counters, label: Counters that exist (posts and videos with at least one like or view), value: 500000000, unit: counters}
+    - {id: counter_bytes, label: Bytes a counter's shard rows take on average (most have about three), value: 192, unit: bytes}
+    - {id: changed_share, label: Share of counters that change on a given day, value: 10, unit: '%'}
+    - {id: copies, label: Copies the log and the store each keep of everything, value: 3, unit: copies}
+    - {id: avg_updates, label: Updates per second over a whole day, value: 40000, unit: updates/s}
+    - {id: peak_updates, label: Updates per second at the evening peak, value: 200000, unit: updates/s}
+    - {id: peak_reads, label: Count reads per second at peak (every post shown shows its counts), value: 500000, unit: reads/s}
+    - {id: viral_updates, label: Updates per second to one viral counter, value: 50000, unit: updates/s}
+    - {id: viral_reads, label: Reads per second of one viral counter, value: 200000, unit: reads/s}
+    - {id: row_writes, label: Updates one database row takes each second when each one locks it, value: 1000, unit: writes/s}
+    - {id: partition_rate, label: Events one log partition and its reader take each second with room to spare, value: 20000, unit: events/s}
+    - {id: shards, label: Shard rows each counter may spread over, value: 16, unit: shards}
+    - {id: headroom, label: How much more than the peak each fleet is sized for, value: 2, unit: x}
+    - {id: event_bytes, label: Bytes one update event takes in the log, value: 100, unit: bytes}
+    - {id: log_days, label: Days the log keeps every event, value: 7, unit: days}
+    - {id: day_s, label: Seconds in a day, value: 86400, unit: s}
+    - {id: flush_s, label: How often a reader writes what it has added up, value: 1, unit: s}
+    - {id: retry_s, label: How long a caller may resend an update with the same id, value: 300, unit: s}
+    - {id: id_bytes, label: Memory a reader spends remembering one recent event id, value: 48, unit: bytes}
+    - {id: replay_rate, label: Events a reader re-reads each second when it only rebuilds its recent ids, value: 200000, unit: events/s}
+    - {id: near_ttl_s, label: How long a read server keeps a total it has summed, value: 1, unit: s}
+    - {id: near_hit, label: Share of reads a read server answers from totals it already holds, value: 80, unit: '%'}
+    - {id: server_reads, label: Reads one read server serves each second, value: 50000, unit: reads/s}
+    - {id: node_ops, label: Reads and writes one store node serves each second, value: 25000, unit: ops/s}
+  formulas:
+    - {id: viral_over_row, label: One viral counter against what one row takes, formula: viral_updates / row_writes, unit: x}
+    - {id: viral_per_shard, label: Updates per second each shard of the viral counter gets, formula: viral_updates / shards, unit: updates/s}
+    - {id: shard_over_row, label: 'One shard of the viral counter against one row, if every update writes it', formula: viral_per_shard / row_writes, unit: x}
+    - {id: shard_share, label: Share of one partition that one shard of the viral counter takes, formula: 100 * viral_per_shard / partition_rate, unit: '%'}
+    - {id: partitions, label: Log partitions for the peak with headroom, formula: ceil(peak_updates * headroom / partition_rate), unit: partitions}
+    - {id: partition_peak, label: Events per second each partition gets at peak, formula: peak_updates / partitions, unit: events/s}
+    - {id: busiest_partition, label: Events per second on a partition carrying one shard of the viral counter, formula: partition_peak + viral_per_shard, unit: events/s}
+    - {id: hot_partition, label: Events per second on one partition if the viral counter had only one, formula: partition_peak + viral_updates, unit: events/s}
+    - {id: hot_over_partition, label: That partition against what a partition is sized for, formula: hot_partition / partition_rate, unit: x}
+    - {id: counter_max, label: The most one counter can take with every shard on its own partition, formula: shards * (partition_rate - partition_peak), unit: updates/s}
+    - {id: log_day, label: Bytes of events written in a day, formula: avg_updates * day_s * event_bytes, unit: bytes}
+    - {id: log_bytes, label: Bytes the log holds with every copy, formula: log_day * log_days * copies, unit: bytes}
+    - {id: store_bytes, label: Bytes the store holds with every copy, formula: counters * counter_bytes * copies, unit: bytes}
+    - {id: store_reads, label: Reads per second that reach the store, formula: peak_reads * (1 - near_hit / 100), unit: reads/s}
+    - {id: store_nodes, label: Store nodes for the peak writes and reads with headroom, formula: ceil((peak_updates + store_reads) * headroom / node_ops), unit: nodes}
+    - {id: store_nodes_cold, label: Store nodes needed if read servers held no totals at all, formula: ceil((peak_updates + peak_reads) * headroom / node_ops), unit: nodes}
+    - {id: per_node_bytes, label: Bytes each store node holds, formula: store_bytes / store_nodes, unit: bytes}
+    - {id: viral_writes, label: Store writes per second for the viral counter once readers add up first, formula: shards / flush_s, unit: writes/s}
+    - {id: folded, label: Updates folded into each of those writes, formula: viral_per_shard * flush_s, unit: updates}
+    - {id: lost_buffered, label: Updates one writer holds in a second if the peak is split over that many writers, formula: partition_peak * flush_s, unit: updates}
+    - {id: ids_held, label: Recent event ids all readers remember at peak, formula: peak_updates * retry_s, unit: ids}
+    - {id: dedupe_bytes, label: Memory for those ids across all readers, formula: ids_held * id_bytes, unit: bytes}
+    - {id: dedupe_per_partition, label: Memory for recent ids on one reader, formula: dedupe_bytes / partitions, unit: bytes}
+    - {id: replay_events, label: Events a restarted reader re-reads to rebuild its recent ids, formula: partition_peak * retry_s, unit: events}
+    - {id: restart_s, label: Seconds that re-read takes, formula: replay_events / replay_rate, unit: s}
+    - {id: read_servers, label: Read servers for the peak with headroom, formula: ceil(peak_reads * headroom / server_reads), unit: servers}
+    - {id: held_rate, label: Reads per second a counter needs to be held that share of the time, formula: read_servers * near_hit / ((100 - near_hit) * near_ttl_s), unit: reads/s}
+    - {id: hot_counters, label: Most counters that can be read that often and carry that share of reads, formula: peak_reads * near_hit / 100 / held_rate, unit: counters}
+    - {id: viral_store_reads, label: Store reads per second for the viral counter once read servers keep its total, formula: read_servers / near_ttl_s, unit: reads/s}
+    - {id: lag_s, label: How far behind a shown count can be in normal running, formula: flush_s + near_ttl_s, unit: s}
+    - {id: changed_daily, label: Counters that change in a day, formula: counters * changed_share / 100, unit: counters}
+    - {id: check_rate, label: Checks per second to compare each of them once a day, formula: changed_daily / day_s, unit: checks/s}
+rubric:
+  strong:
+    - Works out that one viral counter is many times what one row takes, and that spreading alone or adding up alone is not enough at this rate
+    - Writes every update to a replicated log before saying yes, and adds up in readers that own their rows, so a crash loses nothing
+    - Gives every update an id, sends a resend to the same reader, and drops the second copy there
+    - Stores the layout and the last applied position with each row in the same write, so neither a replay nor a change of layout can add twice
+    - Reads one counter's shard rows in one call, keeps hot totals for a second, and says how stale a count can be
+    - Keeps the likes themselves as the truth and checks the counts against them
+  weak:
+    - Increments one row per counter and calls the database fast enough
+    - Adds up in memory and writes once a second, with no word on a crash
+    - Relies on the queue to deliver once, and never asks what a caller's resend does
+    - Shards every counter and reads every shard on every page view with no cache
+    - Treats a count that goes below zero or doubles as impossible
+commonMistakes:
+  - Updating one row per counter, so a viral post queues every like behind one lock
+  - Holding updates in memory to add them up, so a crash loses the last second of them
+  - Counting a resent update twice because the retry has no id
+  - Replaying the log after a crash by adding again, without knowing what each row already holds
+  - Reading every shard of every counter on every page view
+  - Using the counter as the truth for who liked what, so an unlike can take a count below zero
+vocabulary: [sharded counter, hot key, write batching, append-only log, partition, consumer offset, idempotency key, deduplication, at-least-once, conditional write, eventual consistency, read-your-writes, reconciliation, near cache]

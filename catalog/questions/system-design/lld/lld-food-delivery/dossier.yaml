@@ -1,0 +1,288 @@
+schema: 1
+
+clarifications:
+  - question: Do we take payment, tips or refunds?
+    answer: No. The system works out what an order costs, and nothing is paid or returned.
+  - question: Do customers, riders and restaurants have accounts, addresses or positions?
+    answer: No. A customer is only a name on an order, and no distances are used.
+  - question: Can a restaurant be closed or removed?
+    answer: No. Restaurants and riders are never removed once they are added.
+  - question: Do orders carry times, or does anything read a clock?
+    answer: No. Nothing in the calls carries a time.
+  - question: How many restaurants, riders and orders can there be?
+    answer: A few hundred at most. A scan over all of them is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two callers at once, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the FoodDelivery class directly.
+
+entities:
+  - class: FoodDelivery
+    responsibility: The front door the tests call. It passes each call along and turns nothing into each method's empty answer, and it holds no rule of its own.
+  - class: OrderBook
+    responsibility: Keeps the restaurants and the orders by id, checks an order in full before it makes one, and moves an order by an action.
+  - class: Restaurant
+    responsibility: One restaurant and its menu of prices. It says whether it sells an item and what it costs.
+    optional: true
+  - class: Order
+    responsibility: One order with its items' total, status, rider and offer. It makes a move only when the table of moves allows it.
+  - class: Lifecycle
+    responsibility: The one table of allowed moves, from a status and an action to the next status, so an illegal move is refused in a single place.
+    optional: true
+  - class: Dispatch
+    responsibility: Owns the riders and the line of free ones. It is the only place a rider is joined to an order or taken off one, so an order never has two.
+  - class: Rider
+    responsibility: One rider and the order they carry, if any.
+    optional: true
+  - class: Pricing
+    responsibility: Holds the offers and the two settings, and builds a bill by running a list of rules in order over it.
+  - class: PriceRule
+    responsibility: The shape of one part of a bill, with a single method that adds at most one line. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: Offer
+    responsibility: A discount code with a percent and a cap, which works out its own discount on a total.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: FoodDelivery keeps maps of orders and riders, and each method checks and changes them inline.
+    keyInsight: It passes the first tests, which is why people stop here. Every later rule becomes another branch, and the same status check is copied into each method.
+    commonMistakes:
+      - The status compared with an if in accept, ready, pick up and deliver, so the rules drift apart.
+      - Prices worked out inside the method that places the order.
+  - id: class-per-noun
+    name: A class for every noun and every status
+    idea: Customer, Restaurant, Menu, Item, Order with a subclass for each status, Rider, Bill and a notifier, drawn before any rule is known.
+    keyInsight: Many boxes, but the decisions that matter, which move is allowed and who carries the order, have no single home.
+    commonMistakes:
+      - A status class for each step that differs only by which step comes next.
+      - Customer and Item classes with no behaviour.
+  - id: split-the-rules
+    name: One table of moves, one place for riders, one list of price rules
+    strong: true
+    idea: >-
+      An order book owns the orders and asks one table whether a move is allowed. A dispatch owns the riders and the line of free
+      ones and is the only code that joins a rider to an order. Pricing builds a bill by running small rules in order. The class
+      the tests call only passes calls along.
+    keyInsight: >-
+      The rules that keep changing each get one home. Moves live in a table, the one rider per order rule lives where the link is
+      set, and a charge is one more rule on a list. A refused request is checked in full before anything changes, so it leaves
+      nothing behind.
+    commonMistakes:
+      - Setting the order's rider in one class and the rider's order in another.
+      - Charging tax on the raw items, or letting a rule run in the wrong place in the list.
+
+wrongApproaches:
+  - id: status-ifs
+    idea: Compare the status with an if inside every method that changes it.
+    whyWrong: The rule for which move is allowed is written many times, and one copy will drift from the others.
+    counterexample: One more status arrives between two existing ones. Count the methods you have to open.
+    probe: If the allowed moves changed tomorrow, which methods would you edit?
+    figures: [status]
+  - id: class-per-status
+    idea: Make a class for each status, each with its own accept and ready.
+    whyWrong: Five classes with one method each say what a few table rows say, and they need a way to swap an order's class as it moves.
+    counterexample: A new action arrives that is allowed from three of the statuses. How many classes do you open?
+    probe: What does the accepted class know that a table of next statuses does not?
+    figures: [status]
+  - id: one-bill-method
+    idea: Work out the bill in one method with an if for each charge.
+    whyWrong: Each new charge edits that method, and the order of the charges is buried in its code.
+    counterexample: A new kind of charge arrives that should be taxed. Where do you put it, and what else changes?
+    probe: How would you add one more part to the bill without opening the code that builds it?
+    figures: [billing, classes:bills]
+  - id: link-set-twice
+    idea: Set the order's rider in one method and the rider's order in another.
+    whyWrong: The two ends can disagree, and two paths can each give the same order a rider.
+    counterexample: Assign the same order twice in a row. Which riders does it have, and who is free?
+    probe: Where is the single place that decides an order has a rider?
+    figures: [assign]
+  - id: forget-droppers
+    idea: When a rider gives an order back, put it at the front of the line of waiting orders and assign it again with no memory.
+    whyWrong: The order can go straight back to the rider who gave it up.
+    counterexample: Two riders are free. The first takes an order and then it is taken off him again. Who has it now?
+    probe: What does your code remember about who has already had this order?
+    figures: [line]
+  - id: float-money
+    idea: Hold prices and tax as decimals.
+    whyWrong: Tax is charged in whole cents rounded down, and floats round differently in each language.
+    counterexample: Tax of 7 percent on 650 is 45.5 cents. What does your bill show?
+    probe: What type holds the bill, and what does it give for a half cent?
+    figures: [billing]
+
+hints:
+  - level: 1
+    text: Which single place in your code decides whether an order may move from one status to the next?
+    when: Their classes are drawn but each method checks the status in its own way.
+  - level: 2
+    text: Imagine one more status arriving next week. How many methods would you open?
+    when: They answered level 1 but still repeat the check.
+  - level: 3
+    text: Try writing the allowed moves down as a small table from a status and an action to the next status, and ask it in one place.
+    when: They see the repeat but not how to remove it.
+  - level: 4
+    text: Check everything about a request before you change anything, so a refused one leaves nothing behind.
+    when: A refused request still uses up an id or changes something.
+  - level: 5
+    text: Keep the class the tests call thin. The records and the rules live behind it, in classes of their own.
+    when: Most of the logic sits in the class the tests call.
+
+deepDives:
+  - question: Walk me through accepting an order that is already accepted. What has changed when it returns?
+    goodAnswer: Nothing. The order asks the table for the next status from its current one with that action, finds no entry, and returns false, so the status is untouched.
+    stage: orders
+    push: 'A new status, on the way, arrives between picked_up and delivered. What do you edit, and what stays as it is?'
+    figures: [status]
+  - question: What makes an order valid, and what happens to the id when it is not?
+    goodAnswer: A customer name, a known restaurant and every item on its menu. All of it is checked before the id is made, so a refused order uses no id and changes nothing.
+    stage: orders
+    push: 'Two orders are refused and a third is placed. What id does the third get, and where in your code is that decided?'
+    figures: [classes:base]
+  - question: What stops an order getting two riders, and what is the cost of choosing one?
+    goodAnswer: One place sets the link, and it checks that the order has no rider and may take one before it sets anything. Choosing is a scan of the free list for the first rider who may take it, so it costs the length of the line.
+    stage: riders
+    push: 'The rider who has been free longest is far away. If choosing the rider became its own part, what would it be handed, and what would it never touch?'
+    figures: [assign, line]
+  - question: Two callers assign the same accepted order at the same moment. What goes wrong and how would you protect it?
+    goodAnswer: Both see no rider and both set one. Checking and setting must be one step, so one lock around the methods that read or change the riders and links is enough. The loser gets the empty answer.
+    stage: riders
+    push: 'Your lock covers the whole dispatch. A slow bill is being built at the same time. Does it have to wait, and should it?'
+    figures: [assign]
+  - question: Where does tax get its base, and where does the delivery fee sit?
+    goodAnswer: Tax reads the running total, so it is charged after the offer. The delivery fee runs after tax and is not taxed. Where a rule sits in the list decides what it is charged on.
+    stage: bills
+    push: 'The business now wants the delivery fee taxed. What do you change, and what in the bill''s code stays the same?'
+    figures: [billing, classes:bills]
+  - question: A bill part comes to 0. What do you write, and how is the total worked out?
+    goodAnswer: No line is written, and the total is the sum of the lines that exist. Tax and the discount round down in whole cents.
+    stage: bills
+    push: 'An offer of 100 percent on an order. Which lines are on the bill, and what is the total?'
+    figures: [billing]
+  - question: How did taking an order back reuse what you already had?
+    goodAnswer: The dispatch notes the dropper on the order, clears the link, puts the rider at the back and calls the same assign again, whose skip rule keeps the order from that rider. The status never moves.
+    stage: drops
+    push: 'Every free rider has dropped this order. What does assign return, and what lets the order move again later?'
+    figures: [line, classes:drops]
+
+followUps:
+  - question: A rider gives an order back before picking it up. What changes?
+    goodAnswer: Joining a rider to an order is already one place, so taking it back and giving it again reuse it. The order remembers who dropped it so it is never handed straight back, and its status does not move.
+    twist: rider-drops
+    figures: [line, classes:drops]
+  - question: At busy times every bill gets a surge fee. Where does it go?
+    goodAnswer: It is one more rule on the list of pricing rules. Where it sits decides whether it is taxed, since tax reads the running total, so ask the business which it wants.
+    twist: surge
+    figures: [billing, classes:bills]
+  - question: Customers may now cancel an order until it is picked up. What changes?
+    goodAnswer: One more action in the table of moves, from the statuses before pick-up to a new status. A rider carrying the cancelled order is freed in the same place a delivery frees one, and goes to the back of the line.
+    twist: cancel
+    figures: [status]
+  - question: Send the nearest free rider instead of the one free longest. How would you change that?
+    goodAnswer: Choosing a rider becomes its own replaceable part, with the old rule and a new one. The rule that an order has one rider stays where it is. Riders and restaurants need a position, and the choice depends on the order's restaurant.
+    twist: nearest-rider
+    figures: [classes:riders]
+  - question: Two riders tap accept on the same order at the same moment. What stops both getting it?
+    goodAnswer: Checking that the order has no rider and setting the rider is one step under one lock. The loser is told at once and its state is untouched. If there are many locks, take them in a fixed order.
+    twist: two-taps
+    figures: [assign]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A move that is not allowed changes nothing, an order never gets a second rider, and tax is charged after the offer and rounded down. Each guards a rule that is easy to break silently.
+    figures: [status, billing]
+
+rubric:
+  - dimension: modelling
+    strong: Finds the order book, the dispatch and pricing as parts with one job each, keeps the customer as a name, and puts the moves in one table.
+    weak: A class for every noun and every status, or one class that does everything.
+  - dimension: extensibility
+    strong: A new move is a row in a table, a new charge is one more rule on a list, a new way to choose a rider is a new part, and they can say which classes stay untouched.
+    weak: Each new rule is another branch in several methods, and a twist means editing the bill, the moves and the riders together.
+  - dimension: correctness
+    strong: Refused requests change nothing, an order never has two riders, the line is first in first out, and the bill is exact in whole cents rounded down.
+    weak: A refused order that uses an id, a rider set on one end of the link only, a dropped order handed straight back, or floats in the bill.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, a file each where the language allows it, one place for each rule, and empty answers only in the class the tests call.
+    weak: Long methods with copied status checks, empty strings and false passed between inner classes, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that change the classes first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws maps, payments and notifications nobody asked for while the main flow is unbuilt.
+
+neverReveal:
+  - strategy
+  - cancel
+  - nearest
+  - taps
+  - Lifecycle
+  - OrderBook
+  - Dispatch
+  - PriceRule
+  - OfferDiscount
+safeWords:
+  - {for: strategy, say: a replaceable part for one rule}
+  - {for: cancel, say: a new kind of move}
+  - {for: nearest, say: another way of choosing a rider}
+  - {for: taps, say: two riders at the same moment}
+  - {for: Lifecycle, say: the table of allowed moves}
+  - {for: OrderBook, say: the orders and restaurants by name}
+  - {for: Dispatch, say: the part that keeps the riders}
+  - {for: PriceRule, say: one part of the bill}
+  - {for: OfferDiscount, say: the offer's part of the bill}
+
+interviewerNotes: >-
+  The marks are in three places: whether the allowed moves live in one table rather than in an if inside each method, whether
+  one place alone joins a rider to an order, and whether the bill is built from small rules in a fixed order. Most candidates
+  start with a Customer class and a class for each status; let them say it, then ask what a customer does and what the accepted
+  class knows that a table does not. In an implementation round keep to the stage that is open: do not hint at riders, bills or
+  giving an order back early, and when a stage's tests pass give the next stage in a sentence or two. Save time for the twists:
+  the new charge shows whether the bill is a list of rules, and the order given back shows whether there is one place that joins
+  a rider to an order. If their code passes but the status check is copied into every method, the twists are where they find
+  out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what must always be true. An order moves only one step at a time, so write the steps down once as a table and
+    ask it. An order has at most one rider, so only one piece of code is allowed to join them, and it checks before it changes.
+    A bill is a few parts in a fixed order, each reading the total so far, so a new charge is one more part. The last idea is
+    that a refused request must change nothing, so check everything first and only then change anything.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it to do part of the work
+    - Whole-number division that rounds down, without floats
+  analogies:
+    - A kitchen ticket moves along a rail one station at a time, and the rail says which station comes next.
+    - A taxi rank is a queue. The car at the front takes the next fare and rejoins the back after the trip.
+  lesson:
+    - ask: A customer places an order for biryani. Follow that one call through the classes.
+      goal: Follows the call from the front door to the part that keeps the orders and restaurants by name, which checks the customer, the restaurant and every item before it makes anything, then takes the next id and makes the order as placed, and says the front door only passes the call on.
+      figures: [place-call]
+    - ask: Open the order. An order moves from placed to delivered. How do you say which move is allowed from where, in one place?
+      goal: Keeps one small table from a status and an action to the next status, so a move is one lookup and a missing entry changes nothing.
+      figures: [status]
+    - ask: Open the part that keeps the orders and restaurants. What does placing an order check, and when is its id made?
+      goal: Checks the customer, the restaurant and every item before making anything, so a refused order uses no id.
+      figures: [place-call]
+    - ask: Riders are free, busy, and free again. What did that change touch, which free rider gets an accepted order, and where is the order joined to its rider?
+      goal: Adds one part that keeps the riders, with the free ones in a line with the one free longest at the front, and sets both ends of the link in one place after checking the order may take a rider.
+      figures: ['classes:riders']
+    - ask: Follow assign on an accepted order from the outer class to the rider. Who does what?
+      goal: Traces the order being found, asked whether it may take a rider, the first free rider leaving the line, and both ends of the link being set.
+      figures: [assign]
+    - ask: A bill has items, an offer, tax and a delivery fee. What did that change touch, in what order are they worked out, and on what is the tax charged?
+      goal: Adds one part that builds the bill line by line from a list of rules that each read the running total, so tax comes after the offer and the delivery fee is untaxed.
+      figures: ['classes:bills', billing]
+    - ask: How do you add a new kind of charge to the bill without opening the code that builds it?
+      goal: Adds one more rule with one method to the list, and says that where it sits decides what it is charged on.
+      figures: [billing]
+    - ask: raj drops an order before picking it up. What did that change touch, who gets it next, and what must the order remember?
+      goal: Notes the dropper on the order, frees the rider to the back of the line, and calls the same assign, which skips riders who dropped this order.
+      figures: ['classes:drops', line]
+  practiceVariants:
+    - change: A surge fee at busy times.
+      teaches: Adding a charge as one more rule, and asking where it sits in the list.
+    - change: Customers cancel an order until it is picked up.
+      teaches: One more row in the table of moves, and freeing the rider in the same place delivery does.
+    - change: Send the nearest free rider.
+      teaches: Making the choice of a rider its own replaceable part.

@@ -1,0 +1,1 @@
+the problem presented, the requirements settled, the numbers worked out, the first whole design, each thing the deep dive found, hints given, the end. phase uses the app's names: clarify is requirements, approach is estimation and API, coding is high-level design, testing is deep dive, followUps is trade-offs.

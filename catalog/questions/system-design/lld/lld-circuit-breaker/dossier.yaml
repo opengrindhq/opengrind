@@ -1,0 +1,329 @@
+schema: 1
+
+# What the requirements do not answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Does the breaker make the remote call itself?
+    answer: No. The caller runs the call and tells the breaker when it begins and when it finishes. The breaker never runs, waits for or cancels anything.
+  - question: Do we need retries, fallbacks or metrics?
+    answer: No. Those are out of scope. The breaker only decides whether a call may start and how the state changes.
+  - question: Do I need a real clock or a timer?
+    answer: No. Time comes in on every call, and nothing reads a clock or runs in the background.
+  - question: How many different breakers will there be?
+    answer: One. Everything in the first version is for a single service.
+  - question: How many calls can be in flight at once?
+    answer: A few hundred at most. A map of them is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with many callers, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the one class the signature describes directly.
+
+entities:
+  - class: CircuitBreaker
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: Breaker
+    responsibility: The state machine. It keeps the state, the calls in flight and the number of the state, lets calls through or turns them away, applies results and moves between states.
+  - class: Call
+    responsibility: One call that has begun and not finished. It remembers its name, when it began and which state it began under, so a late result can be told from a current one.
+  - class: TripRule
+    responsibility: The rule for when results are bad enough to open, as one replaceable part with a record method and a reset. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: ConsecutiveFailures
+    responsibility: The first rule. It opens after a set number of failures in a row and starts again on a success.
+  - class: FailureRate
+    responsibility: The rule over the last few results. It opens when enough of a full window failed.
+    optional: true
+  - class: FailureCheck
+    responsibility: Says whether one finished call counts as a failure, apart from the rule that counts failures.
+    optional: true
+  - class: Trials
+    responsibility: Counts the calls let through while half-open and says when all of them have succeeded.
+    optional: true
+  - class: StateListener
+    responsibility: The shape of something told about each change of state, so the state machine does not know who is watching.
+    optional: true
+  - class: TransitionLog
+    responsibility: Writes down every change of state with its time, oldest first, and hands out a copy.
+
+approaches:
+  - id: one-class
+    name: Everything in one class with a few flags
+    idea: One class keeps a state string, a failure count and a time, and each method branches on the state.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch inside begin and finish.
+    commonMistakes:
+      - Every result counted, including one from a call that began before the state changed.
+      - A turned-away call counted as a failure.
+  - id: class-per-state
+    name: A class for each state
+    idea: One class for each of the three states handles begin and finish, and the breaker swaps between them.
+    keyInsight: It looks tidy, but the checks that matter, the name in flight and the late result, are the same in every state and get copied into each class.
+    commonMistakes:
+      - The same in-flight check written three times.
+      - A late result handled in one state and forgotten in another.
+  - id: split-the-decisions
+    name: One state machine, with the decisions as small parts
+    strong: true
+    idea: A breaker keeps the state, the calls in flight and a number that goes up on every change of state. Each call is stamped with the number when it begins. When to open, whether a call failed and how many probes go through are separate small parts it asks.
+    keyInsight: The hard case is the call that finishes after the state changed, and one number on the breaker and on each call settles it with a single comparison. Everything the breaker asks of others is a question with a yes or no answer, so a new rule is a new class and the way in and out never changes.
+    commonMistakes:
+      - The number is not added to on every change of state, so a result from two states ago still counts.
+      - The in-flight name is cleared on a change of state, so a late finish looks like an unknown call.
+
+wrongApproaches:
+  - id: count-every-result
+    idea: Count every finished call towards the current state, whenever it began.
+    whyWrong: A call that began under an older state tells you about the service as it was, not as it is now. It can trip or close the breaker by mistake.
+    counterexample: Two calls begin while closed. The first fails and opens the breaker. The second finishes with a failure while the breaker is trying again. What happens to the breaker?
+    probe: When a call finishes, how do you know it began under the state you are in now?
+    figures: [epoch]
+  - id: timer-thread
+    idea: Start a timer when the breaker opens, and have it flip the state when the cooldown ends.
+    whyWrong: It makes a test depend on real time and races with the calls it serves. With time passed in, the state can be worked out when it is asked for.
+    counterexample: A test asks for the state at time 1000, with no call in between since the breaker opened at 5 with a cooldown of 10. What must it show?
+    probe: What does your code do if nobody calls it for an hour and then someone asks for the state?
+    figures: [due]
+  - id: state-classes
+    idea: Write a class for each of the three states and swap them.
+    whyWrong: The checks that matter do not depend on the state, so each class repeats them, and a fix has to be made three times.
+    counterexample: The rule for a name already in flight changes. How many classes do you open?
+    probe: Which checks are different in each state, and which are the same?
+    figures: [breaker]
+  - id: reject-counts
+    idea: Count a call that was turned away as a failure, so a busy open breaker stays open.
+    whyWrong: A turned-away call never reached the service, so it says nothing about it. Counting it keeps the breaker from ever recovering.
+    counterexample: The breaker is open and a hundred calls are turned away. Then the cooldown ends. What does your count say?
+    probe: What does a call that was never let through tell you about the service?
+    figures: [breaker]
+  - id: clear-on-change
+    idea: Forget all calls in flight whenever the state changes.
+    whyWrong: A caller that finishes later is then reporting a name that is not there, and finish returns false when the spec says true. The name could also be reused while the first call still runs.
+    counterexample: A call begins while closed, the breaker opens, and the call finishes afterwards. What should finish return, and can the same name begin again before that?
+    probe: What does your code do with a call that was running when the state changed?
+    figures: [epoch]
+
+hints:
+  - level: 1
+    text: Write down the three states and, for each, what a new call gets and what a finished call does.
+    when: They start coding before the states are clear.
+  - level: 2
+    text: A call can finish long after it began. What can have happened to the breaker in between?
+    when: Their finish applies every result as if the state never changed.
+  - level: 3
+    text: Give each change of state a number, and give each call the current number when it begins. A result can then tell whether it still belongs.
+    when: They see the problem but not how to tell a late result from a current one.
+  - level: 4
+    text: Keep the rule that decides when to open apart from the code that lets calls through, so each can be read on its own.
+    when: begin and finish are long and full of branches on counts.
+  - level: 5
+    text: Do the same change of state in one method every time, so the state, the number and the counts are always changed together.
+    when: The state is set in several places and the counts drift out of step.
+
+deepDives:
+  - question: Walk me through a begin for a name that is already in flight while the breaker is half-open. What has changed when it returns?
+    goodAnswer: Nothing. The name check comes before anything is counted, so the call is turned away and no trial is used up.
+    stage: trip
+    push: >-
+      The same name begins while the breaker is open. Which check answers first, the name or the state, and does it matter to the caller?
+    figures: [breaker]
+  - question: A call begins while closed and finishes after the breaker has opened and come back to half-open. What does finish return, and what happens to the breaker?
+    goodAnswer: It returns true and frees the name, but the call carries an older number, so its result is ignored. It is not the trial and cannot reopen or close the breaker.
+    stage: trip
+    push: >-
+      The late call had succeeded instead. Could a success from an older number close a half-open breaker, and what stops it?
+    figures: [epoch]
+  - question: Two callers call begin at the same moment while the breaker is half-open with room for one trial. What goes wrong, and how would you protect it?
+    goodAnswer: Both could see no trial started and both go through. The check and the count must be one step, so one lock on the breaker around every method is enough. The remote call runs between begin and finish, outside the lock.
+    stage: trip
+    push: >-
+      Your one lock covers begin and finish. Why must the remote call itself run outside it, and what happens if it doesn't?
+    figures: [finish]
+  - question: The breaker opened at 5 with a cooldown of 10, and the first call after that comes at 1000. What time does the move to half-open carry, and why?
+    goodAnswer: 15, the time it was due. The log should say when the cooldown ended, not when someone next looked, or it would depend on how often the breaker is used.
+    stage: report
+    push: >-
+      A listener is added while the breaker is open. What does it hear when the cooldown ends, and at what time?
+    figures: [due, classes:report]
+  - question: Where does a slow call get counted as a failure, and what part decides whether that is enough to open?
+    goodAnswer: The check for a finished call says it failed, and the rule decides whether enough failures have been seen. Neither knows about the other, so a new way to fail does not touch the rule.
+    stage: rules
+    push: >-
+      A call is slow but succeeds. Which part turns that into a failure, and does the rule ever learn it was slow?
+    figures: [finish, classes:rules]
+  - question: How does the rule over the last few results decide, and why can it not open on the first result?
+    goodAnswer: It keeps the last window of results and a count of failures. It opens only when the window is full and the failures times 100 reach the percent times the window. A window that is not full has not seen enough.
+    stage: rules
+    push: >-
+      The rule is swapped for a new one while the breaker is closed. What does the new rule's window hold, and why?
+    figures: [window]
+  - question: With several trials allowed, which calls count as trials, and what if one fails?
+    goodAnswer: Only calls begun in half-open and not turned away. All must succeed to close, and the first failure opens the breaker again. A call from an older state is not a trial.
+    stage: trials
+    push: >-
+      The second of three trials fails while the third is still in flight. What happens to the breaker, and to the third when it finishes?
+    figures: [trial-count, epoch]
+
+followUps:
+  - question: When the service comes back it is fragile. Let a set number of trial calls through, and close only when all of them succeed. What changes?
+    goodAnswer: A small counter of started and passed trials, reset on every change of state. The breaker asks it in begin and finish. The way in and the rules for when to open do not change.
+    twist: trials
+    figures: [trial-count, classes:trials]
+  - question: Some calls never return, and their callers hang. How would you treat a call that has been in flight too long?
+    goodAnswer: A call already carries its start time, so a deadline is checked against the time on any later call. An expired call becomes a failure through the same path as a reported one and frees its name. A later finish for it returns false.
+    twist: timeouts
+    figures: [finish]
+  - question: Each time a trial fails, wait twice as long before the next try, up to a cap. Where does that go?
+    goodAnswer: The pause becomes a part the breaker asks for the next cooldown. It remembers how many times in a row the breaker reopened, and a close resets it.
+    twist: backoff
+    figures: [due]
+  - question: One client talks to twenty endpoints and one bad endpoint must not block the others. What changes?
+    goodAnswer: One breaker for each endpoint, kept in a map by name and made on first use. The breaker itself does not change, and nothing was a singleton.
+    twist: endpoints
+    figures: [classes-map]
+  - question: Operations want to count how many calls were turned away, per state. How would you add that?
+    goodAnswer: A listener that gets a second kind of event when a begin is turned away. It only reads, so it cannot change a decision, and counters stay out of the state machine.
+    twist: rejections
+    figures: [breaker]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A late result is ignored, half-open lets exactly one call through and reopens for a full cooldown on its failure, and a name in flight is turned away without using a trial. Each guards a rule that is easy to break silently.
+    figures: [epoch, due, window]
+
+rubric:
+  - dimension: modelling
+    strong: Finds one state machine that keeps the calls in flight and a number for the state, with the decisions as small parts it asks. Keeps a state as a word and a result as a flag.
+    weak: A class for each state that repeats the checks, or one class with a pile of flags that does everything.
+  - dimension: extensibility
+    strong: A new rule for when to open, a new way to fail and a new trial policy each land as one new class or one changed part, and they can say which classes stay untouched.
+    weak: Each new rule is another branch in begin and finish, and a twist edits the state machine in several places.
+  - dimension: correctness
+    strong: A late result is ignored, a turned-away call counts for nothing, the cooldown ends at exactly the due time, and a repeated name never uses up a trial.
+    weak: Results counted from an older state, turned-away calls counted as failures, or a half-open move stamped with the wrong time.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, each change of state made in one method, and answers like false only in the outer class where the spec asks for them.
+    weak: Long methods that set the state in several places, copied checks and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what counts as a failure and what happens to a call that straddles a change of state first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or draws metrics and retries nobody asked for while the main flow is unbuilt.
+
+# The pattern's name, the reference's classes, and the words of later stages and twists: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - observer
+  - listener
+  - epoch
+  - transitions
+  - failure rate
+  - backoff
+  - timeout
+  - endpoint
+  - rejection
+  - TripRule
+  - StateListener
+  - TransitionLog
+  - FailureCheck
+  - FailureRate
+  - ConsecutiveFailures
+safeWords:
+  - for: "strategy"
+    say: "a part that can be swapped for another"
+  - for: "observer"
+    say: "something told about each change"
+  - for: "listener"
+    say: "something told about each change"
+  - for: "epoch"
+    say: "the number of the state a call began in"
+  - for: "transitions"
+    say: "the changes of state"
+  - for: "failure rate"
+    say: "a share of recent results"
+  - for: "backoff"
+    say: "waiting longer after each failed try"
+  - for: "timeout"
+    say: "a call that takes too long"
+  - for: "endpoint"
+    say: "one service the client talks to"
+  - for: "rejection"
+    say: "a call turned away"
+  - for: "TripRule"
+    say: "the rule for when to open"
+  - for: "StateListener"
+    say: "what is told about each change"
+  - for: "TransitionLog"
+    say: "the record of changes"
+  - for: "FailureCheck"
+    say: "the part that says whether a call failed"
+  - for: "FailureRate"
+    say: "the rule over recent results"
+  - for: "ConsecutiveFailures"
+    say: "the rule for failures in a row"
+
+interviewerNotes: >-
+  The marks are in two places: whether a result that arrives after the state changed is told apart from a current one, and
+  whether the decisions, when to open and whether a call failed, are small parts apart from the code that lets calls through.
+  Most candidates start with a class for each state or with one class and flags; let them say it, then ask what happens to a
+  call that was running when the breaker opened, and move on. Save time for twists: the trial counter shows whether the split
+  was real, and the pause that grows shows whether they see the same move a second time. In an implementation round keep to
+  the stage that is open: do not hint at logs, other rules or several probes early, and when a stage's tests pass give the next
+  stage in a sentence or two. If their code passes but the late result is handled by a flag cleared in several places, the
+  twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests
+  call the class directly.
+
+teaching:
+  intuition: >-
+    Start from the case that makes this hard. The breaker opens, and calls that were already running are still on their way back.
+    Their results describe the service as it was, so they must not move the breaker now. Give each change of state a number and
+    stamp each call with it when it begins, and a late result is one comparison away from being dropped. The second idea is to
+    keep the questions apart: when is it bad enough to open, did this call fail, how many probes may go through. Each is a small
+    part the breaker asks, so a new answer is a new class. The last idea is time. With no timer, the breaker works out its state
+    from the time on each call, which makes it exact and easy to test.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it a question
+    - A state machine as a current state, a few rules and what moves between them
+  analogies:
+    - A fuse box with a reset. It trips when too much goes wrong, stays off for a while, and then lets a small test current through before it stays on.
+    - A numbered ticket for each visit to a shop. If the shop reopens under a new number, an old ticket still gets handed back, but it no longer counts.
+  practiceVariants:
+    - change: Several trial calls must all succeed before the breaker closes.
+      teaches: A small counter reset on every change of state, and why a call from an older state is never a trial.
+    - change: Each failed trial doubles the next cooldown, up to a cap.
+      teaches: Turning a fixed number into a part the breaker asks, the same move the rules made.
+    - change: One client talks to many services, each with its own breaker.
+      teaches: Why a breaker that is not a singleton is just a map away from covering many services.
+  lesson:
+    - ask: >-
+        A failed call finishes while one failure is already counted, and it trips the breaker. Follow that one call through the classes.
+      goal: >-
+        Says the breaker first brings itself up to the time, takes the call out of the map, asks the failure check whether it failed, asks the rule whether to open, and then moves to open.
+      figures: [finish]
+    - ask: >-
+        Open the breaker. A client calls a remote service that can fail. What must the breaker remember between a begin and its finish?
+      goal: >-
+        Keeps every call in flight by name, with the time it began and the number of the state it began under, along with the state, the failure count and the time it last changed.
+      figures: [finish]
+    - ask: >-
+        What states can a breaker be in, and what moves it from one to another?
+      goal: >-
+        Names closed, open and half-open, moves from closed to open when the rule says so, from open to half-open when the cooldown is over, and from half-open to closed when all trials passed or back to open when one fails.
+      figures: [breaker]
+    - ask: >-
+        Open the call. A call began before the breaker opened and finishes after. What should its result do?
+      goal: >-
+        Stamps each call with a number that goes up on every change of state, and ignores a result whose stamp is older than the current number.
+      figures: [epoch]
+    - ask: >-
+        A log is told about each change. Nobody calls for a long time after the cooldown ends. What did that change touch, and what time does the record give the move to half-open?
+      goal: >-
+        Works out the due time, when it opened plus the cooldown, and uses it for the line and the number, never the time of the call that noticed.
+      figures: [classes:report, due]
+    - ask: >-
+        When to open should be replaceable, by failures in a row or by a share of recent results. What did that change touch, and what do the two rules have in common?
+      goal: >-
+        Gives both one question, given this result should the breaker open now, behind a single method, and says a share of recent results cannot open until its window is full.
+      figures: [classes:rules, window]
+    - ask: >-
+        Half-open should let a set number of trials through. What did that change touch, which begins count, and when does the breaker close?
+      goal: >-
+        Counts trials started up to the limit and turns away any begin after it, adds nothing for a turned-away begin, and closes when all the trials started have passed.
+      figures: [classes:trials, trial-count]

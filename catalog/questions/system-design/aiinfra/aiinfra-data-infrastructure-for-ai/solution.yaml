@@ -1,0 +1,107 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: accelerators, label: Accelerators in the training job, value: 512, unit: accelerators}
+    - {id: chips_per_machine, label: Accelerators in one machine, value: 8, unit: accelerators}
+    - {id: step_s, label: 'Time of one training step, as the training team measured it', value: 0.8, unit: s}
+    - {id: samples_per_accel, label: Samples one accelerator takes in one step, value: 256, unit: samples}
+    - {id: img_share, label: Share of samples that are an image with its caption, value: 0.6}
+    - {id: text_share, label: Share of samples that are a packed text sequence, value: 0.3}
+    - {id: img_bytes, label: 'Bytes of one image sample, compressed, with its caption', value: 120000, unit: bytes}
+    - {id: text_bytes, label: 'Bytes of one text sample, 8,192 token ids at 4 bytes each', value: 32000, unit: bytes}
+    - {id: log_bytes, label: 'Bytes of one log sample, compressed', value: 8000, unit: bytes}
+    - {id: version_samples, label: Samples in one dataset version after cleaning, value: 30000000000, unit: samples}
+    - {id: run_days, label: Length of the training run, value: 21, unit: days}
+    - {id: store_job_bw, label: Read bandwidth the shared object store gives this job, value: 30000000000, unit: bytes/s}
+    - {id: slow_got, label: 'Bandwidth the store gives the job while slow, a quarter of its share', value: 7500000000, unit: bytes/s}
+    - {id: slow_s, label: How long one store slowdown lasts, value: 1800, unit: s}
+    - {id: slowdowns_per_day, label: Store slowdowns a day, value: 2, unit: slowdowns}
+    - {id: night_s, label: 'How long a nightly slowdown lasts, if the store moves maintenance to night', value: 7200, unit: s}
+    - {id: range_bytes, label: Bytes the reader asks for in one ranged read of a shard, value: 16000000, unit: bytes}
+    - {id: shard_bytes, label: Size of one image shard file, value: 1000000000, unit: bytes}
+    - {id: entry_bytes, label: 'Bytes of one shard''s line in a version''s list', value: 160, unit: bytes}
+    - {id: cache_bytes, label: Local disk on one machine given to the data cache, value: 24000000000000, unit: bytes}
+    - {id: lead_s, label: How far ahead of training the reader fetches onto local disk, value: 1200, unit: s}
+    - {id: slots, label: 'Reader slots the job''s data is dealt into, fixed for the run', value: 4096, unit: slots}
+    - {id: open_shards, label: 'Shards each slot reads at once, one of each kind', value: 3, unit: shards}
+    - {id: window_records, label: 'Samples in one slot''s shuffle window', value: 1024, unit: samples}
+    - {id: new_bytes_day, label: Raw data arriving from all sources each day, value: 120000000000000, unit: bytes/day}
+    - {id: worker_bw, label: 'Bytes one ingest worker checks and packs, at half its peak', value: 150000000, unit: bytes/s}
+    - {id: get_latency_s, label: 'Wait for the first byte of any read from the object store', value: 0.05, unit: s}
+    - {id: decode_s, label: 'Core time to decode and resize one image', value: 0.01, unit: s}
+    - {id: bad_feed_share, label: Share of image samples that came from the feed found to be wrong, value: 0.04}
+    - {id: found_day, label: Day of the run on which the wrong feed is found, value: 9, unit: days}
+    - {id: accel_price, label: Price of one accelerator-hour, value: 2, unit: $/accelerator-hour}
+    - {id: ckpt_interval_s, label: 'Time between the training job''s checkpoints', value: 1200, unit: s}
+  formulas:
+    - {id: log_share, label: Share of samples that are a window of log lines, formula: 1 - img_share - text_share}
+    - {id: machines, label: Machines in the job, formula: accelerators / chips_per_machine, unit: machines}
+    - {id: avg_sample, label: 'Average sample, across the mix', formula: 'img_share * img_bytes + text_share * text_bytes + log_share * log_bytes', unit: bytes}
+    - {id: accel_bw, label: Bytes one accelerator consumes each second, formula: samples_per_accel * avg_sample / step_s, unit: bytes/s}
+    - {id: machine_bw, label: Bytes one machine consumes each second, formula: accel_bw * chips_per_machine, unit: bytes/s}
+    - {id: job_bw, label: Bytes the whole job consumes each second, formula: accel_bw * accelerators, unit: bytes/s}
+    - {id: job_samples_s, label: Samples the whole job consumes each second, formula: samples_per_accel * accelerators / step_s, unit: samples/s}
+    - {id: version_bytes, label: Size of one dataset version, formula: version_samples * avg_sample, unit: bytes}
+    - {id: epoch_days, label: Time to read the whole version once, formula: version_samples / job_samples_s / DAY, unit: days}
+    - {id: epochs, label: Passes over the version in one run, formula: run_days / epoch_days, unit: passes}
+    - {id: shard_records, label: 'Samples in one shard of any kind, as many as an image shard holds', formula: shard_bytes / img_bytes, unit: samples}
+    - {id: shards_in_version, label: Shards in one version, formula: version_samples / shard_records, unit: shards}
+    - {id: manifest_bytes, label: 'Size of one version''s list of shards', formula: shards_in_version * entry_bytes, unit: bytes}
+    - {id: range_gets, label: Ranged reads the job sends the store each second, formula: job_bw / range_bytes, unit: reads/s}
+    - {id: machine_share, label: 'One machine''s share of the version', formula: version_bytes / machines, unit: bytes}
+    - {id: lead_bytes, label: Local disk the read-ahead takes on one machine, formula: machine_bw * lead_s, unit: bytes}
+    - {id: pinned_share, label: Share of its own shards one machine keeps on local disk, formula: '(cache_bytes - lead_bytes) / machine_share'}
+    - {id: cached_need, label: Store bandwidth the job needs once its cache is full, formula: job_bw - job_bw * pinned_share, unit: bytes/s}
+    - {id: deficit, label: 'Shortfall while the store is slow, before any cache', formula: job_bw - slow_got, unit: bytes/s}
+    - {id: lead_lasts_s, label: 'How long the disk read-ahead feeds a cold job through a slowdown', formula: lead_s * job_bw / deficit, unit: s}
+    - {id: outage_lasts_s, label: 'How long a warm machine''s pins and read-ahead feed it with the store gone', formula: lead_s / (1 - pinned_share), unit: s}
+    - {id: ram_lasts_s, label: 'How long the filling window alone feeds the job through a slowdown', formula: window_records * slots / job_samples_s * job_bw / deficit, unit: s}
+    - {id: ram_stall_s, label: 'Time the job stands still in one slowdown, with no disk read-ahead', formula: '(slow_s - ram_lasts_s) * deficit / job_bw', unit: s}
+    - {id: run_stall_share, label: 'Share of the run lost to stalls, with no disk read-ahead', formula: ram_stall_s * slowdowns_per_day / DAY}
+    - {id: run_cost, label: Cost of the run in accelerator time, formula: accelerators * run_days * DAY / HOUR * accel_price, unit: dollars}
+    - {id: slots_per_accel, label: Slots one accelerator serves, formula: slots / accelerators, unit: slots}
+    - {id: shards_per_micro, label: 'Shards feeding one accelerator''s part of a step', formula: slots_per_accel * open_shards, unit: shards}
+    - {id: buffer_per_machine, label: 'Memory the shuffle windows take on one machine, two a slot', formula: '(window_records * avg_sample + window_records * avg_sample) * slots / machines', unit: bytes}
+    - {id: decode_cores, label: 'Cores one machine spends decoding images', formula: job_samples_s * img_share / machines * decode_s, unit: cores}
+    - {id: ingest_workers, label: 'Ingest workers for the arriving data, with one spare', formula: ceil(new_bytes_day / DAY / worker_bw) + 1, unit: workers}
+    - {id: sample_inflight, label: 'Reads waiting at once across the job, with one object per sample', formula: job_samples_s * get_latency_s, unit: reads}
+    - {id: bad_seen, label: Samples from the wrong feed trained on before it is found, formula: job_samples_s * found_day * DAY * img_share * bad_feed_share, unit: samples}
+    - {id: run_stall_cost, label: 'Cost of those stalls over the run', formula: run_stall_share * run_cost, unit: dollars, aside: true}
+    - {id: refill_s, label: Time to fill the read-ahead again after one slowdown, formula: 'deficit * slow_s / (store_job_bw - job_bw)', unit: s, aside: true}
+    - {id: lead_per_hour_bytes, label: Local disk a lead takes for each hour of slowdown it must outlast, formula: machine_bw * HOUR * deficit / job_bw, unit: bytes, aside: true}
+    - {id: pinned_relief, label: What the pins take off the job's draw on the store, formula: job_bw * pinned_share, unit: bytes/s, aside: true}
+    - {id: night_stall_cost, label: 'Cost of one nightly slowdown in the first pass, with today''s lead', formula: '(night_s - lead_lasts_s) * deficit / job_bw / HOUR * accelerators * accel_price', unit: dollars, aside: true}
+    - {id: prefill_cost, label: 'Accelerator time held while every pin is filled before the run', formula: version_bytes * pinned_share / store_job_bw / HOUR * accelerators * accel_price, unit: dollars, aside: true}
+    - {id: fill_all_s, label: Time to read the whole version from the store at the job's full share, formula: version_bytes / store_job_bw, unit: s, aside: true}
+    - {id: window_s, label: How long one shuffle window lasts, formula: window_records * slots / job_samples_s, unit: s, aside: true}
+    - {id: per_slot_step, label: Samples each slot gives to one step, formula: samples_per_accel * accelerators / slots, unit: samples, aside: true}
+    - {id: step_shards, label: Shards feeding one step across the job, formula: slots * open_shards, unit: shards, aside: true}
+    - {id: img_open_s, label: 'How long one image shard stays in its slot''s mix', formula: shard_records * slots / (job_samples_s * img_share), unit: s, aside: true}
+    - {id: log_open_s, label: 'How long one log shard stays in its slot''s mix', formula: shard_records * slots / (job_samples_s * log_share), unit: s, aside: true}
+    - {id: refill_restart_s, label: Time to refill every window from the store after a restart, formula: slots * window_records * avg_sample / store_job_bw, unit: s, aside: true}
+    - {id: bad_left, label: Samples from the wrong feed still to come if the run carries on as it is, formula: 'job_samples_s * (run_days - found_day) * DAY * img_share * bad_feed_share', unit: samples, aside: true}
+    - {id: switch_repeats, label: Samples read twice if the run restarts its pass on a new version, formula: 'version_samples * (found_day / epoch_days - floor(found_day / epoch_days))', unit: samples, aside: true}
+    - {id: bad_before_exclusion, label: Samples from the wrong feed trained on while waiting for the next checkpoint, formula: job_samples_s * ckpt_interval_s * img_share * bad_feed_share, unit: samples, aside: true}
+rubric:
+  strong:
+    - Works out the bytes a second each accelerator, machine and the job consume from the step time and the sample mix, and compares them with what the store gives
+    - Packs samples into large checksummed shard files read in big ranges, and counts the reads a second against one object per sample
+    - Uses the local disk as a cache that keeps a fixed share of each machine's shards and a read-ahead of many minutes, and works out the stall when the store slows
+    - Makes a version an immutable list of shard keys and checksums with the transform code, shares shards between versions, and pins runs to the list's hash
+    - Shuffles in two levels, shard order then a block in memory holding the mix every step, fixed by the seed, the step and the run's rows, so a restart or resize repeats and skips nothing
+    - Checks bytes, records and batches at ingest, quarantines a bad source as whole shards, and records from which step a running job passed over them and which blocks it skipped
+  weak:
+    - Sizes the system by petabytes stored and never by bytes a second per accelerator
+    - Stores one object per sample, or reads samples at random from the store
+    - Calls a dataset version a folder name or a date, with nothing that stops it changing
+    - Shuffles by reading shards in a random order and nothing more, or not at all
+    - Restarts the loader from the start of the pass, or with a new seed
+    - Fixes a bad source by editing files in place, or restarts the run on a new version without saying what that repeats
+commonMistakes:
+  - Sizing storage in petabytes and never asking how many bytes a second each accelerator needs
+  - One object per sample, so the store answers hundreds of thousands of small reads a second
+  - A least-recently-used cache over data read in a loop larger than the cache, which then hits almost nothing
+  - A dataset version that is a folder or a date, so a rerun months later reads different data
+  - A loader whose position is not saved, so a restart repeats or skips samples
+  - Switching a running job to a cleaned version without counting the samples it reads twice
+vocabulary: [record shard, ranged read, version manifest, content hash, copy-free snapshot, read-ahead, node-local cache, shuffle window, two-level shuffle, reader slot, data loader position, quarantine, exclusion list, stall fraction, exact-hash dedup, data lineage]

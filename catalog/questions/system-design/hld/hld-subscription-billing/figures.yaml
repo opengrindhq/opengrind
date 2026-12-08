@@ -1,0 +1,551 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  sub: 's-4410'
+  sub_b: 's-5502'
+  sub_c: 's-6120'
+  trial_end: '2026-11-20'
+  plans: [basic, pro]
+  old_price: 10
+  new_price: 25
+  days_used: 15
+  days_total: 30
+  versions: ['v-1', 'v-2']
+  period_a: '2026-11-01'
+  period_b: '2026-12-01'
+  period_c: '2027-01-01'
+  change_day: '2026-11-16'
+  invoice: 'inv-2201'
+  key: 's-4410:2026-11-01:0'
+  retry_key: 's-4410:2026-12-01:1'
+  tries: [0, 1]
+  cancelled: '204'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one new subscription from customer to store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: renewals, role: answer, label: finding due renewals and charging them}
+  - {id: charges, role: answer, label: one charge row for each period}
+  - {id: outcomes, role: answer, label: telling others what happened}
+  - {id: bills, role: answer, label: making and keeping invoices}
+  - {id: accounting, role: answer, label: feeding accounting}
+  network:
+    style: system
+    nodes:
+    - {id: customer, label: Customer, kind: client, layer: 0, note: subscribes}
+    - {id: api, label: API, kind: service, lane: write, layer: 1, note: takes changes, hover: Creates subscriptions and changes plans. It keeps nothing itself.}
+    - {id: scheduler, label: Scheduler, kind: worker, lane: read, layer: 1, reveal: renewals, note: finds due work, hover: Finds periods that are due and makes a charge row for each}
+    - {id: charger, label: Workers, kind: worker, lane: write, layer: 2, reveal: renewals, note: charge cards, hover: Many copies run. Each takes charge rows and calls the payment system.}
+    - id: subs
+      label: Store
+      kind: database
+      layer: 3
+      note: every subscription
+      hover: 'One database: subscriptions, prices, periods and charge rows, so one transaction can change several together'
+      compartments:
+      - title: each subscription
+        lines:
+        - {text: 'state and trial end, no price', reveal: data}
+        - {text: 'every price it has had, never edited', reveal: data}
+        - {text: 'each period → the price in force', reveal: data}
+        - {text: 'one charge row per period and cause', reveal: charges}
+        - {text: 'who holds the row, and until when', reveal: charges}
+        - {text: 'each outcome, saved with its change', reveal: outcomes}
+    - {id: payments, label: Payments, kind: external, layer: 3, reveal: renewals, note: takes the money, hover: 'Our payment system. It charges cards, and card data never reaches billing.'}
+    - {id: retryq, label: Log, kind: queue, layer: 4, reveal: outcomes, note: every outcome, hover: Every outcome written with the change that caused it}
+    - {id: notifier, label: Notifier, kind: worker, lane: read, layer: 5, reveal: outcomes, note: emails people, hover: Skips an outcome it has already sent}
+    - {id: invoicer, label: Invoicer, kind: worker, lane: write, layer: 5, reveal: bills, note: makes invoices, hover: 'One invoice for each charge row, so a repeated outcome makes no second one'}
+    - {id: export, label: Accounting export, kind: worker, lane: write, layer: 5, reveal: accounting, note: tells accounting, hover: Skips an outcome it has already sent on}
+    - id: invoices
+      label: Invoice store
+      kind: database
+      layer: 6
+      reveal: bills
+      note: every invoice, for years
+      compartments:
+      - title: each invoice
+        lines:
+        - {text: one for each charge row, reveal: bills}
+        - {text: 'lines, each at its own amount', reveal: bills}
+    - {id: files, label: Invoice files, kind: storage, layer: 6, reveal: bills, note: the invoice files, hover: Cheap storage read by key}
+    edges:
+    - {from: customer, to: api, label: starts or changes a plan}
+    - {from: api, to: subs, label: saves the change}
+    - {from: scheduler, to: subs, label: finds what is due, reveal: renewals}
+    - {from: scheduler, to: charger, label: says there is work, async: true, reveal: renewals}
+    - {from: charger, to: subs, label: 'claims a row, records it', reveal: renewals}
+    - {from: charger, to: payments, label: charges the card, reveal: renewals}
+    - {from: subs, to: retryq, label: sends out each outcome, async: true, reveal: outcomes}
+    - {from: retryq, to: notifier, label: passes it on, async: true, reveal: outcomes}
+    - {from: retryq, to: invoicer, label: passes it on, async: true, reveal: bills}
+    - {from: retryq, to: export, label: passes it on, async: true, reveal: accounting}
+    - {from: invoicer, to: invoices, label: saves the invoice, reveal: bills}
+    - {from: invoicer, to: files, label: keeps its file, reveal: bills}
+
+- id: load
+  form: chart
+  title: Renewal rates against what payments takes
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Renewals per second on average, value: '{{avg_renewals_s}}'}
+      - {label: Charges per second in the busiest hour, value: '{{peak_charge_rps}}', tone: bad}
+      - {label: Charges per second we plan to send, value: '{{charge_budget}}', tone: accent}
+      - {label: Most the payment system takes, value: '{{pay_rate}}'}
+
+- id: schema
+  form: network
+  title: What billing keeps
+  caption: The tables of one subscription's life, with example rows
+  data:
+    derive:
+    - {name: credit, formula: 'old_price * (days_total - days_used) / days_total'}
+    - {name: charge, formula: 'new_price * (days_total - days_used) / days_total'}
+    - {name: net, formula: '(new_price - old_price) * (days_total - days_used) / days_total'}
+  reveal:
+  - {id: base, role: answer, label: the subscription itself}
+  - {id: plans, role: answer, label: the prices in force}
+  - {id: periods, role: answer, label: each billing period}
+  network:
+    style: tables
+    nodes:
+    - id: subscriptions
+      label: subscriptions
+      note: One row per customer subscription. Never holds a price.
+      compartments:
+      - title: columns
+        lines:
+        - {text: sub_id, sub: text, badge: pk, note: The subscription}
+        - {text: state, sub: text, note: 'trial, active, past due or cancelled'}
+        - {text: trial_ends, sub: date, note: Empty when there is no trial}
+      - title: example rows
+        columns: [sub_id, state, trial_ends]
+        lines:
+        - cells: ['{{given.sub}}', active, …]
+        - cells: ['{{given.sub_b}}', trial, '{{given.trial_end}}']
+    - id: plan-versions
+      label: plan_versions
+      note: One row for each price a subscription has had. Rows are added, never edited.
+      reveal: plans
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, note: One price in force for a stretch of days}
+        - {text: sub_id, sub: text, badge: fk, ref: subscriptions.sub_id, note: The subscription}
+        - {text: plan, sub: text, note: The plan}
+        - {text: price, sub: number, note: Price for a full period}
+        - {text: from_day, sub: date, note: First day it applies}
+        - {text: to_day, sub: date, note: Empty while it is the current one}
+      - title: example rows
+        columns: [version_id, plan, price, from_day, to_day]
+        lines:
+        - cells: ['{{given.versions[0]}}', '{{given.plans[0]}}', '{{given.old_price}}', '{{given.period_a}}', '{{given.change_day}}']
+        - cells: ['{{given.versions[1]}}', '{{given.plans[1]}}', '{{given.new_price}}', '{{given.change_day}}', …]
+    - id: periods
+      label: periods
+      note: One row for each billing period of a subscription.
+      reveal: periods
+      compartments:
+      - title: columns
+        lines:
+        - {text: sub_id, sub: text, badge: pk, ref: subscriptions.sub_id, note: The subscription}
+        - {text: start_day, sub: date, badge: pk, note: First day of the period}
+        - {text: end_day, sub: date, note: Where it renews}
+        - {text: version_id, sub: text, badge: fk, ref: plan_versions.version_id, note: The price in force when the period was made}
+        - {text: state, sub: text, note: 'due, paid or failed'}
+      - title: example rows
+        columns: [sub_id, start_day, end_day, version_id, state]
+        lines:
+        - cells: ['{{given.sub}}', '{{given.period_a}}', '{{given.period_b}}', '{{given.versions[0]}}', paid]
+        - cells: ['{{given.sub}}', '{{given.period_b}}', '{{given.period_c}}', '{{given.versions[1]}}', due]
+
+- id: schema-money
+  form: network
+  title: What charges and bills keep
+  data:
+    derive:
+    - {name: credit, formula: 'old_price * (days_total - days_used) / days_total'}
+    - {name: charge, formula: 'new_price * (days_total - days_used) / days_total'}
+    - {name: net, formula: '(new_price - old_price) * (days_total - days_used) / days_total'}
+  reveal:
+  - {id: charges, role: answer, label: one row for each charge}
+  - {id: bills, role: answer, label: invoices and their lines}
+  network:
+    style: tables
+    nodes:
+    - id: charges
+      label: charges
+      note: One row for each subscription, period and cause. A second row for the same three is refused.
+      compartments:
+      - title: columns
+        lines:
+        - {text: sub_id, sub: text, badge: unique, note: 'With start_day and cause, unique'}
+        - {text: start_day, sub: date, badge: unique, note: 'With sub_id and cause, unique'}
+        - {text: cause, sub: text, badge: unique, note: 'renewal, or the id of a plan change'}
+        - {text: state, sub: text, note: 'due, claimed, paid, declined or unknown'}
+        - {text: claimed_until, sub: time, note: When a worker loses its claim}
+        - {text: tries, sub: int, note: Retries made so far}
+        - {text: next_try, sub: time, note: When the scheduler picks it up again}
+      - title: example rows
+        columns: [sub_id, start_day, state, tries]
+        lines:
+        - cells: ['{{given.sub}}', '{{given.period_a}}', paid, '{{given.tries[0]}}']
+        - cells: ['{{given.sub}}', '{{given.period_b}}', declined, '{{given.tries[1]}}']
+    - id: invoices
+      label: invoices
+      note: One per charge. Kept for the retention period.
+      reveal: bills
+      compartments:
+      - title: columns
+        lines:
+        - {text: invoice_id, sub: text, badge: pk, note: The invoice}
+        - {text: sub_id, sub: text, badge: fk, ref: subscriptions.sub_id, note: The subscription}
+        - {text: start_day, sub: date, note: The period it covers}
+        - {text: total, sub: number, note: Sum of its lines}
+        - {text: file_key, sub: text, note: Where the invoice file is kept}
+      - title: example rows
+        columns: [invoice_id, sub_id, start_day, total]
+        lines:
+        - cells: ['{{given.invoice}}', '{{given.sub}}', '{{given.period_a}}', '{{given.net}}']
+    - id: invoice-lines
+      label: invoice_lines
+      note: What the total is made of. Each line keeps the price it was made at.
+      reveal: bills
+      compartments:
+      - title: columns
+        lines:
+        - {text: invoice_id, sub: text, badge: fk, ref: invoices.invoice_id, note: The invoice}
+        - {text: kind, sub: text, note: 'charge or credit'}
+        - {text: what, sub: text, note: In words}
+        - {text: amount, sub: number, note: The amount of the line}
+      - title: example rows
+        columns: [invoice_id, kind, what, amount]
+        lines:
+        - cells: ['{{given.invoice}}', credit, unused part of the old plan, '{{given.credit}}']
+        - cells: ['{{given.invoice}}', charge, rest of the period on the new plan, '{{given.charge}}']
+
+- id: start-sub
+  form: sequence
+  title: Starting a subscription
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: customer, of: diagram}
+    - {id: api, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: scheduler, of: diagram}
+    frames:
+    - {id: no-trial, label: when there is no trial}
+    messages:
+    - {from: customer, to: api, label: 'start {{given.plans[0]}}, with a trial', detail: 'The customer sends a plan, a discount code and a trial flag, with a request key so a retried tap makes one subscription.'}
+    - {from: api, label: check the code, detail: The service checks the code is valid and for how many periods it lowers the price.}
+    - {from: api, to: subs, label: '{{given.sub_b}}, due {{given.trial_end}}', detail: 'One transaction writes the subscription, its first price, and its first period. The period is due when the trial ends, or now.'}
+    - {from: subs, to: api, label: saved, reply: true, detail: The store confirms.}
+    - {from: api, to: customer, label: created, reply: true, detail: The customer sees the subscription.}
+    - {from: scheduler, to: subs, label: find due period, frame: no-trial, detail: 'With no trial the first period is already due, so the scheduler finds it and the charge runs as in a renewal.'}
+
+- id: renew
+  form: sequence
+  title: Renewing one period
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: charger, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: retryq, of: diagram}
+    - {id: invoicer, of: diagram}
+    messages:
+    - {from: scheduler, to: subs, label: new period, detail: 'The scheduler finds periods that reach their end day. In one transaction it makes the next period, pointing at the price in force that day, and its charge row. A second insert for the same pair is refused.'}
+    - {from: scheduler, to: charger, label: hand over, async: true, detail: It tells the charge workers there is work. It does not wait.}
+    - {from: charger, to: subs, label: claim row, detail: 'A worker claims a row for a short time, so two workers do not take the same one.'}
+    - {from: charger, to: payments, label: 'charge {{given.sub}}', detail: 'It calls the payment system with the key {{given.key}}, made from the subscription, the period and the try number. The same key always gets the same answer.'}
+    - {from: payments, to: charger, label: approved, reply: true, detail: The card is charged.}
+    - {from: charger, to: subs, label: record it, detail: 'One transaction records the result and writes the outcome event, so one cannot exist without the other.'}
+    - {from: subs, to: retryq, label: paid, async: true, detail: The event goes out after the commit.}
+    - {from: retryq, to: invoicer, label: '{{given.invoice}}', async: true, detail: 'The invoice builder reads it and makes the invoice and its file. The notifier reads the same event and emails the customer.'}
+
+- id: change
+  form: sequence
+  title: Changing plan in the middle of a period
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: customer, of: diagram}
+    - {id: api, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: charger, of: diagram}
+    - {id: payments, of: diagram}
+    frames:
+    - {id: net-due, label: when money is due}
+    messages:
+    - {from: customer, to: api, label: 'to {{given.plans[1]}}', detail: 'The customer asks for another plan, with a request key.'}
+    - {from: api, to: subs, label: '{{given.versions[0]}} → {{given.versions[1]}}', detail: 'One transaction ends the current price, starts the new one, and writes lines for the unused part and the rest of the period.'}
+    - {from: subs, to: api, label: saved, reply: true, detail: The store confirms.}
+    - {from: api, to: customer, label: changed, reply: true, detail: The customer is on the new plan at once.}
+    - {from: scheduler, to: subs, label: finds row, frame: net-due, detail: 'When the lines add up to money due, the change makes its own charge row, with the change''s id as its cause, so it does not clash with the period''s renewal row.'}
+    - {from: scheduler, to: charger, label: hand over, async: true, frame: net-due, detail: It is handed to a worker like any renewal.}
+    - {from: charger, to: payments, label: charge net, frame: net-due, detail: 'The key is made from the subscription and the change, so a retry cannot charge twice.'}
+
+- id: failure
+  form: sequence
+  title: A payment that is declined
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: charger, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: retryq, of: diagram}
+    - {id: notifier, of: diagram}
+    frames:
+    - {id: last-try, label: after the last retry fails}
+    messages:
+    - {from: charger, to: payments, label: 'charge {{given.sub}}', detail: A worker charges the card.}
+    - {from: payments, to: charger, label: soft decline, reply: true, detail: 'The answer says soft or hard. A hard decline, such as a closed card, will not work later.'}
+    - {from: charger, to: subs, label: record decline, detail: 'One transaction records the decline, sets the time of the next try and writes the event.'}
+    - {from: subs, to: retryq, label: decline event, async: true, detail: The event goes out after the commit.}
+    - {from: retryq, to: notifier, label: tell them, async: true, detail: The customer is told the payment failed and how to fix it.}
+    - {from: scheduler, to: subs, label: retries due, detail: 'Later the scheduler finds charge rows whose next try has come, the same way it finds renewals.'}
+    - {from: scheduler, to: charger, label: retry, async: true, detail: 'The retry is sent with the key {{given.retry_key}}, made from the period and the try number, and a payment made by hand takes the same claim, so the two cannot both charge.'}
+    - {from: charger, to: subs, label: 'record cancel', frame: last-try, detail: The subscription moves to cancelled and the event is written with it.}
+    - {from: subs, to: retryq, label: cancel event, async: true, frame: last-try, detail: The event goes out.}
+    - {from: retryq, to: notifier, label: tell them, async: true, frame: last-try, detail: The customer is told the subscription has ended.}
+
+- id: cancel
+  form: sequence
+  title: A customer cancels in the middle of a paid period
+  reveal:
+  - {id: ask, role: setup, label: the customer cancels}
+  - {id: end, role: answer, label: the day the paid period ends}
+  sequence:
+    numbered: true
+    actors:
+    - {id: customer, of: diagram}
+    - {id: api, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: retryq, of: diagram}
+    - {id: notifier, of: diagram}
+    messages:
+    - {from: customer, to: api, label: 'cancel {{given.sub_c}}', detail: 'The customer cancels, with a request key, so a retried tap is one cancel.'}
+    - {from: api, to: subs, label: mark the end, detail: 'One transaction marks the subscription to end on its paid period''s end day. Nothing is charged and nothing is refunded.'}
+    - {from: subs, to: api, label: saved, reply: true, detail: The store confirms.}
+    - {from: api, to: customer, label: '{{given.cancelled}}', reply: true, detail: 'The customer keeps access until {{given.period_b}}.'}
+    - {from: scheduler, to: subs, label: end day, reveal: end, detail: 'On the end day the scheduler finds the period as it finds any renewal and sees the mark. In one transaction it moves the subscription to cancelled and writes the event, and makes no next period and no charge row, so nothing can be charged.'}
+    - {from: subs, to: retryq, label: cancelled, async: true, reveal: end, detail: The event goes out after the commit.}
+    - {from: retryq, to: notifier, label: tell them, async: true, reveal: end, detail: The customer is told the subscription has ended.}
+
+- id: charge-states
+  form: network
+  title: The life of one charge row
+  reveal:
+  - {id: due, role: setup, label: a row that has just been made}
+  - {id: answers, role: answer, label: the answers that come back}
+  - {id: silence, role: answer, label: when no answer comes}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: due, label: Due, kind: state}
+    - {id: claimed, label: 'Claimed, charge sent', kind: state}
+    - {id: paid, label: Paid, kind: end, tone: good, reveal: answers}
+    - {id: declined, label: Declined, kind: end, tone: bad, reveal: answers}
+    - {id: unknown, label: No answer yet, kind: state, tone: accent, reveal: silence}
+    edges:
+    - {from: due, to: claimed, label: claimed}
+    - {from: claimed, to: paid, label: approved}
+    - {from: claimed, to: declined, label: declined}
+    - {from: claimed, to: unknown, label: no reply, reveal: silence}
+    - {from: unknown, to: paid, label: asked by key, reveal: silence}
+    - {from: unknown, to: declined, label: 'or declined', reveal: silence}
+    - {from: unknown, to: claimed, label: 'no record: sent again, same key', reveal: silence}
+
+- id: crash
+  form: sequence
+  title: A worker dies after the card is charged
+  reveal:
+  - {id: died, role: setup, label: a charge with no record}
+  - {id: recover, role: answer, label: finding out what happened}
+  sequence:
+    actors:
+    - {id: charger, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: scheduler, of: diagram, reveal: recover}
+    messages:
+    - {from: charger, to: subs, label: 'claim {{given.sub}}, {{given.period_a}}'}
+    - {from: charger, to: payments, label: 'charge, key {{given.key}}'}
+    - {from: payments, to: charger, label: approved, reply: true}
+    - {from: charger, to: subs, label: record result, lost: true}
+    - {from: scheduler, to: subs, label: find old claims, reveal: recover}
+    - {from: scheduler, to: charger, label: check it, async: true, reveal: recover}
+    - {from: charger, to: payments, label: 'what happened to {{given.key}}?', reveal: recover}
+    - {from: payments, to: charger, label: already approved, reply: true, reveal: recover}
+    - {from: charger, to: subs, label: record result, reveal: recover}
+
+- id: same-period
+  form: row
+  title: Two workers pick up one renewal
+  reveal:
+  - {id: case, role: example, label: the same period reaches two workers}
+  - {id: result, role: answer, label: what the store and the payment system do}
+  row:
+    strips:
+    - label: Worker one
+      cells:
+      - {text: '{{given.sub}}', sub: the subscription}
+      - {text: '{{given.period_a}}', sub: the period}
+    - label: Worker two
+      cells:
+      - {text: '{{given.sub}}', sub: the subscription}
+      - {text: '{{given.period_a}}', sub: the period}
+    - label: What the store does
+      reveal: result
+      cells:
+      - {text: accepted, sub: worker one, tone: good}
+      - {text: refused, sub: worker two, tone: bad}
+    - label: What payments would see
+      reveal: result
+      cells:
+      - {text: '{{given.key}}', sub: the same key from either}
+      - {text: one charge, sub: never two, tone: good}
+
+- id: upgrade
+  form: row
+  title: An upgrade in the middle of a period
+  data:
+    derive:
+    - {name: credit, formula: 'old_price * (days_total - days_used) / days_total'}
+    - {name: charge, formula: 'new_price * (days_total - days_used) / days_total'}
+    - {name: net, formula: '(new_price - old_price) * (days_total - days_used) / days_total'}
+  reveal:
+  - {id: case, role: example, label: the plan and the day of the change}
+  - {id: lines, role: answer, label: what the customer is owed and owes}
+  row:
+    strips:
+    - label: The plan the period began on
+      cells:
+      - {text: '{{given.plans[0]}}', sub: 'price {{given.old_price}}'}
+    - label: The change
+      cells:
+      - {text: '{{given.plans[1]}}', sub: 'price {{given.new_price}}'}
+      - {text: '{{given.days_used}}', sub: day of the change}
+      - {text: '{{given.days_total}}', sub: days in the period}
+    - label: Unused part of the old plan
+      reveal: lines
+      cells:
+      - {text: '{{given.credit}}', sub: handed back, tone: good}
+    - label: Rest of the period on the new plan
+      reveal: lines
+      cells:
+      - {text: '{{given.charge}}', sub: owed, tone: bad}
+    - label: Due now
+      reveal: lines
+      cells:
+      - {text: '{{given.net}}', sub: charged with its own key, tone: accent}
+
+- id: race
+  form: sequence
+  title: A plan change lands in a renewal
+  reveal:
+  - {id: both, role: setup, label: a renewal and a change at the same moment}
+  - {id: order, role: answer, label: which one goes first}
+  sequence:
+    actors:
+    - {id: charger, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: api, of: diagram}
+    - {id: retryq, of: diagram}
+    - {id: invoicer, of: diagram}
+    messages:
+    - {from: charger, to: subs, label: 'claim {{given.sub}}, {{given.period_b}}'}
+    - {from: api, to: subs, label: 'move to {{given.plans[1]}}'}
+    - {from: subs, label: 'claimed, kept pending', reveal: order}
+    - {from: subs, to: api, label: being applied, reply: true, reveal: order}
+    - {from: charger, to: subs, label: 'record, apply change', reveal: order}
+    - {from: subs, to: retryq, label: event, async: true, reveal: order}
+    - {from: retryq, to: invoicer, label: build, async: true, reveal: order}
+
+- id: unpaid
+  form: chart
+  title: Renewals still unpaid after each retry
+  reveal:
+  - {id: left, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Declined at the first try, value: '{{first_fail_per_day}}', tone: accent}
+      - {label: After the first retry, value: '{{left_after_1}}'}
+      - {label: After the second retry, value: '{{left_after_2}}'}
+      - {label: After the third retry, value: '{{left_after_3}}'}
+      - {label: Cancelled after the last retry, value: '{{involuntary_cancel_day}}', tone: bad}
+
+- id: sub-states
+  form: network
+  title: A subscription whose payment fails
+  reveal:
+  - {id: ok, role: setup, label: a subscription that is paid up}
+  - {id: late, role: answer, label: after a decline}
+  - {id: over, role: answer, label: when retries end}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: active, label: Active, kind: state}
+    - {id: pastdue, label: Past due, kind: state, tone: accent, reveal: late}
+    - {id: cancelled, label: Cancelled, kind: end, tone: bad, reveal: over}
+    edges:
+    - {from: active, to: pastdue, label: declined, reveal: late}
+    - {from: pastdue, to: active, label: paid by a retry, reveal: late}
+    - {from: pastdue, to: cancelled, label: no new card by the last retry, reveal: over}
+
+- id: bank-outage
+  form: sequence
+  title: A bank declines every card for an hour
+  reveal:
+  - {id: outage, role: setup, label: the bank's cards all fail}
+  - {id: held, role: answer, label: what happens to the cancels}
+  - {id: back, role: answer, label: when the bank is back}
+  sequence:
+    actors:
+    - {id: charger, of: diagram}
+    - {id: payments, of: diagram}
+    - {id: subs, of: diagram}
+    - {id: scheduler, of: diagram}
+    messages:
+    - {from: charger, to: payments, label: 'charge {{given.sub}}, {{given.period_b}}', detail: A worker charges a card from the bank that is down.}
+    - {from: payments, to: charger, label: declined, reply: true, detail: 'Every card that bank issued is declined, so the decline rate leaps far above its usual share.'}
+    - {from: charger, to: subs, label: 'declined, cancels paused', reveal: held, detail: 'The decline is recorded with its next try, as always. A watch on the decline rate has paused cancels, so a row whose last retry fails now stays past due and keeps its access. Retries carry on.'}
+    - {from: scheduler, to: subs, label: finds retries now due, reveal: back, detail: 'Later the scheduler finds the retry, the same way it finds renewals.'}
+    - {from: scheduler, to: charger, label: 'retry, key {{given.retry_key}}', async: true, reveal: back, detail: The retry carries its try number in its key.}
+    - {from: charger, to: payments, label: charge again, reveal: back, detail: The bank is back.}
+    - {from: payments, to: charger, label: approved, reply: true, reveal: back, detail: The card is charged.}
+    - {from: charger, to: subs, label: paid, reveal: back, detail: 'The subscription is active again. Nobody lost it to the bank''s hour.'}

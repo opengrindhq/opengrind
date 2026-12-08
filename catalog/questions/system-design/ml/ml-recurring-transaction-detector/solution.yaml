@@ -1,0 +1,84 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: users, label: People with linked accounts, value: 30000000, unit: people}
+    - {id: txns_per_user_month, label: Transactions per person per month, value: 60, unit: txns}
+    - {id: days_per_month, label: Days in a billing month, value: 30, unit: days}
+    - {id: history_months, label: Months of history scanned per person, value: 18, unit: months}
+    - {id: months_per_year, label: Months in a year, value: 12, unit: months}
+    - {id: groups_per_user, label: Merchant groups per person after cleaning, value: 40, unit: groups}
+    - {id: pair_halves, label: Each unordered pair is counted twice, value: 2}
+    - {id: pair_cost_us, label: Time to compare one pair of charges, value: 5, unit: µs}
+    - {id: batch_window_hours, label: Window for a full rescan of everyone, value: 4, unit: hours}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: candidates_per_user, label: Candidate series per person after a loose gate, value: 14, unit: candidates}
+    - {id: recurring_per_user, label: Real recurring series per person, value: 9, unit: series}
+    - {id: new_series_per_user_month, label: New series shown per person per month, value: 1, unit: series}
+    - {id: label_pct, label: Shown series a person confirms or dismisses, value: 6, unit: '%'}
+    - {id: dismiss_pct, label: Answers that are dismissals, value: 25, unit: '%'}
+    - {id: annotated_users, label: People whose full history is annotated, value: 20000, unit: people}
+    - {id: annotation_minutes, label: Annotator time per history, value: 30, unit: min}
+    - {id: grace_days, label: Days a charge may arrive late, value: 5, unit: days}
+    - {id: warn_days_ahead, label: Days before a charge that a warning goes out, value: 3, unit: days}
+    - {id: warn_opt_pct, label: People who turn warnings on, value: 40, unit: '%'}
+    - {id: latency_budget, label: Time allowed to read the list, value: 300, unit: ms}
+    - {id: model_us, label: Time to score one candidate, value: 50, unit: µs}
+    - {id: experiment_pct, label: Share of people in each experiment arm, value: 5, unit: '%'}
+    - {id: experiment_days, label: Days an experiment runs, value: 28, unit: days}
+    - {id: detect_z, label: Standard errors a change must exceed to be seen with enough power, value: 2.8}
+  formulas:
+    - {id: txns_per_day, label: Transactions arriving per day, formula: 'users * txns_per_user_month / days_per_month', unit: txns/day}
+    - {id: txn_qps, label: Transactions per second on average, formula: 'txns_per_day / DAY', unit: txns/s}
+    - {id: peak_txn_qps, label: Transactions per second at peak, formula: 'txn_qps * peak_factor', unit: txns/s}
+    - {id: history_txns, label: Transactions in one person's history, formula: 'txns_per_user_month * history_months', unit: txns}
+    - {id: all_pairs, label: Pairs to compare with no grouping, formula: 'history_txns * history_txns / pair_halves', unit: pairs}
+    - {id: group_txns, label: Transactions in an average merchant group, formula: 'history_txns / groups_per_user', unit: txns}
+    - {id: grouped_pairs, label: Pairs to compare inside merchant groups, formula: 'groups_per_user * group_txns * group_txns / pair_halves', unit: pairs}
+    - {id: pair_ratio, label: Pairs saved by grouping first, formula: 'all_pairs / grouped_pairs', unit: to one}
+    - {id: scan_all_s, label: Core time per person with no grouping, formula: 'all_pairs * pair_cost_us / 1000000', unit: core-s}
+    - {id: scan_grouped_s, label: Core time per person with grouping, formula: 'grouped_pairs * pair_cost_us / 1000000', unit: core-s}
+    - {id: cores_all, label: Cores for a full rescan with no grouping, formula: 'users * scan_all_s / (batch_window_hours * HOUR)', unit: cores}
+    - {id: cores_grouped, label: Cores for a full rescan with grouping, formula: 'users * scan_grouped_s / (batch_window_hours * HOUR)', unit: cores}
+    - {id: incr_ms, label: Core time to refresh one group on a new transaction, formula: 'group_txns * group_txns / pair_halves * pair_cost_us / 1000', unit: core-ms}
+    - {id: incr_cores_peak, label: Cores for refreshing groups at peak, formula: 'peak_txn_qps * incr_ms / 1000', unit: cores}
+    - {id: model_ms_per_user, label: Core time to score one person's candidates, formula: 'candidates_per_user * model_us / 1000', unit: core-ms}
+    - {id: scoring_share, label: Share of the read budget that scoring would take, formula: '100 * model_ms_per_user / latency_budget', unit: '%', aside: true}
+    - {id: series_total, label: Recurring series across all people, formula: 'users * recurring_per_user', unit: series}
+    - {id: positive_share, label: Candidates that are real series, formula: '100 * recurring_per_user / candidates_per_user', unit: '%'}
+    - {id: new_series_per_day, label: New series shown per day, formula: 'users * new_series_per_user_month / days_per_month', unit: series/day}
+    - {id: labels_per_day, label: Confirm or dismiss answers per day, formula: 'new_series_per_day * label_pct / 100', unit: answers/day}
+    - {id: dismissals_per_day, label: Dismissals per day, formula: 'labels_per_day * dismiss_pct / 100', unit: answers/day}
+    - {id: annotation_hours, label: Annotator effort for the sample, formula: 'annotated_users * annotation_minutes / 60', unit: hours}
+    - {id: annotated_candidates, label: Candidates in the annotated histories, formula: 'annotated_users * candidates_per_user', unit: candidates}
+    - {id: annotated_positives, label: Real series among them, formula: 'annotated_candidates * positive_share / 100', unit: series}
+    - {id: hit_label_wait, label: Wait before a monthly next-charge label is final, formula: 'days_per_month + grace_days', unit: days}
+    - {id: warn_label_wait, label: Wait before a warning's outcome is final, formula: 'warn_days_ahead + grace_days', unit: days}
+    - {id: due_per_day, label: Charges due per day if all were monthly, formula: 'series_total / days_per_month', unit: charges/day}
+    - {id: warnings_per_day, label: Warnings sent per day, formula: 'due_per_day * warn_opt_pct / 100', unit: warnings/day}
+    - {id: yearly_seen, label: 'Years of history, so yearly charges seen at most', formula: 'history_months / months_per_year', unit: years}
+    - {id: arm_users, label: People in one experiment arm, formula: 'users * experiment_pct / 100', unit: people}
+    - {id: arm_series, label: Series shown to one arm over the experiment, formula: 'arm_users * new_series_per_user_month * experiment_days / days_per_month', unit: series}
+    - {id: arm_labels, label: Answers from one arm over the experiment, formula: 'arm_series * label_pct / 100', unit: answers}
+    - {id: arm_detectable, label: Smallest change in the dismissal share two arms can see, formula: '100 * detect_z * sqrt(2 * (dismiss_pct / 100) * (1 - dismiss_pct / 100) / arm_labels)', unit: points}
+rubric:
+  strong:
+    - Turns the goal into a series label with a reason, and rejects any group of three similar charges as the label
+    - Cleans and groups merchant names first, and shows the sum for why grouping beats comparing every pair
+    - Splits the label so the series part trains from feedback and the slow next-charge part waits for its date
+    - Names selection in user feedback and fixes it with randomized candidates and a random annotated sample
+    - Treats sensitivity as a threshold on a calibrated score and prices a false warning against a missed charge
+    - Starts from rules that also give the explanation, then earns a model over them in an experiment split by user
+  weak:
+    - Names a model or a clustering method before saying what a positive example is
+    - Compares every pair of transactions with no grouping, or matches names by exact text
+    - Trusts user confirmations as if every candidate was shown to every user
+    - Offers a sensitivity slider with no score behind it that means anything
+    - Calls it done once offline precision goes up
+commonMistakes:
+  - Calling any three charges at similar gaps a subscription, which flags weekly coffee and habits
+  - Matching merchant names by exact text, so one charge splits into many groups
+  - Learning only from confirmations of series the old detector chose to show
+  - Holding all training until next-charge labels mature, when most of the label is available sooner
+  - Using a fixed amount tolerance that misreads a price rise as a new series
+  - Moving a sensitivity setting without a score that is checked against what happened
+vocabulary: [merchant normalization, alias table, descriptor, period detection, interval clustering, tolerance band, candidate series, calibrated score, threshold, label delay, selection bias, annotated sample, shadow run, gradient-boosted trees, drift, cold start]

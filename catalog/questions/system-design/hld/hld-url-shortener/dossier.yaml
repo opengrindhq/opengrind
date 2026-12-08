@@ -1,0 +1,207 @@
+schema: 1
+scale:
+  - "About {{new_per_day}} are made, which is {{write_qps}} on average."
+  - "Each link is opened {{read_write_ratio}} times over its life: {{read_qps}} on average and {{peak_read_qps}} at peak."
+  - "Links are kept {{retention_years}} by default, so about {{total_links}} in all, which take {{storage}}, or {{stored_bytes}} with {{replicas}} of each row."
+  - "The busiest {{hot_links}} are worth caching, which takes {{cache_size}} of memory."
+  - "A redirect server answers {{server_reads}} and a cache node {{cache_node_ops}}. Sized to use {{target_util}} of that, the peak needs {{redirect_servers}} and {{cache_nodes}}."
+  - "One viral link can take {{viral_qps}}, as much as a cache node is meant to carry in all."
+  - "Opens make {{clicks_per_day}}, which come to {{click_bytes}} kept in cheap storage."
+clarifications:
+  - question: How many links are made, and how often is each one opened?
+    answer: About {{new_per_day}}, and each link is opened {{read_write_ratio}} times over its life.
+  - question: How long do links last?
+    answer: "{{retention_years}} by default. The owner can set an earlier expiry."
+  - question: Can people choose their own code?
+    answer: Optionally. A code already taken, or a reserved word, is refused.
+  - question: What analytics do we need?
+    answer: A count per link and a rough split by day. Nothing real time.
+  - question: Are links private?
+    answer: No, anyone holding the link may follow it. But codes shouldn't be easy to walk through one by one.
+  - question: Can the destination of a link be changed later?
+    answer: No. An owner can delete a link, but it never points somewhere else.
+  - question: Do I need accounts, teams or billing?
+    answer: No. Assume an owner is already signed in, and leave the rest out.
+  - question: Should two people shortening the same address get the same code?
+    answer: It doesn't matter. Pick what suits your design and say why.
+    figures: [hash:addresses]
+  - question: How fast must a redirect be?
+    answer: Well under 100 milliseconds inside our servers. A redirect should also keep working when creating links is down.
+  - question: Which regions do we serve?
+    answer: Start with one region and say what you would change for several.
+approaches:
+  - id: one-box
+    name: One service and one database
+    idea: A single service writes each link to one database and reads it back on every open.
+    keyInsight: It works, and it makes a fine first sketch, but the numbers show opens outnumber creates by far, so the read path needs its own plan.
+    commonMistakes:
+      - Sizing for creates and forgetting that opens are far heavier
+  - id: split-and-cache
+    name: Split the paths, cache the reads
+    idea: Separate create and redirect services, with a cache in front of the store, so each scales to its own load.
+    keyInsight: The two paths have different loads and different promises, so they shouldn't share a fate. Redirects stay up even when creates are down.
+    commonMistakes:
+      - Writing to the database inside every redirect
+  - id: blocks-302-events
+    name: Counted codes, 302s, and counts off the hot path
+    idea: Codes come from a counter handed out in blocks and scrambled so they can't be walked. Redirects answer 302 from the cache. Each open publishes an event, and a worker adds up the counts.
+    keyInsight: Each choice follows from something the interviewer said. No clashes needs a counter, counts and deletion need a 302, and redirect speed means counting can't happen inline.
+    strong: true
+    commonMistakes:
+      - Showing plain counters as codes, so anyone can list every link
+      - Choosing a 301, then being unable to count opens or delete a link
+wrongApproaches:
+  - id: hash-truncate
+    idea: Hash the long address and keep the first few characters as the code.
+    whyWrong: Different addresses can share those characters. Without a check, the second link silently overwrites or points at the first one's page.
+    counterexample: After a few billion links, a new address hashes to a prefix an existing link already uses.
+    probe: What happens when two different addresses hash to the same first seven characters?
+    figures: [hash]
+  - id: random-no-key
+    idea: Pick a random code and write it, with nothing to stop a repeat.
+    whyWrong: Two creates can pick the same code. With no unique key the later write wins, and an old link now opens the wrong page.
+    counterexample: Two servers pick the same code in the same second.
+    probe: Two servers pick the same random code at the same moment. What stops one link replacing the other?
+    figures: [retry]
+  - id: permanent-redirect
+    idea: Answer with a 301 so browsers cache the redirect and the load falls.
+    whyWrong: A browser that cached a 301 never comes back, so opens can't be counted and a deleted link keeps working for that person.
+    counterexample: The owner deletes a link, and someone who opened it yesterday still lands on the page.
+    probe: The owner wants a count of opens and the ability to delete a link. How does a 301 sit with those?
+  - id: count-inline
+    idea: Add one to a counter in the database during each redirect.
+    whyWrong: That turns the fastest read in the system into a write on a shared row. A popular link then contends on a single row at peak.
+    counterexample: One link goes viral and takes {{viral_qps}}, all updating one row.
+    probe: A single link goes viral. What does your click count do to that row?
+  - id: plain-counter
+    idea: Show the counter's value in base 62 as the code.
+    whyWrong: Anyone can add one to a code and walk through every link in order, including links their owners never meant to advertise.
+    counterexample: Someone writes a script that tries each code in turn and collects every destination.
+    probe: If I have a code from your service, how hard is it for me to find the next one?
+    figures: [scramble:counters]
+hints:
+  - level: 1
+    text: Which number in your estimates should shape this design most?
+    when: They are drawing boxes without having used the read to write ratio.
+  - level: 2
+    text: Opens and creates have very different loads and promises. Should they share a service?
+    when: They have one service doing everything and don't see why that would hurt.
+  - level: 3
+    text: Think about how a code could be unique without having to look anything up.
+    when: They are stuck on clashes, or keep adding retries to a hashing scheme.
+  - level: 4
+    text: Who needs to come back to your servers for counting and deleting to work, and which redirect makes that happen?
+    when: They chose a redirect without weighing what the owner was promised.
+  - level: 5
+    text: If counting can lag by a few seconds, what could you do with an open other than write it straight away?
+    when: They count opens inside the redirect and can't see another way.
+deepDives:
+  - question: How do you make a code that never clashes, and what happens if the thing handing out codes goes down?
+    goodAnswer: Compares hashing, random codes and a counter. Hands out blocks of numbers so servers don't call a shared counter per create, and scrambles them so codes can't be walked. If the allocator is down, servers keep issuing from the block they hold, so creates carry on for a while. Losing the rest of a block on a crash only wastes numbers. Two requests at once can't get the same block because the allocator moves a stored high mark forward with a compare-and-set before it answers, and an insert that fails when the code exists catches anything that slips through a failover.
+    push: Two create servers ask the allocator at the same moment. How do you know they didn't get the same numbers?
+    figures: [hash, blocks, scramble, allocator]
+  - question: How do redirects stay fast at peak, and what do you do about a single viral link?
+    goodAnswer: A cache sized from the hot set, with a hit rate target, in front of a store read only on a miss. Merges concurrent misses so a cold key doesn't stampede the store. For one viral link, a small in-process cache on each server spreads the load off a single cache node. Warms the cache before taking traffic after a deploy.
+    push: The cache restarted at the evening peak. Walk me through the first second for one popular link.
+    figures: [decide, merge]
+  - question: 301 or 302, and why?
+    goodAnswer: Names what each does to the browser. A 301 is cached, which saves load but breaks counting and deletion; a 302 brings every open back. Since the owner was promised counts and deletion, chooses 302 and pays for it with the cache.
+    push: The owner deletes a link. Someone opened it yesterday through your redirect. What happens when they open it today?
+    figures: [open]
+  - question: How do you count opens without slowing redirects, and what could go wrong with those counts?
+    goodAnswer: Publishes an event per open to a queue, and a worker adds up daily counts. Redirects don't wait on it. Knows the queue can deliver twice, and says how each copy is caught. A counter saves its totals and its queue position in one transaction, and ids are remembered for {{dedupe_window}}. If the queue is down, servers spill events to a local file, about {{spill_per_hour}} an hour at peak, and replay them later, dropping only if the disk fills, never failing a redirect. The nightly recount from raw events keyed by id removes any repeat the replay made.
+    push: The queue was down for ten minutes. What do the counts show for that day, and can you put them right?
+    figures: [count-path, dedupe]
+  - question: A link was deleted but it still redirects. Why, and how do you stop it?
+    goodAnswer: Another cache, region or server still holds it. Delete removes the row and writes a gone marker in place of the cached entry, and a refill only writes where nothing is, so a slow read can't put the link back. A server's own small cache keeps it for at most {{near_ttl}}, and every entry carries the link's expiry.
+    push: A redirect read the row just before the delete, and refills the cache just after it. What does the next open see?
+    figures: [decide]
+followUps:
+  - question: What changes if you serve several regions?
+    goodAnswer: Reads are served near the person from local caches and read replicas. Creates can go to one home region, or each region gets its own ranges of codes so no coordination is needed. A delete then has to reach every region.
+  - question: What if the counts must be exact for a paid plan?
+    goodAnswer: Keep raw events in cheap storage so any day can be recomputed. Show a live approximate number and a corrected one later.
+  - question: How would you stop abuse, such as links to harmful pages?
+    goodAnswer: Scan a destination when a link is made and re-scan old links. Rate limit creates by account and source, and be able to disable a link quickly, which needs the cache to be cleared too.
+  - question: What breaks first as load grows?
+    goodAnswer: The store when the cache goes cold, one cache node under a viral link, the allocator if blocks are too small, and scanning traffic. For each, says how they would see it coming and what they would do.
+  - question: How do expired links get cleaned up?
+    goodAnswer: Check expiry at read time so an expired link stops working at once, and remove rows with a slow background job so the cleanup doesn't compete with reads.
+rubric:
+  - dimension: requirements
+    strong: Asks about scale, the read to write ratio, how long links live and what analytics means before drawing anything. States what is left out. Separates the promises for redirects from those for creates.
+    weak: Starts drawing straight away, or asks questions and never uses the answers.
+  - dimension: estimation
+    strong: Works out creates and opens per second, storage and code length aloud, and uses them to decide something, such as the code's length or the cache's size. Sketches a small API and what a link row holds.
+    weak: Skips the numbers, or works them out and never refers to them again. No API, or one that doesn't fit the requirements.
+  - dimension: architecture
+    strong: Separates the create path from the redirect path, each sized for its own load. A cache in front of the store. Counting kept off the redirect. Can walk one request through every part.
+    weak: One service and one database for everything, or boxes named from memory with no reason for any of them.
+  - dimension: deepDive
+    strong: Compares at least two ways to make codes and explains how a clash is prevented. Explains 301 against 302 and picks one for a reason. Says what happens when a part fails, without being pushed.
+    weak: Stays at the surface when pushed. Says a random string or a cache without saying what happens on a clash, a miss or a stale entry.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as load accepted for a 302, or counts that lag. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, and can't say what they would change or what would break first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - hand out blocks
+  - blocks of numbers
+  - in blocks
+safeWords:
+  - {for: hand out blocks, say: where each server gets its numbers}
+  - {for: blocks of numbers, say: the numbers a server holds}
+  - {for: in blocks, say: ahead of time}
+interviewerNotes: >-
+  This one looks small, and that is the trap: a weak answer is finished in five minutes, and a strong one spends its time on why. Let them lead, and push once they have a sketch. Most of what you want to learn is in the deep dive, so don't let requirements run on. A candidate who picks hashing isn't wrong yet, so ask what happens on a clash and see where they take it. Good candidates raise 301 against 302 on their own; if they don't, ask. Save a few minutes for what breaks first. Numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with the simplest thing that could work: one service and one table, code to address. Then ask how often each path runs. Since a link is opened far more often than it is made, the two paths have nothing in common, and that one fact splits the design in two. Next, the code: what makes two links share one? A counter can't repeat, so nothing needs checking. Last, the redirect: because the owner wants counts and deletion, every open has to come back to us, which a permanent redirect would prevent. Each piece of the design is the answer to one question.
+  prerequisites:
+    - What a load balancer does
+    - What a cache is, and what a hit and a miss are
+    - That a browser follows a redirect, and may remember a permanent one
+    - What a queue gives you when work can wait
+  analogies:
+    - A coat check. You hand over something big and get a small ticket, and the ticket only has to be unique, not clever.
+    - A deli counter's ticket roll. Each server takes a strip of numbers instead of walking back to the roll for every customer, which is why a block of numbers beats one shared counter.
+  lesson:
+    - ask: One friend opens a short link. What does each part do with it, and what can come back?
+      goal: Follows the open box by box and names the three answers it can get, sent on to the long address, not found, or gone because the link expired.
+      figures: [diagram:start]
+    - ask: What does the store keep for each link, and what is every open looking up?
+      goal: Says each link is one row found by its code, holding the long address, its owner and its expiry, and that opens are kept somewhere else.
+      figures: [diagram:data]
+    - ask: Opens outnumber creates a hundred to one. Should making a link share a service with opening one?
+      goal: Works out both rates and splits creating from opening, each sized for its own load.
+      figures: [load, diagram:paths]
+    - ask: A few links take most of the opens. What should the redirect service check before it reads the store?
+      goal: Puts a cache in front of the store, and says what a miss and an expired link do.
+      figures: [diagram:cache, decide]
+    - ask: Two servers make links at the same moment. What stops them making the same code?
+      goal: Rejects hashing and random retries for a reason, lands on numbers each server holds and uses without asking anyone, and says why no two servers hold the same numbers, since the allocator moves its mark past a range before it hands it out.
+      figures: [hash, retry, diagram:codes, blocks]
+    - ask: If a code is a plain counter, what can someone do with yours?
+      goal: Scrambles the number before writing it as a code, so codes can't be walked one by one.
+      figures: [diagram:paths, scramble]
+    - ask: Should a redirect wait while its open is counted?
+      goal: Sends the open to a queue and counts it off the request path, and copes with an open that arrives twice.
+      figures: [diagram:counting, count-path, schema:clicks, dedupe]
+    - ask: The owner deletes a link. Should a browser that opened it yesterday still land on the page?
+      goal: Chooses a redirect the browser doesn't remember, so every open comes back, which keeps counts and deletion working at the cost of more load, and walks a delete, which marks the cached link gone so the next open is refused at once.
+      figures: [diagram:start, open, delete]
+    - ask: Walk one create through every part. What happens when a server has used up its numbers?
+      goal: Walks a create hop by hop, including a server that asks for more numbers before it saves the link.
+      figures: [diagram:codes, create]
+    - ask: What breaks first as load grows, and what happens when the number allocator goes down?
+      goal: Names a cold cache under a popular link and an allocator outage, and what keeps each from hurting, including why two servers asking at once still get different ranges.
+      figures: [diagram:cache, merge, allocator]
+  practiceVariants:
+    - change: The owner can now change where a link points.
+      teaches: A 302 was already the right call, but cached entries now have to be cleared when a link changes, not only when it is deleted.
+    - change: Every open must be counted exactly, for billing.
+      teaches: The difference between a count you show and a count you charge for, and why keeping raw events lets you recompute either.
+    - change: Serve the whole world from three regions.
+      teaches: Which paths can stay local and which need coordination, and how giving each region its own ranges of codes removes the need for any.

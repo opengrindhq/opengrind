@@ -1,0 +1,286 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place.
+given:
+  radar_seq: 5
+  reached: 2
+  capacity: 2
+  seq_1: 1
+  seq_2: 2
+  seq_3: 3
+  no_drops: 0
+  one_drop: 1
+  brake_level: 5
+  plain_level: 0
+  car_first: 10
+  car_second: 20
+
+figures:
+- id: classes
+  form: network
+  title: The sensor bus's classes
+  reveal:
+  - {id: base, role: answer, label: publish and subscribe}
+  - {id: priority, role: answer, stage: priority, label: what urgent subscribers add}
+  - {id: scene, role: answer, stage: scene, label: what the scene model adds}
+  - {id: conflate, role: answer, stage: conflate, label: what newest-only adds}
+  network:
+    style: classes
+    nodes:
+    - id: vehicle-bus
+      label: VehicleBus
+      note: what the tests call
+      layer: 0
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'broker: Broker'}
+        - {text: 'scene: SceneGraph', reveal: scene}
+      - title: methods
+        lines:
+        - {text: 'subscribe(subscriber, topic)'}
+        - {text: 'publish(topic, seq, value)'}
+        - {text: poll(subscriber)}
+        - {text: deliver(budget), reveal: priority}
+        - {text: 'updateObject(objectId, value, ts)', reveal: scene}
+        - {text: openSnapshot(reader), reveal: scene}
+        - {text: 'setLatestOnly(subscriber, enabled)', reveal: conflate}
+    - id: broker
+      label: Broker
+      note: routes readings to queues
+      layer: 1
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'capacity: int'}
+        - {text: 'lastSeq: Map<topic, long>'}
+        - {text: 'subscribers: Map<name, Subscriber>'}
+      - title: methods
+        lines:
+        - {text: 'subscribe(name, topic)'}
+        - {text: 'unsubscribe(name, topic)'}
+        - {text: 'publish(topic, seq, value)'}
+        - {text: poll(name)}
+        - {text: 'setPriority(name, level)', reveal: priority}
+        - {text: deliver(budget), reveal: priority}
+        - {text: 'setLatestOnly(name, enabled)', reveal: conflate}
+    - id: scene-graph
+      label: SceneGraph
+      note: keeps the newest version
+      layer: 1
+      reveal: scene
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'current: Snapshot'}
+        - {text: 'pinned: Map<reader, Snapshot>'}
+      - title: methods
+        lines:
+        - {text: 'update(objectId, value, ts)'}
+        - {text: version()}
+        - {text: open(reader)}
+        - {text: 'read(reader, objectId)'}
+        - {text: readLatest(objectId)}
+        - {text: close(reader)}
+        - {text: listing(reader)}
+    - id: subscriber
+      label: Subscriber
+      note: one listener and its queue
+      layer: 2
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'name: String'}
+        - {text: 'capacity: int'}
+        - {text: 'priority: int', reveal: priority}
+        - {text: 'latestOnly: boolean', reveal: conflate}
+        - {text: 'dropped: int'}
+        - {text: 'topics: Set<String>'}
+        - {text: 'queue: Deque<Message>'}
+      - title: methods
+        lines:
+        - {text: offer(message)}
+        - {text: take()}
+        - {text: pending()}
+    - id: snapshot
+      label: Snapshot
+      note: one version of the scene
+      kind: data
+      layer: 2
+      reveal: scene
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'version: int'}
+        - {text: 'values: Map<id, long>'}
+        - {text: 'stamps: Map<id, long>'}
+      - title: methods
+        lines:
+        - {text: 'withObject(objectId, value, ts)'}
+        - {text: valueOf(objectId)}
+        - {text: listing()}
+    - id: message
+      label: Message
+      note: a topic, a number, a value
+      kind: data
+      layer: 3
+      compartments:
+      - title: fields
+        lines:
+        - {text: 'topic: String'}
+        - {text: 'seq: long'}
+        - {text: 'value: long'}
+      - title: methods
+        lines:
+        - {text: text()}
+    edges:
+    - {from: vehicle-bus, to: broker, kind: owns}
+    - {from: vehicle-bus, to: scene-graph, kind: owns}
+    - {from: broker, to: subscriber, label: by name, kind: owns, many: '*'}
+    - {from: subscriber, to: message, label: queue, kind: knows, many: '*'}
+    - {from: scene-graph, to: snapshot, label: current and pinned, kind: owns}
+  caption: 'The whole design, with what the later rules added in colour'
+
+- id: publish
+  form: sequence
+  title: Publishing radar while brake's queue is full
+  caption: A radar reading published when brake and plan both listen and brake's queue is full
+  reveal:
+  - {id: calls, role: answer, stage: routing, each: true}
+  sequence:
+    actors:
+    - {id: bus, label: Bus}
+    - {id: broker, label: Broker}
+    - {id: brake, label: brake}
+    - {id: plan, label: plan}
+    messages:
+    - {from: bus, to: broker, label: 'publish(radar, {{given.radar_seq}})'}
+    - {from: broker, to: broker, label: '{{given.radar_seq}} > last'}
+    - {from: broker, to: broker, label: 'last = {{given.radar_seq}}'}
+    - {from: broker, to: brake, label: offer}
+    - {from: brake, to: brake, label: drop oldest}
+    - {from: broker, to: plan, label: offer}
+    - {from: plan, to: plan, label: add}
+    - {from: broker, to: bus, label: '{{given.reached}}', reply: true}
+
+- id: reader
+  form: network
+  title: The life of one reader's view of the scene
+  reveal:
+  - {id: states, role: answer, stage: scene}
+  network:
+    style: states
+    nodes:
+    - {id: none, label: No view, start: true, note: a read or a close is refused}
+    - {id: pinned, label: Pinned, note: an update or a second open changes nothing}
+    edges:
+    - {from: none, to: pinned, label: a view is opened}
+    - {from: pinned, to: none, label: the view is closed}
+
+- id: queue
+  form: row
+  title: 'A queue of two, and three readings arriving'
+  caption: 'One subscriber with a queue of two, which nobody polls while three readings arrive'
+  reveal:
+  - {id: arrivals, role: example, stage: routing, label: the readings as they arrive}
+  - {id: held, role: answer, stage: routing, label: the queue and the dropped count after each}
+  row:
+    strips:
+    - label: 'Readings arriving at a queue of {{given.capacity}}'
+      cells:
+      - {text: 'seq {{given.seq_1}}'}
+      - {text: 'seq {{given.seq_2}}'}
+      - {text: 'seq {{given.seq_3}}'}
+    - label: 'The queue, oldest on the left'
+      reveal: held
+      cells:
+      - {text: '{{given.seq_1}}', sub: 'after seq {{given.seq_1}}'}
+      - {text: '{{given.seq_1}} {{given.seq_2}}', sub: 'after seq {{given.seq_2}}'}
+      - {text: '{{given.seq_2}} {{given.seq_3}}', sub: 'after seq {{given.seq_3}}', tone: accent}
+      then: The full queue gives up its oldest reading and counts it
+    - label: The dropped count
+      reveal: held
+      cells:
+      - {text: '{{given.no_drops}}', tone: good}
+      - {text: '{{given.no_drops}}', tone: good}
+      - {text: '{{given.one_drop}}', sub: 'seq {{given.seq_1}} lost', tone: bad}
+
+- id: order
+  form: row
+  title: Handing out four lines to three subscribers
+  caption: 'A delivery of four lines, with each subscriber holding two radar readings'
+  reveal:
+  - {id: waiting, role: example, stage: priority, label: the subscribers and what each holds}
+  - {id: handed, role: answer, stage: priority, label: the four lines in the order they go}
+  row:
+    strips:
+    - label: 'Subscribers, in the order they subscribed'
+      cells:
+      - {text: brake, sub: 'level {{given.brake_level}}'}
+      - {text: plan, sub: 'level {{given.plain_level}}, subscribed first'}
+      - {text: log, sub: 'level {{given.plain_level}}, subscribed second'}
+      then: 'Each holds radar readings {{given.seq_1}} and {{given.seq_2}}, and four lines are asked for'
+    - label: The four lines handed out
+      reveal: handed
+      cells:
+      - {text: 'brake {{given.seq_1}}', tone: good}
+      - {text: 'brake {{given.seq_2}}', tone: good}
+      - {text: 'plan {{given.seq_1}}', tone: accent}
+      - {text: 'plan {{given.seq_2}}', tone: accent}
+      then: 'Each pick takes the highest level with a reading waiting, and a tie goes to who subscribed first'
+
+- id: versions
+  form: row
+  title: 'Two updates, and a reader that opened between them'
+  caption: 'Updates build new versions, and a reader keeps the one it holds'
+  reveal:
+  - {id: events, role: example, stage: scene, label: what happens in order}
+  - {id: kept, role: answer, stage: scene, label: the versions and who sees which}
+  row:
+    strips:
+    - label: 'What happens, in order'
+      cells:
+      - {text: 'car={{given.car_first}}', sub: an update}
+      - {text: r1 opens, sub: a reader}
+      - {text: 'car={{given.car_second}}', sub: an update}
+    - label: 'The scene, version by version'
+      reveal: kept
+      cells:
+      - {text: v0, sub: empty, tone: muted}
+      - {text: v1, sub: 'car={{given.car_first}}'}
+      - {text: v2, sub: 'car={{given.car_second}}', tone: accent}
+      then: Each applied update makes a new version and edits no old one
+    - label: Who holds which
+      reveal: kept
+      cells:
+      - {text: r1, sub: 'pinned at v1: car={{given.car_first}}', tone: good}
+      - {text: read_latest, sub: 'v2: car={{given.car_second}}', tone: accent}
+
+- id: latest
+  form: row
+  title: 'A newest-only subscriber, as cam and radar arrive'
+  caption: 'A subscriber that wants only the newest reading of each topic, with cam and radar readings arriving'
+  reveal:
+  - {id: arrivals, role: example, stage: conflate, label: the readings as they arrive}
+  - {id: held, role: answer, stage: conflate, label: the queue and the dropped count after each}
+  row:
+    strips:
+    - label: 'Readings arriving, in order'
+      cells:
+      - {text: 'cam {{given.seq_1}}'}
+      - {text: 'radar {{given.seq_1}}'}
+      - {text: 'cam {{given.seq_2}}'}
+    - label: 'The queue, oldest on the left'
+      reveal: held
+      cells:
+      - {text: 'cam:{{given.seq_1}}', sub: 'after cam {{given.seq_1}}'}
+      - {text: 'cam:{{given.seq_1}} radar:{{given.seq_1}}', sub: 'after radar {{given.seq_1}}'}
+      - {text: 'radar:{{given.seq_1}} cam:{{given.seq_2}}', sub: 'after cam {{given.seq_2}}', tone: accent}
+      then: The new cam reading removes the old one and goes to the end
+    - label: The dropped count
+      reveal: held
+      cells:
+      - {text: '{{given.no_drops}}', tone: good}
+      - {text: '{{given.no_drops}}', tone: good}
+      - {text: '{{given.one_drop}}', sub: 'cam:{{given.seq_1}} replaced', tone: bad}

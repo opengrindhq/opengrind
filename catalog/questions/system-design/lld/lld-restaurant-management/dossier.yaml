@@ -1,0 +1,350 @@
+schema: 1
+clarifications:
+- question: Do we handle bills, payment or prices on the menu?
+  answer: No. Money is out of scope. The menu only says which station cooks a dish.
+- question: Do I need to track which waiter serves which table?
+  answer: No. Waiters are not modelled. A call comes in with a table name and that is enough.
+- question: Can tables be removed or resized later?
+  answer: No. Tables are only added, and each keeps its seats for good.
+- question: How many tables and parties can there be?
+  answer: A few dozen tables and a few hundred parties at most. A scan over all the tables is fine.
+  figures:
+  - pick:tables
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two staff members seating guests at once,
+    but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the Restaurant class directly.
+entities:
+- class: Restaurant
+  responsibility: The front door the tests call. It passes each call along and turns nothing into each method empty answer,
+    and holds no rule of its own.
+- class: Floor
+  responsibility: The only place that says who sits where. It owns the tables in the order they were added and keeps the party-to-table
+    view in step with each table.
+- class: Table
+  responsibility: One table with its name, its seats and the party that sits there, or nobody.
+- class: Host
+  responsibility: Decides who goes to which table. It builds the list of open tables, hands it to the rule for choosing, and
+    serves the line when a table is freed.
+- class: TablePicker
+  responsibility: The rule for choosing a table as one replaceable part with a single method. In Python it can be duck typing
+    rather than a class.
+  optional: true
+- class: SmallestTable
+  responsibility: The usual rule. From the list it is given, it returns the table with the fewest seats that is big enough,
+    the first listed on a tie.
+- class: ReservationBook
+  responsibility: Holds the open reservations, one for each party, and says whether a table is booked at any time inside a
+    range.
+  optional: true
+- class: Waitlist
+  responsibility: The waiting parties in the order they joined, with the first party that fits a number of seats.
+  optional: true
+- class: Kitchen
+  responsibility: Knows the menu, accepts each order key once, groups the items by station and keeps one queue of tickets
+    for each station. It only asks the floor whether someone sits at a table.
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: Restaurant keeps a list of tables with a taken flag, a list for the line and a set of keys, and each method does its
+    own work inline.
+  keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in seat, and
+    the fit check is copied each time a table is chosen.
+  commonMistakes:
+  - The fit rule copied into seat and again into booking.
+  - A table free flag that is updated in one method and forgotten in another.
+- id: class-per-noun
+  name: A class for every noun
+  idea: Party, Guest, Waiter, Table, Order, Item and Ticket, each a class, drawn before any rule is known.
+  keyInsight: Many boxes, but the decision that keeps changing, which table a party gets, has no home, and most boxes have
+    no behaviour.
+  commonMistakes:
+  - A Party class that holds a name and a size and nothing else.
+  - Table subclasses that differ only by their seats.
+- id: floor-host-kitchen
+  name: One owner of the tables, one decider, one kitchen
+  strong: true
+  idea: A floor owns the tables and is the only place that says who sits where. A host decides who goes where, using a replaceable
+    rule for choosing, a book of bookings and a line. A kitchen owns the menu, the used keys and a queue for each station,
+    and asks the floor whether a table has a party.
+  keyInsight: The decision that changes is which table a party gets, so it gets its own class with one method that sees only
+    a short list of open tables. One owner of who sits where keeps the host and the kitchen from disagreeing. An order checks
+    everything first and remembers its key last, so a refusal leaves nothing behind.
+  commonMistakes:
+  - The rule for choosing marks the table taken itself, so a turned-away request has already changed something.
+  - The kitchen keeps its own copy of which tables are in use.
+wrongApproaches:
+- id: if-chain-in-seat
+  idea: Choose the table with a chain of if statements inside seat.
+  whyWrong: Every new rule for choosing edits the way in, and the fit check is copied into each branch and again wherever
+    else a table is chosen.
+  counterexample: One more rule for choosing a table arrives. Count the methods you have to open to add it.
+  probe: If the rule for choosing a table changed tomorrow, which methods would you edit?
+  figures:
+  - pick
+- id: sort-by-seats
+  idea: Keep the tables sorted by seats so the smallest is always first.
+  whyWrong: It loses the order the tables were added in, which breaks ties and the order of the free list.
+  counterexample: Tables B and A, both with 4 seats, are added in that order. Which one does a party of 4 get, and in what
+    order are the free tables listed?
+  probe: What does your code do when two tables have the same number of seats?
+  figures:
+  - pick
+- id: strict-first-in-line
+  idea: Give a freed table to whoever is first in line, whatever its size.
+  whyWrong: A party that cannot fit either gets a table it cannot use or blocks everyone behind it while tables stand empty.
+  counterexample: The first party in line needs 4 seats and the table that was just freed has 2. Who should get it, and what
+    happens to the one passed over?
+  probe: Who gets a table that has just been freed, and what happens to someone passed over?
+  figures:
+  - line
+- id: key-too-early
+  idea: Remember an order key as soon as it arrives, then check the rest.
+  whyWrong: A refused order burns its key, so the waiter cannot fix a mistake and send the order again.
+  counterexample: An order arrives with a dish that is not on the menu and is refused. The waiter corrects it and sends it
+    again with the same key. What happens?
+  probe: When exactly is a key used up?
+  figures:
+  - order
+- id: keys-per-table
+  idea: Keep used keys for each table and clear them when the party leaves.
+  whyWrong: An order must be sent once whatever table comes with the key, and even after the party has left. A late resend
+    would be sent again.
+  counterexample: A party sends an order and leaves, and a new party sits down. The first waiter resends the old key. What
+    reaches the kitchen?
+  probe: How long must a key be remembered, and by which class?
+  figures:
+  - order
+hints:
+- level: 1
+  text: Which single place in your code is allowed to say that a table is taken?
+  when: Their classes are drawn or written, but several places keep their own idea of which tables are free.
+- level: 2
+  text: Imagine one more rule for choosing a table arriving next week. What would you have to open?
+  when: Choosing a table is mixed into seat and they see no reason to separate it.
+- level: 3
+  text: Try keeping the rule for choosing a table apart from the code that records who sits where, so each can change on its
+    own.
+  when: They see the problem but not how to split it.
+- level: 4
+  text: Keep the tables in the order they were added. Then smallest that fits, first added on a tie, is one pass over the
+    list.
+  when: The rule is split out but choosing is still a tangle of branches or a sort.
+- level: 5
+  text: If two different parts need to know whether a table is in use, let both ask the one class that owns the tables instead
+    of keeping their own copy.
+  when: They keep a second record of who sits where, and the two can disagree.
+deepDives:
+- question: Walk me through seat for a party of 3 when the free tables have 6, 2 and 4 seats. What decides the answer, and
+    what changes?
+  goodAnswer: The two-seat table is too small and is dropped. Of the other two the one with fewer seats wins, and a tie goes
+    to the table added first. Only then does the table record the party, so a request that is turned away changes nothing.
+  stage: seating
+  figures:
+  - pick
+  - arrival
+  push: Two free tables of four seats both fit. Which one does your scan keep, and which comparison makes that so?
+- question: How does your code know a party is already seated, and how does leaving free its table?
+  goodAnswer: The floor keeps a map from party to table next to the tables themselves, and one method writes both views so
+    they cannot drift apart. Leaving removes the party from the map and clears the table, and a second leave finds nothing
+    and returns the empty string.
+  stage: seating
+  figures:
+  - arrival
+  push: free_tables must list the tables in the order they were added, however they were freed. Where does that order come
+    from?
+- question: Two staff members seat two parties at the same moment and only one table fits. What goes wrong, and how would
+    you stop it?
+  goodAnswer: Both see the table free and both take it. Finding and taking a table must be one step, so one lock around the
+    methods that read or change who sits where is enough. The rule for choosing runs inside it and needs no lock of its own.
+  stage: seating
+  figures:
+  - arrival
+  push: Your lock is held while the scan runs. Where else must the same lock be taken, so that a booking can't slip in between?
+- question: A table is booked from 100 to 160. When is it open to a walk-in at time 50, and at time 10?
+  goodAnswer: A walk-in stays 90 minutes. At 50 it would stay until 140, which overlaps the booking, so it is refused. At
+    10 it leaves at exactly 100, and ranges that only touch do not overlap, so the table is open.
+  stage: reservations
+  figures:
+  - overlap
+  push: A booking is asked for a table that someone sits at right now. Is it allowed, and why?
+- question: A table is freed and several parties are waiting. Who is considered, and what happens to those passed over?
+  goodAnswer: Only that table is looked at, and only if no booking clashes with the next 90 minutes. The first party in line
+    whose size fits the seats is seated and leaves the line. Bigger parties ahead of it keep their place, and at most one
+    party is seated.
+  stage: waitlist
+  figures:
+  - line
+  push: The freed table has a booking starting soon. Is anyone from the line seated there, and which check decides?
+- question: A waiter sends the same order twice. How do you make sure the kitchen gets it once, and when is the key used up?
+  goodAnswer: The kitchen keeps a set of accepted keys for the whole restaurant. Every check runs first, and the key is added
+    only when the order is accepted, so a refused order leaves it free. An accepted key stays used even after the party leaves.
+  stage: orders
+  figures:
+  - order
+  push: The first send was refused because one item was not on the menu. The waiter fixes it and sends again with the same
+    key. What happens?
+- question: How are the items grouped into tickets, and in what order do the stations come back?
+  goodAnswer: Group the dishes by their station in a map that keeps insertion order, so stations come back in order of first
+    appearance and each ticket keeps the order and repeats of its dishes. One ticket is added to each station queue.
+  stage: orders
+  figures:
+  - tickets
+  push: A third station opens tomorrow. Which code learns about it, and what does a ticket for it look like?
+followUps:
+- question: Some tables are booths, and some parties ask for one. What changes?
+  goodAnswer: A table gets a flag, and a new rule tries the booths first and falls back on the usual rule. It wraps the usual
+    rule instead of copying it, and booking, the line and the kitchen do not change.
+  twist: booths
+  figures:
+  - pick
+  - classes-map
+- question: Regulars should be served before other parties on the waitlist. How would you add that?
+  goodAnswer: Give each waiting entry a rank and add a party behind everyone of the same or a higher rank. The order of the
+    line is one rule in one place, so ties still go to whoever joined first and the scan for the first that fits is unchanged.
+  twist: priority-waitlist
+  figures:
+  - line
+- question: A party of ten arrives and no table is big enough, but two tables could be pushed together. What changes?
+  goodAnswer: A seating can hold a group of tables, and freeing it frees every table in it. Each table in the group still
+    records the party, so the kitchen and the line ask the same questions as before. Say which pairs may be joined.
+  twist: merge-tables
+  figures:
+  - pick
+- question: A party that booked has not come 15 minutes after its time. Its table should go to the waitlist. Where does that
+    go?
+  goodAnswer: A new call that takes the time, drops the late bookings and offers each table through the same step a freed
+    table uses. That step is pulled out of leave and used twice, and existing calls keep their meaning.
+  twist: no-show
+  figures:
+  - overlap
+  - party
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A request that is turned away changes nothing, a tie between equal tables goes to the one added first, and an
+    order resent with the same key reaches the kitchen once. Each guards a rule that is easy to break silently.
+  figures:
+  - pick
+  - overlap
+rubric:
+- dimension: modelling
+  strong: Finds one owner of the tables, one class that decides, and a kitchen with its own queues. Keeps a party as a name
+    and a size.
+  weak: A Party class, Table subclasses and a Waiter drawn before any rule is known, or one class that does everything.
+- dimension: extensibility
+  strong: Choosing a table is one replaceable part, and they can say which classes stay untouched for each new rule.
+  weak: Each new rule is another branch in seat, copied into booking and the line.
+- dimension: correctness
+  strong: Refused requests change nothing, ties go to the table added first, ranges that touch do not clash, a freed table
+    goes to the first party that fits, and an order key is used once.
+  weak: A table used up by a refused seat, closed time ranges, strict first in line, or a key burned by a refused order.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, one place for each rule, and the empty answers only at the outer class.
+  weak: Long methods with copied fit checks, and empty strings and false passed between inner classes.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer
+    does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks the questions that change the classes first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or talks about bills and waiters nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- idempotent
+- picker
+- host
+- priority
+- regular
+- merge
+- no-show
+- TablePicker
+- SmallestTable
+- ReservationBook
+interviewerNotes: 'The marks are in three places: whether one class alone says who sits where, whether choosing a table gets
+  its own part that sees only a list of open tables, and whether an order checks everything before it remembers its key. Most
+  candidates start with a Party class and a taken flag on each table; let them say it, then ask what a party does that two
+  values cannot. In an implementation round keep to the stage that is open: do not hint at bookings, a line or the kitchen
+  early, and when a stage tests pass give the next stage in a sentence or two. Save time for the twists: a preference for
+  some tables shows whether choosing is really one part, and the late booking shows whether they can reuse the step that serves
+  a freed table. If their code passes but the fit check is copied into seat and booking, the twists are where they find out;
+  do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from the two rules that never bend: a table holds one party, and an order is sent once. Put the first
+    in one class that owns the tables, so nobody keeps a second copy of who sits where. Put the second in the kitchen, which
+    remembers each key and forgets it never, but only once an order has passed every check. The decision that keeps changing
+    is which table a party gets, so give it a home that sees only a short list of open tables. Booking, the line and walk-ins
+    then all use the same rule with different lists.'
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  - Overlapping time ranges, and why ranges that only touch do not overlap
+  analogies:
+  - A seating chart on the wall is the only record of who sits where. Everyone looks at it and nobody keeps a private copy.
+  - 'An order slip with a number on it: the kitchen files each number the moment it is accepted, so a duplicate slip is thrown
+    away.'
+  practiceVariants:
+  - change: Some tables are booths, and some parties ask for one.
+    teaches: Adding a rule as a new part that wraps the old one, instead of a branch.
+  - change: Regulars are served before other waiting parties.
+    teaches: The order of a line is one rule in one place.
+  - change: A late booking gives its table to the line.
+    teaches: Pulling a step out so two calls can share it.
+  lesson:
+  - ask: A party of three arrives and the free tables have six, two and four seats. Follow that one seating through the classes. Where does the rule for choosing a table live, and what does it get to see?
+    goal: Gives choosing a table a part of its own that sees only the open tables, reads no clock and marks nothing taken, with the floor alone recording who sits where.
+    figures:
+    - arrival:calls
+  - ask: Open the part that chooses a table. Which of the three tables does the party get, and how does your code find it?
+    goal: Scans the tables in the order added and keeps the smallest that fits, so a tie goes to the table added first.
+    figures:
+    - pick
+  - ask: Open the floor. What does the restaurant have to remember about tables and parties between calls?
+    goal: Names the tables in the order added, their seats, and who sits where, and says a table is free when nobody sits at it.
+  - ask: Tables can now be booked for later. What did that touch, and when does a booking get in the way of a walk-in?
+    goal: Keeps bookings in one book that answers whether a table clashes with a time, adds that one test to the open list without touching the choosing rule, treats a walk-in as staying 90 minutes, and says two times clash only when each starts before the other ends, so touching ends are fine.
+    figures:
+    - classes:reservations
+    - arrival:booking
+    - overlap
+  - ask: What can happen to a party that books, call by call?
+    goal: Says a booked party must use its booking or cancel it, and that a plain seat turns it away.
+    figures:
+    - party
+  - ask: No table fits, so parties wait in line. What did that touch, and when a table is freed, who gets it?
+    goal: Looks at the one freed table only, seats the first party in line whose size fits, and leaves bigger parties ahead of it in their places.
+    figures:
+    - classes:waitlist
+    - line
+  - ask: What can happen to a party that walks in, call by call?
+    goal: Names not here, waiting and seated, and says seat never reads the line, so a walk-in may take a free table while others wait.
+    figures:
+    - walk-in
+  - ask: A waiter sends an order. What did that touch, how does it reach the kitchen exactly once, and what tickets does one order with dishes for two stations make?
+    goal: Checks the table, the key and every item before changing anything, remembers the key only once the order is accepted, and groups the dishes by station in the order the stations first appear, keeping each ticket's dishes in order with their repeats.
+    figures:
+    - classes:orders
+    - order
+    - tickets
+safeWords:
+- for: strategy
+  say: the part that chooses a table
+- for: idempotent
+  say: safe to send twice
+- for: picker
+  say: whatever chooses the table
+- for: host
+  say: the part that seats parties
+- for: priority
+  say: who is served first
+- for: regular
+  say: a returning guest
+- for: merge
+  say: push tables together
+- for: no-show
+  say: a party that never comes
+- for: TablePicker
+  say: the way of choosing a table
+- for: SmallestTable
+  say: the usual way of choosing
+- for: ReservationBook
+  say: the book of bookings

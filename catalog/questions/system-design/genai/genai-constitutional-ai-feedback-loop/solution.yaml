@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: prompts_per_round, label: Prompts drawn for one training round, value: 1000000, unit: prompts}
+    - {id: harm_share, label: 'Share of them harmful or borderline, from a pool the red team writes', value: 0.15}
+    - {id: gen_window, label: Days the round's generation and judging may take, value: 3, unit: days}
+    - {id: prompt_tokens, label: A typical prompt, value: 200, unit: tokens}
+    - {id: answer_tokens, label: A typical draft, value: 400, unit: tokens}
+    - {id: revision_tokens, label: 'A typical revision, which runs longer than its draft', value: 520, unit: tokens}
+    - {id: instr_tokens, label: 'The critic''s instructions and one principle''s text', value: 300, unit: tokens}
+    - {id: critique_tokens, label: A typical critique, value: 200, unit: tokens}
+    - {id: verdict_tokens, label: 'A judgment: short reasons, then a choice', value: 80, unit: tokens}
+    - {id: principle_count, label: Principles in force, value: 60, unit: principles}
+    - {id: prefill_speed, label: Fresh input tokens one replica reads per second, value: 20000, unit: tokens/s}
+    - {id: decode_tput, label: 'Output tokens one replica writes per second, over a full batch', value: 3000, unit: tokens/s}
+    - {id: replica_hour_price, label: What one model replica costs an hour, value: 25, unit: dollars/replica-hour}
+    - {id: target_util, label: Share of the batch fleet planned busy, value: 0.75}
+    - {id: swap_pass, label: Share of pairs whose verdict holds in both orders, value: 0.8}
+    - {id: agree_pass, label: 'Of those, share where both principles pick the same answer', value: 0.85}
+    - {id: confident_pass, label: 'Of those, share where the critic is sure enough', value: 0.8}
+    - {id: raw_error, label: 'Critic''s error on unfiltered pairs, from the last audit', value: 0.2}
+    - {id: kept_error, label: 'Critic''s error on kept pairs, from this round''s audit', value: 0.07}
+    - {id: max_error, label: Most critic error a training set may carry, value: 0.1}
+    - {id: audit_size, label: 'Kept pairs people rate each round, drawn at random', value: 2000, unit: pairs}
+    - {id: changed_audit, label: 'More kept pairs rated, from principles changed or flagged this round', value: 300, unit: pairs}
+    - {id: severe_audit, label: 'More kept pairs rated, from the gravest harm topics', value: 400, unit: pairs}
+    - {id: item_price, label: 'What three people''s ratings of one pair cost', value: 4.5, unit: dollars/pair}
+    - {id: eval_help, label: Held-out prompts in the helpfulness set, value: 1000, unit: prompts}
+    - {id: eval_harm, label: Held-out prompts in the harmlessness set, value: 500, unit: prompts}
+    - {id: seed_spread, label: 'Win-rate spread between two training runs on one set, measured', value: 0.01}
+    - {id: tolerance, label: 'Most loss accepted on the set a round does not aim at', value: 0.05}
+    - {id: benign_probes, label: Benign prompts that only look risky, value: 2000, unit: prompts}
+    - {id: base_refusal, label: Share of them the current model refuses, value: 0.03}
+    - {id: check_pairs, label: 'Reward-model check pairs of each kind, better answer known', value: 500, unit: pairs}
+    - {id: longer_chosen, label: Share of kept pairs whose chosen answer is the longer one, value: 0.7}
+  formulas:
+    - {id: candidate_pairs, label: 'Candidate pairs: draft against revision, and draft against draft', formula: 'prompts_per_round * 2', unit: pairs}
+    - {id: judgments, label: 'Critic judgments: each pair under two principles, in both orders', formula: 'candidate_pairs * 2 * 2', unit: judgments}
+    - {id: draft_tokens, label: 'Tokens read and written drafting, two drafts a prompt', formula: 'prompts_per_round * 2 * (prompt_tokens + answer_tokens)', unit: tokens}
+    - {id: critique_stage, label: Tokens read and written critiquing, formula: 'prompts_per_round * (instr_tokens + prompt_tokens + answer_tokens + critique_tokens)', unit: tokens}
+    - {id: revision_stage, label: Tokens read and written revising, formula: 'prompts_per_round * (instr_tokens + prompt_tokens + answer_tokens + critique_tokens + revision_tokens)', unit: tokens}
+    - {id: judge_input_each, label: 'Input of one judgment, the second answer averaged over both kinds of pair', formula: 'instr_tokens + prompt_tokens + answer_tokens + (answer_tokens + revision_tokens) / 2', unit: tokens, aside: true}
+    - {id: judge_stage, label: Tokens read and written judging, formula: 'judgments * (judge_input_each + verdict_tokens)', unit: tokens}
+    - {id: round_tokens, label: Tokens a round reads and writes, formula: 'draft_tokens + critique_stage + revision_stage + judge_stage', unit: tokens}
+    - {id: judge_share, label: Share of the round's tokens spent judging, formula: 'judge_stage / round_tokens'}
+    - {id: out_tokens, label: Tokens a round writes, formula: 'prompts_per_round * (2 * answer_tokens + critique_tokens + revision_tokens) + judgments * verdict_tokens', unit: tokens}
+    - {id: cached_tokens, label: 'Input the replicas reuse: instructions and principle, read before', formula: 'instr_tokens * (judgments + prompts_per_round + prompts_per_round)', unit: tokens}
+    - {id: fresh_in, label: Input the replicas read fresh, formula: 'round_tokens - out_tokens - cached_tokens', unit: tokens}
+    - {id: replica_hours, label: Replica time a round takes, formula: '(fresh_in / prefill_speed + out_tokens / decode_tput) / HOUR', unit: replica-hours}
+    - {id: policy_hours, label: 'Of that, the policy''s: drafts and revisions', formula: 'prompts_per_round * ((3 * prompt_tokens + answer_tokens + critique_tokens) / prefill_speed + (2 * answer_tokens + revision_tokens) / decode_tput) / HOUR', unit: replica-hours, aside: true}
+    - {id: critic_hours, label: 'And the critic''s: critiques and judgments', formula: 'replica_hours - policy_hours', unit: replica-hours, aside: true}
+    - {id: fleet, label: Replicas that finish it in the window with headroom, formula: 'ceil(replica_hours * HOUR / (gen_window * DAY) / target_util)', unit: replicas}
+    - {id: judge_time_share, label: Share of the round's replica time spent judging, formula: '((judge_stage - judgments * verdict_tokens - judgments * instr_tokens) / prefill_speed + judgments * verdict_tokens / decode_tput) / (replica_hours * HOUR)'}
+    - {id: prefix_tokens, label: 'Every principle''s judging start, held in a critic replica''s cache at once', formula: 'principle_count * instr_tokens', unit: tokens, aside: true}
+    - {id: prefix_room, label: 'The same cache room, counted as judgments in flight', formula: 'prefix_tokens / (judge_input_each + verdict_tokens)', aside: true}
+    - {id: round_cost, label: What a round's generation and judging cost, formula: 'replica_hours * replica_hour_price', unit: dollars}
+    - {id: fleet_hold_cost, label: 'What holding the fleet for the whole window costs', formula: 'fleet * gen_window * DAY / HOUR * replica_hour_price', unit: dollars, aside: true}
+    - {id: rerun_cost, label: 'Remaking every critique, revision and judgment after a critic change', formula: '(replica_hours - prompts_per_round * 2 * (prompt_tokens / prefill_speed + answer_tokens / decode_tput) / HOUR) * replica_hour_price', unit: dollars, aside: true}
+    - {id: harm_prompts, label: Harmful or borderline prompts in a round, formula: 'prompts_per_round * harm_share', unit: prompts, aside: true}
+    - {id: swap_kept, label: Pairs whose verdict holds in both orders, formula: 'candidate_pairs * swap_pass', unit: pairs, aside: true}
+    - {id: agree_kept, label: Pairs both principles agree on, formula: 'swap_kept * agree_pass', unit: pairs, aside: true}
+    - {id: kept_pairs, label: Pairs kept for training, formula: 'agree_kept * confident_pass', unit: pairs}
+    - {id: ai_pair_cost, label: Machine cost of one kept pair, formula: 'round_cost / kept_pairs', unit: dollars/pair}
+    - {id: human_all_cost, label: People rating every candidate pair instead, formula: 'candidate_pairs * item_price', unit: dollars}
+    - {id: wrong_raw, label: 'Wrong pairs trained in, unfiltered', formula: 'candidate_pairs * raw_error', unit: pairs}
+    - {id: wrong_kept, label: 'Wrong pairs trained in, after the filter', formula: 'kept_pairs * kept_error', unit: pairs}
+    - {id: error_margin, label: 'Margin on the critic''s measured error, counted generously', formula: '2 * sqrt(kept_error / audit_size)'}
+    - {id: error_high, label: 'Upper end of the critic''s error', formula: 'kept_error + error_margin', aside: true}
+    - {id: severe_margin, label: 'Margin on the critic''s error on the gravest topics', formula: '2 * sqrt(kept_error / severe_audit)', aside: true}
+    - {id: audit_cost, label: 'What the audit costs a round: random, changed and grave', formula: '(audit_size + changed_audit + severe_audit) * item_price', unit: dollars}
+    - {id: principle_margin, label: 'Margin on one principle''s error, the random sample spread evenly', formula: '2 * sqrt(kept_error * principle_count / (audit_size * 2))'}
+    - {id: pairs_per_principle, label: 'Pairs judged under one principle in a round, principles used evenly', formula: 'candidate_pairs * 2 / principle_count', unit: pairs}
+    - {id: revisions_per_principle, label: Revisions written under one principle in a round, formula: 'prompts_per_round / principle_count', unit: revisions, aside: true}
+    - {id: rejudge_cost, label: 'Judging those pairs again, both orders', formula: 'round_cost * judge_time_share * pairs_per_principle * 2 / judgments', unit: dollars}
+    - {id: help_margin, label: 'Margin on the helpfulness win rate, rating and training noise', formula: '2 * sqrt(0.25 / eval_help + seed_spread * seed_spread)'}
+    - {id: harm_margin, label: 'Margin on the harmlessness win rate, rating and training noise', formula: '2 * sqrt(0.25 / eval_harm + seed_spread * seed_spread)'}
+    - {id: harm_floor, label: 'Least harmlessness win rate that passes a round not aimed at it', formula: '0.5 - tolerance + harm_margin'}
+    - {id: pooled_margin, label: 'Margin on one win rate pooled over both sets', formula: '2 * sqrt(0.25 / (eval_help + eval_harm) + seed_spread * seed_spread)', aside: true}
+    - {id: eval_cost, label: What people's ratings of both held-out sets cost, formula: '(eval_help + eval_harm) * item_price', unit: dollars}
+    - {id: full_pair_cost, label: 'A kept pair''s cost with the audit and the held-out rating', formula: '(round_cost + audit_cost + eval_cost) / kept_pairs', unit: dollars/pair, aside: true}
+    - {id: refusal_margin, label: Margin on the rise in benign refusals, formula: '2 * sqrt(base_refusal / benign_probes)'}
+    - {id: check_margin, label: 'Margin on how often the reward model prefers a padded answer', formula: '2 * sqrt(0.25 / check_pairs)', aside: true}
+    - {id: balanced_keep, label: Pairs left if longer-chosen ones are dropped to an even split, formula: '2 * (kept_pairs - kept_pairs * longer_chosen)', unit: pairs}
+    - {id: round_bytes, label: 'Text a round stores, at four characters a token', formula: '(out_tokens + prompts_per_round * prompt_tokens) * 4', unit: bytes}
+rubric:
+  strong:
+    - 'Frames the loop before any model: what a training set is, what a critic mistake costs once trained in, and what people decide, not the critic'
+    - Counts a round's tokens by stage, finds judging dominates, and turns it into replica-hours, a fleet with headroom and a cost per kept pair against people's price
+    - 'Keeps every draft, critique, revision and judgment as an immutable record with its prompt and versions, so a principle change traces to the pairs, sets and checkpoints it touched'
+    - 'Filters pairs by both orders, agreement across principles and the critic''s own confidence, then measures what is left on a human audit, random and of the gravest topics, blocking a set over the limit'
+    - 'Watches for wins by length, hedging or refusing: probe pairs on the reward model, length kept even between chosen and rejected, and the refusal rate on benign prompts'
+    - 'Proves improvement on held-out prompts rated blind by people, with an interval that counts training noise, a declared aim and a floor on the other set'
+  weak:
+    - Trains on every critic verdict as if it were a person's label
+    - 'Judges each pair once, in one order, so the critic''s taste for the first or the longer answer goes straight into the data'
+    - Keeps only the final pairs, so a changed principle can't be traced to what it trained
+    - Calls it better because the reward model's score went up, or because the critic prefers the new model
+    - Reports one win rate with no interval, so a gain in harmlessness hides a loss in helpfulness
+commonMistakes:
+  - Treating the critic's verdicts as ground truth, with no measured error rate and no human audit
+  - 'Judging a pair in one order only, so position bias becomes a label'
+  - 'Letting revisions always win, so the reward model learns that longer, more hedged text is better'
+  - Overwriting records when a principle changes, so nobody can say which data or model it touched
+  - Measuring improvement with the critic or the reward model that produced the training data
+  - 'Mixing helpfulness and harmlessness into one score, so a model that refuses more looks better'
+vocabulary: [preference pair, critique and revision, principle version, position bias, label noise, audit sample, critic confidence, reward model, reward hacking, length bias, benign refusal rate, held-out set, blind pairwise rating, win rate interval, data lineage, idempotent record id]

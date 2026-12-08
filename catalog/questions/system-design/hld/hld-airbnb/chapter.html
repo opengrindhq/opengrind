@@ -1,0 +1,226 @@
+<section step="1">
+<p>A rental marketplace looks like a search page and a booking button. Two things make it hard. A night of a home is one of a kind, so two guests who both see it free cannot both have it, and a host who blocks the same dates from a phone joins the same race. And search is a different load from booking: a guest looks at hundreds of homes for each stay they book, always by place and dates. A weak answer puts one database behind everything and checks dates in a query. A strong one keeps the thing that decides a night apart from the thing that finds one. It can say how a night is taken, how a hold ends when every worker is down, and how stale a search result may be. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many homes and bookings are there?</p><p><b>Interviewer:</b> About {{listings}} homes, and about {{bookings_per_day}}, of {{nights_per_booking}} each on average.</p></div>
+<div class="talk"><p><b>You:</b> How much do guests search?</p><p><b>Interviewer:</b> About {{searches_per_booking}} for each booking made, always by place and dates.</p></div>
+<div class="talk"><p><b>You:</b> How far ahead can a guest book, and does the host approve each stay?</p><p><b>Interviewer:</b> {{calendar_days}} ahead. It is instant book: the guest holds the nights, pays, and the stay is confirmed.</p></div>
+<div class="talk"><p><b>You:</b> Can hosts block dates, or keep a calendar on another site?</p><p><b>Interviewer:</b> Both. A calendar kept elsewhere is pulled about every {{sync_interval_s}}.</p></div>
+<div class="talk"><p><b>You:</b> What may a search show that is out of date?</p><p><b>Interviewer:</b> A result may be a few seconds behind. A booking never may.</p></div>
+<div class="talk"><p><b>You:</b> What follows a stay?</p><p><b>Interviewer:</b> The host is paid after check-in, and both sides can write a review for about two weeks.</p></div>
+
+<h3>What we will build</h3>
+<p>A marketplace where hosts list homes and guests book them. It must do five things:</p>
+<ul>
+<li>Let a host list a home, set prices and edit its calendar, including blocking dates.</li>
+<li>Let a guest search by place and dates and see homes that are free for the whole stay.</li>
+<li>Hold the nights a guest picks for a few minutes, take payment through the payment system, and confirm the stay.</li>
+<li>Pay the host after check-in, then open reviews.</li>
+<li>Keep the calendar right when hosts and guests edit it at once.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never twice.</b> A night of a home is sold once at most, whatever fails or retries.</li>
+<li><b>Host and guest cannot both win.</b> A block and a booking never overlap.</li>
+<li><b>Holds end on time.</b> A night nobody pays for comes back, even if a worker has died.</li>
+<li><b>No charge without the nights.</b> Money is taken only for nights that are sold.</li>
+<li><b>Fast search.</b> Search may lag a few seconds, but it never makes a guest wait on the booking store.</li>
+</ul>
+<p>We leave out ranking and pricing models, messaging, photos, maps, disputes and refunds, taxes, and trips over several cities.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Booking is small: {{book_qps}} on average and {{peak_book_qps}} at peak, which one database takes without noticing. Search is not small: {{peak_search_qps}} at peak, a few hundred times the bookings. {{fig:load}} draws these to scale. The third bar is what happens if search reads the store: each search checks about {{area_listings}} homes for a stay of {{nights_per_booking}} each, and the store would read {{naive_reads}}. That is not a load to size for. It is a sign that date search must be answered somewhere else.</p>
+<figure data-figure="load"></figure>
+<p>Storage is not the hard part. One row for each night of each home is {{night_rows}}, which come to {{night_bytes}}. Tickets written in a year come to {{ticket_rows_year}}, or {{ticket_bytes_year}}. Held at {{target_util}} full, the night rows and a year of tickets take {{shards}} by listing id, and older tickets move to cheaper storage. Every night of one home lives in one database. The search index with a free-night bit for each night is {{index_bytes}}, which we plan to fit in the memory of one search node, so every node holds all of it.</p>
+
+<h3>The API</h3>
+<p>Five calls do the work. Search is a read of an index. The others change the calendar.</p>
+<pre><code>GET /v1/search?place=&amp;checkIn=&amp;checkOut=&amp;page=
+  returns: a page of listings free for every night of the stay</code></pre>
+<pre><code>POST /v1/listings/:id/holds
+  body:    checkIn, checkOut, idempotencyKey
+  returns: orderId and heldUntil, or taken</code></pre>
+<p class="note">A hold is all the nights asked for or none. The key makes a retry find the same order.</p>
+<pre><code>POST /v1/orders/:id/pay
+  body:    the payment system token for the card
+  returns: paying, then confirmed or released</code></pre>
+<pre><code>GET /v1/orders/:id
+  returns: held, paying, confirmed or released, and the tickets</code></pre>
+<pre><code>POST /v1/listings/:id/blocks
+  body:    first and last night
+  returns: blocked, or the nights guests already hold</code></pre>
+<p class="note">The order id is also the key the payment system uses, so a retried payment is one payment.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>listings</code> is the home itself, and search reads a copy of it. <code>nights</code> has one row for each night of each home, written when the home is listed, and its <code>state</code> and <code>held_until</code> are the whole truth about a night. A daily job adds the newest night for every home, so each always has {{calendar_days}} ahead, and moves nights already stayed to cheaper storage. A night with no row yet cannot be taken, since a hold that changes fewer rows than it asked for is refused. An <code>orders</code> row is born as a hold and becomes tickets when it is paid for. <code>tickets</code> is unique on the home and the night, a second guard that the first deep dive explains. Everything about one home sits in one database, so one transaction can change its nights, an order and a ticket together.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the app. Every hold and payment goes to the booking service, which keeps nothing itself and decides nothing about a night on its own. It asks the calendar store, which holds every night, to take or sell nights in one transaction. Date search goes to the search service, which reads only its index and never the calendar store. Every committed change to a night is written to an outbox table in the same transaction, and a relay copies it onto a queue that feeds the index. Hosts edit through the listing service, which uses the same take as a guest. Calendars kept on other sites come in through calendar sync. A hold sweeper tidies holds whose time has passed. Payments is our payment service, used as it is. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Searching by place and dates</h3>
+<p>This is the path that carries the traffic, {{peak_search_qps}} at peak. {{fig:search-flow}} walks it. Notice that the calendar store never appears. The index holds each home with a bit for each night, so checking that every night of a stay is free is a few word comparisons in memory.</p>
+<figure data-figure="search-flow"></figure>
+
+<h3>Holding nights and paying</h3>
+<p>{{fig:book-flow}} is the path every guest takes. Look at the order of the money: step 7 only holds it on the card, and it is taken in step 12, after step 9 has sold the nights, so it is never taken for a stay that was lost. The framed step runs instead of steps 11 to 13, only when the sale found the nights gone. The payment system makes each of its calls safe to retry with the order id as the key; its design is its own question, and we use it as it is.</p>
+<figure data-figure="book-flow"></figure>
+
+<h3>A host blocks some dates</h3>
+<p>{{fig:block-flow}} shows why host edits are not a separate path. A block takes the same rows a guest hold takes, in the same all-or-nothing way, so the two cannot overlap.</p>
+<figure data-figure="block-flow"></figure>
+
+<h3>Paying the host</h3>
+<p>{{fig:payout-flow}} runs after the stay. A worker finds confirmed orders past check-in and pays the host with the order id as the key, so a retry after a lost reply pays once. Reviews open only once the last night has passed, and live in a store of their own. About {{reviews_per_day}} are written, so reviews are a small write load next to search.</p>
+<figure data-figure="payout-flow"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Never selling a night twice, including to a host who blocks it. Search that is fast and a few seconds stale at worst. And the gap between a hold and its payment, where holds must also end by themselves.</p>
+
+<h3>Never selling a night twice</h3>
+<p>The danger is a check followed by an act. The service reads the dates, sees them free, and writes the booking. Another guest does the same in between, and both are told they have the stay. A host who blocks the dates in that gap is a third writer. {{fig:race}} shows two guests whose dates overlap by one night asking at the same moment. The question is what is stored, so that one statement can decide it.</p>
+<figure data-figure="race"></figure>
+
+<h4>Option 1: check, then write</h4>
+<p>Read the dates, and if they are free, write the booking. Two requests can both read free before either writes, so both win. Wrapping it in a lock key in a shared cache narrows the gap, but the cache is not where the night is decided: a failover can lose the lock while the first guest is still paying.</p>
+<h4>Option 2: a row for each home, with its booked ranges</h4>
+<p>Keep one document for each home with a list of booked date ranges, and decide overlaps in the service. It reads naturally, but every booking and every host edit rewrites the same document, so the writers queue or overwrite one another. The service holds the lock for a round trip, and a slow service stalls everyone behind it.</p>
+<h4>Option 3: one row for each night, taken in one statement</h4>
+<p>Keep a row for each night, as in the schema. A hold is one statement that changes every night of the stay from free to held for this order, and only the nights that are free, or held with a time already past. The database runs it under each row's lock. The second guest's statement waits for the first one's locks, checks its condition against the committed rows, finds one night held, and changes nothing. The service compares the rows changed with the nights asked for, and rolls the transaction back if one is short, so a hold is all the nights or none. Rows are always locked in date order, so two stays that overlap cannot each wait for the other.</p>
+<p>A host block is the same statement ending in blocked, so a host cannot block a night a guest holds, and a guest cannot take a night a host blocked. A second guard sits behind it: <code>tickets</code> is unique on the home and the night, and a sale writes its tickets in the same transaction that sells the nights. A bug in the state rules still cannot produce two tickets for one night. A retried hold carries its idempotency key, and the order row is unique on it, so a lost reply finds the same order and not a second one.</p>
+<p>{{fig:take-options}} compares them.</p>
+<figure id="take-options"><table class="compare">
+<thead><tr><th>Check, then write</th><th>A lock key in a cache</th><th>A document of ranges</th><th class="picked">A row for each night, one statement<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Easy to write</li></ul></td><td><ul><li>Fast</li><li>Expiry built in</li></ul></td><td><ul><li>One read shows a home</li></ul></td><td class="picked"><ul><li>Check and change are one step</li><li>Host and guest take the same rows</li><li>All or nothing for a stay</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Two guests can both win</li></ul></td><td><ul><li>A failover can lose a lock</li></ul></td><td><ul><li>Every writer rewrites one document</li><li>The decision is made in the service</li></ul></td><td class="picked"><ul><li>Many small rows to keep</li><li>A loser still costs a statement</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to take the nights of a stay</figcaption></figure>
+<p><b>We choose a row for each night, taken in one statement</b>, because the database that stores the night is then the only thing that decides it, and there is no moment when two writers can both be told yes. Each statement holds its locks for a millisecond or two. At {{peak_book_qps}} at peak, spread over {{shards}}, the store is nowhere near its limit.</p>
+<div class="talk"><p><b>Interviewer:</b> It is a holiday weekend and everyone wants the same city. What happens?</p><p><b>You:</b> {{fig:holiday}} puts numbers on it: {{event_guests}} chasing {{event_listings}}, about {{guests_per_listing}} wanting each home. Most guests will lose a race, and each loser costs a short statement that changes nothing. That is cheap for the store at these rates. The guest's cost is what matters, so a loser is told at once and sent back to search, and the index must catch up quickly, which the next deep dive covers.</p></div>
+<figure data-figure="holiday"></figure>
+<p>Calendars kept on other sites are the weak point, because a night can be booked there while we think it is free. {{fig:sync}} shows the case. Calendar sync pulls each synced calendar every {{sync_interval_s}}, about {{sync_fetches}} in all, and blocks each night of an outside booking with the same rule, but night by night rather than all or nothing, so one clashing night does not leave the rest of that outside stay open for sale here. Pulling the same outside booking again changes nothing, since nights already blocked for it are left as they are, and a night blocked for an outside booking that has gone from the pulled calendar is freed. A night already held or sold here is a clash, not a failure: it is flagged and the host and guest are told, since only a person can decide which booking stands.</p>
+<figure data-figure="sync"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The calendar store's primary fails.</b> A copy takes over. If copies lag, a hold the guest was told about can vanish, so every transaction waits for one replica to confirm before the guest is answered. That costs a millisecond or two, and no sold night is lost.</li>
+<li><b>A synced calendar is stale.</b> A night can be sold on both sites for up to {{sync_interval_s}}. The next pull finds it and flags it. This is a gap we choose to accept and repair, not one we remove.</li>
+<li><b>A host edits the price of a held night.</b> The order keeps the price it was held at, and an edit changes only free nights.</li>
+</ul>
+<p>{{fig:failover}} shows the first of these: the guest is told about a hold only once a copy has it, so the copy that takes over can still sell it.</p>
+<figure data-figure="failover"></figure>
+
+<h3>Fast search with dates</h3>
+<p>A search names a place and a range of dates, and wants homes free for every night. {{fig:search-reads}} compares the cost of answering it by reading the store. Reading the whole area is {{naive_reads}}. Even rechecking only the page shown, {{page_check_rows}} for each search, is {{recheck_reads}}, which is still far above the store's booking load, for reads that decide nothing.</p>
+<figure data-figure="search-reads"></figure>
+
+<h4>Option 1: read every home's nights from the store</h4>
+<p>Filter homes by area, then read their night rows. It is always exact, and it makes the store the search engine, so the booking store has to be sized for search, which is hundreds of times its booking load.</p>
+<h4>Option 2: a search index with a free-night bit for each home</h4>
+<p>The index holds each listing with a bit for each night, {{bitmap_bytes}} a home. Checking a stay is a comparison of the bits for its nights, and the index filters by area first. The whole index is {{index_bytes}}, so every node holds all of it, and the work is spread by adding copies. For {{peak_search_qps}} at half load with one spare, that is {{search_replicas}} in all. The store never sees a search.</p>
+<h4>Option 3: search the index, recheck the page in the store</h4>
+<p>Search the index, then confirm each shown home against the store. It narrows the staleness but not the cost, as the figure shows, and it still cannot be exact, since the night can go between the recheck and the hold. The hold is the real check anyway.</p>
+<p>{{fig:feed}} shows how the index stays current. A change to a night is written to an outbox table in the same transaction as the change, so a change is never lost between the two, and a relay copies the outbox onto the queue, keyed by listing so one home's changes stay in order. The relay can send a change twice if it dies after sending and before marking it sent, which the version below makes harmless. The index reads the queue and updates the bits. The queue keeps its entries for a few days, and every copy of the index records the queue position it has applied, so a lost node is rebuilt from a snapshot of a healthy copy and then replays only what came after. The index is never a source of truth.</p>
+<figure data-figure="feed"></figure>
+<figure id="search-options"><table class="compare">
+<thead><tr><th>Read every home from the store</th><th class="picked">An index with free-night bits<span>chosen</span></th><th>Index, then recheck the page</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always exact</li><li>Nothing extra to run</li></ul></td><td class="picked"><ul><li>The store never sees a search</li><li>Scales by adding copies</li></ul></td><td><ul><li>Fewer wrong pages</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The store is sized for search</li><li>Fails first at peak</li></ul></td><td class="picked"><ul><li>A page can be a few seconds old</li><li>An index to feed and rebuild</li></ul></td><td><ul><li>Still reads the store for every page</li><li>Still not exact</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to check dates in a search</figcaption></figure>
+<p>{{fig:search-options}} compares them. <b>We choose the index with free-night bits</b>, fed from the changes, with the store deciding only at hold time. The interviewer said a search may lag and a booking may not, and this puts the line exactly there.</p>
+<p>How stale is it? Bookings and host blocks change about {{peak_changes_s}} at peak. Within one lag of {{index_lag_s}}, that is {{stale_nights}} changed, out of {{night_rows}}. {{fig:stale}} shows what the unlucky guest sees: the hold changes nothing, and they are sent back to search at once with no error page. Staleness costs a retry, never a wrong booking.</p>
+<figure data-figure="stale"></figure>
+<div class="talk"><p><b>Interviewer:</b> The index lost a node and came back empty. What do guests see?</p><p><b>You:</b> Search is served by the other copies, since every node holds all of it. The new node loads a snapshot from a healthy copy, with the queue position it was taken at, replays the changes after that position, and takes traffic when it has caught up. Until then it would show homes as free that are not, so it stays out of rotation.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The queue falls behind.</b> Search shows nights free that are gone, and more guests lose holds. Nothing is sold wrongly. Watch the age of the newest change the index has applied.</li>
+<li><b>An update is delivered twice or out of order.</b> Changes are keyed by listing, so one home's changes reach the index in order. Each carries a version that the store raises for the home in the same transaction (the <code>version</code> column of <code>listings</code>), and the index keeps the highest version it has applied for each home, so a repeat or an old one changes nothing. That is one number a home, small next to {{index_bytes}}; one for each night would be {{night_rows}} numbers, more than the index itself.</li>
+<li><b>The index is the only copy of a bit.</b> It is not: the store holds every night, and a rebuild from the store repairs any drift.</li>
+</ul>
+
+<h3>Paying between the hold and the sale</h3>
+<p>A hold has a time, and payment takes its own. {{fig:lifecycle}} shows the life of one night. The hold's end is written into the row and is part of the rule: a held night whose <code>held_until</code> has passed counts as free in the statement that takes nights. So a hold ends on its second, by the database clock, with no worker involved, and the clocks of the many booking servers do not matter. The sweeper still runs every few seconds to mark lapsed rows free, release orders and send the change out, so search sees the nights come back. If the sweeper stops, nights can still be taken; only search is behind.</p>
+<figure data-figure="lifecycle"></figure>
+<p>{{fig:lapse}} walks a hold nobody pays for while the sweeper is down. A second guest takes the nights the moment the first hold's time has passed, and the sweeper, when it comes back, only marks the old order released.</p>
+<figure data-figure="lapse"></figure>
+<p>The hard moment is a guest who presses pay near the end of the hold. {{fig:late-pay}} lays out such a case. The approval can arrive after the hold has run out, when another guest may hold the nights.</p>
+<figure data-figure="late-pay"></figure>
+
+<h4>Option 1: take the money, then sell</h4>
+<p>The money is certain before the sale. But when the nights are gone, the guest sees a charge and a refund, and at {{holds_per_day}} that is a steady stream of refunds.</p>
+<h4>Option 2: sell on the hold, take in full at once</h4>
+<p>One call to the payment system. A late approval then charges a guest for a stay sold to someone else, which is the case in the figure.</p>
+<h4>Option 3: turn the hold to paying, hold the money, sell, then take it</h4>
+<p>Pressing pay turns the hold to paying, in one statement that works only while the hold is still live, and moves its end to {{pay_grace_s}} from now. A paying night cannot be taken by anyone, and the sweeper leaves it alone until then. The payment system answers within {{auth_timeout_s}} or says pending, so the paying time is {{grace_over_timeout}} its longest answer, with room for a retry and a status check. When the money is held on the card, the sale runs as one transaction: the nights go from paying to sold only if they are still this order, the tickets are written, the order is confirmed, and a command to take the money is written with it. If the sale changes fewer rows than the order has nights, it rolls back and the held money is released. If the card is declined, the nights go back to held until the hold's first end.</p>
+<p>{{fig:pay-options}} compares them.</p>
+<figure id="pay-options"><table class="compare">
+<thead><tr><th>Take the money, then sell</th><th>Sell on the hold, take at once</th><th class="picked">Paying, hold the money, sell, then take<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Money is certain before the sale</li></ul></td><td><ul><li>One call to the payment system</li></ul></td><td class="picked"><ul><li>Money is taken only for sold nights</li><li>A late approval loses nothing</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A refund whenever the nights are gone</li></ul></td><td><ul><li>A late approval charges for nights sold to someone else</li></ul></td><td class="picked"><ul><li>Three calls instead of one</li><li>Nights kept a little longer while paying</li></ul></td></tr>
+</tbody></table><figcaption>Three orders for paying and selling</figcaption></figure>
+<p><b>We choose paying, hold the money, sell, then take</b>, because the only step that takes money is written by the sale itself, so no failure or timing can take money for nights that were not sold. The cost is a few seconds more of each stay being kept, and two calls the payment system already offers. How much does a hold keep out of sale? With {{holds_open}} open at any moment, {{held_nights}} are held, a tiny share of {{night_rows}}, so even a long hold costs little. A shorter hold would only fail guests who are still typing a card.</p>
+<div class="talk"><p><b>Interviewer:</b> The booking service dies just after the approval, before the sale. What happens to the guest?</p><p><b>You:</b> The money is held and the nights are paying. A small job looks every few seconds for paying orders whose time has run out, and asks the payment system about each by its order id. If it was approved and the nights are still this order, it runs the sale. Otherwise it cancels the payment by order id and frees the nights. Cancelling by the key matters: a payment still pending can be approved a second later, and the payment system then voids it. Until then the guest page says it is still confirming, and that nothing will be taken if the stay is lost.</p></div>
+<p>{{fig:recover}} draws that answer. The framed steps are also what happens when the payment system is down: nothing comes back approved, so the money is cancelled by its key and the nights go back on sale.</p>
+<figure data-figure="recover"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Taking the money fails after the sale.</b> Held money stays held for days, so the command retries. If it still fails, the order goes to a person, and the stay stays sold.</li>
+<li><b>The payment system is down.</b> Holds turn to paying and wait, then lapse after {{pay_grace_s}}. Guests see a clear failure and nothing is taken.</li>
+<li><b>The database clock jumps.</b> Holds end early or late by the jump. Keep it synchronised, and refuse to start if it has drifted far.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The search index, as searches grow</td><td>Latency rising, nodes above half load</td><td>Add copies, since each holds the whole index</td></tr>
+<tr><td>The change queue, when it falls behind</td><td>Age of the newest applied change climbing, more holds that find nights gone</td><td>Add consumers; shed load from the index until it catches up</td></tr>
+<tr><td>The calendar databases, as tickets and stayed nights pile up</td><td>Disk use above half, hold latency rising</td><td>Split by listing id onto more databases; move past stays to cheaper storage</td></tr>
+<tr><td>Synced outside calendars</td><td>Clashes found at each pull</td><td>Pull hot homes more often, and flag clashes to the host</td></tr>
+<tr><td>Payments in a busy weekend</td><td>Pending answers rising, paying holds lapsing</td><td>Ask the payment team for room before the weekend</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A row for each night.</b> Hosts and guests cannot overlap, at the cost of many small rows and a statement for each stay.</li>
+<li><b>Search from an index.</b> The store is never loaded by search, and a result can be a few seconds old.</li>
+<li><b>Money held, then taken after the sale.</b> No charge without the nights, at the cost of two extra calls and a few seconds more for each stay.</li>
+<li><b>Outside calendars repaired, not prevented.</b> A night can be sold twice for up to a pull interval, and a person settles the clash.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Holds per second, and the share of holds that change nothing.</li>
+<li>The age of the newest change the index has applied.</li>
+<li>The age of the oldest lapsed hold the sweeper has not reached.</li>
+<li>Paying orders, and how many lapse before an answer.</li>
+<li>Clashes found when synced calendars are pulled.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Ranking and personal prices, using the same index.</li>
+<li>Refunds and disputes, through the same payment system.</li>
+<li>A faster path for outside calendars, such as pushed changes.</li>
+<li>Trips over several cities, held as one order.</li>
+</ul>
+</section>

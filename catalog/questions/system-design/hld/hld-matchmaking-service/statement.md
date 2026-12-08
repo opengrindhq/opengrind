@@ -1,0 +1,3 @@
+Design a service that groups players into matches. A player asks to join a queue for a game mode, and the system places them with others of similar skill and region so they can start playing together. Players can also leave the queue before a match is found.
+
+Tens of thousands of players may be waiting at peak hours, and every player expects a quick answer, whether that is a match, a cancellation, or a timeout. Walk me through how players enter and leave the queue, how compatible players are found and grouped, how each player is told the outcome, and how waiting requests are expired so nobody is stuck in the queue forever.

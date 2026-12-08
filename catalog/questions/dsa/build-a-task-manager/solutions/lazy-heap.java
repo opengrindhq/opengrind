@@ -1,0 +1,40 @@
+class TaskManager {
+    private final Map<Integer, Integer> owner = new HashMap<>();    // task id -> user id
+    private final Map<Integer, Integer> current = new HashMap<>();  // task id -> current priority
+    // {priority, task id}, highest first; an entry is stale unless it matches current.get(task id)
+    private final PriorityQueue<int[]> heap = new PriorityQueue<>((a, b) ->
+        a[0] != b[0] ? Integer.compare(b[0], a[0]) : Integer.compare(b[1], a[1]));
+
+    public TaskManager(int[][] tasks) {
+        for (int[] t : tasks) add(t[0], t[1], t[2]);
+    }
+
+    public void add(int userId, int taskId, int priority) {
+        owner.put(taskId, userId);
+        current.put(taskId, priority);
+        heap.offer(new int[]{priority, taskId});
+    }
+
+    public void edit(int taskId, int newPriority) {
+        current.put(taskId, newPriority);
+        heap.offer(new int[]{newPriority, taskId});
+    }
+
+    public void rmv(int taskId) {
+        owner.remove(taskId);
+        current.remove(taskId);
+    }
+
+    public int execTop() {
+        while (!heap.isEmpty()) {
+            int[] top = heap.poll();
+            Integer now = current.get(top[1]);
+            if (now != null && now == top[0]) {
+                int userId = owner.remove(top[1]);
+                current.remove(top[1]);
+                return userId;
+            }
+        }
+        return -1;
+    }
+}

@@ -1,0 +1,3 @@
+Build a system that writes study material tailored to each learner on an education platform. Given a topic, a learner's level, and what they have struggled with, it produces explanations and practice questions that fit them. Teachers and students depend on the output being accurate and age-appropriate.
+
+Thousands of learners request content at the same time, and every piece must be checked before it reaches a student. Cover how the system grounds its output in approved course sources, how it adapts content to each learner's profile without drifting from the curriculum, how you would evaluate correctness and quality, and how you would keep costs and response times under control at scale.

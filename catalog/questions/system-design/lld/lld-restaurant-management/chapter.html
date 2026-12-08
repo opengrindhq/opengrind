@@ -1,0 +1,264 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A restaurant's front of house looks like three small problems side by side: seating, booking and the kitchen. The marks go to the person who sees that two rules run through all of them. One table holds one party, and one order is sent once. Then they put each rule in exactly one place.</p>
+<p formats="classic">The prompt is only "Design the front of house for a restaurant." None of what follows is on the table until you ask. Ask about the rules that decide who may sit where and what may be sent, and leave menus and prices for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are tables named, and what makes a table valid?</p><p><b>Interviewer:</b> A unique, non-empty name and at least 1 seat. Otherwise nothing is added. Tables keep the order they were added in.</p></div>
+<div class="talk"><p><b>You:</b> Which table does a party get?</p><p><b>Interviewer:</b> The smallest free table that is big enough. On a tie, the one that was added first.</p></div>
+<div class="talk"><p><b>You:</b> Can a party be seated twice, and can two parties share a table?</p><p><b>Interviewer:</b> No to both. A second seat for a seated party is turned away, and a table is taken until its party leaves.</p></div>
+<div class="talk"><p><b>You:</b> How long does a walk-in stay, and how do bookings affect them?</p><p><b>Interviewer:</b> Ninety minutes. A walk-in may not take a table whose booking starts before the walk-in's 90 minutes are over. Touching ends are fine.</p></div>
+<div class="talk"><p><b>You:</b> Who gets a table that has just been freed?</p><p><b>Interviewer:</b> The first in line who fits that table. Bigger parties ahead of them keep their place. One table, one party.</p></div>
+<div class="talk"><p><b>You:</b> What if a waiter sends the same order twice?</p><p><b>Interviewer:</b> The second send does nothing. A key works once for the whole restaurant, whatever comes with it, and stays used after the party leaves.</p></div>
+<div class="talk"><p><b>You:</b> When is an order refused, and is its key used up?</p><p><b>Interviewer:</b> If the table is not seated, the key is empty or already used, there are no items, or some item is not on the menu. Nothing is sent and the key stays free.</p></div>
+<p>Three of those answers carry more weight than they seem to. "Smallest that fits, first added on a tie" is a rule about order, and it decides how the tables are stored. "Ninety minutes, touching ends are fine" is a rule about overlap, and every later stage leans on it. "A key works once for the whole restaurant" says the kitchen must remember keys by itself, not leave them with a table or a party.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Add tables, seat a walk-in at the smallest free table that fits, and free it when the party leaves.</li>
+<li>Book a table for a time range, and keep walk-ins out of the way of a booking.</li>
+<li>Queue parties that find no table, and give a freed table to the first one that fits.</li>
+<li>Put dishes on a menu with a station each, and send orders to the stations once only, as one ticket for each station.</li>
+</ul>
+<p class="note">Left out, and said out loud: bills and payment, prices, which waiter serves which table, how long a dish takes to cook, phone numbers for bookings, and removing or resizing tables. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: table, party, guest, waiter, reservation, waitlist, order, item, ticket, station, menu, kitchen. Then drop every noun that has no behaviour of its own. A party is a name and a size, so it stays two values passed into a call. A waiter is only the caller. An order is a key and a list of items, and a ticket is one line of text that nothing reads back in parts. A station is a name. What is left is the tables and who sits at them, the bookings, the line, the kitchen, and the rule that chooses a table, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Restaurant</b></td><td>A floor, a host and a kitchen</td><td>Passes each call along, and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Floor</b></td><td>The tables in the order they were added, and which party sits at which</td><td>Adds tables, seats and frees a party, lists the free tables</td><td>Choose a table, or know about bookings and lines</td></tr>
+<tr><td><b>Table</b></td><td>Its name, its seats and the party that sits there</td><td>Carries those three facts</td><td>Seat anyone itself</td></tr>
+<tr><td><b>Host</b></td><td>The book of reservations, the waitlist and the rule for choosing a table</td><td>Seats, frees, books and queues parties, and serves the line when a table is freed</td><td>Know about menus or orders</td></tr>
+<tr><td><b>TablePicker</b></td><td>Nothing</td><td>The shape of a rule that chooses a table from a list</td><td>Change any table</td></tr>
+<tr><td><b>SmallestTable</b></td><td>Nothing</td><td>Returns the table with the fewest seats that is big enough, the first listed on a tie</td><td>Know about times, bookings or the line</td></tr>
+<tr><td><b>ReservationBook</b></td><td>The open reservations, one for each party</td><td>Says whether a table is booked for a time range</td><td>Choose a table</td></tr>
+<tr><td><b>Reservation</b></td><td>The party, size, table and time range of one booking</td><td>Records one booking</td><td>Check itself against the clock</td></tr>
+<tr><td><b>Waitlist</b></td><td>The waiting parties, first in line first</td><td>Adds a party, removes one, finds the first that fits some seats</td><td>Seat anyone</td></tr>
+<tr><td><b>Waiting</b></td><td>A party name and its size</td><td>Records one place in line</td><td>Know its own place</td></tr>
+<tr><td><b>Kitchen</b></td><td>The menu, the keys already used and one queue of tickets for each station</td><td>Takes an order once, groups its items by station and hands out tickets</td><td>Decide who sits where. It only asks the floor whether someone sits at a table.</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The floor is the only class that says who sits where. The host decides, the kitchen asks, and neither keeps a second copy of the answer.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Restaurant</code> owns a <code>Floor</code>, a <code>Host</code> and a <code>Kitchen</code>. The host owns the book, the line and the rule for choosing a table. The floor owns the tables. What each later stage added is drawn in colour, so you can see how little each one touched the stage before it.</p>
+<figure data-figure="classes"></figure>
+<p>Three lines carry the design. The first is the pair of hollow diamonds from <code>Host</code> and <code>Kitchen</code> to <code>Floor</code>. Both are handed the floor and neither makes one, so there is one set of tables and one answer to "who sits here?". The second is the line from <code>Host</code> to <code>TablePicker</code>. The host owns the rule behind an interface, so a new way of choosing a table is a new class and the host's way in does not change. The third is the line from <code>Reservation</code> to <code>Table</code>: a booking points at a real table, not at a size, so a clash is a comparison of two times on one table.</p>
+<p>One agreement is kept by hand. <code>Table.party</code> is a plain field, and Java does not stop another class writing it. The agreement is that only the floor does, through <code>occupy</code> and <code>vacate</code>, which also keep the map from party to table in step. The floor keeps two views of one fact, and one class keeps them both.</p>
+<p>In Python there is no <code>TablePicker</code> class. <code>SmallestTable</code> has a <code>pick</code> method, and that is enough for the host to call it. Python also keeps <code>Reservation</code> and <code>Waiting</code> as small dataclasses beside the book and the line, in one file. Java gives each its own file. Three methods of the thin class (<code>cancel</code>, <code>waiting</code> and <code>giveUp</code>) are left off the picture to keep it readable. They only pass a call along.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:arrival}} follows <code>seat("A", 3, 0)</code> when three tables are free. Watch who does what. The host turns away the cases it can see at once, then asks the floor for every table and keeps only the open ones: nobody sits there, and no booking clashes with the next 90 minutes. The rule for choosing sees only that short list. It never reads a booking or a clock, and it marks nothing taken. The host asks the floor to do that last.</p>
+<figure data-figure="arrival"></figure>
+<p>If the party name is empty, the size is below 1, or the party is already seated, booked or waiting, the host returns nothing before it looks at a table. If the rule finds no table, the host returns nothing too, and no table has changed. Either way <code>Restaurant</code> turns that nothing into the empty string, which is why no method throws.</p>
+<p><b>Leaving</b> is where the line comes in. The floor frees the party's table. If no booking clashes with the next 90 minutes from that time, the host asks the waitlist for the first party whose size fits the table's seats, takes it off the line and seats it there. Only that one table is looked at. <code>leave</code> still returns the name of the table that was freed, whether or not someone new sat down.</p>
+<p><b>An order</b> never touches the host. {{fig:order}} shows the kitchen asking the floor one question, whether anyone sits at the table, and then doing the rest by itself. It checks the key and the items, groups the dishes by station, remembers the key and adds one ticket to each station. The key is remembered only after every check has passed, so a refused order leaves it free.</p>
+<figure data-figure="order"></figure>
+<p>A party has a short life, and {{fig:party}} and {{fig:walk-in}} draw all of it, one for a party that books and one for a party that walks in. A party is not here, booked, waiting or seated, and every call has an answer in every state, and the notes say what a refused call leaves alone. Drawing it early answers "what if a booked party just walks in?" before the interviewer asks: it is turned away, and has to use its booking or cancel it.</p>
+<figure data-figure="party"></figure>
+<figure data-figure="walk-in"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>TablePicker</code>, with <code>SmallestTable</code></td><td>A new rule for choosing a table is a new class. Seating, booking and the line all use the same rule and don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>Restaurant</code></td><td>Callers see fifteen methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">An idempotency key</td><td>The keys kept in <code>Kitchen</code></td><td>A resend does nothing, so a waiter or a network can retry without cooking a dish twice</td></tr>
+<tr><td class="good">A queue for each station</td><td>The tickets in <code>Kitchen</code></td><td>Each station takes its work oldest first, and never sees another station's dishes</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh restaurant for each case.</td></tr>
+<tr><td class="bad">A Party class</td><td>Left out</td><td>Nothing. A name and a size are two values, and no rule belongs to a party.</td></tr>
+<tr><td class="bad">Subclasses of Table</td><td>Left out</td><td>Nothing yet. Two tables differ only by their seats, which is a value.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The floor alone says who sits where</td><td>The host and the kitchen both ask it, so a table can never be taken in one place and free in another</td><td>A flag on the host and another on the kitchen drift apart the first time a party leaves</td></tr>
+<tr><td class="picked">The host hands the rule only a list of open tables</td><td>The rule is short and knows nothing of times, bookings or the line. Booking uses the same rule with a different list.</td><td>Passing the time and the book into the rule makes every new rule learn how bookings work</td></tr>
+<tr><td class="picked">Tables in an insertion-ordered map, picked by one scan</td><td>Smallest that fits, first added on a tie, falls out of one pass. <code>free_tables</code> keeps the added order for free.</td><td>Sorting by seats loses the added order that ties and the free list depend on</td></tr>
+<tr><td class="picked">A booking is a time range where touching ends do not clash</td><td>Two times overlap only when each starts before the other ends, so back-to-back bookings and a walk-in leaving as a booking starts all work</td><td>Closed ranges refuse a table that is perfectly free at the minute a party leaves</td></tr>
+<tr><td class="picked">A freed table goes to the first party that fits</td><td>A party that is too big keeps its place and no table stands empty behind it</td><td>Strict first in line lets one big party hold every small table hostage</td></tr>
+<tr><td class="picked">A key is remembered only when the order is accepted</td><td>A waiter whose order was refused can fix it and send it again with the same key</td><td>Remembering the key first means a typo burns it, and the corrected order is then ignored</td></tr>
+<tr><td class="picked">Keys belong to the whole restaurant and outlive the party</td><td>A resend that arrives after the party has left, or from another table, is still a resend</td><td>Keys per table, cleared when the party leaves, send a late resend a second time</td></tr>
+<tr><td class="picked">A ticket is one line of text, grouped with an insertion-ordered map</td><td>Stations come back in the order they first appear, and items keep their order and repeats</td><td>A Ticket class with parts is worth it only once something reads the parts back</td></tr>
+<tr><td class="picked">"Nothing" inside, the empty answers only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning the empty string from the host spreads one method's answer through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask about two people seating guests at once. Picture two parties and one free table. Both calls build the list of open tables, both see the table free, and both mark it taken. Two parties now point at one table. The same race lets two resends of one order both find the key unused and both queue the same dish.</p>
+<p>The fix is to make the check and the change one step. For seating, that step spans the floor, the book and the line, because <code>leave</code> frees a table and then seats someone from the line, and <code>seat</code> reads the floor and the book together. A lock on each table is not enough, since a scan reads every table. So put one lock on the host and take it in every one of its methods, readers included. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. The rule for choosing runs inside those methods and needs no lock of its own, because it only reads the list it is given.</p>
+<p>The kitchen has its own small lock. The part that matters is the claim on the key. Adding to a set returns whether the key was new, so only one of two racing sends gets a yes. The reference checks the key early and adds it late, which is fine one call at a time. With threads, claim the key first and give it back if a later check refuses the order, so a refused order still leaves it free.</p>
+<p>The kitchen and the host share the floor, so a table can be freed between the kitchen's look and its ticket. The worst case is a ticket for a party that has just left, which the kitchen cooks anyway. If that is not acceptable, the floor's two methods that change a table can take the same lock the kitchen takes when it looks.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock on the host is right at this size. A lock for each table only comes up if the interviewer pushes on hundreds of seating desks.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   Restaurant, the class the tests call
+floor.py      Floor, Table
+host.py       Host
+booking.py    ReservationBook, Reservation, Waitlist, Waiting
+picking.py    SmallestTable
+kitchen.py    Kitchen</code></pre>
+<pre data-lang="java"><code>Restaurant.java
+Floor.java
+Table.java
+Host.java
+TablePicker.java
+SmallestTable.java
+ReservationBook.java
+Reservation.java
+Waitlist.java
+Waiting.java
+Kitchen.java</code></pre>
+<p>Java has one type for each file and the interface that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that seats two parties, books a table, puts one party in line, sends an order and prints the tickets at each station. It runs from one command, and it is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get seating passing before you make anything pretty: a floor and a rule that work beat a clever booking system that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new rule for choosing a table?" Point at the interface and the one class that implements it, and show that the host does not change.</li>
+<li>"Why is there no Party class?" Because it would have no behaviour. A name and a size are enough.</li>
+<li>"What happens to an order with one unknown dish?" Nothing is sent and the key is still free.</li>
+<li>"What if a walk-in and a booking want the same table?" The walk-in's 90 minutes are checked against the book, and touching ends are fine.</li>
+<li>"How would you test the line alone?" Make a waitlist, join a few parties and ask for the first that fits. No floor needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries checks that later stages add, such as the booking test in <code>seat</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="seating"></h4>
+<p>Keep the tables in one insertion-ordered map from name to table, and a second map from party to the table it sits at. Adding a table is one lookup and one insert. Choosing a table is one pass over the list in added order, keeping the best so far: a table is better only when it fits and has strictly fewer seats, so the first added wins a tie. {{fig:pick}} shows a party of 3 passing a table that is too small and keeping the smallest of the two that fit.</p>
+<figure data-figure="pick"></figure>
+<pre data-code="SmallestTable.pick"></pre>
+<p>Seating a party records it in both maps through one method, and leaving removes it from both, so the two views can't drift apart.</p>
+<pre data-code="Floor.occupy"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_table</code></td><td>O(1)</td><td>One lookup, then one insert</td></tr>
+<tr><td><code>seat</code></td><td>O(tables)</td><td>One lookup for the party, then one pass to build the open list and one to pick</td></tr>
+<tr><td><code>leave</code>, <code>table_of</code></td><td>O(1)</td><td>The party's table from the second map</td></tr>
+<tr><td><code>free_tables</code></td><td>O(tables)</td><td>One pass in added order</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a tie between tables that goes to the one added first, not the one that sorts first by name, a table added twice or with 0 seats, an empty party name or a size below 1, the same party seated twice, leaving twice, a party that sits again after leaving, and free tables listed in added order however they were freed. Times can pass the largest 32-bit number, so in Java keep them as a <code>long</code>.</p>
+
+<h4 data-stage="reservations"></h4>
+<p>Add <code>ReservationBook</code> beside the floor. It keeps one reservation for each party in a map, and answers one question: does any booking on this table overlap this time range? Nothing in the first stage changes except that <code>seat</code> now builds its open list with one more test, which is how you know the first stage was split well. A walk-in at time <code>at</code> is taken to stay 90 minutes, so it asks about the range from <code>at</code> up to <code>at + 90</code>. {{fig:overlap}} shows which arrival times are allowed when a table is booked from 100 to 160.</p>
+<figure data-figure="overlap"></figure>
+<pre data-code="ReservationBook.clashes"></pre>
+<p>A booking is made with the same rule for choosing a table, given a different list: every table with no clash for the range, whether or not somebody sits there now. A party that arrives is seated at its booked table if the time is from the start up to but not including the end and the table is empty. Then the booking is used up, so a later <code>cancel</code> returns false.</p>
+<pre data-code="Host.seatReserved"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>reserve</code></td><td>O(tables × bookings)</td><td>One clash scan of the book for each table, then one pass to pick</td></tr>
+<tr><td><code>cancel</code>, <code>seat_reserved</code></td><td>O(1)</td><td>The booking by party name</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> bookings that touch at their ends, an end that is not after the start, a party that already holds a booking, is seated or is waiting, a booked party that tries to walk in, a table still taken when the booked party arrives (the booking stays), the window closing at the end time, and a walk-in who takes the table that has no booking in the way.</p>
+
+<h4 data-stage="waitlist"></h4>
+<p>The line is a list of party and size, in the order they joined. Joining adds at the back and returns the place. Giving up removes one entry and the others keep their order. Nothing seats anyone when it joins. The work happens when a table is freed, and {{fig:line}} shows it: one table, scanned from the front of the line for the first party whose size fits the seats, and that party leaves the line.</p>
+<figure data-figure="line"></figure>
+<pre data-code="Host.leave"></pre>
+<p>The freed table is offered only if no booking clashes with the next 90 minutes from that time, the same rule that keeps a walk-in out of a booked table. A party too big for the table is passed over and keeps its place. <code>seat</code> itself never looks at the line.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>join_waitlist</code></td><td>O(line)</td><td>A check that the party is not already waiting, then one append</td></tr>
+<tr><td><code>give_up</code></td><td>O(line)</td><td>Find the entry, then remove it from the list</td></tr>
+<tr><td><code>leave</code> with a line</td><td>O(line)</td><td>One scan for the first party that fits</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a first party that is too big for the table (it keeps its place), a table freed under a booking that is not offered to the line, a party that joins twice, is seated or holds a booking, a party that gave up and must not be seated later, and one freed table that seats one party and no more.</p>
+
+<h4 data-stage="orders"></h4>
+<p>The kitchen keeps three things: the menu as a map from dish to station, a set of the keys already accepted, and a map from station to a list of tickets. An order passes every check before anything is changed: the table has a party, the key is not empty and not in the set, the items are not empty and every one is on the menu. Only then does it group the dishes. Use an insertion-ordered map from station to dishes, so the stations come back in the order they first appear and each ticket keeps the order and the repeats of its dishes. {{fig:tickets}} shows one order becoming two tickets.</p>
+<figure data-figure="tickets"></figure>
+<pre data-code="Kitchen.send"></pre>
+<p>The key goes into the set after the checks and before the tickets are added, so an accepted key is never accepted again, and a refused order leaves its key free. Each station's tickets are a list, oldest first. <code>queue</code> hands back a copy, so a caller can't change the real list. <code>complete</code> removes the first ticket.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_item</code></td><td>O(1)</td><td>One lookup, one insert</td></tr>
+<tr><td><code>send_order</code></td><td>O(items)</td><td>One lookup for each item, one grouping pass, one append for each station</td></tr>
+<tr><td><code>queue</code></td><td>O(tickets)</td><td>A copy of the station's list</td></tr>
+<tr><td><code>complete</code></td><td>O(tickets)</td><td>Removing the first of a list shifts the rest. A deque makes it O(1) if a station is long.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the same key sent twice, the same key with other items or another table, a refused order that must not use up its key, a key that outlives the party, a dish added twice (the first station stays), repeated dishes that must be kept, stations listed by first appearance and not by name, and a station nobody has sent to.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">If time is left after the last stage, you may get one of these to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="booths">"Some tables are booths, and some parties ask for one."</h4>
+<div class="strip">
+<div class="cls new"><b>PreferBooth</b> <span>a new rule that tries the booths first, then asks the usual rule</span></div>
+<div class="cls changed"><b>Table</b> <span>gets a booth flag</span></div>
+<div class="cls changed"><b>Floor</b> <span>adds a table with its flag</span></div>
+<div class="cls changed"><b>Host</b> <span>is handed the rule for each call</span></div>
+<div class="cls changed"><b>Restaurant</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>SmallestTable, Kitchen</b> <span>same</span></div>
+</div>
+<p>Whether a table is a booth belongs to the table, not the party. Choosing a table is its own part, so the new rule filters the open list to the booths, asks the usual rule, and falls back on the whole list if that finds nothing. It is the same move as a rule that wraps another. Nothing in booking, the line or the kitchen moves.</p>
+
+<h4 data-twist="priority-waitlist">"Regulars should be served before other parties on the waitlist."</h4>
+<div class="strip">
+<div class="cls changed"><b>Waiting</b> <span>gets a rank</span></div>
+<div class="cls changed"><b>Waitlist</b> <span>joins a party behind everyone of the same or a higher rank</span></div>
+<div class="cls changed"><b>Host</b> <span>passes the rank along when a party joins</span></div>
+<div class="cls changed"><b>Restaurant</b> <span>a join call that takes the rank</span></div>
+<div class="cls"><b>Floor, Kitchen, SmallestTable</b> <span>same</span></div>
+</div>
+<p>The order of the line is one rule in one place. Because a party is added behind everyone of an equal rank, ties still go to whoever joined first, and the scan for the first party that fits needs no change. Ask what a place means for a party that jumps ahead: the places of those behind it grow by one.</p>
+
+<h4 data-twist="merge-tables">"A party of ten arrives and no table is big enough, but two tables could be pushed together."</h4>
+<div class="strip">
+<div class="cls new"><b>TableGroup</b> <span>the tables one party sits at, with their seats added up</span></div>
+<div class="cls changed"><b>Floor</b> <span>a party points at a group, and freeing it frees every table in it</span></div>
+<div class="cls changed"><b>SmallestTable</b> <span>falls back on pairs of free tables when none fits alone</span></div>
+<div class="cls changed"><b>Host</b> <span>seats a group and books one through the same rule</span></div>
+<div class="cls"><b>Table, Kitchen, Waitlist</b> <span>same</span></div>
+</div>
+<p>Each table in the group still records the party, so the kitchen's question, "does someone sit at this table?", has the same answer as before. The line and the book still ask the same thing: which tables are open for this time? Say which pairs you allow, since two tables far apart on the floor can't be pushed together.</p>
+
+<h4 data-twist="no-show">"A party that booked has not come 15 minutes after its time. Its table should go to the waitlist."</h4>
+<div class="strip">
+<div class="cls changed"><b>Host</b> <span>a new call that drops late bookings and offers each table through the same step as a freed table</span></div>
+<div class="cls changed"><b>ReservationBook</b> <span>lists the bookings that are late at a time</span></div>
+<div class="cls changed"><b>Restaurant</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Floor, Waitlist, Kitchen, SmallestTable</b> <span>same</span></div>
+</div>
+<p>The clock is a new argument on a new call, so every existing call keeps its meaning. The part worth saying aloud is that the step that offers a freed table to the line is pulled out of <code>leave</code> and used twice. A table that is empty and just lost its booking is offered the same way as one whose party just left.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A <b>Party</b> class, or Table subclasses, that carry no behaviour and differ only by a number.</li>
+<li>Choosing the table with a chain of <code>if</code>s inside <code>seat</code>, copied again into booking, so every new rule edits several methods.</li>
+<li>Sorting the tables by seats, which loses the added order that breaks ties and orders the free list.</li>
+<li>Marking a table taken before checking the party, so a turned-away party still uses a table.</li>
+<li>Closed time ranges, so a table is refused at the minute a booking ends or a party leaves.</li>
+<li>Giving a freed table to the first party in line whatever its size.</li>
+<li>Remembering an order key before the checks pass, or per table, or clearing it when the party leaves.</li>
+<li>Sorting stations by name, or merging repeated dishes, when the spec asks for first appearance and every dish kept.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false, 0 or an empty list.</li>
+<li formats="classic machine-coding">No answer for two parties seated at once, or an order sent twice at once.</li>
+</ul>
+</section>

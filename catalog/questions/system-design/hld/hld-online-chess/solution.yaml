@@ -1,0 +1,73 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: daily_games, label: Games finished on an ordinary day, value: 10000000, unit: games/day}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: avg_game_s, label: Average wall time of one game, value: 900, unit: s}
+    - {id: moves_per_game, label: Moves in one game by both sides, value: 80, unit: moves}
+    - {id: players_per_game, label: Players in one game, value: 2, unit: players}
+    - {id: record_bytes, label: Bytes of one finished game with its moves, value: 2000, unit: bytes}
+    - {id: retention_years, label: Years finished games are kept, value: 10, unit: years}
+    - {id: days_year, label: Days in a year, value: 365, unit: days}
+    - {id: games_per_server, label: Live games one game server can run at most, value: 20000, unit: games}
+    - {id: target_util, label: Share of that we plan to use, value: 50, unit: '%'}
+    - {id: spare_servers, label: Spare machines kept in each tier, value: 1, unit: machines}
+    - {id: conn_per_gateway, label: Open connections one gateway can hold at most, value: 50000, unit: connections}
+    - {id: reconnect_window_s, label: Time over which dropped players come back, value: 30, unit: s}
+    - {id: avg_wait_s, label: Average wait for a match, value: 8, unit: s}
+    - {id: watchers_featured, label: Watchers of the most popular game, value: 200000, unit: watchers}
+    - {id: base_s, label: Starting time on each side's clock, value: 600, unit: s}
+    - {id: rtt_ms, label: Round trip of a player on a poor line, value: 300, unit: ms}
+    - {id: lag_credit_ms, label: Most lag the server forgives for one move, value: 200, unit: ms}
+    - {id: abandon_s, label: Time a disconnected player has to come back, value: 60, unit: s}
+    - {id: lease_s, label: Length of the lease a game server holds on its games, value: 5, unit: s}
+    - {id: log_appends_shard, label: Appends one log shard can confirm each second at most, value: 5000, unit: appends/s}
+  formulas:
+    - {id: games_s, label: Games started per second on average, formula: daily_games / DAY, unit: games/s}
+    - {id: peak_games_s, label: Games started per second at peak, formula: games_s * peak_factor, unit: games/s}
+    - {id: live_avg, label: Games running at once on average, formula: games_s * avg_game_s, unit: games}
+    - {id: peak_live, label: Games running at once at peak, formula: live_avg * peak_factor, unit: games}
+    - {id: peak_moves_s, label: Moves per second at peak, formula: peak_live * moves_per_game / avg_game_s, unit: moves/s}
+    - {id: moves_per_player, label: Moves one player makes in a game, formula: moves_per_game / players_per_game, unit: moves}
+    - {id: game_servers, label: Game servers with headroom and a spare, formula: 'ceil(peak_live / (games_per_server * target_util / 100)) + spare_servers', unit: servers}
+    - {id: live_per_server, label: Live games on each game server at peak, formula: peak_live / game_servers, unit: games}
+    - {id: replay_moves, label: Moves to replay when one server dies, formula: live_per_server * moves_per_player, unit: moves}
+    - {id: connections, label: Open connections at peak, formula: peak_live * players_per_game, unit: connections}
+    - {id: gateways, label: Gateways with headroom and a spare, formula: 'ceil(connections / (conn_per_gateway * target_util / 100)) + spare_servers', unit: gateways}
+    - {id: reconnect_rate, label: Players reconnecting per second after one gateway fails, formula: 'conn_per_gateway * target_util / 100 / reconnect_window_s', unit: players/s}
+    - {id: search_rate, label: Players searching for a match per second at peak, formula: peak_games_s * players_per_game, unit: searches/s}
+    - {id: match_pool, label: Players waiting for a match at peak, formula: search_rate * avg_wait_s, unit: players}
+    - {id: fanout_s, label: Messages per second to watchers of the top game, formula: watchers_featured * moves_per_game / avg_game_s, unit: messages/s}
+    - {id: rating_writes_s, label: Rating updates per second at peak, formula: peak_games_s * players_per_game, unit: updates/s}
+    - {id: log_shards, label: Move log shards with headroom and a spare, formula: 'ceil(peak_moves_s / (log_appends_shard * target_util / 100)) + spare_servers', unit: shards}
+    - {id: relay_copies, label: Relay copies for the top game with headroom and a spare, formula: 'ceil(watchers_featured / (conn_per_gateway * target_util / 100)) + spare_servers', unit: copies}
+    - {id: games_year, label: Finished games stored in a year, formula: daily_games * days_year, unit: games}
+    - {id: bytes_year, label: Bytes of those games, formula: games_year * record_bytes, unit: bytes}
+    - {id: bytes_kept, label: Bytes kept over the whole retention, formula: bytes_year * retention_years, unit: bytes}
+    - {id: lag_full_s, label: Time one player loses if the whole round trip is charged each move, formula: moves_per_player * rtt_ms / 1000, unit: s, aside: true}
+    - {id: lag_full_share, label: That loss against the starting time, formula: 100 * lag_full_s / base_s, unit: '%', aside: true}
+    - {id: lag_charged_s, label: Time lost with a capped lag credit, formula: 'moves_per_player * max(rtt_ms - lag_credit_ms, 0) / 1000', unit: s, aside: true}
+    - {id: lag_gain_s, label: Most time a cheat can gain from the credit, formula: moves_per_player * lag_credit_ms / 1000, unit: s, aside: true}
+    - {id: abandon_over_rtt, label: Time to come back against one round trip, formula: abandon_s * 1000 / rtt_ms, unit: x, aside: true}
+rubric:
+  strong:
+    - Gives each live game one owner that decides order, legality, clock and result, and says how a successor takes over after a crash
+    - Numbers each move and appends it only if it is the next one, so a retry or a second tab changes nothing
+    - Runs the clock on the server alone, forgives a capped amount of lag, and keeps the clock running while a player is away
+    - Writes the result once, with the game id as a unique key, and updates ratings in the same transaction
+    - Does the sums and sees that volume is modest and that order, clocks and results are the hard parts
+    - Fans spectators out through a separate tier so they never load the game server
+  weak:
+    - Trusts the clients to report their clocks or the result
+    - Lets any server handle any move with only a lock in a cache to keep order
+    - Writes the result inline with no answer for a crash or a repeat
+    - Treats matching as the hard part and shards it before doing the sums
+    - Stops the clock when a player disconnects, or lets a lost connection end the game at once
+commonMistakes:
+  - Letting two servers accept moves for one game, so two moves claim the same turn
+  - Charging nothing for lag, or the whole round trip, so a bad line gains or loses time
+  - Keeping the clock as a counter in memory, so a restart freezes or resets it
+  - Writing a result and two ratings as separate steps, so a crash applies one half
+  - Sending spectators from the game server, so a popular game slows its players
+  - Retrying a move with no number, so a lost reply plays it twice
+vocabulary: [move number, game owner, lease, deadline clock, lag credit, grace period, outbox, unique key, idempotent write, rating window, fan-out, replay, split brain, abandonment]

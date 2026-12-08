@@ -1,0 +1,234 @@
+schema: 1
+scale:
+  - "About {{peak_viewers}} watch some live video at the peak. The biggest video on a normal day has {{big_viewers}}, and a final once a year has {{mega_viewers}}."
+  - "On a quiet stretch {{comment_share}} of a room post in a minute, so the biggest room gets {{steady_rate}}. In a burst {{burst_share}} post within {{burst_s}}, which is {{burst_rate}}."
+  - "Every burst comment to every viewer would be {{naive}}. A viewer can follow {{shown_rate}}, so the room needs {{capped}}."
+  - "A batch every {{batch_ms}} holds {{per_batch}}, while {{arrive_batch}} arrive in that time during a burst, so only {{pick_chance}} of burst comments reach the room."
+  - "A connection server holds {{conn_capacity}} and is planned at {{conn_planned}}. All viewers need {{servers}}; the biggest room needs {{region_servers}} in each of {{regions}}, {{big_servers}} in all."
+  - "A viewer receives {{viewer_bytes}} a second and a full server sends {{server_bytes}} a second, against a network card that sends {{nic_bytes}} a second."
+  - "Every comment of a day takes {{daily_bytes}} on the log's {{log_copies}}."
+  - "One hub takes {{hub_capacity}}, so the biggest room's burst is {{hub_use}} of a hub. The final's burst is {{mega_rate}} and needs {{slices}}."
+  - "Scoring every comment takes {{scorers}} at the peak and {{scorers_mega}} during the final."
+  - "The slowest path from posting to a far viewer's screen is {{latency}}."
+  - "A replay file covers {{bucket_s}} of video and holds at most {{file_comments}}, about {{file_bytes}}; a broadcast of {{stream_hours}} makes {{replay_files}}."
+clarifications:
+  - question: How many people watch, and how big does one room get?
+    answer: About {{peak_viewers}} at the evening peak, over many live videos. The biggest video on a normal day has {{big_viewers}}. Once a year a final reaches {{mega_viewers}}.
+  - question: How many of them write, and how bursty is it?
+    answer: On a quiet stretch about {{comment_share}} of a video's viewers post in a minute. At a big moment about {{burst_share}} of the room post within {{burst_s}}.
+  - question: Must every viewer see every comment?
+    answer: No. Nobody can read thousands a second. Viewers should feel the room, see their own comment at once, and see the creator's replies. The creator's own tools may show more.
+  - question: What do the comments look like at a big moment?
+    answer: Thousands a second, many of them the same word, with the odd real remark and the creator's replies among them.
+    figures: [sample:arrive]
+  - question: How fast must a comment appear?
+    answer: For viewers watching close to live, within one to two seconds of being posted.
+  - question: Do all viewers watch the same moment of the video?
+    answer: No. The video reaches each viewer a few seconds behind live, more on a weak network, so two viewers can be ten seconds apart.
+    figures: [timing:case]
+  - question: What must be kept out of the room?
+    answer: Abuse and spam must not reach the room. Creators keep lists of blocked words, and they and their moderators can remove a comment or ban a viewer.
+  - question: Does the order of comments matter?
+    answer: It should look sensible, and people watching together shouldn't see a jumble. Nobody needs one exact order across the whole service.
+  - question: What happens to the comments when the broadcast ends?
+    answer: The video stays up as a recording, and its comments should appear at the moment they were written about as people watch it.
+  - question: Can a comment be lost?
+    answer: A few missing from the live screen is fine. A comment we accepted must be kept, for the recording, the creator and any appeal.
+  - question: Is the video itself part of this?
+    answer: No. Another system carries the video. Assume each viewer's app knows where its video is.
+  - question: Are reactions like hearts in scope?
+    answer: Leave them out, and say how you would add them if there is time.
+approaches:
+  - id: chat-broadcast
+    name: A chat room, with every comment to every member
+    idea: Each comment is stored and sent to every viewer of the video, as in a group chat.
+    keyInsight: It works for a room of a few hundred and fails by a factor of a thousand at the biggest room, where a burst becomes {{naive}}.
+    commonMistakes:
+      - Sending every comment to every viewer of the room
+  - id: broker-topic
+    name: A broker topic per video
+    idea: Every viewer's connection subscribes to the video's topic in a message broker, which delivers each comment.
+    keyInsight: It moves the problem into the broker, where one partition must hold a million subscribers and send the whole room's traffic.
+    commonMistakes:
+      - Making every viewer a subscriber of one broker topic for the video
+  - id: capped-tree
+    name: A capped share picked by a hub per video, sent down a tree by region
+    idea: A stateless comment service checks each comment and passes it to the video's hub, which logs it, picks a readable share twice a second and sends it once to each region's copy point, which copies it to the servers holding the room's viewers. Each comment carries where the author's video was, for live timing and the replay.
+    keyInsight: Capping what each viewer sees makes the room cost what its viewers cost, not what its writers cost, and the tree and placement by video keep each level's work small. Everything keyed by the video is kept on one machine on purpose and split when it outgrows one.
+    strong: true
+    commonMistakes:
+      - Ordering comments by the time on each phone's clock
+      - Showing comments first and moderating them afterwards
+      - Replaying comments by when they arrived instead of where the video was
+wrongApproaches:
+  - id: everything-to-everyone
+    idea: Send every comment to every viewer of the room.
+    whyWrong: In the biggest room a burst is {{burst_rate}}, which to {{big_viewers}} is {{naive}}, and no person can read it.
+    counterexample: A goal in the biggest room, with a tenth of the room posting within ten seconds.
+    probe: At the goal, how many comment deliveries a second does your design make, and how many of them does anyone read?
+    figures: [load]
+  - id: one-topic
+    idea: Make every viewer a subscriber of one topic for the video in a message broker.
+    whyWrong: One partition then holds a million subscriptions and sends {{capped}} at the least, and the joins at kick-off all land on it.
+    counterexample: A million viewers open the video in the minute before kick-off.
+    probe: Where does each viewer's subscription live, and what does that one place do when a million arrive in a minute?
+    figures: [tree]
+  - id: phone-clocks
+    idea: Order comments by the time each phone says it was written.
+    whyWrong: Phone clocks can be minutes wrong and can be set on purpose, so a comment can jump to the top or hide in the past.
+    counterexample: One viewer's phone is three minutes fast.
+    probe: A viewer's phone clock is a few minutes fast. Where do their comments appear for everyone else?
+  - id: moderate-after
+    idea: Show every comment at once and remove the bad ones when people report them.
+    whyWrong: A comment shown to a million people for a few seconds has done its harm before any report arrives.
+    counterexample: A slur posted at the goal in the biggest room.
+    probe: Someone posts a slur at the goal. How many people have seen it by the time the first report is read?
+    figures: [gate]
+  - id: room-counter
+    idea: Keep counts for the room, such as recent repeated texts, in a shared store keyed by the video.
+    whyWrong: Every comment of the burst then updates the same key on the same machine of that store.
+    counterexample: The biggest room's burst, every comment adding to the room's counts.
+    probe: Where does each comment's count land in your store during the burst, and how many updates a second is that for one key?
+    figures: [split]
+  - id: arrival-replay
+    idea: Store when each comment arrived, and replay it at that time after the start of the recording.
+    whyWrong: Each author was some seconds behind live, so comments land before the moment they were about, and a break in the broadcast shifts all later ones.
+    counterexample: An author fifteen seconds behind live writes about a save.
+    probe: An author was fifteen seconds behind live when they wrote about the save. Where does your replay show their comment?
+    figures: [timing]
+hints:
+  - level: 1
+    text: Before drawing anything, how many comments can one person read in a second?
+    when: They start sending every comment to every viewer.
+  - level: 2
+    text: If each viewer sees only a few, who decides which few, and should two viewers see the same ones?
+    when: They cap what a viewer sees but leave the choice to chance or to the phone.
+  - level: 3
+    text: Between the place that decides and a million phones, what sits in the middle, and what does each layer send?
+    when: They have no story for reaching many servers in many regions.
+  - level: 4
+    text: List everything in the write path keyed by the video. What happens to it at the final?
+    when: They spread load by video and never ask what one video does.
+  - level: 5
+    text: Two viewers are ten seconds apart. When should each of them see a comment about the goal?
+    when: They show comments as they arrive and say nothing about the recording.
+deepDives:
+  - question: One room has {{big_viewers}} on {{big_servers}} across {{regions}}. How does each batch reach them, and what does each layer cost?
+    goodAnswer: Rejects a broker topic with every viewer as a subscriber, and weighs the hub sending to every server. Chooses a tree of the hub, one region copy point per region and the servers, with viewers placed on servers by video. Counts each level, the hub sending {{hub_tree}} however big the burst and the servers {{capped}} between them, and says the last level is where the cost is and no tree removes it. Says what the tree does buy, one copy per region, joins absorbed at the first level that already has the room, and recent batches kept near viewers, and that a server builds a batch once and writes the same bytes to every viewer, dropping old batches for a slow phone. When many viewers flick between videos, sees that joins and leaves would churn subscriptions all the way up, and has a server keep a room subscribed for a little while after its last viewer leaves, and a region copy point likewise, so the churn stays on the servers and the hub never feels it; a viewer who flicks back gets recent batches from the region copy point.
+    push: On a big night a hundred thousand viewers flick between two live videos every few seconds. What does that do to your subscriptions, and how do you keep it cheap?
+    figures: [tree, deliver, diagram:fanout]
+  - question: During a burst {{arrive_batch}} arrive for every {{per_batch}} a viewer can follow. Who chooses, and by what rules?
+    goodAnswer: Rejects sending everything, and weighs each server picking its own share, which shows more comments but splits the room and needs every comment on every server. Chooses one pick per room at the hub, with the creator and moderators always, then well-scored comments from authors not shown lately, repeated text counted as one, then some at random. Shows the author their own comment at once and matches the picked copy by its id. Keeps one place in each batch for a random draw, and says only {{pick_chance}} of burst comments are shown and that this is the product, not a fault. Has the hub append a short entry for each batch before sending it, so the log records what the room was shown. If the hub crashes after that append and before the send, sees that the recording would show a batch the room never saw, at most one batch per crash. The new owner reads the last batch entry on taking over and sends it once, under its own owner number, and region copy points drop it if a later batch has already gone out. Either way the gap between the log and the room is one batch, which is acceptable.
+    push: The hub appends a batch entry to the log and crashes before sending it. What do live viewers and the recording each see, and what does the new owner do about it?
+    figures: [sample]
+  - question: Everything keyed by the video lands on one machine. Where is that a problem, and what do you do at the final?
+    goodAnswer: Lists the write path by key. The comment service holds nothing, limits are keyed by viewer first, and the hub, the room's log and any room-wide count are keyed by the video. Keeps room-wide counts in the hub's memory, not a shared store. Works out the biggest burst is {{hub_use}} of a hub and the final's {{mega_rate}} needs {{slices}} at {{hub_target}} each, and splits a room by author into slice hubs. Each slice sends a summary of candidates, one per text, with counts by text, so the room's hub can count repeats across slices; slices follow the room's batches to start the cooldown of authors who were picked. The room's hub picks and numbers the final share and never waits for a slow slice. Owner numbers fence an old hub at the log and the region copy points, and a new owner appends a marker with its number before it reads the last number from the log, so the old owner can't slip an append in between. If a shard of the limits store is lost, sees that it touches viewers of every room equally, a small share each, and has the comment service fall back to a limit held in its own memory for those viewers, since a limit protects the room and a few seconds of looser limits are harmless.
+    push: During the final one shard of the limits store goes down. Which viewers are affected, and what should the comment service do for them?
+    figures: [split, schema:limits]
+  - question: How do you keep abuse out of the room without making comments late?
+    goodAnswer: Rejects showing first and removing on reports, and rejects people approving comments at this rate. Runs quick checks in the comment service in about {{checks_ms}}, bans, a gap of {{user_gap_s}} per viewer, blocked words on folded text, repeats and links from new accounts, then a model with a budget of {{model_ms}}. A high score is shown to the author only, a middle score or no score in time is kept but never picked, a low score may be picked. Catches spam waves of the same text from many accounts in the hub. Sends removals down the same tree. Removals are logged first, repeated in batches for as long as an app may hold a comment, applied to region copy points' recent batches, and rebuild an already-built replay file under a new version. Has a stated rule for no score in time, which marks a comment unscored and lets the hub pick it only from a short trusted list. At the final, sees scoring every comment needs {{scorers_mega}}, runs the quick checks on everything, lets slices choose candidates by account age, history and repeats, scores those before the room's hub may pick them, replaces a refused one if there is time and otherwise falls back to already-scored candidates, and scores the rest later for the log. Says the cost is a share picked from roughly chosen candidates.
+    push: At the final, scoring every comment inline takes {{scorers_mega}}. Can you avoid most of that, and what do you give up?
+    figures: [gate, post, diagram:checks]
+  - question: What order must viewers see, and how does a comment line up with the video, live and in the recording?
+    goodAnswer: Uses the hub's numbering per room for order, with no clocks and no order across rooms, and does not resend a lost batch. Stamps every comment with where the author's video was, checked against the live edge, and has each app hold a comment until its own video reaches that point, up to {{hold_max_s}}, after which a paused viewer gets no live comments. Builds static replay files of {{bucket_s}} of video after the broadcast, removals dropped and live picks first, fetched by position from the content network. Separates the order of arrival, the hub's numbering, from the order on screen, by position then number. Works the push through. A has the lower number but a later position than B. A viewer near live has passed both positions when they arrive, so sees A then B. A viewer far behind holds both, and shows B first, at its earlier moment, then A. The recording sorts by position, so it shows B then A. Accepts that viewers at different delays can disagree on order for comments a moment apart, since each sees every comment with its moment, and viewers at the same delay agree. Notes that the replay file cap is per stretch of video, so it may drop live picks when many land in one stretch.
+    push: Comment A reaches the hub first, but was written about a moment one second later than comment B. In what order do a viewer near live, a viewer fifteen seconds behind, and the recording show them?
+    figures: [timing, diagram:keep]
+followUps:
+  - question: How would you add reactions such as hearts?
+    goodAnswer: They are not comments to pick or order. Each connection server adds them up for a second and sends the room a count, the hub adds the counts and sends a total with each batch.
+  - question: Viewers want to see comments from people they follow, even in a huge room.
+    goodAnswer: The comment service looks up which of the author's followers are watching this video, a small set held per room by the servers, and sends the comment to those viewers on top of the room's share. Cap it per viewer like the share.
+  - question: A connection server dies with {{conn_planned}} on it. What happens?
+    goodAnswer: Apps reconnect after a random wait to another server for the video in their region, which subscribes if needed, and the region copy point sends recent batches. A few seconds of comments are missed and not fetched again.
+  - question: What breaks first as load grows?
+    goodAnswer: The hub of one room in a burst bigger than it takes, scoring at the final, connection servers writing to more viewers than placement planned, a region whose region copy point dies, and the log of the hottest video. For each, says how they would see it and what they would do.
+  - question: A creator wants every question addressed to them, not a sample.
+    goodAnswer: The creator's tools read the full stream from the log, filtered by the model and by words such as their name or a question mark, so they never depend on what the room was shown.
+rubric:
+  - dimension: requirements
+    strong: Asks how big rooms get and how bursty they are, whether every viewer must see every comment, how fast, what must be kept out, whether viewers watch the same moment, and what happens after the broadcast. States what is left out.
+    weak: Assumes a chat room and never asks what a viewer can read or what happens at a big moment.
+  - dimension: estimation
+    strong: Works out every comment to every viewer during a burst, caps it at what a person can read, and uses the numbers to size servers, the hub and scoring. Sketches posting as a plain request and receiving over an open connection, with a position on each comment.
+    weak: Works out the comment rate and stops, or sizes by storage, which is not the problem.
+  - dimension: architecture
+    strong: A stateless comment service with checks, a hub per video that logs and picks, region copy points per region and servers placed by video, and a replay builder writing static files. Walks a comment from posting to a far viewer's screen within the time budget.
+    weak: One box marked pub-sub between the poster and a million phones.
+  - dimension: deepDive
+    strong: Counts the cost of each level of the tree, defines the picking rules, finds the hot video in the write path and splits it, places moderation before the room within a budget, and lines comments up with the video by its position. Answers a second push with mechanisms.
+    weak: Names fan-out, sampling or moderation with no mechanism, and stops at the surface when pushed on the final or the replay.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as most burst comments seen only by their authors, gaps in the live stream, good comments held by a strict model, and one more field to check. Names what breaks first and what they would watch.
+    weak: Presents the design as having no cost, or promises every comment to everyone in exact order.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - regional relay
+  - sampling
+  - video position
+  - author only
+  - slice
+safeWords:
+  - {for: regional relay, say: a copy point in each region}
+  - {for: sampling, say: choosing which comments go out}
+  - {for: video position, say: where the author's video was}
+  - {for: author only, say: who still sees a held comment}
+  - {for: slice, say: splitting one room's work}
+interviewerNotes: >-
+  Most candidates reach for the chat design, so the round turns on the first sum. Let them sketch, then ask how many deliveries a goal makes in the biggest room. A candidate who caps what a viewer sees has the key idea; then push on who chooses and what the choice costs. Leave time for the hot video, since many spread by video and never notice one video is the whole load at the final, and for the recording, where weak answers replay by arrival time. Moderation is where good candidates show judgement: before the room, inside a budget, with a defined answer when the model is late. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures here are only for answering what they ask.
+teaching:
+  intuition: >-
+    A room of a million can't read what a million write, so the design starts from the reader. Cap each viewer at what a person can follow, and the room costs what its viewers cost, whatever the burst. Choose that share in one place per video, so everyone sees the same room, and send it down a tree, region by region, to servers that hold the room's viewers together. Check every comment before that place sees it. Keep in mind that the video is one key, and split it when it outgrows a machine. And stamp each comment with where the author's video was, so every viewer, live or later, sees it at its moment.
+  prerequisites:
+    - What a long-lived connection is, and that a server can hold many thousands of them
+    - What publish and subscribe mean
+    - That live video reaches each viewer some seconds behind the real moment
+    - What a hot key is when load is spread by a hash
+  analogies:
+    - A stadium screen showing a few fan messages. Thousands are sent, a handful go up, and everyone in the stadium sees the same handful.
+    - A newspaper delivered through regional depots. The press prints once per depot, each depot sends to its local shops, and only the shops deal with each reader.
+  lesson:
+    - ask: One viewer posts a comment. What does each part do with it, and when is the author told it was accepted?
+      goal: Follows the comment from the app through the comment service to the room's hub, the one owner of the video, which numbers it and keeps it in the log, and says the author hears it was accepted only once the log holds it, while their own screen shows it at once.
+      figures: [diagram:start]
+    - ask: What does the log keep for each comment, and how is a retry stored only once?
+      goal: Keeps every accepted comment in a log split by video, numbered per room by the hub rather than by any clock, with an id from the phone so a retry is stored once and gets the number the first one got.
+      figures: [diagram:data]
+    - ask: A goal in the biggest room. How many deliveries a second if every comment reaches every viewer?
+      goal: Works out the burst to every viewer as {{naive}}, says nobody can read it, and caps each viewer at {{shown_rate}}, which is {{capped}} for the room, so the room costs what its viewers cost, not what its writers cost.
+      figures: [diagram:start, load]
+    - ask: Viewers sit on many servers in many regions. Walk a viewer joining a room and receiving its first comments.
+      goal: Sends each batch once to each region and on to the servers holding the room, says a server subscribes only for its first viewer of the room and a region only for its first server, that recent batches come from nearby, that batches go out twice a second, and that a viewer whose server dies joins another and only misses a few seconds.
+      figures: [diagram:fanout, deliver, schema:routes, conn-down]
+    - ask: From the hub to a million phones, what does each layer send, and what happens when one region's copy stops?
+      goal: Counts the hub sending {{hub_tree}}, a few servers per region, and {{capped}} at the last level, says the tree saves crossings and joins, not bytes, and that the hub sends even empty batches so a region notices a dead region copy point within a second and moves to a standby.
+      figures: [diagram:fanout, tree, relay-down]
+    - ask: Thousands arrive in half a second and a viewer can follow {{per_batch}}. Who picks, and how?
+      goal: Has the hub pick once for the room so everyone sees the same room, creator first, then well-scored authors not shown lately, repeated text counted as one, one place drawn at random, says only {{pick_chance}} of burst comments are shown, and notes in the log which ones went out so the recording knows what the room saw.
+      figures: [diagram:picks, sample]
+    - ask: What must a comment pass before the room sees it, and how long may that take?
+      goal: Runs quick checks then a model within {{model_ms}}, shows high scores to their authors alone, keeps late or unsure ones out of the share, and when scoring is down treats every comment as unscored, so the room goes calmer, not dirtier.
+      figures: [diagram:checks, gate, schema:limits, scoring-down]
+    - ask: Walk a comment from the author's thumb to the log, and say when the author hears it was accepted.
+      goal: Shows the comment to its author at once, runs the checks before the hub, and confirms only after the hub's append is on the log's copies, with a repeated comment id stored once.
+      figures: [diagram:checks, post]
+    - ask: The final has {{mega_rate}} for one room. What in your design is keyed by the video, and what happens to it?
+      goal: Lists what is keyed by video and by viewer, keeps room counts in the hub's memory, splits the room by author into {{slices}} that feed the room's hub, and when a room's hub dies has the new owner write its higher owner number to the log before it reads the last number, so the old owner is refused and no two comments share a number.
+      figures: [diagram:start, split, takeover]
+    - ask: Two viewers are ten seconds apart. When should each see a comment about the save, and where does it go in the recording?
+      goal: Stamps comments with where the author's video was, holds them in each app until its video gets there, and builds static files by stretch of video for the recording, since every viewer shares the video and no other clock.
+      figures: [diagram:keep, timing, schema:replay]
+    - ask: A moderator removes a comment the room may already have. Who has to hear, and how sure must that be?
+      goal: Logs the removal first, repeats it in every batch for {{hold_max_s}} so an app that missed a batch still drops the comment before showing it, has region copy points drop it from the batches they keep, and rebuilds the recording's file under a new version, because a missed batch is harmless and a missed removal is not.
+      figures: [diagram:fanout, remove, diagram:keep, remove-replay]
+    - ask: What gives way first as rooms grow, and how would you see it coming?
+      goal: Names the hub of one room, scoring at the final, connection servers, a region's copy point and the hottest log, each with a sign and a fix.
+      figures: [diagram:start]
+  practiceVariants:
+    - change: Every viewer must see every comment from people they follow, even in the biggest room.
+      teaches: How to send a personal stream on top of a shared one, and what it costs per viewer.
+    - change: The service must also run in a country that requires comments to stay inside its borders.
+      teaches: Where a room's hub and log live when its viewers span regions, and what crosses a border.
+    - change: Comments become questions that viewers vote on, and the top ones are shown.
+      teaches: Counting votes for a hot item without one hot key, and how often the top list should change.

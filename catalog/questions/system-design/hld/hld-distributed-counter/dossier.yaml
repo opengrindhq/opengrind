@@ -1,0 +1,242 @@
+schema: 1
+scale:
+  - "Changes average {{avg_updates}} over a day and reach {{peak_updates}} at the evening peak. Reads of counts reach {{peak_reads}}."
+  - "One viral counter can take {{viral_updates}}, which is {{viral_over_row}} what a row takes when each change locks it."
+  - "On one log partition, with that partition's share of everything else, it would make {{hot_partition}}, {{hot_over_partition}} what a partition is sized for."
+  - "With {{shards}}, each shard of the viral counter gets {{viral_per_shard}}, {{shard_share}} of a partition, and the store sees {{viral_writes}} for it."
+  - "The log needs {{partitions}}, each getting about {{partition_peak}}, and holds {{log_bytes}} for a week with copies."
+  - "The store holds {{store_bytes}} with copies, on {{store_nodes}}. With no totals held on read servers it would need {{store_nodes_cold}}."
+  - "About {{changed_daily}} change in a day, so checking each once a day is {{check_rate}}."
+  - "Remembering ids for the resend window takes {{dedupe_bytes}} across all readers, and a restarted reader rebuilds its share in about {{restart_s}}."
+  - "With totals kept a second on {{read_servers}}, about {{store_reads}} reach the store, and the viral counter costs it {{viral_store_reads}}."
+clarifications:
+  - question: How many changes, and how many reads?
+    answer: About {{avg_updates}} over a day and {{peak_updates}} at the evening peak. Every post shown shows its counts, so reads reach {{peak_reads}}.
+  - question: How hot can one counter get?
+    answer: A viral post or video can take {{viral_updates}} on its own, and be read {{viral_reads}}.
+    figures: [hot:flood]
+  - question: How exact must a count be?
+    answer: Every accepted like must be counted exactly once in the end. A count that drops or doubles is a visible bug.
+  - question: How fresh must a count be?
+    answer: A few seconds behind is fine for everyone else. The person who liked must see their own like at once.
+  - question: Who decides whether someone has already liked a post?
+    answer: A likes service already keeps who likes what, in its own database. Views have no such list.
+  - question: How many counters are there?
+    answer: About {{counters}}, and most of them are small.
+  - question: Can a caller send the same change twice?
+    answer: Yes. A caller that gets no answer sends again, for up to {{retry_s}}.
+  - question: What happens when a server restarts?
+    answer: Counts must come back exactly right. A short delay while a server catches up is fine.
+  - question: Do counts ever go down?
+    answer: Likes do, when someone unlikes. Views only go up.
+  - question: Is this for anything that must never go below zero, like seats?
+    answer: No. Only likes and views. Seats and stock have their own service.
+  - question: How fast must a read be?
+    answer: A few milliseconds for a page of counts.
+  - question: Do I need several regions?
+    answer: Start with one region and say what you would change for several.
+approaches:
+  - id: one-row
+    name: One row per counter
+    idea: Keep each counter as one database row and add to it on every change.
+    keyInsight: It is exact and simple, but a viral counter takes {{viral_over_row}} what one row can take, and every change waits on the row's lock.
+    commonMistakes:
+      - Updating one row per counter, so a viral post queues every like behind one lock
+  - id: memory-batch
+    name: Add up in memory, write once a second
+    idea: Each writer keeps running sums in memory and writes them to the database once a second.
+    keyInsight: It removes the hot row, but a writer that crashes loses up to {{lost_buffered}} it had already said yes to.
+    commonMistakes:
+      - Holding updates in memory to add them up, so a crash loses the last second of them
+  - id: log-shards-readers
+    name: A log, shard rows, and a reader that owns each shard
+    idea: Every change gets an id and goes to a replicated log, on the partition of a shard worked out from the id. One reader per partition drops repeats, adds up a second of each shard, and writes the total with the layout and offset of its last event. Reads add up a counter's rows in one call, and read servers keep totals for a second.
+    keyInsight: The log keeps every accepted change, the shard spreads one counter over many partitions, the id sends a resend to the same reader, and the position in the row makes a replay or a change of layout harmless.
+    strong: true
+    commonMistakes:
+      - Counting a resent update twice because the retry has no id
+      - Replaying the log after a crash by adding again, without knowing what each row already holds
+wrongApproaches:
+  - id: single-row
+    idea: Keep each counter as one row and increment it in place.
+    whyWrong: Each change takes the row's lock, so a viral counter's changes queue behind each other, and requests time out long before they are counted.
+    counterexample: A post gets likes from tens of thousands of people in the same second.
+    probe: A post gets tens of thousands of likes in one second. Walk me through what each of those writes waits for.
+    figures: [hot:flood]
+  - id: buffer-in-memory
+    idea: Add up changes in each writer's memory and write the sums once a second.
+    whyWrong: The writer said yes to changes that live only in its memory, so a crash loses them for good.
+    counterexample: A writer is restarted for a deploy halfway through a second at the evening peak.
+    probe: A writer dies with a second of changes added up in memory. Where are those likes now?
+  - id: queue-one-partition
+    idea: Put a queue in front of the row, with every change for a counter on one partition, and one consumer that adds up.
+    whyWrong: Adding up is easy for one consumer, but that partition also carries everything else that hashes to it, so it is far past what it was sized for and its other counters fall behind too. When that one consumer restarts, the whole count stops moving.
+    counterexample: The viral post's partition also carries its share of every other counter, at the evening peak.
+    probe: All changes for the viral post go to one partition, which also serves thousands of other counters. What does that partition get a second, and what happens to the post's count when its consumer restarts?
+    figures: [load:row]
+  - id: trust-delivery
+    idea: Use a queue that delivers each message once, and assume no change is counted twice.
+    whyWrong: A caller whose answer was lost sends again, and the second send is a second message, which the queue delivers once too.
+    counterexample: The answer to a like is lost and the likes service sends it again.
+    probe: The writer stored a like, but its answer never arrived, so the caller sent it again. How many likes does the post get?
+  - id: replay-by-adding
+    idea: After a crash, re-read the log from the last recorded read point and add every event again.
+    whyWrong: Some of those events were already in the rows when the crash came, so they are added twice.
+    counterexample: A reader writes its rows, then crashes before it records how far it has read.
+    probe: A reader writes its rows and crashes before saving its read point. The new reader starts from the old point. What happens to the rows?
+  - id: sum-every-read
+    idea: Split counters into shards and add up every shard in the store on every read.
+    whyWrong: Every page view costs a store call per counter, and every read of a viral counter lands on the one node that holds its rows.
+    counterexample: A viral post is read by hundreds of thousands of people a second.
+    probe: The viral post is read hundreds of thousands of times a second. Which machine answers those reads?
+    figures: [reads]
+hints:
+  - level: 1
+    text: Before drawing anything, how many changes a second can one row take, and how many does a viral counter send?
+    when: They draw one database with one row per counter.
+  - level: 2
+    text: Once the service has said yes, where exactly does that change live until it is in the total?
+    when: They add up in memory, or never say when the yes is given.
+  - level: 3
+    text: The answer to a change is lost and the caller sends it again. What tells the two apart from two real likes?
+    when: They have no story for a caller's resend.
+  - level: 4
+    text: A process that adds up crashes after writing some rows. When it comes back, how does it know what is already in them?
+    when: They replay from a log but only say "start from where it stopped".
+  - level: 5
+    text: Everyone is reading the same viral post. Which machine answers those reads?
+    when: Their reads add up shards in the store on every request.
+deepDives:
+  - question: One post gets {{viral_updates}}. Where do those changes go, and what takes the load?
+    goodAnswer: Works out that it is {{viral_over_row}} what a locked row takes, and that neither fix alone is enough. Spreading over {{shards}} still leaves {{shard_over_row}} a row if each change writes. One consumer can add the flood up easily, but its partition also carries everything else, {{hot_partition}} in all, {{hot_over_partition}} what a partition is sized for, and a restart of that one consumer stops the whole count. Combines them. The shard comes from the event's id, each shard of a counter goes to its own partition, and each partition's one reader adds up a second and writes once. That puts {{shard_share}} of a partition on each and {{viral_writes}} on the store. Keeps the number of shards fixed so a resend lands in the same place, and knows one counter tops out at about {{counter_max}}. Past that, for views only, the writers add up that counter's views for a tenth of a second before appending one event, which loses that tenth of a second of its views if a writer crashes; likes are never treated that way.
+    push: A live stream's view counter passes what all of its shards together can take. What do you change for it, and what does that change give up?
+    figures: [load, hot, diagram:fold]
+  - question: A reader adds up and writes its rows, then crashes before it records how far it has read. What do the rows say after it restarts?
+    goodAnswer: Sees that replaying from the old read point adds some events twice. Writes with each row's total the position of the last event added in, the layout version and the offset, in the same write, and makes the write conditional on the stored position being lower in that order. A restarted reader reads a row before its first write and adds only events after that position. The read point is only a hint. A paused old reader can't move a row backwards, because its lower position is refused. Rebuilds recent ids by re-reading the last {{retry_s}}, about {{restart_s}}, and keeps accepting writes into the log meanwhile. When the number of partitions changes, offsets of new partitions can't be compared with old ones, so writers stamp events with a new layout version from an agreed moment, the old partitions drain, their readers hand over their recent ids, and the new owners' first writes carry the new layout, which compares higher. Restoring last night's copy of the store works the same way, even into a different layout. Each restored row carries its layout and offset, the old layout's events are replayed against it first, then the new layout's, so nothing is added twice.
+    push: The number of partitions doubles one afternoon, and that evening the store has to be restored from last night's copy. How do the rows end up exactly right?
+    figures: [replay, schema:replay]
+  - question: The outbox stored a like but the writer's answer was lost, so it sent it again. How is it counted once?
+    goodAnswer: Says a queue that delivers once doesn't help, since the resend is a second message. Has the caller make an event id from the change itself, for a like the person, the post and the version of the like record, so a like, an unlike and a like again are three ids and a resend is the same one. Works the shard out from the id, so both copies reach the same partition and the same reader, which keeps the ids it has added for {{retry_s}} and skips a repeat. Sizes that at {{dedupe_bytes}} across all readers. Rejects checking ids in the writer, which costs a call per change and loses a change if it crashes between marking and appending. Makes the window real by having the outbox stop resending an entry older than {{retry_s}} and hand it to the checker. Knows that when a partition moves to a new reader, after a crash or a rebalance, the new owner rebuilds the ids by re-reading the last {{retry_s}} of the partition before it adds anything, so a second copy that arrives after the move is still caught.
+    push: The partition's reader was moved to another machine between the first copy and the second. Is the like still counted once?
+    figures: [retry, schema:repeats]
+  - question: Everyone is reading the viral post. How do reads stay fast, and how does the person who liked see their like?
+    goodAnswer: Keeps a counter's shard rows together so one call reads them all. Sees that {{viral_reads}} of one counter would all land on the node holding its rows, and has each read server keep a total it summed for {{near_ttl_s}}, with one store read per counter when many requests miss at once, so the store sees {{viral_store_reads}} for it and about {{store_reads}} in all. Checks that the held share needs most reads on counters read about {{held_rate}} or more, at most {{hot_counters}} of them, which a feed's hot set gives, and knows the store would need {{store_nodes_cold}} with none held. Says counts are then about {{lag_s}} behind. Each reader writes how far its partition is complete, a read returns the earliest of those times for the counter's partitions, and the app adds its own like until that time passes the like's acceptance, never showing a lower number for a few seconds after acting. When a partition of the log can't take writes, likes wait in the outbox and the person still sees theirs, views go to another shard, and counts for that shard stop moving while rows are still read.
+    push: One partition of the log refuses writes for two minutes at the evening peak. What does a like do, and what does the person who liked see?
+    figures: [reads, read, schema:fresh, outage]
+  - question: A post's like count no longer matches the people who like it. How would you know, and what do you do?
+    goodAnswer: Keeps the likes service as the truth and the counter as a sum of what it is sent. Compares at a fixed moment, a nightly copy of the likes counted per post, and only counters whose rows were all last changed before the copy, once every reader is past it and the outbox holds nothing older, so a like still in the outbox is not corrected for and then counted again. Checks {{changed_daily}} a day, {{check_rate}}, first those people see most and those corrected before, and samples the rest. Sends a correction as an ordinary change through the log, with an id made from the counter and the moment of the copy, so a second run soon after is dropped and a later one finds the counter changed since the copy, and skips a counter whose last correction is not yet in. Never edits a row. For a counter that is never quiet, treats only a gap bigger than its rate times {{lag_s}}, seen twice a minute apart, as real, and leaves smaller drifts until it goes quiet. Says views can't be checked this way, and the counter must never be used for something that must not go below zero.
+    push: A counter is never quiet, because it gets likes every second all day. How does the checker compare it without crying wolf?
+    figures: [drift, diagram:checks]
+followUps:
+  - question: What changes with several regions?
+    goodAnswer: Each region takes its own changes into its own log and rows, and a read adds up the region rows of a counter, or a total copied between regions every few seconds. The likes service decides a like once, in the region that owns the person, so no like is counted in two regions.
+  - question: How would you count unique viewers instead of views?
+    goodAnswer: A sum can't, since the same person counts every time. Keep, per video, a small structure that estimates how many different ids it has seen, merged across shards, and say it is an estimate within a percent or two.
+  - question: How would you show trending posts from the same changes?
+    goodAnswer: A separate reader of the same log keeps counts over the last few minutes for each counter and a list of the highest, without touching the shard rows.
+  - question: What breaks first as load grows?
+    goodAnswer: A partition carrying shards of several viral counters falls behind, store writes from many small counters near what the nodes take, a reader's restart leaves its partition's counts behind for about {{restart_s}}, and one counter can pass what its shards take. For each, says how they would see it and what they would do.
+  - question: Someone wants this service to count seats left on a flight. Should it?
+    goodAnswer: No. A seat must be refused when none is left, which needs one place that checks and takes the seat together. This counter adds up after saying yes and can be briefly below the truth.
+rubric:
+  - dimension: requirements
+    strong: Asks how exact and how fresh a count must be, who decides whether a like exists, whether callers resend, and what a restart may cost. Says the counter adds up and never decides.
+    weak: Never asks about resends or restarts, or treats the counter as the record of who liked what.
+  - dimension: estimation
+    strong: Works out what one row and one partition take against the viral counter and uses that to choose shards and adding up together. Sizes partitions, the store and the memory for recent ids. Sketches a change call with an event id and a read of many counters.
+    weak: Works out total rates only and never the one counter that matters, or an API with no id for a change.
+  - dimension: architecture
+    strong: A writer, a replicated log, one reader per partition that owns its shard rows, a store of shard rows, read servers that keep totals, and a checker. Can walk a like and a read through every part and say when the yes is given.
+    weak: One database with a counter row, or a cache that adds up in memory with nothing behind it.
+  - dimension: deepDive
+    strong: Spreads a viral counter over shards that are each added up, makes a resend count once by its id, makes a replay harmless with the position in the row, keeps viral reads off one node, and checks counts against the likes, without being led to each.
+    weak: Names sharding or a queue with no mechanism, and has no answer for a crash halfway through or a resend.
+  - dimension: tradeoffs
+    strong: Says what each choice cost, such as a couple of seconds of delay, a ceiling for one counter, memory for ids and a rebuild after a restart. Names what breaks first and what they would watch.
+    weak: Presents the design as exact and instant, or can't say where it stops.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - sharded counter
+  - idempotency key
+  - applied offset
+  - conditional write
+  - deduplication
+  - reconciliation
+safeWords:
+  - for: sharded counter
+    say: splitting one count into pieces
+  - for: idempotency key
+    say: what marks a resend as the same change
+  - for: applied offset
+    say: how a row says what it already holds
+  - for: conditional write
+    say: a write that can be refused
+  - for: deduplication
+    say: dropping a repeat
+  - for: reconciliation
+    say: checking counts against the truth
+interviewerNotes: >-
+  Most candidates say shard the counter in the first minute, so the round is about what comes after. Ask how many changes one shard gets and whether each one writes, and see whether they add up before writing. Then ask where a change lives between the yes and the total: many add up in memory and never notice a crash loses it. The richest part is the crash halfway through a second, so ask what the rows say after a restart and look for the position kept in the row, and push on what happens to it when partitions are added. Ask about a lost answer and a resend, and see whether the shard follows the id and whether a real re-like gets a new id. Leave a few minutes for viral reads and for a count that disagrees with the likes. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A count is a sum of many small changes, and the design keeps each change safe until it is in the sum, and in it once. A log keeps every change the moment it is accepted. Splitting a counter into shard rows, each added up by its own reader of the log, spreads a viral counter's flood and turns many writes into one a second. An id on every change sends a resend to the reader that already saw it. And writing each row's total with the place in the log it reached means a reader that crashes can start again without counting anything twice.
+  prerequisites:
+    - What a database row lock is, and why two writes to one row wait for each other
+    - What a log or a queue with partitions is, and that each partition is read in order
+    - That a request can succeed while its answer is lost
+    - That a sum can be split into parts and added up later
+  analogies:
+    - A ballot count at many tables. Each table counts its own pile and reports a subtotal every so often, instead of everyone queueing at one tally sheet.
+    - A cashier's till roll. Every sale is on the roll before the drawer opens, so a cashier who leaves mid-shift can be replaced and the new one picks up from the last line checked.
+  lesson:
+    - ask: Someone opens a post and sees its like count. What does each part do with that read, and what must the count promise?
+      goal: Follows the read from the app to the count reader to the store, and names the promises before drawing more, changes never lost or doubled, fast reads and a few seconds of delay, and asks who decides a like exists and whether callers resend.
+      figures: [diagram:start]
+    - ask: How many changes does one viral counter send, and what can one row in that store take?
+      goal: Works out that the viral counter is {{viral_over_row}} what a row takes, because every change waits on the row's lock, so one row per counter can't work.
+      figures: [diagram:start, load:row]
+    - ask: People are liking a post. Where does a like go first, and when do you say yes?
+      goal: Puts the likes service in front, writes the change to an outbox in the like's own transaction, appends every change to a replicated log before the counter says yes, and says nothing after that can lose it, since the outbox resends until the log has it on three machines.
+      figures: [diagram:log]
+    - ask: Many likes for one post arrive in the same second. How do you stop them fighting over one row?
+      goal: Splits the counter into shard rows whose sum is the total, each going to its own log partition, and works out that one shard then gets {{viral_per_shard}}, a small share of a partition but still {{shard_over_row}} a row.
+      figures: [diagram:shards, hot, load:spread]
+    - ask: Each shard still gets thousands of changes a second. How do they reach the store without each one writing?
+      goal: Has one reader per partition add up a second for each shard row it owns and write once, so the store sees {{viral_writes}} for the viral counter, and says why one reader for the whole counter would not do, since its partition carries everything else too and a restart stops the count.
+      figures: [diagram:fold]
+    - ask: What does an update carry on its way through the log?
+      goal: Gives a change an id made by its caller, the counter, a shard worked out from the id and a delta of plus or minus one, so an unlike is a change like any other.
+      figures: [diagram:shards, schema:events]
+    - ask: Walk one like through the system, from the tap to the store.
+      goal: Walks the like hop by hop, says when the person is told and when the counter says yes, and has the row written once a second.
+      figures: [diagram:log, like:accept, like:fold]
+    - ask: A reader writes its rows and crashes before it records how far it has read. What do the rows say after it restarts?
+      goal: Finds the double count and fixes it with the position of the last event, layout and offset, written in the same write as the total, and a write refused when its position is lower, so a restarted or paused reader can never add an event twice or move a row backwards.
+      figures: [diagram:replay, replay]
+    - ask: A partition of the log refuses writes for a while. What happens to a like sent to it?
+      goal: Keeps the like in the outbox until the partition is back, so nothing accepted is lost, and says the person still sees their like while that shard's count stops moving.
+      figures: [diagram:log, outage]
+    - ask: The answer to a like is lost and the outbox sends it again. How many likes does the post get?
+      goal: Says a queue that delivers once doesn't help, works the shard out from the id so both copies reach the same reader, has it drop ids it has seen for {{retry_s}}, and builds the id so a real re-like is a new one.
+      figures: [diagram:repeats, retry]
+    - ask: How does a post's count get to the screen, and how does the person who liked see their own like?
+      goal: Reads a counter's rows in one call, returns how complete the total is from each partition's caught-up time, and has the app add its own like until that time passes the like.
+      figures: [diagram:reads, read]
+    - ask: Everyone reads the viral post at once. Which machine answers?
+      goal: Keeps totals a second on each read server with one store read per counter, so the viral counter costs the store {{viral_store_reads}}, and says counts are about {{lag_s}} behind.
+      figures: [diagram:reads, reads]
+    - ask: A post's count no longer matches the people who like it. How would you know, and what do you do?
+      goal: Compares quiet counters with a nightly copy of the likes and sends a correction with a repeatable id as an ordinary change through the log, never editing a row, so a second run of the check is dropped like any repeat.
+      figures: [diagram:checks, drift]
+    - ask: What gives way first as this grows?
+      goal: Names a partition carrying several viral counters, store writes from small counters, restarts and the ceiling for one counter, each with how they would see it.
+      figures: [diagram:fold]
+  practiceVariants:
+    - change: Count unique viewers of each video, not views.
+      teaches: Why a sum can't count different people, and what an estimate of distinct ids costs and promises.
+    - change: Counts must be exact to the moment for the person who changed them, on every device they use.
+      teaches: How to read your own changes across devices, and what waiting for a reader to pass a point costs.
+    - change: Serve three regions, each taking its own likes.
+      teaches: Where a like is decided once, and how per-region sums are added up into one total.

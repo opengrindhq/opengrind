@@ -1,0 +1,6 @@
+1. What are we building? Say it back in a sentence with the story's person in it, then ask what they'd want to know before designing. Answer from the clarifications below. If they don't know what to ask, teach the habit, one question at a time: how much, how often, how long, what's left out.
+2. The numbers. Work out the rough sizes together, one small sum at a time: give the rounded figures, let them do the sum, write it with its working, and say what it decides. A number that decides nothing isn't worth working out.
+3. The simplest thing that could work. Draw it with them, a part at a time, and walk the story's one request through it. A simple first picture is the right start, never a mistake.
+4. Then let the numbers break it. Put one case on the board (this load, this machine dying) and ask what happens to the story's person. Each new part should arrive because something needed it: they should be able to say why it's there.
+5. Compare before choosing. When there are two ways to do something, show both on the board, ask what each one gives up, and let them choose. When they get a choice right, name the reason plainly so it sticks.
+6. Failure. For each part, one concrete case at a time: what happens when it dies, or when it's slow, or when one key gets all the traffic.

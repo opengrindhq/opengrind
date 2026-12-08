@@ -1,0 +1,226 @@
+schema: 1
+scale:
+  - 'About {{auctions_per_day}} run on a usual day, {{average_qps}} on average and {{peak_qps}} at peak, and each scores about {{candidates_per_auction}} within {{rank_budget}}.'
+  - 'Production scores {{scores_per_sec}} at peak. Scoring a candidate beside it on {{shadow_pct}} of auctions adds {{shadow_scores_per_sec}}.'
+  - 'Clicks are about {{click_pct}} of shown ads, and conversions arrive up to {{conversion_delay_days}} later, so a test of {{test_days}} is read at {{read_day}}.'
+  - 'Each arm holds {{arm_users}} against {{needed_users}} needed to see the smallest gain, so the test cannot shrink.'
+  - 'Logging writes {{log_bytes_per_day}}, and {{replay_store_bytes}} are kept for offline evaluation.'
+clarifications:
+  - question: What does the ranker do, and who decides to launch a new one?
+    answer: 'It orders ads for each auction and the auction service prices them. A launch review decides, and it agrees one decision metric before any test starts.'
+  - question: What can we log?
+    answer: 'Everything: the candidates, their scores, the features served, the shown list, prices, and the chance each ad had of being shown. You may add randomization with logged chances.'
+  - question: Is there a ranker to beat?
+    answer: 'Yes, production. It stays as the control and the fallback.'
+  - question: How big is this?
+    answer: 'About {{auctions_per_day}} run on a usual day, each scoring about {{candidates_per_auction}} within {{rank_budget}}. {{dau}} see ads.'
+  - question: How long may a test run?
+    answer: 'About {{test_days}}, plus the wait for conversions.'
+  - question: What is a bad change worth?
+    answer: 'Revenue and advertiser trust. Advertisers spend {{spend_per_day}}, so a mistake must not reach all traffic unchecked.'
+  - question: When is a conversion known?
+    answer: 'Up to {{conversion_delay_days}} after the click. Clicks arrive in seconds.'
+  - question: Do advertisers have budgets?
+    answer: 'Yes. Each advertiser has a daily budget that every auction draws on.'
+    figures: ['shared-budget:budget']
+  - question: Are there groups we must not harm?
+    answer: 'Small advertisers and certain user groups matter to the business, and so do hides and complaints.'
+  - question: What is left out?
+    answer: 'The click model itself, the auction pricing rules, fraud and policy review, and creative quality.'
+approaches:
+  - id: click-compare
+    name: Compare click rates, then split people in half
+    idea: 'Score both rankers on the click rate of logged lists, and if the candidate wins, split people into two groups and compare revenue.'
+    keyInsight: 'It is the baseline everyone writes first. Logged lists come from production, and the two groups share advertiser budgets, so both parts mislead.'
+    commonMistakes:
+      - Treating it as the answer instead of the baseline
+  - id: value-then-ab
+    name: Value on logs, then one big test
+    idea: 'Estimate the value of the candidate on logged auctions, then run one test on a large share of traffic and read many metrics.'
+    keyInsight: 'Better on value, but the logs cannot speak for ads never shown, nothing limits a loss, and reading many metrics finds a win by luck.'
+    commonMistakes:
+      - Choosing the metric after the results
+  - id: gated-pipeline
+    name: Gates in order, a budget-safe test and a self-stopping ramp
+    idea: 'Check calibration by segment and logged value with a randomized slice, run the candidate beside production, filter on a mixed-list comparison, test with each advertiser budget divided between arms, then ramp in stages with an automatic stop. One decision metric agreed first, read after the delay, with guardrails and slices.'
+    keyInsight: 'Each gate is cheaper and less trustworthy than the next, so only candidates that clear one pay for the next, and every harm is capped.'
+    strong: true
+    commonMistakes:
+      - Ending the test before the conversions have arrived
+      - Leaving out a stop during the ramp
+wrongApproaches:
+  - id: offline-clicks
+    idea: 'Ship the candidate when its click accuracy beats production on held-out logged lists.'
+    whyWrong: 'The lists were chosen by production, so a candidate that agrees with production scores well, and ads production never showed have no label.'
+    counterexample: 'A candidate that copies production wins offline and changes nothing live, while a better one that picks unshown ads looks worse.'
+    probe: 'The lists you scored were built by production. What does that do to a ranker that picks differently?'
+    figures: [scored]
+  - id: user-split
+    idea: 'Split people in two groups, one for each ranker, and compare revenue.'
+    whyWrong: 'Both groups spend the same advertiser budgets, so the arm that spends faster leaves the other short, and the gap is partly the two arms fighting.'
+    counterexample: 'One advertiser has a daily budget. The candidate arm spends most of it by early afternoon and the production arm has little left.'
+    probe: 'Two groups, one advertiser, one daily budget. What does one group do to the other?'
+    figures: [shared-budget]
+  - id: metric-after
+    idea: 'Run the test, then look at many metrics and ship on whichever improved.'
+    whyWrong: 'With many metrics, some move by luck. The chosen one is picked after the fact.'
+    counterexample: '{{metrics_watched}} are watched, each allowed a small chance of a false win. About one is expected to move with nothing real behind it.'
+    probe: 'You watched {{metrics_watched}} and one moved. How sure are you it is real?'
+    figures: [watching]
+  - id: average-only
+    idea: 'Ship when the average result is positive.'
+    whyWrong: 'An average can hide a group that was hurt, such as small advertisers.'
+    counterexample: 'Revenue is up a little overall while a small group of advertisers lost a tenth of their spend.'
+    probe: 'The average is up. Who could still be worse off?'
+    figures: [segments]
+  - id: no-stop
+    idea: 'Move the candidate to all traffic once the test looks good.'
+    whyWrong: 'Nothing limits the loss if the result does not hold at scale or conversions come in worse.'
+    counterexample: 'A candidate that held at a small share drops revenue when given a quarter of traffic, and nobody notices for a day.'
+    probe: 'The candidate goes to everyone and something is wrong. How much is lost before you know?'
+    figures: [ramp-loss, stop]
+  - id: early-read
+    idea: 'End the test when the click metrics look good, without waiting for conversions.'
+    whyWrong: 'Conversions arrive days later, so an early read sees only part of them, and that part is not a random sample.'
+    counterexample: 'A test ends at its last day with many conversions still pending.'
+    probe: 'When is the conversion result for the last day of the test final?'
+    figures: [timeline]
+hints:
+  - level: 1
+    text: 'Before any metric, what decision is the team making, and what would count as a win?'
+    when: 'They name metrics or tests without saying what the decision is.'
+  - level: 2
+    text: 'The old ranker built every logged list. What does that do to a new ranker judged on them?'
+    when: 'They trust offline results on logged lists.'
+  - level: 3
+    text: 'Two groups of people, one pool of advertiser money. What happens to the numbers?'
+    when: 'They split people and ignore advertiser budgets.'
+  - level: 4
+    text: 'You watch many numbers. By luck alone, how many will look like wins?'
+    when: 'They read every metric after the test.'
+  - level: 5
+    text: 'If the candidate is bad, how much can it cost before something stops it?'
+    when: 'They send the candidate to all traffic at once.'
+deepDives:
+  - question: 'What can logged auctions tell you about a ranker that never ran, and how far do you trust them?'
+    goodAnswer: 'Says logged lists come from production, so ads never shown have no label and a click count rewards agreement. Adds a small randomized slice that logs the chance of each ad, weights its rows by one over that chance with capped weights, and reports effective sample size. Counts picks with zero chance as misses in a lower bound and reports their share. Checks calibration by segment and notes the slice costs revenue.'
+    push: 'One segment has almost no randomized conversions in the window, yet the candidate looks well calibrated there. What do you tell the launch review?'
+    figures: [scored, example, pipeline]
+  - question: 'Two rankers need to be compared on live traffic. Why is splitting people not enough, and what do you do?'
+    goodAnswer: 'Explains that arms share advertiser budgets, so the faster spender starves the other. Divides each budget between the arms in proportion to people with arms drawn once by a stable hash, uses a mixed list only as a fast filter, and says what each blinds you to. Puts the gates in order by cost. For the push: an advertiser whose share in an arm would run out within hours is left out of the revenue read and reported apart as a pacing guardrail, since a sliver that empties early measures the split, not the ranker.'
+    push: 'An advertiser with a tiny daily budget gets a sliver in each arm and is out of money in the first hour. What does that do to your read, and what do you change?'
+    figures: [shared-budget, funnel, beside, 'diagram:arms']
+  - question: 'The test ends. How does the team decide go or no-go, and how can that still go wrong?'
+    goodAnswer: 'Agrees one decision metric and the guardrails first, sizes the arm with a power sum against the smallest gain worth finding, and notes the arm is only a little above the need. Reads once after the conversion delay, allows early looks only to stop for harm, reads results by segment so an average cannot hide harm, and knows many metrics give false wins so only the decision metric may claim one.'
+    push: 'On day ten revenue per user is up and the guardrails are clean. A director asks to ship now. What would you want to see, and what could still turn?'
+    figures: [read-path, timeline, sizes, segments, watching]
+  - question: 'How does a candidate move from a passed test to all traffic without risking the day?'
+    goodAnswer: 'Moves in stages with an automatic stop on revenue, pacing and guardrails, so the worst daily loss is capped by stage share and stop level. Checks pacing and large falls hourly, and reads the revenue stop once a day with a stricter bar per look, since an hour is too noisy for a small drop. A pacing failure stops a stage whatever revenue says. For the push: a false stop costs only the delay. It cuts false stops by keeping the stop-level read daily and spread over planned looks, and by reopening a stopped stage after a look at the slice that tripped it, never by raising the stop level.'
+    push: 'The third stage stops itself on a noisy hour though nothing is wrong. What does that cost, and how do you cut false stops without losing the protection?'
+    figures: [ramp-loss, stop, 'diagram:stop']
+followUps:
+  - question: 'A routine retrain of the same model is ready. Does it need the full test?'
+    goodAnswer: 'No. It goes through the offline gates, a beside-production run and a short ramp. A new design, features or objective needs the full test.'
+    figures: [beside]
+  - question: 'The offline gate said win and the test said flat. What do you look at?'
+    goodAnswer: 'Whether the offline set leaned on what production showed, how many of the candidate picks had zero chance, calibration by segment, and whether pacing or price effects hid the gain.'
+    figures: [funnel]
+  - question: 'How do you know your evaluator itself is any good?'
+    goodAnswer: 'Check it each month against past launches: did the offline verdict match the live one? If not, widen tolerances and require full tests for a while.'
+  - question: 'Small advertisers are too few to show a win. How do you protect them?'
+    goodAnswer: 'Read them as no-harm limits with a tolerance, not as a place to look for wins, and watch their spend and return in every arm and stage.'
+    figures: [segments]
+  - question: 'What breaks first as traffic and advertisers grow?'
+    goodAnswer: 'Calibration in thin segments, the cost of scoring beside production, and the size of the stored logs. Raise the slice for thin segments, lower the share scored beside production and shorten the window kept.'
+rubric:
+  - dimension: framing
+    strong: 'Asks who decides, turns the goal into one decision metric agreed before the test with guardrails, and rejects click rate on logged lists for a reason.'
+    weak: 'Starts with a test design or a metric name and never says what the decision is.'
+  - dimension: dataAndFeatures
+    strong: 'Logs the candidates, features as served and the chance each ad was shown under the auction id, knows labels exist only for ads production showed, splits fast clicks from late conversions, and uses a randomized slice with weights.'
+    weak: 'Uses logged clicks as if every ad had an equal chance, or rebuilds features later from current tables.'
+  - dimension: modelChoice
+    strong: 'Starts from production as control and fallback, builds gates from cheaper to dearer, and explains why a split of people fails in ads and what a budget split and a mixed list each see and miss.'
+    weak: 'One test on all traffic, or a split of people with shared budgets.'
+  - dimension: evaluation
+    strong: 'Sizes the test with a power sum, reads after the delay, handles many metrics, reads by segment, and knows what the logs cannot show about ads never shown.'
+    weak: 'Reads an average or many metrics after the fact, or ends the test before conversions arrive.'
+  - dimension: servingAndMonitoring
+    strong: 'Meets the ranking deadline for any arm, scores beside production on a share, stages the ramp with an automatic stop, and watches calibration by segment, advertiser mix and the evaluator against past launches.'
+    weak: 'Treats the evaluator as finished once built, with no stop and no watch on drift.'
+  - dimension: communication
+    strong: 'Leads from the decision to the label, the gates and the read, and checks assumptions as each choice depends on one.'
+    weak: 'A long list of metrics with no order, or a board that drifts from the talk.'
+neverReveal:
+  - interleaving
+  - budget split
+  - inverse propensity
+  - sequential testing
+  - multiple comparisons
+  - shadow scoring
+  - replay
+safeWords:
+  - {for: interleaving, say: mixing ads from two rankers in one list}
+  - {for: budget split, say: dividing each advertiser money between the arms}
+  - {for: inverse propensity, say: weighting a row by how unlikely it was to be shown}
+  - {for: sequential testing, say: looking at a test before it ends}
+  - {for: multiple comparisons, say: many metrics watched at once}
+  - {for: shadow scoring, say: scoring a candidate beside production without showing it}
+  - {for: replay, say: scoring a new ranker on past auctions}
+interviewerNotes: >-
+  Candidates often open with a test design or a list of metrics. Let them, then ask what the decision is and what the old ranker's logs can show. Spend about six minutes on framing, nine on data and labels, ten on the model of the evaluation and the gates, eleven on the deep dive of reading the result, and six on evaluation and monitoring. The strongest signals are the logged chances and the randomized slice, the reason a split of people fails with shared budgets, one decision metric agreed before the test, the power sum, and an automatic stop. Push on whichever they skip. Do not drill on the click model; it is out of scope. Keep the last minutes for drift and for checking the evaluator against past launches, because weak answers stop at the test.
+teaching:
+  intuition: >-
+    Start from the decision. A team must say go or no-go on a ranker, so they need a number that predicts the live result. Logs of the old ranker cannot speak for ads it never showed, so a little randomness is bought on purpose and logged. Splitting people fails because advertisers share money, so the money is divided too. Then it is statistics and discipline: one metric first, enough people, a wait for late conversions, a look at groups, and a ramp that stops itself.
+  prerequisites:
+    - What a label and a training example are
+    - The difference between an offline check and a live test
+    - What a probability that is calibrated means
+    - Why a larger sample gives a smaller error
+  analogies:
+    - A taste test run by a shop that only stocks what it already sells. Without handing out a few new items at random, nobody learns about them.
+    - Two stalls drawing on one purse. Whoever spends first leaves the other short, so each needs its own share of the money.
+  lesson:
+    - ask: 'One ad request arrives. Follow it from the app to the ranker and back. What decision is the team making about that ranker, and what would count as a win?'
+      goal: 'Follows the ask through the router, which keeps each person on one ranker, to the auction and production ranker, and names one decision metric agreed before the test, with guardrails, the scale, the deadline and the ranker to beat.'
+      figures: ['diagram:start']
+    - ask: 'Here is one auction. What does a plain count of clicks say about each ad?'
+      goal: 'Says the logged lists came from production, so ads never shown have no label and agreeing with production scores well.'
+      figures: ['diagram:start', 'scored:auction']
+    - ask: 'What would you log so a new ranker can be judged fairly, and how does a label become an example?'
+      goal: 'Logs every candidate with its score and features as served under the auction id, as the auction answers, so nothing is looked up again later, and waits for late conversions before a row has its value label.'
+      figures: ['diagram:log', example, pipeline]
+    - ask: 'How would a few randomized auctions change what you can say about ads never shown?'
+      goal: 'Logs the chance each ad was shown, weights rows by how unlikely they were to be shown, and says unknown stays unknown where the chance is zero, because no weight can speak for an ad that could never appear.'
+      figures: ['diagram:chances', scored]
+    - ask: 'Two groups of people, one pool of advertiser money. What goes wrong?'
+      goal: 'Explains that the faster spender starves the other arm, so each advertiser money is divided between the arms by their share of people, with each person kept in one arm drawn once.'
+      figures: ['diagram:arms', 'shared-budget']
+    - ask: 'Which checks would you run first, and which last, and why in that order?'
+      goal: 'Orders gates by cost and trust, so only candidates clearing a cheaper gate pay for the next, and scores the candidate beside production unseen, so it costs no revenue before it has earned a test.'
+      figures: ['diagram:arms', funnel, beside]
+    - ask: 'Walk one request through the system, then one batch of logged auctions to a decision.'
+      goal: 'Walks both flows and says where the two halves meet: the auction log and the router telling the evaluator who was in which arm, so the arms are read from the same draw.'
+      figures: ['diagram:read', serve, learn]
+    - ask: 'How many people does the test need, and when is the answer final?'
+      goal: 'Works out the need against the arm, notes the arm is barely above it, and reads at test length plus the delay, because the late conversions are not a random part.'
+      figures: ['diagram:read', sizes, timeline]
+    - ask: '{{metrics_watched}} are watched and one moved. What do you conclude?'
+      goal: 'Says some are expected to move by luck, and only the metric agreed first may claim a win.'
+      figures: ['diagram:read', watching]
+    - ask: 'The average is up. Who might still be worse off, and how do you check?'
+      goal: 'Reads results by advertiser size and user group and treats small groups as no-harm limits, since an average can hide a harmed group.'
+      figures: ['diagram:read', segments]
+    - ask: 'The candidate passed. How does it reach all traffic, and what stops it if something is wrong?'
+      goal: 'Ramps in stages with an automatic stop: the evaluator tells the router to stop a stage on a breach and its people go back to production, so the loss is capped by the stage share and grows with it.'
+      figures: ['diagram:stop', 'ramp-loss', stop]
+    - ask: 'A month later, what would tell you the evaluator itself has gone stale?'
+      goal: 'Names calibration by segment, advertiser mix and a check of past launches against their live results, because the evaluator drifts like any model.'
+      figures: ['diagram:chances']
+  practiceVariants:
+    - change: 'The platform has few advertisers, each very large.'
+      teaches: 'A budget split becomes noisy and a market or advertiser test may be the only clean one.'
+    - change: 'Conversions arrive within a day.'
+      teaches: 'The read can come sooner and a test may be shorter, but the power sum still sets the arm.'
+    - change: 'The new ranker also changes the auction price.'
+      teaches: 'A mixed-list filter and a logged-value estimate cannot see it, so the live test and its pacing guardrails carry more weight.'

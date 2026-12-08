@@ -1,0 +1,244 @@
+schema: 1
+scale:
+  - >-
+    About {{dau}} use it each day. A fifth post, which is {{stories_day}} in a day, or {{post_qps}} on average and {{peak_post_qps}} at peak.
+  - >-
+    The tray is opened {{tray_open_qps}} on average and {{peak_tray_qps}} at peak. Stories are watched {{view_qps}} on average and {{peak_view_qps}} at peak, so watching outnumbers posting by {{read_write_ratio}}.
+  - >-
+    A user has {{friends}} in the list and about {{tray_entries}} have a live story at once.
+  - >-
+    Looking up every friend on every open would be {{naive_head_reads}} at peak. Pushing each post to every follower would be {{write_fanout_peak}}.
+  - >-
+    With a cached tray and live friends only, newest-story reads are {{head_reads_peak}} at peak, which takes {{head_nodes}} at half load with a spare, and builds need {{tray_servers}}. The cached trays take {{tray_cache_bytes}}.
+  - >-
+    Media is {{daily_media_bytes}} written and removed each day, with {{peak_egress}} sent at peak, of which {{origin_egress}} reaches the media store.
+  - >-
+    One very large account gets {{hot_view_qps}} for one story at its start, which needs {{hot_buckets}} to share it.
+clarifications:
+  - question: How many people use it, and how often do they post and watch?
+    answer: >-
+      About {{dau}} a day. A fifth post, about two stories each. Each person watches about thirty stories and opens the tray about eight times.
+  - question: How many friends, and how many have a story at once?
+    answer: >-
+      About three hundred, and about a seventh of them have a live story at any moment. A few accounts have tens of millions of followers.
+    figures: [one-open:friends]
+  - question: When exactly does a story end?
+    answer: >-
+      {{story_hours}} after it was posted. It must not play after that, even from a copy near the viewer. Freeing the space can happen a little later.
+    figures: [lifecycle:posted]
+  - question: Who can see the views?
+    answer: Only the owner, as a list and a count, while the story lives.
+  - question: How fresh must the tray be?
+    answer: A new story should show up within a minute or so. The owner should see their own at once.
+  - question: What about big accounts?
+    answer: A few have tens of millions of followers, and their stories are watched by a large share of them in the first minutes.
+    figures: [hot-crowd:crowd]
+  - question: Do views have to be exact and instant?
+    answer: They may lag by seconds. A viewer must never be listed twice.
+    figures: [dedupe:delivered]
+  - question: What kinds of media, and what about bad connections?
+    answer: Photos and short videos. An upload must survive a bad connection.
+  - question: What is left out?
+    answer: Making and editing media, filters, replies, close-friend lists, highlights and archives, ads, moderation, and the design of the friend graph.
+approaches:
+  - id: one-box
+    name: One service, one database, look up every friend
+    idea: >-
+      One service stores each story, and builds the tray by asking about every friend on every open, with a job that deletes old rows.
+    keyInsight: >-
+      It works for a small app. The numbers show a lookup per friend is far too many and a delete job alone leaves ended stories playable.
+    commonMistakes:
+      - Reading every friend's stories on every tray open with no cache
+      - Deleting expired stories only with a nightly job
+  - id: push-trays
+    name: Push each post into every follower's tray
+    idea: >-
+      When someone posts, write the story into the stored tray of each follower so that opening is one read.
+    keyInsight: >-
+      Opening is cheap, but writes match the read side and one very large account takes tens of seconds of spare write capacity.
+    commonMistakes:
+      - Pushing each post into every follower's tray, so one large account causes tens of millions of writes
+  - id: live-friends-cached
+    name: Cached trays from live friends, end time in the row and the link, views by queue
+    idea: >-
+      Build the tray when it is opened from only the friends who have a live story, and cache it for a minute. Keep the end time in the row and in the media link and check it on every read. Count views off the request path and spread a hot story's viewers over buckets.
+    keyInsight: >-
+      Each choice answers one number. Few live friends cut the reads, an end time everywhere makes no copy late, and a queue with buckets keeps playing fast under a hot story.
+    strong: true
+    commonMistakes:
+      - Writing a view row in the same request that plays the story
+      - Counting views in one row per story, so a popular story hits one partition
+wrongApproaches:
+  - id: push-all
+    idea: Write every post into the stored tray of each follower.
+    whyWrong: >-
+      It costs as many writes as the reads it saves, and most go to people who will not open the app for hours. A very large account makes tens of millions at once.
+    counterexample: One account with tens of millions of followers posts.
+    probe: An account with tens of millions of followers posts a story. How many writes is that, and how long does it take?
+    figures: [tray-options]
+  - id: nightly-delete
+    idea: Delete ended stories with a job that runs on a schedule.
+    whyWrong: >-
+      A late or stopped job leaves ended stories playable, and copies near the viewer are not touched by it at all.
+    counterexample: The job is an hour late and a story ended an hour ago.
+    probe: The cleanup job is an hour behind. What does a viewer see for a story that ended an hour ago?
+    figures: [late-play]
+  - id: edge-forever
+    idea: Let the edge keep media for as long as it likes.
+    whyWrong: >-
+      A copy near the viewer keeps playing after the story ended, so the promise that an ended story never plays is broken.
+    counterexample: A video is copied to the edge a minute before its end and asked for a minute after.
+    probe: The edge holds a copy from a minute before the end. What does it do for a request a minute after?
+    figures: [late-play]
+  - id: row-per-view-inline
+    idea: Write the view row inside the request that plays the story.
+    whyWrong: >-
+      Playing now waits on the view store, and a very large account's story puts every write on one partition.
+    counterexample: A huge account posts and thousands of viewers a second open its story.
+    probe: One story gets a very large number of views a second. What does your view write do to that story's partition and to playback?
+    figures: [hot-crowd]
+  - id: one-counter
+    idea: Keep one counter row per story and add one for each view.
+    whyWrong: >-
+      It cannot list who viewed, and all views of a popular story land on a single row.
+    counterexample: The owner of a popular story asks who has seen it.
+    probe: The owner asks for the list of viewers, not the count. What does your counter hold?
+    figures: [viewer-buckets:viewers]
+hints:
+  - level: 1
+    text: Which rate in your estimates is the biggest, and what does that say about where to spend effort?
+    when: They draw boxes without using the read to write ratio.
+  - level: 2
+    text: A viewer has hundreds of friends. How many of them have something to show right now?
+    when: They look up every friend on every open.
+  - level: 3
+    text: A story must stop at one moment. List every place a copy of it could be, and ask who tells each one.
+    when: They rely on a delete job alone.
+  - level: 4
+    text: Should playing wait for the view to be written?
+    when: They write views inside the play request.
+  - level: 5
+    text: One account has tens of millions of followers. What does that do to any number that grows with followers?
+    when: They have not considered the largest accounts.
+deepDives:
+  - question: How do you build the tray fast, when it is opened so often and each person has hundreds of friends?
+    goodAnswer: >-
+      Works out {{peak_tray_qps}}, and rejects a lookup per friend at {{naive_head_reads}} and pushing into every follower's tray at {{write_fanout_peak}}. Builds the tray at read time, from only the friends who have a live story, using an in-memory set of those users on each tray server, about {{active_set_bytes}}, and caches the finished tray for a minute at most, never past its earliest end, dropping ended entries even on a hit. A miss reads {{tray_entries}} newest stories, so {{head_reads_peak}} at peak, {{head_nodes}} at half load with a spare, and {{tray_servers}} for trays. Checks the end time of each head, so a user left in the set after the end is harmless. Says the tray can be a minute stale and the owner's own app shows a new story at once.
+    push: >-
+      A tray server restarts at the evening peak and its list of users with live stories is empty. What does a viewer get in the first seconds, and what do you do about it?
+    figures: [tray-options, tray-build, one-open]
+  - question: How does each story stop at exactly the right moment, including copies near the viewer?
+    goodAnswer: >-
+      Compares a delete job, a lifetime on the storage, and putting the end time in the row and in the link. Sets the end time from the database clock when the row is written, refuses reads past it, and signs the media link to end at the same moment, so the edge refuses even from its own copy. A sweeper frees bytes later, so lagging holds only space. Says a play already started finishes, the edge lifetime must not exceed the link's, and orphan media from a crash is found by the sweeper.
+    push: >-
+      The sweeper stopped yesterday and nobody noticed. What can a viewer play today, and what has grown?
+    figures: [lifecycle, expiry-states, late-play]
+  - question: How do you record who viewed a story, when one story can have millions of viewers in minutes?
+    goodAnswer: >-
+      Works out {{hot_view_qps}} for one large account's story against a partition's plan, so it needs {{hot_buckets}}. Rejects a row in the play request and one counter row. Publishes a view event and answers at once, and a recorder writes a row per viewer into buckets chosen from the viewer, with the story, bucket and viewer as the key, so a repeated event is refused. The owner reads every bucket and merges, and the count is the sum. Says counts lag, the queue's retention bounds how long the recorder can be down, and the number of buckets is set from the owner's follower count.
+    push: >-
+      The view store was down for twenty minutes and the queue keeps events for ten. What do the owners of that period see, and what would you change?
+    figures: [view-path, hot-crowd, viewer-buckets, dedupe]
+followUps:
+  - question: What changes if you serve several regions?
+    goodAnswer: >-
+      Media comes from the nearest edge. Story rows and trays live close to viewers, a story's end time is the same everywhere, and a post is stored in its home region and copied out, with views recorded where they happen and merged for the owner.
+  - question: Someone adds replies to a story. What do you add?
+    goodAnswer: >-
+      A table for replies, sent to the owner by a quiet path, with the same end time as the story. Replies are not shown in the tray.
+  - question: Highlights should outlive the end time. How?
+    goodAnswer: >-
+      Copy the story into a new row and new media with its own lifetime, so the end time and the sweeper never touch it.
+  - question: What breaks first as load grows?
+    goodAnswer: >-
+      A cold tray cache, the set of live users on a restarted server, one partition of the view store under a large account, uploads at peak, and the sweeper. For each, says how they would see it and what they would do.
+rubric:
+  - dimension: requirements
+    strong: Asks about scale, friends and how many have stories, how exactly a story must end, who sees views and how fresh the tray must be, before drawing. States what is left out.
+    weak: Starts drawing at once, or never asks how big the largest accounts are.
+  - dimension: estimation
+    strong: Works out post, open and view rates and the read to write ratio, and uses them. Sizes the cache, the stores and the media, with spare capacity.
+    weak: Skips the numbers, or sizes only for writes.
+  - dimension: architecture
+    strong: Separates posting, the tray, media from the edge and views behind a queue. Walks a post, a tray open and a play through the parts.
+    weak: One service and one database for everything, with media played through application servers.
+  - dimension: deepDive
+    strong: Compares pushing and building at read time with numbers, puts the end time in the row and the link, and spreads a hot story's views over buckets with a unique key.
+    weak: Says cache and queue without saying what happens on a miss, a late job or a repeated event.
+  - dimension: tradeoffs
+    strong: Names what each choice gave up, such as a stale tray or lagging counts, and what breaks first.
+    weak: Presents choices as simply right and cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - fan-out on read
+  - active set
+  - story head
+  - signed url
+  - read-time expiry
+  - view buckets
+safeWords:
+  - for: fan-out on read
+    say: how the tray is assembled
+  - for: active set
+    say: the users who have a live story
+  - for: story head
+    say: the newest story of a user
+  - for: signed url
+    say: a link that stops working
+  - for: read-time expiry
+    say: checking the time on every read
+  - for: view buckets
+    say: how the viewer list is split
+interviewerNotes: >-
+  Many candidates draw a feed with a database and a cache. Let them lead, then push on three moments. The tray: ask how many lookups a friend by friend build takes, and see whether they use the number of friends with stories. The end: ask where copies live and who tells each one, since a delete job alone is the common answer. The hot story: ask what one very large account does to a view partition. Numbers are theirs to work out, so do not do the arithmetic for them. A candidate who pushes each post to followers has not been wrong yet; ask about the largest accounts and see where they go. Save a few minutes for what breaks first.
+teaching:
+  intuition: >-
+    Start with one service, one table and a delete job. Then ask how many times the tray is opened against how many stories are posted. Because opening and watching dominate, the tray must be cheap to build, and only a seventh of a person's friends have anything to show. Next, the end: a story lives in several places, so the end time goes in each of them. Last, views: a very large account makes one story hot, so playing must not wait on a write and the writes must be shared. Each piece answers one number.
+  prerequisites:
+    - What a cache hit and a miss are
+    - What a queue gives you when work can wait
+    - What a CDN keeps and for how long
+    - What a partition of a store can take
+  analogies:
+    - A noticeboard where every card has its date stamped on it. Whoever looks at the board checks the date, so nobody has to run round taking old cards down on time.
+    - A guest book at a very popular event. One book at the door would jam, so there are many books and a visitor signs the one their name falls on.
+  lesson:
+    - ask: One friend posts a story. What does each part do with it, and when is the post confirmed?
+      goal: Follows the post part by part, the bytes to the media store and the row to the story store, confirms only when both are kept, and sends a key so a retry over a bad connection makes one story.
+      figures: [diagram:start]
+    - ask: What does the store keep for each story, and who decides when it ends?
+      goal: Keeps one row per story with its owner, its kind and an end time set by the database's clock, never the app's, so every reader compares against the same moment.
+      figures: [diagram:data]
+    - ask: Opening the tray and watching far outnumber posting, and a person has hundreds of friends. How many store lookups a second is a friend by friend tray at peak, and what would you do instead?
+      goal: Works out the three rates and the lookups, rejects pushing each post into every follower's tray because it costs as many writes as it saves and stalls on a very large account, and builds the tray when it is opened.
+      figures: [diagram:tray, load, tray-options]
+    - ask: Only about a seventh of a person's friends have a live story. How does one tray get built, and how stale may it be?
+      goal: Keeps only the friends who have a live story, reads each one's newest story, caches the tray for a minute and never past its earliest end time, and drops ended entries even on a cache hit, so a cached tray never shows an ended story.
+      figures: [diagram:tray, tray-build, one-open, schema:heads]
+    - ask: Where does the media come from when someone taps a story?
+      goal: Serves media from the edge and not through the servers, and says what the edge does when it has no copy.
+      figures: [diagram:play]
+    - ask: A story must stop at its end, wherever a copy is. How?
+      goal: Puts the end time in the row and in the media link, so the tray and the edge refuse on every read even from a copy, and frees space later with a sweeper whose lateness only holds space, never shows a story.
+      figures: [diagram:expiry, lifecycle, expiry-states, late-play, sweep]
+    - ask: Should playing wait while the view is written?
+      goal: Drops an event on a queue and answers at once, records a viewer once because the key refuses a repeat, and keeps plays going while the view store is down, since the queue holds the views until the recorder catches up.
+      figures: [diagram:views, view-path, dedupe, schema:viewers, view-outage]
+    - ask: One account with tens of millions of followers posts. What happens to its viewer list?
+      goal: Works out the writes a second for that story against a partition and shares the list over several partitions, chosen from the viewer, with the owner reading all of them and adding up their counts.
+      figures: [diagram:views, hot-crowd, viewer-buckets]
+    - ask: Walk a post, a tray open and a play through every part.
+      goal: Walks all three hop by hop, including a tray cache miss and an edge with no copy.
+      figures: [diagram:views, post, tray-open, play]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names a cold tray cache, where one build answers every open of one viewer and load is shed while it warms, a hot view partition and a lagging sweeper, with a signal for each.
+      figures: [diagram:tray, cold-tray]
+  practiceVariants:
+    - change: Stories can be replied to.
+      teaches: A new table with the same end time and a quiet path to the owner, and why replies are not in the tray.
+    - change: A story can be kept as a highlight.
+      teaches: Copying out of the end time's reach, so the sweeper never touches what must stay.
+    - change: Serve the whole world from several regions.
+      teaches: Which paths can stay local, and how views are merged for the owner.

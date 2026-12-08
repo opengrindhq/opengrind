@@ -1,0 +1,505 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen value of these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  window_ids: ['w-7f20', 'w-7f21', 'w-7f22']
+  series_id: logins-eu
+  window_times: ['2026-11-12 19:01', '2026-11-12 19:03', '2026-11-12 19:04']
+  value_1: 1060
+  value_2: 1360
+  value_3: 1420
+  expected_now: 1000
+  spread_now: 60
+  incident_start: '19:02'
+  rules_alert: '19:11'
+  ticket_end: '19:47'
+  label_times: ['19:03', '19:10', '19:30']
+  now_value: 900
+  night_label: 'Tuesday 04:00'
+  evening_label: 'Tuesday 19:00'
+  night_expected: 100
+  night_spread: 40
+  evening_expected: 880
+  evening_spread: 20
+  fixed_threshold: 500
+  silent_window: 'w-7f23'
+  outage_series: 2400
+  alerts_sent: 44
+  holiday_label: 'Tuesday 19:00, a holiday'
+  holiday_value: 310
+  leak_series: transfers-de
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one window from the platform to an alert}
+  - {id: logs, role: answer, label: what is saved for each window}
+  - {id: normal, role: answer, label: what is usual for each series}
+  - {id: learn, role: answer, label: learning from tickets and marks}
+  network:
+    style: system
+    nodes:
+    - {id: producers, label: Platform, kind: client, note: logins and transfers}
+    - {id: ingest, label: Event stream, kind: queue, note: carries every event}
+    - {id: aggregator, label: Window rollups, kind: worker, lane: write, note: sums a window per series, hover: Closes one window per series}
+    - {id: scorer, label: Stream scoring, kind: service, lane: read, note: flags what looks unusual, hover: A cheap pass on every series hands on only the few far from normal}
+    - {id: ranker, label: Alert ranker, kind: service, lane: read, note: picks the few to send, hover: 'Keeps runs of flags, merges series that flag together and ranks the groups'}
+    - {id: alerts, label: Alert service, kind: service, lane: read, note: tells the team}
+    - {id: ops, label: Ops team, kind: client, note: acts on what it reads}
+    - id: history
+      label: Metric history
+      kind: storage
+      note: keeps every window
+      hover: Logged when the window is scored, never looked up later
+      reveal: logs
+      compartments:
+      - title: each window
+        lines:
+        - {text: window id and series, reveal: logs}
+        - {text: the rolled-up value, reveal: logs}
+        - {text: 'normal, spread and score as served', reveal: logs}
+        - {text: label once its ticket is final, reveal: logs}
+    - id: baselines
+      label: Baseline store
+      kind: cache
+      note: what is usual per series
+      hover: One read gives the scorer everything it needs for a series
+      reveal: normal
+      compartments:
+      - title: each series
+        lines:
+        - {text: usual value at each time of the week, reveal: normal}
+        - {text: usual spread around it, reveal: normal}
+        - {text: 'level and trend, kept fresh', reveal: normal}
+        - {text: borrowed from its segment when new, reveal: normal}
+    - {id: tickets, label: Incident tickets, kind: storage, note: 'what went wrong, when', hover: 'Start, end and affected series, final a week after closing', reveal: learn}
+    - {id: trainer, label: Fitting jobs, kind: worker, lane: write, note: relearns normal nightly, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps passed rankers, reveal: learn}
+    edges:
+    - {from: producers, to: ingest, label: sends events, async: true}
+    - {from: ingest, to: aggregator, label: passes them on}
+    - {from: aggregator, to: scorer, label: sends a closed window}
+    - {from: scorer, to: baselines, label: reads what is normal, reveal: normal}
+    - {from: scorer, to: ranker, label: hands on the flagged}
+    - {from: ranker, to: alerts, label: sends the top few}
+    - {from: alerts, to: ops, label: raises an alert}
+    - {from: aggregator, to: history, label: saves each window, async: true, reveal: logs}
+    - {from: tickets, to: trainer, label: gives incident times, reveal: learn}
+    - {from: history, to: trainer, label: gives past windows, reveal: learn}
+    - {from: trainer, to: baselines, label: refits normal, reveal: learn}
+    - {from: trainer, to: registry, label: stores a new ranker, reveal: learn}
+    - {from: registry, to: ranker, label: serves the one that passed, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Scoring one closed window
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: aggregator, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: baselines, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: alerts, of: diagram}
+    - {id: ops, of: diagram}
+    frames:
+    - {id: flagged, label: only flagged windows}
+    messages:
+    - {from: aggregator, to: scorer, label: '{{given.window_ids[1]}}', detail: 'A rollup closes one window of {{window_seconds}} for a series and sends its value, with the window id.'}
+    - {from: scorer, to: baselines, label: reads normal, detail: The scorer reads what is normal for this series at this time of the week.}
+    - {from: baselines, to: scorer, label: 'about {{given.expected_now}}', reply: true, detail: 'The store returns the expected value and the usual spread, in one read.'}
+    - {from: scorer, label: gap, detail: 'The cheap pass measures how far the value sits from normal, in spreads. About {{flag_pct}} of windows are flagged.'}
+    - {from: scorer, to: ranker, label: flagged, frame: flagged, detail: 'The flagged windows go on with their gap and the baseline used, logged under the window id.'}
+    - {from: ranker, label: groups, frame: flagged, detail: 'The ranker keeps a series only after it is flagged in several windows in a row, groups series that flag together, and ranks the groups.'}
+    - {from: ranker, to: alerts, label: top few, detail: 'Only the top groups pass, up to {{alert_budget}}.'}
+    - {from: alerts, to: ops, label: alert, detail: The alert reaches the ops team with its grouped series and the reasons it was raised.}
+
+- id: learn
+  form: sequence
+  title: Learning from tickets and marks
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: tickets, of: diagram}
+    - {id: history, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: baselines, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: tickets, to: trainer, label: tickets, async: true, detail: 'Operators mark alerts and close tickets. A week after a ticket closes, its start, end and series are final.'}
+    - {from: history, to: trainer, label: windows, async: true, detail: The rolled-up points and the scores logged at serving time are read for the newest days.}
+    - {from: trainer, label: labels, detail: 'Each window of an affected series inside a ticketed interval becomes a positive. The rest stay unlabelled.'}
+    - {from: trainer, to: baselines, label: refits, detail: 'Each night, normal is refitted per series on history with the extremes trimmed.'}
+    - {from: trainer, to: registry, label: stores, detail: 'A new ranker is stored only if it beats the one serving when past incidents are run through it in time order.'}
+    - {from: registry, to: ranker, label: serves, detail: 'A model that passed runs beside the live one first, then replaces it.'}
+
+- id: example
+  form: network
+  title: One window of one series, with its labels
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: windows
+      label: window_examples
+      note: One row per series window. Values are the ones the scorer logged at scoring time, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: window_id, sub: string, badge: pk, note: The window}
+        - {text: series_id, sub: string, badge: index, note: 'Metric, region and product or account'}
+        - {text: window_start, sub: timestamp, note: When the window opened}
+        - {text: value, sub: float, note: The rolled-up value}
+        - {text: expected, sub: float, note: Typical value for this series at this time of week}
+        - {text: spread, sub: float, note: Robust spread around it}
+        - {text: gap, sub: float, note: 'How far the value sits from expected, in spreads'}
+        - {text: features, sub: 'map<string,float>', note: 'Trend, run length, peers and context as served'}
+        - {text: in_incident, sub: boolean, note: Label for the incident chance}
+        - {text: marked, sub: enum, note: 'Label for the useful chance: useful, noise or none'}
+      - title: example rows
+        columns: [window_id, series_id, window_start, value, expected, spread, gap, features, in_incident, marked]
+        lines:
+        - cells: ['{{given.window_ids[0]}}', '{{given.series_id}}', '{{given.window_times[0]}}', '{{given.value_1}}', '{{given.expected_now}}', '{{given.spread_now}}', '{{given.gap_1}}', '{…}', 'false', none]
+        - cells: ['{{given.window_ids[1]}}', '{{given.series_id}}', '{{given.window_times[1]}}', '{{given.value_2}}', '{{given.expected_now}}', '{{given.spread_now}}', '{{given.gap_2}}', '{…}', 'true', useful]
+        - cells: ['{{given.window_ids[2]}}', '{{given.series_id}}', '{{given.window_times[2]}}', '{{given.value_3}}', '{{given.expected_now}}', '{{given.spread_now}}', '{{given.gap_3}}', '{…}', 'true', useful]
+  data:
+    derive:
+    - {name: gap_1, formula: '(value_1 - expected_now) / spread_now'}
+    - {name: gap_2, formula: '(value_2 - expected_now) / spread_now'}
+    - {name: gap_3, formula: '(value_3 - expected_now) / spread_now'}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels from tickets and marks}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: points, label: Window log, kind: queue}
+    - {id: reports, label: Tickets and marks, kind: queue}
+    - {id: wait, label: Wait for ticket to close, kind: step, reveal: labels}
+    - {id: label, label: Window labels, kind: storage, reveal: labels}
+    - {id: join, label: Join by window id, kind: step, reveal: labels}
+    - {id: train, label: Tuning and judging, kind: end, reveal: labels}
+    - {id: nightly, label: Nightly shape of each series, kind: worker, reveal: features}
+    - {id: level, label: Stream level and trend, kind: worker, reveal: features}
+    - {id: store, label: Baseline store, kind: cache, reveal: features}
+    - {id: score, label: Scoring, kind: end, reveal: features}
+    edges:
+    - {from: reports, to: wait}
+    - {from: wait, to: label}
+    - {from: label, to: join}
+    - {from: points, to: join}
+    - {from: join, to: train}
+    - {from: points, to: nightly}
+    - {from: points, to: level}
+    - {from: nightly, to: store}
+    - {from: level, to: store}
+    - {from: store, to: score}
+    - {from: score, to: points, label: features as served}
+
+- id: labels
+  form: row
+  title: One incident, and two ways to label its windows
+  reveal:
+  - {id: case, role: example, label: the incident and three windows}
+  - {id: verdict, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: 'surge starts {{given.incident_start}}'}
+      - {text: 'old rules alert {{given.rules_alert}}'}
+      - {text: 'ticket closes {{given.ticket_end}}'}
+    - label: Three windows
+      cells:
+      - {text: '{{given.label_times[0]}}'}
+      - {text: '{{given.label_times[1]}}'}
+      - {text: '{{given.label_times[2]}}'}
+    - label: An alert was opened
+      reveal: verdict
+      cells:
+      - {text: negative, tone: bad}
+      - {text: negative, tone: bad}
+      - {text: positive, tone: good}
+    - label: Inside the ticketed interval
+      reveal: verdict
+      cells:
+      - {text: positive, tone: good}
+      - {text: positive, tone: good}
+      - {text: positive, tone: good}
+      then: The first label calls the early windows normal
+
+- id: bias
+  form: row
+  title: Three incidents and what the logs hold of them
+  reveal:
+  - {id: cases, role: example, label: three incidents}
+  - {id: logs, role: answer, label: what the logs hold}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: login surge, sub: old rule fired}
+      - {text: odd amounts, sub: a customer called}
+      - {text: transfer drop, sub: nobody noticed}
+    - label: What the logs hold
+      reveal: logs
+      cells:
+      - {text: ticket and marks, tone: good}
+      - {text: 'ticket, no alert', tone: accent}
+      - {text: nothing at all, tone: bad}
+      then: Labels exist only for what someone saw
+
+- id: profile
+  form: row
+  title: One series at two times, scored two ways
+  reveal:
+  - {id: hours, role: example, label: the same value at two times}
+  - {id: scored, role: answer, label: each way's verdict}
+  row:
+    strips:
+    - label: When
+      cells:
+      - {text: '{{given.night_label}}'}
+      - {text: '{{given.evening_label}}'}
+    - label: Logins in the window
+      cells:
+      - {text: '{{given.now_value}}'}
+      - {text: '{{given.now_value}}'}
+    - label: 'Fixed cut at {{given.fixed_threshold}}'
+      reveal: scored
+      cells:
+      - {text: flag, tone: good}
+      - {text: flag, tone: bad}
+    - label: Typical for that time
+      reveal: scored
+      cells:
+      - {text: 'about {{given.night_expected}}, spread {{given.night_spread}}'}
+      - {text: 'about {{given.evening_expected}}, spread {{given.evening_spread}}'}
+    - label: Gap in spreads
+      reveal: scored
+      cells:
+      - {text: '{{given.gap_night}}', tone: good}
+      - {text: '{{given.gap_evening}}', tone: muted}
+      then: Only one of the two is far from what that time usually holds
+  data:
+    derive:
+    - {name: gap_night, formula: '(now_value - night_expected) / night_spread'}
+    - {name: gap_evening, formula: '(now_value - evening_expected) / evening_spread'}
+
+- id: funnel
+  form: network
+  title: From every series to a few alerts
+  caption: Each stage sees fewer windows and spends more on each
+  reveal:
+  - {id: everything, role: setup, label: 'every series, every window'}
+  - {id: stages, role: answer, label: the scoring stages}
+  - {id: alerting, role: answer, label: from flags to alerts}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pool, label: 'Every series: {{total_series}}', kind: state}
+    - {id: cheap, label: 'Cheap pass on all: {{cheap_cores}}', kind: step, reveal: stages}
+    - {id: heavy, label: 'Heavy scorer on the flagged {{flag_pct}}: {{heavy_cores}}', kind: step, reveal: stages}
+    - {id: runs, label: Keep runs of flagged windows, kind: step, reveal: alerting}
+    - {id: group, label: Group series that flag together, kind: step, reveal: alerting}
+    - {id: out, label: 'Ranked alerts: {{alert_budget}} at most', kind: end, tone: good, reveal: alerting}
+    edges:
+    - {from: pool, to: cheap}
+    - {from: cheap, to: heavy}
+    - {from: heavy, to: runs}
+    - {from: runs, to: group}
+    - {from: group, to: out}
+
+- id: heads
+  form: network
+  title: What should the heavy scorer predict?
+  caption: What the scorer reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the scorer reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Gap, trend, peers, run length, context', kind: state}
+    - {id: shared, label: Small tree model, kind: step, reveal: outputs}
+    - {id: pinc, label: Chance of a ticketed incident, kind: step, reveal: outputs}
+    - {id: puse, label: Chance an operator marks it useful, kind: step, reveal: outputs}
+    - {id: score, label: One alert score, kind: end, tone: good, hover: The two chances multiplied. The useful chance is learned only on alerts that were shown., reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: pinc}
+    - {from: shared, to: puse}
+    - {from: pinc, to: score}
+    - {from: puse, to: score}
+
+- id: budget
+  form: chart
+  title: One incident against the detection target
+  reveal:
+  - {id: path, role: answer}
+  chart:
+    x: {kind: number, label: seconds after the incident starts}
+    bands:
+    - id: alert
+      label: Earliest alert
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{pipeline_lag_s}}', label: rollup delay}
+      - {start: '{{pipeline_lag_s}}', end: '{{earliest_alert_s}}', label: flagged windows in a row}
+      - {start: '{{earliest_alert_s}}', end: '{{detect_target_s}}', label: headroom, tone: good}
+    - id: target
+      label: Target
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{detect_target_s}}', label: time allowed}
+
+- id: cores
+  form: chart
+  title: Cores needed to score every window
+  caption: The cost of each way to score, to scale
+  reveal:
+  - {id: cost, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Cheap pass on every series, value: '{{cheap_cores}}'}
+      - {label: Heavy scorer on the flagged few, value: '{{heavy_cores}}', tone: accent}
+      - {label: Heavy scorer on every series, value: '{{heavy_all_cores}}', tone: bad}
+
+- id: flood
+  form: chart
+  title: Flagged runs and what ops can read
+  caption: Runs of flagged windows a day against the alerts the team can take
+  reveal:
+  - {id: flood, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Runs of flagged windows, value: '{{persistent_flags_per_day}}', tone: bad}
+      - {label: Alerts ops can read, value: '{{ops_capacity}}'}
+      - {label: Alerts planned, value: '{{alert_budget}}', tone: accent}
+
+- id: holiday
+  form: sequence
+  title: A holiday lands on a Tuesday
+  reveal:
+  - {id: wide, role: answer, label: every series looks off}
+  - {id: held, role: answer, label: the run rule and the cap hold it}
+  sequence:
+    actors:
+    - {id: aggregator, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: baselines, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: alerts, of: diagram}
+    - {id: ops, of: diagram}
+    messages:
+    - {from: aggregator, to: scorer, label: '{{given.holiday_value}} logins', detail: 'The window of {{given.holiday_label}} closes for {{given.series_id}}, far quieter than a usual Tuesday evening.'}
+    - {from: scorer, to: baselines, label: reads normal, detail: The store holds what a usual Tuesday evening looks like.}
+    - {from: baselines, to: scorer, label: 'about {{given.evening_expected}}', reply: true, detail: 'A busy evening is expected, with a narrow spread.'}
+    - {from: scorer, to: ranker, label: thousands, detail: 'The gap is wide for almost every series at once, so a great many are flagged.'}
+    - {from: ranker, label: groups them, reveal: held, detail: 'Only series flagged several windows in a row are kept, and series that flag together across regions and products merge into one group.'}
+    - {from: ranker, to: alerts, label: one group, reveal: held, detail: 'The daily cap passes the top group only.'}
+    - {from: alerts, to: ops, label: one alert, reveal: held, detail: 'Ops sees one alert, not thousands. Once a few holidays have passed, the context flag lets normal be fitted for holidays apart from ordinary days.'}
+
+- id: slow-leak
+  form: sequence
+  title: A leak that never makes a run
+  reveal:
+  - {id: quiet, role: answer, label: a quiet week}
+  - {id: found, role: answer, label: the nightly check finds it}
+  sequence:
+    actors:
+    - {id: scorer, of: diagram}
+    - {id: baselines, of: diagram}
+    - {id: history, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: alerts, of: diagram}
+    - {id: ops, of: diagram}
+    messages:
+    - {from: scorer, to: baselines, label: reads normal, detail: '{{given.leak_series}} falls a little each day. No window sits far from normal, so no run of flags ever forms.'}
+    - {from: history, to: trainer, label: weeks, reveal: found, detail: 'Each night the fitting jobs read the newest weeks of every series.'}
+    - {from: trainer, label: checks trends, reveal: found, detail: 'The trend of every series is compared with its own past weeks, before the refit can take the leak in as normal.'}
+    - {from: alerts, to: ops, label: drift alert, reveal: found, detail: 'Ops hears of the leak, which no random check of a few series would have landed on.'}
+
+- id: big-outage
+  form: sequence
+  title: Thousands of series flag on a day that is nearly full
+  reveal:
+  - {id: flood, role: answer, label: thousands flag at once}
+  - {id: through, role: answer, label: one alert still gets through}
+  sequence:
+    actors:
+    - {id: scorer, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: alerts, of: diagram}
+    - {id: ops, of: diagram}
+    messages:
+    - {from: scorer, to: ranker, label: '{{given.outage_series}} series flagged', detail: 'A large outage flags thousands of series in the same windows, on a day that has already sent {{given.alerts_sent}} alerts.'}
+    - {from: ranker, label: merges them, reveal: through, detail: 'Series that flag together by shared region, product and time become one group, ranked first by its score.'}
+    - {from: ranker, to: alerts, label: one group, reveal: through, detail: 'The day''s plan is nearly used up, but the reads kept free under what ops can take are there for an urgent case like this.'}
+    - {from: alerts, to: ops, label: one alert for the outage, reveal: through, detail: 'Ops sees one alert listing the grouped series, not thousands, and not nothing.'}
+
+- id: feed-silent
+  form: sequence
+  title: A feed goes quiet
+  reveal:
+  - {id: gone, role: answer, label: windows with no events}
+  - {id: gap, role: answer, label: the missing feed becomes the alert}
+  sequence:
+    actors:
+    - {id: ingest, of: diagram}
+    - {id: aggregator, of: diagram}
+    - {id: alerts, of: diagram}
+    - {id: ops, of: diagram}
+    messages:
+    - {from: ingest, to: aggregator, label: logins, lost: true, detail: 'The login feed for one region stops arriving.'}
+    - {from: aggregator, label: '{{given.silent_window}} empty', detail: 'A window with nothing in it would otherwise read as zero logins for {{given.series_id}}.'}
+    - {from: aggregator, label: marked unknown, reveal: gap, detail: 'Windows closed per minute fall and series go missing in one region. Each is marked unknown, not zero and not normal.'}
+    - {from: alerts, to: ops, label: feed quiet, reveal: gap, detail: 'The missing feed is raised as an alert itself, so ops hears of it instead of a silence that looks like calm.'}
+
+- id: ranker-down
+  form: sequence
+  title: The ranker stops answering
+  reveal:
+  - {id: down, role: answer, label: flags with nowhere to go}
+  - {id: fallback, role: answer, label: the old rules take over}
+  sequence:
+    actors:
+    - {id: aggregator, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: baselines, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: aggregator, to: scorer, label: 'sends {{given.window_ids[2]}}', detail: 'A window of {{given.series_id}} closes as usual.'}
+    - {from: scorer, to: baselines, label: reads normal, detail: The cheap pass does not need the ranker and goes on scoring.}
+    - {from: scorer, to: ranker, label: hands on the flagged, lost: true, detail: 'The ranker does not answer, so nothing is ranked.'}
+    - {from: scorer, label: fixed thresholds alert, reveal: fallback, detail: 'The fixed thresholds that ran before stay as the fallback, the bar every model had to beat. They alert until a ranker that passed is served again.'}

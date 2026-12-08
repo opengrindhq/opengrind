@@ -1,0 +1,332 @@
+<section step="1">
+<p>Most inference services ask their customers to trust the provider. This one can't. The customers are enterprises whose source code is their most guarded asset, and they want three promises: nobody at the provider reads it, nothing keeps it, nothing learns from it. A weak answer writes those into a contract: encryption to the front door, a policy against logging, an audit once a year. But the people who run the machines can still read the memory of every machine they run. A strong answer says which parts of the provider are not trusted at all, which small things are (the chips, and code the customer can read), and how the customer can check from its own side that its code only reached machines running code it approved. Then it pays for that in latency, while a developer types and expects a suggestion before the next keystroke.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Who exactly must not see the code?</p><p><b>Interviewer:</b> Anyone at the provider: operators with root on the hosts, whoever runs the hypervisor, the network, the load balancers, support staff. Assume they could be careless or curious, or forced to hand data over. The chips' maker is outside that: you may trust its hardware and the keys it signs with.</p></div>
+<div class="talk"><p><b>You:</b> What does "never stored" mean? A completion is faster if I remember what the developer sent a second ago.</p><p><b>Interviewer:</b> Nothing may reach a disk, a log or anything that outlives the machine. Holding it in protected memory for a few minutes while the developer keeps typing is acceptable if you say how long and how it is erased.</p></div>
+<div class="talk"><p><b>You:</b> How many customers, and how much traffic?</p><p><b>Interviewer:</b> About {{tenants}}, each with thousands of engineers; at an enterprise's busiest hour about {{active_devs}} are typing, and each sends about {{dev_req_hour}} while typing. They sit in different time zones.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a suggestion come back?</p><p><b>Interviewer:</b> The first token must reach the editor within {{ttft_target}} of the request leaving it, or the developer has typed past it. Tell me what you promise at the median and at the tail. After that, a token every {{tpot_s}} is fine.</p></div>
+<div class="talk"><p><b>You:</b> What do requests look like, and which model?</p><p><b>Interviewer:</b> One code model of {{params}}, for completions and edits. A request carries about {{prompt_tokens}} of context from the editor and gets back about {{output_tokens}}. Most of a request repeats the one before it from the same developer: about {{new_tokens}} are new. Some requests carry a long generated file, up to {{long_tokens}}.</p></div>
+<div class="talk"><p><b>You:</b> What hardware is there?</p><p><b>Interviewer:</b> Machines of eight accelerators, each with {{hbm_bytes}} of fast memory. CPUs and accelerators both have a confidential mode: the CPU encrypts a virtual machine's memory with a key the host never sees, and the accelerator walls off its own memory and signs a report of its state. An accelerator-hour in that mode costs about {{price}}. The numbers are round; move them if you like.</p></div>
+<div class="talk"><p><b>You:</b> What must the customer be able to check, and how?</p><p><b>Interviewer:</b> That their code was never read or kept. They have their own security team, who will happily read code and run checks. They will not accept "we promise".</p></div>
+
+<h3>What we will build</h3>
+<p>A service that runs one code model for many enterprises. It must:</p>
+<ul>
+<li>Take a completion or edit request from a developer's editor and stream back the answer.</li>
+<li>Open a request only inside a machine whose code the customer has approved and can check.</li>
+<li>Keep each enterprise's requests on accelerators that serve no one else at that time.</li>
+<li>Give each customer a public record of every machine that was able to read its code.</li>
+<li>Count usage, for billing and capacity, without keeping anything a request said.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Unreadable by us.</b> No provider part outside the protected machines, and no person, can read a request or an answer.</li>
+<li><b>Unkept.</b> The code exists only in protected memory: the request until its answer ends, the model's cache of it at most a few minutes after the developer stops. Never on disk, in a log or in a dump.</li>
+<li><b>Untrained on.</b> The approved code has no path that sends a request anywhere but back to its editor.</li>
+<li><b>Checkable.</b> A customer can verify all of the above from its own side, at any time, without our help.</li>
+<li><b>Fast enough to type with.</b> The first token within {{ttft_target}} at the planned load: at the median for every request, and at the 95th percentile for a request whose context is cached.</li>
+<li><b>Costed.</b> We know what confidentiality and isolation cost per million tokens, against a service that has neither.</li>
+</ul>
+<p>We leave out which files go into the prompt and how a completion or an edit is chosen (the code assistant's own questions), training, and attacks that need the chips themselves opened in a laboratory.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the interviewer's numbers and a few of our own: what a mixed step of the accelerator really reaches, how long the encrypted hand-off between a machine and its accelerator takes each step, the time to check a key bundle, the encrypted copy rate, and the share of capacity we plan to use at peak. Each one can be moved.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+
+<h3>One accelerator's memory</h3>
+<p>The model has {{params}}, stored at eight bits, so its weights take {{weight_bytes}}: they fit on one accelerator. After {{runtime_bytes}} for activations and buffers, {{cache_room}} is left for the attention cache. {{fig:memory}} draws the split.</p>
+<figure data-figure="memory"></figure>
+<p>The attention cache is what makes a typing assistant fast. Every token the model has read leaves a key and a value in each of its {{layers}}, for each of {{kv_heads}} of {{head_dim}}, at {{bytes_per_kv}} per pair: {{kv_per_token}}. One developer's whole context, {{prompt_tokens}}, is {{ctx_bytes}}. If we keep it after the request, the developer's next request, which repeats most of it, only has to read the {{new_tokens}} that changed. Without that kept cache, every request would read its whole context, {{nocache_factor}} the work of our mix. One accelerator holds {{contexts_per_copy}} like that. Keep that number in mind: it is where the promise "unkept" and the promise "fast" meet, and the fourth deep dive comes back to it.</p>
+<p>Why put one whole copy of the model on each accelerator, and not spread it at sixteen bits over two? {{fig:copy-size}} compares them.</p>
+<figure id="copy-size"><table class="compare">
+<thead><tr><th>A copy is</th><th>Memory for the cache</th><th>What confidentiality adds</th></tr></thead>
+<tbody>
+<tr class="picked"><td><b>One accelerator, weights at eight bits</b></td><td class="good"><b>{{cache_room}}, room for {{contexts_per_copy}}</b></td><td class="picked">Nothing between accelerators to protect; one machine, one accelerator, one report</td></tr>
+<tr><td>Two accelerators, weights at sixteen bits</td><td>About twice as much</td><td class="bad">Partial results cross between the two at every layer, and that traffic must be encrypted too; an enterprise's smallest share doubles</td></tr>
+<tr><td>Half an accelerator, two copies on one</td><td class="bad">Too little once two sets of weights are in</td><td class="bad">Two confidential machines on one accelerator, whose memory walls are coarser than a machine's</td></tr>
+</tbody></table><figcaption>How much hardware one copy of the model takes</figcaption></figure>
+<p>One accelerator a copy keeps every protected boundary simple: one confidential machine, one accelerator passed into it whole, nothing in between. The eight-bit weights are checked for quality once per model version.</p>
+
+<h3>One step, and the typing budget</h3>
+<p>An accelerator serves many requests at once in steps: each step writes one token for every answer in progress and reads part of the waiting contexts. How a step is shared is the inference service's own question; here we need its size. A step is the time per token, {{tpot_s}}. At {{used_flops}} and {{flops_per_param}} per parameter for each token, a step can process {{step_budget}}. Confidential mode takes a slice of that: at each step the machine hands the accelerator its work and reads back the new tokens through an encrypted channel, {{cc_step_s}} a step, {{cc_share}} of the step. That leaves {{cc_budget}}.</p>
+<p>An average request costs the accelerator {{req_tokens}}: a cached request reads only its new part, an uncached one ({{hit_share}} are cached) reads the whole context, and both write an answer. So one copy finishes {{copy_req_s}} when full. At any moment about {{decode_batch}} are writing answers, and the other {{prefill_per_step}} of each step read contexts. A cached request's new part takes {{hit_prefill_s}} to read; a whole context, {{miss_prefill_s}}.</p>
+<p>Requests also wait their turn, and the wait is most of the budget. A copy reads cached requests first: they are small, {{hit_busy}} of its time at planned load, so one waits at most for the step under way. Misses wait behind each other and behind the cached ones. For a queue at {{target_util}} whose jobs are a mix of short and long, the standard sum for the mean wait (it grows with the square of the long jobs' length and with one over the idle share) gives {{queue_mean_s}}. Add {{net_s}} for the network both ways and the router, and the first token is back at the editor after {{hit_ttft}} when the context was cached, or {{miss_ttft}} on average when it wasn't. Both are under the {{ttft_target}} the developer allows.</p>
+<p>The tail is another matter. Waits in a busy queue have a long tail, and a miss at the 95th percentile gets its first token after {{miss_p95_ttft}}, past the target. So the promise is the target at the median for every request and at the 95th percentile for cached ones, which are {{hit_share}} of all. A miss is mostly a file just opened, where the developer reads before typing, and a late first suggestion there costs little. Bringing a miss's tail under the target too would mean planning copies well below {{target_util}}, buying accelerators for the first request in each new file; we don't. The fourth deep dive builds this budget part by part and shows what breaks it.</p>
+<p>Capacity follows. At {{target_util}} of each copy, one copy serves {{copy_devs}} typing. That is under the {{contexts_per_copy}} it can keep, so every typing developer's context stays cached on its copy, which is what the cached share assumed. But how long does an idle one last? Every miss makes a new context, and at planned load a copy makes them fast enough to fill its spare places, the {{contexts_per_copy}} less the {{copy_devs}} in use, in about {{idle_life_s}}. The idle clock we allow is five minutes, but at the peak that is only a ceiling: an idle context is freed after about {{idle_life_s}}, the oldest first. The cached share of {{hit_share}} assumes most of a developer's pauses are shorter than that; one who reads for a minute comes back to a miss. One enterprise at its peak sends {{tenant_peak_req}}. How many accelerators that takes across all {{tenants}} depends on how we keep enterprises apart, which is the third deep dive: we move accelerators between enterprises by the hour, which takes {{sliced_copies}} and makes a million tokens cost {{sliced_cost}}.</p>
+
+<h3>The API</h3>
+<p>Two calls carry everything that matters; neither sends code in the clear.</p>
+<pre><code>GET /v1/tenants/:tenant/key-bundle
+  returns: this hour's public key for the tenant and its expiry,
+           the key service's signed report,
+           the tenant's signed policy,
+           log proofs for the key and the images, and a signed log head</code></pre>
+<pre><code>POST /v1/complete
+  header:  the tenant's token, an opaque session id
+  body:    key id, one-time encapsulated key, token bucket
+           (one of a few fixed sizes),
+           sealed request, padded to a size bucket
+           (inside the seal: request id, developer id, tenant,
+            time sent, context)
+  returns: a stream of sealed frames, all one size, one a step,
+           each numbered, padded with frames up to the bucket
+           (the real end is marked inside the seal),
+           or busy with when to try again</code></pre>
+<p class="note">The router reads only the header, the key id, the buckets and the sizes, which padding makes the same for every request of a bucket. Everything a developer wrote is inside the seal.</p>
+<pre><code>POST /v1/complete/:handle/cancel      (the developer typed on)
+GET  /v1/tenants/:tenant/usage?from&amp;to
+  returns: requests, tokens in and out, errors, per hour</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the service keeps, and it is short on purpose. <code>usage_hourly</code> is the only record of requests: numbers per tenant and hour, summed inside each copy before they leave it. <code>tenant_policies</code> holds what each enterprise allows: the image hashes it accepts and the oldest firmware, as rows the provider writes and only the tenant's admin key can make valid. <code>key_releases</code> records every time a copy was given a tenant's key, and <code>log_entries</code> is the public log those releases, policies and image hashes are appended to. A public log must not tell the world who our customers are, or how many copies each runs hour by hour, so an entry in it is only a hash and a tag. The tag is a keyed hash of the tenant and the entry's index, which only that tenant's auditor can recompute, so two entries of one tenant can't be linked by anyone else, and the entry itself is sealed to the auditor's key and served to it. Anyone can see that the log only grows; only the tenant can see which entries are its own. Image hashes are the exception, public on purpose, so any customer can rebuild any image. None of these tables could hold a line of code: their columns are numbers, hashes and ids.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. The editor fetches its tenant's key bundle through the router from the key service, checks it, and seals every request to that key. The router, the provider's front door, reads only the tenant's token and an opaque session id, asks the fleet manager which copies are the tenant's right now, and passes the sealed request to the copy that holds this session's cached context. Each model copy is a confidential machine with one accelerator passed into it: the only place a request is ever opened. A copy boots a public image, named by its hash, and proves what it booted to the key service before it gets any key. The key service checks those reports against the hardware vendor's certificates and the tenant's policy, and records every key it hands out in the public log, which the customer's auditor watches. The fleet manager gives accelerators to enterprises by the hour and wipes them between owners. Copies send out only counts. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>Notice who is trusted. The router, the fleet manager, the image store, the counts and the public log all run on the provider's ordinary machines, and could be run by an adversary: each can refuse service, delay or drop things, but none can read a request, because none ever holds a key. What is trusted is the chips, the images a tenant approved, and the key service, which runs in a confidential machine of its own and is checked exactly like a copy.</p>
+
+<h3>Getting the key</h3>
+<p>{{fig:session}} is what an editor does when it starts, and again before each hour is up. The bundle proves itself: the router can drop it but can't change it unnoticed. The editor checks it in {{verify_s}} and fetches the next one in the background, so no keystroke ever waits for a check. The first deep dive says what is checked and why.</p>
+<figure data-figure="session"></figure>
+
+<h3>One completion</h3>
+<p>{{fig:complete}} follows one request while a developer types. Each request is sealed with a fresh one-time key and padded to a size bucket, so the router learns little from its length. Inside its confidential machine the copy opens it and checks that the tenant inside matches the tenant it serves. Inside the seal are a request id and the time sent, and the copy refuses an id it has seen or a time outside the key's hour, so the router can't replay a recorded request to watch what comes back; a copy keeps the hour's ids in memory, and counts are added once per id, so a retried request is never counted twice. The copy finds the developer's cached context and reads only the new part, {{hit_prefill_s}}, ahead of any miss. The answer streams back one frame a step, sealed under a key from the same exchange so only this editor can read it, and numbered so the router can't drop or replay one unseen. Every frame is the same size, and after the last token the copy sends padding frames up to the request's bucket, the real end marked inside the seal. Token by token, an answer would otherwise show the router each token's length and the answer's, and that says a good deal about the code. The padding is bytes on the wire, not work on the accelerator. The first frame reaches the editor after {{hit_ttft}}. At the end the request is zeroed in machine memory and its context's cache stays on the accelerator for the next keystroke. If the developer types on, the editor cancels and sends a new request, which finds the same cache.</p>
+<figure data-figure="complete"></figure>
+
+<h3>A copy joining an enterprise</h3>
+<p>{{fig:join}} brings a new copy into an enterprise's set. The fleet manager starts a confidential machine on a wiped accelerator and names the tenant. The machine boots the image and loads the weights, hashing each part into its measurements before running it; the weights cross into the accelerator through the encrypted channel, {{weights_load_s}}. The copy then makes a key pair inside itself and sends the key service its signed reports, the machine's and the accelerator's, which carry its measurements, the new public key and a fresh nonce from the key service. The key service checks them against the vendor's certificates and the tenant's policy, records the release in the public log, and sends the tenant's key for the hour sealed to the copy's own public key. Only then does the router send the copy any work.</p>
+<figure data-figure="join"></figure>
+<p>Notice where state lives and what a crash loses. A copy holds the tenant's key and the cached contexts of the developers it serves, and nothing else; if it crashes, the confidential machine is destroyed with its memory key, everything in it is unreadable, and its developers' next requests go to another copy of the tenant as misses. At the peak that is all {{copy_devs}} it serves, missing at once. Sent to one neighbour, re-reading their contexts in the room planned load leaves would take {{refill_s}}, and every miss on that neighbour would be past the target meanwhile. So the router spreads a dead copy's sessions by hash over every surviving copy of the tenant, each takes its share and the dip lasts seconds; past a predicted wait the router answers busy, and a booted spare joins with one check and one key. The key service holds the tenants' keys for the current hour, in memory only, shared between its replicas. If every replica restarted at once, the keys would be gone, and that is fine: they make new ones, copies ask again, and editors fetch a new bundle. Nothing secret is ever written down, so nothing secret needs a backup.</p>
+<p>{{fig:crash}} draws a copy lost at the peak: its memory is gone with its machine, its developers' next requests land on the tenant's other copies as misses, and a spare joins.</p>
+<figure data-figure="crash"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time: what a customer can check, and what that proves; where the code exists, and for how long; how enterprises are kept apart on the hardware, and what that costs; and what the guarantees cost in the typing budget.</p>
+
+<h3>Proving the code was never read or kept</h3>
+<p>The confidential hardware gives us two things. The CPU runs a confidential machine whose memory is encrypted with a key the host never sees, and the accelerator, once passed into that machine in its protected mode, refuses the host any access to its memory. Both can sign a report of what they are running: the firmware, the boot chain, and hashes of everything the machine loaded, signed with a key the vendor put in the chip. On their own those are not a promise to a customer. A report says what one machine is running; the customer needs to know that its code only ever went to machines whose reports it would accept, and it needs to know it without trusting us to tell it.</p>
+<p>So the design builds a chain the customer checks. Each link closes a gap the previous one leaves open. {{fig:chain}} shows both ends of it: what the editor checks before it seals anything, and what the key service checks before it gives a copy a key.</p>
+<figure data-figure="chain"></figure>
+<p>Start at the copy. An image is built from published source by a build anyone can repeat, so the customer's team can rebuild it and get the same hash, and read what it does: no shell, no debugger, no writable disk, no swap, no network path but the reply, the counts and the key service. Its hash is appended to the public log before any machine runs it. A tenant's policy lists the image hashes that tenant accepts and the oldest firmware, and it is valid only when signed by the tenant's own admin key, which we never hold. When a copy boots, its reports carry the image's hash and a nonce the key service just sent, so an old report can't be replayed. The key service gives the copy the tenant's key only if both reports chain to the vendor's root, the accelerator is in its protected mode, debugging is off, the firmware is new enough, and the image is in the tenant's policy and in the log. Then it appends the release to the log.</p>
+<p>Now the editor. The key service is ours too, so the editor doesn't take its word. The bundle carries the key service's own report, and the editor checks that it chains to the vendor's root and that the key service's image is one the tenant's policy names; so the checks the key service makes are the checks the tenant approved, run by code the tenant can read. It checks the policy against the tenant's admin key, which comes with the editor's configuration from the tenant's own IT. And it checks that the key, the images and the policy are in the log, against a log head that independent witnesses have signed, so we can't show this tenant one history and its auditor another. Only then does it seal.</p>
+<p>Valid is not the same as current. An old policy is still validly signed, and one that accepted a since-fixed image or old firmware would undo a tenant's raise if we showed it instead of the new one. So the editor keeps the highest policy version it has seen for its tenant and refuses a lower one, and it takes a log head only if the witnesses cosigned it within the key's hour; witnesses cosign often, so each hour's key is logged and cosigned before its bundle is served. The key service, for its part, refuses any policy older than the tenant's newest policy entry in the log. A stale policy can then reach neither side.</p>
+<p>The key itself is the tenant's, for one hour. The key service makes it in memory, shares it between its replicas only after they have checked each other's reports, and sends it to a copy sealed to the public key that copy made inside its own machine. It leaves no other way. A machine we booted with a different image, a debug build or old firmware can't get the key, and the editor would never seal to anything else, so an operator who wants the code has to break the chips themselves, not just our processes.</p>
+
+<h4>Option 1: trust the contract</h4>
+<p>Encryption ends at our load balancer; inside, requests travel in the clear, and policies, audits and access controls keep staff out. It costs nothing in latency. It also gives the customer nothing to check: whoever runs the machines can read their memory, and a log that says no one did is a log we wrote.</p>
+
+<h4>Option 2: an encrypted connection to each checked machine</h4>
+<p>The editor opens an encrypted connection that ends inside one confidential machine, whose report is bound to the connection's key; the editor checks the report on every new connection. It is strong, and every connection has its own keys. But each connection costs a round trip and {{verify_s}} of checking, and it pins the editor to one machine. Copies move between enterprises by the hour and come and go when machines fail, so connections break and are checked again, and the router can no longer send a request to whichever copy holds the developer's cache without the editor reconnecting.</p>
+
+<h4>Option 3: requests sealed to a tenant key that only checked machines hold</h4>
+<p>The scheme above. The editor checks one bundle an hour; each request is sealed on its own to the tenant's key and can go to any copy that holds it. The price is that one key serves all of a tenant's copies for an hour. Someone who recorded that hour's sealed traffic and later took the key out of one broken machine could read that hour, for that tenant. One-time keys per request don't change that, since the copy's side of each exchange is the tenant key; a short life does.</p>
+<p>{{fig:trust-options}} compares the three.</p>
+<figure id="trust-options"><table class="compare">
+<thead><tr><th>Trust the contract</th><th>A checked connection to each machine</th><th class="picked">Sealed to a key only checked machines hold<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No cost on the typing path</li><li>Nothing new to build</li></ul></td><td><ul><li>The customer checks each machine itself</li><li>Keys per connection</li></ul></td><td class="picked"><ul><li>One check an hour per editor, {{verify_s}}</li><li>Any of the tenant's copies can answer</li><li>Every key handed out is in a public log</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Staff can read memory</li><li>Nothing the customer can check</li></ul></td><td><ul><li>A round trip and a check on every new connection</li><li>Connections pinned to one machine break when copies move</li></ul></td><td class="picked"><ul><li>A broken copy exposes one hour of one tenant</li><li>The key service must itself be checked</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide who may read a request</figcaption></figure>
+<p><b>We choose requests sealed to an hourly tenant key that the key service gives only to checked copies.</b> The check is the customer's own, made by its editors and its auditor against a record we can't rewrite, and it is paid once an hour instead of on every keystroke.</p>
+<p>What an audit can show needs care, because a customer will ask, and overclaiming is the commonest mistake here. {{fig:audit}} sets it out.</p>
+<figure id="audit"><table class="compare">
+<thead><tr><th>The customer asks</th><th>What shows it</th><th>What it doesn't show</th></tr></thead>
+<tbody>
+<tr><td>Which code could read my requests?</td><td>Every release of my key in the log, each with the image hash of the copy that got it; the image rebuilt from source to the same hash</td><td>That the code has no bugs. A hash proves which code ran, not that it is correct</td></tr>
+<tr><td>Could your staff read memory?</td><td>Reports signed by the chips: protected mode on, debugging off, firmware at or above my minimum</td><td>Anything about the chips' design or the vendor's keys; a laboratory attack on a chip; the accelerator's memory is walled off, not encrypted</td></tr>
+<tr><td>Was my code kept, or trained on?</td><td>The approved image has no disk writes, swap, dumps or outbound path but the reply, counts and keys</td><td>Only as true as our reading of that source; nothing about tools on the developer's own machine</td></tr>
+<tr><td>Did any other machine get my key?</td><td>The log lists every release, and the key service that makes them runs approved code</td><td>A forged report, if the vendor's root key were ever stolen</td></tr>
+<tr><td>Is the log the same for everyone?</td><td>Log heads signed by witnesses, my auditor among them</td><td>Nothing, if every witness the editor accepts colluded with us</td></tr>
+<tr><td>Is this the newest policy?</td><td>Its version in a head cosigned within the hour, and my editors refusing any lower version</td><td>Editors that were offline across a change, until their next refresh</td></tr>
+<tr><td>Can others see that I am a customer?</td><td>Public entries are hashes with tags only my auditor can match; my entries are sealed to it</td><td>That the log grows, and the image hashes, which are public on purpose</td></tr>
+</tbody></table><figcaption>What an audit can and cannot show</figcaption></figure>
+<p>So the honest claim is narrower than "nobody read your code". It is: your code reached only copies running images you approved, on chips that said they were in protected mode, and here is the list of every one of them. Whether anyone read it then depends on the chips and on those images, both of which the customer can examine.</p>
+<div class="talk"><p><b>Interviewer:</b> The key service checks every copy. Why does the editor check anything at all?</p><p><b>You:</b> Because the key service is ours. If editors trusted it on its word, we could run a key service that hands keys to anyone and the chain would end at a promise again. The editor checks that the key service is itself running an image in the tenant's policy, so its checks are the tenant's checks, and that the key it was given is in the public log, so a key we quietly gave to someone else would have to appear there too.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A flaw in the chips.</b> A published weakness in the CPU's or accelerator's protected mode is fixed by new firmware with a higher version. Tenants raise the oldest firmware they accept; copies below it get no key at their next hourly release, so a tenant's exposure after it acts is at most an hour. Until the fix exists, the weakness is open.</li>
+<li><b>A tenant that hasn't approved an urgent image.</b> We can't push one: a copy running an unapproved image gets no key. Its copies stay on the old image, and the fleet manager keeps a pool of them for that tenant until its admin signs. A tenant can pre-approve images we sign that have sat in the log for a set time, and its auditor still sees each one. {{fig:urgent}} draws the wait: no key for the new image until the admin signs a policy that lists it.</li>
+<li><b>Recorded traffic and a later break.</b> Someone who records sealed traffic and later pulls a key out of a broken chip reads one tenant's hour. The hour is the limit; a per-copy key would make it one copy's hour, at the cost of the editor knowing which copy it will reach.</li>
+<li><b>The flaw, drawn.</b> {{fig:flaw}} follows a tenant raising its floor: the new policy goes into the log, and at the next hour a copy still on old firmware asks for the key and is refused.</li>
+<li><b>The editor itself.</b> The chain starts in the plugin. A plugin that leaks code on the developer's machine defeats everything after it, so the tenant installs it through its own software channel and pins the version it reviewed.</li>
+</ul>
+<figure data-figure="urgent"></figure>
+<figure data-figure="flaw"></figure>
+
+<h3>Where plaintext exists and for how long</h3>
+<p>Proving which code ran is half of "never kept". The other half is that code, even approved code, really keeps nothing. Every copy of a request's text, and of anything computed from it, is somewhere for some time, and the design has to say where and for how long, with a mechanism that ends each one. {{fig:plaintext}} follows one request.</p>
+<figure data-figure="plaintext"></figure>
+<p>On the wire and at the router the request is sealed, and padded to a size bucket so its length says little, and the answer comes back in frames of one size, as many as the request's bucket, so neither token lengths nor the answer's length show. Inside the copy it is opened into the confidential machine's memory, which the CPU encrypts with a key that belongs to that machine alone. It is turned into tokens there, and the token ids cross into the accelerator through the encrypted channel: the accelerator can't read the machine's private memory directly, so the driver encrypts each transfer into a shared buffer that the accelerator decrypts on its side, with a session key the two set up after the driver checked the accelerator's report. Answer tokens come back the same way, are turned back into text, sealed for the editor and sent. For a cached request the text sits in machine memory for {{answer_s}}, from its arrival to its last token, and then the buffer is zeroed.</p>
+<p>On the accelerator the cache of the context stays longer, because it is what makes the next keystroke fast. It is kept in the accelerator's walled-off memory, keyed by tenant, developer, model version and the exact tokens, and nowhere else. Each context is freed once its developer has sent nothing for five minutes, or sooner if room is needed, and at the peak room is always needed: an idle context lasts about {{idle_life_s}} before newer ones push it out, the oldest first. A freed block is overwritten with zeros by the accelerator before it goes back to the pool. Is that wipe expensive? In steady state a copy frees as many cache bytes as it writes, so it wipes what a step reads in, {{prefill_per_step}} of cache at {{kv_per_token}}. Against the {{weight_bytes}} of weights every step reads anyway, that is {{wipe_share}} of a step's memory traffic. We wipe every freed block.</p>
+<p>{{fig:idle}} follows a developer who stops typing: the request was already zeroed, the cached context is freed when newer ones need the room and overwritten with zeros, and the developer's next request reads its context whole.</p>
+<figure data-figure="idle"></figure>
+<p>Then there are the places code usually leaks in an ordinary service, and each is closed in the image, where the customer can read it. There is no swap, so memory never pages to a disk. The root file system is read-only and checked block by block against its hash; scratch space is in memory. Crash dumps are off: a crashing copy's machine is destroyed, the CPU discards its memory key, and the accelerator must be reset, which clears its memory, before the fleet manager can give it to anyone. And logs carry no text: the logging call in the image takes an event code from a fixed list and numbers, with no string argument at all, so a careless message can't print a line of a request because the interface has nowhere to put it.</p>
+<p>That leaves the hard question every operator asks: how do you run a service you can't look inside? With counts. Each copy reports requests, tokens in and out, latency in buckets and errors by code, per tenant and per minute, and those numbers are the only thing that leaves. A rising error code on one image version, a latency bucket shifting on one copy, a hit rate falling for one tenant: these are the signals. When a bug needs a real example, we reproduce it with synthetic code on a staging fleet running a debug build. That build has a different hash, so it could never get a tenant's key even by mistake. When only the customer's code shows the bug, the customer sends us an example through their own support channel, by choice.</p>
+
+<h4>Option 1: logs with the code filtered out</h4>
+<p>Keep ordinary request logs and traces, but run them through a filter that removes code before they are stored. It keeps debugging easy. But the filter is a guess about what code looks like, a single unfiltered field or an exception message carries text out, and the customer can't check what a filter will do with text it has never seen.</p>
+
+<h4>Option 2: full logs, sealed to the customer</h4>
+<p>Keep everything, but seal it to a key only the customer holds, so they can open a request when they want to debug it with us. Nothing is readable by us. It still breaks "never stored": the code now sits on our disks, sealed, for as long as the logs live, and a later break of that key opens all of it.</p>
+
+<h4>Option 3: counts only, by the shape of the interface</h4>
+<p>The scheme above: an interface that can only carry numbers and fixed codes, staging with synthetic code, and examples only from the customer's own hand. Debugging is slower and some bugs take longer to find, but the promise is a property of the code, and the customer can read it.</p>
+<p>{{fig:debug-options}} compares the three.</p>
+<figure id="debug-options"><table class="compare">
+<thead><tr><th>Logs with code filtered out</th><th>Full logs sealed to the customer</th><th class="picked">Counts only<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Debugging as usual</li></ul></td><td><ul><li>A real example whenever the customer agrees</li><li>Unreadable by us</li></ul></td><td class="picked"><ul><li>Nothing kept, by the shape of the interface</li><li>The customer can read the logging code</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One missed field leaks code</li><li>Nothing the customer can check</li></ul></td><td><ul><li>Code stored on our disks, sealed</li><li>One later break opens every log</li></ul></td><td class="picked"><ul><li>Slower debugging</li><li>Bugs only real code shows need the customer's help</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to run a service you can't look inside</figcaption></figure>
+<p><b>We choose counts only.</b> "Never stored" has to be true of the code we run, not of a filter we tuned.</p>
+<p>The provider's side of the service, the router, the fleet manager, the counts, has its own records, and we check them too. A prober sends test requests to every tenant's copies, sealed to the tenant's public key like any editor's, each carrying a random marker. Every log and metric store outside the copies is scanned for those markers. It sends one test request a minute to every copy, and each minute's request is a different kind: an ordinary completion, an oversized one, one cancelled mid-answer, one malformed inside the seal, one that times out. A path that carries text on every request shows within a minute. A path that only one kind of request reaches shows only if the prober sends that kind, which is why the kinds follow the error codes the image can return; a path reached by none of them is left to the reviewers of the image. The prober's requests are marked as tests inside the seal, so they are counted apart and never billed.</p>
+<div class="talk"><p><b>Interviewer:</b> A customer reports a terrible suggestion on one file. How do you debug it?</p><p><b>You:</b> First from counts: which image version, which copy, whether errors or latency moved there. Most bad suggestions are the model, not the service, and a model problem shows up on synthetic code in staging too. If it only shows on their file, they send us the file through support, as they would any bug report. We never reach into a running copy for it, and the image gives us no way to.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Counts are not empty of meaning.</b> Tokens per request and the gap between requests show how much a developer types and how large their files are. We keep them per tenant and hour, never per developer, and in buckets.</li>
+<li><b>Padding hides lengths, not times.</b> The router still sees how long a first frame took, so it can tell a miss from a cached request, and so that a developer opened a new file. We accept that: it says nothing about what the file holds.</li>
+<li><b>The cache outlives the request.</b> Up to five minutes after the last keystroke in quiet hours, about {{idle_life_s}} at the peak, a developer's context is in accelerator memory. That is the deal the interviewer allowed, stated in the image and the customer's contract, and a customer can set it lower and pay for it in misses.</li>
+<li><b>Walled-off, not encrypted.</b> The accelerator's memory is protected by the accelerator refusing access, not by encryption. Someone with the chip on a bench could do more, which is outside what we promise.</li>
+<li><b>A bug in the approved image.</b> A copy that writes text to its counts by mistake, say a number field filled from a string, would leak slowly. The markers catch the common paths; a reviewer of the image is the check for the rare ones.</li>
+</ul>
+
+<h3>Keeping enterprises apart on the hardware</h3>
+<p>A confidential machine keeps us out. It doesn't keep one tenant out of another tenant's data if both are inside the same machine. Within one machine, two enterprises' requests would sit in the same memory, in the same batch, under the same code, and the only thing between them would be that code's bookkeeping. So the question is where to draw the boundary between enterprises, and what each choice costs.</p>
+<p>The costs come from time zones. Each enterprise is busy for its working day and quiet at night, and the {{tenants}} are spread over the world, so the fleet's busiest hour carries only {{overlap}} of all their peaks added up. {{fig:fleet-size}} shows what each boundary needs at the same targets.</p>
+<figure data-figure="fleet-size"></figure>
+
+<h4>Option 1: a fixed set of accelerators per enterprise</h4>
+<p>Each enterprise gets its own copies, sized for its own peak of {{tenant_peak_req}} at {{target_util}} each. That is {{dedicated_copies}} for everyone. It is the cleanest boundary there is, and the customer's release log lists only its own copies. But each set sits idle through its enterprise's night: over a day it carries {{day_share}} of its peak's load, and a million tokens costs {{dedicated_cost}}.</p>
+
+<h4>Option 2: copies moved between enterprises by the hour</h4>
+<p>Each accelerator still serves one enterprise at a time, but the fleet manager moves accelerators from enterprises going quiet to enterprises waking up. {{fig:move}} shows one move. The fleet manager stops sending new work to the old copy and lets its answers end. Then it destroys the confidential machine, so its memory key is gone, and resets the accelerator, which clears its memory. A new machine for the second enterprise boots, loads the weights, proves what it is and gets that tenant's key. A move takes the accelerator out of work for about {{move_s}}, and an accelerator moves only when an enterprise's day starts or ends, so that is lost against hours of work. The fleet now needs only the fleet's busiest hour, plus one partly used copy for each enterprise, since copies come whole: {{sliced_copies}}, at {{sliced_cost}}.</p>
+<figure data-figure="move"></figure>
+
+<h4>Option 3: every enterprise batched together</h4>
+<p>Every copy serves every tenant, and the boundary is software inside the copy: each tenant's cache owned and checked, each request opened with its own key. The fleet shrinks to {{shared_copies}}, at {{shared_cost}}. It is still confidential against us. But a single bug in our serving code, a cache block handed to the wrong sequence, now crosses enterprises, and every copy holds every tenant's key. The release log can no longer tell a customer which machines held only its code: they all did.</p>
+<p>{{fig:isolation-options}} compares the three.</p>
+<figure id="isolation-options"><table class="compare">
+<thead><tr><th>A fixed set per enterprise</th><th class="picked">Moved by the hour<span>chosen</span></th><th>Everyone batched together</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>The simplest boundary: hardware</li><li>No moves to get right</li></ul></td><td class="picked"><ul><li>The same hardware boundary at any moment</li><li>{{sliced_copies}}, at {{sliced_cost}}</li><li>A release log that lists only the tenant's copies</li></ul></td><td><ul><li>The fewest accelerators, {{shared_copies}}</li><li>A tenant's surge borrows everyone's room</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{dedicated_copies}}, at {{dedicated_cost}}</li><li>Idle through each enterprise's night</li></ul></td><td class="picked"><ul><li>{{sliced_extra}} the accelerators of batching everyone</li><li>A surge can't borrow another enterprise's room</li><li>Each move costs {{move_s}}</li></ul></td><td><ul><li>A bug in our code crosses enterprises</li><li>Every copy holds every tenant's key</li><li>Timing inside a shared batch</li></ul></td></tr>
+</tbody></table><figcaption>Three places to draw the line between enterprises</figcaption></figure>
+<p><b>We choose accelerators moved between enterprises by the hour, with each enterprise keeping at least two copies.</b> At every moment the boundary between two enterprises is a whole confidential machine and a wiped accelerator, which is a promise the customer can check in its release log. It costs {{sliced_extra}} the accelerators of batching everyone together, and most of that is rounding, not the boundary: in the fleet's busiest hour one enterprise needs {{sliced_exact}} and gets whole copies. The boundary itself costs little; the floor of whole copies costs the rest. Fixed sets pay that floor at each enterprise's own peak, which is why they need {{dedicated_copies}}. None of these counts include the booted spares or the prober's small load. The fleet manager plans each hour from the same hour of past weeks, with each enterprise's copies at {{target_util}}. It keeps a few spare accelerators booted with the weights loaded but no tenant's key, so a spare can join an enterprise in a surge with one check and one key release, not a full move.</p>
+<p>Inside one enterprise, the cache is keyed by developer as well. Two developers of the same company may not have the same repositories, and a cached context answers sooner: if one developer's request found another's cache, the first could time requests to learn what the second has open. Keying by developer costs nothing at our numbers, because each typing developer's whole context already fits, and the only repeated text is a short common preamble. Across enterprises the question doesn't arise: their caches are never on the same accelerator at the same time.</p>
+<div class="talk"><p><b>Interviewer:</b> Batching everyone would still keep the code from you. Why pay more?</p><p><b>You:</b> Because the customer asked to be kept apart from other customers too, and inside one machine the only thing doing that is our code. One bug in cache bookkeeping would cross enterprises, and nothing a customer can check would show it hadn't. With moves, the line between two enterprises is a machine that was destroyed and an accelerator that was cleared, and the release log says which copies held whose key. That is worth the extra {{sliced_extra}}.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A surge between moves.</b> An enterprise can't borrow another's copies within the hour. Planning at {{target_util}} leaves room for about two-thirds more work before its copies are full, but queue waits grow well before that, and misses pass the target first. The router answers busy with a time to retry once a request's predicted wait would pass the target, and the fleet manager brings spares in, each in one check and one key release rather than a full move. {{fig:surge}} draws both.</li>
+<li><b>Small enterprises.</b> One with a few hundred developers needs a fraction of a copy but gets two, so it pays for two accelerators around the clock. That is a price floor we state up front.</li>
+<li><b>Neighbours on one machine.</b> Eight accelerators in one machine may serve different enterprises, each in its own confidential machine, but sharing the CPU's caches. The CPU work per request is small, sealing uses code written to take the same time whatever the input, and no two confidential machines share a core; an enterprise that wants more can pay for whole machines.</li>
+<li><b>A move that skips a wipe.</b> The fleet manager is not trusted, so the chain can't rely on it to reset accelerators. The accelerator clears its own memory when it is reset into protected mode, and its report says it was freshly put in that mode for this machine; the key service refuses a key to one whose report doesn't.</li>
+</ul>
+<figure data-figure="surge"></figure>
+
+<h3>The latency cost of confidentiality</h3>
+<p>Every guarantee above takes some time, and a developer at the keyboard notices tens of milliseconds. The useful answer is not "it adds overhead" but a budget that adds up to the target, with each guarantee's share in it. {{fig:budget}} lays out the first token's path against {{ttft_target}}.</p>
+<figure data-figure="budget"></figure>
+<p>Read it from the top. With the developer's context cached, the request spends {{net_s}} on the network and the router, waits at most for the step under way, since cached requests are read first, and reads its new part in {{hit_prefill_s}}: the first token is back after {{hit_ttft}}, at the tail as at the median. When the context is not cached, because the developer opened a new file, came back after the cache was freed, or changed a line near the top of the file (a cache is reused only up to the first token that differs), the request waits behind other misses, {{queue_mean_s}} on average, then the copy reads the whole context, {{miss_prefill_s}}, and the first token comes after {{miss_ttft}}: inside the budget on average, though not at the tail, where it is {{miss_p95_ttft}}. The last band is the same miss with the key bundle fetched and checked on the way, as an editor would do if it checked when the developer started typing: one more trip and {{verify_s}} of checking push it to {{cold_ttft}}, past the target even at the average wait, and that is before any connection is set up. That is why the check happens in the background. Spread over the {{dev_req_hour}} a developer sends in the hour a bundle lasts, it costs each request well under a tenth of a millisecond.</p>
+<p>Now the guarantees one by one. {{fig:price}} puts each next to what it costs on the typing path.</p>
+<figure id="price"><table class="compare">
+<thead><tr><th>Guarantee</th><th>Where it costs</th><th>What it costs</th></tr></thead>
+<tbody>
+<tr><td>Sealed in the editor, opened only in a copy</td><td>Sealing and opening each request and token</td><td>A fraction of a millisecond, too little to draw</td></tr>
+<tr><td>The editor checks the chain</td><td>Once an hour, in the background</td><td>{{verify_s}} an hour; {{cold_ttft}} if it were done inline on a miss</td></tr>
+<tr><td>The accelerator walled off from the host</td><td>The encrypted hand-off each step</td><td>{{cc_step_s}} a step, {{cc_share}} of the accelerator's work and of every read</td></tr>
+<tr><td>Answers in frames of one size, padded to a bucket</td><td>Padding frames after the last token</td><td>Bytes on the wire only; the first token is not delayed</td></tr>
+<tr><td>Enterprises on separate hardware</td><td>Capacity, not latency</td><td>{{sliced_extra}} the accelerators of batching everyone</td></tr>
+<tr><td>No cache shared between developers</td><td>A miss where a colleague's cache might have hit</td><td>Nothing measurable: every typing developer's context fits</td></tr>
+<tr><td>Cache never leaves the accelerator</td><td>A long file whose cache was freed is read again</td><td>{{long_recompute_s}} at best for the longest, {{long_shared_s}} at peak</td></tr>
+</tbody></table><figcaption>What each guarantee costs on the way to the first token</figcaption></figure>
+<p>For ordinary requests, then, confidentiality is cheap: a fiftieth of the accelerator and a background check. It stops being cheap for one kind of request, and the budget shows it plainly. A request carrying a long generated file has {{long_tokens}} of context. Its cache is {{long_bytes}}, and reading it from the text is not just {{long_tokens}} of weight work: every token also attends to every one before it, which here adds {{long_attn_tokens}} more, about half again. For an ordinary context of {{prompt_tokens}}, that attention term is a few percent, small enough for the step budget to ignore, because it grows with the square of the length. Even given every context slice of a copy's steps, reading it would take {{long_recompute_s}}. It can't have them all: every ordinary miss on that copy would then wait behind it, the head-of-line stall this budget can't afford. So a copy reads ordinary contexts first and gives a long one only the part of each step that planned load leaves free, which at peak makes it {{long_shared_s}}, and nearer {{long_recompute_s}} in quiet hours. Its first request can't meet a typing budget whatever we do. The question is what happens to the requests after it, when the developer keeps typing in that file and its cache was freed.</p>
+<p>{{fig:reload}} compares the ways to get that cache back.</p>
+<figure data-figure="reload"></figure>
+
+<h4>Option 1: read it again from the text</h4>
+<p>What we do for an ordinary miss. For the long file it takes {{long_shared_s}} at peak, every time its cache has been freed. It needs nothing new and keeps the cache where the rest is: only on the accelerator.</p>
+
+<h4>Option 2: keep evicted caches in the machine's own memory</h4>
+<p>A copy could move freed contexts to the confidential machine's memory, which is large, and copy them back when the developer returns. In an ordinary service this is the standard fix, and it would work here: over a plain link the long file's cache comes back in {{long_link_s}}, about half the target, so with the network its first token would still be inside it. In confidential mode the copy goes through the encrypted channel at {{bounce_bw}}, not {{link_bw}}, and takes {{long_bounce_s}}: faster than reading the text again, still several times the target. And it puts a second copy of the code, in a second place, under a second clock that must wipe it. For ordinary contexts it buys little, since at planned load none is evicted for room: an ordinary miss is a new file, which no tier has.</p>
+
+<h4>Option 3: keep long contexts on the accelerator while their developer types</h4>
+<p>A copy has room beyond its typing developers' contexts for {{long_fit}} of the long kind. So a long context is kept like any other, under the same idle clock, the oldest freed first. That room is the room idle ordinary contexts live in, and each long one takes the place of many, so while a copy holds a few, idle ordinary contexts go sooner than {{idle_life_s}}. It fits while only a handful of a copy's {{copy_devs}} work in long files at once, and barely. Its developer waits once, up to {{long_shared_s}} at peak, on the first request, and then gets ordinary cached requests while typing.</p>
+<p>{{fig:context-options}} compares the three.</p>
+<figure id="context-options"><table class="compare">
+<thead><tr><th>Read again from the text</th><th>A tier in machine memory</th><th class="picked">Long contexts kept on the accelerator<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new</li><li>One place for any code</li></ul></td><td><ul><li>A freed long context back in {{long_bounce_s}}</li></ul></td><td class="picked"><ul><li>Typing in a long file is as fast as any other</li><li>One place for any code, one clock</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Up to {{long_shared_s}} after every freeing</li></ul></td><td><ul><li>Still several times the target</li><li>A second place the code sits, to wipe</li></ul></td><td class="picked"><ul><li>Room for {{long_fit}} a copy</li><li>The first request in a long file is slow</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to handle a long file's cache</figcaption></figure>
+<p><b>We choose keeping long contexts on the accelerator, and reading them from the text when they have gone.</b> Confidentiality makes the usual fix several times slower than the target, and adds a place for the code to be. The editor shows nothing while a long file's first request is read, rather than a stale suggestion.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not check the machine's report on every request, to be sure?</p><p><b>You:</b> Because it buys nothing the hourly bundle doesn't. A copy can only open a request if it got the key, and it only got the key by passing the same check, recorded in the log. Checking again per request would add a round trip and {{verify_s}} to every keystroke, which on a miss is past the target, to learn what the log already says.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The hand-off grows.</b> {{cc_step_s}} a step assumes each step is handed over as one batch of work. Code that hands work over in many small pieces pays the encrypted channel's cost on each, and the share of a step can climb several times. We watch step time against the arithmetic it should take.</li>
+<li><b>Queues at the peak.</b> The {{queue_mean_s}} is the mean wait at planned load, and it grows much faster than the load as a copy fills. When an enterprise runs past its plan before spares arrive, misses queue behind each other and pass the target first; cached requests, read first and in a single step, last longer.</li>
+<li><b>Long files become common.</b> If many developers work in generated files, the room a copy keeps for {{long_fit}} of them runs out, and long contexts start pushing ordinary ones out. Then the cache share falls, every copy does more work per request, and the fleet needs more copies or a cache stored at eight bits.</li>
+<li><b>A key bundle that can't be refreshed.</b> If the key service is unreachable when a bundle expires, editors can't seal, and completions stop, safely. Editors refresh well before expiry, and the key service runs in three zones. {{fig:keys-down}} draws an outage across an hour's end and the restart, which makes new keys and needs nothing restored.</li>
+</ul>
+<figure data-figure="keys-down"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A flaw published in the chips' protected mode</td><td>The vendor's notice, and its revocation list</td><td>Tenants raise their oldest firmware; copies below it get no key within the hour; patch and re-check machines</td></tr>
+<tr><td>The key service, if all its replicas are down when bundles expire</td><td>Bundle fetches failing, editors' seal errors</td><td>Three zones; editors refresh early; on restart, new keys and new bundles, nothing to restore</td></tr>
+<tr><td>A copy lost at the peak</td><td>All its developers missing at once</td><td>Spread its sessions over every surviving copy of the tenant; a booted spare joins</td></tr>
+<tr><td>An enterprise past its plan within the hour</td><td>Its queue wait and busy answers rising</td><td>Spares join with one check and one key; plan the hour higher next week</td></tr>
+<tr><td>Cache room, as long files spread</td><td>Cached share falling, long contexts evicted early</td><td>Store the cache at eight bits, or more copies for that enterprise</td></tr>
+<tr><td>A new image a tenant hasn't approved</td><td>Copies on old images growing in number, pools splitting</td><td>Keep an old-image pool for that tenant; offer pre-approval after time in the log</td></tr>
+<tr><td>A disagreement between log heads</td><td>Editors refusing bundles; witnesses' alarms</td><td>Stop serving that tenant until it is explained; it means the log was forked</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+<p>The last row is the one a customer most needs to trust. {{fig:fork}} draws it: the editor refuses a bundle whose record the witnesses never cosigned, and the auditor sees two histories.</p>
+<figure data-figure="fork"></figure>
+
+<h3>The trade-offs we made</h3>
+<ul>
+<li><b>One key per tenant per hour.</b> Any copy can answer, and the editor checks once an hour, at the cost of one tenant's hour being exposed if a chip is broken.</li>
+<li><b>Counts only.</b> "Never stored" is a property of the interface, and debugging is slower for it.</li>
+<li><b>Accelerators moved between enterprises by the hour.</b> A hardware boundary at every moment, for {{sliced_extra}} the accelerators of batching everyone together and no borrowing in a surge.</li>
+<li><b>The cache only on the accelerator.</b> One place for the code and one clock to wipe it; a long file whose cache was freed is read again, in up to {{long_shared_s}} at peak.</li>
+<li><b>The tenant approves every image.</b> We can't run anything the customer hasn't accepted, so an urgent fix waits for the customer.</li>
+<li><b>A copy per accelerator at eight bits.</b> Nothing between accelerators to protect, after a quality check per model version.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time to first token, at the median and the tail, per enterprise, split into cached and not cached.</li>
+<li>The cached share per enterprise, and long contexts evicted early.</li>
+<li>Step time against what its arithmetic should take, to see the encrypted hand-off growing.</li>
+<li>Key releases per hour against copies started: a release nobody started is an alarm.</li>
+<li>Log heads seen by editors and witnesses agreeing, and marker scans finding nothing.</li>
+<li>Utilisation per enterprise over the day, moves per day and the cost of a million tokens.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A key per copy, so a broken chip exposes one copy's hour instead of one tenant's.</li>
+<li>Accelerators whose own memory is encrypted and whose link to the machine is encrypted at full speed, which would make a tier in machine memory worth having.</li>
+<li>The attention cache at eight bits, for twice the room.</li>
+<li>Witnesses run by customers themselves, and a published tool that checks a tenant's whole release history in one go.</li>
+</ul>
+</section>

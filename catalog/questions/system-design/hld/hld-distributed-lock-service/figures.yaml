@@ -1,0 +1,286 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  resource: "tenant:87/export"
+  other_resource: "tenant:87/ledger-close"
+  holder_a: worker-a
+  holder_b: worker-b
+  lease_ids: ["lease-k4p"]
+  tokens: [41, 42]
+  term: 18
+  log_indexes: [901, 902, 903]
+  stopped_at: "12:00:12"
+  retry_at: "12:00:16"
+  write_status: "409"
+  partition: "network split"
+
+figures:
+- id: load
+  form: chart
+  title: Which lock mutations set the scale
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Committed grants, value: '{{peak_acquires}}', tone: accent}
+      - {label: Renewals from holders, value: '{{renew_qps}}', tone: bad}
+      - {label: Releases, value: '{{peak_releases}}'}
+      - {label: Silent-holder expiries, value: '{{expiry_qps}}'}
+      - {label: Total committed changes, value: '{{mutation_qps}}', tone: good}
+
+- id: schema
+  form: network
+  title: What a lock shard remembers
+  caption: Lock state, its last token, and the committed log positions, with example rows
+  reveal:
+  - {id: locks, role: answer, label: the current record for each resource}
+  - {id: tokens, role: answer, label: the token that survives an empty lock}
+  - {id: log, role: answer, label: the committed changes replicas replay}
+  network:
+    style: tables
+    nodes:
+    - id: locks
+      label: locks
+      note: One live row per resource. Only the shard leader proposes a change, and a quorum commits it first.
+      compartments:
+      - title: columns
+        lines:
+        - {text: resource, sub: text, badge: pk, note: The resource applications want to own}
+        - {text: lease_id, sub: text, note: A random name for this grant}
+        - {text: holder_id, sub: text, note: The client allowed to renew or release}
+        - {text: token, sub: bigint, note: Counter component of the token; examples share one recovery epoch}
+        - {text: ttl, sub: duration, note: 'Replicated duration; serving leader arms its own timer at apply'}
+      - title: example rows
+        columns: [resource, lease_id, holder_id, token, ttl]
+        lines:
+        - cells: ['{{given.resource}}', '{{given.lease_ids[0]}}', '{{given.holder_a}}', '{{given.tokens[0]}}', '{{lease_seconds}}']
+    - id: tokens
+      label: last_tokens
+      note: Kept even when no lease is live. Deleting the live row cannot make an old token valid again.
+      reveal: tokens
+      compartments:
+      - title: columns
+        lines:
+        - {text: resource, sub: text, badge: pk, note: The resource whose sequence this is}
+        - {text: last_token, sub: bigint, note: Greatest counter in the shared epoch; full tokens include that epoch}
+      - title: example rows
+        columns: [resource, last_token]
+        lines:
+        - cells: ['{{given.resource}}', '{{given.tokens[0]}}']
+        - cells: ['{{given.other_resource}}', '{{given.tokens[1]}}']
+    - id: log
+      label: committed_log
+      note: Each replica applies the same ordered changes. A new leader catches up before it can answer.
+      reveal: log
+      compartments:
+      - title: columns
+        lines:
+        - {text: index, sub: bigint, badge: pk, note: Position agreed by the quorum}
+        - {text: term, sub: bigint, note: The elected leader's generation}
+        - {text: operation, sub: text, note: 'Grant, renew, release or expire'}
+        - {text: resource, sub: text, note: The record changed}
+      - title: example rows
+        columns: [index, term, operation, resource]
+        lines:
+        - cells: ['{{given.log_indexes[0]}}', '{{given.term}}', grant, '{{given.resource}}']
+        - cells: ['{{given.log_indexes[1]}}', '{{given.term}}', renew, '{{given.resource}}']
+        - cells: ['{{given.log_indexes[2]}}', '{{given.term}}', release, '{{given.other_resource}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one acquire from a job to the lock service}
+  - {id: data, role: answer, label: what the lock service keeps for a resource}
+  - {id: quorum, role: answer, label: a group of machines that agrees first}
+  - {id: fence, role: answer, label: where the job's writes land}
+  - {id: recovery, role: answer, label: watching the service}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: Application, kind: client, note: needs one owner, hover: The job or service that wants to be the only one working on a resource}
+    - {id: client, label: Lock client, kind: service, lane: write, note: 'asks, renews, stops', hover: Keeps the lease deadline on its own clock and stops work before it}
+    - id: leader
+      label: Shard leader
+      kind: service
+      lane: write
+      note: decides who holds what
+      hover: Each resource key belongs to one shard; only its leader proposes changes
+      compartments:
+      - title: each resource
+        lines:
+        - {text: 'resource → holder, lease id', reveal: data}
+        - {text: number given out, reveal: data}
+        - {text: time allowed, reveal: data}
+        - {text: 'last number, kept after release', reveal: data}
+        - {text: agreed list of changes, reveal: quorum}
+    - {id: follower, label: Shard followers, kind: service, lane: write, note: keep copies and vote, hover: 'A change counts only once a majority has stored it; they elect a new leader after a failure', reveal: quorum}
+    - id: resource
+      label: Protected resource
+      kind: database
+      note: where the work is saved
+      hover: The database or service receiving the job's writes; it has the last word on a late write
+      reveal: fence
+      compartments:
+      - title: each record
+        lines:
+        - {text: the job's data, reveal: fence}
+        - {text: last number accepted, reveal: fence}
+    - {id: observer, label: Observer, kind: worker, lane: read, note: 'watches, changes nothing', hover: 'Watches agreement health, lease age and refused late writes', reveal: recovery}
+    edges:
+    - {from: app, to: client, label: asks to own a resource}
+    - {from: client, to: leader, label: asks for the lease}
+    - {from: leader, to: follower, label: copies each change, reveal: quorum}
+    - {from: client, to: resource, label: writes with its number, reveal: fence}
+    - {from: observer, to: leader, label: watches health, reveal: recovery}
+
+- id: acquire
+  form: sequence
+  title: Acquiring one resource
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: client, of: diagram}
+    - {id: leader, of: diagram}
+    - {id: follower, of: diagram}
+    frames:
+    - {id: if-held, label: if another lease is still valid}
+    messages:
+    - {from: app, to: client, label: 'own {{given.resource}}', detail: The application asks to become its resource's only current holder.}
+    - {from: client, to: leader, label: acquire, detail: The client sends a request id and resource key to that shard's leader.}
+    - {from: leader, to: follower, label: replicate grant, detail: The leader logs acquire intent and ttl; apply checks dedupe and assigns the next token in log order.}
+    - {from: follower, to: leader, label: quorum ack, reply: true, detail: 'A majority has stored the same grant, so it is committed and visible to every later leader.'}
+    - {from: leader, to: client, label: 'lease, token {{given.tokens[0]}}', reply: true, detail: 'The leader returns only a committed lease, token and ttl.'}
+    - {from: client, to: app, label: start work, reply: true, detail: The client starts protected work only while its local timer permits it.}
+    - {from: leader, to: client, label: held, reply: true, frame: if-held, detail: 'A live record owned by someone else returns its remaining wait, never a second grant.'}
+
+- id: renew-release
+  form: sequence
+  title: Renewing and releasing a lease
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: client, of: diagram}
+    - {id: leader, of: diagram}
+    - {id: follower, of: diagram}
+    messages:
+    - {from: app, to: client, label: still working, detail: The holder asks for more time before it must stop on its own.}
+    - {from: client, to: leader, label: renew lease, detail: 'It includes its resource, lease id and current token.'}
+    - {from: leader, to: follower, label: replicate renewal, detail: The leader extends only the matching live lease through its log.}
+    - {from: follower, to: leader, label: quorum ack, reply: true, detail: A majority commits the renewal duration before the holder may rely on it.}
+    - {from: leader, to: client, label: renewed ttl, reply: true, detail: The leader returns ttl after commit; the client keeps the first attempt send time for this request id.}
+    - {from: app, to: client, label: work done, detail: 'When finished, the application asks to give up the lease early.'}
+    - {from: client, to: leader, label: release, detail: The leader commits removal only when lease id and token still match.}
+    - {from: leader, to: follower, label: replicate release, detail: Replicas retain the resource's last token after the live lease goes away.}
+
+- id: contention
+  form: row
+  title: Two clients ask for one resource
+  reveal:
+  - {id: requests, role: example, label: two acquire requests arrive together}
+  - {id: outcome, role: answer, label: one committed grant and one wait}
+  row:
+    strips:
+    - label: Requests at the leader
+      cells:
+      - {text: '{{given.holder_a}}', sub: 'acquire {{given.resource}}'}
+      - {text: '{{given.holder_b}}', sub: 'acquire {{given.resource}}'}
+    - label: Ordered log result
+      reveal: outcome
+      cells:
+      - {text: '{{given.holder_a}}', sub: 'token {{given.tokens[0]}}', tone: good}
+      - {text: '{{given.holder_b}}', sub: wait, tone: muted}
+      then: The committed order has one grant. The other request observes that grant before it can be considered.
+
+- id: expiry
+  form: sequence
+  title: A holder misses its renewal
+  reveal:
+  - {id: loss, role: setup, label: a client that cannot renew}
+  - {id: next, role: answer, label: expiry committed before a new grant}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: leader, of: diagram}
+    - {id: follower, of: diagram}
+    - {id: contender, label: Waiting client, kind: client}
+    messages:
+    - {from: client, to: leader, label: '{{given.partition}}', lost: true}
+    - {from: client, label: 'stop at {{given.stopped_at}}'}
+    - {from: leader, to: follower, label: expire lease, reveal: next}
+    - {from: follower, to: leader, label: quorum ack, reply: true, reveal: next}
+    - {from: contender, to: leader, label: acquire, reveal: next}
+    - {from: leader, to: contender, label: 'token {{given.tokens[1]}}', reply: true, reveal: next}
+
+- id: fence
+  form: row
+  title: A late holder writes after another grant
+  reveal:
+  - {id: delayed, role: example, label: an old holder resumes late}
+  - {id: checked, role: answer, label: the resource compares both tokens}
+  row:
+    strips:
+    - label: A delayed request
+      cells:
+      - {text: '{{given.holder_a}}', sub: 'token {{given.tokens[0]}}'}
+      - {text: 'write at {{given.retry_at}}', sub: '{{given.resource}}'}
+    - label: Resource state
+      reveal: checked
+      cells:
+      - {text: 'last accepted {{given.tokens[1]}}', sub: '{{given.resource}}'}
+      - {text: '{{given.write_status}}', sub: stale token, tone: bad}
+      then: The new holder raises the stored token before reading; every later write rejects a smaller token.
+
+- id: quorum-path
+  form: network
+  title: Which side can make a lock change
+  reveal:
+  - {id: split, role: setup, label: three replicas lose contact}
+  - {id: majority, role: answer, label: two replicas that can commit}
+  - {id: minority, role: answer, label: one replica that cannot answer grants}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: request, label: Acquire arrives, kind: state}
+    - {id: reaches, label: 'Can a majority store it?', kind: decision}
+    - {id: commit, label: Commit next token, reveal: majority}
+    - {id: answer, label: Answer with lease, kind: end, tone: good, reveal: majority}
+    - {id: wait, label: Wait or retry, kind: end, tone: bad, reveal: minority}
+    edges:
+    - {from: request, to: reaches}
+    - {from: reaches, to: commit, label: 'yes', reveal: majority}
+    - {from: commit, to: answer, reveal: majority}
+    - {from: reaches, to: wait, label: 'no', reveal: minority}
+
+- id: failover
+  form: sequence
+  title: The shard leader is cut off
+  reveal:
+  - {id: cut, role: setup, label: a renewal reaches a leader that is cut off}
+  - {id: after, role: answer, label: a new leader takes over}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: leader, of: diagram}
+    - {id: follower, of: diagram}
+    messages:
+    - {from: client, to: leader, label: 'renew {{given.lease_ids[0]}}', detail: '{{given.holder_a}} asks for more time on {{given.resource}}.'}
+    - {from: leader, to: follower, label: copy renewal, lost: true, detail: 'The old leader cannot reach a majority, so the renewal never counts.'}
+    - {from: leader, to: client, label: unavailable, reply: true, detail: 'No success comes back. The client keeps its old deadline and will stop at it.'}
+    - {from: follower, label: elect a leader, reveal: after, detail: 'The majority side elects a new leader in term {{given.term}} from the replica with the fullest agreed list.'}
+    - {from: follower, label: catch up on agreed changes, reveal: after, detail: 'It applies every agreed change first, so it knows {{given.resource}} is held with number {{given.tokens[0]}}.'}
+    - {from: follower, label: 'wait {{leader_wait}} before reuse', reveal: after, detail: 'The holder may renew with the new leader at once. A lease nobody renews waits {{leader_wait}} before anyone else may take {{given.resource}}.'}

@@ -1,0 +1,248 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Hold balances, add money from linked cards and send it between wallets, with every move recorded in balanced pairs and every failure kept on record.
+
+scenario:
+  opener: Design a digital wallet.
+  brief: >-
+    A wallet app gives each user a wallet with a balance. A user links cards and adds money to the wallet from a linked card,
+    and sends money from one wallet to another. Every amount is a whole number of paisa. Every movement of money is recorded
+    as a pair of ledger entries, one taking money out of somewhere and one putting it in somewhere, so the books always balance.
+    A transfer that cannot happen changes no balance, but it is written down. Build the classes behind the DigitalWallet class
+    described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: DigitalWallet
+  constructor: []
+  methods:
+    - name: create_wallet
+      params:
+        - {name: owner, type: string}
+      returns: string
+      stage: wallets
+      about: Opens a wallet for this owner and returns its id, like W-1, or the empty string if the owner is not valid.
+    - name: balance
+      params:
+        - {name: wallet, type: string}
+      returns: long
+      stage: wallets
+      about: The wallet's balance in paisa, 0 for a wallet that does not exist.
+    - name: link_card
+      params:
+        - {name: wallet, type: string}
+        - {name: card, type: string}
+      returns: bool
+      stage: wallets
+      about: Links a card to the wallet. False if nothing was changed.
+    - name: top_up
+      params:
+        - {name: wallet, type: string}
+        - {name: card, type: string}
+        - {name: paisa, type: long}
+      returns: bool
+      stage: wallets
+      about: Adds money to the wallet from one of its linked cards. False if nothing was changed.
+    - name: transfer
+      params:
+        - {name: source, type: string}
+        - {name: target, type: string}
+        - {name: paisa, type: long}
+        - {name: ref, type: string}
+      returns: string
+      stage: transfers
+      about: Moves money between two wallets, all or nothing. Returns 'ok' or the reason it did not happen.
+    - name: history
+      params:
+        - {name: wallet, type: string}
+      returns: "list<string>"
+      stage: transfers
+      about: One line for each change to the wallet's balance, oldest first.
+    - name: failures
+      params: []
+      returns: "list<string>"
+      stage: transfers
+      about: One line for each transfer that failed and was recorded, oldest first.
+    - name: books_balance
+      params: []
+      returns: bool
+      stage: transfers
+      about: True when the ledger balances and every wallet's balance agrees with its history.
+    - name: begin_transfer
+      params:
+        - {name: thread, type: string}
+        - {name: source, type: string}
+        - {name: target, type: string}
+        - {name: paisa, type: long}
+        - {name: ref, type: string}
+      returns: string
+      stage: versions
+      about: The first half of a transfer made by a named thread. Checks it and remembers what the thread saw, and changes nothing.
+    - name: commit_transfer
+      params:
+        - {name: thread, type: string}
+      returns: string
+      stage: versions
+      about: The second half. Makes the thread's pending transfer only if the source wallet has not changed since the first half.
+    - name: version
+      params:
+        - {name: wallet, type: string}
+      returns: long
+      stage: versions
+      about: How many times the wallet's balance has changed, 0 for a wallet that does not exist.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: money
+    stage: wallets
+    text: >-
+      Every amount is a whole number of paisa. top_up needs an amount above 0. A call that cannot be carried out returns false
+      (or the empty string for a create) and changes nothing. Nothing throws.
+    ask: What unit is money in, and what should happen on a request that can't be carried out?
+    answer: Whole paisa, and an amount must be above 0. A request that can't be carried out changes nothing and says so with false or an empty string. Nothing throws.
+    volunteer: true
+  - id: ids
+    stage: wallets
+    text: >-
+      Wallet ids are W-1, W-2, W-3 and so on, in the order wallets are opened. The owner is any non-empty name, and one owner
+      may have many wallets. A create that fails uses no id. A new wallet starts at 0.
+    ask: How are wallets named, and can one user have several?
+    answer: W-1, W-2 and so on in the order they are opened, and a user can have as many as they like. A refused open uses no id.
+  - id: cards
+    stage: wallets
+    text: >-
+      A card is any non-empty string. link_card returns true when it links the card to an existing wallet. It returns false for a
+      wallet that does not exist, an empty card, or a card already linked to that wallet. The same card may be linked to several wallets.
+    ask: What is a card, and can one card be linked twice or to several wallets?
+    answer: A card is just a non-empty name. Linking it twice to one wallet is refused, but one card may be linked to many wallets.
+  - id: top-up
+    stage: wallets
+    text: >-
+      top_up adds the amount to the wallet's balance, but only if the wallet exists, the card is linked to that wallet and the
+      amount is above 0. Otherwise it returns false and changes nothing. balance of a wallet that does not exist is 0.
+    ask: When can money be added from a card?
+    answer: Only from a card linked to that very wallet, for an amount above 0. A card linked to another wallet doesn't count.
+  - id: transfer-checks
+    stage: transfers
+    text: >-
+      transfer returns 'ok' when it moves the money, and otherwise the first reason that applies, checked in this order.
+      'bad-ref' if ref is empty. 'duplicate' if ref was already used by a transfer that succeeded. 'no-wallet' if either wallet
+      does not exist. 'same-wallet' if both are the same wallet. 'bad-amount' if the amount is not above 0. 'insufficient' if the
+      source holds less than the amount. On any reason, no balance changes.
+    ask: When can a transfer fail, which reason is given first, and what has changed if it does?
+    answer: It can fail six ways, checked in this order - empty ref, ref already used, a wallet missing, the same wallet, an amount not above 0, and not enough money. When it fails no balance has changed.
+  - id: no-overdraft
+    stage: transfers
+    text: A wallet never goes below 0. A transfer of exactly the whole balance is fine and leaves 0.
+    ask: Can a wallet go below zero?
+    answer: No. It can be emptied to exactly 0 but never below.
+  - id: ref-once
+    stage: transfers
+    text: >-
+      A ref is used up only by a transfer that succeeded. The same ref again, for any wallets and any amount, returns 'duplicate'
+      and changes nothing. A ref that only failed may be used again.
+    ask: What if the same transfer is sent twice, for example because the caller retried?
+    answer: Once a ref has moved money, any later transfer with that ref is turned away as a duplicate. A ref that failed has moved nothing, so it may be tried again.
+  - id: failed-recorded
+    stage: transfers
+    text: >-
+      A transfer that fails with 'no-wallet', 'same-wallet', 'bad-amount' or 'insufficient' is recorded as the line
+      '<ref> <reason>', such as 'r2 insufficient', and failures lists these oldest first. 'bad-ref' and 'duplicate' are not
+      recorded. A failed transfer adds nothing to any history.
+    ask: Should a failed transfer leave a trace, and where?
+    answer: Yes, one line with its ref and the reason, in a list of failures kept in order. Empty refs and duplicates leave no line, and no wallet's history changes.
+  - id: history-lines
+    stage: transfers
+    text: >-
+      history has one line for each change to the wallet's balance, oldest first. A top-up is 'topup 500 c1' with the card, the
+      sending wallet of a transfer gets 'out 300 W-2 r1' with the other wallet and the ref, and the receiving wallet gets
+      'in 300 W-1 r1'. A wallet that does not exist has an empty history, and so does any other name.
+    ask: What should a wallet's history show?
+    answer: One line per change, oldest first, in the forms topup 500 c1, out 300 W-2 r1 and in 300 W-1 r1. Failed requests leave no line.
+  - id: books
+    stage: transfers
+    text: >-
+      books_balance is true when all the money the ledger took out of places equals all it put into places, and each wallet's
+      balance equals what its own history adds up to (topup and in add, out subtracts). It is true when there are no wallets.
+    ask: What does it mean for the books to balance?
+    answer: Every movement is recorded as an equal take and put, so the two totals match, and each wallet's balance is the sum of its own history. With no wallets it is true.
+  - id: version
+    stage: versions
+    text: >-
+      Each wallet has a version that starts at 0 and goes up by 1 on every change to its balance: a top-up, a transfer out and
+      a transfer in. A refused request does not change it. version of a wallet that does not exist is 0.
+    ask: How do we notice that a wallet changed between two steps?
+    answer: Every wallet carries a version that goes up by one on each change to its balance, so a step can tell whether anything moved in between.
+  - id: begin-transfer
+    stage: versions
+    text: >-
+      begin_transfer is the first half of a transfer made by a named thread. A thread has at most one pending transfer: if it
+      already has one, the call returns 'busy' and changes nothing. Otherwise it runs the same checks as transfer, in the same order,
+      with the same reasons and the same recording. If they all pass it returns 'started', remembers the source wallet's version, and
+      changes no balance.
+    ask: How is one transfer split in two, and can a thread have two open at once?
+    answer: The first half checks everything and notes the source's version, then waits. A thread has one open at a time, and a second begin gets 'busy'.
+  - id: commit-transfer
+    stage: versions
+    text: >-
+      commit_transfer ends the thread's pending transfer, and the pending transfer is gone afterwards whatever the result. It returns
+      'no-pending' if the thread has none. Then 'conflict' if the source wallet's version is not the one remembered. Then 'duplicate'
+      if the ref has been used by a transfer that succeeded since. Otherwise it moves the money exactly as transfer does and returns
+      'ok'. A conflict or duplicate here is not recorded in failures.
+    ask: What if two threads take money from the same wallet at the same moment?
+    answer: The second to commit finds the wallet's version has moved, gets 'conflict' and changes nothing, and must begin again. Only one of the two can have spent the same money.
+
+stages:
+  - id: wallets
+    title: Wallets and cards
+    goal: Users open wallets, link cards and add money from them.
+    minutes: {machine-coding: 35, implementation: 18}
+  - id: transfers
+    title: Transfers and the ledger
+    goal: Money moves between wallets as balanced entries, and failures are recorded.
+    minutes: {machine-coding: 35, implementation: 20}
+  - id: versions
+    title: Two transfers at once
+    goal: Two transfers leaving the same wallet cannot both spend the same money.
+    minutes: {machine-coding: 30, implementation: 15}
+
+twists:
+  - id: refund
+    say: A transfer can be refunded later. How is that added?
+    listenFor:
+      - A refund is another kind of movement written to the ledger as a balanced pair, never an edit of the old entries.
+      - It points back at the original ref, and can happen only once.
+  - id: cashback
+    say: The company pays 2 percent cashback into a wallet after some transfers. Where does that go?
+    listenFor:
+      - Cashback comes from an account of the company, so it is one more balanced pair with the company on the other side.
+      - The transfer code does not change. A rule decides the amount and asks the ledger to post it.
+  - id: spending-limit
+    say: Each wallet gets a daily spending limit. What changes?
+    listenFor:
+      - One more check in front of every way money leaves a wallet, in a single place.
+      - The day comes in as an argument, so the sum for a day is exact and testable.
+  - id: currencies
+    say: Wallets can hold rupees or dirhams, and a transfer between them converts. What changes?
+    listenFor:
+      - An amount carries its currency, and a balanced pair balances inside each currency.
+      - The conversion is its own step with a stated rate and rounding, so it can be checked.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns nothing into each method's answer. A registry owns the wallets and their
+    cards. A ledger takes only balanced batches of entries, so no movement of money can be recorded in halves. A payments
+    part checks a request, writes the failure if it fails, and otherwise posts the pair of entries and changes both balances
+    together. Each wallet carries a version that rises on every change, so a transfer split in two can tell that its source moved in between.
+
+hints:
+  - level: 1
+    text: Decide which one place is allowed to change a balance, and have everything else ask it.
+    when: stuck on where to start
+  - level: 2
+    text: Think of a card top-up as money leaving somewhere outside, so it is recorded the same way as any other move.
+    when: unsure how to model money coming from a card
+  - level: 3
+    text: Check that a request can happen before changing anything, so a refusal leaves nothing to put back.
+    when: a refused request leaves half of its work behind

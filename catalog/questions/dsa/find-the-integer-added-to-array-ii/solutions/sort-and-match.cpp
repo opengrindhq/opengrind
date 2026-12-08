@@ -1,0 +1,24 @@
+#include <algorithm>
+#include <climits>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    int minimumAddedInteger(vector<int>& nums1, vector<int>& nums2) {
+        vector<int> a = nums1, b = nums2;
+        sort(a.begin(), a.end());
+        sort(b.begin(), b.end());
+        int best = INT_MAX;
+        for (int i = 0; i < 3; i++) {
+            int x = b[0] - a[i];
+            if (x >= best) continue;
+            size_t j = 0;
+            for (int v : a) {
+                if (j < b.size() && v + x == b[j]) j++;
+            }
+            if (j == b.size()) best = x;
+        }
+        return best;
+    }
+};

@@ -1,0 +1,71 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: instances, label: Running instances across all services, value: 20000, unit: instances}
+    - {id: services, label: Services with their own name, value: 500, unit: services}
+    - {id: deps, label: Services each instance calls and so watches, value: 8, unit: services}
+    - {id: calls, label: Calls between services per second at peak, value: 1000000, unit: calls/s}
+    - {id: renew_s, label: How often an instance renews its registration, value: 10, unit: s}
+    - {id: lease_s, label: How long a registration lives without a renewal, value: 30, unit: s}
+    - {id: record_bytes, label: Size of one instance's record with its details, value: 400, unit: bytes}
+    - {id: lifetime_h, label: How long an instance runs on average before it is replaced, value: 6, unit: hours}
+    - {id: events_per_life, label: 'Changes in one instance''s life: added, stopping, removed', value: 3, unit: changes}
+    - {id: hot_instances, label: Instances of the most widely called service, value: 500, unit: instances}
+    - {id: deploy_s, label: How long a full rollout of that service takes, value: 600, unit: s}
+    - {id: registry_nodes, label: Registry machines in a region, value: 5, unit: nodes}
+    - {id: zones, label: Zones in the region, value: 3, unit: zones}
+    - {id: pause_share, label: Share of all instances whose renewals may stop at once before removals pause, value: 15, unit: '%'}
+    - {id: election_s, label: How long the registry takes to choose a new leader, value: 5, unit: s}
+    - {id: watch_delay_s, label: 'Time for a change to reach the slowest watchers (99th percentile)', value: 2, unit: s}
+    - {id: grace_s, label: How long a stopping instance keeps listening after it is marked draining, value: 5, unit: s}
+    - {id: brake_max_s, label: Longest removals stay paused before they resume slowly, value: 300, unit: s}
+    - {id: removal_pct, label: 'Share of a service''s instances removable per renewal period once removals resume', value: 5, unit: '%'}
+    - {id: usable_min, label: 'Share of a list that must be usable, or a caller uses the whole list', value: 50, unit: '%'}
+  formulas:
+    - {id: renewals, label: Renewals per second the registry takes, formula: instances / renew_s, unit: renewals/s}
+    - {id: lookup_ratio, label: Lookups if every call asked the registry against renewals, formula: calls / renewals, unit: x}
+    - {id: per_instance_calls, label: Calls per second one instance receives, formula: calls / instances, unit: calls/s}
+    - {id: dead_calls, label: Calls sent to one crashed instance before its registration runs out, formula: per_instance_calls * lease_s, unit: calls}
+    - {id: expiry_min, label: 'Soonest removal after a crash: it crashed just before a renewal was due', formula: lease_s - renew_s, unit: s}
+    - {id: worst_removal, label: Latest removal if the leader fails just before the registration runs out, formula: lease_s + election_s + lease_s, unit: s}
+    - {id: registry_bytes, label: Memory for every instance's record, formula: instances * record_bytes, unit: bytes}
+    - {id: watches, label: Service lists watched across all instances, formula: instances * deps, unit: watches}
+    - {id: avg_watchers, label: Instances watching an average service, formula: watches / services, unit: watchers}
+    - {id: changes, label: Changes to the registry per second on an average day, formula: instances * events_per_life / (lifetime_h * HOUR), unit: changes/s}
+    - {id: avg_pushes, label: Changes sent to watchers per second on an average day, formula: changes * avg_watchers, unit: updates/s}
+    - {id: poll_reads, label: Asks per second if every caller asked for changes each renewal period, formula: watches / renew_s, unit: asks/s}
+    - {id: hot_list_bytes, label: Size of the most widely called service's whole list, formula: hot_instances * record_bytes, unit: bytes}
+    - {id: deploy_changes, label: Changes per second to that service during its rollout, formula: hot_instances * events_per_life / deploy_s, unit: changes/s}
+    - {id: delta_pushes, label: Changes sent per second during that rollout if every instance watches it, formula: deploy_changes * instances, unit: updates/s}
+    - {id: delta_mb, label: Bytes per second when only each change is sent, formula: delta_pushes * record_bytes / MB, unit: MB/s}
+    - {id: full_gb, label: Bytes per second when the whole list is sent on every change, formula: deploy_changes * instances * hot_list_bytes / GB, unit: GB/s}
+    - {id: full_per_node, label: That load on each registry machine, formula: full_gb / registry_nodes, unit: GB/s}
+    - {id: delta_per_node, label: The change-only load on each registry machine, formula: delta_mb / registry_nodes, unit: MB/s}
+    - {id: full_over_delta, label: Whole lists against changes only in that rollout, formula: full_gb * GB / (delta_mb * MB), unit: x}
+    - {id: streams_per_node, label: Watch connections each registry machine holds, formula: instances / registry_nodes, unit: streams}
+    - {id: zone_instances, label: Instances in one zone, formula: instances / zones, unit: instances}
+    - {id: pause_at, label: Instances whose renewals must stop at once to pause removals, formula: instances * pause_share / 100, unit: instances}
+    - {id: pause_after_s, label: Time for a silent zone's missed renewals to pass the pause line, formula: renew_s * pause_at / zone_instances, unit: s}
+    - {id: zone_clear_s, label: 'Longest a silent zone stays listed: the pause, then a third at the slow rate', formula: pause_after_s + brake_max_s + 100 / zones / removal_pct * renew_s, unit: s}
+rubric:
+  strong:
+    - Works out that a lookup on every call is hundreds of times the registry's real work, and keeps a copy of the list in every caller
+    - Makes a registration live only while it is renewed, and says how long a crashed instance stays listed
+    - Sends numbered changes to callers, and says what a caller does when it misses one
+    - Uses the callers' own failed calls to stop calling a bad instance at once, with a cap on how many it sets aside
+    - Says what each side of a network split does, and stops the registry removing healthy instances it simply can't hear
+    - Shuts an instance down by telling callers first and waiting for its calls to finish
+  weak:
+    - Asks the registry on every call, or puts discovery on the request path
+    - Relies on instances removing themselves, so a crash leaves them listed
+    - Treats being registered as being healthy
+    - Removes every instance the registry can't hear, so a network fault empties the lists
+    - Lets a late message from an old process change the record of its replacement
+commonMistakes:
+  - Looking the address up in the registry on every call
+  - Removing an instance only when it says goodbye, so a crash leaves it listed
+  - Sending every caller the whole list on every change
+  - Trusting short-lived name records to remove a dead instance quickly
+  - Letting one caller's failed calls remove an instance for everyone
+  - Expiring every instance the registry stops hearing from, even when the registry is the one cut off
+vocabulary: [service registry, lease, heartbeat, readiness check, watch, delta, snapshot, client-side discovery, outlier ejection, panic threshold, draining, quorum, leader election, fail static, self-preservation, zone-aware routing]

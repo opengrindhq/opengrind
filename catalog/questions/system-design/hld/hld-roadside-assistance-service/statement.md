@@ -1,0 +1,3 @@
+Design a service that helps drivers whose vehicles have stopped working on the road. A driver presses a button in the car or in an app, and the service connects them to a human agent who can diagnose the problem, unlock doors, or send help to the right spot. Agents are scarce and drivers often have weak connections, so the service has to route each request to the right agent quickly and keep the call alive when signal drops.
+
+Storms and rush hours bring many requests at once. Walk me through how a request is assigned to an agent, how the vehicle's location reaches them, how dropped connections and failed dispatches are handled, and how you track response times.

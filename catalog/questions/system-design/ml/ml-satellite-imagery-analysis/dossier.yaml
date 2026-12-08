@@ -1,0 +1,225 @@
+schema: 1
+scale:
+  - About {{monitored_km2}} is watched, cut into {{tiles}}. Images come to {{tile_passes_per_day}}, and {{usable_passes_per_day}} are clear enough to use.
+  - About {{events_per_day}} are new changes, so most pairs show nothing new. An alert is due within {{alert_sla_hours}} of arrival, and the plan takes {{pipeline_hours}}.
+  - The change model costs {{pair_gpu_ms}} of GPU time per pair and the cheap screen {{screen_cpu_ms}} of CPU time. Behind the screen the daily model work is {{model_gpu_s_per_day}}, against {{model_gpu_s_unscreened}} without it.
+  - Reprocessing the archive of {{archive_pairs}} costs {{backfill_gpu_days_screened}} behind the screen and {{backfill_gpu_days_unscreened}} without it.
+  - Analysts finish {{labels_per_day}}, of which {{alert_reviews_per_day}} go to alerts. Meeting the recall target at the precision floor needs {{alerts_needed}}.
+clarifications:
+  - question: What does the agency do with a result?
+    answer: It sends a team to new buildings, flooded land and cleared forest, and planners use a map layer of change.
+  - question: How fast must an alert come?
+    answer: Within {{alert_sla_hours}} of an image arriving.
+  - question: Which images do we get?
+    answer: Several satellites, from about a metre to ten metres a pixel. Each place comes round again about every {{revisit_days}}, and many passes are cloudy.
+  - question: What is a change, and what is too small to matter?
+    answer: A new building, flooded land or cleared forest above an agreed smallest size, a few hundred square metres. Smaller is ignored.
+    figures: [falsechange:differences]
+  - question: How do we know what is true on the ground?
+    answer: Analysts review tiles and a verdict is final in about {{analyst_delay_days}}. Field checks are few, about {{field_checks_per_month}}, and take {{field_delay_days}} to come back.
+  - question: Is there a system today?
+    answer: A rule on index differences between two images, and analysts review what it flags. Assume nothing better exists.
+    figures: [reviewed:groups]
+  - question: What do analysts look at?
+    answer: Whatever you decide to send them, up to about {{labels_per_day}} in all.
+  - question: Can we run experiments?
+    answer: Yes, on regions, for as long as you need. Analysts are one shared team.
+  - question: Do we have to buy imagery, fix the sensors or run the field teams?
+    answer: No. Assume images arrive and are corrected by the satellite operators, and say where you would call the dispatch tools.
+approaches:
+  - id: index-rule
+    name: Difference an index and threshold it
+    idea: Subtract an index between two images, keep what is above a threshold and above the smallest size.
+    keyInsight: A real baseline that needs no training. It becomes the cheap screen and the fallback, and the bar the model must beat.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: model-everything
+    name: A segmentation model on every pair
+    idea: Train one model to find change and run it on every usable pair, and on the whole archive after each update.
+    keyInsight: Right for shapes, but the archive makes each model change cost weeks of GPU time.
+    commonMistakes:
+      - Never working out what reprocessing the archive costs
+  - id: staged-change
+    name: Aligned pairs, a cheap screen, then a change model with several outputs
+    idea: Align both images, use a same-season reference and mask clouds and shadows. A cheap screen keeps the pairs with the largest differences, and a segmentation model predicts a mask, a class and an event chance on those. Alerts are ranked by a priority, and analysts review alerts, a random slice with logged chances, and uncertain pairs. Field checks audit.
+    keyInsight: The label follows from the goal, the stages follow from the archive sum, and the random slice follows from wanting to see what the old rule missed.
+    strong: true
+    commonMistakes:
+      - Leaving out the random slice, so recall can never be measured
+      - Using field checks to train, when they arrive after weeks
+wrongApproaches:
+  - id: old-flags
+    idea: Train on the old rule's flags, since they are plentiful.
+    whyWrong: The model learns to repeat the rule, including its false alarms, and never sees what the rule missed.
+    counterexample: A bare harvested field is flagged by the rule, and a new roof under tree shade is not. The model learns both mistakes.
+    probe: The old rule flags a harvested field and misses a shaded roof. What does your model learn from that?
+    figures: [labels, reviewed]
+  - id: pixel-diff
+    idea: Call any pixel difference between two dates a change.
+    whyWrong: Most differences are cloud, shadow, a different season or a grid shifted by a pixel, so alerts are mostly false.
+    counterexample: Two images of one farm taken in spring and autumn differ across the whole district.
+    probe: Two images of one tile differ almost everywhere. Is that a change?
+    figures: [falsechange]
+  - id: rerun-archive
+    idea: Run the best model on every usable pair and on the whole archive after each update.
+    whyWrong: At the sizes given, reprocessing the archive takes weeks on the GPUs we can lend, every time the model changes.
+    counterexample: A monthly retrain would keep the lent GPUs busy more than half of every month.
+    probe: How long does your model take to run over everything already stored?
+    figures: [backfill]
+  - id: pixel-accuracy
+    idea: Judge the model by the share of pixels it gets right.
+    whyWrong: Nearly every pixel is unchanged, so a model that predicts no change scores very high while finding nothing.
+    counterexample: A model that never raises an alert has a pixel accuracy close to perfect.
+    probe: What does a model that never raises an alert score under your metric?
+  - id: one-threshold
+    idea: Alert on every event above one fixed score.
+    whyWrong: The number of alerts swings with weather and season, and it ignores the size of the review team and what a miss costs.
+    counterexample: After a flood season the cutoff sends far more alerts than analysts can review, and the rest are never looked at.
+    probe: Analysts can review about as many as they do today. What does your cutoff do after a flood?
+    figures: [alerts-gap]
+hints:
+  - level: 1
+    text: Before the model, what exactly counts as a change worth an alert?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: Two images of one place differ for many reasons. Which of them are not change?
+    when: They treat every pixel difference as a change.
+  - level: 3
+    text: Your labels come from what analysts looked at. What did they look at?
+    when: They trust analyst labels without asking what was sent to review.
+  - level: 4
+    text: How long would it take to run your model over everything already stored?
+    when: They never mention reprocessing the archive.
+  - level: 5
+    text: Analysts can review so many a day. How does that decide the alerts?
+    when: They set a score cutoff with no thought for the review queue.
+deepDives:
+  - question: What is your label, and how do you know what the old system missed?
+    goodAnswer: >-
+      Rejects the old rule's flags and any pixel difference, and takes analyst-confirmed new change of an agreed class above the agreed size.
+      Names that labels exist mostly for what the old rule flagged, which is a selection bias, and fixes it with a random slice drawn by score band
+      whose chances are logged and used as weights. Splits the label by delay, so analyst verdicts train once final and field checks calibrate and
+      audit only. Notes that the random slice finds only about {{random_positives_per_day}} new changes, so weights are capped and reported with sample sizes, and that analysts disagree, so a sample is labelled twice.
+    push: Analysts are reviewing {{alert_reviews_per_day}} alerts and the random slice is dropped to save time. What can you no longer say a month later?
+    figures: [labels, reviewed, pipeline]
+  - question: How do you make two images comparable before any model sees them?
+    goodAnswer: >-
+      Puts both images on one grid with a registration step, takes the reference from the same season so the season is not the change, and masks
+      clouds and shadows. Resamples to the coarser resolution, so the smallest size then decides what can be seen. Logs the alignment residual and drops pairs over a limit.
+      Names what is left: residual on hills and thin cloud.
+    push: A sharp image of a new housing estate is paired with last year's coarser reference. Which of the new houses can your pipeline still find, and what does it miss?
+    figures: [falsechange, example]
+  - question: Which model, and how many pairs does it see?
+    goodAnswer: >-
+      Starts with the index rule as baseline, tries trees on tile statistics, and chooses a segmentation model with one encoder over both dates and a
+      difference head, because change is local structure. Shows the sum: the model on every archived pair is {{backfill_gpu_days_unscreened}}, behind a cheap screen {{backfill_gpu_days_screened}}.
+      Several outputs, each with its label column, combine into one priority with area capped and scaled first. The screen is tuned for recall and measured on the random slice.
+    push: A new sensor arrives and the screen starts keeping far more pairs than before. What does that do to the sums, and what do you check?
+    figures: [funnel, backfill, heads]
+  - question: How do you decide which alerts reach an analyst, and how do you check them?
+    goodAnswer: >-
+      Treats the threshold as a policy: a false alert costs analyst time and a miss is unseen illegal clearing. The agency lead and the analyst manager set a precision floor and a
+      queue size. Needs {{alerts_needed}} against {{alert_reviews_per_day}} reviewable, ranks by priority, publishes the rest as unconfirmed and shows the gap.
+      Checks calibration after resampling, and uses field checks as a slow audit, not for training. For the push, a lone pond among the confirmed alerts changes nothing: field checks measure how often analysts and the ground disagree per class, and with {{field_checks_in_window}} in a window it is a rise in that rate for water that sends them to the analysts' guidance first, then to calibration and the floor.
+    push: A field check says an alert that analysts confirmed was a pond. How many such cases does it take to change your threshold, and what do you check first?
+    figures: [alerts-gap, funnel]
+followUps:
+  - question: A region has persistent haze for weeks. What happens to its alerts?
+    goodAnswer: Few pairs are usable, so there are few alerts and few labels. Report the coverage gap per region instead of silence, and widen the reference window.
+  - question: A new satellite with finer resolution joins. What changes?
+    goodAnswer: Evaluate it separately, hold it out of the model at first, retune the screen cutoff, and score it in a shadow run before it feeds alerts.
+  - question: The agency wants a new class, such as new roads. What does it take?
+    goodAnswer: A new label and class output, labelled examples through the random slice, and a full experiment, since it changes what the alert policy produces.
+  - question: How often do you retrain, and when do you rebuild the archive?
+    goodAnswer: Monthly, and a refresh scores only new scenes, with its version recorded in the change layer. The archive is rebuilt behind the screen only when a model changes what history should say, such as a new class or a clear recall gain. The shadow run and the guardrails gate a routine refresh.
+  - question: What breaks first as the archive grows?
+    goodAnswer: Reprocessing time and storage. Keep the screen, reprocess in parts by region, and keep only the pairs and masks that later runs need.
+rubric:
+  - dimension: framing
+    strong: Asks what the agency acts on, defines change as a confirmed new event above an agreed size, and rejects pixel differences and the old rule's flags for a reason. Sets metrics offline, in an experiment and as guardrails.
+    weak: Starts with a network. Treats change detection as classifying one image, or reports pixel accuracy.
+  - dimension: dataAndFeatures
+    strong: Names clouds, shadows, seasons and misalignment as false change and handles them before the model. Logs the features served under a pair id, splits labels by delay, and says labels exist mostly for what the old rule flagged, fixed with a random slice with logged chances.
+    weak: Lists bands with no source or freshness. Trains on the rule's flags and calls them ground truth. Never asks when a label becomes final.
+  - dimension: modelChoice
+    strong: Starts from a no-training baseline and trees, chooses a model that reads both dates for local structure, and shows by a sum why a cheap screen is needed to reprocess the archive. Several outputs combine into one priority with scaling.
+    weak: One expensive model on everything, named from memory, with no cost for the archive.
+  - dimension: evaluation
+    strong: Separates offline gates from an experiment split by blocks of regions, runs it until field checks mature, and has guardrails and stop rules. Knows offline sets reflect what the old rule showed, and measures recall on the random slice. Sets alerts as a policy under a review budget and checks calibration after resampling.
+    weak: Judges by pixel overlap or offline accuracy alone, splits by tile, or sets one threshold without pricing misses.
+  - dimension: servingAndMonitoring
+    strong: Plans the day's hours against the deadline, keeps a fallback, names what drifts first (sensors, processing versions, seasons) and how it would be seen, says how often to retrain, and names the loop where alerts steer labels.
+    weak: Treats the model as finished once trained. No drift signals, no fallback and no plan for new sensors.
+  - dimension: communication
+    strong: Leads from goal to label, images, model, alerts and evaluation, checks assumptions as decisions depend on them, and keeps the board and the talk in step.
+    weak: Long silences or a long monologue. The board and the talk drift apart.
+neverReveal:
+  - co-registration
+  - siamese
+  - stratified
+  - minimum mapping unit
+  - selection bias
+safeWords:
+  - {for: co-registration, say: putting both images exactly on one grid}
+  - {for: siamese, say: one encoder that reads both dates}
+  - {for: stratified, say: drawing evenly across score ranges}
+  - {for: minimum mapping unit, say: an agreed smallest size of change}
+  - {for: selection bias, say: labels that only cover what the old rule showed}
+interviewerNotes: >-
+  Most candidates start with a network. Let them, and see whether they come back to what counts as a change on their own. The strongest signals
+  are the label and what the old rule missed, the handling of clouds and seasons, the archive sum that forces a screen, and an alert policy under a review budget.
+  Keep to the round's minutes: about 6 for framing, 9 for data and labels, 10 for the model and its stages, 11 for the deep dive on alerts or the hardest part,
+  and 6 for evaluation and monitoring. Push on whichever they skip. Do not drill on architecture past the idea of reading both dates; a clear reason beats a named
+  network. Weak answers stop at training, so save the last minutes for drift and fallbacks.
+teaching:
+  intuition: >-
+    Start from what the agency acts on, and work back. A change worth an alert is a confirmed new event, not a difference between two images,
+    because most differences are clouds, seasons and shifts. Then ask who can say what is true: analysts see few tiles and the old rule decides which,
+    so a random slice has to measure what was missed. One sum, the cost of reprocessing the archive, forces a cheap screen in front of the model.
+    Last, alerts are limited by people, so the threshold is a policy.
+  prerequisites:
+    - What a label and a training example are
+    - What image segmentation predicts
+    - The difference between offline evaluation and an experiment
+    - What data leakage is
+  analogies:
+    - A night security guard who walks the same corridor each hour. A moved chair is change, a passing shadow is not.
+    - A clerk who proofreads only the pages an old program marked learns nothing about the pages it skipped. A few random pages fix that.
+  lesson:
+    - ask: The agency opens its change map for one area. What does each part do with that read, and what is a change worth showing there?
+      goal: Follows the read from the app through the API to the change layer, and says a positive is an analyst-confirmed new event of an agreed class above an agreed size, because the agency sends a team to it; asks how fast, how big and how many images.
+      figures: [diagram:start]
+    - ask: Two images of one place differ in many ways. Which differences are not change, and what would you do about each before a model sees them?
+      goal: Names season, cloud shadow and a shifted grid as false change, and puts alignment, a same-season reference and cloud masks between the archive and any model, so the model judges only what is left.
+      figures: [diagram:arrive, falsechange]
+    - ask: Analysts review only some tiles. Which ones, and what does that do to what a model can learn?
+      goal: Says labels mostly cover what the old rule flagged, rejects those flags as the label, and adds a random slice whose chance of review is kept with each verdict, so weighting by it shows what the old rule missed.
+      figures: [diagram:verdicts, reviewed, labels]
+    - ask: How do the logs become training examples, and when is a label ready to use?
+      goal: Joins verdicts to the logged pair by pair id with the features as served, never rebuilt, trains on analyst verdicts once final, and uses field checks only to calibrate and audit, because they come back too late and too few.
+      figures: [diagram:examples, pipeline, example]
+    - ask: How long would a large model take over the whole archive, and what would you put in front of it?
+      goal: Works out the archive sum with and without a cheap screen, places the screen between alignment and the model, and says the screen is tuned for recall because a change it drops is gone.
+      figures: [diagram:detect, load, funnel, backfill]
+    - ask: What should the model predict, and how do several predictions become one order for review?
+      goal: Predicts a mask, a class and an event chance, and combines them with area capped and scaled into one priority, so a chance and an area can be multiplied.
+      figures: [diagram:detect, heads]
+    - ask: Analysts can review fewer alerts than you need. Who decides the cut, and what does it cost either way?
+      goal: Calls the threshold a policy on a precision floor and a queue size, ranks alerts into the review queue by priority, prices a false alert against a miss, and checks calibration after resampling.
+      figures: [diagram:alert, alerts-gap]
+    - ask: Walk one image to an alert, then one verdict back into a model.
+      goal: Walks both flows, says they meet at the archive, the models and the change layer, and fits the day's hours inside the deadline.
+      figures: [diagram:learn, serve, learn, budget]
+    - ask: Your new model wins offline. What happens before every region gets it?
+      goal: Runs offline gates and a shadow run beside the serving model, then an experiment split by blocks of regions, since neighbouring tiles steer each other's reviews, with guardrails and stop rules.
+      figures: [diagram:learn]
+    - ask: What would quietly go wrong in six months, and what keeps alerts coming if the change model goes down?
+      goal: Names new sensors, processing changes and seasons, with daily and weekly signals, and walks the fallback, where the screen's rule writes the change layer and the alerts while the model is down.
+      figures: [diagram:detect, model-down]
+  practiceVariants:
+    - change: The agency wants to track ship traffic in ports instead of land use.
+      teaches: A different positive and a fast label, so the delay split and the random slice change.
+    - change: Images arrive every hour from a single high-resolution satellite.
+      teaches: A much larger daily volume, so the screen and the batch window matter far more.
+    - change: Only a few analysts are available.
+      teaches: The review queue becomes the main limit, and the alert policy and the random slice share a smaller budget.

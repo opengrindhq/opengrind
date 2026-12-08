@@ -1,0 +1,275 @@
+<section step="1">
+<p>A message queue sounds like a list with a lock on it: producers push to the back, consumers pop from the front. That picture breaks at once here. Millions of messages a second don't fit through one list. Many services read the same messages, each at its own pace, so popping a message can't delete it.</p>
+<p>And the hard promises are about failure: a message the producer was told is safe must survive a machine dying, and a consumer that crashes must pick up close to where it stopped. A weak answer draws a box marked queue. A strong one can say where each message lives, in what order, how many copies exist before anyone is told it is safe, and how each reader knows where it is. So we start by asking what order means and what safe means.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many messages, and how big?</p><p><b>Interviewer:</b> About {{peak_msgs}} at the busiest hour, {{avg_msgs}} over a whole day. Producers batch and compress, so a message takes about {{msg_bytes}} on the wire and on disk.</p></div>
+<div class="talk"><p><b>You:</b> What order do readers need? All messages of a topic, or only those about one thing?</p><p><b>Interviewer:</b> Only those about one thing. All events for one account must be read in the order they were sent. Two accounts' events may interleave any way.</p></div>
+<div class="talk"><p><b>You:</b> How many services read the same message, and do they all want every message?</p><p><b>Interviewer:</b> On average {{read_groups}} read each message, and each wants all of them. Within one reading service, its instances should share the work.</p></div>
+<div class="talk"><p><b>You:</b> How far behind can a reader fall, and for how long must messages be kept?</p><p><b>Interviewer:</b> A reader can be down for a few hours, or be redeployed with a bug and need to read yesterday again. Keep messages {{retention_days}}.</p></div>
+<div class="talk"><p><b>You:</b> When the producer is told a message is accepted, what may still lose it?</p><p><b>Interviewer:</b> Nothing short of a whole region going. One machine or one zone dying must not lose an accepted message.</p></div>
+<div class="talk"><p><b>You:</b> May a reader see a message twice?</p><p><b>Interviewer:</b> Rarely, after a crash, if the reader can handle it. Never lose one. For payments the end result must be as if each message was applied once.</p></div>
+
+<h3>What we will build</h3>
+<p>A shared message log that many teams use. It must do these things:</p>
+<ul>
+<li>Producers send messages to a named stream, a topic, with an optional key.</li>
+<li>Messages with the same key are read in the order they were sent.</li>
+<li>Many reading services read the same topic, each from its own position, and the instances of one service split the topic between them.</li>
+<li>A reader can go back to an earlier position and read again, up to the retention.</li>
+<li>Capacity grows by adding machines.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Durable once accepted.</b> An acknowledged message is on machines in at least two zones.</li>
+<li><b>Ordered per key.</b> Never across a whole topic, which would make it one machine's job.</li>
+<li><b>At least once, and close to once.</b> No message is lost. A crash may repeat a few seconds of messages, and readers that need it can apply each one once.</li>
+<li><b>Readers don't slow writers.</b> A reader hours behind costs disk, not producer speed.</li>
+<li><b>Fast.</b> A send is acknowledged in a few milliseconds within a region.</li>
+</ul>
+<p>We leave out routing by message content, priorities, delayed delivery, and replication across regions. Each of those can be built on top of a log. The queue never reads the messages it carries.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer said, plus what a machine can do.</p>
+<div data-estimates="assumptions"></div>
+<p>The rest follows.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the traffic at peak. {{ingress}} arrives, which sounds like a lot until you see what leaves. Every byte goes out again to two followers, {{copy_out}}, and to each reading service, {{read_out}}. Reading is the biggest flow of the three, and it grows with every new reader, not with traffic. Still, the cluster sends {{out_total}} in all, and at {{broker_net}} a broker, {{brokers_for_net}} could do it.</p>
+<figure data-figure="load"></figure>
+<p>Disk is what sizes the cluster. A day brings {{day_bytes}}. With {{replicas}} for {{retention_days}} that is {{stored}}. At {{broker_disk}} a broker, filled to {{disk_fill}} at most so a dead broker's copies have somewhere to go, that needs {{brokers_for_disk}}. With one zone for each copy and the same number of brokers in each, the cluster is {{brokers}}.</p>
+<p>Each broker then sends only {{out_per_broker}} at peak, a small part of what it could, and holds {{data_per_broker}}. This is a fleet of disks with network to spare. That shapes three later choices: why keeping a week is the expensive part, why refilling a lost broker takes hours, and why catching up after an outage is cheap for the network.</p>
+<p>Memory decides where reads come from. A broker writes its share of every copy, and {{broker_cache}} of memory holds the last {{cache_s}} of it. A reader that keeps up is served from memory. One that is an hour behind reads from disk.</p>
+
+<h3>The API</h3>
+<p>Producers and consumers talk to brokers through a client library. Four calls carry the work.</p>
+<pre><code>send(topic, key, value)
+  returns: partition and offset, once the message is safe</code></pre>
+<p class="note">The library keeps one batch per partition open for at most {{linger_ms}}. A partition of the busiest topic gets only about {{batch_fill}} in that time, from all its producers together, so even its batches are small and the topic costs at least {{big_requests}}. A quiet partition's batch holds a message or two. Either way the wait, not the batch size, sets the delay. All batches for one broker travel in one request, so a producer sends at most one request per broker per wait.</p>
+<pre><code>fetch(topic, partition, offset, max_bytes)
+  returns: the records from that offset on, up to max_bytes</code></pre>
+<pre><code>join(group, topics)
+  returns: the partitions this instance reads, and the generation</code></pre>
+<pre><code>commit(group, generation, {partition: offset})
+  returns: saved, or refused if the generation is old</code></pre>
+<p class="note">An offset is a message's place in its partition. Committing offset n says every message before n is done.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the brokers keep. <code>partition_log</code> is the data: records appended to files and never changed, each with its offset. The broker doesn't look inside the value. <code>partitions</code> says which broker leads each partition, which hold copies, and which of those copies are keeping up; the second deep dive is about why that last list matters. <code>group_offsets</code> is the whole of a reader's state: one number per partition. And <code>producer_state</code> lets a leader recognise a batch it has already written, which the fourth deep dive needs.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the producer. A topic is split into partitions, and each partition is a log: a file that only grows at the end. Each partition has one leader, a broker that takes its writes and serves its reads, and copies on brokers in other zones that pull from the leader. Every broker leads some partitions and follows others, so the work spreads over all {{brokers}}.</p>
+<p>A controller, three machines that agree through a replicated log of their own, decides which broker leads which partition and tells the brokers. Consumers of one reading service form a group, and a coordinator hands each instance its partitions and keeps the group's offsets. Producers and consumers learn where each partition's leader is from any broker and then go straight to it.</p>
+<figure data-figure="diagram"></figure>
+<p>The reason for a log, rather than a queue that deletes what is read, is the many readers. With a log, a reader's whole state is one offset per partition. The broker does the same work for one reader or ten: send bytes from a position. A queue that tracks each message's delivery to each reader does work per message per reader, and can't let a reader go back.</p>
+
+<h3>One message, end to end</h3>
+<p>{{fig:journey}} follows one message. Notice three things. The partition is picked in the producer, from the key, so no broker has to route. The leader waits for its followers before it acknowledges, and it learns they have the batch from their next fetch, not from a separate message. And the consumer saves its offset after processing, every few seconds, not after each message.</p>
+<figure data-figure="journey"></figure>
+<p>The leader writes to the file and does not wait for the disk to flush. That looks risky, and it is the second deep dive: the copies in other zones are what make an acknowledged message safe, not the disk of one machine.</p>
+<p>A send is acknowledged in about {{ack_ms}}: up to {{linger_ms}} while the batch fills, the trip to the leader and back, which is often in another zone, and the followers' round trip of {{zone_rtt_ms}}, whose fetches are already waiting at the leader. Even a partition of the busiest topic gets only about {{batch_fill}} in that wait, so most batches wait it out in full. A producer that needs a faster answer sets a shorter wait, and pays with smaller batches and more requests.</p>
+<h4>Why a log is fast</h4>
+<p>The log is the reason a broker of hard disks keeps up. Every write is an append to the end of a file, so the disk only ever writes in long runs, never seeking. Recent data stays in the operating system's file cache, so readers who keep up never touch the disk. Sending to a reader copies straight from that cache to the network card, without passing through the broker's own memory, and the batch goes out still compressed as the producer sent it. The broker never parses a message.</p>
+<p>So each broker has several large hard disks rather than solid-state ones: cheap per byte for a week of data, and fine for long runs. The one pattern they handle badly is many readers far behind at once, scattered over old files. The last deep dive caps exactly that.</p>
+<p>Access is per team. Every client proves who it is when it connects, and each topic says which services may write to it and which groups may read it. A reading group's name is part of what is checked, so one team can't move another's position.</p>
+</section>
+
+<section step="4">
+<p>Six problems deserve more time. Keeping order while spreading the load. Deciding when a write is safe. Sharing partitions among a group's readers. Getting duplicates out. Keeping messages for a week without running out of disk. And what happens when one side runs faster than the other.</p>
+
+<h3>Partitions and the order of messages</h3>
+<p>The busiest topic takes {{big_topic}}, and one consumer instance processes {{consumer_rate}}. If the whole topic were one ordered log, one consumer would have to read all of it, and it would fall behind by the second. So a topic is split into partitions, and order is kept only inside each one. That is exactly what the interviewer asked for, provided every message about one account lands in the same partition. The producer makes sure of that: it hashes the key and takes the remainder by the number of partitions. {{fig:keys}} shows three accounts sent to a topic of four partitions.</p>
+<figure data-figure="keys"></figure>
+<p>The figure's last row is the catch. Change the number of partitions and the remainder changes for most keys. An account's new messages go to a new partition while its older ones may still wait unread in the old one, and a consumer of the new partition can act on a refund before the charge.</p>
+<p>So the partition count of a keyed topic is chosen once, with room to grow. The busiest topic needs {{big_needed}} today, so we give it {{big_partitions}}, twice that. Each then takes {{partition_rate}} at peak.</p>
+<p>When a topic outgrows even that, we make a new topic with more partitions and cut over. Producers switch to the new topic, and once the last one has moved, the old topic is closed to writes, so its end is known. Each reading group finishes the old topic first: it reads every partition up to that end, and only then starts the new topic from its beginning. Meanwhile new messages wait, so each group sees a short pause and a lag spike, the time it takes to drain the old topic, and no key is ever read out of order.</p>
+<p>A ring hash would move fewer keys, but it doesn't help here: any key that moves still breaks its order, and a fixed count moves none. What does move is partitions between brokers. The controller can give a partition's copy to a new broker, which copies the log, catches up and joins the list, and then the old copy is dropped. Keys never notice. Two maps, key to partition and partition to broker, are what let the cluster grow without breaking order.</p>
+<figure id="ordering"><table class="compare">
+<thead><tr><th>One log per topic</th><th class="picked">Partitions, chosen by key<span>chosen</span></th><th>A queue per key</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Every reader sees one order</li><li>Nothing to choose</li></ul></td><td class="picked"><ul><li>Order where it is needed, per key</li><li>Spreads over brokers and consumers</li></ul></td><td><ul><li>A slow key never holds up another</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One broker and one consumer for {{big_topic}}</li></ul></td><td class="picked"><ul><li>The count is hard to change</li><li>A busy key stays on one partition</li></ul></td><td><ul><li>Millions of queues to track</li><li>Batching and reading in bulk are lost</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep messages in order</figcaption></figure>
+<p>{{fig:ordering}} compares the three. <b>We choose partitions chosen by key, with a fixed count set at twice today's need.</b> It gives the interviewer's order and lets the busiest topic spread over {{big_partitions}}, one consumer on each. Messages without a key carry no order, so the producer fills one partition's batch at a time and moves on, which keeps batches full.</p>
+<p>Order can also break inside the producer. If it sends a batch, then the next, and the first fails and is retried, the second lands first. The producer numbers its batches for each partition, and the leader refuses a batch whose number is not the next one. The producer then resends in order. That keeps order with several batches in flight.</p>
+<div class="talk"><p><b>Interviewer:</b> One merchant account sends four times what one consumer can process. What happens?</p><p><b>You:</b> All of it goes to one partition and one consumer, which processes {{consumer_rate}}. That partition falls further behind every second while every other partition is fine. If the account truly needs one order for everything, the ceiling is how fast one consumer can apply its messages. So we make that consumer faster: apply in bulk, one database write per batch. If order is only needed per card or per sub-account, the key should be that, and the load spreads.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Keys are uneven.</b> A few busy keys make a few busy partitions. Watch each partition's rate, not just the topic's.</li>
+<li><b>A producer picks partitions its own way.</b> Two producers of one topic with different hash functions break order between them. The hash belongs in the shared library.</li>
+<li><b>Many tiny partitions.</b> {{topics}} of about {{topic_partitions}} each make {{partitions_total}}, about {{replicas_per_broker}} on each broker. Each copy costs open files and memory on its broker, a batch buffer in every producer that writes to it, and a leader to move when a broker dies. More partitions also mean smaller batches, which wait out the full {{linger_ms}}. So teams get partitions for their need, not for comfort.</li>
+</ul>
+
+<h3>Copies, and when a write is safe</h3>
+<p>Each partition has {{replicas}}, one in each zone. The question is when the leader tells the producer a message is safe. If it answers as soon as it has the message itself, a crash of that one machine loses everything the followers hadn't pulled yet, and the producer was told it was safe. If it waits for every copy, one slow or dead follower stops all writes to the partition.</p>
+<p>The answer between those is a list of copies that are keeping up. A follower stays on it while it catches up to the leader's end within {{lag_s}}. A follower that falls further is dropped from the list and rejoins once it catches up.</p>
+<p>The leader acknowledges a batch once every copy on the list has it, and refuses writes when the list is down to the leader alone: at least two copies, in two zones, hold every acknowledged message. Consumers are only sent messages up to the last offset every listed copy holds, so they never read a message that could vanish. {{fig:failover}} shows the three copies of one partition when its leader dies.</p>
+<figure data-figure="failover"></figure>
+<p>The controller picks the new leader from the list, never from a copy that was dropped, because a dropped copy can be missing acknowledged messages. It raises the partition's epoch, and every copy follows the new leader from then on.</p>
+<p>Notice what the new leader can't do yet. Its list is down to itself, so it refuses writes, and the producer's resend of the last batch waits. Writes resume once a second copy is listed: the copy that was behind, once it has fetched the two messages it lacks, or the old leader once it is back and caught up. This is where the floor of two copies costs availability, usually for seconds, and it is the price of never acknowledging a message held in one place.</p>
+<p>The old leader may hold a message it wrote but never had acknowledged, as in the last row. When it returns it asks the new leader where its old epoch ended, cuts its log back to that point, and copies from there. Nothing anyone was told was safe is cut, and the producer, which never got an answer, sends that batch again. A follower that restarts after a crash does the same: it cuts its log back to the last point it knows the leader agreed with, and fetches from there.</p>
+<p>When a broker dies, about {{leaders_moved}} need a new leader at once, and the controller makes those changes as one batch in its log. Its partitions now run on two copies each. If it doesn't return, a replacement broker takes its place and copies its {{data_per_broker}} from the leaders. At {{restore_rate}}, kept low so producers and readers don't notice, that takes about {{restore_h}}. Until then, one more failure among those partitions' copies stops their writes.</p>
+<figure id="acks"><table class="compare">
+<thead><tr><th></th><th>The leader alone</th><th class="picked">Every copy keeping up, at least two<span>chosen</span></th><th>A majority vote per write</th></tr></thead>
+<tbody>
+<tr><td><b>Lost when one machine dies</b></td><td class="bad">What followers hadn't pulled</td><td class="picked good">Nothing acknowledged</td><td class="good">Nothing acknowledged</td></tr>
+<tr><td><b>Copies needed for the same safety</b></td><td class="bad">No safety</td><td class="picked good">{{replicas}}, one may lag</td><td>{{replicas}}, two must answer</td></tr>
+<tr><td><b>A slow follower</b></td><td class="good">No effect</td><td class="picked">Slows writes until it is dropped</td><td class="good">Outvoted at once</td></tr>
+<tr><td><b>Writes with one copy left</b></td><td>Go on, unsafe</td><td class="picked">Refused</td><td>Refused</td></tr>
+</tbody></table><figcaption>Three rules for when a write is safe</figcaption></figure>
+<p>{{fig:acks}} compares them. <b>We choose to wait for every copy that is keeping up, with at least two.</b> It loses nothing a producer was told was safe, needs no vote on each message, and a follower that is merely slow costs at most {{lag_s}} of slow writes before it is dropped. A majority vote copes with a slow follower better, and we would pick it if writes had to be fast through every hiccup. The cost of our rule is that a partition with only one copy left stops taking writes, which is the right failure for payments.</p>
+<p>The leader doesn't flush to disk before acknowledging. Two copies in different zones, each holding the message in memory and writing it out within seconds, survive anything short of both zones losing power at once. Flushing every batch would multiply the disk work for a smaller gain.</p>
+<p>Followers can also serve reads. A reader in the same zone as a follower fetches from it, which saves the cost of traffic between zones. It sees each message a moment later, since a follower learns how far readers may read only with its next fetch.</p>
+<div class="talk"><p><b>Interviewer:</b> The controller itself dies. Do writes stop?</p><p><b>You:</b> No. Leaders keep leading, and producers keep writing to them. What stops is changing leaders. The three controllers keep the metadata in their own replicated log, so one of the other two takes over within seconds and carries on from the same state. A broker that dies during those seconds waits a little longer for its partitions to move.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two copies die together.</b> If the leader and the only other listed copy are lost, the partition stays offline rather than promote a copy that is missing messages. Someone may choose to accept the loss, and it should be a person's choice, never automatic.</li>
+<li><b>Followers keep dropping out.</b> A busy broker can't keep up with every partition it follows, the list keeps shrinking to two, and one more failure stops writes. Watch the list sizes, not only whether brokers are up.</li>
+<li><b>A whole zone goes.</b> Every partition keeps two copies, and writes go on. The brokers in the other zones now carry its reads, which they have room for: each sends {{out_per_broker}} today against {{broker_net}}.</li>
+</ul>
+
+<h3>Consumer groups and their positions</h3>
+<p>A reading service runs as many instances, and they must share a topic without two of them handling the same message. The group does this by partition: each partition is read by exactly one instance of the group, and an instance may read several. That keeps per-key order, since one instance reads each partition in order, and it caps a group at one instance per partition, which is why the busiest topic has {{big_partitions}}.</p>
+<p>A coordinator, a role one broker takes for each group, keeps the list of the group's instances. Each instance sends it a heartbeat. When an instance joins, leaves or goes silent for {{session_s}}, the coordinator raises the group's generation and hands the partitions out again. Each instance saves its position by committing the next offset to read for each partition. The coordinator stores commits as records in an internal topic, keyed by group and partition, so they are copied like any message and only the latest per key needs keeping. {{fig:rebalance}} shows a group of three when one instance crashes.</p>
+<figure data-figure="rebalance"></figure>
+<p>Two things in the figure are costs to keep small. First, the crashed instance's partitions sit unread until its session runs out, {{session_s}} of messages piling up. A shorter session moves them sooner, but a garbage collection pause or a slow deploy then looks like a crash.</p>
+<p>Second, the new owner starts at the last commit, so whatever was processed since is processed again. Committing every {{commit_s}} repeats at most {{redelivered}}. Committing after every message would cut that to one, at the cost of a write to the coordinator for every message read.</p>
+<p>How the partitions move matters too. The simplest way takes every partition from every instance and hands them all out again, so the whole group stops for a moment each time anyone joins. We move only the partitions that must change hands: the others keep reading, as in the figure, where only p2 and p3 move. An instance that restarts with the same name gets its own partitions back if it returns within its session, so a rolling deploy moves nothing.</p>
+<figure id="positions"><table class="compare">
+<thead><tr><th>The broker tracks each message</th><th>The reader keeps its own position</th><th class="picked">One offset per partition, kept by the coordinator<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Any instance can take any message</li><li>No partition limit on readers</li></ul></td><td><ul><li>Can save it with its own results</li></ul></td><td class="picked"><ul><li>A number per partition, cheap at any rate</li><li>Copied like messages, survives a broker</li><li>Rewind by setting a number</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Work per message per reader</li><li>Per-key order is lost</li></ul></td><td><ul><li>Each team builds it again</li><li>Nobody else can see the group's lag</li></ul></td><td class="picked"><ul><li>At most one instance per partition</li><li>A crash repeats up to {{commit_s}} of work</li></ul></td></tr>
+</tbody></table><figcaption>Three places to keep where a reader is</figcaption></figure>
+<p>{{fig:positions}} compares them. <b>We choose one offset per partition, kept by the coordinator,</b> because it costs almost nothing at {{peak_msgs}}, keeps order, and lets anyone see how far behind a group is. A reader that writes its results to its own database may also keep its offsets there, in the same transaction, and the next deep dive uses that.</p>
+<div class="talk"><p><b>Interviewer:</b> An instance pauses for twenty seconds, is replaced, and then wakes up and commits. What stops it?</p><p><b>You:</b> The generation. The coordinator moved the group to a new generation when it handed that instance's partitions out, so a commit carrying the old one is refused, and the instance learns it must rejoin. It may already have done some work twice, which is the same repeat a crash causes, and the next deep dive deals with that.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Processing takes longer than expected.</b> An instance that heartbeats but doesn't fetch again for minutes is stuck, so the coordinator also drops an instance that goes too long between fetches.</li>
+<li><b>Commits fail quietly.</b> If saving keeps failing, every move repeats more. Watch the age of each group's last commit.</li>
+<li><b>Instances outnumber partitions.</b> The extra ones sit idle. Adding instances past {{big_partitions}} does nothing for the busiest topic.</li>
+</ul>
+
+<h3>Delivering once, or close to it</h3>
+<p>The interviewer allowed a rare repeat, never a loss, and once-only results for payments. Where the consumer commits decides the first part. Committing before processing means a crash skips messages: at most once. Committing after means a crash repeats them: at least once. The interviewer ruled out losses, so we commit after. That leaves repeats from two places, and {{fig:dedupe}} shows both: a producer resending a batch whose acknowledgement was lost, and a consumer processing again after a crash.</p>
+<figure data-figure="dedupe"></figure>
+<p>The producer's repeat is caught by the broker. Each producer gets an id when it starts and numbers its batches for each partition. The leader remembers, for each producer and partition, the last few numbers it wrote and where. A resend with a number it has seen is answered with the original offset and not written again. The id and number travel inside each batch, so followers rebuild the same memory and a new leader catches a resend too. This costs a few bytes per producer per partition, so it is always on.</p>
+<p>The consumer's repeat can't be caught by the broker, because the work happens outside it. The consumer makes its work safe to repeat instead. The ledger stores, with each charge, the partition and offset it came from, in the same transaction, and refuses an offset it already holds.</p>
+<p>A second way is for the consumer to keep the group's offset in its own database, written in the same transaction as the results, and start from there after a crash. Either way the effect happens once, even though the message was delivered twice. For a service that reads one topic and writes another, the broker can do the same: it writes the output and the offset commit in one transaction that readers see all or none of.</p>
+<figure id="delivery"><table class="compare">
+<thead><tr><th>At most once</th><th>At least once</th><th class="picked">At least once, applied once<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No repeats</li><li>Nothing for the reader to do</li></ul></td><td><ul><li>No losses</li><li>Simple for the broker</li></ul></td><td class="picked"><ul><li>No losses</li><li>Each effect happens once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A crash skips what was fetched and not yet done</li></ul></td><td><ul><li>A crash repeats up to {{redelivered}}</li></ul></td><td class="picked"><ul><li>Readers must record what they applied</li><li>Outside services need a key that stops a repeat</li></ul></td></tr>
+</tbody></table><figcaption>Three promises a queue can make about delivery</figcaption></figure>
+<p>{{fig:delivery}} compares them. <b>We choose at least once, with duplicates caught where they are cheapest:</b> the producer's by the broker, always, and the consumer's by the consumer, for the services that need it. It is honest about what a queue can promise. A message can be delivered twice; what can be made once is its effect, and only where the effect is written.</p>
+<div class="talk"><p><b>Interviewer:</b> The producer itself crashes and restarts. Does its new id let duplicates through?</p><p><b>You:</b> Yes, unless it keeps its identity. A producer that must not duplicate across restarts uses a fixed name, and the broker hands the same id back with a raised epoch, so batches from the old instance are refused. A producer without one should give each message a unique id, and readers catch repeats by it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The broker forgets.</b> It remembers only the last few batches per producer and partition, and only for producers seen recently. A producer that resends much later gets a new write.</li>
+<li><b>The outside service has no way to refuse a repeat.</b> An email sent twice is sent twice. Pass a stable id, such as the topic, partition and offset, and pick services that accept one.</li>
+<li><b>Order across partitions.</b> Each partition is applied in order, but two accounts in two partitions are not, so a reader that needs both must wait for both.</li>
+</ul>
+
+<h3>How long messages are kept</h3>
+<p>A log that is never read until empty must be cut somewhere. Deleting a message once every group has read it sounds tidy, but it lets the slowest group decide how much disk is used, and it takes away replays: the team that ships a bug and needs to read yesterday again can't. So the log is kept for a time, {{retention_days}}, whoever has read it.</p>
+<p>Messages are not deleted one at a time. Each partition's log is a series of files. The broker writes to the newest one and starts a new file at {{segment_bytes}}, which on a busy partition is every {{segment_s}}, or after an hour on a quiet one. A closed file is never changed again, so removing old messages means deleting a whole file once its newest message is past the retention.</p>
+<p>Each file has a small index from offset to place in the file, so a read from any offset finds its file and its place in a couple of lookups. A second index by time lets a reader ask for the first offset after a moment, which is how a team rewinds to yesterday. {{fig:segments}} shows one partition's files a week on.</p>
+<figure data-figure="segments"></figure>
+<p>A group that stopped longer than the retention ago finds its next message gone. It then starts from the oldest message kept, or the newest, as its team chose, and the gap is lost. A group has {{retention_h}} before that happens, so its lag in time, not in messages, is what to alert on.</p>
+<p>Some topics hold the latest state of each thing, such as each account's status. For those, the last value per key is what matters, and age doesn't. The figure's last rows show such a topic cleaned by key: a background pass copies closed files, keeping only the newest record of each key, and a record with an empty value marks a key as gone. That marker is kept for a while so readers see the delete, then dropped. Such a topic can be kept forever, since its size follows the number of keys, not the number of messages.</p>
+<figure id="retention"><table class="compare">
+<thead><tr><th></th><th>Delete once read</th><th class="picked">Keep a week on brokers<span>chosen</span></th><th>Keep a day on brokers, the rest in object storage</th></tr></thead>
+<tbody>
+<tr><td><b>Brokers for disk</b></td><td class="good">Few, until a group stops</td><td class="picked">{{brokers_for_disk}}</td><td class="good">{{brokers_one_day}}</td></tr>
+<tr><td><b>Replay yesterday</b></td><td class="bad">No</td><td class="picked good">Yes, from local disk</td><td>Yes, slower, from another service</td></tr>
+<tr><td><b>A group stopped for {{outage_h}}</b></td><td class="bad">Disk fills with what it hasn't read</td><td class="picked good">Catches up from disk</td><td class="good">Catches up from disk</td></tr>
+<tr><td><b>Moving parts</b></td><td>Tracking per group</td><td class="picked good">Files and a cleaner</td><td class="bad">Uploads, a second store, two read paths</td></tr>
+</tbody></table><figcaption>Three ways to decide what stays on disk</figcaption></figure>
+<p>{{fig:retention}} compares the choices. <b>We choose to keep a week on the brokers' own disks,</b> cleaned by file and by time, with topics of latest state cleaned by key. Every read takes the same path and no second store has to be up for a rewind.</p>
+<p>It is not cheap: at {{stored}}, the disk sets the cluster at {{brokers}}, when one day would need only {{brokers_one_day}}. Those few would each hold {{copies_one_day}}, so the partition count, not disk, would then decide the size. Even so, that gap is the strongest case for moving old files to object storage, and it is the first thing we would build next.</p>
+<div class="talk"><p><b>Interviewer:</b> A team asks for a topic kept for a year. Do you say yes?</p><p><b>You:</b> Not on these disks. A year is about fifty times a week, so a busy topic would need its own fleet. If they need every event, it goes to object storage in large files, and the log keeps its week. If they need the latest state, the topic is cleaned by key and can be kept for good.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Retention is longer than it says.</b> The newest file is never deleted, so a quiet partition can keep messages well past the week. A rule about deleting personal data needs the time limit on files too, not only the size.</li>
+<li><b>A burst fills the disk first.</b> Retention by time doesn't stop a producer sending ten times its usual. Each partition also gets a size cap, and the fill limit leaves room.</li>
+<li><b>Cleaning by key costs disk work.</b> It rewrites files, so it is throttled and runs where the disks have room.</li>
+</ul>
+
+<h3>When one side outruns the other</h3>
+<p>Three things can run faster than what follows them: a producer faster than the brokers, a topic faster than its readers, and a reader catching up faster than the brokers' memory. Each needs its own answer.</p>
+<p>Readers first, because the design already handles them. Consumers pull: they ask for records from their offset when they are ready, with a cap on bytes. A slow reader just asks less often, the broker sends nothing it didn't ask for, and producers never feel it. Its lag grows on disk, which is what the week of retention is for. The danger is the way back. {{fig:catchup}} shows the busiest topic's group after a stop of {{outage_h}}: {{backlog}} wait while {{big_topic}} still arrive.</p>
+<figure data-figure="catchup"></figure>
+<p>With one instance for each of the {{big_needed}} today's peak needs, the group processes {{capacity_min}}, exactly the rate of arrival, and never catches up. With an instance on each of the {{big_partitions}}, it processes {{capacity_full}} and clears the backlog in about {{catchup_h}} at peak, sooner off peak. This is the second reason for the spare partitions: they are the room to catch up. The brokers can afford it, since even the extra reads are a small part of what each broker can send.</p>
+<p>What they can't afford is the catch-up wrecking reads for everyone else. A reader hours behind reads from disk, and its reads push recent data out of memory, so readers that were keeping up start going to disk too. So every group gets a cap on bytes per second, and the broker meets it by delaying its answers, not by failing them.</p>
+<p>Producers are the other side. A broker that is overloaded must not just queue requests until it runs out of memory. Each client gets a quota of bytes per second, and a producer over it gets its acknowledgements late, which slows it down without an error.</p>
+<p>Inside the producer, the library holds unsent messages in a buffer of a few tens of megabytes, enough for tens of seconds of a typical producer's sending while brokers don't answer. When it is full, send blocks for a short time and then fails, so the service learns of the problem rather than running out of memory.</p>
+<p>{{fig:overload}} shows both: a producer over its share answered late, then a minute when the brokers don't answer at all.</p>
+<figure data-figure="overload"></figure>
+<figure id="pressure"><table class="compare">
+<thead><tr><th>Brokers push to readers</th><th>Unbounded buffers everywhere</th><th class="picked">Readers pull, writers get quotas<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Lowest delay when readers keep up</li></ul></td><td><ul><li>Nothing ever refused</li></ul></td><td class="picked"><ul><li>A slow reader slows only itself</li><li>An overloaded broker slows senders gently</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The broker must track each reader's speed</li><li>A slow reader is flooded</li></ul></td><td><ul><li>Memory runs out under a burst</li><li>Delays grow without anyone noticing</li></ul></td><td class="picked"><ul><li>Readers poll, a few milliseconds slower</li><li>Quotas to set for every team</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to handle a side that runs faster</figcaption></figure>
+<p>{{fig:pressure}} compares them. <b>We choose pulling readers and quotas on writers.</b> Every flow then runs at the pace of whoever is slowest on its own path, and the only shared limits are set by us, per team, in bytes. A fetch waits at the broker until there is data or a short time passes, so polling costs little and adds only milliseconds.</p>
+<div class="talk"><p><b>Interviewer:</b> The brokers are full for a minute and every producer's buffer fills. What does a customer see?</p><p><b>You:</b> The service decides. Once its buffer is full, its sends block briefly and then fail, so a checkout can return a clear error, or write the event to a local file to send later if losing it is not allowed. What it must not do is retry in a tight loop, which turns a minute of overload into an hour. The library retries with growing waits.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Quotas set too high.</b> If the sum of every team's quota is more than the cluster, quotas don't protect it. Keep the sum below what the brokers can take.</li>
+<li><b>A group is scaled past its partitions.</b> The extra instances sit idle, and the backlog clears no faster.</li>
+<li><b>Lag counted in messages hides danger.</b> A million messages behind is nothing on one topic and hours on another. Alert on the age of the oldest unread message against {{retention_h}}.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design gives way first. {{fig:breaks}} lists it, with how you would see it coming and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Disk, as retention or traffic grows</td><td>Brokers' disks nearing {{disk_fill}}</td><td>Add brokers and move partitions to them, or move old files to object storage</td></tr>
+<tr><td>A group that falls past the retention</td><td>The age of its oldest unread message nearing {{retention_h}}</td><td>Scale the group up to one instance per partition, and page its team early</td></tr>
+<tr><td>One busy key's partition</td><td>One partition's lag growing while the rest are flat</td><td>Make that consumer apply in bulk, or key by something finer</td></tr>
+<tr><td>Writes, when copies drop off the list</td><td>Partitions with fewer than {{replicas}} keeping up</td><td>Find the broker that is behind, move partitions off it</td></tr>
+<tr><td>Reads for everyone, when one group catches up</td><td>Reads from disk rising on brokers, slower fetches for groups that were current</td><td>Cap that group's bytes per second</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, each with what it cost.</p>
+<ul>
+<li><b>Order per partition only.</b> The busiest topic spreads over {{big_partitions}}, and the cost is a partition count that is hard to change.</li>
+<li><b>Acknowledge after every copy keeping up, at least two.</b> Nothing acknowledged is lost, and a partition down to one copy stops taking writes.</li>
+<li><b>Save positions every {{commit_s}}.</b> Saving costs almost nothing, and a crash repeats up to {{redelivered}}.</li>
+<li><b>At least once, applied once where it matters.</b> No losses, and readers that need once-only results must record what they applied.</li>
+<li><b>A week on brokers' disks.</b> One read path and easy replays, at {{brokers}} rather than {{brokers_one_day}}.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Each group's lag per partition, in messages and in age of the oldest unread one.</li>
+<li>Partitions whose list of copies keeping up is short, and how often followers drop out.</li>
+<li>Partitions running on fewer copies than planned after a broker loss, and how far a replacement is through its {{restore_h}} refill.</li>
+<li>Bytes in and out per broker, and the share of reads served from disk.</li>
+<li>Disk used per broker against {{disk_fill}}, and the biggest partitions.</li>
+<li>Producers being slowed by quotas, and send errors per service.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Moving closed files to object storage after a day, so retention stops sizing the cluster.</li>
+<li>Copying chosen topics to another region, for readers there and for losing a region.</li>
+<li>A tool that moves a keyed topic to more partitions by draining the old one first.</li>
+<li>Delayed delivery and dead-letter topics for messages a reader keeps failing on.</li>
+</ul>
+</section>

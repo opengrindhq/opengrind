@@ -1,0 +1,504 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  auction_ids: [a-91c3, a-4e77, a-b208]
+  campaign_id: c-2207
+  bid_time: '2026-11-12 19:04'
+  multipliers: [1.2, 1.2, 1.2]
+  bids: [0.9, 0.6, 0.4]
+  min_to_win: [0.7, 0.5]
+  draw_prob: 0.25
+  click_delay: 3 min
+  conv_day: 4
+  check_day: 1
+  item_value: 1
+  bid_low: 0.25
+  bid_mid: 0.5
+  bid_high: 0.75
+  win_low: 0.25
+  win_mid: 0.75
+  win_high: 0.875
+  zero: 0
+  daily_budget: 300
+  spent: 299.1
+  open_total: 0.9
+  fixed_multiple: 0.8
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one auction from the exchange to a bid}
+  - {id: logs, role: answer, label: what every bid writes down}
+  - {id: data, role: answer, label: what one example keeps}
+  - {id: find, role: answer, label: a short list before any model}
+  - {id: score, role: answer, label: a model that scores them}
+  - {id: shade, role: answer, label: a model of the price to pay}
+  - {id: pace, role: answer, label: spend kept to the budget}
+  - {id: learn, role: answer, label: new models from bids and results}
+  network:
+    style: system
+    nodes:
+    - {id: exchange, label: Exchange, kind: external, note: offers one ad slot}
+    - {id: api, label: Bid API, kind: edge, note: answers with one bid, hover: Calls each stage in turn and answers within the deadline}
+    - id: filter
+      label: Candidate filter
+      kind: service
+      lane: read
+      note: picks campaigns that fit
+      hover: 'Today it also makes the bid: a fixed multiple of a campaign''s average rate times its target'
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'place, format, language → campaigns', reveal: start}
+        - {text: average rate and target cost, reveal: start}
+        - {text: each list sorted by campaign rate, reveal: find}
+        - {text: budget left and paused campaigns, reveal: pace}
+    - {id: events, label: Bid log, kind: queue, note: each bid and its result, reveal: logs}
+    - id: warehouse
+      label: Training data
+      kind: storage
+      note: bids joined to results
+      hover: Built from the features the model was served, never looked up later
+      reveal: data
+      compartments:
+      - title: each example
+        lines:
+        - {text: 'auction id → campaign', reveal: data}
+        - {text: features as served, reveal: data}
+        - {text: 'won, clicked, converted', reveal: data}
+        - {text: bid placed, reveal: shade}
+        - {text: lowest bid that would have won, reveal: shade}
+        - {text: pacing multiplier used, reveal: pace}
+        - {text: chance of a random draw, reveal: learn}
+    - {id: scorer, label: Conversion model, kind: service, lane: read, note: chance of a sale, hover: 'Trees on tabular features, with its chances fitted to match later outcomes', reveal: score}
+    - {id: features, label: Feature store, kind: cache, note: fresh facts for scoring, hover: Fresh values for serving, reveal: score}
+    - {id: shader, label: Win-price model, kind: service, lane: read, note: how low to go, hover: Chance of winning at each bid level, reveal: shade}
+    - {id: pacing, label: Pacing state, kind: cache, note: how fast to spend, hover: Reset every minute by the controller, reveal: pace}
+    - {id: ledger, label: Spend ledger, kind: database, note: money spent so far, hover: 'Per campaign, behind by the billing lag', reveal: pace}
+    - {id: stream, label: Spend stream, kind: worker, lane: write, note: counts spend each minute, hover: Counts spend within a minute, reveal: pace}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains both models daily, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps models that passed, reveal: learn}
+    edges:
+    - {from: exchange, to: api, label: asks for a bid}
+    - {from: api, to: filter, label: finds campaigns that fit}
+    - {from: api, to: events, label: writes down every bid, async: true, reveal: logs}
+    - {from: events, to: warehouse, label: joins what came back, async: true, reveal: data}
+    - {from: api, to: scorer, label: asks for chances, reveal: score}
+    - {from: scorer, to: features, label: reads facts, reveal: score}
+    - {from: api, to: shader, label: asks the odds of winning, reveal: shade}
+    - {from: api, to: pacing, label: reads the multiplier, reveal: pace}
+    - {from: events, to: stream, label: passes spend on, async: true, reveal: pace}
+    - {from: stream, to: pacing, label: updates spend, reveal: pace}
+    - {from: events, to: ledger, label: records what was paid, async: true, reveal: pace}
+    - {from: ledger, to: pacing, label: says what is spent, reveal: pace}
+    - {from: ledger, to: filter, label: stops spent campaigns, reveal: pace}
+    - {from: warehouse, to: trainer, label: gives examples, reveal: learn}
+    - {from: trainer, to: registry, label: stores models that passed, reveal: learn}
+    - {from: registry, to: scorer, label: sends it out, reveal: learn}
+    - {from: registry, to: shader, label: sends it out, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Answering one auction
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: exchange, of: diagram}
+    - {id: api, of: diagram}
+    - {id: filter, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: pacing, of: diagram}
+    messages:
+    - {from: exchange, to: api, label: '{{given.auction_ids[0]}}', detail: 'The exchange offers one ad slot and gives us a deadline of {{exchange_deadline}}. We keep {{our_budget}} of it for ourselves.'}
+    - {from: api, to: filter, label: which fit, detail: The API asks which campaigns could bid here at all.}
+    - {from: filter, to: api, label: short list, reply: true, detail: 'The filter drops campaigns that fail targeting or have no budget left, and keeps about {{candidates_per_request}}.'}
+    - {from: api, to: scorer, label: chances, detail: The API sends the remaining campaigns to the conversion model.}
+    - {from: scorer, to: features, label: facts, detail: 'The model reads the user, placement and campaign features in one batch, including spend so far.'}
+    - {from: features, to: scorer, label: values, reply: true, detail: The feature store answers from memory.}
+    - {from: scorer, to: api, label: chances, reply: true, detail: 'It returns, for each campaign, the chance that a won impression ends in a conversion.'}
+    - {from: api, to: pacing, label: pace, detail: 'The API reads each campaign pacing multiplier, set by the last update.'}
+    - {from: pacing, to: api, label: multiplier, reply: true, detail: The cache answers with one number per campaign.}
+    - {from: api, label: sets the bid, detail: 'For each campaign it builds a bid value, asks the win-price model how far below that value it can bid, and caps the result. The best campaign becomes the bid.'}
+    - {from: api, to: exchange, label: '{{given.bids[0]}}', reply: true, detail: 'The bid goes back with the auction id {{given.auction_ids[0]}} that every later event carries. The decision path takes {{decision_ms}} of our {{our_budget}}.'}
+
+- id: learn
+  form: sequence
+  title: Learning from bids and their results
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: stream, of: diagram}
+    - {id: pacing, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: events, to: stream, label: '{{given.auction_ids[0]}}', async: true, detail: 'Every bid, win, loss and the lowest bid that would have won is logged under its auction id and streamed.'}
+    - {from: stream, to: pacing, label: '{{given.campaign_id}}', detail: 'Spend per campaign is counted over a window and sent to the pacing state, which waits on a billing feed that lags by {{spend_lag_s}}.'}
+    - {from: pacing, label: reset, detail: 'Every {{pacing_interval_s}} the controller compares smoothed spend with the target curve and sets a new multiplier for each campaign.'}
+    - {from: events, to: warehouse, label: join, async: true, detail: 'Daily, each bid is joined to its click and conversion, with the features served, which makes a labelled example.'}
+    - {from: warehouse, to: trainer, label: newest days, detail: 'The trainer reads the newest days of examples and fits the conversion model and the win-price model.'}
+    - {from: trainer, to: registry, label: passed, detail: 'A model is stored only if it passes the offline checks. It then bids in shadow, before any money moves.'}
+
+- id: load
+  form: chart
+  title: A day of auctions, to scale
+  caption: What a day of bidding gives us to learn from
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Bids placed, value: '{{bids_per_day}}'}
+      - {label: Impressions won, value: '{{impressions_per_day}}'}
+      - {label: Clicks, value: '{{clicks_per_day}}'}
+      - {label: Conversions, value: '{{conversions_per_day}}', tone: accent}
+
+- id: example
+  form: network
+  title: One logged bid as a training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: bids
+      label: bid_examples
+      note: One row per bid. Features are the ones served with the bid, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: auction_id, sub: string, badge: pk, note: The auction the bid was placed in}
+        - {text: campaign_id, sub: string, badge: index, note: Whose money}
+        - {text: bid_time, sub: timestamp, note: When we bid}
+        - {text: features, sub: 'map<string,float>', note: Values served with the bid}
+        - {text: multiplier, sub: float, note: Pacing multiplier used}
+        - {text: bid, sub: float, note: Final bid in money}
+        - {text: won, sub: boolean, note: Label for the win head}
+        - {text: min_to_win, sub: float, note: 'Label for the price model: lowest bid that would have won, empty if lost'}
+        - {text: clicked, sub: boolean, note: Label for the click head}
+        - {text: converted, sub: boolean, note: The main label}
+        - {text: draw_prob, sub: float, note: 'Chance of a random shade draw, when one was made'}
+      - title: example rows
+        columns: [auction_id, campaign_id, bid_time, features, multiplier, bid, won, min_to_win, clicked, converted, draw_prob]
+        lines:
+        - cells: ['{{given.auction_ids[0]}}', '{{given.campaign_id}}', '{{given.bid_time}}', '{…}', '{{given.multipliers[0]}}', '{{given.bids[0]}}', 'true', '{{given.min_to_win[0]}}', 'true', 'true', '-']
+        - cells: ['{{given.auction_ids[1]}}', '{{given.campaign_id}}', '{{given.bid_time}}', '{…}', '{{given.multipliers[1]}}', '{{given.bids[1]}}', 'true', '{{given.min_to_win[1]}}', 'false', 'false', '-']
+        - cells: ['{{given.auction_ids[2]}}', '{{given.campaign_id}}', '{{given.bid_time}}', '{…}', '{{given.multipliers[2]}}', '{{given.bids[2]}}', 'false', '-', 'false', 'false', '{{given.draw_prob}}']
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what we log}
+  - {id: labels, role: answer, label: labels that arrive at different speeds}
+  - {id: features, role: answer, label: 'features as served, and price rows'}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram}
+    - {id: clicks, label: Click events, kind: queue, reveal: labels}
+    - {id: reports, label: Conversion reports, kind: queue, reveal: labels}
+    - {id: fast, label: Click part, kind: step, reveal: labels}
+    - {id: slow, label: Conversion part after the wait, kind: step, reveal: labels}
+    - {id: label, label: Labels, kind: storage, reveal: labels}
+    - {id: served, label: Features as served, kind: storage, reveal: features}
+    - {id: prices, label: Price rows from every bid, kind: storage, reveal: features}
+    - {id: join, label: Join by auction id, kind: step, reveal: features}
+    - {id: warehouse, of: diagram, reveal: features}
+    - {id: train, label: Training, kind: end, reveal: features}
+    edges:
+    - {from: events, to: fast}
+    - {from: clicks, to: fast}
+    - {from: events, to: slow}
+    - {from: reports, to: slow}
+    - {from: fast, to: label}
+    - {from: slow, to: label}
+    - {from: events, to: served}
+    - {from: events, to: prices}
+    - {from: served, to: join}
+    - {from: label, to: join}
+    - {from: join, to: warehouse}
+    - {from: warehouse, to: train}
+    - {from: prices, to: train}
+
+- id: labels
+  form: row
+  title: One impression and three ways to label it
+  caption: One won impression, and what each labelling plan can say about it
+  reveal:
+  - {id: case, role: example, label: what happened to one impression}
+  - {id: plans, role: answer, label: what each plan says}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: won}
+      - {text: 'clicked after {{given.click_delay}}'}
+      - {text: 'converted on day {{given.conv_day}}'}
+    - label: 'What we know on day {{given.check_day}}'
+      cells:
+      - {text: won}
+      - {text: clicked}
+      - {text: no conversion yet, tone: muted}
+    - label: Click as the label
+      reveal: plans
+      cells:
+      - {text: success, tone: bad}
+      - {text: whatever the later conversion}
+    - label: Wait for the full window
+      reveal: plans
+      cells:
+      - {text: 'no label for {{attribution_days}}', tone: muted}
+    - label: Fast part and slow part
+      reveal: plans
+      cells:
+      - {text: click part final, tone: good}
+      - {text: slow part estimated, tone: accent}
+      then: The slow part is checked against cohorts that have matured
+
+- id: funnel
+  form: network
+  title: From every campaign to one bid
+  caption: Each stage sees fewer campaigns and spends more on each
+  reveal:
+  - {id: library, role: setup, label: every active campaign}
+  - {id: stages, role: answer, label: the stages between}
+  - {id: winner, role: answer, label: turning the winner into a bid}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pool, label: 'Every active campaign: {{active_campaigns}}', kind: state}
+    - {id: scan, label: 'Scoring all at peak would need {{full_scan_cores}}', kind: state, tone: bad, reveal: stages}
+    - {id: cheap, label: 'Cheap filter keeps {{candidates_per_request}}', kind: step, reveal: stages}
+    - {id: model, label: 'Model scores them: {{score_ms}} a request', kind: step, reveal: stages}
+    - {id: price, label: Price model sets the bid, kind: step, reveal: winner}
+    - {id: cap, label: Cap per auction, kind: step, reveal: winner}
+    - {id: bid, label: One bid, kind: end, tone: good, reveal: winner}
+    edges:
+    - {from: pool, to: scan}
+    - {from: pool, to: cheap}
+    - {from: cheap, to: model}
+    - {from: model, to: price}
+    - {from: price, to: cap}
+    - {from: cap, to: bid}
+
+- id: bidpath
+  form: network
+  title: What one bid is built from
+  caption: The inputs, the two models, and how they become one bid
+  reveal:
+  - {id: inputs, role: setup, label: what goes in}
+  - {id: models, role: answer, label: the two models}
+  - {id: bid, role: answer, label: how the bid is formed}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: feats, label: Features, kind: state, hover: Auction and campaign features}
+    - {id: target, label: Target and pacing, kind: state, hover: The target cost per result and the campaign's pacing multiplier}
+    - {id: pconv, label: Chance of a conversion, kind: step, hover: 'Calibrated probability, one head per label', reveal: models}
+    - {id: price, label: Win price, kind: step, reveal: models}
+    - {id: value, label: Bid value, kind: step, hover: 'bid_value = p_conv * target_cost_per_result * pacing_multiplier, in money', reveal: bid}
+    - {id: lower, label: Bid set below the value, kind: step, reveal: bid}
+    - {id: cap, label: Clamp and cap, kind: step, reveal: bid}
+    - {id: out, label: The bid, kind: end, tone: good, reveal: bid}
+    edges:
+    - {from: feats, to: pconv}
+    - {from: feats, to: price}
+    - {from: pconv, to: value}
+    - {from: target, to: value}
+    - {from: value, to: lower}
+    - {from: price, to: lower}
+    - {from: lower, to: cap}
+    - {from: cap, to: out}
+
+- id: shadecase
+  form: row
+  title: One auction at three bid levels
+  caption: One auction, worth a fixed amount to us, at three possible bids
+  reveal:
+  - {id: levels, role: example, label: three bids and their win chances}
+  - {id: gain, role: answer, label: what each bid earns on average}
+  row:
+    strips:
+    - label: Value of a win to us
+      cells:
+      - {text: '{{given.item_value}}'}
+    - label: Bid we could place
+      cells:
+      - {text: '{{given.bid_low}}'}
+      - {text: '{{given.bid_mid}}'}
+      - {text: '{{given.bid_high}}'}
+    - label: Chance of winning
+      cells:
+      - {text: '{{given.win_low}}'}
+      - {text: '{{given.win_mid}}'}
+      - {text: '{{given.win_high}}'}
+    - label: Expected gain
+      reveal: gain
+      cells:
+      - {text: '{{given.gain_low}}'}
+      - {text: '{{given.gain_mid}}', tone: good}
+      - {text: '{{given.gain_high}}'}
+      then: A first-price winner pays its own bid, so the best bid is below the value
+  data:
+    derive:
+    - {name: gain_low, formula: '(item_value - bid_low) * win_low'}
+    - {name: gain_mid, formula: '(item_value - bid_mid) * win_mid'}
+    - {name: gain_high, formula: '(item_value - bid_high) * win_high'}
+
+- id: pacing
+  form: network
+  title: How the controller sets a multiplier
+  caption: Spend is read, compared with a target curve, and turned into a multiplier
+  reveal:
+  - {id: inputs, role: setup, label: what the controller reads}
+  - {id: control, role: answer, label: one update of the controller}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: ledger, of: diagram, label: 'Spend so far, {{spend_lag_s}} late'}
+    - {id: curve, label: Traffic-shaped target curve, kind: state}
+    - {id: smooth, label: Smoothed spend rate, kind: step, reveal: control}
+    - {id: gap, label: Spend against the target, kind: decision, reveal: control}
+    - {id: next, label: New multiplier, kind: step, reveal: control}
+    - {id: clamp, label: Clamp to a range, kind: step, reveal: control}
+    - {id: used, label: Used by the next bids, kind: end, tone: good, reveal: control}
+    edges:
+    - {from: ledger, to: smooth}
+    - {from: smooth, to: gap}
+    - {from: curve, to: gap}
+    - {from: gap, to: next}
+    - {from: next, to: clamp}
+    - {from: clamp, to: used}
+
+- id: lag
+  form: chart
+  title: Overshoot tolerance and the billing lag
+  caption: Budget a campaign may overshoot, and what the billing lag can let out
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: number, label: per cent of one daily budget}
+    bands:
+    - id: tolerance
+      label: Overshoot tolerance
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{lag_exposure_pct}}', label: lag at the pace cap, tone: bad}
+      - {start: '{{lag_exposure_pct}}', end: '{{overshoot_tolerance_pct}}', label: left for the rest, tone: good}
+
+- id: loop
+  form: network
+  title: How our bids reach the next price model
+  reveal:
+  - {id: now, role: setup, label: our bids and the prices we pay}
+  - {id: next, role: answer, label: the way back into the bids}
+  - {id: damp, role: answer, label: what slows the loop}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: bids, label: Our bids, kind: state}
+    - {id: paid, label: Prices we pay and lose at, kind: state}
+    - {id: rows, label: Price training rows, kind: storage, reveal: next}
+    - {id: shader, of: diagram, reveal: next}
+    - {id: lower, label: Bid level it suggests, kind: step, reveal: next}
+    - {id: slow, label: Retrain once a day, kind: step, reveal: damp}
+    - {id: limit, label: Limit each change of the level, kind: step, reveal: damp}
+    - {id: after, label: Next day bids, kind: end, reveal: next}
+    edges:
+    - {from: bids, to: paid}
+    - {from: paid, to: rows}
+    - {from: rows, to: shader}
+    - {from: shader, to: slow}
+    - {from: slow, to: lower}
+    - {from: lower, to: limit}
+    - {from: limit, to: after}
+
+- id: testdesign
+  form: network
+  title: One campaign inside a bidding test
+  caption: How one campaign takes part when advertisers share auctions
+  reveal:
+  - {id: campaign, role: setup, label: a campaign with one daily budget}
+  - {id: arms, role: answer, label: how it is divided between the arms}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: camp, label: Campaign and its daily budget, kind: state}
+    - {id: cut, label: Budget cut into two parts, kind: step, reveal: arms}
+    - {id: draw, label: Each auction assigned at random, kind: step, reveal: arms}
+    - {id: treat, label: 'New strategy: {{treat_pct}} of budget and auctions', kind: end, tone: accent, reveal: arms}
+    - {id: control, label: Current strategy on the rest, kind: end, reveal: arms}
+    edges:
+    - {from: camp, to: cut}
+    - {from: cut, to: draw}
+    - {from: draw, to: treat}
+    - {from: draw, to: control}
+
+- id: fallback
+  form: sequence
+  title: When the conversion model does not answer
+  reveal:
+  - {id: down, role: answer, label: the model is down}
+  - {id: after, role: answer, label: a plainer bid still goes out}
+  sequence:
+    numbered: true
+    actors:
+    - {id: exchange, of: diagram}
+    - {id: api, of: diagram}
+    - {id: filter, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: shader, of: diagram}
+    messages:
+    - {from: exchange, to: api, label: '{{given.auction_ids[1]}}', detail: 'An auction arrives with the usual deadline of {{exchange_deadline}}.'}
+    - {from: api, to: filter, label: campaigns that fit}
+    - {from: filter, to: api, label: short list, reply: true, detail: 'The short list comes back with each campaign''s average rate and target cost.'}
+    - {from: api, to: scorer, label: chances for these, lost: true, detail: The conversion model or its features do not answer in time.}
+    - {from: api, label: the old rule, reveal: after, detail: 'The API bids {{given.fixed_multiple}} times each campaign''s average rate times its target cost, which is what ran before any model. The price model is skipped too, since the old rule never asked it.'}
+    - {from: api, to: exchange, label: a plainer bid, reply: true, reveal: after, detail: 'The bid still goes out in time, and the pacing and the budget stop still hold, so no money runs past a budget. The share of bids made this way is watched.'}
+
+- id: budgetend
+  form: sequence
+  title: A campaign near the end of its daily money
+  reveal:
+  - {id: near, role: answer, label: what is spent and what is still out}
+  - {id: next, role: answer, label: the next auction}
+  - {id: silent, role: answer, label: a result that never comes}
+  sequence:
+    numbered: true
+    actors:
+    - {id: exchange, of: diagram}
+    - {id: api, of: diagram}
+    - {id: filter, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: ledger, to: filter, label: 'spent {{given.spent}}', detail: 'Campaign {{given.campaign_id}} has a daily budget of {{given.daily_budget}}. The ledger shows {{given.spent}} spent, but it runs {{spend_lag_s}} behind.'}
+    - {from: api, label: 'out: {{given.open_total}}', detail: 'The API has sent bids for {{given.campaign_id}} worth {{given.open_total}} and not heard back. In a first-price auction a winning bid costs exactly itself, so this is the most they can add.'}
+    - {from: exchange, to: api, label: '{{given.auction_ids[2]}}', reveal: next}
+    - {from: api, to: filter, label: campaigns that fit, reveal: next}
+    - {from: filter, to: api, label: 'without {{given.campaign_id}}', reply: true, reveal: next, detail: '{{given.spent}} spent plus {{given.open_total}} still out reaches {{given.daily_budget}}, so the campaign is left out, however good its chance.'}
+    - {from: api, to: exchange, label: another campaign's bid, reply: true, reveal: next}
+    - {from: api, label: released after a wait, reveal: silent, detail: 'A bid whose result never comes is dropped from the money still out after a timeout. The lag sum still bounds what can slip past, and when the ledger says the budget is spent, the filter stops the campaign for the day.'}

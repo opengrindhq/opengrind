@@ -1,0 +1,107 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters in the model, value: 160000000000, unit: parameters}
+    - {id: ops_per_param_token, label: 'Training operations per parameter per token, forward and backward', value: 6, unit: FLOP}
+    - {id: accelerators, label: Accelerators in the job, value: 8192, unit: accelerators}
+    - {id: chips_per_machine, label: 'Accelerators in one machine, each layer split across them', value: 8, unit: accelerators}
+    - {id: peak_flops, label: 'Dense 16-bit compute of one accelerator, round', value: 990000000000000, unit: FLOP/s}
+    - {id: mfu, label: 'Model flops utilisation, pipeline bubble and communication included', value: 0.4}
+    - {id: stages, label: 'Pipeline stages in one copy of the model, a machine each', value: 4, unit: stages}
+    - {id: micro, label: 'Micro-batches each copy runs in a step, one sequence each, when nothing is slow', value: 16, unit: micro-batches}
+    - {id: seq_len, label: Tokens in one sequence, value: 4096, unit: tokens}
+    - {id: train_tokens, label: Tokens the run trains on, value: 5000000000000, unit: tokens}
+    - {id: price, label: Price of one accelerator-hour, value: 2, unit: $/accelerator-hour}
+    - {id: slow_factor, label: 'Busy time of the sample slow machine against its peers, as a ratio', value: 1.2}
+    - {id: added_mb, label: Micro-batches a receiving copy takes on in one step at most, value: 1, unit: micro-batch}
+    - {id: noise_rel, label: 'Spread of a healthy rank''s busy time per micro-batch, robust, as a share', value: 0.01}
+    - {id: z_cap, label: 'Score at which one step''s evidence is clipped, in spreads', value: 4}
+    - {id: cusum_k, label: 'Allowance taken off each step''s score in the running sum, in spreads', value: 1.5}
+    - {id: cusum_h, label: 'Running sum at which a rank becomes a suspect, in spreads', value: 10}
+    - {id: single_odds, label: 'Healthy steps for each one scoring above the clip, if the noise were normal', value: 31600, unit: steps}
+    - {id: series, label: 'Timings scored, each with its own running sum: busy, input wait, pipeline hop', value: 3, unit: timings}
+    - {id: cusum_arl, label: 'Healthy rank-steps between false suspicions, per timing, measured by replay', value: 50000000, unit: rank-steps}
+    - {id: stat_bytes, label: 'Bytes one rank reports for one step: four timings, clock, heat, link counters', value: 64, unit: bytes}
+    - {id: persist_s, label: 'Time a suspect must stay slow before removal is weighed', value: 600, unit: s}
+    - {id: restart_s, label: 'Platform restart: stop, swap a spare in, load the checkpoint, start', value: 360, unit: s}
+    - {id: warmup_s, label: 'Step time a new machine''s first steps lose, counted as fleet time', value: 90, unit: s}
+    - {id: rem_slow_h, label: 'Further slow time expected once a slowdown has lasted the window, by history', value: 20, unit: h}
+    - {id: machine_mtbf_h, label: Mean time between crashes of one machine, value: 6000, unit: h}
+    - {id: degrade_mtbf_h, label: Mean time between lasting slowdowns of one machine, value: 15000, unit: h}
+    - {id: repair_h, label: Hours to repair a machine and return it as a spare, value: 48, unit: h}
+    - {id: cover_z, label: 'Spreads of cover above the expected count of machines away', value: 3}
+    - {id: replay_machine_years, label: 'Machine-years replayed through the rule, every removal matched by a repair', value: 400, unit: machine-years}
+    - {id: grad_bytes, label: 'Bytes of one accumulated gradient value, 32-bit', value: 4, unit: bytes}
+    - {id: hbm, label: 'Memory of one accelerator, round', value: 80000000000, unit: bytes}
+  formulas:
+    - {id: machines, label: Machines in the job, formula: accelerators / chips_per_machine, unit: machines}
+    - {id: dp_copies, label: Copies of the model training side by side, formula: 'accelerators / (chips_per_machine * stages)', unit: copies}
+    - {id: step_tokens, label: Tokens in one global step, formula: micro * dp_copies * seq_len, unit: tokens}
+    - {id: step_s, label: Time of one step when nothing is slow, formula: 'ops_per_param_token * params * step_tokens / (accelerators * peak_flops * mfu)', unit: s}
+    - {id: steps_per_day, label: Steps in a day, formula: DAY / step_s, unit: steps/day}
+    - {id: run_days, label: Days of training if nothing were slow or failed, formula: train_tokens / step_tokens * step_s / DAY, unit: days}
+    - {id: fleet_rate, label: What the job's accelerators cost an hour, formula: accelerators * price, unit: dollars/h}
+    - {id: fill, label: 'Pipeline slots spent filling and draining, one fewer than the stages', formula: stages - 1, unit: slots, aside: true}
+    - {id: slots, label: 'Pipeline slots in one copy''s step', formula: micro + fill, unit: slots, aside: true}
+    - {id: slot_s, label: Time of one pipeline slot, formula: step_s / slots, unit: s, aside: true}
+    - {id: slow_step_s, label: Step time when one machine is slow and every rank waits, formula: '(micro * slow_factor + fill) * slot_s', unit: s}
+    - {id: lost_wait_share, label: Share of the job's speed lost while every rank waits, formula: '(slow_step_s - step_s) / slow_step_s'}
+    - {id: lost_wait_h, label: Spend lost an hour while every rank waits, formula: fleet_rate * lost_wait_share, unit: dollars/h}
+    - {id: kept_mb, label: Micro-batches the slow copy keeps under a plan, formula: 'floor((micro + added_mb) / slow_factor)', unit: micro-batches, aside: true}
+    - {id: moved_mb, label: Micro-batches moved off the slow copy, formula: micro - kept_mb, unit: micro-batches, aside: true}
+    - {id: rebal_step_s, label: Step time once work is moved off the slow copy, formula: '(slots + added_mb) * slot_s', unit: s}
+    - {id: rebal_share, label: Share of speed still lost once work is moved, formula: '(rebal_step_s - step_s) / rebal_step_s'}
+    - {id: lost_rebal_h, label: Spend lost an hour once work is moved, formula: fleet_rate * rebal_share, unit: dollars/h}
+    - {id: grad_mem, label: 'Memory of the 32-bit gradient sum for one accelerator''s slice of the model', formula: 'params / (chips_per_machine * stages) * grad_bytes', unit: bytes, aside: true}
+    - {id: per_mb_bufs, label: 'Memory to keep each micro-batch''s gradient apart on one accelerator', formula: 'params / (chips_per_machine * stages) * grad_bytes * micro', unit: bytes, aside: true}
+    - {id: rebal_floor, label: Slowdown below which moving work cannot shorten the step, formula: added_mb / micro}
+    - {id: dropped_mb, label: 'Micro-batches a cut at the healthy step''s time throws away each step', formula: micro - floor(micro / slow_factor), unit: micro-batches, aside: true}
+    - {id: dropped_day, label: Sequences a deadline cut would skip in a day, formula: dropped_mb * steps_per_day, unit: sequences/day}
+    - {id: detect_frac, label: 'Smallest lasting slowdown the test is tuned for, twice the allowance', formula: '(cusum_k + cusum_k) * noise_rel'}
+    - {id: blind_frac, label: Slowdown below which the running sum never climbs, formula: cusum_k * noise_rel}
+    - {id: hour_spread, label: 'Spread of a machine''s median score over an hour, if steps were independent', formula: 'noise_rel / sqrt(HOUR / step_s)', aside: true}
+    - {id: detect_small_s, label: Time to suspect a slowdown of that size, formula: cusum_h / cusum_k * step_s, unit: s}
+    - {id: detect_big_s, label: 'Time to suspect a large slowdown, and the shortest hiccup that is suspected', formula: 'cusum_h / (z_cap - cusum_k) * step_s', unit: s, aside: true}
+    - {id: single_alarms_day, label: 'False alarms a day if one step above the clip were enough', formula: accelerators * steps_per_day / single_odds, unit: alarms/day}
+    - {id: cusum_alarms_day, label: False suspicions a day across the job with the running sum, formula: series * accelerators * steps_per_day / cusum_arl, unit: alarms/day}
+    - {id: stats_day, label: Step timings stored a day, formula: accelerators * stat_bytes * steps_per_day, unit: bytes/day}
+    - {id: false_removals_run, label: 'False removals over the run, at the bound the replay gives', formula: machines * 3 / replay_machine_years * run_days * DAY / YEAR, unit: removals, aside: true}
+    - {id: swap_cost, label: 'Fleet time one swap costs, restart and warm-up', formula: fleet_rate * (restart_s + warmup_s) / HOUR, unit: dollars}
+    - {id: be_wait_h, label: Slow time after which a swap pays while every rank waits, formula: swap_cost / lost_wait_h, unit: h, aside: true}
+    - {id: be_rebal_h, label: Slow time after which a swap pays once work is moved, formula: swap_cost / lost_rebal_h, unit: h}
+    - {id: job_mtbf_h, label: Mean time between crashes anywhere in the job, formula: machine_mtbf_h / machines, unit: h}
+    - {id: now_share, label: 'Lost share above which a swap at the next commit beats waiting for a crash', formula: restart_s / (HOUR * job_mtbf_h)}
+    - {id: min_swap_share, label: Lost share below which no swap ever pays, formula: swap_cost / (fleet_rate * rem_slow_h)}
+    - {id: min_swap_slow, label: Slowdown that loses that share with every rank waiting, formula: 'min_swap_share * slots / (micro * (1 - min_swap_share))', aside: true}
+    - {id: slow_per_day, label: Lasting slowdowns in the job a day, formula: 'machines * DAY / (degrade_mtbf_h * HOUR)', unit: slowdowns/day}
+    - {id: pool, label: Spares held warm for crashes and slowdowns, formula: 'ceil(repair_h / job_mtbf_h + repair_h * machines / degrade_mtbf_h + cover_z * sqrt(repair_h / job_mtbf_h + repair_h * machines / degrade_mtbf_h))', unit: machines}
+    - {id: pool_extra, label: 'Spares the slowdowns add to a pool sized for crashes alone', formula: 'pool - ceil(repair_h / job_mtbf_h + cover_z * sqrt(repair_h / job_mtbf_h))', unit: machines, aside: true}
+    - {id: pool_extra_run, label: What the spares for slowdowns cost over the run, formula: pool_extra * chips_per_machine * price * run_days * DAY / HOUR, unit: dollars, aside: true}
+    - {id: event_cost, label: 'Cost of one lasting slowdown under the rule: the window, then a swap', formula: lost_rebal_h * persist_s / HOUR + swap_cost, unit: dollars}
+    - {id: wait_run_cost, label: 'Lost over the run if every lasting slowdown waited for the next crash restart', formula: lost_wait_h * job_mtbf_h * slow_per_day * run_days, unit: dollars, aside: true}
+    - {id: plan_saves_run, label: 'What moving work saves over the run, inside the window before each swap', formula: (lost_wait_h - lost_rebal_h) * persist_s / HOUR * slow_per_day * run_days, unit: dollars}
+    - {id: straggler_run_cost, label: Slowdowns' cost over the run under the rule, formula: event_cost * slow_per_day * run_days, unit: dollars}
+    - {id: run_cost, label: 'Cost of the run at full speed, spares included', formula: '(accelerators + pool * chips_per_machine) * run_days * DAY / HOUR * price', unit: dollars}
+rubric:
+  strong:
+    - Times every rank's work per micro-batch against the median of its peers in the same stage, not the step time, which every rank shares
+    - Uses a running test over steps with a clip on each step's score, and states how many false alarms a day it gives across the job and how that was measured
+    - Tells heat, a slow link, a shared part and a starved input apart by which time grew, and acts on each differently
+    - Moves micro-batches off a slow copy, and keeps the gradient exact by summing it and dividing by the tokens counted across all copies
+    - Explains why leaving a slow copy out or adding backup copies does not fit a synchronous reduce whose copies each own a slice of the update
+    - Swaps a machine only when the expected slow time from now costs more than a restart, holds spares sized from the rates, and stops a machine from going back and forth
+  weak:
+    - Flags a rank whose step time is long, though every rank's step time is the same
+    - Alarms on one slow step, so thousands of ranks give thousands of false alarms a day
+    - Averages each copy's average, so a copy with fewer examples counts more
+    - Drops the slowest copy's gradient each step and calls the result the same training
+    - Swaps any machine that looks slow, or counts how long it has been slow rather than how long it will be
+    - Changes the work split with no record, so no one can replay or check the run
+commonMistakes:
+  - Comparing step times, which are equal on every rank because each waits for the slowest
+  - A threshold on single steps, which across thousands of ranks fires thousands of times a day
+  - Averaging per-copy mean gradients after moving work, so examples on a short copy weigh more
+  - Dropping a slow copy's work at a deadline, which skips data and makes the update depend on timing
+  - Swapping a machine back in as soon as it cools, so the same machine leaves and returns again and again
+  - Judging a new spare during its first slow steps, so it is swapped out the moment it joins
+vocabulary: [straggler, synchronous data parallelism, pipeline parallelism, micro-batch, median absolute deviation, robust z-score, cumulative sum test, change point, average run length, thermal throttling, noisy neighbour, gradient accumulation, deterministic reduction, hot spare, burn-in, hold-down]

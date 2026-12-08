@@ -1,0 +1,22 @@
+#include <algorithm>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    int countGoodPartitions(vector<int>& nums) {
+        const long long mod = 1000000007LL;
+        int n = nums.size();
+        unordered_map<int, int> last;
+        for (int i = 0; i < n; i++) last[nums[i]] = i;
+        int reach = -1, spots = 0;
+        for (int i = 0; i < n; i++) {
+            reach = max(reach, last[nums[i]]);
+            if (reach == i) spots++;
+        }
+        long long result = 1;
+        for (int i = 1; i < spots; i++) result = result * 2 % mod;
+        return (int)result;
+    }
+};

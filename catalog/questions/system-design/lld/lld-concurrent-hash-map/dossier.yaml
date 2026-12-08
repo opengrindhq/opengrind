@@ -1,0 +1,249 @@
+schema: 1
+
+clarifications:
+  - question: Do I need to walk over the entries while other threads write?
+    answer: No. There is only keys, which lists every key in alphabetical order, and size. A safe walk is a possible follow-up, not part of the build.
+  - question: Should the map shrink when keys are removed?
+    answer: No. Removing a key never changes the bucket count.
+  - question: Do I need to cap the number of entries or drop old ones?
+    answer: No. The map holds as many keys as are put in.
+  - question: Will real threads call the map?
+    answer: The tests call one method at a time, and a thread is only a name in the call. Be ready to say what would go wrong with real threads, but do not start any.
+  - question: How many keys can there be?
+    answer: A few thousand at most. A scan over one bucket is fine.
+  - question: Should I write a demo or a main program?
+    answer: Not for the tests. They call the StripedMap class directly.
+
+entities:
+  - class: StripedMap
+    responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+  - class: SafeMap
+    responsibility: Applies the input rules and the rules about who may write to each call, in a fixed order, and only then lets the storage work. It builds the single-call operations from one read and one write.
+  - class: Stripes
+    responsibility: The groups of keys that take turns. It keeps a holder and a queue of waiting threads for each group, found from the hash alone, and hands a group on first come, first served.
+  - class: Store
+    responsibility: Holds the table in use and, while the table grows, the old one. It reads from both, writes to the new one, keeps the one count of keys and moves buckets when asked.
+  - class: Table
+    responsibility: One array of buckets, each a chain of entries. It finds, adds, replaces and removes a key and says where a key goes, and knows nothing of threads.
+  - class: Entry
+    responsibility: One key and its value, as it sits in a bucket.
+    optional: true
+  - class: Hashing
+    responsibility: The one function that turns a key into a number, shared so the group of a key never depends on the table size.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: StripedMap keeps a list of buckets and does every check, search and count inline in each method.
+    keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in put, and the table cannot change shape without touching all of them.
+    commonMistakes:
+      - The search of a bucket copied into put, get and remove.
+      - Different answers for a missing key in different methods.
+  - id: one-big-guard
+    name: One guard over the whole map
+    idea: A single rule makes every write, and every read too, wait for one thread at a time.
+    keyInsight: It is correct and simple, but a thread working on one key waits for every other key, which is what the spec rules out.
+    commonMistakes:
+      - Making reads wait as well.
+      - Choosing the guard from the bucket number, which moves when the table grows.
+  - id: split-the-rules
+    name: Rules, groups of keys and storage as separate parts
+    strong: true
+    idea: A safe map checks the input and who may write, then asks a store, which holds the table in use and the old one while growing. The groups of keys are their own small part, found from a hash that does not depend on the table. A table is only buckets of entries.
+    keyInsight: The thing that must not change when the table grows is the group a key belongs to, so it comes from the hash and the group count only. Reads skip the rules and look in both tables. Atomic operations are one call, so no change falls between a read and a write.
+    commonMistakes:
+      - The storage code asking who holds a group, so rules and layout are tangled again.
+      - Counting keys by walking the buckets, which double counts a key mid-move.
+
+wrongApproaches:
+  - id: one-global-guard
+    idea: Put one guard around the whole map so only one call runs at a time.
+    whyWrong: Every thread waits for every other, even for a different key, and readers wait for writers.
+    counterexample: Two threads work on two different keys while a third only reads. How many of them have to wait for each other in your design?
+    probe: Which of these calls really need to wait for which?
+    figures: ['classes:locks']
+  - id: get-then-put
+    idea: Let callers add to a counter by reading it and writing it back.
+    whyWrong: Another thread can run between the read and the write, so one of two changes is lost.
+    counterexample: Two threads each add 1 to a value of 5 by reading it and writing it back. What can the value be afterwards?
+    probe: Between your read and your write, who else can run?
+    figures: ['classes:atomic']
+  - id: rebuild-in-one-call
+    idea: When the table is full, build a bigger one and copy everything in a single call.
+    whyWrong: Every other call waits for the whole copy, and the pause grows with the map.
+    counterexample: The table is full and a thousand reads are arriving. What do they see while you copy?
+    probe: While the bigger table is being filled, where does a reader look for a key?
+    figures: [resize, tables]
+  - id: guard-by-bucket
+    idea: Pick the guard for a key from its bucket number.
+    whyWrong: The bucket number changes when the table doubles, so one key can be under two different guards, and two writers can both think they are alone.
+    counterexample: The table changes size while a thread holds the guard of key a. Is the guard of a the same one afterwards?
+    probe: What does your guard for a key depend on, and can that change?
+    figures: [buckets, tables]
+  - id: order-by-bucket
+    idea: List the keys in the order the buckets hold them.
+    whyWrong: The order depends on the hash and the table size, so it changes after growth and differs between languages.
+    counterexample: List the keys, grow the table, and list them again. Do they come out in the same order?
+    probe: What should the order of keys depend on?
+    figures: [buckets]
+
+hints:
+  - level: 1
+    text: Which single function turns a key into a place in the table, and who else would need to call it?
+    when: They search buckets in several places or copy the hash.
+  - level: 2
+    text: Imagine the rules about who may write and the work of keeping a key in two different classes. Which rule goes where?
+    when: Input checks are mixed into the bucket code.
+  - level: 3
+    text: Give missing one answer and use it everywhere, so a reader of the code never has to guess.
+    when: Different methods answer differently for a missing key.
+  - level: 4
+    text: Give the table one owner that other code asks, instead of passing the buckets around.
+    when: Several classes reach into the list of buckets.
+  - level: 5
+    text: When one part says no to a request, can the part that keeps the data stay unaware of the reason?
+    when: They call the data code before checking whether the request is allowed.
+
+deepDives:
+  - question: Walk me through put on a key that is already there. What does it return and what has changed?
+    goodAnswer: It finds the entry in the bucket, replaces the value and returns the old one. The count of keys does not change, and nothing else moves.
+    stage: basic
+    push: The key is in the old table while the map is growing. Where does the new value go, and what happens to the old entry?
+    figures: ['buckets:keys', 'buckets:bucket']
+  - question: What does each of get, put and remove give back for a key that is not there, and why the same answer?
+    goodAnswer: Minus one in all three, because a stored value is never negative. A stored 0 is a value, so a caller can tell it from a missing key.
+    stage: basic
+    push: A caller wants to store -1 one day. What breaks, and what would you change in the answers?
+    figures: ['classes:base']
+  - question: Two threads write two keys that land in the same group, and a third only reads. What does each experience?
+    goodAnswer: One writer holds the group and the other is refused with -2, or queued if it asked for the group. The reader never waits, because reads do not look at the groups at all. Writers of other groups are not affected.
+    stage: locks
+    push: All four keys a caller uses land in one group. What does that do to them, and what knob would you turn?
+    figures: ['buckets:stripe', stripe]
+  - question: Why must the group of a key not depend on the table size?
+    goodAnswer: The table doubles, and a key would then change groups mid-move. Two writers of one key could hold different groups. Using the hash and the group count alone keeps it fixed.
+    stage: locks
+    push: Show me a key whose bucket changes when the table doubles. Which group does it belong to before and after?
+    figures: [buckets, tables]
+  - question: The table is growing and a read arrives for a key that has not moved yet. How is it found, and how is the key count kept right?
+    goodAnswer: A read looks in the new table and then the old one. A write puts the key in the new table and removes it from the old one, so it is in one place only. One count is kept in the store, so a key is counted once.
+    stage: growth
+    push: A remove arrives for a key that is in both tables. How many times does the count go down, and why?
+    figures: [tables]
+  - question: When exactly does the table grow, and why does an overwrite never start it?
+    goodAnswer: When a new key makes the keys times 4 more than the buckets times 3 and no growth is running. An overwrite adds no key, so the fill did not change.
+    stage: growth
+    push: A second new key arrives while the first growth is still moving buckets. What happens, and why not grow again?
+    figures: [grow, resize]
+  - question: Why is an atomic add safer than a get then a put, and what stops it?
+    goodAnswer: It is one call, so no other call falls between the read and the write. The checks come first, empty key, then a thread that must wait, then a result outside 0 to 2147483647, which changes nothing.
+    stage: atomic
+    push: The add would take the value past the largest one allowed. What is returned, and has anything changed?
+    figures: ['classes:atomic']
+
+followUps:
+  - question: Callers want to walk every entry while other threads keep writing. What do you promise them?
+    goodAnswer: No guard over the whole map. Copy one bucket at a time while its group is held. Each entry that stays is seen once, and one that changes during the walk may or may not show the change.
+    twist: snapshot-walk
+    figures: [tables]
+  - question: A caller needs to take an amount from one key and add it to another as one step. What changes?
+    goodAnswer: Both groups must be held, and two keys may share one group, so it is taken once. Always take the lower group number first so two callers cannot wait for each other. Check everything before the first change.
+    twist: move-between-keys
+    figures: ['classes:atomic']
+  - question: Entries should disappear after a time to live. How do you add that?
+    goodAnswer: Time is an argument on each call and each entry carries a deadline. An expired entry is dropped when it is met and a reader treats it as missing, so no cleaner has to run for the answer to be right.
+    twist: expiry
+    figures: [classes-map]
+  - question: The map may hold at most a fixed number of entries, and the oldest is dropped to make room. What does that cost?
+    goodAnswer: A global order of age is shared by every writer, which brings back the waiting the groups removed. A limit for each group is cheaper but less exact.
+    twist: bounded
+    figures: [classes-map]
+  - question: A caller wants to replace a value only if it is still the one they read. Where does that go?
+    goodAnswer: As one more single-call operation next to put-if-absent, with the same two checks. Existing callers and tests do not change.
+    twist: replace-if
+    figures: ['classes:atomic']
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A stored 0 is a value and not a missing key, a refused request changes nothing, and a key stays findable while the table grows. Each guards a rule that is easy to break silently.
+    figures: [grow, buckets]
+
+rubric:
+  - dimension: modelling
+    strong: Separates the rules about who may write from the storage, keeps the group of a key independent of the table, and keeps a thread as a name and a bucket as a list.
+    weak: One class that does everything, a class for every noun, or a group of keys found through the table.
+  - dimension: extensibility
+    strong: A new single-call operation or a new rule lands in one class, and they can say which classes stay untouched.
+    weak: Each new operation copies the checks and the search, or edits the table code.
+  - dimension: correctness
+    strong: A stored 0 is a value, refusals change nothing and come in a fixed order, every key is found and counted once while the table grows, and a sum cannot pass the largest value.
+    weak: A key lost or counted twice during growth, a refusal that still changes something, or sums that wrap.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, one place that searches a bucket, one hash function, and sentinels only in the outer rules.
+    weak: Copied searches, magic numbers in several places, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the edge cases before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what must never happen first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about eviction and expiry that nobody asked for while the basic map is unbuilt.
+
+neverReveal:
+  - striping
+  - lock striping
+  - lock
+  - migrate
+  - holder
+  - SafeMap
+  - Stripes
+safeWords:
+  - {for: striping, say: splitting the keys into groups}
+  - {for: lock striping, say: a few groups of keys that take turns}
+  - {for: lock, say: a turn on a group}
+  - {for: migrate, say: moving buckets across}
+  - {for: holder, say: the thread whose turn it is}
+  - {for: SafeMap, say: the front that checks each call}
+  - {for: Stripes, say: the part that hands out turns}
+
+interviewerNotes: The marks are in three places. First, whether the rules about who may write sit apart from the code that keeps the data. Second, whether the group a key belongs to is found from the hash alone, so it survives the table doubling. Third, whether reads look in both tables while the table grows and a key is never lost or counted twice. Most candidates start with one guard over the whole map; let them say it, then ask who has to wait for whom. In an implementation round keep to the stage that is open; do not hint at groups of keys or growth early, and when a stage's tests pass give the next stage in a sentence or two. If their code passes but a get followed by a put is how callers add to a counter, the single-call stage is where they find out; do not tell them before. A candidate who asks for real threads is told the tests call one method at a time and a thread is only a name.
+
+teaching:
+  intuition: Start from what must never happen. Two threads must not both change one value from the same old one, a reader must not see a key half written, and a thread on one key should not wait for a thread on another. So split the keys into a few groups that take turns, and pick the group from the hash, not from the table, because the table changes size and the group must not. Reads skip the turns altogether. When the table is full, build a second one and move it a bucket at a time, with every read looking in both. The last idea is that a change which reads and writes must be one call.
+  prerequisites:
+    - What a hash function does, and the remainder after division
+    - A list of lists as a table, and a short chain in each bucket
+    - Why two steps called one after the other are not one step
+  analogies:
+    - A post office with a few windows. Each street is served by one window, so people with letters for the same street queue together and the others walk past them.
+    - Moving house a box at a time. While boxes move, you look in the new house and then the old one, and nothing is ever in both.
+  practiceVariants:
+    - change: Callers walk every entry while others write.
+      teaches: Copying one bucket at a time under its group instead of freezing the map.
+    - change: A caller moves an amount from one key to another as one step.
+      teaches: Holding two groups at once, once each, in a fixed order.
+    - change: Entries expire after a time to live.
+      teaches: Treating an expired entry as missing when it is met, with time as an argument.
+  lesson:
+    - ask: Thread t1 puts the key a into an empty table. Follow that one call through the classes.
+      goal: Follows put from the front door to the part that checks the call, the store and the table and back, says the front checks the input first, the store finds the old value and counts a new key, and the answer is -1 when there was no old value.
+      figures: [put-one]
+    - ask: Open the front that checks each call. What do get, put and remove give back for a key that isn't there, and for a stored 0?
+      goal: Says all three give -1 because no stored value is negative, so a stored 0 is told apart from a missing key, and that the checking part keeps threads out of the table itself.
+      figures: [put-one]
+    - ask: Open the store and its table. Four keys go into eight buckets. Where does each one land, and what happens when two land together?
+      goal: Takes the hash mod the bucket count, and says keys that share a bucket sit in one chain that a search walks comparing keys.
+      figures: ['buckets:keys', 'buckets:bucket']
+    - ask: Two threads write keys that should not wait for each other, and one only reads. How do you decide who waits? What did that change touch?
+      goal: Splits the keys into a few groups taken from the hash and the group count, adds a part that hands out turns and a check before each write, so only writers of one group wait and readers never do.
+      figures: ['classes:locks', 'buckets:stripe']
+    - ask: What can happen to one group, call by call, as threads ask for it and let it go?
+      goal: Walks a group from free to held to held with a queue, says a release hands it straight to the first waiter, and that an unlock by a thread that does not hold it changes nothing.
+      figures: [stripe]
+    - ask: A new key arrives in a full table. When does the table grow, and why does an overwrite never start it?
+      goal: States the exact test, keys times four more than buckets times three, and says an overwrite adds no key.
+      figures: ['classes:growth', grow, resize]
+    - ask: The table is growing and three old buckets have moved. Where does a read look, and where does a write go? Follow the put that adds the seventh key.
+      goal: Says reads look in the new table then the old one, writes go to the new one and leave the old, the count is kept once, and traces the input check, the group check, the write, the count and the start of growth, each in its own part.
+      figures: [tables, put]
+    - ask: A caller adds to a counter with a get then a put. What can go wrong, and what did the fix touch?
+      goal: Shows a call falling between the read and the write, and offers one atomic call that checks first and changes nothing when refused.
+      figures: ['classes:atomic']

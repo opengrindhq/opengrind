@@ -1,0 +1,473 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  request_ids: ['q-5c21', 'q-5c22']
+  region_ids: ['eu-1', 'eu-2', 'us-1']
+  latencies: [24, 33]
+  status_time: '2026-11-23 18:00:01'
+  p99s: [12, 19]
+  epochs: [41, 42, 43]
+  committed_at: ['2026-11-23 09:40:00', '2026-11-23 10:00:05']
+  live_until: '2026-11-23 10:30:05'
+  attempt: 7
+  checksums: ['9e1f…a3', '47c0…5d']
+  times: ['10:00:00', '10:00:05', '10:00:20', '10:12:00', '10:12:30']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from caller to model}
+  - {id: record, role: answer, label: what every answer records}
+  - {id: route, role: answer, label: reaching a nearby healthy region}
+  - {id: release, role: answer, label: one set of versions everywhere}
+  - {id: tail, role: answer, label: rescuing slow requests}
+  network:
+    style: system
+    nodes:
+    - {id: callers, label: Callers, kind: client, layer: 0, note: ask for a score, hover: 'Applications around the world that ask for a score, each with a time budget'}
+    - {id: registry, label: Model registry, kind: external, layer: 0, reveal: release, note: approves new versions, hover: 'Approves versions after their checks; another part of the platform'}
+    - {id: edge, label: Edge, kind: edge, layer: 1, note: picks a near region, hover: 'Many sites near callers on one shared address; each picks a region and works out the time left'}
+    - {id: coordinator, label: Release coordinator, kind: worker, lane: write, layer: 1, reveal: release, note: switches all at once, hover: 'Has every region load a new version, and makes it current only once all are ready'}
+    - {id: gateway, label: Region gateway, kind: service, lane: read, layer: 2, note: lets in what can make it, hover: 'One in each region; admits or refuses by time left, picks servers, reports load'}
+    - id: config
+      label: Epoch store
+      kind: database
+      layer: 2
+      reveal: release
+      note: which versions serve now
+      hover: 'Replicated across areas and written by one coordinator at a time, since it is the only state that must not be lost'
+      compartments:
+      - title: each release
+        lines:
+        - {text: 'epoch → version of every model', reveal: release}
+        - {text: which epoch is current, reveal: release}
+        - {text: attempt that readied it, reveal: release}
+        - {text: kept a day for going back, reveal: release}
+    - {id: servers, label: Model servers, kind: service, lane: read, layer: 3, note: hold models and score, hover: 'One pool in each region; each model is placed on servers sized to its own traffic'}
+    - {id: steering, label: Steering, kind: service, lane: write, layer: 4, reveal: route, note: which regions have room, hover: 'Refreshed every second from what the gateways report, for every edge to read'}
+    - {id: features, label: Feature store, kind: external, layer: 4, note: facts for each score, hover: 'Looks up the features of a request; another part of the platform'}
+    - {id: weights, label: Model files, kind: storage, layer: 4, reveal: release, note: each version's files, hover: 'Unchanging files of each version, copied to every region by another part of the platform'}
+    - id: predlog
+      label: Prediction log
+      kind: queue
+      layer: 4
+      reveal: record
+      note: a record of every answer
+      hover: 'Written by the gateway after it replies, so the request never waits; kept a month'
+      compartments:
+      - title: each answer
+        lines:
+        - {text: 'request, model → version', reveal: record}
+        - {text: 'region, time taken', reveal: record}
+        - {text: epoch it was stamped with, reveal: release}
+        - {text: sent twice or not, reveal: tail}
+    edges:
+    - {from: callers, to: edge, label: asks for a score}
+    - {from: registry, to: coordinator, label: hands over a version, reveal: release}
+    - {from: edge, to: gateway, label: sends it to a region}
+    - {from: edge, to: config, label: reads the current versions, reveal: release}
+    - {from: edge, to: steering, label: reads which regions are well, reveal: route}
+    - {from: coordinator, to: config, label: 'readies, then switches', reveal: release}
+    - {from: coordinator, to: servers, label: loads and drops versions, reveal: release}
+    - {from: gateway, to: servers, label: picks a server to score}
+    - {from: gateway, to: steering, label: reports how busy, reveal: route}
+    - {from: servers, to: features, label: looks up the features}
+    - {from: servers, to: weights, label: reads the files, reveal: release}
+    - {from: gateway, to: predlog, label: writes down the answer, async: true, reveal: record}
+
+- id: predict
+  form: sequence
+  title: One prediction from a caller and back
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: callers, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: servers, of: diagram}
+    - {id: features, of: diagram}
+    frames:
+    - {id: late, label: if slow}
+    messages:
+    - {from: callers, to: edge, label: 'a score?', detail: 'The caller sends the model name, the entity to score, its time budget and, inside a session, the epoch it was given before. The shared address takes it to the nearest edge site.'}
+    - {from: edge, label: a region, detail: 'The edge picks a region from its routing table, stamps the request with the session''s epoch or the current one, and works out the time left.'}
+    - {from: edge, to: gateway, label: sends it on, detail: 'Over a connection it keeps open to that region, the edge sends the request with its epoch and the time left.'}
+    - {from: gateway, label: 'in time?', detail: 'The gateway compares the time left with the wait it predicts at the server it picks. If the request can''t make it, it answers busy at once.'}
+    - {from: gateway, to: servers, label: score this, detail: 'It sends the request to a server that holds the model in that epoch''s version: of two such servers picked at random, the one with the shorter queue.'}
+    - {from: servers, to: features, label: 'its features?', detail: 'The server asks the feature store for the entity''s features.'}
+    - {from: features, to: servers, label: the features, reply: true, detail: 'The features come back, within the time the budget gives them.'}
+    - {from: servers, label: in a batch, detail: 'The request joins the next batch of its model and version, and the model scores it.'}
+    - {from: gateway, to: servers, label: a second server, frame: late, detail: 'If the first server has not answered by the hedge delay, the gateway sends the same request to a second server, and takes whichever answer comes first.'}
+    - {from: servers, to: gateway, label: the score, reply: true, detail: 'The score comes back with the model version and the epoch that made it.'}
+    - {from: gateway, to: edge, label: the score, reply: true, detail: 'The gateway passes it on, cancels a hedge still running, and logs the answer, with whether a second copy was sent, without waiting.'}
+    - {from: edge, to: callers, label: the score, reply: true, detail: 'The caller gets the score, the version and the epoch, which it sends back with its next request of the session.'}
+
+- id: release
+  form: sequence
+  title: A new version reaching every region at once
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: coordinator, of: diagram}
+    - {id: config, of: diagram}
+    - {id: servers, of: diagram}
+    - {id: weights, of: diagram}
+    - {id: edge, of: diagram}
+    frames:
+    - {id: later, label: after the old epoch's last session}
+    messages:
+    - {from: coordinator, to: config, label: 'ready {{given.epochs[1]}}', detail: 'Handed a version the registry approved, the coordinator writes the new epoch as prepared: the current map with that one model''s version changed.'}
+    - {from: coordinator, to: servers, label: get it ready, detail: 'It asks every region to make the epoch''s versions ready, beside the ones already serving.'}
+    - {from: servers, to: weights, label: reads the files, detail: 'Each server that holds the model reads the new version''s files and checks them against their checksums.'}
+    - {from: weights, to: servers, label: the files, reply: true, detail: 'The files arrive. Copying them to each region is another part of the platform.'}
+    - {from: servers, label: tries recorded inputs, detail: 'Each server runs recorded inputs through the new version and compares the scores with the ones recorded for it.'}
+    - {from: servers, to: coordinator, label: ready, reply: true, detail: 'A region reports ready when enough of its servers hold the version to carry its traffic with a region lost.'}
+    - {from: coordinator, to: config, label: 'make {{given.epochs[1]}} current', detail: 'With every region ready, the coordinator makes the epoch current in one conditional write.'}
+    - {from: edge, to: config, label: 'which is current?', detail: 'Every edge site watches the store for the current epoch.'}
+    - {from: config, to: edge, label: '{{given.epochs[1]}}', reply: true, detail: 'Each edge learns the new epoch within a couple of seconds and stamps it on new sessions.'}
+    - {from: coordinator, to: servers, label: drop the old one, frame: later, detail: 'Once no session can still hold the old epoch and the rollback window has passed, the old version is unloaded.'}
+
+- id: budget
+  form: chart
+  title: Where the fifty milliseconds go
+  caption: 'The parts of one request served in its nearest region, end to end, against the target'
+  reveal:
+  - {id: parts, role: answer}
+  chart:
+    x: {kind: number, label: ms from the caller's send}
+    bands:
+    - id: target
+      label: The target
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{target_ms}}', label: what the caller allows, tone: accent}
+    - id: near
+      label: Nearest region
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{rtt_near_ms}}', label: 'network, both ways'}
+      - {start: '{{rtt_near_ms}}', end: '{{window_end_ms}}', label: queue and batch}
+      - {start: '{{window_end_ms}}', end: '{{feature_end_ms}}', label: features}
+      - {start: '{{feature_end_ms}}', end: '{{near_ms}}', label: model}
+      - {start: '{{near_ms}}', end: '{{target_ms}}', label: left over, tone: good}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'The prediction log, each region''s status and the epochs, with example rows'
+  reveal:
+  - {id: log, role: answer, label: a record of every answer}
+  - {id: regions, role: answer, label: what the edges steer by}
+  - {id: epochs, role: answer, label: which versions an epoch serves}
+  - {id: twice, role: answer, label: whether a slow request was sent twice}
+  network:
+    style: tables
+    nodes:
+    - id: prediction-log
+      label: prediction_log
+      note: 'One row per answer, written by the gateway off the request path and kept for a month.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: 'Made by the caller, so a retry is the same request'}
+        - {text: model, sub: text, badge: pk, note: 'One row for each model a request names'}
+        - {text: epoch, sub: bigint, badge: pk, note: 'The epoch the request was stamped with; a retry after a rollback gets its own row', reveal: epochs}
+        - {text: version, sub: text, note: The version that answered}
+        - {text: region, sub: text, note: Where it was served}
+        - {text: latency_ms, sub: int, note: Time from the edge's receipt to its reply}
+        - {text: hedged, sub: bool, note: 'Whether a second server was asked; only the gateway knows', reveal: twice}
+        - {text: at, sub: timestamp, note: When it was answered}
+      - title: example rows
+        columns: [request_id, model, version, region, latency_ms]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', feed-rank, v8, '{{given.region_ids[0]}}', '{{given.latencies[0]}}']
+        - cells: ['{{given.request_ids[1]}}', fraud-score, v3, '{{given.region_ids[1]}}', '{{given.latencies[1]}}']
+    - id: region-status
+      label: region_status
+      note: 'One row per region, rewritten every second by its gateways and read by every edge.'
+      reveal: regions
+      compartments:
+      - title: columns
+        lines:
+        - {text: region, sub: text, badge: pk, note: The region}
+        - {text: healthy, sub: bool, note: Whether its gateways answer their checks}
+        - {text: busy, sub: float, note: Share of its capacity in use}
+        - {text: p99_ms, sub: int, note: 'Server time at the ninety-ninth percentile, last few seconds'}
+        - {text: updated_at, sub: timestamp, note: 'Older than a few seconds counts as unhealthy'}
+      - title: example rows
+        columns: [region, healthy, busy, p99_ms, updated_at]
+        lines:
+        - cells: ['{{given.region_ids[0]}}', 'true', '{{peak_util}}', '{{given.p99s[0]}}', '{{given.status_time}}']
+        - cells: ['{{given.region_ids[1]}}', 'true', '{{burst_util}}', '{{given.p99s[1]}}', '{{given.status_time}}']
+    - id: epochs
+      label: epochs
+      note: 'One row per epoch, written only by the release coordinator.'
+      reveal: epochs
+      compartments:
+      - title: columns
+        lines:
+        - {text: epoch, sub: bigint, badge: pk, note: 'Rises by one with every release'}
+        - {text: state, sub: text, note: 'prepared, current, retained, revoked, aborted or retired'}
+        - {text: attempt, sub: bigint, note: 'The coordinator lease that prepared it; commit and abort must name it'}
+        - {text: committed_at, sub: timestamp, note: When it became current}
+        - {text: live_until, sub: timestamp, note: 'Sessions may carry it until then; its versions stay a day for rollback'}
+      - title: example rows
+        columns: [epoch, state, committed_at, live_until]
+        lines:
+        - cells: ['{{given.epochs[0]}}', retained, '{{given.committed_at[0]}}', '{{given.live_until}}']
+        - cells: ['{{given.epochs[1]}}', current, '{{given.committed_at[1]}}', '—']
+    - id: serving-map
+      label: serving_map
+      note: 'For each epoch, the version of every model. Unchanged models repeat the version before.'
+      reveal: epochs
+      compartments:
+      - title: columns
+        lines:
+        - {text: epoch, sub: bigint, badge: pk, ref: epochs.epoch, note: The epoch}
+        - {text: model, sub: text, badge: pk, note: The model}
+        - {text: version, sub: text, note: Its version in that epoch}
+        - {text: checksum, sub: text, note: 'Of the version''s files, checked at load'}
+      - title: example rows
+        columns: [epoch, model, version, checksum]
+        lines:
+        - cells: ['{{given.epochs[0]}}', feed-rank, v7, '{{given.checksums[0]}}']
+        - cells: ['{{given.epochs[1]}}', feed-rank, v8, '{{given.checksums[1]}}']
+
+- id: spill
+  form: row
+  title: One region in a local burst, two ways out
+  reveal:
+  - {id: case, role: example, label: 'three regions, as one edge site sees them'}
+  - {id: sends, role: answer, label: where the edge sends the traffic}
+  row:
+    strips:
+    - label: 'Nearest region, in a burst'
+      cells:
+      - {text: '{{rtt_near_ms}}', sub: round trip from here}
+      - {text: '{{burst}}', sub: over its usual peak, tone: bad}
+    - label: Another region of the area
+      cells:
+      - {text: '{{sibling_extra_ms}}', sub: more round trip}
+    - label: A region in another area
+      cells:
+      - {text: '{{cross_extra_ms}}', sub: more round trip}
+    - label: How busy they are
+      reveal: sends
+      cells:
+      - {text: '{{burst_util}}', sub: 'busy, the nearest', tone: bad}
+      - {text: '{{peak_util}}', sub: 'busy, the sibling'}
+    - label: What the edge does
+      reveal: sends
+      cells:
+      - {text: '{{max_util}}', sub: the nearest is held at, tone: accent}
+      - {text: '{{spill_share}}', sub: of its traffic moves over, tone: good}
+      - {text: '{{spill_sibling_util}}', sub: the sibling's busy share then}
+    - label: What the moved requests pay
+      reveal: sends
+      cells:
+      - {text: '{{sibling_ms}}', sub: worst case}
+      - {text: '{{sibling_slack_ms}}', sub: left over, tone: accent}
+      - {text: '{{cross_ms}}', sub: 'other area, never used', tone: bad}
+
+- id: flip
+  form: sequence
+  title: One region is not ready in time
+  reveal:
+  - {id: asked, role: setup, label: one region still loading}
+  - {id: outcome, role: answer, label: what the coordinator does}
+  sequence:
+    actors:
+    - {id: coordinator, of: diagram}
+    - {id: config, of: diagram}
+    - {id: rc, label: Region C, kind: service}
+    - {id: ra, label: Region A, kind: service}
+    - {id: rb, label: Region B, kind: service}
+    messages:
+    - {from: coordinator, to: config, label: 'prepare {{given.epochs[1]}}, attempt {{given.attempt}}', reveal: outcome}
+    - {from: coordinator, to: rc, label: prepare, reveal: outcome}
+    - {from: rc, label: still loading, tone: bad}
+    - {from: coordinator, to: ra, label: prepare, reveal: outcome}
+    - {from: coordinator, to: rb, label: prepare, reveal: outcome}
+    - {from: ra, to: coordinator, label: ready, reply: true, reveal: outcome}
+    - {from: rb, to: coordinator, label: ready, reply: true, reveal: outcome}
+    - {from: coordinator, label: C silent at deadline, tone: bad, reveal: outcome}
+    - {from: coordinator, to: config, label: 'abort {{given.epochs[1]}}, attempt {{given.attempt}}', reveal: outcome}
+    - {from: coordinator, to: ra, label: unload new, reveal: outcome}
+    - {from: coordinator, to: rb, label: unload new, reveal: outcome}
+
+- id: session
+  form: row
+  title: A session that spans a release
+  reveal:
+  - {id: before, role: setup, label: 'a session, then a release'}
+  - {id: served, role: answer, label: which version answers each request}
+  - {id: back, role: answer, label: a rollback ten minutes later}
+  row:
+    strips:
+    - label: First request of a session
+      cells:
+      - {text: '{{given.times[0]}}', sub: sent}
+      - {text: v7, sub: answers}
+      - {text: 'epoch {{given.epochs[0]}}', sub: stamped by the edge, reveal: served}
+    - label: The release
+      cells:
+      - {text: '{{given.times[1]}}', sub: goes live}
+      - {text: feed-rank v8, sub: the new version}
+      - {text: 'epoch {{given.epochs[1]}}', sub: committed, reveal: served}
+    - label: Same session, later
+      reveal: served
+      cells:
+      - {text: '{{given.times[2]}}', sub: sent}
+      - {text: 'epoch {{given.epochs[0]}}', sub: carried by the caller}
+      - {text: v7, sub: 'answers, in any region', tone: good}
+    - label: A new session
+      reveal: served
+      cells:
+      - {text: '{{given.times[2]}}', sub: sent}
+      - {text: 'epoch {{given.epochs[1]}}', sub: the current one}
+      - {text: v8, sub: answers, tone: good}
+    - label: Rolled back
+      reveal: back
+      cells:
+      - {text: '{{given.times[3]}}', sub: committed}
+      - {text: 'epoch {{given.epochs[2]}}', sub: 'the map of epoch {{given.epochs[0]}}'}
+      - {text: v7, sub: 'still loaded, nothing to read', tone: good}
+    - label: The new session, after
+      reveal: back
+      cells:
+      - {text: '{{given.times[4]}}', sub: sent}
+      - {text: 'epoch {{given.epochs[1]}}', sub: 'revoked, restamped {{given.epochs[2]}}'}
+      - {text: v7, sub: answers, tone: good}
+
+- id: failover
+  form: sequence
+  title: A region stops answering at its peak
+  reveal:
+  - {id: fails, role: setup, label: one request in flight}
+  - {id: moved, role: answer, label: where the region's requests go}
+  sequence:
+    actors:
+    - {id: callers, of: diagram}
+    - {id: edge, of: diagram}
+    - {id: steering, of: diagram}
+    - {id: gateway, of: diagram, label: 'Gateway, {{given.region_ids[0]}}'}
+    - {id: sibling, label: 'Gateway, {{given.region_ids[1]}}', kind: service}
+    messages:
+    - {from: callers, to: edge, label: 'score {{given.request_ids[0]}}', detail: 'A caller near {{given.region_ids[0]}} asks for a score.'}
+    - {from: edge, to: gateway, label: sends it on, detail: 'The edge sends it to its nearest region, {{given.region_ids[0]}}.'}
+    - {from: gateway, label: no reply, tone: bad, detail: 'The region has failed. The connection breaks, or no reply comes in time.'}
+    - {from: edge, to: sibling, label: 'same id, same epoch', reveal: moved, detail: 'The edge sends it once more, to another region of the area, with the same id and epoch. Every region holds that epoch, so the same version answers.'}
+    - {from: sibling, to: edge, label: the score, reply: true, reveal: moved, detail: 'The sibling answers inside the budget: it is only a short way further.'}
+    - {from: edge, to: callers, label: the score, reply: true, reveal: moved, detail: 'The caller gets its score and never knew.'}
+    - {from: edge, label: drops the region, reveal: moved, detail: 'After a handful of failed requests the edge stops sending there by itself, well inside a second.'}
+    - {from: steering, to: edge, label: '{{given.region_ids[0]}} is down', reveal: moved, detail: 'Steering marks the region unhealthy after three missed checks a second apart, and every edge reads it.'}
+    - {from: edge, to: sibling, label: 'its traffic, by room', reveal: moved, detail: 'All of the lost region''s traffic moves at once, split between its siblings by their spare room, each up to {{max_util}} busy. The room is already running and the connections are open, so no caller reconnects.'}
+
+- id: hedge
+  form: row
+  title: Requests that land on a stalled server
+  reveal:
+  - {id: case, role: example, label: how long servers take}
+  - {id: hedged, role: answer, label: with a second request after a delay}
+  row:
+    strips:
+    - label: Most requests
+      cells:
+      - {text: '{{server_median_ms}}', sub: median server time}
+      - {text: '{{hedge_delay_ms}}', sub: ninety-fifth percentile}
+    - label: A few
+      cells:
+      - {text: '{{stall_share}}', sub: land on a stalled server, tone: bad}
+      - {text: '{{stall_ms}}', sub: held there, tone: bad}
+    - label: A second request at the delay
+      reveal: hedged
+      cells:
+      - {text: '{{hedge_share}}', sub: of requests get one, tone: accent}
+      - {text: '{{hedge_extra_rps}}', sub: 'extra, a region at peak'}
+    - label: What it changes
+      reveal: hedged
+      cells:
+      - {text: '{{server_ms}}', sub: what the budget gives a server}
+      - {text: '{{hedge_rescued_ms}}', sub: a stalled one is answered, tone: good}
+      - {text: '{{both_stall}}', sub: both copies stall, tone: good}
+
+- id: cost
+  form: chart
+  title: What a million medium-model predictions cost
+  reveal:
+  - {id: costs, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: CPU cores, value: '{{cpu_cost_m}}', tone: muted}
+      - {label: 'Accelerator, short window', value: '{{acc_cost_m}}', tone: accent}
+      - {label: 'Accelerator, longer window', value: '{{acc_cost_wide_m}}', tone: muted}
+
+- id: capacity
+  form: chart
+  title: Capacity a region holds against its own peak
+  reveal:
+  - {id: factors, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Areas of two regions, value: '{{pair_factor}}', tone: muted}
+      - {label: Areas of three regions, value: '{{failover_factor}}', tone: accent}
+      - {label: Spread over every region, value: '{{spread_factor}}', tone: muted}
+
+- id: lost
+  form: row
+  title: A region is lost at its peak
+  reveal:
+  - {id: case, role: example, label: 'the lost region and its area'}
+  - {id: sized, role: answer, label: how full the siblings are at the peak}
+  - {id: naive, role: answer, label: all of it to the next nearest}
+  - {id: spread, role: answer, label: shared by spare room}
+  - {id: burst, role: answer, label: and a burst on top}
+  row:
+    strips:
+    - label: The lost region
+      cells:
+      - {text: '{{area_regions}}', sub: in its area}
+      - {text: '{{max_util}}', sub: busy share each can hold}
+    - label: At the peak
+      reveal: sized
+      cells:
+      - {text: '{{region_peak_rps}}', sub: 'the lost region served', tone: bad}
+      - {text: '{{peak_util}}', sub: 'busy, each sibling'}
+    - label: All to the next nearest
+      reveal: naive
+      cells:
+      - {text: '{{naive_util}}', sub: 'busy, the next one', tone: bad}
+      - {text: '{{peak_util}}', sub: 'busy, the other'}
+    - label: Shared by spare room
+      reveal: spread
+      cells:
+      - {text: '{{max_util}}', sub: busy each, tone: good}
+    - label: A burst on top
+      reveal: burst
+      cells:
+      - {text: '{{fail_burst_util}}', sub: asked of each, tone: bad}
+      - {text: '{{fail_burst_shed}}', sub: of traffic shed}
+    - label: What is shed
+      reveal: burst
+      cells:
+      - {text: '{{hedge_room_share}}', sub: 'more, for second copies'}
+      - {text: '{{best_effort}}', sub: 'is best-effort, shed first', tone: good}

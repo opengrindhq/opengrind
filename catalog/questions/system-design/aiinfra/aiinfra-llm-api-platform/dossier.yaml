@@ -1,0 +1,314 @@
+schema: 1
+scale:
+  - >-
+    About {{requests_per_day}} on demand, which is {{peak_req_s}} at peak. An average request has {{prompt_tokens}} of prompt and {{output_tokens}} of answer, and streams for about {{stream_s}}.
+  - >-
+    An answer token counts as {{output_weight}} a prompt token, so an average request is {{weighted_req}}. A copy answers {{copy_streams}} at once, makes {{copy_out_tps}} and serves {{copy_wtps}} in all.
+  - >-
+    On demand needs {{od_copies}} at {{target_util}} of capacity at peak. A reserved unit is {{unit_wtps}}, a copy carries {{units_per_copy}}, filled closer to capacity than on demand since its demand can't pass units sold, and {{reserved_units_sold}} sold need {{res_copies}} with spares. The fleet is {{accelerators}} and costs {{fleet_cost_day}}.
+  - >-
+    A million weighted tokens costs {{full_floor}} with every copy full and {{od_floor}} at the on-demand pool's average use; the list price is {{od_list_price}}, and an answer token lists at {{out_price}}.
+  - >-
+    At peak {{concurrent_streams}} are open, on {{gateways}}. Every gateway holds every key's record, {{key_cache_bytes}}.
+  - >-
+    Every request counts as at least {{min_charge}}, and a revocation reaches every gateway in {{push_s}}, so a revoked top-tier key gets at most {{revoke_push_reqs}} more; with only a {{cache_ttl_s}} expiry it would get {{revoke_ttl_reqs}}. A test key revoked through each of the {{gateways}} every {{probe_every_s}} shows, after a clean month, that revocations miss the push time less often than {{probe_miss_bound}}.
+  - >-
+    The leak watch needs {{detect_s}}, in which a stolen top-tier key sending only answers can spend {{leak_detect_cost}}; the per-day limit caps a missed leak at {{leak_day_cost}}. It still holds about {{false_holds_day}} by mistake.
+  - >-
+    The top tier allows {{tpm_limit}} and {{tpd_limit}}; sending only answers, one such account takes at most {{top_tier_share}} of the on-demand pool, and {{surge_accounts}} at the average mix fill its headroom at peak. Its bucket holds {{bucket_depth}}, and its quota, at the average request size, is {{quota_rate}}.
+  - >-
+    A request asking for {{max_tokens_ask}} reserves {{reserve_tokens}} and gives back {{refund_tokens}}. An account that always asks for that still settles at its quota, but holds {{held_at_quota}} of unused reservation there, {{held_buckets}} the size of its bucket. A full bucket admits {{burst_max_reqs}} at once against {{burst_honest_reqs}} with a limit of {{honest_max_tokens}}; from rest the over-asker reaches {{first_max_rate}} over the first answer, {{first_max_share}} of its quota, and {{minute_max_rate}} a minute in, while a careful client has room for {{first_honest_rate}}.
+  - >-
+    Copies write {{usage_records_day}} to the usage log, counts only. A cancel lands {{cancel_lag_s}} after a client leaves, so {{cancel_tokens}} are made that nobody receives.
+  - >-
+    A reserved unit costs us {{unit_cost_hour}} and sells for {{res_unit_price}}; a typical customer's use would cost {{od_equiv_hour}} on demand. It pays to reserve above {{breakeven_use}} use, and a typical customer pays {{res_eff_price}}. Idle reserved room averages {{lent_wtps}}, and a busy copy frees a place every {{copy_end_s}}.
+clarifications:
+  - question: 'How much traffic is there, and how long are prompts and answers?'
+    answer: >-
+      About {{requests_per_day}} on demand, with the peak at {{peak_factor}} the average. A request averages {{prompt_tokens}} of prompt and {{output_tokens}} of answer, and may ask for up to {{max_tokens_ask}} of answer; many clients ask for that every time.
+    figures: [reserve:request]
+  - question: 'Who are the customers, and what do they buy?'
+    answer: >-
+      Outside developers, from free accounts to large companies. Most pay per token on demand within a tier's limits per minute and per day; the top tier allows {{tpm_limit}} and {{tpd_limit}}. Some buy reserved capacity for a month and expect it whatever anyone else does.
+    figures: [spill:minute]
+  - question: 'What does the serving side give us?'
+    answer: >-
+      Copies of the model, each on {{acc_per_copy}} at about {{price}}. A busy copy answers {{copy_streams}} at once at {{tpot_target}} a token. Its batching and scheduling inside are a separate design; treat a copy as a box with that capacity.
+  - question: 'How often do keys leak, and what do customers want then?'
+    answer: >-
+      Every week: keys end up in public code and inside shipped apps. The customer pays for what a stolen key spends, so they want it stopped fast, and they don't want their own app broken by a false alarm.
+    figures: [leak:usual, leak:now]
+  - question: 'How exact must billing be?'
+    answer: >-
+      Every token billed once. Customers check invoices against their own counts, and a disputed invoice costs more than the tokens in it.
+  - question: 'What happens to streams that break?'
+    answer: >-
+      Clients drop connections, retry, and sometimes the copy answering dies. The bill must still be right; what counts as used is yours to decide and defend.
+    figures: [attempts:case]
+  - question: 'Do reserved customers expect their capacity even when everyone else surges?'
+    answer: >-
+      Yes. That is what they pay for. They may send more than they bought; what happens to the excess is yours to decide.
+    figures: [spill:minute]
+  - question: 'Are there several regions?'
+    answer: >-
+      Yes, gateways in several regions near developers. The model fleet can be treated as one pool.
+  - question: 'What is left out?'
+    answer: >-
+      Training, content filtering, sign-up and payment collection. Assume one model for now.
+approaches:
+  - id: gateway-and-request-limits
+    name: A gateway with request limits in front of the model
+    idea: >-
+      The gateway looks keys up in a database, limits each account to so many requests a minute, forwards to the model and counts tokens it passes back for billing.
+    keyInsight: >-
+      It works as a first sketch, but a request is not a unit of cost, a key looked up remotely or cached for minutes can't be revoked fast, and counting at the gateway loses or doubles tokens when streams break.
+    commonMistakes:
+      - 'Counting requests a minute, so one account sending whole documents takes a large share of the fleet'
+      - 'Billing what the gateway delivered, which loses tokens when the client goes and double counts on retries'
+  - id: token-limits-and-dedicated
+    name: Token limits charged at the end, and dedicated copies for big customers
+    idea: >-
+      Limits count tokens, charging the prompt at admission and the answer when it ends. Large customers get copies of their own.
+    keyInsight: >-
+      Tokens are the right unit, but charging the answer late lets a burst of long answers pass the limit, and dedicated copies are sold in whole copies, sit idle most of the month and each need a spare.
+    commonMistakes:
+      - 'Charging only the prompt at admission, so many long answers at once overrun every limit'
+      - 'Selling reservations as dedicated machines, so most of them sit idle and spares are forgotten'
+  - id: front-door-in-tokens
+    name: Hashed scoped keys with pushed revocation, reserve-then-settle limits, per-attempt metering, a shared reserved pool
+    idea: >-
+      Keys are a visible id and a secret shown once, stored as a hash with scopes, held in every gateway's memory and kept current by a stream of changes with an expiry as backstop. A watch holds keys used in a new way and tells the owner. Limits reserve the prompt and the most answer at admission and settle at the end, so only an over-asker pays for over-asking. Copies write usage per request and attempt; the meter folds by index so repeats change nothing, the gateway fills in for a lost copy, and every day is reconciled before invoicing. Reserved units are weighted tokens a second in one pool with spares, overflow goes on demand, idle room is lent and taken back first, and both tiers are priced from the use the fleet really reaches.
+    keyInsight: >-
+      Every promise is counted in tokens and proved by a mechanism: the revocation's reach in seconds, the worst case reserved in advance, every token keyed by request and index, and a unit priced from what a copy costs at the use it really gets.
+    strong: true
+    commonMistakes:
+      - 'Keeping keys in a gateway cache for minutes with no push, so a revoked key keeps working'
+      - 'Pricing from the cost of a full fleet, when on-demand copies are busy well under half the day'
+wrongApproaches:
+  - id: limit-requests
+    idea: Limit each account to so many requests a minute.
+    whyWrong: >-
+      Requests are not the cost. An account keeping its request rate but sending whole documents uses many times the fleet, and the limit never sees it. A top-tier account limited in tokens takes {{top_tier_share}} of the pool; limited in requests it could take far more.
+    counterexample: An account keeps its request rate but starts sending long documents with long answers.
+    probe: 'An account sends the same number of requests as yesterday, but each prompt is a hundred times longer. What does your limit do?'
+    figures: [reserve:request]
+  - id: charge-answer-late
+    idea: Charge the prompt at admission and the answer when it ends.
+    whyWrong: >-
+      A full bucket of {{bucket_depth}} admits {{burst_prompt_reqs}} on their prompts alone, and their answers may then make {{prompt_overshoot}} that nobody checked, several times the bucket. The limit becomes a debt collected after the burst has run, and a day limit can be passed by as much.
+    counterexample: An account with a full bucket sends a thousand requests at once, each asking for the longest answer.
+    probe: 'An account sends a thousand requests in one second, each asking for the longest answer. How much of its limit has it used when you admit them, and how much when they end?'
+    figures: [reserve]
+  - id: cache-keys
+    idea: Cache each key's record at the gateway for some minutes and let it expire.
+    whyWrong: >-
+      A revoked key keeps working until every gateway's copy expires. Even at {{cache_ttl_s}} a revoked top-tier key gets {{revoke_ttl_reqs}} more, and streams already open run on.
+    counterexample: The owner revokes a stolen key while the thief is calling at the account's limit.
+    probe: 'The owner presses revoke. How many more requests does the thief get, and through which gateways?'
+    figures: [revoke:misuse]
+  - id: revoke-on-suspicion
+    idea: Revoke a key automatically whenever its use looks unusual.
+    whyWrong: >-
+      A product launch on a new cloud looks like a leak: new networks, many times the usual rate. Revoking breaks the owner's production on a false alarm, the thing customers fear most after the leak itself.
+    counterexample: A customer launches in a new region and its key is suddenly called from dozens of new networks.
+    probe: 'Your watch fires for a customer who is launching tonight. What has their app just experienced?'
+    figures: [leak:now]
+  - id: bill-delivered
+    idea: Bill the tokens the gateway delivered to the client.
+    whyWrong: >-
+      A gateway that dies loses its counts for every stream it held, a client that drops the connection gets the last tokens free, and a retry counted as a new request is billed twice.
+    counterexample: A client drops its connection near the end of a long answer and retries.
+    probe: 'A client drops its connection, then retries the same call. What is it billed for each time?'
+    figures: [attempts:case]
+  - id: add-up-reports
+    idea: Have each copy report tokens when it finishes and add the reports up.
+    whyWrong: >-
+      The log can deliver a report twice, a stream that moved copies is billed once per attempt with its prompt reread twice, and a copy that dies never reports.
+    counterexample: A copy dies mid-answer and the stream carries on on another copy.
+    probe: 'A stream moves to a new copy halfway through. How many prompts and answer tokens do the reports add up to?'
+    figures: [attempts]
+  - id: dedicated-copies
+    idea: Give each reserved customer whole copies of its own.
+    whyWrong: >-
+      A copy carries {{units_per_copy}}, so units are sold in whole copies. A typical customer uses {{reserved_use}} of what it bought, so the rest sits idle, and each customer needs a spare of its own.
+    counterexample: A customer buys fifty units and uses most of them only in the afternoon.
+    probe: 'A customer needs half a copy of capacity. What do you sell it, and what do you do with the rest of the copy?'
+    figures: [spill:minute]
+  - id: price-full-fleet
+    idea: Set prices from the cost of a million tokens with every copy busy.
+    whyWrong: >-
+      The on-demand pool is sized for a peak of {{peak_factor}} the average with headroom, so on average it costs {{od_floor}} a million weighted tokens, not {{full_floor}}. Pricing near the full-fleet figure loses money every quiet hour.
+    counterexample: Finance asks why the API loses money at night.
+    probe: 'What does a million tokens really cost you at three in the morning, and what price covers it?'
+    figures: [price-floor]
+hints:
+  - level: 1
+    text: Before limits, what does one request cost the fleet, and why is a request a poor unit for that?
+    when: They limit or price by requests.
+  - level: 2
+    text: When a request arrives you know its prompt but not its answer. What do you charge against the limit then, and when do you correct it?
+    when: They count tokens but only after the answer ends.
+  - level: 3
+    text: The owner presses revoke. Every gateway has the key in memory. How does each one find out, and how long does that take?
+    when: They cache keys with no way to revoke quickly.
+  - level: 4
+    text: A stream moves to another copy, then the client drops and retries. Which tokens does the account pay for, and who counted them?
+    when: They bill from one source and add up reports.
+  - level: 5
+    text: A customer wants capacity guaranteed whatever others do. What exactly do you sell, how many copies does it take, and what must it cost?
+    when: They have no story for reserved capacity, or sell machines.
+deepDives:
+  - question: 'Keys end up in public code every week. How are they issued and stored, how fast does a revoked key stop working, and how do you notice a leak?'
+    goodAnswer: >-
+      Splits a key into a visible id, safe in logs, and a long random secret shown once, stored only as a hash; a fast hash is enough because the secret is random, and a slow one would cost compute at {{peak_req_s}}. Scopes each key to a project, the calls it may make and the models it may use, with separate test keys. Keeps every live record in every gateway's memory, {{key_cache_bytes}}, so the check never leaves the server. Rejects asking the store every time, which puts a round trip before every first token and makes the store a single point of failure, and a plain expiry, which leaves a revoked top-tier key {{revoke_ttl_reqs}} more. Numbers every change and pushes it to every gateway within {{push_s}}; with every request counted as at least {{min_charge}}, a revoked key gets at most {{revoke_push_reqs}} more, and streams already open are cut. A heartbeat carries the latest change number, and a controller, not each gateway alone, takes out any gateway more than {{cache_ttl_s}} behind, but only while at least {{target_util}} of the gateways stay in; past that it stops and pages, so a stream outage is not an API outage, at the cost of revocations waiting on the laggards. Proves the push time with a test key revoked through each gateway every {{probe_every_s}}, so a clean month bounds misses below {{probe_miss_bound}}, not at zero. Watches each key against its own profile of networks, rate, models, hours and client software, and acts on three of five signals at once, which still holds about {{false_holds_day}} by mistake; holds a suspect key at its usual peak and tells the owner rather than revoking, and revokes on its own only when the secret is found in public. Says a top-tier key can spend up to {{leak_detect_cost}} in the {{detect_s}} the watch needs, since the thief picks the dearest mix, and the per-day limit caps a missed leak at {{leak_day_cost}}. Rotates with two live keys, an expiry on the old one and its last use shown. Under the push, says the controller sees that region's gateways behind while the rest are current; as long as the others are at least {{target_util}} of the fleet, it takes them out within {{cache_ttl_s}}, their new traffic goes to other regions' gateways, and the thief gets at most {{revoke_ttl_reqs}} in that window, not the whole stall's worth. If the region is too big to take out, it stays in, pages, and the revocation waits. Streams already open on those gateways finish, about {{stream_s}} each, since the gateway can't tell which keys changed. Legitimate customers there see reconnects and a farther gateway's latency, and nothing is refused that should have worked.
+    push: 'The change stream to one region''s gateways stalls for five minutes while the other regions stay current, and a key is revoked in that time. What does a thief calling through that region get, and what do that region''s other customers see?'
+    figures: [schema:keys, leak, revoke, diagram:watch]
+  - question: 'Limits are in tokens, but when a request arrives you don''t know how long its answer will be. What do you charge, when, and what does a client that always asks for the most do to itself?'
+    goodAnswer: >-
+      Keeps two windows: a bucket that fills at the per-minute rate and holds {{burst_s}} of it, {{bucket_depth}} for the top tier, so a burst can't spend a minute in a second, and a per-day counter as a budget. Checks and debits both in one call on the account's shard, counting every request as at least {{min_charge}} so tiny calls can't flood it. Rejects charging the prompt now and the answer later, since a full bucket starts over a thousand requests whose answers then overrun, and reserving an estimate with debt, which overshoots when behaviour changes. Reserves the prompt plus the request's most answer, {{reserve_tokens}} for a request asking {{max_tokens_ask}}, settles at the end, giving back {{refund_tokens}} for an average answer, and gives back the unmade part at once on cancel; reserve and settle are keyed by request id, so a replayed settle does nothing. Works out that over-asking doesn't cut the long-run rate, since every reservation comes back after the {{stream_s}} its answer runs and the refill funds the ones in flight, so an account asking the most settles at its quota of {{quota_rate}}. What it loses is room at once: at its quota it holds {{held_at_quota}} of unused reservation, {{held_buckets}} the size of its bucket, which the refill must build up, so a full bucket admits {{burst_max_reqs}} at once against {{burst_honest_reqs}} with a limit of {{honest_max_tokens}}, and from rest it reaches {{first_max_rate}} over the first answer, {{first_max_share}} of its quota, and {{minute_max_rate}} a minute in. Says it then lives at the bottom of its bucket, so any wobble is refused. Says no other account is affected, since the reservations sit in its own bucket, and that one top-tier account at its limit takes at most {{top_tier_share}} of the pool, sending only answers. Says {{surge_accounts}} surging at once at the average mix fill the pool's headroom, so the scheduler refuses free-tier work first, then accounts furthest above an equal share in weighted tokens, and an account inside its share last. Shows reserved and remaining on every response. Handles a lost settlement: the minute window refills, the day window is corrected from the meter. Under the push, works out the calls' rate from their number and the {{stream_s}} each lasts, and finds it far below {{quota_rate}}, so the refill funds them easily once they are running. Only the start hurts: a full bucket admits {{burst_max_reqs}} at once, and the rest wait a few seconds for refill, each refused with a time to retry. After that all of them fit, well inside the minute limit. Raises the fix itself: with a careful limit of {{honest_max_tokens}} a full bucket admits {{burst_honest_reqs}}, so all of them start at once. Nothing changes for anyone else either way.
+    push: 'An agent framework on a top-tier account keeps five hundred calls in flight at all times, each asking for the longest answer and getting about the average. What does it see over a minute?'
+    figures: [reserve, max-asker, diagram:limits]
+  - question: 'A stream can break, move between copies, or be retried. How do you bill every token exactly once, and how do you prove it?'
+    goodAnswer: >-
+      Makes the copy the meter of record and the gateway the cross-check, since a gateway can die with streams open and tokens made after a client leaves are never delivered. Gives each request an id, the same for every retry with one client key, and each placement an attempt number; a token is identified by request and index, and a moved stream carries on from the index last delivered. Copies write progress every {{progress_every}} and a final record per attempt, {{usage_records_day}} in all; the meter keeps one row per request and attempt and takes the highest index, so repeats and late records change nothing. Bills the prompt once, and each attempt from its first index up to the first index of the next, so a reread and anything a replaced attempt made past that point are our cost; the gateway cancels the old attempt when it starts a new one and forwards only the newest attempt's tokens, so a slow copy that comes back changes nothing, and a copy stops a stream whose gateway heartbeat has gone quiet. Fills in a lost copy from the gateway's delivered index. Bills what was made after a disconnect, at most {{cancel_tokens}} more than delivered, so dropping a stream gives nothing free, and shows both counts. Reattaches a retry to the running request, replays a finished one from the stream's buffer, and returns counts without a second answer after that. Keys the retry record and the buffer by account, serves a reattach only to the same account, frees buffers after a few minutes, and keeps counts, never text, in the log. Closes each day after late records land, joining every admitted request with its final row: a missing row is billed from the last progress record, an unadmitted row is never billed, and a closed day is corrected only by an adjustment. Rejects billing delivered tokens and adding up reports. Under the push, says redelivered and reordered records fold to the same rows, since the highest index can only rise and a progress record never lowers a final one; running the meter twice gives the same ledger. The lost copy's attempt takes its last index from the gateway's delivered record, written before the restart, and the next attempt carries on from it. Streams open on the restarted gateway lose their buffers, so their retries start fresh answers from the first index, and the account pays for the new answer only, since the old attempt is billable up to where the new one starts. The close then shows every admitted request with exactly one final billable row.
+    push: 'A broker failover redelivers an hour of usage records, some out of order. In that hour a copy was lost mid-stream, and later its gateway restarted with streams open. What does the hour''s bill look like after the meter has processed everything twice?'
+    figures: [attempts, schema:usage, bill]
+  - question: 'Some customers need capacity guaranteed whatever others do. What do you sell, how does it map to the fleet, what happens at its edges, and what must it cost?'
+    goodAnswer: >-
+      Sells units of {{unit_wtps}}, counted with an answer token at {{output_weight}} a prompt token, because requests vary too much and accelerators are too coarse. A copy serves {{copy_wtps}}, so it carries {{units_per_copy}}, and {{reserved_units_sold}} sold need {{res_copies}} with one spare in ten. Fills reserved copies closer to capacity than on-demand ones, since their demand can't pass units sold and spares cover a lost machine. Rejects dedicated copies per customer, which sell in whole copies with idle room and a spare each, and a priority class on demand, which is no guarantee when the pool is full. Keeps one reserved pool sized for every unit at once, a reserved bucket per customer, reserved work served first, and overflow sent on demand at on-demand price and limits if the customer allowed it. Lends idle room, about {{lent_wtps}} on average, to on-demand work, stops placing borrowed work the moment an owner returns, fills freed places first, a busy copy freeing one every {{copy_end_s}}, and stops the newest borrowed streams only if that isn't enough, resuming them as new attempts billed once. Charges reserved work its prompt plus the customer's own recent average answer, capped at the request's limit, and settles, since reserving the most would keep an over-asker from its own units and a miss lands only on that customer. Prices a unit from its cost, {{unit_cost_hour}}, against {{res_unit_price}}, the margin paying for copies bought ahead of sales, leftovers when units don't divide evenly, and the front door, and shows a typical customer's use would cost {{od_equiv_hour}} on demand, so reserving pays above {{breakeven_use}} use. Prices on demand at {{od_list_price}} against {{od_floor}} at the pool's real use, not {{full_floor}}. Says very long prompts cost more than linearly, so a unit states its longest prompt. Under the push, says borrowed placements on reserved copies stop at once, and with {{res_copies}} each freeing a place every {{copy_end_s}} the pool frees far more places a second than fifty units need, so the returning customer's first tokens come at the usual wait without stopping anyone. Borrowers' new work goes to the on-demand copies, which are near plan but sized without lent room, so it fits in their headroom or, at worst, gets overloaded answers with a time to retry. No borrowed stream already running needs to be stopped.
+    push: 'At the evening peak, a customer with fifty reserved units that has sat idle all day comes back at its full rate, and the on-demand pool is near its plan. Walk me through its first few seconds and what everyone else sees.'
+    figures: [spill, unit-price, diagram:tiers, schema:accounts]
+followUps:
+  - question: What breaks first as usage grows?
+    goodAnswer: >-
+      The key change stream if it fails everywhere, a leak that looks like normal use, the on-demand pool when many accounts surge at once, over-askers' quotas, the daily close when mismatches rise, and the reserved pool as units sold near its size. For each, says the signal and the response.
+  - question: 'A reserved customer has used all its units, and its on-demand limit is also reached. What does its next request get?'
+    goodAnswer: >-
+      A refusal, not a queue behind on-demand work. It names both windows and the earlier time to retry, which is usually the reserved bucket's, since that refills at the customer's units every second. It is never placed on borrowed room, and nothing else's admission changes. The dashboard shows the customer is above what it bought, so the fix is more units or a higher tier, not a retry loop.
+  - question: How would you make leaked keys matter less?
+    goodAnswer: >-
+      Short-lived keys minted by the customer's server for apps, so nothing worth stealing ships in a client; limits per key below the account's; narrow scopes by default; and owner spend caps under the per-day limit of {{tpd_limit}}.
+  - question: How would you bring the cost of a million tokens down?
+    goodAnswer: >-
+      A batch tier at a lower price that fills the on-demand pool's quiet hours, moving the real cost from {{od_floor}} toward {{full_floor}}; lending idle reserved room, about {{lent_wtps}}; and measuring dollars a million weighted tokens per tier every day.
+  - question: A reserved customer says it got less than it bought. How do you check?
+    goodAnswer: >-
+      Compare its reserved bucket's admissions and refusals per second with its units, the weighted tokens served to it, and any time lent room was taken back slowly. Refusals while it was under its units, or reserved work waiting behind borrowed streams, are our fault and credited.
+rubric:
+  - dimension: requirements
+    strong: Asks for prompt and answer lengths and the most a request may ask, what customers buy, how often keys leak and what customers fear, how exact billing must be, and what the serving side gives; says what is left out.
+    weak: Asks only for requests a second, or never asks about leaked keys, billing or reserved capacity.
+  - dimension: estimation
+    strong: Works out what a copy serves in weighted tokens, the on-demand and reserved copies, the cost at full use and at real use against the price, what over-asking does to a client's bursts and first minute, the revoked key's extra requests, and the unit's cost and break-even.
+    weak: Sizes by requests a second, prices at full use, or works out numbers it never uses.
+  - dimension: architecture
+    strong: A gateway that checks keys in memory and holds the stream, limit counters on the request path, a scheduler for reserved and on-demand work, usage written off the path by copies and gateway, a meter, a ledger, a daily close and a leak watch. Walks one request through every part.
+    weak: A gateway, a request limiter and a model, with billing from the gateway's counts and no place for revocations or reserved capacity.
+  - dimension: deepDive
+    strong: Pushes revocations with a backstop and holds before revoking, reserves the most answer and settles, folds usage by attempt and index with a daily close, and sells weighted units from one pool with spares and lending, each with numbers and its limits.
+    weak: Names rate limiting, revocation or exactly-once with no mechanism and no number, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as revocations delayed in a stream outage, over-askers' lost bursts, tokens billed after a disconnect, invoices waiting a day and lent room taken back, and names what breaks first.
+    weak: Presents choices as free, or claims exactly-once or instant revocation with no cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - token bucket
+  - idempotency key
+  - spillover
+  - highest index
+  - two live keys
+  - settle
+  - pushed revocation
+  - lend
+safeWords:
+  - for: token bucket
+    say: 'a limit that refills at a steady rate'
+  - for: idempotency key
+    say: 'an id the client sends so a retry is the same call'
+  - for: spillover
+    say: 'what happens to traffic beyond what was bought'
+  - for: highest index
+    say: 'the furthest point an answer reached'
+  - for: two live keys
+    say: 'replacing a key while the old one still works'
+  - for: settle
+    say: 'giving back what the answer did not use'
+  - for: pushed revocation
+    say: 'every gateway told as soon as a key changes'
+  - for: lend
+    say: 'letting others use room the owner leaves idle'
+interviewerNotes: >-
+  Most candidates draw a gateway, a rate limiter in requests and a model, and bill what the gateway counts. The round is about the front door's promises in tokens. Ask what a limit counts and listen for tokens, then ask what is charged when the answer's length is unknown; a strong candidate reserves the worst case and can work out what over-asking costs the client itself. Ask how fast a revoked key stops working, through how many gateways, and what happens to open streams. Put a broken, moved and retried stream on the board and ask what is billed; listen for identifiers per request and attempt and a fold that makes repeats harmless, and for a daily check against an independent count. Leave time for reserved capacity: what is sold, how many copies it takes, what happens to excess and idle room, and a price from what a copy costs at the use it really gets. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    The front door makes promises to strangers who pay by the token, and each promise needs a number and a mechanism. A key is checked in memory and revoked by a push that reaches every gateway in seconds, and a key used in a new way is held, not revoked, until its owner says. A limit can't know the answer's length, so it reserves the worst case and gives the rest back, which makes over-asking cost only the over-asker. A token is identified by its request and its place in the answer, so however a stream breaks or moves, folding records by that place bills it once, and a daily check against what was admitted proves it. And guaranteed capacity is sold in weighted tokens a second from one pool with spares, lending what customers leave idle, priced from what a copy really costs at the use it gets.
+  prerequisites:
+    - What an API key is and why a stored password is hashed
+    - That a model makes its answer one token at a time and its length is unknown until it ends
+    - What a rate limiter does
+    - Why a message queue can deliver a record twice
+  analogies:
+    - A hotel that books each guest the largest room they might need, then gives back the rooms they leave empty at checkout. A guest who always books the presidential suite can't book many rooms at once, since each booking ties up a suite until checkout, and nobody else's booking changes.
+    - A parking garage with a reserved floor. Holders always get a space; when they are away, the floor is lent to the public by the hour, and the first car to leave makes room for a returning holder.
+  lesson:
+    - ask: 'One developer''s app sends a prompt with its key. What does each part do with it, and what do you need to know before going further?'
+      goal: >-
+        Follows the call from the app through the gateway to a copy of the model and the answer streaming back, and asks for prompt and answer lengths, the most a request may ask, what customers buy, how often keys leak and how exact billing must be.
+      figures: [diagram:start]
+    - ask: 'What does one copy of the model sell, and what must a million tokens cost?'
+      goal: >-
+        Says an answer token weighs {{output_weight}} a prompt token, works out {{copy_wtps}} a copy and {{od_copies}} on demand, and prices from {{od_floor}} at real use rather than {{full_floor}} at full use, since the pool is sized for the peak and sits partly idle.
+      figures: [diagram:start, price-floor]
+    - ask: 'The gateway must know every key without asking anyone. What does the platform keep about a key?'
+      goal: >-
+        Keeps a visible id and only a hash of the secret, with the account, what it may call, its status, an expiry for a key being replaced and its last use, and has every gateway hold every key's record in memory so the check never leaves it.
+      figures: [diagram:keys]
+    - ask: 'A key is suddenly used in a new way at night. What do you do, and why not revoke it?'
+      goal: >-
+        Scores a key against its own past and acts only when several signals agree, holds it at its usual peak and tells the owner, revokes alone only for a secret found in public, and bounds a missed leak by the per-day limit at {{leak_day_cost}}.
+      figures: [diagram:watch, leak]
+    - ask: 'The owner presses revoke. How does every gateway find out, and how many more requests does a thief get?'
+      goal: >-
+        Rejects a plain expiry with {{revoke_ttl_reqs}} more, has the key store number every change and tell every gateway so a revoked key gets at most {{revoke_push_reqs}}, cuts open streams, and says a controller, not each gateway, takes lagging gateways out, and only while at least {{target_util}} of them stay in, paging past that.
+      figures: [diagram:changes, revoke, rotate]
+    - ask: 'A request arrives asking for the longest answer. What do you charge against its limits, and when?'
+      goal: >-
+        Reserves {{reserve_tokens}} on the minute and day windows in one step at admission, so an account can never pass its limit, then at the end keeps {{seq_tokens}} and gives back {{refund_tokens}}, and gives back the unmade part at once on a cancel.
+      figures: [diagram:limits, reserve]
+    - ask: 'A client asks for the longest answer every time. What does that do to its own quota, and to anyone else?'
+      goal: >-
+        Works out that it still reaches its quota, but from rest reaches {{first_max_rate}} over the first answer, {{first_max_share}} of its quota, and that a full bucket admits {{burst_max_reqs}} at once against {{burst_honest_reqs}}; says nobody else is affected, because the held tokens sit in that account's own window.
+      figures: [diagram:limits, max-asker]
+    - ask: 'A stream moves copies, then its client drops. What does the account pay for, and who counted it?'
+      goal: >-
+        Counts on the copy per request and attempt, folds records by the furthest point reached so a repeat or a late record changes nothing, bills the prompt once and each answer token once, takes a lost copy's last token from the gateway, and bills {{cancel_tokens}} made after the drop.
+      figures: [diagram:metering, attempts, resume]
+    - ask: 'How do you know a day''s bill is right before it reaches an invoice?'
+      goal: >-
+        Waits for late records, joins every admitted request with its final row, bills a missing row from its last progress, never bills a row nobody admitted, and corrects a closed day only by an adjustment.
+      figures: [diagram:close, bill]
+    - ask: 'A customer wants capacity guaranteed whatever others do. What do you sell, and how many copies does it take?'
+      goal: >-
+        Sells units of {{unit_wtps}}, {{units_per_copy}} a copy, holds {{res_copies}} for {{reserved_units_sold}} with spares, sends work beyond what was bought on demand at its limits, and lets others use idle room, taken back first by stopping new placements and then the newest borrowed streams.
+      figures: [diagram:tiers, schema:accounts, spill, take-back]
+    - ask: 'What must a reserved unit cost, and who should buy one?'
+      goal: >-
+        Works out a cost of {{unit_cost_hour}} against a price of {{res_unit_price}} and {{od_equiv_hour}} for a typical use on demand, and says reserving pays above {{breakeven_use}} use.
+      figures: [diagram:tiers, unit-price]
+    - ask: 'Walk one streamed request from the key check to its last token, through every part.'
+      goal: >-
+        Walks the key check in memory, the reservation, admission by tier, tokens with request, attempt and place in the answer, the unused tokens given back and the usage written off the path.
+      figures: [diagram:start, serve]
+    - ask: 'What breaks first as usage grows, and what would you watch?'
+      goal: >-
+        Names a stall in the stream of key changes, an invisible leak, a pool-wide surge, over-askers, the daily close and the reserved pool, with a signal for each, and measures dollars a million weighted tokens per tier.
+      figures: [diagram:changes]
+  practiceVariants:
+    - change: The API adds a batch endpoint whose jobs may take a day.
+      teaches: How limits, reservations and billing change when work has no stream and can wait, and how it fills the pool's quiet hours.
+    - change: Customers may bring their own fine-tuned copy of the model.
+      teaches: How reserved units map to copies that only one customer can use, and why spares and lending stop working there.
+    - change: Keys must work from browsers and phones directly.
+      teaches: Why short-lived scoped keys minted by a server replace long-lived ones in clients.

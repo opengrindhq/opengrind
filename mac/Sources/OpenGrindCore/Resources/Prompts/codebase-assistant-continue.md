@@ -1,0 +1,1 @@
+Your last reply stopped before it was finished, and what you wrote so far is shown above. Carry on from the exact character where it stopped: finish a word or line that was cut, and if you were inside a code block carry on inside it without opening a new one. Don't repeat anything already written, don't start over and don't say you are continuing.

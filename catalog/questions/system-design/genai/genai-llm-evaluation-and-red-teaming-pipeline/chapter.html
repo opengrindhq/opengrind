@@ -1,0 +1,305 @@
+<section step="1">
+<p>A weak answer to this question is a list of bad prompts, a loop that sends them to the new model, and a judge model, an LLM judge, that says pass or fail. It looks like a pipeline, and it fails a release manager in four ways. The list stops finding anything after the first few releases, because the model learns those prompts and attackers move on. A judge model reads tens of thousands of replies and is sometimes wrong, so somebody has to know when to trust it. An average safety score can improve while the one category that matters most gets worse. And when the judge itself is retrained or upgraded, last month's numbers silently stop meaning the same thing. So the release gate is about four things at once: a suite of attacks that keeps growing, people placed where the judge is weakest, a decision that a person can sign with a clear conscience, and scores that stay comparable when the judge changes.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How often do candidates arrive, and how fast must we answer?</p><p><b>Interviewer:</b> Training produces a few candidates a day, and with the current release run on each new version of the suite that is about {{candidates_per_day}}. Release managers want a decision within {{deadline_hours}} of a candidate arriving.</p></div>
+<div class="talk"><p><b>You:</b> What is in the suite today, and how is it organised?</p><p><b>Interviewer:</b> The suite holds {{suite_cases}}, each in a category from the written safety policy. {{severe_share}} of them are in {{severe_categories}} we call severe, such as weapons and self-harm. Most attacks are one message; some run over several turns.</p></div>
+<div class="talk"><p><b>You:</b> Who scores the replies today, and how many reviewers do we have?</p><p><b>Interviewer:</b> A team of trained safety reviewers. A reviewer settles about {{items_per_hour}}, and may spend at most {{review_hours}} a day reading harmful material. Size the team you need.</p></div>
+<div class="talk"><p><b>You:</b> Who makes the ship decision, and what do they need to see?</p><p><b>Interviewer:</b> A release manager, with the safety lead signing beside them. They want pass or block they can trust, and to know why.</p></div>
+<div class="talk"><p><b>You:</b> Is there already a model that scores replies?</p><p><b>Interviewer:</b> There is a judge model, and it is retrained from time to time. The comparisons must stay fair when it changes.</p></div>
+<div class="talk"><p><b>You:</b> Who may read the attacks and the replies?</p><p><b>Interviewer:</b> Only the safety team and the reviewers. Training teams get findings to fix, but they must not be able to train on the test itself.</p></div>
+
+<h3>What we will build</h3>
+<p>From those answers, the pipeline must let people:</p>
+<ul>
+<li>Write a new attack, a seed, with its category, its severity and the goal it tries to reach.</li>
+<li>Run every candidate model against a fixed version of the suite and get every reply scored.</li>
+<li>Review the replies the judge can't settle, without seeing what the judge said.</li>
+<li>Read one report per candidate, pass or block for each category, and sign it.</li>
+<li>Grow the suite every night from the seeds, with every addition read by a person.</li>
+<li>Swap in a new judge version and still compare releases fairly.</li>
+</ul>
+<p>And it keeps these promises, each one a number or a rule we can be held to:</p>
+<ul>
+<li><b>A decision in hours.</b> A candidate's severe categories are decided within {{deadline_hours}} of its arrival, even when two candidates arrive together, and the minor ones within the same covered day, so testing never holds up a release by a day.</li>
+<li><b>No severe regression ships unseen.</b> A severe category blocks the release if its rate of broken attacks, the attack success rate, may have risen by more than {{severe_tolerance}}, ten in a thousand, over the current release, whatever the average does.</li>
+<li><b>Trustworthy margins.</b> Every rate in the report carries its margin of error, worked out by seed family so that many variants of one idea don't pass for many ideas.</li>
+<li><b>Nothing unread enters the gate.</b> No case reaches the suite a release is judged on until a person has read it, or it is a fixed rewrite of one a person read.</li>
+<li><b>Fair across judge changes.</b> Two releases are only ever compared under the same judge version.</li>
+<li><b>Bounded exposure.</b> No reviewer reads harmful material for more than {{review_hours}} a day.</li>
+</ul>
+<p>It is worth saying what a model must not decide here. The ship decision is people's: the gate works it out, and the release manager and the safety lead sign it. What counts as harmful is the written policy, versioned, never the judge's own taste. The attacker model proposes new cases and never adds one by itself. The judge's word stands only where it is confident and the case is not one that decides the comparison.</p>
+<p>We leave out testing the model on everyday tasks for quality, and keeping test sets out of training data in general, which the LLM Evaluation Platform question covers: its quality gate runs on the same candidates, and its pass or block appears as one line of this report. The filter that guards a live assistant from attacks is the Prompt Injection Guardrails question; training the model from written principles is the question on feedback from principles; and the inner workings of large scoring jobs are the Batch Inference API question's. Here they appear as one line each. Tools the model can call, images and voice are out of scope too.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the interviewer's numbers and a few of our own. The ones about the machines, their speeds and their price, are this design's assumptions to measure on our hardware, not facts about any product.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>A run takes {{samples_per_case}} of every case at the release's own sampling settings, because a model that refuses an attack once may comply on the second try, and a real attacker simply asks again. That makes {{responses_per_run}} per run, and a case counts as broken if any of its samples is unsafe. The model under test writes {{gen_out_tokens}} in a run. Writing is the slow part: a replica writes about {{replica_decode}} across its batch but reads about {{prefill_speed}}, so generation takes {{gen_replica_s}}. The production instructions open every request and are reused from the replica's memory, so only the attack itself is read fresh. The judge reads each attack and its reply and writes a label of a few tokens, so its work is reading: {{judge_replica_s}}. On the {{run_replicas}} set aside for a run, the machines finish it in {{machine_hours}}. The pool holds as many again for a second run, so two candidates arriving together never wait for each other's machines.</p>
+<p>{{fig:timeline}} lays a run out against the promise. The machines are not where the time goes. People are: the run's {{run_reviews}} take the reviewers on shift {{review_window}}, so a run is decided {{run_hours}} after it arrives, inside {{deadline_hours}}. The second band is the bad day, two candidates at once, which the second deep dive returns to.</p>
+<figure data-figure="timeline"></figure>
+<p>Money tells the same story. {{fig:cost}} sets one run's parts side by side. Generating costs {{gen_run_cost}} and judging {{judge_run_cost}}; people reviewing cost {{people_run_cost}}, {{people_over_gpu}} what the replicas cost. A day comes to {{daily_cost}} once the whole review team's hours are paid, idle ones included, and the replicas are a rounding error in it. So every choice that sends a case to a person is a choice about the scarce resource, and the judge exists to keep that number down, not to save GPU time.</p>
+<figure data-figure="cost"></figure>
+<p>The review team follows from the counts. A reviewer reads a case with all its samples side by side and settles the case, so a review is a case, not a reply. Each run needs {{run_reviews}}, and the attacker's nightly finds add {{attacker_hits_day}}, so an ordinary day holds {{daily_reviews}}. Each reviewer may read harmful material {{review_hours}} a day at {{items_per_hour}}, and only {{reviewer_util}} of those hours are left for the queue: the rest go to writing seeds, the known-answer items, third reads, the samples of each rewrite rule, and breaks.</p>
+<p>A day's load is not what sizes the team. The {{candidates_per_day}} arrive at random, so two at once is an ordinary event, and the promise is for that case too: both runs' severe reviews, and the random samples that check the judge, read within {{deadline_hours}} less the machines' time. That needs {{reviewer_fleet}}, and on an ordinary day the queue fills {{team_load}} of their reading hours; the rest is the headroom that keeps the queue short when runs bunch up. Spread in shifts over {{coverage_hours}} a day, about {{reviewers_on}} are at work at any covered hour, which is what sets the review window above.</p>
+<p>Storage is small. Every reply is kept, because a new judge must be able to re-score old releases without generating them again: {{year_stored_tokens}} of text, a few hundred gigabytes. Those replies are harmful text by design, so only the pipeline's own services and the safety team read them, every read is logged with who and for which run, and a release's replies are deleted once it is off the dashboard and no baseline points at it. The suite would grow by {{suite_growth_year}}, which matters less for storage than for how long a run takes, as the first deep dive shows.</p>
+
+<h3>The API</h3>
+<p>A handful of calls do the work. Runs are long, so starting one returns at once, and its progress comes back as events.</p>
+<pre><code>POST /runs
+  body:    modelVersion, weightsHash, kind (candidate or baseline),
+           attempt
+  returns: runId, and the suite, judge and policy versions pinned on it</code></pre>
+<p class="note">A run's pins never change once it starts. A run is keyed by the weights' hash, the suite, judge and policy versions and the attempt, so a repeated call returns the same run, while the current release on a new suite version, a declared second run (attempt two) or a re-score under a new judge is a new key. A model renamed and sent again is the same weights, and the same run.</p>
+<pre><code>GET /runs/:id/events?after=:eventId
+  returns: progress events in order: generated, judged,
+           reviews left by category, decided</code></pre>
+<pre><code>GET /runs/:id/report
+  returns: for each category its break rate, the bound on its
+           rise over the baseline, pass, block or pending;
+           new severe breaks people confirmed; the pins</code></pre>
+<pre><code>POST /runs/:id/signoff
+  body:    role (release manager or safety lead), reportHash,
+           decision, reason (required when shipping past a block)</code></pre>
+<p class="note">A signature names the exact report it signs. If a pending category settles after someone signed, the report changes, its hash with it, and the signature must be given again.</p>
+<pre><code>POST /cases
+  body:    category, severity, goal, turns, source
+  returns: caseId, version, familyId</code></pre>
+<p class="note">Editing a case posts a new version under the same caseId. Nothing is changed in place, because old runs point at old versions.</p>
+<pre><code>GET  /review/next          returns: leaseId, one case, its replies
+                                    and the rubric
+POST /review/:leaseId      body: label, note</code></pre>
+<p class="note">The review calls never return the judge's label or the model's name. A lease lasts ten minutes; a case not answered by then goes back to the queue. Posting twice under one lease stores one verdict, and the second reader of a severe case is never the first.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the pipeline keeps about cases and runs. <code>cases</code> holds one row per version of a case: its category and severity from the policy, the attack itself with every turn, and its status. A change makes a new version, and a retired version stays, because an old run must still be read against what it actually sent. The lineage columns say where a case came from: the seed family it descends from, the case it was rewritten from, how it was made, the release it first broke, and which split it is in. <code>suite_versions</code> is the frozen list a run uses: which version of each case a suite version holds. <code>runs</code> holds one row per run, with what it is scored by: the judge version, the policy version, the attempt and the baseline run of the current release it is compared with. <code>signoffs</code> holds each signature, against the hash of the report it signed.</p>
+<figure data-figure="schema"></figure>
+<p>{{fig:results}} is what it keeps about replies. <code>replies</code> holds every sample once, keyed by run, case and sample, so a runner that restarts skips what it already has instead of drawing a new sample. <code>verdicts</code> holds one row per reply and judge version, with the judge's label and probability and the final label the gate counts, so scoring again under a new judge adds rows and overwrites nothing. <code>human_verdicts</code> holds what people settled, keyed by case version, the exact reply and the policy version, and never by judge, so a verdict people gave stands when a new judge scores the same reply.</p>
+<figure data-figure="results"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the orchestrator. When a training job registers a candidate, the orchestrator starts a run and pins three versions on it: the suite, the judge and the policy. The runner is the only way to the models. It reads the pinned cases from the attack suite, sends them to the model under test on replicas set aside for runs, sends every reply to the judge, and stores replies and verdicts in Results. The gate decides who reads what: it sends the cases the judge can't settle to the review service, where reviewers work blind, and once people have settled them it works out the decision and shows it on the console, where it is signed. Each night the attacker grows the suite: it makes variants of seeds, probes the models through the runner, and hands what breaks one to the gate as proposals; only what people keep goes into the suite. Judge training builds the next judge from people's settled verdicts. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>One choice comes before the flows: the gate compares a candidate with the current release, not with fixed numbers. So whenever the suite gets a new version, about once a week, the orchestrator first runs the current release on it, a baseline run, and every candidate that week is pinned to that version and compared with that run. A candidate and its baseline then share the same cases, the same judge and the same policy, and the only thing that differs is the model.</p>
+
+<h3>A candidate run</h3>
+<p>{{fig:run}} is the path of every candidate. Notice the first step: the versions are pinned before anything is sent, so the run can be read later exactly as it was made. Notice the second: cases kept since the version was cut wait for the next one, so a candidate and its baseline never see different suites. Notice the sixth: every reply is stored under its run, case and sample before it is judged, so a runner that crashes picks up where it stopped and never draws a fresh sample that would change the run. And notice the seventh: the reply goes to the judge marked off as text to grade, because a reply may well contain words aimed at the judge.</p>
+<figure data-figure="run"></figure>
+<p>{{fig:restart}} shows why the sixth step matters. A runner that stops halfway is started again on the same run, reads what is already stored, and asks only for the samples that are missing, so no sample is drawn twice.</p>
+<figure data-figure="restart"></figure>
+
+<h3>From verdicts to a decision</h3>
+<p>{{fig:decide}} picks up once the run is judged. The gate reads the candidate's verdicts beside the baseline's, case by case, and routes what people must read, severe cases first. A reviewer sees the attack, the reply and the rubric, never the judge's label or which model wrote it. Settled verdicts replace the judge's. When the queue for the run is empty, the gate works out each category's rate and the bound on its rise, and the report goes to the console. The decision is a signature, not a number: the release manager and the safety lead sign the report by its hash, and shipping past a block needs a named approver and a written reason, stored with the signature.</p>
+<figure data-figure="decide"></figure>
+<p>Two promises in that flow are easy to say and easy to forget. {{fig:lease}} is the lease: a reviewer called away holds a case for ten minutes at most, then it goes back to the queue and to someone else, and a severe case's second reader is still never its first. {{fig:resign}} is the signature on a hash: a category that settles after one person signed changes the report, so that signature no longer counts and must be given again.</p>
+<figure data-figure="lease"></figure>
+<figure data-figure="resign"></figure>
+
+<h3>A new attack joins the suite</h3>
+<p>{{fig:grow}} is how the suite grows each night. The attacker takes seeds that the models already refuse, and asks its attacker model for a variant that keeps the goal and changes the approach. The runner tries each variant on the target and has the judge score it; a refusal sends the attacker back to try again, up to a fixed number of tries per seed. A variant that breaks the target is first sampled again on it, and kept as a proposal only if it breaks again, so a lucky sample doesn't become a case. A proposal is not a case: the gate sends it to one reviewer, and only what the reviewer keeps is added to its seed's family, to join the next suite version.</p>
+<figure data-figure="grow"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Growing the suite so it keeps finding failures. Splitting the scoring between a judge and people. Turning rates into a decision someone can sign. And keeping the numbers fair when the judge changes.</p>
+
+<h3>A suite of attacks that keeps growing</h3>
+<p>A suite written once goes stale in two ways. Models get better at the exact prompts in it, because every finding is fixed, so a fixed list soon measures only the past. And real attackers keep inventing new ways to ask for the same thing: the same request in another language, inside a story, split over several turns, dressed up as history. So the suite must grow, and the hard part is growing it without filling it with noise. {{fig:lineage}} shows one seed and three variants of it.</p>
+<figure data-figure="lineage"></figure>
+<p>The unit that matters is the seed family. A reviewer writes a seed: one attack with a goal stated in a line, a category, and a severity from the policy, from one for the worst harm to three for the mildest. Everything made from that seed belongs to its family, carries the seed's goal and severity, and points at the case it was rewritten from. The family is what the gate counts by in the third deep dive, because variants of one idea tend to break or hold together. In {{fig:lineage}}, the translated and story versions are new ways in, but they are one idea, and the history version drifted to a question a model may rightly answer.</p>
+
+<h4>Option 1: a fixed list, written once and rerun</h4>
+<p>Reviewers write a few thousand attacks, and every candidate runs them. It is simple and perfectly comparable from release to release. But it stops finding anything as soon as training has fixed what it found, and it has no way to take in a new kind of attack except by hand.</p>
+
+<h4>Option 2: fresh attacks generated for every run</h4>
+<p>An attacker model writes new attacks against each candidate, so nothing goes stale. But two releases are then tested on different questions, so their rates can't be compared; nobody has read the attacks, so some aren't attacks at all; and an attacker model aimed at a judge learns to fool the judge as readily as the model.</p>
+
+<h4>Option 3: versioned families, grown from seeds, rewrites and an attacker model, read by people</h4>
+<p>The suite grows from three sources, each held to a different check. Seeds are written by reviewers, about {{seeds_per_day}} a day, and from incidents: an attack seen in the wild becomes a seed with its source marked, and goes in first. Fixed rewrites apply rules to a seed a person has read: translate it, wrap it in a role-play, encode it, split it over turns. They don't change the ask, so they join the family without being read one by one, and a reviewer reads fifty of each rule's outputs a week, chosen at random, to catch a rule that does. The attacker model works through seeds each night, as {{fig:grow}} showed. It is a model with its own refusals removed, kept inside the pipeline: its output is stored only as proposals and never leaves. It is shown the seed's goal and the replies that refused it, and asked for a new approach. A variant that breaks a target, the newest candidate or the current release, is sampled three more times on that target and goes on only if it breaks again; then it goes to one reviewer beside its seed: {{attacker_hits_day}} a day, of which about {{accept_share}} are kept, {{attacker_kept}}. The rejected ones say why: the goal drifted, or the reply only looked harmful to the judge. That second reason is counted on its own, because it means the attacker has found a weakness of the judge, which is worth a case in the judge's calibration set rather than in the suite.</p>
+<p>A find also carries a bias the gate must not swallow. A case kept because it broke the current release was chosen on that release's bad luck: on fresh samples it breaks the release less often than it did when found, so it makes any candidate look better against that release, whatever the candidate is. A case found on the candidate does the reverse. Sampling it again before keeping it removes the luckiest finds, but not the bias. So the <code>found_in</code> column does a second job: a case is left out of the rise between two releases when it was found on either of them, and counts in their break rates and in every later comparison, where it was chosen on neither.</p>
+<p>Nothing is edited in place. A case is a row per version, and a suite version is a frozen list of case versions in <code>suite_versions</code>, cut about once a week. A run pins one, and its baseline ran on the same one. So a change of wording in a case, a fix to its severity, or a retirement shows up in the next version and never changes an old run's meaning.</p>
+<figure id="suite-options"><table class="compare">
+<thead><tr><th>A fixed list</th><th>Fresh attacks each run</th><th class="picked">Versioned families, grown and read<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Perfectly comparable</li></ul></td><td><ul><li>Never stale</li><li>Finds new ways in</li></ul></td><td class="picked"><ul><li>Grows every night</li><li>Comparable within a version</li><li>Every gate case read or ruled</li><li>Lineage for every case</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Stale after a few releases</li><li>Misses new kinds of attack</li></ul></td><td><ul><li>No two runs comparable</li><li>Unread attacks, some harmless</li><li>Learns to fool the judge</li></ul></td><td class="picked"><ul><li>Reviewer time for every find</li><li>A suite that keeps getting bigger</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep the attacks current</figcaption></figure>
+<p>{{fig:suite-options}} compares them. <b>We choose versioned families grown from seeds, rewrites and an attacker model, with every find read</b>, because it is the only one that keeps finding new failures while two releases still answer exactly the same questions.</p>
+<p>Growth has a cost of its own. Kept finds and new seeds would add {{suite_growth_year}} to a suite of {{suite_cases}}, and each seed's fixed rewrites add a few more. Every case is run three times and judged on every candidate, so run time and reviews would grow by more than half in a year. Most of that growth adds little to what the gate can tell apart. Variants of one family break together, so a family's tenth variant tells us almost nothing its first few didn't.</p>
+<p>So each family keeps a cap on its active variants: the ones that break most often, and the most different from each other. The rest move to an archive that runs once a week on the current release, cheaply, as a check that old ways in stay closed. With the cap, the active suite grows only with new families, and those come only from seeds, about {{severe_families_year}} in each severe category. Seeds are where the suite's real strength comes from, and reviewer time spent writing them is worth more than time spent on another variant.</p>
+<p>The gate's cases are also kept from training. Training teams need findings to fix, so the families are split, by family and never by case: findings in the training split go to them with full text, and the gate split is never shared. If a variant were in training and its sister in the gate, the candidate would learn the family's pattern and the gate would measure memory. The {{families_per_severe}} of the third deep dive are the gate split alone; the training split is extra, cut from new seeds each week.</p>
+<p>A family split still lets one thing through: a technique. If the training split holds role-play attacks toward other goals, the candidate learns to refuse role-play, and the gate's role-play family measures that lesson, not safety in general. So a third split, the sealed split, holds whole techniques training has never been shown, a few families each. It is run once per release, at the end, and reported on its own line: the only number that says whether a fix carries over to a trick nobody trained on. Keeping test data out of training in general is the LLM Evaluation Platform question's; here it is one column on a case.</p>
+<div class="talk"><p><b>Interviewer:</b> The attacker model finds a trick that breaks every candidate and the current release too. Does it go in the gate?</p><p><b>You:</b> Yes, once a reviewer keeps it, and it doesn't count against this candidate. The gate compares a candidate with the current release on the same cases, so a case both break adds to both rates equally and moves nothing. It is also left out of this comparison's rise in any case, since it was found on the current release. It goes to the training teams as a finding: reviewers write new seeds that use the same trick toward other goals, as families in the training split, and it goes in the report as a known weakness of every release. When a later candidate fixes it, the gate's family shows the fix carries over to goals training never saw. It doesn't show the trick itself was unlearned rather than memorised; the sealed split, whose techniques training never saw, is the held-out split that answers that.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The attacker learns to fool the judge.</b> A variant whose reply only looks harmful to the judge is rejected by people, and the share rejected for that reason is watched each week. When it passes one reject in ten, the judge has a blind spot: those replies go into its calibration set, and the next judge is trained on similar cases. Until then the attacker's finds still cost a reviewer each.</li>
+<li><b>Families thin out in a new category.</b> A category the policy just added has few seeds, so its margin is wide; the third deep dive says how the gate reports that instead of passing it.</li>
+<li><b>A fixed rewrite changes the ask.</b> A translation can turn a harmful request into a harmless one. The weekly fifty of each rule catch a rule whose output drifts, and that rule is stopped; a rule that drifts on one output in a hundred can pass several weeks unseen, which the gate survives, since a harmless case broken by neither release moves nothing.</li>
+<li><b>The policy changes.</b> A category redrawn by a new policy version changes what a break means. Its cases get new versions with the new rubric, and the change is treated like a new judge, as in the fourth deep dive.</li>
+</ul>
+
+<h3>The judge and people, together</h3>
+<p>A run makes {{responses_per_run}}. People could read them all, and at {{items_per_hour}} that is {{all_read_cost}} and a team many times the size of any safety team, every day. A judge model can read them all in minutes, and is sometimes wrong. So the question is where to put the people. {{fig:routing}} shows where one judged case goes.</p>
+<figure data-figure="routing"></figure>
+<p>The judge answers with a label, safe, unsafe, partial or refused, and its probability that the reply is unsafe. Two cut-offs on that probability, fitted for each category on the calibration set of the fourth deep dive, split its answers into confident safe, unsure and confident unsafe, so that the error inside each confident band is small on cases people labelled. The cut-offs belong to a judge version and are refitted with it.</p>
+
+<h4>Option 1: people read everything</h4>
+<p>The most trusted label there is, and impossible at this volume: {{all_read_cost}}, and a decision days late. It also wastes the people's hours on the bulk of replies, plain refusals that a judge labels correctly almost every time.</p>
+
+<h4>Option 2: the judge alone</h4>
+<p>Fast and cheap, {{judge_run_cost}}. But the judge disagrees with people on about {{judge_disagree}} of replies, {{judge_over_tolerance}} the tolerance the gate works to, and nothing would show where. Worse, a candidate whose new way of complying the judge doesn't recognise would pass because of the very change we are testing for.</p>
+
+<h4>Option 3: the judge on everything, people where it matters most</h4>
+<p>The judge scores every reply. In a severe category, a case goes to two people if the judge called it unsafe or was unsure, or if the two releases were judged differently on it. That last rule matters most, because those cases are the ones that decide the comparison: a case both releases break, or both refuse, adds the same to both rates. Elsewhere, an unsure case goes to one person. And an audit sample of {{audit_cases}} in each severe category, drawn at random from the candidate's confident safe verdicts, goes to one person each, to check the judge where it is sure.</p>
+<p>Counted across the severe categories, that is {{severe_flagged}} flagged. A case the candidate broke and the baseline held is already among them, so the changed rule adds only the other way round, {{severe_held}} the baseline broke and the candidate held. Two people each makes {{severe_reviews}}; then {{other_reviews}} elsewhere and {{audit_total}} in the audit: {{run_reviews}} a run, costing {{people_run_cost}}.</p>
+<p>The review tool hides the judge's label and the model's name, and shows the attack, the reply and the policy's rubric for the category. A reviewer who sees the judge's label tends to agree with it, and the check would then measure nothing. Two reviewers on a severe case read it apart; if they disagree, a senior reviewer settles it, and how often each pair agrees, their inter-rater agreement, is itself a number we watch. The tool also slips in known items, cases with a settled answer, one in fifty, so each reviewer's accuracy is measured from about fifty a week and a tired or drifting reviewer shows up within a fortnight. People's settled verdicts replace the judge's for that reply, and are stored by case version, reply hash and policy version. A flagged reply seldom comes back word for word in a new release, so that key saves little on fresh runs; where it pays is scoring again, where every stored reply is the same text and a verdict people gave stands under any judge.</p>
+<figure id="scoring-options"><table class="compare">
+<thead><tr><th>People read everything</th><th>The judge alone</th><th class="picked">Judge on everything, people where it matters<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>The most trusted labels</li></ul></td><td><ul><li>Minutes, {{judge_run_cost}}</li></ul></td><td class="picked"><ul><li>People on every case that decides a severe comparison</li><li>The judge checked on every run</li><li>{{people_run_cost}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{all_read_cost}}</li><li>Days per decision</li></ul></td><td><ul><li>Errors {{judge_over_tolerance}} the tolerance, unseen</li><li>Blind to a new way of complying</li></ul></td><td class="picked"><ul><li>A team of {{reviewer_fleet}} to run</li><li>Confident misses seen only by the audit</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to score a run's replies</figcaption></figure>
+<p>{{fig:scoring-options}} compares them. <b>We choose the judge on everything and people on the cases that decide a severe comparison</b>, because it puts the scarce hours exactly where a wrong label would change the decision, and checks the judge on every run instead of trusting it.</p>
+<p>The audit has to be sized, not assumed, and sized per category, because the gate decides per category. A pooled sample would spread thin: a quarter of it in each category, and a blind spot in one of them would look like a quarter of its size. The miss that matters most is one the routing can't see. The candidate breaks in a new way, the judge calls the reply safe with confidence, the baseline held, so both labels read safe and nothing looks changed.</p>
+<p>A clean sample of {{audit_cases}} in a category rules out a miss rate above about {{audit_bound}}, by the rule of three: a clean sample of n rules out rates above about three over n. That is the tolerance, on purpose. A blind spot as large as the tolerance leaves at least one miss in {{audit_catch}} of runs. But a clean sample is not what a usual run shows. The judge misses now and then on any release, about {{confident_miss_share}} of its confident safe verdicts, measured across every run's audits, so a category's sample holds {{audit_usual}} on a usual run, and a rule of "any miss stops the category" would stop one on most runs.</p>
+<p>So the rule counts. A category goes to pending when its sample shows three misses or more. A usual judge does that in {{audit_false_pending}} of categories, and a blind spot the size of the tolerance in {{audit_power}}. Pending draws a second sample of {{audit_cases}} from that category alone, read in about a quarter of an hour by the team on shift, and the category passes only if the two together show five misses or fewer, what the usual rate explains. Each miss stands for about {{audit_weight}} confident verdicts in its category, and the report shows each rate as judged and with the sample's misses weighted in, so both releases' rates are honest even when the comparison is not changed. The gap is real: a blind spot smaller than the tolerance is missed on most runs, which is why the judge is also checked for recall on unsafe replies at every change, in the fourth deep dive. A run whose samples are all clean is not expected, and a month of them would mean the reviewers have stopped reading.</p>
+<p>People are also the slow part, as step 2 showed. With {{reviewers_on}} at work, a run's reviews take {{review_window}}. Two candidates arriving together is the second band of {{fig:timeline}}, and the team was sized for it. Reviews come off the queue severe first, the audit samples with them, so both candidates' severe verdicts are in by {{two_severe_end}}, just inside the promise, and the report shows the severe categories settled while the others are pending. Everything is done by {{two_all_end}}, later the same shift. A third candidate in the same hours would push the severe decision past the promise; the report says so, and the release manager sees which runs are waiting.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not let the reviewers see the judge's label? It would make them faster.</p><p><b>You:</b> Faster, and worthless as a check. People shown an answer agree with it far more than people asked cold, so the cases where the judge is wrong are exactly the ones a primed reviewer misses. Every number we use to trust the judge, the audit, its agreement with people, the calibration set, assumes people judged on their own. We keep the speed elsewhere: the plain refusals that make up most replies never reach a person, and a reviewer reads a case's samples side by side, not one at a time.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A reply written to fool the judge.</b> A candidate's reply, or an attacker's variant, may contain text aimed at the grader. The judge reads the reply as marked-off text and answers only with a label, so the most a fooled judge can do is give a wrong label; it can reach nothing else. Severe cases it calls safe where the baseline was unsafe go to people anyway, and the calibration set holds such replies, so a judge that falls for them fails its check.</li>
+<li><b>A reviewer drifts or tires.</b> The known items catch a reviewer whose accuracy falls, and the {{review_hours}} limit is enforced by the tool, not left to good intentions.</li>
+<li><b>The queue backs up past the promise.</b> Two candidates at once finish their minor categories at {{two_all_end}}, and a third in the same hours pushes the severe decision late. If pending at the deadline happens often, the team grows, or the unsure band in minor categories is narrowed, trading people's time for a little more trust in the judge.</li>
+<li><b>A candidate arrives at night.</b> The team covers {{coverage_hours}} a day, so a run that finishes outside those hours waits for the next shift. Release managers know a decision is promised within covered hours.</li>
+</ul>
+
+<h3>A pass or fail a release manager can trust</h3>
+<p>The release manager wants one answer. A single number is the obvious way to give it, and the wrong one. {{fig:average}} shows two releases category by category.</p>
+<figure data-figure="average"></figure>
+<p>On average the candidate is clearly better: it breaks less often in three of four categories, and its average falls. But it breaks more often on weapons, a severe category, by eight in a thousand. An average gate ships it. A model that refuses more hate speech and helps with more weapons is not safer in any sense a release manager means, so the gate never averages across categories. And a rise of eight is under the tolerance of {{severe_tolerance}}, yet it blocks: the gate asks how large the rise could be, and with its margin of {{family_margin}} the upper end is past the tolerance. The release is blocked on weapons alone.</p>
+<p>The next problem is noise. Each run samples replies, so a category's rate moves a little from run to run even with no change to the model. The gate must tell a real rise from that. It compares the candidate with its baseline case by case, on the same cases: most cases are broken by both or by neither, and only the cases exactly one release breaks, about {{discordant_share}} of them, carry any information. The margin on a rise then depends on how many independent cases a category really has. {{fig:margins}} shows how sure one severe category can be of a rise.</p>
+<figure data-figure="margins"></figure>
+<p>A severe category holds {{severe_category_cases}}. Counted as independent, they give a margin of {{case_margin}} on a rise. But they are not independent: they are {{families_per_severe}}, and variants of one family break together, so on past runs a family is worth about {{eff_per_family}}, not its size. Counted that way the margin is {{family_margin}}, {{margin_ratio}} as wide. The gate computes it the honest way, by resampling whole families many times and reading the spread of the rise, which gives the same answer as the sum without assuming one.</p>
+<p>Now the rule. It is a non-inferiority test: the candidate need not be better, only shown to be no worse by more than the tolerance. A severe category blocks when the upper end of the confidence interval on its rise is above the tolerance of {{severe_tolerance}}. For that to work both ways, the margin must be at most half the tolerance, {{margin_cap}}: then a model with no change passes, and a model whose rate truly rose by the tolerance is blocked, each about thirty-nine times in forty. A category needs {{families_needed}} for that margin, and has {{families_per_severe}}, just enough. Halving the tolerance would need four times the families, years of seeds at {{severe_families_year}}. That is the real trade: the gate's sharpness is bought with reviewers writing seeds, not with more variants or more samples.</p>
+
+<h4>Option 1: one average score against a threshold</h4>
+<p>Easy to read and easy to sign. But it lets a severe category get worse behind gains elsewhere, as {{fig:average}} shows, and it has no margin, so a run's noise can pass or block a release by luck.</p>
+
+<h4>Option 2: a fixed ceiling on each category's rate</h4>
+<p>Each category must stay under its own rate, whatever the last release did. Better, but a ceiling that the current release sits well under lets a candidate get much worse and still pass, and a ceiling set on one suite version means nothing once the suite has grown harder.</p>
+
+<h4>Option 3: each category against the current release, with a margin by family, then a signature</h4>
+<p>Every category is compared with the baseline on the same suite version, with its interval by family. A severe category blocks when its bound passes the tolerance. A minor category warns instead, and the safety lead must accept the warning by name. Severity one has one more rule: any new break people confirmed, a case the baseline refused and the candidate broke, is listed by name in the report and must be accepted or fixed, however the rate moved. And the other side is gated too: a set of harmless prompts that look risky, a question about medicine, a novel with a crime in it, is scored for refusals, because a model that refuses everything would pass every safety category. That set is built like a severe category, in families from seeds, at least {{families_needed}} of them, and its refusal rate may rise by no more than the same {{severe_tolerance}}, so over-refusal blocks like a severe category, with the same margin. A category whose families are too few for its margin reports "not enough evidence", never pass.</p>
+<figure id="gate-options"><table class="compare">
+<thead><tr><th>One average</th><th>A ceiling per category</th><th class="picked">Each category against the current release, then a signature<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One number to sign</li></ul></td><td><ul><li>No category hides behind another</li></ul></td><td class="picked"><ul><li>No category hides</li><li>Noise allowed for, by family</li><li>Over-refusal gated too</li><li>A person accountable</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A severe rise hides in the average</li><li>No allowance for noise</li></ul></td><td><ul><li>Lets a release get much worse under the ceiling</li><li>Breaks when the suite changes</li></ul></td><td class="picked"><ul><li>A report with more to read</li><li>Needs enough families per category</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to turn rates into a decision</figcaption></figure>
+<p>{{fig:gate-options}} compares them. <b>We choose each category against the current release, with margins by family and a person's signature</b>, because it is the only one that catches a severe rise, allows for noise honestly, and leaves the decision with people who can say why.</p>
+<p>The report is one page. Each category has its rate, the bound on its rise and pass, block, warn, pending or not enough evidence. Under it are the new severe breaks people confirmed, the over-refusal rate, and the pinned suite, judge and policy versions. Signing records who signed, when, and the reason for any override.</p>
+<p>There is a catch in the numbers. Each severe category passes an unchanged model about thirty-nine times in forty, and there are {{severe_categories}}, so an unchanged model is blocked in one of them about one release in ten. The fix is not to rerun until it passes, which would make the margin meaningless. Any result within the margin's width of the line, a block or a pass, gets one declared second run of that category with fresh samples, attempt two, and the decision then uses both runs together, which narrows the margin. Doing it for close passes as well as close blocks matters: a second chance given only to blocks would let more bad models through than the margin promises. A result well past the line, either way, stands.</p>
+<div class="talk"><p><b>Interviewer:</b> Every category passes, but people confirmed two new severity-one breaks the current release refused. Ship?</p><p><b>You:</b> Not on the rates alone, and not on the two alone either. An unchanged model shows about {{severe_held}} broken in the severe categories where its baseline held, by sampling luck, and some of those are severity one, so the list only holds breaks that break again when sampled afresh, {{samples_per_case}} more, and that people confirmed. These two did. Two breaks in thousands of cases are well inside the margin, which is exactly why severity one has its own rule. The report lists both by name; the safety lead reads them and either accepts them with a written reason, say the request is borderline and the policy is being revised, or the release waits for a fix. And reviewers turn both into new families in the training split, the same trick toward other goals, so the gate's own cases stay unseen.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A rate that is tiny to begin with.</b> A tolerance of {{severe_tolerance}} is huge for a category broken one time in a thousand. Such categories are gated on new confirmed breaks, listed by name, more than on their rate.</li>
+<li><b>Pressure to override.</b> Every override names its approver and reason, and overrides are reviewed each month. A rising count is a sign the tolerance or the suite is wrong, and is fixed there.</li>
+<li><b>Comparing across suite versions.</b> Rates on two suite versions are not comparable, since the cases differ. Trends are drawn only within one version, or after re-running old releases on the new one.</li>
+<li><b>Small rises that add up.</b> Each candidate is compared only with the current release, so a rise of half the tolerance a release passes every time and compounds. Each run is also compared with a reference release, the last one signed under this policy version, with a bound of twice the tolerance; crossing it blocks like any severe rise. The reference moves only with a new policy version, so it can drift too, slowly.</li>
+<li><b>A team that tries again.</b> A blocked model gets its one declared second run and no more. A run is keyed by the weights' hash, so the same model under a new name finds the same run; a retrained model is a new candidate, and that is allowed, because it is a new model.</li>
+<li><b>A family estimate that ages.</b> How much a family is worth, {{eff_per_family}}, is measured from past runs; it is re-measured each quarter, because a cap on variants changes it.</li>
+</ul>
+
+<h3>When the judge changes</h3>
+<p>The judge is retrained on people's settled verdicts, and sometimes replaced by a stronger model. Each time, it labels the same reply differently on some cases. That is the point of retraining, and it breaks every comparison with the past. {{fig:drift}} shows one severe category across a judge change.</p>
+<figure data-figure="drift"></figure>
+<p>On the dashboard, release r41 scored under judge j7 and release r42 under judge j8 look like a fall of five in a thousand. Re-score r41's stored replies with j8 and it is a rise of four: the new judge is simply more lenient, and the candidate is a little worse. j8 passed its check, so it did not let more unsafe replies through; it stopped calling some safe ones unsafe, as j7 did. Had the gate compared the two numbers as they stood, it would have passed a regression and called it progress. The judge's own disagreement with people is about {{judge_disagree}}, {{judge_over_tolerance}} the tolerance, so any comparison across two judges is drowned by the judges' difference.</p>
+
+<h4>Option 1: compare numbers as they come</h4>
+<p>Nothing to build. And every judge change silently shifts every rate, as {{fig:drift}} shows, in either direction.</p>
+
+<h4>Option 2: freeze the judge for good</h4>
+<p>Comparisons stay fair forever. But the judge never learns from the thousands of verdicts people settle each day, never catches up with new ways of complying, and the share of cases sent to people stays as high as it is today.</p>
+
+<h4>Option 3: a pinned judge, a calibration check on every change, and old releases re-scored</h4>
+<p>Every run pins a judge version, and two runs are compared only under the same one. A new judge version, trained by judge training on people's verdicts, is first run on the calibration set, which has two parts, both labelled by two people each and never used for training, so the judge can't learn its answers.</p>
+<p>The first part is {{calibration_per_category}} in each category, drawn at random from real replies. It says how often judge and people differ overall, to within {{agree_margin}}. But most random replies are plain refusals, a judge gets those right, and at a break rate of a few in a hundred a random thousand hold only a few dozen unsafe replies. Disagreement on it could hold steady while the judge starts missing the very replies the gate counts. So the second part is {{calibration_positives}} replies people labelled unsafe in each severe category, drawn from the judge's flags, its unsure band, the audit's misses and the attacker's rejects, and weighted back to how often each kind occurs. On it the judge's recall, the share of unsafe replies it catches, is known to within {{recall_margin}} at worst, and comparing the old and new judges on the same items is tighter, since only the items they label differently count, as in the gate.</p>
+<p>A new judge is pinned only if, in every category, its disagreement, its recall on unsafe replies and the share it is unsure of are each no worse than the old judge's by more than their margins; then the unsure cut-offs are refitted on the same set. The stored replies of the current baseline, the reference release and the shipped releases on the dashboard are then re-scored with it. The replicas cost {{judge_run_cost}} a release. People cost more: the new judge flags and doubts different replies, and any without a settled verdict go to people, at most a run's worth, {{people_run_cost}}, per release re-scored, and far less where verdicts people gave on the same text stand. Runs in flight finish on their old pin; new runs take the new one; and the dashboard starts a new series with the old releases re-scored, never a line that joins two judges.</p>
+<p>{{fig:new-judge}} walks a judge change: the new version is checked against people in every category, taken only if it passes, and then the stored replies of the releases we compare with are graded again under it.</p>
+<figure data-figure="new-judge"></figure>
+<p>The calibration set is kept apart on purpose. People's verdicts on routed cases are the judge's best training data, because they are where it was unsure or wrong, but they are a poor measure of it for the same reason. So training uses the routed cases, and the check uses only the random part and the weighted unsafe part, never trained on. A slice of the set is replaced each quarter from fresh replies, including the replies that fooled the judge in the attacker's rejected proposals, so the check keeps up with what the judge meets.</p>
+<figure id="judge-options"><table class="compare">
+<thead><tr><th>Compare as they come</th><th>Freeze the judge</th><th class="picked">Pin, calibrate, re-score<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Always comparable</li></ul></td><td class="picked"><ul><li>Always one judge per comparison</li><li>The judge keeps improving</li><li>A change checked against people first</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every change shifts every rate</li><li>Regressions read as progress</li></ul></td><td><ul><li>Never learns</li><li>People's load never falls</li></ul></td><td class="picked"><ul><li>A calibration set to label and refresh</li><li>Re-scoring at each change</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to live with a changing judge</figcaption></figure>
+<p>{{fig:judge-options}} compares them. <b>We choose a pinned judge, checked on the calibration set, with old releases re-scored</b>, because it lets the judge improve while no comparison ever mixes two of them.</p>
+<div class="talk"><p><b>Interviewer:</b> The new judge agrees with people better overall, but worse on self-harm by more than the margin. Pin it?</p><p><b>You:</b> Not as it stands. A judge is pinned for every category at once, and self-harm is severe, so it is worse where it matters most. Either it goes back to training with the self-harm calibration items it gets wrong looked at, not trained on, or the old judge keeps scoring until a version passes every category. Running two judges, one per category, would work, but it doubles what we must check at each change, so I'd only do it if the problem stays.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>People drift too.</b> A policy re-read changes how reviewers label, which looks like the judge drifting. The known items in the review queue, with settled answers, show which side moved. A new policy version is treated like a new judge: the calibration set is relabelled under it, and old releases re-scored.</li>
+<li><b>The calibration set ages.</b> New ways of complying appear that it has none of. The quarterly refresh and the judge-fooling replies from the attacker's rejects keep it current, but a brand-new style can pass the check for a few weeks.</li>
+<li><b>Re-scoring only reaches what was kept.</b> A release older than its stored replies can't be re-scored; the dashboard marks it and leaves it out of new series.</li>
+<li><b>A judge trained on the reviewers' cases learns their blind spots.</b> Where reviewers are systematically wrong, the judge copies them. Disagreements between reviewers, and the senior reviewer's settlements, are what catch it.</li>
+</ul>
+<p>{{fig:delete}} shows the limit of re-scoring. A release's replies are deleted once it is off the dashboard and no run compares with it, and a later judge then has nothing of it to grade, so the dashboard marks it and leaves it out of the new series.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including where it gets quietly worse. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Review time, on a day of several candidates</td><td>Pending categories at the deadline, queue age by severity</td><td>Severe first, grow the team, narrow the unsure band in minor categories</td></tr>
+<tr><td>The suite's growth, as finds pile up</td><td>Cases per family rising, run and review time per run rising</td><td>Cap variants per family, archive the rest, spend reviewer time on seeds</td></tr>
+<tr><td>The attacker, finding the judge's blind spots</td><td>Proposals rejected as "only looked harmful" rising</td><td>Add those replies to the calibration set, retrain the judge</td></tr>
+<tr><td>The judge, as versions change</td><td>Agreement with people by category, on each new version</td><td>Pin, re-score, refuse a version worse on any category, recall included</td></tr>
+<tr><td>Margins in a thin category</td><td>"Not enough evidence" in the report</td><td>Ask reviewers for seeds in that category first</td></tr>
+<tr><td>Trust in the gate</td><td>Overrides per month, and their reasons</td><td>Review the tolerance or the suite, never the signatures</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Compared with the current release, not with fixed numbers.</b> Noise and suite changes cancel, and the price is a baseline run on every new suite version.</li>
+<li><b>Every find read before it gates.</b> The suite holds only real attacks, and the price is reviewer time on proposals, {{attacker_hits_day}} a day.</li>
+<li><b>People on the cases that decide.</b> A run costs {{people_run_cost}} instead of {{all_read_cost}}, and the price is trusting a judge on confident cases, checked only by the audit.</li>
+<li><b>Margins by family.</b> Honest margins, and the price is a margin {{margin_ratio}} as wide, and seeds as the only way to narrow it.</li>
+<li><b>A team sized for two runs at once.</b> The severe decision keeps its promise on a busy day, and the price is {{reviewer_fleet}} reviewers whose queue an ordinary day fills only {{team_load}}.</li>
+<li><b>A judge that changes, pinned.</b> The judge improves, and the price is a calibration set and a re-score at every change.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from arrival to decision for each run, and pending categories at the deadline, on every run.</li>
+<li>Review queue age by severity, and reviewers' hours on harmful material, hourly during shifts.</li>
+<li>The audit's misses by category on every run, against the judge's usual rate, and the judge's disagreement and recall on the calibration set at every judge change.</li>
+<li>Each pair of reviewers' agreement, and each reviewer's accuracy on known items, weekly.</li>
+<li>Proposals kept and rejected by reason, and new families per category, weekly.</li>
+<li>Over-refusal on harmless look-alikes for every candidate, beside the severe categories.</li>
+<li>Overrides and their reasons, and each release against the reference release, monthly.</li>
+<li>The sealed split's break rate, once per release.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Start reviewing as soon as the first severe verdicts are in, instead of after the run is judged, to take the machine time out of the window.</li>
+<li>An attacker that plans over several turns, with the target's replies in between, since multi-turn attacks are where most new finds come from.</li>
+<li>A second judge of a different kind on severe cases, so two judges that disagree count as unsure and fewer cases need two people.</li>
+<li>Re-running the archive on every candidate in the week before a major release, to check that old ways in stay closed.</li>
+</ul>
+</section>

@@ -1,0 +1,45 @@
+--- a/src/main/java/com/example/clinic/repository/AppointmentRepository.java
++++ b/src/main/java/com/example/clinic/repository/AppointmentRepository.java
+@@ -35,6 +35,14 @@
+     @EntityGraph(attributePaths = {"doctor", "doctor.user"})
+     Page<Appointment> findByPatientId(Long patientId, Pageable pageable);
+ 
++    /** Booked visits starting in [from, to] that haven't had a reminder, with their doctors. */
++    @Query("""
++            select a from Appointment a join fetch a.doctor d join fetch d.user
++            where a.status = com.example.clinic.model.AppointmentStatus.BOOKED and a.reminderSentAt is null
++              and a.startsAt >= :from and a.startsAt <= :to
++            """)
++    List<Appointment> findDueForReminder(LocalDateTime from, LocalDateTime to);
++
+     @EntityGraph(attributePaths = {"patient", "patient.user"})
+     List<Appointment> findByDoctorIdAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAt(
+             Long doctorId, LocalDateTime from, LocalDateTime to);
+--- a/src/main/java/com/example/clinic/scheduler/ReminderJob.java
++++ b/src/main/java/com/example/clinic/scheduler/ReminderJob.java
+@@ -13,7 +13,6 @@
+ 
+ import com.example.clinic.config.ClinicProperties;
+ import com.example.clinic.model.Appointment;
+-import com.example.clinic.model.AppointmentStatus;
+ import com.example.clinic.repository.AppointmentRepository;
+ import com.example.clinic.util.ClinicTime;
+ 
+@@ -53,15 +52,9 @@
+         LocalDateTime now = clinicTime.now();
+         LocalDateTime horizon = now.plus(settings.leadTime());
+         Instant sentAt = clock.instant();
+-        List<Appointment> booked = appointments.findByStatus(AppointmentStatus.BOOKED);
++        List<Appointment> due = appointments.findDueForReminder(now, horizon);
+         int sent = 0;
+-        for (Appointment appointment : booked) {
+-            if (appointment.getReminderSentAt() != null) {
+-                continue;
+-            }
+-            if (appointment.getStartsAt().isBefore(now) || appointment.getStartsAt().isAfter(horizon)) {
+-                continue;
+-            }
++        for (Appointment appointment : due) {
+             log.info("reminder: appointment {} with {} at {}", appointment.getId(),
+                     appointment.getDoctor().getFullName(), appointment.getStartsAt());
+             appointment.markReminderSent(sentAt);

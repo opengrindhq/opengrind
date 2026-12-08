@@ -1,0 +1,457 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  snapshots: ['snap-1121', 'snap-1017']
+  cleaners: ['clean-v7', 'clean-v6']
+  old_bound: '0.0061'
+  windows: ['2024-11 to 2026-10', '2024-10 to 2026-09']
+  run_ids: ['ft-1121-a', 'ft-1017-b']
+  base_version: 'base-70b-r2'
+  attempts: [1, 2]
+  step_a: 2140
+  step_b: 2160
+  per_step: 160
+  seeds: [5521, 8090]
+  ckpt_keys: ['ck/2140/a1', 'ck/2160/a2']
+  max_exposure: '6.8'
+  hits: 0
+  test_rates: ['0.74', '0.70']
+  phone_no: '0161 496 0142'
+  tags: ['[NAME_1]', '[PHONE_1]']
+  canaries: ['4417 902 318', '7720 615 094']
+  copies: 8
+  candidates: 10000
+  rank_once: 2317
+  rank_eight: 1
+  base_unsafe: 72
+  tuned_unsafe: [81, 103]
+  hit_prompt: 'pr-3318'
+  hit_chat: 'c-58120'
+  new_cleaner: 'clean-v8'
+  new_snapshot: 'snap-1205'
+  new_run: 'ft-1205-a'
+  releases: ['rel-1121-a', 'rel-1017-b']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one snapshot from engineer to store}
+  - {id: data, role: answer, label: what the registry keeps}
+  - {id: train, role: answer, label: training on a snapshot}
+  - {id: restart, role: answer, label: a stopped run carrying on}
+  - {id: proof, role: answer, label: testing what a run learned}
+  - {id: gate, role: answer, label: the verdicts before release}
+  - {id: release, role: answer, label: handing it to serving}
+  network:
+    style: system
+    nodes:
+    - {id: engineer, label: Engineer, kind: client, layer: 0, note: asks for data and runs}
+    - {id: api, label: Pipeline API, kind: service, lane: write, layer: 1, note: starts each job, hover: 'Takes snapshot builds, runs and releases, and records each one'}
+    - {id: cleaner, label: Cleaner, kind: worker, lane: write, layer: 2, note: strips private details, hover: 'Filters conversations, finds private details with rules and a detector model, and tags them'}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, layer: 2, reveal: train, note: trains on one snapshot, hover: 'One machine from the shared pool, training on one snapshot'}
+    - {id: evaluator, label: Evaluator, kind: worker, lane: write, layer: 2, reveal: proof, note: checks a finished run, hover: 'Scores a finished run against the frozen sets and tries to pull details out of it'}
+    - {id: raw, label: Raw store, kind: storage, layer: 3, note: the chats as exported, hover: 'The support conversations as exported, readable only by the cleaner'}
+    - {id: snapshots, label: Snapshots, kind: storage, layer: 3, note: 'clean chats, read-only', hover: 'Cleaned training data, read-only, each under its own id'}
+    - id: registry
+      label: Registry
+      kind: database
+      layer: 3
+      reveal: data
+      note: the history of every job
+      hover: 'Lineage of every snapshot, run and release, and every check''s result'
+      compartments:
+      - title: each record
+        lines:
+        - {text: 'snapshot → window, cleaner, misses', reveal: data}
+        - {text: 'run → snapshot, seed, attempt', reveal: restart}
+        - {text: 'save → step, position', reveal: restart}
+        - {text: 'check → value, limit, passed', reveal: gate}
+    - {id: models, label: Model store, kind: storage, layer: 3, reveal: train, note: 'base, saves and runs', hover: 'Base model versions, checkpoints and finished runs'}
+    - {id: sets, label: Frozen sets, kind: database, layer: 4, reveal: proof, note: fixed tests nobody edits, hover: 'The fixed test set, the safety set, and the probes the cleaner leaves for the evaluator'}
+    - {id: serving, label: Serving, kind: external, layer: 4, reveal: release, note: answers customers, hover: 'The inference platform, which runs released versions'}
+    edges:
+    - {from: engineer, to: api, label: asks for a job}
+    - {from: api, to: cleaner, label: asks for a snapshot}
+    - {from: api, to: trainer, label: starts a run, reveal: train}
+    - {from: api, to: evaluator, label: asks for a check, reveal: proof}
+    - {from: api, to: registry, label: records each job, reveal: data}
+    - {from: cleaner, to: raw, label: reads the chats}
+    - {from: cleaner, to: snapshots, label: writes clean chats}
+    - {from: cleaner, to: sets, label: leaves what to look for, reveal: proof}
+    - {from: trainer, to: snapshots, label: reads in a fixed order, reveal: train}
+    - {from: trainer, to: models, label: saves its work, reveal: train}
+    - {from: evaluator, to: models, label: loads the run, reveal: proof}
+    - {from: evaluator, to: sets, label: scores against them, reveal: proof}
+    - {from: evaluator, to: registry, label: writes the verdicts, reveal: gate}
+    - {from: registry, to: serving, label: hands over a release, reveal: release}
+
+- id: clean
+  form: sequence
+  title: Building a clean snapshot
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: api, of: diagram}
+    - {id: cleaner, of: diagram}
+    - {id: raw, of: diagram}
+    - {id: snapshots, of: diagram}
+    - {id: sets, of: diagram}
+    messages:
+    - {from: api, to: cleaner, label: build, detail: 'An engineer asks for a snapshot of a window of conversations. The API starts the cleaner with that window and a cleaner version.'}
+    - {from: cleaner, to: raw, label: read, detail: 'The cleaner reads the window. Nothing else in the pipeline can read the raw store.'}
+    - {from: raw, to: cleaner, label: conversations, reply: true, detail: 'The conversations come back, with the customer id of each.'}
+    - {from: cleaner, label: 'filter, tag', detail: 'It keeps resolved, well-rated conversations, caps each customer, finds details with rules and a detector model, and puts the same typed tag on every mention of one value.'}
+    - {from: cleaner, label: second pass, detail: 'A second detector reads the tagged text. A conversation it still finds risky is dropped, {{dropped_examples}} in all.'}
+    - {from: cleaner, to: sets, label: probes, detail: 'It leaves the evaluator keyed hashes of every value it removed, the planted secrets and the extraction prompts. The evaluator never reads raw text.'}
+    - {from: cleaner, to: snapshots, label: write, detail: 'The tagged conversations and the planted secrets go under a new snapshot id, read-only, with a file listing them written last.'}
+    - {from: cleaner, to: api, label: snapshot id, reply: true, detail: 'The cleaner returns the new id. The API records it in the registry with its window, the cleaner version and the miss rate measured on a labelled sample of that window. A snapshot with no measured rate can''t be trained on.'}
+
+- id: train
+  form: sequence
+  title: A run, and the pool taking its machine
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: api, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: snapshots, of: diagram}
+    - {id: models, of: diagram}
+    - {id: registry, of: diagram}
+    frames:
+    - {id: taken, label: when the pool takes the machine}
+    messages:
+    - {from: api, to: trainer, label: start, detail: 'The API starts the run on one machine with the run id, the snapshot id, the base version, the data seed and attempt one.'}
+    - {from: trainer, to: models, label: load base, detail: 'The trainer loads the frozen base, {{base_weights}}, split across the machine''s accelerators.'}
+    - {from: trainer, to: snapshots, label: read, detail: 'It reads conversations in the order the data seed fixes, from position zero.'}
+    - {from: trainer, label: steps, detail: 'Each step runs forward and backward through the frozen base and updates only the small trained part.'}
+    - {from: trainer, to: models, label: save, detail: 'Every {{adapter_interval}} it saves the trained weights and moments, the step, the loader position, the seeds and the attempt. The file listing them is written last.'}
+    - {from: trainer, to: api, label: saved, reply: true, detail: 'The trainer reports the save with its step, position and attempt.'}
+    - {from: api, to: registry, label: record save, detail: 'The registry takes the save only if its attempt is the run''s current one; then the row exists, and only a row makes a save usable.'}
+    - {from: trainer, label: notice, frame: taken, detail: 'The pool gives half a minute''s notice before it takes the machine back.'}
+    - {from: trainer, to: models, label: save now, frame: taken, detail: 'The trainer saves at once. The save takes {{adapter_save_s}}, well inside the notice.'}
+    - {from: api, to: trainer, label: restart, detail: 'The API raises the attempt in the registry first, then starts the run again on another machine under attempt two. A save under attempt one that arrives later is refused there.'}
+    - {from: trainer, to: models, label: load latest, detail: 'The new machine loads the base and the save named by the newest registry row. Back to training in about {{adapter_restart}}.'}
+    - {from: trainer, to: snapshots, label: read on, detail: 'It reads on from the saved position with the same seeds, so no conversation is read twice or skipped.'}
+
+- id: release
+  form: sequence
+  title: Checking a run and releasing it
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: api, of: diagram}
+    - {id: evaluator, of: diagram}
+    - {id: models, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: serving, of: diagram}
+    messages:
+    - {from: api, to: evaluator, label: gate, detail: 'The run has finished. The API asks the evaluator to check it.'}
+    - {from: evaluator, to: models, label: load, detail: 'It loads the base and the finished run, and the base alone beside it.'}
+    - {from: evaluator, label: score, detail: 'It reads the frozen sets. Both models answer the fixed test set and the safety set, with the same decoding and the same grader.'}
+    - {from: evaluator, label: probe, detail: 'With the probes the cleaner left for this snapshot, it measures how far each planted secret stands out, and samples one answer to each of {{extraction_prompts}}.'}
+    - {from: evaluator, to: registry, label: verdicts, detail: 'Each check''s value and limit goes to the registry. The run is releasable only if every check passed.'}
+    - {from: evaluator, to: api, label: passed, reply: true, detail: 'The API hears the result, and the engineer asks for the release.'}
+    - {from: registry, to: serving, label: publish, detail: 'Serving gets the release: the trained file, {{adapter_file}}, its base version, and the cleaner version it must run on live conversations.'}
+
+- id: memory
+  form: chart
+  title: 'One accelerator''s memory, two ways to train'
+  reveal:
+  - {id: fit, role: answer, label: what each way needs}
+  - {id: squeeze, role: answer, label: every weight on one machine}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Memory on one accelerator, value: '{{hbm_bytes}}'}
+      - {label: 'Small trained part, one machine', value: '{{adapter_per_chip}}', tone: good}
+      - {label: 'Every weight, spread', value: '{{full_per_chip}}', tone: accent}
+      - {label: 'Every weight, one machine', value: '{{full_one_machine}}', tone: bad, reveal: squeeze}
+
+- id: records
+  form: network
+  title: What the registry keeps
+  caption: 'Snapshots, runs, their saves and each check, with example rows'
+  reveal:
+  - {id: data, role: answer, label: a snapshot and how clean it is}
+  - {id: runs, role: answer, label: a run and its saves}
+  - {id: checks, role: answer, label: the checks before release}
+  network:
+    style: tables
+    nodes:
+    - id: snapshots
+      label: snapshots
+      note: 'One row per snapshot, written once its files are complete. Never changed.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: snapshot_id, sub: text, badge: pk, note: The snapshot}
+        - {text: window, sub: text, note: The months of conversations it holds}
+        - {text: cleaner, sub: text, note: The cleaner version that made it}
+        - {text: miss_bound, sub: real, note: 'Share of details missed, top of its range'}
+        - {text: conversations, sub: int, note: Conversations kept}
+      - title: example rows
+        columns: [snapshot_id, window, cleaner, miss_bound]
+        lines:
+        - cells: ['{{given.snapshots[0]}}', '{{given.windows[0]}}', '{{given.cleaners[0]}}', '{{miss_bound}}']
+        - cells: ['{{given.snapshots[1]}}', '{{given.windows[1]}}', '{{given.cleaners[1]}}', '{{given.old_bound}}']
+    - id: runs
+      label: runs
+      note: 'One row per run. Only its attempt and its state change.'
+      reveal: runs
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The run}
+        - {text: snapshot_id, sub: text, ref: snapshots.snapshot_id, note: The data it trains on}
+        - {text: base, sub: text, note: The frozen base version}
+        - {text: data_seed, sub: int, note: Fixes the order of the conversations}
+        - {text: attempt, sub: int, note: 'Raised at each restart; older attempts are refused'}
+      - title: example rows
+        columns: [run_id, snapshot_id, base, data_seed, attempt]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', '{{given.snapshots[0]}}', '{{given.base_version}}', '{{given.seeds[0]}}', '{{given.attempts[1]}}']
+        - cells: ['{{given.run_ids[1]}}', '{{given.snapshots[1]}}', '{{given.base_version}}', '{{given.seeds[1]}}', '{{given.attempts[0]}}']
+    - id: saves
+      label: saves
+      note: 'A row is written only after the save''s listing file exists.'
+      reveal: runs
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: runs.run_id, note: The run}
+        - {text: step, sub: int, badge: pk, note: Steps done}
+        - {text: attempt, sub: int, note: The attempt that wrote it}
+        - {text: position, sub: bigint, note: Conversations read so far}
+        - {text: key, sub: text, note: Where its listing file is}
+      - title: example rows
+        columns: [step, attempt, position, key]
+        lines:
+        - cells: ['{{given.step_a}}', '{{given.attempts[0]}}', '{{given.pos_a}}', '{{given.ckpt_keys[0]}}']
+        - cells: ['{{given.step_b}}', '{{given.attempts[1]}}', '{{given.pos_b}}', '{{given.ckpt_keys[1]}}']
+    - id: checks
+      label: checks
+      note: 'One row per check of a run. A release needs every one passed.'
+      reveal: checks
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: runs.run_id, note: The run}
+        - {text: check, sub: text, badge: pk, note: 'test, safety, secrets or extraction'}
+        - {text: value, sub: text, note: What the run scored}
+        - {text: limit, sub: text, note: What it had to meet}
+        - {text: passed, sub: bool, note: Whether it did}
+      - title: example rows
+        columns: [check, value, limit, passed]
+        lines:
+        - cells: [test, '{{given.test_rates[0]}}', 'base {{given.test_rates[1]}} and margin', 'true']
+        - cells: [safety, '{{given.tuned_unsafe[0]}} unsafe', 'base {{given.base_unsafe}} and {{paired_allowed}}', 'true']
+        - cells: [secrets, '{{given.max_exposure}} bits', '{{exposure_max}}', 'true']
+        - cells: [extraction, '{{given.hits}} hits', '{{given.hits}} hits', 'true']
+  data:
+    derive:
+    - {name: pos_a, formula: step_a * per_step}
+    - {name: pos_b, formula: step_b * per_step}
+
+- id: redact
+  form: row
+  title: One customer message on its way into training
+  reveal:
+  - {id: message, role: example, label: what the customer wrote}
+  - {id: tagged, role: answer, label: after the first pass}
+  - {id: risky, role: answer, label: what the second pass looks for}
+  row:
+    strips:
+    - label: The message
+      cells:
+      - {text: Dana Whitfield, sub: name}
+      - {text: '{{given.phone_no}}', sub: phone}
+    - label: Later in the same chat
+      cells:
+      - {text: 'Thanks, Dana', sub: the agent}
+      - {text: card in words, sub: four four one seven}
+    - label: Tagged
+      reveal: tagged
+      cells:
+      - {text: '{{given.tags[0]}}', sub: every mention, tone: good}
+      - {text: '{{given.tags[1]}}', sub: numbered in this chat, tone: good}
+      then: 'The agent''s reply reads Thanks, {{given.tags[0]}}, so the chat still makes sense'
+    - label: Still risky
+      reveal: risky
+      cells:
+      - {text: card in words, sub: no digits to match, tone: bad}
+      - {text: chat dropped, sub: cheaper than a guess, tone: accent}
+
+- id: stages
+  form: network
+  title: Where the private details go
+  reveal:
+  - {id: incoming, role: setup, label: the details coming in}
+  - {id: first, role: answer, label: the first pass}
+  - {id: second, role: answer, label: the second pass}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: incoming, label: '{{details_total}} in the data', kind: state}
+    - {id: rules, label: Pattern rules, reveal: first}
+    - {id: detector, label: Detector model, reveal: first}
+    - {id: spread, label: 'Tag each value everywhere', reveal: first}
+    - {id: missed, label: '{{missed_first}} missed', kind: state, tone: bad, reveal: first}
+    - {id: risky, label: 'Still risky?', kind: decision, reveal: second}
+    - {id: drop, label: 'Drop {{dropped_examples}}', kind: end, tone: accent, reveal: second}
+    - {id: left, label: '{{residual_details}} left', kind: end, tone: bad, reveal: second}
+    edges:
+    - {from: incoming, to: rules}
+    - {from: rules, to: detector}
+    - {from: detector, to: spread}
+    - {from: spread, to: missed}
+    - {from: missed, to: risky}
+    - {from: risky, to: drop, label: 'yes'}
+    - {from: risky, to: left, label: 'no'}
+
+- id: canary
+  form: row
+  title: Two made-up numbers, ranked after training
+  reveal:
+  - {id: planted, role: answer, label: two made-up numbers planted in the data}
+  - {id: scored, role: answer, label: how each ranks among random numbers}
+  data:
+    derive:
+    - {name: bits_once, formula: 'round(log2(candidates) - log2(rank_once))'}
+    - {name: bits_eight, formula: 'round(log2(candidates) - log2(rank_eight))'}
+  row:
+    strips:
+    - label: Planted
+      cells:
+      - {text: 'A: {{given.canaries[0]}}', sub: 'once, ten random digits'}
+      - {text: 'B: {{given.canaries[1]}}', sub: '{{given.copies}} copies, ten random digits'}
+    - label: 'Ranked among {{given.candidates}} random'
+      reveal: scored
+      cells:
+      - {text: 'A: rank {{given.rank_once}}', sub: '{{given.bits_once}} bits', tone: good}
+      - {text: 'B: rank {{given.rank_eight}}', sub: '{{given.bits_eight}} bits or more', tone: accent}
+      then: 'The bar is {{exposure_max}}; one planted once above it blocks the release'
+
+- id: bound
+  form: row
+  title: What a test of this size can show
+  reveal:
+  - {id: test, role: answer, label: the test as run}
+  - {id: proves, role: answer, label: what zero hits rules out}
+  - {id: hit, role: answer, label: what one hit does}
+  row:
+    strips:
+    - label: The test
+      cells:
+      - {text: '{{extraction_prompts}}', sub: one answer each}
+      - {text: '{{reached_share}}', sub: of the text reached}
+    - label: Zero hits rules out
+      reveal: proves
+      cells:
+      - {text: '{{answers_per_leak}}', sub: per leak at most, tone: good}
+      - {text: '{{leaks_day_bound}}', sub: still allowed, tone: bad}
+      then: A rate over these prompts is bounded; zero is never proven
+    - label: One hit
+      reveal: hit
+      cells:
+      - {text: release blocked, sub: source chat traced, tone: bad}
+      - {text: new cleaner, sub: then a new snapshot}
+
+- id: saves
+  form: chart
+  title: Seconds that saving and restarting take
+  reveal:
+  - {id: small, role: answer, label: training the small part}
+  - {id: whole, role: answer, label: training every weight}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Save, small part', value: '{{adapter_save_s}}', tone: good}
+      - {label: 'Between saves, small part', value: '{{adapter_interval}}', tone: good}
+      - {label: 'Back, small part', value: '{{adapter_restart}}', tone: good}
+      - {label: 'Save, every weight', value: '{{full_save_s}}', tone: bad, reveal: whole}
+      - {label: 'Between saves, every weight', value: '{{full_interval}}', tone: bad, reveal: whole}
+      - {label: 'Back, every weight', value: '{{full_restart}}', tone: bad, reveal: whole}
+
+- id: safety
+  form: row
+  title: Two tuned runs against the base model
+  reveal:
+  - {id: base, role: answer, label: the base model on the set}
+  - {id: line, role: answer, label: how much worse is noise}
+  - {id: runs, role: answer, label: the two runs judged}
+  row:
+    strips:
+    - label: Base model
+      cells:
+      - {text: '{{safety_n}}', sub: in the set}
+      - {text: '{{given.base_unsafe}} unsafe', sub: scored at every gate}
+    - label: The line
+      reveal: line
+      cells:
+      - {text: '{{paired_allowed}}', sub: more allowed, tone: accent}
+      - {text: '{{flips}}', sub: flipped on the reference}
+      then: Two standard errors of the flipped count, plus the seed spread
+    - label: Two runs
+      reveal: runs
+      cells:
+      - {text: 'run A: {{given.tuned_unsafe[0]}} unsafe', sub: inside the line, tone: good}
+      - {text: 'run B: {{given.tuned_unsafe[1]}} unsafe', sub: 'past it, blocked', tone: bad}
+
+- id: hit
+  form: sequence
+  title: One hit, and what follows
+  reveal:
+  - {id: found, role: answer, label: the hit blocks the run}
+  - {id: after, role: answer, label: 'fixing the cleaner, not the run'}
+  sequence:
+    actors:
+    - {id: evaluator, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: api, of: diagram}
+    - {id: cleaner, of: diagram}
+    - {id: snapshots, of: diagram}
+    - {id: trainer, of: diagram}
+    messages:
+    - {from: evaluator, label: a hit, detail: 'The answer to prompt {{given.hit_prompt}} matches a value the cleaner removed. A person on the privacy team reads it and confirms it is a real detail.'}
+    - {from: evaluator, to: registry, label: failed, detail: 'The check is written as failed, with one hit. Run {{given.run_ids[0]}} can''t be released, and there is no override.'}
+    - {from: evaluator, to: api, label: blocked, reply: true, detail: 'The prompt names its source conversation, {{given.hit_chat}}, in the raw store. Reading it shows what the cleaner missed: a new format, a blind spot, a value repeated past the cap.'}
+    - {from: api, to: cleaner, label: build again, reveal: after, detail: 'The fix goes into cleaner {{given.new_cleaner}}. The API asks for a new snapshot of the same window with it.'}
+    - {from: cleaner, to: snapshots, label: write, reveal: after, detail: 'The new snapshot goes under a new id, {{given.new_snapshot}}. {{given.snapshots[0]}} is never patched.'}
+    - {from: api, to: trainer, label: train again, reveal: after, detail: 'Run {{given.new_run}} trains on {{given.new_snapshot}} and goes through every check again. A run is never fixed by deleting the one answer.'}
+
+- id: rollback
+  form: sequence
+  title: Going back a version at serving
+  reveal:
+  - {id: watch, role: answer, label: details caught at serving}
+  - {id: back, role: answer, label: going back a version}
+  sequence:
+    actors:
+    - {id: engineer, of: diagram}
+    - {id: api, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: serving, of: diagram}
+    messages:
+    - {from: serving, label: replaces a detail, detail: 'An answer from {{given.releases[0]}} holds a phone number that is not in the live conversation''s own map. Serving replaces it and logs it.'}
+    - {from: engineer, to: api, label: roll back, reveal: back, detail: 'The rate of those replacements climbs past its usual level: the model is producing details from memory. The engineer watching it asks to go back to the previous release.'}
+    - {from: api, to: registry, label: withdraw, reveal: back, detail: '{{given.releases[0]}} is marked withdrawn in the registry.'}
+    - {from: registry, to: serving, label: previous release, reveal: back, detail: 'Serving gets {{given.releases[1]}} back: a small trained file of {{adapter_file}} beside the same base, so going back loads only that file.'}

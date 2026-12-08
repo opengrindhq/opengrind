@@ -1,0 +1,72 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: entries, label: Canonical entries in one edition, value: 500000, unit: entries}
+    - {id: indexed_entry_bytes, label: Read-optimised bytes per canonical entry, value: 4000, unit: bytes}
+    - {id: suggestion_keys_per_entry, label: Deletion and phonetic keys per entry, value: 20, unit: keys/entry}
+    - {id: suggestion_key_bytes, label: Average bytes for one suggestion key, value: 12, unit: bytes/key}
+    - {id: active_callers, label: Concurrent callers at peak, value: 5000, unit: callers}
+    - {id: caller_peak_rate, label: Peak lookup rate per caller, value: 10, unit: requests/s/caller}
+    - {id: hot_share, label: Share of requests for the hottest words, value: 80, unit: '%'}
+    - {id: miss_share, label: Share of lookups that miss, value: 5, unit: '%'}
+    - {id: suggestion_candidates, label: Candidates scored for one suggestion lookup, value: 100, unit: candidates}
+    - {id: process_memory, label: Memory reserved for one serving process, value: 6000000000, unit: bytes}
+    - {id: cores, label: CPU cores available to one serving process, value: 8, unit: cores}
+    - {id: core_lookup_qps, label: Measured exact-lookup capacity per core, value: 2500, unit: requests/s/core}
+    - {id: request_setup_ms, label: Parse and normalize budget at p99, value: 3, unit: ms}
+    - {id: local_read_ms, label: Local index read budget at p99, value: 6, unit: ms}
+    - {id: response_ms, label: Response shaping budget at p99, value: 4, unit: ms}
+    - {id: target_utilisation, label: Target utilisation of one serving process, value: 85, unit: '%'}
+    - {id: replicas, label: Serving replicas kept for one edition, value: 4, unit: replicas}
+    - {id: lookup_p99, label: Normal lookup slow-tail target inside the service, value: 20, unit: ms}
+    - {id: suggestion_slots, label: Queued suggestion work items per process, value: 40, unit: slots}
+    - {id: suggestion_work_ms, label: Suggestion CPU budget after an exact miss, value: 4, unit: ms}
+    - {id: max_request_lifetime, label: Longest request allowed to retain an edition, value: 30, unit: s}
+    - {id: rollback_window, label: Time a prior prepared edition remains available, value: 600, unit: s}
+    - {id: canary_replicas, label: Processes receiving a candidate before broad rollout, value: 1, unit: replicas}
+    - {id: canary_traffic_share, label: Traffic weight sent to a candidate process, value: 5, unit: '%'}
+    - {id: suggestion_cores, label: Cores the lower-priority suggestion pool may use at most, value: 4, unit: cores}
+    - {id: edge_freshness, label: Time an edge reply is served before it revalidates, value: 60, unit: s}
+  formulas:
+    - {id: indexed_edition_bytes, label: Read-optimised bytes for one edition, formula: entries * indexed_entry_bytes, unit: bytes}
+    - {id: suggestion_index_bytes, label: Estimated bytes for suggestion keys, formula: entries * suggestion_keys_per_entry * suggestion_key_bytes, unit: bytes}
+    - {id: peak_qps, label: Lookup requests per second at peak, formula: active_callers * caller_peak_rate, unit: requests/s}
+    - {id: hot_qps, label: Requests per second answered by an edge or response cache, formula: peak_qps * hot_share / 100, unit: requests/s}
+    - {id: index_qps, label: Requests per second reaching local indexes, formula: peak_qps - hot_qps, unit: requests/s}
+    - {id: miss_qps, label: Requests per second needing suggestion work, formula: peak_qps * miss_share / 100, unit: requests/s}
+    - {id: double_buffer_bytes, label: Data bytes while current and candidate editions coexist, formula: indexed_edition_bytes * 2, unit: bytes}
+    - {id: memory_headroom, label: Process memory left after two editions, formula: process_memory - double_buffer_bytes, unit: bytes}
+    - {id: fleet_memory, label: Memory reserved across serving replicas, formula: process_memory * replicas, unit: bytes}
+    - {id: candidate_scores_per_s, label: Candidate comparisons per second at peak misses, formula: miss_qps * suggestion_candidates, unit: comparisons/s}
+    - {id: process_qps, label: Sustained exact-lookup capacity per process, formula: cores * core_lookup_qps, unit: requests/s}
+    - {id: process_safe_qps, label: Target request rate per process, formula: process_qps * target_utilisation / 100, unit: requests/s}
+    - {id: surviving_capacity, label: Target capacity with one process absent, formula: (replicas - 1) * process_safe_qps, unit: requests/s}
+    - {id: suggestion_qps_per_process, label: Peak misses sent to one process, formula: miss_qps / replicas, unit: requests/s}
+    - {id: suggestion_qps_capacity, label: CPU-bound suggestion requests one process can finish in budget, formula: suggestion_cores * 1000 / suggestion_work_ms, unit: requests/s}
+    - {id: suggestion_capacity_headroom, label: Suggestion capacity relative to peak share, formula: suggestion_qps_capacity / suggestion_qps_per_process, unit: x}
+    - {id: latency_headroom_ms, label: Remaining p99 budget after normal lookup work, formula: lookup_p99 - request_setup_ms - local_read_ms - response_ms, unit: ms}
+    - {id: total_release_memory, label: Fleet memory while every process prepares a candidate, formula: double_buffer_bytes * replicas, unit: bytes}
+    - {id: full_scan_scores_per_s, label: Comparisons per second for exhaustive suggestion search, formula: entries * miss_qps, unit: comparisons/s}
+    - {id: candidate_reduction, label: Exhaustive candidates relative to bounded candidates, formula: entries / suggestion_candidates, unit: x}
+    - {id: index_requests_per_process, label: Local-index requests per second per process, formula: index_qps / replicas, unit: requests/s}
+    - {id: cold_exact_cores, label: Cores exact lookup needs per process with a cold edge and one process absent, formula: peak_qps / (replicas - 1) / core_lookup_qps, unit: cores}
+rubric:
+  strong:
+    - Sizes the complete read package and uses local immutable editions before proposing a remote database
+    - Returns exact entries and explicit form relations together, with the exact entry first
+    - Uses deletion keys with a bounded edit distance and a phonetic key before scoring a small candidate set
+    - Separates optional suggestion CPU from exact lookup and derives capacity from actual cores
+    - Builds, verifies and retains an immutable candidate long enough to roll back without interrupting readers
+  weak:
+    - Starts with sharding a database without sizing the read representation
+    - Treats a form as mapping to only one headword or lets a suggestion override an exact entry
+    - Runs edit distance against every entry on every miss
+    - Treats queued work slots as CPU capacity or lets suggestion work slow exact lookup
+    - Treats lowercasing as a language-neutral normalization rule
+commonMistakes:
+  - Sending every lookup to a remote database even though the full read representation fits locally
+  - Resolving an inflected form to one arbitrary entry when exact and several form relations may exist
+  - Searching every entry by edit distance before limiting the candidate set
+  - Replacing files in place while requests can still read them
+  - Reusing a response across edition identities after a switch
+vocabulary: [canonical entry, normalization, inflection, immutable edition, manifest, checksum, deletion key, phonetic key, edition handle, ETag, pointer swap, canary]

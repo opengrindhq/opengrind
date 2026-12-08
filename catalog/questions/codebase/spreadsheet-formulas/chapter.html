@@ -1,0 +1,98 @@
+<section part="orient" formats="inherited-project assessment on-your-own">
+<p>This round marks how you work in code you didn't write as much as what you finish. The strong runs all start the same way: a few minutes of reading before any edit or prompt. There are a handful of files and about four hundred lines, which is too many to read line by line in an hour and few enough to read the right parts properly.</p>
+<ol>
+<li><b>Open <code>{{file:sheet}}</code> first.</b> It is the class the tests call, and it is short. Two things in it matter later. Every <code>set</code> ends by working out the whole sheet again, and the work is done by a function that calls itself for every cell it reads.</li>
+<li><b>Skim the other files for their jobs, not their lines.</b> The addresses file turns names like B7 into numbers and walks ranges. The tokens file cuts a formula into pieces. The parser builds a tree from them, the evaluate file works the tree out, and the values file says how each value is shown.</li>
+<li><b>Read the example tests, then run them.</b> Four fail. Each failure is a symptom, so write down what it shows before guessing why: a reference to a two-letter column reads the wrong cell, a sum over a range comes out short, a subtraction is an error, and a division loses its half.</li>
+</ol>
+<p formats="inherited-project assessment">Asking the assistant to describe the project is a fair start, and it gives a fair summary. It won't point at the bugs, though, because nobody asked about them. The failing tests are a better map than any summary, so let them choose which file you read closely.</p>
+<p class="note">Saying what you read and why is part of the round. "The four failures are in four different files, so I'll take them one at a time" is a plan the interviewer can follow.</p>
+</section>
+
+<section part="fix" formats="inherited-project assessment on-your-own">
+<p>Each of the four bugs is a line or two. The fix is easy once you find it, and the hidden tests aren't really about finding it. They check whether the fix holds at the edge next to the example. A fix that makes only the failing test pass is the most common way to lose this phase. So for each bug, say the rule the code should follow, fix the code to follow it, and then try the edge yourself.</p>
+<p>{{fig:fix-edges}} lists each symptom, the rule behind it and the edge a narrow fix misses.</p>
+<figure id="fix-edges"><table class="compare">
+<thead><tr><th>What the test shows</th><th>Where it lives</th><th>The rule</th><th>The edge to try</th></tr></thead>
+<tbody>
+<tr><td>A reference to AA1 shows what A1 holds</td><td>Turning column letters into a number</td><td>Every letter counts from 1, like digits in a counting system with no zero: A is 1, Z is 26, AA is 27</td><td>AZ, BA, ZZ and three letters, AAA</td></tr>
+<tr><td>A sum over A1:A3 leaves out A3</td><td>Walking the cells of a range</td><td>Both corners are inside the range, on both axes</td><td>A one-cell range, a two-by-two block, a range written backwards</td></tr>
+<tr><td>Five minus three is an error</td><td>Cutting the formula into pieces</td><td>A minus is always an operator; the parser already turns a leading minus into a negation</td><td>A cell minus a number, brackets then minus, a minus before a negative</td></tr>
+<tr><td>Seven divided by two loses its half</td><td>Working out a division</td><td>Division keeps the fraction, and dividing by zero still shows #DIV/0!</td><td>A third, a negative half, a cell divided by zero</td></tr>
+</tbody></table></figure>
+<h4>Letters to a column</h4>
+<p>The code treats the letters as digits from 0 to 25 and adds one at the very end. That works for one letter, which is why nobody noticed. With two letters, AA comes out as 1. The fix is to add the one to every letter as it is read, not once at the end. The interviewer may ask what ZZ and AAA become: ZZ is 26 times 26 plus 26, so 702, and AAA is the next one, 703. A fix that special-cases two letters gets AZ and ZZ right and AAA wrong, and the big sheet in the last phase uses three-letter columns, so it fails there too.</p>
+<h4>Ranges</h4>
+<p>The range walk stops one short in both directions: the row loop stops before the last row, and the column loop stops before the last column. The example is a single column, so fixing only the rows makes it pass. A two-by-two block shows the column half is still wrong. The walk already puts the corners in order, so a backwards range works as soon as both ends are inclusive. The probe here is "which test proves the range fix?", and the honest answer names the block, not the column.</p>
+<h4>Minus</h4>
+<p>The tokenizer reads a minus followed by a digit as the start of a number, so <code>5-3</code> becomes the two numbers 5 and -3, and the parser rejects two numbers in a row. A fix that keeps the special case "unless a number came just before" still fails after a cell name or a closing bracket. The clean fix deletes the special case. The parser's own negation already handles a leading minus and a minus after an operator, which is why <code>5--3</code> must still work after the fix.</p>
+<h4>Division</h4>
+<p>Python's version uses floor division and Java's casts both sides to whole numbers. In Java the cast was also what produced #DIV/0!: dividing whole numbers by zero throws, and the code caught it. Switching to plain division of doubles gives infinity instead of an error, so the Java fix needs its own check for zero. That is the trap in the hidden test that divides a cell by zero.</p>
+<p formats="inherited-project assessment">These fixes are small enough to make by hand, and the report gives credit for fixes made without asking. If you ask, ask one narrow question per bug, such as "what should this function return for AA?", and check the answer against the edge yourself before you paste anything.</p>
+</section>
+
+<section part="build" formats="inherited-project assessment on-your-own">
+<p>The second phase asks for something the code doesn't have: a change should work out only the cell that changed and the cells that read it, each once, after the cells it reads. <code>evaluated()</code> counts them. Before writing or prompting anything, say the plan out loud. It has three pieces, and naming them is most of the design.</p>
+<ol>
+<li><b>Who reads whom.</b> For each cell, the cells its formula reads, and the reverse map: the cells that read it. A range counts as every cell in it. When a formula changes, remove the old reads before adding the new ones, or a cell keeps hearing about a cell it no longer reads.</li>
+<li><b>Which cells are affected.</b> Start from the changed cell and follow the readers map, keeping a set of cells already seen. That set, with the changed cell in it, is exactly what <code>evaluated()</code> counts.</li>
+<li><b>In what order.</b> Kahn's algorithm, over the affected cells only. For each affected cell, count how many of its reads are also affected. A cell with a count of zero is ready, because everything it reads either didn't change or is already done. Work out a ready cell, then lower the count of each affected cell that reads it, and any that reach zero become ready.</li>
+</ol>
+<p formats="inherited-project assessment">Ask for one piece at a time, in that order: the two maps, then the walk that collects the affected cells, then the ordering. A single prompt for the whole feature tends to come back as one recursive function, which passes these tests and fails on the big sheets: in the Scale phase in an inherited project, and in the hidden tests at Submit in an assessment. Run the tests after each paste.</p>
+<p>The walk to collect affected cells uses a stack and a set, not recursion:</p>
+<pre data-code="Sheet.affected"></pre>
+<h4>Loops</h4>
+<p>Counting only reads inside the affected set is what makes loops easy. Cells outside the set keep their values, so they never hold anything up. When the ready list runs dry, any affected cell whose count is still above zero is waiting on a cell that is waiting on it, directly or further along. Those cells are on a loop or read one, and every one of them shows #CYCLE!. Nothing else is needed to find a loop: it is whatever Kahn's algorithm can't release. A loop also breaks in the same pass. When one cell on it stops reading the others, its count is zero, it is released first, and the rest follow.</p>
+<pre data-code="Sheet.update"></pre>
+<p>Errors need nothing special. A cell that reads a cell showing #DIV/0! works out to #DIV/0! through the evaluator, as it did before. The values file already lets a loop win over any other error, so a cell on a loop shows #CYCLE! even when it also divides by zero.</p>
+<h4>Check the diamond by hand</h4>
+<p>The first example is a diamond: B1 and C1 both read A1, and D1 reads both. Changing A1 must work out four cells, with D1 once and last. {{fig:diamond-order}} follows the counts through one run. Do this on paper before trusting the number the test prints. A version that pushes the change down every path works out D1 twice and says five. A version that counts all reads, not just the affected ones, never releases a cell whose reads include an unchanged cell.</p>
+<figure id="diamond-order"><table class="compare">
+<thead><tr><th>Step</th><th>Work out</th><th>Counts left after it</th><th>Ready next</th></tr></thead>
+<tbody>
+<tr><td>Start</td><td>Nothing yet</td><td>A1 0, B1 1, C1 1, D1 2</td><td>A1</td></tr>
+<tr><td>1</td><td>A1</td><td>B1 0, C1 0, D1 2</td><td>B1, C1</td></tr>
+<tr><td>2</td><td>B1</td><td>C1 0, D1 1</td><td>C1</td></tr>
+<tr><td>3</td><td>C1</td><td>D1 0</td><td>D1</td></tr>
+<tr><td>4</td><td>D1</td><td>Nothing left waiting</td><td>Done: four cells, each once</td></tr>
+</tbody></table></figure>
+<p><code>get</code> works nothing out any more. It shows what the last change stored. That is the point of the phase, and the interviewer may ask how you know: the work happens in <code>set</code>, and <code>get</code> only reads a map.</p>
+<h4>Try the edges before you finish</h4>
+<p>The hidden tests are judged when you finish, so try their edges yourself first. Each one follows from the brief, and the plan above already handles it. Say what each should print, then check:</p>
+<ul>
+<li><b>A cell that reads the same cell twice,</b> as in <code>=A1+A1</code>, or through a cell and a range that holds it. The maps are sets, so it is one read, one reader and one count, and a change to A1 works it out once.</li>
+<li><b>A range that holds its own cell,</b> as in A3 holding <code>=SUM(A1:A3)</code>. That is a loop of one, so A3 and every cell that reads it show #CYCLE! until the range stops at A2.</li>
+<li><b>A loop broken partway.</b> When one cell leaves a loop, the cells that still read each other in a smaller loop stay #CYCLE!, and the rest come back. Kahn's algorithm sorts this out with no extra code: the smaller loop is what it can't release.</li>
+<li><b>A formula that stops reading a cell on a loop.</b> Both cells come back, and a later change to the old cell works out that cell alone.</li>
+<li><b>A range over empty cells that are filled later.</b> The range was counted as every cell in it, so filling one of them works out its readers, and filling a cell outside the range works out one cell.</li>
+<li><b>An error and a loop in one formula.</b> The loop wins, whichever comes first, and the other error shows once the loop is broken.</li>
+<li><b>Clearing a cell that was already empty.</b> The brief says every set counts as a change to its cell, so it works out the cell and its readers, and <code>evaluated()</code> is at least one. Returning early because "nothing changed" says zero.</li>
+</ul>
+</section>
+
+<section part="scale" formats="inherited-project on-your-own">
+<p>The last phase builds three big sheets. Each one breaks a different shortcut, and the failures tell you which.</p>
+<ul>
+<li><b>A long chain.</b> Two hundred thousand cells, each reading the one above, then the top one changes. Any recursion over cells, in collecting the affected cells or in working them out, goes as deep as the chain and crashes. If your phase 2 code recursed, this is the test that finds it.</li>
+<li><b>Many small edits.</b> A thousand separate blocks of a hundred cells, then ten thousand changes, each inside one block. Working out the whole sheet on every change does a hundred thousand cells ten thousand times and runs out of time. Working out only the affected cells touches a block's worth at most.</li>
+<li><b>A ladder of diamonds.</b> Forty diamonds stacked, then the top cell changes. Pushing a change down every path visits the bottom cell once per path, and there are two to the power of forty paths. Ordering the affected cells once visits each of the hundred and twenty-one cells once.</li>
+</ul>
+<p>If phase 2 followed the plan above, there is nothing to change: the walk and the ordering already use a stack and a list, and each affected cell is worked out once. If it didn't, the chain test shows where. Replace each recursive call with an explicit stack, and replace "work this cell out, then each reader" with the ordering. Then run the tests again and read the times, not just the ticks.</p>
+<p class="note">The interviewer's last question here is often what changes at ten million cells. Good answers: the maps take most of the memory, so ranges could be stored as ranges instead of expanded; and a change that affects most of the sheet is the whole sheet anyway, so the cost to watch is the affected set, not the sheet.</p>
+</section>
+
+<section part="traps" formats="inherited-project assessment on-your-own">
+<p>These are the versions a quick answer tends to produce, assistant or not. Each passes something, and each is caught by a test you can run or a check you can do by hand.</p>
+<table class="compare">
+<thead><tr><th>The version</th><th>What it passes</th><th>What catches it</th></tr></thead>
+<tbody>
+<tr><td class="bad">Work each cell out recursively, with a cache that a change clears</td><td>Every phase 2 test</td><td>The long chain, in the Scale phase or the hidden tests at Submit: the recursion is as deep as the chain</td></tr>
+<tr><td class="bad">Push the change to each reader, and on to its readers, along every path</td><td>The chain, and every test without two paths to one cell or a loop</td><td>The phase 2 tests: the diamond count says five, and every loop test fails. The ladder of diamonds never finishes</td></tr>
+<tr><td class="bad">Order the affected cells, but mark only the changed cell when some are left over</td><td>Loops of one cell</td><td>The loop of three: the other two cells keep their old numbers</td></tr>
+<tr><td class="bad">Order the affected cells, but return early when a set clears a cell that is already empty</td><td>Every example, and every test that clears a cell holding something</td><td>The hidden test that clears an empty cell: <code>evaluated()</code> says zero, and the brief says every set counts</td></tr>
+<tr><td class="bad">Fix the column letters with a case for exactly two letters</td><td>AA, AZ, BA and ZZ</td><td>AAA, and the big sheet's three-letter columns</td></tr>
+<tr><td class="bad">Work out the whole sheet in order on every change, and count the affected cells apart</td><td>Every phase 2 test, counts included</td><td>Many small edits, and the long chain, run out of time: in the Scale phase in an inherited project, and in the hidden tests at Submit in an assessment</td></tr>
+</tbody></table>
+<p formats="inherited-project assessment">The habit that catches all six is the same: read what was pasted, say how it would behave on the next test before running it, and run it. "This collects readers by calling itself, so how deep can that go?" is the question that saves the last phase.</p>
+<p class="note">The walk and the ordering are not much code. A run that asks for them as two small pieces, checks the diamond by hand and keeps every loop a stack usually finishes all three phases with time left to talk.</p>
+</section>

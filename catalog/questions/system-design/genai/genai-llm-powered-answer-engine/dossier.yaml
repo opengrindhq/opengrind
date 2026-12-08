@@ -1,0 +1,401 @@
+schema: 1
+scale:
+  - >-
+    About {{questions_per_day}} are asked, with the busiest hour at {{peak_factor}} the average, so {{peak_qps}} at peak.
+  - >-
+    An average question sends {{searches_per_question}} to our index, {{searches_peak}} at peak, and reads {{pages_read}}. The cache holds {{cache_hit}} of them young enough, an average of reference questions that mostly hit and news questions that rarely do, so {{live_fetches}} are fetched live per answer, {{fetch_peak}} at peak, about {{open_fetches}} open at once.
+  - >-
+    A share of {{late_share}} of live fetches is still running at the deadline of {{fetch_deadline_s}}, so {{p_any_late}} of answers miss at least one page, {{late_pages}} on average, and {{p_late_news}} of news answers, whose pages are nearly all fetched live.
+  - >-
+    The page cache is sized to a month of live fetches, {{cached_pages}} at {{page_bytes}} each, {{cache_size}} in all, more than the week a reference copy is used for, so older copies remain for when a site is down.
+  - >-
+    Each page leaves about {{page_tokens}} of main text, cut into {{passages_per_page}}, so {{pairs_per_answer}} are scored per answer, {{pairs_peak}} at peak, on {{rerank_gpus}}, each loaded to {{pair_rate_gpu}}, below its top rate. Cached pages are scored while the fetch runs, so after the deadline only the late ones take {{rank_after_s}}.
+  - >-
+    A prompt is {{instr_tokens}} of cached instructions, {{context_tokens}} of the last turn and the question, and {{prompt_passage_tokens}} of passages, {{input_tokens}} in all. The answer is {{out_tokens}}.
+  - >-
+    One answer costs {{cost_answer}}: passages {{cost_passages}}, the answer's tokens {{cost_output}}, checking {{cost_check}} (each sentence of {{sentence_tokens}} read with the {{cited_per_sentence}} it cites), searches {{cost_search}}, the last turn and question {{cost_context}}, instructions {{cost_instr}}, planning {{cost_plan}}. A day is {{cost_day}}, and caching the instructions saves {{cache_saving_day}} if every call finds the prefix warm. At peak the large model takes {{peak_in_tps}} of input and the small one {{peak_small_tps}}, under a rate the contract reserves.
+  - >-
+    First words come after {{ttft_s}} for a follow-up at the fetch deadline, counting the first sentence written at {{decode_tps}} and checked, and {{ttft_new_s}} at best for a new question, the last after {{answer_s}}. At peak {{streams_peak}} are being written at once.
+  - >-
+    One evaluation run over {{golden_size}} costs {{eval_run_cost}}; a gate is three runs, the candidate and the current version twice.
+clarifications:
+  - question: >-
+      How many people ask, and how many questions?
+    answer: >-
+      About {{questions_per_day}}, spread over the world's day, with the busiest hour at {{peak_factor}} the average. Many are follow-ups in a conversation.
+  - question: >-
+      Do we crawl the web and build the index ourselves?
+    answer: >-
+      No. Another team runs a crawler and our own web index. It returns addresses, titles, snippets and dates, and sees a busy news site's new page within a few minutes, a quiet site's within days. You fetch pages yourself when you need their text.
+  - question: >-
+      How current must answers be?
+    answer: >-
+      News questions should reflect pages from the last few minutes. A question about how something works can use a page read last week.
+  - question: >-
+      How fast must it be?
+    answer: >-
+      Something on screen within half a second, first words within about three seconds, and the whole answer within ten.
+  - question: >-
+      What is the worst failure?
+    answer: >-
+      A confident claim that is wrong and looks sourced. A claim taken from one dubious page and presented as fact does as much damage as one made up.
+    figures: [copies:found]
+  - question: >-
+      Which model do we use, and who pays?
+    answer: >-
+      A hosted model API with a large model and a small one, paid per token. The service is free to use, so tell me what an answer costs.
+  - question: >-
+      May we read any page?
+    answer: >-
+      Only what a site serves openly, and only sites that haven't opted out of being used this way. No signing in and no getting round paywalls.
+  - question: >-
+      How long do conversations run, and what do follow-ups look like?
+    answer: >-
+      Usually a few turns. Follow-ups lean on the turn before: a pronoun, a missing subject, a "what about".
+    figures: [followup:chat]
+  - question: >-
+      How fast are the sites we read?
+    answer: >-
+      Most answer in a few hundred milliseconds. Some take seconds, some hang, and a few are down at any moment.
+    figures: [deadline:pages]
+  - question: >-
+      Does it take actions, or write long reports?
+    answer: >-
+      No. One question, one answer. Long research jobs are another product.
+  - question: >-
+      What is left out?
+    answer: >-
+      Crawling and building the index, serving a model on our own machines, and multi-round research reports.
+approaches:
+  - id: top-pages
+    name: Top pages of one search into a prompt
+    idea: >-
+      Send the question to the index, fetch the top few pages, paste them into the prompt and ask the model to cite them.
+    keyInsight: >-
+      It works for a first question about one thing on fast sites. It fails follow-ups, waits for the slowest site, believes whatever ranks, and never counts its cost.
+    commonMistakes:
+      - Searching the follow-up exactly as typed
+      - Waiting for the slowest page before the model starts
+  - id: planned-cached
+    name: Planned searches, fetched under a time limit, cached
+    idea: >-
+      A small model makes the question stand alone and decides the searches; pages are fetched side by side and the answer goes on at a time limit, with a cache keyed by address and a freshness rule.
+    keyInsight: >-
+      Follow-ups and slow sites are handled, but every page that matches counts as support, so copies of one story look like agreement and a lone dubious page becomes a fact.
+    commonMistakes:
+      - Counting syndicated copies of one article as independent sources
+  - id: planned-weighed-measured
+    name: A checked plan, a time-limited fetch with a cache by kind of question, weighed sources, and a dated evaluation set
+    idea: >-
+      The small model rewrites the question from the last turn and splits it only when its parts need different pages; code checks the plan. Fetches run side by side under a deadline, late pages finish into a cache keyed by normalised address, and how old a copy may be is set by the kind of question, with a conditional request for stale copies. Passages are scored, weighed by how far their source is trusted, and copies of one story are folded before support is counted; a claim from one low-quality page alone is left out. Each stage has a place in the time budget, each part of the prompt a price, and a dated set of questions gates every change on stored pages while a nightly run on the live web watches freshness.
+    keyInsight: >-
+      Each part keeps one promise: the plan searches what was meant, the deadline caps the wait, the freshness rule matches the question, the support rule keeps lone weak claims out, and the dated runs show it holds as the web moves.
+    strong: true
+    commonMistakes:
+      - Grading today's answers against a reference written months ago
+wrongApproaches:
+  - id: as-typed
+    idea: >-
+      Send each question to the index exactly as typed.
+    whyWrong: >-
+      A follow-up carries its meaning in the turn before. Searched alone it has no subject, and the index returns pages about something else.
+    counterexample: >-
+      The first turn asks who won last night's cup final and the answer names Northfield. The second asks who scored for them.
+    probe: >-
+      The second turn is "who scored for them?". What exactly goes to the index?
+    figures: [followup]
+  - id: whole-chat
+    idea: >-
+      Paste the whole conversation into the search box so the follow-up has its context.
+    whyWrong: >-
+      The index scores every word, so old turns outweigh the new one, and by the fifth turn the search is mostly about the first.
+    counterexample: >-
+      After a turn about who won the final, the search for who scored returns pages about who won.
+    probe: >-
+      Five turns in, the person asks a new thing about the same match. What does your search box hold, and which pages rank first?
+    figures: [followup]
+  - id: always-split
+    idea: >-
+      Have a model write four searches for every question so nothing is missed.
+    whyWrong: >-
+      The pages read per answer are spread four ways whether or not the question needed it, so a one-fact question gets two pages from its best search, and the searches nearly double in cost.
+    counterexample: >-
+      Someone asks what time a museum opens on Sunday.
+    probe: >-
+      Someone asks when a museum opens on Sunday. How many of the pages you read are about that, and what did the other searches buy?
+  - id: wait-all
+    idea: >-
+      Fetch the pages side by side and write once all of them are back.
+    whyWrong: >-
+      The slowest of a handful of strangers' servers sets the time of every answer. With {{live_fetches}} live per answer, {{p_any_late}} of answers would wait past {{fetch_deadline_s}}, and a site that hangs holds its answer to the timeout.
+    counterexample: >-
+      Two pages come back in a third of a second, and a third site takes more than two seconds.
+    probe: >-
+      Two pages are back in a third of a second and the third takes over two. When does the person see the first word?
+    figures: [deadline]
+  - id: one-lifetime
+    idea: >-
+      Keep every cached page for one fixed time.
+    whyWrong: >-
+      Short, and every reference page is fetched again; long, and news answers are hours old. How old a page may be depends on what is asked, not on the page.
+    counterexample: >-
+      The same city page answers how long the bridge is and whether the vote on it passed an hour ago.
+    probe: >-
+      One cached page about a bridge is three hours old. Can you use it? For what?
+  - id: relevance-only
+    idea: >-
+      Rank pages by how well they match the question and let the model use the top ones.
+    whyWrong: >-
+      Pages written to match questions rank well whatever their claims, and three copies of one story take three places and look like three sources that agree.
+    counterexample: >-
+      Three pages say the city approved the bridge and one blog says it was cancelled. The three are one wire story and two copies of it.
+    probe: >-
+      Three pages agree and one disagrees. How many sources is that, and what may the answer claim?
+    figures: [copies]
+  - id: fixed-references
+    idea: >-
+      Measure quality against reference answers written once for a fixed set of questions.
+    whyWrong: >-
+      For a news question the reference is right for a day; a month later a correct answer scores as wrong, and a fall can't be told from the world moving on.
+    counterexample: >-
+      "Who won last night's final?" was labelled in March and is graded in May.
+    probe: >-
+      Your score on news questions fell this week. Is the system worse, or did the news move on? How would you tell?
+hints:
+  - level: 1
+    text: >-
+      The second turn is "who scored for them?". What should the search hold?
+    when: >-
+      They search the question as typed, or the whole conversation.
+  - level: 2
+    text: >-
+      Count one answer's prompt by part and price it. What else does an answer pay for besides the model?
+    when: >-
+      They have no cost, or cost only the model's tokens.
+  - level: 3
+    text: >-
+      One of the sites you read takes three seconds. When does the person see the first word?
+    when: >-
+      Fetching waits for every page.
+  - level: 4
+    text: >-
+      Is a page read three days ago good enough to use? Good enough for what?
+    when: >-
+      Every cached page has one lifetime.
+  - level: 5
+    text: >-
+      Three pages agree. How do you know they are three sources?
+    when: >-
+      They rank by relevance alone, or count pages as agreement.
+  - level: 6
+    text: >-
+      A prompt change ships tomorrow, and the news changes overnight. What number tells you answers didn't get worse?
+    when: >-
+      They say quality will be checked by looking at answers, or grade against references that never change.
+deepDives:
+  - question: >-
+      A question arrives with a conversation behind it. How do you turn it into searches, and how many?
+    goodAnswer: >-
+      Rejects searching as typed, which loses follow-ups, the whole conversation, which lets old turns outweigh the new one, and always splitting, which spreads the {{pages_read}} read four ways. Reads only the last turn, its rewritten question and a short form of its answer, about {{plan_in_tokens}} for the planner with the question, since each rewrite stands alone and so carries what earlier turns resolved. A small model returns a plan in a fixed shape: the question rewritten to stand alone, filled in only where it points back, one to four searches, the kind of question (live, news or reference), and whether the last turn's pages serve again. One search for one subject; one per side of a comparison; one per part up to four; a second round only for a part that needs another's answer; none for going on with the last answer or for questions needing no web facts. Code checks the plan's shape, its limits and that each search shares a word with the conversation, and falls back to the question as typed, or the last rewrite with the new words, if the plan fails or isn't back within six tenths of a second. On a first turn the question is searched as typed while the plan is written, so the plan's {{plan_s}} is hidden when the plan agrees, which is the best case, not the usual one at {{searches_per_question}} a question. Planning costs {{cost_plan}}. When unsure of the kind, picks the fresher one. History reads every turn's question and rewrite, and the answer's text only from complete turns. Under the push, says the ticket-price answer listed the three teams' prices in the comparison's order, so its short answer names them and the second can be resolved from it; if the reference points further back than the last turn holds, the plan says so, the service reads the earlier turns' rewritten questions and short answers from the turn table, a few hundred tokens each, and plans once more, one more small-model call of about {{plan_s}}; if it still can't tell which team, it asks instead of picking one, and such turns are a slice of the evaluation set.
+    push: >-
+      Five turns in, after an answer compared three teams and a turn about ticket prices, the person asks "what about the second one's stadium?" Walk me through what the planner sees and what it sends.
+    figures: [followup, plan, schema:plan]
+  - question: >-
+      The pages are on other people's servers. How do you get their text inside the time budget?
+    goodAnswer: >-
+      Rejects waiting for every page, where {{p_any_late}} of answers would wait for a slow site and a hung one holds its answer to the timeout, and answering from snippets and old copies alone. Fetches the live pages, {{live_fetches}} on average, side by side and goes on when all are back or at {{fetch_deadline_s}}; a late fetch is not cancelled but finishes into the cache up to a hard limit, so the next asker has it. Keeps only the main text: no scripts run, at most the first two megabytes, boilerplate and link blocks dropped, densest blocks kept with their headings, about {{page_tokens}}. Keys the cache by normalised address, then the canonical one, sized to a month of fetches at {{cache_size}}. Sets how old a copy may be by the kind of question: none for live, ten minutes for news, a week for reference; a stale copy with a version tag is asked for only if it changed; two misses on one address share one fetch. Says the average hit rate hides news: {{p_late_news}} of news answers lose a page. Routes every site by a hash of its host to one owning shard, which alone holds its cap of four at once, its breaker and the fetches in flight, so a hundred workers don't make a hundred caps; a request over the cap waits until its answer's deadline, then is dropped. Sizes the fetcher by connections, about {{open_fetches}} open at peak.
+      Under the push, says the deadline protects answers, which go on at {{fetch_deadline_s}} without that site, but the late fetches each run about three seconds instead of a third of one, so the connections held to that site grow roughly tenfold and can starve the pool. A breaker that counts only errors never trips, because nothing fails. So the owning shard counts lateness too: past a quarter of the last fifty fetches late, the breaker opens, the site gets one probe now and then, and reference questions use its older copies with their dates shown. Pages that do finish still fill the cache, so repeat questions recover, and news questions about that site go without it until it is fast again. When the probes come back on time, the shard lets a few fetches through, then raises the site to its cap once their late share stays under the bar, so a site that is only half recovered doesn't take the pool down again. Its news copies are by then older than ten minutes, so the first questions after recovery fetch it live, one fetch per address however many ask.
+    push: >-
+      At the evening peak a popular site starts answering in three seconds instead of a third of one, and nothing fails. Ten minutes later it is fast again. What happens to answers, to the fetcher and to the cache across those ten minutes, and how does the site get back in?
+    figures: [deadline, gather, schema:fresh]
+  - question: >-
+      The searches found many pages, and they don't all agree. Which ones do you believe, and when do you leave a claim out?
+    goodAnswer: >-
+      Rejects relevance alone, where pages written to match questions rank well and copies look like agreement, and a list of trusted sites only, which leaves the long tail unanswered. Scores every passage, {{pairs_per_answer}} per answer, with a cross-encoder, drops any under a floor whatever its source, multiplies by the source's weight from a table built offline from people's ratings and signals such as adverts, copied text and how often a site is contradicted, pushes older news pages down, folds passages whose fingerprints nearly match into one group kept from its best source, caps passages per site, and keeps the best {{passages_in_prompt}}. After each sentence, the small model checks the cited passages say it, and a sentence they don't support is left out, never reworded. Code counts its sources by group and by owner: one high-trust source or two independent mid ones are enough; one mid source with nothing low against it is shown naming the site; a claim from one low-quality page alone is left out, or said as that site's claim when the question is about it. The rule runs only on answers that used pages, and when more than two sentences in five are left out the answer stops and shows its sources as nothing found. Two good sources that disagree are both cited with dates. Treats page text as data, gives the writer no tools beyond arithmetic that code works out, shows links only to cited pages and no outside images, and fetches only addresses from the index.
+      Under the push, says it depends on the paper's cached copy. If it was fetched before twenty to ten but less than ten minutes before the question, it is still young enough for news and the answer repeats the old claim; that is the limit of the ten-minute promise, and is said as such. Otherwise the page is revalidated, its changed version tag brings the corrected text, and a separate correction article, newer, ranks above older news pages. The copies made before the correction now differ from the original and may fall into a group of their own, so their origin also groups them: pages that name or link the paper's story fold into its group, and for news the newest version of a group wins. The old claim then rests on mid-trust copies of one story, which is one source, not two, so it is left out unless the answer says the paper corrected itself, citing both with their times.
+    push: >-
+      A trusted newspaper reports a claim at nine, and two regional sites copy it. At twenty to ten it publishes a correction. At quarter to ten someone asks. What does the answer say, and which pages decide it?
+    figures: [copies, gate, schema:trust]
+  - question: >-
+      Where do an answer's seconds and dollars go, and how do you know its answers are right as the web changes?
+    goodAnswer: >-
+      Lays the follow-up's wait out stage by stage: plan {{plan_s}}, search {{search_s}}, fetch at most {{fetch_deadline_s}}, scoring the late pages {{rank_after_s}} with the cached ones scored during the fetch, first token {{first_token_s}}, the first sentence of {{sentence_tokens}} written at {{decode_tps}}, and its check {{check_s}}, {{ttft_s}} in all at the deadline, the fetch largest, and {{ttft_new_s}} at best for a new question whose plan agrees with the search sent as typed. Says this is the ceiling and the median is lower. Prices the answer at {{cost_answer}}, passages first, then the answer's tokens, and {{cost_day}} in all; keeps history to the last turn so cost doesn't grow with the square of the conversation. Names the dials: the deadline against pages missed, passages against cost and first-token time, answer length against output cost. Rejects references written once, which go wrong as news moves, and only rating live answers, which can't gate a change. Builds a dated set, {{golden_size}} from real traffic, with the facts a right answer holds, when they were labelled, and until when they hold, sliced by kind, follow-ups, topic changes, comparisons, contested and unanswerable, with a news slice added daily. Runs a gate run on stored copies of each item's pages, with each page's fetch time, so only the change differs, and a nightly live run for freshness and the whole path; a fall in the live run alone is the web. Runs the current version twice, compares the candidate item by item, and blocks a fall of more than a point and a half overall or five on a slice of a hundred and fifty, since one standard error is about a point at {{golden_size}}; a gate is three runs, about three times {{eval_run_cost}}. Measures correct, supported, lone weak claims (computed by code from tiers and groups), fresh, rightly declined, rewrites right (checked by the words the rewrite must and must not name), the best page reaching the prompt, time and cost; pins the judge and checks it against people each month.
+      Under the push, says the fetch and the first token are most of the wait and the check stays. For a question whose pages are all in the cache young enough there is nothing to wait for, so the fetch stage vanishes for many reference questions. The follow-up's search can start on the last rewrite with the new words while the plan runs, for one more search of {{search_price}}, kept only when the plan agrees. Fewer passages trims the first token a little. A cached follow-up whose early search agreed is then plan, scoring, first token, first sentence and check, a little under two seconds; a news question still needs a live fetch, so two seconds is a target by kind, not for all. Any shorter deadline is chosen by replaying the gate set at several deadlines, dropping stored pages slower than each, and reading how many answers lose their labelled best page.
+    push: >-
+      Product wants first words in two seconds instead of three, at the same quality. Which stages do you change, what does each change cost, and how do you show quality held?
+    figures: [budget, cost, goldset]
+followUps:
+  - question: >-
+      What breaks first, and what gets quietly worse over months?
+    goodAnswer: >-
+      A popular site hanging every fetch, a breaking story everyone asks about at once, rewrites getting worse after a small-model change, freshness falling as sites block the fetcher, a site sold and turned into a content farm, cost per answer creeping as plans and answers lengthen, and the judge drifting from people. For each, a signal and an action.
+  - question: >-
+      The connection drops halfway through an answer and the page reconnects, or the person presses stop. What happens?
+    goodAnswer: >-
+      Each event is appended to a replicated log under the answer id and its place before it is sent, and the writing node holds a lease on the answer. A reconnect asks for the events after the last id it has and reads them from the log on any node. Stop cancels the model call and any fetches still running, and the answer is saved as stopped with its text so far, never as complete. If the writing node dies, its lease lapses, the model call is cancelled and the answer is marked failed. A retried question carries the same request id and gets the same answer, not a second bill. The next turn's history still reads a stopped turn's question and rewrite.
+  - question: >-
+      Could we save money by reusing whole answers?
+    goodAnswer: >-
+      Only for questions asked word for word by many people within minutes, keyed by the rewritten question and its kind, held no longer than that kind's freshness, and only for first turns with no personal context. Reuse by similar meaning is refused: two questions that look alike can need different answers. Repeats are measured first.
+  - question: >-
+      A large news site opts out of being used this way tomorrow. What changes?
+    goodAnswer: >-
+      The fetcher stops fetching it and its cached copies are purged; the source table marks it blocked so the ranker never uses passages from it. News answers lean on other high-trust sources, and the fresh share and correctness on the news slice are watched for the gap.
+  - question: >-
+      At this volume, should we serve the large model ourselves?
+    goodAnswer: >-
+      Compare the day's model bill, most of {{cost_day}}, with a fleet sized for {{streams_peak}} written at once with headroom, its people and its idle hours. The evaluation runs decide whether an open-weights model is good enough; the rest of the design stays.
+  - question: >-
+      The engine must answer in five more languages. What do you do first?
+    goodAnswer: >-
+      Slices of the dated set for each language, and source ratings for each language's sites, before answering in it; the plan and the check are measured in each.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks about follow-ups, how current answers must be by kind of question, the latency at first words and at the end, the worst failure, which model and who pays, and which pages may be read. Says what a model must not decide and what is left out.
+    weak: >-
+      Starts with a model call and a search API without asking about freshness, latency, follow-ups or what counts as a bad answer.
+  - dimension: estimation
+    strong: >-
+      Counts searches, live fetches and pairs scored per answer and at peak, prices one answer by part including searches and scoring, works out the time to first words stage by stage, and sizes the page cache.
+    weak: >-
+      Counts requests a second only, or prices only the model's tokens and never the time.
+  - dimension: architecture
+    strong: >-
+      A gateway, a stateless answer service, a query planner on our index, a fetcher with a page cache, a ranker with a source table, a hosted model behind it, an answer log and an eval runner. Walks a follow-up through every part with the stream.
+    weak: >-
+      One box that searches, fetches and calls the model, with no cache, no place for trust, and no way to measure.
+  - dimension: deepDive
+    strong: >-
+      Rewrites follow-ups from the last answer and splits only when needed; fetches under a deadline with late pages into a cache whose freshness depends on the question; weighs sources, folds copies and leaves out lone weak claims; measures on a dated set with stored pages.
+    weak: >-
+      Names query rewriting, caching or ranking with no mechanism, and stays at the surface when pushed on a slow site, a correction, or a news score that fell.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up: a plan's time on every follow-up, pages missed at the deadline, one page with three ages, true niche claims left out, and a hosted model under contract. Names what quietly gets worse.
+    weak: >-
+      Presents each choice as simply right, or can't say what it costs in seconds or dollars.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - standalone question
+  - normalised address
+  - freshness
+  - dated
+  - syndicated
+  - cross-encoder
+  - rewrite
+  - fetch deadline
+  - conditional request
+  - near-duplicate
+  - copy group
+  - tier
+  - golden set
+  - stored copies
+safeWords:
+  - for: standalone question
+    say: a question that makes sense by itself
+  - for: normalised address
+    say: the same page reached by two links
+  - for: freshness
+    say: how old a copy may be
+  - for: dated
+    say: answers that carry the day they were true
+  - for: syndicated
+    say: the same story on other sites
+  - for: cross-encoder
+    say: a model that reads question and passage together
+  - for: rewrite
+    say: what the follow-up should become before it is searched
+  - for: fetch deadline
+    say: how long the answer waits for pages
+  - for: conditional request
+    say: asking a site whether a page changed
+  - for: near-duplicate
+    say: pages that tell one story
+  - for: copy group
+    say: pages counted as one source
+  - for: tier
+    say: how far a site is trusted
+  - for: golden set
+    say: questions whose right answers you already know
+  - for: stored copies
+    say: the pages an item was labelled against
+interviewerNotes: >-
+  Most candidates draw a search call, a fetch and a model, and say the model will cite its sources. The round is about four moments. The follow-up: give them "who scored for them?" and see what they search. The slow site: ask when the first word appears when one page takes three seconds. The disagreement: give them three pages that agree and one that doesn't, and see whether they count sources or pages. And the news that moved: ask how they know quality held after a change when yesterday's right answer is wrong today. Ask for the cost and the time of one answer early; a strong candidate lays out both by stage without being asked. Don't let the round turn into crawling or building the index, both out of scope, or into checking every claim in general. The numbers are theirs to work out, so don't do the arithmetic for them.
+teaching:
+  intuition: >-
+    The model is a fast writer who knows nothing of today and will repeat anything it is handed. So the design is about what it is handed and when. The question is first made to mean something on its own, and split only where its parts need different pages. Pages are fetched side by side and the answer goes on without the slow ones, while a cache keeps copies for as long as the kind of question allows. Pages are weighed by how far their sites are trusted, copies of one story count once, and a claim that only one weak page makes is left out. Every stage has its seconds and every token its price, and a set of questions whose answers carry the day they were true shows whether it still holds as the web moves.
+  prerequisites:
+    - What a search index returns for a query, and what a snippet is
+    - That a model is priced per token, with output dearer than input and a cached prefix cheaper
+    - What a cache key and a time to live are
+    - That a web page is mostly menus, scripts and adverts around its text
+    - That a model can read a question and a passage together and score how well one answers the other
+  analogies:
+    - A reporter on deadline who rings five sources at once, files with the three who answered, and won't print what only one gossip said.
+    - A newspaper's fact desk that marks each fact with the day it was checked, so a fact true last month is checked again before it is reused.
+  lesson:
+    - ask: >-
+        One person asks "who won last night's cup final?". What does each part do with it, and what has to happen before the model can write an answer from the web?
+      goal: >-
+        Follows the question from the person through the gateway and the answer service to the model and back as a stream, and says the question must become searches, the pages be fetched and the best passages chosen first, because the model knows nothing of today and answers only from what it is handed.
+      figures: [diagram:start]
+    - ask: >-
+        What does the engine have to keep between one question and the next?
+      goal: >-
+        Keeps each turn with the question as typed, the pages it cited and its status, saves a turn as complete only once every sentence is checked, and says why a stopped turn still matters, since the next one reads its question even when its answer is cut.
+      figures: [diagram:data]
+    - ask: >-
+        Count one answer's prompt by part. What does it cost, and which part costs most?
+      goal: >-
+        Works out {{input_tokens}} going in, says the passages are the largest part at {{cost_passages}} and the answer's tokens next at {{cost_output}} because output costs more per token, and puts the fixed instructions first so they are cached.
+      figures: [diagram:start, cost:model-parts]
+    - ask: >-
+        The second turn is "who scored for them?". What do you search, and how many searches does a question need?
+      goal: >-
+        Makes the follow-up stand alone from the last answer before searching, keeps that and the question's kind in the turn, splits only a comparison or a many-part question, keeps one search for one subject, and has code check the plan with a fallback, so a slow or wrong plan never stops an answer.
+      figures: [diagram:plan, followup, schema:plan]
+    - ask: >-
+        The pages are on other people's servers, some slow. When does the answer stop waiting, and how old may a cached copy be?
+      goal: >-
+        Fetches side by side and goes on at a fixed time with what arrived, lets late pages finish into a cache keyed by normalised address with when each was fetched and when it says it was written, sets how old a copy may be by the kind of question, asks a site whether a stale page changed, and gives each site one owner for its cap and breaker, so a hundred workers never make the cap a hundred times larger.
+      figures: [diagram:fetch, deadline, schema:fresh]
+    - ask: >-
+        Three pages say the bridge was approved and one says it was cancelled. What may the answer claim?
+      goal: >-
+        Weighs passages by how far each site is trusted, folds copies of one story into one source by the fingerprint their text shares before counting, and leaves out a claim only one weak page makes, or says it as that site's claim.
+      figures: [diagram:trust, copies, gate, schema:trust]
+    - ask: >-
+        Walk one follow-up from the question to a streamed answer with its sources.
+      goal: >-
+        Walks the plan, the fetch and the ranking hop by hop, says when the searches and the sources reach the screen, and stores the turn as complete only once every sentence is checked, each one appended to the stream's log before it goes out so a reconnect can read it.
+      figures: [diagram:start, plan, gather, write, reconnect]
+    - ask: >-
+        Where do the seconds before the first word go, and what else does an answer pay for?
+      goal: >-
+        Lays out plan, search, fetch, scoring, first token, writing the first sentence and its check to {{ttft_s}}, names the fetch as the largest stage, prices searches, checking and planning, and names a dial with its cost.
+      figures: [diagram:fetch, budget, cost:around]
+    - ask: >-
+        A prompt change ships tomorrow, and yesterday's right answer about the news may be wrong today. How do you know answers didn't get worse?
+      goal: >-
+        Builds a set of real questions with dated facts, gates changes by replaying them on the pages they were labelled against so only the change differs, runs a live set nightly, and names its measures and a noise allowance sized from the set's size.
+      figures: [diagram:learn, goldset]
+    - ask: >-
+        A popular site stops answering. What happens to answers, and what breaks first or quietly gets worse over months?
+      goal: >-
+        Walks a hung site: the answer goes on at the deadline, the site's shard opens its breaker on lateness as well as errors, and the next reference answer uses the older copy with its date while one probe tests the site. Then names a breaking story, the cache's store down, a worse planner after a model change, sites blocking the fetcher, a site turned content farm and creeping cost, with a signal for each.
+      figures: [diagram:fetch, hang, cachedown]
+  practiceVariants:
+    - change: Answers must also cover what was said in a few video and audio sources.
+      teaches: >-
+        A slower fetch path with its own deadline and cache, transcripts as text with times, and citing a moment instead of a page.
+    - change: The engine must run inside a company on its own documents instead of the web.
+      teaches: >-
+        Permissions inside the search, change feeds instead of fetching, and how the age of a copy and trust change when the sources are known.
+    - change: Questions may now ask for a long report across many sources.
+      teaches: >-
+        When one plan and one round of searching stop being enough, and the budget a multi-round process needs.

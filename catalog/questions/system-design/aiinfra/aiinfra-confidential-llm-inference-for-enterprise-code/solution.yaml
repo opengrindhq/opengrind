@@ -1,0 +1,105 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters of the code model, value: 16000000000, unit: parameters}
+    - {id: bytes_per_weight, label: 'Bytes a weight, stored at 8 bits', value: 1, unit: bytes}
+    - {id: bytes_per_kv, label: 'Bytes a cached head value takes, a key and a value at 16 bits', value: 4, unit: bytes}
+    - {id: layers, label: Layers of the model, value: 48, unit: layers}
+    - {id: q_heads, label: Query heads a layer, value: 40, unit: heads}
+    - {id: kv_heads, label: Key-value heads a layer with grouped heads, value: 4, unit: heads}
+    - {id: head_dim, label: Size of one head, value: 128, unit: values}
+    - {id: hbm_bytes, label: High-bandwidth memory of one accelerator, value: 80000000000, unit: bytes}
+    - {id: used_flops, label: '8-bit compute a mixed step reaches, 45% of a peak near 1,980T flops/s', value: 891000000000000, unit: flops/s}
+    - {id: runtime_bytes, label: 'Memory an accelerator keeps for activations, workspace and buffers', value: 6000000000, unit: bytes}
+    - {id: boot_s, label: 'Booting a confidential machine and having its report checked', value: 40, unit: s}
+    - {id: flops_per_param, label: 'Operations a parameter a token, a multiply and an add', value: 2, unit: flops}
+    - {id: tpot_s, label: 'Target time per output token, the length of one step', value: 0.02, unit: s}
+    - {id: ttft_target, label: Request leaving the editor to its first token back there, value: 0.25, unit: s}
+    - {id: prompt_tokens, label: 'Context of a completion request: code before, after, related files', value: 2000, unit: tokens}
+    - {id: new_tokens, label: Tokens new since the same developer's last request, value: 200, unit: tokens}
+    - {id: output_tokens, label: Tokens in an average answer, value: 32, unit: tokens}
+    - {id: hit_share, label: Share of requests whose developer's context is still cached, value: 0.8}
+    - {id: net_s, label: 'Network both ways and the router, with no wait in a queue', value: 0.05, unit: s}
+    - {id: cc_step_s, label: 'Encrypted hand-off between machine and accelerator, each step', value: 0.0004, unit: s}
+    - {id: verify_s, label: 'Checking a key bundle: signatures, certificates, log proofs', value: 0.03, unit: s}
+    - {id: tenants, label: Enterprises served, value: 40, unit: enterprises}
+    - {id: active_devs, label: Developers typing in one enterprise at its busiest hour, value: 2500, unit: developers}
+    - {id: dev_req_hour, label: Requests from one typing developer in an hour, value: 480, unit: requests/hour}
+    - {id: overlap, label: 'Fleet''s busiest hour as a share of all enterprises'' peaks added', value: 0.5}
+    - {id: day_share, label: 'An enterprise''s load over a whole day, as a share of its peak', value: 0.3}
+    - {id: target_util, label: Share of a copy's capacity we plan to use at peak, value: 0.6}
+    - {id: price, label: Price of one accelerator-hour in confidential mode, value: 3, unit: $/accelerator-hour}
+    - {id: million, label: 'Tokens in a million, for pricing', value: 1000000, unit: tokens}
+    - {id: bounce_bw, label: Encrypted copy rate between machine memory and accelerator, value: 4000000000, unit: bytes/s}
+    - {id: link_bw, label: Plain copy rate over the same link without confidential mode, value: 25000000000, unit: bytes/s}
+    - {id: long_tokens, label: Context of a request that carries a long generated file, value: 32000, unit: tokens}
+  formulas:
+    - {id: weight_bytes, label: Memory for the weights at 8 bits, formula: 'params * bytes_per_weight', unit: bytes}
+    - {id: cache_room, label: Memory left on one accelerator for the attention cache, formula: 'hbm_bytes - weight_bytes - runtime_bytes', unit: bytes}
+    - {id: kv_per_token, label: Attention cache for one token, formula: 'layers * kv_heads * head_dim * bytes_per_kv', unit: bytes/token}
+    - {id: ctx_bytes, label: Attention cache of one developer's whole context, formula: 'prompt_tokens * kv_per_token', unit: bytes}
+    - {id: contexts_per_copy, label: Developers' contexts one copy can keep at once, formula: 'floor(cache_room / ctx_bytes)', unit: contexts}
+    - {id: step_budget, label: Tokens one copy can process in one step, formula: 'tpot_s * used_flops / (flops_per_param * params)', unit: tokens/step}
+    - {id: cc_share, label: Share of each step the encrypted hand-off takes, formula: 'cc_step_s / tpot_s'}
+    - {id: cc_budget, label: Tokens a step can process after the encrypted hand-off, formula: 'step_budget * (tpot_s - cc_step_s) / tpot_s', unit: tokens/step}
+    - {id: req_tokens, label: 'Tokens a copy computes for an average request, hits and misses', formula: 'prompt_tokens - hit_share * (prompt_tokens - new_tokens) + output_tokens', unit: tokens}
+    - {id: copy_req_s, label: Requests one copy finishes per second when full, formula: 'cc_budget / (req_tokens * tpot_s)', unit: requests/s}
+    - {id: decode_batch, label: Answers being written together in one copy, formula: 'copy_req_s * output_tokens * tpot_s', unit: streams}
+    - {id: prefill_per_step, label: Prompt tokens a step can read beside those answers, formula: 'cc_budget - decode_batch', unit: tokens/step}
+    - {id: hit_prefill_s, label: Reading only the new part of a cached context, formula: 'new_tokens / prefill_per_step * tpot_s', unit: s}
+    - {id: miss_prefill_s, label: Reading a whole context that was not cached, formula: 'prompt_tokens / prefill_per_step * tpot_s', unit: s}
+    - {id: hit_ttft, label: 'First token when the context is cached and read first: at most a step''s wait', formula: 'net_s + tpot_s + hit_prefill_s', unit: s}
+    - {id: hit_busy, label: 'Share of a copy''s time spent reading cached requests'' new parts, at planned load', formula: 'copy_req_s * target_util * hit_share * hit_prefill_s', aside: true}
+    - {id: queue_mean_s, label: 'Mean wait of a miss in a copy''s queue at planned load, cached ones read first', formula: 'copy_req_s * target_util * ((1 - hit_share) * miss_prefill_s ** 2 + hit_share * hit_prefill_s ** 2) / (2 * (1 - hit_busy) * (1 - target_util))', unit: s}
+    - {id: miss_ttft, label: 'First token when it is not cached, at the mean wait', formula: 'net_s + queue_mean_s + miss_prefill_s', unit: s}
+    - {id: cold_ttft, label: 'A miss whose key bundle is fetched and checked first, inline', formula: 'miss_ttft + net_s + verify_s', unit: s}
+    - {id: copy_devs, label: Typing developers one copy serves at planned load, formula: 'copy_req_s * target_util * HOUR / dev_req_hour', unit: developers}
+    - {id: tenant_peak_req, label: Requests per second from one enterprise at its peak, formula: 'active_devs * dev_req_hour / HOUR', unit: requests/s}
+    - {id: dedicated_copies, label: 'Accelerators if each enterprise keeps its own, sized for its peak', formula: 'tenants * ceil(tenant_peak_req / (copy_req_s * target_util))', unit: accelerators}
+    - {id: fleet_peak_req, label: Requests per second in the fleet's busiest hour, formula: 'tenants * tenant_peak_req * overlap', unit: requests/s}
+    - {id: shared_copies, label: Accelerators if every copy batches every enterprise together, formula: 'ceil(fleet_peak_req / (copy_req_s * target_util))', unit: accelerators}
+    - {id: sliced_copies, label: 'Accelerators if copies move between enterprises by the hour', formula: 'tenants * ceil(tenant_peak_req * overlap / (copy_req_s * target_util))', unit: accelerators}
+    - {id: day_tokens, label: Tokens the fleet computes in a day, formula: 'tenants * tenant_peak_req * day_share * DAY * req_tokens', unit: tokens/day}
+    - {id: dedicated_cost, label: 'Dollars a million tokens, an accelerator set per enterprise', formula: 'dedicated_copies * price * million * DAY / (day_tokens * HOUR)', unit: $/M tokens}
+    - {id: sliced_cost, label: 'Dollars a million tokens, copies moved by the hour', formula: 'sliced_copies * price * million * DAY / (day_tokens * HOUR)', unit: $/M tokens}
+    - {id: shared_cost, label: 'Dollars a million tokens, every enterprise batched together', formula: 'shared_copies * price * million * DAY / (day_tokens * HOUR)', unit: $/M tokens}
+    - {id: wipe_share, label: Bytes wiped in a step against the weight bytes the step reads anyway, formula: 'prefill_per_step * kv_per_token / weight_bytes'}
+    - {id: long_attn_tokens, label: 'Attention to read the long context, in tokens of weight work', formula: 'layers * q_heads * head_dim * long_tokens * long_tokens / params', unit: tokens}
+    - {id: long_bytes, label: Attention cache of the long context, formula: 'long_tokens * kv_per_token', unit: bytes}
+    - {id: long_recompute_s, label: Reading the long context again with every context slice of a step, formula: '(long_tokens + long_attn_tokens) / prefill_per_step * tpot_s', unit: s}
+    - {id: long_bounce_s, label: Copying its cache back from machine memory through encryption, formula: 'long_bytes / bounce_bw', unit: s, aside: true}
+    - {id: long_link_s, label: Copying it back over a plain link without confidential mode, formula: 'long_bytes / link_bw', unit: s, aside: true}
+    - {id: long_fit, label: Long contexts that fit beside every typing developer's context, formula: 'floor((cache_room - copy_devs * ctx_bytes) / long_bytes)', unit: contexts, aside: true}
+    - {id: long_shared_s, label: 'Reading it again at peak, in the part of each step planned load leaves free', formula: '(long_tokens + long_attn_tokens) / (prefill_per_step - prefill_per_step * target_util) * tpot_s', unit: s, aside: true}
+    - {id: weights_load_s, label: Loading the weights into an accelerator through encryption, formula: 'weight_bytes / bounce_bw', unit: s, aside: true}
+    - {id: move_s, label: An accelerator out of work while it changes enterprise, formula: 'boot_s + weights_load_s', unit: s, aside: true}
+    - {id: nocache_factor, label: Work per request if no context is ever kept against our mix, formula: '(prompt_tokens + output_tokens) / req_tokens', unit: x, aside: true}
+    - {id: sliced_exact, label: 'Copies one enterprise needs in the fleet''s busiest hour, before rounding up', formula: 'tenant_peak_req * overlap / (copy_req_s * target_util)', unit: copies, aside: true}
+    - {id: sliced_extra, label: What moving copies costs against batching everyone together, formula: 'sliced_copies / shared_copies', unit: x, aside: true}
+    - {id: answer_s, label: 'Request text held in machine memory, for a cached request', formula: 'tpot_s + hit_prefill_s + output_tokens * tpot_s', unit: s, aside: true}
+    - {id: cold_check_end, label: 'Bundle fetched and checked, before the request is sent', formula: 'net_s + verify_s', unit: s, aside: true}
+    - {id: miss_start_s, label: 'A miss starts being read: the network and its mean wait', formula: 'net_s + queue_mean_s', unit: s, aside: true}
+    - {id: miss_p95_ttft, label: 'A miss''s first token at the 95th percentile, the tail of its wait exponential', formula: 'net_s + queue_mean_s / target_util * log2(20 * target_util) / log2(2.71828) + miss_prefill_s', unit: s, aside: true}
+    - {id: idle_life_s, label: 'How long an idle context stays cached at planned load before it is freed', formula: '(contexts_per_copy - copy_devs) / (copy_req_s * target_util * (1 - hit_share))', unit: s, aside: true}
+    - {id: refill_s, label: 'Re-reading a lost copy''s contexts in the spare part of one other copy''s steps', formula: 'copy_devs * prompt_tokens * tpot_s / (cc_budget * (1 - target_util))', unit: s, aside: true}
+rubric:
+  strong:
+    - 'Names who is not trusted (staff, host, the provider''s own router) and what is, and seals each request end to end to a key only checked machines hold'
+    - 'Builds a chain the customer can check: a hardware-signed report of the image, keys released only to images in the tenant''s signed policy and a public log, every release recorded'
+    - 'Says where plaintext exists and for how long: machine memory until the answer ends, the accelerator''s cache wiped when freed, no disk, swap, dumps or text in logs'
+    - 'Keeps each enterprise on accelerators of its own, moved by the hour and wiped, or weighs fixed sets and shared batches by cost and blast radius; keys any cache by tenant and developer'
+    - 'Builds a first-token budget with the queue in it, at the median and the tail, prices each guarantee, keeps the key check off the typing path, and says where a long file breaks it'
+  weak:
+    - Ends encryption at the provider's front door and relies on a contract
+    - 'Says "use enclaves" with no report, no check of what runs, and no answer to who holds the keys'
+    - Keeps request logs or crash dumps for debugging, or never asks where plaintext goes
+    - Shares batches or caches across enterprises inside one confidential machine without weighing what a bug or a timing difference leaks
+    - Treats confidentiality as free or as ruinous, with no measured cost per step and no budget
+commonMistakes:
+  - Ending encryption at a load balancer the provider runs, so its staff can read every request
+  - Checking the machine's signed report on every request, which spends the typing budget on one check
+  - Keeping request logs, traces or crash dumps that hold code, then calling the service unstored
+  - Sharing a cache of opening text across enterprises, so one can time whether another's code is cached
+  - Claiming an audit proves no one read the code, when it proves only which code ran on which hardware
+  - Forgetting that an accelerator in confidential mode copies data through an encrypted channel at a fraction of the plain speed
+vocabulary: [remote attestation, confidential virtual machine, measured boot, key release service, transparency log, signed tree head, witness, reproducible build, bounce buffer, sealed request, attention cache, time to first token, tenant partition, memory scrub]

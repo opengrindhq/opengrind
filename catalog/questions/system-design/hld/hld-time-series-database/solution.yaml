@@ -1,0 +1,82 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: servers, label: Servers sending metrics, value: 200000, unit: servers}
+    - {id: series_per_server, label: Metrics per server, value: 100, unit: metrics}
+    - {id: interval_s, label: Seconds between readings of one metric, value: 10, unit: s}
+    - {id: burst_factor, label: Peak ingest over average, value: 3}
+    - {id: node_points_per_s, label: Points one ingest node can take, value: 500000, unit: points/s}
+    - {id: target_util, label: Share of a node we plan to use, value: 60, unit: '%'}
+    - {id: spare_nodes, label: Spare ingest nodes, value: 1, unit: nodes}
+    - {id: raw_bytes_per_point, label: Bytes of one point as sent, value: 16, unit: bytes}
+    - {id: stored_bytes_per_point, label: Bytes of one point once compressed, value: 1.5, unit: bytes}
+    - {id: raw_retention_days, label: Days raw points are kept, value: 15, unit: days}
+    - {id: rollup5_s, label: Seconds in a mid-size summary bucket, value: 300, unit: s}
+    - {id: rollup5_days, label: Days mid-size buckets are kept, value: 90, unit: days}
+    - {id: rollup1h_s, label: Seconds in a coarse summary bucket, value: 3600, unit: s}
+    - {id: rollup1h_days, label: Days coarse buckets are kept, value: 730, unit: days}
+    - {id: bytes_per_bucket, label: 'Bytes of one bucket with min, max, sum and count', value: 8, unit: bytes}
+    - {id: replicas, label: Copies of all data, value: 3, unit: copies}
+    - {id: batch_points, label: Points in one write batch, value: 5000, unit: points}
+    - {id: block_s, label: Seconds of data in one block, value: 7200, unit: s}
+    - {id: late_share, label: Share of points that arrive late, value: 1, unit: '%'}
+    - {id: late_window_s, label: Seconds a late point is still welcome, value: 3600, unit: s}
+    - {id: very_late_share, label: Share of late points later than that, value: 1, unit: '%'}
+    - {id: query_qps, label: Dashboard queries at peak, value: 3000, unit: queries/s}
+    - {id: long_share, label: Share of queries over a year, value: 20, unit: '%'}
+    - {id: series_per_query, label: Series one query averages, value: 100, unit: series}
+    - {id: range_days_long, label: Days in a long query, value: 365, unit: days}
+    - {id: scan_rate, label: Points one query node reads a second, value: 200000000, unit: points/s}
+  formulas:
+    - {id: series, label: Series in the fleet, formula: servers * series_per_server, unit: series}
+    - {id: avg_points_s, label: Points arriving each second on average, formula: series / interval_s, unit: points/s}
+    - {id: peak_points_s, label: Points each second at a burst, formula: avg_points_s * burst_factor, unit: points/s}
+    - {id: ingest_nodes, label: 'Ingest nodes for every copy, at plan, with a spare', formula: 'ceil(peak_points_s * replicas / (node_points_per_s * target_util / 100)) + spare_nodes', unit: nodes}
+    - {id: ingest_wire, label: Bytes arriving each second at a burst, formula: peak_points_s * raw_bytes_per_point, unit: bytes/s}
+    - {id: batches_s, label: Write batches each second at a burst, formula: peak_points_s / batch_points, unit: batches/s}
+    - {id: points_day, label: Points written in a day, formula: avg_points_s * DAY, unit: points}
+    - {id: raw_day_plain, label: Bytes in a day as sent, formula: points_day * raw_bytes_per_point, unit: bytes}
+    - {id: raw_day_stored, label: Bytes in a day once compressed, formula: points_day * stored_bytes_per_point, unit: bytes}
+    - {id: raw_store, label: Raw tier with copies, formula: raw_day_stored * raw_retention_days * replicas, unit: bytes}
+    - {id: buckets5_day, label: Mid-size buckets made in a day, formula: series * DAY / rollup5_s, unit: buckets}
+    - {id: store5, label: Mid-size tier with copies, formula: buckets5_day * rollup5_days * bytes_per_bucket * replicas, unit: bytes}
+    - {id: buckets1h_day, label: Coarse buckets made in a day, formula: series * DAY / rollup1h_s, unit: buckets}
+    - {id: store1h, label: Coarse tier with copies, formula: buckets1h_day * rollup1h_days * bytes_per_bucket * replicas, unit: bytes}
+    - {id: tier_total, label: All three tiers, formula: raw_store + store5 + store1h, unit: bytes}
+    - {id: raw_two_years, label: Raw points kept as long as the coarse tier, formula: raw_day_stored * rollup1h_days * replicas, unit: bytes, aside: true}
+    - {id: head_per_node, label: Memory for the open block on each ingest node, formula: avg_points_s * block_s * raw_bytes_per_point * replicas / ingest_nodes, unit: bytes}
+    - {id: replay_s, label: Longest log replay on one node at its ingest rate, formula: 'avg_points_s * block_s * replicas / ingest_nodes / node_points_per_s', unit: s}
+    - {id: late_points_s, label: Late points each second, formula: avg_points_s * late_share / 100, unit: points/s}
+    - {id: late_per_window, label: Late points inside one window, formula: late_points_s * late_window_s, unit: points}
+    - {id: very_late_s, label: Points later than the window each second, formula: late_points_s * very_late_share / 100, unit: points/s}
+    - {id: very_late_day, label: Points later than the window in a day, formula: very_late_s * DAY, unit: points/day}
+    - {id: rollup_ready_s, label: Wait before a mid-size bucket is built, formula: late_window_s + rollup5_s, unit: s}
+    - {id: raw_long_points, label: Raw points one year query reads, formula: range_days_long * DAY / interval_s * series_per_query, unit: points, aside: true}
+    - {id: hour_long_points, label: Coarse buckets one year query reads, formula: range_days_long * DAY / rollup1h_s * series_per_query, unit: buckets, aside: true}
+    - {id: long_qps, label: Year queries each second, formula: query_qps * long_share / 100, unit: queries/s}
+    - {id: long_nodes_raw, label: Query nodes if year queries read raw points, formula: 'ceil(long_qps * raw_long_points / (scan_rate * target_util / 100))', unit: nodes}
+    - {id: long_nodes_rolled, label: Query nodes if year queries read coarse buckets, formula: 'ceil(long_qps * hour_long_points / (scan_rate * target_util / 100))', unit: nodes}
+    - {id: blocks_in_raw, label: Blocks in the raw window, formula: raw_retention_days * DAY / block_s, unit: blocks, aside: true}
+    - {id: block_points, label: Points in one block, formula: avg_points_s * block_s, unit: points, aside: true}
+rubric:
+  strong:
+    - Works out points a second, the burst and the storage per tier before choosing a design
+    - Takes writes in batches into a log and an in-memory block, and says how a crash is replayed
+    - Keeps summaries with sum and count so averages stay exact, and picks the tier by query range
+    - Drops expired data by whole blocks, not point by point
+    - Says what happens to a reading three hours late, including summaries already built
+    - Names what breaks first, such as series growth or a compactor that falls behind
+  weak:
+    - Puts every point in a general database row by row
+    - Scans raw data for a year-long query and offers more servers as the fix
+    - Averages averages, so summaries give wrong results
+    - Rejects late readings or rewrites old data in place with no plan for summaries
+    - Never sizes retention or says what is dropped
+commonMistakes:
+  - Writing each point on its own, so the store is bound by writes a second and not by bytes
+  - Keeping only the average in a summary, then averaging averages over unequal buckets
+  - Deleting old points one by one, which competes with reads and writes
+  - Building summaries at once, so a late point leaves them wrong
+  - Letting any label value make a new series, so series count grows without limit
+  - Keeping the recent block only in memory with no log to replay
+vocabulary: [time series, series, ingest, batch, append only, compression, block, retention, downsampling, rollup, cardinality, out of order, compaction, replica]

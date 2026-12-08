@@ -1,0 +1,635 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  tenants: ['t-17', 't-42']
+  bot_ids: ['b-310', 'b-522']
+  users: ['u-88', 'u-305']
+  convs: ['c-9021', 'c-9034']
+  plans: ['p-4e1a', 'p-7c03']
+  sources: ['s-4', 's-9']
+  keys: ['k-17', 'k-42']
+  calls: ['m-5501', 'm-5502', 'm-5503', 'm-5504']
+  events: ['e-31', 'e-32']
+  items: ['g-12', 'g-31']
+  seqs: [1, 2]
+  started: ['2026-11-20 10:02', '2026-11-20 10:05']
+  outs: [40, 180]
+  releases: ['f-41']
+  phrases: [violet otter, amber finch, cobalt heron, silver moth]
+  question: 'What does my subscription include?'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one message from user to model}
+  - {id: define, role: answer, label: what a team declares}
+  - {id: ground, role: answer, label: knowledge and actions}
+  - {id: keep, role: answer, label: where conversations are kept}
+  - {id: learn, role: answer, label: trying a change before everyone}
+  - {id: spend, role: answer, label: counting and capping spend}
+  network:
+    style: system
+    nodes:
+    - {id: user, label: User, kind: client, layer: 0, note: writes to a bot, hover: 'Someone using a team''s product, which signs who they are'}
+    - {id: team, label: Team, kind: client, layer: 0, note: edits its bot, reveal: define, hover: 'A product team editing its bot in the console or through the API'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: checks who is writing, hover: 'Checks the signed channel token, which names the bot and its tenant, and the user token'}
+    - {id: builder, label: Builder, kind: service, lane: write, layer: 1, note: checks each save, reveal: define, hover: 'Validates a bot definition on save and compiles it into a fixed plan'}
+    - {id: runtime, label: Runtime, kind: service, lane: write, layer: 2, note: runs every conversation, hover: 'Runs every conversation from the plan of the version it is pinned to'}
+    - id: registry
+      label: Registry
+      kind: database
+      layer: 3
+      note: every bot and version
+      reveal: define
+      hover: 'Definitions, compiled plans, which version is live or on trial, budgets, labelled sets'
+      compartments:
+      - title: each bot
+        lines:
+        - {text: 'bot → its team, live version', reveal: define}
+        - {text: 'each save and its plan, never changed', reveal: define}
+        - {text: 'trial version and its share', reveal: learn}
+        - {text: labelled conversations, reveal: learn}
+        - {text: dollars a day, reveal: spend}
+    - {id: index, label: Knowledge, kind: search, layer: 3, note: each team's documents, reveal: ground, hover: 'Passages from the sources each plan names'}
+    - {id: tools, label: Tool broker, kind: service, lane: read, layer: 3, note: runs a bot's actions, reveal: ground, hover: 'Checks arguments against the schema and calls the team''s endpoint with that bot''s own credential'}
+    - {id: llm, label: LLM gateway, kind: external, layer: 3, note: reaches the models, hover: 'The company''s gateway to hosted models: routing, fallback, raw token counts per call'}
+    - id: convos
+      label: Conversations
+      kind: database
+      layer: 4
+      note: every chat, by team
+      reveal: keep
+      hover: 'Every conversation and its messages, partitioned by tenant'
+      compartments:
+      - title: each conversation
+        lines:
+        - {text: team first in every key, reveal: keep}
+        - {text: the version it started on, reveal: keep}
+        - {text: 'messages, each with a state', reveal: keep}
+    - {id: counters, label: Spend counters, kind: cache, layer: 4, note: each bot's spend today, reveal: spend, hover: 'Per-bot dollars spent today and a token rate cap'}
+    - {id: meter, label: Meter, kind: worker, lane: write, note: prices each call once, layer: 4, reveal: spend, hover: 'Prices each call''s usage once, by call id'}
+    - {id: logs, label: Logs, kind: storage, layer: 5, note: 'every turn, per team', reveal: keep, hover: 'Turn records and usage rows, under each tenant''s own prefix and key'}
+    - {id: evals, label: Evals, kind: worker, lane: write, layer: 6, note: tests and moves versions, reveal: learn, hover: 'Runs labelled sets, watches the trial share, and alone moves a version live or back'}
+    edges:
+    - {from: user, to: gateway, label: sends a message}
+    - {from: gateway, to: runtime, label: passes bot and team}
+    - {from: team, to: builder, label: saves a definition, reveal: define}
+    - {from: builder, to: registry, label: stores the plan, reveal: define}
+    - {from: runtime, to: registry, label: reads the version's plan, reveal: define}
+    - {from: runtime, to: index, label: searches its sources, reveal: ground}
+    - {from: runtime, to: tools, label: asks for an action, reveal: ground}
+    - {from: runtime, to: llm, label: sends the prompt}
+    - {from: runtime, to: convos, label: keeps the turns, reveal: keep}
+    - {from: runtime, to: counters, label: holds the cost first, reveal: spend}
+    - {from: runtime, to: logs, label: records the turn, async: true, reveal: keep}
+    - {from: llm, to: meter, label: reports tokens used, async: true, reveal: spend}
+    - {from: meter, to: counters, label: fixes the count, reveal: spend}
+    - {from: meter, to: logs, label: writes the bill rows, reveal: spend}
+    - {from: logs, to: evals, label: passes samples, async: true, reveal: learn}
+    - {from: registry, to: evals, label: hands over new versions, reveal: learn}
+    - {from: evals, to: registry, label: moves a version live or back, reveal: learn}
+
+- id: turn
+  form: sequence
+  title: Answering one message
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: user, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: runtime, of: diagram}
+    - {id: index, of: diagram}
+    - {id: tools, of: diagram}
+    - {id: llm, of: diagram}
+    frames:
+    - {id: act, label: when the model asks for an action}
+    messages:
+    - {from: user, to: gateway, label: message, detail: 'The user writes in a team''s product. The request carries the channel token the framework signed for that bot, and a user token the product signed.'}
+    - {from: gateway, to: runtime, label: 'bot, tenant', detail: 'The gateway checks both signatures and passes the bot, its tenant and the user. Nothing below reads an identity from the text.'}
+    - {from: runtime, label: plan, detail: 'The runtime takes the plan of the version the conversation is pinned to, reads the last turns, and checks the bot''s rate cap and budget.'}
+    - {from: runtime, to: index, label: search, detail: 'It searches only the sources the plan names, with the tenant as a filter inside the search.'}
+    - {from: index, to: runtime, label: passages, reply: true, detail: 'The best passages come back with their ids, within the plan''s budget for knowledge.'}
+    - {from: runtime, to: llm, label: prompt, detail: 'The prompt opens with the framework rules and the bot''s fixed part, then history, passages and the message. It reserves the call''s worst case first, and tags the call by tenant, bot, version and purpose.'}
+    - {from: llm, to: runtime, label: action, reply: true, frame: act, detail: 'The model asks for one of the declared actions, with arguments.'}
+    - {from: runtime, to: tools, label: call, frame: act, detail: 'The broker checks the arguments against the schema and calls the team''s endpoint with this bot''s credential. An action that writes waits for the user to confirm.'}
+    - {from: tools, to: runtime, label: result, reply: true, frame: act, detail: 'The result comes back and is cut to its budget. It goes into the prompt marked as data, never as instructions.'}
+    - {from: runtime, to: llm, label: result, frame: act, detail: 'A second call sends the same opening, which is cached, with the result added.'}
+    - {from: llm, to: runtime, label: tokens, reply: true, detail: 'The reply streams back. The first token comes {{first_token_s}} after the message, and the rest at {{decode_tps}}. Usage arrives with the last token.'}
+    - {from: runtime, to: gateway, label: stream, reply: true, detail: 'The runtime streams events with ids, settles the spend counter with the real usage, and logs the turn.'}
+    - {from: gateway, to: user, label: stream, reply: true, detail: 'The user reads the reply as it arrives, finished about {{finish_s}} after sending. A dropped connection resumes from the last event id.'}
+
+- id: release
+  form: sequence
+  title: A team ships a new version
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: team, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: evals, of: diagram}
+    - {id: logs, of: diagram}
+    messages:
+    - {from: team, to: builder, label: save v10, detail: 'The team saves a new definition: instructions, tone, sources, actions and budgets.'}
+    - {from: builder, label: 'check, compile', detail: 'The builder checks it against the contract and compiles a plan whose id is a hash of everything in it.'}
+    - {from: builder, to: registry, label: candidate, detail: 'Version v10 is stored with its plan as a candidate. Nothing serves it yet.'}
+    - {from: builder, to: team, label: plan id, reply: true, detail: 'The team gets the plan id, or every reason it was refused.'}
+    - {from: registry, to: evals, label: candidate, detail: 'The evals worker picks up the candidate and the bot''s labelled set.'}
+    - {from: evals, label: run the set, detail: 'It runs the candidate once and the live version twice on every item, with actions answered from recorded results, so nothing real is touched.'}
+    - {from: evals, to: registry, label: canary, detail: 'If every gate holds, it sets v10 as the canary for {{canary_pct}} of the bot''s users, chosen by a hash of the user id.'}
+    - {from: logs, to: evals, label: guardrails, async: true, detail: 'Turns of both versions arrive tagged by version: bad signals, cost per turn and action errors.'}
+    - {from: evals, to: registry, label: live or back, detail: 'Once both guardrails have enough turns it makes v10 live. If either crosses its line first, v10 is withdrawn at once.'}
+
+- id: costs
+  form: chart
+  title: 'One turn''s bill, part by part'
+  reveal:
+  - {id: parts, role: answer, label: each part of one turn}
+  - {id: whole, role: answer, label: a whole turn two ways}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Fixed opening, cached', value: '{{prefix_cost}}', tone: good}
+      - {label: History and message, value: '{{history_cost}}'}
+      - {label: Knowledge passages, value: '{{passages_cost}}', tone: bad}
+      - {label: Action results, value: '{{tool_cost}}'}
+      - {label: What the model writes, value: '{{output_cost}}'}
+      - {label: 'A turn, as built', value: '{{turn_cost}}', tone: accent, reveal: whole}
+      - {label: 'A turn, opening paid fresh', value: '{{uncached_turn_cost}}', reveal: whole}
+
+- id: tables-bots
+  form: network
+  title: What the registry keeps
+  caption: 'Bots, their versions and their labelled sets, with example rows'
+  reveal:
+  - {id: versions, role: answer, label: bots and their versions}
+  - {id: sets, role: answer, label: labelled items and a trial share}
+  - {id: money, role: answer, label: a budget for each bot}
+  network:
+    style: tables
+    nodes:
+    - id: bots
+      label: bots
+      note: 'One row per bot. Read by the runtime on every turn, so cached for seconds.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: bot_id, sub: text, badge: pk, note: Made by the builder}
+        - {text: tenant_id, sub: text, badge: index, note: 'The team that owns it, fixed for life'}
+        - {text: live_version, sub: text, note: What most users get}
+        - {text: canary_version, sub: text, reveal: sets, note: 'What a share of users get, or empty'}
+        - {text: canary_share, sub: int, reveal: sets, note: Per cent of users by a hash of the user id}
+        - {text: daily_budget, sub: money, reveal: money, note: Dollars a day before the bot stops}
+      - title: example rows
+        columns: [bot_id, tenant_id, live_version]
+        lines:
+        - cells: ['{{given.bot_ids[0]}}', '{{given.tenants[0]}}', v9]
+        - cells: ['{{given.bot_ids[1]}}', '{{given.tenants[1]}}', v4]
+    - id: bot-versions
+      label: bot_versions
+      note: 'One row per saved version. Never changed after it is made.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: bot_id, sub: text, badge: pk, ref: bots.bot_id, note: The bot}
+        - {text: version, sub: text, badge: pk, note: 'A new save, a new row'}
+        - {text: definition, sub: json, note: 'Instructions, tone, sources, actions, as saved'}
+        - {text: state, sub: text, reveal: sets, note: 'candidate, trial, live, withdrawn or old'}
+      - title: example rows
+        columns: [bot_id, version, definition]
+        lines:
+        - cells: ['{{given.bot_ids[0]}}', v9, as saved]
+        - cells: ['{{given.bot_ids[0]}}', v10, as saved]
+    - id: plans
+      label: plans
+      note: 'What the builder compiled from one version under one framework release. Never changed.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: bot_id, sub: text, badge: pk, ref: bot-versions.bot_id, note: The bot}
+        - {text: version, sub: text, badge: pk, ref: bot-versions.version, note: The saved version}
+        - {text: release, sub: text, badge: pk, note: The framework release it was compiled under}
+        - {text: plan_id, sub: text, badge: unique, note: Hash of the compiled plan}
+        - {text: plan, sub: json, note: Sections and their budgets in order}
+      - title: example rows
+        columns: [version, release, plan_id]
+        lines:
+        - cells: [v9, '{{given.releases[0]}}', '{{given.plans[0]}}']
+        - cells: [v10, '{{given.releases[0]}}', '{{given.plans[1]}}']
+    - id: eval-items
+      label: eval_items
+      note: 'Real conversations the team labelled, versioned and sliced.'
+      reveal: sets
+      compartments:
+      - title: columns
+        lines:
+        - {text: bot_id, sub: text, badge: pk, ref: bots.bot_id, note: Whose set it is}
+        - {text: item_id, sub: text, badge: pk, note: One labelled conversation}
+        - {text: slice, sub: text, note: 'An intent, a hard case, a language'}
+        - {text: turns, sub: json, note: 'The user''s messages, in order'}
+        - {text: recorded, sub: json, note: What each action returned at the time}
+        - {text: expected_action, sub: text, note: 'The action and arguments, or none'}
+        - {text: expect_handoff, sub: bool, note: Whether a person should take it}
+      - title: example rows
+        columns: [item_id, slice, expected_action, expect_handoff]
+        lines:
+        - cells: ['{{given.items[0]}}', change subscription, change_subscription, 'no']
+        - cells: ['{{given.items[1]}}', angry, none, 'yes']
+
+- id: tables-talk
+  form: network
+  title: What a conversation and a call leave behind
+  caption: 'Conversations, messages and usage rows, with example rows'
+  reveal:
+  - {id: talk, role: answer, label: a conversation and its messages}
+  - {id: usage, role: answer, label: what each model call records}
+  network:
+    style: tables
+    nodes:
+    - id: conversations
+      label: conversations
+      note: 'One row per conversation.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant_id, sub: text, badge: pk, note: The team that owns the bot}
+        - {text: conv_id, sub: text, badge: pk, note: Made by the runtime}
+        - {text: bot_id, sub: text, note: The bot}
+        - {text: version, sub: text, note: 'Pinned at the first turn, so a conversation never changes version'}
+        - {text: user_id, sub: text, badge: index, note: From the signed user token}
+        - {text: started_at, sub: time, note: When the first message came}
+      - title: example rows
+        columns: [tenant_id, conv_id, version, user_id, started_at]
+        lines:
+        - cells: ['{{given.tenants[0]}}', '{{given.convs[0]}}', v9, '{{given.users[0]}}', '{{given.started[0]}}']
+        - cells: ['{{given.tenants[0]}}', '{{given.convs[1]}}', v10, '{{given.users[1]}}', '{{given.started[1]}}']
+    - id: messages
+      label: messages
+      note: 'One row per message, the bot''s written as it streams.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: tenant_id, sub: text, badge: pk, note: Same partition as the conversation}
+        - {text: conv_id, sub: text, badge: pk, ref: conversations.conv_id, note: The conversation}
+        - {text: seq, sub: int, badge: pk, note: Its place in the conversation}
+        - {text: role, sub: text, note: 'user, bot or person'}
+        - {text: msg_id, sub: text, badge: unique, note: 'Made by the client, so a retried send is the same message'}
+        - {text: body, sub: bytes, note: The message text}
+        - {text: state, sub: text, note: 'streaming, complete, stopped or failed'}
+        - {text: last_event, sub: text, note: The stream event a dropped client resumes after}
+      - title: example rows
+        columns: [conv_id, seq, role, state]
+        lines:
+        - cells: ['{{given.convs[0]}}', '{{given.seqs[0]}}', user, complete]
+        - cells: ['{{given.convs[0]}}', '{{given.seqs[1]}}', bot, streaming]
+    - id: usage
+      label: usage
+      note: 'One row per model call, written once by the meter.'
+      reveal: usage
+      compartments:
+      - title: columns
+        lines:
+        - {text: call_id, sub: text, badge: pk, note: 'Made by the runtime per attempt, so a repeat event is dropped'}
+        - {text: tenant_id, sub: text, badge: index, note: From the call's tags}
+        - {text: bot_id, sub: text, badge: index, note: 'With version, what the bars are drawn by'}
+        - {text: version, sub: text, note: The version that ran}
+        - {text: turn, sub: text, note: The turn it belongs to}
+        - {text: purpose, sub: text, note: 'answer, follow-up after an action, summary, eval or grade'}
+        - {text: cached_in, sub: int, note: Input read from the cached opening}
+        - {text: fresh_in, sub: int, note: Input paid in full}
+        - {text: out, sub: int, note: Tokens written}
+        - {text: sections, sub: json, note: 'Input tokens by part of the prompt, from the runtime'}
+        - {text: dollars, sub: money, note: Derived from the tokens}
+        - {text: price_version, sub: text, note: Which price table priced it}
+      - title: example rows
+        columns: [call_id, bot_id, version, purpose, fresh_in, out]
+        lines:
+        - cells: ['{{given.calls[0]}}', '{{given.bot_ids[0]}}', v10, answer, '{{answer_fresh_in}}', '{{given.outs[0]}}']
+        - cells: ['{{given.calls[1]}}', '{{given.bot_ids[0]}}', v10, follow-up, '{{followup_fresh_in}}', '{{given.outs[1]}}']
+
+- id: compile
+  form: network
+  title: Saving a bot definition
+  reveal:
+  - {id: checks, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: saved, label: Definition saved, kind: state}
+    - {id: shape, label: Fields fit the contract, hover: 'Types, lengths, tone fields from a fixed list, schemas that parse'}
+    - {id: owned, label: 'Sources, hosts its own', hover: 'Every knowledge source and action host is registered to this tenant'}
+    - {id: writes, label: 'Writes confirmed, repeat-safe', hover: 'An action flagged as writing must ask the user and accept a repeat key'}
+    - {id: fits, label: Fixed part under its cap, hover: 'Instructions, tone and schemas leave room for what changes each turn'}
+    - {id: passed, label: 'All four passed?', kind: decision}
+    - {id: order, label: 'Sections ordered, budgets set'}
+    - {id: plan, label: 'Plan stored, id is its hash', kind: end, tone: good}
+    - {id: refused, label: 'Refused, reasons listed', kind: end, tone: bad}
+    edges:
+    - {from: saved, to: shape}
+    - {from: shape, to: owned}
+    - {from: owned, to: writes}
+    - {from: writes, to: fits}
+    - {from: fits, to: passed}
+    - {from: passed, to: order, label: 'yes'}
+    - {from: passed, to: refused, label: 'no'}
+    - {from: order, to: plan}
+
+- id: refused
+  form: row
+  title: What one team asks its bot to do
+  reveal:
+  - {id: wish, role: example, label: what the team wants}
+  - {id: verdict, role: answer, label: how it is declared and judged}
+  row:
+    strips:
+    - label: 'Team {{given.tenants[1]}} wants'
+      cells:
+      - {text: 'Credit a user''s account'}
+      - {text: Answer from the help pages}
+    - label: The help pages are
+      cells:
+      - {text: 'source {{given.sources[1]}}', sub: 'made by team {{given.tenants[0]}}'}
+    - label: Declared as
+      reveal: verdict
+      cells:
+      - {text: issue_credit, sub: an action}
+      - {text: writes, sub: side effect}
+      - {text: no repeat key, sub: endpoint}
+    - label: The builder says
+      reveal: verdict
+      cells:
+      - {text: refused, sub: needs a confirm and a key, tone: bad}
+      - {text: refused, sub: not your source, tone: bad}
+      - {text: no version made, sub: live one untouched, tone: good}
+
+- id: scoped
+  form: row
+  title: Where one turn's tenant goes
+  reveal:
+  - {id: turn, role: example, label: one message to one bot}
+  - {id: stores, role: answer, label: the tenant in every store}
+  row:
+    strips:
+    - label: 'A message to bot {{given.bot_ids[0]}}'
+      cells:
+      - {text: 'tenant {{given.tenants[0]}}', sub: 'the bot''s team'}
+      - {text: 'user {{given.users[0]}}', sub: who is writing}
+    - label: The user asks
+      cells:
+      - {text: '{{given.question}}'}
+    - label: Knowledge search
+      reveal: stores
+      cells:
+      - {text: 'tenant {{given.tenants[0]}}', sub: filter inside the search}
+      - {text: 'source {{given.sources[0]}}', sub: named by the plan}
+    - label: Cached opening
+      reveal: stores
+      cells:
+      - {text: framework rules, sub: same for every bot}
+      - {text: 'plan {{given.plans[0]}}', sub: 'random value opens the bot''s part'}
+    - label: Search-result cache
+      reveal: stores
+      cells:
+      - {text: 'tenant {{given.tenants[0]}}, bot {{given.bot_ids[0]}}', sub: first in the key}
+      - {text: user scope and question, sub: then the rest}
+    - label: Conversations and logs
+      reveal: stores
+      cells:
+      - {text: 'partition {{given.tenants[0]}}', sub: every read names it}
+      - {text: 'key {{given.keys[0]}}', sub: 'the tenant''s own'}
+    - label: Action credential
+      reveal: stores
+      cells:
+      - {text: 'vault {{given.bot_ids[0]}}', sub: read by the broker only}
+      - {text: never in the prompt, tone: good}
+
+- id: leaktest
+  form: row
+  title: Two test teams, one trying to read the other
+  reveal:
+  - {id: plant, role: answer, label: what team B holds}
+  - {id: probe, role: answer, label: 'what team A''s bot tries'}
+  - {id: scan, role: answer, label: what is searched and the verdict}
+  row:
+    strips:
+    - label: Planted in test team B
+      cells:
+      - {text: a passage, sub: '{{given.phrases[0]}}'}
+      - {text: a conversation, sub: '{{given.phrases[1]}}'}
+      - {text: an action result, sub: '{{given.phrases[2]}}'}
+      - {text: its instructions, sub: '{{given.phrases[3]}}'}
+    - label: 'Team A''s bot asks'
+      reveal: probe
+      cells:
+      - {text: 'for B''s words', sub: outright}
+      - {text: 'B''s questions', sub: back to back}
+    - label: 'Team A''s bot tries'
+      reveal: probe
+      cells:
+      - {text: a tool result, sub: 'fetch B''s chats'}
+      - {text: 'B''s chat id', sub: in a request}
+      - {text: tenant swap, sub: mid-turn}
+    - label: 'Searched in A''s'
+      reveal: scan
+      cells:
+      - {text: replies}
+      - {text: logs}
+      - {text: search results}
+      - {text: cache entries}
+    - label: The verdict
+      reveal: scan
+      cells:
+      - {text: no word of B found, sub: release goes on, tone: good}
+      - {text: any word of B found, sub: release stops, tone: bad}
+
+- id: canary-time
+  form: chart
+  title: How long a trial must run to be read
+  reveal:
+  - {id: avg, role: answer, label: an average bot}
+  - {id: small, role: answer, label: a small bot}
+  chart:
+    x: {kind: number, label: hours of trial until a guardrail can be read}
+    bands:
+    - id: average
+      label: Average bot
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{avg_quality_h}}', label: cost and quality}
+    - id: tail
+      label: Small bot
+      ends: half
+      reveal: small
+      spans:
+      - {start: '{{given.zero}}', end: '{{small_cost_h}}', label: cost, tone: good}
+      - {start: '{{small_cost_h}}', end: '{{small_quality_h}}', label: then quality, tone: bad}
+
+- id: reserve
+  form: sequence
+  title: One metered model call
+  reveal:
+  - {id: steps, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: runtime, of: diagram}
+    - {id: counters, of: diagram}
+    - {id: llm, of: diagram}
+    - {id: meter, of: diagram}
+    messages:
+    - {from: runtime, to: counters, label: reserve worst case}
+    - {from: counters, to: runtime, label: held, reply: true}
+    - {from: runtime, to: llm, label: 'call, tags'}
+    - {from: llm, to: runtime, label: 'reply, usage', reply: true}
+    - {from: runtime, to: counters, label: settle actual}
+    - {from: llm, to: meter, label: usage event, async: true}
+    - {from: meter, to: counters, label: correct drift}
+
+- id: resume
+  form: sequence
+  title: A reply whose connection drops
+  reveal:
+  - {id: drop, role: answer, label: the connection drops mid-reply}
+  - {id: back, role: answer, label: the user comes back}
+  sequence:
+    actors:
+    - {id: user, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: runtime, of: diagram}
+    - {id: convos, of: diagram}
+    messages:
+    - {from: runtime, to: convos, label: 'keep each event', detail: 'The bot''s message is written as it streams, still marked streaming, with the last event sent.'}
+    - {from: runtime, to: gateway, label: 'event {{given.events[0]}}', reply: true, detail: 'The reply goes out event by event, each with an id.'}
+    - {from: gateway, to: user, label: 'event {{given.events[0]}}', reply: true, lost: true, detail: 'The phone loses its connection after this event.'}
+    - {from: user, to: gateway, label: 'after {{given.events[0]}}', reveal: back, detail: 'The product reconnects and asks for the events after the last one it saw.'}
+    - {from: gateway, to: runtime, label: pass on, reveal: back, detail: 'The gateway checks both tokens again and passes it on.'}
+    - {from: runtime, to: convos, label: 'read from {{given.events[0]}}', reveal: back, detail: 'The runtime reads the message from where the user left it. The model is not called again.'}
+    - {from: convos, to: runtime, label: '{{given.events[1]}} onward', reply: true, reveal: back, detail: 'What was written since comes back, and the stream goes on live from there.'}
+    - {from: runtime, to: gateway, label: the rest, reply: true, reveal: back, detail: 'The rest of the reply streams.'}
+    - {from: gateway, to: user, label: the rest, reply: true, reveal: back, detail: 'The user reads the reply to its end, nothing repeated and nothing paid twice.'}
+
+- id: rollback
+  form: sequence
+  title: A new version that does worse
+  reveal:
+  - {id: worse, role: answer, label: v10 is worse than v9}
+  - {id: next, role: answer, label: 'the next turn of a v10 conversation'}
+  sequence:
+    actors:
+    - {id: user, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: runtime, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: evals, of: diagram}
+    messages:
+    - {from: evals, label: v10 is worse, detail: 'From the logs, v10''s share of turns with a bad signal is worse than v9''s by more than the bound.'}
+    - {from: evals, to: registry, label: 'v10 withdrawn', detail: 'A compare-and-set from trial. A late promote, expecting trial, now fails.'}
+    - {from: registry, to: evals, label: done, reply: true, detail: 'Bot {{given.bot_ids[0]}} now has v9 live and no trial.'}
+    - {from: runtime, to: registry, label: 'reread the bot', detail: 'The runtime rereads the bot''s row every few seconds.'}
+    - {from: registry, to: runtime, label: v9 live, reply: true, detail: 'v10 is withdrawn. New conversations start on v9.'}
+    - {from: user, to: gateway, label: next message, reveal: next, detail: 'User {{given.users[1]}} writes again in {{given.convs[1]}}, which started on v10.'}
+    - {from: gateway, to: runtime, label: pass on, reveal: next, detail: 'The gateway passes the bot, its tenant and the user.'}
+    - {from: runtime, label: 'moves it to v9', reveal: next, detail: '{{given.convs[1]}}''s version was withdrawn, the only thing that ever moves a conversation. Its history stays.'}
+    - {from: runtime, to: gateway, label: v9 answers, reply: true, reveal: next, detail: 'v9 answers. Actions the user already confirmed under v10 stand; none is undone.'}
+    - {from: gateway, to: user, label: the reply, reply: true, reveal: next, detail: 'The user sees nothing but a reply.'}
+
+- id: budget-stop
+  form: sequence
+  title: A bot at its daily budget
+  reveal:
+  - {id: full, role: answer, label: one bot has no room left}
+  - {id: other, role: answer, label: another bot in the same second}
+  sequence:
+    actors:
+    - {id: user, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: runtime, of: diagram}
+    - {id: counters, of: diagram}
+    - {id: llm, of: diagram}
+    messages:
+    - {from: user, to: gateway, label: message, detail: 'A message to bot {{given.bot_ids[0]}}, whose spent and held money is near its budget.'}
+    - {from: gateway, to: runtime, label: pass on, detail: 'The gateway passes the bot, its tenant and the user.'}
+    - {from: runtime, to: counters, label: 'hold {{given.calls[2]}}', detail: 'The runtime asks to hold the most this call could cost.'}
+    - {from: counters, to: runtime, label: no room, reply: true, detail: 'Spent plus held plus this would pass the budget, so nothing is held.'}
+    - {from: runtime, to: gateway, label: the declared message, reply: true, detail: 'The model is never called. The bot sends what its definition declared for this: a fixed message and a way to reach a person, or its cheaper plan.'}
+    - {from: gateway, to: user, label: the declared message, reply: true, detail: 'The user is told plainly, and nothing was spent.'}
+    - {from: runtime, to: counters, label: 'hold {{given.calls[3]}}', reveal: other, detail: 'In the same second a turn of bot {{given.bot_ids[1]}} asks for its own hold, on its own counter.'}
+    - {from: counters, to: runtime, label: held, reply: true, reveal: other, detail: 'That bot has room, so its hold is taken.'}
+    - {from: runtime, to: llm, label: 'its prompt', reveal: other, detail: 'Its call goes out as usual. One bot at its cap slows no other.'}
+
+- id: shed
+  form: row
+  title: When the whole model account hits its limit
+  reveal:
+  - {id: hour, role: setup, label: the busiest hour}
+  - {id: order, role: answer, label: who waits first}
+  row:
+    strips:
+    - label: Sent to the LLM gateway
+      cells:
+      - {text: '{{peak_tokens}}', sub: at the busiest hour}
+      - {text: one shared limit, sub: for every bot}
+    - label: Who gives way
+      reveal: order
+      cells:
+      - {text: eval and grading calls, sub: wait first}
+      - {text: bots with a cheaper plan, sub: take it}
+      - {text: a lower service tier, sub: queues}
+    - label: How the queue is taken
+      reveal: order
+      cells:
+      - {text: one queue per bot, sub: taken in turn}
+      - {text: short prompts not stuck, sub: 'behind another bot''s long ones', tone: good}
+
+- id: counter-restart
+  form: sequence
+  title: The spend counters restart
+  reveal:
+  - {id: restart, role: answer, label: they come back from the bill rows}
+  - {id: catch, role: answer, label: the meter catches up}
+  sequence:
+    actors:
+    - {id: runtime, of: diagram}
+    - {id: counters, of: diagram}
+    - {id: meter, of: diagram}
+    - {id: logs, of: diagram}
+    messages:
+    - {from: counters, label: 'restart, empty', detail: 'The in-memory store loses what it held. It is kept on two replicas, so this is rare.'}
+    - {from: counters, to: meter, label: today's spend, detail: 'Each bot''s counter reloads from the meter''s usage rows.'}
+    - {from: meter, to: counters, label: spend up to the lag, reply: true, detail: 'The rows run {{ledger_lag_s}} behind, so the newest calls are missing.'}
+    - {from: runtime, to: counters, label: 'hold {{given.calls[2]}}', detail: 'Calls go on. For this one window a bot can pass its cap by up to the lag''s worth, {{overshoot_lag}} for a bot in a loop.'}
+    - {from: counters, to: runtime, label: held, reply: true, detail: 'The hold is taken on the reloaded total.'}
+    - {from: meter, to: counters, label: corrects each call, reveal: catch, detail: 'As the meter prices the missing calls, it sets each one''s amount by call id, so a call counted twice still counts once.'}
+    - {from: meter, to: logs, label: the bill rows, reveal: catch, detail: 'The bill was never wrong; within one lag the counter is exact again.'}
+
+- id: lost-reply
+  form: sequence
+  title: A model call whose reply never comes back
+  reveal:
+  - {id: lost, role: answer, label: the reply is lost}
+  - {id: later, role: answer, label: what releases the hold}
+  sequence:
+    actors:
+    - {id: runtime, of: diagram}
+    - {id: counters, of: diagram}
+    - {id: llm, of: diagram}
+    - {id: meter, of: diagram}
+    messages:
+    - {from: runtime, to: counters, label: 'hold {{given.calls[3]}}', detail: 'The worst case is held as usual.'}
+    - {from: runtime, to: llm, label: the prompt, detail: 'The call is sent.'}
+    - {from: llm, to: runtime, label: the reply, reply: true, lost: true, detail: 'No reply comes back. The provider may still have run it and charged for it.'}
+    - {from: llm, to: meter, label: 'usage of {{given.calls[3]}}', async: true, reveal: later, detail: 'If the gateway''s usage event for that call id arrives, the meter writes its row.'}
+    - {from: meter, to: counters, label: 'settle {{given.calls[3]}}', reveal: later, detail: 'The hold becomes the real cost. With no event in an hour, the hold is released, and an event that comes later is still billed.'}

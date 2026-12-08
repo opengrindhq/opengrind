@@ -1,0 +1,219 @@
+schema: 1
+scale:
+  - '{{active_users}} use it in a day and {{new_events_per_day}} are made, which is {{write_qps}} on average.'
+  - 'With later changes the system takes {{change_qps}} on average and {{peak_change_qps}} at peak.'
+  - 'Each change reaches about {{attendees_per_event}} on an event and {{devices_per_user}} each, so hints are {{push_qps}} on average and {{peak_push_qps}} at peak.'
+  - 'Views are {{view_qps}} on average and {{peak_view_qps}} at peak, each taking {{view_cpu_ms}}, so the read fleet is {{view_cores}} with one spare.'
+  - 'Events kept for {{retention_years}} come to {{total_events}}, which takes {{event_storage}}, and the invitee copies take {{attendee_storage}}.'
+  - 'Storing every occurrence of a series would need {{eager_rows}}, which is {{eager_over_lazy}} the rows we keep otherwise.'
+  - 'Free and busy lookups are {{lookup_qps}}, so load is not the issue. The largest group is {{big_group}}.'
+  - 'The per-calendar lists take {{log_entries_day}}, {{log_storage}} over {{log_days}}. A full fetch for one person is about {{resync_bytes}}.'
+clarifications:
+  - question: How many people use it, and how many events are made?
+    answer: About {{active_users}} in a day, and about {{new_events_per_day}} of new events, each changed later {{edits_per_event}} on average.
+  - question: How many people are on an event, and how many devices does each have?
+    answer: About {{attendees_per_event}} on an event, counting the organizer, and {{devices_per_user}} each.
+  - question: What can repeat?
+    answer: Daily, weekly and monthly rules, some with no end. A person can change one occurrence, or this one and all later ones.
+    figures: [split:case]
+  - question: How do time zones work?
+    answer: An event is set in one zone and each invitee sees it in their own. A weekly nine o'clock stays at nine across a clock change.
+    figures: [clock:case]
+  - question: What may a colleague see of my time?
+    answer: With permission, only busy blocks, never titles. A few seconds of lag is fine.
+  - question: How long can a device be away?
+    answer: A phone may sit in a drawer for weeks and must still catch up.
+  - question: What is the largest invite?
+    answer: A company-wide meeting of up to {{all_hands}}.
+  - question: What can go wrong with updates that arrive out of order?
+    answer: Updates for one event can arrive late, twice or in the wrong order, and the calendar must still end up right.
+    figures: [arrivals:arrive]
+  - question: What is left out?
+    answer: Room booking, video links, search, working hours, delivery of reminders, the sharing screens and importing from other calendars.
+approaches:
+  - id: rows-for-all
+    name: One service, a row for every occurrence
+    idea: One service writes a row for each occurrence and each invitee's copy, and devices fetch their calendar again when they want to be sure.
+    keyInsight: It works for a small calendar. Series with no end cannot be stored, a clock change moves meetings, and a crash halfway leaves some invitees without the event.
+    commonMistakes:
+      - Storing one row per occurrence, so an endless series can never be stored
+  - id: split-paths
+    name: Rule per series, split read and write paths
+    idea: A series is one stored rule with a zone, views work out the repeats, and updates reach invitees through workers.
+    keyInsight: Reads and fan-out are the heavy parts, so they scale apart from saving. The rule and the zone fix storage and the clock change in one move.
+    commonMistakes:
+      - Saving a fixed UTC time for a repeat, so it moves an hour when the clocks change
+  - id: rule-task-position
+    name: One rule, a task saved with the event, a list for each calendar, busy blocks only
+    idea: A series is a rule and a zone with rows for changed occurrences. A task is saved with each change and applied to each invitee by workers, safe to repeat. Each calendar has a growing list that devices read from the place they reached. Free and busy reads a table of busy blocks that holds no titles.
+    keyInsight: Each promise gets its own mechanism. A rule keeps storage small, a task saved with the event loses nothing on a crash, a place in a list lets any device catch up, and a table without titles cannot leak them.
+    strong: true
+    commonMistakes:
+      - Treating a push message as the data, so a missed push loses a change for good
+      - Sending full event details to the free/busy caller and hiding them in the app
+wrongApproaches:
+  - id: row-each-occurrence
+    idea: Store a row for every occurrence of a repeating event.
+    whyWrong: A series with no end has no last row, and even a weekly one kept for years multiplies storage many times over. Changing the whole series becomes a huge rewrite.
+    counterexample: A person makes a weekly meeting with no end date.
+    probe: A person makes a weekly meeting that never ends. How many rows do you write, and when?
+    figures: [eager]
+  - id: fixed-utc
+    idea: Save each repeat as a fixed time in UTC.
+    whyWrong: When the clocks change, the same UTC time is an hour off on the wall, so a meeting at nine moves to eight or ten for the people in that zone.
+    counterexample: A weekly nine o'clock meeting in London across the autumn clock change.
+    probe: A weekly meeting is nine o'clock in London. The clocks change next Sunday. What time does your design show on Monday?
+    figures: [clock]
+  - id: fan-out-in-request
+    idea: Save the event, then write each invitee's copy before answering.
+    whyWrong: A crash between the writes leaves some invitees with the event and some without, with nothing recording who is missing. A very large invite also holds the request open.
+    counterexample: The service dies after writing the copies of half the invitees.
+    probe: The service crashes after writing half the invitees' copies. Who has the event, and how would anyone know?
+  - id: apply-anything
+    idea: Apply every update as it arrives, with no way to tell old from new.
+    whyWrong: Updates can arrive twice or out of order, so an older update can overwrite a newer one, and a repeated one can duplicate an entry.
+    counterexample: An organizer moves a meeting twice quickly, and the first move arrives last.
+    probe: Two updates for one meeting arrive in the opposite order to how they were made. What does the invitee's calendar show?
+    figures: [arrivals]
+  - id: push-is-data
+    idea: Send the changed event itself in the push message and treat it as delivered.
+    whyWrong: A push can be lost or delayed, and a device that missed one never learns of the change.
+    counterexample: A phone is out of signal when the push is sent.
+    probe: A phone misses a push. What makes it learn of the change, and when?
+  - id: hide-in-app
+    idea: Return the full events to the free/busy caller and hide the details in the app.
+    whyWrong: The details have already left the server, so any bug or any caller using the interface directly sees them.
+    counterexample: Someone calls the interface directly and reads the response.
+    probe: Someone calls your free/busy interface by hand rather than through your app. What do they receive?
+    figures: [busy-decide]
+hints:
+  - level: 1
+    text: Which of your numbers is the biggest on the write side, and what does that tell you?
+    when: They size only the saves and ignore what each change causes.
+  - level: 2
+    text: A meeting repeats for ever. What would you actually store for it?
+    when: They store occurrences.
+  - level: 3
+    text: What should stay the same across a clock change, and what should move?
+    when: They keep times in one fixed zone.
+  - level: 4
+    text: Something goes wrong halfway through telling the invitees. How does anyone know what is left to do?
+    when: They write invitee copies in the request.
+  - level: 5
+    text: A phone comes back after weeks. How does it know where it left off?
+    when: They sync by comparing clocks or sending everything.
+deepDives:
+  - question: How do you store a meeting that repeats for ever, and keep it at the same local time across clock changes?
+    goodAnswer: Compares a row per occurrence, one rule worked out when a view asks, and a stored window. Sizes the first at {{eager_rows}}, {{eager_over_lazy}} the rows kept otherwise, and sees an endless series has no size at all. Stores one row with a rule, a wall-clock start and a zone id, plus a first start and a last end, far in the future when endless. A changed occurrence is a row keyed by the series and the time the rule would have put it. This and all later ends the old series and starts a new one. Works out each occurrence in the event's zone so the local time holds and the UTC time moves. Says a time that does not exist moves to the first valid time after, and a time that happens twice takes its first. Says what limits it, many changed occurrences on one series, a rule edit that leaves a changed occurrence pointing at nothing, and zone data that changes. Under the push, says the rule is worked out in London's zone, so London stays at nine every week, and each occurrence is then shown in New York's zone, so the New York person sees it move by an hour for the weeks between the two changes. Their busy blocks hold the UTC times worked out from the London rule, so they are right.
+    push: A person in New York has accepted a weekly nine o'clock London meeting. The two countries change their clocks on different weekends in spring. What does each of them see on the Mondays around those weekends, and what do the New York person's busy times say?
+    figures: [eager, clock, split, schema:events, schema:overrides]
+  - question: How does a change to an event reach every invitee and every device exactly once, even when messages are lost, repeated or late?
+    goodAnswer: Rejects telling everyone in the request, since a crash halfway leaves some without it, and devices polling the event, since a deletion cannot be seen. Saves a task row in the same transaction as the event so nothing is lost on a crash. Workers apply it to each invitee, only if the version is newer than the copy held, with a unique key on calendar, event and version so a repeat does nothing. Makes a retried create safe with a key the device makes once for the create and sends on every retry, stored with the event under a unique constraint. Two editors at once are settled by the version each names. Gives each calendar a growing list, and a device keeps the position it reached and asks for what came after, applying by event and version. Treats a push as a hint only. Says what limits it, a list kept for {{log_days}} against a phone away for {{offline_days}}, so a reset leads to a full fetch of about {{resync_bytes}}, and a large invite of {{all_hands}} taking about {{fanout_s}} on one lane. Under the push, says forty days is past the kept list, so the device gets a reset, and the full fetch replaces what it holds for that calendar rather than merging, so the deleted meeting goes. Edits it made offline are kept apart and sent again with the version they read.
+    push: A phone was offline for forty days and still shows a meeting the organizer deleted during that time. What does it do on coming back, and does the deleted meeting go?
+    figures: [retry, arrivals, halfway, gap, comeback, delete, schema:copies, schema:log]
+  - question: How do you show when a group is free without ever showing what the meetings are?
+    goodAnswer: Compares working it out from each person's events, asking each calendar for filtered data, and a table that holds only busy blocks. Says honestly that load would not force the choice, since an average lookup working it out takes {{onfly_lookup_ms}} at {{lookup_qps}}. The reasons are that a row with a start, an end and a status has no title that could leak, and that a group of {{big_group}} would take {{onfly_group_ms}} the other way. Checks the caller's permission for each person before any read. A worker writes the blocks for the next ninety days when a change is applied, and a daily job covers the day entering the window. Says a private event still shows as busy. Says what limits it, lag of seconds, a series change rewriting its blocks, and zone data changes needing a rewrite. Under the push, says the lag is the age of the oldest task, not a fixed few seconds, so the booking goes through, the invitees see two meetings at once when both changes arrive, and their answers show the clash. Nothing is lost, and the oldest task's age is what is watched.
+    push: At the evening peak the fan-out lanes are a minute behind when a weekly series moves an hour later. A colleague finds the new hour free and books a meeting in it. What does each person end up seeing, and who finds out?
+    figures: [onfly, busy-decide, schema:busy]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: The fan-out lanes at peak or on a huge invite, the push gateway at its peak rate, the read fleet on a view-heavy day, one series with very many changed occurrences, and the busy table after a zone data change. For each, says how it would be seen and what to do.
+  - question: What changes with several regions?
+    goodAnswer: Each person's list is homed near them and views read local copies. A change to an event applies to each invitee's home region through the same task, and the version rule keeps a late arrival from overwriting a newer one.
+  - question: How would you add room booking?
+    goodAnswer: A room is an invitee with its own calendar and busy blocks, and a booking is refused if the blocks already overlap. The check and the write must be one step in the room's own store, so two bookings cannot both win.
+  - question: How would you make views cheaper at peak?
+    goodAnswer: Keep the worked-out week of a calendar for a short time and clear it when a change for that calendar is applied. That trades a little memory and a rare stale view for less CPU.
+  - question: How would you deliver reminders?
+    goodAnswer: Read the same per-calendar entries and set a timer for each upcoming start, worked out in the event's zone. A reminder for an event that was moved or deleted is dropped when its entry arrives.
+rubric:
+  - dimension: requirements
+    strong: Asks about scale, repeats, zones, what free and busy may show, how long a device can be away and the largest invite. States what is left out.
+    weak: Starts drawing boxes, or never asks what happens with repeats and zones.
+  - dimension: estimation
+    strong: Works out changes, pushes and views per second, sizes the read fleet at peak with a spare, and compares stored occurrences with stored events. Sizes the lists and the busy rows.
+    weak: Counts only the saves and forgets that each change reaches many calendars and devices.
+  - dimension: architecture
+    strong: Separates saving, fan-out, sync and free/busy, each with its own store, and a task saved with the event. Walks each path through every part.
+    weak: One service and one database for everything, with no answer for a crash in the middle of an update.
+  - dimension: deepDive
+    strong: Stores a series as a rule and a zone with changed occurrences kept apart. Makes updates safe to repeat and to arrive late, gives each calendar a place devices resume from, and answers free/busy from blocks that hold no titles.
+    weak: Says sync or queues without saying what happens on a repeat, a late update or a long absence.
+  - dimension: tradeoffs
+    strong: States what each choice cost, such as CPU on every view, updates a few seconds late, a full fetch after a long absence, and busy blocks that lag. Names what breaks first.
+    weak: Presents choices as simply right and cannot say what would break first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - sync token
+  - change log
+  - expand on read
+  - busy index
+  - outbox
+  - idempotency key
+  - override row
+  - version check
+safeWords:
+  - {for: sync token, say: where each device remembers its place}
+  - {for: change log, say: a growing list for each calendar}
+  - {for: expand on read, say: working out the repeats when a view asks}
+  - {for: busy index, say: a table of busy times alone}
+  - {for: outbox, say: a task saved with the event}
+  - {for: idempotency key, say: a mark that lets a retry be spotted}
+  - {for: override row, say: a stored change to one occurrence}
+  - {for: version check, say: how a copy tells old from new}
+interviewerNotes: >-
+  A candidate usually draws an event service and a database and says they will sync. The round is about four things. What is stored for a repeat, and what a clock change does to it. What happens when an update is lost, repeated or late, or the service dies halfway. How a device catches up after a long gap. And why free and busy cannot leak. Push on each until you hear the mechanism. Many candidates say a queue and never say what makes a repeat harmless. Many also say free and busy must be fast, when at these numbers load is not the issue and privacy and large groups are. Do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A calendar is a few simple ideas that each answer one worry. A meeting that repeats is one rule and a zone, because a rule can be endless and a list cannot. A clock change moves the UTC time and keeps the local one, because the zone, not the UTC time, is what the organizer meant. An update has to reach many people, so the work is saved with the event and done by workers, and each copy can tell old from new, so doing it twice is harmless. Each calendar keeps a growing list so a device can say where it stopped. And free and busy reads rows that hold no titles, so there is nothing to leak.
+  prerequisites:
+    - What a time zone is, and why a clock changes
+    - What a database transaction guarantees
+    - That a message can arrive twice, late or not at all
+    - What a push notification is and is not
+  analogies:
+    - A recipe card. One card with a rule that says every Monday, instead of a pile of copies for every Monday for ever.
+    - A bookmark in a long book. A device remembers the page it reached and asks only for the pages after it.
+  lesson:
+    - ask: One person opens their week. What does each part do with the request, and what comes back?
+      goal: Follows the view from the device through the gateway to the event service and the store, and says the store holds each event once while the service works out the occurrences in the window and shows them in the viewer's zone.
+      figures: [diagram:start]
+    - ask: What does the store keep for a single event and for a whole series?
+      goal: Says an event or a series is one row found by its id, holding the title, the zone, the wall-clock start, the repeat rule and a first start and last end that find the series touching a window.
+      figures: [diagram:data, schema:events]
+    - ask: How much is the calendar asked, and which number surprises you?
+      goal: Works out creates, changes, pushes and views per second, and says pushes and views far outnumber the saves, so the read path and the telling are what must scale.
+      figures: [diagram:start, load]
+    - ask: A meeting repeats every Monday with no end. What do you store, and what does a view do?
+      goal: Stores one rule and keeps a changed occurrence as a row of its own, keyed by the time the rule would have put it, works out the occurrences in the window on each view from copies of the store, shows why storing each one fails, and ends the old series and starts a new one for this and all later.
+      figures: [diagram:views, eager, schema:overrides, split]
+    - ask: The clocks change in the autumn. What should happen to a nine o'clock meeting in London?
+      goal: Keeps the local time by working out each occurrence in the event's own zone, so the time in UTC moves and the local time stays, and each viewer sees it in their own zone.
+      figures: [diagram:views, clock]
+    - ask: One change must reach every invitee. What happens if the service dies halfway?
+      goal: Saves a task with the event in one transaction so a crash leaves both or neither, has workers apply it per invitee only if the version is newer so a repeat or an older update does nothing, finishes a half-done task with another worker, and makes a retried create return the first answer.
+      figures: [diagram:invites, retry, arrivals, halfway, schema:copies]
+    - ask: How does a phone that was away for weeks catch up?
+      goal: Gives each calendar a growing list, has the device ask for what came after the place it reached and apply by event and version, treats a push as a nudge only, and falls back to a full fetch that replaces what it holds after too long away.
+      figures: [diagram:sync, gap, comeback, schema:log]
+    - ask: The organizer deletes a meeting while an invitee's phone is off. How does that phone find out?
+      goal: Writes the delete as an entry with its own version in each invitee's list, so a device that is behind reads it and removes the meeting rather than never learning it was there.
+      figures: [diagram:sync, delete]
+    - ask: How do colleagues see when you are free without seeing what you are doing?
+      goal: Reads a table of busy times that holds no titles, so nothing can leak, checks permission for each person before any read, and says load is not the reason but large groups are.
+      figures: [diagram:busy, onfly, busy-decide, schema:busy]
+    - ask: Walk a week view, an invite, a catch-up and a free lookup through every part.
+      goal: Walks all four paths hop by hop, including the moved occurrence in the week and a lookup that skips a person the caller may not see.
+      figures: [diagram:busy, open, invite, sync, lookup]
+    - ask: What breaks first as load grows, and what happens when saving goes down?
+      goal: Names the fan-out lanes, the push gateway, the read fleet and the busy rewrite after a zone change, with a signal for each, and says views keep working from copies while saving is down, with a just-made save sent to the main copy when a copy lags.
+      figures: [diagram:views, writes-down]
+  practiceVariants:
+    - change: Events can be shared with groups that change membership.
+      teaches: Whether the group is expanded when the invite is saved or when it is read, and what a member joining later should see.
+    - change: Rooms become calendars that can be booked.
+      teaches: How the check and the write for a booking become one step in the room's own store, so two bookings cannot both win.
+    - change: People work across several regions.
+      teaches: How each person's list stays in one home, and how a late or repeated update across regions is still safe.

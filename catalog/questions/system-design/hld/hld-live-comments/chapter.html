@@ -1,0 +1,265 @@
+<section step="1">
+<p>Live comments look like a chat room with more people in it, and that picture hides the one number that changes everything. In a chat, every message goes to every member, and the work grows with messages times members. Under a live video, one comment can have a million readers, and at the moment of a goal a hundred thousand people may write at once. Every comment to every viewer is then billions of deliveries a second, for a screen nobody can read anyway. So the design starts from what a person can actually see, and works back. A weak answer draws a chat system and says it scales. A strong one says how many comments each viewer is shown and who chooses them, how one comment reaches a million phones without one machine doing all the work, what is checked before a comment goes out, and how a comment lines up with the moment of video it was written about, live and later in the replay. So we start by asking how big the rooms get and what the viewers are promised.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many people watch, and how big does one room get?</p><p><b>Interviewer:</b> About {{peak_viewers}} at the evening peak, spread over many live videos. The biggest video on a normal day has {{big_viewers}}. Once a year a final reaches {{mega_viewers}}.</p></div>
+<div class="talk"><p><b>You:</b> How many of them write, and how bursty is it?</p><p><b>Interviewer:</b> On a quiet stretch about {{comment_share}} of a video's viewers post in a minute. At a big moment, about {{burst_share}} of the room post within {{burst_s}}.</p></div>
+<div class="talk"><p><b>You:</b> Must every viewer see every comment?</p><p><b>Interviewer:</b> No. Nobody can read thousands a second. Viewers should feel the room, see their own comment, and see the creator's replies. The creator's own tools may show more.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a comment appear?</p><p><b>Interviewer:</b> For viewers watching close to live, within one to two seconds of being posted.</p></div>
+<div class="talk"><p><b>You:</b> What must be kept out?</p><p><b>Interviewer:</b> Abuse and spam must not reach the room. Creators keep lists of blocked words, and they and their moderators can remove a comment or ban a viewer.</p></div>
+<div class="talk"><p><b>You:</b> What happens to the comments when the broadcast ends?</p><p><b>Interviewer:</b> The video stays up as a recording, and its comments should appear where they were written as people watch it.</p></div>
+
+<h3>What we will build</h3>
+<p>The comment layer of a live video service. The video itself is carried by another system, and we only need to know where each viewer's video is. It must do five things:</p>
+<ul>
+<li>Take a comment from any viewer of a live video and show it to the author at once.</li>
+<li>Send the room a readable share of its comments, the creator's always included.</li>
+<li>Limit how often one viewer can post, and let a creator slow the whole room down.</li>
+<li>Keep abuse and spam from the room before it is shown, and remove a comment for everyone afterwards.</li>
+<li>Show the comments of a recording at the moment of video they were written about.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast.</b> A comment reaches viewers close to live in one to two seconds.</li>
+<li><b>Calm under a burst.</b> A goal changes how many comments arrive, not how many each viewer is sent.</li>
+<li><b>Clean.</b> What the room sees has passed every check.</li>
+<li><b>Good enough order.</b> Viewers watching at the same delay see the room's comments in the same order, and every viewer sees them in step with the video.</li>
+</ul>
+<p>We leave out reactions such as hearts, replies in threads, private messages and search. A few lost comments in the live stream are acceptable, since nobody would read them all anyway, but an accepted comment is never lost from the log.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus some about the machines and the time budget.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first sums are the reason this is a design question at all. The biggest room gets {{steady_rate}} on a quiet stretch and {{burst_rate}} during a burst. Sent to every viewer, a burst is {{naive}}. Even a quiet stretch is {{naive_steady}}. {{fig:load}} draws these to scale next to what a viewer can actually follow: {{shown_rate}} each, which comes to {{capped}} for the whole room. The readable share is too small to see beside the other two bars, and that is the lesson. Once each viewer is capped, the cost of the room depends on how many people watch, not on how many write, so a burst no longer multiplies the bill.</p>
+<figure data-figure="load"></figure>
+<p>The cap also decides what most comments are for. A batch goes out every {{batch_ms}} with {{per_batch}} in it, and during a burst {{arrive_batch}} arrive in the same half second. So only {{pick_chance}} of the comments written at a goal reach the room. That is a share of all of them, not every comment's chance: the creator's always go, well-scored ones go more often, and one place in each batch is kept for a comment drawn at random, so an ordinary viewer's chance is never zero. The author still sees their comment, on their own screen, at once. That is not a failure of the design. It is what a room of a million is like, and the design should make it fair rather than hide it.</p>
+<p>The fleet is sized by open connections. A server can hold {{conn_capacity}}, and we plan for {{conn_target}} of that, {{conn_planned}}, so when a server fails its viewers spread over the other servers of its region, each taking a small share, and none goes past its capacity. All viewers at the peak need {{servers}}. The biggest room, spread over {{regions}}, needs {{region_servers}} in each, {{big_servers}} in all. Bytes are small: a viewer gets {{viewer_bytes}} a second, and a full server sends {{server_bytes}} a second, against a network card that sends {{nic_bytes}} a second. The work that hurts is writing to tens of thousands of connections twice a second, which is why every viewer of a room on one server gets the very same bytes.</p>
+<p>Storage is easy. Every comment of a day takes about {{daily_bytes}} on the log's {{log_copies}}, and the biggest broadcast collects about {{stream_comments}}. The hard parts are all in time, not in space.</p>
+
+<h3>The API</h3>
+<p>A comment goes up as a plain request, and comments come down over a connection the viewer keeps open.</p>
+<pre><code>POST /v1/videos/{video_id}/comments
+  body: text, comment_id, position
+  returns: accepted, or refused with a reason and a time to try again</code></pre>
+<p class="note"><code>comment_id</code> is made by the phone, so a retry after a lost answer is not stored twice. <code>position</code> is where the author's video was when they wrote it.</p>
+<pre><code>connection /v1/live
+  sends:    join(video_id), leave(video_id)
+  receives: batches of numbered comments, and removals</code></pre>
+<pre><code>DELETE /v1/videos/{video_id}/comments/{comment_id}
+  for the creator and their moderators
+  returns: removed</code></pre>
+<pre><code>GET {replay files}/{video_id}/index
+  returns: each stretch's file and its version</code></pre>
+<pre><code>GET {replay files}/{video_id}/{start}.v{version}
+  returns: the comments of one stretch of the recording, by position</code></pre>
+<p class="note">Replay files are static, so they come from the content network and never reach the comment service.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>comments</code> is the log, split by video, that every accepted comment is appended to, shown or not. Its <code>seq</code> is given by the room's hub, so it is one numbering per room and never a clock. <code>room_routes</code> is not stored at all: hubs and region copy points hold it in memory and rebuild it from subscriptions when they restart. <code>viewer_limits</code> is keyed by viewer first, which matters for the hot video in the third deep dive. <code>replay_files</code> is written once, after the broadcast.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the commenter's app. A comment goes up as a plain request to the comment service, which holds no state. It asks the limits store whether this viewer may post again in this room, and asks the scoring service how likely the comment is to be abuse or spam. A comment that passes is published to the room hub, the one machine that owns this live video. The hub numbers every comment and appends it to the comment log before the comment is confirmed as accepted, and twice a second picks the few the room will see and sends them as a batch, once to each region's copy point. A region copy point copies the batch to each connection server in its region that holds viewers of the room, and each server writes it to every one of them. When the broadcast ends, the replay builder reads the log once and writes static files that the viewer's app reads while watching the recording.</p>
+<figure data-figure="diagram"></figure>
+<p>Two choices in that picture deserve a sentence. Comments go up as plain requests and not over the open connection, so connection servers do one job, writing to viewers, and a post is an ordinary signed-in request that the comment service can refuse with a reason. And viewers are placed on connection servers by video: the app asks for a server for this video in its region, so a room's viewers sit together on as few servers as possible. A room of a few hundred viewers then lives on one server in each region where it has viewers, and its batches go to one place, not to every server.</p>
+
+<h3>Posting a comment</h3>
+<p>{{fig:post}} follows a comment from the author's thumb to the log. Notice step 1: the app shows the comment to its author before anything is checked, so the author never waits. Steps 2 to 6 are the checks, and they are all done before the hub sees the comment. The limits store keeps the id of the viewer's last comment beside its time, so a retry of that same comment passes the limit rather than being refused as too soon. Steps 8 and 9 are the write that must not be lost: the hub appends every comment, picked or not, and only once the log has it on its copies does the author hear that it was accepted, in step 11. The log does two more things there. It keeps a unique index on the author and <code>comment_id</code> in each video's part, so it refuses a second comment with the same <code>comment_id</code> from the same author in the same video, and answers the retry with the number the first one got, so a phone that retries after a lost answer never makes a duplicate. And it refuses any append that carries an older owner number than the newest it has seen, which the third deep dive needs.</p>
+<figure data-figure="post"></figure>
+
+<h3>Receiving comments</h3>
+<p>{{fig:deliver}} is the other half. A viewer joins a room on its server, and the server subscribes to the room only if it is the first viewer of that room it holds; the region copy point subscribes to the hub only if it is the first server in its region. So a million viewers arriving at kick-off cause a few subscriptions at each region copy point and one per region at the hub. Steps 6 to 8 repeat twice a second for as long as the viewer watches.</p>
+<figure data-figure="deliver"></figure>
+<p>The promise was one to two seconds, and {{fig:budget}} shows the budget for each stage, for a commenter and a viewer both far from the room's hub. The longest single wait is the batch: a comment that reaches the hub just after a batch left waits up to {{batch_ms}} for the next. The stages add up to {{latency}}. That is a budget, not a bound: queues and slow phones can push past it, so the promise we measure is that the slowest one percent of comments reach screens within two seconds. A room split for the final adds one more hop inside the region. And the hold a viewer's app adds to line a comment up with its video, in the last deep dive, is on purpose and is not counted here.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Stage</th><th>At most</th><th>Why that long</th></tr></thead>
+<tbody>
+<tr><td>Phone to the comment service</td><td>{{send_ms}}</td><td>One request over the phone's network to the nearest region</td></tr>
+<tr><td>Quick checks</td><td>{{checks_ms}}</td><td>Lookups in memory and one in the limits store</td></tr>
+<tr><td>Scoring</td><td>{{model_ms}}</td><td>A small model, cut off at its budget</td></tr>
+<tr><td>To the room's hub</td><td>{{route_ms}}</td><td>The hub may sit in another region</td></tr>
+<tr><td>Appending to the log</td><td>{{append_ms}}</td><td>Written to its copies before anyone is told</td></tr>
+<tr><td>Waiting for the next batch</td><td>{{batch_ms}}</td><td>The hub sends twice a second</td></tr>
+<tr><td>Hub to the farthest region's servers</td><td>{{relay_ms}}</td><td>One hop across the world, one inside the region</td></tr>
+<tr><td>Writing to every viewer and the last hop</td><td>{{push_ms}}</td><td>Tens of thousands of writes, then the phone's network</td></tr>
+</tbody></table><figcaption>The time budget from posting to a far viewer's screen</figcaption></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Getting one room's comments to a million phones. Choosing the few each viewer sees. The hot video, where one key takes the whole burst. Checking comments before the room sees them without making them late. And order and time: what order is good enough, and how a comment lines up with its moment of video, live and in the replay.</p>
+
+<h3>From one hub to a million screens</h3>
+<p>The biggest room has {{big_viewers}} on {{big_servers}}, across {{regions}}. Every viewer must get the same batch twice a second, and new viewers arrive by the hundred thousand when a match starts. The question is what sits between the room's hub and those servers, and what each level costs.</p>
+<h4>A topic per video in a shared message broker</h4>
+<p>Make each viewer's connection a subscriber of the video's topic. It is the first thing many people draw, and it puts the whole room on one partition of the broker: a million subscriptions to hold, a stream of joins and leaves to apply, and {{capped}} to send from one place. A broker is built to hand a message to a few consumer groups, not to a million phones.</p>
+<h4>The hub sends to every server</h4>
+<p>The hub keeps the list of servers that hold the room and sends each batch to each of them, {{big_servers}} in all. That works at this size. But most of those sends cross an ocean, every server's subscription lands on the hub, and if the hub sent every comment rather than the picks it would be sending {{hub_full}}.</p>
+<h4>A tree: the hub, a region copy point in each region, the servers</h4>
+<p>The hub sends each batch once to each region's copy point, and the region copy point copies it to the servers in its region that hold the room. {{fig:tree}} shows the shape for the biggest room.</p>
+<figure data-figure="tree"></figure>
+<p>Count the work at each level. The hub sends {{hub_tree}}, whatever the burst. Each region copy point sends to {{region_servers}} for this room. The servers send {{capped}} between them, {{room_bytes}} a second. Almost all the cost is in the last level, and no tree can remove it: it is one write per viewer. What the tree buys is not bandwidth, since the picks are tiny. It buys three other things. Each batch crosses between regions once per region, not once per server. Joins stop at the first level that already has the room, so a kick-off with a million joins reaches the hub as {{regions}} subscriptions. And a region copy point keeps the last few batches of every room it carries, so a viewer who joins or reconnects gets a screen that isn't empty without anyone asking the hub or the log.</p>
+<figure id="fanout-options"><table class="compare">
+<thead><tr><th>A broker topic per video</th><th>The hub sends to every server</th><th class="picked">Hub, region copy point per region, servers<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>One hop fewer</li><li>Simple at a few servers</li></ul></td><td class="picked"><ul><li>One copy per region</li><li>Joins absorbed near the viewer</li><li>Recent batches kept close to viewers</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A million subscribers on one partition</li><li>{{capped}} from one place</li></ul></td><td><ul><li>{{big_servers}} long-distance sends a batch</li><li>Every subscription reaches the hub</li></ul></td><td class="picked"><ul><li>One more hop, {{relay_ms}} at most with it</li><li>Region copy points to run in every region</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a room's batches to its servers</figcaption></figure>
+<p>{{fig:fanout-options}} compares them. <b>We choose the tree, with viewers placed on servers by video.</b> Placement is what keeps the last level cheap for small rooms: a hundred viewers on one server get each batch in one send, where spread at random over a region's servers they would make it dozens. Each server builds a batch's bytes once and writes the same buffer to every viewer of the room it holds. A phone that can't keep up is never queued for: the server keeps only the newest batch for it and drops the older one, so one slow phone can't make a server's memory grow.</p>
+<div class="talk"><p><b>Interviewer:</b> A connection server dies with {{conn_planned}} on it. What do those viewers see?</p><p><b>You:</b> Their apps reconnect after a short random wait, so they don't all arrive in the same second, and ask for a server for their video again. The servers that take them subscribe to the room if they didn't already hold it, and the region copy point hands them its recent batches at once. They miss a few seconds of comments and nothing else. We don't fetch the missed comments from the log, because nobody would read them, and fetching them for that many viewers at once would put a load on the log for nothing.</p></div>
+<p>{{fig:conn-down}} shows it: the batch that never comes, the short wait, and the join that fills the screen again from the region copy point.</p>
+<figure data-figure="conn-down"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A region copy point dies.</b> Its region's servers stop getting batches. Each region runs a standby region copy point. The hub sends a room's batch every {{batch_ms}} even when it is empty, so servers notice a missed batch within a second and subscribe to the standby, and the region loses a second or two of comments.</li>
+<li><b>A room grows fast on a few servers.</b> Placement sends new viewers of the room to the next server in its set once one passes its planned load. Viewers already connected stay where they are.</li>
+<li><b>The hub restarts.</b> Region copy points resubscribe, and its routes are rebuilt from those subscriptions in a second. Nothing about routes needs to be stored.</li>
+</ul>
+<p>{{fig:relay-down}} shows a region copy point dying: the servers notice the missed batch, move to the standby, and batches flow again.</p>
+<figure data-figure="relay-down"></figure>
+
+<h3>Choosing what each viewer sees</h3>
+<p>During a burst, {{arrive_batch}} reach the hub in the time of one batch, and a viewer can follow {{per_batch}} of them. Something must choose. The questions are where the choice is made and what it prefers. {{fig:sample}} is half a second of a burst: what arrives, and what should go out.</p>
+<figure data-figure="sample"></figure>
+<p>The hub picks by a few plain rules, in order. The creator's comments and their moderators' always go. Then comments the model scored low, from authors who haven't been shown in the last minute, best score first. Comments whose text is the same once case and punctuation are set aside count as one, and the one that goes stands for all of them, so a thousand people writing the same word make one line, not a screen of it. One place in every batch is kept for a comment drawn at random from the open ones, so an ordinary viewer always has some chance, and any place the rules leave empty is filled the same way. In a room under the cap, every comment that passed the checks goes out, and no picking happens at all; the switch is made batch by batch, so a room that crosses the cap doesn't jump.</p>
+<p>A viewer's own comment is not part of this. Their app shows it the moment they post it. If the hub picks it, the numbered copy arrives in a batch a second later, and the app matches it by <code>comment_id</code> and doesn't show it twice. The hub also appends each batch to the log, as a short entry listing the numbers it picked, before it sends the batch. That is how the log knows what the room was shown, which the replay needs later.</p>
+<figure id="share-options"><table class="compare">
+<thead><tr><th>Everything to everyone</th><th>Each server picks its own</th><th class="picked">The hub picks once for the room<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No comment goes unshown</li></ul></td><td><ul><li>{{big_servers}} times as many comments get some readers</li></ul></td><td class="picked"><ul><li>Everyone sees the same room</li><li>The hub sends {{hub_tree}} in any burst</li><li>The replay can show what the room saw</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{naive}} in a burst</li><li>A screen too fast to read</li></ul></td><td><ul><li>Every server needs every comment, {{hub_full}} from the hub</li><li>Two people side by side see different rooms</li></ul></td><td class="picked"><ul><li>Only {{pick_chance}} of burst comments reach the room</li><li>One place makes the choice</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide what a viewer is sent</figcaption></figure>
+<p>{{fig:share-options}} compares them. <b>We choose one pick per room, made by the hub.</b> A shared room is the product: people react to the same lines, the creator answers a comment everyone can see, and the recording can show what the room saw. Picking in one place also keeps the expensive part, the stream of every comment, inside one machine, while what leaves it is a few lines twice a second.</p>
+<div class="talk"><p><b>Interviewer:</b> The creator says the room is too fast to read even at your cap. What do you change?</p><p><b>You:</b> The cap is a setting per room, so the creator can lower it, and slow mode raises the gap between one viewer's comments from {{user_gap_s}} to {{slow_gap_s}}. Neither needs new machinery: the hub picks fewer, and the comment service refuses sooner. The creator's own tools read the full stream from the log, filtered, so they can still find questions to answer.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The rules become a target.</b> Once spammers learn what gets picked, they write it. The score includes the account's age and history, not only the text.</li>
+<li><b>A few famous accounts take every slot.</b> The cooldown per author keeps one person from being picked again within the minute.</li>
+<li><b>Picks feel random to authors.</b> Only {{pick_chance}} of burst comments are picked. Showing the author their own comment at once is what keeps posting worth it.</li>
+</ul>
+
+<h3>The hot video</h3>
+<p>Spreading load by key works until one key is most of the load. Here the key is the video. Look at everything in the write path and ask what it is keyed by. The comment service holds nothing, so any machine takes any comment. The limits store is keyed by viewer first, so the biggest room's comments spread over the whole store. But the room hub, the room's part of the log, and any count kept for the whole room are keyed by the video, so one machine takes the whole burst.</p>
+<p>On a normal day that is fine. The biggest room's burst of {{burst_rate}} is {{hub_use}} of what a hub takes, and its part of the log grows by {{log_bytes}} a second. The rule that keeps it fine is where room-wide state lives. Counting repeated text for a room in a shared store would put every comment of the burst on one key of that store. Kept in the hub's memory, the room's counts cost nothing to share, because the hub already sees every comment.</p>
+<p>The final is different. {{mega_rate}} arrive for one room, and one hub takes {{hub_capacity}}, so the room needs {{slices}}. {{fig:split}} shows how the work splits.</p>
+<figure data-figure="split"></figure>
+<p>When a room's rate passes about three quarters of what a hub takes, well above the biggest normal burst, the directory that assigns rooms to hubs gives it slice hubs, and the comment service sends each comment to a slice by a hash of its author. Each slice numbers and logs its own share, and every batch sends the room's hub a short summary rather than a few winners. The summary holds its best candidates of each kind, at most one for any text, and beside them a count for every text it saw often, by a hash of the text. Without that, one word written by thousands would fill every slice's candidates and leave the hub nothing else to choose from. The room's hub adds the counts across slices, so a wave of the same text is seen as one wave, keeps each text once among the candidates, picks the final {{per_batch}} by the same rules, and numbers the picks in one sequence for the room. Its input is a few dozen lines a batch however big the burst, and everything downstream of it is unchanged. The slices subscribe to the room's batches like a region copy point does, so each sees which of its authors were picked and starts their cooldown. Splitting by author keeps one person's comments on one slice, so that cooldown, and the check for repeats of their own last comment, need nobody else.</p>
+<figure id="hot-options"><table class="compare">
+<thead><tr><th>A bigger machine</th><th>Throttle the room</th><th class="picked">Slices by author, then the hub<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No change to the design</li></ul></td><td><ul><li>Less to check and store</li></ul></td><td class="picked"><ul><li>Grows with the burst</li><li>Region copy points and servers see no change</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A ceiling a few times higher, still a ceiling</li></ul></td><td><ul><li>Turns away the people the event is for</li></ul></td><td class="picked"><ul><li>One more hop for the room's comments</li><li>The log of one room is in several parts</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to handle one room past what one hub takes</figcaption></figure>
+<p>{{fig:hot-options}} compares them. <b>We choose to split the room by author into slices, only when the room needs it.</b> Small rooms keep one hub and one numbering; the final gets {{slices}} for a few hours, sized so each runs at {{hub_target}} of what it takes, which leaves room for authors who post more than their share. Slow mode stays a tool for the creator, not a way to protect our machines.</p>
+<div class="talk"><p><b>Interviewer:</b> A slice hub is slow and misses a batch. What does the room hub do?</p><p><b>You:</b> It doesn't wait. A batch is made from whatever candidates have arrived by its time, so a slow slice just has fewer of its comments picked for a moment. Waiting would make every viewer late for one machine's sake. If the slice stays behind, the directory moves its share of authors to a fresh slice.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The room's hub dies.</b> The directory gives the room to another hub within a few seconds. The new owner gets a higher owner number from the directory and first appends a marker carrying it, so the log refuses the old owner from that moment. Only then does it read the last number from the log and go on from there; read before the marker, an append by the old owner could slip in after the read, and two comments would get one number. If the old owner was only slow and comes back, the log refuses its appends, since they carry the older owner number, and region copy points drop any batch with an older owner number than the last they took, so two owners never both reach the room. Comments in flight were never confirmed, so the comment service retries them with their <code>comment_id</code>, and the log's check keeps them from being logged twice. The room sees a pause, not a jump.</li>
+<li><b>Even the slices are full.</b> A slice over its planned load stops making candidates from the excess and only numbers and appends it, a small part of its work, and the author sees no difference, since their own copy is already on screen. Past what a slice can append, it refuses, and the comment service tells the author to try again in a few seconds. Nothing is confirmed that was not stored.</li>
+<li><b>The burst outruns the split.</b> Rooms are split by their rate, which takes seconds to notice. A room known to be big, like the final, is split before it starts.</li>
+</ul>
+<p>{{fig:takeover}} walks the room's hub dying: the new owner writes its number before it reads, the retried comment is kept once, and the old owner, back from a stall, is refused.</p>
+<figure data-figure="takeover"></figure>
+
+<h3>Checking comments before the room sees them</h3>
+<p>A slur shown to a million people for one second has done its harm, and removing it afterwards doesn't undo that. So checks must come before the hub. But a person can't read {{burst_rate}}, and every check is time out of a two-second budget. {{fig:gate}} shows what a comment meets on the way.</p>
+<figure data-figure="gate"></figure>
+<p>The quick checks run in the comment service and take about {{checks_ms}}. Is the viewer signed in and not banned from this room? Have they posted here within {{user_gap_s}}? That caps one person at {{user_per_min}} a minute, or {{slow_per_min}} in slow mode, so a script with one account can't flood anything. Does the text hold a word on the creator's list, after the text is folded to plain letters so spelling tricks don't slip past? Is it the same as their last comment? Is it a link from a new account? Any of these refuses the comment with a reason.</p>
+<p>Then the scoring service gives the comment a score for abuse and spam, with a budget of {{model_ms}}. For every comment at the peak plus the biggest burst that takes {{scorers}}. A high score sends the comment to its author only: they see it as posted, and nobody else does. Telling a spammer they were blocked teaches them to rephrase; letting them think they were heard doesn't. A middle score keeps the comment in the log but marks it quiet, so it is never picked. A low score makes it open, which is the state the hub picks from. No score in time marks it unscored, and the hub picks an unscored comment only from an account on a short list of long-trusted ones; for anyone else, unscored is treated as quiet.</p>
+<p>One check can't be made one comment at a time: the same text from many new accounts within seconds, which is how a spam wave looks. The hub sees every comment of its room, so it counts recent texts and marks a wave's comments quiet as they come. After a comment is shown, removal still matters, and it needs a stronger promise than a batch, because a missed batch is harmless and a missed removal is not. A removal is appended to the log first, as a marker naming the comment's number. The hub then repeats it in every batch it sends for the next {{hold_max_s}}, the longest an app holds a comment back, so an app that missed one batch still gets it, and an app holding the comment for its video drops it before it is ever shown. Region copy points apply it to the recent batches they keep, so a viewer who joins later never receives the line. And if the recording's files are already built, the builder rebuilds the file for that stretch under a higher version and updates the index, so a cached copy of the old file is never asked for again. The index is the one file the content network keeps only briefly, {{index_ttl_s}} at most, so within that time every player that opens the stretch gets the new file. A player already holding the old file shows the line until it moves on.</p>
+<p>{{fig:remove}} follows one removal: to the log first, then down the tree in every batch. {{fig:remove-replay}} shows the same removal once the recording's files are built.</p>
+<figure data-figure="remove"></figure>
+<figure data-figure="remove-replay"></figure>
+<p>The final changes the sums. Scoring every comment then takes {{scorers_mega}}, for a room that will show {{per_batch}} a batch. So in a split room, the quick checks still run on everything, but the model scores inline only what might be shown. Each slice chooses its candidates by signals it already has: the quick checks, the account's age and history, and whether the text repeats. Those few dozen a batch are scored before the room's hub may pick them. A candidate the model refuses, or doesn't score in time, is replaced by the next one in line if that can still be scored before the batch leaves, and otherwise its place goes to the random draw from candidates already scored. Everything else is scored later, at leisure, for the log and the recording. What this gives up is choice: the share is picked from candidates chosen by rougher signals, so a good comment from a new account is less likely to be shown.</p>
+<figure id="moderation-options"><table class="compare">
+<thead><tr><th>Show first, remove on reports</th><th>People approve every comment</th><th class="picked">Quick checks and a model, before the hub<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing adds delay</li></ul></td><td><ul><li>The best judgement</li></ul></td><td class="picked"><ul><li>The room only sees what passed</li><li>{{checks_ms}} plus {{model_ms}} at most</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The whole room sees the worst comments</li></ul></td><td><ul><li>Minutes late, and nobody can read {{burst_rate}}</li></ul></td><td class="picked"><ul><li>A model makes mistakes both ways</li><li>{{scorers}} to run</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep abuse out of the room</figcaption></figure>
+<p>{{fig:moderation-options}} compares them. <b>We choose quick checks and a model before the hub, with removal afterwards for what they miss.</b> The checks cost under a fifth of a second, and since the room only sees a share anyway, being strict costs little: a comment held back by mistake is one more comment the room wasn't going to see.</p>
+<div class="talk"><p><b>Interviewer:</b> The scoring service is down. What does the room see?</p><p><b>You:</b> Every comment comes back with no score in time, so every comment is unscored: logged, shown to its author, and picked only if its author is on the short trusted list. The room still sees the creator, the moderators and those accounts, and the quick checks still run on everything. The room goes calmer, not dirtier. We choose that over letting everything through, because a minute of unchecked comments in the biggest room is what we exist to prevent.</p></div>
+<p>{{fig:scoring-down}} shows one comment while scoring is down: kept and accepted like any other, and never picked.</p>
+<figure data-figure="scoring-down"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The model is unfair to a language or a dialect.</b> Watch the share of quiet and refused comments by language, and review samples of them.</li>
+<li><b>A ban takes a moment to reach every comment service.</b> Bans are pushed to every service, and the hub checks the room's ban list again before it picks.</li>
+<li><b>Many accounts, each under its limit.</b> Limits per viewer can't see a wave; the hub's repeat counts and the account's age in the score are what catch it.</li>
+</ul>
+
+<h3>Order, and keeping comments in step with the video</h3>
+<p>What order must viewers see, and when should a comment appear? These look like one question and are two. Order is about comments among themselves. Timing is about a comment against the video, and viewers don't watch the same moment: the video system keeps each viewer a few seconds behind live, and how far depends on their network. {{fig:timing}} shows two viewers, one much further behind live than the other, and one comment.</p>
+<figure data-figure="timing"></figure>
+<p>Two orders are at play, and they differ on purpose. The order of arrival is the hub's numbering: it is what the log keeps and what batches carry. The order on screen follows the moment of video each comment is about. An app shows a comment once its own video has passed the comment's position, and comments that become ready together are shown by position, then by number. For a viewer near live, nearly every comment is ready on arrival, so they see the numbering's order. For a viewer further behind, comments come out by position. So two comments can swap between viewers at different delays: if one arrives first but was written about a moment a second later than the other, a viewer near live sees it first and a viewer far behind sees it second. We accept that, because every viewer then sees each comment with the moment it is about, and viewers at the same delay still see the same order. Nothing needs an order across rooms or regions, and nothing is ordered by phone clocks, which can be minutes wrong. A batch lost on the way is not sent again: unlike a chat, where every message must arrive, a gap of three comments in a room of thousands is invisible, and fetching it would cost more than it is worth.</p>
+<p>For timing, each comment carries where the author's video was, its position, which the app knows from the video stream's own timestamps. A viewer's app holds a comment until its own video reaches that position. A viewer close to live has usually passed it already, and sees the comment at once. A viewer further behind sees it as their video reaches the moment, so nobody reads about a save before they see it. The hold has a limit, {{hold_max_s}}: a viewer that far behind has paused, and gets no live comments until they catch up rather than a pile of spoilers. The comment service checks each position: one later than the live edge, or earlier than any live viewer could be, is replaced by the moment the comment arrived.</p>
+<p>The replay uses the same stamp. When a broadcast ends, the replay builder reads its log once, drops removed comments, and cuts the rest by position into files of {{bucket_s}} of video each. A file holds at most {{file_comments}}, the pace a live viewer reads at, and the room's picks go in first. The live cap was on arrival, not on position, so authors at different delays can put more picks into one stretch than that; the builder then keeps the creator's and the best scored and drops the rest, so a replay can miss a comment the live room saw. A file is about {{file_bytes}}, and a broadcast of {{stream_hours}} makes {{replay_files}}. The player fetches the file for its position and the next one ahead, and on a jump fetches the file for the new position. Since the files are static and cached by the content network, a recording watched by millions costs the comment system nothing.</p>
+<figure id="time-options"><table class="compare">
+<thead><tr><th>The phone's clock</th><th>Order of arrival only</th><th class="picked">The video's position, then the hub's number<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Needs no server</li></ul></td><td><ul><li>One order for the room</li><li>Nothing to check</li></ul></td><td class="picked"><ul><li>Every viewer sees a comment with its moment</li><li>The replay lines up with no extra work</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Clocks are wrong and can be set</li></ul></td><td><ul><li>Viewers far behind read reactions before the moment</li><li>The replay drifts by each author's delay</li></ul></td><td class="picked"><ul><li>Positions must be checked</li><li>Viewers at different delays may see two comments in different orders</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide when and in what order a comment is shown</figcaption></figure>
+<p>{{fig:time-options}} compares them. <b>We choose the video's position for timing and the hub's number for order.</b> The position is the only clock every viewer shares, because it is the video they are all watching, and it costs one field per comment.</p>
+<div class="talk"><p><b>Interviewer:</b> Someone watching the recording a week later writes a comment at the save. Where does it go?</p><p><b>You:</b> To the same log, with its position and a flag that it was written on the recording. The author sees it at once. A rebuild of that stretch's file, at most once an hour, may add it if the file has room, after the comments the live room was shown.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The recording is cut after the broadcast.</b> Positions then point at the wrong moment. Keep a list of the cuts, and shift positions by it when the files are built.</li>
+<li><b>The broadcast drops and resumes.</b> Positions follow the recording, which skips the gap, so comments written during it are placed at the moment it resumed.</li>
+<li><b>A phone lies about its position.</b> The check against the live edge bounds it to a moment a live viewer could have been at.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design gives way first. {{fig:breaks}} lists it, with how you would see it coming and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>One room's hub, when a burst passes what it takes</td><td>The hub's input near {{hub_capacity}}, batches leaving late</td><td>Split the room by author, before the event if it is known to be big</td></tr>
+<tr><td>Scoring, during the final</td><td>Scores missing their budget, the share of quiet comments jumping</td><td>Grow toward {{scorers_mega}}, or score only the candidates the slices put forward</td></tr>
+<tr><td>Connection servers, when a room grows faster than placement</td><td>Time to write one batch to every viewer creeping toward {{batch_ms}}</td><td>Spread the room over more servers, cap joins per second per server</td></tr>
+<tr><td>A region, when its region copy point dies</td><td>Servers in one region with no batch for a second</td><td>A standby region copy point in every region, servers that resubscribe on their own</td></tr>
+<tr><td>The log of the hottest video</td><td>Append time rising for one video</td><td>Let each slice write its own part of the room's log</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A readable share over every comment.</b> The room costs what its viewers cost, not what its writers cost, and most burst comments are seen only by their authors.</li>
+<li><b>One pick per room over one per server.</b> Everyone sees the same room, at the cost of fewer comments ever being seen.</li>
+<li><b>Lost batches are not resent.</b> A gap in the live stream is accepted, while the log never loses an accepted comment.</li>
+<li><b>Strict before the hub.</b> A model's mistakes keep some good comments quiet, so that the room never sees the worst ones.</li>
+<li><b>The video's position over arrival time.</b> One more field and a check, so live viewers at every delay and the replay line up.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from posting to another viewer's screen, by region, against the {{latency}} budget.</li>
+<li>Each hub's input rate, and batches that leave late.</li>
+<li>Scoring time and the share of comments left unscored.</li>
+<li>Quiet, refused and author-only comments as a share of all, by room and by language.</li>
+<li>Time to write a batch to every viewer, per server, and dropped batches for slow phones.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Reactions, added up on each connection server and sent to the room as a count every second.</li>
+<li>Comments from people the viewer follows, sent to that viewer on top of the room's share.</li>
+<li>Pinned comments and questions the creator chooses to answer.</li>
+<li>Translations of picked comments, made once per batch for each language the room's viewers use.</li>
+</ul>
+</section>

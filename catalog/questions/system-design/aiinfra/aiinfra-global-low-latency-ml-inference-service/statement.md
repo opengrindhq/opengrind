@@ -1,0 +1,3 @@
+Design a service that runs machine learning models for users spread across the world and returns predictions within a tight time budget. An application sends a request with some input features and gets back a score or label, and many different models may be served at once. Requests arrive in very large volumes and in bursts tied to local peak hours.
+
+A single data center would add too much delay for distant users. Walk me through how a request is routed to a nearby healthy region, how models are deployed and rolled back across regions without serving a mix of versions, how the system keeps the tail latency low under load, and how you handle capacity, cost, and failover when a whole region goes down.

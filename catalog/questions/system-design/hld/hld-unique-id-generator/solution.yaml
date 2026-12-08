@@ -1,0 +1,67 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_ids, label: Ids asked for per second at peak across every service, value: 50000, unit: ids/s}
+    - {id: instances, label: Running instances of the services that ask for ids, value: 2000, unit: instances}
+    - {id: burst_ids, label: Ids one bulk import asks for at once, value: 100000, unit: ids}
+    - {id: word_bits, label: Bits in the number the ids are stored as, value: 64, unit: bits}
+    - {id: time_bits, label: Bits given to the time, value: 41, unit: bits}
+    - {id: worker_bits, label: Bits given to the machine's number, value: 10, unit: bits}
+    - {id: seq_bits, label: Bits given to the counter, value: 12, unit: bits}
+    - {id: tick_s, label: The step the time field counts in (one millisecond), value: 0.001, unit: s}
+    - {id: years_needed, label: Years the ids must last, value: 50, unit: years}
+    - {id: node_calls, label: Calls one generator node answers with room to spare, value: 20000, unit: calls/s}
+    - {id: zones, label: Zones the service runs in, value: 3, unit: zones}
+    - {id: zones_lost, label: Zones it must keep serving without, value: 1, unit: zone}
+    - {id: renew_s, label: How often a node renews its claim, value: 10, unit: s}
+    - {id: reserve_s, label: How far ahead each renewal reserves time, value: 3600, unit: s}
+    - {id: clock_skew_s, label: Largest gap between two machines' clocks under time sync, value: 0.01, unit: s}
+    - {id: js_bits, label: Bits a browser number holds exactly, value: 53, unit: bits}
+    - {id: list_s, label: How often an id client rereads its zone's node list, value: 5, unit: s}
+  formulas:
+    - {id: id_bits, label: Bits the three fields take, formula: time_bits + worker_bits + seq_bits, unit: bits}
+    - {id: sign_bits, label: 'Bits left over, kept zero so the id is never negative', formula: word_bits - id_bits, unit: bits}
+    - {id: span_years, label: Years the time field lasts from its start date, formula: 2 ** time_bits * tick_s / YEAR, unit: years}
+    - {id: worker_ids, label: Machine numbers there are, formula: 2 ** worker_bits, unit: numbers}
+    - {id: seq_values, label: Ids one node can make in one millisecond, formula: 2 ** seq_bits, unit: ids}
+    - {id: node_max, label: Ids one node can make in a second, formula: seq_values / tick_s, unit: ids/s}
+    - {id: nodes_for_load, label: Nodes needed for the peak by calls answered, formula: ceil(peak_ids / node_calls), unit: nodes}
+    - {id: per_zone, label: Nodes in each zone so the rest still carry the peak with a zone lost, formula: ceil(nodes_for_load / (zones - zones_lost)), unit: nodes}
+    - {id: fleet, label: Generator nodes in all, formula: per_zone * zones, unit: nodes}
+    - {id: node_ids, label: Ids one node makes per second at peak with every zone up, formula: peak_ids / fleet, unit: ids/s}
+    - {id: node_ids_down, label: Ids one node makes per second at peak with a zone lost, formula: peak_ids / (per_zone * (zones - zones_lost)), unit: ids/s}
+    - {id: node_ids_worst, label: Ids one node makes per second at peak with a zone and one more node lost, formula: peak_ids / (per_zone * (zones - zones_lost) - 1), unit: ids/s}
+    - {id: headroom, label: What one node's counter allows against what it makes with a zone lost, formula: node_max / node_ids_down, unit: x}
+    - {id: freeze_cover, label: How long one node's counter lasts at peak if its time stands still, formula: seq_values / node_ids, unit: s}
+    - {id: burst_s, label: Time the counter of one node needs for the bulk import alone, formula: ceil(burst_ids / seq_values) * tick_s, unit: s}
+    - {id: hash_odds, label: One chance in this many that two nodes get one number from their host names, formula: worker_ids / (fleet * (fleet - 1) / 2)}
+    - {id: lib_bits, label: Machine bits needed for a number in every calling instance, formula: ceil(log2(instances)), unit: bits}
+    - {id: lib_writes, label: Renewals per second if every calling instance held its own number, formula: instances / renew_s, unit: writes/s}
+    - {id: list_reads, label: Node-list reads per second from every calling instance, formula: instances / list_s, unit: reads/s}
+    - {id: coord_writes, label: Renewals per second from the generator nodes, formula: fleet / renew_s, unit: writes/s}
+    - {id: outage_cover, label: How long a node keeps issuing with its claim store down, formula: reserve_s - renew_s, unit: s}
+    - {id: js_safe_days, label: Days after the start date before ids are too big for a browser number, formula: 2 ** (js_bits - worker_bits - seq_bits) * tick_s / DAY, unit: days}
+    - {id: tick_ids, label: Ids made across the fleet in one millisecond at peak, formula: peak_ids * tick_s, unit: ids}
+    - {id: random_clashes, label: Ids a day that repeat an earlier one if the lower bits were random, formula: DAY / tick_s * tick_ids ** 2 / 2 / 2 ** (worker_bits + seq_bits), unit: ids/day}
+    - {id: skew_ids, label: Ids made across the fleet within one clock gap, formula: peak_ids * clock_skew_s, unit: ids}
+rubric:
+  strong:
+    - Works out what the bits allow, the years the time lasts, the machines and the ids per millisecond, before choosing the split
+    - Makes uniqueness follow from the fields, a machine number no two live nodes share and a counter that never repeats within a millisecond
+    - Says exactly how a node gets its number and why a cut-off or restarted node can't clash with the next holder
+    - Handles a clock that steps back without repeating an id, and says what it does for a small step and for a large one
+    - Defines roughly ordered with a number, the clock gap between machines, and says what the ids must not be used for
+    - Keeps the generator off the network path of each id, or makes that one hop cheap and with a fallback
+  weak:
+    - Proposes one database counter for every id and doesn't see it as a single point of failure
+    - Uses random bits and calls the clash chance small without working it out
+    - Gives machines their numbers from host names or by hand, with nothing stopping two from sharing one
+    - Trusts the wall clock, so a step back repeats ids
+    - Promises that sorting the ids gives the true order of events
+commonMistakes:
+  - Assuming time sync stops a clock ever going backwards
+  - Forgetting that a restarted node has lost the last time it used
+  - Giving a new node a machine number while the old holder may still be issuing with it
+  - Ordering a ledger, or splitting tables by id remainder, as if the low bits were spread evenly
+  - Sending the ids to a browser as numbers, which round past 53 bits
+vocabulary: [epoch, timestamp, machine number, sequence counter, bit layout, lease, fencing, clock skew, monotonic clock, time sync, birthday bound, k-sortable, idempotency key, signed 64-bit]

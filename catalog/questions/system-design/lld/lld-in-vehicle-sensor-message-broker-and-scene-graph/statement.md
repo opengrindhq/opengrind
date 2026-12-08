@@ -1,0 +1,3 @@
+Design the software inside a car that moves readings from many sensors to the driving components that need them, and keeps a shared model of what the sensors currently see around the vehicle. Cameras, radar, and lidar publish readings continuously, and several planning and safety components subscribe to different subsets of them. Components run on separate threads, and a slow subscriber must never delay a safety-critical one.
+
+Cover how publishers and subscribers are registered and how messages are delivered, how the scene graph is updated safely while readers query it, how stale or out-of-order readings are handled, and how you keep latency bounded under bursts of data. Explain how you would test the concurrency behaviour.

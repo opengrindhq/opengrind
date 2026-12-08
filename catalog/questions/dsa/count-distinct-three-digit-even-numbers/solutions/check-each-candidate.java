@@ -1,0 +1,25 @@
+class Solution {
+    public int totalNumbers(int[] digits) {
+        int[] available = new int[10];
+        for (int d : digits) {
+            available[d]++;
+        }
+        int count = 0;
+        for (int number = 100; number < 1000; number += 2) {  // every even three-digit number
+            int[] needed = new int[10];
+            needed[number / 100]++;
+            needed[number / 10 % 10]++;
+            needed[number % 10]++;
+            boolean fits = true;
+            for (int d = 0; d < 10; d++) {
+                if (needed[d] > available[d]) {
+                    fits = false;
+                }
+            }
+            if (fits) {
+                count++;
+            }
+        }
+        return count;
+    }
+}

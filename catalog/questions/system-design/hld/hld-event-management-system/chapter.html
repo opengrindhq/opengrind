@@ -1,0 +1,222 @@
+<section step="1">
+<p>An event system looks like a form and a table, and on most days it is. Two things make it hard. A ticket count is shared by thousands of buyers, so two people who both see tickets left must not both get the last ones. And a few times a year a crowd many times the size of the venue lands on one page in the same minute. A weak answer reads a count and writes a new one, and adds servers for the spike. A strong one says exactly where the count is decided, how a held ticket comes back when nobody pays, how pages stay fast, and how a reminder goes out once and on time. So we start by asking how big the crowd gets.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many orders a day, and how big is the biggest sale?</p><p><b>Interviewer:</b> About {{daily_orders}} on an ordinary day over many events. The biggest event has {{big_capacity}} on sale, and about {{fans_at_open}} turn up on its page around the opening. {{buyers_at_open}} of them try to buy in the first seconds.</p></div>
+<div class="talk"><p><b>You:</b> Are seats numbered?</p><p><b>Interviewer:</b> No. Each ticket type has a capacity, and a buyer asks for a count of one type.</p></div>
+<div class="talk"><p><b>You:</b> Free or paid, and how long may a buyer take to pay?</p><p><b>Interviewer:</b> Both. Paid orders go through our payment service, which makes a retried charge safe. A buyer has {{hold_s}} to pay.</p></div>
+<div class="talk"><p><b>You:</b> How are reminders sent, and how exact must they be?</p><p><b>Interviewer:</b> By email and push, {{reminders_each}} for each attendee: a day before and an hour before. The hour-before one must arrive within minutes.</p></div>
+<div class="talk"><p><b>You:</b> How is check-in done?</p><p><b>Interviewer:</b> Staff scan a code at the door. The venue may have poor signal.</p></div>
+
+<h3>What we will build</h3>
+<p>The conversation gives us five things the system must do:</p>
+<ul>
+<li>Let organizers create events and ticket types, each with a capacity.</li>
+<li>Show an event page that stays quick even when a big sale opens.</li>
+<li>Let attendees register and pay, and send a confirmation.</li>
+<li>Send reminders on time.</li>
+<li>Check guests in at the door, even with no network.</li>
+</ul>
+<p>And five promises about how well it does them:</p>
+<ul>
+<li><b>Never over capacity.</b> No more tickets are sold than the event has, whatever fails or retries.</li>
+<li><b>No charge without a ticket.</b> Money is only taken for tickets that are held.</li>
+<li><b>Fast pages in a spike.</b> A crowd for one event slows its buyers, not the site.</li>
+<li><b>Once and on time.</b> A reminder goes out one time, close to when it is due.</li>
+<li><b>Door works offline.</b> Scanning carries on when the network drops.</li>
+</ul>
+<p>We leave out seat maps, resale, refund rules, organizer payouts, event search, and accounts and billing.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose and will defend.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>An ordinary day is small: {{orders_per_s}} on average and {{peak_orders}} at peak, which one database takes without noticing. Storage is modest too: {{attendee_rows_year}} written a year and {{rows_kept}} kept, which come to {{store_bytes}}. The system is hard because of one minute. {{fig:load}} draws it to scale. If {{fans_at_open}} reload every {{refresh_s}}, that is {{rush_rps}} on one page. Separately, {{buyers_at_open}} try to buy in {{burst_s}}, which is {{rush_tps}} that all end at one count. That is {{rush_over_store}} what one event's counter can take. Adding servers in front does not help, since they all end at the same row. The other number is {{win_share}}: most buyers will not get a ticket whatever we build, so the design has to say no quickly.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>Four calls do the work. The page is a file served near the fan, so it never reaches the store.</p>
+<pre><code>GET /events/:id
+  returns: the page, and the remaining count a few seconds old</code></pre>
+<pre><code>POST /events/:id/orders
+  body:    ticketTypeId, qty, orderId
+  returns: orderId and heldUntil, or too few, or try again</code></pre>
+<p class="note">The order id is made when the form opens, so a retried call finds the same order and does not make a second one.</p>
+<pre><code>POST /orders/:id/pay
+  body:    the payment service's token for the card
+  returns: confirmed or released</code></pre>
+<pre><code>POST /events/:id/checkins
+  body:    ticket code
+  returns: ok, or already used</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the five tables. <code>ticket_types</code> holds the number that matters, <code>remaining</code>, and every ticket sold or returned changes it. An <code>orders</code> row is born as a hold and carries the time it ends. <code>registrations</code> has one row for each attendee and ticket type, and a unique key on the event, attendee and type stops one guest holding the same ticket twice. Capacity is guarded by the count alone. <code>reminders</code> has one row for each reminder, with the time it is due and an empty send time until it goes. All of one event's rows sit in one database, so one transaction can change a count, an order and a registration together. Small events share databases, spread by event id. A big event is moved to a database of its own before it opens, while nobody is buying.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the attendee. Pages come from the edge cache, which asks the page service only on a miss. Registration goes to the registration service, which keeps nothing itself: it asks the inventory store, the one place a count is decided, to take tickets, and asks the payment service to charge. Every committed change goes out on the change queue, written in the same transaction as the change. From there it feeds confirmations, the remaining-count file at the edge, and the reminder schedule. A reminder scheduler finds due rows in that schedule and hands them to the notifier. At the door, the check-in service gives scanners the guest list. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Registering for an event</h3>
+<p>{{fig:register}} is the path every buyer takes. Notice the order of the money: the tickets are held in step 3, before any charge, and the money is only asked for in step 7. Step 7 first turns the hold to paying and moves its end on by a grace longer than the payment service's slowest answer, in a statement that works only while the hold is live. So the sweeper leaves it alone while the card is charged. The confirm in step 9 changes the order only if it is still paying and inside its time. If the payment service answers later even than that, the confirm is refused and the charge is refunded by its order id, which the grace makes rare. The confirmation goes out as a change, so a crash after the confirm cannot lose it.</p>
+<figure data-figure="register"></figure>
+
+<h3>Opening an event page</h3>
+<p>{{fig:page}} walks a page view. At a hit share of {{cdn_hit}}, only {{origin_rps}} of the {{rush_rps}} pass the edge, and the framed steps run only then. The live count is not part of the page. It is a small file, rebuilt from the changes, that the edge pulls apart from the page.</p>
+<figure data-figure="page"></figure>
+
+<h3>Sending a reminder</h3>
+<p>{{fig:remind}} shows the path of one reminder. The schedule is written when a registration is confirmed, and the scheduler only ever reads the rows that are due, never the whole table.</p>
+<figure data-figure="remind"></figure>
+
+<h3>Checking guests in</h3>
+<p>{{fig:checkin}} is short on purpose. The door peak is only {{checkin_rps}}, and the whole guest list is {{list_bytes}}, so each scanner keeps a full copy and needs no network to decide.</p>
+<figure data-figure="checkin"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Counting registrations without ever overselling. Keeping pages fast when a big sale opens. And sending reminders once and on time.</p>
+
+<h3>Counting registrations accurately</h3>
+<p>The danger is a read followed by a write. The service reads three tickets left, sees enough for two, and writes one left. Another buyer does the same between the read and the write, and both are told yes. {{fig:count-race}} shows two buyers asking at the same moment. There are three ways to close the gap, and {{fig:opt-count}} compares them.</p>
+<figure data-figure="count-race"></figure>
+
+<h4>Option 1: read, then write</h4>
+<p>Read <code>remaining</code>, check it in the service, write the new value. It is the obvious code and it is wrong, because the check and the change are two steps with a gap between them. A version check narrows the gap and forces retries, and at {{rush_tps}} the retries are the load.</p>
+
+<h4>Option 2: a lock key in a cache</h4>
+<p>Take a lock on the event in a shared cache, then read and write. It is fast, but the lock lives somewhere other than the count. A failover can lose the lock while a buyer still holds it, and a second buyer then takes it. The count and the lock can disagree, and the count is what we promised to keep right.</p>
+
+<h4>Option 3: one statement in the store</h4>
+<p>One statement lowers <code>remaining</code> by the quantity only if <code>remaining</code> is at least the quantity, and adds the order as held in the same transaction. The store runs it under the row's lock, so the second buyer's statement waits, re-checks the committed row, and changes nothing. The service sees zero rows changed and answers too few.</p>
+<figure id="opt-count"><table class="compare">
+<thead><tr><th>Read, then write</th><th>A lock key in a cache</th><th class="picked">One statement that checks and changes<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Easy to write</li></ul></td><td><ul><li>Very fast</li><li>Expiry comes built in</li></ul></td><td class="picked"><ul><li>Check and change are one step</li><li>The store alone decides</li><li>No lock held across the network</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Two buyers can both succeed</li><li>Retries pile up in a rush</li></ul></td><td><ul><li>A failover can lose a lock</li><li>The lock and the count can disagree</li></ul></td><td class="picked"><ul><li>Rules must fit in one statement</li><li>Losers still cost a transaction</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to take tickets</figcaption></figure>
+<p><b>We choose one statement that checks and changes.</b> The store that keeps the count is then the only thing that decides it, and there is no moment when two buyers are both told yes. A unique key on event, attendee and ticket type sits behind it, so even a bug in the rules cannot give one guest the same ticket twice.</p>
+<p>One row has a limit of its own. The statement holds the row's lock until it commits, and each commit waits for a copy, so one row takes only {{row_txn}}. That is under the {{store_txn}} the event's database takes. So a big ticket type's count is split over {{count_rows}}, each holding a share of the tickets. A statement picks one at random and takes from it. If that row is short it tries the next in order, and the buyer is told too few only when every row is short. The order records the row it came from, so a lapsed hold goes back there. The page's count is the sum of the rows. A small event keeps one row.</p>
+<p>A hold must also end. {{fig:lifecycle}} shows the life of a held ticket. The order carries <code>held_until</code>, set by the database's own clock. A sweeper that runs every few seconds finds held orders past that time, marks them released, and adds their quantity back to <code>remaining</code> in one transaction. With {{abandon_pct}} of holds ending unpaid, that returns about {{back_orders}} in a big sale. Nothing depends on a timer that can be lost: the end time is in the row, so any copy of the sweeper finds every lapsed hold when it runs. Because the count is a number and not worked out from the orders, the tickets do wait for the sweep. If the sweeper stops, they stay out of the count until it starts again, and nothing is sold twice. The sweeper and the confirm each change an order only from the state they expect, under the order row's lock, so a payment and a lapse can't both win.</p>
+<figure data-figure="lifecycle"></figure>
+<p>The second danger is a lost reply. The buyer's call reaches the store, the answer is lost, and the app sends the same call again. {{fig:lost-reply}} shows it. The order id was made with the page, so the retry finds the order that already exists and returns it, and there is no second hold.</p>
+<figure data-figure="lost-reply"></figure>
+<div class="talk"><p><b>Interviewer:</b> The store's primary fails just after it told a buyer yes. What happens?</p><p><b>You:</b> Every transaction waits for one copy to confirm it before the buyer is answered. A copy takes over with the hold already in it. That costs a millisecond or two on each transaction, and no confirmed hold is lost.</p></div>
+<p>{{fig:failover}} draws it. The copy has the hold before the buyer hears yes, so when it takes over, the confirm finds the order already held.</p>
+<figure data-figure="failover"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The sweeper falls behind.</b> Returned tickets reach the count late, so the page says gone while tickets are free. Nothing is oversold. Watch the age of the oldest held order past its time.</li>
+<li><b>The charge ends after the grace did.</b> Paying moved the end on by more than the payment service's slowest answer, so this needs that service to break its own limit. The confirm then finds the order released and fails, and the charge is refunded by order id. The buyer is told plainly and sees a refund, not a ticket.</li>
+<li><b>The last tickets sit in different rows.</b> Near the end a buyer can ask for more than any single row holds while the rows together have enough. The statement then takes from rows in row order inside one transaction, so the order is still all or nothing. The cost is locking more than one row for the last few orders.</li>
+<li><b>One event outgrows one database.</b> At these numbers it does not: the plan is {{store_plan}} against the {{store_txn}} it takes. If it did, split the event by ticket type.</li>
+</ul>
+
+<h3>Fast pages in the spike</h3>
+<p>The opening brings {{rush_rps}} of page views and {{rush_tps}} of buying. {{fig:attempt}} follows one attempt, and {{fig:sale}} follows the whole sale. There are three ways to serve the page, compared in {{fig:opt-pages}}.</p>
+<figure data-figure="attempt"></figure>
+
+<h4>Option 1: read the store each time</h4>
+<p>Every page view reads the event and its counts. It is always right, and it puts {{rush_rps}} on the rows that buying needs. Page reads would starve the buyers first.</p>
+
+<h4>Option 2: cache whole pages</h4>
+<p>Keep the whole page at the edge for a short time. Reads fall to {{origin_rps}}, but the remaining count is in the page, so it is as old as the page. A short life makes the count fresh and sends more reads through. A long life makes the page cheap and the count wrong.</p>
+
+<h4>Option 3: a static page and a live count apart</h4>
+<p>The page, with name, venue and description, is cached at the edge for a short time. The remaining count and a flag that says sold out come in a small file, rebuilt from the changes every second or so. The page is cheap for any crowd, and the count is seconds old at most. Edge servers send {{edge_egress}} each second, and the store sees none of it.</p>
+<figure id="opt-pages"><table class="compare">
+<thead><tr><th>Read the store each time</th><th>Cache whole pages</th><th class="picked">Cached page, live count in a file<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always exact</li></ul></td><td><ul><li>Reads fall to a trickle</li><li>One thing to cache</li></ul></td><td class="picked"><ul><li>Cheap for any crowd</li><li>Count stays close to the truth</li><li>Sold out is known at the edge</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Page reads fight buyers for the same rows</li></ul></td><td><ul><li>The count is as old as the page</li></ul></td><td class="picked"><ul><li>Two things to keep in step</li><li>A buyer can find tickets gone</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to serve an event page</figcaption></figure>
+<p><b>We choose the cached page with a live count in a file.</b> The page is the same for everyone, so caching costs it nothing, and the one number that changes is small enough to rebuild every second. When the count reaches zero, the file also carries a flag, and the registration service refuses at once when it sees it, so the store is never asked.</p>
+<p>The page is only half the spike. Buying attempts end at one counter, which takes {{store_txn}}. The registration service lets attempts through for each event only at the planned {{store_plan}}, which is {{target_util}} of that, and answers the rest with try again or, once the flag is set, sold out. {{fig:sale}} shows what that does: at the plan, the {{orders_flash}} needed are held in {{sell_out_s}}, and {{no_seat}} are told it is gone. The plan is a guess, so the service also watches the store's load and lowers the rate when it climbs. Each copy of the registration service takes an equal share of the event's rate, from the number of copies running, so no shared counter sits in the path. A copy that dies leaves its share unused until the others learn the count again, which only slows the sale.</p>
+<figure data-figure="sale"></figure>
+<div class="talk"><p><b>Interviewer:</b> The page said sold out, and then a friend got tickets. How?</p><p><b>You:</b> Holds end. A hold lasts {{hold_s}}, which is {{hold_over_sell}} the time the sale took, and some unpaid orders return tickets to the count. The file is seconds old, so a fan can see gone and then find tickets. We say so on the page, and the flag clears as soon as the count is above zero.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A cold edge after a deploy.</b> Every read misses at once. Requests for the same page wait on one read at each edge, and we warm the cache before taking traffic. The {{origin_rps}} figure only holds at the planned hit share.</li>
+<li><b>The flag lags.</b> A few attempts reach the store after the last ticket is gone. They change nothing and cost one transaction each, which the plan already includes.</li>
+<li><b>The file is stale.</b> A buyer sees tickets left and is refused. That is acceptable, because the store, not the page, decides.</li>
+<li><b>Refused attempts come back.</b> In the first seconds {{rush_tps}} arrive against a plan of {{store_plan}}, so most are told to try again, and pages that retry hardest win more often. The reply carries a wait with some randomness that the page honours, and the service lets each account through at most once a second. A fair line in front is the next step if organizers ask for it.</li>
+</ul>
+
+<h3>Reminders on time</h3>
+<p>There are {{reminders_day}} to send on an ordinary day, which is {{reminder_avg}} on average and {{reminder_peak_rate}} in the peak hour. The hard part is finding the ones that are due. {{fig:find-due}} sets the three ways against the load, and {{fig:opt-remind}} compares them.</p>
+<figure data-figure="find-due"></figure>
+
+<h4>Option 1: look at every registration</h4>
+<p>Each look reads the registrations and picks those whose event is near. With {{rows_kept}} kept, a look every {{scan_s}} reads far more than it finds, and it gets slower every month.</p>
+
+<h4>Option 2: a timer for each reminder</h4>
+<p>Set a timer when a registration is confirmed, and send when it fires. It is exact, but it needs {{reminders_day}} timers a day kept alive somewhere. A restart loses the timers, and a lost timer means a reminder that never goes.</p>
+
+<h4>Option 3: a schedule ordered by due time</h4>
+<p>Write one row per reminder with its due time, in an index ordered by that time. A look reads only the rows whose time has passed and that are not sent, about {{due_per_scan}} at the peak hour, and nothing else. A restart loses nothing, because the schedule is stored.</p>
+<figure id="opt-remind"><table class="compare">
+<thead><tr><th>Look at every registration</th><th>A timer for each reminder</th><th class="picked">A schedule ordered by due time<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No extra table</li></ul></td><td><ul><li>Exact to the second</li></ul></td><td class="picked"><ul><li>A look reads only what is due</li><li>Survives a restart</li><li>Easy to see what is late</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Reads everything at each look</li><li>Slower as the table grows</li></ul></td><td><ul><li>A lost timer is a lost reminder</li><li>A huge number to keep alive</li></ul></td><td class="picked"><ul><li>Late by up to one look</li><li>A table to write and clean up</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find due reminders</figcaption></figure>
+<p><b>We choose the schedule ordered by due time.</b> It reads in proportion to what is due, and it keeps no state in any process that can die. The scheduler looks every {{scan_s}}, marks the rows it takes as claimed, until a time a few looks ahead, so a second scheduler skips them. It then hands them to the notifier. A claim whose time has passed is taken again, which is how rows a dead scheduler held still get sent. {{fig:lateness}} shows the worst case for the biggest event: sending {{big_capacity}} at the provider's {{send_rate}} takes {{big_reminder_s}}, so a reminder is late by at most {{reminder_late_s}}. The late reminder is due {{lead_s}} before the event, which is {{lead_over_late}} that, so even a big event is on time.</p>
+<figure data-figure="lateness"></figure>
+<p>Sending once is the other half. The scheduler can stop after the notifier sent a reminder and before it marked the row sent. {{fig:crash}} shows what follows: the next look claims the row again and sends again. The notifier records each send by registration and kind, and skips a repeat, so the guest gets one message.</p>
+<figure data-figure="crash"></figure>
+<div class="talk"><p><b>Interviewer:</b> An organizer moves the event to a later time. What happens to reminders already scheduled?</p><p><b>You:</b> The change goes out like any other. A job moves the due time of every unsent row for that event, and rows already sent stay sent. We then send a short notice of the change in its place.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A crash between sending and recording.</b> The notifier can send and die before it records. The guest then gets two messages, rarely. We accept that over a missing reminder.</li>
+<li><b>The provider slows down.</b> If its rate falls to a tenth, sending a big event takes ten times as long and is still well inside the lead. Below that, escalate.</li>
+<li><b>The scheduler stops.</b> Rows pile up and everything is late. Alarm on the age of the oldest due row, and run a second scheduler that claims rows too.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>One event's counter, if the plan is set too high</td><td>Transactions per second near the limit, lock waits rising</td><td>Lower the rate for that event, and move it to a database of its own</td></tr>
+<tr><td>The edge, on a cold cache</td><td>Hit share falls, origin reads jump</td><td>Warm the cache before traffic, and merge misses</td></tr>
+<tr><td>The sweeper, if it falls behind</td><td>Oldest held order past its time keeps aging</td><td>Add sweepers, and shorten holds for big sales</td></tr>
+<tr><td>The reminder scheduler</td><td>Oldest due row keeps aging</td><td>Run more schedulers that claim different rows</td></tr>
+<tr><td>The sending provider</td><td>Queue of unsent messages grows</td><td>Send the late reminders first, add a second provider</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>One database for each busy event.</b> A count, an order and a registration change in one transaction, and the price is a ceiling on how fast one event can sell, which the plan keeps us under.</li>
+<li><b>A page and a count apart.</b> The page is cheap for any crowd, and the count may be seconds old, so a buyer can find tickets gone.</li>
+<li><b>Holds that end by a time in the row.</b> No lost timer can keep tickets, and any sweeper can pick up the work, at the cost of a count that lags until the sweep runs.</li>
+<li><b>A reminder schedule.</b> We read only what is due, at the cost of a table to write, and a repeat is possible but harmless.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Buying attempts per second and transactions per second, for each busy event.</li>
+<li>Edge hit share, and the page reads that pass it.</li>
+<li>The age of the oldest held order past its time, and of the oldest due reminder.</li>
+<li>Unsent messages at the provider, and duplicates skipped at the notifier.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A waiting list for buyers who were told it is gone, offered tickets as holds end.</li>
+<li>Seat maps, with the same single-statement rule on each seat.</li>
+<li>Resale between attendees through the same store.</li>
+<li>Several regions, each owning its events.</li>
+</ul>
+</section>

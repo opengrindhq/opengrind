@@ -1,0 +1,1 @@
+- When you say "let's trace" or "let's fill", put up what holds it under a name of your own, as a row or a table. Then it grows one step a sentence as you explain each step: put it again with the value you just worked out, move the pointer.

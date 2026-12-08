@@ -1,0 +1,431 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  request_ids: ['q-81a0', 'q-81a1', 'q-81a2']
+  callers: ['c-search', 'c-ads']
+  req_tokens: [96, 3870, 140]
+  connections: ['k-17', 'k-42']
+  runtime: 'rt-3'
+  waiting_rows: 24
+  pass_id: 'p-5520'
+  arrived: ['14:02:07.120', '14:02:07.121', '14:02:07.162']
+  version: 'v7'
+  burst: 8
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from a caller to the accelerator and back}
+  - {id: rounds, role: answer, label: when a pass goes}
+  - {id: lengths, role: answer, label: a queue for each range of lengths}
+  - {id: shapes, role: answer, label: what each shape of pass costs}
+  - {id: kept, role: answer, label: what intake keeps for each request}
+  - {id: replies, role: answer, label: every reply to its caller}
+  - {id: proof, role: answer, label: measuring the gain}
+  network:
+    style: system
+    nodes:
+    - {id: callers, label: Callers, kind: client, layer: 0, note: wait for a score, hover: 'Services that send one input at a time and wait for its score'}
+    - {id: replayer, label: Load replayer, kind: worker, lane: read, layer: 0, note: sends a saved day again, reveal: proof, hover: 'Sends a recorded day of arrivals at their recorded times, and times every reply'}
+    - {id: balancer, label: Balancer, kind: edge, layer: 1, note: picks a quieter server, hover: 'Picks two servers at random and sends to the one with less work queued'}
+    - id: intake
+      label: Intake
+      kind: service
+      lane: write
+      layer: 2
+      note: takes requests in
+      hover: 'Holds the connection and tokenises, and turns away at once a row the next round could not answer in time'
+      compartments:
+      - title: each request
+        lines:
+        - {text: 'caller + request id', reveal: kept}
+        - {text: the connection to answer on, reveal: kept}
+        - {text: 'deadline: arrival + ceiling', reveal: kept}
+        - {text: 'queued, in a pass, answered', reveal: kept}
+    - {id: arrivals, label: Arrival log, kind: storage, layer: 3, note: when and how long, reveal: proof, hover: 'When each request arrived and how long it was, never its text'}
+    - id: queues
+      label: Queues
+      kind: queue
+      layer: 3
+      note: rows waiting their turn
+      hover: 'Waiting rows, oldest first'
+      compartments:
+      - title: the rule
+        lines:
+        - {text: oldest row first, reveal: rounds}
+        - {text: "the next round's predicted time", reveal: rounds}
+      - title: one per range
+        lines:
+        - {text: 'up to {{first_edge}}', reveal: lengths}
+        - {text: tops doubling, reveal: lengths}
+        - {text: 'up to {{max_len}}', reveal: lengths}
+    - {id: dispatcher, label: Dispatcher, kind: service, lane: write, layer: 4, note: decides what goes next, hover: 'Picks which queue goes next and how many of its rows go, whenever the accelerator frees'}
+    - {id: runner, label: Accelerator, kind: worker, lane: read, note: one pass at a time, layer: 5, hover: 'Runs one pass of the model over a padded block of rows'}
+    - {id: profile, label: Shape profile, kind: database, layer: 6, note: what each pass costs, reveal: shapes, hover: 'Measured time and peak memory of a pass, by length and rows, for each model version and runtime'}
+    - {id: router, label: Router, kind: service, lane: read, layer: 6, note: gives each answer back, hover: 'Splits a pass''s outputs by row and hands each to the request it belongs to'}
+    - {id: metrics, label: Metrics, kind: database, layer: 7, note: answers in time and late, reveal: proof, hover: 'Replies within the ceiling, late ones and refusals, by length range'}
+    edges:
+    - {from: callers, to: balancer, label: asks for a score}
+    - {from: replayer, to: balancer, label: sends the day on time}
+    - {from: replayer, to: arrivals, label: reads a day}
+    - {from: balancer, to: intake, label: passes it on}
+    - {from: intake, to: arrivals, label: notes time and length, async: true}
+    - {from: intake, to: queues, label: puts it in line}
+    - {from: queues, to: dispatcher, label: gives the oldest rows}
+    - {from: dispatcher, to: runner, label: sends a pass}
+    - {from: dispatcher, to: profile, label: reads the caps}
+    - {from: runner, to: profile, label: reports what it took}
+    - {from: runner, to: router, label: returns the outputs}
+    - {from: dispatcher, to: router, label: says whose row is whose, reveal: replies}
+    - {from: intake, to: router, label: keeps a place for the answer}
+    - {from: router, to: metrics, label: counts in time or late, async: true}
+
+- id: serve
+  form: sequence
+  title: Scoring one request
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    frames:
+    - {id: refuse, label: if it cannot make it}
+    actors:
+    - {id: balancer, of: diagram}
+    - {id: intake, of: diagram}
+    - {id: queues, of: diagram}
+    - {id: dispatcher, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: router, of: diagram}
+    messages:
+    - {from: balancer, to: intake, label: pass on, detail: 'The balancer passes on a caller''s input with the caller''s own request id.'}
+    - {from: intake, label: its queue, detail: 'Intake turns the text into tokens, picks the queue for its length, and stamps a deadline: arrival plus the ceiling.'}
+    - {from: intake, to: balancer, label: busy, reply: true, frame: refuse, detail: 'If the work already queued for the next round, plus this row, would take longer than a round may, intake answers busy at once and the row never joins a queue.'}
+    - {from: intake, to: router, label: keep a place, detail: 'Intake registers the id with its open connection and its deadline, so the reply has somewhere to go.'}
+    - {from: intake, to: queues, label: in line, detail: 'The row joins the back of its length queue, and its predicted time is added to the next round''s total.'}
+    - {from: dispatcher, to: queues, label: take rows, detail: 'When the accelerator frees, the dispatcher sends the next pass of the round under way, from the queue holding the oldest row. When the round is done, the next one takes every queue''s waiting rows.'}
+    - {from: dispatcher, label: 'fits?', detail: 'It works out the pass''s padded length, its time and its peak memory from the shape profile, and splits it if it would not fit.'}
+    - {from: dispatcher, to: runner, label: pass, detail: 'It sends one padded block of rows, with a map from each row to its request id.'}
+    - {from: runner, to: router, label: outputs, detail: 'The pass returns one output a row, in the order of the map.'}
+    - {from: router, to: intake, label: reply, reply: true, detail: 'The router checks each output, matches it to its id, and hands it back if the request is still waiting.'}
+    - {from: intake, to: balancer, label: score, reply: true, detail: 'Intake writes the score to the caller''s connection, and the balancer passes it back.'}
+
+- id: calibrate
+  form: sequence
+  title: Where the cost of a pass comes from
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: dispatcher, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: profile, of: diagram}
+    frames:
+    - {id: every-pass, label: every pass in service, kind: loop}
+    messages:
+    - {from: dispatcher, to: runner, label: trial passes, detail: 'Before it takes traffic, a server on a new model version runs passes of each length at growing row counts.'}
+    - {from: runner, to: profile, label: 'time, peak memory', detail: 'Each trial records how long the pass took and the most memory it held.'}
+    - {from: dispatcher, to: profile, label: read caps, detail: 'The dispatcher fits a fixed cost and a cost a row for each length, and reads each queue''s cap by time and by memory.'}
+    - {from: runner, to: profile, label: measured, frame: every-pass, detail: 'Every real pass reports its time and peak memory against what was predicted.'}
+    - {from: dispatcher, label: drift check, frame: every-pass, detail: 'If passes of one length keep running over their prediction, the dispatcher lowers that cap and asks for new trials in a quiet moment.'}
+
+- id: replay
+  form: sequence
+  title: Showing the gain on one server
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: replayer, of: diagram}
+    - {id: arrivals, of: diagram}
+    - {id: balancer, of: diagram}
+    - {id: intake, of: diagram}
+    - {id: router, of: diagram}
+    frames:
+    - {id: each-arrival, label: each recorded arrival, kind: loop}
+    messages:
+    - {from: replayer, to: arrivals, label: read a day, detail: 'The replayer reads a day of arrival times and lengths from the log.'}
+    - {from: arrivals, to: replayer, label: 'times, lengths', reply: true, detail: 'It gets the times and lengths. Inputs are made up to those lengths, since an encoder''s cost depends on shape, not on the words.'}
+    - {from: replayer, to: balancer, label: send on time, frame: each-arrival, detail: 'Each request goes at its recorded time, scaled to the rate under test, whether or not earlier ones have been answered.'}
+    - {from: balancer, to: intake, label: request, frame: each-arrival, detail: 'It reaches one server, the one under test.'}
+    - {from: router, to: intake, label: reply, reply: true, frame: each-arrival, detail: 'The server answers as it would any caller.'}
+    - {from: intake, to: balancer, label: reply, reply: true, frame: each-arrival, detail: 'The reply goes back along the hops it came by.'}
+    - {from: balancer, to: replayer, label: reply, reply: true, frame: each-arrival, detail: 'The replayer times it from the moment it was sent.'}
+    - {from: replayer, label: count in time, detail: 'At the end it counts replies within the ceiling a second, late replies and refusals, by length range.'}
+
+- id: hang
+  form: sequence
+  title: A pass that never comes back
+  reveal:
+  - {id: stuck, role: setup, label: a pass is sent and nothing returns}
+  - {id: after, role: answer, label: what the server does}
+  sequence:
+    numbered: true
+    actors:
+    - {id: balancer, of: diagram}
+    - {id: intake, of: diagram}
+    - {id: dispatcher, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: router, of: diagram}
+    messages:
+    - {from: dispatcher, to: runner, label: 'pass {{given.pass_id}}', detail: 'The dispatcher sends a pass, with its rows'' map, and starts a watchdog at twice its predicted time.'}
+    - {from: dispatcher, label: no reply, tone: bad, detail: 'The watchdog fires: the pass has taken twice its predicted time and has not returned.'}
+    - {from: dispatcher, to: router, label: retire it, reveal: after, detail: 'The pass''s id is retired, so whatever it returns later is not taken as an answer.'}
+    - {from: router, to: intake, label: busy, reveal: after, detail: 'Its rows, and every row queued behind it, are answered busy at once, since none can make its deadline now.'}
+    - {from: intake, to: balancer, label: busy, reply: true, reveal: after, detail: 'Each caller hears busy straight away and can retry on another server.'}
+    - {from: runner, to: router, label: late, reveal: after, detail: 'If the pass returns after all, its outputs reach the router.'}
+    - {from: router, label: dropped, reveal: after, detail: 'The pass is retired, so its outputs are dropped and no caller gets a second answer.'}
+    - {from: dispatcher, to: runner, label: test pass, reveal: after, detail: 'The server takes no traffic until a test pass succeeds.'}
+
+- id: load
+  form: chart
+  title: Accelerator time one request costs
+  reveal:
+  - {id: alone, role: answer, label: one request sent alone}
+  - {id: batched, role: answer, label: the same request in a batch}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Sent alone, value: '{{solo_s}}', tone: bad}
+      - {label: Its own tokens, value: '{{own_s}}', tone: muted}
+      - {label: Padded in a batch, value: '{{padded_s}}', tone: muted, reveal: batched}
+      - {label: 'In a batch, with its share of fixed costs', value: '{{batched_s}}', tone: good, reveal: batched}
+
+- id: schema
+  form: network
+  title: What one server keeps
+  caption: What a server keeps, with example rows
+  reveal:
+  - {id: pending, role: answer, label: a row for every request in the server}
+  - {id: costs, role: answer, label: what each length of pass may hold}
+  - {id: record, role: answer, label: what is kept to send a day again}
+  network:
+    style: tables
+    nodes:
+    - id: pending
+      label: pending
+      note: 'One row per request while it is in the server, held in memory by intake and the router.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: 'Made by the caller, so a retry is the same request'}
+        - {text: caller, sub: text, badge: pk, note: 'The service that sent it; with the id, the key'}
+        - {text: connection, sub: text, note: 'The connection to answer on; a retry moves it, and only a close of this one cancels'}
+        - {text: bucket, sub: int, note: Top of its length range}
+        - {text: tokens, sub: int, note: Its own length}
+        - {text: arrived_at, sub: time, note: 'When it reached intake; its deadline is this plus the ceiling'}
+        - {text: state, sub: text, note: 'queued, in pass, answered or cancelled'}
+        - {text: pass_id, sub: text, note: 'The pass that holds it, once sent'}
+      - title: example rows
+        columns: [request_id, caller, connection, bucket, tokens, arrived_at, state]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', '{{given.callers[0]}}', '{{given.connections[0]}}', '{{first_edge}}', '{{given.req_tokens[0]}}', '{{given.arrived[0]}}', in pass]
+        - cells: ['{{given.request_ids[1]}}', '{{given.callers[1]}}', '{{given.connections[1]}}', '{{top_4096}}', '{{given.req_tokens[1]}}', '{{given.arrived[1]}}', queued]
+    - id: profile-rows
+      label: shape_profile
+      note: 'One row for each length range, model version and runtime, from trial passes and every pass since.'
+      reveal: costs
+      compartments:
+      - title: columns
+        lines:
+        - {text: bucket, sub: int, badge: pk, note: Top of the length range}
+        - {text: model_version, sub: text, badge: pk, note: The version measured}
+        - {text: runtime, sub: text, badge: pk, note: 'The runtime and driver it was measured on'}
+        - {text: row_bytes, sub: bigint, note: Peak memory one padded row adds}
+        - {text: time_cap, sub: int, note: Most rows a pass may hold in a round}
+        - {text: memory_cap, sub: int, note: Most rows that fit in free memory}
+      - title: example rows
+        columns: [bucket, model_version, runtime, row_bytes, time_cap, memory_cap]
+        lines:
+        - cells: ['{{top_4096}}', '{{given.version}}', '{{given.runtime}}', '{{mem_row_4096}}', '{{tcap_4096}}', '{{mcap_4096}}']
+        - cells: ['{{max_len}}', '{{given.version}}', '{{given.runtime}}', '{{mem_row_8192}}', '{{tcap_8192}}', '{{mcap_8192}}']
+    - id: arrival-rows
+      label: arrival_log
+      note: 'One row per request, written without waiting. It holds no text, so a day can be kept and replayed.'
+      reveal: record
+      compartments:
+      - title: columns
+        lines:
+        - {text: arrived_at, sub: time, badge: index, note: When the request reached intake}
+        - {text: caller, sub: text, note: The service that sent it}
+        - {text: tokens, sub: int, note: Its length after tokenising}
+      - title: example rows
+        columns: [arrived_at, caller, tokens]
+        lines:
+        - cells: ['{{given.arrived[0]}}', '{{given.callers[0]}}', '{{given.req_tokens[0]}}']
+        - cells: ['{{given.arrived[1]}}', '{{given.callers[1]}}', '{{given.req_tokens[1]}}']
+        - cells: ['{{given.arrived[2]}}', '{{given.callers[0]}}', '{{given.req_tokens[2]}}']
+
+- id: budget
+  form: chart
+  title: Where a request's time goes, against the ceiling
+  caption: 'The ceiling, the worst wait at the most a server carries, and the wait at the rate we plan for'
+  reveal:
+  - {id: ceiling, role: setup, label: the ceiling and the time outside}
+  - {id: worst, role: answer, label: at the most a server carries}
+  - {id: planned, role: answer, label: at the rate we plan for}
+  chart:
+    x: {kind: number, label: seconds after the request reaches the server}
+    bands:
+    - id: limit
+      label: The ceiling
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{outside_s}}', label: outside}
+      - {start: '{{outside_s}}', end: '{{ceiling_s}}', label: 'left for waiting and passes'}
+    - id: most
+      label: At the most it carries
+      ends: half
+      reveal: worst
+      spans:
+      - {start: '{{given.zero}}', end: '{{outside_s}}', label: outside}
+      - {start: '{{outside_s}}', end: '{{round_end_s}}', label: the round under way}
+      - {start: '{{round_end_s}}', end: '{{ceiling_s}}', label: its own round, tone: accent}
+    - id: plan
+      label: At the planned rate
+      ends: half
+      reveal: planned
+      tone: good
+      spans:
+      - {start: '{{given.zero}}', end: '{{outside_s}}', label: outside}
+      - {start: '{{outside_s}}', end: '{{plan_end_s}}', label: 'both rounds'}
+
+- id: curve
+  form: chart
+  title: One pass of short rows, by how many rows it holds
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One row, value: '{{pass_one_s}}', tone: muted}
+      - {label: '{{short_batch}}', value: '{{pass_planned_s}}', tone: good}
+      - {label: '{{short_batch_peak}}', value: '{{pass_peak_s}}', tone: accent}
+
+- id: joined
+  form: row
+  title: One very long input joins a pass of short ones
+  reveal:
+  - {id: waiting, role: example, label: what is waiting}
+  - {id: together, role: answer, label: padded together}
+  - {id: apart, role: answer, label: kept apart by length}
+  row:
+    strips:
+    - label: Waiting for the next pass
+      cells:
+      - {text: '{{given.waiting_rows}}', sub: short inputs}
+      - {text: '{{max_len}}', sub: one more input}
+    - label: In one pass, every row padded to the longest
+      reveal: together
+      cells:
+      - {text: '{{joined_s}}', sub: for the pass, tone: bad}
+      - {text: '{{ceiling_s}}', sub: the ceiling}
+      - {text: '{{joined_bytes}}', sub: of memory, tone: bad}
+      - {text: '{{hbm_bytes}}', sub: on the accelerator}
+    - label: In passes of their own lengths
+      reveal: apart
+      cells:
+      - {text: '{{pass_planned_s}}', sub: the short pass, tone: good}
+      - {text: '{{row_8192_s}}', sub: 'the long row''s work, a fixed cost aside', tone: good}
+
+- id: memory
+  form: chart
+  title: Memory one row needs at its peak, by length
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: '{{first_edge}}', value: '{{mem_row_128}}', tone: muted}
+      - {label: '{{top_4096}}', value: '{{mem_row_4096}}', tone: accent}
+      - {label: '{{max_len}}', value: '{{mem_row_8192}}', tone: bad}
+
+- id: split
+  form: sequence
+  title: A burst of the longest inputs
+  reveal:
+  - {id: burst, role: setup, label: 'a burst waits in the longest queue'}
+  - {id: fits, role: answer, label: what the dispatcher sends}
+  - {id: wrong, role: answer, label: when a pass still runs out}
+  sequence:
+    actors:
+    - {id: queues, of: diagram}
+    - {id: dispatcher, of: diagram}
+    - {id: runner, of: diagram}
+    frames:
+    - {id: backstop, label: if that pass still runs out of memory}
+    messages:
+    - {from: queues, to: dispatcher, label: '{{given.burst}} rows waiting'}
+    - {from: dispatcher, label: 'shape over free memory', tone: bad, reveal: fits}
+    - {from: dispatcher, to: runner, label: 'pass of {{mcap_8192}}', tone: good, reveal: fits}
+    - {from: runner, to: dispatcher, label: out of memory, reply: true, tone: bad, frame: backstop, reveal: wrong}
+    - {from: dispatcher, label: 'halve, lower the cap', frame: backstop, reveal: wrong}
+    - {from: dispatcher, to: runner, label: two half passes, frame: backstop, tone: good, reveal: wrong}
+    - {from: runner, to: dispatcher, label: done, reply: true, reveal: fits}
+    - {from: dispatcher, to: runner, label: 'next pass, the rest', reveal: fits}
+
+- id: rows
+  form: sequence
+  title: Three rows of one pass come back
+  reveal:
+  - {id: sent, role: setup, label: 'three requests in one pass, one caller leaves'}
+  - {id: answered, role: answer, label: what each caller gets}
+  sequence:
+    actors:
+    - {id: a, label: A, kind: client}
+    - {id: b, label: B, kind: client}
+    - {id: c, label: C, kind: client}
+    - {id: intake, of: diagram}
+    - {id: router, of: diagram, reveal: answered}
+    - {id: runner, of: diagram}
+    messages:
+    - {from: a, to: intake, label: '{{given.request_ids[0]}}'}
+    - {from: b, to: intake, label: '{{given.request_ids[1]}}'}
+    - {from: c, to: intake, label: '{{given.request_ids[2]}}'}
+    - {from: c, to: intake, label: hangs up, tone: bad}
+    - {from: runner, to: router, label: '{{given.pass_id}}', reveal: answered}
+    - {from: router, label: B not finite, tone: bad, reveal: answered}
+    - {from: router, to: intake, label: 'A, B', reveal: answered}
+    - {from: router, label: drop C, reveal: answered}
+    - {from: intake, to: a, label: score, reply: true, tone: good, reveal: answered}
+    - {from: intake, to: b, label: 'error, retry', reply: true, reveal: answered}
+
+- id: speed
+  form: row
+  title: One test speed, batching on and off
+  reveal:
+  - {id: sent, role: setup, label: one speed under test}
+  - {id: result, role: answer, label: what each build answers}
+  row:
+    strips:
+    - label: Sent on the recorded gaps
+      cells:
+      - {text: '{{max_rps}}', sub: the speed under test}
+    - label: Batching on
+      reveal: result
+      cells:
+      - {text: '{{in_time_floor}}', sub: answered within the ceiling, tone: good}
+      - {text: '{{servers}}', sub: for the peak, tone: good}
+    - label: Batching off
+      reveal: result
+      cells:
+      - {text: '{{gain}}', sub: more than it can answer, tone: bad}
+      - {text: '{{solo_servers}}', sub: for the peak, tone: bad}

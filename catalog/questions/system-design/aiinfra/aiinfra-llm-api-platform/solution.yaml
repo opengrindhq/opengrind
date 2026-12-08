@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: requests_per_day, label: On-demand requests a day from every developer, value: 300000000, unit: requests/day}
+    - {id: peak_factor, label: Peak traffic over average, value: 2, unit: x}
+    - {id: prompt_tokens, label: Prompt of an average request, value: 1000, unit: tokens}
+    - {id: output_tokens, label: Answer of an average request, value: 300, unit: tokens}
+    - {id: max_tokens_ask, label: 'Most answer tokens a request may ask for, the model''s limit', value: 4096, unit: tokens}
+    - {id: honest_max_tokens, label: Answer limit a careful client sets for the same work, value: 600, unit: tokens}
+    - {id: tpot_target, label: Time per output token the serving layer keeps, value: 0.05, unit: s}
+    - {id: copy_streams, label: 'Streams one copy answers at once, from the inference service''s step budget', value: 146, unit: streams}
+    - {id: acc_per_copy, label: Accelerators that hold one copy of the model, value: 4, unit: accelerators}
+    - {id: price, label: Price of one accelerator-hour, value: 3, unit: $/accelerator-hour}
+    - {id: target_util, label: Share of on-demand capacity we plan to use at peak, value: 0.75}
+    - {id: output_weight, label: 'An answer token in prompt tokens, as the inference service charges it', value: 2, unit: x}
+    - {id: od_list_price, label: On-demand list price of a million weighted tokens, value: 1, unit: $/M weighted tokens}
+    - {id: tpm_limit, label: Per-minute token limit of the top on-demand tier, value: 10000000, unit: tokens/min}
+    - {id: tpd_limit, label: Per-day token limit of the top on-demand tier, value: 500000000, unit: tokens/day}
+    - {id: burst_s, label: 'Seconds of its rate an account may spend at once, the bucket''s depth', value: 10, unit: s}
+    - {id: unit_wtps, label: Weighted tokens a second one reserved unit guarantees, value: 2000, unit: weighted tokens/s}
+    - {id: reserved_units_sold, label: Reserved units sold across all customers, value: 3000, unit: units}
+    - {id: spare_factor, label: 'Copies held for each copy of reservations, a spare for a lost machine', value: 1.1, unit: x}
+    - {id: reserved_use, label: Share of its units a typical reserved customer uses over a month, value: 0.6}
+    - {id: res_unit_price, label: Price of one reserved unit for an hour, value: 2.5, unit: $/unit-hour}
+    - {id: active_keys, label: Keys in use across all developers, value: 1000000, unit: keys}
+    - {id: key_record_bytes, label: 'Bytes of one key''s record in a gateway''s memory', value: 256, unit: bytes}
+    - {id: push_s, label: Time for a revocation to reach every gateway at the slow end, value: 2, unit: s}
+    - {id: cache_ttl_s, label: 'Longest a gateway trusts a key record without asking again', value: 60, unit: s}
+    - {id: detect_s, label: Time the leak watch needs to flag a key used in a new way, value: 600, unit: s}
+    - {id: streams_per_gateway, label: Open streams one gateway server holds, value: 5000, unit: streams}
+    - {id: progress_every, label: Answer tokens between two usage records of one stream, value: 100, unit: tokens}
+    - {id: min_charge, label: 'Fewest tokens any request is counted as against the limits', value: 500, unit: tokens}
+    - {id: probe_every_s, label: 'Time between two test keys revoked through one gateway', value: 300, unit: s}
+    - {id: false_hold_rate, label: 'Share of active keys the leak watch holds by mistake in a day', value: 0.0001}
+    - {id: cancel_lag_s, label: 'Time from a dropped connection to the copy''s last step for it', value: 0.2, unit: s}
+  formulas:
+    - {id: peak_req_s, label: On-demand requests a second at peak, formula: 'requests_per_day / DAY * peak_factor', unit: requests/s}
+    - {id: seq_tokens, label: 'Tokens of an average request, prompt and answer', formula: 'prompt_tokens + output_tokens', unit: tokens}
+    - {id: weighted_req, label: Weighted tokens of an average request, formula: 'prompt_tokens + output_weight * output_tokens', unit: weighted tokens}
+    - {id: stream_s, label: How long an average answer streams, formula: 'output_tokens * tpot_target', unit: s}
+    - {id: copy_out_tps, label: Answer tokens one copy makes a second, formula: 'copy_streams / tpot_target', unit: tokens/s}
+    - {id: copy_end_s, label: Time between two streams ending on one busy copy, formula: 'stream_s / copy_streams', unit: s, aside: true}
+    - {id: copy_wtps, label: 'Weighted tokens one copy serves a second, prompts read beside answers', formula: 'copy_out_tps * weighted_req / output_tokens', unit: weighted tokens/s}
+    - {id: peak_wtps, label: On-demand weighted tokens a second at peak, formula: 'peak_req_s * weighted_req', unit: weighted tokens/s}
+    - {id: od_copies, label: On-demand copies at peak with headroom, formula: 'ceil(peak_wtps / (copy_wtps * target_util))', unit: copies}
+    - {id: units_per_copy, label: Reserved units one copy can carry, formula: 'floor(copy_wtps / unit_wtps)', unit: units}
+    - {id: res_copies, label: 'Copies held for reservations, spares included', formula: 'ceil(reserved_units_sold * spare_factor / units_per_copy - 0.000001)', unit: copies}
+    - {id: accelerators, label: Accelerators in the whole fleet, formula: '(od_copies + res_copies) * acc_per_copy', unit: accelerators}
+    - {id: fleet_cost_day, label: What the fleet costs a day, formula: 'accelerators * price * DAY / HOUR', unit: $/day}
+    - {id: full_floor, label: 'Cost of a million weighted tokens, every copy full', formula: 'acc_per_copy * price * 1000000 / (copy_wtps * HOUR)', unit: $/M weighted tokens}
+    - {id: od_floor, label: 'Cost of a million weighted tokens at the on-demand pool''s average use', formula: 'acc_per_copy * price * 1000000 * peak_factor / (copy_wtps * HOUR * target_util)', unit: $/M weighted tokens}
+    - {id: out_price, label: On-demand list price of a million answer tokens, formula: 'od_list_price * output_weight', unit: $/M tokens}
+    - {id: quota_rate, label: 'Average requests a second the top tier''s minute limit allows', formula: 'tpm_limit / (60 * seq_tokens)', unit: requests/s}
+    - {id: bucket_depth, label: Tokens an account may hold ready at once, formula: 'tpm_limit * burst_s / 60', unit: tokens}
+    - {id: reserve_tokens, label: 'Tokens one request reserves at admission, prompt and most answer', formula: 'prompt_tokens + max_tokens_ask', unit: tokens, aside: true}
+    - {id: refund_tokens, label: Reserved tokens an average answer gives back, formula: 'max_tokens_ask - output_tokens', unit: tokens, aside: true}
+    - {id: first_max_rate, label: 'Requests a second over the first answer from rest, each asking the model''s limit', formula: '(bucket_depth + tpm_limit * stream_s / 60) / (reserve_tokens * stream_s)', unit: requests/s}
+    - {id: first_max_share, label: 'Share of its quota that client reaches over the first answer', formula: 'first_max_rate / quota_rate'}
+    - {id: first_honest_rate, label: 'Requests a second the bucket allows over the first answer with a careful limit', formula: '(bucket_depth + tpm_limit * stream_s / 60) / ((prompt_tokens + honest_max_tokens) * stream_s)', unit: requests/s, aside: true}
+    - {id: minute_max_rate, label: 'Requests a second the over-asking client reaches a minute in', formula: 'quota_rate - (quota_rate - first_max_rate) * (refund_tokens / reserve_tokens) ** (60 / stream_s)', unit: requests/s, aside: true}
+    - {id: held_at_quota, label: 'Tokens the over-asking client holds in reservations while it runs at its quota', formula: 'quota_rate * stream_s * refund_tokens', unit: tokens, aside: true}
+    - {id: held_buckets, label: 'Those reservations, in buckets', formula: 'held_at_quota / bucket_depth', unit: x, aside: true}
+    - {id: burst_max_reqs, label: Requests a full bucket admits at once when each asks the limit, formula: 'floor(bucket_depth / (prompt_tokens + max_tokens_ask))', unit: requests, aside: true}
+    - {id: burst_honest_reqs, label: Requests a full bucket admits at once with a careful limit, formula: 'floor(bucket_depth / (prompt_tokens + honest_max_tokens))', unit: requests, aside: true}
+    - {id: burst_prompt_reqs, label: 'Requests a full bucket admits at once if only prompts were charged', formula: 'floor(bucket_depth / prompt_tokens)', unit: requests, aside: true}
+    - {id: prompt_overshoot, label: 'Answer tokens those requests may still make, owed after the fact', formula: 'burst_prompt_reqs * max_tokens_ask', unit: tokens, aside: true}
+    - {id: false_holds_day, label: Keys the leak watch holds by mistake in a day, formula: 'active_keys * false_hold_rate', unit: keys/day, aside: true}
+    - {id: top_tier_share, label: 'Most of the on-demand pool one top-tier account can take, sending only answers', formula: 'tpm_limit * output_weight / (60 * od_copies * copy_wtps)'}
+    - {id: surge_accounts, label: 'Top-tier accounts at the average mix that fill the pool''s headroom at peak', formula: 'floor((1 - target_util) * od_copies * copy_wtps / (tpm_limit / 60 * weighted_req / seq_tokens))', unit: top-tier accounts}
+    - {id: unit_cost_hour, label: 'What one reserved unit costs us an hour, spares included', formula: 'acc_per_copy * price * spare_factor / units_per_copy', unit: $/unit-hour, aside: true}
+    - {id: od_equiv_hour, label: 'What a typical reserved customer''s use would cost on demand, an hour a unit', formula: 'od_list_price * unit_wtps * reserved_use * HOUR / 1000000', unit: $/unit-hour, aside: true}
+    - {id: res_eff_price, label: 'What a typical reserved customer pays for a million weighted tokens', formula: 'res_unit_price * 1000000 / (unit_wtps * reserved_use * HOUR)', unit: $/M weighted tokens}
+    - {id: breakeven_use, label: Share of its units a customer must use for a reservation to pay, formula: 'res_unit_price * 1000000 / (unit_wtps * HOUR * od_list_price)'}
+    - {id: lent_wtps, label: 'Reserved capacity idle on average, lent to on-demand', formula: 'reserved_units_sold * unit_wtps - reserved_units_sold * unit_wtps * reserved_use', unit: weighted tokens/s, aside: true}
+    - {id: leak_detect_cost, label: 'List value a leaked top-tier key spends before it is flagged, at its worst mix', formula: 'tpm_limit * detect_s * out_price / (60 * 1000000)', unit: $}
+    - {id: leak_day_cost, label: 'Most a leaked top-tier key can spend in a day, at its choice of mix', formula: 'tpd_limit * out_price / 1000000', unit: $/day}
+    - {id: revoke_push_reqs, label: 'Most requests a revoked top-tier key can still make while the revocation spreads', formula: 'tpm_limit / (60 * min_charge) * push_s', unit: requests}
+    - {id: revoke_ttl_reqs, label: 'Most requests it could make if gateways only waited for their records to expire', formula: 'tpm_limit / (60 * min_charge) * cache_ttl_s', unit: requests, aside: true}
+    - {id: key_cache_bytes, label: Memory for every key record in one gateway, formula: 'active_keys * key_record_bytes', unit: bytes}
+    - {id: concurrent_streams, label: Streams open at once at peak, formula: 'peak_req_s * stream_s', unit: streams}
+    - {id: gateways, label: Gateway servers at peak with headroom, formula: 'ceil(concurrent_streams / (streams_per_gateway * target_util))', unit: servers}
+    - {id: usage_records_day, label: Usage records a day from the copies, formula: 'requests_per_day * output_tokens / progress_every', unit: records/day}
+    - {id: probe_miss_bound, label: 'Most revocations in a million that miss the push time, after a clean test month', formula: '3 * probe_every_s * 1000000 / (gateways * MONTH)', unit: misses/M revocations}
+    - {id: cancel_tokens, label: Answer tokens made after a client has gone, formula: 'cancel_lag_s / tpot_target', unit: tokens}
+rubric:
+  strong:
+    - 'Issues keys shown once, stores only a hash with scopes, rotates with two live keys, and pushes revocations to every gateway with a short expiry as a backstop'
+    - 'Counts limits in tokens, reserves the prompt and the most answer a request may get at admission, settles at the end, and works out that asking for the maximum costs the client its bursts, not its rate'
+    - 'Counts usage on the serving side per request and attempt, bills a broken stream for what was made, folds retries by a key the client sends, and reconciles every day'
+    - 'Sells reserved capacity in weighted tokens a second, maps units to copies with spares, spills overflow to on-demand, and prices both tiers from the utilisation the fleet can reach'
+    - 'Keeps one account''s burst inside its own limit and works out the share of the pool any one account can take'
+    - 'Keys retry records and stream buffers by account, serves a reattach only to the same account, and keeps counts, never text, in the usage log'
+  weak:
+    - Rate-limits requests a second when one request can cost many times another
+    - Stores keys in plain text, or caches them at the edge with no way to revoke quickly
+    - Bills from what the gateway counted, or bills each retry and each attempt again
+    - Sells reserved capacity as a number of requests or of accelerators, with no spares and no price sum
+    - Treats a leaked key as the developer's problem, with no limit on what it can spend
+commonMistakes:
+  - Counting requests a minute, so one account sending whole documents takes a large share of the fleet
+  - Charging only the prompt at admission, so many long answers at once overrun every limit
+  - Keeping keys in a gateway cache for minutes with no push, so a revoked key keeps working
+  - Billing what the gateway delivered, which loses tokens when the client goes and double counts on retries
+  - Selling reservations as dedicated machines, so most of them sit idle and spares are forgotten
+  - Pricing from the cost of a full fleet, when on-demand copies are busy well under half the day
+vocabulary: [API key, key prefix, scoped key, key rotation, revocation, token bucket, tokens per minute, max tokens, idempotency key, usage record, attempt, reconciliation, reserved unit, on-demand, spillover, weighted token]

@@ -1,0 +1,328 @@
+<section step="1">
+<p>Most teams start the same way. A training job writes its weights to a folder in an object store, someone copies the path into a config file, and the serving machines restart to pick it up. It works until the day a model misbehaves in production. Then three questions have no answer. Which bytes are actually serving, and are they the bytes that were evaluated? Who decided they were good enough, and did anyone other than the person who trained them look? And how do we get the old model back, now, while the bad one keeps answering requests? A model registry and deployment platform exists to answer those three questions before anyone asks them. It is the system of record for every model version and the only gate into production. It sounds like a file store with a deploy button, and that is the weak answer. The hard parts are a version that can't change after it was approved, an approval that the trainer can't give themselves, a rollout that proves the new version on real traffic before most users see it, and a rollback that takes seconds because the old version never left. So we start by asking how much of this there is.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many models, and how often do new versions arrive?</p><p><b>Interviewer:</b> Hundreds of models serve in production. Teams register {{versions_day}} across the company, most from scheduled retraining, and {{releases_day}} of those reach production.</p></div>
+<div class="talk"><p><b>You:</b> How big is a version, and how much traffic does a model take?</p><p><b>Interviewer:</b> A typical version is {{artifact_gb}} of files and takes about {{model_rps}} at peak. Plenty are small, around {{small_rps}}. A few are large language models of {{big_gb}}.</p></div>
+<div class="talk"><p><b>You:</b> Who uses it, and who decides a model may go live?</p><p><b>Interviewer:</b> Data scientists register and evaluate models. Product engineers own the services that call them and are on call for them. Some models make decisions about money or safety, and the risk team must sign those off.</p></div>
+<div class="talk"><p><b>You:</b> What counts as downtime, and how fast must a rollback be?</p><p><b>Interviewer:</b> No failed or slowed request because of a rollout. A clearly bad release should be off the traffic within a minute, without waiting for a person.</p></div>
+<div class="talk"><p><b>You:</b> What exists already?</p><p><b>Interviewer:</b> A training platform that records each run, a data platform with immutable snapshots, a fleet of serving replicas, and a pipeline that logs every prediction. Assume the network and an object store.</p></div>
+
+<h3>What we will build</h3>
+<p>A shared platform for registering, approving and releasing models. It must do six things:</p>
+<ul>
+<li>Record each trained model as a version that can never change, with its lineage: the data, code, config, run and evaluation that made it.</li>
+<li>Refuse a version whose lineage is missing or points at something that can change.</li>
+<li>Let the right people approve a version for production, never its own trainer, with more approvers for riskier models.</li>
+<li>Roll an approved version out to the serving replicas without a dropped or slowed request, proving it on a small share of traffic first.</li>
+<li>Roll a bad version back automatically, within a minute, and say what happened to the predictions it made.</li>
+<li>Keep an audit trail of every stage change that nobody can quietly edit.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>What serves is what was approved.</b> A server loads only bytes whose digests match a signed, approved version.</li>
+<li><b>No one approves alone.</b> The registry enforces who may approve; it is not a convention.</li>
+<li><b>Proven before it spreads.</b> Each step of a rollout has seen enough requests to catch the regression we care about.</li>
+<li><b>Fast back.</b> A rollback is a routing change, not a new deployment.</li>
+<li><b>Serving never waits on the registry.</b> If the registry is down, models keep answering.</li>
+</ul>
+<p>Other systems own the neighbouring problems, and we name them only as components. Copying weights to thousands of machines quickly is the weight distribution system's job. Keeping versions consistent across regions belongs to the global inference service: each region runs its own controller and routers, and a version is the same digest everywhere. Run tracking records the runs we link to. Watching a model for drift after its release belongs to model monitoring. Generic deployment pipelines and feature flags already exist. Business experiments that need days of clicks run on the experimentation platform, not in a rollout.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus the ones we chose: a replica's memory, how long a version takes to load and warm, the failure rates a gate must tell apart, and how long the previous version is kept.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The registry itself is small. Teams register {{versions_day}}, and {{releases_day}} of those reach production: a few writes an hour. Storage is small too. Every version is kept {{recent_days}}, and released ones {{released_days}} for audit, so even counting every version's bytes in full the artifact store holds {{stored_total}}. Files shared between versions, such as a tokenizer, are stored once, so the real figure is lower; we don't count on it. Nothing here needs sharding or a cache. The registry is not on the path of a prediction, and that is a design rule, not an accident of the numbers.</p>
+<p>What decides the design is time. A replica needs {{ready_s}} to load a version, build its runtime and warm it, beyond reading its files, so anything that loads a version on the request path, or during a rollback, costs minutes of bad or missing answers. Two loaded copies of a typical version take {{two_copy_gb}} of a replica's {{replica_mem_gb}}, so a new version can load beside the old one with room to spare. A large model's {{big_gb}} of weights sit in a replica of {{big_replica_gb}}, so it can't.</p>
+<p>The number that matters most is how long a rollout step must last. Say the current version fails {{err_base}} of predictions, through errors and timeouts, and we want to catch a release that doubles that to {{err_bad}}. Telling those two apart with few false alarms takes {{gate_n}} in each arm; the first deep dive on rollouts shows the sum. A typical model with {{canary_share}} of its traffic on the new version collects that in {{step1_s}}. A small model at the same share needs {{small_step1_s}}, over three hours. {{fig:canary-size}} sets them side by side, with what a small model gets by copying all its traffic to the new version instead, {{small_shadow_s}}. The bars are drawn on a log scale, since they differ fiftyfold. A canary measured in minutes rather than requests is wrong for most of the fleet.</p>
+<figure data-figure="canary-size"></figure>
+<p>Rollback is the other time that matters. While a bad version of a typical model serves, it gives {{model_rps}}, every one of them suspect. A rollback that changes routing to a version already loaded takes {{rollback_flip_s}}; one that reloads the old version takes {{rollback_reload_s}}, five times the bad answers. We come back to both.</p>
+
+<h3>The API</h3>
+<p>Five calls do the work. None of them is on the path of a prediction.</p>
+<pre><code>POST /v1/models/:model/versions
+  body:    files (streamed), lineage {runId, dataSnapshot,
+           codeCommit, configDigest, evalReport},
+           inputSchema, outputSchema
+  returns: number, digest, or the lineage fields refused</code></pre>
+<p class="note">The registry computes every digest itself as the files stream in. It never trusts one the caller sends.</p>
+<pre><code>GET /v1/versions/:digest
+  returns: manifest, lineage, state, signatures, approvals</code></pre>
+<pre><code>POST /v1/versions/:digest/approvals
+  body:    reportDigest, note
+  returns: approvals so far, approvals the tier still needs</code></pre>
+<pre><code>POST /v1/models/:model/rollouts
+  body:    digest, expectedShift (optional)
+  returns: rolloutId, or why the version can't start</code></pre>
+<pre><code>POST /v1/models/:model/rollback
+  body:    reason
+  returns: the routing table version now in force</code></pre>
+<p class="note">Rolling back to the previous approved version needs no approval. Anyone on call for the model, or the controller itself, may call it.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the four tables. <code>model_versions</code> holds one row for each version, written once: the model and its number, the digest of its manifest, and the lineage fields. Only <code>state</code> ever changes. <code>routes</code> holds, for each model, which versions get which share of traffic; it is replaced whole, with a higher <code>table_version</code> each time, so an old table can always be told from a new one. <code>approvals</code> records who approved which digest, under which role, after reading which report. <code>stage_events</code> is the audit trail: every change of state, appended, each entry holding the hash of the one before it.</p>
+<figure data-figure="schema"></figure>
+<p>A manifest is the list of a version's files with each one's digest and size, plus the lineage and the input and output schemas. Its own digest names the version. The number, v8, is a name for people; the digest is what every machine checks.</p>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the left. Trainers register versions and approvers approve them, both through the registry, the system of record. The registry streams files into the artifact store under their digests, keeps versions, lineage, roles, approvals and the audit chain in a transactional metadata store, and asks the voucher to sign what it accepts. The voucher is a separate service holding the signing keys, which never leave it. When a version is approved, the registry hands it to the controller, which drives the rollout: it tells the model servers to load the version, reads their counters, saves each step in the metadata store, and sends routing tables to the routers. Callers' predictions go through a router, which picks a version by the routing table it was last sent, to replicas that already have that version loaded.</p>
+<figure data-figure="diagram"></figure>
+<p>Notice where the registry is not. Nothing on a prediction's path calls it. A replica loads a version once, from files it has checked, and the router holds its routing table in memory. If the registry, the metadata store and the voucher all went down at once, every model would keep answering; only new registrations and releases would wait.</p>
+<p>{{fig:outage}} shows it. A caller's prediction goes from the router to a replica as before. A rollout in progress holds its step, and a rollback still works, since the old version is loaded and needs no new signature; the controller writes it down once the store returns.</p>
+<figure data-figure="outage"></figure>
+<p>The model servers are replicas, each running an agent beside the model runtime. The agent fetches files, checks them, loads and warms versions, and counts errors, latency and a histogram of output scores for each version it serves. The controller reads those counters only for models in a rollout or in their hold period, which at {{releases_day}} and a hold of {{hold_h}} is about {{models_in_hold}} at a time, so collecting them is cheap.</p>
+
+<h3>Registering a version</h3>
+<p>{{fig:register}} follows one registration. Notice step two: the registry computes each file's digest while it streams the bytes in. A digest the trainer sent would prove only that the trainer could compute one. A file already stored under its digest, such as a tokenizer shared by many versions, is not stored again. Step three is the lineage check, the first deep dive. The row is written before anything is signed, so the unique number is taken first; the voucher signs the manifest's digest with that number, and only then does the version become registered. A crash between the two leaves a pending row that a retry signs or the sweep removes, never a signature for a number no row holds.</p>
+<figure data-figure="register"></figure>
+<p>The number is unique for the model, and so is the digest, so registering the same bytes twice returns the existing version rather than making a second one. A large upload that fails halfway leaves stored files that no manifest names yet; they are kept for a grace period, so a retry finds them, and swept after.</p>
+
+<h3>Approving a release</h3>
+<p>{{fig:release}} shows an approval. The registry checks the rules and records the approval in one step, and moves the version to approved only when the approvals on record meet its risk tier, the second deep dive. The voucher signs a release record only after that transaction commits, so no signed release exists for a change that failed. That signed record, not a flag in a database, is what a server will ask for before it loads the version. The call to start the rollout is only a nudge: the controller also scans for approved versions with no rollout, so a crash between the commit and the call loses nothing.</p>
+<figure data-figure="release"></figure>
+
+<h3>Rolling out</h3>
+<p>{{fig:rollout}} walks a rollout. Every replica loads the new version beside the old one and reports ready only after the checks and the warm-up. Then the controller copies a share of requests to it, compares the answers and drops them, and only then gives it live traffic, step by step. Each step ends with the controller reading the counters and checking the gates. At the end almost all traffic is on the new version, and the old one stays loaded and keeps a small share. The third and fourth deep dives are about these steps and about going back.</p>
+<figure data-figure="rollout"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time, one for each question in the statement. A version that can't change, with its lineage. Who may approve it. Rolling it out without downtime, proving it as it goes. And rolling it back in seconds.</p>
+
+<h3>A version that cannot change</h3>
+<p>The registry's first promise is that "v8" means one set of bytes forever, and that we know where those bytes came from. Without it, everything after is theatre: an approval of v8 approves nothing if the file behind v8 can be replaced after the evaluation, and a rollback to v7 restores nothing if v7's folder was overwritten by a later run. {{fig:refuse}} shows four registrations arriving: one whose data is a table path that changes every night, one whose evaluation report was computed on other files, one that reuses the number v8 with different bytes, and one with every field in order.</p>
+<figure data-figure="refuse"></figure>
+<h4>Option 1: a name and a moving tag</h4>
+<p>Files go to a folder per model, and a tag such as <code>prod</code> or <code>latest</code> points at the one to serve. It is what most teams have. A tag is a pointer anyone with write access can move, and the folder behind a version can be written again by a rerun. Lineage, if kept at all, is a free-text note.</p>
+<h4>Option 2: numbered folders that nobody is supposed to touch</h4>
+<p>The registry assigns v1, v2 and so on, writes each to its own folder, and asks people not to overwrite. Better, but the guarantee is a permission setting on a bucket. Nothing on a serving machine can tell whether the bytes it loads are the bytes that were evaluated.</p>
+<h4>Option 3: versions named by their content, signed, and checked at every load</h4>
+<p>Each file is stored under the digest of its bytes, in a store that only adds and never overwrites. The manifest lists every file's digest, the lineage, the schemas and the digest of the runtime image the version runs in, and the digest of the manifest is the version's real name. Changing one byte of one file makes a different version. The registry signs the manifest, and every server checks the signature and every file's digest before it loads.</p>
+<p>{{fig:identity-options}} compares the three.</p>
+<figure id="identity-options"><table class="compare">
+<thead><tr><th>A moving tag</th><th>Numbered folders</th><th class="picked">Named by content, signed<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Versions people can name</li><li>Old ones kept</li></ul></td><td class="picked"><ul><li>A version can't change, by construction</li><li>Servers prove what they load</li><li>Shared files stored once</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Bytes change under an approval</li><li>Rollback target may be gone</li></ul></td><td><ul><li>Immutable only by permission</li><li>No proof at the server</li></ul></td><td class="picked"><ul><li>A voucher and keys to run</li><li>Every load hashes every byte</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to say what a version is</figcaption></figure>
+<p><b>We choose versions named by their content, signed and checked at every load.</b> It is the only option where "the bytes serving are the bytes approved" is something a machine checks rather than something people agree to. The cost of the check is small: a server reads and hashes a typical version in {{verify_s}}, and a large one in {{big_verify_s}}, while it reads the files from disk anyway.</p>
+<p>Lineage is where the refusals happen. A version must name five things, and each must point at something that can't change, or the registry refuses it. {{fig:lineage-fields}} lists them.</p>
+<figure id="lineage-fields"><table class="compare">
+<thead><tr><th>Field</th><th>What it must name</th><th>What the registry checks</th></tr></thead>
+<tbody>
+<tr><td>Data snapshot</td><td>An immutable snapshot id from the data platform</td><td>That it resolves, and is a snapshot, not a table path; it asks the data platform to hold the snapshot as long as the version is kept</td></tr>
+<tr><td>Code commit</td><td>A commit in the shared code repository</td><td>That the commit exists there, and the run did not start from uncommitted changes, which the training platform records</td></tr>
+<tr><td>Config</td><td>The digest of the training config</td><td>That the config file is among the stored files with that digest</td></tr>
+<tr><td>Run id</td><td>The training run that wrote the files</td><td>That the run tracker knows the run, and the digests it recorded at the run's end match the files uploaded</td></tr>
+<tr><td>Evaluation report</td><td>A report on this version's files</td><td>That the report names this manifest's digest, and its evaluation data is a different snapshot from the training data</td></tr>
+</tbody></table><figcaption>Lineage a version must carry, and how each field is checked</figcaption></figure>
+<p>The run id check is the one that ties the bytes to their origin. The training platform, not the person, records the digests of what the run wrote. A file swapped after training, or uploaded from a laptop, matches no run and is refused. A version made from another, such as weights converted to a faster runtime format, is registered by a recorded job whose input is the parent's digest. Its lineage names the parent and the converter's commit, and it needs its own evaluation report and its own approval, since a new format can change the answers. The manifest also holds the input and output schemas. A version whose output drops a field the live version returns is refused unless the release says the callers no longer read it, because a rollback between two versions only works if callers can read both.</p>
+<p>Two signed records guard the way in. The manifest signature says the registry accepted these bytes, this lineage, under this name and number. The release record, signed at approval, says this digest is approved for production. A server's agent, given a version to load, checks both signatures against keys it trusts, checks that the release names the manifest's digest, then hashes each file as it reads it and stops at the first mismatch. A replica that fails any check reports why and never serves the version.</p>
+<p>A model file can run code when it is loaded, so a check of its bytes is not the whole defence. The agent loads each version in a process of its own, with no network and no credentials beyond reading that version's files. A file that was approved but turns out hostile can then reach nothing outside its own process.</p>
+<p>The voucher does not sign blindly either. Each approval arrives with the approver's own signed statement, bound to the version's digest. It is a short-lived token from the company's sign-in service, and the registry stores it with the approval row. Before signing a release, the voucher checks those statements itself and recounts them against the tier. A bug or an intruder in the registry can write any row it likes, and still can't produce a valid release without real approvers.</p>
+<p>A release record is also not forever. It carries a valid-until date, the day its approvals lapse, and an agent refuses to start loading a version whose record has passed it, unless the current routing table names that version as live or previous. The revocation list pushed with every routing table names withdrawn digests as well as revoked keys. So a recalled version, or one whose approver's role was found to be wrong, can't be reloaded by a replica that restarts.</p>
+<div class="talk"><p><b>Interviewer:</b> Retraining from the lineage won't give you the same bytes. Training on accelerators isn't deterministic. So what is the lineage for?</p><p><b>You:</b> It explains the version; it doesn't rebuild it. When v8 misbehaves, the lineage tells us which data snapshot and which code to look at, and whether v7 used the same ones. Rebuilding is not how we get v7 back: v7's bytes are kept, by digest, for {{released_days}} after release. If we ever needed bit-for-bit retraining, that would be a training platform feature, not a registry one.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A signing key leaks.</b> Agents trust a short list of keys, and a revocation list is pushed with every routing table. A revoked key's signatures fail at the next load, so the registry re-signs the live versions with a new key after rechecking their digests, before revoking the old one.</li>
+<li><b>A snapshot is deleted under a version.</b> The data platform's own retention could remove a snapshot that a kept version names. The hold the registry places stops that while the version is kept; when a version is archived, the hold is released.</li>
+<li><b>A file rots on a replica's disk.</b> The digest is checked at every load, not only at download, so a corrupted cached file is fetched again rather than loaded.</li>
+<li><b>Garbage collection races an upload.</b> A file is swept only when no manifest has named it for the whole grace period, so an upload that is slow to finish keeps its files.</li>
+</ul>
+
+<h3>Who can approve a release</h3>
+<p>An approval is a person saying "I looked at the evidence, and this may serve users." It is worth something only if that person is not the one who wants it out. {{fig:approvers}} takes a high-risk model, its v8, and four people who could press the button: the trainer who registered it, a teammate, the lead of the risk group, and an admin of the platform.</p>
+<figure data-figure="approvers"></figure>
+<h4>Option 1: anyone on the team approves</h4>
+<p>One click by any team member. Fast, and the trainer can approve their own model at the end of a long day, which is exactly the approval that catches nothing. A ranking tweak and a credit model get the same check.</p>
+<h4>Option 2: the team lead approves everything</h4>
+<p>One named approver per team. Better separation, until the lead trains a model, or is on holiday and approves from a phone without opening the report. Every release in the team waits on one person, and risk still plays no part.</p>
+<h4>Option 3: roles and rules enforced by the registry, scaled by risk</h4>
+<p>Roles are granted per model from the company directory. The registry refuses any approval that breaks a rule, and the number and kind of approvals rise with the model's risk tier. {{fig:tiers}} shows the tiers.</p>
+<figure id="tiers"><table class="compare">
+<thead><tr><th>Risk tier</th><th>Models like</th><th>Approvals needed</th><th>Rollout</th></tr></thead>
+<tbody>
+<tr><td>Low</td><td>Internal tools, scores a person reviews</td><td>One reviewer from the team</td><td>Shadow and the usual steps</td></tr>
+<tr><td>Medium</td><td>Ranking, search, recommendations users see</td><td>One reviewer from the team, after the evaluation report</td><td>Shadow, every step and the hold</td></tr>
+<tr><td>High</td><td>Money, safety, access, anything regulated</td><td>Two: one from the team and one from the risk group</td><td>Every step twice as long, and a report with results by slice</td></tr>
+</tbody></table><figcaption>What each risk tier asks before a release</figcaption></figure>
+<p>The rules, checked in the same transaction that records an approval:</p>
+<ul>
+<li>The approver is not the person who registered the version, nor the one who launched its training run, taken from the run record and not from the request. For a scheduled run, the launcher is the schedule's owner.</li>
+<li>Nor is the approver an author of the training code: anyone who committed to it between the last approved version's commit and this one's is excluded, since their change is part of what is being judged.</li>
+<li>The approver holds an approving role for this model now. A service account can register versions but can never approve.</li>
+<li>An approval names the version's digest and the digest of the report the approver read. A new version, or a new report, needs a new approval.</li>
+<li>The tier is set on the model by the risk group, not on the version by its owner, so a team can't lower it for one release.</li>
+<li>Platform admins grant roles but hold no approving role, and a role grant itself needs a second admin and goes on the audit chain.</li>
+<li>An approval lapses after two weeks unrolled, since the evaluation behind it ages.</li>
+</ul>
+<p>Scheduled retraining makes most of the {{versions_day}}, and a person reading each one would soon stop reading. So a low-tier model retrained daily can have its pipeline's bounds approved once, under the same rules: the code commit, the data source, and the band its evaluation scores must fall in. A version inside those bounds needs no new person and goes through every step and gate as usual. A version outside them, or a change to the bounds, needs a full approval. Medium and high tiers never get this.</p>
+<p>{{fig:lifecycle}} is the life of a version, and every arrow in it is a stage change written to <code>stage_events</code>. Held is where a rollout waits after a gate fails, with no traffic on the new version, until its owner reruns the step or drops it. Each entry holds the hash of the one before, so changing or removing an old entry breaks every hash after it. Once an hour the voucher signs the latest hash and the registry copies it to a write-once store, so even someone with full access to the metadata store can't rewrite the chain without the break showing. The log is small, a handful of entries per version.</p>
+<figure data-figure="lifecycle"></figure>
+<p>Two approvals can arrive at once for the last slot. Each is its own row, unique on digest and approver, and the move to approved is a compare-and-set on the version's state, so it happens once whichever lands second. A model has one rollout at a time; a second approved version waits until the first is live or rolled back.</p>
+<p>{{fig:approval-options}} compares the three ways to approve.</p>
+<figure id="approval-options"><table class="compare">
+<thead><tr><th>Anyone on the team</th><th>The team lead</th><th class="picked">Roles and rules, scaled by risk<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Never waits</li></ul></td><td><ul><li>A second person, usually</li></ul></td><td class="picked"><ul><li>Trainer can never approve alone</li><li>Riskier models get more eyes</li><li>Every change provable later</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Self-approval</li><li>Same check for every risk</li></ul></td><td><ul><li>One person bottleneck</li><li>The lead's own models</li></ul></td><td class="picked"><ul><li>Roles to manage</li><li>High-risk releases wait for a second group</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to approve a release</figcaption></figure>
+<p><b>We choose roles and rules enforced by the registry, scaled by risk.</b> Separation of duties that depends on people remembering it fails on the busiest day. Enforced in the transaction that records the approval, it holds on every day, and the audit chain makes the record of it trustworthy.</p>
+<div class="talk"><p><b>Interviewer:</b> It's two in the morning, the live version is corrupting outputs and the fix is a new version. The risk lead is asleep. What now?</p><p><b>You:</b> First, go back, not forward: rolling back to the previous approved version needs no approval at all, because it returns to a state that was already approved. That stops the harm. If going back is not possible, because the old version has the same bug, the on-call engineer can release a fix under an incident number with one approval from someone other than its author. The release is marked as an emergency on the audit chain, the second approval the tier needs must follow within a day, and the risk group reviews every such release. It never goes out with no approval at all.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two people collude.</b> The rules stop one person, not two friends. High-risk models need someone from a group with different goals, and the audit chain makes every pair of approvals visible afterwards.</li>
+<li><b>Approval without reading.</b> The registry records whether the approver opened the report and how long after the request they approved. A team whose approvals take seconds shows up in a weekly review.</li>
+<li><b>A role revoked between approval and rollout.</b> The controller rechecks the approvals when it starts a rollout, not only when they were given, and an approval by someone who no longer holds the role no longer counts.</li>
+</ul>
+
+<h3>Rolling out without downtime</h3>
+<p>An approved version has passed offline evaluation, which says nothing about how it behaves on today's traffic, on these replicas, with these callers. A new runtime can be slower, a new feature can be missing for some users, an output can be out of range on inputs the evaluation set never had. The rollout's job is to find that on a small share of traffic, with no request dropped or slowed while it does.</p>
+<h4>Option 1: replace the version on every replica in turn</h4>
+<p>Restart each replica with the new version, a few at a time. Each restart takes a replica away for {{ready_s}}, the replacements start cold and slow, and within minutes every user is on the new version. If it is bad, going back is the same slow walk in reverse.</p>
+<h4>Option 2: a second fleet, switched all at once</h4>
+<p>Start a full fleet with the new version, then switch all traffic to it. No replica restarts under load, and the old fleet is there to switch back to. But every user moves at once, so a fault reaches everyone before any gate sees it, and the model's whole fleet is paid for twice during each release.</p>
+<h4>Option 3: load beside, compare in shadow, then step up with gates</h4>
+<p>Every replica loads the new version beside the old one, which takes {{two_copy_gb}} of its {{replica_mem_gb}}, so nothing restarts and capacity never drops. The agent checks it and warms it with a sample of recorded requests before saying it is ready, so the first real request finds it warm. Then three stages, laid out in {{fig:timeline}}:</p>
+<figure data-figure="timeline"></figure>
+<ul>
+<li><b>Shadow.</b> The router copies {{shadow_share}} of requests to the new version for {{shadow_s}}. The caller gets only the old version's answer; the new one's is counted and dropped. It collects {{shadow_pairs}}, each an old and a new answer to the same input, and costs the replicas {{shadow_share}} more work.</li>
+<li><b>Canary steps.</b> The new version answers {{canary_share}} of traffic, then {{step2_share}}, then half. Users are assigned by a hash of a stable key, such as the user id, into fixed slots, and each step adds slots, so a user moved to the new version stays there and sees one version, not a mix.</li>
+<li><b>The last step.</b> All traffic but a holdback of {{holdback_share}} moves to the new version, and this step is gated like the others, since some faults only show at full load. After it passes, the hold begins: the old version stays loaded and keeps answering the holdback, for reasons the next deep dive gives.</li>
+</ul>
+<p>Each step ends at a gate, and the gates compare the two versions over the same window, never the new version against yesterday, so a busy hour or an upstream incident moves both arms alike. {{fig:gates}} lists them.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Compares</th><th>Fails when</th></tr></thead>
+<tbody>
+<tr><td>Errors</td><td>Failing share, new against old, in the same window</td><td>The difference is past the z-value we set for false alarms</td></tr>
+<tr><td>Latency</td><td>p50 and p99, new against old, on the same replicas</td><td>The new p99 is worse by more than the margin the owner set</td></tr>
+<tr><td>Prediction shift</td><td>Score histograms over ten bins, and in shadow the share of paired answers that differ: another class, or a score moved past the owner's tolerance</td><td>The distance or the share that differ is outside what the release declared, or the band past healthy releases of this model showed</td></tr>
+<tr><td>Slices</td><td>Each declared slice, such as country or platform, on errors and on the share of answers in each action class</td><td>Past a stricter z-value; it needs at least {{slice_n}} from that slice in the new arm</td></tr>
+<tr><td>Bad outputs</td><td>Answers outside the output schema, or not a number</td><td>Any at all, at once, without waiting for the step to end</td></tr>
+</tbody></table><figcaption>The gates at the end of each step</figcaption></figure>
+<p>None of these is the outcome the model is for. Whether a blocked payment was really fraud, or a ranked item was clicked, is known hours or weeks later. So the owner names in the release which outcome labels matter, and model monitoring compares them once they arrive, long after the hold. A rollout proves the version is safe to serve, not that it is better.</p>
+<p>How long must a step last? The question is how many requests the new arm must see to tell a failing share of {{err_base}} from one of {{err_bad}}. The difference is small against the noise of a count. In a window where the old version fails about two in a thousand, the new one failing four in a thousand is visible only once there are enough thousands.</p>
+<p>The count each arm needs is the square of the sum of two z-values, times the sum of the two rates, divided by the square of their difference. One z-value sets how rarely we accept a false alarm, and the other how often we must catch a real doubling. We take three for the first, so a healthy version fails one check in about seven hundred. We take a little under one for the second, so a real doubling is caught four times in five. With {{z_sum}}, that is {{gate_n}}.</p>
+<p>We leave out the factor of one minus each rate, which is within half a percent of one at these rates. The old arm is also far larger than the new, so the true need is a little lower; the sum errs on the safe side. The same count leaves about two hundred requests in the new arm's slowest hundredth, enough to read its p99 too.</p>
+<p>{{fig:fixed-step}} shows why the count, not the clock, must end a step. A step of {{min_step_s}} at {{canary_share}} gives a typical model {{fixed_typ_n}}, about half the count. A small model gets {{fixed_small_n}}, where a doubling adds about {{fixed_added}}: no gate can see that.</p>
+<figure data-figure="fixed-step"></figure>
+<p>So a step is defined by requests, not minutes. Every step, at every share, lasts until the new arm has seen {{gate_n}}, and never less than {{min_step_s}}, so that faults that need time, such as memory growth or a cache filling, have time to show. For a typical model the first step takes {{step1_s}}, and the later, larger steps reach the count quickly and last the minimum. The whole rollout takes {{t_end}} from the load to the end of the last step.</p>
+<p>A small model is where a fixed time fails. At {{canary_share}} it would need {{small_step1_s}} for the first step. Instead a small model's shadow takes all its traffic. That doubles its compute, which a small model can afford: it runs on the fewest replicas we allow for availability, at {{small_util}} of their compute, so copying everything lifts it to {{small_shadow_util}}. In {{small_shadow_s}} the shadow has the count for the error and latency gates, measured on the same replicas that will serve it.</p>
+<p>With that proven, a small model's first live step is a quarter, not {{canary_share}}, and every step is still sized by the count: {{small_step2_s}} at a quarter, {{small_step3_s}} at half, then the minimum. The promise holds for every model. Each live step has seen the count before it passes, and a small model starts at a larger share only after its whole traffic was proven in shadow.</p>
+<p>The shadow itself has a fixed length, {{shadow_s}}, but that does not break the rule. At {{shadow_share}} of a typical model's traffic it collects {{shadow_margin}} the count one gate needs. The extra pairs are for the shift gate's histograms and for the slices, which need far more than the overall count.</p>
+<p>What can a shadow not show? Anything that depends on the answer being used. Callers handling a new output, users reacting to a new ranking, a feedback loop: none of it happens to an answer that is dropped. And a model whose answer triggers an action, such as blocking a payment, must never act in shadow; its shadow answers are only counted. So shadow proves the model computes correctly and fast enough, and the canary steps prove the rest on a small share of users.</p>
+<p>A slice can fail where the whole does not. Say one country, {{slice_share}} of traffic, fails four times as often on the new version. The whole failing share rises by only {{slice_lift}} of itself, far inside the overall gate's noise. So each declared slice has its own error gate. Telling the slice's rate from four times it needs {{slice_n}} from that slice in the new arm. At the half step a typical model's slice sends the new arm {{slice_rate_half}}, so the gate has the count in {{slice_wait_s}}, inside the step's minimum. The first two steps see too few, and only the half step and the last one can judge a slice. Each slice gate uses a stricter z-value, so a dozen slices together add fewer false alarms than one more overall gate. The stricter value needs about half as many requests again, so for a model with declared slices the half step runs a little past its minimum.</p>
+<p>Checking many gates at many steps raises a cost of its own: false alarms. Each check fails a healthy version with a chance of {{alarm_rate}} at this z-value, and a release passes {{gate_checks}}, so {{false_alarm_share}} of healthy releases are stopped somewhere, about {{false_alarms_month}}. That is why the gates decide only at the end of each step: comparing every few seconds and stopping at the first bad look would multiply the checks and the false alarms. The fast trigger of the next deep dive does read every few seconds, but it trips only far above the usual rate, where chance never reaches.</p>
+<p>A gate that fails sends the new version's share back to zero at once, by a new routing table. The rollout is then held: the new version stays loaded with no traffic, and its owner reruns the failed step or drops the release. Nobody stays on a version that failed a gate while a person is paged. A false alarm costs a step's time, never a bad release.</p>
+<p>{{fig:stopped}} follows a first step that fails its errors gate: the share goes to zero by a new table, and the new version waits, loaded, for its owner.</p>
+<figure data-figure="stopped"></figure>
+<p>{{fig:rollout-options}} compares the three ways to roll out.</p>
+<figure id="rollout-options"><table class="compare">
+<thead><tr><th>Replace in turn</th><th>A second fleet</th><th class="picked">Beside, shadow, gated steps<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No extra memory</li></ul></td><td><ul><li>No restarts under load</li><li>Old fleet to return to</li></ul></td><td class="picked"><ul><li>Capacity never drops</li><li>Faults seen on a small share first</li><li>Each step sized to see a doubling</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Capacity drops, replicas start cold</li><li>Everyone on it in minutes</li></ul></td><td><ul><li>Everyone at once</li><li>Whole fleet paid twice</li></ul></td><td class="picked"><ul><li>Room for two copies on every replica</li><li>{{t_end}} to the end of the last step</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to roll a version out</figcaption></figure>
+<p><b>We choose loading beside, a shadow, then gated steps.</b> It is the only option where a request is never dropped and a fault is seen by a small share of users first, and the memory it needs is memory the replicas already have.</p>
+<div class="talk"><p><b>Interviewer:</b> The new version was trained with new features, so its scores are supposed to shift. Doesn't your shift gate block every real improvement?</p><p><b>You:</b> It would if the limit were fixed. The release carries an expected shift, set by the owner from the offline evaluation, where the same comparison was run on held-out data, and the approver sees it. The gate then checks that the live shift matches what was declared, in size and direction, and that no slice of traffic shifts far more than the whole. A shift nobody predicted is what we stop. A big, predicted one goes through, and the canary steps check the rest.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A fault slower than the rollout.</b> A leak that fills memory in six hours passes every step. The hold and the holdback, next, are for that; the agent also reports memory growth per version, and a steady climb fails the version even when nothing else has.</li>
+<li><b>Both arms degrade together.</b> An upstream feature outage hurts old and new alike. The gates compare the two, so they don't blame the new version; but the controller also refuses to advance while the old arm is itself outside its usual range, so a step never passes on a bad day by being no worse.</li>
+<li><b>The controller dies mid-rollout.</b> The rollout's state and its step are in the metadata store. A new controller takes a lease on the rollout, with an epoch one higher than the last, reads the state and restarts the current step's window, losing at most one step's time.</li>
+<li><b>Two writers race for the routing table.</b> The step controller, the automatic trigger and an on-call rollback can all act at once, and a controller that just lost its lease may still send. So every advance, rollback and withdrawal is a compare-and-set on the rollout's state in the metadata store, under the lease's epoch, and the table version is taken in that same write. Routers and agents keep the highest epoch and version they have seen. A rolled-back rollout can't advance, so a step that finished a moment before the rollback can't put traffic back on the bad version, and an old controller's table is refused.</li>
+<li><b>A replica fails to load.</b> It reports why and gets no share of the new version. The rollout carries on if the replicas that did load can take the step's traffic inside their target load, and holds otherwise.</li>
+</ul>
+
+<h3>Rolling back in seconds</h3>
+<p>Some faults pass every gate: a leak that takes hours, a slice of users that only shows up in the evening, a caller that breaks on an output it reads once a day. When the fault shows, the bad version is still giving {{model_rps}}, so the time from the fault to the old version is the number to make small. {{fig:rollback-time}} compares three ways back.</p>
+<figure data-figure="rollback-time"></figure>
+<h4>Option 1: release the old version again</h4>
+<p>Treat the rollback as a new release of v7, through loading, shadow and every step: {{rollback_pipeline_s}}. Safe in principle, and far too slow, and it waits on approvals that the old version already had.</p>
+<h4>Option 2: reload the old version from local disk</h4>
+<p>The new version replaced the old one in memory; the old one's files are still on each replica's disk. Reading, checking and warming it takes {{rollback_reload_s}} with detection, during which the bad version serves {{bad_reload}}.</p>
+<h4>Option 3: keep the old version loaded, and change the routing</h4>
+<p>The old version never left memory. Going back is a new routing table with all traffic on v7, which every router has within {{route_push_s}}. With the {{fast_window_s}} the trigger needs to notice, a rollback takes {{rollback_flip_s}} and the bad version serves {{bad_flip}}.</p>
+<p>{{fig:rollback-options}} compares the three.</p>
+<figure id="rollback-options"><table class="compare">
+<thead><tr><th>Release it again</th><th>Reload from disk</th><th class="picked">Kept loaded, route back<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to keep</li></ul></td><td><ul><li>No memory held</li><li>Minutes, not an hour</li></ul></td><td class="picked"><ul><li>Seconds</li><li>The old version is warm and proven</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Most of an hour</li><li>Waits on gates it passed before</li></ul></td><td><ul><li>Five times the bad answers</li><li>Cold start at full traffic</li></ul></td><td class="picked"><ul><li>Memory for two copies through the hold</li><li>Dependencies held too</li></ul></td></tr>
+</tbody></table><figcaption>Three ways back to the old version</figcaption></figure>
+<p><b>We choose keeping the old version loaded for {{hold_h}} and rolling back by routing.</b> The memory is the price. A replica that only ever held one copy could be about half the size, and we pay for the second copy on every replica of every model. But loading beside already needs that room during each rollout, so the hold only delays freeing it, and the fast rollback is what the room buys. After the hold, the old version is unloaded and becomes the reload option. A model retrained every day can start its next rollout inside the hold. The controller then ends the earlier hold and unloads the version two back first, so a replica never holds three copies: during the new rollout, the rollback target is the version that is live now, already loaded.</p>
+<p>A version kept loaded but serving nothing can rot without anyone noticing: a feature it reads is retired, its runtime falls behind a library upgrade. Two things stop that. The registry holds the old version's dependencies, its feature versions and preprocessing, so nothing it needs can be retired. That hold lasts not only through the {{hold_h}} but until the next release's hold ends, which may be weeks, since a reload after the hold needs them too; it costs nothing in memory. A reload first checks that they still resolve. And the holdback keeps {{holdback_share}} of traffic on the old version, so we know it still answers correctly at the moment we need it.</p>
+<p>The holdback is also what makes an automatic rollback safe. Three triggers can fire:</p>
+<ul>
+<li><b>Fast.</b> It runs from the first canary step to the end of the hold, not only at full traffic. It reads the new arm's last {{fast_window_s}}, or its last {{fast_min_n}} if that is longer, and trips when the failing share or the p99 passes a fixed ceiling, {{fast_ceiling}} the usual rate. In {{fast_min_n}} that is {{fast_trip}}, against {{fast_usual}} as usual; a healthy arm reaches it far less than once in a trillion reads, so reading every few seconds for the whole hold raises no false alarm. At the {{canary_share}} step a typical model fills that window in {{fast_fill_s}}; at a quarter and above, {{fast_window_s}} holds more than enough. A version that fails outright at the half step is stopped within seconds, not at the step's end. A small model's {{fast_window_s}} at full traffic already holds more than {{fast_min_n}}, so the same ceiling serves it. The fast trigger acts alone.</li>
+<li><b>Compared.</b> The new version against the holdback, with the same gates as the steps and the slices, on counts added up since the release. It also compares the share of answers in each declared action class, such as payments blocked or posts hidden, by slice, which is how a model that fails nothing but blocks too much is caught. The holdback is the small arm. A typical model's holdback reaches the count in {{holdback_detect_s}}, and the trigger compares at fixed points, {{hold_looks}} in the hold: once it has the count, then at two, eight and twenty-four hours. A small model's holdback needs {{small_holdback_s}}, over six hours, so its looks are the eight- and twenty-four-hour ones, and before them the fast trigger is its only guard. Looking every few minutes would catch a fault a little sooner, but each look at this z-value has its own chance of a false alarm, and here a false alarm is a rollback. At {{hold_looks}}, {{hold_alarm_share}} of healthy releases are rolled back for nothing, and their owners release them again.</li>
+<li><b>From outside.</b> The on-call engineer, or an alert from model monitoring, can call the rollback at any time.</li>
+</ul>
+<p>Before acting, the controller looks at the old version over the same window: the old arm during the steps, the holdback during the hold. If the old version is failing just as badly, the cause is not the model, perhaps an upstream outage, and rolling back would change nothing, so it pages instead. When the holdback is too thin to judge, as a small model's is over a short window, the controller rolls back anyway. A wrong rollback costs one release's time, a missed one costs users, and an automatic rollback happens once per release, so it never flips back and forth.</p>
+<p>{{fig:rollback}} walks a fast rollback: the trigger trips, the controller checks the old version is healthy, sends every router a table with all traffic on v7, and the registry records the bad window.</p>
+<figure data-figure="rollback"></figure>
+<p>{{fig:inflight}} shows what happens to requests at the moment of the switch. A request already sent to v8 finishes on v8: it was routed before the new table arrived, and it is quicker to let it finish within its deadline than to cancel and retry it. Every request routed after the table arrives goes to v7. For the few seconds while routers learn the new table, some send to v8 and some to v7, which is harmless, since every replica has both loaded. A caller's retry of a failed request carries the same key, and now lands on v7.</p>
+<figure data-figure="inflight"></figure>
+<p>Every answer carries the version that made it, and the prediction log records it, so the bad version's predictions can be found later. On rollback the registry writes a record of the bad window: the version, from its first live request to the switch, and the slots it served. Three kinds of reader use it. Training pipelines that build labels from outcomes leave those predictions out, since users reacted to what a bad model showed them, and training on that would teach the next version the bad one's mistakes. Caches of predictions are keyed by version, so v8's entries are never served for v7. Batch jobs that loaded v8 in that window are found from the controller's load records and rerun. And the owner of a model that acts gets the list of every prediction it blocked, hid or approved in the window, found from the prediction log by version, so a person can review and undo them; the platform can't undo an action itself.</p>
+<div class="talk"><p><b>Interviewer:</b> The fast trigger fired at three in the morning, but the cause was the feature store returning defaults. What did your rollback do?</p><p><b>You:</b> Nothing, which is right. Before acting, the controller compared with the holdback, and the old version, reading the same defaults, was failing just as badly. A rollback would have moved traffic between two broken arms and hidden the real cause. It paged the model's on-call and the feature store's instead. If the holdback had been healthy, it would have rolled back in {{rollback_flip_s}}.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A model too big for two copies.</b> A large model's {{big_gb}} of weights can't sit twice in its {{big_replica_gb}}, so it is rolled out to new replicas instead, and the old fleet is the old version. Keeping that fleet up for the whole hold costs {{big_hold_cost}} a release. Its owner chooses: pay for a short hold covering the first hours, when most faults show, then fall back to reloading from disk, about {{big_reload_s}}. That reload is longer than a typical one because reading and checking {{big_gb}} takes {{big_verify_s}} on its own; building the runtime and warming take about the usual {{ready_s}}, since they depend on the recorded requests, not on the weights' size.</li>
+<li><b>The routing table can't reach the routers.</b> Routers keep their last table, so a rollback might not land. The controller also tells each replica's agent that v8 is withdrawn, and an agent answers requests addressed to v8 with v7, which it has loaded. Two paths have to fail for a rollback to fail.</li>
+<li><b>The hold ends just before a fault.</b> A fault that shows on day two finds the old version unloaded, and rollback is a reload. Model monitoring watches from then on.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where it is weakest. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A model grows past half a replica's memory, so two copies no longer fit</td><td>Two copies' memory, today {{two_copy_gb}} of {{replica_mem_gb}} for a typical model, nearing all of it</td><td>Roll it out to new replicas, as for large models, and decide its hold by price</td></tr>
+<tr><td>Small models' rollouts take hours</td><td>Step lengths per model, and steps still waiting for their count</td><td>Shadow on all their traffic, then a first live step of a quarter</td></tr>
+<tr><td>False alarms as gates and steps are added</td><td>Releases stopped and rerun with no fault found, today about {{false_alarms_month}}</td><td>Fewer looks, or a stricter z-value with longer steps</td></tr>
+<tr><td>The voucher is down</td><td>Registrations and releases failing to sign</td><td>Nothing serves differently, and rollbacks need no new signature; run the voucher in two zones</td></tr>
+<tr><td>The registry or the metadata store is down</td><td>Registry errors; rollouts not advancing</td><td>Rollouts hold at their step; the controller can still roll back and records it once the store returns</td></tr>
+<tr><td>Many replicas load a large model at once</td><td>Fetch times from the artifact store climbing during a rollout</td><td>Hand the copying to weight distribution, which spreads it between machines</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Versions named by content.</b> Every load hashes every byte, {{verify_s}} for a typical version, and in return nothing can serve that was not approved.</li>
+<li><b>Lineage required, not suggested.</b> A registration with a missing field is refused, which annoys a team in a hurry, and every version can be traced in an incident.</li>
+<li><b>Approvals enforced, more for riskier models.</b> A high-risk release waits for a second group; no one approves their own model.</li>
+<li><b>Steps sized by requests.</b> A typical rollout takes {{t_end}}, and healthy releases are stopped and rerun, about {{false_alarms_month}}, so that a doubling of failures is caught while only {{canary_share}} of users see it.</li>
+<li><b>The old version kept loaded.</b> Two copies' memory through the hold, and a small holdback served by the old version, buy a rollback in {{rollback_flip_s}}.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Registrations refused, by reason, and approvals by how long after the request they came.</li>
+<li>Rollout step lengths, steps stopped by each gate, and how many of those found a real fault.</li>
+<li>Time from trigger to rollback, and bad predictions served per rollback.</li>
+<li>Replicas failing a signature or digest check, which should be zero.</li>
+<li>Memory share of two copies per model, and models near the limit.</li>
+<li>Breaks in the audit chain, checked every hour against the signed hash.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A replay of logged requests against a new version before shadow, for models whose callers can't be shadowed.</li>
+<li>Adaptive step lengths that stop early when the evidence is already clear.</li>
+<li>Rollouts that span regions in turn, one region's steps gating the next.</li>
+<li>A report for the risk group of every emergency release and every approval given in seconds.</li>
+</ul>
+</section>

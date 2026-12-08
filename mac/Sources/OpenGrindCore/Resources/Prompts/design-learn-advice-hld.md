@@ -1,0 +1,1 @@
+(clarify to approach once they've restated it and asked what matters; approach to coding once they can say what the numbers decide; coding to testing once they can walk a request through a whole picture; testing to followUps once they've compared options and thought about failure)

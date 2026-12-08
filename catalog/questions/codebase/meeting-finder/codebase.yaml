@@ -1,0 +1,139 @@
+schema: 1
+formats: [inherited-project, assessment, on-your-own]
+signature:
+  kind: class
+  name: Scheduler
+  constructor: []
+  methods:
+    - name: set_hours
+      params:
+        - {name: person, type: string}
+        - {name: start, type: string}
+        - {name: end, type: string}
+      returns: void
+      about: Sets when a person works each day, as HH:MM times; an end earlier than the start runs past midnight.
+    - name: add_busy
+      params:
+        - {name: person, type: string}
+        - {name: start, type: string}
+        - {name: end, type: string}
+      returns: void
+      about: Marks a person busy from start up to end, as YYYY-MM-DD HH:MM times.
+    - name: add_calendar
+      params:
+        - {name: person, type: string}
+        - {name: text, type: string}
+      returns: int
+      about: Marks a person busy for every line of a calendar export, and returns how many busy times it read.
+    - name: earliest
+      params:
+        - {name: people, type: list<string>}
+        - {name: minutes, type: int}
+        - {name: after, type: string}
+        - {name: before, type: string}
+      returns: string
+      about: When the earliest meeting of this many minutes that everyone can make starts, or the empty string.
+    - name: free_slots
+      params:
+        - {name: people, type: list<string>}
+        - {name: after, type: string}
+        - {name: before, type: string}
+      returns: list<string>
+      about: Every stretch between after and before when everyone can meet, in time order.
+    - name: earliest_quorum
+      params:
+        - {name: people, type: list<string>}
+        - {name: need, type: int}
+        - {name: minutes, type: int}
+        - {name: after, type: string}
+        - {name: before, type: string}
+      returns: string
+      phase: build
+      about: When the earliest meeting of this many minutes that at least need of the people can make starts, or the empty string.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 512}
+
+names:
+  folder: meetings
+  files:
+    clock: Clock.java
+    exports: Exports.java
+    finder: Finder.java
+    hours: Hours.java
+    intervals: Intervals.java
+    person: Person.java
+    scheduler: Scheduler.java
+
+phases:
+  - id: fix
+    title: Fix the reported bugs
+    brief: >-
+      Users have reported four wrong answers, and each has a failing test. "Ana is shown free at 10:30, but
+      she's in a workshop from 9 to 12." "Sam works nights, 22:00 to 06:00, but a search from 01:00 offers nothing
+      until 22:00." "Ana and Ben are both free all afternoon, but free slots for the two of them stop at
+      11:00." "An hour between two meetings is never offered for a one-hour meeting." Make the four tests pass
+      without breaking anything that works today.
+    minutes: {inherited-project: 10, assessment: 20}
+  - id: build
+    title: Enough of the group
+    brief: >-
+      Product wants the earliest time that enough of a group can make. Add {{id:earliest_quorum}}(people, need,
+      minutes, after, before): when the earliest meeting of that many minutes starts, at or after after and
+      ending by before, that at least need of the people can make. Each of those people must be able to meet
+      for the whole meeting, and it doesn't matter which of them they are. need is at least 1, and a name
+      listed twice counts once. Return the empty string when no meeting fits, which includes when people
+      names fewer than need different people.
+    minutes: {inherited-project: 30, assessment: 35}
+  - id: scale
+    title: Everyone's year
+    brief: >-
+      Every calendar in the company is moving in: a year of meetings for each person, thousands of questions a
+      day, and new busy times arriving between them. Today that runs out of time. The tests now load a year of
+      calendars for dozens of people and ask tens of thousands of questions. Make every one finish within its time
+      limit without changing any answer.
+    minutes: {inherited-project: 10}
+
+bugs:
+  - id: B1
+    reported: Ana is shown free at 10:30, but she's in a workshop from 9 to 12.
+    what: Merging busy times takes the end of whichever starts later, so a busy time that sits inside another cuts the outer one short.
+    tests: [fix-free-during-a-workshop, merge-meeting-added-first, merge-three-deep, merge-earliest-after-workshop, merge-trip-over-two-nights, merge-export-with-a-call-inside]
+    neverReveal: [inside another, nested, contained, "max(", Math.max, later end, outer one]
+  - id: B2
+    reported: Sam works nights, 22:00 to 06:00, but a search from 01:00 offers nothing until 22:00.
+    what: Working windows are made from the day the range starts, so a night shift that began the evening before is left out.
+    tests: [fix-night-shift-early-morning, night-free-before-dawn, night-busy-then-free, night-near-the-end-of-the-shift, night-shift-ending-at-one, night-whole-day-of-slots]
+    neverReveal: [day before, previous day, yesterday, first_day, firstDay, evening before]
+  - id: B3
+    reported: Ana and Ben are both free all afternoon, but free slots for the two of them stop at 11:00.
+    what: Intersecting two free lists moves past both current windows after an overlap, losing later overlaps with the longer window.
+    tests: [fix-two-people-all-afternoon, pair-free-one-first, pair-gaps-in-both, three-people, pair-earliest-needs-the-second-gap, pair-over-two-days]
+    neverReveal: [pointer, advance, moves past, "i += 1", "i++", longer window]
+  - id: B4
+    reported: An hour between two meetings is never offered for a one-hour meeting.
+    what: A free window fits a meeting only when it is longer than the meeting, so a gap of exactly the meeting's length is skipped.
+    tests: [fix-hour-between-meetings, fit-end-of-the-day, fit-up-to-before, fit-one-minute, fit-whole-working-day]
+    neverReveal: [strictly, greater than, longer than, first_fit, firstFit, exact length]
+
+wrong:
+  - id: merge-on-every-question
+    idea: The four fixes and {{id:earliest_quorum}}, but every question still sorts and merges each person's whole year of busy times.
+    caughtBy: [scale-year-for-many]
+  - id: minute-by-minute
+    idea: Keeps busy times merged and sorted, but finds the earliest meeting by checking each minute from after onwards.
+    caughtBy: [scale-long-leave]
+  - id: count-who-is-free
+    idea: Finds the quorum by counting who is free minute to minute, and takes the first run of minutes where enough are free.
+    caughtBy: [quorum-people-change-during-the-hour, quorum-relay-of-three, scale-year-for-many]
+  - id: adds-before-it-takes-off
+    idea: Counts possible starts correctly, but at a minute where one person's stretch ends and another's begins it adds before taking off.
+    caughtBy: [quorum-one-ends-as-another-begins]
+  - id: cache-never-cleared
+    idea: Merges each person's busy times once and keeps the result, but a new busy time never clears it.
+    caughtBy: [scale-busy-time-after-a-question, scale-year-for-many]
+  - id: split-at-midnight
+    idea: Fixes night shifts by cutting each day's hours at midnight into two windows.
+    caughtBy: [night-meeting-across-midnight, night-slots-across-midnight]
+  - id: intersect-moves-left-only
+    idea: Fixes intersecting by moving on only in the first list after an overlap.
+    caughtBy: [pair-free-one-first, pair-gaps-in-both, three-people, pair-over-two-days]

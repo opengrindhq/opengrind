@@ -1,0 +1,265 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A drawing tool sounds like a question about graphics, but it is really about two decisions. What is the drawing: the picture, or the list of shapes behind it? And what is one change, so that undo has something to reverse? The marks go to the person who settles both early, and keeps every kind of shape behind one small interface.</p>
+<p formats="classic">The prompt is only that you design an ASCII canvas editor. None of what follows is on the table until you ask. Ask first about the things that decide what a shape is and what a change is, and leave colours and the mouse for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How is the grid addressed, and what does render return?</p><p><b>Interviewer:</b> Columns and rows count from 0 at the top left. render gives one string for each row, each as wide as the canvas. A canvas with no cells renders as an empty list.</p></div>
+<div class="talk"><p><b>You:</b> How are shapes named, and what happens to a request that cannot be drawn?</p><p><b>Interviewer:</b> Ids count up from 1 in the order shapes are added. A refused add returns -1, uses no id and changes nothing. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> What does a box look like, and which lines can be drawn?</p><p><b>Interviewer:</b> A box is hollow, with + at the corners, - on the top and bottom and | down the sides, and at least 2 by 2. Lines are horizontal, drawn with -, or vertical, drawn with |. Diagonals are refused.</p></div>
+<div class="talk"><p><b>You:</b> What happens where two shapes overlap, and can a shape go past the edge?</p><p><b>Interviewer:</b> The shape with the higher id is drawn over the other. A shape may reach outside the grid, and whatever falls outside is simply not drawn.</p></div>
+<div class="talk"><p><b>You:</b> What counts as one change for undo, and what happens to redo when something new is drawn?</p><p><b>Interviewer:</b> Each successful change is one step. A refused request is not a change. A new change throws away whatever could have been redone.</p></div>
+<div class="talk"><p><b>You:</b> After an undo, does a new shape reuse the id of the undone one?</p><p><b>Interviewer:</b> No. An id is used once. A shape that comes back by redo keeps its id and its layer.</p></div>
+<div class="talk"><p><b>You:</b> What does a click select, and is the inside of a box part of the box?</p><p><b>Interviewer:</b> The highest-id shape with a cell there, or 0. Only a box's border counts, not its inside. A click outside the grid selects nothing.</p></div>
+<p>Three of those answers shape the design more than they seem to. The layer is the id, so the order shapes are drawn in is the order of their ids, and a map sorted by id keeps it for free. Ids are never reused, so the canvas must hand them out and never take one back. And a shape that comes back keeps its layer, which says that putting a shape back must not depend on when it comes back.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Draw boxes, horizontal and vertical lines, and text on a grid, and show it as rows of text.</li>
+<li>Undo and redo every change, in order.</li>
+<li>Pick the shape at a cell, move it, and remove it, with each of those undoable too.</li>
+<li>Later: a new kind of shape, a change of layer, a pasted set of shapes, and saving a drawing as text.</li>
+</ul>
+<p class="note">Left out, and said out loud: a user interface and a mouse, colours and fonts, resizing the canvas, diagonal lines, and more than one drawing. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: canvas, grid, cell, shape, box, line, text, tool, layer, change, history. Then drop every noun that has no behaviour of its own. The grid is not a class: it is built from the shapes each time it is shown, so there is nothing to keep. A tool is only a way of making a shape. A layer is a shape's id. What is left is a canvas of shapes, a shape interface with three kinds, a cell, a small object for each kind of change, and the history that keeps them, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>CanvasEditor</b></td><td>One editor</td><td>Makes a shape from each add call and passes every call along</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Editor</b></td><td>A canvas and a history</td><td>Turns each request into a change, runs it, and turns a missing shape into -1 or false</td><td>Draw cells or know what kind a shape is</td></tr>
+<tr><td><b>Canvas</b></td><td>The shapes by id, the grid size and the last id given</td><td>Hands out ids, stores and takes shapes, draws the rows, and finds the shape at a cell</td><td>Know how a box differs from a line, or what a change is</td></tr>
+<tr><td><b>Shape</b></td><td>Nothing</td><td>The shape of a shape: its cells, whether it covers a cell, and the same shape shifted</td><td>Change itself</td></tr>
+<tr><td><b>Box</b></td><td>Its corner, width and height, fixed once made</td><td>Says which cells its border draws and covers, and refuses bad numbers when made</td><td>Know the grid, the ids or the history</td></tr>
+<tr><td><b>Line</b></td><td>Its two ends, fixed once made</td><td>Says which cells it draws and covers, and refuses bad numbers when made</td><td>Know the grid, the ids or the history</td></tr>
+<tr><td><b>Text</b></td><td>Its start and its letters, fixed once made</td><td>Says which cells its letters draw and cover, and refuses an empty text or one with a newline when made</td><td>Know the grid, the ids or the history</td></tr>
+<tr><td><b>Cell</b></td><td>A column, a row and a character</td><td>Carries one drawn character</td><td>Know which shape it came from</td></tr>
+<tr><td><b>Command</b></td><td>Nothing</td><td>The shape of a change: apply it to a canvas, and revert it</td><td>Decide when it runs</td></tr>
+<tr><td><b>AddShape</b></td><td>An id and a shape</td><td>Puts the shape in under its id, and takes it out to revert</td><td>Choose the id</td></tr>
+<tr><td><b>MoveShape</b></td><td>An id and two shifts</td><td>Shifts a shape, and shifts it back to revert</td><td>Check the id exists</td></tr>
+<tr><td><b>RemoveShape</b></td><td>An id and the shape it took</td><td>Takes the shape out, and puts it back under the same id to revert</td><td>Check the id exists</td></tr>
+<tr><td><b>History</b></td><td>The canvas it works on, and two stacks of changes</td><td>Runs a change and keeps it for undo, undoes and redoes in order, and clears the redo stack on a new change</td><td>Know what any change does</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The canvas never asks what kind of shape it holds, and the history never asks what kind of change it holds. Each one calls two or three methods and trusts the answer. That is the whole design: a new kind of shape or a new kind of change is a new class, and the classes beside it stay as they are.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>CanvasEditor</code> owns an <code>Editor</code>, and the editor owns a <code>Canvas</code> and a <code>History</code>. The history is handed the canvas it works on and never makes one. The canvas holds the shapes it is handed, and the history holds the changes it keeps; neither makes what it holds. What undo, redo and the picking of shapes added is drawn in colour, so you can see how little of the first picture they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines in the picture do most of the work. The first is the one from <code>Canvas</code> to <code>Shape</code>: the canvas holds shapes only through the interface, so it asks each for its cells and never switches on a kind. The second is the one from <code>History</code> to <code>Command</code>, which is the same idea for changes. The history applies a change and files it, and it never learns what the change was.</p>
+<p>The three kinds of shape and the three kinds of change sit at the bottom, each under the interface it shares. A shape is a small value: once made, its numbers never change, and moving it makes a new one. <code>AddShape</code> and <code>RemoveShape</code> each keep the shape they carry, which is what lets a revert hand it back. A box and a line differ only in the cells they give, which is why none of them has a class above it.</p>
+<p>In Python there is no <code>Shape</code> class and no <code>Command</code> class. Every shape has <code>cells</code>, <code>covers</code> and <code>moved</code>, and every change has <code>apply</code> and <code>revert</code>, and that is enough for the canvas and the history to call them. In Java the interfaces say the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:add}} follows <code>add_box(0, 0, 4, 3)</code> on a canvas with no shapes yet. Watch who does what. The box checks its own numbers when it is made, and a box that is too small is never made at all, so the editor gets nothing and answers -1 before any id is used. Otherwise the canvas hands out the id, and the history runs one small change that puts the box in. The editor only passes the id back.</p>
+<figure data-figure="add"></figure>
+<p><b>Showing the grid</b> never touches the history. The canvas makes blank rows, then walks the shapes from the lowest id up and writes each shape's cells, skipping any that fall outside. Nothing is stored between calls, so there is no picture that could drift away from the shapes.</p>
+<p><b>Undo</b> takes the latest change off the done stack, reverts it, and puts it on the undone stack. <b>Redo</b> does the reverse. A new successful change goes on the done stack and clears the undone stack. A refused request never reaches the history at all, which is why it cannot clear anything. <b>Moving</b> and <b>removing</b> are changes like adding: the editor checks that the shape is there, then runs one more small change.</p>
+<p>A shape id has a short life, and {{fig:life}} draws all of it. An id is either in the drawing or not. Undoing an add and removing both put it out, redoing an add and undoing a remove both put it back, and every call has an answer in both states. A move is a loop, because it changes where the shape is but not its id or layer.</p>
+<figure data-figure="life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Command</td><td><code>Command</code>, with <code>AddShape</code>, <code>MoveShape</code> and <code>RemoveShape</code></td><td>Undo and redo for every change, in one place. A new kind of change is a new class, and the history doesn't change.</td></tr>
+<tr><td class="good">Polymorphism over a shape interface</td><td><code>Shape</code>, with <code>Box</code>, <code>Line</code> and <code>Text</code></td><td>A new tool is a new class that draws itself and says what it covers. The canvas never learns its name.</td></tr>
+<tr><td class="good">Value object</td><td>The shapes and <code>Cell</code></td><td>A shape never changes after it is made, so a stored change can hold it safely, and a move makes a new one.</td></tr>
+<tr><td class="good">Facade</td><td><code>CanvasEditor</code></td><td>Callers see nine methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">Memento, a copy of the grid for each change</td><td>Left out</td><td>Nothing. It costs the whole grid for every change, and a picture can't say which shape is at a cell.</td></tr>
+<tr><td class="bad">Visitor over the shapes</td><td>Left out</td><td>Nothing yet. With shapes that answer for themselves there is only one thing to ask, and a visitor would only add a second place to edit for each new tool.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh editor for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Keep the shapes and draw the rows on demand</td><td>Whatever is under a shape comes back for free when it goes, and selecting a cell needs the shapes anyway</td><td>A grid painted in place forgets what lay under each character, so a removal can't be undone from it</td></tr>
+<tr><td class="picked">A shape says its cells, what it covers, and how it looks moved</td><td>The canvas and the editor never switch on a kind, so a new tool edits no existing class</td><td>An <code>if</code> on the kind in drawing, picking and moving grows with every tool, and one of them gets forgotten</td></tr>
+<tr><td class="picked">Shapes never change once made</td><td>A stored change can hold a shape for ever. Undoing a move shifts a shape back and can't corrupt anything held elsewhere.</td><td>A shape that changes in place makes any change that holds it read different numbers later</td></tr>
+<tr><td class="picked">Each change is a small object with apply and revert</td><td>History is two stacks and three short methods, and a move or a removal is undoable by writing one class</td><td>Keeping a copy of the grid for each change costs width times height every time, and says nothing about ids or layers</td></tr>
+<tr><td class="picked">Two stacks, with the redo stack cleared by a new change</td><td>Redo can only replay what was undone most recently, and a branch of history can't come back</td><td>One list with a pointer works too, but the clearing is then hidden in a loop, and it is easier to get wrong</td></tr>
+<tr><td class="picked">The canvas hands out ids and never takes one back</td><td>An id names a shape for ever, so a redo or a stored change always means the same shape</td><td>Counting the shapes that are in the drawing reuses an id after an undo, and the redo then collides with it</td></tr>
+<tr><td class="picked">The layer is the id, in a map sorted by id (a <code>TreeMap</code> in Java)</td><td>Drawing order and picking order come from one sort, and putting a shape back keeps its layer with no extra record</td><td>A separate order list is what a change of layer will need, but until then it is one more thing to keep in step</td></tr>
+<tr><td class="picked">Shapes keep their true coordinates and the grid clips at draw time</td><td>A shape moved off the grid and back is the same shape, and nothing is lost on the way</td><td>Clipping when a shape is made throws away the part that a later move would bring back</td></tr>
+<tr><td class="picked">Bad requests turn into nothing at the editor</td><td>A shape that can't be made is simply not made, and the editor answers -1 or false in one place</td><td>Throwing, which the spec rules out, or passing -1 through every class</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer may ask about two people drawing on one canvas. Picture two adds at once. Both ask for an id, one gets 1 and the other 2, and then the second runs its change first. The done stack holds 2 below 1, so the first undo takes away the shape that was drawn first, not the one that was drawn last. A second race is a move and a removal of one shape. The move finds the shape, the removal takes it out, and the move then asks for a shape that is no longer there.</p>
+<p>The fix is to make taking an id and running the change one step, and checking a shape and changing it one step. Both already live in the editor, so put one lock on the editor and take it in every one of its methods. The readers need it too. Showing the rows walks the map while a writer changes it, which in Java can throw, and in Python can show half of a move. In Java that is <code>synchronized</code> on the editor's methods. In Python it is a lock held around their bodies.</p>
+<p>Nothing under the editor needs a lock of its own. The canvas, the history and the changes are only called from inside an editor method that already holds it. The shapes can never change, so handing one out is safe without a lock.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per editor is right at this size. Two people editing the same drawing for real would need more than a lock: the history is one shared list, so one person's undo would take back the other's last change, and that is a product decision, not a coding one.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   CanvasEditor, the class the tests call
+editor.py     Editor: turns requests into changes
+canvas.py     Canvas: the shapes by id, and the rows
+history.py    History: the two stacks
+commands.py   AddShape, RemoveShape, MoveShape
+shapes.py     Cell, Box, Line, Text</code></pre>
+<pre data-lang="java"><code>CanvasEditor.java
+Editor.java
+Canvas.java
+History.java
+Command.java      the interface for changes
+AddShape.java
+MoveShape.java
+RemoveShape.java
+Shape.java        the interface for shapes
+Cell.java
+Box.java
+Line.java
+Text.java</code></pre>
+<p>Python keeps the three changes in one file and the shapes in another, and has no file for the two interfaces. Java puts each type in a file of its own, with no package line, side by side the way the Python files are.</p>
+<p>Add a small demo that draws a box with a line and a text inside it, prints the rows, undoes twice and prints them again. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get drawing and showing the rows passing before anything else: a grid that draws all three shapes correctly beats a half-finished history. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new tool?" Point at the shapes. Show that the canvas, the editor and the history don't change.</li>
+<li>"Why is there no Grid class?" Because the grid is rebuilt from the shapes for every render, so there is no state to own.</li>
+<li>"What does undo do to a shape's id?" Nothing. The canvas never gives an id twice, and a stored change remembers its own.</li>
+<li>"What happens when a shape runs off the edge?" The shape keeps its numbers, and the cells outside the grid are skipped when the rows are made.</li>
+<li>"How would you test a box on its own?" Make one and look at its cells. No canvas needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already goes through a history that the second stage brings. In the first stage you can call the canvas directly and keep the same shapes.</p>
+
+<h4 data-stage="draw"></h4>
+<p>Keep the shapes in a map from id to shape, sorted by id. Each shape is a small value that gives its cells: a column, a row and a character. Showing the grid is then one pass: make blank rows, walk the shapes from the lowest id up, and write each cell that is inside the grid. {{fig:layers}} shows one row built that way, with a text laid over a line.</p>
+<figure data-figure="layers"></figure>
+<p>A box works out its own cells, which is where the corners, the edges and the hollow inside come from:</p>
+<pre data-code="Box.cells"></pre>
+<p>And this is the whole of showing the grid. It never asks which kind a shape is:</p>
+<pre data-code="Canvas.render"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_box</code>, <code>add_line</code>, <code>add_text</code></td><td>O(log shapes)</td><td>One check of the numbers, one new id, one insert into the sorted map</td></tr>
+<tr><td><code>render</code></td><td>O(width x height + cells drawn)</td><td>Blank rows, then one write for each cell of each shape</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a box smaller than 2 by 2, a diagonal line, a line from a cell to itself, an empty text or one with a newline, a text over a border, spaces in a text that overwrite what is under them, negative coordinates and shapes that run off every edge, a canvas with no cells, and a refused add that must not use an id.</p>
+
+<h4 data-stage="history"></h4>
+<p>Every successful add becomes one small object that can apply itself to the canvas and revert itself. The history keeps two stacks of them: what is in force and what was undone. Running a change applies it, pushes it on the first stack, and empties the second. {{fig:stacks}} shows a new change throwing the undone one away.</p>
+<figure data-figure="stacks"></figure>
+<pre data-code="History.run"></pre>
+<p>Undo pops the first stack, reverts, and pushes on the second. Redo does the reverse and doesn't clear anything:</p>
+<pre data-code="History.undo"></pre>
+<p>The id comes from the canvas before the change is made, and the change keeps it. A redo therefore puts back the same shape under the same id, and the map's order puts it back in the same layer. A refused add returns before the canvas gives an id and before the history sees anything, so it uses no id and clears no redo:</p>
+<pre data-code="Editor.add"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>undo</code>, <code>redo</code></td><td>O(log shapes)</td><td>One pop, one push, and one insert or take on the map</td></tr>
+<tr><td>A new change</td><td>O(n) at worst</td><td>Clearing the undone stack is as long as the stack, but each change is only cleared once</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> undo or redo with nothing to do, undoing back to a blank grid, redo after several undos, a new change after an undo (redo must then be false), a refused add between an undo and a redo, ids that must not be reused, a redo that must keep its id, and an undo that uncovers the shape underneath.</p>
+
+<h4 data-stage="select"></h4>
+<p>Picking a cell asks the shapes, highest id first, whether they cover it, and the first yes is the answer. Each shape answers for itself, so a box says no to its inside and a text says yes to every character, spaces too. A cell outside the grid is answered with 0 before any shape is asked. {{fig:pick}} shows the walk.</p>
+<figure data-figure="pick"></figure>
+<pre data-code="Canvas.hit"></pre>
+<p>A move and a removal are two more kinds of change, so they go through the same history and are undone and redone for free. The editor checks that the shape is there and that a move is not by 0 and 0, and refuses before it records anything:</p>
+<pre data-code="Editor.move"></pre>
+<p>A move shifts the shape by making a new one with <code>moved</code> and storing it under the same id, and its revert shifts back by the opposite amounts:</p>
+<pre data-code="MoveShape.revert"></pre>
+<p>A removal keeps the shape it took, so its revert puts the shape back under the same id. The map is sorted by id, so the shape is back in its old layer without a record of where it was:</p>
+<pre data-code="Editor.remove"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>select</code></td><td>O(shapes)</td><td>One question for each shape, highest id first, until one says yes</td></tr>
+<tr><td><code>move</code>, <code>remove_shape</code></td><td>O(log shapes)</td><td>One lookup, one change, one insert or take</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a click inside a box, a click outside the grid on a shape that reaches past it, two shapes sharing a cell, a space inside a text, a move by 0 and 0 that must not be recorded, an id that is not in the drawing, a shape moved partly off the grid and back, a move that must keep its layer, removing twice, and the undo of a removal putting the shape back in its old layer.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="select">"Users want to click a shape, then move it or delete it."</h4>
+<div class="strip">
+<div class="cls changed"><b>Shape</b> <span>two more questions: does it cover a cell, and what does it look like moved</span></div>
+<div class="cls changed"><b>Box, Line, Text</b> <span>each answers both for itself</span></div>
+<div class="cls new"><b>MoveShape, RemoveShape</b> <span>two more kinds of change</span></div>
+<div class="cls changed"><b>Canvas</b> <span>finds the shape at a cell</span></div>
+<div class="cls changed"><b>Editor, CanvasEditor</b> <span>three more calls to pass along</span></div>
+<div class="cls"><b>History, Command, AddShape, Cell</b> <span>same</span></div>
+</div>
+<p>Each kind of shape answers whether a cell belongs to it, so picking never switches on the kind. Moving and deleting are changes like drawing, so they go through the same history, and undo needs nothing new.</p>
+
+<h4 data-twist="new-tool">"A new tool arrives, say a filled box or a diamond."</h4>
+<div class="strip">
+<div class="cls new"><b>Diamond</b> <span>a new shape that gives its cells and says which it covers</span></div>
+<div class="cls changed"><b>CanvasEditor</b> <span>one more add call that makes it and hands it to the editor</span></div>
+<div class="cls"><b>Editor, Canvas, History</b> <span>same</span></div>
+<div class="cls"><b>Shape, Box, Line, Text, Cell</b> <span>same</span></div>
+<div class="cls"><b>Command, AddShape, MoveShape, RemoveShape</b> <span>same</span></div>
+</div>
+<p>A filled box is the same: a new class that gives every cell inside as well as the border, and covers them too. The canvas, the history and the editor never ask which kind of shape they hold, so nothing but the new class and the call that makes it is written. This is the question the shape interface was built for.</p>
+
+<h4 data-twist="layers">"Users want to send a shape to the back or bring it to the front."</h4>
+<div class="strip">
+<div class="cls changed"><b>Canvas</b> <span>keeps the drawing order as a list of ids, and draws and picks by walking it</span></div>
+<div class="cls new"><b>ChangeLayer</b> <span>a new change that remembers the old place and the new one</span></div>
+<div class="cls changed"><b>RemoveShape</b> <span>must now remember where the shape stood</span></div>
+<div class="cls changed"><b>Editor, CanvasEditor</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Shape, Box, Line, Text, History</b> <span>same</span></div>
+</div>
+<p>Until now the layer was the id, and a sorted map gave the order for free. Now the order is state of its own, and putting a removed shape back needs the place it came from, not only its id. The new change reverts by moving the shape to the old place, so undo still reverses it. The history doesn't change.</p>
+
+<h4 data-twist="group-undo">"Pasting a group of shapes should undo as one step."</h4>
+<div class="strip">
+<div class="cls new"><b>Batch</b> <span>a change that holds other changes, applies them in order and reverts them in reverse</span></div>
+<div class="cls changed"><b>Editor</b> <span>one more call that builds a batch and runs it</span></div>
+<div class="cls changed"><b>CanvasEditor</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>History, Command</b> <span>same</span></div>
+<div class="cls"><b>Canvas, shapes, AddShape, MoveShape, RemoveShape</b> <span>same</span></div>
+</div>
+<p>A batch is itself a change, so the history keeps it as one entry and never learns it holds others. It reverts in reverse order, because a later change may rely on an earlier one. The ids of the new shapes are taken when the batch is built.</p>
+
+<h4 data-twist="save-load">"A drawing must be saved as text and loaded again."</h4>
+<div class="strip">
+<div class="cls changed"><b>Shape, Box, Line, Text</b> <span>each writes itself as one line</span></div>
+<div class="cls new"><b>Codec</b> <span>writes every shape in id order, and reads a line back through a table from a name to a way of making that kind</span></div>
+<div class="cls changed"><b>Canvas</b> <span>can be filled with shapes under given ids, and keeps the last id</span></div>
+<div class="cls changed"><b>Editor, CanvasEditor</b> <span>a save call and a load call</span></div>
+<div class="cls"><b>History, Command, Cell</b> <span>same</span></div>
+</div>
+<p>A new tool adds one line to the table and one writing method, and the codec's loop doesn't change. Decide what a load does to the history: the simplest answer is that it starts empty, since the changes that made the drawing are not part of the text. The ids and the last id given must be saved, or a new shape after a load could take an id that was used.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A grid of characters painted in place, so nothing is left to say which shape is at a cell or what lay under a removed one.</li>
+<li>A switch on the kind of shape inside drawing, picking and moving, so every new tool edits all three.</li>
+<li>Shapes that change in place, so a change that holds one reads different numbers later.</li>
+<li>Counting the shapes in the drawing to make an id, so an id is reused after an undo.</li>
+<li>Giving a refused request an id, or recording it as a change, so it clears the redo stack.</li>
+<li>Not clearing the redo stack on a new change, so redo brings back a shape from a branch that was dropped.</li>
+<li>Putting a shape back at the end of the drawing order, so undoing a removal changes what is on top.</li>
+<li>Selecting the inside of a box, or a click outside the grid on a shape that runs past it.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for -1, false or 0.</li>
+<li formats="classic machine-coding">No answer for two people drawing at once.</li>
+</ul>
+</section>

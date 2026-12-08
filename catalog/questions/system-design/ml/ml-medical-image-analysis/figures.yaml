@@ -1,0 +1,469 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen value of these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  scan_ids: ['s-7d31', 's-7d32']
+  hospital_id: 'h-12'
+  make_name: 'make-c'
+  age_bands: ['60-69', '40-49']
+  prep_version: v3
+  input_hashes: [a91c04, b27e19]
+  weights: [1, 20]
+  scores: [0.92, 0.12, 0.08, 0.004]
+  strict_cut: 0.5
+  floor_cut: 0.05
+  waiting_scan: 's-7d33'
+  model_versions: [m-14, m-15]
+  new_make: 'make-f'
+  drift_scan: 's-7e02'
+  drift_hashes: [d58a20, c03e77]
+  new_prep_version: v4
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one scan from the archive to the reading screen}
+  - {id: log, role: answer, label: what is written down for each scan}
+  - {id: export, role: answer, label: what may leave the hospital}
+  - {id: labels, role: answer, label: experts who say what is there}
+  - {id: slice, role: answer, label: scans picked at random too}
+  - {id: learn, role: answer, label: learning a new model}
+  network:
+    style: system
+    nodes:
+    - {id: pacs, label: Scanner archive, kind: storage, note: holds every scan}
+    - {id: gateway, label: Hospital gateway, kind: edge, note: fetches each new scan, hover: Runs inside the hospital network and keeps images there}
+    - {id: prep, label: Preprocessing, kind: worker, lane: read, note: readies the image, hover: The same steps in training and serving}
+    - {id: model, label: Image model, kind: service, lane: read, note: scores each finding, hover: Finding scores and a heatmap from one network}
+    - {id: rules, label: Worklist rules, kind: service, lane: read, note: decides flags and order, hover: A cut for each finding type and an order for the list}
+    - {id: viewer, label: Reading screen, kind: client, note: where a doctor reads, hover: Every scan is still read by a person}
+    - id: log
+      label: Decision log
+      kind: storage
+      note: what each scan was given
+      hover: Written by the gateway when it serves a scan. It holds no image.
+      reveal: log
+      compartments:
+      - title: each scan
+        lines:
+        - {text: 'request id → scores, flags shown', reveal: log}
+        - {text: model and preprocessing versions, reveal: log}
+        - {text: hash of the input as served, reveal: log}
+        - {text: 'report, later result, override', reveal: learn}
+    - {id: deid, label: De-identifier, kind: worker, lane: write, note: removes names and marks, hover: 'Strips headers and burned-in text, and holds back rare cases', reveal: export}
+    - id: research
+      label: Research archive
+      kind: storage
+      note: cleaned copies, outside
+      hover: Only a sample is copied, never every scan
+      reveal: export
+      compartments:
+      - title: each copied scan
+        lines:
+        - {text: 'image, names and burned-in text gone', reveal: export}
+        - {text: 'panel label, soft where readers split', reveal: labels}
+        - {text: 'chance it was picked → weight', reveal: slice}
+    - {id: panel, label: Reader panel, kind: external, note: experts who read blind, hover: 'Blinded to the report and the model, with a third reader for disagreements', reveal: labels}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: learns from the labels, reveal: learn}
+    - {id: registry, label: Model registry, kind: storage, note: keeps signed models, hover: A model leaves only after the silent run and the reader study, reveal: learn}
+    edges:
+    - {from: pacs, to: gateway, label: tells of a new scan}
+    - {from: gateway, to: prep, label: passes the image}
+    - {from: prep, to: model, label: hands over the ready image}
+    - {from: model, to: rules, label: gives a score per finding}
+    - {from: rules, to: viewer, label: flags it and moves it up}
+    - {from: gateway, to: log, label: writes what was served, reveal: log}
+    - {from: log, to: deid, label: picks a sample, async: true, reveal: export}
+    - {from: deid, to: research, label: sends a clean copy out, reveal: export}
+    - {from: research, to: panel, label: gives scans to read, reveal: labels}
+    - {from: panel, to: trainer, label: sends the agreed labels, reveal: learn}
+    - {from: research, to: trainer, label: supplies the images, reveal: learn}
+    - {from: trainer, to: registry, label: stores a new model, reveal: learn}
+    - {from: registry, to: model, label: ships a signed model, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: One scan reaching the worklist
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: pacs, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: prep, of: diagram}
+    - {id: model, of: diagram}
+    - {id: rules, of: diagram}
+    - {id: viewer, of: diagram}
+    messages:
+    - {from: pacs, to: gateway, label: '{{given.scan_ids[0]}}', detail: 'The archive tells the hospital gateway that a chest scan is ready. Nothing leaves the hospital network.'}
+    - {from: gateway, to: pacs, label: send it, detail: 'The gateway asks for the image file.'}
+    - {from: pacs, to: gateway, label: the image, reply: true, detail: 'The archive returns the file. The gateway also writes a decision log entry under the request id, with the preprocessing version and a hash of the model input.'}
+    - {from: gateway, to: prep, label: ready it, detail: 'Preprocessing resizes and normalises the image exactly as training did.'}
+    - {from: prep, to: model, label: image, detail: 'The model returns a score for each finding type and a heatmap of where. The whole path from fetch to highlight takes {{path_ms}}.'}
+    - {from: model, to: rules, label: '{{given.scores[0]}}', detail: 'The score for a collapsed lung is {{given.scores[0]}}. The worklist rules compare each score with that finding type''s cut and decide whether a scan moves up the list.'}
+    - {from: rules, to: viewer, label: 'flag, move up', detail: 'The reading screen shows the flags and highlighted regions. Every scan is still read by a person, and the flag must arrive within {{turnaround_budget}} of the scan.'}
+
+- id: learn
+  form: sequence
+  title: From a decision log to a signed model
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: log, of: diagram}
+    - {id: deid, of: diagram}
+    - {id: research, of: diagram}
+    - {id: panel, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: log, to: deid, label: '{{given.scan_ids[1]}}', async: true, detail: 'At most {{exported_per_day}} are picked each day: a random slice with its chances logged, plus scans the model and the report text suggest hold a finding. This one came in the random slice, one chance in {{given.weights[1]}}.'}
+    - {from: deid, to: research, label: copy, detail: 'Identifying headers and burned-in text are removed, and rare cases are checked, before a copy leaves the hospital.'}
+    - {from: research, to: panel, label: read blind, detail: 'The panel reads {{gold_per_day}}, blinded to the report and to the model. A third reader settles each disagreement.'}
+    - {from: panel, to: trainer, label: soft nodule, detail: 'Consensus becomes the label, and the disagreement is kept as a soft label and a flag.'}
+    - {from: trainer, to: registry, label: '{{given.model_versions[1]}}', detail: 'A trained model is stored with its data and label versions. It reaches hospitals only after the silent run and the reader study.'}
+
+- id: fallback
+  form: sequence
+  title: When the model stops answering
+  reveal:
+  - {id: down, role: answer, label: the model is down}
+  - {id: back, role: answer, label: the model comes back}
+  sequence:
+    actors:
+    - {id: pacs, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: prep, of: diagram}
+    - {id: model, of: diagram}
+    - {id: rules, of: diagram}
+    - {id: viewer, of: diagram}
+    messages:
+    - {from: pacs, to: gateway, label: '{{given.waiting_scan}} ready', detail: 'A new chest scan arrives as usual.'}
+    - {from: gateway, to: prep, label: ready it, detail: 'Preprocessing readies it the same way as always.'}
+    - {from: prep, to: model, label: image, lost: true, detail: 'The model is down, so no score comes back in time.'}
+    - {from: rules, label: no scores, detail: 'The rules wait their share of the time, and no scores arrive.'}
+    - {from: rules, to: viewer, label: old order, detail: 'The worklist falls back to what hospitals did before the tool: arrival order plus the referring doctor''s urgent mark. No scan is lost; it is read as it would have been.'}
+    - {from: prep, to: model, label: next image, reveal: back, detail: 'The model is running again.'}
+    - {from: model, to: rules, label: scores, reveal: back}
+    - {from: rules, to: viewer, label: flags again, reveal: back, detail: 'Flags return for new scans. Scans read in the meantime were read without them, as before the tool.'}
+
+- id: release
+  form: sequence
+  title: A new model reaching a hospital
+  reveal:
+  - {id: signed, role: answer, label: a signed model after the studies}
+  - {id: unsigned, role: answer, label: a package that is not signed}
+  sequence:
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: model, of: diagram}
+    - {id: rules, of: diagram}
+    messages:
+    - {from: trainer, to: registry, label: '{{given.model_versions[1]}}', detail: 'Stored with its data and label versions.'}
+    - {from: registry, to: model, label: 'signed {{given.model_versions[1]}}', detail: 'Only after the silent run and the reader study, and one hospital at a time.'}
+    - {from: model, to: rules, label: 'scores from {{given.model_versions[1]}}', detail: 'The new version scores new scans. Its flag rate is watched against its band.'}
+    - {from: registry, to: model, label: a package not signed, reveal: unsigned, detail: 'A package arrives without a valid signature.'}
+    - {from: model, to: registry, label: refused, reply: true, reveal: unsigned, detail: 'The gateway refuses it and keeps running {{given.model_versions[0]}}, the version it already had.'}
+
+- id: drift
+  form: sequence
+  title: A new scanner make, and inputs that stop matching
+  reveal:
+  - {id: make, role: answer, label: a new scanner make}
+  - {id: hash, role: answer, label: the daily input check fails}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: prep, of: diagram}
+    - {id: model, of: diagram}
+    - {id: rules, of: diagram}
+    - {id: viewer, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: gateway, to: log, label: '{{given.new_make}} scores', detail: 'The hospital has bought a new scanner make. Each day its scores and pixel statistics are summed into histograms, and only those counts leave.'}
+    - {from: rules, label: 'hold {{given.new_make}}', detail: 'Its histograms have moved away from what training saw, so that make is held on the old order until it is recalibrated and a silent run passes.'}
+    - {from: model, to: rules, label: scores, detail: 'The model still scores the next scan from that make.'}
+    - {from: rules, to: viewer, label: old order, detail: 'The rules don''t use those scores. The scan takes its place as it would have before the tool.'}
+    - {from: gateway, to: prep, label: 'redo {{given.drift_scan}}', reveal: hash, detail: 'The daily job takes a sample of served scans and prepares them again from the archive.'}
+    - {from: prep, to: gateway, label: '{{given.drift_hashes[1]}}', reply: true, reveal: hash, detail: 'Preprocessing {{given.new_prep_version}} gives this input hash.'}
+    - {from: gateway, to: log, label: 'was {{given.drift_hashes[0]}}?', reveal: hash, detail: 'The log holds the hash of the input that was actually served.'}
+    - {from: log, to: gateway, label: no match, reply: true, reveal: hash, detail: 'The two differ, so the code no longer prepares images the way it did when the scan was served.'}
+    - {from: prep, label: 'back to {{given.prep_version}}', reveal: hash, detail: 'The new version is stopped and the last one that matched comes back.'}
+
+- id: load
+  form: chart
+  title: A day of scans across the hospitals
+  caption: What a day gives us to learn from, to scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Scans read, value: '{{total_scans_per_day}}'}
+      - {label: With a finding, value: '{{abnormal_per_day}}'}
+      - {label: Copied for training, value: '{{exported_per_day}}'}
+      - {label: Labelled by the panel, value: '{{gold_per_day}}', tone: accent}
+      - {label: With an urgent finding, value: '{{critical_per_day}}', tone: accent}
+
+- id: path
+  form: chart
+  title: Where one scan's time goes
+  caption: The steps from fetch to highlight, to scale
+  reveal:
+  - {id: steps, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Fetch from the archive, value: '{{fetch_ms}}'}
+      - {label: Prepare the image, value: '{{preprocess_ms}}'}
+      - {label: Model on one scan, value: '{{model_ms}}'}
+      - {label: Draw the regions, value: '{{highlight_ms}}'}
+      - {label: The whole path, value: '{{path_ms}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and inputs
+  caption: How the decision log becomes labelled examples
+  reveal:
+  - {id: logs, role: setup, label: what the hospital logs}
+  - {id: labels, role: answer, label: three sources of labels}
+  - {id: inputs, role: answer, label: the input as it was served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, of: diagram}
+    - {id: report, label: Report labels from before launch, kind: step, reveal: labels}
+    - {id: panel, label: Panel labels with disagreement kept, kind: step, reveal: labels}
+    - {id: followup, label: Later confirming result, kind: queue, reveal: labels}
+    - {id: input, label: Model input as served, kind: storage, reveal: inputs}
+    - {id: join, label: Join by request id, kind: step, reveal: inputs}
+    - {id: example, label: Labelled examples, kind: storage, reveal: inputs}
+    - {id: train, label: Training, kind: end, reveal: inputs}
+    edges:
+    - {from: log, to: report}
+    - {from: log, to: panel, label: sample}
+    - {from: log, to: input}
+    - {from: followup, to: join, label: 'late, upgrades validation only'}
+    - {from: report, to: join}
+    - {from: panel, to: join}
+    - {from: input, to: join}
+    - {from: join, to: example}
+    - {from: example, to: train}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: examples
+      note: 'One row per scan. The input is the one the hospital gateway logged when it served the scan, never recomputed later.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: scan_id, sub: string, badge: pk, note: The scan}
+        - {text: hospital_id, sub: string, badge: index, note: 'Where it was taken, used to split train from test'}
+        - {text: scanner_make, sub: enum, note: Make of the machine}
+        - {text: age_band, sub: enum, note: Coarse age band}
+        - {text: prep_version, sub: string, note: Preprocessing version used when served}
+        - {text: input_hash, sub: string, note: Hash of the model input as served}
+        - {text: panel_labels, sub: 'map<string,float>', note: 'Main label for each finding type, soft where readers disagreed'}
+        - {text: disagreed, sub: boolean, note: Flag kept beside the soft label}
+        - {text: outline, sub: polygon, note: 'Label for the region output, on a smaller set'}
+        - {text: report_labels, sub: 'map<string,boolean>', note: 'Report text labels, from before launch only'}
+        - {text: follow_up, sub: enum, note: Later result when one exists}
+        - {text: weight, sub: float, note: Inverse of the chance the scan was picked}
+      - title: example rows
+        columns: [scan_id, hospital_id, scanner_make, age_band, prep_version, input_hash, panel_labels, disagreed, outline, report_labels, follow_up, weight]
+        lines:
+        - cells: ['{{given.scan_ids[0]}}', '{{given.hospital_id}}', '{{given.make_name}}', '{{given.age_bands[0]}}', '{{given.prep_version}}', '{{given.input_hashes[0]}}', collapse, 'false', drawn, collapse, none yet, '{{given.weights[0]}}']
+        - cells: ['{{given.scan_ids[1]}}', '{{given.hospital_id}}', '{{given.make_name}}', '{{given.age_bands[1]}}', '{{given.prep_version}}', '{{given.input_hashes[1]}}', 'nodule (soft)', 'true', none, none, none yet, '{{given.weights[1]}}']
+
+- id: readers
+  form: row
+  title: Readers look at one scan
+  caption: One scan, three expert reads
+  reveal:
+  - {id: reads, role: example, label: what the readers said}
+  - {id: verdict, role: answer, label: the label that is kept}
+  row:
+    strips:
+    - label: First reader
+      cells:
+      - {text: urgent finding present}
+    - label: Second reader
+      cells:
+      - {text: no finding, tone: muted}
+    - label: Third reader, called in
+      cells:
+      - {text: urgent finding present}
+    - label: What is kept
+      reveal: verdict
+      cells:
+      - {text: finding present, tone: good}
+      - {text: soft label, tone: accent}
+      - {text: disagreement flag, tone: accent}
+      then: The panel never sees the report or the model's flag
+
+- id: leaves
+  form: network
+  title: What crosses the hospital's edge
+  caption: What stays in the hospital and what may go out
+  reveal:
+  - {id: inside, role: setup, label: inside the hospital}
+  - {id: outside, role: answer, label: where scoring runs and what is allowed out}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: archive, label: Scan in the hospital archive, kind: state}
+    - {id: model, of: diagram, label: Image model inside the hospital, reveal: outside}
+    - {id: strip, label: Strip headers and burned-in text, kind: step, reveal: outside}
+    - {id: check, label: Check rare cases and small groups, kind: step, reveal: outside}
+    - {id: research, of: diagram, label: De-identified copy in the research archive, reveal: outside}
+    edges:
+    - {from: archive, to: model, label: full image stays}
+    - {from: archive, to: strip, label: sample only}
+    - {from: strip, to: check}
+    - {from: check, to: research}
+
+- id: outputs
+  form: network
+  title: What the image model produces
+  caption: Two outputs from one network, and what turns them into a flag
+  reveal:
+  - {id: input, role: setup, label: the prepared scan}
+  - {id: outputs, role: answer, label: findings and a region}
+  - {id: flags, role: answer, label: scores made comparable and cut}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: image, label: Prepared scan, kind: state}
+    - {id: model, of: diagram, label: Fine-tuned image network, reveal: outputs}
+    - {id: findings, label: Score for each finding type, kind: step, reveal: outputs}
+    - {id: region, label: Heatmap of where, kind: step, reveal: outputs}
+    - {id: calib, label: Calibration for each scanner make, kind: step, reveal: flags}
+    - {id: rules, of: diagram, label: Cut for each finding type sets the flag, reveal: flags}
+    edges:
+    - {from: image, to: model}
+    - {from: model, to: findings}
+    - {from: model, to: region}
+    - {from: findings, to: calib}
+    - {from: calib, to: rules}
+    - {from: region, to: rules}
+
+- id: cuts
+  form: row
+  title: Four scans and two cuts for an urgent finding
+  caption: Scores for the urgent finding, read against two cuts
+  reveal:
+  - {id: scans, role: example, label: four scans and what is really there}
+  - {id: verdicts, role: answer, label: what each cut does}
+  row:
+    strips:
+    - label: Score
+      cells:
+      - {text: '{{given.scores[0]}}'}
+      - {text: '{{given.scores[1]}}'}
+      - {text: '{{given.scores[2]}}'}
+      - {text: '{{given.scores[3]}}'}
+    - label: What is really there
+      cells:
+      - {text: finding}
+      - {text: finding}
+      - {text: nothing}
+      - {text: nothing}
+    - label: 'Cut at {{given.strict_cut}}'
+      reveal: verdicts
+      cells:
+      - {text: flagged, tone: good}
+      - {text: missed, tone: bad}
+      - {text: not flagged}
+      - {text: not flagged}
+    - label: 'Cut at {{given.floor_cut}}'
+      reveal: verdicts
+      cells:
+      - {text: flagged, tone: good}
+      - {text: flagged, tone: good}
+      - {text: false flag, tone: accent}
+      - {text: not flagged}
+      then: A miss delays or loses a finding; a false flag costs reader time and trust
+
+- id: bias
+  form: row
+  title: Which scans get a later result?
+  caption: Four scans, what the old process saw, and who was followed up
+  reveal:
+  - {id: old, role: example, label: the old process and its follow-up}
+  - {id: view, role: answer, label: what the later results can show}
+  row:
+    strips:
+    - label: Looked to the old process
+      cells:
+      - {text: suspicious, tone: accent}
+      - {text: suspicious, tone: accent}
+      - {text: normal}
+      - {text: normal}
+    - label: Got a later result
+      cells:
+      - {text: 'yes', tone: good}
+      - {text: 'yes', tone: good}
+      - {text: 'no', tone: muted}
+      - {text: 'no', tone: muted}
+    - label: What the results tell us
+      reveal: view
+      cells:
+      - {text: known}
+      - {text: known}
+      - {text: unknown, tone: bad}
+      - {text: unknown, tone: bad}
+    - label: A random slice read by the panel
+      reveal: view
+      cells:
+      - {text: known}
+      - {text: known}
+      - {text: known, tone: good}
+      - {text: known, tone: good}
+      then: Each pick keeps its logged chance and is used as a weight
+
+- id: study
+  form: network
+  title: Proving it on hospitals it has not seen
+  caption: Stages before patients depend on the tool
+  reveal:
+  - {id: offline, role: setup, label: the offline gate}
+  - {id: silent, role: answer, label: a silent run}
+  - {id: reader, role: answer, label: a reader study}
+  - {id: rollout, role: answer, label: staged rollout}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: gate, label: A model that passes offline tests, kind: state}
+    - {id: quiet, label: 'Silent run: {{study_scans}} at {{study_sites}}, about {{study_days}}', kind: step, reveal: silent}
+    - {id: crossover, label: 'Reader study: panel reads {{study_panel_scans}}, {{study_panel_hours}}', kind: step, reveal: reader}
+    - {id: stage, label: Rollout hospital by hospital, kind: end, tone: good, reveal: rollout}
+    edges:
+    - {from: gate, to: quiet, label: 'flags logged, not shown'}
+    - {from: quiet, to: crossover, label: each reader with and without}
+    - {from: crossover, to: stage}

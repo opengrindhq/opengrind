@@ -1,0 +1,3 @@
+Design a service that predicts the next edit a developer is likely to make in their code editor and offers it as a one-key accept. As someone types or moves through a file, the system watches recent changes and suggests the next change, which may sit far from the cursor. Millions of developers use it all day, so the suggestion must feel instant.
+
+Cover how editor activity is captured and turned into context, how a prediction is generated and returned within a tight response budget, how the service handles many concurrent sessions and stale or cancelled requests, and how you would measure whether suggestions are accepted and useful.

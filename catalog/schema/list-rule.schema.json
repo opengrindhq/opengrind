@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "opengrind/list-rule.schema.json",
+  "title": "catalog/list-rules/<id>.yaml",
+  "description": "One list, or a template for many, computed weekly by the Publisher (jobs/publish/lists.py). Most files say what a list is about, how long it is and how it is shaped, and the evidence decides which questions are in it. A file with `groups` or `questions` is a fixed list instead: its questions are written here. jobs/verify/formats.py checks that ids and words exist.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "kind"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9{}]+(-[a-z0-9{}]+)*$", "description": "The lasting name. A template's id holds {company}, {key} or {track}, whichever its `each` fills in."},
+    "name": {"type": "string", "minLength": 2, "maxLength": 60, "description": "A template's name holds {company}, {label} or {track}."},
+    "kind": {"enum": ["path", "company", "loop-plan", "category"], "description": "list.kind in formats/catalog.sql."},
+    "description": {"type": "string", "minLength": 10, "maxLength": 240, "description": "The line under the list's name. Left out when it would only repeat the name."},
+    "each": {"enum": ["company", "loop", "track"], "description": "Make one list for every company with `when.questions` known questions, for every Loop page, or for every track of the scope's category (less `except`, and with `when.questions` questions if it says)."},
+    "when": {"type": "object", "additionalProperties": false, "properties": {"questions": {"type": "integer", "minimum": 1}}, "description": "For `each: company`: at least this many known questions (a report or a company list naming them). For `each: track`: at least this many questions in the track."},
+    "except": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "For `each: track`: tracks that don't get a list."},
+    "scope": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "company": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Only questions this company is known to ask."},
+        "category": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "track": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+      }
+    },
+    "window": {"enum": ["30d", "90d", "6mo", "12mo", "all"], "default": "all", "description": "Only sightings this recent count, and only a company tag at least this fresh. 'all' counts every one."},
+    "size": {"oneOf": [{"type": "integer", "minimum": 5, "maximum": 1000}, {"const": "all"}], "description": "How many questions. A list whose scope has fewer is as long as the scope: nothing fills a gap."},
+    "core": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.6, "description": "The share of the list that is Core; the rest is Stretch. 1 means all Core."},
+    "cover": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.85, "description": "Each pick in a topic that already has picks counts this much less than the one before. 1 is plain ranking."},
+    "order": {"enum": ["rank", "path", "easiest"], "default": "rank", "description": "rank: the order picked. path: the taxonomy's order of tracks and topics, easier first. easiest: one run from the easiest question to the hardest, in the study order of catalog/study-order/ inside a level; it has no groups."},
+    "group": {"enum": ["none", "category", "track", "topic", "topic-only"], "default": "none", "description": "Group the list. topic means track, then topic inside it: two levels, no more. topic-only is the topics alone, for a list of one track."},
+    "tree": {
+      "type": "array", "minItems": 1,
+      "description": "The list's own groups, in order, in place of the taxonomy's. Every topic the list's scope holds has one place here.",
+      "items": {"type": "object", "additionalProperties": false, "required": ["name", "topics"], "properties": {"name": {"$ref": "#/$defs/group_name"}, "topics": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"}}}}
+    },
+    "groups": {
+      "type": "array", "minItems": 1,
+      "description": "A fixed list's questions, in order, under one or two levels of groups. Every question is Core.",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name"],
+        "properties": {
+          "name": {"$ref": "#/$defs/group_name"},
+          "questions": {"$ref": "#/$defs/questions"},
+          "groups": {
+            "type": "array", "minItems": 1,
+            "items": {"type": "object", "additionalProperties": false, "required": ["name", "questions"], "properties": {"name": {"$ref": "#/$defs/group_name"}, "questions": {"$ref": "#/$defs/questions"}}}
+          }
+        },
+        "oneOf": [{"required": ["questions"], "not": {"required": ["groups"]}}, {"required": ["groups"], "not": {"required": ["questions"]}}]
+      }
+    },
+    "questions": {"$ref": "#/$defs/questions", "description": "A fixed list with no groups: one run, easiest first, in the study order inside a level, whatever order the file has them in. Every question is Core."},
+    "mix": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}, "description": "Category shares of the size. A loop-plan takes its mix from its Loop page instead."}
+  },
+  "oneOf": [
+    {"required": ["size"], "not": {"anyOf": [{"required": ["groups"]}, {"required": ["questions"]}]}},
+    {"required": ["groups", "scope"], "not": {"$ref": "#/$defs/computed_or_questions"}},
+    {"required": ["questions", "scope"], "not": {"$ref": "#/$defs/computed_or_groups"}}
+  ],
+  "allOf": [
+    {"if": {"required": ["each"]}, "then": {}, "else": {"properties": {"id": {"pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}}}},
+    {"if": {"required": ["order"], "properties": {"order": {"const": "easiest"}}}, "then": {"properties": {"group": {"const": "none"}}, "not": {"required": ["tree"]}}}
+  ],
+  "$defs": {
+    "group_name": {"type": "string", "minLength": 2, "maxLength": 40},
+    "computed": {"anyOf": [{"required": ["size"]}, {"required": ["each"]}, {"required": ["window"]}, {"required": ["core"]}, {"required": ["cover"]}, {"required": ["order"]}, {"required": ["group"]}, {"required": ["mix"]}, {"required": ["when"]}, {"required": ["tree"]}]},
+    "computed_or_questions": {"anyOf": [{"$ref": "#/$defs/computed"}, {"required": ["questions"]}]},
+    "computed_or_groups": {"anyOf": [{"$ref": "#/$defs/computed"}, {"required": ["groups"]}]},
+    "questions": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}}}}
+  }
+}

@@ -1,0 +1,234 @@
+schema: 1
+scale:
+  - 'About {{daily_games}} finish a day, which is {{games_s}} starting on average and {{peak_games_s}} at peak.'
+  - 'A game lasts about {{avg_game_s}} of wall time, so {{live_avg}} are in play on average and {{peak_live}} at peak, with {{connections}} open at peak.'
+  - 'Moves arrive at {{peak_moves_s}} at peak, spread over {{game_servers}} sized at {{target_util}} with a spare, so each runs {{live_per_server}} at peak.'
+  - 'There are {{gateways}} with a spare. If one fails, its players return at {{reconnect_rate}} over {{reconnect_window_s}}.'
+  - 'Searches arrive at {{search_rate}}. With an average wait of {{avg_wait_s}} the pool is {{match_pool}}, small enough for one matcher for each time control.'
+  - 'A popular game with {{watchers_featured}} on it takes {{fanout_s}} to send.'
+  - 'Ratings change at {{rating_writes_s}}. Finished games add {{bytes_year}} a year and {{bytes_kept}} over the years kept.'
+clarifications:
+  - question: How many games are played, and how long does one last?
+    answer: 'About {{daily_games}} finish on an ordinary day. A game takes about {{avg_game_s}} of wall time, with about {{moves_per_game}} played by both sides together.'
+  - question: Which time controls do we support?
+    answer: 'One timed format for the design: a starting time of {{base_s}} for each side, plus a small bonus after each move. Other formats only change the numbers.'
+  - question: Who decides the clock and the result?
+    answer: The service. Never a client.
+  - question: What happens when a player disconnects?
+    answer: Their clock keeps running. They get a short time to come back, and then they lose by abandonment.
+  - question: How do we match players?
+    answer: By rating and time control. A search starts with a tight rating window and widens the longer it waits.
+  - question: Can people watch games?
+    answer: 'Yes, read only. A featured game can have {{watchers_featured}} watching.'
+  - question: What is stored, and for how long?
+    answer: 'Finished games are kept for {{retention_years}} for review. A rating changes once per game.'
+  - question: Do players on slow connections need special handling?
+    answer: 'Yes. A round trip can reach {{rtt_ms}}, and such a player should not lose or gain time unfairly.'
+    figures: [lag:case]
+  - question: Can the same request reach a game more than once?
+    answer: Yes. Apps retry when a reply is lost, and a player may have two tabs open.
+    figures: [dupes:arrive]
+  - question: What if a server restarts during a game?
+    answer: The game must carry on with the clocks still right and no accepted move lost.
+    figures: [deadline:case]
+  - question: What is left out?
+    answer: Cheat detection, chat, tournaments, puzzles, accounts and billing, and engines that analyse games. The rules of chess come from a library.
+approaches:
+  - id: one-box
+    name: Any server, one database
+    idea: Any server takes a move, reads the game from a database, checks it and writes it back, and a client reports its own clock.
+    keyInsight: It works for a quiet game. Two requests for one turn can both pass the check, and a client clock cannot be trusted.
+    commonMistakes:
+      - Trusting the clients to report their clocks or the result
+  - id: shared-state
+    name: Game state in a shared cache
+    idea: Servers are stateless and keep each game in a shared cache, taking a lock on a game for each move.
+    keyInsight: A lock can expire under a slow holder and a cache can lose data, so order still is not decided in one place.
+    commonMistakes:
+      - Letting two servers accept moves for one game
+  - id: owner-log
+    name: One owner for each game, a numbered log, results written once
+    idea: Each live game has one server that checks moves, runs the clock and decides the result. Each move is appended to a log under its place in the game, and a result is queued and written once with the game id as a rule the store enforces.
+    keyInsight: Each promise has one place that keeps it. One owner decides order, the log refuses anything but the next move, the clock is a stored time, and the result store refuses a repeat.
+    strong: true
+    commonMistakes:
+      - Writing a result and two ratings as separate steps
+      - Sending watchers from the game server
+wrongApproaches:
+  - id: two-writers
+    idea: Let any server handle any move and use a lock in a cache to keep order.
+    whyWrong: A lock can expire while its holder is slow, and then two servers both accept a move for one turn.
+    counterexample: A server stalls after taking the lock, the lock expires, a second server takes it, and the first one wakes and writes.
+    probe: A server stalls just after it takes the lock. What happens when the lock runs out and it wakes up?
+    figures: [takeover]
+  - id: retry-plays-twice
+    idea: Accept every move that arrives, with no way to tell a repeat from a new move.
+    whyWrong: A lost reply makes the app send the move again, and it is applied as a second move.
+    counterexample: A move is accepted and the reply is lost, and the app sends the same move again.
+    probe: The reply to a move is lost and the app sends it again. How does your server know it has seen it?
+    figures: [retry, dupes:arrive]
+  - id: whole-trip
+    idea: Charge the player the full time between sending a move and receiving the next.
+    whyWrong: A player on a poor line pays for delay they cannot control, move after move.
+    counterexample: A player at a round trip of {{rtt_ms}} makes {{moves_per_player}} and loses {{lag_full_s}} for it.
+    probe: A player is on a slow line. What does your clock charge them, and what could a cheat do with the same rule?
+    figures: [lag]
+  - id: memory-clock
+    idea: Keep each clock as a running counter in the game server's memory.
+    whyWrong: A restart loses the counter, so the clock freezes or resets.
+    counterexample: The server restarts in the middle of a game.
+    probe: The server restarts mid game. What does each clock show afterwards, and where did that come from?
+    figures: [deadline]
+  - id: pause-on-drop
+    idea: Stop the clock when a player disconnects.
+    whyWrong: Anyone losing a game could pull the cable to pause it for as long as they like.
+    counterexample: A player who is about to lose drops their connection and never comes back.
+    probe: A player who is losing drops their connection. What does your clock do, and how does the game end?
+    figures: [away]
+  - id: split-writes
+    idea: Write the result, then each rating, then the archive copy, as separate calls with retries.
+    whyWrong: A crash applies some of them, and a retry can apply a rating change twice.
+    counterexample: The writer dies after the first rating and the entry is delivered again.
+    probe: The same result arrives twice at your writer. What does each rating end up as?
+    figures: [result-twice]
+  - id: server-fans-out
+    idea: The game server sends each move to every watcher.
+    whyWrong: A popular game crowds out its own players, and one machine cannot hold that many connections.
+    counterexample: A featured game has {{watchers_featured}} watching.
+    probe: A game has {{watchers_featured}}. What happens to the two players' moves?
+    figures: [watch:one]
+hints:
+  - level: 1
+    text: Which of your numbers says what is hard here, volume or something else?
+    when: They are sharding things before doing the sums.
+  - level: 2
+    text: Two requests for the same turn reach two servers at once. Who decides which one counts?
+    when: Any server can take any move.
+  - level: 3
+    text: A reply is lost and the app sends the move again. How does the server know it is a repeat?
+    when: They have no answer for retries.
+  - level: 4
+    text: Whose clock can you believe, and what happens to it when a server restarts?
+    when: They keep the clocks on the clients or as a counter in memory.
+  - level: 5
+    text: A result is delivered twice. What in your store stops the second one changing anything?
+    when: They write the result and ratings in several unchecked steps.
+deepDives:
+  - question: Two tabs send moves for the same turn, or a reply is lost and the app sends again. How do you keep every move applied once and in order, even if a server dies?
+    goodAnswer: Compares a lock held by any server, state in a shared cache, and one owner for each game. Chooses one owner, with every move carrying its move number, the place in the game counted from one. The owner checks turn, legality and clock in memory, then appends to the game's log, which accepts the append only if the number is the next one. A repeat returns the earlier answer, a different move for a taken place is refused, and a move sent too early is refused for the gap. If the owner dies, the directory names a new server which claims the game with a higher owner epoch and replays the log, about {{replay_moves}} for each server, in seconds. Ownership is a lease, and the log refuses appends from a lower epoch, so a stalled old server cannot write.
+    push: A server stalls for a while, another takes over, and then the first one wakes and tries to write a move. Who wins, and how do you know?
+    figures: [retry, dupes, takeover]
+  - question: A player on a poor line must not lose time, nor gain it, and a restart must not freeze a clock. How do the clocks work, and what happens when a player disconnects?
+    goodAnswer: Rejects client clocks, which can be faked, and charging the whole round trip, which punishes the line. Runs the clock on the server only, forgiving measured lag up to a lag credit of {{lag_credit_ms}} for each move, so a player at {{rtt_ms}} loses {{lag_charged_s}} and a cheat gains at most {{lag_gain_s}} against {{base_s}}. Stores a deadline clock in each move's row, with the time the mover has left, fixed while their clock is stopped, and the moment the side to move runs out, so a restart reads both back. The new owner adds back the time the game had no owner, and game servers keep their clocks synchronised. A disconnected player's clock keeps running, with a grace period of {{abandon_s}} to return, then the game is lost by abandonment. A flag fall racing a move is decided by whichever is appended first.
+    push: The server holding a game restarts one second after a player's move. What do both clocks show when it is back, and where did the numbers come from?
+    figures: [lag, clock, deadline, away]
+  - question: The game ends and the server dies right after the final move. How does the result get recorded once and the ratings change once?
+    goodAnswer: Rejects writing everything inline and writing each part with retries. Writes the result into the log in the same append as the final move, so the log is the outbox, then puts an entry with the game id on a result queue. The result writer puts the game in the archive under its id, then inserts a row whose game id is a unique key and updates both ratings in the same transaction, so a repeat rewrites the archive copy, finds the row and stops. If the owner dies after the append, the new owner finds the result on replay and queues it again without checking, and the writer refuses the repeat. Ratings lag by seconds. Rows are locked in player order so two games of one player cannot lose an update. An abandonment racing a last move is settled by the log order.
+    push: Two games of the same player finish in the same second, handled by two writer instances. What stops a rating update being lost or applied twice?
+    figures: [result-twice]
+  - question: One game has hundreds of thousands of watchers. How do you serve them without hurting the players?
+    goodAnswer: Sees that {{fanout_s}} and {{watchers_featured}} connections are too much for the game server or one machine. The game server sends one copy of each move to a relay, which passes it to copies that each serve a share of the watchers, kept apart from the log and the players' path. Watchers are read only and may be a moment behind. Sizes the copies at {{relay_copies}}. A copy that dies has its watchers reconnect to the others with a random delay and catch up from the moves every copy keeps in memory, so the log is never read once per watcher. A slow watcher gets the current position instead of a backlog.
+    push: A relay copy dies just as a move is played, and all its watchers reconnect in the same second. What do they see, and what does each reconnect read?
+    figures: [watch]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: A game server whose games pause, a gateway whose players all return together, the move log's append time, the result queue, and the relay for a huge game. For each, says how they would see it and what they would do.
+  - question: How would you add a second time control?
+    goodAnswer: Add a matcher for it and change the clock numbers. The owner, the log and the result path stay the same.
+  - question: How would you add tournaments?
+    goodAnswer: A scheduler creates games between chosen players through the same matchmaker path, and a separate service collects results from the result queue. Games run exactly as before.
+  - question: How do you keep games near their players?
+    goodAnswer: Run game servers in several regions and place a game near its players, choosing a region for the pair when matched. Moves between regions cost more, so the matcher prefers close pairs.
+  - question: How would you find cheaters?
+    goodAnswer: Analyse the stored games offline and flag accounts for review. It reads the archive and never touches live play.
+rubric:
+  - dimension: requirements
+    strong: Asks about scale, time controls, who decides the clock and result, what a disconnect means, matching and watchers. States what is left out.
+    weak: Starts drawing, or asks and never uses the answers.
+  - dimension: estimation
+    strong: Works out games, moves and connections, sizes servers with headroom and a spare, and sees that volume is modest and order, clocks and results are the hard parts.
+    weak: Skips the numbers, or shards matching before doing them.
+  - dimension: architecture
+    strong: Gateway for sockets, one owner for each live game, a log, a directory, a result path with a queue and a writer, and a relay. Walks a move through every part.
+    weak: Any server handles any move, or the clients decide.
+  - dimension: deepDive
+    strong: Numbers each move and appends only the next one, keeps the clock on the server as a stored time, forgives capped lag, and writes the result once with a rule the store enforces. Says what happens when each part fails.
+    weak: Names locks, queues and caches with no mechanism, and stays at the surface when pushed on a retry or a restart.
+  - dimension: tradeoffs
+    strong: States what each choice cost, such as a pause on replay, a small gain for a cheat, and ratings that lag. Names what breaks first.
+    weak: Presents choices as simply right.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - move number
+  - owner epoch
+  - outbox
+  - unique key
+  - lag credit
+  - lease
+  - deadline clock
+  - grace period
+safeWords:
+  - {for: move number, say: where a move sits in the game}
+  - {for: owner epoch, say: a number that grows when a game changes hands}
+  - {for: outbox, say: a way to hand work on after the data is safe}
+  - {for: unique key, say: a rule the store enforces}
+  - {for: lag credit, say: how much delay the server forgives}
+  - {for: lease, say: ownership that runs out}
+  - {for: deadline clock, say: a clock that is a time and not a count}
+  - {for: grace period, say: the time a dropped player has to come back}
+interviewerNotes: >-
+  Most candidates draw a load balancer, a game service and a database, and spend the time on matching. The numbers say that is the easy part. Ask for them early, and see whether the candidate notices that volume is modest. The round is about three moments: a move that is sent twice or by two tabs, a clock that must be fair on a poor line and survive a restart, and a result that must be written once. Push on each until there is a mechanism and not a word. Leave a few minutes for watchers and for what breaks first. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A live game is a short sequence of moves that must happen in one order, so one server owns it and decides everything about it. Each move says where it sits in the game, so a repeat can be told from a new move. The clock is a time that is written down, so a restart cannot change it, and the server alone forgives a little lag. A result is decided once, written with the last move, and recorded by a writer that refuses a second copy. Watchers are served from copies, away from the players.
+  prerequisites:
+    - What a socket is, and why a reply can be lost
+    - What an append-only log is
+    - What a queue that delivers at least once means
+    - What a database transaction guarantees
+  analogies:
+    - A referee's scorecard. One person writes each move in order, and a move written twice is crossed out.
+    - A parcel locker with one key holder. Only the holder can open it, and when the holder changes the old key stops working.
+  lesson:
+    - ask: One player plays a move. What does each part do with it, and when is the player told it counted?
+      goal: Follows the move part by part, says the game server alone decides turn, legality and clock, and that it answers only after the log has saved the move, so an accepted move survives a crash.
+      figures: [diagram:start]
+    - ask: What does the log keep for each game, and what is kept somewhere else?
+      goal: Says each game has a row naming its players and the server that runs it, and every accepted move is added in order and never changed, while ratings and results live in their own store.
+      figures: [diagram:data]
+    - ask: How many games, moves and connections does it carry at peak, and what does that say is hard?
+      goal: Works out the rates and counts, splits the log by game, and says the volume is modest, so order, clocks and results are the hard parts.
+      figures: [diagram:start, load-rates, load-counts]
+    - ask: Two players of similar rating are waiting. How do they end up in a game on a server?
+      goal: Pairs by a rating window that widens, records which server runs the game in the directory, and says the matchmaker never touches the game itself.
+      figures: [diagram:matching, find]
+    - ask: A reply to a move is lost and the app sends it again. How does the server tell a repeat from a new move?
+      goal: Gives each move its place in the game and lets the log take only the next place, so a repeat gets the earlier answer, a second tab is refused and a move sent too early is refused for the gap.
+      figures: [diagram:order, retry, dupes, play]
+    - ask: The server that runs a game stops answering. What happens, and what if it wakes up later?
+      goal: Hands the game to a new server that replays the log, and stops the old one writing, because a hand-over raises a number on the game's row only from the value read and every write checks it with the place.
+      figures: [diagram:handover, takeover, schema:epoch]
+    - ask: A player is on a poor line. Whose clock counts, and what is charged?
+      goal: Runs clocks on the server only, forgives lag up to a cap, and works out what a bad line loses and a cheat gains.
+      figures: [diagram:clocks, lag, clock]
+    - ask: A server restarts, or a player's line drops. What happens to the clocks and the game?
+      goal: Keeps each clock as a time written with the move, so a new server reads it back right, keeps the clock running while a player is away, and ends the game if they do not return in time.
+      figures: [diagram:clocks, deadline, away, reconnect, schema:clock]
+    - ask: The game ends. How is the result recorded once and the ratings changed once?
+      goal: Writes the result with the last move, queues it, and has the writer refuse a second copy while changing both ratings in one transaction, so a repeat changes nothing and the two never disagree.
+      figures: [diagram:results, finish, result-twice, schema:results]
+    - ask: One game has hundreds of thousands of watchers. How do you serve them?
+      goal: Sends one copy to a relay tier with copies, away from the players and the log, and says what happens to a copy's watchers when it dies.
+      figures: [diagram:spectators, watch]
+    - ask: What breaks first as load grows, and what happens when a gateway fails?
+      goal: Names a game server loss, a gateway loss, the log, the result queue and the relay, with a signal for each, and says a failed gateway's players come back spread out by a random wait to a game that never moved.
+      figures: [diagram:start, reconnect, takeover]
+  practiceVariants:
+    - change: Add a second time control with a different bonus.
+      teaches: Which parts stay the same and which numbers change.
+    - change: Players are spread over several regions.
+      teaches: Where a game should live and what a move costs across regions.
+    - change: Add tournaments with a shared schedule.
+      teaches: How scheduling sits on top of the same game and result path.

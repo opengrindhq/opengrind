@@ -1,0 +1,235 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Answer on or off for a flag and a caller by applying the flag's rules in order, with rollouts that give the same caller the same answer every time.
+
+scenario:
+  opener: Design a feature flag library.
+  brief: >-
+    An application embeds a small library and asks it, at runtime, whether a feature is on for the caller in front of it.
+    Each flag has a default. It may also have rules, tried in the order they were added: turn the flag on or off for one
+    user, for one tenant, for a share of users, or for requests that carry a certain detail. The first rule that fits decides,
+    and if none fits the default does. A flag nobody has defined is off. Build the classes behind the FeatureFlags class
+    described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: FeatureFlags
+  constructor: []
+  methods:
+    - name: define_flag
+      params:
+        - {name: flag, type: string}
+        - {name: default_on, type: bool}
+      returns: bool
+      stage: flags
+      about: Creates a flag with its default. False if the name is empty or already defined, and nothing changes.
+    - name: is_on
+      params:
+        - {name: flag, type: string}
+        - {name: user, type: string}
+        - {name: tenant, type: string}
+      returns: bool
+      stage: flags
+      about: Whether the flag is on for this user and tenant. A flag that is not defined is off.
+    - name: add_user_rule
+      params:
+        - {name: flag, type: string}
+        - {name: user, type: string}
+        - {name: value, type: bool}
+      returns: bool
+      stage: rules
+      about: Adds a rule at the end of the flag's rules that gives this one user the value. False if nothing was added.
+    - name: add_tenant_rule
+      params:
+        - {name: flag, type: string}
+        - {name: tenant, type: string}
+        - {name: value, type: bool}
+      returns: bool
+      stage: rules
+      about: Adds a rule at the end of the flag's rules that gives every user of this tenant the value. False if nothing was added.
+    - name: clear_rules
+      params:
+        - {name: flag, type: string}
+      returns: bool
+      stage: rules
+      about: Removes every rule of the flag and keeps its default. False if the flag is not defined.
+    - name: add_percent_rule
+      params:
+        - {name: flag, type: string}
+        - {name: percent, type: int}
+        - {name: value, type: bool}
+      returns: bool
+      stage: rollout
+      about: Adds a rule that gives the value to this share of users. Which users is fixed by their bucket. False if nothing was added.
+    - name: add_attr_rule
+      params:
+        - {name: flag, type: string}
+        - {name: key, type: string}
+        - {name: attr_value, type: string}
+        - {name: value, type: bool}
+      returns: bool
+      stage: attributes
+      about: Adds a rule that gives the value to requests carrying this detail. False if nothing was added.
+    - name: is_on_with
+      params:
+        - {name: flag, type: string}
+        - {name: user, type: string}
+        - {name: tenant, type: string}
+        - {name: attrs, type: "list<string>"}
+      returns: bool
+      stage: attributes
+      about: Like is_on, for a request that also carries details written as key=value.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: flags
+    stage: flags
+    text: >-
+      A flag has a name and a default, on or off. A name is any non-empty text, and case matters, so Dark and dark are two
+      flags. define_flag creates the flag and returns true. An empty name, or a name already defined, returns false and
+      changes nothing, so the first default stays.
+    ask: What is a flag, and what if a name is defined twice?
+    answer: A name and a default, on or off. The name can be any non-empty text and case matters. Defining a name twice is refused, and the first default stays.
+  - id: unknown
+    stage: flags
+    text: >-
+      is_on for a flag that was never defined returns false. A defined flag with no rules returns its default.
+    ask: What does the caller get for a flag nobody has defined?
+    answer: Off. A flag we don't know about is never turned on by accident.
+    volunteer: true
+  - id: context
+    stage: flags
+    text: >-
+      Every question names a user and a tenant as plain text. Either may be the empty string, which means not known.
+      Nothing throws: every call returns the value its description names for a request it cannot carry out.
+    ask: What do we know about the caller, and what if we don't know it?
+    answer: A user and a tenant, as text. Either can be empty when it isn't known. Nothing throws.
+    volunteer: true
+  - id: order
+    stage: rules
+    text: >-
+      A flag keeps its rules in the order they were added. is_on tries them from the first. The first rule that matches
+      decides the answer, and the rules after it are not looked at. If no rule matches, the default decides. A rule has a
+      value, on or off, and may turn a flag off as well as on.
+    ask: In what order are the rules applied, and what if two of them match?
+    answer: In the order they were added. The first match decides and the rest are ignored. With no match, the default.
+  - id: user-tenant-rules
+    stage: rules
+    text: >-
+      add_user_rule matches a request whose user is exactly the given user. add_tenant_rule matches a request whose tenant is
+      exactly the given tenant. Both return true when the rule was added. They return false, and add nothing, if the flag is
+      not defined or the user or tenant given is the empty string.
+    ask: How are users and tenants matched, and what can't be added?
+    answer: Exact text, with case. A rule for an empty user or tenant, or on a flag that isn't defined, is refused.
+  - id: clear
+    stage: rules
+    text: >-
+      clear_rules removes every rule of a defined flag and returns true, even if it had none. The default stays. For a flag
+      that is not defined it returns false.
+    ask: Can the rules of a flag be reset?
+    answer: Yes. Clearing leaves the default and returns true for any flag that exists.
+  - id: bucket
+    stage: rollout
+    text: >-
+      A user has a bucket from 0 to 99 for each flag. Take the text flag + '/' + user, such as checkout/ann. Start with h = 0.
+      For each character in order, set h = (h * 131 + the character's code) mod 1000000007, using the code of the UTF-16 unit.
+      The bucket is h mod 100. It depends on the flag name and the user, and on nothing else: not the tenant, not the order of
+      the rules, not the time, and not how many times it is asked.
+    ask: How do we decide which users fall inside a percentage, and does it stay the same?
+    answer: Each user gets a fixed bucket from 0 to 99 worked out from the flag name and the user by the hash given here. The same user always gets the same bucket for a flag.
+  - id: percent-rule
+    stage: rollout
+    text: >-
+      add_percent_rule takes a percent from 0 to 100 and a value. A user is inside when the user's bucket is below the percent.
+      So 0 matches nobody, 100 matches every user, and a user inside 30 percent is still inside at 60. A request with an empty
+      user is never inside, whatever the percent. A percent below 0 or above 100, or a flag that is not defined, returns false and
+      adds nothing. The rule sits in the order like any other.
+    ask: What do 0 and 100 percent mean, what about an unknown user, and what is refused?
+    answer: 0 is nobody and 100 is every user who is known. An empty user is never inside. A percent out of range is refused. Raising the percent only adds users.
+  - id: apart
+    stage: rollout
+    text: >-
+      Because the flag name is part of the hashed text, two flags at the same percent do not pick the same users.
+    ask: If two flags roll out to half the users, is it the same half?
+    answer: No. Each flag hashes its own name together with the user, so the groups differ.
+  - id: attributes
+    stage: attributes
+    text: >-
+      is_on_with carries a list of details, each written as key=value. Each is split at its first equals sign, so q=a=b is the
+      key q with the value a=b. An entry with no equals sign, or with an empty key, is ignored. When a key appears more than
+      once, the last one counts. is_on is the same as is_on_with with no details, so a rule on a detail never matches there.
+    ask: How are the details of a request given, and what if they are odd?
+    answer: As key=value text, split at the first equals sign. Entries without a key are ignored and the last of a repeated key wins. is_on carries none.
+  - id: attr-rule
+    stage: attributes
+    text: >-
+      add_attr_rule matches a request whose detail with this key has exactly this value, with case. It sits in the same order as
+      the other rules. It returns false, and adds nothing, if the flag is not defined or the key or the value given is empty.
+    ask: How is a rule on a request detail matched, and where does it go in the order?
+    answer: Exact key and exact value, in the same list and the same order as every other rule. An empty key or value is refused.
+
+stages:
+  - id: flags
+    title: Flags and defaults
+    goal: A flag has a default, and a flag nobody defined is off.
+    minutes: {machine-coding: 22, implementation: 12}
+  - id: rules
+    title: Rules in order
+    goal: A flag's rules are tried in order for a user and a tenant, and the first match decides.
+    minutes: {machine-coding: 26, implementation: 14}
+  - id: rollout
+    title: Percentage rollouts
+    goal: A share of users gets a value, and the same user always lands on the same side.
+    minutes: {machine-coding: 36, implementation: 20}
+  - id: attributes
+    title: Request details
+    goal: A rule can look at a detail of the request, such as a plan.
+    minutes: {machine-coding: 26, implementation: 14}
+
+twists:
+  - id: attributes
+    say: Some flags should depend on a detail of the request, like the customer's plan. What changes?
+    listenFor:
+      - A rule is a condition plus a value, so a new kind of condition is a new class and the evaluator does not change.
+      - The request's details join the context the conditions read.
+    stage: attributes
+  - id: kill-switch
+    say: Support needs to turn one flag off everywhere at once, whatever its rules say. Where does that go?
+    listenFor:
+      - A switch checked first on the flag, before any rule, not a new rule at the head of the list.
+      - Turning it back on restores the rules as they were, so nothing is deleted.
+  - id: live-reload
+    say: New configuration arrives while requests are being answered. How do you pick it up safely?
+    listenFor:
+      - Build the new set of flags off to the side and swap it in as one step.
+      - Each request reads one snapshot from start to end, so it never sees half of an update.
+  - id: tenant-rollout
+    say: A rollout should move whole tenants at once, so every user of a tenant gets the same answer. What changes?
+    listenFor:
+      - Only what is hashed changes, so the choice of bucket key becomes its own part.
+      - Rules, order and the evaluator stay as they are.
+  - id: string-values
+    say: A flag should be able to return a name, like a layout, and not only on or off. How would you add it?
+    listenFor:
+      - The value of a flag and of a rule becomes a type of its own instead of a boolean.
+      - An unknown flag needs a stated safe value for each flag's type.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns nothing into the answer each method returns. A store owns the flags by
+    name. Each flag owns its default and an ordered list of rules, and answering is one walk down that list that stops at the
+    first rule that fits. A rule is a condition plus a value, and a condition is a small part with one question to answer about
+    the request, so a new kind of rule is a new condition and the walk never changes. A rollout hashes the flag name and the
+    user into a fixed bucket, so a user stays on the same side every time.
+
+hints:
+  - level: 1
+    text: What should is_on answer when it knows nothing about the flag, and why is that the safe answer?
+    when: stuck on where to start
+  - level: 2
+    text: Keep what is known about one flag, its default and later its rules, in one object, apart from whatever looks flags up by name.
+    when: the lookup and the answering are mixed together
+  - level: 3
+    text: Think of answering as a walk down a list that stops at the first thing that decides, with the default waiting at the end. It works with an empty list too.
+    when: the answer has many branches

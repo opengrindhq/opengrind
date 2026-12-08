@@ -1,0 +1,299 @@
+<section step="1">
+<p>A price is a number a person is asked to pay, so this is not a question with a model in the middle and nothing around it. The model predicts how buyers react to a price. A separate step chooses the price, and a layer of checks stops a bad one before a buyer sees it. We take rides as the case: a rider asks for a quote for a pickup and a destination, and sees one price. Rooms and seats follow the same design, with free rooms or seats in place of free drivers.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What should go up if this works, and what must not get worse?</p><p><b>Interviewer:</b> Net revenue per request: fares from completed trips, after refunds. Riders must not leave, trips must still be served, and pickups must not get slow.</p></div>
+<div class="talk"><p><b>You:</b> Is a quote a promise?</p><p><b>Interviewer:</b> Yes. The price shown is the price charged, to the cent, for a short validity.</p></div>
+<div class="talk"><p><b>You:</b> Who owns the rules around the price?</p><p><b>Interviewer:</b> A pricing team owns a base fare table, a cap, a floor and the fairness rules. No price may rise because of who the rider is.</p></div>
+<div class="talk"><p><b>You:</b> What runs today?</p><p><b>Interviewer:</b> The base fare times a multiplier taken from the zone's ratio of demand to free drivers. Assume nothing better exists.</p></div>
+<div class="talk"><p><b>You:</b> How big is it, and how fast must a quote come back?</p><p><b>Interviewer:</b> About {{riders_per_day}} ask for a quote on a usual day, about {{quotes_per_rider}} each. A quote must be back within {{quote_budget}}, inside our servers.</p></div>
+<div class="talk"><p><b>You:</b> Can we try prices on real riders, and what is out of scope?</p><p><b>Interviewer:</b> Yes, within a loss budget and under the caps. Payments, driver pay, dispatch and tax are other systems; say where you call them.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>The goal is said in business words, so the first job is to turn it into a prediction. {{fig:framing}} narrows it step by step. Each row is something we can log and count.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>More net revenue per request, at the same completion rate and pickup time</td><td>Revenue per sale alone rewards pricing everyone out.</td></tr>
+<tr><td>What the model predicts</td><td>For one request and one candidate price: the chance the rider books, and the chance the trip then completes</td><td>A chance for each price lets us compare prices. A single predicted fare cannot.</td></tr>
+<tr><td>A positive example</td><td>A quote that led to a booking and a completed trip</td><td>A booking alone also counts cheap bait prices that cancel, or riders left waiting when drivers are short.</td></tr>
+<tr class="picked"><td>The decision</td><td>An optimizer picks the best price from a grid, and guardrails check it</td><td>Costs and rules change often. They should not be buried inside a model that needs retraining.</td></tr>
+</tbody></table><figcaption>The goal narrowed into a prediction, a label and a decision</figcaption></figure>
+<p>The score the optimizer uses is written once here, and every later mention means this one. The expected net revenue of a price is the price in cents divided by the base fare, times the chance of a booking at that price, times the chance that the trip then completes, minus a penalty for pickup delay: the expected pickup delay, capped and scaled to the same units, times the chance of a booking at that price. The penalty must move with the price, or it could never change which price wins. A cheap price that books many riders when drivers are short takes a large penalty. Its weight is set by the pricing team, not learned. Dividing by the base fare keeps short and long trips comparable. We do not regress on realised revenue: a high fare with a low chance of booking looks excellent on one row and tells us nothing about the next rider.</p>
+
+<h3>How we will know it worked</h3>
+<p>A model is judged offline on logged data before anyone sees it, and for real in an experiment. {{fig:metrics}} keeps the two apart and lists the guardrails, the metrics a launch must not hurt even if the main one rises.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, booking and completion</td><td>Log loss, and calibration for each price band on a later day, with the training weights left out</td><td>Whether the chances can be multiplied and compared across prices</td></tr>
+<tr><td>Offline, shape</td><td>A check that the booking chance never rises as the price rises, other things equal</td><td>Whether the optimizer can be fooled by a bump in the curve</td></tr>
+<tr><td>Offline, forecast</td><td>Error of predicted demand for each zone and slot against the real count</td><td>Whether the demand signal is good enough to feed the model</td></tr>
+<tr><td>Offline, policy</td><td>Simulated net revenue of the new prices, on randomly priced rows only</td><td>An estimate that is not biased by the old system's choices</td></tr>
+<tr class="picked"><td>Online, main</td><td>Net revenue per eligible request, after refunds</td><td>The business goal itself</td></tr>
+<tr><td>Online, guardrails</td><td>Booking rate, completion rate, pickup ETA, share of quotes at the cap, repeat riders next week, complaints, and any gap between quoted and charged cents (it must be zero)</td><td>That a gain did not come from bait, a slow pickup, a price pinned at the cap or a billing fault</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth testing; the experiment decides what ships</figcaption></figure>
+
+<h3>The scale</h3>
+<p>ML rounds use few numbers, and use them to scope. Work these out first.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>Three results shape the design. Scoring is cheap: {{scores_per_sec}} at peak, and the model could spend {{per_score_us}} on each candidate if it had its whole budget. So compute is not the hard part, and a small grid of prices is enough of a search. Demand is thin: across {{zones}} and {{slots_per_day}}, an average zone and slot sees only {{quotes_per_cell}}, which is why a forecast stage exists. And money is exact: {{fig:load}} shows a day, with fare revenue of about {{revenue_cents_per_day}} before refunds, and two small things we must handle on purpose, the randomly priced quotes and the raw prices the guardrails must catch.</p>
+<figure data-figure="load"></figure>
+<p>We leave out payment processing, driver pay, dispatch and matching, and tax. We assume they exist and say where we call them.</p>
+</section>
+
+<section step="2">
+<p>A model learns from what was logged, so the logging is part of the design. A field not stored at the moment a price is shown cannot be learned from later, and here the gap is worse than usual: whatever we did not log about the price we showed is gone for good.</p>
+
+<h4>What we log</h4>
+<p>Every quote gets a quote id and a trip intent id, which stays the same when a rider asks again for the same trip. The quote ledger stores the zone, the time, the base fare, the score of each candidate, the price shown in whole cents, the model and policy versions, the features the model served, and whether the price was a random draw, with the chance of that draw. Outcome events then join to the quote by id: booked, cancelled, completed and refunded. {{fig:pipeline}} shows the join, and the daily check on features beside it.</p>
+<figure data-figure="pipeline"></figure>
+<p>The labels have three faults. They are late: a booking is known in minutes, a completion in hours and a refund in about {{refund_days}}. They are noisy: riders compare apps, ask several times for one trip, and may never see the screen, so quotes of one intent are grouped and never split between training and test. And they are selective: we only ever see a reaction to the price we chose to show. The first deep dive is about that one, the second about delay.</p>
+
+<h4>The features</h4>
+<p>{{fig:features}} groups them by what they describe. The last column matters as much as the first: it says how fresh each must be, which decides where it is computed. We use no feature that identifies a person, because the fairness rule forbids a price that moves with who is asking. Price history is kept for the zone and the hour, never the rider.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>Request and trip</td><td>Distance, pickup and destination zone, time of day, day type, a large event nearby</td><td>At request time</td></tr>
+<tr><td>Demand</td><td>Requests and bookings in the zone over the last few minutes, and the forecast for the next slots</td><td>Stream jobs within minutes; the forecast is refreshed each slot of {{slot_seconds}}</td></tr>
+<tr><td>Supply</td><td>Free drivers near the pickup, pickup ETA</td><td>Within seconds, at request time</td></tr>
+<tr><td>Price history</td><td>Share of quotes that booked in this zone and hour, by price band</td><td>Daily in batch</td></tr>
+<tr><td>Context</td><td>Weather, holidays, event calendars</td><td>In batch, refreshed as the sources change</td></tr>
+</tbody></table><figcaption>Features, by what they describe and how fresh they must be</figcaption></figure>
+<p>One rule keeps training honest. The scorer logs the features it actually used, under the quote id, and examples are built from that log. Rebuilding the values for that moment from the tables afterwards is weaker. It runs different code, and it cannot see a default value or a stale cache that the live path used. So a daily check takes a sample of logged features, recomputes them fresh, and alerts when the two disagree.</p>
+
+<h4>One training example</h4>
+<p>{{fig:example}} is one row for each quote shown. Booking is not rare, since {{book_pct}} of quotes book, so we keep every quote and sample no negatives. A day of examples is {{training_bytes_per_day}} at {{example_bytes}} each, and old days are aggregated after the refund window. Each model output has a label column. The booking chance trains on booked. The completion chance trains on completed, using booked rows only. Cancelled after booking is kept as the reason when completion is false, and is not an output of its own. The final net cents column, after refunds, is used only for evaluation.</p>
+<figure data-figure="example"></figure>
+
+<h3>Learning a demand curve from logs that show one price</h3>
+<p>To choose a price we need to know what would have happened at another one. The logs hold one price for each request. {{fig:ladder}} shows a request that could have been quoted at three prices, and the logs hold a reaction for only one of them.</p>
+<figure data-figure="ladder"></figure>
+<p>It is worse than missing data, because the price was not picked at random. The old rules raised it when demand was already high. {{fig:tangle}} shows two hours from those logs. A fit on them reads that the higher price brought more bookings, so a model trained on them would push prices up everywhere.</p>
+<figure data-figure="tangle"></figure>
+
+<h4>Option 1: use the logs as they are</h4>
+<p>Simple, and the model gets the curve upside down in just the busy hours where price matters most. Adding the demand to supply ratio as a feature helps, but the old rules also reacted to things they saw and we did not log, such as a crowd leaving a venue.</p>
+
+<h4>Option 2: a rule-based correction</h4>
+<p>Subtract the lift the old surge rules are believed to add. It needs no new data, but the correction is a guess about how the old rules worked, and it breaks the day the rules change.</p>
+
+<h4>Option 3: a small randomized price slice</h4>
+<p>For {{explore_pct}} of quotes, the price is the model's choice times a random multiplier drawn from a short list, inside a narrow band. The chance of each draw is logged in the example. The draw is keyed by the trip intent and the slot, so a rider who asks again for the same trip gets the same price and cannot refresh until a low draw comes up. These rows break the tie between price and demand, since the price was set by a coin and not by the busy hour. Slice rows are weighted by one over their logged chance (inverse propensity weights), capped, with the effective sample size reported. Near the cap a draw above it is not allowed, so the chance is worked out over the draws that were allowed and logged that way.</p>
+<figure id="curve-options"><table class="compare">
+<thead><tr><th>Option</th><th>Learns a true curve</th><th>Learns about prices we rarely show</th><th>Costs</th></tr></thead>
+<tbody>
+<tr><td>Logs as they are</td><td>No</td><td>No</td><td>Wrong prices in busy hours</td></tr>
+<tr><td>Rule-based correction</td><td>Partly</td><td>No</td><td>A guess that goes stale</td></tr>
+<tr class="picked"><td>Randomized slice, with logged chances</td><td>Yes, inside the band</td><td>Yes, near the price in use</td><td>About {{explore_cost_cents}} in fares</td></tr>
+</tbody></table><figcaption>Three ways to learn what a different price would have done</figcaption></figure>
+<p>{{fig:curve-options}} compares them. <b>We choose</b> the slice with weights, plus a few held-out markets that stay on the old system so we can compare against them. The cost is real but small: about {{explore_cost_cents}} given up in a day with {{revenue_cents_per_day}} of fares, under a tenth of a percent.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not fit on the old logs and just add the demand to supply ratio as a feature?</p><p><b>You:</b> The ratio helps, but the old rules also used signals we may not have logged, and those moved both price and demand. Only a price chosen for reasons unrelated to demand breaks the tie, so I want some of those.</p></div>
+<ul>
+<li>The slice costs fares, so it needs a budget and an owner, and a stop if bookings in a zone fall.</li>
+<li>A narrow band teaches little about prices far from the one in use. The curve outside it is a guess.</li>
+<li>Near the cap the allowed draws are one-sided, so the weights there are large and noisy.</li>
+<li>The slice must run all the time. Demand drifts, and a curve learned once goes stale.</li>
+</ul>
+
+<h3>When is the label known, and what waits for what?</h3>
+<p>A booking is known within minutes, a completion within hours, a refund within {{refund_days}}. If we wait for the slowest part, a model always trains on old data, and {{waiting_quotes}} are inside that window at any moment. {{fig:labelparts}} lays out the parts.</p>
+<figure data-figure="labelparts"></figure>
+
+<h4>Option 1: wait for refunds for every row</h4>
+<p>The label is exact, and the model is always two weeks behind. A change in demand from an event is learned after it is over.</p>
+
+<h4>Option 2: train on bookings only</h4>
+<p>Fast, and it brings back the bait problem: a cheap price books and then cancels, or a rider waits for a driver who never comes.</p>
+
+<h4>Option 3: split the label by delay</h4>
+<p>The booking chance trains as soon as a quote's validity ends. The completion chance trains once trips finish, on booked rows. Net revenue after refunds trains nothing. It is used only to judge a model once it has settled. The two chances are multiplied in the score written in step 1, so the parts combine in one place.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Plan</th><th>Freshness</th><th>Matches the goal</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Wait for refunds</td><td>{{refund_days}} behind</td><td>Exactly</td><td>Learns events after they end</td></tr>
+<tr><td>Bookings only</td><td>Minutes</td><td>Poorly</td><td>Rewards bait</td></tr>
+<tr class="picked"><td>Split by delay</td><td>Minutes and hours</td><td>Well</td><td>Refunds may favour lower prices than the model sees</td></tr>
+</tbody></table><figcaption>Three ways to handle labels that settle at different times</figcaption></figure>
+<p>{{fig:label-options}} compares them. <b>We choose</b> the split. A trip still in progress is censored, not counted as failed. Once refunds settle, we compare the predicted net revenue with the settled one for each price band. A gap that grows with price means refunds rise at high prices, and the answer is a refund output added to the score.</p>
+<div class="talk"><p><b>Interviewer:</b> Riders who cancel might be unhappy riders. Does your label see them?</p><p><b>You:</b> Partly. Cancelled after booking is kept and the completion chance learns from it. A rider who is unhappy and never returns shows up only in the repeat-riders guardrail, which is too slow to be a label.</p></div>
+<ul>
+<li>The settled-net comparison arrives {{refund_days}} late, so it catches a slow fault, not a fast one.</li>
+<li>Completion is learned on booked rows, so it can be poor for price bands where few riders book.</li>
+<li>Grouping by intent means one rider's many quotes count less than several riders' single quotes, which is intended but changes the weights.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Its serving half answers a quote within {{quote_budget}}. Its learning half joins outcomes to what the serving half did, and trains. The two meet in the feature store, the event log, the quote ledger and the model registry.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Quoting one request</h4>
+<p>{{fig:serve}} follows one request. At peak there are {{peak_quote_qps}} of them, and each scores a grid of {{candidate_prices}}. The forecast of the next slots is not called in the request. It is refreshed each slot and written into the feature store, so the quote path only reads it.</p>
+<figure data-figure="serve"></figure>
+
+<h4>Learning from what riders did</h4>
+<p>{{fig:learn}} is the slower path. A second clock runs beside it that the flow leaves out: stream jobs read the same event log and update demand counts within minutes, and the forecast is recomputed every slot from the latest counts, while its model is retrained daily with the conversion model.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>The {{quote_budget}} is shared by every stage. {{fig:budget}} shows the plan. The stages sum to {{online_ms}}, which leaves {{headroom_ms}} for the network, queues, serialization and the slow tail. Quantiles do not add up to a guaranteed end-to-end figure, so the whole path is measured at peak, not just planned.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Stage</th><th>Planned time</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Reading features</td><td>{{feature_budget}}</td><td>One batched read from memory for the request and the zone</td></tr>
+<tr class="picked"><td>Scoring and choosing a price</td><td>{{model_budget}}</td><td>The grid is small, so the trees and the optimizer fit easily</td></tr>
+<tr><td>Guardrails</td><td>{{guardrail_budget}}</td><td>A few comparisons on one number</td></tr>
+<tr><td>Durable commit</td><td>{{commit_budget}}</td><td>The quote must be stored before it is shown</td></tr>
+</tbody></table><figcaption>How one quote's time is shared between the stages</figcaption></figure>
+
+<h4>Start with a baseline</h4>
+<p>Before anything clever there is a version that needs no training: the base fare times a table keyed by the zone's ratio of demand to free drivers, capped. It is a fair first answer, every later model must beat it in an experiment, and it stays on as the fallback when a feature or the model fails. The guardrails fall back to it as well.</p>
+
+<h4>Why a forecast comes first</h4>
+<p>Demand is thin. {{fig:forecast}} shows that an average zone and slot holds only {{quotes_per_cell}}, too few to read a trend from. So a forecast stage pools the zone's last few slots, its neighbours and a longer history by weekday and hour, and gives the model one steadier demand number for each zone and slot. We did not add stages over items: the search is a grid of {{candidate_prices}}, so nothing needs cutting before the model.</p>
+<figure data-figure="forecast"></figure>
+
+<h3>Choosing a price from predicted reactions</h3>
+<p>The model predicts, and the optimizer decides. {{fig:heads}} shows two outputs, a chance of booking and a chance of completion, with the pickup delay penalty beside them, combined into the one score of step 1. The optimizer scores each of the {{candidate_prices}} and takes the best.</p>
+<figure data-figure="heads"></figure>
+
+<h4>Option 1: the base fare table</h4>
+<p>Cheap and safe, and the baseline. It cannot tell a zone where riders accept a higher price from one where they leave.</p>
+
+<h4>Option 2: a logistic curve for each zone</h4>
+<p>A simple second baseline, with the curve falling as the price rises, so it cannot misbehave. But a zone sees about {{quotes_per_cell}} in a slot, so each curve is fitted on little, and it cannot combine price with pickup ETA, time of day and an event nearby.</p>
+
+<h4>Option 3: gradient-boosted trees with a price constraint, plus the optimizer</h4>
+<p>Trees combine price, ETA, time and demand without anyone writing the interactions. We constrain the booking chance to be monotone: it may only fall, or stay level, as the price rises. Without that, thin data can leave a small bump in the curve, and the optimizer, which looks for the highest score, finds the bump and prices there. The constraint is checked offline too.</p>
+
+<h4>Option 4: a bandit that learns the price directly</h4>
+<p>It skips the two chances and learns which price pays. It needs the same randomized data, and hides the guardrails' reasoning inside learning. We keep it as a later step: the slice already produces the data it needs.</p>
+<figure id="model-options"><table class="compare">
+<thead><tr><th>Model</th><th>Cost</th><th>Handles interactions</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Base fare table</td><td>Almost none</td><td>No</td><td>Misses where riders accept more</td></tr>
+<tr><td>Logistic curve for each zone</td><td>Very cheap</td><td>No</td><td>Too little data in each zone</td></tr>
+<tr class="picked"><td>Constrained trees plus optimizer</td><td>Cheap on CPUs at {{scores_per_sec}}</td><td>Yes</td><td>Chances must stay calibrated once slice rows are weighted</td></tr>
+<tr><td>Bandit</td><td>Moderate</td><td>Yes</td><td>Hard to guard and explain</td></tr>
+</tbody></table><figcaption>Four ways to choose a price</figcaption></figure>
+<p>{{fig:model-options}} lists them. <b>We choose</b> constrained trees with the optimizer, because the data is tabular, the deadline is generous, and each price must be explainable to the pricing team. The weights of the score stay a product setting, so changing how much pickup delay matters needs a new experiment but no retraining. Calibration is checked on a later day of all quotes, unweighted and by price band, since weighting the slice rows in training can shift the chances away from what riders really do.</p>
+<div class="talk"><p><b>Interviewer:</b> The model says a very high price books almost as well as a medium one in one zone. Do you trust it?</p><p><b>You:</b> Not yet. I check how many slice rows sit near that price, and whether the effective sample size there is large. If it is thin, the cap and the step limit protect riders while the slice collects more.</p></div>
+<ul>
+<li>The pricing team's weight on pickup delay is a judgment. A wrong one moves prices across the whole market.</li>
+<li>A well-calibrated model can lose its calibration after an event, so calibration is checked daily for each price band.</li>
+<li>A grid of {{candidate_prices}} cannot find a price between two grid points, which costs a little revenue.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A new model goes through gates before it can change what a rider pays. Offline data came from older prices, so it cannot answer every launch question. {{fig:gates}} lists what each gate checks.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Offline checks</td><td>A later day, with slice rows weighted</td><td>Calibration holds for each price band, the booking chance never rises with price, and forecast error does not grow in any zone</td></tr>
+<tr><td>Shadow run</td><td>Live requests, no price shown</td><td>Latency fits, and the prices it would quote differ from the live ones only where expected</td></tr>
+<tr><td>Ramp with guardrails</td><td>A small share of zones, growing</td><td>No guardrail breaks and quoted cents equal charged cents</td></tr>
+<tr class="picked"><td>Experiment, for a new design or a new objective</td><td>Zone and time blocks for {{experiment_days}}, with a held market</td><td>Net revenue per eligible request rises after refunds, with every guardrail intact</td></tr>
+</tbody></table><figcaption>What a model must pass before everyone gets it</figcaption></figure>
+
+<h4>How the experiment is run</h4>
+<p>A routine refresh, with the same features and objective, goes through the offline checks, the shadow run and the ramp. A new feature, a new objective or a new set of rules changes what the data will contain, so it gets the longer experiment. The unit is a zone and a time block, not a rider, for the reason in the last deep dive. It runs {{experiment_days}}, so every weekday occurs twice and events fall in both arms. Net revenue after refunds can only be read {{refund_days}} after the last day, so the first reads use booking, completion and ETA, and the final one waits. Any of these stops it early: a guardrail breach, one gap between quoted and charged cents, or completion falling past a limit set before the test.</p>
+
+<h3>Bad prices, to the cent</h3>
+<p>A model's output is a number from a model, and nobody should be charged it as it stands. {{fig:guardrails}} shows the checks a raw price passes. About {{raw_bad_per_day}} raw prices a day fall outside the sane band, so this is a daily event, not a rare one.</p>
+<figure data-figure="guardrails"></figure>
+
+<h4>Option 1: trust the model</h4>
+<p>Fast to build. One bad feature, such as a supply count read as zero, prices a zone at nonsense for every rider until someone notices.</p>
+
+<h4>Option 2: clip inside the model's code</h4>
+<p>A cap placed in the training or scoring code. It is in the wrong place: the model is retrained and redeployed often, and money rules should not change with it.</p>
+
+<h4>Option 3: guardrails owned by the pricing service, then a stored quote</h4>
+<p>The service takes the optimizer's price and rounds it to whole cents with one fixed rule. Money is integer cents everywhere in the service, never a float, so what is shown and what is charged cannot round differently. It then applies the cap, {{price_cap_multiple}} times this trip's base fare ({{max_quote_cents}} on an average fare), and the floor from the base fare table. Then comes a step limit: the zone's multiplier over the base fare may move at most {{price_step_pct}} from the last slot ({{max_step_cents}} on an average fare). Both limits are relative to the trip's own base fare. A fixed number of cents would cap a long airport trip below its own base fare and let a short trip jump by far more than its share. That last price already sat between floor and cap, so a move toward the raw price stays between them; if the table changes the floor, the floor wins and the event is logged. With no last price (a new zone or the first slot after a fallback), the step limit is measured from the base fare table price. A final check asks whether the price is close enough to the baseline. A price that fails is replaced by the table price. The quote is stored in the ledger, with its id and versions, before the reply, and a retry returns the stored quote.</p>
+<figure id="guard-options"><table class="compare">
+<thead><tr><th>Option</th><th>Stops a bad price</th><th>Quoted equals charged</th><th>Failure mode</th></tr></thead>
+<tbody>
+<tr><td>Trust the model</td><td>No</td><td>Not guaranteed</td><td>One bad feature reaches every rider</td></tr>
+<tr><td>Clip in model code</td><td>Partly</td><td>Not guaranteed</td><td>Rules change with every retrain</td></tr>
+<tr class="picked"><td>Service guardrails, then a stored quote</td><td>Yes, with a fallback</td><td>Yes: the stored cents are charged</td><td>A fallback price that earns less than the model's</td></tr>
+</tbody></table><figcaption>Three ways to keep a bad price from a rider</figcaption></figure>
+<p>{{fig:guard-options}} compares them. <b>We choose</b> the third. The cost is a few comparisons and one write, inside {{guardrail_budget}} and {{commit_budget}}. If the ledger cannot commit in time, the API returns a retryable unavailable response and shows nothing, because an uncommitted price may never be shown. A zone whose guardrails fire past a set share of requests is switched to the table by a circuit breaker until someone looks. {{fig:tablezone}} shows that switch for one zone.</p>
+<figure data-figure="tablezone"></figure>
+<p>{{fig:commit}} follows one quote whose save does not finish: the rider sees nothing, the next try is saved before it is shown, and asking for the same quote again returns the stored cents.</p>
+<figure data-figure="commit"></figure>
+<div class="talk"><p><b>Interviewer:</b> The step limit and the cap disagree for one request. Which wins?</p><p><b>You:</b> The cap and the floor are hard limits and win. The step limit shapes how fast price moves, and I log every request where two checks disagree so the pricing team can see it.</p></div>
+<ul>
+<li>A cap pins prices in a real shortage. The share of quotes at the cap is a guardrail, because a high share means the cap, not the model, is setting prices.</li>
+<li>Falling back to the table earns less. Too many fallbacks mean the model is poor, and show up in the fallback rate.</li>
+<li>The sanity check can reject a good price in an unusual event. It is a safety net, and a human owns its width.</li>
+<li>The table reads the same supply count as the model, so a supply feed stuck at zero moves the table price, the sanity check's baseline and the fallback together. In the first slots the step limit is what holds the price. A range check on each feature (a zone with drivers online cannot report none free) marks the value as missing. The model then takes its tested missing-value path, and the table uses the zone's last good ratio.</li>
+</ul>
+
+<h3>Testing prices when riders share drivers</h3>
+<p>Riders in a zone draw on the same drivers. If one rider gets a higher price and drives demand down, a driver is freed for another rider in the other arm. So the arms are not independent, and a split by rider measures the wrong thing. {{fig:blocks}} shows the two ways to hand out pricing.</p>
+<figure data-figure="blocks"></figure>
+
+<h4>Option 1: split by rider</h4>
+<p>Easy, and each rider sees one design. But the pool of drivers is shared, so effects spill from one arm to the other and the difference shrinks or vanishes.</p>
+
+<h4>Option 2: split by zone for the whole test</h4>
+<p>Zones do not share their pickup drivers as strongly, but zones differ a lot, and with only a few thousand in the test, one busy zone can decide the result.</p>
+
+<h4>Option 3: alternate zone and time blocks</h4>
+<p>Each zone switches between the designs every {{block_hours}}, in a shuffled order that differs between zones (a switchback test). Every zone is its own control, and time of day is balanced. Neighbouring zones are grouped so a cluster takes the same arm at once, and the first stretch of each block is dropped from the read so drivers repositioned from the last block do not bias it. With {{test_zones}} in the test, the whole test holds {{test_blocks}}.</p>
+<figure id="test-options"><table class="compare">
+<thead><tr><th>Split</th><th>Handles shared drivers</th><th>Balances time of day</th><th>Main weakness</th></tr></thead>
+<tbody>
+<tr><td>By rider</td><td>No</td><td>Yes</td><td>Spillover hides the effect</td></tr>
+<tr><td>By zone, whole test</td><td>Mostly</td><td>Yes</td><td>Few units, large differences between zones</td></tr>
+<tr class="picked"><td>Alternating zone-time blocks</td><td>Mostly, with grouping and a dropped start</td><td>Yes</td><td>A change that needs longer than a block to show</td></tr>
+</tbody></table><figcaption>Three ways to split a pricing test</figcaption></figure>
+<p>{{fig:test-options}} lists them. <b>We choose</b> alternating blocks, for {{experiment_days}}, with a few held markets that never change, to catch effects slower than one block, such as riders learning that prices are high at five o'clock. The analysis uses block and zone effects and standard errors clustered by zone cluster.</p>
+<div class="talk"><p><b>Interviewer:</b> A holiday falls in the middle of the test. What do you do?</p><p><b>You:</b> The shuffled order puts it in both arms, so I keep it in the read but mark it, and check the result with and without it. If they disagree, I extend the test.</p></div>
+<ul>
+<li>A block of {{block_hours}} may be too short for a driver response that takes longer, so the held market is the check.</li>
+<li>Dropping the start of each block lowers the evidence, and the test must be long enough to survive it.</li>
+<li>The step limit carries the last block's price into the next one, so a new arm can take several slots to reach its own price. The dropped stretch must be at least that long, or the first slots of each block read as a mix of both designs.</li>
+<li>A promotion in the middle can fall unevenly across zones, and a test with too few eligible blocks cannot separate it.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Prices are used by the world and the world moves. Events end, weather turns, a competitor cuts fares, and drivers go home. Nothing crashes. The numbers drift. The loop matters too: our prices change who books and where drivers are, and that is the next day's training data. The randomized slice and the held markets are what keep that loop from sealing itself. We retrain the booking and completion chances daily and refresh the forecast every slot of {{slot_seconds}}. {{fig:breaks}} lists what goes wrong first.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What goes wrong or drifts</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>A feature is late or missing</td><td>Share of requests with a default value, for each feature, and the quote latency against {{quote_budget}}</td><td>Use the tested missing-value path, or the table price if the share passes its limit</td></tr>
+<tr><td>Demand moves, for example an event, weather or a rival's fares</td><td>Calibration for each price band every day, forecast error for each zone, booking rate by band</td><td>Refresh the forecast, retrain early, and shadow-run before any rollout</td></tr>
+<tr><td>Prices pin at the cap</td><td>Share of quotes at the cap, hourly, for each zone</td><td>Review supply and the cap with the pricing team; never raise it silently</td></tr>
+<tr><td>The curve is learned wrong at high prices</td><td>Settled net revenue against predicted, for each price band, {{refund_days}} later</td><td>Add a refund output, and widen the slice</td></tr>
+<tr><td>Quoted and charged cents differ</td><td>A mismatch count, which must be zero</td><td>Stop the pricing path for the zone, switch it to the table, and find the service that rounded</td></tr>
+</tbody></table><figcaption>What fails quietly, how we would see it, and the first response</figcaption></figure>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We pay about {{explore_cost_cents}} in random prices to learn a true curve, and accept the loss.</li>
+<li>We keep the money rules in the pricing service and not the model, and accept a fallback that earns less.</li>
+<li>We split the label so the model learns daily, and accept that refunds only correct us later.</li>
+<li>We test in blocks over {{experiment_days}}, and accept slower launches for a result that shared drivers cannot spoil.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Net revenue per request after refunds, and the booking, completion and pickup guardrails, in every test arm.</li>
+<li>Calibration for each price band, daily.</li>
+<li>Share of quotes at the cap, and the rate of fallback to the table.</li>
+<li>Quoted against charged cents, which must always match.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A refund output in the score, once settled net revenue shows a gap by price.</li>
+<li>A bandit over the grid, fed by the randomized rows we already keep.</li>
+<li>Rooms and seats: the same design, with free inventory in place of free drivers and a longer time until the use date.</li>
+</ul>
+</section>

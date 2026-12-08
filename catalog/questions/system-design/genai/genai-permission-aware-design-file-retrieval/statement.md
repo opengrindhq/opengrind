@@ -1,0 +1,3 @@
+Design a search system that lets people find design files, such as mockups, specs and component libraries, by describing what they need in plain language. Each file has its own access rules, and a person must only ever see results they are allowed to open, even when permissions change minute to minute. The company has many teams and a very large archive of files that keep growing.
+
+Cover how files are indexed and kept in sync when they or their permissions change, how a query is matched and ranked, how access is enforced so that nothing leaks in results or snippets, and how you keep latency low for users with heavy permission sets. Explain how you would test that the system never returns a file someone cannot open.

@@ -1,0 +1,430 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  clip_ids: ['c-7741', 'c-7742']
+  customers: ['t-12', 't-40']
+  weights: [4, 1]
+  used: ['18,400', '2,950']
+  queued_now: [3, 2]
+  caps: [40, 10]
+  machines: ['m-118', 'm-203']
+  held_until: '14:03:30'
+  steps: [17, 18]
+  attempts: [1, 2, 3]
+  cancel_steps: [20, 23]
+  b_renders: 3
+  c_previews: 60
+  pause_step: 11
+  zero: 0
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one preview from the prompt to the screen}
+  - {id: data, role: answer, label: what the job store keeps for each clip}
+  - {id: pool, role: answer, label: one pool of machines for both tiers}
+  - {id: checks, role: answer, label: checks before anything is shown}
+  - {id: fair, role: answer, label: what each customer has used}
+  - {id: pause, role: answer, label: when previews need a render machine}
+  - {id: grow, role: answer, label: more machines when the line grows}
+  - {id: progress, role: answer, label: 'who runs a final, and how far it got'}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App or API, kind: client, layer: 0, note: asks for clips, hover: 'A person in the app, or a customer''s own service calling the API'}
+    - {id: cdn, label: CDN, kind: edge, layer: 1, note: plays clips near viewers, hover: Serves finished previews and finals from copies near the viewer}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets customers in, hover: 'Signs customers in and limits how fast they call'}
+    - {id: clips, label: Clip service, kind: service, lane: write, layer: 2, note: 'takes clips, says waits', hover: 'Takes previews and finals and reports progress'}
+    - {id: scheduler, label: Scheduler, kind: service, lane: write, layer: 3, note: picks what runs next, hover: 'Picks what runs next on each free accelerator or machine, in a fair order per customer'}
+    - {id: scaler, label: Capacity, kind: external, layer: 3, note: 'more machines, slowly', reveal: grow, hover: 'Where more machines come from, about {{scale_lead_s}} after they are asked for'}
+    - id: workers
+      label: Machines
+      kind: worker
+      lane: write
+      layer: 4
+      note: make the clips
+      hover: 'Machines of {{accels_per_machine}}, each holding both models'
+      compartments:
+      - title: what runs where
+        lines:
+        - {text: 'one accelerator → one preview', reveal: pool}
+        - {text: 'a whole machine → one final', reveal: pool}
+        - {text: both models on every machine, reveal: pool}
+        - {text: 'render machines lent to previews, whole', reveal: pause}
+    - {id: objects, label: Object store, kind: storage, layer: 5, note: 'keeps clips, saved work', hover: 'Previews, finished clips and the files machines write as they go'}
+    - {id: registry, label: Model registry, kind: storage, layer: 5, note: keeps the model versions, reveal: pool, hover: Versions of the preview and final models}
+    - id: jobstore
+      label: Job store
+      kind: database
+      layer: 5
+      note: where each clip stands
+      hover: 'Clips, customers'' shares and who runs what, so any part can restart and ask'
+      compartments:
+      - title: each clip
+        lines:
+        - {text: preview or final, reveal: data}
+        - {text: 'a final → its preview', reveal: data}
+        - {text: where it stands, reveal: data}
+        - {text: 'request key, once per customer', reveal: data}
+      - title: each customer and tier
+        lines:
+        - {text: weight from its plan, reveal: fair}
+        - {text: seconds used over weight, reveal: fair}
+        - {text: 'clips waiting, and a cap', reveal: fair}
+      - title: each clip that started
+        lines:
+        - {text: 'which attempt, on which machine', reveal: progress}
+        - {text: held until, reveal: progress}
+        - {text: last step saved, reveal: progress}
+    - {id: safety, label: Safety checks, kind: service, lane: read, layer: 3, note: 'checks prompts, frames', reveal: checks, hover: 'Checks each prompt, and each finished clip''s frames before it is shown. Another design owns how.'}
+    edges:
+    - {from: client, to: gateway, label: asks for a clip}
+    - {from: client, to: cdn, label: plays the clip}
+    - {from: cdn, to: objects, label: fetches it if not near}
+    - {from: gateway, to: clips, label: passes it on}
+    - {from: clips, to: safety, label: has it checked, reveal: checks}
+    - {from: clips, to: jobstore, label: records the clip}
+    - {from: clips, to: scheduler, label: puts it in line}
+    - {from: scheduler, to: jobstore, label: names who runs it}
+    - {from: scheduler, to: workers, label: starts it}
+    - {from: scheduler, to: scaler, label: asks for more machines, async: true, reveal: grow}
+    - {from: workers, to: jobstore, label: says how far it got}
+    - {from: workers, to: objects, label: saves its work}
+    - {from: workers, to: registry, label: loads the models, reveal: pool}
+    - {from: safety, to: objects, label: reads the frames, reveal: checks}
+
+- id: preview
+  form: sequence
+  title: Asking for a preview and watching it
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: clips, of: diagram}
+    - {id: jobstore, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: workers, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: POST, detail: 'The app sends the prompt with a key, so a retried request is the same preview and is never made or charged twice. The gateway signs the customer in and passes it on to the clip service.'}
+    - {from: clips, to: jobstore, label: insert, detail: 'Once the prompt passes the safety checks, the clip service estimates the wait from the preview line, picks the full or the fast mode, and inserts the clip, unique on the key.'}
+    - {from: clips, to: scheduler, label: enqueue, detail: 'It puts the preview in the customer''s preview line.'}
+    - {from: clips, to: gateway, label: wait, reply: true, detail: 'It answers at once with the clip id, the mode and the wait it expects.'}
+    - {from: gateway, to: client, label: wait, reply: true, detail: 'The app shows the person how long the preview should take.'}
+    - {from: client, to: gateway, label: watch, detail: 'The app opens a stream for the clip, which the gateway passes to the clip service.'}
+    - {from: scheduler, to: jobstore, label: assign, detail: 'When an accelerator is free, the scheduler takes the preview whose customer is furthest below its share, and in one write raises the clip''s attempt and names the accelerator that holds it.'}
+    - {from: scheduler, to: workers, label: run, detail: 'It sends the accelerator the clip, the attempt and the mode.'}
+    - {from: workers, to: jobstore, label: decoded, detail: 'The accelerator runs the preview''s steps and decodes it, writes the clip and its latents to the object store under names holding the attempt, then commits it decoded only if the attempt is still current.'}
+    - {from: clips, to: jobstore, label: read clip, detail: 'The clip service reads the clip''s state, its last committed step and the new estimate. Once the clip is decoded, it has the safety checks read its frames and marks it done.'}
+    - {from: clips, to: gateway, label: progress, reply: true, detail: 'It sends each change, and at the end a short-lived link to the preview.'}
+    - {from: gateway, to: client, label: progress, reply: true, detail: 'The app plays the preview from the CDN.'}
+
+- id: accept
+  form: sequence
+  title: Accepting a preview for a final
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: clips, of: diagram}
+    - {id: jobstore, of: diagram}
+    - {id: scheduler, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: POST render, detail: 'The person accepts a preview. The app sends its id with a key, so a double tap makes one final.'}
+    - {from: gateway, to: clips, label: forward, detail: 'The gateway forwards it.'}
+    - {from: clips, to: jobstore, label: insert final, detail: 'It checks the preview is the customer''s and its latents are kept, pins them until the final is done, sets credits aside and inserts the final. A final is unique on its parent, so a second accept, under any key, returns the same final.'}
+    - {from: clips, to: scheduler, label: enqueue, detail: 'It adds the final to the end of the customer''s render line.'}
+    - {from: scheduler, to: clips, label: work ahead, reply: true, detail: 'The scheduler answers with the accelerator-seconds its fair order will run before this final.'}
+    - {from: clips, to: gateway, label: 'accepted, wait', reply: true, detail: 'That work over the render machines gives the start, and the start plus one final''s time gives the finish the person is shown.'}
+    - {from: gateway, to: client, label: 'accepted, wait', reply: true, detail: 'The app shows the expected finish and offers to notify when it is done.'}
+
+- id: render
+  form: sequence
+  title: Running one final
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: objects, of: diagram}
+    - {id: jobstore, of: diagram}
+    - {id: clips, of: diagram}
+    frames:
+    - {id: each-step, label: for each step, kind: loop}
+    messages:
+    - {from: scheduler, to: jobstore, label: 'pick, attempt', detail: 'When a whole machine is free, the scheduler takes the final whose customer is furthest below its share, and in one conditional write raises its attempt from the one it read and names the machine as holder.'}
+    - {from: scheduler, to: workers, label: run final, detail: 'It sends the machine the clip, the attempt and the last step committed, none for a new final.'}
+    - {from: workers, to: objects, label: read latents, detail: 'The machine reads the preview''s latents, or the latents of the last committed step on a resume.'}
+    - {from: workers, label: one step, frame: each-step, detail: 'Its accelerators each take a slice of the clip''s tokens and run one denoising step together, in {{step_wall_s}}.'}
+    - {from: workers, to: objects, label: save, frame: each-step, detail: 'It copies the latents to host memory and writes them under a name of the clip, the attempt and the step, while the next step runs.'}
+    - {from: workers, to: jobstore, label: commit step, frame: each-step, detail: 'Once the file is written, one write moves the last step on by one, only if the attempt is current and the step is the next one. It also pushes the hold on.'}
+    - {from: jobstore, to: workers, label: ok, reply: true, frame: each-step, detail: 'The step now counts for progress and for usage. A refusal means the final moved on without this attempt, and the machine stops.'}
+    - {from: workers, to: objects, label: write clip, detail: 'After the last step it decodes the frames and writes the clip under a name holding the attempt.'}
+    - {from: workers, to: jobstore, label: decoded, detail: 'It commits the clip decoded, again only if the attempt is current.'}
+    - {from: workers, to: scheduler, label: free, reply: true, detail: 'It tells the scheduler the machine is free.'}
+    - {from: clips, to: jobstore, label: mark done, detail: 'The clip service sees the final decoded, has the safety checks read its frames, marks it done, and tells the person or calls the customer back.'}
+
+- id: tiers
+  form: chart
+  title: Accelerators each tier keeps busy at the peak
+  caption: 'Previews and finals at the daily peak, and the whole pool with headroom'
+  reveal:
+  - {id: need, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Previews at the peak, value: '{{preview_need}}', tone: accent}
+      - {label: Finals at the peak, value: '{{render_need}}'}
+      - {label: The whole pool, value: '{{fleet_accels}}', tone: muted}
+
+- id: schema
+  form: network
+  title: What the service keeps
+  caption: 'The tables of the job store, with example rows'
+  reveal:
+  - {id: clips, role: answer, label: a preview and its final}
+  - {id: fair, role: answer, label: what each customer has used}
+  - {id: progress, role: answer, label: 'who runs a final, and how far it got'}
+  network:
+    style: tables
+    nodes:
+    - id: clip-rows
+      label: clips
+      note: 'One row per preview or final. Written by the clip service.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: clip_id, sub: text, badge: pk, note: Made at submission}
+        - {text: customer, sub: text, ref: shares.customer, note: Who it runs for}
+        - {text: tier, sub: text, note: preview or final}
+        - {text: parent, sub: text, ref: clips.clip_id, note: 'For a final, the preview it starts from'}
+        - {text: state, sub: text, note: 'waiting, running, decoded, done, failed or cancelled'}
+        - {text: req_key, sub: text, badge: unique, note: 'The request''s key, with the customer'}
+        - {text: est_accel_s, sub: number, note: Accelerator-seconds it should take}
+      - title: example rows
+        columns: [clip_id, customer, tier, parent, state]
+        lines:
+        - cells: ['{{given.clip_ids[0]}}', '{{given.customers[0]}}', preview, …, done]
+        - cells: ['{{given.clip_ids[1]}}', '{{given.customers[0]}}', final, '{{given.clip_ids[0]}}', running]
+    - id: customer-rows
+      label: shares
+      note: 'One row per customer and tier. The scheduler keeps it current.'
+      reveal: fair
+      compartments:
+      - title: columns
+        lines:
+        - {text: customer, sub: text, badge: pk, note: The account}
+        - {text: tier, sub: text, badge: pk, note: preview or final}
+        - {text: weight, sub: int, note: 'Its share of the tier, set by its plan'}
+        - {text: used_s, sub: number, note: 'Accelerator-seconds charged over its weight, raised when work starts'}
+        - {text: queued, sub: int, note: Clips of this tier running or waiting}
+        - {text: cap, sub: int, note: 'Most clips of this tier it may have at once'}
+      - title: example rows
+        columns: [customer, tier, weight, used_s, queued, cap]
+        lines:
+        - cells: ['{{given.customers[0]}}', preview, '{{given.weights[0]}}', '{{given.used[0]}}', '{{given.queued_now[0]}}', '{{given.caps[0]}}']
+        - cells: ['{{given.customers[1]}}', preview, '{{given.weights[1]}}', '{{given.used[1]}}', '{{given.queued_now[1]}}', '{{given.caps[1]}}']
+    - id: hold-rows
+      label: holds
+      note: 'One row per clip that has started. Only the scheduler and the holder write it.'
+      reveal: progress
+      compartments:
+      - title: columns
+        lines:
+        - {text: clip_id, sub: text, badge: pk, ref: clips.clip_id, note: The clip}
+        - {text: attempt, sub: int, note: Raised each time the clip is handed out}
+        - {text: holder, sub: text, note: 'The accelerator or machine running it'}
+        - {text: held_until, sub: time, note: 'Pushed on by each commit. Once past, the clip is handed out again.'}
+        - {text: step_done, sub: int, note: 'Last step committed. Progress and usage are read from it.'}
+        - {text: steps, sub: int, note: Steps the clip needs}
+      - title: example rows
+        columns: [clip_id, attempt, holder, held_until, step_done]
+        lines:
+        - cells: ['{{given.clip_ids[1]}}', '{{given.attempts[1]}}', '{{given.machines[1]}}', '{{given.held_until}}', '{{given.steps[0]}}']
+
+- id: pass-work
+  form: chart
+  title: 'Attention against the weights, in one pass'
+  caption: 'How many times the weights'' work attention adds, for a preview and for a final'
+  reveal:
+  - {id: ratio, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: One pass of a preview, value: '{{attn_preview}}'}
+      - {label: One pass of a final, value: '{{attn_final}}', tone: accent}
+
+- id: queue
+  form: row
+  title: Three customers in one line
+  reveal:
+  - {id: work, role: example, label: what each customer has waiting}
+  - {id: fifo, role: answer, label: 'first come, first served'}
+  - {id: count, role: answer, label: turns by number of requests}
+  - {id: time, role: answer, label: 'turns by accelerator-seconds, previews first'}
+  row:
+    strips:
+    - label: Waiting when a machine frees
+      cells:
+      - {text: Customer A, sub: '{{big_batch}} just sent'}
+      - {text: Customer B, sub: '{{given.b_renders}} renders'}
+      - {text: Customer C, sub: '{{given.c_previews}} previews'}
+    - label: 'First come, first served'
+      reveal: fifo
+      cells:
+      - {text: A on each machine, sub: as it frees}
+      - {text: 'B waits {{fifo_delay}}', sub: behind A, tone: bad}
+      - {text: C behind both, sub: seconds of work, tone: bad}
+    - label: A turn for each request
+      reveal: count
+      cells:
+      - {text: A a whole machine, sub: 'for {{final_wall_s}}'}
+      - {text: B the same, sub: on its turn}
+      - {text: C one accelerator, sub: 'for {{preview_s}}', tone: bad}
+    - label: 'Turns by accelerator-seconds, previews first'
+      reveal: time
+      cells:
+      - {text: C starts at once, sub: on preview machines, tone: good}
+      - {text: B next machine, sub: 'one frees every {{free_every}}', tone: good}
+      - {text: A what is left, sub: at its weight, tone: accent}
+
+- id: preempt
+  form: sequence
+  title: Previews need a machine that is running a final
+  reveal:
+  - {id: busy, role: setup, label: a final running as previews pile up}
+  - {id: pause, role: answer, label: what the machine does}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: workers, of: diagram}
+    - {id: objects, of: diagram}
+    - {id: jobstore, of: diagram}
+    messages:
+    - {from: scheduler, to: workers, label: run final}
+    - {from: workers, to: jobstore, label: 'step {{given.pause_step}}'}
+    - {from: scheduler, to: workers, label: pause at step end, reveal: pause}
+    - {from: workers, to: objects, label: latents saved, reveal: pause}
+    - {from: workers, to: jobstore, label: 'paused, attempt kept', reveal: pause}
+    - {from: scheduler, to: workers, label: run previews, reveal: pause}
+    - {from: workers, to: scheduler, label: previews done, reply: true, reveal: pause}
+    - {from: scheduler, to: workers, label: resume final, tone: good, reveal: pause}
+
+- id: spike-need
+  form: chart
+  title: Previews in a spike against what they may use
+  caption: 'Accelerators previews need in a spike, against what they have'
+  reveal:
+  - {id: room, role: setup, label: previews in a spike against their accelerators}
+  - {id: modes, role: answer, label: 'the render headroom, and a cheaper mode'}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Preview accelerators, value: '{{preview_accels}}', tone: muted}
+      - {label: Full previews need, value: '{{spike_preview_need}}', tone: bad}
+      - {label: Previews with the render headroom, value: '{{preview_reach}}', tone: muted, reveal: modes}
+      - {label: Fast previews need, value: '{{spike_fast_need}}', tone: good, reveal: modes}
+
+- id: spike-time
+  form: chart
+  title: A final accepted at the end of a spike
+  caption: 'The spike, and the wait of a final accepted as it ends'
+  reveal:
+  - {id: spike, role: setup, label: the spike}
+  - {id: more, role: answer, label: machines asked for at its start}
+  - {id: wait, role: answer, label: 'when that final starts'}
+  chart:
+    x: {kind: number, label: seconds after the spike starts}
+    bands:
+    - id: spike-band
+      label: The spike
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{spike_s}}', label: '{{spike_factor}} the peak', tone: bad}
+    - id: more-band
+      label: More machines
+      ends: half
+      reveal: more
+      spans:
+      - {start: '{{given.zero}}', end: '{{scale_lead_s}}', label: starting}
+      - {start: '{{scale_lead_s}}', end: '{{end_fast}}', label: serving, tone: good}
+    - id: wait-band
+      label: A final accepted at the end
+      ends: half
+      reveal: wait
+      spans:
+      - {start: '{{spike_s}}', end: '{{end_fast}}', label: waits in line, tone: accent}
+
+- id: resume
+  form: sequence
+  title: A machine stops partway through a final
+  reveal:
+  - {id: stop, role: setup, label: a machine goes silent at a step}
+  - {id: after, role: answer, label: what happens next}
+  sequence:
+    actors:
+    - {id: scheduler, of: diagram}
+    - {id: old, label: First machine, kind: worker}
+    - {id: jobstore, of: diagram}
+    - {id: objects, of: diagram}
+    - {id: new, label: Second machine, kind: worker}
+    messages:
+    - {from: scheduler, to: old, label: run}
+    - {from: old, to: jobstore, label: 'step {{given.steps[0]}}'}
+    - {from: jobstore, to: old, label: ok, reply: true}
+    - {from: old, label: goes silent}
+    - {from: scheduler, to: jobstore, label: 'attempt {{given.attempts[1]}}', reveal: after}
+    - {from: scheduler, to: new, label: 'run from {{given.steps[0]}}', reveal: after}
+    - {from: new, to: objects, label: 'read step {{given.steps[0]}}', reveal: after}
+    - {from: old, to: jobstore, label: 'step {{given.steps[1]}}, attempt {{given.attempts[0]}}', reveal: after}
+    - {from: jobstore, to: old, label: refused, reply: true, tone: bad, reveal: after}
+    - {from: new, to: jobstore, label: 'step {{given.steps[1]}}, attempt {{given.attempts[1]}}', reveal: after}
+    - {from: jobstore, to: new, label: ok, reply: true, tone: good, reveal: after}
+
+- id: cancel
+  form: sequence
+  title: The person cancels a final while its machine is cut off
+  reveal:
+  - {id: cancel, role: answer, label: the person cancels}
+  - {id: after, role: answer, label: the machine comes back}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: clips, of: diagram}
+    - {id: jobstore, of: diagram}
+    - {id: workers, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: cancel, detail: 'The person cancels the final at step {{given.cancel_steps[0]}}. Its machine is cut off from the network and still computing.'}
+    - {from: gateway, to: clips, label: pass on, detail: The gateway passes it to the clip service.}
+    - {from: clips, to: jobstore, label: 'attempt {{given.attempts[2]}}', detail: 'One write marks the final cancelled and raises its attempt from {{given.attempts[1]}} to {{given.attempts[2]}}, so no commit under the old one can pass.'}
+    - {from: jobstore, to: clips, label: ok, reply: true, detail: 'The last step saved stays at {{given.cancel_steps[0]}}, and the customer''s share count is corrected to it.'}
+    - {from: clips, to: gateway, label: 'pays {{given.cancel_steps[0]}} steps', reply: true, detail: 'The person pays for the steps saved before the cancel and nothing after.'}
+    - {from: gateway, to: client, label: cancelled, reply: true, detail: The app shows the final cancelled.}
+    - {from: workers, to: jobstore, label: 'step {{given.cancel_steps[1]}}', reveal: after, detail: 'Minutes later the machine reconnects and tries to commit the steps it went on computing, under attempt {{given.attempts[1]}}.'}
+    - {from: jobstore, to: workers, label: refused, reply: true, tone: bad, reveal: after, detail: 'Its attempt is no longer current, so nothing it computed counts, for progress or for the bill.'}
+    - {from: workers, label: stops, reveal: after, detail: 'It stops and leaves its files for the cleaner. The scheduler counted it lost until now, so no new work went to it meanwhile.'}

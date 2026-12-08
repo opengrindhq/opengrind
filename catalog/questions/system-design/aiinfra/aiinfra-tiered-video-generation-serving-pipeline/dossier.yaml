@@ -1,0 +1,251 @@
+schema: 1
+scale:
+  - 'A final is {{final_frames}} at {{final_width}} by {{final_height}}. With {{pixels_per_token}} of video to a latent token, that is {{final_tokens}}; a preview, half each side and half the frame rate, is {{preview_tokens}}.'
+  - 'The model has {{params}}, {{layers}} each {{model_dim}} wide, so its weights take {{weight_bytes}}. Both models fit on one accelerator of {{accel_mem}} with {{mem_free}} left.'
+  - 'Attention adds {{attn_preview}} the weights'' work to a preview''s pass and {{attn_final}} to a final''s. At {{mfu}} of {{peak_flops}}, a preview step takes {{preview_step_s}} and a final step {{final_pass_s}}.'
+  - 'A preview of {{preview_steps}} and its decode take {{preview_s}} on one accelerator; in {{fast_steps}}, {{fast_s}}. A final of {{final_steps}} and its decode take {{final_accel_s}}; split over a machine of {{accels_per_machine}} at {{seq_par_eff}} it holds {{final_held_s}} and takes {{final_wall_s}}, {{step_wall_s}} a step.'
+  - 'At the peak, {{peak_previews}} keep {{preview_need}} busy. With {{accept_share}} accepted, finals come at {{final_rate}} and keep {{render_need}} busy.'
+  - 'Planned at {{target_util}} busy in whole machines, that is {{preview_machines}} for previews, {{preview_accels}}, and {{render_machines}} for finals, {{fleet_accels}} in all, finishing {{render_capacity}}. A render machine frees every {{free_every}}.'
+  - 'At {{price}} an accelerator-hour, a preview costs {{preview_cost}}, a final {{final_cost}}, and a kept clip {{kept_cost}} of busy time, about {{provisioned_cost}} with the idle headroom paid for. Making every prompt at full quality would cost {{all_final_cost}} per kept clip. A final on one accelerator would hold {{final_accel_s}} rather than {{final_held_s}}.'
+  - 'A campaign of {{big_batch}} in one line ahead of everyone would hold the next customer back {{fifo_delay}}.'
+  - 'A spike of {{spike_factor}} the peak for {{spike_s}} needs {{spike_preview_need}} for full previews and {{spike_fast_need}} for fast ones. The render fleet''s headroom is {{borrow_cap}}, which brings previews to {{preview_reach}}; fast previews, kept at {{target_util}} busy, take {{borrow_fast}} of it. Full previews alone would wait {{preview_lag}} by the end.'
+  - 'More machines, {{extra_machines}} at most, take {{scale_lead_s}} to arrive. About {{spike_backlog}} are waiting as the spike ends. If demand only falls back to the usual peak, a final accepted then by a customer above its share starts after {{spike_wait}}, or {{spike_wait_none}} with no extra machines.'
+  - 'A machine fails every {{machine_mtbf_h}}, so one fails in the pool every {{pool_mtbf_h}}. At the peak {{in_flight}} run at once. A step''s save is {{save_bytes}}, the object store takes {{store_rate}} and the job store {{commits_per_s}}. A machine silent for {{lease_s}} loses its final. Restarting failed finals from the start would cost about {{restart_day}}. The scheduler makes {{starts_per_s}}. Every preview''s latents for a day are at most {{kept_bytes}}.'
+clarifications:
+  - question: What do a preview and a final look like?
+    answer: 'A final is {{final_frames}} at {{final_width}} by {{final_height}}, five seconds. A preview is the same clip at half the width, half the height and half the frame rate.'
+  - question: Must the final look like the preview the person accepted?
+    answer: 'Yes. The same scene, layout and motion, only sharper and smoother. That is why they accepted it.'
+  - question: Which model, and how many steps?
+    answer: 'A video model of {{params}} working on compressed latents, {{layers}} each {{model_dim}} wide. A preview takes {{preview_steps}}; a final takes {{final_steps}}, starting from the accepted preview. A step is one pass of the model.'
+  - question: How much comes in, and how much becomes a final?
+    answer: 'At the daily peak, {{peak_previews}}. About {{accept_share}} of previews are accepted.'
+  - question: Who are the customers, and do they send very different amounts?
+    answer: 'People in our app, and services calling the API. Some send a few previews; some send a campaign of {{big_batch}} at once. Each customer''s plan says how big a share it pays for.'
+    figures: [queue:work]
+  - question: What hardware do we have?
+    answer: 'Machines of {{accels_per_machine}}, each with {{accel_mem}} and {{peak_flops}} of dense sixteen-bit compute, joined by a fast link inside the machine. All round figures. An accelerator-hour costs {{price}}.'
+  - question: Can we get more machines when it is busy?
+    answer: 'Some: {{extra_machines}} at most, and they take {{scale_lead_s}} to arrive with the models loaded.'
+  - question: How sudden do spikes get?
+    answer: 'A launch can bring {{spike_factor}} the usual peak for {{spike_s}}.'
+  - question: Must previews always be the same quality?
+    answer: 'People care most about seeing something quickly. A rougher preview now beats a perfect one in five minutes, if they know, and the final must always be full quality.'
+  - question: May we turn requests away?
+    answer: 'You may make people wait, but they must be told how long. Turning a person away should be rare; an API customer sending far more than its plan can be asked to slow down.'
+  - question: How often do machines fail?
+    answer: 'About once every {{machine_mtbf_h}} for one machine. A machine can also drop off the network for a while and come back.'
+  - question: How do customers pay?
+    answer: 'In credits, taken by a billing system from the usage you report. They should pay only for work they got.'
+  - question: What is left out?
+    answer: 'Training the models, turning a script into consistent scenes, the content and likeness rules themselves, and how credits are sold.'
+approaches:
+  - id: queue-and-workers
+    name: One queue and a pool of workers
+    idea: 'Every clip, preview or final, goes on one queue; each free accelerator takes the next one and runs it to the end.'
+    keyInsight: 'It works for a demo. It treats a final like a preview though it costs {{final_over_preview}} as much, lets a campaign hold up every person waiting at a screen, and loses a whole final when a machine dies.'
+    commonMistakes:
+      - Sizing the pool by clips a second with no cost per clip
+      - Restarting a final from the beginning after a failure
+  - id: two-fleets
+    name: A fleet for previews and a fleet for finals
+    idea: 'Previews and finals each get their own machines and their own queue, sized for the peak, with a turn for each customer.'
+    keyInsight: 'Previews no longer wait behind finals, but a spike of previews can''t use the idle headroom of the render fleet, a turn is not a unit of cost, and nothing says how long a person will wait.'
+    commonMistakes:
+      - Fairness by number of requests
+      - Fixed fleets that can't lend to each other
+  - id: shared-pool-fair-saved
+    name: One pool of machines, shares in accelerator-seconds, a final saved after every step
+    idea: 'Every machine holds both models. A preview runs on one accelerator, a final on a whole machine, starting from the accepted preview''s latents. The pool is planned per tier from the share accepted, at {{target_util}} busy. Each tier is shared by accelerator-seconds per customer over its weight, charged when a clip starts; previews have their own accelerators and may take the render fleet''s headroom, pausing finals only at the end of a step. A spike is met with a wait shown at submission, the headroom, a cheaper preview and more machines. A final saves its latents after every step and commits each step only if its try is still current, so a failure loses one step and nothing is billed twice.'
+    keyInsight: 'Count everything in accelerator-seconds, with attention''s square growth in the sum. That one unit sizes the tiers, shares the pool, prices the clip and makes the waits honest; saving each step makes a final something the scheduler can pause and move.'
+    strong: true
+    commonMistakes:
+      - Charging a customer when its clip ends
+      - Letting a machine the scheduler gave up on commit
+wrongApproaches:
+  - id: scale-by-pixels
+    idea: Work out a final's cost as a preview's times its extra pixels and steps.
+    whyWrong: 'Attention compares every token with every other, so its work grows with the tokens squared. For a final it adds {{attn_final}} the weights'' work against {{attn_preview}} for a preview, so a final step costs {{final_pass_s}}, not eight preview steps. The render fleet comes out at about a third of what it needs.'
+    counterexample: 'A preview has {{preview_tokens}} and a final {{final_tokens}}, eight times as many.'
+    probe: 'A final has eight times the tokens of a preview. Is one step of it eight times the work? Walk me through one layer.'
+    figures: [pass-work]
+  - id: size-finals-by-previews
+    idea: Size the render fleet from the previews made, as if each were rendered.
+    whyWrong: 'Only {{accept_share}} of previews become finals, so a fleet sized by previews is off by that share; and if acceptance changes, a fleet planned from previews doesn''t see it.'
+    counterexample: 'At the peak {{peak_previews}} arrive, and most are thrown away.'
+    probe: 'How many finals a second do you plan for at the peak, and where does that number come from?'
+    figures: [tiers]
+  - id: turns-by-request
+    idea: Share the pool by giving each customer a turn per request.
+    whyWrong: 'A final''s turn holds a whole machine for {{final_wall_s}}; a preview''s holds one accelerator for {{preview_s}}. A customer of finals gets {{final_over_preview}} the hardware of a customer of previews for the same turns.'
+    counterexample: 'One customer sends only finals, another only previews, and both send the same number a minute.'
+    probe: 'Two customers send the same number of clips a minute, one only finals and one only previews. How much of the pool does each get?'
+    figures: [queue]
+  - id: charge-at-end
+    idea: Add a clip's accelerator-seconds to its customer's count when the clip finishes.
+    whyWrong: 'A final runs {{final_wall_s}}. Until it ends, the customer''s count doesn''t move, so every machine that frees in that time, one every {{free_every}}, goes to the same customer.'
+    counterexample: 'A customer with a low count sends a campaign of {{big_batch}} just as the line is empty.'
+    probe: 'A customer with little use so far sends {{big_batch}} at once. Which machines do they get in the next two minutes, and when does anyone else start?'
+    figures: [queue:work]
+  - id: fixed-fleets
+    idea: Give previews and finals separate fixed fleets, each sized for its own peak.
+    whyWrong: 'In a spike, previews need {{spike_preview_need}} against {{preview_accels}}, while the render fleet has {{borrow_cap}} of headroom it can''t lend, so people at the screen wait minutes while render machines could have helped.'
+    counterexample: 'A launch brings {{spike_factor}} the peak for {{spike_s}}.'
+    probe: 'A launch brings {{spike_factor}} the peak. How long does a person asking for a preview wait by the end of it?'
+    figures: [spike-need:room]
+  - id: restart-or-trust-late
+    idea: 'When a machine goes quiet, give its final to another machine, and accept whatever either of them writes.'
+    whyWrong: 'A machine that went quiet may only have been cut off. When it comes back, it writes a step or a finished clip over the new machine''s work, moves progress backwards, and the customer is billed for both.'
+    counterexample: 'A machine drops off the network after step 17, its final goes to another machine, and the first comes back and tries to commit step 18.'
+    probe: 'The first machine comes back a minute later and finishes step 18. What is in the store, what does the person see, and what are they charged?'
+    figures: [resume:stop]
+hints:
+  - level: 1
+    text: How many latent tokens are in a preview and in a final, and what does one step cost for each?
+    when: They size the pool by clips a second, with no cost per clip.
+  - level: 2
+    text: Inside one layer, how does the work of comparing tokens grow when a clip has eight times the tokens?
+    when: They scale a final's cost by its pixels.
+  - level: 3
+    text: Of the previews made, how many become finals, and what does that do to the size of each tier?
+    when: They size finals from previews, or give both tiers the same fleet.
+  - level: 4
+    text: One customer sends hundreds of finals at once. What unit do you share the pool in, and when does that customer's count go up?
+    when: They share by requests, or run in arrival order.
+  - level: 5
+    text: Previews jump to several times their peak for a quarter of an hour. Where can they run, and what does the person see?
+    when: They queue silently or simply refuse.
+  - level: 6
+    text: A machine goes quiet at step 17 and comes back a minute later. How does it learn the final is no longer its own?
+    when: They retry failed finals with no way to refuse the old machine.
+deepDives:
+  - question: Every other number in this design is a multiple of what a clip costs. How do you work out the accelerator-seconds of a preview and of a final, and how many accelerators does each tier need?
+    goodAnswer: 'Counts latent tokens from frames and resolution: {{final_tokens}} for a final, {{preview_tokens}} for a preview. Costs a step as two operations per parameter per token plus attention, which grows with the tokens squared and adds {{attn_final}} the weights'' work for a final against {{attn_preview}} for a preview, so a final step is {{final_pass_s}} and a preview step {{preview_step_s}}. Gets {{preview_s}} per preview and {{final_held_s}} per final split over a machine, {{final_over_preview}} apart. Says a final starts from the accepted preview''s latents, scaled up and given back part of their noise, so it keeps the scene; rejects a fresh run from the same seed, which gives another video, and making every clip at full quality, {{all_final_cost}} per kept clip against {{kept_cost}}. Weighs a final on one accelerator, {{final_accel_s}} from start to end, against a whole machine, {{final_wall_s}} but {{final_held_s}} held and {{final_cost}}, and picks the machine because people wait. Sizes finals from the share accepted, {{final_rate}}, to {{render_need}}, and previews to {{preview_need}}; plans both at {{target_util}} busy in whole machines, {{preview_machines}} and {{render_machines}}, and says the headroom makes a kept clip about {{provisioned_cost}}. Under the push, says a second pass doubles the work of every final step but not the decode, so a final''s cost and the render fleet both nearly double, while previews, distilled to one pass, don''t change; the kept clip''s cost rises by nearly a final''s cost. Says the choices then are a model trained to take its guidance in one pass, or guidance only on the early steps, which decide the scene, with the saving measured.'
+    push: 'The final model turns out to need two passes per step for its guidance, though the preview model still takes one. What happens to the render fleet and to the cost of a kept clip, and what would you ask the model team for?'
+    figures: [pass-work, tiers]
+  - question: Many customers share the pool, and one may send hundreds of finals at once while people wait at their screens for previews. What runs next when an accelerator or a machine frees?
+    goodAnswer: 'Shares accelerator-seconds, not requests, since a final is {{final_over_preview}} a preview. Rejects first come first served, where one campaign holds the next customer back {{fifo_delay}}, and a turn per request, which gives a customer of finals {{final_over_preview}} the hardware. Keeps a count per customer and tier of accelerator-seconds over its weight and gives a free accelerator or machine to the customer with the lowest; charges the estimate when a clip starts, so a campaign can''t take every machine freeing during a {{final_wall_s}} final, and corrects it to the committed steps at the end. Lifts a returning customer''s count to the lowest active count so idle time is not banked. Caps each customer''s waiting clips per tier, with a final cap above the largest campaign a plan allows. Gives previews their own machines, which finals never take while a preview waits, lends them render machines whole and takes them back whole so a final at the head never waits for eight scattered accelerators, and pauses a final only at the end of a step, at most {{step_wall_s}} away, with its latents saved, choosing finals of customers furthest above their share, at most twice each. Says no customer waits behind another''s backlog: a machine frees every {{free_every}}. Under the push, says B''s count is lifted to the lowest active count when it returns, so B''s first final starts on the next machine, then each start adds its estimate over B''s weight; from then on the machines go to whichever count is lower, so with A''s weight four times B''s, A gets about four machines for each one of B''s while both have work waiting, and B''s two hundred wait in B''s own line within its cap. Nothing B did earlier in the morning counts for or against it.'
+    push: 'Customer A has been running a campaign all morning. Customer B, idle until now and with a quarter of A''s weight, sends one final, and a second later its script sends two hundred more. Who gets the next ten render machines that free, and why?'
+    figures: [queue, preempt, schema:fair]
+  - question: A launch brings several times the usual peak for a quarter of an hour, and more machines take most of that to arrive. What does a person asking for a preview, or accepting one, see?
+    goodAnswer: 'Works out that previews then need {{spike_preview_need}} against {{preview_accels}}, and that more machines come only after {{scale_lead_s}} of the {{spike_s}}. Rejects queueing silently, where every wait shown is wrong within a minute, and refusing what doesn''t fit, which turns away two in three. Gives every clip a real wait at submission: keeps waiting clips in fair order with a running sum of their accelerator-seconds, and divides the work ahead by the accelerators serving the tier. Lends previews only the render fleet''s headroom, {{borrow_cap}}, so finals keep their normal peak capacity; that reaches {{preview_reach}}, still short, so full previews would wait {{preview_lag}}. Switches new previews to {{fast_steps}} when the last minute''s demand passes that line, needing {{spike_fast_need}}, which fits at {{target_util}} busy with {{borrow_fast}} lent, and marks them. Asks for {{extra_machines}} at the start; they arrive too late for the spike but help clear the backlog of about {{spike_backlog}} after it, counting the finals that keep arriving: a final accepted at the end by a customer above its share starts after {{spike_wait}} if demand only falls back to the usual peak, against {{spike_wait_none}} without them, and the person is told and offered a notice. Under the push, says a retry with the same key is the same clip, so it adds nothing; new keys land in that customer''s own preview line, where its cap answers 429 with a time to retry, randomised per request so the retries don''t return together, and the gateway limits how fast it calls. The clips it does get in are charged to its own count, so they wait behind its own work, and every other customer''s wait, and the wait shown to them, moves only by that customer''s share of the pool.'
+    push: 'At the height of the spike, one API customer''s service answers every 429 by sending the preview again at once, and opens new requests with new keys as well. What does that do to the line, and to the waits shown to everyone else?'
+    figures: [spike-need, spike-time, diagram:grow]
+  - question: A machine fails somewhere in the pool every few hours, usually under a final. What happens to that final, the person waiting for it and their bill?
+    goodAnswer: 'Says one fails every {{pool_mtbf_h}}, and that a machine may be dead or only cut off. Weighs starting again, which loses about half of {{final_held_s}} and adds up to {{final_wall_s}} to the wait, and says on cost alone that would barely matter; cutting the clip into segments, which leaves seams and can''t pause mid-segment; and saving latents after every step, {{save_bytes}} each, written while the next step runs, {{store_rate}} across the pool. Chooses the save because it bounds a crash to one step at almost no cost, since the write overlaps the next step, and says a pause or a drain needs no periodic save, since the machine writes on demand at the step end; restarting from the start would cost only about {{restart_day}}, so cost alone doesn''t decide it. Commits each step only if the attempt is current and the step is the next one, raising the attempt in the same conditional write that names a new machine, only where the attempt is still the one read and the hold of {{lease_s}} has run out by the job store''s clock, so a returning machine is refused at its next commit. Names every file by clip, attempt and step. Reads usage and progress from the last committed step, so a redone step is billed once and progress never goes back. Draws noise from the seed and the step so a resumed final comes out the same, up to rounding differences between machines. Treats a job store outage apart: a hold lapses only if the store has answered the scheduler within a lease and the heartbeat is missing too, and when many lapse at once every hold is extended and no attempt raised. Fails a clip after three attempts at the same step, unbilled, counting only attempts ended by a machine error or a machine truly lost. Under the push, says cancelling is one write that marks the final cancelled and raises its attempt, so the cut-off machine''s next commit is refused whatever it computed; the customer is charged for the steps committed before the cancel and nothing after, the share count is corrected to the same steps, the machine''s later files are left for the cleaner, and the scheduler counts that machine as lost until it reconnects and is told to stop, so no new work is placed on it meanwhile.'
+    push: 'A person cancels a final at step 20 while its machine is cut off from the network. Three minutes later the machine reconnects, having computed several more steps. What is the person charged, and what happens to that machine?'
+    figures: [render, resume, schema:progress]
+followUps:
+  - question: How often do you save a final's progress?
+    goodAnswer: 'Every step, because it is nearly free: the write overlaps the next step, {{store_rate}} across the pool, and a crash then loses one step of {{step_wall_s}}. Not because of pausing, since a pause writes on demand at the step end, and not because crashes are costly, since restarting from the start would cost about {{restart_day}}. If the store became the limit, every few steps is the first thing to give up.'
+  - question: How do you roll out a new final model?
+    goodAnswer: 'A final must finish on the version it started on, and a machine holds one version of each model. Move machines one at a time: drain a machine, let its finals finish or pause and resume on machines of the old version, then load the new one. The old version stays until its last final is done; new finals start on the new one.'
+  - question: A customer opens ten accounts to get ten shares. What stops them?
+    goodAnswer: 'Not the scheduler. Weights come from the plan, and the accounts of one organisation share one weight and one cap.'
+  - question: What breaks first as demand grows?
+    goodAnswer: 'The render fleet if the share accepted rises, since it is sized by it; preview waits in a spike bigger than the cheaper mode covers, past {{preview_reach}}; model rollouts; the object store at {{store_rate}} and more; and one scheduler deciding every start, which gives way last, after the object store and the share accepted, since it makes only {{starts_per_s}} today. For each, how you would see it and what you would do.'
+  - question: Could the person see the final taking shape before it is done?
+    goodAnswer: 'Yes. The latents of each committed step are already saved; decoding a few frames of them at low size now and then gives a blurry look at the final, at a small cost per look.'
+rubric:
+  - dimension: requirements
+    strong: Asks what a preview and a final are in frames and size, whether the final must match the preview, the share accepted, how spiky demand is, how fast more machines come, and how customers differ. Says what is left out.
+    weak: Treats clips like web requests and never asks about acceptance, spikes or how customers differ.
+  - dimension: estimation
+    strong: Counts latent tokens, includes attention's square growth, gets accelerator-seconds per preview and per final, sizes each tier from the share accepted with headroom, and turns it into the cost of a kept clip. Sizes the saves and the job store's commits.
+    weak: Sizes by clips a second, scales a final by its pixels, or says more accelerators with no cost per clip.
+  - dimension: architecture
+    strong: A clip service that estimates the wait, a scheduler with a line per customer and tier, machines holding both models, a job store of clips, shares and holds, an object store of latents and clips, the capacity source and the safety check. Walks a preview, an acceptance and a final through every part.
+    weak: One queue and some workers, with nothing that knows who runs what or how far it got.
+  - dimension: deepDive
+    strong: Starts the final from the preview's latents; shares by accelerator-seconds charged at the start with previews first and pauses only at a step's end; meets a spike with a shown wait, the render headroom, a cheaper preview and more machines; saves each step and commits it under the current attempt.
+    weak: Names fairness, autoscaling or retries with no mechanism, and stays at the surface on a campaign, a spike or a machine coming back.
+  - dimension: tradeoffs
+    strong: Says what each choice gave up, such as a whole machine per final for speed, a fifth of the pool idle, finals paused for previews, rougher previews in a spike and the writes of saving every step. Names what breaks first and what to watch.
+    weak: Presents choices as free, or can't say what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - square
+  - virtual time
+  - weighted fair
+  - preempt
+  - step boundary
+  - checkpoint
+  - attempt number
+  - lease
+  - fast mode
+  - borrow
+  - admission control
+safeWords:
+  - {for: square, say: how the work of comparing tokens grows with their number}
+  - {for: virtual time, say: what each customer has used so far}
+  - {for: weighted fair, say: how the pool is shared between customers}
+  - {for: preempt, say: what happens to a final when previews pile up}
+  - {for: step boundary, say: when a final can be stopped safely}
+  - {for: checkpoint, say: what a final keeps as it goes}
+  - {for: attempt number, say: which time a final was handed out}
+  - {for: lease, say: how long a machine may stay silent and keep its final}
+  - {for: fast mode, say: what previews look like in a spike}
+  - {for: borrow, say: where previews run when their line is long}
+  - {for: admission control, say: what happens to a clip asked for when the pool is full}
+interviewerNotes: >-
+  Most candidates draw a queue, some workers and an autoscaler. The round is about four moments. The sum for one clip: ask what a final costs against a preview before any talk of fleets, and see whether they find that attention makes a final far more than its pixels, and that the share accepted, not the previews made, sizes the render fleet. The moment a campaign of hundreds of finals lands while people wait for previews: ask what unit they share and when a customer's count goes up. The launch spike: ask what a person sees in the first ten minutes, before any new machine arrives. And a machine that goes quiet halfway through a final and comes back: push until a commit checks who may commit, and ask what the customer pays. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Count everything in one unit, accelerator-seconds, and get that unit right first: a clip is latent tokens, and a step's work grows with the tokens and, through attention, with the tokens squared, so a final is more than eighty previews. Previews are a tenth of the work but all of the people waiting at a screen, so give them their own accelerators and first claim on the spare, and size finals from the share accepted. Share each tier by what customers have used over what they pay for, counted when work starts. Meet a spike by telling people the wait, using the spare render capacity and a cheaper preview, since more machines come too late. And save a final after every step under a numbered try, so a dead or returning machine costs one step, nothing is billed twice, and the scheduler can pause and move a final when it needs to.
+  prerequisites:
+    - What a forward pass costs in operations per parameter per token
+    - How attention's work grows with the number of tokens
+    - What a diffusion model's denoising steps are, and that its early steps decide the scene
+    - What a conditional write and a unique key guarantee in a database
+  analogies:
+    - A print shop that runs proofs on small presses while customers wait at the counter, and big runs on the large presses; a proof never waits behind a big run, and a big run is only stopped between sheets.
+    - A shared laundry where each household's use is counted in machine-minutes as soon as its load goes in, so a household with forty loads can't take every machine that frees.
+  practiceVariants:
+    - change: Clips become ten seconds long.
+      teaches: Why the cost more than doubles, and how attention's growth changes the sizing of the render fleet.
+    - change: Finals are offered on a cheaper tier with no promised wait.
+      teaches: Running work only on capacity nobody else wants, and being the first to give way.
+    - change: The final model no longer fits on one machine.
+      teaches: Placing several machines all at once and what a pause then costs.
+  lesson:
+    - ask: One person types a prompt and waits at the screen. Follow it box by box until the preview plays.
+      goal: 'Follows the prompt through the gateway and the clip service, which records the clip and answers at once with a wait, to the scheduler, which picks a free accelerator to make it; the clip is written to the object store, the job store learns it is done, and the app plays it from the CDN.'
+      figures: [diagram:start]
+    - ask: What does the job store keep for each clip?
+      goal: Says each preview or final is one row, a final pointing to the preview it starts from, with where it stands and a request key that is unique per customer, so a retried request is the same clip and is never made or charged twice.
+      figures: [diagram:data]
+    - ask: How many latent tokens are in a preview and a final, and what does one step of each cost an accelerator?
+      goal: 'Gets {{preview_tokens}} and {{final_tokens}}, adds attention''s growth with the tokens squared, reaches {{preview_step_s}} and {{final_pass_s}} per step, and says why a preview fits one accelerator while a final takes a whole machine.'
+      figures: [diagram:pool, pass-work]
+    - ask: At the peak, how many accelerators do previews and finals each need, and what does a kept clip cost?
+      goal: 'Sizes finals from the share accepted, {{final_rate}}, gets {{preview_need}} and {{render_need}}, plans them at {{target_util}} busy in whole machines, and works out {{kept_cost}} against {{all_final_cost}}.'
+      figures: [diagram:pool, tiers]
+    - ask: The person accepts a preview. What is checked before anyone sees a clip, and how does the final keep the scene they accepted?
+      goal: 'Has the prompt checked before it is queued and the frames before any link is sent; starts the final from the preview''s latents rather than the same seed, makes one final per preview whatever the key, and runs it on a whole machine in {{final_wall_s}} rather than one accelerator.'
+      figures: [diagram:checks, accept, schema:clips]
+    - ask: Three customers are waiting when a machine frees, one with hundreds of finals. Who goes next?
+      goal: Shares accelerator-seconds over each customer's weight, charged when a clip starts so a campaign can't take every machine that frees, gives previews their own accelerators, and says why turns per request and arrival order fail.
+      figures: [diagram:fair, queue, schema:fair]
+    - ask: Previews pile up while every render machine is busy with a final. What do you do?
+      goal: 'Takes render machines as they free and lends them whole, and only if that is too slow stops a final at the end of its step, at most {{step_wall_s}} away, with its progress saved so it resumes later.'
+      figures: [diagram:pause, preempt]
+    - ask: 'A launch brings {{spike_factor}} the peak for {{spike_s}}. What happens to previews?'
+      goal: 'Shows a real wait at submission, lends previews the render headroom of {{borrow_cap}} so finals keep their capacity, and switches to a cheaper preview when even {{preview_reach}} is not enough.'
+      figures: [diagram:pause, spike-need]
+    - ask: 'More machines take {{scale_lead_s}} to come. What does a final accepted at the end of the spike wait, and what is the person told?'
+      goal: 'Asks for machines at the start, works out the backlog of about {{spike_backlog}}, counts the finals still arriving after it to get a wait of {{spike_wait}}, and tells the person and offers a notice.'
+      figures: [diagram:grow, spike-time]
+    - ask: A machine stops answering at step 17 of a final, and may come back. What happens to the final, the person and the bill?
+      goal: Saves latents after every step, commits each step only under the current try and only as the next step, hands the final out under a new try once the hold runs out so the old machine's late commit is refused, and reads progress and usage from the last committed step.
+      figures: [diagram:progress, render, resume, schema:progress]
+    - ask: The person cancels a final while its machine is cut off from the network. What are they charged, and what stops the machine?
+      goal: Cancels in one write that marks the final cancelled and raises its try, so the machine's next commit is refused when it comes back; charges only the steps committed before the cancel and corrects the share count to them.
+      figures: [diagram:progress, cancel]
+    - ask: Walk a preview from the prompt to the screen, hop by hop.
+      goal: Walks the request, the wait answered at once, the scheduler's pick, the run, the check of the frames and the link, including a retried request with the same key.
+      figures: [diagram:start, preview]
+    - ask: What breaks first as demand grows, and what would you watch?
+      goal: 'Names the share accepted moving, a spike past {{preview_reach}}, model rollouts, the object store''s writes and one scheduler at {{starts_per_s}} today, with a signal for each.'
+      figures: [diagram:grow]

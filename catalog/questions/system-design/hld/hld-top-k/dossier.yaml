@@ -1,0 +1,231 @@
+schema: 1
+scale:
+  - "Events reach {{peak_events}} at peak and average {{avg_events}}, so a day is {{day_events}}."
+  - "Different items come to about {{distinct_day}} in a day and {{distinct_minute}} in the busiest minute."
+  - "A counter takes {{counter_rate}}, so the peak needs {{counters}}, one more than it must have. Each then sees {{shard_day_events}} in a day."
+  - "Exact counts for one fixed day take {{day_map_bytes}} on each counter, but exact minute pieces for a sliding day, at an average minute, take {{day_disk_bytes}}. A day of small fixed tables, one per minute, takes {{ring_bytes}}, and a day of minute summaries for the same error {{ss_ring_bytes}}."
+  - "The last item of the day's top {{k_top}} has about {{kth_count}}. A table {{cms_width}} wide overcounts by under {{cms_bound}}, which is {{cms_bound_share}} of that, except with a chance of {{cms_fail}}."
+  - "An item never in a minute's top {{candidates}} on its counter has at most {{missed_max}} in a day, {{missed_share}} of the last item's count."
+  - "A viral item makes {{viral_rate}}, {{viral_over}} what a counter takes. Summed for {{combine_s}} on each of {{ingest_nodes}}, it sends its counter {{viral_msgs}}."
+  - "At the busiest minute at most {{late_minute}} arrive after the first ranking, and at most {{very_late_day}} a day arrive too late for the live rankings."
+  - "A day of raw events is {{log_day_bytes}}, and the recount reads it in about {{recount_min}}. Dashboards read {{dash_reads}}, a few kilobytes each."
+clarifications:
+  - question: What is an item, and which windows do people want?
+    answer: Videos viewed and terms searched, each kind ranked on its own. The last minute, the last hour and the last day, all moving on every minute, and each finished calendar day for reports.
+  - question: How big is the stream?
+    answer: About {{peak_events}} at peak and {{avg_events}} over a day. Different items come to about {{distinct_day}} in a day and {{distinct_minute}} in the busiest minute.
+  - question: How long is the ranking, and how exact must it be?
+    answer: The top {{k_top}}. Live, the right items, with counts within about one percent for the items near the end of the list. Yesterday's ranking must be exact by the morning, because it goes into reports.
+  - question: How soon after a minute ends must its ranking be ready?
+    answer: Within seconds. A dashboard read must come back in tens of milliseconds, at about {{dash_reads}} at peak.
+  - question: Do events arrive in order?
+    answer: No. Phones batch events and go offline. Most arrive within seconds. Counting from the end of an event's minute, about {{late_share}} arrive more than {{grace_s}} after it, about {{very_late_share}} more than {{lateness_min}} after, and a few arrive hours later.
+    figures: [late:events]
+  - question: Can one item take a big share of the stream?
+    answer: Yes. A viral video can take {{viral_share}} of all events, and keep it for hours.
+  - question: Can an event be sent twice?
+    answer: Yes. A phone that gets no answer sends its batch again with the same event ids.
+  - question: Do I need rankings for each country or category?
+    answer: Not now. Say what you would change for them.
+  - question: Does anyone need the exact count of an item outside the top?
+    answer: No. Only the items in the ranking, with their counts.
+  - question: How many machines, and how big?
+    answer: Assume a counting machine can take about {{counter_rate}} and an ingest node about {{ingest_rate}}. How many you need is yours to work out.
+approaches:
+  - id: one-map
+    name: One machine with a map and a heap
+    idea: Every event goes to one machine, which keeps an exact count for every item in a map and the top items in a heap.
+    keyInsight: It is the right first sketch, but the peak alone is several machines' work, a day holds {{distinct_day}}, and a window that moves every minute needs pieces it can take away.
+    commonMistakes:
+      - Keeping a hash map of every item for every window
+  - id: random-split
+    name: Many machines, events spread at random, top lists merged
+    idea: Spread events over machines at random, each keeps exact counts, and a merger takes the highest of every machine's top list.
+    keyInsight: It spreads the load, but an item's count is scattered over every machine, so a top list from each misses an item that is middling everywhere and first in total.
+    commonMistakes:
+      - Merging the top lists of machines that each saw a random share of events
+  - id: by-item-tables
+    name: Split by item, small minute tables with exact minute lists, summed first, by event time, recounted nightly
+    idea: Ingest sums a second of events by item and sends them to the counter that owns each item. Each counter keeps exact maps for the open minutes and a small table of sums for every minute of the day, lists each minute's top items, slides the hour and the day by adding and taking away minutes, and closes a minute on a mark from every ingest node. A nightly job recounts each day exactly from raw events.
+    keyInsight: Splitting by item makes the merge exact, the minute tables make sliding windows small, the minute lists give the tables their names, summing first takes the viral item off its counter, and the recount makes the record exact.
+    strong: true
+    commonMistakes:
+      - Using a sketch alone, with no list of which items to ask it about
+      - Windowing by the time an event arrives rather than the time it happened
+wrongApproaches:
+  - id: exact-every-window
+    idea: Keep an exact count of every item for every window, in memory.
+    whyWrong: A sliding window needs a piece for every minute that can be taken away, and exact minute pieces for a sliding day are {{day_disk_bytes}} on each counter.
+    counterexample: The dashboard asks for the last day, moving on every minute.
+    probe: How much would one counter hold to keep exact counts for the last day, moving on every minute?
+    figures: [load:exact]
+  - id: random-merge
+    idea: Spread events over machines at random and merge each machine's top list.
+    whyWrong: An item can be just below the top on every machine and first in total, so no list carries it and the merged answer misses it.
+    counterexample: An item is third on each of two machines, with forty and forty-one, eighty-one in all, while each sends its top two.
+    probe: Each machine saw a random share and sends its top two. An item is third on both. Where is it in your answer?
+    figures: [merge]
+  - id: table-alone
+    idea: Count every item in a small fixed table of sums and read the top from it.
+    whyWrong: The table holds counts in cells, not names, so it can answer how many for an item you name but can never say which items are at the top.
+    counterexample: The dashboard asks for the top of the last hour, and the table has no list of items to look up.
+    probe: Your table can give a count for any item I name. Which items do you ask it about?
+    figures: [sketch]
+  - id: no-sum-first
+    idea: Send every event straight to the machine that owns its item.
+    whyWrong: A viral item's events all go to one machine, {{viral_over}} what it takes, before its other items.
+    counterexample: One video takes {{viral_share}} of all events for hours.
+    probe: One video takes {{viral_share}} of all events. What does the machine that owns it see?
+    figures: [hot:rates]
+  - id: arrival-time
+    idea: Put each event in the minute it arrived.
+    whyWrong: A phone that was offline for an hour puts that hour of views into the minute it reconnects, so a quiet item spikes and the right minute loses them.
+    counterexample: A phone offline from ten to eleven sends its views at eleven.
+    probe: A phone was offline for an hour and sends everything when it reconnects. Which minute do its views land in?
+    figures: [late:events]
+  - id: one-pass-sliding
+    idea: Keep a fixed-size list of the top items with counts, replacing the smallest when a new item arrives, for each sliding window.
+    whyWrong: Such a list can't take out the minute that left the window, since it doesn't know which part of each count came from that minute, so it only works for fixed windows.
+    counterexample: The hour moves on by a minute, and the minute that left had a burst for one item.
+    probe: The hour moves on by a minute. How does your list forget the minute that just left?
+hints:
+  - level: 1
+    text: Before choosing a structure, how much would one machine hold to count a day exactly, and a day that moves every minute?
+    when: They reach for a map and a heap without sizing it.
+  - level: 2
+    text: Two machines each send their top few. Can an item be missing from both lists and still be first?
+    when: They spread events at random and merge top lists.
+  - level: 3
+    text: If a small table can only give you a count for an item you name, where do the names come from?
+    when: They use a small table of sums with no list of items.
+  - level: 4
+    text: One video takes a fifth of the stream. What does the machine that owns it see, and could anything shrink that before it arrives?
+    when: They split by item and stop there.
+  - level: 5
+    text: A phone was offline for an hour. Which minute do its views belong to, and when can you stop waiting for them?
+    when: They window by arrival, or never say when a minute is done.
+deepDives:
+  - question: A day holds {{distinct_day}}. How does one counter count them in a small amount of memory, and still know which items are at the top?
+    goodAnswer: Rejects exact maps for sliding windows on size, {{day_disk_bytes}} on one counter. Keeps a small table for each minute, several rows each with its own hash, adding an item to one cell in each row and reading the smallest of its cells, so a count is never low. Sizes it from the numbers, {{cms_width}} wide and {{cms_depth}} deep, so the overcount is under {{cms_bound}}, {{cms_bound_share}} of the last item's count, failing with a chance of {{cms_fail}}. Gets the names from exact lists of each minute's top {{candidates}}, and shows an item never listed has at most {{missed_max}}, so the true top is always among them. Sizes cells by the busiest cell, not the row. Four bytes hold {{cell_limit}}, enough for any minute, but the viral item alone would fill a four-byte cell of the day's sum in {{wrap_hours}}, so the hour's and day's sums use eight bytes. Knows a one-pass summary is smaller for one fixed day, {{ss_counters}}, but can't take a minute out, and a summary per minute means merging {{ss_ring_entries}} every minute. On the push, takes the idea of raising only an item's smallest cells inside each minute's table, since the hour's and the day's sums are still built and unbuilt from whole minute tables, so a minute taken out is exactly what was put in, and late events change the sums by the same cell changes. Never applies it to the sums themselves, where taking a minute out could then leave a cell below the truth.
+    push: Someone suggests that on each add you raise only the smallest of an item's cells, which cuts the overcount. Do you take it, given your windows slide?
+    figures: [sketch, load]
+  - question: Every counter has its own top list. How do they become one ranking without losing an item?
+    goodAnswer: Shows that with a random split an item can be third everywhere and first in total, so merging top lists is wrong. Splits by item instead, so each counter holds an item's whole count, and argues the union of the lists holds the true top. Has the merger wait for every counter's list each minute, never publishing without one, since a missing list makes its items silently vanish. On the push, the merger holds that minute and the rankings keep showing the previous minute, with its as_of; the counter reloads the latest revision of each minute's row and rebuilds its sums, rebuilds the open minutes' exact maps by reading the log from where the oldest open minute starts; up to the newest row's read position an event whose minute has a row goes into the map only, since rows are written together at one position, and an event of a minute with no row yet, such as the one that was running, is counted in full; after it, it counts as usual; then it sends its lists. The minute is published late but complete, with nothing counted twice. Two mergers can't undo each other, since a row is only replaced by a newer revision.
+    push: A counter dies halfway through a minute and is back forty seconds later. What does that minute's ranking show, and when?
+    figures: [merge, diagram:rank, restart]
+  - question: One video takes {{viral_share}} of all events. What happens to the counter that owns it?
+    goodAnswer: Works out that the item alone sends {{viral_rate}}, {{viral_over}} what a counter takes. Rejects a bigger machine and rejects splitting the item over counters, since that breaks the exact merge. Sums each second's events by item and minute on every ingest node, so the counter sees {{viral_msgs}} for the item, and notes ingest is not split by item, so its nodes share the load. Keeps sums within a minute of event time. On the push, says each of those videos still repeats many times a second on every ingest node, so each still becomes one record a second from each of {{ingest_nodes}}, {{viral_msgs}} for each video, spread over the counters by the split and far below what a counter takes. Summing stops helping only for the long tail of items seen about once a second on a node, and that load is what the counters were sized for at {{counter_rate}}.
+    push: During a big live event, a couple of hundred videos are each a small but steady share of the stream at once. What does summing do for their counters?
+    figures: [hot, count]
+  - question: The windows move on every minute. How do you keep the last hour and the last day without recounting them each minute?
+    goodAnswer: Explains fixed against sliding windows and why people want sliding. Keeps the hour's and the day's sums as tables that add the closing minute and take away the minute that left, two passes over {{sum_bytes}} whatever the length, which works because cells are plain sums. Keeps a day of minute tables, {{ring_bytes}}, to take them away, and a window's candidates from its minutes' lists. Windows by event time. Rebuilds the sums now and then to catch drift. On the push, adds a third sum for the last fifteen minutes with its own add and take away, another {{sum_bytes}} and two more passes a minute, its candidates from those fifteen minutes' lists; or, if it is asked for rarely, adds up its fifteen minute tables when asked.
+    push: A team wants the top of the last fifteen minutes as well. What does that cost you each minute?
+    figures: [slide]
+  - question: Events arrive late. When is a minute ready to rank, and what happens to an event that misses it?
+    goodAnswer: Closes a minute by arrival time, not event time, because ingest stamps arrival. Each ingest node writes a mark into every part of the log each second, a counter takes the smallest mark across live ingest nodes, and closes a minute {{grace_s}} after it ends. Keeps the last {{lateness_min}} of minutes open, so a late event updates the minute's map, table and sums, and the minute is ranked again with a higher revision. Events later than that only reach the recount, which starts {{recount_cutoff}} after midnight, reads the files that arrived up to then, keeps events of yesterday, drops repeats by id and replaces the calendar day's ranking, marked as recounted. Until then the date's row holds the live day, copied once yesterday's last minute is past the live limit. Each ingest mark is written only after its second of sums is sent, so it never runs ahead of events still being summed. Clamps event times in the future to the arrival time. On the push, says that region's events older than {{lateness_min}} never reach the live rankings, so the live day undercounts that region until its two hours slide out, while the recount counts them in their own minutes; ingest takes the burst as load; the gap shows as a jump in too-late events, which is the signal to look, and the rankings say they are live, so nobody takes them for the final count.
+    push: A whole region reconnects after a two-hour outage and sends everything at once. What do the live rankings and the recount each show?
+    figures: [late, close, quiet, nightly]
+followUps:
+  - question: How would you rank by country and by category as well?
+    goodAnswer: Treat the pair of item and place as the item, so each pair is split, counted and ranked like any item, and add a window row for each place. The number of items grows with the number of places, so watch the tables' error, and keep the global ranking from its own items, not by adding up places.
+  - question: How would you show what is rising, rather than what is biggest?
+    goodAnswer: Compare each candidate's count in the last hour with its count in the same hour last week, read from kept hourly tables, and rank by the ratio with a floor on the count so a tiny item doesn't top it.
+  - question: A script sends views for one video from thousands of fake accounts. What do you do?
+    goodAnswer: Checks before counting, at ingest, with limits per account and per device, and dropping events from accounts and networks already known to be bad. The recount can apply slower checks and correct yesterday. The live ranking accepts it can be fooled for a while.
+  - question: What breaks first as the stream grows?
+    goodAnswer: A counter falling behind its part of the log, the tables' error as each counter's day grows, the minute's wait when one ingest node lags, the merger waiting on one slow counter, and the recount finishing later each night. For each, says how they would see it and what they would do.
+  - question: How would you add counters without losing an item's history?
+    goodAnswer: Add parts to the log at a quiet hour. For the next day an item's minutes are split between its old and new counter, so the new counter adds the old one's count for it until the old minutes leave the window, which works because both are upper bounds from tables that add.
+rubric:
+  - dimension: requirements
+    strong: Asks which windows, how long the ranking is and how exact it must be, how late events can be, whether events can repeat, and whether one item can take a big share. States what is left out.
+    weak: Assumes exact counts for every item, or never asks about late or repeated events.
+  - dimension: estimation
+    strong: Works out what one machine would hold to count a day exactly and a day that moves every minute, and decides from that where counts are exact and where they are estimated. Puts a number on the estimate's error and compares it with the last item's count. Sketches an API that says how fresh a ranking is.
+    weak: Says it is a lot of data without a number, or works out numbers and never uses them.
+  - dimension: architecture
+    strong: Ingest that sums, a log split by item, counters with small tables and exact minute lists, a merger, a store of finished rankings, query nodes that read it from memory, and a nightly recount from raw events. Can walk an event and a minute's close through every part.
+    weak: One box that counts, or a database queried on every dashboard read.
+  - dimension: deepDive
+    strong: Sizes the table's width and depth from the numbers, says where the names come from, shows why merging top lists of a random split is wrong, takes the viral item off its counter, slides windows by adding and taking away minutes, and closes minutes on a mark from every ingest node with a limit for late events.
+    weak: Names a small table with no width, depth or error, merges a random split's lists, or windows by arrival time.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as counts that read slightly high, a minute's ranking that can change for a few minutes, a second of delay at ingest, and running two paths. Names what breaks first and what they would watch.
+    weak: Presents an estimate as if it were exact, or can't say what a choice cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - count-min
+  - space-saving
+  - heavy hitters
+  - watermark
+  - pre-aggregation
+  - conservative update
+safeWords:
+  - {for: count-min, say: a small fixed table of sums}
+  - {for: space-saving, say: a fixed-size list that replaces its smallest}
+  - {for: heavy hitters, say: the items that take most of the stream}
+  - {for: watermark, say: how a machine knows a minute is complete}
+  - {for: pre-aggregation, say: adding events up before they are sent on}
+  - {for: conservative update, say: raising only an item's smallest cells}
+interviewerNotes: >-
+  Many candidates know the names here and stop at them, so the round is about numbers and mechanisms. Let them sketch a map and a heap, then ask what one machine would hold for a day that moves every minute. Good candidates size the small table's error against the last item's count; if they don't, ask how wrong a count can be. The richest probe is the merge: ask how the machines split events before they explain combining lists, and see whether they find the item that is middling everywhere. Leave time for late events, where many say "a window" and never say when a minute is done. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    You can't count everything exactly, so decide where exactness is cheap and where it isn't. A minute is small enough to count exactly, so each minute gives the names of its top items. A day that moves every minute is not, so it is kept as a small table of sums that never reads low, built from minute tables that can be added and taken away. Splitting the stream by item makes every machine's top list honest, so one ranking is just the highest of their lists. Adding events up before they are sent takes the viral item off its machine. And a short wait, a few minutes of corrections and an exact count each night turn a fast estimate into a record that can be trusted.
+  prerequisites:
+    - What a hash function does, and that two keys can land in the same place
+    - What a heap is, and how it keeps the largest few of a stream
+    - That a message log keeps order within each part and lets a reader start again from a position
+    - That the time something happened and the time we hear of it differ
+  analogies:
+    - Counting votes at many polling stations. If each station counts only its own ward's votes for its own ward's candidates, the national winner is on some station's list. If every station counts a random share of all votes and reports only its top two, a candidate who came third everywhere can be the real winner and appear nowhere.
+    - A shop's tally of what sold this hour. You don't need to tear up the sheet on the hour; you add the newest minute's sales and strike out the minute that fell off the back.
+  lesson:
+    - ask: A phone reports a view of one video. What does each part do with it, and what would you ask about the stream before going further?
+      goal: Follows the view from the app through ingest and the log to the one counter that owns its item, and asks which windows people want, how long the ranking is, how exact it must be, and how late and how repeated events can be.
+      figures: [diagram:start]
+    - ask: How much would one counter hold to count every item exactly for a day that moves every minute?
+      goal: Works out the exact sliding day at {{day_disk_bytes}} on a counter, against {{day_map_bytes}} for a fixed day, and keeps exact counts only for the minutes still open to late events.
+      figures: [diagram:minutes, load:exact]
+    - ask: A counter can't keep exact counts for the whole day. What can it keep for each minute instead, and how wrong can it be?
+      goal: Builds a table of rows with one hash each, reads the smallest cell so a count is never low, and works out the overcount as {{cms_bound_share}} of the last item's count.
+      figures: [diagram:tables, sketch, load:tables]
+    - ask: That table has counts but no names. Which items do you ask it about?
+      goal: Lists each minute's top {{candidates}} from the exact maps and shows an item never listed has at most {{missed_max}}, below the last item's count, so the true top is always among the names.
+      figures: [diagram:names]
+    - ask: Each counter has a top list. How do they become one ranking?
+      goal: Shows a random split loses an item that is middling everywhere, and says why splitting by item makes the union of the lists hold the true top, since each counter holds an item's whole count; the merger waits for every counter's list and a ranking is replaced only by a newer one.
+      figures: [diagram:rank, merge]
+    - ask: One video takes {{viral_share}} of all events. What does the counter that owns it see?
+      goal: Works out {{viral_over}} a counter's capacity, and has every ingest node add up a second of events by item before sending, so the counter sees {{viral_msgs}} for it while ingest, not split by item, shares the load.
+      figures: [diagram:start, hot]
+    - ask: The last hour moves on by a minute. What changes in the counter?
+      goal: Adds the new minute's table to the hour's sum and takes the old one out, which works because cells are plain sums, and windows by when events happened, not when they arrived.
+      figures: [diagram:slide, slide]
+    - ask: Walk one view in. When may ingest answer the phone, and what is written down along the way?
+      goal: Walks the view hop by hop, with ingest answering only after the raw file and the sums are both safe, so nothing is lost and a repeat is dropped later by its id.
+      figures: [diagram:kept, count]
+    - ask: Walk through what happens when a minute ends, up to a dashboard's read.
+      goal: Walks the close, the minute row, the lists, the merge, the store and a read from memory, and says the answer carries its minute so a dashboard knows how fresh it is.
+      figures: [diagram:read, close, schema:rankings]
+    - ask: A counter dies halfway through a minute and is back forty seconds later. What does that minute's ranking show, and when?
+      goal: Has the merger hold the minute so the rankings stay at the last full one, and rebuilds the counter from its minute rows and the log, counting an event in full only when its minute has no row yet, so the minute comes out late but nothing is counted twice.
+      figures: [diagram:kept, schema:partials, restart]
+    - ask: Events from a minute keep arriving after it ends. When do you rank it, and what about the stragglers?
+      goal: Closes a minute on a mark from every ingest node {{grace_s}} after it ends, corrects it with a higher revision for {{lateness_min}}, sends anything later to the recount, and takes a node that goes quiet out of the smallest mark so it can't hold every minute open.
+      figures: [diagram:late, late, quiet]
+    - ask: How does yesterday's ranking become exact?
+      goal: Keeps the live day for the date first, then recounts the day from raw events each night, dropping repeats by id, and replaces the date's row, marked as recounted.
+      figures: [diagram:recount, nightly, schema:late]
+    - ask: What breaks first as the stream grows?
+      goal: Names a counter falling behind, the table's error growing, a lagging ingest node holding minutes open, the merger waiting on one slow counter and the recount running late, each with how they would see it.
+      figures: [diagram:rank]
+  practiceVariants:
+    - change: Rankings must also be kept for each of fifty countries.
+      teaches: Treating a pair of item and place as the item, and what that does to the number of items and the table's error.
+    - change: The ranking must show what is rising, not what is biggest.
+      teaches: Comparing two windows of kept tables, and why a floor on the count is needed.
+    - change: Live counts must be exact for the top items.
+      teaches: Keeping exact counts only for candidates once they are known, and what that costs when a new item rises.

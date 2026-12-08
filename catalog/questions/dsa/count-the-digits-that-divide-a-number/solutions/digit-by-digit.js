@@ -1,0 +1,12 @@
+function countDigits(num) {
+    const original = num;
+    let count = 0;
+    while (num > 0) {
+        const digit = num % 10;
+        if (original % digit === 0) {
+            count++;
+        }
+        num = Math.floor(num / 10);
+    }
+    return count;
+}

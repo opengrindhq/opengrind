@@ -1,0 +1,222 @@
+schema: 1
+scale:
+  - '{{dau}} open the app on a day and each watches {{views_per_user_day}}, so {{views_per_day}} are started: {{view_qps}} on average.'
+  - 'A feed request returns a page of {{page_size}}, so feed requests run at {{feed_qps}} on average and {{peak_feed_qps}} at peak.'
+  - 'Uploads run at {{upload_qps}}, which is {{uploads_per_day}}, and take {{upload_s}} to send at the phone''s uplink.'
+  - 'Sending video takes {{egress_rate}} on average and {{peak_egress}} at peak. With {{cdn_miss_pct}} of bytes missed by the CDN, the store sends {{origin_rate}}.'
+  - 'New renditions add {{stored_day}} a day. Transcoding the peak takes {{transcode_cores}}, planned at {{target_util}} use.'
+  - 'The first segment is {{first_seg_bytes}}, which takes {{first_seg_s}} on a slow link of {{slow_link_rate}}, against {{whole_file_s}} for a whole average file.'
+  - 'A request pulls {{retrieved}} and the cheap pass keeps {{heavy_kept}}. That takes {{two_stage_cores}} in all, against {{one_stage_cores}} for the full model on everything.'
+  - 'The pool is {{pool_videos}}, the index takes {{index_total}}, and {{ann_replicas}} carry the peak. Seen sets take {{seen_bytes}}.'
+  - 'New videos need {{fresh_needed}} of views to be measured, against {{fresh_slot_pct}} of slots set aside.'
+  - 'Upload to visible takes {{publish_s}}. A removed video can still start for up to {{exposure_s}}. Flagged uploads need {{reviewers}} to review them.'
+clarifications:
+  - question: How many people use it, and how much do they watch?
+    answer: 'About {{dau}} open the app on a day and each watches {{views_per_user_day}}. Uploads run at {{uploads_per_day}}.'
+  - question: What are the videos and phones like?
+    answer: 'Mostly short clips on phones, many on slow links. Assume a slow link moves {{slow_link_rate}}.'
+  - question: How soon must a new upload be visible?
+    answer: Within about two minutes of the creator starting to send it.
+  - question: What does personal mean for the feed?
+    answer: 'Every page is chosen for that person, and a watched video must not return for {{seen_days}}.'
+    figures: [seen:candidates]
+  - question: What happens when a video has to come down?
+    answer: Harmful content must stop starting within about two minutes, and the same clip uploaded again should be blocked.
+  - question: What does a swipe to the next video have to feel like?
+    answer: The next video should start at once, with no black screen, even on a slow link.
+    figures: [swipe:mid]
+  - question: Do we make or edit videos inside the app?
+    answer: No. Assume the video arrives from the phone as a file.
+  - question: Do I need comments, likes, ads or live streams?
+    answer: No. Leave them out.
+  - question: Do I design the model that scores videos?
+    answer: No. Take it as a service that scores videos, and say what you ask of it.
+  - question: Which regions do we serve?
+    answer: Start with one region for the logic and say what you would change for several. Delivery is near phones everywhere.
+approaches:
+  - id: one-box
+    name: One service, one database, whole files
+    idea: Store each video as one file, list videos in a database, and recommend by popularity.
+    keyInsight: It works for a demo. The numbers show delivery is huge, a slow phone waits for a whole file, and one list cannot be personal.
+    commonMistakes:
+      - Sending whole files, so a slow phone waits for the entire video before it starts
+  - id: cdn-and-split
+    name: Segments on a CDN, a feed service, and a ranker
+    idea: Cut videos into short segments served by a CDN, with a feed service that asks a model to score every candidate.
+    keyInsight: Delivery now scales, but scoring everything with the big model costs several times the cores, and removal relies on purging copies.
+    commonMistakes:
+      - Scoring all videos with the big model, which costs several times the cores
+      - Relying on a CDN purge alone to take down a video
+  - id: ladder-funnel-pass
+    name: Ladder of segments, wide then narrow ranking, and short-lived passes
+    idea: Several qualities cut into short segments with the first pieces of next videos fetched early. Retrieve wide and rank in two passes, with a per-person seen set and slots for new videos. Playback passes last a short time and are checked at the edge.
+    keyInsight: Each part answers a number. The first segment is small for the slow link, the narrow pass saves cores, the seen set is a few bytes a video, and the pass bounds how long a removed video can start.
+    strong: true
+    commonMistakes:
+      - Showing a new upload only after it has history, so creators wait for hours
+      - Transcoding every rendition before publishing, so uploads appear late
+wrongApproaches:
+  - id: whole-file
+    idea: Store one file for each video and let the phone download it.
+    whyWrong: A slow link takes far longer to fetch a whole file than to fetch the start of one, so the first frame is late and every swipe waits again.
+    counterexample: A phone on a slow link opens a video of average size.
+    probe: A phone on a slow link opens an average video. How long before the first frame, and what could be sent first?
+    figures: [fetch]
+  - id: score-everything
+    idea: Score every candidate with the best model on every request.
+    whyWrong: The cost grows with the number of candidates, and at peak it needs several times the cores of a design that narrows first.
+    counterexample: The evening peak, with a thousand candidates for each request.
+    probe: At the evening peak, how many cores does it take to score a thousand candidates for every request with your best model?
+    figures: [cores]
+  - id: seen-in-request
+    idea: Remember what a person watched only while the app is open.
+    whyWrong: The next session starts with no memory, so videos from yesterday come back, and the promise of no repeats for a month is broken.
+    counterexample: A person closes the app and opens it an hour later.
+    probe: A person closes the app and opens it an hour later. How does your feed know what they have already watched?
+    figures: [seen]
+  - id: wait-for-history
+    idea: Let the ranker learn about a video from its views before it is shown.
+    whyWrong: A new video has no views, so it is never shown and never gets any. Creators wait for hours or for ever.
+    counterexample: A creator uploads and waits for the first view.
+    probe: A video was published a minute ago and has no views. What makes it appear in anyone's feed?
+    figures: [fresh]
+  - id: purge-only
+    idea: On a removal, send a purge to every edge location and stop.
+    whyWrong: A purge can be late or lost at one location, and nothing then limits how long that copy keeps starting.
+    counterexample: The purge reaches every location but one.
+    probe: A removal's purge reaches every edge location except one. How long can the video still start there, and what bounds it?
+    figures: [exposure]
+  - id: all-rungs-first
+    idea: Make every rendition before the video is published.
+    whyWrong: The higher qualities take far longer than the first one, so uploads wait to appear, and the promise of about two minutes is at risk.
+    counterexample: A creator uploads a video at the busiest time.
+    probe: A creator uploads at the busiest hour. What must be finished before others can see the video?
+    figures: [publish]
+hints:
+  - level: 1
+    text: Which number in your estimates is biggest, and which part of the system has to carry it?
+    when: They draw boxes without sizing the traffic.
+  - level: 2
+    text: A phone on a slow link opens a video. What is the smallest thing it needs to show a first frame?
+    when: They send whole files.
+  - level: 3
+    text: Do you need to look closely at every video in the pool to choose a page?
+    when: They score every candidate with one model.
+  - level: 4
+    text: How does a video with no views ever get its first ones?
+    when: Their feed depends only on history.
+  - level: 5
+    text: If you could never reach a copy of a video, what could you still make it unable to do?
+    when: They rely on reaching every copy to remove a video.
+deepDives:
+  - question: A phone on a slow link opens a video and swipes to the next. How do you make both start fast?
+    goodAnswer: Works out that a whole file takes {{whole_file_s}} on the slow link and the first small segment {{first_seg_s}}. Cuts each video into short segments at several qualities, lets the player start with the lowest and move up as the link allows, and fetches the first segment of the next videos while one plays, which costs {{prefetch_extra}} more bytes for each view. Says what can go wrong. A swipe back can miss, so keeps the last segments on the phone. A new video has no copies at the edge, so pushes its first segments there on publish. When a segment takes longer to arrive than it plays, the player drops a quality for the next one, so the picture softens instead of stalling.
+    push: Halfway through a video the link slows sharply, and the next segment at the current quality would take longer to arrive than the one playing has left. What does the player do, and what does the person see?
+    figures: [fetch, rungs, swipe]
+  - question: How do you choose the next video for one person out of a pool of hundreds of millions?
+    goodAnswer: Rejects scoring all candidates with the full model, which takes {{one_stage_cores}}, and popularity alone. Retrieves about {{retrieved}} near the person's taste from an index of {{index_total}}, with {{ann_replicas}} for the peak and spares, then a cheap pass keeps {{heavy_kept}} and the full model orders them, {{two_stage_cores}} in all. Drops what they watched with a compact set for each person, kept as a few sets by stretch of the window so the oldest drops out whole, {{seen_bytes}} for everyone, and accepts a rare hidden video. Saves {{fresh_slot_pct}} of slots for new videos, since measuring them takes {{fresh_needed}} of views. Gives new people popular videos for their region, and falls back to a cheaper list if the ranker fails.
+    push: A creator's video has been live for ten minutes with no views. Walk me through how it gets its first views and when it stops getting set-aside slots.
+    figures: [funnel, cores, seen, fresh]
+  - question: A video must come down fast, and copies are all over the world. How do you stop it starting?
+    goodAnswer: Marks the row removed in metadata, sends the change to the index and checks the row before each page goes out. Gives each playback address a short-lived pass of {{token_ttl_s}} that the edge checks on every request, cached or not, and the feed refuses a new pass for a removed video. So a removed video can start for at most {{exposure_s}}, whatever happens to a purge, which is sent as well. Leaves the pass out of the edge's cache key so hits survive, has the phone ask for fresh passes before playing a video whose pass is ending, and plays a piece fetched ahead only while its pass is live. Matches re-uploads by a content fingerprint at scan time. Says a video already playing finishes what it has, a late removal widens the bound, clocks must agree, and a mistaken removal is restored through an appeal. Sizes reviewers at {{reviewers}} from the flagged share.
+    push: The removal reaches the feed a full minute late instead of a few seconds. How long can the video still start, and who still sees it?
+    figures: [takedown, exposure]
+followUps:
+  - question: What breaks first as the app grows?
+    goodAnswer: The cold tail at the edge, the ranking cores at a peak above plan, the transcode queue after a burst of uploads, a removal reaching the feed late, and the memory of the seen sets. For each, says how they would see it coming and what they would do.
+  - question: What changes if you serve several regions?
+    goodAnswer: Delivery is already near phones. Each region gets its own copy of the index and the seen sets for its people, the logic runs in the region, and a removal has to reach every region's feed and edge.
+  - question: Creators want to know how their video is doing. What do you add?
+    goodAnswer: Count views from the view events off the request path, and show approximate numbers fast and exact ones after a recount from the raw events.
+  - question: How do you keep moderation from slowing every upload?
+    goodAnswer: Scan the first rendition only, which takes seconds, and hold only the flagged few for a reviewer. Scan the higher qualities later, with the same fingerprint check.
+  - question: A big event makes one video go viral. What happens?
+    goodAnswer: Its segments are cached at every edge so it is cheap to serve, the index and ranker see no change, and its first segments are pushed before it spreads. The metadata row for it is read by key from a cache, so it cannot overload the store.
+rubric:
+  - dimension: requirements
+    strong: Asks about scale, phones and links, how fresh uploads must be, how long before a repeat, and what takedown means. States what is left out.
+    weak: Starts drawing a player and a database without asking about links or removal.
+  - dimension: estimation
+    strong: Works out video starts, feed requests and delivery at peak, says delivery is CDN work, sizes transcoding with headroom, and uses the first segment against a whole file.
+    weak: Counts only uploads, or works out numbers and never uses them.
+  - dimension: architecture
+    strong: A CDN in front of the store, an upload path with a queue and transcoder, moderation before publish, and a feed built from an index, a seen filter and a ranker, with changes into the index.
+    weak: One service and one database, or boxes named from memory with no reason.
+  - dimension: deepDive
+    strong: Cuts videos into segments at several qualities and fetches ahead. Narrows in passes and sizes both. Keeps a per-person record and slots for new videos. Bounds takedown by the life of a pass, and says what can still go wrong.
+    weak: Says use a CDN, use machine learning and purge the cache, with nothing about cost, repeats or bounds.
+  - dimension: tradeoffs
+    strong: States what each choice cost, such as extra storage, extra bytes, a missed candidate, a hidden video and a bound on removal. Names what breaks first.
+    weak: Presents choices as simply right, and cannot say what would break first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue. The board and the talk drift apart.
+neverReveal:
+  - adaptive bitrate
+  - prefetch
+  - bloom filter
+  - tombstone
+  - signed token
+  - exploration slots
+  - two-stage
+  - light ranker
+safeWords:
+  - {for: adaptive bitrate, say: the player picks a quality for each piece from how the link is doing}
+  - {for: prefetch, say: getting the first pieces of the next videos before they are asked for}
+  - {for: bloom filter, say: a very small set that can answer seen or not seen}
+  - {for: tombstone, say: a mark that says a video is gone}
+  - {for: signed token, say: a short-lived pass inside the playback address}
+  - {for: exploration slots, say: places saved for videos nobody has measured yet}
+  - {for: two-stage, say: 'wide and cheap first, then narrow and costly'}
+  - {for: light ranker, say: the cheap scoring pass}
+interviewerNotes: >-
+  Most candidates draw a CDN, a database and a recommendation box. The round is about three moments. The first frame on a slow link: ask for the numbers before the design, and see whether they cut the video into pieces. The choosing of the next video: ask what it costs to score everything, and listen for narrowing, the seen record and the new videos. And the takedown: see whether they know a purge can be lost and ask what bounds the time. Let them lead, push once they have a sketch, and save time for what breaks first. The model that scores videos is a service, so don't let the round turn into its design. Numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with a phone on a slow link and ask what it needs to show a first frame. It needs the start of a video, not all of it, so videos are cut into short pieces at several qualities. Then ask how to pick one video out of hundreds of millions. You cannot look closely at all of them, so you look cheaply at many and closely at few. Then ask how to avoid repeats and how a new video gets its first views. Last, a removed video lives in many copies, so rather than reaching every copy, you make each copy unable to start without a pass that lapses soon.
+  prerequisites:
+    - What a CDN keeps and what a miss is
+    - What a queue gives you when work can wait
+    - That a model can score a video for a person
+    - What a database row keyed by id gives you
+  analogies:
+    - A library that lends the first page of every book from a desk by the door, so a reader can start at once while the rest is fetched from the stacks.
+    - A venue that stamps entry tickets with a short time, so a ticket that was valid when it was given cannot be used an hour later.
+  lesson:
+    - ask: A creator sends one video from a phone. What does each part do with it, and when does the phone hear it worked?
+      goal: Follows the upload box by box, phone to gateway to upload service to video store, says the chunks resume where a dropped link stopped, and that the phone is told it worked once the original is safe in the store, not when it has been processed.
+      figures: [diagram:start]
+    - ask: What must the system keep about each video, and where do its files live?
+      goal: Keeps one row for each video, found by its id and never scanned, with its state (processing, live or removed), its owner and its playback address, and keeps the files themselves in the video store.
+      figures: [diagram:data]
+    - ask: How much does it send, and how much of that can the video store carry on its own?
+      goal: Works out the rates of starts, feed requests and uploads and the bytes sent at peak, and puts copies near the phones so the store sees only the misses, with a middle tier so many edges missing the same piece cost the store one read.
+      figures: [load, diagram:edge]
+    - ask: Originals are large and phones differ. How does an upload become something any phone can play, without the phone waiting for it?
+      goal: Queues a job after the upload so the phone does not wait, has a transcoder make the lowest quality first so the video can go live before the rest, lists the files by quality and piece, and says why a job done twice is safe, since it leaves the queue only once the first quality is written and files are written by video, quality and piece.
+      figures: [diagram:process, schema:pieces]
+    - ask: A phone on a slow link opens a video. What is the smallest thing it needs, and what about the next swipe?
+      goal: Works out the first segment against a whole file, cuts videos into pieces at several qualities, has the player drop a quality when a piece takes longer to arrive than it plays, and gets the first pieces of the next videos early for a few more bytes a view.
+      figures: [diagram:edge, fetch, rungs, swipe]
+    - ask: How do you choose a page of videos for one person from the whole pool?
+      goal: Rejects scoring everything with the full model, and lands on a wide pass of about a thousand near the person, a cheap pass that keeps a few, and the full model on those, with the cores worked out for both and planned with headroom, and a cheaper list when the ranker fails so the page still comes back.
+      figures: [diagram:feed, funnel, cores]
+    - ask: How does the feed avoid repeats, and how does a new video get its first views?
+      goal: Keeps a compact set for each person, split by stretch of the window so the oldest drops out whole and nothing returns early, rebuilt from the view events if lost, and accepts a rare hidden video over a repeat. Saves slots for new videos and checks they cover the share of views that measuring them needs.
+      figures: [diagram:feed, schema:events, schema:sets, seen, fresh]
+    - ask: A video must stop starting within about two minutes, and copies are all over the world. How?
+      goal: Scans before publish and matches re-uploads by fingerprint, marks the row removed and checks it before each page, gives each address a pass that lapses and that the edge checks even on a cached copy, refuses a fresh pass for a removed video, and adds the removal's time to reach the feed to one pass's life for the longest a removed video can start.
+      figures: [diagram:safety, takedown, exposure]
+    - ask: Walk one upload, then one page of the feed, through every part. What if a server dies on the way?
+      goal: Walks the upload, the publish and the page hop by hop, including a resent finish with the same key, a job handed to another transcoder, the flagged branch and a failed ranker.
+      figures: [diagram:process, upload, publish, page]
+    - ask: What breaks first as the app grows, and what would you watch?
+      goal: Names the cold tail at the edge, ranking cost, the transcode queue, removal lag and the seen sets' memory, with a signal and a fix for each.
+      figures: [diagram:edge]
+  practiceVariants:
+    - change: Videos are long, not short.
+      teaches: Why segments and the early first piece still apply, but the share fetched ahead and the cost of storage change.
+    - change: The app adds live streams.
+      teaches: Which parts cannot wait for a queue, and how segments are made as the stream runs.
+    - change: Every removal must reach phones within seconds.
+      teaches: How far the life of a pass can shrink, and what refreshing it costs.

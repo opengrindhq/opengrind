@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: hbm_bytes, label: Memory of one accelerator, value: 80000000000, unit: bytes}
+    - {id: peak_flops, label: Dense 16-bit compute of one accelerator, value: 990000000000000, unit: flops/s}
+    - {id: mfu, label: 'Model flops utilisation of a pass, as a share of peak', value: 0.4}
+    - {id: mfu_low, label: Model flops utilisation if a pass of a few thousand tokens does worse, value: 0.2}
+    - {id: price, label: Price of one accelerator-hour, value: 3, unit: $/accelerator-hour}
+    - {id: params, label: Parameters of the model, value: 110000000, unit: parameters}
+    - {id: layers, label: Layers of the model, value: 12, unit: layers}
+    - {id: width, label: 'Width of the model, values a token holds in each layer', value: 768, unit: values}
+    - {id: pair_ops, label: 'Attention operations a layer for each pair of tokens, per unit of width', value: 4, unit: flops}
+    - {id: score_bytes, label: 'Bytes a pair of tokens'' scores hold in a layer, all heads, raw and softmaxed', value: 144, unit: bytes}
+    - {id: token_bytes, label: Working memory one token needs inside a layer, value: 12000, unit: bytes}
+    - {id: runtime_bytes, label: 'Memory kept for the runtime, its workspace and a safety margin', value: 8000000000, unit: bytes}
+    - {id: fixed_s, label: 'Fixed cost of one pass, whatever its size: launches, copies, weight reads', value: 0.0015, unit: s}
+    - {id: ceiling_s, label: Most time a request may spend in the server, value: 0.25, unit: s}
+    - {id: outside_s, label: 'Time a request spends outside the pass: reading, tokenising, replying', value: 0.01, unit: s}
+    - {id: rounds, label: 'Rounds of passes a row can wait through: the one under way, then its own', value: 2, unit: rounds}
+    - {id: peak_rps, label: Requests a second across the fleet at peak, value: 40000, unit: requests/s}
+    - {id: target_util, label: 'Share of a server''s capacity at the ceiling we plan to use at peak', value: 0.7}
+    - {id: first_edge, label: Top of the shortest length bucket, value: 128, unit: tokens}
+    - {id: edge_ratio, label: 'How many times the top before it each bucket''s top is', value: 2, unit: x}
+    - {id: buckets, label: 'Ranges of length, one queue each', value: 7, unit: ranges}
+    - {id: mix_1, label: Share of requests of at most 128 tokens, value: 0.55}
+    - {id: mix_2, label: Share of requests of 129 to 256 tokens, value: 0.17}
+    - {id: mix_3, label: Share of requests of 257 to 512 tokens, value: 0.12}
+    - {id: mix_4, label: Share of requests of 513 to 1024 tokens, value: 0.08}
+    - {id: mix_5, label: Share of requests of 1025 to 2048 tokens, value: 0.05}
+    - {id: mix_6, label: Share of requests of 2049 to 4096 tokens, value: 0.02}
+    - {id: mix_7, label: Share of requests of 4097 to 8192 tokens, value: 0.01}
+    - {id: fill, label: 'A row''s length against its bucket''s top, on average', value: 0.75}
+    - {id: in_time_floor, label: Share of requests that must answer within the ceiling at the capacity we quote, value: 0.999}
+    - {id: output_tol, label: Relative difference allowed between a batched and a lone output, value: 0.001}
+    - {id: record_bytes, label: 'Bytes one arrival record takes: time, caller, length', value: 32, unit: bytes}
+  formulas:
+    - {id: free_bytes, label: 'Memory left for a pass, after the weights at two bytes each and the runtime', formula: 'hbm_bytes - params * 2 - runtime_bytes', unit: bytes}
+    - {id: max_len, label: 'Longest input the model reads, the top of the last range', formula: 'first_edge * edge_ratio ** (buckets - 1)', unit: tokens}
+    - {id: top_4096, label: Top of the second-longest range, formula: 'max_len / edge_ratio', unit: tokens, aside: true}
+    - {id: round_budget_s, label: The longest one round of passes may take, formula: '(ceiling_s - outside_s) / rounds', unit: s}
+    - {id: mean_tokens, label: 'Tokens a request is padded to, on average, its range''s top', formula: 'first_edge*(mix_1+edge_ratio*(mix_2+edge_ratio*(mix_3+edge_ratio*(mix_4+edge_ratio*(mix_5+edge_ratio*(mix_6+edge_ratio*mix_7))))))', unit: tokens}
+    - {id: mean_sq, label: 'Average square of the padded length', formula: 'first_edge**2*(mix_1+edge_ratio**2*(mix_2+edge_ratio**2*(mix_3+edge_ratio**2*(mix_4+edge_ratio**2*(mix_5+edge_ratio**2*(mix_6+edge_ratio**2*mix_7))))))', aside: true}
+    - {id: padded_s, label: 'Accelerator time a padded row takes on average, two flops a parameter a token', formula: '(mean_tokens * 2 * params + mean_sq * pair_ops * width * layers) / (peak_flops * mfu)', unit: s}
+    - {id: own_s, label: 'Accelerator time a request''s own tokens take, with no padding', formula: '(fill * mean_tokens * 2 * params + fill * fill * mean_sq * pair_ops * width * layers) / (peak_flops * mfu)', unit: s}
+    - {id: pad_factor, label: 'What a padded row costs against its own tokens, on average', formula: 'padded_s / own_s', unit: x}
+    - {id: solo_s, label: 'Accelerator time a request takes sent alone, fixed cost included', formula: 'fixed_s + own_s', unit: s}
+    - {id: log_bytes_day, label: 'Arrival log a day, at most, as if the peak lasted all day', formula: 'peak_rps * DAY * record_bytes', unit: bytes}
+    - {id: batched_s, label: 'Accelerator time a request takes in our batches at the ceiling, fixed costs in', formula: 'padded_s * round_budget_s / (round_budget_s - buckets * fixed_s)', unit: s}
+    - {id: gain, label: 'How many times more requests a server answers within the ceiling', formula: 'solo_s / batched_s', unit: x}
+    - {id: server_rps, label: Requests a second we plan for one server with batching, formula: 'target_util / batched_s', unit: requests/s}
+    - {id: max_rps, label: 'The most requests a second one server answers within the ceiling', formula: 'server_rps / target_util', unit: requests/s}
+    - {id: servers, label: Servers for the peak with batching, formula: 'ceil(peak_rps / server_rps)', unit: servers}
+    - {id: servers_low, label: 'Servers for the peak with batching, at the lower utilisation', formula: 'ceil(peak_rps * batched_s * mfu / mfu_low / target_util)', unit: servers}
+    - {id: gain_low, label: 'The gain, if a pass reaches only the lower utilisation', formula: '(fixed_s + own_s * mfu / mfu_low) / (batched_s * mfu / mfu_low)', unit: x}
+    - {id: solo_servers, label: Servers for the peak sending each request alone, formula: 'ceil(peak_rps * solo_s / target_util)', unit: servers}
+    - {id: cost_m, label: 'Dollars a million requests at peak, with batching', formula: 'servers * price * 1000000 / (peak_rps * HOUR)', unit: $/M requests}
+    - {id: solo_cost_m, label: 'Dollars a million requests at peak, sending each alone', formula: 'solo_servers * price * 1000000 / (peak_rps * HOUR)', unit: $/M requests}
+    - {id: cycle_s, label: 'One round at the planned rate, if every range sends a pass (an upper bound)', formula: 'buckets * fixed_s * round_budget_s / (round_budget_s - target_util * (round_budget_s - buckets * fixed_s))', unit: s}
+    - {id: fixed_share, label: 'Share of the accelerator''s time spent on fixed costs at the planned rate', formula: 'buckets * fixed_s / cycle_s'}
+    - {id: short_batch, label: Rows in a pass of the shortest range at the planned rate, formula: 'server_rps * mix_1 * cycle_s', unit: rows}
+    - {id: short_batch_peak, label: 'Rows in that pass at the most a server can carry', formula: 'max_rps * mix_1 * round_budget_s', unit: rows}
+    - {id: row_128_s, label: 'Accelerator time of one row padded to 128 tokens', formula: '(first_edge * 2 * params + first_edge * first_edge * pair_ops * width * layers) / (peak_flops * mfu)', unit: s, aside: true}
+    - {id: row_4096_s, label: 'Accelerator time of one row padded to 4096 tokens', formula: '(top_4096 * 2 * params + top_4096 * top_4096 * pair_ops * width * layers) / (peak_flops * mfu)', unit: s, aside: true}
+    - {id: row_8192_s, label: 'Accelerator time of one row of the longest length', formula: '(max_len * 2 * params + max_len * max_len * pair_ops * width * layers) / (peak_flops * mfu)', unit: s}
+    - {id: long_share, label: 'Share of the accelerator''s row work spent on the two longest ranges', formula: '(mix_6 * row_4096_s + mix_7 * row_8192_s) / padded_s', aside: true}
+    - {id: pad_128, label: 'What a row padded to 128 tokens costs against its own tokens', formula: 'row_128_s * peak_flops * mfu / (fill * first_edge * 2 * params + fill * fill * first_edge * first_edge * pair_ops * width * layers)', unit: x, aside: true}
+    - {id: pad_8192, label: 'What a row padded to the longest length costs against its own tokens', formula: 'row_8192_s * peak_flops * mfu / (fill * max_len * 2 * params + fill * fill * max_len * max_len * pair_ops * width * layers)', unit: x, aside: true}
+    - {id: pass_one_s, label: 'A pass of one short row alone', formula: 'fixed_s + row_128_s', unit: s, aside: true}
+    - {id: pass_planned_s, label: 'A pass of the shortest range at the planned rate', formula: 'fixed_s + short_batch * row_128_s', unit: s}
+    - {id: pass_peak_s, label: 'That pass at the most a server can carry', formula: 'fixed_s + short_batch_peak * row_128_s', unit: s}
+    - {id: round_end_s, label: 'When a full round under way ends, after the time outside', formula: 'outside_s + round_budget_s', unit: s, aside: true}
+    - {id: plan_end_s, label: 'When a row''s own round ends at the planned rate, after the round under way', formula: 'outside_s + 2 * cycle_s', unit: s, aside: true}
+    - {id: tcap_128, label: Rows of 128 tokens a pass may hold by time, formula: 'floor((round_budget_s - fixed_s) / row_128_s)', unit: rows}
+    - {id: tcap_4096, label: Rows of 4096 tokens a pass may hold by time, formula: 'floor((round_budget_s - fixed_s) / row_4096_s)', unit: rows, aside: true}
+    - {id: tcap_8192, label: Rows of the longest length a pass may hold by time, formula: 'floor((round_budget_s - fixed_s) / row_8192_s)', unit: rows}
+    - {id: mem_row_128, label: 'Memory one row of 128 tokens needs at its peak', formula: 'first_edge * token_bytes + first_edge * first_edge * score_bytes', unit: bytes, aside: true}
+    - {id: mem_row_4096, label: 'Memory one row of 4096 tokens needs at its peak', formula: 'top_4096 * token_bytes + top_4096 * top_4096 * score_bytes', unit: bytes, aside: true}
+    - {id: mem_row_8192, label: 'Memory one row of the longest length needs at its peak', formula: 'max_len * token_bytes + max_len * max_len * score_bytes', unit: bytes}
+    - {id: mcap_4096, label: Rows of 4096 tokens a pass may hold by memory, formula: 'floor(free_bytes / mem_row_4096)', unit: rows, aside: true}
+    - {id: mcap_8192, label: Rows of the longest length a pass may hold by memory, formula: 'floor(free_bytes / mem_row_8192)', unit: rows}
+    - {id: joined_s, label: 'The short rows waiting at the planned rate and one longest input, all padded', formula: 'fixed_s + (floor(short_batch) + 1) * row_8192_s', unit: s}
+    - {id: joined_bytes, label: 'Memory that pass would need', formula: '(floor(short_batch) + 1) * mem_row_8192', unit: bytes}
+    - {id: long_pass_s, label: 'A pass of the longest rows at their memory cap', formula: 'fixed_s + mcap_8192 * row_8192_s', unit: s, aside: true}
+    - {id: token_over, label: 'Longest rows a token budget sized for short rows admits, against the memory cap', formula: 'tcap_128 * first_edge / max_len / mcap_8192', unit: x, aside: true}
+rubric:
+  strong:
+    - 'Works out the fixed cost of a pass against one row''s own work, and shows batching pays most where inputs are short'
+    - 'Splits the ceiling into the round under way and a row''s own round, sends oldest first when the accelerator frees, and refuses at the door what would overrun a round'
+    - 'Queues rows by length, prices padding in accelerator time with the square term, and keeps one long input out of short batches'
+    - 'Caps every bucket by both time and memory, from the padded shape, and splits a pass rather than failing its rows'
+    - 'Carries a request id through every row, answers each row on its own, and drops cancelled and late rows'
+    - 'Proves the gain as replies within the ceiling under a replay of real arrivals, and turns it into servers and dollars'
+  weak:
+    - Waits a fixed time for a fixed batch size whatever the length or the load
+    - Pads every row to the longest in one queue
+    - Caps a batch by rows or tokens with no memory sum
+    - Fails a whole batch for one bad row or an out-of-memory error
+    - Quotes peak throughput or a busy accelerator as the gain
+commonMistakes:
+  - Waiting a fixed time to fill a fixed batch size, so the wait plus a full pass of long rows breaks the ceiling
+  - Keeping one queue padded to its longest row, so one long input makes every short row pay for it
+  - Capping a batch by rows or tokens alone, when attention memory grows with the square of length
+  - Failing every row of a batch when one row errs or memory runs out
+  - Proving the gain with peak throughput from a closed-loop test instead of replies within the ceiling under real arrivals
+  - Reading an accelerator that is always busy as one that is fully used
+vocabulary: [dynamic batching, length bucket, padding, fixed cost of a pass, head-of-line blocking, round budget, earliest deadline first, admission check, attention scores, activation memory, request id, cancellation, goodput, open-loop load test, closed-loop load test, model flops utilisation]

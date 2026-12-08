@@ -1,0 +1,119 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: versions_day, label: 'Model versions registered a day, all teams', value: 170, unit: versions/day}
+    - {id: release_share, label: Share of registered versions that are released to production, value: 0.1}
+    - {id: artifact_gb, label: 'Files of a typical version: weights, tokenizer, config', value: 3, unit: GB}
+    - {id: recent_days, label: Days every version is kept after it is registered, value: 90, unit: days}
+    - {id: released_days, label: Days a released version is kept for audit, value: 730, unit: days}
+    - {id: model_rps, label: Predictions a second for a typical model at peak, value: 2000, unit: predictions/s}
+    - {id: small_rps, label: Predictions a second for a small model at peak, value: 100, unit: predictions/s}
+    - {id: small_util, label: 'Share of compute a small model uses at peak, on its fewest replicas', value: 0.15}
+    - {id: loaded_gb, label: Memory one loaded copy of a typical version takes, value: 5, unit: GB}
+    - {id: replica_mem_gb, label: Memory of one serving replica, value: 16, unit: GB}
+    - {id: verify_gb_s, label: 'Rate a server reads and hashes a version''s files, several cores', value: 4, unit: GB/s}
+    - {id: ready_s, label: 'Time to build a version''s runtime and warm it with recorded requests', value: 150, unit: s}
+    - {id: shadow_share, label: Share of live requests copied to the new version in shadow, value: 0.1}
+    - {id: shadow_s, label: How long the shadow stage runs, value: 900, unit: s}
+    - {id: err_base, label: 'Share of predictions that fail on the current version: errors, timeouts', value: 0.002}
+    - {id: z_sum, label: 'Sum of the z-values for the false-alarm rate and the power we want', value: 3.84}
+    - {id: alarm_rate, label: 'Chance one gate check fails a healthy version, at that z-value', value: 0.00135}
+    - {id: gate_checks, label: 'Gate checks one release passes: three gates, at shadow and four steps', value: 15, unit: checks}
+    - {id: canary_share, label: Share of live traffic in the first canary step, value: 0.02}
+    - {id: step2_share, label: Share of live traffic in the second canary step, value: 0.25}
+    - {id: min_step_s, label: Shortest time any rollout step lasts, value: 300, unit: s}
+    - {id: fast_window_s, label: 'Shortest window the fast rollback trigger reads', value: 30, unit: s}
+    - {id: fast_min_n, label: 'Fewest new-version requests the fast trigger reads at once', value: 2000, unit: requests}
+    - {id: fast_ceiling, label: 'Fast trigger''s ceiling, in times the usual failing share', value: 7.5, unit: times}
+    - {id: route_push_s, label: 'Time for every router to see a new routing table, p99', value: 5, unit: s}
+    - {id: holdback_share, label: Share of traffic kept on the previous version after a release, value: 0.01}
+    - {id: hold_h, label: Hours the previous version stays loaded after a release, value: 24, unit: hours}
+    - {id: hold_looks, label: 'Times the hold compares the new version with the holdback', value: 4, unit: checks}
+    - {id: slice_share, label: 'Share of traffic from one declared slice, such as a country', value: 0.02}
+    - {id: big_gb, label: 'Weights of a large model, kept at 16 bits', value: 140, unit: GB}
+    - {id: big_replica_gb, label: 'Accelerator memory of one large-model replica, two accelerators', value: 160, unit: GB}
+    - {id: big_fleet_usd_hour, label: 'Price of the large model''s whole serving fleet an hour', value: 80, unit: USD/hour}
+  formulas:
+    - {id: releases_day, label: Releases to production a day, formula: 'versions_day * release_share', unit: releases/day}
+    - {id: models_in_hold, label: 'Models in a rollout or a hold at once, which the controller watches', formula: 'releases_day * hold_h * HOUR / DAY', unit: models}
+    - {id: stored_total, label: 'Bytes the artifact store holds: every version recently, released ones for audit', formula: '(versions_day * recent_days + releases_day * released_days) * artifact_gb * GB', unit: bytes}
+    - {id: verify_s, label: Seconds to read and check every file of a typical version, formula: 'artifact_gb / verify_gb_s', unit: s}
+    - {id: big_verify_s, label: Seconds to read and check every file of a large model, formula: 'big_gb / verify_gb_s', unit: s}
+    - {id: two_copy_gb, label: 'Memory two loaded copies of a typical version take', formula: 'loaded_gb + loaded_gb', unit: GB}
+    - {id: small_shadow_util, label: 'Share of compute a small model uses while all its traffic is copied', formula: 'small_util + small_util'}
+    - {id: shadow_pairs, label: Paired predictions the shadow stage collects, formula: 'model_rps * shadow_share * shadow_s', unit: pairs}
+    - {id: err_bad, label: 'Failing share a gate must catch, a doubling', formula: 'err_base + err_base', aside: true}
+    - {id: gate_n, label: 'Requests each arm needs to see the failing share double', formula: 'z_sum * z_sum * (err_base + err_bad) / ((err_bad - err_base) * (err_bad - err_base))', unit: requests}
+    - {id: shadow_margin, label: 'Shadow pairs against the count one gate needs', formula: 'shadow_pairs / gate_n', unit: times, aside: true}
+    - {id: fixed_typ_n, label: 'Requests a typical model''s first step sees in the shortest step', formula: 'model_rps * canary_share * min_step_s', unit: requests, aside: true}
+    - {id: fixed_small_n, label: 'Requests a small model''s first step sees in the shortest step', formula: 'small_rps * canary_share * min_step_s', unit: requests}
+    - {id: fixed_added, label: 'Failures a doubling adds in those requests', formula: 'fixed_small_n * (err_bad - err_base)', unit: failures}
+    - {id: step1_s, label: 'Length of the first canary step, typical model', formula: 'max(gate_n / (model_rps * canary_share), min_step_s)', unit: s}
+    - {id: small_step1_s, label: 'Length a small model''s first step would need at that share', formula: 'max(gate_n / (small_rps * canary_share), min_step_s)', unit: s}
+    - {id: small_shadow_s, label: 'Shadow on all of a small model''s traffic, time to the needed count', formula: 'gate_n / small_rps', unit: s}
+    - {id: small_step2_s, label: 'Length of a small model''s quarter step', formula: 'max(gate_n / (small_rps * step2_share), min_step_s)', unit: s}
+    - {id: step3_share, label: 'Share of live traffic in the half step, two quarters', formula: 'step2_share + step2_share', aside: true}
+    - {id: small_step3_s, label: 'Length of a small model''s half step', formula: 'max(gate_n / (small_rps * step3_share), min_step_s)', unit: s}
+    - {id: slice_err, label: 'Failing share of the one slice that fails four times as often', formula: 'err_bad + err_bad', aside: true}
+    - {id: slice_n, label: 'Requests from one slice needed to see its failing share quadruple', formula: 'z_sum * z_sum * (err_base + slice_err) / ((slice_err - err_base) * (slice_err - err_base))', unit: requests}
+    - {id: slice_lift, label: 'Rise in the whole failing share that one such slice causes', formula: 'slice_share * (slice_err - err_base) / err_base', aside: true}
+    - {id: slice_rate_half, label: 'The slice''s requests a second in the new arm at the half step', formula: 'model_rps * step3_share * slice_share', unit: requests/s, aside: true}
+    - {id: slice_wait_s, label: 'Time the half step takes to collect them', formula: 'slice_n / slice_rate_half', unit: s}
+    - {id: false_alarm_share, label: Share of healthy releases that some gate stops, formula: 'gate_checks * alarm_rate'}
+    - {id: false_alarms_month, label: Healthy releases stopped a month, formula: 'releases_day * false_alarm_share * MONTH / DAY', unit: releases/month}
+    - {id: fast_usual, label: 'Failures a healthy version has in those requests', formula: 'fast_min_n * err_base', unit: failures, aside: true}
+    - {id: fast_trip, label: 'Failures in the fast trigger''s fewest requests that trip it', formula: 'fast_usual * fast_ceiling', unit: failures}
+    - {id: fast_fill_s, label: 'Time the first step takes to give the fast trigger its fewest requests', formula: 'fast_min_n / (model_rps * canary_share)', unit: s}
+    - {id: holdback_detect_s, label: 'Time a typical model''s holdback takes to reach the needed count', formula: 'gate_n / (model_rps * holdback_share)', unit: s}
+    - {id: small_holdback_s, label: 'Time a small model''s holdback takes to reach it', formula: 'gate_n / (small_rps * holdback_share)', unit: s}
+    - {id: hold_alarm_share, label: Share of healthy releases the hold rolls back for nothing, formula: 'hold_looks * alarm_rate'}
+    - {id: rollback_flip_s, label: 'Rollback by a routing change, from the fault to the old version', formula: 'fast_window_s + route_push_s', unit: s}
+    - {id: rollback_reload_s, label: 'Rollback by reloading the old version from local disk', formula: 'fast_window_s + verify_s + ready_s + route_push_s', unit: s}
+    - {id: t_shadow, label: Seconds into a rollout when shadow ends, formula: 'ready_s + shadow_s', unit: s, aside: true}
+    - {id: t_step1, label: Seconds into a rollout when the first canary step ends, formula: 't_shadow + step1_s', unit: s, aside: true}
+    - {id: t_step2, label: Seconds into a rollout when the quarter step ends, formula: 't_step1 + max(gate_n / (model_rps * step2_share), min_step_s)', unit: s, aside: true}
+    - {id: t_step3, label: Seconds into a rollout when the half step ends, formula: 't_step2 + max(gate_n / (model_rps * step3_share), min_step_s)', unit: s, aside: true}
+    - {id: t_end, label: 'Seconds into a rollout when the last step, all but the holdback, ends', formula: 't_step3 + min_step_s', unit: s, aside: true}
+    - {id: rollback_pipeline_s, label: 'Rollback by releasing the old version again through every step', formula: 'fast_window_s + t_end', unit: s}
+    - {id: bad_flip, label: 'Predictions the bad version serves during a routing rollback', formula: 'rollback_flip_s * model_rps', unit: predictions}
+    - {id: bad_reload, label: 'Predictions the bad version serves during a reload rollback', formula: 'rollback_reload_s * model_rps', unit: predictions}
+    - {id: big_reload_s, label: 'Large model rollback by reloading from local disk', formula: 'fast_window_s + big_verify_s + ready_s + route_push_s', unit: s}
+    - {id: big_hold_cost, label: 'Keeping a large model''s previous fleet up for the hold', formula: 'big_fleet_usd_hour * hold_h', unit: USD}
+rubric:
+  strong:
+    - Makes a version immutable by its content, refuses one without complete lineage, and has every server check a signature and every file before it loads
+    - Enforces in the registry that the trainer can't approve their own model, scales approvers with risk, and keeps an audit trail nobody can edit
+    - Loads and warms the new version beside the old, compares them in shadow, then steps traffic up with gates on errors, latency and prediction shift
+    - Sizes a canary step by the requests needed to see a stated regression, not by minutes, and plans for false alarms across many checks
+    - Keeps the previous version loaded and its dependencies held, so rollback is a routing change in seconds, and triggers it automatically
+    - Says what happens to requests in flight and flags predictions the bad version made
+  weak:
+    - Keeps models as files in a bucket under a name like latest, overwritten by each training run
+    - Lets anyone on the team approve, including the person who trained the model
+    - Swaps the version in place on every machine at once and calls the restart zero downtime
+    - Runs a canary for a fixed few minutes whatever the model's traffic
+    - Rolls back by running the release pipeline again with the old version
+commonMistakes:
+  - Naming versions by a mutable tag, so the file behind v8 can change after it was evaluated and approved
+  - Recording lineage as free text the trainer types, so a missing data snapshot or code version is only found in an incident
+  - Treating approval as a button any team member can press, the model's own trainer included
+  - Gating a canary on a fixed time, so a small model's canary sees a few hundred requests and passes anything
+  - Freeing the old version as soon as the new one takes traffic, so rollback means a slow reload or a new release
+  - Forgetting the predictions a bad version already made, which keep feeding caches, logs and the next training set
+vocabulary:
+  - model version
+  - manifest
+  - content digest
+  - lineage
+  - signature check
+  - approval
+  - separation of duties
+  - risk tier
+  - audit trail
+  - shadow traffic
+  - canary step
+  - metric gate
+  - holdback
+  - routing table
+  - rollback
+  - false alarm

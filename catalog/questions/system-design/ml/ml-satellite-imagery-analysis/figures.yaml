@@ -1,0 +1,420 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  pair_ids: ['q-7a31', 'q-7a32', 'q-7a33']
+  screen_scores: [0.91, 0.34, 0.62]
+  sample_probs: [1, 0.05, 0.3]
+  mask_refs: ['m-0412', 'm-0413']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: the agency reads the change map}
+  - {id: arrive, role: answer, label: images arriving and made comparable}
+  - {id: verdicts, role: answer, label: what analysts review and the verdicts kept}
+  - {id: examples, role: answer, label: verdicts become training examples}
+  - {id: detect, role: answer, label: a cheap screen then the change model}
+  - {id: alert, role: answer, label: alerts and the review queue}
+  - {id: learn, role: answer, label: a new model each month}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: where the agency looks}
+    - {id: api, label: Agency API, kind: edge, note: answers the reads, hover: Serves the map layer and the alerts}
+    - id: changes
+      label: Change layer
+      kind: database
+      note: 'change by place, date'
+      hover: 'Light reads, kept well away from the image work'
+      compartments:
+      - title: each entry
+        lines:
+        - {text: 'tile and date → changed area', reveal: start}
+        - {text: class of change, reveal: start}
+        - {text: model version behind it, reveal: learn}
+    - {id: ingest, label: Ingest service, kind: service, lane: write, note: takes in new images, hover: 'Images come from several satellites as they pass', reveal: arrive}
+    - {id: archive, label: Image archive, kind: storage, note: every image for years, hover: 'Kept so a later model can look at history again', reveal: arrive}
+    - {id: align, label: Align and mask, kind: worker, lane: read, note: 'lines up, hides clouds', hover: 'Same grid, a reference from the same season, and clouds and shadows left out', reveal: arrive}
+    - {id: screen, label: Cheap screen, kind: worker, lane: read, note: keeps big differences, hover: 'A fast check on every usable pair, tuned so it drops few real changes', reveal: detect}
+    - {id: model, label: Change model, kind: service, lane: write, note: draws the change, hover: 'Spends GPU time only on the pairs the screen keeps', reveal: detect}
+    - {id: alerts, label: Alerts service, kind: service, lane: write, note: orders events for review, hover: 'Ranks by score, area and class, up to what analysts can review', reveal: alert}
+    - {id: review, label: Review queue, kind: queue, note: what analysts look at, hover: 'Alerts, a random slice with each chance written down, and unsure pairs', reveal: verdicts}
+    - id: labels
+      label: Labels
+      kind: storage
+      note: 'analysts'' verdicts'
+      hover: 'Joined to what was logged when the pair was scored'
+      reveal: verdicts
+      compartments:
+      - title: each pair
+        lines:
+        - {text: 'pair id → verdict', reveal: verdicts}
+        - {text: 'its queue and chance of review', reveal: verdicts}
+        - {text: features as served, reveal: examples}
+        - {text: 'mask, class, confirmed', reveal: examples}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: makes a monthly model, hover: 'Trains on final analyst verdicts only', reveal: examples}
+    - {id: registry, label: Models, kind: storage, note: every model kept, hover: 'A candidate waits here for its shadow run', reveal: learn}
+    edges:
+    - {from: client, to: api, label: asks for the map}
+    - {from: api, to: changes, label: reads the change}
+    - {from: ingest, to: archive, label: keeps each image, reveal: arrive}
+    - {from: archive, to: align, label: hands over new and reference, reveal: arrive}
+    - {from: review, to: labels, label: saves verdicts, async: true, reveal: verdicts}
+    - {from: labels, to: trainer, label: gives examples, reveal: examples}
+    - {from: archive, to: trainer, label: gives the images, reveal: examples}
+    - {from: align, to: screen, label: sends usable pairs, reveal: detect}
+    - {from: screen, to: model, label: passes on the biggest, reveal: detect}
+    - {from: model, to: changes, label: writes found change, reveal: detect}
+    - {from: screen, to: changes, label: fills in if the model is down, reveal: detect}
+    - {from: api, to: alerts, label: reads the alerts, reveal: alert}
+    - {from: model, to: alerts, label: sends events, reveal: alert}
+    - {from: screen, to: alerts, label: its events if the model is down, reveal: alert}
+    - {from: alerts, to: review, label: queues the top alerts, async: true, reveal: alert}
+    - {from: trainer, to: registry, label: saves a new model, reveal: learn}
+    - {from: model, to: registry, label: loads the model, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: A new image becomes an alert
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: ingest, of: diagram}
+    - {id: archive, of: diagram}
+    - {id: align, of: diagram}
+    - {id: screen, of: diagram}
+    - {id: model, of: diagram}
+    - {id: alerts, of: diagram}
+    messages:
+    - {from: ingest, to: archive, label: store, detail: 'A new image arrives from one of several satellites and is stored with its sensor, resolution and acquisition time.'}
+    - {from: archive, to: align, label: '{{given.pair_ids[0]}}', detail: 'Pair {{given.pair_ids[0]}}: the archive hands the new image and the last clean image of that tile, taken at the same time of year, to the alignment worker.'}
+    - {from: align, label: align, detail: 'The worker puts both images on one grid, corrects small shifts between them, and marks clouds and shadows so they are left out.'}
+    - {from: align, to: screen, label: pairs, detail: 'Each usable pair goes to the cheap screen; a pair with too much cloud is dropped and logged.'}
+    - {from: screen, label: diff, detail: 'The screen differences the clear parts of the pair, ignores areas smaller than the agreed size, and keeps about {{screen_keep_pct}} of pairs, the ones with the largest differences.'}
+    - {from: screen, to: model, label: 'kept at {{given.screen_scores[0]}}', detail: 'Its screen score is {{given.screen_scores[0]}}, high enough to keep. Only the kept pairs go on to the change model, so GPU time is spent where something changed.'}
+    - {from: model, label: segment, detail: 'The model predicts a change mask, a change class and an event score for each pair, and writes the change layer the agency reads through the API.'}
+    - {from: model, to: alerts, label: a new building, detail: 'The model finds a new building. Events above the alert threshold go to the alerts service, which ranks them by score, area and class and puts them in the review queue.'}
+
+- id: learn
+  form: sequence
+  title: Learning from analyst verdicts
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: review, of: diagram}
+    - {id: labels, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: model, of: diagram}
+    messages:
+    - {from: review, to: labels, label: '{{given.pair_ids[0]}} confirmed', async: true, detail: 'An analyst confirms the building on {{given.pair_ids[0]}} and draws its area. Alerts, random-slice tiles and unsure pairs are judged the same way, and a verdict is final after about {{analyst_delay_days}}.'}
+    - {from: labels, label: join to log, detail: 'The verdict is joined by pair id to the logged record: scene ids, the features as served, the scores, and the chance the pair had of being picked for review.'}
+    - {from: labels, to: trainer, label: examples, detail: 'Each month the trainer reads the newest {{train_window_days}} of final verdicts, weights random-slice examples by their logged chances, and keeps hard negatives such as cloud edges and harvested fields.'}
+    - {from: trainer, to: registry, label: candidate, detail: 'It trains on analyst verdicts only. Field checks come back after {{field_delay_days}}, so they calibrate and audit the scores but do not train. The candidate is stored with its data version.'}
+    - {from: model, to: registry, label: load candidate, detail: 'The model service loads the candidate, scores live scenes beside the serving model in a shadow run, then takes a small block of regions.'}
+
+- id: model-down
+  form: sequence
+  title: The change model goes down
+  reveal:
+  - {id: down, role: answer, label: pairs arrive and the model does not answer}
+  - {id: after, role: answer, label: the rule fills in}
+  sequence:
+    numbered: true
+    actors:
+    - {id: align, of: diagram}
+    - {id: screen, of: diagram}
+    - {id: model, of: diagram}
+    - {id: changes, of: diagram}
+    - {id: alerts, of: diagram}
+    messages:
+    - {from: align, to: screen, label: usable pairs, detail: 'Aligned and masked pairs keep arriving as usual.'}
+    - {from: screen, to: model, label: kept pairs, lost: true, detail: 'The change model does not answer, so the kept pairs get no mask, class or score.'}
+    - {from: screen, to: changes, label: 'the rule''s change', reveal: after, detail: 'The screen is the rule that needs no training: the difference of the clear pixels, kept above the agreed smallest size. It writes what it finds to the change layer, which records the rule as the version behind each entry.'}
+    - {from: screen, to: alerts, label: 'the rule''s events', reveal: after, detail: 'Its events go on to the alerts service, so alerts still come inside the deadline, with more false ones such as bright fields.'}
+
+- id: load
+  form: chart
+  title: A day of images, to scale
+  caption: What a day of images gives us to work on, to scale
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Tile passes arriving, value: '{{tile_passes_per_day}}'}
+      - {label: Usable after clouds, value: '{{usable_passes_per_day}}'}
+      - {label: Passed on by the screen, value: '{{screened_pairs_per_day}}'}
+      - {label: New change events, value: '{{events_per_day}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From pair logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what the pipeline logs}
+  - {id: labels, role: answer, label: verdicts joined once final}
+  - {id: features, role: answer, label: features as served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Pair log, kind: queue}
+    - {id: verdict, label: Analyst verdicts, kind: queue, reveal: labels}
+    - {id: join, label: Join by pair id, kind: step, reveal: labels}
+    - {id: labels, of: diagram, reveal: labels}
+    - {id: trainer, of: diagram, reveal: labels}
+    - {id: field, label: Field checks, kind: queue, reveal: labels}
+    - {id: audit, label: Calibration and audit, kind: end, reveal: labels}
+    - {id: batch, label: Seasonal baseline per tile, kind: worker, reveal: features}
+    - {id: fresh, label: Latest clean reference and masks, kind: worker, reveal: features}
+    - {id: served, label: Features as served, kind: storage, reveal: features}
+    edges:
+    - {from: log, to: join}
+    - {from: verdict, to: join}
+    - {from: join, to: labels}
+    - {from: labels, to: trainer}
+    - {from: field, to: audit}
+    - {from: batch, to: served}
+    - {from: fresh, to: served}
+    - {from: served, to: log, label: logged under pair id}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example holds
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: pair_examples
+      note: One row per pair of images of one tile. Features are the ones served when the pair was scored, never rebuilt later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: pair_id, sub: string, badge: pk, note: The new image against its reference}
+        - {text: tile_id, sub: string, badge: index, note: The place}
+        - {text: scene_time, sub: timestamp, note: When the new image was taken}
+        - {text: reference_date, sub: date, note: 'The clean reference, from the same time of year'}
+        - {text: features, sub: 'map<string,float>', note: 'Bands, masks, angles and residual as served'}
+        - {text: screen_score, sub: float, note: The cheap screen's score}
+        - {text: queue, sub: enum, note: 'alerts, random or uncertain'}
+        - {text: sample_prob, sub: float, note: 'Its chance of review; an alert reviewed by rank is certain, so only random and sampled picks carry weights'}
+        - {text: change_mask, sub: string, note: 'Label for the mask output: the area the analyst drew'}
+        - {text: change_class, sub: enum, note: 'Label for the class output: building, flood, clearing or none'}
+        - {text: confirmed, sub: boolean, note: 'The main label: new change of an agreed class above the agreed size'}
+      - title: example rows
+        columns: [pair_id, screen_score, queue, sample_prob, change_mask, change_class, confirmed]
+        lines:
+        - cells: ['{{given.pair_ids[0]}}', '{{given.screen_scores[0]}}', alerts, '{{given.sample_probs[0]}}', '{{given.mask_refs[0]}}', building, 'true']
+        - cells: ['{{given.pair_ids[1]}}', '{{given.screen_scores[1]}}', random, '{{given.sample_probs[1]}}', 'none', 'none', 'false']
+        - cells: ['{{given.pair_ids[2]}}', '{{given.screen_scores[2]}}', uncertain, '{{given.sample_probs[2]}}', '{{given.mask_refs[1]}}', flood, 'true']
+
+- id: labels
+  form: row
+  title: Four tile pairs, labelled two ways
+  caption: Four tile pairs, and what each label would call a positive
+  reveal:
+  - {id: pairs, role: example, label: what the four pairs show}
+  - {id: verdicts, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What the pair shows
+      cells:
+      - {text: new roof}
+      - {text: bare field after harvest}
+      - {text: cloud shadow}
+      - {text: new roof under tree shade}
+    - label: The old rule's flag as the label
+      reveal: verdicts
+      cells:
+      - {text: positive, tone: good}
+      - {text: positive, tone: bad}
+      - {text: positive, tone: bad}
+      - {text: negative, tone: bad}
+    - label: Analyst-confirmed change as the label
+      reveal: verdicts
+      cells:
+      - {text: positive, tone: good}
+      - {text: negative, tone: good}
+      - {text: negative, tone: good}
+      - {text: positive, tone: good}
+      then: The rule's flags would teach the rule's own mistakes
+
+- id: falsechange
+  form: row
+  title: Four differences between two images of one tile
+  reveal:
+  - {id: differences, role: example, label: what differs between the two images}
+  - {id: handled, role: answer, label: which are real and what handles each}
+  row:
+    strips:
+    - label: What differs
+      cells:
+      - {text: new roof}
+      - {text: green crop now bare soil}
+      - {text: dark patch}
+      - {text: every edge shifted sideways}
+    - label: Real change or not
+      reveal: handled
+      cells:
+      - {text: real, tone: good}
+      - {text: season, tone: bad}
+      - {text: cloud shadow, tone: bad}
+      - {text: misaligned, tone: bad}
+    - label: What removes it before the model
+      reveal: handled
+      cells:
+      - {text: 'nothing, it is kept', tone: good}
+      - {text: reference from the same season}
+      - {text: cloud and shadow mask}
+      - {text: alignment of the two images}
+      then: The model sees only what these steps leave
+
+- id: reviewed
+  form: row
+  title: Which tile pairs reach an analyst
+  reveal:
+  - {id: groups, role: example, label: three groups of tile pairs}
+  - {id: result, role: answer, label: what the labels then show}
+  row:
+    strips:
+    - label: Tile pairs
+      cells:
+      - {text: flagged by the old rule}
+      - {text: not flagged}
+      - {text: drawn at random, reveal: result}
+    - label: Reviewed by an analyst
+      reveal: result
+      cells:
+      - {text: often}
+      - {text: almost never, tone: bad}
+      - {text: 'yes, with its chance logged', tone: good}
+    - label: What the labels then show
+      reveal: result
+      cells:
+      - {text: agreement with the rule}
+      - {text: nothing about misses, tone: bad}
+      - {text: recall evidence once weighted, tone: good}
+
+- id: funnel
+  form: network
+  title: From usable pairs to the review queue
+  caption: Each stage sees fewer pairs and spends more on each
+  reveal:
+  - {id: ends, role: setup, label: the pairs and the queue}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pairs, label: 'All usable pairs: {{usable_passes_per_day}}', kind: state}
+    - {id: screen, label: 'Screen on CPUs: {{screen_core_s_per_day}}, keeps {{screened_pairs_per_day}}', kind: step, reveal: stages}
+    - {id: model, label: 'Change model on GPUs: {{model_gpu_s_per_day}}', kind: step, reveal: stages}
+    - {id: rank, label: 'Ranking by score, area and class', kind: step, reveal: stages}
+    - {id: queue, label: 'Review queue: {{alert_reviews_per_day}} reviewed', kind: end, tone: good}
+    edges:
+    - {from: pairs, to: screen}
+    - {from: screen, to: model}
+    - {from: model, to: rank}
+    - {from: rank, to: queue}
+
+- id: backfill
+  form: chart
+  title: Reprocessing the archive, in GPU-days
+  caption: GPU-days to run the change model over every archived pair
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Model on every pair, value: '{{backfill_gpu_days_unscreened}}'}
+      - {label: 'Screen first, model on the kept pairs', value: '{{backfill_gpu_days_screened}}', tone: accent}
+
+- id: heads
+  form: network
+  title: What should the change model predict?
+  caption: What the change model reads, what it predicts, and how the predictions become one priority
+  reveal:
+  - {id: inputs, role: setup, label: what the model reads}
+  - {id: outputs, role: answer, label: what it predicts and how they combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'Both images, masks, angles and residual', kind: state}
+    - {id: encoder, label: Shared encoder on both dates, kind: step, reveal: outputs}
+    - {id: diff, label: Difference head, kind: step, reveal: outputs}
+    - {id: mask, label: Change mask, kind: step, reveal: outputs}
+    - {id: klass, label: Change class, kind: step, reveal: outputs}
+    - {id: event, label: Event confirmed, kind: step, reveal: outputs}
+    - {id: score, label: One alert priority, kind: end, tone: good, hover: 'Chance of a confirmed event times the mapped area, capped and scaled to between zero and one, times a class weight set by the agency', reveal: outputs}
+    edges:
+    - {from: inputs, to: encoder}
+    - {from: encoder, to: diff}
+    - {from: diff, to: mask}
+    - {from: diff, to: klass}
+    - {from: diff, to: event}
+    - {from: mask, to: score}
+    - {from: klass, to: score}
+    - {from: event, to: score}
+
+- id: budget
+  form: chart
+  title: One image's hours against its deadline
+  caption: Hours after an image arrives, for each stage and for the deadline
+  reveal:
+  - {id: hours, role: answer}
+  chart:
+    x: {kind: number, label: hours after the image arrives}
+    bands:
+    - id: plan
+      label: Pipeline plan
+      ends: half
+      spans:
+      - {id: ingest, start: '{{given.zero}}', end: '{{ingest_hours}}', label: Ingest}
+      - {id: align, start: '{{ingest_hours}}', end: '{{align_end}}', label: Align}
+      - {id: mask, start: '{{align_end}}', end: '{{cloud_end}}', label: Mask}
+      - {id: model, start: '{{cloud_end}}', end: '{{model_end}}', label: Model}
+      - {id: publish, start: '{{model_end}}', end: '{{pipeline_hours}}', label: Publish}
+    - id: limit
+      label: Alert deadline
+      ends: half
+      spans:
+      - {id: allowed, start: '{{given.zero}}', end: '{{alert_sla_hours}}', label: Allowed}
+
+- id: alerts-gap
+  form: chart
+  title: Alerts needed and reviews possible
+  caption: Alerts needed for the recall target, against the reviews analysts can do
+  reveal:
+  - {id: counts, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Alerts needed for the target, value: '{{alerts_needed}}'}
+      - {label: Alert reviews analysts can do, value: '{{alert_reviews_per_day}}'}
+      - {label: Alerts left unreviewed, value: '{{alerts_unreviewed}}', tone: accent}

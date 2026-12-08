@@ -1,0 +1,138 @@
+--- a/README.md
++++ b/README.md
+@@ -148,11 +148,6 @@
+ 
+ `200` `{"userId": 5, "email": "june.park@mail.test", "fullName": "June Park", "role": "CUSTOMER"}`.
+ 
+-#### `POST /api/admin/users` (ADMIN)
+-
+-`{"email": "...", "password": "...", "fullName": "...", "role": "PICKER"}` → `201` the profile. The role is
+-`PICKER`, `MANAGER` or `ADMIN`; `400` for `CUSTOMER`; `409` if the email is taken.
+-
+ ### Catalogue
+ 
+ #### `GET /api/categories` (anyone)
+--- a/depot/forms/auth.py
++++ b/depot/forms/auth.py
+@@ -1,11 +1,10 @@
+ from django import forms
+ 
+-from depot.forms.fields import ChoiceField, TextField
+-from depot.models import Role
++from depot.forms.fields import TextField
+ 
+ 
+ class RegisterForm(forms.Form):
+-    """A customer signing up. Staff accounts are made by an admin (StaffForm)."""
++    """A customer signing up. Staff accounts are made by an admin."""
+ 
+     email = TextField(not_blank=True, max_length=120, email=True)
+     password = TextField(not_blank=True, min_length=8, max_length=72)
+@@ -15,9 +14,3 @@
+ class LoginForm(forms.Form):
+     email = TextField(not_blank=True)
+     password = TextField(not_blank=True)
+-
+-
+-class StaffForm(RegisterForm):
+-    """An admin making a staff account."""
+-
+-    role = ChoiceField(Role.values)
+--- a/depot/security/middleware.py
++++ b/depot/security/middleware.py
+@@ -21,7 +21,7 @@
+ 
+ 
+ class AccessRulesMiddleware:
+-    """Applies depot.security.access.RULES: 401 without a good token where one is needed, 403 for the wrong role."""
++    """Applies depot.security.access.RULES before any view runs."""
+ 
+     def __init__(self, get_response):
+         self.get_response = get_response
+@@ -29,9 +29,11 @@
+     def __call__(self, request):
+         rule = rule_for(request.method, request.path_info)
+         allow = SIGNED_IN if rule is None else rule.allow
+-        if allow != ANYONE:
+-            if request.principal is None:
+-                return error_response(401, "authentication required")
+-            if allow != SIGNED_IN and request.principal.role not in allow:
+-                return error_response(403, "forbidden")
++        if allow != ANYONE and not _allowed(request.principal, allow):
++            return error_response(403, "forbidden")
+         return self.get_response(request)
++
++
++def _allowed(principal, allow) -> bool:
++    """Whether a signed-in principal (or None) may pass a rule that allows SIGNED_IN or a tuple of roles."""
++    return principal is not None and (allow == SIGNED_IN or principal.role in allow)
+--- a/depot/services/auth.py
++++ b/depot/services/auth.py
+@@ -19,13 +19,6 @@
+     return profile_response(_create(data["email"], data["password"], data["fullName"], Role.CUSTOMER))
+ 
+ 
+-@transaction.atomic
+-def create_staff(data: dict) -> dict:
+-    if data["role"] == Role.CUSTOMER:
+-        raise ApiError.bad_request("role: customers sign up for themselves")
+-    return profile_response(_create(data["email"], data["password"], data["fullName"], data["role"]))
+-
+-
+ def login(data: dict) -> dict:
+     user = users.by_email(_normalise(data["email"]))
+     if user is None or not check_password(data["password"], user.password_hash):
+@@ -42,10 +35,10 @@
+ 
+ 
+ def _create(email: str, password: str, full_name: str, role: str) -> User:
+-    normalised = _normalise(email)
+-    if users.email_taken(normalised):
++    address = email.strip()
++    if users.email_taken(address):
+         raise ApiError.conflict("an account with this email already exists")
+-    return User.objects.create(email=normalised, password_hash=make_password(password), full_name=full_name.strip(),
++    return User.objects.create(email=address, password_hash=make_password(password), full_name=full_name.strip(),
+                                role=role, created_at=get_clock().now())
+ 
+ 
+--- a/depot/urls.py
++++ b/depot/urls.py
+@@ -6,7 +6,6 @@
+     path("auth/register", auth.register),
+     path("auth/login", auth.login),
+     path("me", auth.me),
+-    path("admin/users", admin.create_staff),
+     path("admin/reservations/release", admin.release_reservations),
+     path("categories", catalog.categories),
+     path("products", catalog.products),
+--- a/depot/views/admin.py
++++ b/depot/views/admin.py
+@@ -1,15 +1,6 @@
+ """Admins only (see depot.security.access)."""
+-from depot.forms import validate
+-from depot.forms.auth import StaffForm
+-from depot.services import auth as auth_service
+ from depot.services.release import release_expired
+-from depot.views.http import allow, json_response, read_json
+-
+-
+-@allow("POST")
+-def create_staff(request):
+-    data = validate(StaffForm, read_json(request))
+-    return json_response(auth_service.create_staff(data), status=201)
++from depot.views.http import allow, json_response
+ 
+ 
+ @allow("POST")
+--- a/depot_project/settings.py
++++ b/depot_project/settings.py
+@@ -60,7 +60,7 @@
+     # Empty means the real clock. Set it to an instant such as 2027-03-15T09:00:00Z to freeze time.
+     "CLOCK_FIXED_INSTANT": os.environ.get("DEPOT_CLOCK_FIXED_INSTANT", ""),
+     "TOKEN_SECRET": os.environ.get("DEPOT_TOKEN_SECRET", "change-me-before-going-live-7c41d9e0b2"),
+-    "TOKEN_TTL": timedelta(hours=8),
++    "TOKEN_TTL": timedelta(minutes=8),
+     # How long a checkout holds its stock before an unpaid order expires.
+     "RESERVATION_HOLD": timedelta(minutes=30),
+     "RELEASE_ENABLED": os.environ.get("DEPOT_RELEASE_ENABLED", "1") == "1",

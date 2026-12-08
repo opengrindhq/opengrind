@@ -1,0 +1,221 @@
+schema: 1
+scale:
+  - 'About {{servers}} each send {{series_per_server}}, one reading every {{interval_s}}, which is {{series}} in all.'
+  - 'That is {{avg_points_s}} on average and {{peak_points_s}} at a burst, and each point is taken in by {{replicas}}, so {{ingest_nodes}} at {{target_util}} of a node with a spare.'
+  - 'Readings are written in batches of {{batch_points}}, which is {{batches_s}} at a burst, and not one write for each reading.'
+  - 'A day is {{points_day}}, which is {{raw_day_stored}} once compressed. Raw is kept {{raw_retention_days}} on {{replicas}}, which is {{raw_store}}.'
+  - 'The mid-size tier costs {{store5}} and the coarse tier {{store1h}}, so {{tier_total}} for all three, against {{raw_two_years}} for raw kept as long as the coarse tier.'
+  - 'About {{late_share}} of readings are late, which is {{late_points_s}}, and {{very_late_s}} are later than {{late_window_s}}.'
+  - 'Dashboards send {{query_qps}} at peak and {{long_share}} are over a year, so {{long_qps}}, which takes {{long_nodes_rolled}} on summaries against {{long_nodes_raw}} on raw.'
+  - 'The open block takes {{head_per_node}} of memory on each ingest node.'
+clarifications:
+  - question: How many servers send metrics, and how often?
+    answer: 'About {{servers}}, each with {{series_per_server}}, and one reading of each every {{interval_s}}. Bursts reach {{burst_factor}} times the average.'
+  - question: How long is raw data kept?
+    answer: '{{raw_retention_days}}. Coarser summaries live for months and years, and you decide how long.'
+    figures: [expire:files]
+  - question: How late can a reading be?
+    answer: 'Normally within {{late_window_s}}. A small share is later still, for example from a server that lost its network.'
+    figures: [late-case:arrive]
+  - question: What do queries look like?
+    answer: 'Averages, and also min, max, sum and count, over {{series_per_query}} at a time, for ranges from an hour to a year. About {{query_qps}} at peak, with {{long_share}} over a year.'
+  - question: Are stored readings ever edited?
+    answer: Almost never. The only change is a very late reading being added.
+  - question: How fresh and how safe must the data be?
+    answer: 'Dashboards may be a few seconds behind. A reading you have acknowledged is never lost, so it is kept on {{replicas}}.'
+  - question: Do queries need exact averages over long ranges?
+    answer: Yes, an average should be right whatever the range, and you decide how to keep it so.
+    figures: [avgs:buckets]
+  - question: What is left out?
+    answer: Alerting rules, a query language grammar, user accounts, and logs or traces.
+approaches:
+  - id: general-db
+    name: One general database with a row for each reading
+    idea: Insert every reading as a row with its time, and query it with an average over a range.
+    keyInsight: It works for a small fleet, but the count of writes and the cost of scanning a year are far over what one table takes here.
+    commonMistakes:
+      - Writing each point on its own, so the store is bound by writes a second and not by bytes
+  - id: files-by-time
+    name: Append files by time, with raw data for every query
+    idea: Write readings to files grouped by time and read the raw readings for any range.
+    keyInsight: Writes are better, but a year of raw readings is expensive to keep and to read, and old data never shrinks.
+    commonMistakes:
+      - Deleting old points one by one, which competes with reads and writes
+  - id: blocks-tiers
+    name: Batched appends, immutable blocks and summary tiers
+    idea: Batches are saved in a log and added to an in-memory block that is closed into a compressed file. Summaries with min, max, sum and count are built for coarser ranges, late readings are patched into them, and expired blocks are deleted whole.
+    keyInsight: Each part follows from a number. Batching cuts the write count, immutability keeps copies equal, sum and count keep averages exact, and tiers keep a year of queries to a few nodes.
+    strong: true
+    commonMistakes:
+      - Keeping only the average in a summary, then averaging averages over unequal buckets
+      - Building summaries at once, so a late point leaves them wrong
+wrongApproaches:
+  - id: row-per-point
+    idea: Write each reading as its own insert or append.
+    whyWrong: 'At a burst that is {{peak_points_s}} separate operations, far beyond what a node takes, even though the bytes are small.'
+    counterexample: A burst arrives and the disks fall behind on operations while barely using their bandwidth.
+    probe: How many separate writes does your design make in a second at a burst, and what limits a disk there, bytes or operations?
+    figures: [writes-cost]
+  - id: memory-only
+    idea: Keep the newest two hours only in memory and write a file when it is full.
+    whyWrong: A node that restarts loses everything not yet in a file, though those readings were acknowledged.
+    counterexample: A node restarts an hour into its block.
+    probe: A node restarts an hour into its block. What does it know when it comes back?
+    figures: [restart:crash]
+  - id: average-of-averages
+    idea: Keep one average in each summary bucket and average those for a long range.
+    whyWrong: Buckets can hold different numbers of readings, so an average of averages gives a short bucket the same weight as a full one and the answer is wrong.
+    counterexample: A full bucket of thirty readings with a sum of twelve next to a short bucket of ten readings with a sum of nine.
+    probe: Two buckets, one full and one with only a third as many readings. What does a chart over both show, and how would you check it?
+    figures: [avgs]
+  - id: raw-for-a-year
+    idea: Answer a year-long query by reading the raw readings.
+    whyWrong: 'One query reads {{raw_long_points}}, so {{long_qps}} would take {{long_nodes_raw}}, and the raw readings would have to be kept for two years.'
+    counterexample: Hundreds of dashboards refresh a year chart every few seconds.
+    probe: A dashboard asks for a year of averages for a hundred series. How many readings does that touch in your design?
+    figures: [year-cost]
+  - id: delete-by-point
+    idea: Delete expired readings one by one with a background job.
+    whyWrong: It is a flood of small writes that competes with ingest and queries, and it frees space only after a rewrite.
+    counterexample: The oldest day of raw readings ends its life while a burst is running.
+    probe: A day of raw data expires during a burst. What does your design read or write to drop it?
+    figures: [expire]
+  - id: summarise-at-once
+    idea: Build each summary bucket the moment its time has passed and never touch it again.
+    whyWrong: A reading that arrives late for that time is never counted, so the summary stays wrong for ever.
+    counterexample: A reading ten minutes late for a bucket that was built five minutes ago.
+    probe: A reading shows up hours after its time. What do the summaries of that time say now?
+    figures: [late-case]
+hints:
+  - level: 1
+    text: Which number in your estimates should shape the write path most?
+    when: They are drawing boxes without using the burst rate.
+  - level: 2
+    text: A disk is limited by operations long before bytes. How could many readings share one operation?
+    when: They write every reading on its own.
+  - level: 3
+    text: What can you keep about a stretch of time so that two stretches can still be combined into an exact average?
+    when: They keep only an average, or scan raw data for long ranges.
+  - level: 4
+    text: A reading is three hours late. Which of the things you already stored does it touch?
+    when: They reject late readings or ignore the summaries.
+  - level: 5
+    text: Old data has to go. How could that cost no reads and no rewrites?
+    when: They delete point by point.
+deepDives:
+  - question: How do you take in millions of readings a second without falling behind, and without losing one you have acknowledged?
+    goodAnswer: 'Sees that the cost is the count of writes, {{peak_points_s}} at a burst, and not bytes. Rejects a row or an append for every reading. Joins the requests of many agents into a batch of about {{batch_points}}, appends it to a replicated log, then adds it to an in-memory block that is closed every {{block_s}} into a compressed file that never changes, and trims the log after. Acknowledges only after the log confirms. A node that restarts replays the log from the last block. Says what can still go wrong. A stalled flush fills the log, so the node pushes back and the agent buffer is bounded. Replay after a crash between a block and a trim is harmless because a reading with the same series and time replaces the earlier one. Memory is {{head_per_node}} a node, so a long burst closes a block early. A new series is made through a unique key in the series index, and a cap on series per metric stops runaway labels.'
+    push: A node crashes just after it wrote a block and just before it trimmed the log. The agent never got its acknowledgement for the last batch and sends it again. What does the database hold afterwards?
+    figures: [writes-cost, flush, restart, write]
+  - question: A reading arrives three hours late. What do you do with it, and what happens to the summaries?
+    goodAnswer: 'Rejects dropping it, since real data would be lost, and rewriting an old block in place, since blocks stay unchanged and copies must stay equal. Takes a reading inside the window of {{late_window_s}} into the recent block while its stretch is still open, and into a side block if a flush has just closed it, which costs no rebuild since its bucket is not built yet. Takes an older one into a small side block, and the compactor finds the time span it touches and builds again only those buckets, the mid-size one from the raw readings and the coarse one from the mid-size ones, never by adding to them. Summaries are built only after {{rollup_ready_s}}, so the {{late_per_window}} inside one window cost nothing extra. A duplicate with the same series and time keeps the later write. Says what can go wrong. A reading older than the raw window is refused, since raw is gone and nothing can be rebuilt. A clock far ahead is refused. A dashboard number may change. An outage backlog is rebuilt once for each touched bucket, oldest first.'
+    push: A reading arrives forty days late, from a server that was switched off. What does your design do with it, and what does the sender see?
+    figures: [late-case, late]
+  - question: How do you answer a chart over a year quickly, and how does old data shrink and go away?
+    goodAnswer: 'Shows that raw for a year is {{raw_long_points}} a query, {{long_nodes_raw}} for the year queries, and {{raw_two_years}} to keep. Keeps raw for {{raw_retention_days}}, mid-size buckets for {{rollup5_days}} and coarse buckets for {{rollup1h_days}}, each with min, max, sum and count, so merging buckets keeps averages exact, and never keeps only an average. The query service picks the finest tier that reaches back to the start of the range and reads the newest raw stretch for the part that is not summarised yet, so a year query reads {{hour_long_points}} and needs {{long_nodes_rolled}}. Drops expired data by deleting whole blocks and never single points. Says what can go wrong. Detail is gone past the raw window. Percentiles need a mergeable sketch that we have not built. A block is deleted only when its summaries are marked built, so a lagging compactor cannot lose data. Data may stay up to one block past its life.'
+    push: The compactor has been stuck for three days and the oldest raw block has reached the end of its life. What does the sweep do, and what do dashboards show for ranges of a week and of a year?
+    figures: [ageing, avgs, choose-tier, year-cost, expire]
+followUps:
+  - question: What breaks first as the fleet grows?
+    goodAnswer: The count of series if labels are unbounded, the compactor if summaries fall behind, the log disk if a flush stalls, memory of the open block on one node, a backlog of late readings after an outage, and query nodes as dashboards multiply. For each, says how they would see it and what they would do.
+  - question: A chart needs a percentile over a long range. What can you do?
+    goodAnswer: Within the raw window it comes from the raw readings. Past it, a bucket would need a small mergeable sketch of its values, which is approximate and not built now.
+  - question: What changes if you serve several regions?
+    goodAnswer: Each fleet writes to its own region, so the write path stays local, and queries read from several regions and merge by adding sums and counts. A late reading is rebuilt in the region that holds it.
+  - question: How would you handle a request to delete one series?
+    goodAnswer: Dropping whole blocks cannot do it, so the series is removed by rewriting the blocks that hold it, through a slow background path, and its summaries are rebuilt. Say plainly that it is rare and costs more.
+  - question: Which labels are allowed on a metric?
+    goodAnswer: Labels with a bounded set of values, such as host or region. A value that changes with every request makes a new series each time, so each metric has a cap and new series over it are refused and counted.
+rubric:
+  - dimension: requirements
+    strong: Asks about the fleet, how long raw data lives, how late readings come, what queries and ranges look like, and what must never be lost. States what is left out.
+    weak: Starts drawing a table straight away, or never asks about late readings or retention.
+  - dimension: estimation
+    strong: Works out series, average and burst points a second, nodes with headroom, and storage for each tier, and uses them to choose batching and summaries. Sketches the API and what a series, a point and a bucket hold.
+    weak: Works out daily totals only, or works out numbers and never refers to them again.
+  - dimension: architecture
+    strong: Separates ingest from queries, with a log, an in-memory block, immutable blocks, a compactor and a summary store. Can walk a write and a year query through every part.
+    weak: One database for everything, or boxes named from memory with no reason for any of them.
+  - dimension: deepDive
+    strong: Batches writes and says how a crash is replayed. Keeps sum and count so averages stay exact, picks a tier by range, drops whole blocks, and says what happens to a reading three hours late and to its summaries.
+    weak: Says use a time-series store without a mechanism, or stays at the surface when pushed on late data or retention.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as detail past the raw window, numbers that can change after the fact, and data kept a block past its life. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right and cannot say what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - write-ahead log
+  - head block
+  - rollup
+  - downsampling
+  - grace window
+  - delta-of-delta
+  - inverted index
+safeWords:
+  - for: write-ahead log
+    say: where a batch is saved before anything else is done with it
+  - for: head block
+    say: where the newest readings sit
+  - for: rollup
+    say: a shorter record kept for a stretch of time
+  - for: downsampling
+    say: keeping less detail as data gets older
+  - for: grace window
+    say: how long a late reading is still welcome
+  - for: delta-of-delta
+    say: how times are squeezed into very few bits
+  - for: inverted index
+    say: how a label finds its series
+interviewerNotes: >-
+  This one looks like a table with a time column, and that is the trap. A weak answer puts a row in a database for every reading and adds servers. Let them lead, then push on three moments. The first is the count of writes at a burst, and what happens when a node restarts with acknowledged readings in memory. The second is a reading three hours late, and what it does to a summary already built. The third is a year-long chart, and whether they can say what it reads and why averages stay exact. Good candidates raise sum and count on their own. If they do not, give them two buckets of different size. Save a few minutes for what breaks first, and for series growth from a label that never repeats. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with the plainest thing, a table with a time column, and ask how many writes a second that means. Millions of readings a second cannot each be a write, so they travel in batches, saved first and then held in memory for a while. Closing memory into files that never change keeps copies equal, which makes late readings a special case. Long ranges cannot read every reading, so we keep small summaries that can be merged exactly, which only works if they hold sums and counts. Old data goes by deleting whole files. Each part is the answer to one number.
+  prerequisites:
+    - What a disk operation costs against a byte
+    - What it means to append to a file, and to replay one
+    - What an average is, and why the average of two averages can be wrong
+    - What a replica is
+  analogies:
+    - A ship's logbook. Entries are only ever added at the end, a late note goes on a loose page that is filed in later, and old books are thrown away whole.
+    - A weather station that keeps hourly readings for the year and every minute only for last week.
+  lesson:
+    - ask: One server sends a batch of readings. What does each part do with it, and where can a chart already find it?
+      goal: Follows the batch from the agent through the load balancer to ingest, into the newest readings held in memory, and out to a closed block on disk when two hours are up, and says the readings can be read from memory at once.
+      figures: [diagram:start]
+    - ask: What does a closed block keep for each reading, and why is it never changed once written?
+      goal: Says each reading is a series id, a time and a value, kept in time order in a two-hour block that never changes, which keeps the copies equal and reads simple.
+      figures: [diagram:data]
+    - ask: How many readings a second does the fleet send, and what does one write each cost?
+      goal: Works out the average and the burst, divides by what one node takes with headroom, sees that operations and not bytes are the limit, and groups readings into batches so the disks see far fewer appends.
+      figures: [diagram:start, load, writes-cost]
+    - ask: A node restarts and its memory is empty. Which readings did you promise to keep, and where are they?
+      goal: Saves each batch to a replicated log before saying yes, waits for a majority of copies so one slow copy slows nothing, replays the log from the last closed block, and trims it only after the block is on every copy, so no reading is ever held in one place alone.
+      figures: [diagram:log, flush, restart, copy]
+    - ask: Every reading names its metric and labels. Do you look them up for each of millions a second?
+      goal: Gives each series a short id that every reading carries, caches ids on the node, makes a new series through a unique key so two nodes making it at once get the same id, and caps series for each metric.
+      figures: [diagram:index, schema:series, schema:points]
+    - ask: A bucket must stand in for many readings. What must it hold so two buckets can still give a true average?
+      goal: Has a worker build buckets of min, max, sum and count off the write path, and shows that an average of averages is wrong when buckets differ in size, while sums and counts add exactly.
+      figures: [diagram:summaries, avgs, schema:buckets]
+    - ask: A reading arrives three hours late. Where does it go, and what does it do to anything already built?
+      goal: Takes it into the recent block inside the welcome window, into a side block beyond it, and rebuilds only the touched buckets rather than adding to them, so a reading sent twice is never counted twice; a duplicate keeps the later write.
+      figures: [diagram:late, late-case, late]
+    - ask: How long do you keep each level of detail, and how does old data leave?
+      goal: Keeps raw for a short life and two bucket sizes for longer, compares the storage of each, and deletes whole blocks, never single readings, and only once their summaries are marked built, so a compactor that falls behind cannot lose data.
+      figures: [diagram:expiry, ageing, storage, expire, sweep]
+    - ask: A dashboard asks for a year of averages. What does your query service read, and what does that cost?
+      goal: Picks the coarsest tier whose buckets fit the chart's step, reads the unbuilt newest stretch from finer data, keeps the answer a moment for refreshing dashboards, and compares the query nodes needed on summaries and on raw.
+      figures: [diagram:queries, choose-tier, year, year-cost]
+    - ask: Walk one write through every part, then say what breaks first as the fleet grows.
+      goal: Walks a write hop by hop, and names series growth, a compactor that falls behind and a log that fills when blocks cannot be written out, where the node answers slower and agents hold a bounded buffer, with a signal for each.
+      figures: [diagram:log, write, stall]
+  practiceVariants:
+    - change: Dashboards now need the ninety-ninth percentile over a year.
+      teaches: Why min, max, sum and count cannot give a percentile, and what a mergeable sketch in each bucket costs.
+    - change: Readings must be visible within a second, not a few seconds.
+      teaches: How the recent block and the log set freshness, and why batches must be smaller.
+    - change: One customer needs to delete every reading of one metric.
+      teaches: Why dropping whole blocks cannot do it and what a slow rewrite of blocks and summaries costs.

@@ -1,0 +1,11 @@
+You have a list `nums` of whole numbers and a whole number `x`.
+
+Two positions `i` and `j` form a pair when they are at least `x` apart, that is `abs(i - j) >= x`. A position never pairs with itself, even when `x` is `0`.
+
+Return the smallest value of `abs(nums[i] - nums[j])` over all pairs.
+
+## Constraints
+
+- `2 <= nums.length <= 10^5`
+- `1 <= nums[i] <= 10^9`
+- `0 <= x < nums.length`

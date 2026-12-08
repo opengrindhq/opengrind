@@ -1,0 +1,458 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  item: "sku-481"
+  left: "900 ms"
+  took: "38 ms"
+  in_flight: 11
+  sync_timeout: "2 s"
+  sync_slow: "1 s"
+  key: "ord-7k2f"
+  fingerprint: "a91c"
+  kept: "24 h"
+  versions: [41, 42]
+  opened_at: "10:42:07"
+  buckets: ["ok 48, failed 1, slow 0", "ok 3, failed 41, slow 6"]
+  waiting: ["critical 0, normal 3, background 0"]
+  refused: ["overloaded 0, too late 0", "overloaded 212, too late 9"]
+  min_calls: 20
+  trials: 5
+  open_range: "8 to 12 s"
+  steps: ["10%", "25%", "50%", "100%"]
+  hold: "5 s"
+  override_for: "15 min"
+  canary: 2
+  left_retry: "560 ms"
+
+figures:
+- id: load
+  form: chart
+  title: Calls per second to inventory, to scale
+  reveal:
+  - {id: rates, role: answer, label: a normal peak and the sale}
+  - {id: slow, role: answer, label: a day with a slow database}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Arriving at a normal peak, value: '{{inv_peak}}', tone: accent}
+      - {label: What the fleet completes, value: '{{inv_capacity}}', tone: good}
+      - {label: Arriving at the sale's peak, value: '{{surge_rps}}', tone: bad}
+      - {label: What it completes with a slow database, value: '{{slow_capacity}}', tone: bad, reveal: slow}
+
+- id: schema
+  form: network
+  title: What the guards and the shedders keep
+  caption: 'The rules for each route, a breaker in a caller''s memory and the state of one instance''s shedder, with example rows'
+  reveal:
+  - {id: rules, role: answer, label: the rules for each route}
+  - {id: breaker, role: answer, label: what a caller remembers about a dependency}
+  - {id: gate, role: answer, label: what an instance knows about its own load}
+  - {id: keys, role: answer, label: what makes a repeated reservation safe}
+  network:
+    style: tables
+    nodes:
+    - id: rules
+      label: route_rules
+      note: 'Kept by the policy service, one row for each caller and call. Every change is a new version, pushed whole.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: route, sub: text, badge: pk, note: 'The caller, the service and the call'}
+        - {text: kind, sub: text, note: 'critical, normal or background. The most this caller may send.'}
+        - {text: timeout, sub: duration, note: How long one attempt may take}
+        - {text: slow_after, sub: duration, note: 'A call slower than this counts against the breaker'}
+        - {text: cap, sub: int, note: Calls one caller instance may have in flight}
+        - {text: retry, sub: bool, note: Only for calls that are safe to repeat}
+        - {text: fallback, sub: text, note: What the caller does when the call is refused}
+        - {text: version, sub: bigint, note: The rules' version this row belongs to}
+      - title: example rows
+        columns: [route, kind, timeout, slow_after, retry, fallback]
+        lines:
+        - cells: [checkout reserve, critical, '{{attempt_s}}', '{{slow_s}}', key only, error to the user]
+        - cells: [pages stock, normal, '{{attempt_s}}', '{{slow_s}}', 'yes', cached count]
+        - cells: [sync list, background, '{{given.sync_timeout}}', '{{given.sync_slow}}', 'yes', try later]
+    - id: breaker
+      label: breakers
+      note: 'In each caller instance''s memory, one row for each service it calls. Never shared, never stored.'
+      reveal: breaker
+      compartments:
+      - title: columns
+        lines:
+        - {text: service, sub: text, badge: pk, note: The service this caller calls}
+        - {text: state, sub: text, note: 'calling, refusing, trying or stepping up'}
+        - {text: buckets, sub: counts, note: 'One a second for the window: ok, failed and slow'}
+        - {text: opened_at, sub: time, note: When it last stopped calling}
+        - {text: trials_left, sub: int, note: Trial calls still allowed before it decides}
+        - {text: share, sub: percent, note: 'The share of calls let through while it steps back up'}
+      - title: example rows
+        columns: [service, state, buckets, opened_at]
+        lines:
+        - cells: [inventory, calling, '{{given.buckets[0]}}', '']
+        - cells: [pricing, refusing, '{{given.buckets[1]}}', '{{given.opened_at}}']
+    - id: gate
+      label: shedder_state
+      note: 'In each inventory instance''s memory. It changes on every call and is never written anywhere.'
+      reveal: gate
+      compartments:
+      - title: columns
+        lines:
+        - {text: limit, sub: int, note: Calls this instance works on at once}
+        - {text: in_flight, sub: int, note: Calls it is working on now}
+        - {text: waiting, sub: queues, note: 'Calls waiting for a worker, one short line for each kind'}
+        - {text: refused, sub: counts, note: 'Calls refused this window, by reason'}
+      - title: example rows
+        columns: [limit, in_flight, waiting, refused]
+        lines:
+        - cells: ['{{inv_workers}}', '{{given.in_flight}}', '{{given.waiting[0]}}', '{{given.refused[0]}}']
+        - cells: ['{{inv_workers}}', '{{inv_workers}}', full, '{{given.refused[1]}}']
+
+    - id: keys
+      label: order_keys
+      note: 'In inventory''s database, written in the same transaction as the reservation. Rows go after a day.'
+      reveal: keys
+      compartments:
+      - title: columns
+        lines:
+        - {text: order_key, sub: text, badge: pk, note: 'Sent by checkout, the same on every try'}
+        - {text: fingerprint, sub: text, note: 'A hash of the request. A different one with the same key is refused.'}
+        - {text: answer, sub: text, note: What the first call returned}
+        - {text: kept_for, sub: duration, note: How long the row lives}
+      - title: example rows
+        columns: [order_key, fingerprint, answer, kept_for]
+        lines:
+        - cells: ['{{given.key}}', '{{given.fingerprint}}', 'reserved {{given.item}}', '{{given.kept}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one reservation from the app to inventory}
+  - {id: policy, role: answer, label: one place that sets the rules}
+  - {id: shed, role: answer, label: refusing the least important first}
+  - {id: wait, role: answer, label: a short wait and then a refusal}
+  - {id: breaker, role: answer, label: when a caller stops calling}
+  - {id: back, role: answer, label: how a caller starts calling again}
+  - {id: retries, role: answer, label: retries that stay few}
+  - {id: watch, role: answer, label: seeing and steering it in an outage}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: App or website, kind: client, note: where people shop, layer: 0}
+    - {id: edge, label: Edge gateway, kind: edge, note: marks each request, hover: 'Takes every request from outside. It marks each one with its kind and the time the user will wait, from the route.', layer: 1}
+    - {id: caller, label: Calling service, kind: service, lane: write, note: needs stock counts, hover: 'Checkout, the product pages or a sync job. Each runs many instances.', layer: 2}
+    - id: guard
+      label: Call guard
+      kind: service
+      lane: read
+      note: lets a call leave or not
+      hover: 'A library inside every calling instance. It checks the time left, the caller''s cap and the breaker before any call leaves, all in memory, so nothing waits on a network call to decide.'
+      layer: 3
+      compartments:
+      - title: for each service it calls
+        lines:
+        - {text: 'counts each second: ok, failed, slow', reveal: breaker}
+        - {text: 'calling, refusing or trying again', reveal: breaker}
+        - {text: 'a few trial calls, then more in steps', reveal: back}
+        - {text: retries kept to one in ten, reveal: retries}
+    - id: shedder
+      label: Shedder
+      kind: service
+      lane: read
+      note: decides if there is room
+      hover: 'At the front of every inventory instance, because only the service knows how full it is. It takes calls up to its limit, lets a few wait briefly, and refuses the rest by kind.'
+      layer: 4
+      compartments:
+      - title: in each instance
+        lines:
+        - {text: a limit of calls at once, reveal: shed}
+        - {text: least important refused first, reveal: shed}
+        - {text: a short line for each kind, reveal: wait}
+        - {text: too little time left is refused, reveal: wait}
+    - {id: inventory, label: Inventory service, kind: service, lane: write, note: 'counts, reserves stock', hover: 'The shared service every caller needs: stock counts and reservations', layer: 5}
+    - {id: policy, label: Policy service, kind: service, lane: write, note: holds every rule, hover: 'Holds the rules for every route as numbered versions, and pushes each version whole to guards and shedders. It is never in the call path, so its outage stops no call.', reveal: policy, layer: 2}
+    - {id: metrics, label: Metrics pipeline, kind: queue, note: gathers what happened, hover: 'Takes one summary per window from every guard and shedder, and feeds dashboards and alerts', reveal: watch, layer: 6}
+    - {id: operator, label: Operator, kind: client, note: watches and steers, hover: 'The on-call engineer, who watches the dashboards and can change the rules for a while', reveal: watch, layer: 1}
+    edges:
+    - {from: app, to: edge, label: sends a request}
+    - {from: edge, to: caller, label: marks and passes it on}
+    - {from: caller, to: guard, label: hands it the call}
+    - {from: guard, to: metrics, label: sends a summary, async: true, reveal: watch}
+    - {from: guard, to: shedder, label: sends it with the time left}
+    - {from: shedder, to: inventory, label: lets it in}
+    - {from: policy, to: guard, label: sends the rules, reveal: policy}
+    - {from: policy, to: shedder, label: sends the rules, reveal: policy}
+    - {from: shedder, to: metrics, label: sends a summary, async: true, reveal: watch}
+    - {from: operator, to: metrics, label: watches the dashboards, reveal: watch}
+    - {from: operator, to: policy, label: changes a rule, reveal: watch}
+
+- id: call
+  form: sequence
+  title: Checkout reserves one item
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: caller, of: diagram}
+    - {id: guard, of: diagram}
+    - {id: shedder, of: diagram}
+    - {id: inventory, of: diagram}
+    frames:
+    - {id: refused, label: if it is refused}
+    messages:
+    - {from: caller, to: guard, label: 'reserve {{given.item}}', detail: 'Checkout asks its guard to call inventory, with the time its user has left and the order key.'}
+    - {from: guard, label: 'time, breaker, cap', detail: 'All in memory. The rules give checkout''s reserve call the critical kind, there is more time left than one attempt needs, the breaker is calling, and the cap has room.'}
+    - {from: guard, to: shedder, label: 'critical, {{given.left}} left', detail: 'The guard sends the call with its kind and the time left, and starts its own timer for one attempt.'}
+    - {from: shedder, label: 'free worker?', detail: 'It looks the kind up again from the caller''s proven identity and keeps the lower of that and the hint. A worker is free, so the call starts.'}
+    - {from: shedder, to: inventory, label: run, detail: 'Inventory reserves the item and records the order key with its answer, in one transaction.'}
+    - {from: inventory, to: shedder, label: reserved, reply: true, detail: 'The worker is free again.'}
+    - {from: shedder, to: guard, label: 'ok, in {{given.took}}', reply: true, detail: 'The answer goes back. The shedder notes how long the call took, which tells it how busy it is.'}
+    - {from: guard, label: count it, detail: 'The guard adds one good call and its time to this second''s bucket, and gives back the cap''s slot.'}
+    - {from: guard, to: caller, label: reserved, reply: true, detail: 'Checkout carries on with the order.'}
+    - {from: shedder, to: guard, label: overloaded, reply: true, frame: refused, detail: 'Had the instance been full, it would have said so within microseconds, with no work done.'}
+    - {from: guard, to: caller, label: refused, reply: true, frame: refused, detail: 'A refusal for overload is not a failure of inventory, so it does not count against the breaker. The guard tries one other instance at most, within its retry budget, and then gives checkout the refusal.'}
+
+- id: surge
+  form: row
+  title: A flash sale doubles every kind of call
+  reveal:
+  - {id: arrivals, role: example, label: what arrives on a normal peak}
+  - {id: sale, role: setup, label: the sale against what inventory completes}
+  - {id: random, role: answer, label: refusing calls at random}
+  - {id: ordered, role: answer, label: refusing the least important first}
+  row:
+    strips:
+    - label: 'Calls a second at a normal peak, and the sale doubles each'
+      cells:
+      - {text: '{{crit_rps}}', sub: checkout}
+      - {text: '{{normal_rps}}', sub: product pages}
+      - {text: '{{bg_rps}}', sub: sync job}
+    - label: 'At the sale''s peak, and what inventory completes'
+      reveal: sale
+      cells:
+      - {text: '{{crit_surge}}', sub: checkout}
+      - {text: '{{normal_surge}}', sub: product pages}
+      - {text: '{{bg_surge}}', sub: sync job}
+      - {text: '{{inv_capacity}}', sub: inventory completes, tone: accent}
+    - label: Refuse at random
+      reveal: random
+      cells:
+      - {text: '{{crit_refused_random}}', sub: checkout refused, tone: bad}
+      - {text: '{{excess}}', sub: refused in all, tone: bad}
+      then: Every kind loses the same share, and checkout is a kind nobody can afford to lose
+    - label: Refuse the least important first
+      reveal: ordered
+      cells:
+      - {text: '{{crit_surge}}', sub: checkout served, tone: good}
+      - {text: '{{normal_served}}', sub: pages served, tone: good}
+      - {text: '{{normal_refused}}', sub: pages refused, tone: bad}
+      - {text: '{{bg_surge}}', sub: sync refused, tone: bad}
+      then: Checkout loses nothing, the pages lose a few and the sync job waits for the sale to end
+
+- id: queue
+  form: row
+  title: The sale's extra calls, with nowhere to go
+  reveal:
+  - {id: situation, role: setup, label: more arrives than leaves}
+  - {id: line, role: answer, label: one line that grows}
+  - {id: bounded, role: answer, label: a short wait and then a refusal}
+  row:
+    strips:
+    - label: Calls a second, and how long checkout waits
+      cells:
+      - {text: '{{surge_rps}}', sub: arrive}
+      - {text: '{{inv_capacity}}', sub: complete}
+      - {text: '{{deadline_s}}', sub: checkout waits at most}
+    - label: Every call waits its turn in one line
+      reveal: line
+      cells:
+      - {text: '{{backlog}}', sub: waiting now, tone: bad}
+      - {text: '{{backlog_wait}}', sub: wait for a new call, tone: bad}
+      then: Inventory is busy all the time, and every answer goes to a caller that has given up
+    - label: A short wait at each instance, then a refusal
+      reveal: bounded
+      cells:
+      - {text: '{{inst_queue}}', sub: waiting at most, tone: good}
+      - {text: '{{queue_wait_s}}', sub: longest wait, tone: good}
+      - {text: '{{excess}}', sub: refused at once, tone: bad}
+      then: Every answer reaches a caller still waiting, and the refused hear in microseconds
+
+- id: breaker
+  form: network
+  title: When a caller stops calling, and how it starts again
+  reveal:
+  - {id: count, role: setup, label: a caller calling and counting}
+  - {id: stop, role: answer, label: when to stop}
+  - {id: back, role: answer, label: how to come back}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: closed, label: Calling and counting, kind: state}
+    - {id: bad, label: 'Half bad, of {{given.min_calls}}+?', kind: decision, reveal: stop}
+    - {id: keep, label: Keep calling, kind: end, tone: good, reveal: stop}
+    - {id: open, label: Refusing at once, kind: state, tone: bad, reveal: stop}
+    - {id: trial, label: '{{given.trials}} trial calls', kind: state, tone: accent, reveal: back}
+    - {id: trialok, label: 'All good?', kind: decision, reveal: back}
+    - {id: step, label: 'Let {{given.steps[0]}} through, then more', kind: state, tone: accent, reveal: back}
+    - {id: stepok, label: 'Still healthy?', kind: decision, reveal: back}
+    - {id: again, label: Refuse again, kind: end, tone: bad, reveal: back}
+    - {id: done, label: Calling as before, kind: end, tone: good, reveal: back}
+    edges:
+    - {from: closed, to: bad, label: every second}
+    - {from: bad, to: keep, label: 'no'}
+    - {from: bad, to: open, label: 'yes'}
+    - {from: open, to: trial, label: 'after {{given.open_range}}'}
+    - {from: trial, to: trialok}
+    - {from: trialok, to: again, label: 'no'}
+    - {from: trialok, to: step, label: 'yes'}
+    - {from: step, to: stepok, label: 'after {{given.hold}}'}
+    - {from: stepok, to: again, label: 'no'}
+    - {from: stepok, to: done, label: 'yes, at {{given.steps[3]}}'}
+
+- id: ramp
+  form: row
+  title: Inventory comes back able to serve only part of the load
+  reveal:
+  - {id: waiting, role: setup, label: every caller has stopped calling}
+  - {id: together, role: answer, label: every caller starts again at once}
+  - {id: steps, role: answer, label: each caller lets more through in steps}
+  row:
+    strips:
+    - label: Callers waiting, and what inventory can complete now
+      cells:
+      - {text: '{{inv_callers}}', sub: callers waiting}
+      - {text: '{{inv_peak}}', sub: they would send}
+      - {text: '{{slow_capacity}}', sub: inventory completes, tone: accent}
+    - label: All start again at the same moment
+      reveal: together
+      cells:
+      - {text: '{{inv_peak}}', sub: arrive in one second, tone: bad}
+      - {text: '{{slow_refused}}', sub: more than it completes, tone: bad}
+      then: 'With no shedder in front, calls slow past their timeouts, every breaker opens again, and it repeats'
+    - label: 'Each lets a share through, holding each step for {{given.hold}}'
+      reveal: steps
+      cells:
+      - {text: '{{given.steps[0]}}', sub: first step, tone: good}
+      - {text: '{{given.steps[1]}}', sub: then, tone: good}
+      - {text: '{{given.steps[2]}}', sub: then, tone: good}
+      - {text: '{{given.steps[3]}}', sub: only if still healthy, tone: muted}
+      then: Callers settle near what inventory completes, and the shedder refuses the rest
+
+- id: retries
+  form: chart
+  title: Attempts per second reaching a failing inventory
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: First attempts, value: '{{inv_peak}}', tone: accent}
+      - {label: Every layer tries three times, value: '{{storm_rps}}', tone: bad}
+      - {label: Every layer keeps to one retry in ten, value: '{{budget_rps}}', tone: good}
+      - {label: What inventory completes, value: '{{inv_capacity}}'}
+
+- id: override
+  form: sequence
+  title: Changing service policy during an outage
+  reveal:
+  - {id: alert, role: setup, label: an alert during the sale}
+  - {id: change, role: answer, label: how the change reaches every instance}
+  sequence:
+    actors:
+    - {id: operator, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: shedder, of: diagram}
+    - {id: metrics, of: diagram}
+    messages:
+    - {from: metrics, to: operator, label: checkout waiting}
+    - {from: operator, to: policy, label: 'critical only, {{given.override_for}}', reveal: change}
+    - {from: policy, label: 'save v{{given.versions[1]}}', reveal: change}
+    - {from: policy, to: shedder, label: 'to {{given.canary}} instances', reveal: change}
+    - {from: shedder, to: metrics, label: summaries, async: true, reveal: change}
+    - {from: metrics, to: operator, label: looks right, reveal: change}
+    - {from: operator, to: policy, label: go on, reveal: change}
+    - {from: policy, to: shedder, label: to all, reveal: change}
+    - {from: policy, label: 'expires, back to v{{given.versions[0]}}', reveal: change}
+
+- id: outage
+  form: sequence
+  title: Inventory goes down and a caller stops calling
+  reveal:
+  - {id: failing, role: answer, label: calls fail until the caller stops}
+  - {id: open, role: answer, label: the next call is refused at once}
+  sequence:
+    actors:
+    - {id: caller, of: diagram}
+    - {id: guard, of: diagram}
+    - {id: shedder, of: diagram}
+    - {id: inventory, of: diagram}
+    messages:
+    - {from: caller, to: guard, label: 'stock of {{given.item}}', detail: 'A product page asks for the count.'}
+    - {from: guard, to: shedder, label: 'normal, {{given.left}} left', detail: 'Time, breaker and cap are fine, so the call goes.'}
+    - {from: shedder, to: inventory, label: run, detail: 'A worker is free, so the call starts.'}
+    - {from: inventory, to: shedder, label: its own error, reply: true, detail: 'Inventory''s database is down, so the call fails with an error inventory says is its own.'}
+    - {from: shedder, to: guard, label: failed, reply: true, detail: 'This is a failure, not a refusal for overload, so it counts.'}
+    - {from: guard, label: 'half bad, stop', detail: 'Of more than {{given.min_calls}} calls in its window, at least half failed or took longer than {{slow_s}}. At {{given.opened_at}} it stops calling inventory.'}
+    - {from: caller, to: guard, label: 'stock of {{given.item}}', reveal: open, detail: 'The next page asks for the same count.'}
+    - {from: guard, to: caller, label: refusing, reply: true, reveal: open, detail: 'The guard refuses at once, with the reason. No call leaves, so inventory''s database gets room to come back.'}
+    - {from: caller, label: last count it saw, reveal: open, detail: 'The page shows the last count it saw, up to a minute old, and checkout checks stock again.'}
+
+- id: repeat
+  form: sequence
+  title: A reservation whose answer was lost, tried again
+  reveal:
+  - {id: lost, role: answer, label: the answer never arrives}
+  - {id: again, role: answer, label: the same key a second time}
+  sequence:
+    actors:
+    - {id: caller, of: diagram}
+    - {id: guard, of: diagram}
+    - {id: shedder, of: diagram}
+    - {id: inventory, of: diagram}
+    messages:
+    - {from: caller, to: guard, label: 'reserve, {{given.key}}', detail: 'Checkout reserves with its order key.'}
+    - {from: guard, to: shedder, label: '{{given.left}} left', detail: 'The guard sends the call and starts a timer of {{attempt_s}}.'}
+    - {from: shedder, to: inventory, label: run, detail: 'A worker takes it.'}
+    - {from: inventory, label: 'keep {{given.key}}', detail: 'In one transaction it reserves the item and writes the key, a fingerprint of the request, {{given.fingerprint}}, and its answer.'}
+    - {from: guard, label: no answer, detail: 'The connection drops on the way back, and the attempt''s timer runs out. The guard can''t tell whether the reservation happened.'}
+    - {from: guard, to: shedder, label: '{{given.left_retry}} left', reveal: again, detail: 'Of the {{given.left}} the call had, one attempt of {{attempt_s}} and a short random wait are gone. A timeout may pass, the call carries a key, there is a retry token, and what is left covers one more attempt, so it tries again.'}
+    - {from: shedder, to: inventory, label: run, reveal: again, detail: 'The call starts.'}
+    - {from: inventory, label: seen before, reveal: again, detail: 'The key is there with the same fingerprint, so it reserves nothing and takes the stored answer.'}
+    - {from: inventory, to: shedder, label: reserved, reply: true, reveal: again, detail: 'The first call''s answer.'}
+    - {from: shedder, to: guard, label: ok, reply: true, reveal: again, detail: 'The answer goes back.'}
+    - {from: guard, to: caller, label: reserved, reply: true, reveal: again, detail: 'One reservation, not two. The key''s row is removed after {{given.kept}}.'}
+
+- id: policy-down
+  form: sequence
+  title: The policy service goes down during the sale
+  reveal:
+  - {id: down, role: answer, label: calls go on as before}
+  - {id: expires, role: answer, label: a change made earlier still ends}
+  sequence:
+    actors:
+    - {id: caller, of: diagram}
+    - {id: guard, of: diagram}
+    - {id: shedder, of: diagram}
+    - {id: inventory, of: diagram}
+    - {id: policy, of: diagram}
+    messages:
+    - {from: policy, label: down, detail: 'The policy service is down. Every guard and shedder keeps the last version it had, v{{given.versions[1]}}.'}
+    - {from: caller, to: guard, label: reserve, detail: 'Checkout reserves as usual.'}
+    - {from: guard, to: shedder, label: '{{given.left}} left', detail: 'The guard decides from the rules it holds, in memory.'}
+    - {from: shedder, to: inventory, label: run, detail: 'So does the shedder.'}
+    - {from: inventory, to: shedder, label: reserved, reply: true, detail: 'The reservation is made.'}
+    - {from: shedder, to: guard, label: ok, reply: true, detail: 'The answer goes back.'}
+    - {from: guard, to: caller, label: reserved, reply: true, detail: 'Nothing on the path asked the policy service, so nothing waited on it.'}
+    - {from: shedder, label: 'v{{given.versions[0]}} again', reveal: expires, detail: 'The operator''s change for {{given.override_for}} reaches its end. Each instance knows the end time and goes back to the version beneath it by itself.'}
+    - {from: guard, label: 'v{{given.versions[0]}} again', reveal: expires, detail: 'So does every guard, with no word from the policy service.'}

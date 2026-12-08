@@ -1,0 +1,3 @@
+Design a system that watches the error logs produced by a large fleet of services and tells on-call engineers about real problems within a second or so of them happening. Services write error events continuously, often over a million a second at peak, and most of them are noise or repeats of the same failure. Engineers rely on the alerts to respond quickly, so missing a real incident is costly, and a flood of duplicate pages is nearly as harmful.
+
+Walk me through how error events are ingested at this volume, how you detect a spike or a new error pattern quickly, how you group repeats so one incident produces one alert, and how alert rules are defined and evaluated. Explain how you keep the pipeline fast and what you do when it falls behind.

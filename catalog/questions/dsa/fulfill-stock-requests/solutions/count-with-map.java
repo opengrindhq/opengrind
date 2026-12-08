@@ -1,0 +1,17 @@
+class Solution {
+    public boolean[] fulfillRequests(String[] items, int[] counts, String[] requests) {
+        HashMap<String, Integer> stock = new HashMap<>();
+        for (int i = 0; i < items.length; i++) {
+            stock.put(items[i], counts[i]);
+        }
+        boolean[] result = new boolean[requests.length];
+        for (int j = 0; j < requests.length; j++) {
+            int left = stock.getOrDefault(requests[j], 0);
+            if (left > 0) {
+                stock.put(requests[j], left - 1);
+                result[j] = true;
+            }
+        }
+        return result;
+    }
+}

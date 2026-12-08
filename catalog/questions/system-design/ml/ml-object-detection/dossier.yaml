@@ -1,0 +1,215 @@
+schema: 1
+scale:
+  - 'The chain has {{stores}}, each with {{cameras_per_store}}, so {{cameras}} in all.'
+  - 'Each camera is sampled {{frames_per_min}}, which makes {{frames_per_day}} across the fleet and {{peak_fps}} at the busiest moment.'
+  - 'Boxes must reach the result store within {{latency_budget}} of capture. The store device spends {{edge_ms}} on a frame and is busy {{store_load_pct}} of the time.'
+  - 'Devices upload {{uncertain_upload_pct}} of frames, which is {{uploaded_per_day}}, and the label budget is {{labeled_frames_per_month}}.'
+  - 'Cloud would cost {{cloud_cost_per_camera}} against {{edge_cost_per_camera}} for a store device.'
+clarifications:
+  - question: What does the app do with the boxes?
+    answer: It raises shelf and floor alerts to staff and counts people and vehicles near the entrance. The shops want fewer missed gaps and fewer wasted staff trips.
+  - question: Which classes must be found, and is tracking needed?
+    answer: 'A fixed list of {{classes}}, such as people, cars, bicycles, trolleys and groups of products. More will be added later. No tracking, only boxes with a confidence for each frame.'
+  - question: How often per camera, and how fast must the boxes arrive?
+    answer: 'Shelves change slowly, so a few frames a minute is enough. Boxes must be in the result store within {{latency_budget}} of capture.'
+  - question: Where may the model run?
+    answer: The chain can put a small device in each store or use the cloud. You pick one and say what it costs.
+  - question: What labels do we have today?
+    answer: A vendor draws boxes and returns them in a few days, for a fixed number of frames a month. Staff can tap wrong alert in the app.
+  - question: Can you show me what a frame holds?
+    answer: Take one frame from a shelf aisle with a trolley, a person, a gap and a carton on the floor. Say what you would record for each.
+    figures: [labelcase:frame]
+  - question: What do stores look like from one to the next?
+    answer: They differ in light, layout and packaging, and cameras hang at different heights and angles. New stores open all the time.
+    figures: [shift:stores]
+  - question: Can we test on real stores?
+    answer: Yes, on a share of stores, with staff confirming alerts and random audits of shelves.
+    figures: [experiment:groups]
+  - question: Is there an existing system to beat?
+    answer: Today staff walk the aisles. Assume nothing better exists.
+  - question: What is out of scope?
+    answer: Tracking across frames, 3D, pose, who a person is, and the app's own alert rules. You only have to meet its false-alert budget.
+approaches:
+  - id: reference-diff
+    name: Compare each frame with an empty-shelf picture
+    idea: Difference every frame against a reference picture and flag the regions that changed.
+    keyInsight: A real baseline that needs no training. It gives no classes, so it is the fallback and the bar every learned model must beat.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: two-stage-all
+    name: A large detector on every frame
+    idea: Run a two-stage detector in the store or the cloud on every sampled frame and label frames at random.
+    keyInsight: Accurate on small objects, but it keeps a store device busy for most of its time with no room for bursts, and random labels leave rare classes thin.
+    commonMistakes:
+      - Never working out how busy the device would be
+  - id: single-stage-edge
+    name: A single-stage detector in the store, with picked frames to label
+    idea: 'A pretrained backbone fine-tuned on our labels runs in the store. Per-class overlap merging and cut-offs set from the false-alert budget clean the boxes. Devices upload uncertain frames plus a random slice, and a picker spends the label budget with a random share whose chances are logged. Whole stores are held out for testing, and launches are tested by store.'
+    keyInsight: Sampling and the device time forced the place, the label cost forced the picker, and the alert budget forced the cut-offs.
+    strong: true
+    commonMistakes:
+      - Picking labels by model doubt only
+      - Using one cut-off for every class
+wrongApproaches:
+  - id: tap-label
+    idea: Train on staff taps, since they are free and already collected.
+    whyWrong: A tap exists only where an alert was raised, so objects nobody alerted on never get a label, and taps are hurried and noisy.
+    counterexample: A person the app never alerted on is in the frame and gets no tap, so the model never learns about them.
+    probe: A staff member taps wrong alert on a box. What does that tell the model about the person standing next to it?
+    figures: [labelcase]
+  - id: random-frame-split
+    idea: Split frames at random into training and test and report one average.
+    whyWrong: Frames from one store land on both sides, so the score measures memory of a store, and one average hides the rare classes.
+    counterexample: A model that has never seen a dim, angled store scores well because it saw a hundred frames of each store it will be tested on.
+    probe: A store opens next week. Which of your test numbers says how the model will do there?
+    figures: [shift]
+  - id: one-cutoff
+    idea: Keep every box above one confidence line for all classes.
+    whyWrong: Classes differ in how sure the model is, so one line floods alerts for confident classes and drops the rare ones.
+    counterexample: A common class sits well above the line while a rare class sits below it, so it is never reported.
+    probe: The app can bear only a few false alerts a day in a store. How does one line meet that for every class?
+    figures: [boxes]
+  - id: doubt-only
+    idea: Send only the frames the model is least sure about to be labeled.
+    whyWrong: It never shows the frames where the model is confidently wrong, and it makes a test set that agrees with the old model.
+    counterexample: A bicycle is called a person with high confidence in every store. It is never picked, so it is never corrected.
+    probe: How would you find a mistake the model is sure about?
+    figures: [funnel]
+  - id: full-rate
+    idea: Run the model on every frame of the video from each camera.
+    whyWrong: A store would need dozens of devices to keep up, and it would upload or process far more than any label budget can use.
+    counterexample: At the full video rate one camera alone makes thirty frames a second, and the device takes a good fraction of a second on each.
+    probe: How many frames a second does one store make at full video rate, and how many can one device take?
+    figures: [funnel]
+hints:
+  - level: 1
+    text: Before the model, what exactly counts as a correct box?
+    when: They name a detector without saying what a positive is.
+  - level: 2
+    text: How many frames a second does one store make, and how many can a small device handle?
+    when: They run on every frame, or never work out the load.
+  - level: 3
+    text: You cannot label everything. Which frames would you choose, and how would you know your choice is not skewing the result?
+    when: They label at random or by model doubt only.
+  - level: 4
+    text: When you test, which stores are the frames from?
+    when: They split frames at random.
+  - level: 5
+    text: The app can bear only so many false alerts in a store. Where does that enter the design?
+    when: They never mention cut-offs or the alert budget.
+deepDives:
+  - question: Which frames do you label, and what is wrong with the labels you get?
+    goodAnswer: Rejects staff taps as the label because they exist only where alerts fired. Compares labeling all frames, random frames, uncertain frames only, and uncertain frames plus a random slice with logged chances, and picks the last, with a quota for each class. Names selection bias from the picker, annotator noise measured by double labeling, and delay. Uses active learning for the picker, keeps the random slice for honest measurement and weights, and buys the test set as a random draw from held-out stores. For the push, the test's rare boxes follow the class's share of objects in those stores, not the picker, whose class quota lands in training. It buys more rare test frames on purpose and reports the metric with its interval.
+    push: The picker has run for a month and the rarest class still has few boxes in the next test. Where did they go, and what do you change?
+    figures: [labelcase, example, funnel]
+  - question: Which detector do you run, and where?
+    goodAnswer: Starts with the reference-picture baseline and a generic pretrained detector, then works out the load. A frame takes {{edge_ms}} on the device, which keeps it busy {{store_load_pct}} of the time, while a two-stage model would take far more with no room for bursts. Compares the cost for each camera in the cloud with the store device, and the uplink the cloud needs. Picks a single-stage detector, fine-tuned, in the store, and says what a weaker device model, failures and slow updates will cost.
+    push: The product team wants a second-stage model for small items. What does that do to the store device on the busiest afternoon?
+    figures: [funnel, place, model, deadline]
+  - question: How do raw boxes become a list the app can trust?
+    goodAnswer: Merges boxes by overlap within a class using non-maximum suppression, then sets a cut-off for each class from the false-alert budget. Sees that the budget would allow only {{false_boxes_per_k}} if every false box were an alert, far stricter than any detector, so it is spent by the alerting classes after the app's own rules and checked in shadow. Prices a false alert as a wasted trip and a miss as a gap, and says the product sets the budget. Maps scores to observed precision on the random slice, with logged chances as weights, and shows that crowded identical items can fuse. For the push, one store only points at that store and not the class, so it looks at that store's camera, its context and reference versions, any new light, and its confidence histogram against similar stores. The trolley cut-off is shared by every store, so raising it to quiet one store would cost recall everywhere.
+    push: Since Monday one store raises far more trolley alerts than usual, and every other store is normal. Walk me through what you look at.
+    figures: [boxes, serve]
+  - question: How do you test on stores the model has not seen?
+    goodAnswer: Holds whole stores out of training, reports each class and each slice of light, layout and camera type with intervals for rare classes, and plans an onboarding period for a new store with shadow and extra picks. Names domain shift as the main reason offline numbers mislead, and tests launches by store for two weeks with the share of confirmed alerts as the main metric and guardrails on alerts, latency and upload. For the push, it checks whether any held-out store or slice looks like the new region. If none does, the offline numbers say nothing there, so those stores start in shadow with the reference comparison as fallback and a raised share of picks, and the model is trusted there only once their own labels and slice metrics arrive.
+    push: The experiment ends with the candidate ahead, and every store in it has been open for a long time. Soon the chain opens stores in a region with glass-door freezer aisles. What do you check before they get this model?
+    figures: [shift, experiment]
+followUps:
+  - question: The chain adds a new class. What changes?
+    goodAnswer: A full experiment, not a routine refresh. Label a first batch from the picker with a quota for the class, add its own cut-off and test slice, and check the old classes did not get worse.
+  - question: A software update leaves some devices in a crash loop. What do you do?
+    goodAnswer: The staged rollout and its stop rules should have caught it on a few devices. Pause the ramp, roll back to the last model, and the device falls back to the reference comparison until fixed.
+  - question: A camera is knocked and now points at the ceiling. How do you see it?
+    goodAnswer: Boxes per frame for that camera drop and its confidence histogram shifts. Flag the camera, drop its frames from picking until its context is refreshed.
+  - question: The price of a cloud GPU falls by half. Does the decision change?
+    goodAnswer: Recompute the cost for each camera. The cloud also needs a sustained uplink in every store and cannot use a weaker link, so cost alone may not flip it. Show the sum before deciding.
+  - question: What breaks first as the chain grows?
+    goodAnswer: Fleet updates and the labeling pipeline, before the model. Roll out in stages, and watch picker backlog and vendor turnaround.
+rubric:
+  - dimension: framing
+    strong: Turns shelf monitoring into labeled boxes with a confidence for each frame, defines a positive by class and overlap, and says why a staff tap is a poor label. Asks about classes, rate, deadline and where it may run.
+    weak: Names a detector first. Reports accuracy without saying what counts as a correct box.
+  - dimension: dataAndFeatures
+    strong: Logs the exact encoded frame and raw boxes under a frame id, uses the same preparation in training and serving with a daily skew check, and says labels start from a blank frame. Names delay, annotator noise and selection from the picker, and plans a random slice with logged chances.
+    weak: Lists generic image features, rebuilds inputs differently for training, or never says where labels come from.
+  - dimension: modelChoice
+    strong: Works out frames a second and device time, shows full video rate cannot work, and costs the store against the cloud for each camera. Starts from a no-training baseline, picks a single-stage detector against two-stage and set-predicting for reasons tied to time and data, and sets per-class cut-offs from the false-alert budget.
+    weak: A detector named from memory with no sum, one cut-off for all classes, or the whole video run through the model.
+  - dimension: evaluation
+    strong: Reports average precision for each class and store slice with intervals for rare classes, holds out whole stores, and knows why the logs only show what the old model chose. Gates a refresh with offline checks, shadow and a staged ramp, and a new design with a store-level experiment, guardrails and stop rules.
+    weak: One average on a random split of frames, no slices, or a launch straight after an offline gain.
+  - dimension: servingAndMonitoring
+    strong: Meets the deadline on the device, plans for failed devices and slow fleet updates with a fallback, and watches boxes per frame and confidence for each store. Says how often to retrain, what the picker's loop does, and how the random slice counters it.
+    weak: Treats the model as finished once trained, with no plan for new stores, light changes or a crashing device.
+  - dimension: communication
+    strong: Leads from the goal to the label, the sums, the model and the tests, and checks assumptions as each decision depends on one.
+    weak: Long silences or a long monologue. The board and the talk drift apart.
+neverReveal:
+  - active learning
+  - non-maximum suppression
+  - intersection over union
+  - domain shift
+  - mean average precision
+safeWords:
+  - {for: active learning, say: choosing which frames to send for labels}
+  - {for: non-maximum suppression, say: dropping copies of the same box}
+  - {for: intersection over union, say: how much two boxes overlap}
+  - {for: domain shift, say: a place that looks different from the training places}
+  - {for: mean average precision, say: a score of how well boxes are found and placed}
+interviewerNotes: >-
+  Most candidates jump to a detector. Let them, then see whether they come back to what a correct box is and where the labels come from. Spend about six minutes on framing, nine on data and labels, ten on the model and where it runs, and eleven on the deep dive. The strongest signals are the sum that forces sampling and the place, the picker with a random slice, per-class cut-offs from the alert budget, and holding whole stores out. Push on whichever they skip. Don't drill on architecture past a reason tied to time and data. Keep the last six minutes for evaluation and monitoring, because weak answers stop at training.
+teaching:
+  intuition: >-
+    Start from the shop's goal and work backwards: fewer missed gaps and fewer wasted trips, so a correct box is the right class in the right place, not a tap. Then work out how many frames a store makes and how many one small device can take. That sum forces sampling and puts the model in the store. Labels cost money, so which frames are drawn is the design: model doubt finds hard cases and a random slice keeps the measurement honest. The app can bear only so many false alerts, so each class gets its own line. Finally, remember that the test is stores the model has not seen.
+  prerequisites:
+    - What a bounding box, a class and a confidence are
+    - What precision and recall mean
+    - What a train and test split is
+    - What overfitting is
+  analogies:
+    - A shop manager who walks the aisles. Sampling is walking a few times an hour, and a cut-off is how sure to be before sending a clerk.
+    - A teacher who only marks the questions a pupil got wrong never learns about what the pupil gets right by luck. A random slice is a few questions marked at random.
+  lesson:
+    - ask: A camera takes one shelf frame. Walk it through every part to the shelf app. What does each part do with it, and what should the app get back?
+      goal: Follows the frame from the camera to the store device, the detector, the box filter and the API, which saves it in the result store for the app to read, and says the app gets labeled boxes with a confidence for each frame. Asks about classes, rate, deadline and where the model may run.
+      figures: [diagram:start]
+    - ask: Here is a frame with four things in it. What would a staff tap record, and what would a drawn box record?
+      goal: Says a tap exists only where an alert was raised, picks drawn boxes with a class and a position as the label, and defines a positive by class and overlap, so the detector is judged on the right thing in the right place.
+      figures: [diagram:start, labelcase]
+    - ask: How many frames a second does a store make if the device uses every frame, and what can one device take?
+      goal: Works out frames a second from the sampling, shows full video rate needs dozens of devices because one frame takes a good fraction of a second, and says sampling is the first cut.
+      figures: [diagram:start, funnel:video]
+    - ask: What does the store device keep for each frame, and how do those frames become examples a model can learn from?
+      goal: Logs the exact encoded image, the raw boxes and the context versions it read under a frame id, and trains on that same image and those versions, so training sees exactly what serving saw, with a daily cloud check that the two still match.
+      figures: [diagram:logs, pipeline, load]
+    - ask: Labeling is the bottleneck. How would you spend a fixed number of frames a month, and what does one labeled frame hold?
+      goal: Mixes model doubt with a random slice whose chances are logged and used as weights, because doubt alone never finds a confident mistake and can't give an honest test. Names selection bias, annotator noise and delay, and says boxes are drawn from a blank frame.
+      figures: [diagram:labels, funnel, example]
+    - ask: What is the simplest thing that works with no training, and what do you replace it with and where does it run?
+      goal: Names the reference-picture baseline, picks a single-stage detector in the store from the device time, the deadline and the cost for each camera, and says what it gives up.
+      figures: [diagram:start, model, deadline, place]
+    - ask: A store device dies and the app goes blind for that store. What happens?
+      goal: Shows the last boxes with their age rather than as new, sends a spare, and lets the cloud copy cover that one store while its link holds.
+      figures: [diagram:start, device-down]
+    - ask: The detector returns many overlapping boxes. How do they become one list the app can trust?
+      goal: Merges overlapping boxes within a class and sets each class's cut-off from the false-alert budget, checked in shadow, because one line floods alerts from confident classes and drops the rare ones.
+      figures: [diagram:start, boxes]
+    - ask: Walk one frame through every part again, then one round of learning, from an unsure frame to a new model on the devices.
+      goal: Walks both flows and says the two halves meet at the store device, which sends up frames and receives models, and that a model reaches stores in stages.
+      figures: [diagram:learn, serve, learn]
+    - ask: A store opens with different light and packaging. How do you test for that before it opens?
+      goal: Holds whole stores out of training, reports each class and store slice, and plans an onboarding period with shadow and more picks, because only unseen stores say how the model does somewhere new.
+      figures: [diagram:labels, shift:stores]
+    - ask: Your new model wins offline. What happens before every store gets it, and what if it makes devices crash?
+      goal: Runs an experiment split by store with a main metric, guardrails and stop rules, after offline gates, shadow and a staged ramp. A crash stops the ramp, the devices fall back to the reference comparison and the last model returns.
+      figures: [diagram:learn, experiment, bad-release]
+    - ask: Months later, what quietly goes wrong, and how would you see it?
+      goal: Names light and layout changes, a moved camera and the picker's narrowing loop, and watches boxes per frame and confidence for each store and camera; a moved camera is flagged, skipped by the picker and refreshed.
+      figures: [diagram:labels, shift:watch, camera-moved]
+  practiceVariants:
+    - change: The cameras must also read shelf labels.
+      teaches: A second task with its own labels and its own cut-offs.
+    - change: Frames come from a moving robot, not fixed cameras.
+      teaches: Camera context changes every frame, and shift is within one store.
+    - change: The model must run on the camera itself.
+      teaches: A smaller time and memory budget, and a bigger gap to the cloud copy.

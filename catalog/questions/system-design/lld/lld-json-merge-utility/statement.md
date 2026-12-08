@@ -1,0 +1,3 @@
+Design a small library that combines two JSON documents into one. A developer passes a base document and an update, and gets back a new merged document while the originals stay untouched. Callers can choose whether incoming values overwrite existing ones or get appended to them, and they can plug in their own rule for any path.
+
+The library is used inside many services, so it must be predictable and safe to call from concurrent code. Walk me through the public interface, how nested objects and arrays are walked and merged, how the overwrite and append behaviors are kept separate and easy to extend, and how you would test edge cases such as nulls, type mismatches and very deep structures.

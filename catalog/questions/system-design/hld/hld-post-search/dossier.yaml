@@ -1,0 +1,222 @@
+schema: 1
+scale:
+  - About {{posts_per_day}} are written, which is {{write_qps}} on average and {{burst_qps}} in a large burst.
+  - About {{searches_per_day}} are made, which is {{search_qps}} on average and {{peak_search_qps}} at peak.
+  - Posts are kept {{retention_years}}, so about {{total_posts}} in all, and an index of {{index_bytes}}.
+  - The last few days, {{hot_index_bytes}}, are in memory on {{hot_shards}}, each with {{hot_replicas}} to carry the reads.
+  - Older posts take {{cold_shards}}, and {{cold_nodes}} serve them.
+  - If a shard misses the deadline in {{slow_shard_pct}} of answers, a search that waits for all of them meets a slow one in {{slow_query_pct}} of cases.
+  - An extreme burst of {{stress_qps}} leaves {{backlog_posts}} waiting and the newest post {{lag_end_s}} late.
+  - The fast list of changed posts is {{deny_list_bytes}}.
+clarifications:
+  - question: How many posts, how long are they kept, and how many searches?
+    answer: About {{posts_per_day}} are written, they stay searchable for {{retention_years}}, and there are about {{searches_per_day}}. Traffic at the busiest hour is {{peak_factor}} times the average.
+  - question: What do people search for?
+    answer: Words and hashtags in posts, and other people. A hashtag is just another term. Finding people is a separate, much smaller index, so leave it out of the deep dives.
+  - question: How fresh must results be?
+    answer: A post should be found within a few seconds. Under heavy load a late post is better than a lost one, but the system should say how late it is.
+  - question: What does privacy mean here?
+    answer: Some posts are public and some are only for followers. People block and mute others. A deleted post, or one made private, must disappear within a minute.
+  - question: Is every viewer shown the same order?
+    answer: No. Match, recency and engagement count, and so does whether the viewer follows the author, and the viewer's language.
+  - question: Do traffic bursts happen?
+    answer: Yes. A world event can bring ten times the usual posts for several minutes.
+  - question: How should the index be divided over machines?
+    answer: That is yours to decide. Say what each choice does to the writes for one new post.
+    figures: [split:case]
+  - question: How many shards may a search touch, and what if one is slow?
+    answer: As many as your design needs. Think about what one slow machine does to the people searching.
+  - question: How many results must a page hold, and what if some are hidden from this viewer?
+    answer: A page is a fixed size, and it should be full when enough posts match.
+    figures: [margin:case]
+  - question: What is left out?
+    answer: Typeahead, spelling correction, images and video, ad ranking, analytics, trending topics, and search over private messages.
+approaches:
+  - id: one-database
+    name: One database with a text search
+    idea: Store posts in one database and search them with its text feature.
+    keyInsight: It works for a small site. The numbers show an index too large for one machine and writes that never stop, so the index must be split and fed apart from posting.
+    commonMistakes:
+      - Putting everything in one database and never sizing the fan-out
+  - id: split-by-term
+    name: Split the index by term
+    idea: Give each word to a shard so a search asks few shards.
+    keyInsight: Reads are cheap, but each post becomes many writes and one trending word overloads one shard.
+    commonMistakes:
+      - Splitting by term, so one post becomes dozens of writes
+  - id: tiers-log-visibility
+    name: Age tiers, a log in front, and a fast list for changes
+    idea: Recent posts are in memory, split by a hash of the post id. Older posts are on disk. New posts go through a durable log. A search asks every hot shard with a deadline, merges, reranks for the viewer and checks a small list of changed posts before the page is cut.
+    keyInsight: Each choice answers one number. Writes spread by the hash, a burst waits on the log instead of failing, a slow shard cannot hold a search past its deadline, and a delete takes effect without touching the index.
+    strong: true
+    commonMistakes:
+      - Waiting for every shard with no deadline
+      - Filtering privacy only when the post is indexed
+wrongApproaches:
+  - id: by-time-only
+    idea: Put each hour of posts in its own shard.
+    whyWrong: Every new post lands on the newest shard, so the whole write rate and most reads hit one place and more machines do not spread it.
+    counterexample: A world event makes the current hour ten times busier than usual.
+    probe: Where do all the writes go at this moment, and what does adding machines change?
+    figures: [split]
+  - id: by-term
+    idea: Give each word to its own shard.
+    whyWrong: One post holds about twenty terms, so it becomes twenty writes to twenty shards, and a trending word sends its reads and writes to one shard.
+    counterexample: A hashtag becomes the most common word for ten minutes.
+    probe: How many writes does one new post cause, and which shard takes the most load when one tag trends?
+    figures: [split]
+  - id: index-in-request
+    idea: Add the post to the index before telling the author it was accepted.
+    whyWrong: Posting then depends on every shard. A burst that slows the index slows or fails posting.
+    counterexample: Posts arrive at several times the usual rate and the index cannot keep up.
+    probe: The index falls behind during a burst. What does an author see?
+    figures: [burst]
+  - id: wait-for-all
+    idea: Send the search to every shard and wait until all have answered.
+    whyWrong: A search is as slow as its slowest shard, and with many shards a large share of searches meet one that is slow.
+    counterexample: One in a hundred shard answers is late, and a search asks twenty shards.
+    probe: What share of searches is held up by a late answer, and what should a search do about it?
+    figures: [tail]
+  - id: rewrite-on-delete
+    idea: Remove a deleted post from every list it is in, at once.
+    whyWrong: The index is built to be read. About twenty lists change for each post, across every copy, and it cannot finish within a minute at this volume.
+    counterexample: 'About {{deletes_per_day}} are deleted or made private.'
+    probe: An author deletes a post. What must change, and how long until a searcher stops seeing it?
+    figures: [post-life]
+  - id: drop-in-burst
+    idea: Throw away posts that arrive faster than the index can take.
+    whyWrong: Authors lose posts that they were told were saved, which is worse than a late result.
+    counterexample: Posts arrive faster than the shards can index for ten minutes.
+    probe: Some posts will be waiting. What happens to them, and what do searchers see?
+    figures: [burst]
+hints:
+  - level: 1
+    text: Which two numbers in your estimates say that one machine cannot do this?
+    when: They draw one index on one machine.
+  - level: 2
+    text: If one post must be written to the index, how many places do you want that write to go?
+    when: They split the index by word and do not see the write cost.
+  - level: 3
+    text: If a search asks twenty machines, how often will one of them be slow?
+    when: They fan out and wait for everyone.
+  - level: 4
+    text: What does the author's answer have to wait for, and what does it not?
+    when: They index inside the post request.
+  - level: 5
+    text: A post must disappear in a minute. Which part of your system can change that fast?
+    when: They rewrite the index for every change.
+deepDives:
+  - question: How do you split the index across machines, and how do you give each viewer their own order?
+    goodAnswer: Rejects splitting by word, which makes about twenty writes for each post and overloads the shard of a trending word, and rejects splitting by time alone, which puts every write on the newest shard. Splits by age, with the recent days in memory, and by a hash of the post id inside that tier, so writes spread evenly. Works out that {{hot_shards}} are needed because of the write rate, not the memory, and asks every hot shard for each search, then older shards newest first, stopping when the page is full. Each shard scores cheaply and returns {{top_k}}, the query service merges {{merged_candidates}} and reranks {{rerank_pool}} with the viewer's features, which takes about {{rerank_cores}}. Sizes the cost of asking everyone. {{slow_query_pct}} of searches meet a slow shard, so each shard gets a deadline, the page is marked partial when one is missing, and a slow replica is backed up by a second request, capped so it does not add load when the cause is overload. Under the push, says the tag's list is long on every shard, so each shard walks it newest first and stops after a fixed number of matches, which keeps a trending tag within the deadline.
+    push: A world event makes one hashtag far more common for a while. What does each hot shard have to read to answer a search for it, and what happens to its deadline?
+    figures: [split, tiers-load, tail, rank]
+  - question: How do new posts become searchable in seconds, and what happens when many more arrive than the index can take?
+    goodAnswer: Rejects indexing in the post request, since a burst would slow posting, and rejects batching every minute, since results would be a minute old. Appends each post to a durable log and answers the author, then indexers add it to a memory segment that the shard makes searchable every second. Sizes it. A large burst of {{burst_qps}} fits within {{write_capacity}}, and an extreme one of {{stress_qps}} does not, so {{backlog_posts}} wait and the newest post is {{lag_end_s}} late at the end, with {{queue_backlog_bytes}} held in the log. Nothing is dropped, lag is reported, and known events are pre-scaled. Names the limits. Log retention must exceed any lag, a post that cannot be indexed is skipped into a dead-letter store so it does not block its partition, adding a post twice is harmless because the post id is the key, and a delete that arrives before its add is remembered so the add is skipped. A crash between the store write and the log append is covered by writing a row to send in the same transaction as the post, which a relay appends to the log, for deletes as well. Under the push, says each copy of a shard records the last log position it applied, so the restarted copy loads its snapshot, takes everything after that position, and joins search traffic only once it has caught up, while the other copies answer.
+    push: One copy of a hot shard crashes halfway through the extreme burst and comes back from a snapshot taken some minutes earlier. When can it answer searches again, and what do searchers see meanwhile?
+    figures: [ingest, burst-rates, burst]
+  - question: A post is deleted or made private. How does it disappear from results, and how do you keep a viewer from seeing a post they may not?
+    goodAnswer: Rejects rewriting the index for every change and rejects reading the post store for every candidate. Keeps a small in-memory list of changed posts, {{deny_list_bytes}} for {{deny_days}}, updated within seconds from an event queue, and checks the top {{check_candidates}} from the ranked list against it before the page is cut. Protected authors are checked against the follow graph, once for each author in the batch. Over-fetching leaves a margin of {{visible_margin}} even if every protected post were hidden, and a viewer who follows few authors may still get a short page, so the service goes back for more. The index is cleaned later, at the next merge or in a purge of older shards. Limits. The list lags, and a deleted post stays visible for that lag. An entry must live until the post is really gone, which may be longer than {{deny_days}} for older posts. After a restart a copy reloads a snapshot and replays missed changes before it takes traffic. If the follow graph is slow, protected posts are left out rather than shown unchecked. Under the push, says the same batch call drops posts from authors who blocked the viewer, or whom the viewer blocked or muted, read from the graph at search time so the block counts at once, and the over-fetch or a trip back to the shards fills the page.
+    push: The author of a viewer's top result blocked that viewer one second ago. Walk me through what stops the post appearing on their next search, and how their page is still filled.
+    figures: [post-life, margin, schema:changes]
+followUps:
+  - question: What breaks first as load grows?
+    goodAnswer: Indexing in an extreme burst, tail latency as the hot tier grows, reranking at peak, the service that holds changes, and the older tier. For each, says how it would be seen and what would be done.
+  - question: How would you serve several regions?
+    goodAnswer: Each region keeps its own copy of the hot tier, fed from the same log, and searches are answered locally. Deletes must reach every region, so the changes queue is replicated, and each region checks lag.
+  - question: How would you add finding people?
+    goodAnswer: A separate and much smaller index of accounts, with its own shards, queried alongside posts and ranked by the viewer's follows. It is kept out of the post index so it is not slowed by post volume.
+  - question: Can you cache popular searches?
+    goodAnswer: Yes, for a few seconds, keyed by the words and by whatever in the viewer changes the page. The privacy check still runs on every page, since a cached page may hold a post that has just changed.
+  - question: How do you test that a deleted post really is hidden?
+    goodAnswer: Delete a canary post, search for it from many viewers, and alarm if any search shows it after the target time. Measure the lag of the changes path and the age of the oldest purge not yet done.
+rubric:
+  - dimension: requirements
+    strong: Asks about volume, how long posts are kept, how fresh results must be, what privacy means and how a burst behaves before drawing. States what is left out.
+    weak: Starts with boxes, or treats search as a text box over one table.
+  - dimension: estimation
+    strong: Works out writes, searches, index size and the memory tier aloud, and uses them to decide the number of shards and copies. Sees that fan-out makes a slow shard touch many searches.
+    weak: Works out only totals, or never uses the numbers again.
+  - dimension: architecture
+    strong: Age tiers with a hash of the post id inside the hot tier, a durable log in front of indexers, a query service that merges and reranks, and a separate path for deletes. Walks a search, a post and a delete through every part.
+    weak: One index on one service, or boxes named with no reason for any of them.
+  - dimension: deepDive
+    strong: Compares at least two ways to split the index and says why one fails at the burst. Sets deadlines and partial results. Says how a burst delays freshness and loses nothing, and how a delete takes effect without a rewrite. Names the limits of each fix.
+    weak: Says shard it or add a queue without saying what is split, what waits, or what happens when a part is slow or down.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a wide fan-out, lag in a burst, or a window while hiding catches up. Names what breaks first and what to watch.
+    weak: Presents choices as simply right and cannot say what would break first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences or a long monologue, and a board that drifts from what is said.
+neverReveal:
+  - scatter-gather
+  - two-stage ranking
+  - deny list
+  - tombstone
+  - hedged requests
+  - document partitioning
+  - segment refresh
+  - posting list
+safeWords:
+  - {for: scatter-gather, say: sending one search to many machines and combining the answers}
+  - {for: two-stage ranking, say: a cheap first score and a richer one on the few that remain}
+  - {for: deny list, say: a small set of posts that changed}
+  - {for: tombstone, say: a mark that says a post is gone}
+  - {for: hedged requests, say: asking a second copy when the first is slow}
+  - {for: document partitioning, say: choosing the shard from the post and not from the word}
+  - {for: segment refresh, say: making new posts searchable each second}
+  - {for: posting list, say: the list of posts that hold a word}
+interviewerNotes: >-
+  Many candidates draw a database with a search box and stop. The round is about three moments. The split of the index: ask what one new post costs to write, and what one trending word does. The wait for slow machines: ask how many machines a search asks and how often one is slow. The burst: ask what the author sees and what happens to the posts the index cannot take yet. Leave time for deletes, since many forget that an index is built to be read. Do not let the round turn into designing typeahead or the account index. Numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start with the plainest thing, one service and one index. Then ask how big the index is and how fast posts arrive, and one machine is out. Next, how to split it. Each choice moves load somewhere, and only one spreads writes without making each post many writes. A search now asks many machines, so a slow one matters, and a deadline is the answer. New posts reach the index through a log, so a burst only delays them. Last, a delete cannot wait for a rewrite, so a small list of changes is checked as results come back.
+  prerequisites:
+    - What an index of words to posts is, and why it is built to be read
+    - What a shard and a copy of a shard are
+    - What a queue gives you when work can wait
+    - Why the slowest of many answers sets the pace
+  analogies:
+    - A library with many reading rooms. A question goes to every room, each returns its best few books, and the librarian picks the final shelf. A room that is slow is left out.
+    - A recall notice. You do not rewrite every catalogue when a book is withdrawn. You pin a notice at the desk, and the catalogue is corrected at the next printing.
+  lesson:
+    - ask: Someone searches for "eclipse". What does each part do with the search, and what comes back?
+      goal: Follows the search from the searcher through the gateway, which checks who is asking, to the query service, which asks the index and returns one ranked page, and names what else the service must do, find new posts in seconds, rank for this viewer and hide deleted or private posts.
+      figures: [diagram:start]
+    - ask: What does each shard keep so that a search can find a post and rank it?
+      goal: Says each shard keeps, for every word or hashtag, the ids of the posts that hold it, newest first so lists merge quickly and a scan can stop early, and a row for each post with author, time, audience and likes, and that the lists carry no privacy.
+      figures: [diagram:data]
+    - ask: How many posts and searches a second does it take, and how big is the index?
+      goal: Works out the post rate, the burst, the search rate and the index size, says one machine cannot hold or serve it, and keeps only the last few days in memory with older posts in a tier of their own on disk.
+      figures: [diagram:tiers, load:rates]
+    - ask: You split the recent tier. Which posts go where, and what does one new post cost to write?
+      goal: Compares splitting by word and by time, splits the recent tier by a hash of the post id so each post is one write and writes spread evenly, sizes the shards by the write rate rather than memory, and says a day leaves memory only once the older shards serve it, so no post is ever in neither tier.
+      figures: [diagram:tiers, split, tiers-load, day-move]
+    - ask: A search now asks every recent shard. How does it become one page for this viewer, and what if one shard is slow?
+      goal: Works out how often a slow shard meets a search, sets a deadline and marks the page partial, has each shard score cheaply and walk a long list newest first, and ranks richly only the merged few with the viewer's features.
+      figures: [diagram:start, tail, rank, schema:terms, schema:docs]
+    - ask: How do new posts reach the index, and why is the author not kept waiting?
+      goal: Saves the post with a row to send in one transaction, appends it to a durable log and answers the author, with indexers reading the log, the post id making a repeat harmless, and a post that cannot be indexed set aside so it does not block the rest.
+      figures: [diagram:ingest, ingest]
+    - ask: A world event sends far more posts than the index can take, and a copy of a hot shard restarts in the middle. What happens?
+      goal: Works out the backlog and the lag at the end of the burst, says nothing is dropped, says what is reported and what is pre-scaled, and has the restarted copy take everything after the last log position it recorded and answer searches only once it has caught up, while the other copies answer.
+      figures: [diagram:ingest, burst-rates, burst, copy-restart]
+    - ask: A post is deleted, and the rules say it must vanish in a minute. How?
+      goal: Hides it by a small set of changed posts checked on the top results after ranking, removes it from the index later, keeps each entry until the post is really gone, and over-fetches so the page stays full.
+      figures: [diagram:privacy, post-life, margin, schema:changes]
+    - ask: The visibility service restarts a second after a delete, or cannot be reached at all. What does a searcher see?
+      goal: Has a restarted copy rebuild from a snapshot and replay the changes it missed before it takes traffic, while other copies answer, and returns an error rather than ever cutting a page unchecked.
+      figures: [diagram:privacy, checker-down]
+    - ask: Walk one search, one new post and one delete through every part.
+      goal: Walks all three paths hop by hop, including the part that only runs when the page is not full.
+      figures: [diagram:start, search, posting, deleting]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names lag on the log, partial pages, reranking at peak and the lag of the changes path, with a signal for each.
+      figures: [diagram:ingest]
+  practiceVariants:
+    - change: Search also covers photos, by their captions.
+      teaches: The same tiers and log carry another kind of item, and the privacy path must still hide it the moment it changes.
+    - change: Results must be shown to the viewer in exact time order.
+      teaches: Ranking by viewer is dropped, so a merge by time replaces the rerank, and the cost of a deep page becomes the problem.
+    - change: Serve three regions, each with its own hot tier.
+      teaches: How the same log feeds several tiers, and how a delete must reach every region before it counts as done.

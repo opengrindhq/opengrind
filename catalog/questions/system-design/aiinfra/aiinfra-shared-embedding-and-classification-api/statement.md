@@ -1,0 +1,3 @@
+Design a service that turns text into embeddings and labels it with classifications, offered as one API to many internal teams. Each team sends requests with its own traffic pattern, and some want quick answers while others send large nightly batches.
+
+The platform team owns the models, the hardware, and the cost. Callers care about predictable latency, fair sharing so one heavy team cannot starve the rest, and results that stay stable when a model is upgraded. Walk me through the request path, how you batch and schedule work across callers, how you isolate and meter usage per team, and how you roll out a new model version without breaking callers.

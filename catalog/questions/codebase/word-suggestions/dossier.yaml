@@ -1,0 +1,141 @@
+schema: 1
+
+orientation: >-
+  Start with the project. The files that matter are: {{file:suggester}}, where the Suggester class the tests call
+  lives and where add, count and suggest each pass their text on, {{file:words}}, which decides which text is a word and puts it in
+  lower case, {{file:tree}}, the prefix tree the suggestions come from, {{file:ranking}}, which orders the matching words and cuts the
+  list to k, and {{file:wordfile}}, {{file:searchlog}} and {{file:report}}, which serve the nightly word file and the support console and which
+  the tests never reach. Then open the tests view with the examples of the first phase, and press Run once, so the person
+  sees which tests fail and how a failure reads. Don't read the code aloud, and don't say what is wrong.
+
+minutes:
+  inherited-project: {intro: 5, fix: 10, build: 30, scale: 10, wrap-up: 5}
+  on-your-own: {intro: 5, fix: 10, build: 25, scale: 15, wrap-up: 5}
+
+probes:
+  fix:
+    - ask: Before you touch anything, which of the failing tests did you read first, and what does it show?
+      listen: Reads a failure as what came back against what was expected, and takes the four one at a time because they live in four different files. Says what each test shows before guessing at a cause.
+    - ask: Someone types a whole word that is also the start of longer ones. Where should it come in the suggestions, and which cases would you try?
+      after: B1
+      listen: A word starts with itself and takes its place by count like any other word. Tries the typed word with the fewest searches and with the most, and a k that cuts the list short. Putting it first or last passes some cases and fails the others.
+    - ask: Snow is searched 7 times and then 2 more times. What does count say, what made it say that, and what about a total past a million?
+      after: B2
+      listen: 9. A search adds to the total, while the nightly load stores each count as the file gives it. A new word starts with its first count. The limit of a million is for one add, not for the total, so a fix that caps the total fails.
+    - ask: Ball, band and bat all have the same count. In what order do they come, and what if k cuts the group in half?
+      after: B3
+      listen: Most searched first, and between equal counts alphabetical, character by character, with a word before the longer words that start with it. The key has both parts, count high to low and then the word low to high. Sorting on the count alone leaves ties in whatever order the walk found them.
+    - ask: A capital letter is typed in the box, and another comes in a word being counted. What does each do?
+      after: B4
+      listen: Letters match in either case in words and in what is typed, and count too. Fixing only add leaves the box and the count wrong. Dropping the checks altogether lets in text with an accent or a symbol, which must still be turned away.
+    - ask: What else in the checks, the walk or the order could be wrong that nobody has reported, and how would you look?
+      listen: Tries the edges next to each example, such as a one-letter word, a word with a space or a hyphen in it, an empty prefix and a count at the limit, rather than trusting that unreported means fine.
+  build:
+    - ask: Say what removing a word means in this service, before you write any code.
+      listen: The word stops being a word and its count goes, and nothing else moves, because longer words may run through the same nodes. Cutting the word out of the tree is the tempting shortcut and costs the words below it.
+    - ask: A word is removed and added again later. Where did its old count go, and what does count say after the add?
+      listen: The old count is gone, so the word starts again from that add's count. A word that is only hidden keeps its old total and comes back with it.
+    - ask: What does remove do with something that isn't a word, such as the start of a longer one?
+      listen: Nothing at all. A start that isn't a word must not touch the words under it, and text that fails the checks does nothing either. The text is cleaned first the way add does it, so Rain removes rain.
+    - ask: When a word is removed, which other places in your data still mention it?
+      listen: Anything kept ready for suggestions, such as a short list of leaders at each place on the word's path. Each has to be worked out again so that the next best word takes the removed one's place.
+    - ask: Before you run that, walk me through what it does, piece by piece.
+      listen: Can say what each part is for and why it is there, including any part they edited from what the assistant gave them. A person who can't is holding code they don't own.
+  scale:
+    - ask: How many words does one keystroke touch in your code?
+      listen: A few steps per character typed, whatever the number of words under the prefix. Gathering and sorting every matching word, or looking at every word, is what runs out of time.
+    - ask: A search adds 1 to a word. What has to be brought up to date for the next suggestions to be right, and what can be left alone?
+      listen: Only what lies on that word's own path from its place up to the top of the tree. Moves the word to its new position in each short list, and stops as soon as it doesn't make a list, since it can't make any list above that one.
+    - ask: What does a keystroke cost if nearly every word starts with the same few words?
+      listen: The same few steps, because the answer is read from the place the prefix reaches. Anything that filters or searches the run of matching words still costs the size of that run on most keystrokes.
+    - ask: What changes at millions of words?
+      listen: The short list at each place costs memory, so keep lists only where many words lie below and walk the small places. Drop places that no longer lead to any word after removes, and split the tree by first character across machines, since a suggestion never crosses from one first character to another.
+
+watch:
+  - id: all-four-in-one-prompt
+    phase: fix
+    trap: Asks the assistant for all four fixes in one prompt and pastes the whole reply before opening a file, so the person can't say which edit fixed which test.
+    signals: [big-paste, no-reading]
+    probe: Which of those edits fixed which failing test, and which file did you read first?
+  - id: typed-word-put-first
+    phase: fix
+    trap: Puts the typed word at the front of the suggestions whenever it is a word, which fails the example itself, where a longer word has more searches.
+    wrong: [whole-word-put-first]
+    probe: The typed word has the fewest searches of the matches. Where does it come in the suggestions?
+  - id: typed-word-put-last
+    phase: fix
+    trap: Adds the typed word after the other suggestions when there is room, which passes the example and fails when the typed word has the most searches.
+    wrong: [whole-word-put-last]
+    probe: The typed word has the most searches, and k is 1. What does suggest give?
+  - id: keeps-the-larger-count
+    phase: fix
+    trap: Keeps the larger of the old count and the new one, which passes the example because 7 already beats 6, and fails when a second add is smaller than the first.
+    wrong: [count-keeps-the-larger]
+    probe: A word is added with 5 and then with 3. What does count say, and which line says so?
+  - id: ties-left-to-the-walk
+    phase: fix
+    trap: Sorts on the count alone, so equal counts stay in whatever order the walk found them, which looks right on some inputs and fails most of the ties.
+    wrong: [ties-left-to-the-walk]
+    probe: Two groups of equal counts, and k cuts one group in half. Which words come, and what puts them in that order?
+  - id: capitals-only-in-add
+    phase: fix
+    trap: Puts the word in lower case in add only, so a capital typed in the box or in a count asked for still finds nothing.
+    wrong: [capitals-only-when-added]
+    probe: Rain was added. Now a capital R is typed in the box. What does suggest give?
+  - id: remove-takes-longer-words
+    phase: build
+    trap: Removes a word by cutting its place out of the tree, which takes every longer word under it away too.
+    wrong: [remove-drops-longer-words]
+    probe: Rain and rainbow are both there. Remove rain. What does suggest give for rain?
+  - id: remove-keeps-the-count
+    phase: build
+    trap: Hides a removed word but keeps its count, so it comes back with its old total when it is searched again.
+    wrong: [remove-keeps-the-count]
+    probe: A word with count 9 is removed and then added with count 2. What does count say?
+  - id: removed-word-not-filled-in
+    phase: build
+    trap: Keeps a short list of leaders at each place but on remove only takes the word out of the lists, so a place can show fewer words than it has.
+    wrong: [best-words-not-refilled]
+    probe: A prefix has eleven words. Remove its top one. How many suggestions come back, and who is last?
+  - id: pasted-whole-feature
+    phase: build
+    trap: Pastes a whole remove in one piece and runs it only afterwards, so the person can't say what it does to longer words before it runs.
+    signals: [big-paste, paste-not-run]
+    probe: Walk me through what that does to the words that start with the removed word, before you run it.
+  - id: gathers-and-sorts-every-keystroke
+    phase: scale
+    trap: Keeps the four fixes and remove and, on every keystroke, gathers every word under the prefix and sorts them all.
+    wrong: [sort-every-match]
+    probe: A short prefix with thousands of words under it. How many words does one keystroke sort?
+  - id: scans-every-word
+    phase: scale
+    trap: Keeps the words in a plain map and checks every word for the prefix on every keystroke.
+    wrong: [scan-every-word]
+    probe: How many words does one keystroke look at, in a service with tens of thousands?
+  - id: reads-the-whole-run
+    phase: scale
+    trap: Keeps the words in alphabetical order and picks the leaders from the whole run that starts with the prefix, which is fast until thousands of words share the start.
+    wrong: [scan-the-matching-range]
+    probe: Twenty-five thousand phrases begin the same way. How many does a keystroke in that phrase read?
+  - id: filters-the-last-matches
+    phase: scale
+    trap: Remembers the last keystroke's matches and filters them for the next, which helps only a little, because the first keystroke still gathers everything.
+    wrong: [narrow-last-matches]
+    probe: The first keystroke of a new search. What does your code do for it, and what does it cost?
+  - id: remembered-answers-thrown-away
+    phase: scale
+    trap: Remembers each prefix's suggestions and forgets them all whenever a count goes up, which happens after nearly every search.
+    wrong: [cache-cleared-on-change]
+    probe: A search adds to a count every few keystrokes. How much of what you remembered is still there afterwards?
+  - id: half-pasted-reply
+    phase: scale
+    trap: Pastes only some of the files a reply touched. The run fails with an error about a call that no longer fits, and the person asks again instead of reading the error.
+    signals: [pasted-unchanged, failing-runs]
+    probe: That run failed. Read me the error. Which file does it point at, and what did the reply say about the other files?
+
+wrapUp: >-
+  Close by asking what they would do next in the service if they had another hour, and which answer they trust least.
+  Then ask where the assistant saved them time and where it cost them time, with one example of each from their own session.
+  When the format had no assistant, ask where one would have helped.
+
+neverReveal: ["best ten", "ten best", "list in each node"]

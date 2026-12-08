@@ -1,0 +1,296 @@
+<section step="1">
+<p>Downloading a file sounds like the least interesting part of serving a model, and for a small file it is. What makes it hard here is the size and the link. A model version runs to tens of gigabytes, the connections it travels over drop every few minutes, and the machine waiting for it earns nothing until it arrives. A download that starts over after every drop may need dozens of tries. A download that finishes but holds one wrong chunk is worse: a model with a few bad weights doesn't crash, it answers wrongly, and nobody notices for days. And when a new version is published, every machine in a region wants the same bytes in the same minute, from a source that was sized for a fraction of that. A weak answer says "use a download tool with retries". A strong one works out how often a connection drops during one fetch, and shows what is written to disk, in what order, so that a crash at any instant leaves something a restart can trust. It proves a version is complete and unchanged before anything loads it, and it works out the source's load with and without a cache in between.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How big is one model, and how many machines fetch it?</p><p><b>Interviewer:</b> Take a model of {{params}}, kept at sixteen bits, so {{model_bytes}} in {{files}}. Serving machines sit in {{regions}}, with {{machines_per_region}} in each.</p></div>
+<div class="talk"><p><b>You:</b> What is the network like from a serving machine?</p><p><b>Interviewer:</b> A machine may use {{fetch_bw}} for downloads; the rest of its link is for serving. Inside a region the round trip is {{rtt_s}}, and one connection keeps about {{tcp_window}} in flight. Connections drop often: one has even odds of lasting {{drop_half_life_s}}. Between regions the round trip is {{mirror_rtt_s}}.</p></div>
+<div class="talk"><p><b>You:</b> Where do versions come from, and can a version change after it is published?</p><p><b>Interviewer:</b> An origin store in one region holds every version and sends at most {{origin_bw}}, and it admits only {{origin_cap}} at once. A registry lists the versions. A version never changes once published, but people do sometimes repoint a name like "prod-latest" at a new one.</p></div>
+<div class="talk"><p><b>You:</b> Who decides what a machine fetches, and who decides when it takes traffic?</p><p><b>Interviewer:</b> A scheduler. It tells a machine which version to hold and sends it traffic for that model only once the machine says the version is ready.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a version arrive?</p><p><b>Interviewer:</b> No fixed target. A machine waiting for a model costs {{machine_price}} and serves nothing. Tell me what your design gets, alone and when a whole region asks at once.</p></div>
+<div class="talk"><p><b>You:</b> What is on the machine's disk?</p><p><b>Interviewer:</b> {{local_disk}} of its local disk is set aside for model files; the rest holds images and logs. Keep the version that is serving and the one before it, for a quick rollback.</p></div>
+<div class="talk"><p><b>You:</b> Can I add servers inside each region?</p><p><b>Interviewer:</b> Yes, if you say what they are for and what they cost. Each region's link to the others keeps {{fill_bw}} for model traffic.</p></div>
+
+<h3>What we will build</h3>
+<p>An agent that runs on every serving machine and fetches one model version onto it. It must do five things:</p>
+<ul>
+<li>Fetch a version by its id, in pieces, over many connections, and carry on where it stopped after a dropped connection, a crash or a reboot.</li>
+<li>Check every byte against what was published, and the whole version once more from disk, before anything may load it.</li>
+<li>Make the version visible to the model server in one step, so it never sees half of one.</li>
+<li>Share the work with every other machine pulling the same version, so the origin sends it once per region, not once per machine.</li>
+<li>Give up in bounded time, say so to the scheduler, and leave the disk clean.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Exact.</b> A version marked ready is byte for byte the one that was published under that id.</li>
+<li><b>Atomic.</b> The model server sees all of a version or none of it.</li>
+<li><b>Resumable.</b> No failure makes the agent fetch again more than a second or so of work.</li>
+<li><b>Honest.</b> A machine takes no traffic for a version until it is ready, and the scheduler always knows which state it is in.</li>
+</ul>
+<p>We leave out three things that other designs own. Spreading a version across a whole fleet, machines relaying to each other and rolling out in waves belong to the fleet's distribution system. Loading weights into accelerator memory and the cold start that follows belong to the serving platform. Sending a version up to the origin in pieces is the resumable upload problem.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the model, the machines and the network the interviewer gave, plus a few values we chose and say out loud.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>One version is {{model_bytes}}. Cut into chunks of {{chunk_bytes}}, that is {{chunks}}. How fast can one machine pull it? One connection can't go faster than the bytes it keeps in flight divided by the round trip: {{tcp_window}} every {{rtt_s}} is {{stream_bw}}. To fill its {{fetch_bw}}, a machine needs {{streams}} side by side. Alone, with the region's cache to itself, it fetches the version in {{alone_s}}.</p>
+<p>Now the link. A connection has even odds of lasting {{drop_half_life_s}}, and one fetch keeps {{streams}} open for {{alone_s}}. If any drop meant starting the whole version over, a try would succeed only when none of them dropped, and on average it would take {{no_resume_tries}} to get one through, each failed try loading the source for nothing. Restarting only the file that dropped does much better: a file on one connection takes {{file_s}} and needs {{file_tries}}. So some kind of resuming is what makes the fetch finish, and the first deep dive is about which kind also survives a crash, proves the bytes and lets machines share the work.</p>
+<p>A whole region asking at once changes the picture. A region's cache of {{cache_nodes}}, each sending {{cache_node_bw}} and sized to use {{target_util}} of it, sends {{region_cache_bw}}. Shared by {{machines_per_region}}, each gets {{region_share}}, and once the cache holds the version a machine takes {{region_pull_s}}. Checking it from disk before use adds {{full_recheck_s}}. {{fig:fetch-time}} lays both cases along one axis, with the time the region's cache takes to fill from the origin, {{fill_s}}, beside them.</p>
+<figure data-figure="fetch-time"></figure>
+<p>The cache has the whole version after {{fill_s}}, but machines start at different chunks, so until then the first request for nearly every chunk is a miss and the region moves at the fill's pace. A cold region is ready at most {{region_ready_s}} after the first byte, and the fourth deep dive sets its deadline from that. Without a cache, the same region would pull one copy for each of its {{machines_per_region}} over its {{fill_bw}} link, which takes {{no_cache_link_s}}, and the whole fleet would ask the origin for {{no_cache_bytes}} of one version. Through the caches the origin sends {{cache_bytes}}.</p>
+<p>Two smaller sums close the estimates. Hashing a chunk as it arrives costs about half a core, since one core hashes {{hash_bw}} and the machine fetches at most {{fetch_bw}}. And the disk must hold {{disk_needed}} during a fetch: the {{versions_kept}} kept ready plus the new one. Of the {{local_disk}} set aside for models, what is left holds only {{partials_fit}} more, so a few abandoned partial fetches would stop the next one from starting.</p>
+
+<h3>The API</h3>
+<p>Three interfaces matter. The scheduler talks to the agent on each machine:</p>
+<pre><code>PUT /versions/:versionId
+  body:    generation, priority
+  returns: 202, the fetch is started or already running</code></pre>
+<pre><code>GET /versions/:versionId
+  returns: state (fetching, checking, ready, failed),
+           verified chunks, rate, source, expected finish, reason</code></pre>
+<pre><code>DELETE /versions/:versionId
+  body:    generation
+  returns: 204, the fetch is stopped and its files removed
+           (refused for the version serving or the one kept to roll back to)</code></pre>
+<p class="note">The generation goes up each time the scheduler changes its mind about a machine. A PUT or a DELETE carrying a generation lower than the highest seen is ignored. The agent keeps the highest generation in a small file, replaced the same way as the progress record, so a restart can't forget it and accept a late request.</p>
+<p>The agent reads the version's list from the registry, and chunks from a cache:</p>
+<pre><code>GET /versions/:versionId/manifest
+  returns: the signed list: files, sizes, chunk size,
+           every chunk's hash, the hash of all of them</code></pre>
+<pre><code>GET /v/:versionId/files/:file
+  header:  Range: bytes=start-end   (always one whole chunk)
+  returns: 206 with the bytes, or 503 busy with a retry hint</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:records}} shows what is stored and where. The registry holds three tables written once when a version is published: <code>versions</code>, with the model and a signature over everything the list holds; <code>layout</code>, how the version is cut, its chunk size and the hash of all the chunk hashes; and <code>chunks</code>, one row per chunk, {{chunks}} for a version, each with its file, its offset and the hash its bytes must have. On the machine, a small <code>state</code> record beside the staging directory says which chunks are already on disk and checked, and when the fetch started. And <code>status</code> is what the agent answers each time the scheduler asks.</p>
+<figure data-figure="records"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the scheduler. It tells the model server what to load and where to route, and tells the fetch agent on the same machine which version it wants. The agent gets the version's signed list from the model registry, pulls chunks from its region's cache and writes them to the local disk, first into a staging directory and then, once checked, into the ready directory the model server reads. Each region's cache fills from the origin store. A mirror, which is another region's cache, is there for when this region's cache stops making progress.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Fetching one version</h3>
+<p>{{fig:fetch}} is the path a version takes from the scheduler's request to ready. Notice three moments. The agent claims the disk space before it fetches a byte. Each chunk is checked before it is written, and recorded only after it is written. And the version becomes visible to the model server only at the rename, after a full read-back.</p>
+<figure data-figure="fetch"></figure>
+<p>A chunk request always names the version id and one whole chunk's byte range, never an arbitrary range. That makes every request for a chunk the same request, which the cache can merge, and it means a chunk is the unit of everything: fetched, hashed, written, recorded and refetched whole.</p>
+
+<h3>A fetch that stops making progress</h3>
+<p>{{fig:give-up}} is what happens when the region's cache stops answering. Notice that the clock counts verified chunks, not bytes received or connections open: a source that sends slowly, or sends bytes that fail their hash, is making no progress. The agent moves to the mirror, and if no source gets the version checked in time, it tells the scheduler so instead of going quiet.</p>
+<figure data-figure="give-up"></figure>
+
+<h3>When the scheduler stops wanting a version</h3>
+<p>{{fig:delete}} shows the scheduler taking a version back. Notice three things. The agent stops the fetch and deletes its staging directory at once. It refuses to delete the version it is serving, or the one kept to roll back to. And it ignores a late request that carries an older generation, so a delayed message can't bring back a version the scheduler has dropped.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time, and the numbers say why. A fetch on this link sees several drops, so how it carries on decides whether it finishes at all. A wrong weight is silent, so the check before use must be complete. Every machine asking at once is {{no_cache_requests}} against an origin that admits {{origin_cap}}. And a machine that waits for ever is a machine counted as capacity that serves nothing.</p>
+
+<h3>Continuing where it stopped</h3>
+<p>A fetch of {{model_bytes}} on {{streams}} for {{alone_s}} expects a few drops, and the agent itself can be restarted, upgraded or killed by a reboot at any moment. The question is what survives each of those, and how much has to be fetched again.</p>
+
+<h4>Option 1: start over</h4>
+<p>One fetch of the whole version, started again from zero after any failure. It is the simplest code there is. On this link it takes {{no_resume_tries}} on average, because a try succeeds only if none of its connections drops for its whole length, and the chance of that falls by half with every {{drop_half_life_s}} of connection time.</p>
+
+<h4>Option 2: one connection per file, each carrying on from its length</h4>
+<p>Give each of the {{files}} its own connection, write it front to back, and after a drop ask for the bytes from its current length on. A file takes {{file_s}}, so even restarting a file from zero would need only {{file_tries}}, and resuming from its length does better still. The version finishes, and there is no extra state to keep. What it lacks shows up elsewhere. The length of a file is not proof of its contents: after a power cut, some file systems keep a length that ran ahead of the data, and the tail reads as zeros, so a resume from that length skips bytes that were never written. A hash of each file at the end says only that something in a tenth of the version is wrong. A file is not a unit a cache can merge, since every machine is at a different offset in it. And each file is tied to one connection and one source, so a slow file holds up the version with no way to hand its rest to another connection or another source.</p>
+
+<h4>Option 3: fixed chunks by byte range, recorded once checked</h4>
+<p>Cut the version into chunks of {{chunk_bytes}}. Each connection takes the next chunk nobody holds, asks for exactly its byte range, hashes the bytes as they stream in, and on a match writes them at their offset in a file sized in advance. A drop loses only the chunk in flight on that connection, and the chunk goes back to the pool for any connection to take. A small record on disk says which chunks are done.</p>
+<figure id="resume-options"><table class="compare">
+<thead><tr><th>Start over</th><th>A connection per file, from its length</th><th class="picked">Chunks by range, recorded<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No state at all</li></ul></td><td><ul><li>Finishes: a file needs {{file_tries}} even restarted</li><li>No record to keep</li></ul></td><td class="picked"><ul><li>A drop costs one chunk on one connection</li><li>Fills the {{fetch_bw}} with {{streams}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{no_resume_tries}} on average</li><li>Wastes the source's bandwidth on every failed try</li></ul></td><td><ul><li>A length is not proof of the bytes</li><li>Nothing a cache can merge, one source a file</li></ul></td><td class="picked"><ul><li>A record to keep right through crashes</li><li>Files written out of order</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to carry on after a failure</figcaption></figure>
+<p>{{fig:resume-options}} compares them. <b>We choose fixed chunks fetched by range and recorded once checked</b>, because a chunk is a unit that can be checked, recorded, merged at a cache and fetched from any source, and a drop costs one chunk on one connection. The rest of this deep dive is the two choices inside it: how big a chunk is, and how the record survives a crash.</p>
+<p>The chunk size is a trade between three costs. Each request waits one round trip before its first byte, so small chunks waste a larger share of a connection's time. A drop throws away the chunk in flight, so large chunks waste more at each drop. And the chunk is the unit the cache merges and the record tracks, so very small chunks make both larger.</p>
+<figure id="chunk-sizes"><table class="compare">
+<thead><tr><th>{{small_chunk_bytes}}</th><th class="picked">{{chunk_bytes}}<span>chosen</span></th><th>{{big_chunk_bytes}}</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Little lost at a drop</li></ul></td><td class="picked"><ul><li>Waiting for a first byte is {{request_overhead}} of a connection's time</li><li>{{chunks}} to track</li></ul></td><td><ul><li>Waiting is only {{big_overhead}}</li><li>Few chunks to track</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Waiting is {{small_overhead}} of a connection's time</li><li>About ten thousand chunks to track and merge</li></ul></td><td class="picked"><ul><li>Up to {{chunk_bytes}} lost at each drop</li></ul></td><td><ul><li>Up to {{big_chunk_bytes}} lost at each drop</li><li>A drop near the end leaves one connection working alone</li></ul></td></tr>
+</tbody></table><figcaption>Three chunk sizes on one connection</figcaption></figure>
+<p>{{fig:chunk-sizes}} puts the numbers side by side. At {{chunk_bytes}} a chunk takes {{chunk_s}} on one connection, so waiting for its first byte costs {{request_overhead}} of the time, and a drop loses less than a second of one connection's work. Smaller chunks would waste {{small_overhead}} of every connection if each request waited for the chunk before it, but that is easy to fix: a connection sends its next request a round trip before the current chunk ends. So the real case against {{small_chunk_bytes}} is the count, about ten thousand entries to track, merge and request, and the case against {{big_chunk_bytes}} is the loss at each drop. Larger chunks save almost nothing more, and a drop near the end restarts a whole chunk that takes ten seconds on one connection, while the others have finished and sit idle.</p>
+<p>How many connections? Enough to fill the allowance and no more: {{streams}} at {{stream_bw}} each, never above {{max_streams}}. The agent doesn't trust the sum, though, because the cache's share changes. When a whole region pulls, each machine's share is {{region_share}}, and two connections carry it; ten would only split the same share into smaller pieces and hold more half-fetched chunks at each drop. So the agent measures its verified rate. It adds a connection while the rate grows by most of a connection's worth, and closes one when it doesn't.</p>
+<p>Now the record. {{fig:write-order}} is what happens to one chunk. The order is the whole point. A chunk is hashed in memory before it is written, so bad bytes never reach the file. The record is written only after the data it describes has been flushed to disk. And the record itself is never edited in place.</p>
+<figure data-figure="write-order"></figure>
+<p>Once every {{state_every_s}}, the agent flushes the data files, then writes a new record to a temporary file: the version id, the hash of all the chunk hashes, the time the fetch started, one bit per chunk set for every chunk flushed so far, the source and the time, with a checksum of the record itself. It flushes that file, renames it over the old record, and flushes the directory. A rename on one file system replaces the old name in one step, so a crash leaves either the old record or the new one, never half of each. A second's worth of chunks is {{state_lag_chunks}}, so that is the most a record can lag.</p>
+<p>{{fig:crash}} shows the agent dying partway through. On restart it reads the record and checks that the version id and the hash of all the hashes match the signed list it is fetching, so a record from another version can never be applied. Chunks recorded before the last record are trusted without being read. The chunks the last record added are hashed again, which takes {{recheck_s}}. They are the ones a power cut is most likely to have caught on their way to the platters, behind a disk's write cache. Everything written since the last record, and every half-written chunk, is simply fetched again. That is at most {{crash_loss_bytes}}, under two seconds of fetching.</p>
+<figure data-figure="crash"></figure>
+<p>Why trust the older chunks without reading them? Because the second deep dive reads every chunk back from disk before the version is used. The restart check only has to find the likely damage early. A chunk damaged anywhere else is caught at the read-back and costs one chunk's refetch, not the version.</p>
+<figure id="record-options"><table class="compare">
+<thead><tr><th>No record, rehash on restart</th><th>A list appended per chunk</th><th class="picked">A whole record replaced each second<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to keep consistent</li><li>Finds every good chunk on disk</li></ul></td><td><ul><li>Loses only the chunks in flight</li></ul></td><td class="picked"><ul><li>Never half-written</li><li>A restart hashes for only {{recheck_s}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every restart reads the whole version, {{full_recheck_s}} here and longer on a slow disk</li><li>A restart loop never gets past it</li></ul></td><td><ul><li>A torn last entry to detect</li><li>A flush for every chunk</li></ul></td><td class="picked"><ul><li>Up to {{state_lag_chunks}} fetched again</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to remember progress</figcaption></figure>
+<p>{{fig:record-options}} compares the ways to remember progress. <b>We choose a whole record replaced each second</b>, because it can't be torn and costs one small write a second. The list appended per chunk would save at most {{state_lag_chunks}}, about a second of fetching, and in exchange every reader would need to handle a half-written last entry. Rehashing everything is a fine fallback, and the agent uses it when the record itself fails its checksum.</p>
+<div class="talk"><p><b>Interviewer:</b> Why throw away a chunk that dropped at ninety percent? Ask for the rest of it.</p><p><b>You:</b> We could keep the hash state of the bytes received and ask for the remaining range. But until the chunk is complete none of its bytes are checked, and the rest might come from another source after a switch, so we'd be stitching unverified bytes from two places. At {{chunk_bytes}} a drop loses less than {{chunk_s}} of one connection, a few times a fetch. Not worth a second code path. With chunks of {{big_chunk_bytes}} it would be.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two agents at once.</b> A supervisor that restarts the agent before the old process has died would have two writers on one staging directory. The agent takes an exclusive lock on the directory before touching it. The kernel releases it when the holder dies, however it dies, so the new agent waits a moment instead of writing beside a living one.</li>
+<li><b>A disk that lies about flushes for longer than a second.</b> The restart check misses chunks older than the last record. The read-back before use catches them, at the cost of refetching each.</li>
+<li><b>The record itself is damaged.</b> Its own checksum fails, and the agent falls back to rehashing every chunk on disk against the signed list, {{full_recheck_s}}. It never falls back to trusting the files.</li>
+<li><b>The wanted version changes mid-fetch.</b> Each version has its own staging directory and record. A connection still finishing a chunk of the old version can only write into the old directory, which the cleanup rules of the fourth deep dive keep or remove.</li>
+<li><b>Connections that take more than their share.</b> More connections take a bigger share of a congested link from other traffic. The agent never goes past {{fetch_bw}} or {{max_streams}}, whatever its rate measurement says.</li>
+</ul>
+
+<h3>Complete and unchanged before use</h3>
+<p>A wrong weight doesn't crash the model server. It loads, it answers, and the answers are slightly worse. So everything that can damage bytes on the way must be caught before the rename, not after. The list is long: a flipped bit in a cache's storage, a cache serving the wrong version under a key, a name that moves to another version mid-download, an origin object replaced by mistake, a disk that wrote something other than it was given, and a model server that opens a directory before it is finished. Encrypted transport covers only the wire between two hops, and none of the rest.</p>
+
+<h4>Option 1: trust the transport and the sizes</h4>
+<p>Encrypted connections and a check that every file has its expected length. It is cheap. It catches none of the cases above except a short file, and a short file is the one a resume from the length would have produced anyway.</p>
+
+<h4>Option 2: one hash of each whole file, checked at the end</h4>
+<p>It catches every wrong byte, eventually. But it says nothing until the end, and when it fails it can't say where: the whole file is fetched again. Hashing a file front to back is serial, so the version takes {{serial_hash_s}} on one core after the last byte arrives. And chunks fetched out of order can't feed one running hash as they arrive.</p>
+
+<h4>Option 3: a hash per chunk from a signed list, then the whole version from disk</h4>
+<p>The publisher writes a list for each version: the files and their sizes, the chunk size, the hash of every chunk, and the hash of all those hashes in order. It signs the list with a key only the publishing pipeline holds, and every agent carries the matching public key. Each chunk is checked as it arrives, so a bad one is refetched alone, from another source if it fails twice. Before the rename, the whole version is read back from disk and checked again.</p>
+<figure id="check-options"><table class="compare">
+<thead><tr><th>Transport and sizes</th><th>One hash per file</th><th class="picked">Signed hash per chunk, read back<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No extra work</li></ul></td><td><ul><li>Catches any wrong byte</li><li>A short list to publish</li></ul></td><td class="picked"><ul><li>A bad chunk found at once, refetched alone</li><li>The bytes the server will read are the ones checked</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Misses every damaged or wrong-version byte</li></ul></td><td><ul><li>{{serial_hash_s}} on one core at the end</li><li>A mismatch refetches the whole file</li></ul></td><td class="picked"><ul><li>{{full_recheck_s}} of reading before ready</li><li>A key to keep safe</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to know a version is right</figcaption></figure>
+<p>{{fig:check-options}} compares them. <b>We choose a hash per chunk from a signed list, and a read-back of the whole version from disk</b>, because it finds a bad chunk the moment it arrives, refetches only that chunk, and proves the bytes on disk, not the bytes that passed through memory.</p>
+<p>Why sign the list, when the registry could simply be trusted? Because then the list, like the chunks, can come from anywhere: the registry, the cache, the mirror. Trust sits in the content, not in the path it took. A cache with a bug, or one an attacker controls, can serve wrong chunks, but it can't serve a list that matches them. The agent checks the signature and that the id inside the list is the id it was asked for. A list for one version can't stand in for another. The list is small: one hash per chunk, {{chunks}}, a few tens of kilobytes.</p>
+<p>The version id does the rest of the work against change. Every chunk request names it, the cache keys every chunk by it, and the origin stores each version under its id, written once and never overwritten. {{fig:moved}} shows why a name that can move is dangerous. Halfway through a fetch, someone points "prod-latest" at a new version. An agent asking for chunks by that name gets the first half from one version and the second half from another. Every file has the right size, and the model loads. An agent asking by the id keeps getting the version it started. If any chunk of the new version reaches it anyway, by a bug anywhere on the path, that chunk fails its hash.</p>
+<figure data-figure="moved"></figure>
+<p>A chunk that fails its hash from two different sources is probably not bad luck, but one machine can't tell whether the source is wrong or the machine is: bad memory fails every source alike. So the agent marks the version failed on that machine with that reason, and reports the version and the chunk to the registry, which counts reports. When two machines in different racks report the same chunk, the source doesn't match its signed list, the origin object was replaced or the version published wrong, and the publisher is alerted. A machine alone in its reports marks itself for repair. Neither retries for ever against a source that will always be wrong. A cache filling a chunk passes the tag the origin gave the object at its first fill, so an origin object replaced mid-rollout is refused at the fill rather than mixed into the cache.</p>
+<p>The read-back has a trap of its own. The machine has just written {{model_bytes}}, and its memory can hold all of it in the page cache. A plain read-back would read memory and prove nothing about the disk. So the agent reads with the page cache bypassed, chunk by chunk, on several cores at once. The disk reads at {{disk_read_bw}}, so the read-back takes {{full_recheck_s}}, half the time one core would need to hash it all. It hashes each chunk, then the list of those hashes, and compares the result with the signed hash of all of them. It also checks that every file has its listed size and that the directory holds nothing else.</p>
+<p>Only then comes the commit. The agent flushes the files, makes them read-only, and renames the staging directory, named by the version id, into the ready directory. Then it flushes the parent directory. Both directories are on one file system, so the rename is one step: the model server, which only ever opens versions under the ready directory, sees the whole version or nothing. The agent answers ready to the scheduler only after the rename is on disk.</p>
+<div class="talk"><p><b>Interviewer:</b> The read-back finds one chunk wrong out of {{chunks}}. Do you start over?</p><p><b>You:</b> No. The agent clears that chunk's bit in the record, fetches it again, checks it in memory and writes it, then reads that one chunk back. Only that chunk's hash changes, so the hash of all of them is computed again from the stored list in microseconds. If the same chunk is wrong on disk again after good bytes were written, the network isn't the problem. The disk is, and the agent reports the machine unhealthy instead of trying a third time.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The signing key leaks.</b> Anyone holding it can publish a list for bad weights. The key lives only in the publishing pipeline, agents carry a short list of trusted public keys, and a leaked key is removed from that list in the next agent release, which takes as long as an agent rollout.</li>
+<li><b>A version that is exactly what was published, and wrong.</b> The checks prove the bytes match the list, not that the model is good. Judging a version is the rollout's job, and the version kept before stays ready on disk for a rollback.</li>
+<li><b>Damage after the commit.</b> A ready version can sit on disk for weeks. The agent reads ready versions back in the background at a low rate, and once more before the model server reloads one. A version that fails goes back to fetching its bad chunks.</li>
+<li><b>A weak hash.</b> A plain checksum catches noise but not a forgery. The list holds strong cryptographic hashes, and the signature covers them.</li>
+<li><b>The page cache and the disk differ.</b> If the read-back ever forgets to bypass the page cache, it passes a disk it never read. The agent counts bytes read from the device during the read-back and fails it when they fall short of the version's size.</li>
+</ul>
+
+<h3>Many machines pulling the same model</h3>
+<p>One machine pulling alone is easy on the origin. Every region pulling at once is not. With no cache, every machine opens {{streams}} to the origin: {{no_cache_requests}} at once, against an origin that admits {{origin_cap}}. Nearly all are refused. Even if the origin could take them, each region's {{fill_bw}} link would carry a copy for each of its {{machines_per_region}}, which takes {{no_cache_link_s}}. {{fig:region-load}} puts that next to the same region pulling through a cache in the region.</p>
+<figure data-figure="region-load"></figure>
+
+<h4>Option 1: every machine straight to the origin</h4>
+<p>No new servers. The origin protects itself with its limit, and machines back off. It works for one machine and fails for a region: {{no_cache_link_s}} to get a version everywhere, while {{machines_per_region}} wait. A cold region waiting that long costs {{idle_no_cache}} of machine time.</p>
+
+<h4>Option 2: a cache in each region that fills each miss on its own</h4>
+<p>Bytes mostly come from the cache once it is warm. But at the moment a version is new, every request is a miss, and each miss becomes its own request to the origin: {{unmerged_requests}} at once across the regions if every machine asked in the same moment, against {{origin_cap}}. Even with every machine starting at its own chunk, as Option 3 does, each machine's first requests, one on each of its {{region_streams}}, are misses: about a thousand in a region, still far over the limit. The refused ones retry. On a fixed one-second timer they all come back every second. Backing off, with a random spread, brings that down to {{backoff_rate}}, but the origin still sends some chunks many times, while the caches wait on the same bytes.</p>
+
+<h4>Option 3: a cache in each region that merges misses</h4>
+<p>Each chunk belongs to one cache node of the region, chosen by rendezvous hashing: the agent scores every node against the chunk's key, the version id plus the chunk's place, and asks the node with the highest score. Every machine asking for that chunk reaches the same node. On a miss, the node opens one fill to the origin and records it as in flight. Every other request for that chunk joins the fill as a waiter, and the bytes go to all of them as they arrive. {{fig:merge}} shows three machines missing the same chunk, and what the cache sends the origin.</p>
+<figure data-figure="merge"></figure>
+<figure id="source-options"><table class="compare">
+<thead><tr><th>Straight to the origin</th><th>Cache, each miss on its own</th><th class="picked">Cache that merges misses<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No servers to run</li></ul></td><td><ul><li>Hits once warm</li></ul></td><td class="picked"><ul><li>{{coalesced_requests}} at the origin at once</li><li>A region gets a version in {{region_pull_s}} once warm</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{no_cache_requests}} at once</li><li>{{no_cache_link_s}} per region</li></ul></td><td><ul><li>{{unmerged_requests}} at once when a version is new</li><li>Retries at {{backoff_rate}} even spread out</li></ul></td><td class="picked"><ul><li>{{cache_nodes}} per region to run</li><li>One more thing that can fail</li></ul></td></tr>
+</tbody></table><figcaption>Three ways for a region to reach the origin</figcaption></figure>
+<p>{{fig:source-options}} compares them. <b>We choose a cache in each region that merges misses</b>, because it is the only option that keeps the origin under its limit when a version is new. The origin sends one copy per region, {{cache_bytes}} for the fleet instead of {{no_cache_bytes}}. A cold region's wait costs {{idle_cache}} of machine time instead of {{idle_no_cache}}.</p>
+<p>Merging alone isn't enough, because of the order machines read in. If every machine walked the chunks from the first, all {{machines_per_region}} would ask for the same chunk at the same moment, and so the same node: a region's whole demand on one node that can send {{cache_node_bw}}. So each machine starts at a chunk picked by a hash of its own name and walks forward from there, wrapping round. At any moment the region's machines are spread over the whole version, and so over every node. A node that fills a chunk on a miss also fills the next few, since the machines behind will want them. The fills for a region run at most {{fill_concurrency}} at a time, shared out among its {{cache_nodes}} as a fixed number each, so no one node can take the region's whole quota. A fill for a chunk a machine is waiting on goes ahead of a read-ahead fill. Each crosses the {{mirror_rtt_s}} round trip to the origin, so a cache node keeps {{fill_window}} in flight on each, far more than a serving machine does, and together they fill the region's {{fill_bw}} share of the link. The cache has the whole version in {{fill_s}}. Until then most requests wait for a fill; after it every request is a hit. Each node hashes every chunk it fills against the signed list before storing it. A region fills at {{fill_bw}} and one core hashes {{hash_bw}}, so about one core a region keeps bad bytes from the origin from ever reaching a machine.</p>
+<p>The region's cache is sized with headroom. It is meant to use {{target_util}} of its nodes' bandwidth, and it can lose one node and still serve: the rest then run at {{util_after_loss}} on average. Rendezvous hashing doesn't spread chunks perfectly evenly, though. The busiest node carries about {{node_skew}} times the average, so after a loss it is at {{busiest_after_loss}}: flat out, and the pull stretches a few percent. A ninth node, or a lower target, would give the headroom back. A lost node's chunks move to the nodes with the next highest score, and only those, about an eighth of the version, which the new owners fill again in {{rehome_s}}.</p>
+<p>The origin doesn't trust its callers to behave. It counts the requests it is serving and admits at most {{origin_cap}}, split into a quota per caller, which it knows by region: {{fill_concurrency}} for each region's cache, and the rest for publishing and for new regions. A mirror serving another region's machines fills its misses inside its own region's quota. A request over its caller's quota gets "busy" at once, with a retry hint, and never waits in a queue that grows. With merging, the caches ask for at most {{coalesced_requests}} at once, under the limit. Every region filling at once uses {{origin_fill_share}} of the origin's {{origin_bw}}.</p>
+<p>Anyone turned away backs off. After its first refusal a caller waits a random time between nothing and a base delay, and the upper end doubles with every refusal, up to a cap; one success resets it. The doubling makes a busy source get asked less often the busier it is. The randomness keeps callers refused in the same second from coming back in the same second. Without it, the waiters move in waves that hit the origin all together and then leave it idle.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not have machines fetch from each other instead of running a cache?</p><p><b>You:</b> Machines relaying to machines spreads the load even further, and for a whole fleet it is worth it, but that is the distribution system's job, with its own placement and its own failure cases. For one machine's downloader, the cache is the simpler shared tier: one hop, a fixed set of nodes sized for it, and no machine that serves traffic also sending weights to others. The agent's chunks and checks work the same whichever kind of source sends the bytes.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A node dies in the middle of a fill.</b> Its waiters get an error, back off and ask the node with the next highest score, which fills the chunk again. Only that node's eighth of the version is refilled, in {{rehome_s}}.</li>
+<li><b>A cache node's stored copy goes bad after its fill was checked.</b> Every agent that reads the chunk finds a hash mismatch and reports the node and the chunk. The node drops the entry and fills it again on the first report. A node with repeated reports is taken out of the set.</li>
+<li><b>The cache evicts a version mid-rollout.</b> A node's share of one version is small, but a cache that also holds older versions could evict the one in use. The version the scheduler is rolling out is pinned until the rollout ends.</li>
+<li><b>Backoff that is too patient.</b> With a cap on the wait, refused callers keep coming back, so a long outage still sees steady retries. The cap keeps a recovery from being noticed late; the quota keeps those retries from crowding out publishing.</li>
+<li><b>More regions, or faster links between them.</b> With every region filling at once the origin is at {{origin_fill_share}} of its egress. Twice as many regions, or links twice as fast, would reach its limit; fills would then wait their turn under the quotas, and each region's cache would take longer than {{fill_s}} to fill.</li>
+</ul>
+
+<h3>A download that never finishes</h3>
+<p>Some downloads won't finish however long they run. The region's cache can be down, the mirror can be slow, the disk can be full, or the version can have been deleted. A machine that waits quietly is the worst outcome: the scheduler counts it as capacity coming, and it serves nothing. So the agent needs a way to decide it is stuck, somewhere else to try, and a clear way to say it has failed. {{fig:lifecycle}} shows the states a version goes through on one machine.</p>
+<figure data-figure="lifecycle"></figure>
+
+<h4>Option 1: one fixed timeout on the whole download</h4>
+<p>Easy to state and easy to get wrong. Set it from a machine pulling alone, three times {{alone_s}}, and every healthy machine fails when the whole region pulls together, since that takes {{region_pull_s}}. Each then starts again, and the retries add to the load that made it slow. Set it to hours, and a machine whose source died stays idle for hours, at {{machine_price}}.</p>
+
+<h4>Option 2: retry for ever, quietly</h4>
+<p>The machine eventually gets the version if the problem clears. But the scheduler can't tell a machine that is slow from one that is stuck, so it can't move the work elsewhere.</p>
+
+<h4>Option 3: clocks on verified progress, a second source, and a failure that is reported</h4>
+<p>Three clocks, each counting only chunks that passed their hash. A request that receives no bytes for {{stall_s}} is cancelled and its chunk goes back to the pool. A source that gives no verified chunk for {{stall_s}} is called stalled, and the agent moves to the mirror. That is long on purpose. Once the cache is full, a machine verifies a chunk about every {{region_chunk_gap_s}} even with the whole region pulling; while the cache fills, a chunk can take far longer, but still well inside {{stall_s}}. It is also longer than two of the longest waits a refused fill makes, {{backoff_cap_s}} each. A cache that answers "filling, retry in so long" is slow, not dead; the mirror is for a cache that answers nothing. And the version as a whole has a deadline: if it is not checked {{give_up_s}} after the fetch began, the agent marks it failed. The start time is in the record, so a crash loop can't reset the deadline. That is {{deadline_factor}} times the slowest healthy case, a whole region pulling at once from a cold cache and checking, so a healthy machine never reaches it.</p>
+<figure id="giveup-options"><table class="compare">
+<thead><tr><th>One fixed timeout</th><th>Retry for ever</th><th class="picked">Progress clocks, a mirror, a reported failure<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One number</li></ul></td><td><ul><li>Gets there if the problem clears</li></ul></td><td class="picked"><ul><li>A dead source is left within {{stall_s}}</li><li>Never fails a healthy region-wide pull</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Too tight fails every machine in a region pull</li><li>Too loose idles a stuck machine for hours</li></ul></td><td><ul><li>Slow and stuck look the same</li><li>Capacity counted that isn't there</li></ul></td><td class="picked"><ul><li>Three clocks to tune</li><li>The mirror rescues only a few machines at once</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide a download has failed</figcaption></figure>
+<p>{{fig:giveup-options}} compares them. <b>We choose clocks on verified progress, a second source, and a failure that is reported</b>, because it tells a slow source from a dead one in seconds, and bounds the worst case at {{give_up_s}} without failing a healthy region.</p>
+<p>The mirror is another region's cache, and it is not a second copy of the first. Its connections cross the {{mirror_rtt_s}} round trip, so each carries less, and a machine needs {{mirror_streams}} to get the version in {{mirror_s}} on its own. But the link between regions keeps {{fill_bw}} for this traffic, which carries about {{mirror_machines}} at full speed. That is enough to rescue a few machines whose own path is broken, and nowhere near enough for a whole region: {{machines_per_region}} pulling across that link would take {{no_cache_link_s}}, the same as no cache at all. So the mirror admits machines from other regions only up to its quota and answers the rest "busy". They back off and keep trying their own region's cache. The agent also leaves a source early when its verified rate, kept up, would finish after the deadline, so a source that trickles is treated like one that stopped.</p>
+<p>All along, the agent tells the scheduler where it stands: fetching, checking, ready or failed, with its verified chunks, its rate, its source and when it expects to finish. A machine never takes traffic for a version that isn't ready. If it holds no ready version at all, its readiness check answers not ready and the load balancer sends it nothing. If it has an older version ready, it keeps serving that one while the new one arrives. When the answer is failed, the scheduler places the version on another machine, or asks again later with its own backoff. A machine that fails the same version several times while its neighbours succeed is the machine's fault, not the source's, and is sent for repair.</p>
+<p>Space is checked before the first byte. {{fig:disk}} shows one machine's disk. The agent works out what the new version needs, {{model_bytes}}, against what is free once the {{versions_kept}} kept ready are counted. It checks the file system's real free space as well as its own budget, since images and logs share the disk. If that is short, it deletes partial fetches of versions nobody wants first, then the oldest ready version that is neither serving nor kept for rollback. It never deletes either of those. Then it sizes the files to their full length before fetching, so the space is claimed. Logs that grow during the fetch can't take it, and a fetch can't fail at ninety percent for want of room.</p>
+<figure data-figure="disk"></figure>
+<p>Partial fetches are kept on purpose: a version that failed may be asked for again, and its verified chunks are still good. But they are the leak in this design. The disk has room for {{partials_fit}}, so a few abandoned fetches would stop the next one from starting. The agent deletes a partial when the scheduler deletes its version, when space is needed for a wanted one, and after a day untouched. A version that is only replaced by a request of a newer generation is kept, since the scheduler may ask for it again. When the agent starts, it lists the staging directories, and deletes any whose version the scheduler doesn't want and whose lock nobody holds. Taking a version back is drawn in the system's flows, under "When the scheduler stops wanting a version".</p>
+<div class="talk"><p><b>Interviewer:</b> The scheduler asks for version B while the machine is halfway through version A. Then a delayed message asks for A again. What does the agent do?</p><p><b>You:</b> Every request carries the scheduler's generation for that machine. B came with a higher one, so the late request for A is ignored. A's fetch stops, and its staging directory stays until space is needed or a day passes, in case A is wanted again. B starts in its own directory. Nothing of A can land in B's, because every write goes to the directory of the version id it was asked for.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A whole region's cache goes down during a rollout.</b> Every machine stalls together and the mirror can take only a few. The scheduler sees a region failing, not machines failing, keeps the old version serving there and holds that region's rollout; it does not send machines for repair.</li>
+<li><b>The agent itself hangs.</b> Its answers to the scheduler stop changing, or stop. The scheduler treats the machine as not ready for the version, and the agent's supervisor restarts it, which resumes from the record.</li>
+<li><b>The deadline is too tight on a bad day.</b> A region whose cache runs at half its bandwidth takes about twice {{region_pull_s}}, still inside {{give_up_s}}; at a quarter it doesn't. Then many machines fail together, and the scheduler again reads it as the region's problem.</li>
+<li><b>The version is deleted at the origin mid-fetch.</b> Fills come back "not found", but the region's cache or the mirror may still hold every chunk, so the agent keeps asking them for what it lacks. The first chunk that no source has fails the version at once with that reason, rather than waiting out its clocks.</li>
+<li><b>Cleanup removes something in use.</b> The agent deletes only versions the scheduler doesn't list, never the one serving or the one kept for rollback, and the delete call refuses both.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The region's cache bandwidth as models grow</td><td>Region-wide pull time climbing toward the deadline</td><td>Add cache nodes, or move fleet-wide rollouts to machines relaying to each other</td></tr>
+<tr><td>The link between regions when a cache fails</td><td>Mirror refusals, many machines failed in one region</td><td>Keep the old version serving, hold the rollout, add a second cache tier in the region</td></tr>
+<tr><td>Local disk, with larger models or leaked partial fetches</td><td>Free space against the next version's size, partials older than a day</td><td>Keep fewer old versions, delete partials sooner, larger disks</td></tr>
+<tr><td>The origin's limit as regions are added</td><td>Busy answers to cache fills</td><td>Raise the quota per region, add a copy of the origin per continent</td></tr>
+<tr><td>A link that drops more often</td><td>Drops per fetch, chunks fetched twice</td><td>Smaller chunks, fewer connections each carrying more</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Chunks of {{chunk_bytes}}.</b> A few percent of each connection spent waiting, in exchange for losing under a second at each drop and a list small enough to sign.</li>
+<li><b>A record replaced once a second.</b> Up to {{crash_loss_bytes}} fetched again after a crash, in exchange for a record that can never be half-written.</li>
+<li><b>Reading the whole version back.</b> {{full_recheck_s}} added to every fetch, so that what is checked is what the model server will read.</li>
+<li><b>A merging cache in every region.</b> Servers to run in each region, in exchange for an origin that sees one copy per region.</li>
+<li><b>A deadline set for the worst healthy case.</b> A stuck machine can wait up to {{give_up_s}}, so that a region pulling together never fails itself.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from a version's request to ready, per machine and per region, against the deadline.</li>
+<li>Drops per fetch and chunks fetched twice.</li>
+<li>Hash failures, by source and by cache node.</li>
+<li>Busy answers at the origin, by caller, and fills in flight.</li>
+<li>Free disk and the age of every partial fetch.</li>
+<li>Versions failed, by reason, and machines that fail what their neighbours fetch.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Machines in a rack fetching each chunk once between them, for regions that outgrow their cache.</li>
+<li>Fetching the chunks the model server loads first, so loading can start before the last chunk arrives.</li>
+<li>Chunks keyed by content, so a version that shares files with the one before fetches only what changed.</li>
+<li>A background read-back of every ready version on a schedule, with the results reported.</li>
+</ul>
+</section>

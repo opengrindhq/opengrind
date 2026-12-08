@@ -1,0 +1,218 @@
+schema: 1
+scale:
+  - 'About {{orders_per_day}} are placed, which is {{order_qps}} on average and {{peak_order_qps}} at peak.'
+  - 'Each order comes with about {{views_per_order}} of product pages, so {{view_qps_peak}} at peak. The CDN answers {{cdn_hit}} of them, so {{origin_view_qps}} reach the catalog.'
+  - 'Search is {{search_qps}} at peak, which takes {{search_nodes}} with headroom and a spare. The catalog is {{catalog_bytes}}.'
+  - 'Orders are kept {{retention_years}}, about {{orders_kept}} in all, which take {{order_storage}}.'
+  - 'The hot item has {{flash_stock}} for sale and {{flash_buyers}} want it in {{flash_window_s}}, which is {{flash_rate}}. One stock row takes {{hot_row_rate}}, so that is {{flash_over_row}} its limit.'
+  - 'Splitting the units over {{buckets}} keeps each row at plan, with {{bucket_units}} to start. About {{told_no}} are told no.'
+  - 'About {{unknown_per_day}} end with an unknown outcome, and about {{dup_per_day}} would be sent twice if nothing guarded them.'
+  - 'Orders write {{events_rate}} at peak. A relay outage of {{relay_outage_s}} leaves {{backlog}} waiting, cleared in {{catchup_s}}.'
+clarifications:
+  - question: How many orders, how many products, and how much browsing?
+    answer: 'About {{orders_per_day}}, with {{items_per_order}} in a basket, over {{products}}. Each order comes with about {{views_per_order}} of product pages, and an ordinary peak is {{peak_factor}} times the average.'
+  - question: Is there a sale rush?
+    answer: 'Yes. One hot item has {{flash_stock}} for sale, and {{flash_buyers}} want it in the first minute.'
+    figures: [buckets:one-row]
+  - question: How do we take payment?
+    answer: A payment provider takes a card token from the page, so card numbers never reach us. It can set money aside on a card, take it later, or release it, and it honours a key from us so a repeated call counts once.
+  - question: Can a payment call fail without telling us what happened?
+    answer: 'Yes. A call can time out, and then we do not know whether the money was set aside. About {{unknown_pct}} of calls end that way. The provider may also approve after we have stopped waiting.'
+    figures: [late-approval:case]
+  - question: How fresh must search be?
+    answer: A few seconds for price and stock. Exact price and stock are checked again at checkout.
+  - question: Does a cart keep stock for the shopper?
+    answer: No. Stock is kept only when checkout starts, and only for a limited time.
+  - question: How reliable is the event queue?
+    answer: It does not lose messages, but it can deliver one twice, and not always in order.
+    figures: [dedupe:delivered]
+  - question: How long do we keep orders?
+    answer: '{{retention_years}}.'
+  - question: What is left out?
+    answer: Sellers and marketplaces, returns and refunds, recommendations, tax rules, shipping carriers and fraud scoring.
+approaches:
+  - id: one-box
+    name: One service, one database, charge then write
+    idea: A single service reads the stock, charges the card, writes the order and tells the warehouse, one step after another.
+    keyInsight: It works while nothing fails and nobody else is buying. A retry, a crash between steps or a second buyer each break it in a different place.
+    commonMistakes:
+      - Checking stock in one call and decrementing in another, so the last unit is sold twice
+  - id: split-browse
+    name: Pages and search apart from checkout
+    idea: A CDN and a search index serve browsing, so a slow checkout never slows a page. Checkout is its own service over a stock store and an order store.
+    keyInsight: Browsing is far heavier and much less risky than buying, so it should not share a fate with checkout.
+    commonMistakes:
+      - Sizing search and pages for the average, not for the sale peak
+  - id: key-split-events
+    name: A key per order, stock split over rows, and events written with the order
+    idea: Every order carries one key that the payment call reuses. Stock is taken by one conditional decrement over several rows, with a hold that ends by its own time. Each order change is written with its event in one transaction, a relay publishes it, and a checker repairs orders left mid-payment.
+    keyInsight: Each part answers one failure. The key answers a retry, the split rows answer the crowd, the end time answers a walk-away, and the event row answers a crash between two writes.
+    strong: true
+    commonMistakes:
+      - Retrying a payment after a timeout with no key, so the card is charged twice
+      - Writing the order and publishing the event as two steps, so a crash ships nothing or ships unpaid
+wrongApproaches:
+  - id: check-then-write
+    idea: Read the units left, and if there is one, write one fewer.
+    whyWrong: Two shoppers can both read one left before either writes, and both are told they have it.
+    counterexample: Two shoppers press buy on the last unit within a millisecond.
+    probe: Two shoppers ask for the last unit at the same moment. Walk me through what each request reads and writes.
+    figures: [race]
+  - id: retry-no-key
+    idea: If the payment call gets no reply, call again.
+    whyWrong: A lost reply is a call that worked. The second call charges the card a second time.
+    counterexample: The provider approves, and the reply is lost on the way back.
+    probe: The provider approved the charge, but the answer never reached you. You call again. What does the shopper's card show?
+    figures: [lost-reply]
+  - id: timeout-is-failure
+    idea: Treat a timeout as a failed payment, cancel the order, and move on.
+    whyWrong: The provider may still approve after we stop waiting, so the money stays held on the card for an order that does not exist.
+    counterexample: The card is approved a few seconds after our wait ended.
+    probe: Your wait ends and you cancel the order. A few seconds later the provider approves. Where is the shopper's money?
+    figures: [late-approval]
+  - id: write-then-publish
+    idea: Save the paid order, then publish an event for the warehouse as a second step.
+    whyWrong: A crash between the two steps leaves a paid order nobody ships, and a retry cannot help because the process that would retry has died.
+    counterexample: The server dies right after the order is saved.
+    probe: The server dies between saving the order and telling the warehouse. Who ever finds out about that order?
+    figures: [crash]
+  - id: one-hot-row
+    idea: Keep the hot item's count in one row and add servers for the sale.
+    whyWrong: Every attempt ends at the same row, which takes far less than the sale sends, so more servers only make a longer queue.
+    counterexample: The hot item goes on sale and a huge crowd arrives in the first minute.
+    probe: How many attempts a second does the hot item get, and how many updates a second does one row take?
+    figures: [buckets:one-row, load:flash]
+  - id: no-end-time
+    idea: Keep the units for a checkout until it is paid or cancelled.
+    whyWrong: An order that is never saved, or a checkout that dies mid-way, never cancels, so the units stay kept for ever and a quiet share of the stock is lost.
+    counterexample: A checkout server takes units for an order and dies before the order is saved.
+    probe: A checkout server takes units for an order, then dies before it saves the order. Nothing will ever pay or cancel that order. What gives those units back?
+    figures: [hold-life]
+hints:
+  - level: 1
+    text: Which number in your estimates is much bigger than one database row can take?
+    when: They draw boxes without using the sale numbers.
+  - level: 2
+    text: Two shoppers want the last unit. Where do the check and the change happen?
+    when: They check stock in one step and change it in another.
+  - level: 3
+    text: A payment call gets no reply. What do you know about the money, and what do you do?
+    when: They retry blindly or treat a timeout as a failure.
+  - level: 4
+    text: What happens to a paid order if the server dies right after saving it?
+    when: They publish events as a second step after the write.
+  - level: 5
+    text: Which of your steps could run twice, and what makes it harmless?
+    when: They have not said what a repeat does.
+deepDives:
+  - question: A card payment times out, or its reply is lost, or the shopper double clicks. How is the card charged exactly once?
+    goodAnswer: Rejects charging and retrying, and checking first then charging, since both leave a gap. Gives each order one key, made on the shopper's page and used as the order id, and reuses it on every call to the provider, so a repeat is one call. Sets money aside first, sells the stock when the approval is in hand, and takes the money last, so money moves only for sold stock. Keys the payment row by the same key, so a second row is refused. Treats a timeout as unknown, not failed. Has a checker that finds orders still pending after the wait, asks the provider by the order key, moves the order on if approved, and otherwise voids by the key, so an approval landing late is released. If a server dies after marking an order PAID, the checker also finds orders PAID but not CONFIRMED and has them sold and captured by the same key, and the job that frees lapsed holds never frees a PAID order. Knows the limits. The checker runs every {{check_every_s}} and finds about {{per_check}} a pass, two checkers are stopped by a version check on the order, taking the money can fail after the sale and is repeated with the same key before a person is called, and the hold of {{hold_s}} is {{hold_over_timeout}} one call so the stock is still held when the answer comes.
+    push: The checker asks the provider about an order and the provider has nothing for that key. Can you tell the shopper nothing was charged, and what do you do next?
+    figures: [lost-reply, pay-states, late-approval]
+  - question: A hot item goes on sale and a huge crowd arrives in the first minute. How is stock kept right and the store kept up?
+    goodAnswer: 'Works out {{flash_rate}} against one row''s {{hot_row_rate}}, which is {{flash_over_row}} its limit, and rejects reading then writing, locking in the service, and adding servers. Takes a unit with one conditional decrement, so the check and the change are one step. Splits the units over {{buckets}} so each row is at {{target_util}} of its limit, with {{bucket_units}} to start. A shopper whose row is empty tries another, and the item is sold out only when all are empty. Keeps units for a checkout with an end time, so an abandoned checkout frees them by itself, and a small job adds lapsed holds back. Knows the limits. About {{abandon_pct}} are unpaid so {{back_units}} come back and shoppers should be told that, the count shown on a page is stale and never decides a sale, and a cache for the count could lose it on failover. Once every row is empty, sets a sold-out mark that checkout reads before any statement, so the {{told_no}} still arriving cost no row a statement, and clears it when units come back; a stale mark only says no wrongly, never sells twice.'
+    push: Every row has been empty for a few seconds, and shoppers keep arriving at the same rate for the rest of the minute. What does each of their requests cost the stock store, and what happens when a lapsed hold puts units back?
+    figures: [race, buckets, hold-life, load:flash]
+  - question: The server dies between saving a paid order and telling the warehouse. How does the warehouse still hear about it?
+    goodAnswer: Rejects write then publish, which can lose the event, and a commit across both systems, which holds locks over a network. Moves the order one way through its states and writes each change with an event row in the same transaction, so both exist or neither does. A relay reads unsent rows, publishes them and marks them sent. Knows the queue delivers at least once, so every consumer keeps the event ids it has handled and drops a repeat, and each event carries the order version so an older event is ignored. Knows the limits. At {{events_rate}} a relay outage of {{relay_outage_s}} leaves {{backlog}} waiting, which clears in {{catchup_s}} at {{relay_rate}}, with orders unaffected and shipping late. Seen ids are kept longer than the queue can redeliver, sent rows are cleaned up later, and shipping itself refuses a second shipment for one order.
+    push: The relay published a batch and died before marking any row sent. It restarts and publishes the batch again, and fulfilment had already shipped two of those orders. Walk me through what fulfilment does with each event.
+    figures: [crash, relay-outage, dedupe]
+followUps:
+  - question: The payment provider is down for an hour. What happens?
+    goodAnswer: New checkouts fail cleanly with a clear message, holds lapse after their time, and nothing is taken. Browsing and search are untouched. Orders already waiting stay waiting, and the checker slows its asks and catches up when the provider returns.
+  - question: What breaks first as the store grows?
+    goodAnswer: A hot item not split ahead of its sale, search at a sale, the payment provider slowing, the relay or fulfilment falling behind, and the checker if the provider is down for hours. For each, says how it would be seen and what would be done.
+  - question: A price changes between the cart and checkout. What happens?
+    goodAnswer: The cart keeps no price. Checkout re-reads the exact price, tells the shopper if the total changed, and only then sets money aside for the new total.
+  - question: What would change with several regions?
+    goodAnswer: Pages and search are served near the shopper. Stock and orders of a product or shopper stay in one home region so one transaction can still decide, and events are carried between regions the same way, with ids and versions.
+  - question: Fulfilment is slow and the queue backs up. What does a shopper see?
+    goodAnswer: Orders are still confirmed, since they only write rows. Shipping is late, and the watched numbers are the age of the queue and the oldest unsent row, not the order rate.
+rubric:
+  - dimension: requirements
+    strong: Asks about orders, products, the sale rush, what the payment provider can do, how fresh search must be and whether a cart keeps stock. States what is left out.
+    weak: Starts drawing at once, or never asks what happens when a payment call times out.
+  - dimension: estimation
+    strong: Works out peak orders, the share of views the CDN takes, search load and nodes with headroom, and the hot item's rate against one stock row. Sees the sale, not the average, as the hard part.
+    weak: Works out daily totals only and misses the first minute of the sale.
+  - dimension: architecture
+    strong: Browsing on a CDN and a search index, a checkout service that keeps nothing, a stock store and an order store, the payment provider as a service, a relay and a queue, and a checker for stuck orders. Walks checkout through every part.
+    weak: One service and one database for everything, or stock kept in a cache.
+  - dimension: deepDive
+    strong: Gives each order a key and reuses it, sets money aside before selling and takes it last, handles an unknown outcome, splits hot stock over rows with an end time on holds, and writes events with the order change in one transaction with repeat-safe consumers.
+    weak: Says transactions or retries without saying what happens on a lost reply, a crash between writes or a repeat.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as extra calls, a stale total, units held until their time, and repeats. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in.
+neverReveal:
+  - idempotency key
+  - outbox
+  - saga
+  - compensation
+  - reconciliation
+  - reservation
+  - authorization
+  - stock buckets
+safeWords:
+  - {for: idempotency key, say: something that makes a repeated call count once}
+  - {for: outbox, say: where an event waits until it is sent}
+  - {for: saga, say: a chain of steps that can each be undone}
+  - {for: compensation, say: how a finished step is undone}
+  - {for: reconciliation, say: how stuck orders are found and settled}
+  - {for: reservation, say: how units are kept for a checkout}
+  - {for: authorization, say: what the provider can do before taking money}
+  - {for: stock buckets, say: how the units of one product are spread}
+interviewerNotes: >-
+  Most candidates draw a CDN, a service and a database and say they will use transactions. The round is about four moments. The last unit wanted by two shoppers, where you push until the check and the change are one step. A payment call that gets no reply, where you push until they call it unknown and not failed. A crash between saving an order and telling the warehouse. And the hot item's first minute, where you ask for the numbers before the design. Do not let the round turn into a design of the payment provider; they may rely on it as a service. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Every part of this design answers one question about a moment when something could happen twice or not at all. When a payment call gets no reply, a key on the order makes the repeat harmless, and the money is taken only after the stock is sold. When a crowd wants one item, the units are spread over rows so none is overloaded, and an end time on each hold gives back what nobody pays for. When a crash falls between saving and telling, the event is written with the order, so it cannot be lost. Browsing is kept apart so it never pays for any of this.
+  prerequisites:
+    - What a CDN and a search index do
+    - What a database transaction and a row lock do
+    - That a call can time out and be repeated
+    - That a queue may deliver a message twice
+  analogies:
+    - A restaurant order slip with a number. Writing the same number twice on the pass does not cook two meals.
+    - A ticket held at the counter with a clock on it. If nobody comes to pay, the clerk puts the ticket back on the shelf.
+  lesson:
+    - ask: A shopper opens a product page. What answers it, and what else must this store do before you draw more?
+      goal: Follows the page view to the CDN, and to the catalog only when there is no copy, then names search, a cart, checkout with a card, telling the warehouse and recovering from failures, and asks about scale, the sale rush and what the payment provider offers.
+      figures: [diagram:start]
+    - ask: How much traffic does an ordinary peak bring, and how do you keep search fast and away from checkout?
+      goal: Works out the rates, says most views are answered by the CDN and search is the heavy read, and puts search on its own copy a few seconds behind, with price and stock checked again at checkout so checkout never waits on it.
+      figures: [diagram:search, load:normal, schema:catalog]
+    - ask: Where does a cart live, and does it keep stock for the shopper?
+      goal: Adds a cart service with its own store and keeps a cart as a plain list that holds no stock, because stock is only kept once checkout starts.
+      figures: [diagram:cart, schema:cart]
+    - ask: A shopper presses buy. Which part decides things, and where is each decision written?
+      goal: Has a checkout service that keeps nothing, writing each decision to the stock store or the order store, so any server can pick up where another stopped.
+      figures: [diagram:checkout]
+    - ask: Many shoppers want the last unit, and the hot item has far more attempts than one row takes. What do you do?
+      goal: Makes the check and the change one conditional step so the database's own row lock decides, spreads the units over several rows so each stays under plan, and gives each hold an end time so unpaid units come back.
+      figures: [diagram:stock, load:flash, race, buckets, hold-life, schema:stock, schema:holds, stock-failover]
+    - ask: A shopper double clicks pay, and the payment call is repeated. How is the card charged once?
+      goal: Uses the order id as a key on every provider call, sets money aside, sells, then takes it, and keys the payment row the same way, so a repeat returns the same answer and money only moves for sold stock.
+      figures: [diagram:pay, schema-money:orders, schema-money:payments, lost-reply:lost]
+    - ask: The provider's reply is lost, or arrives after you stopped waiting. What do you know, and what do you do?
+      goal: Calls the outcome unknown, finds stuck orders and asks the provider by the order key, changes an order only if its version is unchanged so two checkers never clash, and voids by that key so a late approval is released.
+      figures: [diagram:recovery, lost-reply, pay-states, late-approval]
+    - ask: A paid order must reach the warehouse, and the server can die at any moment. How does it?
+      goal: Writes the order change and its event in one transaction so neither exists without the other, publishes with a relay, and makes consumers drop a repeat and an older version.
+      figures: [diagram:events, crash, schema-money:events, relay-outage, dedupe]
+    - ask: Walk a page view, then a checkout, then a shipment and a recovery through every part.
+      goal: Walks the four paths hop by hop, including a CDN miss, an unknown payment outcome and a repeated event.
+      figures: [diagram:checkout, browse, checkout, ship, recover]
+    - ask: What breaks first as the store grows, and what happens when the payment provider goes down?
+      goal: Names a hot item not split ahead of its sale, search at a sale, the provider slowing and the relay falling behind, with a signal for each, and says a provider outage fails new checkouts cleanly, takes nothing and lets their held units lapse.
+      figures: [diagram:pay, provider-down]
+  practiceVariants:
+    - change: Shoppers can return an item and get their money back.
+      teaches: A new set of states on the same order, and a refund that needs its own key so a retry cannot refund twice.
+    - change: The hot item has a waiting line in front of checkout.
+      teaches: How a rate set from the stock store's capacity protects it, and what the line must tell shoppers.
+    - change: The store runs in several regions.
+      teaches: Which data stays in one home region so one transaction can decide, and how events cross regions safely.

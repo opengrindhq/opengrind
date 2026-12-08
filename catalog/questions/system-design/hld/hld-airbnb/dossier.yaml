@@ -1,0 +1,213 @@
+schema: 1
+scale:
+  - 'About {{listings}} homes are listed and about {{bookings_per_day}} are made a day, which is {{book_qps}} on average and {{peak_book_qps}} at peak.'
+  - 'Each booking comes with {{searches_per_booking}}, so {{search_qps}} on average and {{peak_search_qps}} at peak.'
+  - 'A home has a record for each of {{calendar_days}}, so {{night_rows}} come to {{night_bytes}}, held in {{shards}} by listing id.'
+  - 'If search read the store, it would read {{naive_reads}}. The search index is {{index_bytes}}, and {{search_replicas}} cover the peak at half load with one spare.'
+  - 'Bookings and host blocks change about {{night_changes_s}} on average and {{peak_changes_s}} at peak, so about {{stale_nights}} change within one index lag of {{index_lag_s}}.'
+  - 'Holds last {{hold_s}}, so about {{holds_open}} are open and {{held_nights}} are held at any moment.'
+  - 'A busy city weekend has {{event_guests}} chasing {{event_listings}} homes, about {{guests_per_listing}} for each.'
+  - 'Synced outside calendars are pulled every {{sync_interval_s}}, about {{sync_fetches}} in all.'
+clarifications:
+  - question: How many homes and bookings are there?
+    answer: 'About {{listings}} homes and about {{bookings_per_day}}, of {{nights_per_booking}} each on average.'
+  - question: How much do guests search?
+    answer: 'About {{searches_per_booking}} for each booking made, always by place and dates.'
+  - question: How far ahead can a guest book, and does the host approve each stay?
+    answer: 'Up to {{calendar_days}} ahead. It is instant book: the guest holds the nights, pays, and the stay is confirmed.'
+  - question: Can hosts block dates, or keep a calendar on another site?
+    answer: 'Both. A calendar kept elsewhere is pulled about every {{sync_interval_s}}.'
+    figures: [sync:case]
+  - question: What may a search show that is out of date?
+    answer: A result may be a few seconds behind. A booking never may.
+    figures: [stale:moment]
+  - question: What follows a stay?
+    answer: The host is paid after check-in, and both sides can write a review for about two weeks.
+  - question: Is there a rush at times?
+    answer: Yes. A holiday weekend sends a crowd to one city, and many guests want the same homes.
+    figures: [holiday:crowd]
+  - question: What happens if a card is approved just as the hold runs out?
+    answer: It happens, and you decide what the guest gets. They must never be charged for a stay they do not get.
+    figures: [late-pay:case]
+  - question: What is left out?
+    answer: Ranking and pricing models, messaging, photos, maps, disputes and refunds, taxes, and trips over several cities.
+approaches:
+  - id: one-database
+    name: One database for homes, calendars and search
+    idea: A single service stores each home with its booked dates, searches by querying it, and writes a booking after checking the dates.
+    keyInsight: It works for a few guests. Two can both read free dates before either writes, and search ends up sized as if it were booking.
+    commonMistakes:
+      - Reading that the dates are free then writing the booking, with nothing to stop another guest between the two
+  - id: split-search
+    name: Search apart from booking, a lock for each home
+    idea: A search index for dates, and a lock key in a cache for each home while a guest books.
+    keyInsight: Search is split off for the right reason, but a lock in a cache can be lost in a failover, and a host edit can slip past it.
+    commonMistakes:
+      - Answering date searches from the booking store and sizing it only for bookings
+      - Letting host edits and guest bookings write the calendar by different paths, so they can both win
+  - id: nights-index-pay
+    name: A record for each night, search from an index, money taken after the sale
+    idea: Each night of a home is its own record, taken for a stay by one statement that changes only free or lapsed nights, all or nothing. Hosts use the same statement. A search index with free-night bits is fed from the changes. A hold ends by the time in the record, and money is held on the card, the nights sold, then the money taken.
+    keyInsight: Each part keeps one promise. One statement means a night is never sold twice and a host cannot overlap a guest, the index keeps search off the store, and the order of paying means no charge without the stay.
+    strong: true
+    commonMistakes:
+      - Taking the money before the nights are sold, so a lost race means a refund
+      - Freeing held nights with a timer that can be lost, so a night stays held for ever
+wrongApproaches:
+  - id: check-then-act
+    idea: Read the dates, and if they are free, write the booking.
+    whyWrong: Two guests can both read free before either writes, and both are told they have the stay.
+    counterexample: Two guests press hold on overlapping dates within a millisecond.
+    probe: Two guests ask for overlapping dates at the same moment. Walk me through what each request reads and writes.
+    figures: [race]
+  - id: ranges-document
+    idea: Keep one document for each home with its booked ranges, and decide overlaps in the service.
+    whyWrong: Every booking and every host edit rewrites the same document, so writers overwrite each other or queue behind a slow service.
+    counterexample: A host blocks a week while a guest books two nights inside it.
+    probe: A host blocks a week at the moment a guest books two nights inside it. What decides who wins?
+    figures: [race]
+  - id: search-the-store
+    idea: Answer each date search by reading the calendar of every home in the area.
+    whyWrong: Search outnumbers booking by hundreds to one, so the store that decides bookings would carry all of it.
+    counterexample: A peak hour of searches across a big city.
+    probe: How many calendar reads does one search cost, and how many searches arrive a second at peak?
+    figures: [load:store]
+  - id: charge-first
+    idea: Charge the card in full, then try to sell the nights.
+    whyWrong: When another guest wins the race, the first guest has been charged for nothing and needs a refund.
+    counterexample: Two guests pay for the same night and one of them loses.
+    probe: A guest pays and then finds the night gone. What did they see on their card?
+    figures: [late-pay]
+  - id: timer-release
+    idea: Set a timer for each hold and free the nights when it fires.
+    whyWrong: A lost or late timer keeps a night held long after the guest left.
+    counterexample: The machine holding the timers restarts at a busy hour.
+    probe: The process that fires your timers restarts. What happens to the holds it was going to end?
+    figures: [lifecycle:take]
+hints:
+  - level: 1
+    text: Which number in your estimates should shape this design most?
+    when: They are drawing boxes without having used the search load.
+  - level: 2
+    text: Two guests see the same dates free. What decides which one gets them?
+    when: They take dates without saying where the check and the change happen.
+  - level: 3
+    text: A host blocks dates while a guest is booking them. How do you make sure only one wins?
+    when: Host edits and guest bookings go down different paths.
+  - level: 4
+    text: A card is approved a few seconds after the hold ended. What should the guest pay, and what should they get?
+    when: Payment and the time of the hold are treated as separate problems.
+  - level: 5
+    text: If a search may be a few seconds old, where could the date check be answered other than the store that decides bookings?
+    when: They read the booking store for every search.
+deepDives:
+  - question: Two guests want overlapping dates of one home at the same moment, and a host blocks some of them. How do you make sure only one wins?
+    goodAnswer: 'Rejects reading then writing, and rejects a lock in a cache because a failover can lose it. Keeps a record for each night of each home, and takes a whole stay with one statement in the home database that changes only nights that are free or held past their time, under each row lock. The second request re-checks the committed rows and changes nothing. Compares rows changed with nights asked and rolls back if short, so a hold is all or nothing, with rows locked in date order. A host block uses the same statement, so it cannot overlap a guest. A unique key on the home and the night in tickets is a second guard, and an idempotency key makes a retry find the same order. Says outside calendars can be stale up to {{sync_interval_s}}, so a clash is found at the next pull and flagged, not prevented. In a busy weekend a loser is cheap and is sent back to search at once.'
+    push: A guest asks for four nights, and another has just taken the third. The app times out and sends the same request again. What does each guest end up with?
+    figures: [race, holiday, sync, schema:tickets]
+  - question: How do you make date search fast, and how stale can it be?
+    goodAnswer: 'Works out that search is {{peak_search_qps}} at peak, so reading the store would be {{naive_reads}}, and keeps search off the store. Keeps a search index with a bit for each night of each home, so a stay is a comparison of bits after filtering by area, and every node holds all {{index_bytes}}, so {{search_replicas}} cover the peak. Feeds it from an outbox written in the same transaction as each change and relayed to a queue keyed by listing, so no change is lost, and rebuilds a lost node from a snapshot of a healthy copy plus the changes after its queue position. Says a result can be {{index_lag_s}} old, which is {{stale_nights}} changed at peak, and the hold is the real check: a guest who finds the night gone is sent back to search at once. Handles a repeated or late update with a version raised for each home in the same transaction, one number a home in the index. If the relay stops, changes wait in the outbox, search falls behind and more holds find nights gone, but nothing is sold wrongly; on restart the backlog drains in order and repeats are dropped by version.'
+    push: The relay between the store and the queue stopped for ten minutes at the evening peak, then restarted and sent some changes twice. What did searches and holds show in those minutes, and what does the index do with the backlog?
+    figures: [search-reads, feed, stale]
+  - question: How does a hold end, and what happens when a card is approved after it ends?
+    goodAnswer: 'Writes the end time in the row and treats a lapsed hold as free in the statement that takes nights, on the database clock, so no timer or worker is needed, with a sweeper only to tidy and announce. Sees that an approval can arrive after the hold ends. Rejects charging first, which means refunds, and charging in full on the hold. Turns the hold to a short extra time when pay is pressed, only while it is live, for {{pay_grace_s}}, which is {{grace_over_timeout}} the longest answer of the payment system. Holds the money on the card with the order id as the key, sells the nights and writes the tickets only if they are still this order, then takes the money from a command written with the sale, and releases it if the sale changes too few rows. A job checks orders whose time ran out by order id and cancels by order id.'
+    push: The payment system answers pending and your job runs while it is still pending. Walk me through the next minute for the guest, the nights and the money.
+    figures: [lifecycle, late-pay]
+followUps:
+  - question: What changes if you serve several regions?
+    goodAnswer: Each home lives in one region database, chosen by where it is, so its nights are decided in one place. Search copies are kept in every region and fed from the changes. A guest booking a home far away goes to that home region.
+  - question: A host wants to change the price of nights that are already held. What happens?
+    goodAnswer: The order keeps the price it was held at. A price edit changes only free nights, in the same statement style, so a held or sold night is never changed under a guest.
+  - question: How would you stop a guest from holding many homes without paying?
+    goodAnswer: Limit open holds for each account, release them at once when the guest leaves, and keep the hold short. At the numbers here a hold keeps few nights out of sale, so a limit for each account is enough.
+  - question: What breaks first as load grows?
+    goodAnswer: The search index as searches grow, the change queue when it falls behind, the calendar databases as tickets and stayed nights pile up, synced outside calendars, and payments in a busy weekend. For each, says how they would see it coming and what they would do.
+  - question: How do reviews fit in?
+    goodAnswer: The payout worker opens reviews once the last night of the stay has passed, for about two weeks. They are a small write load next to search, so they sit in a store of their own and never touch the calendar.
+rubric:
+  - dimension: requirements
+    strong: Asks about homes, bookings, how much guests search, how far ahead they book, instant book, host blocks, outside calendars and how stale search may be. States what is left out.
+    weak: Starts drawing straight away, or never asks how search and booking differ in load.
+  - dimension: estimation
+    strong: Works out search against booking, storage for a record per night, and what reading the store for search would cost, and uses them to decide something. Sizes the search fleet with headroom and one spare.
+    weak: Works out only daily totals, or never refers to the numbers again.
+  - dimension: architecture
+    strong: A booking service that decides nothing alone, a calendar store that does, a search index fed from changes, host edits on the same path as guests, and payment as a service. Walks a search, a hold and a block through every part.
+    weak: One database for homes, calendars and search, or host edits on a path of their own.
+  - dimension: deepDive
+    strong: Takes a whole stay in one all-or-nothing statement and backs it with a unique ticket. Keeps search off the store with an index and says how stale it is. Closes the gap between paying and expiry and takes money only after the sale. Says what happens on each failure without being pushed.
+    weak: Names locks or caches with no mechanism, and stays at the surface when pushed on timing.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as search a few seconds old, outside calendars repaired not prevented, and nights kept a little longer while paying. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - night rows
+  - conditional write
+  - availability bitmap
+  - paying state
+  - set money aside
+safeWords:
+  - for: night rows
+    say: what is stored for each date of a home
+  - for: conditional write
+    say: where the check and the change happen
+  - for: availability bitmap
+    say: how search knows which dates are free
+  - for: paying state
+    say: what the hold does when pay is pressed
+  - for: set money aside
+    say: what the payment system can do before taking money
+interviewerNotes: >-
+  Most candidates draw a search service, a booking service and a database, and say they lock the dates. The round is about three moments. The instant two guests, or a guest and a host, want one night: push until the check and the change are one step, and ask how a host block meets a guest hold. The way search answers dates: ask for the numbers before the design, and see whether they keep search off the store that decides bookings. And the few seconds when payment finishes after the hold: this is where most answers charge a guest for nothing. Do not let the round turn into a payment design, the payment system is a service they can rely on. Numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A night of a home is one of a kind, so every part of the design is about one moment when two things could both happen. When two guests, or a guest and a host, want a night, one statement in one database checks and takes it, so only one wins. Search is a different job with a different load, so it is answered from a copy that may be a few seconds old, and the real check happens when a guest holds. When a guest walks away, the end time in the record frees the night with nothing to run. And when a card is approved late, the nights are kept while paying and money is only taken after the sale.
+  prerequisites:
+    - What a database transaction and a row lock do
+    - That a request can time out and be sent again
+    - That a card payment can be approved first and taken later
+    - What a search index is and how it is kept up to date
+  analogies:
+    - A hotel front desk with one key board. Each room key is on a hook, and a key is given out by the one clerk who sees the hook, so two guests cannot both leave with it.
+    - A shop window display. It may be a few minutes behind the shelves, and the till is where a sale is really decided.
+  lesson:
+    - ask: A guest holds two nights of one home. What does each part do with it, and what can come back?
+      goal: Follows the hold from the app to the booking service, which keeps nothing, and on to the calendar store, which alone decides a night, and names the two answers, held until a set time or taken.
+      figures: [diagram:start]
+    - ask: What does the calendar store keep, so that a night can be sold to one guest only?
+      goal: Says each date of each home is kept on its own with its state, the order that has it and its price, and that a sold night gets one ticket, which a second sale of it cannot get.
+      figures: [diagram:data]
+    - ask: Guests search hundreds of times for each stay they book. Should search read the calendar store?
+      goal: Works out both rates, says search outnumbers booking by hundreds to one, and answers search from a copy of the free nights kept apart from the store that decides them.
+      figures: [load:rates, load:store, diagram:search]
+    - ask: Two guests want overlapping dates of one home at the same instant. Who gets them, and why?
+      goal: Makes the check and the change one statement for the whole stay, all or nothing, under each date's lock, so the second guest's statement finds a night held and changes nothing, with a unique ticket for each night behind it.
+      figures: [diagram:data, race, schema:homes, schema:nights, schema:orders, schema:tickets, holiday]
+    - ask: How does the search copy stay current, and what does a guest see when it is a few seconds old?
+      goal: Feeds the index from changes written in the same transaction as the change, drops repeats by the newest change applied for each home, says a result may be a few seconds old, and sends a guest whose hold finds a night gone back to search.
+      figures: [diagram:search, search-reads, feed, stale, schema:versions]
+    - ask: A host blocks dates, and a calendar on another site books one of them. What happens?
+      goal: Sends host blocks down the same statement as guest holds, so the two cannot overlap, and says an outside calendar is pulled, so a clash is found at the next pull and flagged to a person.
+      figures: [diagram:hosts, block-flow, sync]
+    - ask: A guest holds dates and closes the tab. How do the nights come back, even if a worker is down?
+      goal: Writes the end time in the record and treats a lapsed hold as free in the statement that takes nights, so the nights come back on time by the store's clock, with a sweeper only to tidy and tell search.
+      figures: [diagram:holds, lifecycle:take, lifecycle:lapse, schema:ends, lapse]
+    - ask: A guest presses pay twenty seconds before the end, and the card takes forty. What happens?
+      goal: Extends the hold once when pay is pressed, holds the money on the card, sells the nights, then takes the money, releases it if the sale finds the nights gone, and says who finishes the sale when the booking service dies after the approval.
+      figures: [diagram:pay, late-pay, lifecycle:paying, recover]
+    - ask: Walk a hold and payment, a search and a payout through every part.
+      goal: Walks each path hop by hop, including a sale that finds the nights gone and releases the money, and a payout keyed by the order so a retry pays once.
+      figures: [diagram:pay, book-flow, search-flow, payout-flow]
+    - ask: What breaks first as load grows, and what happens when the calendar store's primary fails?
+      goal: Names the search index, the change queue, the calendar databases as tickets pile up, outside calendars and payments, with a signal for each, and says a guest is told of a hold only once a copy has it, so a failover loses no hold.
+      figures: [diagram:data, failover]
+  practiceVariants:
+    - change: Hosts must approve each stay before it is confirmed.
+      teaches: How a hold waits for a person, and why its time and the sweeper still end it.
+    - change: A host rents rooms, and a guest may book several rooms of one home.
+      teaches: How the record for each date becomes a record for each room and date, still taken in one statement.
+    - change: Serve the whole world from three regions.
+      teaches: Which paths can stay local, and why each home calendar must still be decided in one place.

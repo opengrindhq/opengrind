@@ -1,0 +1,264 @@
+<section step="1">
+<p>A change detector looks like a vision question, and weak answers start by naming a network. The interviewer is listening for something earlier: what the agency will do with an alert, what counts as a change worth one, and how that becomes a label. Get that wrong and the model learns to flag clouds, harvests and its predecessor's mistakes, very accurately.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What does the agency do with a result?</p><p><b>Interviewer:</b> It sends a team to new buildings, flooded land and cleared forest, and planners use a map layer of change.</p></div>
+<div class="talk"><p><b>You:</b> How fast must an alert come?</p><p><b>Interviewer:</b> Within {{alert_sla_hours}} of an image arriving.</p></div>
+<div class="talk"><p><b>You:</b> Which images do we get?</p><p><b>Interviewer:</b> Several satellites, from about a metre to ten metres a pixel. Each place comes round again about every {{revisit_days}}, and many passes are cloudy.</p></div>
+<div class="talk"><p><b>You:</b> How do we know what is true on the ground?</p><p><b>Interviewer:</b> Analysts review tiles and a verdict is final in about {{analyst_delay_days}}. Field checks are few, about {{field_checks_per_month}}, and each takes {{field_delay_days}} to come back.</p></div>
+<div class="talk"><p><b>You:</b> What is the smallest change that matters?</p><p><b>Interviewer:</b> An agreed minimum mapping unit: a few hundred square metres of new roof or cleared ground. Anything smaller is ignored.</p></div>
+<div class="talk"><p><b>You:</b> Is there a system today?</p><p><b>Interviewer:</b> A rule on index differences between two images, and analysts review what it flags. Assume nothing better exists.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>The agency wants fewer missed illegal clearings and floods without drowning its analysts. That is a business goal, so the first job is to narrow it into a prediction. {{fig:framing}} walks from one to the other.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>Fewer missed new buildings, floods and clearings, with a review load analysts can carry</td><td>A false alert costs analyst time and a miss costs ground nobody sees.</td></tr>
+<tr><td>What the model predicts</td><td>For one tile and one pair of images, a mask of changed pixels, a class, and the chance that a real event happened</td><td>A prediction per pair can be ranked and thresholded. Whole-image labels cannot say where.</td></tr>
+<tr><td>A positive example</td><td>A pair where an analyst confirmed new change of an agreed class above the agreed smallest size</td><td>The old rule's flags would teach the rule's own mistakes, and any pixel difference is mostly cloud, shadow, season and shifted grids.</td></tr>
+<tr class="picked"><td>The task</td><td>Rank events by a priority built from those predictions, and alert on the top</td><td>Analysts can review only so many, so the order matters as much as the cut.</td></tr>
+</tbody></table><figcaption>The goal, narrowed step by step into something a model can learn</figcaption></figure>
+
+<h3>How we will know it worked</h3>
+<p>Offline, we judge on logged pairs the model never saw. In an experiment, we judge on real analysts and real alerts. {{fig:metrics}} keeps the two apart, and lists the guardrails a launch must not hurt.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, events</td><td>Recall of confirmed events at the alert precision floor, by class and by region</td><td>Whether real changes are found without flooding the queue</td></tr>
+<tr><td>Offline, screen</td><td>Share of confirmed events the cheap screen keeps</td><td>Whether the first stage throws away what the model needed</td></tr>
+<tr><td>Offline, scores</td><td>Pixel overlap of the mask, as a diagnostic only, and calibration of the event score after resampling</td><td>Pixel overlap is inflated by unchanged ground; calibration lets a threshold mean something</td></tr>
+<tr class="picked"><td>Online, main</td><td>Share of alerts an analyst confirms, and confirmed events found per analyst-day</td><td>The goal itself: more real events for the same review time</td></tr>
+<tr><td>Online, guardrails</td><td>False alerts per region, alerts older than the deadline, review backlog, recall on a random audited slice</td><td>That the gain did not come from one region, a slow pipeline or a swamped queue</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth testing; the experiment decides what ships</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The sizes decide what is affordable, so work them out now. The watched ground, {{monitored_km2}}, is cut into working tiles of {{tile_km2}}, which makes {{tiles}}.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} shows what a day brings. Of {{tile_passes_per_day}}, about {{usable_passes_per_day}} are clear enough to use, and the screen passes on {{screened_pairs_per_day}}. Only {{events_per_day}} are new changes, so almost every pair shows nothing new. That one fact shapes the labels, the screen and the metrics.</p>
+<figure data-figure="load"></figure>
+<p>We leave out buying imagery, the satellites' own corrections and the agency's dispatch tools. Image stores are large, {{archive_bytes}} over the archive years, but they are plain storage and not the hard part.</p>
+</section>
+
+<section step="2">
+<p>A model learns from what was logged, so the logging is part of the design. A field that was not logged when a pair was scored cannot be learned from later.</p>
+
+<h4>What we log</h4>
+<p>A pair is a new image of a tile against the last clean image of the same tile taken at the same time of year. Every pair gets a pair id. We log the scene ids, acquisition times, sensor and resolution, cloud and shadow fractions, the alignment residual, the screen score, the model score and version, the alert shown, the review queue the pair entered and the chance it had of being picked for review. An analyst's verdict carries the same pair id. A verdict is final after {{analyst_delay_days}}, so the join waits that long, and field checks join {{field_delay_days}} later. At any moment {{pending_reviews}} sit in the join, waiting. {{fig:pipeline}} shows the join beside the two ways features are made, and where the served features come back in.</p>
+<figure data-figure="pipeline"></figure>
+
+<h4>The features</h4>
+<p>{{fig:features}} groups them by what they describe. The last column says how fresh each must be, which decides where it is computed.</p>
+<figure id="features"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>The pair</td><td>Both images on a common grid, their bands, and the difference between them</td><td>When the scene arrives</td></tr>
+<tr><td>Quality</td><td>Cloud and shadow masks, sun elevation, viewing angle, alignment residual</td><td>When the scene arrives</td></tr>
+<tr><td>Reference</td><td>The latest clean image of the tile from the same season</td><td>Updated whenever a cleaner image arrives</td></tr>
+<tr><td>The place</td><td>Seasonal baseline per tile, land-cover prior, how often the tile has changed before</td><td>In batch, daily or weekly</td></tr>
+</tbody></table><figcaption>Features, by what they describe and how fresh they must be</figcaption></figure>
+<p>One rule keeps training honest. The scorer logs the features it used, under the pair id, and the example in {{fig:example}} is built from that log. Rebuilding the values for that moment from the tables is weaker. The reference changes as cleaner images arrive and mask code gets new versions, so a rebuild can pick a reference or a mask that serving never had, and a different piece of code computes it. So we keep what was served, and a daily check compares a sample of logged features with a fresh computation to catch the two drifting apart.</p>
+<figure data-figure="example"></figure>
+<p>Almost all pairs are unchanged, so we keep every confirmed change and a sample of unchanged pairs, taken in each screen-score band, plus hard negatives such as cloud edges, harvested fields and receding floods. The sampled ones are weighted back up when training.</p>
+
+<h3>What counts as a confirmed change?</h3>
+<p>The label is the most important choice here, because the model becomes very good at whatever it is told. {{fig:labels}} takes four pairs and scores them two ways. The old rule's flags call a bare harvested field and a cloud shadow positives, and miss a new roof hidden under tree shade.</p>
+<figure data-figure="labels"></figure>
+
+<h4>Option 1: the old rule's flags</h4>
+<p>Plentiful and free. But the model learns to agree with the rule, harvests and shadows included, and never learns what the rule missed.</p>
+
+<h4>Option 2: analyst verdicts on alerts only</h4>
+<p>Much cleaner, but analysts only look at what was alerted. Labels exist for what the old system chose to show, which is a selection bias. {{fig:reviewed}} shows the gap: pairs the rule did not flag are almost never reviewed, so their labels say nothing about misses.</p>
+<figure data-figure="reviewed"></figure>
+
+<h4>Option 3: a random slice, with logged chances, plus analyst verdicts and field checks</h4>
+<p>Analysts split their time across three queues. {{alert_reviews_per_day}} go to alerts, {{random_labels_per_day}} to a stratified random slice drawn from all usable pairs by screen-score band, and {{uncertain_labels_per_day}} to pairs the model is unsure about. Each pair in the slice has a logged chance of being picked, and training weights it by the inverse of that chance. Pairs the screen would drop are in the slice too, which is how we later measure the screen. {{fig:label-options}} compares the three.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Label plan</th><th>Plentiful</th><th>Shows what was missed</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>The old rule's flags</td><td>Very</td><td>No</td><td>Teaches the rule's mistakes</td></tr>
+<tr><td>Analyst verdicts on alerts</td><td>Some</td><td>No</td><td>Labels only where the old system looked</td></tr>
+<tr class="picked"><td>Random slice plus verdicts plus field checks</td><td>Thin, but weighted</td><td>Yes, once weighted by logged chances</td><td>Few positives per class and region</td></tr>
+</tbody></table><figcaption>Three label plans and what each can show</figcaption></figure>
+<p><b>We choose</b> the third. The label also settles late, so we split it. Analyst verdicts are final after {{analyst_delay_days}}, and they train the model. Field checks take {{field_delay_days}} and there are few, about {{field_checks_in_window}} inside one training window, with {{pending_field_checks}} still on their way. That is far too few to train on, so they calibrate the scores and audit precision, never train. Analysts see only {{label_coverage_pct}} of usable pairs, so what they see must be chosen with care.</p>
+<p>The random slice finds about {{random_positives_per_day}} new changes, which is {{random_positives_window}} in one training window. That is enough to weight and to measure recall overall, and thin for any one class and region. We stratify by screen band so that positives are not left to chance, cap the weights, and report effective sample sizes. Analysts also disagree on edge cases such as a flooded field beside a river, so a sample is labelled twice and the agreement rate is kept per class.</p>
+<div class="talk"><p><b>Interviewer:</b> Two analysts disagree on a flooded field next to a river. What does the label say?</p><p><b>You:</b> A third reviews it, and if they still disagree the pair is marked uncertain and kept out of training as a positive or a negative. We track the agreement rate, because a model cannot beat the noise in its labels.</p></div>
+<ul>
+<li>The random slice costs real review time that could have gone to alerts.</li>
+<li>With so few random positives, per-region recall has wide error bars, and we say so in reports.</li>
+<li>Verdicts are final late, so the newest changes are the last to become training data.</li>
+<li>An analyst who sees the model's mask tends to agree with it. Random-slice tiles are shown without the score, and a sample of alerts is reviewed blind too, to measure how much the shown score moves verdicts.</li>
+</ul>
+
+<h3>How do clouds, seasons and a shifted grid stop looking like change?</h3>
+<p>Two images of the same ground differ for many reasons, and few are change. {{fig:falsechange}} lists four. The model can only judge what is left after the steps before it.</p>
+<figure data-figure="falsechange"></figure>
+
+<h4>Option 1: difference the raw images</h4>
+<p>Simple, and most of what it flags is a cloud, a shadow, a harvest or an edge that moved by a pixel.</p>
+
+<h4>Option 2: align the images, then difference</h4>
+<p>Co-registration puts both dates on one grid and corrects small shifts, which removes the shifted-edge errors. Clouds and seasons are still there.</p>
+
+<h4>Option 3: alignment, a same-season reference and masks</h4>
+<p>Align, take the reference from the same time of year so the season is not the change, and mask clouds and shadows so those pixels are left out. Images of different resolution are resampled to a common grid, usually at the coarser of the two, so a pair of a one-metre and a ten-metre image is compared at ten metres, and the agreed smallest size then decides what can be seen. {{fig:align-options}} compares the three.</p>
+<figure id="align-options"><table class="compare">
+<thead><tr><th>Approach</th><th>Removes</th><th>Leaves</th></tr></thead>
+<tbody>
+<tr><td>Raw difference</td><td>Nothing</td><td>Season, cloud, shadow, shifts</td></tr>
+<tr><td>Alignment only</td><td>Shifted edges</td><td>Season, cloud, shadow</td></tr>
+<tr class="picked"><td>Alignment, same-season reference and masks</td><td>Shifts, season, most cloud and shadow</td><td>Residual error on hills, thin cloud</td></tr>
+</tbody></table><figcaption>Three ways to get two images ready to compare</figcaption></figure>
+<p><b>We choose</b> the third. We log the alignment residual for each pair and drop pairs over a limit, and the cloud and shadow fractions decide whether a pair is usable at all, which is why {{usable_pct}} of passes are.</p>
+<div class="talk"><p><b>Interviewer:</b> A whole farming district flags on one day. What do you check first?</p><p><b>You:</b> The dates against the reference, then the alignment residual and the cloud mask for those scenes. A district that flags all at once is far more likely a season or a processing change than a hundred new buildings.</p></div>
+<ul>
+<li>On hills, a shift between views leaves a residual the alignment cannot remove.</li>
+<li>Thin cloud and haze slip through the mask and darken a pair.</li>
+<li>A reference from the same season may be a year old, so a roof built in spring would differ on every pass until next year's reference. An event whose area overlaps one already in the change layer is not alerted again, so each change alerts once; a wrong entry there can hide a later real change on the same ground.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. The alert path turns a new image into an alert and answers the agency's reads. The learning path learns from analysts' verdicts, and the two meet at the image archive, the model registry and the change layer.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Reading the map</h4>
+<p>The agency's reads are light: at peak, {{peak_query_qps}}. The API serves the change layer by tile and date, and the alerts service serves ranked alerts. We keep the hard part, the image work, off that path entirely.</p>
+
+<h4>A new image becomes an alert</h4>
+<p>{{fig:serve}} follows one image. It is batch work and not a request: images come in as satellites pass, and the work runs in a batch window. Detail beyond the flow, such as retries and the queue of late scenes, lives in text.</p>
+<figure data-figure="serve"></figure>
+
+<h4>Learning from analyst verdicts</h4>
+<p>{{fig:learn}} is the slow half. A model is trained each month from the newest {{train_window_days}} of final verdicts, scored beside the serving model in a shadow run, then given a small block of regions. A monthly refresh scores new scenes only, and the change layer records the model version behind each entry. The archive is reprocessed only when a model changes what history should say, such as a new class or a clear gain in recall on the random slice, not after every refresh.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>An alert is due {{alert_sla_hours}} after arrival. {{fig:budget}} shows the plan: {{pipeline_hours}} end to end, which leaves {{sla_headroom}} for retries, late downlinks and queues. Alignment is the longest step at {{align_hours}}, so it is the first place to look when the deadline slips. The batch window for the screen and the model is {{model_hours}}. Even with no screen, the live model work, {{model_gpu_s_unscreened}}, would fit on a handful of accelerators in that window, so the live path is not what forces the screen.</p>
+<figure data-figure="budget"></figure>
+
+<h4>Start with a baseline</h4>
+<p>Before anything learned, there is a rule that needs no training: align the pair, difference an index of the clear pixels, and keep areas above the agreed smallest size. It is a close cousin of the old rule, with masks and same-season references added. It becomes the cheap screen and the fallback if the model is down, and every later model must beat the old system in an experiment.</p>
+<p>{{fig:model-down}} shows that fallback. While the change model does not answer, the screen's rule writes the change layer and sends its events to the alerts service, so alerts still arrive inside the deadline, with more false ones, and the change layer records the rule as the version behind those entries.</p>
+<figure data-figure="model-down"></figure>
+
+<h3>Which model, and how many pairs does it see?</h3>
+<p>The change model costs {{pair_gpu_ms}} of GPU time per pair. That is nothing for a day's live work, but the archive holds {{archive_pairs}} that are reprocessed only when a model changes what history should say. {{fig:funnel}} shows the stages: a cheap screen on all usable pairs, then the model on what it keeps, then ranking. The screen costs {{screen_core_s_per_day}} on CPUs and keeps {{screened_pairs_per_day}}, and the model then spends {{model_gpu_s_per_day}} on them.</p>
+<figure data-figure="funnel"></figure>
+<p>The sum that forces the screen is the reprocessing run, in {{fig:backfill}}. Running the model on every archived pair is {{backfill_gpu_days_unscreened}}, which on {{backfill_gpus}} takes {{backfill_days_unscreened}}, more than half of a month of lent hardware for every model change. Behind the screen it is {{backfill_gpu_days_screened}}, which takes {{backfill_days_screened}}. The screen's own work over the whole archive, on {{backfill_cores}}, is {{screen_backfill_days}} of computing, but every pair must first be read back: {{archive_bytes}} at {{archive_read_gb_s}} takes {{archive_read_days}}. A reprocessing run is bound by reading, not by the screen, so the archive is read once, region by region, and both stages work on what was read.</p>
+<figure data-figure="backfill"></figure>
+
+<h4>Option 1: the baseline alone</h4>
+<p>Cheap and explainable. It cannot tell a new roof from a bright field, because it sees only pixel differences and no structure.</p>
+
+<h4>Option 2: gradient-boosted trees on tile statistics</h4>
+<p>A good second baseline: fast to train, and easy to check. It works on summaries of the difference over a tile, so it loses the local shape of a roof or a cleared patch, and it cannot draw a mask.</p>
+
+<h4>Option 3: a segmentation model on every pair</h4>
+<p>Best on shapes, since one shared encoder reads both dates and a difference head compares what it sees, as a siamese design does. On every pair, though, it is too expensive to reprocess the archive.</p>
+
+<h4>Option 4: the same model behind the screen</h4>
+<p>The screen keeps the pairs with the largest differences, tuned for recall, and the model works only on those. {{fig:model-options}} compares them.</p>
+<figure id="model-options"><table class="compare">
+<thead><tr><th>Plan</th><th>Finds shapes</th><th>Cost to reprocess</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Baseline alone</td><td>No</td><td>Tiny</td><td>Bright fields become alerts</td></tr>
+<tr><td>Trees on tile statistics</td><td>Partly</td><td>Small</td><td>No mask, loses small changes</td></tr>
+<tr><td>Segmentation on every pair</td><td>Yes</td><td>{{backfill_gpu_days_unscreened}}</td><td>Each model change blocks the archive</td></tr>
+<tr class="picked"><td>Segmentation behind the screen</td><td>Yes</td><td>{{backfill_gpu_days_screened}}</td><td>A change the screen drops is gone</td></tr>
+</tbody></table><figcaption>Four plans, by what they find and what reprocessing costs</figcaption></figure>
+<p><b>We choose</b> the last. Change is about local structure, which tile statistics lose, and the screen makes the archive affordable. The model has several outputs, trained together, as {{fig:heads}} shows: a change mask, a change class, and a chance that a confirmed event happened. Each has its label column in the training example. The alert priority is the chance of a confirmed event, times the mapped area, times a class weight the agency sets. Area is capped and scaled to between zero and one first, so that it can be multiplied with a chance. The mask loss is weighted, since changed pixels are a tiny share of every tile, and pixel accuracy would look excellent for a model that predicts nothing.</p>
+<figure data-figure="heads"></figure>
+<p>The screen is the weak link, because a change it drops is gone. Its cutoff is set on the random slice for recall, and its recall is measured there, from pairs it would have dropped, with their logged chances.</p>
+<div class="talk"><p><b>Interviewer:</b> How do you know the screen is not hiding events from the model?</p><p><b>You:</b> The random slice draws from all usable pairs, including those below the cutoff. Among confirmed events there, weighted by their chances, I look at what share the screen kept, per class and region.</p></div>
+<ul>
+<li>The screen's recall is estimated from a handful of positives, so it is noisy by class and region.</li>
+<li>One model across sensors of different resolution needs a separate check per sensor.</li>
+<li>A cutoff tuned on one season may keep too few pairs in another.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A new model goes through two gates. Offline, on pairs it never trained on, it must beat the serving model. Then it must prove itself in an experiment with real analysts. {{fig:gates}} lists what each gate checks.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Data contract</td><td>A sample of served features against a fresh computation</td><td>They agree, and masks and residuals match what serving saw</td></tr>
+<tr><td>Held-out time and region</td><td>Final verdicts from a later period and from regions held out</td><td>Recall at the precision floor holds by class and region, the screen keeps enough, and scores are calibrated after resampling</td></tr>
+<tr><td>Shadow run</td><td>Live scenes scored beside the serving model</td><td>Alert counts, timing and region mix are explained</td></tr>
+<tr class="picked"><td>Experiment on blocks of regions</td><td>A few blocks, until field checks mature</td><td>Confirmed share and events per analyst-day go up, and no guardrail gets worse</td></tr>
+</tbody></table><figcaption>What a model must pass before every region gets it</figcaption></figure>
+
+<h4>The experiment</h4>
+<p>We split by block of regions, not by tile. Neighbouring tiles interfere: an alert in one tile steers analysts to its neighbours, and a change often spans several tiles. Analysts are shared under either split, so each arm gets a fixed share of review time in proportion to its blocks, and neither can take time from the other. Blocks are paired by land type, and each is compared with its own weeks before the test, since a desert block and a farming block differ more than two models do. It runs at least {{field_delay_days}}, plus a review window of {{analyst_delay_days}}, so the field checks drawn during it have come back. A few blocks get only a small share of the {{field_checks_per_month}}, too few to compare the arms. So the decision rests on analyst verdicts, and the field checks audit that analysts in both arms agree with the ground as often. Guardrails are false alerts per region, the share of alerts older than the deadline, the review backlog and recall on the random slice. We stop early if the confirmed share in the treatment blocks falls below {{precision_floor_pct}}, or their alerts outrun the review share set aside for them. Recall on the random slice is a guardrail only against a large drop, pooled over the whole run: the slice finds about {{random_positives_per_day}} across every region, so a few blocks see very few a week. A routine monthly refresh with unchanged inputs goes through the offline gates, the shadow run and the guardrails. A new sensor, a new class or a new alert policy changes what the future data holds, so it needs the full experiment.</p>
+<p>Offline numbers can mislead. The held-out pairs came mostly from what the old rule flagged, and an average over regions can hide a desert or a coast where the model is poor.</p>
+
+<h3>Which alerts get a review, and what do field checks say?</h3>
+<p>Meeting the recall target of {{target_recall_pct}} at the precision floor of {{precision_floor_pct}} needs {{alerts_needed}}, and analysts can review {{alert_reviews_per_day}}. {{fig:alerts-gap}} shows the gap: {{alerts_unreviewed}} would go unreviewed. An alert threshold is therefore a policy choice, not a property of the model.</p>
+<figure data-figure="alerts-gap"></figure>
+<p>A false alert costs analyst time and sends a team to nothing. A miss is an illegal clearing nobody sees until the next image or a field visit.</p>
+
+<h4>Option 1: one fixed score cutoff</h4>
+<p>Easy to explain. After a flood or a cloudy week the number of alerts swings, and the queue is either empty or swamped.</p>
+
+<h4>Option 2: the top of each day's list, up to the review budget</h4>
+<p>Respects the queue, but it ignores what each alert is worth and never says what the cut costs.</p>
+
+<h4>Option 3: ranked priority, a precision floor, and field checks as audit</h4>
+<p>Alerts are ranked by priority, which uses chance, area and class. The agency lead and the analyst manager set the floor and the queue size, and the rank decides which alerts get a review. {{fig:policy-options}} compares the plans.</p>
+<figure id="policy-options"><table class="compare">
+<thead><tr><th>Plan</th><th>Respects the queue</th><th>Prices a miss</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>Fixed cutoff</td><td>No</td><td>No</td><td>A queue that swings with the weather</td></tr>
+<tr><td>Top of the day's list</td><td>Yes</td><td>No</td><td>A cut nobody can explain</td></tr>
+<tr class="picked"><td>Ranked priority, floor, audit</td><td>Yes</td><td>Yes, through the class weight</td><td>A stale calibration</td></tr>
+</tbody></table><figcaption>Three ways to decide which alerts are reviewed</figcaption></figure>
+<p><b>We choose</b> the third. Alerts beyond the queue are published as unconfirmed on the map layer, ranked below the reviewed ones, and the agency can add analysts or lower its recall target; the gap is a number it can see and decide on. Precision is measured on reviewed alerts. Recall is measured on the random slice, weighted by its logged chances. A score used as a probability must be calibrated, so we check observed confirmation against predicted score after resampling, by class and region. Field checks, {{field_checks_in_window}} in a window, audit it: too few to train on, enough for a spot check of precision where analysts and the ground might disagree.</p>
+<div class="talk"><p><b>Interviewer:</b> A flood season doubles the alerts overnight. What happens to the queue?</p><p><b>You:</b> Ranking keeps the highest priority for review, the rest go out as unconfirmed, and the agency sees the backlog number. If the confirmed share drops below the floor, we pause the new policy and keep the serving one.</p></div>
+<ul>
+<li>A calibration that was right last season can be wrong in the next, so it is re-checked each month.</li>
+<li>Unreviewed alerts have no verdicts, so their precision is unknown.</li>
+<li>Field checks are few and slow, so they audit rather than steer.</li>
+<li>The queue steers future labels: what is ranked high is reviewed, and so is learned from.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>A change model decays quietly. Sensors are replaced, processing code is updated, and seasons repeat only roughly. Nothing crashes; the confirmed share just sags. So most of this step is about noticing. {{fig:breaks}} lists what goes wrong first, how we would see it and what we would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What goes wrong</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>A new sensor or processing version shifts pixel values</td><td>Daily band statistics and false-alert rate by sensor and region</td><td>Hold the sensor out of the model, retune the screen, and score it in a shadow run</td></tr>
+<tr><td>The share of alerts analysts confirm falls</td><td>The weekly confirmed share against the floor of {{precision_floor_pct}}</td><td>Check calibration and the region mix, then retrain</td></tr>
+<tr><td>Alignment gets worse</td><td>The registration residual per scene, and alignment hours against {{align_hours}}</td><td>Fix the alignment source; drop pairs over the limit</td></tr>
+<tr><td>The screen starts dropping real events</td><td>Screen recall on the random slice, weekly</td><td>Lower the cutoff for that sensor and region, and pay the extra reprocessing</td></tr>
+<tr><td>New construction styles or a first-year season mismatch</td><td>Recall on the random slice by region, and the same tile in the same season a year apart</td><td>Add hard negatives and examples from those regions, and widen the audit</td></tr>
+<tr><td>The review queue backs up</td><td>Queue age and the share of alerts past the deadline</td><td>Publish more as unconfirmed, add reviewers, or raise the floor</td></tr>
+</tbody></table><figcaption>What breaks or drifts first, how we would see it, and what we would do</figcaption></figure>
+<p>We retrain monthly, and a refresh scores new scenes only. The archive is reprocessed when a model changes what history should say, and then the model work behind the screen takes {{backfill_days_screened}}. The model feeds back into its own data: alerts steer analyst attention, which decides which labels exist. The random slice is what keeps that loop honest.</p>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We define a positive by analyst confirmation, and accept slow, scarce labels over plentiful, wrong ones.</li>
+<li>We spend a share of review time on a random slice, and lose some alert reviews to keep measuring misses.</li>
+<li>We put a cheap screen in front of the model, and accept that what it drops is lost.</li>
+<li>We treat the alert threshold as policy, and accept that some alerts go out unreviewed.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>The share of alerts confirmed each week, by region and class.</li>
+<li>Screen recall and calibration on the random slice.</li>
+<li>Pixel statistics, residuals and cloud fractions, by sensor.</li>
+<li>Time from arrival to alert, and the review backlog.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>A model that reads a whole sequence of images of a tile, not one pair.</li>
+<li>Ground checks that target the pairs the model is least sure of.</li>
+<li>Per-region tuning of the screen cutoff, once its recall has enough evidence.</li>
+</ul>
+</section>

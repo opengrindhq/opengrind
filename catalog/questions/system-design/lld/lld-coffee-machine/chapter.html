@@ -1,0 +1,240 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A coffee machine looks like a toy question, and that is the trap. Nobody needs to be told what a latte is, so the marks go to the person who sees that a drink is only data, finds the one rule that matters, and keeps every other part from knowing about it. The rule is that a drink is made whole or not at all.</p>
+<p formats="classic">The prompt is only "Design a coffee machine." None of what follows is on the table until you ask. Ask first about the rules that change the classes, such as what a recipe is and what happens when the stock is short, and leave the colour of the buttons for later.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What are the units, and what is the stock of an ingredient nobody added?</p><p><b>Interviewer:</b> Whole units of any named ingredient. One never added has 0.</p></div>
+<div class="talk"><p><b>You:</b> What makes a recipe valid?</p><p><b>Interviewer:</b> A name, at least one ingredient, one positive amount for each, and no ingredient twice. Otherwise it is refused and nothing is added.</p></div>
+<div class="talk"><p><b>You:</b> What if a recipe is added under a name that already exists?</p><p><b>Interviewer:</b> It is refused, and the first recipe stays.</p></div>
+<div class="talk"><p><b>You:</b> What if only some of the ingredients are there?</p><p><b>Interviewer:</b> Then nothing is brewed and nothing is used. Exactly enough is enough.</p></div>
+<div class="talk"><p><b>You:</b> When does an order fail, and what comes back on success?</p><p><b>Interviewer:</b> It fails for an unknown drink, too little money or too little stock, and returns -1 with nothing changed. On success it returns the change, which may be 0.</p></div>
+<div class="talk"><p><b>You:</b> When is an ingredient low, and in what order is the list?</p><p><b>Interviewer:</b> When its stock is at or below its threshold. A never-stocked one has 0. Sorted by name, and empty when none is low.</p></div>
+<p>Three of those answers carry more weight than they seem to. "No ingredient twice" lets a recipe be a map from ingredient to amount, with no list to search. "Nothing is used" says the stock must check the whole recipe before it changes anything. And "only order sells" says brewing and selling are two different acts, so the sale record cannot live inside the brew.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Drinks as recipes: ingredient names with whole amounts, added to a menu.</li>
+<li>A stock of ingredients that is filled up and used, and that takes a whole recipe or nothing.</li>
+<li>Brewing a drink, and selling one for money with change given back.</li>
+<li>Later: which ingredients are low, and which ones a drink is short of.</li>
+</ul>
+<p class="note">Left out, and said out loud: temperature, grinding and pouring as real steps, payment hardware, a display, cup sizes, and cleaning. A drink here is a name and a list of amounts. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: machine, drink, recipe, ingredient, stock, menu, price, sale, threshold. Then drop every noun that has no behaviour of its own. An ingredient is only a name, so it stays a string. A drink and its recipe are the same thing, so there is one class for both. A price is a number kept beside the recipe, not a class. What is left is a recipe, the places that keep things, and one small part that joins them for a sale, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>CoffeeMachine</b></td><td>The menu, the stock, the sales record, the watch and the order desk</td><td>Passes each call along, and turns nothing into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Recipe</b></td><td>A name and a map from ingredient to amount</td><td>Checks that a request is a valid recipe, and says so by returning nothing when it is not</td><td>Know the stock, or brew itself</td></tr>
+<tr><td><b>Stock</b></td><td>The units left of each ingredient</td><td>Adds units, reports a level, names the ingredients a recipe is short of, and takes a whole recipe or nothing</td><td>Know prices, sales or what counts as low</td></tr>
+<tr><td><b>Menu</b></td><td>The recipes by name, and the prices by name</td><td>Adds a recipe once, finds it, sets and reads a price</td><td>Touch the stock</td></tr>
+<tr><td><b>Sales</b></td><td>The money taken and the cups sold of each drink</td><td>Records one sale and reports the totals</td><td>Decide whether a sale may happen</td></tr>
+<tr><td><b>OrderDesk</b></td><td>Nothing of its own: it is handed the menu, the stock and the sales record</td><td>Does one brew or one sale, checking everything before changing anything</td><td>Keep any amount or price itself</td></tr>
+<tr><td><b>LowStockWatch</b></td><td>A threshold for each watched ingredient</td><td>Names the watched ingredients whose stock is at or below their threshold</td><td>Change the stock</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The stock does not know what a price is, the menu does not know what is in the pantry, and the desk keeps nothing. Each class has one job, and the desk is the only place where two of them meet.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>CoffeeMachine</code> owns five parts, and builds them itself. The <code>OrderDesk</code> is handed the menu, the stock and the sales record, and holds them without owning them, so there is only ever one stock and one menu. The menu holds recipes. What sales and the low-stock watch added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture matter most. The first is that <code>Recipe</code> has no method that brews. It is data, so a new drink or a new ingredient is a new value passed to <code>addRecipe</code>, and no brewing code is edited. The second is the dashed line from <code>LowStockWatch</code> to <code>Stock</code>. The watch keeps thresholds, but the amounts stay in the stock, so the watch asks for a level each time and can never go out of date.</p>
+<p>Nothing here is an interface. Every part has exactly one version today, and an interface with one class behind it only adds a file. The twists below show where one would start to pay.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:order}} follows <code>order("espresso", 300)</code> for a drink priced at 250 with enough stock. Watch the order of things. The desk looks up the recipe and the price, checks the money, and only then asks the stock to take the recipe. The sale is recorded last, after the stock has said yes. A sale that fails at any earlier step has recorded nothing and used nothing.</p>
+<figure data-figure="order"></figure>
+<p>If the drink is unknown, or the money is below the price, the desk returns -1 before it touches the stock. If the stock refuses, the desk returns -1 and records nothing. The thin class passes that result straight along, so no method throws. <b>A brew</b> is the same path without the money and without the record: find the recipe, ask the stock to take it. That is why brewing is free and uncounted, as the interviewer said.</p>
+<p>The stock's rule is the heart of the question, and {{fig:take}} draws it for a latte with no milk. Every ingredient is compared with its stock first, and only when none is short does the stock lower any of them. Check first, change after, and a refusal leaves nothing to put back.</p>
+<figure data-figure="take"></figure>
+<p>A drink name has a short life, and {{fig:drink}} draws all of it. A name is either not on the menu or on it. Every call has an answer in both states, and the loops are the answers that change nothing. Drawing it early answers "what if the same drink is added twice?" before the interviewer asks.</p>
+<figure data-figure="drink"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Recipe as data</td><td><code>Recipe</code>, a map from ingredient to amount</td><td>A new drink or ingredient is a new value. Brewing, stock and the menu don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>CoffeeMachine</code></td><td>Callers see eleven methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Mediator, kept small</td><td><code>OrderDesk</code></td><td>The menu, the stock and the sales record never know each other. Only the desk joins them, so a new rule for a sale goes in one place.</td></tr>
+<tr><td class="bad">A class for each drink</td><td>Left out</td><td>Nothing. Espresso and Latte would differ only by their amounts, which are already data.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh machine for each case.</td></tr>
+<tr><td class="bad">Observer, for low-stock alerts</td><td>Left out</td><td>Nothing yet. The owner asks, and the watch answers. Pushing a message is only needed once something must react by itself.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A recipe is a map from ingredient to amount</td><td>One loop serves every drink, and an ingredient can appear only once by construction</td><td>A field for each of water, milk and beans means a new ingredient edits the class, and every drink repeats the same checks</td></tr>
+<tr><td class="picked">The stock takes a whole recipe in one call</td><td>The check and the change sit side by side, so no caller can use half a recipe</td><td>Using ingredients one at a time and putting them back on failure needs an undo, and the undo can be forgotten</td></tr>
+<tr><td class="picked">The stock names what is short</td><td><code>take</code> and <code>missing</code> share one method, so what a drink lacks and why it refused can never disagree</td><td>A yes-or-no check in the stock and a separate loop in the machine for the report writes the rule twice</td></tr>
+<tr><td class="picked">Thresholds live in their own part</td><td>The stock keeps amounts only, and brewing never reads a threshold</td><td>A threshold inside the stock makes every restock and brew pass through a rule only the owner cares about</td></tr>
+<tr><td class="picked">A price is kept beside the recipe by name</td><td>It starts at 0 and is replaced in one write, and a recipe never changes after it is added</td><td>A price inside the recipe would make a recipe mutable, and a drink on sale would need a second recipe</td></tr>
+<tr><td class="picked">Each sale is recorded at the price in force when it happens</td><td>A later price change cannot rewrite earlier takings</td><td>Working out revenue from cups sold times today's price gives the wrong total after any price change</td></tr>
+<tr><td class="picked">Lists come out sorted by name</td><td>The two languages disagree on map order, and a sorted list is the same everywhere</td><td>Returning the map's own order passes in one language and fails in the other</td></tr>
+<tr><td class="picked">Whole units and whole cents</td><td>Sums and comparisons are exact, and the same in every language</td><td>Floats for millilitres or money round, and a total a cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer may ask about two customers at one machine. Picture one cup of beans left and two orders arriving together. Both calls ask the stock whether it covers the recipe, both see enough, and both lower the beans. The stock now shows less than 0, which no rule allowed. The same race lets two sales both read the old revenue and write back a total that has lost one of them.</p>
+<p>The fix is to make the check and the change one step. That step already exists: <code>take</code> checks the shortfall and then lowers every level. But a lock inside the stock is not enough, because an order also reads a price, takes from the stock and records a sale, and those three must happen together. Put one lock on the machine and take it in every public method: <code>order</code> and <code>brew</code> because they check then change, <code>restock</code> because it writes a level that <code>take</code> reads, and the readers, <code>stock</code>, <code>sales</code> and <code>low_ingredients</code>, so they never see a half-finished sale. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies.</p>
+<p>Nothing else needs its own lock. The recipe never changes once it is made, and the menu, the stock, the sales record and the watch are only reached through the machine's methods, which already hold the lock. The cost is that a slow call blocks every other call, and with a handful of ingredients nothing here is slow.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per machine is right at this size. A lock per ingredient, taken in name order so two orders can't wait on each other, only comes up if the interviewer pushes on a machine with very many ingredients and many users.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py  CoffeeMachine, which the tests call
+recipe.py    Recipe
+stock.py     Stock
+menu.py      Menu
+sales.py     Sales
+desk.py      OrderDesk
+watch.py     LowStockWatch</code></pre>
+<pre data-lang="java"><code>CoffeeMachine.java
+Recipe.java
+Stock.java
+Menu.java
+Sales.java
+OrderDesk.java
+LowStockWatch.java</code></pre>
+<p>The Java files have no package line. They sit side by side, the way the Python files do. Python keeps the recipe's ingredients in a dict and Java in a <code>LinkedHashMap</code>, so both walk a recipe in the order it was written. Nothing returned depends on that order, because every list is sorted.</p>
+<p>Add a small demo that adds two recipes, restocks, brews one drink, sells another and prints the low ingredients. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty. A recipe that brews all or nothing, working at forty minutes, beats a clever menu that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new drink?" Nowhere in the code. It is a call to <code>addRecipe</code> with new data.</li>
+<li>"Why is there no Espresso class?" Because it would have no behaviour of its own, only amounts, and amounts are data.</li>
+<li>"What happens if the milk runs out halfway through a latte?" It can't: every ingredient is checked before any is lowered.</li>
+<li>"How would you test the stock alone?" Make a stock and a recipe and call <code>take</code>. No menu needed.</li>
+<li>"Why does the desk exist?" So the menu, the stock and the sales record stay ignorant of each other, and one sale has exactly one place where it is decided.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it can already mention things later stages add. Leave those out until their stage.</p>
+
+<h4 data-stage="brewing"></h4>
+<p>A recipe is a map from ingredient to amount, built once by one method that returns nothing for an invalid request. All the validity rules sit there, so no other class re-checks them.</p>
+<pre data-code="Recipe.of"></pre>
+<p>The stock is one map from ingredient to units, and a missing key reads as 0, so an ingredient never stocked needs no special case. The all-or-nothing rule is two steps in one method: ask which ingredients are short, and lower the levels only if the answer is empty. A latte refused for want of milk leaves the water and the beans alone, as the figure of the stock's rule drew above.</p>
+<pre data-code="Stock.take"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>restock</code>, <code>stock</code></td><td>O(1)</td><td>One lookup in the levels map</td></tr>
+<tr><td><code>add_recipe</code></td><td>O(ingredients)</td><td>One pass to validate and build the map, one lookup in the menu</td></tr>
+<tr><td><code>brew</code></td><td>O(ingredients)</td><td>One lookup of the recipe, then one pass to check and one to lower</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an ingredient listed twice, an amount of 0, mismatched lists, an empty name, a name added twice (the first recipe must stay), exactly enough stock (it brews, leaving 0), a brew refused with the other ingredients untouched, an unknown drink, a restock of 0 or less, and amounts near the largest 32-bit number. Keep stock in a plain int, and note the sum of two restocks must stay inside it. The tests keep every sum below that limit.</p>
+
+<h4 data-stage="sales"></h4>
+<p>Add a price map to the menu, and a <code>Sales</code> class beside it that holds the revenue as a long and the cups sold of each drink. Then add the one new class that joins them, the <code>OrderDesk</code>. Nothing in stage one changes: <code>brew</code> moves into the desk, and the machine passes it along. A price that was never set reads as 0, so a drink is free until it is priced.</p>
+<p>The order is the stock's check at the end of a short chain of earlier refusals. The sale is recorded last, at the price read a moment before, so a later price change touches only later orders.</p>
+<pre data-code="OrderDesk.order"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_price</code></td><td>O(1)</td><td>One lookup, one write</td></tr>
+<tr><td><code>order</code></td><td>O(ingredients)</td><td>Two lookups, then the stock's take, then one record</td></tr>
+<tr><td><code>sales</code>, <code>sold</code></td><td>O(1)</td><td>A running total and a count map, never a scan</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a price of 0 (allowed, and the drink is sold), paying exactly the price (change is 0, not a refusal), paying one cent less, a failed order that must record nothing and use no stock, a price changed between orders, a brew that is not a sale, a price for a drink not on the menu, a negative payment, and takings past the largest 32-bit number. Keep revenue as a <code>long</code>.</p>
+
+<h4 data-stage="alerts"></h4>
+<p>The watch keeps one map from ingredient to threshold, and nothing else. It never stores a level. When asked for the low ingredients, it walks its own thresholds, asks the stock for each level, keeps the ones at or below their threshold, and sorts the names. {{fig:watch}} shows beans at 5 against a threshold of 10, so they are low, while water at 100 against 50 is not, and milk has no threshold so it is never looked at.</p>
+<figure data-figure="watch"></figure>
+<pre data-code="LowStockWatch.low"></pre>
+<p>The question of what a drink is missing needs no new rule. The stock already names the ingredients a recipe is short of, sorted, because <code>take</code> uses that very method. The desk only finds the recipe and asks. An unknown drink has no recipe, so the answer is an empty list.</p>
+<pre data-code="Stock.shortfall"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>set_threshold</code></td><td>O(1)</td><td>One write in the map</td></tr>
+<tr><td><code>low_ingredients</code></td><td>O(w log w)</td><td>One stock lookup for each of w watched ingredients, then a sort</td></tr>
+<tr><td><code>missing</code></td><td>O(r log r)</td><td>One lookup for each of the r ingredients of the recipe, then a sort</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a stock exactly at its threshold (it is low), a threshold of 0 on an empty ingredient (low) and on a full one (not), a threshold replaced by a second call, a negative level or empty name, an ingredient with no threshold, names that must come out sorted whatever order they were set in, and a missing list that shrinks as the stock is topped up.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="alerts">"The owner wants to know which ingredients are running low, and why a drink cannot be made."</h4>
+<div class="strip">
+<div class="cls new"><b>LowStockWatch</b> <span>thresholds kept apart from the amounts</span></div>
+<div class="cls changed"><b>OrderDesk</b> <span>answers what a drink is missing</span></div>
+<div class="cls changed"><b>CoffeeMachine</b> <span>three more calls to pass along</span></div>
+<div class="cls"><b>Stock</b> <span>same: it already names what is short</span></div>
+<div class="cls"><b>Recipe, Menu, Sales</b> <span>same</span></div>
+</div>
+<p>The stock answers questions about itself, so the machine never loops over its insides. Thresholds are state of their own, so brewing doesn't change.</p>
+
+<h4 data-twist="sizes">"Drinks come in small, medium and large cups, using one, one and a half and two times the recipe."</h4>
+<div class="strip">
+<div class="cls changed"><b>Recipe</b> <span>can give a copy with every amount scaled</span></div>
+<div class="cls changed"><b>OrderDesk</b> <span>scales the recipe, then asks the stock as before</span></div>
+<div class="cls changed"><b>CoffeeMachine</b> <span>a size on brew and order, or new calls beside them</span></div>
+<div class="cls"><b>Stock</b> <span>same: it takes any recipe it is given</span></div>
+<div class="cls"><b>Menu, Sales, LowStockWatch</b> <span>same</span></div>
+</div>
+<p>A size is a multiplier on a recipe, not three recipes for each drink. The stock's all-or-nothing check is handed the scaled amounts and doesn't change. Keep amounts whole: one and a half times is the amount times 3, divided by 2, and you should ask how a half unit rounds. Say whether the price changes with the size, which is a question for the interviewer.</p>
+
+<h4 data-twist="steps">"A drink has steps in order, such as grind, heat and pour, and the machine can fail at one."</h4>
+<div class="strip">
+<div class="cls new"><b>Step</b> <span>a named action the machine can run</span></div>
+<div class="cls changed"><b>Recipe</b> <span>carries its steps in order beside its amounts</span></div>
+<div class="cls changed"><b>OrderDesk</b> <span>runs the steps, and takes the stock only once they have all worked</span></div>
+<div class="cls"><b>Stock, Menu, Sales</b> <span>same</span></div>
+</div>
+<p>Steps are data in the recipe, run in order by one part of the code. A failure must never leave the stock half used. The simplest answer is to check the stock first, run every step, and call <code>take</code> once at the end, so a failed step has used nothing. The other answer is to take first and put the amounts back on failure, which needs an undo.</p>
+
+<h4 data-twist="cleaning">"After 50 cups the machine must be cleaned before it brews again."</h4>
+<div class="strip">
+<div class="cls new"><b>Cleaning</b> <span>counts cups and says whether the machine may brew</span></div>
+<div class="cls changed"><b>OrderDesk</b> <span>asks it before every brew and sale, and counts after one</span></div>
+<div class="cls changed"><b>CoffeeMachine</b> <span>builds it, and one call to mark the machine cleaned</span></div>
+<div class="cls"><b>Stock, Menu, Sales, Recipe</b> <span>same</span></div>
+</div>
+<p>A count of cups is state kept in one place, with one rule in front of brewing. Because every brew and every sale already goes through the desk, both get the rule without copying it. Ask whether a refused order counts as a cup: it should not.</p>
+
+<h4 data-twist="coins">"The machine takes coins and must give change from the coins it holds."</h4>
+<div class="strip">
+<div class="cls changed"><b>OrderDesk</b> <span>checks that change can be given before it takes anything</span></div>
+<div class="cls changed"><b>CoffeeMachine</b> <span>takes coins rather than one amount</span></div>
+<div class="cls new"><b>Coins</b> <span>how many of each coin are held, taken whole or not at all</span></div>
+<div class="cls"><b>Stock, Menu, Sales, Recipe</b> <span>same</span></div>
+</div>
+<p>Money becomes a stock of coins, which is the same idea as the stock of ingredients, with the same all-or-nothing rule. An order that cannot give change must change nothing, just like one with too little stock, so the desk checks both before it lowers either.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A class for each drink, such as Espresso and Latte, whose only difference is the amounts.</li>
+<li>A field for each ingredient, so a new ingredient edits the class.</li>
+<li>Using the ingredients one at a time and failing halfway, which leaves the stock half used.</li>
+<li>Letting a refused order record a sale, or use any stock.</li>
+<li>Working out takings from cups sold times the current price, which is wrong after a price change.</li>
+<li>Returning a list in map order, which differs between the two languages. Sort by name.</li>
+<li>Putting thresholds inside the stock, so every restock passes through a rule only the owner needs.</li>
+<li formats="machine-coding implementation">Money or units as floats. Both are whole numbers.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, -1 or an empty list.</li>
+<li formats="classic machine-coding">No answer for two orders reaching the last cup of beans at once.</li>
+</ul>
+</section>

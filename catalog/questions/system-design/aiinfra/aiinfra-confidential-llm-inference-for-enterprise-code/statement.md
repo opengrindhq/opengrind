@@ -1,0 +1,3 @@
+Design a service that runs a code assistant model for companies whose source code is highly sensitive. Developers send snippets and surrounding files and get back completions or suggested edits. The code must never be visible to the provider's staff, stored, or used for training.
+
+The customers are large enterprises with many thousands of engineers, so requests are frequent and latency matters while a developer types. Walk me through how a request is protected in transit and while it is processed, how you prove to a customer that their code was not retained or read, how you isolate one tenant's data from another's, and how the design keeps response times acceptable without weakening those guarantees.

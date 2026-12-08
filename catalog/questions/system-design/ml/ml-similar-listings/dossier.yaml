@@ -1,0 +1,233 @@
+schema: 1
+scale:
+  - 'About {{dau}} browse on a usual day and each opens about {{views_per_user}}: {{avg_qps}} on average and {{peak_qps}} at peak.'
+  - '{{active_listings}} are live, {{new_per_day}} are added, and each stays up for about {{listing_life_days}}.'
+  - 'A strip of {{shown_per_request}} must come back within {{latency_budget}} inside our servers.'
+  - 'Each day {{impressions_per_day}} are shown; about {{engaged_pct}} get a save or long dwell and {{contact_pct}} lead to a message to the host.'
+  - 'A contact label is final only after {{label_wait_days}}.'
+clarifications:
+  - question: 'What should go up if this works?'
+    answer: 'Buyers finding a listing they act on: a save, a message to the host or a booking request. Not clicks alone.'
+  - question: 'Where is the strip shown?'
+    answer: 'On the listing page, a strip of {{shown_per_request}} below the listing the buyer is viewing.'
+  - question: 'How big is this?'
+    answer: 'About {{dau}} browse each day, each opening about {{views_per_user}}. {{active_listings}} are live and {{new_per_day}} are added.'
+  - question: 'How fast must the strip come back?'
+    answer: 'Within {{latency_budget}}, end to end inside our servers.'
+  - question: 'Are there rules a result must never break?'
+    answer: 'Same market and area, dates free if the buyer picked dates, a price near the viewed listing, never the viewed one, nothing hidden or blocked by policy. Availability comes from a calendar service we only read.'
+    figures: ['filters:request']
+  - question: 'What do buyers do on a listing page, and what do we log?'
+    answer: 'They click, save, read for a while or write to the host. We log what was shown and what was done, and you may add what you need.'
+    figures: ['session:session']
+  - question: 'What runs today?'
+    answer: 'Listings in the same area and price band, newest first. Assume nothing better exists.'
+  - question: 'What about a listing added a minute ago?'
+    answer: 'It must be able to appear within minutes, with no views at all.'
+  - question: 'Can we run experiments on real buyers?'
+    answer: 'Yes, split by buyer, for as long as you need.'
+  - question: 'Should I design search, listing checks, the calendar or booking?'
+    answer: 'No. Assume they exist and say where you read from them.'
+approaches:
+  - id: newest-in-area
+    name: Same area and price band, newest first
+    idea: Show the newest listings in the viewed listing area and price band, minus the viewed one.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every later design must beat in an experiment.
+    commonMistakes:
+      - 'Presenting it as the answer instead of the baseline'
+  - id: detail-neighbours
+    name: Nearest listings by their details alone
+    idea: Turn photos, text, price and area into a vector and show the nearest listings.
+    keyInsight: It works for a listing with no views, but it cannot tell what buyers actually weigh together, and it still needs an index at this size.
+  - id: staged-blend
+    name: Rules inside the search, a blended vector, a two-output ranker and rules on the page
+    idea: 'Build each listing vector from the listings viewed in the same sessions blended with its details. Search with the rules inside, plus a small buffer for new listings. A ranker predicts an engaged chance and a contact chance, combined into one score; page rules add variety and fresh listings. The features that were served are logged and become the training examples.'
+    keyInsight: 'The label follows from the goal, the stages and the index follow from the sums, and the logging follows from wanting training to match serving.'
+    strong: true
+    commonMistakes:
+      - 'Training only on views, so new listings never appear'
+      - 'Waiting for the slow label before training anything'
+wrongApproaches:
+  - id: click-label
+    idea: 'Train on clicks, since they are plentiful and immediate.'
+    whyWrong: 'The model learns to show whatever gets opened, including listings people leave after seconds. That is the opposite of the goal.'
+    counterexample: 'A listing with a bright photo and a low price is opened often and dropped; a click model ranks it at the top.'
+    probe: 'A listing gets opened a lot and nobody stays. What does your model learn from it?'
+    figures: [session]
+  - id: compare-all
+    idea: 'Compare the viewed listing against every live listing for every request.'
+    whyWrong: 'At the stated sizes the work is far beyond what the machines can do at peak, even if each request is spread over many cores.'
+    counterexample: 'One request is a few core-seconds of arithmetic, which at peak means tens of thousands of cores.'
+    probe: 'How many cores would that need at the busiest moment, and how long is one request allowed?'
+    figures: [search-cost]
+  - id: rules-after
+    idea: 'Take the nearest listings first and drop the ones that break the buyer rules afterward.'
+    whyWrong: 'Most of the nearest fail the rules, so the strip comes back short or empty, and fetching more costs more with every tight rule.'
+    counterexample: 'A buyer with chosen dates and a price band in a small town gets a few results out of a few hundred taken.'
+    probe: 'The buyer has set dates and a price band. How many of your nearest listings survive them?'
+    figures: [filters]
+  - id: views-only
+    idea: 'Build every listing vector from the listings viewed in the same sessions only.'
+    whyWrong: 'A new listing has almost no views, so it has no useful vector and no buyer ever sees it.'
+    counterexample: 'A listing added ten minutes ago has no sessions to learn a place from.'
+    probe: 'A listing was added ten minutes ago. Where does it sit in your index?'
+    figures: [towers]
+  - id: offline-launch
+    idea: 'Replace the live strip as soon as a new model beats the old one on held-out logs.'
+    whyWrong: 'The logs hold only what the old strip chose to show, and offline numbers do not measure contacts or complaints.'
+    counterexample: 'A model that agrees more closely with the old strip wins offline and changes nothing for buyers.'
+    probe: 'Your new model wins offline. What would make you sure it helps real buyers?'
+    figures: [slots]
+hints:
+  - level: 1
+    text: 'Before any model, what exactly counts as a listing that was worth showing?'
+    when: 'They pick a model or features without saying what the label is.'
+  - level: 2
+    text: 'How much work is it to compare against every live listing, and how many requests arrive at peak?'
+    when: 'They search over everything without checking the sum.'
+  - level: 3
+    text: 'How many views does a listing added a minute ago have?'
+    when: 'They rely on view history alone.'
+  - level: 4
+    text: 'When you build a training example, when were its features computed?'
+    when: 'Their training data is assembled later from current tables.'
+  - level: 5
+    text: 'Your logs only contain listings the old strip chose to show. What does that do to what a new model can learn?'
+    when: 'They trust offline results without question.'
+deepDives:
+  - question: 'Why is your label the right one, and how could it mislead the model?'
+    goodAnswer: 'Rejects the click because it rewards bait. Uses a fast label of a save or a long dwell after a click, and a slow contact label that is final only after {{label_wait_days}}. Trains the fast head daily and the slow head only on final rows, never counting a pending row as a negative. Combines the chances on one scale with a tuned weight. Names noise (bookmarks, tabs left open), delay and selection. For the push: counts dwell only while the page is in front and the buyer scrolls or taps, caps it, and lets the contact head carry weight, because a tab left open never writes to a host.'
+    push: 'A buyer leaves a listing open in a tab overnight. What does your fast label say, and what protects the model?'
+    figures: [session, example]
+  - question: 'How do you make training see the same values that serving saw?'
+    goodAnswer: 'Logs the features the ranker actually used, under the request id, and builds examples from that log. Explains that rebuilding as of that moment still runs different code and misses defaults and stale values. Runs a daily check comparing a sample with a fresh computation, and compares feature distributions in serving against training. For the push: the examples hold the stale counts that were really served, which is right for training, since serving saw them too. The ranker logs each stream value''s age beside it, and an alert on that age shows the lag within minutes.'
+    push: 'A stream job lags for an hour. What do the examples from that hour hold, and how would you notice?'
+    figures: [pipeline, example]
+  - question: 'How do you give a listing with no views a place among the others?'
+    goodAnswer: 'Works out that an average listing has almost no views in its first hour. Blends a vector learned from listings viewed in the same sessions with one learned from details, weighting the first by views and falling back to details alone. Names the limits: details cannot tell taste, and old vectors drift. Versions the vectors so an index and a buffer never mix encoders. For the push: the detail part places the two flats close together, the session part pulls them apart as views arrive, and the ranker, with photo quality and early saves as features, puts the better one higher.'
+    push: 'A host lists two near-identical flats in one building, one with great photos and one with poor ones. Where do their vectors sit, and what does the ranker do?'
+    figures: [towers, search-cost, funnel]
+  - question: 'What should the ranker predict, and how do the predictions become one order?'
+    goodAnswer: 'Predicts an engaged chance and a contact chance, each on a zero to one scale, and adds the contact chance times a weight the product tunes in experiments. Starts with trees as a simple baseline model and moves to a two-output deep model only if it beats them on new listings. Checks calibration per slice.'
+    push: 'The new ranker wins offline overall but loses on listings under three days old. What do you check before deciding?'
+    figures: [heads]
+  - question: 'How do the buyer rules and new listings live in the index?'
+    goodAnswer: 'Applies area, price and dates inside the search, scanning exactly when few listings match, instead of taking the nearest and filtering after. Adds a small buffer for new listings merged on a refresh, delete marks for sold ones, and a late calendar check. Names the limits: a too tight rule empties the list, the buffer can be stale, and delete lag shows unavailable listings. For the push: the stale dates let booked listings into the search, the late calendar read drops them, strips come back short, the rules relax in order and the baseline fills the rest, and the short-strip share and complaints by market show it.'
+    push: 'A big festival weekend opens and listings across the city are booked faster than the dates in the index refresh. What does a buyer''s strip look like then, and what catches it?'
+    figures: [filters, funnel]
+  - question: 'Your logs come from the old strip. What does that do, and what do you do about it?'
+    goodAnswer: 'Names position bias and selection: only shown listings have labels. Gives the model the slot when training and fixes it at serving, and keeps a small random slice, with logged chances used as weights, which also gives an unbiased offline set. Notes that zero-chance listings stay unknown and the slice costs engagement.'
+    push: 'Offline NDCG improved on logs from the old strip, but the random slice shows no change. Which do you believe, and why?'
+    figures: [slots, heads]
+followUps:
+  - question: 'A buyer opens the app for the first time and views one listing. What do they see?'
+    goodAnswer: 'The strip depends on the viewed listing and its rules, not on the buyer history, so it works at once. Buyer features start with missing values that training has seen, and the context improves as they browse.'
+    figures: [serve]
+  - question: 'The product team wants fewer listings from one host in a strip. Where does that go?'
+    goodAnswer: 'A rule on the page, not a retrained model, so it can be changed and tested quickly.'
+  - question: 'Contacts went up but complaints about unavailable listings went up too. What happened?'
+    goodAnswer: 'Delete lag or a stale calendar attribute is letting booked listings through. Tighten the late calendar check and measure the lag, since a gain bought with unavailable listings is not a gain.'
+    figures: [filters]
+  - question: 'How often do you retrain, and what happens to the index?'
+    goodAnswer: 'Daily, with the index rebuilt from new vectors and the index and buffer switched to the new encoder together. Fresh features and the buffer cover the gap.'
+    figures: [towers]
+  - question: 'What breaks first as listings and traffic grow?'
+    goodAnswer: 'Search cost at peak and the index rebuild time. Cut candidates before shrinking the model, spread the index, and rebuild it in parts.'
+rubric:
+  - dimension: framing
+    strong: 'Asks what the business wants to move, defines similar as would also act on, and turns it into a prediction, a two-part label and metrics offline and online. Rejects the bare click for a reason.'
+    weak: 'Starts with a model or matches by shared words. Uses clicks without asking what success means.'
+  - dimension: dataAndFeatures
+    strong: 'Explains how a shown listing becomes a labelled example, splits a fast label from a slow one, names delay, noise and selection, samples negatives and logs the features that were served, with a daily check.'
+    weak: 'Lists features with no source or freshness. Builds training data from today values. Waits for the slow label before training anything.'
+  - dimension: modelChoice
+    strong: 'Starts from a baseline, works out why an index is needed, places new listings by a blend of views and details, applies the rules inside the search and gives the ranker two outputs combined by a weight the product can tune.'
+    weak: 'Compares against every listing, relies on view history alone, applies rules after the search, or names a model with no reason.'
+  - dimension: evaluation
+    strong: 'Separates offline gates from a buyer-level experiment with a main metric and guardrails, handles slot effects and selection with a random slice, and knows why offline gains can vanish because the logs hold only what the old strip chose.'
+    weak: 'Judges by one offline score, splits by request, has no guardrails, or trusts logged data as if every listing had an equal chance.'
+  - dimension: servingAndMonitoring
+    strong: 'Shares the deadline between stages, gets new listings in within minutes through a buffer, handles deletes, names drift and how it would be seen, and says how it falls back when the index or ranker fails.'
+    weak: 'Treats the model as finished once trained. No plan for new listings, stale indexes or missing features.'
+  - dimension: communication
+    strong: 'Leads from the goal to the label, the data, the stages and the experiment, checking assumptions as each depends on one.'
+    weak: 'Long silences or a monologue with no check-in. The board and the talk drift apart.'
+neverReveal:
+  - co-view
+  - content tower
+  - approximate nearest neighbour
+  - position bias
+  - exploration
+  - hard filters
+safeWords:
+  - {for: co-view, say: listings viewed in the same session}
+  - {for: content tower, say: a part that learns from photos and text}
+  - {for: approximate nearest neighbour, say: a quick way to find close vectors}
+  - {for: position bias, say: where a listing was shown}
+  - {for: exploration, say: showing some listings the model is unsure of}
+  - {for: hard filters, say: rules a result must never break}
+interviewerNotes: >-
+  Most candidates jump to a model or to an index. Let them, and see whether they come back to the label and to what
+  similar means on their own. Spend about six minutes on framing, about nine on data and labels, about ten on the model
+  and stages, about eleven on the deep dive where this problem is hardest (the rules and new listings in the index, and
+  what the logs cannot show), and about six on evaluation and monitoring. The strongest signals are the label with
+  its fast and slow parts, the sum that forces an index, a place for a listing with no views, the rules applied inside
+  the search, logging features as served, and knowing that logs reflect the old strip. Do not drill on architecture
+  past the two-output idea: a clear reason beats a named network. Weak answers stop at training, so keep the last six
+  minutes for evaluation and monitoring.
+teaching:
+  intuition: >-
+    Start from the goal. The business wants buyers to find a listing they act on, so a good strip is one buyers save or
+    write about, not just open. Then work out the cost of comparing against every listing: it is far beyond the
+    machines at peak, which forces an index. Listings are one of a kind and live a short while, so most have almost no
+    views, and the design must give a new listing a place from its details. Everything else keeps the data honest:
+    features as they were served, labels that settle late, and remembering that the logs only show what the old strip chose.
+  prerequisites:
+    - What a label and a training example are
+    - What an embedding is, and that close vectors mean similar things
+    - The difference between offline evaluation and an A/B test
+    - What data leakage is
+  analogies:
+    - A shop assistant who first pulls a few likely items from the back room before the expert picks the final few is retrieval and ranking.
+    - A new book on a shelf has no borrowers yet, so you place it by its cover and subject, then move it as readers borrow it.
+  lesson:
+    - ask: 'A buyer opens a listing page. Follow the request for a strip box by box. What should go up if the strip works?'
+      goal: 'Follows the ask from the app to the API, retrieval and the index of every live listing, says success is buyers acting on a listing, not opening it, and asks about the rules, scale and deadline.'
+      figures: ['diagram:start']
+    - ask: 'Here is one buyer session. What would each label call a success?'
+      goal: 'Rejects the click as the label because it rewards bait people open and drop, and picks a save, a long read or a contact, all of which the event log must record under the strip''s request id.'
+      figures: ['diagram:logs', session]
+    - ask: 'How do the logs become examples, and what is wrong with the labels?'
+      goal: 'Joins each shown listing to what happened next by request id with the features as served, never looked up later, so training sees what serving saw; names delay, noise and selection, and splits a fast label from a slow one that is never counted as a negative while pending.'
+      figures: ['diagram:examples', pipeline, example, load]
+    - ask: 'How much work is it to compare against every live listing, and what does that force?'
+      goal: 'Works out the cores needed at peak, searches only a small part of the index through links between close vectors, and splits the work into a search, late checks, a ranker and page rules.'
+      figures: ['diagram:find', search-cost, funnel]
+    - ask: 'A listing was added a minute ago. How does it reach a strip?'
+      goal: 'Places a listing with no views by its details, blends in view behaviour as it arrives, adds a buffer compared whole on every request and merged on a refresh, and keeps one encoder version for index and buffer, since vectors from two encoders can''t be compared.'
+      figures: ['diagram:new', towers, new-listing]
+    - ask: 'What should the ranker predict, and how do several predictions become one order?'
+      goal: 'Predicts two chances on the same scale and combines them with a weight the product can tune, with the slow one trained only on final labels, and logs the feature values it used so the examples match.'
+      figures: ['diagram:score', heads]
+    - ask: 'The buyer has chosen dates, an area and a price band. Where do those rules run, and what happens to a listing booked a minute ago?'
+      goal: 'Applies the rules inside the search, relaxes them in order when few match, and reads the calendar for the survivors because the stored dates are minutes old; a taken-down listing gets a delete mark at once and leaves at the next merge.'
+      figures: ['diagram:rules', filters, sold]
+    - ask: 'The same listing does well at the top of a strip and badly at the bottom. What has the model learned?'
+      goal: 'Names where a listing was shown as a cause, gives the model the slot when training and fixes it at serving, and keeps a small random slice whose chances are logged with each example and used as weights.'
+      figures: ['diagram:slice', slots]
+    - ask: 'Walk one request through every part, then one day of learning.'
+      goal: 'Walks both flows and says where the two halves meet: the feature store, the event log, the model registry and the index.'
+      figures: ['diagram:learn', serve, learn, budget]
+    - ask: 'Your new model wins offline. What happens before everyone gets it, and how do you undo it?'
+      goal: 'Runs a shadow run and then an experiment split by buyer, with a main metric, guardrails and stop rules, and goes back by moving a pointer, since no model replaces the previous one in place.'
+      figures: ['diagram:learn', rollback]
+    - ask: 'The ranker stops answering at peak. What does the buyer see, and what drifts without breaking?'
+      goal: 'Orders the candidates newest first as the baseline does, keeps the page rules so the strip stays full, and names a drift such as a new season, watched by comparing feature distributions in serving against training.'
+      figures: ['diagram:score', ranker-down]
+  practiceVariants:
+    - change: 'The marketplace sells used items that are sold once and vanish.'
+      teaches: 'Listings leave the index faster, so delete lag and the buffer matter more.'
+    - change: 'Recommend for buyers with no dates, only a vague area.'
+      teaches: 'The rules loosen, so the search returns more and the ranker carries more of the load.'
+    - change: 'The goal becomes bookings, which settle over weeks.'
+      teaches: 'A slower label needs a bigger fast part and a plan for what trains while it waits.'

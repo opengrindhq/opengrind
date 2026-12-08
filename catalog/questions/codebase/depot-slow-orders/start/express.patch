@@ -1,0 +1,62 @@
+--- a/src/repositories/order-lines.js
++++ b/src/repositories/order-lines.js
+@@ -1,5 +1,4 @@
+ const { OrderLine, Product } = require('../models');
+-const { byId, unique } = require('./rows');
+ 
+ class OrderLineRepository {
+   constructor(store) {
+@@ -7,13 +6,10 @@
+     this.products = store.products;
+   }
+ 
+-  /** The lines of many orders, each with its product, in line order. */
+-  async forOrders(orderIds) {
+-    const wanted = new Set(orderIds);
+-    const lines = this.table.where((l) => wanted.has(l.orderId));
+-    if (!lines.length) return [];
+-    const products = byId(this.products.getMany(unique(lines.map((l) => l.productId))));
+-    return lines.map((l) => new OrderLine({ ...l, product: new Product(products.get(l.productId)) }));
++  /** An order's lines, each with its product, in line order. */
++  async forOrder(orderId) {
++    return this.table.where((l) => l.orderId === orderId)
++      .map((l) => new OrderLine({ ...l, product: new Product(this.products.get(l.productId)) }));
+   }
+ }
+ 
+--- a/src/services/order-mapper.js
++++ b/src/services/order-mapper.js
+@@ -37,7 +37,7 @@
+       status: order.status,
+       customerName: order.customer.fullName,
+       placedAt: formats.instant(order.placedAt),
+-      itemCount: lines.reduce((total, l) => total + l.quantity, 0),
++      itemCount: lines.length,
+       totalCents: order.totalCents,
+       lines: lines.map((l) => ({ sku: l.product.sku, quantity: l.quantity })),
+     };
+--- a/src/services/orders.js
++++ b/src/services/orders.js
+@@ -78,17 +78,13 @@
+     return order;
+   }
+ 
+-  /** The page's summaries: the lines of all its orders are loaded at once. */
++  /** The page's summaries, each with its order's lines. */
+   async summaries(request, found) {
+-    const ids = found.items.map((o) => o.id);
+-    const lines = ids.length ? await this.orderLines.forOrders(ids) : [];
+-    const byOrder = new Map();
+-    for (const line of lines) {
+-      if (!byOrder.has(line.orderId)) byOrder.set(line.orderId, []);
+-      byOrder.get(line.orderId).push(line);
++    const summaries = [];
++    for (const order of found.items) {
++      summaries.push(this.mapper.toSummary(order, await this.orderLines.forOrder(order.id)));
+     }
+-    return pageResponse(request, found.total,
+-      found.items.map((o) => this.mapper.toSummary(o, byOrder.get(o.id) ?? [])));
++    return pageResponse(request, found.total, summaries);
+   }
+ }
+ 

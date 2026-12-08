@@ -1,0 +1,3 @@
+Design a system that accepts a never-ending flow of work items from many producers and dispatches each one to a pool of worker machines as soon as capacity is free. Work arrives continuously rather than in fixed batches, and a worker may crash or slow down mid-task, so nothing can be silently lost. Thousands of producers push items at once, and dispatch latency matters to the people waiting on results.
+
+Cover how items are ingested and buffered, how they are matched to workers and kept in order where it matters, how a task is retried or handed to another worker after a failure, and how you avoid running the same task twice when that would cause harm. Also cover scaling and how operators watch backlog.

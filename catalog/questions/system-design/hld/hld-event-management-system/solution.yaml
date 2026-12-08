@@ -1,0 +1,78 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: daily_orders, label: Orders placed on an ordinary day across all events, value: 1000000, unit: orders/day}
+    - {id: peak_factor, label: Ordinary peak over the average, value: 5}
+    - {id: tickets_per_order, label: Tickets in an average order, value: 2, unit: tickets}
+    - {id: big_capacity, label: Tickets on sale for one big event, value: 20000, unit: tickets}
+    - {id: fans_at_open, label: Fans on that event's page around the opening, value: 400000, unit: fans}
+    - {id: refresh_s, label: How often a fan reloads the page, value: 5, unit: s}
+    - {id: cdn_hit, label: Share of page reads the edge answers, value: 99, unit: '%'}
+    - {id: page_bytes, label: Bytes of one event page, value: 60000, unit: bytes}
+    - {id: buyers_at_open, label: Fans who try to buy in the first seconds, value: 100000, unit: buyers}
+    - {id: burst_s, label: Seconds those attempts arrive in, value: 20, unit: s}
+    - {id: store_txn, label: Ticket transactions one event's counter takes at most, value: 2000, unit: transactions/s}
+    - {id: target_util, label: Share of that we plan to use, value: 50, unit: '%'}
+    - {id: row_txn, label: 'Statements one count row takes, each commit waiting for a copy', value: 500, unit: transactions/s}
+    - {id: hold_s, label: How long a hold lasts while the buyer pays, value: 600, unit: s}
+    - {id: abandon_pct, label: Share of holds that end unpaid, value: 20, unit: '%'}
+    - {id: reminders_each, label: Reminders sent for each attendee, value: 2, unit: reminders}
+    - {id: reminder_peak, label: Peak hour of reminders over the average, value: 4}
+    - {id: send_rate, label: Messages per second the sending provider allows, value: 500, unit: msgs/s}
+    - {id: scan_s, label: How often the scheduler looks for due reminders, value: 30, unit: s}
+    - {id: lead_s, label: How long before the event the late reminder is due, value: 3600, unit: s}
+    - {id: door_window_s, label: Time over which guests arrive at the door, value: 1800, unit: s}
+    - {id: checkin_peak, label: Door peak over the average, value: 3}
+    - {id: row_bytes, label: Bytes of one registration row with its indexes, value: 300, unit: bytes}
+    - {id: retention_years, label: Years registrations are kept, value: 3, unit: years}
+  formulas:
+    - {id: orders_per_s, label: Orders per second on an ordinary day, formula: daily_orders / DAY, unit: orders/s}
+    - {id: peak_orders, label: Orders per second at the ordinary peak, formula: orders_per_s * peak_factor, unit: orders/s}
+    - {id: orders_flash, label: Orders it takes to sell the big event, formula: big_capacity / tickets_per_order, unit: orders}
+    - {id: rush_rps, label: Page reads per second at the opening with no cache, formula: fans_at_open / refresh_s, unit: reads/s}
+    - {id: origin_rps, label: Page reads per second that pass the edge, formula: rush_rps * (100 - cdn_hit) / 100, unit: reads/s}
+    - {id: edge_egress, label: Page bytes the edge sends each second, formula: rush_rps * page_bytes, unit: bytes}
+    - {id: rush_tps, label: Buying attempts per second at the opening, formula: buyers_at_open / burst_s, unit: attempts/s}
+    - {id: rush_over_store, label: That rush against what the counter takes, formula: rush_tps / store_txn, unit: x}
+    - {id: store_plan, label: Ticket transactions per second we plan for, formula: store_txn * target_util / 100, unit: transactions/s}
+    - {id: count_rows, label: 'Rows one big ticket type''s count is split over', formula: 'ceil(store_txn / row_txn)', unit: rows}
+    - {id: sell_out_s, label: Time to sell the event at the planned rate, formula: orders_flash / store_plan, unit: s}
+    - {id: no_seat, label: Buyers who find the event sold out, formula: buyers_at_open - orders_flash, unit: buyers}
+    - {id: win_share, label: Share of the buyers who get tickets, formula: 100 * orders_flash / buyers_at_open, unit: '%'}
+    - {id: back_orders, label: Orders whose holds end unpaid and come back, formula: orders_flash * abandon_pct / 100, unit: orders}
+    - {id: hold_over_sell, label: A hold's length against the time to sell out, formula: hold_s / sell_out_s, unit: x}
+    - {id: attendees_day, label: Attendees registered on an ordinary day, formula: daily_orders * tickets_per_order, unit: attendees}
+    - {id: reminders_day, label: Reminders to send on an ordinary day, formula: attendees_day * reminders_each, unit: reminders}
+    - {id: reminder_avg, label: Reminders per second on average, formula: reminders_day / DAY, unit: msgs/s}
+    - {id: reminder_peak_rate, label: Reminders per second in the peak hour, formula: reminder_avg * reminder_peak, unit: msgs/s}
+    - {id: big_reminder_s, label: Time to send one big event's reminders, formula: big_capacity / send_rate, unit: s}
+    - {id: reminder_late_s, label: 'Longest a reminder is late, scan and sending together', formula: big_reminder_s + scan_s, unit: s}
+    - {id: lead_over_late, label: The lead time against that lateness, formula: lead_s / reminder_late_s, unit: x}
+    - {id: due_per_scan, label: Reminders found due by one scan at peak, formula: reminder_peak_rate * scan_s, unit: reminders}
+    - {id: attendee_rows_year, label: Registration rows written in a year, formula: attendees_day * YEAR / DAY, unit: rows}
+    - {id: rows_kept, label: Registration rows kept over the retention period, formula: attendee_rows_year * retention_years, unit: rows, aside: true}
+    - {id: store_bytes, label: Bytes of all kept registrations, formula: rows_kept * row_bytes, unit: bytes}
+    - {id: checkin_rps, label: Check-ins per second at the door peak, formula: big_capacity / door_window_s * checkin_peak, unit: scans/s}
+    - {id: list_bytes, label: Bytes of one big event's guest list, formula: big_capacity * row_bytes, unit: bytes}
+rubric:
+  strong:
+    - Works out the opening rush against what one event's counter takes, and uses the gap to protect the store
+    - Takes tickets with one statement that changes the count only if enough remain, in one transaction with the order, so a retry keyed by order id cannot take twice
+    - Keeps event pages at the edge and splits the live remaining count from the page
+    - Ends unpaid holds by a time kept in the row, so any sweeper can return them and no lost timer keeps them
+    - Finds due reminders through a schedule ordered by time and makes a repeated send harmless
+    - Keeps check-in working with a local copy of the guest list when the network drops
+  weak:
+    - Reads the remaining count, then writes the new one in another call
+    - Sends every page read to the database during the opening
+    - Scans all registrations to find reminders, or sets a timer for each
+    - Charges the card before the tickets are held
+    - Never sizes the opening, and answers a spike by adding servers
+commonMistakes:
+  - Reading the remaining tickets, then writing the new count, so two buyers both succeed
+  - Counting registrations with a cache counter that can be lost or reset
+  - Letting every page view reach the database during a big sale
+  - Keeping held tickets with a timer that can be lost, so tickets stay held for ever
+  - Scanning every registration to find reminders that are due
+  - Sending a reminder twice after a crash, or not at all
+vocabulary: [conditional update, row lock, unique constraint, idempotency key, hold expiry, CDN, TTL, cache stampede, outbox, delivery schedule, rate limit, offline sync, read replica, overselling]

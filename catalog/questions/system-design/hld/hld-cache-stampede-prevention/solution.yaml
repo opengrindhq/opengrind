@@ -1,0 +1,80 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_reads, label: Reads a second the layer serves at peak, value: 10000000, unit: reads/s}
+    - {id: hit_rate, label: Share of reads answered from the cache, value: 99.5, unit: '%'}
+    - {id: app_servers, label: Servers running the calling service, value: 2000, unit: servers}
+    - {id: backend_ms, label: Time of one backend read when the backend is healthy, value: 200, unit: ms}
+    - {id: backend_qps, label: Reads a second the backend can serve, value: 100000, unit: reads/s}
+    - {id: backend_shards, label: Shards the backend's rows are split over, value: 20, unit: shards}
+    - {id: gate_share, label: Share of the backend the gates let ordinary loads use, value: 80, unit: '%'}
+    - {id: key_reads, label: Reads a second of the hottest key at peak, value: 200000, unit: reads/s}
+    - {id: hot_threshold, label: Reads a second at which the cache node flags a key hot, value: 10000, unit: reads/s}
+    - {id: hot_exit, label: Reads a second below which a flagged key starts to lose its flag, value: 1000, unit: reads/s}
+    - {id: hot_keys, label: Keys flagged hot at peak, value: 200, unit: keys}
+    - {id: fresh_s, label: How long a value counts as fresh, value: 30, unit: s}
+    - {id: stale_s, label: How much longer a loose value may still be served, value: 60, unit: s}
+    - {id: band_s, label: Width of the band fresh lives are spread over, value: 12, unit: s}
+    - {id: fg_timeout_ms, label: Backend timeout of a load that callers wait for, value: 400, unit: ms}
+    - {id: bg_timeout_s, label: Backend timeout of a refresh that no caller waits for, value: 5, unit: s}
+    - {id: wait_ms, label: Longest a follower waits for another request's load, value: 300, unit: ms}
+    - {id: deadline_ms, label: The caller's deadline for one read, value: 500, unit: ms}
+    - {id: slow_s, label: Time of one backend read when the backend is ill, value: 2, unit: s}
+    - {id: server_slots, label: Requests one server can hold open at once, value: 1000, unit: requests}
+    - {id: wait_cap, label: Most requests one server lets wait for loads at once, value: 250, unit: requests}
+    - {id: near_s, label: Life of the copy of a hot key kept inside each server, value: 1, unit: s}
+    - {id: node_reads, label: Reads a second one cache node serves with room to spare, value: 250000, unit: reads/s}
+    - {id: cold_key_misses, label: Different keys missing each second just after the cache comes back empty, value: 400000, unit: keys/s}
+  formulas:
+    - {id: misses_normal, label: Backend reads a second at the normal hit rate, formula: peak_reads * (1 - hit_rate / 100), unit: reads/s}
+    - {id: backend_use, label: Share of the backend those normal misses use, formula: 100 * misses_normal / backend_qps, unit: '%'}
+    - {id: backend_inflight, label: Reads the backend runs at once when it is full, formula: backend_qps * backend_ms / 1000, unit: reads}
+    - {id: herd, label: Misses of the hottest key in one healthy reload if every miss reads the backend, formula: key_reads * backend_ms / 1000, unit: reads}
+    - {id: herd_over, label: Those misses against what the whole backend runs at once, formula: herd / backend_inflight, unit: x}
+    - {id: key_per_server, label: Reads a second of the hottest key on each server, formula: key_reads / app_servers, unit: reads/s}
+    - {id: per_server_loads, label: Backend reads for one expiry if each server merges only its own misses, formula: app_servers, unit: reads}
+    - {id: shard_inflight, label: Reads one backend shard runs at once when it is full, formula: backend_inflight / backend_shards, unit: reads}
+    - {id: row_over, label: Those identical reads against what the row's shard runs at once, formula: per_server_loads / shard_inflight, unit: x}
+    - {id: restart_herd, label: Reads at once when every hot key misses on every server after an empty restart, formula: hot_keys * app_servers, unit: reads}
+    - {id: restart_over, label: Those reads against what the whole backend runs at once, formula: restart_herd / backend_inflight, unit: x}
+    - {id: one_load_rate, label: Backend reads a second for hot keys with one load per key for the fleet, formula: hot_keys / fresh_s, unit: reads/s}
+    - {id: local_waiters, label: Requests on one server waiting for a healthy load of the hottest key, formula: key_per_server * backend_ms / 1000, unit: requests}
+    - {id: fg_claim, label: How long a claim lasts for a load that callers wait for, formula: deadline_ms, unit: ms}
+    - {id: bg_claim, label: How long a claim lasts for a refresh that no caller waits for, formula: bg_timeout_s + (deadline_ms - fg_timeout_ms) / 1000, unit: s}
+    - {id: hung_gap, label: Reads of the hottest key while a stuck loader still holds its claim, formula: key_reads * fg_claim / 1000, unit: reads}
+    - {id: pile_per_key, label: Requests on a server waiting for the hottest key through one ill read, formula: key_per_server * slow_s, unit: requests}
+    - {id: keys_to_fill, label: Keys like that which fill every slot of a server, formula: server_slots / pile_per_key, unit: keys}
+    - {id: waiters_budget, label: Most requests on one server waiting for the hottest key with a wait budget, formula: key_per_server * wait_ms / 1000, unit: requests}
+    - {id: keys_to_cap, label: Keys like the hottest that reach the waiting cap together, formula: wait_cap / waiters_budget, unit: keys}
+    - {id: key_node_share, label: Share of one cache node the hottest key takes on its own, formula: 100 * key_reads / node_reads, unit: '%'}
+    - {id: near_node_reads, label: Reads a second of a hot key reaching its node if each server keeps a copy, formula: app_servers / near_s, unit: reads/s}
+    - {id: threshold_per_server, label: Reads a second each server sees of a key at the hot threshold, formula: hot_threshold / app_servers, unit: reads/s}
+    - {id: max_age, label: Oldest a loose value may be when the cache node serves it, formula: fresh_s + stale_s, unit: s}
+    - {id: early_at, label: Age at which a hot key's refresh starts for the plain fresh life, formula: fresh_s - bg_timeout_s, unit: s}
+    - {id: cold_over, label: Keys missing after the cache comes back empty against what the backend serves, formula: cold_key_misses / backend_qps, unit: x}
+    - {id: gate_qps, label: Backend reads a second the gates let ordinary loads make, formula: backend_qps * gate_share / 100, unit: reads/s}
+    - {id: per_server_budget, label: Ordinary backend reads a second each server may send, formula: gate_qps / app_servers, unit: reads/s}
+    - {id: per_server_slots, label: Ordinary backend reads each server may have open at once, formula: per_server_budget * backend_ms / 1000, unit: reads}
+    - {id: refused_share, label: Share of missing keys the gates refuse just after an empty restart, formula: 100 * (1 - gate_qps / cold_key_misses), unit: '%'}
+rubric:
+  strong:
+    - Works out how many misses one hot key makes during one reload, and compares it with what the backend can run at once
+    - Gives one load per key for the whole fleet, not only per server, with a claim that expires, carries a token and is checked on the write
+    - Serves a value past its fresh life within a stated bound while one request refreshes it, and refreshes hot keys before they expire
+    - Bounds how long and how many followers wait, and says what a request gets when the bound is reached
+    - Stops retries and missing keys from becoming a second stampede, with a shared backoff and a cached not-found
+    - Finds hot keys where the whole fleet's rate is visible, keeps a copy of them in each server, and keeps the flag steady once the copies work
+  weak:
+    - Uses a lock inside one process and calls the stampede solved
+    - Takes a lock with no expiry, or lets a late loader overwrite a newer value
+    - Makes every follower wait as long as the backend takes
+    - Retries a failed load at once from every waiting request
+    - Lengthens the time to live and calls freshness solved
+commonMistakes:
+  - Merging misses inside one server only, so a fleet of servers still sends one load each
+  - Taking a lock with no expiry, so a loader that dies leaves the key stuck
+  - Accepting a loader's write after its claim has passed to another, so an older value replaces a newer one
+  - Letting followers wait without a limit, so a slow backend fills every server with waiting requests
+  - Serving stale values for as long as the backend is down, so an outage turns into silently wrong answers
+  - Giving every key the same life, so keys filled together all expire in the same second
+vocabulary: [cache stampede, thundering herd, request coalescing, single flight, lease, fencing token, stale-while-revalidate, refresh ahead, jitter, negative caching, hot key, near cache, exponential backoff, load shedding, write-through, hysteresis]

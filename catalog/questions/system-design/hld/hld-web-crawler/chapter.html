@@ -1,0 +1,247 @@
+<section step="1">
+<p>A crawler sounds like a loop: take an address, download the page, pull out its links, add them to the list, repeat. That loop fits in a page of code, and it fails at every scale that matters. Run it on many machines and they all hit the same small site at once. Feed it the real web and it fetches the same page under a hundred spellings, follows a calendar for ever, and spends most of its time waiting for name lookups. A weak answer draws the loop with more boxes. A strong one says who decides which address goes next, how no site is ever asked too often, how a page already seen is recognised, and when a page is worth visiting again. So we start by asking how big the crawl is and how fresh it must stay.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many pages, and how fresh must they be?</p><p><b>Interviewer:</b> Keep about {{pages_kept}} in the collection. On average each should be visited every {{revisit_days}}, some much more often, some less. And find about {{new_pages_day}} that we have never fetched every day.</p></div>
+<div class="talk"><p><b>You:</b> What does polite mean here?</p><p><b>Interviewer:</b> Obey each site's robots rules. Never have more than one request at a time open to an ordinary site, and wait between requests. A large site that answers quickly can take more, but it must never feel the crawler as a load.</p></div>
+<div class="talk"><p><b>You:</b> What happens to a page once it is fetched?</p><p><b>Interviewer:</b> It is stored for indexing, which another team does. They want the latest version of every page, to be told when a page changes, and no pile of copies of the same text.</p></div>
+<div class="talk"><p><b>You:</b> Do we run scripts in pages, or only read the HTML?</p><p><b>Interviewer:</b> Only the HTML for now. Rendering pages is a later project.</p></div>
+<div class="talk"><p><b>You:</b> How big is a page, and how many links does one have?</p><p><b>Interviewer:</b> About {{page_bytes}} on average, and about {{links_per_page}}. Most of those links point at pages you already know.</p></div>
+
+<h3>What we will build</h3>
+<p>A crawler that runs all the time, over many machines. It must do five things:</p>
+<ul>
+<li>Keep a list of addresses to visit, and decide which one goes next by how much it matters and when it is due.</li>
+<li>Download pages at a steady rate without asking any one site too often, and obey each site's rules.</li>
+<li>Store every page it fetches, and pull out the links to find new pages.</li>
+<li>Recognise an address it already knows, and a page whose text it already has.</li>
+<li>Come back to pages at a pace that matches how often each one changes.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Polite.</b> One request at a time to an ordinary host, with a wait after each, and a slower pace the moment a site slows down or asks.</li>
+<li><b>Bounded.</b> No site, however it is built, can make the crawler fetch it without end.</li>
+<li><b>Steady.</b> The fetch rate stays near its target all day, whatever the mix of sites.</li>
+<li><b>Recoverable.</b> A machine that dies loses no addresses, and the crawl carries on in minutes.</li>
+</ul>
+<p>We leave out running scripts, building the search index, ranking, and logging in to anything. The crawler fetches only what anyone could fetch.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few about pages, hosts and machines.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first surprise is how modest the fetch rate is. Visiting {{pages_kept}} every {{revisit_days}}, plus the new pages, is {{fetches_day}}, or {{fetch_qps}}. A crawler sets its own pace, so there is no evening peak: the rate is the same all day, and the job is to hold it. At {{fetch_s}} a fetch, {{in_flight}} are under way at any moment. {{fetchers}} carry them with a spare, each holding about {{conns_per_fetcher}} at once, most of them waiting out their gap. The download is {{download_gbps}} at full page size, which a handful of machines' network cards can take.</p>
+<p>The second surprise is where the real work is. {{fig:load}} draws the rates to scale. Every page brings {{links_per_page}}, so the crawler sees {{link_qps}}, fifty times the fetch rate, and every one must be checked against what is already known. The list of known addresses is the busiest thing in the system, and it is far larger than the collection: {{urls_known}}, which at {{row_bytes}} each is {{frontier_bytes}}. At today's pace for new pages, fetching every known address not yet fetched would take {{backlog_days}}, so most addresses will wait a long time, and choosing which go first matters.</p>
+<figure data-figure="load"></figure>
+<p>The third is politeness. With one request open per host and a wait of {{polite_gap_s}} after each, a host gives at most one fetch every few seconds. To keep {{fetch_qps}} going, {{active_hosts}} must be in turn at once, out of {{hosts}}. The frontier is less a queue of addresses than a rotation of hosts.</p>
+<p>Storage is the easy part. Pages shrink about {{compress_ratio}} when compressed. The latest version of every kept page, with {{dup_share}} dropped as copies and {{replicas}} of the rest, is {{latest_store}}. About {{changed_day}} are new or changed each day, which adds {{store_day}}. The store appends pages to large files and never edits them, and a background job rewrites old files without the versions nobody keeps, so the space of replaced pages comes back.</p>
+
+<h3>The API</h3>
+<p>The crawler has no users clicking, so its interface is to the teams around it: who adds addresses, and who is told about pages.</p>
+<pre><code>add(urls, source, priority)
+  returns: accepted, or refused with a reason (rules, budget, too long)</code></pre>
+<p class="note">Used by the start list, by sitemaps, and by the parsers for every link they find. A refused address is dropped, not stored.</p>
+<pre><code>page_changed(url, content_hash, fetched_at, location)
+  sent to: the indexing team's queue, at least once for each new or changed text</code></pre>
+<p class="note">A parser that dies after sending a notice but before recording its place sends it again, so the indexing team drops a notice whose address and content hash it already has.</p>
+<pre><code>lease(shard) and release(host, next_allowed, results)
+  used by: fetchers, to take one host at a time and give it back</code></pre>
+<p class="note">A lease is the only way a fetcher gets addresses. It holds one host, for a short time, so no two fetchers can ever ask the same host at once.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>urls</code> has a row for every address the crawler knows, fetched or not, keyed by a short hash of its cleaned-up form. It is split by domain, so every host of a domain, and every address of those hosts, lives on one frontier machine. <code>hosts</code> holds what politeness needs: the wait, the earliest time the host may be asked again, its rules and how much more of it may be queued. <code>content</code> has a row for every distinct text, so a copy is found by a lookup and stored once. The revisit columns of <code>urls</code> are the fourth deep dive.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the frontier. Addresses enter it from the start list, from the parsers and from the revisit scheduler. The frontier is a set of machines, each owning a share of the domains, and each keeps its share of the address table on its own disks with its known hashes in memory. A fetcher leases a whole host from a frontier machine, looks up its address through the crawler's own name resolver, downloads a batch of its pages, stores them, and gives the host back with the earliest time it may be asked again. The page store tells a parser about each new page. The parser pulls out the links and sends each to the frontier machine that owns its domain, checks the text against the content index, and records the result in the address table. The revisit scheduler scans for pages that are due again. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first real choice is how the frontier is split across machines, and {{fig:split}} compares the three ways.</p>
+<figure id="split"><table class="compare">
+<thead><tr><th>One central queue</th><th>Split by a hash of the address</th><th class="picked">Split by domain<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One place sees every host</li></ul></td><td><ul><li>Even load, with no planning</li></ul></td><td class="picked"><ul><li>One machine decides when a host is asked</li><li>Budgets per host and domain are local counts</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Must take {{link_qps}} by itself</li><li>One failure stops the crawl</li></ul></td><td><ul><li>A host's addresses on every machine</li><li>Politeness needs a lock shared by all of them</li></ul></td><td class="picked"><ul><li>A huge domain makes one machine busier</li><li>Links must be sent to their owner</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to split the frontier</figcaption></figure>
+<p>Splitting by domain makes politeness a local decision: only one machine can hand out a host, so it is easy to be sure only one fetcher holds it. Each frontier machine checks about {{link_qps_node}}, which is a lookup in memory.</p>
+
+<h3>Fetching one host's pages</h3>
+<p>{{fig:fetch}} is the path that runs {{fetch_qps}}. Notice three things. The lease is for a host, not an address, so a fetcher works through a batch of one host's due pages over a single connection, waiting the host's gap between them. The name lookup almost never leaves the crawler's own resolver. And a revisit asks the site whether the page changed, so an unchanged page often costs no download at all. The framed parts run only sometimes: the rules are fetched about once a day per host, and only a page that came back is stored and parsed.</p>
+<p>A fetch that fails for a network reason is tried again later, with a growing wait, a few times at most. An address that answers "gone", or "not found" on several visits in a row, is dropped from the frontier. A redirect is followed once per batch, and the address it leads to is the one fetched from then on.</p>
+<figure data-figure="fetch"></figure>
+
+<h3>When a machine dies</h3>
+<p>Every piece is built so its death costs minutes, not data. A fetcher holds nothing that matters: its lease runs out, the frontier puts the host back in line, and another fetcher takes it. Pages of that batch may be fetched twice, which is harmless, since a download changes nothing and the store keeps one copy of each text. A parser reads new pages from a log of the store's notices and records how far it got, so a new parser carries on from there. A frontier machine is the one that holds state, and its address table is written to disk with a log that a standby machine follows, and a batch of links is accepted only once the standby has acknowledged its log entry, so a failover loses nothing that was accepted. A frontier machine holds its domains under a lease from the coordinator and stops handing out hosts the moment it can't renew; the standby takes over only after that lease has run out. Otherwise a primary that only paused could wake and lease hosts the standby is already leasing, and two fetchers would hit one site. If it dies, a coordinator gives its domains to the standby, which rebuilds the in-memory hashes and the rotation of hosts from the table in a few minutes. Addresses sent to it meanwhile wait in the parsers' outgoing queues. Adding frontier machines works the same way in calm: the coordinator moves whole ranges of domains, the old owner stops leasing their hosts and ships their rows, and the new owner starts once its copy is complete.</p>
+<div class="talk"><p><b>Interviewer:</b> A fetcher stalls rather than dies, and comes back after its lease has passed. What stops two fetchers hitting the same host?</p><p><b>You:</b> Each lease has an expiry and a number that goes up every time the host is handed out. Before each request the fetcher checks how long it has held the lease, timed on its own clock from before it asked, against the lease's length less a margin, with no network call, and stops if it is too close. Timing a length rather than reading a clock time means the two machines' clocks never need to agree. The frontier waits out the full lease before handing the host out again, and refuses a release that carries an old number, so a stalled fetcher's late results can't overwrite the new holder's. At worst it sends the one request it was already in the middle of.</p></div>
+<p>{{fig:failover}} draws both: the standby taking a dead frontier machine's domains only once its hold has run out, and a stalled fetcher's late results refused by their old number.</p>
+<figure data-figure="failover"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Choosing the next address while keeping every host's pace. Recognising addresses and texts already seen. Keeping fetches flowing past name lookups and slow sites. Deciding when to come back to a page. And sites that would keep the crawler busy for ever.</p>
+
+<h3>The frontier and each host's pace</h3>
+<p>The frontier has two jobs that pull against each other. It must fetch what matters most first, since {{backlog_days}} of addresses are waiting. And it must never ask one host too often, though the most important pages tend to sit on a few hosts. One queue in order of importance fails the second job: the top of the queue is a run of addresses from one big site, so the fetcher either hits that site hard or sleeps while thousands of other hosts sit idle.</p>
+<p>The answer is two layers, shown in {{fig:queues}}. Due addresses first enter a lane for their priority, which comes from how much the page matters and how stale it is. A router takes from the lanes by weight, more often from the top lane but never starving the others, and puts each address on its own host's queue. Each host with waiting addresses has one entry in a list ordered by the earliest time it may be asked. The fetcher side always takes the host at the head of that list if its time has come, and otherwise sleeps until it has. After a batch, the host goes back in with a new time: now plus its gap.</p>
+<figure data-figure="queues"></figure>
+<h4>Which address first</h4>
+<p>A page's priority is a score worked out when it is added or comes due. For a new address, the strongest signal is how many different hosts link to it, counted only from outside its own domain, so a farm of sites linking to each other earns nothing. Next comes the importance of its host, from the same count over the whole host, and its depth: a page one click from a host's home page matters more than one many folders down. A sitemap or a feed that lists the page, or says it changed, raises it. For a revisit, the score is importance times the chance the page has changed since the last visit. New pages and revisits don't compete in one lane: a fixed share of each day's fetches, {{new_pages_day}} of {{fetches_day}}, is kept for new pages, so a burst of discoveries can't starve freshness and revisits can't stop the crawl from growing.</p>
+<p>The gap is per host, and it is learned. It starts at {{polite_gap_s}}, or longer if the site's rules ask for a delay. It grows when the host answers slowly, since a slow answer means a busy server, and it doubles at once on an error that means "too many requests" or "unavailable". A large host that answers quickly earns more: up to {{big_host_rate}} over a few connections. That matters more than it sounds. A host with {{big_host_pages}} fetched one at a time with the default wait takes {{big_host_days_polite}} to visit once, which is never. At its allowed rate it takes {{big_host_days_fast}}.</p>
+<p>The list must keep {{active_hosts}} in turn to hold the fetch rate, so each frontier machine keeps a few thousand ready hosts, several times its share, and the router tops host queues up from the lanes as they drain. A host's queue holds only a few hundred addresses in memory. The rest wait on disk in the address table, in priority order.</p>
+<figure id="politeness"><table class="compare">
+<thead><tr><th>One queue, the fetcher sleeps</th><th>A lock per host across machines</th><th class="picked">A queue per host, ordered by time<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Trivial to build</li></ul></td><td><ul><li>Any machine can fetch any address</li></ul></td><td class="picked"><ul><li>Never waits while any host is ready</li><li>Priority and pace are separate</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One big site stalls everything</li><li>Sleeps while others are ready</li></ul></td><td><ul><li>A network call before every fetch</li><li>A lost lock blocks a host</li></ul></td><td class="picked"><ul><li>Memory for each host in turn</li><li>Priority holds only within a host's queue</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep each host's pace</figcaption></figure>
+<p>{{fig:politeness}} compares the ways to do it. <b>We choose a queue per host, ordered by the time each host may next be asked,</b> on the frontier machine that owns its domain. The pace of every host is decided in one place, without a lock, and a fetcher never waits while some other host is ready.</p>
+<div class="talk"><p><b>Interviewer:</b> Many small sites share one server, all at the same address. Is each still polite?</p><p><b>You:</b> Each host is, but the server is not: a thousand hosts at one address, each asked every two seconds, is a heavy load on one machine. So the hosts table keeps each host's address, and the frontier limits requests per address too. A shared address seen on more than one frontier machine gets its limit from a small service keyed by address, which a fetcher asks when it takes a lease. Few addresses need it, so it is cheap.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>One domain dominates a frontier machine.</b> A very large domain makes its machine hotter than the rest. Give it a machine to itself, and split its hosts' rotation by host inside that machine.</li>
+<li><b>The rules cannot be fetched.</b> If a site's robots rules answer with a server error, treat the whole site as off limits for a while, rather than guessing. A missing file means no rules.</li>
+<li><b>Priority starves.</b> If the top lane never empties, the lower lanes are never served. The weights must give every lane some share, so a page of low importance is still reached in time.</li>
+</ul>
+
+<h3>Addresses and pages already seen</h3>
+<p>Every second the parsers find {{link_qps}}, and most point at pages already known. Two kinds of repeat matter. The same page under different spellings of its address. And the same text at different addresses: mirrors, printer versions, a product listed in two categories. About {{dup_share}} of fetched pages exactly copy another one, and many more nearly do.</p>
+<h4>Addresses</h4>
+<p>An address is cleaned up before it is checked, by fixed rules: lower-case the scheme and host, drop the default port, resolve the dots in the path, drop the part after a hash mark, and drop parameters known to track visitors or carry a session. {{fig:urls}} shows four links that look different and are one page.</p>
+<figure data-figure="urls"></figure>
+<p>Two more signals merge addresses. A redirect makes its two addresses one page, as above. A page that names its own main version is a hint, followed when the named page's text matches and ignored when it doesn't, since some sites name the wrong page. Fixed rules can't know every site's session parameter, so the crawler also learns them. When two addresses on a host differ only in one parameter and always give the same text, that parameter is dropped for the host from then on.</p>
+<p>The check itself is a lookup of the cleaned address's short hash. The question is how to keep all {{urls_known}}. At {{fp_bytes}} each, a hash for every known address takes {{fp_set_bytes}}, which split over {{frontier_nodes}} is {{fp_per_node}} each, in memory. A filter that is sometimes wrong would take {{bloom_bytes}} instead, but when it is wrong it says a new address is known, so the page is never fetched. At {{bloom_fp}}, that skips {{bloom_lost}}, for ever, and nobody notices. With the exact set, only about {{fp_collisions}} of addresses share a hash across the whole list, which loses nothing that matters. A filter in front of the set would buy little here. The set is already in memory, and most links point at known pages, so they would pass the filter and still need the set.</p>
+<h4>Texts</h4>
+<p>After a fetch, the parser hashes the page's cleaned-up text, with markup and scripts removed. An exact match in the content index means a copy: the store keeps one text, and the address is marked as a copy of the first one. Near copies are harder. {{fig:near}} shows two pages that differ only by a date line, and their whole-text hashes differ completely.</p>
+<figure data-figure="near"></figure>
+<p>So the parser also keeps a summary of the page's words, {{simhash_bits}} long, built so that pages with nearly the same words get summaries that differ in only a few bits. Two pages are near copies if their summaries differ in at most {{max_distance}}. Finding those among {{pages_kept}} can't be a scan. Cut each summary into {{blocks}}: two summaries at most {{max_distance}} apart must agree exactly on at least three blocks. So keep {{near_tables}}, one for each way of choosing three blocks, each keyed by those {{key_bits}}. A new page looks itself up in each and checks about {{near_candidates}} bit by bit. The tables take {{near_bytes}}, spread over the content index's machines.</p>
+<figure id="seen"><table class="compare">
+<thead><tr><th></th><th>Exact addresses only</th><th>A filter that may be wrong</th><th class="picked">Cleaned addresses, exact hashes, and text checks<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Same page, other spelling</b></td><td class="bad">Fetched again</td><td class="bad">Fetched again</td><td class="picked good">One address</td></tr>
+<tr><td><b>Memory for known addresses</b></td><td class="bad">Whole addresses</td><td class="good">{{bloom_bytes}}</td><td class="picked">{{fp_set_bytes}}</td></tr>
+<tr><td><b>New pages missed</b></td><td class="good">None</td><td class="bad">{{bloom_lost}}</td><td class="picked good">About {{fp_collisions}} in all</td></tr>
+<tr><td><b>Copied texts</b></td><td class="bad">Stored again</td><td class="bad">Stored again</td><td class="picked good">Stored once, near copies marked</td></tr>
+</tbody></table><figcaption>Three ways to recognise what is already known</figcaption></figure>
+<p>{{fig:seen}} compares the approaches. <b>We choose cleaned addresses with an exact set of short hashes, and text checks after the fetch.</b> The memory is affordable once it is split by domain, and nothing new is silently lost. A near copy is still stored, since the indexing team may want it, but it is marked with the page it copies, and a host whose pages are mostly near copies has its budget cut.</p>
+<div class="talk"><p><b>Interviewer:</b> Two pages are near copies. Which one do you keep as the main one?</p><p><b>You:</b> The one the site itself names as the main version, if it says so. Otherwise the one more pages link to, then the shorter, cleaner address. The choice is recorded, so it stays the same on the next visit, and the copy's links are not followed again unless they lead somewhere new.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A parameter that looks like a session isn't one.</b> Dropping it merges different pages. Only drop a learned parameter after several pairs agree, and keep checking a sample.</li>
+<li><b>Pages that differ only in a small part that matters,</b> such as a price. The word summary calls them near copies. Mark them, but keep both.</li>
+<li><b>A frontier machine restarts.</b> Its set of hashes is rebuilt from the address table on disk before it accepts links, which takes a few minutes; links wait in the senders' queues meanwhile.</li>
+</ul>
+
+<h3>Slow sites and name lookups</h3>
+<p>The fetch rate is set by what each fetch waits for, not by the network, and most of the waiting is the sites themselves. A fetch holds its connection for {{fetch_s}} on average, but some sites take many seconds, and a few send a byte at a time. So every fetch has three limits: to connect, to send the first byte, and in all, and a page is cut off past a few megabytes. Without them, a few slow sites would hold connections for hours, and {{in_flight}} would grow until the fetch rate fell. The fetcher waits without threads: one process holds about {{conns_per_fetcher}} at once, each connection in its own state, and moves whichever has data. A host's connection is kept open across its batch, which saves a new secure handshake for each page, and closed when its gap is long.</p>
+<p>Name lookups come second. They happen once per lease, not per fetch, which is {{leases_qps}}. A lookup the crawler hasn't cached takes about {{dns_ms}}, small next to a fetch. The danger is in the tail and in limits: a name server that takes seconds stalls the lease waiting for it, and an outside resolver that one client asks hundreds of times a second starts limiting it, so many hosts wait at once.</p>
+<p>So the crawler runs its own resolver, a few machines beside the fetchers. It answers from memory for as long as each answer is allowed to live, with a floor of a few minutes so hosts with tiny lifetimes aren't looked up on every batch. It remembers failures too, briefly, so a dead name isn't asked about again and again. And it looks hosts up before they are needed. {{fig:resolve}} shows how: when a host nears the head of the rotation, the frontier asks the resolver to warm it, so the fetcher's own lookup comes straight from memory.</p>
+<figure data-figure="resolve"></figure>
+<p>With most lookups answered from memory, only {{dns_upstream}} reach the outside name servers, and none of them in the path of a fetch.</p>
+<figure id="throughput"><table class="compare">
+<thead><tr><th>A blocking lookup per lease</th><th>An outside shared resolver</th><th class="picked">Our own resolver, warmed ahead<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Caches answers for many clients</li></ul></td><td class="picked"><ul><li>A fetch almost never waits for a lookup</li><li>Failures remembered</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Threads tied up waiting</li><li>A slow lookup stalls its lease</li></ul></td><td><ul><li>Limits a client asking hundreds of times a second</li><li>Nothing warmed ahead</li></ul></td><td class="picked"><ul><li>A few machines to run</li><li>Can keep an old address a little long</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find a host's address</figcaption></figure>
+<p>{{fig:throughput}} compares them. <b>We choose our own resolver, warmed ahead of each host's turn,</b> because it takes lookups out of the fetch path entirely. Throughput then rests on what matters more: fetchers that wait without threads and give up on slow sites.</p>
+<div class="talk"><p><b>Interviewer:</b> A host moves to a new address while you hold the old one in memory. What happens?</p><p><b>You:</b> The fetch fails to connect, or reaches the wrong server and gets an error. A failed connect drops that host's cached answer and looks it up again before the next try. Since the floor on a cached answer is only a few minutes, the crawler is never wrong for long, and the batch simply resumes.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The resolver is down.</b> Fetchers keep the answers they had, and the frontier stops handing out hosts that aren't cached. The crawl slows but does not stop.</li>
+<li><b>One fetcher's network card is full.</b> At {{download_gbps}} over {{fetchers}} each card carries a few hundred megabits, but a burst of large files can fill one. Fetchers report their load, and the frontier leases fewer hosts to a busy one.</li>
+</ul>
+
+<h3>When to come back</h3>
+<p>The crawler has a fixed budget: {{revisits_day}} for revisits. How it spends them decides how fresh the collection is. Visiting every page every {{revisit_days}} wastes visits on pages that never change and leaves busy pages stale most of the time. Visiting each page as often as it changes sounds right, and is a trap of its own. A front page that changes every hour, visited once a day, is fresh only {{fresh_daily}} of the time. Visiting it every hour instead of every day costs that one page many times the visits, and it is still stale more than a third of the time. Those visits buy more freshness spent on many pages that change every few days.</p>
+<p>So each page has its own wait, learned from what visits find. {{fig:revisit}} shows one product page. A visit that finds a change halves the wait, and one that finds none makes it half as long again, between a floor of an hour and a ceiling of a month. That rule settles where about a third of visits find a change, a wait near half the page's time between changes. It overshoots: it visits about twice per change, the very policy just rejected. So the rule is used to learn how often a page changes, not to set the wait. The scheduler gives each page the wait that buys the most freshness per visit, given its importance and the day's budget. For most pages that is longer than the learned rate, and for a page that changes far faster than any wait the budget allows it is long, not short: those visits buy more elsewhere. Then priority decides which due pages get the day's visits: how much a page matters, times how likely it is to have changed since the last visit.</p>
+<figure data-figure="revisit"></figure>
+<p>A change has to be a real change, and there is one test for it, used both to learn the wait and to tell the indexing team. First strip what is known to be noise: dates, counters, adverts, and lines the host changes on every page at once. Then compare an exact hash of what is left with the last one. Different means changed. The word summary is not the test, since a new price moves a page's words by a bit or two, inside {{max_distance}}. It is used second, to learn a host's noise: a line that changes on every page of the host at every visit, while the summary barely moves, is added to that host's noise. Without stripping, every page with a clock on it would be visited as fast as the floor allows. And a visit need not download the page at all. The fetcher sends what the site called the last version it saw, and a site that supports this answers "not modified" with no page. With {{unchanged_share}} of revisits finding no change, and {{not_modified_share}} of those sites able to say so, {{saved_share}} of all fetches cost almost no download.</p>
+<p>Two more signals help. Sitemaps often list when each page last changed, and a page listed as changed jumps the line. Feeds of news sites list new pages within minutes, so those go in the top lane rather than waiting for a revisit to find them.</p>
+<figure id="revisit-options"><table class="compare">
+<thead><tr><th>The same wait for every page</th><th>Visit as often as it changes</th><th class="picked">A learned wait, weighted by importance<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple, and every page is reached</li></ul></td><td><ul><li>Busy pages are visited most</li></ul></td><td class="picked"><ul><li>Visits go where they buy freshness</li><li>Important pages get more of them</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Wasted on pages that never change</li><li>Busy pages stale most of the time</li></ul></td><td><ul><li>The fastest pages eat the budget</li><li>Still stale between visits</li></ul></td><td class="picked"><ul><li>A wait learned slowly can lag a change</li><li>Needs a record of every visit</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to spend the revisit budget</figcaption></figure>
+<p>{{fig:revisit-options}} compares them. <b>We choose a wait learned from each page's changes, with priority weighted by importance,</b> because the budget is fixed and this spends it where a visit is most likely to find something new on a page that matters.</p>
+<div class="talk"><p><b>Interviewer:</b> A page has been unchanged for months, so its wait is a month. Then it starts changing daily. How long until you notice?</p><p><b>You:</b> Up to a month for the first visit to find the change. Then the wait halves on each visit that finds one, half a month, a week and so on, which adds about another month before it is near a day: about two months in all. That lag is the price of the ceiling. Sitemaps and links from busy pages shorten it: a page that newly appears in a feed or a sitemap's change list is fetched early whatever its wait says.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A page changes more often than its visits.</b> Two changes between visits look like one, so the learned rate is too low. The wait is floored, and for important pages that matters little.</li>
+<li><b>A price changes and nothing else.</b> The summary would call the page unchanged, which is why the test is the exact hash. The risk moves to the noise rules: a rule may strip only a part that changes on all of a host's pages together, never one that differs between them, as a price does.</li>
+<li><b>A site says "not modified" when the page did change.</b> Some servers get it wrong. Every so often, fetch the full page anyway and compare.</li>
+<li><b>The budget falls short,</b> after a burst of new pages. Lower-priority revisits slip, and the slip shows as pages overdue, which is what to watch.</li>
+</ul>
+
+<h3>Sites that never end</h3>
+<p>Some sites have no last page. Nobody needs to mean harm: a calendar with a link to next month, a relative link that adds a folder every time, a shop whose filters combine into millions of addresses, or a domain where every name answers. {{fig:trap}} shows three. Each looks like a normal site, page by page, and each would fill the frontier if nothing stopped it.</p>
+<figure data-figure="trap"></figure>
+<p>No single rule catches all of them, so there are several, cheapest first. An address over {{max_url_bytes}} is refused, and so is one whose path repeats a folder or goes deeper than a set limit. Every host has a budget of pages it may put in the frontier: {{host_budget}} for a host of low importance, more for one many other sites link to. Budgets are counted for the whole domain too, so a thousand made-up names under one domain share one budget. A domain is read from the shared list of public suffixes, so on a hosting platform where every user gets a name under one domain, each user's site counts as a domain of its own and gets its own budget. That is why the frontier is split by domain: the count is local.</p>
+<p>Budgets alone keep the damage bounded. Two checks keep it small. A host whose new pages are mostly near copies of each other is generating them, so its budget is cut. And a host that answers every address with a page, even ones that can't exist, is found by asking for a made-up address now and then: if that gets a normal page whose summary matches the host's other "not found" answers, those pages are treated as missing.</p>
+<figure id="traps"><table class="compare">
+<thead><tr><th>A limit on depth only</th><th>A list of bad sites, by hand</th><th class="picked">Budgets per host and domain, with pattern checks<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Stops repeated folders</li></ul></td><td><ul><li>Exact for known cases</li></ul></td><td class="picked"><ul><li>Bounds every site, known or not</li><li>Counts are local to one machine</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A calendar is shallow and endless</li><li>Endless names under a domain go straight through</li></ul></td><td><ul><li>Always behind</li><li>Someone must find each one</li></ul></td><td class="picked"><ul><li>A big real site can hit its budget</li><li>Budgets need tuning by importance</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to stop a site that never ends</figcaption></figure>
+<p>{{fig:traps}} compares them. <b>We choose budgets per host and per domain, with pattern checks in front,</b> because a budget bounds any trap, including ones nobody has seen yet, and the pattern checks only make the common ones cheaper.</p>
+<div class="talk"><p><b>Interviewer:</b> A large real site, say a big forum, hits its budget. Haven't you just stopped crawling something valuable?</p><p><b>You:</b> Its budget comes from how much the rest of the web links to it, so a site that matters gets a large one. When a host reaches its budget, its lowest-priority addresses are dropped first, and the event is logged for review. If its pages are distinct and well linked, the budget is raised; if they are near copies, it was a trap after all.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A trap spread over many domains.</b> Each stays under its budget. Group domains by the address they share and the near copies they serve, and give the group one budget.</li>
+<li><b>A site that changes its trap.</b> The pattern checks miss a new shape, but the budget still holds.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the crawl grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Fetch rate, when too few hosts are ready</td><td>Fetchers idle while the frontier holds many addresses, few hosts ready</td><td>Keep more hosts in turn, raise the rate for fast large hosts</td></tr>
+<tr><td>A frontier machine with a huge domain</td><td>One machine's link checks far above {{link_qps_node}}</td><td>Give that domain its own machine</td></tr>
+<tr><td>Freshness, when new pages eat the budget</td><td>Pages overdue for a revisit, by priority</td><td>Add fetchers, or lower the floor of low-priority waits</td></tr>
+<tr><td>The frontier filling with junk</td><td>Hosts at their budget, share of near copies rising</td><td>Cut those budgets, add a pattern check</td></tr>
+<tr><td>Name lookups</td><td>Resolver answers from memory dropping, fetches waiting to connect</td><td>Warm hosts earlier, add resolver machines</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Split by domain.</b> Politeness and budgets are local and need no locks, at the cost of one machine running hot for a huge domain.</li>
+<li><b>An exact set of hashes.</b> {{fp_set_bytes}} of memory instead of {{bloom_bytes}}, so no new page is silently skipped.</li>
+<li><b>A host at a time.</b> Leasing whole hosts keeps each host's pace in one place and reuses connections, at the cost of a batch fetched twice when a fetcher dies.</li>
+<li><b>Learned waits.</b> Visits go where they find change, at the cost of a lag before a page that wakes up is noticed.</li>
+<li><b>Budgets.</b> Every site is bounded, at the cost of tuning budgets for large real sites.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Fetches per second against the target, and hosts ready in each frontier machine.</li>
+<li>Errors that mean "slow down", per host, and the share of hosts whose gap has grown.</li>
+<li>Pages overdue for a revisit, by priority, and the share of revisits that find a change.</li>
+<li>The resolver's share of answers from memory, and time spent waiting to connect.</li>
+<li>Hosts at their budget, and the share of new pages that are near copies.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Rendering pages that build their content with scripts, on a separate, much slower fleet.</li>
+<li>A way for sites to tell the crawler directly when a page changes.</li>
+<li>Crawling from several regions, each taking the hosts closest to it.</li>
+<li>Learning priority from what the indexing team finds useful, not only from links.</li>
+</ul>
+</section>

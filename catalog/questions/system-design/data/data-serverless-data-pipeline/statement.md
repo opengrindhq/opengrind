@@ -1,0 +1,3 @@
+Design a pipeline that picks up raw files as they land in storage, cleans and transforms them, and writes the results to a table that analysts can query. No servers are managed by the team; compute spins up when work arrives and goes away when it finishes. Files arrive unevenly, some are large and some tiny, and a late or duplicated file must not corrupt the output.
+
+The team cares most about correctness, meaning each file is processed exactly once in effect, and about cost, since idle time should cost nothing. Walk me through how new files trigger work, how you split and retry failed steps, how you keep results consistent when processing runs in parallel, and how you would notice a stalled or malformed feed before the business does.

@@ -1,0 +1,128 @@
+--- a/README.md
++++ b/README.md
+@@ -227,11 +227,6 @@
+ `{"patientId": 1, "completed": 2, "noShows": 0, "lateCancellations": 0, "upcoming": 1}`. `completed` and
+ `noShows` count visits with that status; `lateCancellations` counts cancelled visits that were cancelled late;
+ `upcoming` counts booked visits that haven't started yet. `403` for another patient; `404` for an unknown id.
+-
+-#### `PUT /api/admin/patients/{id}/insurance` (ADMIN)
+-
+-`{"insurer": "Harbor Mutual", "coverPercent": 50}`; a null insurer means none. `200` the patient. Existing invoices
+-keep the amounts they were made with.
+ 
+ ### Invoices
+ 
+--- a/clinic/queries/appointments.py
++++ b/clinic/queries/appointments.py
+@@ -36,6 +36,14 @@
+                 .order_by("starts_at"))
+ 
+ 
++def starting_between(start, end) -> list:
++    """Visits starting in [start, end), cancelled ones included, in time order."""
++    return list(Appointment.objects
++                .filter(starts_at__gte=start, starts_at__lt=end)
++                .select_related("doctor__user", "patient__user")
++                .order_by("starts_at"))
++
++
+ def with_status(status: str) -> list:
+     return list(Appointment.objects.filter(status=status).select_related("doctor__user"))
+ 
+--- a/clinic/security/tokens.py
++++ b/clinic/security/tokens.py
+@@ -47,7 +47,7 @@
+         expires_at = self.clock.now() + self.ttl
+         epoch = int(expires_at.replace(tzinfo=timezone.utc).timestamp())
+         encoded = _encode(f"{user_id}:{role}:{epoch}".encode("utf-8"))
+-        return IssuedToken(f"{encoded}.{self._sign(encoded)}", expires_at)
++        return IssuedToken(f"{encoded}.{self._sign(str(user_id))}", expires_at)
+ 
+     def verify(self, token: str | None) -> Principal | None:
+         """The token's owner, or None for a token that is malformed, forged or expired."""
+@@ -57,10 +57,10 @@
+         if dot <= 0 or dot == len(token) - 1:
+             return None
+         encoded, signature = token[:dot], token[dot + 1:]
+-        if self._sign(encoded) != signature:
+-            return None
+         try:
+             parts = _decode(encoded).decode("utf-8").split(":")
++            if self._sign(parts[0]) != signature:
++                return None
+             if len(parts) != 3 or parts[1] not in Role.values:
+                 return None
+             expires_at = datetime.fromtimestamp(int(parts[2]), timezone.utc).replace(tzinfo=None)
+--- a/clinic/services/doctors.py
++++ b/clinic/services/doctors.py
+@@ -75,7 +75,7 @@
+     require_self_or_admin(actor, doctor)
+     start_of_day = datetime.combine(day, datetime.min.time())
+     return [appointment_response(a)
+-            for a in appointments.doctor_between(doctor_id, start_of_day, start_of_day + timedelta(days=1))]
++            for a in appointments.starting_between(start_of_day, start_of_day + timedelta(days=1))]
+ 
+ 
+ def find(doctor_id: int) -> Doctor:
+--- a/clinic/services/patients.py
++++ b/clinic/services/patients.py
+@@ -1,5 +1,3 @@
+-from django.db import transaction
+-
+ from clinic.errors import ApiError
+ from clinic.models import AppointmentStatus, Patient, Role
+ from clinic.queries import appointments, patients
+@@ -27,15 +25,6 @@
+     }
+ 
+ 
+-@transaction.atomic
+-def set_insurance(patient_id: int, data: dict) -> dict:
+-    patient = _find(patient_id)
+-    insurer = data["insurer"].strip() if data["insurer"] and data["insurer"].strip() else None
+-    patient.set_insurance(insurer, data["coverPercent"])
+-    patient.save()
+-    return _to_response(patient)
+-
+-
+ def _find(patient_id: int) -> Patient:
+     patient = patients.by_id(patient_id)
+     if patient is None:
+@@ -44,7 +33,7 @@
+ 
+ 
+ def _require_staff_or_self(actor: CurrentUser, patient: Patient):
+-    if actor.is_admin or actor.role == Role.DOCTOR or actor.is_patient(patient):
++    if actor.is_admin or actor.role == Role.DOCTOR or actor.role == Role.PATIENT:
+         return
+     raise ApiError.forbidden("not your record")
+ 
+--- a/clinic/urls.py
++++ b/clinic/urls.py
+@@ -20,7 +20,6 @@
+     path("appointments/<int:appointment_id>/no-show", appointments.no_show),
+     path("patients/<int:patient_id>", patients.detail),
+     path("patients/<int:patient_id>/attendance", patients.attendance),
+-    path("admin/patients/<int:patient_id>/insurance", admin.set_insurance),
+     path("admin/reminders/run", admin.run_reminders),
+     path("invoices", invoices.create),
+     path("invoices/mine", invoices.mine),
+--- a/clinic/views/admin.py
++++ b/clinic/views/admin.py
+@@ -1,15 +1,6 @@
+ """The front desk's tools. Every path here is for admins only (see clinic.security.access)."""
+-from clinic.forms import validate
+-from clinic.forms.patients import InsuranceForm
+ from clinic.scheduler.reminders import send_due_reminders
+-from clinic.services import patients as patient_service
+-from clinic.views.http import allow, json_response, read_json
+-
+-
+-@allow("PUT")
+-def set_insurance(request, patient_id):
+-    data = validate(InsuranceForm, read_json(request))
+-    return json_response(patient_service.set_insurance(patient_id, data))
++from clinic.views.http import allow, json_response
+ 
+ 
+ @allow("POST")

@@ -1,0 +1,71 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: reminders_per_day, label: Reminders created a day and fired a day, value: 20000000, unit: reminders/day}
+    - {id: active_reminders, label: Reminders waiting at any time, value: 1000000000, unit: reminders}
+    - {id: peak_minute_due, label: Reminders due in the busiest minute, value: 3000000, unit: reminders}
+    - {id: minute_s, label: Seconds in a minute, value: 60, unit: s}
+    - {id: push_share, label: Share of alerts sent as phone push, value: 70, unit: '%'}
+    - {id: push_window_s, label: Seconds in which a push must go out, value: 60, unit: s}
+    - {id: email_target_s, label: Seconds in which an email must go out, value: 180, unit: s}
+    - {id: provider_email_rate, label: Emails the provider accepts at most, value: 10000, unit: emails/s}
+    - {id: worker_rate, label: Sends one sender can make at most, value: 500, unit: sends/s}
+    - {id: target_util, label: Share of a sender's rate we plan to use, value: 60, unit: '%'}
+    - {id: change_share, label: Share of reminders later rescheduled or cancelled, value: 15, unit: '%'}
+    - {id: row_bytes, label: Bytes of one reminder row, value: 300, unit: bytes}
+    - {id: index_bytes, label: Bytes of one entry in the due list, value: 40, unit: bytes}
+    - {id: bucket_shards, label: Parts one minute's due list is split into, value: 64, unit: shards}
+    - {id: shards_few, label: Parts in a smaller split we compare against, value: 8, unit: shards}
+    - {id: claim_batch, label: Reminders one poller claims in one step, value: 500, unit: reminders}
+    - {id: lease_s, label: Seconds a claim is kept before another worker may take it, value: 120, unit: s}
+    - {id: outage_s, label: Seconds the service is down in the outage we plan for, value: 1800, unit: s}
+    - {id: stale_s, label: Seconds late after which an alert goes out as a missed note, value: 3600, unit: s}
+    - {id: key_days, label: Days a sent key is kept, value: 7, unit: days}
+    - {id: key_bytes, label: Bytes of one sent key record, value: 60, unit: bytes}
+  formulas:
+    - {id: avg_fire_qps, label: Alerts due each second on average, formula: reminders_per_day / DAY, unit: alerts/s}
+    - {id: change_qps, label: Reschedules and cancels each second on average, formula: avg_fire_qps * change_share / 100, unit: changes/s}
+    - {id: peak_due_qps, label: Alerts due each second in the busiest minute, formula: peak_minute_due / minute_s, unit: alerts/s}
+    - {id: peak_over_avg, label: The busiest minute against the average, formula: peak_due_qps / avg_fire_qps, unit: x}
+    - {id: push_rate, label: Pushes each second to meet the push window, formula: peak_minute_due * push_share / 100 / push_window_s, unit: pushes/s}
+    - {id: email_due, label: Emails due in the busiest minute, formula: peak_minute_due * (100 - push_share) / 100, unit: emails}
+    - {id: email_drain_s, label: Seconds to send them at the provider's rate, formula: email_due / provider_email_rate, unit: s}
+    - {id: email_slack, label: The email target against that drain time, formula: email_target_s / email_drain_s, unit: x}
+    - {id: send_rate, label: 'Sends each second at the peak, pushes and emails', formula: push_rate + provider_email_rate, unit: sends/s}
+    - {id: workers, label: 'Senders needed, with one spare', formula: ceil(send_rate / (worker_rate * target_util / 100)) + 1, unit: senders}
+    - {id: shard_rows, label: Due rows in one part in the busiest minute, formula: peak_minute_due / bucket_shards, unit: rows}
+    - {id: claims_per_s, label: Claim steps each second at the peak, formula: send_rate / claim_batch, unit: claims/s}
+    - {id: batch_send_s, label: Seconds a sender takes to send one claimed batch, formula: claim_batch / worker_rate, unit: s}
+    - {id: lease_margin, label: The claim's time against the time to send a batch, formula: lease_s / batch_send_s, unit: x}
+    - {id: store_bytes, label: Bytes of all reminder rows, formula: active_reminders * row_bytes, unit: bytes}
+    - {id: index_total, label: Bytes of the whole due list, formula: active_reminders * index_bytes, unit: bytes}
+    - {id: key_store_bytes, label: Bytes of the sent keys kept, formula: reminders_per_day * key_days * key_bytes, unit: bytes}
+    - {id: backlog, label: Alerts waiting after an outage that covers a peak minute, formula: avg_fire_qps * outage_s + peak_minute_due, unit: alerts}
+    - {id: push_catchup_s, label: Seconds for pushes to catch up, formula: backlog * push_share / 100 / (push_rate - avg_fire_qps * push_share / 100), unit: s}
+    - {id: email_catchup_s, label: Seconds for emails to catch up, formula: backlog * (100 - push_share) / 100 / (provider_email_rate - avg_fire_qps * (100 - push_share) / 100), unit: s}
+    - {id: worst_late_s, label: Most seconds late for any alert due in the outage, formula: outage_s + email_catchup_s, unit: s}
+    - {id: outage_over_stale, label: The outage against the cut-off for missed notes, formula: worst_late_s / stale_s, unit: x}
+    - {id: scan_rows_s, label: Rows read each second if every minute scanned all reminders, formula: active_reminders / minute_s, unit: rows/s, aside: true}
+    - {id: few_shard_rows, label: Due rows in one part with the smaller split, formula: peak_minute_due / shards_few, unit: rows, aside: true}
+rubric:
+  strong:
+    - Works out the busiest minute against the average and sizes senders and the provider cap from it
+    - Finds due reminders by an index ordered by time, not by scanning the table
+    - Claims a row so two workers cannot both send it, and says what happens if the claimer dies
+    - Makes a repeated send harmless with a key that the provider and the service both check
+    - Makes reschedule and cancel conditional on the row's state and version, and says what too late means
+    - Recovers by remembering how far it got and sending what was missed, with a rule for very late alerts
+  weak:
+    - Scans the whole table every minute or sets a timer for every reminder
+    - Sends, then marks sent, with nothing for a crash in between
+    - Ignores the provider's rate limit and the minute everyone is due
+    - Lets a cancel race a send with no rule for who wins
+    - Has no answer for what was due while the service was down
+commonMistakes:
+  - Scanning all waiting reminders every minute instead of reading an index of what is due
+  - One timer or sleeping job for each reminder, lost when a machine restarts
+  - Marking a reminder sent before the send, so a crash loses the alert
+  - Marking it sent only after the send, with no key, so a crash sends it twice
+  - Sizing for the average rate and forgetting the minute when millions are due
+  - Letting a cancel and a send both succeed because neither checks the other
+vocabulary: [time bucket, due index, shard, lease, idempotency key, watermark, catch-up scan, at-least-once, dead letter, backpressure, conditional update, visibility timeout, provider rate limit, hot partition]

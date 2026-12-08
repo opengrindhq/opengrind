@@ -1,0 +1,210 @@
+schema: 1
+scale:
+  - 'About {{users}} use it daily and each posts about {{msgs_per_user_day}}, so {{msgs_per_day}}: {{write_qps}} on average and {{peak_write_qps}} at peak.'
+  - 'Half are online at peak on about {{devices_per_user}} each, which is {{peak_connections}}. At {{gateway_util}} full with a spare, that takes {{gateways}}.'
+  - 'The biggest channel has {{big_members}} and posts {{busy_qps}} in its busiest minute. One partition takes {{log_partition_cap}}, which is {{busy_headroom}} headroom.'
+  - 'Sent to each online device of that channel, that is {{big_deliveries}}. Sent once to each connection server it is {{gateway_sends}}, and each server makes {{per_gateway_pushes}} against {{gateway_push_cap}}.'
+  - 'A counter for every member would cost {{naive_counter_writes}}, {{naive_over_cap}} what one store node takes. Read marks cost {{cursor_qps}}.'
+  - 'Presence beats are {{heartbeat_qps}}. Announcing a change to everyone online is {{presence_naive}}, and to watchers only {{presence_pushes}}.'
+  - 'History of {{history_years}} is {{msgs_total}}, {{storage}}, with an index of {{index_bytes}} in {{index_shards}}.'
+  - 'One server lost drops {{lost_conns}}, which reconnect at {{reconnect_rate}} over {{reconnect_window_s}}.'
+clarifications:
+  - question: How many people use it, and how much do they post?
+    answer: 'About {{users}} daily, each posting about {{msgs_per_user_day}}. Half are online at peak, on about {{devices_per_user}} each.'
+  - question: How big can one channel get?
+    answer: 'Up to {{big_members}}. Its busiest minute is about {{busy_msgs_min}}, and half its members are online then.'
+  - question: What order is promised?
+    answer: Every member sees one order for a channel, on every device. Order across channels does not matter.
+    figures: ['order-case:arrivals']
+  - question: How do threads work?
+    answer: A reply belongs to its channel and to the message it answers, and it is ordered with the channel.
+  - question: How exact must unread counts be?
+    answer: Exact for each channel and each person, with a separate count of mentions. A phone and a laptop must agree.
+  - question: What must presence do?
+    answer: Active or away, a few seconds stale at most, and only for people on screen.
+  - question: What must search do?
+    answer: 'Words over {{history_years}} of history, only in channels the searcher may read. A new message should be findable within seconds.'
+  - question: What can be left out?
+    answer: Files, calls, bots and apps, billing, admin tools, encryption of messages, and many separate workspaces.
+  - question: Can messages be edited or deleted?
+    answer: Yes. An edit or a delete changes the message and tells the members, and it never changes where the message sits.
+approaches:
+  - id: one-box
+    name: One service, one table, push from the service
+    idea: The service stores a message with a timestamp and pushes it to each member it knows is online.
+    keyInsight: It works for a small team. The numbers show one busy channel makes the service send to thousands of people for each post, and timestamps from many servers do not give one order.
+    commonMistakes:
+      - Ordering by timestamps from different servers, so two devices show different orders
+      - Fanning a big channel out to each member from the service that took the message
+  - id: log-and-counters
+    name: An ordered log, with counters for unread
+    idea: Each channel has a log that orders it, and a counter for each member is added to on every message.
+    keyInsight: The order is right, but a counter for every member on every message costs more than a store node can take for the biggest channel.
+    commonMistakes:
+      - Writing an unread counter for every member on every message
+  - id: log-routing-marks
+    name: One writer for each channel, one copy for each server, marks for unread
+    idea: Each channel is one partition with one writer that gives each message the next place. Connection servers subscribe to the channels their devices hold, and the router sends one copy to each. Unread is the channel head minus a mark each person keeps. Presence goes only to those watching, and search is a separate index that lags by seconds.
+    keyInsight: Each part cuts one cost that grows with the crowd to one that grows with servers or with reading, and the places make order and retries checkable.
+    strong: true
+    commonMistakes:
+      - No key on a send, so a retry after a lost acknowledgement posts twice
+      - Broadcasting presence changes to everyone online
+      - Searching without filtering by the channels the user may read
+wrongApproaches:
+  - id: timestamps
+    idea: Stamp each message with the time of the server that took it, and sort by that.
+    whyWrong: Clocks differ, so two messages posted close together can swap, and a device that joined later can disagree with one that saw the live order.
+    counterexample: Two servers take two messages a few milliseconds apart, and the one with the later clock stamps the earlier message with the later time.
+    probe: Two senders post in the same channel at nearly the same moment, on different servers. What decides which message comes first, on every device?
+    figures: ['order-case']
+  - id: no-retry-key
+    idea: Store each send as it arrives and answer when it is stored.
+    whyWrong: If the answer is lost, the app sends again and the message is stored twice.
+    counterexample: A phone in a lift loses the reply to a send, and the person sees nothing and the app retries.
+    probe: The reply to a send is lost on the way back. What does the app do, and what ends up in the channel?
+    figures: ['retry']
+  - id: push-from-service
+    idea: The service that takes a message pushes it to every online member.
+    whyWrong: For the biggest channel that is a push to every online device for every message, far more a second than one server can make, from the service that takes posts, and it slows posting for everyone.
+    counterexample: The biggest channel hits its busiest minute.
+    probe: The biggest channel is at its busiest. How many pushes a second does your service make, and what happens to posts in other channels?
+    figures: ['send-cost']
+  - id: counter-each
+    idea: Add one to every member's unread counter when a message is posted.
+    whyWrong: Writes grow with the members, far past what a store node takes, and a repeated push counts twice so devices can disagree.
+    counterexample: A message lands in a channel of many thousands of members.
+    probe: One message is posted in the biggest channel. How many writes does it cause for unread counts?
+    figures: ['counter-cost']
+  - id: broadcast-presence
+    idea: Tell everyone online whenever anyone comes or goes.
+    whyWrong: The pushes grow with the people online times the changes, orders of magnitude over what is needed, for people who are not looking.
+    counterexample: Half the company is online and people come and go all day.
+    probe: One person goes away. Who do you tell, and how many pushes a second does that make across the company?
+    figures: ['presence-cost']
+hints:
+  - level: 1
+    text: Which number in your estimates should shape the design most, one message or one busy channel?
+    when: They size the average and miss the big channel.
+  - level: 2
+    text: Two devices receive the same messages in different orders. What would each message need to carry for them to agree?
+    when: They order by time.
+  - level: 3
+    text: A reply to a send is lost and the app tries again. What should the system do with the second try?
+    when: They have no answer for a retry.
+  - level: 4
+    text: How many pushes does one message cost in your biggest channel, and what could you share between them?
+    when: They push from the service to every member.
+  - level: 5
+    text: Does a message have to change anything for every member, or could the person's own reading carry the count?
+    when: They write a counter for each member.
+followUps:
+  - question: What changes with several regions?
+    goodAnswer: Each channel has a home region for its writer, and other regions get its messages from the log. Reads and pushes are served near the person, and a send from far away pays one trip to the home region.
+  - question: A person joins a channel with a long history. What do they see, and what do they count as unread?
+    goodAnswer: They see history by range from the store. Their mark starts at the head when they join, so nothing old counts as unread.
+  - question: What breaks first as the company grows?
+    goodAnswer: Connection servers in the busiest channel, a reconnect wave, one channel's partition, search as history grows, and presence if screens watch more people. For each, says how they would see it and what they would do.
+  - question: How would you stop a flood from one client?
+    goodAnswer: Limit sends for each account and each channel at the message service, and answer with a clear refusal, so the log and the connection servers never see the flood.
+deepDives:
+  - question: Many servers take sends, and people have several devices. How does every device end up with one order, and what happens to a send whose reply is lost?
+    goodAnswer: Rejects server timestamps and a clock for each sender. Makes each channel one partition with one writer that gives the next place, so devices sort by place and can see a gap. The app makes an id for each send and the log keeps it unique within the channel, so a retry returns the same place. A device drops what it has, shows what is next, and asks for the gap for anything further ahead. A send is acknowledged only after a copy has it. A new writer takes a higher term and the log refuses appends from an older one, so a paused writer that wakes cannot give a place twice; its send is refused, the app retries with the same id, and it lands once. The writer remembers send ids for {{dedupe_window_s}}, rebuilt from the copy after a failover, and an app still unsure after that looks its id up first. One writer is fine at this size, since a partition takes {{log_partition_cap}} and the busiest channel posts {{busy_qps}}, {{busy_headroom}} headroom.
+    push: The writer for a busy channel stalls for a few seconds, a new writer takes over and keeps numbering, then the old one wakes holding a send it had not yet appended. What place does that message get, and what do devices show?
+    figures: ['order-case', 'retry', 'headroom', 'apply']
+  - question: One channel has thousands of online members. How does a message reach them without the service sending to each one, and what goes wrong at the edge of what a server can push?
+    goodAnswer: 'Rejects pushing from the service and polling. Connection servers subscribe to the channels their devices hold and the router sends one copy to each, so {{big_deliveries}} becomes {{gateway_sends}} for the router, and each server makes {{per_gateway_pushes}} against {{gateway_push_cap}}, {{push_headroom}} headroom. Batches pushes inside a short window and closes a slow connection, which catches up by place. Jitters reconnects over {{reconnect_window_s}} after a server is lost. Sends presence only to people who have the person on screen, {{presence_pushes}} instead of {{presence_naive}}, and lets a missed beat expire it.'
+    push: The busiest channel suddenly runs at ten times its usual rate for a minute. Which part runs out first, and what do you do about it?
+    figures: ['send-cost', 'route', 'presence-cost']
+  - question: How do you keep exact unread counts that agree on every device, for people in channels of every size?
+    goodAnswer: 'Rejects a counter written for every member, which would be {{naive_counter_writes}}, {{naive_over_cap}} what a store node takes. Keeps the highest place each person has read, which only moves forward, and counts unread as the channel head minus it, so reads cost {{cursor_qps}} and a posted message writes only the sender''s own mark. Devices share the one mark, so they agree, and two reads at once end at the larger. Keeps mentions as a set of places for each person mentioned, counted above the mark, so a repeated push changes nothing and an edit that drops the mention or a delete removes its place. Moves a person''s own mark when they post, so their own messages never count. Says deleted messages keep their places, so the count can be a little high.'
+    push: A message in the middle of someone's unread range is deleted, and another that mentioned them is edited to drop the mention. What do the count and the mention count say now?
+    figures: ['unread-case', 'counter-cost']
+rubric:
+  - dimension: requirements
+    strong: Asks how big the biggest channel is, what order is promised across devices, what unread and presence must do, and what search may see. States what is left out.
+    weak: Starts drawing a messages table and a push, and never asks about channel size or devices.
+  - dimension: estimation
+    strong: 'Works out average and peak rates, connections and servers with headroom, and the cost of the biggest channel sent to each member against once per server, and uses them to decide.'
+    weak: Sizes the average only and misses what each message turns into.
+  - dimension: architecture
+    strong: A message service that keeps nothing, an ordered log for each channel, a router and connection servers, read marks apart from messages, a presence store, and a search index fed from the log. Walks a send, a reconnect and a search through every part.
+    weak: One service that stores and pushes, with unread and presence bolted on.
+  - dimension: deepDive
+    strong: 'Gives each channel one writer and one place for each message, makes a retry safe with a key kept unique, sends once per server, and keeps unread as a position against the head. Says what happens when a writer or a server fails.'
+    weak: Names a queue, a cache or a websocket and stops when pushed on order, retries or the biggest channel.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a thin margin on the busiest channel, counts that include deleted places, and search that lags. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, and cannot say what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - sequence number
+  - idempotency key
+  - read cursor
+  - catch-up
+  - pub/sub
+  - inverted index
+safeWords:
+  - {for: sequence number, say: the place each message holds in its channel}
+  - {for: idempotency key, say: an id the app makes for each send}
+  - {for: read cursor, say: 'what each person has read, kept for each channel'}
+  - {for: catch-up, say: how a device that was away gets what it missed}
+  - {for: pub/sub, say: how servers tell the router what they want}
+  - {for: inverted index, say: how search finds words quickly}
+interviewerNotes: 'Most candidates draw a service, a table and a websocket, then say they push to the members. The round is about three moments. Two devices that must agree on an order: push until something other than a clock decides it, then ask about a retry. One message in a very big channel: ask for the pushes a second before the design, and see whether they route by server. Unread counts: many write a counter for each member, so ask what a post costs. Search and presence deserve a few minutes each, with the access check on search as the thing to listen for. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.'
+teaching:
+  intuition: 'Begin with the simplest thing that could work: one service, one table, push to whoever is online. Then ask what one message in the biggest channel costs, and what two devices do with the same messages in a different order. The order needs one writer for each channel, which gives each message a place. The cost needs one copy for each server, not one for each member. And unread needs no write per member at all, because the head and what a person has read already say it. Each piece is the answer to one question.'
+  prerequisites:
+    - What a persistent connection is, and why a device may drop it
+    - What a log that only appends gives you
+    - That a request can time out and be sent again
+    - What a cache entry that expires does
+  analogies:
+    - A numbered ticket roll at a counter. The roll hands out one number at a time, so everyone can agree who is next, and a missing number is easy to see.
+    - A post room that sends one bag to each floor and lets each floor hand out the letters, instead of a courier for every desk.
+  lesson:
+    - ask: One person opens a channel to read it. What does each part do with that request?
+      goal: Follows the read from the app to the service, which checks the person may read the channel, to the store that keeps every message, and back.
+      figures: ['diagram:start']
+    - ask: What does the store keep for each message, and how is it cut up?
+      goal: 'Keeps messages by channel and place, so one channel sits together and is read by range, with the app''s own id for each send unique within the channel, and the message a reply answers.'
+      figures: ['diagram:data']
+    - ask: What does one message in the biggest channel turn into, and what does that tell you?
+      goal: 'Works out the average rate, then the deliveries for the biggest channel if sent to each member, and says delivery, unread and presence are the hard parts, not the writes.'
+      figures: ['diagram:start', 'load:rates']
+    - ask: Two devices receive the same three messages in different orders. How do they end up the same?
+      goal: 'Rejects server clocks and a clock for each sender, and gives each channel one writer that hands every message the next place, so devices sort by it and see any gap; one partition has room to spare for the busiest channel.'
+      figures: ['diagram:log', 'order-case', 'headroom']
+    - ask: A reply to a send is lost, or the writer dies mid-send. What stops a message posting twice or two messages sharing a place?
+      goal: 'Makes a retry safe because the log keeps the app''s id unique in the channel and returns the place it already gave, and lets a new writer take over under a higher term, so a paused writer that wakes is refused and never gives a place twice.'
+      figures: ['diagram:log', 'schema:messages', 'retry', 'failover']
+    - ask: The biggest channel is at its busiest. How does one message reach everyone online?
+      goal: Sends one copy to each connection server and lets it push to its own devices, so the router's load follows servers not members, with the numbers for the saving and the headroom left on each server.
+      figures: ['diagram:delivery', 'send-cost', 'route']
+    - ask: How do you show exact unread counts that agree on every device?
+      goal: 'Keeps a mark for each person and channel that only moves forward, and counts the head minus the mark; two devices reading at once end at the larger place whatever the order, and a post writes nothing for the members.'
+      figures: ['diagram:unread', 'unread-case', 'counter-cost', 'schema:members']
+    - ask: The author deletes a message that mentioned someone. What happens to that person's counts?
+      goal: 'Empties the row but keeps its place so no device sees a gap, takes the place out of the person''s mentions so the mention count is exact at once, and accepts an unread count a little high until they read past it.'
+      figures: ['diagram:unread', 'delete']
+    - ask: How do you show who is online without telling everyone every change?
+      goal: Renews entries by beats that expire, marks a closed app away at once and lets a silent server's entries expire, and sends a change only to servers whose people have that person on screen.
+      figures: ['diagram:presence', 'presence-cost', 'presence-away']
+    - ask: How does search stay fast over years, and who may see a result?
+      goal: Cuts the index by time, fills it from the log within seconds, and filters by the channels the person may read, checking again on the way out because the index can lag the rules.
+      figures: ['diagram:search', 'schema:searchdoc', 'find']
+    - ask: Walk a send, then a reconnect, through every part.
+      goal: Walks both hop by hop, including the sender told only after the log stored the message in its place, and a device that asks for what it missed by the places it holds.
+      figures: ['diagram:log', 'post', 'rejoin']
+    - ask: What breaks first as the company grows, and what happens when a connection server dies?
+      goal: 'Names the busiest channel''s connection servers, a reconnect wave, one channel''s partition and search, with a signal for each, and spreads the reconnects over a random window with the latest places read from a cache in one call.'
+      figures: ['diagram:delivery', 'gateway-down']
+  practiceVariants:
+    - change: Channels can have a million members, as in an announcement feed.
+      teaches: Why one copy for each server stops being enough, and where sending moves to a pull for most readers.
+    - change: Messages must be kept private from the operator.
+      teaches: What encryption does to search and to unread counts, and what has to stay readable.
+    - change: Serve people in three regions for one workspace.
+      teaches: Which part of a channel has a home region and which can be served locally.

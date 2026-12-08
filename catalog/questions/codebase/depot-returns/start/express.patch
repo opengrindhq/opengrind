@@ -1,0 +1,120 @@
+--- a/README.md
++++ b/README.md
+@@ -114,7 +114,6 @@
+   Those go back on the product's first shelf by location code; the rest are written off.
+ - The refund is what the customer paid for every returned unit, fit to sell or not: the order line's unit price,
+   not today's price. Shipping is refunded as well with the return that brings back every unit of the order.
+-- A manager may instead reject a return that hasn't been received.
+ 
+ ## API
+ 
+@@ -311,11 +310,6 @@
+ The parcel has arrived. The body is optional: `{"lines": [{"lineId": 4, "resellable": false}]}`. `200` the return,
+ `REFUNDED`, with `refundCents` and each line's `resellable`. `400` for a line not on the return; `409` unless it is
+ `REQUESTED`.
+-
+-#### `POST /api/returns/{id}/reject` (managers)
+-
+-`{"note": "No fault found"}` → `200` the return, `REJECTED`, with the note. `400` without a note; `404`; `409`
+-unless it is `REQUESTED`.
+ 
+ ### Reports (managers)
+ 
+--- a/src/forms/returns.js
++++ b/src/forms/returns.js
+@@ -22,8 +22,4 @@
+   lines: list(inspectionForm, { max: 20 }),
+ });
+ 
+-const rejectForm = form({
+-  note: text({ notBlank: true, max: 200 }),
+-});
+-
+-module.exports = { newReturnForm, receiveForm, rejectForm };
++module.exports = { newReturnForm, receiveForm };
+--- a/src/repositories/returns.js
++++ b/src/repositories/returns.js
+@@ -60,7 +60,7 @@
+ 
+   /** Units of an order line that its returns already cover. */
+   async alreadyReturned(orderLineId) {
+-    return this.sumQuantity(orderLineId, [ReturnStatus.REQUESTED, ReturnStatus.REFUNDED]);
++    return this.sumQuantity(orderLineId, [ReturnStatus.REFUNDED]);
+   }
+ 
+   /** Writes a new return and its lines; the return and each line get their ids. */
+--- a/src/routes/returns.js
++++ b/src/routes/returns.js
+@@ -1,9 +1,9 @@
+ const { validate } = require('../forms');
+-const { newReturnForm, receiveForm, rejectForm } = require('../forms/returns');
++const { newReturnForm, receiveForm } = require('../forms/returns');
+ const { ReturnStatus } = require('../models');
+ const { jsonBody, methodNotAllowed, newRouter, pathId, queryChoice, queryInt, readBody } = require('./http');
+ 
+-/** Customers sending goods back; managers receiving or rejecting them. */
++/** Customers sending goods back; managers receiving them. */
+ function returnRoutes({ returnService }) {
+   const router = newRouter();
+ 
+@@ -13,7 +13,7 @@
+       res.status(201).json(await returnService.request(req.currentUser, data));
+     })
+     .get(async (req, res) => {
+-      const status = queryChoice(req, 'status', Object.values(ReturnStatus));
++      const status = queryChoice(req, 'state', Object.values(ReturnStatus));
+       const page = queryInt(req, 'page', 1);
+       const size = queryInt(req, 'size', 20);
+       res.json(await returnService.list(status, page, size));
+@@ -34,14 +34,6 @@
+     })
+     .all(methodNotAllowed('POST'));
+ 
+-  router.route('/returns/:id/reject')
+-    .post(jsonBody, async (req, res) => {
+-      const id = pathId(req);
+-      const data = validate(rejectForm, readBody(req));
+-      res.json(await returnService.reject(id, data));
+-    })
+-    .all(methodNotAllowed('POST'));
+-
+   return router;
+ }
+ 
+--- a/src/security/access.js
++++ b/src/security/access.js
+@@ -28,7 +28,7 @@
+   rule(['POST'], ['/api/orders/*/pick', '/api/orders/*/ship'], STAFF),
+   rule(['POST'], ['/api/returns'], [Role.CUSTOMER]),
+   rule(['GET'], ['/api/returns'], MANAGERS),
+-  rule(['POST'], ['/api/returns/**'], MANAGERS),
++  rule(['POST'], ['/api/returns/**'], STAFF),
+   rule(ANY_METHOD, ['/**'], SIGNED_IN),
+ ];
+ 
+--- a/src/services/returns.js
++++ b/src/services/returns.js
+@@ -87,22 +87,13 @@
+       const fit = resellable.get(ordered.id) ?? true;
+       line.inspected(fit);
+       if (fit) await this.stockService.restock(ordered.product, line.quantity);
+-      refund += line.quantity * ordered.unitPriceCents;
++      refund += line.quantity * ordered.product.priceCents;
+     }
+     const { order } = found;
+     if (await this.everyUnitBack(order, found)) refund += order.shippingCents;
+     const now = this.clock.now();
+     await this.refunds.insert(new Refund({ orderId: order.id, returnId: found.id, amountCents: refund, createdAt: now }));
+     found.refunded(now, refund);
+-    await this.returns.save(found);
+-    return toResponse(found);
+-  }
+-
+-  /** A manager turns a return down; its units may then be returned again. */
+-  async reject(id, data) {
+-    const found = await this.find(id);
+-    requireRequested(found);
+-    found.reject(this.clock.now(), data.note.trim());
+     await this.returns.save(found);
+     return toResponse(found);
+   }

@@ -1,0 +1,525 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  hosts: ['web-12', 'web-47', 'pay-03']
+  req: 'r-81f2'
+  times: ['09:14:02', '09:14:03', '09:14:05']
+  line_ids: ['l-9a1', 'l-9a2', 'l-9a3']
+  day_a: '2026-11-05'
+  hour_a: 'h09'
+  batches: ['b-310', 'b-311']
+  person: 'u-5521'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one line from a server until it can be found}
+  - {id: data, role: answer, label: what travels with each line}
+  - {id: tiers, role: answer, label: a cheap archive for old logs}
+  - {id: search, role: answer, label: searching recent and old logs}
+  - {id: access, role: answer, label: checking who may read what}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: App server, kind: client, layer: 0, note: works and writes logs, hover: 'Writes its logs to a local file and goes on with its work'}
+    - {id: agent, label: Agent, kind: worker, lane: write, layer: 1, note: carries lines away, hover: 'Runs on every server, reads the log file and ships it'}
+    - {id: lb, label: Gateway, kind: edge, layer: 2, note: spreads the batches}
+    - {id: ingest, label: Ingest, kind: service, lane: write, layer: 3, note: checks each batch, hover: 'Checks each batch and appends it to the queue'}
+    - {id: queue, label: Log queue, kind: queue, layer: 4, note: holds batches hours, hover: 'Keeps a copy of every batch for a while, so readers can fall behind'}
+    - {id: engineer, label: Engineer, kind: client, layer: 4, reveal: search, note: looks for a problem}
+    - {id: indexer, label: Indexer, kind: worker, lane: write, layer: 5, note: makes lines searchable}
+    - {id: archiver, label: Archiver, kind: worker, lane: write, layer: 5, reveal: tiers, note: packs lines in files}
+    - {id: query, label: Query service, kind: service, lane: read, layer: 5, reveal: search, note: runs the search, hover: 'Fans a search out to the shards that hold the asked time range'}
+    - id: hot
+      label: Hot index
+      kind: search
+      layer: 6
+      note: recent days, fast
+      hover: 'Recent days, indexed and cut into time shards'
+      compartments:
+      - title: each line
+        lines:
+        - {text: 'time, server and service', reveal: data}
+        - {text: tag of its request, reveal: data}
+        - {text: tag of the line itself, reveal: data}
+        - {text: message with personal data removed, reveal: data}
+        - {text: one index for each hour, reveal: tiers}
+    - id: cold
+      label: Cold archive
+      kind: storage
+      layer: 6
+      reveal: tiers
+      note: every old day, cheaply
+      hover: 'Compressed files, one per service and time slice'
+      compartments:
+      - title: each file
+        lines:
+        - {text: one service and one hour, reveal: tiers}
+        - {text: lines compressed, reveal: tiers}
+    - {id: access, label: Access policy, kind: service, lane: read, layer: 6, reveal: access, note: says who may read what, hover: 'Says which services a team may read'}
+    edges:
+    - {from: app, to: agent, label: writes lines to a file}
+    - {from: agent, to: lb, label: sends batches}
+    - {from: lb, to: ingest, label: passes them on}
+    - {from: ingest, to: queue, label: adds each batch}
+    - {from: queue, to: indexer, label: hands batches on}
+    - {from: queue, to: archiver, label: hands the same batches on, async: true}
+    - {from: indexer, to: hot, label: makes them searchable}
+    - {from: archiver, to: cold, label: writes compressed files}
+    - {from: engineer, to: query, label: searches}
+    - {from: query, to: access, label: asks who may read}
+    - {from: query, to: hot, label: reads recent days}
+    - {from: query, to: cold, label: reads older days}
+
+- id: load
+  form: chart
+  title: Bytes arriving against what the system can index
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Logged on average, value: '{{avg_bytes_s}}', tone: accent}
+      - {label: Logged in an outage, value: '{{peak_bytes_s}}', tone: bad}
+      - {label: All search nodes can index, value: '{{index_capacity}}'}
+
+- id: schema
+  form: network
+  title: What the system keeps
+  caption: 'A log line, an archive file and an access rule, with example rows'
+  reveal:
+  - {id: lines, role: answer, label: what one line holds}
+  - {id: files, role: answer, label: where old logs are kept}
+  - {id: rules, role: answer, label: who may read which service}
+  network:
+    style: tables
+    nodes:
+    - id: lines
+      label: log_lines
+      note: 'One row per log line in the search store, cut into shards by time.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: ts, sub: time, note: 'When the line was written'}
+        - {text: host, sub: text, note: 'The server it came from'}
+        - {text: service, sub: text, badge: index, note: 'Which app wrote it; the access check filters on it'}
+        - {text: request_id, sub: text, badge: index, note: 'Set at the first service and passed on, so one request can be followed'}
+        - {text: line_id, sub: text, badge: unique, note: 'Made by the agent; lets a repeat be dropped'}
+        - {text: message, sub: text, note: 'The text, with known personal patterns removed'}
+      - title: example rows
+        columns: [ts, service, request_id, line_id]
+        lines:
+        - cells: ['{{given.times[0]}}', checkout, '{{given.req}}', '{{given.line_ids[0]}}']
+        - cells: ['{{given.times[1]}}', payments, '{{given.req}}', '{{given.line_ids[1]}}']
+    - id: files
+      label: archive_files
+      note: 'One compressed file for each service and hour, in cheap storage.'
+      reveal: files
+      compartments:
+      - title: columns
+        lines:
+        - {text: path, sub: text, badge: pk, note: 'Service, day and hour in the name, so a search opens only what it needs'}
+        - {text: service, sub: text, note: 'Which app wrote the lines'}
+        - {text: day, sub: date, note: 'The day the lines belong to'}
+      - title: example rows
+        columns: [path, service, day]
+        lines:
+        - cells: ['checkout/{{given.day_a}}/h09', checkout, '{{given.day_a}}']
+        - cells: ['payments/{{given.day_a}}/h09', payments, '{{given.day_a}}']
+    - id: rules
+      label: access_rules
+      note: 'Kept by the access policy. Read before any search fans out.'
+      reveal: rules
+      compartments:
+      - title: columns
+        lines:
+        - {text: team, sub: text, badge: pk, note: 'The group an engineer belongs to'}
+        - {text: service, sub: text, badge: pk, note: 'A service the team may read'}
+      - title: example rows
+        columns: [team, service]
+        lines:
+        - cells: [payments-team, payments]
+        - cells: [platform-team, checkout]
+        - cells: [platform-team, payments]
+
+- id: ship
+  form: sequence
+  title: Shipping one log line
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: queue, of: diagram}
+    frames:
+    - {id: keep-and-retry, label: 'if no acknowledgement comes back'}
+    messages:
+    - {from: app, label: write, detail: 'The application writes a line to a local file and carries on. It never waits for the pipeline.'}
+    - {from: agent, to: app, label: read new lines, detail: 'The agent reads the new lines from the file.'}
+    - {from: agent, label: tag and batch, detail: 'It adds the host, the service, the request id and a line id, removes known personal patterns, then groups lines into a batch and compresses it.'}
+    - {from: agent, to: lb, label: ship batch, detail: 'It sends the batch to the ingest gateway.'}
+    - {from: lb, to: ingest, label: passes it on, detail: 'The gateway sends it to one of the ingest servers.'}
+    - {from: ingest, label: check batch, detail: 'The ingest service checks who sent it and that the batch is within its size limit, so one noisy service cannot take the whole ingest.'}
+    - {from: ingest, to: queue, label: adds the batch, detail: 'It appends the batch to the log queue.'}
+    - {from: queue, to: ingest, label: stored, reply: true, detail: 'The queue confirms once its copies have the batch.'}
+    - {from: ingest, to: lb, label: got it, reply: true, detail: 'The ingest service acknowledges the batch.'}
+    - {from: lb, to: agent, label: got it, reply: true, detail: 'The acknowledgement reaches the agent.'}
+    - {from: agent, label: move position, detail: 'Only now does the agent move its place in the file past those lines.'}
+    - {from: agent, label: keep and retry, frame: keep-and-retry, detail: 'With no acknowledgement the agent keeps the batch on its own disk and sends it again later.'}
+
+- id: index
+  form: sequence
+  title: Making a line searchable
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: queue, of: diagram}
+    - {id: indexer, of: diagram}
+    - {id: hot, of: diagram}
+    - {id: archiver, of: diagram}
+    - {id: cold, of: diagram}
+    frames:
+    - {id: own-pace, label: at its own pace, kind: par}
+    messages:
+    - {from: indexer, to: queue, label: read a batch, detail: 'The indexer reads the next batch from the queue.'}
+    - {from: queue, to: indexer, label: the batch, reply: true, detail: 'The queue returns it.'}
+    - {from: indexer, label: drop seen lines, detail: 'It uses each line id as the key of the stored line, so a repeated line is written over itself and a repeated batch adds nothing.'}
+    - {from: indexer, to: hot, label: write to the index, detail: 'It writes the lines into the shard for their hour.'}
+    - {from: hot, to: indexer, label: written, reply: true, detail: 'The index confirms the write.'}
+    - {from: indexer, to: queue, label: commit position, detail: 'Only after the write does it commit its place in the queue. A crash before this repeats the batch and loses nothing.'}
+    - {from: archiver, to: queue, label: read a batch, frame: own-pace, detail: 'The archiver reads the same queue with a place of its own.'}
+    - {from: archiver, label: compress, frame: own-pace, detail: 'It compresses lines and groups them by service and hour.'}
+    - {from: archiver, to: cold, label: write a file, frame: own-pace, detail: 'It writes each group as a part file in the archive. Compaction later merges an hour''s parts into one file.'}
+    - {from: archiver, to: queue, label: commit position, frame: own-pace, detail: 'Only after the file is written does it commit its place. A crash before this writes the lines again, and compaction removes the repeats.'}
+
+- id: search
+  form: sequence
+  title: Searching during an outage
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: engineer, of: diagram}
+    - {id: query, of: diagram}
+    - {id: access, of: diagram}
+    - {id: hot, of: diagram}
+    - {id: cold, of: diagram}
+    frames:
+    - {id: older-range, label: 'if the range reaches past the recent days'}
+    messages:
+    - {from: engineer, to: query, label: search, detail: 'The engineer asks for a service, a time range and some text, or one request id.'}
+    - {from: query, to: access, label: who may read, detail: 'Before reading anything, the query service asks the access policy what this engineer may see.'}
+    - {from: access, to: query, label: allowed, reply: true, detail: 'The policy returns the services the engineer''s team may read.'}
+    - {from: query, to: hot, label: ask the shards, detail: 'The query service adds the allowed services as a mandatory filter and asks the shards of the days in range.'}
+    - {from: hot, to: query, label: matches, reply: true, detail: 'Each shard returns its best matches.'}
+    - {from: query, to: cold, label: read files, frame: older-range, detail: 'For an older range it also opens only the archive files of the allowed services and those days.'}
+    - {from: cold, to: query, label: matches, reply: true, frame: older-range, detail: 'The archive returns what it found, more slowly.'}
+    - {from: query, label: merge and log, detail: 'It merges the results in time order and records who searched for what.'}
+    - {from: query, to: engineer, label: results, reply: true, detail: 'The engineer sees the lines.'}
+
+- id: tiers-size
+  form: chart
+  title: Disk for each way of keeping the logs
+  reveal:
+  - {id: tiers, role: answer, label: the two parts of the plan}
+  - {id: alt, role: answer, label: every day kept searchable}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Recent days, indexed, with copies', value: '{{hot_stored}}', tone: accent}
+      - {label: 'Whole archive, compressed', value: '{{cold_stored}}', tone: good}
+      - {label: 'Every day indexed, with copies', value: '{{all_hot_stored}}', tone: bad, reveal: alt}
+
+- id: day-shard
+  form: row
+  title: One service's day cut into time shards
+  reveal:
+  - {id: layout, role: answer, label: a day cut into time shards}
+  - {id: reads, role: answer, label: a search for a short range}
+  row:
+    strips:
+    - label: 'Shards of {{given.day_a}}'
+      cells:
+      - {text: h09, sub: checkout}
+      - {text: h10, sub: checkout}
+      - {text: h11, sub: checkout}
+      - {text: h12, sub: checkout}
+    - label: A search for the last hour
+      reveal: reads
+      cells:
+      - {text: h09, sub: not read, tone: muted}
+      - {text: h10, sub: not read, tone: muted}
+      - {text: h11, sub: read, tone: good}
+      - {text: h12, sub: read, tone: good}
+      then: Older shards are never opened
+
+- id: read-path
+  form: network
+  title: Where one search has to read
+  reveal:
+  - {id: paths, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: ask, label: A search with a time range, kind: state}
+    - {id: recent, label: 'Range inside the recent days?', kind: decision}
+    - {id: shards, label: Read the shards of those days, kind: end, tone: good}
+    - {id: narrow, label: 'Narrowed to a service and a day?', kind: decision}
+    - {id: fast, label: Open the files of one service and day, kind: end, tone: good}
+    - {id: slow, label: Open every service's files for the day, kind: end, tone: bad}
+    edges:
+    - {from: ask, to: recent}
+    - {from: recent, to: shards, label: 'yes'}
+    - {from: recent, to: narrow, label: 'no'}
+    - {from: narrow, to: fast, label: 'yes'}
+    - {from: narrow, to: slow, label: 'no'}
+
+- id: cold-scan
+  form: chart
+  title: Scanning the archive for one day
+  reveal:
+  - {id: scans, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Every service's files, value: '{{cold_scan_s}}', tone: bad}
+      - {label: One service's files, value: '{{cold_service_scan_s}}', tone: good}
+
+- id: retry
+  form: sequence
+  title: A batch whose acknowledgement is lost
+  reveal:
+  - {id: sent, role: setup, label: a batch and a lost acknowledgement}
+  - {id: again, role: answer, label: the retry and the repeat}
+  sequence:
+    actors:
+    - {id: agent, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: indexer, of: diagram}
+    messages:
+    - {from: agent, to: lb, label: send batch}
+    - {from: lb, to: ingest, label: passes it on}
+    - {from: ingest, to: queue, label: adds the batch}
+    - {from: queue, to: ingest, label: stored, reply: true}
+    - {from: ingest, to: lb, label: got it, reply: true}
+    - {from: lb, to: agent, label: got it, reply: true, lost: true}
+    - {from: agent, to: lb, label: send again, reveal: again}
+    - {from: lb, to: ingest, label: passes it on, reveal: again}
+    - {from: ingest, to: queue, label: adds it again, reveal: again}
+    - {from: queue, to: indexer, label: deliver both, reveal: again}
+    - {from: indexer, label: drop the repeats, reveal: again}
+
+- id: dedupe
+  form: row
+  title: A line that arrives twice
+  reveal:
+  - {id: delivered, role: example, label: what the queue delivers}
+  - {id: kept, role: answer, label: what the index keeps}
+  row:
+    strips:
+    - label: What arrives
+      cells:
+      - {text: '{{given.line_ids[0]}}'}
+      - {text: '{{given.line_ids[1]}}'}
+      - {text: '{{given.line_ids[1]}}', sub: a repeat, tone: bad}
+      - {text: '{{given.line_ids[2]}}'}
+    - label: What is indexed
+      reveal: kept
+      cells:
+      - {text: '{{given.line_ids[0]}}', tone: good}
+      - {text: '{{given.line_ids[1]}}', tone: good}
+      - {text: '{{given.line_ids[2]}}', tone: good}
+
+- id: buffer
+  form: chart
+  title: How long an agent's buffer lasts
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: At the average rate, value: '{{buffer_s}}', tone: good}
+      - {label: At the outage rate, value: '{{buffer_peak_s}}', tone: accent}
+      - {label: Pipeline outage we plan for, value: '{{outage_s}}', tone: muted}
+
+- id: backlog
+  form: row
+  title: After a pipeline outage
+  reveal:
+  - {id: outage, role: example, label: an outage and the logging that goes on}
+  - {id: catchup, role: answer, label: what waits and how long it takes}
+  row:
+    strips:
+    - label: 'During the outage, at the average rate'
+      cells:
+      - {text: '{{outage_s}}', sub: the pipeline is down}
+      - {text: '{{avg_bytes_s}}', sub: still logged each second}
+    - label: After it
+      reveal: catchup
+      cells:
+      - {text: '{{backlog_bytes}}', sub: waiting to be indexed, tone: accent}
+      - {text: '{{drain_s}}', sub: to catch up with live logs, tone: good}
+      then: Live logs keep arriving the whole time
+
+- id: access-order
+  form: row
+  title: A team searches a service it may not read
+  reveal:
+  - {id: case, role: example, label: a rule and a search}
+  - {id: after, role: answer, label: checking the results afterwards}
+  - {id: before, role: answer, label: checking before the search}
+  row:
+    strips:
+    - label: The rule and the search
+      cells:
+      - {text: payments-team, sub: may read payments}
+      - {text: search checkout, sub: asked for by that team}
+    - label: Checked on the results
+      reveal: after
+      cells:
+      - {text: shards of checkout read, sub: the search ran, tone: bad}
+      - {text: rows dropped afterwards, sub: data was fetched, tone: bad}
+    - label: Checked first
+      reveal: before
+      cells:
+      - {text: policy returns payments only, tone: good}
+      - {text: search refused, sub: nothing is read, tone: good}
+
+- id: cross
+  form: row
+  title: One request seen from three services
+  reveal:
+  - {id: lines, role: example, label: lines from three services}
+  - {id: found, role: answer, label: one search for the tag}
+  row:
+    strips:
+    - label: Lines that share one tag
+      cells:
+      - {text: '{{given.req}}', sub: 'edge on {{given.hosts[0]}}'}
+      - {text: '{{given.req}}', sub: 'checkout on {{given.hosts[1]}}'}
+      - {text: '{{given.req}}', sub: 'payments on {{given.hosts[2]}}'}
+    - label: One search for that tag
+      reveal: found
+      cells:
+      - {text: '{{given.times[0]}}', sub: edge}
+      - {text: '{{given.times[1]}}', sub: checkout}
+      - {text: '{{given.times[2]}}', sub: payments, tone: bad}
+      then: The lines come back in time order, across services
+
+- id: outage
+  form: sequence
+  title: The gateway stops answering
+  reveal:
+  - {id: down, role: answer, label: the gateway is down}
+  - {id: back, role: answer, label: the gateway comes back}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: agent, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: ingest, of: diagram}
+    - {id: queue, of: diagram}
+    messages:
+    - {from: app, label: 'writes {{given.line_ids[0]}}', detail: 'The application writes its line to the file and carries on, as it always does.'}
+    - {from: agent, to: lb, label: 'send {{given.batches[0]}}', lost: true, detail: 'The gateway is down, so nothing answers.'}
+    - {from: agent, label: keep it on disk, detail: 'The agent keeps the batch on its own disk and does not move its place in the file.'}
+    - {from: app, label: keeps writing, detail: 'For the whole {{outage_s}} the application logs as usual, and the agent adds {{given.batches[1]}} and every later batch to its disk. That lasts {{buffer_peak_s}} at the outage rate.'}
+    - {from: agent, to: lb, label: 'send {{given.batches[0]}} again', reveal: back, detail: 'The gateway answers again, and the agent sends its oldest batch first.'}
+    - {from: lb, to: ingest, label: passes it on, reveal: back, detail: 'The gateway sends it to an ingest server.'}
+    - {from: ingest, to: queue, label: adds the batch, reveal: back, detail: 'The ingest service adds it to the log queue.'}
+    - {from: queue, to: ingest, label: stored, reply: true, reveal: back, detail: 'The queue confirms once its copies hold it.'}
+    - {from: ingest, to: lb, label: got it, reply: true, reveal: back, detail: 'The ingest service acknowledges the batch.'}
+    - {from: lb, to: agent, label: got it, reply: true, reveal: back, detail: 'The acknowledgement reaches the agent.'}
+    - {from: agent, label: 'move on, send {{given.batches[1]}}', reveal: back, detail: 'Only now does it move its place past those lines and send the next batch. The outage cost delay, not lines.'}
+
+- id: noisy
+  form: sequence
+  title: One service logs far more than usual
+  reveal:
+  - {id: limit, role: answer, label: the service passes its share}
+  - {id: full, role: answer, label: the agent's disk fills}
+  sequence:
+    actors:
+    - {id: agent, of: diagram}
+    - {id: lb, of: diagram}
+    - {id: ingest, of: diagram}
+    messages:
+    - {from: agent, to: lb, label: a checkout batch, detail: 'An agent on a checkout server sends one more batch.'}
+    - {from: lb, to: ingest, label: passes it on, detail: 'The gateway sends it to an ingest server.'}
+    - {from: ingest, label: over checkout's share, detail: 'The ingest service keeps a limit for each service, and checkout is past its own.'}
+    - {from: ingest, to: lb, label: slow down, reply: true, detail: 'It answers slow down, and does not add the batch.'}
+    - {from: lb, to: agent, label: slow down, reply: true, detail: 'The answer reaches the agent.'}
+    - {from: agent, label: keep it and send slower, detail: 'The agent keeps the batch on its disk and sends more slowly. Payments and the rest keep their share of the ingest.'}
+    - {from: agent, label: drop debug lines first, reveal: full, detail: 'If its disk fills, the agent drops the lowest-priority lines first, debug before error.'}
+    - {from: agent, label: write a marker, reveal: full, detail: 'It writes a line that says how many lines were dropped.'}
+    - {from: agent, to: lb, label: sends the marker, reveal: full, detail: 'The marker goes in like any line, so the gap shows in search and is not silent.'}
+
+- id: age-out
+  form: sequence
+  title: An hour leaves the hot index
+  reveal:
+  - {id: complete, role: answer, label: the archive has the hour}
+  - {id: behind, role: answer, label: the archiver has fallen behind}
+  sequence:
+    actors:
+    - {id: check, label: Age-out check, kind: worker}
+    - {id: queue, of: diagram}
+    - {id: cold, of: diagram}
+    - {id: hot, of: diagram}
+    messages:
+    - {from: check, to: queue, label: 'archiver past {{given.hour_a}}?', detail: 'For the hour {{given.hour_a}} of {{given.day_a}}, the check asks where the archiver has committed its place on every partition.'}
+    - {from: queue, to: check, label: past it on all, reply: true, detail: 'Every place is past the batches that arrived up to the hour''s end plus {{buffer_s}}, the longest an agent can hold a line late.'}
+    - {from: check, to: cold, label: 'one file for {{given.hour_a}}?', detail: 'It checks that the hour''s parts have been merged into one file for each service.'}
+    - {from: cold, to: check, label: 'checkout/{{given.day_a}}/{{given.hour_a}}', reply: true, detail: 'The files are whole.'}
+    - {from: check, to: hot, label: 'drop the {{given.hour_a}} shards', detail: 'Only then are the hour''s shards dropped. Ageing out is dropping indexes, never rewriting one.'}
+    - {from: check, to: queue, label: 'archiver past {{given.hour_a}}?', reveal: behind, detail: 'The next time, the archiver is slow.'}
+    - {from: queue, to: check, label: not yet, reply: true, reveal: behind, detail: 'One partition''s place is still inside the hour.'}
+    - {from: check, label: keep the shards and alarm, reveal: behind, detail: 'The drop is blocked and an alarm fires. The shards stay in the room left by filling to {{fill_pct}}, about one more day.'}
+
+- id: revoke
+  form: sequence
+  title: A person leaves a team
+  reveal:
+  - {id: removed, role: answer, label: the rule changes}
+  - {id: next, role: answer, label: the next page they ask for}
+  sequence:
+    actors:
+    - {id: engineer, of: diagram}
+    - {id: query, of: diagram}
+    - {id: access, of: diagram}
+    messages:
+    - {from: access, label: '{{given.person}} leaves payments-team', detail: 'The person is taken off the team in the policy.'}
+    - {from: engineer, to: query, label: next page, reveal: next, detail: 'They ask for the next page of a search. Its cursor holds only the place in the results, never the services allowed.'}
+    - {from: query, to: access, label: 'what may {{given.person}} read?', reveal: next, detail: 'So every page asks again. An answer is kept for at most {{policy_cache_s}}.'}
+    - {from: access, to: query, label: nothing, reply: true, reveal: next, detail: 'The policy returns no services.'}
+    - {from: query, to: engineer, label: refused, reply: true, reveal: next, detail: 'The search is refused and no shard is read. What is already on their screen stays there.'}

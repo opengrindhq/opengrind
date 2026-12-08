@@ -1,0 +1,308 @@
+schema: 1
+clarifications:
+- question: Does a rider give a destination?
+  answer: No. The trip ends when the driver drops the rider off, and the fare comes from the route the driver actually drove.
+- question: Is there a real map, with roads and traffic?
+  answer: No. Drivers and riders sit at whole-number points on a grid, and distance is the number of blocks along it.
+  figures:
+  - nearest:drivers
+- question: Do we take payment, ratings or driver pay?
+  answer: No. The app only matches, follows the trip and works out the fare.
+- question: How many drivers can there be?
+  answer: A few thousand at most. A scan over all of them is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two riders asking at once, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not here. The tests call the RideShare class directly.
+entities:
+- class: RideShare
+  responsibility: The front door the tests call. It passes each call along and turns nothing into each method's empty answer, and holds no rule of its own.
+- class: Fleet
+  responsibility: The drivers by name in the order they joined. It adds, moves and takes them offline and lists the free ones, but does not choose among them.
+- class: Driver
+  responsibility: One driver with a point, an online flag and the trip they are on. Free means online with no trip, and a move tells the trip how far it went.
+- class: Dispatch
+  responsibility: Makes trips, drives each one through its steps, prices it at drop-off, and frees the driver in one place when any trip ends.
+- class: Trip
+  responsibility: One trip with its state and times. It refuses a step from the wrong state and adds distance only while it is being ridden.
+- class: Matcher
+  responsibility: The rule for choosing a driver, as one replaceable part with a single method. In Python it can be duck typing rather than a class.
+  optional: true
+- class: NearestDriver
+  responsibility: The usual rule. It returns the nearest free driver along the grid, and on a tie the name that sorts first.
+- class: Tariff
+  responsibility: Adds up the parts of a fare for a finished trip, and holds the rates the parts use.
+- class: FareComponent
+  responsibility: One part of a fare, worked out from a finished trip. In Python it can be duck typing.
+  optional: true
+- class: MeteredFare
+  responsibility: The base plus a price for each unit driven and each minute ridden.
+- class: WaitingCharge
+  responsibility: The price of the minutes a driver waited for the rider beyond the free ones.
+  optional: true
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: RideShare keeps maps of drivers and trips and does every check and every sum inline in each method.
+  keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch in request or drop-off.
+  commonMistakes:
+  - The free check copied into request and into go_offline.
+  - The fare worked out in the same method that ends the trip.
+- id: textbook-nouns
+  name: A class for every noun
+  idea: Rider, Driver, Vehicle, Location, Trip, Payment and Receipt classes drawn before any rule is known.
+  keyInsight: Many boxes, but the decisions that keep changing, which driver is chosen and what a fare is made of, have no home. They end up as if chains in request and drop-off.
+  commonMistakes:
+  - A Rider and a Vehicle class that hold a name and nothing else.
+  - Payment and ratings modelled although the interviewer said to leave them out.
+- id: split-the-jobs
+  name: Keeping drivers, running trips, choosing and pricing apart
+  strong: true
+  idea: A fleet keeps the drivers. A dispatch makes trips and ends them in one place. Choosing a driver is a small replaceable part the dispatch asks. Each trip guards its own steps. A tariff adds up a list of fare parts once, at drop-off.
+  keyInsight: Two things keep changing, how a driver is chosen and what a fare is made of, so each gets its own small part with one method. A driver holds its trip, so free means online with no trip and there is no flag to keep in step. The route is recorded as the driver moves, because nothing can recover it at the end.
+  commonMistakes:
+  - The step checks done in the dispatch, so another caller of the trip can skip them.
+  - A fare priced again on every call instead of once at the end.
+wrongApproaches:
+- id: rules-inside-request
+  idea: Choose the driver with a chain of if statements inside request.
+  whyWrong: Every new way to choose edits the way in, and the free check gets copied into each branch.
+  counterexample: A different way of choosing a driver is asked for, one that looks at something other than distance. Count the methods you have to open.
+  probe: If the rule for choosing a driver changed tomorrow, which methods would you edit?
+  figures:
+  - match
+- id: busy-flag
+  idea: Keep a busy flag on each driver, set when a trip is made and cleared when it ends.
+  whyWrong: The flag and the trip say the same thing twice, and one of the ways a trip ends is sure to forget to clear it.
+  counterexample: A rider cancels before pick-up. Request again with another rider. Is the first driver offered, and what did you have to remember to do?
+  probe: How many places clear the busy flag, and what if you add one more way for a trip to end?
+  figures:
+  - life
+- id: take-before-checking
+  idea: Pick a driver and mark them busy, then check the rider's name and whether the rider already has an open trip.
+  whyWrong: A request that should change nothing has already used up a driver and perhaps an id.
+  counterexample: Rita has a trip open. She requests again. The call returns the empty string, but is anyone now busy who was free before?
+  probe: After a request that is refused, what has changed in your app?
+  figures:
+  - match
+- id: straight-line-distance
+  idea: Charge the distance between the pick-up point and the drop-off point.
+  whyWrong: The fare must match the route actually driven. A detour, or a trip that ends where it began, is charged wrongly.
+  counterexample: The driver goes out 5 blocks and back with the rider aboard. The rider ends where she began. What distance does your code charge?
+  probe: Where in your code does the length of the route get recorded, and when?
+  figures:
+  - route
+- id: price-on-every-call
+  idea: Work the fare out each time fare is asked for, from the current rates.
+  whyWrong: The same finished trip costs a different amount after the rates change.
+  counterexample: A trip is done and priced at 500. The rates change. What does fare say now, and what should it say?
+  probe: When is the fare worked out, and what stops it changing afterwards?
+  figures:
+  - fare
+- id: float-money
+  idea: Hold money as a decimal and time as a fraction.
+  whyWrong: Floats round differently in each language, and a fare one cent out fails.
+  counterexample: A ride of 13 blocks and 12 minutes at set whole-cent prices must come out to an exact number of cents. What type holds the sum?
+  probe: What type holds the fare, and can two languages disagree on it?
+  figures:
+  - fare
+hints:
+- level: 1
+  text: What does a driver have to remember so you can tell whether they are free?
+  when: Their classes are drawn but there is a busy flag or a list of busy names beside the driver.
+- level: 2
+  text: Which single place in your code decides which driver a rider gets?
+  when: Choosing a driver is mixed into request or into the driver's own bookkeeping.
+- level: 3
+  text: Imagine a different way of choosing a driver next week. What would you have to open?
+  when: They answered level 2 but still see no reason to separate the rule.
+- level: 4
+  text: Try keeping the rule for choosing apart from the code that makes trips. Hand the rule the free drivers and a point, and have it return one.
+  when: They see the problem but not how to split it.
+- level: 5
+  text: Compare drivers by distance first and by name second, so that two equally close drivers always have exactly one answer.
+  when: Their tests with two equally close drivers disagree between runs or languages.
+deepDives:
+- question: Walk me through request when the rider already has an open trip. What has changed when it returns?
+  goodAnswer: Nothing. The checks on the name and the open trip run before any driver is touched, so a refused request makes no trip, uses no id and marks nobody busy. The outer class turns the nothing into the empty string.
+  stage: matching
+  figures:
+  - match
+  push: No driver is free at all. Which check turns the request away, and does the trip counter move?
+- question: Where does the nearest driver rule live, and how do you make a tie come out the same every time?
+  goodAnswer: In one small part that is handed the free drivers and a point. It compares distance first and name second, so two equally close drivers have one answer. It does not depend on the order the drivers are kept in.
+  stage: matching
+  figures:
+  - nearest
+  - classes-map
+  push: Two drivers are just as close and their names differ only by a capital letter. Which one wins, and do Java and Python agree?
+- question: Two riders ask at the same moment, and one driver is free. What happens in your code?
+  goodAnswer: Both could see the same driver and both make a trip on them. Choosing and taking must be one step, but the drivers are also changed by moves and go-offline calls, so one lock shared by the fleet and the dispatch covers them all. The reference has none, because the tests call it one call at a time.
+  stage: matching
+  figures:
+  - match
+  push: Your lock covers the whole app. Which calls really need it, and what would a slow match do to drivers moving?
+- question: A trip is cancelled. What do the driver and the rider look like afterwards, and which code did that?
+  goodAnswer: Both are free, the driver is still online at the last point they moved to, and the rider may ask again. One close method clears both, and a drop-off uses the same one, so there is a single place where a driver is freed.
+  stage: trips
+  figures:
+  - life
+  push: The driver moved while the trip was matched. Where are they now, and can they go offline straight away?
+- question: Why does the trip, and not the dispatch, refuse a step from the wrong state?
+  goodAnswer: Then no caller can skip the check. Each step names the state it starts from, returns false from any other, and changes nothing.
+  stage: trips
+  figures:
+  - life
+  push: A drop-off comes for a trip that was cancelled. Which object says no, and what has changed when it does?
+- question: How is the distance of a trip worked out, and which moves are left out?
+  goodAnswer: A driver's move tells its trip how many blocks it went, and the trip adds them only while it is being ridden. The drive to the rider and anything after drop-off are not counted. The route is recorded as it happens, because nothing can rebuild it later.
+  stage: fares
+  figures:
+  - route
+  push: The driver moves while the trip is matched but not yet picked up. Which object sees that move, and why does it add nothing?
+- question: When is the fare worked out, and what stops it changing afterwards?
+  goodAnswer: Once, at drop-off, with the rates in force then, and it is stored on the trip. The fare call only reads it, so later changes to the rates do not touch it.
+  stage: fares
+  figures:
+  - fare
+  - dropoff
+  push: The rates change while the rider is aboard. Which rates price the ride, and what in your code makes that true?
+- question: What did reporting that a driver had reached the rider change in your code, and what did it leave alone?
+  goodAnswer: One more state on the trip with its time, a pick-up and a cancel that accept either state, and one more part in the list the tariff adds up. The way in, the matching rule and the other parts did not change.
+  stage: waiting
+  figures:
+  - wait
+  - classes:waiting
+  push: The driver reports reaching the rider, then the rider cancels. What does the trip owe, and which part decides?
+followUps:
+- question: Drivers say riders keep them waiting at the pick-up point, and they want to be paid for it. What changes?
+  goodAnswer: The fare is a sum of parts and waiting is one more part. Reaching the pick-up point is a new state in the trip, and pick-up is still allowed from the old state, so earlier tests keep passing.
+  twist: waiting
+  figures:
+  - wait
+  - classes:waiting
+- question: A driver's phone loses its connection halfway through a ride and never comes back. How is the trip closed out?
+  goodAnswer: The trip keeps the last point and time it heard, so the server can close it on the route recorded so far. Closing this way is its own step in the trip's life, so a late drop-off from the phone is refused and the rider is not charged twice. The driver is freed, or held for review, by the same code that ends any trip.
+  twist: lost-connection
+  figures:
+  - life
+- question: In busy hours the city wants the driver who has been idle longest, not the nearest. How do you add that?
+  goodAnswer: A new rule class beside the nearest one, so the trip code does not change. The driver must remember when its last trip ended, set where trips end, and the rule reads it. A tie still goes to the first name.
+  twist: matching-rule
+  figures:
+  - classes-map
+- question: Prices should rise when riders outnumber free drivers. Where does that go?
+  goodAnswer: A multiplier fixed when the trip is requested and kept on the trip, so the fare matches what the rider was shown. It is one more part of the fare, or a step after the parts, not a branch in the drop-off code.
+  twist: surge
+  figures:
+  - fare
+- question: Two riders going the same way may now share one car. What changes?
+  goodAnswer: A driver holds several trips and a number of seats, and free means a seat is left. Each trip still records its own route, so a move adds to every trip being ridden in that car. The fare split needs a rule of its own.
+  twist: pooling
+  figures:
+  - route
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A refused request changes nothing, two equally close drivers give the first name, and a route that goes out and back is charged for both legs. Each guards a rule that is easy to break silently.
+  figures:
+  - nearest
+rubric:
+- dimension: modelling
+  strong: Finds the fleet, driver, trip, a rule for choosing and a list of fare parts as parts with one job each, keeps the rider as a name, and has the driver hold its trip.
+  weak: A Rider and a Vehicle class with no behaviour, a busy flag beside the trip, or one class that does everything.
+- dimension: extensibility
+  strong: Choosing a driver and each fare part are small replaceable parts, so the twists land as new classes or one changed class, and they can say which classes stay untouched.
+  weak: Each new rule is another branch in request or drop-off, and a twist means editing the way in, the fare and the trip together.
+- dimension: correctness
+  strong: Refused requests change nothing, the tie goes to the first name, a driver is never on two trips, the route driven is what is charged, and the fare is fixed at drop-off.
+  weak: A driver used up by a refused request, straight-line distance, a fare that changes with the rates, or a driver left busy after a cancel.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, a file each where the language allows it, one place that frees a driver, and nothing-values turned into answers only at the outer class.
+  weak: Long methods with copied checks, empty strings and -1 passed between inner classes, names that do not say what a thing does.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks the questions that change the classes first, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or draws payment, ratings and maps nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- state machine
+- arrive
+- arrival
+- surge
+- pooling
+- Matcher
+- NearestDriver
+- Fleet
+- Dispatch
+- Tariff
+- FareComponent
+- MeteredFare
+- WaitingCharge
+interviewerNotes: The marks are in three places. Does choosing a driver get its own part, does the driver hold its trip so free is one check, and is the route recorded as the driver moves rather than guessed at the end. Most candidates start with Rider and Vehicle classes and a map of maps; let them say it, then ask what a Rider does that a name does not. Save time for the twists, since the part for choosing a driver and the list of fare parts are where a good split pays off. In an implementation round keep to the stage that is open, do not hint at fares or later steps early, and when a stage's tests pass give the next stage in a sentence or two. If their code passes but the rule for choosing sits inside request, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+teaching:
+  intuition: Start from what changes. A system that always gives the nearest driver needs one method. But the questions that follow are all about choosing differently or charging differently, so those two decisions deserve their own homes, and everything else should ask them for an answer without knowing how they decide. Let the driver hold the trip it is on, and free becomes one check that cannot disagree with itself. Let each trip guard its own steps, so a wrong step is refused wherever it is called from. And record the route as the driver moves, because it can never be rebuilt afterwards.
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  - Whole-number arithmetic and the distance along a grid
+  analogies:
+  - A taxi rank has a board of who is free, and a rule card says which cab goes next. Changing the card never changes the board.
+  - A taxi meter adds up distance and time as the cab moves, so the total is ready when the ride ends.
+  practiceVariants:
+  - change: The city wants a different way of choosing a driver in busy hours.
+    teaches: Adding a rule as a new part beside the old one, with the trip code left alone.
+  - change: A new charge is added to every fare.
+    teaches: A fare as a list of parts, where one more part is one more class.
+  - change: A driver's phone goes quiet mid-ride.
+    teaches: A new step in the trip's life, and why a late message from the phone must be refused.
+  lesson:
+  - ask: Rita asks for a ride and bo is the nearest free driver. Follow that one request through the classes.
+    goal: Follows request from the front door to the part that runs the trips, the part that chooses and the driver, and says the request is checked before a driver is chosen, so a refused request makes no trip, uses no trip number and binds no driver.
+    figures: [match]
+  - ask: Open the part that runs the trips. What does it keep, and what does it check before it chooses?
+    goal: Says it keeps the trips and the rider who has one open, is handed the drivers and the prices, and turns a request away before it chooses, so a refused request changes nothing.
+    figures: [match]
+  - ask: Open the driver. What does a driver remember, and when is a driver free?
+    goal: Says a driver holds a point, whether it is online, and the trip it is on, so free is online with no trip and needs no flag of its own.
+    figures: [match]
+  - ask: Open the part that chooses a driver. Two drivers are just as close to Rita. Who gets her, and how does the answer stay the same every time?
+    goal: Gives choosing a driver a part of its own with one method that only reads, measures distance along the grid and compares by distance first and name second.
+    figures: [nearest]
+  - ask: Trips now take steps, and a trip can end. What did that change touch?
+    goal: Names matched, riding, done and cancelled, has the trip check its own state so a trip being ridden can't be cancelled from any caller, and frees both driver and rider in one closing step that every ending goes through.
+    figures: [classes:trips, life]
+  - ask: Fares arrive, and follow the route the driver drove. What did that change touch?
+    goal: Adds a tariff the front door owns, a distance that each move adds to only while the trip is being ridden, and fixes the fare once at drop-off as the base, the units and the minutes in whole cents, with the rates in force then.
+    figures: [classes:fares, route, fare]
+  - ask: Drivers want to be paid when riders keep them waiting at the pick-up point. What did that change touch?
+    goal: Adds one new state before riding and one more part of the fare, and leaves matching and the distance charge untouched.
+    figures: [classes:waiting, wait]
+  - ask: A short stop. A trip ends by drop-off or by cancel. Where are the driver and the rider freed?
+    goal: Frees both in one closing step that every ending goes through, with the driver left online where they last moved to.
+    figures: [dropoff]
+safeWords:
+- for: strategy
+  say: the part that chooses a driver
+- for: state machine
+  say: the steps a trip can take
+- for: arrive
+  say: reach the rider
+- for: arrival
+  say: the driver reaching the rider
+- for: Matcher
+  say: whatever chooses the driver
+- for: NearestDriver
+  say: the usual way of choosing
+- for: Fleet
+  say: the keeper of drivers
+- for: Dispatch
+  say: the part that runs the trips
+- for: Tariff
+  say: the part that prices a trip
+- for: FareComponent
+  say: one part of a fare
+- for: MeteredFare
+  say: the charge for distance and time
+- for: WaitingCharge
+  say: a charge for time spent at pick-up

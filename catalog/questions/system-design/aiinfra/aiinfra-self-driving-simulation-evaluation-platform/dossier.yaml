@@ -1,0 +1,249 @@
+schema: 1
+scale:
+  - 'A scenario is {{steps}} of simulated driving. Each step renders the sensors in {{render_s}} and runs the model in {{infer_s}}. With setup of {{setup_s}}, which includes fetching the model, and the {{det_cost}} that repeatability costs, one run takes {{run_s}} of one accelerator. The cluster is one kind of accelerator.'
+  - 'The cluster has {{accels}} at {{price}} an accelerator-hour. At a busy share of {{busy}} it gives {{day_budget_h}} a day, which is {{day_capacity}}.'
+  - 'Every candidate on all {{scenarios}} on {{full_seeds}} would need {{everything_runs}}, {{over_x}} the cluster.'
+  - 'Teams submit {{candidates}}, mostly in {{work_hours}}, and up to {{burst_candidates}} at once before a deadline.'
+  - 'A smoke tier is {{smoke_scenarios}}, {{smoke_h}}, done in {{smoke_wait_s}} on its lane of {{smoke_lane}}; through the day smoke keeps about {{smoke_peak}} busy. A burst of smoke tiers would take {{burst_smoke_lane_h}} on the lane alone and about {{burst_smoke_s}} when smoke goes first on any accelerator.'
+  - 'A candidate tier is {{required}} plus about {{sampled}} drawn by risk: {{cand_runs}}, {{cand_h}}, {{cand_cost}}. All of them take {{cand_day_h}} a day, about {{cand_peak}} through the working hours, against {{day_lane}} left after the smoke lane. A burst clears in {{burst_h}}. The sample makes {{sampled_cover}} for an average scenario. Two equally good models disagree on {{pair_noise}} of pairs, so a tier shows {{false_blocks}} candidate-only failures from noise alone; re-checking them costs {{recheck_h}} a tier.'
+  - 'A nightly full tier is {{full_runs}}, {{full_h}}, for the {{nightly}} nominated. Night work fills {{night_load}} of the cluster outside working hours, and {{rebase_night_load}} on the night the whole baseline runs again.'
+  - 'With a fresh baseline beside every candidate run the day would ask {{requested_runs}}, {{requested_h}}. With results reused it runs {{fresh_runs}}, {{fresh_h}}. The reuse rate is {{hit_rate}}, and the day needs at least {{hit_needed}}.'
+  - 'A simulator release that touches every key, about every {{rebase_days}}, re-runs the baseline: {{rebase_runs}}, {{rebase_h}}.'
+  - 'Strict ordering everywhere, at {{strict_cost}} a step, would need {{strict_h}} a day; repeating every run, {{repeat_runs}} each, and voting would need {{repeat_h}}. Replays of {{replay_share}} of runs are {{replay_runs}}, and {{nondet_share}} of them do not match. That is {{replays_per_machine}} a machine, too few to judge one machine; a known-answer run on every machine costs {{canary_h}} a day.'
+  - 'A claim under {{target_rate}} at 95% needs {{claim_zero}} with no failure, or {{claim_one}} with one allowed, against {{critical_nightly}} in a nightly tier on the {{critical}}. With every seed on two machines a claim is {{claim_runs}}, {{claim_h}}, about {{claim_seeds}} on each critical scenario. A good candidate, at {{good_share}} of the target, passes with {{pass_zero}} or {{pass_one}}.'
+  - 'Logs grow by {{log_day}}; rendered frames would be {{frames_day}} and are not kept.'
+clarifications:
+  - question: What is one run?
+    answer: 'One scenario played closed loop: the model drives and the world and other road users react. A scenario is {{steps}} of simulated driving.'
+  - question: How big is the scenario library?
+    answer: 'It holds {{scenarios}}. The safety-critical family within it holds {{critical}}.'
+  - question: What hardware do we have?
+    answer: 'A fixed cluster of {{accels}}, all of one kind, at {{price}} an accelerator-hour, round figures. One run takes one accelerator, which renders the sensors and runs the model.'
+  - question: How many candidates come in, and when?
+    answer: 'About {{candidates}} from all teams, mostly in {{work_hours}} of the working day. Before a team deadline, {{burst_candidates}} can land at once.'
+  - question: What does safe to ship mean in numbers?
+    answer: 'A rate of at-fault collisions on the safety-critical family under {{target_rate}}, stated at 95% confidence. A candidate must also not get worse than the release on the road today.'
+  - question: What else changes besides the model?
+    answer: 'Scenarios are edited every day, the simulator ships a release that changes physics about every {{rebase_days}}, sensor models are recalibrated, and scoring rules change. Several can land in the same week.'
+    figures: [invalidate:changes]
+  - question: How fast do engineers need an answer?
+    answer: 'Minutes to know they broke nothing obvious, the same day for a real answer, and a release can wait for a night.'
+  - question: Do teams say what they changed?
+    answer: 'They can name the parts of the stack they touched, but they are sometimes wrong.'
+    figures: [plan:candidate]
+  - question: Is the simulator deterministic today?
+    answer: 'Mostly. The same scenario has been seen to end differently on two machines now and then, and nobody has measured how often.'
+    figures: [fingerprint:runs]
+  - question: How should the cluster be shared between teams?
+    answer: 'Take that as solved by the cluster scheduler. Share it by accelerator-seconds and don''t design it here.'
+  - question: What is left out?
+    answer: 'Training the perception model, building scenarios from road logs, and the simulator''s physics and rendering beyond what makes runs repeatable.'
+approaches:
+  - id: run-a-fixed-suite
+    name: A fixed suite run for every candidate
+    idea: 'Pick a few hundred scenarios, run them for each candidate on whatever simulator is current, and pass the candidate if they all pass.'
+    keyInsight: 'It fits the cluster and is easy to explain, but it is blind to what changed, teams tune to it, it says nothing about the rest of the library, and its results mean different things after each simulator release.'
+    commonMistakes:
+      - Comparing a candidate with a baseline run on another simulator version, seed or scenario edit
+  - id: nightly-everything
+    name: Everything, once a night, for the newest model
+    idea: 'Run the whole library for one model each night and give every team the result in the morning.'
+    keyInsight: 'It sees the whole library, but only one candidate a night, with no answer in the day, and with no reuse each night pays for the baseline again.'
+    commonMistakes:
+      - Planning as if every candidate can run every scenario, when that is many times the cluster's day
+  - id: tiers-keys-replays-claims
+    name: 'Tiers chosen by risk, results keyed by every input, measured repeatability and a sized claim'
+    idea: 'Each candidate gets a smoke tier in minutes, then a candidate tier of {{required}} that always run and about {{sampled}} drawn with chances from past failures, what changed and what the smoke tier saw, each chance kept. Every run is keyed by the hashes of its model, scenario version, simulator modules and image, sensor models and seed, so baselines are found again and any change makes new keys. Runs move in fixed steps with the model''s answer applied at a fixed simulated delay, seeded streams and ordered sums, and {{replay_share}} are replayed on other machines; every deciding failure is replayed and counts even if it does not repeat. A release needs at most one at-fault collision in {{claim_one}} spread evenly over the critical family.'
+    keyInsight: 'The cluster can do a twelfth of everything, so the design is what to run, what to reuse exactly, and how many runs a claim needs. Kept chances make a sample say something about the library, input hashes make reuse exact, replays make repeatability a number, and the bound says how many runs a rare rate needs.'
+    strong: true
+    commonMistakes:
+      - Mixing runs chosen by risk into a rate estimate as if they were a random sample
+      - Rerunning a failed run until it passes and keeping the pass
+wrongApproaches:
+  - id: run-everything
+    idea: Run every scenario for every candidate, perhaps with more machines.
+    whyWrong: 'The day would need {{everything_runs}}, {{over_x}} what the fixed cluster finishes, so most runs never happen and the queue only grows.'
+    counterexample: '{{candidates}} arrive, and each asks for the whole library on {{full_seeds}}.'
+    probe: 'How many runs does the day ask for if every candidate runs everything, and how many can the cluster finish?'
+    figures: [demand]
+  - id: keyed-by-name
+    idea: Cache each result under the model's name, the scenario's name and the seed.
+    whyWrong: 'A simulator release, a scenario edit or a sensor recalibration changes the result without changing any name, so stored answers are quietly wrong and candidates are compared with a baseline from another world.'
+    counterexample: 'A new tyre model ships in the physics on Tuesday, and Wednesday''s candidates are compared with Monday''s baseline results.'
+    probe: 'The physics changed last night. Which of your stored results are still right, and how does the system know?'
+    figures: [invalidate]
+  - id: rerun-until-pass
+    idea: When a run fails but looks odd, run it again and keep the result if it passes.
+    whyWrong: 'If the simulator does not repeat, a failing model can be cleared by trying until luck favours it, and the release rests on the one run that passed.'
+    counterexample: 'A run brakes hard on one machine and passes on another with the same inputs and seed.'
+    probe: 'Your blocking failure passes when you run it again on another machine. Do you ship?'
+    figures: [fingerprint]
+  - id: few-runs-claim
+    idea: Ship when the candidate passes every scenario in the nightly tier.
+    whyWrong: 'A target of {{target_rate}} can''t be shown by a few thousand clean runs; with {{critical_nightly}} on the critical family, a model no better than the target would often see no collision at all.'
+    counterexample: 'The nightly tier runs {{critical_nightly}} on the critical family with no collision.'
+    probe: 'No collision in {{critical_nightly}}. What rate can you claim, and at what confidence?'
+    figures: [claim:have]
+  - id: risk-sample-as-rate
+    idea: Use the candidate runs picked for likely failure to say how often the model fails across the library.
+    whyWrong: 'Those runs were picked because they were likely to fail, so their raw failure share says nothing about the library; with nothing recorded about why each run was picked, nothing can correct it.'
+    counterexample: 'Half the sampled runs are merges because the team changed the merge planner.'
+    probe: 'Most of your sampled runs are merges. What does their failure share tell you about the whole library?'
+    figures: [plan]
+  - id: wall-clock-latency
+    idea: Let the model answer when it finishes, and apply its answer at that moment in the simulated world.
+    whyWrong: 'A slower or busier machine makes the car react later, so the same inputs give different runs, and results depend on which machine ran them.'
+    counterexample: 'The same key runs on a busy machine and an idle one, and the car brakes at different moments.'
+    probe: 'One machine is busier than another. Does the car brake at the same simulated moment on both?'
+    figures: [fingerprint:runs]
+hints:
+  - level: 1
+    text: How long does one run take on one accelerator, and how many does the cluster finish in a day?
+    when: They start drawing boxes without sizing a run against the cluster.
+  - level: 2
+    text: You can't run everything for everyone. What must always run, and how do you pick the rest?
+    when: They run a fixed list or everything.
+  - level: 3
+    text: If you pick runs unevenly, what would you have to record to say anything about the whole library?
+    when: They sample by risk but treat the sample's failure share as the library's rate.
+  - level: 4
+    text: The simulator, a sensor model and a scenario all changed this week. Which stored results are still right?
+    when: They cache results by names, clear everything on any change, or run a fresh baseline beside every candidate run.
+  - level: 5
+    text: The same inputs passed on one machine and failed on another. What would you need to know, and which one counts?
+    when: They assume the simulator repeats, or rerun failures.
+  - level: 6
+    text: How many runs would you need to see to say a one-in-ten-thousand failure is rare enough?
+    when: They ship on a clean nightly tier.
+deepDives:
+  - question: The cluster can finish only a small part of every scenario for every candidate. How do you decide what to run for each one?
+    goodAnswer: 'Sizes it first: {{everything_runs}} against {{day_capacity}}, {{over_x}} over. Rejects a fixed list, which is blind to what changed and gets learned. Rejects a uniform sample, which spends runs on easy roads. Runs a required regression set of {{required}} for every candidate, with the smoke tier as a slice of it and a fixed budget that retires the longest-passing scenario. Draws about {{sampled}} more with unequal chances: past failure rate smoothed toward the average, the parts the team says it changed matched to scenario tags, and where the smoke runs drove differently from the release. Chances add up to the sample, are capped at one, and have a small floor, set so each scenario is drawn about once a day by the floor alone and the weights still steer most of the sample. Draws with a coin per scenario seeded from the evaluation id, and writes the plan, the history version it read and every chance in one transaction, so a restarted planner reads its plan and never draws again. Keeps each chance beside its run, so failures divided by their chances estimate the library rate. Costs each tier against the day: {{cand_h}} and {{cand_cost}} a candidate, {{cand_day_h}} in all, about {{cand_peak}} through the day against {{day_lane}}, a burst in {{burst_h}}, and {{fresh_h}} of {{day_budget_h}} for the whole day. Bases the verdict on paired regressions, not on the noisy estimate. Under the push: the smoke tier covers each behaviour once, so a parking smoke run that drove differently raises parking weights in that candidate''s own draw. The required set holds the parking scenarios that once failed. The floor still gives every car park a chance in every draw, so one is drawn several times over the {{candidates}}. Its history is a ratio of failures to runs, so running it less makes it slower to update, not wrong. And the nightly tier runs every scenario on {{full_seeds}} for the nominated candidates, which catches the break within a night.'
+    push: 'This week every one of the day''s candidates changes the merge planner, so nearly all the sample goes to merges. A change to shared braking code breaks parking manoeuvres in the same week. When do you find out, and from what runs?'
+    figures: [plan, schema:chances, budget]
+  - question: Many of the day's runs could come from earlier work, but the simulator, sensors, scenarios and scoring all change. How do you reuse results and know when they are stale?
+    goodAnswer: 'Rejects keys by name, which serve stale results silently after a simulator or sensor change. Rejects clearing everything on any change, which re-runs the baseline''s {{rebase_runs}} at {{rebase_h}} after every scenario edit. Keys each run by the hash of the hashes of its inputs, each an immutable artifact: the model, the scenario version, the machine image with its drivers, the simulator modules the scenario''s tags declare, each sensor model, and the seed. Turns names such as latest into hashes when an evaluation is pinned. Makes the worker load only the modules the key names and fail a scenario that reaches for another, so keys stay exact without being coarse. Sorts changes: a scenario edit re-runs that scenario, a module fix re-runs the runs that named it, a core physics change re-runs the baseline at night about every {{rebase_days}}, and a scoring change re-scores logs with no accelerator time. Pins each evaluation to one scoring version and pairs only outcomes of one version. Draws candidate seeds from the baseline''s {{full_seeds}} so pairs find their other half. Inserts run rows unique on the key so two evaluations share a run. Shows reuse at {{hit_rate}} against the {{hit_needed}} the day needs. Under the push: in-flight tiers keep their pinned sensor hash and finish against the old baseline. The new sensor hash changes the key of every scenario using lidar, which is like a re-baseline. So new evaluations pin the newest set of versions whose baseline is complete, not the newest versions. The baseline on the new sensor model runs that night, and until it is in, new candidates are judged on the old set. Wednesday''s reuse is back to normal once the baseline is in, instead of every new candidate paying for a fresh baseline beside each run.'
+    push: 'On Tuesday afternoon the sensor team recalibrates the lidar noise model while a burst of {{burst_candidates}} is running. What happens to the runs in flight, to the candidates submitted an hour later, and to Wednesday''s reuse rate?'
+    figures: [invalidate, schema:key, diagram:reuse]
+  - question: The same inputs sometimes pass on one machine and fail on another. How do you make runs repeat, and what do you do with what still doesn't?
+    goodAnswer: 'Moves time in fixed simulated steps, never by the wall clock. Puts the model in step with the world, so its answer is applied a fixed simulated delay after the frame it saw. Seeds every random stream from the run seed and the name of the actor or sensor that draws from it. Uses fixed kernels and ordered sums wherever they are cheap, at {{det_cost}}, and leaves the sensor images'' own big sums unordered. Writes a hash of the sensor frames, the model output and the world state at every step. Rejects repeating every run, {{repeat_runs}} each, and voting: {{repeat_h}} a day and blind to the cause. Rejects ordering rendering too: {{strict_h}} against {{day_budget_h}}. Replays {{replay_share}} of runs on another machine, {{replay_runs}}, finds the first step and layer that parted, and tracks the mismatch share, {{nondet_share}} today, by release and module. Says those replays are only {{replays_per_machine}} a machine, so machines get a known-answer run at start-up, daily and after any image change, {{canary_h}} a day, and a third machine settles a mismatched pair. Replays every deciding failure; one that does not repeat still counts. Runs every claim seed on two machines and counts a collision on either. Under the push: the replay share is a platform signal, so the known-answer runs on the updated machines are what should have caught the driver first, and a staged rollout would have kept it to a small slice. Every run those machines did since the update is suspect: the logs record the machine, so those runs are run again under a key naming the right image, and verdicts resting on them are reopened. Candidates whose tiers ran mostly elsewhere keep their verdicts. The image is rebuilt with the driver in its hash, and the rollout rule says no machine takes work after an image change before its known-answer run passes.'
+    push: 'A driver update went to the whole cluster last night. This morning the replay mismatch share is five times normal, and a morning of candidate tiers has finished since the update. What do you do with those results, and what should have caught it sooner?'
+    figures: [fingerprint, diagram:score]
+  - question: Engineers want an answer in minutes, and the safety team wants a rare-failure claim. How do you give both, and how many runs does a release need?
+    goodAnswer: 'Splits the work into tiers. A smoke tier of {{smoke_scenarios}} from the regression set, in {{smoke_wait_s}} on a lane of {{smoke_lane}} kept half idle, with smoke going first on any freed accelerator in a burst, so {{burst_candidates}} at once are done in about {{burst_smoke_s}} instead of {{burst_smoke_lane_h}}. A candidate tier the same day, judged on pairs against the baseline. A nightly full tier of {{full_runs}} for nominated candidates. And a release claim. Allows for noise between two good models: at {{pair_noise}} a tier would show {{false_blocks}} candidate-only failures from noise, so each is replayed and run on {{full_seeds}} more for both models, and blocks only if the candidate fails two and the baseline none, for {{recheck_h}} a tier. Says that with no failure seen, a rate under {{target_rate}} at 95% needs {{claim_zero}}, and with one allowed {{claim_one}}. Chooses one allowed, because a good model at {{good_share}} of the target passes with {{pass_one}} instead of {{pass_zero}}. Spreads claim runs evenly over the {{critical}}, about {{claim_seeds}}, all fresh secret seeds, never the shared seeds of the paired tiers and never the risk sample, on one simulator version, each seed on two machines: {{claim_runs}} at {{claim_h}}. Counts claims, not models: one per simulator release. Under the push: both collisions count, the one that repeats and the one seen on only one machine, so two against one allowed fail the claim. The team''s word that the second is a simulator fault does not clear it; that run goes to the simulator team with the step where the machines parted. There is no second claim on this simulator release, whatever the model hash, so the team fixes the model and claims again on the next release, about {{rebase_days}} away, or waits for a release that fixes the fault.'
+    push: 'A release claim overnight sees two at-fault collisions. One shows on both machines; the other shows on only one, and the team says it is a simulator bug and asks to ship this morning. What does the gate say, and what can the team do next?'
+    figures: [ladder, claim, diagram:gate]
+followUps:
+  - question: A candidate ships. What does switching the baseline cost?
+    goodAnswer: 'Nothing, when its nightly runs are on the versions new candidates are pinned to: they are already stored under its own keys, so the baseline side of every pair is found from the first day. If a simulator release landed since, the new baseline is run that night like any re-baseline, {{rebase_runs}}. Its claim runs never help, since they were on secret seeds no pair uses.'
+  - question: A team's model samples its actions at random, by design. How do you test it?
+    goodAnswer: 'Its randomness must come from the run''s seeded streams, named for the model, like any other draw; a model that draws from its own clock or from timing is refused, and the smoke tier''s same-machine double runs catch it. With its draws seeded, it repeats like any run, and its pairs and claim work unchanged.'
+  - question: Half the cluster is lost for a night. What runs, and what waits?
+    goodAnswer: 'Night work fills {{night_load}} of the whole cluster, so half cannot hold it. The claim goes first, since a release waits on it, then the re-baseline if one is due, because every candidate the next day needs it; nominated nightly tiers wait a night and the report says when each will run. Candidate tiers the next day are unchanged, as the day lane is separate.'
+  - question: A team changes one bias value in a model that just failed its claim and asks for a claim again the same week. What happens?
+    goodAnswer: 'The gate counts claims per simulator release, not per model hash, so the copy waits for the next release, about {{rebase_days}} away. Otherwise a model at the target, passing one time in twenty, could be resubmitted until it passed. Its candidate and nightly tiers run as usual, since those compare and don''t state a rate.'
+  - question: What breaks first as candidates and scenarios grow?
+    goodAnswer: 'The day''s budget, seen as the reuse rate falling toward {{hit_needed}} and slower tiers after bursts; then repeatability after simulator releases, seen in the replay mismatch share and known-answer failures; then rebases that come too often. Shrink the sample before the required set, batch simulator changes into a weekly train, roll images to a slice first, and roll back releases whose replays part more often.'
+rubric:
+  - dimension: requirements
+    strong: Asks what a run is and how long, the size of the library and the critical family, the cluster, how many candidates come and when, what safe to ship means as a rate and a confidence, and what besides the model changes. Says what is left out.
+    weak: Treats the platform as a test runner with no question about the cluster, the changes to the simulator, or what a safety claim must say.
+  - dimension: estimation
+    strong: Works out one run's accelerator time from steps, rendering, the model and setup, the cluster's runs a day, and that running everything is many times over it. Costs each tier in accelerator-hours and dollars, the reuse the day needs, the logs, and the runs a rare-failure claim needs.
+    weak: Sizes nothing, or says more accelerators with no run time, day budget or claim size behind it.
+  - dimension: architecture
+    strong: 'An evaluation service, a planner, a run scheduler, sim workers, a scorer apart from the workers, a scenario store with versions and history, an artifact store kept by hashes, a result store keyed by every input, and a release gate. Walks a candidate from submission to verdict.'
+    weak: A queue of scenarios and some workers that write pass or fail, with nothing that says what a result was run on.
+  - dimension: deepDive
+    strong: 'Draws a required set and a risk sample with chances kept, costed against the day. Keys results by hashes of every input with modules declared and enforced. Makes runs repeat with fixed steps, the model''s answer at a fixed simulated delay and seeded streams, and measures the rest by replays. Sizes a claim by the bound and draws it evenly over the critical family.'
+    weak: Names caching, determinism or statistics with no mechanism, and stays at the surface when pushed on a simulator change, a run that does not repeat, or a claim with a failure.
+  - dimension: tradeoffs
+    strong: 'States what each choice gave up: a sample instead of the library, discipline for exact keys, a tenth of each run spent on order, failures that count even when they do not repeat, more runs to allow one failure, an idle smoke lane. Names what breaks first and what they would watch.'
+    weak: Presents choices as free, or can't say what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - rule of three
+  - lockstep
+  - hermetic
+  - content hash
+  - inclusion chance
+  - inverse chance
+  - stratified
+  - risk-weighted
+  - content digest
+  - result key
+  - step hash
+  - baseline pairing
+  - upper confidence bound
+safeWords:
+  - {for: rule of three, say: how many clean runs a rare rate needs}
+  - {for: lockstep, say: when the model's answer takes effect}
+  - {for: hermetic, say: what a run may read besides its inputs}
+  - {for: content hash, say: how a stored result is found again}
+  - {for: inclusion chance, say: what you keep about why a run was picked}
+  - {for: inverse chance, say: how picked runs speak for the library}
+  - {for: stratified, say: how claim runs are spread over scenarios}
+  - {for: risk-weighted, say: what decides how likely a scenario is to be run}
+  - {for: content digest, say: how a stored result is found again}
+  - {for: result key, say: what a stored result is found by}
+  - {for: step hash, say: how two runs are compared step by step}
+  - {for: baseline pairing, say: what a candidate's run is compared with}
+  - {for: upper confidence bound, say: how sure a rare rate claim is}
+interviewerNotes: >-
+  Most candidates draw a queue of scenarios, some workers and a pass light, and assume every candidate can run everything. The round turns on four moments. The sum: ask for one run's accelerator time and the cluster's day before any design, and see whether they find that everything is many times the cluster. The pick: ask which runs a candidate gets and what the result says about the runs it didn't get; push until chances are kept. The week of changes: a simulator release, a scenario edit and a scoring change all land; ask which stored results are still right and how the system knows. And the claim: ask how many runs show a one-in-ten-thousand rate, and what happens to a failure that doesn't repeat. Leave time for the claim, which many skip, and for repeatability, which many assume. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Start from one run, because the cluster's day is only so many of them, and running everything for everyone is a dozen days of work each day. So choose: what must always run, and the rest drawn where failures are likely, with the chance of each draw written down so the sample still speaks for the library. Then reuse, but only exactly: a result is found by the hashes of everything that went into it, so any change makes a new key and nothing stale is ever served. Make a run repeat by taking the wall clock and every hidden random choice out of it, and measure what is left by running some again elsewhere. Last, a rare rate needs many runs: with none seen, three over the rate; and the runs must be a fair draw of what the claim is about.
+  prerequisites:
+    - What closed-loop simulation is, and why the world must react to the model
+    - What a hash of a file's contents guarantees
+    - Why parallel sums in floating point can come out differently in another order
+    - The chance of seeing no event when a few are expected
+  analogies:
+    - A food inspector with time for a twelfth of the kitchens. Some kitchens are always inspected, the rest are drawn with more weight on ones with past problems, and the inspector writes down each kitchen's chance so the report can still say how the whole city is doing.
+    - A lab's sample freezer. Each tube is labelled with everything that went into it, so a tube is reused only for exactly the same test, and a new reagent means new tubes, not relabelled old ones.
+  practiceVariants:
+    - change: The cluster is halved for a quarter.
+      teaches: Which tier shrinks first, why the required set and the claim keep their size, and how the reuse rate the day needs rises.
+    - change: The safety target becomes ten times stricter.
+      teaches: Why claim runs grow ten times, and when a claim no longer fits one night.
+    - change: A second kind of accelerator joins the cluster.
+      teaches: Why the hardware kind joins the key, and how replays across kinds measure the gap.
+  lesson:
+    - ask: A team submits a candidate that changed the merge planner. Walk it through every part until its first run starts.
+      goal: Follows it part by part, the gateway letting the team in, the evaluation service writing it down at once, the planner reading the scenarios and handing over runs, the scheduler claiming each run in the result store before it gives it to a worker, and the worker loading the model and the scene, and says the result store holds every decision so any other part can restart and ask it.
+      figures: [diagram:start]
+    - ask: What do the stores keep about a candidate, a scenario and a run?
+      goal: Keeps one row per candidate and tier with its state and the release it faces, one per scenario version with its tags, and one per run with its outcome and the try that wrote it, so a late writer from an old try can be refused.
+      figures: [diagram:data]
+    - ask: How long does one run take on one accelerator, and could every candidate run everything?
+      goal: 'Works out {{run_s}} from steps, rendering, the model and setup, gets {{day_capacity}}, and sets it against {{everything_runs}}.'
+      figures: [demand]
+    - ask: This candidate changed the merge planner. Which runs does it get, and what can its tier say about the scenarios it didn't run?
+      goal: Runs a required set always, draws the rest with chances from past failures, what changed and what the smoke runs showed, keeps each chance beside its run, and says how failures divided by chances speak for the library, which only holds because the plan is written once and a restarted planner never draws again.
+      figures: [diagram:tiers, plan:candidate, plan:always, plan:drawn, schema:chances]
+    - ask: Does a day of tiers fit the cluster?
+      goal: 'Costs a candidate tier at {{cand_h}} and sets the day''s tiers against {{day_budget_h}}, with a baseline run fresh beside each run.'
+      figures: [plan:total, budget:day, budget:tiers]
+    - ask: The physics, a scenario, a renderer and a scoring rule change this week. Which stored results can you still use?
+      goal: 'Finds each run by hashes of every input, with simulator modules declared and enforced, so a stored result is exactly right or never found; sorts each change by what it makes run again; keeps scoring outside so a new rule only re-reads logs; and gives the reuse rate against the {{hit_needed}} the day needs.'
+      figures: [diagram:reuse, invalidate, schema:key, budget:fresh]
+    - ask: The same inputs pass on one machine and brake hard on another. How do you make runs repeat, and what do you do when one doesn't?
+      goal: 'Uses fixed steps, the model''s answer at a fixed simulated delay, seeded streams per actor and ordered sums; keeps the log as the run''s product, scored apart; replays {{replay_share}} on other machines and compares them step by step to find where runs part; checks each machine with a known-answer run and takes out one that parts; and counts a deciding failure even when it does not repeat, so rerunning until a pass can''t ship a bad model.'
+      figures: [diagram:score, fingerprint, known-answer]
+    - ask: Engineers want an answer in minutes. What do they hear first, and when?
+      goal: 'Gives a smoke tier in {{smoke_wait_s}} on its own lane, lets smoke go first on any freed accelerator in a burst, a same-day candidate tier judged on pairs with candidate-only failures re-checked on more seeds, and a nightly full tier.'
+      figures: [diagram:tiers, ladder:start, ladder:smoke, ladder:cand, ladder:night]
+    - ask: How many runs does it take to say the collision rate is under the target, and which runs count?
+      goal: 'Gets {{claim_zero}} with none seen and {{claim_one}} with one allowed, picks one allowed by the pass chance of a good model, and draws claim runs evenly over the critical family on fresh secret seeds, unpaired, each on two machines, never from the risk sample, so the claim is about the family and not about the runs that looked risky.'
+      figures: [diagram:gate, claim, ladder:claim]
+    - ask: Walk a candidate from submission, through one run, to its verdict.
+      goal: Walks submission, a run and judging hop by hop, including a retried post that finds its row, a run already done for another evaluation that is joined, and a blocking failure replayed before it counts.
+      figures: [diagram:start, submit, run, decide]
+    - ask: A worker goes silent halfway through a run, and later the result store is down for a while. What happens to the run?
+      goal: Lets the lease lapse and hands the run out under the next try, refuses the silent worker's late write because its try is no longer current, and when the store comes back extends every lease by one term before acting on any, so live workers are not replaced.
+      figures: [diagram:start, lapse, outage]
+    - ask: What breaks first as candidates and scenarios grow, and what would you watch?
+      goal: 'Names the day''s budget through the reuse rate, repeatability after simulator releases, too-frequent rebases and repeated claims, with a signal for each.'
+      figures: [diagram:reuse, budget:fresh]

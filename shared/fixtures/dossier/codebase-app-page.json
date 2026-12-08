@@ -1,0 +1,227 @@
+{
+ "app": {
+  "id": "notes",
+  "summary": "A small service that keeps a team's notes, lists the newest first and archives old ones.",
+  "title": "Team notes"
+ },
+ "codebase": {
+  "explain": [],
+  "phases": [
+   {
+    "brief": "Users say the list shows their oldest notes first, and that a note with no title can be saved. The visible tests show both.",
+    "id": "fix",
+    "kind": "fix",
+    "minutes": {
+     "assessment": 40,
+     "inherited-project": 35
+    },
+    "tests": [
+     "creates-a-note",
+     "lists-notes-newest-first",
+     "rejects-an-empty-title"
+    ],
+    "title": "Fix the reported issues"
+   },
+   {
+    "brief": "Add POST /api/notes/{id}/archive, as the README describes: it marks the note archived and answers with it, or 404.",
+    "id": "build",
+    "kind": "build",
+    "minutes": {
+     "assessment": 20,
+     "inherited-project": 25
+    },
+    "tests": [
+     "archives-a-note"
+    ],
+    "title": "Archive a note"
+   }
+  ],
+  "start": {
+   "django": {
+    "entry": "README.md",
+    "files": {
+     "README.md": "# Team notes\n\nThe service keeps a team's notes.\n\n- `POST /api/notes` with `{\"title\": ...}` creates a note: 201, or 400 when the title is empty.\n- `GET /api/notes` lists the notes, newest first.\n- `POST /api/notes/{id}/archive` archives a note and answers with it, or 404.\n",
+     "manage.py": "import os\nimport sys\n\nif __name__ == \"__main__\":\n    os.environ.setdefault(\"DJANGO_SETTINGS_MODULE\", \"notes.settings\")\n    from django.core.management import execute_from_command_line\n\n    execute_from_command_line(sys.argv)\n",
+     "notes/__init__.py": "",
+     "notes/service.py": "import itertools\nimport threading\n\n\nclass NoteService:\n    def __init__(self):\n        self._notes = []\n        self._ids = itertools.count(1)\n        self._clock = itertools.count()\n        self._lock = threading.Lock()\n\n    def create(self, title):\n        if title is None:\n            raise ValueError(\"title is required\")\n        with self._lock:\n            note = {\"id\": next(self._ids), \"title\": title.strip(), \"createdAt\": next(self._clock), \"archived\": False}\n            self._notes.append(note)\n            return dict(note)\n\n    def list(self):\n        with self._lock:\n            return sorted((dict(n) for n in self._notes), key=lambda n: n[\"createdAt\"])\n\n\nservice = NoteService()\n",
+     "notes/settings.py": "SECRET_KEY = \"not-a-secret\"\nDEBUG = False\nALLOWED_HOSTS = [\"testserver\", \"localhost\"]\nINSTALLED_APPS = [\"notes\"]\nROOT_URLCONF = \"notes.urls\"\nDATABASES = {}\nUSE_TZ = True\n",
+     "notes/test_task.py": "import json\n\nfrom django.test import SimpleTestCase\n\nfrom notes import service as service_module\n\n\nclass NotesTaskTests(SimpleTestCase):\n    def setUp(self):\n        service_module.service.__init__()\n\n    def post(self, path, body=None):\n        return self.client.post(path, json.dumps(body or {}), content_type=\"application/json\")\n\n    def test_creates_a_note(self):\n        response = self.post(\"/api/notes\", {\"title\": \"Plan\"})\n        self.assertEqual(response.status_code, 201)\n        self.assertEqual(response.json()[\"title\"], \"Plan\")\n\n    def test_lists_notes_newest_first(self):\n        self.post(\"/api/notes\", {\"title\": \"first\"})\n        self.post(\"/api/notes\", {\"title\": \"second\"})\n        self.assertEqual(self.client.get(\"/api/notes\").json()[0][\"title\"], \"second\")\n\n    def test_rejects_an_empty_title(self):\n        self.assertEqual(self.post(\"/api/notes\", {\"title\": \"\"}).status_code, 400)\n\n    def test_archives_a_note(self):\n        self.post(\"/api/notes\", {\"title\": \"old\"})\n        response = self.post(\"/api/notes/1/archive\")\n        self.assertEqual(response.status_code, 200)\n        self.assertTrue(response.json()[\"archived\"])\n",
+     "notes/urls.py": "from django.urls import path\n\nfrom notes import views\n\nurlpatterns = [\n    path(\"api/notes\", views.notes),\n]\n",
+     "notes/views.py": "import json\n\nfrom django.http import JsonResponse\nfrom django.views.decorators.csrf import csrf_exempt\n\nfrom notes.service import service\n\n\n@csrf_exempt\ndef notes(request):\n    if request.method == \"POST\":\n        body = json.loads(request.body or b\"{}\")\n        try:\n            return JsonResponse(service.create(body.get(\"title\")), status=201)\n        except ValueError as e:\n            return JsonResponse({\"error\": str(e)}, status=400)\n    return JsonResponse(service.list(), safe=False)\n"
+    },
+    "language": "python",
+    "readOnly": [
+     "notes/test_task.py"
+    ],
+    "title": "Django"
+   },
+   "express": {
+    "entry": "README.md",
+    "files": {
+     "README.md": "# Team notes\n\nThe service keeps a team's notes.\n\n- `POST /api/notes` with `{\"title\": ...}` creates a note: 201, or 400 when the title is empty.\n- `GET /api/notes` lists the notes, newest first.\n- `POST /api/notes/{id}/archive` archives a note and answers with it, or 404.\n",
+     "package.json": "{\n  \"name\": \"notes\",\n  \"private\": true,\n  \"main\": \"src/app.js\",\n  \"dependencies\": {\"express\": \"4.21.2\"}\n}\n",
+     "src/app.js": "const express = require('express');\nconst { NoteService } = require('./notes');\n\nfunction makeApp() {\n  const app = express();\n  const service = new NoteService();\n  app.use(express.json());\n\n  app.post('/api/notes', (req, res) => {\n    try {\n      res.status(201).json(service.create(req.body.title));\n    } catch (e) {\n      res.status(400).json({ error: e.message });\n    }\n  });\n\n  app.get('/api/notes', (req, res) => {\n    res.json(service.list());\n  });\n\n  return app;\n}\n\nmodule.exports = { makeApp };\n",
+     "src/notes.js": "class NoteService {\n  constructor() {\n    this.notes = [];\n    this.nextId = 1;\n    this.clock = 0;\n  }\n\n  create(title) {\n    if (typeof title !== 'string') {\n      throw new Error('title is required');\n    }\n    const note = { id: this.nextId++, title: title.trim(), createdAt: this.clock++, archived: false };\n    this.notes.push(note);\n    return { ...note };\n  }\n\n  list() {\n    return this.notes.map((n) => ({ ...n })).sort((a, b) => a.createdAt - b.createdAt);\n  }\n}\n\nmodule.exports = { NoteService };\n",
+     "test/inject.js": "const { Readable } = require('node:stream');\n\n// Sends one request through the app in this process, with no port: the request is a stream, the response collects what is written.\nfunction inject(app, method, url, body) {\n  return new Promise((resolve, reject) => {\n    const payload = body === undefined ? '' : JSON.stringify(body);\n    const req = Readable.from(payload ? [Buffer.from(payload)] : []);\n    Object.assign(req, { method, url, headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(payload)) } });\n    const chunks = [];\n    const res = {\n      statusCode: 200, headers: {},\n      setHeader(name, value) { this.headers[name.toLowerCase()] = value; },\n      getHeader(name) { return this.headers[name.toLowerCase()]; },\n      removeHeader(name) { delete this.headers[name.toLowerCase()]; },\n      write(chunk) { chunks.push(Buffer.from(chunk)); return true; },\n      end(chunk) {\n        if (chunk) chunks.push(Buffer.from(chunk));\n        const text = Buffer.concat(chunks).toString();\n        resolve({ status: this.statusCode, body: text ? JSON.parse(text) : null });\n      },\n    };\n    try { app.handle(req, res, reject); } catch (e) { reject(e); }\n  });\n}\n\nmodule.exports = { inject };\n",
+     "test/task.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { makeApp } = require('../src/app');\nconst { inject } = require('./inject');\n\ntest('creates a note', async () => {\n  const res = await inject(makeApp(), 'POST', '/api/notes', { title: 'Plan' });\n  assert.strictEqual(res.status, 201);\n  assert.strictEqual(res.body.title, 'Plan');\n});\n\ntest('lists notes newest first', async () => {\n  const app = makeApp();\n  await inject(app, 'POST', '/api/notes', { title: 'first' });\n  await inject(app, 'POST', '/api/notes', { title: 'second' });\n  const res = await inject(app, 'GET', '/api/notes');\n  assert.strictEqual(res.body[0].title, 'second');\n});\n\ntest('rejects an empty title', async () => {\n  const res = await inject(makeApp(), 'POST', '/api/notes', { title: '' });\n  assert.strictEqual(res.status, 400);\n});\n\ntest('archives a note', async () => {\n  const app = makeApp();\n  await inject(app, 'POST', '/api/notes', { title: 'old' });\n  const res = await inject(app, 'POST', '/api/notes/1/archive');\n  assert.strictEqual(res.status, 200);\n  assert.strictEqual(res.body.archived, true);\n});\n"
+    },
+    "language": "javascript",
+    "readOnly": [
+     "test/inject.js",
+     "test/task.test.js"
+    ],
+    "title": "Express"
+   },
+   "spring-boot": {
+    "entry": "README.md",
+    "files": {
+     "README.md": "# Team notes\n\nThe service keeps a team's notes.\n\n- `POST /api/notes` with `{\"title\": ...}` creates a note: 201, or 400 when the title is empty.\n- `GET /api/notes` lists the notes, newest first.\n- `POST /api/notes/{id}/archive` archives a note and answers with it, or 404.\n",
+     "src/main/java/com/example/notes/Note.java": "package com.example.notes;\n\npublic record Note(long id, String title, long createdAt, boolean archived) {\n    public Note archive() {\n        return new Note(id, title, createdAt, true);\n    }\n}\n",
+     "src/main/java/com/example/notes/NoteController.java": "package com.example.notes;\n\nimport java.util.List;\nimport java.util.Map;\nimport java.util.NoSuchElementException;\nimport org.springframework.http.HttpStatus;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.*;\n\n@RestController\n@RequestMapping(\"/api/notes\")\npublic class NoteController {\n    private final NoteService service;\n\n    public NoteController(NoteService service) {\n        this.service = service;\n    }\n\n    @PostMapping\n    public ResponseEntity<?> create(@RequestBody Map<String, String> body) {\n        try {\n            return ResponseEntity.status(HttpStatus.CREATED).body(service.create(body.get(\"title\")));\n        } catch (IllegalArgumentException e) {\n            return ResponseEntity.badRequest().body(Map.of(\"error\", e.getMessage()));\n        }\n    }\n\n    @GetMapping\n    public List<Note> list() {\n        return service.list();\n    }\n}\n",
+     "src/main/java/com/example/notes/NoteService.java": "package com.example.notes;\n\nimport java.util.ArrayList;\nimport java.util.Comparator;\nimport java.util.List;\nimport java.util.NoSuchElementException;\nimport org.springframework.stereotype.Service;\n\n@Service\npublic class NoteService {\n    private final List<Note> notes = new ArrayList<>();\n    private long nextId = 1;\n    private long clock = 0;\n\n    public synchronized Note create(String title) {\n        if (title == null) {\n            throw new IllegalArgumentException(\"title is required\");\n        }\n        Note note = new Note(nextId++, title.trim(), clock++, false);\n        notes.add(note);\n        return note;\n    }\n\n    public synchronized List<Note> list() {\n        List<Note> out = new ArrayList<>(notes);\n        out.sort(Comparator.comparingLong(Note::createdAt));\n        return out;\n    }\n}\n",
+     "src/main/java/com/example/notes/NotesApplication.java": "package com.example.notes;\n\nimport org.springframework.boot.SpringApplication;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n\n@SpringBootApplication\npublic class NotesApplication {\n    public static void main(String[] args) {\n        SpringApplication.run(NotesApplication.class, args);\n    }\n}\n",
+     "src/main/java/com/example/notes/SecurityConfig.java": "package com.example.notes;\n\nimport org.springframework.context.annotation.Bean;\nimport org.springframework.context.annotation.Configuration;\nimport org.springframework.security.config.annotation.web.builders.HttpSecurity;\nimport org.springframework.security.web.SecurityFilterChain;\n\n@Configuration\npublic class SecurityConfig {\n    @Bean\n    SecurityFilterChain filters(HttpSecurity http) throws Exception {\n        http.csrf(csrf -> csrf.disable()).authorizeHttpRequests(auth -> auth.anyRequest().permitAll());\n        return http.build();\n    }\n}\n",
+     "src/main/resources/application.properties": "server.port=8080\nspring.main.banner-mode=off\n",
+     "src/test/java/com/example/notes/NotesTaskTest.java": "package com.example.notes;\n\nimport static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;\nimport static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;\nimport static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;\nimport static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;\n\nimport org.junit.jupiter.api.Test;\nimport org.springframework.beans.factory.annotation.Autowired;\nimport org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;\nimport org.springframework.boot.test.context.SpringBootTest;\nimport org.springframework.http.MediaType;\nimport org.springframework.test.annotation.DirtiesContext;\nimport org.springframework.test.web.servlet.MockMvc;\n\n@SpringBootTest\n@AutoConfigureMockMvc\n@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)\nclass NotesTaskTest {\n    @Autowired\n    MockMvc mvc;\n\n    private void create(String title) throws Exception {\n        mvc.perform(post(\"/api/notes\").contentType(MediaType.APPLICATION_JSON).content(\"{\\\"title\\\":\\\"\" + title + \"\\\"}\"));\n    }\n\n    @Test\n    void createsANote() throws Exception {\n        mvc.perform(post(\"/api/notes\").contentType(MediaType.APPLICATION_JSON).content(\"{\\\"title\\\":\\\"Plan\\\"}\"))\n            .andExpect(status().isCreated())\n            .andExpect(jsonPath(\"$.title\").value(\"Plan\"));\n    }\n\n    @Test\n    void listsNotesNewestFirst() throws Exception {\n        create(\"first\");\n        create(\"second\");\n        mvc.perform(get(\"/api/notes\")).andExpect(jsonPath(\"$[0].title\").value(\"second\"));\n    }\n\n    @Test\n    void rejectsAnEmptyTitle() throws Exception {\n        mvc.perform(post(\"/api/notes\").contentType(MediaType.APPLICATION_JSON).content(\"{\\\"title\\\":\\\"\\\"}\"))\n            .andExpect(status().isBadRequest());\n    }\n\n    @Test\n    void archivesANote() throws Exception {\n        create(\"old\");\n        mvc.perform(post(\"/api/notes/1/archive\"))\n            .andExpect(status().isOk())\n            .andExpect(jsonPath(\"$.archived\").value(true));\n    }\n}\n"
+    },
+    "language": "java",
+    "readOnly": [
+     "src/test/java/com/example/notes/NotesTaskTest.java"
+    ],
+    "title": "Spring Boot"
+   }
+  }
+ },
+ "difficulty": "medium",
+ "domain": "codebase",
+ "formats": [
+  "inherited-project",
+  "assessment",
+  "on-your-own"
+ ],
+ "heldBack": {
+  "bugs": [
+   {
+    "id": "N1",
+    "neverReveal": [
+     "sort order",
+     "reversed"
+    ],
+    "phase": "fix",
+    "reported": "My newest note is at the bottom of the list.",
+    "tests": [
+     "lists-notes-newest-first"
+    ],
+    "what": "The service sorts by creation time oldest first."
+   },
+   {
+    "id": "N2",
+    "neverReveal": [
+     "validation",
+     "strip"
+    ],
+    "phase": "fix",
+    "reported": "I saved a note by accident with no title.",
+    "tests": [
+     "rejects-an-empty-title",
+     "rejects-a-blank-title"
+    ],
+    "what": "The service's title check lets an empty or blank title through."
+   }
+  ],
+  "explain": [],
+  "reference": {
+   "code": {},
+   "files": {
+    "django": {
+     "README.md": "# Team notes\n\nThe service keeps a team's notes.\n\n- `POST /api/notes` with `{\"title\": ...}` creates a note: 201, or 400 when the title is empty.\n- `GET /api/notes` lists the notes, newest first.\n- `POST /api/notes/{id}/archive` archives a note and answers with it, or 404.\n",
+     "manage.py": "import os\nimport sys\n\nif __name__ == \"__main__\":\n    os.environ.setdefault(\"DJANGO_SETTINGS_MODULE\", \"notes.settings\")\n    from django.core.management import execute_from_command_line\n\n    execute_from_command_line(sys.argv)\n",
+     "notes/__init__.py": "",
+     "notes/service.py": "import itertools\nimport threading\n\n\nclass NoteService:\n    def __init__(self):\n        self._notes = []\n        self._ids = itertools.count(1)\n        self._clock = itertools.count()\n        self._lock = threading.Lock()\n\n    def create(self, title):\n        if title is None or not title.strip():\n            raise ValueError(\"title is required\")\n        with self._lock:\n            note = {\"id\": next(self._ids), \"title\": title.strip(), \"createdAt\": next(self._clock), \"archived\": False}\n            self._notes.append(note)\n            return dict(note)\n\n    def list(self):\n        with self._lock:\n            return sorted((dict(n) for n in self._notes), key=lambda n: n[\"createdAt\"], reverse=True)\n\n    def archive(self, note_id):\n        with self._lock:\n            for note in self._notes:\n                if note[\"id\"] == note_id:\n                    note[\"archived\"] = True\n                    return dict(note)\n        raise KeyError(note_id)\n\n\nservice = NoteService()\n",
+     "notes/settings.py": "SECRET_KEY = \"not-a-secret\"\nDEBUG = False\nALLOWED_HOSTS = [\"testserver\", \"localhost\"]\nINSTALLED_APPS = [\"notes\"]\nROOT_URLCONF = \"notes.urls\"\nDATABASES = {}\nUSE_TZ = True\n",
+     "notes/urls.py": "from django.urls import path\n\nfrom notes import views\n\nurlpatterns = [\n    path(\"api/notes\", views.notes),\n    path(\"api/notes/<int:note_id>/archive\", views.archive),\n]\n",
+     "notes/views.py": "import json\n\nfrom django.http import JsonResponse\nfrom django.views.decorators.csrf import csrf_exempt\n\nfrom notes.service import service\n\n\n@csrf_exempt\ndef notes(request):\n    if request.method == \"POST\":\n        body = json.loads(request.body or b\"{}\")\n        try:\n            return JsonResponse(service.create(body.get(\"title\")), status=201)\n        except ValueError as e:\n            return JsonResponse({\"error\": str(e)}, status=400)\n    return JsonResponse(service.list(), safe=False)\n\n\n@csrf_exempt\ndef archive(request, note_id):\n    try:\n        return JsonResponse(service.archive(note_id))\n    except KeyError:\n        return JsonResponse({\"error\": \"not found\"}, status=404)\n"
+    },
+    "express": {
+     "README.md": "# Team notes\n\nThe service keeps a team's notes.\n\n- `POST /api/notes` with `{\"title\": ...}` creates a note: 201, or 400 when the title is empty.\n- `GET /api/notes` lists the notes, newest first.\n- `POST /api/notes/{id}/archive` archives a note and answers with it, or 404.\n",
+     "package.json": "{\n  \"name\": \"notes\",\n  \"private\": true,\n  \"main\": \"src/app.js\",\n  \"dependencies\": {\"express\": \"4.21.2\"}\n}\n",
+     "src/app.js": "const express = require('express');\nconst { NoteService } = require('./notes');\n\nfunction makeApp() {\n  const app = express();\n  const service = new NoteService();\n  app.use(express.json());\n\n  app.post('/api/notes', (req, res) => {\n    try {\n      res.status(201).json(service.create(req.body.title));\n    } catch (e) {\n      res.status(400).json({ error: e.message });\n    }\n  });\n\n  app.get('/api/notes', (req, res) => {\n    res.json(service.list());\n  });\n\n  app.post('/api/notes/:id/archive', (req, res) => {\n    const note = service.archive(Number(req.params.id));\n    if (!note) return res.status(404).json({ error: 'not found' });\n    return res.json(note);\n  });\n\n  return app;\n}\n\nmodule.exports = { makeApp };\n",
+     "src/notes.js": "class NoteService {\n  constructor() {\n    this.notes = [];\n    this.nextId = 1;\n    this.clock = 0;\n  }\n\n  create(title) {\n    if (typeof title !== 'string' || title.trim() === '') {\n      throw new Error('title is required');\n    }\n    const note = { id: this.nextId++, title: title.trim(), createdAt: this.clock++, archived: false };\n    this.notes.push(note);\n    return { ...note };\n  }\n\n  list() {\n    return this.notes.map((n) => ({ ...n })).sort((a, b) => b.createdAt - a.createdAt);\n  }\n\n  archive(id) {\n    const note = this.notes.find((n) => n.id === id);\n    if (!note) return null;\n    note.archived = true;\n    return { ...note };\n  }\n}\n\nmodule.exports = { NoteService };\n"
+    },
+    "spring-boot": {
+     "README.md": "# Team notes\n\nThe service keeps a team's notes.\n\n- `POST /api/notes` with `{\"title\": ...}` creates a note: 201, or 400 when the title is empty.\n- `GET /api/notes` lists the notes, newest first.\n- `POST /api/notes/{id}/archive` archives a note and answers with it, or 404.\n",
+     "src/main/java/com/example/notes/Note.java": "package com.example.notes;\n\npublic record Note(long id, String title, long createdAt, boolean archived) {\n    public Note archive() {\n        return new Note(id, title, createdAt, true);\n    }\n}\n",
+     "src/main/java/com/example/notes/NoteController.java": "package com.example.notes;\n\nimport java.util.List;\nimport java.util.Map;\nimport java.util.NoSuchElementException;\nimport org.springframework.http.HttpStatus;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.*;\n\n@RestController\n@RequestMapping(\"/api/notes\")\npublic class NoteController {\n    private final NoteService service;\n\n    public NoteController(NoteService service) {\n        this.service = service;\n    }\n\n    @PostMapping\n    public ResponseEntity<?> create(@RequestBody Map<String, String> body) {\n        try {\n            return ResponseEntity.status(HttpStatus.CREATED).body(service.create(body.get(\"title\")));\n        } catch (IllegalArgumentException e) {\n            return ResponseEntity.badRequest().body(Map.of(\"error\", e.getMessage()));\n        }\n    }\n\n    @GetMapping\n    public List<Note> list() {\n        return service.list();\n    }\n\n    @PostMapping(\"/{id}/archive\")\n    public ResponseEntity<?> archive(@PathVariable long id) {\n        try {\n            return ResponseEntity.ok(service.archive(id));\n        } catch (NoSuchElementException e) {\n            return ResponseEntity.notFound().build();\n        }\n    }\n}\n",
+     "src/main/java/com/example/notes/NoteService.java": "package com.example.notes;\n\nimport java.util.ArrayList;\nimport java.util.Comparator;\nimport java.util.List;\nimport java.util.NoSuchElementException;\nimport org.springframework.stereotype.Service;\n\n@Service\npublic class NoteService {\n    private final List<Note> notes = new ArrayList<>();\n    private long nextId = 1;\n    private long clock = 0;\n\n    public synchronized Note create(String title) {\n        if (title == null || title.trim().isEmpty()) {\n            throw new IllegalArgumentException(\"title is required\");\n        }\n        Note note = new Note(nextId++, title.trim(), clock++, false);\n        notes.add(note);\n        return note;\n    }\n\n    public synchronized List<Note> list() {\n        List<Note> out = new ArrayList<>(notes);\n        out.sort(Comparator.comparingLong(Note::createdAt).reversed());\n        return out;\n    }\n\n    public synchronized Note archive(long id) {\n        for (int i = 0; i < notes.size(); i++) {\n            if (notes.get(i).id() == id) {\n                Note done = notes.get(i).archive();\n                notes.set(i, done);\n                return done;\n            }\n        }\n        throw new NoSuchElementException(\"no note \" + id);\n    }\n}\n",
+     "src/main/java/com/example/notes/NotesApplication.java": "package com.example.notes;\n\nimport org.springframework.boot.SpringApplication;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n\n@SpringBootApplication\npublic class NotesApplication {\n    public static void main(String[] args) {\n        SpringApplication.run(NotesApplication.class, args);\n    }\n}\n",
+     "src/main/java/com/example/notes/SecurityConfig.java": "package com.example.notes;\n\nimport org.springframework.context.annotation.Bean;\nimport org.springframework.context.annotation.Configuration;\nimport org.springframework.security.config.annotation.web.builders.HttpSecurity;\nimport org.springframework.security.web.SecurityFilterChain;\n\n@Configuration\npublic class SecurityConfig {\n    @Bean\n    SecurityFilterChain filters(HttpSecurity http) throws Exception {\n        http.csrf(csrf -> csrf.disable()).authorizeHttpRequests(auth -> auth.anyRequest().permitAll());\n        return http.build();\n    }\n}\n",
+     "src/main/resources/application.properties": "server.port=8080\nspring.main.banner-mode=off\n"
+    }
+   }
+  },
+  "wrong": []
+ },
+ "id": "notes-order",
+ "schema": 1,
+ "stacks": [
+  "spring-boot",
+  "django",
+  "express"
+ ],
+ "statement": "You have joined the team that owns a small notes service. Two issues are open, and the team wants notes archived.\n",
+ "status": "verified",
+ "summary": "A notes service lists notes in the wrong order and takes empty ones; fix it, then add archiving.",
+ "tests": {
+  "examples": [
+   {
+    "id": "creates-a-note",
+    "phase": "fix"
+   },
+   {
+    "id": "lists-notes-newest-first",
+    "phase": "fix"
+   },
+   {
+    "id": "rejects-an-empty-title",
+    "phase": "fix"
+   },
+   {
+    "id": "archives-a-note",
+    "phase": "build"
+   }
+  ],
+  "hidden": {
+   "files": {
+    "django": {
+     "notes/test_hidden.py": "import json\n\nfrom django.test import SimpleTestCase\n\nfrom notes import service as service_module\n\n\nclass NotesHiddenTests(SimpleTestCase):\n    def setUp(self):\n        service_module.service.__init__()\n\n    def post(self, path, body=None):\n        return self.client.post(path, json.dumps(body or {}), content_type=\"application/json\")\n\n    def test_rejects_a_blank_title(self):\n        self.assertEqual(self.post(\"/api/notes\", {\"title\": \"   \"}).status_code, 400)\n\n    def test_keeps_the_title_trimmed(self):\n        self.assertEqual(self.post(\"/api/notes\", {\"title\": \"  Plan \"}).json()[\"title\"], \"Plan\")\n\n    def test_archiving_an_unknown_note_is_not_found(self):\n        self.assertEqual(self.post(\"/api/notes/99/archive\").status_code, 404)\n"
+    },
+    "express": {
+     "test/hidden.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { makeApp } = require('../src/app');\nconst { inject } = require('./inject');\n\ntest('rejects a blank title', async () => {\n  const res = await inject(makeApp(), 'POST', '/api/notes', { title: '   ' });\n  assert.strictEqual(res.status, 400);\n});\n\ntest('keeps the title trimmed', async () => {\n  const res = await inject(makeApp(), 'POST', '/api/notes', { title: '  Plan ' });\n  assert.strictEqual(res.body.title, 'Plan');\n});\n\ntest('archiving an unknown note is not found', async () => {\n  const res = await inject(makeApp(), 'POST', '/api/notes/99/archive');\n  assert.strictEqual(res.status, 404);\n});\n"
+    },
+    "spring-boot": {
+     "src/test/java/com/example/notes/NotesHiddenTest.java": "package com.example.notes;\n\nimport static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;\nimport static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;\nimport static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;\n\nimport org.junit.jupiter.api.Test;\nimport org.springframework.beans.factory.annotation.Autowired;\nimport org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;\nimport org.springframework.boot.test.context.SpringBootTest;\nimport org.springframework.http.MediaType;\nimport org.springframework.test.annotation.DirtiesContext;\nimport org.springframework.test.web.servlet.MockMvc;\n\n@SpringBootTest\n@AutoConfigureMockMvc\n@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)\nclass NotesHiddenTest {\n    @Autowired\n    MockMvc mvc;\n\n    @Test\n    void rejectsABlankTitle() throws Exception {\n        mvc.perform(post(\"/api/notes\").contentType(MediaType.APPLICATION_JSON).content(\"{\\\"title\\\":\\\"   \\\"}\"))\n            .andExpect(status().isBadRequest());\n    }\n\n    @Test\n    void keepsTheTitleTrimmed() throws Exception {\n        mvc.perform(post(\"/api/notes\").contentType(MediaType.APPLICATION_JSON).content(\"{\\\"title\\\":\\\"  Plan \\\"}\"))\n            .andExpect(jsonPath(\"$.title\").value(\"Plan\"));\n    }\n\n    @Test\n    void archivingAnUnknownNoteIsNotFound() throws Exception {\n        mvc.perform(post(\"/api/notes/99/archive\")).andExpect(status().isNotFound());\n    }\n}\n"
+    }
+   },
+   "tests": [
+    {
+     "id": "rejects-a-blank-title",
+     "phase": "fix"
+    },
+    {
+     "id": "keeps-the-title-trimmed",
+     "phase": "fix"
+    },
+    {
+     "id": "archiving-an-unknown-note-is-not-found",
+     "phase": "build"
+    }
+   ]
+  }
+ },
+ "title": "Notes in order",
+ "topic": "backend",
+ "topics": {
+  "primary": "apps/backend"
+ },
+ "track": "apps"
+}

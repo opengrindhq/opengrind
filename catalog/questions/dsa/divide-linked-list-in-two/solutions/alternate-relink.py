@@ -1,0 +1,12 @@
+def split_alternating(head):
+    odd_head = head
+    even_head = head.next if head else None
+    odd, even = odd_head, even_head
+    while even and even.next:
+        odd.next = even.next
+        odd = odd.next
+        even.next = odd.next
+        even = even.next
+    if odd:
+        odd.next = None
+    return [odd_head, even_head]

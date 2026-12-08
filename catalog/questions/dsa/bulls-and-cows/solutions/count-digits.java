@@ -1,0 +1,20 @@
+class Solution {
+    public String getHint(String secret, String guess) {
+        int bulls = 0;
+        int[] secretLeft = new int[10];
+        int[] guessLeft = new int[10];
+        for (int i = 0; i < secret.length(); i++) {
+            if (secret.charAt(i) == guess.charAt(i)) {
+                bulls++;
+            } else {
+                secretLeft[secret.charAt(i) - '0']++;
+                guessLeft[guess.charAt(i) - '0']++;
+            }
+        }
+        int cows = 0;
+        for (int d = 0; d < 10; d++) {
+            cows += Math.min(secretLeft[d], guessLeft[d]);
+        }
+        return bulls + "A" + cows + "B";
+    }
+}

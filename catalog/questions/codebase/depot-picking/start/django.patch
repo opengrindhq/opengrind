@@ -1,0 +1,131 @@
+--- a/README.md
++++ b/README.md
+@@ -107,9 +107,8 @@
+ 
+ ## Fulfilment
+ 
+-Paid orders wait in the picking queue, longest-paid first, each with the shelves its stock is held on. Picking an
+-order takes the held units off those shelves (`onHand` and `reserved` both go down). A picked order is shipped with
+-a carrier and a tracking code.
++Picking a paid order takes its held units off the shelves they are held on (`onHand` and `reserved` both go down).
++A picked order is shipped with a carrier and a tracking code.
+ 
+ ## Returns and refunds
+ 
+@@ -261,16 +260,6 @@
+ or `PAID`.
+ 
+ ### Fulfilment
+-
+-#### `GET /api/picking/queue` (staff)
+-
+-`200` the paid orders, longest-paid first:
+-
+-```json
+-[{"orderId": 8, "number": "D-1008", "customerName": "Tom Weber", "paidAt": "2027-03-12T14:05:00Z",
+-  "picks": [{"lineId": 12, "sku": "KIT-KTL-02", "name": "Kettle, 1.5 litres", "locationCode": "A-01",
+-             "quantity": 1}]}]
+-```
+ 
+ #### `POST /api/orders/{id}/pick` (staff)
+ 
+--- a/depot/forms/orders.py
++++ b/depot/forms/orders.py
+@@ -30,4 +30,4 @@
+ 
+ class ShipForm(forms.Form):
+     carrier = TextField(not_blank=True, max_length=40)
+-    trackingCode = TextField(not_blank=True, max_length=64)
++    trackingCode = TextField(max_length=64)
+--- a/depot/models/catalog.py
++++ b/depot/models/catalog.py
+@@ -57,9 +57,8 @@
+         self.reserved = max(0, self.reserved - quantity)
+ 
+     def pick(self, quantity: int):
+-        """The goods leave the shelf: they were reserved, and now they are gone."""
++        """A picker takes units of an order off this shelf."""
+         self.on_hand -= quantity
+-        self.reserved -= quantity
+ 
+     def adjust(self, delta: int):
+         self.on_hand += delta
+--- a/depot/queries/orders.py
++++ b/depot/queries/orders.py
+@@ -31,11 +31,6 @@
+     return list(OrderLine.objects.filter(order_id__in=order_ids).select_related("product").order_by("id"))
+ 
+ 
+-def paid_queue() -> list:
+-    """Paid orders waiting to be picked, the longest-waiting first."""
+-    return list(Order.objects.filter(status=OrderStatus.PAID).select_related("customer").order_by("paid_at", "id"))
+-
+-
+ def with_status(status: str) -> list:
+     return list(Order.objects.filter(status=status))
+ 
+--- a/depot/services/fulfilment.py
++++ b/depot/services/fulfilment.py
+@@ -3,29 +3,10 @@
+ 
+ from depot.config import get_clock
+ from depot.errors import ApiError
+-from depot.formats import instant
+ from depot.models import OrderStatus
+ from depot.queries import orders, stock
+ from depot.security.current_user import CurrentUser
+ from depot.services import orders as order_service
+-
+-
+-def queue() -> list:
+-    """Paid orders, the longest-waiting first, each with the shelves to pick from."""
+-    paid = orders.paid_queue()
+-    if not paid:
+-        return []
+-    held = {}
+-    for reservation in stock.active_reservations([o.id for o in paid]):
+-        held.setdefault(reservation.order_line.order_id, []).append(reservation)
+-    return [{
+-        "orderId": o.id,
+-        "number": o.number,
+-        "customerName": o.customer.full_name,
+-        "paidAt": instant(o.paid_at),
+-        "picks": [{"lineId": r.order_line_id, "sku": r.order_line.product.sku, "name": r.order_line.product.name,
+-                   "locationCode": r.stock.location.code, "quantity": r.quantity} for r in held.get(o.id, [])],
+-    } for o in paid]
+ 
+ 
+ @transaction.atomic
+--- a/depot/urls.py
++++ b/depot/urls.py
+@@ -21,7 +21,6 @@
+     path("orders/<str:order_id>/cancel", orders.cancel),
+     path("orders/<str:order_id>/pick", orders.pick),
+     path("orders/<str:order_id>/ship", orders.ship),
+-    path("picking/queue", orders.picking_queue),
+     path("returns", returns.returns),
+     path("returns/<str:return_id>", returns.detail),
+     path("returns/<str:return_id>/receive", returns.receive),
+--- a/depot/views/orders.py
++++ b/depot/views/orders.py
+@@ -45,11 +45,6 @@
+     return json_response(order_service.cancel(current_user(request), order_id))
+ 
+ 
+-@allow("GET")
+-def picking_queue(request):
+-    return json_response(fulfilment.queue())
+-
+-
+ @allow("POST")
+ def pick(request, order_id):
+     return json_response(fulfilment.pick(current_user(request), order_id))
+@@ -58,7 +53,7 @@
+ @allow("POST")
+ def ship(request, order_id):
+     data = validate(ShipForm, read_json(request))
+-    return json_response(fulfilment.ship(order_id, data["carrier"], data["trackingCode"]))
++    return json_response(fulfilment.ship(order_id, data["trackingCode"], data["carrier"]))
+ 
+ 
+ orders = by_method(get=order_list, post=checkout)

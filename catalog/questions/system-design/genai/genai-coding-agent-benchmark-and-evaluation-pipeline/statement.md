@@ -1,0 +1,3 @@
+Build a pipeline that measures how well AI agents resolve real issues in software repositories. Each task gives an agent a codebase and a bug report or feature request, and the agent must produce a change that passes the project's tests. Researchers and teams comparing agent versions depend on the scores being trustworthy, so a result must mean the same thing every time it is run.
+
+The pipeline must run many tasks in parallel, each in an isolated environment, without letting agents touch shared state or see the answers. Cover how tasks are sourced and kept free of contamination, how each run is executed and scored reproducibly, how flaky tests and infrastructure failures are separated from real failures, and how results are compared across agent versions over time.

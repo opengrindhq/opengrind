@@ -1,0 +1,491 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  attempt_ids: ['g3-0041', 'g5-0172', 'g2-0398']
+  request_ids: ['r-5c1a', 'r-5c1b']
+  silent_request: 'r-5d07'
+  limit_team: docs
+  attempts: [1, 2]
+  rec_input: [2140, 1880]
+  rec_cached: [1024, 0]
+  price_ids: ['pv-a-14', 'pv-b-9']
+  price_from: ['2026-11-01', '2026-10-15']
+  pin_keys: ['search/cv-77e0', 'mail/cv-03b9']
+  pin_expires: ['14:05:12', '14:02:40']
+  budgets: [6000, 90000]
+  spent: [5410, 61200]
+  sent_index: 40
+  rec_matched: 82410
+  rec_estimated: 301
+  rec_abandoned: 96
+  rec_gap: 83
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one call from a product to a model}
+  - {id: records, role: answer, label: a record of every attempt}
+  - {id: routing, role: answer, label: choosing a model for each call}
+  - {id: pins, role: answer, label: sending a conversation back to its model}
+  - {id: health, role: answer, label: knowing which models are well}
+  - {id: metering, role: answer, label: turning records into bills}
+  - {id: budgets, role: answer, label: keeping each team inside its budget}
+  - {id: limit, role: answer, label: what happens at the limit}
+  network:
+    style: system
+    nodes:
+    - {id: products, label: Products, kind: client, layer: 0, note: send the calls, hover: 'The product teams'' services, each calling with its team''s key'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: 'picks a model, streams', hover: 'Checks the caller, picks a model and holds the stream back to the product'}
+    - {id: catalog, label: Catalog, kind: database, layer: 2, note: every model and price, reveal: routing, hover: 'Every model on every provider: what it can do, its prices by version, its account and quota. Each instance keeps it in memory, so choosing costs well under a millisecond'}
+    - {id: pins, label: Pins, kind: cache, layer: 2, note: 'each chat''s model', reveal: pins, hover: 'Kept while the provider''s cache lives, because a warm turn saves more than any small price gap. Losing it costs a discount, never a wrong answer'}
+    - {id: health, label: Health, kind: service, lane: write, layer: 2, note: which models are well, reveal: health, hover: 'First-token times and errors from every instance, added up per provider, model and account, since a provider often fails one model while its others work'}
+    - {id: providers, label: Models, kind: external, layer: 2, note: write the answers, hover: 'Outside providers reached through a few shared accounts, and the models the company serves itself'}
+    - id: budgets
+      label: Budgets
+      kind: database
+      layer: 3
+      note: each team's money left
+      reveal: budgets
+      hover: 'Strongly consistent, since two instances must never hand out the same dollars'
+      compartments:
+      - title: each team
+        lines:
+        - {text: the month's limit, reveal: budgets}
+        - {text: 'spent, counting shares handed out', reveal: budgets}
+        - {text: worst case of running answers, reveal: budgets}
+        - {text: its rule at the limit, reveal: limit}
+    - id: usage
+      label: Usage log
+      kind: queue
+      layer: 3
+      note: keeps every attempt
+      reveal: records
+      hover: 'Replicated, and the gateway waits for it to keep an attempt before calling, so nothing a provider could bill goes unrecorded'
+      compartments:
+      - title: each attempt
+        lines:
+        - {text: 'request id → attempt', reveal: records}
+        - {text: 'team, model and account', reveal: records}
+        - {text: the provider's own token counts, reveal: records}
+        - {text: the prices in force, reveal: records}
+        - {text: 'reported, or estimated', reveal: metering}
+    - {id: meter, label: Meter, kind: worker, lane: write, note: counts each attempt once, layer: 4, reveal: metering, hover: 'Records arrive at least once and in any order, so it keeps one per attempt id and adds them up per team, model and hour'}
+    - {id: ledger, label: Usage ledger, kind: database, layer: 5, note: what each team used, reveal: metering, hover: 'What each team used and owes, the source of the split bill'}
+    - {id: bills, label: Provider bills, kind: external, layer: 5, note: what providers charged, reveal: metering, hover: 'Each provider''s usage export and invoice for our accounts'}
+    - {id: reconciler, label: Reconciler, kind: worker, lane: write, note: matches totals to bills, layer: 6, reveal: metering, hover: 'Every day, so a lost record or a wrong price is caught within a day, not at the month''s end'}
+    edges:
+    - {from: products, to: gateway, label: asks for an answer}
+    - {from: gateway, to: catalog, label: reads models and prices, reveal: routing}
+    - {from: gateway, to: pins, label: 'finds the conversation''s model', reveal: pins}
+    - {from: gateway, to: health, label: reports how calls went, reveal: health}
+    - {from: gateway, to: providers, label: sends the call}
+    - {from: gateway, to: budgets, label: 'takes a share of the team''s money', reveal: budgets}
+    - {from: gateway, to: usage, label: notes each attempt first, reveal: records}
+    - {from: usage, to: meter, label: passes records on, async: true, reveal: metering}
+    - {from: meter, to: ledger, label: adds up per team and hour, reveal: metering}
+    - {from: ledger, to: reconciler, label: gives our day's totals, reveal: metering}
+    - {from: bills, to: reconciler, label: gives what was billed, reveal: metering}
+
+- id: call
+  form: sequence
+  title: One streamed call, from a product to its last token
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: products, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: pins, of: diagram}
+    - {id: budgets, of: diagram}
+    - {id: providers, of: diagram}
+    - {id: usage, of: diagram}
+    frames:
+    - {id: short, label: only when its slice runs short}
+    - {id: each, label: each token, kind: loop}
+    messages:
+    - {from: products, to: gateway, label: '{{given.request_ids[0]}}', detail: 'A product sends its team key, its own request id, the conversation id, what the call needs, the most answer tokens and whether another model may answer.'}
+    - {from: gateway, label: count and price, detail: 'The gateway checks the key, counts the prompt with its own tokenizer, and prices the call on every model the team may use, from the catalog and health it keeps in memory.'}
+    - {from: gateway, to: pins, label: 'pin?', detail: 'It asks whether this conversation is pinned to a model whose cache still holds its earlier turns, and marks the request id live, naming this instance and attempt.'}
+    - {from: pins, to: gateway, label: A large, reply: true, detail: 'The pin names provider A''s large model and account, and its life is extended.'}
+    - {from: gateway, label: reserve, detail: 'It reserves the call''s estimate, its prompt in the provider''s tokens plus the usual answer, from the slice it holds. At the team''s limit it applies the team''s rule here, before any token.'}
+    - {from: gateway, to: budgets, label: slice, frame: short, detail: 'If the team''s slice on this instance can''t cover the call''s reservation, the gateway asks for another.'}
+    - {from: budgets, to: gateway, label: granted, reply: true, frame: short, detail: 'The ledger takes the slice off the team''s remaining budget in one atomic write and hands it over.'}
+    - {from: gateway, to: usage, label: attempt opened, detail: 'Before calling, the gateway appends the attempt, with its attempt id, model and estimate, and waits a few milliseconds for the log to keep it, so no attempt goes unrecorded even if this instance dies.'}
+    - {from: gateway, to: providers, label: call, detail: 'It calls provider A on the pinned account, with the prompt laid out as before so the cached part still matches.'}
+    - {from: providers, to: gateway, label: token, reply: true, frame: each, detail: 'Tokens stream back. The first one closes the window in which a retry elsewhere was allowed.'}
+    - {from: gateway, to: products, label: token, reply: true, frame: each, detail: 'The gateway passes each token on as it comes.'}
+    - {from: providers, to: gateway, label: usage, reply: true, detail: 'The stream ends with the provider''s own counts: prompt tokens, cached prompt tokens and answer tokens.'}
+    - {from: gateway, to: usage, label: record, async: true, detail: 'The gateway prices those counts with the price version in force, settles the reservation in its slice and logs the record.'}
+    - {from: gateway, to: products, label: done, reply: true, detail: 'The product gets the end of the stream, the model that answered, the counts and the cost.'}
+
+- id: settle
+  form: sequence
+  title: From records to a bill each team can trust
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: usage, of: diagram}
+    - {id: meter, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: bills, of: diagram}
+    - {id: reconciler, of: diagram}
+    messages:
+    - {from: usage, to: meter, label: records, async: true, detail: 'Records arrive at least once, in any order, from every instance.'}
+    - {from: meter, label: drop repeats, detail: 'The meter keeps one record for each attempt id. An opened attempt with no end becomes an estimate after a few minutes, our count converted with that model''s token ratio.'}
+    - {from: meter, to: ledger, label: hourly sums, detail: 'It adds records up by team, provider, model, account and price version, each hour.'}
+    - {from: bills, to: reconciler, label: daily usage, detail: 'Each provider''s usage export for our accounts arrives for the day, and its invoice at the month''s end.'}
+    - {from: ledger, to: reconciler, label: our totals, detail: 'The reconciler reads our totals for the same accounts, models and day.'}
+    - {from: reconciler, label: match, detail: 'It matches the two by account, model and day, or by request id where the provider gives one, and names each part of the gap.'}
+    - {from: reconciler, to: ledger, label: adjustments, detail: 'Estimated records stay with their teams and abandoned attempts go to the gateway''s own account; what is left is spread over the day''s teams on that model, in proportion to their cost.'}
+
+- id: spend
+  form: chart
+  title: What a day of model calls costs
+  reveal:
+  - {id: sizes, role: answer, label: each call on the model it needs}
+  - {id: cache, role: answer, label: what a warm cache keeps}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Every call on the large model, value: '{{all_large_day}}', tone: muted}
+      - {label: Each call on the model it needs, value: '{{spend_routed_day}}', tone: good}
+      - {label: 'Routed, and conversations pinned', value: '{{spend_day}}', tone: good, reveal: cache}
+      - {label: Saved by the cache discount, value: '{{saving_day}}', tone: accent, reveal: cache}
+
+- id: schema
+  form: network
+  title: What the gateway keeps
+  caption: What is stored, with example rows
+  reveal:
+  - {id: records, role: answer, label: a record for every attempt}
+  - {id: prices, role: answer, label: what each attempt was charged at}
+  - {id: pinned, role: answer, label: where a conversation goes back to}
+  - {id: limits, role: answer, label: what each team may spend}
+  network:
+    style: tables
+    nodes:
+    - id: usage-records
+      label: usage_records
+      note: 'One row for each attempt of each call. Written by the gateway, deduplicated by the meter.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: attempt_id, sub: text, badge: pk, note: 'The instance''s id and its own counter, so no two instances make the same one'}
+        - {text: request_id, sub: text, badge: index, note: 'Made by the product, so a retry is the same call'}
+        - {text: attempt, sub: int, note: 'Raised at each new try, for order'}
+        - {text: team_id, sub: text, badge: index, note: The team that pays}
+        - {text: model, sub: text, note: 'Provider, model and account that answered'}
+        - {text: input_tokens, sub: int, note: 'Prompt tokens, as the provider counted them'}
+        - {text: cached_tokens, sub: int, note: 'Of those, the ones billed at the cached price'}
+        - {text: output_tokens, sub: int, note: Answer tokens}
+        - {text: price_version, sub: text, badge: fk, ref: price_versions.price_version, note: The prices this attempt was charged at}
+        - {text: source, sub: text, note: 'reported by the provider, or estimated'}
+      - title: example rows
+        columns: [attempt_id, request_id, attempt, model, input_tokens, cached_tokens, source]
+        lines:
+        - cells: ['{{given.attempt_ids[0]}}', '{{given.request_ids[0]}}', '{{given.attempts[0]}}', large-a, '{{given.rec_input[0]}}', '{{given.rec_cached[0]}}', reported]
+        - cells: ['{{given.attempt_ids[1]}}', '{{given.request_ids[1]}}', '{{given.attempts[0]}}', large-a, '{{given.rec_input[1]}}', '{{given.rec_cached[1]}}', estimated]
+        - cells: ['{{given.attempt_ids[2]}}', '{{given.request_ids[1]}}', '{{given.attempts[1]}}', large-a, '{{given.rec_input[1]}}', '{{given.rec_cached[1]}}', reported]
+    - id: price-versions
+      label: price_versions
+      note: 'One row each time a provider changes a price. Rows are never edited.'
+      reveal: prices
+      compartments:
+      - title: columns
+        lines:
+        - {text: price_version, sub: text, badge: pk, note: The version}
+        - {text: model, sub: text, note: 'Provider, model and account'}
+        - {text: prompt, sub: number, note: 'Dollars a million prompt tokens'}
+        - {text: cached, sub: number, note: Dollars a million cached prompt tokens}
+        - {text: answer, sub: number, note: Dollars a million answer tokens}
+        - {text: valid_from, sub: date, note: When it takes effect}
+      - title: example rows
+        columns: [price_version, model, prompt, answer, valid_from]
+        lines:
+        - cells: ['{{given.price_ids[0]}}', large-a, '{{price_in_a}}', '{{price_out_a}}', '{{given.price_from[0]}}']
+        - cells: ['{{given.price_ids[1]}}', large-b, '{{b_price_in}}', '{{b_price_out}}', '{{given.price_from[1]}}']
+    - id: pins-table
+      label: pins
+      note: 'One row per live conversation, in a replicated in-memory store. A row lapses with the provider''s cache.'
+      reveal: pinned
+      compartments:
+      - title: columns
+        lines:
+        - {text: pin_key, sub: text, badge: pk, note: 'The team and the conversation id'}
+        - {text: model, sub: text, note: 'Provider, model and account it is pinned to'}
+        - {text: expires, sub: time, note: 'Extended at every turn by the cache''s life'}
+      - title: example rows
+        columns: [pin_key, model, expires]
+        lines:
+        - cells: ['{{given.pin_keys[0]}}', large-a, '{{given.pin_expires[0]}}']
+        - cells: ['{{given.pin_keys[1]}}', large-b, '{{given.pin_expires[1]}}']
+    - id: team-budgets
+      label: team_budgets
+      note: 'One row per team and month. Only the budget store writes it, in atomic writes.'
+      reveal: limits
+      compartments:
+      - title: columns
+        lines:
+        - {text: team_id, sub: text, badge: pk, note: The team}
+        - {text: month, sub: date, badge: pk, note: The budget's period}
+        - {text: limit, sub: number, note: Dollars it may spend}
+        - {text: spent, sub: number, note: 'Slices handed out, less what came back when each was closed'}
+        - {text: at_limit, sub: text, note: 'refuse, downgrade or approval'}
+        - {text: approver, sub: text, note: Who may raise the limit}
+      - title: example rows
+        columns: [team_id, limit, spent, at_limit]
+        lines:
+        - cells: [docs, '{{given.budgets[0]}}', '{{given.spent[0]}}', downgrade]
+        - cells: [search, '{{given.budgets[1]}}', '{{given.spent[1]}}', approval]
+
+- id: route
+  form: network
+  title: Choosing a model for one call
+  reveal:
+  - {id: start, role: setup, label: the call and what the team may use}
+  - {id: filters, role: answer, label: what rules a model out}
+  - {id: choice, role: answer, label: how one is chosen}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: the-call, label: 'The call: team, conversation, needs', kind: step}
+    - {id: allowed, label: Models the team may use, kind: step, reveal: filters}
+    - {id: fits, label: 'Fits the call?', kind: decision, reveal: filters}
+    - {id: well, label: 'Healthy, with quota left?', kind: decision, reveal: filters}
+    - {id: cannot, label: 'Left out: can''t do it', kind: end, tone: bad, reveal: filters}
+    - {id: unwell, label: 'Left out for now', kind: end, tone: bad, reveal: filters}
+    - {id: warm, label: 'Pinned and cache warm?', kind: decision, reveal: choice}
+    - {id: stay, label: Stay on the pin, kind: end, tone: good, reveal: choice}
+    - {id: cheapest, label: Lowest cost for this call, kind: end, tone: accent, reveal: choice}
+    edges:
+    - {from: the-call, to: allowed}
+    - {from: allowed, to: fits}
+    - {from: fits, to: well, label: 'yes'}
+    - {from: fits, to: cannot, label: 'no'}
+    - {from: well, to: unwell, label: 'no'}
+    - {from: well, to: warm, label: 'yes'}
+    - {from: warm, to: stay, label: 'yes'}
+    - {from: warm, to: cheapest, label: 'no'}
+
+- id: price-gap
+  form: row
+  title: One call priced on two providers
+  reveal:
+  - {id: the-call, role: example, label: the call}
+  - {id: priced, role: answer, label: what each provider charges}
+  - {id: pinned, role: answer, label: what a warm cache is worth}
+  row:
+    strips:
+    - label: The call
+      cells:
+      - {text: '{{prompt_tokens}}', sub: 'of prompt, by our count'}
+      - {text: '{{output_tokens}}', sub: of answer}
+    - label: Provider A
+      reveal: priced
+      cells:
+      - {text: '{{price_in_a}}', sub: 'list price, prompt'}
+      - {text: '{{prompt_tokens}}', sub: as A counts the prompt}
+      - {text: '{{cost_large_full}}', sub: for the whole call, tone: good}
+    - label: Provider B
+      reveal: priced
+      cells:
+      - {text: '{{b_price_in}}', sub: 'list price, lower', tone: good}
+      - {text: '{{tokens_b}}', sub: as B counts the prompt, tone: bad}
+      - {text: '{{cost_b_full}}', sub: for the whole call, tone: bad}
+    - label: Pinned to A
+      reveal: pinned
+      cells:
+      - {text: '{{price_gap_req}}', sub: what B would cost more}
+      - {text: '{{cache_saving_req}}', sub: kept by the warm cache, tone: good}
+
+- id: deadline
+  form: chart
+  title: A call's first token against its target
+  reveal:
+  - {id: healthy, role: setup, label: a healthy provider and the target}
+  - {id: silent, role: answer, label: when the first provider stays silent}
+  chart:
+    x: {kind: number, label: 's after the call reaches the gateway'}
+    bands:
+    - id: promise
+      label: The target
+      spans:
+      - {start: '{{given.zero}}', end: '{{ttft_target}}', label: first token promised}
+    - id: well
+      label: Healthy provider
+      spans:
+      - {start: '{{given.zero}}', end: '{{ttft_provider}}', label: first token, tone: good}
+    - id: quiet
+      label: Silent provider
+      ends: half
+      reveal: silent
+      spans:
+      - {start: '{{given.zero}}', end: '{{attempt_timeout}}', label: 'waiting, nothing sent', tone: bad}
+      - {start: '{{attempt_timeout}}', end: '{{failover_first}}', label: second provider, tone: accent}
+
+- id: midstream
+  form: sequence
+  title: A provider stops in the middle of an answer
+  reveal:
+  - {id: stop, role: setup, label: tokens already sent when the provider stops}
+  - {id: handled, role: answer, label: what the gateway does}
+  sequence:
+    actors:
+    - {id: products, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: pa, label: Provider A, kind: external}
+    - {id: pb, label: Provider B, kind: external}
+    messages:
+    - {from: gateway, to: pa, label: call}
+    - {from: pa, to: gateway, label: 'tokens to {{given.sent_index}}', reply: true}
+    - {from: gateway, to: products, label: 'tokens to {{given.sent_index}}', reply: true}
+    - {from: pa, to: gateway, label: next token, lost: true}
+    - {from: gateway, to: pa, label: cancel, reveal: handled}
+    - {from: gateway, to: products, label: 'cut after {{given.sent_index}}', reply: true, tone: bad, reveal: handled}
+    - {from: products, to: gateway, label: 'call again, its choice', reveal: handled}
+    - {from: gateway, to: pb, label: 'new call, attempt two', reveal: handled}
+
+- id: failover
+  form: sequence
+  title: The first provider says nothing at all
+  reveal:
+  - {id: silent, role: setup, label: a call whose provider stays silent}
+  - {id: handled, role: answer, label: what the gateway does before any token}
+  sequence:
+    actors:
+    - {id: products, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: usage, of: diagram}
+    - {id: providers, of: diagram}
+    messages:
+    - {from: products, to: gateway, label: 'call {{given.silent_request}}', detail: 'A product whose rule lets any capable model answer sends a call.'}
+    - {from: gateway, to: providers, label: 'attempt {{given.attempts[0]}}, to A', detail: 'The gateway calls the model it ranked first, provider A.'}
+    - {from: providers, to: gateway, label: no first token from A, lost: true, detail: 'Nothing comes back.'}
+    - {from: gateway, label: 'waited {{attempt_timeout}}', reveal: handled, detail: 'It has waited as long as only a few of this model''s healthy calls take, and nothing has reached the product yet.'}
+    - {from: gateway, to: providers, label: cancel on A, reveal: handled, detail: 'It cancels the attempt and raises the attempt number, so a late token from A is dropped.'}
+    - {from: gateway, to: usage, label: attempt one abandoned, reveal: handled, detail: 'A may still bill the prompt it read, so the attempt is kept and booked to the gateway''s own account, not the team''s.'}
+    - {from: gateway, label: 'reserve again, in B''s tokens', reveal: handled, detail: 'The first reservation is released and a new one is made, on B''s count of the same prompt.'}
+    - {from: gateway, to: providers, label: 'attempt {{given.attempts[1]}}, to B', reveal: handled, detail: 'It calls the model it ranked second.'}
+    - {from: providers, to: gateway, label: first token from B, reply: true, reveal: handled, detail: 'B answers in its usual time.'}
+    - {from: gateway, to: products, label: 'first token at {{failover_first}}', reply: true, tone: good, reveal: handled, detail: 'Inside the target. There is room for one more try, not two.'}
+
+- id: limit
+  form: sequence
+  title: A team's money runs out while a stream is running
+  reveal:
+  - {id: running, role: setup, label: a stream running and a new call arriving}
+  - {id: rule, role: answer, label: what each call gets}
+  sequence:
+    actors:
+    - {id: products, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: budgets, of: diagram}
+    - {id: providers, of: diagram}
+    messages:
+    - {from: providers, to: gateway, label: token, reply: true, detail: 'A long answer for team {{given.limit_team}} is still streaming.'}
+    - {from: gateway, to: products, label: token, reply: true, detail: 'The gateway passes it on.'}
+    - {from: products, to: gateway, label: 'new call, downgrade allowed', detail: 'The same team sends a new call it marked as fine on the small model.'}
+    - {from: gateway, to: budgets, label: 'a share for {{given.limit_team}}', reveal: rule, detail: 'The instance''s share can''t cover it, so it asks for another.'}
+    - {from: budgets, to: gateway, label: at the limit, reply: true, tone: bad, reveal: rule, detail: 'What is left of the {{given.budgets[0]}} is all spent or spoken for.'}
+    - {from: gateway, label: 'team''s rule: downgrade', tone: accent, reveal: rule, detail: 'The team chose downgrade, so marked calls go to the small model from a small overflow.'}
+    - {from: gateway, to: providers, label: to the small model, reveal: rule, detail: 'A tenth of the price of a large call.'}
+    - {from: providers, to: gateway, label: token, reply: true, reveal: rule, detail: 'The running stream was never cut; its worst case was already held back.'}
+    - {from: gateway, to: products, label: token, reply: true, tone: good, reveal: rule, detail: 'Its user gets the whole answer.'}
+    - {from: products, to: gateway, label: 'call, not marked', reveal: rule, detail: 'A call that did not allow a smaller model.'}
+    - {from: gateway, to: products, label: 'refused: budget spent', reply: true, tone: bad, reveal: rule, detail: 'Refused before any token, so it costs nothing.'}
+
+- id: reconcile
+  form: row
+  title: One day of one provider's bill against our records
+  reveal:
+  - {id: bill, role: example, label: what the provider billed}
+  - {id: ours, role: answer, label: what our records hold}
+  - {id: gap, role: answer, label: what is left to explain}
+  data:
+    derive:
+    - {name: rec_ours, formula: 'rec_matched + rec_estimated + rec_abandoned'}
+    - {name: rec_invoice, formula: 'rec_ours + rec_gap'}
+  row:
+    strips:
+    - label: 'Provider A, one day'
+      cells:
+      - {text: '{{given.rec_invoice}}', sub: dollars billed}
+    - label: Our records
+      reveal: ours
+      cells:
+      - {text: '{{given.rec_matched}}', sub: 'reported, matched'}
+      - {text: '{{given.rec_estimated}}', sub: 'estimated, stream cut', tone: accent}
+      - {text: '{{given.rec_abandoned}}', sub: abandoned attempts, tone: accent}
+      - {text: '{{given.rec_ours}}', sub: in all}
+    - label: The gap
+      reveal: gap
+      cells:
+      - {text: '{{given.rec_gap}}', sub: dollars unexplained, tone: bad}
+      - {text: spread, sub: 'over the day''s teams, by cost'}
+
+- id: burst
+  form: row
+  title: A runaway job meets a small team's budget
+  reveal:
+  - {id: job, role: example, label: the job}
+  - {id: ceiling, role: answer, label: what the team's ceiling lets through}
+  - {id: alone, role: answer, label: instances counting on their own}
+  - {id: reserved, role: answer, label: reserving from slices}
+  row:
+    strips:
+    - label: The job
+      cells:
+      - {text: '{{burst_prompt}}', sub: 'in each prompt, in a loop'}
+      - {text: '{{team_budget}}', sub: 'the team''s month'}
+    - label: At the ceiling
+      reveal: ceiling
+      cells:
+      - {text: '{{team_token_ceiling}}', sub: of prompt at most}
+      - {text: '{{burst_admit_rps}}', sub: let through}
+    - label: What it spends
+      reveal: ceiling
+      cells:
+      - {text: '{{burst_rate}}', sub: at the ceiling, tone: bad}
+      - {text: '{{burst_burn_h}}', sub: 'until the month is gone', tone: bad}
+    - label: Counting alone
+      reveal: alone
+      cells:
+      - {text: '{{overshoot_sync}}', sub: past the limit each interval, tone: bad}
+    - label: Reserving from slices
+      reveal: reserved
+      cells:
+      - {text: '{{capped_exposure}}', sub: 'held back at most', tone: accent}
+      - {text: '{{exposure_rate}}', sub: 'unheld, for the one second between reports', tone: good}
+
+- id: slices
+  form: sequence
+  title: Two instances draw on one team's budget
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    actors:
+    - {id: ia, label: Instance A, kind: edge}
+    - {id: budgets, of: diagram}
+    - {id: ib, label: Instance B, kind: edge}
+    messages:
+    - {from: ia, to: budgets, label: need a slice}
+    - {from: budgets, to: ia, label: '{{slice_dollars}}', reply: true}
+    - {from: ia, label: 'reserve, settle'}
+    - {from: ib, to: budgets, label: need a slice}
+    - {from: budgets, to: ib, label: the last of it, reply: true}
+    - {from: ia, to: budgets, label: need a slice}
+    - {from: budgets, to: ia, label: at the limit, reply: true, tone: bad}
+    - {from: ia, label: 'team''s rule', tone: accent}

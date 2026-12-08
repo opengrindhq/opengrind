@@ -1,0 +1,78 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: workflows_per_day, label: Workflows started per day, value: 20000000, unit: workflows/day}
+    - {id: steps_per_workflow, label: Steps in an average workflow, value: 12, unit: steps}
+    - {id: events_per_step, label: History events written per step, value: 3, unit: events}
+    - {id: commits_per_step, label: Commits per step, value: 2, unit: commits}
+    - {id: peak_factor, label: Peak traffic over average, value: 4}
+    - {id: lifetime_days, label: Days an average workflow stays open, value: 3, unit: days}
+    - {id: event_bytes, label: Bytes of one history event, value: 500, unit: bytes}
+    - {id: retention_days, label: Days a finished history stays in hot storage, value: 30, unit: days}
+    - {id: shard_commits, label: Commits one shard can take at most, value: 2000, unit: commits/s}
+    - {id: target_util, label: Share of a shard we plan to use, value: 50, unit: '%'}
+    - {id: spare_shards, label: Spare shards kept for a failure, value: 1, unit: shards}
+    - {id: timers_per_workflow, label: Timers or waits set by an average workflow, value: 2, unit: timers}
+    - {id: waiting_share, label: Share of open workflows waiting on a timer or person, value: 50, unit: '%'}
+    - {id: timer_bytes, label: Bytes of one pending timer, value: 100, unit: bytes}
+    - {id: payment_share, label: Share of workflows that have a payment step, value: 25, unit: '%'}
+    - {id: worker_loss_pct, label: Share of attempts whose report is lost after the call, value: 0.1, unit: '%'}
+    - {id: dedupe_window_h, label: Hours the payment service remembers a request key, value: 24, unit: hours}
+    - {id: retry_max_h, label: Longest time we keep retrying a payment step, value: 6, unit: hours}
+    - {id: step_s, label: Average time a step runs, value: 2, unit: s}
+    - {id: heartbeat_s, label: Seconds between heartbeats of a running step, value: 10, unit: s}
+    - {id: failed_pct, label: Share of workflows that fail for good, value: 2, unit: '%'}
+    - {id: comp_steps, label: Undo steps for a failed workflow, value: 3, unit: steps}
+    - {id: stuck_pct, label: Share of open workflows that make no progress for an hour, value: 0.05, unit: '%'}
+    - {id: burst_workflows, label: Workflows one tenant starts in an hour in a burst, value: 5000000, unit: workflows}
+    - {id: max_history, label: Most events one history may hold, value: 50000, unit: events}
+    - {id: replay_events_s, label: Events one engine replays per second, value: 200000, unit: events/s}
+  formulas:
+    - {id: start_qps, label: Workflows started per second, formula: workflows_per_day / DAY, unit: starts/s}
+    - {id: step_rate, label: Steps run per second, formula: start_qps * steps_per_workflow, unit: steps/s}
+    - {id: event_rate, label: History events written per second, formula: step_rate * events_per_step, unit: events/s}
+    - {id: commit_rate, label: Commits per second on average, formula: step_rate * commits_per_step, unit: commits/s}
+    - {id: peak_commit_rate, label: Commits per second at peak, formula: commit_rate * peak_factor, unit: commits/s}
+    - {id: shards_needed, label: Shards for the peak at the planned use, formula: 'ceil(peak_commit_rate / (shard_commits * target_util / 100))', unit: shards}
+    - {id: shards, label: Shards planned with a spare, formula: shards_needed + spare_shards, unit: shards}
+    - {id: capacity, label: Commits per second the shards take at plan, formula: shards * shard_commits * target_util / 100, unit: commits/s}
+    - {id: open_workflows, label: Workflows open at any time, formula: workflows_per_day * lifetime_days, unit: workflows}
+    - {id: history_bytes, label: Bytes of one finished history, formula: steps_per_workflow * events_per_step * event_bytes, unit: bytes}
+    - {id: hot_storage, label: Bytes of history kept hot, formula: workflows_per_day * retention_days * history_bytes, unit: bytes}
+    - {id: pending_timers, label: Timers waiting at any time, formula: open_workflows * waiting_share / 100, unit: timers}
+    - {id: timer_storage, label: Bytes of pending timers, formula: pending_timers * timer_bytes, unit: bytes}
+    - {id: timer_rate, label: Timers set per second, formula: start_qps * timers_per_workflow, unit: timers/s}
+    - {id: payment_calls, label: Payment steps per day, formula: workflows_per_day * payment_share / 100, unit: payments/day}
+    - {id: lost_reports, label: Payments a day that would run twice with no key, formula: payment_calls * worker_loss_pct / 100, unit: payments/day}
+    - {id: dedupe_margin, label: Key memory against the longest retry, formula: dedupe_window_h / retry_max_h, unit: x}
+    - {id: in_flight, label: Steps running at once, formula: step_rate * step_s, unit: steps}
+    - {id: heartbeat_rate, label: Heartbeats per second, formula: in_flight / heartbeat_s, unit: beats/s}
+    - {id: failed_per_day, label: Workflows that fail for good per day, formula: workflows_per_day * failed_pct / 100, unit: workflows/day}
+    - {id: comp_per_day, label: Undo steps run per day, formula: failed_per_day * comp_steps, unit: steps/day}
+    - {id: stuck_open, label: Workflows stuck at any time, formula: open_workflows * stuck_pct / 100, unit: workflows}
+    - {id: burst_start_rate, label: Starts per second in one tenant's burst, formula: burst_workflows / HOUR, unit: starts/s}
+    - {id: burst_commit_rate, label: Commits per second that burst needs, formula: burst_start_rate * steps_per_workflow * commits_per_step, unit: commits/s}
+    - {id: burst_over_capacity, label: That burst against the planned capacity, formula: burst_commit_rate / capacity, unit: x}
+    - {id: replay_s, label: Time to replay the longest history, formula: max_history / replay_events_s, unit: s}
+rubric:
+  strong:
+    - Saves progress as an append-only log per workflow and rebuilds state from it, with a version check so two writers cannot both append
+    - Writes the next step and the order to run it in one commit, so a crash between them cannot lose or skip a step
+    - Gives a payment step a stable key and a claim that a dead worker loses, and says the retry window must sit inside the key's memory
+    - Retries with backoff, then runs undo steps in reverse order, and says what happens when an undo fails
+    - Keeps timers in durable storage so a wait of days survives restarts, and sizes them
+    - Limits each tenant so one burst cannot take the shards, using the capacity worked out
+  weak:
+    - Keeps workflow state in a worker's memory or only in a queue, so a restart loses it
+    - Retries a payment with no key and calls it exactly once
+    - Says roll back everything, as if steps across services shared one transaction
+    - Holds a thread or a lock for the days a person takes
+    - Meets a tenant's burst by adding servers, with no limit per tenant
+commonMistakes:
+  - Saving the new state and then sending the next step as two writes, so a crash between them stalls the workflow for ever
+  - Retrying a payment step with no stable key, so a lost report charges the customer twice
+  - Letting two engine nodes append to one workflow with no version check after a failover
+  - Holding a worker busy for the days a person takes instead of parking the workflow on a durable wait
+  - Giving every tenant the same queue, so one burst delays everyone
+  - Leaving operators to read raw logs, with no list of stuck workflows grouped by step and error
+vocabulary: [event sourcing, history replay, optimistic version, outbox, idempotency key, step lease, heartbeat, saga, compensation, durable timer, task queue, shard, signal, backoff, tenant quota, visibility index]

@@ -1,0 +1,1 @@
+- The menu has no figures for this system. Put up what a good teacher would reach for under a name of your own, in a view the sheet lists: the parts and how they connect as a graph, what is stored as a table, the numbers that shape it as a table of labels and values. Draw the part you're on, never the finished design ahead of them.

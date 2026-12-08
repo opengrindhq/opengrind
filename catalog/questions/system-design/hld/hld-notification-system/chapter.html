@@ -1,0 +1,251 @@
+<section step="1">
+<p>A notification service sounds like a loop that calls a provider. The hard parts are around the loop. One request can become several sends, and a campaign can become tens of millions. Each person decides what they want, on which channel, and when they want quiet. Every provider has a rate it will accept and fails in its own ways, and some of those failures leave you not knowing whether the message went out. And a login code that arrives ten minutes late is as bad as one that never arrives. A weak answer draws a queue and a worker. A strong one can say, for each send, why it happens once, why it happens in time, and why it was allowed at all.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Who sends notifications, and how many?</p><p><b>Interviewer:</b> Dozens of teams: orders, reminders, account security and marketing. About {{requests_day}} in all, and the busiest hour runs at {{peak_factor}} the day's average.</p></div>
+<div class="talk"><p><b>You:</b> Does one request go out on one channel or several?</p><p><b>Interviewer:</b> It depends on the person's choices. After them, a request becomes about {{per_request}} on average. Most are pushes, {{email_share}} are emails and only {{sms_share}} are texts, because texts cost money.</p></div>
+<div class="talk"><p><b>You:</b> How fast must each kind arrive?</p><p><b>Interviewer:</b> A security code within {{code_deadline}}, or the person gives up signing in. An order update within a minute or so. Marketing can take hours.</p></div>
+<div class="talk"><p><b>You:</b> What can a person choose?</p><p><b>Interviewer:</b> For each category, which channels they want, or none. And quiet hours in their own time. Security codes can't be turned off, but they go to the channel the person picked. Marketing needs their consent, every marketing email needs a way to unsubscribe, and a reply of stop to a text must stop the texts.</p></div>
+<div class="talk"><p><b>You:</b> Which is worse, a message twice or a message missed?</p><p><b>Interviewer:</b> For a code, missing it is worse: a second copy of the same code is harmless. For anything else, twice is worse. People mute apps that repeat themselves, and a second text is paid for twice.</p></div>
+<div class="talk"><p><b>You:</b> Do we deliver the messages ourselves?</p><p><b>Interviewer:</b> No. Pushes go through each phone platform's own push service. For email and texts we have contracts with two providers each.</p></div>
+
+<h3>What we will build</h3>
+<p>A shared service that every team calls. It must do five things:</p>
+<ul>
+<li>Accept a request for one person, or a campaign for an audience, and answer at once with an id.</li>
+<li>Turn each request into sends, one for each channel and address the person allows.</li>
+<li>Apply each person's choices, quiet hours and caps, by the kind of notification.</li>
+<li>Send through outside providers, retry what failed, and record what happened to every send.</li>
+<li>Let a team look up what happened to its notification.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never lose an accepted request.</b> Once a team hears yes, the request is stored and will be sent or explicitly given up on.</li>
+<li><b>Once, as far as a person can tell.</b> Our own retries never cause a second message, except a repeated code when the first may be lost.</li>
+<li><b>Urgent first.</b> A security code arrives within {{code_deadline}}, however big a campaign is running.</li>
+<li><b>Inside every limit.</b> No provider account is pushed past its rate, and no person past their caps.</li>
+<li><b>Fast to accept.</b> A team's call returns in tens of milliseconds and never waits on a provider.</li>
+</ul>
+<p>We leave out writing the messages themselves, including templates and translating them into each person's language, an inbox inside the app, measuring which messages people open, and running in several regions. Providers are outside services we call, never something we build.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus a few numbers about providers and our own processes.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the peak rates side by side. The service makes {{deliv_peak}} at peak, and pushes are most of them. Texts are the smallest bar, {{sms_peak}}, and the most expensive: {{sms_day}} cost {{sms_spend}}. That is why the planner sends a text only where the person chose one or nothing else reaches them, and why a duplicate text is a cost and not only an annoyance. Security codes are smaller still, {{codes_peak}}. That matters later: giving codes a queue and senders of their own costs almost nothing.</p>
+<figure data-figure="load"></figure>
+<p>Providers set the next numbers. Both providers of a channel are used at once, each taking half the traffic. Each must still carry the whole peak alone if the other fails, at the same {{target_util}} load we allow our own processes. A text account takes {{sms_account_rate}}, so each text provider holds {{sms_accounts}}. An email account takes {{email_account_rate}}, so each email provider holds {{email_accounts}}. On a normal day each runs at under half that load. Our own sender processes are cheap by comparison: {{senders}} handle the peak at {{target_util}} busy.</p>
+<p>Two stores are large but quiet. Every person's settings and addresses, {{users}} at {{settings_bytes}} each, take {{settings_total}}. That is too much for one machine's memory, so it lives in a key-value store split by person, with the busy part cached. Requests kept for {{retention_days}} take {{request_bytes}}, written once each and read only for status.</p>
+<p>The delivery log is the busiest store. The planner writes each record, and the sender and the receipt handler update it, so a send makes about {{writes_per_delivery}} to its record. That is {{log_writes}} at peak, and keeping {{retention_days}} of records takes {{log_bytes}}, or {{log_stored}} with {{replicas}} of each record. That is a store split by send id, not one database.</p>
+<p>Two more sums shape the deep dives. The largest campaign reaches {{campaign_sends}} after preferences. At the share of both providers' email accounts marketing may use, {{bulk_email_rate}}, it takes {{campaign_h}}. Had it been put in one line with everything else, a login code queued just after it would wait {{hol_wait}}. And of {{deliveries_day}}, {{unknown_day}} time out with no answer at all, including {{sms_unknown_day}}. Those are the sends that are easy to duplicate.</p>
+
+<h3>The API</h3>
+<p>Teams call one service. They never talk to providers.</p>
+<pre><code>send(team, key, template, user, data, send_at, expires_at)
+  returns: notification id, the same id again for a key already seen</code></pre>
+<p class="note">The key is the team's own name for this notification, such as the login attempt it is for. A second call with the same key and the same content gets the first id back. The store keeps a hash of the template and data, so the same key with different content is refused. <code>send_at</code> is optional, for a send the team wants later.</p>
+<pre><code>send_campaign(team, key, template, audience, data, window)
+  returns: campaign id</code></pre>
+<p class="note">The window is the hours of each person's day the campaign may arrive in, such as daytime only, and the date by which it must be done.</p>
+<pre><code>cancel_campaign(campaign id)
+  returns: done; nothing more of it is sent</code></pre>
+<pre><code>status(notification id)
+  returns: each send, with its channel and state</code></pre>
+<pre><code>set_preferences(user, category, channels)
+set_quiet_hours(user, from, to)</code></pre>
+<p class="note">A template is registered and reviewed before use, and it fixes the category and the class: codes, everyday or marketing. A team can't pick its own class, so marketing can't call itself urgent.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the service keeps. <code>requests</code> holds each request once, and the pair of team and key is unique, which is what makes a team's retry harmless. <code>preferences</code>, <code>people</code> and <code>addresses</code> say what each person allows, when they want quiet, and where they can be reached; the receipt handler marks an address dead when a provider reports it. <code>deliveries</code> has one record for each send to one address, written by the planner as queued or held. That write is an insert that does nothing if the record already exists, so a planner that runs again can never turn a sent record back into a queued one. So a team's status call can always see each send, from planned to delivered. Its id is built from the notification, the channel and the address, so running the planner twice makes the same ids, not new ones. Its claim, provider and expiry are what the third deep dive leans on.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from a team's service. The notification API checks the team's quota and the template, stores the request once under the team's key, and answers. It does nothing slow. A planner then reads the person's settings and turns the request into sends. It writes a record for each in the delivery log and puts each on a send queue. There is a queue for each channel and each class, so codes, everyday notifications and marketing never wait in the same line. A send that may not go yet, because of quiet hours or a time the team chose, goes to a timer that puts it on its queue later. Senders take sends from the queues, take a token from the shared send limits, claim each send in the delivery log, and call the provider. The providers report back later, and a receipt handler records the outcome and marks dead addresses. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is where the call to a provider happens. {{fig:where}} compares three answers.</p>
+<figure id="where"><table class="compare">
+<thead><tr><th>Inside the team's call</th><th>One queue, one kind of worker</th><th class="picked">Store, plan, then a queue per channel and class<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple to build</li><li>The team knows at once if it worked</li></ul></td><td><ul><li>Teams don't wait on providers</li><li>One place to retry</li></ul></td><td class="picked"><ul><li>Teams never wait</li><li>Each channel scales and fails on its own</li><li>Codes never queue behind marketing</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A slow provider slows every team</li><li>A crash mid-call loses the request</li></ul></td><td><ul><li>A slow channel blocks the others</li><li>A campaign sits in front of codes</li></ul></td><td class="picked"><ul><li>More moving parts</li><li>Each step must be safe to run twice</li></ul></td></tr>
+</tbody></table><figcaption>Three places to call the provider</figcaption></figure>
+<p>We take the third. The extra parts are cheap at these rates, and the requirement to send codes in seconds while a campaign runs for hours can't be met with one line.</p>
+
+<h3>Accepting a request</h3>
+<p>{{fig:accept}} follows a login code from the account service to the queue. Notice two things. The team hears yes at step 4, as soon as the request is stored, and before anything is planned or sent. And the request is marked planned only at the end, after every send is queued. If the planner dies in between, the request is still unplanned, a sweep hands it to another planner, and that planner makes the same send ids, so nothing is queued that the claim won't catch.</p>
+<figure data-figure="accept"></figure>
+
+<h3>Sending one text</h3>
+<p>{{fig:send}} follows that send to the phone. The token comes first, at step 2, so no claim runs out while a sender waits for one. The claim at step 4 is a single conditional write. It succeeds only if the send is not finished (sent, delivered, failed or expired) and no other sender's claim is live. Any second copy of this send, from a queue that handed it out twice or a planner that ran twice, stops there. A sender that finds the send finished acknowledges its copy and drops it. One that finds a live claim puts its copy back with a delay, and never drops it, since the other sender may still fail. The record is written as sent before the queue is acknowledged, so a crash between the two leaves a record that stops the next copy. The receipt arrives on its own later and only adds to the record.</p>
+<figure data-figure="send"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. Turning one request, or one campaign, into sends. Applying each person's choices and quiet hours. Retrying without sending twice. And sending urgent messages first while staying inside every provider's limits.</p>
+
+<h3>One request, many sends</h3>
+<p>Most requests are for one person and become one or two sends. The planner reads that person's settings in one lookup, picks the channels, and queues the sends, which takes milliseconds. A campaign is different in kind. The largest has {{campaign_users}} in its audience. Expanding that inside the team's call would time out. Expanding it in one long job means one machine reads the settings of all {{campaign_users}}, and a crash an hour in either starts again from nothing or leaves no record of how far it got.</p>
+<p>So a campaign is cut into pages, as {{fig:fanout}} shows. When it starts, the audience is frozen into a list, so people who join it later don't shift the pages, and the list is cut into {{campaign_pages}} of {{page_size}}. Each page is one task on a queue. A planner takes a page, reads the settings of all its people in one batch, drops those who don't allow offers by email or have reached their caps, and queues the rest on the marketing queue. A page is done when its sends are queued. Because each send's id comes from the campaign, the channel and the address, a page that runs twice queues the same ids again, and the claims stop the copies.</p>
+<figure data-figure="fanout"></figure>
+<p>The planner must not run far ahead of the senders. The campaign leaves at {{bulk_email_rate}} at most, so planning it all in a few minutes would only pile {{campaign_sends}} into a queue that takes {{campaign_h}} to drain. Instead the planner stops taking pages while the marketing queue holds more than a few minutes of sending. That keeps the queue short, it means a person who unsubscribes at ten past gets nothing at noon, and it makes cancelling a campaign cheap, since little has been queued. On a cancel the campaign is marked cancelled and planning stops. Senders check a campaign's state with the person's consent before every marketing send, so each queued send of a cancelled campaign is dropped and recorded as expired. Only the few already handed to a provider still go out.</p>
+<p>{{fig:cancel}} shows a cancel partway through: the planner stops at its next page, and a send queued before the cancel is dropped at the sender's check and recorded as expired.</p>
+<figure data-figure="cancel"></figure>
+<figure id="fanout-options"><table class="compare">
+<thead><tr><th>Expand in the call</th><th>One job for the campaign</th><th class="picked">Pages as tasks, planned only as fast as sent<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing extra to run</li></ul></td><td><ul><li>Simple to follow</li><li>One place to stop it</li></ul></td><td class="picked"><ul><li>A crash repeats one page, not the campaign</li><li>Many planners share the work</li><li>Unsubscribes are seen before sending</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Times out long before the end</li><li>A crash loses everything not yet queued</li></ul></td><td><ul><li>A crash starts again or loses its place</li><li>One machine reads every person's settings</li></ul></td><td class="picked"><ul><li>A list to freeze and store</li><li>Pages to track until all are done</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to expand a campaign</figcaption></figure>
+<p>{{fig:fanout-options}} compares the three. <b>We choose pages as tasks, planned only as fast as they are sent.</b> A crash costs one page of work, which the send ids make safe to repeat, and the queue never holds more than a few minutes of a campaign.</p>
+<div class="talk"><p><b>Interviewer:</b> A planner dies halfway through a page. What happens to the people it already queued?</p><p><b>You:</b> The page task was never acknowledged, so the queue hands it to another planner after a timeout. That planner reads the same people and makes the same send ids. The sends the first planner queued are already there, and whichever copy a sender takes second stops at the claim, because the record is already sent or claimed. Nobody gets two emails, and nobody is skipped.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A page that always fails,</b> such as one with a malformed row. After a few tries it moves to a side queue for a person to look at, and the rest of the campaign carries on.</li>
+<li><b>The settings store under a campaign.</b> Each page is one batch read of {{page_size}}, so even at the marketing limit the campaign adds only {{page_reads}}, not thousands of single reads. Many campaigns at once still need a cap on pages in flight.</li>
+<li><b>One huge time zone.</b> If most of the audience is asleep, most pushes are held for the morning. The next deep dive handles that.</li>
+</ul>
+
+<h3>Choices and quiet hours</h3>
+<p>Every send must be one the person allows, on a channel they allow, at a time they allow. The planner applies three rules from the settings in {{fig:schema}}. A category's channels say where it may go, in order. For most categories one channel is enough: the first live address on the list, so an order update goes by push to a person with the app and by email to one without. Security goes where the person chose, here a text. And a missing row means the category's default, which for offers is nothing until the person agrees.</p>
+<p>Quiet hours are the subtle rule, because one answer doesn't fit every kind of notification. {{fig:night}} shows one person, in quiet hours, receiving three at once.</p>
+<figure data-figure="night"></figure>
+<p>The login code goes now, because the person is awake and waiting for it. The order update goes now as a push with no sound, so it is on the phone in the morning without waking anyone. The sale goes by email now, since an email makes no noise, but its push is held. A held send goes to the timer with a time to go: the end of quiet hours in the person's zone, plus a random spread. When the timer lets it out it checks the send's expiry first, so a push for a sale that ended overnight is dropped, not sent late.</p>
+<figure id="quiet-options"><table class="compare">
+<thead><tr><th></th><th>Push</th><th>Email</th><th>Text</th></tr></thead>
+<tbody>
+<tr><td><b>Codes</b></td><td class="good">Now</td><td class="good">Now</td><td class="good">Now</td></tr>
+<tr><td><b>Everyday</b></td><td>Now, with no sound</td><td class="good">Now</td><td>Held to the morning if its template allows a delay, else now</td></tr>
+<tr><td><b>Marketing</b></td><td class="bad">Held, spread over the morning</td><td class="good">Now</td><td class="bad">Held, spread over the morning</td></tr>
+</tbody></table><figcaption>What quiet hours do to each class on each channel</figcaption></figure>
+<p>{{fig:quiet-options}} sets out the rule. The other ways to treat quiet hours are simpler and worse: holding everything holds codes, and dropping everything loses order updates. <b>We choose a rule for each class and channel</b>, because the cost of being woken differs by channel, and the cost of waiting differs by class.</p>
+<p>The morning has its own problem. In the largest time zone about {{held_zone}} are held overnight. Let out at the same minute, they would fill every sender for {{held_drain_s}}, and worse, every phone in the zone would buzz together and the people opening the app would hit its servers in one wave. Spread over {{release_h}}, they go out at {{release_rate}}, which the senders absorb next to everyday traffic. The ones that expire soonest are let out first, so a flash sale's push goes early in the spread rather than after the sale.</p>
+<p>{{fig:release}} shows two held pushes in that spread. The timer checks each one's expiry: the flash sale's push goes out early, and the push for a sale that ended in the night is recorded as expired.</p>
+<figure data-figure="release"></figure>
+<p>Marketing also has caps for each person, such as a few offers a day by push and fewer by text, counted in the send limits. A send counts against a cap only when it goes out, so a cancelled campaign uses up nothing. The planner checks a cap when it plans, as a first filter, and the sender checks the cap and the person's consent once more before a marketing send, because a campaign send may wait minutes in its queue and the person may unsubscribe meanwhile. Those are two cached reads, and only for marketing.</p>
+<div class="talk"><p><b>Interviewer:</b> A person flies to another time zone. What happens to their quiet hours?</p><p><b>You:</b> The app reports the phone's zone when it opens, and the planner always uses the latest one. A send already held was timed in the old zone, so when the timer lets it out it works out quiet hours again in the zone it has now. If it is still night there, the send is held again. Codes don't care either way.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A stale cached setting.</b> The settings are cached in memory for speed. A change publishes an event that drops the person's cached entry, and the consent check at send time catches marketing that slipped through.</li>
+<li><b>A stop reply that isn't heard.</b> Texts can be stopped by replying. The provider forwards the reply, the receipt handler marks the number stopped, and the next send to it is refused before the provider sees it.</li>
+<li><b>A team that registers marketing as everyday.</b> Templates are reviewed, and people's mutes and unsubscribes by template are watched to catch one that slipped through.</li>
+</ul>
+
+<h3>Retrying without sending twice</h3>
+<p>Every step in this design may run twice. A team retries a call it thinks failed. The planner reruns a request. The queue hands a send to a second sender when the first is slow to acknowledge. And a sender retries a provider that failed. Sending exactly once across a provider is not possible: our record and the provider's send can't be one step, and a crash can fall between them. So the design sends at least once, and makes every repeat stop somewhere before it reaches the person. There is a guard at each layer.</p>
+<ul>
+<li><b>The team's key</b> in <code>requests</code>: a repeated call finds the row and gets the same id.</li>
+<li><b>The send id,</b> built from the notification, channel and address: a planner that runs twice makes the same sends.</li>
+<li><b>The claim</b> in <code>deliveries</code>: only one sender at a time may call the provider for a send, and none after it is recorded sent.</li>
+<li><b>The send id as the provider's reference:</b> we assume, and choose email and text providers for it, that a send can be looked up by our reference. Some also refuse a second send with the same one.</li>
+<li><b>For pushes, the send id as the replace key:</b> a phone that gets the same push twice shows it once. Push services can't be asked about a send, so pushes rely on this instead: sending again is safe.</li>
+</ul>
+<p>A provider call ends in one of three ways, and each has its own answer. A clear refusal for now, such as a rate refusal or a server error, goes back on its queue with a delay, which doubles with each try and has a random part so that sends refused together don't return together. Retries stop at the send's expiry. A clear permanent failure, such as a device token that no longer exists, a hard bounce or a number that can't take texts, is not retried: the send fails and the address is marked dead. If the person's list has another channel and the template allows it, the sender then queues a send on that channel. It queues that send before it records the failure, and the new send's id is made from the notification, the channel and the address like any other, so a sender that crashes between the two steps queues it again and the claim stops the copy. So an order update whose push token is dead goes by email. The third way is the dangerous one: the call times out after the request was sent, so the provider may have sent the message. {{fig:unknown}} shows that case.</p>
+<figure data-figure="unknown"></figure>
+<p>The first sender sent the text and lost the answer, then stopped. Its claim runs out. When the queue hands the send to a second sender, the claim tells it the outcome is unknown, so instead of sending again it asks the provider what happened to that reference. The provider has it, so the record becomes sent and no second text goes out. Had the provider never seen it, the second sender, which now holds the claim, would send it itself. {{fig:states}} gathers every state a send can be in and what moves it.</p>
+<figure data-figure="states"></figure>
+<p>A dead address takes the permanent path. {{fig:dead}} shows a push to a phone that no longer has the app: the sender queues the email first, then records the push as failed, and the token is marked dead from the platform's report, so the next notification to that person goes straight to email.</p>
+<figure data-figure="dead"></figure>
+<p>The claim must last well past the sender's own timeout on the provider call, so that by the time a second sender asks, the provider has finished with the first call. Otherwise the provider could answer "never seen" while the first request is still on its way. For codes the numbers are tight, so here they are once. The call times out after {{call_timeout}}. The claim lasts {{claim_s}}, and the codes queue hands an unacknowledged send to another sender just as fast. The lookup takes about {{lookup_s}}. So a code whose answer was lost is settled, as sent or sent again, about {{code_settle}} after the first try, inside its {{code_deadline}}.</p>
+<figure id="retry-options"><table class="compare">
+<thead><tr><th>Retry every error</th><th>Never retry an unclear one</th><th class="picked">Ask the provider, then decide<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing is ever missed</li></ul></td><td><ul><li>Nothing is ever sent twice</li></ul></td><td class="picked"><ul><li>Neither twice nor missed, when the provider can answer</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{unknown_day}} could arrive twice</li><li>{{sms_unknown_day}} could be paid for twice</li></ul></td><td><ul><li>Up to {{unknown_day}} could be lost</li><li>Lost codes lock people out</li></ul></td><td class="picked"><ul><li>An unclear send waits for the answer</li><li>Needs a provider that can be asked</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to treat a call with no answer</figcaption></figure>
+<p>{{fig:retry-options}} compares the choices. <b>We choose to ask the provider, then decide.</b> It is one extra call for about {{unknown_day}}, a tiny share, and it removes the main way a retry becomes a duplicate. When the provider can't be asked, because its lookup is down or it has none, the class decides. A code is sent again through the other provider, since a second copy of the same code is harmless and a missing one is not. Everything else waits and asks again until it expires, and is then recorded as failed with its outcome unknown, so the team's status call says so honestly.</p>
+<div class="talk"><p><b>Interviewer:</b> The delivery log is down. Do senders stop?</p><p><b>You:</b> Everyday and marketing sends stop: without a claim there is no guard against a second copy, and the queues hold them safely, with their expiry. Codes keep going without a record or a claim, because a code that doesn't arrive is worse than a rare repeated code. They log what they send, and the records are written when the log is back.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A provider that repeats a send itself.</b> Some retry inside their own systems. The replace key covers pushes; for texts and emails we can only watch duplicates reported by people and move traffic off a provider that does it.</li>
+<li><b>A code that arrives after it expired.</b> The provider accepted it but delivered late. The sign-in page lets the person ask again, and that is a new request with a new key.</li>
+<li><b>A sender that pauses, not dies.</b> A long pause can outlast its claim, and its call can reach the provider after a second sender was told the send was never seen. Then the person gets two. Each claim adds one to the send's attempt count, and the write of sent only succeeds if that count is still the one its claim set, so the paused sender's late write is refused and the record stays right, and with a provider that refuses a second send with the same reference the duplicate never leaves it.</li>
+</ul>
+
+<h3>Urgent first, inside every limit</h3>
+<p>The interviewer wants codes ahead of marketing. A priority field on one queue sounds enough, but the line is only part of the problem. {{fig:lanes}} shows a campaign queued just before a code.</p>
+<figure data-figure="lanes"></figure>
+<p>In one line, the code waits behind every email of the sale, and those leave only as fast as the email accounts allow: {{hol_wait}}, when it has {{code_deadline}}. One line also means one pool of senders, all busy with the sale. A priority field inside one broker helps less than it seems. The senders are still busy with long marketing batches, and every send still draws on the same provider accounts. What the code needs is a queue it never shares, senders that never work on anything else, and a slice of every provider account that marketing can never use.</p>
+<figure id="priority-options"><table class="compare">
+<thead><tr><th>One queue, a priority field</th><th>A queue for each class, shared senders</th><th class="picked">A queue for each class, codes with their own senders and a reserved slice<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>One queue to run</li></ul></td><td><ul><li>Codes are taken first</li></ul></td><td class="picked"><ul><li>Nothing marketing does can delay a code</li><li>Each class has its own pace and limits</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Codes still wait for busy senders</li><li>Order isn't kept across a broker's parts</li></ul></td><td><ul><li>Codes still wait for the account's rate</li><li>A stuck channel can hold senders</li></ul></td><td class="picked"><ul><li>Some capacity sits idle most of the time</li><li>More queues to watch</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to send urgent messages first</figcaption></figure>
+<p>{{fig:priority-options}} compares them. <b>We choose a queue for each channel and class, with codes on senders of their own and a slice of every account kept for them.</b> Codes run at only {{codes_peak}}, so the idle capacity is a few processes and a small slice of each account. Everyday sends come next and may use everything else. Marketing takes only what everyday sends leave, and never more than {{bulk_cap}} of an account. With both providers up, even the peak's everyday load, {{email_peak}}, leaves that much room, so the largest campaign takes {{campaign_h}} at any hour. The squeeze comes when one email provider fails at the peak. The survivor, at {{email_rate}}, serves everyday mail first, the campaign pauses, and nothing urgent waits for it.</p>
+<p>Priority decides who goes first. Limits decide how much may go at all, and there are four of them, each guarding something different.</p>
+<figure id="limits"><table class="compare">
+<thead><tr><th>Limit</th><th>What it protects</th><th>Where it is kept</th><th>When it is reached</th></tr></thead>
+<tbody>
+<tr><td><b>Each team's rate</b></td><td>Every other team, from one team's bug</td><td>At the API</td><td>The call is refused with a time to retry</td></tr>
+<tr><td><b>Each person's caps</b></td><td>The person, from too many offers, and the business, from codes pumped to costly numbers</td><td>Counters in the send limits</td><td>Marketing is skipped; more than a few codes an hour to one number are refused</td></tr>
+<tr><td><b>Each provider account's rate</b></td><td>The account, from being throttled or suspended</td><td>A bucket for each account in the send limits</td><td>The sender waits for a token, or uses the other provider</td></tr>
+<tr><td><b>Each large mail service's pace</b></td><td>Our email reputation, so mail isn't sorted as junk</td><td>A slower bucket for each receiving domain</td><td>Marketing to that domain slows; everyday mail goes first</td></tr>
+</tbody></table><figcaption>The four limits and what each protects</figcaption></figure>
+<p>{{fig:limits}} lists them. The bucket for a provider account fills at its contracted rate, {{email_account_rate}} for an email account, and every sender that uses the account takes from it. On the busy push and email accounts, senders take tokens a few dozen at a time, so the shared store sees hundreds of calls a second, not {{deliv_peak}}. A batch is never more than a sender's share of the account's rate. Text accounts take {{sms_account_rate}}, so there senders take one token at a time, or a few senders would hold the whole second's worth. Providers' own limits drift, so a rate refusal from a provider also halves our rate for that account for a while, and it climbs back slowly.</p>
+<p>Each account's health is watched too: its share of errors and its call times over the last minute. Past a limit, senders stop calling that provider for a short while, then try a few calls, and move its traffic to the other provider in the meantime. While one provider carries everything, the campaign on that channel pauses, so everyday mail gets the survivor's whole rate. In normal times marketing draws its {{bulk_cap}} from both providers.</p>
+<p>{{fig:failover}} shows a text provider failing at the peak. New texts move to the second provider, which can carry the peak alone. A code left with no answer is sent again through the second provider, since a second copy of a code is harmless; an unclear order update waits until the first provider can be asked.</p>
+<figure data-figure="failover"></figure>
+<div class="talk"><p><b>Interviewer:</b> A team's bug sends the same reminder to one person a hundred times in a minute, each with a new key. Your keys don't catch it. What does?</p><p><b>You:</b> The team's rate may not, if the bug is in one person's loop. So the planner also drops a send whose template, person and content match one sent in the last few minutes, using a short-lived entry keyed by a hash of the three. The person gets one reminder, the team sees the drops in its status calls, and the team's rate catches the bug if it spreads to many people.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The send limits store is down.</b> Each sender falls back to an even share of each account's rate, the account's rate divided by the senders using it, which keeps the total under the limit at the cost of some idle capacity.</li>
+<li><b>A storm of reports.</b> A provider that was down sends hours of reports at once. Reports normally arrive at about one per send, up to {{deliv_peak}}. The receipt handler puts them on its own queue and writes them at a steady pace. A report only moves a record forward, so one that arrives twice or late does no harm.</li>
+<li><b>Push has no second provider.</b> A device token works only with its own platform's service. If that service slows, codes fall back to a text where the person has a number, everyday pushes wait with their expiry, and campaign planning pauses on its own because the queue stops draining.</li>
+<li><b>An attack on codes.</b> Someone triggers codes to many numbers that pay the sender's carrier. The cap on each number helps; a cap on codes for each country, and a check on the sign-in page, help more.</li>
+</ul>
+<p>{{fig:push-slow}} puts the push case together: codes go by text where the person has a number, everyday pushes wait until they expire, and the campaign's planning pauses because its queue stops draining.</p>
+<figure data-figure="push-slow"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing where this design gives way first. {{fig:breaks}} lists it, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Email accounts, when one provider fails at the evening peak</td><td>Campaigns paused while the survivor's tokens go to everyday email, and that share creeping up as email grows</td><td>Add accounts with both providers, so each still carries the peak alone</td></tr>
+<tr><td>The delivery log, at {{log_writes}}</td><td>Slower claims, senders waiting on the log</td><td>Split it further by send id, write the receipt and the sent state together where they arrive together</td></tr>
+<tr><td>The morning in a big time zone</td><td>A wave of held sends, and of app opens, at the same minute</td><td>Widen the spread, release by small slices of the zone</td></tr>
+<tr><td>One push platform slowing down</td><td>Its refusals and call times rising, its queues growing</td><td>Back off, fall back to text for codes, pause campaigns on it</td></tr>
+<tr><td>Text spending</td><td>Spend per day above {{sms_spend}}, a jump in texts to one country</td><td>Cap codes per country, move everyday texts to push where people have the app</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, each with what it gave up.</p>
+<ul>
+<li><b>At least once, with a guard at every layer, over a promise of exactly once.</b> The guards stop repeats, at the cost of a claim write for every send and a status call for every unclear one.</li>
+<li><b>The class comes from the template.</b> Teams lose the freedom to mark their own messages urgent, so nobody can.</li>
+<li><b>Ask before resending, except codes.</b> Unclear everyday sends wait for an answer, and a code may rarely arrive twice.</li>
+<li><b>A reserved slice for codes.</b> A little capacity sits idle so that codes never wait.</li>
+<li><b>Quiet hours by class and channel.</b> More rules to explain, so nobody is woken by a sale and nobody misses a code.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from request to provider acceptance for each class, with codes at the slowest well under {{code_deadline}}.</li>
+<li>The age of the oldest send in each queue, by channel and class.</li>
+<li>Refusals, errors and unclear calls for each provider account.</li>
+<li>How often the claim stops a copy, which shows how often each layer repeats.</li>
+<li>Dead addresses, bounces and stop replies, and unsubscribes after each campaign.</li>
+<li>Text spending per day and per country.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>An inbox inside the app, so a notification can be read after its push is gone.</li>
+<li>Digests: several everyday notifications to one person bundled into one.</li>
+<li>Picking the channel by what each person actually opens.</li>
+<li>A second region, with requests stored in both before the team hears yes.</li>
+</ul>
+</section>

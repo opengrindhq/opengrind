@@ -1,0 +1,465 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  request_id: s-7c31
+  query_text: fix a bike chain
+  segment_ids: ["730412-9", "730412-0", "915507-3"]
+  positions: [1, 2, 5]
+  start_offsets: [184, 0, 62]
+  watch_seconds: [95, 4, 0]
+  min_dwell: 30 s
+  top: 1
+  eighth: 8
+  raters: [2, 3]
+  upload_id: "918220"
+  new_segment: "918220-4"
+  encoders: [v7, v8]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one search from the app to the word index}
+  - {id: logs, role: answer, label: what was shown and watched}
+  - {id: score, role: answer, label: a model that scores the candidates}
+  - {id: rules, role: answer, label: rules on the page}
+  - {id: find, role: answer, label: a second way to find candidates}
+  - {id: swaps, role: answer, label: a few moments swapped in}
+  - {id: index, role: answer, label: making uploads searchable}
+  - {id: learn, role: answer, label: learning from what was watched}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: where people search}
+    - {id: gateway, label: Search API, kind: edge, note: runs each stage, hover: Calls each stage in turn}
+    - {id: retrieval, label: Retrieval, kind: service, lane: read, note: gathers candidates, hover: Asks the indexes and merges what they return}
+    - id: words
+      label: Word index
+      kind: search
+      note: moments by their words
+      hover: Built over speech text and on-screen text, exact on names and phrases
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'word → segments that say or show it', reveal: start}
+        - {text: 'segment → video and start second', reveal: start}
+        - {text: how sure the speech text is, reveal: index}
+        - {text: "today's uploads, in a small fresh part", reveal: index}
+    - {id: vectors, label: Embedding index, kind: search, note: moments by meaning, hover: Finds moments that never say the query's words, reveal: find}
+    - {id: ranker, label: Ranking, kind: service, lane: read, note: orders the moments, hover: A light model then a heavy one, reveal: score}
+    - {id: features, label: Feature store, kind: cache, note: fresh facts for scoring, hover: Fresh values for serving, reveal: score}
+    - {id: rules, label: Page rules, kind: service, lane: read, note: keeps variety and policy, hover: A few moments from one video at most, reveal: rules}
+    - {id: ingest, label: Upload queue, kind: queue, note: new videos waiting, reveal: index}
+    - {id: speech, label: Speech jobs, kind: worker, lane: write, note: turns speech into text, hover: 'Transcribe, then cut segments by sentences and shots', reveal: index}
+    - {id: visuals, label: Visual jobs, kind: worker, lane: write, note: describes what is shown, hover: 'Run after speech, within the hour', reveal: index}
+    - id: events
+      label: Event log
+      kind: queue
+      note: shown and watched
+      hover: Every event carries the search's request id
+      reveal: logs
+      compartments:
+      - title: each moment shown
+        lines:
+        - {text: 'request id, query, slot', reveal: logs}
+        - {text: features as served, reveal: logs}
+        - {text: opened at which second, reveal: logs}
+        - {text: 'watched how long, searched again', reveal: logs}
+        - {text: chance it was swapped in, reveal: swaps}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: trains and checks models, reveal: learn}
+    edges:
+    - {from: client, to: gateway, label: sends the search}
+    - {from: gateway, to: retrieval, label: asks for candidates}
+    - {from: retrieval, to: words, label: finds matching words}
+    - {from: retrieval, to: vectors, label: finds close meanings, reveal: find}
+    - {from: gateway, to: ranker, label: asks for scores, reveal: score}
+    - {from: ranker, to: features, label: reads fresh facts, reveal: score}
+    - {from: gateway, to: rules, label: asks for the page, reveal: rules}
+    - {from: ingest, to: speech, label: passes new videos, reveal: index}
+    - {from: ingest, to: visuals, label: passes them on later, async: true, reveal: index}
+    - {from: speech, to: words, label: adds segment text, reveal: index}
+    - {from: visuals, to: vectors, label: adds how segments look, reveal: index}
+    - {from: client, to: events, label: tells what was shown and watched, async: true, reveal: logs}
+    - {from: events, to: trainer, label: gives examples, reveal: learn}
+    - {from: trainer, to: ranker, label: sends a new model, reveal: learn}
+    - {from: trainer, to: vectors, label: sends a rebuilt index, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Answering one search
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    - {id: rules, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: query, detail: 'The app sends the typed phrase with the viewer''s language and device.'}
+    - {from: gateway, to: retrieval, label: candidates, detail: The API asks retrieval for moments that could match.}
+    - {from: retrieval, label: search, detail: 'The word index and the embedding index run side by side and each returns its top {{path_candidates}}.'}
+    - {from: retrieval, to: gateway, label: merged list, reply: true, detail: 'Retrieval removes duplicates and moments the viewer may not see, and returns about {{merged_candidates}} in all.'}
+    - {from: gateway, to: ranker, label: score, detail: 'The API sends the merged list to ranking. A light model cuts it, and a heavy model scores the best {{rerank_count}}.'}
+    - {from: ranker, to: features, label: features, detail: 'The ranker reads query, segment and video features in one batch.'}
+    - {from: features, to: ranker, label: values, reply: true, detail: The feature store answers from memory and the served values are logged under the request id.}
+    - {from: ranker, to: gateway, label: scores, reply: true, detail: Each moment gets a chance that the viewer lands there and finds what they wanted.}
+    - {from: gateway, to: rules, label: pick, detail: 'The page rules take the top of the list: only a few moments from one video, some variety, nothing that breaks policy.'}
+    - {from: rules, to: gateway, label: page, reply: true, detail: 'They return the page of {{results_per_page}}, each with a thumbnail, a title and a start time.'}
+    - {from: gateway, to: client, label: results, reply: true, detail: The app shows the page with a request id that every later event carries.}
+
+- id: learn
+  form: sequence
+  title: Learning from what people watched
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: events, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: client, to: events, label: events, async: true, detail: 'As the viewer opens a moment, watches or searches again, the app logs each event with its request id and the start offset it landed on.'}
+    - {from: events, to: trainer, label: examples, detail: 'Once the session has closed, each shown moment is joined to what happened next and to the features served with it. Rater grades join the same way.'}
+    - {from: trainer, label: check, detail: 'It trains and checks the new model on a held-out day against the one serving.'}
+    - {from: trainer, to: ranker, label: deploy, detail: 'A model that passed goes to a small share of traffic first, then to everyone.'}
+
+- id: load
+  form: chart
+  title: A day of searching, to scale
+  caption: What a day of searching gives us to learn from
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Moments shown per day, value: '{{impressions_per_day}}'}
+      - {label: Training rows per day after sampling, value: '{{training_rows_per_day}}'}
+      - {label: Good watches per day, value: '{{good_clicks_per_day}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How the logs become labels and features
+  reveal:
+  - {id: logs, role: setup, label: what the app logs}
+  - {id: labels, role: answer, label: labels joined after the session}
+  - {id: features, role: answer, label: features for training and serving}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: searchlog, label: Search log with served results, kind: queue}
+    - {id: eventlog, label: Open and dwell events, kind: queue}
+    - {id: wait, label: Wait for the session to close, kind: step, reveal: labels}
+    - {id: join, label: Join by request id, kind: step, reveal: labels}
+    - {id: raters, label: Rater grades, kind: queue, reveal: labels}
+    - {id: examples, label: Labelled examples, kind: storage, reveal: labels}
+    - {id: train, label: Training, kind: end, reveal: labels}
+    - {id: batch, label: Daily batch features, kind: worker, reveal: features}
+    - {id: fresh, label: Stream features, kind: worker, reveal: features}
+    - {id: features, of: diagram, label: Feature store, kind: cache, reveal: features}
+    - {id: serving, label: Serving, kind: end, reveal: features}
+    edges:
+    - {from: eventlog, to: wait}
+    - {from: wait, to: join}
+    - {from: searchlog, to: join}
+    - {from: join, to: examples}
+    - {from: raters, to: examples}
+    - {from: examples, to: train}
+    - {from: searchlog, to: batch}
+    - {from: eventlog, to: fresh}
+    - {from: batch, to: features}
+    - {from: fresh, to: features}
+    - {from: features, to: serving}
+    - {from: serving, to: join, label: features as served}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one training example and one rated pair hold
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: examples
+      label: search_examples
+      note: One row per moment shown. Features are the ones the ranker logged when it served the page, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: string, badge: pk, note: 'The search it was shown in, with its query text'}
+        - {text: segment_id, sub: string, badge: pk, note: The moment shown}
+        - {text: position, sub: int, note: 'Its place on the page, counted from {{given.top}} at the top'}
+        - {text: start_offset, sub: int, note: Second of the video where it lands}
+        - {text: features, sub: 'map<string,float>', note: 'Query, segment and video features as served'}
+        - {text: clicked, sub: boolean, note: 'Feeds good_watch, not a target of its own'}
+        - {text: watch_seconds, sub: float, note: Time watched after landing}
+        - {text: new_search, sub: boolean, note: Whether the viewer searched again in the session}
+        - {text: good_watch, sub: boolean, note: The main label}
+      - title: example rows
+        columns: [request_id, segment_id, position, start_offset, features, clicked, watch_seconds, new_search, good_watch]
+        lines:
+        - cells: ['{{given.request_id}}', '{{given.segment_ids[0]}}', '{{given.positions[0]}}', '{{given.start_offsets[0]}}', '{…}', 'true', '{{given.watch_seconds[0]}}', 'false', 'true']
+        - cells: ['{{given.request_id}}', '{{given.segment_ids[1]}}', '{{given.positions[1]}}', '{{given.start_offsets[1]}}', '{…}', 'true', '{{given.watch_seconds[1]}}', 'true', 'false']
+        - cells: ['{{given.request_id}}', '{{given.segment_ids[2]}}', '{{given.positions[2]}}', '{{given.start_offsets[2]}}', '{…}', 'false', '{{given.watch_seconds[2]}}', 'false', 'false']
+    - id: rated
+      label: rated_pairs
+      note: One row per query and moment pair graded by raters. Pairs are drawn from the merged candidates, not only from what was shown.
+      compartments:
+      - title: columns
+        lines:
+        - {text: query_text, sub: string, badge: pk, note: What was typed}
+        - {text: segment_id, sub: string, badge: pk, note: The moment graded}
+        - {text: grade, sub: enum, note: 'Label: perfect, relevant, related or not relevant'}
+        - {text: raters, sub: int, note: 'How many raters looked, a third on conflict'}
+      - title: example rows
+        columns: [query_text, segment_id, grade, raters]
+        lines:
+        - cells: ['{{given.query_text}}', '{{given.segment_ids[0]}}', perfect, '{{given.raters[0]}}']
+        - cells: ['{{given.query_text}}', '{{given.segment_ids[1]}}', related, '{{given.raters[1]}}']
+
+- id: session
+  form: row
+  title: One search, scored under two labels
+  caption: One search, and what each label would call a success
+  reveal:
+  - {id: search, role: example, label: what the viewer did}
+  - {id: scored, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: opened, sub: 'watched {{given.watch_seconds[0]}} s'}
+      - {text: opened, sub: 'left after {{given.watch_seconds[1]}} s, searched again'}
+      - {text: not opened}
+    - label: A click on the video as the label
+      reveal: scored
+      cells:
+      - {text: success, tone: good}
+      - {text: success, tone: bad}
+      - {text: failure}
+    - label: 'Watching {{given.min_dwell}} or more as the label'
+      reveal: scored
+      cells:
+      - {text: success, tone: good}
+      - {text: failure, tone: good}
+      - {text: failure}
+      then: The short click is the one the viewer did not want
+
+- id: funnel
+  form: network
+  title: From every segment to one page
+  caption: Each stage sees fewer moments and spends more on each
+  reveal:
+  - {id: library, role: setup, label: the library and the page}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: library, label: 'Every segment: {{segments_total}}', kind: state, note: 'Heavy-scoring all of them needs {{full_scan_cores}} to finish in time'}
+    - {id: retrieval, of: diagram, label: 'Cheap retrieval keeps {{merged_candidates}}', kind: step, reveal: stages}
+    - {id: light, label: 'Light ranker, {{light_core_ms}} per search', kind: step, reveal: stages}
+    - {id: heavy, label: 'Heavy ranker on {{rerank_count}}: {{heavy_core_ms}} per search', kind: step, reveal: stages}
+    - {id: rules, of: diagram, label: Page rules for variety and policy, kind: step, reveal: stages}
+    - {id: page, label: 'The page: {{results_per_page}}', kind: end, tone: good}
+    edges:
+    - {from: library, to: retrieval}
+    - {from: retrieval, to: light}
+    - {from: light, to: heavy}
+    - {from: heavy, to: rules}
+    - {from: rules, to: page}
+
+- id: paths
+  form: network
+  title: Two ways to find segments for one query
+  caption: One path matches words, the other matches meaning
+  reveal:
+  - {id: inputs, role: setup, label: what is known of the query and a segment}
+  - {id: finders, role: answer, label: how each path finds segments}
+  - {id: joined, role: answer, label: how their results combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: query, label: 'Query: the typed words', kind: state}
+    - {id: segment, label: 'Segment: speech, on-screen text, frames', kind: state}
+    - {id: words, of: diagram, label: Inverted index over speech and on-screen text, kind: step, reveal: finders}
+    - {id: vectors, of: diagram, label: 'Both as vectors, nearest to the query', kind: step, reveal: finders}
+    - {id: merge, label: 'Merged and deduplicated: {{merged_candidates}}', kind: end, tone: good, reveal: joined}
+    edges:
+    - {from: query, to: words}
+    - {from: query, to: vectors}
+    - {from: segment, to: words}
+    - {from: segment, to: vectors}
+    - {from: words, to: merge}
+    - {from: vectors, to: merge}
+
+- id: positions
+  form: row
+  title: One moment in two slots
+  caption: The same moment, shown at different places on the page
+  reveal:
+  - {id: places, role: example, label: the same moment shown high and low}
+  - {id: learn, role: answer, label: what the model should learn}
+  row:
+    strips:
+    - label: Shown first
+      cells:
+      - {text: 'slot {{given.top}}'}
+      - {text: opened often, tone: accent}
+    - label: Shown eighth
+      cells:
+      - {text: 'slot {{given.eighth}}'}
+      - {text: rarely seen at all, tone: muted}
+    - label: What the model should learn
+      reveal: learn
+      cells:
+      - {text: how well the moment matches}
+      - {text: apart from its slot, tone: good}
+
+- id: unseen
+  form: row
+  title: Moments the old ranker never showed
+  caption: Where labels can and cannot come from
+  reveal:
+  - {id: case, role: example, label: what was shown among the candidates}
+  - {id: sources, role: answer, label: where a label can come from}
+  row:
+    strips:
+    - label: Among the merged candidates
+      cells:
+      - {text: ranked high, sub: 'shown on the page of {{results_per_page}}'}
+      - {text: ranked low, sub: never shown}
+    - label: Where a label can come from
+      reveal: sources
+      cells:
+      - {text: clicks, sub: only on shown moments, tone: muted}
+      - {text: 'swapped-in slice: {{exploration_queries_per_day}}', sub: chance logged, tone: good}
+      - {text: rater pairs from the whole list, tone: good}
+      then: Clicks alone can never say a hidden moment was good
+
+- id: ready
+  form: chart
+  title: How long until a new upload is searchable
+  caption: Each target, in seconds after upload; the work per video is in the label
+  reveal:
+  - {id: times, role: answer}
+  chart:
+    x: {kind: number, label: seconds after upload}
+    bands:
+    - id: speech
+      label: 'Speech: {{speech_work_s}} of work'
+      ends: half
+      spans:
+      - {id: speech-wait, start: '{{given.zero}}', end: '{{speech_ready_seconds}}', label: the speech target, tone: accent}
+    - id: visual
+      label: 'Visual: {{visual_work_s}} of work'
+      ends: half
+      spans:
+      - {id: visual-wait, start: '{{given.zero}}', end: '{{visual_ready_seconds}}', label: the visual target, tone: muted}
+
+- id: quality
+  form: row
+  title: Two uploads, one clear and one with poor audio
+  caption: What each upload can be matched on
+  reveal:
+  - {id: uploads, role: example, label: two uploads}
+  - {id: carry, role: answer, label: what carries the match}
+  row:
+    strips:
+    - label: Clear speech
+      cells:
+      - {text: speech text confident}
+      - {text: title matches}
+    - label: Poor audio
+      cells:
+      - {text: 'speech text unreliable, {{low_resource_pct}} of uploads'}
+      - {text: on-screen text readable}
+    - label: What carries the match
+      reveal: carry
+      cells:
+      - {text: speech words weigh most, tone: good}
+      - {text: 'on-screen text, title, visuals', tone: good}
+      then: Speech confidence sets how much its words count
+
+- id: upload
+  form: sequence
+  title: A new upload becomes searchable
+  reveal:
+  - {id: speech, role: answer, label: 'speech first, within minutes'}
+  - {id: looks, role: answer, label: 'its looks later, within the hour'}
+  - {id: night, role: answer, label: the nightly rebuild}
+  sequence:
+    numbered: true
+    actors:
+    - {id: ingest, of: diagram}
+    - {id: speech, of: diagram}
+    - {id: words, of: diagram}
+    - {id: visuals, of: diagram}
+    - {id: vectors, of: diagram}
+    messages:
+    - {from: ingest, to: speech, label: '{{given.upload_id}}', detail: 'A new video, {{given.upload_id}}, arrives and speech jobs take it first: {{speech_work_s}} of accelerator work. In a surge, short videos go first and long ones wait.'}
+    - {from: speech, label: transcribes, detail: 'It transcribes in chunks and cuts segments by sentences and shots, each with how sure its speech text is.'}
+    - {from: speech, to: words, label: adds text, detail: 'Its segments, among them {{given.new_segment}}, go into the small fresh part of the word index, which every search also asks. Within the speech target of {{speech_ready_seconds}} it can be found by what is said.'}
+    - {from: ingest, to: visuals, label: '{{given.upload_id}}', async: true, reveal: looks, detail: 'Visual jobs take it after speech, {{visual_work_s}} of accelerator work.'}
+    - {from: visuals, to: vectors, label: adds looks, reveal: looks, detail: 'Its segments join the fresh part of the embedding index, so within {{visual_ready_seconds}} it can be found by how it looks.'}
+    - {from: words, label: folds in, reveal: night, detail: 'At night the fresh part is folded into the main word index.'}
+    - {from: vectors, label: folds in, reveal: night, detail: 'The large embedding index is built in batch, so the night''s rebuild takes in the day''s {{fresh_index_bytes}} of new segments.'}
+
+- id: switch
+  form: sequence
+  title: A new encoder goes live
+  reveal:
+  - {id: build, role: answer, label: a second index from the new encoder}
+  - {id: swap, role: answer, label: queries and index switch together}
+  sequence:
+    numbered: true
+    actors:
+    - {id: trainer, of: diagram}
+    - {id: vectors, of: diagram}
+    - {id: retrieval, of: diagram}
+    messages:
+    - {from: trainer, label: '{{given.encoders[1]}} passes', detail: 'A new encoder, {{given.encoders[1]}}, passes its checks against {{given.encoders[0]}}, the one serving.'}
+    - {from: trainer, to: vectors, label: build a second index, detail: 'Segments are encoded again with {{given.encoders[1]}} into a second index beside the live one, most-viewed first; every segment keeps the version that made it. Redoing the whole library would take the upload fleet {{backfill_days}}.'}
+    - {from: vectors, to: trainer, label: second index ready, reply: true, detail: The rebuilt index is ready beside the live one.}
+    - {from: retrieval, label: 'switch to {{given.encoders[1]}}', reveal: swap, detail: 'Once the new index is ready, retrieval starts encoding queries with {{given.encoders[1]}} and asking the new index in the same step.'}
+    - {from: retrieval, to: vectors, label: asks the new index, reveal: swap, detail: 'A {{given.encoders[0]}} query against {{given.encoders[1]}} segments would compare numbers from two encoders that mean nothing to each other, so the two never mix.'}
+
+- id: fallback
+  form: sequence
+  title: The meaning index stops answering
+  reveal:
+  - {id: down, role: answer, label: one index does not answer}
+  - {id: page, role: answer, label: the page still comes back}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: words, of: diagram}
+    - {id: vectors, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: '{{given.query_text}}', detail: The person searches as usual.}
+    - {from: gateway, to: retrieval, label: candidates, detail: The API asks retrieval for moments that could match.}
+    - {from: retrieval, to: words, label: matching words, detail: The word index is asked as always.}
+    - {from: retrieval, to: vectors, label: close meanings, detail: The embedding index is asked beside it.}
+    - {from: words, to: retrieval, label: '{{given.segment_ids[0]}} and more', reply: true, detail: 'The word index answers with moments that say the words, among them {{given.segment_ids[0]}}.'}
+    - {from: vectors, to: retrieval, label: no answer, reply: true, reveal: down, detail: 'The embedding index does not answer in its share of {{latency_budget}}, so retrieval stops waiting and counts the failure.'}
+    - {from: retrieval, to: gateway, label: word matches only, reply: true, reveal: page, detail: 'It returns the word matches alone. If the ranker were down instead, the API would order them by the word-match score with a popularity prior, the baseline that needs no training.'}
+    - {from: gateway, to: client, label: results, reply: true, reveal: page, detail: 'A page of {{results_per_page}} still comes back, worse on moments that never say the words, and errors at high percentiles raise the alarm.'}

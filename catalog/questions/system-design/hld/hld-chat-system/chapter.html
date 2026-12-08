@@ -1,0 +1,178 @@
+<section step="1">
+<p>Chat seems simple until you remember what phones do. They drop off the network all the time, they retry whatever they could not confirm, and two people can write at the same moment. A chat system has to feel instant while never losing or repeating a message. So first we pin down what instant and never have to mean here.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How big is the user base, and how much do people write?</p><p><b>Interviewer:</b> {{dau}} a day, about {{msgs_per_user}} each.</p></div>
+<div class="talk"><p><b>You:</b> How big are groups?</p><p><b>Interviewer:</b> Up to {{max_group}}. The average message goes to {{avg_recipients}}.</p></div>
+<div class="talk"><p><b>You:</b> Do we keep history on the server?</p><p><b>Interviewer:</b> Yes, so a new phone can load it.</p></div>
+<div class="talk"><p><b>You:</b> Several devices per person?</p><p><b>Interviewer:</b> Assume one at first, and say what changes with more.</p></div>
+<div class="talk"><p><b>You:</b> Do we show read receipts?</p><p><b>Interviewer:</b> A sent and a delivered state are enough. Treat read as an extension.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do three things:</p>
+<ul>
+<li>Send and receive messages in one-to-one chats and small groups.</li>
+<li>Hold messages for offline people, and show them in the same order for everyone.</li>
+<li>Show whether a contact is online.</li>
+</ul>
+<p>And it must keep these promises:</p>
+<ul>
+<li><b>Fast.</b> A message reaches an online recipient in well under a second.</li>
+<li><b>Never lost.</b> Once the sender sees a message as sent, it cannot disappear.</li>
+<li><b>One order.</b> Within a conversation, every device shows the same order.</li>
+<li><b>Cheap to reconnect.</b> Connections drop and return often, so coming back must cost little.</li>
+</ul>
+<p>We leave out voice and video calls, storing photos and files, the design of end-to-end encryption, and channels with thousands of members.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>These round numbers come from the conversation, plus a few of our own.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws the rates to scale, and it holds a surprise. The biggest number is not messages at all: it is presence heartbeats, at {{heartbeat_qps}}. A feature that feels like a small extra would cost more than the product itself if we built it carelessly. The other number to notice is {{online_connections}} held open. Filling each server only to {{gateway_util}} of its room leaves space to take a dead neighbour's connections, so that needs about {{gateways}}. Holding connections is a job of its own. Keeping every message for a year takes {{yearly_storage}}, and {{yearly_stored}} once each is kept in {{copies}}.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>Messages travel over one long-lived connection in both directions, so nothing has to poll. A plain request is only used to load history.</p>
+<pre><code>WebSocket /v1/connect
+  sends:    auth token, lastSeenSeq per conversation
+  receives: a stream of new messages, delivery states and presence</code></pre>
+<pre><code>send(conversationId, clientMsgId, body)
+  returns: an ack with the server's sequence number</code></pre>
+<p class="note"><code>clientMsgId</code> is made by the phone, and it is what makes a retry safe.</p>
+<pre><code>GET /v1/conversations/:id/messages?afterSeq=…&amp;limit=50
+  returns: messages in order</code></pre>
+<p class="note">Used to catch up, and to load history on a new phone.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the three tables. Look at <code>seq</code> in <code>messages</code>: order comes from that number and never from a clock, which is why <code>sent_at</code> is only for display. And look at how little it takes to know what someone has missed: a single number per person per chat.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. The piece that makes chat different is the connection gateway. It holds open connections and does nothing else, which lets it scale apart from the chat service that orders and routes messages. A dashed arrow means the sender does not wait, and a dashed box is run by someone else.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Sending a message</h3>
+<p>{{fig:send}} follows a message up to the moment the sender sees it as sent. The important order is at steps 4 to 7: the message is stored first, and only then acknowledged. That is the whole promise of never losing a message.</p>
+<figure data-figure="send"></figure>
+
+<h3>Delivering it</h3>
+<p>Delivery is a separate step, shown in {{fig:deliver}}. The sender's ack did not depend on any of this, so a recipient with no signal slows nobody down.</p>
+<figure data-figure="deliver"></figure>
+
+<h3>Reconnecting and catching up</h3>
+<p>Phones do this constantly, so it has to be cheap and it has to be right. {{fig:reconnect}} shows how little is needed. The phone says the last number it has, and the server sends what comes after. The gateway registers the phone before the catch-up read, and that order matters: a message stored before the read is in the batch, and one stored after it finds the new gateway in Who is where. At worst the phone gets a message twice, and it drops the number it already holds.</p>
+<figure data-figure="reconnect"></figure>
+</section>
+
+<section step="4">
+<p>Three problems deserve more time. Finding the right connection among {{online_connections}}. Keeping one order with no loss and no duplicates over a bad network. And showing who is online without paying for it dearly.</p>
+
+<h3>Getting a message to the right connection</h3>
+<p>{{online_connections}} are spread over about {{gateways}}, and the sender's gateway is rarely the recipient's. So how does a message find its way across? {{fig:routing}} shows the answer we will reach: a small note, Who is where, that maps each person to the gateway holding them.</p>
+<figure data-figure="routing"></figure>
+<p>{{fig:routing-options}} compares it with the alternatives.</p>
+<figure id="routing-options"><table class="compare">
+<thead><tr><th>Send to every gateway</th><th class="picked">Who is where<span>chosen</span></th><th>A channel per person</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No lookup needed</li></ul></td><td class="picked"><ul><li>Touches only the gateways it must</li><li>An entry is one small key with a short life</li></ul></td><td><ul><li>The broker finds the gateway for you</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every gateway handles every message</li><li>Cost grows with the fleet</li></ul></td><td class="picked"><ul><li>Can be briefly stale</li><li>One more system to keep up</li></ul></td><td><ul><li>Millions of channels come and go as phones reconnect</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to find a person's connection</figcaption></figure>
+<p><b>We choose the small note called Who is where.</b> Delivery work stays proportional to recipients, about {{delivery_qps}}. Each key is refreshed by heartbeats and expires by itself, and a stale entry costs little, as the next question shows.</p>
+<div class="talk"><p><b>Interviewer:</b> Who is where says the person is on a gateway that has just died. What does the sender see?</p><p><b>You:</b> Nothing unusual. {{fig:stale}} shows why. The message is already stored, so the failed delivery only delays it. When the person reconnects, they sync from their cursor and get it. A push notification goes out meanwhile. The sender's ack never depended on delivery.</p></div>
+<figure data-figure="stale"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A gateway crashes, and all its people reconnect together.</b> One gateway's people spread thinly over the rest, inside the room each keeps free. The real storm is a network blip that drops everyone at once. Even with phones spreading their return over {{reconnect_spread_seconds}} by jittered backoff, that is {{reconnect_qps}}, each with a Who-is-where write and a catch-up read, more than the peak send rate. So gateways also cap new connections per second, and a phone that is refused waits longer before trying again.</li>
+<li><b>Who is where loses entries.</b> Gateways re-register their people on the next heartbeat, and until then deliveries fall back to the store and to push.</li>
+</ul>
+<p>{{fig:storm}} shows the cap at work: a phone turned away waits longer and gets in on its next try, and the one that got in is caught up as usual.</p>
+<figure data-figure="storm"></figure>
+<p>{{fig:registry-lost}} shows a message sent while Who is where is empty. Nobody is found, so a push goes out and the message waits in the store. Within one heartbeat the gateway has noted Bob again, and the next message reaches him directly.</p>
+<figure data-figure="registry-lost"></figure>
+
+<h3>Order, loss and duplicates</h3>
+<p>Phones retry on weak networks, two people can write at the same moment, and every device must show one order. Sequence numbers solve the order. {{fig:ordering}} shows two messages that were written at the same instant: whichever reaches the conversation's owner first gets the lower number, and from then on that is simply the order.</p>
+<figure data-figure="ordering"></figure>
+<p>Who hands out the numbers? {{fig:order-options}} compares the choices.</p>
+<figure id="order-options"><table class="compare">
+<thead><tr><th>The sender's clock</th><th>One global counter</th><th class="picked">A number per conversation<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Needs no coordination</li></ul></td><td><ul><li>A single order for everything</li></ul></td><td class="picked"><ul><li>One writer per chat, so one order</li><li>Scales out by partition</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Clocks differ, and one bad clock reorders history</li></ul></td><td><ul><li>A bottleneck, and one point of failure for every chat</li></ul></td><td class="picked"><ul><li>Moving a chat to a new owner needs care</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide the order</figcaption></figure>
+<p><b>We choose a number per conversation.</b> Order only matters inside a conversation, so each one has an owner that hands out its numbers, and nothing is ordered across chats because nothing needs to be. Conversations are spread over chat servers by hashing their id, and a coordination service records which server owns each range. Delivery is at least once: the sender retries until it hears an ack, and repeats are caught by the client message id.</p>
+<div class="talk"><p><b>Interviewer:</b> The ack to the sender is lost. What stops a duplicate?</p><p><b>You:</b> {{fig:retry}} walks through it. The phone retries with the same client message id. The owner looks that id up in the conversation before it hands out a number, finds it, and returns the original number and writes nothing. Checking first matters: a repeat that took a fresh number would leave a hole in the chat that every phone would wait on. The store's unique key on the conversation and the client id catches a repeat the check misses. The recipient's app also skips any number it already holds.</p></div>
+<figure data-figure="retry"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The owner of a conversation fails.</b> A new owner reads the highest number stored for the chat and carries on from there. Anything not stored was never acknowledged, so the sender retries it.</li>
+<li><b>The old owner was only slow, and comes back.</b> Now two servers hand out numbers for one chat. Each append is an insert only if that number is free, so the slower one's write fails, and it learns it is no longer the owner and stops. A store that let the last write win would keep both messages under one number, so this condition is not optional.</li>
+<li><b>A message is stored, then the owner dies before delivering it.</b> An online recipient does not reconnect, so waiting for their next sync could take hours. The new owner compares the chat's highest number with each member's delivered number and delivers the gap. A phone that sees a number skip also asks for the missing ones.</li>
+</ul>
+<p>{{fig:owner-change}} puts these together. The new owner first delivers what was stored and never delivered, then carries on numbering, and when the old owner wakes, its save is refused because the number is taken.</p>
+<figure data-figure="owner-change"></figure>
+
+<h3>Showing who is online</h3>
+<p>Heartbeats alone come to {{heartbeat_qps}}, more than the messages themselves. Presence is a nice extra, so it should never cost more than the product. {{fig:presence}} shows the simple mechanism we will use: each heartbeat refreshes a key with a short life, and when the beats stop, the key expires by itself. Nobody has to detect a disconnect.</p>
+<figure data-figure="presence"></figure>
+<p>The harder question is how contacts find out. {{fig:presence-options}} compares the choices.</p>
+<figure id="presence-options"><table class="compare">
+<thead><tr><th>Tell every contact on each change</th><th>Contacts poll</th><th class="picked">Read only who is on screen<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Contacts see changes at once</li></ul></td><td><ul><li>Simple</li></ul></td><td class="picked"><ul><li>One key per person</li><li>Only visible people are looked up</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>One network flap reaches hundreds of people</li></ul></td><td><ul><li>Constant load for answers that rarely change</li></ul></td><td class="picked"><ul><li>Can be a few seconds stale</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share presence</figcaption></figure>
+<p><b>We choose reading only who is on screen.</b> An app asks only about the handful of people it is showing, and a few seconds of staleness is a fair price. Last seen is rounded to minutes, which also makes it cheaper.</p>
+<div class="talk"><p><b>Interviewer:</b> How do you show presence in a full group, or one day in a channel of many thousands?</p><p><b>You:</b> Do not show a live list. Show a count for small groups and nothing for big ones, and fetch statuses only for the members currently on screen.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The presence store is lost.</b> Everyone looks offline until heartbeats refill it within one interval. Messages are unaffected, because they never depend on presence.</li>
+</ul>
+<p>{{fig:presence-lost}} shows that interval from a contact's side.</p>
+<figure data-figure="presence-lost"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The gateway fleet, in a connection storm after a deploy or regional blip</td><td>Reconnects per second spike, and connections pile onto a few servers</td><td>Jittered backoff, connection caps, and rolling deploys that drain slowly</td></tr>
+<tr><td>A single very active conversation on one partition</td><td>Send latency rising for that partition alone</td><td>Move it to its own owner, and cap the group's rate</td></tr>
+<tr><td>Presence heartbeats, if the interval is ever cut</td><td>Presence store load tracks the interval directly</td><td>Keep the interval, and refresh on real activity</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents.</p>
+<ul>
+<li><b>Store before delivering.</b> A write on the hot path costs a little, and it means no acknowledged message is ever lost.</li>
+<li><b>One order per conversation.</b> Nothing is ordered across chats, because nobody can tell.</li>
+<li><b>Approximate presence.</b> A few seconds of staleness keeps a small feature cheap.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Send to delivery latency, at p50 and p99.</li>
+<li>Connections per gateway, and reconnects per second.</li>
+<li>The share of deliveries that fall back to push.</li>
+<li>Duplicate sends caught by the client id.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Several devices per person, with a cursor per device.</li>
+<li>Read receipts and typing indicators, sent as events that may be lost.</li>
+<li>Media in a separate blob store, with links in messages.</li>
+<li>End-to-end encryption, which changes what the server can search and sync.</li>
+</ul>
+</section>

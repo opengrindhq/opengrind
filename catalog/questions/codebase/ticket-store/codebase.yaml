@@ -1,0 +1,166 @@
+schema: 1
+formats: [assessment, on-your-own]
+signature:
+  kind: class
+  name: TicketStore
+  constructor: []
+  methods:
+    - name: add_event
+      params:
+        - {name: event, type: string}
+        - {name: when, type: string}
+        - {name: seats, type: int}
+        - {name: price, type: int}
+      returns: void
+      about: Adds an event at a time such as "2027-3-9 19:30", with seats numbered from 1, each at price cents.
+    - name: search
+      params:
+        - {name: start, type: string}
+        - {name: end, type: string}
+        - {name: page, type: int}
+        - {name: size, type: int}
+      returns: list<string>
+      about: The ids of the events from day start to day end, earliest first, on one page of size events.
+    - name: add_code
+      params:
+        - {name: code, type: string}
+        - {name: percent, type: int}
+      returns: void
+      about: Adds a discount code that takes a percent off an order.
+    - name: add_to_cart
+      params:
+        - {name: buyer, type: string}
+        - {name: event, type: string}
+        - {name: seat, type: int}
+      returns: bool
+      about: Puts one seat in the buyer's cart, or returns false.
+    - name: remove_from_cart
+      params:
+        - {name: buyer, type: string}
+        - {name: event, type: string}
+        - {name: seat, type: int}
+      returns: bool
+      about: Takes one seat out of the buyer's cart, or returns false if it wasn't there.
+    - name: checkout
+      params:
+        - {name: buyer, type: string}
+        - {name: code, type: string}
+      returns: int
+      about: Buys the whole cart with a discount code, or "" for none, and returns the cents paid, or -1.
+    - name: cancel
+      params:
+        - {name: order, type: int}
+      returns: int
+      about: Cancels an order by its number and returns the cents paid back, or -1.
+    - name: orders
+      params:
+        - {name: buyer, type: string}
+      returns: list<int>
+      about: The numbers of the buyer's orders that aren't cancelled, oldest first.
+    - name: seats_left
+      params:
+        - {name: event, type: string}
+      returns: int
+      about: How many of the event's seats are for sale.
+    - name: hold
+      params:
+        - {name: buyer, type: string}
+        - {name: event, type: string}
+        - {name: seats, type: "list<int>"}
+      returns: bool
+      phase: build
+      about: Holds all of the seats for the buyer for ten minutes, or none of them and returns false.
+    - name: advance
+      params:
+        - {name: seconds, type: int}
+      returns: void
+      phase: build
+      about: Moves the shop's clock on by some seconds.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+names:
+  folder: tickets
+  files:
+    carts: Cart.java
+    dates: Dates.java
+    events: Events.java
+    orders: Orders.java
+    paging: Paging.java
+    pricing: DiscountCodes.java
+    store: TicketStore.java
+
+phases:
+  - id: fix
+    title: Fix the open issues
+    brief: >-
+      The shop's support team has four open issues. "A search from 1 to 31 March leaves out the events on
+      31 March." "Search results are out of order: an event on 10 March comes before one on 9 March." "Page 2
+      repeats the last event of page 1." "A 10% discount code took 19% off." Four tests fail at the start, one
+      for each. Fix them without breaking anything that works today.
+    minutes: {assessment: 20}
+  - id: build
+    title: Seat holds
+    brief: >-
+      Buyers lose seats while they decide, so the shop wants holds. hold(buyer, event, seats) holds every listed
+      seat for that buyer for ten minutes, or holds none and returns false. It returns false for an event we
+      don't have, an empty list, a seat number listed more than once, a seat the event doesn't have, a seat
+      that is sold, a seat that anyone holds already (the same buyer included), or when the buyer would then
+      hold more than 6 seats of that event. While a seat is held, nobody but its holder can put it in a cart,
+      and a checkout by anyone else that includes it buys nothing and returns -1, even if the seat went into the
+      cart before the hold. The holder buys a held seat as usual, and buying it ends its hold; the hold's other
+      seats stay held. The shop's clock starts at 0 and moves only when advance(seconds) is called. A hold made
+      at second t ends at second t + 600: from that second on, its seats are free. {{id:seats_left}} counts only seats
+      that are neither sold nor held.
+    minutes: {assessment: 35}
+  - id: scale
+    title: A busy sale day
+    brief: >-
+      On a busy sale day the shop has hundreds of events, venues with tens of thousands of seats and thousands of
+      buyers holding, buying and asking how many seats are left. The tests now replay days like that. Make every
+      one finish within its time limit, without changing any answer.
+
+bugs:
+  - id: B1
+    reported: A search from 1 to 31 March leaves out the events on 31 March.
+    what: The search stops at the start of its last day, so an event later that day is left out.
+    tests: [fix-search-to-the-last-day, fix-search-one-day, fix-search-to-new-years-eve, fix-search-last-minute-of-the-day]
+    neverReveal: [midnight, end of the day, next day, whole last day, "< end"]
+  - id: B2
+    reported: "Search results are out of order: an event on 10 March comes before one on 9 March."
+    what: The results are sorted by the time as it was typed, as text, instead of by the minute it names.
+    tests: [fix-results-earliest-first, fix-order-across-months, fix-order-in-one-day, fix-order-with-leading-zeros, fix-same-minute-written-two-ways]
+    neverReveal: [as text, alphabetical, string order, event.when, the typed time]
+  - id: B3
+    reported: Page 2 repeats the last event of page 1.
+    what: A page's last position is one past where it should be, and the page then takes it too, so each page has one result too many.
+    tests: [fix-pages-in-a-row, fix-pages-of-one, fix-three-pages-of-three, fix-pages-of-four]
+    neverReveal: [one too many, off by one, size - 1, last + 1, one extra]
+  - id: B4
+    reported: A 10% discount code took 19% off.
+    what: The cart's total takes the code off every seat, and checkout then takes it off that total a second time.
+    tests: [fix-ten-percent-off, fix-discount-on-the-total, fix-quarter-off-two-seats, fix-code-on-two-events, fix-code-changed-later]
+    neverReveal: [twice, second time, per seat, subtotal, double]
+
+wrong:
+  - id: discount-on-each-seat
+    idea: Takes the code off only once, but still seat by seat, so the rounding is wrong for most prices.
+    caughtBy: [fix-discount-on-the-total, fix-code-on-two-events]
+  - id: search-adds-a-day
+    idea: Fixes the search by keeping every event up to one day after the last day's start, that minute included.
+    caughtBy: [search-leaves-out-the-day-after]
+  - id: hold-ends-a-second-late
+    idea: Ends a hold only once the clock has gone past its last second, not at it.
+    caughtBy: [hold-ends-at-the-ten-minute-mark, buy-the-moment-a-hold-ends]
+  - id: holds-block-only-holds
+    idea: Checks holds when someone else tries to hold the seat, but not when they put it in a cart or check out.
+    caughtBy: [two-buyers-after-one-seat, held-after-it-was-in-a-cart]
+  - id: stale-entry-frees-a-seat
+    idea: Ends holds from a heap, but frees a seat whenever any entry for it runs out, even an entry left from an earlier hold.
+    caughtBy: [an-old-hold-ends-after-a-new-one]
+  - id: holds-in-a-list
+    idea: Keeps every hold in one list and looks through all of it on each call.
+    caughtBy: [scale-many-buyers]
+  - id: counts-every-seat
+    idea: Keeps holds by seat, but counts the seats left by looking at every seat of the event.
+    caughtBy: [scale-big-venues]

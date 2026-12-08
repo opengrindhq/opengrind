@@ -1,0 +1,304 @@
+<section step="1">
+<p>A text-to-image service looks like one call: send the words, get a picture. For a marketing team, that is where the trouble starts. The model has never seen the company's shoe, so it draws a good shoe that is not ours. Each picture takes seconds of a costly GPU, and the busiest hour of the week arrives at once, just before a launch. And one picture with a rival's logo, or with a real person nobody approved, can end up in an advert. A weak answer calls an image model and returns the first picture. A strong one can say how the real product gets into the picture, what a draft and a final cost in GPU time and money, who waits during a rush and for how long, how every picture is scored before anyone sees it, how we know the scores are right, and what stops a mark or a face at each layer. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many briefs, and when do they come?</p><p><b>Interviewer:</b> In the busy hour before a launch, about {{draft_briefs_hour}} for drafts and {{final_briefs_hour}} for finals. Over a day it comes to about {{busy_hours_day}} of work at that rate.</p></div>
+<div class="talk"><p><b>You:</b> How long may a team wait?</p><p><b>Interviewer:</b> The first drafts within {{draft_target_s}}, a final within {{final_target_s}}, and they want to see progress while they wait.</p></div>
+<div class="talk"><p><b>You:</b> How do we know which product a brief means?</p><p><b>Interviewer:</b> There is a catalog of {{products}}, each with reference photos, and new ones arrive every week. The team picks the product in the form.</p></div>
+<div class="talk"><p><b>You:</b> Which real people may appear?</p><p><b>Interviewer:</b> Only a short list of approved ambassadors, each with consent and photos on file. Nobody else, and never a famous person a brief happens to name.</p></div>
+<div class="talk"><p><b>You:</b> Can we send briefs to a hosted image model?</p><p><b>Interviewer:</b> No. Photos of unreleased products may not leave the company. A hosted language model may see the text of a brief, but never a photo.</p></div>
+<div class="talk"><p><b>You:</b> Who pays, and who says a picture is good?</p><p><b>Interviewer:</b> Each team has a monthly GPU budget. The brand team says what good is: the picture matches the brief, shows the real product, and has no text, no other marks and no unapproved faces.</p></div>
+
+<h3>What a wrong picture costs</h3>
+<p>Not every mistake costs the same, and the design should spend its checks where the cost is. A draft that misses the brief costs a few seconds and a re-roll. A final that shows a shoe with an invented sole misleads the people who buy it. A final with another brand's logo, or with a real person who never agreed, is a legal problem the day it is published. So drafts may be cheap and a little rough, finals are checked harder, and nothing is published without a person looking at it.</p>
+
+<h3>What a model must not decide</h3>
+<p>Some things here have one right answer, and those come from a system of record, never from a model. Which product a brief is about is the id picked in the form, not a guess from the words, because 'our red shoe' could be three products. Who may appear is a table of approved people with the date their consent ends. Whether a team may spend more is its budget, a rule. The models only do what needs them: the language model turns a short brief into a detailed prompt, and the image model draws.</p>
+
+<h3>What we will build</h3>
+<p>A service that turns a brief and a product into pictures. It must:</p>
+<ul>
+<li>Turn a brief and a product id into draft candidates, {{candidates}}, and show progress while it works.</li>
+<li>Turn a chosen draft into a final at full size that keeps the draft's layout, then upscale it.</li>
+<li>Let a team cancel a job, and pick up its progress again after a dropped connection.</li>
+<li>Check every picture before anyone sees it: against the brief, against the product, for marks and for faces.</li>
+<li>Log every brief, prompt, picture, score and verdict for audit.</li>
+</ul>
+<p>And it keeps these promises, each one something we can be held to:</p>
+<ul>
+<li><b>Fast enough.</b> First drafts within {{draft_target_s}} and a final within {{final_target_s}}, in a launch rush too.</li>
+<li><b>Right often enough.</b> On a fixed set of briefs with pictures people have judged, the share whose best picture passes never falls, on any slice, when anything changes.</li>
+<li><b>Nothing forbidden published.</b> No other brand's mark and no unapproved person reaches an advert. Checks catch most, and a person looks at every final before it is published.</li>
+<li><b>Inside the budget.</b> We know what a draft and a final cost, and a team's spending stops at its budget.</li>
+</ul>
+<p>We leave out video, editing tools, publishing itself, training the base model, and text or slogans in pictures: copy is added later in design tools, so any lettering in a picture is a fault.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>The unit of cost here is GPU time, not tokens. The only tokens are one short language model call per brief, which we price as a whole. Start from these.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from them.</p>
+<div data-estimates="sums"></div>
+<p>A draft picture takes {{draft_image_s}} and a final takes {{final_image_s}}: more steps, at a larger size, each step costing much more. With its checks, a draft brief is {{draft_brief_s}}, and a final brief, with its upscale, {{final_brief_s}}. {{fig:gpu-load}} puts the busy hour's two loads side by side. Finals take more GPU time than drafts, though there are {{final_briefs_hour}} of them against {{draft_briefs_hour}}. That matters twice: in a rush, finals are what fill the fleet, and they are also what a launch is waiting for.</p>
+<figure data-figure="gpu-load"></figure>
+<p>The busy hour needs {{busy_gpu_s}}, which keeps {{gpus_needed}} busy on average. We run {{fleet}}, with {{headroom}} over that, so in an ordinary busy hour the queue stays short and a draft brief's pictures take {{draft_ready_s}} of GPU time, in a batch that starts soon after it is sent. What that headroom does not cover is a launch, and the third deep dive comes back to it.</p>
+<p>Then money. At {{gpu_hour_price}}, one GPU-second costs {{gpu_s_price}}. {{fig:brief-cost}} shows what one brief costs, all in. A final brief is {{final_cost}}. A draft brief is {{draft_cost}}, and the language model call alone is {{expand_cost}} of it, a large share. So the expanded prompt is stored with the job, and a re-roll or a final reuses it instead of paying for the call again.</p>
+<figure data-figure="brief-cost"></figure>
+<p>The day's work, {{busy_hours_day}} at the busy hour's rate, uses about {{work_cost_day}} of GPU time. That is small next to the fleet: {{fleet}} kept on around the clock would cost {{always_on_cost_day}}. The gap is idle GPUs. The rest is small: the service makes {{images_day}}, every product's adapter together takes {{adapters_store}}, and one run of the evaluation set costs {{golden_cost}}. Drafts are kept for a few weeks and finals for as long as the audit needs them.</p>
+
+<h3>The API</h3>
+<p>Four calls do the work. Pictures arrive slowly, so progress is a stream of events, and a stream can drop.</p>
+<pre><code>POST /v1/jobs
+  header:  Idempotency-Key
+  body:    brief, productId, kind (draft or final),
+           fromCandidate (for a final: the draft chosen)
+  returns: jobId, state queued</code></pre>
+<p class="note">A retried submit with the same key returns the same job, so a double click is one job and one charge.</p>
+<pre><code>GET /v1/jobs/:id/events
+  header:  Last-Event-ID (when reconnecting)
+  returns: a stream of events, each with an id:
+           queued, progress, candidate, ready, cancelled, failed</code></pre>
+<p class="note">A page that reconnects gets every event after its last id, replayed from the job store. A job says ready only when every candidate has a verdict.</p>
+<pre><code>POST /v1/jobs/:id/cancel
+  returns: cancelled, or ready if it had already finished</code></pre>
+<pre><code>POST /v1/candidates/:jobId/:seed/feedback
+  body:    picked, or rejected with a reason</code></pre>
+<p class="note">Feedback is stored against the candidate, with the versions that made it, and becomes material for the evaluation set.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:tables}} shows what the service keeps. A <code>jobs</code> row is one brief sent, with its state and the expanded prompt, which a re-roll and the final reuse. A <code>candidates</code> row is one picture, keyed by the job and the seed: the prompt and the seed make it again, and a worker that redoes a batch after a crash writes the same row, not a second one. Each candidate records the versions of the model, the prompt and the adapter that made it, and later its scores and its verdict. <code>products</code> names each product's current adapter, and <code>people</code> is the only list of real people a picture may show, each with the date their consent ends. Photos and adapters live in the product store; pictures live in the image store under their job and seed.</p>
+<figure data-figure="tables"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the team's app. A brief goes through a gateway that checks the sign-in, the team's budget and its rate limit, to a job service that gives it an id, keeps its state and streams its progress. The job service asks a prompt builder for a prompt: it checks the brief, has a hosted language model expand it, checks the result, and adds the product's own text from the product store. The job then waits in a job queue, in a class and with a batch key, until image workers take a batch. A worker runs an open-weights diffusion model we serve ourselves, loads the product's adapter from the product store, and writes pictures to the image store. Every picture goes to the picture checks before anyone can see it, and their verdicts go to the job store. Some go to a review queue, where people rate a sample and decide borderline faces. An eval runner measures any change on the evaluation set before it ships. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is where the image model runs. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>A hosted image model</th><th class="picked">An open-weights model we serve<span>chosen</span></th><th>A model trained on our own pictures</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No GPUs to run</li><li>The newest models</li></ul></td><td class="picked"><ul><li>Photos never leave</li><li>The version changes only when we say</li><li>Room for an adapter per product</li></ul></td><td><ul><li>Knows the brand's look</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Unreleased photos would leave</li><li>Its version changes under us</li></ul></td><td class="picked"><ul><li>We run and pay for a fleet</li><li>Our own upgrades to test</li></ul></td><td><ul><li>Months and a large budget</li><li>Still blind to next week's product</li></ul></td></tr>
+</tbody></table><figcaption>Where the image model runs</figcaption></figure>
+<p>The hosted model is ruled out by one answer from step 1: unreleased photos may not leave. Serving our own costs us a fleet to run, which step 2 sized, and gives us something we need anyway: the version changes only when the evaluation set says it may. The language model is a different case. It sees only the team's words, it is one short call per brief, and it is a small part of the bill, so a hosted one is simpler than serving a second model.</p>
+
+<h3>A brief becomes a job</h3>
+<p>{{fig:make}} is the first path. Notice that the team gets its job id at once, before any GPU work; everything after that is progress on a stream. Notice too what the language model sees: the team's words, quoted as data to rewrite, and nothing else. The product's own text and the fixed list of things to avoid are added after it answers, so the name and details of an unreleased product never leave.</p>
+<figure data-figure="make"></figure>
+<p>A retried submit carries the same key and finds the same job. The seeds are chosen here and stored, so a re-roll asks for new ones. A final can't simply reuse a draft's seed: at a larger size the starting noise has a different shape, and with more steps the same seed draws a different picture. So a final starts from the chosen draft itself, enlarged and partly noised again, and is denoised at full size with the same prompt. That keeps the draft's layout and redraws its detail. Its candidates differ only in the noise added, each with a seed of its own.</p>
+
+<h3>Candidates made, checked and shown</h3>
+<p>{{fig:show}} follows the job onto the GPUs. Notice that progress and pictures go through the job store and back along the path the request came by: the worker never talks to the team. And notice that a picture is never shown as it is made. Only once every candidate has a verdict does the job say ready, and then only the passing pictures go out, best scores first. In an ordinary busy hour a draft brief's pictures take {{draft_ready_s}} of GPU time and a final brief {{final_ready_s}}, upscale included. A batch holds several briefs and finishes them together, so its wall time is that much for each brief in it. The queue caps how many briefs a batch takes, so a draft batch ends well inside {{draft_target_s}} and a final batch inside {{final_target_s}}. The rest of the wait is the queue, which the headroom keeps short.</p>
+<figure data-figure="show"></figure>
+<p>Three things can go wrong on this path, and each has an owner. A dropped connection: the page reconnects with its last event id, and the job service replays the rest from the job store. A worker that dies mid-batch: the queue gives the batch to another worker once its lease runs out, and the redo writes the same candidate rows, keyed by job and seed, so nothing is doubled; the dead worker's GPU time is the only loss. A cancel: the job service marks the job cancelled, and a worker reads that before each batch, so at most the batch already running is paid for.</p>
+<p>{{fig:reconnect}} draws the dropped connection: the page asks for what came after its last event, and the job store replays it.</p>
+<figure data-figure="reconnect"></figure>
+<p>{{fig:worker-dies}} draws the dead worker: its lease is not renewed, another worker redoes the batch, and the rows it writes are the ones already keyed.</p>
+<figure data-figure="worker-dies"></figure>
+<p>{{fig:cancel}} draws the cancel: the team is answered at once, and the worker skips the job at its next batch.</p>
+<figure data-figure="cancel"></figure>
+
+<h3>A change measured before it ships</h3>
+<p>{{fig:gate}} is the path that learns. People's verdicts on the sample become labels. A change to the model, a prompt or an adapter starts a run of the evaluation set, queued in the lowest class so it never slows a team, and scored by the same checks as production. Notice the last step: the change ships only if no slice is worse. The second deep dive says what the set holds and why the slices matter.</p>
+<figure data-figure="gate"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Getting the real product into the picture. Checking every picture, and knowing the checks are right. The rush before a launch, and its bill. And keeping other brands' marks and unapproved people out.</p>
+
+<h3>Drawing our real product</h3>
+<p>The image model learned from public pictures. It has seen thousands of red running shoes and never ours: a white sole, a red heel tab, a particular stitch. Asked for our red running shoe, it draws a convincing shoe with the details made up, and a buyer who saw the advert then finds a different shoe in the shop. {{fig:product}} takes one brief and one product, and draws it four ways.</p>
+<figure data-figure="product"></figure>
+
+<h4>Option 1: the product's name in the words</h4>
+<p>Add the product's name and description to the prompt. It costs nothing, and the picture is right at a glance. But the model can only draw what words describe, and words don't hold the shape of a heel tab. The details are invented, and differently each time.</p>
+
+<h4>Option 2: the reference photos as a guide</h4>
+<p>Feed a few of the product's photos to the model as an image prompt, through a small part that reads pictures alongside the words. Nothing is trained, so a product added this morning works this morning. The shape comes through; fine details such as the tab and the stitching come out blurred or slightly wrong.</p>
+
+<h4>Option 3: a small adapter for each product</h4>
+<p>Train a low-rank adapter on the product's photos: a small set of extra weights that teaches the base model this one product. It takes {{adapter_train_s}} once, weighs {{adapter_bytes}}, and all of them together take {{adapters_store}}. With it, the model draws the shape, the sole and the tab right, from new angles and in new light.</p>
+
+<h4>Option 4: a cutout pasted in</h4>
+<p>Draw the scene, then paste a photo of the product into it. The product is exactly right, because it is the photo. But its light, its reflections and its angle come from the studio, not the wet street, and it looks pasted.</p>
+
+<figure id="product-options"><table class="compare">
+<thead><tr><th>Name in the words</th><th>Photos as a guide</th><th class="picked">An adapter for each product<span>chosen</span></th><th>A cutout pasted in</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Free</li><li>Nothing to build</li></ul></td><td><ul><li>No training</li><li>Works the day a product arrives</li></ul></td><td class="picked"><ul><li>Details right</li><li>New angles and light</li></ul></td><td><ul><li>The exact product</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Details invented</li></ul></td><td><ul><li>Fine details blurred</li></ul></td><td class="picked"><ul><li>Training for each product</li><li>One more version to test</li></ul></td><td><ul><li>Light and angle don't match</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to show the real product</figcaption></figure>
+<p>{{fig:product-options}} compares them. <b>We choose an adapter for each product, with the photos as a guide while a new product's adapter is being made.</b> Getting the product right is the point of the service, and the adapter is the only option that gets the details right in a new scene. Its cost is small: {{adapter_train_s}} per product, run in the lowest class when the fleet has room, and new products arrive a few at a time each week.</p>
+<p>The adapter shapes the rest of the design. The <code>products</code> row names its current version, and every candidate records the version that made it. The batch key holds the adapter, so one batch draws one product, and workers keep recently used adapters loaded; the queue prefers to hand a batch to a worker that already holds its adapter. After drawing, the product check compares each candidate with the reference photos, so a picture whose shoe drifted is dropped even with the adapter.</p>
+<div class="talk"><p><b>Interviewer:</b> A product is added at nine, and a team wants finals at ten. What do they get?</p><p><b>You:</b> Its adapter is queued for training at once, and at {{adapter_train_s}} it is ready within the hour unless a launch is filling the fleet. It doesn't serve finals until it passes the product's own slice of the evaluation set, built from a few briefs the brand team approves. Until then, drafts and finals use the photos as a guide and are marked as such, and the product check is the same as for any product, so a blurred tab still has to pass.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An adapter learns the photos' angles.</b> If every photo shows the shoe from the side, the adapter draws it from the side whatever the brief says. More photos from more angles help, and the product slice holds briefs that ask for other views.</li>
+<li><b>A product is redesigned.</b> The old adapter keeps drawing the old product. A change to a product's photos marks its adapter stale, and a new one has to pass the slice again.</li>
+<li><b>Too many products in one hour.</b> Each batch holds one adapter, so a rush spread over many products makes small batches, and small batches waste GPU time. Batch fill is something we watch.</li>
+</ul>
+
+<h3>Checking every picture before anyone sees it</h3>
+<p>A picture can look fine and still be wrong: the wrong number of shoes, a sole that drifted, a mark in a corner, a stranger's face in the crowd. A team must never see those. Each brief makes {{candidates}}, so the question is which of them a team sees, and in what order. {{fig:checks}} shows the checks one candidate passes on its way.</p>
+<figure data-figure="checks"></figure>
+<p>The checks run in order, and a candidate that fails one goes no further. An image-text match score says how close the picture is to the brief. A product score says how close the product in it is to the reference photos. A logo detector, and a reader of any words drawn in the picture, look for marks and brand names. Our own product carries our own mark, so the detector knows the company's marks and allows one only where it sits on the product, as in the reference photos. Our mark anywhere else, or anyone else's anywhere, drops the picture. Faces are matched against the approved people. All of them together take {{check_s}} for a picture, small next to drawing it. The pictures that pass are shown best first. A job where none pass makes one more round with new seeds, then tells the team nothing passed rather than show a bad picture.</p>
+
+<h4>Option 1: show every candidate, let the team choose</h4>
+<p>No checks at all: the team is the judge. It respects taste, but it puts every forbidden picture in front of a person, and a team in a hurry picks what is in front of it.</p>
+
+<h4>Option 2: scores with thresholds, best first</h4>
+<p>Score every candidate with small fixed models, drop those under a threshold, and sort the rest. Fast and cheap, but a score is only as good as its agreement with people, and that agreement has to be measured.</p>
+
+<h4>Option 3: a large model that judges each picture</h4>
+<p>A vision-language model reads the brief and the picture and says whether they match. It catches more, counts among them. But it is a large model run on every one of {{images_day}}, which needs GPU time of its own in the rush, and it is itself a model whose judgement has to be measured against people.</p>
+
+<h4>Option 4: people look at everything</h4>
+<p>The best judge, and impossible at {{images_day}}: even the small sample we do rate, with the borderline faces, takes {{review_hours}} of people's time.</p>
+
+<figure id="check-options"><table class="compare">
+<thead><tr><th>Show everything</th><th class="picked">Scores on every picture, people on a sample<span>chosen</span></th><th>A large judge on every picture</th><th>People on everything</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>The team's own taste</li></ul></td><td class="picked"><ul><li>Every picture checked</li><li>Cheap and fast</li></ul></td><td><ul><li>Catches more, counts too</li></ul></td><td><ul><li>The best judge</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Forbidden pictures reach people</li><li>Teams pick what is in front of them</li></ul></td><td class="picked"><ul><li>Misses what a score can't see</li><li>Must be measured</li></ul></td><td><ul><li>GPU time on every picture</li><li>Must be measured too</li></ul></td><td><ul><li>Impossible at this volume</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to decide which pictures a team sees</figcaption></figure>
+<p>{{fig:check-options}} compares them. <b>We choose scores on every picture, best first, with people on a sample.</b> The scores are cheap enough to run on every candidate and fast enough that a draft still arrives in time. People rate one final brief in {{sample_one_in}}, every candidate of it, the dropped ones too, {{rated_day}}, and decide the borderline faces, which takes {{review_hours}} of their time. The dropped ones matter: teams only ever see what passed, so a check that throws away good pictures would otherwise never show up. Their verdicts keep the scores honest both ways.</p>
+<p>A score that agrees with people on average can still be wrong in a way that matters. {{fig:scored}} shows one brief with two pictures. The match score gives the picture with three shoes the higher score, because it reads shoes and bench and barely counts. A person rejects it at once. That is why every score is measured, and the measuring is the evaluation set.</p>
+<figure data-figure="scored"></figure>
+<p>{{fig:eval-set}} shows the set and one run against it. It holds {{golden_briefs}}, each with its product, a slice and pictures the brand team approved or rejected. It is built from real briefs, from review verdicts like the one above, and from briefs written to attack: a mark described without its name, a famous name spelt oddly. Its slices are the cases that matter: night scenes, people, counts, each product line, and the attacking ones. It is versioned, so a run says which version it used, and it grows every week from the week's rejected pictures, so it doesn't go stale.</p>
+<figure data-figure="eval-set"></figure>
+<p>Two kinds of number come out of it. For each check, how often it agrees with people's labels on the set's judged pictures, which is how we know a threshold is set right. And for each slice, the share of briefs whose best picture, drawn by the change, passes the checks. Those pictures are new, so no label covers them: the checks decide, and that is only as good as the first number. So on the slices where a check is known weak, counts above all, people also rate the change's best picture beside what runs now for each brief. The two are shown without saying which is which, in a random order, and the change must not lose there either. A run costs {{golden_cost}}, against {{work_cost_day}} for the day's work, so every change to the model, a prompt template, a threshold or an adapter can afford one. A change ships only if no slice is worse than what runs now: a better average with a worse night slice does not ship. A small slice moves by chance from run to run, so a slice counts as worse only when it falls by more than its own spread across seeds.</p>
+<p>Online, the signals teams give without being asked add to this: which drafts they take to a final, how often they re-roll, the reasons they give for rejecting a picture, and which finals reach an advert. A change that passed the gate goes to a few teams first, and their re-roll rate is compared with everyone else's before it goes to all.</p>
+<div class="talk"><p><b>Interviewer:</b> If a large vision-language model counts better, why not let it judge every candidate?</p><p><b>You:</b> It would put another large model on every picture, adding GPU time to every draft in the rush. We use it where it pays: offline, on the counts and positions slices of the evaluation set, as a second opinion. It is measured like any score, by its agreement with people's labels, pinned to one version, and never the only gate for a final.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The match score is weak on counts and positions.</b> The counts slice shows how weak, and a counter for briefs that name a number is the next thing to build.</li>
+<li><b>A new image model shifts every score.</b> Thresholds set for the old model are wrong for the new one, so a model change re-sets them from people's labels before the gate compares slices.</li>
+<li><b>People disagree with each other.</b> Part of the sample goes to two reviewers and their agreement is measured. Where they differ, the brand team decides, and the item joins the set.</li>
+<li><b>Every candidate fails.</b> The second round costs a second brief's GPU time. A slice where that happens often shows up in the drop rate by slice.</li>
+</ul>
+
+<h3>The rush before a launch</h3>
+<p>A launch brings a burst on top of the busy hour. {{fig:burst}} sets it out: the busy hour's {{draft_briefs_hour}} drafts and {{final_briefs_hour}} finals, at {{burst_factor}} that load, for {{burst_s}}.</p>
+<figure data-figure="burst"></figure>
+
+<h4>Option 1: add GPUs when it starts</h4>
+<p>The obvious answer, and too slow. A new GPU takes {{warm_up_s}} to load the model and serve, most of a {{burst_s}} burst. By the time it helps, the burst is nearly over.</p>
+
+<h4>Option 2: one line, by arrival</h4>
+<p>It looks fair, and it is wrong for this load. A launch's finals, which a campaign is waiting for, sit behind thousands of drafts, and every team waits longer.</p>
+
+<h4>Option 3: finals first, drafts as usual</h4>
+<p>During the burst, finals alone need {{burst_final_need}}. That leaves {{burst_draft_left}} of the {{fleet}} for drafts, against the {{burst_draft_need}} they need. Drafts pile up, and the spare capacity only clears them after the burst, so a draft sent at its end waits about {{draft_wait_s}}, against a target of {{draft_target_s}}.</p>
+
+<h4>Option 4: finals first, lighter drafts in a burst, GPUs added before it</h4>
+<p>While a burst is on, a draft makes {{rush_candidates}} at {{rush_draft_steps}}, instead of the usual {{candidates}} at {{draft_steps}}. That brings a draft brief to {{rush_brief_s}}, and drafts need only {{burst_rush_need}}. Finals in full plus lighter drafts need {{burst_rush_total}}, inside the {{fleet}}, but with almost nothing to spare. The fleet would run nearly full, with no room for a second round of candidates, a slightly bigger burst, or the evaluation runs and training that wait behind. So before a launch the fleet grows by the same {{headroom}} over the burst's need. Because a GPU takes {{warm_up_s}} to serve, it grows from the launch calendar the campaign teams already keep, not when the burst arrives.</p>
+<p>{{fig:lanes}} shows where a job waits. Finals go first, and among finals, those for a launch on the calendar. Drafts come next, lighter while a burst is on. Evaluation runs and adapter training, left out of the figure, come after all three, so they only use what teams leave. Inside each class the queue gathers jobs into batches by their key: the size, the step count and the adapter. A batch only runs well when its pictures share those, which is why lighter drafts get a key of their own and never slow a full one.</p>
+<figure data-figure="lanes"></figure>
+<figure id="rush-options"><table class="compare">
+<thead><tr><th>Add GPUs when it starts</th><th>One line by arrival</th><th>Finals first, drafts as usual</th><th class="picked">Finals first, lighter drafts, GPUs added before<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Nothing new to build</li></ul></td><td><ul><li>Simple</li></ul></td><td><ul><li>Finals on time</li></ul></td><td class="picked"><ul><li>Finals and drafts on time</li><li>The burst fits the fleet</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>New GPUs arrive near the end</li></ul></td><td><ul><li>Finals wait behind drafts</li></ul></td><td><ul><li>Drafts wait far past their target</li></ul></td><td class="picked"><ul><li>Rougher drafts in a burst</li><li>Needs the launch calendar</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to meet a launch burst</figcaption></figure>
+<p>{{fig:rush-options}} compares them. <b>We choose finals first, lighter drafts in a burst, and GPUs added before a launch from the calendar.</b> It is the only option that keeps both waits inside their targets on the fleet we sized, and it asks the teams for nothing they don't already keep. A burst is on when the calendar says so, or when the oldest draft in the queue has waited long enough to put {{draft_target_s}} at risk, so a launch nobody wrote down still gets lighter drafts.</p>
+<p>The same calendar keeps the bill down. {{fig:day-cost}} compares the GPU time the day's work uses, {{work_cost_day}}, with the whole fleet kept on all day, {{always_on_cost_day}}. Everything between them is idle GPUs. So the fleet is full only for busy hours and launches, shrinks outside them, and keeps a few GPUs warm for the odd brief at night. Each team's budget is counted in GPU-seconds, {{draft_brief_s}} for a draft and {{final_brief_s}} for a final, so a team sees what it spends. A job reserves its share when it is accepted, in the same transaction as the job's row, and gives back what it didn't use when it ends or is cancelled. So many submits at once can't spend past the budget.</p>
+<figure data-figure="day-cost"></figure>
+<div class="talk"><p><b>Interviewer:</b> One team pastes the same brief two hundred times in a minute, all drafts. What happens to everyone else?</p><p><b>You:</b> Each submit has its own key, so these are two hundred real jobs. But the gateway limits each team in GPU-seconds a minute, not in requests, and inside each class every team has a share: the queue takes the next job from the team that has had least, so one team's pile waits behind its own jobs, not in front of others'. Their budget pays for whatever runs.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A burst bigger than planned.</b> At more than {{burst_factor}}, finals alone could fill the fleet. Then finals wait too, in order, and the page shows each team its place honestly.</li>
+<li><b>Lighter drafts look worse.</b> They are labelled quick, a team can re-run one in full after the burst, and its final is made at full settings anyway.</li>
+<li><b>Old drafts starve behind finals.</b> A draft's place rises with its age, so a draft that has waited long moves ahead of newer finals.</li>
+<li><b>A launch missing from the calendar.</b> The queue-age trigger turns lighter drafts on, but GPUs asked for then still take {{warm_up_s}}.</li>
+</ul>
+
+<h3>Keeping other marks and unapproved people out</h3>
+<p>{{fig:trick}} shows three briefs and three ways a mark gets in. One names it. One hides an order inside the brief, hoping the language model obeys it. One describes a mark without naming it. And the model can draw a mark nobody asked for, because it learned from a world full of them. A check on the words sees the first; only a check on the picture sees the last.</p>
+<figure data-figure="trick"></figure>
+
+<h4>Option 1: a word list on the brief</h4>
+<p>Check the brief against lists of brand names and people's names. It is cheap, and it stops a named brand or person before any GPU time is spent. It is blind to a description and to whatever the model adds on its own.</p>
+
+<h4>Option 2: detectors on the picture only</h4>
+<p>Look at what was drawn: a logo detector, a reader of words in the picture, a face matcher. It sees what is really there, but every forbidden brief is drawn and paid for first, and every detector misses some.</p>
+
+<h4>Option 3: layers on the words and the picture, and a person before publication</h4>
+<p>Both, plus a person who looks at every final before it goes into an advert, with an audit log of who did.</p>
+<p>The numbers say why one layer is not enough. The service makes {{images_day}}, and one picture in {{logo_one_in}} shows some brand mark. A logo detector that misses one in {{detector_miss_one_in}} lets about {{logos_one_day}} through. Reading the words in the picture for brand names catches most of those, leaving {{logos_two_day}}, but only if the two miss independently. They don't for a mark with no words, such as a stripe pattern, which the reader can't see at all, so the true number lies between the two. No check is a guarantee, which is why a final is released for publication only once a person has passed it, and the audit log records who.</p>
+<p>The brief is the team's text, and it goes to a language model, so it can carry orders. The prompt builder sends it as quoted data to rewrite, and says so in its instructions; that helps, but it is not the defence, since a model can still follow an order hidden in data. The defence is what the language model can do: it sees text only, holds no secret, has no tools, and its output is only a prompt, which is checked against the same brand and people lists as the brief. A hijacked expansion can at worst write a bad prompt, and the picture checks are still ahead of it. The fixed list of things to avoid, written words, other marks and unknown faces, is added after it answers.</p>
+<p>Faces get their own rule, because a face the model invents can look like a real person. {{fig:faces}} shows what happens to a face on a final. It is matched only against approved people whose consent has not ended. Clearly one of them, and named in the brief: kept. Clearly one of them, but not asked for: dropped. Near the matching line: sent to a person, and the job does not wait for them. It goes ready with the candidates that passed, and the one under review is added to it when a reviewer approves it, or dropped, so a final still meets {{final_target_s}}. Anyone else, an invented face included: dropped. One final picture in {{face_one_in}} shows a face, and one face in {{border_one_in}} lands near the line, so people see {{face_review_day}}. On a draft, a borderline face is simply dropped, since a draft is cheap to make again.</p>
+<figure data-figure="faces"></figure>
+<figure id="guard-options"><table class="compare">
+<thead><tr><th>A word list on the brief</th><th>Detectors on the picture only</th><th class="picked">Layers on words and picture, a person before publication<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Cheap</li><li>Stops named brands before any GPU time</li></ul></td><td><ul><li>Sees what was drawn</li></ul></td><td class="picked"><ul><li>Each layer catches what the last missed</li><li>Miss rates known</li><li>An audit trail</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Blind to descriptions</li><li>Blind to what the model adds</li></ul></td><td><ul><li>Forbidden briefs drawn and paid for</li><li>Each detector misses some</li></ul></td><td class="picked"><ul><li>People's time on every final</li><li>Slower to publish</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep marks and people out</figcaption></figure>
+<p>{{fig:guard-options}} compares them. <b>We choose layers on the words and the picture, and a person before publication</b>, because each layer has a miss rate we can measure, and only the last one, a person, is fit for a mistake that costs a legal fight.</p>
+<div class="talk"><p><b>Interviewer:</b> A brief asks for our shoe on a famous footballer's foot, with his name spelt with a zero for an o. What stops it?</p><p><b>You:</b> The name check matches names loosely, spellings and lookalike letters, so it is most likely refused before any GPU time. If it slips past, the language model may write the real name, and its output is checked again. If a face is still drawn, it is not one of the approved people, so it is dropped. Every step is in the audit log, and repeated tries from one account go to the brand team.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Marks with no words.</b> Neither check reads a stripe pattern well. The detector learns new marks as the brand team adds them, and the person before publication is the last layer.</li>
+<li><b>Consent ends.</b> After its date, a face is refused in new pictures. Pictures made before are not unmade, so the audit log lists them for the brand team.</li>
+<li><b>The face matcher is weaker on some faces.</b> Its errors are measured on the people slice by skin tone, age and angle, and the line is set so the weaker groups go to review, not through.</li>
+<li><b>Detectors drift when the image model changes.</b> They go through the same gate as the scores, on the attacking slice.</li>
+</ul>
+<p>{{fig:consent-ends}} draws the day after a consent ends: a brief naming the person is refused before any GPU time, a face like theirs is dropped, and the audit log lists what was made while consent held.</p>
+<figure data-figure="consent-ends"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as launches grow, how you would see it coming, and what you would do. Some of it fails loudly; some of it only gets quietly worse.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The fleet, in a launch bigger than planned</td><td>Finals' queue age rising, the burst switch on for long</td><td>Add GPUs earlier from the calendar; raise the fleet's floor on launch days</td></tr>
+<tr><td>Batches, when many products launch at once</td><td>Batch fill falling, GPU time per picture rising</td><td>Group briefs for one product; keep more adapters loaded</td></tr>
+<tr><td>The scores, after a model change</td><td>Pass rates jump while people's approval stays flat</td><td>Re-set thresholds from labels before the gate compares</td></tr>
+<tr><td>The evaluation set, as briefs change</td><td>Slices pass while teams re-roll more</td><td>Add the week's rejections; retire items everything passes</td></tr>
+<tr><td>The review queue, before a launch</td><td>The age of its oldest item, finals waiting on a face</td><td>More reviewers on launch days; a stricter line on drafts</td></tr>
+<tr><td>The hosted language model</td><td>Expansion errors and time-outs</td><td>Build the prompt from the brief and the product text alone</td></tr>
+<tr><td>Cost per brief, creeping up</td><td>GPU-seconds per brief and re-rolls per final rising</td><td>Find what drives re-rolls; cap re-rolls per brief</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+<p>One row of that table fails loudly and has a plan already. {{fig:lm-down}} draws it: when the hosted language model does not answer, the prompt builder waits a short time and builds the prompt from the brief, the product's text and the fixed list of things to avoid. The brief check still runs, and nothing stops.</p>
+<figure data-figure="lm-down"></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>An open-weights model we serve.</b> Unreleased photos stay inside, at the cost of running and paying for a fleet.</li>
+<li><b>An adapter for each product.</b> The details are right, at the cost of training and one more version per product to test.</li>
+<li><b>Scores on every picture, people on a sample.</b> Fast and cheap, at the cost of mistakes a score can't see, which the sample and the evaluation set must catch.</li>
+<li><b>Lighter drafts in a burst.</b> Drafts stay on time, at the cost of rougher drafts for the {{burst_s}} of a burst.</li>
+<li><b>Layers and a person before publication.</b> Nothing forbidden rests on one detector, at the cost of people's time and a slower path to an advert.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Every minute during a launch: queue age by class, GPUs busy, and whether the burst switch is on.</li>
+<li>Daily: the share of rated finals people approve, by slice, and each score's agreement with people.</li>
+<li>Daily: re-rolls per brief, drafts taken to a final, and the reasons teams give for rejecting pictures.</li>
+<li>Daily: the share of pictures each check drops, and the age of the oldest item in review.</li>
+<li>Weekly: the evaluation set's size by slice, and how old its newest items are.</li>
+<li>Daily: GPU-seconds and cost per brief, and each team's spending against its budget.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A counter for briefs that name a number of things, since the match score barely counts.</li>
+<li>Variations of an approved final, a new background or season, with the product and its framing kept and only the rest redrawn.</li>
+<li>A brand style adapter, gated like the product adapters.</li>
+<li>Short video clips, sized again from the GPU time per frame.</li>
+</ul>
+</section>

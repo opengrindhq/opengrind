@@ -1,0 +1,3 @@
+Design a platform that hosts more than a hundred different open-source models and lets many teams send them requests through one set of endpoints. Most models sit idle for long stretches while a few get heavy traffic, and all of them share a fixed pool of accelerators. Every team expects predictable response times and a fair share of capacity, and the company pays for every idle accelerator.
+
+Cover how models are loaded, placed and moved between accelerators, how requests are routed and a model's copies are chosen, how one busy model is kept from starving the others, and how cold starts and scaling decisions are handled. Explain how you would measure latency and utilization per model and per team.

@@ -1,0 +1,16 @@
+WITH hot AS (
+  SELECT day_no, on_date, visitors,
+         day_no - ROW_NUMBER() OVER (ORDER BY day_no) AS run_key
+  FROM reading_room_log
+  WHERE visitors >= 100
+),
+long_runs AS (
+  SELECT run_key
+  FROM hot
+  GROUP BY run_key
+  HAVING COUNT(*) >= 3
+)
+SELECT hot.day_no, hot.on_date, hot.visitors
+FROM hot
+JOIN long_runs USING (run_key)
+ORDER BY hot.day_no;

@@ -1,0 +1,602 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  claim_ids: ['c-50812', 'c-50817', 'c-50833']
+  policy_ids: ['p-20931', 'p-44310']
+  loss_date: '2026-10-14'
+  renewal: '2026-11-01'
+  version_from: '2025-11-01'
+  form_edition: 'HF-2024'
+  deductible_then: 1000
+  deductible_now: 2500
+  estimate: 4200
+  water_estimate: 9800
+  water_deductible: 1000
+  clause_ids: ['A-1', 'P-2', 'X-7', 'W-4']
+  pages: [1, 2]
+  confidences: [0.98, 0.99]
+  step_numbers: [1, 2, 3]
+  reviewer: 'adj-17'
+  call_ids: ['m-7701', 'm-7702']
+  late_invoice: 600
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one claim from email to payment}
+  - {id: data, role: answer, label: what the policy store keeps}
+  - {id: policy, role: answer, label: the right wording and the arithmetic}
+  - {id: outcome, role: answer, label: 'paying alone, or a person decides'}
+  - {id: trace, role: answer, label: what the trace keeps}
+  - {id: measure, role: answer, label: measuring wrong decisions}
+  network:
+    style: system
+    nodes:
+    - {id: claimant, label: Claimant, kind: client, layer: 0, note: sends a claim with files, hover: 'Sends an email with attachments, or a PDF claim form through the portal'}
+    - {id: intake, label: Intake, kind: edge, layer: 1, note: takes claims in, hover: 'Matches a resend to its claim, and acknowledges with a claim number within minutes'}
+    - {id: docs, label: File store, kind: storage, layer: 2, note: every file as it came, hover: 'Write-once, under its hash, so every fact can point at the exact page it came from'}
+    - {id: extract, label: Extraction, kind: worker, lane: write, layer: 3, note: reads pages into facts, hover: 'A small model reads each page into fields with its page, and code cross-checks them'}
+    - {id: queue, label: Queue, kind: queue, layer: 4, note: claims waiting a turn, hover: 'Lanes for urgent claims, the rest in real time, and a slower, cheaper way when the hour is full'}
+    - {id: workflow, label: Workflow, kind: service, lane: write, layer: 5, note: same steps every time, hover: 'Fixed stages with a cap each, so every claim has a known most it can cost'}
+    - {id: model, label: Model API, kind: external, layer: 6, note: reads the policy wording, hover: 'Hosted under no retention and no training: a small model for routine stages, a large one for coverage'}
+    - id: policies
+      label: Policy store
+      kind: database
+      layer: 6
+      note: every policy version
+      hover: 'A renewal or a change mid-term is a new version, so a claim is read under the wording of its own day'
+      reveal: data
+      compartments:
+      - title: each policy
+        lines:
+        - {text: 'version → days in force', reveal: data}
+        - {text: limits and deductibles, reveal: data}
+        - {text: 'clauses, tagged by what they do', reveal: policy}
+    - {id: rules, label: Arithmetic and checks, kind: service, lane: read, layer: 6, note: works out what is paid, hover: 'Code, so the model never writes a number that is paid. It also runs the gates.', reveal: policy}
+    - {id: claims, label: Claims system, kind: external, layer: 7, note: pays and sends letters, hover: 'The insurer''s system of record: claim history, fraud score, payments and letters'}
+    - {id: desk, label: Adjuster desk, kind: external, layer: 7, note: where a person decides, hover: 'Every refusal ends here, signed by a person', reveal: outcome}
+    - id: trace
+      label: Trace
+      kind: storage
+      layer: 8
+      note: everything that decided
+      hover: 'Added to and never changed, kept for the years the law asks. Written before any payment is asked for.'
+      reveal: outcome
+      compartments:
+      - title: each claim
+        lines:
+        - {text: 'facts → file and page', reveal: trace}
+        - {text: 'every call, prompt and answer', reveal: trace}
+        - {text: 'steps → the clause each rests on', reveal: trace}
+        - {text: 'decisions, a new version each change', reveal: trace}
+        - {text: what a reviewer found, reveal: measure}
+    - {id: evals, label: Evals, kind: worker, lane: write, layer: 9, note: counts wrong decisions, hover: 'Draws claims for review, works out the rate per claim type, and tests every new prompt or model', reveal: measure}
+    edges:
+    - {from: claimant, to: intake, label: sends the claim}
+    - {from: intake, to: docs, label: keeps each file}
+    - {from: docs, to: extract, label: hands over pages}
+    - {from: extract, to: queue, label: adds the facts}
+    - {from: queue, to: workflow, label: takes the next claim}
+    - {from: workflow, to: model, label: asks at each stage}
+    - {from: workflow, to: policies, label: gets that day's wording, reveal: data}
+    - {from: workflow, to: rules, label: asks what is owed, reveal: policy}
+    - {from: workflow, to: claims, label: pays the claim}
+    - {from: workflow, to: desk, label: hands it to a person, reveal: outcome}
+    - {from: desk, to: claims, label: records the decision, reveal: outcome}
+    - {from: workflow, to: trace, label: records every stage, async: true, reveal: outcome}
+    - {from: desk, to: trace, label: records what they decided, async: true, reveal: outcome}
+    - {from: trace, to: evals, label: gives reviewed claims, async: true, reveal: measure}
+    - {from: rules, to: evals, label: reads which types may go alone, reveal: measure}
+
+- id: arrive
+  form: sequence
+  title: A claim arrives
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: claimant, of: diagram}
+    - {id: intake, of: diagram}
+    - {id: docs, of: diagram}
+    - {id: extract, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: workflow, of: diagram}
+    messages:
+    - {from: claimant, to: intake, label: email, detail: 'The claimant emails a description with photos, an estimate and a form attached, or uploads a PDF claim form in the portal.'}
+    - {from: intake, label: 'resend?', detail: 'Intake hashes each attachment and looks for an open claim with the same files, or the same policy, loss date and damaged property. A resend joins that claim. A second property damaged the same day opens a linked claim.'}
+    - {from: intake, to: docs, label: files, detail: 'Each file is stored write-once under its hash, so every later fact can point at the exact page it came from.'}
+    - {from: intake, to: claimant, label: '{{given.claim_ids[0]}}', reply: true, detail: 'The claimant gets a claim number within minutes, whatever the queue looks like.'}
+    - {from: docs, to: extract, label: pages, detail: 'The document pipeline reads the pages into fields, each with its file, page and confidence, and cross-checks them: totals against line items, dates across documents.'}
+    - {from: extract, to: queue, label: facts, detail: 'The claim joins the queue to wait for the workflow.'}
+    - {from: queue, to: workflow, label: next claim, detail: 'The workflow takes the next claim.'}
+
+- id: decide
+  form: sequence
+  title: Deciding one claim
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: policies, of: diagram}
+    - {id: workflow, of: diagram}
+    - {id: model, of: diagram}
+    - {id: rules, of: diagram}
+    messages:
+    - {from: workflow, to: policies, label: 'in force {{given.loss_date}}?', detail: 'The workflow asks for the policy version in force on the loss date the facts give, not today''s.'}
+    - {from: policies, to: workflow, label: 'v3 and its clauses', reply: true, detail: 'The store returns the version''s declared limits and deductibles, and every clause of its form and endorsements tagged for this peril or for all perils.'}
+    - {from: workflow, to: model, label: 'is it covered?', detail: 'The large model gets the fixed instructions first, then the facts with their ids and the clauses with theirs, under the stage''s cap.'}
+    - {from: model, to: workflow, label: 'steps, each citing', reply: true, detail: 'It returns decision steps: each a question, a verdict, the clause it rests on with a quoted span, and the facts used.'}
+    - {from: workflow, label: check every quote, detail: 'Code checks each cited clause is in the set, each quote is in that clause word for word, and every exclusion in the set has a verdict.'}
+    - {from: workflow, to: rules, label: 'what is owed?', detail: 'The arithmetic and checks get the declared values, the peril from a fixed list and the facts, never a number the model wrote.'}
+    - {from: rules, to: workflow, label: '{{given.payable}}', reply: true, detail: 'It returns the amount, worked out from that version''s values.'}
+  data:
+    derive:
+    - {name: payable, formula: 'estimate - deductible_then'}
+
+- id: pay
+  form: sequence
+  title: Paying one claim
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workflow, of: diagram}
+    - {id: rules, of: diagram}
+    - {id: claims, of: diagram}
+    - {id: trace, of: diagram}
+    messages:
+    - {from: workflow, to: rules, label: 'may it go alone?', detail: 'The arithmetic and checks run the gates: the claim type is on, every check passed, every step settled, the amount under the limit.'}
+    - {from: rules, to: workflow, label: pass, reply: true, detail: 'Every gate passed, so the agent may pay alone.'}
+    - {from: workflow, to: trace, label: the decision, detail: 'The decision is recorded, with its key, before any money is asked for.'}
+    - {from: workflow, to: rules, label: gates again, detail: 'Just before paying, the gates run again on the current state, with the count of files on the claim. A new file, a cancelled policy or a new score routes it. Every payment attempt does this, a restart included.'}
+    - {from: workflow, to: claims, label: 'pay {{given.payable}}', detail: 'The claims system pays under the key, claim id and decision version, and takes a damage key, policy, date and property, refusing a second payment on it.'}
+    - {from: claims, to: workflow, label: paid, reply: true, detail: 'The claims system confirms the payment and sends the letter, which quotes the clauses the steps cited.'}
+    - {from: workflow, to: trace, label: paid, async: true, detail: 'The trace records the payment id against the decision.'}
+  data:
+    derive:
+    - {name: payable, formula: 'estimate - deductible_then'}
+
+- id: route
+  form: sequence
+  title: A routed claim and its review
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workflow, of: diagram}
+    - {id: model, of: diagram}
+    - {id: desk, of: diagram}
+    - {id: claims, of: diagram}
+    - {id: evals, of: diagram}
+    - {id: trace, of: diagram}
+    messages:
+    - {from: workflow, to: model, label: summary, detail: 'A gate failed. The small model writes a summary from the facts and steps already made, under its own cap.'}
+    - {from: model, to: workflow, label: summary, reply: true, detail: 'The summary comes back. Code adds the facts with pages, the steps with clauses, the amount from the arithmetic and checks and the gate that failed.'}
+    - {from: workflow, to: desk, label: packet, detail: 'The packet reaches the adjuster desk, in a queue ordered by lane and age.'}
+    - {from: desk, to: claims, label: decision, detail: 'The adjuster decides and the claims system pays or writes the letter. A denial always ends here, signed by a person.'}
+    - {from: desk, to: trace, label: outcome, async: true, detail: 'The adjuster''s decision and every step they changed are recorded against the agent''s.'}
+    - {from: trace, to: evals, label: samples, reply: true, detail: 'Each day the evals worker reads the outcomes, with the random sample of automatic decisions that adjusters reviewed.'}
+    - {from: evals, label: rates per type, detail: 'It works out the wrong-decision rate per claim type and sets the gate table: a type goes on, stays on, or goes back to routing.'}
+
+- id: resume
+  form: sequence
+  title: Paying after a crash
+  reveal:
+  - {id: crash, role: answer, label: the payment goes out and the workflow stops}
+  - {id: after, role: answer, label: the workflow starts again}
+  sequence:
+    numbered: true
+    actors:
+    - {id: workflow, of: diagram}
+    - {id: rules, of: diagram}
+    - {id: claims, of: diagram}
+    - {id: trace, of: diagram}
+    messages:
+    - {from: workflow, to: trace, label: the decision, detail: 'Claim {{given.claim_ids[0]}} may be paid alone. Its decision is recorded with its key, the claim and its version, before any money is asked for.'}
+    - {from: workflow, to: claims, label: 'pay {{given.payable}}', detail: 'It asks the claims system to pay under that key. The payment goes through, and the workflow crashes before the reply arrives.'}
+    - {from: workflow, to: trace, label: 'where was I?', reveal: after, detail: 'On restart it reads the trace and finds the decision with no payment recorded against it.'}
+    - {from: trace, to: workflow, label: 'decided, not paid', reply: true, reveal: after, detail: 'It does not know whether the money went out.'}
+    - {from: workflow, to: rules, label: gates again, reveal: after, detail: 'Every payment attempt runs the gates on the claim as it is now, a restart included. Nothing has changed, so they pass.'}
+    - {from: workflow, to: claims, label: 'pay {{given.payable}}, same key', reveal: after, detail: 'It asks again under the same key.'}
+    - {from: claims, to: workflow, label: already paid, reply: true, reveal: after, detail: 'The claims system finds the key and returns the first payment. Nothing is paid twice.'}
+    - {from: workflow, to: trace, label: paid, async: true, reveal: after, detail: 'The trace records the payment against the decision.'}
+  data:
+    derive:
+    - {name: payable, formula: 'estimate - deductible_then'}
+
+- id: batch
+  form: sequence
+  title: A claim waits for the slower, cheaper way
+  reveal:
+  - {id: send, role: answer, label: the hour's real-time allowance is spent}
+  - {id: late, role: answer, label: a day and a half with no answer}
+  sequence:
+    actors:
+    - {id: queue, of: diagram}
+    - {id: workflow, of: diagram}
+    - {id: model, of: diagram}
+    - {id: trace, of: diagram}
+    messages:
+    - {from: queue, to: workflow, label: next claim, detail: 'Claim {{given.claim_ids[2]}} comes up on a storm day after this hour''s real-time tokens are spent.'}
+    - {from: workflow, to: model, label: 'coverage, by batch', detail: 'Its coverage call goes out with the hour''s batch, labelled with claim, stage and attempt, at a lower price and with an answer promised within a day.'}
+    - {from: workflow, to: trace, label: 'sent, first try', async: true, detail: 'The trace records the call and its label.'}
+    - {from: workflow, label: 'a day and a half?', reveal: late, detail: 'No answer has come, and the claim has waited a day and a half.'}
+    - {from: workflow, to: model, label: 'coverage, now', reveal: late, detail: 'It sends the call again in real time, ahead of new claims. A sent batch call can''t be taken back, so this uses the claim''s one retry.'}
+    - {from: model, to: workflow, label: steps, reply: true, reveal: late, detail: 'The real-time answer comes first and passes its checks, so it decides.'}
+    - {from: model, to: workflow, label: late batch steps, reply: true, reveal: late, detail: 'The batch answer arrives later. It is never acted on.'}
+    - {from: workflow, to: trace, label: both answers, async: true, reveal: late, detail: 'Both are kept, the late one marked superseded, and both are billed inside the claim''s ceiling.'}
+
+- id: correction
+  form: sequence
+  title: A page arrives after the claim was paid
+  reveal:
+  - {id: arrives, role: answer, label: a second invoice comes in}
+  - {id: paid, role: answer, label: the new decision pays}
+  sequence:
+    actors:
+    - {id: queue, of: diagram}
+    - {id: workflow, of: diagram}
+    - {id: rules, of: diagram}
+    - {id: desk, of: diagram}
+    - {id: trace, of: diagram}
+    - {id: claims, of: diagram}
+    messages:
+    - {from: queue, to: workflow, label: '{{given.claim_ids[0]}} again', detail: 'A week after {{given.claim_ids[0]}} was paid {{given.payable}}, the claimant sends a second invoice for {{given.late_invoice}}. Intake matches it to the claim and it comes back, as a new decision version.'}
+    - {from: workflow, to: rules, label: amount again, detail: 'The arithmetic and checks work out the amount from the same policy version''s values and both invoices.'}
+    - {from: rules, to: workflow, label: '{{given.new_payable}}', reply: true, detail: 'The amount owed is now {{given.new_payable}}.'}
+    - {from: workflow, to: desk, label: packet, detail: 'A new file routes the claim, so an adjuster checks the invoice.'}
+    - {from: desk, to: trace, label: the new decision, async: true, reveal: paid, detail: 'The adjuster approves. The new version is added beside the first, which stays as it was.'}
+    - {from: desk, to: claims, label: 'pay {{given.late_invoice}}', reveal: paid, detail: 'The new version pays only its difference from what was already paid, under the key of the claim and the new version, so a repeat is the same payment.'}
+  data:
+    derive:
+    - {name: payable, formula: 'estimate - deductible_then'}
+    - {name: new_payable, formula: 'estimate + late_invoice - deductible_then'}
+
+- id: stage-cost
+  form: chart
+  title: 'One claim''s model bill, stage by stage'
+  reveal:
+  - {id: parts, role: answer, label: each stage of an average claim}
+  - {id: whole, role: answer, label: a whole claim two ways}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Extraction, value: '{{extract_cost}}'}
+      - {label: Coverage instructions, value: '{{prefix_cost}}'}
+      - {label: Coverage facts and clauses, value: '{{decide_fresh_cost}}'}
+      - {label: Coverage steps written, value: '{{decide_out_cost}}'}
+      - {label: Adjuster summary, value: '{{summary_cost}}'}
+      - {label: 'A claim, as built', value: '{{claim_cost}}', tone: accent, reveal: whole}
+      - {label: 'A claim, whole form sent', value: '{{whole_form_claim}}', reveal: whole}
+
+- id: tables-claim
+  form: network
+  title: What a claim and a policy keep
+  caption: 'Claims and their facts, policy versions and clauses, with example rows'
+  reveal:
+  - {id: claim, role: answer, label: a claim and its facts}
+  - {id: policy, role: answer, label: policy versions and their clauses}
+  network:
+    style: tables
+    nodes:
+    - id: claims-table
+      label: claims
+      note: 'One row per claim. Read by policy and loss date to find a resend.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: claim_id, sub: text, badge: pk, note: Made by intake}
+        - {text: policy_id, sub: text, badge: index, note: 'From the form, checked against the sender'}
+        - {text: loss_date, sub: date, badge: index, note: 'A fact with its page, not the day it was sent'}
+        - {text: claim_type, sub: text, note: 'Line and peril, such as home wind'}
+        - {text: state, sub: text, note: 'reading, deciding, paid, routed or closed'}
+      - title: example rows
+        columns: [claim_id, policy_id, claim_type, state]
+        lines:
+        - cells: ['{{given.claim_ids[0]}}', '{{given.policy_ids[0]}}', home wind, paid]
+        - cells: ['{{given.claim_ids[1]}}', '{{given.policy_ids[1]}}', home water, routed]
+    - id: facts-table
+      label: facts
+      note: 'One row per field the pipeline read, with where it came from.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: claim_id, sub: text, badge: pk, ref: claims.claim_id, note: The claim}
+        - {text: field, sub: text, badge: pk, note: 'loss_date, cause, repair_estimate'}
+        - {text: value, sub: text, note: As read and normalised}
+        - {text: file_hash, sub: text, note: The stored file}
+        - {text: page, sub: int, note: Where on the file}
+        - {text: confidence, sub: real, note: 'From the pipeline, zero to one'}
+        - {text: cross_check, sub: text, note: 'passed, failed or none'}
+      - title: example rows
+        columns: [field, value, page, confidence]
+        lines:
+        - cells: [loss_date, '{{given.loss_date}}', '{{given.pages[0]}}', '{{given.confidences[1]}}']
+        - cells: [repair_estimate, '{{given.estimate}}', '{{given.pages[1]}}', '{{given.confidences[0]}}']
+    - id: versions-table
+      label: policy_versions
+      note: 'One row per version of a policy. A renewal or a change mid-term is a new row.'
+      reveal: policy
+      compartments:
+      - title: columns
+        lines:
+        - {text: policy_id, sub: text, badge: pk, note: The policy}
+        - {text: version, sub: text, badge: pk, note: 'A new change, a new row'}
+        - {text: in_force_from, sub: date, badge: index, note: First day it covers}
+        - {text: in_force_to, sub: date, note: Day it stops}
+        - {text: form_edition, sub: text, note: The wording it uses}
+        - {text: endorsements, sub: text, note: Changes to that wording it carries}
+        - {text: declared, sub: json, note: 'Limits, deductibles, sublimits as values'}
+      - title: example rows
+        columns: [version, in_force_from, form_edition, declared]
+        lines:
+        - cells: [v3, '{{given.version_from}}', '{{given.form_edition}}', 'wind deductible {{given.deductible_then}}']
+        - cells: [v4, '{{given.renewal}}', '{{given.form_edition}}', 'wind deductible {{given.deductible_now}}']
+    - id: clauses-table
+      label: clauses
+      note: 'One row per clause of a form edition or an endorsement, tagged once and reviewed.'
+      reveal: policy
+      compartments:
+      - title: columns
+        lines:
+        - {text: clause_id, sub: text, badge: pk, note: Stable within its edition}
+        - {text: edition, sub: text, badge: pk, note: The form or endorsement}
+        - {text: kind, sub: text, note: 'grant, exclusion, condition, limit, deductible, definition'}
+        - {text: perils, sub: text, badge: index, note: 'Perils it touches, or all'}
+        - {text: body, sub: text, note: The wording itself}
+        - {text: body_hash, sub: text, note: What a citation checks against}
+      - title: example rows
+        columns: [clause_id, kind, perils, body]
+        lines:
+        - cells: ['{{given.clause_ids[1]}}', grant, 'wind, hail', Direct loss by windstorm]
+        - cells: ['{{given.clause_ids[2]}}', exclusion, all, Wear and slow decay]
+
+- id: roof-claim
+  form: row
+  title: A roof claim after the storm
+  reveal:
+  - {id: claim, role: example, label: what the claim says}
+  - {id: version, role: answer, label: which policy applies}
+  - {id: steps, role: answer, label: 'the steps, each with its clause'}
+  - {id: amount, role: answer, label: what is paid}
+  row:
+    strips:
+    - label: The claim says
+      cells:
+      - {text: wind lifted shingles}
+      - {text: water in a bedroom}
+      - {text: 'loss {{given.loss_date}}'}
+    - label: Attached
+      cells:
+      - {text: 'estimate {{given.estimate}}'}
+      - {text: photos}
+      - {text: claim form}
+    - label: In force that day
+      reveal: version
+      cells:
+      - {text: v3, sub: 'from {{given.version_from}}', tone: good}
+      - {text: '{{given.deductible_then}}', sub: deductible, tone: good}
+      - {text: not v4, sub: 'from {{given.renewal}}', tone: bad}
+    - label: Each step cites
+      reveal: steps
+      cells:
+      - {text: 'wind covered? yes', sub: '{{given.clause_ids[1]}}'}
+      - {text: 'wear applies? no', sub: '{{given.clause_ids[2]}}'}
+      - {text: 'opening from wind? yes', sub: '{{given.clause_ids[3]}}'}
+    - label: Arithmetic works out
+      reveal: amount
+      cells:
+      - {text: '{{given.estimate}} less {{given.deductible_then}}'}
+      - {text: 'pays {{given.payable}}', sub: under the limit, tone: good}
+  data:
+    derive:
+    - {name: payable, formula: 'estimate - deductible_then'}
+
+- id: gate
+  form: network
+  title: Deciding alone or routing
+  reveal:
+  - {id: claim, role: setup, label: a claim with its steps and amount}
+  - {id: gates, role: answer, label: the gates in order}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: ready, label: Steps and amount ready, kind: state}
+    - {id: type-on, label: 'Claim type on?', kind: decision, reveal: gates, hover: 'Measured on reviewed samples, its wrong-decision rate bounded under the target'}
+    - {id: checks, label: 'Every check passed?', kind: decision, reveal: gates, hover: 'Facts cross-checked, in force, premium paid, fraud score low, no near policy change'}
+    - {id: settled, label: 'Every step settled?', kind: decision, reveal: gates, hover: 'Each step cites a clause, no exclusion applies, none says it cannot tell'}
+    - {id: under, label: 'Under the limit?', kind: decision, reveal: gates}
+    - {id: pay, label: Approve and pay, kind: end, tone: good, reveal: gates}
+    - {id: r-type, label: 'Route: not measured', kind: end, tone: accent, reveal: gates}
+    - {id: r-check, label: 'Route: a check failed', kind: end, tone: accent, reveal: gates}
+    - {id: r-judge, label: 'Route: needs a person', kind: end, tone: accent, reveal: gates, hover: 'A step cannot tell, or an exclusion applies and a denial is drafted'}
+    - {id: r-limit, label: 'Route: over the limit', kind: end, tone: accent, reveal: gates}
+    edges:
+    - {from: ready, to: type-on}
+    - {from: type-on, to: checks, label: 'yes'}
+    - {from: type-on, to: r-type, label: 'no'}
+    - {from: checks, to: settled, label: 'yes'}
+    - {from: checks, to: r-check, label: 'no'}
+    - {from: settled, to: under, label: 'yes'}
+    - {from: settled, to: r-judge, label: 'no'}
+    - {from: under, to: pay, label: 'yes'}
+    - {from: under, to: r-limit, label: 'no'}
+
+- id: spend
+  form: chart
+  title: 'One claim''s spend, and the most it can be'
+  reveal:
+  - {id: typical, role: answer, label: an average claim}
+  - {id: caps, role: answer, label: a claim at every cap}
+  chart:
+    x: {kind: number, label: dollars spent on one claim}
+    bands:
+    - id: average
+      label: Average claim
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{small_end}}', label: small models}
+      - {start: '{{small_end}}', end: '{{claim_cost}}', label: coverage, tone: accent}
+    - id: capped
+      label: At every cap
+      ends: half
+      reveal: caps
+      spans:
+      - {start: '{{given.zero}}', end: '{{cap_small_end}}', label: small models}
+      - {start: '{{cap_small_end}}', end: '{{cap_first_end}}', label: first try, tone: accent}
+      - {start: '{{cap_first_end}}', end: '{{cap_claim_cost}}', label: one retry, tone: bad}
+
+- id: storm
+  form: chart
+  title: Large-model input an hour against the real-time limit
+  reveal:
+  - {id: hours, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: A normal day, value: '{{normal_tph}}', tone: good}
+      - {label: Real-time limit, value: '{{rate_limit_tph}}', tone: accent}
+      - {label: A storm day, value: '{{storm_tph}}', tone: bad}
+
+- id: tables-trace
+  form: network
+  title: What the trace keeps for one claim
+  caption: 'Model calls, decision steps, the decision and its review, with example rows'
+  reveal:
+  - {id: calls, role: answer, label: each call and each step}
+  - {id: decision, role: answer, label: the decision and its versions}
+  - {id: review, role: answer, label: what a reviewer found}
+  network:
+    style: tables
+    nodes:
+    - id: calls-table
+      label: model_calls
+      note: 'One row per model call, with the prompt as built and the output as returned.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: call_id, sub: text, badge: pk, note: Also the checkpoint of its stage}
+        - {text: claim_id, sub: text, badge: index, note: The claim}
+        - {text: stage, sub: text, note: 'extract, coverage or summary, and the attempt'}
+        - {text: model_version, sub: text, note: The pinned version called}
+        - {text: prompt_version, sub: text, note: The reviewed template}
+        - {text: tokens_in, sub: int, note: 'Input tokens, as the API counted them'}
+        - {text: prompt_ref, sub: text, note: 'The prompt and output, stored whole'}
+      - title: example rows
+        columns: [call_id, stage, prompt_version, tokens_in]
+        lines:
+        - cells: ['{{given.call_ids[0]}}', extract, ext-v8, '{{extract_in_tokens}}']
+        - cells: ['{{given.call_ids[1]}}', coverage, cov-v12, '{{decide_in_tokens}}']
+    - id: steps-table
+      label: decision_steps
+      note: 'One row per step the coverage stage wrote, with what code found.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: call_id, sub: text, badge: pk, ref: model_calls.call_id, note: The call that wrote it}
+        - {text: step, sub: int, badge: pk, note: Its place}
+        - {text: question, sub: text, note: 'Covered, excluded, condition met'}
+        - {text: clause_id, sub: text, note: The clause it rests on}
+        - {text: quote, sub: text, note: 'The span, checked word for word'}
+        - {text: fact_fields, sub: text, note: The facts it uses}
+        - {text: verdict, sub: text, note: 'yes, no or cannot tell'}
+      - title: example rows
+        columns: [step, clause_id, verdict]
+        lines:
+        - cells: ['{{given.step_numbers[0]}}', '{{given.clause_ids[1]}}', 'yes']
+        - cells: ['{{given.step_numbers[1]}}', '{{given.clause_ids[2]}}', 'no']
+    - id: decisions-table
+      label: decisions
+      note: 'One row per decision. A changed decision is a new version, never an edit.'
+      reveal: decision
+      compartments:
+      - title: columns
+        lines:
+        - {text: claim_id, sub: text, badge: pk, note: The claim}
+        - {text: version, sub: int, badge: pk, note: The payment key with claim_id}
+        - {text: outcome, sub: text, note: 'paid, routed, approved or denied'}
+        - {text: amount, sub: money, note: From the arithmetic and checks}
+        - {text: rules_version, sub: text, note: The rules that worked it out}
+        - {text: gate_version, sub: text, note: The gate table that allowed it}
+        - {text: decided_by, sub: text, note: The agent or an adjuster}
+      - title: example rows
+        columns: [claim_id, outcome, amount, decided_by]
+        lines:
+        - cells: ['{{given.claim_ids[0]}}', paid, '{{given.payable}}', agent]
+        - cells: ['{{given.claim_ids[1]}}', routed, '{{given.water_payable}}', agent]
+    - id: reviews-table
+      label: reviews
+      note: 'One row per adjuster review of an automatic decision, drawn at random.'
+      reveal: review
+      compartments:
+      - title: columns
+        lines:
+        - {text: claim_id, sub: text, badge: pk, ref: decisions.claim_id, note: The decision reviewed}
+        - {text: reviewer, sub: text, note: An adjuster}
+        - {text: own_outcome, sub: text, note: 'Recorded before the agent''s is shown'}
+        - {text: agrees, sub: bool, note: Same outcome and amount}
+        - {text: wrong_step, sub: int, note: 'The first step that was wrong, if any'}
+      - title: example rows
+        columns: [claim_id, reviewer, agrees, wrong_step]
+        lines:
+        - cells: ['{{given.claim_ids[0]}}', '{{given.reviewer}}', 'yes', none]
+        - cells: ['{{given.claim_ids[2]}}', '{{given.reviewer}}', 'no', '{{given.step_numbers[2]}}']
+  data:
+    derive:
+    - {name: payable, formula: 'estimate - deductible_then'}
+    - {name: water_payable, formula: 'water_estimate - water_deductible'}
+
+- id: replay
+  form: row
+  title: An auditor asks about a claim paid a year ago
+  reveal:
+  - {id: ask, role: example, label: what the auditor asks}
+  - {id: record, role: answer, label: what the trace shows}
+  - {id: rerun, role: answer, label: what runs again}
+  - {id: today, role: answer, label: 'today''s version on the same claim'}
+  row:
+    strips:
+    - label: The auditor asks
+      cells:
+      - {text: 'why {{given.payable}}?'}
+      - {text: 'which wording?'}
+      - {text: 'same today?'}
+    - label: The trace shows
+      reveal: record
+      cells:
+      - {text: facts, sub: 'pages {{given.pages[0]}} and {{given.pages[1]}}'}
+      - {text: v3 clauses, sub: '{{given.clause_ids[1]}} {{given.clause_ids[2]}} {{given.clause_ids[3]}}'}
+      - {text: cov-v12, sub: 'call {{given.call_ids[1]}}'}
+    - label: Runs again
+      reveal: rerun
+      cells:
+      - {text: 'rules: {{given.payable}}', sub: equals stored, tone: good}
+      - {text: checks pass, sub: same quotes, tone: good}
+      - {text: model output, sub: 'read, not re-run'}
+    - label: 'Today''s version'
+      reveal: today
+      cells:
+      - {text: stored inputs, sub: replayed}
+      - {text: may differ, sub: a finding, tone: accent}
+      - {text: old record, sub: never rewritten, tone: good}
+  data:
+    derive:
+    - {name: payable, formula: 'estimate - deductible_then'}

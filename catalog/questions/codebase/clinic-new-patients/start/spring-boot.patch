@@ -1,0 +1,151 @@
+--- a/README.md
++++ b/README.md
+@@ -122,9 +122,9 @@
+ 
+ ### Doctors
+ 
+-#### `GET /api/doctors?specialty=` (anyone)
+-
+-`200`, a list ordered by name, optionally only one specialty (case doesn't matter):
++#### `GET /api/doctors` (anyone)
++
++`200`, every doctor, ordered by name:
+ 
+ ```json
+ [{"id": 1, "fullName": "Dr Maya Okafor", "specialty": "General practice", "room": "1", "slotMinutes": 30,
+--- a/src/main/java/com/example/clinic/controller/DoctorController.java
++++ b/src/main/java/com/example/clinic/controller/DoctorController.java
+@@ -31,8 +31,8 @@
+     }
+ 
+     @GetMapping
+-    public List<DoctorResponse> list(@RequestParam(required = false) String specialty) {
+-        return doctorService.list(specialty);
++    public List<DoctorResponse> list() {
++        return doctorService.list();
+     }
+ 
+     @GetMapping("/{id}")
+--- a/src/main/java/com/example/clinic/dto/AuthDtos.java
++++ b/src/main/java/com/example/clinic/dto/AuthDtos.java
+@@ -7,7 +7,6 @@
+ 
+ import jakarta.validation.constraints.Email;
+ import jakarta.validation.constraints.NotBlank;
+-import jakarta.validation.constraints.Past;
+ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ 
+@@ -21,8 +20,9 @@
+     public record RegisterRequest(
+             @NotBlank @Email @Size(max = 120) String email,
+             @NotBlank @Size(min = 8, max = 72) String password,
++            Role role,
+             @NotBlank @Size(max = 120) String fullName,
+-            @Past LocalDate dateOfBirth,
++            LocalDate dateOfBirth,
+             @Pattern(regexp = "^[0-9 +()-]{6,32}$", message = "must be a phone number") String phone) {
+     }
+ 
+--- a/src/main/java/com/example/clinic/exception/ApiExceptionHandler.java
++++ b/src/main/java/com/example/clinic/exception/ApiExceptionHandler.java
+@@ -7,7 +7,6 @@
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ResponseEntity;
+-import org.springframework.http.converter.HttpMessageNotReadableException;
+ import org.springframework.validation.FieldError;
+ import org.springframework.web.HttpRequestMethodNotSupportedException;
+ import org.springframework.web.bind.MethodArgumentNotValidException;
+@@ -62,11 +61,6 @@
+         return body(HttpStatus.BAD_REQUEST, message);
+     }
+ 
+-    @ExceptionHandler(HttpMessageNotReadableException.class)
+-    public ResponseEntity<Map<String, String>> handleUnreadable(HttpMessageNotReadableException e) {
+-        return body(HttpStatus.BAD_REQUEST, "the request body is missing or is not valid JSON");
+-    }
+-
+     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+     public ResponseEntity<Map<String, String>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+         return body(HttpStatus.BAD_REQUEST, e.getName() + ": cannot read '" + e.getValue() + "'");
+--- a/src/main/java/com/example/clinic/repository/DoctorRepository.java
++++ b/src/main/java/com/example/clinic/repository/DoctorRepository.java
+@@ -14,8 +14,7 @@
+ 
+     @Query("""
+             select d from Doctor d join fetch d.user u
+-            where (:specialty is null or lower(d.specialty) = lower(:specialty))
+             order by u.fullName
+             """)
+-    List<Doctor> search(String specialty);
++    List<Doctor> search();
+ }
+--- a/src/main/java/com/example/clinic/service/AuthService.java
++++ b/src/main/java/com/example/clinic/service/AuthService.java
+@@ -21,6 +21,7 @@
+ import com.example.clinic.repository.UserRepository;
+ import com.example.clinic.security.TokenService;
+ import com.example.clinic.security.TokenService.IssuedToken;
++import com.example.clinic.util.ClinicTime;
+ 
+ @Service
+ public class AuthService {
+@@ -33,26 +34,30 @@
+     private final PasswordEncoder passwordEncoder;
+     private final TokenService tokenService;
+     private final Clock clock;
++    private final ClinicTime clinicTime;
+ 
+     public AuthService(UserRepository users, PatientRepository patients, DoctorRepository doctors,
+-            PasswordEncoder passwordEncoder, TokenService tokenService, Clock clock) {
++            PasswordEncoder passwordEncoder, TokenService tokenService, Clock clock, ClinicTime clinicTime) {
+         this.users = users;
+         this.patients = patients;
+         this.doctors = doctors;
+         this.passwordEncoder = passwordEncoder;
+         this.tokenService = tokenService;
+         this.clock = clock;
++        this.clinicTime = clinicTime;
+     }
+ 
+-    @Transactional
+     public ProfileResponse register(RegisterRequest request) {
+         String email = request.email().trim().toLowerCase(Locale.ROOT);
+         if (users.existsByEmail(email)) {
+             throw ApiException.conflict("an account with this email already exists");
+         }
+         User user = users.save(new User(email, passwordEncoder.encode(request.password()),
+-                request.fullName().trim(), Role.PATIENT, clock.instant()));
++                request.fullName().trim(), request.role() != null ? request.role() : Role.PATIENT, clock.instant()));
+         Patient patient = patients.save(new Patient(user, request.dateOfBirth(), request.phone()));
++        if (request.dateOfBirth() != null && !request.dateOfBirth().isBefore(clinicTime.today())) {
++            throw ApiException.badRequest("dateOfBirth: must be a past date");
++        }
+         return new ProfileResponse(user.getId(), user.getEmail(), user.getFullName(), user.getRole(),
+                 patient.getId(), null);
+     }
+--- a/src/main/java/com/example/clinic/service/DoctorService.java
++++ b/src/main/java/com/example/clinic/service/DoctorService.java
+@@ -51,9 +51,8 @@
+     }
+ 
+     @Transactional(readOnly = true)
+-    public List<DoctorResponse> list(String specialty) {
+-        String filter = specialty == null || specialty.isBlank() ? null : specialty.trim();
+-        return doctors.search(filter).stream().map(DoctorService::toResponse).toList();
++    public List<DoctorResponse> list() {
++        return doctors.search().stream().map(DoctorService::toResponse).toList();
+     }
+ 
+     @Transactional(readOnly = true)
+--- a/src/main/resources/application.properties
++++ b/src/main/resources/application.properties
+@@ -7,6 +7,7 @@
+ spring.jpa.hibernate.ddl-auto=create-drop
+ spring.jpa.open-in-view=false
+ spring.jpa.properties.hibernate.jdbc.time_zone=UTC
++spring.jackson.serialization.write-dates-as-timestamps=true
+ 
+ # The clinic's own time zone: every date and time in the API is local to it.
+ clinic.zone=America/New_York

@@ -1,0 +1,210 @@
+schema: 1
+scale:
+  - 'The system runs in {{hospitals}}. Together they read {{total_scans_per_day}}, and one site peaks at {{site_peak_rate}}.'
+  - 'The path from fetch to highlight takes {{path_ms}}, which is {{path_share_pct}} of the {{turnaround_budget}} budget.'
+  - 'About {{abnormal_pct}} of scans have a finding, and about {{critical_pct}} have the urgent one, {{critical_per_day}} in all.'
+  - 'The panel labels {{gold_per_day}}, which costs {{reader_hours_per_day}} of expert reading each day.'
+  - 'Bounding the urgent miss rate needs {{positives_needed}}, which takes {{study_scans}} at {{study_sites}}, about {{study_days}}.'
+clarifications:
+  - question: 'What does the system do for the radiologist?'
+    answer: 'It flags suspicious areas on the reading screen and moves scans likely to hold an urgent finding up the worklist. It does not diagnose.'
+  - question: 'Does it replace the read?'
+    answer: 'No. Every scan is still read by a person.'
+  - question: 'Which findings does it cover?'
+    answer: 'About {{finding_types}} of finding, a few of them urgent, for example a collapsed lung.'
+  - question: 'Where may images go?'
+    answer: 'Scoring must stay inside each hospital network. Only de-identified copies of a sample may leave for training, under agreements with each hospital.'
+  - question: 'How big is it and how fast must a flag appear?'
+    answer: 'It runs in {{hospitals}}, each reading a few hundred chest scans a day. A flag must reach the worklist within {{turnaround_budget}}.'
+  - question: 'What exists today?'
+    answer: 'Scans are read in arrival order, plus the referring doctor urgent mark. Assume nothing better.'
+  - question: 'Can we experiment on patients?'
+    answer: 'No random withholding of a safety tool from patients. A staged study with readers is allowed.'
+  - question: 'Who defines whether a finding is really there?'
+    answer: 'Radiologists, and they sometimes disagree. Later results such as a follow-up scan or biopsy exist for few scans and take weeks.'
+    figures: [readers:reads]
+  - question: 'Is the old process reliable about which scans get follow-up?'
+    answer: 'Follow-up goes mostly to scans that looked suspicious.'
+    figures: [bias:old]
+  - question: 'What is out of scope?'
+    answer: 'Diagnosis, treatment advice, the archive itself and billing.'
+approaches:
+  - id: arrival-order
+    name: 'Arrival order plus the referrer mark'
+    idea: 'Read scans in the order they arrive, moving up those the referring doctor marked urgent.'
+    keyInsight: 'A real baseline that needs no training. It stays on as the fallback and is the bar every model must beat in a study.'
+    commonMistakes:
+      - 'Presenting it as the answer instead of the baseline'
+  - id: central-report
+    name: 'One central model trained on report text'
+    idea: 'Send all images to a central service and train on what the reports say.'
+    keyInsight: 'Plentiful labels, but one reader view, images leaving every hospital, and reports later shaped by the tool.'
+    commonMistakes:
+      - 'Never asking who wrote the label or whether it was influenced'
+  - id: inside-panel
+    name: 'Inside-hospital scoring, panel labels, staged study'
+    idea: 'A fine-tuned image model runs in each gateway with a cut per finding type. Training uses a de-identified sample read by a blinded panel with disagreement kept, plus a random slice. Release goes through a silent run and a reader study on new hospitals.'
+    keyInsight: 'Privacy, label quality and the study follow from the risk to patients, not from the number of scans, which is small.'
+    strong: true
+    commonMistakes:
+      - 'Using one cut for every finding type and every scanner make'
+      - 'Judging a launch on hospitals the model was trained on'
+wrongApproaches:
+  - id: report-label
+    idea: 'Train on what the radiology report says, since every scan has one.'
+    whyWrong: 'A report is one reader view, an extractor adds errors, and after launch the writer saw the flag, so labels follow the model.'
+    counterexample: 'A reader sees a flag, writes finding present, and the next training run learns the flag was right.'
+    probe: 'After launch the reports are written by doctors who saw your flag. What does training on them teach the model?'
+    figures: [pipeline]
+  - id: random-split
+    idea: 'Split scans at random into train and test.'
+    whyWrong: 'One patient and one hospital habit land on both sides, so the score flatters the model on sites it has never seen.'
+    counterexample: 'A model learns one scanner texture, scores well on the random split and fails at a hospital with another make.'
+    probe: 'Where will this model be used, and which of those places are in your test set?'
+    figures: [study]
+  - id: one-cut
+    idea: 'Use one score threshold for every finding type.'
+    whyWrong: 'An urgent finding needs a far higher recall than a minor one, and score ranges differ by type and by scanner make.'
+    counterexample: 'A cut that keeps false flags low for common findings misses a rare urgent one.'
+    probe: 'What does a missed urgent finding cost compared with a false flag, and does one cut fit both?'
+    figures: [cuts]
+  - id: central-scoring
+    idea: 'Send every image to one central service for scoring.'
+    whyWrong: 'Health images must stay in the hospital, and one breach would expose everything.'
+    counterexample: 'A burned-in patient name on a scan leaves the hospital with the image.'
+    probe: 'What leaves the hospital under your design, and what could identify a person?'
+    figures: [leaves]
+  - id: patient-ab
+    idea: 'Randomly show the tool to half of the patients and compare outcomes.'
+    whyWrong: 'Withholding a safety tool from patients is not acceptable, and the rare urgent finding would need years of data.'
+    counterexample: 'Half of the urgent findings would be read without help, in a study that must run long to see a difference.'
+    probe: 'How do you learn whether it helps without choosing which patients go without it?'
+hints:
+  - level: 1
+    text: 'Before the model, who says a finding is really there, and do they always agree?'
+    when: 'They name a network without saying what the label is.'
+  - level: 2
+    text: 'Where do the images stay, and what may leave?'
+    when: 'They send scans to a central service or never mention privacy.'
+  - level: 3
+    text: 'Which scans got a later result under the old process, and which never did?'
+    when: 'They trust follow-up results or logged labels as if every scan had an equal chance.'
+  - level: 4
+    text: 'Is one cut right for a collapsed lung and for a minor finding?'
+    when: 'They use one threshold or accuracy.'
+  - level: 5
+    text: 'The model is trained at some hospitals and used at others. How do you know it works at a new one?'
+    when: 'They validate with a random split.'
+deepDives:
+  - question: 'What counts as the truth for a scan, and how do you handle readers who disagree?'
+    goodAnswer: 'Rejects one report as the truth because it is one view and later shaped by the flag. Uses a panel blinded to the report and the model, a third reader to settle disagreement, and keeps the disagreement as a soft label and a flag. A later confirming result upgrades the validation set only, so training does not wait. Names the selection fault: follow-up exists for scans that looked suspicious, which is verification bias, and fixes it with a random slice read by the panel with logged chances used as weights. States the cost of {{reader_hours_per_day}} and that consensus can still share a bias. For the push, it says the random slice alone would take {{random_gold_days}} to reach {{positives_needed}}, so enriched picks supply the positives with their chances as weights, the cut carries a wide margin, and readers are told that type''s recall is not yet bounded.'
+    push: 'The random slice has been read for months and still holds only a handful of urgent positives for the rarest type. How do you set that type''s cut, and what do you tell the readers?'
+    figures: [readers, bias]
+  - question: 'How does training data leave a hospital without exposing patients?'
+    goodAnswer: 'Scores inside the hospital gateway so images never leave for scoring. Exports only a de-identified sample with headers and burned-in text stripped, and checks rare cases and small groups. Only counts and histograms leave for monitoring. Names re-identification from rare cases as the remaining risk. For the push, it runs text detection on the pixels of every export, pauses a site''s export after a scanner software change until a reviewed sample passes, and admits that a check lowers the chance of a leak without proving there is none.'
+    push: 'After a software update, one hospital''s scanners stamp the ward and the patient''s initials into a new corner of the image. Header stripping still passes. What catches it, and what if nothing does?'
+    figures: [diagram:export, leaves]
+  - question: 'How do you choose the model and decide when a flag is raised?'
+    goodAnswer: 'Starts from arrival order as baseline and fallback, compares a linear model on frozen features, and picks a fine-tuned image network because small findings need pixel detail and compute is small, {{site_gpu_load}} at the busiest hour. One network gives finding scores and a heatmap. Sets one cut per finding type from a recall target, with {{critical_recall_pct}} for the urgent type, calibrated per scanner make, and prices a false flag in reader time. Checks the heatmap against expert outlines. For the push, it suspects the model learned the treatment rather than the finding, measures recall on the slice of scans with no tube, and makes sure untreated urgent scans are well represented in training and in the cut''s validation slice.'
+    push: 'At one hospital, high scores for a collapsed lung come mostly from scans taken after a chest tube was already placed. What has the model learned, and how would you find out?'
+    figures: [outputs, cuts]
+  - question: 'How do you show it works on hospitals and scanner makes it has not seen?'
+    goodAnswer: 'Splits by hospital and by scanner make, never by scan. Gates offline with sensitivity floors and confidence bounds, then a silent run in new hospitals, then a reader study with each reader with and without the tool, then staged rollout. Sizes it from {{positives_needed}}, {{study_scans}} and {{study_days}}, and the panel reading at {{study_panel_hours}}. Stops early only if a scanner make''s misses rule out its recall floor at a confidence bound, or the flag rate leaves its band, and knows that zero misses in {{positives_needed}} is a hard bar for a model whose true recall sits at {{critical_recall_pct}}. For the push, it holds that make on the baseline, since a few positives bound nothing, and extends the silent run or adds sites with that make until its own bound is met, rather than releasing on the pooled result. Watches sensitivity on unflagged scans for readers leaning on the tool, which is automation bias.'
+    push: 'In the silent run, one study hospital uses a scanner make that is rare at the training sites, and only a few of the urgent positives came from it. Every other make passes. Do you release at that hospital?'
+    figures: [diagram:learn, study, release]
+followUps:
+  - question: 'A hospital buys a new scanner make. What happens?'
+    goodAnswer: 'Daily score histograms and pixel statistics for the make show a shift. Hold that make on the baseline until it is recalibrated and a silent run passes.'
+    figures: [drift]
+  - question: 'How do you know when the model misses an urgent finding?'
+    goodAnswer: 'Log it when a radiologist finds one that was unflagged. Pooled that is {{weekly_misses}} a week, but one hospital sees only {{site_misses_month}} a month, so judge by scanner make and pool across sites.'
+  - question: 'The model is down. What do readers see?'
+    goodAnswer: 'The worklist falls back to arrival order and the referrer mark, as before. No scan is lost or delayed beyond today.'
+    figures: [fallback]
+  - question: 'Readers say there are too many urgent flags. What do you change?'
+    goodAnswer: 'Look at the share right: about {{urgent_ppv}} of urgent flags are correct at the target recall. Raise that cut only with the clinical lead, recheck recall by make, and do not trade away the recall floor.'
+  - question: 'How do you retrain without learning from your own flags?'
+    goodAnswer: 'Train on panel labels and report labels from before launch only. Keep a random slice read blinded to the flag, so later reports are not counted as independent labels.'
+rubric:
+  - dimension: framing
+    strong: 'Frames it as assisting the radiologist and ordering the worklist, turns the goal into a score per finding type and a label, and prices false flags in reader time against missed findings.'
+    weak: 'Starts with a network, aims at overall accuracy, or talks of replacing the doctor.'
+  - dimension: dataAndFeatures
+    strong: 'Builds labels from several blinded readers with disagreement kept, names delay, noise and selection, uses a random slice with weights, logs the served input under the request id and checks it daily. Keeps training data de-identified and scores inside the hospital.'
+    weak: 'Trains on report text as the truth, rebuilds inputs later, or sends full images to a central service.'
+  - dimension: modelChoice
+    strong: 'Starts from arrival order, compares a simpler model, picks a fine-tuned network for small findings, shows that the count of scans does not force stages, and sets a cut per finding type for recall.'
+    weak: 'Names a network from memory, uses one cut for everything, or builds stages the numbers do not need.'
+  - dimension: evaluation
+    strong: 'Names what the logs cannot show, because follow-up goes to suspicious scans. Splits by hospital and scanner make, runs a silent run and a reader study, sizes it from the positives needed, and keeps guardrails such as sensitivity on unflagged scans.'
+    weak: 'Splits scans at random, proposes an experiment that withholds the tool from patients, or reports one overall score.'
+  - dimension: servingAndMonitoring
+    strong: 'Meets the turnaround budget with room to spare, falls back to the baseline, watches score histograms per scanner make, pools misses across sites, and names the loop where flags change reports.'
+    weak: 'Treats the model as finished, has no fallback, or judges misses at a single hospital.'
+  - dimension: communication
+    strong: 'Leads from the clinical goal to labels, privacy, model and study, checks the interviewer at natural points and keeps the board and the talk together.'
+    weak: 'Long silences or a monologue, or the board and the talk drift apart.'
+neverReveal:
+  - external validation
+  - operating point
+  - reference standard
+  - automation bias
+  - verification bias
+safeWords:
+  - {for: external validation, say: 'testing on hospitals the model never saw'}
+  - {for: operating point, say: 'the score level where a flag is raised'}
+  - {for: reference standard, say: 'what is taken as the truth for a scan'}
+  - {for: automation bias, say: 'readers relaxing because a tool is present'}
+  - {for: verification bias, say: 'later results existing mostly for scans that looked suspicious'}
+interviewerNotes: 'Most candidates start with a network. Let them, then see whether they come back to who says a finding is really there. Spend about six minutes on framing and the goal, about nine on data, labels and privacy, about ten on the model and the cut, about eleven on the deep dive on testing at new hospitals, and about six on evaluation and monitoring. Strong signals are blinded readers with disagreement kept, a random slice for what follow-up never covers, scoring inside the hospital, a cut per finding type, and a study that splits by hospital. Do not drill on architecture. If they propose a patient experiment, ask what happens to the patients without the tool. Leave time for drift, because weak answers stop at training.'
+teaching:
+  intuition: 'Start from the harm. A missed urgent finding hurts a patient, so the tool is judged by recall per finding type, and the truth comes from experts who sometimes disagree. Privacy then settles where the model runs: inside the hospital, with only a cleaned sample leaving for labels. The number of scans is small, so the hard parts are labels, the cut and proving it on new hospitals, not speed.'
+  prerequisites:
+    - 'What a label and a training example are'
+    - 'Sensitivity, specificity and a score threshold'
+    - 'What a confusion between hospitals or machines does to a model'
+    - 'Why a random split can leak'
+  analogies:
+    - 'A second pair of eyes on a proofread. The editor still reads every page, and the helper is judged by what it catches and what it lets the editor stop checking.'
+    - 'A smoke alarm with a different setting for each room. A kitchen needs a different level than a hallway.'
+  lesson:
+    - ask: 'A chest scan has just been taken. What should improve if this works, and what happens to that scan on its way to the doctor?'
+      goal: 'Follows the scan from the archive through the gateway, preprocessing, the model and the worklist rules to the reading screen, all inside the hospital, and says the goal is fewer missed or late findings without too many false flags: a chance per finding type and where, assisting a reader who still reads every scan.'
+      figures: [diagram:start]
+    - ask: 'The gateway has served a scan. What should it write down so you can learn from it later?'
+      goal: 'Writes the scores, the flags shown, the model and preprocessing versions and a hash of the input as served under the request id, with no image, so examples are built from what was served and a daily check can catch preprocessing that drifts.'
+      figures: [diagram:log]
+    - ask: 'Every scan carries private health information. What may leave the hospital?'
+      goal: 'Scores inside the hospital and copies out only a cleaned sample, picked from the log, with headers and burned-in text stripped, and names re-identification from rare cases as the risk a check lowers but cannot rule out.'
+      figures: [diagram:export, leaves]
+    - ask: 'Two experts look at one scan and disagree. What is the label?'
+      goal: 'Uses a panel blinded to the report and the model, with a third reader, keeps the disagreement as a soft label and a flag, and does not rely on one report, which after launch was written by someone who saw the flag.'
+      figures: [diagram:labels, readers]
+    - ask: 'Which scans ever get a later result, and what does that do to what you can learn?'
+      goal: 'Says follow-up goes mostly to scans that looked suspicious, and adds a random slice of every scan with its chance of being picked kept, so each pick counts with the inverse of that chance as its weight.'
+      figures: [diagram:slice, bias]
+    - ask: 'How do the copies and the labels become a model a hospital can use?'
+      goal: 'Joins labels to the input as served, by request id, splits the late result so training does not wait, and stores each model with its data and label versions, signed, in the registry.'
+      figures: [diagram:learn, pipeline, example, load]
+    - ask: 'What do you start with, is speed a problem here, and what does the worklist do if the model is down?'
+      goal: 'Starts from arrival order as baseline and fallback, works out that one scan fits the time easily so the numbers do not force stages, and says a model that is down leaves the worklist in its old order with no scan lost.'
+      figures: [diagram:start, path, fallback]
+    - ask: 'How does a score become a flag, and who decides the level?'
+      goal: 'Sets a cut for each finding type from a recall target, calibrated per scanner make, prices a false flag in reader time, and checks the highlight against outlines.'
+      figures: [diagram:start, outputs, cuts]
+    - ask: 'Walk one scan to the worklist, then one day of learning.'
+      goal: 'Walks both flows, and says the halves meet at the decision log, the research archive and the model registry.'
+      figures: [diagram:start, serve, learn]
+    - ask: 'Your model wins offline. What happens before a new hospital depends on it?'
+      goal: 'Splits by hospital and scanner make, runs a silent run and a reader study, does not run a patient experiment, and lets a model reach a hospital only as a signed package, which the gateway checks before it swaps the old one out.'
+      figures: [diagram:learn, study, release]
+    - ask: 'A year later, what has quietly gone wrong, and how would you see it?'
+      goal: 'Names a new scanner make, held on the old order until recalibrated, preprocessing that no longer matches, rolled back when the daily hashes differ, and the loop where flags change reports, watched by histograms per make and a blinded random slice.'
+      figures: [diagram:log, drift]
+  practiceVariants:
+    - change: 'The images become skin photos taken on patient phones.'
+      teaches: 'Device variety is far larger, so calibration and a held-out device matter more.'
+    - change: 'The tool must run on each scan the moment it is taken, on the scanner itself.'
+      teaches: 'Compute becomes the constraint, and a smaller model and stages may be needed.'
+    - change: 'A new urgent finding type is added.'
+      teaches: 'A new output means the full study again, with its own positives needed.'

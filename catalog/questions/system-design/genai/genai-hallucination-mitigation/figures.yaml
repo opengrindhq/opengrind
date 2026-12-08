@@ -1,0 +1,569 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  target: 0.01
+  request_ids: ['r-7731', 'r-7732']
+  events_seen: [3, 2]
+  confidence: [0.99, 0.88]
+  claim_scores: [0.71, 0.95, 0.98]
+  draft_days: '45 days'
+  source_days: '30 days'
+  invoice_limit: '10,000 dollars'
+  sample_weights: [1, 6]
+  show_at: [0.97, 0.99, 0.95]
+  warn_at: [0.8, 0.85, 0.75]
+  measured_error: [0.008, 0.002, 0.009]
+  table_versions: ['d-31', 'd-31', 'd-31']
+  prompt_versions: ['p-12', 'p-13']
+  run_silent: 0.011
+  run_drafted_bad: 0.045
+  run_declined: [0.94, 0.95]
+  run_plain: [0.81, 0.84]
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: 'one question from staff to the model'}
+  - {id: data, role: answer, label: what the answer log keeps}
+  - {id: find, role: answer, label: passages to answer from}
+  - {id: verify, role: answer, label: a check before anything is shown}
+  - {id: support, role: answer, label: a cheap model that scores support}
+  - {id: decide, role: answer, label: scores turned into what staff see}
+  - {id: evals, role: answer, label: testing every change}
+  - {id: audit, role: answer, label: people reading live answers}
+  network:
+    style: system
+    nodes:
+    - {id: evals, label: Eval runner, kind: worker, lane: write, layer: 0, note: tests every change, reveal: evals, hover: 'Replays the labelled set before any change, and refits the cut-offs each month'}
+    - {id: staff, label: Staff, kind: client, layer: 0, note: ask and read, hover: 'The page where staff ask and read the answer'}
+    - {id: audit, label: Audit tool, kind: worker, lane: write, layer: 0, note: picks answers to read, reveal: audit, hover: 'Samples shown answers each day and puts each claim in front of a reviewer with its sources'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets staff in, hover: 'Signs staff in and carries the answer back'}
+    - {id: labels, label: Labels, kind: database, layer: 1, note: what people marked, reveal: evals, hover: 'Questions with known outcomes, and claims people have marked supported or not'}
+    - {id: answer, label: Answer service, kind: service, lane: write, layer: 2, note: runs each question, hover: 'Asks retrieval for passages, has the model write, and decides what staff are shown'}
+    - {id: retrieval, label: Retrieval, kind: search, layer: 3, note: finds passages, reveal: find, hover: 'Finds and scores passages the asker may read, kept fresh from the documents. Built and run by another team'}
+    - {id: verifier, label: Verifier, kind: service, lane: read, layer: 3, note: checks each sentence, reveal: verify, hover: 'Checks what the model wrote before staff see it'}
+    - {id: decisions, label: Cut-off table, kind: database, layer: 3, note: scores into labels, reveal: decide, hover: 'Thresholds by slice that turn scores into a label, each with its measured error rate. Versioned'}
+    - {id: checker, label: Support model, kind: service, lane: read, note: scores each claim, layer: 4, reveal: support, hover: 'Our own small model on GPUs, scoring each claim against each passage'}
+    - {id: model, label: Model API, kind: external, layer: 4, note: writes the draft, hover: 'A hosted model API. Versions pinned'}
+    - id: log
+      label: Answer log
+      kind: database
+      layer: 4
+      note: every answer, for a year
+      reveal: data
+      hover: 'Every answer with its events, claims, scores, verdicts and label, under its request id'
+      compartments:
+      - title: each answer
+        lines:
+        - {text: 'request id → label', reveal: data}
+        - {text: who owns it and its status, reveal: data}
+        - {text: each sentence as sent, reveal: data}
+        - {text: claims and their verdicts, reveal: verify}
+        - {text: its chance and which cut-offs, reveal: decide}
+    edges:
+    - {from: staff, to: gateway, label: asks}
+    - {from: gateway, to: answer, label: passes it on}
+    - {from: answer, to: model, label: has it write}
+    - {from: answer, to: log, label: writes what it sends, reveal: data}
+    - {from: answer, to: retrieval, label: finds passages, reveal: find}
+    - {from: answer, to: verifier, label: sends each sentence, reveal: verify}
+    - {from: verifier, to: model, label: 'splits it, asks on the unsure', reveal: verify}
+    - {from: verifier, to: checker, label: asks for scores, reveal: support}
+    - {from: answer, to: decisions, label: reads the cut-offs, reveal: decide}
+    - {from: evals, to: labels, label: reads the labels, reveal: evals}
+    - {from: evals, to: answer, label: replays questions, reveal: evals}
+    - {from: evals, to: decisions, label: writes new cut-offs, reveal: evals}
+    - {from: labels, to: checker, label: trains it, async: true, reveal: evals}
+    - {from: audit, to: log, label: picks answers, reveal: audit}
+    - {from: audit, to: labels, label: saves what people said, reveal: audit}
+
+- id: ask
+  form: sequence
+  title: A question answered
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: staff, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: answer, of: diagram}
+    - {id: retrieval, of: diagram}
+    - {id: verifier, of: diagram}
+    - {id: model, of: diagram}
+    frames:
+    - {id: weak, label: when the best passage scores under the bar}
+    messages:
+    - {from: staff, to: gateway, label: ask, detail: 'Someone types a question. The page makes a request id for it and opens a stream to the gateway; if it posts again after a timeout, the same id gets the same stream, never a second draft.'}
+    - {from: gateway, to: answer, label: forward, detail: 'The gateway checks the sign-in and passes the question on with who is asking. The service writes the request to the answer log as streaming, takes a lease on it, and pins the current version of the cut-off table for the whole answer.'}
+    - {from: answer, to: retrieval, label: find, detail: 'Retrieval returns the best passages this person may read, each with an id, its document''s date, owner and kind, and a relevance score.'}
+    - {from: retrieval, to: answer, label: passages, reply: true, detail: 'The best {{passages_in_prompt}} come back with their scores, about {{passage_tokens}} of text. The question''s slice for now is the kind of the best passage.'}
+    - {from: answer, to: gateway, label: decline, reply: true, frame: weak, detail: 'If the best score is under the pinned bar for that slice, no draft is written. The reply says nothing could be confirmed and lists the closest documents and who owns them.'}
+    - {from: gateway, to: staff, label: decline, reply: true, frame: weak, detail: 'Staff see the closest documents to open themselves, and never a guess.'}
+    - {from: answer, to: model, label: write, detail: 'The large model gets the fixed instructions first, so they are a cached prefix, then the passages under their ids, then the question. It must open with the direct answer and cite an id after each sentence.'}
+    - {from: model, to: answer, label: sentence, reply: true, detail: 'Tokens stream back. Each time a sentence ends, the service has it whole.'}
+    - {from: answer, to: verifier, label: check, detail: 'The sentence goes to the verifier with the question, the sentences before it, and the passages it cites.'}
+    - {from: verifier, to: answer, label: verdicts, reply: true, detail: 'A verdict comes back for each claim in the sentence, with a support score, in about {{check_s}}, or {{judge_s}} more when the judge reads it.'}
+    - {from: answer, to: gateway, label: release, reply: true, detail: 'A sentence is sent only once its claims have verdicts, and is written to the answer log as an event first, so a resume reads it from there. A claim that failed is sent marked. The first sentence arrives after {{first_shown_s}}.'}
+    - {from: gateway, to: staff, label: sentence, reply: true, detail: 'Staff read the answer as it grows, one checked sentence at a time; nothing unchecked is ever on screen.'}
+    - {from: answer, label: decide, detail: 'At the draft''s end, the pinned table''s bars for the strictest kind of passage the claims rest on turn the scores into one chance and a label: plain or warned once anything is shown. A failed answering claim had made it not confirmed.'}
+    - {from: answer, to: gateway, label: label, reply: true, detail: 'The label goes out last, at {{last_shown_s}}, with the error rate people measured for that label.'}
+    - {from: gateway, to: staff, label: label, reply: true, detail: 'The page shows the label and its known error rate, and the citations under each sentence.'}
+
+- id: verify
+  form: sequence
+  title: One sentence, checked
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: answer, of: diagram}
+    - {id: verifier, of: diagram}
+    - {id: model, of: diagram}
+    - {id: checker, of: diagram}
+    frames:
+    - {id: unsure, label: when a score falls in the unsure middle}
+    messages:
+    - {from: answer, to: verifier, label: sentence, detail: 'The sentence, the question, the sentences before it, and the ids of the passages it cites.'}
+    - {from: verifier, to: model, label: split, detail: 'The small model splits the sentence into claims that each say one thing, and rewrites each to stand alone: "it" becomes the thing it means.'}
+    - {from: model, to: verifier, label: claims, reply: true, detail: 'Each claim comes back tied to the passages its sentence cited. Code checks that every number and name in the sentence landed in some claim.'}
+    - {from: verifier, label: numbers, detail: 'Code writes each number, date, amount and duration as a value, a unit, a word such as at least, and a period, and looks for that form in the claim''s passage. In no passage, the claim fails; only in another, the judge reads it.'}
+    - {from: verifier, to: checker, label: score, detail: 'Each claim is scored against each of the prompt''s passages, {{pairs_per_answer}}, so a claim that cites the wrong passage is linked to the one that supports it.'}
+    - {from: checker, to: verifier, label: scores, reply: true, detail: 'A support score for every pair, and one for the sentence against its claims joined, so a fact the split dropped shows. Above the high bar a claim is supported, below the low bar it is not.'}
+    - {from: verifier, to: model, label: judge, frame: unsure, detail: 'A claim whose best score falls between the bars goes to the large model as a judge, with its two best passages. The judge must quote the span that supports it.'}
+    - {from: model, to: verifier, label: verdict, reply: true, frame: unsure, detail: 'Code checks the quoted span is in the passage word for word. A verdict with no real quote counts as not supported.'}
+    - {from: verifier, to: answer, label: verdicts, reply: true, detail: 'One verdict per claim: supported by which passage, not supported, or contradicted, with its score and what decided it.'}
+
+- id: resume
+  form: sequence
+  title: When a stream breaks, and a year on
+  reveal:
+  - {id: drop, role: answer, label: the page loses its connection}
+  - {id: stop, role: answer, label: staff press stop}
+  - {id: dies, role: answer, label: the instance writing it dies}
+  - {id: year, role: answer, label: a year after it was asked}
+  sequence:
+    numbered: true
+    actors:
+    - {id: staff, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: answer, of: diagram}
+    - {id: model, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: staff, to: gateway, label: 'after event {{given.events_seen[0]}}', detail: 'The page lost its connection while {{given.request_ids[1]}} was streaming. It asks for the rest after event {{given.events_seen[0]}}, the last one it got.'}
+    - {from: gateway, to: answer, label: passes it on, detail: 'It may land on any instance of the answer service, not only the one writing the answer.'}
+    - {from: answer, to: log, label: 'what next?', detail: 'That instance reads the events after event {{given.events_seen[0]}}. Each was written to the log before it was sent.'}
+    - {from: log, to: answer, label: the rest, reply: true, detail: 'The checked sentences the page missed, as they were sent.'}
+    - {from: answer, to: gateway, label: the rest, reply: true, detail: 'It sends them from the log.'}
+    - {from: gateway, to: staff, label: the rest, reply: true, detail: 'The page carries on from where it was.'}
+    - {from: staff, to: gateway, label: stop, reveal: stop, detail: 'Staff press stop on {{given.request_ids[1]}}.'}
+    - {from: gateway, to: answer, label: passes it on, reveal: stop, detail: 'It lands on an instance that does not own the answer.'}
+    - {from: answer, to: log, label: flag stop, reveal: stop, detail: 'That instance sets a stop flag on the answer''s row.'}
+    - {from: answer, to: log, label: 'any flag?', reveal: stop, detail: 'The owner holds the lease on the row and renews it every few seconds. At the next sentence it reads the flag.'}
+    - {from: answer, to: model, label: stop, reveal: stop, detail: 'It cancels the draft and any judge call, so their billing stops.'}
+    - {from: answer, to: gateway, label: stopped, reply: true, reveal: stop, detail: 'Staff get stopped, with the checked sentences so far.'}
+    - {from: gateway, to: staff, label: stopped, reply: true, reveal: stop, detail: 'Nothing unchecked was ever shown.'}
+    - {from: answer, label: dies, reveal: dies, detail: 'Another time, the owner of {{given.request_ids[0]}} dies after event {{given.events_seen[1]}}. It stops renewing its lease.'}
+    - {from: answer, to: log, label: mark failed, reveal: dies, detail: 'When the lease runs out, the row is marked failed. The checked sentences stay in the log.'}
+    - {from: answer, to: gateway, label: failed, reply: true, reveal: dies, detail: 'The page keeps the checked sentences and is offered the closest documents instead of a finished label.'}
+    - {from: gateway, to: staff, label: failed, reply: true, reveal: dies, detail: 'Asking again starts a new request id.'}
+    - {from: log, label: deletes it, reveal: year, detail: 'A year after it was asked, the answer and its events are deleted.'}
+
+- id: learn
+  form: sequence
+  title: Live answers and what they change
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: audit, of: diagram}
+    - {id: log, of: diagram}
+    - {id: labels, of: diagram}
+    - {id: evals, of: diagram}
+    - {id: answer, of: diagram}
+    - {id: decisions, of: diagram}
+    frames:
+    - {id: passes, label: only if the new table passes}
+    messages:
+    - {from: audit, to: log, label: sample, detail: 'Each day the audit tool draws answers from the log, more of the rare kinds than of the common ones, and records each one''s chance of being drawn.'}
+    - {from: log, to: audit, label: answers, reply: true, detail: 'Each answer comes with its claims, the passages, the scores and the label staff saw. The reviewer sees the claims and passages, not the scores.'}
+    - {from: audit, to: labels, label: claim labels, detail: 'A reviewer from the team that owns the documents marks each claim supported, not supported or contradicted. A share is marked twice by two people.'}
+    - {from: evals, to: labels, label: read, detail: 'Once a month the eval runner reads the new labels with the labelled question set.'}
+    - {from: labels, to: evals, label: labels, reply: true, detail: 'Answers with known outcomes, by slice, with their weights.'}
+    - {from: evals, to: answer, label: replay, detail: 'It replays the labelled questions through the answer service on a fixed snapshot of the documents.'}
+    - {from: answer, to: evals, label: results, reply: true, detail: 'Every claim''s scores and every answer''s label come back.'}
+    - {from: evals, label: refit, detail: 'It refits the map from scores to the chance an answer is fully supported, and picks each slice''s bars for its target error rate.'}
+    - {from: evals, to: decisions, label: publish, frame: passes, detail: 'A new version of the table is published only if every slice''s estimate on labels the fit did not see meets its target, and for contracts the top of its range does. The old version stays to switch back to.'}
+
+- id: cost
+  form: chart
+  title: Dollars per answer, by part
+  caption: Each part of writing and checking one answer, to scale
+  reveal:
+  - {id: write, role: answer, label: writing the draft}
+  - {id: check, role: answer, label: checking its claims}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Passages in the prompt, value: '{{cost_passages}}'}
+      - {label: 'The draft''s tokens', value: '{{cost_output}}'}
+      - {label: Judge on unsure claims, value: '{{cost_judge}}', reveal: check}
+      - {label: Support model GPUs, value: '{{cost_checker}}', reveal: check}
+      - {label: Splitting into claims, value: '{{cost_split}}', reveal: check}
+      - {label: 'Instructions, cached', value: '{{cost_instr}}'}
+      - {label: The question itself, value: '{{cost_question}}'}
+
+- id: timing
+  form: chart
+  title: When staff can read the first words
+  caption: 'Three ways to show a checked answer, on one clock'
+  reveal:
+  - {id: hold, role: answer, label: hold the whole answer}
+  - {id: stream, role: answer, label: stream it and mark later}
+  - {id: release, role: answer, label: each sentence once checked}
+  chart:
+    x: {kind: number, label: seconds after the question}
+    bands:
+    - id: hold-all
+      label: Hold the whole answer
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{draft_end_s}}', label: blank screen, tone: muted}
+      - {start: '{{draft_end_s}}', end: '{{last_shown_s}}', label: checking, tone: muted}
+      - {start: '{{last_shown_s}}', end: '{{last_shown_s}}', label: shown, tone: good}
+    - id: stream-mark
+      label: Stream and mark later
+      ends: half
+      reveal: stream
+      spans:
+      - {start: '{{given.zero}}', end: '{{to_first_token_s}}', label: blank, tone: muted}
+      - {start: '{{to_first_token_s}}', end: '{{draft_end_s}}', label: unchecked text on screen, tone: bad}
+    - id: by-sentence
+      label: Each sentence once checked
+      ends: half
+      reveal: release
+      spans:
+      - {start: '{{given.zero}}', end: '{{first_shown_s}}', label: blank, tone: muted}
+      - {start: '{{first_shown_s}}', end: '{{last_shown_s}}', label: checked sentences arrive, tone: good}
+
+- id: schema
+  form: network
+  title: What the layer keeps for each answer
+  caption: 'Answers, their claims and the labels people give them, with example rows'
+  reveal:
+  - {id: answers, role: answer, label: each answer}
+  - {id: claims, role: answer, label: its claims and their verdicts}
+  - {id: decided, role: answer, label: what its label was judged with}
+  - {id: labels, role: answer, label: what people say about them}
+  network:
+    style: tables
+    nodes:
+    - id: answers
+      label: answers
+      note: 'One row per question, in the answer log.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: The id feedback and the audit name}
+        - {text: asker, sub: text, note: 'Who asked, shown to reviewers under a stand-in name'}
+        - {text: asked_at, sub: time, note: When}
+        - {text: slice, sub: text, note: 'policy, contract or product'}
+        - {text: label, sub: text, note: 'plain, warned or not confirmed'}
+        - {text: status, sub: text, note: 'streaming, complete, stopped or failed'}
+        - {text: lease, sub: text, note: 'The instance writing it, and until when'}
+        - {text: versions, sub: text, note: The prompt and model it ran}
+        - {text: confidence, sub: float, note: The chance every claim is supported, reveal: decided}
+        - {text: table_version, sub: text, note: The cut-off table it was judged with, reveal: decided}
+      - title: example rows
+        columns: [request_id, slice, label]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', policy, plain]
+        - cells: ['{{given.request_ids[1]}}', contract, warned]
+      - title: their chance
+        columns: [request_id, confidence]
+        reveal: decided
+        lines:
+        - cells: ['{{given.request_ids[0]}}', '{{given.confidence[0]}}']
+        - cells: ['{{given.request_ids[1]}}', '{{given.confidence[1]}}']
+    - id: answer-events
+      label: answer_events
+      note: 'Each event as sent, written before it is sent. Kept a year, then deleted.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, ref: answers.request_id, note: The answer it belongs to}
+        - {text: event_id, sub: int, badge: pk, note: What a resume asks after}
+        - {text: body, sub: json, note: 'A sentence with its verdicts, the label, or a status'}
+    - id: claims
+      label: claims
+      note: 'One row per claim, kept with its answer.'
+      reveal: claims
+      compartments:
+      - title: columns
+        lines:
+        - {text: claim_id, sub: text, badge: pk, note: The answer and its place in it}
+        - {text: request_id, sub: text, badge: fk, ref: answers.request_id, note: The answer it came from}
+        - {text: text, sub: text, note: 'The claim, rewritten to stand alone'}
+        - {text: passage_id, sub: text, note: The passage that supports it best}
+        - {text: numbers_ok, sub: bool, note: 'Every number, in its full form, found in that passage'}
+        - {text: score, sub: float, note: The support model's score}
+        - {text: verdict, sub: text, note: 'supported, not supported or contradicted'}
+        - {text: decided_by, sub: text, note: 'code, support model or judge'}
+      - title: example rows
+        columns: [claim_id, passage_id, score, verdict, decided_by]
+        lines:
+        - cells: ['{{given.request_ids[0]}}.a', laptop.monitors, '{{given.claim_scores[2]}}', supported, support model]
+        - cells: ['{{given.request_ids[1]}}.a', terms.payment, '{{given.claim_scores[0]}}', not supported, code]
+        - cells: ['{{given.request_ids[1]}}.b', terms.approval, '{{given.claim_scores[1]}}', supported, support model]
+    - id: claim-labels
+      label: claim_labels
+      note: 'What a reviewer said about a claim. Labels that measure the support model never train it.'
+      reveal: labels
+      compartments:
+      - title: columns
+        lines:
+        - {text: claim_id, sub: text, badge: pk, ref: claims.claim_id, note: The claim reviewed}
+        - {text: reviewer, sub: text, badge: pk, note: 'Who, from the team that owns the documents'}
+        - {text: verdict, sub: text, note: 'supported, not supported or contradicted'}
+        - {text: weight, sub: float, note: One over the chance its answer was drawn}
+        - {text: planted, sub: bool, note: A known wrong claim put in to test reviewers}
+        - {text: use, sub: text, note: 'train or measure, never both'}
+      - title: example rows
+        columns: [claim_id, reviewer, verdict, weight]
+        lines:
+        - cells: ['{{given.request_ids[0]}}.a', u-mira, supported, '{{given.sample_weights[0]}}']
+        - cells: ['{{given.request_ids[1]}}.a', u-tom, not supported, '{{given.sample_weights[1]}}']
+
+- id: split
+  form: row
+  title: One sentence of a draft about supplier invoices
+  reveal:
+  - {id: case, role: example, label: the sentence and what it cites}
+  - {id: claims, role: answer, label: the claims in it}
+  - {id: checks, role: answer, label: what each check says}
+  row:
+    strips:
+    - label: The draft says
+      cells:
+      - {text: 'Paid within {{given.draft_days}}, and over {{given.invoice_limit}} needs approval.', sub: about supplier invoices}
+    - label: The passages it cites
+      cells:
+      - {text: terms.payment, sub: 'paid within {{given.source_days}}'}
+      - {text: terms.approval, sub: 'over {{given.invoice_limit}}, director approves'}
+    - label: First claim
+      reveal: claims
+      cells:
+      - {text: 'Supplier invoices are paid within {{given.draft_days}}', sub: rests on terms.payment}
+    - label: Second claim
+      reveal: claims
+      cells:
+      - {text: 'Supplier invoices over {{given.invoice_limit}} need approval', sub: rests on terms.approval}
+    - label: 'Numbers, by code'
+      reveal: checks
+      cells:
+      - {text: '{{given.draft_days}}: in no passage', tone: bad}
+      - {text: '{{given.invoice_limit}} found', tone: good}
+    - label: Support model
+      reveal: checks
+      cells:
+      - {text: '{{given.claim_scores[0]}}', sub: near enough to a model, tone: bad}
+      - {text: '{{given.claim_scores[1]}}', sub: supported, tone: good}
+      then: 'The first claim fails on its number, whatever the score says'
+
+- id: checks
+  form: network
+  title: How one claim gets its verdict
+  reveal:
+  - {id: claim, role: setup, label: a claim and its passages}
+  - {id: code, role: answer, label: numbers first}
+  - {id: small, role: answer, label: a cheap score for every claim}
+  - {id: judge, role: answer, label: a closer read for the unsure ones}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pair, label: 'A claim, with its passages', kind: state}
+    - {id: nums, label: 'Where are its numbers?', kind: decision, reveal: code}
+    - {id: no-num, label: Not supported, kind: end, tone: bad, reveal: code}
+    - {id: score, label: Support model scores it, kind: step, reveal: small}
+    - {id: band, label: 'Where does the score fall?', kind: decision, reveal: small}
+    - {id: yes-high, label: Supported, kind: end, tone: good, reveal: small}
+    - {id: no-low, label: 'Not supported, or contradicted', kind: end, tone: bad, reveal: small}
+    - {id: judge, label: Judge quotes a span, kind: step, reveal: judge}
+    - {id: quote, label: 'Quote in the passage?', kind: decision, reveal: judge}
+    - {id: yes-quote, label: Supported, kind: end, tone: good, reveal: judge}
+    - {id: no-quote, label: 'Not supported, or contradicted', kind: end, tone: bad, reveal: judge}
+    edges:
+    - {from: pair, to: nums}
+    - {from: nums, to: no-num, label: in none}
+    - {from: nums, to: score, label: 'in its passage, or another'}
+    - {from: score, to: band}
+    - {from: band, to: yes-high, label: high}
+    - {from: band, to: no-low, label: low}
+    - {from: band, to: judge, label: 'middle, or numbers elsewhere'}
+    - {from: judge, to: quote}
+    - {from: quote, to: yes-quote, label: 'yes'}
+    - {from: quote, to: no-quote, label: 'no'}
+
+- id: table
+  form: network
+  title: The table that turns a score into a label
+  caption: 'Each slice''s bars and what labelled answers say about them, with example rows'
+  reveal:
+  - {id: bars, role: answer, label: the bars for each slice}
+  - {id: measured, role: answer, label: how often a plain answer was wrong}
+  network:
+    style: tables
+    nodes:
+    - id: decision-rows
+      label: decision_table
+      note: 'One row per slice and version. The answer service reads the current version; the eval runner writes a new one each month.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: version, sub: text, badge: pk, note: Named on every answer judged with it}
+        - {text: slice, sub: text, badge: pk, note: 'policy, contract or product'}
+        - {text: show_at, sub: float, note: At or above this chance the answer is plain}
+        - {text: warn_at, sub: float, note: 'Below show_at and at or above this, warned; below, not confirmed'}
+        - {text: measured_error, sub: float, note: 'Share of plain answers people found wrong, on held-out labels', reveal: measured}
+      - title: example rows
+        columns: [version, slice, show_at, warn_at]
+        lines:
+        - cells: ['{{given.table_versions[0]}}', policy, '{{given.show_at[0]}}', '{{given.warn_at[0]}}']
+        - cells: ['{{given.table_versions[1]}}', contract, '{{given.show_at[1]}}', '{{given.warn_at[1]}}']
+        - cells: ['{{given.table_versions[2]}}', product, '{{given.show_at[2]}}', '{{given.warn_at[2]}}']
+      - title: what labels say
+        columns: [slice, measured_error]
+        reveal: measured
+        lines:
+        - cells: [policy, '{{given.measured_error[0]}}']
+        - cells: [contract, '{{given.measured_error[1]}}']
+        - cells: [product, '{{given.measured_error[2]}}']
+
+- id: shown
+  form: row
+  title: Three questions and what staff see
+  reveal:
+  - {id: asked, role: example, label: three questions}
+  - {id: seen, role: answer, label: what each one shows}
+  row:
+    strips:
+    - label: 'Laptop policy, written down'
+      cells:
+      - {text: 'Approval for a second monitor?'}
+      - {text: From our documents, sub: cited by sentence, tone: good, reveal: seen}
+    - label: Supplier terms, half wrong
+      cells:
+      - {text: 'Who signs off big invoices?'}
+      - {text: Check the source, sub: payment days marked, tone: accent, reveal: seen}
+    - label: Nobody has written it
+      cells:
+      - {text: 'What is next year''s bonus pool?'}
+      - {text: Could not confirm, sub: closest documents and their owners, tone: muted, reveal: seen}
+
+- id: slips
+  form: network
+  title: Where an unsupported claim can go
+  reveal:
+  - {id: drafted, role: setup, label: the claims of one draft}
+  - {id: caught, role: answer, label: what the checks catch}
+  - {id: through, role: answer, label: what gets through}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: all-claims, label: '{{claims_per_answer}} per draft', kind: state}
+    - {id: unsupported, label: '{{unsupported_per_answer}} unsupported', kind: step}
+    - {id: supported, label: The rest are supported, kind: end, tone: good}
+    - {id: caught, label: 'Marked; answer warned, or not confirmed', kind: end, tone: good, reveal: caught}
+    - {id: missed, label: 'Passed: {{silent_rate}} of plain answers', kind: step, tone: bad, reveal: through}
+    - {id: per-day, label: '{{slipped_day}} shown plain', kind: end, tone: bad, reveal: through}
+    edges:
+    - {from: all-claims, to: unsupported, label: '{{draft_unsupported}} of claims'}
+    - {from: all-claims, to: supported}
+    - {from: unsupported, to: caught, label: checks catch most}
+    - {from: unsupported, to: missed, label: '{{checker_miss}} missed'}
+    - {from: missed, to: per-day}
+
+- id: evalset
+  form: network
+  title: Questions with known outcomes
+  caption: 'Questions with known outcomes, by slice, and two runs over them, with example rows'
+  reveal:
+  - {id: questions, role: answer, label: questions with known outcomes}
+  - {id: runs, role: answer, label: one run over them}
+  network:
+    style: tables
+    nodes:
+    - id: eval-questions
+      label: eval_questions
+      note: 'Real questions, labelled by the teams that own the documents. Versioned.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: question_id, sub: text, badge: pk, note: Its id in this version of the set}
+        - {text: question, sub: text, note: As someone asked it}
+        - {text: slice, sub: text, note: 'easy, hard, unanswerable, false premise, conflicting'}
+        - {text: expected, sub: text, note: 'answer, or not confirmed'}
+        - {text: key_facts, sub: list, note: 'The facts a right answer states, with their passages'}
+      - title: example rows
+        columns: [question_id, slice, expected, key_facts]
+        lines:
+        - cells: [q-invoice-days, hard, answer, terms.payment]
+        - cells: [q-bonus-pool, unanswerable, not confirmed, '—']
+        - cells: [q-leave-premise, false premise, answer, leave.annual]
+    - id: eval-runs
+      label: eval_runs
+      note: 'One row per run of a prompt, model and cut-off table over the set.'
+      reveal: runs
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The run}
+        - {text: prompt_version, sub: text, note: The prompt it ran}
+        - {text: silent, sub: float, note: Plain answers with an unsupported claim}
+        - {text: declined, sub: float, note: Unanswerable questions given not confirmed}
+        - {text: plain, sub: float, note: Answerable questions shown with no warning}
+        - {text: warn_precision, sub: float, note: Warned answers that really had a bad claim}
+        - {text: drafted_bad, sub: float, note: Draft claims that no passage supports}
+      - title: example rows
+        columns: [run_id, prompt_version, silent, declined, plain, drafted_bad]
+        lines:
+        - cells: [current, '{{given.prompt_versions[0]}}', '{{silent_rate}}', '{{given.run_declined[0]}}', '{{given.run_plain[0]}}', '{{draft_unsupported}}']
+        - cells: [candidate, '{{given.prompt_versions[1]}}', '{{given.run_silent}}', '{{given.run_declined[1]}}', '{{given.run_plain[1]}}', '{{given.run_drafted_bad}}']
+
+- id: audit-range
+  form: chart
+  title: What a month of sampled answers can tell
+  caption: 'The share of plain answers with an unsupported claim: the estimate, its range and the target'
+  reveal:
+  - {id: estimate, role: setup, label: the estimate and the target}
+  - {id: range, role: answer, label: the range a month gives}
+  chart:
+    x: {kind: number, label: share of plain answers with an unsupported claim}
+    bands:
+    - id: target
+      label: Target
+      spans:
+      - {start: '{{given.target}}', end: '{{given.target}}', label: one in a hundred}
+    - id: estimate
+      label: Expected today
+      spans:
+      - {start: '{{silent_rate}}', end: '{{silent_rate}}', label: the estimate, tone: accent}
+    - id: month
+      label: A month of audit
+      reveal: range
+      spans:
+      - {start: '{{audit_lower}}', end: '{{audit_upper}}', label: where the true share lies, tone: muted}

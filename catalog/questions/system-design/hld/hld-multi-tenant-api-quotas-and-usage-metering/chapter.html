@@ -1,0 +1,263 @@
+<section step="1">
+<p>This question looks like a rate limiter with a bill attached, and the first half of it is. Each tenant has a rate it may call at, and the calls land on many gateway nodes, so the count has to be shared, as in the rate limiter. But money changes the question in three ways. A spending cap is a promise about dollars, and dollars are only known after a call has run, so a cap checked against what has already been counted is always late. A usage record is the basis of an invoice, so a lost record is lost revenue and a doubled one is a customer charged twice, and neither may happen however the network behaves. And a tenant can hurt the others without ever breaking its rate, by sending calls that are heavy. A weak answer draws a counter and a dashboard. A strong one says how the cap holds before the money is known, how each call becomes exactly one line on a bill, and what a heavy tenant can and can't take from the rest.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What does a plan say?</p><p><b>Interviewer:</b> A steady rate and a burst: a standard plan is {{plan_rate}} with a burst of {{plan_burst}}. A limit on calls running at once. And a monthly spending cap, {{cap_dollars}} for a standard plan. A few large tenants have contracts of their own; the largest may call at {{big_rate}}.</p></div>
+<div class="talk"><p><b>You:</b> What is billed: the call, or what it produced?</p><p><b>Interviewer:</b> Both. A call is priced by the units the API reports it used, so its cost is known only when it finishes. The most a call can cost is about {{max_cost}}; a typical one costs {{avg_cost}}. Calls that fail on our side are not billed.</p></div>
+<div class="talk"><p><b>You:</b> How strict is the cap?</p><p><b>Interviewer:</b> Strict. A customer who sets a cap must never be billed above it. The rate can be a little loose for a moment; the cap can't.</p></div>
+<div class="talk"><p><b>You:</b> How much traffic, and how much time may the check add?</p><p><b>Interviewer:</b> About {{avg_rps}} over a day and {{peak_rps}} at the busiest hour, from {{tenants}}. The quota check may add no more than {{budget_ms}} at the slowest.</p></div>
+<div class="talk"><p><b>You:</b> How fresh must the usage a customer sees be?</p><p><b>Interviewer:</b> Within a couple of minutes. It doesn't have to be the bill, but it must never show something that turns out wrong without saying so.</p></div>
+<div class="talk"><p><b>You:</b> One region?</p><p><b>Interviewer:</b> One region to start. Say what changes for several.</p></div>
+
+<h3>What we will build</h3>
+<p>A layer in front of the shared API that every call passes through. It must do five things:</p>
+<ul>
+<li>Let a call in or refuse it against its tenant's rate, burst and limit on calls at once.</li>
+<li>Refuse a call that could take the tenant past its monthly cap, before it runs.</li>
+<li>Record what every call used, once, so it can be invoiced.</li>
+<li>Show each tenant its calls and spend this month within a couple of minutes.</li>
+<li>Take a new plan at a stated time, raise a cap at once, and lower one within seconds.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never past the cap.</b> Whatever crashes or lags, a tenant is never billed above its cap.</li>
+<li><b>Every delivered result billed once.</b> A result goes out only once its usage record is stored, and a resend with the same request id is run and billed once.</li>
+<li><b>Fair.</b> Each tenant gets at least the share of the API its plan pays for, whatever the others send.</li>
+<li><b>Cheap.</b> No more than {{budget_ms}} added at the slowest, and one network call at most.</li>
+<li><b>Honest.</b> The usage page always says how complete it is.</li>
+</ul>
+<p>We leave out how prices are set, taking payment, checking API keys (another service issues them and tells us which tenant each belongs to), and whether the API's own work succeeded beyond the outcome it reports.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer said, plus a few facts about the machines.</p>
+<div data-estimates="assumptions"></div>
+<p>The sums that follow from those:</p>
+<div data-estimates="sums"></div>
+<p>Three of them shape the design. The first is about the count of calls. The gateway fleet is {{gateways}} for the peak, and a standard tenant's {{plan_rate}} spread over them is {{plan_per_node}} on each node. A bucket kept on each node alone would let that tenant through at {{split_rate}}, so the count must be shared, exactly as in the rate limiter. One check per call on a shared quota store is {{peak_rps}}, which {{quota_shards}} serve, each with a copy. {{fig:load}} puts that beside one broken script, which at {{spike_rps}} is {{spike_over}} its plan, and the largest tenant.</p>
+<figure data-figure="load"></figure>
+<p>The second is about money, and it is the one that rules out the easy design. A standard tenant at its full rate spends {{tenant_spend}} and would reach its cap in {{cap_hit_s}}. If the cap were checked against the usage totals, which run {{rollup_lag_s}} behind, that tenant would go {{lag_over}} past its cap before anything noticed. If spend were counted only when a call finishes, a burst of {{plan_burst}} sent together would all see room and could cost up to {{burst_charge}} on top of what was already spent. Both break the one promise that can't bend, so the money a call might cost has to be set aside before it runs.</p>
+<p>The third is the volume of records. A usage event is {{event_bytes}}, and a day holds {{day_events}}, which is {{day_bytes}}, or {{month_bytes}} in a month. That is far too much to sum for a page view: a standard tenant at its full rate makes {{tenant_month_calls}} in a month. Minute totals cut one tenant's month to {{month_minutes}}, and every tenant's day to at most {{minute_rows_day}}. The raw events are still kept, because they are what an invoice is worked out from.</p>
+
+<h3>The API</h3>
+<p>Tenants never call the quota layer. They see it in the headers of their ordinary calls, in two refusals, and in a usage page.</p>
+<pre><code>Any call
+  Authorization: the tenant's API key
+  Request-Id: the tenant's own id for this call; required on billable calls,
+              and the same on a resend
+Any answer
+  RateLimit-Remaining: calls that fit now
+  Usage-Cost: what this call cost, at the price list in force</code></pre>
+<pre><code>Refused, rate or calls at once: 429 Too Many Requests
+  Retry-After: seconds
+  body: { code: "rate_limited" | "too_many_running", retry_after }
+Refused, cap: 402
+  body: { code: "spending_cap_reached", cap, spent, period_end }</code></pre>
+<p class="note">A billable call without a Request-Id is refused with a 400: without one, a resend can't be told from a new call. A cap refusal has no Retry-After: waiting won't help until the month turns or the tenant raises its cap. A failure of our own is a 503, never either of these.</p>
+<pre><code>GET /v1/usage?month=2026-11
+  returns: spent, held, cap, complete_through, provisional,
+           days: [{ day, calls, refused, cost }]</code></pre>
+<p>Inside, the gateway calls the quota store, the quota store calls the balance service, and the meter reports to it.</p>
+<pre><code>take(tenant, request_id, rate, burst, max_running, amount)
+  returns: ok, hold, tokens_left | refused, reason, retry_in
+settle([hold, cost]...)
+  returns: done
+grant(tenant, node)            returns: grant, amount, expires_at
+close(grant, spent)            returns: freed</code></pre>
+<p class="note">The gateway sends the plan's numbers and its version with each take, so the quota store never needs to know about plans. A take with a request id it already holds returns the same hold, so a resend takes nothing twice.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the five things the layer keeps. <code>buckets</code> and <code>holds</code> live in the memory of the quota node that owns the tenant: the tokens the tenant has, its calls running, its current grant of credit and what is left of it, and one hold for each call running. If a node lost all of that, a tenant could get up to one extra burst, and no money, because money is only ever spent out of a grant. <code>grants</code> lives in the balance service's database, beside one row per tenant and month with its cap, and it is the only place the cap is enforced. <code>usage_events</code> is the record of what each call used; it is never changed, and it is what an invoice is worked out from. <code>minute_totals</code> is built from the events for the usage page, and can be rebuilt from them. The deep dives explain why each one exists.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the tenant. A call reaches a gateway node through the load balancer. The node knows every tenant's plan from memory, pushed to it by the balance service. It makes one call to the quota store, to the node that owns this tenant, which in one step takes a token, takes a slot for a call running, and holds the most this call can cost out of the tenant's credit. The quota node gets that credit in grants from the balance service, a database that never hands out more than the cap. The gateway forwards the call to the shared API, which does the work, appends a usage record to the usage log, and only then answers, with the units it used. The gateway prices them, answers the tenant, and tells the quota node the real cost, so the rest of the hold goes back. The meter reads the log, drops repeats, writes the events to files and the minute totals beside them, and tells the balance service what each grant spent. The usage page reads the totals, and at the end of the month the invoice job works every bill out again from the raw events. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first real choice is when a call's money is counted, and {{fig:charge-options}} compares three answers.</p>
+<figure id="charge-options"><table class="compare">
+<thead><tr><th>Charge on arrival</th><th>Charge when it finishes</th><th class="picked">Hold the most on arrival, charge when it finishes<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>The cap is checked before any work</li></ul></td><td><ul><li>The bill is what the call really used</li></ul></td><td class="picked"><ul><li>The cap is checked before any work</li><li>The bill is what the call really used</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The cost isn't known yet, so it is a guess or a flat fee</li></ul></td><td><ul><li>A burst all sees room under the cap, up to {{burst_charge}} past it</li></ul></td><td class="picked"><ul><li>A hold for each call running, and a settle after it</li><li>The last {{max_cost}} under a cap can go unused</li></ul></td></tr>
+</tbody></table><figcaption>When a call's money is counted</figcaption></figure>
+<p>Holding first wins because it is the only way to keep both promises: the cap is never passed, and the bill is the real cost. A typical call holds {{max_cost}} and gives {{released}} back when it finishes. This is often called a reservation.</p>
+
+<h3>One call</h3>
+<p>{{fig:admit}} follows one call that is let in, and in the framed part, one that is refused. Notice where the time goes. Step 3 happens in the gateway's memory. Step 4 is the only network call before the API, one round trip of {{check_ms}} at the slowest, inside the {{budget_ms}} budget. The quota node does the whole check in one step, keyed by the request id: refill the bucket by its own clock, take a token, take a slot, and hold the money, or do none of them. Doing them as separate calls would let two gateways both see the last token, or a call take a token and then fail on money with the token gone.</p>
+<figure data-figure="admit"></figure>
+<p>Two details at the end matter. The API appends the usage record to the log before it answers, and keeps the result under the request id: that append is {{log_s}} at the slowest, {{log_share}} of a typical call, and the deep dive on records says why it belongs there. And the settle in step 12 is sent in a batch, not waited on: until it lands, the call's hold still counts against the tenant, which errs on the safe side.</p>
+
+<h3>From a record to the usage page</h3>
+<p>{{fig:record}} is the other path. The meter that owns a part of the log reads it in order, skips any usage id it has seen recently, and writes each tenant's minute totals with the offset of the last event in them, in the same write, so a meter that crashes and reads the same events again can tell what it already added. It also appends the events to that day's files and reports what each grant has spent. When a tenant opens its page, the usage page reads one row per minute of this month and the balance service's figure for what is held now, and shows them with the minute they are complete through.</p>
+<figure data-figure="record"></figure>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Counting a rate and a burst for each tenant. A monthly cap that holds while money is still unknown. Records that can be invoiced. A heavy tenant that stays under its rate. And a usage page that is fresh without lying.</p>
+
+<h3>A rate and a burst for each tenant</h3>
+<p>The plan promises a tenant {{plan_rate}} steady, with a burst of {{plan_burst}} after a quiet spell. {{fig:bucket}} shows a standard tenant whose script goes wrong and sends {{spike_rps}}, beside another tenant calling quietly on the same API. Whatever we count must let the first tenant have what its plan says and not a call more, and must not let it take anything from the second.</p>
+<figure data-figure="bucket"></figure>
+<p>A count per second resets on the clock, so a tenant can send its rate at the end of one second and again at the start of the next, and it has no idea of a burst at all. The rolling minute of the rate limiter keeps a promise per minute: a plan written as {{plan_rate}} would become a number per minute, and the tenant could send that whole minute in its first second, many times the burst. A queue that lets calls out at a steady pace smooths them, but every call over the rate waits on an open connection instead of being refused.</p>
+<p>A bucket of tokens is exactly the plan. It holds up to {{plan_burst}} and refills at {{plan_rate}}; each call takes one, and a call that finds none is refused. In {{fig:bucket}}, the broken script gets {{first_admit}} in its first second, the burst and that second's refill, then {{plan_rate}} after that, and {{spike_refused}} are refused. After {{burst_s}} of quiet, its bucket is full again. The other tenant's bucket is its own, so it gets every call, as before.</p>
+<figure id="rate-options"><table class="compare">
+<thead><tr><th>Way to count</th><th>What the tenant can send</th><th>Matches the plan</th><th>State for each tenant</th></tr></thead>
+<tbody>
+<tr><td><b>Calls per clock second</b></td><td class="bad">Twice the rate across a second's edge; no burst</td><td class="bad">No</td><td class="good">One count</td></tr>
+<tr><td><b>A rolling minute</b></td><td class="bad">A whole minute's worth in one second</td><td class="bad">Promises a minute, not a rate</td><td>A few counts</td></tr>
+<tr><td><b>A steady queue</b></td><td class="good">Exactly the rate</td><td class="bad">No burst; extra calls wait</td><td class="bad">A queue of waiting calls</td></tr>
+<tr class="picked"><td class="picked"><b>A bucket of tokens</b> (chosen)</td><td class="picked good">The burst, then the rate</td><td class="picked good">Yes</td><td class="picked good">Two numbers</td></tr>
+</tbody></table><figcaption>Four ways to count a tenant's calls</figcaption></figure>
+<p>{{fig:rate-options}} compares them. <b>We choose a bucket of tokens per tenant, kept on the quota node that owns the tenant and refilled by that node's own clock.</b> The rate limiter chose a rolling minute because its plans promised a number per minute; here the plan is a rate and a burst, and the bucket keeps exactly that promise with two numbers. The gateway sends the rate, the burst and the plan's version with each take, so a new plan takes effect with the next call, and the quota node ignores numbers from a version older than the newest it has seen, so a gateway that missed a push can't bring back an old plan. A refused call is told when a token will be there, which at {{plan_rate}} is a fraction of a second; Retry-After rounds it up to a whole second.</p>
+<p>Every call is one check, refused calls too, because the same step also takes a slot for a call running and finds a resend by its request id; neither can be handed out ahead in batches without losing count. So the store is sized for one check per call, as step 2 did. That is affordable even for the hottest tenants: the largest is {{big_share}} of its quota node, and the broken script {{flood_share}}. A tenant that outgrew a whole node would need its limits split between nodes, each holding a share; none comes near that at these numbers.</p>
+<div class="talk"><p><b>Interviewer:</b> A tenant moves to a bigger plan in the middle of a burst. What happens to its tokens?</p><p><b>You:</b> They are kept. The next take carries the new rate and burst, and the node refills at the new rate from then on, so the tenant feels the change at once. A move to a smaller plan cuts the tokens down to the new burst on its next take, so a tenant can't carry a big plan's burst into a small plan.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A quota node fails.</b> Its copy takes over with a higher number for its term, and gateways and the balance service refuse anything from an older term, so the old node can't go on answering after a pause. The copy is a few milliseconds behind, so a bucket can come back fuller than it was: at worst one extra burst, {{plan_burst}}, once. For the seconds the takeover takes, the gateway can't take for that node's tenants, and it refuses their billable calls with a 503 rather than let a call run with no hold. That is a choice of strictness over availability, for about one tenant in {{quota_shards}}, for seconds.</li>
+<li><b>One tenant floods its quota node.</b> The broken script's {{spike_rps}} are all checks, {{flood_share}} of one node: a load the node takes, but it is why the store is sized with room to spare. A gateway can also remember a refusal until its retry time, a fraction of a second here, which cuts the checks of a flood that keeps hammering.</li>
+</ul>
+
+<h3>A monthly cap that holds while money is unknown</h3>
+<p>A call's cost is known only when it finishes, but the cap must hold before it starts. {{fig:cap}} shows a tenant with {{left_dollars}} left under its cap, which starts its whole burst of {{plan_burst}} at once, each call able to cost up to {{max_cost}}. If spend is counted when calls finish, every one of them sees room, all run, and they can cost {{burst_charge}}, which is {{burst_over}} past its cap. Checking against the usage totals is worse: they run {{rollup_lag_s}} behind, so a standard tenant at its full rate goes {{lag_over}} past.</p>
+<figure data-figure="cap"></figure>
+<p>The fix is to set aside the most a call can cost before it runs. The gateway knows the call's largest output and the price list, so it asks the quota node to hold {{max_cost}}. With {{left_dollars}} left, {{fit_calls}} fit and the rest are refused with a 402. When a call finishes at {{avg_cost}}, the quota node settles it and gives {{released}} back, so the next calls fit again. The API is told the most units the call may use, so a call can never cost more than was held for it.</p>
+<p>That moves the question to where the credit lives. The truth is in the balance service, a database with one row per tenant and month: the cap, what has been settled, and the grants handed out. Calling it for every call would be a database write for each of {{peak_rps}}, and a round trip on every call. So it hands the tenant's quota node credit in grants of {{grant_dollars}}, and the node holds and settles out of it in memory. A grant is counted as spent the moment it is handed out, and one row update hands it out only if what is settled plus what is out in grants stays within the cap. Near the cap, a grant is only what is left. At full rate with every call held at the most, a grant lasts a standard tenant {{grant_s}}, and the whole fleet would ask for {{grant_rate}} at peak: a light load for one database.</p>
+<p>So the cap holds by three facts, each in one place. The balance service never grants past the cap. A quota node never holds past its grant. A call never costs past its hold. Nothing that lags, the log, the meter or the totals, is on that chain.</p>
+<figure id="cap-options"><table class="compare">
+<thead><tr><th></th><th>Check the totals</th><th>Count when calls finish</th><th>Ask the database every call</th><th class="picked">Hold out of grants<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Past the cap, at worst</b></td><td class="bad">{{lag_over}} for a standard tenant</td><td class="bad">{{burst_over}} for the burst in the figure</td><td class="picked good">Never</td><td class="picked good">Never</td></tr>
+<tr><td><b>Work on each call</b></td><td class="good">None</td><td class="good">One sum</td><td class="bad">A database write, {{peak_rps}} at peak</td><td class="picked good">Part of the one quota call</td></tr>
+<tr><td><b>Balance service load</b></td><td class="good">None</td><td class="good">None</td><td class="bad">Every call</td><td class="picked good">At most {{grant_rate}}</td></tr>
+</tbody></table><figcaption>Four ways to keep a monthly cap</figcaption></figure>
+<p>{{fig:cap-options}} compares them. <b>We choose holding the most a call can cost, out of grants the balance service hands each quota node.</b> It is as strict as asking the database every call, at the cost of the one call the rate check already makes.</p>
+<div class="talk"><p><b>Interviewer:</b> Some calls have no largest output: a stream that runs until the client stops. What do you hold?</p><p><b>You:</b> Hold in steps. The gateway holds enough for a first block of units and gives the API that as its limit. When the call nears it, the gateway holds the next block before the API goes on. If a hold is refused, the stream ends there with the cap code. The tenant is never past its cap by more than nothing, and a stream costs one take per block, not one per unit.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A quota node fails over holding a grant.</b> Its copy may be behind on what was held, so the new node does not trust the grant. It asks for a new one, and the old grant stays counted as spent until it is closed. It is closed once the longest a call may run has passed, from what the meter reports its events spent; the rest is freed. Near its cap, the tenant may be refused while up to {{grant_dollars}} sits in that grant.</li>
+<li><b>The balance service is down.</b> Quota nodes spend the grants they have, which last at least {{grant_s}} at full rate, and renew them with a grace past their expiry. Past that they refuse with a 503: an outage of ours, never a cap refusal. That is why the balance service keeps synchronous copies.</li>
+<li><b>A cap is lowered.</b> A raise is easy: the balance service can grant more at once. A cut is not, because credit is already out in grants. So the balance service stops granting past the new cap at once, and revokes the tenant's open grant: it tells the quota node, which drops what is left of it. Grants also expire within seconds unless renewed, so a lost message still ends one. A lower cap is strict once the revoke lands; until then calls can still start against up to {{grant_dollars}}. Calls that already hold money finish. If the tenant has already spent past the new cap, it is refused from then on; the cap can't undo calls that ran.</li>
+<li><b>The last cents.</b> A tenant with less than {{max_cost}} left is refused, even if the call would have cost less. The gateway can let it in with a smaller largest output instead, if the API allows one.</li>
+</ul>
+<p>{{fig:failover}} shows a quota node stopping while it holds a tenant's credit, and its copy taking over. {{fig:balance-down}} shows calls going on through an outage of the balance service until the grant runs out, and {{fig:cap-cut}} a cap lowered below what is already spent.</p>
+<figure data-figure="failover"></figure>
+<figure data-figure="balance-down"></figure>
+<figure data-figure="cap-cut"></figure>
+
+<h3>Records that can be invoiced</h3>
+<p>Every result that reaches a tenant must become exactly one usage event. {{fig:retry}} shows the two ordinary ways one call arrives twice. The tenant gets no answer in time and sends the call again with the same request id. The API node sends a record to the log, the log's answer is lost, and it sends the record again. A third way is the meter crashing after writing a batch and reading it again. Logs of the API can't stand in for any of this: they are sampled, they are lost with a machine, and they hold refused calls too.</p>
+<figure data-figure="retry"></figure>
+<p>The answer starts with an id that comes from the tenant. A billable call must carry a request id, and the usage id is the tenant and that id; a gateway can't make one up, because a resend from the tenant would get a different one and be run and billed again. A resend with the same id finds the same hold in the quota node, so it takes nothing twice. The API, before it starts a call, marks the request id as running in a store shared by its nodes, and keeps the result there for as long as resends may come. A resend that arrives while the first copy still runs, which is the usual case after a client timeout, finds the mark and waits for that result instead of running the call a second time; a later one gets the stored result. The mark lapses after the API's own timeout, so a node that died mid-call holds up a resend only that long. The log is split by tenant, so both copies of a record reach the same meter, which keeps the ids it has seen over that window and drops the second; the minute totals carry the log offset, written with them, so a meter that reads a batch again adds nothing twice, as in the distributed counter. And the invoice, at the month's end, reads every event in the files and counts each usage id once over the whole month, so even a repeat that slipped past the meter's window is caught where money is decided.</p>
+<p>Then the record must never be lost, and never be apart from the result. If the gateway wrote it after the API answered, a gateway that died between the two would lose a call whose work was done, and perhaps delivered. So the API writes the record as part of finishing the call: it appends it to the usage log and returns the result only once the log has it on three machines. A result goes out if and only if its record is stored. If the API node dies after the work but before the append, no result went out and no record exists; the tenant's resend with the same id runs the call again, and it is billed once. The append costs {{log_s}} at the slowest, {{log_share}} of a typical call. Each record names its grant, so when the meter reports a grant's spend, the money in it is exactly what its calls used.</p>
+<figure id="record-options"><table class="compare">
+<thead><tr><th>Count from the API's logs</th><th>The gateway records it after the answer</th><th class="picked">The API stores it before the result goes out<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing new to build</li></ul></td><td><ul><li>The API is untouched</li><li>Nothing on the API's path</li></ul></td><td class="picked"><ul><li>No delivered result without a record</li><li>A crash before the append is simply run again</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Sampled, lost with a machine, and holds refusals</li><li>Can't be counted once</li></ul></td><td><ul><li>A gateway that dies after the API answered loses a call that ran</li></ul></td><td class="picked"><ul><li>{{log_s}} on each billable answer</li><li>When the log is down, billable calls fail</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to record what a call used</figcaption></figure>
+<p>{{fig:record-options}} compares them. <b>We choose a required request id as the usage id, a record the API stores before its result goes out, repeats dropped by the meter, and an invoice counted again from the raw events.</b> The minute totals are fast and nearly always right; the invoice is slow and exactly right, and the two are compared before any bill goes out.</p>
+<p>The raw events are large, {{day_bytes}} a day, so they are written in compressed files by tenant and day, kept for the months a customer may dispute a bill, and never in a database row each. A row per event would be an insert for each of {{peak_rps}} at peak, for a table read once a month.</p>
+<div class="talk"><p><b>Interviewer:</b> A call ran, but the API failed halfway with an error of ours. Is it billed?</p><p><b>You:</b> The event is written with the outcome the API reported, and the price list says what each outcome costs. Our errors cost nothing, so the event is kept, at zero, and the hold goes back in full. Keeping it means the page can show it, and support can see the call happened.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The log is slow or down.</b> The API can't store records, so it fails billable calls with a 503 rather than run them unrecorded. That is the price of the promise; the log keeps its copies in separate zones so it is rare, and the alarm is the time an append takes.</li>
+<li><b>A call ends after the month does.</b> An event is billed in the month it was let in, by its admitted time. The invoice job waits until every grant of the month is closed and the API's timeout has passed after midnight, so it sees every event.</li>
+<li><b>Prices change mid-month.</b> Each event carries the price list it was let in under, so a bill can show both, and a replay prices every event as it was.</li>
+</ul>
+<p>{{fig:log-down}} shows the first of these: when the record can't be stored, the call fails as an outage of ours, and the resend is billed once.</p>
+<figure data-figure="log-down"></figure>
+
+<h3>A heavy tenant under its rate</h3>
+<p>A bucket of tokens limits how fast calls arrive, not how much work they are. {{fig:neighbor}} shows the largest tenant keeping to its rate of {{big_rate}}. While its calls take {{call_s}}, it has {{big_normal_inflight}} running. Then it starts sending heavy work, each call taking {{slow_call_s}}, still at the same rate. Now it has {{big_slow_inflight}} running, and the API had room for only {{spare_slots}} more at peak. Every tenant's calls wait behind it, though it never broke its rate.</p>
+<figure data-figure="neighbor"></figure>
+<p>So the plan also limits calls running at once. The quota node counts the tenant's calls in progress in the same step as its tokens: a take adds one, a settle takes one off, and a call that would pass the limit is refused with a 429 and a time to retry. With a limit of {{big_conc}}, the heavy tenant gets {{big_capped_rate}} while its calls are heavy, and never holds more of the API than that, whatever it sends. A rate limit and a limit on calls at once together bound both the arrivals and the work.</p>
+<p>Limits per tenant are not yet a guarantee, because many tenants, each within its limits, can still fill the API together. So the limits are sold against the API's room. Each plan carries a weight, a number of slots it is promised, and the weights of every plan sold add up to no more than the {{backend_slots}} the API has. The API keeps a queue per tenant and, when it is full, serves them by weight: a tenant always gets at least its promised slots, however hard the others push, and above that it uses whatever room is spare. When the API runs out of room, it is the calls above a tenant's share that wait or are shed, never those within it. This is usually called fair queueing.</p>
+<figure id="neighbor-options"><table class="compare">
+<thead><tr><th>A rate limit only</th><th>Servers of its own for each large tenant</th><th class="picked">Calls at once, and a queue per tenant<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Already built</li></ul></td><td><ul><li>Nothing it does can reach the others</li></ul></td><td class="picked"><ul><li>One tenant holds at most its limit, {{big_conc}} for the largest</li><li>Shared servers stay shared</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Heavy calls at the same rate hold {{big_slow_inflight}}</li></ul></td><td><ul><li>Servers sized for its peak sit idle most of the day</li><li>Only for a few tenants</li></ul></td><td class="picked"><ul><li>A count that must be given back</li><li>Queues to run in the API</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep one tenant's work from the rest</figcaption></figure>
+<p>{{fig:neighbor-options}} compares them. <b>We choose a limit on calls running at once, counted with the tokens, and a queue per tenant in the API.</b> It bounds what any tenant can hold to a number set in its plan, on servers everyone shares.</p>
+<div class="talk"><p><b>Interviewer:</b> Your largest tenant wants more, and pays for it. How do you give it more without hurting the others?</p><p><b>You:</b> A new plan version raises its rate, burst, calls at once and queue weight together, from a stated time. The number to check is its weight: the promised slots of every plan sold, its new one included, must still add up to no more than the API has. If they don't, the API grows first, then the plan.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A gateway dies with calls running.</b> Their settles never come, so their slots would stay taken. Each hold has a time, the API's own timeout; past it, the quota node frees the slot. The tenant can be held below its limit until then. The hold's money is not freed with the slot: the call may have run and been recorded, so its money stays out of the grant until the grant closes on the meter's report of what its calls really spent.</li>
+<li><b>Many tenants above their shares at once.</b> Their sum can fill the API. Every tenant still gets its promised slots, but calls above a share wait or are refused, and a tenant used to spare room notices. The alarm is room used above shares, and the answer is growing the API before selling more.</li>
+</ul>
+<p>{{fig:lost-gateway}} follows the first: the slot comes back at the hold's time, and the money only when the grant closes on what its calls spent.</p>
+<figure data-figure="lost-gateway"></figure>
+
+<h3>A usage page that is fresh without lying</h3>
+<p>A tenant wants to see what it has spent this month, now. Summing its events is out of the question: at its full rate that is {{tenant_month_calls}}. A counter added to on every call would be fast, but it couldn't be checked or rebuilt, and when it disagreed with the bill nobody could say which was wrong. {{fig:dashboard}} shows a tenant opening its page mid-morning, and what each part has written by then.</p>
+<figure data-figure="dashboard"></figure>
+<p>The page reads the minute totals, {{month_minutes}} for a whole month, which is one quick read. The hard part is saying how far they can be trusted. A call's record reaches the log when the call finishes, which can be as late as the API's timeout after the call was let in. So a minute is complete once the meter has read everything written up to the timeout past the minute's end. In the figure the meter has not yet read far enough for the latest minute, so that minute is still filling, and the page shows what is spent through the minute before, with what is held for calls running now beside it (each quota node reports what it holds per tenant when it renews its grants, every few seconds), and the word provisional. A few minutes later the newer minutes fill in; nothing before the complete-through time ever changes.</p>
+<figure id="page-options"><table class="compare">
+<thead><tr><th></th><th>Sum the raw events</th><th>A live counter</th><th class="picked">Minute totals with a complete-through time<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>One page view reads</b></td><td class="bad">Up to {{tenant_month_calls}}</td><td class="good">One number</td><td class="picked good">Up to {{month_minutes}}</td></tr>
+<tr><td><b>Behind by</b></td><td class="good">Nothing</td><td class="good">Seconds</td><td class="picked">About {{rollup_lag_s}}</td></tr>
+<tr><td><b>Checked against the bill</b></td><td class="good">It is the bill's source</td><td class="bad">Can't be</td><td class="picked good">Rebuilt from the events and compared</td></tr>
+<tr><td><b>Says how complete it is</b></td><td class="good">Yes</td><td class="bad">No</td><td class="picked good">Yes</td></tr>
+</tbody></table><figcaption>Three ways to show a tenant its usage</figcaption></figure>
+<p>{{fig:page-options}} compares them. <b>We choose minute totals built by the meter, shown with the minute they are complete through and marked provisional until the invoice.</b> A page a couple of minutes behind that says so is more useful than a live number that can't be trusted. Spend and cap refusals do not depend on this page at all: those come from the holds, which are never behind.</p>
+<div class="talk"><p><b>Interviewer:</b> The page said one number at the end of the month, and the invoice says a little more. The customer complains.</p><p><b>You:</b> The page was complete through a minute before the month ended, and said so. The invoice includes the calls of the last minutes and any that finished after midnight but were let in before. The invoice lists usage by day, the customer can download the month's events, and every one of them carries its usage id and price list, so any line can be traced to calls.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>One part of the log stalls.</b> The meter's read point stops there, and so does complete-through for its tenants. The page says so; nothing wrong is shown.</li>
+<li><b>The meter falls behind.</b> The page stays correct and says it is older. The alarm is the gap between now and complete-through.</li>
+<li><b>Totals and invoice disagree.</b> The invoice job compares them for each tenant before sending a bill. A difference holds the bill and rebuilds that tenant's totals from the events.</li>
+</ul>
+<p>{{fig:invoice-check}} shows that last check, where the bill is worked out from the raw records and set against the totals the page showed.</p>
+<figure data-figure="invoice-check"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing where this design gives way first. {{fig:breaks}} lists it, with how you would see it coming and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>One quota node, under a busy or flooding tenant</td><td>Checks per node far above the rest; slowest checks rising past {{check_ms}}</td><td>Remember refusals; move the tenant to a node of its own; split its limits over nodes only if it outgrows one</td></tr>
+<tr><td>The shared API's room, as large plans grow</td><td>Calls running near {{backend_slots}}; queue waits growing</td><td>Grow the API before raising any plan's calls at once</td></tr>
+<tr><td>The usage log or the meter</td><td>Appends nearing {{log_s}}; complete-through falling behind now</td><td>Add log partitions and meters; a slow log fails billable calls, so it is grown first</td></tr>
+<tr><td>A quota node failing over</td><td>503s for one node's tenants</td><td>Keep takeover to seconds; page on every one</td></tr>
+<tr><td>A grant stuck after a failover</td><td>Grants open past their time; tenants near their cap refused</td><td>Close them from the meter's spend as soon as their calls have passed</td></tr>
+<tr><td>The invoice</td><td>Totals and invoice differing for a tenant</td><td>Hold that bill, rebuild the totals, find the part that lost or doubled events</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, each with what it gave up.</p>
+<ul>
+<li><b>Hold the most, then settle.</b> The cap is never passed, at the cost of a hold for each call running and the last {{max_cost}} under a cap going unused.</li>
+<li><b>Credit in grants.</b> The database is asked {{grant_rate}} at most, not {{peak_rps}}, at the cost of up to {{grant_dollars}} stuck in a grant after a failover.</li>
+<li><b>The record stored before the result.</b> Every delivered result is billed once, at the cost of {{log_s}} on each billable answer and billable calls failing while the log is down.</li>
+<li><b>Two counts of usage.</b> Minute totals for the page, the raw events for the bill, at the cost of keeping {{month_bytes}} a month and a check that compares them.</li>
+<li><b>Calls at once, and shares sold against room.</b> Each tenant gets its promised share, at the cost of a count that must be given back and room that can't be oversold.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Refusals per second by reason: rate, calls at once, cap and our own 503s.</li>
+<li>Checks per quota node, and the slowest checks each gateway sees.</li>
+<li>Grants open past their time, and credit freed when they close.</li>
+<li>The gap between now and complete-through, and how long an append to the log takes.</li>
+<li>Holds that close with no record, repeats the meter drops, and room used above shares.</li>
+<li>Differences between totals and invoices, by tenant.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Several regions: each region's quota nodes take grants from the tenant's home balance service, so the cap stays one cap; tokens are split by where the tenant's calls arrive.</li>
+<li>Alerts a tenant sets at a share of its cap, sent from the holds, not the page.</li>
+<li>Prepaid credit, which is the same grants with the balance as the cap.</li>
+<li>A dry run of a new price list over last month's events before it takes effect.</li>
+</ul>
+</section>

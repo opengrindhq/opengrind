@@ -1,0 +1,330 @@
+<section step="1">
+<p>Harmful content detection sounds like a text classifier: gather examples of abuse, train a model, remove what it flags. The interviewer is waiting for something earlier. Harmful by whose rule? What happens to a post the model is unsure about? And which mistake is worse: a threat left up, or a joke taken down? Both happen every day, at a scale no team of people can read, and in languages the team doesn't speak. The design is mostly about deciding what to do with a score, and knowing how often it is wrong.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What counts as harmful here? Is there a written policy?</p><p><b>Interviewer:</b> Yes. The policy team owns it and changes it now and then. In scope are violent threats, targeted abuse of a person, and hate aimed at a group. Each rule says how severe a case is.</p></div>
+<div class="talk"><p><b>You:</b> What can the system do with an item besides removing it?</p><p><b>Interviewer:</b> It can show it, keep it up but stop recommending it, hold it unseen until a person looks, remove it, or send it to a reviewer. Anyone whose item is removed can appeal.</p></div>
+<div class="talk"><p><b>You:</b> How much content, and how fast must we decide?</p><p><b>Interviewer:</b> About {{items_per_day}}, posts and comments together. A post may wait at most {{decision_budget}} before it appears. You decide what happens to anything you can't settle in that time.</p></div>
+<div class="talk"><p><b>You:</b> Which languages, and how much of each?</p><p><b>Interviewer:</b> Dozens. A few large languages carry most of it. A smaller one might be {{small_lang_pct}} of the traffic, and it must be treated as well as the large ones.</p></div>
+<div class="talk"><p><b>You:</b> How many reviewers do we have, and what limits do they work under?</p><p><b>Interviewer:</b> About as many as the queue you design needs, within reason. Each makes about {{per_reviewer_day}}, and for their wellbeing reviews at most five hours a day.</p></div>
+<div class="talk"><p><b>You:</b> Is it text only?</p><p><b>Interviewer:</b> Text, with the thread it sits in. Images and video have their own system, whose verdict may arrive later.</p></div>
+
+<h3>From the goal to a label</h3>
+<p>"Detect harmful content" is a goal for the platform. A model needs something narrower: a prediction for one item, and a label to learn it from. {{fig:framing}} narrows one into the other.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>What it is here</th><th>Why this and not something easier</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>Fewer people see severe harm, and fewer people have their posts wrongly taken down</td><td>Both mistakes hurt someone. A goal with only one of them leads to removing everything or nothing.</td></tr>
+<tr><td>What the model predicts</td><td>For one item and its thread, the chance it breaks each rule of the policy, with its severity</td><td>One item can be a threat and hate at once, and each rule has its own action. A single "harmful or not" can't tell them apart.</td></tr>
+<tr><td>The label</td><td>A trained reviewer's decision under a versioned policy: the category, the severity, a reason, or "unsure"</td><td>Reports and keywords are cheaper and wrong both ways. The deep dive in step 2 tests this.</td></tr>
+<tr class="picked"><td>The task</td><td>A score per category that can be read as a precision, and a separate step that turns scores into actions</td><td>The action depends on the severity, the language and the queue, not only on the model.</td></tr>
+</tbody></table><figcaption>The goal, narrowed step by step into something a model can learn</figcaption></figure>
+<p>Keeping the score and the action apart is the first real choice. The model says how likely an item is to break each rule. The policy step decides what that likelihood is worth, for this category, in this language, today. When the queue is full, the actions for mild categories can move without retraining anything; a severe category's bars move only when the policy owners decide.</p>
+<p>A positive, for one category, is an item whose settled label is that category, at any severity; the severity output learns how bad it is. An item the reviewers could only call unsure is left out of that category's targets. It is neither a positive nor a negative: it goes to a set of hard cases used to sharpen the policy's examples and to check the model by hand.</p>
+
+<h3>How we will know it worked</h3>
+<p>Accuracy is the wrong measure, and it is worth saying why out loud. Only {{harmful_pct}} of items break a rule, so a model that flags nothing is right on almost every item and catches no harm at all. We judge each category apart, by two numbers that pull against each other: recall, the share of the items that break the rule that the system catches; and precision, the share of what it acts on that really breaks the rule. Offline we read them on items people labelled. Online we read what people saw. {{fig:metrics}} keeps them apart, with the guardrails a launch must not hurt.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Metric</th><th>What it tells us</th></tr></thead>
+<tbody>
+<tr><td>Offline, catching harm</td><td>Recall of each category at the precision its removal needs, overall and by language and severity</td><td>Whether severe items are caught without removing good ones to do it</td></tr>
+<tr><td>Offline, the whole curve</td><td>Area under the precision and recall curve for each category, and how well scores match measured precision</td><td>Whether the model is better across every bar, and whether a bar means the same in every language</td></tr>
+<tr class="picked"><td>Online, main</td><td>Views of items that break a rule, per ten thousand views, from a random sample of views labelled by people, read as a weekly trend</td><td>The goal itself: harm as people met it, weighted by how far it spread</td></tr>
+<tr><td>Online, wrong removals</td><td>Appeals upheld per thousand removals, by language and category</td><td>The other mistake, as the people it hit see it</td></tr>
+<tr><td>Online, guardrail</td><td>Time from posting to action for severe items, the age of the review queue, posting delay at the top percentiles, reviewers' hours on severe queues</td><td>That the gain didn't come from slower action, a buried queue or reviewers worn out</td></tr>
+</tbody></table><figcaption>Offline metrics decide what is worth trying; what people saw decides what stays</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The numbers decide how much people can read and how much the models must settle alone, so work them out now.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>Four of them shape the design. At peak there are {{peak_items_per_s}}, each with a deadline. About {{harmful_per_day}} break a rule and {{severe_per_day}} are severe. People can read {{review_per_day}}, which takes {{reviewers}} at work each day; reading everything would take {{everyone_reviewers}}. Even if every item sent to people broke a rule, they would see only {{reviewed_share}} of those that do, so most actions must be automatic and the model must be trusted only where it has earned it. And a random sample of {{random_sample}}, drawn from views so that an item counts as often as it is seen, holds only about {{harmful_in_random}} that break a rule and {{severe_in_random}} that are severe.</p>
+<p>That last sum decides how the main metric is read. Views of harm, the share of what people saw that broke a rule, is known as prevalence. At about {{harmful_in_random}} that break a rule, it is a weekly trend, pooled over all languages, or over weeks for one language. It is too slow and too thin to decide a launch: launches are decided by labels on the items where two models disagree, in step 4. Harm is too rare to measure by chance alone, and steps 2 and 4 come back to that.</p>
+<p>We leave out writing the policy, images and video, private messages, investigating real-world danger and contacting the police, and the appeals process beyond feeding its outcomes back. We assume a fingerprint service can match exact and near copies of items already removed.</p>
+</section>
+
+<section step="2">
+<p>The model learns from what reviewers decided and what was logged when it decided. If the inputs and scores aren't logged at decision time, they can't be learned from or checked later. And reviewers only see what something sends them, so how items are chosen for labelling decides what the model can learn.</p>
+
+<h4>The policy the labels follow</h4>
+<p>Labels follow the written policy, not anyone's sense of what is offensive. {{fig:policy}} shows the categories in scope, how severe each can be, and what a confident score leads to. The policy has a version, and every label records the version it was made under, so labels from before a change are never mixed with labels after it without a check.</p>
+<figure id="policy"><table class="compare">
+<thead><tr><th>Category</th><th>What it covers</th><th>Severity</th><th>When the score is high and sure</th></tr></thead>
+<tbody>
+<tr><td>Violent threat</td><td>A statement of intent to hurt a person or a place, credible in its context</td><td>Serious to severe</td><td>Held unseen at once, and reviewed first</td></tr>
+<tr><td>Targeted abuse</td><td>Insults, harassment or degrading words aimed at a person</td><td>Mild to serious</td><td>Kept up but not spread, or removed when sure</td></tr>
+<tr><td>Hate against a group</td><td>Attacks on people for who they are: their faith, origin, gender and the like</td><td>Mild to severe</td><td>Removed when sure; quotes that condemn it are allowed</td></tr>
+<tr><td>None</td><td>Everything else, including rude disagreement</td><td>None</td><td>Shown</td></tr>
+</tbody></table><figcaption>The categories in scope, their severity and the default action</figcaption></figure>
+
+<h4>What we log</h4>
+<p>Every item decided gets one row in the decision log: the item, its thread, the language guessed and how sure the guess was, the inputs the models read, every score, the model and bar versions, and the action taken. Later events join it by item id: reports, appeals, views before any action, and reviewers' labels. At {{record_bytes}} a row that is {{log_bytes_per_day}} a day, kept only as long as training, measurement and appeals need it. The text itself sits in a separate store with tight access and its own expiry, because it is someone's words, not ours. {{fig:pipeline}} shows the two ways the log is used: items drawn for people to label, and inputs made the same way for training and serving.</p>
+<figure data-figure="pipeline"></figure>
+
+<h4>The inputs</h4>
+<p>{{fig:inputs}} groups what the models read. The text and its thread carry almost all of the signal. Account signals help a little and are dangerous if trusted too far, so they are narrow and checked.</p>
+<figure id="inputs"><table class="compare">
+<thead><tr><th>Group</th><th>Examples</th><th>Computed</th></tr></thead>
+<tbody>
+<tr><td>The text</td><td>Its words as subword pieces, spelling tricks undone (digits for letters, spaces inside words), its language and script and how sure that guess is, whether a person is named</td><td>At request time</td></tr>
+<tr><td>The thread</td><td>The post it replies to, the last few replies, whether it quotes someone, whether the two writers know each other</td><td>At request time, by the large model only</td></tr>
+<tr><td>The account</td><td>Its age, and earlier breaks of the rules that reviewers confirmed</td><td>Daily, in batch</td></tr>
+<tr><td>Signals after posting</td><td>Reports, who reported it and how often their reports were upheld</td><td>When a report arrives, which triggers a new decision</td></tr>
+</tbody></table><figcaption>What the models read, and when each part is computed</figcaption></figure>
+<p>Two rules keep these honest. First, an example carries the inputs as they were served, never values looked up later: an account's confirmed breaks today include the very item being labelled, and a model trained on that learns from its own future. A daily job recomputes a sample of logged inputs and compares them, so the serving and training code can't drift apart unseen. Second, nothing that stands for who a person is (where they live, the dialect they write in, the group they belong to) is an input. Account history can raise a score, never decide alone, and its effect is measured by group in step 4.</p>
+
+<h4>One example</h4>
+<p>{{fig:example}} shows the two halves of a training example. A logged row says what the system saw and did. A label row says what a reviewer decided, under which version of the policy, and whether they were sure. The first item broke two rules at once, a threat and hate, so it has a label row for each category. The second item's reviewer was unsure, and that is kept rather than forced into a confident label; as step 1 says, an unsure item is left out of the targets and kept as a hard case.</p>
+<figure data-figure="example"></figure>
+
+<h4>Caring for the reviewers</h4>
+<p>The labels come from people who read the worst of the platform all day. Their care is part of the design, not an afterthought, and it also makes the labels better. The review tool blurs and greys anything graphic until the reviewer chooses to look, shows the thread only as far as the decision needs, and lets a reviewer step away from an item without penalty. Review is capped at five hours a day, severe queues are worked in short rotations, and support is there when wanted. Copies of an item already decided are matched by fingerprint and handled without anyone reading them again. And no one reviews the same severe item twice unless their answers are needed to settle it.</p>
+
+<h3>Which label to trust</h3>
+<p>The label decides what the model becomes good at. {{fig:labels}} takes two comments. The first is an in-game boast between two friends, reported by someone watching. The second names the street of a person's child's school and tells them to be careful; it has no rude word in it, and nobody reported it, because the person it was aimed at hasn't seen it yet. Reports call both wrong. A reviewer who sees each comment alone errs both ways: the boast reads as a threat, and the second, without the argument before it, reads as a neighbour's warning. Only reviewers who see the thread, and judge by the written rule, get both right.</p>
+<figure data-figure="labels"></figure>
+
+<h4>Option 1: user reports as labels</h4>
+<p>Free and plentiful. But reports follow who saw an item and how they felt about its writer. Groups of people report those they disagree with, and threats aimed at one person are seen by few and reported late.</p>
+
+<h4>Option 2: one reviewer per item</h4>
+<p>Judged by the rule, by someone trained. But one person judging alone is noisy on the hard cases, which are the ones that teach the model most, and without the thread they misread jokes, quotes and replies.</p>
+
+<h4>Option 3: reviewers with the thread, two for training, a third to settle</h4>
+<p>Items drawn for training go to two reviewers who see the thread but not the model's scores, so they can't simply agree with it. When they differ, a senior reviewer settles it, a step called adjudication, and both answers are kept. "Unsure" is an allowed answer. How often reviewers agree, their inter-rater agreement, is measured for each category and language, and where it is low the policy's examples get clearer before the labels are trusted. {{fig:label-options}} puts the three side by side.</p>
+<figure id="label-options"><table class="compare">
+<thead><tr><th>Label</th><th>How much there is</th><th>Follows the policy</th><th>Main risk</th></tr></thead>
+<tbody>
+<tr><td>User reports</td><td>Many, free</td><td>Poorly</td><td>Rewards groups who report together, misses what nobody saw</td></tr>
+<tr><td>One reviewer, item alone</td><td>As many as {{reviewers}} can make</td><td>Mostly</td><td>Misreads context; noisy on the hard cases</td></tr>
+<tr class="picked"><td>Reviewers with the thread, two for training, a third to settle</td><td>Fewer for training; the rest from single reviews</td><td>Well, where agreement is high</td><td>Costs reviewer time, and agreement can be low in a language with few experts</td></tr>
+</tbody></table><figcaption>Three ways to say an item broke a rule</figcaption></figure>
+<p><b>We choose</b> reviewers' decisions as the only label. Single reviews from the queue feed training at a lower weight; double-reviewed, settled items are the strong labels and the only ones offline checks are judged on. Reports become an input and a reason to look, weighted by how often each reporter's reports were upheld, never a label. Appeals that are upheld correct the earlier label and count against the reviewer's record when a person decided, and against the model when it did.</p>
+<div class="talk"><p><b>Interviewer:</b> The policy changes next month: some insults now count as abuse that didn't before. What happens to your labels?</p><p><b>You:</b> Labels under the old version stay as they were, marked with it. For the changed rule we relabel a sample under the new version and train on those, with the old labels for that category held out or reweighted. Until the new labels are enough, that category keeps its old bars and sends more to review.</p></div>
+<ul>
+<li>Reviewers who see the model's scores drift towards agreeing with them, so scores are hidden on training items and shown only where they help speed.</li>
+<li>A language with few trained reviewers has fewer double reviews and lower agreement; its labels carry more doubt, and step 4 reads it apart.</li>
+<li>Copies of one viral item can flood a day's labels; examples are counted once per fingerprint.</li>
+<li>Reviewers who work fast under a target guess; the queue's speed is never the only measure of a reviewer.</li>
+</ul>
+</section>
+
+<section step="3">
+<h4>Start with a baseline</h4>
+<p>Before any learning there is a list: phrases that break the rules in each language, kept by policy experts, with exceptions for quotes and names. It is fast, easy to explain and stays on as the safety net and the fallback. It also misses almost everything that matters: paraphrase, threats with no rude word, new spellings and context. Every model must beat it by category and language, on settled labels.</p>
+
+<p>{{fig:diagram}} is the whole system. The top half decides each item within its deadline. The bottom half learns, every day, from what people decided about items the top half logged. They meet in the decision log, the review queue and the model registry.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Deciding one comment</h4>
+<p>{{fig:serve}} follows one comment. Rules run first: known phrases, block lists, fingerprints of removed items, and any emergency rule. The small model scores everything. The large model reads only what the small one finds doubtful, with the thread. The bars then turn scores into one action.</p>
+<figure data-figure="serve"></figure>
+<p>A report on an item that was shown sends it back through the same path, now with the report as an input. An image's verdict arriving later does the same. Every change of action is logged with its reason, and a removal made by a person is never undone by a model.</p>
+<p>An emergency rule is narrow, and it comes off again. {{fig:emergency}} follows one from the day reviewers write it, with its expiry date, to the day a retrained model catches the trick and the rule is removed. Step 5 says when one is written.</p>
+<figure data-figure="emergency"></figure>
+
+<h4>Learning from reviewers' decisions</h4>
+<p>{{fig:learn}} is the daily half. Items are drawn to be labelled, reviewers decide them, the labels are joined to what was served, and both models are retrained, checked and rolled out. The bars travel with the model, because a new model's scores mean something different from the old one's.</p>
+<figure data-figure="learn"></figure>
+
+<h4>Where the time goes</h4>
+<p>The {{decision_budget}} is shared between the steps, and it is worth working as a sum. Every item pays {{front_ms}} for the language guess, the rules and the small model. An item passed on also pays {{large_ms}} for the large model with its thread, so the slowest path is {{worst_path_ms}}, inside the budget with room left for the network and the bars. Only {{escalate_pct}} of items take that path, so the average item is decided in {{mean_path_ms}}. {{fig:budget}} shows the split.</p>
+<figure id="budget"><table class="compare">
+<thead><tr><th>Step</th><th>Time</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Language guess, rules and small model</td><td>{{front_ms}}, every item</td><td>Lists and fingerprints are in memory; the small model reads short text alone, batched with other items</td></tr>
+<tr class="picked"><td>Large model, on the doubtful items only</td><td>{{large_ms}}, on {{escalate_pct}} of items</td><td>It fetches and reads the thread, several times longer than the item</td></tr>
+<tr><td>Bars and the reply</td><td>What is left of {{decision_budget}} after {{worst_path_ms}}</td><td>A lookup and the network</td></tr>
+</tbody></table><figcaption>How the decision's time is shared between its steps</figcaption></figure>
+<p>When the large model is late, nothing waits past the deadline. An item whose small-model score is high on a severe category is held unseen until the large model or a reviewer decides; anything else is shown without being spread, and decided again a moment later. {{fig:late}} shows a comment whose large-model scores come after the deadline.</p>
+<figure data-figure="late"></figure>
+
+<h4>The model</h4>
+<p>Translating every item into one language first looks attractive: one strong model, trained where labels are plentiful. {{fig:translate}} shows what it does to one comment written to slip past. The digits that spell an insult come out as a harmless word, and the half written in another language is smoothed into polite prose. A model that reads the text as written still sees the pieces of the insult in both languages.</p>
+<figure data-figure="translate"></figure>
+<p>{{fig:models}} compares the ways to read many languages.</p>
+<figure id="models"><table class="compare">
+<thead><tr><th>Model</th><th>Large languages</th><th>Small languages</th><th>Cost and risk</th></tr></thead>
+<tbody>
+<tr><td>Phrase lists only</td><td>Poor beyond the obvious</td><td>Poor</td><td>Cheap; beaten by any new spelling</td></tr>
+<tr><td>Translate to one language, then one model</td><td>Good</td><td>Fair</td><td>Translation smooths away slurs, spelling tricks and mixed languages, and adds time</td></tr>
+<tr><td>One model per language</td><td>Best</td><td>Poor: too few labels</td><td>Dozens of models to train, check and serve</td></tr>
+<tr class="picked"><td>One encoder trained on many languages, fine-tuned with one output per category and a severity output</td><td>Good</td><td>Fair, and improves with each language's labels</td><td>One model to serve, checked language by language</td></tr>
+</tbody></table><figcaption>Four ways to read many languages</figcaption></figure>
+<p><b>We choose</b> a multilingual encoder, fine-tuned on settled labels with one output per category, each a probability of its own so an item can break two rules at once, and a severity output beside them. Training samples each language more than its traffic would, so the small ones are not drowned, and rare categories are weighted up. Spelling tricks are added to training examples on purpose, so the model learns to read through them. The large model reads the item with its thread. The small model is trained to copy the large one's scores on a huge amount of unlabelled traffic, and on the labels, so it learns where the large one would be doubtful.</p>
+
+<h3>Scoring every item in time</h3>
+<p>The large model is the one we trust, and it is expensive: it scores {{large_per_chip}} on one accelerator, because it reads the whole thread. At {{peak_items_per_s}}, running it on every item would keep {{large_all_chips}} busy, each run at a planned load that leaves room for spikes and a lost machine, nearly all on items that are plainly fine. {{fig:stages}} shows the other way: rules, then the small model on everything, then the large model only on what the small one finds doubtful.</p>
+<figure data-figure="stages"></figure>
+
+<h4>Option 1: the large model on everything</h4>
+<p>The best quality on every item, and the simplest system. But it costs {{large_all_chips}} at peak, and the latency of reading every thread falls on every post.</p>
+
+<h4>Option 2: the small model alone</h4>
+<p>Cheap: {{small_chips}} at peak. But it can't see the thread, so it can't tell a quote from a threat or a game from a fight, and those are exactly the hard cases.</p>
+
+<h4>Option 3: the small model passes the doubtful on</h4>
+<p>The small model scores every item. Any item whose score on any category passes a low bar goes to the large model with its thread: about {{escalate_pct}} of items, {{escalated_per_s}} at peak. Against the items that break a rule, that is {{escalate_over_harmful}}, so the bar is set low enough to pass on nearly everything the large model would act on. {{fig:plans}} compares the three.</p>
+<figure id="plans"><table class="compare">
+<thead><tr><th>Plan</th><th>Accelerators at peak</th><th>Reads the thread</th><th>Risk</th></tr></thead>
+<tbody>
+<tr><td>Large model on every item</td><td>{{large_all_chips}}</td><td>Always</td><td>Cost, and every post waits for it</td></tr>
+<tr><td>Small model alone</td><td>{{small_chips}}</td><td>Never</td><td>Misreads quotes, games and replies</td></tr>
+<tr class="picked"><td>Small model on every item, large model on {{escalate_pct}}</td><td>{{cascade_chips}}</td><td>For the doubtful</td><td>Harm the small model scores low is never read by the large one</td></tr>
+</tbody></table><figcaption>Ways to score every item within the deadline</figcaption></figure>
+<p><b>We choose</b> the small model on every item and the large one on the doubtful. It costs {{cascade_chips}} against {{large_all_chips}}, and most posts appear after the small model alone. The bar to pass on is judged by one number: of the items reviewers called harmful in the samples, the share the small model passed on. For severe categories that share must stay close to all of them, and the bar is lowered before that share is allowed to fall.</p>
+<div class="talk"><p><b>Interviewer:</b> Traffic doubles during a big news event. What gives first?</p><p><b>You:</b> The small model scales with traffic and is cheap, so it keeps scoring everything. The large model's share doubles too. If it can't keep up, items passed on wait in its queue: severe-scoring ones stay held, the rest are shown without spreading until it catches up. I would never raise the bar to pass on fewer items quietly, because that is where severe harm slips through.</p></div>
+<ul>
+<li>Harm written to look harmless to the small model never reaches the large one; only samples far below the bar, in step 4, find it.</li>
+<li>Training the large model only on items the small one passed on teaches it little about the rest, so its training draws from every score range.</li>
+<li>The small model copies the large one, so a blind spot they share is invisible to both; settled labels are the only check.</li>
+</ul>
+
+<h3>From scores to actions</h3>
+<p>A score is not a decision. {{fig:bands}} takes three items. A scores high on threat against a named person. B scores a little lower on abuse, an insult in a heated thread. C scores lower still on threat, but in a smaller language whose scores the model is less sure of. One cut for everything removes A with nobody checking, removes B wrongly, and shows C, which may be the most dangerous of the three.</p>
+<figure data-figure="bands"></figure>
+
+<h4>Option 1: one cut for every category</h4>
+<p>Simple to explain. But a score of the same height means a different precision in each category and each language, and the cost of each mistake differs too: a missed threat may hurt someone, a wrongly removed insult silences someone.</p>
+
+<h4>Option 2: one bar per category, set for the best balance offline</h4>
+<p>Better, and still blind to two things: the severity of each mistake, and how many items the bar sends to people. A bar tuned for the best balance on paper can send more items to review than there are reviewers.</p>
+
+<h4>Option 3: bars by category, severity and language, from measured precision, with a review range sized to the queue</h4>
+<p>First, which score: the large model's when it ran, since it read the thread, and otherwise the small model's. Each model's scores are mapped, for each category and language, to how often an item with that score really broke the rule, measured on labelled samples weighted by their chance of being drawn. This mapping is calibration. It is refitted with every model, on samples that include the range above the removal bar, so precision there is measured rather than assumed.</p>
+<p>Languages need care twice. A language with too few labels uses the map of its nearest family of languages, with a wider review range, and never removes automatically until its own labels show the precision. And the language guess itself is wrong or mixed for {{lang_unsure_pct}} of items, {{lang_unsure_per_day}}, measured by reviewers who record the language they actually read. An item whose guess is unsure or mixed takes the most conservative map of the languages it could be in, and the widest review range. Most such items still score low on every category, so this sends few extra items to people.</p>
+<p>Then each category has a ladder of bars. Above the removal bar, set where the measured precision meets what the policy owners require, the item is removed or, for a threat, held. Between the review bar and the removal bar it goes to a person. For a severe category the review bar is low, set for recall: we pay in reviewer time to miss less. For a mild one it is higher, and a middle bar keeps an item up but stops it spreading. {{fig:bar-options}} weighs the three.</p>
+<figure id="bar-options"><table class="compare">
+<thead><tr><th>Option</th><th>Severe items missed</th><th>Wrong removals</th><th>Fits the reviewers</th></tr></thead>
+<tbody>
+<tr><td>One cut for every category</td><td>Many, where scores run low</td><td>Many, where scores run high</td><td>Not considered</td></tr>
+<tr><td>A bar per category, best balance</td><td>Some</td><td>Some</td><td>Not considered</td></tr>
+<tr class="picked"><td>Bars by category, severity and language, from measured precision, review range sized to the queue</td><td>Few: the review range is widest where misses hurt most</td><td>Few: removal only where precision is measured</td><td>Yes, and severe review is staffed first</td></tr>
+</tbody></table><figcaption>Ways to turn scores into actions</figcaption></figure>
+<p><b>We choose</b> the ladder of bars. The arithmetic of the queue is part of it. The review ranges together send {{review_pct}} of items, with reports and samples, to people: {{review_per_day}}, which needs {{reviewers}} at work each day at {{per_reviewer_day}} each. The queue is ordered by expected harm: the chance it breaks a rule, times its severity, times how many people are likely to see it, so a threat on a large account is read before a mild insult nobody will see. Severe items have a time limit on how long they may wait.</p>
+<div class="talk"><p><b>Interviewer:</b> The review queue is growing faster than reviewers can clear it. Why not raise the review bar until it fits?</p><p><b>You:</b> For mild categories, that is a fair lever, and items above the middle bar stay up without spreading while they wait. For severe ones, raising the review bar means choosing to miss threats to fit a staffing number, so that is never done quietly: it is a decision for the policy owners, made in the open. Before that, we order by expected harm, hold the severe ones unseen while they wait, and bring in trained reviewers.</p></div>
+<ul>
+<li>The maps from score to precision go stale as content changes; they are refitted with every model and checked weekly against new labels.</li>
+<li>A wide review range in a small language needs reviewers who speak it, and they are the scarcest of all.</li>
+<li>Holding a severe-scoring post unseen is itself a cost to its writer when the model is wrong, so holds have a time limit and are counted.</li>
+<li>Expected reach is a guess at decision time; an item that suddenly spreads is decided again with its new reach.</li>
+</ul>
+</section>
+
+<section step="4">
+<p>A new model passes two kinds of check. Offline, on settled labels it never trained on, it must catch more harm at the same precision without getting worse for any language or group. Live, it must show its changed decisions are right before anyone is exposed to them at scale. {{fig:gates}} lists what each checks.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Offline, harm caught</td><td>The latest weeks of settled labels, held out, weighted by their chance of being drawn</td><td>Recall at each removal bar's precision goes up, and drops for no severe category</td></tr>
+<tr><td>Offline, wrong removals</td><td>A checked set of hard but allowed items: quotes that condemn, news about threats, words a group uses of itself, games</td><td>No more of them would be removed</td></tr>
+<tr><td>By language and group</td><td>Every gate above, read for each language and for each group an item is about</td><td>No slice gets worse beyond its error range</td></tr>
+<tr><td>Score maps</td><td>Labelled samples for each category and language, the range above the removal bar included</td><td>A score's measured precision matches what its map says</td></tr>
+<tr><td>Changed decisions</td><td>Live items scored by the new model unseen, beside the live one</td><td>Reviewers' labels on the items where they differ favour the new model</td></tr>
+<tr class="picked"><td>Staged rollout</td><td>A language and a category at a time, writers split at random, a slice held back on the old model</td><td>Upheld appeals, reports on shown items and queue age hold steady or improve</td></tr>
+</tbody></table><figcaption>What a model must pass before every item gets it</figcaption></figure>
+<p>Not every change goes through every gate. A weekly refresh of the same design, on new labels, passes the offline gates, has its changed decisions sampled for a day, and goes out a language at a time. A new design, a new input or a new category also goes through a longer comparison, with more of its changed decisions labelled, and each language waits until its own numbers are in. And a refresh is never allowed to move a removal bar by itself; the bars it proposes are signed off by the policy owners.</p>
+<p>Views of harm is not a gate. It is the goal, but with about {{harmful_in_random}} harmful in the random sample it moves too slowly to tell two models apart. It is watched as a weekly trend by language, and a launch is decided by the labels on the items where the models disagree.</p>
+<p>A usual experiment splits users into two groups and compares them. Here that doesn't work: a removed item is removed for everyone, so the unit of a test is the item, or its writer, not the viewer. And no test may loosen a severe category on purpose to see what happens. A stricter arm is fine; a looser one is not.</p>
+
+<h3>Finding the harm nobody reported</h3>
+<p>Every label so far came from an item something chose to show a reviewer: the model's review range, a report or an appeal. An item the model scored low and nobody reported is never labelled, so its miss is never counted. Recall measured on the queue alone measures only the harm the system already finds. {{fig:sampling}} shows one day in a smaller language: {{small_lang_per_day}}, with {{small_lang_severe}} severe. Its share of the pure random sample is {{small_lang_random}}, with {{small_lang_random_severe}} severe: about one severe item in fifty days.</p>
+<figure data-figure="sampling"></figure>
+
+<h4>Option 1: measure on the queue</h4>
+<p>Free, since the labels are already made. But it counts only what was flagged or reported, so a model that misses a whole kind of threat looks perfect.</p>
+
+<h4>Option 2: label more at random</h4>
+<p>Honest, and the only way to see harm as it really is spread. But {{random_sample}} finds {{severe_in_random}} that are severe, across every language, and almost none in a small one. Enough to measure what people see, too few to measure misses.</p>
+
+<h4>Option 3: draw by score and language, with the chances logged</h4>
+<p>Split each language's items by the score that fed the bars: above the removal bar, the review range, just under the review bar, and far under it. Draw from each part at its own chance. A small fixed share of automatic removals is drawn, so their precision is measured; nobody else would look at them. Everything in the review range is read anyway. Items just under the review bar, where misses gather, are drawn often, and items far under it rarely. Add items that were reported but left up, and items from accounts later confirmed for other breaks. Log every item's chance. This is stratified sampling.</p>
+<p>When counting misses or precision, each label counts in full for one over its chance, so a miss found far under the bar stands for the many like it that weren't drawn. Report each estimate with its error range, and pool a small language over weeks until the range is narrow enough to act on. Upheld appeals are a second signal on removals, but a biased one: only some people appeal, more in some languages than others, so a rise in them warns and never measures. {{fig:sample-options}} weighs the three.</p>
+<figure id="sample-options"><table class="compare">
+<thead><tr><th>Option</th><th>Counts misses nobody flagged</th><th>Works in a small language</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>The queue only</td><td>No</td><td>No</td><td>Nothing extra</td></tr>
+<tr><td>Pure random sample</td><td>Yes, but few</td><td>Hardly: {{small_lang_random_severe}} that are severe</td><td>{{random_sample}} labelled</td></tr>
+<tr class="picked"><td>Drawn by score and language, chances logged and used as weights, plus the random sample</td><td>Yes, where they gather</td><td>Yes, pooled over weeks</td><td>A share of every reviewer's day</td></tr>
+</tbody></table><figcaption>Ways to measure what the system misses</figcaption></figure>
+<p><b>We choose</b> drawing by score and language, with the pure random sample kept beside it to measure views of harm, the main metric, and to check the weighted estimates. The same samples feed training, so the model learns from items the old one would never have sent anyone. There the weights are tempered, the square root of the full weight and capped, so a handful of far-under labels can't swamp the rest; the full weights are for measurement only.</p>
+<p>Groups need the same care as languages. A model can learn that words a community uses of itself are slurs, and remove that community's posts more often. We don't guess who wrote an item. Instead reviewers label what group an item is about, and whether it uses a group's words of itself, and wrong removals are read for each. A gap beyond the error range blocks a launch, and is fixed with labels and hard examples for that group, not by removing the word from the model.</p>
+<div class="talk"><p><b>Interviewer:</b> Why not just label ten times more at random?</p><p><b>You:</b> Ten times more would find about ten times {{severe_in_random}}, across all languages, at a large cost in reviewer time, and still almost none in a small language. Drawing where misses gather finds far more of them for the same labels, and the logged chances keep the count honest.</p></div>
+<ul>
+<li>A label drawn at a tiny chance counts for thousands of items, so one reviewer's mistake moves the estimate a lot; far-under draws get a second reviewer, and every estimate carries its range.</li>
+<li>Each model change moves items between score ranges, so chances are logged per draw, never assumed from today's ranges.</li>
+<li>A new trick that scores very low is found only as fast as the far-under samples reach it; reports on shown items and spikes in new words help find it sooner.</li>
+</ul>
+
+<h3>Changing the model without hurting people</h3>
+<p>Two models mostly agree. What decides between them is the small set of items where they don't. {{fig:disagree}} shows a day in one language: the new model would remove thousands of items the old one shows, and allow some the old one removed. The question is which model was right on those, and only labels can say.</p>
+<figure data-figure="disagree"></figure>
+
+<h4>Option 1: offline gates, then everyone</h4>
+<p>Quick. But the held-out labels are last month's, and a change that looks small on average can remove a lot of one community's posts.</p>
+
+<h4>Option 2: a usual experiment</h4>
+<p>Familiar. But a removal is removed for everyone, so viewers can't be split, and a looser arm would expose people to harm on purpose.</p>
+
+<h4>Option 3: score unseen, label where they differ, roll out a language at a time</h4>
+<p>The new model scores live items beside the old one, and its decisions are only logged: shadow scoring. Reviewers label a sample of each kind of difference: what the new model would remove and the old one shows, and the other way round. A new model is better where most of its new removals break a rule and most of its new allowances were fine.</p>
+<p>Then it goes live for one language and category at a time. Within each, writers are split at random: a growing share have their items decided by the new model, and a slice stays on the old one for weeks, so slow effects such as writers learning new spellings, or appeals arriving late, can be compared. Splitting by writer works where splitting by viewer can't, because a decision belongs to an item and an item to one writer. Upheld appeals, reports and queue age are watched throughout, and the old model and bars stay ready to switch back to. {{fig:rollout-options}} weighs the three.</p>
+<figure id="rollout-options"><table class="compare">
+<thead><tr><th>Option</th><th>Finds a harmful change before people meet it</th><th>Exposes anyone on purpose</th><th>Time</th></tr></thead>
+<tbody>
+<tr><td>Offline gates, then everyone</td><td>Only what old labels show</td><td>No, but a bad change reaches everyone</td><td>Days</td></tr>
+<tr><td>A usual experiment</td><td>Late, and blurred by shared content</td><td>Yes, if one arm is looser</td><td>Weeks</td></tr>
+<tr class="picked"><td>Unseen scoring, labelled differences, a language at a time</td><td>Yes, on exactly the items that change</td><td>No</td><td>A week or two for a new design</td></tr>
+</tbody></table><figcaption>Ways to change the model in use</figcaption></figure>
+<p><b>We choose</b> unseen scoring with the differences labelled, then a rollout a language at a time. Labelling the differences is far cheaper than labelling enough random items to tell two good models apart, because nearly all items are decided the same way by both.</p>
+<div class="talk"><p><b>Interviewer:</b> In the figure, the new model is right about the old removals and wrong about its new ones. What do you ship?</p><p><b>You:</b> Not the new removals. I would look at what they have in common, probably a word or a way of writing in that language, add labelled examples of it, and retrain. Meanwhile the new model can go live for allowing, with the old model's removals checked by a person for that language, until a retrained model passes.</p></div>
+<ul>
+<li>Differences on severe items are few and matter most, so they are all labelled, not sampled.</li>
+<li>Reviewers who know which model made a decision lean towards one; they see the items without knowing.</li>
+<li>A model that looks better in one language can carry its blind spot into the next; each language passes on its own labels.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Abuse changes on purpose. People learn which spellings get past the model, invent new words for old insults, and move threats into pictures of text. Nothing crashes: the share of harm caught just slides, in one language at a time. So most of this step is about noticing, and about acting safely when a part fails.</p>
+
+<h4>When abuse changes</h4>
+<p>We watch, for each language and category, the spread of scores, the share of items in each range, reports on items that were shown, and words that suddenly appear in reported items. A cluster that looks new goes to reviewers who speak the language. If it is real harm, a narrow emergency rule stops the worst of it the same day, written with its context and an expiry date, and sampled so its own wrong removals are seen. Its labels join the next training run, and the rule comes off once the model catches the trick. A rule with no expiry becomes a word list nobody remembers writing.</p>
+<p>{{fig:breaks}} lists what goes wrong first, how we would see it, and what we would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What goes wrong</th><th>How we would see it</th><th>What we would do</th></tr></thead>
+<tbody>
+<tr><td>The large model is slow or down</td><td>Items waiting for it, per minute</td><td>Hold severe-scoring items, show the rest without spreading, and decide them when it recovers</td></tr>
+<tr><td>The small model is down</td><td>Decisions made by rules only</td><td>Rules and fingerprints keep acting; items are marked to be scored again</td></tr>
+<tr><td>The review queue outgrows the reviewers</td><td>Queue age by severity against its limit</td><td>Order by expected harm, limit spreading of what waits, bring in trained staff; never turn review into removal</td></tr>
+<tr><td>A new trick spreads</td><td>Score spread shifts in one language, reports rise on shown items</td><td>An emergency rule with an expiry, labels, then a retrain</td></tr>
+<tr><td>Wrong removals rise in one language</td><td>Upheld appeals per thousand removals, by language</td><td>Raise that language's removal bar or switch back to the old model, then find the cause</td></tr>
+<tr><td>Groups report together against someone</td><td>Many reports on one writer from linked accounts</td><td>Reports are weighted by each reporter's record; a burst sends the item to a person, never to removal</td></tr>
+<tr><td>The decision log stops</td><td>Joined labels per hour against the usual count</td><td>Decisions carry on; training and bar changes stop until the gap is filled</td></tr>
+</tbody></table><figcaption>What breaks first, how we would see it, and what we would do</figcaption></figure>
+
+<h4>The trade-offs we made</h4>
+<ul>
+<li>We let reviewers' decisions be the only label, and accept that labels are slow and cost people's time and care.</li>
+<li>We score in two steps, and accept that harm the small model scores low is never read with its thread.</li>
+<li>We set bars per category, severity and language, and accept many numbers to sign off and keep current.</li>
+<li>We pay reviewer time to sample items nobody flagged, so that misses can be counted at all.</li>
+<li>We hold severe-scoring posts unseen until someone decides, and accept that some good posts appear late.</li>
+<li>We refresh weekly rather than continuously, and use emergency rules for the days in between.</li>
+</ul>
+
+<h4>What we would watch</h4>
+<ul>
+<li>Views of harm per ten thousand views, and upheld appeals per thousand removals, for each language and category, every day.</li>
+<li>Time from posting to action for severe items, and the queue's age by severity.</li>
+<li>The share of harmful items in the samples that the small model passed on.</li>
+<li>Reviewers' hours on severe queues, and agreement between reviewers, by language.</li>
+</ul>
+
+<h4>What we would build next</h4>
+<ul>
+<li>Text inside images read by the same models, since threats move there first.</li>
+<li>Signals across a conversation, for harassment that is mild in each message and severe in total.</li>
+<li>Labels from reviewers in more languages, starting where the error ranges are widest.</li>
+</ul>
+</section>

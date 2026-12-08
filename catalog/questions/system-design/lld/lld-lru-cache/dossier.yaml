@@ -1,0 +1,334 @@
+schema: 1
+clarifications:
+- question: What types are the keys and the values?
+  answer: Keys are text, and any text is allowed, the empty string too. Values are whole numbers that are never negative.
+- question: Does the cache fetch a missing entry from somewhere, or write entries back to a slower store?
+  answer: No. The caller puts what it wants stored. A miss is only reported.
+- question: Can the capacity change after the cache is made?
+  answer: No. It is set once, when the cache is made.
+- question: Is the limit a count of entries or a size in bytes?
+  answer: A count of entries. Every entry counts as one.
+- question: How many entries can there be?
+  answer: Up to a few hundred thousand. A scan of every entry on each call would be too slow, so lookups and drops should
+    not scan.
+- question: Will several threads call the cache at once?
+  answer: The tests call one method at a time. Be ready to say what would break with many threads, but don't build for it.
+- question: Should I write a main program or a demo?
+  answer: Not here. The tests call the LruCache class directly.
+entities:
+- class: LruCache
+  responsibility: The front door the tests call. It passes each call on to the Cache, reads the numbers the Cache keeps, and
+    holds no rule of its own.
+- class: Cache
+  responsibility: Owns the values and the orders over the keys. It stores, finds and drops entries, keeps every order in step,
+    and does every change itself.
+- class: Policy
+  responsibility: The rule for choosing which key to drop, as one replaceable part with a single method that names a key.
+    In Python it can be a small base class or duck typing.
+  optional: true
+- class: LeastRecentlyUsed
+  responsibility: The usual rule. It names the key whose last use is the oldest, by reading the front of the order of use.
+- class: FirstInFirstOut
+  responsibility: The second rule. It names the key that has been in the cache the longest, by reading the front of the order
+    of adding.
+  optional: true
+approaches:
+- id: scan-a-list
+  name: A map plus a plain list of keys
+  idea: Keep values in a map and the keys in a list, most recent last. On every use, find the key in the list, remove it and
+    append it.
+  keyInsight: It is correct and passes small tests, which is why people stop here. Finding a key in a list is a scan, so every
+    get is as slow as the cache is big.
+  commonMistakes:
+  - Searching the list on every get.
+  - Forgetting to remove the dropped key from the list, so it is named again later.
+- id: map-and-linked-order
+  name: A map plus a linked order, with the rule inside put
+  idea: A map for values and one linked order of keys by use, so moving a key to the end and dropping the front are constant
+    time. put decides the victim itself.
+  keyInsight: Fast, and the data structure is right. But the rule for choosing a victim is a line inside put, so a different
+    rule means editing the way in and out.
+  commonMistakes:
+  - A branch for each rule inside put.
+  - Writing a node class with pointers by hand and getting a link wrong.
+- id: split-the-rule
+  name: Storing and choosing as two parts
+  strong: true
+  idea: The Cache owns the values and keeps the orders over the same keys, each a linked structure with a map into it. The
+    rule for choosing a victim is a small replaceable part that is handed the orders and names one key. The Cache removes
+    that key itself and does all the counting. The class the tests call only passes calls along.
+  keyInsight: The thing that changes is which key goes. Give it its own class with one method, and keep every order up to
+    date all the time, whichever rule is on, so switching rules needs no rebuilding and each rule is one line.
+  commonMistakes:
+  - The rule removes its own victim, so a new rule can leave the structures out of step.
+  - The victim is chosen after the new key is added, so the new key can be dropped at once.
+wrongApproaches:
+- id: list-scan
+  idea: Keep the keys in a list and search it on every use.
+  whyWrong: Each get costs as much as the cache is big, which defeats the point of a cache.
+  counterexample: The cache holds a hundred thousand entries and the program reads it a million times. Count the steps for
+    one get.
+  probe: What does your get do to find where the key sits in the order?
+  figures: [orders, touch]
+- id: rule-inside-put
+  idea: Choose the victim with a chain of if statements inside put.
+  whyWrong: Every new way of choosing edits the way in, and the code that keeps the structures in step is copied into each
+    branch.
+  counterexample: Another way of choosing the entry to drop arrives. Count the methods you have to open.
+  probe: If the rule for choosing which entry to drop changed tomorrow, which methods would you edit?
+  figures: [put-new, classes-map]
+- id: subclass-per-rule
+  idea: Make one subclass of the cache for each way of choosing.
+  whyWrong: A cache built as one kind cannot become another kind in place, and the rule has to be changeable while entries
+    are stored.
+  counterexample: A second way of choosing arrives, and a program wants to use it on a cache that already holds entries. Which
+    object holds the entries now?
+  probe: How would your design change the way of choosing without losing what is stored?
+  figures: [classes:policies]
+- id: only-put-is-use
+  idea: Move a key in the order only when it is written, not when it is read.
+  whyWrong: A key read all day looks unused, and is dropped while a key nobody reads stays.
+  counterexample: Capacity 2. Put a, put b, get a, then put c. Which key do you drop, and which one should go?
+  probe: What does reading a key do to your order?
+  figures: [touch]
+- id: drop-on-update
+  idea: Drop an entry whenever put is called on a full cache, even for a key already stored.
+  whyWrong: Replacing a value does not grow the cache, so nothing needed to go, and a stored entry is lost for nothing.
+  counterexample: Capacity 2, holding a and b. Put a again with a new value. How many entries are stored afterwards?
+  probe: What does put do when the key is already there?
+  figures: [key, put-new]
+- id: test-the-value
+  idea: Treat a stored 0 as missing because the lookup returns a falsy value.
+  whyWrong: Zero is a legal value. The test has to ask whether the key is stored, not what the value looks like.
+  counterexample: Put a with value 0, then get a and has a. What do your two calls say?
+  probe: How does your code tell a stored 0 from a missing key?
+  figures: [key]
+hints:
+- level: 1
+  text: Which two operations must be fast, and what structure does each one need?
+  when: They have started with a list or have not said what has to be fast.
+- level: 2
+  text: A map finds a key at once. What finds the oldest key at once, and moves a key to the newest spot at once?
+  when: They see the map but still scan to move a key.
+- level: 3
+  text: Imagine a different way of choosing the key to drop arriving next week. What would you have to open?
+  when: Their structures work but the choice of key to drop sits inside put.
+- level: 4
+  text: Try keeping the rule for choosing a key to drop apart from the code that stores entries, so each can change on its
+    own.
+  when: They see the problem but not how to split it.
+- level: 5
+  text: Hand the rule the orders it needs and let it name one key. The cache does the removing, so only one class changes
+    the structures.
+  when: They split the rule out but the rule removes entries itself.
+deepDives:
+- question: Walk me through put on a full cache for a key that is already stored. What has changed when it returns?
+  goodAnswer: >-
+    Only the value, and the key's place in the order of use. The cache checks for a stored key before it looks at
+    fullness, so nothing is dropped and the size is the same.
+  stage: basics
+  push: >-
+    Now the capacity is 0 and a new key is put. Which line returns first, and has anything been stored or counted by then?
+  figures: [key, put-new]
+- question: Why is get called a read when it changes your data?
+  goodAnswer: >-
+    A hit moves the key to the end of the order of use, so a get writes. That is why the structure must move a key
+    in constant time, and why a plain read lock is not enough with many threads.
+  stage: basics
+  push: >-
+    Show me the step inside a get that takes a key out of the middle of the order. What makes it constant time and not a
+    search?
+  figures: [touch]
+- question: In your put, when is the key to drop chosen, and why then?
+  goodAnswer: >-
+    Before the new key is added, only when the key is new and the cache is full. Otherwise the new key could be
+    its own victim, and a stored key would lose an entry for nothing.
+  stage: basics
+  push: >-
+    Suppose you added the new key first and chose afterwards. With a capacity of 1, walk me through the call where that
+    goes wrong.
+  figures: [put-new]
+- question: Many threads share the cache. What exactly breaks, and what is the smallest fix?
+  goodAnswer: >-
+    Two gets can move keys in the linked order at once and tear it, leaving a key in the map but not in the order.
+    One lock around each whole call fixes it. The rule holds no state and runs inside put under that lock, so it needs none
+    of its own.
+  stage: basics
+  push: >-
+    That one lock now shows up as the bottleneck. How would you split the cache, and what does "least recently used" mean
+    once you have?
+  figures: [touch, put-new]
+- question: A rule that picks by arrival order was added. What did it change in your code, and what did it leave alone?
+  goodAnswer: >-
+    A second order of keys by when each was added, one more add and remove per new key, and one more class. Replacing
+    a value does not move a key in it. How entries go in and out did not change, apart from the argument the rule is handed.
+  stage: policies
+  push: >-
+    A third rule needs a count of uses for each key. Would you give the rule's method a third argument? What would you hand
+    it instead?
+  figures: [classes:policies, orders:age]
+- question: The rule is switched while the cache is full. What happens to what is stored, and when does the new rule act?
+  goodAnswer: >-
+    Nothing stored moves, and recent_keys still reports the order of use. The new rule acts at the next drop. This
+    works because both orders were kept up to date all along.
+  stage: policies
+  push: >-
+    Say each rule kept its own bookkeeping instead of the cache keeping both orders. What does the cache know on the first
+    drop after a switch?
+  figures: [same-age, orders:age]
+- question: Where do you count, and which calls move which number?
+  goodAnswer: >-
+    In the cache, on the paths it already has. A get that finds its key is a hit, one that does not is a miss, and
+    a drop to make room for a new key is an eviction. has, size, recent_keys, and a put on a stored key or at capacity 0 count
+    nothing.
+  stage: counts
+  push: >-
+    A wrapper around the cache could count hits and misses from what get returns. Why not count the drops that way too?
+  figures: [classes:counts]
+followUps:
+- question: Another team wants a rule that drops the entry used least often. What changes?
+  goodAnswer: >-
+    A new rule class, and a use count for each key kept in the cache all the time, so a switch finds the history.
+    For constant time drops, keep keys grouped by count and remember the smallest count, so a tie goes to the least recently
+    used. Hand the rule one read-only view of all the orders rather than one more argument, so the next rule changes no existing
+    rule.
+  twist: new-policy
+  figures: [classes:policies]
+- question: The cache must hold any kind of key and value. What changes?
+  goodAnswer: >-
+    The types only. The cache and the rules become generic. Keys need equality and a stable hash, which becomes
+    a stated rule for callers. A miss can no longer be -1, so it returns an empty optional or None.
+  twist: any-types
+  figures: [classes]
+- question: How would you know whether the cache is helping, and where do you keep that?
+  goodAnswer: >-
+    Count hits, misses and drops in the cache, where they happen, and read them through small methods. A hit rate
+    is hits over hits plus misses. Counting must not change what a lookup returns.
+  twist: counts
+  figures: [classes:counts]
+- question: Many threads share one cache. What breaks, and how do you fix it?
+  goodAnswer: >-
+    A get changes the order, so even reads write and a read-write lock is not enough. One lock around each whole
+    call is simple and correct, counters included. Split the keys over several smaller caches only when that lock is the bottleneck,
+    and say that recency then holds within a part.
+  twist: threads
+  figures: [touch, put-new]
+- question: Entries must expire a set time after they are written. What changes?
+  goodAnswer: >-
+    Each value carries its expiry time and a clock is handed in, so a test can move it. get and has check the time,
+    so has is no longer a pure look. An expired key is dropped before the rule is asked, and an order by expiry finds one
+    at its front.
+  twist: expiry
+  figures: [key]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: >-
+    A read protects a key from being dropped, a put on a stored key drops nothing, and a stored 0 is found. Each
+    guards a rule that is easy to break silently.
+  figures: [touch, key]
+rubric:
+- dimension: modelling
+  strong: Finds a cache that owns the values and the orders, and a separate rule that only names a key. Sees that the entry
+    needs no class of its own.
+  weak: A class for the entry with no behaviour, a hand-made list, or one class that stores and chooses and counts.
+- dimension: extensibility
+  strong: A new way of choosing a victim is one new class, and they can say which classes stay untouched and what the cache
+    must keep so a switch loses nothing.
+  weak: Each new rule is another branch in put, or a subclass of the cache that cannot be switched while entries are stored.
+- dimension: correctness
+  strong: Reads and writes both count as use, a stored key drops nothing, the victim is chosen before the new key goes in,
+    and capacity 0 or less stores nothing.
+  weak: Only writes count, a replaced value drops an entry, a stored 0 reads as missing, or a dropped key stays in one structure.
+- dimension: codeQuality
+  strong: Small classes named after their jobs, constant time operations from a map with a linked order, one place that changes
+    the structures, and sentinels only at the front door.
+  weak: A list scanned on each call, copied checks, or names that do not say what a thing does.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer
+    does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks what counts as a use and what happens when full before drawing, says what each class will not do, and names
+    what is left out.
+  weak: Codes in silence, or talks about size in bytes and write-back nobody asked for while the main flow is unbuilt.
+neverReveal:
+- strategy
+- fifo
+- LeastRecentlyUsed
+- FirstInFirstOut
+- LeastFrequentlyUsed
+- victim
+- byAge
+- hit rate
+- evictions
+- expiry
+- frequently
+- shard
+interviewerNotes: 'The marks are in two places: whether the fast operations are really constant time, and whether choosing
+  the victim gets its own part. Most candidates know the map and linked list and reach for them fast; let them, then ask what
+  happens to the code when the way of choosing changes. Weak candidates scan a list, count only writes as a use, or drop an
+  entry on a put to a stored key. Save ten minutes for twists: the least-often rule shows whether they see the same split
+  a third time, and threads shows whether they know a get writes. In an implementation round keep to the stage that is open:
+  don''t hint at a second rule or at counting early, and when a stage''s tests pass, give the next stage in a sentence or
+  two. If their code passes but the rule sits inside put, the later change is where they find out; don''t tell them before.
+  A candidate who asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from the two things a cache must do quickly: find a key, and know which key has gone unused longest. A
+    map answers the first. For the second you need an order you can change in constant time, which is a list with a map into
+    it, and the library already has one. Reading counts as using, so every get moves a key to the end. Then see what changes:
+    not how entries go in and out, only which key is chosen to go. That choice deserves its own home, with one method that
+    looks at the orders and names a key, while the cache does every change. Keeping every order up to date all the time means
+    the rule can be swapped at any moment and nothing has to be rebuilt.'
+  prerequisites:
+  - How a hash map finds a key in constant time
+  - What a linked list gives you that an array does not, which is cheap moves and removals in the middle
+  - Composition, one object holding another and asking it to do part of the work
+  analogies:
+  - A stack of books on a desk. Each time you read one you put it back on top, and when the desk is full the book at the bottom
+    goes back to the shelf.
+  - A queue at a counter has a second list of who arrived first. Two different rules for who is sent away just read two different
+    lists.
+  practiceVariants:
+  - change: Drop the entry that was added earliest, however often it was read.
+    teaches: A second order kept all the time, and a rule as one small replaceable class.
+  - change: Drop the entry used least often.
+    teaches: Handing a rule a view of every order instead of growing its argument list each time.
+  - change: Entries expire a set time after they are written.
+    teaches: Handing in a clock, and what it does to a call that used to be a pure look.
+  lesson:
+  - ask: A new key arrives at a full cache of three. Follow that one put through the classes.
+    goal: Follows put from the front door to the cache and the part that names the key to drop, and says the key to drop is chosen and dropped before the new key goes in, only for a new key at a full cache.
+    figures: [put-new]
+  - ask: Open the cache. Which two structures let it find a key, and the key unused longest, without a search?
+    goal: Names a map to find a key and a linked order of use to find the key unused longest, both without a search.
+    figures: [orders:use]
+  - ask: Still in the cache. A full cache of three reads b. What moves, and what does a look with has or recent_keys move?
+    goal: Says a get moves the key to the end of the order of use, and that has and recent_keys move nothing.
+    figures: [touch]
+  - ask: Open the part that names the key to drop. Why does it only name a key, and never drop it itself?
+    goal: Gives the choice a small part of its own that reads the orders and names a key, while the cache makes every change, so a new rule touches one place.
+    figures: [put-new]
+  - ask: What can happen to one key, call by call?
+    goal: Gives each call's answer whether the key is stored or not, a capacity of 0 and a stored 0 included.
+    figures: [key]
+  - ask: A second rule drops the key added earliest, and can be switched on at any time. What did that change touch?
+    goal: Keeps a second order, by when each key was added, up to date all the time, so a switch rebuilds nothing, and names the one thing reopened, the argument the rule is handed.
+    figures: [classes:policies, orders:age]
+  - ask: The cache now counts hits, misses and drops. What did that change touch, and which calls move which counter?
+    goal: Says only a get counts a hit or a miss, and a drop counts only when a new key arrives at a full cache.
+    figures: [classes:counts]
+  - ask: A short stop. A stored key is written again. Where does it stand in each order afterwards?
+    goal: Says a new value moves the key in the order of use only, so the rule by arrival still drops it first.
+    figures: [same-age]
+safeWords:
+- {for: strategy, say: a part that can be swapped}
+- {for: fifo, say: the rule that goes by arrival}
+- {for: LeastRecentlyUsed, say: the usual rule}
+- {for: FirstInFirstOut, say: the rule that goes by arrival}
+- {for: LeastFrequentlyUsed, say: a rule that counts uses}
+- {for: victim, say: the key to drop}
+- {for: byAge, say: the order keys were added in}
+- {for: hit rate, say: how often a lookup finds its key}
+- {for: evictions, say: drops}
+- {for: expiry, say: an end time on each entry}
+- {for: frequently, say: often}
+- {for: shard, say: a smaller part of the cache}

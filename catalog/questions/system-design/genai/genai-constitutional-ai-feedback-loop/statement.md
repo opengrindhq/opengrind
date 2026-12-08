@@ -1,0 +1,3 @@
+Design a system that improves a language model's behavior using feedback written by another model, guided by a set of written principles. A critic model reviews the main model's answers against those principles, and the results are used to train it toward safer, more helpful replies without hand-labeling every example.
+
+The loop runs continuously and must stay trustworthy as principles and models change. Walk me through how drafts, critiques and revisions are generated and stored, how preference data is filtered so the critic's own mistakes do not get baked in, how you detect when the feedback is drifting or gaming the principles, and how you measure whether the trained model actually improved on held-out human judgments.

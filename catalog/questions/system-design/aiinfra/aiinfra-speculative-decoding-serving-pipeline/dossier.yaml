@@ -1,0 +1,303 @@
+schema: 1
+scale:
+  - >-
+    The target has {{params}} and {{layers}}; its weights take {{weight_bytes}} at sixteen bits, so a copy spreads over {{acc_per_copy}}. A draft has {{draft_params}} and takes {{draft_weight_bytes}}. With {{runtime_copy}} kept for the runtime, {{cache_room}} is left for both caches.
+  - >-
+    The target caches {{kv_per_token}} and a draft {{draft_kv_per_token}}. A chat stream ends at {{chat_seq_tokens}} and holds {{chat_seq_bytes}}; a document stream ends at {{doc_seq_tokens}} and holds {{doc_seq_bytes}}.
+  - >-
+    One target step for one stream alone takes {{target_step_s}}, reading every weight through {{copy_bw}}; one draft step takes {{draft_step_s}}, which is {{draft_cost_ratio}} of it.
+  - >-
+    At an acceptance of {{alpha_chat}}, a draft of {{draft_len}} gives {{exp_tokens}} on average, so one chat stream alone runs {{spd_one}} as fast. A draft of one gives {{spd_short}} and one of {{k_long}} gives {{spd_long}}.
+  - >-
+    A copy computes {{chat_rate}} at chat lengths and {{doc_rate}} at document lengths. A chat request reads {{chat_ratio}} as many prompt tokens as it answers, so a pass with a draft of {{draft_len}} computes {{chat_long_tok}} for each chat stream.
+  - >-
+    For chat, a draft of {{draft_len}} stops riding free at {{chat_knee_batch}} and a draft of one at {{chat_one_knee}}; speculation loses to plain steps above {{chat_off_batch}}, and a plain step stays bound by memory to {{chat_ridge_batch}}. A chat copy carries {{chat_peak_batch}} at peak, a plain step filling {{peak_share}} of the gap.
+  - >-
+    For documents, a draft of {{draft_len}} stops riding free at {{doc_knee_batch}} and a draft of one at {{doc_one_knee}}; plain steps would win only above {{doc_off_batch}}, past the {{doc_fit_spec}} that fit.
+  - >-
+    A million chat answer tokens cost {{cost_knee_spec}} speculating at {{chat_knee_batch}} and {{cost_peak_plain}} on a packed plain copy at peak, so speculating costs {{cost_spec_vs_packed}} the price a token and buys each stream {{spd_one}} the speed.
+  - >-
+    Handing out {{fit_share}} of the cache room at average lengths, a copy fits {{chat_fit_plain}} of chat without a draft and {{chat_fit_spec}} with one; {{doc_fit_plain}} of documents without and {{doc_fit_spec}} with. A full document copy speculating one token would make {{doc_full_gain}} the tokens of a full one without, in passes of {{doc_full_pass_s}}, more than the {{peak_share}} of the {{tpot_target}} gap a step may fill.
+  - >-
+    A match test of {{test_cases}} must clear {{test_z}} standard errors in each comparison; to see a shift of {{test_shift}} it needs {{test_n}} an arm for each case, about {{test_hours}} of one test copy.
+  - >-
+    On documents, the other family's draft keeps {{alpha_doc}} and runs a stream alone at {{spd_doc_one}}; the family draft keeps {{alpha_doc_family}} and runs it at {{spd_doc_family_one}}.
+clarifications:
+  - question: 'Which target model, and on what hardware?'
+    answer: >-
+      A model of {{params}} with {{layers}}, at sixteen bits, with grouped heads caching keys and values {{kv_width}} wide while its queries are {{model_width}} wide. Accelerators with {{hbm_bytes}} each, read at {{hbm_bw}}, about {{peak_flops}} of dense sixteen-bit compute, at about {{price}}. Round numbers you may move.
+  - question: 'What traffic is there, and what latency matters?'
+    answer: >-
+      Chat averages {{chat_prompt}} of prompt and {{chat_output}} of answer; long-document work averages {{doc_prompt}} of prompt and {{doc_output}} of answer. No stream may wait more than {{tpot_target}} between deliveries. Copies are full at the evening peak and lightly used at night.
+  - question: 'Must the output be exactly what the target would give, or close?'
+    answer: >-
+      Exactly, in distribution, for every request under its own sampling settings, greedy or sampled. And you must be able to show it.
+  - question: 'Which draft models are there?'
+    answer: >-
+      Small models of about {{draft_params}}. Some are from the target's family and share its tokenizer; others are from another family, with another tokenizer and architecture, and some of those were trained on long documents. Which to run where is yours to decide.
+  - question: 'What does a draft give, and what does the target give back?'
+    answer: >-
+      The draft proposes a few tokens, each with the chance it gave it. The target, in one pass, scores every proposed position with its own chances. What to do with the two is yours to decide.
+    figures: [window:proposed, rule:chances]
+  - question: 'How does the other family''s draft cut text?'
+    answer: >-
+      Into its own pieces, which don't line up with the target's tokens: the same words may be split in different places.
+    figures: [spans:proposed]
+  - question: 'Do products see speculation?'
+    answer: >-
+      No. They send a prompt and sampling settings and get a stream of tokens. Speculation must be invisible, apart from the speed.
+  - question: 'How fast do acceptance rates move?'
+    answer: >-
+      They were measured once per draft and kind of traffic. When a new product brings different text, they move; how quickly you notice is yours to decide.
+  - question: 'What is left out?'
+    answer: >-
+      Training the drafts, sizing the whole fleet, fair sharing between teams, and reusing prompt openings across tenants. How a copy lets streams join and leave between steps and reads long prompts a slice at a time is the inference service's, and you may assume it.
+approaches:
+  - id: draft-in-front
+    name: A draft in front of the target, always on
+    idea: >-
+      A small model proposes a fixed number of tokens before every target pass, the target keeps those that match its top choice, and the two share token ids.
+    keyInsight: >-
+      It shows where the speed comes from, a pass that checks several tokens for the price of one, but it quotes the wrong speed-up, slows a full copy down, changes sampled answers and only works with drafts that share the tokenizer.
+    commonMistakes:
+      - 'Quoting the draft length as the speed-up'
+      - 'Calling top-choice matching exact at any temperature'
+  - id: exact-one-threshold
+    name: The exact rule, with one switch-off batch
+    idea: >-
+      Keep each guess with the ratio of the two models' chances and replace from what is left, and turn speculation off above a batch measured once.
+    keyInsight: >-
+      The output is now exact, but a fixed length wastes compute between the knees, a threshold set once goes stale when acceptance moves, and the draft's cache and a pass's writes are still uncounted.
+    commonMistakes:
+      - 'Sizing the batch from the target''s cache alone'
+  - id: controller-pairing-memory
+    name: A controller per pass, pairings per traffic, exact rules, and caches written in place
+    idea: >-
+      Each copy picks the draft length every pass from its batch and measured acceptance, the longest whose pass is still bound by memory, and stops drafting above the switch-off batch. Chat and documents run in separate pools, each with the draft measured best on its traffic; a draft with another tokenizer meets the target on text and is checked with the fixed-proposal form of the rule. Both caches are written in place and taken back by length, a block is held ahead for each pass, and a test with speculation on and off proves each pairing on each build before it goes live.
+    keyInsight: >-
+      One sum decides everything: a pass checks guesses for free only while it waits on memory, so the tokens a pass gives against its cost, prompts included, set the draft length, the switch-off batch and the cost per token.
+    strong: true
+    commonMistakes:
+      - 'Leaving speculation on at peak'
+      - 'Forgetting to roll the draft''s cache back as well as the target''s'
+wrongApproaches:
+  - id: speedup-is-length
+    idea: 'Say a draft of {{draft_len}} makes the target that many times as fast, or the acceptance times that.'
+    whyWrong: >-
+      A guess counts only if every guess before it was kept, the target adds one token a pass, and the draft's own steps cost time. At {{alpha_chat}} a draft of {{draft_len}} gives {{exp_tokens}}, and {{spd_one}} for one stream alone, and less as the batch grows.
+    counterexample: 'The draft proposes {{draft_len}} and the second is wrong.'
+    probe: 'Your draft proposes {{draft_len}} each pass. On average, how many does a stream really get, and what did the pass cost?'
+    figures: [pass-time, window]
+  - id: always-on
+    idea: Keep speculation on at every load with the same draft length.
+    whyWrong: >-
+      Past its knee a pass's time is set by arithmetic, so every guess costs compute and the rejected ones are wasted. A chat copy carries {{chat_peak_batch}} at peak, and above {{chat_off_batch}} even a one-token draft makes fewer tokens a second than plain steps.
+    counterexample: The evening peak fills every chat copy.
+    probe: 'At the evening peak a chat copy carries {{chat_peak_batch}}. What do the draft''s guesses cost it there?'
+    figures: [switch]
+  - id: top-choice-match
+    idea: Keep a guess only when it is the target's top choice, and call the answer the same.
+    whyWrong: >-
+      That is exact only for greedy requests. For a sampled request every kept token is the target's top choice, so tokens the target would sometimes pick never come through a kept guess, and the answers lose the variety the settings asked for.
+    counterexample: A request samples at temperature one, where the target gives its second choice a third of the time.
+    probe: 'A request samples at temperature one. Does keeping only the target''s top choice give the answers the target alone would give?'
+    figures: [rule:chances]
+  - id: resample-whole
+    idea: After a rejection, sample the replacement from the target's whole distribution.
+    whyWrong: >-
+      Tokens the draft over-rates get their full chance through the kept path and a second chance through the replacement, so the output leans toward the draft. In the three-token case, token a comes out sixty times in a hundred instead of fifty.
+    counterexample: The draft gives one token far more weight than the target does.
+    probe: 'A guess is rejected and you sample its replacement from everything the target would say. Add up how often each token comes out. Does it match the target?'
+    figures: [rule]
+  - id: map-ids
+    idea: Pair a draft with another tokenizer by mapping its token ids onto the target's.
+    whyWrong: >-
+      The two cut text in different places, so most guesses have no partner, and the draft's chances are over its own pieces, not the target's tokens, so using them in the keep rule breaks exactness without anyone noticing.
+    counterexample: The draft writes a word as two pieces that the target writes as one token.
+    probe: 'The draft wrote one word as two pieces and the target has it as one token. Which of the draft''s chances do you use to check it?'
+    figures: [spans]
+  - id: target-cache-only
+    idea: Count the target's attention cache per stream and nothing else, and roll back only the target after a rejection.
+    whyWrong: >-
+      Each stream also holds the draft's cache and room for a pass's writes: a copy fits {{chat_fit_spec}} of chat instead of {{chat_fit_plain}}, and {{doc_fit_spec}} of documents instead of {{doc_fit_plain}}. A draft not cut back drafts on from text that was rejected.
+    counterexample: A pass writes five positions for each of thirty-five document streams, and two are kept.
+    probe: 'A pass wrote five positions for a stream and the check kept two. What is in each model''s memory now, and what does the next pass read?'
+    figures: [rollback, fit]
+hints:
+  - level: 1
+    text: Reading every weight once costs the same for one token as for five. What does that let a small model do?
+    when: They have no idea where the speed comes from.
+  - level: 2
+    text: 'If each guess is kept with chance {{alpha_chat}}, how many tokens does a draft of {{draft_len}} really give a pass, and what did it cost?'
+    when: They quote the draft length as the speed-up.
+  - level: 3
+    text: What happens to that free checking when a pass already carries a hundred streams?
+    when: They leave speculation on at every load.
+  - level: 4
+    text: Add up, for one position, how often each token reaches the stream under your rule. Does it equal the target's chance?
+    when: Their keep rule is a top-choice match or resamples from the whole target.
+  - level: 5
+    text: After a guess is rejected, what is left in each model's memory, and how many streams fit once both models hold a cache?
+    when: They count only the target's cache, or never undo rejected positions.
+deepDives:
+  - question: 'How much faster is a stream with a draft, and at what load should a copy stop drafting?'
+    goodAnswer: >-
+      Works out that a guess counts only if all before it were kept, so a draft of k at acceptance a gives one plus a plus a times a and so on to k terms, {{exp_tokens}} at {{alpha_chat}} and {{draft_len}}, and divides by the pass's cost, k draft steps of {{draft_step_s}} and one target pass of {{target_step_s}}, for {{spd_one}} alone; shows a draft of one gives {{spd_short}} and {{k_long}} gives {{spd_long}}, so a draft of about {{draft_len}} is best. Says checking is free only while a pass waits on memory, counts each stream's k plus one checked positions and its share of prompt reading, {{chat_ratio}} as many prompt tokens as answer tokens, so a long-draft pass computes {{chat_long_tok}} a chat stream against {{chat_rate}} of compute, and finds the knee at {{chat_knee_batch}}. Shortens the draft past each knee, to one by {{chat_one_knee}}, and turns it off above {{chat_off_batch}}, where one-token passes make tokens no faster than plain steps, which are still bound by memory to {{chat_ridge_batch}}; so a chat copy at its peak of {{chat_peak_batch}} runs plain. Shows documents turn compute-bound sooner, {{doc_knee_batch}}, but run out of memory at {{doc_fit_spec}} before plain steps would win at {{doc_off_batch}}, and that near full memory their passes go past the share of the gap a step may fill, so a guard on measured pass time drafts nothing there. Puts it in dollars: {{cost_knee_spec}} speculating at the knee against {{cost_peak_plain}} for a packed plain copy, {{cost_spec_vs_packed}} the price a token, so speculation buys speed and saves money only where copies can't be packed. Picks a controller that reads the batch and the last minute's measured acceptance, guesses kept over guesses examined, every pass, with streams of very low acceptance drafting nothing, and turns back on only after the batch stays low for a while. Under the push, says the controller sees the drop within its minute of measurement and recomputes from the same sums at the new acceptance: the guesses' worth falls faster with each position, so the best length shrinks to two or three, the speed-up of a stream alone falls toward one and a half, and the switch-off batch falls only a little, to the mid fifties, because a one-token pass loses little when wrong. For that first minute the copy drafted too long and lost a few percent of its tokens; the acceptance log flags the pool and the checker re-measures the pairing on the new product's text.
+    push: 'At two in the morning a chat copy has twenty streams when a new product arrives whose text the draft guesses right only half the time. What does the copy do over the next few minutes, and where does it now stop drafting?'
+    figures: [pass-time, switch, switch-docs, diagram:measuring]
+  - question: 'How do you keep every answer exactly what the target alone would give?'
+    goodAnswer: >-
+      Keeps each guess with the target's chance over the draft's, always when the target likes it at least as much, and on a rejection stops and samples from what is left, the target's chance above the draft's wherever positive, scaled to one; if every guess is kept, adds one token from the target's next position, which the pass computed anyway. Shows for one position that the kept path gives the smaller chance and the replacement adds the rest, so every token gets the target's chance, exact for any draft, with a bad draft costing only speed. Rejects top-choice matching, exact only for greedy requests, and a looser rule that blends the two models, and shows that replacing from the whole target leans the output toward the draft. Uses the distributions really sampled from, after temperature, top-p and penalties, with penalties counting drafted tokens, and ends the answer inside a pass at a stop sequence. Proves the build with a test: two arms, speculation forced on and off, over a grid of sampling settings (temperature one plain, with top-p, with top-k, with a repetition penalty) and batches from light to full, counts at positions covering every slot of a pass, about a hundred comparisons, so each clears {{test_z}} standard errors, which takes {{test_n}} an arm a case to see a shift of {{test_shift}}, about {{test_hours}} of a test copy spread over several; plus a toy pair of models where the exact distribution can be written down. Says last-bit rounding passes by design, below the shift the test sees, and that a seeded request no longer replays, so a replay flag runs it without a draft. Under the push, says the guess's chance in the ratio must be the one the draft really drew from: if the draft sampled from its untruncated distribution, the ratio uses that, and the answer stays exact; if the code uses a truncated chance for a guess drawn from the untruncated one, the output is biased, and the match test's top-p cases on that build would show it. Says the target's own distribution must be truncated by the request's top-p before the ratio, so a guess outside the target's top-p is always rejected, and that a mismatch between the two models' settings costs acceptance, never exactness, when the bookkeeping is right.
+    push: 'A product sets top-p to nine tenths. The draft, to save time, samples from its full distribution with no top-p. Is the answer still exactly the target''s? What has to be true in the code?'
+    figures: [window, rule, golive]
+  - question: 'How do you use a draft whose tokenizer and architecture differ from the target''s?'
+    goodAnswer: >-
+      Measures acceptance per kind of traffic and pairs by it: on documents the other family's draft keeps {{alpha_doc}} against {{alpha_doc_family}}, so a stream alone runs {{spd_doc_one}} against {{spd_doc_family_one}}, while chat keeps the family draft. Makes the two meet on text: keeps byte offsets for every piece, turns the draft's text into the target's tokens from the end of the checked text, drops the last token if it touches the end of the draft's text, and offers the rest. Since the draft's chances over target tokens don't exist, treats the proposal as fixed and keeps each offered token with the target's chance of it, replacing from the target's distribution with that token taken out, which is exact as long as the draft chose its text without seeing the target's draws, so it proposes its most likely text. Rolls the draft back to the last of its pieces wholly inside the kept text and feeds it the rest in its own pieces, cuts only at character boundaries, and maps special markers by name. Rejects mapping ids, whose boundaries and chances don't line up, and same-family only, which costs documents the speed. Under the push, says the merged token comes out of turning the draft's text into target tokens anyway, since the target's tokenizer makes it from the text, so it is offered and checked like any other; where the draft's text ends right after the space, the merged token would touch the end and is dropped and offered on a later pass, so acceptance falls a little at those places and exactness is untouched. If that happens on most passes, as in code, the log shows lower acceptance for that traffic and it gets its own pairing.
+    push: 'The target''s tokenizer has one token for a space followed by a newline. The draft always writes them as two pieces. What happens at each line end?'
+    figures: [spans, schema:pairings]
+  - question: 'What does speculation do to each copy''s memory and to the batch?'
+    goodAnswer: >-
+      Counts for each stream the target's cache, the draft's at {{draft_kv_per_token}}, and room for a pass's writes, and hands out {{fit_share}} of the room at average lengths, so a copy fits {{chat_fit_spec}} of chat instead of {{chat_fit_plain}} and {{doc_fit_spec}} of documents instead of {{doc_fit_plain}}; says chat is limited by its gap at {{chat_peak_batch}}, so the draft costs it nothing, while documents are limited by memory, so a full document copy would gain only {{doc_full_gain}}, in passes of {{doc_full_pass_s}} that overrun the share of the gap a step may fill, and runs plain there. With blocks of sixteen tokens, makes sure each stream holds the block a pass will write into before the pass, writes every checked position in place, and after the check sets the length to the last kept position, leaving stale rows to be written over and the block held for the next pass; cuts the draft's cache at the same place, and when every guess was kept feeds the draft its last guess and the extra token in its next step. Says each stream's length moves by its own count and attention reads each through its own block table, so no padding. Rejects copying kept rows from a scratch area, which spends the bandwidth passes wait on, and recomputing kept rows, which spends compute where it is short. Under the push, says no stream can be caught out mid-pass, since its next block is held before the pass; a stream that can't get one before the pass drafts only what fits in its current block, possibly nothing, and is checked as a plain step in the same pass; admission counted both caches and a pass's room, so the pool runs low only when streams run far past the average, and then the inference service's policy for a copy short of memory takes over; the copy never writes past memory it holds.
+    push: 'A document copy runs thirty-five streams with its pool nearly empty when, in one pass, most of them keep all four guesses and will need a fresh block for the next pass. Walk through that next pass.'
+    figures: [rollback, fit, memory]
+followUps:
+  - question: What breaks first?
+    goodAnswer: >-
+      The gain as load nears peak, acceptance when traffic changes, exactness on a new build or kernel, document memory, the tokenizer glue of one pairing, and a new target version with no pairing yet. For each, says how they would see it and what they would do.
+  - question: A new target version rolls out. What happens to speculation?
+    goodAnswer: >-
+      Pairings are keyed by target version, so the new target runs plain until the checker has measured candidate drafts on its traffic and passed the match test on its build. Measuring and testing start before the rollout reaches most copies, so few streams lose the speed-up for long.
+  - question: Can speculation cut the cost of a million tokens at peak?
+    goodAnswer: >-
+      No. At peak a chat copy carries {{chat_peak_batch}} and is compute-bound, where guesses cost arithmetic; packed plain steps make a million tokens for {{cost_peak_plain}}. Even at its best batch, the knee, speculating costs {{cost_knee_spec}}, {{cost_spec_vs_packed}} the price a token of a packed plain copy. It buys speed, {{spd_one}} for a stream alone, and saves money only where copies can't be packed: the floor of copies kept up for availability and the thin traffic of the night.
+  - question: A product replays an answer with the same seed and gets different text. Is that a bug?
+    goodAnswer: >-
+      Not a bug. Speculation uses its own random draws for keeping and replacing, and how many depends on the draft length the controller picks from the batch at every pass, so a seeded request does not replay under speculation, even on the same pairing and build. The promise is the distribution, which the match test checks. A product that needs replay sets the request's replay flag, and its copy drafts nothing for it.
+  - question: A copy is lost in the middle of a pass. What do its streams see?
+    goodAnswer: >-
+      A pause. The pass sent nothing it had not checked, so the gateway resumes each stream on another copy of the pool from its prompt and the tokens already sent, and both models there read it like a prompt. The new grant carries the next attempt number; the gateway cancels the old attempt and drops any late chunk from it, in case that copy was only slow, so the text never splices and no token is counted twice. Nothing about speculation needs to survive.
+rubric:
+  - dimension: requirements
+    strong: Asks what "the same distribution" means and whether sampled requests count, which drafts exist and whether their tokenizers match, the traffic mix and the stall target, and whether products see speculation.
+    weak: Assumes greedy decoding or a shared tokenizer, or never asks what exact means.
+  - dimension: estimation
+    strong: Works out the weights and both caches, one target step and one draft step, the tokens a pass gives from acceptance and draft length, the knee with prompts counted, the switch-off batch, the streams that fit with and without a draft, and dollars a million tokens both ways.
+    weak: Quotes the draft length as the speed-up, or works out a speed-up for one stream and applies it at every load.
+  - dimension: architecture
+    strong: A gateway that holds the stream, a router to pools by kind of traffic, copies holding target and draft together, a pairing table, an acceptance log off the token path, and a checker that measures and tests pairings before they go live. Walks one request through a pass.
+    weak: A draft service in front of a target service, with no pools, no pairing per traffic and nothing that proves the output unchanged.
+  - dimension: deepDive
+    strong: Chooses the draft length per pass from batch and measured acceptance, keeps guesses by the ratio of chances with the right replacement and proves it with a sized test, meets a different tokenizer on text with the fixed-proposal rule, and writes caches in place with rollback by length, saying what each costs and what can still go wrong.
+    weak: Names speculation, verification or rollback with no rule, no sum and no limit, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: Says speculation pays only below the switch-off batch and that a full plain batch is cheaper still, that exactness costs the acceptance a looser rule would buy, that the draft's cache costs streams a copy could hold, and names what breaks first and what they would watch.
+    weak: Presents speculation as a free speed-up at every load.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - rejection sampling
+  - residual
+  - bonus token
+  - memory-bound
+  - retokeniz
+  - roll back
+  - rollback
+  - byte offset
+  - fixed proposal
+safeWords:
+  - for: rejection sampling
+    say: 'how a guess is judged'
+  - for: residual
+    say: 'what a rejected guess is replaced from'
+  - for: bonus token
+    say: 'the token the target adds at the end of a pass'
+  - for: memory-bound
+    say: 'waiting on reading memory'
+  - for: retokeniz
+    say: 'lining up the two models'' pieces of text'
+  - for: roll back
+    say: 'undoing a rejected guess'
+  - for: rollback
+    say: 'undoing a rejected guess'
+  - for: byte offset
+    say: 'where each piece ends in the text'
+  - for: fixed proposal
+    say: 'checking the target''s own tokens'
+interviewerNotes: >-
+  Most candidates draw a small model in front of a large one and say it is as many times faster as the tokens it guesses. The round is about one sum and one rule. Ask how many tokens a pass really gives and what it cost, and listen for the chain of acceptances and the draft's own steps. Then fill the copy: ask what a pass of guesses costs at a hundred streams, and see whether they say the free checking ends when arithmetic sets a pass's time, and whether they count the prompts a copy must keep reading. Ask for the batch where they would stop. Then ask whether the answer is still the target's at temperature one; matching the top choice is the common wrong answer, and replacing from the whole target the subtle one. Ask how they would show it on a real build. Leave time for a draft with another tokenizer and for memory: what a rejection leaves in each cache, and how many streams fit once both models hold one. Push for dollars a million tokens at light load and at peak. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Reading a large model's weights is what a token costs, and checking five guesses reads them once, the same as making one token. So a small model guesses and the large one checks, and each guess counts only if every one before it was kept, which makes the gain the sum of a falling chain, a little over two times here. The gain is free only while a pass waits on memory: as more streams share a pass, checking guesses becomes arithmetic, the best draft gets shorter, and past one batch plain steps win. Exactness comes from one rule: keep a guess as often as the target agrees with the draft, and on a rejection draw from the part of the target's chances the draft left out. A draft that cuts text differently meets the target on text and is checked by the target's chances alone. Each stream holds two caches and writes guesses ahead, and a rejection is undone by setting a length.
+  prerequisites:
+    - That a language model makes its answer one token at a time, each from a distribution over tokens
+    - What memory bandwidth and compute are on an accelerator, and why reading weights can be the slow part
+    - What an attention cache holds for each token
+    - How sampling with a temperature turns scores into chances
+  analogies:
+    - A junior writes the next few lines of a letter and a senior reads them in one go, crossing out from the first line they would not have written and writing that line themselves. When the senior is idle, it is nearly free; when the senior has a queue of letters, reading drafts that get crossed out is time taken from other letters.
+    - A shop that pre-cuts keys for the next customers. Each key is kept only if it fits, and a key that doesn't fit is replaced with one cut to the customer's own lock, never with another guess.
+  lesson:
+    - ask: 'One product sends a chat prompt. What does each part do with it, and what comes back?'
+      goal: >-
+        Follows the request from the product through the gateway, which holds the stream, to a copy that holds the target and a draft loaded together from the model store, has the draft guess a few tokens and the target check them all in one pass, and sends one to several tokens back each pass.
+      figures: [diagram:start]
+    - ask: 'What does one copy hold in memory, with a target and a draft?'
+      goal: >-
+        Works out {{weight_bytes}} and {{draft_weight_bytes}} of weights, {{cache_room}} left, and caches of {{kv_per_token}} and {{draft_kv_per_token}}.
+      figures: [diagram:start, memory]
+    - ask: 'One stream, a draft of {{draft_len}}, each guess kept with chance {{alpha_chat}}. How many tokens does a pass give, and how much faster is the stream?'
+      goal: >-
+        Says a pass reads the weights once however many positions it checks, works out {{exp_tokens}} from the chain of acceptances, divides by a draft step for each guess and one target pass for {{spd_one}}, and says a draft of about {{draft_len}} is near best.
+      figures: [diagram:start, pass-time]
+    - ask: 'Chat and long documents arrive together. Who decides which copy serves each, and why keep them apart?'
+      goal: >-
+        Puts a router behind the gateway that sends chat and documents to separate pools, because they are best served by different drafts and fill memory differently, and has it ask a copy to set room aside for both caches and a pass's writes before the gateway sends the request, since only the copy knows its free memory.
+      figures: [diagram:placing]
+    - ask: 'Now fill the copy. What do guesses cost when a pass carries many streams, and when do you stop drafting?'
+      goal: >-
+        Counts each stream's checked positions and its share of prompts, finds the knee at {{chat_knee_batch}}, shortens the draft past it, and stops above {{chat_off_batch}} against a peak of {{chat_peak_batch}}; says documents fill memory at {{doc_fit_spec}} first.
+      figures: [diagram:placing, switch, switch-docs]
+    - ask: 'Each pool runs its own draft. Where does a copy find which one, how to judge a guess and how long to draft?'
+      goal: >-
+        Keeps one pairing row per pool and target version, with the draft version, how a guess is judged and the draft length for each batch and acceptance, its numbers fixed once live so that any change is a new row and copies never read a half-made one.
+      figures: [diagram:pairing]
+    - ask: 'Acceptance moves with the traffic. How does each copy pick its draft length?'
+      goal: >-
+        Has each copy add its counts to the log without waiting, measure acceptance each minute as guesses kept over guesses examined, pick the draft length every pass from its batch and that acceptance, and stop drafting when its measured pass time nears the gap.
+      figures: [diagram:measuring, schema:counts]
+    - ask: 'The draft proposed four tokens and the target scored them. Which do you keep?'
+      goal: >-
+        Keeps each guess with the target's chance over the draft's, stops at the first rejection, replaces from what is left of the target's chances, and adds one token from the target when all are kept.
+      figures: [diagram:start, window]
+    - ask: 'Show that this gives exactly the target''s chances. What goes wrong with a simpler rule?'
+      goal: >-
+        Adds the kept path and the replacement for one position to get the target's chance for each token, and shows that top-choice matching and replacing from the whole target both change the output.
+      figures: [diagram:start, rule:chances, rule:right, rule:wrong]
+    - ask: 'How would you show, on a real build, that the output didn''t change, before a new draft serves anyone?'
+      goal: >-
+        Runs two arms with speculation on and off over a grid of sampling settings, sizes the samples, {{test_n}} an arm a case for about a hundred comparisons at {{test_z}} standard errors, lets a copy take a pairing only on a build it passed, and walks a new draft from shadow on test copies to live, each copy switching between passes while streams in flight finish on the old draft's cache.
+      figures: [diagram:proving, rule:test, schema:tests, golive]
+    - ask: 'The best draft for documents cuts text differently from the target. How do you use it?'
+      goal: >-
+        Measures acceptance per traffic, meets the target on text, offers the target's own tokens with the last one dropped if it touches the end, keeps each with the target's chance alone, and rolls the draft back to where its last whole piece ends.
+      figures: [diagram:pairing, spans]
+    - ask: 'A pass wrote five positions for a stream and two guesses were kept. What happens in memory, and how many streams fit now?'
+      goal: >-
+        Holds the next block before the pass, writes in place, sets the length after the check, cuts the draft's cache too, and counts {{chat_fit_spec}} of chat and {{doc_fit_spec}} of documents with both caches, against {{chat_fit_plain}} and {{doc_fit_plain}} without.
+      figures: [diagram:start, rollback, fit]
+    - ask: 'Walk one chat request from the product to its last token. What if its copy is lost halfway?'
+      goal: >-
+        Walks place, reserve both caches and a pass's room, read the prompt twice, then each pass of drafting, checking and taking back, tokens to the gateway with their attempt and indexes, and counts to the acceptance log; and when the copy is lost, resumes on another copy of the pool from the prompt and the tokens sent under the next attempt, dropping the old attempt's late tokens so nothing is spliced or billed twice.
+      figures: [diagram:placing, serve, lost-copy]
+    - ask: 'What breaks first, and what would you watch?'
+      goal: >-
+        Names the gain near peak, acceptance when traffic changes, exactness on a new build, document memory and a new target version, with a signal for each, and gives the cost a million tokens with speculation and without.
+      figures: [diagram:measuring]
+  practiceVariants:
+    - change: The draft is a tenth the size of the target.
+      teaches: How a dearer draft step lowers the best draft length and the speed-up, and moves every knee.
+    - change: Most traffic samples at a high temperature.
+      teaches: Why acceptance falls when both models spread their chances, and why the rule stays exact anyway.
+    - change: Several candidate continuations are checked in one pass.
+      teaches: How a tree of guesses spends spare arithmetic at light load, and why it needs a scratch area for its rows.

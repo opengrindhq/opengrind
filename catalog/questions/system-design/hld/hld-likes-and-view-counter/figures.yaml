@@ -1,0 +1,394 @@
+# The figures of this question, in figure format 1.
+format: 1
+given:
+  pairs: [uA/itemA, uB/itemA]
+  tickets: [playA, playB]
+  revisions: [8, 9]
+  zero: 0
+  one: 1
+  offsets: [40, 52]
+  before: 120
+  batch: 12
+  shown: 1000
+  age_min: 4
+  removed: 10
+  growth: 6
+
+figures:
+- id: load
+  form: chart
+  title: Action and lookup rates
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: rates
+      kind: bars
+      points:
+      - {label: Accepted actions at normal peak, value: '{{peak_ingest}}'}
+      - {label: Public lookups at normal peak, value: '{{peak_reads}}', tone: accent}
+      - {label: Additional views of the stress item, value: '{{stress_views}}'}
+      - {label: Likes during the stated viral hour, value: '{{viral_like_rate}}'}
+
+- id: schema
+  form: network
+  title: What an accepted action belongs to
+  reveal:
+  - {id: identity, role: answer, label: the pair and the playback}
+  - {id: rules, role: answer, label: ordering and expiry}
+  network:
+    style: tables
+    nodes:
+    - id: pairs
+      label: like_pairs
+      note: 'Authoritative state, found by the authenticated subject and item together.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: pair, sub: text, badge: pk, note: Subject and item as a composite key}
+        - {text: active, sub: bool, note: Whether this subject wants the like present}
+        - {text: effective, sub: bool, note: Active and currently eligible to count, reveal: rules}
+        - {text: revision, sub: bigint, note: Raised by every user or eligibility change, reveal: rules}
+      - title: example rows
+        columns: [pair, active]
+        lines:
+        - {cells: ['{{given.pairs[0]}}', 'true']}
+        - {cells: ['{{given.pairs[1]}}', 'false']}
+    - id: receipts
+      label: view_receipts
+      note: 'Accepted playback identities. A new playback may count again; a repeat of its receipt may not.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: ticket, sub: text, badge: pk, note: Signed playback identity}
+        - {text: item, sub: text, note: Item bound into the ticket}
+        - {text: expires_at, sub: time, note: Server deadline checked before first acceptance, reveal: rules}
+        - {text: event_id, sub: text, note: Stable identity of the event owed to counting, reveal: rules}
+      - title: example rows
+        columns: [ticket, item]
+        lines:
+        - {cells: ['{{given.tickets[0]}}', itemA]}
+        - {cells: ['{{given.tickets[1]}}', itemA]}
+
+- id: diagram
+  form: network
+  title: Recording actions and reading totals
+  reveal:
+  - {id: start, role: setup, label: one like from the person to the store}
+  - {id: data, role: answer, label: what the action store keeps}
+  - {id: counting, role: answer, label: counting after the action is saved}
+  - {id: order, role: answer, label: changes that arrive out of order}
+  - {id: repeats, role: answer, label: a playback that arrives twice}
+  - {id: expiry, role: answer, label: when a playback ticket runs out}
+  - {id: lanes, role: answer, label: one busy item spread out}
+  - {id: commit, role: answer, label: totals and progress saved together}
+  - {id: reading, role: answer, label: a separate path for totals}
+  - {id: floor, role: answer, label: a shown number that never falls}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Client, kind: client, layer: 0, note: 'likes, plays, reads'}
+    - {id: api, label: Action API, kind: service, lane: write, layer: 1, note: checks and saves actions}
+    - id: state
+      label: Action store
+      kind: database
+      layer: 2
+      note: what was accepted
+      hover: 'Accepted actions, current eligibility, personal-state replicas and per-user cache'
+      compartments:
+      - title: kept here
+        lines:
+        - {text: 'person + item → liked or not', reveal: data}
+        - {text: 'playback ticket → receipt', reveal: data}
+        - {text: work owed to counting, reveal: counting}
+        - {text: revision raised by each change, reveal: order}
+        - {text: when the ticket runs out, reveal: expiry}
+    - {id: log, label: Event log, kind: queue, note: carries accepted actions, layer: 3, reveal: counting}
+    - {id: worker, label: Count workers, kind: worker, lane: write, layer: 4, reveal: counting, note: adds actions into totals, hover: Separate apply and publication loops in the same fleet}
+    - id: totals
+      label: Count store
+      kind: database
+      layer: 5
+      reveal: counting
+      note: totals and what is shown
+      hover: Internal counting state and public snapshots in separate key ranges
+      compartments:
+      - title: kept here
+        lines:
+        - {text: newest revision of each like, reveal: order}
+        - {text: playbacks already counted, reveal: repeats}
+        - {text: 'a busy item''s total, in lanes', reveal: lanes}
+        - {text: 'how far counted, and by which owner', reveal: commit}
+        - {text: 'public snapshot, version and age', reveal: reading}
+        - {text: 'shown total, never lower', reveal: floor}
+    - {id: reader, label: Read API, kind: service, lane: read, layer: 1, reveal: reading, note: answers count lookups}
+    - {id: cache, label: Count cache, kind: cache, layer: 2, reveal: reading, note: recent snapshots}
+    edges:
+    - {from: client, to: api, label: likes or reports a play}
+    - {from: api, to: state, label: 'saves it, or reads my like'}
+    - {from: state, to: log, label: sends saved work on, async: true, reveal: counting}
+    - {from: log, to: worker, label: hands it over, async: true, reveal: counting}
+    - {from: worker, to: totals, label: adds it up and publishes, reveal: counting}
+    - {from: client, to: reader, label: asks for totals, reveal: reading}
+    - {from: reader, to: cache, label: reads the snapshot, reveal: reading}
+    - {from: reader, to: totals, label: fetches it if not cached, reveal: reading}
+
+- id: accept
+  form: sequence
+  title: Accepting an action
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: state, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: client, to: api, label: action, detail: 'The caller supplies desired like state and an expected revision, or a signed playback ticket and qualification proof.'}
+    - {from: api, to: state, label: commit, detail: 'One local transaction validates the current state, records the accepted action, and inserts its stable event into an outbox on the same shard.'}
+    - {from: state, to: api, label: durable, reply: true, detail: 'The write is confirmed only after the configured durable quorum commits. A conflict returns current state instead of accepting an old instruction.'}
+    - {from: api, to: client, label: accepted, reply: true, detail: 'Acceptance means the action is durable. It does not mean that a public snapshot already includes it.'}
+    - {from: state, to: log, label: relay, async: true, detail: 'The outbox relay sends the stable event identity to the lane-selected log partition. It may send again after an ambiguous acknowledgement.'}
+    - {from: log, to: state, label: stored, reply: true, detail: 'Only a durable log acknowledgement allows the outbox row to be marked dispatched. A repeat remains the same action downstream.'}
+
+- id: read
+  form: sequence
+  title: Looking up a public total
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: reader, of: diagram}
+    - {id: cache, of: diagram}
+    - {id: totals, of: diagram}
+    frames:
+    - {id: miss, label: only on a miss}
+    messages:
+    - {from: client, to: reader, label: total, detail: 'The page asks for an item snapshot, optionally carrying the publication version it last observed.'}
+    - {from: reader, to: cache, label: get, detail: 'The read server checks its local copy first, then the shared cache. The arrow represents the shared lookup after a local miss.'}
+    - {from: cache, to: reader, label: hit or miss, reply: true, detail: 'A hit includes the publication version and conservative processing watermark, not just the displayed number.'}
+    - {from: reader, to: totals, label: snapshot, frame: miss, detail: 'On a miss, one caller per server refreshes a public snapshot. It never reads or sums the internal lanes.'}
+    - {from: totals, to: reader, label: snapshot, reply: true, frame: miss, detail: 'The store returns one atomically published record. A missing record is not interpreted as a zero total.'}
+    - {from: reader, to: cache, label: fill, frame: miss, detail: 'A conditional cache fill accepts only a newer publication version and preserves the original expiry deadline.'}
+    - {from: reader, to: client, label: total and age, reply: true, detail: 'The caller receives the public total, publication version and freshness status. A previously observed newer version is never replaced by an older response.'}
+
+- id: actions
+  form: row
+  title: Like changes and playback reports
+  reveal:
+  - {id: requests, role: example, label: the user actions}
+  - {id: outcomes, role: answer, label: what contributes to the count}
+  row:
+    strips:
+    - label: The same person removes a like and then likes again
+      cells:
+      - {text: remove}
+      - {text: like again}
+    - label: Same person and item, a retry then another playback
+      cells:
+      - {text: '{{given.tickets[0]}}'}
+      - {text: '{{given.tickets[0]}}'}
+      - {text: '{{given.tickets[1]}}'}
+    - label: The later like state reaches counting first
+      reveal: outcomes
+      cells:
+      - {text: 'active v{{given.revisions[1]}}', sub: replaces older state, tone: good}
+      - {text: 'inactive v{{given.revisions[0]}}', sub: ignored as older, tone: muted}
+    - label: The playback reports reach counting
+      reveal: outcomes
+      cells:
+      - {text: '+{{given.one}}', sub: first application, tone: good}
+      - {text: '+{{given.zero}}', sub: same ticket, tone: muted}
+      - {text: '+{{given.one}}', sub: later playback, tone: good}
+
+- id: lanes
+  form: network
+  title: One busy item through the write path
+  reveal:
+  - {id: traffic, role: setup, label: an additional burst of views}
+  - {id: split, role: answer, label: spreading and batching the work}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: burst, label: '{{stress_views}}', kind: state}
+    - {id: split, label: '{{lanes}}', hover: Hot tier after fenced promotion; cold items use one lane, reveal: split}
+    - {id: each, label: '{{hot_lane_rate}}', hover: Per hot lane before batching, reveal: split}
+    - {id: flush, label: '{{hot_flush_writes}}', hover: Lane total writes for this item, kind: end, reveal: split}
+    edges:
+    - {from: burst, to: split}
+    - {from: split, to: each}
+    - {from: each, to: flush, label: combine before committing}
+
+- id: promote
+  form: sequence
+  title: An item turns busy and moves from one lane to many
+  reveal:
+  - {id: busy, role: setup, label: an item turns busy}
+  - {id: moved, role: answer, label: the move}
+  sequence:
+    actors:
+    - {id: state, of: diagram}
+    - {id: log, of: diagram}
+    - {id: worker, of: diagram}
+    - {id: totals, of: diagram}
+    messages:
+    - {from: state, label: 'itemA: {{lanes}}, pending'}
+    - {from: state, label: new work held, reveal: moved}
+    - {from: log, to: worker, label: drain old work, reveal: moved}
+    - {from: worker, to: totals, label: 'copy into {{lanes}}', reveal: moved}
+    - {from: worker, to: totals, label: switch if unchanged, reveal: moved}
+    - {from: totals, to: worker, label: switched, reply: true, tone: good, reveal: moved}
+    - {from: state, to: log, label: release held work, async: true, reveal: moved}
+
+- id: commit
+  form: sequence
+  title: A worker stops after committing a batch
+  reveal:
+  - {id: before, role: setup, label: a batch is delivered}
+  - {id: after, role: answer, label: the commit and the restart}
+  data:
+    derive:
+    - {name: after_total, formula: before + batch}
+  sequence:
+    actors:
+    - {id: log, of: diagram}
+    - {id: worker, of: diagram}
+    - {id: totals, of: diagram}
+    messages:
+    - {from: log, to: worker, label: 'through {{given.offsets[1]}}'}
+    - {from: worker, to: totals, label: '{{given.before}} at {{given.offsets[0]}}?', reveal: after}
+    - {from: worker, to: totals, label: 'commit +{{given.batch}}', reveal: after}
+    - {from: totals, to: worker, label: '{{given.after_total}} and {{given.offsets[1]}}', reply: true, reveal: after}
+    - {from: log, to: worker, label: redelivery after crash, reveal: after}
+    - {from: worker, to: totals, label: read checkpoint, reveal: after}
+    - {from: totals, to: worker, label: 'already {{given.offsets[1]}}', reply: true, tone: good, reveal: after}
+
+- id: publish
+  form: row
+  title: The public total after removing invalid likes
+  reveal:
+  - {id: correction, role: example, label: a previously shown total and a removal}
+  - {id: results, role: answer, label: valid totals and public totals}
+  data:
+    derive:
+    - {name: corrected, formula: shown - removed}
+    - {name: partial, formula: corrected + growth}
+    - {name: caught_up, formula: partial + growth}
+    - {name: floor_after, formula: 'max(shown, corrected)'}
+    - {name: floor_partial, formula: 'max(floor_after, partial)'}
+    - {name: floor_final, formula: 'max(floor_partial, caught_up)'}
+  row:
+    strips:
+    - label: A correction arrives
+      cells:
+      - {text: '{{given.shown}}', sub: previously shown}
+      - {text: '{{given.removed}}', sub: invalid likes removed}
+    - label: Immediately after correction
+      reveal: results
+      cells:
+      - {text: '{{given.corrected}}', sub: valid}
+      - {text: '{{given.floor_after}}', sub: public, tone: accent}
+    - label: More valid likes arrive
+      reveal: results
+      cells:
+      - {text: '{{given.partial}}', sub: valid}
+      - {text: '{{given.floor_partial}}', sub: public, tone: accent}
+    - label: Valid likes pass the earlier total
+      reveal: results
+      cells:
+      - {text: '{{given.caught_up}}', sub: valid}
+      - {text: '{{given.floor_final}}', sub: public, tone: good}
+
+- id: repair
+  form: network
+  title: Rebuilding while new actions continue
+  reveal:
+  - {id: cut, role: setup, label: 'a long recount, changes continuing'}
+  - {id: rebuild, role: answer, label: rebuilding and comparing at that boundary}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: cut, label: Source records, kind: state}
+    - {id: baseline, label: Build a shadow baseline, reveal: rebuild}
+    - {id: tail, label: Apply the retained tail, reveal: rebuild}
+    - {id: compare, label: Compare at one boundary, reveal: rebuild}
+    - {id: swap, label: Publish a new generation, kind: end, reveal: rebuild}
+    edges:
+    - {from: cut, to: baseline}
+    - {from: baseline, to: tail}
+    - {from: tail, to: compare}
+    - {from: compare, to: swap, label: only after validation}
+
+- id: stall
+  form: sequence
+  title: Counting stops for a while
+  reveal:
+  - {id: stopped, role: setup, label: a like while counting is down}
+  - {id: page, role: answer, label: what a page shows meanwhile}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: state, of: diagram}
+    - {id: reader, of: diagram}
+    - {id: cache, of: diagram}
+    messages:
+    - {from: client, to: api, label: like itemA}
+    - {from: api, to: state, label: save it}
+    - {from: state, to: api, label: saved, reply: true}
+    - {from: api, to: client, label: accepted, reply: true}
+    - {from: state, label: its work waits to go out}
+    - {from: client, to: reader, label: totals for itemA, reveal: page}
+    - {from: reader, to: cache, label: 'snapshot?', reveal: page}
+    - {from: cache, to: reader, label: '{{given.shown}}, {{given.age_min}} min old', reply: true, reveal: page}
+    - {from: reader, to: client, label: '{{given.shown}}, marked not fresh', reply: true, reveal: page}
+
+- id: late-report
+  form: sequence
+  title: A playback report comes back after its receipt is gone
+  reveal:
+  - {id: late, role: setup, label: an old report arrives}
+  - {id: refused, role: answer, label: what decides}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: state, of: diagram}
+    messages:
+    - {from: client, to: api, label: '{{given.tickets[0]}} again'}
+    - {from: api, to: state, label: 'receipt for {{given.tickets[0]}}?', reveal: refused}
+    - {from: state, to: api, label: 'none, cleaned up', reply: true, reveal: refused}
+    - {from: api, label: the ticket is past its expiry, reveal: refused}
+    - {from: api, to: client, label: 'expired, not counted', reply: true, reveal: refused}
+
+- id: forget
+  form: network
+  title: Before counting forgets a playback
+  reveal:
+  - {id: checks, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: old, label: An old counted playback, kind: state}
+    - {id: sent, label: 'All earlier work sent on?', kind: decision}
+    - {id: shut, label: 'Old senders shut out?', kind: decision}
+    - {id: replay, label: 'Could a replay bring it back?', kind: decision}
+    - {id: drop, label: Forget it, kind: end, tone: good}
+    - {id: keep, label: Keep it longer, kind: end, tone: bad}
+    edges:
+    - {from: old, to: sent}
+    - {from: sent, to: shut, label: 'yes'}
+    - {from: sent, to: keep, label: 'no'}
+    - {from: shut, to: replay, label: 'yes'}
+    - {from: shut, to: keep, label: 'no'}
+    - {from: replay, to: drop, label: 'no'}
+    - {from: replay, to: keep, label: 'yes'}

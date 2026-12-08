@@ -1,0 +1,68 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: orders_per_day, label: Orders placed per day across all channels, value: 20000000, unit: orders/day}
+    - {id: peak_factor, label: Peak traffic over average in a sale, value: 5}
+    - {id: retry_share, label: Share of submissions that are repeats, value: 5, unit: '%'}
+    - {id: events_per_order, label: State writes over one order's life, value: 12, unit: writes}
+    - {id: retention_years, label: Years orders stay online, value: 2, unit: years}
+    - {id: bytes_per_order, label: Bytes of one order with its lines, value: 3000, unit: bytes}
+    - {id: bytes_per_event, label: Bytes of one step history row, value: 300, unit: bytes}
+    - {id: index_bytes, label: Bytes of one order in the search index, value: 400, unit: bytes}
+    - {id: shard_writes, label: Writes one shard takes at most, value: 3000, unit: writes/s}
+    - {id: target_util, label: Share of that we plan to use, value: 50, unit: '%'}
+    - {id: spare_shards, label: Spare shards kept for a failure, value: 1, unit: shards}
+    - {id: staff_users, label: Staff searching during a shift, value: 2000, unit: staff}
+    - {id: searches_per_hour, label: Searches per staff member per hour, value: 40, unit: searches}
+    - {id: bulk_orders, label: Orders in one large bulk edit, value: 50000, unit: orders}
+    - {id: batch_size, label: Orders edited per batch, value: 500, unit: orders}
+    - {id: writes_per_edit, label: Writes for one edited order, value: 2, unit: writes}
+    - {id: bulk_share, label: Share of capacity a bulk edit may use, value: 20, unit: '%'}
+    - {id: reversal_share, label: Share of orders that need earlier steps undone, value: 2, unit: '%'}
+    - {id: key_ttl_days, label: Days a submission key is remembered, value: 7, unit: days}
+    - {id: key_bytes, label: Bytes of one remembered key, value: 100, unit: bytes}
+    - {id: retry_horizon_days, label: Days a channel keeps retrying one order, value: 3, unit: days}
+    - {id: shard_bytes, label: Bytes one shard should hold at most, value: 4000000000000, unit: bytes}
+  formulas:
+    - {id: avg_orders_s, label: Orders per second on average, formula: orders_per_day / DAY, unit: orders/s}
+    - {id: peak_orders_s, label: Orders per second at peak, formula: avg_orders_s * peak_factor, unit: orders/s}
+    - {id: submissions_peak, label: 'Submissions per second at peak, repeats included', formula: peak_orders_s * (1 + retry_share / 100), unit: submissions/s}
+    - {id: dup_per_day, label: Repeat submissions per day, formula: orders_per_day * retry_share / 100, unit: submissions/day}
+    - {id: transitions_peak, label: State writes per second at peak, formula: peak_orders_s * events_per_order, unit: writes/s}
+    - {id: plan_per_shard, label: Writes one shard takes at the planned load, formula: shard_writes * target_util / 100, unit: writes/s, aside: true}
+    - {id: single_db_x, label: Peak writes against one database at plan, formula: transitions_peak / plan_per_shard, unit: x, aside: true}
+    - {id: shards_needed, label: Shards with a spare, formula: 'ceil(transitions_peak / plan_per_shard) + spare_shards', unit: shards}
+    - {id: total_orders, label: Orders kept online, formula: orders_per_day * 365 * retention_years, unit: orders}
+    - {id: order_storage, label: Storage for the orders, formula: total_orders * bytes_per_order, unit: bytes}
+    - {id: event_storage, label: Storage for the step history, formula: total_orders * events_per_order * bytes_per_event, unit: bytes}
+    - {id: index_storage, label: Storage for the search index, formula: total_orders * index_bytes, unit: bytes}
+    - {id: storage_shards, label: Shards the orders and history need by size plus a spare, formula: 'ceil((order_storage + event_storage) / shard_bytes) + spare_shards', unit: shards}
+    - {id: key_store, label: Storage for remembered keys, formula: 'orders_per_day * (1 + retry_share / 100) * key_ttl_days * key_bytes', unit: bytes}
+    - {id: ttl_over_horizon, label: Key memory against the longest retry, formula: key_ttl_days / retry_horizon_days, unit: x}
+    - {id: search_qps, label: Searches per second from staff, formula: staff_users * searches_per_hour / HOUR, unit: searches/s}
+    - {id: bulk_batches, label: Batches in one large bulk edit, formula: ceil(bulk_orders / batch_size), unit: batches}
+    - {id: bulk_budget, label: Writes per second a bulk edit may use, formula: '(storage_shards - spare_shards) * plan_per_shard * bulk_share / 100', unit: writes/s}
+    - {id: bulk_s, label: Time for one large bulk edit at that rate, formula: bulk_orders * writes_per_edit / bulk_budget, unit: s}
+    - {id: reversals_day, label: Orders a day that need earlier steps undone, formula: orders_per_day * reversal_share / 100, unit: orders/day}
+rubric:
+  strong:
+    - Makes a resent order land once, by a key the channel supplies checked in the same transaction that stores the order
+    - Lets an order move only from its current step to an allowed next one, and ignores a repeated or late callback
+    - Undoes earlier steps in reverse when a later one cannot succeed, each undo safe to repeat
+    - Sizes writes at peak against what a shard takes, with a spare, and shards by order id
+    - Runs bulk edits in batches under a share of capacity, through the same step rules as single edits
+    - Says search is a copy that lags, and where an order page reads the truth
+  weak:
+    - Checks for an existing order in one call and inserts in another
+    - Keeps status as a free text field that any service may set
+    - Retries a failed step forever, or leaves money taken with no order to ship
+    - Has bulk edits write straight to the store at full speed
+    - Never asks what a repeated or late callback does
+commonMistakes:
+  - Checking whether an order exists, then inserting it, so two retries both pass the check
+  - Letting any service set the status, so a late callback moves an order backwards
+  - Treating payment, packing and shipping as one transaction across outside services
+  - Undoing a step with a call that is not safe to repeat, so a retry refunds twice
+  - Running a bulk edit at full speed during a sale and starving live orders
+  - Reading the order page from the search index, which lags the store
+vocabulary: [idempotency key, unique constraint, state machine, saga, compensation, outbox, optimistic version, callback, dead letter, sharding, search index, batch, at-least-once, backoff]

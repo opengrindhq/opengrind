@@ -1,0 +1,71 @@
+<section part="orient" formats="assessment on-your-own">
+<p>Seven short files and about three hundred lines. That is few enough to read the parts that matter properly, and the strong runs spend the first few minutes doing that before they touch anything.</p>
+<ol>
+<li><b>Open <code>{{file:store}}</code> first.</b> It is the class the tests call, and every method in it is a few lines that hand the work to another file. Read it as a map: search goes to the catalogue and the pager, checkout goes to the orders, prices come from the cart and the codes.</li>
+<li><b>Read the statement's rules next to the code.</b> The statement says exactly what each call returns: both days of a search included, earliest first, pages counting from 1, the discount taken off the total and rounded down to a cent. Each of the four issues is a place where the code and one of those sentences disagree.</li>
+<li><b>Run the tests.</b> Four fail, one per issue. Write down what each shows before guessing why: an evening event on the last day is missing, 10 March is listed before 9 March, page 1 has three events when it should have two, and a 20.00 seat with 10% off costs 16.20.</li>
+</ol>
+<p formats="assessment">The assistant here explains the code and the errors and helps with syntax, but never writes the fix, so it can't write the feature for you. That makes the habit of reading first matter more, not less. Ask it narrow questions, such as "what does sorting by this field do with 10 and 9?", and check its answer against the test you can see.</p>
+<p class="note">Notice two things in <code>{{file:events}}</code> now, because they matter later: every event keeps one object per seat, and <code>{{id:seats_left}}</code> counts the free ones by looking at every seat.</p>
+</section>
+
+<section part="fix" formats="assessment on-your-own">
+<p>Each bug is a line or two, and none is hard to fix once found. The hidden tests check the edge next to each example, so for every bug say the rule, fix the code to follow it, and try the edge yourself. {{fig:fix-edges}} lists them.</p>
+<figure id="fix-edges"><table class="compare">
+<thead><tr><th>What the test shows</th><th>Where it lives</th><th>The rule</th><th>The edge to try</th></tr></thead>
+<tbody>
+<tr><td>An event at 20:00 on 31 March is missing from March</td><td><code>EventCatalog.between</code></td><td>An event belongs to the day it starts on, from 0:00 to 23:59</td><td>An event at 23:59 on the last day is in; one at 0:00 on the day after is out</td></tr>
+<tr><td>10 March comes before 9 March</td><td><code>{{id:earliest_first}}</code></td><td>Order by the minute the time names; equal minutes keep the order they were added</td><td>9:30 and 19:30 on one day; 2027-03-09 and 2027-3-9; the same minute written two ways</td></tr>
+<tr><td>Page 1 of two has three events, and page 2 starts with the last of them</td><td><code>{{id:page_bounds}}</code></td><td>Page p of size n starts at position (p - 1) times n, counting from 0, and holds at most n results</td><td>Pages of one; a short last page; a page past the end</td></tr>
+<tr><td>10% off a 20.00 seat costs 16.20</td><td><code>Cart.total</code> and <code>Orders.place</code></td><td>The code comes off the order's total once, rounded down to a whole cent</td><td>Three seats at 10.05 with 10% off cost 27.14, not 27.15</td></tr>
+</tbody></table></figure>
+<h4>The last day of a search</h4>
+<p>The search turns its last day into that day's first minute and keeps events up to it. An event at 0:00 on 31 March passes and anything later that day doesn't. Changing the comparison alone doesn't help. Adding a whole day and keeping <code>&lt;=</code> lets in an event at 0:00 on 1 April, and a hidden test has one. The clean fix makes the range end at the first minute of the next day, with that minute left out.</p>
+<h4>Ordering</h4>
+<p>The results are sorted by the time as the organiser typed it. Text compares letter by letter, so "2027-3-10" is before "2027-3-9", "19:30" before "9:30", and "2027-03-09" before "2027-3-9". Every event already has its time worked out in minutes, so sort by that. Sorting by the day alone fails events on one day at different hours, and adding the id as a tie-break breaks the rule that equal minutes keep the order they were added. Python's sort and Java's list sort both keep that order for equal keys, so the minutes alone are enough.</p>
+<h4>Pages</h4>
+<p>The pager's docstring says it returns the first and last positions on a page, but the last one it works out is the first position of the next page, and the slice then takes that one too. Every page gets one result too many, which is why page 2 repeats the end of page 1. Fix the last position, not the slice for later pages: a fix that skips one result on page 2 still leaves page 1 too long, and the example shows it.</p>
+<h4>Discounts</h4>
+<p>The cart's total, which the cart page shows, already takes the code off each seat. Checkout then takes the code off that total again: 2000 becomes 1800, then 1620. Removing the second discount is the obvious fix and is still wrong, because taking the percent off seat by seat rounds each seat down on its own. The rule says once, off the total, so the cart should add the prices up and take the code off the sum.</p>
+<p formats="assessment">These are small enough to fix by hand. If you ask the assistant, ask about one bug at a time and check the edge from the table before you run anything.</p>
+</section>
+
+<section part="build" formats="assessment on-your-own">
+<p>Holds are the part you write from nothing. Before writing, say what has to be known quickly on every call, because the brief's rules all come down to four questions: who holds this seat, how many seats does this buyer hold in this event, how many seats of this event are held, and which holds have just run out.</p>
+<ol>
+<li><b>Who holds a seat:</b> a map from event and seat to the buyer and the hold it belongs to.</li>
+<li><b>The two counts:</b> running totals per buyer and event, and per event, raised when a hold is made and lowered when one of its seats is released.</li>
+<li><b>What runs out:</b> each held seat's end time in a heap, soonest first. When the clock moves, pop every entry whose end is at or before the new time and release that seat, unless it was bought or held again since. An entry outlives its hold when the seat is bought, so check the entry still belongs to the seat's current hold, or an old entry frees a newer hold early.</li>
+</ol>
+<pre data-code="Holds.advance"></pre>
+<p>A hold made at second t ends at t + 600, and from that second on its seats are free. So the test is "end at or before now". A strict "before" keeps the seat held for one second too long, and two hidden tests sit exactly on the mark: another buyer holding the seat at 600, and another buyer buying it at 600 while the old holder's cart still has it.</p>
+<p>The store then uses the holds in three places. <code>hold</code> checks every seat before holding any, so a list with one sold seat holds nothing. <code>{{id:add_to_cart}}</code> and <code>checkout</code> both refuse a seat someone else holds. The second matters because a cart reserves nothing: a buyer can put a seat in the cart, someone else can hold it, and the first buyer's checkout must then buy nothing. A hidden test does exactly that. After a successful checkout, each bought seat leaves its hold, and the counts go down with it.</p>
+<pre data-code="TicketStore.hold"></pre>
+<p>Finally <code>{{id:seats_left}}</code>. The starting project keeps no count: it looks at every seat of the event on each call. Give it a running count of sold seats, kept by <code>sell</code> and <code>release</code>, and subtract the event's held count. Then every call does a fixed amount of work, whatever the venue's size.</p>
+<p formats="assessment">When you submit, hidden tests replay busy sale days: hundreds of events, venues of fifty thousand seats, and tens of thousands of seats held at once. The build brief doesn't say so, but the statement gives those sizes and a few seconds per test, and the two counting questions above are where a slow answer shows.</p>
+</section>
+
+<section part="scale" formats="on-your-own">
+<p>The last phase replays two sale days. Each breaks a different shortcut.</p>
+<ul>
+<li><b>Many buyers.</b> Three hundred events of four hundred seats, four thousand buyers and forty-five thousand calls, with the clock moving slowly so that up to thirty thousand seats are held at once. Keeping holds in one list and looking through it for every check is fine on the written tests and runs out of time here in both languages.</li>
+<li><b>Big venues.</b> Four events of fifty thousand seats, with about thirteen thousand calls of <code>{{id:seats_left}}</code>. Counting the free seats by looking at each one, as the starting project does, runs out of time in both languages.</li>
+</ul>
+<p>If the build phase followed the plan above, nothing changes here. If it didn't, the test that fails names the slow path: replace the list of holds with the map and the heap, and replace the count over seats with running totals. Releasing expired holds by looking through every live hold on each <code>advance</code> is slower than the heap; it passed these tests in our runs, but with little time to spare in Java.</p>
+</section>
+
+<section part="traps" formats="assessment on-your-own">
+<p>These are the versions a quick answer tends to produce. Each passes something, and each is caught by a test.</p>
+<table class="compare">
+<thead><tr><th>The version</th><th>What it passes</th><th>What catches it</th></tr></thead>
+<tbody>
+<tr><td class="bad">Take the code off once, but still seat by seat</td><td>The 10% example and every price that divides evenly</td><td>Hidden fix tests where rounding each seat differs from rounding the total</td></tr>
+<tr><td class="bad">Keep events up to one day after the last day's start, that minute included</td><td>Every visible test</td><td>A hidden test with an event at 0:00 on the day after the search</td></tr>
+<tr><td class="bad">End a hold once the clock has passed its end, not at it</td><td>The build phase's examples: none sits exactly on the mark</td><td>The hidden tests at exactly 600 seconds and the busy-day tests, and in On your own the last phase's small example</td></tr>
+<tr><td class="bad">Check holds only when someone else tries to hold the seat</td><td>The tests that only hold</td><td>Two buyers after one seat, a seat held after it was put in a cart, and the examples that put a held seat in a cart</td></tr>
+<tr><td class="bad">Keep every hold in one list and look through it on each call</td><td>Every written test</td><td>Many buyers: tens of thousands of held seats, looked through on every call</td></tr>
+<tr><td class="bad">Keep holds by seat, but count the seats left by looking at every seat</td><td>Every written test</td><td>Big venues: fifty thousand seats counted on every call</td></tr>
+</tbody></table>
+<p formats="assessment">The habit that catches all six is the same: for each rule in the brief, find the test that sits on its edge, and if none of the visible ones does, write the case down and run it yourself. "What happens at exactly 600 seconds?" is the question that saves the build phase.</p>
+<p class="note">Fixed bugs, a map and a heap for holds, and two running counts are not much code. A run that reads first and fixes each bug against its edge usually has half the hour left for holds.</p>
+</section>

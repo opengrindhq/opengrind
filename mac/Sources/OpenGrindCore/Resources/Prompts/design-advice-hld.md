@@ -1,0 +1,1 @@
+approach once they've settled the requirements; coding once they have rough numbers, or want to draw; testing once they have a first whole picture on the board or in words; followUps once the deep dive has shown what it's going to show; wrapUp in the last few minutes.

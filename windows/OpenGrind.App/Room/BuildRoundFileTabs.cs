@@ -1,0 +1,195 @@
+using System.ComponentModel;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using OpenGrind.Core;
+using OpenGrind.Session;
+using Windows.System;
+
+namespace OpenGrind.App;
+
+/// A Build round's files, as tabs over the editor: every file of the project, the entry first, a click to show one, and a field
+/// to add a file. The tabs are the Build practice room's (`BuildFileTab`), so they look, scroll and menu the same: a file's menu renames or
+/// deletes it, and the entry file, which the tests load, stays as it is. A walkthrough's reference project, read
+/// only, can be read tab by tab but not changed; in another language than theirs, the row says so.
+public sealed partial class BuildRoundFileTabs : UserControl
+{
+    private readonly InterviewModel model;
+    private readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal };
+    private readonly ContentPresenter trailing = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly ContentPresenter said = new() { VerticalAlignment = VerticalAlignment.Center };
+    private bool adding;
+    /// The file being renamed, whose tab is a field while it is.
+    private string? renaming;
+    private string? refused;
+
+    public BuildRoundFileTabs(InterviewModel model)
+    {
+        this.model = model;
+        Height = 34;
+        IsTabStop = false;
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(new ScrollViewer
+        {
+            Content = tabs, HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(0, 0, 8, 0),
+        });
+        Grid.SetColumn(said, 1);
+        row.Children.Add(said);
+        Grid.SetColumn(trailing, 2);
+        row.Children.Add(trailing);
+        Content = row;
+        DrawTabs();
+        DrawSaid();
+        DrawTrailing();
+        model.PropertyChanged += Changed;
+        Unloaded += (_, _) => model.PropertyChanged -= Changed;
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(InterviewModel.BuildFiles))
+        {
+            DrawTabs();
+            DrawSaid();
+        }
+        else if (e.PropertyName == nameof(InterviewModel.SolutionShown))
+        {
+            DrawTabs();
+            DrawSaid();
+            if (!adding) DrawTrailing();
+        }
+        else if (e.PropertyName == nameof(InterviewModel.State) && !adding) DrawTrailing();
+    }
+
+    private static List<string> Paths(BuildFiles files) =>
+        [files.Entry, .. files.Project.Files.Keys.Where(path => path != files.Entry).Order(StringComparer.Ordinal)];
+
+    /// A file can be renamed or deleted unless it is the entry or the project is a walkthrough's read-only reference.
+    private bool CanChange(BuildFiles files, string path) => path != files.Entry && model.SolutionShown is null;
+
+    private void DrawTabs()
+    {
+        tabs.Children.Clear();
+        if (model.BuildFiles is not { } files) return;
+        foreach (var path in Paths(files))
+        {
+            var shown = path;
+            if (renaming == path)
+            {
+                var field = new PromptedField("name", "name", well: false) { Width = 140, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                field.Box.FontFamily = Typefaces.Mono;
+                field.Box.FontSize = 11.5;
+                field.Box.Text = BuildFileTab.Name(path);
+                field.Box.KeyDown += (_, e) =>
+                {
+                    if (e.Key == VirtualKey.Enter)
+                    {
+                        e.Handled = true;
+                        refused = model.RenameBuildFile(shown, field.Box.Text);
+                        if (refused is null) renaming = null;
+                        DrawTabs();
+                        DrawSaid();
+                    }
+                    else if (e.Key == VirtualKey.Escape)
+                    {
+                        e.Handled = true;
+                        renaming = null;
+                        DrawTabs();
+                    }
+                };
+                field.Loaded += (_, _) =>
+                {
+                    field.Box.Focus(FocusState.Programmatic);
+                    field.Box.SelectAll();
+                };
+                tabs.Children.Add(field);
+                continue;
+            }
+            var change = CanChange(files, path);
+            var tab = BuildFileTab.Make(path, path == files.ActiveFile, canClose: false, select: () => model.ShowBuildFile(shown), close: () => { },
+                rename: change ? () =>
+                {
+                    refused = null;
+                    renaming = shown;
+                    DrawTabs();
+                    DrawSaid();
+                } : null,
+                delete: change ? () =>
+                {
+                    refused = model.DeleteBuildFile(shown);
+                    DrawSaid();
+                } : null);
+            ToolTipService.SetToolTip(tab, path == files.Entry ? $"{path}: the tests load this file" : path);
+            tabs.Children.Add(tab);
+        }
+    }
+
+    /// The refusal of a file name, else the code step's note that the reference is in another language.
+    private void DrawSaid()
+    {
+        var note = refused is null ? model.CodeStepNote : null;
+        if ((refused ?? note) is not { } text)
+        {
+            said.Content = null;
+            return;
+        }
+        var line = Ui.Text(text, 11, refused is null ? Palette.Label3 : Palette.Negative);
+        line.MaxLines = 1;
+        line.TextTrimming = TextTrimming.CharacterEllipsis;
+        line.Margin = new Thickness(0, 0, 8, 0);
+        said.Content = line;
+    }
+
+    private void DrawTrailing()
+    {
+        if (model.SolutionShown is not null)
+        {
+            trailing.Content = null;
+            return;
+        }
+        if (adding)
+        {
+            var field = new PromptedField("name", "name", well: false) { Width = 140, Margin = new Thickness(0, 0, 8, 0) };
+            field.Box.FontFamily = Typefaces.Mono;
+            field.Box.FontSize = 11.5;
+            field.Box.KeyDown += (_, e) =>
+            {
+                if (e.Key == VirtualKey.Enter)
+                {
+                    e.Handled = true;
+                    refused = model.CreateBuildFile(field.Box.Text);
+                    DrawSaid();
+                    if (refused is null) StopAdding();
+                }
+                else if (e.Key == VirtualKey.Escape)
+                {
+                    e.Handled = true;
+                    StopAdding();
+                }
+            };
+            trailing.Content = field;
+            field.Loaded += (_, _) => field.Box.Focus(FocusState.Programmatic);
+            return;
+        }
+        var add = new IconButton("plus", "New file", () =>
+        {
+            refused = null;
+            DrawSaid();
+            adding = true;
+            DrawTrailing();
+        }, help: "Add a file to the project", size: 26, iconSize: 12)
+        {
+            Margin = new Thickness(4, 0, 4, 0), IsEnabled = model.IsLive,
+        };
+        trailing.Content = add;
+    }
+
+    private void StopAdding()
+    {
+        adding = false;
+        DrawTrailing();
+    }
+}

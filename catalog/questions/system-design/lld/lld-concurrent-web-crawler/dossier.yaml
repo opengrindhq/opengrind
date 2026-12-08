@@ -1,0 +1,282 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do I read the pages and pull the links out myself?
+    answer: No. The fetcher does that and hands back a list of links. Reading the page's text is not part of this.
+  - question: Do I follow redirects or retry a page that failed?
+    answer: No. A fetch gives links or it fails, once. No retries and no redirects.
+  - question: Is there a limit on how deep the crawl goes?
+    answer: Not for now. Crawl everything reachable on the host.
+  - question: How big is the site?
+    answer: A few thousand pages at most. Keeping every URL seen in memory is fine.
+  - question: Will the tests start real threads?
+    answer: No. A test calls one method at a time and names the worker on each call, so it is a script of who does what. Use real locks anyway, and be ready to say where real threads would wait.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the WebCrawler class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: WebCrawler
+    responsibility: The front door the tests call. It passes each call on and holds no rule of its own.
+  - class: CrawlJob
+    responsibility: Runs the crawl. It gives workers pages, fetches with no lock held, makes each link plain, asks whether it belongs and claims it, and only then frees the worker.
+  - class: Frontier
+    responsibility: The shared state behind one lock. It keeps the pages seen, the queue and who is fetching what, claims a page in one step, hands out the next page, and says wait or done.
+  - class: Scope
+    responsibility: Says whether a plain URL belongs to the crawl, by its host and later by its path. It knows nothing about what was seen.
+  - class: UrlRules
+    responsibility: Turns any spelling into the one plain form, or the empty string for something that is not a URL, and reads the host and path of a plain URL.
+  - class: Fetcher
+    responsibility: The shape of "give me this page's links", so the crawl can be handed a fake or a real one. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: FakeFetcher
+    responsibility: The made-up site for the tests. It answers a fetch from a map and counts fetches per page.
+
+approaches:
+  - id: one-loop
+    name: One thread, one loop
+    idea: A queue, a set of seen pages and a loop that fetches, reads the links and queues the new ones, all in the class the tests call.
+    keyInsight: It is the right walk, and it passes the first stage. Every later demand, many spellings, workers and paths to skip, becomes another branch in the one loop.
+    commonMistakes:
+      - The page is marked seen when it is taken off the queue, not when it is put on.
+      - Links compared as raw strings, so a trailing slash fetches a page again.
+  - id: thread-safe-collections
+    name: Threads over thread-safe collections
+    idea: Start workers that share a concurrent set and a concurrent queue, and let each loop until the queue is empty.
+    keyInsight: Each call on the collections is safe, but the crawl's rules are pairs of calls. Two workers both see a page as new, and a worker quits while another's fetch is about to find more pages.
+    commonMistakes:
+      - A check on the set and an add to it as two calls.
+      - A worker that stops on an empty queue.
+  - id: one-shared-state
+    name: One shared state behind one lock, fetching outside it
+    strong: true
+    idea: >-
+      A small class holds the seen pages, the queue and who is fetching what, under one lock. Claiming a page checks, adds and
+      queues it in one call, at the moment it is first found. A worker takes a page, fetches it with no lock held, claims each new
+      link, and is freed last. The crawl is over when nothing is queued and nobody is fetching. A separate rule makes every URL
+      plain, and another says whether a page belongs.
+    keyInsight: >-
+      The crawl's promises are each one step: "fetch once" is the check and add together, and "over" is the queue and the busy
+      workers read together. Put both in one class with one lock and every promise holds, while the slow fetch runs in parallel.
+    commonMistakes:
+      - The worker is freed before its links are claimed, so the crawl looks over for a moment.
+      - The lock is held across the fetch, and the workers take turns.
+
+wrongApproaches:
+  - id: seen-when-taken
+    idea: Mark a page seen when a worker takes it off the queue.
+    whyWrong: Until then any number of links can queue it again, so it is fetched more than once.
+    counterexample: The root links to a and b, and both a and b link to c. With one worker, c is queued twice before either copy is taken.
+    probe: Two pages you haven't fetched yet both link to the same page. How many times does it go into your queue?
+    figures: [page]
+  - id: check-then-add
+    idea: Ask the thread-safe set whether the page is there, then add it in a second call.
+    whyWrong: Two workers can both ask before either adds, so both queue the page. Each call is safe, the pair is not.
+    counterexample: Two workers finish two pages at the same moment, and both pages link to c. Walk through the four calls in the worst order.
+    probe: Two workers both run your check before either runs your add. What does each see?
+    figures: [race]
+  - id: stop-on-empty-queue
+    idea: A worker leaves as soon as the queue is empty.
+    whyWrong: Another worker may still be fetching a page whose links will refill the queue. With the root still being fetched, every other worker quits at once.
+    counterexample: Two workers start. Worker one takes the root, which links to two pages. Worker two finds the queue empty. What does it do?
+    probe: A worker sees an empty queue. What could still be happening elsewhere?
+    figures: [ending]
+  - id: lock-across-fetch
+    idea: Hold the shared lock for the whole of a worker's step, fetch included.
+    whyWrong: It is safe, but only one worker fetches at a time, so the threads add nothing.
+    counterexample: Each fetch takes a second and there are eight workers. How long do eight pages take?
+    probe: Which lines in your worker's step must hold the lock, and which don't touch shared state at all?
+    figures: [fetch-one]
+  - id: raw-strings
+    idea: Compare URLs exactly as the links write them.
+    whyWrong: One page written with a trailing slash, a # part or a capital in the host is fetched once for each spelling.
+    counterexample: One page links to the docs page with a slash at the end, another without, and a third with a # part. How many fetches?
+    probe: What makes two different strings the same page?
+    figures: [spellings]
+  - id: thread-per-url
+    idea: Start a new thread for every link found.
+    whyWrong: The number of threads has no bound, and there is no single place that knows when the last one has finished.
+    counterexample: The site has ten thousand pages. How many threads do you start, and how does the caller know the crawl is over?
+    probe: How does the crawl return its answer, and when?
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Two workers find the same new link at the same moment. Which lines of your code can both of them pass?
+    when: They have threads and a shared set, but checking and adding are separate.
+  - level: 2
+    text: Decide when a page counts as seen, and make that one step that no other worker can split.
+    when: They see the race but put the step at the wrong moment, when a page is taken.
+  - level: 3
+    text: An empty queue tells you nothing is waiting. What else does a worker need to know before it gives up?
+    when: Their workers stop on an empty queue.
+  - level: 4
+    text: Keep the seen pages, the queue and who is busy together, behind one lock, and give that state a few methods that each do one whole step.
+    when: Their shared state is spread over several objects, each with its own lock.
+  - level: 5
+    text: Keep the slow call out of the locked part. Take the lock to get a page, let it go while you fetch, and take it again for each link.
+    when: Their lock is held across the fetch.
+
+deepDives:
+  - question: Two pages both link to the same page. Walk me through the moment it becomes seen, and why then.
+    goodAnswer: When it is first found and queued, in one call that checks the seen set, adds to it and queues the page under one lock. Marking it when it is taken would let the second link queue it again.
+    stage: crawl
+    push: Two workers finish those two pages at the very same moment. What does each one get back from the shared state, and who queues the page?
+    figures: [race]
+  - question: Show me every line where your crawl holds the lock, and say why the fetch is not one of them.
+    goodAnswer: Claiming, taking the next page, freeing a worker, and the short reads of who is busy, the count and the sorted result. The fetch is slow and touches no shared state, so it runs with no lock held, and the workers fetch in parallel.
+    stage: crawl
+    push: Your worker frees itself and then claims the links it found. Which other worker can see something wrong in that gap?
+    figures: [fetch-one]
+  - question: A link points at a subdomain, and another at the same host on another port. Which are crawled, and where is that decided?
+    goodAnswer: The other port is crawled and the subdomain is not, since only the host is compared. That rule lives in one small class that reads the plain URL's host, so the crawl loop never sees it.
+    stage: crawl
+    push: The host check is now written in two places, one for the start and one for links. What goes wrong when one is changed?
+    figures: [classes:base]
+  - question: Where do the spelling rules live, and how many places would change if the query were sorted too?
+    goodAnswer: In the one method that makes a URL plain, which every URL already passes through, the start and the fake's pages included. Sorting the query is a change to that method only.
+    stage: spellings
+    push: A page is added to the fake site with a capital in its host and linked in lower case. Which spelling does the fetch use, and why does it find the page?
+    figures: [spellings]
+  - question: A worker asks for work and the queue is empty. What does it get, and when does it get done?
+    goodAnswer: It gets wait while any other worker is fetching, because that fetch may queue pages. Done comes only when the queue is empty and nobody is fetching, read under the same lock. The count of queued plus fetching pages reaching zero is the same test.
+    stage: workers
+    push: The worker that was fetching finds two new pages and frees itself. In which order must those two things happen, and what if they swap?
+    figures: [ending, classes:workers]
+  - question: A fetch throws. What happens to the worker and to the crawl?
+    goodAnswer: The real worker catches it around the fetch and treats it as a page with no links. The page stays visited and the worker is freed. Without the catch the worker dies still marked busy, the count never reaches zero, and every other worker waits for ever.
+    stage: workers
+    push: Suppose nobody catches it. Walk me through what every other worker sees for the rest of the crawl.
+    figures: [page]
+  - question: The site's owner adds a path to keep away from halfway through a crawl. What happens to pages under it that were already found?
+    goodAnswer: They stay. The rule is checked when a link is found, and those pages were claimed and queued already, as was the start. Taking them back would mean changing the shared state for a rule that belongs to the host check.
+    stage: exclusions
+    push: The list is changed while workers are checking links. What protects it, or why does it not need protecting?
+    figures: [fence, classes:exclusions]
+
+followUps:
+  - question: The crawl must now stop after a set number of pages. Where does the limit go?
+    goodAnswer: In the claim, under the same lock, so the check and the count move together and two workers can't both take the last place. Which pages make it in then depends on timing, so a test can check only the count, or the list with one worker.
+    twist: page-limit
+  - question: The site asks for a pause between requests. How do the workers keep to it?
+    goodAnswer: A small clock per host keeps the next time the host may be asked. A worker books a time under that clock's own lock, then waits outside every lock. With one host and a long pause, more workers stop helping.
+    twist: politeness
+  - question: A long crawl may be stopped and must later carry on. What do you save?
+    goodAnswer: The seen set and the queue, taken together under the shared lock so they agree. Pages being fetched go back to the queue, since their links were never claimed.
+    twist: resume
+  - question: Now crawl several sites at once, each kept to its own host. What changes?
+    goodAnswer: The host check takes a set of hosts and the job claims several starts. The seen set can stay shared, since a URL names its host, but a queue per host taken in turn stops one slow site holding every worker.
+    twist: many-hosts
+  - question: The site owner sends a list of paths we must stay out of. What changes?
+    goodAnswer: Only the rule that says whether a page belongs. It gains the list and reads the plain URL's path. Pages already claimed, and the start, are kept, and that is a choice to say out loud.
+    twist: exclusions
+  - question: How would you test that each page is fetched once, when real threads run in any order?
+    goodAnswer: A fake fetcher that counts fetches per page, a site with cycles and shared links, and a run with one worker and with many. The result is sorted, so both must match exactly, and every count must be one.
+
+rubric:
+  - dimension: modelling
+    strong: Puts the seen pages, the queue and the busy workers in one class with one lock, keeps the URL rules and the host check apart from it, and hands the crawl its fetcher.
+    weak: One class with every rule inside the worker loop, or shared state spread over several objects, each with its own lock.
+  - dimension: extensibility
+    strong: Spelling rules, paths to skip and a page limit each land in one place, and they can say which classes stay untouched.
+    weak: Each new rule is another branch in the worker loop, or a change to the shared state for something that only decides which pages belong.
+  - dimension: correctness
+    strong: Claims a page in one step when first found, fetches outside the lock, frees the worker after claiming its links, ends only when nothing is queued or fetching, and passes the tests stage by stage.
+    weak: A page fetched twice, a crawl that ends early or hangs, two spellings fetched as two pages, or a bad link that throws.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, short locked methods with nothing slow inside, and the empty answers at the outer class.
+    weak: Long worker methods that lock and unlock in several places, copied host checks, names that don't say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, tests one worker against many, counts fetches per page with the fake, and names the race cases before the interviewer does.
+    weak: Trusts a single run of a threaded crawl, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what counts as the same page and when the crawl is over before coding, and says out loud where the lock is held and why.
+    weak: Says "it's thread-safe" without naming the steps that must be one, or codes in silence through the threaded part.
+
+# The pattern's name and the reference's classes, and the later stages' and twists' words: those unlock when the room shows them.
+neverReveal:
+  - monitor
+  - Frontier
+  - CrawlJob
+  - UrlRules
+  - Scope
+  - normalize
+  - pending
+  - in flight
+  - exclude
+  - prefix
+  - politeness
+  - page limit
+  - resume
+safeWords:
+  - {for: monitor, say: one lock over all the shared state}
+  - {for: Frontier, say: the shared state}
+  - {for: CrawlJob, say: whatever runs the workers}
+  - {for: UrlRules, say: the spelling rules}
+  - {for: Scope, say: the host check}
+  - {for: normalize, say: make plain}
+  - {for: pending, say: work still to do}
+  - {for: in flight, say: being fetched}
+  - {for: exclude, say: keep away from}
+  - {for: prefix, say: the start of a path}
+  - {for: politeness, say: a pause between requests}
+  - {for: page limit, say: a cap on the crawl}
+  - {for: resume, say: carry on later}
+
+interviewerNotes: >-
+  The marks are in three places: whether a page is claimed in one step when it is first found, whether the crawl ends only
+  when nothing is queued and nobody is fetching, and whether the fetch runs outside the lock. Most candidates reach for a
+  thread-safe set and stop on an empty queue; let them say it, then put two workers on the same link, or one worker still
+  fetching the root, and ask what happens. Save ten minutes for twists: a page limit shows whether they see the claim as the
+  one place to check it, and the pause between requests shows whether they keep slow work outside the lock. In an
+  implementation round, keep to the stage that is open: don't hint at spellings, workers or paths to skip early, and when a
+  stage's tests pass, give the next stage in a sentence or two. A candidate who asks for real threads in the tests is told a
+  test names the worker on each call.
+
+teaching:
+  intuition: >-
+    Start from the promises. "Each page once" is a promise about a check and a write happening together, so they must be one
+    step under one lock, taken at the moment a page is first found. "The crawl is over" is a promise about two things at once,
+    an empty queue and no fetch in progress, so the same lock must cover who is busy as well as what is queued. Put those in
+    one small class and every other part is easy: the slow fetch runs with no lock, a separate rule makes every URL plain
+    before anything compares it, and another decides which pages belong.
+  prerequisites:
+    - A breadth-first walk over a graph with a queue and a set of seen nodes
+    - What a lock protects, and why two safe calls in a row are not one safe step
+    - Waiting on a condition rather than looping and checking
+  analogies:
+    - A library sign-out sheet. Writing your name and taking the book happen together at the desk, so two people never walk off with one book.
+    - A kitchen closes only when no orders are waiting and no cook is mid-dish, because a cook mid-dish may still call for another plate.
+  lesson:
+    - ask: One worker takes the root and fetches it. Follow that one call through the classes.
+      goal: Follows a worker from taking a page to the fetch and back, and says the fetch runs with no lock held, then each link is made plain, checked for the host, claimed, and the worker is freed last.
+      figures: [fetch-one]
+    - ask: Two workers find the same new link at the same moment. What has to be one step, and when does it happen?
+      goal: Says the check, the add and the queueing are one call under one lock, made when the page is first found, and that a thread-safe set alone still leaves two calls.
+      figures: [race]
+    - ask: Open the shared state. What does it keep, and what must stay in step?
+      goal: Names the seen pages, the queue and who is fetching what, and says they change together, so one lock keeps them agreeing.
+      figures: [classes:base]
+    - ask: What can happen to one page, from the first link to it?
+      goal: Says a page is queued when first found, fetched by one worker, then done, even when the fetch fails, and that later links change nothing.
+      figures: [page]
+    - ask: Which links belong to the crawl? Open the part that decides.
+      goal: Says only the host is compared, the port ignored, and that the check lives in one class that reads a plain URL.
+      figures: [classes:base]
+    - ask: Pages now come in many spellings. What did that change touch?
+      goal: Lists the rules of the plain form, says which parts stay as written, and that only one method changed because every URL already went through it.
+      figures: [classes:spellings, spellings]
+    - ask: Workers now share one queue. When may a worker give up?
+      goal: Says wait while anyone is fetching and done only when nothing is queued and nobody is fetching, and that a worker is freed only after its links are claimed.
+      figures: [classes:workers, ending]
+    - ask: The crawl must now keep away from some paths. What did that change touch?
+      goal: Puts the paths in the host check, matched as plain text on the path alone, and says pages already claimed and the start are kept.
+      figures: [classes:exclusions, fence]
+  practiceVariants:
+    - change: The crawl stops after a set number of pages.
+      teaches: Putting a new limit inside the one step that already claims a page.
+    - change: The site asks for a pause between requests.
+      teaches: Keeping slow work, and waiting, outside the shared lock.
+    - change: Several sites are crawled at once.
+      teaches: Which parts of the shared state can be shared and which belong to one host.

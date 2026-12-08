@@ -1,0 +1,313 @@
+schema: 1
+
+# What the requirements don't answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: Do I need to draw the board or read moves in notation like Nf3?
+    answer: No. Moves are two square names, and the tests read the board one square at a time.
+  - question: Do I need draws by repetition, by fifty moves, or by too little material?
+    answer: No. The only draw to build is the one both players agree to. Be ready to say how repetition would fit.
+  - question: Do the players have names, accounts or ratings?
+    answer: No. A player is only a colour.
+  - question: Should the computer be able to play a side?
+    answer: No. Both sides are people, and the game only checks what they send.
+  - question: How many games run at once?
+    answer: One game per object. A server would make one object for each game.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break if two moves arrived together, but don't build for it.
+  - question: How fast must finding the legal moves be?
+    answer: Fast enough for people playing, a few moves a minute. This is not an engine that searches ahead.
+  - question: Should I write a main program or a demo?
+    answer: Not here. The tests call the Chess class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: Chess
+    responsibility: The front door the tests call. It passes each call on to the game and holds no rule of its own.
+  - class: Game
+    responsibility: The game over time. It keeps the current position, the earlier ones and the result, plays a legal move, and accepts a draw or a setup, but knows nothing about how pieces move.
+  - class: Position
+    responsibility: One moment of the game as a value. It knows the board, the side to move and the facts from the past a legal move needs, lists the legal moves, makes the next position, and tells check, mate and stalemate apart.
+  - class: Move
+    responsibility: Two squares and a kind, so a castle or a capture in passing can be played without guessing.
+    optional: true
+  - class: Board
+    responsibility: The 64 squares. It reads, writes and copies them, finds a king, and says whether a square is attacked by a side, but knows nothing about turns or the past.
+  - class: Piece
+    responsibility: A colour and a kind, with the way that kind moves. It doesn't know where it stands.
+  - class: Movement
+    responsibility: How a kind of piece moves, as one replaceable part that lists the squares a piece attacks and may move to, ignoring check.
+  - class: Slider
+    responsibility: Moving any distance along given directions until something blocks, shared by rook, bishop and queen.
+    optional: true
+  - class: Leaper
+    responsibility: Jumping by fixed offsets, shared by king and knight.
+    optional: true
+  - class: PawnMoves
+    responsibility: The pawn's own rules, forward to move and diagonally to capture, two from the start.
+
+approaches:
+  - id: one-class
+    name: Everything in one class with a big switch
+    idea: The class the tests call holds an 8 by 8 array of characters and a switch on the piece letter that checks each move by hand.
+    keyInsight: It can pass simple moves, but check, pins and mate each need their own pile of special cases, and every new piece is another branch.
+    commonMistakes:
+      - The legality of a move judged without looking at the king at all.
+      - Mate checked as "in check", with no search for a way out.
+  - id: piece-hierarchy
+    name: A class per piece, each checking its own moves
+    idea: An abstract Piece with King, Queen, Rook, Bishop, Knight and Pawn under it, each with a method that says whether a move is valid, and the game asks the piece.
+    keyInsight: Better, because movement has a home. But four of the six classes copy one walking loop, and the king's safety ends up inside the pieces, so each one needs the whole board and the history.
+    commonMistakes:
+      - The king class handles castling and needs to see rooks and attacked squares.
+      - Each piece checks for pins in its own way, or not at all.
+  - id: filter-and-value
+    name: Movements propose, the position filters, a move makes a new position
+    strong: true
+    idea: >-
+      Each kind of piece has a way of moving, built from a few shared ones: slide along directions, jump by offsets, or the
+      pawn's rules. A position, which is the board plus the side to move and the facts from the past that matter, lists
+      every square its pieces could go to, adds the special moves, and keeps only those after which its own king is not
+      attacked. Playing a move returns a new position, and the game keeps the old ones in a stack.
+    keyInsight: >-
+      Every rule about the king is one test, made by trying the move. Because a move never changes a position, trying one
+      costs nothing to undo, and undo, history and comparing positions all come from keeping old values.
+    commonMistakes:
+      - The facts from the past, castling rights and the passed square, left on the game instead of the position, so a tried move can't see them.
+      - The board copied for the try but the rook of a castle not moved on the copy.
+
+wrongApproaches:
+  - id: check-before-only
+    idea: Refuse a move only when the mover's king is attacked now, before the move.
+    whyWrong: What matters is the position after the move. A pinned piece can move away and expose the king, and a king can step onto an attacked square, while nothing is attacked now.
+    counterexample: A bishop stands between its own king and an enemy rook on the same file, and nothing is in check. Can the bishop move off the file in your design?
+    probe: When you decide a move is legal, which position do you look at, the one before the move or the one after?
+    figures: [filter]
+  - id: pin-rules
+    idea: Write a separate rule for pins, a separate one for answering check, and a separate one for the king's own moves.
+    whyWrong: Each rule has holes the others don't cover, and a rare move such as one that removes two pieces from a rank slips through all three.
+    counterexample: A pawn takes another in passing, and the two pawns leaving the rank expose the king to a rook. Which of your rules catches that?
+    probe: Is there one question you could ask about any move that covers pins, check and the king's steps at once?
+    figures: [filter]
+  - id: piece-per-class-loops
+    idea: One class per piece, each with its own loop over the squares it can reach.
+    whyWrong: Rook, bishop and queen are the same walk with different directions, so the loops are copies and a bug fixed in one survives in the others.
+    counterexample: You find that your rook walks off the edge of the board. How many other classes have the same bug?
+    probe: What is actually different between how a rook and a bishop move?
+    figures: [classes-map]
+  - id: king-knows-moved
+    idea: Decide whether a king may castle by checking that it stands on its starting square.
+    whyWrong: A king that moved away and came back stands on its square but has lost the right. The fact has to be remembered, not read from the board.
+    counterexample: The king steps to the side and back again over two moves. Your board looks exactly as before. Does your game let it castle?
+    probe: What does your game remember about the past, and where does it keep it?
+    figures: [castle]
+  - id: hand-written-undo
+    idea: Undo a move by reversing it by hand, moving the piece back and putting back what it took.
+    whyWrong: Each special move needs its own reverse, and a forgotten detail, the rook of a castle or a lost right, quietly corrupts the game.
+    counterexample: A king castles and the player takes it back. Count what has to be put back as it was.
+    probe: Instead of reversing a move, what could you keep so that going back is one step?
+    figures: [move:history]
+  - id: mate-is-check
+    idea: Report mate whenever the player to move is in check and their king has nowhere to go.
+    whyWrong: Another piece may block the check or take the attacker. Mate means no legal move at all, and the same empty list without check is a stalemate.
+    counterexample: The king is attacked and boxed in, but a knight of its side can take the attacking piece. What does your game say?
+    probe: How do you tell mate from stalemate, and what do they have in common?
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+    figures: [game]
+hints:
+  - level: 1
+    text: Which single class decides whether a move is legal, and which ones only answer questions about squares?
+    when: Their classes are drawn but legality, storing pieces and the endings are mixed together.
+  - level: 2
+    text: For any move, what is the one thing that must be true once it has been played?
+    when: They are writing separate rules for pins, check and the king's steps.
+  - level: 3
+    text: Try the move on a copy and ask whether your own king is attacked there. What does that cover?
+    when: They see the question but not how to answer it without breaking the real board.
+  - level: 4
+    text: Look at how a rook, a bishop and a queen move. What is the same, and what is only data?
+    when: There is a class or a long branch per piece with its own walking loop.
+  - level: 5
+    text: If playing a move made a new value instead of changing the old one, what would trying a move cost, and what would history become?
+    when: Trying a move on a copy is clear, but they are unsure how to keep earlier states.
+
+deepDives:
+  - question: Walk me through what your code does when the player moves a pinned piece off the line.
+    goodAnswer: The piece's movement offers the square, the position plays the move on a copy, the board finds the king attacked by the piece behind, and the move is dropped. move returns false and nothing has changed.
+    stage: moves
+    push: >-
+      The same filter must stop a king stepping next to the other king. Does your code need anything new for that, and why not?
+    figures: [filter]
+  - question: How do you tell mate from stalemate, and where is that decided?
+    goodAnswer: Both mean the player to move has no legal move. The position then asks one more question, whether that player's king is attacked. Yes is mate, no is stalemate. It is worked out once after each move and stored.
+    stage: moves
+    push: >-
+      The players agreed a draw, and then one of them calls move. What does your game return, and which field decides it?
+    figures: [game]
+  - question: Why do the rook, bishop and queen share one class in your design?
+    goodAnswer: They all walk along directions until the edge or the first piece; only the directions differ, and those are data. A new sliding piece is one line.
+    stage: moves
+    push: >-
+      A variant adds a piece that jumps like a knight or slides like a rook, as it chooses. What is its movement, and does any other class change?
+    figures: [classes:base, classes-map]
+  - question: Two moves for white arrive at the same moment. What happens in your code?
+    goodAnswer: Both read the same position, both pass, both push it and set a new one, and the second write wins while the first caller was told true. One lock on the game around every method makes check, play and record one step. Positions need no lock, because nothing changes them after they are made.
+    stage: moves
+    push: >-
+      Positions need no lock. What change to Position would break that, and what would you then have to lock?
+    figures: [move]
+  - question: A king moved away and came back. Show me where your code refuses castling now.
+    goodAnswer: The position keeps the squares of kings and rooks that have never moved. Any move from or to one of those squares removes it in after, so the king's square is gone for good, and castles finds it missing.
+    stage: history
+    push: >-
+      A rook is taken on its home square without ever moving. Can its side still castle that way, and which line handles it?
+    figures: [castle]
+  - question: Why must the squares the king crosses be safe, and which squares are those on the queen's side?
+    goodAnswer: The king may not pass through check. On the queen's side it crosses d1 and lands on c1, so those two must be safe; b1 only has to be empty, because the rook crosses it, not the king.
+    stage: history
+    push: >-
+      The king is in check right now. Which of the four conditions refuses castling, and is that a question to the board or to the past?
+    figures: [castle]
+  - question: What does undo restore after a capture in passing, and how much code did it take?
+    goodAnswer: The whole earlier position, with the taken pawn, the right to capture in passing and the side to move. It is one pop from the stack, because a move never changed the old position.
+    stage: history
+    push: >-
+      Undo is called at the start of a game, with nothing played. What happens, and what does the stack hold?
+    figures: [move:history, classes:history]
+
+followUps:
+  - question: A variant adds a piece that moves like a knight or like a rook, as it chooses. What changes?
+    goodAnswer: One new way of moving that joins the knight's jumps and the rook's slide, and one new letter in the table of kinds. Check, mate and the game don't change, because they only ask pieces where they can go.
+    twist: new-piece
+    figures: [classes:base]
+  - question: The same position three times should be a draw. How would you add that?
+    goodAnswer: The game keeps the earlier positions already. Give positions equality over the board, the mover and the rights, and count the current one after each move. A map of counts avoids scanning a long history.
+    twist: repetition
+    figures: [move:history]
+  - question: Players now choose what a pawn becomes on the last rank. What changes?
+    goodAnswer: A move carries the kind, the position lists one move per choice, and after uses it. The call to move names the kind. The filter and the board stay the same.
+    twist: promotion-choice
+    figures: [move]
+  - question: Each player now has a clock, and running out of time loses. Where does that go?
+    goodAnswer: A small clock beside the position in the game, charged with the time passed in on each move. Running out is one more ending set where the others are. The rules about moves don't change.
+    twist: clocks
+    figures: [game]
+  - question: A screen and a move log should follow the game as it happens. How?
+    goodAnswer: The game keeps a list of listeners and tells them the move and the status after each change. They only read, and the rules never know they exist.
+    twist: watchers
+    figures: [classes-map]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A pinned piece that may not move, a mate against a stalemate from nearly the same position, and castling refused after the king moved and came back. Each guards a rule that breaks silently.
+    figures: [filter, castle, game]
+
+rubric:
+  - dimension: modelling
+    strong: Separates the game over time, the position at a moment, the board and the way pieces move, and keeps squares and colours as plain values.
+    weak: One class with a big switch, or a class per piece holding the king's safety and the history.
+  - dimension: extensibility
+    strong: A new piece is new directions or a new way of moving; a new ending lives with the others; they can say which classes stay untouched for each twist.
+    weak: Each new piece copies a walking loop, and each new rule is another branch in the move method.
+  - dimension: correctness
+    strong: Legality looks at the position after the move, mate and stalemate are told apart, castling and passing captures follow the past, and undo restores everything.
+    weak: Pinned pieces move, mate means check, a king that came back still castles, or undo forgets the rook.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, one walk shared by the sliders, the special moves in one method, results stored in one place.
+    weak: Long methods with copied direction loops, square names parsed all over, magic numbers for ranks.
+  - dimension: testing
+    strong: Runs early and often, and names the cases that catch people, a pin, a stalemate, castling through an attacked square, before the interviewer does.
+    weak: Writes everything before the first run, or tests only opening moves.
+  - dimension: communication
+    strong: Asks which rules are in scope, says the one legality rule out loud, and names what is left out and why.
+    weak: Starts typing piece rules without a plan, or spends the round on notation and drawing.
+
+# The pattern's name, the reference's classes that no one reads at the start, and the twists' words.
+neverReveal:
+  - strategy
+  - memento
+  - Slider
+  - Leaper
+  - PawnMoves
+  - clock
+  - listeners
+safeWords:
+  - for: "strategy"
+    say: "a way of moving that a piece holds"
+  - for: "memento"
+    say: "keeping the earlier positions"
+  - for: "Slider"
+    say: "a piece that slides along lines"
+  - for: "Leaper"
+    say: "a piece that jumps to fixed squares"
+  - for: "PawnMoves"
+    say: "the pawn's own way of moving"
+  - for: "clock"
+    say: "a time limit for each player"
+  - for: "listeners"
+    say: "screens that follow the game"
+
+interviewerNotes: >-
+  The marks are in one idea: a move is legal when the piece can make it and the mover's king is not attacked afterwards,
+  tested by trying the move. Candidates who find it write little code; candidates who don't write pin rules and still miss
+  cases. Let them start with a class per piece, then ask what a rook and a bishop really differ in. Watch where the facts
+  from the past live: castling rights kept on the board as "the king is on e1" is the common slip. Save ten minutes for
+  twists: a new piece shows whether movement is its own part, and repetition shows whether they see that keeping old
+  positions already answers it. In a machine coding round, push for mate and stalemate before setup; a candidate who asks
+  for a demo is told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Chess looks like dozens of rules, but almost all of them about the king are one rule seen from different sides: after
+    your move, your king must not be attacked. So give pieces only the simple job, saying where they could go if check did
+    not exist, and let one place try each of those moves and throw away the ones that leave the king attacked. Pins, answering
+    check and the king's own steps all disappear into that filter. Trying a move is easy if playing a move makes a new
+    position instead of changing the old one; then the old positions also become the history for free.
+  prerequisites:
+    - Two-dimensional grids stored as one array, and stepping by a row and a column
+    - What an abstract class or interface lets a caller ignore
+    - The difference between changing a value and making a new one
+  analogies:
+    - A sandbox. Before you commit to a move, you play it in a copy of the world and look at what happens; if it goes wrong, you throw the copy away.
+    - Save points in a video game. Each move makes a new save, so going back is loading the one before, not undoing every step by hand.
+  practiceVariants:
+    - change: Add a piece that moves like a knight or like a bishop.
+      teaches: Building a new way of moving from existing ones without touching the rules about the king.
+    - change: Declare a draw when a position repeats three times.
+      teaches: Using kept positions as values that can be compared.
+    - change: Let players choose what a pawn becomes.
+      teaches: Widening a move so the legal-move list still covers every choice.
+  lesson:
+    - ask: >-
+        The first move of a game, e2 to e4. Follow that one call through the classes.
+      goal: >-
+        Says the game asks the position for its legal moves, the position asks each piece's movement where it can go and plays every candidate on a copy, and the game keeps the old position, plays the move and works out the new status.
+      figures: [move]
+    - ask: >-
+        Open the position. The bishop on e2 stands between its own king and an enemy rook. Where may it go?
+      goal: >-
+        Lists where the bishop could go ignoring check, plays each on a copy, asks whether the king is then attacked, and keeps only the moves where it is not, so a pinned bishop has none.
+      figures: [filter]
+    - ask: >-
+        Open the movement and the board. A position has a board, a side to move and pieces of six kinds. What needs a class of its own, and what is only data?
+      goal: >-
+        Gives movement a part of its own, one for sliding, one for jumping and one for pawns, chosen by kind, and keeps a piece as data, with the board answering what is on a square and whether one is attacked.
+      figures: [move]
+    - ask: >-
+        The player to move has no legal move. How do you tell mate from stalemate, and when is that worked out?
+      goal: >-
+        Says no legal move with the king attacked is mate and with the king safe is stalemate, worked out from the new position after each move, and that a refused move changes nothing.
+      figures: [game]
+    - ask: >-
+        Castling arrives. It needs a king and a rook that have never moved. What did that change touch, what must the position remember, and what can the board answer already?
+      goal: >-
+        Says only whether the king and rook have moved needs the past, kept on the position, while whether squares are empty or attacked are questions to the board.
+      figures: [classes:history, castle]
+    - ask: >-
+        A pawn may take one that has just passed it. What does that need from the past?
+      goal: >-
+        Keeps the pawn's passing square on the position, set by the move that just made it, so the next position can list the taking in passing.
+      figures: [move:history]
+    - ask: >-
+        A player may take a move back. What does that need from the past?
+      goal: >-
+        Keeps the earlier positions on the game, so an undo restores the position and works out its status again.
+      figures: [game:undo]

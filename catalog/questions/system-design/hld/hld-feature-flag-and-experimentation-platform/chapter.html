@@ -1,0 +1,241 @@
+<section step="1">
+<p>A feature flag looks like a setting with an if around it, and a first design often stores flags in a database and has the code ask. Three things make it harder. A flag is checked inside nearly every request, so the check must cost what reading a variable costs and must not fail when this platform does. A flag decides per user, not per process, and an experiment is only fair if each user stays in one group for weeks, on every machine that serves them. And the platform has to say whether an experiment's result can be believed, which is mostly about counting the right people, not about the arithmetic at the end. A weak answer builds a fast flag service and picks variants at random. A strong one evaluates every flag inside the app, places each user by a hash, gives switching off a path of its own, and refuses to show a result until the groups are checked.</p>
+<p>It sits next to a configuration service and borrows its read side: whole revisions that are never edited, one stream per process carrying only what changed, a copy in memory swapped in at once, and a last good file on disk. What is new here is a value per user rather than per process, staging by users rather than by machines, a switch-off that can't wait, and measuring.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much traffic checks flags, and on how many machines?</p><p><b>Interviewer:</b> The product serves {{peak_requests}} at peak on about {{instances}}. A request checks several flags.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a change reach the apps, and how fast must a switch-off?</p><p><b>Interviewer:</b> A normal change within five seconds. Switching a broken feature off should feel instant, under a second for apps that are connected.</p></div>
+<div class="talk"><p><b>You:</b> What do teams target on?</p><p><b>Interviewer:</b> Lists of users such as staff, attributes the app knows such as country or plan, and a percentage of users. No free-form queries.</p></div>
+<div class="talk"><p><b>You:</b> Which apps: our servers only, or phones and browsers too?</p><p><b>Interviewer:</b> Start with the servers. Say at the end what changes for phones.</p></div>
+<div class="talk"><p><b>You:</b> Does the platform decide which metric an experiment is judged on?</p><p><b>Interviewer:</b> No, the team does. The platform counts it, and tells them whether the result is trustworthy.</p></div>
+
+<h3>What we will build</h3>
+<p>A platform where teams turn features on and off for chosen users and run experiments. It must do five things:</p>
+<ul>
+<li>Keep flags with ordered targeting rules, a safe value and an owner, and keep every change as a new numbered revision.</li>
+<li>Answer "which value for this user?" inside every app, from memory.</li>
+<li>Bring a change to every app within seconds, and a switch-off within a second.</li>
+<li>Put each user in one variant of an experiment and keep them there.</li>
+<li>Count who was shown what and what they did next, and say whether the result can be trusted.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>A flag check never waits on the network.</b> No outage of this platform makes a request slower or makes it fail.</li>
+<li><b>The same user gets the same variant</b> on every machine, every day, until the experiment is deliberately changed.</li>
+<li><b>Switching off always works.</b> It needs no approval, is never blocked by an edit in progress, and has a second path when the first is down.</li>
+<li><b>Counting never slows the product.</b> If events can't be sent, flags still work, and the result says how much was lost.</li>
+</ul>
+<p>We leave out authenticating users, billing, an arbitrary query language for audiences, and the analytics warehouse where teams explore data. Deciding what the business should optimise is the team's job.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus numbers about flags, events and one example experiment we will follow: a redesigned checkout page, tried on users in two countries.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The first sum decides where flags are evaluated. The fleet makes {{evaluations}}. A service answering those would be one of the busiest systems in the company, and even one batched call per request would be {{peak_requests}} and add a network round trip to each, with this platform's outage becoming everyone's outage. So the rules go to the apps and each app evaluates locally. An instance holds {{instance_bytes}} of rules, which is nothing next to a process's memory.</p>
+<p>{{fig:rates}} puts the peak rates side by side. The second bar is the other trap. Logging every check of an experiment flag would be {{raw_exposures}} at peak and {{raw_avg}} on average, {{raw_exposure_day}} a day, nearly all of it the same user seen again. An analysis needs to know that a user was shown a variant, not how often. So the library remembers, for an hour, each user and experiment it has sent an exposure for. That memory is per instance: a user causes one exposure per experiment, per instance their requests reach, per hour, about {{exposures_per_user}} a day. That is {{exposures_day}} in all, {{exposure_rate}} on average against {{raw_avg}}, and each library remembers about {{seen_entries}} at a time, a small table. Add {{outcomes_day}} a day of outcomes, and the collector takes {{event_rate}} on average and {{event_peak}} at peak, about {{events_bytes_day}} a day.</p>
+<figure data-figure="rates"></figure>
+<p>Delivery has the shape the configuration service found. One changed flag sent to every instance is {{delta_push}}, while sending each instance its whole set again is {{full_push}}. So the stream sends changes, and a whole set only to a library that is new or too far behind. At {{streams_per_node}} on a node, {{dist_nodes}} hold every stream with one spare, and one node sends a changed flag down all its streams, {{node_burst}}, in {{fanout_s}}.</p>
+<p>Two numbers shape experiments. With {{buckets}} in a layer, each holds about {{users_per_bucket}} a day, so a one-bucket step is a fine-grained change. And the checkout experiment can only be read once it has enough users. Today {{base_conv}} of visitors buy, and the team wants to find a rise of {{min_lift}}, to five and a quarter in a hundred. Each variant needs {{needed_per_variant}} for that. About {{per_variant_day}} join each variant a day who are new to the experiment, so it needs at least {{days_needed}}. That intake counts distinct users: someone who comes back on Tuesday was counted on Monday, so the intake falls through the week, and the plan is checked against last week's count of distinct visitors. A purchase counts if it comes within a day of the user's first exposure, so the result also waits a day after the last user joins. The experiment runs a full week plus that day, so every weekday is in it.</p>
+<p>That formula is for a share, such as the share who buy. A metric like revenue per user varies far more from one user to the next, so its count of users comes from that metric's own spread, measured on last week's users, and is often many times larger. Very large orders are capped first, so one buyer can't decide the result.</p>
+
+<h3>The API</h3>
+<p>Teams and their scripts use five calls. Each is recorded in the audit log.</p>
+<pre><code>edit(env, flag, base_revision, rules)
+  returns: the new revision, or refused: base is not the newest, or a rule is broken</code></pre>
+<p class="note">As in the configuration service, an edit names the revision it was made from, so nobody overwrites a change they never saw.</p>
+<pre><code>switch_off(env, flag, reason)
+  returns: the new revision, once saved; never refused for being stale</code></pre>
+<pre><code>start_experiment(env, id, flag, layer, unit, variants, metric, guardrails)
+  returns: the experiment, or refused: its buckets overlap another in the layer</code></pre>
+<pre><code>results(experiment)
+  returns: per variant the users, the metric and its interval, the checks and a status, never a bare winner</code></pre>
+<p>Apps see two calls, through the library inside them.</p>
+<pre><code>flags.value("new-checkout", user)
+  returns: the value, the variant, the rule that chose it and the revision; from memory, never a network call</code></pre>
+<pre><code>events.track(user, "purchase", value)
+  returns: at once; the event is buffered and sent in a batch</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the platform keeps. <code>flags</code> holds each flag's current rules, its safe value and what to do when the library has heard nothing for long. <code>revisions</code> has one row per change to an environment, never edited. A library holds only the flags its own service uses, never the whole set, so it can't check a hash of everything; the stream nodes work out, for each service, a hash of that service's flags at each revision, and that is what a library checks. <code>experiments</code> is a plan written before the experiment starts: its layer and salt, the unit that is kept in one variant, the fixed bucket range of each variant, the one metric it is judged on and the guardrails that must not get worse. <code>events</code> is the log of exposures and outcomes, each with an id made by the sender so a resend is dropped.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. The change side is on top. A team edits through the flag API, which checks each edit and saves it as a new revision in the flag store, a small database on five replicas where a write counts once a majority holds it. The stream service watches the store and keeps one stream to every flag library, sending each new revision, and a heartbeat every {{heartbeat_s}} that carries the newest revision number and the hash of that library's flags at it. A library that was sent nothing for a revision compares the hash: equal means none of its flags changed, different means it missed a message and asks to catch up. The library lives inside every app process, holds the rules in memory and keeps the last good set on disk. Switch-offs also go to a switch-off list, a small file in object storage the library reads when its stream goes quiet. The measuring side is at the bottom: libraries send exposures and health counts, and apps send outcomes, to an event collector, which appends them to a log; analysis jobs read it and write results, and the minute job can switch off a rollout that is hurting users.</p>
+<figure data-figure="diagram"></figure>
+<p>Where a flag is evaluated is the first real choice, and {{fig:where}} compares the three common answers.</p>
+<figure id="where"><table class="compare">
+<thead><tr><th>Each request asks a flag service</th><th>Each app asks for new rules now and then</th><th class="picked">Rules streamed to a library in each app<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Rules never leave the platform</li><li>A change applies at once</li></ul></td><td><ul><li>Checks stay in memory</li><li>Simple to build</li></ul></td><td class="picked"><ul><li>Checks stay in memory</li><li>A change arrives in a fraction of a second</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A call per request, {{peak_requests}}, each a network round trip</li><li>Its outage is every product's outage</li></ul></td><td><ul><li>A switch-off waits for the slowest poll</li><li>Most polls find nothing</li></ul></td><td class="picked"><ul><li>{{instances}} streams to keep</li><li>A library in every language, all hashing the same</li></ul></td></tr>
+</tbody></table><figcaption>Three places to evaluate a flag</figcaption></figure>
+<p>The stream wins because a switch-off must arrive in under a second and a check must never wait. The cost is a library per language, and they must give identical results: every library uses the same hash and the same rule order, and each one's tests run a shared list of users with the bucket and value each must get.</p>
+<p>Why not send flags through the configuration service itself? Its normal changes go out to machines in waves over half an hour. For a flag that is wrong twice over. It is slow, and a user served by two machines, one in the wave and one not, would flip between the old page and the new one on every request. A flag is staged by users instead: the rule says ten percent of users, every machine has that rule at once, and the same ten percent see the feature everywhere.</p>
+
+<h3>A request checks a flag</h3>
+<p>{{fig:evaluate}} follows one check. Notice the order: the switched-off set comes before any rule, so a switch-off wins over everything. Rules are tried in order and the first that matches decides. A condition on an attribute the app didn't pass is false, never an error, and the library counts how often that happens per rule, because a rule that suddenly sees its attribute missing is usually a bug in the app. Notice also step 6: only a value chosen by an experiment makes an exposure, and only once per user and experiment within the hour.</p>
+<figure data-figure="evaluate"></figure>
+<p>The check must also happen where the value changes what the user sees. Asking for the flag at the start of every request, then using it on only some pages, would count users as exposed who never saw the difference, and would dilute any effect.</p>
+
+<h3>Widening a rollout</h3>
+<p>{{fig:publish}} is the other path: an engineer widens a rollout. As in the configuration service, the save happens only if the base revision is still the newest, the stream sends only the changed flag with the hash of that service's flags after the change, and the library builds a complete new set and swaps one pointer, so a request sees one revision or the next, never a mix. The library also keeps the last good set on disk, for a restart while the platform is away.</p>
+<figure data-figure="publish"></figure>
+<p>Widening from a tenth to a quarter of users is safe for the users already in: the rule takes buckets from zero up to the share, so everyone who was in stays in, and only new users join. A widening is a change people should look at, so it needs a second approver, and the API shows what share of users it moves before it is saved.</p>
+<p>One choice differs from the configuration service on purpose. A process that starts with nothing on disk and no platform does not refuse to start. Every flag check in code names a safe value, the behaviour from before the flag existed, which is a real, tested path rather than a guess. The library serves that, reports why, and sends no exposure, so a user served the safe value is never counted in an experiment.</p>
+<p>{{fig:restart}} shows both restarts: with a last good file the app serves what that revision says, and with none it serves each flag's safe value until the stream comes back.</p>
+<figure data-figure="restart"></figure>
+
+<h3>Switching a feature off</h3>
+<p>{{fig:kill}} is the third path, the one that matters most on a bad night. It runs through the same store and streams as a normal change, with three differences, which step 4 explains: no approval, no queue, and a second way to hear of it, the switch-off list, for a library whose stream has gone quiet.</p>
+<figure data-figure="kill"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. Keeping each user in one variant without storing anything. Switching a feature off everywhere in a second, even where a stream has died. Counting exposures without slowing the product. And knowing whether a result can be believed.</p>
+
+<h3>Keeping each user in one variant</h3>
+<p>The experiment is only fair if a user who saw the new checkout on Monday sees it on Friday, whichever of {{instances}} serves them. The library can't ask anyone, because a check never leaves the process. So the variant must be a function of things every instance has: the experiment and the user.</p>
+<p>{{fig:assign}} shows how. The library takes the experiment's salt and the user's id, hashes them with SHA-256, reads the first eight bytes as a number and takes the remainder after dividing by the bucket count, {{buckets}}. That is the user's bucket. The experiment's plan gives each variant a fixed range of buckets, and the user is in the variant whose range holds the bucket. Two instances, or the same instance next week, work out the same bucket, with nothing stored and nothing looked up. Each variant of the checkout experiment takes {{exp_buckets}}: old has the first thousand and new the next. Users outside both ranges are not in the experiment: they get the old page and send no exposure.</p>
+<figure data-figure="assign"></figure>
+<p>The salt matters. If every experiment hashed the user's id alone, the same users would land in the low buckets of every experiment, and the people trying the new checkout would also be the people trying the new search. A salt per experiment places users independently, so a user is in the new group of one experiment and the old group of another by chance, and each effect is measured against a fair mix. Where two experiments would interfere, such as two changes to the same checkout page, they share a layer: one salt, and ranges that don't overlap, so no user is in both.</p>
+<p>Layers are per surface: checkout, search, the home page. The {{buckets}} of a layer are shared out among its experiments, and the checkout experiment uses two thousand of them, so five experiments of its size fit on checkout at once. A user is in at most one experiment per layer and one in each other layer, which is how a user is in about {{experiments_per_user}} at once without two of them touching the same thing. The price of sharing a layer is traffic: two checkout experiments each get half the users they could, and take twice as long.</p>
+<figure id="assign-options"><table class="compare">
+<thead><tr><th>A random draw on each request</th><th>A table of each user's group</th><th class="picked">A hash of the salt and the user<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Any split, changed any time</li><li>Easy to look up later</li></ul></td><td class="picked"><ul><li>Same answer everywhere, nothing stored</li><li>Widening keeps everyone who was in</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A user flips variant on every page</li><li>No result means anything</li></ul></td><td><ul><li>A lookup inside {{evaluations}}</li><li>A write for every new user</li></ul></td><td class="picked"><ul><li>A split can't move once running</li><li>Every library must hash the same</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose a user's variant</figcaption></figure>
+<p>{{fig:assign-options}} compares the choices. <b>We choose a hash of the salt and the user into fixed ranges.</b> The price is the last row of the figure. A week in, the team wants more users on the new page, so they widen its range downwards. Every user whose bucket is in the added part, like the second user in the figure, moves from old to new after a week of old. Both groups now hold people who saw both pages, and the result means little. So a running experiment's ranges can't change. The API refuses it. To give new more users, the team stops the experiment and starts another with a new salt, which shuffles everyone afresh.</p>
+<p>Growing an experiment is allowed in one way: by adding a fresh block of free buckets to every variant, the same size for each, so the split stays even and nobody already in moves. Users who joined later have had less time to buy, so the analysis compares them by the day they joined. Before the full share, a new experiment runs on a small range for a day, which catches a crash or a missing exposure before a fifth of checkout sees it. Changing the targeting rule that hands users to a running experiment changes who can enter, which is moving the ranges by another route, so it is refused too. And now and then the platform runs a test with two identical variants. It should show a size gap or a "winner" about one time in twenty and no more often; if it does, the counting is broken, not the product.</p>
+<div class="talk"><p><b>Interviewer:</b> A user browses logged out, then signs in halfway through checkout. Which variant do they see?</p><p><b>You:</b> That depends on the experiment's unit. With the user id as the unit, a logged-out visitor has no id, so the library hashes the device id instead and the variant can change at sign-in. For a checkout experiment, where nearly everyone signs in before the page that differs, the user id is right, and the flag is checked only after sign-in. For a logged-out landing page, the unit is the device, and we accept that one person on two devices counts as two. The plan names the unit, and the results say it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Small groups.</b> The split is fair over many users, not over few. A rule for a list of fifty staff, cut in half, can come out uneven, so the platform promises balance only for large groups and the results show the actual counts.</li>
+<li><b>A library that hashes differently.</b> A new language's library with a byte-order mistake would put users in the wrong variant. The shared list of users and buckets in every library's tests catches it before release.</li>
+<li><b>A salt reused.</b> An experiment restarted with its old salt brings back exactly the same users, who remember the old page. A new experiment always gets a new salt.</li>
+</ul>
+
+<h3>Switching a feature off in a second</h3>
+<p>The new checkout starts failing payments at the evening peak. The engineer on call needs it off everywhere now, not after a review and not after the next poll. Three things stand in the way: an approval step, a stream that may be busy or dead, and an edit someone else is halfway through.</p>
+<p>{{fig:kill}} showed the path. A switch-off needs no second approver, because turning a feature off returns users to the behaviour that ran before it. It is saved as a revision on top of whatever is newest, so it is never refused for being stale, and any edit still based on the revision before it is refused instead, so nobody's half-finished edit can quietly turn the feature back on. The stream nodes send it ahead of anything queued, and a live stream has it within {{kill_live_s}}: {{commit_s}} for the store to commit and the nodes to see it, and {{fanout_s}} for a node to send it down all its streams.</p>
+<p>Being sent first creates a puzzle. A library receives revisions in order, each built on the one before. A switch-off that jumps the queue arrives before revisions it doesn't build on. So the library keeps switch-offs apart from the rules: a small set of flags that are off, each with the revision that switched it off. It wins over every rule, whatever revision of the rules the library holds. When the ordinary revisions catch up, they say the same thing, and turning the flag back on is a later revision that removes it from the set.</p>
+<p>The harder case is a stream that has died without saying so, a connection the network dropped silently. The heartbeat is the answer. A library that hears nothing for {{stale_after_s}} treats its stream as dead, reconnects, and meanwhile reads the switch-off list every {{heartbeat_s}}. The list lives in object storage, apart from the stream service, so whatever took the stream down probably didn't take it too, and it is signed, so a tampered file is ignored. Such a library hears of the switch-off within {{kill_dead_s}}. Normally only a few libraries read the list. If every stream died at once, all {{instances}} would read it once a second, more than one object in object storage should take, so it is served through a content delivery cache that keeps it for {{heartbeat_s}}, and the store behind sees a few reads a second. That cache is part of the wait: a silent library hears within {{kill_dead_s}}, which is {{stale_after_s}} to notice the silence, up to {{heartbeat_s}} of cache and one read.</p>
+<figure data-figure="stale"></figure>
+<p>{{fig:stale}} also shows what a library does if it can reach neither. For nearly every flag it keeps its last good rules and reports their age: a platform outage must not change what users see. A few flags guard something dangerous, such as a new payment provider, and their owners mark them off when stale. If such a library has heard nothing for a minute, it serves the safe value, because it can no longer know whether someone switched the feature off.</p>
+<figure id="kill-options"><table class="compare">
+<thead><tr><th></th><th>An ordinary edit</th><th>Every app polls each second</th><th class="picked">A stream first, the switch-off list when silent<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Time to a live instance</b></td><td>After review, then {{kill_live_s}}</td><td>Up to {{heartbeat_s}}</td><td class="picked good">{{kill_live_s}}</td></tr>
+<tr><td><b>Time to an instance whose stream died</b></td><td class="bad">Until it reconnects</td><td>Up to {{heartbeat_s}}</td><td class="picked">{{kill_dead_s}}</td></tr>
+<tr><td><b>Load when nothing happens</b></td><td class="good">None</td><td class="bad">A read from each of {{instances}} every second, for ever</td><td class="picked good">{{heartbeats}} of tiny heartbeats on open streams</td></tr>
+<tr><td><b>Can a stale edit undo it</b></td><td class="bad">If saved without a base check</td><td>Depends on the store</td><td class="picked good">No, the edit is refused</td></tr>
+</tbody></table><figcaption>Three ways to switch a feature off</figcaption></figure>
+<p>{{fig:kill-options}} compares them. <b>We choose the stream first and the switch-off list when silent.</b> Polling every second gives a firm bound but costs a read per instance per second for ever and still depends on what it polls. The heartbeat costs almost nothing, tells each library it is behind, and wakes the second path only when it is needed. The price is the dead-stream case: {{kill_dead_s}}, where polling would give about {{heartbeat_s}}. We accept that for the few libraries whose stream dies, rather than pay a read per instance per second for every library, every second.</p>
+<div class="talk"><p><b>Interviewer:</b> The minute job sees the new checkout's errors double and switches it off. A minute later the team switches it back on to look. Is that safe?</p><p><b>You:</b> Switching on is an ordinary edit, so it goes through review and a second person, and it starts from a small share, not from where it was. The minute job also won't switch the same flag off twice an hour without paging someone: if it flaps, a person decides. The audit log shows who did what.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An instance cut off from everything.</b> No message reaches it. Ordinary flags stay as they were; flags marked off when stale go off after a minute. For the most dangerous features, the service behind them also checks the switch-off on its side, so a stale app can't use it anyway.</li>
+<li><b>Switching off that isn't safe.</b> A feature that wrote data in a new format can be turned off, but the data stays. Such flags are marked one-way, and their owners plan the way back before they launch.</li>
+<li><b>The API dies between the two writes.</b> A switch-off is answered only once both the store and the switch-off list hold it. If the API dies after the store and before the list, the stream service, which writes every switched-off flag of each new revision to the list, adds it within {{commit_s}}. A flag leaves the list only when a revision that turns it back on is saved, so no rewrite can drop a switch-off the store has not taken yet.</li>
+<li><b>The flag store is down.</b> The API writes the switch-off list directly and keeps the switch-off in a durable queue of its own until the store takes it. The stream nodes read the list as well as the store, so live streams get it too.</li>
+</ul>
+
+<h3>Counting exposures without slowing the product</h3>
+<p>An exposure is the record that one user was shown one variant. Every result is built on them, and they come from inside the request path: logged naively, {{raw_exposures}} at peak. A design that writes an event before answering the request has made the product as slow as the analytics pipeline, and as available.</p>
+<p>{{fig:measure}} shows the path we choose, from the library to a result. The library notes an exposure in a bounded buffer in memory and returns at once. It drops a repeat of the same user and experiment within the hour, which is what brings {{raw_exposures}} down to {{exposure_rate}} on average. If an exposure is later dropped from the buffer unsent, its user and experiment are taken out of that hour's memory too, so the user's next check notes it again; otherwise the user's purchases would arrive with no exposure to join to. Every few seconds it sends a batch to the collector. Each event has an id the library made, so a batch sent twice after a timeout is dropped the second time. Outcomes come from the app the same way. The collector appends both to the log, keyed by user, so one user's events stay together.</p>
+<p>A rollout needs counting too, and it sends no exposures, so the minute job could not tell who is on it. So the library also keeps health counts. For each flag that has guardrails, and each value it served, it counts requests, errors and a histogram of latency: the app's request wrapper tells the library how each request ended, and the library adds that to the counts of every guarded flag the request checked. Every ten seconds it sends the counts to the collector as one small event. That is a few numbers per guarded flag and value, whatever the traffic, and it is where the minute job's error and latency figures for fast-search on and fast-search off come from.</p>
+<figure data-figure="measure"></figure>
+<p>When the collector is slow or down, the buffer fills. The library then drops the oldest events and counts what it dropped. It never retries inside a request and never blocks. Dropping loses data, but evenly across variants, and the count lets the result say how much is missing. A result missing more than a small share of its exposures is marked incomplete rather than shown as if whole.</p>
+<p>When the collector comes back, the libraries don't all send at once. Each waits a random moment and sends its buffer at a capped rate, so the collector sees a ramp up to its peak, not every library in the same second. The next day's result names the window when events were dropped, and if the loss in that window is large, the window is left out of both variants alike rather than counted where data happened to survive.</p>
+<p>{{fig:collector-down}} draws that outage: the buffer drops and counts while the collector is away, then sends the rest after a random wait, and the result names the missing window.</p>
+<figure data-figure="collector-down"></figure>
+<figure id="log-options"><table class="compare">
+<thead><tr><th>Write each exposure before answering</th><th>Send every check, later</th><th class="picked">Buffer, drop repeats, send in batches<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing is ever lost</li></ul></td><td><ul><li>Off the request path</li><li>Every check on record</li></ul></td><td class="picked"><ul><li>Off the request path</li><li>{{event_rate}} to take, not {{raw_exposures}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Every request waits on the pipeline</li><li>Its outage is the product's</li></ul></td><td><ul><li>{{raw_exposure_day}} a day at peak</li><li>Nearly all repeats</li></ul></td><td class="picked"><ul><li>Some loss in an outage, counted</li><li>A buffer to bound in each app</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to record exposures</figcaption></figure>
+<p>{{fig:log-options}} compares them. <b>We choose buffering, dropping repeats and sending in batches.</b> The product never waits, the pipeline takes {{event_rate}}, and loss is visible instead of silent. A year of raw events would be {{events_year}}, so raw events are kept for the analysis period and a quarter beyond, and results keep only the daily counts per experiment and variant.</p>
+<div class="talk"><p><b>Interviewer:</b> A purchase reaches the log before the exposure of the same user, because the two came from different machines. Is it lost?</p><p><b>You:</b> No. The daily job joins by user, not by arrival. An outcome counts for an experiment only if its time is after the user's first exposure, and outcomes wait up to a day for an exposure to arrive. The job reports what share of outcomes it couldn't place, and a jump in that share means a library stopped sending.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Clocks that disagree.</b> The join compares times from different machines. A few seconds of skew is harmless next to minutes between seeing a page and buying; a machine whose clock is far off shows up as outcomes that come before every exposure.</li>
+<li><b>Bots.</b> A crawler that sees checkout a thousand times is one bucket's worth of noise, but a crawler in one variant only would bias it. Known bots are filtered before counting, in every variant alike.</li>
+<li><b>One instance's buffer lost in a crash.</b> A few seconds of its events go. It is spread across variants, so it lowers the counts without biasing them.</li>
+</ul>
+
+<h3>Knowing whether a result can be believed</h3>
+<p>The team opens the results page on day two. New shows more purchases than old. Should they ship it? Three things can make that number wrong, and none of them is the arithmetic: the groups may not be what the plan says, the team may be looking too early, and a gain in purchases may hide a loss somewhere else.</p>
+<p>The first check is the size of the groups. The plan said half and half, and the hash makes that true over many users. {{fig:srm}} shows a day where it isn't. A chi-square test, which asks whether counts fit the split the plan expected, gives thirty-six here: a gap that size happens by chance less than once in a million days, so something is wrong in how users are counted, and every number on the page is suspect. Here the new page asked for the flag late, after a slow step, so users who gave up while it loaded were never counted on new, and new's buyers looked like a larger share than they were. The results page holds every result while the sizes disagree with the plan, and says why.</p>
+<figure data-figure="srm"></figure>
+<p>The second is looking too early. A test that allows one false alarm in twenty is only that when it is read once, at the end. Read every morning and stopped on the first good day, it calls a winner in {{peek_false}} of experiments where the change does nothing, measured by simulating forty thousand experiments with no real change, each read with the usual test at each of seven daily looks. The team planned a full week for a reason.</p>
+<figure id="stop-options"><table class="compare">
+<thead><tr><th></th><th>Look daily, stop at the first win</th><th>One look at the planned end</th><th class="picked">Fixed end for a win, early stop for harm<span>chosen</span></th></tr></thead>
+<tbody>
+<tr><td><b>Winners called when nothing changed</b></td><td class="bad">{{peek_false}}</td><td class="good">One in twenty</td><td class="picked good">One in twenty</td></tr>
+<tr><td><b>Time to a decision</b></td><td class="good">As soon as it looks good</td><td>The planned week</td><td class="picked">The planned week</td></tr>
+<tr><td><b>A change that hurts</b></td><td>Seen when someone looks</td><td class="bad">Runs the whole week</td><td class="picked good">Stopped as soon as it is clear</td></tr>
+</tbody></table><figcaption>Three ways to decide when an experiment ends</figcaption></figure>
+<p>{{fig:stop-options}} compares them. <b>We choose a fixed end for calling a win and an early stop for harm.</b> The results page shows the numbers every day but no verdict on the main metric until the planned users are in. Guardrails, such as checkout errors and page latency, are checked every minute with a test built to be checked often, which keeps its false alarm rate however many times it looks, and a clear harm stops the experiment early. Waiting is cheap for a win and expensive for a harm, so the rules differ.</p>
+<p>Watching guardrails every minute has its own trap. Across a few guardrails, every minute, in dozens of experiments and rollouts, some guardrail somewhere will look bad by chance. So each experiment's false alarm budget is split across its guardrails, and a harm must hold for several minutes and over a minimum number of users before anything acts. Only a severe guardrail, such as errors on a rollout, switches anything off by itself; the rest page the owner. A noisy switch-off costs a launch day and, worse, the team's trust in the alarm.</p>
+<p>{{fig:harm-stop}} follows one such stop: the library's health counts for fast-search on and off reach the minute job, and when errors on stay worse for several minutes, it switches the flag off through the API, saved on top of the newest revision like any other switch-off.</p>
+<figure data-figure="harm-stop"></figure>
+<p>The third is the hidden loss. The team names one metric in advance, purchases, and guardrails that must not get worse. New may win on purchases while page latency rises or refunds climb; any guardrail clearly worse blocks a ship verdict, whatever the main metric says. Some guardrails arrive late. A refund comes days after the purchase, so the plan names how long after a purchase a refund counts, and the verdict on refunds waits until that window has closed for the last users who joined. And the page shows the interval for the difference, not a bare winner: a range wholly above zero can be acted on, and one that straddles zero says the test can't tell.</p>
+<div class="talk"><p><b>Interviewer:</b> The week is up and the result is a small gain whose interval includes zero. The team wants to run it one more week. Fine?</p><p><b>You:</b> Only as a new decision with its own plan. Adding a week because the first week nearly won is looking until it wins, by another name. If the change worth finding was really smaller, they work out the users that needs and decide whether it is worth that much traffic. Otherwise the honest answer is that the change makes no difference large enough to matter, which is a result too.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Novelty.</b> Users click on anything new for the first days. A week holds some of that; comparing the first days with the last shows whether the effect is fading.</li>
+<li><b>Many metrics.</b> Twenty metrics on a page will show one "significant" by chance. Only the named metric decides; the rest are for learning, and are marked as such.</li>
+<li><b>Too few users.</b> An experiment that can't reach its planned users in a reasonable time is refused at the start, with the number it would need.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing where this design gives way first. {{fig:breaks}} lists what fails as it grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Stream nodes, as instances grow past {{instances}}</td><td>Streams per node near {{streams_per_node}}, switch-off times creeping up</td><td>Add nodes and keep one spare. Reconnecting libraries say what revision they hold and wait a random moment, so a dead node's streams never reload {{reconnect_burst}} at once</td></tr>
+<tr><td>Rules too big for memory, as user lists grow</td><td>Instance sets far above {{instance_bytes}}, slow swaps</td><td>Move big lists into separate segments, sent only to the services that use them</td></tr>
+<tr><td>The event pipeline, as experiments multiply</td><td>The collector's rate above {{event_peak}} at peak, libraries dropping events</td><td>Longer repeat windows, sampling for flags no experiment reads, more log partitions</td></tr>
+<tr><td>Traffic for experiments</td><td>Experiments waiting for buckets in a busy layer, or refused for too few users</td><td>Smaller changes to look for, fewer at a time on one page, or tests that need fewer users</td></tr>
+<tr><td>Old flags, as rollouts finish</td><td>Flags at a full share for months, code full of dead branches</td><td>An owner and an end date on every flag, and a weekly list of flags to remove</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Rules in every app, not a flag service.</b> A check can't fail or wait, at the cost of a library in every language that must hash exactly alike, and rules that live on every machine.</li>
+<li><b>Fixed buckets for a running experiment.</b> Every user stays in one variant with nothing stored, at the cost of never changing a split once it runs.</li>
+<li><b>A switch-off with its own path.</b> Under {{kill_live_s}} for a live stream and {{kill_dead_s}} for a dead one, where polling would give about {{heartbeat_s}} everywhere, at the cost of a second source to keep, a cache in front of it and a set that overrides the rules.</li>
+<li><b>Events buffered and allowed to drop.</b> The product never waits on counting, at the cost of some loss in an outage, which the results report.</li>
+<li><b>No verdict before the planned end.</b> Wins are believable, at the cost of teams waiting the full planned week even when day two looks good.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>For each environment, how many instances run each revision, and how long a switch-off took to reach the last one.</li>
+<li>Libraries on old rules, and the age of what each runs.</li>
+<li>How often each flag serves its safe value because it is unknown, and rules whose attributes go missing.</li>
+<li>Events dropped by libraries, outcomes that never found an exposure, and the size check of every running experiment.</li>
+<li>Every guardrail of every running experiment and rollout, each minute.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Phones and browsers. They can't hold every rule and list, which would leak targeting, so an edge service evaluates for one user and sends only that user's values, refreshed over a stream per session.</li>
+<li>Rollouts that widen by themselves on a schedule while guardrails hold.</li>
+<li>Tests that need fewer users, by adjusting each user's result for how they behaved before the experiment.</li>
+<li>A dry run that replays yesterday's requests against a draft rule and shows who it would move.</li>
+</ul>
+</section>

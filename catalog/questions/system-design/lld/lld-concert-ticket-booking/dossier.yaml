@@ -1,0 +1,307 @@
+schema: 1
+
+# What the requirements do not answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: 'Do we take payment, or print and send tickets?'
+    answer: 'No. Buying only marks the seats as sold and adds to the cents the show has taken. Payment and ticket delivery are out of scope.'
+  - question: 'Do venues need to be records, with an address or a map?'
+    answer: 'No. A venue is only a name, and a show is its name and its sections.'
+  - question: 'Are fans accounts with logins?'
+    answer: 'No. A fan is only a name that comes in with each call.'
+  - question: 'Can a show or a section be removed once it is added?'
+    answer: 'No. Nothing is ever removed.'
+  - question: 'How many shows, sections and seats can there be?'
+    answer: 'A few dozen shows and a few thousand seats at most. A scan over one section is fine.'
+  - question: 'Will calls come from several threads at once?'
+    answer: 'The tests call one method at a time. Be ready to say what would break with two fans at the last seats, but do not build for it.'
+  - question: 'Should I write a main program or a demo?'
+    answer: 'Not for the tests. They call the ConcertBooking class directly.'
+
+entities:
+  - class: ConcertBooking
+    responsibility: 'The front door the tests call. It passes each call along and holds no rule of its own.'
+  - class: BoxOffice
+    responsibility: 'The one place where seats change state. It owns the shows and the holds by fan, gives back holds that are over at the start of each call, and runs every check before any change.'
+  - class: Show
+    responsibility: 'One show with its sections by name and its sale rule. It adds up the cents its sold seats took.'
+  - class: Section
+    responsibility: 'A block of numbered seats with one price. It counts free and sold seats and marks the lowest free seats, and knows nothing about fans or time.'
+  - class: Seat
+    responsibility: 'One seat with its name and a single state: free, held or sold. That state is the only fact about whether it can be taken.'
+  - class: Hold
+    responsibility: 'The seats kept for one fan until a time. It remembers the section and the seats, so giving them back needs no search.'
+  - class: SaleRule
+    responsibility: 'The rule for whether a fan may hold at a time, as one replaceable part. In Python it can be duck typing rather than a class.'
+    optional: true
+  - class: OpenToAll
+    responsibility: 'The rule of a show with no sale set: anyone, any time. It saves every caller from checking for nothing.'
+    optional: true
+  - class: GeneralSale
+    responsibility: 'Lets anyone hold from its opening minute up to but not including its closing minute.'
+  - class: PresaleSale
+    responsibility: 'Lets only listed fans hold inside its window, and keeps the set of listed fans.'
+  - class: Waiter
+    responsibility: 'One place in a section line: a fan name and the number of seats wanted.'
+    optional: true
+
+approaches:
+  - id: one-class
+    name: 'Everything in the class the tests call'
+    idea: 'ConcertBooking keeps maps of seats and holds and does every check inline in each method.'
+    keyInsight: 'It passes the first stage, which is why people stop here. Every later rule is another branch in hold, and expiry is forgotten in some methods.'
+    commonMistakes:
+      - 'Expiry checked in buy but not in free_seats.'
+      - 'The fit check copied into each method that needs it.'
+  - id: textbook-nouns
+    name: 'A class for every noun'
+    idea: 'Venue, Show, Section, Seat, Fan, Ticket and Payment, drawn before any rule is known.'
+    keyInsight: 'Many boxes, but the decisions that keep changing, who may hold and when seats come back, have no home.'
+    commonMistakes:
+      - 'Venue, Fan and Ticket classes that hold a name and nothing else.'
+      - 'A separate list of held seats that can disagree with the seats themselves.'
+  - id: one-place-for-seats
+    name: 'One class changes seats, with holds as objects and the sale as a rule'
+    strong: true
+    idea: 'A box office owns the shows and the holds by fan. Each seat has one state, a hold remembers its seats and end time, and every call with a time first gives back the holds that are over. The sale is a small rule object on the show.'
+    keyInsight: 'Seats change in one class, after every check and never before, so a refused request touches nothing. Expiry is a check at the start of each call rather than a timer. A new kind of sale is a new class and changes nothing else.'
+    commonMistakes:
+      - 'Taking seats one at a time and keeping them when the section runs short.'
+      - 'Counting a hold as live at the minute it ends.'
+
+wrongApproaches:
+  - id: timer-expiry
+    idea: 'Free abandoned seats with a background timer.'
+    whyWrong: 'Every call carries its own time, and a timer fires at some real moment. A call at the minute a hold ends may read the seat before the timer ran.'
+    counterexample: 'A hold made at minute 0 lasts 10 minutes. Another fan asks for the seat at minute 10. What must they get, and what ran in between?'
+    probe: 'Which call notices that a hold is over, and what time does it use?'
+    figures: [minutes]
+  - id: take-one-by-one
+    idea: 'Take the seats one at a time and stop when the section runs out.'
+    whyWrong: 'A fan who asked for more seats than are free keeps the ones already taken, so a request that should change nothing has used seats up.'
+    counterexample: 'A section has three free seats and a fan asks for four. After the call returns an empty list, how many seats are free?'
+    probe: 'After a hold that is refused, what has changed in your seats?'
+    figures: [hold]
+  - id: kind-switch
+    idea: 'Keep a kind name on the show and switch on it inside hold.'
+    whyWrong: 'Every new kind of sale edits the way in, and the checks are copied into each branch.'
+    counterexample: 'A new kind of sale arrives with a rule of its own about who may hold. How many methods do you open to add it?'
+    probe: 'If the rule for who may hold changed tomorrow, which methods would you edit?'
+    figures: [classes:sale-windows]
+  - id: owner-on-seat
+    idea: 'Write the fan and the end time on every seat instead of keeping a hold.'
+    whyWrong: 'Finding a fan seats means scanning every section, one hold per fan is a search, and giving back needs a second pass.'
+    counterexample: 'A fan releases a hold on a section with a thousand seats. What do you read to find the seats to give back?'
+    probe: 'How does your code find what a fan holds without scanning?'
+    figures: [classes:base]
+  - id: revenue-counter
+    idea: 'Keep a running total of cents and add to it on each buy.'
+    whyWrong: 'A second fact must be kept in step with the seat states, and it drifts as soon as seats can change state in another way.'
+    counterexample: 'Seats of two sections with different prices are sold. What do you add up, and from where?'
+    probe: 'Where does revenue come from, and what else must change when a seat is sold?'
+    figures: [seat]
+
+hints:
+  - level: 1
+    text: 'Which single place in your code is allowed to change a seat state?'
+    when: 'Their classes are drawn but several of them change seats.'
+  - level: 2
+    text: 'A hold is more than a list of seats. What else must it remember so the seats can be given back later?'
+    when: 'They have no way to give seats back, or give them back by scanning everything.'
+  - level: 3
+    text: 'Before each call that carries a time, give back the holds that are over. Then every method can trust what it reads.'
+    when: 'Expiry is checked in some methods and forgotten in others.'
+  - level: 4
+    text: 'Count the free seats before you take any, so a request that cannot be met has changed nothing.'
+    when: 'A refused hold leaves some seats held.'
+  - level: 5
+    text: 'Keep the seats of a section in number order in one list, and keep the holds in a map by fan.'
+    when: 'Choosing the lowest seats or finding a fan hold is a tangle of loops.'
+
+deepDives:
+  - question: 'Walk me through a hold that asks for more seats than are free. What has changed when it returns?'
+    goodAnswer: 'Nothing. The request is checked and the free seats are counted before any seat is marked, so a refused hold touches no seat and writes no hold.'
+    stage: hold-and-buy
+    push: >-
+      The same fan asks again while their first hold is still live. Where is that refused, and what has been counted by then?
+    figures: [hold]
+  - question: 'A hold begins at minute 0 and lasts 10. What does a call at minute 9 see, and at minute 10?'
+    goodAnswer: 'At 9 the seats are still held. At 10 the hold is over, because it ends when its end time is at or below the time of the call, so the seats are free for that very call. Every call with a time gives them back first.'
+    stage: hold-and-buy
+    push: >-
+      No call at all arrives between minute 9 and minute 500. When are ann's seats given back, and what does a count of free seats say at minute 500?
+    figures: [minutes]
+  - question: 'Two fans reach the last seat at the same moment from two threads. What goes wrong and how do you protect it?'
+    goodAnswer: 'Both count one free seat and both go on to take it. Checking and taking must be one step. Each is already one method of the class that changes seats, so one lock around every method, readers included because they give back expired holds first, is enough.'
+    stage: hold-and-buy
+    push: >-
+      Calls that only read take the lock too. Why does a call that only reads seats need it here?
+    figures: [hold, minutes]
+  - question: 'Why does the revenue come from sold seats and not from a running total?'
+    goodAnswer: 'A seat state is the one fact, so the total cannot disagree with it. A counter is a second fact to keep in step.'
+    stage: hold-and-buy
+    push: >-
+      Later, fans may hand back seats they bought. What would a running total need that the seat states already give you?
+    figures: [seat]
+  - question: 'When is the sale checked, and what does a fan who holds before it closes do afterwards?'
+    goodAnswer: 'The rule is asked when a hold is made, in one place every hold passes through. A hold already made can still be bought after the sale closes, because buying does not ask the rule.'
+    stage: sale-windows
+    push: >-
+      The sale rule is replaced while some fans hold seats. What happens to their holds, and to a fan who asks after the change?
+    figures: [window, classes:sale-windows]
+  - question: 'How does the box office know whether a show has a list of fans, without asking which kind of sale it is?'
+    goodAnswer: 'It asks the rule to add the fan. The rules without a list answer false, so the box office never branches on the kind.'
+    stage: sale-windows
+    push: >-
+      A list-only sale is set again on the same show. What happens to the fans already on its list, and why is that the safe answer?
+    figures: [classes:sale-windows]
+  - question: 'Seats are given back in three ways. How do you make sure the waiting fans are served in all three?'
+    goodAnswer: 'Every path that frees seats ends by serving the line from the front: a release, a hold that ran out, and a waiter who leaves. It stops at the first waiter who does not fit, so nobody skips ahead.'
+    stage: waitlist
+    push: >-
+      The fan at the front of the line leaves. Why must leaving also serve the line, when it frees no seat?
+    figures: [expiry, fan:line]
+  - question: 'A section has one free seat and the fan at the front wants two. Can the next fan in line, who wants one, take it?'
+    goodAnswer: 'No. The front blocks everyone behind, and a new hold on that section is refused while a line exists, even though a seat is free.'
+    stage: waitlist
+    push: >-
+      Cy has waited behind bo for an hour. What would letting cy skip ahead cost, and who would complain?
+    figures: [line]
+
+followUps:
+  - question: 'A section sells out and fans want to queue for returned seats, in the order they asked. What changes?'
+    goodAnswer: 'A section keeps a line of waiters, a new hold respects it, and giving seats back always ends by serving it from the front. Nothing else in seats, holds or sale rules changes.'
+    twist: waitlist
+    figures: [line, classes:waitlist]
+  - question: 'Two fans reach the last seats at exactly the same moment, from two threads. How do you make sure only one gets them?'
+    goodAnswer: 'Make the count and the change one step with one lock on the class that changes seats, held around every method. A compare and set on each seat needs an undo when a hold takes several, so a lock per section is the next step if one lock is too slow.'
+    twist: rush
+    figures: [hold]
+  - question: 'Fans want their seats next to each other. What changes?'
+    goodAnswer: 'How seats are chosen becomes its own replaceable rule and the hold does not change. The new case is enough free seats that are scattered, which must be refused, and then someone must decide what the front of a line does.'
+    twist: seats-together
+    figures: [hold]
+  - question: 'A fan-club sale lets each fan hold at most four seats. How would you add that?'
+    goodAnswer: 'A new kind of sale is a new class beside the others. The limit needs the count, which the rule is not given, so the question the rule answers gains a parameter and the existing rules ignore it. Ask whether four is per hold or in all.'
+    twist: fan-club
+    figures: [window]
+  - question: 'Fans may return seats they already bought, for a refund. What changes?'
+    goodAnswer: 'Sold becomes a state that can go back to free, and something must remember which seats a fan bought. Revenue counts sold seats, so it falls by itself, and the returned seats go through the same serving step as an abandoned hold.'
+    twist: refunds
+    figures: [seat]
+  - question: 'Which three tests would you write first, and why those?'
+    goodAnswer: 'A refused hold changes nothing, a hold is over at the exact minute it ends and not before, and one seat can never be held by two fans. Each guards a rule that is easy to break silently.'
+    figures: [minutes, line, hold]
+
+rubric:
+  - dimension: modelling
+    strong: 'Finds one class that changes seats, a seat with one state, and a hold that remembers its seats and end time. Keeps venue, fan and ticket as names.'
+    weak: 'A class for every noun with no behaviour, a second list of held seats, or one class that does everything.'
+  - dimension: extensibility
+    strong: 'The sale is a replaceable rule on the show, so a new kind is a new class. They can say which classes stay untouched when a rule or the line arrives.'
+    weak: 'Each new rule is another branch in hold, and a twist means editing holding, buying and expiry together.'
+  - dimension: correctness
+    strong: 'Refused requests change nothing, a hold counts before it takes, expiry is at the exact minute and happens in every call with a time, and seats are never in two places.'
+    weak: 'A partial hold kept after a shortfall, a hold live one minute too long, expiry missing from some methods, or a revenue counter that drifts.'
+  - dimension: codeQuality
+    strong: 'Small classes named for their jobs, one place that changes seats, each rule written once, and the same order of holds in both languages.'
+    weak: 'Long methods with copied checks, a switch on the kind of sale, and empty results passed between inner classes.'
+  - dimension: testing
+    strong: 'Runs early and often, reads a failure to its cause, and names the edge minutes and the all-or-nothing cases before the interviewer does.'
+    weak: 'Writes everything before the first run, or changes code until a test passes without saying why it failed.'
+  - dimension: communication
+    strong: 'Asks what decides who gets a seat and when it comes back first, says what each class will not do, and names what is left out.'
+    weak: 'Codes in silence, or draws payment and accounts nobody asked for while holding and expiry are unbuilt.'
+
+# The pattern name, the reference classes, and the words of later stages and twists: those unlock when the room shows them.
+neverReveal:
+  - strategy
+  - waitlist
+  - refund
+  - compare and set
+  - BoxOffice
+  - SaleRule
+  - GeneralSale
+  - PresaleSale
+  - OpenToAll
+  - Waiter
+safeWords:
+  - for: "strategy"
+    say: "a part that can be swapped for another"
+  - for: "waitlist"
+    say: "a line of fans waiting for seats"
+  - for: "refund"
+    say: "money back for a bought seat"
+  - for: "compare and set"
+    say: "checking and changing in one step"
+  - for: "BoxOffice"
+    say: "the part that runs holds and sales"
+  - for: "SaleRule"
+    say: "the rule for who may hold"
+  - for: "GeneralSale"
+    say: "a sale open to everyone for a time"
+  - for: "PresaleSale"
+    say: "a sale for listed fans only"
+  - for: "OpenToAll"
+    say: "no limit on who may hold"
+  - for: "Waiter"
+    say: "one fan in the line"
+
+interviewerNotes: 'The marks are in three places: whether one class changes seats after every check and never before, whether expiry is a check at the start of each call with a time and not a timer, and whether the end minute counts as over. Most candidates start with Venue, Fan and Ticket classes; let them say it, then ask what a venue does and move on. Save time for the twists: the line shows whether giving seats back is one step, and the new kind of sale shows whether the rule is its own part. In an implementation round keep to the stage that is open: do not hint at sales or lines early, and when a stage tests pass, give the next stage in a sentence or two. If their code passes but expiry is only checked in some methods, the later stages are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+
+teaching:
+  intuition: 'Start from the one fact: a seat is free, held or sold, and only one place may change that. A hold is the promise to give seats back, so it must remember which seats and until when. Time comes in with each call, so the first thing every call does is give back the holds that are over, and then every method reads seats that are correct for its minute. A hold counts first and takes after, so it is never half done. The last idea is that the rules about who may hold are a small part the show asks, so a new kind of sale never touches seats.'
+  prerequisites:
+    - 'What an interface or a duck typed method lets a caller ignore'
+    - 'Composition, one object holding another and asking it a question'
+    - 'Keeping a list in a fixed order so that the first match is the answer'
+  analogies:
+    - 'A box office window is the only way to touch the seats, so every rule is checked at one window.'
+    - 'A coat check ticket records what to give back and by when. The attendant checks the clock at the start of each customer and returns anything overdue.'
+  practiceVariants:
+    - change: 'A fan-club sale where each fan may hold at most four seats.'
+      teaches: 'A new rule is a new class, and a limit needs the count passed to the rule.'
+    - change: 'Seats should be next to each other.'
+      teaches: 'Choosing seats as its own replaceable rule, and what to do when enough seats are free but scattered.'
+    - change: 'Fans return seats they bought.'
+      teaches: 'A state that can go back, remembering what was bought, and sharing one step with abandoned holds.'
+  lesson:
+    - ask: >-
+        Ann asks for two seats of a section. Follow that one call through the classes.
+      goal: >-
+        Says the box office first gives back any holds that are over, checks the request and that the sale lets ann in, asks the section whether two seats are free, takes the lowest two, makes the hold and keeps it for ann.
+      figures: [hold]
+    - ask: >-
+        A show has sections, and each section has seats. What do you keep for each seat, and what does a fan's hold point at?
+      goal: >-
+        Keeps a name and a state on each seat, lets a section own its seats, and has a hold point at the seats it keeps, the fan and the time it ends.
+      figures: [classes:base]
+    - ask: >-
+        Open the seat. What can happen to one seat?
+      goal: >-
+        Names free, held and sold, says a hold or a turn in the line makes a free seat held, a release or the end of a hold frees it, a buy sells it, and a sold seat never comes back.
+      figures: [seat]
+    - ask: >-
+        Open the hold. A hold lasts ten minutes and nobody lets it go. When are its seats free again, and what makes that happen without a timer?
+      goal: >-
+        Gives back every hold that is over at the start of each call that carries a time, and says a hold is over when its end is at or before that time.
+      figures: [minutes]
+    - ask: >-
+        Open the show. Where does the revenue come from, so that it can never disagree with the seats?
+      goal: >-
+        Works the revenue out from the sold seats of each section and their price, and keeps no second total.
+      figures: [classes:base]
+    - ask: >-
+        A show's sale now opens and closes, and some sales let only listed fans in. What did that change touch, where is that asked, and does buying ask it?
+      goal: >-
+        Gives a show one sale rule that answers whether a fan may hold at a time, open from the start up to but not including the end, asked when a hold is made and never when buying.
+      figures: [classes:sale-windows, window]
+    - ask: >-
+        A section is sold out and fans want to queue for seats that come back. What did that change touch, and who gets a seat when one comes free?
+      goal: >-
+        Keeps a line on each section, front first, and serves from the front, stopping at the first fan whose count does not fit, so nobody skips ahead.
+      figures: [classes:waitlist, line, expiry]
+    - ask: >-
+        Once there is a line, what can happen to one fan name?
+      goal: >-
+        Names holding nothing, holding seats and waiting in a line, never two at once, and says a refused call changes nothing.
+      figures: [fan]

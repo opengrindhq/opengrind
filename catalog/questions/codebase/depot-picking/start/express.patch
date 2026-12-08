@@ -1,0 +1,153 @@
+--- a/README.md
++++ b/README.md
+@@ -102,9 +102,8 @@
+ 
+ ## Fulfilment
+ 
+-Paid orders wait in the picking queue, longest-paid first, each with the shelves its stock is held on. Picking an
+-order takes the held units off those shelves (`onHand` and `reserved` both go down). A picked order is shipped with
+-a carrier and a tracking code.
++Picking a paid order takes its held units off the shelves they are held on (`onHand` and `reserved` both go down).
++A picked order is shipped with a carrier and a tracking code.
+ 
+ ## Returns and refunds
+ 
+@@ -256,16 +255,6 @@
+ or `PAID`.
+ 
+ ### Fulfilment
+-
+-#### `GET /api/picking/queue` (staff)
+-
+-`200` the paid orders, longest-paid first:
+-
+-```json
+-[{"orderId": 8, "number": "D-1008", "customerName": "Tom Weber", "paidAt": "2027-03-12T14:05:00Z",
+-  "picks": [{"lineId": 12, "sku": "KIT-KTL-02", "name": "Kettle, 1.5 litres", "locationCode": "A-01",
+-             "quantity": 1}]}]
+-```
+ 
+ #### `POST /api/orders/{id}/pick` (staff)
+ 
+--- a/src/forms/orders.js
++++ b/src/forms/orders.js
+@@ -25,7 +25,7 @@
+ 
+ const shipForm = form({
+   carrier: text({ notBlank: true, max: 40 }),
+-  trackingCode: text({ notBlank: true, max: 64 }),
++  trackingCode: text({ max: 64 }),
+ });
+ 
+ module.exports = { checkoutForm, payForm, shipForm };
+--- a/src/models/stock.js
++++ b/src/models/stock.js
+@@ -28,10 +28,9 @@
+     this.reserved = Math.max(0, this.reserved - quantity);
+   }
+ 
+-  /** The goods leave the shelf: they were reserved, and now they are gone. */
++  /** A picker takes units of an order off this shelf. */
+   pick(quantity) {
+     this.onHand -= quantity;
+-    this.reserved -= quantity;
+   }
+ 
+   adjust(delta) {
+--- a/src/repositories/orders.js
++++ b/src/repositories/orders.js
+@@ -4,7 +4,6 @@
+ const JOINED = ['customer', 'lines'];
+ 
+ const newestFirst = (a, b) => b.placedAt - a.placedAt || b.id - a.id;
+-const longestPaidFirst = (a, b) => a.paidAt - b.paidAt || a.id - b.id;
+ 
+ /** Orders. Saving an order saves its own row; its lines are written once, when it is placed. */
+ class OrderRepository {
+@@ -37,11 +36,6 @@
+       .where((o) => (status === null || o.status === status) && (customerId === null || o.customerId === customerId))
+       .sort(newestFirst);
+     return { items: this.withCustomers(found.slice(offset, offset + limit)), total: found.length };
+-  }
+-
+-  /** Paid orders waiting to be picked, the longest-waiting first, with their customers. */
+-  async paidQueue() {
+-    return this.withCustomers(this.table.where((o) => o.status === OrderStatus.PAID).sort(longestPaidFirst));
+   }
+ 
+   /** Every order with this status, without customers or lines. */
+--- a/src/routes/fulfilment.js
++++ b/src/routes/fulfilment.js
+@@ -5,12 +5,6 @@
+ /** The warehouse floor. Every path here is for pickers, managers and admins (see security/access.js). */
+ function fulfilmentRoutes({ fulfilmentService }) {
+   const router = newRouter();
+-
+-  router.route('/picking/queue')
+-    .get(async (req, res) => {
+-      res.json(await fulfilmentService.queue());
+-    })
+-    .all(methodNotAllowed('GET'));
+ 
+   router.route('/orders/:id/pick')
+     .post(async (req, res) => {
+@@ -22,7 +16,7 @@
+     .post(jsonBody, async (req, res) => {
+       const id = pathId(req);
+       const data = validate(shipForm, readBody(req));
+-      res.json(await fulfilmentService.ship(id, data));
++      res.json(await fulfilmentService.ship(id, data.trackingCode, data.carrier));
+     })
+     .all(methodNotAllowed('POST'));
+ 
+--- a/src/services/fulfilment.js
++++ b/src/services/fulfilment.js
+@@ -1,33 +1,10 @@
+ const { ApiError } = require('../errors');
+ const { OrderStatus } = require('../models');
+-const formats = require('../util/formats');
+ 
+ /** The warehouse floor: what to pick, picking it, and sending it off. */
+ class FulfilmentService {
+   constructor({ orders, reservations, orderService, stockService, mapper, clock }) {
+     Object.assign(this, { orders, reservations, orderService, stockService, mapper, clock });
+-  }
+-
+-  /** Paid orders, the longest-waiting first, each with the shelves to pick from. */
+-  async queue() {
+-    const paid = await this.orders.paidQueue();
+-    if (!paid.length) return [];
+-    const held = new Map();
+-    for (const r of await this.reservations.activeForOrders(paid.map((o) => o.id))) {
+-      const orderId = r.orderLine.orderId;
+-      if (!held.has(orderId)) held.set(orderId, []);
+-      held.get(orderId).push(r);
+-    }
+-    return paid.map((o) => ({
+-      orderId: o.id,
+-      number: o.number,
+-      customerName: o.customer.fullName,
+-      paidAt: formats.instant(o.paidAt),
+-      picks: (held.get(o.id) ?? []).map((r) => ({
+-        lineId: r.orderLine.id, sku: r.orderLine.product.sku, name: r.orderLine.product.name,
+-        locationCode: r.stock.location.code, quantity: r.quantity,
+-      })),
+-    }));
+   }
+ 
+   /** Takes a paid order's goods off their shelves. */
+@@ -42,12 +19,12 @@
+     return this.mapper.toResponse(order);
+   }
+ 
+-  async ship(id, data) {
++  async ship(id, carrier, trackingCode) {
+     const order = await this.orderService.find(id);
+     if (order.status !== OrderStatus.PICKED) {
+       throw ApiError.conflict(`order ${order.number} is ${order.status}; only a picked order can be shipped`);
+     }
+-    order.markShipped(this.clock.now(), data.carrier.trim(), data.trackingCode.trim());
++    order.markShipped(this.clock.now(), carrier.trim(), trackingCode.trim());
+     await this.orders.save(order);
+     return this.mapper.toResponse(order);
+   }

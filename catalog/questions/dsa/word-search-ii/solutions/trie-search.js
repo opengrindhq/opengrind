@@ -1,0 +1,45 @@
+/**
+ * @param {string[][]} board
+ * @param {string[]} words
+ * @return {string[]}
+ */
+function findWords(board, words) {
+    // A trie: each node maps a letter to its child, and "$word" holds a word that ends at that node.
+    const root = {};
+    for (const word of words) {
+        let node = root;
+        for (const ch of word) {
+            if (!node[ch]) node[ch] = {};
+            node = node[ch];
+        }
+        node.$word = word;
+    }
+
+    const rows = board.length, cols = board[0].length;
+    const grid = board.map(row => row.slice());
+    const found = [];
+
+    function dfs(r, c, parent) {
+        const ch = grid[r][c];
+        if (ch === '#') return;  // already on the current path
+        const node = parent[ch];
+        if (!node) return;
+        if (node.$word !== undefined) {
+            found.push(node.$word);  // taken out once found
+            delete node.$word;
+        }
+        grid[r][c] = '#';
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) dfs(nr, nc, node);
+        }
+        grid[r][c] = ch;
+    }
+
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            dfs(r, c, root);
+        }
+    }
+    return found;
+}

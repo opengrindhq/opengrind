@@ -1,0 +1,10 @@
+def array_pair_sum(nums: list[int]) -> int:
+    # Wrong on purpose: pairs the smallest with the largest, working inward.
+    ordered = sorted(nums)
+    left, right = 0, len(ordered) - 1
+    total = 0
+    while left < right:
+        total += min(ordered[left], ordered[right])
+        left += 1
+        right -= 1
+    return total

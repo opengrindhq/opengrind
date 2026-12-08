@@ -1,0 +1,499 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  exp_ids: ['rl-tone-07', 'rl-tone-08']
+  versions: ['sft-3f9a', 'rm-c21e', 'pairs-1102', 'rm-77b0']
+  configs: ['cfg-12', 'cfg-13']
+  attempts: [1, 2]
+  iters: [140, 141, 142, 139]
+  seeds: [5113, 5114]
+  log_keys: ['rl/07/140/a2', 'rl/07/141/a2']
+  ckpt_iters: [100, 150]
+  manifest_keys: ['ck/07/100/a1', 'ck/07/150/a2']
+  betas: ['0.041', '0.047']
+  best_avgs: ['0.571', '0.589']
+  candidates: ['c-094', 'c-147']
+  mon_iters: [60, 120, 180, 240]
+  rewards: ['0.42', '0.97', '1.38', '1.91']
+  kls: ['2.8', '5.6', '6.3', '9.4']
+  lengths: [298, 331, 362, 517]
+  wins: ['0.556', '0.603', '0.611', '0.574']
+  kl_target: 6
+  zero: 0
+  answer_ix: 731
+  queued: 312
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one experiment from researcher to its models}
+  - {id: reward, role: answer, label: a reward model from the pairs}
+  - {id: data, role: answer, label: what the registry remembers}
+  - {id: writing, role: answer, label: writing answers on a machine of its own}
+  - {id: placement, role: answer, label: where the frozen models run}
+  - {id: loop, role: answer, label: each batch kept between writing and training}
+  - {id: watching, role: answer, label: each round's numbers}
+  - {id: saving, role: answer, label: saving and resuming}
+  network:
+    style: system
+    nodes:
+    - {id: researcher, label: Researcher, kind: client, layer: 0, note: starts experiments}
+    - {id: api, label: Experiment API, kind: service, lane: write, layer: 1, note: checks each request, hover: 'Takes an experiment or a reward model job, checks its versions and records it'}
+    - {id: controller, label: Run controller, kind: service, lane: write, layer: 2, note: runs one experiment, hover: 'Owns one experiment: starts each iteration and decides what comes next'}
+    - id: registry
+      label: Registry
+      kind: database
+      layer: 3
+      reveal: data
+      note: remembers experiments
+      hover: 'Experiments, versions, batches and checkpoints'
+      compartments:
+      - title: for each experiment
+        lines:
+        - {text: 'experiment → the versions it pins', reveal: data}
+        - {text: attempt and state, reveal: data}
+        - {text: 'each batch: who made it, which attempt', reveal: loop}
+        - {text: 'each checkpoint: strength, best so far', reveal: saving}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, layer: 3, note: learns from scores, hover: 'The policy and value models being trained, sharded over the experiment''s accelerators'}
+    - {id: generator, label: Generator, kind: worker, lane: write, layer: 4, reveal: writing, note: writes the answers, hover: 'An inference engine holding the policy at sixteen bits, making each batch of answers'}
+    - {id: scoring, label: Scoring pool, kind: service, lane: read, layer: 5, reveal: placement, note: scores for every team, hover: 'Frozen reward and reference models by version, shared by every experiment'}
+    - {id: rollouts, label: Rollout store, kind: database, layer: 5, reveal: loop, note: 'scored answers, kept', hover: 'Every scored batch'}
+    - {id: metrics, label: Run metrics, kind: database, layer: 4, reveal: watching, note: numbers from each round, hover: 'Readings by iteration'}
+    - {id: rm-trainer, label: Reward trainer, kind: worker, lane: write, layer: 5, reveal: reward, note: trains the scorer, hover: 'Trains a reward model on a pinned snapshot of preference pairs and gates it on held-out pairs'}
+    - id: models
+      label: Model store
+      kind: storage
+      layer: 6
+      note: 'every model, unchanged'
+      hover: 'Immutable model versions by content hash, and checkpoints'
+      compartments:
+      - title: what it holds
+        lines:
+        - {text: 'each version, by a hash of its weights', reveal: reward}
+        - {text: 'checkpoint shards, manifest last', reveal: saving}
+    - {id: pairs, label: Preference pairs, kind: storage, layer: 6, reveal: reward, note: 'people''s picks', hover: 'Pinned snapshots of cleaned preference pairs from the labelling platform'}
+    - {id: prompts, label: Prompt sets, kind: storage, layer: 5, reveal: writing, note: questions to answer, hover: 'Pinned prompt sets, read in a fixed shuffled order'}
+    edges:
+    - {from: researcher, to: api, label: starts an experiment}
+    - {from: api, to: controller, label: starts its controller}
+    - {from: controller, to: trainer, label: runs each round}
+    - {from: trainer, to: models, label: loads the models}
+    - {from: api, to: rm-trainer, label: asks for a reward model, reveal: reward}
+    - {from: rm-trainer, to: pairs, label: reads a snapshot, reveal: reward}
+    - {from: rm-trainer, to: models, label: saves a new version, reveal: reward}
+    - {from: api, to: registry, label: records it, reveal: data}
+    - {from: controller, to: registry, label: keeps the run's state, reveal: data}
+    - {from: controller, to: generator, label: asks for the next batch, reveal: writing}
+    - {from: generator, to: prompts, label: reads the prompts, reveal: writing}
+    - {from: trainer, to: generator, label: sends new weights, reveal: writing}
+    - {from: generator, to: scoring, label: asks for scores, reveal: placement}
+    - {from: scoring, to: models, label: loads frozen models, reveal: placement}
+    - {from: generator, to: rollouts, label: keeps the scored batch, reveal: loop}
+    - {from: trainer, to: rollouts, label: reads the last batch, reveal: loop}
+    - {from: trainer, to: metrics, label: reports its numbers, reveal: watching}
+    - {from: controller, to: metrics, label: reads the numbers, reveal: watching}
+    - {from: trainer, to: models, label: saves checkpoints, reveal: saving}
+
+- id: start
+  form: sequence
+  title: Starting an experiment
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: researcher, of: diagram}
+    - {id: api, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: controller, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: models, of: diagram}
+    messages:
+    - {from: researcher, to: api, label: 'submit {{given.configs[0]}}', detail: 'The researcher names the starting policy, the reward model version, the prompt set and a config: the divergence target, the learning rate, the batch and how old a batch may be.'}
+    - {from: api, to: registry, label: record, detail: 'The API checks that each version exists and has passed its gate, then records the experiment as attempt one. The versions are pinned by content hash and never change for this experiment.'}
+    - {from: api, to: controller, label: start, detail: 'It starts a run controller for the experiment.'}
+    - {from: controller, label: place, detail: 'The controller asks the cluster scheduler for the trainer''s {{trainer_chips}} and one generator machine, all at once or not at all.'}
+    - {from: controller, to: trainer, label: start ranks, detail: 'It starts every trainer rank with the experiment id, the attempt number and its share of the layout.'}
+    - {from: trainer, to: models, label: load, detail: 'The ranks load the policy from the starting version and the value model from the reward model, and keep a sixteen-bit copy of the start as the version the first batch is sampled with.'}
+    - {from: trainer, to: controller, label: ready, reply: true, detail: 'The trainer reports ready, then sends its weights to the generator, which makes the first batch.'}
+    - {from: controller, to: api, label: running, reply: true, detail: 'The controller marks the experiment running in the registry and tells the API.'}
+    - {from: api, to: researcher, label: '{{given.exp_ids[0]}}', reply: true, detail: 'The researcher follows the experiment by its id.'}
+
+- id: iteration
+  form: sequence
+  title: One iteration
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: controller, of: diagram}
+    - {id: generator, of: diagram}
+    - {id: scoring, of: diagram}
+    - {id: rollouts, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: metrics, of: diagram}
+    messages:
+    - {from: controller, to: generator, label: 'batch {{given.iters[2]}}', detail: 'The controller asks for the next batch: its iteration, its prompts and their seed. The generator already holds the version the trainer starts from. A slice of held-out prompts rides along, never trained on.'}
+    - {from: trainer, to: rollouts, label: 'read {{given.iters[1]}}', async: true, detail: 'Meanwhile the trainer reads the batch committed in the iteration before, made by the version one behind its own.'}
+    - {from: trainer, label: train, async: true, detail: 'It works out each token''s log-probability under the version that sampled it and the value model''s estimates, subtracts the divergence penalty from the reward, and makes four updates over the batch. That takes about {{train_s}}.'}
+    - {from: generator, to: scoring, label: score, detail: 'As each answer ends, the generator sends it to the scoring pool in small requests: the reward model scores the whole answer and the reference model gives a log-probability for each of its tokens.'}
+    - {from: scoring, to: generator, label: scores, reply: true, detail: 'Scores come back keyed by experiment, attempt, iteration and answer, so a retried request is counted once.'}
+    - {from: generator, to: rollouts, label: 'commit {{given.iters[2]}}', detail: 'Once every answer is scored, about {{score_tail_s}} after the last one ends, the generator commits the batch whole, tagged with the version that made it and its attempt. A batch half made is never committed.'}
+    - {from: trainer, to: metrics, label: stats, async: true, detail: 'It sends the batch''s reward, divergence from the start, answer length, repetition and the share of tokens the update clipped, keyed by iteration and attempt.'}
+    - {from: trainer, to: generator, label: 'v{{given.iters[2]}}', detail: 'It sends the new sixteen-bit weights to the generator in about {{sync_s}}, between two batches.'}
+    - {from: controller, to: metrics, label: read, detail: 'The controller reads the iteration''s numbers, moves the penalty''s strength toward its target and applies the stop rule.'}
+    - {from: controller, to: trainer, label: go on, detail: 'It sends the next iteration''s penalty strength, or a stop.'}
+
+- id: resume
+  form: sequence
+  title: A trainer machine dies mid-experiment
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: controller, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: models, of: diagram}
+    - {id: rollouts, of: diagram}
+    - {id: generator, of: diagram}
+    messages:
+    - {from: controller, label: silent, detail: 'A trainer machine''s heartbeats stop and the trainer''s step stops with them. The controller stops every rank and the generator.'}
+    - {from: controller, to: registry, label: 'attempt {{given.attempts[1]}}', detail: 'It raises the experiment''s attempt number before anything loads and marks the last batch committed. Batches up to the mark are kept for replay; any later write from the old attempt is refused.'}
+    - {from: registry, to: controller, label: 'latest: {{given.ckpt_iters[0]}}', reply: true, detail: 'The registry gives back the latest committed checkpoint: its iteration, the penalty''s strength, the monitors'' windows and where its shards are.'}
+    - {from: controller, to: trainer, label: restart, detail: 'A replacement machine from the scheduler takes the dead one''s ranks, and every rank starts under the new attempt.'}
+    - {from: trainer, to: models, label: load, detail: 'Every rank loads its shards of the checkpoint, listed in {{given.manifest_keys[0]}}, and checks each checksum.'}
+    - {from: trainer, to: rollouts, label: replay, detail: 'The trainer trains again on the batches committed since the checkpoint, in order, without making them again.'}
+    - {from: trainer, to: generator, label: weights, detail: 'Once it has caught up, it sends the generator the previous version, the copy it keeps, so the first new batch is exactly one version old, as every batch is.'}
+    - {from: controller, to: generator, label: next batch, detail: 'The generator starts the first batch never committed. A batch that was half made when the machine died is made again from its prompts.'}
+
+- id: pool-retry
+  form: sequence
+  title: A scoring machine dies mid-batch
+  reveal:
+  - {id: lost, role: answer, label: answers waiting on a machine that dies}
+  - {id: again, role: answer, label: sent again under the same keys}
+  sequence:
+    actors:
+    - {id: generator, of: diagram}
+    - {id: scoring, of: diagram}
+    - {id: spare, label: 'Same version, another machine', kind: service}
+    - {id: models, of: diagram}
+    - {id: rollouts, of: diagram}
+    frames:
+    - {id: if-none-holds-it, label: if no other machine holds the version}
+    messages:
+    - {from: generator, to: scoring, label: 'score answer {{given.answer_ix}}', detail: 'Batch {{given.iters[2]}} is ending. Each answer goes to a machine holding the reward version, keyed by experiment, attempt, iteration and answer.'}
+    - {from: generator, to: scoring, label: '{{given.queued}} waiting', lost: true, detail: 'The machine dies with {{given.queued}} of the batch''s answers in its queue. No scores come back for them.'}
+    - {from: generator, to: spare, label: same keys again, reveal: again, detail: 'The requests time out and go again to another machine holding that version, under the same keys.'}
+    - {from: spare, to: models, label: load the version, frame: if-none-holds-it, reveal: again, detail: 'If no other machine holds it, a free one loads it from the model store, a few seconds of reading weights.'}
+    - {from: spare, to: generator, label: scores, reply: true, reveal: again, detail: 'The scores come back. A score that arrives twice, from the machine that was only slow, is kept once.'}
+    - {from: generator, to: rollouts, label: 'commit batch {{given.iters[2]}}', reveal: again, detail: 'Only now is every answer scored, so the batch commits whole: late, not wrong. A delay shorter than the generator''s spare {{gen_spare_s}} costs nothing.'}
+
+- id: memory
+  form: chart
+  title: 'The four models'' bytes, to scale'
+  reveal:
+  - {id: sizes, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Policy, trained', value: '{{trainable_bytes}}', tone: accent}
+      - {label: 'Value model, trained', value: '{{trainable_bytes}}', tone: accent}
+      - {label: 'Reference, frozen', value: '{{frozen_one}}'}
+      - {label: 'Reward model, frozen', value: '{{frozen_one}}'}
+      - {label: One accelerator, value: '{{hbm_bytes}}', tone: muted}
+
+- id: registry
+  form: network
+  title: What the registry keeps
+  caption: 'Experiments, model versions, batches and checkpoints, with example rows'
+  reveal:
+  - {id: start, role: answer, label: experiments and the versions they pin}
+  - {id: batches, role: answer, label: each batch and who made it}
+  - {id: saved, role: answer, label: what a checkpoint records}
+  network:
+    style: tables
+    nodes:
+    - id: experiments
+      label: experiments
+      note: 'One row per experiment. Only its attempt and its state change after it starts.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: exp_id, sub: text, badge: pk, note: The experiment}
+        - {text: start_version, sub: text, ref: model-versions.version_id, note: 'The starting policy, also the reference'}
+        - {text: reward_version, sub: text, ref: model-versions.version_id, note: The frozen reward model}
+        - {text: config_id, sub: text, note: 'The run''s settings'}
+        - {text: attempt, sub: int, note: Raised at every restart}
+        - {text: state, sub: text, note: 'running, stopped or done'}
+      - title: example rows
+        columns: [exp_id, start_version, reward_version, config_id, attempt]
+        lines:
+        - cells: ['{{given.exp_ids[0]}}', '{{given.versions[0]}}', '{{given.versions[1]}}', '{{given.configs[0]}}', '{{given.attempts[1]}}']
+        - cells: ['{{given.exp_ids[1]}}', '{{given.versions[0]}}', '{{given.versions[1]}}', '{{given.configs[1]}}', '{{given.attempts[0]}}']
+    - id: model-versions
+      label: model_versions
+      note: 'Immutable. A version id is a hash of the weights, so the same id always means the same model.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, note: Hash of the weights}
+        - {text: kind, sub: text, note: 'start, reward or candidate'}
+        - {text: parent, sub: text, note: What it was trained from}
+        - {text: data, sub: text, note: The pinned snapshot it was trained on}
+      - title: example rows
+        columns: [version_id, kind, parent, data]
+        lines:
+        - cells: ['{{given.versions[0]}}', start, 'none', 'none']
+        - cells: ['{{given.versions[1]}}', reward, '{{given.versions[0]}}', '{{given.versions[2]}}']
+        - cells: ['{{given.versions[3]}}', reward, '{{given.versions[0]}}', '{{given.versions[2]}}']
+    - id: batches
+      label: rollout_batches
+      note: 'A row is written when the whole batch is scored. The answers themselves are in the rollout store.'
+      reveal: batches
+      compartments:
+      - title: columns
+        lines:
+        - {text: exp_id, sub: text, badge: pk, ref: experiments.exp_id, note: The experiment}
+        - {text: iteration, sub: int, badge: pk, note: 'Also its place in the prompts'}
+        - {text: attempt, sub: int, note: The attempt that made it}
+        - {text: sampler, sub: int, note: The policy version that made it}
+        - {text: seed, sub: bigint, note: Sampling seed}
+        - {text: log_key, sub: text, note: Where its answers and scores are}
+      - title: example rows
+        columns: [iteration, attempt, sampler, seed, log_key]
+        lines:
+        - cells: ['{{given.iters[0]}}', '{{given.attempts[1]}}', '{{given.iters[3]}}', '{{given.seeds[0]}}', '{{given.log_keys[0]}}']
+        - cells: ['{{given.iters[1]}}', '{{given.attempts[1]}}', '{{given.iters[0]}}', '{{given.seeds[1]}}', '{{given.log_keys[1]}}']
+    - id: checkpoints
+      label: checkpoints
+      note: 'A row is written only once every shard is in and the manifest is written last.'
+      reveal: saved
+      compartments:
+      - title: columns
+        lines:
+        - {text: exp_id, sub: text, badge: pk, ref: experiments.exp_id, note: The experiment}
+        - {text: iteration, sub: int, badge: pk, note: Iterations done when it was taken}
+        - {text: attempt, sub: int, note: The attempt that wrote it}
+        - {text: manifest_key, sub: text, note: 'Shard names and checksums'}
+        - {text: beta, sub: float, note: 'The penalty''s strength then'}
+        - {text: best_avg, sub: float, note: Best averaged win rate so far}
+        - {text: candidate, sub: text, note: The weights saved at that best}
+      - title: example rows
+        columns: [iteration, attempt, manifest_key, beta, best_avg, candidate]
+        lines:
+        - cells: ['{{given.ckpt_iters[0]}}', '{{given.attempts[0]}}', '{{given.manifest_keys[0]}}', '{{given.betas[0]}}', '{{given.best_avgs[0]}}', '{{given.candidates[0]}}']
+        - cells: ['{{given.ckpt_iters[1]}}', '{{given.attempts[1]}}', '{{given.manifest_keys[1]}}', '{{given.betas[1]}}', '{{given.best_avgs[1]}}', '{{given.candidates[1]}}']
+
+- id: placements
+  form: chart
+  title: Accelerator time per iteration
+  reveal:
+  - {id: costs, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: All four on the trainer, value: '{{colo_cost}}'}
+      - {label: 'Split, side by side, own scoring', value: '{{ded_cost}}', tone: muted}
+      - {label: 'Split, side by side, shared scoring', value: '{{pipe_cost}}', tone: good}
+      - {label: 'Shared scoring, pool at full use', value: '{{pipe_cost_busy}}', tone: muted}
+
+- id: phases
+  form: chart
+  title: One iteration, second by second
+  reveal:
+  - {id: turn, role: answer, label: 'generating, then training'}
+  - {id: side, role: answer, label: both at once}
+  chart:
+    x: {kind: number, label: seconds into one iteration}
+    bands:
+    - id: turn-gen
+      label: 'In turn: generator'
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{gen_s}}', label: make a batch}
+    - id: turn-train
+      label: 'In turn: trainer'
+      ends: half
+      spans:
+      - {start: '{{gen_s}}', end: '{{turn_s}}', label: train it, tone: accent}
+    - id: side-train
+      label: 'Side by side: trainer'
+      ends: half
+      reveal: side
+      spans:
+      - {start: '{{given.zero}}', end: '{{iter_s}}', label: train the last batch, tone: accent}
+    - id: side-gen
+      label: 'Side by side: generator'
+      ends: half
+      reveal: side
+      spans:
+      - {start: '{{given.zero}}', end: '{{prefill_s}}', label: prompts}
+      - {start: '{{prefill_s}}', end: '{{gen_s}}', label: answers}
+      - {start: '{{gen_s}}', end: '{{iter_s}}', label: 'held-out, last scores', tone: muted}
+
+- id: versions
+  form: row
+  title: Which policy made the batch being trained?
+  reveal:
+  - {id: moment, role: setup, label: one moment in an iteration}
+  - {id: overlap, role: answer, label: what each one works on}
+  - {id: ages, role: answer, label: how old each sample is}
+  - {id: late, role: answer, label: a batch that is too old}
+  row:
+    strips:
+    - label: 'Iteration {{given.iters[1]}}'
+      cells:
+      - {text: Trainer, sub: 'has weights v{{given.iters[1]}}'}
+      - {text: Generator, sub: 'has weights v{{given.iters[1]}}'}
+    - label: At the same time
+      reveal: overlap
+      cells:
+      - {text: Trainer, sub: 'trains batch {{given.iters[1]}}'}
+      - {text: Generator, sub: 'makes batch {{given.iters[2]}}'}
+    - label: 'Batch {{given.iters[1]}}'
+      reveal: ages
+      cells:
+      - {text: 'made by v{{given.iters[0]}}', sub: one behind}
+      - {text: first update, sub: one version old}
+      - {text: last update, sub: three updates more, tone: accent}
+      then: Each token is weighed by how likely each version finds it
+    - label: A batch two versions behind
+      reveal: late
+      cells:
+      - {text: 'made by v{{given.iters[3]}}', sub: a slow generator, tone: bad}
+      - {text: refused, sub: never trained on, tone: bad}
+      - {text: made again, sub: from the newest version, tone: good}
+
+- id: monitors
+  form: row
+  title: Four readings of one experiment
+  reveal:
+  - {id: readings, role: example, label: what the experiment reports}
+  - {id: wins, role: answer, label: a reading it never trains on}
+  - {id: verdict, role: answer, label: what the readings mean}
+  - {id: action, role: answer, label: what the controller does}
+  row:
+    strips:
+    - label: Iteration
+      cells:
+      - {text: '{{given.mon_iters[0]}}'}
+      - {text: '{{given.mon_iters[1]}}'}
+      - {text: '{{given.mon_iters[2]}}'}
+      - {text: '{{given.mon_iters[3]}}'}
+    - label: Reward
+      cells:
+      - {text: '{{given.rewards[0]}}'}
+      - {text: '{{given.rewards[1]}}'}
+      - {text: '{{given.rewards[2]}}'}
+      - {text: '{{given.rewards[3]}}'}
+    - label: 'Divergence, nats'
+      cells:
+      - {text: '{{given.kls[0]}}'}
+      - {text: '{{given.kls[1]}}'}
+      - {text: '{{given.kls[2]}}'}
+      - {text: '{{given.kls[3]}}'}
+    - label: 'Answer length, tokens'
+      cells:
+      - {text: '{{given.lengths[0]}}'}
+      - {text: '{{given.lengths[1]}}'}
+      - {text: '{{given.lengths[2]}}'}
+      - {text: '{{given.lengths[3]}}'}
+    - label: 'Held-out win rate, averaged'
+      reveal: wins
+      cells:
+      - {text: '{{given.wins[0]}}'}
+      - {text: '{{given.wins[1]}}'}
+      - {text: '{{given.wins[2]}}'}
+      - {text: '{{given.wins[3]}}'}
+    - label: What it means
+      reveal: verdict
+      cells:
+      - {text: 'At {{given.mon_iters[3]}}: reward up, wins down', sub: 'a fall past {{win_drop}} from the best, {{given.wins[2]}}', tone: bad}
+      then: 'Drift is past its target of {{given.kl_target}}, and answers grew'
+    - label: What the controller does
+      reveal: action
+      cells:
+      - {text: 'keeps the weights near {{given.mon_iters[2]}}', sub: the best averaged win rate, tone: good}
+      - {text: 'stops', sub: frees its accelerators}
+      then: The team gets the readings and the candidate
+
+- id: stop-rule
+  form: network
+  title: 'Judging one iteration''s readings'
+  reveal:
+  - {id: logic, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: readings, label: 'An iteration''s readings', kind: state}
+    - {id: far, label: 'Drift far past target?', kind: decision}
+    - {id: fell, label: 'Below the best by margin?', kind: decision}
+    - {id: rising, label: 'Reward still rising?', kind: decision}
+    - {id: plateau, label: 'Best flat for long?', kind: decision}
+    - {id: stop, label: 'Stop, keep the best', kind: end, tone: bad}
+    - {id: team, label: Pause for the team, kind: end, tone: bad}
+    - {id: carry-on, label: Carry on, kind: end, tone: good}
+    edges:
+    - {from: readings, to: far}
+    - {from: far, to: stop, label: 'yes'}
+    - {from: far, to: fell, label: 'no'}
+    - {from: fell, to: rising, label: 'yes'}
+    - {from: fell, to: plateau, label: 'no'}
+    - {from: rising, to: stop, label: 'yes'}
+    - {from: rising, to: team, label: 'no'}
+    - {from: plateau, to: stop, label: 'yes'}
+    - {from: plateau, to: carry-on, label: 'no'}
+
+- id: saved-parts
+  form: row
+  title: What does an experiment have to save?
+  reveal:
+  - {id: parts, role: setup, label: the parts of a running experiment}
+  - {id: full, role: answer, label: saved in full}
+  - {id: byname, role: answer, label: named but not saved}
+  - {id: kept, role: answer, label: kept as it happens}
+  row:
+    strips:
+    - label: Parts of an experiment
+      cells:
+      - {text: Policy}
+      - {text: Value}
+      - {text: Reference}
+      - {text: Reward}
+      - {text: Generator}
+      - {text: Controller}
+    - label: Saved in full
+      reveal: full
+      cells:
+      - {text: policy and value, sub: masters and moments, tone: accent}
+      - {text: the last version, sub: sixteen-bit weights, tone: accent}
+      - {text: '{{ckpt_bytes}}', sub: in all}
+    - label: Not saved
+      reveal: byname
+      cells:
+      - {text: reference, sub: '{{given.versions[0]}}'}
+      - {text: reward model, sub: '{{given.versions[1]}}'}
+      - {text: generator, sub: gets weights from the trainer}
+    - label: Kept as it happens
+      reveal: kept
+      cells:
+      - {text: every committed batch, sub: in the rollout store}
+      - {text: 'beta {{given.betas[1]}}', sub: 'the penalty''s strength'}
+      - {text: 'best {{given.best_avgs[1]}}', sub: 'candidate {{given.candidates[1]}}'}

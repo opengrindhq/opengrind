@@ -1,0 +1,236 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A task manager looks like a form with a few fields, which is why it is easy to get wrong. The marks are not in the fields. They are in one rule: a task may only move along the changes the team allows. Find where that rule lives, keep it as data, and the rest is bookkeeping.</p>
+<p formats="classic">The prompt is only "Design a task manager for a small team." None of what follows is on the table until you ask. Ask first about the moves between statuses, because they decide the classes. Fields and screens can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be met?</p><p><b>Interviewer:</b> Nothing throws. Return the empty string, false or an empty list, and change nothing.</p></div>
+<div class="talk"><p><b>You:</b> How are projects and tasks named, and what must a task have?</p><p><b>Interviewer:</b> P-1, P-2 and so on for projects, and T-1, T-2 for tasks across all projects. A task needs an existing project, a title, an owner and a due day of 0 or more, and it starts in todo.</p></div>
+<div class="talk"><p><b>You:</b> Which status changes are allowed, and can a finished task be reopened?</p><p><b>Interviewer:</b> Todo to in-progress, in-progress back to todo or on to review, review back to in-progress or on to done. Nothing leaves done, and staying where you are is not a move.</p></div>
+<div class="talk"><p><b>You:</b> When is a move refused, and what does the log of a task show?</p><p><b>Interviewer:</b> It is refused for a missing task, an empty name, an unknown status or a move that is not allowed from here, and then nothing changes. The log has one line per successful move, like <code>todo&gt;in-progress by ann</code>, oldest first.</p></div>
+<div class="talk"><p><b>You:</b> When is a task late, and in what order are late tasks listed?</p><p><b>Interviewer:</b> When it is not done and due before today. Earliest due day first, and ties in the order the tasks were added.</p></div>
+<div class="talk"><p><b>You:</b> Can the team add its own statuses, and does that change the old ones?</p><p><b>Interviewer:</b> Yes, by allowing a new move. A status is known once it is part of an allowed move. Old moves and old logs stay as they were.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Which changes are allowed" is a list of pairs, so it should be stored as pairs and looked up, not written as branches. "One line per move, with the old status" says a move is a small record of its own. And "a status is known once it is part of a move" says there is no separate list of statuses to keep in step: the table of moves is the list.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Projects that hold tasks, and tasks with a title, an owner, a due day and a status that starts as todo.</li>
+<li>Moves checked against the allowed ones, with a log line for each move and who made it.</li>
+<li>Reports: which tasks are late, how many are in a status, and what one person owns.</li>
+<li>Later: the team adds its own moves and statuses.</li>
+</ul>
+<p class="note">Left out, and said out loud: people as records of their own, logins and permissions (anyone may move anything), comments, priorities, reassigning a task, deleting, real dates and clocks, and notifications. A person here is only a name. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: team, person, project, task, status, move, log, report. Then drop every noun that has no behaviour of its own. A person is a name on a task, so it stays a string. A status is a name too, and a class for each one would differ only by its name and its list of followers, which is data. What is left is a project, a task, a record of one move, and a small table of allowed moves, plus one class that owns them and the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>TaskManager</b></td><td>One tracker</td><td>Passes each call along, so the tests see eleven methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Tracker</b></td><td>The projects, the tasks, and the workflow</td><td>Gives out ids, checks every request, changes a task's status, writes the log, and answers the reports</td><td>Know which moves are allowed. It asks the workflow.</td></tr>
+<tr><td><b>Project</b></td><td>Its id, its name and its tasks in the order added</td><td>Groups tasks, so a report can look at one project</td><td>Check a move or count anything</td></tr>
+<tr><td><b>Task</b></td><td>Its id, title, owner, due day, status and list of moves</td><td>Remembers where it is and how it got there</td><td>Decide whether it may move</td></tr>
+<tr><td><b>Workflow</b></td><td>The table of allowed moves</td><td>Says whether one status may follow another, and adds a move to the table</td><td>Know about tasks, projects or people</td></tr>
+<tr><td><b>Change</b></td><td>The old status, the new status and who made the move</td><td>Writes its own log line</td><td>Change once it is made</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. A task remembers but doesn't judge. The workflow judges but remembers nothing about tasks. The tracker is the only class that sees both, and it only asks one question of the workflow: may this status follow that one.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>TaskManager</code> owns a <code>Tracker</code> and nothing else. The tracker owns the projects, the tasks and the <code>Workflow</code>. A project knows its tasks, and a task knows the list of <code>Change</code> records that are its log. What each later stage added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture are on purpose. The first is that <code>Workflow</code> has no line to <code>Task</code> or to <code>Project</code>. It takes two status names and answers yes or no, so it can be tested, and changed, without a single task. The second is that a project and the tracker both point at tasks, but only the tracker makes them. The project's list is for reports by project, and the tracker's map is for finding a task by id, so each lookup is one step.</p>
+<p>There is no interface here, in either language, because there is only one way to decide whether a move is allowed. When a second way arrives, one table for each kind of task, the table is still the same class used several times, as the twists part shows. In Python the record of a move is a frozen dataclass. Its new status is a field called <code>next</code> in both languages, because <code>new</code> is a reserved word in Java.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:add}} follows <code>add_task("P-1", "title", "ann", 5)</code>. The tracker checks the project, the title, the owner and the due day, takes the next id, makes the task, and adds it to its project.</p>
+<figure data-figure="add"></figure>
+<p>{{fig:move}} follows <code>move("T-1", "review", "ann")</code> on a task that is in in-progress. Watch the order. The tracker finds the task and checks the name, asks the workflow one question, and only on a yes does it change anything. It adds the record to the task's list and then sets the new status. A refusal at any step returns false before either change, so a refused move leaves no line and no new status.</p>
+<figure data-figure="move"></figure>
+<p>Creating a task is the shorter path. The tracker checks the project, the title, the owner and the due day, then takes the next id from the size of its map of tasks. A refused request returns before it reaches the map, so it uses no id. <b>The reports</b> never touch the workflow. They read the tasks the tracker already holds: late tasks are a filter and a sort over one project, a count is a filter over one project, and a person's tasks are a filter over every task.</p>
+<p>A task has a short life, and {{fig:life}} draws it with the moves that are built in. Every call has an answer in every state, and the note under done says nothing leaves it. Drawing it early answers "can a finished task be reopened?" before the interviewer asks.</p>
+<figure data-figure="life"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">State, as a table</td><td><code>Workflow</code>, a map from a status to the statuses that may follow it</td><td>A new status or a new move is a new row. No class is added and no branch is edited.</td></tr>
+<tr><td class="good">Facade</td><td><code>TaskManager</code></td><td>Callers see eleven methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Value object</td><td><code>Change</code></td><td>A record that can't change can't be edited by accident, so the log is the same on every read</td></tr>
+<tr><td class="bad">A class for each status</td><td>Left out</td><td>Nothing. Todo, Review and Done would differ only by their list of followers, and the team adds statuses while the program runs.</td></tr>
+<tr><td class="bad">Observer, for people who watch a task</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once someone must hear about a move.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh manager for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The allowed moves are data in one class</td><td>A new move or status is one call that adds to the table. Moving a task, the log and the reports don't change.</td><td>A chain of <code>if</code>s inside <code>move</code> grows with each new status, and a new move must be found and added in the right branch</td></tr>
+<tr><td class="picked">The table is a map from a status to a set of statuses</td><td>"May review follow in-progress?" is two lookups, and adding a move that is already there is visible, because a set refuses a duplicate</td><td>A list of pairs needs a scan each time, and a nested map of booleans stores every no</td></tr>
+<tr><td class="picked">Both ends of a new move become keys</td><td>A status is known as soon as it is part of a move, with no second list to keep in step</td><td>A separate set of known statuses must be updated by every call that adds a move, and one forgotten update leaves a status half known</td></tr>
+<tr><td class="picked">A task keeps its status and also a list of moves</td><td>Reading the status is one step, and each Change keeps the old status the log line needs</td><td>Working the status out from the last line of the log makes every read a search, and needs a special case for a task that has never moved</td></tr>
+<tr><td class="picked">A move is a small record, not a string</td><td>The line is written from three fields in one place, so its form can't drift</td><td>Storing finished strings loses the old status as a value, which a later undo or a statement would need</td></tr>
+<tr><td class="picked">The tracker owns ids and both maps</td><td>An id comes from the size of one map, so a refused request can't use one, and a task is found by id in one step</td><td>Each project counting its own ids would repeat T-1 across projects, and the spec counts across all of them</td></tr>
+<tr><td class="picked">"Nothing" inside, an empty answer at the edge</td><td>The spec says nothing throws, and each method has its own empty value</td><td>Exceptions that the tests can't express, or an empty string passed between inner classes</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about two people at once. Picture two people moving the same task. Both calls read the status in-progress, both ask the workflow and get yes, and both add a record. Each then sets its own new status, so the log shows two moves from in-progress while the task is in only one of the new statuses. The same race lets two <code>add_task</code> calls read the same map size and hand out one id twice.</p>
+<p>The fix is to make the check and the change one step. Each of those steps is already one method of the tracker, so put one lock on the tracker and take it in every method. The writers, <code>add_project</code>, <code>add_task</code>, <code>move</code> and <code>add_transition</code>, need it because they check and then change. The readers need it too: <code>overdue</code> loops over a project's tasks while another call may be adding one. In Java that is <code>synchronized</code> on the methods. In Python it is a lock held around their bodies.</p>
+<p>Notice what doesn't need its own lock. A <code>Change</code> never changes once it is made, so it can be read from anywhere. The workflow is only ever called from inside a tracker method that already holds the lock, so its table is protected by it. If a second class were to call the workflow directly, it would need a lock of its own, because adding a move changes sets that a lookup may be reading.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock for the whole tracker is right at this size. A lock for each project, or a map built for many threads, only comes up if the interviewer pushes on many teams at once, and then ids need a counter of their own.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   TaskManager, the class the tests call
+tracker.py    Tracker: ids, checks, moves, reports
+workflow.py   Workflow: the table of allowed moves
+models.py     Project, Task, Change</code></pre>
+<pre data-lang="java"><code>TaskManager.java
+Tracker.java
+Workflow.java
+Project.java
+Task.java
+Change.java</code></pre>
+<p>Python keeps the three small records in one file and Java gives each its own, because that is how each language is usually written. The Java files have no package line. They sit side by side, the way the Python files do. Add a small demo that opens a project, adds two tasks, moves one to review, and prints the log and the late tasks. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first two stages passing before you make anything pretty: tasks that move only along allowed moves beat a report that runs on a model with no rules. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new status?" Point at the workflow. A call adds the move, and nothing else is edited.</li>
+<li>"Why is there no Person class?" Because it would have no behaviour. A name on a task and on a log line is enough.</li>
+<li>"What does move do when the move is not allowed?" Returns false before it changes anything, so the log and the status stay as they were.</li>
+<li>"How would you test the rules alone?" Make a workflow and call <code>canMove</code>. No task needed.</li>
+<li>"Why does overdue sort a copy?" So the project's own list keeps the order the tasks were added in.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries what later stages add, such as the workflow. Leave those out until their stage.</p>
+
+<h4 data-stage="tasks"></h4>
+<p>Keep projects in one map from id to project, and tasks in one map from id to task, both in the order they were added. Each project also keeps its own list of its tasks. Every call starts with one lookup, and a missing id is simply "nothing found". An id is the next number after the map's size, which works because nothing is ever removed. A refused request returns before it reaches the map, so it uses no id.</p>
+<pre data-code="Tracker.addTask"></pre>
+<p>A new task starts in todo. The reads are one lookup each, and <code>tasks_of</code> copies the project's ids into a new list, so a caller can't change the project's own list.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_project</code>, <code>add_task</code></td><td>O(1)</td><td>The map's size, a few checks, one insert</td></tr>
+<tr><td><code>status</code>, <code>owner_of</code></td><td>O(1)</td><td>One lookup</td></tr>
+<tr><td><code>tasks_of</code></td><td>O(tasks in the project)</td><td>A copy of the ids</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> an empty title, owner or project name, an unknown project, a due day of 0 (allowed) and -1 (refused), refused requests that must use no id, two tasks with the same title, and due days too large for a 32-bit number. In Java keep a day as a <code>long</code>.</p>
+
+<h4 data-stage="moves"></h4>
+<p>Now the rule. The workflow holds the allowed moves as a map from a status to the set of statuses that may follow it. {{fig:table}} shows it with the five built-in moves. Done is a key with an empty set, which is how "nothing leaves done" is written: not as a special case, but as a row with no followers.</p>
+<figure data-figure="table"></figure>
+<pre data-code="Workflow.canMove"></pre>
+<p>A move to the status a task is already in is not in the table, so it is refused with no extra check. The tracker's <code>move</code> does the rest: find the task, check the name, ask the workflow, and only then add the record and set the status.</p>
+<pre data-code="Tracker.move"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>move</code></td><td>O(1)</td><td>One lookup for the task, two in the table, one record added</td></tr>
+<tr><td><code>log</code></td><td>O(lines)</td><td>One line written for each record</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a move to the same status, skipping ahead (todo straight to done), a move out of done, an unknown status, an unknown task, an empty name, a refused move that must leave no line, a person's name with a space in it, and two tasks that must not share a log.</p>
+
+<h4 data-stage="reports"></h4>
+<p>Nothing is stored for the reports. They read what the tracker already has. A task is late if it is not done and its due day is before today, so a task due today is not late. Filter the project's tasks, then sort them by due day. The sort must keep tasks with equal due days in the order they were added, and the standard sorts of both languages do, so the tie rule costs no code. {{fig:late}} shows it on three tasks.</p>
+<figure data-figure="late"></figure>
+<pre data-code="Tracker.overdue"></pre>
+<p>A count is one filter over one project. A person's tasks are a filter over the tracker's map of all tasks, which is already in the order added, whatever their status or project.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>overdue</code></td><td>O(n log n)</td><td>A filter, then a sort, over one project's n tasks</td></tr>
+<tr><td><code>count_by_status</code></td><td>O(n)</td><td>One pass over one project. Keep counters only if it is called often.</td></tr>
+<tr><td><code>tasks_of_owner</code></td><td>O(all tasks)</td><td>One pass over the map. A map from owner to a list of tasks makes it O(that person's tasks) if it is called often.</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a task due on the day itself, a done task that is long past due, ties on one due day, an unknown project, a count for a status nobody is in, a person with tasks in two projects, and days beyond 32 bits.</p>
+
+<h4 data-stage="flows"></h4>
+<p>The workflow already holds its table as data, so this stage is one more call. <code>add_transition</code> adds a status to the set of followers of another. It refuses an empty name, two equal names and a move that is already there, and it adds both names as keys, so the new status is known at once. {{fig:newmoves}} shows two calls that add a status called blocked and a way out of it.</p>
+<figure data-figure="newmoves"></figure>
+<pre data-code="Workflow.allow"></pre>
+<p>The tracker only passes the call to the workflow. <code>move</code>, the log and the reports don't change. They never knew the list of statuses, only whether a move is allowed. The new move is shared by every task, since there is one workflow, and a log line already written is not touched, because a <code>Change</code> never changes. A move added this way may leave any status, including done.</p>
+<p><b>Tests that catch people:</b> a move that is already allowed (false), an empty name, two equal names, a status that is unknown until it is added, a new move out of done, a status with no way out, and a new status that still counts in reports.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="custom-statuses">"The team wants its own statuses, like blocked or qa, and its own moves between them."</h4>
+<div class="strip">
+<div class="cls changed"><b>Workflow</b> <span>one call that adds a move, and makes both ends keys</span></div>
+<div class="cls changed"><b>Tracker</b> <span>one call to pass along</span></div>
+<div class="cls changed"><b>TaskManager</b> <span>one call to pass along</span></div>
+<div class="cls"><b>Task, Project, Change</b> <span>same</span></div>
+</div>
+<p>The allowed moves are data in one place, so a new status is a new row and not a new branch. Tasks and the log only ever ask whether a move is allowed, so they don't change.</p>
+
+<h4 data-twist="task-kinds">"Bugs and features are different kinds of task, and a bug needs a different set of moves."</h4>
+<div class="strip">
+<div class="cls changed"><b>Task</b> <span>gets a kind, a name</span></div>
+<div class="cls changed"><b>Tracker</b> <span>holds one workflow for each kind, and asks the one for the task's kind</span></div>
+<div class="cls changed"><b>TaskManager</b> <span>add_task takes a kind</span></div>
+<div class="cls"><b>Workflow, Change, Project</b> <span>same</span></div>
+</div>
+<p>The kinds differ only by data, so a kind is a name and a table, not a subclass of Task. The workflow class is used several times, one object for each kind. Say what happens to the old <code>add_task</code>: a second method with the kind, or a default kind, keeps every existing caller working.</p>
+
+<h4 data-twist="subtasks">"A task can have subtasks, and it can't be done until all of them are."</h4>
+<div class="strip">
+<div class="cls changed"><b>Task</b> <span>knows its subtasks</span></div>
+<div class="cls changed"><b>Tracker</b> <span>one more check when a task is moved to done</span></div>
+<div class="cls changed"><b>TaskManager</b> <span>a call to add a subtask</span></div>
+<div class="cls"><b>Workflow, Change</b> <span>same</span></div>
+</div>
+<p>This is one more rule, checked in the same place as the others, before anything changes. The table of moves stays what it is: it says whether done may follow review, and the tracker adds that the subtasks must be done too.</p>
+
+<h4 data-twist="watchers">"People can watch a task and should hear about each move."</h4>
+<div class="strip">
+<div class="cls new"><b>Watcher</b> <span>a small interface with one method that says a move happened</span></div>
+<div class="cls changed"><b>Tracker</b> <span>keeps the watchers of each task and tells them after a move has been made</span></div>
+<div class="cls changed"><b>TaskManager</b> <span>a call to add a watcher</span></div>
+<div class="cls"><b>Task, Workflow, Change</b> <span>same</span></div>
+</div>
+<p>Tell the watchers only after the move has succeeded, so a refused move tells no one, and the part that makes the move doesn't know who is listening. Listening sits beside the log, so moving a task stays as short as before.</p>
+
+<h4 data-twist="undo">"The last move of a task must be undoable."</h4>
+<div class="strip">
+<div class="cls changed"><b>Tracker</b> <span>reads the last Change, sets the old status back and removes the record</span></div>
+<div class="cls changed"><b>TaskManager</b> <span>one call to pass along</span></div>
+<div class="cls"><b>Task, Workflow, Change, Project</b> <span>same</span></div>
+</div>
+<p>The log already holds the old status, so undo reads it and keeps no second record. Say which kind of undo you mean. The undo of review to done is done to review, and that is not an allowed move, so undoing as a new move would be refused. Undoing by removing the last record and putting the old status back avoids that, and leaves a log that shows only what still stands.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A class for each status, such as Todo, Review and Done, that differ only by their list of followers.</li>
+<li>Checking a move with a chain of <code>if</code>s inside <code>move</code>, so every new status edits it.</li>
+<li>Writing the log line before the move is checked, so a refused move leaves a line behind.</li>
+<li>Keeping a separate list of known statuses that must be updated beside the table of moves.</li>
+<li>Letting a move to the same status through, so a task "moves" without going anywhere.</li>
+<li>Treating a task due today as late, or listing done tasks as late.</li>
+<li>Sorting the project's own list for the late report, so the order tasks were added in is lost.</li>
+<li>Drawing people, permissions and comments before anyone asked for them.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, false or an empty list.</li>
+<li formats="classic machine-coding">No answer for two people moving one task at once.</li>
+</ul>
+</section>

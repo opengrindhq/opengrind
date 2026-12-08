@@ -1,0 +1,258 @@
+<section step="1">
+<p>A batch inference service looks like a web service with a slow reply, and a weak answer draws it that way: a queue of rows, some servers, and more accelerators when it is slow. The hard parts are elsewhere. The work is measured in tokens, not requests, and one row can cost many times another. The accelerators are nearly the whole bill, so one that sits idle, or runs a half-empty batch, is money thrown away. And at the size of this pool, failure is routine. Machines die every few hours, and live serving takes most of the pool back every day. So a piece of work will sometimes run twice, and the output must still hold every row exactly once. We start by asking what a row looks like and what hardware we really have.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Which model, and what does a row look like?</p><p><b>Interviewer:</b> One language model of {{params}}, at sixteen bits. An average row has a prompt of {{prompt_tokens}} and asks for {{output_tokens}} back. A prompt may be at most {{max_prompt_tokens}}, and a row may ask for at most {{max_output_tokens}} back; a row over either limit comes back as an error for that row.</p></div>
+<div class="talk"><p><b>You:</b> How big are jobs, and how much comes in a day?</p><p><b>Interviewer:</b> From a few thousand rows to {{big_job_rows}}. All teams together send {{daily_rows}}.</p></div>
+<div class="talk"><p><b>You:</b> What do deadlines look like, and may we refuse one?</p><p><b>Interviewer:</b> Teams pick one, usually within a day. You may refuse a deadline when the job is submitted, but once you accept it, the team plans on it.</p></div>
+<div class="talk"><p><b>You:</b> What hardware, and how much of it is ours?</p><p><b>Interviewer:</b> Machines of {{accels_per_machine}}, each with {{accel_mem}} of memory at {{mem_bw}} and {{peak_flops}} of dense sixteen-bit compute. Treat those as round. Live serving lends batch {{trough_accels}} outside its peak and leaves you {{peak_accels}} during its {{peak_hours}}. It gives {{notice_s}} of notice before it takes a machine back.</p></div>
+<div class="talk"><p><b>You:</b> Where do results go?</p><p><b>Interviewer:</b> One output row for each input row, or an error record for it, keyed by the row's id, in our object store. The team fetches the files listed for its job.</p></div>
+<div class="talk"><p><b>You:</b> How is cost shown?</p><p><b>Interviewer:</b> Per job, and per {{quote_rows}} so teams can compare. An accelerator-hour costs us {{price}}.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that runs one model over every row of a large input, on a pool it shares with other teams and borrows from live serving. It must do four things:</p>
+<ul>
+<li>Accept a job, made of an input file or dataset, a model version and a deadline, and pin the input so it can't change under the job.</li>
+<li>Split the job, schedule its pieces on the shared pool, and retry pieces that fail or run slow.</li>
+<li>Write one result for every input row, even when a worker dies, is taken back, or comes back late.</li>
+<li>Report progress while it runs, and the results and the cost when it is done.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Every row once.</b> No row is skipped or written twice, whatever fails or retries, and a count at the end proves it.</li>
+<li><b>Deadlines that hold.</b> A deadline is promised only when the pool can meet it. Otherwise it is refused at submission, with the earliest one we can meet.</li>
+<li><b>Cheap.</b> Accelerators spend their time on rows that count, at the lowest cost per row we can reach, and we can say what that cost is.</li>
+<li><b>A good tenant.</b> A machine goes back to live serving within its notice, and no committed work is lost when it does.</li>
+<li><b>Fair.</b> One team's huge job can't starve another team's small one.</li>
+</ul>
+<p>We leave out live endpoints, training, choosing or tuning models, how the tokenizer works inside, and billing beyond the usage record we keep.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the model and the hardware, because everything else is a multiple of one accelerator. Then the jobs and the pool.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Begin with memory. The weights take {{weight_bytes}}. Every token a sequence holds keeps {{kv_per_token}} of attention cache, its keys and values, {{kv_width}} in each of {{layers}}, so an average row, prompt and output together, holds {{kv_per_seq}}. After the weights and {{runtime_overhead}} for the runtime, there is room for {{max_seqs}}, each an average row. That is not what caps the batch, and the second deep dive shows why: the batch stops at {{decode_batch}}.</p>
+<p>Next, time. Reading a prompt and writing an output are different work. A prompt is read in one pass over all its tokens, so it is limited by compute: two operations per parameter for each token, at {{mfu}} of peak, which we call model flops utilisation. That is {{prefill_s_row}} of accelerator time for an average prompt. Writing the output is limited by memory instead. Each decode step reads every weight and every cached token once, and gives one new token to every sequence in the batch. A step of {{decode_batch}} reads {{weight_bytes}} of weights plus {{cache_used}} of cache and takes {{step_s}}. A row needs one step for each of its {{output_tokens}}, but shares every step with the whole batch, so its share is {{decode_s_row}}. {{fig:load}} draws the two to scale.</p>
+<figure data-figure="load"></figure>
+<p>Reading the prompt is most of a row's cost. So the batching that matters is the one that never wastes compute on a prompt, and a bigger decode batch can save at most the small bar. We add the two as if they ran one after the other; mixing prompt reading into decode steps hides a little of the decode time, so the sum is slightly cautious. One accelerator finishes {{rows_per_s}}.</p>
+<p>One term is left out of that sum. Attention compares each token with every token before it, so its work grows with the square of a prompt's length, not in line with it. At the average prompt it adds {{attn_share}} of the weights' work. Even at the longest prompt allowed, five times longer, it stays at a few percent, so we leave it out and say so.</p>
+<p>Now money. We plan for each accelerator to spend {{busy}} of its held time on rows that get committed. The rest goes to model loads, work lost to failures and reclaims, second copies of slow shards, and gaps between shards. A pool planned at full use has no room for any of that. At {{price}} an accelerator-hour, {{quote_rows}} cost {{cost_per_k}}. The large job of {{big_job_rows}} holds {{job_accel_h}} and costs {{job_cost}}. To finish within a day it needs {{need_accels}} for the whole day.</p>
+<p>Is the pool big enough? Live serving lends {{trough_accels}} outside its peak and {{peak_accels}} during it, an average of {{avg_accels}} over a day. At the same rate and busy share, the pool finishes {{day_capacity}}. {{fig:pool}} sets that against what teams send, {{daily_rows}}, a load of {{pool_load}}. There is room, but not much, and it is not spread evenly. For {{peak_hours}} a day the pool is a third of its size, so it falls behind at the peak and catches up after. That is why a deadline is checked against the pool hour by hour, not against the day's total.</p>
+<figure data-figure="pool"></figure>
+<p>A job has to be cut into pieces small enough to move. We size pieces by time, not by rows, because time is what a reclaim notice and a failure take away. A shard is {{shard_s}} of one accelerator's work, {{shard_rows}} at average lengths, and the large job is {{big_job_shards}}. Within a shard, a worker commits its output every {{part_s}}, a part of {{part_rows}} written as one small file. Across the whole pool that makes {{commits_per_s}}. Each worker also pushes its hold on every {{renew_s}}, so the scheduler knows it is alive, which adds {{renew_per_s}}. The job store takes {{store_writes_per_s}} in all, most of them renewals, each a write to one row by its key. That is the number the job store is sized by, not the rows, and one database takes it. Some worker frees up every {{free_every}}, which is all the scheduler has to keep up with.</p>
+<p>And failure. One machine fails about once every {{machine_mtbf_h}}, but with {{trough_accels}} lent, {{accels_per_machine}} to a machine, one fails somewhere in the pool every {{pool_mtbf_h}}, several times a day. Each failure loses at most {{loss_per_fail}}: the part in flight, the silence before its shard is handed out again, and a model load on the new worker, for every accelerator of the machine. That rounds to nothing next to a day of the pool. The reclaim at each live peak is bigger and comes every day, and it is what sets the size of a part, as the second deep dive shows.</p>
+
+<h3>The API</h3>
+<p>Four calls do the work. A job is a request to run, not a call that waits for results.</p>
+<pre><code>POST /jobs
+  header:  Idempotency-Key
+  body:    input (a file or a dataset), modelVersion, deadline,
+           maxOutput (for the job or per row, never above the limit)
+  returns: jobId, an estimate of cost and finish time
+           or refused, with the earliest deadline we can meet</code></pre>
+<p class="note">The key makes a retried submission the same job, never a second one.</p>
+<pre><code>GET /jobs/:id
+  returns: state, rows committed of rows in, cost so far
+           when done, short-lived links to the list of files</code></pre>
+<pre><code>POST /jobs/:id/cancel
+  returns: cancelled; parts already committed stay, and are charged</code></pre>
+<p>{{fig:cancel}} draws a cancel: the job is marked cancelled, and the parts already saved stay and are charged.</p>
+<figure data-figure="cancel"></figure>
+<pre><code>GET /teams/:team/usage
+  returns: accelerator-hours and cost, by job and by day</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the service keeps, in a database we call the job store. <code>jobs</code> holds one row per job, with its pinned input, its model version, its deadline and its estimated accelerator-hours. <code>shards</code> cuts each job by byte range in the input snapshot, always at a row start, so a shard is a range of a file that never changes, which anyone can read again. Its <code>attempt</code>, <code>holder</code> and <code>held_until</code> say who runs it now and for how long. <code>parts</code> has one row per committed part, unique on the job, the shard and the part, and its token counts are the usage record the bill is summed from. Nothing else counts a row as done: a file in the object store with no part row pointing to it is not output. The row id of an output is the input's own id, or its byte offset in the snapshot when it has none.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the team on the left. A team's client calls the gateway, which signs it in and forwards to the job service. The job service pins the input in the object store, records the job in the job store, and hands it to the planner, which cuts it into shards. The scheduler gives each free worker a shard, choosing by deadline and by team. Workers, one per accelerator, load the model from the registry, read rows from the object store, write their results back as part files, and commit each part in the job store. The fleet broker is live serving's side of the pool: it lends machines outside its peak and takes them back with notice. The finisher checks each finished job's counts and writes its list of files. Notice where decisions live. Whether a part is done, who holds a shard and what a job has cost are all rows in the job store, so every other box can restart and ask it. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Submitting a job</h3>
+<p>{{fig:submit}} walks a job in. Two things to notice. The fourth message is where a deadline is promised or refused, before the team has waited for anything: the job service estimates the job's accelerator-seconds and checks them against the pool, as the third deep dive explains. And the planner runs after the answer, so a large input never holds up the reply. The planner samples rows to count their tokens and cuts shards at row starts, so every shard is a fixed range of the pinned snapshot.</p>
+<figure data-figure="submit"></figure>
+
+<h3>Running one shard</h3>
+<p>{{fig:run}} is the path every row takes, and it runs many times a second across the pool. Notice that the try is raised in the same transaction that names the holder, before the shard leaves the scheduler, and that the worker writes its file before it commits, under a name no other try uses. The framed loop repeats about ten times a shard. The model is loaded only when the worker holds another one, which the scheduler works to avoid.</p>
+<figure data-figure="run"></figure>
+
+<h3>Closing a job and collecting it</h3>
+<p>{{fig:collect}} closes a job and hands it over. The finisher counts before it writes anything the team can see, and the list of files is the last thing written, so a team that finds a list finds a whole job. The cost is summed from the parts, not from a meter running beside them, so it can't charge for a part the job didn't keep. The answer goes back to the team the way the question came, through the job service and the gateway.</p>
+<figure data-figure="collect"></figure>
+</section>
+
+<section step="4">
+<p>Three problems deserve more time. Writing every row exactly once from work that sometimes runs twice. Getting the most committed rows from each accelerator-hour. And sharing the pool so that deadlines hold and no team starves another.</p>
+
+<h3>Every row once, from work that runs more than once</h3>
+<p>A shard will sometimes run twice. Its worker's machine dies; live serving takes the machine back; or the worker stalls long enough that the scheduler gives up on it and hands the shard to someone else, and then it wakes up and carries on. We can't stop work from running twice. What we can do is make sure only one run's output for each row counts, and that no row falls between two runs. {{fig:late-commit}} shows the hardest case: a slow worker that comes back after its shard has moved, and tries to commit a part the second worker is about to write too.</p>
+<figure data-figure="late-commit"></figure>
+
+<h4>Append rows as they finish</h4>
+<p>Each worker appends its results to the job's output as rows finish. It is simple, and wrong twice over. A shard run again appends its rows again, so every retried row appears twice. And a worker that dies mid-shard leaves some rows written and others not, with nothing to say where it stopped.</p>
+
+<h4>One name per shard, overwritten on retry</h4>
+<p>Each shard writes one file with a fixed name, and a retry writes over it. Duplicates go, but the last writer wins, and the last writer may be the slow worker from the figure, whose file is older or incomplete. Nothing says which run's file is the whole one.</p>
+
+<h4>A file per try, and a commit that decides</h4>
+<p>Each part's output goes to a file named by its shard, its part and its try, so no two runs ever write the same file. A file counts only once a row in <code>parts</code> points to it, and that row is inserted by one transaction in the job store:</p>
+<pre><code>insert the part row (job, shard, part, try, file, checksum, rows in, rows out, tokens)
+  only if the shard's try is this try,
+       or the shard is marked copied and this is the try just before it
+  and the shard's held_until is still ahead, by the store's clock
+  and no row for (job, shard, part) exists</code></pre>
+<p>Three things make this exact. Every handing-out raises the shard's try in the same transaction that names its holder, so a worker the scheduler has given up on carries a try that is no longer current, and its next commit is refused: it stops there, having wasted at most one part. The unique key on the job, the shard and the part means a byte range is committed once, whoever ran it. And a part's rows are fixed by the shard alone: the worker weighs each row of the shard by its prompt tokens and the most output it may ask for, and cuts the shard's byte range at even steps of that weight, each moved forward to the next row start. The same rows give the same cuts, so the second part of any try holds exactly the same rows, and each part is about the same amount of work. A new try reads the parts already committed and starts at the first one missing.</p>
+<p>The bill rides along. The token counts are columns of the same part row, so a part is charged when it is committed and never again, and a refused commit charges nothing. If the reply to a commit is lost, the worker sends the same commit again. It finds a row with its own try and file, takes that as success and carries on. If it finds another try's row, it stops, unless the shard is marked copied, as the third deep dive explains.</p>
+<p>{{fig:lost-reply}} draws the lost reply. The part was saved the first time, so the second send changes nothing and charges nothing; the worker only learns that its part counts.</p>
+<figure data-figure="lost-reply"></figure>
+<p>The end of a job is a count, not a hope. {{fig:parts}} shows the last shard of a job, shorter than the rest, and its three parts. The finisher checks that each shard's parts meet end to end, from the shard's first byte to its last, so no range is missing; that each part wrote one result or one error record for every row it read; and that the rows of all shards add up to the rows a counting pass found in the snapshot, run once beside the first shards. It also checks each file's stored checksum against the one its part row recorded. Only then does it write the job's list of files, last, and close the job. Until the count holds, there is no list, so a team never sees one with a part missing.</p>
+<figure data-figure="parts"></figure>
+<p>{{fig:shard-life}} is the life of one shard. A shard whose worker goes quiet for {{lease_s}}, or whose machine is taken back, goes back to waiting and is handed out again under its next try. One case needs a rule of its own: a row that crashes the worker every time, such as one that trips a fault in the runtime. Retrying it for ever would stall the job. After the third failed try on the same part, the next try runs that part in small batches to find the row, writes it as an error record with the reason, and runs the rest as usual. The row is still counted, as an error, so the count at the end still holds.</p>
+<figure data-figure="shard-life"></figure>
+<figure id="once-options"><table class="compare">
+<thead><tr><th>Append rows as they finish</th><th>One name per shard, overwritten</th><th class="picked">A file per try, a commit that decides<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Nothing kept beside the output</li></ul></td><td><ul><li>A retry replaces its own output</li><li>No duplicates from retries</li></ul></td><td class="picked"><ul><li>A part counts once, whoever ran it</li><li>A worker given up on is refused</li><li>The charge is in the same row</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A rerun appends every row again</li><li>A crash leaves a shard half written</li></ul></td><td><ul><li>A late worker overwrites a whole file</li><li>Nothing says which file is complete</li></ul></td><td class="picked"><ul><li>A transaction for every part</li><li>Files of lost tries to clean up</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to write results that may be computed twice</figcaption></figure>
+<p>{{fig:once-options}} compares them. <b>We choose a file per try and a commit that decides.</b> The job store is the one place that says a part is done, and the transaction that says so also checks who may say it, so no slowness, retry or lost reply can make a row count twice or not at all. The cost is a transaction per part, {{commits_per_s}} across the pool, and some files nobody points to.</p>
+<div class="talk"><p><b>Interviewer:</b> Why stop the old worker at all? With the unique part key, its commit would still be correct.</p><p><b>You:</b> For that one part, yes. But a worker that went silent past its hold may be broken, a device that hung and came back, and we would rather not trust its output when a healthy worker is already on the shard. And if it kept going, two workers would race over every remaining part, paying for the shard twice. Refusing it at its next commit costs at most one part, and keeps the hold true, so the scheduler's view of who runs what is the real one.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Files nobody points to.</b> Every refused or lost try leaves files behind. A cleaner deletes files in a job's folder with no part row once they are a day old. A try that hasn't committed by then lost its hold long ago and can never commit, so nothing the cleaner deletes can still be needed.</li>
+<li><b>The job store fails over.</b> A commit is answered only once a replica has it, so no committed part is lost. Commits pause for the seconds of the switch, workers resend the same commit, and holds are pushed on after, so the pause takes no shard away.</li>
+<li><b>Two tries give different outputs.</b> Arithmetic in a different batch can change a sampled token. Only the committed part's file counts, so the team sees one answer per row, and sampling is seeded from the job and the row id, so a rerun usually gives the same answer.</li>
+</ul>
+<p>{{fig:store-failover}} draws the switch: the commit that was in flight is sent again, and the hold is pushed on, so no shard is lost.</p>
+<figure data-figure="store-failover"></figure>
+
+<h3>Keeping the accelerators busy at the lowest cost</h3>
+<p>The accelerators are the bill, so the question is how many committed rows each accelerator-hour buys. Two things decide it: how full each accelerator is while it runs, and how much of its held time it spends running rows at all. Start with what fits. {{fig:memory}} shows one accelerator's memory.</p>
+<figure data-figure="memory"></figure>
+<p>The weights take {{weight_bytes}} and the runtime {{runtime_overhead}}. Memory would hold {{max_seqs}}, but the batch stops at {{decode_batch}}, and the reason is compute. A decode step reads every weight once, and spends two operations per parameter on each sequence in the batch. Below about {{knee_tokens}} a step, the read takes longer than the arithmetic, so another sequence rides along almost free. Above it, the arithmetic catches up, each sequence added costs its own time, and it takes compute that the prompts being read in the same steps need. A full batch holds {{cache_used}} of cache and leaves {{mem_left}}. That room is not waste: long prompts use it first, as we will see.</p>
+
+<h4>Batches padded to the longest prompt</h4>
+<p>The plainest way to batch is to take rows as they come, pad every prompt to the longest allowed so they line up, and run the batch until its longest output ends. {{fig:batching}} shows the prompts of one part and both ways of running them. Padding means reading {{max_prompt_tokens}} for every row, most of it nothing, and since reading prompts is most of a row's cost, that sets the pace: one accelerator gives {{static_rows_per_s}}, and {{quote_rows}} cost {{cost_per_k_static}}. The sum leaves out the wait for the longest output, so the real figure is worse.</p>
+<figure data-figure="batching"></figure>
+
+<h4>Sorted by length, refilled at every step</h4>
+<p>A worker reads a part, sorts its rows by prompt length, and feeds them into the batch shortest first. Each prompt is read at its own length, with no padding. At every decode step, a row that has finished leaves and the next row takes its place, so the batch stays full and no row waits for another's output. Long prompts are read in chunks, a fixed number of tokens per step for any one prompt, beside the decode work, so a long prompt never takes a whole step and stalls the rows already writing. Because short prompts go first, the long ones run together at the end of the part, where they can use the room that is left. One accelerator gives {{rows_per_s}}, and {{quote_rows}} cost {{cost_per_k}}.</p>
+
+<h4>Send rows to a live endpoint</h4>
+<p>We could skip a batch system and call live serving for each row. But live serving keeps batches small enough to answer each user quickly, keeps spare capacity for its own peak, and would see our rows as a flood at its busiest hour. We would pay for its latency targets and its headroom with no need of either, and we couldn't pause our work when it needs its machines back.</p>
+<figure id="batch-options"><table class="compare">
+<thead><tr><th></th><th>Padded to the longest</th><th class="picked">Sorted, refilled every step<span>chosen</span></th><th>A live endpoint</th></tr></thead>
+<tbody>
+<tr><td><b>Rows a second on one accelerator</b></td><td class="bad">{{static_rows_per_s}}</td><td class="picked good">{{rows_per_s}}</td><td>Lower, batches kept small for speed</td></tr>
+<tr><td><b>Cost of {{quote_rows}}</b></td><td class="bad">{{cost_per_k_static}}</td><td class="picked good">{{cost_per_k}}</td><td>Live prices, headroom included</td></tr>
+<tr><td><b>A long prompt</b></td><td>Every row pays for it</td><td class="picked">Read in chunks, the rest keep going</td><td>Slows the users beside it</td></tr>
+<tr><td><b>Handing machines back</b></td><td>At the end of a batch</td><td class="picked">After the current part</td><td>Not ours to decide</td></tr>
+</tbody></table><figcaption>Three ways to run a part's rows</figcaption></figure>
+<p>{{fig:batch-options}} compares them. A full batch is half the story; the other half is held time spent on rows. Three things eat it. Loading a model takes {{load_s}}, {{switch_cost}} of a shard, so a worker that changed model for every shard would add a fifth to every shard's time. The scheduler keeps a worker on the model it has loaded, and only moves it when a job of another model would otherwise fall behind its reservation. Failures, as step two showed, lose little. And reclaims: once a day, at the start of the live peak, most of the pool goes back. {{fig:reclaim}} shows how one machine goes.</p>
+<figure data-figure="reclaim"></figure>
+<p>The broker gives {{notice_s}}, {{notice_over_part}} the time of one part. The scheduler tells the machine's workers to drain. Each finishes the part it is on, commits it, and gives its shard back to waiting, so the next try starts at the first part not committed. That promise needs a part whose end is known before it starts, and a row's output is where it could run away. A row decodes one token a step until it stops, so a row with no limit could keep its part open for as long as it liked, and no part size would fit any notice. So every row carries the most output it may have, set by the job, and never more than {{max_output_tokens}}. A row that asks for more is written as an error record with the reason when it is read, as a prompt over {{max_prompt_tokens}} is, and decoding stops at each row's own limit.</p>
+<p>The longest output then takes {{longest_decode_s}}, even at the slowest step there can be, when the cache fills every byte the weights and the runtime leave. {{fig:drain-time}} lays the worst part against the notice. Its rows go in over about {{part_s}}, since parts are cut by the work of their prompts and the output they may ask for, and the last row in may still need {{longest_decode_s}} after it enters. The part is committed by {{part_worst_s}}, well inside the notice. So a reclaim loses no committed work, only the moments of notice left over. Failures alone would let parts run far longer and commit less often. It is the notice, with the cap on output, that sets their size.</p>
+<figure data-figure="drain-time"></figure>
+<p>The end of the peak is the reverse, and it comes all at once. {{returning_accels}} come back to batch in the same minute, none with our model loaded, and each needs {{weight_bytes}} of weights: {{burst_bytes}} in all. The registry serves {{registry_bw}} to all its readers together. If every worker reads its own copy, they share that rate, and the last finishes after {{burst_naive_s}}, with every returning accelerator idle meanwhile: {{burst_lost_h}} thrown away each day. {{fig:return-load}} lays out both ways. Instead, each returning machine reads the model once and copies it to its other accelerators over the fast link inside the machine, which never touches the registry. The registry then serves one copy per machine, and the reads end after {{burst_machine_s}}, inside the {{load_s}} a load was planned at. That needs the whole machine on one model, so the scheduler picks the model for each returning machine before it hands out any shard, the one with the most waiting work behind its reservations, and gives a worker a shard only once its model is in memory, so no hold is held by a worker still loading.</p>
+<figure data-figure="return-load"></figure>
+<p><b>We choose rows sorted by length and refilled at every step, a cap on every row's output, and workers that keep their model, drain on notice and come back with one read per machine.</b> On the same accelerator the rate goes from {{static_rows_per_s}} to {{rows_per_s}}, so the cost of {{quote_rows}} falls from {{cost_per_k_static}} to {{cost_per_k}}, the machines we borrow go back on time with nothing committed lost, and they come back to work in under a minute.</p>
+<div class="talk"><p><b>Interviewer:</b> You leave {{mem_left}} unused. Why not double the batch?</p><p><b>You:</b> Because the batch is not where the time goes. A row's share of decoding is {{decode_s_row}}, against {{prefill_s_row}} to read its prompt, so even a decode that cost nothing would save only that small share. Past the knee, each step's arithmetic has caught up with its read, and the extra sequences take compute the prompts in the same steps need. The memory has a better use: long prompts.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Long rows.</b> A row near the longest prompt holds nearly five times an average row's cache, so a part made of them fits about a fifth of the {{max_seqs}}, below {{decode_batch}}: memory, not compute, now caps the batch, and each prompt takes five times as long to read. A row at both limits holds more still, and only {{max_long_seqs}} such rows fit at once. Rows a second fall about as much. The planner's token sample prices this at submission, so the estimate and the deadline check already see it, and the team pays for its tokens.</li>
+<li><b>A part slower than the notice.</b> The cap makes {{part_worst_s}} the worst a healthy worker takes, but a slow accelerator can still go past it. A worker that has not committed by a margin before the notice ends gives up the part and releases the shard, losing at most that part. A machine taken with no notice at all is a failure: its shards come back after {{lease_s}} of silence.</li>
+<li><b>The registry slows.</b> The return then takes longer than {{burst_machine_s}}. Workers wait with no shard, so nothing is held and nothing is billed; the time is counted against the busy share. A machine that has a model can also pass it to another over the network between machines, so the registry serves each model only a few times.</li>
+<li><b>Many models.</b> Each model on the pool pulls workers off theirs at {{load_s}} a move. A load is counted in the fair share of the team whose shard caused it, so a team running many small models spends its own share on loads, while its bill stays by tokens.</li>
+</ul>
+
+<h3>Sharing the pool and meeting deadlines</h3>
+<p>Many teams share one pool, and their jobs differ by a million times in size and by days in deadline. {{fig:schedule}} has three of them. The first question is what to share. Requests mean nothing here: one row can cost many times another. We share accelerator-seconds, estimated from tokens. Reading a prompt costs {{prefill_s_row}} for {{prompt_tokens}} and writing costs {{decode_s_row}} for {{output_tokens}}, about the same time per token either way, so a job's estimate is its sampled tokens times one rate, corrected from the times its committed parts really took.</p>
+<figure data-figure="schedule"></figure>
+
+<h4>First come, first served</h4>
+<p>Jobs run in the order they arrive. Job A, {{big_job_rows}} due in a day, takes the whole pool. Job B, twenty million rows due in three hours, waits behind it and misses. Yet A needed only {{need_accels}} to make its day.</p>
+
+<h4>A fair share for each team</h4>
+<p>Each team gets a share of accelerator-seconds over a window, and a team below its share goes first. Teams can't starve each other, but a share says nothing about time. Job B's team is also running job C, due in a week, and its share is split between them with no regard for which is urgent, so B may still miss.</p>
+
+<h4>Reserve what each deadline needs, share the rest by team</h4>
+<p>When a job is accepted, it gets a reservation: the accelerator-seconds it still needs, laid over the hours to its deadline. How they are laid matters, because the pool is not the same size all day. {{fig:peak-load}} shows the peak. Batch keeps {{peak_accels}}, and the busy share leaves {{peak_usable}} for committed work. If every job spread its work evenly to its deadline, a day's rows would ask for {{day_need_accels}} in every hour, the peak included: {{peak_reserve_over}} what the peak can give. So a reservation is laid in proportion to the room the forecast pool has left in each hour. If the whole day's work were promised that way, it would take {{peak_reserved}} of the peak and leave {{peak_spare}} unpromised. Job A's reservation averages {{need_accels}} over its day, but is only {{big_job_peak_accels}} during the peak, and more outside it.</p>
+<figure data-figure="peak-load"></figure>
+<p>When a worker frees up, the scheduler first looks for a job behind its reservation for the hours so far, and takes the one furthest behind. If none is behind, it picks the team furthest below its fair share, and within that team the job due soonest. Among near-equal choices it prefers a shard of the model the worker already holds. Time a team doesn't use goes to the others, and is not owed back.</p>
+<p>A reservation is only worth something if the pool can honour all of them, so the job service checks before it promises. {{fig:admit}} shows the check. Promises are kept hour by hour in a small table of the job store, <code>hours</code>: one row per hour of live serving's forecast, holding the accelerator-seconds the pool will have in that hour at the busy share, and the seconds already promised, which may never pass the first. To check a job, the job service estimates its accelerator-seconds from its sampled tokens and, in one transaction, locks the hour rows from now to the deadline, places the job's need into the room they have left, and writes the job row with its reservation. If the room left before the deadline is less than the need, nothing is written, and the job is refused with the earliest deadline by which enough room adds up. Because every promise is written into the hours it uses, a new job can't take time an older promise counted on: that time is already marked as promised, whatever the older job's deadline.</p>
+<p>Two copies of the job service can check two jobs in the same second, and each job might fit alone but not both. Both transactions lock the same hour rows, always in hour order, so the second waits on the first hour row the first one holds, then reads the room the first left. It is placed in what remains or refused; two promises can never share one hour's last seconds, and since locks are always taken in the same order, two checks never wait on each other in a circle. The team's submission key is unique in the same transaction, so a retried submission finds its job and gets the same answer, and the team's quota of reserved accelerator-seconds is checked and added there too. When a job's estimate is refreshed, its reservation is moved by the same transaction. A team hears no at submission, not at the deadline.</p>
+<figure data-figure="admit"></figure>
+<p>No job, however big, blocks another for long, because nothing the scheduler hands out is bigger than one shard, {{shard_s}} on one accelerator. A new job with a near deadline gets the next free worker, and one frees up every {{free_every}}. No shard needs more than one accelerator either, since the model fits on one, so there is no need to gather many accelerators at once and none of the deadlocks that gathering brings.</p>
+<p>The end of a big job has a problem of its own. The job is done only when its last shard is, and among {{big_job_shards}}, a few land on a slow accelerator, one running hot or on a poor link. {{fig:tail}} shows the last shards of the large job. A shard running past half again its expected {{shard_s}}, whose worker still renews its hold on time, gets a second copy on the next free worker. The rule is for a worker that is slow, not gone: one that stops renewing loses the shard after {{lease_s}} and is refused as before. The copy raises the try like any handing-out and marks the shard copied. While it is marked, the commit accepts the new try and the one just before it, either of the two may renew the hold, and a worker of either that finds a part already committed by the other skips to its next missing part instead of stopping. Any other refusal still stops a worker. The copy works the missing parts from the shard's last part backward while the slow try goes forward, so they meet in the middle, and at most the one part both are on when they meet runs twice; the unique part key gives it to whichever commits first. When every part is in, the shard is done and both stop. If either dies, the other carries on to the end. If both go quiet, the hold lapses, the shard is handed out under a new try with the mark cleared, and both older tries are refused. Copies are made only for a job's last shards and only from idle workers, so they cost a little spare time and never take a worker from a reservation.</p>
+<figure data-figure="tail"></figure>
+<figure id="share-options"><table class="compare">
+<thead><tr><th>First come, first served</th><th>A fair share for each team</th><th class="picked">Deadlines reserved, the rest by team<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Easy to explain</li></ul></td><td><ul><li>No team starves another</li><li>Idle time is used</li></ul></td><td class="picked"><ul><li>Every promise checked and kept</li><li>Idle time still shared</li><li>A big job can't block a small one</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A big job blocks every small one</li><li>Deadlines met by luck</li></ul></td><td><ul><li>Says nothing about time</li><li>A near deadline can still miss</li></ul></td><td class="picked"><ul><li>Rests on a forecast of the pool</li><li>Some deadlines are refused</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share the pool</figcaption></figure>
+<p>{{fig:share-options}} compares them. <b>We choose reservations for deadlines, laid over the forecast hour by hour, and a fair share by team for the rest.</b> A promise is checked and written in one transaction when it is made and kept by the first rule of every pick, and what is left is shared in the unit that is really scarce, accelerator-seconds, so a team's long prompts cost that team and nobody else.</p>
+<div class="talk"><p><b>Interviewer:</b> A team splits its billion-row job into a thousand jobs, each due in an hour. What happens?</p><p><b>You:</b> Splitting buys nothing in the fair share, since the share belongs to the team, not the job. The deadlines are what it is after, since each job asks for a reservation. So every team has a quota of reserved accelerator-seconds over a window, and past it, deadlines are refused with the earliest one its quota allows. The jobs can still run, at the team's share.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The forecast is wrong.</b> If live serving takes more at its peak than it said, the reservations no longer fit. In each peak hour the promises leave {{peak_spare}} of the busy share unpromised, and the busy share itself keeps some room, so a forecast that misses by less than that breaks no promise. Beyond it, the scheduler serves reservations first, in deadline order, and lets fair shares fall to nothing. The job service writes the new forecast into the hour rows, checks every promise against it, and tells a team at once if its job is now late, with a new estimate.</li>
+<li><b>The token sample is wrong.</b> A job whose rows are longer than sampled needs more than it reserved. Its estimate is refreshed from the tokens of its committed parts every few minutes, the reservation with it, and a job that can no longer make its deadline is reported early.</li>
+<li><b>Copies that meet.</b> The two tries of a copied shard can be on the same part when they meet. The first commit wins and the other's work on that part is lost: at most one part of {{part_s}} per copy, paid by the pool, never billed to the team.</li>
+<li><b>The scheduler restarts.</b> Holds live in the job store, so running shards keep running, and the new scheduler rebuilds its view from the holds and from workers announcing themselves. A shard assigned just before the restart, whose worker never heard, is handed out again after {{lease_s}}.</li>
+</ul>
+<p>{{fig:scheduler-restart}} draws the second: the new scheduler reads the holds, the workers announce themselves, and the lost assignment is made again.</p>
+<figure data-figure="scheduler-restart"></figure>
+<p>{{fig:forecast}} draws the first of these: a forecast that takes more of the peak than the promises left room for. The hour rows change first, every promise is checked against them, and a job that can no longer make its deadline is marked late with a new estimate, which its team sees at once, not at the deadline.</p>
+<figure data-figure="forecast"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the pool and the teams grow, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Deadlines at the live peak, if live serving takes more than forecast</td><td>Promised seconds in the peak hours above the new forecast; jobs behind their reservations</td><td>Refuse new deadlines sooner, warn teams early, ask the broker to stagger its reclaim</td></tr>
+<tr><td>A slow accelerator</td><td>Its part times far above others on the same model</td><td>Take it out and report its machine; copies cover the end of a job</td></tr>
+<tr><td>An accelerator that computes wrong values</td><td>A sampled part scored again on another machine: its committed output read back in one pass, and the log-probabilities the first worker recorded in the part file differ beyond a small tolerance</td><td>Take it out; mark every part it committed since its last clean check void, so its shard reopens under a new try that may replace a void part; for a job already closed, write a new file list and tell the team</td></tr>
+<tr><td>The job store, as the pool grows</td><td>Write times and lock waits rising past today's {{store_writes_per_s}}, most of them renewals</td><td>Renew once per machine for all its workers; split parts by job across databases, since commits of different jobs never meet</td></tr>
+<tr><td>Many models on one pool</td><td>Model loads per hour, held time lost to loads, the time after each peak until every machine has a model</td><td>Keep groups of workers on busy models, pass models between machines, charge loads to the team</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Borrowed machines.</b> Cheap capacity outside the live peak, at the cost of a daily reclaim and a pool that shrinks to a third for {{peak_hours}}.</li>
+<li><b>Parts of {{part_s}}.</b> A reclaim loses nothing committed, at the cost of a transaction per part and many small files.</li>
+<li><b>A cap on output.</b> No row may ask for more than {{max_output_tokens}}, so every part has a known end inside the notice, at the cost of refusing rows that wanted more.</li>
+<li><b>A busy share of {{busy}}.</b> Room for loads, failures and copies, at the cost of planning below the pool's full use.</li>
+<li><b>Refusing deadlines at submission.</b> Teams sometimes hear no, and in exchange a yes holds.</li>
+<li><b>Billing by tokens, not by time held.</b> A team pays the same whether its shard ran on a fast chip, a slow one, or twice; the pool carries the difference.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Rows a second per accelerator for each model, and the busy share as it really is: committed part time over held time.</li>
+<li>Promised seconds against the forecast, hour by hour, and the promises at risk.</li>
+<li>Refused commits and tries per shard, which show workers going quiet.</li>
+<li>The longest part time against the notice, and the time after each peak until every returning worker has its model.</li>
+<li>Sampled parts scored again on another machine, one part in a thousand, by reading the committed output back and comparing the log-probabilities the first worker recorded, since a fresh run in another batch may sample other tokens. That costs about a tenth of a percent of the pool and checks each accelerator a few times a day.</li>
+<li>Cost per {{quote_rows}} by job, and each job's estimate against what it really cost.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Models too big for one accelerator: whole machines as the unit, placed all or nothing, and drained together.</li>
+<li>A cheaper tier with no deadline, run only on time nobody reserved, and the first to give way.</li>
+<li>Results handed over as parts commit, for teams that want to start early.</li>
+<li>Reusing the cache of a long prompt start that many rows of one job share, kept within that job.</li>
+</ul>
+</section>

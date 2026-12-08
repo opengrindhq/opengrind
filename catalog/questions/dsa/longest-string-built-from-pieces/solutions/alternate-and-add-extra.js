@@ -1,0 +1,6 @@
+function longestBuiltString(x, y, z) {
+    // Equal counts let every piece be used: AA and BB alternate, and the AB pieces go where they cannot clash.
+    if (x === y) return 2 * (x + y + z);
+    // Otherwise the smaller count sets the pairs, and the larger kind adds one extra piece at an end.
+    return 2 * (2 * Math.min(x, y) + z + 1);
+}

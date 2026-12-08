@@ -1,0 +1,60 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: rooms, label: Bookable rooms across all offices, value: 5000, unit: rooms}
+    - {id: employees, label: People who may book, value: 50000, unit: people}
+    - {id: bookable_hours, label: Hours a day a room can be booked, value: 10, unit: hours}
+    - {id: slot_s, label: Length of one bookable slot, value: 1800, unit: s}
+    - {id: booked_share, label: Share of slots that are booked on a working day, value: 60, unit: '%'}
+    - {id: slots_per_booking, label: Slots in an average booking, value: 2, unit: slots}
+    - {id: views_per_person, label: Times a person looks at free times in a day, value: 6, unit: views}
+    - {id: screen_refresh_s, label: How often a wall screen checks its room by polling, value: 30, unit: s}
+    - {id: fast_poll_s, label: Check interval that would look instant by polling, value: 2, unit: s}
+    - {id: safety_refresh_s, label: Slow refresh a screen keeps as a safety net, value: 300, unit: s}
+    - {id: peak_factor, label: Busiest second over the average, value: 5}
+    - {id: change_share, label: Bookings later canceled or moved, value: 20, unit: '%'}
+    - {id: clash_share, label: Booking attempts that meet a slot just taken, value: 3, unit: '%'}
+    - {id: work_days, label: Working days in a year, value: 250, unit: days}
+    - {id: row_bytes, label: Bytes of one slot row with its indexes, value: 100, unit: bytes}
+    - {id: retention_years, label: Years bookings are kept, value: 2, unit: years}
+    - {id: read_capacity, label: Reads one database copy takes at most, value: 5000, unit: reads/s}
+  formulas:
+    - {id: slots_per_room_day, label: Slots in one room's bookable day, formula: bookable_hours * HOUR / slot_s, unit: slots}
+    - {id: bookings_day, label: Bookings made on a working day, formula: rooms * slots_per_room_day * booked_share / 100 / slots_per_booking, unit: bookings}
+    - {id: work_day_s, label: Seconds in the bookable day, formula: bookable_hours * HOUR, unit: s, aside: true}
+    - {id: book_qps, label: Bookings per second on average, formula: bookings_day / work_day_s, unit: bookings/s}
+    - {id: peak_book_qps, label: Bookings per second at the busiest moment, formula: book_qps * peak_factor, unit: bookings/s}
+    - {id: changes_day, label: Cancels and moves a day, formula: bookings_day * change_share / 100, unit: changes}
+    - {id: peak_write_qps, label: Bookings and changes per second at peak, formula: (bookings_day + changes_day) / work_day_s * peak_factor, unit: writes/s}
+    - {id: person_reads, label: 'Reads per second from people, on average', formula: employees * views_per_person / work_day_s, unit: reads/s}
+    - {id: screen_reads, label: Reads per second from screens polling slowly, formula: rooms / screen_refresh_s, unit: reads/s}
+    - {id: peak_read_qps, label: Reads per second at peak with screens polling slowly, formula: person_reads * peak_factor + screen_reads, unit: reads/s}
+    - {id: read_write_ratio, label: Reads against writes at peak, formula: peak_read_qps / peak_write_qps, unit: x}
+    - {id: poll_fast_qps, label: Reads per second if screens polled to look instant, formula: rooms / fast_poll_s, unit: reads/s}
+    - {id: fast_poll_load, label: That against one database copy's reads, formula: 100 * poll_fast_qps / read_capacity, unit: '%'}
+    - {id: safety_qps, label: Reads per second from the slow safety refresh, formula: rooms / safety_refresh_s, unit: reads/s}
+    - {id: conflicts_day, label: Booking attempts refused for a taken slot in a day, formula: bookings_day * clash_share / 100, unit: attempts}
+    - {id: rows_year, label: Slot rows written in a year, formula: bookings_day * slots_per_booking * work_days, unit: rows}
+    - {id: storage_total, label: Bytes of slot rows kept over the retention period, formula: rows_year * retention_years * row_bytes, unit: bytes}
+rubric:
+  strong:
+    - Works out that writes are tiny and wall screens are most of the reads, so the hard part is correctness at a clash, not scale
+    - Stops two bookings for one room and slot with a key the database enforces, not a check followed by a write
+    - Makes a multi-slot booking all or nothing, and writes slots in a fixed order so two bookings cannot wait on each other
+    - Makes a retry or a double click one booking, and a move succeed fully or leave the old booking alone
+    - Gets changes to wall screens without heavy polling, and says a stale screen can only cause a refused booking
+    - Stores free times as gaps between bookings and keeps times in UTC with a zone for each building
+  weak:
+    - Reads that a slot is free in one call and writes the booking in another
+    - Meets a tiny load with caches, queues and sharding before any number asks for them
+    - Moves a booking by canceling it and booking again, leaving a gap another person can take
+    - Has screens poll every second or two without working out the cost
+    - Never says what the second person sees when two click Book together
+commonMistakes:
+  - Checking the slot is free, then inserting, with nothing to stop another booking in between
+  - Locking in application memory, which fails as soon as there is a second booking server
+  - Cancel and rebook as a move, so the owner can lose the room in the gap
+  - Writing a long booking one slot at a time with no transaction, so part of it can succeed
+  - Polling from every wall screen every second and calling that instant
+  - Storing local times with no zone, so a daylight saving change shifts or doubles a slot
+vocabulary: [unique constraint, transaction, double booking, idempotency key, slot, outbox, change feed, push, polling, read replica, UTC, race condition]

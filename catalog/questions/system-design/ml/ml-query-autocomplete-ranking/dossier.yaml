@@ -1,0 +1,223 @@
+schema: 1
+scale:
+  - 'About {{dau}} search on a usual day, with about {{searches_per_user}} each, and the app asks about {{requests_per_search}} for every search.'
+  - 'That is {{rec_qps}} on average and {{peak_qps}} at peak. A request must be answered within {{server_budget}} inside our servers, and the box shows {{shown_per_request}}.'
+  - 'A one-letter prefix matches {{matching_short_prefix}}, so scoring them all would take {{full_scan_s}}. Stored lists hold up to {{cands_per_prefix}} per prefix, about {{prefix_store_bytes}} in all.'
+  - 'We log a sample and get {{logged_per_day}}, of which {{positives_per_day}} are accepted and then followed by a good search. The session window is {{label_wait_min}}.'
+clarifications:
+  - question: What is a good suggestion?
+    answer: One the person accepts, whose search then works, and that saves typing. Accepting alone is not enough.
+  - question: Where is it shown and how fast?
+    answer: In the search box on the web and on phones, about {{shown_per_request}} at a time. We have {{server_budget}} inside our servers, and the app asks on most keystrokes after a short pause.
+  - question: How big is this?
+    answer: About {{dau}} search on a usual day, each making about {{searches_per_user}}, with about {{requests_per_search}} for every search.
+  - question: What must never be shown?
+    answer: Offensive or harmful completions, completions that expose personal data, and anything on a legal list. A new bad query must vanish within {{block_deadline_s}}.
+  - question: What runs today?
+    answer: The most frequent completions of the typed text over the last month. Assume nothing better exists.
+  - question: May we use personal context?
+    answer: Yes, with consent. Recent searches in the session, the language and the device.
+  - question: Can we run experiments on real users?
+    answer: Yes, on a share of users, for as long as you need.
+  - question: Do new queries matter?
+    answer: Yes. A query that starts to rise because of news should show within {{trend_window_min}}.
+  - question: Should I design document ranking, spelling correction or the policy tooling?
+    answer: No. Assume a block service exists, and say where you call it.
+approaches:
+  - id: frequent
+    name: Most frequent completions
+    idea: Show the most frequent completions of the typed text over the last month, minus anything blocked.
+    keyInsight: A real baseline that needs no training. It is the fallback and the bar every model must beat in an experiment.
+    commonMistakes:
+      - Presenting it as the answer instead of the baseline
+  - id: score-all
+    name: One model scoring every match
+    idea: Train one model to predict accepts and score every query that matches the typed text.
+    keyInsight: The right idea for ordering, but a short prefix matches far too many queries to score in time, and an accept alone is the wrong label.
+    commonMistakes:
+      - Never working out how many queries a model could score within the deadline
+  - id: staged
+    name: Stored lists, a light ranker with several outputs, and a filter that wins
+    idea: A stored list per prefix, built from counts, narrows the matches to a hundred. A tree model predicts a good accept, an accept and typing saved, combined into one score by weights tuned in experiments. A filter outside the model checks the top against the block service. A stream job adds rising queries within minutes. The features the ranker served are logged and become the examples.
+    keyInsight: The label follows from the goal, the stored lists follow from the deadline, the fresh path follows from the news, and the filter follows from safety.
+    strong: true
+    commonMistakes:
+      - Rebuilding the lists only once a day
+      - Letting the model decide what is safe
+wrongApproaches:
+  - id: accept-label
+    idea: Train on accepts, since they are plentiful and immediate.
+    whyWrong: The model learns to show whatever gets accepted, including sensational completions and entries picked by an Enter press on whatever was highlighted. The person then goes back or retypes.
+    counterexample: A completion is accepted often and followed by a quick return to the box. An accept model ranks it first.
+    probe: A suggestion is accepted a lot, and people return to the box within seconds. What does your model learn from that?
+    figures: [session]
+  - id: score-everything
+    idea: Score every matching query with the ranking model on each keystroke.
+    whyWrong: A short prefix matches tens of millions of queries, and scoring them all takes hundreds of core-seconds for one request.
+    counterexample: At the numbers given, a request can afford to score only a few hundred queries in its time.
+    probe: How many queries could your model score within the time you have for one keystroke?
+    figures: [funnel]
+  - id: daily-lists
+    idea: Rebuild the candidate lists once a day and treat the rest as static.
+    whyWrong: A query that starts to rise after the build is absent until the next one, and a newly bad query stays visible.
+    counterexample: A news event happens this morning. The lists built last night know nothing about it.
+    probe: A query started to rise ten minutes ago. How does it reach anyone's box?
+    figures: [fresh]
+  - id: model-safety
+    idea: Teach the model not to rank unsafe queries high, and trust its score.
+    whyWrong: A score can be wrong for a new or rare query, and a model has no way to learn a block added a minute ago.
+    counterexample: A query is added to the legal list now. A model trained yesterday still scores it high.
+    probe: A query was blocked a minute ago. What stops it from showing?
+    figures: [safety]
+  - id: logged-day
+    idea: Ship a new design when it wins on a logged day.
+    whyWrong: The logged day holds only what the old list showed, and a good query it never showed has no label. The metric also is not successful searches.
+    counterexample: A model that copies the old frequent list wins offline and shows no change in searches that work.
+    probe: Your new model wins offline. What would make you sure it helps real users?
+    figures: [offline]
+hints:
+  - level: 1
+    text: Before the model, what exactly counts as a suggestion that worked?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: How many queries could a model score within the time you have for one keystroke?
+    when: They propose scoring every match, or never mention the deadline.
+  - level: 3
+    text: Could a cheaper step prepare a short list per prefix before the model sees anything?
+    when: They see the deadline problem but have no way around it.
+  - level: 4
+    text: When you build a training example, when were its features computed?
+    when: Their training data is assembled later from current tables.
+  - level: 5
+    text: Your logs only contain queries the old system chose to show. What does that do to what a new model can learn?
+    when: They trust offline results without question.
+  - level: 6
+    text: What shows a query that appeared ten minutes ago, and what removes one blocked a minute ago?
+    when: They rebuild everything on one daily schedule.
+deepDives:
+  - question: Why is your label the right one, and how could it still mislead the model?
+    goodAnswer: Rejects the plain accept because it rewards bait and accidental Enter presses. Uses an accept followed by a good search, with accept and typing saved as extra heads, and the score written once as one weighted sum with typing saved capped and scaled first. Splits the label by delay, so the fast part trains once final and only the slow part waits for the session window of {{label_wait_min}}. Names noise, delay and selection by the old list, and fixes position by a feature set fixed at serving, and selection by a small randomized slice whose chances are logged and used as weights, with its cost and its weight cap.
+    push: A person presses Enter on the top entry by reflex and then retypes the search. What does your label say about that entry?
+    figures: [session, example, positions]
+  - question: How do you get from tens of millions of matches to eight in the time of one keystroke?
+    goodAnswer: Works out the sum, {{full_scan_s}} to score every match of a short prefix against {{server_budget}}, then precomputes up to {{cands_per_prefix}} per prefix from counts, scores only those, and ends with rules. Notes the storage, about {{prefix_store_bytes}}, and measures the stored list apart from the ranker by its recall of later accepts. For the push, that query is below the stored list's cut, so no ranker can show it at one letter. It may appear in the list of a longer prefix after a few more letters, and the real fix is on the candidate side, such as the person's own recent searches merged as a second source, or a list per language. Recall of later accepts by prefix length shows how often it happens.
+    push: A person types one letter, and the query they want is two hundredth by count among its matches. What can your design show them?
+    figures: [funnel, serve, diagram:find]
+  - question: What does the ranker predict, and why that model?
+    goodAnswer: Starts from the baseline and a weighted sum, then picks gradient-boosted trees because the features are tabular, the candidate count is small and scoring takes about {{stage_ms}} on a CPU. Gives it three outputs, combined by weights the product can tune, and recalibrates the good-accept chance after resampling because it is added to other terms. For the push, the good-accept chance shifts with the new sample mix while the other terms do not, so the weighted sum reorders the list. Recalibrating on a later day with the natural mix, before the score is built, restores its meaning.
+    push: You start keeping twice as many unaccepted rows in training as before. What happens to the order the box shows if nothing after training changes?
+    figures: [heads, diagram:score]
+  - question: How does a rising query show within minutes while an unsafe one disappears within a minute?
+    goodAnswer: A stream job computes counts against the usual rate, writes them to the feature store and adds fast risers to the index, with a capped boost and reserved slots, counting distinct users so a script cannot fake a rise. Each filter server holds the block list in memory, pushed within seconds, and the block is also applied at index build, so a new block needs no rebuild. A copy older than {{block_deadline_s}}, or a check that cannot finish, fails closed. For the push, distinct users alone do not stop it, so only accounts older than a day count toward a rise, and a riser passes a content check before taking a reserved slot. Once someone adds the phrase to the block list it leaves within {{block_deadline_s}}. The trend job counts only searches typed in full, so the box does not feed its own rise.
+    push: Thousands of new accounts start typing the same insulting phrase about a public person. Walk me through the next five minutes of your box.
+    figures: [fresh, safety]
+  - question: How do you grade a change when the logs only hold what the old system showed?
+    goodAnswer: Treats a logged day as a gate, not a verdict. Weights it by the logged chances of the randomized slice, reports slices and the share the weights cover. A routine refresh passes offline checks, a shadow run and guardrails, and a new design goes to an experiment split by user, for {{experiment_days}}, on {{test_pct}} of users, with guardrails and an early stop on any filter breach or latency breach.
+    push: Offline the new design wins by a wide margin and the experiment is flat. What do you look at first?
+    figures: [offline, positions]
+followUps:
+  - question: A brand-new user types their first search. What do they see?
+    goodAnswer: The stored list ordered by popularity for their language and region, then context features from the first characters and the session as they build up.
+  - question: The product team wants fewer near-duplicate entries. Where does that go?
+    goodAnswer: A rule in the filter and rules stage, not a retrained model, so it can be changed and tested quickly.
+  - question: Successful searches went up but diversity of suggestions went down. What happened?
+    goodAnswer: A feedback loop. Shown entries are accepted more, grow in count and keep winning. Raise the randomized share and the reserved slots, and retune the score weights against diversity in an experiment.
+  - question: How often do you retrain, and why not continuously?
+    goodAnswer: Daily, since labels mature within the day and the index is rebuilt daily, with the stream path covering the gap. Continuous training risks a bad update reaching everyone fast, so it comes once the daily pipeline and its checks are trusted.
+  - question: What breaks first as traffic grows?
+    goodAnswer: Scoring cost at peak, then the size of the stored lists. Cut the stored list before shrinking the model, and batch feature reads.
+rubric:
+  - dimension: framing
+    strong: Asks what a helpful suggestion is before anything else, and turns it into a prediction, a main label and metrics offline and online. Rejects the plain accept for a reason, and treats safety as a filter outside the model.
+    weak: Starts with a model or sorts by frequency. Uses accepts or accuracy without asking what success means.
+  - dimension: dataAndFeatures
+    strong: Explains how a shown candidate becomes a labelled example, splits the label by delay, names noise and selection by the old list, and logs the features as served under the request id with a daily check against a fresh computation.
+    weak: Lists features with no source or freshness. Builds training data from today's tables. Never says where labels come from or when they are final.
+  - dimension: modelChoice
+    strong: Starts from a baseline, works out how many queries can be scored, stores lists per prefix, and gives the ranker several outputs combined by one score with scaled parts. Picks the model against a simpler one for reasons tied to the features and the deadline.
+    weak: One model over every match, or a model named from memory with no reason for it.
+  - dimension: evaluation
+    strong: Separates gates for a refresh from an experiment for a new design, splits by user, runs long enough, has a main metric and guardrails, and knows an offline day built from the old lists cannot grade queries they never showed. Keeps a small randomized slice with logged chances as weights.
+    weak: Judges by offline accuracy alone, has no guardrails, or trusts logged data as if every query had an equal chance.
+  - dimension: servingAndMonitoring
+    strong: Meets the deadline with stored lists and batching, handles rising queries through a stream path, applies the filter at serve time and fails closed, names drift and a feedback loop, and says how each would be seen and what the fallback is.
+    weak: Treats the model as finished once trained. Rebuilds once a day, lets the model decide what is safe, or has no plan for a missing feature.
+  - dimension: communication
+    strong: Leads the talk from the goal to the label, the stages and the test, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences or a long monologue. The board and what they say drift apart.
+neverReveal:
+  - gradient-boosted
+  - position bias
+  - exploration
+  - trend boost
+  - keystrokes saved
+safeWords:
+  - {for: gradient-boosted, say: a light model that works on tabular features}
+  - {for: position bias, say: where an entry sat in the list}
+  - {for: exploration, say: showing a few entries the model is unsure of}
+  - {for: trend boost, say: a push for fast-rising queries}
+  - {for: keystrokes saved, say: how much typing a suggestion spared}
+interviewerNotes: >-
+  Most candidates start by sorting by frequency or naming a model. Let them, and see whether they come back to the label
+  on their own. Spend about six minutes on framing, about nine on the data and the label, and about ten on the model and the
+  stages. The strongest signals are the label that needs a good search after the accept, the sum that forces stored
+  lists, logging features as served, and knowing the logs show only what the old list chose. Use about eleven minutes on
+  the deep dive where they are weakest, usually the fresh path with the filter, or the grading on biased logs. Keep the
+  last six minutes for evaluation and monitoring, because weak answers stop at training. Do not drill on model
+  architecture past a clear reason.
+teaching:
+  intuition: >-
+    Start from the goal and work backwards. The person wants to reach a useful result faster, so a suggestion worked if
+    it was accepted and the search then worked, not merely accepted. Then work out how many queries a model could score
+    in the time of one keystroke: a few hundred, out of tens of millions. That one sum forces stored lists per prefix,
+    then a light ranker, then rules. The rest is honesty about data: features as served, labels that arrive late, and
+    logs that show only what the old system chose.
+  prerequisites:
+    - What a label and a training example are
+    - The difference between offline evaluation and an A/B test
+    - What overfitting and data leakage are
+    - What a probability and a calibrated score are
+  analogies:
+    - A phone book with tabs. The tab narrows tens of thousands of names to a page before you read any of them, like a stored list per prefix.
+    - A shop that stocks only what sold before learns nothing about new goods. Showing a few unusual items to a few customers is how it finds out.
+  lesson:
+    - ask: Someone types three letters. What does each part do with them today, and how would you know a suggestion helped?
+      goal: Follows the request from the app to the stored list for that prefix and back, says this most-frequent list is today's baseline and the bar any model must beat, and says success is reaching a useful result faster, asking how it is shown, how many people, and how fast.
+      figures: [diagram:start]
+    - ask: Here are four suggestions one person met. What should the app write down, and which would you call a success?
+      goal: Logs each shown list and what followed under one request id, rejects the plain accept because a quick return or a retyped search counts as a win, and picks an accept followed by a search that worked.
+      figures: [diagram:logs, session]
+    - ask: How do the logs become examples, and when is each label ready?
+      goal: Joins each shown entry to what happened by request id, with the features the ranker served rather than ones looked up later, so training sees what serving saw, and splits the label so the accept trains at once and only the good search waits for the session to close.
+      figures: [diagram:data, pipeline, example, load]
+    - ask: How many queries match a one-letter prefix, and how many could you score in the time of one keystroke?
+      goal: Works out both numbers, concludes that scoring every match cannot fit, and keeps a short list per prefix made ahead of time from counts, so the model only ever sees a hundred.
+      figures: [diagram:find, funnel]
+    - ask: What sits between the stored list and the screen?
+      goal: Names a learned ranker on the short list and rules after it, says what each one cuts, and says the rules win whatever the score.
+      figures: [diagram:score, diagram:rules]
+    - ask: What should the ranker predict, and how do several predictions become one order?
+      goal: Predicts several outcomes with the good accept as the main one, scales typing saved before adding, and combines them in one weighted sum whose weights the product can tune.
+      figures: [diagram:score, heads]
+    - ask: The same query is shown first and fourth, and a good rare one was never shown. What do the logs say?
+      goal: Records the slot each entry sat in so the model can separate the query from its place, and keeps a small randomized slice whose chances are logged and used as weights, since a query never shown has no label.
+      figures: [diagram:slots, positions]
+    - ask: A news event makes a query rise, and a bad one must vanish within a minute. How?
+      goal: Adds a trend job that counts distinct people against the usual rate and puts rising queries into the stored lists within minutes, and a filter outside the model whose in-memory copy gets each block within seconds and fails closed when it is stale or slow, so a new block needs no rebuild.
+      figures: [diagram:fresh, fresh, diagram:rules, safety, block]
+    - ask: Walk one request through every part, then one day of learning. What happens when the ranker is down?
+      goal: Walks both flows and says where they meet, the request id and the features as served, and that without the ranker the list keeps its order by count and still passes the filter.
+      figures: [diagram:learn, serve, learn, fallback]
+    - ask: Your new design wins on a logged day. What happens before everyone gets it?
+      goal: Says a logged day holds only what the old list showed, so it is a gate, not a verdict, then runs an experiment split by user with a main metric, guardrails and an early stop.
+      figures: [diagram:data, offline]
+    - ask: What would quietly go wrong a month from now, and how would you see it?
+      goal: Names drift, trend lag, a slow safety check and the feedback loop where shown entries grow their own counts, each with a metric and a response.
+      figures: [diagram:fresh]
+  practiceVariants:
+    - change: Suggestions in a store's search box, with a catalogue that changes hourly.
+      teaches: The stored lists must be rebuilt far more often, and stock status becomes a hard filter.
+    - change: Suggestions in a language with many ways to spell one word.
+      teaches: The prefix is less reliable, so the stored list needs normalized forms and the label needs care.
+    - change: Suggestions for children's accounts.
+      teaches: Safety becomes a hard filter at both index build and serve time, and the guardrails change.

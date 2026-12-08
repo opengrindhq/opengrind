@@ -1,0 +1,74 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: daily_users, label: People who use the product in a day, value: 200000000, unit: users}
+    - {id: events_per_user, label: 'Events one user sends in a day: views, taps, orders', value: 200, unit: events}
+    - {id: peak_factor, label: How many times the average the peak is, value: 2.5, unit: ''}
+    - {id: event_bytes, label: Bytes per event as the log stores it, value: 150, unit: bytes}
+    - {id: worker_events_s, label: 'Events one stream worker handles, state reads included', value: 50000, unit: events/s}
+    - {id: target_util, label: Share of a worker's capacity used at peak, value: 60, unit: '%'}
+    - {id: big_share, label: Share of all events that come from the biggest experiment's users, value: 30, unit: '%'}
+    - {id: log_copies, label: Copies the event log keeps of each partition, value: 3, unit: copies}
+    - {id: outage_s, label: How long the stream workers stop in the outage we plan for, value: 1800, unit: s}
+    - {id: window_users, label: Different users seen in the two weeks an experiment runs, value: 400000000, unit: users}
+    - {id: experiments_per_user, label: Running experiments one user is in, value: 10, unit: experiments}
+    - {id: state_bytes, label: 'Bytes per user and experiment: totals, parked outcomes, recent event ids', value: 300, unit: bytes}
+    - {id: send_s, label: How often a library or app sends its batch of events, value: 5, unit: s}
+    - {id: watermark_s, label: How long a minute waits for its stragglers before it closes, value: 120, unit: s}
+    - {id: refresh_s, label: How often the dashboard and the test look again, value: 60, unit: s}
+    - {id: per_variant_day, label: New users a day who join each variant of the example experiment, value: 60000, unit: users}
+    - {id: base_conv, label: Share of cart visitors who order within an hour today, value: 8, unit: '%'}
+    - {id: min_lift, label: Smallest change in that share worth finding, value: 0.15, unit: points}
+    - {id: power_factor, label: 'Factor for 80% power at a one-in-twenty false alarm rate', value: 16, unit: ''}
+    - {id: max_days, label: Longest the example experiment may run, value: 14, unit: days}
+    - {id: peek_hourly, label: 'No-change tests called a win, usual test read hourly for two weeks (simulated)', value: 45.9, unit: '%'}
+    - {id: seq_false, label: 'The same, with a test that holds at every look (simulated)', value: 2.0, unit: '%'}
+    - {id: seq_power, label: 'Smallest change worth finding caught in the longest run, that test (simulated)', value: 79, unit: '%'}
+    - {id: win_stop_days, label: 'Median day that test crosses for twice that change (simulated)', value: 2.5, unit: days}
+    - {id: harm_stop_days, label: 'Median day it crosses for a drop three times that change (simulated)', value: 1.4, unit: days}
+  formulas:
+    - {id: events_day, label: Events a day, formula: daily_users * events_per_user, unit: events}
+    - {id: event_avg, label: Events per second on average, formula: events_day / DAY, unit: events/s}
+    - {id: event_peak, label: Events per second at peak, formula: event_avg * peak_factor, unit: events/s}
+    - {id: ingest_peak, label: Bytes a second into the log at peak, formula: event_peak * event_bytes, unit: bytes}
+    - {id: raw_day, label: Bytes of raw events a day, formula: events_day * event_bytes, unit: bytes}
+    - {id: log_bytes, label: 'Bytes the log holds for its day, every copy', formula: raw_day * log_copies, unit: bytes}
+    - {id: raw_window, label: Raw events of one experiment's longest run, formula: raw_day * max_days, unit: bytes}
+    - {id: workers, label: Stream workers at the target load, formula: ceil(event_peak / (worker_events_s * target_util / 100)), unit: workers}
+    - {id: capacity, label: What the workers can handle together, formula: workers * worker_events_s, unit: events/s}
+    - {id: spare, label: Capacity left over at peak, formula: capacity - event_peak, unit: events/s}
+    - {id: backlog, label: Events waiting after the planned outage at peak, formula: event_peak * outage_s, unit: events}
+    - {id: backlog_bytes, label: Bytes of that backlog in the log, formula: backlog * event_bytes, unit: bytes}
+    - {id: catchup_s, label: Time to catch up at peak with the spare capacity, formula: backlog / spare, unit: s}
+    - {id: hot_events, label: 'Events per second of the biggest experiment, if keyed by experiment', formula: event_peak * big_share / 100, unit: events/s}
+    - {id: hot_over_worker, label: That against what one worker handles, formula: hot_events / worker_events_s, unit: x}
+    - {id: state_pairs, label: Pairs of user and experiment the workers remember, formula: window_users * experiments_per_user, unit: pairs}
+    - {id: state_total, label: Bytes of that state, formula: state_pairs * state_bytes, unit: bytes}
+    - {id: state_per_worker, label: State one worker holds, formula: state_total / workers, unit: bytes}
+    - {id: lag_s, label: 'Longest wait from an event to the dashboard: batch, straggler wait, refresh', formula: send_s + watermark_s + refresh_s, unit: s}
+    - {id: mature_lag_s, label: The same for a metric counted within an hour of first exposure, formula: lag_s + HOUR, unit: s}
+    - {id: needed_per_variant, label: Users each variant needs for the usual test read once, formula: power_factor * (base_conv / 100) * (1 - base_conv / 100) / (min_lift / 100) ** 2, unit: users}
+    - {id: days_fixed, label: Days the usual test needs before its one look, formula: needed_per_variant / per_variant_day, unit: days}
+    - {id: max_users, label: Users each variant gets in the longest run, formula: per_variant_day * max_days, unit: users}
+    - {id: seq_cost, label: Users the test that holds at every look plans for against the usual test, formula: max_users / needed_per_variant, unit: x}
+rubric:
+  strong:
+    - Works out the event rate and sizes the stream by it, and keys the stream by user because one experiment can hold a third of all traffic
+    - Keeps each user's running total per experiment and turns every change into a correction of the counters, so the spread is over users and an interval can be built from the counters alone
+    - Counts by event time, closes a minute after a stated wait, counts what arrives later, and lets a nightly recompute from raw events be the record
+    - Uses a test whose false alarm rate holds however often it is read, says what it costs in users, and stops early for harm at any time but for a win only after a full week
+    - Keeps the product independent of the pipeline, shows how complete the data is, holds verdicts while it is behind, and sizes the spare capacity that decides how fast it catches up
+  weak:
+    - Runs a query over raw events every time someone opens the dashboard
+    - Adds up events per minute and computes the variance over events, not over users
+    - Counts events in the minute they arrive, so a slow sender moves results between minutes and variants
+    - Shows a live p-value from the usual test and lets the team stop when it turns green
+    - Partitions the stream by experiment, so the biggest experiment's partition can never keep up
+commonMistakes:
+  - Querying raw events on every dashboard refresh
+  - Computing the spread over events instead of over users
+  - Putting events in the minute they arrived rather than the minute they happened
+  - Reading the usual test every hour and stopping at the first win
+  - Partitioning the stream by experiment
+  - Freezing the product, or quietly showing stale numbers as current, when the pipeline falls behind
+vocabulary: [exposure, outcome, event time, watermark, late event, cohort, stream partition, checkpoint, sum of squares, confidence interval, false alarm rate, peeking, sequential test, always-valid interval, early stopping, consumer lag]

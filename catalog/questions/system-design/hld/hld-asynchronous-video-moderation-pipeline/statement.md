@@ -1,0 +1,3 @@
+Design a system that checks videos uploaded by creators before they become visible to the public. Each upload is accepted right away, then goes through a series of checks in the background, and the result decides whether it is published, held for a person to review, or removed. Hundreds of thousands of videos arrive each day, and some are very long, so the work must scale out and never block the uploader.
+
+Creators expect their upload to finish quickly, and viewers must never see content that breaks policy for long. Walk me through how an upload is accepted and queued, how the background checks are chained and retried when they fail, how results reach the publishing step, and how the review queue for human moderators is kept fair and up to date.

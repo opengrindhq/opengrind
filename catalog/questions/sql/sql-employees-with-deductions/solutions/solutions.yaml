@@ -1,0 +1,48 @@
+# The approaches, and the tempting wrong ones.
+# Every approach must agree with the reference on every dataset; every wrong approach must get its dataset wrong.
+approaches:
+  - id: per-shift-ceiling
+    name: Round each shift up, then total per baker
+    idea: Turn each shift into whole minutes rounded up, add those up per baker, keep every baker, and compare each total with the required minutes.
+    optimal: true
+    keyInsight: Rounding happens per shift before the sum, and a baker with no shifts still exists in the bakers table, so the total is 0 rather than missing.
+    commonBugs:
+      - Summing the raw seconds and rounding once at the end, which gives a different total.
+      - Joining only to the shifts, which drops bakers with no shifts.
+      - Comparing with a total that has not been multiplied by 60.
+    file: per-shift-ceiling.sql
+
+  - id: correlated-total
+    name: Work out each total inside the row
+    idea: For each baker, add up that baker's rounded shift minutes in a subquery, and keep the baker when the total is below the required minutes.
+    optimal: false
+    keyInsight: A subquery that sums over no shifts gives NULL, so the total must be treated as 0 for a baker with no shifts.
+    commonBugs:
+      - Leaving the sum without a zero default, so a baker with no shifts gets a NULL total that the comparison drops.
+      - Rounding the sum of the seconds instead of each shift.
+    file: correlated-total.sql
+
+wrongApproaches:
+  - id: inner-join-only
+    idea: Join the bakers to their shift totals and keep those below the required minutes.
+    whyWrong: A baker with no shifts has no total to join to, so that baker is never returned, although zero minutes is below any positive requirement.
+    counterexample: nobody-clocked-in
+    say: Try a table where some bakers have no shifts at all.
+    probe: What does the join give for a baker with no shifts?
+    file: inner-join-only.sql
+
+  - id: round-after-sum
+    idea: Add up each baker's raw seconds and round the total up to whole minutes once.
+    whyWrong: Rounding once after adding gives fewer minutes when several shifts each have a partial minute. Each shift must be rounded on its own.
+    counterexample: partial-minute
+    say: Try a baker whose shifts are 30 seconds and 61 seconds long.
+    probe: How many minutes does a 30 second shift count as on its own?
+    file: round-after-sum.sql
+
+  - id: at-most-required
+    idea: Return each baker whose worked minutes are at most the required minutes.
+    whyWrong: A baker who worked exactly the required minutes must not be returned, so the comparison has to be strict.
+    counterexample: exact-required
+    say: Try a baker who worked exactly the required number of hours.
+    probe: Should a baker who met the requirement exactly appear in the result?
+    file: at-most-required.sql

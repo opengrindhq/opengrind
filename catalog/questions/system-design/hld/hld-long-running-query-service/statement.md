@@ -1,0 +1,3 @@
+Design a service where people submit queries that take minutes or hours to finish, such as large reports over years of data. A caller sends a query, gets a job back right away, and then checks on the job until its result is ready to fetch. Many teams share the service, so one heavy user must not starve everyone else.
+
+Jobs must survive crashes and must never be lost once accepted, and results must be returned exactly as the caller expects even when retries happen. Cover how a submitted job is kept safe from the moment it is accepted, how the shared workers are divided fairly among teams, how a caller follows a job and gets its result, and what a caller can expect when a job is repeated, stopped, or breaks partway.

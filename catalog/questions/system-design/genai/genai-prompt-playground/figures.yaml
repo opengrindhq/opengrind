@@ -1,0 +1,590 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  none: 0
+  even: 0.5
+  temp: 0.7
+  temp_zero: 0
+  pinned: 'large-2026-10-01'
+  text_hashes: ['9f2c…41', 'b41e…07']
+  set_version: 'refund-asks@3'
+  run_ids: ['r-3a91', 'r-5c02']
+  created: ['2026-11-18 10:02', '2026-11-18 10:41']
+  call_nos: [1, 2, 3]
+  rows: [17, 17, 17]
+  sample_nos: [1, 1, 2]
+  keys: ['c0d4…9a', '7e11…e2', '52ab…3f']
+  month: '2026-11'
+  team_id: 't-payments'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: a writer saves a version and asks for a run}
+  - {id: data, role: answer, label: what the prompt library keeps}
+  - {id: execute, role: answer, label: calls made apart from the editor}
+  - {id: records, role: answer, label: what every run writes down}
+  - {id: review, role: answer, label: rating two versions fairly}
+  - {id: budget, role: answer, label: spending kept under the cap}
+  - {id: reuse, role: answer, label: a call made once is paid for once}
+  - {id: promote, role: answer, label: sharing a run and sending a version on}
+  network:
+    style: system
+    nodes:
+    - {id: app, label: Editor, kind: client, layer: 0, note: edits and runs prompts, hover: 'The web page where a writer edits a prompt, starts runs and reads results'}
+    - {id: api, label: API, kind: edge, layer: 1, note: knows who is asking, hover: 'Signs people in, reads their team from the sign-in token, and holds the live event stream'}
+    - {id: reviews, label: Reviews, kind: service, lane: write, layer: 2, reveal: review, note: 'ratings, links, comments', hover: 'Pairs to rate, ratings and their statistics, comments, links and promotion'}
+    - {id: runs, label: Run service, kind: service, lane: write, layer: 2, note: saves and starts runs, hover: 'Saves prompt versions, starts runs and answers what a run will cost'}
+    - {id: evals, label: Eval suite, kind: external, layer: 3, reveal: promote, note: says if a version ships, hover: 'The evaluation platform that gates a release on its golden sets'}
+    - {id: queue, label: Call queue, kind: queue, note: quick runs go first, layer: 3, reveal: execute, hover: 'One message per call, quick runs ahead of comparisons, at most a set number in flight per team'}
+    - id: library
+      label: Prompt library
+      kind: database
+      layer: 3
+      note: every version ever saved
+      hover: 'Prompt versions and sample sets, never changed once saved'
+      compartments:
+      - title: each version
+        lines:
+        - {text: 'version → its words', reveal: data}
+        - {text: a hash of the words, reveal: data}
+        - {text: 'never changed; an edit is a new one', reveal: data}
+        - {text: 'sample set → rows, by hash', reveal: data}
+    - {id: runner, label: Runners, kind: worker, lane: write, layer: 4, reveal: execute, note: make each model call, hover: 'Make each call: reuse a stored output, hold its cost, call the model, answer tool calls from stubs, settle'}
+    - {id: events, label: Run events, kind: cache, layer: 5, reveal: execute, note: words as they stream in, hover: 'Tokens and progress of each live run, by run id, kept for a while after it ends'}
+    - id: records
+      label: Run records
+      kind: database
+      layer: 5
+      reveal: records
+      note: 'every run, for years'
+      hover: 'Every call''s output, tokens, times and cost, and everything the run depended on; kept as experiment records'
+      compartments:
+      - title: each run
+        lines:
+        - {text: 'run → exact model version', reveal: records}
+        - {text: every setting and each call's seed, reveal: records}
+        - {text: 'sample set version, rows by hash', reveal: records}
+        - {text: 'each call''s output, tokens, cost', reveal: records}
+        - {text: 'same call → the output made before', reveal: reuse}
+    - {id: ledger, label: Budget ledger, kind: database, layer: 5, reveal: budget, note: team money this month, hover: 'One row per team and month: the cap, what is spent, held and committed, and calls in flight'}
+    - {id: gateway, label: Model gateway, kind: external, layer: 5, reveal: execute, note: reaches the models, hover: 'Routes calls to the model providers, holds their keys and meters the tokens each call used'}
+    edges:
+    - {from: app, to: api, label: sends edits and runs}
+    - {from: api, to: runs, label: 'asks the cost, starts runs'}
+    - {from: api, to: reviews, label: rates and shares, reveal: review}
+    - {from: api, to: events, label: follows a run live, reveal: execute}
+    - {from: runs, to: library, label: saves and reads versions}
+    - {from: runs, to: records, label: writes down the run, reveal: records}
+    - {from: runs, to: ledger, label: checks the run fits, reveal: budget}
+    - {from: runs, to: queue, label: queues the calls, reveal: execute}
+    - {from: queue, to: runner, label: hands out the next call, reveal: execute}
+    - {from: runner, to: ledger, label: 'takes the money, then settles', reveal: budget}
+    - {from: runner, to: records, label: 'saves outputs, finds old ones', reveal: records}
+    - {from: runner, to: events, label: streams the words, reveal: execute}
+    - {from: runner, to: gateway, label: asks the model, reveal: execute}
+    - {from: reviews, to: records, label: 'reads pairs, keeps ratings', reveal: review}
+    - {from: reviews, to: evals, label: sends a version on, reveal: promote}
+
+- id: start
+  form: sequence
+  title: Estimating and starting a comparison
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: runs, of: diagram}
+    - {id: records, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: queue, of: diagram}
+    messages:
+    - {from: app, to: api, label: estimate, detail: 'The writer picks two saved versions, a sample set, a model and the samples per input, and asks what it will cost.'}
+    - {from: api, to: runs, label: estimate, detail: 'The API adds the team from the sign-in token and passes it on.'}
+    - {from: runs, label: pin snapshot, detail: 'The run service reads the versions and sample set, resolves the model name to the exact version served today, works out each call''s seed from its row, its sample number and the run''s draw number, and each call''s key.'}
+    - {from: runs, to: records, label: known keys, detail: 'It asks which of those keys already have a stored output.'}
+    - {from: records, to: runs, label: reused, reply: true, detail: 'The records answer with the keys they hold, which will cost nothing.'}
+    - {from: runs, to: api, label: estimate, reply: true, detail: 'It counts the input tokens of the remaining calls exactly and prices them at a typical output and at the cap, about {{run_fresh_cost}} for a typical comparison.'}
+    - {from: api, to: app, label: estimate, reply: true, detail: 'The editor shows the expected cost, the most it can cost, how many calls are reused and what the team has left.'}
+    - {from: app, to: api, label: start, detail: 'The writer starts it. The request carries an id the editor made, so a retried start is one run.'}
+    - {from: api, to: runs, label: start, detail: 'The API passes it on with the team.'}
+    - {from: runs, to: ledger, label: admit, detail: 'The run service asks the ledger whether the expected cost fits what the team has left; a run that fits but is over the approval limit waits for a lead.'}
+    - {from: ledger, to: runs, label: admitted, reply: true, detail: 'The ledger says yes. Nothing is held yet: each call holds its own cost when it is sent.'}
+    - {from: runs, to: records, label: snapshot, detail: 'It writes the run''s snapshot and one row per call, marked queued.'}
+    - {from: runs, to: queue, label: calls, detail: 'It queues the calls that are not reused, ordered so each input''s calls for both versions go together.'}
+    - {from: runs, to: api, label: run id, reply: true, detail: 'It answers with the run id.'}
+    - {from: api, to: app, label: run id, reply: true, detail: 'The editor opens the run''s page and follows its events.'}
+
+- id: execute
+  form: sequence
+  title: One call of a run
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: queue, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: records, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: events, of: diagram}
+    frames:
+    - {id: tool-call, label: if the model asks for a tool}
+    messages:
+    - {from: queue, to: runner, label: next call, detail: 'A runner takes the next call, once its team has a free slot of the kind the call may use: a comparison leaves one quick run''s worth free.'}
+    - {from: runner, to: records, label: key stored, detail: 'It checks once more that no output is stored under the call''s key, since another run may have made it a moment ago, and writes a claim on the key, so a second run with the same key waits for this one.'}
+    - {from: records, to: runner, label: not yet, reply: true, detail: 'There is none, so the call must be made.'}
+    - {from: runner, to: ledger, label: hold, detail: 'It holds the most this call can cost, output at the cap, {{call_hold}}. The hold, keyed by call id and attempt, succeeds only if spent plus held stays under the cap, and raises the team''s count in flight in the same update.'}
+    - {from: ledger, to: runner, label: held, reply: true, detail: 'The ledger records the hold under the call''s id.'}
+    - {from: runner, to: gateway, label: call, detail: 'It sends the rendered prompt with the pinned model version, the parameters and the seed, and the call id for metering.'}
+    - {from: gateway, to: runner, label: tool call, reply: true, frame: tool-call, detail: 'The model asks for a tool with some arguments.'}
+    - {from: runner, to: gateway, label: stub reply, frame: tool-call, detail: 'The runner holds the next turn''s cost the same way, then answers from the snapshot''s recorded responses, matched by tool and arguments. No live tool is ever called.'}
+    - {from: gateway, to: runner, label: output, reply: true, detail: 'Tokens stream back, then the end, with the tokens the gateway metered.'}
+    - {from: runner, to: events, label: tokens, detail: 'The runner passes the tokens on as they come, so the editor shows them live.'}
+    - {from: runner, to: records, label: write, detail: 'It stores the output, its finish reason, tokens, time to first token, total time and cost, only if none is stored for this call yet. Only an output that ended or reached the cap goes under the key.'}
+    - {from: runner, to: ledger, label: settle, detail: 'It turns the hold into the metered cost, about {{call_cost}} for a typical call, and frees the rest and the slot. Settling twice under one call id and attempt changes nothing.'}
+
+- id: spend
+  form: chart
+  title: 'A day''s spend, by kind of run'
+  reveal:
+  - {id: costs, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Quick runs, value: '{{quick_cost_day}}'}
+      - {label: 'Comparisons, all made fresh', value: '{{comparison_cost_day}}', tone: bad}
+      - {label: Saved by reusing calls, value: '{{reused_saving_day}}', tone: good}
+      - {label: Judging pairs, value: '{{judge_cost_day}}'}
+
+- id: schema
+  form: network
+  title: What the playground keeps
+  caption: 'Prompt versions, runs, calls and team budgets, with example rows'
+  reveal:
+  - {id: versions, role: answer, label: versions and the runs made of them}
+  - {id: calls, role: answer, label: every call and its output}
+  - {id: pins, role: answer, label: what a run fixes in place}
+  - {id: money, role: answer, label: what a team has spent}
+  - {id: reuse, role: answer, label: how a repeated call is found}
+  network:
+    style: tables
+    nodes:
+    - id: prompt-versions
+      label: prompt_versions
+      note: 'One row per saved version. Never changed once written; an edit is a new version.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: version_id, sub: text, badge: pk, note: 'Shown as v7, v8'}
+        - {text: prompt_id, sub: text, badge: index, note: The prompt it belongs to}
+        - {text: template, sub: text, note: 'Instructions, examples and slots for an input'}
+        - {text: text_hash, sub: text, note: Hash of the template; equal text means equal hash}
+        - {text: author, sub: text, note: Who saved it}
+      - title: example rows
+        columns: [version_id, prompt_id, text_hash]
+        lines:
+        - cells: [v7, refund-reply, '{{given.text_hashes[0]}}']
+        - cells: [v8, refund-reply, '{{given.text_hashes[1]}}']
+    - id: runs
+      label: runs
+      note: 'One row per run, written before its first call. The run page reads it.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: Made by the run service}
+        - {text: team_id, sub: text, badge: index, note: Whose budget it spends and who may open it}
+        - {text: versions, sub: 'text[]', note: The prompt versions run side by side}
+        - {text: state, sub: text, note: 'queued, running, waiting for budget, done or stopped'}
+        - {text: model_version, sub: text, note: 'The exact version served, never an alias', reveal: pins}
+        - {text: params, sub: json, note: 'Temperature, output cap and the rest', reveal: pins}
+        - {text: draw, sub: int, note: 'Zero unless fresh draws are asked for; seeds each call with its row and sample', reveal: pins}
+        - {text: set_version, sub: text, note: 'The sample set, its rows by hash', reveal: pins}
+        - {text: stubs_hash, sub: text, note: The recorded tool responses, reveal: pins}
+      - title: example rows
+        columns: [run_id, versions, state, created]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', 'v7, v8', done, '{{given.created[0]}}']
+        - cells: ['{{given.run_ids[1]}}', v8, running, '{{given.created[1]}}']
+      - title: what it pins
+        reveal: pins
+        columns: [run_id, model_version, draw, set_version]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', '{{given.pinned}}', '{{given.none}}', '{{given.set_version}}']
+    - id: calls
+      label: calls
+      note: 'One row per call. A reused call points at the row whose output it shows.'
+      reveal: calls
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, ref: runs.run_id, note: The run}
+        - {text: call_no, sub: int, badge: pk, note: Order within the run}
+        - {text: arm, sub: text, note: Which version}
+        - {text: input_row, sub: int, note: The sample input}
+        - {text: sample, sub: int, note: Which of the samples for that input}
+        - {text: attempt, sub: int, note: 'Which try; holds and settles are keyed by call and attempt', reveal: money}
+        - {text: call_key, sub: text, badge: index, note: 'Hash of everything that decides the output', reveal: reuse}
+        - {text: output, sub: text, note: The text the call returned}
+        - {text: reuses, sub: text, note: 'The row whose output it shows, if reused', reveal: reuse}
+        - {text: tokens_in, sub: int, note: Metered input}
+        - {text: tokens_out, sub: int, note: Metered output}
+        - {text: first_ms, sub: int, note: Time to first token}
+        - {text: cost, sub: decimal, note: Settled from the metered tokens}
+      - title: example rows
+        columns: [call_no, arm, input_row, sample]
+        lines:
+        - cells: ['{{given.call_nos[0]}}', v7, '{{given.rows[0]}}', '{{given.sample_nos[0]}}']
+        - cells: ['{{given.call_nos[1]}}', v8, '{{given.rows[1]}}', '{{given.sample_nos[1]}}']
+        - cells: ['{{given.call_nos[2]}}', v7, '{{given.rows[2]}}', '{{given.sample_nos[2]}}']
+      - title: their keys
+        reveal: reuse
+        columns: [call_no, call_key]
+        lines:
+        - cells: ['{{given.call_nos[0]}}', '{{given.keys[0]}}']
+        - cells: ['{{given.call_nos[1]}}', '{{given.keys[1]}}']
+        - cells: ['{{given.call_nos[2]}}', '{{given.keys[2]}}']
+    - id: team-budgets
+      label: team_budgets
+      note: 'One row per team and month. Every hold and settle is one conditional update of it.'
+      reveal: money
+      compartments:
+      - title: columns
+        lines:
+        - {text: team_id, sub: text, badge: pk, note: The team}
+        - {text: month, sub: text, badge: pk, note: The month the cap is for}
+        - {text: cap, sub: decimal, note: What the team agreed to spend}
+        - {text: committed, sub: decimal, note: Expected cost still to come of admitted runs}
+        - {text: spent, sub: decimal, note: Settled calls}
+        - {text: held, sub: decimal, note: Calls in flight at their most}
+        - {text: in_flight, sub: int, note: 'Calls held now, raised with each hold and lowered at settle'}
+      - title: example row
+        columns: [team_id, month, cap, spent, held]
+        lines:
+        - cells: ['{{given.team_id}}', '{{given.month}}', '{{team_budget}}', '{{heavy_spent}}', '{{team_hold}}']
+
+- id: snapshot
+  form: row
+  title: What a writer picks, and what a run must record
+  reveal:
+  - {id: picked, role: example, label: what the writer picked}
+  - {id: pinned, role: answer, label: what the run records}
+  row:
+    strips:
+    - label: What the writer picked
+      cells:
+      - {text: v8, sub: prompt version}
+      - {text: latest, sub: large model}
+      - {text: '{{given.temp}}', sub: temperature}
+      - {text: refund asks, sub: sample set}
+    - label: What the run records
+      reveal: pinned
+      cells:
+      - {text: '{{given.text_hashes[1]}}', sub: template hash, tone: accent}
+      - {text: '{{given.pinned}}', sub: model version, tone: accent}
+      - {text: '{{given.set_version}}', sub: rows by hash}
+      then: 'Also: temperature {{given.temp}}, a seed for each call from its row and sample, and tool calls answered from recorded responses, never by a live tool'
+
+- id: rerun
+  form: row
+  title: One stored call, run again
+  reveal:
+  - {id: again, role: setup, label: the same record sent again three times}
+  - {id: shown, role: answer, label: what comes back and what the page shows}
+  row:
+    strips:
+    - label: 'Temperature {{given.temp_zero}}, same seed'
+      cells:
+      - {text: first rerun, sub: 'same record, sent again'}
+      - {text: second rerun, sub: 'same record, sent again'}
+      - {text: third rerun, sub: 'same record, sent again'}
+    - label: What came back
+      reveal: shown
+      cells:
+      - {text: same, sub: first rerun}
+      - {text: same, sub: second rerun}
+      - {text: one word differs, sub: third rerun, tone: bad}
+    - label: What the run page shows
+      reveal: shown
+      cells:
+      - {text: the stored text, sub: 'exactly, forever', tone: good}
+      - {text: '{{rerun_same}}', sub: 'of reruns identical, measured'}
+      - {text: the difference, sub: marked in the text, tone: accent}
+      then: 'Over a typical comparison about {{rerun_diffs}} would differ'
+
+- id: blind
+  form: row
+  title: One input, two versions, one rater
+  reveal:
+  - {id: outputs, role: example, label: one input and its outputs}
+  - {id: seen, role: answer, label: what the rater is shown}
+  - {id: kept, role: answer, label: what is stored}
+  row:
+    strips:
+    - label: One sample input
+      cells:
+      - {text: Cancel my order, sub: the input}
+      - {text: an output, sub: from v7}
+      - {text: an output, sub: from v8}
+    - label: What the rater sees
+      reveal: seen
+      cells:
+      - {text: Left, sub: 'an output, no name'}
+      - {text: Right, sub: 'an output, no name'}
+      - {text: sides by seed, sub: drawn per pair, tone: accent}
+    - label: What is stored
+      reveal: kept
+      cells:
+      - {text: Left better, sub: the verdict}
+      - {text: left was v8, sub: kept with it}
+      - {text: a win for v8, sub: on this pair, tone: good}
+
+- id: margin
+  form: chart
+  title: 'The same win rate, over few inputs and many'
+  reveal:
+  - {id: ranges, role: answer}
+  chart:
+    x: {kind: number, label: share of inputs the new version won}
+    bands:
+    - id: few
+      label: '{{sample_inputs}}'
+      spans:
+      - {start: '{{win_low}}', end: '{{win_high}}', label: likely range, tone: bad}
+    - id: many
+      label: '{{decision_inputs}}'
+      spans:
+      - {start: '{{dwin_low}}', end: '{{dwin_high}}', label: likely range, tone: good}
+    - id: win
+      label: Win rate
+      spans:
+      - {start: '{{example_win}}', end: '{{example_win}}', label: this comparison}
+    - id: even
+      label: No difference
+      spans:
+      - {start: '{{given.even}}', end: '{{given.even}}', label: even}
+
+- id: ledger
+  form: chart
+  title: 'A heavy team''s month, and one large run'
+  reveal:
+  - {id: month, role: setup, label: the month so far}
+  - {id: run, role: answer, label: the large run on top}
+  chart:
+    x: {kind: number, label: dollars this month}
+    bands:
+    - id: cap
+      label: Cap
+      ends: half
+      spans:
+      - {start: '{{given.none}}', end: '{{team_budget}}', label: agreed}
+    - id: spent
+      label: Spent
+      ends: half
+      spans:
+      - {start: '{{given.none}}', end: '{{heavy_spent}}', label: settled so far}
+      - {start: '{{heavy_spent}}', end: '{{after_big}}', label: large run, tone: bad, reveal: run}
+
+- id: admission
+  form: network
+  title: A run is asked for
+  reveal:
+  - {id: asked, role: setup, label: a run is asked for}
+  - {id: route, role: answer, label: what happens to it}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: ask, label: A run is asked for, kind: state}
+    - {id: est, label: 'Estimate, reused calls free', kind: step, reveal: route}
+    - {id: fits, label: 'Fits what is left?', kind: decision, reveal: route}
+    - {id: refuse, label: 'Refused, with the numbers', kind: end, tone: bad, reveal: route}
+    - {id: big, label: 'Over the approval limit?', kind: decision, reveal: route}
+    - {id: wait, label: 'Lead approves, runs later', kind: end, tone: accent, reveal: route}
+    - {id: go, label: 'Starts, each call held', kind: end, tone: good, reveal: route}
+    edges:
+    - {from: ask, to: est}
+    - {from: est, to: fits}
+    - {from: fits, to: refuse, label: 'no'}
+    - {from: fits, to: big, label: 'yes'}
+    - {from: big, to: wait, label: 'yes'}
+    - {from: big, to: go, label: 'no'}
+
+- id: promote
+  form: sequence
+  title: Sending a version to the evaluation suite
+  reveal:
+  - {id: ask, role: setup, label: a writer promotes a version}
+  - {id: checks, role: answer, label: what is checked and sent}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: reviews, of: diagram}
+    - {id: records, of: diagram}
+    - {id: evals, of: diagram}
+    frames:
+    - {id: mismatch, label: if a run used other settings}
+    messages:
+    - {from: app, to: api, label: promote v8}
+    - {from: api, to: reviews, label: 'v8, runs'}
+    - {from: reviews, to: records, label: read runs, reveal: checks}
+    - {from: records, to: reviews, label: snapshots, reply: true, reveal: checks}
+    - {from: reviews, to: api, label: refused, reply: true, frame: mismatch, reveal: checks}
+    - {from: reviews, to: evals, label: 'version, settings, runs', reveal: checks}
+    - {from: evals, to: reviews, label: accepted, reply: true, reveal: checks}
+    - {from: reviews, to: api, label: promotion id, reply: true, reveal: checks}
+    - {from: api, to: app, label: promotion id, reply: true, reveal: checks}
+
+- id: drift
+  form: row
+  title: The same model name, answering differently
+  reveal:
+  - {id: check, role: setup, label: the daily check}
+  - {id: found, role: answer, label: what a change does}
+  row:
+    strips:
+    - label: On each model version in use
+      cells:
+      - {text: '{{decision_inputs}}', sub: the same every day}
+      - {text: '{{given.temp_zero}}', sub: temperature}
+      - {text: '{{check_cost}}', sub: a version}
+    - label: Today on {{given.pinned}}
+      reveal: found
+      cells:
+      - {text: 'below {{drift_alarm}}', sub: identical to before, tone: bad}
+      - {text: a new check number, sub: for the version, tone: accent}
+      - {text: runs since the last good check, sub: marked, tone: accent}
+      then: 'The check number is part of every key, so no output made before the change is reused after it'
+
+- id: erase
+  form: sequence
+  title: A sample row is erased
+  reveal:
+  - {id: erase, role: answer, label: the owner erases the row}
+  - {id: after, role: answer, label: an old run is opened}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: runs, of: diagram}
+    - {id: library, of: diagram}
+    - {id: records, of: diagram}
+    - {id: reviews, of: diagram}
+    messages:
+    - {from: app, to: api, label: 'erase row {{given.rows[0]}}', detail: 'The owner of {{given.set_version}} erases row {{given.rows[0]}}, which held a customer''s message.'}
+    - {from: api, to: runs, label: 'erase row {{given.rows[0]}}', detail: The API passes it on with the team.}
+    - {from: runs, to: library, label: erase its words, detail: 'The row''s text goes from the sample set. Its hash stays, to show something was there.'}
+    - {from: runs, to: records, label: erase what came of it, detail: 'Every output made from that row, in every run, goes, and so do the pointers that reused those outputs.'}
+    - {from: runs, to: api, label: erased, reply: true}
+    - {from: api, to: reviews, label: erase quoted words, detail: 'Comments on those outputs stay, but the words they quoted go.'}
+    - {from: api, to: app, label: erased, reply: true}
+    - {from: app, to: api, label: 'open {{given.run_ids[0]}}', reveal: after, detail: 'A writer opens a run from before the erasure.'}
+    - {from: api, to: runs, label: 'open {{given.run_ids[0]}}', reveal: after}
+    - {from: runs, to: records, label: read the run, reveal: after}
+    - {from: records, to: runs, label: 'row {{given.rows[0]}} removed', reply: true, reveal: after, detail: 'The run comes back with row {{given.rows[0]}}''s outputs gone and its hash kept.'}
+    - {from: runs, to: api, label: the run, reply: true, reveal: after}
+    - {from: api, to: app, label: the run, reply: true, reveal: after, detail: 'The page says which rows were removed.'}
+
+- id: approval
+  form: sequence
+  title: An approved run that starts later
+  reveal:
+  - {id: start, role: answer, label: the run starts at night}
+  - {id: lapse, role: answer, label: when an approval ends}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: runs, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: app, to: api, label: start the large run, detail: 'A lead approved the run of {{big_inputs}} in the morning. It starts at night.'}
+    - {from: api, to: runs, label: start, detail: The API passes it on with the team.}
+    - {from: runs, label: estimate again, detail: 'Approval is not admission. The run is estimated again against what is left now.'}
+    - {from: runs, to: ledger, label: does it fit, detail: 'It asks the ledger with the new estimate, counting what the team''s other runs still expect to spend.'}
+    - {from: ledger, to: runs, label: 'no', reply: true, detail: 'The team''s other runs spent most of what was left during the day, so it does not fit.'}
+    - {from: runs, to: api, label: refused with the numbers, reply: true, detail: 'The approval stays attached, so the lead can see why.'}
+    - {from: api, to: app, label: refused, reply: true}
+    - {from: runs, label: approval ends, reveal: lapse, detail: 'An approval lapses at the end of the day it was given, and always at the end of the month, so a stale yes can''t spend next month''s cap.'}
+
+- id: stop
+  form: sequence
+  title: A run that runs short, then is stopped
+  reveal:
+  - {id: short, role: answer, label: outputs run longer than expected}
+  - {id: stopped, role: answer, label: the writer stops the run}
+  sequence:
+    actors:
+    - {id: api, of: diagram}
+    - {id: runs, of: diagram}
+    - {id: queue, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: gateway, of: diagram}
+    messages:
+    - {from: runner, to: ledger, label: take its most, detail: 'A runner takes the next call of {{given.run_ids[1]}} and asks to set aside its most, {{call_hold}}.'}
+    - {from: ledger, to: runner, label: no room, reply: true, detail: 'Spent plus held plus this would pass the cap, so the update changes nothing.'}
+    - {from: runner, label: pause, detail: 'The call goes back unsent, and the run pauses with every finished call kept; the writer sees why on the live page. One left waiting for a day is stopped.'}
+    - {from: api, to: runs, label: stop, reveal: stopped, detail: 'The writer stops it from the editor, and the API passes it on.'}
+    - {from: runs, to: queue, label: drop its calls, reveal: stopped, detail: 'Its calls not yet taken are dropped from the queue.'}
+    - {from: queue, to: runner, label: stop, reveal: stopped, detail: The runners still making its calls are told.}
+    - {from: runner, to: gateway, label: cancel, reveal: stopped, detail: 'Each call in flight is cancelled at the gateway.'}
+    - {from: gateway, to: runner, label: metered, reply: true, reveal: stopped, detail: 'The gateway answers with the tokens it metered before the cancel.'}
+    - {from: runner, to: ledger, label: settle, reveal: stopped, detail: 'Each call is settled to those tokens, and the rest of its hold is freed.'}
+    - {from: runs, to: ledger, label: release, reveal: stopped, detail: 'What the run still had committed is released. Resuming makes a new linked run whose finished calls cost nothing.'}
+
+- id: crash
+  form: sequence
+  title: A runner dies after sending a call
+  reveal:
+  - {id: lost, role: answer, label: the first try is lost}
+  - {id: retry, role: answer, label: the call is tried again}
+  - {id: sweep, role: answer, label: the lost try is settled}
+  sequence:
+    actors:
+    - {id: queue, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: records, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: gateway, of: diagram}
+    messages:
+    - {from: runner, to: ledger, label: 'take, first try', detail: 'A runner sets aside call {{given.call_nos[0]}} of {{given.run_ids[0]}}''s most, keyed by the call and its first attempt.'}
+    - {from: runner, to: gateway, label: 'call, first try', detail: It sends the call.}
+    - {from: runner, label: dies, detail: 'The runner dies. The provider may have done the work, and the gateway metered it.'}
+    - {from: queue, to: runner, label: same call again, reveal: retry, detail: 'The call is not marked done, so it goes to another runner as its second attempt.'}
+    - {from: runner, to: ledger, label: 'take, second try', reveal: retry, detail: 'The second attempt sets aside money of its own.'}
+    - {from: runner, to: gateway, label: 'call, second try', reveal: retry}
+    - {from: gateway, to: runner, label: output, reply: true, reveal: retry}
+    - {from: runner, to: records, label: save if none yet, reveal: retry, detail: 'Whichever attempt finishes first writes the output, since the write succeeds only if none is stored.'}
+    - {from: runner, to: ledger, label: 'settle, second try', reveal: retry}
+    - {from: runner, to: gateway, label: 'cancel first try', reveal: sweep, detail: 'A sweep asks the gateway to cancel the first attempt, then waits past its deadline, {{longest_call}}, so no answer can still be on its way.'}
+    - {from: gateway, to: runner, label: metered for first try, reply: true, reveal: sweep}
+    - {from: runner, to: ledger, label: 'settle, first try', reveal: sweep, detail: 'It settles the first attempt from the meter, or frees its hold if nothing was metered.'}
+
+- id: revoked
+  form: sequence
+  title: A link opened after its reader left the team
+  reveal:
+  - {id: open, role: answer, label: the old link is opened}
+  sequence:
+    actors:
+    - {id: app, of: diagram}
+    - {id: api, of: diagram}
+    - {id: reviews, of: diagram}
+    messages:
+    - {from: app, to: api, label: 'open {{given.run_ids[0]}}', detail: 'Someone was sent a link to the run last week, and has since left {{given.team_id}}.'}
+    - {from: api, to: reviews, label: may they see it, detail: 'Access is checked on every open, against the team and the sample set''s rules, not when the link was made.'}
+    - {from: reviews, to: api, label: 'no', reply: true, detail: They are no longer in the team.}
+    - {from: api, to: app, label: refused, reply: true, detail: 'The link no longer works for them, and nothing is spent.'}

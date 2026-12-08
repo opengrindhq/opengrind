@@ -1,0 +1,311 @@
+schema: 1
+scale:
+  - >-
+    About {{requests_per_day}} from all product teams, which is {{avg_rps}} on average and {{peak_rps}} at peak.
+  - >-
+    An average call has {{prompt_tokens}} of prompt and {{output_tokens}} of answer by the gateway's own count, and each attempt writes a usage record of {{record_bytes}}, so the log grows by {{records_day}}, about {{records_year}} a year.
+  - >-
+    A stream stays open about {{stream_s}}, so {{peak_streams}} are open at peak. An instance holds {{instance_streams}}; planned at {{target_util}} of that, the gateway needs {{instances}}.
+  - >-
+    On A's large model an average call costs {{cost_large_full}} with nothing cached and {{cost_large_pinned}} when its conversation's earlier turns are still cached, a saving of {{cache_saving_req}}. On the small model, priced at {{small_price_ratio}} of A's, it costs {{cost_small}}.
+  - >-
+    B lists at {{b_price_ratio}} of A's prices but counts {{ratio_b}} the tokens for the same text, so the same call costs {{cost_b_full}} there, {{price_gap_req}} more than on A.
+  - >-
+    Sending everything to the large model uncached would cost {{all_large_day}}. With {{large_per_day}} on a large model and the rest on the small one, the gateway spends {{spend_routed_day}}. With {{warm_share}} of large calls on a warm cache, pinning saves {{saving_day}}, so the gateway spends {{spend_day}}, or {{spend_month}}.
+  - >-
+    A provider keeps a cached prompt {{cache_ttl}} after its last use, so at most {{pins}} conversations need remembering at peak.
+  - >-
+    In one health window of {{health_window}}, A's large model sees {{large_samples}}; a model with a thousandth of the traffic sees one or two, so its window is stretched and it gets test calls.
+  - >-
+    The gateway waits {{attempt_timeout}} for a first token before failing over, so a failover's first token comes at {{failover_first}}, inside the {{ttft_target}} target with {{failover_slack}} to spare. The wait lets {{slow_first_share}} of healthy calls fail over for nothing, which pays {{false_failover_day}} in second prompts. Each model may hold at most {{model_stream_cap}}; without that cap, the large model's tokens slowed {{slow_fill_factor}} would fill all {{fleet_streams}} of the fleet.
+  - >-
+    The large models get {{large_prompt_rate}} of prompt at peak, and the quota on each large model's account covers all of it. Checking {{shadow_share}} of small-model calls against the large model costs {{shadow_cost_day}}.
+  - >-
+    A large call reserves {{reserve_req}} at admission. A small team with {{team_budget}} a month spends {{team_peak_rate}} at its peak, so one instance's share for {{slice_seconds}} is {{slice_dollars}}, about {{slice_calls}}.
+  - >-
+    Each team may send at most {{team_token_ceiling}} of prompt through one account, {{ceiling_share}} of the large models' peak rate, and hold at most {{team_stream_cap}}. A runaway job looping on prompts of {{burst_prompt}} gets {{burst_admit_rps}} through that ceiling; at {{burst_cost_req}} a call it spends {{burst_rate}}, and would spend that team's month in {{burst_burn_h}}. Instances counting alone and sharing every {{sync_s}} overshoot by {{overshoot_sync}} an interval. Reserving from shares drawn atomically, only longer answers can pass the limit: with every answer at the most tokens, a team's streams could add {{capped_exposure}}, so that worst case is held back from new shares, and only what one second of new calls adds, at {{exposure_rate}}, goes unheld.
+clarifications:
+  - question: 'How much traffic is there, and how long are prompts and answers?'
+    answer: >-
+      About {{requests_per_day}} from all product teams, with the peak at {{peak_factor}} the average. A call averages {{prompt_tokens}} of prompt and {{output_tokens}} of answer. Most calls are turns of a conversation, so their prompts repeat the turns before them.
+  - question: 'Which models are there, and what do they cost?'
+    answer: >-
+      Two outside providers each sell a large model, and there is a small model that is far cheaper. A's large model charges {{price_in_a}} for prompt tokens and {{price_out_a}} for answer tokens; B's lists at {{b_price_ratio}} of A's. The small model charges about {{small_price_ratio}} of A's prices. A few internal models are served by another team. About {{large_share}} of calls need a large model.
+  - question: 'Do the providers count tokens the same way?'
+    answer: >-
+      No. For the same text, B counts about {{ratio_b}} the tokens A does.
+    figures: [price-gap:the-call]
+  - question: 'Do providers give any discount for repeated prompts?'
+    answer: >-
+      Yes. Prompt tokens a provider still holds from a recent call cost a tenth of the full price, and it holds them about {{cache_ttl}} after their last use.
+  - question: 'What latency do products need?'
+    answer: >-
+      A first token within {{ttft_target}}. A healthy large model gives one in about {{ttft_provider}} for an average prompt, then a token every {{tpot_provider}}.
+  - question: 'How do providers fail?'
+    answer: >-
+      They go slow or return errors, sometimes for one model only.
+  - question: 'If one provider fails, may another model answer?'
+    answer: >-
+      Sometimes. Some products don't care which model answers; others have tuned prompts or need one model's exact output format. Each product says which.
+  - question: 'How are teams billed?'
+    answer: >-
+      A couple of hundred teams each have a monthly budget in dollars. Their bills must add up to what the providers really invoiced.
+    figures: [reconcile:bill]
+  - question: 'What should happen when a team reaches its limit?'
+    answer: >-
+      That is the team's choice, and teams differ.
+  - question: 'How fast can a team spend?'
+    answer: >-
+      A bug can make a job loop on long prompts, sending calls as fast as it can, through every gateway instance at once.
+    figures: [burst:job]
+  - question: 'What is left out?'
+    answer: >-
+      Rate limits for outside developers on our own models, serving the internal models, cost control inside long agent sessions, and filtering what models say.
+approaches:
+  - id: proxy-with-retries
+    name: A proxy with a list of providers and retries
+    idea: >-
+      Each team names a model; the gateway adds keys, sends the call, retries on errors, and logs tokens it counted itself.
+    keyInsight: >-
+      It works as a first sketch, but every call pays for the team's hardest one, retries can mix two models in one answer, and a bill made from our own counts never matches an invoice.
+    commonMistakes:
+      - 'Comparing providers by price per token when their tokenizers count the same text differently'
+      - 'Switching to a fallback model in the middle of a stream the user is already reading'
+  - id: cheapest-with-health
+    name: Cheapest list price, health checks, budgets checked after each call
+    idea: >-
+      The gateway ranks models by list price, skips ones that fail health checks, and adds each call's cost to the team's total when it ends.
+    keyInsight: >-
+      Health routing helps, but list prices pick the dearer provider, conversations lose their cached discount, and a burst through many instances runs far past a budget checked only after calls end.
+    commonMistakes:
+      - 'Spreading a conversation''s turns over providers and losing the cached-prompt discount on every turn'
+      - 'Charging a team for a call only after it ends, with each gateway instance counting on its own'
+  - id: cost-pinned-reserved
+    name: Cost per call after filters, conversations kept on their cache, failover before the first token, reconciled bills, reserved budgets
+    idea: >-
+      Filter models by what the call needs and the team may use, then by health and quota; keep a conversation on the model holding its cache unless moving saves more; otherwise price the call in each provider's own tokens and take the cheapest. Judge health per provider, model and account from first-token times and errors by kind, fail over once before the first token under the product's rule, and cut rather than switch after it. Log every attempt before and after the call with the provider's counts and the prices in force, and reconcile against each provider's report daily. Cap each team's tokens and streams on each shared account, reserve each call's estimated cost at admission from shares of the team's budget drawn atomically by each instance, settle at the end, and apply the team's rule at the limit.
+    keyInsight: >-
+      What a call costs depends on which provider counts it, whether its conversation is still cached, and how long the answer runs, so every decision, the route, the bill and the budget, is made on an estimate in the provider's own tokens and corrected by what the provider reports.
+    strong: true
+    commonMistakes:
+      - 'Opening the circuit for a whole provider on its rate limits for our account, or on a rarely used model''s two calls'
+      - 'Splitting the bill from estimates that are never checked against the provider''s invoice'
+wrongApproaches:
+  - id: list-price
+    idea: Send each call to the model with the lowest list price per token.
+    whyWrong: >-
+      Tokens are not the same unit on every provider. B lists lower but counts {{ratio_b}} the tokens, so an average call costs {{cost_b_full}} there against {{cost_large_full}} on A.
+    counterexample: One average call priced on both providers.
+    probe: 'B''s price list is lower than A''s on every line. Is B cheaper for our calls?'
+    figures: [price-gap]
+  - id: spread-turns
+    idea: Spread every call, conversation turns included, over the providers to balance load.
+    whyWrong: >-
+      A provider's discount on repeated prompt tokens only applies on the model and account that read them. A warm turn sent elsewhere pays full price, losing {{cache_saving_req}}, which across the {{warm_share}} of large calls that are warm is {{saving_day}}.
+    counterexample: A conversation's fifth turn lands on a different provider from its fourth.
+    probe: 'A conversation has had four turns on A. Its fifth turn goes to B for balance. What did that cost?'
+    figures: [price-gap:the-call]
+  - id: retry-after-tokens
+    idea: When a stream fails partway, retry the call on another provider and keep streaming.
+    whyWrong: >-
+      Another model writes a different answer. The user reads one model's half-sentence followed by another's opening, and a product that parses a fixed format gets a broken one.
+    counterexample: A provider stops after forty tokens of a sixty-token answer.
+    probe: 'The user has already read forty tokens when the provider stops. What do they see next?'
+    figures: [midstream:stop]
+  - id: every-error-is-down
+    idea: Mark a provider down whenever its error rate rises, counting every error.
+    whyWrong: >-
+      Refusals for our own account's quota and refusals of bad calls say nothing about the provider's health, and a model with a thousandth of the traffic has one or two calls in a window of {{health_window}}, so two failures read as total failure.
+    counterexample: A team sends a burst of prompts too long for the model, and the model is marked down for everyone.
+    probe: 'One team starts sending prompts longer than the model accepts. What happens to everyone else''s calls to that model?'
+  - id: estimate-bills
+    idea: Make each team's bill from the tokens the gateway counted itself.
+    whyWrong: >-
+      On B, our count of {{prompt_tokens}} is billed as {{tokens_b}}, so the bills never add up to the invoice, and nobody can say which team the gap belongs to.
+    counterexample: The month's bills total less than B's invoice by about a sixth.
+    probe: 'Finance adds up every team''s bill for B and gets less than B invoiced. Whose is the difference?'
+    figures: [reconcile]
+  - id: check-after
+    idea: Add each call's cost to the team's total when it ends, and refuse new calls once the total passes the limit.
+    whyWrong: >-
+      Every call admitted before the total catches up runs, so the team overshoots by what it spends in one sharing interval, {{overshoot_sync}} for a job at its ceiling, with no bound at all while an instance can't share, and nothing holds back the answers still running.
+    counterexample: A small team's job loops on long prompts through every instance, and one instance loses touch with the others.
+    probe: 'A team with a few dollars left starts a job that sends hundreds of calls a second through every instance. How much does it spend before every instance stops it?'
+    figures: [burst:job]
+  - id: cut-at-limit
+    idea: Cut any running stream the moment its team passes its limit.
+    whyWrong: >-
+      The prompt and the tokens sent are already paid for, so cutting saves only the rest of one answer and leaves users with half of it, while the spend past the limit is already bounded by what is in flight.
+    counterexample: A team crosses its limit while a hundred of its answers are halfway through.
+    probe: 'The team crosses its limit with a hundred answers halfway out. What do those users get?'
+hints:
+  - level: 1
+    text: Before choosing between two providers, what exactly would the same call cost on each?
+    when: They compare providers by list price, or route each team to one fixed model.
+  - level: 2
+    text: Most calls are turns of a conversation. Does it matter where the next turn goes?
+    when: They balance turns across providers.
+  - level: 3
+    text: A provider fails after the user has already seen part of the answer. What can the gateway still do, and what should it not do?
+    when: They retry any failure on another provider.
+  - level: 4
+    text: The provider bills our account, not our teams. How do you know the teams' bills add up to the invoice?
+    when: They make bills from the gateway's own counts and never check them.
+  - level: 5
+    text: A call's cost isn't known until it ends, and a team's calls pass through every instance. When is the budget checked, and by whom?
+    when: They check the budget after calls end, or per instance.
+deepDives:
+  - question: 'Two providers sell a comparable large model, and the team may use either. Which one should a call go to?'
+    goodAnswer: >-
+      Filters first: what the call needs (context, tools, data region) and what the team may use, then health and the account's quota for the minute. Then prices the call, not the token: counts the prompt with the gateway's own tokenizer and converts it into each provider's tokens with a ratio learned from what each provider reported for recent calls, per kind of text, or runs the provider's tokenizer where it is published; adds the team's usual answer length for that model. Shows B lists at {{b_price_ratio}} of A but counts {{ratio_b}} the tokens, so the call costs {{cost_b_full}} on B against {{cost_large_full}} on A. Keeps a conversation on the model and account holding its cache, since a warm call saves {{cache_saving_req}}, about five times the {{price_gap_req}} between providers, and says not every call is warm: first turns and turns after a pause longer than {{cache_ttl}} pay full price, so with {{warm_share}} warm the pin is worth {{saving_day}}. The pin is keyed by team and conversation, lives as long as the provider's cache, and at most {{pins}} exist. Breaks a pin when its model fails a filter or moving saves more than the discount lost. Treats latency as a filter, and settles near ties by the quicker first token. Rejects one fixed model per team and lowest list price. Names what can still go wrong: ratios drifting; every instance moving to a newly cheap provider, which a per-instance token count can't see, so each account's quota is handed out to instances in slices from one store; caches dropped early; timing leaks between teams sharing an account; and products that mark hard calls as small, caught by sending {{shadow_share}} of small calls to the large model too and scoring agreement per team with an interval, for {{shadow_cost_day}}. Under the push, works out B's new cost for an average call: its answer tokens now cost half, so B comes to about four fifths of A's uncached cost, close to what a warm call on A costs. So the conversation already on A stays, since its warm cache is worth as much as the new gap and moving would also lose the cache it built on A; new conversations go to B, which the catalog's new prices make cheapest from the minute they take effect; and as they pile onto B, the quota slices granted for B's account near nine tenths of its quota, at which point new conversations go back to A while pinned ones stay, so B's quota is never used up.
+    push: 'Provider B halves its price for answer tokens on a Monday morning. A conversation that has been on A for an hour sends its next turn. Where does it go, and what happens to new conversations over the next ten minutes?'
+    figures: [price-gap, route]
+  - question: 'A provider starts failing. What does the gateway do for calls in flight and for the calls that come next?'
+    goodAnswer: >-
+      Judges health per provider, model and account, from what every instance reports: first-token time, gaps between tokens, and errors by kind. Counts server errors and silent first tokens; treats quota refusals for our account as capacity, leaving that account out until the minute turns; never counts or retries a call's own bad request. Needs enough calls: {{large_samples}} for A's large model in a window of {{health_window}}, but a model with a thousandth of the traffic has its window stretched and gets test calls. Before the first token: waits {{attempt_timeout}}, set per model from the last day's healthy first tokens so only {{slow_first_share}} pass it, which costs {{false_failover_day}} in second prompts; cancels, raises the attempt number so a late token from the first provider is dropped, and fails over once to a model the product's fallback rule allows, so the first token comes at {{failover_first}}, inside {{ttft_target}}; releases the first reservation and reserves again in the new provider's tokens; books the abandoned attempt to the gateway's own account. A call whose rule allows no other model is not cancelled, and waits up to the target. After the first token: never switches models; cuts the stream saying how many tokens were sent, and lets the product call again. Rejects retrying the same provider, and sending a second call early by default, since that pays the prompt twice and doubles spend in an outage. Names the fallback's quota, bought on each account to cover all {{large_prompt_rate}}; a slow model filling the shared stream slots, since tokens {{slow_fill_factor}} slower would fill the fleet, so each model is capped at {{model_stream_cap}} and stalled streams are cut; and a recovery stampede. Under the push: in the first window, calls with a fallback rule wait {{attempt_timeout}}, are cancelled and answered by B at {{failover_first}}; calls whose rule allows no other model keep waiting for A and get its slow first token, still inside the target; A may bill the prompts of the cancelled attempts. The wait doesn't rise with the slowdown, since it comes from the last day. Within a window or so, first tokens more than twice the usual mark A's large model unhealthy, so new calls go straight to B and see a normal first token; pinned conversations on A lose their cache and pay full price on B for their next turn; products with no fallback get refusals. After a minute, A is getting only test calls, and returns gradually once its first tokens recover.
+    push: 'A''s large model starts sending every first token after one and a half seconds, with no errors at all. What do products see in the first ten seconds, and after a minute?'
+    figures: [deadline, failover, midstream]
+  - question: 'Teams want their own bills, and finance wants them to add up to the providers'' invoices. How do you count usage?'
+    goodAnswer: >-
+      Shared accounts per provider, so quota and discounts are pooled. Every attempt appended to a replicated log when it opens, and acknowledged before the provider is called, with model and estimate; and again when it ends, with the provider's own counts of prompt, cached and answer tokens and the prices in force. Keyed by an attempt id made of the instance's id and its own counter, so a repeat counts once and two real attempts on different instances never collide. An attempt with no end becomes an estimate after a few minutes, from our count converted with that model's token ratio. Charges cached tokens to the call that got them, cache writes to the call that made them, and text the gateway adds to the gateway's own account. Reconciles daily against each provider's usage report by account, model and day, or by request id: names the gap (estimates stay with their teams, abandoned attempts go to the gateway's account), spreads a remainder, about a tenth of a percent on a normal day, over that day's teams by cost, and stops the day's close above half a percent. Shares month-end discounts by list-price cost. Rejects an account per team (hundreds of quotas, no pooling, failover needs every team everywhere) and bills from our own counts (wrong by each provider's ratio). Sizes the log, {{records_day}}. Under the push: the daily matches passed, so the difference is in what the invoice holds that the daily reports don't: a charge for falling short of a committed volume, a price change applied from an earlier date than our catalog, a cache-write or other charge billed only at month level, or usage from the month's last day that arrived after the close. Lines up the invoice's line items against the sum of the daily reports to find which, reprices if a price was backdated, and books a commitment shortfall as a company cost by policy rather than spreading it silently over teams.
+    push: 'At the month''s end, B''s invoice for one account is two percent above what we billed the teams for it, though the books matched all month within a tenth of a percent. Where do you look, and who pays the difference?'
+    figures: [reconcile, settle]
+  - question: 'How do you keep each team inside its monthly budget while its calls are still running, through every gateway instance?'
+    goodAnswer: >-
+      Puts a ceiling per team on each shared account first, {{team_token_ceiling}} of prompt and {{team_stream_cap}}, its budget-weighted share of the account's quota plus idle quota it may borrow, enforced by each instance's part in a token bucket and refused at no cost, since a looping job could otherwise send more than the rest of the company and use up the account for everyone. Reserves at admission the call's estimated cost, the prompt in the provider's tokens plus an answer of {{reserve_tokens}}, {{reserve_req}} for an average large call, and settles to what the provider reports at the end. Reserves against shares of the team's budget that each instance draws from a strongly consistent store in one atomic write, sized to about {{slice_seconds}} of the team's spend on that instance and never less than one reservation; says that for a small team that is about {{slice_calls}}, so its calls mostly ask the store, while a big team's rarely do. Shares shrink near the limit and lapse after a minute. Only the store writes spent; a share is closed once, by its id; a dead instance's shares are closed by the meter; a failover re-reserves in the new provider's tokens. Works out the runaway job at its ceiling: {{burst_admit_rps}}, {{burst_rate}}, the month gone in {{burst_burn_h}}; instances counting alone overshoot by {{overshoot_sync}} an interval, with no bound while sharing is down; with atomic shares only answers longer than reserved can overshoot, up to {{capped_exposure}} for a team's streams at their most, so each instance reports every second the worst case its running calls could still add, the store grants shares only from what is left after their sum, and an instance silent for three reports keeps its figure held; what passes the limit is one second of new calls at {{exposure_rate}}, plus prompt-estimate error. Explains why not reserve every maximum: the share spends the estimate, so it lasts and the store is asked less, and spent-so-far reads true. Rejects a store call on every request as a dependency of every call. Applies the team's rule at the limit (refuse, downgrade marked calls from a small overflow, or wait for an approver), warns at half, four fifths and on a projection, and never cuts a running stream. Says a store outage is ridden on held shares and then local credit, each instance up to half the team's last known room divided by the instances. Under the push: once the ledger refuses a share, the job's marked calls go to the small model, where each call costs about a tenth of what it did on the large one; the job still runs at its ceiling, so the overflow of a twentieth of the budget lasts a few hours at that rate before calls are refused. Calls already running on the large model finish. The month costs the budget and the overflow, plus at most one second of unheld worst case and any prompt-estimate error; the large calls still running were already held for. Warnings at half and four fifths and the projection fired early in the job's first hour, so the owner knew well before the limit; and a prompt too long for the small model fails its filter and is refused, not downgraded.
+    push: 'The runaway team''s rule is downgrade, and every call of its job is marked as allowed to downgrade. What happens after the limit, and what does its month cost in the end?'
+    figures: [burst, slices, limit, schema:limits]
+followUps:
+  - question: What breaks first as traffic or the number of providers grows?
+    goodAnswer: >-
+      An account's quota at a provider when prices change or another provider fails; a provider failing one model; the cache discount when caches drop early; the bill when records go missing; a runaway job; the budget store. For each, says how they would see it and what they would do.
+  - question: A gateway instance dies with streams open. What happens to them and to their bills?
+    goodAnswer: >-
+      Those streams are cut and products call again with the same request id. The attempts were logged and kept before the providers were called, so the meter turns them into estimates after a few minutes and they are matched against the provider's report. A retry that lands on another instance gets a new attempt id, so it can't be dropped as a repeat of the dead one. The dead instance's shares of budgets stay counted as spent until the meter closes them.
+  - question: Why not let every team pick its model and skip the routing?
+    goodAnswer: >-
+      Then every call pays for the team's hardest one, a provider outage takes the team down, and the company can't move calls when prices or health change. Products that need one model can still name it; the router honours that.
+  - question: How would you bring the bill down further?
+    goodAnswer: >-
+      A cascade where the small model answers first and a cheap check escalates weak answers; stable prompt layouts so more prompt tokens are cached; calls that can wait sent to providers' cheaper batch services; and the daily cost per team and model, against its estimate, shown to each team.
+  - question: How do you add a new provider?
+    goodAnswer: >-
+      Add its models to the catalog with capabilities, prices as a new version and an account with its quota; learn its token ratio from a shadow share of calls whose counts it reports; give it test calls so health has a state; and add its usage report to the daily reconciliation before any team's calls go to it.
+rubric:
+  - dimension: requirements
+    strong: Asks about prompt and answer lengths, prices and how each provider counts tokens, caching discounts, the first-token target, whether another model may answer, how bills must add up, and what teams want at a limit; says what is left out.
+    weak: Asks only for requests a second, or never asks how providers price and count.
+  - dimension: estimation
+    strong: Works out a call's cost on each provider in that provider's tokens, the day's and month's spend, what caching saves, streams open at peak and instances, health samples per window, and how fast a runaway job spends against a budget.
+    weak: Sizes the gateway by requests and never prices a call, or prices by list price per token.
+  - dimension: architecture
+    strong: A gateway holding the stream, with a catalog, health, a store remembering conversations, budgets in a strongly consistent store, a usage log written before and after each call, a meter, a ledger and a reconciler against provider bills. Walks one call through every part.
+    weak: A proxy with a provider list and retries, usage from its own logs, and no place where budgets are kept consistent across instances.
+  - dimension: deepDive
+    strong: Prices calls in each provider's tokens and keeps conversations on their cache, judges health by kind of error with enough samples, fails over only before the first token under the product's rule, reconciles daily, and bounds a budget's overshoot with atomic reservations, with what can still go wrong for each.
+    weak: Names routing, failover, metering or budgets with no mechanism and no number, and stays at the surface when pushed.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as freedom to move pinned conversations, cut streams, a daily job and a spread gap, budget locked in unspent shares, and a bounded overshoot. Names what breaks first and what they would watch.
+    weak: Presents choices as free, or claims budgets are exact without saying what is in flight.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - circuit breaker
+  - conversation pin
+  - budget slice
+  - reference tokenizer
+  - price version
+  - failover
+  - reconciliation
+  - spend reservation
+safeWords:
+  - for: circuit breaker
+    say: stopping new calls to a model that is failing
+  - for: conversation pin
+    say: sending a conversation to the same model as before
+  - for: budget slice
+    say: money one instance may spend for a team
+  - for: reference tokenizer
+    say: the gateway's own way of counting tokens
+  - for: price version
+    say: the prices in force when the call was made
+  - for: failover
+    say: trying another model when the first says nothing
+  - for: reconciliation
+    say: checking our totals against what the provider billed
+  - for: spend reservation
+    say: setting money aside before a call runs
+interviewerNotes: >-
+  Most candidates draw a proxy with a provider list and a retry loop. The round is about money and streams. Ask what one call costs on each provider and listen for each provider's own token count, not list prices. Ask where a conversation's next turn should go and see whether they know the cached discount ties it to one model and account. Put a provider failure before and after the first token and see whether they refuse to mix two models in one answer, and whether they separate our own quota refusals and bad calls from real illness. Ask how a team's bill comes to match the invoice; their own counts is the wrong answer. Leave time for budgets: a strong candidate reserves before the call, keeps reservations consistent across instances, and can say how far past its limit a runaway job can get. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A call's cost is unknown until it ends and different on every provider, because each counts tokens its own way, a conversation's earlier turns are cheap only where they are still cached, and the answer's length is anyone's guess. So the gateway estimates every call before sending it, in each provider's own tokens, and lets that estimate do three jobs: choose the cheapest model that can do the call and is well, keeping a conversation where its cache is; reserve the money against the team's budget, drawn in shares that no two instances can both hold; and be corrected afterwards by what the provider reports, checked every day against the provider's own bill. A failure is handled while the user has seen nothing, and never by mixing two models in one answer.
+  prerequisites:
+    - That a language model's price is per token, and different for prompt and answer
+    - That a model streams its answer one token at a time
+    - What a circuit breaker does for a failing backend
+    - That an atomic write in a store can stop two clients taking the same thing
+  analogies:
+    - Shipping a parcel with two couriers who weigh it on their own scales and round differently. The cheaper rate card is not the cheaper delivery; you weigh the parcel on each scale before choosing, and a regular sender keeps one courier who already has the paperwork.
+    - A team's travel budget handed out as small advances to each office. No office can spend money another office already holds, and when the pot runs low the advances get smaller, so nobody books a flight the company can't pay for.
+  lesson:
+    - ask: 'A product sends one call. What does each part do with it, and what can come back?'
+      goal: >-
+        Follows the call: the gateway checks the team's key, picks a model, sends the call and passes each token back as it comes; names what can come back, a stream ending with the model, the counts and the cost, a refusal before any token, or a cut that says how many tokens were sent; and asks how long prompts are, what the models cost, how providers count tokens, the first-token target and whether another model may answer.
+      figures: [diagram:start]
+    - ask: 'What must the gateway keep about each call, to bill it later?'
+      goal: >-
+        Keeps one record for each attempt, not each call, since a provider may bill a first try that failed, found by the product's request id and the attempt, with the team, the model and account, the provider's own token counts and the prices in force, and writes it before the call so an instance that dies still leaves it.
+      figures: [diagram:records]
+    - ask: 'What does a day of calls cost, and where does the money go?'
+      goal: >-
+        Works out {{cost_large_full}} for a large call and {{cost_small}} for a small one, spending {{spend_routed_day}} against {{all_large_day}}, and says sending only the calls that need it to a large model is the biggest lever.
+      figures: [diagram:start, spend:sizes]
+    - ask: 'Two providers sell a comparable large model. Which one should an average call go to?'
+      goal: >-
+        Reads every model's abilities and prices from a catalog each instance holds in memory, filters by what the call needs and the team may use first, then prices the call in each provider's own tokens and finds B dearer by {{price_gap_req}} despite its lower list price.
+      figures: [diagram:routing, price-gap:the-call, price-gap:priced, route:start, route:filters]
+    - ask: 'A conversation sends its fifth turn. Where should it go, and why?'
+      goal: >-
+        Sends it back to the model and account holding its earlier turns, since that saves {{cache_saving_req}}, more than the price gap, says only warm turns save, {{saving_day}} at {{warm_share}} warm, and keeps the record only as long as the provider's cache, so losing it costs a discount, never a wrong answer.
+      figures: [diagram:pins, price-gap:pinned, route:choice, schema:pinned, spend:cache]
+    - ask: 'A provider starts failing one model. How does the gateway find out, and what does it count?'
+      goal: >-
+        Judges health per provider, model and account from first-token times and errors that every instance reports, leaves quota refusals and bad calls out, says a quiet model's window must stretch to hold enough calls, and caps each model at {{model_stream_cap}} so a slow one can't fill the fleet.
+      figures: [diagram:health]
+    - ask: 'The provider says nothing for more than a second after a call. What happens?'
+      goal: >-
+        Waits {{attempt_timeout}}, set from the model's healthy first tokens, cancels, drops any late token by attempt number, keeps the first attempt's record on the gateway's own account and reserves again in the second provider's tokens, and fails over once only if the product's rule allows, with the first token at {{failover_first}}; with no fallback, keeps waiting up to {{ttft_target}}.
+      figures: [diagram:health, deadline, failover]
+    - ask: 'A provider stops after forty tokens of an answer. What now?'
+      goal: >-
+        Refuses to switch models mid-answer, because the user would read two models' halves, cuts the stream saying how many tokens were sent, and lets the product decide whether to call again.
+      figures: [diagram:start, midstream]
+    - ask: 'How does each team get a bill that adds up to the providers'' invoices?'
+      goal: >-
+        Logs each attempt before and after the call, keeps one record per attempt id so a record delivered twice counts once, charges cached tokens where they happened, and reconciles daily against each provider's report, spreading a small gap by cost and stopping on a large one.
+      figures: [diagram:metering, settle, schema:records, schema:prices, reconcile]
+    - ask: 'A small team''s job starts looping on long prompts through every instance. What stops it, and how much does it spend past its limit?'
+      goal: >-
+        Puts a ceiling per team on each shared account first, works out the job at the ceiling spends the month in {{burst_burn_h}}, reserves each call's estimate at admission, draws shares of the budget in one atomic write so no two instances hold the same dollars, and holds back the worst case of running answers, up to {{capped_exposure}}, so only one second of new calls can pass the limit instead of {{overshoot_sync}} an interval.
+      figures: [diagram:budgets, burst, slices]
+    - ask: 'The team is at its limit. What happens to its next call, and to the ones already running?'
+      goal: >-
+        Applies the team's own rule, refuse, downgrade marked calls from a small overflow, or wait for an approver, with warnings before the limit, and never cuts a running stream, since its worst case is already held back.
+      figures: [diagram:limit, limit, schema:limits]
+    - ask: 'Walk one call from the product to its last token.'
+      goal: >-
+        Walks the key check, counting and pricing, the conversation lookup, the reservation, a share drawn only when short, the attempt logged and kept before the call, the stream, the provider's counts, and the settled record.
+      figures: [diagram:records, call]
+    - ask: 'What breaks first as traffic grows, and what would you watch?'
+      goal: >-
+        Names an account's quota, a failing model, the stream slots when one model slows, the cache discount, the bill's gap, a runaway job and the budget store, with a signal for each.
+      figures: [diagram:health]
+  practiceVariants:
+    - change: A third provider joins whose tokenizer is published and whose prices are lowest per token.
+      teaches: How a new provider is priced in its own tokens, how its quota and health start, and why it still may not win pinned conversations.
+    - change: Finance wants budgets per project inside each team.
+      teaches: How shares of a budget nest, and what a second level does to the number of shares out and the overshoot.
+    - change: Products need answers in a fixed format that only some models produce reliably.
+      teaches: How capability filters and fallback rules narrow failover, and what a product gives up in reliability.

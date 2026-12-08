@@ -1,0 +1,359 @@
+schema: 1
+scale:
+  - >-
+    About {{entities}} have features, each keeping {{online_features}} online, {{entity_bytes}} apiece, so one copy of the online store holds {{online_bytes}}, of which {{stream_state_bytes}} is windowed state.
+  - >-
+    Filling {{mem_util}} of a node's memory, that needs {{shards_mem}}, while reads and writes need only {{shards_ops}}. With {{replicas}} each, the store is {{nodes}}, running at {{ops_util}} of their rate at peak.
+  - >-
+    Live predictions peak at {{peak_predictions}}, each reading {{rows_per_request}}, so {{peak_reads}}. The stream adds {{stream_writes}} to every copy, {{online_ops}} in all.
+  - >-
+    A lookup has {{budget_ms}} at p99. With {{slow_read_share}} of reads past the read p99, up to {{tail_share}} of lookups wait on a slow read.
+  - >-
+    Events peak at {{peak_events}}, which takes {{stream_cores}}. A value is online within {{freshness}} at p99.
+  - >-
+    Offline history grows by {{offline_day_bytes}}, so {{offline_bytes}} over {{retention_days}}, plus {{archive_bytes}} of raw events kept {{backfill_days}} for rebuilding.
+  - >-
+    The store costs {{total_cost}}, {{online_cost}} of it the online store. One feature held online for every entity costs {{feature_cost}}. Rebuilding a streaming view takes {{backfill_core_hours}} and costs {{backfill_cost}}.
+  - >-
+    The served log keeps {{logged_rows_day}}, {{feature_rows_day}} of it for the smallest model, so a clean day bounds that model's skew below one in {{clean_rows}}.
+clarifications:
+  - question: >-
+      How many things have features, and how many models read them?
+    answer: >-
+      About {{entities}}, users, items and merchants. Hundreds of models and a few thousand feature definitions. Each entity keeps about {{online_features}} online.
+  - question: >-
+      How many live predictions, and how long may a lookup take?
+    answer: >-
+      {{peak_predictions}} at peak across all models. Each reads {{rows_per_request}}, three entity keys and four views of each. The whole lookup gets {{budget_ms}} at p99.
+  - question: >-
+      How fresh must a streaming feature be?
+    answer: >-
+      Within seconds of the event, such as a user's clicks in the last half hour. Nightly features change once a day.
+  - question: >-
+      How far back do training sets go?
+    answer: >-
+      Up to {{retention_days}}. A new definition needs {{backfill_days}} of history before a team can train on it.
+  - question: >-
+      Can a source table change after the fact?
+    answer: >-
+      Nightly tables are kept as dated snapshots, so a past night can be read as it was.
+  - question: >-
+      What does a label look like, and when are labels made?
+    answer: >-
+      An entity and a moment, such as a user who bought at one in the morning. Labels come from each team's own pipeline, often hours later.
+    figures: [asof:case]
+  - question: >-
+      Can the stream deliver an event twice, or late?
+    answer: >-
+      Yes, both, after a retry or a failover, and sometimes minutes late. Every event carries an id, the time it happened and the time it reached the stream.
+    figures: [buckets:clicks]
+  - question: >-
+      How long are raw events kept?
+    answer: >-
+      {{backfill_days}}. Older history exists only as computed features.
+    figures: [stamp:case]
+  - question: >-
+      Who decides when a model starts using a changed feature?
+    answer: >-
+      The model's team, never the feature's author.
+  - question: >-
+      Must one model's traffic be kept from hurting another's?
+    answer: >-
+      Yes. Each model has a read quota, and a model over it must not slow the others.
+  - question: >-
+      What does a feature cost to keep?
+    answer: >-
+      That is for you to work out. The platform team wants a price per feature, to know which ones are worth keeping.
+  - question: >-
+      What is left out?
+    answer: >-
+      Serving the models, the pipelines that make labels, finding features and its screens, embeddings larger than a few hundred bytes, and access control beyond read quotas per model.
+approaches:
+  - id: two-paths
+    name: Two code paths and a shared test suite
+    idea: >-
+      Keep the batch code for training and the service code for serving, and add tests that compare them.
+    keyInsight: >-
+      It is what the teams already have. Tests catch what someone thought of, and the drift lives in window edges and missing values nobody tested.
+    commonMistakes:
+      - Writing a feature in batch code and again in service code, and trusting tests to keep the two equal
+  - id: cache-and-warehouse
+    name: A cache for serving and a warehouse for training
+    idea: >-
+      Compute features once in batch, load the latest into a cache for live requests, and train from the warehouse tables.
+    keyInsight: >-
+      One computation is a step forward, but it is nightly only, with no fresh counts, training joins on dates, and the cache is sized by lookups rather than by what it holds.
+    commonMistakes:
+      - Joining labels on event time, so a late event or a nightly value computed after the moment leaks into training
+      - Sizing the online store by lookups a second and forgetting memory, which is entities times values held times copies
+  - id: one-definition-two-stores
+    name: One definition compiled to jobs that fill both stores, joined on when values could be served
+    idea: >-
+      A registry holds definitions that are never edited, one per version, and compiles each to a streaming or nightly job that writes the same records to an in-memory online store and an append-only offline store. Streaming counts are kept per minute and written whole with a number that rises with each owner. Training joins on the time each value could first be served, and rebuilt values are stamped no earlier than live had them. A sample of served values is recomputed offline and compared. Each model version names the feature versions it reads.
+    keyInsight: >-
+      Every promise has a mechanism and a measure. One computation gives equality and a sampled check proves it; serving's own rule is the join's rule, so nothing leaks; whole writes with a rising number count each event once; and versions chosen per model make change safe. Memory sets the online fleet, and a feature held online has a price.
+    strong: true
+    commonMistakes:
+      - Adding one to a counter per event, so a retried or replayed event counts twice
+      - Editing a definition in place, so a model trained on the old meaning silently serves the new one
+wrongApproaches:
+  - id: two-copies
+    idea: >-
+      Keep the batch feature code and the service feature code, and test that they match.
+    whyWrong: >-
+      The copies drift in what nobody tested, such as where a window ends or what a missing value becomes. Nothing compares live values with training ones, so the drift is found only when a model does worse.
+    counterexample: >-
+      The service counts the half hour back from the request, and the batch job counts whole minutes ending at the last full minute.
+    probe: >-
+      Your batch job and your service both count clicks in the last half hour. Where exactly does each one's window start, and how would you know if they differ?
+  - id: event-time-join
+    idea: >-
+      Join each label to the latest feature value whose event time is at or before the label time.
+    whyWrong: >-
+      A late event happened before the label but arrived after it, and a nightly value about the day before is computed hours after the label. Both put the future into training.
+    counterexample: >-
+      A label at one in the morning, a click twenty seconds before one that arrived twenty seconds after, and a nightly value ready at three.
+    probe: >-
+      A click happened twenty seconds before a label made at one in the morning and reached us twenty seconds after it. Does your training row count it, and would a live request at one have?
+    figures: [asof]
+  - id: size-by-lookups
+    idea: >-
+      Size the online store from lookups a second and put a cache in front.
+    whyWrong: >-
+      One copy holds {{online_bytes}}. The rate needs {{shards_ops}} but memory needs {{shards_mem}}, and every shard needs {{replicas}}, so sizing by the rate builds half the fleet.
+    counterexample: >-
+      The store reaches the share of memory it may fill long before the read rate is near its plan.
+    probe: >-
+      How many bytes does one copy of the online store hold, and how many nodes is that once every shard has its copies?
+    figures: [shards]
+  - id: increment-per-event
+    idea: >-
+      Add one to a stored counter for every event.
+    whyWrong: >-
+      A retried or replayed event adds one again, and a late write from a replaced worker lands on top of the new worker's. The count is wrong with no way to tell.
+    counterexample: >-
+      The stream redelivers a click after a failover.
+    probe: >-
+      The stream hands your job the same click twice. What does the count say, and what if the write itself is retried?
+    figures: [buckets:clicks]
+  - id: edit-in-place
+    idea: >-
+      Change a feature's definition where it stands, so every model gets the fix at once.
+    whyWrong: >-
+      A model trained on the old meaning now reads the new one without retraining, and there is no way back but another edit.
+    counterexample: >-
+      A team drops bot clicks from the count, and a ranker trained last month starts reading the lower numbers.
+    probe: >-
+      A ranker was trained last month on the click count. Today the count stops including bots. What does the ranker read tomorrow?
+    figures: [versions:new]
+  - id: trust-shared-code
+    idea: >-
+      Share the code between training and serving and call them equal.
+    whyWrong: >-
+      Shared code still runs in two places, on stores filled at different moments, with copies that can lag. Without comparing served values with a recomputation, a gap is found only when a model gets worse.
+    counterexample: >-
+      One copy of a shard falls behind for an hour and serves older counts.
+    probe: >-
+      A month from now, how do you know a value served live equals what training would compute for that same moment?
+    figures: [skew]
+hints:
+  - level: 1
+    text: >-
+      Which number decides how many online nodes you need, the reads or what they hold?
+    when: >-
+      They size the online store by lookups a second.
+  - level: 2
+    text: >-
+      A training row is for a moment in the past. What could a live request at that moment have read?
+    when: >-
+      They join labels on event time or on a date.
+  - level: 3
+    text: >-
+      The stream sends the same click twice, and a write is retried. What does your count say afterwards?
+    when: >-
+      They add one to a counter for each event.
+  - level: 4
+    text: >-
+      A model was trained last month. You change its feature's meaning today. What does it read tomorrow?
+    when: >-
+      They change definitions where they stand.
+  - level: 5
+    text: >-
+      A month from now, how would you know serving still matches training?
+    when: >-
+      They claim the two sides agree with nothing that measures it.
+deepDives:
+  - question: >-
+      A label was made at one in the morning. How do you make sure its training row holds only what a live request could have read then, including for a feature built last week from old events?
+    goodAnswer: >-
+      Rejects joining on event time, since a click that happened before the label arrived after it and a nightly value about the day before was computed after it, and rejects the snapshot date, which leaks the same night and guesses when a run is late. Keeps three times on every offline record, the event time, the arrival time and the available time, and joins each label on the latest record whose available time is at or before the label time, summing windows with the same library serving uses. Stamps a backfilled value no earlier than live would have had it, the arrival plus {{freshness}} for a streaming value and the later of the run's start and its source snapshot's arrival, plus its longest run, for a nightly one, so rebuilt sets are never early and at most a few seconds late. Under the push, says the nightly stamp is the later of the run's usual start and the source snapshot's own arrival, plus the longest run. That night's rebuilt value is therefore stamped in the afternoon, and a morning label sees the night before's value, as serving did. Stamping from the usual start alone would hand the morning label a value nobody could serve until hours later.
+    push: >-
+      One night last month the upstream merchant table landed half a day late, and live requests read the day-old values until the afternoon. A new merchant feature is now backfilled over that month. What time does that night's rebuilt value carry, and what does a label from that morning see?
+    figures: [asof, stamp, schema:timing]
+  - question: >-
+      A user's clicks in the last half hour must be fresh within seconds, counted once, and the same in training and serving. How is that count kept, and how would you know if the two sides disagreed?
+    goodAnswer: >-
+      Keeps the half-hour count as {{buckets}} per user, one a minute, with the window defined as the last of them including the current minute, summed by one library on both sides. Drops a repeated event id within an allowed lateness of two minutes behind the watermark, drops and counts anything later, and writes each minute's whole count, never an increment. Gives each record a sequence number that starts with how many times its partition changed hands, so a slow old worker's late write is refused and a replay changes nothing, and commits the stream place, with its counts and the ids it has seen, only after both stores are written. An offline file is read only once the partition's current owner's commit lists it, and the join takes a minute's highest number, so a slow old worker can't put a stale count into training either. Rejects two code paths and training on logged values, and proves agreement with a check, {{log_share}} of lookups logged, {{logged_rows_day}}, each recomputed at its request time and matched against the offline value or the record just before; a clean day bounds the smallest model's skew below one in {{clean_rows}}. Under the push, says the redelivered hour is mostly older than the lateness and dropped as late, the rest dropped by id, and the clicks five minutes late are dropped and counted in both stores alike, so online and training agree and both are low; the view's late share rises and pages its owner, and a fix is a new version rebuilt from the archive.
+    push: >-
+      After a broker failover, the stream redelivers an hour of clicks, and some new ones arrive five minutes late. What do the online count and the training set show for that hour, and do they agree?
+    figures: [buckets, stale-write, skew, schema:writes, schema:served]
+  - question: >-
+      A team changes the click count to leave out bots. How does the new meaning reach the models that want it without changing the ones that don't?
+    goodAnswer: >-
+      Rejects editing in place, since live models change meaning without retraining, and new names, which pile up with no rule for retiring. Writes each change as a new immutable version on its own online keys, backfills it over {{backfill_days}} for about {{backfill_cost}}, runs it live in shadow under the skew check, and lets each model version name the feature versions it was trained on, so a model moves by retraining and rolls back by its own version. Retires the old version only when no model version, rollback ones included, names it, and says the overlap costs {{feature_cost}} for each feature held online. Under the push, rolls the ranker back to the model version that names the old count, which is still running because it was still named; marks the faulty version failed and fixes it as a new version; finds the training sets that read it by their lineage; and puts the cost at both versions online for the fortnight plus the backfill.
+    push: >-
+      Two weeks after a ranker moved to the new count, a bug is found in it. The ranker team wants to go back today. What happens, and what did the fortnight cost?
+    figures: [versions, schema:defs]
+followUps:
+  - question: >-
+      What breaks first as it grows?
+    goodAnswer: >-
+      Online memory as entities and features grow, one shard under a very hot entity, the stream job at a peak above plan, the nightly load running into the morning's traffic, and skew from a lagging copy or a new reading library. For each, says how they would see it and what they would do.
+  - question: >-
+      One item is read by most ranking requests. What happens to its shard?
+    goodAnswer: >-
+      Its three copies share the reads. Even if all {{peak_predictions}} read it, each copy takes a third of them on top of its usual load, near the {{target_util}} we plan for and under the {{node_ops}} a node serves, so it runs hot but holds; it breaks first as traffic grows. A short cache in the feature server for nightly values, cleared at each switch, takes most of it, and the skew check would show if the cache served a value after its switch.
+  - question: >-
+      The number of entities doubles. What changes?
+    goodAnswer: >-
+      Memory doubles, so the shards roughly double while the rate stays well under plan, and the online bill doubles with them. That is the moment to keep unread features offline and to move rarely read nightly values to a cheaper tier.
+  - question: >-
+      How would you cut the bill?
+    goodAnswer: >-
+      The online store is {{online_cost}} of {{total_cost}}, so start there. Keep features no live model reads offline only, each saving {{feature_cost}}, retire old versions promptly, and put rarely read nightly values on local flash. Fewer copies would save memory but lose reads and durability on a node loss.
+  - question: >-
+      A model wants a feature computed from the request itself, such as the time since the user's last click. Where does it go?
+    goodAnswer: >-
+      Computed in the feature server through the same reading library, from values it already read and the request time, and written to the served log so training can recompute it at that request time from the offline store.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks how many entities and predictions, the lookup budget, how fresh streaming features must be, how far back training goes, whether sources and events can change or arrive late, and who decides a rollout. States what is left out.
+    weak: >-
+      Treats it as a cache in front of a warehouse, and never asks about time, late events or changing definitions.
+  - dimension: estimation
+    strong: >-
+      Works out online memory against the read and write rate, sees that memory sets the fleet with headroom stated, works out the tail across a dozen reads, sizes offline history and the check, and prices one feature held online. Sketches the lookup, training-set, define and choose-versions calls.
+    weak: >-
+      Sizes by lookups a second, forgets copies, or works out numbers it never uses again.
+  - dimension: architecture
+    strong: >-
+      One registry compiling definitions to jobs that write the same records to an online and an offline store, a feature server, a set builder that reads only history, a served log and a checker. Walks a lookup, a click and a training set through every part.
+    weak: >-
+      Separate pipelines for training and serving, or one store doing both jobs.
+  - dimension: deepDive
+    strong: >-
+      Joins on when a value could be served and stamps backfills no earlier than live, keeps minute counts written whole with a number that rises at each handover, sizes a sampled check and says what a clean day proves, and versions definitions chosen per model.
+    weak: >-
+      Names a point-in-time join, exactly-once counting or versioning with no mechanism, and stays at the surface on late events, retries and slow workers.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up, such as memory paid for speed, rebuilt values a few seconds stale, a check that sees a sample, late events dropped, and two versions paid for during a change. Names what breaks first and what they would watch.
+    weak: >-
+      Presents choices as free, and can't say what they cost or what would break first.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - available time
+  - bucket
+  - sequence number
+  - pinned
+  - hedged
+  - shadow
+safeWords:
+  - {for: available time, say: the time a training row should go by}
+  - {for: bucket, say: how the count is stored}
+  - {for: sequence number, say: how the store tells an old write from a new one}
+  - {for: pinned, say: which versions a model reads}
+  - {for: hedged, say: what to do about a late read}
+  - {for: shadow, say: how a new version is tried before models use it}
+interviewerNotes: >-
+  This one looks like a cache and a warehouse, and most candidates stop there. The round is about time. Push on three moments: a label at one in the morning and a click that arrived just after it; a click sent twice and a worker that wakes after being replaced; and a definition changed while a model reads it. Ask for the memory sum before they size by lookups, and see whether they count copies and the tail across a dozen reads. Many say training and serving share code and so agree; ask how they would know a month from now. Let them rely on an existing event stream, object store and key-value store, and don't let the round become a database design. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Every value a model reads belongs to a moment. Write each feature once, as data, and let one job fill both the store live requests read and the history training reads, so there is only one computation to get right. Then ask, for a label in the past, what a live request at that moment could actually have read, and join on exactly that. Keep counts in small pieces that are written whole, so a repeat or a late worker can't change them. Check a sample of what was served against a recomputation, so agreement is measured. And treat a changed definition like a new model release, which each model takes up when its own team is ready.
+  prerequisites:
+    - What a key-value store in memory does, and what copies of a shard give you
+    - That a stream can deliver an event twice or late, and what an offset is
+    - What a training label is, an entity and a moment
+    - Why a request that waits on many reads is slowed by the slowest
+  analogies:
+    - A newspaper archive. You read what the paper said on a given day, not what it says now about that day, and training must read the edition, not today's correction.
+    - A ledger kept in pen. A mistake is fixed by a new line, never by rubbing out, so you can always see what was believed and when.
+  lesson:
+    - ask: >-
+        A model asks for its features during a live request. What does each part do with that lookup, and what else must a shared feature store promise?
+      goal: >-
+        Follows the lookup part by part, the predictor asking the feature server, which reads the online store and returns a vector, and names the rest the store must do, defining a feature once, building past training sets, fresh streaming counts, proving both sides agree and changing definitions safely, and asks about entities, request rate, the lookup budget and freshness.
+      figures: [diagram:start]
+    - ask: >-
+        Teams write each feature twice today. How would one definition reach both a live model and a training job?
+      goal: >-
+        Puts a registry and one compiled job per view that writes the same records to an online store and an offline store, so there is one computation, and loads a nightly view beside the old night, switches it and deletes the old rows, so only one view is ever held twice.
+      figures: [diagram:define, switch]
+    - ask: >-
+        What do the two stores keep, and what does each reader look up?
+      goal: >-
+        Keeps online one row per entity, view and version with the latest values, and offline every record with the moment it describes, appended and never changed, so training can read the past as it was.
+      figures: [diagram:data]
+    - ask: >-
+        How much does the online store hold, and how much does it serve at peak?
+      goal: >-
+        Works out {{online_bytes}} in one copy and {{online_ops}} at peak, and says memory needs {{shards_mem}} while the rate needs {{shards_ops}}, so memory sets the fleet at {{nodes}} with headroom.
+      figures: [diagram:start, shards, load]
+    - ask: >-
+        A live request needs a dozen rows in a few milliseconds. Walk me through it, and say how often one slow read sets its time.
+      goal: >-
+        Walks a lookup as one parallel read per shard after one rare look at which views the model reads, works out that up to {{tail_share}} of lookups meet a slow read, sends a read still out at the read p99 to another copy, and counts each model's quota in rows so a runaway model is refused on its own.
+      figures: [diagram:serve, lookup, tail, quota]
+    - ask: >-
+        A label was made at one in the morning. Which values may its training row see?
+      goal: >-
+        Joins each label on the latest value serving could have read at its time, keeps arrival times, and rejects event-time and snapshot-date joins using the late click and the nightly value.
+      figures: [diagram:train, asof, schema:timing, training]
+    - ask: >-
+        A new feature is rebuilt from events months old. What time should each rebuilt value carry?
+      goal: >-
+        Stamps a rebuilt value no earlier than live would have had it, the arrival plus {{freshness}} for a stream and the later of the run's start and its source's arrival, plus its longest run, for a nightly view.
+      figures: [diagram:define, stamp]
+    - ask: >-
+        How do you keep a user's clicks in the last half hour, fresh within seconds, when the stream can send a click twice?
+      goal: >-
+        Keeps one count per minute, the window being the last {{buckets}} with the current one, drops a repeated event id, drops and counts events later than the allowed lateness in both stores alike, and writes each minute's whole count, so a repeat changes nothing.
+      figures: [diagram:count, buckets]
+    - ask: >-
+        A worker is replaced, and the old one wakes up and finishes a write. What does the store keep, and why?
+      goal: >-
+        Has the store refuse a record older than the one it holds, by a number that rises at each handover, commits the stream place only after both writes, and reads an offline file only once the current owner's commit lists it, so training can't read the stale count either.
+      figures: [diagram:writes, stale-write, schema:writes, fresh]
+    - ask: >-
+        A month from now, how do you know training and serving still agree?
+      goal: >-
+        Logs {{log_share}} of lookups, recomputes each at its request time, allows one record of lag, says a clean day for the smallest model, {{feature_rows_day}}, bounds skew below one in {{clean_rows}}, and serves marked defaults while a lost shard is rebuilt from the offline store.
+      figures: [diagram:check, schema:served, skew, shard-lost]
+    - ask: >-
+        A team changes how clicks are counted. How does the new meaning reach the models that want it?
+      goal: >-
+        Writes a change as a new version that is never edited, rebuilds it for {{backfill_cost}}, with only the current attempt's files counted, runs it alongside under the check before any model reads it, lets each model move by its own version, and retires the old one when no model version names it.
+      figures: [diagram:define, versions, schema:defs, backfill-retry]
+    - ask: >-
+        What does it cost, and what breaks first as it grows?
+      goal: >-
+        Says the online store is {{online_cost}} of {{total_cost}}, prices one feature online at {{feature_cost}}, keeps unread features offline, and names memory growth, a hot entity, stream lag and the nightly load with a signal for each.
+      figures: [diagram:start, cost]
+  practiceVariants:
+    - change: >-
+        Windows of seven days instead of half an hour.
+      teaches: >-
+        Minute slices become too many to keep, so slices grow in width with age, and both sides must still add them up the same way.
+    - change: >-
+        Models need embeddings of a few kilobytes for every entity.
+      teaches: >-
+        How the memory sum changes the fleet, and when a cheaper tier on flash beats holding everything in memory.
+    - change: >-
+        Features must be served from a second region.
+      teaches: >-
+        Which state is copied and which is rebuilt from the same stream, and how the skew check reads two regions.

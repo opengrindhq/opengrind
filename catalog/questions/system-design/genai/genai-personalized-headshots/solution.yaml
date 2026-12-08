@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: sets_day, label: Sets ordered on an average day, value: 10000, unit: sets/day}
+    - {id: peak_factor, label: 'Orders in the busiest hour over the day''s average hour', value: 3, unit: x}
+    - {id: selfies, label: Selfies a customer uploads for one set, value: 12, unit: photos}
+    - {id: styles, label: Styles in one set, value: 8, unit: styles}
+    - {id: keep_per_style, label: Headshots delivered for each style, value: 5, unit: headshots}
+    - {id: candidates_per_style, label: Candidates made for each style in the first round, value: 18, unit: candidates}
+    - {id: pass_rate, label: 'Share of an adapter''s candidates that pass every check', value: 0.55}
+    - {id: train_steps, label: Training steps for one adapter, value: 800, unit: steps}
+    - {id: train_step_s, label: GPU time for one training step, value: 0.75, unit: GPU-s}
+    - {id: image_s, label: 'GPU time to make one candidate at full size and run every check on it', value: 2.45, unit: GPU-s}
+    - {id: upscale_s, label: 'GPU time to upscale one delivered headshot and check it again', value: 1.05, unit: GPU-s}
+    - {id: gpu_hour_price, label: Price of one GPU for one hour, value: 2.5, unit: dollars/GPU-h}
+    - {id: target_util, label: Share of the fleet kept busy in the busiest hour, value: 0.75}
+    - {id: set_target_s, label: Longest a set may take in the busiest hour, value: 1200, unit: s}
+    - {id: queue_wait_s, label: 'Longest wait for a GPU the scheduler is held to in the busiest hour', value: 300, unit: s}
+    - {id: gen_gpus, label: GPUs one set's styles are spread over, value: 4, unit: GPUs}
+    - {id: gpu_fail_per_h, label: Chance a GPU or its worker fails in one hour of work, value: 0.001, unit: failures/GPU-h}
+    - {id: adapter_bytes, label: Size of one customer's adapter, value: 100000000, unit: bytes}
+    - {id: full_bytes, label: Size of a full copy of the image model's weights, value: 7000000000, unit: bytes}
+    - {id: full_train_s, label: GPU time to fine-tune the whole model on one face, value: 2400, unit: GPU-s}
+    - {id: zs_pass_rate, label: 'Share that pass with no training, from a face embedding alone', value: 0.2}
+    - {id: photo_bytes, label: 'Average size of one stored picture, selfie or headshot', value: 3000000, unit: bytes}
+    - {id: keep_days, label: Days selfies and the adapter are kept after a set is delivered, value: 7, unit: days}
+    - {id: backup_days, label: Days a backup is kept before it expires, value: 28, unit: days}
+    - {id: key_wait_days, label: Days the key service waits before it destroys a key, value: 7, unit: days}
+    - {id: erase_days, label: Days allowed to remove every live copy after a request, value: 1, unit: days}
+    - {id: self_threshold, label: 'Face similarity to the customer''s selfies a headshot must reach', value: 0.6}
+    - {id: stranger_one_in, label: 'One stranger''s face in this many scores over the likeness line', value: 100000}
+    - {id: leak_share, label: 'Share of a style job''s candidates closer to one other customer that halts it', value: 0.5}
+    - {id: eval_people, label: Volunteers in the likeness evaluation set, value: 1200, unit: people}
+    - {id: slice_people, label: Volunteers in each slice of faces the evaluation reports, value: 150, unit: people}
+    - {id: volunteer_pay, label: What one volunteer is paid to judge their set in one run, value: 5, unit: dollars/person}
+  formulas:
+    - {id: train_s, label: GPU time to train one adapter, formula: 'train_steps * train_step_s', unit: GPU-s}
+    - {id: set_candidates, label: Candidates made for one set in the first round, formula: 'styles * candidates_per_style', unit: candidates}
+    - {id: set_keep, label: Headshots delivered in one set, formula: 'styles * keep_per_style', unit: headshots}
+    - {id: gen_s, label: 'GPU time to make and check a set''s candidates', formula: 'set_candidates * image_s', unit: GPU-s}
+    - {id: upscale_set_s, label: 'GPU time to upscale and recheck a set''s headshots', formula: 'set_keep * upscale_s', unit: GPU-s}
+    - {id: set_gpu_s, label: GPU time for one whole set, formula: 'train_s + gen_s + upscale_set_s', unit: GPU-s}
+    - {id: gpu_s_price, label: Price of one GPU-second, formula: 'gpu_hour_price / HOUR', unit: dollars/GPU-s}
+    - {id: set_cost, label: GPU cost of one set, formula: 'set_gpu_s * gpu_s_price', unit: dollars/set}
+    - {id: day_cost, label: GPU cost of an average day, formula: 'sets_day * set_cost', unit: dollars/day}
+    - {id: peak_sets_hour, label: Sets ordered in the busiest hour, formula: 'sets_day * peak_factor * HOUR / DAY', unit: sets/h}
+    - {id: peak_gpus, label: GPUs kept busy in the busiest hour, formula: 'peak_sets_hour * set_gpu_s / HOUR', unit: GPUs}
+    - {id: fleet, label: GPUs in the fleet at that share busy, formula: 'ceil(peak_gpus / target_util)', unit: GPUs}
+    - {id: always_on_cost, label: Cost of the whole fleet kept on all day, formula: 'fleet * gpu_hour_price * DAY / HOUR', unit: dollars/day}
+    - {id: making_wall_s, label: 'Time to make, check and upscale a set across its GPUs', formula: '(gen_s + upscale_set_s) / gen_gpus', unit: s}
+    - {id: set_wall_s, label: 'Time from order to delivery in the busiest hour', formula: 'queue_wait_s + train_s + making_wall_s', unit: s}
+    - {id: mean_passes, label: Candidates of one style that pass on average, formula: 'candidates_per_style * pass_rate', unit: candidates}
+    - {id: sd_passes, label: 'Spread of that number from style to style', formula: 'sqrt(mean_passes - mean_passes * mean_passes / candidates_per_style)', unit: candidates}
+    - {id: low_passes, label: 'Passes in a style two standard deviations below average', formula: 'mean_passes - 2 * sd_passes', unit: candidates}
+    - {id: exact_candidates, label: Candidates per style that pass just enough on average, formula: 'keep_per_style / pass_rate', unit: candidates}
+    - {id: train_fail_sets_day, label: Sets a day whose training job is lost to a failure, formula: 'sets_day * train_s / HOUR * gpu_fail_per_h', unit: sets/day}
+    - {id: retained, label: Customers whose selfies and adapter are kept at one time, formula: 'sets_day * keep_days', unit: customers}
+    - {id: adapter_store, label: Storage for every kept adapter, formula: 'retained * adapter_bytes', unit: bytes}
+    - {id: full_store, label: Storage if each of them had a whole fine-tuned model, formula: 'retained * full_bytes', unit: bytes}
+    - {id: set_pictures, label: 'Pictures written for one set: selfies, crops, candidates, headshots', formula: 'selfies + selfies + set_candidates + set_keep', unit: pictures}
+    - {id: keep_vault_bytes, label: 'Selfies, crops and adapters held inside the keep window', formula: 'retained * ((selfies + selfies) * photo_bytes + adapter_bytes)', unit: bytes}
+    - {id: headshot_day_bytes, label: Delivered headshots added to the vault each day, formula: 'sets_day * set_keep * photo_bytes', unit: bytes/day}
+    - {id: headshot_year_bytes, label: Delivered headshots added in a year, formula: 'headshot_day_bytes * YEAR / DAY', unit: bytes}
+    - {id: erase_rate, label: 'Pictures deleted per second as candidates and selfies expire', formula: 'sets_day * (selfies + selfies + set_candidates - set_keep) / DAY', unit: pictures/s}
+    - {id: lookalikes, label: 'Other kept customers a face scores over the line with, on average', formula: 'retained / stranger_one_in', unit: customers}
+    - {id: stray_over_line_day, label: 'Candidate and other-customer pairs over the line a day, by chance', formula: 'sets_day * set_candidates * lookalikes', unit: pairs/day}
+    - {id: eval_cost, label: GPU cost of one run of the evaluation set, formula: 'eval_people * set_cost', unit: dollars/run}
+    - {id: label_cost, label: Paying the volunteers to judge one run, formula: 'eval_people * volunteer_pay', unit: dollars/run}
+    - {id: eval_gpu_h, label: GPU time for one run of the evaluation set, formula: 'eval_people * set_gpu_s / HOUR', unit: GPU-h/run, aside: true}
+    - {id: clean_bound, label: 'Share of a slice''s customers a clean slice rules out, at 95% confidence', formula: '3 / slice_people', aside: true}
+    - {id: exact_gen_s, label: 'GPU time to make a set''s candidates at just enough on average', formula: 'styles * exact_candidates * image_s', unit: GPU-s, aside: true}
+    - {id: zs_candidates, label: Candidates per style that pass just enough with no training, formula: 'keep_per_style / zs_pass_rate', unit: candidates, aside: true}
+    - {id: zs_set_s, label: 'GPU time for a set with no training, at just enough on average', formula: 'styles * zs_candidates * image_s + upscale_set_s', unit: GPU-s, aside: true}
+    - {id: zs_root, label: 'Square root of the no-training candidates that survive two standard deviations', formula: '(2 * sqrt(zs_pass_rate * (1 - zs_pass_rate)) + sqrt(4 * zs_pass_rate * (1 - zs_pass_rate) + 4 * zs_pass_rate * keep_per_style)) / (2 * zs_pass_rate)', aside: true}
+    - {id: zs_margin_candidates, label: 'Candidates per style with no training, at the adapter''s margin', formula: 'ceil(zs_root * zs_root)', unit: candidates, aside: true}
+    - {id: zs_margin_set_s, label: 'GPU time for a set with no training, at the adapter''s margin', formula: 'styles * zs_margin_candidates * image_s + upscale_set_s', unit: GPU-s, aside: true}
+    - {id: full_set_s, label: 'GPU time for a set after a whole-model fine-tune', formula: 'full_train_s + gen_s + upscale_set_s', unit: GPU-s, aside: true}
+    - {id: style_round_s, label: 'GPU time for one more round of a style', formula: 'candidates_per_style * image_s', unit: GPU-s, aside: true}
+    - {id: gpu_free_gap_s, label: 'Time between GPUs finishing a job in the busiest hour', formula: 'set_gpu_s / (styles + 1) / peak_gpus', unit: s, aside: true}
+    - {id: train_end_s, label: When training ends in the busiest hour, formula: 'queue_wait_s + train_s', unit: s, aside: true}
+    - {id: margin_s, label: Time a set has to spare against its promise, formula: 'set_target_s - set_wall_s', unit: s, aside: true}
+    - {id: ckpt_steps, label: 'Steps between saved adapters, so a restart repeats half the margin at most', formula: 'floor(margin_s / train_step_s / 2)', unit: steps, aside: true}
+    - {id: key_gone_days, label: 'When the customer''s keys are destroyed after a request', formula: 'erase_days + key_wait_days', unit: days, aside: true}
+    - {id: training_gone_days, label: 'When the training key is destroyed after delivery, with no request', formula: 'keep_days + key_wait_days', unit: days, aside: true}
+rubric:
+  strong:
+    - 'Checks the selfies before training: one face, sharp enough, the same person in every photo, and enough variety'
+    - Works out the GPU time and cost of one set and sees that training the adapter is the largest part
+    - Checks every headshot against the customer's own selfies and against other customers, and drops copies of a selfie and artifacts
+    - Sizes the first round of candidates from the pass rate and its spread, and tops up only the styles that fall short
+    - 'Keeps each customer''s data under their own key and prefix, loads an adapter only for its owner''s job, never mixes customers in a batch, and tests both'
+    - 'Deletes from a list of everything written for the customer, verifies it, and makes backups unreadable on a known date, the face index and the key service''s own backups included'
+  weak:
+    - Sends the selfies to a hosted image model and returns whatever it draws
+    - Never counts GPU time or dollars per set, or sizes the fleet for the average hour
+    - Delivers every picture made, with no likeness check or only a check that a face is present
+    - Says the data is isolated or deleted with no mechanism for caches, logs and backups
+    - 'Trains a shared model on customer photos, or has no test that it never happens'
+commonMistakes:
+  - 'Training on every uploaded photo, so a friend in one picture blends into the customer''s likeness'
+  - 'Checking a headshot only for a face, so a stranger''s face or a copy of a selfie reaches the customer'
+  - 'A fixed threshold against every other customer, which flags a lookalike on nearly every set once thousands are kept'
+  - 'Batching several customers on one GPU with their adapters mixed, so one indexing bug shows a face to the wrong person'
+  - 'Deleting the files people can see and forgetting crops, embeddings, caches, logs and backups'
+  - 'Calling a delete done with no check that each copy is gone and no date by which backups are unreadable'
+vocabulary: [low-rank adapter, subject token, prior images, face embedding, cosine similarity, likeness threshold, copy check, artifact check, top-up round, data key, envelope encryption, job token, crypto-shredding, deletion manifest, tombstone, canary identity]

@@ -1,0 +1,51 @@
+# LOW[t]: bitmask of the values whose bit t is 0. HIGH[t]: bitmask of the values whose bit t is 1.
+# A set of values is a bitmask, where bit v is set when the value v is in the set.
+LOW = [sum(1 << v for v in range(128) if not (v >> t) & 1) for t in range(7)]
+HIGH = [sum(1 << v for v in range(128) if (v >> t) & 1) for t in range(7)]
+
+
+def or_image(values: int, x: int) -> int:
+    # The set {v | x : v in values}. Setting bit t moves every value with that bit clear up by 2^t.
+    for t in range(7):
+        if (x >> t) & 1:
+            s = 1 << t
+            values = (values & HIGH[t]) | ((values & LOW[t]) << s)
+    return values
+
+
+def xor_image(values: int, a: int) -> int:
+    # The set {v ^ a : v in values}. Flipping bit t swaps the two halves of every block of size 2^t.
+    for t in range(7):
+        if (a >> t) & 1:
+            s = 1 << t
+            values = ((values & LOW[t]) << s) | ((values & HIGH[t]) >> s)
+    return values
+
+
+def reachable(seq: list[int], k: int) -> list[int]:
+    # out[i]: the set of ORs that exactly k elements chosen from seq[:i + 1] can reach.
+    reach = [0] * (k + 1)
+    reach[0] = 1  # the empty choice has OR 0
+    out = []
+    for x in seq:
+        for c in range(k, 0, -1):
+            reach[c] |= or_image(reach[c - 1], x)
+        out.append(reach[k])
+    return out
+
+
+def max_value(nums: list[int], k: int) -> int:
+    n = len(nums)
+    left = reachable(nums, k)
+    right = reachable(nums[::-1], k)  # right[t]: the set for the last t + 1 elements
+    best = 0
+    for p in range(n - 1):
+        a_set, b_set = left[p], right[n - p - 2]
+        if not a_set or not b_set:
+            continue
+        for a in range(128):
+            if (a_set >> a) & 1:
+                image = xor_image(b_set, a)
+                if image:
+                    best = max(best, image.bit_length() - 1)
+    return best

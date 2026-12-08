@@ -1,0 +1,90 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: docs, label: Documents in the collection, value: 1000000000, unit: docs}
+    - {id: doc_bytes, label: Average text of one document once extracted, value: 8000, unit: bytes}
+    - {id: index_share, label: 'Index size as a share of the text, with positions and snippet text', value: 50, unit: '%'}
+    - {id: shard_target, label: Largest index one shard should hold, value: 40000000000, unit: bytes}
+    - {id: peak_qps, label: Searches per second at peak, value: 8000, unit: queries/s}
+    - {id: shard_ms, label: Average processor time one shard spends on one search, value: 2, unit: ms}
+    - {id: node_cores, label: Processor cores in one index node, value: 32, unit: cores}
+    - {id: cpu_util, label: Share of the cores we plan to use at peak, value: 50, unit: '%'}
+    - {id: node_memory, label: Memory one index node gives to holding index files, value: 128000000000, unit: bytes}
+    - {id: min_copies, label: 'Fewest copies of every shard, so one node can be lost', value: 2, unit: copies}
+    - {id: spare_pct, label: 'Extra nodes on top of the need, for failures and growth', value: 10, unit: '%'}
+    - {id: changes_s, label: 'Documents added, edited or deleted per second at peak', value: 3000, unit: docs/s}
+    - {id: refresh_s, label: How often each shard makes its newest changes searchable, value: 1, unit: s}
+    - {id: pipeline_s, label: 'Time from a save to the change being in the log, text extracted', value: 0.5, unit: s}
+    - {id: max_segment, label: Largest segment a merge may write, value: 5000000000, unit: bytes}
+    - {id: avg_pct, label: Average change rate over a week as a share of the peak, value: 33, unit: '%'}
+    - {id: query_node_qps, label: Searches one query service node coordinates with room to spare, value: 500, unit: queries/s}
+    - {id: merge_factor, label: Segments of about the same size merged into one, value: 10, unit: segments}
+    - {id: log_days, label: Days the change log keeps every change, value: 7, unit: days}
+    - {id: snapshot_s, label: Time between two snapshots of a shard to the file store, value: 3600, unit: s}
+    - {id: replay_rate, label: Changes per second one shard copy re-indexes when catching up, value: 5000, unit: docs/s}
+    - {id: restore_rate, label: 'Bytes a second copied from the file store to a new copy', value: 500000000, unit: bytes}
+    - {id: shard_slow_pct, label: Share of shard requests slowed by a pause or a merge, value: 1, unit: '%'}
+    - {id: hedge_pct, label: Share of shard requests sent a second time to another copy, value: 5, unit: '%'}
+    - {id: common_share, label: Share of documents that hold one common word, value: 30, unit: '%'}
+    - {id: posting_bytes, label: 'Compressed bytes for one document in a word''s list, no positions', value: 2, unit: bytes}
+    - {id: doc_terms, label: Different words in one average document, value: 400, unit: words}
+    - {id: top_k, label: Results on one page, value: 10, unit: results}
+    - {id: rerank_n, label: Best results the second stage looks at again, value: 100, unit: results}
+    - {id: broad_share, label: 'Share of a shard''s documents a broad search matches', value: 20, unit: '%'}
+    - {id: score_ns, label: Time to score one matching document, value: 25, unit: ns}
+    - {id: scored_share, label: Share of the matches scored once whole blocks can be skipped, value: 3, unit: '%'}
+  formulas:
+    - {id: text_bytes, label: Text of the whole collection, formula: docs * doc_bytes, unit: bytes}
+    - {id: index_bytes, label: One copy of the whole index, formula: text_bytes * index_share / 100, unit: bytes}
+    - {id: shards, label: Shards the index is split into, formula: ceil(index_bytes / shard_target), unit: shards}
+    - {id: shard_bytes, label: Index held by one shard, formula: index_bytes / shards, unit: bytes}
+    - {id: shard_docs, label: Documents in one shard, formula: docs / shards, unit: docs}
+    - {id: shard_requests, label: Shard searches per second when each search asks every shard, formula: peak_qps * shards, unit: requests/s}
+    - {id: query_cores, label: Cores busy with searches at peak, formula: shard_requests * shard_ms / 1000, unit: cores}
+    - {id: nodes_for_cpu, label: Nodes needed for the searches at peak, formula: ceil(query_cores / (node_cores * cpu_util / 100)), unit: nodes}
+    - {id: nodes_for_memory, label: Nodes needed to hold the fewest copies in memory, formula: ceil(shards * min_copies / floor(node_memory / shard_bytes)), unit: nodes}
+    - {id: nodes, label: Index nodes with the spare share added, formula: 'max(nodes_for_cpu, nodes_for_memory) + ceil(max(nodes_for_cpu, nodes_for_memory) * spare_pct / 100)', unit: nodes}
+    - {id: copies, label: Copies of each shard the fleet's memory holds, formula: floor(nodes * floor(node_memory / shard_bytes) / shards), unit: copies}
+    - {id: shard_changes, label: Changes per second reaching one shard, formula: changes_s / shards, unit: docs/s}
+    - {id: segment_bytes, label: Size of the segment one refresh writes, formula: shard_changes * refresh_s * doc_bytes * index_share / 100, unit: bytes}
+    - {id: merge_levels, label: Times a byte is merged on its way into the largest segment, formula: ceil(log2(max_segment / segment_bytes) / log2(merge_factor)), unit: times}
+    - {id: live_segments, label: Segments one shard holds at most between merges, formula: ceil(shard_bytes / max_segment) + merge_levels * (merge_factor - 1), unit: segments}
+    - {id: merge_write, label: Bytes one shard copy writes each second for merging, formula: shard_changes * doc_bytes * index_share / 100 * merge_levels, unit: bytes}
+    - {id: log_bytes, label: Text the change log keeps at the average rate, formula: changes_s * avg_pct / 100 * doc_bytes * DAY * log_days, unit: bytes}
+    - {id: replay_docs, label: Changes a restored copy replays at most, formula: shard_changes * snapshot_s, unit: docs}
+    - {id: replay_time, label: Time to replay them, formula: replay_docs / replay_rate, unit: s}
+    - {id: restore_time, label: Time to copy one shard's files from the file store, formula: shard_bytes / restore_rate, unit: s}
+    - {id: visible_s, label: Longest time from a save to a change anyone can find, formula: pipeline_s + refresh_s, unit: s}
+    - {id: slow_share, label: Searches that wait on at least one slow shard, formula: 100 * (1 - ((1 - shard_slow_pct / 100) ** (shards / 2)) ** 2), unit: '%'}
+    - {id: hedged_slow_share, label: Searches still slow when both copies tried are slow, formula: 100 * (1 - ((1 - (shard_slow_pct / 100) ** 2) ** (shards / 2)) ** 2), unit: '%'}
+    - {id: common_postings, label: 'One common word''s list of documents, if one shard held it all', formula: docs * common_share / 100 * posting_bytes, unit: bytes}
+    - {id: term_write_shards, label: Shards one edit touches when shards hold words, formula: 'min(shards, doc_terms)', unit: shards}
+    - {id: term_shard_writes, label: 'Shard writes per second across the index, when shards hold words', formula: changes_s * term_write_shards, unit: writes/s}
+    - {id: rebuild_min, label: Time to index the whole collection again with every shard at work, formula: docs / (shards * replay_rate) / 60, unit: min}
+    - {id: query_nodes, label: Query service nodes with the spare share added, formula: 'ceil(peak_qps / query_node_qps) + ceil(peak_qps / query_node_qps * spare_pct / 100)', unit: nodes}
+    - {id: rerank_rate, label: Documents the re-ranker scores per second at peak, formula: peak_qps * rerank_n, unit: docs/s}
+    - {id: merged_candidates, label: Results the query service merges for one page, formula: shards * top_k, unit: results}
+    - {id: broad_ms, label: Time one shard takes to score every match of a broad search, formula: shard_docs * broad_share / 100 * score_ns / 1000000, unit: ms}
+    - {id: pruned_ms, label: The same search when whole blocks are skipped, formula: broad_ms * scored_share / 100, unit: ms}
+rubric:
+  strong:
+    - Works out shards from the index size and nodes from both memory and processor time, and says that searches, not storage, size the fleet
+    - Builds the index as immutable segments that a refresh makes searchable and a merge combines, and says what merging costs
+    - Handles an edit as delete then add, keeps versions so a late change can't win, and says how deleted documents leave the index
+    - Splits by document, explains why splitting by word fails on common words and on every edit, and moves to more shards without stopping searches
+    - Works out how often a search waits on a slow shard, and cuts it with a second request to another copy
+    - Ranks in two stages, scores with statistics from the whole collection, and skips blocks that can't reach the top
+  weak:
+    - Scans documents for the words, or keeps one big index and rewrites it on every edit
+    - Updates the index in place, with no plan for deletes or for a change that arrives late
+    - Splits by word because a search then asks only a few shards
+    - Waits for the slowest of a hundred shards on every search
+    - Says the results are ranked without saying by what, or with what statistics
+commonMistakes:
+  - Rebuilding or rewriting the index in place for every edit, instead of adding small segments and merging them
+  - Applying changes in the order they arrive, so a late retry puts an old version back or brings a deleted document back
+  - Splitting the index by word, so a common word's list sits on one machine and every edit touches nearly every shard
+  - Scoring each shard with its own word statistics where shards differ, so the same document scores differently by shard
+  - Waiting for every shard on every search, so one slow machine sets the speed of all of them
+  - Changing how text is split into words in place, so old and new documents no longer match the same query
+vocabulary: [inverted index, posting list, segment, refresh, merge, tombstone, shard, replica, scatter-gather, tail latency, hedged request, BM25, IDF, top-k, re-ranking, alias]

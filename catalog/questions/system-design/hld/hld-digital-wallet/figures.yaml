@@ -1,0 +1,531 @@
+# The figures of this question, in figure format 1.
+format: 1
+
+given:
+  pay: 4000
+  neg_pay: -4000
+  small: 1000
+  bal: 6000
+  bal_other: 1500
+  merchant_bal: 9000
+  ac: ['ac-11', 'ac-22', 'ac-33', 'ac-s1', 'ac-s2']
+  tr: ['tr-5001', 'tr-5002']
+  legs: [1, 2]
+  keys: ['k-a71', 'k-a72']
+  refs: ['wd-8812', 'wd-8813', 'wd-8814']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one payment from the phone to the books}
+  - {id: data, role: answer, label: what the books keep}
+  - {id: shards, role: answer, label: the books split by account}
+  - {id: cross, role: answer, label: finishing a transfer across shards}
+  - {id: keys, role: answer, label: remembering a retry}
+  - {id: bank, role: answer, label: reaching the bank}
+  - {id: hot, role: answer, label: a busy merchant's balance}
+  - {id: books, role: answer, label: statements from the books}
+  - {id: recon, role: answer, label: checking the day against the bank}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Phone, kind: client, layer: 0, note: where people pay}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: checks who is asking, hover: 'Checks the sender and refuses a request too old to be told apart from a new one'}
+    - {id: wallet, label: Wallet, kind: service, lane: write, layer: 2, note: runs each payment, hover: 'Decides nothing alone. It asks a ledger shard to move the money.'}
+    - {id: idem, label: Key store, kind: database, note: spots a repeat, layer: 3, reveal: keys, hover: 'Remembers each request and what it answered, so a repeat gets the same answer'}
+    - id: ledger
+      label: Ledger
+      kind: database
+      layer: 3
+      note: every cent and move
+      hover: 'Accounts and their entries, split across shards. Only added to, never edited.'
+      compartments:
+      - title: what it keeps
+        lines:
+        - {text: 'account → balance in cents', reveal: data}
+        - {text: 'entries that add up to zero, a row for each payment', reveal: data}
+        - {text: split over shards by account, reveal: shards}
+        - {text: 'holding account and second halves waiting', reveal: cross}
+        - {text: "a busy merchant's balance in parts", reveal: hot}
+    - {id: relay, label: Relay, kind: worker, lane: write, layer: 2, note: finishes the second half, reveal: cross, hover: 'Credits the receiver on the other shard, again until it lands'}
+    - {id: bankgw, label: Bank connector, kind: service, lane: write, layer: 3, note: talks to the bank, reveal: bank, hover: 'The only part that talks to the bank, so every call carries our own reference'}
+    - {id: bank, label: Bank, kind: external, layer: 4, note: where real money goes, reveal: bank}
+    - {id: events, label: Ledger changes, kind: queue, layer: 4, note: changes to pass on, reveal: books}
+    - {id: statements, label: Statement store, kind: database, layer: 5, note: what customers read, reveal: books, hover: 'What a customer reads as balance and statement, built apart from the ledger'}
+    - {id: recon, label: Reconciler, kind: worker, lane: read, layer: 2, note: checks the day, reveal: recon}
+    edges:
+    - {from: client, to: gateway, label: sends a payment}
+    - {from: gateway, to: wallet, label: passes it on}
+    - {from: wallet, to: idem, label: "checks it isn't a repeat", reveal: keys}
+    - {from: wallet, to: ledger, label: moves the money}
+    - {from: wallet, to: bankgw, label: asks for a payout, reveal: bank}
+    - {from: bankgw, to: bank, label: pays out and asks, reveal: bank}
+    - {from: bankgw, to: ledger, label: marks payouts tried, reveal: bank}
+    - {from: relay, to: ledger, label: finishes the second half, reveal: cross}
+    - {from: ledger, to: events, label: tells of each change, async: true, reveal: books}
+    - {from: events, to: statements, label: builds statements, reveal: books}
+    - {from: gateway, to: statements, label: reads a balance, reveal: books}
+    - {from: recon, to: ledger, label: reads the day, reveal: recon}
+    - {from: recon, to: bankgw, label: "fetches the bank's file", reveal: recon}
+
+- id: load
+  form: chart
+  title: Ledger writes against what one shard takes
+  reveal:
+  - {id: rate, role: answer, label: the peak against one shard}
+  - {id: plan, role: answer, label: what a shard is planned to take}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Ledger transactions at peak, value: '{{leg_peak}}', tone: bad}
+      - {label: With a flash sale on top, value: '{{sale_leg_peak}}', tone: bad}
+      - {label: What one shard takes at most, value: '{{shard_txn}}'}
+      - {label: What one shard is planned to take, value: '{{shard_usable}}', tone: accent, reveal: plan}
+
+- id: schema
+  form: network
+  title: What the wallet keeps
+  caption: 'Accounts, entries, transfers, retries and waiting commands, with example rows'
+  reveal:
+  - {id: accounts, role: answer, label: one row per balance}
+  - {id: entries, role: answer, label: the entries a transfer writes}
+  - {id: retries, role: answer, label: what remembers a retry}
+  - {id: waiting, role: answer, label: commands waiting to run}
+  network:
+    style: tables
+    nodes:
+    - id: accounts
+      label: accounts
+      note: 'One row per balance, in whole cents. Never below zero.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: account_id, sub: text, badge: pk, note: The account}
+        - {text: kind, sub: text, note: 'customer, merchant or holding'}
+        - {text: balance_cents, sub: bigint, note: 'Whole cents, never a decimal'}
+      - title: example rows
+        columns: [account_id, kind, balance_cents]
+        lines:
+        - cells: ['{{given.ac[0]}}', customer, '{{given.bal}}']
+        - cells: ['{{given.ac[1]}}', customer, '{{given.bal_other}}']
+        - cells: ['{{given.ac[2]}}', merchant, '{{given.merchant_bal}}']
+    - id: entries
+      label: ledger_entries
+      note: 'Written once and never changed. The entries of one leg add up to zero.'
+      reveal: entries
+      compartments:
+      - title: columns
+        lines:
+        - {text: transfer_id, sub: text, badge: unique, note: 'With leg and account, unique: a repeat is refused'}
+        - {text: leg, sub: int, badge: unique, note: 'Which half of the transfer; with transfer_id and account_id, unique'}
+        - {text: account_id, sub: text, badge: fk, ref: accounts.account_id, note: The account it changes}
+        - {text: cents, sub: bigint, note: 'Plus or minus, in whole cents'}
+      - title: example rows
+        columns: [transfer_id, leg, account_id, cents]
+        lines:
+        - cells: ['{{given.tr[0]}}', '{{given.legs[0]}}', '{{given.ac[0]}}', '{{given.neg_pay}}']
+        - cells: ['{{given.tr[0]}}', '{{given.legs[0]}}', '{{given.ac[3]}}', '{{given.pay}}']
+        - cells: ['{{given.tr[0]}}', '{{given.legs[1]}}', '{{given.ac[4]}}', '{{given.neg_pay}}']
+        - cells: ['{{given.tr[0]}}', '{{given.legs[1]}}', '{{given.ac[1]}}', '{{given.pay}}']
+    - id: transfers
+      label: transfers
+      note: One row for each payment asked for.
+      reveal: entries
+      compartments:
+      - title: columns
+        lines:
+        - {text: transfer_id, sub: text, badge: pk, note: Made by the wallet service}
+        - {text: from_account, sub: text, badge: fk, ref: accounts.account_id, note: Who pays}
+        - {text: to_account, sub: text, badge: fk, ref: accounts.account_id, note: Who is paid}
+        - {text: cents, sub: bigint, note: The amount}
+        - {text: state, sub: text, note: 'pending, done or returned'}
+      - title: example rows
+        columns: [transfer_id, from_account, to_account, cents, state]
+        lines:
+        - cells: ['{{given.tr[0]}}', '{{given.ac[0]}}', '{{given.ac[1]}}', '{{given.pay}}', pending]
+        - cells: ['{{given.tr[1]}}', '{{given.ac[1]}}', '{{given.ac[2]}}', '{{given.small}}', done]
+    - id: request-keys
+      label: request_keys
+      note: Kept for a few days. Looked up before anything moves.
+      reveal: retries
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_key, sub: text, badge: pk, note: 'Chosen by the phone, once for each payment'}
+        - {text: transfer_id, sub: text, badge: fk, ref: transfers.transfer_id, note: The transfer it made}
+        - {text: result, sub: text, note: What the first attempt answered}
+      - title: example rows
+        columns: [request_key, transfer_id, result]
+        lines:
+        - cells: ['{{given.keys[0]}}', '{{given.tr[0]}}', accepted]
+        - cells: ['{{given.keys[1]}}', '{{given.tr[1]}}', accepted]
+    - id: outbox
+      label: outbox
+      note: 'Written in the same transaction as leg one, read by the relay.'
+      reveal: waiting
+      compartments:
+      - title: columns
+        lines:
+        - {text: transfer_id, sub: text, badge: fk, ref: transfers.transfer_id, note: The transfer}
+        - {text: leg, sub: int, note: Which leg is still to run}
+        - {text: state, sub: text, note: 'waiting or done'}
+      - title: example rows
+        columns: [transfer_id, leg, state]
+        lines:
+        - cells: ['{{given.tr[0]}}', '{{given.legs[1]}}', waiting]
+        - cells: ['{{given.tr[1]}}', '{{given.legs[1]}}', done]
+
+- id: send
+  form: sequence
+  title: Sending money to another person
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: wallet, of: diagram}
+    - {id: idem, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: relay, of: diagram}
+    frames:
+    - {id: later-on-its-own, label: 'later, on its own'}
+    messages:
+    - {from: client, to: gateway, label: 'send {{given.pay}}', detail: 'The phone posts the transfer with a key it chose for this one payment.'}
+    - {from: gateway, to: wallet, label: hands on, detail: The gateway checks the sender and passes it on.}
+    - {from: wallet, to: idem, label: 'seen?', detail: 'The wallet service asks whether this key was seen. A repeat gets the stored answer.'}
+    - {from: idem, to: wallet, label: new, reply: true, detail: 'The key is new, so the transfer goes ahead.'}
+    - {from: wallet, to: ledger, label: 'take {{given.pay}}', detail: 'One transaction on the sender''s shard checks the balance, takes the money, writes the entries and queues the credit.'}
+    - {from: ledger, to: wallet, label: committed, reply: true, detail: 'The shard confirms. The money has left the sender and sits in a holding account. The wallet then records the answer against the key.'}
+    - {from: wallet, to: gateway, label: accepted, reply: true, detail: 'The wallet answers accepted. The receiver may not see the money yet.'}
+    - {from: gateway, to: client, label: accepted, reply: true, detail: 'The phone shows the payment as pending.'}
+    - {from: relay, to: ledger, label: finds the credit, frame: later-on-its-own, detail: 'The relay finds the queued credit. Ledger changes also go out for statements.'}
+    - {from: relay, to: ledger, label: 'credit {{given.ac[1]}}', frame: later-on-its-own, detail: 'It credits the receiver on the other shard. A repeat is refused by the unique transfer and leg.'}
+
+- id: withdraw
+  form: sequence
+  title: Withdrawing to a bank account
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: wallet, of: diagram}
+    - {id: idem, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: bankgw, of: diagram}
+    - {id: bank, of: diagram}
+    frames:
+    - {id: if-no-answer-comes, label: if the answer never comes}
+    messages:
+    - {from: wallet, label: withdraw arrives, detail: 'A withdrawal reaches the wallet service through the gateway.'}
+    - {from: wallet, to: idem, label: claim the key, detail: A repeated request is answered from the stored result.}
+    - {from: idem, to: wallet, label: new, reply: true, detail: The key is new.}
+    - {from: wallet, to: ledger, label: debit to pending, detail: 'The money moves from the customer to a pending-withdrawal account, so it cannot be spent twice.'}
+    - {from: ledger, to: wallet, label: committed, reply: true, detail: The debit is committed.}
+    - {from: wallet, to: bankgw, label: pay out, detail: The wallet asks the connector to pay the bank account.}
+    - {from: bankgw, to: bank, label: 'pay out, ref {{given.refs[0]}}', detail: 'The connector calls the bank with our own reference, so the call can be looked up later.'}
+    - {from: bank, to: bankgw, label: answer, reply: true, detail: 'Usually the bank answers sent or refused. Sometimes nothing comes back in time.'}
+    - {from: bankgw, to: bank, label: status by ref, frame: if-no-answer-comes, detail: 'The connector asks the bank what happened to our reference, again and again up to a limit.'}
+    - {from: bank, to: bankgw, label: status, reply: true, frame: if-no-answer-comes, detail: 'The bank may not know the call yet, so not found early is not proof. After the last check a person looks.'}
+    - {from: bankgw, to: wallet, label: sent or refused, reply: true, detail: The connector reports the outcome it is sure of.}
+    - {from: wallet, to: ledger, label: settle pending, detail: 'The pending money moves to sent, or back to the customer.'}
+
+- id: reconcile
+  form: sequence
+  title: Checking the day against the bank
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: recon, of: diagram}
+    - {id: bankgw, of: diagram}
+    - {id: bank, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: recon, to: bankgw, label: fetch the file, detail: The reconciler asks for the bank's file for the day.}
+    - {from: bankgw, to: bank, label: daily file, detail: The connector downloads the file.}
+    - {from: bank, to: bankgw, label: lines, reply: true, detail: 'One line for each movement, with our reference.'}
+    - {from: bankgw, to: recon, label: file, reply: true, detail: The file reaches the reconciler.}
+    - {from: recon, to: ledger, label: read the day, detail: It reads the day's entries that touched the bank.}
+    - {from: ledger, to: recon, label: entries, reply: true, detail: The entries come back.}
+    - {from: recon, label: match by reference, detail: 'Each bank line is paired with our entry by reference and amount.'}
+    - {from: recon, label: open cases, detail: 'Every line with no pair, or a different amount, becomes a case for a person.'}
+
+- id: race
+  form: sequence
+  title: Two payments against one balance
+  reveal:
+  - {id: both, role: setup, label: two payments from one account at once}
+  - {id: outcome, role: answer, label: what each payment gets}
+  sequence:
+    actors:
+    - {id: one, label: Payment one, kind: client}
+    - {id: two, label: Payment two, kind: client}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: one, to: ledger, label: 'pay {{given.pay}} of {{given.bal}}'}
+    - {from: two, to: ledger, label: 'pay {{given.pay}} of {{given.bal}}'}
+    - {from: ledger, label: 'one at a time, on the row', reveal: outcome}
+    - {from: ledger, to: one, label: 'changed one row, paid', reply: true, tone: good, reveal: outcome}
+    - {from: ledger, to: two, label: 'changed none, short', reply: true, tone: bad, reveal: outcome}
+
+- id: legs
+  form: network
+  title: The two halves of one transfer
+  reveal:
+  - {id: leg-one, role: answer, label: the sender's shard}
+  - {id: leg-two, role: answer, label: the receiver's shard}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: enough, label: 'Balance enough?', kind: decision}
+    - {id: refuse, label: Refused, kind: end, tone: bad}
+    - {id: write, label: 'Debit, holding entry, queued credit'}
+    - {id: later, label: Relay finds the queued credit, reveal: leg-two}
+    - {id: seen, label: 'Already applied?', kind: decision, reveal: leg-two}
+    - {id: apply, label: Credit the receiver, reveal: leg-two}
+    - {id: done, label: Done, kind: end, tone: good, reveal: leg-two}
+    edges:
+    - {from: enough, to: refuse, label: 'no'}
+    - {from: enough, to: write, label: 'yes'}
+    - {from: write, to: later, label: later, async: true}
+    - {from: later, to: seen}
+    - {from: seen, to: done, label: 'yes'}
+    - {from: seen, to: apply, label: 'no'}
+    - {from: apply, to: done}
+
+- id: shard-down
+  form: row
+  title: The receiver's shard is unreachable
+  reveal:
+  - {id: case, role: example, label: a payment while the other shard is down}
+  - {id: books, role: answer, label: what the books show meanwhile}
+  data:
+    derive:
+    - {name: left, formula: bal - pay}
+  row:
+    strips:
+    - label: The case
+      cells:
+      - {text: '{{given.bal}}', sub: sender balance}
+      - {text: '{{given.pay}}', sub: to send}
+      - {text: unreachable, sub: receiver's shard}
+    - label: What the books show
+      reveal: books
+      cells:
+      - {text: '{{given.left}}', sub: sender, tone: good}
+      - {text: '{{given.pay}}', sub: on the way, tone: accent}
+      - {text: '{{given.bal_other}}', sub: receiver unchanged, tone: muted}
+      then: The credit waits and is retried until the shard is back
+
+- id: retry
+  form: sequence
+  title: A payment whose reply is lost
+  reveal:
+  - {id: lost, role: setup, label: a payment whose reply never arrives}
+  - {id: saved, role: answer, label: what the first attempt left behind}
+  - {id: again, role: answer, label: the phone asks again}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: wallet, of: diagram}
+    - {id: idem, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'pay, key {{given.keys[0]}}'}
+    - {from: gateway, to: wallet, label: passes it on}
+    - {from: wallet, to: idem, label: claim key, reveal: saved}
+    - {from: idem, to: wallet, label: new, reply: true, reveal: saved}
+    - {from: wallet, to: ledger, label: 'debit, keep result', reveal: saved}
+    - {from: ledger, to: wallet, label: done, reply: true, reveal: saved}
+    - {from: wallet, to: idem, label: record result, reveal: saved}
+    - {from: wallet, to: gateway, label: accepted, reply: true, reveal: saved}
+    - {from: gateway, to: client, label: reply never arrives, lost: true, tone: bad}
+    - {from: client, to: gateway, label: 'pay again, same key', reveal: again}
+    - {from: gateway, to: wallet, label: passes it on, reveal: again}
+    - {from: wallet, to: idem, label: look up key, reveal: again}
+    - {from: idem, to: wallet, label: 'seen, stored result', reply: true, reveal: again}
+    - {from: wallet, to: gateway, label: same answer, reply: true, tone: good, reveal: again}
+    - {from: gateway, to: client, label: same answer, reply: true, tone: good, reveal: again}
+
+- id: key-lost
+  form: sequence
+  title: Two copies get past the key store
+  reveal:
+  - {id: both, role: setup, label: the key store forgot a claim and two copies arrive}
+  - {id: shard, role: answer, label: what the sender's shard does}
+  sequence:
+    actors:
+    - {id: one, label: Copy one, kind: client}
+    - {id: two, label: Copy two, kind: client}
+    - {id: idem, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: one, to: idem, label: 'claim {{given.keys[0]}}'}
+    - {from: idem, to: one, label: new, reply: true}
+    - {from: two, to: idem, label: 'claim {{given.keys[0]}}'}
+    - {from: idem, to: two, label: 'new again, after a failover', reply: true, tone: bad}
+    - {from: one, to: ledger, label: 'take {{given.pay}}, key {{given.keys[0]}}', reveal: shard}
+    - {from: ledger, to: one, label: committed, reply: true, tone: good, reveal: shard}
+    - {from: two, to: ledger, label: 'take {{given.pay}}, key {{given.keys[0]}}', reveal: shard}
+    - {from: ledger, to: two, label: 'key already there: first answer', reply: true, tone: good, reveal: shard}
+
+- id: refused-repeats
+  form: sequence
+  title: Repeats the wallet will not run
+  reveal:
+  - {id: old, role: answer, label: a repeat older than the keys}
+  - {id: changed, role: answer, label: the same key with a different amount}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: wallet, of: diagram}
+    - {id: idem, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'key {{given.keys[1]}}, older than {{key_days}}'}
+    - {from: gateway, to: client, label: 'refused: too old', reply: true, tone: good}
+    - {from: client, to: gateway, label: 'key {{given.keys[0]}}, now {{given.small}}', reveal: changed}
+    - {from: gateway, to: wallet, label: passes it on, reveal: changed}
+    - {from: wallet, to: idem, label: 'seen {{given.keys[0]}}?', reveal: changed}
+    - {from: idem, to: wallet, label: 'seen, for {{given.pay}}', reply: true, reveal: changed}
+    - {from: wallet, to: gateway, label: 'refused: amount differs', reply: true, tone: good, reveal: changed}
+    - {from: gateway, to: client, label: refused, reply: true, tone: good, reveal: changed}
+
+- id: payout-crash
+  form: sequence
+  title: The bank connector restarts mid-payout
+  reveal:
+  - {id: crash, role: setup, label: a payout marked tried and then a crash}
+  - {id: after, role: answer, label: what the connector does after the restart}
+  sequence:
+    actors:
+    - {id: ledger, of: diagram}
+    - {id: bankgw, of: diagram}
+    - {id: bank, of: diagram}
+    messages:
+    - {from: bankgw, to: ledger, label: 'mark {{given.refs[1]}} tried'}
+    - {from: bankgw, to: bank, label: 'pay out, ref {{given.refs[1]}}'}
+    - {from: bankgw, label: crashes before the answer, tone: bad}
+    - {from: bankgw, to: ledger, label: 'which payouts were tried?', reveal: after}
+    - {from: ledger, to: bankgw, label: '{{given.refs[1]}}, outcome unknown', reply: true, reveal: after}
+    - {from: bankgw, to: bank, label: 'what happened to {{given.refs[1]}}?', reveal: after}
+    - {from: bank, to: bankgw, label: sent, reply: true, reveal: after}
+    - {from: bankgw, to: ledger, label: 'settle as sent, never paid twice', tone: good, reveal: after}
+
+- id: reverse
+  form: sequence
+  title: A credit that can never land
+  reveal:
+  - {id: tries, role: answer, label: "the receiver's account is frozen"}
+  - {id: back, role: answer, label: the money goes back}
+  sequence:
+    actors:
+    - {id: relay, of: diagram}
+    - {id: ledger, of: diagram}
+    messages:
+    - {from: relay, to: ledger, label: 'credit {{given.ac[1]}}, {{given.tr[0]}} leg {{given.legs[1]}}'}
+    - {from: ledger, to: relay, label: account frozen, reply: true, tone: bad}
+    - {from: relay, label: tries again up to a limit}
+    - {from: relay, to: ledger, label: 'new transfer: {{given.ac[3]}} back to {{given.ac[0]}}', reveal: back}
+    - {from: ledger, to: relay, label: '{{given.pay}} back with the sender', reply: true, tone: good, reveal: back}
+
+- id: bank-states
+  form: network
+  title: The life of one withdrawal
+  reveal:
+  - {id: ask, role: setup, label: a withdrawal that has been asked for}
+  - {id: result, role: answer, label: when the bank answers}
+  - {id: doubt, role: answer, label: when the bank does not answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: asked, label: Asked, kind: state}
+    - {id: pending, label: Pending, kind: state}
+    - {id: sent, label: Sent, kind: end, tone: good, reveal: result}
+    - {id: returned, label: Returned, kind: end, tone: bad, reveal: result}
+    - {id: unknown, label: Unknown, kind: state, tone: accent, reveal: doubt}
+    - {id: review, label: Review, kind: end, reveal: doubt}
+    edges:
+    - {from: asked, to: pending, label: debited}
+    - {from: pending, to: sent, label: confirms}
+    - {from: pending, to: returned, label: refuses}
+    - {from: pending, to: unknown, label: silent}
+    - {from: unknown, to: sent, label: sent}
+    - {from: unknown, to: returned, label: not sent}
+    - {from: unknown, to: review, label: unclear}
+
+- id: hot
+  form: chart
+  title: Payments into one merchant against one row
+  reveal:
+  - {id: rate, role: answer, label: the flash sale against one row}
+  - {id: spread, role: answer, label: the same load spread}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Payments into the merchant, value: '{{hot_peak_rps}}', tone: bad}
+      - {label: What one balance row takes, value: '{{row_updates_s}}'}
+      - {label: Load on each part when split, value: '{{hot_row_each}}', tone: good, reveal: spread}
+
+- id: split
+  form: network
+  title: How a merchant's balance is credited and read
+  reveal:
+  - {id: credit, role: answer, label: how a payment lands}
+  - {id: reads, role: answer, label: how the balance is read}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrives, label: A payment into the merchant, kind: state}
+    - {id: pick, label: Pick one part at random}
+    - {id: add, label: Add to that part, kind: end, tone: good}
+    - {id: read, label: A balance is read, kind: state, reveal: reads}
+    - {id: sum, label: Add up every part, kind: end, reveal: reads}
+    edges:
+    - {from: arrives, to: pick}
+    - {from: pick, to: add}
+    - {from: read, to: sum}
+
+- id: match
+  form: row
+  title: The bank's file against our entries
+  reveal:
+  - {id: lists, role: example, label: the two lists for one day}
+  - {id: found, role: answer, label: what matching finds}
+  row:
+    strips:
+    - label: The bank's file
+      cells:
+      - {text: '{{given.refs[0]}}', sub: '{{given.pay}}'}
+      - {text: '{{given.refs[1]}}', sub: '{{given.small}}'}
+      - {text: '{{given.refs[2]}}', sub: '{{given.pay}}'}
+    - label: Our entries
+      cells:
+      - {text: '{{given.refs[0]}}', sub: '{{given.pay}}'}
+      - {text: '{{given.refs[1]}}', sub: '{{given.small}}'}
+      - {text: '{{given.refs[2]}}', sub: '{{given.small}}'}
+    - label: What matching finds
+      reveal: found
+      cells:
+      - {text: match, tone: good}
+      - {text: match, tone: good}
+      - {text: amounts differ, tone: bad}
+      then: A case is opened for each difference

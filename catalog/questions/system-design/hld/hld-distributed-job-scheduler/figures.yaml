@@ -1,0 +1,419 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  crons: ['0 * * * *', '0 2 * * *', '30 9 * * 1']
+  next_fires: ['2026-11-16 10:00', '2026-11-17 02:00', '2026-11-23 09:30']
+  run_ids: ['r-7c1e', 'r-7c1f', 'r-90ab']
+  fire_ats: ['2026-11-16 09:00', '2026-11-16 10:00']
+  attempts: [1, 2]
+  held_untils: ['10:01:30', '10:03:10']
+  strict_allowed: [20, 0]
+  partitions: [17, 18]
+  epochs: [41, 42]
+  quotas: [400, 2000]
+  running: [12, 2000]
+  weights: [1, 5]
+  top_time: '10:00:00'
+  spread_times: ['10:00:00', '10:01:47', '10:03:12', '10:04:31']
+  down_from: '01:50'
+  down_to: '05:10'
+  missed_times: ['02:00', '03:00', '04:00', '05:00']
+  made_up_at: '05:10'
+  next_time: '06:00'
+
+figures:
+- id: load
+  form: chart
+  title: How many runs start each second
+  reveal:
+  - {id: rates, role: answer, label: the average and the top of the hour}
+  - {id: spread, role: answer, label: most runs started within a window}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: On average over a day, value: '{{avg_rate}}'}
+      - {label: 'First minute of the hour, every run on time', value: '{{unspread_rate}}', tone: bad}
+      - {label: 'First minutes of the hour, most runs spread', value: '{{peak_rate}}', tone: accent, reveal: spread}
+      - {label: 'First seconds of the hour, strict runs and the rest', value: '{{burst_rate}}', tone: accent, reveal: spread}
+      - {label: 'What the fleet keeps up for minutes, every slot busy', value: '{{capacity_rate}}', tone: good, reveal: spread}
+
+- id: schema
+  form: network
+  title: What the scheduler keeps
+  caption: 'Jobs, their runs, who holds each run, the rules for failures and outages, and each team''s share, with example rows'
+  reveal:
+  - {id: jobs, role: answer, label: what a team registers}
+  - {id: runs, role: answer, label: one row for each time a job runs}
+  - {id: claims, role: answer, label: who holds a run and until when}
+  - {id: rules, role: answer, label: rules for failures and missed times}
+  - {id: quotas, role: answer, label: each team's share of the workers}
+  network:
+    style: tables
+    nodes:
+    - id: jobs
+      label: jobs
+      note: 'One row for each job a team registers. A one-off job is a job with a single time.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: job_id, sub: text, badge: pk, note: 'The team, then a name it picks'}
+        - {text: team, sub: text, note: Who owns it and pays for its slots}
+        - {text: schedule, sub: text, note: 'A cron line, or one time for a one-off job'}
+        - {text: time_zone, sub: text, note: 'The zone its times are read in, so a change of clocks is handled'}
+        - {text: next_fire_at, sub: time, note: 'The next time it is due, kept in universal time, and indexed'}
+        - {text: strict, sub: bool, note: 'If yes, it starts on the minute. If no, within the window.'}
+        - {text: missed, sub: text, note: 'latest, all or none: what to do with times passed during an outage', reveal: rules}
+        - {text: max_tries, sub: int, note: Tries before a run is marked failed, reveal: rules}
+        - {text: max_runtime, sub: text, note: A run still going after this is stopped and counted as failed, reveal: rules}
+      - title: example rows
+        columns: [job_id, schedule, next_fire_at, strict]
+        lines:
+        - cells: [billing/close-books, '{{given.crons[0]}}', '{{given.next_fires[0]}}', 'yes']
+        - cells: [search/rebuild-index, '{{given.crons[1]}}', '{{given.next_fires[1]}}', 'no']
+        - cells: [ads/send-invoices, '{{given.crons[2]}}', '{{given.next_fires[2]}}', 'no']
+    - id: runs
+      label: runs
+      note: 'One row for each time a job is due, split into a table for each day. Its key is the day and an id made from the job and the time, so it can only be made once.'
+      reveal: runs
+      compartments:
+      - title: columns
+        lines:
+        - {text: fire_day, sub: date, badge: pk, note: 'The day of fire_at. A time always falls in one day, so the key stays unique.'}
+        - {text: run_id, sub: text, badge: pk, note: 'A hash of the job and its due time'}
+        - {text: job_id, sub: text, note: 'The job, indexed with fire_at for its history'}
+        - {text: fire_at, sub: time, note: The time it was due}
+        - {text: start_at, sub: time, note: 'When it may start: its minute if strict, else its place in the window'}
+        - {text: state, sub: text, note: 'queued, running, done or failed'}
+        - {text: attempt, sub: int, note: 'Goes up by one at each claim. Passed to the job.', reveal: claims}
+        - {text: worker, sub: text, note: The worker holding it now, reveal: claims}
+        - {text: held_until, sub: time, note: 'When the claim runs out, by the store''s clock. Indexed for the sweep.', reveal: claims}
+        - {text: not_before, sub: time, note: 'For a retry, the earliest it may start again', reveal: rules}
+      - title: example rows
+        columns: [run_id, job_id, fire_at, state]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', billing/close-books, '{{given.fire_ats[0]}}', done]
+        - cells: ['{{given.run_ids[1]}}', billing/close-books, '{{given.fire_ats[1]}}', running]
+    - id: parts
+      label: owners
+      note: 'Jobs are split into partitions by a hash of their id. Each partition has one scheduler at a time, and the dispatcher has one leader.'
+      reveal: claims
+      compartments:
+      - title: columns
+        lines:
+        - {text: name, sub: text, badge: pk, note: 'A partition of the jobs, or the dispatcher'}
+        - {text: owner, sub: text, note: The scheduler or dispatcher that holds it now}
+        - {text: epoch, sub: bigint, note: 'Goes up each time the owner changes. A write with an older one is refused.'}
+        - {text: held_until, sub: time, note: 'The owner must renew before this, by the store''s clock'}
+      - title: example rows
+        columns: [name, owner, epoch, held_until]
+        lines:
+        - cells: ['part-{{given.partitions[0]}}', scheduler-a, '{{given.epochs[0]}}', '{{given.held_untils[0]}}']
+        - cells: [dispatcher, dispatcher-b, '{{given.epochs[1]}}', '{{given.held_untils[1]}}']
+    - id: teams
+      label: teams
+      note: 'One row for each team. A new dispatcher leader rebuilds the running counts from the runs table.'
+      reveal: quotas
+      compartments:
+      - title: columns
+        lines:
+        - {text: team, sub: text, badge: pk, note: The team}
+        - {text: quota, sub: int, note: Slots the team is promised at any time}
+        - {text: strict_allowed, sub: int, note: 'Strict runs it may start in one minute. Counted inside the quota.'}
+        - {text: weight, sub: int, note: 'Its share of the spare slots, against the others'}
+        - {text: running, sub: int, note: Slots it holds now}
+      - title: example rows
+        columns: [team, quota, strict_allowed, weight, running]
+        lines:
+        - cells: [billing, '{{given.quotas[0]}}', '{{given.strict_allowed[0]}}', '{{given.weights[0]}}', '{{given.running[0]}}']
+        - cells: [search, '{{given.quotas[1]}}', '{{given.strict_allowed[1]}}', '{{given.weights[1]}}', '{{given.running[1]}}']
+
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one job from a team to the store}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: timer, role: answer, label: something that turns times into runs}
+  - {id: dispatch, role: answer, label: handing runs to workers}
+  - {id: retries, role: answer, label: trying a failed run again}
+  - {id: missed, role: answer, label: times that pass during an outage}
+  - {id: shares, role: answer, label: sharing the workers between teams}
+  - {id: history, role: answer, label: output and history for teams}
+  network:
+    style: system
+    nodes:
+    - {id: team, label: Team, kind: client, layer: 0, note: registers jobs, hover: 'An engineer or a team''s service that registers jobs and reads their history'}
+    - {id: api, label: Job API, kind: service, lane: write, layer: 1, note: takes in jobs, hover: 'Checks a job, works out its first time, and answers status and history'}
+    - {id: sched, label: Scheduler, kind: service, lane: write, note: turns times into runs, layer: 1, reveal: timer, hover: 'A few instances, each owning some partitions of the jobs. It turns a due time into a run.'}
+    - {id: worker, label: Worker, kind: worker, lane: read, layer: 1, note: runs the job's code, reveal: dispatch, hover: 'One of the fleet. It runs a job''s container in one of its slots and reports while it runs.'}
+    - id: disp
+      label: Dispatcher
+      kind: service
+      lane: write
+      layer: 2
+      reveal: dispatch
+      note: hands runs to workers
+      hover: 'One leader with a standby. It decides who runs next.'
+      compartments:
+      - title: what it holds
+        lines:
+        - {text: runs waiting for their start, reveal: dispatch}
+        - {text: a queue for each team, reveal: shares}
+    - {id: logs, label: Log store, kind: storage, layer: 2, note: keeps each run's output, reveal: history, hover: 'Object storage for each run''s output, kept as long as its history'}
+    - id: store
+      label: Job store
+      kind: database
+      layer: 3
+      note: every job and every run
+      hover: 'A relational database with replicas: jobs, runs, partitions and teams'
+      compartments:
+      - title: each job
+        lines:
+        - {text: 'job → schedule and time zone', reveal: data}
+        - {text: the next time it is due, reveal: data}
+        - {text: tries before it counts as failed, reveal: retries}
+        - {text: what to do with missed times, reveal: missed}
+      - title: each run
+        lines:
+        - {text: 'job and due time → one run', reveal: data}
+        - {text: 'which worker holds it, until when', reveal: dispatch}
+        - {text: the attempt number, reveal: dispatch}
+        - {text: the earliest next try, reveal: retries}
+      - title: who owns what
+        lines:
+        - {text: 'each slice of jobs → its scheduler', reveal: timer}
+        - {text: an owner number that only goes up, reveal: timer}
+      - title: each team
+        lines:
+        - {text: its promised slots and its share, reveal: shares}
+    edges:
+    - {from: team, to: api, label: registers a job}
+    - {from: api, to: store, label: saves it and reads its runs}
+    - {from: sched, to: store, label: finds due jobs and writes runs, reveal: timer}
+    - {from: sched, to: disp, label: says a run is ready, reveal: dispatch}
+    - {from: disp, to: store, label: claims and finishes runs, reveal: dispatch}
+    - {from: worker, to: disp, label: asks for work and reports, reveal: dispatch}
+    - {from: worker, to: logs, label: writes its output, reveal: history}
+    - {from: team, to: logs, label: reads the output, reveal: history}
+
+- id: fire
+  form: sequence
+  title: Turning a due time into a run
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: sched, of: diagram}
+    - {id: store, of: diagram}
+    - {id: disp, of: diagram}
+    messages:
+    - {from: sched, to: store, label: due in the next minute, detail: 'Each second, the scheduler asks for the jobs of its partitions whose next time falls inside its look-ahead window.'}
+    - {from: store, to: sched, label: jobs and times, reply: true, detail: 'The index on next_fire_at makes this a short range read, even at the top of the hour.'}
+    - {from: sched, to: store, label: 'make the run, move the time', detail: 'In one transaction, up to a minute before the time: insert the run as queued with its start time and an id made from the job and the time, and move next_fire_at on, both only if the partition''s epoch is still its own.'}
+    - {from: store, to: sched, label: added or already there, reply: true, detail: 'If the run already exists, another scheduler made it. Nothing is added twice.'}
+    - {from: sched, to: disp, label: a run is ready, detail: 'It tells the dispatcher. If this message is lost, the dispatcher still finds the queued run when it next reads the store.'}
+    - {from: disp, label: hold until its start, detail: 'The dispatcher keeps it in a heap by start time: a strict run''s minute, or another run''s place in the window.'}
+    - {from: disp, label: 'queue it under its team', detail: 'At its start time the run joins its team''s queue, strict runs first, and waits for a worker to ask.'}
+
+- id: claim
+  form: sequence
+  title: A worker takes a run and finishes it
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: worker, of: diagram}
+    - {id: disp, of: diagram}
+    - {id: store, of: diagram}
+    - {id: logs, of: diagram}
+    frames:
+    - {id: while-running, label: while the job runs}
+    messages:
+    - {from: worker, to: disp, label: ask for work, detail: 'A worker with a free slot asks, and waits up to a few seconds for an answer.'}
+    - {from: disp, label: pick a team, detail: 'The dispatcher picks the team furthest below its fair share that has a run queued, then that team''s oldest strict run, or its oldest run.'}
+    - {from: disp, to: store, label: claim if queued, detail: 'One conditional update: state from queued to running, attempt up by one, the worker''s name, and a time the claim runs out.'}
+    - {from: store, to: disp, label: 'claimed, attempt {{given.attempts[0]}}', reply: true, detail: 'Only one update can win. A second claim on the same run finds it already running and fails.'}
+    - {from: disp, to: worker, label: 'run, attempt {{given.attempts[0]}}', reply: true, detail: 'The worker gets the job, the run id and the attempt. It passes both to the job.'}
+    - {from: worker, to: logs, label: writes output, async: true, detail: 'The job''s output goes to the log store as it runs, under the run id.'}
+    - {from: worker, to: disp, label: still running, frame: while-running, detail: 'Every heartbeat interval the worker says it is still running this attempt.'}
+    - {from: disp, to: store, label: hold it longer, frame: while-running, detail: 'The dispatcher moves the claim''s end on, only if the attempt is still the current one.'}
+    - {from: worker, to: disp, label: 'done, attempt {{given.attempts[0]}}', detail: 'When the job exits, the worker reports how it ended.'}
+    - {from: disp, to: store, label: finish if current, detail: 'Done or failed is written only if this attempt still holds the run. A failure with tries left becomes a retry with a not_before time.'}
+
+- id: handover
+  form: sequence
+  title: A scheduler pauses and another takes its slice
+  reveal:
+  - {id: pause, role: setup, label: one scheduler stops renewing its slice}
+  - {id: after, role: answer, label: what the new owner and the old one write}
+  sequence:
+    actors:
+    - {id: old, label: Scheduler A, kind: service}
+    - {id: new, label: Scheduler B, kind: service}
+    - {id: store, of: diagram}
+    messages:
+    - {from: old, to: store, label: 'part-{{given.partitions[0]}} stays mine', detail: 'Scheduler A owns the slice with owner number {{given.epochs[0]}}, and renews its hold every few seconds.'}
+    - {from: old, to: store, label: renew, lost: true, detail: A long pause stops it. The renewal never comes.}
+    - {from: new, to: store, label: 'take part-{{given.partitions[0]}}', reveal: after, detail: 'Once the hold has run out by the store''s clock, Scheduler B takes the slice.'}
+    - {from: store, to: new, label: 'yours, number {{given.epochs[1]}}', reply: true, reveal: after, detail: 'The owner number goes up, so every write of the old owner is now refused.'}
+    - {from: new, to: store, label: 'make {{given.run_ids[1]}}', reveal: after, detail: 'It makes the run for {{given.fire_ats[1]}}, which Scheduler A had not made yet.'}
+    - {from: old, to: store, label: 'make {{given.run_ids[1]}}, number {{given.epochs[0]}}', reveal: after, detail: Scheduler A wakes up and writes as if it still owned the slice.}
+    - {from: store, to: old, label: refused, reply: true, tone: good, reveal: after, detail: 'Its number is older, and the run is already there, so nothing is made twice.'}
+
+- id: spread
+  form: row
+  title: Four jobs set for the same minute
+  reveal:
+  - {id: set, role: example, label: four jobs all set for the top of the hour}
+  - {id: fired, role: answer, label: when each one starts}
+  row:
+    strips:
+    - label: 'Jobs set for {{given.top_time}}'
+      cells:
+      - {text: close-books, sub: 'billing, strict'}
+      - {text: reindex, sub: search}
+      - {text: budgets, sub: ads}
+      - {text: report, sub: ads}
+    - label: When each one starts
+      reveal: fired
+      cells:
+      - {text: '{{given.spread_times[0]}}', sub: on the minute, tone: accent}
+      - {text: '{{given.spread_times[1]}}', sub: from its id, tone: good}
+      - {text: '{{given.spread_times[2]}}', sub: from its id, tone: good}
+      - {text: '{{given.spread_times[3]}}', sub: from its id, tone: good}
+      then: 'Each job keeps the same place in the window every hour, so its runs stay evenly apart'
+
+- id: zombie
+  form: sequence
+  title: A worker goes quiet in the middle of a run
+  reveal:
+  - {id: quiet, role: setup, label: a worker holds a run and stops reporting}
+  - {id: after, role: answer, label: what the dispatcher and the late worker see}
+  sequence:
+    actors:
+    - {id: first, label: Worker A, kind: worker}
+    - {id: second, label: Worker B, kind: worker}
+    - {id: disp, of: diagram}
+    - {id: store, of: diagram}
+    messages:
+    - {from: first, to: disp, label: ask for work}
+    - {from: disp, to: first, label: 'run, attempt {{given.attempts[0]}}', reply: true}
+    - {from: first, to: disp, label: still running, lost: true}
+    - {from: disp, to: store, label: claims run out, reveal: after}
+    - {from: store, to: disp, label: back to queued, reply: true, reveal: after}
+    - {from: second, to: disp, label: ask for work, reveal: after}
+    - {from: disp, to: second, label: 'run, attempt {{given.attempts[1]}}', reply: true, tone: accent, reveal: after}
+    - {from: first, to: disp, label: 'done, attempt {{given.attempts[0]}}', reveal: after}
+    - {from: disp, to: first, label: 'refused, stop', reply: true, tone: good, reveal: after}
+
+- id: retries
+  form: row
+  title: A run that keeps failing
+  reveal:
+  - {id: failing, role: example, label: a run fails while its team's database is down}
+  - {id: waits, role: answer, label: when each try starts}
+  - {id: pause, role: answer, label: what happens while failures go on}
+  row:
+    strips:
+    - label: 'The team''s database is down for {{downstream_down_min}}'
+      cells:
+      - {text: first try, sub: fails, tone: bad}
+    - label: When each try starts
+      reveal: waits
+      cells:
+      - {text: first try, sub: fails, tone: bad}
+      - {text: '{{retry_base_s}} later', sub: second try, tone: bad}
+      - {text: '{{retry_wait_2}} later', sub: third try, tone: bad}
+      - {text: '{{retry_wait_3}} later', sub: fourth try, tone: bad}
+      - {text: failed, sub: 'after {{retry_span}}', tone: bad}
+      then: Each wait is a random time up to the one shown, so runs that failed together don't retry together
+    - label: The team's retries held while most of its runs fail
+      reveal: pause
+      cells:
+      - {text: many fail, sub: 'one team, retryable', tone: bad}
+      - {text: retries held, sub: tries kept, tone: accent}
+      - {text: one test run, sub: each minute, tone: muted}
+      - {text: it works, sub: '{{release_start}} of quota first', tone: good}
+      then: 'Let out a little more each minute. If no test works within {{hold_max_min}}, the tries are spent and the team is told.'
+
+- id: catchup
+  form: row
+  title: An hourly job during an outage
+  reveal:
+  - {id: outage, role: example, label: 'the scheduler is down for hours'}
+  - {id: latest, role: answer, label: run the latest one}
+  - {id: every, role: answer, label: run every one}
+  - {id: skip, role: answer, label: run none of them}
+  row:
+    strips:
+    - label: 'Down from {{given.down_from}} to {{given.down_to}}, the job''s times that pass'
+      cells:
+      - {text: '{{given.missed_times[0]}}', tone: muted}
+      - {text: '{{given.missed_times[1]}}', tone: muted}
+      - {text: '{{given.missed_times[2]}}', tone: muted}
+      - {text: '{{given.missed_times[3]}}', tone: muted}
+    - label: Run the latest missed time
+      reveal: latest
+      cells:
+      - {text: '{{given.missed_times[0]}}', sub: skipped, tone: muted}
+      - {text: '{{given.missed_times[1]}}', sub: skipped, tone: muted}
+      - {text: '{{given.missed_times[2]}}', sub: skipped, tone: muted}
+      - {text: '{{given.missed_times[3]}}', sub: 'queued at {{given.made_up_at}}', tone: good}
+    - label: 'Run every missed time, queued at {{given.made_up_at}}'
+      reveal: every
+      cells:
+      - {text: '{{given.missed_times[0]}}', sub: made up, tone: accent}
+      - {text: '{{given.missed_times[1]}}', sub: made up, tone: accent}
+      - {text: '{{given.missed_times[2]}}', sub: made up, tone: accent}
+      - {text: '{{given.missed_times[3]}}', sub: made up, tone: accent}
+      then: They start as slots free, after the runs that are due now
+    - label: Run none of them
+      reveal: skip
+      cells:
+      - {text: '{{given.missed_times[0]}}', sub: skipped, tone: muted}
+      - {text: '{{given.missed_times[1]}}', sub: skipped, tone: muted}
+      - {text: '{{given.missed_times[2]}}', sub: skipped, tone: muted}
+      - {text: '{{given.missed_times[3]}}', sub: skipped, tone: muted}
+      then: 'The next run is at {{given.next_time}}. Every skipped time is still written in the history.'
+
+- id: fair
+  form: row
+  title: Two teams waiting for the same free slots
+  reveal:
+  - {id: waiting, role: example, label: a backfill and an hourly job both waiting}
+  - {id: oldest, role: answer, label: oldest first}
+  - {id: shares, role: answer, label: each team in turn}
+  row:
+    strips:
+    - label: 'Waiting, oldest first'
+      cells:
+      - {text: search, sub: backfill}
+      - {text: search, sub: backfill}
+      - {text: search, sub: backfill}
+      - {text: search, sub: backfill}
+      - {text: billing, sub: hourly}
+      - {text: billing, sub: hourly}
+    - label: 'The next free slots, oldest first'
+      reveal: oldest
+      cells:
+      - {text: search, tone: muted}
+      - {text: search, tone: muted}
+      - {text: search, tone: muted}
+      - {text: search, tone: muted}
+      then: 'Billing''s runs wait behind the whole backfill, {{fifo_wait_min}}'
+    - label: 'The next free slots, the team furthest below its share first'
+      reveal: shares
+      cells:
+      - {text: billing, tone: good}
+      - {text: search, tone: muted}
+      - {text: billing, tone: good}
+      - {text: search, tone: muted}
+      then: 'Billing starts at once. Search gets every slot billing doesn''t need.'

@@ -1,0 +1,491 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  key_ids: ['k-3f9a', 'k-81c2']
+  org_ids: ['o-1042', 'o-2271']
+  request_ids: ['r-5c20', 'r-5c21']
+  used_at: '2026-11-20 03:12'
+  no_units: 0
+  units_bought: 50
+  base_networks: 2
+  new_networks: 41
+  base_tokens_h: '3.2M'
+  new_tokens_h: '48M'
+  first_index: 1
+  lost_index: 140
+  gone_index: 260
+  after_gone: 4  # the same as the estimate cancel_tokens; a derive can't read estimates
+  attempts: [1, 2]
+  burst_units: 80
+  quiet_units: 40
+  quiet_use: 10
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one prompt from an app to the model}
+  - {id: keys, role: answer, label: keys checked at the door}
+  - {id: watch, role: answer, label: watching keys for misuse}
+  - {id: changes, role: answer, label: every gateway told of a change}
+  - {id: limits, role: answer, label: limits counted in tokens}
+  - {id: metering, role: answer, label: counting what was made}
+  - {id: close, role: answer, label: closing each day's bill}
+  - {id: tiers, role: answer, label: reserved and on-demand capacity}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Developer apps, kind: client, layer: 0, note: send prompts with a key, hover: 'Outside apps calling the API with a key, and developers managing their keys'}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: the front door, hover: 'Checks the key, applies the account''s limits, holds the stream back to the app'}
+    - {id: limiter, label: Limit counters, kind: cache, layer: 2, reveal: limits, note: tokens each account used, hover: 'Per-minute and per-day token counts for each account, taken at admission and corrected at the end'}
+    - {id: scheduler, label: Capacity scheduler, kind: service, lane: read, layer: 2, reveal: tiers, note: finds room on a copy, hover: 'Admits each request as reserved or on-demand work and picks a copy with room'}
+    - {id: copies, label: Model copies, kind: service, lane: read, layer: 3, note: write the answers, hover: 'Each copy holds the whole model on several accelerators and answers many streams at once'}
+    - {id: usage, label: Usage log, kind: queue, layer: 4, reveal: metering, note: records of use, hover: 'Usage records from the copies and the gateway, kept for days'}
+    - {id: meter, label: Meter, kind: worker, lane: write, layer: 5, reveal: metering, note: counts each token once, hover: 'Folds records into one row for each request and attempt, so a repeat changes nothing'}
+    - {id: watch, label: Leak watch, kind: worker, lane: write, layer: 5, reveal: watch, note: spots keys used oddly, hover: 'Compares each key''s use with its own past and holds or flags keys used in a new way'}
+    - id: ledger
+      label: Usage ledger
+      kind: database
+      layer: 6
+      reveal: metering
+      note: what each account used
+      hover: 'What each account used, by request, hour and tier'
+      compartments:
+      - title: each attempt
+        lines:
+        - {text: 'request and attempt → one row', reveal: metering}
+        - {text: first and last answer token, reveal: metering}
+        - {text: ended or still running, reveal: metering}
+        - {text: reserved or on demand, reveal: tiers}
+    - id: keys
+      label: Key store
+      kind: database
+      layer: 6
+      reveal: keys
+      note: every key but no secret
+      hover: 'Hashes of keys with their scopes and status'
+      compartments:
+      - title: each key
+        lines:
+        - {text: 'visible id → account and secret hash', reveal: keys}
+        - {text: what it may call, reveal: keys}
+        - {text: 'live, expiring or revoked', reveal: keys}
+        - {text: held while its owner decides, reveal: watch}
+    - {id: billing, label: Billing, kind: worker, lane: write, layer: 7, reveal: close, note: turns use into invoices, hover: 'Closes each day against the gateway''s records and turns the ledger into invoices'}
+    edges:
+    - {from: client, to: gateway, label: sends a prompt and key}
+    - {from: gateway, to: limiter, label: 'holds tokens, gives back the rest', reveal: limits}
+    - {from: gateway, to: scheduler, label: asks for a place, reveal: tiers}
+    - {from: gateway, to: copies, label: asks for the answer}
+    - {from: scheduler, to: copies, label: picks a copy with room, reveal: tiers}
+    - {from: gateway, to: keys, label: loads every key, reveal: keys}
+    - {from: keys, to: gateway, label: tells of every change, reveal: changes}
+    - {from: gateway, to: usage, label: notes what it passed on, async: true, reveal: metering}
+    - {from: copies, to: usage, label: notes tokens made, async: true, reveal: metering}
+    - {from: usage, to: meter, label: passes records on, async: true, reveal: metering}
+    - {from: usage, to: watch, label: shows each key's use, async: true, reveal: watch}
+    - {from: meter, to: ledger, label: keeps one row per attempt, reveal: metering}
+    - {from: watch, to: keys, label: holds a key, reveal: watch}
+    - {from: ledger, to: billing, label: gives the day's totals, reveal: close}
+
+- id: serve
+  form: sequence
+  title: One streamed request, from key to last token
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: limiter, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: copies, of: diagram}
+    frames:
+    - {id: each-token, label: each token until the answer ends, kind: loop}
+    messages:
+    - {from: client, to: gateway, label: generate, detail: 'The app sends its key, an id it made so a retry is the same call, the prompt and the most answer tokens it will take, and asks for a stream.'}
+    - {from: gateway, label: check key, detail: 'The gateway hashes the secret and finds the record in its own memory: live, not expired, and allowed this model and this call.'}
+    - {from: gateway, to: limiter, label: reserve, detail: 'It reserves the prompt plus the most answer tokens against the account''s minute and day windows, in one step on the account''s counter.'}
+    - {from: limiter, to: gateway, label: ok, reply: true, detail: 'The counter takes the tokens off both windows, or says how long until there is room, which the app gets as a refusal with a time to try again.'}
+    - {from: gateway, to: scheduler, label: admit, detail: 'The scheduler admits the request against the account''s reserved units if it has them, and on-demand otherwise.'}
+    - {from: scheduler, to: gateway, label: grant, reply: true, detail: 'It names a copy with room and gives the request id an attempt number.'}
+    - {from: gateway, to: copies, label: generate, detail: 'The gateway sends the prompt, the limit, the request id and the attempt to that copy.'}
+    - {from: copies, to: gateway, label: token, reply: true, frame: each-token, detail: 'Each step adds one token, sent with the request id, the attempt and its index in the answer.'}
+    - {from: gateway, to: client, label: token, reply: true, frame: each-token, detail: 'The gateway passes the token on and notes the last index it delivered.'}
+    - {from: copies, to: gateway, label: done, reply: true, detail: 'The copy ends the stream with the prompt and answer tokens it counted, and logs the same counts to the usage log.'}
+    - {from: gateway, to: limiter, label: settle, detail: 'The gateway gives back the reserved tokens the answer did not use, on both windows.'}
+    - {from: gateway, to: client, label: done, reply: true, detail: 'The app gets the end of the stream with the token counts it will be billed for.'}
+
+- id: bill
+  form: sequence
+  title: From tokens made to an invoice line
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: copies, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: usage, of: diagram}
+    - {id: meter, of: diagram}
+    - {id: ledger, of: diagram}
+    - {id: billing, of: diagram}
+    frames:
+    - {id: each-hundred, label: each stretch of answer tokens, kind: loop}
+    messages:
+    - {from: copies, to: usage, label: progress, async: true, frame: each-hundred, detail: 'While it answers, the copy writes a record for the request id and attempt with the last index made, every stretch of tokens.'}
+    - {from: copies, to: usage, label: final, async: true, detail: 'When the attempt ends, for any reason, the copy writes a final record: prompt tokens read, first and last index made, and why it ended.'}
+    - {from: gateway, to: usage, label: delivered, async: true, detail: 'The gateway writes its own record of the request: the account, the key, the idempotency key, the last index it passed on and how the stream ended.'}
+    - {from: usage, to: meter, label: records, detail: 'The meter reads the log in order for each account. A record may arrive twice or late.'}
+    - {from: meter, label: fold, detail: 'It keeps one row for each request and attempt and folds a record in by keeping the furthest point reached, so a repeat or an older progress record changes nothing.'}
+    - {from: meter, to: ledger, label: upsert, detail: 'It writes the row and adds the request''s billable tokens to the hour, once the request is final.'}
+    - {from: billing, to: ledger, label: close day, detail: 'After the day ends and late records have had time to land, billing reads the day.'}
+    - {from: ledger, to: billing, label: totals, reply: true, detail: 'The ledger gives each account''s requests and tokens by tier. Billing matches every request the gateway admitted with a final row, sends mismatches to be checked, and only then adds the day to the invoice.'}
+
+- id: price-floor
+  form: chart
+  title: What a million weighted tokens costs us, and its price
+  reveal:
+  - {id: costs, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Cost with every copy full, value: '{{full_floor}}', tone: muted}
+      - {label: Cost at the pool's average use, value: '{{od_floor}}', tone: accent}
+      - {label: On-demand list price, value: '{{od_list_price}}', tone: good}
+
+- id: schema
+  form: network
+  title: What the platform keeps
+  caption: 'Keys, accounts and their limits, and usage, with example rows'
+  reveal:
+  - {id: keys, role: answer, label: a row for every key}
+  - {id: accounts, role: answer, label: what each account may use}
+  - {id: usage, role: answer, label: what each request used}
+  network:
+    style: tables
+    nodes:
+    - id: keys
+      label: api_keys
+      note: 'One row per key. The secret itself is never stored; it is shown once, when the key is made.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: key_id, sub: text, badge: pk, note: 'The visible part of the key, safe to show and log'}
+        - {text: org_id, sub: text, badge: index, note: The account that pays}
+        - {text: secret_hash, sub: bytes, note: 'Hash of the secret part, compared at the gateway'}
+        - {text: scopes, sub: text, note: 'Calls and models it may use'}
+        - {text: status, sub: text, note: 'Whether the key may be used now'}
+        - {text: expires_at, sub: time, note: 'When it stops working, if set'}
+        - {text: last_used_at, sub: time, note: So an owner can see an old key go quiet}
+      - title: example rows
+        columns: [key_id, org_id, status, expires_at, last_used_at]
+        lines:
+        - cells: ['{{given.key_ids[0]}}', '{{given.org_ids[0]}}', live, …, '{{given.used_at}}']
+        - cells: ['{{given.key_ids[1]}}', '{{given.org_ids[0]}}', live, …, '{{given.used_at}}']
+    - id: accounts
+      label: accounts
+      note: 'One row per paying account. Read by the gateway and the scheduler, changed rarely.'
+      reveal: accounts
+      compartments:
+      - title: columns
+        lines:
+        - {text: org_id, sub: text, badge: pk, note: The account}
+        - {text: tier, sub: text, note: 'Its on-demand tier, which sets both limits'}
+        - {text: tpm_limit, sub: bigint, note: Tokens a minute on demand}
+        - {text: tpd_limit, sub: bigint, note: Tokens a day on demand}
+        - {text: reserved_units, sub: int, note: 'Units of reserved capacity it has bought, if any'}
+        - {text: spill, sub: bool, note: Whether traffic over its units may go on demand}
+      - title: example rows
+        columns: [org_id, tier, tpm_limit, reserved_units, spill]
+        lines:
+        - cells: ['{{given.org_ids[0]}}', top, '{{tpm_limit}}', '{{given.no_units}}', …]
+        - cells: ['{{given.org_ids[1]}}', top, '{{tpm_limit}}', '{{given.units_bought}}', 'yes']
+    - id: usage-rows
+      label: usage_by_attempt
+      note: 'One row for each request and attempt, folded by the meter. Billing reads it.'
+      reveal: usage
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: 'Given by the gateway, the same for every retry with one idempotency key'}
+        - {text: attempt, sub: int, badge: pk, note: 'A new number each time the request is placed on a copy'}
+        - {text: org_id, sub: text, badge: index, note: The account billed}
+        - {text: prompt_tokens, sub: int, note: Prompt read by this attempt}
+        - {text: first_index, sub: int, note: First answer token this attempt made}
+        - {text: last_index, sub: int, note: 'Highest answer token made so far; only ever rises'}
+        - {text: final, sub: bool, note: Whether the attempt has ended}
+      - title: example rows
+        columns: [request_id, attempt, first_index, last_index, final]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', '{{given.attempts[0]}}', '{{given.first_index}}', '{{given.lost_index}}', 'yes']
+        - cells: ['{{given.request_ids[0]}}', '{{given.attempts[1]}}', '{{given.resume_index}}', '{{given.stop_index}}', 'yes']
+  data:
+    derive:
+    - {name: resume_index, formula: 'lost_index + first_index'}
+    - {name: stop_index, formula: 'gone_index + after_gone'}
+
+- id: leak
+  form: row
+  title: One key used in a new way at night
+  reveal:
+  - {id: usual, role: example, label: how the key is usually used}
+  - {id: now, role: example, label: what this hour looks like}
+  - {id: does, role: answer, label: what the watch does}
+  row:
+    strips:
+    - label: 'Key {{given.key_ids[0]}}, last month'
+      cells:
+      - {text: '{{given.base_networks}}', sub: networks it is called from}
+      - {text: '{{given.base_tokens_h}}', sub: tokens an hour at most}
+      - {text: one model, sub: what it calls}
+    - label: 'The hour from {{given.used_at}}'
+      reveal: now
+      cells:
+      - {text: '{{given.new_networks}}', sub: networks it is called from, tone: bad}
+      - {text: '{{given.new_tokens_h}}', sub: tokens an hour, tone: bad}
+      - {text: every model, sub: what it calls, tone: bad}
+    - label: What the watch does
+      reveal: does
+      cells:
+      - {text: three signals, sub: 'agree, so it flags', tone: accent}
+      - {text: held, sub: to its usual peak, tone: accent}
+      - {text: owner told, sub: rotate or confirm, tone: good}
+
+- id: revoke
+  form: sequence
+  title: 'A key in other hands, from first misuse to refusal'
+  reveal:
+  - {id: misuse, role: setup, label: a copy of the key in other hands}
+  - {id: response, role: answer, label: holding it and replacing it}
+  sequence:
+    actors:
+    - {id: owner, label: Owner, kind: client}
+    - {id: thief, label: Leaked copy, kind: client}
+    - {id: gateway, of: diagram}
+    - {id: keys, of: diagram}
+    - {id: watch, of: diagram}
+    - {id: others, label: Other gateways, kind: edge}
+    messages:
+    - {from: thief, to: gateway, label: 'calls, {{given.key_ids[0]}}', tone: bad}
+    - {from: watch, to: keys, label: 'hold {{given.key_ids[0]}}', reveal: response}
+    - {from: keys, to: gateway, label: held, reply: true, reveal: response}
+    - {from: owner, to: gateway, label: new key, reveal: response}
+    - {from: gateway, to: owner, label: secret once, reply: true, reveal: response}
+    - {from: owner, to: gateway, label: 'revoke old', reveal: response}
+    - {from: gateway, to: keys, label: revoke, reveal: response}
+    - {from: keys, to: gateway, label: 'revoked, pushed', reply: true, reveal: response}
+    - {from: keys, to: others, label: pushed to all, reveal: response}
+    - {from: gateway, label: cut its streams, reveal: response}
+    - {from: gateway, to: thief, label: refused, reply: true, tone: good, reveal: response}
+
+- id: reserve
+  form: row
+  title: What one request holds against its account's limit
+  reveal:
+  - {id: request, role: example, label: the request}
+  - {id: admit, role: answer, label: at admission}
+  - {id: settle, role: answer, label: at the end}
+  row:
+    strips:
+    - label: The request
+      cells:
+      - {text: '{{prompt_tokens}}', sub: its prompt}
+      - {text: '{{max_tokens_ask}}', sub: 'the most answer it asks for'}
+      - {text: '{{output_tokens}}', sub: 'the answer it will really get'}
+    - label: At admission
+      reveal: admit
+      cells:
+      - {text: '{{reserve_tokens}}', sub: 'taken off both windows', tone: accent}
+    - label: At the end
+      reveal: settle
+      cells:
+      - {text: '{{seq_tokens}}', sub: kept as used, tone: good}
+      - {text: '{{refund_tokens}}', sub: 'given back, {{stream_s}} later', tone: good}
+    - label: If it is cancelled
+      reveal: settle
+      cells:
+      - {text: prompt and tokens made, sub: kept as used}
+      - {text: the rest, sub: given back at once, tone: good}
+
+- id: max-asker
+  form: chart
+  title: How fast one account can send from rest, by how much it asks
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Its quota on average, value: '{{quota_rate}}', tone: muted}
+      - {label: 'Asking the most, first answer', value: '{{first_max_rate}}', tone: bad}
+      - {label: 'Asking the most, a minute in', value: '{{minute_max_rate}}', tone: accent}
+      - {label: 'A careful limit, first answer, then the quota binds', value: '{{first_honest_rate}}', tone: good}
+
+- id: attempts
+  form: row
+  title: A request that moves copies, then loses its client
+  reveal:
+  - {id: case, role: example, label: what happened to the request}
+  - {id: records, role: answer, label: what the meter keeps}
+  - {id: billed, role: answer, label: what the account is billed}
+  row:
+    strips:
+    - label: 'Attempt {{given.attempts[0]}}'
+      cells:
+      - {text: '{{given.first_index}} to {{given.lost_index}}', sub: 'answer tokens sent'}
+      - {text: copy lost, sub: it stops answering, tone: bad}
+    - label: 'Attempt {{given.attempts[1]}}'
+      cells:
+      - {text: '{{given.resume_index}} to {{given.gone_index}}', sub: 'answer tokens sent'}
+      - {text: client gone, sub: the connection drops, tone: bad}
+    - label: Rows the meter keeps
+      reveal: records
+      cells:
+      - {text: '{{given.request_ids[0]}} / {{given.attempts[0]}}', sub: 'last index {{given.lost_index}}, from the gateway'}
+      - {text: '{{given.request_ids[0]}} / {{given.attempts[1]}}', sub: 'last index {{given.stop_index}}, from the copy'}
+    - label: Billed
+      reveal: billed
+      cells:
+      - {text: one prompt, sub: 'the reread is our cost', tone: good}
+      - {text: '{{given.stop_index}}', sub: 'answer tokens, each once', tone: good}
+      - {text: '{{cancel_tokens}}', sub: of them after the client left, tone: accent}
+  data:
+    derive:
+    - {name: resume_index, formula: 'lost_index + first_index'}
+    - {name: stop_index, formula: 'gone_index + after_gone'}
+
+- id: spill
+  form: row
+  title: Two reserved customers in the same minute
+  reveal:
+  - {id: minute, role: example, label: what each one bought and sends}
+  - {id: served, role: answer, label: where each one's work runs}
+  row:
+    strips:
+    - label: '{{given.org_ids[1]}}, bursting'
+      cells:
+      - {text: '{{given.units_bought}}', sub: bought}
+      - {text: '{{given.burst_units}}', sub: sent this minute}
+    - label: 'Another customer, quiet'
+      cells:
+      - {text: '{{given.quiet_units}}', sub: bought}
+      - {text: '{{given.quiet_use}}', sub: sent this minute}
+    - label: 'Where the burst runs'
+      reveal: served
+      cells:
+      - {text: '{{given.units_bought}}', sub: 'units at the reserved pace', tone: good}
+      - {text: '{{given.spill_units}}', sub: 'on demand, at its limits and price', tone: accent}
+    - label: 'Where the quiet room goes'
+      reveal: served
+      cells:
+      - {text: '{{given.quiet_use}}', sub: 'its own work', tone: good}
+      - {text: '{{given.idle_units}}', sub: 'lent to on-demand, taken back first', tone: accent}
+  data:
+    derive:
+    - {name: spill_units, formula: 'burst_units - units_bought'}
+    - {name: idle_units, formula: 'quiet_units - quiet_use'}
+
+- id: unit-price
+  form: chart
+  title: One reserved unit for an hour, three ways
+  reveal:
+  - {id: prices, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'What it costs us, spares in', value: '{{unit_cost_hour}}', tone: muted}
+      - {label: What we sell it for, value: '{{res_unit_price}}', tone: accent}
+      - {label: 'Its typical use, on demand', value: '{{od_equiv_hour}}', tone: bad}
+
+- id: resume
+  form: sequence
+  title: A copy is lost, then the client leaves
+  reveal:
+  - {id: stream, role: setup, label: the answer streams}
+  - {id: lost, role: answer, label: the copy is lost}
+  - {id: gone, role: answer, label: the client leaves}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: copies, of: diagram}
+    - {id: other, label: Another copy, kind: service}
+    - {id: usage, of: diagram}
+    messages:
+    - {from: copies, to: gateway, label: '{{given.first_index}} to {{given.lost_index}}', reply: true, detail: 'Attempt {{given.attempts[0]}} streams its answer, each token with the request id, the attempt and its place.'}
+    - {from: gateway, to: client, label: '{{given.first_index}} to {{given.lost_index}}', reply: true, detail: 'The gateway passes them on and notes the last one it delivered.'}
+    - {from: gateway, label: copy silent, reveal: lost, detail: 'The copy stops answering and never writes a final record.'}
+    - {from: gateway, to: scheduler, label: another copy, reveal: lost, detail: 'The gateway asks for a new place for the same request.'}
+    - {from: scheduler, to: gateway, label: 'attempt {{given.attempts[1]}}', reply: true, reveal: lost, detail: 'It names another copy and gives the request a new attempt number.'}
+    - {from: gateway, to: other, label: 'from {{given.resume_index}}', reveal: lost, detail: 'The new copy rereads the prompt and the answer so far, at our cost, and carries on.'}
+    - {from: other, to: gateway, label: '{{given.resume_index}} to {{given.gone_index}}', reply: true, reveal: lost, detail: 'The client sees one answer with no gap and no repeat.'}
+    - {from: client, to: gateway, label: drops, tone: bad, reveal: gone, detail: 'The client leaves after token {{given.gone_index}}.'}
+    - {from: gateway, to: other, label: stop, reveal: gone, detail: 'The gateway cancels at once; the cancel lands {{cancel_lag_s}} later.'}
+    - {from: other, to: usage, label: 'made to {{given.stop_index}}', async: true, reveal: gone, detail: 'The copy''s final record: {{cancel_tokens}} made after the client left, billed because they were made.'}
+    - {from: gateway, to: usage, label: 'sent to {{given.gone_index}}', async: true, reveal: gone, detail: 'The gateway''s record also gives attempt {{given.attempts[0]}} its last token, {{given.lost_index}}, since that copy never sent a final count.'}
+  data:
+    derive:
+    - {name: resume_index, formula: 'lost_index + first_index'}
+    - {name: stop_index, formula: 'gone_index + after_gone'}
+
+- id: take-back
+  form: sequence
+  title: A reserved customer comes back to its idle room
+  reveal:
+  - {id: quiet, role: setup, label: while the customer is quiet}
+  - {id: back, role: answer, label: its work comes back}
+  sequence:
+    actors:
+    - {id: client, of: diagram, label: Reserved app}
+    - {id: gateway, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: copies, of: diagram, label: Reserved copies}
+    - {id: ondemand, label: On-demand copies, kind: service}
+    messages:
+    - {from: scheduler, to: copies, label: 'on-demand work in {{given.idle_units}} idle units', detail: 'The customer bought {{given.quiet_units}} units and sends {{given.quiet_use}}, so the rest carries on-demand streams.'}
+    - {from: client, to: gateway, label: busy again, reveal: back, detail: 'The customer''s own work arrives.'}
+    - {from: gateway, to: scheduler, label: reserved work, reveal: back, detail: 'The gateway asks for a place on the customer''s units.'}
+    - {from: scheduler, label: no new on-demand work here, reveal: back, detail: 'At once, new on-demand work stops being placed on reserved copies.'}
+    - {from: copies, to: scheduler, label: a stream ended, reply: true, reveal: back, detail: 'A busy copy ends a stream about every {{copy_end_s}}, and the place goes to reserved work first.'}
+    - {from: scheduler, to: copies, label: stop the newest borrowed streams, reveal: back, detail: 'Only if the customer needs more than that frees.'}
+    - {from: scheduler, to: ondemand, label: carry them on, reveal: back, detail: 'Each stopped request resumes as a new attempt, so the borrower pays once.'}
+  data:
+    derive:
+    - {name: idle_units, formula: 'quiet_units - quiet_use'}
+
+- id: rotate
+  form: sequence
+  title: Replacing a key with no gap
+  reveal:
+  - {id: old, role: setup, label: the old key at work}
+  - {id: both, role: answer, label: two keys live}
+  - {id: done, role: answer, label: the old key retired}
+  sequence:
+    actors:
+    - {id: owner, label: Owner, kind: client}
+    - {id: gateway, of: diagram}
+    - {id: keys, of: diagram}
+    messages:
+    - {from: owner, to: gateway, label: 'calls, {{given.key_ids[0]}}', detail: 'The app runs on the old key.'}
+    - {from: owner, to: keys, label: new key, reveal: both, detail: 'The owner makes a second key and deploys it; both work.'}
+    - {from: owner, to: keys, label: 'expire {{given.key_ids[0]}}', reveal: both, detail: 'The old key shows as expiring, with a date.'}
+    - {from: owner, to: gateway, label: 'calls, {{given.key_ids[1]}}', reveal: both, detail: 'The new key serves the traffic; the old one goes quiet.'}
+    - {from: owner, to: keys, label: 'revoke {{given.key_ids[0]}}', reveal: done, detail: 'Once its last use is old, the owner revokes it, or it simply expires.'}
+    - {from: keys, to: gateway, label: tells of the change, reveal: done, detail: 'Every gateway hears it; nothing failed at any point.'}

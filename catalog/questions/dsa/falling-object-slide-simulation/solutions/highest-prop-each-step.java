@@ -1,0 +1,31 @@
+class Solution {
+    public int finalX(int start, int[][] props) {
+        long x = start;
+        long top = 1000000000L;
+        while (true) {
+            int best = -1;
+            long bestNum = 0, bestDen = 1;
+            for (int i = 0; i < props.length; i++) {
+                long x1 = props[i][0], y1 = props[i][1], x2 = props[i][2], y2 = props[i][3];
+                if (x < x1 || x > x2) continue;
+                long den = x2 - x1;
+                long num = y1 * den + (y2 - y1) * (x - x1);
+                if (num >= top * den) continue;
+                if (best < 0 || num * bestDen > bestNum * den) {
+                    best = i;
+                    bestNum = num;
+                    bestDen = den;
+                }
+            }
+            if (best < 0) return (int) x;
+            long x1 = props[best][0], y1 = props[best][1], x2 = props[best][2], y2 = props[best][3];
+            if (y1 <= y2) {
+                x = x1;
+                top = y1;
+            } else {
+                x = x2;
+                top = y2;
+            }
+        }
+    }
+}

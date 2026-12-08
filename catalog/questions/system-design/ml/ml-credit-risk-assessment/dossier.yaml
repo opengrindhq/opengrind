@@ -1,0 +1,227 @@
+schema: 1
+scale:
+  - 'About {{applications_per_day}} come in, which is {{average_qps}} on average and {{peak_qps}} at peak.'
+  - 'About {{approval_pct}} are approved, and {{default_pct}} of approved loans default, which is {{defaults_per_day}} of them.'
+  - 'An answer is due within {{decision_budget}}. The pull, the read and the model take {{path_ms}}, leaving {{headroom_ms}}.'
+  - 'A pull costs {{bureau_cost}} each. A cheap first pass cuts pulls to {{pulls_per_day}}, saving {{pull_savings}} in fees.'
+  - 'A final outcome takes {{label_days}}, and the early flag {{proxy_days}}. A small random band gives {{band_per_day}} approvals, of which {{band_defaults}} will default.'
+clarifications:
+  - question: What does the lender want to limit?
+    answer: Credit loss, net of the interest it earns, while keeping approval volume up.
+  - question: What decisions can the system make?
+    answer: Approve, decline, or approve at a rate with a limit. Rates should follow the risk of the loan.
+  - question: How many applications are there, and how fast must we answer?
+    answer: About {{applications_per_day}} come in. The applicant waits at most {{decision_budget}}, and a credit report pull can take up to {{bureau_ms}} of that.
+  - question: When do we know that a loan went bad?
+    answer: Repayment is seen monthly. Default means far past due, and a loan reaches its end after about a year.
+    figures: [labels:loans]
+  - question: What data can we use?
+    answer: The application form, a paid credit report, bank data shared with consent, and our own history for returning customers.
+  - question: Is anything banned as an input?
+    answer: Protected traits and close stand-ins. Ask legal about doubtful ones, and no raw postcode.
+  - question: Must declines be explained?
+    answer: Yes. Every decline needs the main reasons in words a customer can read, and a notice.
+  - question: Which applicants do we ever see an outcome for?
+    answer: Only those we approved. We have no repayment record for people we declined.
+    figures: [selection:applicants]
+  - question: Can we run experiments on real applicants?
+    answer: Yes, with a cap on the loss they can add.
+  - question: What is outside this question?
+    answer: Collections, fraud checks, how the bureau builds its report and the legal text of notices. Assume a fraud service and a layer of hard rules exist.
+approaches:
+  - id: points-table
+    name: A readable points table
+    idea: Fit a simple model over binned features, with points for each bin, and approve above a fixed cut-off.
+    keyInsight: A real baseline that is readable and needs little. It is the fallback and the bar every model must beat in an experiment.
+    commonMistakes:
+      - Presenting it as the final answer with no price and no check of who is missing from the data
+  - id: one-big-model
+    name: One large model on approved loans
+    idea: Train a deep network on every approved loan to predict default and decline above one cut-off.
+    keyInsight: It ignores that only approved loans have outcomes and that a decline needs readable reasons.
+    commonMistakes:
+      - Never saying how a decline is explained
+  - id: staged-trees
+    name: Trees with limits, a random band, an early flag and a policy table
+    idea: A cheap pass before the paid pull. Boosted trees with one-way limits predict default, mapped onto observed rates. A small random approval band with logged chances and an early six-month flag give labels. A policy table prices, and reasons come from the largest contributions. Fairness is tested by group and changes are gated by shadow runs and an experiment.
+    keyInsight: The label follows from the loss, the stages follow from the cost of a pull, and the logging follows from wanting training to match serving.
+    strong: true
+    commonMistakes:
+      - Using the random band as the only training data
+      - Tuning the policy table by offline metrics instead of an experiment
+wrongApproaches:
+  - id: approved-only
+    idea: Train on the outcomes of approved loans and call the result unbiased.
+    whyWrong: The old policy chose who was approved, so the model learns the old policy and knows nothing about the people it declined.
+    counterexample: An applicant the old policy always declined has no outcome in the data, so the model cannot tell whether that person would have repaid.
+    probe: Whose repayment do you never see, and what does your model know about them?
+    figures: [selection]
+  - id: ever-late
+    idea: Call a loan a default if the borrower is ever late.
+    whyWrong: Most late payments cure, so the label is noisy and the model learns to avoid customers who cost the lender nothing.
+    counterexample: A borrower pays thirty five days late once, then pays every month after. The loose label calls this a default.
+    probe: A loan is late once and then repaid in full. What did the lender lose?
+    figures: [labels]
+  - id: wait-a-year
+    idea: Train only on loans whose final outcome is known.
+    whyWrong: The newest loans are a year away from a label, so the model is always a year stale and cannot see a change in the economy.
+    counterexample: A downturn starts. For a year the model keeps learning from loans written before it began.
+    probe: How old is the newest loan you can train on, and what has changed since it was approved?
+    figures: [proxy]
+  - id: lookup-later
+    idea: Build training examples later from today's account and bureau tables.
+    whyWrong: Today's values include what happened after the decision, so the model learns from the future and looks better offline than it is.
+    counterexample: A borrower's delinquency count in today's table includes the missed payment that made the loan default.
+    probe: When you build an example for a loan approved last spring, which day's delinquency count does it carry?
+    figures: [pipeline]
+  - id: one-cutoff
+    idea: Approve everyone below one risk threshold at one rate.
+    whyWrong: It cannot price risk, ignores the size and term of the loan, and cannot react to a change in funding costs without retraining.
+    counterexample: A risky applicant would be profitable at a higher rate, and is declined, while a large loan just under the line is approved at the same price as a small one.
+    probe: Where does the price of a loan come from in your design?
+    figures: [pricing]
+  - id: skip-groups
+    idea: Leave protected traits out and assume the decisions are fair.
+    whyWrong: Other features can stand in for the trait, so gaps can remain, and without a test nobody would see them.
+    counterexample: Two groups with the same risk have very different approval shares, and no report shows it.
+    probe: How would you find out that the decisions treat two groups of similar risk differently?
+    figures: [fairness]
+hints:
+  - level: 1
+    text: Before the model, what exactly is the loss the lender wants to limit, and what counts as one bad loan?
+    when: They pick a model or features without saying what the label is.
+  - level: 2
+    text: Think about which applicants you will ever see an outcome for.
+    when: They train on approved loans and treat the result as complete.
+  - level: 3
+    text: A loan takes about a year to settle. What can you train on now?
+    when: They wait for final outcomes or ignore the delay.
+  - level: 4
+    text: When you build a training example, when were its features computed?
+    when: Their examples are assembled later from current tables.
+  - level: 5
+    text: A customer is declined and asks why. What does your system hold that can answer?
+    when: They choose a model with no way to explain a decline.
+  - level: 6
+    text: How would you know that two groups with similar risk are treated alike?
+    when: They never mention testing by group.
+deepDives:
+  - question: Which applicants have a label, and how do you learn about the rest while the label takes a year?
+    goodAnswer: Sees that outcomes exist only for approved loans, so training on them alone copies the old policy. Rejects guessing outcomes for declines as ground truth and uses it only as a sensitivity check. Approves a small share at random in a mid-risk band under a loss cap, logs the chance of approval and uses its inverse as a weight, with weights capped. Notes the band covers only the mid-risk range, so most training comes from ordinary approved loans. Splits the label so the early flag trains once it is final, and a late-default part trains on loans that were clean at the early flag, from cohorts old enough to have a final outcome, combined as the early chance plus the chance of passing it times the late chance. For the push, the logged weight corrects only the lender's random choice. Who signs is the applicant's choice, so signers are a self-selected mix. Weights use the chance of approval times a modelled chance of signing, and band results are reported for signed loans, with signers and non-signers compared.
+    push: Many applicants offered a loan at random in the band never sign it. Whose outcome do you now have, and what does your weight still correct?
+    figures: [selection, proxy, example]
+  - question: How do you keep training examples equal to what the model saw, and what may it not see?
+    goodAnswer: Logs the feature vector as served, with missing flags and source times, under the application id and builds examples from that log. A daily check compares a sample against a fresh recomputation. Rebuilding later leaks the future. Banned inputs and stand-ins are reviewed by legal and tested by checking approval gaps at equal risk. Bank data is used with recorded consent. Each record holds the bureau report version and the feature-definition version, so when a source changes meaning part way through, the decisions split cleanly by version. Promotion halts, and the mixed stretch is either replayed under its recorded version or left out of training.
+    push: The bureau changes how it counts recent inquiries, and for a while some reports carry the old count and some the new. How do your records show which decisions read which count?
+    figures: [pipeline, example, consent]
+  - question: Which model would you ship, and what does a decline tell the customer?
+    goodAnswer: 'Compares a points table, boosted trees and a neural network on this volume of tabular data. Chooses trees with one-way limits, mapped onto observed default rates on a later slice with weights and checked after resampling. Reasons come from the largest contributions, mapped to plain words and stored. Names the limits: contributions are not causes, correlated features share credit, limits cost a little accuracy. Spends on a paid pull only after a cheap first pass. For the push, groups correlated features into reason families before ranking, sums contributions within a family, and checks that near-identical applicants get the same top reasons.'
+    push: Two features are highly correlated and the top reason flips between two applicants who look the same. What do you do about it?
+    figures: [model-path, funnel]
+  - question: Where does the price of a loan come from, and what changes when funding gets dearer?
+    goodAnswer: Rate is cost of funds plus expected loss plus margin, with expected loss as the chance of default times the loss share. A versioned policy table maps risk, size and term to approve, decline, rate and limit. A cost change is a table change, simulated on a recent cohort, checked by group and shipped as a reversible test, with no retraining. For the push, a dearer offer changes who signs, and the risk was scored before the price set the payment. Rescore at the offered payment and keep the higher risk, watch take-up and missed first payments by rate band, and treat a rate change as a policy test with its own control.
+    push: After a rate rise, fewer applicants in the top approved band take their offers, and those who do miss more first payments. What has the price done to who borrows?
+    figures: [pricing]
+  - question: How do you test fairness, and what if the measures disagree?
+    goodAnswer: Holds group data for testing only. Reports approval ratios and default gaps at equal risk for every candidate and again on live decisions every month, and blocks promotion on a breach. Searches for a model or table change that cuts a gap at similar loss, and takes legal advice before treating groups differently. Says that narrowing one gap can widen another.
+    push: A candidate narrows the approval gap but widens the default gap for the same group. Which do you ship, and who decides?
+    figures: [fairness]
+followUps:
+  - question: Applicants start overstating their income. What changes first?
+    goodAnswer: The stated income against bank inflows drifts apart. Prefer verified inflows, cap what stated income can do in the model, and watch the gap as a metric.
+  - question: An applicant has no credit file. What does the model do?
+    goodAnswer: Uses bank cash flow and the form, with explicit missing flags for the bureau. A conservative band and a lower limit apply until history builds, and we do not read missing as bad.
+  - question: The bureau is slow for an hour. What do applicants get?
+    goodAnswer: A pending result and a retry, never a decline. The fallback is the readable baseline only when the pull is not needed by policy.
+  - question: A downturn starts. What do you do?
+    goodAnswer: Score distribution and early-flag rates move first. Recalibrate sooner, refit the late-default part that follows a clean early flag, tighten the policy table and keep the random band within its cap.
+  - question: What breaks first as volume grows?
+    goodAnswer: Pull cost and bank data cost before compute. Improve the first pass to decline more clear cases, and cache pulls inside the legal window.
+rubric:
+  - dimension: framing
+    strong: Turns the lender's loss and volume into a default probability, a label and a policy table kept apart from the model. Rejects ever-late and the old decision as labels for a reason.
+    weak: Starts with a model. Uses accuracy or old approvals as the target.
+  - dimension: dataAndFeatures
+    strong: Logs the served vector under the application id, handles the year-long delay with an early flag, and names that only approved loans have outcomes. Keeps banned inputs and stand-ins out and tests for them.
+    weak: Lists features with no source or freshness. Builds examples from today's tables. Waits a year for every label.
+  - dimension: modelChoice
+    strong: Starts from a readable baseline, chooses trees with one-way limits for a reason tied to tabular data and explanation, maps to observed rates, and prices through a policy table. Spends on a paid pull only after a cheap pass.
+    weak: A deep network with no way to explain a decline, or a model that outputs the decision directly.
+  - dimension: evaluation
+    strong: Knows the logs show only approved loans. Uses a random approval band with logged chances, later-cohort tests, calibration by band, and fairness by group, with an experiment split by applicant and a loss cap.
+    weak: Trusts offline AUC on approved loans, or checks fairness once at launch.
+  - dimension: servingAndMonitoring
+    strong: Shares the deadline between the pull, the read and the model, never declines on an outage, watches score distribution, calibration and the late-default part, retrains quarterly and recalibrates monthly.
+    weak: Treats the model as finished once trained. No plan for drift, a downturn or a missing feature.
+  - dimension: communication
+    strong: Leads from the loss to the label, the data, the model and the checks, and keeps the board and the talk in step.
+    weak: Long silences, or a monologue of features. Cannot say why a score and a price differ.
+neverReveal:
+  - reject inference
+  - monotonic constraints
+  - reason codes
+  - adverse action
+  - scorecard
+safeWords:
+  - {for: reject inference, say: learning about the people we did not approve}
+  - {for: monotonic constraints, say: limits that keep a feature moving risk one way}
+  - {for: reason codes, say: the plain words a decline is explained in}
+  - {for: adverse action, say: the notice sent with a decline}
+  - {for: scorecard, say: a simple points table}
+interviewerNotes: >-
+  Most candidates jump to a model. Let them, and see whether they come back to the label on their own. The first six minutes are for the lender's loss, the label and the metrics. Spend about nine minutes on the data: the delay, who has a label, and the logging. About ten minutes go to the model and the stages, and about eleven to the deep dive, usually the missing outcomes, or fairness. Keep about six minutes for evaluation and monitoring, because weak answers stop at training. The strongest signals are seeing that only approved loans have outcomes, an early flag for the delay, readable reasons, and a test by group. Push on whichever they skip. Do not drill on model architecture past a clear reason for trees.
+teaching:
+  intuition: >-
+    Start from the loss. The lender wants fewer bad loans at the same volume, and prices each loan by its risk. A bad loan is one that goes far past due, not one that is ever late. Then notice what we can see: only approved loans have outcomes, and they take a year. That forces a small random band to learn about the rest, and an early flag to train sooner. Everything else keeps the decision honest: what was served is what is logged, every decline can be explained, and groups are tested.
+  prerequisites:
+    - What a label and a training example are
+    - The difference between a probability and a threshold
+    - What offline evaluation and an experiment are
+    - What leakage from the future is
+  analogies:
+    - A lender who only ever meets the people it lends to. It never learns whether the people it turned away would have repaid, unless it lends to a few at random.
+    - A weather forecast that is graded a year later. A forecaster uses early signs to adjust sooner, and checks them against the final result.
+  lesson:
+    - ask: One applicant asks for a loan. What does each part do with it, and what comes back?
+      goal: Follows the application from the app through the decision API to the scorer and the decision record, says the model gives a chance of default and not the decision, and that the decision is written before the reply.
+      figures: [diagram:start]
+    - ask: What does the lender want to limit, and here are two loans. What would each way of calling a default say about them?
+      goal: Says the goal is lower loss at a given volume, rejects ever late as the label because a late payment that cures is not the loss, and picks far past due inside the window.
+      figures: [diagram:outcomes, labels]
+    - ask: A loan takes about a year to settle. What can you train on today?
+      goal: Splits the label into a fast early flag and a slow final one, chained rather than added, and says the early flag must be checked against the final default on older cohorts.
+      figures: [diagram:outcomes, proxy]
+    - ask: Here are four applicants and the old decision. Whose repayment will we ever see?
+      goal: Says only approved applicants have outcomes, so training on them alone copies the old policy, and proposes a small random approval in a mid-risk band under a loss cap, its chance logged and used as a capped weight.
+      figures: [diagram:band, selection, load]
+    - ask: How do the logs become training examples that match what the model saw?
+      goal: Logs the features as served with missing flags and versions under the application id, joins repayments on that id later, and checks a sample against a fresh computation, because rebuilding values later leaks the future.
+      figures: [diagram:examples, pipeline, example, consent]
+    - ask: A report pull costs money. How do you avoid paying for every application?
+      goal: Puts a cheap first pass on the form before the pull, works out the pulls and fees saved, and keeps a small random share of its declines pulled so its misses can be measured.
+      figures: [diagram:data, funnel]
+    - ask: Which model would you pick, and what does a declined customer get to read?
+      goal: Chooses trees with limits that keep a feature moving risk one way against a readable baseline for a reason, maps scores to observed default rates, and says reasons come from the largest contributions, turned into plain words and stored.
+      figures: [diagram:reasons, model-path]
+    - ask: How does a risk turn into approve, decline and a rate?
+      goal: Prices as cost of funds plus expected loss plus margin, held in a versioned table kept apart from the model, so a cost change is a table change and needs no retraining.
+      figures: [diagram:decide, pricing]
+    - ask: Two groups with similar scores get different outcomes. What do you measure, and where does that check sit?
+      goal: Reports approval ratios and default gaps at equal risk for every candidate before it is kept and again on live decisions, and knows the measures can conflict.
+      figures: [diagram:learn, fairness]
+    - ask: Walk one application through every part, then one month of repayments through learning. What if the app sends the same application twice?
+      goal: Walks both flows and says they meet at the decision record, and that a retry gets the stored decision because the record is written before the reply.
+      figures: [diagram:start, serve, retry, learn]
+    - ask: The bureau is slow for an hour, or the stored values can't be read. What does an applicant get?
+      goal: Answers pending with a retry when the report is late, never a decline because an outage says nothing about the person, and falls back to the points table when the features are down, with the record naming it.
+      figures: [diagram:data, bureau-slow, features-down]
+    - ask: Your new model wins offline. What happens before everyone gets it, and what drifts first afterwards?
+      goal: Runs offline gates, a shadow run that changes no decision, and an experiment split by applicant with a fixed control and a loss cap that stops it, and names score distribution and early-flag rates as the first signs of drift.
+      figures: [diagram:learn, release]
+  practiceVariants:
+    - change: The product becomes small short-term loans with fast repayment.
+      teaches: The label settles sooner, so the early flag matters less and the band's cost matters more.
+    - change: The lender can only use bank data, with no bureau.
+      teaches: Cash-flow features carry the model, consent becomes central, and the paid pull disappears.
+    - change: A regulator asks for every decision to be explained in writing.
+      teaches: Reasons, versions and logs become product requirements.

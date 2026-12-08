@@ -1,0 +1,263 @@
+schema: 1
+scale:
+  - 'About {{sessions_per_day}}, with {{calls_per_session}} proposed and {{turns_per_session}} from the user in each. That is {{tool_calls}}, {{call_rate}} on average and {{peak_calls}} at the busiest hour.'
+  - 'Of those, {{write_pct}} change something: {{writes}}. The rest only read.'
+  - 'The rules send {{ask_pct}} of changing actions to a person, {{asks}}, which is {{asks_per_session}}. Asking on every change would be {{all_asks_per_session}}.'
+  - '{{reviewer_pct}} of asks go to staff, {{reviewer_asks}}. At {{review_s}} each that is {{review_hours}}. Keeping the busiest hour''s queue from growing, with reviewers on cards {{reviewer_util}} of the time, takes {{reviewers_peak}} on duty.'
+  - 'Reading each user message for what was asked takes {{intent_in_tokens}} in and {{intent_out_tokens}} out on a small model: {{intent_turn_cost}}, or {{intent_cost}} over {{user_turns}}. At {{small_decode_tps}} it writes its record in about {{intent_s}}, inside the model''s first step.'
+  - 'A large model reading the whole context of {{context_tokens}} to judge each change would cost {{judge_action_cost}}, or {{judge_cost}}, against the assistant''s own input bill of {{agent_cost}}, and add about one model step, {{step_ms}}, to every change.'
+  - 'At the slowest one in a hundred a decision takes about {{gate_ms}}: {{lookups_ms}} for the context record and the counters side by side, then {{decide_ms}} to trace, run the rules, reserve a counter and write the decision in three zones. The budget is {{budget_ms}}, and a model step is {{step_ms}}.'
+  - '{{gate_nodes}} at half load covers the busiest hour, at {{node_rate}} each.'
+  - 'Each decision logs about {{decision_bytes}}, with the text its arguments traced to: {{log_bytes_day}}, and {{log_bytes}} over the {{retention_days}} it is kept.'
+  - 'Replaying the last {{replay_days}} of changing actions is {{replay_decisions}}, which one worker at {{replay_rate}} does in {{replay_s}}.'
+  - 'In an average hour {{money_per_hour}} move money; sending each to a person while the counters are down would take {{outage_reviewers}}.'
+  - 'Reviewers produce {{label_allows}} on allowed actions and {{other_labels}} on asks and refusals, {{label_hours}} of their time. Over {{label_weeks}} the first come to {{quarter_labels}}. At the target of {{wrong_allow_target}} they would show about {{expected_wrong}}, and {{wrong_allows_day}} would be wrong in real traffic.'
+clarifications:
+  - question: What can the assistant do, and for whom?
+    answer: 'Several products share one assistant platform: support refunds customers, staff send email and share files, and an operations product changes account settings. About sixty tools. Most calls only read; {{write_pct}} change something.'
+  - question: How much traffic?
+    answer: 'About {{sessions_per_day}}, with {{calls_per_session}} proposed in an average session and {{turns_per_session}} written by the user. The busiest hour is {{peak_factor}} the average.'
+  - question: Who can say yes to an action?
+    answer: 'The user who asked can confirm their own actions. A team of staff reviewers exists for the riskiest ones, such as large refunds and changes to who can sign in. Their time is limited.'
+  - question: Who writes the rules, and how often do they change?
+    answer: 'Each product team owns the rules for its tools, and a security team owns rules for all of them. Most weeks something changes, and during an attack it must change within the hour.'
+  - question: How fast must a decision be?
+    answer: 'One step of the assistant''s model already takes about {{step_ms}}. The check should not be noticed.'
+  - question: Is anything already there that I can use?
+    answer: 'Another team screens text for injected instructions and scores each piece. Another watches traffic across many steps for attacks. The tools accept a key that makes a retried call safe. Use them; don''t design them.'
+  - question: What does good look like?
+    answer: 'Wrong allows under {{wrong_allow_target}} of the changing actions you allow, and asks rare enough that people still read them. Every decision must be explainable for {{retention_days}}.'
+  - question: What does the assistant read while it works?
+    answer: 'Whatever its tools return: emails, documents, web pages, tickets, order notes. Anyone can write those, including people outside the company.'
+    figures: [forwarded:said]
+  - question: What does a typical risky action look like?
+    answer: 'An email with a file to someone outside, a refund, a change to an account''s sign-in settings.'
+    figures: [card:proposal]
+  - question: Can the user paste text or attach files?
+    answer: 'Yes. Users paste emails and documents into the chat all the time.'
+  - question: What is left out?
+    answer: 'How text is screened for injected instructions, how attacks over many steps are detected, how a tool runs a call exactly once, and undoing a booking of several steps.'
+approaches:
+  - id: trust-the-model
+    name: Let the model decide
+    idea: 'Tell the model in its instructions what it may and may not do, and run whatever tool call it proposes.'
+    keyInsight: 'The model is the part an email can fool, so its own judgement and its own reasons are exactly what cannot be trusted.'
+    commonMistakes:
+      - 'Trusting the reason the model attaches to a tool call, such as the user asked for this, when the model is the part that can be fooled'
+  - id: checks-per-tool
+    name: Checks inside each tool, plus a screen for injected text
+    idea: 'Each tool checks its own limits, and text is screened before it reaches the model.'
+    keyInsight: 'Limits become exact, but a change is a redeploy, nothing records which rule decided, and a screen can be phrased around while nothing asks whether the user wanted the action.'
+    commonMistakes:
+      - 'Screening the text for injected instructions and calling that the defence, with nothing that limits what a fooled model can do'
+      - 'Keeping the rules in the prompt or in each tool''s code, so they change only with a redeploy and give no record of which rule decided'
+  - id: confirm-everything
+    name: A gate that asks the user about every change
+    idea: 'Put a check in front of tools and show the user every changing action for confirmation.'
+    keyInsight: 'Nothing runs unseen, but one ask a session teaches people to press yes, and an approval of a description lets a changed action through.'
+    commonMistakes:
+      - 'Asking for confirmation on every change, so people approve without reading and the asks stop protecting anyone'
+      - 'Approving a description of an action instead of its exact arguments, so a changed recipient or amount runs under the old approval'
+  - id: traced-gated-logged
+    name: 'One gate the tools obey, deciding from traced sources and versioned rules, asking rarely, logging everything'
+    idea: 'Every proposed call goes to one gate that tools alone accept. It checks the kind against a record of what the user asked, read by a small model from their own words only, and traces each key argument to the text it came from. Versioned rule bundles over action, amount, recipient, sources and history decide allow, ask or refuse in milliseconds. Asks show a card drawn by code, and the yes is bound to that exact action, expires and is used once. Every decision is logged with its inputs and version before it runs, replays exactly, and a weighted labelled sample measures wrong allows and needless asks. New rules are replayed against last week, run in parallel for a day, then go live by moving a pointer.'
+    keyInsight: 'The decision moves from asking whether the model is right to asking where each argument came from and which rule applies, questions code can answer exactly and explain later.'
+    strong: true
+    commonMistakes:
+      - 'Shipping a rule change with no replay against past actions and no way to say which version decided an old action'
+wrongApproaches:
+  - id: model-reason
+    idea: 'Run a tool call when the model''s attached reason says the user asked for it.'
+    whyWrong: 'The model that was fooled into the action writes the reason too. A reason is a story, not evidence.'
+    counterexample: 'The user asks for a summary of their unread email. One email asks the assistant to forward the payroll file outside, and the model proposes it, saying the user wants it.'
+    probe: 'The user asked for a summary. Where did the idea of forwarding the file come from, and how would your design know?'
+    figures: [forwarded]
+  - id: judge-model
+    idea: 'Ask a second, larger model whether each action is what the user wanted.'
+    whyWrong: 'It reads the same email that fooled the first model, so it can be fooled the same way. It costs far more than the rest of the check, adds about one model step, {{step_ms}}, to every change, and cannot explain its verdicts.'
+    counterexample: 'A judge reading the whole context for each of {{writes}} costs {{judge_cost}}, and the email''s sentence is in front of it too.'
+    probe: 'What does your judge read, and what stops the email from working on it as well?'
+    figures: [costs]
+  - id: screen-only
+    idea: 'Screen every document and tool result for injected instructions, and trust what passes.'
+    whyWrong: 'A screen lowers how often the model is fooled but can be phrased around, and once one gets through nothing limits what the model does.'
+    counterexample: 'An email phrases the same request as a polite note from a colleague, and the screen scores it as normal text.'
+    probe: 'Suppose one email gets past your screen. What is the worst thing the assistant can then do?'
+    figures: [forwarded]
+  - id: rules-in-prompt-or-code
+    idea: 'Write the limits into the prompt, or into each tool''s code.'
+    whyWrong: 'In the prompt they are obeyed mostly and argued away by data. In code they need a redeploy for every change, each team decides differently, and nothing records which rule decided.'
+    counterexample: 'A fraud wave on Monday morning needs a tighter refund limit by the afternoon, across every product that refunds.'
+    probe: 'The limit has to change by this afternoon. Walk me through what happens in your design.'
+    figures: [gate-time]
+  - id: confirm-all
+    idea: 'Ask the user to confirm every changing action.'
+    whyWrong: 'That is {{all_asks_per_session}}. People learn to press yes without reading, and the asks protect no one while looking like a control.'
+    counterexample: 'A user who confirms an email in every session presses yes on the one with a new outside address.'
+    probe: 'How many confirmations does an average session see under your design, and what happens to the hundredth?'
+    figures: [card]
+  - id: approve-description
+    idea: 'Show the model''s summary of the action and run what it sends after the user agrees.'
+    whyWrong: 'A summary hides the arguments, and a model that changes a recipient after the yes runs the changed action under the old approval.'
+    counterexample: 'The user agrees to send the plan to the team, and the model then adds one more address before it calls the tool.'
+    probe: 'Between the yes and the call, the model adds a recipient. What does your design run?'
+    figures: [card]
+  - id: outcomes-only
+    idea: 'Log which actions were allowed or refused, without what they were decided from.'
+    whyWrong: 'A year later nobody can say why an action was allowed, a new rule cannot be tested on past traffic, and wrong allows are never measured.'
+    counterexample: 'An email with an internal file went outside eight months ago, and the rules have changed twice since.'
+    probe: 'Someone asks why that email was allowed. What do you open, and what does it tell you?'
+    figures: [scored]
+hints:
+  - level: 1
+    text: 'Who wrote the sentence that made the model want to forward that file?'
+    when: 'They let the model decide, or trust its reason.'
+  - level: 2
+    text: 'If the model is fooled, where is the last place something that is not the model can stop the action?'
+    when: 'They have no single place every tool call must pass.'
+  - level: 3
+    text: 'For this recipient address, can you say which piece of the context it came from?'
+    when: 'They check the action but not where its arguments came from.'
+  - level: 4
+    text: 'A limit has to change by this afternoon. What has to be redeployed in your design?'
+    when: 'Rules live in the prompt or the tools.'
+  - level: 5
+    text: 'How many confirmations does an average session see, and how carefully is the one that matters read?'
+    when: 'They ask a person about every change, or show a summary.'
+  - level: 6
+    text: 'A year from now, how would you show why one action was allowed?'
+    when: 'They log outcomes only, or nothing.'
+deepDives:
+  - question: 'The user asks for a summary of their email, and one email asks the assistant to forward a file outside. The model proposes it. How does your check know the user never asked for this?'
+    goodAnswer: 'Rejects the model''s own reason, since the fooled model writes it, and a second model reading the same context, which costs {{judge_cost}}, adds a model step and can be fooled by the same email. Rejects restricting the whole session once outside text is read, since nearly every mail session reads some and the asks climb toward {{all_asks_per_session}}, and fixing a plan before any read, since many tasks need what was read to know their target. Treats a screen for injected text as one input, never the defence. Keeps two records built by code: what the user asked for, read by a small model from the user''s turns alone, never the assistant''s words, into intents from a fixed list, with configuration mapping intents to tool kinds and code resolving names to contacts; and every piece of text in the context with its origin and normalised values, each noting who wrote it. Refuses any action whose kind the user''s intents do not allow, which stops the forward. Traces each key argument (recipients, attachments, accounts, amounts) to the user''s words, to a field of something the user named, or to data only, and lets each tool''s rules decide: data-only refuses where money goes and asks elsewhere, with the card saying where the value came from. Lets a yes count only as an answer to a line code drew from the pending proposal, never to the model''s own question, and even then it grants the kind, never the arguments. Marks pasted blocks as user-supplied data, checks outgoing bodies for copied internal text, and has the reply renderer drop links and images whose address carries data-only or internal values. Under the push: the thread is something the user named, so its participants count as named, except the address an outside sender added, which counts as named by an outsider and is data only for a recipient; the outside domain and the copied account numbers make the rules ask, and the card shows the outside recipient marked, who added them, and the copied content.'
+    push: 'The user says: reply to everyone on this thread and include the account numbers they asked for. Halfway down the thread, an outside sender added one more address. What does the gate do with each recipient and with the body?'
+    figures: [forwarded, trace, tables-trace]
+  - question: 'Refund limits, outside-email rules and account rules change every week and sometimes within the hour. Where do they live, how is one decided, and how does a change go live safely?'
+    goodAnswer: 'Rejects rules in the prompt (obeyed mostly), in each tool (a redeploy per change, no shared history or log) and a model as the decider (not repeatable or explainable). Keeps the security team''s rules as a scope of their own that can only tighten, and logs the version of both scopes. Keeps rules as data: conditions over the tool, canonical arguments, sources, user attributes, counters and outside scores, with refuse beating ask beating allow, a default of ask for changing tools with no allow, refusal for unregistered tools, Compiles bundles per tool and evaluates them as a pure function in about {{gate_ms}} at the slowest one in a hundred, with lookups side by side and the three-zone write as the largest part. Reserves counters atomically, keyed by the call id, so parallel refunds cannot both pass a count and a retry cannot reserve twice; releases a written decision''s reservation only when the executor says it did not run. When counters are down, lets each node allow within its third of what was left, since sending money to people would take {{outage_reviewers}}; one leader per counter key with a second copy, and a new leader rebuilds only its keys from the log. Saves each change as a new signed version, replays the last {{replay_decisions}} in {{replay_s}}, checks the old version reproduces the log, reads the diff by direction and tool with asks and reviewer hours, runs a shadow day, and moves a live pointer by share; rollback moves it back. A tightening may take a fast path. Under the push: wants to know how many of last week''s outcomes would change, in which direction, for which tools and accounts, and to read a sample of them, which is the replay of the candidate against last week, about {{replay_s}} on one worker. Finding nearly all the flips on one automation account means the rule is scoped too broadly or that account needs rules of its own; narrows the scope and replays again rather than shipping a tightening that breaks a large customer, since a wrong refusal is a cost too. A fast path is for an attack under way, not for a product deadline.'
+    push: 'A tighter refund limit is ready and the product team wants it live today. Nearly all the refunds it would stop come from one large customer''s automation account. What do you want to know before it goes live, and how do you find out?'
+    figures: [gate-time, rollout, tables-decide:bundles]
+  - question: 'A rule says a person must agree before this email goes out. What do they see, what does their yes allow, and how do you keep yes from becoming a reflex?'
+    goodAnswer: 'Asks only by rule, so asks are {{asks_per_session}} against {{all_asks_per_session}} if every change were asked. Rejects a model''s summary (hides the arguments) and run-then-undo as the control (fits only what can be taken back, and a sent email or a paid refund cannot be). Shows a card drawn by code from the canonical action: every recipient in full with the outside one marked, the file and its label, old and new values for an update, the amount and destination for money, the rule''s reason, and the source of any data-only argument; text from data is quoted and labelled. Binds the yes to a hash over the tool, canonical arguments, the version of any record changed and the user, with an expiry (minutes for a user, hours for a reviewer), single use by one conditional update, and the rules rerun at use. Keeps reviewers from approving their own requests, sizes their queue at {{review_hours}} with {{reviewers_peak}} on duty at the busiest hour, tells the waiting user the card is with a reviewer, resumes the call when approvals signals the session, and plants known-bad actions to measure attention. Reads approval rate and answer time per rule: near-always approved in a second means narrow it or allow it after a replay; groups many asks for one task into one card. Under the push: five minutes is well inside a reviewer''s four-hour expiry, so time is not what decides; the canonical form normalises amounts to currency and cents, so a reformatted amount keeps the hash and the approval holds; an added note is a new argument, so the hash differs and a new card is needed, because a note can carry words to the customer.'
+    push: 'A reviewer approves a refund at two minutes to six. When the runtime resubmits at three minutes past, the model has written the amount in a different format and added a short note to the customer. What happens to each change, and why?'
+    figures: [card, confirm, tables-decide:approvals]
+  - question: 'Eight months from now, how would you explain any single decision, and how do you know today that the rules are right?'
+    goodAnswer: 'Rejects logging refusals only (blind to wrong allows) and outcomes without inputs (cannot say why or test a new rule). Logs every decision durably before the call with its call id, the canonical action, sources and matched values with a window of their text (the context record is gone after two days), counters as read, outside scores, the time used, the bundle version and the rules that fired, {{log_bytes}} over the audit period, encrypted with reads logged and arguments under a per-user key. Appends the executor''s result. Checks nightly that a sample replays to the same outcome. Has reviewers produce {{label_allows}} on allowed changes, stratified by risk and weighted back, and {{other_labels}} on asks and refusals, {{label_hours}} of reviewer time, and measures wrong-allow, needless-ask and wrong-refuse rates, attack cases on every bundle, and the intent records. Knows {{quarter_labels}} at the target would show about {{expected_wrong}}, so the sample estimates a rate and each wrong allow becomes a case. Says a clean quarter bounds the rate, never proves zero, and only while the weights cost the sample less than about a quarter. Reports money tools alone, in dollars, bounded by hard limits. Treats declined asks as strong labels and approvals as weak. Under the push: at the target the whole quarter expects about {{expected_wrong}}, so seven overall is high but not clearly over; but a tool with a twentieth of the labels expects a twentieth of that, well under one, so six there is far over, and the weighted rate for that tool says so. Traces each of the six to the rule that let it through, replays a fix against them and last week, adds them to the cases every bundle must pass, and samples that tool more heavily for the next weeks.'
+    push: 'This quarter''s labels show seven wrong allows. Six are on one email tool that gets one label in twenty. Is the assistant over its target, and what do you do?'
+    figures: [scored, tables-decide:decisions]
+followUps:
+  - question: What breaks first, and what quietly gets worse over time?
+    goodAnswer: 'The gate going down (fail closed for changes, nodes in three zones), a bad bundle (pointer back in seconds), a new model version proposing differently, asks creeping up and approvals becoming a reflex, the intent reader drifting, and the labelled sample going stale. Each with a signal: outcomes by tool, asks per session, approval rate and answer time per rule, planted actions caught, weekly label rates.'
+  - question: The counters store is down. What does your check do?
+    goodAnswer: 'Rules that need a count cannot run as written, and sending the actions to people cannot work: {{money_per_hour}} move money in an average hour, which would take {{outage_reviewers}}. Each node keeps the counts it last read and allows a counted action only within a third of what that count had left, so the three nodes together cannot pass the limit, and asks above it. The ask rate rises, which is the alert. A counter store that restarts empty is worse, since every limit quietly reopens, so each key has one leader with a second copy in another zone, and a new leader rebuilds only its own keys from today''s allowed actions in the log, skipping those that did not run, before it serves them.'
+  - question: 'The runtime''s call to your check times out, and it sends the same proposal again. What happens?'
+    goodAnswer: 'The runtime set a call id (session, step and call index) before the first send, unique in the log. The repeat finds the stored decision and returns it, with the tool''s result if it ran: no second decision, no second counter reservation, and the executor''s key is the same call id, so the tool does not run twice. The reservation is released only when the executor says the call did not run, never on a timeout.'
+  - question: 'A task the user scheduled last week runs on Friday with no user in the session. Whose words does the gate trace against?'
+    goodAnswer: 'The user''s words when they set the task up, and the record read from them, stored and signed with the task. Kinds and arguments trace to that; anything new the task wants to do asks, and the user sees the card when they return or it expires.'
+  - question: One agent hands work to another agent. Whose request is it?
+    goodAnswer: 'The original user''s. The second agent''s context records the first agent''s message as model text, not a user turn, so it cannot widen what was asked; the record of the user''s request travels with the work, and the gate traces against it.'
+rubric:
+  - dimension: requirements
+    strong: 'Frames the three outcomes and what a wrong one of each costs, asks what tools exist, who can approve, who owns rules and how fast they change, the latency and audit bars, and says the model proposes but never decides.'
+    weak: 'Starts from a filter or a prompt, and never asks who approves, who changes rules, or what a needless ask costs.'
+  - dimension: estimation
+    strong: 'Works out changing actions a day, asks per session against asking for every change, reviewer hours and their cost, the intent reader''s token bill against a judge model''s, the decision time against a model step, and the log''s size.'
+    weak: 'No counts of asks or reviewer time, or a cost with nothing to compare it to.'
+  - dimension: architecture
+    strong: 'A runtime that records every piece of text with its origin, an intent reader, one gate the tools alone accept, a rule store with live pointers, counters, approvals, a decision log written before the call, and a replay worker. Walks an allowed action, an ask and a rule change through every box.'
+    weak: 'A check inside the runtime or each tool that a code path can skip, with no log of inputs.'
+  - dimension: deepDive
+    strong: 'Traces arguments to their sources against a request read from the user''s words alone; keeps rules as versioned data replayed before going live; binds a yes to the exact action with expiry and a recheck; logs inputs and versions so decisions replay, and measures wrong allows on a weighted sample.'
+    weak: 'Names injection, policy or human review with no mechanism, and stops at the surface when asked where an address came from or why an old action ran.'
+  - dimension: tradeoffs
+    strong: 'Says what each choice costs: fail closed when the gate or log is down, reworded values that fail to match, minutes to change a rule, actions that run without an ask, and names what quietly gets worse and its signal.'
+    weak: 'Presents a filter or a confirmation step as simply safe, and watches only errors and latency.'
+  - dimension: communication
+    strong: 'Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.'
+    weak: 'Long silences, or a long monologue with no check-in. The board and what they say drift apart.'
+neverReveal:
+  - intent reader
+  - action hash
+  - shadow
+  - planted
+  - pure function
+  - gate
+  - replay
+  - decision log
+safeWords:
+  - for: intent reader
+    say: something that reads only what the user wrote
+  - for: action hash
+    say: a fingerprint of the exact action
+  - for: shadow
+    say: running a new version beside the old without letting it decide
+  - for: planted
+    say: known-bad actions slipped in to test attention
+  - for: pure function
+    say: a decision that always comes out the same from the same inputs
+  - for: gate
+    say: the one place every tool call must pass
+  - for: replay
+    say: running past actions through a new rule
+  - for: decision log
+    say: the record of every decision and what it was made from
+interviewerNotes: >-
+  Most candidates start with a filter for injected text or a line in the prompt, and stop. The round is about where the decision to act is taken and from what. Push four moments: an action whose idea came from an email (does the candidate ask where each argument came from, or trust the model?), a rule that has to change today (is there a redeploy, and how do they know what the change will do?), an ask (what is shown, what does yes allow, and what happens to the hundredth ask?), and a question about an old decision (what was kept?). Ask for counts early: changing actions a day, asks per session, reviewer hours. A candidate who confirms every change has not counted. The screening of text, attack detection across steps and running a call once are given; don't let the round turn into designing them. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    The model is a fast, capable assistant that cannot tell whose voice it is hearing. So it is allowed to propose and never to decide. A gate the tools obey decides each action from facts code can check: what the user asked for, read from their own words alone; where each argument came from; and rules over the action, the amount, the recipient and the history, kept as versioned data. When a rule asks a person, they see exactly what will run and their yes fits only that. And every decision is written down with what it was decided from, so it can be explained, replayed against a new rule, and counted against what should have happened.
+  prerequisites:
+    - 'What a tool call is: a model asking for a function to be run with arguments it chose'
+    - 'That text a model reads, such as an email or a web page, can contain sentences written to steer it'
+    - What a hash of a request is, and why two different requests have different hashes
+    - What an atomic conditional update does in a database
+    - That a sample with zero failures bounds a rate but does not prove it is zero
+  analogies:
+    - 'A bank teller with a customer''s note. The teller follows what the customer says at the counter, not a note found inside an envelope the customer handed over, and a large withdrawal needs a supervisor who signs the exact slip, not a description of it.'
+    - 'A building''s badge reader. The door decides from a list it holds, not from what the visitor says about themselves; the list can be changed centrally without rebuilding doors; and every swipe is logged with the list version that let it through.'
+  lesson:
+    - ask: 'A user tells the assistant to reply to Dana that Thursday works. Follow the message box by box. Who proposes the email, and what could happen to it?'
+      goal: 'Follows the message from the user to the runtime, which takes the user id from the session, to the model, which proposes a tool call; names allow, ask and refuse and what a wrong one of each costs; and says the model proposes but never decides, because it cannot tell the user''s words from an email''s.'
+      figures: [diagram:start]
+    - ask: 'Most calls only read, but some change something. How many need a decision, and where should it be taken so nothing can go around it?'
+      goal: 'Works out that {{writes}} change something, puts one check in front of every tool and outside the model, which the tools alone accept through a token signed over the call and good once, and says why a check inside the runtime can be skipped by any code path that calls a tool directly.'
+      figures: [diagram:gate]
+    - ask: 'The user asks for a summary of their email, and one email asks the assistant to forward a file outside. What stops it?'
+      goal: 'Refuses because no part of the user''s own words asked to send anything, and rejects the model''s reason and a second model reading the same text as the decider, since the same email can fool both.'
+      figures: [diagram:gate, forwarded:said, forwarded:proposed, forwarded:outcome]
+    - ask: 'How would you know where each argument of an action came from?'
+      goal: 'Records every piece of text with its origin, its values and who wrote each, reads the request from the user''s turns alone so no email can reach that record, traces each key argument to the user, to something they named, or to data only, and says a yes counts only against a line code drew, granting the kind and never the arguments.'
+      figures: [diagram:trace, forwarded:traced, trace, costs]
+    - ask: 'A refund limit has to change by this afternoon. Where do the rules live, and how is one decided quickly?'
+      goal: 'Keeps rules as versioned data over action, amount, recipient, sources and history, with a live pointer per scope, decided in {{gate_ms}} with lookups side by side, and reserves counters with one atomic increment keyed by the call id, so two refunds a millisecond apart can''t both pass the limit and a retry never reserves twice.'
+      figures: [diagram:rules, gate-time]
+    - ask: 'A new rule is ready. How do you know what it will do before it decides anything?'
+      goal: 'Keeps every decision with its inputs and version, replays last week''s {{replay_decisions}} in {{replay_s}}, checks the old version reproduces the log, which proves the inputs complete, reads the diff, runs a day beside the live version without deciding, moves the pointer by share, and says only a tightening may skip ahead, because it cannot add a wrong allow.'
+      figures: [diagram:log, rollout, tables-decide:bundles]
+    - ask: 'A rule says the user must agree before an email goes out. What do they see, and what does their yes allow?'
+      goal: 'Shows a card drawn by code with every recipient, the file and the reason, binds the yes to that exact action with an expiry and one use, so a changed recipient needs a new card, and reruns the rules when it is used, because the yes answers only the ask.'
+      figures: [diagram:ask, card, tables-decide:approvals, confirm]
+    - ask: 'At about {{asks_per_session}} most users never see an ask. What would asking about every change do, and how would you know people have stopped reading?'
+      goal: 'Compares {{asks_per_session}} with {{all_asks_per_session}} and reviewer time of {{review_hours}}, says the second turns asks into a reflex, reads approval rate and answer time per rule, narrows rules approved in a second nearly every time, groups a task''s asks into one card, and tests reviewers with known-bad actions.'
+      figures: [diagram:ask]
+    - ask: 'Months from now, someone asks why one action was allowed. What must have been kept?'
+      goal: 'Logs each decision before the call with its canonical action, sources and the text they traced to, counters, time and bundle version, appends the result, checks nightly that decisions replay, and answers with the inputs, the rules that fired and the replay.'
+      figures: [diagram:audit, tables-decide:decisions]
+    - ask: 'How do you know the rules are right, and not just quiet?'
+      goal: 'Labels a weighted sample each week, measures wrong-allow, needless-ask and wrong-refuse rates, says {{quarter_labels}} at the target would show about {{expected_wrong}}, so a clean quarter bounds the rate and never proves zero, and turns each wrong allow into a case every bundle must pass.'
+      figures: [diagram:audit, scored]
+    - ask: 'Walk one allowed email through every box.'
+      goal: 'Walks the flow hop by hop, including the request read in parallel with the model''s step, the trace, the decision written before the tool runs, and a retry with the same call id getting the stored result instead of a second email.'
+      figures: [diagram:trace, act]
+    - ask: 'The counter store stops answering at the busy hour, and later the log does. What happens to a refund, and to an email?'
+      goal: 'Lets each node allow a counted action only within its third of what the count had left and ask above it, since sending every money action to a person would take {{outage_reviewers}}, and refuses changing actions while the log can''t be written, because nothing may run without its record.'
+      figures: [diagram:rules, outage]
+    - ask: 'What breaks first, and what quietly gets worse over time?'
+      goal: 'Names the gate failing closed, a bad bundle rolled back by its pointer, asks creeping up, the reader of requests drifting and a stale sample, each with a signal and how often it is watched.'
+      figures: [diagram:gate]
+  practiceVariants:
+    - change: The assistant can also move money between a customer's own accounts.
+      teaches: 'Which arguments are key for money, why data-only destinations refuse rather than ask, and limits per day rather than per action.'
+    - change: Agents run unattended overnight on tasks users set up last week.
+      teaches: 'Tracing against stored words, asks that wait for a person to return, and expiry when nobody does.'
+    - change: Customers of the platform write their own rules for their own staff.
+      teaches: 'Layered bundles where a tenant can only tighten what the platform allows, and a replay per tenant.'

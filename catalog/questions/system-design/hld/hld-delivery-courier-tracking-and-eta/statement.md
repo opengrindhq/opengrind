@@ -1,0 +1,3 @@
+Design a system that follows couriers carrying food and parcels to customers and tells each customer when their order will arrive. Couriers send their position from their phones while they drive, and customers watch a live map and an estimated arrival time for their order.
+
+Thousands of couriers report locations every few seconds, and the ETA must update as traffic and the courier's route change. Walk me through how locations are ingested and stored, how a customer's view stays current without flooding the system, how the arrival estimate is produced and refreshed, and how you handle couriers who lose signal or go offline mid-trip.

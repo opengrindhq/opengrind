@@ -1,0 +1,280 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Keep entries in memory and on disk so a restart finds them again, hide the ones whose time has passed, and ignore a write that a crash cut short.
+
+scenario:
+  opener: Design a cache that is still warm after a restart.
+  brief: >-
+    A single server keeps a cache of string keys and string values. Entries live in memory for speed and on disk so they
+    survive a restart. An entry can have a time limit, and once its time has passed it must never be returned. A crash can
+    cut a disk write short, and the half-written record must be ignored when the cache starts again. Time is a whole
+    number of minutes handed in with each call, and the disk is simulated inside the program. Build the classes behind the
+    PersistentCache class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: PersistentCache
+  constructor: []
+  methods:
+    - name: put
+      params:
+        - {name: key, type: string}
+        - {name: value, type: string}
+        - {name: now, type: long}
+      returns: bool
+      stage: store
+      about: Stores the value under the key, with no time limit, and returns true. False if nothing was changed.
+    - name: get
+      params:
+        - {name: key, type: string}
+        - {name: now, type: long}
+      returns: string
+      stage: store
+      about: The value stored under the key, or the empty string if there is none.
+    - name: remove
+      params:
+        - {name: key, type: string}
+        - {name: now, type: long}
+      returns: bool
+      stage: store
+      about: Removes the entry and returns true. False if there was no entry to remove.
+    - name: size
+      params:
+        - {name: now, type: long}
+      returns: int
+      stage: store
+      about: How many entries the cache holds.
+    - name: put_with_ttl
+      params:
+        - {name: key, type: string}
+        - {name: value, type: string}
+        - {name: ttl, type: long}
+        - {name: now, type: long}
+      returns: bool
+      stage: expiry
+      about: Like put, but the entry lives for ttl minutes only. False if nothing was changed.
+    - name: ttl_left
+      params:
+        - {name: key, type: string}
+        - {name: now, type: long}
+      returns: int
+      stage: expiry
+      about: Minutes before the entry expires, or -1 if there is no entry or it has no time limit.
+    - name: purge
+      params:
+        - {name: now, type: long}
+      returns: int
+      stage: expiry
+      about: Drops every expired entry from memory and returns how many were dropped.
+    - name: tear_next_write
+      params: []
+      returns: void
+      stage: restart
+      about: Makes the next disk write stop halfway, as if the process died in the middle of it.
+    - name: restart
+      params:
+        - {name: now, type: long}
+      returns: int
+      stage: restart
+      about: Forgets memory and rebuilds it from the disk. Returns how many entries are live afterwards.
+    - name: log_size
+      params: []
+      returns: int
+      stage: restart
+      about: How many complete changes the disk holds.
+    - name: compact
+      params:
+        - {name: now, type: long}
+      returns: int
+      stage: compact
+      about: Rewrites the disk to hold only the live entries and returns how many changes it holds afterwards, or -1.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: keys-and-values
+    stage: store
+    text: >-
+      A key and a value are strings, and both must be non-empty. put with an empty key or an empty value returns false and
+      changes nothing. Otherwise put stores the value, replaces any value the key had, and returns true.
+    ask: What can a key or a value be, and what does put do to a key that is already there?
+    answer: Any non-empty string. An empty key or value is refused with false. Putting a key that exists replaces its value.
+  - id: reading
+    stage: store
+    text: >-
+      get returns the value stored under the key, or the empty string if the key has no entry. size is the number of
+      entries. remove returns true if the key had an entry and false if it had none.
+    ask: What do get, size and remove answer when the key is not there?
+    answer: get gives the empty string, remove gives false, and size counts only what is stored.
+  - id: time-argument
+    stage: store
+    text: >-
+      Every time is a whole number of minutes, passed in as now. Calls come in time order, so a later call never carries an
+      earlier time. Nothing reads a clock.
+    ask: What unit is time in, and can calls arrive out of order?
+    answer: Whole minutes, handed in with each call, and always in order.
+    volunteer: true
+  - id: bad-requests
+    stage: store
+    text: >-
+      Nothing throws. A request that cannot be carried out returns false, the empty string, -1 or 0, as its method says,
+      and changes nothing.
+    ask: What should happen on a request that can't be met?
+    answer: Nothing throws. Each method has its own empty answer, and the cache is left as it was.
+    volunteer: true
+  - id: ttl-live
+    stage: expiry
+    text: >-
+      put_with_ttl stores an entry that expires ttl minutes after now. It is live while the time is below now plus ttl, and
+      gone at exactly that minute. A ttl of 0 or less, an empty key or an empty value returns false and changes nothing.
+      Otherwise it replaces any earlier entry for the key and returns true.
+    ask: When exactly does an entry with a time limit stop being returned?
+    answer: At the minute put time plus ttl it is gone, and one minute before it is still there. A ttl of 0 or less is refused.
+  - id: expired-is-gone
+    stage: expiry
+    text: >-
+      An expired entry is never returned. get gives the empty string for it, remove gives false and changes nothing, size
+      does not count it, and ttl_left gives -1. A new put for its key works as for any absent key.
+    ask: What do the other calls make of an entry whose time has passed?
+    answer: It behaves as if it were not there, even before anything has cleaned it up.
+  - id: put-replaces-time
+    stage: expiry
+    text: >-
+      put and put_with_ttl both replace the whole entry, its time limit as well as its value. A plain put leaves an entry
+      that never expires, and put_with_ttl on a live entry starts a new limit from now.
+    ask: If a key with a time limit is put again, which limit wins?
+    answer: The newest put decides. A plain put removes the limit, and a new ttl starts counting from the new put.
+  - id: ttl-left
+    stage: expiry
+    text: >-
+      ttl_left returns the expiry minute minus now, in minutes, for a live entry that has a limit. It returns -1 for a key
+      with no entry, for an expired entry and for an entry that never expires.
+    ask: What does ttl_left say for an entry with no limit, or for no entry?
+    answer: -1 in both cases, and for an expired entry too.
+  - id: purge-count
+    stage: expiry
+    text: >-
+      purge drops every expired entry from memory and returns how many it dropped, counting each entry once. get, size,
+      ttl_left and a refused remove change nothing, so purge counts the same whether or not an entry was read after it expired.
+    ask: What does purge return, and does reading an expired entry clean it up?
+    answer: The number of expired entries it dropped, each once. Reading never cleans anything up.
+  - id: durable
+    stage: restart
+    text: >-
+      Every put, put_with_ttl and remove that returns true is on the disk before it returns, and the disk keeps them in the
+      order they happened. A call that returns false writes nothing. purge writes nothing.
+    ask: When is a change on the disk, and does a refused call leave a trace?
+    answer: Before the call returns, one change for each call that returns true. Refused calls and purge leave nothing.
+  - id: log-size
+    stage: restart
+    text: >-
+      log_size is the number of complete changes on the disk: one for each put, put_with_ttl and remove that returned true
+      since the cache was made or last compacted. It works even when the cache is down, and it never counts a half-written record.
+    ask: What does log_size count?
+    answer: Complete changes on the disk, one per successful put, put_with_ttl or remove. A half-written record is not counted.
+  - id: restart-rebuild
+    stage: restart
+    text: >-
+      restart forgets everything in memory and rebuilds it by applying the disk's changes in order, so the last change to a
+      key wins. An entry comes back with its value and its original expiry minute, not a new limit. An entry that is expired
+      at now is not loaded. restart returns how many entries are live afterwards, and it is 0 for a cache that was never written to.
+    ask: What does an entry look like after a restart, and does its time limit start again?
+    answer: Same value and same expiry minute as before. Entries that have expired by then are left out.
+  - id: torn-write
+    stage: restart
+    text: >-
+      tear_next_write arms one tear. The next call that would write to the disk, which is a put, put_with_ttl or remove that
+      would have returned true, writes half a record instead, returns false and changes nothing in memory. A call that
+      returns false for another reason does not use the tear. Arming twice is the same as arming once. A tear still armed
+      when restart is called is dropped.
+    ask: Which write does a crash cut short, and what does the caller see?
+    answer: The next one that would really write. It returns false and the cache is as it was, except that it is now down.
+  - id: down
+    stage: restart
+    text: >-
+      After a torn write the cache is down until restart. While it is down put, put_with_ttl and remove return false, get
+      returns the empty string, size returns 0, ttl_left returns -1, purge returns 0, and tear_next_write does nothing.
+      restart works as always, and the half record is ignored when it rebuilds.
+    ask: What can the cache do after a crash and before it is restarted?
+    answer: Nothing but restart. Every call gives its empty answer, and log_size still reads the disk.
+  - id: compact-rewrite
+    stage: compact
+    text: >-
+      compact first drops expired entries from memory, as purge does. Then it rewrites the disk so that it holds exactly one
+      put for each live entry, with the same value and expiry minute, and it returns the number of changes now on the disk.
+      A restart after it brings back the same live entries as before.
+    ask: What does compaction leave on the disk, and what does it return?
+    answer: One put per live entry, with value and expiry kept, and it returns how many changes that is.
+  - id: compact-atomic
+    stage: compact
+    text: >-
+      The rewrite takes effect whole or not at all. If compact is called on a cache that is down, it returns -1 and changes
+      nothing. If a tear is armed, compact uses it: the rewrite is cut short, the old disk contents stay exactly as they
+      were, the cache goes down, and compact returns -1.
+    ask: What if the crash comes in the middle of a compaction?
+    answer: The old disk contents survive untouched, the cache is down, and compact returns -1.
+
+stages:
+  - id: store
+    title: Store and read
+    goal: Entries go into the cache, come back by key and can be removed.
+    minutes: {machine-coding: 22, implementation: 12}
+  - id: expiry
+    title: Time limits
+    goal: An entry can have a time limit, and an expired entry is never returned.
+    minutes: {machine-coding: 22, implementation: 12}
+  - id: restart
+    title: Survive a restart
+    goal: Changes go to the disk first, a restart rebuilds memory from it, and a half-written record is ignored.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: compact
+    title: Compaction
+    goal: The disk is rewritten to hold only what is live, whole or not at all.
+    minutes: {machine-coding: 20, implementation: 10}
+
+twists:
+  - id: compaction
+    say: The disk file only grows, even when entries are replaced or removed. How do you shrink it safely?
+    listenFor:
+      - The new contents are built whole beside the old ones and swapped in as one step.
+      - A crash leaves the old contents or the new ones, never a mix, so get and put do not change.
+    stage: compact
+  - id: new-backend
+    say: We want to keep entries in an embedded database instead of a log file. What changes?
+    listenFor:
+      - The cache talks to storage through one small interface, so a new backend is a new class.
+      - The cache never names the file, and the rule that a torn write is ignored moves into the backend.
+  - id: capacity
+    say: Memory is limited. Keep at most 1000 entries and drop the least recently used one. Where does that go?
+    listenFor:
+      - Eviction is a policy beside the map, and a read now changes the order.
+      - An evicted entry must also be removed from the disk, or a restart brings it back.
+  - id: damaged-middle
+    say: A record in the middle of the log is damaged, not only the last one. What do you do?
+    listenFor:
+      - Each record carries a check, so damage is found rather than assumed.
+      - Say what to do with the records after it, and say what the caller is told.
+  - id: two-processes
+    say: A second process on the same machine opens the same files. What breaks?
+    listenFor:
+      - Two memory copies drift apart, and two writers can interleave records.
+      - This is a single-node design, so one writer holds a lock and the rest stay out.
+
+design:
+  overview: >-
+    The thin class only passes calls along. A cache owns the map of entries and keeps it in step with a store: every change is
+    written to the store first and made in memory second, so memory never holds something the disk lacks. An entry remembers the
+    minute it expires rather than how long it lives, so a restart cannot give it a second life. The store is a small replaceable
+    part with a log as its first backend; reading it back drops a half-written tail, and compaction swaps in a whole new set of
+    changes in one step.
+
+hints:
+  - level: 1
+    text: Start with one class that owns a map from key to entry, and give the entry its own small class.
+    when: stuck on where to start
+  - level: 2
+    text: Decide what a refused put changes. Check the key and the value before you touch the map.
+    when: put has grown several branches
+  - level: 3
+    text: Keep the thin class free of rules. It passes the call along and turns nothing into the answer its method returns.
+    when: unsure where the empty answers belong

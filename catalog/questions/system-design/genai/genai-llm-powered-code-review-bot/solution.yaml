@@ -1,0 +1,365 @@
+schema: 1
+estimation:
+  assumptions:
+    - id: prs_day
+      label: Pull requests opened each day across every repository
+      value: 3000
+      unit: pull requests/day
+    - id: peak_share
+      label: Share of a day's work that lands in the busiest hour
+      value: 0.15
+    - id: units_first
+      label: Pieces to review in a pull request's first push, generated files left out
+      value: 8
+      unit: pieces
+    - id: units_later
+      label: Pieces the later pushes of one pull request change, in all
+      value: 4
+      unit: pieces
+    - id: rules_tokens
+      label: 'Prompt tokens of instructions and output format, alike every call'
+      value: 2000
+      unit: tokens
+    - id: code_tokens
+      label: 'Prompt tokens of the changed functions, whole, with the changed lines marked'
+      value: 2000
+      unit: tokens
+    - id: callers_tokens
+      label: 'Prompt tokens of callers, types and signatures the changed code touches'
+      value: 1500
+      unit: tokens
+    - id: pr_tokens
+      label: 'Prompt tokens of the description, the repository''s rules and earlier comments'
+      value: 1000
+      unit: tokens
+    - id: unit_budget
+      label: Most prompt tokens one piece may take
+      value: 8000
+      unit: tokens
+    - id: review_out
+      label: Tokens the reviewing call writes for one piece
+      value: 700
+      unit: tokens
+    - id: check_out
+      label: Tokens the second reading writes for one piece
+      value: 300
+      unit: tokens
+    - id: candidates_per_unit
+      label: Comments the reviewing call proposes for one piece
+      value: 2
+      unit: candidates
+    - id: pass_share
+      label: 'Share of proposed comments left after the checks and the bar'
+      value: 0.3
+    - id: max_comments
+      label: Most comments posted on one push, the most severe kind excepted
+      value: 8
+      unit: comments
+    - id: raw_precision
+      label: Share of proposed comments an author would act on, from a labelled sample
+      value: 0.25
+    - id: posted_precision
+      label: Share of posted comments an author should act on, the bar we hold
+      value: 0.6
+    - id: wrong_comment_cost
+      label: 'An engineer''s time spent on one wrong comment: reading, checking, replying'
+      value: 2.5
+      unit: dollars/comment
+    - id: useful_value
+      label: 'An engineer''s time saved by one comment acted on: a bug caught before review'
+      value: 12
+      unit: dollars/comment
+    - id: price_in
+      label: Price of fresh input tokens on the hosted model
+      value: 3
+      unit: dollars/M tokens
+    - id: price_cached
+      label: Price of input tokens read from a cached prefix
+      value: 0.3
+      unit: dollars/M tokens
+    - id: price_out
+      label: Price of output tokens
+      value: 15
+      unit: dollars/M tokens
+    - id: ttft_s
+      label: 'Time from sending a call to its first output token, prompt read'
+      value: 2
+      unit: s
+    - id: decode_tps
+      label: Output tokens the hosted model writes per second for one call
+      value: 60
+      unit: tokens/s
+    - id: plan_s
+      label: 'Time to read the diff, split it and gather context for every piece'
+      value: 20
+      unit: s
+    - id: comment_budget_s
+      label: Longest wait from a push to its comments being posted
+      value: 180
+      unit: s
+    - id: fix_share
+      label: Share of posted comments that come with a suggested fix
+      value: 0.5
+    - id: fix_pass
+      label: 'Share of suggested fixes shown: passed, or failed only where the head failed'
+      value: 0.7
+    - id: verify_s
+      label: 'Time to check one fix: check out, apply, build, lint and run the tests'
+      value: 240
+      unit: s
+    - id: machine_hour
+      label: What one checking machine costs for an hour
+      value: 0.5
+      unit: dollars/h
+    - id: target_util
+      label: Share of the checking machines we plan to keep busy at peak
+      value: 0.7
+    - id: repos
+      label: Repositories with the bot turned on
+      value: 2500
+      unit: repositories
+    - id: min_outcomes
+      label: Settled comments a bar needs before it is tuned from them
+      value: 200
+      unit: comments
+  formulas:
+    - id: units_pr
+      label: Pieces reviewed over one pull request's life
+      formula: 'units_first + units_later'
+      unit: pieces
+    - id: units_day
+      label: Pieces reviewed each day
+      formula: 'prs_day * units_pr'
+      unit: pieces/day
+    - id: unit_in
+      label: Prompt tokens of one piece
+      formula: 'rules_tokens + code_tokens + callers_tokens + pr_tokens'
+      unit: tokens
+    - id: fresh_in
+      label: Prompt tokens of one piece not in the cached prefix
+      formula: 'unit_in - rules_tokens'
+      unit: tokens
+    - id: unit_cost
+      label: Cost of the reviewing call for one piece
+      formula: '(rules_tokens * price_cached + fresh_in * price_in + review_out * price_out) / MB'
+      unit: dollars/piece
+    - id: check_cost
+      label: 'Cost of the second reading for one piece, its prompt read from the cache'
+      formula: '(unit_in * price_cached + review_out * price_in + check_out * price_out) / MB'
+      unit: dollars/piece
+    - id: pr_model_cost
+      label: Model cost of one pull request over its life
+      formula: 'units_pr * (unit_cost + check_cost)'
+      unit: dollars/pull request
+    - id: model_cost_day
+      label: Model cost of every pull request in a day
+      formula: 'prs_day * pr_model_cost'
+      unit: dollars/day
+    - id: check_pass_pr
+      label: What the second reading adds to one pull request
+      formula: 'units_pr * check_cost'
+      unit: dollars/pull request
+    - id: peak_units_s
+      label: Pieces reviewed per second in the busiest hour
+      formula: 'units_day * peak_share / HOUR'
+      unit: pieces/s
+    - id: peak_tps
+      label: Prompt tokens sent to the model per second at peak, both readings
+      formula: 'peak_units_s * (unit_in + unit_in + review_out)'
+      unit: tokens/s
+    - id: candidates_first
+      label: Comments proposed on a first push
+      formula: 'units_first * candidates_per_unit'
+      unit: candidates
+    - id: posted_first
+      label: Comments posted on a first push
+      formula: 'candidates_first * pass_share'
+      unit: comments
+    - id: wrong_raw
+      label: Proposed comments on a first push nobody would act on
+      formula: 'candidates_first - candidates_first * raw_precision'
+      unit: candidates
+    - id: wrong_posted
+      label: Posted comments on a first push nobody acts on
+      formula: 'posted_first - posted_first * posted_precision'
+      unit: comments
+    - id: noise_raw
+      label: Engineer time lost on a first push if every proposed comment were posted
+      formula: 'wrong_raw * wrong_comment_cost'
+      unit: dollars/push
+    - id: noise_posted
+      label: Engineer time lost on a first push with the filter
+      formula: 'wrong_posted * wrong_comment_cost'
+      unit: dollars/push
+    - id: posted_pr
+      label: Comments posted over one pull request's life
+      formula: 'units_pr * candidates_per_unit * pass_share'
+      unit: comments
+    - id: posted_day
+      label: Comments posted each day
+      formula: 'prs_day * posted_pr'
+      unit: comments/day
+    - id: unit_call_s
+      label: Time of the reviewing call for one piece
+      formula: 'ttft_s + review_out / decode_tps'
+      unit: s
+    - id: check_call_s
+      label: Time of the second reading for one piece
+      formula: 'ttft_s + check_out / decode_tps'
+      unit: s
+    - id: comment_s
+      label: 'Push to comments posted, every piece reviewed at once'
+      formula: 'plan_s + unit_call_s + check_call_s'
+      unit: s
+    - id: fixes_day
+      label: Suggested fixes checked each day
+      formula: 'posted_day * fix_share'
+      unit: fixes/day
+    - id: checkers_busy
+      label: Checking machines busy at once in the busiest hour
+      formula: 'fixes_day * peak_share * verify_s / HOUR'
+      unit: machines
+    - id: checkers
+      label: Checking machines at the planned share busy
+      formula: 'ceil(checkers_busy / target_util)'
+      unit: machines
+    - id: check_machine_day
+      label: What the checking machines cost a day
+      formula: 'fixes_day * verify_s * machine_hour / HOUR'
+      unit: dollars/day
+    - id: check_machine_pr
+      label: What checking fixes costs one pull request
+      formula: 'check_machine_day / prs_day'
+      unit: dollars/pull request
+    - id: broken_day
+      label: Fixes a day that would have been shown broken without the check
+      formula: 'fixes_day - fixes_day * fix_pass'
+      unit: fixes/day
+    - id: fix_ready_s
+      label: Push to a checked fix posted
+      formula: 'comment_s + verify_s'
+      unit: s
+    - id: comments_repo_month
+      label: Comments one repository collects in a month, on average
+      formula: 'posted_day * MONTH / (DAY * repos)'
+      unit: comments
+    - id: recheck_day
+      label: 'Model cost a day of rechecks and reply reading, as if every comment had one'
+      formula: 'posted_day * (rules_tokens * price_cached + code_tokens * price_in + check_out * price_out) / MB'
+      unit: dollars/day
+    - id: serial_s
+      label: 'Push to comments posted, pieces reviewed one after another'
+      formula: 'plan_s + units_first * (unit_call_s + check_call_s)'
+      unit: s
+      aside: true
+    - id: one_prompt
+      label: Prompt tokens of a first push sent as one call with every piece's context
+      formula: 'rules_tokens + units_first * (code_tokens + callers_tokens) + pr_tokens'
+      unit: tokens
+      aside: true
+    - id: one_call_s
+      label: Time of that one call writing every piece's comments
+      formula: 'ttft_s + units_first * review_out / decode_tps'
+      unit: s
+      aside: true
+    - id: first_push_tokens
+      label: Prompt tokens of a first push sent piece by piece
+      formula: 'units_first * unit_in'
+      unit: tokens
+      aside: true
+    - id: useful_raw
+      label: Proposed comments on a first push an author would act on
+      formula: 'candidates_first * raw_precision'
+      unit: candidates
+      aside: true
+    - id: useful_posted
+      label: Posted comments on a first push an author acts on
+      formula: 'posted_first * posted_precision'
+      unit: comments
+      aside: true
+    - id: calls_in_flight
+      label: Model calls running at once at peak
+      formula: 'peak_units_s * (unit_call_s + check_call_s)'
+      unit: calls
+      aside: true
+    - id: first_push_cost
+      label: Model cost of a first push, both readings
+      formula: 'units_first * (unit_cost + check_cost)'
+      unit: dollars/push
+      aside: true
+    - id: budget_room
+      label: Room left in one piece's budget on average
+      formula: 'unit_budget - unit_in'
+      unit: tokens
+      aside: true
+    - id: pr_end
+      label: Where the pull request's part ends in a piece's prompt
+      formula: 'rules_tokens + pr_tokens'
+      unit: tokens
+      aside: true
+    - id: code_end
+      label: Where the changed code ends in a piece's prompt
+      formula: 'pr_end + code_tokens'
+      unit: tokens
+      aside: true
+    - id: useful_kept
+      label: Share of the comments worth acting on that the filter keeps
+      formula: 'useful_posted / useful_raw'
+      aside: true
+    - id: wrong_cut
+      label: Share of the wrong comments that the filter removes
+      formula: '(wrong_raw - wrong_posted) / wrong_raw'
+      aside: true
+    - id: break_even
+      label: 'Precision above which posting a comment saves more time than it costs'
+      formula: 'wrong_comment_cost / (useful_value + wrong_comment_cost)'
+      aside: true
+    - id: net_first_push
+      label: 'Engineer time a filtered first push saves, less noise and the model'
+      formula: 'useful_posted * useful_value - noise_posted - first_push_cost'
+      unit: dollars/push
+      aside: true
+    - id: repos_per_checker
+      label: Repositories each checking machine keeps warm, fixes routed by repository
+      formula: 'repos / checkers'
+      unit: repositories
+      aside: true
+rubric:
+  strong:
+    - 'Works out tokens and dollars per piece and per pull request, and sets them against the engineer time a wrong comment costs, so precision is worth paying for'
+    - Cuts the diff against the merge base into pieces by function with the callers, types and rules each needs under a token budget, skips generated files, and reuses pieces by a hash of their content
+    - 'Filters with evidence that must quote real lines, a second reading that argues against each comment, a score tuned from outcomes, a bar per kind of comment and a cap per push'
+    - 'Never repeats itself, matching each new comment against earlier ones on the same code across pushes, of any kind, and honours an author''s reply or dismissal'
+    - 'Rejects a fix that reaches anything new, then applies it with no network, builds, lints and runs the affected tests against a run without it, reruns a failure, and shows only fixes that pass'
+    - 'Settles each comment''s outcome at a fixed age (acted on, disagreed, dismissed, ignored) by repository and kind, measures the judges, and labels a sample below the bar so the bar can come down'
+  weak:
+    - Sends the whole diff to a model and posts whatever comes back
+    - Never counts tokens, comments or the engineer time noise costs, so precision is a wish
+    - Filters by the model's own stated confidence, or by asking it to be careful
+    - Posts the same comment again on every push, or ignores an author who said no
+    - Shows a suggested fix that was never applied, built or tested
+    - Measures thumbs-up reactions alone, or tunes the bar only from comments that were shown
+commonMistakes:
+  - Sending the whole diff as one prompt, so one long read loses its middle and every push re-reviews everything
+  - Posting every comment the model proposes, which teaches authors to ignore the bot within a week
+  - Trusting the model's own confidence number as if it were a measured chance of being right
+  - Repeating a comment on every push because lines moved, or after the author dismissed it or replied that it is on purpose
+  - Showing a one-click fix that does not build, or that breaks a test
+  - Tuning the bar from posted comments alone, so a bar set too high can never be seen to be too high
+vocabulary:
+  - review unit
+  - enclosing function
+  - generated file
+  - token budget
+  - cached prefix
+  - second reading
+  - calibrated score
+  - precision bar
+  - comment cap
+  - fingerprint
+  - interdiff
+  - scratch checkout
+  - affected tests
+  - baseline run
+  - acted-on rate
+  - golden set

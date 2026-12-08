@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: apps_per_day, label: Applications received a day across every open role, value: 150000, unit: applications/day}
+    - {id: peak_factor, label: Busiest hour over the day's average, value: 3, unit: x}
+    - {id: applicants_per_role, label: Applicants one role gets while it is open, value: 150, unit: applicants}
+    - {id: requirements, label: Requirements in a typical approved rubric, value: 8, unit: requirements}
+    - {id: instr_tokens, label: 'Tokens of the fixed scoring instructions, the same for every call', value: 900, unit: tokens}
+    - {id: req_tokens, label: Tokens of one requirement with its level descriptions, value: 60, unit: tokens}
+    - {id: resume_tokens, label: Tokens of one resume after personal details are removed, value: 1200, unit: tokens}
+    - {id: out_per_req, label: 'Tokens the model writes for one requirement: level, quote, reason', value: 45, unit: tokens}
+    - {id: prefill_tps, label: Prompt tokens a second one GPU reads for this model, value: 8000, unit: tokens/s}
+    - {id: decode_tps, label: Output tokens a second one GPU writes across a full batch, value: 1500, unit: tokens/s}
+    - {id: seq_tps, label: Output tokens a second for one call, value: 40, unit: tokens/s}
+    - {id: gpu_hour, label: Price of one GPU for an hour, value: 2.5, unit: dollars/hour}
+    - {id: target_util, label: Share of the fleet's throughput we plan to use at peak, value: 0.6}
+    - {id: spare_gpus, label: GPUs kept on top so one can fail at peak, value: 1, unit: GPU}
+    - {id: kv_bytes, label: Bytes of attention cache one token of a prompt takes, value: 131072, unit: bytes}
+    - {id: price_in, label: Price of fresh input tokens on a hosted model of the same quality, value: 3, unit: dollars/M tokens}
+    - {id: price_cached, label: Price of cached prefix tokens on that hosted model, value: 0.3, unit: dollars/M tokens}
+    - {id: price_out, label: Price of output tokens on that hosted model, value: 15, unit: dollars/M tokens}
+    - {id: override_share, label: Share of all applicants with a level a recruiter overrides, value: 0.02}
+    - {id: relabels_day, label: 'Judgments a second expert relabels blind a day, in each of two samples', value: 150, unit: relabels/day}
+    - {id: hold_share, label: Share of resumes the second redaction pass holds for a person, value: 0.01}
+    - {id: report_share, label: Share of applicants who fill in the voluntary self-description form, value: 0.6}
+    - {id: role_families, label: 'Families of roles audited apart, such as engineering or sales', value: 40, unit: families}
+    - {id: small_group, label: Share of self-descriptions from the smallest group we report on, value: 0.15}
+    - {id: shortlist, label: Applicants at the top of a role's list that a recruiter reads first, value: 10, unit: applicants}
+    - {id: golden_pairs, label: Resume and rubric pairs labelled by two expert recruiters, value: 1500, unit: pairs}
+    - {id: audit_sample, label: Past applicants with self-descriptions in the audit sample, value: 40000, unit: applicants}
+    - {id: swap_kinds, label: 'Kinds of one-detail change tested, such as a name across sexes', value: 6, unit: kinds}
+    - {id: swap_pairs, label: Changed copies scored for each kind, value: 500, unit: copies}
+    - {id: rerun_diff_sd, label: Spread of the gap between two runs' totals for one unchanged resume, value: 2, unit: points}
+    - {id: ratio_floor, label: Lowest a group's shortlist rate may be over the highest group's, value: 0.8}
+    - {id: rerun_flip, label: Share of reruns of one resume that move past the allowance or change band, value: 0.03}
+  formulas:
+    - {id: peak_aps, label: Applications a second in the busiest hour, formula: 'apps_per_day / DAY * peak_factor', unit: applications/s}
+    - {id: new_roles_day, label: Rubrics drafted and approved a day, formula: 'apps_per_day / applicants_per_role', unit: rubrics/day, aside: true}
+    - {id: rubric_tokens, label: Tokens of every requirement of one rubric, formula: 'requirements * req_tokens', unit: tokens, aside: true}
+    - {id: fresh_tokens, label: 'Tokens read fresh per applicant, instructions and resume cached', formula: 'resume_tokens + rubric_tokens', unit: tokens}
+    - {id: out_tokens, label: Tokens written per applicant, formula: 'requirements * out_per_req', unit: tokens}
+    - {id: prefill_gpu_s, label: GPU time to read one applicant's prompts, formula: 'fresh_tokens / prefill_tps', unit: GPU-s}
+    - {id: resume_gpu_s, label: GPU time to read the resume once, formula: 'resume_tokens / prefill_tps', unit: GPU-s, aside: true}
+    - {id: reqs_gpu_s, label: GPU time to read every requirement once, formula: 'rubric_tokens / prefill_tps', unit: GPU-s, aside: true}
+    - {id: resume_every_gpu_s, label: GPU time to read the resume in every call, formula: 'requirements * resume_tokens / prefill_tps', unit: GPU-s, aside: true}
+    - {id: decode_gpu_s, label: 'GPU time to write one applicant''s levels, in full batches', formula: 'out_tokens / decode_tps', unit: GPU-s}
+    - {id: gpu_s, label: GPU time to score one applicant, formula: 'prefill_gpu_s + decode_gpu_s', unit: GPU-s}
+    - {id: nocache_gpu_s, label: The same if every call read the resume afresh, formula: 'resume_every_gpu_s + reqs_gpu_s + decode_gpu_s', unit: GPU-s}
+    - {id: gpu_busy_peak, label: GPUs kept busy at the busiest hour, formula: 'peak_aps * gpu_s', unit: GPUs}
+    - {id: gpu_busy_avg, label: GPUs kept busy on an average hour, formula: 'apps_per_day / DAY * gpu_s', unit: GPUs, aside: true}
+    - {id: gpus, label: GPUs in the scoring fleet, formula: 'ceil(gpu_busy_peak / target_util) + spare_gpus', unit: GPUs}
+    - {id: capacity_aps, label: 'Applications a second the fleet scores flat out, the spare left aside', formula: '(gpus - spare_gpus) / gpu_s', unit: applications/s, aside: true}
+    - {id: self_cost_day, label: What the fleet costs a day, formula: 'gpus * gpu_hour * DAY / HOUR', unit: dollars/day}
+    - {id: hosted_cost_app, label: 'One applicant on the hosted model, every cached read priced', formula: '((requirements * instr_tokens + requirements * resume_tokens - resume_tokens) * price_cached + fresh_tokens * price_in + out_tokens * price_out) / MB', unit: dollars/applicant}
+    - {id: hosted_cost_day, label: A day on the hosted model, formula: 'apps_per_day * hosted_cost_app', unit: dollars/day}
+    - {id: score_s, label: 'Time to score one applicant, its calls side by side', formula: 'fresh_tokens / prefill_tps + out_per_req / seq_tps', unit: s}
+    - {id: full_batch, label: Calls one GPU must write at once to reach its full-batch speed, formula: 'decode_tps / seq_tps', unit: calls}
+    - {id: decoding_peak, label: Calls being written at once across the fleet at the busiest hour, formula: 'peak_aps * requirements * out_per_req / seq_tps', unit: calls}
+    - {id: draft_s, label: Time to write a rubric's draft for one recruiter, formula: 'rubric_tokens / seq_tps', unit: s, aside: true}
+    - {id: instr_cache_bytes, label: Attention cache the shared instructions hold, formula: 'instr_tokens * kv_bytes', unit: bytes}
+    - {id: resume_cache_bytes, label: Attention cache one resume holds while its calls run, formula: 'resume_tokens * kv_bytes', unit: bytes, aside: true}
+    - {id: inflight_cache_bytes, label: Resume caches held at once at the busiest hour, formula: 'peak_aps * score_s * resume_cache_bytes', unit: bytes}
+    - {id: rescore_gpu_s, label: GPU time to rescore one role after its rubric changes, formula: 'applicants_per_role * gpu_s', unit: GPU-s}
+    - {id: level_rows_day, label: Requirement levels written a day, formula: 'apps_per_day * requirements', unit: rows/day}
+    - {id: audit_rescored, label: 'Applications rescored for the audit sample, every applicant of its roles', formula: 'audit_sample / report_share', unit: applications}
+    - {id: gate_gpu_h, label: 'GPU time for one gate run: labelled set, audit sample and copies', formula: '(golden_pairs + audit_rescored + swap_kinds * swap_pairs) * gpu_s / HOUR', unit: GPU-hours}
+    - {id: gate_cost, label: What one gate run costs, formula: 'gate_gpu_h * gpu_hour', unit: dollars/run}
+    - {id: gate_offpeak_h, label: 'Hours one gate run takes at an average hour, on GPUs live work leaves', formula: 'gate_gpu_h / (gpus - spare_gpus - gpu_busy_avg / target_util)', unit: hours, aside: true}
+    - {id: swap_spread, label: Spread of the gap between two flip shares for one kind of change, formula: 'sqrt(rerun_flip / swap_pairs + rerun_flip / swap_pairs)'}
+    - {id: swap_shift_spread, label: Spread of the mean change in total for one kind of change, formula: 'rerun_diff_sd / sqrt(swap_pairs)', unit: points}
+    - {id: family_reports, label: Self-descriptions for one role family in a month, formula: 'apps_per_day * MONTH / DAY * report_share / role_families', unit: people}
+    - {id: shortlist_share, label: Share of a role's applicants in the shortlist, formula: 'shortlist / applicants_per_role', aside: true}
+    - {id: family_small_short, label: Smallest group's shortlisted people in a family a month, formula: 'family_reports * small_group * shortlist_share', unit: people}
+    - {id: role_small_short, label: Smallest group's shortlisted people for one role, formula: 'applicants_per_role * report_share * small_group * shortlist_share', unit: people}
+    - {id: audit_small_short, label: Smallest group's shortlisted people in the audit sample, formula: 'audit_sample * small_group * shortlist_share', unit: people}
+    - {id: audit_family_small, label: Smallest group's people in the audit sample for one family, formula: 'audit_sample * small_group / role_families', unit: people}
+    - {id: family_rel_spread, label: 'Noise in that group''s rate, as a share of the rate', formula: 'sqrt(family_small_short) / family_small_short', aside: true}
+    - {id: role_rel_spread, label: 'The same noise for one role', formula: 'sqrt(role_small_short) / role_small_short', aside: true}
+    - {id: audit_rel_spread, label: 'The same noise in the audit sample, pooled over families', formula: 'sqrt(audit_small_short) / audit_small_short', aside: true}
+    - {id: audit_family_spread, label: 'Noise in one family''s gap in mean total, in standard deviations', formula: 'sqrt(audit_family_small) / audit_family_small', aside: true}
+    - {id: overrides_day, label: Overridden levels a day, formula: 'apps_per_day * override_share', unit: overrides/day}
+    - {id: relabel_cover, label: Share of overrides a second expert relabels, formula: 'relabels_day / overrides_day', aside: true}
+    - {id: holds_day, label: Resumes held for a person by the second redaction pass a day, formula: 'apps_per_day * hold_share', unit: resumes/day}
+    - {id: low_month, label: Lowest-level judgments relabelled blind in a month, formula: 'relabels_day * MONTH / DAY', unit: judgments}
+rubric:
+  strong:
+    - Turns the job description into a few requirements the recruiter approves, refuses ones that stand for age or origin, and freezes the rubric as a version
+    - Has the model judge one requirement at a time with a quote, checks every quote in the resume by code, and computes the total and years of experience by rules
+    - Removes names, photos, contact details, birth and school years, school names and marked clubs before the model, turns dates into durations, and proves it with swapped copies
+    - Keeps self-descriptions in a store the scorer and recruiters can't read, and measures selection rates and gaps by group with thresholds that block a change
+    - Records every override with its requirement, reason and evidence, relabels a sample blind, and fixes the rubric or prompt instead of training on recruiters' choices
+    - Counts the tokens per applicant, sizes the GPUs from the peak with headroom, and compares that with a hosted model per day
+  weak:
+    - Asks a model for one score out of a hundred with a paragraph of reasons
+    - Trains a ranker on past hiring decisions, which learns whom recruiters favoured
+    - Tells the model to ignore age and gender while it still reads the name, the photo and the graduation year
+    - Says the ranking is fair without measuring rates by group, or measures per role where the numbers are too small
+    - Lets recruiters change the total with no reason, or feeds overrides back as training labels
+commonMistakes:
+  - Asking for one holistic score whose reason is written after the number and moves between runs
+  - Training on past hires, so yesterday's preferences become today's rule
+  - Removing the name but leaving the graduation year, the school and the club that say the same thing
+  - Giving credit for every year of experience, so the score rises with age past what the role needs
+  - Reading fairness for one role at a time, where the smallest group has less than one shortlisted person
+  - Treating overrides as labels, though they carry the recruiter's own leanings and exist only for applicants someone opened
+vocabulary: [rubric, requirement level, evidence quote, redaction, proxy, counterfactual swap, run-to-run noise, selection rate, impact ratio, self-description, override, blind relabel, prefix cache, golden set, version pinning]

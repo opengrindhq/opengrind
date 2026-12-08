@@ -1,0 +1,269 @@
+schema: 1
+scale:
+  - "The resolver service answers about {{daily_lookups}} a day, {{avg_qps}} on average and {{peak_qps}} at a peak of {{peak_factor}} the average."
+  - "At a {{hit_rate}} hit rate, {{upstream_qps}} go on to zone servers around the world."
+  - "A server serves {{node_qps}} with room, so the peak needs {{servers_for_load}}. Over {{sites}} with a spare at each, that is {{per_site}} a site and {{servers}} in all, able to serve {{fleet_qps}}."
+  - "An average site takes {{site_qps}} and can serve {{site_capacity}}. It sends {{site_upstream}} on, and all {{site_qps}} if it restarts cold."
+  - "A site is asked {{daily_names}} in a day, {{cache_bytes}} at {{entry_bytes}} each. Split by name, that is {{cache_per_server}} a server, {{cache_share}} of its cache memory, against {{cache_alone}} if every server cached everything."
+  - "A first lookup asks {{levels}} in turn, about {{cold_s}}. A hit costs almost nothing beyond the trip to the site."
+  - "A popular name at {{hot_site_qps}} a site has {{stampede}} arriving during one fetch of {{upstream_rtt}}."
+  - "A flood of made-up names at {{flood_qps}} is {{flood_vs_upstream}} everything normally sent on, {{flood_site}} at each site. A miss costs {{miss_cost}} a hit, so a site carries {{site_under_flood}} of normal lookups against {{site_capacity}}, or {{defended_load}} if the flood is answered from cache."
+  - "We host {{zones}} with about {{records_per_zone}} each, {{hosted_records}} taking {{store_bytes}}, more than one server's {{node_memory}} of cache memory. Owners make {{record_changes}}, pushed at {{push_out}} a second to all sites. Zone servers take {{auth_qps}}, {{auth_per_site}} a site, and routine signing again runs at {{resign_rate}}."
+  - "A flood of junk packets at {{vol_flood}} a second is ten times one site's {{site_link}}, but spread over every site it is {{vol_per_site}} a second each."
+  - "A {{query_bytes}} question that draws a {{big_answer_bytes}} answer sends {{amplification}} the bytes to whoever the source claims to be."
+clarifications:
+  - question: Are we building the resolver devices ask, the servers that hold zones, or both?
+    answer: Both. Run a public resolver service for devices everywhere, and host zones for customers. The root and the top-level zones already exist, and we work with them.
+  - question: How many lookups reach the resolver service?
+    answer: About {{daily_lookups}} a day, after each device's own small cache. Plan for a peak of {{peak_factor}} the average.
+  - question: How many places do we run in, and how big is a server?
+    answer: Assume {{sites}} around the world. A server serves about {{node_qps}} with room to spare and gives its cache {{node_memory}}. How many you need is yours to work out.
+  - question: How many different names does a site see?
+    answer: About {{daily_names}} in a day, counting each name and type once, and most lookups are for a small share of them.
+    figures: [walk:asked]
+  - question: When an owner changes an address, how soon must the world see it?
+    answer: Within the time to live the owner published. Nobody expects every cache on the internet to drop an answer at once, but our own zone servers should serve a change within seconds.
+    figures: [ttl:move]
+  - question: What times to live do owners use?
+    answer: Most use between a few minutes and a day. A popular name typically lives {{ttl_s}}. Owners choose, within limits we set.
+  - question: How sure must a device be that an answer is real?
+    answer: A forged answer could send people to a fake bank. For zones that are signed, nothing that fails the checks may reach a device. For the rest, make forging as hard as it can be.
+  - question: Are the zones we host signed?
+    answer: They can be, and we should decide. Many zones elsewhere on the internet are not.
+  - question: What attacks should it survive?
+    answer: Floods. One kind sends millions of made-up names under one zone, to get past the cache. Another forges the source address so our answers hit someone else.
+    figures: [random:names]
+  - question: Does "no such name" count as an answer?
+    answer: Yes, and it must not be confused with a lookup that failed. A typo is not an outage.
+  - question: How fast must a lookup be?
+    answer: A cached answer in a few milliseconds plus the trip to the nearest site. A first lookup can take longer, but should be rare.
+  - question: Do we need to hide what devices look up?
+    answer: Privacy on the device's own network is a separate layer. Mention it, but don't design it.
+  - question: Can a name have several addresses?
+    answer: Yes. An owner may publish several, and the device chooses among them.
+approaches:
+  - id: one-table
+    name: One global table of names
+    idea: Every name and address in one big database, and every device asks it.
+    keyInsight: It is the first sketch most people draw, but it takes every lookup in the world, every owner's edits, and one failure stops everything. Ownership has to follow the names.
+    commonMistakes:
+      - Treating the naming system as one database
+  - id: walk-every-time
+    name: A tree of zones, walked by every device
+    idea: Each zone runs its own servers and the parent points to its children, and each device walks from the root itself.
+    keyInsight: Ownership is right now, but nothing is shared. Every device repeats every walk, and the root takes a question for nearly every lookup.
+  - id: resolvers-signed
+    name: A tree of zones, resolver sites that cache and check, and a publisher for our zones
+    idea: Devices ask the nearest of many resolver sites. Each site splits names between its servers, caches answers, referrals and "no such name" for their time to live, checks signatures from the root key down, and caps a flood per zone. Our zones get new serials, are signed, and are pushed to every zone server site.
+    keyInsight: The tree puts each name with its owner, the cache makes most lookups local, the time to live bounds staleness without any recall, signatures make answers believable, and budgets keep a flood from becoming misses.
+    strong: true
+    commonMistakes:
+      - Lowering the time to live at the moment of the move
+      - Caching a failure as if the name did not exist
+wrongApproaches:
+  - id: one-database
+    idea: Keep every name in one global database and send every lookup to it.
+    whyWrong: It takes every lookup at {{peak_qps}} and more, and every owner's edits, and one failure takes every name away.
+    counterexample: The database's region loses power at the evening peak.
+    probe: Your one database goes down for ten minutes. What can devices still look up?
+    figures: [load]
+  - id: name-only-key
+    idea: Cache answers under the name alone.
+    whyWrong: A question about a name's mail servers gets back its address, or the other way round, because the type is not part of the key.
+    counterexample: A mail server asks for the mail servers of a name whose address was cached a moment ago.
+    probe: Two questions about the same name arrive, one for its address and one for its mail servers. What does your cache return for the second?
+  - id: failure-as-missing
+    idea: When a zone's servers don't answer, cache that as "no such name".
+    whyWrong: A minute of trouble at the zone's servers becomes "no such name" for as long as the entry lives, and devices give up instead of retrying.
+    counterexample: Both of a zone's servers time out for thirty seconds, and the resolver caches "no such name" for an hour.
+    probe: A zone's servers time out for half a minute. What does your resolver tell the next device that asks, an hour later?
+    figures: [walk]
+  - id: lower-at-move
+    idea: Lower the record's time to live at the moment of a move, so the move is quick.
+    whyWrong: Resolvers that cached the record before the change still hold it with the old, long life, so the move takes as long as before.
+    counterexample: An owner lowers an hour to five minutes and changes the address in the same edit.
+    probe: The record lived an hour. You lower it and change the address together. When does the last device stop getting the old address?
+    figures: [ttl]
+  - id: first-answer-wins
+    idea: Take the first answer that arrives with the right name.
+    whyWrong: A stranger who sends many fake answers quickly can win the race, and the forged address is cached for every device at the site.
+    counterexample: A thousand forged answers arrive before the real one.
+    probe: Someone floods your resolver with fake answers to a question it just asked. How many tries do they need to win?
+    figures: [forge]
+  - id: encryption-proves
+    idea: Encrypt the connection between device and resolver, and call the answer authentic.
+    whyWrong: That protects one hop. It says nothing about whether the resolver's answer came from the zone's owner.
+    counterexample: The resolver's own question to a zone server is answered by a forger, and the encrypted hop delivers the forgery safely.
+    probe: The device's connection is encrypted. Where else could a fake answer get in?
+    figures: [chain]
+  - id: more-cache
+    idea: Add cache memory to absorb a flood.
+    whyWrong: Each made-up name is asked once, so none is ever a hit, and every one goes on to the zone's servers.
+    counterexample: Millions of names like q-k3xv.example.test, none repeated.
+    probe: The flood never repeats a name. What share of it does your cache answer?
+    figures: [random]
+  - id: big-answers
+    idea: Answer every question as fully as possible, including "everything about this name".
+    whyWrong: An attacker forges the victim's address as the source, and each small question draws an answer {{amplification}} its size at the victim.
+    counterexample: Small questions with a forged source draw the largest answers a zone can give.
+    probe: Someone sends you small questions with someone else's address as the source. Where do your answers go, and how big are they?
+hints:
+  - level: 1
+    text: Who owns a name, and who should be able to change it?
+    when: They draw one database of every name.
+  - level: 2
+    text: Thousands of devices ask about the same name every second. How many of them need to reach the zone's servers?
+    when: They have devices or resolvers walking the tree for every lookup.
+  - level: 3
+    text: A name doesn't exist, and a zone's server timed out. Are those the same answer?
+    when: They cache only positive answers, or treat a timeout as a missing name.
+  - level: 4
+    text: An answer arrives. What tells the resolver it came from the server it asked, and from the zone's owner?
+    when: They accept answers without saying how they are matched or checked.
+  - level: 5
+    text: Every name in a flood is new. What could the resolver know that answers a name it has never seen?
+    when: They try to stop a flood of made-up names with more cache.
+deepDives:
+  - question: Most lookups should be answered near the device. What does a site cache, how does it split its cache, and what happens when a popular answer expires?
+    goodAnswer: Caches answers, referrals, "no such name" and "no record of that type", each under name and type, for the time the zone gives, and never caches a failure as a missing name. Splits names between a site's servers by a hash, so each name has one copy and one fetch, at {{cache_per_server}} a server instead of {{cache_alone}} of memory each. Works out about {{stampede}} arriving during one fetch of a popular name and has the owner send one question while the rest wait, and fetches popular names again shortly before they expire, without stretching their lives. Serves expired answers only in a bounded outage of every server of a zone. Under the push, says a name that popular was fetched again before it ran out, so nothing misses; if it had run out, one question goes out and the rest wait longer while the zone is slow, and a waiter past its own short timeout gets a failure, not a guess.
+    push: A popular name's answer at one site runs out at the evening peak, and the zone's servers answer slowly that minute. Walk me through the next half second.
+    figures: [walk, diagram:data, expiry, ring]
+  - question: An owner changes an address. How soon do devices see it, and how do you make a planned move quick?
+    goodAnswer: Writes a new serial to the zone store, signs only the changed set and the proofs around it, pushes the version to every zone server site and takes a lagging site out of service, so our servers serve it in seconds. Says caches elsewhere keep the old answer until its time to live ends and nothing can recall it. Lowers the time to live at least one old life before a planned move and raises it after. For an emergency, fixes the old address too, since the naming system can't recall an answer. Hands the parent zone a new key fingerprint when the zone's key-signing key changes. Under the push, rolls forward rather than back, and publishes the last good record as a new, higher serial, which reaches all {{sites}} in seconds the same way, and says devices whose resolvers cached the bad address keep it for up to its time to live, so the bad target must also be made harmless. Keeps the last good versions so this is one action, and checks changes before publishing, such as an address that answers.
+    push: An owner published a wrong address for api by mistake, and it is live at all {{sites}}. How fast can you take it back, and who still sees it afterwards?
+    figures: [ttl, publish, diagram:publish]
+  - question: How does the resolver know an answer is real?
+    goodAnswer: Uses a random id and a random port for every question, and accepts an answer only if id, port, server and question all match and its records belong to the zone asked, which makes off-path guessing billions to one. Checks signatures from the configured root key down, each parent vouching for its child's key, and turns a failed check into a failure, never the forged answer. Knows an encrypted hop to the device proves nothing about the zone's owner. Rolls keys by publishing the new one beside the old for at least the key's time to live; a zone that drops the old key at once fails checks at every resolver that still has it cached, until that cached key expires. Under the push, says nothing in the question stops someone who sees it, since they read the id and port; the answers are to ask the zone's servers over an authenticated connection where they offer one, to alarm on many differing answers to one question, and to get the owner to sign.
+    push: The zone isn't signed, and the attacker sits on the network path between your site and the zone's servers, seeing every question. What stops them now, and what would you do?
+    figures: [forge, chain, diagram:trust]
+  - question: Millions of made-up names arrive under one zone. What happens, and what do you do? And what if the floods use your answers against someone else?
+    goodAnswer: Sees that each made-up name is a miss, {{flood_vs_upstream}} everything normally sent on, and that a miss costs {{miss_cost}} a hit, so a site's load is {{site_under_flood}} of normal lookups against {{site_capacity}}, and it falls over alone. Answered from cache, it drops to {{defended_load}}. For a signed zone, caches the signed proofs that no name lies in a gap and answers the flood from them, and shares each proof with the site's other servers, since a proof covers a range of names that hash to every server. For an unsigned zone, gives each zone a budget of open questions per site and fails fast past it, while names already cached keep answering, keeps part of the budget for refreshing names already cached, and caps the cache's share for "no such name". Adds per-sender limits for single heavy sources. Refuses to reflect, by cutting large answers short over plain packets so the sender must connect, keeping answers small, and slowing identical answers to one block of addresses. Under the push, says random names land in random gaps, so covering most of ten thousand gaps takes a few times ten thousand misses at each site, and covering every last one about ten times; until then the per-zone budget caps what reaches the zone's servers, and each cached proof lasts its zone's time for no such name.
+    push: The flood moves to a signed zone that hashes its names, with ten thousand real names. How many misses before the cache answers the flood itself, and what holds the zone's servers up until then?
+    figures: [random, load:flood, amplify]
+followUps:
+  - question: Both of a zone's servers stop answering for an hour. What do devices see?
+    goodAnswer: Cached names keep working until they expire. After that, for a bounded time and only while every server of the zone is unreachable, the resolver may hand out the expired answer with a short life of its own and keep trying, never for an answer that failed its checks, and it counts every one.
+  - question: A name has several addresses. Who picks one?
+    goodAnswer: The zone returns them all as one set with one time to live, and the device picks or tries them in turn. The resolver doesn't decide which server is healthy; that is the owner's job, by removing an address.
+  - question: The zone's own servers move to new addresses. What is different?
+    goodAnswer: Their addresses are also held by the parent zone, with the parent's time to live. Add the new servers first, keep the old ones answering for at least the parent's time to live, then remove them.
+  - question: How would you keep what a device looks up private?
+    goodAnswer: Encrypt the device's connection to the resolver, and send each level of the tree only the part of the name it needs, so the root never learns the full name.
+  - question: What breaks first as load grows?
+    goodAnswer: A site under a flood, other people's servers when the hit rate slips, a signed zone whose key or signatures go wrong, and a zone server site that falls behind. For each, says how they would see it and what they would do.
+  - question: An owner wants devices sent to the nearest of their servers. How?
+    goodAnswer: The zone server answers by where the question comes from, usually the resolver's site, which is near the device. Each answer is signed ahead of time for each region, and the time to live stays short so moves are quick.
+rubric:
+  - dimension: requirements
+    strong: Asks whether to build resolvers, zone servers or both, the load, how fresh a change must be, how sure a device must be of an answer, which floods to survive, and how "no such name" differs from a failure. States what is left out.
+    weak: Treats it as one lookup table, or never asks about forged answers or floods.
+  - dimension: estimation
+    strong: Works out the peak and what the cache sends on, sizes sites by lookups with a spare, shows memory fits once a site splits names, and uses the numbers in the flood and reflection discussions. Sketches a lookup with three kinds of reply and a change with a serial.
+    weak: Sizes by memory alone, or works out numbers and never uses them. An API that can't say "no such name".
+  - dimension: architecture
+    strong: A tree of zones with referrals, resolver sites near devices that cache and check, and a publisher that versions, signs and pushes our zones. Walks a first lookup and a change through every part.
+    weak: One database, or resolvers with no story for how they find a zone's servers.
+  - dimension: deepDive
+    strong: Caches referrals and "no such name" but not failures, handles a popular name expiring, plans moves around the time to live, checks ids, ports and signatures from the root key down, and turns a flood of made-up names back into hits or a capped cost, without being pushed.
+    weak: Names caching or signatures with no mechanism, and stops at the surface when pushed on staleness, forgery or floods.
+  - dimension: tradeoffs
+    strong: Says what each choice gave up, such as stale answers until the time to live ends, a failure rather than a forged answer, or new names failing under a flooded zone. Names what breaks first and what they would watch.
+    weak: Promises instant changes everywhere, or presents choices as free.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - anycast
+  - coalescing
+  - prefetching
+  - negative caching
+  - serve stale
+  - DNSSEC
+  - trust anchor
+  - chain of trust
+  - port randomization
+  - response rate limiting
+safeWords:
+  - for: anycast
+    say: how a device reaches the nearest site
+  - for: coalescing
+    say: what the other lookups do meanwhile
+  - for: prefetching
+    say: when a popular answer is fetched again
+  - for: negative caching
+    say: what the resolver does with a no such name answer
+  - for: serve stale
+    say: what to hand out when a zone can't be reached
+  - for: DNSSEC
+    say: how an answer can carry proof of its owner
+  - for: trust anchor
+    say: the one key a resolver starts from
+  - for: chain of trust
+    say: how each zone vouches for the next
+  - for: port randomization
+    say: what else a question can carry that a forger must guess
+  - for: response rate limiting
+    say: how often the same answer goes to one place
+interviewerNotes: >-
+  Most candidates know the words resolver, zone and time to live, so the round is about mechanisms and limits. Let them sketch, then push on four places: what a site caches, including "no such name" and failures; how long a change takes to be seen and how a move is planned; how a resolver knows an answer is real; and what a flood of made-up names does to the cache. The richest are freshness and floods. Many promise instant changes, so ask when the last device stops getting the old address. Many say more cache stops a flood, so ask what share of a never-repeating flood it answers. Good candidates size sites by lookups and notice that memory fits only once a site splits its names. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Names are owned in pieces, so the answers live in pieces: each zone's servers know only their own names and who owns the zones below. A resolver near the device walks from the root to the right zone once, then remembers the answer, the pointers on the way, and even "no such name", for as long as each owner allows. That time to live is the whole freshness story, because nobody can recall an answer from a cache they don't run. Signatures, each zone vouching for the next from one key the resolver trusts, make the remembered answers believable. And a flood is just a way to make every lookup a miss, so the defence is to answer misses without asking: from signed proofs of gaps, or by capping what one zone can cost.
+  prerequisites:
+    - That a name like api.example.test is read from the right, each part a zone inside the one after it
+    - What a cache hit, a miss and a time to live are
+    - That a signature made with a private key can be checked by anyone with the public key
+    - That a plain packet's source address can be forged
+  analogies:
+    - Asking for a room in a large office complex. Reception sends you to the right building, the building's desk to the right floor, and the floor's desk gives the room. Next time you remember the building's desk and go straight there.
+    - A printed timetable. It is good until its date, and the company can't take back copies people already hold, so a change has to be printed with the new date well before the trains change.
+  lesson:
+    - ask: A phone asks for api.example.test. What does each part do with the question, and what can come back?
+      goal: Follows the lookup from the device to the nearest resolver site, to the server there that keeps that name, and on to the zone's own servers, and names what can come back, the address set with how long it may be kept, no such name, no record of that type, or a failure, which is never the same as no such name.
+      figures: [diagram:start]
+    - ask: What does a resolver keep for each name it has looked up, and what is every lookup looking for?
+      goal: Keys each entry by name and type together, so an address never answers a question about mail servers, and keeps the record set, what kind of answer it was and when it runs out, which the owner decides.
+      figures: [diagram:data]
+    - ask: One table could hold every name in the world for the resolver to ask. What goes wrong, and who should know a name instead?
+      goal: Rejects one database because it takes every lookup and every edit and fails as one, then has the root point to the servers for test, those to the servers for example.test, and those give the answer, with the resolver keeping the pointers so the walk is rare.
+      figures: [diagram:tree]
+    - ask: Walk one first lookup, with nothing cached, hop by hop.
+      goal: Walks it in order, says the root and top-level servers return pointers, not answers, says the answer is checked and stored under name and type, and says {{cold_s}} is the best cold case.
+      figures: [diagram:tree, lookup]
+    - ask: Four questions arrive at one site in a row. How far does each one go?
+      goal: Says the pointers on the way, "no such name" and "no record of that type" are cached too, gives the trips for each question, and says a timeout is never cached as a missing name, or one bad minute becomes hours of missing names.
+      figures: [diagram:data, walk, schema:cache]
+    - ask: How many lookups at peak, how many leave a site, and how many servers and sites does that take?
+      goal: Works out {{peak_qps}} at peak and {{upstream_qps}} sent on at a {{hit_rate}} hit rate, says the cache is what makes the load possible and lookups, not memory, size the fleet, gives {{per_site}} at each of {{sites}} and {{servers}} in all, splits a site's names between its servers so each holds {{cache_per_server}} and every miss for a name meets in one place, and says a dead server's names move to the next servers on the ring while nobody else's do.
+      figures: [diagram:data, load:rates, load:capacity, ring]
+    - ask: A popular name's answer runs out at the evening peak. What happens at that site?
+      goal: Works out about {{stampede}} arriving during one fetch, has the one server that keeps the name send one question while the rest wait, and fetches popular names again just before they run out, still within the owner's time to live.
+      figures: [diagram:start, expiry]
+    - ask: Both of a zone's servers stop answering for an hour. What do devices get once their cached answers run out?
+      goal: Hands out the expired answer with a short life only while every server of the zone is unreachable, for a bounded time, never for an answer that failed its checks, counts each one, and lets the real answer take over once a server is back.
+      figures: [diagram:start, outage, coldstart]
+    - ask: An owner moves api to a new address. Walk the change to every one of our zone server sites.
+      goal: Writes a new serial only if the zone is still at the one the owner saw, so two edits can't interleave, signs the changed set, pushes it to every site, keeps a lagging site out of service, and says caches keep the old answer until their time runs out.
+      figures: [diagram:publish, publish, schema:zone]
+    - ask: The move must be over in minutes, and the record lives an hour. What do you do, and when?
+      goal: Lowers the time to live at least an hour before the move, explains why lowering it at the move does nothing for caches already holding the long one, and raises it again after.
+      figures: [diagram:publish, ttl]
+    - ask: Someone sends a flood of fake answers to a question the resolver just asked. What does the resolver check, and how can it know the owner sent the answer?
+      goal: Matches id, port, server and question with the id and port picked at random, says that fails against someone on the path, then has each zone sign its sets, each parent vouch for its child's key, and the resolver start from the root key, turning a failed check into a failure.
+      figures: [diagram:trust, forge, chain, schema:versions, keyroll]
+    - ask: Millions of made-up names arrive under one zone. Does the cache help, and what does?
+      goal: Says every one is a miss worth {{flood_equiv}} of normal lookups at a site, so the site falls over alone, answers a signed zone's flood from cached proofs of gaps that every server of the site keeps, caps an unsigned zone with a budget per zone that keeps a share for refreshes, and caps "no such name" in the cache.
+      figures: [diagram:flood, random, load:flood]
+    - ask: Small questions arrive with someone else's address as the source. What do your answers do?
+      goal: Works out that each byte becomes {{amplification}} at the victim, and cuts large answers short so the sender must connect, which a forged source can't, keeps answers small, and slows identical answers to one block of addresses.
+      figures: [diagram:start, amplify]
+    - ask: What gives way first as this grows, and how would you see it coming?
+      goal: Names a flooded site, a slipping hit rate, a broken signed zone and a lagging zone server site, each with the signal that shows it.
+      figures: [diagram:flood]
+  practiceVariants:
+    - change: Owners want each device sent to the nearest of their servers.
+      teaches: Answers that depend on where the question comes from, how that fits signing and caching, and why their time to live stays short.
+    - change: A large company wants private names that only its own devices can look up.
+      teaches: Split views of one zone, keeping private answers out of public caches, and who may ask what.
+    - change: Devices must not reveal what they look up to anyone on their network or to the root.
+      teaches: Encrypted connections to the resolver, sending each level only the part of the name it needs, and what that costs in speed.

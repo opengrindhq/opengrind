@@ -1,0 +1,3 @@
+Design a service where people create, edit and share playlists of songs. A playlist has an owner who can invite friends to add, reorder and remove tracks together, so several people may change the same list at once. Every change should show up for everyone with the playlist open, and a playlist must never lose a song or end up in a scrambled order.
+
+Millions of playlists exist and many are read far more often than they are edited. Walk me through how the playlist and its ordered tracks are stored, how simultaneous edits from different people are merged without conflicts, how a shared playlist loads quickly for many readers, and how access rights for owners and collaborators are enforced.

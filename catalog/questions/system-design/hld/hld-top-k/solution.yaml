@@ -1,0 +1,85 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_events, label: Events per second at peak, value: 2000000, unit: events/s}
+    - {id: avg_events, label: Events per second over a whole day, value: 800000, unit: events/s}
+    - {id: distinct_day, label: Different items seen in a day, value: 2000000000, unit: items}
+    - {id: distinct_minute, label: Different items seen in the busiest minute, value: 40000000, unit: items}
+    - {id: distinct_avg_minute, label: Different items seen in an average minute, value: 16000000, unit: items}
+    - {id: entry_bytes, label: Memory for one item's exact count in a hash map, value: 64, unit: bytes}
+    - {id: k_top, label: Items in each ranking, value: 100, unit: items}
+    - {id: counter_rate, label: Events one counter takes per second with room to spare, value: 250000, unit: events/s}
+    - {id: ingest_rate, label: Events one ingest node takes per second, value: 50000, unit: events/s}
+    - {id: kth_share, label: Share of a day's events the 100th item gets, value: 0.02, unit: '%'}
+    - {id: cms_width, label: Columns in each row of a sketch, value: 131072, unit: columns}
+    - {id: cms_depth, label: Rows in a sketch with one hash for each row, value: 7, unit: rows}
+    - {id: cell_bytes, label: Bytes for one cell of a minute's sketch, value: 4, unit: bytes}
+    - {id: sum_cell_bytes, label: Bytes for one cell of the hour's and the day's sums, value: 8, unit: bytes}
+    - {id: candidates, label: Items a counter lists with their exact counts each minute, value: 2000, unit: items}
+    - {id: grace_s, label: How long after a minute ends its first ranking waits, value: 10, unit: s}
+    - {id: lateness_min, label: How late an event may be and still change the live rankings, value: 5, unit: min}
+    - {id: late_share, label: Share of events arriving over the wait after their minute ends, value: 2, unit: '%'}
+    - {id: very_late_share, label: Share of events arriving over the live limit after their minute ends, value: 0.1, unit: '%'}
+    - {id: viral_share, label: Share of all events one viral item can take, value: 20, unit: '%'}
+    - {id: combine_s, label: How long an ingest node sums events before sending, value: 1, unit: s}
+    - {id: dash_reads, label: Ranking reads per second from dashboards and pages, value: 20000, unit: reads/s}
+    - {id: row_bytes, label: Bytes for one item of a stored ranking, value: 64, unit: bytes}
+    - {id: event_bytes, label: Bytes for one raw event in object storage, value: 100, unit: bytes}
+    - {id: recount_workers, label: Workers the nightly recount runs on, value: 100, unit: workers}
+    - {id: recount_cutoff, label: Hours after midnight the recount stops taking late events, value: 6, unit: h}
+    - {id: worker_rate, label: Events one recount worker reads and counts per second, value: 1000000, unit: events/s}
+  formulas:
+    - {id: day_events, label: Events in a day, formula: avg_events * 86400, unit: events}
+    - {id: minute_events, label: Events in the busiest minute, formula: peak_events * 60, unit: events}
+    - {id: counters, label: Counters for the peak with one more for headroom, formula: ceil(peak_events / counter_rate) + 1, unit: counters}
+    - {id: ingest_nodes, label: Ingest nodes for the peak with one more for headroom, formula: ceil(peak_events / ingest_rate) + 1, unit: nodes}
+    - {id: minute_map_bytes, label: One counter's exact map for the busiest minute, formula: distinct_minute / counters * entry_bytes, unit: bytes}
+    - {id: open_maps_bytes, label: Exact minute maps a counter keeps open for late events, formula: minute_map_bytes * (lateness_min + 1), unit: bytes}
+    - {id: hour_maps_bytes, label: Sixty average exact minute maps on one counter, formula: distinct_avg_minute / counters * entry_bytes * 60, unit: bytes}
+    - {id: day_map_bytes, label: One counter's exact map for a whole day, formula: distinct_day / counters * entry_bytes, unit: bytes}
+    - {id: day_disk_bytes, label: Exact minute maps for a sliding day on one counter, formula: distinct_avg_minute / counters * entry_bytes * 24 * 60, unit: bytes}
+    - {id: sketch_bytes, label: One minute's sketch on one counter, formula: cms_width * cms_depth * cell_bytes, unit: bytes}
+    - {id: ring_bytes, label: A day of minute sketches on one counter, formula: sketch_bytes * 24 * 60, unit: bytes}
+    - {id: sum_bytes, label: 'One window''s sum, the hour''s or the day''s', formula: cms_width * cms_depth * sum_cell_bytes, unit: bytes}
+    - {id: cell_limit, label: Largest count a four-byte cell can hold, formula: 2 ** (8 * cell_bytes), unit: events}
+    - {id: shard_day_events, label: Events one counter takes in a day, formula: day_events / counters, unit: events}
+    - {id: kth_count, label: Day count of the 100th item, formula: day_events * kth_share / 100, unit: events}
+    - {id: cms_bound, label: Overcount one row stays under at least half the time, formula: 2 * shard_day_events / cms_width, unit: events}
+    - {id: cms_bound_share, label: That overcount against the 100th item's count, formula: 100 * cms_bound / kth_count, unit: '%'}
+    - {id: cms_fail, label: Chance every row is over that bound, formula: 100 / 2 ** cms_depth, unit: '%'}
+    - {id: ss_counters, label: Entries a one-pass summary needs for the same error, formula: shard_day_events / cms_bound, unit: entries}
+    - {id: ss_ring_entries, label: 'Entries in a day of minute summaries, each that size', formula: ss_counters * 24 * 60, unit: entries}
+    - {id: ss_ring_bytes, label: Memory for a day of minute summaries on one counter, formula: ss_ring_entries * entry_bytes, unit: bytes}
+    - {id: missed_max, label: Most a never-listed item can have counted in a day, formula: shard_day_events / candidates, unit: events}
+    - {id: missed_share, label: That count against the 100th item's count, formula: 100 * missed_max / kth_count, unit: '%'}
+    - {id: candidate_bytes, label: 'Most a counter''s list of named items can take, a day of lists', formula: candidates * 24 * 60 * entry_bytes, unit: bytes}
+    - {id: viral_rate, label: Events per second of one viral item, formula: peak_events * viral_share / 100, unit: events/s}
+    - {id: wrap_hours, label: How long the viral item takes to fill a four-byte cell, formula: cell_limit / viral_rate / 3600, unit: h}
+    - {id: viral_over, label: The viral item against what one counter takes, formula: viral_rate / counter_rate, unit: x}
+    - {id: viral_msgs, label: Messages per second for the viral item after summing, formula: ingest_nodes / combine_s, unit: messages/s}
+    - {id: late_minute, label: 'Events of the busiest minute that miss its first ranking, at most', formula: minute_events * late_share / 100, unit: events}
+    - {id: very_late_day, label: 'Events a day that only the nightly recount sees, at most', formula: day_events * very_late_share / 100, unit: events}
+    - {id: log_day_bytes, label: Bytes of raw events kept for a day, formula: day_events * event_bytes, unit: bytes}
+    - {id: recount_min, label: How long the recount takes to read and count a day, formula: day_events / (recount_workers * worker_rate) / 60, unit: min}
+rubric:
+  strong:
+    - Works out what one machine would hold to count a day exactly, and decides from that where counts are exact and where they are estimated
+    - Puts a number on a sketch's error at the question's sizes and compares it with the count of the last item in the ranking
+    - Splits events across machines by item, and says why the union of each machine's top list then holds the true top list
+    - Builds sliding windows from per-minute pieces that can be added and taken away, and keeps them by event time
+    - Sums a hot item before it reaches its machine, and says how much that cuts its load
+    - Gives late events a wait, a limit and a place to go after the limit
+  weak:
+    - Keeps a hash map of every item for every window with no thought for memory
+    - Merges each machine's top list when events were spread at random
+    - Names a sketch with no width, no depth and no error at the question's numbers
+    - Counts by arrival time, so a phone that was offline lands in the wrong minute
+    - Recomputes a whole day's ranking from scratch every minute
+commonMistakes:
+  - Merging the top lists of machines that each saw a random share of events
+  - Using a sketch alone, with no list of which items to ask it about
+  - Sending every event for an item to one machine with nothing in front, so a viral item swamps it
+  - Windowing by the time an event arrives rather than the time it happened
+  - Keeping a one-pass summary for a sliding window, then finding it can't forget the minute that left
+  - Storing sketch cells too small for the busiest cell of a day, so its count wraps around
+vocabulary: [heavy hitters, top-k, count-min sketch, space-saving, min-heap, tumbling window, sliding window, event time, watermark, allowed lateness, pre-aggregation, hot key, partition, mergeable summary]

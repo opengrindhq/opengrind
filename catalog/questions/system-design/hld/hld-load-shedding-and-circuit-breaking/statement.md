@@ -1,0 +1,3 @@
+Design a resilience layer that sits in front of a group of backend services and protects them when they become slow or overloaded. When a dependency starts failing, callers should stop piling requests onto it, fail fast or fall back, and let it recover, so one struggling service does not drag down everything that depends on it.
+
+The layer serves many client services and handles very high request volume, and availability of the whole platform matters more than serving every request during an incident. Cover how the system detects that a dependency is unhealthy, how it decides which traffic to drop and which to keep when capacity runs short, how it recovers and retries safely, and how operators can see and tune its behavior during an outage.

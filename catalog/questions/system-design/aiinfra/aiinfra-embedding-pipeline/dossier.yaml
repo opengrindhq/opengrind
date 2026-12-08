@@ -1,0 +1,279 @@
+schema: 1
+scale:
+  - 'There are {{items}} across three sources, {{avg_item_tokens}} each on average, cut into chunks of {{chunk_tokens}} on average and at most {{max_chunk_tokens}}. One index holds {{vectors}}, and everything together is {{total_tokens}}.'
+  - 'The encoder in use has {{enc_params}}. A forward pass costs two operations per parameter a token, so at {{mfu}} of {{peak_flops}} one accelerator encodes {{tok_s}}. Attention adds {{attn_share}} over the weights'' work even at the longest chunk, about a sixteenth, inside the utilisation assumed, so it is left out.'
+  - 'At {{price}} an accelerator-hour and a busy share of {{busy}}, encoding {{quote_items}} costs {{cost_per_m}}. Padding every chunk to the longest keeps only {{padded_share}} of the work real and costs {{padded_cost_per_m}}.'
+  - 'Encoding everything once takes {{backfill_accel_h}} and costs {{backfill_cost}}. The index takes {{index_write_rate}}, so a load takes {{build_h}} however many encoders there are, and {{backfill_accels}} keep pace with it.'
+  - 'A record is {{rec_bytes}}, so one index is {{index_bytes}}: {{index_shards}} at {{index_mem}} a machine, {{index_replicas}} of each, {{index_machines}} in all, costing {{index_day_cost}} a day. Two shards leave {{index_headroom}} of the planned memory spare, {{index_spare}}.'
+  - 'Sources send {{changes_per_day}}, {{change_rate}} on average, and {{text_share}} of them change text: {{text_changes}}, or {{day_tokens}} at most, which costs {{day_work_cost}} and keeps one accelerator busy {{steady_share}} of the day.'
+  - 'A bulk import of {{burst_items}} cleared within an hour needs {{steady_accels}} kept warm, for {{pool_day_cost}} a day; on that pool it takes {{burst_wait_s}}. It is {{burst_accel_h}} of work.'
+  - 'A rebuild task is {{task_tokens}}, {{task_s}} on one accelerator, and a rebuild is {{tasks}}. An encoder may go silent for {{lease_s}} before its task is handed out again.'
+  - 'The new encoder has {{new_params}}, so one accelerator encodes {{new_tok_s}}. A rebuild with it takes {{new_backfill_accel_h}} and costs {{new_backfill_cost}}, {{new_cost_per_m}} for {{quote_items}}, on {{new_backfill_accels}} borrowed for {{build_h}}.'
+  - 'Keeping a new model''s index beside the old one from its build to the end of a window of {{keep_old_h}} costs {{two_index_cost}}. On {{eval_queries}} whose per-query difference spreads by {{diff_sd}}, the standard error of the mean recall difference is {{eval_se}}.'
+  - 'The ledger''s chunk rows are {{ledger_row_bytes}} each, {{ledger_bytes}} for one index. Markers for removed chunks add at most {{tomb_day_bytes}}, if every change removed a whole item; a week of that is under half the spare index memory.'
+  - 'A change must be searchable within {{freshness_s}}. The slowest source reports a change within {{poll_s}}, and a change whose encoder dies waits {{worst_lag_s}}. An alert fires past {{gap_items}} missing or stale; {{sample_per_day}} are checked against a fresh encoding, {{month_sample}} a month.'
+clarifications:
+  - question: Where does the content live, and how does each source say something changed?
+    answer: 'Three sources. A product database whose commit log can be read, a document store with a revision number per document and a feed of changes, and a ticket system whose event feed reports creates and edits. A ticket deleted for privacy goes through a purge tool, which can call a hook of yours with the feed''s next sequence number before it purges. A ticket that expires under a retention rule vanishes with no event. The slowest feed reports a change within {{poll_s}}.'
+  - question: How much is there, and how fast does it change?
+    answer: '{{items}} in all, about {{avg_item_tokens}} each. The sources send {{changes_per_day}}, deletes included, but only {{text_share}} of them change any text; most are prices, stock and ticket status. Now and then a team reloads a catalogue or migrates a space, which changes {{burst_items}} at once.'
+  - question: How fresh must search be, and does that hold for deletes?
+    answer: 'A change should be searchable within {{freshness_s}}. Deletes matter most: a ticket deleted for privacy must not be findable after that, by its old text or by any piece of it. A ticket that expires under retention was never private, so finding it gone by the next day is fine.'
+  - question: Which model, and what hardware?
+    answer: 'A text encoder of {{enc_params}} at sixteen bits, which turns a chunk of up to {{max_chunk_tokens}} into one vector of about a thousand numbers. The search team sets how items are cut; chunks average {{chunk_tokens}}. An accelerator does {{peak_flops}} of dense sixteen-bit compute, round, and costs {{price}} an hour.'
+  - question: What does the vector index give us?
+    answer: 'Another team runs it. It takes {{index_write_rate}} across its shards and runs on machines at {{index_price}} an hour each. Say what you need from it and they will tell you if it can.'
+  - question: When two writes reach the same record, can the index choose between them?
+    answer: 'Yes. A write can carry a number the index can use.'
+  - question: Can search be pointed at a different index without a deploy?
+    answer: 'Yes, search can be pointed elsewhere with one write.'
+  - question: How often does the model change, and what must hold when it does?
+    answer: 'A few times a year. The next one is larger, {{new_params}}, with vectors of the same length. Search must keep working throughout, must not get worse, and there must be a way back.'
+  - question: Can one item be edited several times in quick succession?
+    answer: 'Yes, often. An agent saves a ticket, then saves it again a few seconds later, and the edits can change how long it is.'
+    figures: [versions:edits]
+  - question: Are chunks all about the same length?
+    answer: 'No. Short ticket titles and long document sections sit side by side, from a few dozen tokens to the longest the encoder takes.'
+    figures: [batching:chunks]
+  - question: When we read an item, can the source say which version it returned?
+    answer: 'The product database and the document store return the revision with every read. The ticket system can return the last sequence number that touched a ticket, if you ask for it.'
+  - question: Do some changes alter only fields search filters on?
+    answer: 'Yes. A ticket can move to a restricted queue, which changes who may see it but not its text.'
+  - question: Can sources list what they hold?
+    answer: 'Yes, ids and versions, but a full listing loads them, so no more than about once a day.'
+  - question: Who calls the encoder for queries?
+    answer: 'Search does, through the company''s shared online encoder, which can be asked for a specific model version. It is not yours to build.'
+  - question: Is there bad content in the sources?
+    answer: 'Some. Tickets with megabytes of pasted logs, records with binary junk in a text field. A few a day.'
+  - question: What is left out?
+    answer: 'How the index stores and searches vectors, how items are cut into chunks for answer quality, the shared online encoder, and ranking.'
+approaches:
+  - id: nightly-rerun
+    name: Encode everything every night into a fresh index
+    idea: 'A batch job reads every item from every source, encodes it, and loads a new index each night, which then replaces the old one.'
+    keyInsight: 'It is always complete as of the night, and stale for up to a day. It reads every source in full every night, and a delete stays findable until the next run, which breaks the privacy promise.'
+    commonMistakes:
+      - Treating freshness as a nightly matter when deletes must vanish within minutes
+  - id: stream-upsert
+    name: Stream changes and upsert each chunk by its id
+    idea: 'A consumer reads change events, encodes the changed item, and writes each chunk by its id as results come back.'
+    keyInsight: 'Fresh, but order is left to chance. A slow retry of an older edit writes over a newer one, chunks a shorter version no longer has stay for ever, and nothing says whether anything is missing.'
+    commonMistakes:
+      - Writing vectors in the order results arrive
+      - Overwriting chunks and never removing the ones a shorter version dropped
+  - id: versioned-generations
+    name: Versioned writes, token-sized tasks, a second index per model and counts by bucket
+    idea: 'Every change is planned in a ledger that keeps each item''s newest version and its chunks. Records carry the item''s version and the index keeps the higher; dropped chunks and deletes become versioned tombstones. Encoders take token-sized tasks under an attempt number and a renewed hold, batch by a token budget and split failing tasks to find a bad item. A new model gets a whole new index built from stored text and a replay of the log, gated on completeness and held-out recall, switched by one write that names index and model together. Counts and sums by bucket, from the sources, the ledger and the index, prove completeness, with lag measured end to end.'
+    keyInsight: 'Every write is a maximum by version, so any order, any retry and any second writer converge on the same index. The encoder is the cheap part; the index is the cost, so a model change is priced by how long two indexes stand.'
+    strong: true
+    commonMistakes:
+      - Comparing query vectors from one model with item vectors from another
+      - Trusting the pipeline to be complete because it reports no errors
+wrongApproaches:
+  - id: upsert-by-id
+    idea: Write each chunk by its id as soon as its vector is ready.
+    whyWrong: 'Results for one item arrive late, twice and out of order. A slow retry of the older edit overwrites the newer text, and nothing will correct it because no further change is coming. Chunks a shorter version no longer has are never removed.'
+    counterexample: 'A ticket is edited from five chunks to three, and the older edit''s results reach the writer after the newer one''s.'
+    probe: 'The ticket went from five chunks to three, and the results of the older edit arrive last. What does the index hold for it now, and when does that change?'
+    figures: [versions]
+  - id: delete-then-write
+    idea: 'Delete all of an item''s chunks, then write the new set.'
+    whyWrong: 'The item is missing from search between the two writes, and a late write of the older edit puts the old chunks back after the delete, since nothing in the index remembers they were removed.'
+    counterexample: 'A ticket goes from five chunks to three. The writer deletes its chunks and writes the three new ones, and the older edit''s results arrive a second later.'
+    probe: 'You delete the ticket''s chunks and write the three new ones. A second later the older edit''s five chunks arrive. What does the index hold?'
+    figures: [versions]
+  - id: reencode-in-place
+    idea: Run every item through the new model and write over the old vectors in the live index.
+    whyWrong: 'For the whole load, the index holds vectors from two models. Whichever model encodes the query, part of the index is in another space, and search answers worse with no error. Going back is another full re-encode.'
+    counterexample: 'The new model is half loaded into the live index when a customer searches.'
+    probe: 'Halfway through loading the new model''s vectors, a customer searches. Which model encodes the query, and what comes back?'
+  - id: padded-count-batches
+    idea: Batch a fixed number of chunks and pad each to the longest.
+    whyWrong: 'The accelerator computes padding like real tokens. With chunks averaging {{chunk_tokens}} against a longest of {{max_chunk_tokens}}, only {{padded_share}} of the work is real, and memory per batch is left to chance.'
+    counterexample: 'Eight chunks wait, from a few dozen tokens to the longest the encoder takes.'
+    probe: 'These eight chunks go in one batch. How much of what the accelerator computes is real?'
+    figures: [batching]
+  - id: retry-whole
+    idea: Retry a failed batch or task whole until it succeeds.
+    whyWrong: 'One item that breaks the encoder fails its task every time, so the good items with it are never written and the queue behind it backs up.'
+    counterexample: 'A ticket of several megabytes of pasted logs crashes the tokenizer.'
+    probe: 'One ticket in a task crashes the encoder''s runtime every time it is read. What happens to that task and the thousands of items with it?'
+  - id: encoder-is-the-cost
+    idea: Plan the budget around the accelerators that do the encoding.
+    whyWrong: 'Encoding everything once costs {{backfill_cost}} and a day of changes {{day_work_cost}}, while one index costs {{index_day_cost}} a day. Saving encoder time at the index''s expense, or keeping two indexes longer than needed, is the expensive mistake.'
+    counterexample: 'A finance review asks which part of the pipeline to cut.'
+    probe: 'What does a million items cost to encode, and what does the index that holds them cost a day?'
+    figures: [costs]
+  - id: trust-the-pipeline
+    idea: Call the index complete because no task failed and the queue is empty.
+    whyWrong: 'A purge with no event, a connector that skipped events while it restarted, or a write the index lost on failover raises no error and never fixes itself.'
+    counterexample: 'The ticket system purges a ticket for retention and sends no event.'
+    probe: 'The ticket system purges a ticket and sends nothing. How would you ever find out the index still has it?'
+    figures: [reconcile:purge]
+hints:
+  - level: 1
+    text: Two results for the same item reach the index in the wrong order. Which one should win, and what in the record says so?
+    when: They write chunks as results arrive.
+  - level: 2
+    text: A ticket gets shorter. What happens to the chunks the new version no longer has, and to a late write of one of them?
+    when: They replace chunks by id but never remove any.
+  - level: 3
+    text: Work out what one accelerator encodes a second, then what a million items cost. Now compare that with the index.
+    when: They size accelerators with no tokens or flops, or call the encoder the main cost.
+  - level: 4
+    text: An encoder goes quiet, its work is given to another, and then the first one wakes up. What stops its results counting?
+    when: They retry work without saying which result is kept.
+  - level: 5
+    text: Can a query vector from one model be compared with item vectors from another? What does that say about where the new model's vectors go?
+    when: They re-encode into the live index.
+  - level: 6
+    text: Nothing failed and the queue is empty. How would you know an item is missing?
+    when: They have no way to show the index matches the sources.
+deepDives:
+  - question: 'An item''s vectors are written by many hands: an edit and the edit after it, a retried task, a rebuild. How do you make sure the index ends holding only its newest text?'
+    goodAnswer: 'Says writes for one item arrive late, twice and out of order, so order must not matter. Rejects writing by chunk id as results arrive, which lets a slow retry put old text back and leaves chunks a shorter version dropped; deleting then writing, which leaves the item missing for a moment and lets a late write bring deleted chunks back; and one writer per partition in log order, which a retry or a rebuild breaks and which makes edits wait {{burst_wait_s}} behind a bulk import. Plans each change in one ledger transaction that raises the item''s row for that index generation only if the version is higher, so two sets of planners during a rebuild never hide a change from each other, hashes the new chunks against the stored ones, and marks changed chunks to encode and missing ones for removal. Plans the version the source says it returned; for tickets asks for the last sequence that touched the ticket, and retries, then parks, a read from a lagging copy. Stores each version''s text under its own name with the pointer in the planning transaction, so a slow planner cannot put old text where the rebuild reads. Writes every record with the item''s source version and a rewrite count, and the index keeps the higher; removed chunks and deletes are tombstones at the new version that beat any lower write. Writes new chunks before tombstones so the item is never missing, keeps removed rows as removing until the index acknowledges each tombstone, and closes a task only when every write is acknowledged, so a crash between writes is retried, not lost. Says the writer''s check of the ledger only saves writes; the version on the record, checked by the index, is what keeps it right. Under the push, says the second connector''s events are duplicates or older: the planning transaction raises the row only if higher, so they plan nothing, and the planner reads the ticket with its sequence anyway, so the three edits end as the newest text whichever connector reported them first. The delete came through the purge tool''s hook with the highest sequence of all, so the lagging connector''s copies of the edits, arriving ten minutes later, are older and plan nothing: the ticket stays deleted. What it does cost is a second read of the source for every duplicate event, and a log twice as busy for that source. The lag measured on writes stays normal, because duplicates write nothing, so the signal is the share of events that plan nothing, which jumps for that source and is alerted on.'
+    push: 'After a deploy, two connectors for the ticket system run at once by mistake, both sending every change, and one is ten minutes behind. A ticket is edited three times in that window, then deleted. What does the index hold, and how would you notice?'
+    figures: [versions, schema:stale, diagram:write]
+  - question: 'The encoders see a trickle of small changes most of the time and the whole corpus during a rebuild. How do you split the work so it fills an accelerator, survives a dead encoder and is not blocked by one bad item?'
+    goodAnswer: 'Rejects fixed-count batches padded to the longest, which keep only {{padded_share}} of the work real and cost {{padded_cost_per_m}} instead of {{cost_per_m}}, and are retried whole for ever; and one item a call, about a millisecond and a half of arithmetic against milliseconds of fixed cost a call, which leaves the chip waiting on calls. Sorts a task''s chunks by length and cuts batches at a fixed padded token budget, so batches are about equal in work and memory. Sizes a rebuild task at {{task_tokens}}, {{task_s}} on one accelerator, and puts edits and deletes in a steady lane taken before the bulk lane, with an import''s events marked bulk by the connector that runs it and a per-source rate rule as a fallback, so an edit waits at most one task, not a bulk import''s {{burst_wait_s}}. Hands every task out with a raised attempt and a hold the encoder renews every few seconds; silence for {{lease_s}} gives the task to the next encoder, and the writer drops results whose attempt is not current. Closing a task and recording its accelerator-seconds name the attempt too. Counts an error or a crash that the machine''s supervisor reports as a failure, and a dead machine as silence; splits a task in halves after its first failure to isolate a bad item in about a dozen rounds, six for a steady task capped at sixty-four items, and tombstones a set-aside item rather than keep stale text. Extends every hold by {{lease_s}} when the ledger comes back from an outage, before treating any as expired. Works out that the index''s {{index_write_rate}} caps a rebuild at {{build_h}} and {{backfill_accels}} keep pace. Under the push, sees that two in a hundred tickets failing is not bad items but a bad encoder: a rebuild task holds thousands of items, so every task would fail, and halving would take many rounds per task and set aside two in every hundred tickets, a share no bound would allow, and in the steady lane tombstone them out of live search. Says set-asides need their own bound: past one in a thousand of the items encoded in an hour, stop setting aside, pause both lanes, page, and roll the runtime back to the one pinned for the generation, because the fault is shared. Then the set-aside items are planned again with their rewrite raised.'
+    push: 'A new release of the encoder''s runtime goes out, and it now crashes on a rare character that appears in about two tickets in a hundred. Walk me through the next hour of the rebuild and of live edits.'
+    figures: [batching, task-life, schema:work]
+  - question: A new encoder is ready. How do you move tens of millions of vectors to it without search getting worse for a moment, and with a way back?
+    goodAnswer: 'Says query and item vectors must come from one model; mixing fails silently. Rejects re-encoding in place, which mixes models for {{build_h}}; querying both and merging by rank, which doubles every search and merges scores that do not compare; and mapping old vectors into the new space, which saves only the cheap {{new_backfill_cost}} and is worse than the model. Makes the new model and its chunking a new generation with its own index and its own item and chunk rows in the ledger, so the live planners and the new ones never hide a change from each other. Starts a second set of planners on the change log from the position the live planner has committed, then encodes the stored text at the version and text the live rows point to, with {{new_backfill_accels}} for {{build_h}}, so every change reaches it and versions settle overlaps. Gates on completeness by bucket, with no live chunk row for an item the generation has as deleted, and on recall over {{eval_queries}} held out: the mean difference less one and two-thirds standard errors of {{eval_se}} must stay above minus one recall point, overall and per source, so overall the new model must at least tie. Checks that the shared query encoder already serves the new model before switching; shadows live queries for speed. Switches by one write that names index and model together, so no query mixes them, keys any cache of query vectors by model, and keeps the old index updated, with all its copies, for {{keep_old_h}}. Prices it: {{two_index_cost}} of index machines against {{new_backfill_cost}} of encoding, with the window as the lever. Under the push, says each source''s share of the queries is smaller, so its noise is larger, about the square root of three times {{eval_se}} for a third of them, a little over a point; three points worse, less one and two-thirds of that, is near five points worse, far past the one allowed: the gate fails for tickets. Does not ship the whole switch. Either keeps the old model for all, or, if apps search one source at a time, points a name per source at its own generation, so ticket search keeps the old model and product search moves, each query still meeting one model. Says a search across all sources would then need two query vectors and a merge by rank, which is why a per-source split is only worth it if cross-source search is rare.'
+    push: 'The new model passes overall, but on support tickets it is three points of recall worse, while products are five points better. Tickets are about a third of the queries you test with. What do you ship?'
+    figures: [diagram:models, rebuild, swap-cost, schema:alias]
+  - question: Nothing failed and the queue is empty. How do you show the index holds exactly what the sources hold, and how late it is?
+    goodAnswer: 'Says faults outside the pipeline raise no error and never heal: a ticket that expires with no event, a connector that skipped events, an index failover that lost a write. Rejects trusting the pipeline, and comparing every id on every run, which reads {{items}} from the sources and {{vectors}} from the index each time. Splits items into four thousand buckets by a hash of the id, about ten thousand items each, and per bucket keeps a count and a sum of hashes of id and version: the connectors list their sources daily, the ledger keeps its sums current as it writes, applied once per bucket for each batch, and the index scans ids and versions hourly. Uses a sum, not an exclusive-or, so a doubled record shows. Lists only differing buckets, confirms on a second run at least {{freshness_s}} later on the same copy of each shard, and turns each difference into a repair with the rewrite raised. Measures lag on every write by source and with a canary item per source, edited every minute to a new sentence that a prober searches for and checks by id and version, so silence shows. Alerts past {{gap_items}}, on any item deleted by an event that is still live when looked up by id after {{freshness_s}}, and on lag past the target; re-encodes {{sample_per_day}} and compares their source text hashes to catch wrong vectors and wrong text, which bounds the bad share below three in {{month_sample}} after a clean month. Under the push, says the restore puts one shard back a day: items created since are missing, edits are at old versions, and deleted items are back. The next hourly run finds most buckets of that shard differ, more than the repair cap allows, so repairs stop and a person is asked; that is right for a bad listing but wrong here. Recognises the pattern, differences confined to one shard right after a restore, and replays instead: every chunk the ledger applied since the backup''s time is written again, tombstones first because deletes are the privacy risk. A day''s text changes are {{text_changes}}, which cost {{day_work_cost}} to encode again and a few minutes at {{index_write_rate}}. The writer''s records were right; the index lost them, which is why completeness is counted against the index, never against what the writer says it wrote.'
+    push: 'The index team restores one shard from yesterday''s backup after a disk fault. The writer''s records say every change was applied. Walk me through the next two hours.'
+    figures: [reconcile, lag, diagram:prove]
+followUps:
+  - question: How do you know the completeness check itself works? A run that finds nothing looks the same as a broken one.
+    goodAnswer: 'Give it something to find on every run: a test item in each source the pipeline never saw, and one record removed from the index behind the writer''s back. A run must report and repair both, or the check itself pages someone.'
+  - question: Why keep the old index updated during the rollback window? Freeze it and save the work.
+    goodAnswer: 'The work is cheap, {{day_work_cost}} a day of changes, and the machines are paid for anyway. A frozen index is wrong the moment you go back: edits show old text and deleted tickets come back, including privacy deletes.'
+  - question: 'A paragraph inserted near the top of a long document changes every chunk after it. What would you change?'
+    goodAnswer: 'Chunk ids by content rather than by place: cut at boundaries found in the text and name each chunk by a hash of its text, so an insert re-encodes the chunks it touches and the rest keep their vectors. Removed chunks still get tombstones by id.'
+  - question: Could the steady lane use the company's shared online encoder instead of a warm pool?
+    goodAnswer: 'Yes, if it pins the exact model version the generation uses; that would save most of {{pool_day_cost}} a day. Bulk imports and rebuilds stay on borrowed batch accelerators either way.'
+  - question: Another team stored our vectors for recommendations. What happens at a model switch?
+    goodAnswer: 'Their vectors break silently, as search would have. Every vector we hand out names its model, a switch is announced before it happens, and a feed of applied changes naming the model lets them follow.'
+  - question: A ticket moves to a restricted queue. Its text is the same. What does the index do?
+    goodAnswer: 'The fields search filters on changed, so the change is a write of its own with no encoder: the writer rewrites those fields on each of the ticket''s records at the new version. Treating it as a change that plans nothing would leave the ticket findable by people who may no longer see it.'
+  - question: What breaks first as the sources and the index grow?
+    goodAnswer: 'Bulk imports larger than the warm pool clears, the index''s write rate stretching a rebuild past {{build_h}}, sources without versions or delete events, the ledger''s {{ledger_bytes}} per generation, and the change log''s seven days if a rebuild stalls. and the index''s thin spare memory, {{index_headroom}} of plan. For each, a signal: tokens waiting by lane, rebuild time, differences gathered in one source, ledger lock times, each reader''s age, spare index memory.'
+rubric:
+  - dimension: requirements
+    strong: Asks how each source reports changes and deletes, how fast search must see them, what the index offers, and what must hold during a model change. Says what is left out.
+    weak: Treats it as a one-off batch job and never asks about deletes, freshness or model changes.
+  - dimension: estimation
+    strong: Works out tokens a second per accelerator from the encoder's size, then cost per million items, a rebuild's accelerator-hours and the accelerators that keep pace with the index. Sizes the index and its daily cost, and sees it dwarfs the encoding.
+    weak: Says more GPUs with no tokens or flops, or calls the encoder the main cost.
+  - dimension: architecture
+    strong: Change capture into a partitioned log, a planner and a ledger that know what the index should hold, encoders on tasks, one writer, the index with versions, and a completeness check. Walks one edit through every part.
+    weak: A consumer that encodes and writes whatever arrives, with nothing that knows what the index should hold.
+  - dimension: deepDive
+    strong: Versioned writes and tombstones so order does not matter, token-budget batches and attempt-fenced tasks with a way to isolate a bad item, a second index gated and switched in one write, and counts and sums by bucket with lag measured end to end.
+    weak: Says upsert or exactly once with no mechanism, and stays at the surface when pushed on a late retry, a shorter version or a model change.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as tombstones kept a week, a warm pool for freshness, missing rather than stale, two indexes for a few days, and faults found within two runs. Names what breaks first.
+    weak: Presents choices as free, or cannot say what breaks first.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - tombstone
+  - conditional write
+  - lease
+  - quarantine
+  - poison
+  - reconcile
+  - reconciliation
+  - checksum
+  - canary
+  - shadow
+  - held-out
+  - second index
+  - attempt number
+  - alias
+  - halving
+  - token budget
+safeWords:
+  - {for: tombstone, say: what the index keeps for something removed}
+  - {for: conditional write, say: how the index decides between two writes}
+  - {for: lease, say: how long an encoder may stay silent and keep its work}
+  - {for: quarantine, say: what happens to an item that keeps failing}
+  - {for: poison, say: an item that breaks the encoder}
+  - {for: reconcile, say: a check that nothing is missing}
+  - {for: reconciliation, say: a check that nothing is missing}
+  - {for: checksum, say: a short summary number for a group of records}
+  - {for: canary, say: a way to see a source has gone quiet}
+  - {for: shadow, say: a quiet trial on live traffic}
+  - {for: held-out, say: queries kept aside with known answers}
+  - {for: second index, say: where the new model's vectors go}
+  - {for: attempt number, say: which try of a task this is}
+  - {for: alias, say: the name search reads to find the live index}
+  - {for: halving, say: cutting a failing task into smaller ones}
+  - {for: token budget, say: how much padded work one pass holds}
+interviewerNotes: >-
+  Most candidates draw a queue, an encoder and a vector store, and say they upsert by id. The round is about four moments. A ticket edited twice whose older results arrive last, and that got shorter: push until every record carries a version the index compares and removed chunks leave something behind that a late write cannot pass. The sum for one accelerator: ask for tokens a second and a cost per million items before any talk of more accelerators, then ask what the index costs a day; most never see that the index is the bill. The new model: ask which model encodes the query halfway through, and how they would go back. And the empty queue: ask how they would know a ticket that vanished with no event is still findable. Leave time for the bad item that crashes the encoder, and for the slow worker that wakes up. The numbers are theirs to work out, so don't do the arithmetic for them; the scale figures here are only for answering what they ask.
+teaching:
+  intuition: >-
+    Think of the index as a copy that many hands write to, late and out of order. The fix is to make every write a maximum: each record carries the version of the item it came from, the index keeps the higher, and something removed leaves a marker with a version too, so nothing older can come back. Then the order of arrival stops mattering, and retries and rebuilds are safe. Next, count: one accelerator encodes hundreds of thousands of tokens a second, so encoding is cheap and the standing index is the cost. A new model's vectors cannot share a space with the old, so they go into a whole new index, checked before any query sees it and switched in one step. Last, nothing proves itself: count what each side holds, bucket by bucket, and measure how late the copy is from the source to search.
+  prerequisites:
+    - What a forward pass costs in operations per parameter per token
+    - That vectors from two different models cannot be compared
+    - What a database transaction and a compare-and-set guarantee
+    - That a worker that looks dead may only be slow
+  analogies:
+    - A library catalogue kept by many clerks. Every card is stamped with the edition it describes, a newer stamp always replaces an older one, and a withdrawn book leaves a stamped card saying so, so a clerk returning from lunch with an old card can't put it back.
+    - Moving a shop to a new building. You stock the new one fully while the old stays open, check the shelves, then change the sign on the door in one go, and keep the old keys for a few days.
+  practiceVariants:
+    - change: Items are images and text together, encoded by a model that takes both.
+      teaches: 'Cost per item from image tokens as well as text, and a source version that covers both parts.'
+    - change: A legal hold requires every deleted ticket to be gone from search within a minute.
+      teaches: 'A delete path that skips the encoders and lanes entirely, and a lag alert on deletes alone.'
+    - change: Each customer of a hosted product has its own index.
+      teaches: 'Thousands of small generations, switching per customer, and counting per customer instead of per bucket.'
+  lesson:
+    - ask: 'Someone types a question into the support console. What does each part do with it, and what comes back?'
+      goal: 'Follows the search box by box: the app sends the words, search asks the index for the chunks nearest in meaning, and the items come back. Says the index is a copy of three sources that never stop changing, so the job is keeping it exactly in step, deletes included, within the freshness target, and asks how each source reports changes and deletes.'
+      figures: ['diagram:start']
+    - ask: What does the pipeline need to keep so it knows what the index should hold?
+      goal: 'Keeps a row per item with its newest source version and a row per chunk with its place, a hash of its text and the version its vector came from, and never a vector, so what the index does hold can be checked against it.'
+      figures: ['diagram:data']
+    - ask: One accelerator runs the encoder. How many tokens a second, and what does a million items cost? Then, what costs more than that?
+      goal: 'Works out {{tok_s}} from two operations per parameter a token at {{mfu}}, gets {{cost_per_m}} for {{quote_items}} and {{backfill_cost}} for everything, and sets it against the index''s {{index_day_cost}} a day: the index is the bill.'
+      figures: ['diagram:start', costs]
+    - ask: A product's description changes in the database. How does that reach the index?
+      goal: 'Adds change capture into a log partitioned by item id, so one item''s changes stay in order; a planner that reads the item at the version the source returned and plans its chunks in one ledger transaction that raises the row only if the version is higher; encoders on tasks; and one writer that alone writes the index.'
+      figures: ['diagram:capture', 'diagram:encode']
+    - ask: 'A ticket is edited twice in a few seconds, the second edit makes it shorter, and the first edit''s results reach the index last. What does the index hold?'
+      goal: 'Writes every record with the item''s version and lets the index keep the higher, removes dropped chunks with versioned markers kept as pending until the index acknowledges them, and shows either order ends in the same records, because a maximum doesn''t care about order or repeats.'
+      figures: ['diagram:write', versions, 'schema:items', 'schema:stale']
+    - ask: Eight chunks of very different lengths wait for the encoder. How do you batch them?
+      goal: 'Sorts by length and cuts batches at a fixed padded size, and compares {{padded_share}} real work with padding against close to all of it.'
+      figures: ['diagram:encode', batching]
+    - ask: An encoder goes quiet, its task goes to another, and then the first one wakes up and hands in its results. What happens to them?
+      goal: 'Hands out every task with a raised attempt and a hold the encoder renews, gives the task away after a silence, and drops results and usage from an old attempt, because the writer reads the current attempt and closing a task names it; a late write that slipped through still loses to the version.'
+      figures: ['diagram:tasks', 'task-life:clean', 'task-life:retry', 'schema:work', 'retry:quiet', 'retry:crash']
+    - ask: One ticket in a task crashes the encoder every time it is read. What happens to the task and to that ticket?
+      goal: 'Splits a task that fails into halves until the bad item fails alone, takes it out of search rather than keep stale text, does not count a dead encoder as a failure, and bounds how many items may be set aside in an hour, since a bad runtime would otherwise take good tickets out.'
+      figures: ['diagram:tasks', 'task-life:poison', 'schema:failed', 'retry:bad']
+    - ask: A new encoder is ready. Where do its vectors go, and how does search move over?
+      goal: 'Says query and item vectors must come from one model, builds a new index from the stored text and a replay started at the live planner''s position, so no change falls between them, gates it on completeness and on recall no more than a point worse after noise of {{eval_se}}, and switches index and model in one write that search reads as a pair, with the old kept current for {{keep_old_h}} so going back is one write too.'
+      figures: ['diagram:models', search, rebuild, 'schema:alias', switch]
+    - ask: What does that model change cost, and which part of the bill can you control?
+      goal: 'Compares {{new_backfill_cost}} of encoding with {{two_index_cost}} for the old and new indexes side by side, and says the window''s length is the lever.'
+      figures: ['diagram:models', swap-cost]
+    - ask: The ticket system purges a ticket without telling anyone. How would you find out?
+      goal: 'Counts and sums hashes of id and version by bucket on each side, lists only buckets that differ, confirms on a second run and writes a repair, and says why a sum and a count are both kept: a count misses a stale record.'
+      figures: ['diagram:prove', reconcile]
+    - ask: How late is the index, and how would you notice a source that has gone silent?
+      goal: 'Measures lag from the source''s commit on every write and with an item edited every minute in each source, since a silent source writes nothing and so shows no lag, and lays {{poll_s}} and {{worst_lag_s}} against {{freshness_s}}.'
+      figures: ['diagram:prove', lag, 'schema:lagcol', silent-source]
+    - ask: 'A team reloads a catalogue of {{burst_items}}. What happens to an edit made a second later?'
+      goal: 'Works out {{burst_wait_s}} on the warm pool against {{freshness_s}}, puts edits in a lane taken before the bulk lane, and walks the edit hop by hop to search.'
+      figures: ['diagram:encode', change]
+    - ask: What breaks first as the sources and the index grow, and what would you watch?
+      goal: Names imports larger than the warm pool, the index's write rate, sources without versions or delete events, the ledger and the change log's retention, with a signal for each.
+      figures: ['diagram:capture']

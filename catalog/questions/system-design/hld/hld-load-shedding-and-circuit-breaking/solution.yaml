@@ -1,0 +1,81 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: platform_rps, label: Calls between services per second at peak across the platform, value: 3000000, unit: calls/s}
+    - {id: instances, label: Running instances that make calls to other services, value: 30000, unit: instances}
+    - {id: deps, label: Services each instance calls, value: 20, unit: services}
+    - {id: event_bytes, label: Size of one call's outcome if every call were sent to the metrics pipeline, value: 200, unit: bytes}
+    - {id: summary_bytes, label: Size of one window's summary for one dependency, value: 400, unit: bytes}
+    - {id: inv_instances, label: Instances of the inventory service, value: 25, unit: instances}
+    - {id: inv_workers, label: Calls one inventory instance works on at once at full speed, value: 16, unit: calls}
+    - {id: inv_service_s, label: Time inventory takes for one call when it is healthy, value: 0.04, unit: s}
+    - {id: crit_rps, label: Checkout calls to inventory per second at a normal peak, value: 1400, unit: calls/s}
+    - {id: normal_rps, label: Product page calls to inventory per second at a normal peak, value: 4200, unit: calls/s}
+    - {id: bg_rps, label: Sync job calls to inventory per second at a normal peak, value: 1400, unit: calls/s}
+    - {id: surge_x, label: How much a flash sale multiplies every kind of call, value: 2, unit: x}
+    - {id: slow_x, label: How many times its usual time a call may take before it counts as slow, value: 5, unit: x}
+    - {id: deadline_s, label: How long checkout waits for an answer before it gives up, value: 1, unit: s}
+    - {id: queue_wait_s, label: Longest a call may wait at an inventory instance for a free worker, value: 0.05, unit: s}
+    - {id: big_limit, label: Calls an instance would take at once if its limit were its thread pool, value: 64, unit: calls}
+    - {id: slow_service_s, label: Time inventory takes for one call when its database is slow, value: 0.08, unit: s}
+    - {id: inv_callers, label: Caller instances that call inventory, value: 140, unit: instances}
+    - {id: window_s, label: Length of the window a breaker judges over, value: 10, unit: s}
+    - {id: attempt_s, label: Timeout of one attempt to inventory, value: 0.3, unit: s}
+    - {id: layers, label: Layers above inventory that could each retry, value: 3, unit: layers}
+    - {id: tries, label: Attempts a layer makes when it retries twice, value: 3, unit: attempts}
+    - {id: budget_tries, label: Attempts per call on average when retries are held to one in ten, value: 1.1, unit: attempts}
+  formulas:
+    - {id: inst_capacity, label: Calls per second one inventory instance completes, formula: inv_workers / inv_service_s, unit: calls/s}
+    - {id: inv_capacity, label: Calls per second the inventory fleet completes, formula: inst_capacity * inv_instances, unit: calls/s}
+    - {id: inv_peak, label: Calls per second to inventory at a normal peak, formula: crit_rps + normal_rps + bg_rps, unit: calls/s}
+    - {id: inst_inflight, label: Calls in flight on one instance at a normal peak, formula: inv_peak / inv_instances * inv_service_s, unit: calls}
+    - {id: surge_rps, label: Calls per second to inventory at the sale's peak, formula: inv_peak * surge_x, unit: calls/s}
+    - {id: crit_surge, label: Checkout calls per second at the sale's peak, formula: crit_rps * surge_x, unit: calls/s}
+    - {id: normal_surge, label: Product page calls per second at the sale's peak, formula: normal_rps * surge_x, unit: calls/s}
+    - {id: bg_surge, label: Sync job calls per second at the sale's peak, formula: bg_rps * surge_x, unit: calls/s}
+    - {id: excess, label: Calls per second beyond what inventory completes at the sale's peak, formula: surge_rps - inv_capacity, unit: calls/s}
+    - {id: normal_served, label: Product page calls per second served when checkout goes first, formula: inv_capacity - crit_surge, unit: calls/s}
+    - {id: normal_refused, label: Product page calls per second refused when checkout goes first, formula: normal_surge - normal_served, unit: calls/s}
+    - {id: crit_refused_random, label: Checkout calls per second refused if calls are refused at random, formula: crit_surge * excess / surge_rps, unit: calls/s}
+    - {id: backlog, label: Calls waiting in one unbounded line one window into the sale, formula: excess * window_s, unit: calls}
+    - {id: backlog_wait, label: How long a call arriving then waits in that line, formula: backlog / inv_capacity, unit: s}
+    - {id: inst_queue, label: Most calls waiting at one instance with a bounded wait, formula: inst_capacity * queue_wait_s, unit: calls}
+    - {id: big_latency, label: Time each call takes when an instance holds its whole thread pool of calls, formula: big_limit / inst_capacity, unit: s}
+    - {id: slow_capacity, label: Calls per second the fleet completes while its database is slow, formula: inv_instances * inv_workers / slow_service_s, unit: calls/s}
+    - {id: slow_refused, label: Calls per second refused at a normal peak while the database is slow, formula: inv_peak - slow_capacity, unit: calls/s}
+    - {id: bad_sale_pages, label: Product page calls per second served if the sale meets a slow database, formula: slow_capacity - crit_surge, unit: calls/s}
+    - {id: slow_s, label: Time after which an inventory call counts as slow, formula: inv_service_s * slow_x, unit: s}
+    - {id: worst_admitted_s, label: Longest an admitted call takes on a slow day with the longest wait, formula: slow_service_s + queue_wait_s, unit: s}
+    - {id: per_caller, label: Calls per second one caller instance sends to inventory, formula: inv_peak / inv_callers, unit: calls/s}
+    - {id: window_calls, label: Calls one caller sees in one window, formula: per_caller * window_s, unit: calls}
+    - {id: caller_inflight, label: Calls one caller has in flight to a healthy inventory, formula: per_caller * inv_service_s, unit: calls}
+    - {id: hung_inflight, label: 'Calls one caller holds open at the sale''s peak if every attempt times out', formula: per_caller * surge_x * attempt_s, unit: calls}
+    - {id: caller_cap, label: 'Most calls one caller has in flight while inventory answers, sale and slow day', formula: ceil(per_caller * surge_x * worst_admitted_s), unit: calls}
+    - {id: storm_rps, label: Attempts a second reaching a failing inventory if every layer tries three times, formula: inv_peak * tries ** layers, unit: calls/s}
+    - {id: budget_rps, label: Attempts per second reaching it when every layer keeps to the budget, formula: inv_peak * budget_tries ** layers, unit: calls/s}
+    - {id: breakers, label: Breakers across the platform (one per instance and service), formula: instances * deps, unit: breakers}
+    - {id: summaries, label: Summaries per second from every breaker and every instance's shedder, formula: (breakers + instances) / window_s, unit: summaries/s}
+    - {id: summary_mb, label: Bytes per second of those summaries, formula: summaries * summary_bytes / MB, unit: MB/s}
+    - {id: event_mb, label: Bytes per second if every call's outcome were sent, formula: platform_rps * event_bytes / MB, unit: MB/s}
+rubric:
+  strong:
+    - Works out what the dependency completes from its workers and its time per call, and how far a surge goes past it
+    - Refuses the least important calls first, with the kind of each call set by policy and not by the caller, and says what each kind gets in its place
+    - Bounds how long a call may wait, by a short limit and by its caller's remaining time, and shows what an unbounded line does
+    - Opens a breaker from a window of failed and slow calls with a minimum count, keeps it apart from refusals for overload, and comes back with a few trial calls, then in steps
+    - Keeps retries to one layer, to calls that are safe to repeat, and to a budget of about one in ten, and works out what retrying at every layer does
+    - Makes every decision in memory on the caller and the service, with rules pushed from one place that operators can change, with an expiry, during an outage
+  weak:
+    - Draws a breaker box and never says what opens it or how it closes
+    - Puts every call in one line and lets it grow
+    - Refuses calls at random, so checkout loses as much as a background job
+    - Retries every failure three times at every layer
+    - Asks a central service whether each call may go
+commonMistakes:
+  - Opening the breaker on a single error, or on a share of very few calls
+  - Counting refusals for overload as failures, so a busy but healthy service gets cut off
+  - Letting every caller close its breaker at the same moment after a fixed wait
+  - Queueing calls without a bound, so work is done for callers who have already given up
+  - Letting callers choose their own priority
+  - Retrying at every layer of a call chain
+vocabulary: [load shedding, circuit breaker, half-open, bulkhead, timeout, deadline, retry budget, backoff, jitter, idempotent, priority, fallback, "Little's law", concurrency limit, goodput, retry storm]

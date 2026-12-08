@@ -1,0 +1,81 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: peak_msgs, label: Messages per second at peak across all topics, value: 2000000, unit: messages/s}
+    - {id: avg_msgs, label: Messages per second averaged over a day, value: 1000000, unit: messages/s}
+    - {id: msg_bytes, label: 'Average message with its key and headers, after compression', value: 500, unit: bytes}
+    - {id: replicas, label: Copies kept of every partition, value: 3, unit: copies}
+    - {id: read_groups, label: Consumer groups that read an average message, value: 3, unit: groups}
+    - {id: retention_days, label: How long a message is kept, value: 7, unit: days}
+    - {id: broker_disk, label: Usable disk on one broker, value: 24000000000000, unit: bytes}
+    - {id: disk_fill, label: Most of a broker's disk we let fill, value: 70, unit: '%'}
+    - {id: broker_net, label: What one broker can send with room to spare, value: 1.25, unit: GB/s}
+    - {id: broker_cache, label: Memory on a broker that holds recent log data, value: 64000000000, unit: bytes}
+    - {id: ms_per_s, label: Milliseconds in a second, value: 1000, unit: ms}
+    - {id: linger_ms, label: Longest a producer holds a batch open, value: 5, unit: ms}
+    - {id: zone_rtt_ms, label: Round trip between two zones, value: 2, unit: ms}
+    - {id: topics, label: Topics in the cluster, value: 2000, unit: topics}
+    - {id: topic_partitions, label: Partitions of an average topic, value: 20, unit: partitions}
+    - {id: restore_rate, label: Copying speed allowed for refilling a replaced broker, value: 400, unit: MB/s}
+    - {id: big_topic, label: Messages per second at peak on the busiest topic, value: 200000, unit: messages/s}
+    - {id: consumer_rate, label: Messages per second one consumer instance can process, value: 5000, unit: messages/s}
+    - {id: growth, label: Room for growth built into a topic's partition count, value: 2, unit: x}
+    - {id: lag_s, label: How long a follower may stay behind before it is dropped, value: 30, unit: s}
+    - {id: segment_bytes, label: Size at which a partition starts a new file, value: 1000000000, unit: bytes}
+    - {id: commit_s, label: How often a consumer saves its position, value: 5, unit: s}
+    - {id: session_s, label: How long a silent consumer keeps its partitions, value: 10, unit: s}
+    - {id: outage_h, label: How long a consumer group may be stopped, value: 3, unit: hours}
+  formulas:
+    - {id: ingress, label: Bytes per second arriving at peak, formula: peak_msgs * msg_bytes / GB, unit: GB/s}
+    - {id: copy_out, label: Bytes per second leaders send to followers, formula: ingress * (replicas - 1), unit: GB/s}
+    - {id: read_out, label: Bytes per second sent to consumer groups, formula: ingress * read_groups, unit: GB/s}
+    - {id: out_total, label: Bytes per second the brokers send in all, formula: copy_out + read_out, unit: GB/s}
+    - {id: brokers_for_net, label: Brokers needed for what they send, formula: ceil(out_total / broker_net), unit: brokers}
+    - {id: day_bytes, label: Bytes arriving in a day, formula: avg_msgs * msg_bytes * DAY, unit: bytes}
+    - {id: stored, label: 'Bytes kept on disk, every copy, for the whole retention', formula: day_bytes * replicas * retention_days, unit: bytes}
+    - {id: brokers_for_disk, label: Brokers needed to hold what is kept, formula: ceil(stored / (broker_disk * disk_fill / 100)), unit: brokers}
+    - {id: brokers, label: 'Brokers in the cluster, the same number in each zone, one zone per copy', formula: 'replicas * ceil(max(brokers_for_disk, brokers_for_net) / replicas)', unit: brokers}
+    - {id: brokers_one_day, label: Brokers needed if they kept only one day, formula: replicas * ceil(ceil(day_bytes * replicas / (broker_disk * disk_fill / 100)) / replicas), unit: brokers}
+    - {id: out_per_broker, label: Bytes per second one broker sends at peak, formula: out_total * GB / MB / brokers, unit: MB/s}
+    - {id: data_per_broker, label: Bytes on one broker when it is as full as planned, formula: stored / brokers, unit: bytes}
+    - {id: restore_h, label: Time to refill a replaced broker at the allowed speed, formula: data_per_broker / (restore_rate * MB) / HOUR, unit: hours}
+    - {id: cache_s, label: How far back a broker's memory reaches at peak, formula: broker_cache * brokers / (ingress * GB * replicas), unit: s}
+    - {id: partitions_total, label: Partitions across the cluster, formula: topics * topic_partitions, unit: partitions}
+    - {id: copies_one_day, label: Partition copies on each broker if they kept only one day, formula: partitions_total * replicas / brokers_one_day, unit: copies}
+    - {id: big_needed, label: Partitions the busiest topic needs today, formula: ceil(big_topic / consumer_rate), unit: partitions}
+    - {id: big_partitions, label: 'Partitions the busiest topic gets, with room to grow', formula: big_needed * growth, unit: partitions}
+    - {id: partition_rate, label: Messages per second into one partition of the busiest topic, formula: big_topic / big_partitions, unit: messages/s}
+    - {id: batch_fill, label: Messages one busiest-topic partition gets while a batch is open, formula: partition_rate * linger_ms / ms_per_s, unit: messages}
+    - {id: big_requests, label: Batches per second for the busiest topic, formula: big_topic / batch_fill, unit: batches/s}
+    - {id: ack_ms, label: 'Time to an acknowledgement: batch wait, trip to leader, a follower round trip', formula: linger_ms + 2 * zone_rtt_ms, unit: ms}
+    - {id: leaders_moved, label: Partitions that need a new leader when one broker dies, formula: partitions_total / brokers, unit: partitions}
+    - {id: replicas_per_broker, label: Partition copies on each broker, formula: partitions_total * replicas / brokers, unit: copies}
+    - {id: segment_s, label: How long one file of a busy partition takes to fill, formula: segment_bytes / (partition_rate * msg_bytes), unit: s}
+    - {id: redelivered, label: Messages a crashed consumer may hand out again, formula: consumer_rate * commit_s, unit: messages}
+    - {id: backlog, label: Messages waiting on the busiest topic after the group is stopped, formula: big_topic * outage_h * HOUR, unit: messages}
+    - {id: capacity_min, label: What the group processes with one consumer per partition needed, formula: big_needed * consumer_rate, unit: messages/s}
+    - {id: capacity_full, label: What the group processes with one consumer per partition, formula: big_partitions * consumer_rate, unit: messages/s}
+    - {id: catchup_h, label: Time to clear the backlog with a consumer on every partition, formula: backlog / (capacity_full - big_topic) / HOUR, unit: hours}
+    - {id: retention_h, label: How long a group can stop before it loses messages, formula: retention_days * DAY / HOUR, unit: hours}
+rubric:
+  strong:
+    - Splits every topic into partitions, keeps order only within a partition, and sends a key's messages to one partition by hash
+    - Sizes the cluster by disk for the retention as well as by network, and says which one wins
+    - Acknowledges a write once every copy still in step has it, with a floor of two, and lets consumers read only what every such copy holds
+    - Keeps each consumer group's position as one offset per partition, saved after processing, and knows how many messages a crash repeats
+    - Gets duplicates out with producer sequence numbers and consumers that record what they applied
+    - Says what happens when producers outrun brokers and when consumers fall hours behind, with numbers
+  weak:
+    - Promises global order across a topic, or exactly-once delivery with no mechanism
+    - Deletes a message once it is read, so a second reader or a replay is impossible
+    - Acknowledges a write as soon as the leader has it, and loses it when that machine dies
+    - Tracks every message's delivery separately, so the broker does work per message per reader
+    - Adds partitions to a busy topic without seeing that keys move and order breaks
+commonMistakes:
+  - Promising order across a whole topic, which forces one writer and one reader for all of it
+  - Acknowledging a write from the leader alone, so a crash loses messages the producer was told were safe
+  - Saving the consumer's position before processing, so a crash skips messages
+  - Retrying a send without a sequence number, so a lost acknowledgement becomes a duplicate
+  - Adding partitions to a keyed topic in place, so a key's new messages overtake its old ones
+  - Keeping messages only until they are read, so a new reader can't replay and one slow reader holds the disk
+vocabulary: [partition, offset, append-only log, segment, leader, follower, in-sync replicas, high watermark, consumer group, rebalance, at-least-once, idempotent producer, log compaction, retention, consumer lag, quota]

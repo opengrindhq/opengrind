@@ -1,0 +1,14 @@
+class MyHashSet:
+    def __init__(self):
+        self.buckets = [[] for _ in range(1000)]
+
+    def add(self, key):
+        self.buckets[key % 1000].append(key)
+
+    def remove(self, key):
+        bucket = self.buckets[key % 1000]
+        if key in bucket:
+            bucket.remove(key)
+
+    def contains(self, key):
+        return key in self.buckets[key % 1000]

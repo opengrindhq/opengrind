@@ -1,0 +1,227 @@
+<section step="1">
+<p>Document classification is not successful when a model can name a document type. It is successful when the system puts a document in every folder it truly belongs in, leaves a trace a reviewer can understand, and does not quietly put an important document in the wrong place. Start with that outcome before choosing a model.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Are folders mutually exclusive, or can one document belong in several places?</p><p><b>Interviewer:</b> Several can be right. An invoice can arrive with a change to contract terms.</p></div>
+<div class="talk"><p><b>You:</b> Which mistakes are most costly, and may the system ask for review?</p><p><b>Interviewer:</b> A wrong legal or financial route is costly. Ordinary folders can be automated more often, and there is a review team.</p></div>
+<div class="talk"><p><b>You:</b> What arrives, and how quickly must it be routed?</p><p><b>Interviewer:</b> Both scanned PDFs and plain text arrive. Most routing may finish asynchronously within {{completion_budget}}.</p></div>
+<div class="talk"><p><b>You:</b> Do we already have the approved folder meanings and old corrections?</p><p><b>Interviewer:</b> Yes. The folder taxonomy changes occasionally. Past reviewer corrections are available; ordinary folder moves need checking.</p></div>
+<div class="talk"><p><b>You:</b> What is outside this design?</p><p><b>Interviewer:</b> Do not redesign storage, permissions, content editing, or legal interpretation. The document store remains responsible for originals and access.</p></div>
+
+<h3>From routing to a learnable task</h3>
+<p>{{fig:framing}} narrows the product goal into a prediction and an action. A document has a set of valid folders, not one winner. The model produces evidence for each folder. Policy then either routes every approved label or asks a person to decide.</p>
+<figure id="framing"><table class="compare">
+<thead><tr><th>Level</th><th>Meaning here</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Business goal</td><td>Reduce sorting work without silent harmful misroutes</td><td>A fast wrong route is worse than a visible review task.</td></tr>
+<tr><td>Model prediction</td><td>For one document and one folder, how likely the folder is correct</td><td>Each document may have more than one correct label.</td></tr>
+<tr><td>Positive example</td><td>A reviewer-approved folder assignment under the then-current taxonomy</td><td>A temporary move or an obsolete folder is not automatically truth.</td></tr>
+<tr class="picked"><td>Action</td><td>Route approved labels, otherwise review or repair extraction</td><td>The action also depends on risk, confidence and readable evidence.</td></tr>
+</tbody></table><figcaption>The goal, prediction, label and action for document routing</figcaption></figure>
+
+<h3>What counts as a good release</h3>
+<p>{{fig:metrics}} separates model quality from the operating result. A high average score can hide a dangerous rare-folder error, so every release is read by folder, document family, language, scan quality and risk group.</p>
+<figure id="metrics"><table class="compare">
+<thead><tr><th>Kind</th><th>Measure</th><th>Question answered</th></tr></thead>
+<tbody>
+<tr><td>Offline, per folder</td><td>Precision, recall and F1; macro F1 and exact label-set accuracy</td><td>Which folders are confused, including rare ones?</td></tr>
+<tr><td>Offline, action</td><td>Automatic coverage at each precision target and score reliability</td><td>How much work can be automated without breaking the promise?</td></tr>
+<tr class="picked"><td>Online, main</td><td>Correct automatic routes and review deflection</td><td>Does the delivered system save work safely?</td></tr>
+<tr><td>Online, guardrail</td><td>Wrong high-risk routes, review age, extraction failure, delay and group gaps</td><td>Did speed or coverage hide harm?</td></tr>
+</tbody></table><figcaption>Offline checks decide what is safe to try; operating measures decide whether it stays</figcaption></figure>
+
+<h3>The scale</h3>
+<p>The numbers say that extraction, not the final text score, is the heavy part. We have {{documents_per_day}} arriving each day: {{average_docs_s}} on average and {{peak_docs_s}} at peak. {{scanned_docs_day}} of them are scanned, producing {{pages_per_day}} for OCR. Scanned pages contribute {{ocr_bytes_day}} of extracted text; all documents contribute {{extracted_text_bytes_day}}. We leave originals in their existing store and move document ids, text and page references through this system.</p>
+<div data-estimates="assumptions"></div>
+<div data-estimates="sums"></div>
+<p>At peak, extraction needs about {{peak_ocr_work}} of concurrent work before headroom. At {{target_utilization}} utilisation that is {{peak_ocr_workers}}; classification itself needs only {{peak_classifier_workers}}. An average scanned document has {{document_work_ms}} of serial work, but OCR pages run in parallel; a long scan is the tail risk, so the {{completion_budget}} target needs page-level parallelism and burst headroom. The decision log writes {{prediction_bytes_day}} and retains {{audit_bytes}} over the retention window. The first operational constraint is review: routes plus representative samples total {{total_reviews_per_day}} and need {{total_reviewer_days}}. We do not lower cutoffs merely to make that queue look smaller.</p>
+</section>
+
+<section step="2">
+<p>Data quality is where this system earns its right to automate. The model cannot repair a taxonomy that changed meaning, an unreadable scan, or a historical folder move made for convenience.</p>
+
+<h3>What becomes an example</h3>
+<p>{{fig:pipeline}} shows the two paths. A document record and later decision enter label cleaning. In parallel, the same extracted chunks and quality signals are used while serving and stored with the decision. That last copy prevents an old example from being rebuilt with text normalization or taxonomy rules that did not exist when the decision was made.</p>
+<figure data-figure="pipeline"></figure>
+<p>{{fig:example}} shows one example. It keeps a stable content mark so repeated scans and near copies stay in one split. It keeps the taxonomy version because a label's name alone does not say what it meant at the time. We accept reviewer corrections first, then deliberate downstream reclassifications that pass an audit check.</p>
+<p>We exclude conflicts, temporary moves and unknown migrations rather than treating volume as certainty. Reviewer corrections are selected from uncertain documents, so they do not represent every arrival. A reviewed sample of automatic routes supplies a second, separately reported label set.</p>
+<figure data-figure="example"></figure>
+<p>The join is deliberately late. Intake writes an immutable revision record before it enqueues work. Extraction writes a versioned result keyed by that revision. The classifier writes the chunks, quality values, model version, scores and taxonomy version it used.</p>
+<p>A reviewer correction is an event against that decision, rather than an overwrite. The example builder waits for the correction window, resolves the final state, and emits one example per revision. A correction that arrives after a candidate model's cut-off belongs to the next build; it must not leak backwards into that candidate's holdout set.</p>
+<p>{{fig:label-sources}} compares three plausible label sources. Using every historical move gives the most rows, potentially following {{documents_per_day}} arrivals, but it turns temporary filing and obsolete meanings into target values. Using only reviewer corrections is cleanest, but it is concentrated in difficult documents and begins around {{reviews_per_day}}. The chosen third source keeps final corrections and audited deliberate moves, then samples automatic routes by predicted folder and score band. It samples high-risk folders more often and weights each result back to its selection rate.</p>
+<figure id="label-sources"><table class="compare">
+<thead><tr><th>Source</th><th>Potential volume</th><th>What it measures</th><th>Failure</th></tr></thead>
+<tbody>
+<tr><td>Every old folder move</td><td>Up to {{documents_per_day}}</td><td>Past workflow</td><td>Copies temporary moves, old meanings and silent mistakes into training</td></tr>
+<tr><td>Corrections only</td><td>Near {{reviews_per_day}}</td><td>Difficult documents sent to people</td><td>Overstates the error rate and leaves routine arrivals unlike the training set</td></tr>
+<tr class="picked"><td>Clean final decisions plus stratified automatic-route review</td><td>Corrections plus {{automatic_sample_day}}</td><td>Both held and routine documents</td><td>Requires delayed joins, weights and reviewer time</td></tr>
+</tbody></table><figcaption>Three label sources and what each can honestly say</figcaption></figure>
+<p><b>We choose</b> final reviewed decisions, vetted downstream moves and the stratified automatic-route sample. The builder stores why each label was accepted, not just its value, and can exclude a source later without rewriting every historical row. It makes the sample selection before the model's action is known, by a stable mark of the revision, so retries and a later score cannot choose an easier sample. We split after grouping exact repeats, near-duplicate templates and document families; then we reserve a later period. A random row split would let the same customer form teach the model and grade it.</p>
+<div class="talk"><p><b>Interviewer:</b> A customer sends the same contract template, with only names changed, thousands of times. How do you stop that from making the result look excellent?</p><p><b>You:</b> I derive a family key from stable text and layout signals, review collision samples, and put every family on one side of the split. The held-out period then contains genuinely later families and revisions. If the family key is uncertain, I make the split more conservative rather than claiming the row-level score is independent.</p></div>
+<p><b>What can still go wrong:</b></p>
+<ul>
+<li>A stable mark catches exact repeats but not paraphrased templates. Family grouping limits that leak, but overly broad grouping can remove too much training data and make rare-folder estimates noisier.</li>
+<li>The random review sample can arrive late. Delaying promotion until enough sampled reviews close limits biased monitoring, but it also delays a useful release.</li>
+<li>A reviewer can make a systematic mistake. A second reviewer can resolve disagreements, but that work is expensive and cannot be applied to every ordinary route.</li>
+<li>Sender, channel and filename can be useful metadata, but they may encode a destination or a workflow shortcut. We test them by source and remove any feature unavailable or inappropriate at routing time.</li>
+<li>A suggested folder can anchor a reviewer. The review tool shows the document evidence before the suggestion, records whether it was revealed, and audits agreement by suggestion state.</li>
+</ul>
+
+<h3>Labels, evidence and unreadable pages</h3>
+<p>A document can legitimately carry more than one label. {{fig:label-case}} gives the interviewer a small case: its invoice and changed terms are both real subjects, while the legal result is held for a person because its action rule is stricter.</p>
+<figure data-figure="label-case"></figure>
+<p>The input begins with normalized text from headers, the first page, section headings and body chunks. It also carries language, page position and extraction confidence. A later layout feature can help for a document type where text loses a table or letterhead, but it should earn its cost on a measured slice. The destination folder is never an input: it would let the system learn its own answer.</p>
+<p>Long documents cannot simply be cut after the first page. {{fig:long-document}} keeps a page reference with each chunk, encodes chunks, and combines their evidence into document-level folder scores. A reviewer can then open the relevant page under the document's existing access policy rather than being shown a copied document in an application log.</p>
+<figure data-figure="long-document"></figure>
+<p>{{fig:ocr-options}} compares the response to poor extraction. The scale makes the shortcut concrete: {{scanned_docs_day}} enter OCR on a usual day. Sending every one with any low-quality signal to people can exceed the whole expected {{reviews_per_day}} queue before the model has reviewed a single ambiguous document.</p>
+<figure id="ocr-options"><table class="compare">
+<thead><tr><th>Option</th><th>Work at this scale</th><th>Benefit</th><th>Failure</th></tr></thead>
+<tbody>
+<tr><td>Treat extracted text as perfect</td><td>All {{scanned_docs_day}} follow the model path</td><td>Simple model input</td><td>Unreadable words can produce confident nonsense.</td></tr>
+<tr><td>Discard every low-quality scan</td><td>Can add a large share of {{scanned_docs_day}} to review</td><td>Few bad automatic routes</td><td>Review work grows even when most pages are usable.</td></tr>
+<tr class="picked"><td>Carry page quality and evidence</td><td>OCR fleet is {{peak_ocr_workers}} at planned peak load</td><td>Good pages still help; key-page failures are visible</td><td>Needs a policy for which pages are material.</td></tr>
+</tbody></table><figcaption>Ways to handle uncertain extracted text</figcaption></figure>
+<p><b>We choose</b> text first, with page-level extraction quality as a model and action input. If a required page is unreadable, the action is extraction review, not a guess. The first model is a language-aware keyword baseline with a default review route, followed by a fine-tuned text encoder with one independent output per folder. Independent outputs match overlapping folders; a one-of-many output would force the invoice-or-amendment error in {{fig:label-case}}. Each chunk yields folder evidence, the document score is the strongest supported chunks plus a learned document summary, and policy retains those page references. We cap how many near-identical chunks can contribute, so repeated boilerplate cannot win a route by being repeated.</p>
+<div class="talk"><p><b>Interviewer:</b> Handwritten changes are common in one contract subtype. What do you do?</p><p><b>You:</b> I measure that subtype separately. If text extraction loses the material words, I route it for review or add a specialized image-and-layout path with adjudicated examples. I would not claim the general text model can read handwriting.</p></div>
+<ul>
+<li>An extraction confidence summary can miss the one unreadable clause that changes a route, so policy names critical pages by document type.</li>
+<li>Chunk aggregation can overvalue boilerplate repeated on every page; tests include templates and document families, not only random rows.</li>
+<li>Language detection can be wrong on short documents, so uncertain language joins the review decision rather than selecting a confident model path.</li>
+<li>A quality score can be high while a meaningful table was misread. Required-page rules limit that blind spot, but they are taxonomy-specific and can lag a new document family.</li>
+</ul>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. The top path turns an arrival into labels or a review task. The lower path turns reviewed outcomes into a candidate model. They meet at the decision audit, which records what happened without becoming a second raw-document store.</p>
+<figure data-figure="diagram"></figure>
+
+<h4>Routing one document</h4>
+<p>{{fig:serve}} follows the asynchronous path. Intake reuses work only for the same stable content mark, revision, access scope, taxonomy version and release bundle. The router writes one decision for that key, then assigns approved folders and records an audit event in its durable outbox. A sender delivers the event to the audit store after the decision commits; if it cannot be recorded, policy stops automatic routes. If the policy service is unavailable, extraction may finish but routing waits rather than using an unknown folder.</p>
+<figure data-figure="serve"></figure>
+<p>That ordering matters during a taxonomy change. A work item carries the taxonomy version selected at intake. Policy reads exactly that version and records it with the decision; it does not reread the latest taxonomy halfway through processing. A policy publisher marks a version ready only after its rules and folder destinations exist, then intake begins assigning it to new work. In-flight documents finish under their assigned version. This gives every decision one meaning, and it makes a later correction a new event instead of a silent mutation of history.</p>
+
+<h3>Scores and actions</h3>
+<p>The encoder produces a score for every valid folder. A held-out validation set turns each score into an action rule. {{fig:threshold-case}} shows why one cutoff is unsafe: an ordinary invoice can route at its agreed precision, while a legal result with a similar score waits. Low extraction quality can also override a high score.</p>
+<figure data-figure="threshold-case"></figure>
+<p>{{fig:model-options}} compares the model choices.</p>
+<figure id="model-options"><table class="compare">
+<thead><tr><th>Model</th><th>Work at peak</th><th>Strength</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td>Keywords and rules</td><td>Runs on all {{peak_docs_s}}</td><td>Transparent baseline and safe fallback</td><td>Fragile to wording, language and extraction errors.</td></tr>
+<tr><td>TF-IDF linear model per folder</td><td>Runs on all {{peak_docs_s}}</td><td>Measured text baseline with independent scores</td><td>Misses context and distant page evidence.</td></tr>
+<tr><td>One document class</td><td>One score for each arrival</td><td>Small output</td><td>Forces a false choice when folders overlap.</td></tr>
+<tr><td>Image model for every file</td><td>Runs across {{pages_per_day}}</td><td>Can preserve layout</td><td>Costs more before evidence says text is insufficient.</td></tr>
+<tr class="picked"><td>Chunked text encoder with independent folder outputs</td><td>{{label_count}} scores within {{classify_ms}}</td><td>Uses broad text evidence and supports several labels</td><td>Needs careful cutoffs, page evidence and a layout path for hard slices.</td></tr>
+</tbody></table><figcaption>Ways to represent documents and produce folder decisions</figcaption></figure>
+<p><b>We choose</b> the chunked text encoder after the keyword and TF-IDF linear baselines. It trains with one weighted yes-or-no loss per folder, so common folders do not erase rare ones; tiny folders stay review-first until they have enough examples for their own rule. The serving batch contains all valid folders for the version selected at intake, masks retired ones, and returns scores with the chunks that supported them. We fit each folder's score to observed correctness on held-out data, then select a calibrated score cutoff that meets its precision promise and review capacity. We measure coverage too: a model that routes nothing can have perfect precision and no value. The encoder runs in GPU batches across chunks; {{peak_classifier_workers}} at {{target_utilization}} leaves capacity for retries and rolling replacement, while OCR needs the larger {{peak_ocr_workers}} fleet.</p>
+<div class="talk"><p><b>Interviewer:</b> A rare high-risk folder has only a handful of validation examples. Can it route automatically?</p><p><b>You:</b> No. Its precision estimate is too uncertain. It remains review-first while we collect adjudicated examples, and we report it separately rather than borrowing confidence from common folders.</p></div>
+<ul>
+<li>Per-folder score reliability can drift after a new document template, so action coverage and precision are monitored by slice after release.</li>
+<li>Different labels can contradict one another. Explicit taxonomy rules may require a parent when a child is approved, but a vague parent never creates a child label.</li>
+<li>A review queue protects accuracy only while it is staffed. Queue age is a launch guardrail, not a report to read later.</li>
+<li>A model can return all {{label_count}} scores but policy may be slow to evaluate a large rule set. Precompiled versioned rules limit that cost, but a bad compiled policy still needs a rollback independent of the model.</li>
+</ul>
+
+<h4>Learning and releasing</h4>
+<p>{{fig:learn}} is deliberately slower than routing. It makes a candidate from an immutable example snapshot, checks it on a later held-out period, scores beside the serving version, and samples decisions for review before a safe folder subset receives it. A routine refresh of the same design takes this path. A new representation, a new label family or a changed action policy gets a broader review before it changes routes. The registry treats a model, its tokenizer, its score-to-action tables and the taxonomy version range as one release bundle; deploying only new weights would create a training-serving mismatch even if the model file itself were valid.</p>
+<figure data-figure="learn"></figure>
+</section>
+
+<section step="4">
+<p>A release must answer two questions: is the model quality better on known corrected documents, and will the action policy make the operating system safer or worse? {{fig:gates}} puts those gates in order. The gates compare the model and the policy bundle, because a harmless score change can become harmful when a cutoff moves.</p>
+<figure id="gates"><table class="compare">
+<thead><tr><th>Gate</th><th>Data</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Offline model gate</td><td>Later held-out documents, split by family</td><td>Per-folder precision, recall and reliability meet agreed floors in every protected slice. Macro F1 is a diagnostic.</td></tr>
+<tr><td>Offline action gate</td><td>Stratified automatic-route sample, weighted to arrivals</td><td>Precision at each proposed cutoff, coverage and projected review load meet the action promises.</td></tr>
+<tr><td>Score-only gate</td><td>Live arrivals with no changed routes</td><td>Delay, score disagreement, extraction failures and predicted queue load are acceptable.</td></tr>
+<tr><td>Online experiment</td><td>Document-level random holdback with sampled reviews</td><td>Correct automatic routes improve without harming high-risk errors, review age or extraction failures.</td></tr>
+<tr class="picked"><td>Safe release</td><td>Low-risk folder subset with reviewed samples</td><td>Correct routes hold, queue age and reroutes stay within guardrails, and rollback remains ready.</td></tr>
+</tbody></table><figcaption>The gates from held-out documents to changed routing</figcaption></figure>
+<p>We calculate the queue on the candidate's predicted actions before release. At the expected share, routes plus representative samples are {{total_reviews_per_day}} and require {{total_reviewer_days}}. A modest spike to {{review_spike_percent}} becomes {{total_review_spike_day}}, or {{reviewer_spike_days}}. More than a thousand reviewer-days, not model workers, is the real constraint. A release that improves a diagnostic but makes that forecast impossible fails the action gate.</p>
+
+<h4>Evaluate the action, not just the score</h4>
+<p>The holdout is later in time than training and grouped by document family. For each folder we draw a precision-recall curve, then replay the proposed action policy. That replay forecasts routed labels, review work, wrong routes and required-page failures by folder, language, page count and source. Macro F1 remains a warning, not a release criterion, because it treats unlike harms as equal.</p>
+<p>Precision at a cutoff comes from reviewed automatic routes sampled by predicted folder and score band, then weighted back to their arrival rates. Corrections are not mixed into that estimate: they train the model and diagnose the hard tail. Where the old selection chance is logged, inverse-propensity weighting can estimate a correction-only slice, but it does not replace the representative sample.</p>
+<p>A rare folder needs deliberate sampling. At {{rare_folder_documents_day}}, a uniform {{automatic_sample_percent}} sample yields only {{rare_folder_sample_day}} reviewed items each day. Showing {{high_risk_precision}} with no observed error needs about {{clean_positives_needed}} clean positives by the rule of three, or {{rare_folder_sample_days}} at that rate. It stays review-first until stratified sampling and a second review for disagreements close that interval.</p>
+<p>For a routine refresh, offline gates are followed by a score-only period. The candidate records proposed actions while the current bundle still routes. A document-level random holdback then compares current and candidate actions; the main metric is correct automatic routes, with high-risk wrong routes, review age, extraction failure and delay as guardrails. We need {{online_sample_reviews}} sampled reviews per candidate action to see a {{online_change_percent}} change at the chosen conservative error margin. A new representation or taxonomy rule runs this experiment for a longer period before a safe subset release.</p>
+<p>Every promotion records the exact example snapshot, family-split definition, model artifact, tokenizer, taxonomy versions, policy table and gate report. That record makes a later result reproducible: an operator can distinguish “the model got worse” from “a folder meaning or extractor changed.” It also makes rollback well defined. Returning only the weights while leaving a newer threshold table in place is not a rollback.</p>
+
+<h3>When a folder changes meaning</h3>
+<p>Folder names are product data. {{fig:taxonomy-change}} shows a common change: an old broad folder is later split. The old parent labels may still be useful for the parent task, but they do not magically label the new child. A migration table records only reviewed equivalences, and ambiguous history is excluded from child training.</p>
+<figure data-figure="taxonomy-change"></figure>
+<p>{{fig:migration-options}} compares the tempting shortcut with the safer release.</p>
+<figure id="migration-options"><table class="compare">
+<thead><tr><th>Approach</th><th>Scale affected</th><th>Short-term result</th><th>Long-term cost</th></tr></thead>
+<tbody>
+<tr><td>Rename every old label</td><td>Touches all historical assignments</td><td>Many apparent examples immediately</td><td>Teaches a child label from documents never inspected for that distinction.</td></tr>
+<tr><td>Discard all history</td><td>Throws away all older examples</td><td>No migration error</td><td>Throws away useful unchanged labels and delays improvement.</td></tr>
+<tr class="picked"><td>Version meanings and map only reviewed equivalences</td><td>Adds the new child's reviewed arrivals to the queue forecast</td><td>Clean history where it is defensible</td><td>New or split labels begin with more review work.</td></tr>
+</tbody></table><figcaption>Ways to handle a taxonomy change</figcaption></figure>
+<p><b>We choose</b> versioned labels, reviewed mappings and review-first child folders. A mapping is a small governed record: old version and folder, new version and folder, whether the meanings are equivalent, its reviewer and effective interval. The builder follows only mappings marked equivalent; a split is never equivalent to either child. Policy does the same at serving time: it may add a reviewed parent implication, but never guesses a child from its parent. A new child can begin with its definition, reviewed examples and an embedding or language-model suggestion for reviewers, but it earns automatic routing only from evidence reviewed for that child. The training split also groups duplicate scans, customer templates and document families, so a recognizable template cannot appear in both training and test.</p>
+<div class="talk"><p><b>Interviewer:</b> The old Contract folder splits tomorrow. How does the new Amendment folder get trained?</p><p><b>You:</b> It starts in review. We sample real new documents, have people resolve disagreements, keep only mappings known to preserve meaning, and compare the child separately before it earns an automatic route.</p></div>
+<ul>
+<li>Mappings can be correct in policy but incompletely applied in old data, so their coverage and disagreement with reviewers are monitored.</li>
+<li>A taxonomy change can increase review load abruptly; its forecast is checked before the policy becomes active.</li>
+<li>People may disagree on a borderline folder itself. Those examples are retained as uncertainty or escalated, not made into confident contradictory labels.</li>
+<li>A new child adds review work to the existing queue if the release is broad. Starting with selected sources and a queue forecast limits that surge, but delays automatic coverage for the new meaning.</li>
+</ul>
+
+<h3>An explanation that supports correction</h3>
+<p>High-stakes routing needs a useful trail, but it should not pretend that a highlighted word proves model causality. {{fig:audit-record}} records versions, scores, thresholds, extraction quality, the action and page references. A reviewer can inspect the original only through its existing permission checks, then record why the decision changed.</p>
+<figure data-figure="audit-record"></figure>
+<p>{{fig:explanation-options}} keeps the promise modest.</p>
+<figure id="explanation-options"><table class="compare">
+<thead><tr><th>Explanation</th><th>Data at this scale</th><th>Useful for</th><th>Problem</th></tr></thead>
+<tbody>
+<tr><td>Only the final folder</td><td>Minimal record for {{documents_per_day}}</td><td>Fast routing</td><td>A reviewer cannot reproduce or correct the decision.</td></tr>
+<tr><td>Raw document copied into logs</td><td>Approaches {{original_bytes_day}} of incoming data</td><td>Easy debugging</td><td>Broadens access to sensitive content.</td></tr>
+<tr class="picked"><td>Versions, action rule and page evidence references</td><td>{{prediction_bytes_day}}, retained as {{audit_bytes}}</td><td>Review, audit and correction</td><td>Evidence supports a decision; it does not prove the model's internal reasoning.</td></tr>
+</tbody></table><figcaption>Ways to make a routing decision reviewable</figcaption></figure>
+<p><b>We choose</b> an audit trail with controlled evidence references. It lets an authorized reviewer see what was extracted, which policy acted and what changed later. The immutable original remains in the store; the classification audit carries references and minimum decision data. The record contains the candidate labels and their scores, every threshold and override that applied, extraction quality by referenced page, input and model bundle versions, a source revision, and a correction chain. It is enough to reproduce the route and find the original through the existing permission check. It is intentionally not a copy of every token the model read. A correction records both the prior and replacement decision, so a reviewer can see the repair without concealing the original failure.</p>
+<div class="talk"><p><b>Interviewer:</b> Can a highlighted phrase prove why the model routed the document?</p><p><b>You:</b> No. It is supporting evidence for a human to inspect, not a causal claim. The reliable facts are the input version, model version, action rule, scores, page references and correction history.</p></div>
+<div class="talk"><p><b>Interviewer:</b> A release is routing more ordinary documents automatically, but legal corrections and queue age rise. Do you roll back everything?</p><p><b>You:</b> I first stop the affected policy bundle and return those folders to review; the audit tells me exactly which version and decisions are involved. I keep unaffected low-risk folders on the older proven bundle. Then I sample the changed legal routes, separate a threshold shift from extraction or taxonomy drift, and correct each affected decision without duplicating it. A global rollback is appropriate only if the shared extractor, model or policy compiler is implicated.</p></div>
+<p>{{fig:rollback}} draws that rollback: the corrections trace to one release through the audit, the affected folders go back to review at once, and the people fix the routes already made.</p>
+<figure data-figure="rollback"></figure>
+<ul>
+<li>Evidence excerpts can themselves be sensitive, so the audit follows the original document's access policy and is redacted where necessary.</li>
+<li>A retained decision trail does not correct a wrong route. A correction must safely repeat without a second move, identify its author and receive approval before moving a folder.</li>
+<li>Long retention improves investigation but raises storage and access obligations, so retention is a policy decision rather than a model setting.</li>
+<li>Rollback stops new harm but does not undo a route already consumed downstream. The correction workflow records who made a reversing move, but an external workflow may already have acted on the first route.</li>
+</ul>
+</section>
+
+<section step="5">
+<h3>What breaks first</h3>
+<p>{{fig:breaks}} makes the operational order explicit. The likely first bottleneck is the review queue, not the classifier. The system must expose that before it turns a safety valve into an invisible delay.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How we see it</th><th>What we do</th></tr></thead>
+<tbody>
+<tr><td>Review capacity</td><td>Queue age, backlog and override rate rise</td><td>Raise only validated cutoffs, add reviewers, or narrow automation for affected folders.</td></tr>
+<tr><td>OCR quality</td><td>Page confidence and extraction-review share fall or rise by subtype</td><td>Repair extraction, route the subtype for review, or add measured layout evidence.</td></tr>
+<tr><td>New document family</td><td>Score and label mix shift; reviewer corrections cluster</td><td>Hold its automatic routes, collect adjudications and add a slice to release gates.</td></tr>
+<tr><td>Bad release</td><td>Shadow disagreement, wrong routes or guardrails fail</td><td>Return the registry to the prior model and correct affected decisions through the audit path.</td></tr>
+<tr><td>Taxonomy outage</td><td>Policy calls fail or version mismatch rises</td><td>Keep extracted documents queued; never route to an unknown folder.</td></tr>
+</tbody></table><figcaption>Failures, their signals and the first response</figcaption></figure>
+<p>{{fig:policy-down}} draws the last row. Scores have nowhere to go, so the document waits with its text; when the service returns it is judged under the folder version it was given at intake.</p>
+<figure data-figure="policy-down"></figure>
+
+<h4>Keep the queue honest under pressure</h4>
+<p>Workers may finish out of order, but the decision writer accepts only the current revision and its assigned taxonomy version. A late retry cannot replace a newer clean result. A correction points to the decision it reviewed; if a newer revision exists, it becomes evidence for a person to reconcile rather than moving the newer document blindly.</p>
+<p>Queue age is tracked by risk, not only in total. Separate lanes reserve capacity for high-risk work, and automation narrows for the lane whose age rises. The release forecast in step four decides whether the system has enough people before that happens.</p>
+<p>OCR queue lag drives scaling, while page count and extraction quality identify an oversized or broken document family. If OCR is broadly unavailable, scans become extraction-review tasks and stay attached to their originals. Plain-text documents can continue on their separate path without pretending every format is healthy.</p>
+<p>{{fig:ocr-down}} shows a scan during that outage: no empty text is scored, and a person gets a reading task linked to the original.</p>
+<figure data-figure="ocr-down"></figure>
+<p>The audit delivery list is a durable outbox written with the decision. A separate sender retries it to the audit store, and its backlog alarms. If it cannot accept an event, automatic routes stop because the decision would not be traceable.</p>
+<p>{{fig:audit-down}} shows that stop: the record waits safely in the outbox, and the next documents go to people until records land again.</p>
+<figure data-figure="audit-down"></figure>
+
+<h3>The trade-offs we made</h3>
+<p>We accept asynchronous routing because OCR dominates a scanned document's work and a short upload response is more useful than a fragile synchronous deadline. We start with text because it is broadly available and cheaper to serve, while preserving page evidence for the slices where layout matters. We accept lower automatic coverage for high-risk folders because a wrong route has more cost than a visible review. We retain decision records for correction, but references and access control replace a broad second copy of documents.</p>
+
+<h3>What we would watch</h3>
+<p>Every day we watch automatic coverage, correct-route rate from weighted reviewer samples, high-risk false routes, queue age, extraction failure, end-to-end delay, duplicate rate, score reliability and label mix. We segment those by language, scan quality, page count, document family, source channel and taxonomy version. We also compare the current model with the last known-good bundle on a small score-only sample, which separates a shifting input population from a bad new release. A healthy overall number cannot excuse one failing slice.</p>
+
+<h3>What we would build next</h3>
+<p>First, strengthen the review tool: show page references, allow an attributable correction, and capture whether a downstream move was deliberate. Next, add measured layout features for the document families where text loses key structure. Only after the review and taxonomy data are reliable would I consider specialized models for handwriting or image-heavy forms. Those projects improve a known failure mode; they should not distract from the label and action policy that makes the first system safe. The next project must name its target slice, expected queue effect and rollback condition before it receives traffic.</p>
+</section>

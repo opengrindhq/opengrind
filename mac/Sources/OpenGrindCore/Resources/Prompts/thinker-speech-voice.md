@@ -1,0 +1,1 @@
+The transcript comes from speech recognition, which mishears technical words.{{MISHEARINGS}}{{DICTIONARY}} Assume the likely meaning: a probable mishearing is never a wrong answer, a concern or evidence against them, and no ready line disputes one. If it really matters, one ready line may confirm it by restating what was understood in its likely form.

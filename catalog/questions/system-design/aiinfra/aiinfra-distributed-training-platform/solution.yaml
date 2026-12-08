@@ -1,0 +1,107 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: Parameters in the model, value: 400000000000, unit: parameters}
+    - {id: train_tokens, label: Tokens the run trains on, value: 8000000000000, unit: tokens}
+    - {id: ops_per_param_token, label: 'Training operations per parameter per token, forward and backward', value: 6, unit: FLOP}
+    - {id: accelerators, label: Accelerators in the run, value: 16384, unit: accelerators}
+    - {id: chips_per_machine, label: Accelerators in one machine, value: 8, unit: accelerators}
+    - {id: peak_flops, label: 'Dense 16-bit compute of one accelerator, round', value: 990000000000000, unit: FLOP/s}
+    - {id: mfu, label: 'Model flops utilisation reached, pipeline bubble and communication included', value: 0.4}
+    - {id: hbm_bytes, label: High-bandwidth memory on one accelerator, value: 80000000000, unit: bytes}
+    - {id: wg_bytes, label: 'Bytes a parameter for 16-bit weights and gradients', value: 4, unit: bytes}
+    - {id: opt_bytes, label: 'Bytes a parameter for 32-bit master weights and two moments', value: 12, unit: bytes}
+    - {id: pp, label: Pipeline stages the layers are split into across machines, value: 16, unit: stages}
+    - {id: act_bytes, label: 'Activations and buffers per accelerator, measured with recomputation', value: 41000000000, unit: bytes}
+    - {id: seq_len, label: Tokens in one training sequence, value: 4096, unit: tokens}
+    - {id: batch_tokens, label: Tokens in one global step, value: 16777216, unit: tokens}
+    - {id: hidden, label: Width of each layer, value: 16384}
+    - {id: net_bw, label: Network bandwidth of one accelerator between machines, value: 50000000000, unit: bytes/s}
+    - {id: host_bw, label: 'Link from one accelerator to its machine''s memory', value: 25000000000, unit: bytes/s}
+    - {id: store_write_bw, label: Write bandwidth the checkpoint store gives this run, value: 100000000000, unit: bytes/s}
+    - {id: store_read_bw, label: Read bandwidth the checkpoint store gives this run, value: 200000000000, unit: bytes/s}
+    - {id: bg_slowdown, label: Share of step speed lost while a checkpoint writes in the background, value: 0.05}
+    - {id: machine_mtbf_h, label: Mean time between interruptions of one machine, value: 6000, unit: h}
+    - {id: relaunch_s, label: 'Time to notice a failure, swap a spare in and restart every rank', value: 360, unit: s}
+    - {id: lost_share, label: Share of an interval lost at a failure on average, value: 0.5}
+    - {id: spare_machines, label: Spare machines held warm for the run, value: 64, unit: machines}
+    - {id: repair_h, label: Hours to repair or replace one machine and return it as a spare, value: 48, unit: h}
+    - {id: price, label: Price of one accelerator-hour, value: 2, unit: $/accelerator-hour}
+    - {id: slow_frac, label: How much slower one sick accelerator runs, value: 0.2}
+    - {id: replay_spares, label: Spare machines checking steps at any time, value: 8, unit: machines}
+    - {id: replay_gap_s, label: 'Time for one spare to load and recompute one machine''s captured step', value: 120, unit: s}
+    - {id: keep_recent, label: Most recent checkpoints always kept, value: 3, unit: checkpoints}
+    - {id: sdc_mtbf_h, label: Mean time between silent wrong results of one machine, value: 1000000, unit: h}
+    - {id: tol_rel, label: 'Relative difference allowed where a kernel can''t be made reproducible', value: 0.001}
+  formulas:
+    - {id: machines, label: Machines in the run, formula: accelerators / chips_per_machine, unit: machines}
+    - {id: tp, label: 'Ways each layer is split, one per accelerator of a machine', formula: chips_per_machine, unit: ways, aside: true}
+    - {id: dp_copies, label: Copies of the model training side by side, formula: 'accelerators / (tp * pp)', unit: copies}
+    - {id: train_ops, label: Operations to train the whole run, formula: ops_per_param_token * params * train_tokens, unit: FLOP}
+    - {id: ideal_days, label: Days of training if nothing ever failed, formula: 'train_ops / (accelerators * peak_flops * mfu) / DAY', unit: days}
+    - {id: step_s, label: Time of one global step, formula: 'ops_per_param_token * params * batch_tokens / (accelerators * peak_flops * mfu)', unit: s}
+    - {id: attention_share, label: 'Attention work left out of the operation count, as a share of it', formula: 'seq_len / (ops_per_param_token * hidden)'}
+    - {id: per_param_bytes, label: Bytes of training state for each parameter, formula: wg_bytes + opt_bytes, unit: bytes}
+    - {id: wg_per_chip, label: '16-bit weights and gradients on one accelerator', formula: 'params * wg_bytes / (tp * pp)', unit: bytes}
+    - {id: opt_per_chip, label: Master weights and moments on one accelerator once sharded, formula: params * opt_bytes / accelerators, unit: bytes}
+    - {id: mem_left, label: Memory left on one accelerator, formula: hbm_bytes - wg_per_chip - opt_per_chip - act_bytes, unit: bytes}
+    - {id: mem_unsharded, label: Memory one accelerator would need with the optimizer state not sharded, formula: 'wg_per_chip + params * opt_bytes / (tp * pp) + act_bytes', unit: bytes}
+    - {id: dp_sync_s, label: 'Time to move one step''s gradients and weights between copies', formula: wg_per_chip / net_bw, unit: s}
+    - {id: ckpt_bytes, label: Size of one checkpoint, formula: params * opt_bytes, unit: bytes}
+    - {id: snapshot_s, label: 'Pause to copy one accelerator''s shard to its machine''s memory', formula: opt_per_chip / host_bw, unit: s}
+    - {id: write_s, label: Time to write one checkpoint to the store, formula: ckpt_bytes / store_write_bw, unit: s}
+    - {id: restart_s, label: 'Time from a failure to training again, the load included', formula: relaunch_s + ckpt_bytes / store_read_bw, unit: s}
+    - {id: job_mtbf_h, label: Mean time between interruptions of the whole run, formula: machine_mtbf_h / machines, unit: h}
+    - {id: failures_per_day, label: Interruptions of the run a day, formula: 'DAY / (job_mtbf_h * HOUR)', unit: failures/day}
+    - {id: spare_cover_days, label: 'Days of failures the spares not checking cover if none came back', formula: '(spare_machines - replay_spares) / failures_per_day', unit: days}
+    - {id: in_repair, label: Machines away for repair at any time, formula: repair_h / job_mtbf_h, unit: machines}
+    - {id: spare_floor, label: Spares free to swap in on an ordinary day, formula: spare_machines - replay_spares - in_repair, unit: machines}
+    - {id: repair_wait_share, label: Share of time the run would sit idle waiting for repairs, formula: 'repair_h / (job_mtbf_h + repair_h)', aside: true}
+    - {id: shrink_idle_share, label: Share of machines idle if each machine in repair takes its copy out, formula: in_repair * pp / machines, aside: true}
+    - {id: async_cost_s, label: Training time one background checkpoint costs, formula: snapshot_s + write_s * bg_slowdown, unit: s}
+    - {id: interval_s, label: Best time between checkpoints, formula: 'sqrt((async_cost_s + async_cost_s) * job_mtbf_h * HOUR)', unit: s}
+    - {id: lost_per_failure_s, label: Training time lost at one failure, formula: interval_s * lost_share + restart_s, unit: s}
+    - {id: ckpt_goodput, label: 'Share of paid time on useful steps, saves and failures only', formula: '(interval_s - async_cost_s) / interval_s * (job_mtbf_h * HOUR - lost_per_failure_s) / (job_mtbf_h * HOUR)', aside: true}
+    - {id: sweep_h, label: Time for the checks to cover every machine once, formula: machines * replay_gap_s / replay_spares / HOUR, unit: h}
+    - {id: capture_s, label: 'Pause to copy one machine''s step out for a check', formula: wg_per_chip / host_bw, unit: s, aside: true}
+    - {id: capture_share, label: Share of the run's time spent in capture pauses, formula: capture_s * replay_spares / replay_gap_s, aside: true}
+    - {id: capture_bw, label: Store write bandwidth the captures take, formula: wg_per_chip * chips_per_machine * replay_spares / replay_gap_s, unit: bytes/s, aside: true}
+    - {id: sdc_interval_h, label: Mean time between silent wrong results in the run, formula: sdc_mtbf_h / machines, unit: h}
+    - {id: rollback_lost_h, label: 'Run time thrown away at one rollback, on average', formula: '(sweep_h * HOUR + HOUR * lost_share) / HOUR', unit: h, aside: true}
+    - {id: sdc_loss_share, label: Share of the run's time lost to rollbacks, formula: rollback_lost_h / sdc_interval_h, aside: true}
+    - {id: goodput, label: 'Share of paid time on useful steps, checks and rollbacks included', formula: 'ckpt_goodput * (replay_gap_s - capture_s * replay_spares) / replay_gap_s * (sdc_interval_h - rollback_lost_h) / sdc_interval_h'}
+    - {id: block_interval_s, label: Best time between checkpoints if training stops to write, formula: 'sqrt((write_s + write_s) * job_mtbf_h * HOUR)', unit: s, aside: true}
+    - {id: block_goodput, label: Share of paid time on useful steps if training stops to write, formula: '(block_interval_s - write_s) / block_interval_s * (job_mtbf_h * HOUR - block_interval_s * lost_share - restart_s) / (job_mtbf_h * HOUR)', aside: true}
+    - {id: wall_days, label: 'Days the run takes with failures, checkpoints and checks', formula: ideal_days / goodput, unit: days}
+    - {id: sdc_per_run, label: Silent wrong results expected over the run, formula: wall_days * DAY / HOUR / sdc_interval_h, unit: faults, aside: true}
+    - {id: run_cost, label: 'Cost of the run, spares included', formula: '(accelerators + spare_machines * chips_per_machine) * wall_days * DAY / HOUR * price', unit: dollars}
+    - {id: block_extra_cost, label: Extra cost of the run if training stops to write, formula: '(ideal_days / block_goodput - ideal_days / ckpt_goodput) * DAY / HOUR * (accelerators + spare_machines * chips_per_machine) * price', unit: dollars, aside: true}
+    - {id: rollback_cost, label: Cost of the run time one rollback throws away, formula: 'rollback_lost_h * (accelerators + spare_machines * chips_per_machine) * price', unit: dollars, aside: true}
+    - {id: straggler_cost_h, label: Extra spend an hour while one accelerator runs slow, formula: accelerators * price * slow_frac, unit: dollars/h}
+    - {id: straggler_breakeven_s, label: Slow time after which swapping the machine is cheaper, formula: restart_s / slow_frac, unit: s}
+    - {id: ckpt_storage, label: Storage for the checkpoints kept, formula: '(keep_recent + ceil(sweep_h)) * ckpt_bytes', unit: bytes}
+    - {id: hash_blind_share, label: 'Share of an accelerator''s memory the copies'' hashes can''t see', formula: opt_per_chip / hbm_bytes, aside: true}
+    - {id: tol_through, label: 'Change to a slice''s averaged gradient that a fault under the tolerance makes', formula: tol_rel / dp_copies, aside: true}
+rubric:
+  strong:
+    - Works out the operations, the days at a stated model flops utilisation and the memory per accelerator, and shows why the optimizer state must be sharded across copies
+    - Derives the run's mean time between failures from one machine's, and sets the checkpoint interval from it and the checkpoint's real cost
+    - Cuts the checkpoint pause to a copy into machine memory, writes shards in the background, and commits with a file written last after checksums
+    - Puts the data position and every seed in the checkpoint, so a restart neither repeats nor skips data
+    - Finds crashes, hangs and slow machines by heartbeats, a timeout on collectives and per-worker step time, and swaps in a warm spare with numbered attempts
+    - Catches silent corruption by recomputing steps on other machines and comparing copies, and keeps checkpoints far enough back to roll back past it
+  weak:
+    - Sizes memory by the weights alone, with no gradients, optimizer state or activations
+    - Treats failure as rare, or checkpoints on a fixed hour with no sum behind it
+    - Stops training for the whole write to storage, or writes one file with no commit marker
+    - Restarts with a fresh data order, or leaves the loader's position out of the checkpoint
+    - Calls the run healthy because the loss goes down, with no check for one bad chip
+    - Answers how many accelerators or how long with no utilisation and no cost
+commonMistakes:
+  - Counting only the weights in memory, so a plan that cannot fit looks fine
+  - Stopping training for every checkpoint write, which costs days over a run at these failure rates
+  - Writing checkpoint files in place with no final commit, so a crash mid-write leaves nothing loadable
+  - Leaving the data loader's position and the seeds out of the checkpoint, so a restart repeats or skips data
+  - Letting one slow machine set the pace of every step for hours instead of swapping it
+  - Trusting the loss curve alone, so a chip that quietly corrupts numbers goes unseen
+vocabulary: [model flops utilisation, data parallelism, pipeline parallelism, tensor parallelism, sharded optimizer state, activation recomputation, collective operation, checkpoint manifest, goodput, hot spare, straggler, silent data corruption, mean time between failures, gang scheduling, deterministic replay, data loader position]

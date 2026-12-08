@@ -1,0 +1,312 @@
+<section step="1">
+<p>A labelling platform sounds like a to-do list. The hard parts hide in three facts. People are the expensive, scarce resource, so every judgement that changes nothing is money thrown away, and the machines that hand the work out cost almost nothing next to them. People make mistakes, so a label is trusted only when enough of the right people agree, and "agree" has to mean more than two people happening to pick the common answer. And people change: a careful contractor gets tired, rushes, or hands the account to someone else, so a record from last month says little about today. A weak answer labels every item three times, takes the majority, and has a manager glance at a few items before shipping. A strong one asks for a third answer only when it can change the outcome, weighs each answer by its author's record, measures that record with known answers and an honest interval, and releases a batch only after a sample sized to bound its error. So we start by asking who labels, how much, and what "trusted" must mean.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much is labelled, and by whom?</p><p><b>Interviewer:</b> Across every project, about {{items_day}}. Images with boxes and classes, and short texts with classes or highlighted spans. Some annotators are staff; most are contractors from outside firms.</p></div>
+<div class="talk"><p><b>You:</b> How long does one judgement take, and how long do people work?</p><p><b>Interviewer:</b> About {{judge_s}} on average, more for boxes and less for a yes or no. A person labels about {{shift_h}} in a day.</p></div>
+<div class="talk"><p><b>You:</b> What does "trusted" mean for the people training on it?</p><p><b>Interviewer:</b> A released batch must be wrong on fewer than {{reject_err}} of its items, and they want to be able to say that with confidence, not hope. They also want to know where each label came from.</p></div>
+<div class="talk"><p><b>You:</b> Is some of the data sensitive?</p><p><b>Interviewer:</b> Yes. Some is public, some is internal only, and some holds personal details that only named staff may see. A contractor must never see what they aren't cleared for.</p></div>
+<div class="talk"><p><b>You:</b> Do we have items whose right answer is already known?</p><p><b>Interviewer:</b> Each project can have experts label a set carefully. They cost about {{expert_price}}, against {{price_hour}} for an ordinary annotator-hour.</p></div>
+<div class="talk"><p><b>You:</b> How big is a batch, and who decides it is ready?</p><p><b>Interviewer:</b> A manager releases about {{batch_items}} at a time. Today a lead looks at a few and says yes. That's what we want to replace.</p></div>
+
+<h3>What we will build</h3>
+<p>A platform for labelling work done by people. It must do five things:</p>
+<ul>
+<li>Let a manager set up a project: its items, its guideline with a version, its batches and who may work on it.</li>
+<li>Hand each item to the right number of people, one at a time, and take the answers back, even when a laptop closes halfway.</li>
+<li>Decide when the answers on an item are enough to trust, and send the hard ones to experts.</li>
+<li>Keep a record of every person's quality over time, and act when it falls.</li>
+<li>Check each finished batch, and release it as an immutable, versioned dataset where every label says where it came from.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Bounded error.</b> A released batch is under {{reject_err}} wrong, at ninety-five percent confidence.</li>
+<li><b>No wasted people.</b> No item gets more answers than it needs, and no answer is paid twice.</li>
+<li><b>Walls hold.</b> Nobody sees an item above their clearance, and we can show it.</li>
+<li><b>Lineage.</b> Every released label names the answers, people and guideline version it rests on.</li>
+</ul>
+<p>We leave out hiring and paying the contractors (we only count what is owed), the labelling tools' drawing details, models that suggest labels, and the storage system behind dataset versions, which is its own question. Pairs of answers people prefer, used to tune a language model, are another question too; they reuse this platform's agreement and quality parts unchanged. A generic job queue with leases is covered elsewhere; here the leases are tied to people and items, which is what changes them.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose about how often people are right, what known answers to mix in, and what a batch must prove.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The unit that matters here is the annotator-hour. One person makes {{judge_per_ann_day}}. If two typical people label an item, they agree with chance {{agree_rate}}, and a third is asked only when they split, so an item takes {{judgements_item}} on average. Add the known-answer items mixed in at {{gold_rate}} of what is served, and the platform serves {{served_day}}. That is {{ann_hours_day}} of work, which needs {{annotators}} on the books once absence and training are allowed for, at {{labour_day}}. The items that stay unsure go to experts, {{expert_day}} more, so a finished item costs {{cost_per_item}} in people's time. Two costs come later in the design: reviewing each batch, and the experts who label fresh known answers. With both, an item costs {{total_cost_item}}.</p>
+<p>{{fig:people}} draws the work to scale. One person on every item would need {{once_hours_day}}, and three on every item {{three_hours_day}}. The last bar is what the first deep dive chooses: two people, and a third only on a split. Notice how far it sits from three. The third answer on an item where two already agree cannot change a majority, so most of the third bar buys nothing.</p>
+<figure data-figure="people"></figure>
+<p>Now compare the machines. Answers come in at {{busy_rate}} averaged over the day, and at any moment only {{leases_in_flight}} are held by someone, a few times that in the busiest working hours. A year of items in an object store, sized as if every one were an image, costs {{store_month}}, and the answers are a small fraction of that. People cost {{labour_day}}. So the platform is not a throughput problem: one relational database holds every lease and answer, and the design should spend machine work freely wherever it saves a judgement. Every deep dive below is about people's time and trust, not servers.</p>
+
+<h3>The API</h3>
+<p>Annotators, reviewers and experts all work through the same few calls. Nobody chooses their own item.</p>
+<pre><code>POST /tasks/next
+  body:    project
+  returns: slot, attempt, item, guideline version, expires</code></pre>
+<pre><code>POST /tasks/:slot/heartbeat
+  body:    attempt
+  returns: expires</code></pre>
+<pre><code>POST /tasks/:slot/submit
+  body:    attempt, answer, seconds
+  returns: stored | already stored | stale</code></pre>
+<p class="note">The item's bytes come with the task, streamed by the task service under that lease. There is no link to an item that works without one.</p>
+<pre><code>POST /projects/:id/items
+  body:    items, tier, batch
+POST /projects/:id/guidelines
+  body:    text, classes, what changed
+GET  /batches/:id
+  returns: progress, review result, released version</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the platform keeps. <code>items</code> are one row each, with the tier that decides who may see them and, for the few used to score people, the known answer. <code>slots</code> are the unit handed out: one per person an item is to be shown to. A slot's lease is three columns, its holder, its attempt number and its expiry, and the attempt number is what makes a late answer safe. <code>answers</code> are never changed once written; they are unique on slot and attempt, so a retried submit is stored once, and unique on item and person, so nobody answers one item twice. A released <code>label</code> lives in the dataset store and carries the answers it rests on, each with its person and guideline version.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the left. Everyone uses one web app. The gateway signs people in and attaches their employer and clearances, which the project service keeps with projects, guidelines and batches. The task service takes uploads into the item store, hands out slots under leases, streams each item to the person holding it, and stores answers. Three workers read the task store behind them. The aggregator turns answers into labels, or opens another slot. The quality scorer marks every answer on a known-answer item and keeps each person's record. The release gate samples finished batches for review and writes passed ones to the dataset store, where training jobs read them by version.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is how work is handed out. {{fig:assign-options}} compares three ways.</p>
+<figure id="assign-options"><table class="compare">
+<thead><tr><th>A queue per project</th><th>Push work to people</th><th class="picked">Slots in the task store, pulled<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Familiar</li><li>Scales far past our rate</li></ul></td><td><ul><li>A central plan can balance load</li></ul></td><td class="picked"><ul><li>Clearance, overlap and "not twice by one person" checked in one transaction</li><li>A lease is a row, so expiry is a query</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A message can't say "not to this person" or "not above this tier"</li><li>A second store for leases anyway</li></ul></td><td><ul><li>Work assigned to someone who went home</li></ul></td><td class="picked"><ul><li>One database to run</li><li>Would need sharding far above our rate</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to hand out work</figcaption></figure>
+<p>Slots in the task store win. Every rule about who may take an item is a condition on the same rows, and at {{busy_rate}} with {{leases_in_flight}} held, one primary is far from busy. Its standby confirms every write before the primary acknowledges it. A few writes a second can afford that wait, and an answer someone was told is stored, and will be paid for, is never lost when the primary fails.</p>
+
+<h3>One annotator takes a task and answers it</h3>
+<p>{{fig:label-task}} follows one task. Notice step 3: one conditional update both picks the slot and leases it, so two people asking at once can't get the same slot, and the person's clearance and past answers are conditions of that same update. Step 5 is the only way to an item's bytes. Notice the frame: while the task is open, the app keeps the lease alive, so a long task is never taken away, and a closed laptop gives the slot back within {{lease_idle_s}}. Step 14 is what makes a late or repeated submit safe.</p>
+<figure data-figure="label-task"></figure>
+<p>{{fig:late-submit}} is that late submit. A closed laptop stops the signs of life, the slot goes to someone else under a new attempt, and the first answer, when it finally arrives, matches nothing and is refused. The item is answered and paid once.</p>
+<figure data-figure="late-submit"></figure>
+
+<h3>New answers become a label and a score</h3>
+<p>{{fig:resolve}} is what happens behind the app. Both workers read the answers table by its increasing id from a position they store, so a restart reads on from there and no answer is missed. Notice the two frames on the aggregator: an item is either sure enough and closed, or it gets exactly one more slot. The quality scorer only acts on known-answer items, and only the last frame, a person's test tripping, changes anything already decided.</p>
+<figure data-figure="resolve"></figure>
+
+<h3>A finished batch is checked and released</h3>
+<p>{{fig:release}} is the last step of every batch. Reviewers are not a separate system: the gate opens review slots, and reviewers take them through the task service like anyone else. Notice step 8. The version exists only once its manifest is written, after every file, so a gate that dies halfway leaves nothing a training job can read.</p>
+<figure data-figure="release"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve more time. Cutting the work up and handing it out without wasting people or crossing a wall. Deciding when the answers on an item are enough. Knowing each person's quality as it changes. And deciding a batch is good enough to release.</p>
+
+<h3>Splitting and handing out the work</h3>
+<p>Every answer costs about {{judge_s}} of a paid person. The platform decides four things for each one: what the unit of work is, who gets it and for how long, how many people see each item, and how often a person is quietly tested. Each choice either saves annotator-hours or spends them, so each is sized.</p>
+
+<h4>The unit, and the lease</h4>
+<p>The unit is one item that takes about {{judge_s}}. An item that would take much longer, a long document or a dense street scene, is cut at upload into parts of about that size, with a little overlap at the edges, and each part is labelled as an item. Short units keep a lost lease cheap, let known-answer items look like everything else, and let a person's record fill at a steady rate.</p>
+<p>A slot is leased, not given. Its row holds the holder, an attempt number that goes up by one each time it is handed out, and an expiry {{lease_idle_s}} ahead, which the app pushes forward while the task is open. Three ways to set this up:</p>
+<ul>
+<li><b>No lease, first answer wins.</b> Two people can work the same slot, and one of them is wasted. At {{served_day}}, even a small share of duplicates is a lot of paid time.</li>
+<li><b>A long fixed lease,</b> say half an hour. A closed laptop holds the slot for the whole half hour, and because we finish items before starting new ones, that item, and the batch it belongs to, waits.</li>
+<li><b>A short lease kept alive by the app.</b> A long task stays held while it is open, an abandoned one comes back within {{lease_idle_s}}, and the cost is a small write every half minute from each of {{leases_in_flight}}.</li>
+</ul>
+<p>The attempt number makes the edges safe. A submit carries the attempt it was given. The task store accepts it only if the slot still has that attempt, and stores the answer under a unique key of slot and attempt, in the same transaction that marks the slot done. A lease that expired is not taken away until someone else is given the slot, so a person who was offline for a few minutes still lands their answer if nobody else has started. If someone has, the old attempt is refused as stale, and the app says so. Pay is counted from stored answers, so one answer is paid once however often its submit is retried.</p>
+
+<h4>Who gets which slot</h4>
+<p>The claim looks only at slots the person may take. Among those, it picks the ones on items nearest done first. An item closes only when its last answer is in, so spreading first answers across a whole batch would leave every item half done until the end; finishing items first lets batches close in order and reach the gate. Across projects, the platform shares out annotator-hours, not tasks, since a box-drawing task can take several times a yes-or-no. Each project has a share of hours. A person's next task comes from the project furthest below its share, among those they are trained for. So one huge batch can't hold up a small one. The two first answers on an item go to people from different employers where the pool allows, so one firm's habits can't make both agree. And the unique key of item and person means nobody answers an item twice, even through two slots.</p>
+
+<h4>How many people per item</h4>
+<p>This is where most of the money goes. {{fig:overlap}} works it out for a two-way label and a typical person who is right {{acc}} of the time.</p>
+<figure data-figure="overlap"></figure>
+<p>Three people on every item take the majority, and are wrong on {{err_three}} of items. Now ask two, and a third only when they split. Two typical people agree on {{agree_rate}} of items. When they do, a third answer can't change the majority, so asking it is pure cost. When they split, the third decides, exactly as it would have in the fixed scheme. So the two schemes always reach the same label, and the error is the same, {{err_split}}, for {{judgements_item}} instead of three: {{ann_hours_day}} against {{three_hours_day}}. Then do better with the same hours: send the third answer on a split to the steadiest people, those right {{strong_acc}} of the time. The error falls to {{err_routed}}. Splits are about one item in five. Add the pairs that agree on a rare class, which get a third too, the known answers this group also sees, and headroom, and about {{strong_pool}} are kept for it, a small group.</p>
+<p>The overlap is not a constant. It follows from the confidence the project asks for, {{accept_conf}}, and from the records of the people who answered, which the next deep dive turns into a number. Two careful people who agree close an item. Two who are right only four times in five come to about ninety-four in a hundred when they agree, and get a third, and so does a pair agreeing on a class the project rarely sees, as the next deep dive shows. An item still unsure after three goes to an expert: about {{expert_share}} of items, costing {{expert_day}}.</p>
+
+<h4>Known answers, mixed in</h4>
+<p>A person's record needs items whose answer we know. They are mixed in at {{gold_rate}} of what is served, claimed through the same update, shown the same way and paid the same, so nobody can tell them apart. Each person sees {{gold_per_ann_day}}, enough for the record in the third deep dive. They are drawn from the same project and tier as live work, from items experts labelled, with the rare classes a little over-represented so each class's record fills.</p>
+<p>The pool has to be big. A project keeps {{gold_pool}} live, so one person would take {{gold_pool_days}} to see them all, and is never shown one twice. But a contractor team of {{vendor_team}} that shares answers in a chat pools as many answers as the pool holds, about two thirds of its items, in {{team_pool_days}}. Three rules follow.</p>
+<ul>
+<li><b>Items wear out.</b> Each known item is served at most {{gold_views}} times and then retired. Experts label replacements from live items every day, which costs {{gold_refill_day}}. That is part of the cost per item in step 2, not an extra.</li>
+<li><b>Each employer gets its own slice.</b> A firm's people are served only its slice, so a team that shares answers drains its own slice, a share of the pool, and nothing it learns helps another firm.</li>
+<li><b>A leak has a test.</b> For each firm, the platform reads two numbers over its last {{gold_window}}. One is its accuracy on known answers, with its interval. The other is the accuracy its agreement with other firms' people on live items implies, given those people's records. The firm is flagged when the low end of the first sits above the high end of the second. Honest teams sit inside each other's range; a team that knows the answers is right on known items and no better than anyone on live ones.</li>
+</ul>
+<p>A leak then burns one firm's slice and names the firm.</p>
+
+<h4>Walls around the data</h4>
+<p>Every item has a tier: open, internal or restricted. Every person has clearances for tiers and projects, set by the project service. The wall is kept in two places, so one bug can't breach it. First, the claim's own condition: a slot above the person's clearance is never a candidate, so it never reaches them. Second, the bytes: the task service streams an item only to the current holder of a lease on it, and there is no link that works anywhere else. Every read checks the person's clearance as it stands now, not as it stood at the claim. Revoking a clearance ends that person's open leases at once, and their slots go back to the pool. At {{busy_rate}}, streaming every item through the service costs little. Known-answer items for a tier come from that tier, so the mixing can't leak anything either.</p>
+<p>Restricted items go to named staff only. A contractor is never a candidate for one, redacted or not. A redacted copy would keep the promise only if the redaction never missed, and a blur that misses one face in a thousand breaks it. Proving it would mean staff checking a share of copies, and a clean month would only show the miss rate is under about three over the number checked. Paying staff for the restricted work is simpler, and it is what the interviewer asked. {{fig:walls}} puts the rules side by side.</p>
+<figure data-figure="walls"></figure>
+<p>{{fig:revoke}} shows a clearance taken away while a task is open. The person's leases end in the same transaction, and their next read is refused, because every read checks the clearance as it stands now.</p>
+<figure data-figure="revoke"></figure>
+<p>Every read is logged with person, item and attempt. Each night a job joins the reads with the clearances as they stood at the time, and any mismatch is an incident. A planted restricted test item that no contractor should ever reach pages security if one does.</p>
+
+<figure id="overlap-options"><table class="compare">
+<thead><tr><th>Three on every item</th><th>One person, spot-checked</th><th class="picked">Two, a steady third on a split<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple to explain</li><li>{{err_three}} wrong</li></ul></td><td><ul><li>Cheapest: {{once_hours_day}}</li></ul></td><td class="picked"><ul><li>{{err_routed}} wrong</li><li>{{ann_hours_day}}</li><li>Agreement measured on every item</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{three_hours_day}}</li><li>The third answer can't change two that agree</li></ul></td><td><ul><li>Each item is as wrong as one person, one in ten</li><li>No agreement to learn from</li></ul></td><td class="picked"><ul><li>A split item waits for a third</li><li>A pool of steady people to keep</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose how many people label an item</figcaption></figure>
+<p>{{fig:overlap-options}} compares them. <b>We choose two answers, with a third from the steadiest people only on a split</b>, handed out as short leases with attempt numbers, items nearest done first, known answers mixed in at {{gold_rate}}, and walls kept in both the claim and the read. It gives fewer wrong labels than three people on every item, for the hours of {{judgements_item}}.</p>
+<div class="talk"><p><b>Interviewer:</b> A project's guideline changes, and the typical person drops to being right four times in five. What happens to your overlap and your bill?</p><p><b>You:</b> Two people then agree on about two items in three, and two who agree are less convincing: at four in five, each answer is worth about two bits, so an agreeing pair comes to about ninety-four in a hundred sure, just under {{accept_conf}}. So every item gets a third answer, the hours reach the fixed scheme of three, and a split now goes to an expert more often. The overlap rises by itself, from the records, with no setting changed. The bill shows it at once, and so does the agreement past chance on the classes that changed, which tells the manager the guideline is the problem, not the people.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A person works offline for longer than the lease.</b> If someone else took the slot meanwhile, their answer is refused as stale and the time is lost. The app warns when its signs of life stop getting through, so a long task isn't finished blind.</li>
+<li><b>The steadiest pool runs dry.</b> When splits rise, as after a guideline change, the {{strong_pool}} can't keep up, and split items wait. A single next-best answer would not close a split: someone right ninety-four times in a hundred leaves it just under {{accept_conf}}, and every such split would then go to an expert. Left uncapped, that would cost {{fallback_expert_day}}. So after a day's backlog a split gets two answers from the next-best people, which together close it, or waits for an expert within a daily cap on expert-hours.</li>
+<li><b>Known answers that look different.</b> If known items are cleaner or older than live ones, people learn to spot them and try harder only there. They are drawn from live items experts labelled, and the share of known answers a person gets right is compared with how well they agree with peers on live items; a gap is a sign.</li>
+<li><b>Screens can be photographed.</b> The walls stop the bytes, not a phone. Each restricted item is shown with the viewer's pseudonym in a faint watermark, so a leaked picture names its source.</li>
+<li><b>A firm shares answers.</b> Its slice is retired. Every label where one of its people was the deciding answer is decided again with records fitted from live agreement alone, and its work in released batches goes out as a new version.</li>
+<li><b>Cutting a long item loses context.</b> Parts overlap a little, and a project can choose larger units, at the price of fewer known-answer checks per hour.</li>
+<li><b>The task store fails over.</b> For the minute it is down no sign of life lands, so all {{leases_in_flight}} held look expired when it returns, and the first claims would hand those slots to new people while the holders are still working. So a promoted store first pushes every expiry forward by {{lease_idle_s}} before it serves a claim, giving each holder one more lease to show they are there.</li>
+</ul>
+<p>{{fig:failover}} walks that failover: the signs of life that didn't land, the expiries pushed ahead before any claim, and the holder who keeps the slot.</p>
+<figure data-figure="failover"></figure>
+
+<h3>When agreement is enough to trust a label</h3>
+<p>Two people gave the same answer. Is that label right? It depends on how likely they were to agree anyway, and on who they are. {{fig:agreement}} shows the first trap: two people label a thousand comments as fine or toxic.</p>
+<figure data-figure="agreement"></figure>
+<p>They match on ninety-two in a hundred, which sounds strong. But nine comments in ten are fine, and each of them calls about one in twelve toxic, so two people who answered by the class shares alone would match on about eighty-five in a hundred. What they add beyond chance is the difference, scaled by what was left to gain, and it comes out at about forty-six hundredths, under the bar of six tenths a project sets for a class to be trusted. Split by class, the reason is plain: they match on fine almost always, and on toxic only half the time, which is the class the model is being trained to find.</p>
+
+<h4>Agreement past chance, per class</h4>
+<p>So the platform measures agreement past chance, for each class and each guideline version, on the first two answers of live items, which went to people chosen at random among those trained, so they are a fair sample. It is reported with its uncertainty: on a thousand items like these the standard error is about six hundredths, so a reading of forty-six hundredths is under six tenths even at the top of its range; a class seen on only a few dozen items shows "not enough yet". A class under the bar is a problem with the guideline or the class, not the people, since everyone finds it hard. The manager sees which class and why; its items go to experts until a new guideline version is out, and the answers given under the old version for that class are not counted.</p>
+
+<h4>Deciding one item</h4>
+<p>Agreement past chance judges a class. Each item still needs its own answer. Three ways to decide it:</p>
+<p><b>Majority vote.</b> Every answer counts the same. {{fig:weighing}} shows where that goes wrong: two people who are right seven times in ten say positive, one who is right ninety-seven times in a hundred says negative, and the heads say positive.</p>
+<figure data-figure="weighing"></figure>
+<p><b>Weigh each answer by the person's record.</b> Each answer is evidence. A person right a share p of the time makes their answer about p over one minus p times likelier if it is true than if it is not, which in the figure is about one and a quarter bits for each of the weak two and about five for the strong one. Add the bits on each side, add the class shares as a starting lean, and the total says how sure we are. Here negative wins, but only about eighty-six in a hundred sure, which is under {{accept_conf}}, so one more answer is asked. With real classes the weight is not one number per person: it comes from each person's table of what they answer when the truth is each class, so someone who over-calls toxic counts for less when they say toxic than when they say fine.</p>
+<p><b>Estimate every record and every true label at once.</b> Records come from known answers, but those are only {{gold_rate}} of a person's work. The live answers say more: a person who keeps disagreeing with careful peers is probably the one who is wrong. So once a night, per project, the aggregator fits each person's table and every item's likeliest label together, going back and forth until they settle. Known-answer items are held at their known labels to anchor the fit. New people are pulled toward the project's typical record until they have enough answers of their own. A record with few answers in a class counts at the low end of its interval for that class, so thirty right in thirty counts as about nine in ten. The fitted records become the weights for the next day, stored with a version that every label then names.</p>
+<p>The threshold turns all this into the overlap. Two typical people who agree come to about six bits, near ninety-nine in a hundred sure, and close the item. A split settled by one of the steadiest people comes to about five bits, about ninety-seven in a hundred, and closes. A split settled by a typical third comes to about three bits, ninety in a hundred, and does not: it goes to an expert, whose answer closes it and is marked as an expert's in the lineage. An expert can also say the item is ambiguous under the guideline, which becomes its label and a note for the next guideline version, rather than a forced guess.</p>
+<p>Those sums took the two answers as equally common. The class lean changes them, and the estimates should say how. At nine fine comments to one toxic, the lean is about three bits toward fine. Two typical people agreeing on toxic then come to about three bits on balance, ninety in a hundred, so they get a third answer: about nine items in a hundred, which adds that much to the {{judgements_item}} of step 2 on such a project. That is about four percent more hours, well inside the headroom of {{staff_headroom}}, and it is counted in the steady pool. A split whose steady third says toxic nets under two bits, about seventy-eight in a hundred, and goes to an expert. That is where most of the {{expert_share}} of items sent to experts come from: splits and agreements on the rare classes, which are the labels most worth an expert's time.</p>
+<p>Boxes and spans are decided the same way once they are matched. Two people's boxes on one image match when the area they share is at least half the area they cover together. Each matched box, with its class, is then a yes-or-no judgement with its own confidence, weighed exactly as above. A box only one person drew opens a slot asking someone else whether it is there. Spans in a text match on the characters they share, by the same rule. Agreement past chance for boxes and spans is read per class on the matched pairs, and a box that nobody else matched counts as a disagreement.</p>
+<figure id="decide-options"><table class="compare">
+<thead><tr><th>Majority vote</th><th>Weights from known answers alone</th><th class="picked">Records and labels fitted at once, threshold per item<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Easy to explain</li></ul></td><td><ul><li>Careful people count for more</li><li>Simple to compute</li></ul></td><td class="picked"><ul><li>Uses every answer, not only the known ones</li><li>Per class, so an over-caller counts less on that class</li><li>Asks for more only where it can change the label</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A careless person counts like a careful one</li><li>No confidence, so no rule for when to ask again</li></ul></td><td><ul><li>Rare classes have few known answers per person</li></ul></td><td class="picked"><ul><li>Hard to explain a single label to a manager</li><li>A group answering alike can pull the fit</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide an item from its answers</figcaption></figure>
+<p>{{fig:decide-options}} compares them. <b>We choose records and labels fitted at once, with a confidence threshold of {{accept_conf}} per item</b>, and agreement past chance per class as the test of the guideline. The weights put trust where the record is, the threshold asks for another answer only when it can change the outcome, and the per-class check tells a hard guideline from careless people.</p>
+<div class="talk"><p><b>Interviewer:</b> One class is one item in a hundred, and two people match on ninety-nine items in a hundred. Is that class working?</p><p><b>You:</b> We can't tell from that. Two people who never saw the rare class at all, and called everything common, would match on ninety-eight in a hundred. I'd look at how often they match on the rare class itself, among items either called rare, and at agreement past chance with its interval. With one item in a hundred, a thousand items hold about ten rare ones, so the number is too thin to say; the class shows "not enough yet" until a few hundred rare items are in, and known answers for it are over-represented so each person's record on it fills faster.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>People who agree for the wrong reason.</b> A team trained together, or sharing answers, agrees with itself, and a fit that trusts agreement trusts them. Known answers anchor the fit, and the two first answers come from different employers where the pool allows, so a team can't vouch for itself.</li>
+<li><b>The class shares move.</b> The starting lean comes from the project's recent shares. A batch from a new source with far more of the rare class starts with the wrong lean, which slows items toward the threshold rather than flipping them; the shares are refitted with each night's run.</li>
+<li><b>The nightly fit moves a closed item.</b> New records can lower the confidence of an item closed yesterday. An unreleased item that falls under {{accept_conf}} is reopened for one more answer; a released one is changed only through the re-score path in the next deep dive, so released versions don't churn.</li>
+<li><b>Ambiguity that is real.</b> Some items have no right answer under the guideline. Experts marking them ambiguous keeps them out of the error count, and a rising share is a guideline problem for the manager.</li>
+</ul>
+
+<h3>Each annotator's quality over time</h3>
+<p>Weights are only as good as the records behind them, and records go stale. A new contractor's first day says little, a good one can slip, and a bad actor can start well. The platform needs a record with an honest error bar, a rule for probation and removal, and a way to undo the damage after a slip is found.</p>
+
+<h4>A record with its interval</h4>
+<p>A person's accuracy on known answers is a count of rights out of a count seen, and the count seen decides how much it means. {{fig:interval}} shows it against the bar of {{bar_acc}}, below which a person goes on probation.</p>
+<figure data-figure="interval"></figure>
+<p>After one day, {{gold_per_ann_day}}, a person who is really right {{acc}} of the time has an interval from {{lo_day}} to {{hi_day}}: it straddles the bar, so a day says nothing either way. Over a window of the last {{gold_window}}, about a week of work, the same person's interval is {{lo_win}} to {{hi_win}}, clear of the bar. Someone who has slipped to {{drop_acc}} shows {{lo_drop}} to {{hi_drop}} over the same window, wholly under it. Each end is a one-sided bound at ninety-five percent; at small counts the platform uses an interval that stays between none right and all right, rather than the plain normal one the figure draws, which can run past all right.</p>
+<p>The rules follow from the interval, not the point. A new person labels a first set made only of known answers before any live work, and starts at the project's typical record until their own fills. A person goes on probation when the high end of their interval falls under the bar, so we are confident they are below it, not merely unlucky. On probation their answers still count, but at their low weight, so items they touch tend to need another answer, and their share of known-answer items rises so the record fills faster. They come off probation when the low end clears the bar, and are removed from the project if, after another full window, the high end is still under it. Records are kept per class too, so someone strong on common classes and weak on the rare one is weighted that way rather than averaged.</p>
+
+<h4>Noticing a slip</h4>
+<p>A record over everything a person has done is steady, and that is the problem. {{fig:slip}} follows a good annotator with {{career_gold}} of known answers behind them at {{acc}}, who then slips to {{drop_acc}}.</p>
+<figure data-figure="slip"></figure>
+<p><b>A lifetime average</b> carries the good past with it. It reaches the bar only after another {{lifetime_detect}}, weeks of bad work.</p>
+<p><b>A recent window</b> forgets the past. Its interval falls under the bar after about {{window_detect}}.</p>
+<p><b>A running test</b> adds up evidence one known answer at a time. A right answer counts for the person, a little, and a wrong one against them, more; the running total is never allowed below zero, so a long good past can't be banked against a slip. Each answer's weight is how much likelier it is from someone at {{drop_acc}} than from someone at {{acc}}, in bits, and once a person slips each answer adds {{drift_bits}} on average. The test flags at {{test_bits}}, a total an honest person reaches by chance, on average, no more often than once in {{arl_target}}. So it flags this slip after {{test_delay}}, about {{test_days}} of work, and someone answering at random after {{bot_delay}}, inside a day.</p>
+<p>The window and the test catch this slip about as fast. We choose the test for three other reasons. Its false flags are set by one number: across the platform that is at most {{false_flags_day}}, each costing an honest person a few days of extra known answers and nothing else. It reacts faster to a bigger slip with no retuning, as the random answerer shows. And when it trips, the last moment it stood at zero marks when the slip began, which is where re-scoring has to start. People's speed is watched beside it: someone suddenly answering in a fraction of their peers' time gets more known answers at once, since a test that waits for mistakes is slow against someone not even looking.</p>
+
+<h4>Scoring past work again</h4>
+<p>When a person is flagged, their answers since the slip began are suspect: the test's start point, about {{test_delay}} of known answers back, which is about {{rescore_judgements}} of live work. The quality scorer refits the person's record over just that stretch from the known answers in it, or sets it to nothing for someone removed for fraud, and marks those answers. The aggregator then decides each item they touched again with the new weight. Most items don't change: where two others agreed, one answer was never the deciding one. Items whose label flips, or whose confidence falls under {{accept_conf}}, get another slot if their batch is unreleased. If the batch was released, the changed labels go out as a new dataset version, with a list of what changed and why; the old version is never edited, and training jobs pinned to it keep it until their owners move. Lineage is what makes this a query rather than an investigation: every label names its answers and every answer its person and guideline version. If many labels change, each new version gets a fresh gate sample before release.</p>
+<p>{{fig:rescore}} draws it. Notice that only items whose label moves cost anything: an unreleased one gets one more slot, a released one goes into a new version, and the old version stays as it was.</p>
+<figure data-figure="rescore"></figure>
+<figure id="quality-options"><table class="compare">
+<thead><tr><th>Lifetime average</th><th>Recent window</th><th class="picked">Running test, with the window's interval for probation<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Steady</li><li>Simple</li></ul></td><td><ul><li>Forgets the past</li><li>Flags after {{window_detect}}</li></ul></td><td class="picked"><ul><li>Flags after {{test_delay}}, a random answerer after {{bot_delay}}</li><li>False flags set by one number</li><li>Says when the slip began</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Flags after {{lifetime_detect}}</li><li>A good past hides a bad present</li></ul></td><td><ul><li>Says nothing about when it began</li><li>Its false flags depend on its length and the bar</li></ul></td><td class="picked"><ul><li>Tuned to one size of slip</li><li>Up to {{false_flags_day}} on honest people</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to notice that a person's quality has fallen</figcaption></figure>
+<p>{{fig:quality-options}} compares them. <b>We choose a running test to notice a slip, and the window's interval to decide probation and return</b>, because the test is fast with a false flag rate we chose, it tells re-scoring where to start, and the interval keeps a single bad day from costing anyone their place.</p>
+<div class="talk"><p><b>Interviewer:</b> An honest contractor was put on probation and says it's unfair. What do you tell them, and what did it cost them?</p><p><b>You:</b> That the test is built to flag an honest person about once in {{arl_target}} of known answers, so a few people a day across the platform are flagged by chance, and they may be one. Probation doesn't remove anyone: their answers count at a lower weight and they get more known answers, so within days the interval shows where they really are, and they come off it when its low end clears the bar. Their pay isn't touched. What we show them is the evidence: which known answers were missed, and the guideline text each one turns on.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A known answer that is wrong.</b> Then the careful people are the ones marked wrong. A known-answer item that the steadiest people mostly contradict is pulled for an expert's second look, and its marks are taken back if the key was wrong.</li>
+<li><b>A guideline change makes keys stale.</b> Known answers are tied to a guideline version, and those for changed classes are re-keyed by experts before they are served again; until then, they aren't.</li>
+<li><b>Someone careful only on known items.</b> If they could spot them, their record would look fine while live work suffers. Their accuracy on known answers against their agreement with careful peers on live items shows the gap, and that comparison is part of every person's record.</li>
+<li><b>Re-scoring needs people.</b> A flag can reopen hundreds of items. Reopened slots come before new work in the same project, so a batch waiting on a re-score closes first, and the hours show in that project's share.</li>
+<li><b>A slip smaller than the test is tuned for.</b> A fall from {{acc}} to just above the bar adds little evidence per answer and may never trip the test. The window's interval still sends the person to probation once they are surely under the bar; above it, their lower record already lowers their weight.</li>
+</ul>
+
+<h3>Reviewing a batch before release</h3>
+<p>A batch of {{batch_items}} is finished. Its labels were made the way the first two deep dives describe, so we expect it to be wrong on about {{err_routed}}, and we have promised under {{reject_err}}. A reviewer checking a label against the guideline takes {{review_s}} and costs expert time. How much do we check, and what does passing prove? {{fig:plans}} compares three answers.</p>
+<figure data-figure="plans"></figure>
+
+<h4>Option 1: check every item</h4>
+<p>It costs {{full_review_cost}}, most of what labelling it cost, and it still isn't exact, since reviewers make mistakes too. It turns the gate into a second round of labelling.</p>
+
+<h4>Option 2: a small sample, no error allowed</h4>
+<p>If a sample of {{zero_n}} holds no error, the batch's error is under {{reject_err}} at ninety-five percent confidence: a batch right at the limit would pass only {{zero_pass_bad}} of the time. The trouble is the other side. A batch as good as we expect has some errors, and passes only {{zero_pass_good}} of the time, so four good batches in five are sent back.</p>
+
+<h4>Option 3: a sample sized for both risks</h4>
+<p>Choose the sample and the most errors allowed so that both mistakes are rare: a batch as good as expected should pass about nine times in ten, and a batch at the promised limit about five times in a hundred, counted over every try it gets. A failed batch is reworked and tried once more (below), so each try may spend only half that risk, two and a half in a hundred. The gap between the two error rates sets the size. The answer is to check {{review_n}} and pass the batch if reviewers find at most {{review_c}}, for {{review_cost_batch}}, {{review_share}} of the batch's labelling cost. Allowing only one try would shrink the sample by about a fifth; a second try for a good batch that was unlucky is worth that. The sum here uses the normal shape of a count; the gate itself computes the exact chances from the count's own distribution when it runs, and they are close at these sizes. Sampling about a ninth of a batch without putting items back makes the bound a little safer than stated, not weaker.</p>
+<p>That sample rests on {{err_routed}}, and {{err_routed}} assumes people err independently and that a steady person is right {{strong_acc}} on a split. Splits are the hard items, where mistakes bunch, so it is a floor. It also leaves out the experts' own errors on the {{expert_share}} they decide. At {{err_stress}} this sample passes a good batch only about half the time, and one sized for it takes {{review_n_stress}}, more than twice the review. At two and a half in a hundred, the sample would be larger than the batch. So the gate doesn't trust the estimate. Each project's sample is recomputed from the error found in its last batches, divided by the reviewers' catch rate. A project whose error runs above {{err_stress}} stops for a guideline fix before it buys more review.</p>
+<p>The sample must be fair to mean anything, and it must be of the labels that are released. The nightly fit and a re-score can reopen or flip a closed item while reviewers work, so the gate pins a snapshot of the batch's labels when it draws. Changes to the batch's items wait until the decision, and then go through as a new try. The seed is stored with the batch and the try in the same transaction that draws, so the draw can be repeated and checked. A reviewer never reviews an item they answered, sees the item, the guideline version and the label, and says right or wrong with a note. Reviewers are measured too: the gate mixes known wrong labels into {{gold_rate}} of the review slots, about fifty-seven a batch. The share of them reviewers catch, counted across every batch, says how many real errors they miss. The errors found are divided by that catch rate before they are compared with the limit, so a sleepy reviewer can't pass a batch by missing things. A label the reviewer calls wrong that its annotators dispute goes to a second reviewer. Each reviewer also has a running test on the planted labels, like an annotator's on known answers, and the gate refuses to pass a batch whose review caught too few of them.</p>
+<p>A batch that passes is written by the gate as a new version: files under new names, each label with its lineage as in the <code>labels</code> table of {{fig:schema}}, then a manifest naming the files with their checksums and the gate's decision. The version's id is made from the batch, the try and the snapshot, and the manifest is created only if none of that id exists. So a gate that crashes after the manifest and before marking the batch released finds the version on its rerun, and never writes a second one. The version exists once the manifest does and never changes after. How versions are stored, listed and read is the dataset store's business.</p>
+<p>A batch that fails tells us why through its errors. If they bunch in one class, the guideline is the problem: a new version, and that class's items answered again. If they bunch in a few people, those people's records are checked and their work re-scored. If they are spread thin, the batch's least sure items are reopened for one more answer each. Then a fresh sample is drawn from a new seed: checking the same sample again after fixing its items would prove nothing, since the fixed ones are no longer a random draw. A batch gets two tries, each judged at half the risk, which is why the sample above was sized at two and a half in a hundred: a batch at the limit whose rework fixed nothing still passes one of its two tries less than five times in a hundred. After that the manager decides with the numbers in front of them.</p>
+<figure id="gate-options"><table class="compare">
+<thead><tr><th>Check every item</th><th>None wrong in {{zero_n}}</th><th class="picked">Up to {{review_c}} in {{review_n}}<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Finds most errors, not only counts them</li></ul></td><td><ul><li>Cheap</li><li>A bad batch passes {{zero_pass_bad}} of the time</li></ul></td><td class="picked"><ul><li>A batch at the limit passes under one time in twenty over both tries; a good one about nine in ten on its first</li><li>{{review_cost_batch}}</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{full_review_cost}}</li><li>Reviewers' own errors remain</li></ul></td><td><ul><li>A good batch passes only {{zero_pass_good}} of the time</li></ul></td><td class="picked"><ul><li>Says nothing about one rare class on its own</li><li>A failed batch costs a second sample</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to decide a batch can be released</figcaption></figure>
+<p>{{fig:gate-options}} compares them. <b>We choose a sample of {{review_n}} with at most {{review_c}} allowed</b>, because it keeps the promise of {{reject_err}} at ninety-five percent while passing the batches we expect, for {{review_share}} of what the batch cost to label.</p>
+<div class="talk"><p><b>Interviewer:</b> A manager wants half a batch now, for a training run tomorrow. Can the gate release it?</p><p><b>You:</b> Only as a batch of its own. The bound holds for the items the sample was drawn from, so the closed half becomes its own batch and gets its own sample, sized the same way. The sample barely shrinks with the batch, since its size is set by the two error rates, not by how many items there are, so releasing in halves costs nearly twice the review. If the manager accepts a looser promise for this run, the sample shrinks, and the version records the promise it was checked against.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A rare class can be badly wrong in a batch that passes.</b> A class that is a twentieth of the batch has about fifty-seven labels in the sample, too few to bound on its own. For a class the manager marks as critical, the gate draws a separate sample from that class. It is sized from that class's own recent error, which runs higher than the batch's, and from the class's size: drawing without putting back, a class of five hundred is mostly checked whole, at about the cost of the batch's own sample again.</li>
+<li><b>Reviewers miss errors in ways the planted ones don't show.</b> Planted errors are of the kinds we thought of. Each month experts review again the whole sample of one batch per project, {{review_n}}, at the price of one more review. The real errors they find, about seventeen in one sample, give a catch rate good only to about a sixth either way, which can't tell nine in ten from eight in ten. So the count is pooled across every project, and a project's own rate is used only once its count reaches a few hundred. A gap between it and the planted catch rate lowers the rate the gate uses.</li>
+<li><b>A label changes after release.</b> A re-score can change released labels. That makes a new version with the changes listed; the old version stays readable, and its manifest is never rewritten.</li>
+<li><b>Pressure to skip the gate.</b> A training job reads only versions whose manifest names a gate decision; a manager who overrides a failed batch records that on the version, where every reader sees it.</li>
+<li><b>The guideline changes while a batch is under review.</b> The reviewer judges against the version the labels were made under, which the slot carries, so a batch is never failed for following the old rules.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as the platform grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The steadiest pool, when a new guideline makes splits common</td><td>Split share per class above its usual, split items waiting</td><td>After a day, two next-best answers per split, experts within a cap; fix the guideline the per-class agreement points at</td></tr>
+<tr><td>The known-answer pool, as contractor teams grow</td><td>A firm's interval on known answers above what its live agreement with other firms implies</td><td>Retire that firm's slice, refill it from expert labels, and check the team's recent work</td></tr>
+<tr><td>Reviewer time, as batches get smaller and more frequent</td><td>Review hours per labelled item rising; batches waiting at the gate</td><td>Steer managers to batches of a size where the sample is a small share; review a rare class only when it is marked critical</td></tr>
+<tr><td>Trust in probation, as the workforce grows</td><td>How often people are flagged against {{false_flags_day}}, and how many come off probation</td><td>Raise the test's threshold if honest people dominate the flags, at the price of a slower catch</td></tr>
+<tr><td>The walls, when a new tier or firm is added</td><td>The nightly join of reads against clearances, and the planted restricted item</td><td>Treat any mismatch as an incident, and add the new tier to the planted items first</td></tr>
+<tr><td>Cost per item</td><td>Answers per finished item against {{judgements_item}}, by project</td><td>Find the class driving extra answers, and spend expert time on its guideline</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A third answer only on a split.</b> A split item waits for one more person, and in return the hours are {{ann_hours_day}} instead of {{three_hours_day}}, with fewer errors.</li>
+<li><b>Weights from fitted records.</b> A single label is harder to explain to a manager, and in return careful people count for more and more answers are asked only where they can change something.</li>
+<li><b>A running test for slips.</b> A few honest people a day are flagged and spend some days on probation, and in return a slip is caught in days, with a start point for re-scoring.</li>
+<li><b>A sampled gate.</b> A batch at the limit passes about one time in twenty and a good one fails about one in ten, and in return the review costs {{review_share}} of labelling, not most of it.</li>
+<li><b>Items streamed through the task service.</b> A little more load on our side, and in return there is no link to an item that works without a lease.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Agreement past chance per class and guideline version, and the split share it drives.</li>
+<li>Each team's accuracy on known answers against its agreement with peers on live items.</li>
+<li>Flags, probations, removals and returns per day, and re-scoring hours.</li>
+<li>Gate pass rates, reviewers' catch rate on planted errors, batches on their second try, and the real error found against {{err_stress}}.</li>
+<li>Reads against clearances, every night, and the planted restricted item.</li>
+<li>Annotator-hours per finished item, and cost per item, by project.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A gate that samples in stages and stops early when a batch is clearly good or clearly bad, cutting the average review.</li>
+<li>Choosing which items to label next by how much the model in training would learn from them.</li>
+<li>Suggested labels from a model for people to correct, measured carefully, since a suggestion pulls people toward it.</li>
+<li>Per-class known-answer pools sized by each class's share and how hard it is, rather than one pool per project.</li>
+</ul>
+</section>

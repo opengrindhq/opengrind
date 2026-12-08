@@ -1,0 +1,26 @@
+/**
+ * @param {number[]} hours
+ * @return {number}
+ */
+function longestWellPerforming(hours) {
+    const n = hours.length;
+    // score[i] is tiring minus restful days among the first i days.
+    const score = new Array(n + 1).fill(0);
+    for (let i = 0; i < n; i++) {
+        score[i + 1] = score[i] + (hours[i] > 8 ? 1 : -1);
+    }
+    // A start is only worth keeping if no earlier start has a lower score.
+    const starts = [0];
+    for (let i = 1; i <= n; i++) {
+        if (score[i] < score[starts[starts.length - 1]]) {
+            starts.push(i);
+        }
+    }
+    let best = 0;
+    for (let j = n; j >= 0; j--) {
+        while (starts.length > 0 && score[j] > score[starts[starts.length - 1]]) {
+            best = Math.max(best, j - starts.pop());
+        }
+    }
+    return best;
+}

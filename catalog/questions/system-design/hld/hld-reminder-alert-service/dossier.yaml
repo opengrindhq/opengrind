@@ -1,0 +1,228 @@
+schema: 1
+scale:
+  - 'About {{reminders_per_day}} are made and fire, which is {{avg_fire_qps}} on average. About {{active_reminders}} wait at any time.'
+  - 'In the busiest minute {{peak_minute_due}} fall due, which is {{peak_due_qps}}, or {{peak_over_avg}} the average.'
+  - 'A push must go out within {{push_window_s}} and an email within {{email_target_s}}. The email provider takes at most {{provider_email_rate}}.'
+  - 'At the peak the senders make {{send_rate}}. At {{target_util}} of {{worker_rate}} each, that needs {{workers}} counting one spare.'
+  - 'The busiest minute splits into {{bucket_shards}} of about {{shard_rows}} each, and one claim takes {{claim_batch}}.'
+  - 'A claim is kept for {{lease_s}}, while a sender takes about {{batch_send_s}} for a batch.'
+  - 'The rows take {{store_bytes}}, the list of what is due {{index_total}}, and a week of sent keys {{key_store_bytes}}.'
+  - 'Reading every waiting row each minute would be {{scan_rows_s}}.'
+  - 'An outage of {{outage_s}} that covers the busiest minute leaves {{backlog}} waiting. Pushes catch up in {{push_catchup_s}}, email in {{email_catchup_s}}, and no alert is more than {{worst_late_s}} late, which is {{outage_over_stale}} the cut-off of {{stale_s}}.'
+clarifications:
+  - question: How many reminders are made, and how many are waiting?
+    answer: 'About {{reminders_per_day}} are made, and each fires once. About {{active_reminders}} are waiting at any time.'
+  - question: How many can fall due in one minute?
+    answer: 'Up to about {{peak_minute_due}}, at the top of an hour, at midnight or on a holiday.'
+    figures: [parts:minute]
+  - question: How late may an alert be?
+    answer: 'A push within {{push_window_s}}. An email within {{email_target_s}}, because the email provider caps how fast we may send, at {{provider_email_rate}}.'
+  - question: Which channels do we use?
+    answer: Phone push and email. Gateways for both exist, and we call them and never build them.
+  - question: Do reminders repeat?
+    answer: No. Each one fires once. Recurring reminders are left out.
+  - question: Is a duplicate alert acceptable?
+    answer: No. The user must not get the same alert twice. The gateways accept a key that makes a retried send safe, but only for a limited time.
+  - question: Can a user move or cancel a reminder?
+    answer: Yes, until the alert is on its way. After that it is too late and the user is told.
+  - question: What if the user moves a reminder just as it falls due?
+    answer: It happens. You decide who wins, and what the user is told.
+    figures: [race:case]
+  - question: What happens if the service is down at the due time?
+    answer: 'Alerts due in the gap go out late. Anything later than {{stale_s}} goes out once as a note that it was missed.'
+    figures: [outage:down]
+  - question: Do I handle time zones or calendars?
+    answer: No. The phone sends one instant in UTC.
+  - question: What is left out?
+    answer: Recurring reminders, time zones and calendar rules, templates, delivery receipts from handsets, abuse limits and billing.
+approaches:
+  - id: scan-and-timers
+    name: One table, a job that scans it each minute
+    idea: Keep every reminder in one table, and each minute read the rows that are due and send them.
+    keyInsight: It works for a small table, but the table is large and the busy minute is hundreds of times the average, so reading everything and sending from one place both fail.
+    commonMistakes:
+      - Scanning all waiting reminders every minute instead of reading what is due
+      - Sizing for the average rate and forgetting the minute when millions are due
+  - id: order-and-queue
+    name: An ordered list of what is due, pollers and a queue
+    idea: Keep a list ordered by due time, let pollers read the front and put jobs on a queue for senders.
+    keyInsight: It reads only what is due, but a worker that dies loses or repeats an alert unless the claim and the send are made safe.
+    commonMistakes:
+      - Marking a reminder sent before the send, so a crash loses the alert
+      - Marking it sent only after the send, with no key, so a crash sends it twice
+  - id: parts-claim-key
+    name: A list for each minute in parts, claims, send keys and a progress mark
+    idea: Entries are keyed by minute and a part from a hash of the id, so many pollers read in parallel. A poller claims rows with a conditional change, sends with a key the gateway also sees, and records how far it got for each part.
+    keyInsight: Each part keeps one promise. Parts spread the busy minute, the claim keeps two workers apart, the key makes a retry harmless, and the mark makes recovery the same loop as normal work.
+    strong: true
+    commonMistakes:
+      - Letting a cancel and a send both succeed because neither checks the other
+wrongApproaches:
+  - id: scan-all
+    idea: Each minute, read every waiting reminder and send the ones that are due.
+    whyWrong: The table holds about a billion rows and only a few hundred a second are due on average, so almost all the reading is wasted, and it grows with the table.
+    counterexample: The table doubles and the scan takes twice as long, though the number due is the same.
+    probe: How many rows does your job read each second, and how many of them are due?
+    figures: [scan-cost]
+  - id: timer-each
+    idea: Set a timer for each reminder and send when it fires.
+    whyWrong: A timer lives in one machine, so a restart loses every timer on it, and a billion timers is a lot to hold and fire.
+    counterexample: The machine that holds the timers restarts the minute before a busy hour.
+    probe: The process that holds your timers restarts. What happens to the reminders it was holding?
+  - id: mark-then-send
+    idea: Mark the reminder sent, then call the gateway.
+    whyWrong: If the worker dies between the two, the row says sent and nobody sends it, so the alert is lost and nothing shows it.
+    counterexample: The worker is stopped by a deploy right after it marks a batch.
+    probe: A worker dies right after it marks a row sent and before it calls the gateway. What does the user get, and how would you find out?
+  - id: send-then-mark
+    idea: Call the gateway, then mark the reminder sent.
+    whyWrong: If the worker dies after the gateway took the alert and before the mark, the row is still waiting and the alert is sent again.
+    counterexample: A sender dies after the gateway accepted the alert.
+    probe: A sender dies after the gateway took the alert and before it marked the row. What does the next worker do?
+    figures: [crash]
+  - id: no-claim
+    idea: Let every poller read the due rows and send what it finds.
+    whyWrong: Two pollers that read the same waiting row both send it, and nothing says which one should.
+    counterexample: Two pollers read one row in the same instant.
+    probe: Two pollers read the same waiting row at the same moment. What decides which one sends it?
+    figures: [two-claims]
+  - id: delete-insert
+    idea: To move a reminder, delete its entry and insert a new one.
+    whyWrong: Between the two statements a poller can read nothing and miss the reminder, or read both and send it twice. A cancel that races a send has no rule for who wins.
+    counterexample: A user moves a reminder just as it falls due.
+    probe: A user moves a reminder at the second a poller reads it as due. What does the poller see, and what does the user see?
+    figures: [race]
+hints:
+  - level: 1
+    text: What is the difference between the average second and the busiest minute, and which should the design be sized for?
+    when: They are drawing boxes without using the peak.
+  - level: 2
+    text: How can a worker find the reminders that are due without reading the ones that are not?
+    when: They scan the table, or keep one timer for each reminder.
+  - level: 3
+    text: Two workers read the same waiting row. What in the data decides who sends it?
+    when: They have pollers but nothing that keeps two of them apart.
+  - level: 4
+    text: A worker dies at the worst moment, after the gateway took the alert. What should the next worker do, and what helps it?
+    when: They mark sent before or after the send and cannot see the other failure.
+  - level: 5
+    text: After a long outage, how does a worker know where to start, and what should it send first?
+    when: They have no plan for what was due while the service was down.
+deepDives:
+  - question: A billion reminders wait and millions fall due in one minute. How does a worker find exactly what is due?
+    goodAnswer: Works out that reading every waiting row each minute is {{scan_rows_s}} against {{peak_due_qps}} due, and rejects it. Rejects one ordered list with one poller, since all entries of a busy minute land in one range and one poller is a single point of failure. Keys entries by minute and a part from a hash of the reminder id, so many pollers each read their own parts, with {{bucket_shards}} giving about {{shard_rows}} each in the busiest minute. Each poller holds its parts through a renewed hold on each part's mark row. It keeps a mark per part and moves it only when the part's minute has no entries left, since an entry leaves with the mark sent or the cancel. A poller that dies leaves rows whose claim runs out after {{lease_s}}, later than the push window, and the poller that takes over the part claims them again from its mark. A poller that was only paused finds its hold gone, its changes to the mark refused, and its claims of rows already taken changing nothing. A reminder made for now goes into the current minute, which is read again until it ends.
+    push: 'In the busiest minute one poller pauses long enough for another to take its part, then wakes holding a batch of rows it has just read. What can it still change, and what goes out?'
+    figures: [scan-cost, parts, poll]
+  - question: A worker can die at any moment, and a job can be handed out twice. How does each alert go out once?
+    goodAnswer: Rejects marking sent before the send, which loses an alert on a crash, and marking after, which sends twice. Claims each row with a conditional change from waiting to claimed, so only one poller gets it. Puts the reminder id and its version in a send key, records it before the send and passes it to the gateway. A retry finds the key, checks the row, and sends again with the same key, which the gateway drops. A claim of {{lease_s}} against a batch time of {{batch_send_s}} leaves room for a live worker. Says what remains, a retry after the gateway has forgotten the key, or a provider with no key support, where a crash in the narrow gap can send twice. A sender that stalls past its claim meets a second job with the same key, so each job carries its claim's end time and a sender past it drops the job instead of sending.
+    push: 'A sender takes an email job, records the key and then stalls for longer than its claim. The claim runs out, the row is claimed again and another sender takes it. Then the first one wakes. What does each sender do, and what reaches the user?'
+    figures: [two-claims, crash]
+  - question: A user moves or cancels a reminder at the moment it falls due. Who wins, and what does the user see?
+    goodAnswer: Rejects delete then insert, which leaves a gap, and locking the row across a send. Makes a move, a cancel and a claim each a single conditional change on state and version, so the store lets exactly one through. A move raises the version, so the send key changes and an old claim changes nothing. A cancel after the claim changes nothing and the user is told it is too late. Says the window is the time a job waits plus its send, about {{batch_send_s}} for a batch when the queue keeps up, and that a client retry of a move carries an old version and so does nothing.
+    push: 'A user moves a reminder from one phone, and a second later from another phone that still shows the old time. A poller reads the row in between. What fires, when, and what does each phone show?'
+    figures: [race]
+  - question: The service was down for half an hour and the busiest minute fell inside it. How does it catch up?
+    goodAnswer: Keeps a mark per part with the last minute that has nothing left to send. After a restart each poller reads its marks and walks every minute to now, oldest first, claiming waiting rows as normal, so sent rows are not repeated. Works out the backlog of {{backlog}}, pushes catching up in {{push_catchup_s}} and email in {{email_catchup_s}} at the provider cap, and no alert being more than {{worst_late_s}} late, under the cut-off of {{stale_s}}. Anything older goes out once as a missed note. Says the mark must never pass a minute with a row not yet sent, waiting or claimed, and that live alerts after recovery wait behind the backlog unless the current minute has its own queue.
+    push: The outage was three hours, not thirty minutes. What goes out, in what order, and what does a user who set a reminder in the first hour see?
+    figures: [outage, recover]
+followUps:
+  - question: How would you add recurring reminders?
+    goodAnswer: When a send finishes, write the next reminder with the next due instant in the same transaction as the mark, so a recurring reminder is a chain of single ones and each keeps its own key.
+  - question: What if the email share grows a lot?
+    goodAnswer: The provider cap is the limit, so email drains slower. Ask for a higher cap or spread sends over several provider accounts, and watch the drain time against the target.
+  - question: How would you stop one user from filling a busy minute?
+    goodAnswer: Limit how many reminders one user may have due in the same minute, at the time the reminder is made, so the busy minute cannot be filled by one account.
+  - question: What breaks first as load grows?
+    goodAnswer: The email cap, a skewed part, the sender fleet, a deep send queue, a stuck poller and an outage longer than planned. For each, says how it would be seen and what to do.
+  - question: How do you know an alert reached the phone?
+    goodAnswer: Not from the gateway accepting it. Handset receipts would say, and a retry for a push that never arrived is something to build next.
+rubric:
+  - dimension: requirements
+    strong: Asks how many reminders, how many fall due in the busiest minute, how late each channel may be, what the gateways offer and what happens after downtime. States what is left out.
+    weak: Starts drawing a table and a timer without asking how big the busy minute is.
+  - dimension: estimation
+    strong: Works out the busiest minute against the average, the send rate from the push window and the provider cap, and the number of senders with headroom. Uses the numbers to rule out a scan.
+    weak: Works out only the average, or the numbers never change the design.
+  - dimension: architecture
+    strong: An API that keeps nothing, a store with a list of what is due, pollers, a queue, senders, a table of keys and a mark for each part. Walks a change, a firing and a recovery through every part.
+    weak: One service with a timer for each reminder, or a job that scans the table.
+  - dimension: deepDive
+    strong: Finds due reminders by minute and part, claims with a conditional change, sends with a key the gateway also sees, decides races by state and version, and recovers from a mark. Says what can still go wrong for each.
+    weak: Says queue or retry without saying what happens on a crash, a duplicate or a late change.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a second list to keep right, the one duplicate that remains, a too-late window for a cancel and email that drains slowly. Names what breaks first.
+    weak: Presents choices as simply right and cannot say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a long monologue with no check-in. The board and what is said drift apart.
+neverReveal:
+  - time bucket
+  - due index
+  - lease
+  - idempotency key
+  - watermark
+  - catch-up scan
+safeWords:
+  - for: time bucket
+    say: a slice of the clock for each minute
+  - for: due index
+    say: a list ordered by when things fall due
+  - for: lease
+    say: how long a claim holds before another worker may take it
+  - for: idempotency key
+    say: a label that makes a repeated send recognisable
+  - for: watermark
+    say: how far finding has got
+  - for: catch-up scan
+    say: working through what was missed
+interviewerNotes: >-
+  Most candidates draw a table, a timer or a scanning job and say they will use a queue. The round is about four moments. The busy minute: ask for the numbers before the design and see whether they rule out a scan. A worker dying between the gateway and the mark: push until the retry is safe at both ends and they can say what remains. A move or a cancel at the second a reminder falls due: ask who wins and what the user is told. And the restart after downtime: ask how a worker knows where to begin. Do not let the round turn into a design of the gateways. The numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A reminder is a promise to do one thing once at one moment, so every part of the design is about a moment when two things could both happen or neither. Finding what is due is a matter of looking only where the due things are. Sending once is a matter of one worker getting the row and a label that makes a retry harmless. A move or a cancel against a send is decided by one change that checks what it expects. And recovery is the same loop as normal work, started from a place the service wrote down.
+  prerequisites:
+    - What a queue gives you when work can wait
+    - That a worker can die at any moment and a request can be tried again
+    - What a conditional update does on one row
+    - That an outside provider can limit how fast you call it
+  analogies:
+    - A post room at the busiest hour. Letters are sorted by the hour they must leave, one clerk takes a tray at a time, and a tray taken is marked so nobody else takes it.
+    - A bookmark in a long report. After a break you start where the bookmark is, not at the first page.
+  lesson:
+    - ask: A user saves a reminder for nine o'clock. What does each part do with it, and what comes back?
+      goal: Follows the save from the phone through an API that keeps nothing, so many copies run, into the store, and says a move or a cancel takes the same path and is refused, with the user told, once the alert is on its way.
+      figures: [diagram:start]
+    - ask: What does the store keep for each reminder?
+      goal: Says each reminder is one row found by its id, holding the user, the channel, the words, the due time, a state that says waiting, claimed, sent or cancelled, and a version that goes up each time it moves.
+      figures: [diagram:data]
+    - ask: About a billion reminders wait, and millions can fall due in one minute. Can a job read the store every minute?
+      goal: Works out the average and the busiest minute, sizes senders from the peak with headroom, and rejects reading every waiting row, which reads hundreds of times more than is due and grows with the table.
+      figures: [diagram:data, load, scan-cost]
+    - ask: How do workers find exactly what is due, without reading the rest?
+      goal: Keeps a list keyed by minute and a part from a hash of the id, so many pollers read their own parts side by side, says why the number of parts matters, and moves each part's mark past a minute only when nothing is left in it, so the mark never skips an alert.
+      figures: [diagram:find, parts:minute, parts, poll, schema:index, schema:marks]
+    - ask: Two pollers read the same waiting row. What decides who sends it, and what if the one that took it dies?
+      goal: Makes the claim one conditional change from waiting to claimed, so the store lets exactly one through, hands claimed rows to senders through a queue so the poller never waits, and says a dead poller's rows count as waiting again once their claim runs out, so they go out late, never lost.
+      figures: [diagram:send, two-claims, schema:claims, lapse]
+    - ask: A sender dies right after the gateway took the alert. What should happen next?
+      goal: Notes a send key made of the reminder and its version before the send and passes it to the gateway, so a retry is recognised at both ends and the user gets one alert, and names the cases where a repeat can still slip through.
+      figures: [diagram:safe, crash, schema:keys]
+    - ask: A user moves a reminder at the second it falls due. Who wins?
+      goal: Makes a move, a cancel and a claim each one change conditional on state and version, so the store decides and exactly one wins; a move raises the version, so an old claim changes nothing and the send key changes, and a late change tells the user it is too late.
+      figures: [diagram:start, race]
+    - ask: The service was down for half an hour, over the busiest minute. How does it catch up, and what is sent late?
+      goal: Reads each part's mark and walks forward from it, oldest first, so sent rows are never repeated, works out the backlog and how long each channel takes to drain, and sends anything past the cut-off once as a missed note.
+      figures: [diagram:find, outage, recover]
+    - ask: Walk one change and one firing through every part.
+      goal: Walks a save, a move and a firing hop by hop, including a change that comes too late and the key noted before the send.
+      figures: [diagram:safe, change, fire]
+    - ask: What breaks first as load grows, and what would you watch?
+      goal: Names the email cap, a skewed part, the sender fleet, a deep queue and a stuck poller, with a signal for each.
+      figures: [diagram:send]
+  practiceVariants:
+    - change: Reminders now repeat every day.
+      teaches: A recurring reminder is a chain of single ones, each with its own version and key, written when the last one finishes.
+    - change: The gateway gives no key support at all.
+      teaches: How the one remaining duplicate is bounded, and why recording before the send matters more.
+    - change: Alerts must be exact to the second for a small share of users.
+      teaches: Why a separate path with smaller parts and a tighter poll serves a tight deadline without changing the rest.

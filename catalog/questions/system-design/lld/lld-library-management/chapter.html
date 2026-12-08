@@ -1,0 +1,227 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A library looks like a question about books, and it is really a question about who holds what. A copy is in one place at a time, and every rule is a rule about moving it: lend it, take it back, hand it to the next person. The marks go to the person who finds the one place where those moves happen, and keeps each rule written once.</p>
+<p formats="classic">The prompt is only "Design a library." None of what follows is on the table until you ask. Ask first about the rules that decide whether a copy may change hands, because they decide the classes. Authors and shelves can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> How are items, members and copies named, and what makes an add invalid?</p><p><b>Interviewer:</b> I-1 and M-1, then I-1/1 and I-1/2 for the copies of an item. A refused add uses no id. The kind is book or dvd, the title is not empty, and there are 1 to 50 copies.</p></div>
+<div class="talk"><p><b>You:</b> How long can a copy be kept, and in what unit is time?</p><p><b>Interviewer:</b> A book 21 days and a DVD 7, counted from the day it is lent. Time is whole days and always in order.</p></div>
+<div class="talk"><p><b>You:</b> Which copy does a member get, and is there a limit on borrowing?</p><p><b>Interviewer:</b> The lowest-numbered copy on the shelf. A member holds at most three copies, and never two of the same item.</p></div>
+<div class="talk"><p><b>You:</b> When does a return count as late, and how much is the fine?</p><p><b>Interviewer:</b> Only after the due day. A book costs 10 cents a late day up to 500, a DVD 50 cents up to 1000, and everyone pays by the same rule.</p></div>
+<div class="talk"><p><b>You:</b> When is the fine charged, and does it stop someone borrowing?</p><p><b>Interviewer:</b> When the copy is returned, once. It does not block borrowing for now.</p></div>
+<div class="talk"><p><b>You:</b> Who gets a copy that comes back while others are waiting?</p><p><b>Interviewer:</b> The member who asked first. The copy waits for them, nobody else can take it, and the wait has no time limit.</p></div>
+<div class="talk"><p><b>You:</b> What do the read calls give for something that does not exist?</p><p><b>Interviewer:</b> 0, an empty list or -1. Nothing throws.</p></div>
+<p>Three of those answers shape the design more than they seem to. "The lowest-numbered copy on the shelf" is a rule about order, so an item should keep its copies in one list in number order. "A book 21 days and a DVD 7" says what a kind allows is a few numbers, so it can be data. And "the copy waits for them" says a copy has a third state besides on the shelf and on loan, which the first lending rules must not rule out.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Add items with copies, and add members.</li>
+<li>Lend the lowest free copy for the item's loan period, with three loans at most and one copy of an item at most. Take copies back.</li>
+<li>Fine a late return by its kind's rate and cap, keep a total for each member, and let them pay it off.</li>
+<li>Later: members wait for an item that is out, and a returned copy goes to the first of them.</li>
+</ul>
+<p class="note">Left out, and said out loud: authors, ISBNs and searching, shelves and branches, logins, real dates, payment methods, lost copies, and removing items. A member is a name and the copies they hold. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: library, item, book, DVD, copy, member, loan, fine, reservation, due date. Then drop every noun that has no behaviour of its own. Book and DVD differ only by three numbers, so they are not classes. A loan is a copy with a borrower and a due day, so it is two fields on the copy. A fine is a number on the member. What is left is four ideas and one place that moves copies, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Library</b></td><td>One circulation</td><td>Passes each call along and turns "nothing" into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Circulation</b></td><td>The items, members and copies, each by id</td><td>Adds items and members, and runs every way a copy changes hands: lend, return, pay, wait, give up</td><td>Know a kind's loan days or fine rate</td></tr>
+<tr><td><b>Item</b></td><td>Its title, its copies in number order, and the members waiting for it</td><td>Keeps one title together with its copies and its waiting line</td><td>Decide who gets a copy</td></tr>
+<tr><td><b>Copy</b></td><td>Its id, who has it, who it is held for, and its due day</td><td>Records where one physical copy is</td><td>Check any rule</td></tr>
+<tr><td><b>Member</b></td><td>The copies they hold and the fines they owe</td><td>Records one borrower</td><td>Decide whether they may borrow</td></tr>
+<tr><td><b>LoanTerms</b></td><td>Loan days, rate for each late day, and the cap</td><td>Turns a number of late days into cents</td><td>Know about copies or members</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. Items, copies and members are records. The circulation decides when a copy moves and writes it down, and the terms decide how long and how much. None of them reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Library</code> owns one <code>Circulation</code>, and the circulation owns every item, copy and member in maps by id. An item knows its copies and holds the <code>LoanTerms</code> of its kind. A copy knows the member who has it or the member it is held for. What fines and reservations added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture do most of the work. The first is that <code>Item</code> holds its terms but does not make them. The terms are looked up by the kind's name when an item is added, and after that the lending code reads <code>item.terms</code> and never asks which kind it is. The second is the copy: it has a borrower and a held-for field, and both empty means on the shelf. A third state is two fields, not a class.</p>
+<p>Each item also has a list of members waiting for it, drawn as the <code>queue</code> field. The line from <code>Item</code> to <code>Member</code> is left off the picture, because it would cross the copy between them.</p>
+<p>There is no <code>Book</code> or <code>Dvd</code> class and no <code>Loan</code> class. The chapter explains why below. Python and Java have the same classes under the same names. Python keeps <code>Item</code>, <code>Copy</code> and <code>Member</code> in <code>models.py</code> and <code>LoanTerms</code> in <code>terms.py</code>.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:return}} follows <code>returnCopy("I-1/1", 30)</code> for a book lent on day 0, with M-2 waiting for it. Watch the order. The circulation checks that the copy is on loan, asks the terms for the fine, adds it to what the member owes, clears the borrower, and only then decides where the copy goes. Choosing the next holder is the last step, and it is one small private method that cancelling a held copy uses too.</p>
+<figure data-figure="return"></figure>
+<p>If the copy does not exist or is not on loan, the circulation returns nothing before it changes anything, and <code>Library</code> turns that nothing into the empty string. <b>Checkout</b> is the same shape in the other direction: find the member and item, refuse on the three-loan limit or a copy of the item already held, take the copy held for this member if there is one, and otherwise the lowest copy that is neither out nor held. Only then does it set the borrower and the due day. Because every refusal comes before the first change, a refused checkout leaves the copy exactly where it was.</p>
+<p>A copy has a short life, and {{fig:copy}} draws all of it. Every call has an answer in every state, and a held copy refuses any other member, which the state's note says. Drawing it early answers "what if the next person can't borrow?" before the interviewer asks it. The copy stays held for them.</p>
+<figure data-figure="copy"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Value object, looked up by name</td><td><code>LoanTerms</code>, found by the kind's name</td><td>A new kind of item is one more entry in one table. Lending, returning and the waiting line don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>Library</code></td><td>Callers see fourteen methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">First in, first out</td><td>The list of waiting members on each <code>Item</code></td><td>"Who gets the copy" is the front of one list, and giving up is one removal</td></tr>
+<tr><td class="bad">Strategy, with a class for each kind</td><td>Left out</td><td>Nothing yet. Book and DVD differ only by three numbers. A strategy earns its place when a kind needs a different rule, not a different number.</td></tr>
+<tr><td class="bad">State, for the three states of a copy</td><td>Left out</td><td>Nothing. Two fields say everything, and one class for each state would only move the checks apart.</td></tr>
+<tr><td class="bad">Observer, to tell members a copy is ready</td><td>Left out</td><td>Nothing. Nobody asked for notices, and the member can ask what is held for them.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Every move of a copy is a method of one class</td><td>A rule like "at most three loans" is checked in one method and holds for every way a copy is lent</td><td>Each copy or member changing itself spreads the checks over many classes, and a new way to lend forgets one</td></tr>
+<tr><td class="picked">What a kind allows is one small table</td><td>Loan days, rate and cap are numbers. A kind is a name and three numbers, and only the table learns the name.</td><td>Book and Dvd subclasses differ only by values, and a switch on the kind's name in checkout and return grows with each new kind</td></tr>
+<tr><td class="picked">A copy is a record with a borrower and a held-for field</td><td>No loan object is needed. The due day lives next to the borrower, and returning clears both.</td><td>A separate Loan class is right once a loan has its own history, like renewals. Today it would be a copy with another name.</td></tr>
+<tr><td class="picked">An item keeps its copies in one list in number order</td><td>"Lowest-numbered copy that is free" is the first one met in a scan, and there are at most 50</td><td>A set of free copies must be sorted on every checkout, and a count alone can't say which copy came back</td></tr>
+<tr><td class="picked">The fine is worked out when the copy returns and added to the member</td><td>It is charged once, at the moment the spec says, and <code>fine</code> can ask the same sum without changing anything</td><td>Keeping a running fine for each loan needs a daily job, and a stored fine can disagree with the sum</td></tr>
+<tr><td class="picked">The cap is checked by comparing days with cap divided by rate</td><td>Whole numbers, and no multiplication that can overflow when times pass the largest 32-bit number</td><td>Multiplying first and then taking the smaller overflows for a huge number of late days</td></tr>
+<tr><td class="picked">A returned copy goes straight to the front of the waiting line</td><td>The same step runs for a return and for a cancelled hold, so the two cases cannot disagree</td><td>Marking the copy on the shelf and letting the first caller win lets the wrong member take it</td></tr>
+<tr><td class="picked">Money in whole cents</td><td>A rate times a whole number of days is exact</td><td>Floats round, and a fine a cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask about two desks. Picture two members checking out the last copy of an item at the same moment. Both calls scan the list, both see the copy free, and both set themselves as borrower. The copy now has one borrower on record and two members who think it is theirs, and each member's list holds it.</p>
+<p>The fix is to make finding a copy and taking it one step, and that step already exists: it is <code>checkout</code>. Put one lock on the circulation and take it in every one of its methods. The writers need it because they check and then change. The readers, <code>available</code>, <code>loansOf</code> and <code>heldFor</code>, need it too, or they see a return with one half done: the borrower cleared and the copy not yet given to the next member. In Java that is <code>synchronized</code> on the methods. In Python it is a lock held around their bodies.</p>
+<p>The same lock covers a return racing with a cancel. A return hands the copy to the front of the waiting line, and a cancel might remove that same member at that moment. With one lock they happen one after the other. If the cancel runs first, the member leaves the queue and the copy goes to the next one. If the return runs first, the copy is held for that member and the cancel gives the held copy up. Either way the copy ends held for someone or back on the shelf.</p>
+<p>Nothing outside the circulation needs a lock. Items, copies and members are only changed from inside its methods, and <code>LoanTerms</code> never changes once it is made. The cost of one lock is that two members borrowing different items wait for each other. When that is too slow, the next step is a lock for each item, but a checkout also changes the member's list, so it would need the member's lock too. Always take the two in the same order, say the member first, so two calls cannot each hold one and wait for the other.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per circulation is right at this size. It is agreement, not enforcement: a caller who reached an item or copy another way would walk past it, so nothing outside the circulation may change them.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py     Library, the class the tests call
+circulation.py  Circulation: every move of a copy
+models.py       Item, Copy, Member
+terms.py        LoanTerms, and the table of kinds</code></pre>
+<pre data-lang="java"><code>Library.java
+Circulation.java
+Item.java
+Copy.java
+Member.java
+LoanTerms.java   also holds the table of kinds</code></pre>
+<p>Add a small demo that adds a book and two members, lends the copy, returns it late, prints the fine, and runs from one command. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get lending passing before you make anything pretty. Lending and returning that work at forty-five minutes beat a beautiful half of everything. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new kind of item?" Point at the table of terms, and show that lending and returning don't change.</li>
+<li>"Why are there no Book and Dvd classes?" Because they would differ only by three numbers.</li>
+<li>"What does checkout return when every copy is out?" The empty string, and nothing throws.</li>
+<li>"How would you test the fine alone?" Make a <code>LoanTerms</code> and call <code>fine</code> with a number of days. No circulation needed.</li>
+<li>"Why is there no Loan class?" A loan is a borrower and a due day on the copy, and nothing else reads it yet.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things that later stages add, such as the held-for field. Leave those out until their stage.</p>
+
+<h4 data-stage="lending"></h4>
+<p>Keep three maps from id to object: items, members and copies. The copies map is what makes a return one lookup, because the caller gives a copy id and nothing else. Each item also holds its own copies in a list, in number order. Choosing a copy is then one scan for the first copy with no borrower. {{fig:scan}} shows that scan passing a copy on loan and a held copy, and stopping at the first free one.</p>
+<figure data-figure="scan"></figure>
+<p>Ids come from the map's size plus one, which works because items and members are never removed. A refused add returns before it reaches the map, so it uses no id. Here is checkout, with every early return that keeps a bad request from changing anything:</p>
+<pre data-code="Circulation.checkout"></pre>
+<p>The member's loans are a list in the order they were lent, so <code>loans_of</code> reads it as it is. The due day is stored on the copy when it is lent, and returning clears it, which is why <code>due_date</code> gives -1 for a copy that is back.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>checkout</code></td><td>O(copies)</td><td>Two lookups, at most three loans to look through, and one scan of at most 50 copies</td></tr>
+<tr><td><code>return_copy</code></td><td>O(1)</td><td>The copy by id, and a removal from a list of at most three</td></tr>
+<tr><td><code>available</code></td><td>O(copies)</td><td>A count over the item's copies</td></tr>
+<tr><td><code>loans_of</code>, <code>due_date</code></td><td>O(1)</td><td>The member's list, or one copy</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the same member taking a second copy of one item, a fourth loan, an unknown member or item, a return of a copy that is not out, returning twice, an add with a bad kind, a title that is empty, or 0 or 51 copies, a refused add that must use no id, the lowest-numbered copy after a middle one comes back, and times past the largest 32-bit number. In Java keep days as a <code>long</code>.</p>
+
+<h4 data-stage="fines"></h4>
+<p>Add <code>LoanTerms</code>: three numbers for a kind, found by the kind's name when an item is added. The item holds its terms, so a fine is one call and nothing asks which kind it is. The sum is the one place people slip. {{fig:cap}} shows how a late book rounds out, and where it stops at the cap. Compare the late days with the cap divided by the rate before multiplying, so a huge number of days can't overflow.</p>
+<figure data-figure="cap"></figure>
+<pre data-code="LoanTerms.fine"></pre>
+<p>The fine is added to the member's total at the moment of the return, and only there. <code>fine</code> asks the same sum for a copy that is still out and changes nothing. Here is the return:</p>
+<pre data-code="Circulation.returnCopy"></pre>
+<p><code>pay</code> lowers the total by at most what is owed, so paying too much clears it without going below 0, and it returns what is left. An unknown member or an amount of 0 or less returns -1. Every operation of this stage is O(1).</p>
+<p><b>Tests that catch people:</b> a return on the due day itself (on time), one day after, the cap on a book and on a DVD, asking for a fine and then checking that the member owes nothing yet, the same fine for every member, paying 0 or a negative amount, paying more than is owed, an unknown member, and late days beyond 32 bits.</p>
+
+<h4 data-stage="reservations"></h4>
+<p>Give each item a list of members waiting, and give each copy a held-for field. A copy that is on the shelf has neither a borrower nor a held-for member. One private step, <code>release</code>, runs whenever a copy stops being used: if the item's list is not empty, the front member leaves it and the copy is held for them, and otherwise the copy goes back on the shelf. A return calls it, and so does giving up a held copy, so the two cases cannot differ. {{fig:queue}} shows a return with two members waiting.</p>
+<figure data-figure="queue"></figure>
+<pre data-code="Circulation.reserve"></pre>
+<p>A held copy is not available, and the checkout scan skips it, so nobody but its member can take it. The member's checkout looks for their own held copy first. If that checkout is refused, for example because they hold three copies, the copy stays held for them.</p>
+<pre data-code="Circulation.cancelReservation"></pre>
+<p>Joining the line costs O(waiting), because it checks that the member is not in it already. <code>release</code> removes the front of a list, which is O(waiting) too, and fine for a library's queues. Nothing in the first two stages changes, except that <code>available</code> and checkout now skip held copies.</p>
+<p><b>Tests that catch people:</b> reserving while a copy is free, reserving an item the member already holds or waits for, a copy held for the first member while the second tries to borrow it, giving up a held copy so it goes to the next member or back to the shelf, a refused checkout that must keep its hold, and a late return that is fined and still held for the next member.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="reservations">"Members want to wait for an item that is out, and the copy that comes back should go to the first of them."</h4>
+<div class="strip">
+<div class="cls changed"><b>Item</b> <span>gets a list of members waiting</span></div>
+<div class="cls changed"><b>Copy</b> <span>gets a held-for field, the third state</span></div>
+<div class="cls changed"><b>Circulation</b> <span>four new methods, a step that hands a copy on, and a checkout that takes its own held copy</span></div>
+<div class="cls changed"><b>Library</b> <span>four more calls to pass along</span></div>
+<div class="cls"><b>Member</b> <span>same</span></div>
+<div class="cls"><b>LoanTerms</b> <span>same</span></div>
+</div>
+<p>Each item keeps its own waiting line, and the return decides who gets the copy. A copy's third state is a field, not a new class.</p>
+
+<h4 data-twist="magazines">"The library adds magazines with a 14 day loan and a fine of 5 cents a day."</h4>
+<div class="strip">
+<div class="cls changed"><b>LoanTerms</b> <span>one more entry in the table of kinds</span></div>
+<div class="cls"><b>Circulation</b> <span>same</span></div>
+<div class="cls"><b>Item, Copy, Member</b> <span>same</span></div>
+<div class="cls"><b>Library</b> <span>same</span></div>
+</div>
+<p>What a kind allows is data in one place, so a new kind is one more line there: 14 days, 5 cents, and a cap. Ask the interviewer for the cap, since the spec gives none. Checkout, return and the waiting line never read the kind's name.</p>
+
+<h4 data-twist="expiring-holds">"A held copy that is not collected within 3 days goes to the next member."</h4>
+<div class="strip">
+<div class="cls changed"><b>Copy</b> <span>remembers the day its hold began</span></div>
+<div class="cls changed"><b>Circulation</b> <span>the hand-on step takes a day, and a new method ends the old holds</span></div>
+<div class="cls changed"><b>Library</b> <span>a call that gives the day and ends old holds</span></div>
+<div class="cls"><b>Item, Member, LoanTerms</b> <span>same</span></div>
+</div>
+<p>The time comes in as an argument, as it does everywhere. A hold begins on the day of the call that made it, and a new call gives the day and lets every hold older than 3 days go on to the next member. Holds made by cancelling need a day too. Add the new call beside the old one, so today's callers keep working. The step that hands a copy to the waiting line is the one a return already uses, and it is used again when a hold ends.</p>
+
+<h4 data-twist="renewals">"A member may renew a loan once for another full period, unless somebody is waiting."</h4>
+<div class="strip">
+<div class="cls changed"><b>Copy</b> <span>remembers whether this loan was renewed</span></div>
+<div class="cls changed"><b>Circulation</b> <span>a renew method that asks the item's waiting line</span></div>
+<div class="cls changed"><b>Library</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Item, Member, LoanTerms</b> <span>same</span></div>
+</div>
+<p>The due day moves to the day of the renewal plus the kind's loan days. The rule about waiting members sits next to the waiting line, in the circulation, which already reads it. The renewed flag is cleared when the copy is returned.</p>
+
+<h4 data-twist="fine-rules">"A DVD's fine should double after its first week late."</h4>
+<div class="strip">
+<div class="cls changed"><b>LoanTerms</b> <span>the fine becomes a rule it can be given, not one sum</span></div>
+<div class="cls new"><b>FinePolicy</b> <span>the shape of a rule from late days to cents</span></div>
+<div class="cls new"><b>DoubleAfterWeek</b> <span>a rule that wraps a simpler one</span></div>
+<div class="cls"><b>Circulation, Item, Copy, Member</b> <span>same</span></div>
+</div>
+<p>The rest of the code already asks the terms for a number. When one kind needs a different rule and not a different number, that is the moment a class for the rule earns its place. The kind's entry in the table chooses which rule it gets, so return still never asks which kind it is.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li><b>Book</b> and <b>Dvd</b> subclasses of an item that differ only by loan days and a rate.</li>
+<li>A chain of <code>if</code>s on the kind's name inside checkout and return, so every new kind edits both.</li>
+<li>Marking the copy as out before checking the three-loan limit, so a refused checkout uses up a copy.</li>
+<li>Counting copies instead of tracking each one, so nobody knows which copy a member holds.</li>
+<li>Charging the fine when it is asked about, or twice, instead of once at the return.</li>
+<li>Fining the due day itself, or counting a late day from the loan day.</li>
+<li>Letting a held copy count as available, so another member borrows it.</li>
+<li formats="machine-coding implementation">Money as a float, or multiplying before comparing with the cap. Cents are whole numbers.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string, -1, 0 or false.</li>
+<li formats="classic machine-coding">No answer for two members borrowing the last copy at once.</li>
+</ul>
+</section>

@@ -1,0 +1,3 @@
+Design a pipeline that tests a large language model before and after each release, looking for failures in quality and safety. Safety reviewers write adversarial prompts, the pipeline runs them against new model versions, and results are scored and routed to people who decide whether a release can ship. Release managers need a clear pass or fail signal, and the reviewers need a steady flow of new attack ideas.
+
+Testing runs on every candidate model, so the workload grows quickly and results must come back in hours rather than days. Cover how test cases are created, stored and versioned, how automated and human scoring are combined, how new findings feed back into the test suite, and how you keep the scores trustworthy when the judging models themselves change.

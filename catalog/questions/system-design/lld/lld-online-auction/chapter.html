@@ -1,0 +1,227 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>An auction sounds like a question about money, but it is really a question about when things count. A bid counts only if it is high enough, in time, and made on an item that is still open. The marks go to the person who finds the one place those checks live, and sees which of them change from one kind of auction to the next.</p>
+<p formats="classic">The prompt is only &quot;Design an online auction.&quot; None of what follows is on the table until you ask. Ask first about the rules that decide whether a bid counts, because they decide the classes. Payment and search can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What units are money and time in, and what happens to a request that can't be carried out?</p><p><b>Interviewer:</b> Whole cents and whole numbers for time. A request that can't be carried out changes nothing and says so with false, 0 or an empty string. Nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> How are items named, and what makes a listing valid?</p><p><b>Interviewer:</b> I-1, I-2 and so on in the order they are listed. It needs a seller's name, a start price of at least 1 and an end time of at least 1. A refused listing uses no id.</p></div>
+<div class="talk"><p><b>You:</b> How high must a bid be, and what if two bids are equal?</p><p><b>Interviewer:</b> The first bid must reach the start price. After that a bid must beat the highest by at least one cent, so an equal bid is refused. Bidders may raise their own bids.</p></div>
+<div class="talk"><p><b>You:</b> Who may bid?</p><p><b>Interviewer:</b> Any named bidder with a positive amount, except the seller of that item. An unknown item refuses every bid.</p></div>
+<div class="talk"><p><b>You:</b> Does a bid at the exact end time count, and do calls come in time order?</p><p><b>Interviewer:</b> A bid at the end time still counts, and a later one does not. Times on calls may jump around, so the order of the calls is the order the bids came in.</p></div>
+<div class="talk"><p><b>You:</b> When can an auction be closed, and who wins?</p><p><b>Interviewer:</b> Only once the time given is past the end time. Closing too early does nothing. The winner is the highest bidder, or nobody if there were no bids.</p></div>
+<p>Three of those answers shape the design more than they seem to. &quot;The order of the calls is the order the bids came in&quot; says the bids of an item are a list, and the last one is the newest. &quot;Closing too early does nothing&quot; says an item has a state, open or closed, that every bid must check. And &quot;the first bid must reach the start price, later ones must beat the best&quot; is a rule that sounds universal, and is the very rule a second kind of auction will break.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>List an item with a seller, a start price and an end time.</li>
+<li>Take bids that beat the best one so far, in time, and show the best bid and who holds it.</li>
+<li>Close an item once its end time has passed, name the winner, and say what the winner pays.</li>
+<li>Later: a second kind of auction, where bids are sealed until the close.</li>
+</ul>
+<p class="note">Left out, and said out loud: payment, user accounts and logins, withdrawing a listing, search, notifications, and real clocks. Time is a number on each call. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: seller, bidder, item, auction, bid, price, winner, rule. Then drop every noun that has no behaviour of its own. A seller and a bidder are only names, so they stay strings. An item and its auction are one thing here, because nothing about an item exists apart from its sale. A bid is three values that never change. What is left is the listing of auctions, one auction, one bid, and the rule that differs between kinds, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>AuctionHouse</b></td><td>The listings, and one rule for each kind of auction</td><td>Passes each call along, and turns &quot;nothing&quot; into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Listings</b></td><td>All the auctions, by item id</td><td>Creates auctions, runs the checks every bid shares, and closes an item once</td><td>Decide whether a bid is high enough, or who wins</td></tr>
+<tr><td><b>Auction</b></td><td>Its seller, prices, end time, bids, closed flag and winner</td><td>Keeps the facts about one item together</td><td>Change its own state. Listings does that.</td></tr>
+<tr><td><b>Bid</b></td><td>A bidder, an amount and a time</td><td>Records one bid that counted</td><td>Change once it is made</td></tr>
+<tr><td><b>AuctionRule</b></td><td>Nothing</td><td>The shape of a kind of auction: does a bid count, what do outsiders see, who wins</td><td>Hold any auction's numbers</td></tr>
+<tr><td><b>EnglishRule</b></td><td>Nothing</td><td>Open bidding: each bid must beat the last, everyone sees the best, the last bid wins</td><td>Check the deadline or the seller</td></tr>
+<tr><td><b>SealedRule</b></td><td>Nothing</td><td>One bid each, nothing shown until the close, the highest bid wins and ties go to the earlier time</td><td>Check the deadline or the seller</td></tr>
+</tbody></table>
+<p>The &quot;Doesn't&quot; column is the one to say aloud. Listings doesn't know what a good bid is, and a rule doesn't know about sellers or deadlines. That split is the whole design: the checks every auction shares are written once, and only what truly differs between kinds is left to the rule.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>AuctionHouse</code> owns a <code>Listings</code> and the rules it hands out. <code>Listings</code> owns every <code>Auction</code>. Each auction holds its bids, which the listings make and add, and holds the rule of its kind. What each later stage added is marked, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the hollow diamond from <code>Auction</code> to <code>AuctionRule</code>: an auction is handed its rule when it is made and never makes one, so a new kind of auction never edits the auction. The dashed line back says the rule reads the auction: it looks at the bids, the start price and the closed flag, because it holds no numbers of its own. That is why one rule object can serve every auction of its kind.</p>
+<p>The second is what is missing. No line runs from a rule to <code>Listings</code>, so a rule can't close an item or touch a seller. It answers three questions about the auction it is given and nothing more. In this reference the two rules are made once by <code>AuctionHouse</code> and shared.</p>
+<p>In Python there is no <code>AuctionRule</code> class. Both rules have <code>accepts</code>, <code>visible_leader</code> and <code>winner</code>, and that is enough for <code>Listings</code> to use either one. In Java the interface says the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:bid}} follows <code>placeBid(I-1, bob, 120, 3)</code> on an open item where ann leads with 100. Watch the order. <code>Listings</code> runs the shared checks first: the item exists, the bidder is named and isn't the seller, the amount is above 0, the item is open, and the time is not past the end. Only then does it ask the rule whether the bid counts. Only a bid that passes everything is added.</p>
+<figure data-figure="bid"></figure>
+<p>If any check fails, <code>Listings</code> returns false before it touches the bid list, so a refused bid leaves no trace and doesn't count in <code>bid_count</code>. The outer class never sees why. <b>Reading</b> is shorter: <code>highest_bid</code> and <code>leader</code> ask the rule which bid to show, and turn &quot;no bid to show&quot; into 0 or the empty string. That one rule in one place is why no method throws.</p>
+<p><b>Closing</b> has its own short path. <code>Listings</code> checks that the time is past the end time, marks the item closed, and asks the rule for the winner once. It keeps that winner on the auction. Closing again returns the kept winner, and the price is read from it, so the answer can never change after the first close.</p>
+<p>An item has a short life, and {{fig:item}} draws all of it. An id is not listed, open, or closed. Every call has an answer in each state; the calls not drawn are the answers that change nothing, as the caption and the note on Closed say. Drawing it early answers &quot;what if a bid arrives after the close?&quot; before the interviewer asks it.</p>
+<figure data-figure="item"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>AuctionRule</code>, with <code>EnglishRule</code> and <code>SealedRule</code></td><td>A new kind of auction is a new class. Listing, the deadline and closing don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>AuctionHouse</code></td><td>Callers see eight methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Value object</td><td><code>Bid</code></td><td>A bid never changes once made, so the list of bids is a safe record of what happened, in order</td></tr>
+<tr><td class="bad">Subclasses of Auction</td><td>Left out</td><td>Nothing. <code>EnglishAuction</code> and <code>SealedAuction</code> would copy the seller, the bids and the deadline only to change three answers.</td></tr>
+<tr><td class="bad">Observer, for outbid notices</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once notifications are in scope.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh house for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The shared checks live in one class, the kind-specific ones in a rule</td><td>The seller, the deadline and the closed flag hold for every kind of auction, so they are written once. A new kind can't forget them.</td><td>Each rule checking the deadline repeats it, and the first rule that forgets lets in a late bid</td></tr>
+<tr><td class="picked">The rule decides three things: does a bid count, what is shown, who wins</td><td>Those are exactly the three answers that differ between open and sealed bidding, and a tie rule fits inside <code>winner</code></td><td>A switch on the kind in each method grows with every new kind, and one method is always missed</td></tr>
+<tr><td class="picked">Bids are a list, in the order the calls came</td><td>The spec says the order of the calls is the order the bids came in, so the last bid of an open item is the highest, and ties in a sealed item need one scan</td><td>Sorting by time breaks the spec, because times on calls may jump around</td></tr>
+<tr><td class="picked">The winner is stored at the close, once</td><td>Closing again can't change the answer, and the price is a read of one field</td><td>Working the winner out on every read could give a different answer if a rule ever looked at something that changed</td></tr>
+<tr><td class="picked">An item and its auction are one class</td><td>An item has no behaviour apart from its sale, so a separate item class would hold only a name</td><td>An Item class beside the auction is worth it only once items have their own data, such as a description</td></tr>
+<tr><td class="picked">Refusals are decided in <code>Listings</code>, and sentinels only in <code>AuctionHouse</code></td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning an empty string from inner classes spreads one method's answer through every class</td></tr>
+<tr><td class="picked">Money in whole cents</td><td>Comparing and adding whole numbers is exact</td><td>Floats round, and a bid that is a cent out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask about two bidders at once. Picture two bids of 120 and 130 on an item whose best bid is 100. Both calls read 100 as the best, both pass the check, and both add their bid. If the 130 is added first and the 120 second, the last bid is no longer the highest, and the open rule that reads the last bid now shows the wrong leader. The same race lets a bid slip in just as the item closes, so a winner is named and then a bid is added behind it.</p>
+<p>The fix is to make the check and the change one step, and that step already exists: it is <code>Listings.bid</code>. Put one lock on <code>Listings</code>, and take it in every method: <code>bid</code> and <code>close</code> change an auction, <code>create</code> hands out ids, and <code>leader</code>, <code>bidCount</code> and <code>price</code> read what the others write. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. Every rule runs inside one of those calls, so no rule needs a lock of its own.</p>
+<p>Notice what doesn't need a lock. The rules hold no state, and a bid never changes once it is made. The auction's fields change only inside <code>Listings</code>, which is why one lock around that class covers them.</p>
+<p>The cost of one lock is that a busy item slows every other item. When that matters, the next step is a lock for each auction, taken for the whole of <code>bid</code> or <code>close</code>. Ids are handed out in <code>create</code>, so that one still needs its own small lock or a counter built for many threads.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per <code>Listings</code> is right at this size. A lock per item only comes up if the interviewer pushes on very many bidders at once. Fairness between two bids that truly arrive together is a different question: the lock decides the order, and the order in which calls get the lock is taken as the order the bids came in, by agreement; a plain lock does not promise first come, first served.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   AuctionHouse, the class the tests call
+listings.py   Listings: the auctions and the shared checks
+models.py     Auction, Bid
+rules.py      EnglishRule, SealedRule</code></pre>
+<pre data-lang="java"><code>AuctionHouse.java
+Listings.java
+Auction.java
+Bid.java
+AuctionRule.java
+EnglishRule.java
+SealedRule.java</code></pre>
+<p>Java has the interface that Python goes without, and one file for each type. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that lists an item, places three bids, closes it and prints the winner and the price. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get listings and bids passing before you make anything pretty: a bid check that works at forty minutes beats a beautiful half of everything. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>&quot;Where would I add a new kind of auction?&quot; Point at the rules. Show that only <code>AuctionHouse</code> learns the new one, and that <code>Listings</code> doesn't change.</li>
+<li>&quot;Why is there no Bidder or Seller class?&quot; Because it would have no behaviour. A name is enough.</li>
+<li>&quot;What does place_bid return when the auction is over?&quot; False, and nothing throws.</li>
+<li>&quot;How would you test a rule alone?&quot; Make an auction by hand, add bids to its list, and call the rule. No <code>Listings</code> needed.</li>
+<li>&quot;Why is the winner stored?&quot; So closing twice gives the same answer, and the price is one read.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries what later stages add, such as the closed check. Leave those out until their stage.</p>
+
+<h4 data-stage="bidding"></h4>
+<p>Keep the auctions in one map from item id to auction, in the order they were listed. The id is the next number after the map's size, which works because items are never removed. A refused listing returns before it reaches the map, so it uses no id.</p>
+<pre data-code="Listings.create"></pre>
+<p>Each auction keeps its bids in a list in the order the calls came. For open bidding that makes the last bid the highest, because every counted bid beat the one before it. So the best bid is one read from the end of the list, and <code>bid_count</code> is the list's length. The rule for an open bid is short:</p>
+<pre data-code="EnglishRule.accepts"></pre>
+<p>Every bid follows the same shape: find the auction, return false on any shared check that fails, ask the rule, and only then add the bid. The deadline test is <code>at &gt; endTime</code>, so a bid at the end time counts, as {{fig:deadline}} shows with calls and closes mixed.</p>
+<figure data-figure="deadline"></figure>
+<pre data-code="Listings.bid"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>list_item</code></td><td>O(1)</td><td>The map's size, then one insert</td></tr>
+<tr><td><code>place_bid</code></td><td>O(1)</td><td>One lookup, the checks, one read of the last bid, one add</td></tr>
+<tr><td><code>highest_bid</code>, <code>leader</code>, <code>bid_count</code></td><td>O(1)</td><td>One lookup and one read from the end of the list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a bid equal to the best (refused), a first bid equal to the start price (accepted), the seller bidding on their own item, an amount of 0 or below, an empty bidder, an item that was never listed, a refused listing that must not use an id, bids whose times go down as the calls go on (the call order wins), and amounts too large for a 32-bit number. In Java keep money and time as <code>long</code>.</p>
+
+<h4 data-stage="closing"></h4>
+<p>Add two fields to the auction: a closed flag and the winner. <code>close</code> does nothing and returns nothing while the time given is at or before the end time, so bids still count. After it, the first close marks the item closed and asks the rule for the winner once. Every later close returns the stored winner. Nothing in the first stage changes, except that the bid check now also refuses a closed item, which no earlier test could see.</p>
+<pre data-code="Listings.close"></pre>
+<p>The price is a read of the stored winner's amount, and 0 when there is no winner. <code>close</code> costs O(1) for the shared part, plus whatever the rule's <code>winner</code> costs. For the open rule that is one read from the end of the list.</p>
+<p><b>Tests that catch people:</b> closing exactly at the end time (too early), closing twice, a bid with an early time on a closed item (refused, because the closed flag wins over the time), a close with no bids, a failed early close that must not stop later bids, a price asked before the close (0), and an unknown item.</p>
+
+<h4 data-stage="sealed"></h4>
+<p>Now the answers differ by kind, and the rule earns its place. Nothing in <code>Listings</code> changes. <code>AuctionHouse</code> gets a second rule and one new call that lists an item with it. Sealed bidding says three things differently. A bid counts if it reaches the start price and its bidder hasn't bid yet. Nothing is shown while the item is open. And the winner is the highest amount, with ties broken by time.</p>
+<pre data-code="SealedRule.winner"></pre>
+<p>The winner is one scan over the bids, keeping the best so far. A later bid replaces the best only if it is strictly higher, or equal with a strictly smaller time. So when amount and time are both equal, the earlier call keeps its place, which is the last tie-break the spec asks for. {{fig:tie}} walks a tie through the scan.</p>
+<figure data-figure="tie"></figure>
+<p>While the item is open, the rule's visible leader is nothing, so <code>highest_bid</code> reads 0 and <code>leader</code> reads the empty string even when bids have counted. After the close it shows the stored winner. <code>bid_count</code> doesn't ask the rule, so it counts accepted bids at all times. The one-bid-per-bidder test scans the list, so a sealed bid is O(bids), and the winner scan is the same.</p>
+<p><b>Tests that catch people:</b> a second bid from the same bidder, a lower bid that still counts, a bid under the start price, a tie on amount with different times, a tie on both amount and time (the earlier call wins), the earliest time among several top bids, the seller bidding, and a sealed item mixed in with open ones, where ids are shared.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="sealed-bid">&quot;Some auctions should be sealed, where nobody sees the bids until the end.&quot;</h4>
+<div class="strip">
+<div class="cls new"><b>SealedRule</b> <span>a new rule for what counts, what is shown and who wins</span></div>
+<div class="cls changed"><b>AuctionHouse</b> <span>holds the new rule and one more call to list with it</span></div>
+<div class="cls"><b>Listings</b> <span>same</span></div>
+<div class="cls"><b>Auction, Bid</b> <span>same</span></div>
+<div class="cls"><b>EnglishRule</b> <span>same</span></div>
+</div>
+<p>The rule for whether a bid counts, and who wins, is its own part, so a new kind of auction is a new class. Listing, the deadline and closing are shared and don't change. This is the question the design was built for, and a candidate who made subclasses of the auction has to copy a lot here.</p>
+
+<h4 data-twist="dutch">&quot;A Dutch auction starts high and the price falls over time. The first bidder to accept the price wins.&quot;</h4>
+<div class="strip">
+<div class="cls new"><b>DutchRule</b> <span>a price that falls with the time, and a first bid that ends it</span></div>
+<div class="cls changed"><b>AuctionRule</b> <span>the questions now take the time of the call</span></div>
+<div class="cls changed"><b>Listings</b> <span>passes the time, and closes the item when the rule says the sale is made</span></div>
+<div class="cls changed"><b>Auction</b> <span>keeps how fast the price falls</span></div>
+<div class="cls changed"><b>AuctionHouse</b> <span>one more call to list one</span></div>
+<div class="cls"><b>EnglishRule, SealedRule, Bid</b> <span>same apart from the extra argument</span></div>
+</div>
+<p>Here the rule's signature does change, and it is worth saying so. The price depends on the time, so the rule must be asked for the current price and told when. The other point is that the first accepted bid ends the auction at once, so closing is no longer only a matter of time. <code>Listings</code> must learn that a rule can end an item, but the checks for the seller and the closed flag still hold.</p>
+
+<h4 data-twist="reserve">&quot;Sellers want a secret minimum, so that an item with no bid above it doesn't sell.&quot;</h4>
+<div class="strip">
+<div class="cls changed"><b>Auction</b> <span>gets a minimum price</span></div>
+<div class="cls changed"><b>Listings</b> <span>takes it when listing, and drops a winner below it at the close</span></div>
+<div class="cls changed"><b>AuctionHouse</b> <span>a listing call that carries it</span></div>
+<div class="cls"><b>EnglishRule, SealedRule, Bid, AuctionRule</b> <span>same</span></div>
+</div>
+<p>The minimum belongs to the listing and is checked when the winner is chosen, not when a bid is placed, or it would stop being secret. A close with the best bid below it has no winner, and the price stays 0. Because the check sits in the shared close, both kinds of auction get it with no change to either rule.</p>
+
+<h4 data-twist="extension">&quot;A bid in the last minute should push the end time back by a minute.&quot;</h4>
+<div class="strip">
+<div class="cls changed"><b>Auction</b> <span>the end time can change, so it is no longer fixed</span></div>
+<div class="cls changed"><b>Listings</b> <span>moves the end time after a counted bid</span></div>
+<div class="cls"><b>AuctionHouse, Bid, AuctionRule, EnglishRule, SealedRule</b> <span>same</span></div>
+</div>
+<p>The end time becomes state on the auction, and a counted bid may move it. The deadline check and the close both read that one current end time, so neither needs to know about the extension. Ask how far the extension may go, because without a limit one bidder could keep an auction open for ever.</p>
+
+<h4 data-twist="auto-bid">&quot;Bidders want to give a maximum and let the system bid for them in small steps.&quot;</h4>
+<div class="strip">
+<div class="cls new"><b>MaxBid</b> <span>a standing maximum for one bidder on one item</span></div>
+<div class="cls changed"><b>Auction</b> <span>keeps the maximums</span></div>
+<div class="cls changed"><b>Listings</b> <span>works out the visible bid from the top two maximums, and adds it through the usual checks</span></div>
+<div class="cls changed"><b>AuctionHouse</b> <span>one more call to set a maximum</span></div>
+<div class="cls"><b>EnglishRule, SealedRule, Bid</b> <span>same</span></div>
+</div>
+<p>A standing maximum is stored for each bidder, and the visible highest bid is the second best maximum plus one step, capped by the best. The rule for a valid bid stays in one place, and the bids the system makes go through it like any other.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A subclass of the auction for each kind, which copies the bids, the seller and the deadline to change three answers.</li>
+<li>Checking the deadline inside each kind of rule, so the next kind forgets it.</li>
+<li>Letting a bid in on a closed item because its time is early. The closed flag must win.</li>
+<li>Counting a refused bid in <code>bid_count</code>, or adding it to the list before the checks have passed.</li>
+<li>Letting a bid at the end time through the wrong way round: <code>at &gt;= endTime</code> refuses it, and the spec accepts it.</li>
+<li>Sorting bids by time to find the last, when the spec says the order of the calls is the order of the bids.</li>
+<li>Working out the winner again on every read, so closing twice can give two answers.</li>
+<li formats="machine-coding implementation">Money or time as a 32-bit number. Amounts and times are whole numbers that may pass it.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, 0 or the empty string.</li>
+<li formats="classic machine-coding">No answer for two bids arriving at once.</li>
+</ul>
+</section>

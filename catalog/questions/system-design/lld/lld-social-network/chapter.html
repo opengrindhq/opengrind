@@ -1,0 +1,258 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A social network looks like a question about posts and followers, but it is really a question about one decision: may this reader see this post? That decision is asked from many places, and the marks go to the person who answers it in one place and builds the feed from it, instead of repeating it in every method.</p>
+<p formats="classic">The prompt is only: Design a social network. None of what follows is on the table until you ask. Ask first about who sees what and how the feed is ordered, because those answers decide the classes. Likes and comments can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What counts as a member, and does a follow go both ways?</p><p><b>Interviewer:</b> Any non-empty name, case sensitive. A follow goes one way only, and following someone twice, or yourself, is turned away.</p></div>
+<div class="talk"><p><b>You:</b> How are posts named, and what is too long to post?</p><p><b>Interviewer:</b> P-1, P-2 and so on in the order they are made. Text is 1 to 30 characters. A refused post uses no number.</p></div>
+<div class="talk"><p><b>You:</b> Whose posts are in a feed, and how is it ordered?</p><p><b>Interviewer:</b> Yours and those of everyone you follow right now. Newest time first, and for equal times the later post first. At most the limit you ask for.</p></div>
+<div class="talk"><p><b>You:</b> Who can see a post, and does a change to my setting reach my old posts?</p><p><b>Interviewer:</b> Three levels: public, followers and private. A post keeps the setting that was in force when it was made. Followers means the people who follow the author right now.</p></div>
+<div class="talk"><p><b>You:</b> What kinds of post are there, and what is valid content for each?</p><p><b>Interviewer:</b> Text, photo and link, with one numbering for all of them. A photo is a space-free file name ending in .jpg or .png with something before it. A link has no spaces and contains a slash.</p></div>
+<div class="talk"><p><b>You:</b> What does blocking do, and can it be undone?</p><p><b>Interviewer:</b> It cuts any follow between the two members, both ways, and neither sees the other's posts. A block lasts for good.</p></div>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be met?</p><p><b>Interviewer:</b> Nothing throws. Return false, the empty string, 0 or an empty list, and change nothing.</p></div>
+<p>Three of those answers shape the design more than they seem to. The privacy answer says a post's audience is fixed when it is posted, while a follower is checked when it is read, so one setting is stored and the other is looked up. The feed answer says the order has a tie-break, so a sort key needs two parts. And the question about who sees what is asked by the feed and by every direct read, so it must have one home.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Members who follow and unfollow each other, one way at a time, with a count of followers.</li>
+<li>Posts of three kinds, each with its own content rule and its own display line.</li>
+<li>A feed of the posts a member may see, from themselves and the people they follow, newest first.</li>
+<li>An audience on every post, and one place that decides who may see it.</li>
+<li>Later: members who block each other.</li>
+</ul>
+<p class="note">Left out, and said out loud: likes, comments and replies, notifications, editing a post, removing members, real photos and real links, search, and more than one network. A photo here is only a file name in a string. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: member, post, feed, follower, audience, kind, photo, link, block. Drop every noun that has no behaviour of its own. A follower is only a name in a member's set. A photo and a link are not classes of post with their own data: they are content with a rule and a display line, so they become small rule objects. What is left is a member, a post, a gate, a feed builder, two kinds of rule, and one class that holds it all together, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>SocialNetwork</b></td><td>One network</td><td>Passes each call along, and turns nothing into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Network</b></td><td>The members by name, the posts by id, the rule maps, a gate, a feed builder and the post counter</td><td>Checks every request before it changes anything, makes ids, and wires the rules together</td><td>Decide who may see a post, or sort a feed</td></tr>
+<tr><td><b>User</b></td><td>The name, the audience new posts get, who they follow, who they blocked, their own posts</td><td>Holds one member's lists</td><td>Decide anything</td></tr>
+<tr><td><b>Post</b></td><td>The id, number, author, kind, content, audience and time</td><td>Records one post</td><td>Change once it is made</td></tr>
+<tr><td><b>Access</b></td><td>Nothing</td><td>Says whether a reader may see a post</td><td>Change any member or post</td></tr>
+<tr><td><b>Audience</b></td><td>Nothing</td><td>The shape of a rule that says whether a viewer may see a post by an author</td><td>Know about blocks</td></tr>
+<tr><td><b>Everyone</b></td><td>Nothing</td><td>Says yes to every viewer</td><td>Look at who follows whom</td></tr>
+<tr><td><b>Followers</b></td><td>Nothing</td><td>Says yes if the viewer follows the author now</td><td>Keep a list of its own</td></tr>
+<tr><td><b>OnlyMe</b></td><td>Nothing</td><td>Says no to every viewer</td><td>Treat the author specially. The gate does that first.</td></tr>
+<tr><td><b>Feed</b></td><td>Nothing</td><td>Gathers posts, keeps what the gate lets through, sorts and cuts</td><td>Decide who may see a post, or keep any posts itself</td></tr>
+<tr><td><b>PostKind</b></td><td>Nothing</td><td>The shape of a kind: is this content valid, and what line shows it</td><td>Know the author or the reader</td></tr>
+<tr><td><b>Text</b></td><td>Nothing</td><td>Accepts 1 to 30 characters and shows them as they are</td><td>Know about the other kinds</td></tr>
+<tr><td><b>Photo</b></td><td>Nothing</td><td>Accepts a space-free .jpg or .png name and shows it with a photo tag</td><td>Open or store a file</td></tr>
+<tr><td><b>Link</b></td><td>Nothing</td><td>Accepts a space-free target with a slash and shows it with a link tag</td><td>Fetch anything</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The network checks and changes, the gate decides who sees, the feed builder only reads, and a kind only judges content and writes one line. None of them reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>SocialNetwork</code> owns a <code>Network</code>. The network owns the members, the posts, a gate and a feed builder. Each member knows their own posts. Each post knows its kind and its audience, the two rule objects that were chosen when it was made. What each later stage added is drawn in colour, so you can see how little blocking touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two things in the picture do most of the work. The first is <code>Access</code>. It reads a post and a viewer and answers one question. The feed builder uses it, and so does a direct read through <code>canSee</code> and <code>describe</code>, so there is no way to reach a post that skips it. The second is the pair of interfaces. A post holds an <code>Audience</code> and a <code>PostKind</code> but never creates one. The network creates them once, when it starts, and hands them out by name.</p>
+<p>The network also fills two maps in its constructor: one from the kind names text, photo and link to their objects, and one from the level names public, followers and private to theirs. They are fields of the class, but the figure leaves them out to keep the boxes small. In Python they are the module-level maps in <code>kinds.py</code> and <code>audiences.py</code>.</p>
+<p>In Python there is no <code>Audience</code> or <code>PostKind</code> class. Each rule class has the methods the interface names, and that is enough for the gate and the network to call any of them. In Java the interfaces say the same thing in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:feed}} follows <code>feed("ann", 10)</code> where ann follows bo. Watch who does what. The network turns away an unknown member before anything else. The feed builder turns away a limit of 0, then gathers the posts of ann and of everyone she follows, and asks the gate about each one. The gate asks the post's own audience only when no earlier answer decided. Nothing in the feed builder knows what any audience means.</p>
+<figure data-figure="feed"></figure>
+<p>The feed is built when it is read. Nothing is stored ahead of time, so a follow, an unfollow or a block takes effect on the very next call, with no list to repair. The posts that survive the gate are sorted and cut at the limit. Because the cut comes after the filter, a post the reader may not see never uses up one of the places.</p>
+<p><b>Posting</b> is shorter. The network finds the author and the kind by name, asks the kind whether the content is valid, and only then takes the next number. A refused post has used no number, so ids have no holes. The post takes the author's audience as it is at that moment. <b>A direct read</b> is the same gate with one post. <code>describe</code> asks the gate first and, if the answer is yes, asks the post's kind for its line. If the answer is no, the network returns nothing and the outer class turns it into the empty string.</p>
+<p>The link between two members has a short life, and {{fig:link}} draws all of it. A follow is one way, so the picture is the view from the first member. A block ends any follow in both directions, and nothing brings the follow back on its own. Drawing it early answers what happens to a follow when someone is blocked before the interviewer asks.</p>
+<figure data-figure="link"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>PostKind</code> with <code>Text</code>, <code>Photo</code>, <code>Link</code>, and <code>Audience</code> with <code>Everyone</code>, <code>Followers</code>, <code>OnlyMe</code></td><td>A new kind of post or a new audience is a new class and one more name in the network. The feed code doesn't change.</td></tr>
+<tr><td class="good">One gate for a policy</td><td><code>Access</code></td><td>A new rule about who may see a post is added once, and the feed and every direct read get it</td></tr>
+<tr><td class="good">Facade</td><td><code>SocialNetwork</code></td><td>Callers see eleven methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="bad">Subclasses of Post</td><td>Left out</td><td>Nothing. A text post and a photo post hold the same fields. Only the rule and the line differ, and those live in the kind.</td></tr>
+<tr><td class="bad">Observer, for notifications</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once notifications are in scope.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh network for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One gate decides who may see a post</td><td>The feed, <code>can_see</code> and <code>describe</code> all ask it, so a new rule is written once and cannot be missed</td><td>A check inside the feed alone lets a direct read slip past it, and a copy in each method drifts apart</td></tr>
+<tr><td class="picked">The feed is built on read</td><td>A follow, unfollow or block changes the next feed with nothing to repair, and the code is small</td><td>A ready feed per member makes reads fast but must be fixed on every follow, unfollow and block. The feed-scale twist is where that pays.</td></tr>
+<tr><td class="picked">A post stores its audience when it is made</td><td>A later change to a setting reaches only later posts, as the spec says</td><td>Reading the author's current setting would change every old post at once</td></tr>
+<tr><td class="picked">Followers is checked when the post is read</td><td>The spec says followers means those who follow now, so unfollowing hides old followers posts</td><td>Storing a list of allowed names on the post would keep showing it to someone who has unfollowed</td></tr>
+<tr><td class="picked">A kind owns its rule and its line</td><td>A new kind is a new class, and neither the network nor the feed names the kinds apart from the one map</td><td>A switch on the kind name in post and describe grows with each kind, and one switch is easy to forget</td></tr>
+<tr><td class="picked">Sort key of time, then number, both newest first</td><td>Two posts never tie, so the feed is the same on every run and in both languages</td><td>Sorting on time alone leaves ties to the sort's habits, which differ between languages</td></tr>
+<tr><td class="picked">Nothing inside, sentinels only at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Returning an empty string from the network spreads one method's answer through every class</td></tr>
+<tr><td class="picked">A block cuts follows and deletes no post</td><td>Posts are never touched, and the gate hides them from the blocked pair while everyone else still sees them</td><td>Removing the posts would hurt readers who were never blocked</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask what happens when two members act at once. Picture two posts made at the same moment. Both calls read the counter, both see 4, and both hand out P-5. Two posts now share an id, and the map keeps only one. The same race lets a follow change a member's set while a feed is walking it. In Java that stops the feed with an error, and in Python it raises as well.</p>
+<p>The fix is to make each request one step. Put one lock on the network and take it in every one of its methods. The writers need it because they check and then change. The readers need it too, because the feed walks sets that a follow or a block may change. In Java that is <code>synchronized</code> on the network's methods. In Python it is a lock held around their bodies. The gate, the feed builder and the rule objects all run inside a network method that already holds the lock, so none needs a lock of its own, and the rule objects hold no state at all.</p>
+<p>The cost of one lock is the feed. It holds the lock while it gathers and sorts, so a member who follows thousands of people makes every post and every follow wait. The next step is a lock for each member, and then a block must take two locks, one for each member. Two blocks going opposite ways can each hold one and wait for the other forever. Always take the two locks in the order of the names, and they can't.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per network is right at this size. Locks per member only come up if the interviewer pushes on many members at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    SocialNetwork, the class the tests call
+network.py     Network: the members, the posts, every request
+models.py      User, Post
+access.py      Access: the one gate
+feed.py        Feed: gather, filter, sort, cut
+audiences.py   Everyone, Followers, OnlyMe, by name
+kinds.py       Text, Photo, Link, by name</code></pre>
+<pre data-lang="java"><code>SocialNetwork.java
+Network.java
+User.java
+Post.java
+Access.java
+Feed.java
+Audience.java    what the three audiences share
+Everyone.java
+Followers.java
+OnlyMe.java
+PostKind.java    what the three kinds share
+Text.java
+Photo.java
+Link.java</code></pre>
+<p>Java has one file for each class and each interface, while Python groups the small rule classes in two files. Both sit side by side with no package line. Add a small demo that adds three members, follows, posts one of each kind and prints a feed. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a follow and a sorted feed that work beat a clever set of audiences that doesn't compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>Where would I add a new kind of post? Point at the kinds. Show that only the network's setup learns the new name.</li>
+<li>Where does the privacy check live? In one gate, and show that the feed and a direct read both call it.</li>
+<li>Why is there no Follower class? Because it would have no behaviour. A name in a set is enough.</li>
+<li>What does feed return for a limit of 0, or for a member who doesn't exist? An empty list, and nothing throws.</li>
+<li>How would you test a kind alone? Build the kind and call its two methods. No network needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries checks that later stages add, such as the block test in the gate. Leave those out until their stage.</p>
+
+<h4 data-stage="follow-and-post"></h4>
+<p>Keep the members in one map from name to member. Each member holds a set of the names they follow and a list of their own posts in the order they were made. A follow is then one lookup and one insert into a set, and a repeat is caught by the same set. Posts also go into a map by id, so a direct read is one lookup. The id is the counter plus one, and a refused post returns before the counter moves, so ids have no holes.</p>
+<pre data-code="Network.publish"></pre>
+<p>The feed is built when it is read. Gather the member's own posts and the posts of each member they follow, then sort and cut. {{fig:order}} shows the sort key. Time comes first, newest first, and the post's number breaks a tie, later post first, so no two posts ever compare equal.</p>
+<figure data-figure="order"></figure>
+<pre data-code="Feed.build"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_user</code>, <code>follow</code>, <code>unfollow</code></td><td>O(1)</td><td>A lookup or two and one set change</td></tr>
+<tr><td><code>post</code></td><td>O(1)</td><td>One lookup for the member, one insert in the map and one append</td></tr>
+<tr><td><code>follower_count</code></td><td>O(members)</td><td>A count over every member's set. Keep a counter only if it is called often.</td></tr>
+<tr><td><code>feed</code></td><td>O(P log P)</td><td>P is the number of posts the member and the people they follow have made, because they are all sorted before the cut</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> two posts with the same time (the later post comes first), a post whose time is smaller than the one before it, unfollowing and following again, following yourself or an unknown name, a name that is taken or empty, text of 30 and of 31 characters, a limit of 0 or below, and times past the largest 32-bit number, so in Java keep them as a <code>long</code>.</p>
+
+<h4 data-stage="visibility"></h4>
+<p>Each post now has an audience: one small object with one method, <code>allows(viewer, author)</code>. Public says yes, followers says yes if the viewer follows the author now, and private says no. A member holds the audience that new posts get, and starts public. The post takes it when it is made and keeps it, so a later change to a setting reaches only later posts.</p>
+<p>The decision itself lives in one place, the gate. {{fig:gate}} lists its questions in order. The author always sees their own post, and otherwise the post's own audience answers. Followers is looked up at the moment of reading, so unfollowing hides the post again.</p>
+<figure data-figure="gate"></figure>
+<pre data-code="Access.canSee"></pre>
+<p>The block test in the middle of that method belongs to the last stage. Leave it out for now. The feed already calls the gate for every post it gathers, so nothing in the feed changes. The one thing to get right is the order: filter first, then sort and cut, so a hidden post never uses up a place. {{fig:limit}} shows a limit of 2 over four posts, two of them hidden.</p>
+<figure data-figure="limit"></figure>
+<p>The audience classes are one line each, so here is the one with a real question in it:</p>
+<pre data-code="Followers"></pre>
+<p><code>can_see</code> is the gate with two lookups in front, for the viewer and the post. It is false for an unknown member or an unknown post. Every operation stays as cheap as before, and the feed adds one call to the gate for each post it gathers.</p>
+<p><b>Tests that catch people:</b> a post that keeps the setting it was made under, followers checked when reading (unfollow hides it, follow shows it again), a private post that even a follower can't see, an author who always sees their own post, a limit that counts only shown posts, and a level in capitals or one that doesn't exist.</p>
+
+<h4 data-stage="kinds"></h4>
+<p>A kind is one small object with two methods: is this content valid, and what line shows a post of this kind. The network keeps a map from the name to the object and looks the kind up when a post comes in. <code>post</code> is the same call with the kind text, so both share one numbering. An unknown kind returns nothing before a number is used.</p>
+<p>The content rules are the part to get exactly right, and {{fig:content}} shows the photo rule on a few names. A name needs something before the ending, no space, and a lower case ending. The link rule is the same shape: not empty, no space, a slash somewhere.</p>
+<figure data-figure="content"></figure>
+<pre data-code="Photo.valid"></pre>
+<p><code>describe</code> goes through the gate first, so a post the viewer may not see shows as nothing. The line itself comes from the post's kind: the text as it is, or a tag, a space and the content. Adding a kind does not touch the feed, which only moves ids.</p>
+<p><b>Tests that catch people:</b> a photo that is just <code>.jpg</code>, a name in capitals, a name with a space, a link with no slash, an unknown or capitalised kind name, a refused post that must not use a number, ids shared across kinds, and a post that can't be described by someone who may not see it.</p>
+
+<h4 data-stage="blocks"></h4>
+<p>A member gets a second set: the names they have blocked. The block call refuses an unknown member, the same member, or a repeat. Otherwise it records the name and removes the follow in both directions, in one call. <code>follow</code> adds one check: it refuses while either member has blocked the other.</p>
+<pre data-code="Network.block"></pre>
+<p>{{fig:gate-blocks}} is the same list with the one new question in the middle.</p>
+<figure data-figure="gate-blocks"></figure>
+<p>The gate gets one line, the block test, and that is the whole change to who sees what. Because every read goes through the gate, a blocked pair stops seeing each other's posts everywhere at once, public ones too, and other members are not affected. A member still sees their own posts, since the own-post answer comes first. The cost of every operation stays O(1).</p>
+<p><b>Tests that catch people:</b> a block that removes follows in both directions, a blocked pair that can't see each other's public or followers posts, a feed that leaves the other member out, a follow refused in both directions, each member blocking separately, and other members who still see the posts.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="blocks">Members want to block each other.</h4>
+<div class="strip">
+<div class="cls changed"><b>User</b> <span>gets a set of blocked names</span></div>
+<div class="cls changed"><b>Access</b> <span>one more question, before the audience</span></div>
+<div class="cls changed"><b>Network</b> <span>a block call that also removes follows, and a check in follow</span></div>
+<div class="cls changed"><b>SocialNetwork</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Feed, Post, the audiences, the kinds</b> <span>same</span></div>
+</div>
+<p>Blocking is state on the member, and it removes follows but no post. Because one gate decides who may see a post, the new rule goes in once and both the feed and a direct read get it.</p>
+
+<h4 data-twist="new-kind">A poll post arrives, with its own content rule and its own display line.</h4>
+<div class="strip">
+<div class="cls new"><b>Poll</b> <span>a new kind with its rule and its line</span></div>
+<div class="cls changed"><b>Network</b> <span>one more name in the kinds map</span></div>
+<div class="cls"><b>Feed, Access, Post, User</b> <span>same</span></div>
+<div class="cls"><b>The audiences, Text, Photo, Link</b> <span>same</span></div>
+</div>
+<p>The kind owns its rule and its line, so a new kind is a new class. In Python it is one more entry in the map in <code>kinds.py</code>. If a poll needs more than a string, such as options and votes, ask what a vote is, because that is a new kind of state and not a new kind of line.</p>
+
+<h4 data-twist="close-friends">Members want a close friends list, and some posts only for the people on it.</h4>
+<div class="strip">
+<div class="cls new"><b>CloseFriends</b> <span>a new audience that checks the author's list</span></div>
+<div class="cls changed"><b>User</b> <span>gets a set of close friend names</span></div>
+<div class="cls changed"><b>Network</b> <span>one more name in the audiences map, and a call to add a friend</span></div>
+<div class="cls changed"><b>SocialNetwork</b> <span>that call to pass along</span></div>
+<div class="cls"><b>Access, Feed, Post, the kinds</b> <span>same</span></div>
+</div>
+<p>A new audience is a new rule beside the others, and the gate asks it the same question. The list belongs to the member, not to the post, so removing a friend hides the post again, as unfollowing does for followers.</p>
+
+<h4 data-twist="feed-scale">A member follows thousands of people and the feed is slow.</h4>
+<div class="strip">
+<div class="cls new"><b>ReadyFeed</b> <span>a list of post ids kept for each member</span></div>
+<div class="cls changed"><b>Network</b> <span>adds each new post to the lists of the author's followers, and repairs lists on follow, unfollow and block</span></div>
+<div class="cls changed"><b>Feed</b> <span>reads the ready list, not every followed member</span></div>
+<div class="cls"><b>Access</b> <span>same, and still asked for every post on read</span></div>
+<div class="cls"><b>Post, the audiences, the kinds</b> <span>same</span></div>
+</div>
+<p>Build the list when the post is made instead of when it is read. Privacy still has to be checked on read, because follows and settings change after a post is made. The price is a write for every follower, which hurts for a member with millions of them. A common answer keeps ready lists for ordinary members and builds the feed on read for the few huge ones.</p>
+
+<h4 data-twist="delete-post">Authors want to delete a post.</h4>
+<div class="strip">
+<div class="cls changed"><b>Network</b> <span>removes the post from the map and from the author's list</span></div>
+<div class="cls changed"><b>SocialNetwork</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Feed, Access, Post, User</b> <span>same</span></div>
+<div class="cls"><b>The audiences, the kinds</b> <span>same</span></div>
+</div>
+<p>A post is removed in one place, and the feed and the direct reads stop finding it, because they all reach posts through the map and the author's list. The counter is never lowered, so the ids of other posts don't change and a removed id is not used again. A direct read of a removed id is the same as a read of an id that never existed.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>The privacy check inside the feed only, so a direct read of a post slips past it.</li>
+<li>A subclass of Post for each kind, which copy the same fields to change one rule and one line.</li>
+<li>A switch on the kind name inside post and describe, so every new kind edits both.</li>
+<li>Reading the author's current setting when a post is read, which changes every old post when the setting changes.</li>
+<li>Cutting the feed to the limit before filtering, so a hidden post uses up a place.</li>
+<li>Sorting on time alone, so two posts with the same time come out in an order that differs between runs and languages.</li>
+<li>Taking the next post number before the content is checked, so a refused post leaves a hole in the ids.</li>
+<li>A block that removes only one direction of a follow, or one that deletes the posts.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, the empty string, 0 or an empty list.</li>
+<li formats="classic machine-coding">No answer for two posts made at the same moment.</li>
+</ul>
+</section>

@@ -1,0 +1,1 @@
+The whole design, when they ask for it: first encourage one more try with a smaller nudge. If they still want it, explain it fully and kindly, a class at a time, with the job each one does, each new word explained and each point written as a note. Never make them feel bad for asking.

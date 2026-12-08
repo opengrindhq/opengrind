@@ -1,0 +1,77 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: flights_per_day, label: Flights operated each day, value: 3000, unit: flights/day}
+    - {id: seats_per_flight, label: Seats on an average flight, value: 180, unit: seats}
+    - {id: load_factor, label: Share of seats sold, value: 85, unit: '%'}
+    - {id: pax_per_booking, label: Travelers in an average booking, value: 1.8, unit: travelers}
+    - {id: look_to_book, label: Searches for each booking made, value: 100, unit: searches/booking}
+    - {id: peak_factor, label: Peak traffic over average, value: 5}
+    - {id: horizon_days, label: Days ahead that flights are on sale, value: 330, unit: days}
+    - {id: fare_buckets, label: Fare classes on one flight, value: 12, unit: classes}
+    - {id: itineraries_per_search, label: Itineraries one search considers, value: 300, unit: itineraries}
+    - {id: fares_per_itinerary, label: Fares priced on each itinerary, value: 6, unit: fares}
+    - {id: inventory_read_cap, label: Reads a second the inventory store can serve, value: 100000, unit: reads/s}
+    - {id: search_node_qps, label: Searches one search node answers at its limit, value: 200, unit: searches/s}
+    - {id: target_util, label: Share of a node we plan to use, value: 60, unit: '%'}
+    - {id: index_row_bytes, label: Bytes of one flight with all its fares, value: 400, unit: bytes}
+    - {id: fare_updates_day, label: Fare changes pushed in a day, value: 20000000, unit: updates/day}
+    - {id: hold_s, label: How long a hold lasts before payment starts, value: 900, unit: s}
+    - {id: checkouts_per_booking, label: Holds made for each booking that completes, value: 2, unit: holds/booking}
+    - {id: pay_attempts, label: Payment attempts for each booking, value: 1.3, unit: attempts/booking}
+    - {id: unknown_share, label: Share of attempts with no answer in time, value: 1.5, unit: '%'}
+    - {id: late_share, label: Share of those answered after the paying time, value: 20, unit: '%'}
+    - {id: pay_grace_s, label: How long a hold is kept once payment starts, value: 300, unit: s}
+    - {id: auth_timeout_s, label: Longest the payment system takes before it answers or says pending, value: 30, unit: s}
+    - {id: refused_share, label: Share of holds that find a seat already gone, value: 3, unit: '%'}
+    - {id: index_lag_s, label: Longest the search index may trail the inventory, value: 5, unit: s}
+  formulas:
+    - {id: seats_sold_day, label: Seats sold in a day, formula: flights_per_day * seats_per_flight * load_factor / 100, unit: seats/day}
+    - {id: bookings_day, label: Bookings made in a day, formula: seats_sold_day / pax_per_booking, unit: bookings/day}
+    - {id: searches_day, label: Searches in a day, formula: bookings_day * look_to_book, unit: searches/day}
+    - {id: search_qps, label: Searches per second on average, formula: searches_day / DAY, unit: searches/s}
+    - {id: peak_search_qps, label: Searches per second at peak, formula: search_qps * peak_factor, unit: searches/s}
+    - {id: lookups_per_search, label: Fare lookups behind one search, formula: itineraries_per_search * fares_per_itinerary, unit: lookups}
+    - {id: live_lookups, label: Lookups per second if every search read inventory live, formula: peak_search_qps * lookups_per_search, unit: reads/s}
+    - {id: live_over_store, label: That against what the inventory store can serve, formula: live_lookups / inventory_read_cap, unit: x}
+    - {id: stores_if_live, label: Inventory stores needed to serve search live, formula: ceil(live_lookups / inventory_read_cap) + 1, unit: stores, aside: true}
+    - {id: flight_dates, label: 'Flights on sale, counting each date', formula: flights_per_day * horizon_days, unit: flights}
+    - {id: fare_rows, label: Fares on sale, formula: flight_dates * fare_buckets, unit: fares}
+    - {id: index_bytes, label: Bytes of the whole search index, formula: flight_dates * index_row_bytes, unit: bytes}
+    - {id: search_nodes, label: 'Search nodes at the target share, one spare', formula: ceil(peak_search_qps / (search_node_qps * target_util / 100)) + 1, unit: nodes}
+    - {id: fare_change_qps, label: Fare changes the index takes each second, formula: fare_updates_day / DAY, unit: updates/s}
+    - {id: fare_changes_each, label: Changes to one fare in a day, formula: fare_updates_day / fare_rows, unit: changes}
+    - {id: holds_day, label: Holds made in a day, formula: bookings_day * checkouts_per_booking, unit: holds/day}
+    - {id: change_in_hold, label: Chance one fare changes while a hold is open, formula: fare_changes_each * hold_s / DAY * 100, unit: '%'}
+    - {id: price_moved_day, label: Holds that see a fare change before they end, formula: holds_day * change_in_hold / 100, unit: holds/day}
+    - {id: peak_hold_qps, label: Holds per second at peak, formula: holds_day / DAY * peak_factor, unit: holds/s}
+    - {id: open_holds, label: 'Holds open at once at peak, at most', formula: peak_hold_qps * hold_s, unit: holds}
+    - {id: held_seats, label: 'Seats those holds keep, at most', formula: open_holds * pax_per_booking, unit: seats}
+    - {id: refused_day, label: Holds refused because a seat was gone, formula: holds_day * refused_share / 100, unit: holds/day}
+    - {id: pay_attempts_day, label: Payment attempts in a day, formula: bookings_day * pay_attempts, unit: attempts/day}
+    - {id: unknown_day, label: Attempts with no answer in time, formula: pay_attempts_day * unknown_share / 100, unit: attempts/day}
+    - {id: late_day, label: Attempts answered after the paying time, formula: unknown_day * late_share / 100, unit: attempts/day}
+    - {id: grace_over_timeout, label: The paying time against the payment system's longest answer, formula: pay_grace_s / auth_timeout_s, unit: x}
+rubric:
+  strong:
+    - Works out the live search load against what inventory can serve, and uses the gap to justify a separate copy for search
+    - Says search may be seconds stale while the hold and the charge are exact, and what the traveler sees when they differ
+    - Takes seats with one statement that changes only free seats, all or nothing, with a unique ticket key behind it
+    - Fixes the price at hold time in whole cents, with taxes as lines that add up, and says what happens when the hold ends
+    - Takes money only after the seats are sold, and keeps every retry and late answer safe with a key and a state
+    - Has a job that settles bookings whose payment answer is missing, and says what a late approval gets
+  weak:
+    - Searches the inventory database live for every query
+    - Checks a seat is free in one call and marks it held in another
+    - Recomputes the price at payment time and charges whatever it has become
+    - Charges the card first and refunds when the seat is gone
+    - Treats a payment timeout as a failure and releases the seat while the money may be taken
+    - Keeps money as floating point numbers
+commonMistakes:
+  - Serving search from the inventory database, so browsing traffic slows the sale of seats
+  - Reading that a seat is free, then writing that it is held, with nothing to stop another buyer in between
+  - Showing one price and charging another, because the fare was read again at payment time
+  - Adding up taxes and extras as decimals and rounding once, so the total differs by a cent from the lines
+  - Treating a payment that timed out as failed, then selling the seat twice or charging a traveler with no ticket
+  - Letting a retried request or a repeated message make a second booking or a second charge
+vocabulary: [seat hold, fare class, search index, conditional update, price quote, minor units, idempotency key, authorization, capture, void, outbox, change stream, hold expiry, booking state, reconciler]

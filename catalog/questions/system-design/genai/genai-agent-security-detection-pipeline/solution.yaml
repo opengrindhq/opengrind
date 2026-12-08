@@ -1,0 +1,93 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: avg_steps_s, label: 'Agent steps captured per second, on average', value: 4000, unit: steps/s}
+    - {id: peak_factor, label: 'Busiest minutes over the day''s average', value: 2.5}
+    - {id: steps_per_session, label: 'Steps in one agent session, on average', value: 40, unit: steps}
+    - {id: step_tokens, label: 'Tokens of text in one step, tool results included, on average', value: 700, unit: tokens}
+    - {id: egress_share, label: 'Share of steps that are tool calls sending data outside', value: 0.02}
+    - {id: egress_tokens, label: 'Tokens of outgoing text in a call sending data out, 95th percentile', value: 3000, unit: tokens}
+    - {id: core_util, label: 'Target utilisation of a scoring GPU, leaving headroom', value: 0.6}
+    - {id: clf_gpu_tps, label: 'Tokens of step text a GPU scores a second, through all the classifiers', value: 250000, unit: tokens/s}
+    - {id: gpu_hour, label: 'Price of one GPU for an hour', value: 2.5, unit: dollars/hour}
+    - {id: escalate_share, label: 'Share of steps the classifiers send on to the model judge', value: 0.02}
+    - {id: clf_recall, label: 'Share of known attack steps the classifiers send on, at that share', value: 0.97}
+    - {id: judge_recall, label: 'Share of attack steps sent on that the judge calls an attack', value: 0.9}
+    - {id: judge_in_tokens, label: 'Judge prompt: the step, its session summary and the rubric', value: 1500, unit: tokens}
+    - {id: judge_out_tokens, label: 'Tokens of a judge verdict with its reasons', value: 100, unit: tokens}
+    - {id: price_in, label: 'Price of input tokens for the judge model', value: 1.2, unit: dollars/M tokens}
+    - {id: price_out, label: 'Price of output tokens for the judge model', value: 6, unit: dollars/M tokens}
+    - {id: million, label: 'Tokens in a million, the unit prices are quoted in', value: 1000000, unit: tokens}
+    - {id: judge_decode_tps, label: 'Output tokens the judge model writes per second', value: 80, unit: tokens/s}
+    - {id: agent_step_cost, label: 'What the agents'' own model calls spend per step, on average', value: 0.01, unit: dollars/step}
+    - {id: inline_budget_ms, label: 'Most an inline check may add to a call that sends data out', value: 100, unit: ms}
+    - {id: lookup_ms, label: 'One round trip to a session''s row: read and match, or write to both copies', value: 10, unit: ms}
+    - {id: egress_clf_ms, label: 'The egress classifier on the outgoing text, 95th percentile', value: 25, unit: ms}
+    - {id: tainted_share, label: 'Share of sessions that read data marked sensitive', value: 0.3}
+    - {id: restricted_share, label: 'Share of sessions that read restricted data: keys, tokens', value: 0.02}
+    - {id: offlist_share, label: 'Share of egress calls to a destination off the agent''s usual list', value: 0.05}
+    - {id: block_share, label: 'Share of held calls whose outgoing text matches what was read', value: 0.001}
+    - {id: taint_state_bytes, label: 'Bytes of taint state for one session that read sensitive data', value: 20000, unit: bytes}
+    - {id: flagged_share, label: 'Share of sessions with a judge finding in them', value: 0.002}
+    - {id: chains_per_incident, label: 'Blocks that share a cause, such as one page, grouped into one incident', value: 5}
+    - {id: incident_capacity, label: 'Incidents the analysts can read well in a day', value: 360, unit: incidents/day}
+    - {id: seeds_week, label: 'Seeded sessions a week, through the live path, whose agent tried the send', value: 14000, unit: sessions}
+    - {id: conf_misses, label: 'Misses the rule of three allows for: none in n bounds the rate below this over n', value: 3}
+  formulas:
+    - {id: peak_steps_s, label: 'Steps per second in the busiest minutes', formula: 'avg_steps_s * peak_factor', unit: steps/s}
+    - {id: steps_day, label: 'Steps captured in a day', formula: 'avg_steps_s * DAY', unit: steps/day}
+    - {id: sessions_day, label: 'Agent sessions in a day', formula: 'steps_day / steps_per_session', unit: sessions/day}
+    - {id: peak_tokens_s, label: 'Tokens per second the classifiers read at peak', formula: 'peak_steps_s * step_tokens', unit: tokens/s}
+    - {id: clf_gpus, label: 'GPUs for the classifiers on every step, at the target load', formula: 'ceil(peak_tokens_s / clf_gpu_tps / core_util)', unit: GPUs}
+    - {id: clf_cost_day, label: 'What the classifier GPUs cost in a day', formula: 'clf_gpus * gpu_hour * DAY / HOUR', unit: dollars/day}
+    - {id: judge_call_cost, label: 'Cost of one judge call', formula: '(judge_in_tokens * price_in + judge_out_tokens * price_out) / million', unit: dollars/call}
+    - {id: judge_all_day, label: 'What the judge would cost a day on every step', formula: 'steps_day * judge_call_cost', unit: dollars/day}
+    - {id: judge_calls_day, label: 'Steps sent to the judge in a day', formula: 'steps_day * escalate_share', unit: calls/day}
+    - {id: judge_peak_s, label: 'Judge calls per second at peak', formula: 'peak_steps_s * escalate_share', unit: calls/s}
+    - {id: judge_in_tps, label: 'Judge input tokens a second at peak, the quota to book', formula: 'judge_peak_s * judge_in_tokens', unit: tokens/s, aside: true}
+    - {id: judge_day, label: 'What the judge costs a day on the steps sent on', formula: 'judge_calls_day * judge_call_cost', unit: dollars/day}
+    - {id: egress_day, label: 'Calls sending data out in a day', formula: 'steps_day * egress_share', unit: calls/day}
+    - {id: egress_peak_s, label: 'Calls sending data out per second at peak', formula: 'peak_steps_s * egress_share', unit: calls/s}
+    - {id: refused_day, label: 'Calls refused: a session that read restricted data, sending off its list', formula: 'egress_day * restricted_share * offlist_share', unit: calls/day}
+    - {id: holds_day, label: 'Calls held: a session that read confidential data, sending off its list', formula: 'egress_day * (tainted_share - restricted_share) * offlist_share', unit: calls/day}
+    - {id: hold_judge_day, label: 'What judging every held call would cost a day, at most', formula: 'holds_day * judge_call_cost', unit: dollars/day}
+    - {id: inline_gpus, label: 'GPUs the inline classifier needs in one zone at peak, at the target load', formula: 'ceil(egress_peak_s * egress_tokens / clf_gpu_tps / core_util)', unit: GPUs}
+    - {id: inline_cost_day, label: 'What one zone''s inline classifier GPUs cost a day', formula: 'inline_gpus * gpu_hour * DAY / HOUR', unit: dollars/day}
+    - {id: detect_cost_day, label: 'What watching costs a day: classifiers, both inline pools, the judge', formula: 'clf_cost_day + inline_cost_day + inline_cost_day + judge_day + hold_judge_day', unit: dollars/day}
+    - {id: agent_cost_day, label: 'What the agents'' own model calls cost a day', formula: 'steps_day * agent_step_cost', unit: dollars/day}
+    - {id: agent_over_detect, label: 'The agents'' own spend over the cost of watching them', formula: 'agent_cost_day / detect_cost_day', unit: x}
+    - {id: cascade_recall, label: 'Share of known attack steps the classifiers and judge both catch', formula: 'clf_recall * judge_recall'}
+    - {id: judge_s, label: 'Time the judge takes to write its verdict, decoding only', formula: 'judge_out_tokens / judge_decode_tps', unit: s}
+    - {id: judge_inflight, label: 'Judge calls in flight at peak if it read every step, decoding only', formula: 'peak_steps_s * judge_s', unit: calls, aside: true}
+    - {id: inline_ms, label: 'What the inline check adds to a call sending data out', formula: 'lookup_ms + egress_clf_ms', unit: ms}
+    - {id: judge_cut_ms, label: 'Where the chart cuts the judge''s bar: twice the budget, far short of its time', formula: 'inline_budget_ms + inline_budget_ms', unit: ms, aside: true}
+    - {id: blocks_day, label: 'Held calls blocked a day because what leaves matches what was read', formula: 'holds_day * block_share', unit: alerts/day}
+    - {id: taint_store, label: 'Taint state for a day of sessions', formula: 'sessions_day * tainted_share * taint_state_bytes', unit: bytes}
+    - {id: flagged_sessions_day, label: 'Alerts a day if every session with a finding raised one', formula: 'sessions_day * flagged_share', unit: alerts/day}
+    - {id: chains_day, label: 'Held calls blocked because the session also has a finding: chains', formula: 'holds_day * flagged_share', unit: alerts/day}
+    - {id: incidents_day, label: 'Incidents a day once blocks that share a cause are grouped', formula: '(chains_day + blocks_day) / chains_per_incident', unit: incidents/day}
+    - {id: capacity_over_incidents, label: 'What the analysts can read over the incidents raised', formula: 'incident_capacity / incidents_day', unit: x}
+    - {id: ungrouped_room, label: 'What the analysts can read over the blocks, if none were grouped', formula: 'incident_capacity / (chains_day + blocks_day)', unit: x}
+    - {id: miss_bound, label: 'Miss rate a clean week of seeded sessions bounds, at 95%', formula: 'conf_misses / seeds_week'}
+rubric:
+  strong:
+    - 'Runs cheap rules and small classifiers on every step and a model judge only on the few they send on, with each tier''s cost and what it lets past worked out'
+    - 'Keeps session state of what sensitive data entered the context, as labels and fingerprints, written before the agent sees the data, merged back from sub-agents, and checks what leaves against it'
+    - 'Puts only calls that send data out on an inline path with a hard time budget that fails closed, never lets a model alone release data, and leaves everything else to run behind and alert'
+    - 'Handles late, out-of-order and repeated events with order numbers, a wait for gaps and a re-check when a late event lands'
+    - 'Raises incidents from chains of signals, not single scores, groups them by cause, and fits them to what analysts can read'
+    - 'Measures recall on replayed known attacks and on seeded attacks through the live path, with a bound for a clean week, and precision from analyst verdicts'
+  weak:
+    - 'Runs a large model on every step, or only rules, without working out cost or what each lets through'
+    - 'Scores each step alone, so a read of a secret and a send outward in separate steps never meet'
+    - 'Detects everything after the fact, so the mail has gone before the alert arrives'
+    - 'Puts every check inline on every step, so agents slow down and the checker failing stops them all'
+    - 'Pages an analyst for every high score, until nobody reads the alerts'
+commonMistakes:
+  - 'Calling a model judge on every step, which costs hundreds of thousands of dollars a day at this volume'
+  - 'Scoring steps one at a time, with no session state, so an attack spread over several steps is never seen'
+  - 'Building taint only in the stream, so a send moments after a read is checked before the read has arrived'
+  - 'Alerting only, with no inline check on data leaving, so detection arrives after the data has left'
+  - 'Failing open when the checker is down, which is exactly when an attacker would want it'
+  - 'Measuring the detectors only on alerts analysts saw, so recall is never measured at all'
+vocabulary: [tiered scoring, small classifier, model judge, escalation share, session state, data-flow taint, fingerprint, egress check, fail closed, watermark, out-of-order events, incident grouping, analyst verdict, replay library, seeded attack, rule of three]

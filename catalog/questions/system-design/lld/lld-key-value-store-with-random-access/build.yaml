@@ -1,0 +1,244 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Keep a record of typed fields under each key, read and change any field at a position, and apply several changes all together or not at all.
+
+scenario:
+  opener: Design a key-value store where a value can be read and changed in the middle.
+  brief: >-
+    A program keeps records in memory. Each key holds one record, and a record is a set of named fields. A field has a kind:
+    text, a counter or a list. A field can be read and changed at a position without touching any other field. Later,
+    several changes can be applied in one call, and either all of them happen or none does. Build the classes behind the
+    KeyValueStore class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: KeyValueStore
+  constructor: []
+  methods:
+    - name: create
+      params:
+        - {name: key, type: string}
+      returns: bool
+      stage: text-fields
+      about: Makes an empty record under this key. False if nothing was changed.
+    - name: add_field
+      params:
+        - {name: key, type: string}
+        - {name: field, type: string}
+        - {name: kind, type: string}
+      returns: bool
+      stage: text-fields
+      about: Adds an empty field of this kind to the record. False if nothing was changed.
+    - name: write_at
+      params:
+        - {name: key, type: string}
+        - {name: field, type: string}
+        - {name: position, type: long}
+        - {name: data, type: string}
+      returns: bool
+      stage: text-fields
+      about: Writes data into the field at a position. False if nothing was changed.
+    - name: read_at
+      params:
+        - {name: key, type: string}
+        - {name: field, type: string}
+        - {name: position, type: long}
+        - {name: count, type: long}
+      returns: string
+      stage: text-fields
+      about: Reads up to count items from a position, or the empty string if there is nothing to read.
+    - name: size
+      params:
+        - {name: key, type: string}
+        - {name: field, type: string}
+      returns: long
+      stage: text-fields
+      about: How many positions the field has, or -1 if the key or field does not exist.
+    - name: increment
+      params:
+        - {name: key, type: string}
+        - {name: field, type: string}
+        - {name: delta, type: long}
+      returns: long
+      stage: kinds
+      about: Adds delta to a counter and returns its new value, or -1 if nothing was changed.
+    - name: apply
+      params:
+        - {name: ops, type: "list<list<string>>"}
+      returns: bool
+      stage: transactions
+      about: Runs a list of write and increment steps, all or nothing. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: records
+    stage: text-fields
+    text: >-
+      create makes an empty record under a key. A key is any non-empty string. create on a key that already exists, or on
+      the empty string, returns false and changes nothing. Nothing throws: every call that cannot be carried out returns
+      false, the empty string or -1, as its method says, and changes nothing.
+    ask: What is a key, and what if it already exists?
+    answer: Any non-empty string. A second create on the same key is refused. Nothing throws, and a refused call changes nothing.
+    volunteer: true
+  - id: fields
+    stage: text-fields
+    text: >-
+      add_field adds a named field to a record that exists. The field name is any non-empty string, and a name already
+      in that record is refused. Two records may use the same field name. The kind is the word text, in lower case.
+      A word the store does not know is refused.
+    ask: What can a field be called, and what kinds are there?
+    answer: Any non-empty name, once for each record. The kind is the word text for now, and an unknown kind is refused.
+  - id: text-empty
+    stage: text-fields
+    text: >-
+      A new text field is empty. Its content is plain characters, and each character is one position. The tests use
+      plain letters, digits, spaces and punctuation.
+    ask: What does a new field hold, and what is a position?
+    answer: It starts empty. A position is the index of one character, counted from 0.
+    volunteer: true
+  - id: write-rule
+    stage: text-fields
+    text: >-
+      write_at puts data into the field starting at position, over the characters already there, and the field grows if
+      the data runs past the end. position must be from 0 up to and including the current size. A position below 0 or
+      beyond the size returns false and changes nothing, so a field never has gaps. Writing an empty string at a valid
+      position returns true and changes nothing. A missing key or field returns false.
+    ask: Can I write past the end, and what if there is a gap?
+    answer: Writing exactly at the end extends the field. Anything further out is refused, so there are never gaps.
+  - id: read-rule
+    stage: text-fields
+    text: >-
+      read_at returns up to count characters starting at position, fewer if the field ends first. It returns the empty
+      string when position is below 0 or at or past the end, when count is 0 or less, and when the key or field does
+      not exist. A read never changes anything.
+    ask: What does a read return when it runs past the end or starts outside the field?
+    answer: It returns what is there, clipped at the end, and the empty string when nothing is there.
+  - id: size-rule
+    stage: text-fields
+    text: size returns the number of positions in a field, 0 for an empty one, and -1 when the key or the field does not exist.
+    ask: How do I tell an empty field from a missing one?
+    answer: size is 0 for an empty field and -1 for a missing key or field.
+  - id: isolated
+    stage: text-fields
+    text: A write to one field never changes another field, in the same record or in another record.
+    ask: Can a change to one field disturb another?
+    answer: Never. Each field is its own.
+  - id: more-kinds
+    stage: kinds
+    text: >-
+      From now the words counter and list are known as well as text, in lower case, and any other word is still refused.
+      write_at, read_at and size work on all three kinds, and each kind says what a position and its data mean.
+    ask: Which kinds are there now, and do the same calls work on all of them?
+    answer: Text, counter and list. The same three calls work on each, and each kind decides what a position means.
+  - id: counter
+    stage: kinds
+    text: >-
+      A counter holds one whole number, starts at 0, and its size is always 1. write_at on a counter needs position 0
+      and data made only of digits, 1 to 15 of them, and sets the counter to that number, so 007 is 7. Anything else
+      returns false. read_at on a counter with position 0 and a count of 1 or more returns the number in digits.
+      Any other position or count returns the empty string.
+    ask: How is a counter read and set with positions?
+    answer: It has one position, 0. Write digits to set it, read at 0 to see it. A sign, a space or too many digits is refused.
+  - id: increment
+    stage: kinds
+    text: >-
+      increment adds delta, which may be negative, to a counter and returns the new value. It returns -1 and changes
+      nothing when the key or field does not exist, when the field is not a counter, when delta is below minus
+      1000000000000000 or above 1000000000000000, and when the new value would be below 0 or above 1000000000000000.
+    ask: Can a counter go negative or grow without limit?
+    answer: No. It stays from 0 to 1000000000000000, and a step that would leave that range is refused with -1.
+  - id: list
+    stage: kinds
+    text: >-
+      A list holds items in order and starts empty. Its size is the number of items. write_at on a list sets the item
+      at position to data, or adds data at the end when position equals the size. A position below 0 or beyond the size
+      returns false. An item may be any string, even an empty one. read_at on a list returns up to count items starting
+      at position, joined with commas, and follows the same empty-string rules as text.
+    ask: How do positions work on a list, and how are items returned?
+    answer: A position is an item index. Writing at the end adds an item. A read joins the items with commas.
+  - id: ops-shape
+    stage: transactions
+    text: >-
+      apply takes a list of steps, each a list of strings. A write step is write, key, field, position, data. An
+      increment step is increment, key, field, delta. A position or delta is written in digits with an optional leading
+      minus and 1 to 15 digits, with no spaces and no plus sign. A step of any other shape, or a number written any
+      other way, makes the whole call return false. An empty list of steps returns false.
+    ask: What does a step look like, and what is a bad one?
+    answer: Write is five strings and increment is four. Numbers are plain digits with an optional minus. Anything else fails the whole call.
+  - id: all-or-nothing
+    stage: transactions
+    text: >-
+      Steps run in order, and each follows the same rules as write_at or increment alone. An increment step works if
+      the call would not return -1. If every step works, apply returns true and all the changes show. If any step
+      fails, apply returns false and nothing at all has changed, in any field of any key.
+    ask: What if the third step fails after two have worked?
+    answer: Then none of them count. The store is exactly as it was before the call.
+  - id: see-earlier
+    stage: transactions
+    text: >-
+      A step sees the changes of the steps before it in the same call. A write can extend a text so that a later
+      write fits, and a counter that went up can come down again. The steps may touch several fields of several keys.
+    ask: Does a step see what the earlier steps did?
+    answer: Yes. They run in order on the same fields, and the steps may span several keys.
+
+stages:
+  - id: text-fields
+    title: Records and text fields
+    goal: Keys hold records of named text fields that are read and written at positions.
+    minutes: {machine-coding: 40, implementation: 20}
+  - id: kinds
+    title: Counters and lists
+    goal: A field can be a text, a counter or a list, each with its own idea of a position.
+    minutes: {machine-coding: 35, implementation: 20}
+  - id: transactions
+    title: All-or-nothing changes
+    goal: Several changes to several fields are applied together or not at all.
+    minutes: {machine-coding: 30, implementation: 18}
+
+twists:
+  - id: transactions
+    say: Several field changes, maybe on different keys, must happen all together or not at all. What changes?
+    listenFor:
+      - Work on copies of the fields a call touches, and put them in the store only after every step has worked.
+      - The rules for one change stay with the field, so the transaction does not repeat them.
+    stage: transactions
+  - id: new-field-type
+    say: A new kind of field arrives, such as a set of unique items. How do you add it?
+    listenFor:
+      - A new class that does what every field does, and one more name where fields are made.
+      - The store, the records and the transaction do not change.
+  - id: delete
+    say: Keys and fields can be deleted, and a transaction may delete too. What changes?
+    listenFor:
+      - A delete is another step whose effect is held back until commit, so a failed call still leaves everything.
+      - A field that is deleted and added again in one call needs a way to say it is gone in the working copy.
+  - id: undo
+    say: A caller wants to undo the last transaction. What do you keep?
+    listenFor:
+      - The copies already hold the old fields, so the commit can keep what it replaced.
+      - Undo puts the old fields back as one step.
+  - id: threads
+    say: Two threads write to the same store. Where does the lock go?
+    listenFor:
+      - One lock around each store call, and around a whole transaction from its first step to its commit.
+      - Finer locks for each record need a fixed order when a call touches more than one.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns "nothing" into the answer each method returns. A store owns the records,
+    and a record owns its fields by name. Every kind of field is a small class that does the same few things, read, write,
+    increment, size and copy, and keeps the rules for its own positions, so the store only finds a field and hands the call
+    over. One place makes a field from its kind's name. A transaction works on copies of the fields it touches and puts them
+    back only if every step worked, so a failure leaves the store as it was.
+
+hints:
+  - level: 1
+    text: What does a read or a write at a position need to know about the data it touches? Try to give that one home.
+    when: stuck on where to start
+  - level: 2
+    text: Decide on paper what a position equal to the length means, and what one past it means, before you write any code.
+    when: the write rules keep changing as you code
+  - level: 3
+    text: Keep the rules for a position inside the thing that holds the data, so the code that finds a record only finds it and hands over.
+    when: the store's methods have grown long

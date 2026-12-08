@@ -1,0 +1,278 @@
+<section step="1">
+<p>A video platform looks like file sharing with a play button, and that picture hides almost all of the work. A video is uploaded once, as one large file over whatever network the creator has. It is then watched thousands or millions of times, on screens from a small phone on a train to a television on a fast line, and none of them should wait or stall. In between, the file has to become many files. And every view and like has to be counted, including the {{viral_views}} that one video gets at the height of going viral. A weak answer draws an upload box, a storage box and a delivery network, and stops. A strong one can say what happens when an upload drops near its end, how one file becomes a set of qualities, how the player chooses between them second by second, why a counter must never add one per view, and what all those files cost to keep. So we start by asking how much arrives, how much is watched, and what may be lost.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How much video arrives, and from what kind of devices?</p><p><b>Interviewer:</b> About {{upload_hours_day}} of video a day, averaging {{avg_length}} a video, mostly from phones at about {{source_mbit}}. Some creators upload films hours long.</p></div>
+<div class="talk"><p><b>You:</b> And how much is watched?</p><p><b>Interviewer:</b> About {{watch_hours_day}} a day, in views of about {{avg_watch}} on average. Evenings run at about {{peak_factor}} the daily average.</p></div>
+<div class="talk"><p><b>You:</b> How slow are the networks we have to serve?</p><p><b>Interviewer:</b> Many creators upload from phones on weak mobile networks, around {{uplink}} up. Many viewers watch on {{slow_link}} or less, and their speed changes while they watch.</p></div>
+<div class="talk"><p><b>You:</b> How soon after an upload must a video be watchable?</p><p><b>Interviewer:</b> Within a few minutes for an ordinary video. Creators notice when it takes longer.</p></div>
+<div class="talk"><p><b>You:</b> How exact must views and likes be?</p><p><b>Interviewer:</b> A count shown on the page may be a few seconds behind, but a view or a like that was recorded must never be lost or counted twice. Creators are paid by them.</p></div>
+
+<h3>What we will build</h3>
+<p>A platform where creators upload videos and viewers watch them. It must do five things:</p>
+<ul>
+<li>Take an upload of any length over any network, and finish it after a dropped connection without starting again.</li>
+<li>Turn each upload into a set of qualities that suit every screen and network.</li>
+<li>Play a video on any device, starting fast and without stalls, even when the viewer's network slows down.</li>
+<li>Record views and likes, and show their totals on the page.</li>
+<li>Show a video's page, with its title, description and comments.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Fast to start.</b> A viewer sees the first picture within a second or two, wherever they are.</li>
+<li><b>Smooth.</b> A slow or changing network makes the picture softer, never stopped.</li>
+<li><b>Never loses an upload or a count.</b> A finished upload is stored safely, and a recorded view or like is counted exactly once.</li>
+<li><b>Survives a spike.</b> One video going viral must not hurt it or anyone else's.</li>
+</ul>
+<p>We leave out search, recommendations, live streaming, ads, payments to creators and the rights checks themselves, though we show where the checks plug in. Delivering bytes from servers near viewers is its own question, the content delivery network; here we use that design and say only what video asks of it.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from what the interviewer gave, plus a few facts about encoding, networks and disks.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows.</p>
+<div data-estimates="sums"></div>
+<p>The first thing to notice is how lopsided the traffic is. Uploads arrive at {{ingest}} at peak, which is a lot of bytes, but viewers take {{egress}}, several hundred times more. {{fig:load}} draws the two to scale, with what the delivery network still has to read from storage between them. Uploading is a large-file problem with modest totals, files of about {{video_bytes}} each. Watching is a bandwidth problem, {{segment_rps}} for segments from {{viewers}}, and almost all of it has to be answered from servers near the viewers. Views are very uneven, so on any evening the segments of a small share of videos take nearly all the requests, and the edges and shields can answer {{cache_hit}} of the bytes. The rest, the long tail of old videos, still reads {{storage_reads}} from storage, so storage needs a read fleet of its own.</p>
+<figure data-figure="load"></figure>
+<p>The second is how long one upload takes. An average original is {{video_bytes}}. On a weak mobile network at {{uplink}}, sending it takes {{upload_s}}, long enough that a phone switching networks or a lift with no signal is likely somewhere in the middle. So the upload has to be built to survive a drop, which is the first deep dive.</p>
+<p>The third is the encoding. A file becomes a ladder of six qualities, whose bitrates add up to {{ladder_mbit}}, so every second of video is stored as {{ladder_bytes}} of rungs beside its {{source_bytes}} original. Encoding every rung of one second takes {{encode_cost}}. An average video on one core would take {{serial_s}}, far longer than a creator will wait, so it must be split and encoded in parallel. Doing that for every upload at peak takes {{encode_cores}} at {{encode_use}}, which is a fleet in its own right.</p>
+<p>The last is what is kept. Every day adds {{day_orig}} of originals and {{day_ladder}} of rungs, and none of it is ever deleted unless its creator asks. Storage cost is not a footnote here; it is the fifth deep dive. By comparison the records are small, a couple of kilobytes a video, which a database split by video id holds easily.</p>
+
+<h3>The API</h3>
+<p>Uploads go to the upload service, everything else to the video service. Segments come from the delivery network as plain file requests.</p>
+<pre><code>POST /uploads   {size, type, checksum, title}
+  returns: upload_id, video_id, chunk size</code></pre>
+<pre><code>PUT /uploads/{upload_id}   Content-Range: bytes start-end/size
+  returns: the end of what has now arrived</code></pre>
+<pre><code>GET /uploads/{upload_id}
+  returns: the end of what has arrived, to resume from</code></pre>
+<p class="note">A chunk that repeats one already stored is answered as if it were new, so a retry after a lost answer is safe.</p>
+<pre><code>GET /videos/{video_id}
+  returns: title, description, state, totals, manifest address</code></pre>
+<pre><code>POST /videos/{video_id}/views   {view_id}
+POST /videos/{video_id}/like     DELETE /videos/{video_id}/like
+  returns: ok, once stored</code></pre>
+<p class="note">The view id is made by the player for one playback, so a report it sends twice counts once.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the platform keeps. <code>videos</code> is the record a watch page reads, and its <code>state</code> follows the video from uploading to ready. <code>upload_sessions</code> remembers one number that matters, how many chunks have arrived in order, so a resume needs no list of parts. <code>renditions</code> has one row for each rung of each video, and its <code>tier</code> says where that rung's bytes live, which the storage dive uses. <code>likes</code> is a row for each person who liked a video, and <code>video_counts</code> holds the totals. Both sit in the counts store, apart from the record so that a busy count never disturbs a cached page.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the creator. The app sends a video in chunks to the upload service, which writes each one into video storage and keeps the video's record in the metadata store. When the last chunk arrives and the file checks out, the upload service puts the file on the task queue. Encoders, a large pool of machines, take tasks a few seconds of video at a time, read their part of the original, and write that part of every quality back to storage. As qualities finish they are added to the video's record. A viewer's app asks the video service for the page, and the player fetches the video itself from the delivery network, whose servers near the viewer read storage only when they don't hold a segment. Views and likes go to the video service, which appends them to an event log; a counter adds them up and writes the like rows and the totals to the counts store. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Uploading a video</h3>
+<p>{{fig:upload}} is the creator's path. Notice step 6: a chunk is acknowledged only once it is stored and the session's count has moved, so an acknowledged chunk is never lost. The framed steps run only after a drop, and they are cheap: one question and one number. Step 10 is where the whole file is checked, and only a file that passes is queued. From step 11 the creator is done, and the encoding of the second deep dive happens without them.</p>
+<figure data-figure="upload"></figure>
+
+<h3>Pressing play</h3>
+<p>{{fig:watch}} is the viewer's path, which runs {{views_s}} at peak. The page and the video come from different places: the page from the video service, the bytes from the delivery network. Step 5 asks for a low quality on purpose, since starting fast matters more than starting sharp. The framed step is rare, because the delivery network answers {{cache_hit}} of segment bytes itself. And step 8 is a report, sent after half a minute of playing, which the video service appends to the event log and the counting dive turns into a total.</p>
+<figure data-figure="watch"></figure>
+<p>Delivery itself is the content delivery network's design, used as it stands. Viewers are sent to a nearby healthy region, edges keep the segments of popular videos, and a shield in each region answers what an edge misses. Video is the easy case for it. A segment's bytes never change once written, so segments can be kept for a year with no freshness problem, and only the small manifest changes, when a new rung is added. Two of its parts matter most here. When a new video goes viral, the shield fetches each segment from storage once for its whole region while the other requests wait, so a spike reaches storage as one read per region, not one per viewer. And the shield fetches a video's next few segments as soon as one is asked for, since viewers want them in order.</p>
+<p>The page needs the same care in a spike. The record changes rarely, so the video service caches it for a minute, and a million viewers of one video read one cached copy. Totals change constantly, so they are read separately and cached for a few seconds. Comments are rows split by video id, newest first, and the first page of a busy video's comments is cached the same way. A private or unlisted video's page hands the player segment addresses signed for that viewer with a short life, which the edges check without asking us.</p>
+</section>
+
+<section step="4">
+<p>Five problems deserve more time. Getting a long upload through a weak network. Turning one file into a ladder of qualities fast. Playing smoothly when the network changes. Counting views and likes without losing one. And keeping the storage bill from growing faster than the platform.</p>
+
+<h3>Uploads that survive a dropped connection</h3>
+<p>An average upload is {{video_bytes}}, and on a weak network it takes {{upload_s}}. Over that long, a drop is likely, and the question is what it costs. {{fig:resume}} shows one upload that drops near the end, sent two ways.</p>
+<figure data-figure="resume"></figure>
+<h4>One long request</h4>
+<p>The app sends the whole file in one request. It is the simplest thing that works on a fast, steady line. But the server can't tell a finished file from a half-sent one until the request ends, so a drop throws everything away, and the next try is as long and as likely to drop.</p>
+<h4>Chunks to our upload service</h4>
+<p>The app asks for a session, then sends the file in chunks of {{chunk_bytes}}, each naming where in the file it starts. The service stores each chunk, moves the session's count, and only then acknowledges it. After a drop, the app asks how far the session got and goes on from there. The upload service runs in many regions, close to creators, so each chunk's round trips are short, and the copy to storage runs over our own network.</p>
+<h4>Chunks straight to storage</h4>
+<p>The app asks for a signed address for each part and sends the parts to the storage system directly. The storage system tracks the parts, lists them on request and tells us when the file is complete, and none of the {{ingest}} passes through our servers. What it can't do is our checks on each chunk: who may send it, how much of their quota is left, and one count of progress that is the same on every storage system we use.</p>
+<figure id="upload-options"><table class="compare">
+<thead><tr><th>One long request</th><th class="picked">Chunks to our service<span>chosen</span></th><th>Chunks straight to storage</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td class="picked"><ul><li>A drop loses at most one chunk</li><li>Checks and quotas on every chunk</li><li>Progress is one number, on any storage</li></ul></td><td><ul><li>A drop loses at most one part</li><li>No upload bytes through our servers</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A drop throws everything away</li><li>A long file may never get through</li></ul></td><td class="picked"><ul><li>All {{ingest}} through our servers at peak</li><li>A request for every chunk</li></ul></td><td><ul><li>No checks until the file is complete</li><li>Tied to one storage system's way of doing parts</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get a large file from a phone</figcaption></figure>
+<p>{{fig:upload-options}} compares them. <b>We choose chunks sent to our own upload service,</b> and accept the cost of carrying all {{ingest}} at peak, because it lets us check who sends each chunk and charge it to their quota as it arrives, and keeps a resume down to one question and one number on whatever storage sits behind it. At {{chunk_bytes}}, an average upload is {{chunks}}, and a drop wastes at most {{drop_loss_s}} of sending on the weakest network. Smaller chunks would waste less but cost a request each; larger ones would waste more. On a fast network the app may use larger chunks, since a drop there costs little time.</p>
+<p>Three details make it safe. Chunks are accepted only in order, so progress is a count, not a list with gaps. A chunk that repeats one already stored is answered with the current count and not written again, so a retry after a lost answer does no harm. And the whole-file checksum sent at the start is checked once the last chunk lands, so a file that was damaged anywhere is refused before any encoder sees it. Reading a film of many gigabytes again to check it would be slow, so the session keeps a running checksum, updated as each chunk is stored and saved with the count, and any server of the service can carry it on after a drop. The last chunk is acknowledged only once the joined file is stored durably, as the storage dive describes, so a finished upload can't be lost.</p>
+<div class="talk"><p><b>Interviewer:</b> The app is closed halfway, and the phone restarts. What happens to the upload?</p><p><b>You:</b> The app saved the session id and the file's place on the phone before the first chunk. When it opens again it asks the service how far the session got and carries on. If the file was edited in between, the whole-file checksum won't match at the end, so the app starts a new session rather than join two versions.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Abandoned sessions.</b> Many uploads are never finished, and their chunks take space. A session lives for a week, and then it and its parts are deleted.</li>
+<li><b>Starting early.</b> It is tempting to start encoding before the upload ends. Many phone files keep their index at the end, so the start can't be read until the last chunk; we start early only when the index comes first.</li>
+<li><b>The same file twice.</b> A creator who uploads one file again has the same whole-file checksum, so the service can point the new record at the stored original instead of storing it twice.</li>
+</ul>
+
+<h3>One upload, a ladder of qualities</h3>
+<p>No single version of a video suits everyone. A large screen on a fast line wants many pixels; a phone on {{slow_link}} needs a version it can fetch faster than it plays. So each upload is encoded into a ladder of rungs, each a size and a bitrate, and {{fig:ladder}} is ours.</p>
+<figure id="ladder"><table class="compare">
+<thead><tr><th>Rung</th><th>Bitrate</th><th>For</th></tr></thead>
+<tbody>
+<tr><td><b>144p</b></td><td>{{r144}}</td><td>The weakest networks, so something plays</td></tr>
+<tr><td><b>240p</b></td><td>{{r240}}</td><td>Weak mobile networks, and every fast start</td></tr>
+<tr><td><b>360p</b></td><td>{{r360}}</td><td>Phones on ordinary mobile networks</td></tr>
+<tr><td><b>480p</b></td><td>{{r480}}</td><td>Phones and small windows</td></tr>
+<tr><td><b>720p</b></td><td>{{r720}}</td><td>Most computers and large phones</td></tr>
+<tr><td><b>1080p</b></td><td>{{r1080}}</td><td>Large screens on fast lines</td></tr>
+</tbody></table><figcaption>The rungs of the ladder</figcaption></figure>
+<p>The work is large, and its size depends on the video's length. An average video takes {{serial_s}} on one core, and a long film many times that. A creator won't wait an hour to see their video, and the queue behind a few long films would stall everyone. {{fig:pipeline}} shows how the pipeline avoids both.</p>
+<figure data-figure="pipeline"></figure>
+<h4>One machine for each video</h4>
+<p>One encoder takes the whole file and writes every rung. It is simple, and no pieces need joining. But the time grows with the length: {{serial_s}} for an average video, many hours for a film.</p>
+<h4>One task for each rung</h4>
+<p>Six encoders each write one rung of the whole video. That is six times faster, but the top rung is most of the work, so the wait is still set by one machine encoding the whole video at full size.</p>
+<h4>One task for each few seconds</h4>
+<p>The original is cut into tasks of {{piece_s}} of video. An average video becomes {{pieces}}, and with each task on its own core the whole video takes about {{parallel_s}}, whatever its length. Each task writes its few seconds of every rung, and the rungs' segments are joined by name.</p>
+<figure id="encode-options"><table class="compare">
+<thead><tr><th>A machine per video</th><th>A task per rung</th><th class="picked">A task per few seconds<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest, nothing to join</li></ul></td><td><ul><li>Rungs finish separately</li></ul></td><td class="picked"><ul><li>About {{parallel_s}}, whatever the length</li><li>A failed task redoes seconds, not a video</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{serial_s}} for an average video</li><li>Long films block the queue</li></ul></td><td><ul><li>Still set by the top rung, whole</li></ul></td><td class="picked"><ul><li>Cuts must line up in every rung</li><li>Many small tasks to schedule</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to share out the encoding</figcaption></figure>
+<p>{{fig:encode-options}} compares them. <b>We choose a task for each few seconds,</b> because it is the only one whose wait doesn't grow with the length. It asks one thing in return: the cuts must line up. The encoder is told to start a new self-contained picture at every mark of {{segment_s}}, in every rung, rather than where the scene happens to change, and a task's {{piece_s}} is a whole number of segments. A forced fresh picture costs a few percent more bits than letting the encoder choose, which is the price of switching cleanly. Then segment five of the top rung covers exactly the same seconds as segment five of the lowest, and the player can switch rungs at any segment without a jump or a stall.</p>
+<p>The order of the work matters as much as its split. The three low rungs are a small part of the work, since they have few pixels. So tasks write them first, the video is marked playable as soon as they exist, and the higher rungs follow and are added to the manifest as they land. A creator sees their video live in about a minute, softer at first. The rights and safety checks run beside the encoding, and the video goes public only once they pass. And no rung is made larger than the original: a video uploaded small gets only the rungs up to its own size.</p>
+<p>The ladder in {{fig:ladder}} is the picture only, and three more things go with it. <b>Sound</b> is its own track, encoded at a couple of bitrates and cut into segments at the same {{segment_s}} marks, so the player picks sound and picture separately. Sound is cheap to encode, so one task encodes the whole track and it has no seams between tasks. <b>Old devices</b> need an encoding they can decode, so every rung is first made in a widely supported older format. A newer format that needs fewer bits for the same picture is added later, only for videos watched enough that the bytes saved on delivery pay for its much slower encoding. The manifest names each rung's format, and a player skips what it can't play. <b>Thumbnails</b> are taken from the original while the checks run.</p>
+<div class="talk"><p><b>Interviewer:</b> An encoder dies halfway through a task. What happens?</p><p><b>You:</b> The task was leased to it, not given away. When the lease runs out without a finish, the queue hands the task to another encoder, which writes the same segment names for the same video, rung and time, so a half-written result is simply replaced. A rung is ready only when every one of its segments is there, so a missing task can't leave a hole that viewers see.</p></div>
+<p>{{fig:lease}} draws it: the task comes back to the queue when its time runs out, and the next encoder writes over the same names.</p>
+<figure data-figure="lease"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A burst of uploads.</b> The fleet is {{encode_cores}} at {{encode_use}}, sized for the peak. Past that, the queue serves the low rungs of new uploads first, and the high rungs and any re-encoding wait for the night. Within each kind, tasks are taken from uploads in turn, not in arrival order, so a film's hundreds of tasks share the cores with everyone's uploads instead of standing in front of them.</li>
+<li><b>A broken file.</b> Some files pass the checksum but can't be decoded. The first step reads the file's length and format, and a file that fails is marked failed and the creator told, before any task is made.</li>
+<li><b>A seam between tasks.</b> Each task must start its output with a fresh picture exactly at its first mark, and decode a little of the original before it so its first frames are right. A check plays across each seam of a sample of videos.</li>
+</ul>
+
+<h3>Smooth playback on a slow network</h3>
+<p>A viewer's speed is not one number. It changes as a train moves, as someone else on the line starts a download, as a phone moves between networks. A player that picks one quality and keeps it will stall the moment the network falls below that quality. {{fig:abr}} shows a viewer whose speed drops from fast to {{slow_link}} after the first segment.</p>
+<figure data-figure="abr"></figure>
+<p>At a fixed {{r720}}, the player can't fetch a segment as fast as it plays one. Even a full buffer of {{buffer_s}} would run dry after {{stall_s}}, and this early in the video the buffer holds far less. Then the picture stops, and the viewer leaves. The start is the other half: on the slow network, a first segment of the top rung takes {{start_high}} to arrive, while one of the second rung takes {{start_low}}.</p>
+<h4>One file, one quality</h4>
+<p>The player downloads one version and plays it as it arrives. It is simple, and wrong for anyone whose network differs from the guess.</p>
+<h4>The server picks</h4>
+<p>The edge watches how fast it can send to each viewer and chooses the rung. But the edge sees only its side of the connection, and every edge must keep state for every viewer.</p>
+<h4>The player picks, segment by segment</h4>
+<p>The manifest lists every rung and its segments. The player times each segment it fetches, and before each next one chooses the rung that fits its speed and its buffer. The edge only serves files.</p>
+<figure id="abr-options"><table class="compare">
+<thead><tr><th>One fixed quality</th><th>The server picks</th><th class="picked">The player picks<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simplest</li></ul></td><td><ul><li>Players stay simple</li></ul></td><td class="picked"><ul><li>Reacts at every segment</li><li>Knows its own buffer and screen</li><li>Edges just serve files, and cache them</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Stalls after {{stall_s}} when the network falls</li><li>Slow start on a slow network</li></ul></td><td><ul><li>Can't see the viewer's buffer</li><li>State for every viewer on every edge</li></ul></td><td class="picked"><ul><li>Every player needs the logic</li><li>Speed estimates are noisy</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to choose a quality</figcaption></figure>
+<p>{{fig:abr-options}} compares them. <b>We choose to let the player pick, for every segment,</b> because only the player knows its own buffer and screen, and it lets the delivery network do what it is best at: serve the same files to everyone. The rule is simple. Start on the second rung, whose first segment arrives in under a second even on the slow network, and climb from the second segment on. Then, before each segment, take the highest rung whose bitrate is at or under {{safety}} of the speed measured on recent segments. On the slow network that is {{slow_pick}} at most, the fourth rung at {{r480}}, which fits, and the buffer holds. The margin covers a speed that wobbles. The buffer adds a second check: while it is low, the player climbs at most one rung at a time, since a segment that arrives late is a stall, and while it is well filled it can ride out one slow segment without stepping down.</p>
+<p>The segment length is a trade too. Short segments let the player react sooner and start faster. Long ones mean fewer requests and compress a little better, since every segment starts with a self-contained picture, which is large. At {{segment_s}}, a player reacts within a few seconds, and {{viewers}} at peak make {{segment_rps}} for the picture, and as many again for the sound track, which the delivery network was built for. A segment's bytes never change, so edges can keep them for a year. A takedown or a deletion doesn't wait for that: it goes through the delivery network's ordered takedown log, which every edge applies before it serves.</p>
+<div class="talk"><p><b>Interviewer:</b> A viewer jumps to the middle of a long video. What does the player do?</p><p><b>You:</b> The manifest says which segment covers that moment, since every segment is {{segment_s}} long in every rung. The player drops its buffer, fetches that segment on a low rung so the picture comes back fast, and climbs again as the buffer fills. Seeking costs one segment's wait, not a download of everything before it.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Noisy speeds.</b> One fast segment on a phone can be luck. The player uses an average over the last few segments, and after a step down climbs back only after several good ones, so it doesn't swing between rungs every few seconds.</li>
+<li><b>Players that share a line.</b> Two players in one home each see the other's traffic as a slow network. Both step down and the line is shared; the margin keeps them from stalling each other.</li>
+<li><b>A rung not yet encoded.</b> A new video has only its low rungs for its first minute. The manifest lists only rungs that are ready, and the player reads it again when it changes.</li>
+</ul>
+
+<h3>Views and likes that are never lost</h3>
+<p>Views start at {{views_s}} at peak, and creators are paid by them, so each one must be counted once, never lost and never twice. The obvious design, add one to the video's row for every view, works until one video goes viral. At its height it gets {{viral_views}}, {{viral_over_row}} what one database row can take, and every one of those writes is to the same row. {{fig:counting}} shows that moment.</p>
+<figure data-figure="counting"></figure>
+<h4>Add one to the row</h4>
+<p>Each view writes one increment to the video's count. Simple and exact, and it fails at the worst moment: the row locks, writes queue, and the timeouts reach the page.</p>
+<h4>Many rows for each video</h4>
+<p>The count is split over many rows, each view adds to a random one, and a read adds them up. It spreads the writes, but a hot video needs many rows decided in advance, and every read of the page must fetch and add them all.</p>
+<h4>A log, added up before writing</h4>
+<p>Each view is appended to a replicated event log, split by video, and acknowledged once it is stored there. A counter reads each part of the log in order, adds up {{flush_s}} of events per video, and writes each video's new total in one write.</p>
+<figure id="count-options"><table class="compare">
+<thead><tr><th>Add one to the row</th><th>Many rows per video</th><th class="picked">A log, added up first<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple and exact</li></ul></td><td><ul><li>Spreads the writes</li></ul></td><td class="picked"><ul><li>One write per video every {{flush_s}}</li><li>Every view is stored before it is counted</li><li>Totals can be rebuilt from the log</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{viral_over_row}} what a row can take</li></ul></td><td><ul><li>Rows to decide in advance</li><li>Every read adds many rows</li></ul></td><td class="picked"><ul><li>Totals are seconds behind</li><li>A counter and a log to run</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to count views</figcaption></figure>
+<p>{{fig:count-options}} compares them. <b>We choose a log, added up before writing,</b> because it turns the viral video's {{viral_views}} into one write every {{flush_s}}, carrying {{folded_views}}, and because the log is a durable record of every view that the totals can always be checked against. A total a few seconds behind is what the interviewer allowed. Folding helps a hot video most. In the long tail a window often holds one view, so the counts store still takes {{count_writes}} at peak, from {{active_videos}} with a view in each window, and it is split by video id over enough machines for that.</p>
+<p>Counting each view once comes from three rules. First, a view is acknowledged only once the log has stored it on several machines, so an acknowledged view survives a crash. Second, every video's row holds, beside its totals, the place in the log of the last event added in, the <code>log_position</code> of {{fig:schema}}, one place for each part of the log that carries the video's events. The counter changes the totals and that place in one write to that one row, and the write applies only if the row still holds the place the counter read before adding. A write built on an older place is refused, and its counter reads the row again and skips what is already in. If the counter crashes, it starts reading again from an older place it saved. Every event it reads twice is at or before the place in its video's row, so it is skipped. No event is added twice, and none is lost, since the log still holds it. </p>
+<p>Third, a player that didn't hear an answer sends the same view again, with the same view id. The counter drops an id it has seen in the last {{dedupe_s}}. Those ids are {{dedupe_ids}} at peak, a few bytes each, spread over the counter's machines by log part. They must survive a crash too, or a repeat whose two copies fall either side of the crash is counted twice. So a restarted counter first reads the last {{dedupe_s}} of its part of the log only to rebuild the ids, and then starts counting. A repeat sent later than that is rare, and the later check for automated views removes it.</p>
+<p>{{fig:replay}} walks the counter through a crash: it wrote a batch, died before saving its own place, and starts again from an older one. The row's place is what saves it.</p>
+<figure data-figure="replay"></figure>
+<p>Likes go through the log too, and the order of the writes matters. If the video service wrote the like row first and then appended an event, a crash between the two would leave a row with no event: the retry finds the row, changes nothing, and the total is short for good. So the service only appends a like or an unlike to the log, and answers once it is stored. The counter then applies it to the <code>likes</code> row and the video's total in one transaction. Both live in the counts store, in the same part as the video, so the transaction never crosses machines. A like for a row that is already there changes nothing, so a repeat is harmless and the total always equals the rows. The app shows the like at once, and the row catches up within seconds.</p>
+<p>{{fig:like}} shows one like, and the same like sent again after a lost answer.</p>
+<figure data-figure="like"></figure>
+<div class="talk"><p><b>Interviewer:</b> Should a creator see exactly how many people watched, live?</p><p><b>You:</b> The page shows the counter's totals, a few seconds behind. A creator's own numbers come from the same log later, after a job removes views that look automated, such as thousands from one address. So the count shown can drop a little the next day. That is better than holding every view until it is checked.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The counts store is lost.</b> The log keeps its events for a week and the store is copied every night, so totals are rebuilt from last night's copy plus the log since then.</li>
+<li><b>One part of the log runs hot.</b> Every view of the viral video goes to one part. If even that is too much, its views are split over a few parts by a suffix taken from a hash of the view id, or of the person for a like, so both copies of one view meet the same dedupe ids and one person's like and unlike stay in order. The counter adds the parts together. The video's row keeps one place for each of those parts, so a replay of one part is checked only against its own place.</li>
+<li><b>Comments in a spike.</b> Comments are rows too, in the video's part of the metadata store, and a few thousand a minute are fine for one part. Reading is the danger, so the first page of comments is cached for a few seconds.</li>
+</ul>
+
+<h3>Keeping storage affordable</h3>
+<p>Nothing here is ever deleted by the platform. Each day adds {{day_orig}} of originals and {{day_ladder}} of rungs, every day of the year. Kept the obvious way, three full copies of everything on fast disks, one year of uploads costs {{cost_hot}}, and the next year's adds as much again on top. {{fig:cost}} puts that beside two cheaper ways.</p>
+<figure data-figure="cost"></figure>
+<p>Two facts make the cheaper ways possible. Originals are almost never read: once a video is encoded, its original is needed only to encode it again. And views are very uneven: after its first month, only {{warm_share}} of a year's videos are still watched at all.</p>
+<h4>Three copies of everything</h4>
+<p>Every original and every rung on fast disks, three times. Simple, fast to read, and quick to repair after a disk dies, at {{cost_hot}} for one year of uploads.</p>
+<h4>Originals on split-and-parity disks</h4>
+<p>A file is cut into pieces with extra parity pieces, spread over many disks, so that any large enough set of them rebuilds it. That survives as many lost disks as three copies do, for {{ec_overhead}} the bytes instead of {{replicas}}. Reads are slower and repairs heavier, which doesn't matter for files read only to re-encode. Whichever way a file is kept, its copies or pieces sit in different buildings, so a fire or a power cut takes out at most one of them. That matters most for the original, the one thing that can't be made again. With originals there, the year costs {{cost_cold_orig}}.</p>
+<h4>And trim what nobody watches</h4>
+<p>After a month, a video nobody watches keeps only its three low rungs, {{low_share}} of its rungs' bytes, also on parity disks, and the higher rungs are dropped. The {{warm_share}} still watched keep every rung in three fast copies. The year then costs {{cost_trimmed}}, counting its newest month, still whole in three copies.</p>
+<figure id="storage-options"><table class="compare">
+<thead><tr><th>Three copies of all</th><th>Originals on parity disks</th><th class="picked">And trim the unwatched<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple, every read fast</li></ul></td><td><ul><li>Same safety, fewer bytes</li><li>Nothing viewers see changes</li></ul></td><td class="picked"><ul><li>{{cost_trimmed}} for a year of uploads</li><li>Every video still plays</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{cost_hot}}, growing every year</li></ul></td><td><ul><li>Still {{cost_cold_orig}}</li><li>Slow repairs</li></ul></td><td class="picked"><ul><li>An old video comes back soft</li><li>Higher rungs must be made again</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a year of uploads</figcaption></figure>
+<p>{{fig:storage-options}} compares them. <b>We choose to put originals on parity disks and trim what nobody watches,</b> because it keeps the cost of a year of uploads near a third of the obvious design, and every video still plays. The original is never trimmed. A rung made from another rung loses quality each time, and the original is also what any better encoding in future starts from. Dropping a rung is a change of its <code>tier</code> and <code>state</code> in <code>renditions</code>, and the manifest lists only what is there.</p>
+<div class="talk"><p><b>Interviewer:</b> A five-year-old video suddenly goes viral. What do its first viewers get?</p><p><b>You:</b> Its low rungs, read from parity disks once per region and then served by the delivery network, so the first viewers get a soft picture but a fast start. The counter sees its views climb, and past a threshold it queues the video for its higher rungs, encoded from the original at the same split into tasks, about {{parallel_s}}. The manifest gains the rungs as they land, and players climb to them on their next segment.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Trimming the wrong video.</b> A rung marked dropped is kept for a few weeks before its bytes are deleted, so a mistake can be undone for free.</li>
+<li><b>A creator deletes a video.</b> Its record goes first, then every rung and the original, and the delivery network is told to stop serving it, as the content delivery network's takedown does.</li>
+<li><b>Parity disks under a rush.</b> Reads from them are slower. The shields in front keep any video that gets busy, so they see one read per segment per region.</li>
+</ul>
+<p>{{fig:delete}} draws a delete, and what a viewer with an old link gets afterwards.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing where the design is weakest. {{fig:breaks}} lists what gives way first as the platform grows, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Encoding, in an upload burst</td><td>Time from upload to playable rising past a few minutes, the queue growing</td><td>Serve low rungs of new uploads first, defer high rungs and re-encodes, add cores</td></tr>
+<tr><td>Delivery, at the evening peak</td><td>Players stepping down rungs across a region, stalls rising</td><td>Add edge servers there, lower the top rung offered at peak</td></tr>
+<tr><td>Storage cost, year on year</td><td>Bytes per video and the share of fast copies rising</td><td>Trim sooner, add a cheaper tier for videos unwatched for years</td></tr>
+<tr><td>Counting, in a viral spike</td><td>The counter falling behind on one part of the log</td><td>Split that video's views over more parts</td></tr>
+<tr><td>Uploads on bad networks</td><td>Sessions abandoned before their last chunk</td><td>Smaller chunks for weak networks, more upload regions</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Chunks through our own service.</b> Servers and a request for every chunk, so a drop costs at most {{drop_loss_s}} of sending and progress is one number.</li>
+<li><b>Tasks of a few seconds.</b> Many small tasks and cuts that must line up, so a video is ready in about {{parallel_s}} whatever its length.</li>
+<li><b>The player chooses the quality.</b> Logic in every player and a softer picture on bad networks, so the picture doesn't stop and edges serve plain files.</li>
+<li><b>Totals a few seconds behind.</b> A log and a counter to run, so no view is lost or counted twice and a viral video costs one write every {{flush_s}}.</li>
+<li><b>Trimming unwatched videos.</b> An old video that comes back starts soft, so a year of uploads costs {{cost_trimmed}} instead of {{cost_hot}}.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from the last chunk to playable, and to every rung, per video length.</li>
+<li>Time to first picture and stalls per hour of watching, per region and network.</li>
+<li>The rung players settle on, per region, against the rungs offered.</li>
+<li>How far behind the log the counter is, and duplicate view ids dropped.</li>
+<li>Bytes stored per tier, and how often a trimmed video is encoded again.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>A ladder chosen for each video, since a cartoon looks sharp at far fewer bits than a football match.</li>
+<li>A newer, more efficient encoding for the most watched videos, where the bytes saved on delivery pay for the extra encoding.</li>
+<li>Live streams, which need the same ladder made as the video is filmed.</li>
+<li>Captions made from speech, run beside the encoding.</li>
+</ul>
+</section>

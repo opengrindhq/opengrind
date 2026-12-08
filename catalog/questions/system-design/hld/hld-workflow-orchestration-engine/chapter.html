@@ -1,0 +1,226 @@
+<section step="1">
+<p>A workflow engine sounds like a job runner with a list of steps, and on a quiet day it is. It gets hard because a process can wait days for a person, because the machine running it can die at any moment, and because one step charges a card. A weak answer keeps the state in a worker and retries on failure. A strong one can say where progress is saved, who is allowed to write it, what makes a retried payment safe, how a wait of days costs almost nothing, and how one busy customer is kept from slowing the rest. So we start by asking what a step is and what is already built.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many workflows are there, and how long does each live?</p><p><b>Interviewer:</b> About {{workflows_per_day}} are started, each with about {{steps_per_workflow}}. Many wait on people, so an average one stays open for {{lifetime_days}}.</p></div>
+<div class="talk"><p><b>You:</b> What is a step?</p><p><b>Interviewer:</b> A call to another service, a wait for a person's signal, or a timer. The code of a step belongs to the business and runs on worker fleets they own.</p></div>
+<div class="talk"><p><b>You:</b> Which steps are dangerous?</p><p><b>Interviewer:</b> Payment steps. Our payment provider takes a request key and remembers it for about {{dedupe_window_h}}. A card must not be charged twice.</p></div>
+<div class="talk"><p><b>You:</b> What should happen when a step fails?</p><p><b>Interviewer:</b> Retry with a growing delay. If it still cannot succeed, undo the earlier steps that have an undo.</p></div>
+<div class="talk"><p><b>You:</b> Who shares the engine?</p><p><b>Interviewer:</b> Thousands of tenants. One tenant's burst must not slow the others.</p></div>
+<div class="talk"><p><b>You:</b> What do operators need, and how fast must a step hand over?</p><p><b>Interviewer:</b> Operators find a workflow, see its path, see where it is stuck, and retry, cancel or signal it. A step hands over to the next in well under a second. Waits last minutes to days.</p></div>
+
+<h3>What we will build</h3>
+<p>An engine that runs versioned workflows for many tenants. It must do five things:</p>
+<ul>
+<li>Define a workflow as versioned steps, start it with an input, signal it, and query it.</li>
+<li>Run its steps in order, calling other services and waiting for people.</li>
+<li>Retry a failed step, and undo earlier steps when a workflow cannot finish.</li>
+<li>Keep thousands of tenants apart.</li>
+<li>Show operators the state of every workflow, and where it is stuck.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Durable.</b> A restart of any machine loses no progress.</li>
+<li><b>In order.</b> A step never runs before the one it follows, and none is skipped.</li>
+<li><b>Once for money.</b> A payment step takes effect once, even when a worker dies halfway.</li>
+<li><b>Isolated.</b> A burst from one tenant slows its own workflows first.</li>
+<li><b>Visible.</b> An operator can tell why a workflow is not moving.</li>
+</ul>
+<p>We leave out the visual designer, billing of tenants, a full workflow language, failover across regions, and the payment provider's own design.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>The average is modest: {{start_qps}} and {{step_rate}}. The number that sizes the system is commits. Each step makes two, one when it is handed out and one when its result is recorded, so the average is {{commit_rate}} and the peak, at {{peak_factor}} times, is {{peak_commit_rate}}. {{fig:load}} draws them to scale. Heartbeats from running steps, {{heartbeat_rate}}, are small beside the commits but never stop, so they only push on a task's claim and never append to a history.</p>
+<figure data-figure="load"></figure>
+<p>One shard takes {{shard_commits}} at most, and we plan to use only {{target_util}} of that so a slow moment is not an outage. That gives {{shards_needed}} for the peak, and one spare for a failure makes {{shards}} in all, which take {{capacity}} at plan. Storage is the other big number: each finished history is {{history_bytes}}, so {{retention_days}} of them are {{hot_storage}}, spread over those shards. Waits are cheap. About {{pending_timers}} are waiting at any time, and as rows they come to {{timer_storage}}.</p>
+<p>The number to be afraid of is not in the average. One tenant that starts {{burst_workflows}} in an hour asks for {{burst_commit_rate}}. {{fig:burst}} sets that beside the plan. The burst alone is {{burst_over_capacity}} the planned capacity, before any other tenant's work is counted. Its workflows are spread over the shards by id, so every shard would carry part of it, and every other tenant would share its slowdown. That is why limits per tenant are part of the design, not an extra.</p>
+<figure data-figure="burst"></figure>
+
+<h3>The API</h3>
+<p>Callers use a few calls. Workers use three more.</p>
+<pre><code>POST /v1/workflows
+  body:    name, version, input
+  returns: workflowId
+
+POST /v1/workflows/:id/signal
+  body:    name, payload
+
+GET  /v1/workflows/:id
+  returns: state, current step, history
+
+POST /v1/workflows/:id/cancel
+
+GET  /v1/workflows?state=stuck&amp;step=...
+  returns: matching workflows, grouped by step and error</code></pre>
+<pre><code>worker: poll(kind) -> step and a short claim on it
+worker: heartbeat(step) -> the claim is extended
+worker: report(step, result or error)</code></pre>
+<p class="note">A start carries a client key, so a retried start is one workflow.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows the tables. <code>history</code> is the one that matters: it only ever grows, one row per thing that happened to a workflow, numbered from the first. All of one workflow sits in one shard, so one commit can add several rows. <code>tasks</code> holds steps waiting for a worker, <code>timers</code> holds waits that last, and <code>tenant_limits</code> says what each tenant may use.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the client. Calls come in through a gateway, which knows the tenant, and reach the workflow service. The service does not decide anything. It passes each start, signal and result to the workflow engine node that owns that workflow id. The engine writes to the history store, which is the only place progress lives, and puts steps on the task queue. Step workers poll the queue, run the business code, call other services such as the payment provider, and report back through the service. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Starting a workflow</h3>
+<p>{{fig:starting}} walks the first path. The step to notice is the fourth: the started event, the first step and the order to run it are one commit, with the version the engine expects. Nothing is promised to the client before the store confirms it.</p>
+<figure data-figure="starting"></figure>
+
+<h3>Running one step</h3>
+<p>{{fig:running-step}} is the loop every workflow repeats. A worker takes a step with a short claim on it and keeps the claim by sending heartbeats. For a payment it calls the provider with a key that is the same on every attempt. It reports, and the engine records the result and the next step in one commit. The next step is queued from the order in that commit, which is why a crash between the two cannot lose it.</p>
+<figure data-figure="running-step"></figure>
+
+<h3>Waiting days for a person</h3>
+<p>{{fig:waiting}} shows a wait. The engine writes that the workflow is waiting and a timer row for when to give up, and then holds nothing at all. A signal or a due timer wakes it, and either one writes the next step in one commit. The framed messages run instead of the signal, only when the person never acts.</p>
+<figure data-figure="waiting"></figure>
+<p>A signal and a timer can arrive together. {{fig:wake-race}} draws that moment: the person approves just as the wait runs out. Both go through the workflow's owner and save with the place in the list they expect. The signal is saved first and deletes the timer row, so the timer's save is refused, and when it reads again the wait is already over and it moves nothing.</p>
+<figure data-figure="wake-race"></figure>
+
+<h3>Undoing a workflow</h3>
+<p>{{fig:undoing}} runs when a step has failed for good. One commit records the failure and plans the undo steps, newest first. Only the first is queued. Each next one is queued when the one before it completes, so the order holds.</p>
+<figure data-figure="undoing"></figure>
+
+<h3>Tenants and operators</h3>
+<p>Each tenant has a limit in commits a second, kept in <code>tenant_limits</code>. The gateway refuses starts beyond it with a clear answer, and the engine counts commits per tenant, so a tenant already over its limit has its steps queued behind others. The task queue is split by tenant and read with a fair share, so a long line of one tenant's steps never sits in front of another's. Operators go through the same gateway. The history store sends a change feed, a little behind, to a visibility index, and the workflow service searches that index for workflows by state, step or error. The index may be a few seconds old, so an action, such as a retry, is always sent to the engine and decided against the history, never against the index.</p>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Keeping progress and its order through any failure. Making a payment step take effect once. And failure, undo and waits that last days. Tenant limits and the operator index were met in the earlier steps and come back at the end.</p>
+
+<h3>Keeping progress and order</h3>
+<p>A workflow can run for weeks across many machines, and any of them can die. So the progress cannot live in a process. And two machines must never both decide what happens next. {{fig:history-log}} shows the idea we will arrive at: the record of one workflow is a list of what happened, in order, and everything else can be read from it.</p>
+<figure data-figure="history-log"></figure>
+
+<h4>Option one: save the current state in a row</h4>
+<p>After each step, overwrite one row with where the workflow is. It is simple and reads fast. But it keeps only the present. When a retry arrives, there is nothing to say whether the step already ran, and an operator cannot see how the workflow got here. Two writers overwrite each other without either noticing.</p>
+<h4>Option two: keep it in the memory of the process running it</h4>
+<p>Fast, and the code reads like a plain program. A restart loses every workflow that process held, and one process cannot wait for days.</p>
+<h4>Option three: a log of what happened</h4>
+<p>Every event is appended to the workflow's list, and the state is rebuilt by reading the list from the start. Nothing is overwritten, so the path is also the audit trail.</p>
+<figure id="progress-options"><table class="compare">
+<thead><tr><th>Current state in a row</th><th>Memory of a process</th><th class="picked">A log of what happened<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple</li><li>Cheap to read</li></ul></td><td><ul><li>Fastest</li><li>Code looks ordinary</li></ul></td><td class="picked"><ul><li>Survives any restart</li><li>Says how it got here</li><li>Another node can carry on</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>No path, no audit</li><li>A retry cannot tell what ran</li></ul></td><td><ul><li>A restart loses it</li><li>Cannot wait for days</li></ul></td><td class="picked"><ul><li>State must be rebuilt by reading</li><li>A very long log is slow to read</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep progress</figcaption></figure>
+<p>{{fig:progress-options}} compares them. <b>We choose a log of what happened</b>, in an append-only table with one owner for each workflow id. Reading it back is cheap, because each shard keeps recent workflows in memory and reads the list only when a workflow is not there. Two writers are the danger. Ownership moves when a shard fails over, and for a few moments both the old and the new node may think they own a workflow. So ownership is not the guard. Every append carries the version the writer expects, and the store refuses an append that does not match. {{fig:two-writers}} shows both nodes trying at once: one is accepted, the other is refused, reads again, and appends at the next version.</p>
+<figure data-figure="two-writers"></figure>
+<p>The same commit that appends an event also writes the order to run the next step. A relay reads that order and puts the step on the queue. If the engine dies after the commit and before the queue, the order is still in the store and the relay sends it. If the relay sends twice, the step runs twice at worst, and the next deep dive is about why that is safe.</p>
+<div class="talk"><p><b>Interviewer:</b> A loop in one workflow has run for months. Its history has grown very large. What happens?</p><p><b>You:</b> Rebuilding it reads every event. At {{max_history}} that takes about {{replay_s}} at the engine's reading speed. That is fine after a failover, but a loop that grows without bound makes every cache miss slower and every record larger, so a history has a cap. When it nears the cap, the workflow ends that run and starts a fresh one with its state carried in the input, and the old history is kept for audit.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The store loses a copy.</b> A commit is confirmed only once a second copy has it, so a copy that takes over holds every event an engine was told was written. That adds a little time to each commit.</li>
+<li><b>A shard fails over.</b> The new owner reads the history and carries on. For a moment the old node may still append, and the version check refuses it. The check, not the ownership, keeps the order.</li>
+<li><b>The relay sends a step twice.</b> A worker may run it twice. The engine reads the step before it appends, and drops a report for a step already completed, so the history shows it once.</li>
+<li><b>A history reaches its cap while a step runs.</b> The restart waits for the step to finish, so the cap must leave room for the events of one step.</li>
+</ul>
+
+<h3>Making a payment take effect once</h3>
+<p>The queue hands a step to a worker, and the worker calls the payment provider. If the worker dies after the provider has taken the money and before it reports, nothing in our system knows the charge happened. A retry looks like a first attempt. {{fig:lost-report}} lays the case out. With no key, the retry is a second charge, and at {{payment_calls}} and {{worker_loss_pct}} of reports lost, that is {{lost_reports}} customers charged twice, with nothing to alert anyone.</p>
+<figure data-figure="lost-report"></figure>
+
+<h4>Option one: trust the retry</h4>
+<p>Send the charge again and hope. This is the case above.</p>
+<h4>Option two: a lock held by the worker</h4>
+<p>The worker takes a lock on the step, charges, reports, then releases. A worker that dies keeps the lock until it times out, and a lock that times out lets a second worker charge while the first may still be mid-call.</p>
+<h4>Option three: a stable key and a short claim</h4>
+<p>The step is handed out at least once, so a lost worker never stalls a workflow. Each attempt sends the same key, made from the workflow id and the step id, so the provider can match them. A step is handed out with a short claim that the worker keeps alive with heartbeats. If the heartbeats stop, the claim ends and the step goes to another worker. {{fig:retry}} follows a worker that dies after charging.</p>
+<figure data-figure="retry"></figure>
+<figure id="pay-options"><table class="compare">
+<thead><tr><th>Trust the retry</th><th>A lock the worker holds</th><th class="picked">A stable key and a short claim<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to build</li></ul></td><td><ul><li>Simple to explain</li></ul></td><td class="picked"><ul><li>A retry returns the first answer</li><li>A dead worker costs only a delay</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A lost report charges twice</li></ul></td><td><ul><li>A lock that times out allows two chargers</li><li>A dead worker stalls the step</li></ul></td><td class="picked"><ul><li>Needs a provider that remembers keys</li><li>Heartbeats are steady load</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to make a payment once</figcaption></figure>
+<p>{{fig:pay-options}} compares them. <b>We choose a stable key and a short claim.</b> The engine promises that a step is run at least once. The effect is once because the provider matches the key, and the history shows it once because only the first report for a step is accepted. Each task carries its try number. When a report arrives, the engine reads the step in the history first: a report for a step already completed, or from a try that is no longer the current one, is dropped and nothing is appended. The claim is a few heartbeat intervals long, and the {{heartbeat_rate}} only touch the queue's claim, not the history.</p>
+<div class="talk"><p><b>Interviewer:</b> What if the provider is down for longer than you keep retrying?</p><p><b>You:</b> Retries stop after {{retry_max_h}}, and the provider remembers keys for {{dedupe_window_h}}, which is {{dedupe_margin}} the longest retry. A step that is still failing after that goes to an operator, who first asks the provider whether the key was ever charged, then decides. A retry never starts after the provider has forgotten its key.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A worker is slow, not dead.</b> Its claim ends and a second worker takes the step. Both send the same key. If the first call is still running, the provider tells the second that the key is busy, and that try backs off and asks again later, when it gets the first answer. Only the current try's report is accepted.</li>
+<li><b>A step that cannot take a key.</b> Not every service offers one. For those, the step must write its own record of what it did, checked before it acts, or the step is not safe to retry and we say so.</li>
+<li><b>An operator retries a payment step.</b> Inside the provider's {{dedupe_window_h}} the key is the same, so the answer is the first one. After that the provider has forgotten the key, so the engine refuses the retry until the operator has asked the provider whether that key was charged. A real second charge needs a new step with a new key.</li>
+</ul>
+
+<h3>Retries, undo and waits of days</h3>
+<p>Steps fail for many reasons, and most pass on a second try. When one cannot, earlier steps may already have charged a card or reserved stock. And many steps do not fail at all: they wait. {{fig:step-states}} shows the life of one step, and {{fig:retry-undo}} what the engine does when a try fails.</p>
+<figure data-figure="step-states"></figure>
+<figure data-figure="retry-undo"></figure>
+
+<h4>Option one: roll back everything in one transaction</h4>
+<p>It is what people reach for first. It cannot work, because the steps run in other services, and no single transaction covers them.</p>
+<h4>Option two: retry for ever</h4>
+<p>Right for a short outage, wrong for a step that can never succeed, such as a card that was declined for good. The workflow stays open and the customer waits.</p>
+<h4>Option three: backoff, then undo steps in reverse</h4>
+<p>Each try waits longer than the last. When tries run out, the engine runs the undo step of each earlier step, newest first, each with its own key and retried like any step. Undo steps are written into the history, so a restart in the middle of an undo carries on from where it was.</p>
+<figure id="undo-options"><table class="compare">
+<thead><tr><th>One transaction for all</th><th>Retry for ever</th><th class="picked">Backoff, then undo steps<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Simple to think about</li></ul></td><td><ul><li>Rides out any outage</li></ul></td><td class="picked"><ul><li>Works across services</li><li>Each undo is itself safe to retry</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>No such transaction exists across services</li></ul></td><td><ul><li>A hopeless step never ends</li></ul></td><td class="picked"><ul><li>Some steps have no undo</li><li>An undo can fail too</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to handle a step that fails</figcaption></figure>
+<p>{{fig:undo-options}} compares them. <b>We choose backoff, then undo steps.</b> About {{failed_per_day}} fail for good, and with {{comp_steps}} to undo on average that is {{comp_per_day}} of extra work, which is small beside {{step_rate}}.</p>
+<p>Waits get the same care. A step that waits for a person must not hold a worker or a thread, because there are about {{pending_timers}} waiting at any time, far more than the {{in_flight}} that run at once. {{fig:parked-wait}} sets the two ways side by side. The workflow is parked as a history row and a timer row, and a signal or the shard's scan of due timers wakes it. Both wake-ups go through the workflow's owner and append with a version check. The commit that ends the wait also deletes its timer row, and a wake-up that loses reads the history again, finds the wait already over, and moves nothing, so a signal and a timer firing together cannot both move the workflow on.</p>
+<figure data-figure="parked-wait"></figure>
+<div class="talk"><p><b>Interviewer:</b> One step cannot be undone, such as an email already sent. What do you do?</p><p><b>You:</b> Order such steps last, so they run only when nothing after them can fail. If a workflow must have one earlier, say so in its definition, and an operator sees that it has no undo before it goes wrong.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>An undo step fails for good.</b> The workflow stops in a clear state and goes to an operator with the failed step and its error. Nothing is guessed.</li>
+<li><b>A shard is down when timers fall due.</b> They fire late, when the new owner takes over, and in a burst. The shard fires due timers at a bounded rate so catching up does not starve live steps.</li>
+<li><b>An undo needs the original result.</b> The result is in the history, so it is read from there, and the history of a workflow in flight is never trimmed.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>One shard, when a tenant bursts</td><td>Commit latency on that shard rising, queue delay for other tenants</td><td>Tighten that tenant's limit, spread its workflows, add shards</td></tr>
+<tr><td>The visibility index, with {{stuck_open}} stuck and many more changing</td><td>Index lag growing, searches out of date</td><td>Scale the index, group stuck workflows by step and error</td></tr>
+<tr><td>Timers after a shard outage</td><td>A large pile of due timers, steps late</td><td>Fire at a bounded rate, add scanners</td></tr>
+<tr><td>The payment provider, when it slows</td><td>Retries rising, steps waiting to retry</td><td>Slow the steps that call it, keep retries inside the key's memory</td></tr>
+<tr><td>Long histories</td><td>Rebuild time climbing, histories near the cap</td><td>Restart long loops as a new run, cache recent workflows</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A log, not a row.</b> We keep the whole path and can rebuild state anywhere, and pay with storage and a cap on how long a history may grow.</li>
+<li><b>At least once, with a key.</b> A dead worker costs only a delay, and every step that touches money must be able to take a key.</li>
+<li><b>Undo steps, not rollback.</b> It works across services, and a failed undo needs a person.</li>
+<li><b>Limits per tenant.</b> A burst slows its owner first, and a tenant that needs more must ask.</li>
+<li><b>An index a little behind.</b> Operators search fast, and must act against the history, not the index.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Commit latency per shard, and the share of appends refused by the version check.</li>
+<li>Claims that ended before a report, and steps run more than once.</li>
+<li>Queue delay per tenant, and tenants close to their limit.</li>
+<li>Timers overdue, and the age of the oldest one.</li>
+<li>Workflows with no progress for an hour, grouped by step and error.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Failover across regions, with a history store copied to each.</li>
+<li>Moving a running workflow to a new version of its definition.</li>
+<li>A way to test a workflow by replaying a recorded history against new code.</li>
+<li>Billing of tenants from the commits they use.</li>
+</ul>
+</section>

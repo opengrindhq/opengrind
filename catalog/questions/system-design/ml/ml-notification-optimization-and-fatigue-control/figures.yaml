@@ -1,0 +1,528 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  decision_ids: [d-71a4, d-71a5, d-71a6]
+  user_id: u-3308
+  candidate_ids: [c-5521, c-5522, c-5523]
+  sent_at: '2026-11-18 18:30'
+  chances: [0.4, 0.02, 0.6]
+  sent_today: 3
+  net_values: [0.04, 0.003, -0.02]
+  model_versions: [m-41, m-42]
+  later_slot: '2026-11-18 20:00'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole notification system
+  reveal:
+  - {id: start, role: setup, label: one candidate from a team to a phone}
+  - {id: logs, role: answer, label: what is logged and joined into examples}
+  - {id: rules, role: answer, label: cheap rules and fresh counts first}
+  - {id: score, role: answer, label: a model that values each send}
+  - {id: limits, role: answer, label: each person's limits in the policy}
+  - {id: learn, role: answer, label: training and releasing a model}
+  network:
+    style: system
+    nodes:
+    - {id: producers, label: Teams, kind: client, note: propose messages}
+    - {id: gateway, label: Candidate API, kind: edge, note: takes each candidate in, hover: Calls each stage in turn and commits one decision before it replies}
+    - {id: eligibility, label: Eligibility rules, kind: service, lane: read, note: drops what is barred, hover: 'Mute settings, quiet hours, cap, expiry and duplicates', reveal: rules}
+    - {id: features, label: Feature store, kind: cache, note: fresh counts and habits, hover: Exact contact counts and user features, reveal: rules}
+    - {id: scorer, label: Value model, kind: service, lane: read, note: values each send, hover: 'Predicts open, return gain and mute risk, then one score', reveal: score}
+    - id: policy
+      label: Send policy
+      kind: service
+      lane: read
+      note: picks what goes out
+      hover: Picks what to send and when within each person's limits
+      compartments:
+      - title: what it holds to
+        lines:
+        - {text: 'a small random share, chance logged', reveal: logs}
+        - {text: sends left today, reveal: limits}
+        - {text: fatigue cost from contact load, reveal: limits}
+        - {text: hard cap on optional sends, reveal: limits}
+        - {text: 'alerts count, never held', reveal: limits}
+    - {id: scheduler, label: Send timer, kind: queue, note: waits for the hour}
+    - {id: push, label: Push gateway, kind: external, note: delivers to phones}
+    - {id: events, label: Event log, kind: queue, note: what happened after, reveal: logs}
+    - {id: stream, label: Stream jobs, kind: worker, lane: write, note: counts sends in seconds, hover: Contact counts updated in seconds, reveal: rules}
+    - id: examples
+      label: Examples
+      kind: storage
+      note: what the model learns
+      hover: Built from the features the scorer served, never looked up later
+      reveal: logs
+      compartments:
+      - title: each decision
+        lines:
+        - {text: 'decision id → action', reveal: logs}
+        - {text: chance of that action, reveal: logs}
+        - {text: features as served, reveal: logs}
+        - {text: 'opened, final in a day', reveal: logs}
+        - {text: 'returned and muted, settle slowly', reveal: logs}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: builds new models, reveal: learn}
+    - {id: registry, label: Models, kind: storage, note: keeps released models, hover: 'A new model never replaces the serving one in place, so rollback is a pointer change', reveal: learn}
+    edges:
+    - {from: producers, to: gateway, label: sends a candidate}
+    - {from: gateway, to: eligibility, label: checks the rules, reveal: rules}
+    - {from: gateway, to: scorer, label: asks for values, reveal: score}
+    - {from: scorer, to: features, label: reads counts and habits, reveal: score}
+    - {from: gateway, to: policy, label: asks what to do}
+    - {from: policy, to: scheduler, label: sends now or later}
+    - {from: scheduler, to: push, label: sends at the hour}
+    - {from: push, to: events, label: reports deliveries and opens, async: true, reveal: logs}
+    - {from: events, to: stream, label: passes sends on, async: true, reveal: rules}
+    - {from: stream, to: features, label: keeps counts fresh, reveal: rules}
+    - {from: events, to: examples, label: joins outcomes to decisions, async: true, reveal: logs}
+    - {from: examples, to: trainer, label: trains on them, reveal: learn}
+    - {from: trainer, to: registry, label: stores a new model, reveal: learn}
+    - {from: registry, to: scorer, label: serves the release, reveal: learn}
+
+- id: serve
+  form: sequence
+  title: Deciding on one candidate
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: producers, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: eligibility, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: features, of: diagram}
+    - {id: policy, of: diagram}
+    messages:
+    - {from: producers, to: gateway, label: '{{given.candidate_ids[0]}}', detail: 'A team sends candidate {{given.candidate_ids[0]}} for {{given.user_id}}, with its type, a priority hint and an expiry.'}
+    - {from: gateway, to: eligibility, label: rules, detail: 'The API asks the cheap pass about mute settings, quiet hours, the day cap, expiry and duplicates.'}
+    - {from: eligibility, to: gateway, label: survivors, reply: true, detail: 'About {{eligible_per_user}} are left for each person; the rest are dropped or held.'}
+    - {from: gateway, to: scorer, label: scores, detail: The API sends the survivors to the value model.}
+    - {from: scorer, to: features, label: reads, detail: 'The model reads exact contact counts and the user, candidate and context features in one batch.'}
+    - {from: features, to: scorer, label: values, reply: true, detail: The feature store answers from memory.}
+    - {from: scorer, to: gateway, label: 'value {{given.net_values[0]}}', reply: true, detail: 'It predicts open, return and mute for each survivor and combines them into one score. Scoring takes {{staged_ms}}.'}
+    - {from: gateway, to: policy, label: asks, detail: 'The API asks the policy to pick from the scored candidates.'}
+    - {from: policy, to: gateway, label: send now, reply: true, detail: 'The policy sends, holds or picks a time, within the person''s remaining sends and the hard cap.'}
+    - {from: gateway, label: commits, detail: 'The decision id, the frozen features, the chance of the action and the policy version are written durably before any reply.'}
+    - {from: gateway, to: producers, label: '{{given.decision_ids[0]}}', reply: true, detail: 'The team gets the decision. The whole path takes {{decision_ms}}, inside {{decision_budget}}.'}
+
+- id: learn
+  form: sequence
+  title: Learning from what happened after a send
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: push, of: diagram}
+    - {id: events, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    messages:
+    - {from: push, to: events, label: opens, async: true, detail: 'Delivery receipts, opens, returns and mutes are logged, each with the decision id it came from, here {{given.decision_ids[0]}}.'}
+    - {from: events, to: examples, label: joins, async: true, detail: 'Outcomes join to the logged decision and its served features. The open label is final after a day; return and mute labels wait {{retention_days}}.'}
+    - {from: examples, to: trainer, label: trains, detail: 'The open model reads the newest final days; the value model reads only mature cohorts.'}
+    - {from: trainer, to: registry, label: 'stores {{given.model_versions[1]}}', detail: 'A trained model is stored with its data and feature versions. Customer treatment has not changed.'}
+    - {from: registry, to: scorer, label: 'serves {{given.model_versions[1]}}', detail: 'After offline checks, a shadow run and guardrails, the model goes to a small share of traffic first, then to everyone.'}
+
+- id: load
+  form: chart
+  title: A day of candidates, sends and opens, to scale
+  caption: What a day gives us to decide on and to learn from; the scale is logarithmic
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Candidates created, value: '{{candidates_per_day}}'}
+      - {label: Sends, value: '{{sends_per_day}}'}
+      - {label: Sends delivered, value: '{{delivered_per_day}}'}
+      - {label: Opens, value: '{{positives_per_day}}', tone: accent}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one decision holds, with every label column
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: decisions
+      label: decision_examples
+      note: One row per decision. Features are the ones the scorer served, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: decision_id, sub: string, badge: pk, note: The decision taken}
+        - {text: user_id, sub: bigint, badge: index, note: Who it was for}
+        - {text: candidate_id, sub: bigint, note: The candidate}
+        - {text: action, sub: enum, note: send or hold}
+        - {text: chance, sub: float, note: The logged chance of that action}
+        - {text: sent_at, sub: timestamp, note: When it was decided}
+        - {text: features, sub: 'map<string,float>', note: Values served at sent_at}
+        - {text: delivered, sub: boolean, note: 'Receipt from the device, empty if held'}
+        - {text: opened, sub: boolean, note: 'Fast label: a real session within a day'}
+        - {text: returned, sub: boolean, note: 'Slow label, final after {{retention_days}}'}
+        - {text: muted, sub: boolean, note: 'Slow label: mute or opt-out in the same window'}
+      - title: example rows
+        columns: [decision_id, user_id, candidate_id, action, chance, sent_at, features, delivered, opened, returned, muted]
+        lines:
+        - cells: ['{{given.decision_ids[0]}}', '{{given.user_id}}', '{{given.candidate_ids[0]}}', send, '{{given.chances[0]}}', '{{given.sent_at}}', '{…}', 'true', 'true', 'true', 'false']
+        - cells: ['{{given.decision_ids[1]}}', '{{given.user_id}}', '{{given.candidate_ids[1]}}', send, '{{given.chances[1]}}', '{{given.sent_at}}', '{…}', 'true', 'false', 'false', 'false']
+        - cells: ['{{given.decision_ids[2]}}', '{{given.user_id}}', '{{given.candidate_ids[2]}}', hold, '{{given.chances[2]}}', '{{given.sent_at}}', '{…}', none, none, 'true', 'false']
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How decisions and later events become examples
+  reveal:
+  - {id: logs, role: setup, label: what is logged}
+  - {id: labels, role: answer, label: labels that settle at different times}
+  - {id: join, role: answer, label: the join to served features}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: decision, label: Decision log with served features, kind: queue}
+    - {id: receipts, label: Receipts and opens, kind: queue}
+    - {id: later, label: Returns and mutes, kind: queue}
+    - {id: fast, label: Open label after a day, kind: step, reveal: labels}
+    - {id: slow, label: 'Return and mute labels: wait {{retention_days}}', kind: step, reveal: labels}
+    - {id: joined, label: Join by decision id, kind: step, reveal: join}
+    - {id: example, label: Training examples, kind: storage, reveal: join}
+    - {id: train, label: Training, kind: end, reveal: join}
+    edges:
+    - {from: receipts, to: fast}
+    - {from: later, to: slow}
+    - {from: fast, to: joined}
+    - {from: slow, to: joined}
+    - {from: decision, to: joined, label: features as served}
+    - {from: joined, to: example}
+    - {from: example, to: train}
+
+- id: labels
+  form: row
+  title: Four sends, scored under two labels
+  caption: What each label would call a success
+  reveal:
+  - {id: evening, role: example, label: what happened after each send}
+  - {id: verdicts, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: opened, sub: did not come back}
+      - {text: opened, sub: came back later}
+      - {text: not opened, sub: came back anyway}
+      - {text: opened, sub: muted the app}
+    - label: Open as the label
+      reveal: verdicts
+      cells:
+      - {text: success, tone: bad}
+      - {text: success, tone: good}
+      - {text: failure}
+      - {text: success, tone: bad}
+    - label: Extra return and mute as the label
+      reveal: verdicts
+      cells:
+      - {text: failure, tone: good}
+      - {text: success, tone: good}
+      - {text: failure}
+      - {text: failure, tone: good}
+      then: The open that ended in a mute is the send to make less often
+
+- id: bias
+  form: row
+  title: What outcomes exist for one person's candidates
+  caption: One person's candidates, and what the old system did with each
+  reveal:
+  - {id: day, role: example, label: what the old system did}
+  - {id: seen, role: answer, label: what we can learn from each}
+  row:
+    strips:
+    - label: What the old system did
+      cells:
+      - {text: sent, sub: delivered}
+      - {text: sent, sub: device off}
+      - {text: held}
+      - {text: held}
+    - label: Outcome we see
+      reveal: seen
+      cells:
+      - {text: open or no open, tone: good}
+      - {text: none, tone: muted}
+      - {text: none, tone: muted}
+      - {text: none, tone: muted}
+    - label: Sent at random instead
+      reveal: seen
+      cells:
+      - {text: 'random share {{explore_pct}}, chance logged', tone: accent}
+      then: Only a random send gives an outcome for something the old system would have held
+
+- id: funnel
+  form: network
+  title: From one person's candidates to one decision
+  caption: Each stage sees fewer candidates and spends more on each
+  reveal:
+  - {id: day, role: setup, label: the candidates and the deadline}
+  - {id: stages, role: answer, label: the stages between them}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: candidates, label: 'One person''s candidates: {{candidates_per_user}}, {{decision_budget}} to decide', kind: state}
+    - {id: rules, label: 'Eligibility rules keep {{eligible_per_user}}', kind: step, reveal: stages}
+    - {id: rich, label: 'Rich model scores them: {{staged_ms}}', kind: step, reveal: stages}
+    - {id: pick, label: 'Policy picks within the person''s limits', kind: step, reveal: stages}
+    - {id: out, label: 'Send now, send later, or hold', kind: end, tone: good, reveal: stages}
+    edges:
+    - {from: candidates, to: rules}
+    - {from: rules, to: rich}
+    - {from: rich, to: pick}
+    - {from: pick, to: out}
+
+- id: time
+  form: chart
+  title: Time to decide, against the deadline
+  caption: Scoring everything against scoring what the rules leave, to scale
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Score all candidates, value: '{{scan_ms_all}}', tone: bad}
+      - {label: Score only the eligible, value: '{{staged_ms}}'}
+      - {label: Whole decision path, value: '{{decision_ms}}', tone: accent}
+      - {label: Time allowed, value: '{{decision_budget}}'}
+
+- id: heads
+  form: network
+  title: What should the model predict?
+  caption: What the value model reads, what it predicts, and how the predictions become one score
+  reveal:
+  - {id: inputs, role: setup, label: what the model reads}
+  - {id: outputs, role: answer, label: what it predicts and how the predictions combine}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: inputs, label: 'User, candidate, pair and context features', kind: state}
+    - {id: shared, label: 'Trees, one per outcome', kind: step, reveal: outputs}
+    - {id: popen, label: Open, kind: step, reveal: outputs}
+    - {id: preturn, label: Return gain, kind: step, reveal: outputs}
+    - {id: pmute, label: Mute risk, kind: step, reveal: outputs}
+    - {id: score, label: 'One score: gain minus fatigue', kind: end, tone: good, hover: 'Return gain, minus a fatigue cost from mute risk and the person''s contact load, plus a small weight on open. Each part is scaled to between zero and one before it is combined.', reveal: outputs}
+    edges:
+    - {from: inputs, to: shared}
+    - {from: shared, to: popen}
+    - {from: shared, to: preturn}
+    - {from: shared, to: pmute}
+    - {from: popen, to: score}
+    - {from: preturn, to: score}
+    - {from: pmute, to: score}
+
+- id: bands
+  form: row
+  title: One person's day against a cap
+  caption: Three candidates scored for a person who has already been sent some
+  reveal:
+  - {id: day, role: example, label: the person and their candidates}
+  - {id: verdict, role: answer, label: what the policy does and what each mistake costs}
+  row:
+    strips:
+    - label: So far today
+      cells:
+      - {text: 'sent: {{given.sent_today}}'}
+      - {text: 'hard cap: {{hard_cap}}'}
+    - label: What the model gives each candidate
+      cells:
+      - {text: 'value {{given.net_values[0]}}'}
+      - {text: 'value {{given.net_values[1]}}'}
+      - {text: 'value {{given.net_values[2]}}'}
+    - label: Policy action
+      reveal: verdict
+      cells:
+      - {text: send in the usual hour, tone: good}
+      - {text: hold for a better slot, tone: accent}
+      - {text: hold and let it expire, tone: bad}
+    - label: Cost if wrong
+      reveal: verdict
+      cells:
+      - {text: a muted person}
+      - {text: a return that did not happen}
+      - {text: a useful message never seen}
+      then: Holding too much costs returns; sending too much costs mutes
+
+- id: experiment
+  form: row
+  title: Two policies compared across people
+  caption: How a new policy is tested against the current one
+  reveal:
+  - {id: case, role: example, label: two kinds of person in the test}
+  - {id: checks, role: answer, label: what is compared and how long}
+  row:
+    strips:
+    - label: Assigned by person
+      cells:
+      - {text: person on the current policy}
+      - {text: person on the new policy}
+    - label: What is compared
+      reveal: checks
+      cells:
+      - {text: return visits, tone: good}
+      - {text: mutes and opt-outs, tone: bad}
+      - {text: sends per person}
+      - {text: latency}
+    - label: Sizes
+      reveal: checks
+      cells:
+      - {text: 'kept on current: {{control_users}}'}
+      - {text: 'observed: {{control_user_days}}'}
+      - {text: 'assigned for {{experiment_days}}, then labels settle'}
+      then: A mute spike or a feature outage stops it early
+
+- id: shift
+  form: row
+  title: A usual week and a changed one
+  reveal:
+  - {id: cases, role: example, label: two weeks of sends}
+  - {id: response, role: answer, label: what monitoring compares}
+  row:
+    strips:
+    - label: Usual week
+      cells:
+      - {text: steady team volumes}
+      - {text: usual open hours}
+      - {text: few mutes}
+    - label: Changed week
+      cells:
+      - {text: one team floods candidates}
+      - {text: opens shift to late evening}
+      - {text: mutes rise in one cohort}
+    - label: What moves first
+      reveal: response
+      cells:
+      - {text: share of sends per team}
+      - {text: open rate against predicted}
+      - {text: mute rate per cohort}
+      then: Alert before the slow labels settle
+
+- id: retry
+  form: sequence
+  title: A team sends the same candidate twice
+  reveal:
+  - {id: first, role: answer, label: the first decision is committed}
+  - {id: again, role: answer, label: the retry gets the same answer}
+  sequence:
+    actors:
+    - {id: producers, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: policy, of: diagram}
+    messages:
+    - {from: producers, to: gateway, label: 'sends {{given.candidate_ids[0]}}', detail: 'A team sends candidate {{given.candidate_ids[0]}} for {{given.user_id}}.'}
+    - {from: gateway, to: policy, label: asks what to do, detail: The rules and the value model have run; the policy picks.}
+    - {from: policy, to: gateway, label: 'send at {{given.sent_at}}', reply: true, detail: The policy chooses to send and counts one send for the person.}
+    - {from: gateway, label: 'commits {{given.decision_ids[0]}}', detail: 'The decision is written durably before any reply, keyed by the candidate.'}
+    - {from: gateway, to: producers, label: 'decision {{given.decision_ids[0]}}', reply: true, lost: true, detail: 'The reply is lost on the way, and the team times out.'}
+    - {from: producers, to: gateway, label: 'sends {{given.candidate_ids[0]}} again', reveal: again, detail: The team retries the same candidate.}
+    - {from: gateway, label: 'finds {{given.decision_ids[0]}}', reveal: again, detail: 'The committed decision is found. The policy is not asked again and no second send is counted.'}
+    - {from: gateway, to: producers, label: 'decision {{given.decision_ids[0]}}', reply: true, reveal: again, detail: 'The team gets the same decision, and the person gets one message.'}
+
+- id: held
+  form: sequence
+  title: Candidates held for a later hour
+  reveal:
+  - {id: hold, role: answer, label: held now}
+  - {id: later, role: answer, label: 'scored again later, or dropped at expiry'}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: eligibility, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: push, of: diagram}
+    messages:
+    - {from: gateway, to: scorer, label: 'values {{given.candidate_ids[1]}}', detail: 'At {{given.sent_at}} the model gives {{given.candidate_ids[1]}} a small value, {{given.net_values[1]}}, and {{given.candidate_ids[2]}} a value below zero.'}
+    - {from: gateway, to: policy, label: asks, detail: The policy weighs both against the person's sends left today.}
+    - {from: policy, to: gateway, label: hold both, reply: true, detail: 'Neither is worth a send now. Each held candidate stays, to be decided again later.'}
+    - {from: gateway, to: eligibility, label: 'checks {{given.candidate_ids[2]}}', reveal: later, detail: 'At the next decision for this person the rules run again.'}
+    - {from: eligibility, to: gateway, label: expired, reply: true, reveal: later, detail: '{{given.candidate_ids[2]}} is past its expiry, so it is dropped and never sent.'}
+    - {from: gateway, to: scorer, label: rescores, reveal: later, detail: 'The held candidate is scored again with fresh counts. This is why the real scoring cost is a few times the once-per-candidate sum.'}
+    - {from: policy, to: scheduler, label: sends later, reveal: later, detail: 'The evening hour suits this person better, and a send is still left today.'}
+    - {from: scheduler, to: push, label: delivers it, reveal: later, detail: 'The timer fires at {{given.later_slot}} and the push gateway delivers it.'}
+
+- id: alert
+  form: sequence
+  title: A security alert on a full day
+  reveal:
+  - {id: alert, role: answer, label: the alert goes out and counts}
+  - {id: after, role: answer, label: the next optional candidate}
+  sequence:
+    actors:
+    - {id: producers, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: policy, of: diagram}
+    - {id: scheduler, of: diagram}
+    - {id: push, of: diagram}
+    messages:
+    - {from: producers, to: gateway, label: sends a security alert, detail: 'The alert is rule-bound, so it skips the value model. The person has already been sent the hard cap of {{hard_cap}} today.'}
+    - {from: gateway, to: policy, label: counts it, detail: The policy adds the alert to the person's contact total. The hard cap never holds a rule-bound message.}
+    - {from: policy, to: scheduler, label: sends now, detail: The alert does not wait for a better hour.}
+    - {from: scheduler, to: push, label: delivers it, detail: The person gets the alert at once.}
+    - {from: producers, to: gateway, label: 'sends {{given.candidate_ids[0]}}', reveal: after, detail: An ordinary candidate arrives later the same day.}
+    - {from: gateway, to: policy, label: asks what to do, reveal: after, detail: Its value is positive.}
+    - {from: policy, to: gateway, label: 'hold: cap reached', reply: true, reveal: after, detail: 'The alert counted toward the day, so no optional send is left. A day with several alerts leaves fewer optional sends.'}
+
+- id: features-down
+  form: sequence
+  title: The feature store does not answer
+  reveal:
+  - {id: down, role: answer, label: no features to score with}
+  - {id: fallback, role: answer, label: the fixed policy takes over}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: features, of: diagram}
+    - {id: policy, of: diagram}
+    messages:
+    - {from: gateway, to: scorer, label: 'values {{given.candidate_ids[0]}}?', detail: 'The rules have left {{given.candidate_ids[0]}} for {{given.user_id}}.'}
+    - {from: scorer, to: features, label: reads, lost: true, detail: 'The feature store does not answer in time. The model never scores on silent defaults.'}
+    - {from: scorer, to: gateway, label: no values, reply: true, detail: The share of requests without features goes up on the monitoring page.}
+    - {from: gateway, to: policy, label: priority only, reveal: fallback, detail: 'The fixed baseline takes over: a cap for each person, team priority, the person''s usual hour.'}
+    - {from: policy, to: gateway, label: usual hour, reply: true, reveal: fallback, detail: 'The cap is checked against the count written at each commit, which the policy still has.'}
+    - {from: gateway, label: holds without the count, reveal: fallback, detail: 'If the contact count itself is missing, optional sends wait until it is back, so nobody is flooded. Rule-bound alerts still go.'}
+
+- id: rollback
+  form: sequence
+  title: Mutes rise after a new model
+  reveal:
+  - {id: signal, role: answer, label: mutes rise in one cohort}
+  - {id: back, role: answer, label: the old model serves again}
+  sequence:
+    actors:
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: push, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: registry, to: scorer, label: 'serves {{given.model_versions[1]}}', detail: 'The new model goes to a small share of traffic first.'}
+    - {from: push, to: events, label: mutes come in, async: true, detail: Mutes rise in one cohort of people on the new model.}
+    - {from: events, label: guardrail trips, detail: 'The mute rate per cohort crosses its limit. The test stops early, and a stopped test is not counted as a win.'}
+    - {from: registry, to: scorer, label: 'back to {{given.model_versions[0]}}', reveal: back, detail: 'The serving model was never replaced in place, so rollback is a pointer change and takes effect at once.'}
+    - {from: scorer, label: 'scores with {{given.model_versions[0]}}', reveal: back, detail: 'Decisions go back to the proven model; the fatigue weight for that cohort is retuned in a new experiment.'}

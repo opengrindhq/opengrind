@@ -1,0 +1,288 @@
+schema: 1
+
+clarifications:
+  - question: Do I need to drive real lights or read a real clock?
+    answer: No. The caller passes the time in, in whole seconds. Nothing sleeps and nothing reads a clock.
+    figures: [timeline:lengths]
+  - question: Is there more than one junction?
+    answer: No. One junction with four approaches.
+  - question: Is anything beyond the four approaches' lights in scope?
+    answer: No. Each approach has one light, and the cycle runs on fixed times.
+  - question: Is there a display or a log that has to hear about each change?
+    answer: No. The lights are only read when someone asks for a time.
+  - question: What are the lights called?
+    answer: The words green, yellow and red, in lower case.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two readers, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the SignalController class directly.
+
+entities:
+  - class: SignalController
+    responsibility: The front door the tests call. It passes each call on and turns an unknown approach or a refused request into each method's answer, and holds no rule of its own.
+  - class: Junction
+    responsibility: Knows the four approaches and which of them conflict. It builds the list of phases and refuses any list that is not safe, and never reads the time.
+  - class: Machine
+    responsibility: Follows the clock. It keeps the current phase and step and when the step ends, moves forward through every step that has ended, and answers what each light shows.
+  - class: Phase
+    responsibility: One group of approaches that go green together, and whether an approach is one of them.
+  - class: Timing
+    responsibility: The green, yellow and clearance times, kept in range so a green or yellow is never below 1.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: SignalController keeps the times and works out each light inline, with the crossing rule written into the code.
+    keyInsight: It passes the first stage, which is why people stop here. Every later change lands in the same methods.
+    commonMistakes:
+      - The pairs N,S and E,W written into several methods.
+      - The boundary second decided differently in light and in snapshot.
+  - id: time-formula
+    name: A formula on the time
+    idea: Take the time modulo the length of a lap and read each light from which stretch of the lap it falls in.
+    keyInsight: It is short for a fixed cycle, but the lap stops being a fixed length the moment something can be inserted into it.
+    commonMistakes:
+      - A lap length that is wrong when a clearance is 0.
+      - No place to keep a request that is waiting.
+  - id: step-machine
+    name: A machine that keeps its step, and a junction that knows the conflicts
+    strong: true
+    idea: >-
+      One class keeps the current phase, the current step and the second the step ends, and moves forward through every step that has
+      ended whenever it is asked about a time. A second class knows the approaches and which pairs conflict, and builds the list of
+      phases only when it is safe. The class the tests call only passes calls along.
+    keyInsight: >-
+      Safety is a fact about the roads and the clock is a fact about time, so they are separate. Anything that arrives in the middle
+      of a cycle waits for the end of a clearance, where every light is already red, so nothing can cut a yellow short.
+    commonMistakes:
+      - Checking for a conflict at every light instead of once when the list is built.
+      - Switching at once instead of waiting for the safe point.
+
+wrongApproaches:
+  - id: modulo-formula
+    idea: Work out every light from the time modulo the lap length.
+    whyWrong: The lap is only a fixed length while nothing can be added to it. A request that needs a pause in the cycle has nowhere to live.
+    counterexample: A request arrives that needs every light red for a short while in the middle of a lap, and the green after it must still get its full time. What does your formula say for the seconds after it?
+    probe: What does your code know about the past, apart from the time it was given now?
+    figures: [timeline, walk-gap]
+  - id: clock-per-light
+    idea: Give each approach its own countdown.
+    whyWrong: Separate clocks can drift or be started a second apart, and then two crossing roads are green together. The rule that they never are has no single owner.
+    counterexample: The east light starts one second late because a call was missed. At that second what do north and east both show?
+    probe: Where in your code is it written that crossing roads never go together?
+    figures: [light, classes:base]
+  - id: sleeping-thread
+    idea: A thread that sleeps for each step and then changes the lights.
+    whyWrong: The time already comes in as an argument, so a sleeping thread is a second clock that can disagree with the first. A test would have to wait for real seconds.
+    counterexample: A test asks for second 1000 right after second 0. How long does it take to answer?
+    probe: Who owns the time in your design, the caller or the thread?
+    figures: [light]
+  - id: hardcoded-pairs
+    idea: Write the pairs N,S and E,W straight into the cycle code.
+    whyWrong: The grouping of the roads is data, and in this form it can only change by editing code. Nothing checks that a new grouping is safe.
+    counterexample: The council wants a different grouping of the roads. How many places in your code name the roads?
+    probe: If the grouping changed tomorrow, which methods would you edit?
+    figures: [swap, classes:plans]
+  - id: switch-at-once
+    idea: Apply a request the moment it arrives.
+    whyWrong: The running yellow is cut short, and the crossing road can be shown a green before the first road has cleared.
+    counterexample: A request arrives in the middle of a yellow. What do the four lights show one second later?
+    probe: At what moment is it always safe to change what the roads show?
+    figures: [swap, steps]
+
+hints:
+  - level: 1
+    text: What is the junction at any one moment, and what do you need to remember to know when that moment ends?
+    when: They have classes drawn but the light for a time is worked out from scratch each call.
+  - level: 2
+    text: Ask for a light at a time a long way ahead. How would you get there one step at a time?
+    when: They try to compute everything in one expression and get the boundaries wrong.
+  - level: 3
+    text: Where is it written which roads may be green together? Try to keep that in one place, away from the code that follows the clock.
+    when: The crossing rule is repeated or mixed into the clock code.
+  - level: 4
+    text: Write the groups of roads as data, a list, so a different grouping is a different list and not different code.
+    when: The groups are written into the cycle code.
+  - level: 5
+    text: Is there one moment in every cycle when all the lights are already red? Anything that arrives in the middle could wait for it.
+    when: Something that arrives mid-cycle changes the lights at once.
+
+deepDives:
+  - question: At the exact second a yellow ends, what does each road show, and where in your code is that decided?
+    goodAnswer: The next step's light. A step covers its start second but not its end second, so the test is now at or past the end, and it is written once, in the loop that moves forward.
+    stage: cycle
+    push: >-
+      The all-red step is set to last no time at all. What does a road show at the second the yellow ends, and does your loop need a special case?
+    figures: [timeline, steps:cycle]
+  - question: A call arrives at second 1000 after the last one at second 20. How does your code get to the right light?
+    goodAnswer: It moves forward through every step whose end has passed, one at a time, adding each step's length to the end. The cost is the number of steps passed, and the time is already in order.
+    stage: cycle
+    push: >-
+      Calls now jump a million seconds at a time. How would you skip whole laps, and why does that stop being safe once presses can arrive?
+    figures: [light, timeline]
+  - question: Two threads ask for a light at different times. What goes wrong, and how would you protect it?
+    goodAnswer: Asking moves the state forward, so even a read changes it. One thread can see a step from one time and an end second from the other. One lock on the class that follows the clock, taken by every method including the snapshot, is enough.
+    stage: cycle
+    push: >-
+      A reader asks for an earlier second than the last call did. What should it get, and what does your code give it?
+    figures: [light]
+  - question: A press arrives at the exact second the gap ends. When is it served, and why?
+    goodAnswer: In the next gap. The press first brings the machine up to the time, and at that second the next green is already in force, so the request waits for the next clearance.
+    stage: pedestrian
+    push: >-
+      Two presses come during one green. How many gaps of all red do the roads get, and why?
+    figures: [walk-gap, steps]
+  - question: Why does a waiting request not switch the lights at once?
+    goodAnswer: A switch in the middle of a yellow would cut it short. The end of a clearance is the one point where every light is already red, so the walk needs no extra safety step.
+    stage: pedestrian
+    push: >-
+      A press comes during the all-red step itself. Is it served in this gap or the next, and which line decides?
+    figures: [steps, walk-gap]
+  - question: Which checks does a plan have to pass, and what has changed when it is refused?
+    goodAnswer: Every name known and seen once, no two crossing roads in one phase, and all four roads named. All of it runs while the junction builds the list, so a refused plan never reaches the machine and nothing has changed.
+    stage: plans
+    push: >-
+      A new order names every road but puts north alone in it twice. Is that safe, and does your check accept it?
+    figures: [swap, classes:plans]
+  - question: A plan is set while a phase is running. What happens to that phase?
+    goodAnswer: It finishes with its yellow and its clearance. The plan waits in a slot and is swapped in at the end of the clearance, starting from its first phase. A later allowed plan replaces the slot.
+    stage: plans
+    push: >-
+      A press is waiting when a new order is swapped in. Which comes first at the end of the clearance, the gap or the new order's first green?
+    figures: [swap, walk-gap]
+
+followUps:
+  - question: The council wants to change which approaches go together, and in what order, while the signal keeps running. What changes?
+    goodAnswer: Very little, because the cycle was a list of phases from the start. The junction builds a new list and refuses an unsafe one, and the machine swaps it in after the running clearance.
+    twist: plans
+    figures: [swap, classes:plans]
+  - question: An ambulance is coming from the north. Give it a green as soon as it is safe. What changes?
+    goodAnswer: It is a request served at the end of a clearance, like the walk, with a phase for the one road. The yellow and the clearance still run, so the crossing roads are red first, and then the cycle carries on.
+    twist: emergency
+    figures: [walk-gap, steps]
+  - question: At night every light should flash yellow, and in the morning the cycle should resume. How do you add it?
+    goodAnswer: A mode beside the cycle, not a new kind of light. It starts at a safe point, and the cycle resumes from the phase after the last one that ran.
+    twist: night-flash
+    figures: [steps]
+  - question: Left turns need their own green arrow, which can run while the opposite road goes straight. What changes?
+    goodAnswer: A phase becomes a set of movements, and the conflict rule is asked of movements instead of roads. The code that follows the clock does not change.
+    twist: turn-arrows
+    figures: [classes:plans]
+  - question: Sensors tell us when no car is waiting on a road. Skip its green then, and extend a green while cars keep coming. Where does that go?
+    goodAnswer: How long a green runs becomes a decision the machine asks for, so a new answer is a new class. The yellow and the clearance never go through it, so a sensor cannot shorten a safety step.
+    twist: sensors
+    figures: [timeline]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: Every second of one lap, the exact second a step ends, and a clearance of 0. Each guards a boundary that is easy to get wrong by one.
+    figures: [timeline]
+
+rubric:
+  - dimension: modelling
+    strong: Separates what is true of the roads from what follows the clock, keeps the cycle as a list of groups, and keeps a light as a word.
+    weak: One class that does everything, a class for each color of light, or a clock for each approach.
+  - dimension: extensibility
+    strong: A new grouping or a new kind of request is data or one more point at the same safe moment, and they can say which classes stay untouched.
+    weak: Each new rule edits the clock code and the crossing rule together.
+  - dimension: correctness
+    strong: Crossing roads are never both lit, the end second of a step belongs to the next step, and requests wait for the end of a clearance.
+    weak: Off-by-one at a boundary, a yellow cut short, or a conflict that is checked for the first approach of a group only.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, a file each where the language allows it, each rule written once, and sentinels only in the outer class.
+    weak: Long methods with the boundary test repeated, magic numbers for the times, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the boundary seconds before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks what decides a light at a given second first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about sensors and displays nobody asked for while the main cycle is unbuilt.
+
+neverReveal:
+  - state machine
+  - Machine
+  - Timing
+  - plan
+  - walk
+  - ambulance
+  - emergency
+  - flash
+  - arrow
+  - sensor
+safeWords:
+  - {for: "state machine", say: "the steps the junction moves through"}
+  - {for: "Machine", say: "the part that follows the clock"}
+  - {for: "Timing", say: "the step lengths"}
+  - {for: "plan", say: "an order of phases"}
+  - {for: "walk", say: "a time when every car stops"}
+  - {for: "ambulance", say: "a vehicle that must go first"}
+  - {for: "emergency", say: "a vehicle that must go first"}
+  - {for: "flash", say: "a different mode for the night"}
+  - {for: "arrow", say: "a light for one movement"}
+  - {for: "sensor", say: "knowing whether cars are waiting"}
+
+interviewerNotes: >-
+  The marks are in two places: whether the rule that crossing roads never go together has one home, and whether the clock is
+  followed by remembering a step and its end instead of a formula. Most candidates start with a class for each light colour; let them
+  say it, then ask what a red light does that a green one does not, and move on. Save time for the twists: the new grouping of the
+  roads shows whether the cycle is data, and the emergency request shows whether they see that every request waits for the same
+  safe moment. In an implementation round keep to the stage that is open: do not hint at the button or a new order early, and when
+  a stage's tests pass, give the next stage in a sentence or two. If their code passes but the boundary second is tested in three
+  places, the later stages are where they find out; do not tell them before. A candidate who asks for a demo or a main program is
+  told the tests call the class directly.
+
+teaching:
+  intuition: >-
+    Start from what the junction is at one moment: a phase, a step, and the second the step ends. To answer a question about a time,
+    move forward through every step that has ended. Then ask what is true about the roads regardless of time, which pairs may be
+    green together, and keep that in its own place so the clock never has to check it. Every change that can arrive in the middle
+    of a cycle, such as a button or a new order, can wait for the one moment when every light is already red.
+  prerequisites:
+    - A loop that moves a state forward until a condition fails
+    - Composition, one object holding another and asking it a question
+    - Why a step that lasts from its start up to but not including its end avoids double counting a second
+  analogies:
+    - A conductor reads a timetable one line at a time and calls the next stop only when its time has come.
+    - A crossing keeper lets everyone stop before opening the gate the other way, and never opens both at once.
+  lesson:
+    - ask: >-
+        Someone asks for the north light a few seconds in. Follow that one call through the classes.
+      goal: >-
+        Checks the road is known, moves forward through every step whose end has passed, one step at a time, then asks whether north is in the running phase.
+      figures: [light]
+    - ask: >-
+        Open the part that follows the clock. The caller passes the time in. What does it have to remember between two calls?
+      goal: >-
+        Keeps the step it is in and the second that step ends, and says nothing sleeps and nothing reads a clock.
+      figures: [light]
+    - ask: >-
+        With these step lengths, when does each step of one lap start?
+      goal: >-
+        Adds each step's length to the last end, says a step covers its start second but not its end second, and that a lap is all the steps added up.
+      figures: [timeline]
+    - ask: >-
+        Open the junction and the phase. Where is it written that crossing roads are never green together?
+      goal: >-
+        Says one object follows the one clock, the phases are a list of road groups, only one phase is ever running, and the junction knows which roads cross.
+      figures: [light]
+    - ask: >-
+        What steps does the junction move through, and when is it always safe to change what the roads show?
+      goal: >-
+        Names green, yellow and all red, and says the end of the all-red step is the one point where every light is already red.
+      figures: [steps:cycle]
+    - ask: >-
+        A pedestrian button can now be pressed. What did that change on the map, and when is a press during the first green served?
+      goal: >-
+        Keeps the request until the next all-red gap, adds a time of all red there, and pushes the next green back without shortening it.
+      figures: [classes:pedestrian, walk-gap, steps]
+    - ask: >-
+        The council sends a new order of phases while the junction runs. What did that change on the map, what is checked, and when does it take over?
+      goal: >-
+        Checks every road is known and named once, no crossing roads share a phase and all four are there, refuses before anything changes, and swaps it in at the end of the running clearance.
+      figures: [classes:plans, swap]
+  practiceVariants:
+    - change: The east and west roads go before the north and south roads.
+      teaches: The cycle is a list, so the order is data.
+    - change: Each road gets its own green, one after the other.
+      teaches: Which roads may share a phase is a rule of the roads, not of the clock.
+    - change: Every request waits for the same safe moment.
+      teaches: One point in the cycle can serve many kinds of change.

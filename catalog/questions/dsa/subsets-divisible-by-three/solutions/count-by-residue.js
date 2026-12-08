@@ -1,0 +1,8 @@
+function countGroups(nums) {
+    const c = [0, 0, 0];
+    for (const value of nums) c[value % 3]++;
+    const [c0, c1, c2] = c;
+    const pairs = c0 * (c0 - 1) / 2 + c1 * c2;
+    const triples = c0 * (c0 - 1) * (c0 - 2) / 6 + c1 * (c1 - 1) * (c1 - 2) / 6 + c2 * (c2 - 1) * (c2 - 2) / 6 + c0 * c1 * c2;
+    return pairs + triples;
+}

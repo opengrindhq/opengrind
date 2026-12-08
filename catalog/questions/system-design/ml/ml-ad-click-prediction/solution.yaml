@@ -1,0 +1,72 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: daily_users, label: People who see ads on a usual day, value: 200000000, unit: people}
+    - {id: ads_per_user, label: Ad slots filled per person per day, value: 20, unit: impressions}
+    - {id: peak_factor, label: Peak traffic over average, value: 3}
+    - {id: impressions_per_click, label: Impressions for each click on average, value: 100, unit: impressions}
+    - {id: active_ads, label: Ads live at one time, value: 5000000, unit: ads}
+    - {id: candidates, label: Eligible ads targeting hands the model for one slot, value: 1000, unit: ads}
+    - {id: score_us, label: 'Time to read features and score one ad, on one core', value: 10, unit: µs}
+    - {id: rank_budget, label: Time the model may take of one ad decision, value: 20, unit: ms}
+    - {id: click_window, label: How long after an impression a click still counts, value: 30, unit: minutes}
+    - {id: neg_keep, label: 'Non-clicks kept for training, one in this many', value: 10}
+    - {id: row_bytes, label: 'Bytes per logged impression, features served included', value: 1500, unit: bytes}
+    - {id: history_days, label: Days of logs kept for a full rebuild, value: 30, unit: days}
+    - {id: hash_bits, label: Bits of the hash that picks a weight, value: 26, unit: bits}
+    - {id: weight_bytes, label: 'Bytes per weight while training, its two running sums included', value: 12, unit: bytes}
+    - {id: distinct_values, label: 'Different feature values seen in a month, crosses included', value: 2000000000, unit: values}
+    - {id: train_rate, label: Examples one training worker reads per second, value: 500000, unit: examples/s}
+  formulas:
+    - {id: impressions_per_day, label: Ad impressions per day, formula: daily_users * ads_per_user, unit: impressions/day}
+    - {id: qps, label: Ad decisions per second on average, formula: impressions_per_day / DAY, unit: decisions/s}
+    - {id: peak_qps, label: Ad decisions per second at peak, formula: qps * peak_factor, unit: decisions/s}
+    - {id: clicks_per_day, label: Clicks per day, formula: impressions_per_day / impressions_per_click, unit: clicks/day}
+    - {id: nonclicks_per_day, label: Impressions with no click per day, formula: impressions_per_day - clicks_per_day, unit: impressions/day}
+    - {id: base_rate, label: Share of impressions clicked, formula: 100 / impressions_per_click, unit: '%'}
+    - {id: base_bits, label: Log loss of always predicting the average rate, formula: '-((1 / impressions_per_click) * log2(1 / impressions_per_click) + (1 - 1 / impressions_per_click) * log2(1 - 1 / impressions_per_click))', unit: bits}
+    - {id: balanced_n, label: 'Non-clicks for each click in the logs, the one-in-how-many that balancing keeps', formula: nonclicks_per_day / clicks_per_day}
+    - {id: balanced_dropped, label: Share of non-clicks that balancing throws away, formula: 100 * (1 - clicks_per_day / nonclicks_per_day), unit: '%'}
+    - {id: scores_per_sec, label: Ads scored per second at peak, formula: peak_qps * candidates, unit: scores/s}
+    - {id: ad_reads, label: Ad rows a remote store would serve per second at peak, formula: peak_qps * candidates, unit: reads/s}
+    - {id: ad_cache_bytes, label: 'Every live ad''s row in memory, at most the size of a logged impression each', formula: active_ads * row_bytes, unit: bytes}
+    - {id: rank_ms, label: Core time to score every candidate of one slot, formula: candidates * score_us / 1000, unit: ms}
+    - {id: scoring_cores, label: Cores busy scoring at peak, formula: scores_per_sec * score_us / 1000000, unit: cores}
+    - {id: catalogue_s, label: Core time to score every live ad for one slot, formula: active_ads * score_us / 1000000, unit: s}
+    - {id: log_bytes_per_day, label: Impression log written per day, formula: impressions_per_day * row_bytes, unit: bytes}
+    - {id: log_bytes_kept, label: Impression log kept for a full rebuild, formula: log_bytes_per_day * history_days, unit: bytes}
+    - {id: joiner_held, label: Impressions the joiner holds while their window is open, formula: qps * click_window * 60, unit: impressions}
+    - {id: joiner_bytes, label: Memory for those impressions, formula: joiner_held * row_bytes, unit: bytes}
+    - {id: kept_nonclicks, label: Non-clicks kept for training per day, formula: nonclicks_per_day / neg_keep, unit: impressions/day}
+    - {id: examples_per_day, label: 'Training examples per day, every click and the kept non-clicks', formula: clicks_per_day + kept_nonclicks, unit: examples/day}
+    - {id: examples_per_hour, label: Training examples per hour, formula: examples_per_day * HOUR / DAY, unit: examples/hour}
+    - {id: clicks_per_hour, label: Clicks per hour, formula: clicks_per_day * HOUR / DAY, unit: clicks/hour}
+    - {id: sampled_rate, label: Share of training examples that are clicks, formula: 100 * clicks_per_day / examples_per_day, unit: '%'}
+    - {id: corrected_rate, label: That share turned back into a real click rate, formula: '100 * (clicks_per_day / examples_per_day) / (clicks_per_day / examples_per_day + (1 - clicks_per_day / examples_per_day) * neg_keep)', unit: '%'}
+    - {id: hash_buckets, label: Weights in the hashed table, formula: 2 ** hash_bits, unit: weights}
+    - {id: model_bytes, label: Memory for the table while training, formula: hash_buckets * weight_bytes, unit: bytes}
+    - {id: values_per_bucket, label: Feature values sharing one weight on average, formula: distinct_values / hash_buckets, unit: values}
+    - {id: hour_train_s, label: Time for one worker to learn from an hour of examples, formula: examples_per_hour / train_rate, unit: s}
+    - {id: rebuild_hours, label: Time for one worker to rebuild from every kept day, formula: examples_per_day * history_days / train_rate / HOUR, unit: hours}
+rubric:
+  strong:
+    - Says the auction multiplies the predicted chance by a bid and charges with it, so the chance must be a true probability, not just an order
+    - Makes the label from viewable impressions joined to valid clicks after a fixed window, with the features as they were served
+    - Keeps every click and a share of the non-clicks, and corrects the predictions for that share
+    - Works out that scoring every live ad is impossible in time, and lets targeting cut the list before a cheap model scores every candidate
+    - Trains on the newest hours, tests each hour before learning from it, and never splits rows at random
+    - Watches predicted against observed clicks by slice, and knows the logs hold only ads that won
+  weak:
+    - Reports accuracy, which a model that never predicts a click wins at once
+    - Balances clicks and non-clicks half and half and uses the output as a probability without a correction
+    - Splits the logs into training and test rows at random
+    - Treats an ad that was never shown as an ad nobody would click
+    - Builds training rows by looking features up later, from today's tables
+commonMistakes:
+  - Optimizing clicks alone, so misleading ads win and advertisers pay for clicks that don't convert
+  - Calling an impression that was never on screen a non-click
+  - Sampling down the non-clicks and forgetting to correct the predicted chance
+  - Giving every ad id its own entry in an unbounded dictionary that grows without end
+  - Retraining once a week while thousands of new ads arrive every hour
+  - Judging the model on one average while a slice, such as new ads, is badly off
+vocabulary: [click-through rate, log loss, normalized cross entropy, calibration, negative downsampling, feature hashing, feature cross, logistic regression, FTRL, online learning, progressive validation, position bias, exploration, expected value per impression, second-price auction, data drift]

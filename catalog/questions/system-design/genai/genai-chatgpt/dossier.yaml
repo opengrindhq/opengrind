@@ -1,0 +1,379 @@
+schema: 1
+scale:
+  - >-
+    About {{dau}} chat on an average day, sending {{msgs_per_day}} in all, and {{peak_msg_rate}} arrive at the evening peak.
+  - >-
+    A request carries instructions of {{system_tokens}}, a summary of at most {{summary_tokens}}, recent turns of at most {{recent_tokens}} and the new message, so at most {{capped_input}} and {{avg_input}} on average. A reply is about {{reply_tokens}}.
+  - >-
+    Resending everything, the next request of a chat of {{long_chat_turns}} is {{naive_last_input}}, past the window of {{context_window}}, and its prefill takes {{naive_prefill_s}}. The whole chat costs {{naive_chat_input}} against {{capped_chat_input}} under the budget, {{chat_input_ratio}} as much.
+  - >-
+    With the conversation's earlier part reused on {{prefix_hit_rate}} of turns, fresh input per message falls to {{avg_fresh}}.
+  - >-
+    One token's cache over all layers is {{kv_bytes_per_token}}, an average sequence {{seq_cache_bytes}}. After weights of {{weight_bytes}} in {{replica_memory}}, a replica writes {{seqs_per_replica}} at once.
+  - >-
+    A reply takes {{gen_seconds}}, so {{concurrent_seqs}} are live at the peak. That keeps {{busy_replicas}} busy, or {{nocache_busy}} with nothing reused, and at {{target_util}} busy the fleet is {{fleet_replicas}}.
+  - >-
+    The fleet costs {{fleet_cost_day}}, about {{cost_per_msg}}. An output token weighs {{output_weight}} a fresh input token, and a paste of {{big_paste_tokens}} meters {{paste_over_avg}} an average message.
+  - >-
+    On a launch day at {{surge_factor}} times the peak, paid work needs {{paid_need}}, and the free overflow of {{free_overflow}} fits a small-model pool of {{small_pool}}.
+  - >-
+    Messages add {{stored_per_day}} of text a day, and the live stream buffer is {{stream_buffer}} at the peak.
+  - >-
+    The golden set holds {{golden_size}}, so a win rate has a margin of about {{golden_margin}}.
+clarifications:
+  - question: >-
+      How many people, and how many messages?
+    answer: >-
+      About {{dau}} on an average day, each sending about {{msgs_per_user}}. The evening peak is {{peak_factor}} times the average.
+  - question: >-
+      How long do conversations get?
+    answer: >-
+      Most are short. Some run to {{long_chat_turns}} and are picked up again weeks later. The model's context window is {{context_window}}.
+    figures: [prompt:chat]
+  - question: >-
+      How fast must a reply start, and how long is it?
+    answer: >-
+      The first words within about a second for paid users, even at the peak. Free users may wait a little longer when we are busy. A typical reply is about {{reply_tokens}}.
+  - question: >-
+      Do we run the model ourselves, or call someone else's?
+    answer: >-
+      Ourselves. Our own large model on our own GPU replicas, at {{replica_hour_price}}, and a small model beside it.
+  - question: >-
+      How are free and paid users limited?
+    answer: >-
+      Each gets a daily allowance, larger for paid, counted in what the model actually processed. At the peak, paid traffic comes first.
+  - question: >-
+      Who may see a conversation?
+    answer: >-
+      Only its owner. Nothing is shared between users, in any form.
+  - question: >-
+      How does a new model version reach people?
+    answer: >-
+      Only once it has been shown to be better, and never to everyone at once. How you show it is yours to decide.
+    figures: [judge:pair]
+  - question: >-
+      Can people paste long documents?
+    answer: >-
+      Yes. A paste of {{big_paste_tokens}} is not unusual. Anything longer than the model can read must be handled gracefully.
+  - question: >-
+      What should happen when someone loses their connection mid-reply?
+    answer: >-
+      They should get the rest when they come back. A reply cut short must never be shown later as complete.
+  - question: >-
+      What do free users get when the servers are full?
+    answer: >-
+      That is yours to decide. Paid users must keep their fast start, and turning people away is the last resort.
+  - question: >-
+      Is there a cost target?
+    answer: >-
+      The cost of a message must stay bounded however long the chat. Work out what it is.
+  - question: >-
+      What is left out?
+    answer: >-
+      Search over the web or documents, tools, memory across conversations, images and voice, billing, and the inner design of the safety classifiers.
+approaches:
+  - id: whole-history
+    name: One model call with the whole history
+    idea: >-
+      The chat service sends the whole conversation to the model every turn and streams back whatever it writes, saving it when the stream ends.
+    keyInsight: >-
+      It works for short chats. Counting tokens shows a long chat's input grows with the square of its turns, passes the window and delays the first word by seconds, and nothing says how many GPUs this needs or what a cut reply is.
+    commonMistakes:
+      - Resending the whole history every turn
+      - Saving whatever arrived as the answer when the connection drops
+  - id: budget-and-fleet
+    name: A budgeted prompt and a sized fleet
+    idea: >-
+      Each request is instructions, a summary of older turns, recent turns and the new message under a cap, and the fleet is sized from each sequence's cache memory and decode time at the peak.
+    keyInsight: >-
+      The budget bounds cost and the first word, and memory per sequence sets how many replies a replica writes at once. Tiers, reuse, streaming and rollout are still naive.
+    commonMistakes:
+      - Sizing GPUs by requests per second
+      - Counting allowance in requests
+  - id: budget-reuse-share-gate
+    name: Budgeted prompts reused on their replica, one fleet shared in tokens, resumable replies, and a gate on every version
+    idea: >-
+      Prompts are built under a budget with the stable part first and reused on the replica that served the last turn, never across people. One fleet is shared by a scheduler that counts in tokens, protects paid first words and moves free overflow to the small model. Replies have states and stream through a shared buffer by message id with ordered event ids. Every version passes a golden set judged both ways round, then a canary with guardrails.
+    keyInsight: >-
+      Each piece answers one number or promise. The budget bounds cost per message, reuse halves the busy fleet, counting in tokens makes sharing fair, reply states keep a cut reply honest, and the gate keeps quality from slipping unseen.
+    strong: true
+    commonMistakes:
+      - Sharing cached conversation text across users
+      - Trusting a judge with no check against people
+wrongApproaches:
+  - id: resend-all
+    idea: >-
+      Send the whole conversation to the model on every turn.
+    whyWrong: >-
+      A long chat's input grows with the square of its turns. Its last turns pass the model's window, and their prefill alone takes seconds, so the first word misses its deadline.
+    counterexample: >-
+      A chat of two hundred turns is picked up again weeks later.
+    probe: >-
+      This chat has two hundred turns. How many tokens does its next request carry, and how long before the first word appears?
+    figures: [growth, window]
+  - id: drop-oldest
+    idea: >-
+      Keep as many recent turns as fit and drop the oldest.
+    whyWrong: >-
+      The first turns usually hold the goal and the rules, so the assistant forgets what the person wanted while remembering the small talk.
+    counterexample: >-
+      The person set the rules of their essay in the first message.
+    probe: >-
+      The person set the rules of the essay in their first message. Two hundred turns later, what does the model know of them?
+    figures: [prompt]
+  - id: shared-reuse
+    idea: >-
+      Reuse what replicas have read across everyone, found by the text itself.
+    whyWrong: >-
+      Two people's identical text then shares one entry, and a first word that comes back unusually fast tells one person that someone else's prompt began with the words they guessed.
+    counterexample: >-
+      Someone sends a guessed opening of another person's message and times the first word.
+    probe: >-
+      Two people's prompts begin with the same words. What can the second person learn from how fast their first word arrives?
+    figures: [cache-hit]
+  - id: count-requests
+    idea: >-
+      Give each tier a number of messages a day.
+    whyWrong: >-
+      A message is not a unit of work. A long paste costs many times a short question, so a request limit lets a few heavy users take the fleet.
+    counterexample: >-
+      A free user pastes a long document into every message.
+    probe: >-
+      A free user pastes a long document into every message. What do they cost against someone saying hello?
+    figures: [tokens]
+  - id: one-queue
+    idea: >-
+      Serve everyone from one queue, first come first served.
+    whyWrong: >-
+      At overload free traffic is most of the queue, so paid users wait behind it and miss their first-word deadline.
+    counterexample: >-
+      A launch day doubles the usual peak.
+    probe: >-
+      On a launch day demand doubles. Where does a paid user's message wait, and for how long?
+    figures: [surge, overload]
+  - id: store-partial
+    idea: >-
+      When the connection closes, save whatever text has arrived as the reply.
+    whyWrong: >-
+      A cut reply is stored as if it were whole, generation may run on unpaid for, and the person can never get the rest.
+    counterexample: >-
+      A phone goes into a tunnel halfway through a reply.
+    probe: >-
+      The phone loses signal halfway through a reply. What does the chat show when it is opened tomorrow?
+    figures: [lifecycle, drop]
+  - id: judge-alone
+    idea: >-
+      Ship a new version when a judge model prefers it on a set of prompts.
+    whyWrong: >-
+      A judge favours the reply it reads first and the longer one, and nobody checked it against people. Rare harms and real use are never seen before everyone has it.
+    counterexample: >-
+      The judge picks reply A when A is shown first and reply B when B is.
+    probe: >-
+      Your judge picked the new version. How do you know it would pick it again, and that people would agree?
+    figures: [judge]
+hints:
+  - level: 1
+    text: >-
+      What does one request to the model hold, in tokens, and which part is biggest?
+    when: >-
+      They treat the model as one call and never count tokens.
+  - level: 2
+    text: >-
+      Take a chat of two hundred turns. What does the model read on the next one, and does it fit?
+    when: >-
+      They resend the whole conversation every turn.
+  - level: 3
+    text: >-
+      The next turn's prompt begins with the same words the last one did. Where else have those words just been read?
+    when: >-
+      Their fleet sizing assumes every prompt is read from scratch.
+  - level: 4
+    text: >-
+      How much memory does one live reply take on a model server, and how many fit beside the weights?
+    when: >-
+      They size GPUs by requests per second.
+  - level: 5
+    text: >-
+      The connection drops halfway through a reply. What is in the database right now?
+    when: >-
+      Their reply has no state and no way to resume.
+  - level: 6
+    text: >-
+      A new version looks better on the prompts you tried. What would convince you, and whom would it reach first?
+    when: >-
+      They ship a new version with no gate.
+deepDives:
+  - question: >-
+      A chat has run for two hundred turns and is picked up again. What does the model read on the next turn, and what does each turn cost?
+    goodAnswer: >-
+      Works out that resending everything makes the next request {{naive_last_input}}, past the window of {{context_window}}, with prefill of {{naive_prefill_s}}, and a whole chat {{naive_chat_input}} against {{capped_chat_input}}. Rejects dropping old turns because the goal is often in the first ones. Builds each request from instructions, a rolling summary of older turns of at most {{summary_tokens}}, recent turns of at most {{recent_tokens}} and the new message, at most {{capped_input}}. The summarizer folds the oldest half of the recent turns on the small model off the request path and writes a versioned summary. Puts the stable part first so a replica reuses it through its prefix cache, routing each turn to the replica that served the last, which takes fresh input to {{avg_fresh}} and busy replicas from {{nocache_busy}} to {{busy_replicas}}. Salts every cached block past the shared instructions with the user id, so nothing is reused across people and first-word timing reveals nothing. Under the push, says the summarizer is told to keep names, numbers and rules, that a long-chat slice of the golden set measures whether rules from early turns survive, and that a rule the person set could also be kept beside the summary as a pinned line of its own.
+    push: >-
+      In their first message, two hundred turns ago, the person set a word limit for every answer. Today the reply ignores it. Where did the limit go, and how would you have caught it before they did?
+    figures: [prompt, window, growth, cache-hit]
+  - question: >-
+      How many model servers does the evening peak need, and who gets them when they are full?
+    goodAnswer: >-
+      Sizes one replica from memory: weights of {{weight_bytes}} in {{replica_memory}}, {{kv_bytes_per_token}} of cache per token, {{seq_cache_bytes}} per average sequence, so {{seqs_per_replica}} at once with half the rest kept for conversations coming back, and finished conversations kept in the server's memory for about {{keep_seconds}}, since GPU memory alone turns them over in seconds. With {{concurrent_seqs}} live at the peak, {{busy_replicas}} are busy, and at {{target_util}} busy the fleet is {{fleet_replicas}}, costing {{fleet_cost_day}}. Rejects a pool per tier and one queue in order. Uses one pool with a scheduler that counts in tokens, a token bucket per user debited by fresh input plus output weighted {{output_weight}}, paid ahead of free, a first-word deadline for free after which it goes to the small model and then a wait note, and no cutting of live replies. On a launch day paid needs only {{paid_need}}, and the overflow of {{free_overflow}} fits {{small_pool}} of the small model. Under the push, says a sequence's cache doubles, so a replica writes about half of {{seqs_per_replica}} at once and keeps half as many conversations, which lowers reuse; decode time per message about doubles and fresh input rises, so busy replicas pass the fleet of {{fleet_replicas}}; the scheduler keeps paid ahead, since paid is only {{paid_share}} of the work, free overflow goes to the small model and then the wait note, and the allowance, counted in tokens, slows the heaviest pasters first.
+    push: >-
+      Long pastes catch on, and the average live sequence at the peak doubles in length. What happens to the replies a replica writes at once, the conversations it keeps, and the busy fleet, and who feels it first?
+    figures: [fleet, overload, surge]
+  - question: >-
+      A reply stops halfway, because of a stop, a dropped connection or a dead server. What does the person see, then and later?
+    goodAnswer: >-
+      Gives a reply states, pending, streaming, complete, stopped and failed, each change a write that succeeds only from the state before, and stores complete only when the model ends the reply. Rejects generating again on reconnect and keeping events in one server's memory. Appends each batch to a shared stream buffer by message id with an event id that only grows, and resumes from the last event id the app showed, from any server, holding {{stream_buffer}} at the peak. Stop cancels the sequence and frees its memory. A lease on the streaming row lets another server or a sweep mark a lost writer's reply failed, and the scheduler cancels the orphaned sequence. Output checks run on batches and end a reply as stopped with a notice. Resume checks the owner. Under the push, says the check runs before a batch is appended, so the flagged batch never reaches the buffer or either device; generation is cancelled and a final stopped event goes into the buffer, which both devices follow, so both replace the text with the notice; the row is stored stopped with the reason; and the tokens already processed are counted, since the model really processed them.
+    push: >-
+      A reply is two-thirds written when the output check flags a batch. A moment before, the person had reconnected on a laptop while their phone was still streaming. What does each device show, what is stored, and what is counted against the allowance?
+    figures: [lifecycle, drop]
+  - question: >-
+      How do you know a new model version is better before everyone gets it?
+    goodAnswer: >-
+      Builds a golden set of {{golden_size}} from consented traffic, sliced by task, language, long chats and refusals, labelled in part by people and refreshed monthly. Has a pinned judge compare each pair twice, with the order swapped, counting disagreement as a tie, and checks its agreement with people on a sample every run. Scores prompts with a checkable answer, code by its tests and facts by a reference, against that check rather than the judge. Needs a win past {{golden_margin}} and no slice worse beyond its own wider margin. Then a canary by user with hourly guardrails on regenerations, thumbs down, refusals, first-token time and cost per message, widening in steps or rolling back to zero. Keeps safety on its own adversarial set, never on the judge alone. Treats instruction edits the same way. Under the push, says a guardrail crossed on one slice stops the widening even when others are flat, since regenerations are a more common and less biased signal than thumbs; checks whether the code slice of the golden set agreed, and adds the failing cases to it before trying again.
+    push: >-
+      The candidate wins the golden set clearly. On the canary's first day thumbs down are flat, but people regenerate a third more often on code. Do you widen it?
+    figures: [judge, rollout]
+followUps:
+  - question: >-
+      Someone pastes a long document into one message. What happens to it and to the budget?
+    goodAnswer: >-
+      The new message sits outside the history budget, so it goes whole into that turn, and its prefill takes a little over a second. It meters {{paste_over_avg}} an average message. Afterwards it overflows the recent turns and is folded into the summary, so later questions about its detail meet only the summary. Anything past the window is refused with a note before prefill.
+  - question: >-
+      Why not stop a free user's reply when a paid user needs the slot?
+    goodAnswer: >-
+      The tokens made are wasted and the free user sees a cut reply. Slots free up constantly, since each replica finishes about {{seqs_per_replica}} every {{gen_seconds}}, so a paid request at the head of the queue waits a fraction of a second.
+  - question: >-
+      The person presses stop just as the model writes its last token. What is stored?
+    goodAnswer: >-
+      Whichever reaches the chat service first, since both are writes that succeed only from streaming. Complete if the end came first, stopped if the stop did, and tokens already made are counted.
+  - question: >-
+      The candidate's replies are a third longer. What do you watch?
+    goodAnswer: >-
+      Checks the judge on length-matched pairs and a people-labelled sample, and watches cost per message, first-token time and regenerations in the canary, since output tokens weigh {{output_weight}} a fresh input token.
+  - question: >-
+      What breaks first as use grows?
+    goodAnswer: >-
+      Reuse falling after a deploy or under long sequences, the fleet on a launch day, cost creeping as chats lengthen, quality after a version change, the judge drifting from people, and a stream buffer node. For each, a signal and an action.
+  - question: >-
+      What would you build next?
+    goodAnswer: >-
+      The scheduler writing straight into the stream buffer, moving a conversation's kept cache to a replica with room, routing easy messages to the small model with a measured check, and memory across conversations with its own consent.
+rubric:
+  - dimension: requirements
+    strong: >-
+      Asks about people and messages, chat length, the first-word deadline, whether we run the model, how tiers are limited and who may see what. Turns fast, cheap and safe into numbers and says what the model must not decide and what is left out.
+    weak: >-
+      Starts with a model call and a database, and never asks how long chats get or what the peak brings.
+  - dimension: estimation
+    strong: >-
+      Counts a request's tokens by part, works out what resending a long chat does to cost, window and prefill, sizes replicas from cache memory per sequence and decode speed, and prices a message. Sketches a streaming API with event ids, stop and resume.
+    weak: >-
+      Counts requests per second only, or never multiplies tokens into GPUs and money.
+  - dimension: architecture
+    strong: >-
+      A gateway, a chat service that keeps nothing, a store by owner, a scheduler in front of a large and a small model, a summarizer, a stream buffer, checks, quotas, and a usage log feeding evaluation. Walks a turn, a drop and a rollout through every part.
+    weak: >-
+      One box called the model, or no path for streaming, limits or evaluation.
+  - dimension: deepDive
+    strong: >-
+      Builds prompts under a budget with a summary and reuse kept per person, shares one fleet in tokens with paid first and free overflow to the small model, gives replies states and resumes them from a shared buffer, and gates versions on a checked judge then a canary.
+    weak: >-
+      Names summaries, caching, queues or a judge without a mechanism, and stays at the surface when pushed on a cut reply or a judge's bias.
+  - dimension: tradeoffs
+    strong: >-
+      States what each choice gave up, such as detail lost to a summary, a weaker model for some free answers, a reply lost when its writer dies, and slower shipping. Names what quietly gets worse and what they would watch, with cadence.
+    weak: >-
+      Presents choices as simply right, or watches only latency and errors.
+  - dimension: communication
+    strong: >-
+      Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: >-
+      Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - rolling summary
+  - prefix cache
+  - salted
+  - last event id
+  - smaller model
+  - swap the order
+safeWords:
+  - {for: rolling summary, say: what stands in for older turns}
+  - {for: prefix cache, say: what a replica keeps from the last turn}
+  - {for: salted, say: how the keys differ by person}
+  - {for: last event id, say: where the app left off}
+  - {for: smaller model, say: somewhere else to send free users}
+  - {for: swap the order, say: how the judge is checked for position}
+interviewerNotes: >-
+  Most candidates draw an app, a service and a model, and say it streams. The round is about numbers and failure cases. Ask early how many tokens one request carries and what a chat of two hundred turns sends; a strong candidate finds the square growth and the window on their own. Push for the fleet from memory per sequence, not requests per second, and see whether reuse of the stable prompt start enters the sizing and whether they keep it per person. On tiers, see whether limits are in tokens and what a free user gets when the fleet is full. On streaming, ask what is in the database when the connection drops; a reply stored as complete when it was cut is the classic slip. Save time for proving a new version, since many stop at a judge with no check against people. Retrieval, tools and memory across chats are out of scope, so steer back if they wander there. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    The model is the scarce, slow, expensive part, and every design choice is about feeding it less and wasting less of it. A long chat is condensed so a request stays under a budget, and its stable start goes first so the replica that just read it can reuse it. The fleet is sized from how much memory each live reply takes and how long it lives, and shared in tokens, with paid users first and free overflow sent somewhere cheaper. A reply is written down before its first word and marked complete only when the model ends it, so a cut can be resumed or admitted. And no version reaches everyone until a checked judge and real people say it is better.
+  prerequisites:
+    - What a token is, and that a model reads a prompt at once and writes a reply one token at a time
+    - What a model server keeps in memory for each sequence it is writing
+    - What a stream of server events with ids is
+    - What a canary release and a guardrail metric are
+  analogies:
+    - Minutes of a long-running meeting. Nobody rereads every word said since the first meeting; they read the minutes and the last few exchanges, and that is enough to carry on.
+    - A radio show replayed for a late listener. The station keeps the recording, and the listener picks up where they dropped out, not from the start.
+  lesson:
+    - ask: >-
+        A person sends one message in a chat. What does each part do with it, and what do you need to know before drawing more?
+      goal: >-
+        Follows the message box by box: the gateway lets the person in, the chat service saves it and reads the chat, the scheduler is the only way to the model, and the words stream back; asks how many people, how long chats get, the first-word deadline and whether we run the model ourselves.
+      figures: [diagram:start]
+    - ask: >-
+        What does the store keep for each chat, and how does a send retried after a timeout stay one message?
+      goal: >-
+        Keeps each chat by its owner, with its messages in order, and a unique id the app makes for each send, so a retry finds the reply already started instead of making a second one.
+      figures: [diagram:data]
+    - ask: >-
+        One message goes to the model. How many tokens does it carry, part by part, and which costs more, reading or writing?
+      goal: >-
+        Splits a request into instructions, history and the new message, gets {{avg_input}} against a reply of {{reply_tokens}}, and says an output token weighs {{output_weight}} a fresh input one.
+      figures: [diagram:start, tokens:parts]
+    - ask: >-
+        A chat has run for two hundred turns and someone sends one more message. What does the model read?
+      goal: >-
+        Works out that resending everything passes the window and grows with the square of the turns, rejects dropping old turns because the first turns hold the goal, and builds each request from instructions, a condensed past and recent turns under {{capped_input}}, the past folded off the request path and versioned so a request never reads half of a new one.
+      figures: [diagram:context, prompt, window, growth, schema:summaries]
+    - ask: >-
+        The next turn starts with the same words the replica just read. What can you save, and what must never be shared?
+      goal: >-
+        Puts the stable parts first and sends the turn back to the replica that read the last one, which keeps finished chats in its server's memory long enough for most next turns, gets fresh input down to {{avg_fresh}}, and mixes the user into every reused key past the instructions, so no one's text is matched by anyone else's.
+      figures: [diagram:reuse, cache-hit, tokens:fresh]
+    - ask: >-
+        How much memory does one live reply take on a model server, and how many servers does the peak need?
+      goal: >-
+        Works out {{seq_cache_bytes}} per sequence and {{seqs_per_replica}} per replica, {{concurrent_seqs}} live at the peak, and a fleet of {{fleet_replicas}} at {{target_util}} busy, leaving room for a failed replica and a deploy, costing {{fleet_cost_day}}.
+      figures: [diagram:fleet, fleet]
+    - ask: >-
+        The servers are full at the evening peak, and on a launch day demand doubles. Who is served, by what, and how is it counted?
+      goal: >-
+        Counts allowance in processed tokens, with the tier read from the sign-in token, puts paid first with a first-word deadline, sends free overflow to the small model and then a wait note, and shows paid needs only {{paid_need}}, so paid users keep their fast start on the worst day.
+      figures: [diagram:serving, overload, surge, schema:usage]
+    - ask: >-
+        A phone loses signal halfway through a reply, and later a chat server dies mid-reply. What does the person see?
+      goal: >-
+        Gives a reply states, each change a write that succeeds only from the state before it, so a slow server can't turn a failed reply complete; stores complete only on the model's end, resumes from the newest event the app showed through a shared buffer any server can read, and fails a reply whose writer's lease lapsed.
+      figures: [diagram:streaming, lifecycle, drop, schema:states]
+    - ask: >-
+        Walk one message from send to a complete reply, then a dropped stream and a stop.
+      goal: >-
+        Walks both flows hop by hop, including the reply row written before the first token, each batch written to the buffer before it goes out, and stop freeing the sequence on the replica.
+      figures: [diagram:streaming, send, resume]
+    - ask: >-
+        A new version looks better on the prompts you tried. How do you prove it before everyone gets it?
+      goal: >-
+        Runs a sliced golden set of {{golden_size}} judged in pairs both ways round, scores checkable prompts against tests and references, checks the judge against people, needs a win past {{golden_margin}}, then a canary chosen by user with guardrails that widens or rolls back to zero.
+      figures: [diagram:learning, judge, rollout]
+    - ask: >-
+        What breaks first as use grows, and what happens to the replies a model server was writing when it dies?
+      goal: >-
+        Names reuse falling, a launch-day surge, chats lengthening and quality drifting after a version change, with a signal and a cadence for each; says a dead replica's replies are stored as failed, never complete, and a retry goes to a live replica, with the fleet's headroom taking the load.
+      figures: [diagram:fleet, replica-down]
+  practiceVariants:
+    - change: Add search over the web, with sources cited in the reply.
+      teaches: How retrieved text takes its own share of the budget, and why it is treated as data, never as instructions.
+    - change: Free users may no longer use the large model at all.
+      teaches: How the fleet and the scheduler change when tiers are split by model, and how the small model is gated on quality.
+    - change: Conversations must stay in the user's own region.
+      teaches: Which parts are placed per region, the store, the buffer and the fleet, and how a peak in one region can no longer borrow another's replicas.

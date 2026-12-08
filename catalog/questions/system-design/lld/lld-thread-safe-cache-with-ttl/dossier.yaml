@@ -1,0 +1,314 @@
+schema: 1
+
+# What the requirements do not answer. Their own questions and answers are in build.yaml.
+clarifications:
+  - question: What kind of keys and values are stored?
+    answer: Both are strings. A value is never empty, since the empty string is what a missing key reads as.
+  - question: Must the cache survive a restart, or be shared by several processes?
+    answer: No. It lives in memory, in one process.
+  - question: How many entries and how many threads should I plan for?
+    answer: Thousands of entries and a few dozen threads. A loop over all entries is fine.
+  - question: Do I need hit and miss counts, or a callback when an entry goes?
+    answer: No statistics and no callbacks.
+  - question: Will calls come from several threads at once?
+    answer: The runner calls one method at a time, and a thread is a name passed in. Be ready to say what would break with real threads, and where the lock goes, but do not build blocking.
+    figures: [queue:calls]
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the TtlCache class directly.
+
+# The classes a candidate should find. Each is a class of the reference; the job is why it is one.
+entities:
+  - class: TtlCache
+    responsibility: The front door the tests call. It passes each call along to the parts and holds no rule of its own.
+  - class: CacheStore
+    responsibility: Owns the entries and the lock. Every read and write is one step under that lock, and it decides, with the entry, what is live.
+  - class: Entry
+    responsibility: One stored value with the time it expires. It answers whether it is live at a given time, so that rule is written once.
+  - class: LoadCoordinator
+    responsibility: Keeps one load in progress for each missing key, with the waiting threads in arrival order, and writes the loaded value through the store.
+  - class: Flight
+    responsibility: The record of one load in progress, with the loader and the waiters in order.
+    optional: true
+  - class: EvictionPolicy
+    responsibility: The rule for which entry leaves a full cache, as one replaceable part with a single method. Python can leave it to duck typing.
+    optional: true
+  - class: LeastRecentlyUsed
+    responsibility: The usual rule. It names the entry whose last use is the lowest number.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: TtlCache keeps a map and a list of loads, and every method checks time and changes state inline.
+    keyInsight: It passes the first stage, which is why people stop here. The expiry test is then copied into every method, and the lock has no clear home.
+    commonMistakes:
+      - The live check written differently in get and in size.
+      - One flag per key for a load in progress, with no list of who waits.
+  - id: loads-in-the-store
+    name: One class holds entries and loads
+    idea: The store owns the entries and also the table of loads, all under one lock.
+    keyInsight: It works and is safe, but the store has two jobs. The waiting list and the entries cannot be read or changed apart, and splitting the lock later means pulling them apart anyway.
+    commonMistakes:
+      - Running the load while holding the lock.
+      - Loaded values written around the store's own put, so they miss the clock or the size check.
+  - id: store-and-coordinator
+    name: A store of entries, and a coordinator on top for loads
+    strong: true
+    idea: An entry knows when it expires. A store owns the entries and one lock. A coordinator keeps one load for each key and writes the result through the store. The rule for who leaves a full cache is a small replaceable part.
+    keyInsight: Each rule is written once. Expiry is one comparison on the entry, a load is a small record with a list, and the store never learns that loads exist. The coordinator takes its lock first and the store second, so the two cannot wait for each other.
+    commonMistakes:
+      - Using the call's time as the recency, so ties have no single answer.
+      - Letting a thread other than the loader finish the load.
+
+wrongApproaches:
+  - id: timer-per-entry
+    idea: Start a timer or a thread for each entry that removes it when its time ends.
+    whyWrong: A timer can run late, so a read can still meet a dead value, and every read must check the time anyway. It also costs one thread or timer for every entry.
+    counterexample: A timer is a moment late when a read arrives at exactly the expiry time. What does get return, and which line of your code decided it?
+    probe: If the removal is a moment late, can a reader see a dead value?
+    figures: [boundary, lazy]
+  - id: check-then-act
+    idea: Find the entry, test it, and remove or update it in separate steps without holding one lock across them.
+    whyWrong: Another thread can change the entry between the steps, so a reader can return a value that was just replaced or removed, or a count can drift.
+    counterexample: Two threads call get on one entry the moment it expires. One removes it while the other is reading it. What does each return?
+    probe: Which steps must happen with nothing in between, and what holds them together?
+    figures: [boundary, classes:base]
+  - id: everyone-loads
+    idea: When a key is missing, each thread that wants it fetches the value itself and stores it.
+    whyWrong: Ten threads asking at once do ten times the work, which is exactly what the cache exists to prevent.
+    counterexample: Ten threads ask for the same missing key within one moment. How many times does the slow work run?
+    probe: What is the first thread told, and what are the other nine told?
+    figures: [queue]
+  - id: load-under-the-lock
+    idea: Take the cache lock and run the slow work inside it, so only one thread loads.
+    whyWrong: Every other key is blocked behind one slow fetch, even keys that are already stored.
+    counterexample: One fetch takes ten seconds. What does a reader of a different, stored key do meanwhile?
+    probe: Which calls must wait while the slow work runs, and which should not?
+    figures: [finish, flight]
+  - id: time-as-recency
+    idea: Use the time on the call as the order of use.
+    whyWrong: Two calls can carry the same time, so which was used first has no answer, and a walk of the map breaks the tie differently in each language.
+    counterexample: Two entries are used at the same time number. Which one was used longest ago?
+    probe: What gives two uses a strict order even when their times are equal?
+    figures: [evict]
+
+# The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
+hints:
+  - level: 1
+    text: Who decides whether a stored value is still good? Try to make that exactly one place.
+    when: Their classes are drawn or written but the time check is repeated in several methods.
+  - level: 2
+    text: A read and a write from two threads at once, what could each see halfway? Which steps must happen with nothing in between?
+    when: They have no answer yet for two callers at once.
+  - level: 3
+    text: Keep what is stored apart from the code that tracks who is busy fetching a missing value, so each can be read on its own.
+    when: The first class is long and holds entries and fetch bookkeeping together.
+  - level: 4
+    text: Say each rule once, in one class, and have the others ask it. If one more rule arrived tomorrow, how many classes would you open?
+    when: They see the problem but copy a check into more than one place.
+  - level: 5
+    text: If a decision needs the same answer in two places, hand the one object that knows to both rather than copying what it knows.
+    when: Two classes keep their own copy of a fact and drift apart.
+
+deepDives:
+  - question: At exactly the store time plus the time to live, what does get return, and where in your code is that decided?
+    goodAnswer: The empty string. The entry keeps the one number it expires at and is live only while the call's time is below it. That is one comparison in one place, and every method asks it.
+    stage: entries
+    push: >-
+      A put on a live key restarts its clock. Which number changes, and does anything else have to know?
+    figures: [boundary]
+  - question: Two threads call get on the same entry at the moment it expires. What happens in your code?
+    goodAnswer: The lookup, the test and the removal happen under one lock, so the first removes it and answers the empty string, and the second finds nothing and answers the same. Neither can see a half-done change.
+    stage: entries
+    push: >-
+      Reads far outnumber writes. Would a lock that lets readers share help here, when a read can remove an entry?
+    figures: [boundary, classes:base]
+  - question: What does size count, and does asking for it remove anything?
+    goodAnswer: Only live entries, and it removes nothing. Entries held and entries live are different numbers until something touches the dead ones or purge runs.
+    stage: expiry
+    push: >-
+      Nobody ever touches a dead key, and nobody asks for a clean-up. What grows, and what would you offer the caller?
+    figures: [lazy]
+  - question: Why is there no thread that removes expired entries?
+    goodAnswer: A thread can be late, so reads must check the time anyway, and then the thread only adds work. Checking when an entry is touched, plus purge when asked, is enough.
+    stage: expiry
+    push: >-
+      The owner insists memory is freed without waiting for calls. Where would a cleaner go, and what must it still never decide?
+    figures: [lazy, boundary]
+  - question: Three threads ask for one missing key at the same moment. Walk me through what each is told and what state is kept.
+    goodAnswer: The first becomes the loader. The other two are told to wait and are kept in a list in the order they asked. The check for a live value, the check for a load and the making of one all happen under one lock, so two threads cannot both become the loader.
+    stage: loading
+    push: >-
+      The loader's thread dies and never calls back. What happens to the two waiting threads, and what would you add?
+    figures: [queue, flight]
+  - question: Who may finish a load, and what happens if someone else tries or the value is empty?
+    goodAnswer: Only the loader. A stranger or an empty value changes nothing and returns an empty list, so the load goes on. The waiters come back in the order they arrived.
+    stage: loading
+    push: >-
+      The loader fails, and one of the waiting threads asks again at once. Who loads now, and what happens to the other one?
+    figures: [finish, flight]
+  - question: Where do you hold a lock while the slow work runs?
+    goodAnswer: Nowhere. The work runs between begin and finish, outside every lock, so one slow key never blocks another. The two calls are what make that possible.
+    stage: loading
+    push: >-
+      A put on the same key arrives while its load is in flight. Which value is there after the loader hands in its own?
+    figures: [finish]
+  - question: Which entry leaves a full cache, and how do you break a tie between two uses at the same time?
+    goodAnswer: Expired entries first, then the one with the lowest last-used number. The number comes from a counter that only goes up, not from the call's time, so two uses never tie.
+    stage: capacity
+    push: >-
+      Every push-out scans all entries. With a large limit, how would you find the one to remove in one step, and what does each use then cost?
+    figures: [evict, classes:capacity]
+
+followUps:
+  - question: The cache is using too much memory. Put a maximum on how many entries it holds. What changes?
+    goodAnswer: A limit and a trim after each put in the store, a last-used number on each entry, and the choice of victim as a replaceable rule the store asks. Loaded values go through the same put, so the coordinator does not change.
+    twist: capacity
+    figures: [evict, classes:capacity]
+  - question: A read should keep an entry alive, so it expires only after a time with no reads. What changes?
+    goodAnswer: The entry remembers its time to live and its expiry time moves on a live read. Every check already asks the entry whether it is live, so nothing else learns about it. Ask whether an entry read forever should ever go.
+    twist: sliding-expiry
+    figures: [boundary]
+  - question: When a load fails, remember the failure for a short time so threads do not all try again at once. How?
+    goodAnswer: Store the failure as an entry with its own short time to live, so the same expiry covers it, and let readers tell a failure from a value. The begin answer gains a new word, which is the real cost to callers.
+    twist: negative-caching
+    figures: [flight, boundary]
+  - question: A waiting thread should give up after some time. What changes?
+    goodAnswer: Each waiter is a name with the time it began, and the coordinator drops the old ones in place whenever a call carries the time, so the order of the others holds. A waiting call with no time shows a stale list until the next call.
+    twist: waiter-timeout
+    figures: [queue]
+  - question: One lock around the whole cache is the bottleneck. How do you split it?
+    goodAnswer: Several parts of the map, each with its own lock, chosen by the key's hash. A call that spans keys takes every lock in part order so two such calls cannot wait on each other. The size limit becomes per part or needs a shared counter, so say which, and what it does to 'used longest ago'.
+    twist: striping
+    figures: [classes:base]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: The last live moment and the first dead one, a put that restarts the clock, and a stranger who tries to finish a load. Each guards a rule that is easy to break silently.
+    figures: [boundary, queue]
+
+rubric:
+  - dimension: modelling
+    strong: Finds an entry that knows when it expires, a store that owns the entries and the lock, and a separate part that tracks who is fetching a missing key.
+    weak: One class that holds entries, timers and fetches together, or a class for every noun with no behaviour.
+  - dimension: extensibility
+    strong: The rule for who leaves a full cache is one replaceable part, and the twists land as one changed class or one new class, with the untouched ones named.
+    weak: Each new rule is another branch in put, and a twist means editing every method.
+  - dimension: correctness
+    strong: The boundary is exact, a read never returns a dead value, the check and the change are one step, one loader is chosen, and waiters come back in arrival order.
+    weak: A value returned one tick late, two loaders for one key, a stranger finishing a load, or ties in recency decided by map order.
+  - dimension: codeQuality
+    strong: Small classes named for their jobs, the live check written once, a fixed lock order, and the empty string only at the edges.
+    weak: Copied time checks, a lock held while the slow work runs, and names that do not say what a thing does.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the boundary and ordering cases before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks about the exact expiry moment and the waiting order first, says where the lock goes before being asked, and names what is left out.
+    weak: Codes in silence, or talks about persistence and statistics nobody asked for while the main flow is unbuilt.
+
+# The pattern's name, the reference's classes, and the words of later stages and twists: those unlock when the room shows them.
+neverReveal:
+  - single-flight
+  - single flight
+  - striping
+  - sliding
+  - negative caching
+  - waiter timeout
+  - lazy
+  - purge
+  - capacity
+  - least recently used
+  - LeastRecentlyUsed
+  - EvictionPolicy
+  - CacheStore
+  - LoadCoordinator
+  - Flight
+safeWords:
+  - {for: "single-flight", say: "one load for each missing key"}
+  - {for: "single flight", say: "one load for each missing key"}
+  - {for: "striping", say: "splitting the one lock into several"}
+  - {for: "sliding", say: "a time that moves on with each read"}
+  - {for: "negative caching", say: "remembering a failed load for a while"}
+  - {for: "waiter timeout", say: "a waiting thread giving up"}
+  - {for: "lazy", say: "found when touched"}
+  - {for: "purge", say: "a clean-up the caller asks for"}
+  - {for: "capacity", say: "how many entries it may hold"}
+  - {for: "least recently used", say: "the entry used longest ago"}
+  - {for: "LeastRecentlyUsed", say: "the rule for which entry leaves"}
+  - {for: "EvictionPolicy", say: "the rule for which entry leaves"}
+  - {for: "CacheStore", say: "the part that keeps the entries"}
+  - {for: "LoadCoordinator", say: "the part that tracks loads"}
+  - {for: "Flight", say: "the record of one load in progress"}
+
+interviewerNotes: >-
+  The marks are in three places: whether the live check is one comparison written once, whether the work that tracks a missing
+  key is a class apart from the entries, and whether the candidate can say where the lock goes and in what order two locks are
+  taken. Most candidates start with a timer for each entry; let them say it, then ask what a read does if the timer is a moment
+  late. In an implementation round keep to the stage that is open: do not hint at own times to live, loads or a size limit early,
+  and when a stage's tests pass give the next stage in a sentence or two. Save time for the twists: the maximum size shows
+  whether choosing a victim is a separate part, and the lock split shows whether anything spans keys. If their code passes but
+  the loads sit inside the store, the twists are where they find out; do not tell them before. A candidate who asks for a demo or
+  a main program is told the tests call the class directly, and a thread is only a name passed in.
+
+teaching:
+  intuition: >-
+    Start from what a reader must never see: a value that is already dead. Give the entry one number, the moment it expires, and
+    one question it can answer, are you live now. Then every method asks that question and the rule is written once. Nobody needs
+    a timer, because a read checks first. The second idea is about many threads: a check and the change that follows it must be
+    one step under one lock, and the slow work must happen outside every lock. That is why asking for a missing key is two calls,
+    with a small record in between of who is fetching and who waits. The third is order: when two things tie, a counter that only
+    goes up gives the answer, and a list keeps the arrival order.
+  prerequisites:
+    - What a lock protects, and what check-then-act means
+    - Composition, one object holding another and asking it a question
+    - Why a map walked in its own order gives answers that differ between languages
+  analogies:
+    - A milk carton has a date printed on it. Nobody walks the fridge at midnight. You read the date when you pick it up, and now and then someone clears the shelf.
+    - A queue at a counter where the first person fetches the item and the rest stand in line. When it arrives, everyone in line is served in the order they came.
+  lesson:
+    - ask: >-
+        Store the value v under the key k, with the cache's default time to live. Follow that one call through the classes.
+      goal: >-
+        Passes the call to the part that keeps entries, works out the time the entry expires from the call's time and the default, and replaces any entry under that key.
+      figures: [put]
+    - ask: >-
+        Open an entry. What does it keep, so that every method can tell whether it is still live?
+      goal: >-
+        Keeps the value and the one time it expires at, and says an entry is live while the call's time is below that time.
+      figures: [put]
+    - ask: >-
+        Open the store. An entry is read at four moments around the end of its time. What does each read return, and what keeps two threads reading at the end from seeing a half-done change?
+      goal: >-
+        Returns the value up to the last moment before expiry and the empty string from the expiry time on, decided by one comparison in one place, and puts the lookup, the test and the removal under one lock so each read is one step.
+      figures: [boundary]
+    - ask: >-
+        Nothing watches the clock. After three puts, two entries have expired and nobody has touched them. What did that change on the map, and what does the cache hold?
+      goal: >-
+        Tells live entries from held ones, says size counts only the live and removes nothing, and that dead ones go when touched or when a clean-up is asked for.
+      figures: [classes:expiry, lazy]
+    - ask: >-
+        Three threads ask for one missing key. What did one load for each key change on the map, and what is each thread told?
+      goal: >-
+        Adds a part that tracks loads, makes the first one the loader and has the others wait in a list in the order they asked, all decided under one lock.
+      figures: [classes:loading, queue]
+    - ask: >-
+        What can one key's load be doing, and who may end it?
+      goal: >-
+        Names nobody loading and one thread loading, and says only the loader can finish or fail it while a stranger changes nothing.
+      figures: [flight]
+    - ask: >-
+        The loader hands in the value. Walk the calls, and say where no lock is held.
+      goal: >-
+        Stores the value with its expiry, ends the load and returns the waiters in order, and says the slow work ran between the two calls outside every lock.
+      figures: [finish]
+    - ask: >-
+        The cache may now hold only so many entries. What did that change on the map, and which one leaves when one more arrives?
+      goal: >-
+        Pushes out expired entries first, then the one with the lowest last-used number from a counter that only goes up, so two uses never tie.
+      figures: [classes:capacity, evict]
+  practiceVariants:
+    - change: A read should keep an entry alive.
+      teaches: The expiry time is state on the entry, and every check already asks the entry.
+    - change: A failed load is remembered for a short time.
+      teaches: A failure is an entry too, so the same expiry covers it, but readers must tell it from a value.
+    - change: Split the one lock so that two keys rarely wait on each other.
+      teaches: Locks chosen by the key, and a fixed order when a call spans every key.

@@ -1,0 +1,274 @@
+schema: 1
+clarifications:
+- question: Can the canvas be resized once it is made?
+  answer: No. The size is set when the editor is made and stays.
+- question: Do we need colours, fonts or a user interface?
+  answer: No. A cell holds one plain character, and render returns rows of text. The mouse and any screen are out of scope.
+- question: Is there a limit on how many changes can be undone?
+  answer: No limit. Every change since the start can be undone.
+- question: How many shapes can there be?
+  answer: A few hundred at most. Walking all of them to draw or to pick is fine.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two people drawing, but do not build for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the CanvasEditor class directly.
+entities:
+- class: CanvasEditor
+  responsibility: The front door the tests call. It makes a shape from each add call and passes every call along, holding no rule of its own.
+- class: Editor
+  responsibility: Turns each request into one change, runs it, and turns a shape that could not be made or found into -1 or false.
+- class: Canvas
+  responsibility: Owns the shapes by id and the grid size, hands out ids that are never reused, draws the rows from the shapes, and finds the shape at a cell.
+- class: Shape
+  responsibility: The shape of a shape as one replaceable part. It gives its cells, says whether it covers a cell, and returns itself shifted. In Python it can be duck typing rather than a class.
+  optional: true
+- class: Box
+  responsibility: A hollow rectangle that works out its own border cells and refuses a size under 2 by 2. Line and Text do the same for their own cells.
+- class: Cell
+  responsibility: One character at one column and row, the unit a shape draws with.
+  optional: true
+- class: History
+  responsibility: Runs each change and keeps two stacks, what is in force and what was taken back. A new change empties the second stack.
+- class: Command
+  responsibility: The shape of a change as one replaceable part, with a way to apply it and a way to revert it. In Python it can be duck typing.
+  optional: true
+- class: AddShape
+  responsibility: Puts a shape in under the id it was given and takes it out to revert, so a redo brings back the same id.
+- class: MoveShape
+  responsibility: Shifts a shape by two amounts and shifts it back by the opposite amounts to revert.
+approaches:
+- id: paint-in-place
+  name: One grid of characters, painted in place
+  idea: The editor keeps a grid and writes each new shape straight into it, with a copy of the grid before each change for undo.
+  keyInsight: It draws and undoes, which is why people stop here. But the grid forgets which shape wrote a character, so picking a cell, moving a shape and keeping its layer all fail.
+  commonMistakes:
+  - A copy of the whole grid for every change.
+  - No way to say which shape is at a cell.
+- id: kind-switch
+  name: A list of shapes with a switch on the kind
+  idea: The editor keeps shapes as records with a kind name, and draws, picks and moves them with an if for each kind.
+  keyInsight: The shapes are kept, so picking works. But every new kind of shape edits every method that switches on it.
+  commonMistakes:
+  - The same border arithmetic copied into drawing and picking.
+  - One switch forgotten when a new kind arrives.
+- id: shapes-and-changes
+  name: Shapes that draw themselves, and changes that reverse themselves
+  strong: true
+  idea: A canvas keeps immutable shapes by id and draws them in id order. Each shape gives its cells, says whether it covers a cell and returns itself shifted. Each successful change is a small object that can apply and revert, kept on two stacks.
+  keyInsight: The picture is derived from the shapes, so nothing has to be repaired. The history never learns what a change does and the canvas never learns what a shape is, so a new tool or a new kind of change is a new class.
+  commonMistakes:
+  - The id taken from a count of the shapes still in the drawing, so it is reused after an undo.
+  - A refused request recorded as a change, which clears the redo stack.
+wrongApproaches:
+- id: paint-the-grid
+  idea: Write each shape into a grid of characters and keep no list of shapes.
+  whyWrong: Whatever lay under a character is lost, so a change can only be reversed from a saved copy of the grid, and the grid cannot say which shape is at a cell.
+  counterexample: Draw a line, then a text over part of it, then undo the text. What must show where the text was, and how does your code know?
+  probe: After a shape is drawn over another, where does your code remember what was underneath?
+  figures: [layers]
+- id: switch-on-kind
+  idea: Keep shapes as records with a kind name and switch on it wherever they are drawn or tested.
+  whyWrong: Every new kind of shape edits every place that switches on kinds, and the border arithmetic is copied into each.
+  counterexample: A new kind of shape arrives with its own cells. Count the methods you have to open to add it.
+  probe: If a new kind of shape came tomorrow, which methods would you edit?
+  figures: [classes]
+- id: reuse-ids
+  idea: Give a new shape the number of shapes in the drawing plus one.
+  whyWrong: An undo lowers the count, so the next shape takes an id that an undone shape still owns, and a redo then puts two shapes under one id.
+  counterexample: Draw shapes 1 and 2, undo once, draw a new shape, then redo. What id does the new shape have, and what happens to the redo?
+  probe: After an undo, what does your code give the next shape as its id?
+  figures: [stacks]
+- id: keep-redo
+  idea: Keep what was undone when a new shape is drawn.
+  whyWrong: A redo then brings back a shape from a branch that no longer exists, on top of a drawing it was never part of.
+  counterexample: Draw A, undo it, draw B, then redo. What should be on the grid?
+  probe: What should redo do after you have drawn something new?
+  figures: [stacks]
+- id: record-refused
+  idea: Record every request as a change, even one that was refused.
+  whyWrong: A refused request changes nothing, but it would still clear what could be redone and would need an undo of its own.
+  counterexample: Draw a box, undo it, then ask for a box too small to draw, then redo. Should the first box come back?
+  probe: After a request that is turned away, what has changed in your editor?
+  figures: [life]
+hints:
+- level: 1
+  text: What does the grid need to know about each kind of shape? Try to make it as little as you can.
+  when: Their classes are drawn but the drawing code has a branch for each kind of shape.
+- level: 2
+  text: Which is the truth, the grid of characters or the shapes behind it? What would you keep if you could rebuild the picture each time it is shown?
+  when: They paint into a grid and are worried about getting things back.
+- level: 3
+  text: Can each shape tell you its own cells, so that a new kind of shape never edits the code that draws the grid?
+  when: They see the problem but not how to split it.
+- level: 4
+  text: Think of each change to the drawing as a small object that knows how to do itself and how to take itself back.
+  when: The shapes are split out and they are working out how to reverse changes.
+- level: 5
+  text: Keep two piles, the changes in force and the changes taken back. What should empty the second pile?
+  when: They keep the changes but redo brings back the wrong thing.
+deepDives:
+- question: A text is drawn over a box's top edge and part of it hangs off the grid. Walk me through how the rows are made.
+  goodAnswer: Blank rows are made first. Shapes are walked from the lowest id up, and each shape's cells are written if they are inside the grid, so the text, added later, overwrites the edge and the cells outside are skipped. Nothing is stored between calls.
+  stage: draw
+  push: >-
+    The text starts two columns left of the grid. Which cells are written, and where in your code is the grid's edge checked?
+  figures: [layers]
+- question: Where does your code know whether a shape is a box or a line?
+  goodAnswer: Only where it is made. After that each shape gives its own cells, so drawing never asks the kind, and a new shape adds no branch anywhere.
+  stage: draw
+  push: >-
+    A filled box arrives as a new kind. List every file you open to add it, and say why drawing is not one of them.
+  figures: [classes]
+- question: Draw a box, draw a text, undo, undo, redo, then draw a line. What is on the grid and what can still be redone?
+  goodAnswer: The box and the line are on the grid, and nothing can be redone. The line is a new successful change, so it empties the stack of undone changes.
+  stage: history
+  push: >-
+    Now a refused add comes between the two undos. What is on each stack after it, and why?
+  figures: [stacks, life]
+- question: Why does a shape that comes back by redo keep its id, and why is an id never reused?
+  goodAnswer: The canvas hands out ids from a counter that never goes down, and the change keeps the id it was given, so applying it again puts the same shape in under the same id. A count of shapes would hand out the same id twice after an undo.
+  stage: history
+  push: >-
+    The shape is removed, then the removal is undone. Which id does it come back under, and what does the next add get?
+  figures: [life, add]
+- question: Two people add shapes at the same moment. What goes wrong and how would you protect it?
+  goodAnswer: Both get ids and the second may run first, so the done stack is out of order and undo takes back the wrong shape. Taking an id and running the change must be one step, so one lock on the editor around every method, readers included, is enough.
+  stage: history
+  push: >-
+    Your lock is on the editor. Showing the rows is slow on a big canvas. What do adds wait for, and is that a problem?
+  figures: [add]
+- question: How does undoing a removal put a shape back in its old layer?
+  goodAnswer: The removal keeps the shape and its id, and the canvas keeps shapes in a map sorted by id, so putting it back under the same id restores the order with no extra record.
+  stage: select
+  push: >-
+    A shape is moved, then removed, then both are undone. Where is it, and which layer is it on?
+  figures: [life, classes:select]
+- question: What is selected at the inside of a box, at a space in a text, and at a cell outside the grid?
+  goodAnswer: Nothing for the inside of a box, since only its border counts. The text for a space inside it, since every character is a cell. Nothing outside the grid, and that is checked before any shape is asked.
+  stage: select
+  push: >-
+    Two shapes cover the cell and the higher one is removed. What does the same click pick now?
+  figures: [pick]
+followUps:
+- question: Users want to click a shape, then move it or delete it. What changes?
+  goodAnswer: Each shape gets two more questions it answers for itself, whether it covers a cell and what it looks like shifted, so picking never switches on the kind. Moving and deleting are two more kinds of change that go through the same history, so undo needs nothing new.
+  twist: select
+  figures: [pick, classes:select]
+- question: A new tool arrives, say a filled box or a diamond. How is it added?
+  goodAnswer: One new shape class that gives its cells and says which it covers, plus the call that makes it. The canvas, the history and the editor never ask which kind of shape they hold, so none of them changes.
+  twist: new-tool
+  figures: [classes]
+- question: Users want to send a shape to the back or bring it to the front. What changes?
+  goodAnswer: The layer can no longer be the id, so the drawing order becomes its own list. A change of layer is a new change that remembers the old place so undo can reverse it, and a removal must now remember where the shape stood.
+  twist: layers
+  figures: [layers]
+- question: Pasting a group of shapes should undo as one step. How would you do that?
+  goodAnswer: A change that holds a list of other changes, applies them in order and reverts them in reverse order. The history keeps it as one entry and never learns it holds others, so the history does not change.
+  twist: group-undo
+  figures: [stacks]
+- question: A drawing must be saved as text and loaded again. How would you do that?
+  goodAnswer: Each shape writes itself as one line. A table from a name to a way of making that kind reads a line back. Save the ids and the last id given so a new shape cannot take a used id, and decide that the history starts empty after a load.
+  twist: save-load
+  figures: [classes]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: A shape drawn over another and then undone uncovers what was under it, a refused request uses no id and leaves redo alone, and a click inside a box selects nothing. Each guards a rule that is easy to break silently.
+  figures: [layers]
+rubric:
+- dimension: modelling
+  strong: Keeps shapes as the truth and derives the picture, gives each shape its own cells, and makes each change a small object with a way back. Leaves out a Grid class and a Layer class.
+  weak: A grid painted in place, records with a kind name, or one class that does everything.
+- dimension: extensibility
+  strong: A new tool is one new shape class, a new kind of change is one new change class, and they can say which classes stay untouched.
+  weak: Each new tool edits drawing, picking and moving together, and each new kind of change edits the history.
+- dimension: correctness
+  strong: Later shapes draw over earlier ones, ids are never reused, a refused request changes nothing, and undo and redo restore the drawing exactly, including layers.
+  weak: An id reused after an undo, a refused request that clears redo, or a removed shape that comes back on top of the others.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, immutable shapes, one place for each rule, and sentinels only at the editor.
+  weak: Copied border arithmetic, shapes changed in place, and -1 or false passed between inner classes.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks what a shape is and what counts as one change before drawing anything, says what each class will not do, and names what is left out.
+  weak: Codes in silence, or talks about colours and a mouse nobody asked for while drawing is unbuilt.
+neverReveal:
+- command
+- Command
+- AddShape
+- MoveShape
+- RemoveShape
+- group
+- paste
+- reorder
+- diamond
+- serialize
+interviewerNotes: 'The marks are in two places: whether each kind of shape draws itself so nothing ever switches on a kind, and whether the drawing is the list of shapes with the picture derived from it. Most candidates start with a grid of characters painted in place; let them say it, then ask what lies under a character after another shape is drawn over it, and move on. Save time for twists: a new tool shows whether the shape split is real, and the group step shows whether they see that a change can hold other changes. In an implementation round keep to the stage that is open: do not hint at undo or picking early, and when a stage''s tests pass, give the next stage in a sentence or two. If their code passes but drawing has a branch for each kind of shape, the twists are where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: 'Start from what a picture is. If you keep only the characters, you cannot get back what a shape covered. If you keep the shapes and draw them in order each time, going back is just forgetting a shape. So the shapes are the drawing, and each shape knows its own cells, so the code that draws never needs to know a box from a line. The second idea is about undo: write each change as a small object that knows how to do itself and how to take itself back, and keep two piles of them. A new change empties the second pile, because the history it belonged to is gone.'
+  prerequisites:
+  - What an interface or a duck-typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  - A stack, last in and first out
+  analogies:
+  - A stack of transparent sheets, each with one drawing on it. The picture is the sheets seen together, and removing a sheet reveals what was under it.
+  - A to-do list with a written way to cross each item out. Undo is crossing out the last one, and redo is writing it back.
+  practiceVariants:
+  - change: A filled box or a new kind of shape.
+    teaches: A new tool as one new class that draws itself, with nothing else edited.
+  - change: Pasting several shapes undoes as one step.
+    teaches: A change that holds other changes, applied in order and reverted in reverse.
+  - change: Send a shape to the back.
+    teaches: Why the layer stops being the id once it can change, and what a change must then remember.
+  lesson:
+    - ask: >-
+        A box is added at the top left corner of an empty canvas. Follow that one call through the classes.
+      goal: >-
+        Says a box that is too small is never made, so nothing is used, and the canvas hands out ids from a counter that never goes down.
+      figures: [add]
+    - ask: >-
+        Open the canvas. A text is drawn over part of a line. If you keep only the characters, what can you no longer do?
+      goal: >-
+        Says the shapes are the drawing and the rows are worked out from them in id order, because characters alone lose what lay underneath.
+      figures: [layers]
+    - ask: >-
+        Open the shape. Where does your code tell a box from a line, and what does drawing need to ask each shape?
+      goal: >-
+        Says a kind is known only where a shape is made, and each shape gives its own cells, so drawing never switches on a kind.
+      figures: [layers]
+    - ask: >-
+        Every change must be undoable. What did that change touch, what would you keep, and how many piles?
+      goal: >-
+        Keeps each successful change as a small object that can apply and revert itself, on two stacks of done and undone.
+      figures: [classes:history, add]
+    - ask: >-
+        A short stop. Add two shapes, undo once, then add a third. What can still be redone?
+      goal: >-
+        Says a new change empties the undone stack, and that an id once given is never given again.
+      figures: [stacks]
+    - ask: >-
+        What can happen to one shape id, call by call?
+      goal: >-
+        Says an id is in the drawing or not, that undoing an add and removing both take it out, and a refused request changes nothing.
+      figures: [life]
+    - ask: >-
+        A click lands where a text lies over a box's edge, and shapes can now be moved and removed. What did that change touch, and which shape is picked?
+      goal: >-
+        Asks the shapes from the highest id down whether they cover the cell, takes the first yes, and answers none for a cell off the grid.
+      figures: [classes:select, pick]
+    - ask: >-
+        A short stop. A removed shape is brought back by undo. How does it return to its old layer?
+      goal: >-
+        Says the removal keeps the shape and its id, and shapes are kept sorted by id, so putting it back restores the order with no extra record.
+      figures: [life]
+safeWords:
+  - {for: "command", say: "a change kept as an object"}
+  - {for: "Command", say: "the shape of a change that can undo itself"}
+  - {for: "AddShape", say: "the change that adds a shape"}
+  - {for: "MoveShape", say: "the change that moves a shape"}
+  - {for: "RemoveShape", say: "the change that takes a shape out"}
+  - {for: "group", say: "several shapes as one"}
+  - {for: "paste", say: "putting copied shapes in"}
+  - {for: "reorder", say: "changing which shape is on top"}
+  - {for: "diamond", say: "a new kind of shape"}
+  - {for: "serialize", say: "writing the drawing out as text"}

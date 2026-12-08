@@ -1,0 +1,71 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: reviews_per_day, label: New reviews on a usual day, value: 20000000, unit: reviews/day}
+    - {id: peak_factor, label: Peak traffic over the daily average, value: 3}
+    - {id: abuse_pct, label: Reviews eventually confirmed abusive, value: 2, unit: '%'}
+    - {id: submit_budget, label: Time allowed at submission, value: 300, unit: ms}
+    - {id: feature_budget, label: p99 time for feature reads, value: 40, unit: ms}
+    - {id: model_budget, label: p99 time for model scoring, value: 15, unit: ms}
+    - {id: policy_budget, label: p99 time for policy and durable commit, value: 5, unit: ms}
+    - {id: review_capacity, label: Cases investigators finish each day, value: 30000, unit: cases/day}
+    - {id: review_utilization, label: Review capacity kept as the operating target, value: 80, unit: '%'}
+    - {id: confirm_pct, label: Queue cases confirmed abusive, value: 40, unit: '%'}
+    - {id: audit_pct, label: 'Submitted reviews randomly audited, whatever their action', value: 0.02, unit: '%'}
+    - {id: label_wait_days, label: Days before a verdict is final after appeals, value: 30, unit: days}
+    - {id: event_bytes, label: Bytes kept for one review decision, value: 3000, unit: bytes}
+    - {id: graph_window_days, label: Days of reviews the group detector compares, value: 14, unit: days}
+    - {id: pair_cost_us, label: Time to compare one pair of reviews, value: 50, unit: µs}
+    - {id: candidates_per_review, label: Candidate pairs found per review by shared keys, value: 200, unit: pairs}
+    - {id: graph_job_hours, label: Hours the group job may run, value: 4, unit: hours}
+    - {id: wrong_removal_cap_pct, label: Honest reviews that may be wrongly acted on, value: 0.1, unit: '%'}
+    - {id: control_pct, label: Eligible traffic kept on the old policy in a test, value: 10, unit: '%'}
+    - {id: experiment_days, label: Days a new policy experiment runs, value: 28, unit: days}
+  formulas:
+    - {id: average_qps, label: Reviews per second on average, formula: reviews_per_day / DAY, unit: reviews/s}
+    - {id: peak_qps, label: Reviews per second at peak, formula: average_qps * peak_factor, unit: reviews/s}
+    - {id: abusive_per_day, label: Abusive reviews per day, formula: reviews_per_day * abuse_pct / 100, unit: reviews/day}
+    - {id: decision_ms, label: Feature read plus score and policy, formula: feature_budget + model_budget + policy_budget, unit: ms}
+    - {id: decision_headroom, label: Time left after the decision path, formula: submit_budget - decision_ms, unit: ms}
+    - {id: event_bytes_per_day, label: Decision data written each day, formula: reviews_per_day * event_bytes, unit: bytes/day}
+    - {id: review_share, label: Reviews that investigators can inspect, formula: 100 * review_capacity / reviews_per_day, unit: '%'}
+    - {id: review_target, label: Cases routed below the operating target, formula: review_capacity * review_utilization / 100, unit: cases/day}
+    - {id: audit_per_day, label: Reviews audited each day, formula: reviews_per_day * audit_pct / 100, unit: reviews/day}
+    - {id: audit_positives_per_day, label: Abusive reviews found by the audit each day, formula: audit_per_day * abuse_pct / 100, unit: reviews/day}
+    - {id: queue_positives_per_day, label: Positives from queue cases each day, formula: (review_capacity - audit_per_day) * confirm_pct / 100, unit: reviews/day}
+    - {id: labeled_rows_per_day, label: Reviewed rows with a label each day, formula: review_capacity, unit: rows/day}
+    - {id: window_reviews, label: Reviews inside the comparison window, formula: reviews_per_day * graph_window_days, unit: reviews}
+    - {id: all_pairs, label: Ordered pairs if every review met every other, formula: window_reviews * window_reviews, unit: pairs}
+    - {id: all_pair_core_s, label: Work to compare every pair, formula: all_pairs * pair_cost_us / 1000000, unit: core-s}
+    - {id: all_pair_cores, label: Cores to finish that inside the job time, formula: all_pair_core_s / (graph_job_hours * HOUR), unit: cores}
+    - {id: candidate_pairs_per_day, label: Candidate pairs from shared keys each day, formula: reviews_per_day * candidates_per_review, unit: pairs/day}
+    - {id: candidate_core_s, label: Work to compare candidate pairs each day, formula: candidate_pairs_per_day * pair_cost_us / 1000000, unit: core-s}
+    - {id: candidate_cores, label: Cores to finish that inside the job time, formula: candidate_core_s / (graph_job_hours * HOUR), unit: cores}
+    - {id: honest_per_day, label: Honest reviews per day, formula: reviews_per_day - abusive_per_day, unit: reviews/day}
+    - {id: wrong_cap_per_day, label: Most honest reviews acted on wrongly per day, formula: honest_per_day * wrong_removal_cap_pct / 100, unit: reviews/day}
+    - {id: experiment_reviews, label: Reviews held on the old policy over a test, formula: reviews_per_day * control_pct / 100 * experiment_days, unit: reviews}
+    - {id: experiment_abusive, label: Nominal abusive reviews in that control, formula: experiment_reviews * abuse_pct / 100, unit: reviews}
+    - {id: experiment_audit_abusive, label: Audited abusive reviews in that control, formula: 'experiment_abusive * audit_pct / 100', unit: reviews}
+    - {id: queue_margin, label: Investigator cases left after the audit and the routing target, formula: 'review_capacity - review_target - audit_per_day', unit: cases/day}
+    - {id: audit_wrong_at_cap, label: Audited honest reviews wrongly acted on at the cap, formula: 'audit_per_day * wrong_removal_cap_pct / 100', unit: reviews/day}
+rubric:
+  strong:
+    - Frames abuse as coordinated, so the unit is a group as well as one review, and separates a risk score from an action policy
+    - Builds labels from investigation and a random audit, and says they lean toward what old rules caught and arrive late
+    - Shows why comparing every pair is impossible and uses shared keys to cut the candidates before the group model
+    - Prices wrong removals of honest reviews, with a measured cap, discounting before hiding, and an appeal path
+    - Evaluates by tactic and by ring family over time, splits experiments by product cluster, and runs them long enough
+    - Names how sellers evade rules and how drift is seen before labels mature
+  weak:
+    - Treats every report as a confirmed label
+    - Scores each review alone and never mentions groups or shared accounts
+    - Hides any review above a threshold with no cost on honest reviewers
+    - Calls it done once offline accuracy goes up
+commonMistakes:
+  - Using buyer reports as the label, which rival sellers can turn into a weapon
+  - Training only on cases the old rules sent to investigators, so the model learns the rules
+  - Comparing every review with every other review instead of building candidates from shared keys
+  - Hiding a review above one threshold without a discount step or an appeal path
+  - Splitting an experiment by review when a ring spans many products and the effects interfere
+  - Judging by offline accuracy on a set picked by the old system
+vocabulary: [fake review, review ring, graph neighbourhood, candidate pairs, random audit, inverse propensity weight, calibration, wrong-removal rate, appeal, discounted weight, selection bias, shadow scoring, concept drift, guardrail metric, review queue]

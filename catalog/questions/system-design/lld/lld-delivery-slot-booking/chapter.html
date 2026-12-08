@@ -1,0 +1,223 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A booking system sounds like a list of reservations, and that is why it is asked. The one rule that matters is that a slot never holds more orders than its capacity, and the marks go to the person who finds the single place where that rule lives and keeps every other method from repeating it.</p>
+<p formats="classic">The prompt is only "Design a grocery delivery booking system." None of what follows is on the table until you ask. Ask first about what makes a slot full and what happens to a request that does not fit, because those decide the classes. Zones and prices can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What makes a slot valid, and what if the same slot is added twice?</p><p><b>Interviewer:</b> A non-empty name and a capacity of 0 or more. Adding a name that exists does nothing, and the first capacity stays.</p></div>
+<div class="talk"><p><b>You:</b> What happens when the slot is full?</p><p><b>Interviewer:</b> The booking is turned away and nothing changes. The last free place goes to whoever asks first.</p></div>
+<div class="talk"><p><b>You:</b> Can one order be booked twice?</p><p><b>Interviewer:</b> No. An order has one place at most. To change it, cancel it first.</p></div>
+<div class="talk"><p><b>You:</b> When can a booking be moved, and what if the target is full?</p><p><b>Interviewer:</b> When the order is booked and another slot has room. If the move fails the order keeps its first place, so it is never left with none.</p></div>
+<div class="talk"><p><b>You:</b> Who can join a waiting list, and who is served first?</p><p><b>Interviewer:</b> An order with no place and no queue, for a slot that is full. First come, first served.</p></div>
+<div class="talk"><p><b>You:</b> What if the capacity drops below the orders already booked, or rises while orders wait?</p><p><b>Interviewer:</b> Booked orders stay, and nobody new gets in until there is room. When it rises, the queue fills the new places in order.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Turned away and nothing changes" says looking for room and taking the place must be one step. "Keeps its first place" says a move takes the new place before it gives up the old one. And "the first in line gets the place" says a freed place must go straight to the queue, so it is never free for a moment.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Slots with a capacity, and orders booked into them, never past the capacity.</li>
+<li>Cancel a booking, and ask where an order is and what a slot holds.</li>
+<li>Move a booked order to another slot.</li>
+<li>A waiting list for a full slot, served first come, first served.</li>
+<li>Change a slot's capacity after bookings exist.</li>
+</ul>
+<p class="note">Left out, and said out loud: customers as records of their own, addresses, drivers and routes, prices, payment, real dates and clocks, and removing a slot. A slot is a name and a capacity here. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: customer, order, slot, zone, booking, driver, queue, capacity. Then drop every noun that has no behaviour of its own. A customer is not in any call, so it does not exist yet. An order is only a name. A booking is just the fact that an order sits in a slot, so it needs no class. A zone was not asked for. What is left is a slot, its queue, and one class that knows where every order is, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>SlotBooking</b></td><td>One schedule</td><td>Passes each call along, and turns "nothing" into the empty string where a method returns one</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Schedule</b></td><td>The slots by name, the slot each order is placed in, and the slot each waiting order is queued for</td><td>Adds slots, books, cancels, moves and resizes, and hands a freed place to the first order waiting</td><td>Count places or decide whether a slot has room</td></tr>
+<tr><td><b>Slot</b></td><td>Its capacity, its booked orders in the order they came, and its waiting list</td><td>Says how many places remain, and takes a place only if one is free, in one step</td><td>Know where any other slot or any order outside it is</td></tr>
+<tr><td><b>Waitlist</b></td><td>The names waiting for one slot, in order</td><td>Adds at the back, removes a name, and hands out the first</td><td>Know the slot's capacity or decide when to promote</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The slot is the only class that counts places, so the capacity rule is written once. The schedule decides when a place is taken and where an order is, and it never does the arithmetic. The waiting list is a plain queue that knows nothing about capacity.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>SlotBooking</code> owns one <code>Schedule</code>. The schedule owns every <code>Slot</code>, and each slot owns its own <code>Waitlist</code>. What moving, waiting and resizing added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>The line to read twice is the one from <code>Schedule</code> to <code>Slot</code>. The schedule holds the slots and two maps from an order to a slot, one for the order that is booked and one for the order that is waiting. Those maps are how an order is found without searching, and they are also what stops an order sitting in two places. The slot never sees them. It only counts its own orders.</p>
+<p>Notice what is missing. No class named after an order, a booking or a customer is drawn, because none has behaviour. An order name is a string passed in and kept in a list and a map, and that is enough until a later rule needs more about it.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:book}} follows <code>book("a", "s1")</code> when s1 has a free place. Watch who does what. The schedule turns away what it can see at once: an empty name, a slot that does not exist, an order that is already booked or waiting. Then it asks the slot to take the place, and only the slot looks at the capacity. If the slot says yes, the schedule writes down where the order is.</p>
+<figure data-figure="book"></figure>
+<p>If the slot is full, <code>take</code> returns false before it changes anything, and the schedule returns false without touching its maps. Nothing throws, so every refusal is one false. <b>Cancelling</b> is shorter: the schedule finds the slot from the order, frees the place, and then offers that place to the waiting list. <b>A move</b> is a booking in the new slot followed by a release in the old one, in that order, and the next stages come back to why.</p>
+<p>An order name has a short life, and {{fig:order}} draws all of it. An order holds no place, is booked, or is waiting. Every call has an answer in each state, and the note under a state names the answers that change nothing. Drawing it early answers "what if a waiting order tries to book?" before the interviewer asks it: it is refused, because it is not free.</p>
+<figure data-figure="order"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Facade</td><td><code>SlotBooking</code></td><td>Callers see ten methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Information expert</td><td><code>Slot</code> counts its own places</td><td>A rule about entry is added in the one class that already guards the places</td></tr>
+<tr><td class="good">Queue</td><td><code>Waitlist</code></td><td>First come, first served is the structure itself, so no sorting or timestamps are needed</td></tr>
+<tr><td class="bad">Strategy, for entry rules</td><td>Left out until asked</td><td>Nothing yet. One rule, the capacity check, does not need a family of them.</td></tr>
+<tr><td class="bad">Observer, to tell a waiting order</td><td>Left out</td><td>Nothing. The schedule hands the place over itself, in the same call that freed it.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh booking for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">The slot checks for room and takes the place in one method</td><td>A caller cannot do one without the other, so booking, moving and promotion share one capacity rule</td><td>Checking <code>remaining</code> in each caller and then adding repeats the rule, and two callers can both pass the check</td></tr>
+<tr><td class="picked">Two maps from order to slot, in the schedule</td><td>Cancel, move and "is this order busy?" are one lookup each</td><td>Searching every slot for the order makes each call O(slots) and spreads the search through the code</td></tr>
+<tr><td class="picked">A move takes the new place, then frees the old one</td><td>A failed move has changed nothing, so the order is never left with no place</td><td>Freeing the old place first needs an undo when the new slot is full, and the undo can fail too</td></tr>
+<tr><td class="picked">A freed place is handed straight to the first waiting order</td><td>The handover runs in the same call that freed the place, so nobody can book past the queue</td><td>Telling the queue to try later lets a new booking jump the line</td></tr>
+<tr><td class="picked">Lowering the capacity removes nobody</td><td>A promise already made to a customer is kept, and remaining is clamped at 0</td><td>Throwing out the newest bookings breaks a promise, and a negative remaining misleads callers</td></tr>
+<tr><td class="picked">A booked list kept in arrival order</td><td>The spec asks for it, and a list needs no sorting</td><td>A set has no order, and the two languages would disagree on it</td></tr>
+<tr><td class="picked">"Nothing" inside, plain values at the outer class</td><td>The spec says nothing throws, and each method has its own empty answer</td><td>Throwing for a bad request makes every caller catch, and the spec forbids it</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will almost always ask what happens when two customers click for the last place at once. A slot has one place left, and two calls to <code>take</code> both read <code>remaining</code> as 1. Both add an order. The slot now holds one more order than its capacity, which no rule allows, and <code>remaining</code> hides it by clamping to 0.</p>
+<p>The fix is to make the check and the add one step, and that step already exists: it is <code>take</code>. Put one lock on the slot and hold it inside <code>take</code>, <code>release</code> and <code>remaining</code>. In Java that is <code>synchronized</code> on those methods, or a <code>ReentrantLock</code>. In Python it is a <code>threading.Lock</code> held around their bodies. Then two clicks for the last place serialise, the first takes it, and the second finds no room and gets false.</p>
+<p>The schedule's maps need care too. <code>placed</code> and <code>waitingAt</code> are written by book, cancel, move and the handover. The simple answer is one lock on the whole schedule, taken in every method. It is correct and it is enough at this size. The cost is that every booking waits for every other, even in different slots.</p>
+<p>A lock per slot is the next step, with maps built for many threads. Then a move takes two locks, and two moves going opposite ways, s1 to s2 and s2 to s1, can each hold one and wait for the other forever. Always take the two locks in the order of the slots' names, and they cannot. Promotion calls <code>take</code> from the schedule after <code>release</code> has returned, so the handover must run under the schedule's lock, or the slot's lock must be one a thread can take again, to keep release and handover whole.</p>
+<p>Compare-and-set is the other answer an interviewer may want. Keep the count of taken places as an atomic number, and have a booking add one only if the count is still under the capacity, trying again if another thread got there first. That needs no lock for one slot's counter. It does not cover the list of orders, or a move, which changes two counters as one step, so a move still needs two locks.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. The one-step <code>take</code> is the part that is real; the lock around it is where a real service would add it, by agreement, and nothing in the code enforces it.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   SlotBooking, the class the tests call
+schedule.py   Schedule: the slots and where each order is
+slot.py       Slot: capacity, booked orders, take
+waitlist.py   Waitlist: the queue for one slot</code></pre>
+<pre data-lang="java"><code>SlotBooking.java
+Schedule.java
+Slot.java
+Waitlist.java</code></pre>
+<p>The Java files have no package line. They sit side by side, the way the Python files do. Add a small demo that adds two slots, books a few orders, moves one and prints what each slot holds. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get book and cancel passing before you make anything pretty: a slot that never overfills beats a clever queue on top of a broken count. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where is the capacity rule?" In <code>Slot.take</code>, and nowhere else. Booking, moving and promotion all call it.</li>
+<li>"Why is there no Order or Booking class?" Because neither has behaviour. A name and a map entry are enough.</li>
+<li>"What happens if a move fails?" The order keeps its place, because the new place is taken before the old one is freed.</li>
+<li>"What does book return for a full slot?" False, and nothing throws.</li>
+<li>"How would you test a slot alone?" Make one, call <code>take</code> until it says no, and check <code>remaining</code>. No schedule needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries lines that later stages add, such as the handover to the queue in <code>cancel</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="book-and-cancel"></h4>
+<p>Keep the slots in one map from name to slot, and a second map from order to the slot it is booked in. The slot keeps its capacity and a list of its booked orders. Remaining is the capacity minus the list's size, and it is the only place that subtraction is written. {{fig:places}} shows a slot with two places refusing the third order.</p>
+<figure data-figure="places"></figure>
+<pre data-code="Slot.take"></pre>
+<p>Every request in the schedule has the same shape: find what it needs, return false on any check that fails, and only then change something.</p>
+<pre data-code="Schedule.cancel"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_slot</code>, <code>book</code>, <code>remaining</code>, <code>slot_of</code></td><td>O(1)</td><td>A few map lookups and one list add or length</td></tr>
+<tr><td><code>cancel</code></td><td>O(orders in the slot)</td><td>The slot is found by one lookup, but removing a name from its list scans it</td></tr>
+<tr><td><code>booked_orders</code></td><td>O(orders in the slot)</td><td>A copy of the list, so callers cannot change the real one</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the last place going to the first caller, the same order booked twice in one slot or in two, a slot added twice (the first capacity stays), a capacity of 0, an empty name, unknown names, and an order that is cancelled and then booked into another slot.</p>
+
+<h4 data-stage="move"></h4>
+<p>A move is a booking and a release, in that order. {{fig:move-steps}} tries five cases, and only the first is accepted. The method runs in a fixed order. The checks come first, then the new slot's <code>take</code>, which is the only step that can fail. Only after it says yes does the old place go free and the order's entry change. Nothing before that step has changed anything.</p>
+<figure data-figure="move-steps"></figure>
+<pre data-code="Schedule.move"></pre>
+<p>The order goes to the end of the new slot's list, because it took its place there now. The old slot keeps the order of the rest. A move to the same slot is refused, so an order is never freed and then fails to take its own place back. The cost stays O(orders in the slot): one take, one release.</p>
+<p><b>Tests that catch people:</b> a move into a full slot (the order must keep its first place), a move to the same slot, an unknown order or slot, an order that is not booked, the moved order landing at the end of the list, and a slot with no places at all.</p>
+
+<h4 data-stage="waitlist"></h4>
+<p>Each slot owns a queue. The schedule keeps a third map, from a waiting order to its slot, so an order that waits is as easy to find as one that is booked. An order may join only if it holds no place, waits nowhere, and the slot has no free place. A waiting order has no slot, so <code>slot_of</code> is empty and booking or moving it is refused.</p>
+<p>The part that matters is the handover. Whenever a place is freed, by a cancel or by a move out, the schedule asks the queue for its first name and has the slot take that order, until the slot is full or the queue is empty. {{fig:promote}} shows a cancel handing the place to b. The release and the handover happen inside one call, so no other call can see the place free and a new booking cannot get past the line.</p>
+<figure data-figure="promote"></figure>
+<pre data-code="Waitlist.poll"></pre>
+<p>The queue is a plain list, so joining is O(1) and taking the first or cancelling a waiting order costs O(queue). That is fine at this size; a deque or a linked map is the fix if queues grow long. A waiting order that cancels leaves its queue and nothing else changes.</p>
+<p><b>Tests that catch people:</b> two places freed one after another, a move away that frees a place for the queue, a waiter that cancels, a booked or waiting order that tries to join, a join into a slot with free places, a promoted order that later cancels, and queues that belong to one slot each.</p>
+
+<h4 data-stage="resize"></h4>
+<p>The capacity is one number in the slot, so <code>set_capacity</code> is a write and a handover. Lowering it removes nobody, and <code>remaining</code> is clamped at 0, so a slot that is over its new capacity just refuses new bookings. Raising it, or keeping it the same, runs the same handover as a cancel, which fills any free places from the queue in order.</p>
+<pre data-code="Schedule.setCapacity"></pre>
+<p>{{fig:lower}} shows the trap. After the drop, a cancel does not promote anyone, because the slot is still over its capacity. The queue moves only once the booked count falls below the new number. This works with no new code because the handover already asks the slot whether it has room.</p>
+<figure data-figure="lower"></figure>
+<p>A capacity below 0, or a slot that does not exist, returns false and changes nothing. The call is O(places freed) beyond the lookup.</p>
+<p><b>Tests that catch people:</b> a drop below the booked count (nobody leaves, remaining is 0), a rise with several waiting, no promotion until a place is really free, a capacity of 0, the same capacity again, and a lowered slot raised back.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="resize">"A driver calls in sick, so a slot's capacity drops. Another van comes, and it rises."</h4>
+<div class="strip">
+<div class="cls changed"><b>Schedule</b> <span>one call to set the capacity, then the handover</span></div>
+<div class="cls changed"><b>SlotBooking</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Slot</b> <span>same: remaining already reads the number</span></div>
+<div class="cls"><b>Waitlist</b> <span>same</span></div>
+</div>
+<p>The capacity is one number the room check reads, so only the call is new. Lowering never throws out a booking, and new places go to the queue in order through the handover that cancel already uses.</p>
+
+<h4 data-twist="express-slots">"Express slots cost more and take only orders marked urgent."</h4>
+<div class="strip">
+<div class="cls new"><b>EntryRule</b> <span>a rule a slot asks before it takes an order</span></div>
+<div class="cls changed"><b>Slot</b> <span>holds a rule, and take asks it as well as the capacity</span></div>
+<div class="cls changed"><b>Schedule</b> <span>remembers which orders are urgent, and adds a slot with a rule</span></div>
+<div class="cls changed"><b>SlotBooking</b> <span>calls to mark an order and to add an express slot</span></div>
+<div class="cls"><b>Waitlist</b> <span>same</span></div>
+</div>
+<p>Whether an order may enter belongs next to the capacity check, in the slot. Booking, moving and promotion all end in <code>take</code>, so none of them is edited. The one thing to say aloud is the queue: a promotion that fails the rule must skip that order and try the next, not stall the line.</p>
+
+<h4 data-twist="zones">"Each slot belongs to a delivery zone, and an order can only use slots in its own zone."</h4>
+<div class="strip">
+<div class="cls changed"><b>Slot</b> <span>gets a zone, and take compares it</span></div>
+<div class="cls changed"><b>Schedule</b> <span>remembers each order's zone and passes it in</span></div>
+<div class="cls changed"><b>SlotBooking</b> <span>calls to set a zone</span></div>
+<div class="cls"><b>Waitlist</b> <span>same</span></div>
+</div>
+<p>The order's zone and the slot's zone meet in one check, and every way into a slot already passes through <code>take</code>. A promotion from the queue goes through it too, so a waiting order from the wrong zone cannot slip in.</p>
+
+<h4 data-twist="per-customer-limit">"A customer may have at most two orders in one slot."</h4>
+<div class="strip">
+<div class="cls changed"><b>Schedule</b> <span>remembers each order's owner</span></div>
+<div class="cls changed"><b>Slot</b> <span>counts orders by owner in take</span></div>
+<div class="cls changed"><b>SlotBooking</b> <span>a call to set the owner</span></div>
+<div class="cls"><b>Waitlist</b> <span>same</span></div>
+</div>
+<p>An order name alone does not say who owns it, so the owner has to come in as new data. The new check sits beside the capacity check, in the one place that takes a place, and moving and promotion pick it up without an edit.</p>
+
+<h4 data-twist="last-place">"Two customers click for the last place at the same moment."</h4>
+<div class="strip">
+<div class="cls changed"><b>Slot</b> <span>take, release and remaining sit under one lock</span></div>
+<div class="cls changed"><b>Schedule</b> <span>maps made safe for many threads, two locks in a fixed order for a move</span></div>
+<div class="cls"><b>SlotBooking, Waitlist</b> <span>same</span></div>
+</div>
+<p>Checking for room and taking the place is one method already, so the lock goes round that method and nowhere else. A move takes two slot locks, always in the order of the slots' names.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Checking <code>remaining</code> in <code>book</code> and then adding to the list in a separate step, so the capacity rule is copied and can be passed twice.</li>
+<li>A Booking or Order class with a few fields and no behaviour.</li>
+<li>Freeing the old place before the new one is taken in a move, so a failed move leaves the order with none.</li>
+<li>Searching every slot to find an order, instead of keeping a map from order to slot.</li>
+<li>Letting a freed place sit free for a moment, so a new booking jumps the waiting line.</li>
+<li>Throwing out bookings when the capacity drops, or letting remaining go negative.</li>
+<li formats="machine-coding implementation">Returning a set for the booked orders, so the order depends on the language.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, an empty string, an empty list or 0.</li>
+<li formats="classic machine-coding">No answer for two customers taking the last place at once.</li>
+</ul>
+</section>

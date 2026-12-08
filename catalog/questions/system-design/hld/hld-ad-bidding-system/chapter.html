@@ -1,0 +1,221 @@
+<section step="1">
+<p>An ad auction looks like a sorting problem: collect some numbers, take the biggest. It is hard because of the clock and the money. The page is drawn only when the auction ends, so every millisecond we wait is a millisecond the reader sees nothing. The bidders are other people's servers, and some are always slow. And every price is real money that belongs to someone. A weak answer fans out to bidders, waits, takes the maximum and subtracts from a counter. A strong one can say what happens at the cut-off for a late bid, why the price is the one charged, how two servers can never spend the same money, and what happens when an ad is paid for and never shown. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many auctions run, and how bursty is it?</p><p><b>Interviewer:</b> About {{auctions_per_s}} on an average day, and the peak is {{peak_factor}} times that.</p></div>
+<div class="talk"><p><b>You:</b> Who bids, and how many are asked each time?</p><p><b>Interviewer:</b> Outside bidding agents, one for each group of advertisers. We invite about {{bidders_per_auction}} for each slot, chosen by the slot's rules.</p></div>
+<div class="talk"><p><b>You:</b> How long do we have?</p><p><b>Interviewer:</b> The page gives {{deadline_ms}} for the whole decision. How long you wait for bidders inside that is your call.</p></div>
+<div class="talk"><p><b>You:</b> Who holds the advertiser's money?</p><p><b>Interviewer:</b> We do. Advertisers pay into a budget with us in advance. The bidders pace their own bids, so you don't need to.</p></div>
+<div class="talk"><p><b>You:</b> Which price does the winner pay: their own bid, or something else?</p><p><b>Interviewer:</b> That is open. Choose, and defend it.</p></div>
+<div class="talk"><p><b>You:</b> What if an ad is won but never shown?</p><p><b>Interviewer:</b> Then the advertiser is not charged.</p></div>
+<div class="talk"><p><b>You:</b> Is there a minimum price?</p><p><b>Interviewer:</b> Yes. Every slot has a floor price.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do five things:</p>
+<ul>
+<li>Invite the right bidders for a slot and collect their bids before a cut-off.</li>
+<li>Pick one winner and an exact price.</li>
+<li>Keep each advertiser's budget, and stop spending when it is gone.</li>
+<li>Record every win.</li>
+<li>Charge once for every ad that was really shown, and give back the money for any that was not.</li>
+</ul>
+<p>And it keeps four promises:</p>
+<ul>
+<li><b>On time.</b> Every auction answers within the page's limit, even when bidders are slow or silent.</li>
+<li><b>Exact.</b> A price is a whole number of the smallest money unit, and the same bids always give the same winner and price.</li>
+<li><b>Never overspent.</b> No advertiser is charged more than the budget they put in.</li>
+<li><b>Once.</b> One charge for each auction, however many times anything is retried.</li>
+</ul>
+<p>We leave out checking the ads themselves, fraud scoring, the models bidders use to decide a bid, bidder-side pacing, the reports advertisers see, and taking payments in.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we choose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>{{fig:load}} draws one peak second on a log scale, because the bars differ by orders of magnitude. The peak is {{peak_auctions}}, but each auction invites several bidders, so we send {{bid_requests_s}} to bidders. That is {{request_egress}} going out, and {{bids_s}} coming back. The fan-out is what shapes this design, and it is why servers are sized from the peak at {{target_util}} use, with a spare zone, giving {{servers}}. The bar to watch is the ledger one. If every win called the ledger, the ledger would see {{peak_wins}}. With money moved to servers ahead of spending, it sees {{budget_tps}}, which {{ledger_shards}} can take.</p>
+<figure data-figure="load"></figure>
+
+<h3>The API</h3>
+<p>Three calls come in from outside, and one goes out to bidders.</p>
+<pre><code>GET /ad
+  query:   slot id, page id, request id
+  returns: the winning ad, or empty if nobody won</code></pre>
+<p class="note">The request id becomes the auction id, so a retry of the same page request is the same auction.</p>
+<pre><code>POST /bid-request   (to each invited bidder)
+  body:    auction id, slot, floor price, page details
+  returns: a bid with an amount and an ad, or no bid</code></pre>
+<pre><code>GET /beacon
+  query:   auction id, ad id
+  returns: nothing the page waits for</code></pre>
+<pre><code>POST /budget/leases   (between our own services)
+  body:    advertiser id, server id
+  returns: the money moved, which may be less than asked or none</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the ledger and the log keep. <code>budgets</code> has one row for each advertiser, and its balance is the only truth about what they may still spend. <code>leases</code> records money that has moved to one server. <code>wins</code> has one row for each auction won, and its primary key is the auction id, which is how a second charge is refused. All money is a whole number of micro-dollars, never a fraction, so prices add up exactly. The auction log and archive hold the raw records of every auction: {{log_day}} a day, and {{log_total}} over the {{log_days}} we keep them, in cheap storage.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the page. A request reaches the ad gateway, which sends it to an auction server and starts the clock. The auction server reads the slot's floor and the list of bidders to invite from a cache of rules, and sends bid requests to the bidders. It picks a winner from what comes back in time. It spends from money already set aside on that server, which the budget service moved there from the ledger. It writes a win record to the auction log and answers. Later the page sends a beacon when the ad is really shown, and the impression tracker writes that to the same log. A settler reads both, charges the ledger once for each auction, and gives money back when no beacon came. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Running an auction</h3>
+<p>This is the path with the clock on it. {{fig:open}} walks it message by message. Notice that bid requests go out together, that there is a cut-off on the way back, and that the log write is not waited on. The ledger never appears in this path for an advertiser whose money is already on the server, and that is the point of the budget design later on; the few that have none are the exception it deals with.</p>
+<figure data-figure="open"></figure>
+
+<h3>Charging a shown ad</h3>
+<p>Money is not taken when the auction is won. It is taken when the ad has been shown. {{fig:charge}} shows the path. The framed step only runs when no beacon came within {{beacon_window_s}}, and gives the money back. Both records can arrive in any order and more than once, which is why the settler works by auction id.</p>
+<figure data-figure="charge"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Collecting bids against a clock that cannot move. Choosing the winner and an exact price. And keeping budgets safe while no win calls the ledger.</p>
+
+<h3>Collecting bids in time</h3>
+<p>The page gives {{deadline_ms}}. {{fig:time}} splits it. We wait for bidders at most {{bidder_timeout_ms}}, our own steps take {{own_work_ms}} with nothing waited on, and that leaves {{slack_ms}} for the trip in from the page and the answer back out. The wait is the only part we can lengthen, and only by taking time from the network, so it is a number we choose once and hold to.</p>
+<figure data-figure="time"></figure>
+
+<h4>Option 1: wait for every bidder</h4>
+<p>It sounds fair, and it is the easiest to build. But each of {{bidders_per_auction}} answers too late about {{slow_pct}} of the time, and one late bidder is enough to hold up the auction. {{fig:stall}} works it out: {{stall_share}} of auctions are held up, and each of those misses the page. At peak that is a great many blank slots every second.</p>
+<figure data-figure="stall"></figure>
+
+<h4>Option 2: one fixed cut-off</h4>
+<p>Send every request together, and at {{bidder_timeout_ms}} take whatever has come. {{fig:collect}} shows it. A bidder that is late is simply not in this auction. Slow bidders can no longer delay anyone. The cost is that some bids are lost: at peak about {{late_requests_s}} are answered too late. Retrying a slow bidder inside the window does not help, because there is no time left for a second try.</p>
+<figure data-figure="collect"></figure>
+
+<h4>Option 3: the cut-off, plus a stop for bidders that keep failing</h4>
+<p>A bidder that is down answers late every time, and we would keep sending it requests and sitting out the whole wait for nothing. So we count how often each bidder is late, and when it is far above the usual {{slow_pct}} we stop asking it for a while. Then we ask a small share again, and if those answers are in time, it goes back to normal. {{fig:breaker}} shows the three states.</p>
+<figure data-figure="breaker"></figure>
+<figure id="cut-options"><table class="compare">
+<thead><tr><th>Wait for every bidder</th><th>One fixed cut-off</th><th class="picked">Cut-off, and skip failing bidders<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Every bid is counted</li></ul></td><td><ul><li>The page is never held up</li><li>Simple</li></ul></td><td class="picked"><ul><li>The page is never held up</li><li>A dead bidder costs no waiting</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A slow bidder holds up the page</li><li>The share held up grows with the number of bidders</li></ul></td><td><ul><li>Late bids are lost</li><li>A dead bidder still gets requests</li></ul></td><td class="picked"><ul><li>Late bids are lost</li><li>A bidder that is skipped loses its chance to win</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to collect bids</figcaption></figure>
+<p>{{fig:cut-options}} compares them. <b>We choose the cut-off with the stop for failing bidders.</b> The cut-off comes from the {{slack_ms}} of slack, not from a guess about bidders. We measure it on our own monotonic clock, starting from the moment the gateway received the request and passing that start along, so the time already used on the way in is not forgotten and our clock never has to agree with anyone else's.</p>
+<div class="talk"><p><b>Interviewer:</b> A bidder is quick on most slots and slow on a few. Does your stop punish it?</p><p><b>You:</b> Only if its late share over a short window is well above normal. We count per bidder, and a few slow slots do not trip it. If it trips, we skip it, then ask a small share of auctions to see whether it has recovered.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Late bids are lost.</b> About {{late_requests_s}} are answered too late at peak. That is the price of never being held up. Bidders can see their own late rate and fix it.</li>
+<li><b>The stop can flap.</b> A bidder that is on the edge trips and recovers again and again. Skipping for a pause, then asking only a small share, keeps that cheap.</li>
+<li><b>Our own steps stretch under load.</b> If they take longer than {{own_work_ms}}, the slack is gone. That is why servers run at {{target_util}} of what they can take, and why we keep enough for one lost zone.</li>
+</ul>
+
+<h3>Choosing the winner and an exact price</h3>
+<p>The bids that came in time are now a list, and the price is the part that has to be exact. {{fig:price}} follows one auction with real bids, in whole micro-dollars. One bidder bids highest but cannot afford it, so that bid is removed first. The best remaining bidder wins and pays what the runner-up bid, and a lone bidder pays the floor.</p>
+<figure data-figure="price"></figure>
+
+<h4>Option 1: first price</h4>
+<p>The winner pays what they bid. It is the simplest rule. But a bidder who knows that will bid less than the ad is worth and guess what others bid, so bids stop meaning anything and bidders spend their effort on guessing. We would be building a guessing game.</p>
+
+<h4>Option 2: the winner pays the runner-up's bid</h4>
+<p>The winner pays the next best bid. Now a bidder does best by bidding what the ad is worth, because a higher bid cannot raise their own price, only their chance. Bids become honest and simple for bidders to build.</p>
+
+<h4>Option 3: the runner-up's bid, or the floor if that is higher</h4>
+<p>The same, with a minimum. The price is the larger of the runner-up's bid and the slot's floor, so the publisher is never paid less than the floor, and a lone bidder pays the floor instead of nothing.</p>
+<figure id="price-options"><table class="compare">
+<thead><tr><th>Winner pays their own bid</th><th>Winner pays the runner-up</th><th class="picked">Runner-up, never below the floor<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Easy to explain</li></ul></td><td><ul><li>Bids are honest</li><li>Easy for bidders to build</li></ul></td><td class="picked"><ul><li>Bids are honest</li><li>The publisher has a minimum</li><li>One bidder still has a price</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Bidders guess and shade bids</li><li>The price swings with others' guesses</li></ul></td><td><ul><li>A lone bidder pays nothing</li></ul></td><td class="picked"><ul><li>The price depends on bids that arrived in time</li><li>Needs a floor kept for every slot</li></ul></td></tr>
+</tbody></table><figcaption>Three rules for the price</figcaption></figure>
+<p>{{fig:price-options}} compares them. <b>We choose the runner-up's bid, never below the floor.</b> The order of the steps matters as much as the rule. First, each bidder keeps only their best bid, otherwise a bidder could send two bids and set their own price. Second, we remove every bid that is invalid, below the floor, or more than the advertiser holds on this server. Only then do we sort and set the price. If the price came from a bid that is dropped later, we would charge a price nobody could reproduce. Ties are broken by a hash of the auction id and the bidder id, never by who arrived first, so replaying the auction from its log gives the same winner. And all of it is whole micro-dollars, with no division, so nothing drifts by a fraction on a win.</p>
+<div class="talk"><p><b>Interviewer:</b> The page retries its ad request after a timeout. Can the advertiser be charged twice?</p><p><b>You:</b> The gateway makes the auction id from the page's request id, so the retry is the same auction. Both runs may spend from a lease, maybe for different winners, and both write a win record with that id. The page shows only the answer it got, and its beacon carries the ad as well as the auction id. So the settler writes one win row for the id, for the run whose ad was shown, and gives back what the other run spent to that run's advertiser. With no beacon, both are given back. The gateway also keeps the auction id for a short time and answers a repeat with the first result when it can.</p></div>
+<p>{{fig:retry}} draws that retry: two runs under one auction id, one charge for the ad that was shown, and the other run's money given back.</p>
+<figure data-figure="retry"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The price depends on bids that arrived in time.</b> A late bid that would have raised the price costs the publisher a little. That is the other side of the cut-off.</li>
+<li><b>A lone bidder pays only the floor.</b> If floors are set too low, that is money left on the table. Floors are kept in the rules cache and can be changed without a deploy.</li>
+<li><b>A stale affordability check.</b> A server decides what an advertiser can afford from what it holds. That is safe for the budget, because it can only be less than what the advertiser really has. The cost is that a bid the advertiser could afford may be refused when this server holds little of their money, until the next lease arrives.</li>
+</ul>
+
+<h3>Budget without overspending</h3>
+<p>The ledger knows each advertiser's balance, and thousands of servers want to spend from it. The danger is two servers each reading the same balance and each spending it. {{fig:lease}} shows the plan we choose: before a server spends anything for an advertiser, it takes a piece of their money from the ledger. After that it spends only from that piece, and the ledger is not involved in a win.</p>
+<figure data-figure="lease"></figure>
+
+<h4>Option 1: a ledger call on every win</h4>
+<p>The exact thing to do: one change to the advertiser's balance for each win, so the ledger always knows. But at peak that is {{peak_wins}}, which needs {{direct_shards}} at our planned use. Worse, every change for one advertiser lands on one row: the biggest would take {{big_direct_tps}}, against the {{row_txn}} a row can take, and more shards can't split a row. It also puts the ledger on the clock path of every auction.</p>
+
+<h4>Option 2: local counters, synced later</h4>
+<p>Each server counts its own spending and tells the ledger every few seconds. It is fast and cheap. But servers cannot see each other, so every server keeps spending until it is told otherwise, and a small advertiser is overspent by as many servers as are running.</p>
+
+<h4>Option 3: move money to servers before it is spent</h4>
+<p>The budget service takes a fixed amount, {{lease_micro}} at a time, from the advertiser's balance in a single change at the ledger, and hands it to a server. Spent in full it would pay for {{wins_per_lease}}, but one server wins so rarely for one advertiser that it spends only about {{lease_used_pct}} of a piece before the piece expires. The server then spends from it with no network call. Because the money left the balance before it was spent, the sum of what servers hold and what the balance holds can never be more than the advertiser put in. Overspending cannot happen, by construction, not by timing. The ledger now sees {{refills_s}} for the money moved: each server renews each of its pieces once every {{lease_ttl_s}}, and a renewal gives back the rest and takes a new piece in one change. Advertisers too low on budget to be given a piece are charged win by win through the budget service, about {{tail_tps}}, and the settler adds {{settle_tps}} more. Together that is {{budget_tps}}, and {{fig:shards}} compares the shards needed: {{ledger_shards}}, against {{direct_shards}}.</p>
+<figure data-figure="shards"></figure>
+<figure id="budget-options"><table class="compare">
+<thead><tr><th>A ledger call on every win</th><th>Counters, synced later</th><th class="picked">Money moved ahead of spending<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Always exact</li><li>Easy to reason about</li></ul></td><td><ul><li>No ledger load</li><li>Fast</li></ul></td><td class="picked"><ul><li>Cannot overspend</li><li>The ledger is off the clock path</li><li>No advertiser row takes a change per win</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Many times the shards</li><li>A ledger slowdown slows every auction</li></ul></td><td><ul><li>Overspend by as many servers as there are</li><li>No way to take it back</li></ul></td><td class="picked"><ul><li>Money sits on servers until it is spent or returned</li><li>Small advertisers need a second path</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to keep a budget</figcaption></figure>
+<p>{{fig:budget-options}} compares them. <b>We choose moving money ahead of spending.</b> Now the charge itself. A win is spent from the piece the server holds, but the advertiser is only charged for an ad that was shown. {{fig:lifecycle}} shows the life of one win: a beacon inside the window, and the win is charged once. No beacon inside the window, and the money is given back. At any moment about {{held_unrendered}} is held for wins whose ads were never shown, since each unshown win waits for the whole window before it is given back.</p>
+<figure data-figure="lifecycle"></figure>
+<p>The settler reads win records and impressions from the log, in any order and sometimes twice, and writes the win row with the auction id as its key. A repeat hits the key and does nothing. The money already left the balance when the lease was taken, so a charge changes no balance; only a refund does. The settler adds up an advertiser's refunds over {{settle_batch_s}} and gives them back in one ledger change keyed by the advertiser and the batch, which is the {{settle_tps}} counted above. The win rows live on shards of their own, partitioned by auction id and never in a transaction with a budget row. Every win writes its row and changes it once when it settles, so they take twice {{peak_wins}}, about twice the {{direct_shards}}, spread evenly with no hot row and off the clock path. The settler marks a batch's rows refunded with the batch id before it credits the ledger, so a crash between the two replays the batch, and the ledger refuses the repeat by its key. {{fig:dedupe}} shows a repeated charge being kept once. If the settler crashes after the write and before it marks the record as read, the record is read again and refused again, which is harmless.</p>
+<figure data-figure="dedupe"></figure>
+<div class="talk"><p><b>Interviewer:</b> Two servers ask for an advertiser's last bit of money at the same moment. What happens?</p><p><b>You:</b> The ledger takes money in one statement that changes the balance only if enough is there, under the row's lock, so the second asker sees the balance after the first and gets less or nothing. A server that holds no piece for an advertiser, or is refused one, asks for one in the background. Meanwhile it charges that advertiser win by win through the budget service, until they are out. That call is on the auction's clock, so it is made for the winner only, once the price is set, to take exactly that price. If it is refused or has not answered within what is left of {{own_work_ms}}, that bid is removed and the price is set again from the bids left. Those wins are the {{tail_tps}} counted above.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A server crashes holding money.</b> A server holds pieces for about {{advertisers_per_server}}, which is {{held_by_server}}. That is stuck until the pieces expire after {{lease_ttl_s}}, about {{held_share}} of what is spent in that time. It is not overspent, only unavailable for a moment. The ledger can't know what a dead server spent, so each win record carries its lease id. A dead server's piece is given back only once the settler has read the log past its expiry, and what goes back is the piece less the wins recorded against it. A server counts the lease's {{lease_ttl_s}} from the moment it asked, before the ledger granted it, so on its own clock the piece always ends before the ledger's does, whatever the two clocks say. A win record that never reached the log is the free ad below, not a second spend.</li>
+<li><b>Pieces are large for one server.</b> A piece on every server is {{servers}} times {{lease_micro}}, so an advertiser with less than that holds money on only some servers. Their bids elsewhere wait for a piece or fall to win-by-win charging, so {{tail_win_pct}} is a guess we must measure, not a result. Sizing each piece by what that server spends for that advertiser in {{lease_ttl_s}} shrinks pieces and money held, at the cost of more renewals.</li>
+<li><b>The biggest advertiser's row.</b> It takes {{big_refills}}, or {{hot_row_util}} of the {{row_txn}} a row can take. An advertiser several times bigger would pass that. Split such a budget into several sub-budgets in separate rows.</li>
+<li><b>A win record is lost.</b> The log write is not waited on. If a server dies before it, that ad was shown and never charged. It is bounded to the last moments on that one server, and is a free ad, never an overcharge.</li>
+<li><b>A beacon comes after the refund.</b> It is charged if the advertiser still has budget, and otherwise the ad is shown free. A longer window means fewer of these and more money held.</li>
+</ul>
+<p>{{fig:crash}} draws the first of these: a server dies holding a piece, and only what it did not spend goes back, after its end. {{fig:late}} draws the last: a shown signal that comes after the money went back.</p>
+<figure data-figure="crash"></figure>
+<figure data-figure="late"></figure>
+<p>{{fig:lostwin}} draws the win record that is lost: the ad was shown, there is a shown signal and no win, so nothing is charged.</p>
+<figure data-figure="lostwin"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it coming, and what you would do. {{fig:zone}} draws the lost zone: the other zones take its share because the servers were sized for it.</p>
+<figure data-figure="zone"></figure>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Many bidders slow at once, as a network fault</td><td>Late share well above normal, bids per auction falling, fewer wins</td><td>Check the cut-off still holds; widen the stop's window; talk to the bidders</td></tr>
+<tr><td>The biggest advertiser's ledger row</td><td>Lease requests per second on one row near its limit, lock waits rising</td><td>Split that budget into sub-budgets on separate rows</td></tr>
+<tr><td>A ledger shard that is slow</td><td>Lease requests queueing, more advertisers falling to win-by-win charging</td><td>Add shards; make leases larger for steady advertisers</td></tr>
+<tr><td>The settler falling behind</td><td>Age of the oldest unsettled win rising, money held for unshown ads growing</td><td>Add settler workers, split by auction id so a win and its beacon meet on one worker; lengthen the refund batch as workers grow, since each worker batches each advertiser apart; the log keeps what they have not read</td></tr>
+<tr><td>A zone lost at peak</td><td>Servers near their limit, own steps taking longer</td><td>Servers already sized for one lost zone; shed the lowest-value slots first</td></tr>
+<tr><td>The auction log at {{log_total}}</td><td>Storage growth ahead of plan</td><td>Shorten the days kept in hot storage; sample the cold copy, since the ledger's wins table is the record that money depends on</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>A fixed cut-off.</b> The page is never held up, and the price is that some late bids are lost.</li>
+<li><b>The runner-up's price with a floor.</b> Bids are honest and the publisher has a minimum, at the cost of a price that depends on bids that arrived in time.</li>
+<li><b>Money moved to servers ahead of time.</b> No overspend and a small ledger, at the cost of money sitting on servers, and a second path for small advertisers.</li>
+<li><b>Charging on the beacon.</b> Advertisers pay only for what is shown, at the cost of money held for a while, and a free ad when a record is lost.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Auction time at p50 and p99, and the share of auctions that miss the page's limit.</li>
+<li>Late share for each bidder, and how many are being skipped.</li>
+<li>Lease requests per second, the share of advertisers charged win by win, and each row's load.</li>
+<li>Settler lag, and money held for unshown ads.</li>
+<li>The gap between money charged and what the ledger says, checked every day.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Fraud scoring before the winner is picked.</li>
+<li>A tuned wait for each bidder, instead of one for all.</li>
+<li>Leases sized for each advertiser by how fast they spend.</li>
+<li>Several regions, each with its own ledger shards and a home for each advertiser.</li>
+</ul>
+</section>

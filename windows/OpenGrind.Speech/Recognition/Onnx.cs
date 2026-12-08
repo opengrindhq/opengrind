@@ -1,0 +1,54 @@
+using Microsoft.ML.OnnxRuntime;
+
+namespace OpenGrind.Speech;
+
+/// One ONNX Runtime session on the CPU provider, with the settings the bench measured: four intra-op threads, one inter-op,
+/// and no spinning (with spinning on, ORT's workers busy-wait after each run and burn a core per thread for the whole interview).
+public sealed class OnnxModel : IDisposable
+{
+    public InferenceSession Session { get; }
+    public string Path { get; }
+    /// The options every run passes, made once and kept here.
+    private readonly RunOptions options = new();
+
+    /// The threads a model gets by default: as many as the machine has up to four, as on the Mac.
+    public static int DefaultThreads => Math.Min(Environment.ProcessorCount, 4);
+
+    public OnnxModel(string path, int? threads = null)
+    {
+        Path = path;
+        var options = new SessionOptions
+        {
+            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+            IntraOpNumThreads = threads ?? DefaultThreads,
+            InterOpNumThreads = 1,
+        };
+        options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+        Session = new InferenceSession(path, options);
+    }
+
+    /// Runs the model. ONNX Runtime hands the native run only the handles of the options and the inputs, so nothing keeps those objects
+    /// alive while it runs: the collector may finalize them, freeing the native options or unpinning an input's array, under the running
+    /// model. Native AOT's collector did, and ONNX Runtime crashed reading freed memory. Every run goes through here.
+    public IDisposableReadOnlyCollection<OrtValue> Run(IReadOnlyDictionary<string, OrtValue> inputs, IReadOnlyCollection<string> outputs)
+    {
+        var results = Session.Run(options, inputs, outputs);
+        GC.KeepAlive(inputs);
+        GC.KeepAlive(options);
+        return results;
+    }
+
+    public void Dispose()
+    {
+        Session.Dispose();
+        options.Dispose();
+    }
+}
+
+/// Tensor construction over arrays the caller keeps alive for the call.
+public static class Ort
+{
+    public static OrtValue Floats(float[] data, params long[] shape) => OrtValue.CreateTensorValueFromMemory(data, shape);
+    public static OrtValue Longs(long[] data, params long[] shape) => OrtValue.CreateTensorValueFromMemory(data, shape);
+    public static OrtValue Ints(int[] data, params long[] shape) => OrtValue.CreateTensorValueFromMemory(data, shape);
+}

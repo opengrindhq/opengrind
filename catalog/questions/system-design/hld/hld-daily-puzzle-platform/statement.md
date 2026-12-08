@@ -1,0 +1,3 @@
+Design the backend for a platform that serves one new puzzle a day to everyone at the same time. Players open the app, solve the puzzle, submit guesses, and see their results and streaks. Because everyone starts together, traffic spikes sharply right after the puzzle goes live and then tapers off through the day.
+
+Millions of players may arrive within minutes of each other, so the system must stay responsive during the spike while keeping each player's progress and scores accurate. Walk me through how the day's puzzle is published and kept the same for every player, how guesses are validated and saved without losing progress if a player switches devices, how streaks and leaderboards are computed, and how you handle the load at launch time.

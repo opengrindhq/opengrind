@@ -1,0 +1,224 @@
+schema: 1
+formats: [classic, machine-coding, implementation]
+summary: Book orders into delivery slots that never take more orders than their capacity, and move, queue and resize them.
+
+scenario:
+  opener: Design a grocery delivery booking system.
+  brief: >-
+    A grocery service delivers in time slots. Each slot can take only so many orders, because the drivers can only carry so many.
+    A customer books an order into a slot, can cancel it, or can move it to another slot. When a slot is full, an order can wait
+    for a place and gets it when one is freed. The number of places in a slot can change later. No slot may ever hold more orders
+    than its capacity. Build the classes behind the SlotBooking class described below. How you split the work between them is up to you.
+
+signature:
+  kind: class
+  name: SlotBooking
+  constructor: []
+  methods:
+    - name: add_slot
+      params:
+        - {name: slot, type: string}
+        - {name: capacity, type: int}
+      returns: bool
+      stage: book-and-cancel
+      about: Adds a slot with this many places. False if nothing was changed.
+    - name: book
+      params:
+        - {name: order, type: string}
+        - {name: slot, type: string}
+      returns: bool
+      stage: book-and-cancel
+      about: Books the order into the slot if it has a free place. False if nothing was changed.
+    - name: cancel
+      params:
+        - {name: order, type: string}
+      returns: bool
+      stage: book-and-cancel
+      about: Gives up the order's place. False if nothing was changed.
+    - name: remaining
+      params:
+        - {name: slot, type: string}
+      returns: int
+      stage: book-and-cancel
+      about: How many places are free in the slot, 0 for a slot that does not exist.
+    - name: slot_of
+      params:
+        - {name: order, type: string}
+      returns: string
+      stage: book-and-cancel
+      about: The slot the order is booked in, or the empty string.
+    - name: booked_orders
+      params:
+        - {name: slot, type: string}
+      returns: "list<string>"
+      stage: book-and-cancel
+      about: The orders booked in the slot, in the order they took their places.
+    - name: move
+      params:
+        - {name: order, type: string}
+        - {name: slot, type: string}
+      returns: bool
+      stage: move
+      about: Moves a booked order into another slot that has room, freeing its old place. False if nothing was changed.
+    - name: join_waitlist
+      params:
+        - {name: order, type: string}
+        - {name: slot, type: string}
+      returns: bool
+      stage: waitlist
+      about: Puts an order in the queue for a full slot. False if nothing was changed.
+    - name: waiting
+      params:
+        - {name: slot, type: string}
+      returns: "list<string>"
+      stage: waitlist
+      about: The orders queued for the slot, first in line first.
+    - name: set_capacity
+      params:
+        - {name: slot, type: string}
+        - {name: capacity, type: int}
+      returns: bool
+      stage: resize
+      about: Changes how many places the slot has. False if nothing was changed.
+compare: {mode: exact}
+limits: {timeMs: 2000, memoryMb: 256}
+
+requirements:
+  - id: slots
+    stage: book-and-cancel
+    text: >-
+      add_slot needs a non-empty name and a capacity of 0 or more, and a name not used before. Otherwise it returns false and
+      changes nothing. A new slot has all its places free.
+    ask: What makes a slot valid, and what if the same slot is added twice?
+    answer: A non-empty name and a capacity of 0 or more. Adding a name that exists does nothing and the first capacity stays.
+  - id: capacity
+    stage: book-and-cancel
+    text: >-
+      book puts the order in the slot if the slot exists and has a free place, and returns true. A slot never holds more orders
+      than its capacity. remaining is the capacity minus the orders booked, and 0 for a slot that does not exist.
+    ask: What happens when the slot is full?
+    answer: The booking is turned away and nothing changes. The last free place goes to whoever asks first.
+  - id: one-place
+    stage: book-and-cancel
+    text: >-
+      An order holds at most one place. book for an order that is already booked, in the same slot or another, returns false
+      and changes nothing. An empty order name is refused.
+    ask: Can one order be booked twice?
+    answer: No. An order has one place at most. To change it, cancel it first.
+  - id: cancel
+    stage: book-and-cancel
+    text: >-
+      cancel frees the order's place and returns true. For an order that holds no place it returns false. A cancelled order may
+      be booked again, in any slot.
+    ask: What does cancel do, and can the order book again?
+    answer: It frees the place. Calling it for an order with no place returns false. The order is free to book again.
+  - id: lookups
+    stage: book-and-cancel
+    text: >-
+      slot_of returns the empty string for an order that is not booked. booked_orders lists the orders in the order they took
+      their places, and is empty for a slot that does not exist. Calls come in the order they happen, and no time is involved.
+    ask: In what order are booked orders listed, and what do unknown names return?
+    answer: In the order they took the place. Unknown names give the empty string, an empty list or 0. Calls arrive in order.
+    volunteer: true
+  - id: bad-requests
+    stage: book-and-cancel
+    text: Nothing throws. A request that cannot be carried out returns false and changes nothing.
+    ask: What should happen on a request that can't be met?
+    answer: Nothing throws. Return false and change nothing.
+    volunteer: true
+  - id: move
+    stage: move
+    text: >-
+      move works only if the order is booked, the target slot exists and is a different slot, and it has a free place. Then the
+      order takes a place in the target, at the end of its list, and its old place is freed. Otherwise the order keeps its old
+      place and nothing changes.
+    ask: When can a booking be moved, and what if the target is full?
+    answer: When the order is booked and another slot has room. If the move fails the order keeps its first place, so it is never left with none.
+  - id: waitlist
+    stage: waitlist
+    text: >-
+      join_waitlist works only if the slot exists, the order name is not empty, the order is neither booked nor waiting anywhere,
+      and the slot has no free place. Otherwise it returns false. Queued orders wait first come, first served.
+    ask: Who can join a waiting list, and in what order are they served?
+    answer: An order with no place and no queue, for a slot that is full. First come, first served.
+  - id: promotion
+    stage: waitlist
+    text: >-
+      Whenever a place is freed in a slot, by cancel or by a move out of it, the first order in its queue takes it, ends up at the
+      end of the booked list, and leaves the queue. A waiting order has no slot, so slot_of is empty and book and move refuse it.
+      cancel on a waiting order removes it from its queue and returns true.
+    ask: What happens to the queue when a place is freed, and can a waiting order do anything else?
+    answer: The first in line gets the place at once. A waiting order can only be cancelled; it cannot book or move.
+  - id: resize
+    stage: resize
+    text: >-
+      set_capacity needs an existing slot and a capacity of 0 or more, and replaces the old capacity. Lowering it below the orders
+      already booked removes nobody. remaining is never below 0, and no order in the queue is promoted until a place is free
+      again. Raising it promotes queued orders, first come first served, until the slot is full or the queue is empty.
+    ask: What if the capacity drops below the orders already booked, or rises while orders wait?
+    answer: Booked orders stay, and nobody new gets in until there is room. When it rises, the queue fills the new places in order.
+
+stages:
+  - id: book-and-cancel
+    title: Book and cancel
+    goal: Orders take places in slots, and a slot never takes more than its capacity.
+    minutes: {machine-coding: 35, implementation: 15}
+  - id: move
+    title: Move a booking
+    goal: A booked order moves to another slot, or keeps its place.
+    minutes: {machine-coding: 25, implementation: 12}
+  - id: waitlist
+    title: Waiting lists
+    goal: Orders queue for a full slot and get the first place that is freed.
+    minutes: {machine-coding: 30, implementation: 18}
+  - id: resize
+    title: Change a slot's capacity
+    goal: The number of places in a slot changes after bookings exist.
+    minutes: {machine-coding: 20, implementation: 10}
+
+twists:
+  - id: resize
+    say: A driver calls in sick, so a slot's capacity drops. Another van comes, and it rises. What changes?
+    listenFor:
+      - The capacity is one number inside the slot, and the check for room reads it, so only the slot and one call change.
+      - Lowering it never throws out a booking, and freed or new places go to the queue in order.
+    stage: resize
+  - id: express-slots
+    say: Express slots cost more and take only orders marked urgent. How do you add them?
+    listenFor:
+      - Whether an order may enter a slot becomes a rule the slot owns, next to the capacity check.
+      - Booking, moving and promotion all ask the same rule, so none of them is edited.
+  - id: zones
+    say: Each slot belongs to a delivery zone, and an order can only use slots in its own zone. Where does that go?
+    listenFor:
+      - The order's zone and the slot's zone meet in one check that every way into a slot passes through.
+      - A promotion from the queue must pass it too.
+  - id: per-customer-limit
+    say: A customer may have at most two orders in one slot. What changes?
+    listenFor:
+      - An order needs an owner, and the schedule counts them, so the order name alone is not enough.
+      - The new check sits beside the capacity check, in the one place that takes a place.
+  - id: last-place
+    say: Two customers click for the last place at the same moment. What happens in your code?
+    listenFor:
+      - Checking for room and taking the place must be one step, or both succeed.
+      - One lock for the slot, or a conditional increment of its counter, makes the step atomic.
+      - Moving between two slots takes two locks, in a fixed order.
+
+design:
+  overview: >-
+    The thin class only passes calls along and turns nothing into the answer each method returns. A schedule owns the slots and
+    knows where every order is placed or waiting, and every way into a slot goes through one method of the slot that checks for
+    room and takes the place in a single step. Each slot owns its booked orders and its queue, and when a place is freed the
+    schedule hands it to the first order waiting, so booking, moving and resizing never repeat the capacity rule.
+
+hints:
+  - level: 1
+    text: Which one place in your code decides whether a slot has room? Try to make it exactly one.
+    when: stuck on where to start
+  - level: 2
+    text: Let the slot check for room and take the place in one step, so a caller cannot do the one without the other.
+    when: the capacity check is copied in several methods
+  - level: 3
+    text: Keep a map from order to slot beside the slots, so finding where an order sits is one lookup.
+    when: cancel has to search every slot

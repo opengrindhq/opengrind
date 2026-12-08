@@ -1,0 +1,569 @@
+# The figures of hld-e-commerce-store, in figure format 1.
+format: 1
+
+given:
+  orders: ['o-5001', 'o-5002']
+  events: ['e-91', 'e-92']
+  versions: [1, 2]
+  late_by: 4
+  products: ['p-88', 'p-91']
+  prices: ['19.99', '4.50']
+  totals: ['62.97', '4.50']
+  carts: ['c-7']
+  qty: [2, 1]
+  bucket_ids: ['b-1', 'b-2']
+  hold_ends: ['2026-11-05 10:15', '2026-11-05 10:16']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one page view from browser to catalog}
+  - {id: search, role: answer, label: search on its own copy}
+  - {id: cart, role: answer, label: a cart}
+  - {id: checkout, role: answer, label: 'checkout, stock and orders'}
+  - {id: stock, role: answer, label: units spread over rows}
+  - {id: pay, role: answer, label: a payment provider}
+  - {id: recovery, role: answer, label: settling stuck orders}
+  - {id: events, role: answer, label: telling fulfilment}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Browser, kind: client, layer: 0, note: where the shopper shops}
+    - {id: cdn, label: Product CDN, kind: edge, layer: 1, note: answers most page views, hover: Keeps copies of product pages near shoppers so most views never reach us}
+    - {id: catalog, label: Catalog service, kind: service, lane: read, layer: 2, note: knows every product, hover: Asked only when the CDN has no copy}
+    - {id: gateway, label: API gateway, kind: edge, layer: 1, note: sends each request on, reveal: search}
+    - {id: search, label: Search index, kind: search, layer: 2, note: finds products by words, hover: 'A copy of the catalog built for queries, a few seconds behind', reveal: search}
+    - {id: cart, label: Cart service, kind: service, lane: write, layer: 2, note: holds what they want, reveal: cart}
+    - {id: cartstore, label: Cart store, kind: database, layer: 3, note: every shopper's list, hover: A cart keeps no stock, reveal: cart}
+    - {id: checkout, label: Checkout, kind: service, lane: write, layer: 2, note: runs each purchase, reveal: checkout, hover: Keeps nothing itself; every decision is written to a store}
+    - id: stock
+      label: Stock store
+      kind: database
+      layer: 3
+      note: units left to sell
+      hover: The only place that decides whether a unit is sold
+      reveal: checkout
+      compartments:
+      - title: each product
+        lines:
+        - {text: 'units left, never below zero', reveal: checkout}
+        - {text: spread over several rows, reveal: stock}
+        - {text: units kept for a checkout until a time, reveal: stock}
+    - id: orders
+      label: Order store
+      kind: database
+      layer: 3
+      note: every order's state
+      reveal: checkout
+      hover: Holds each order's state and the events still to send
+      compartments:
+      - title: each order
+        lines:
+        - {text: 'state: PENDING to PAID to CONFIRMED', reveal: checkout}
+        - {text: 'a version that rises with each change', reveal: pay}
+        - {text: 'one payment, keyed by the order id', reveal: pay}
+        - {text: events still to send, reveal: events}
+    - {id: payments, label: Payments, kind: external, layer: 3, note: moves the money, reveal: pay, hover: 'Sets money aside, takes it later or releases it, and honours a client key'}
+    - {id: reconciler, label: Payment reconciler, kind: worker, lane: read, note: settles stuck orders, hover: 'Asks the provider what happened, by the order id', layer: 2, reveal: recovery}
+    - {id: relay, label: Event relay, kind: worker, lane: write, layer: 4, note: sends waiting events on, hover: Reads the events written with each order change and publishes them, reveal: events}
+    - {id: bus, label: Order events, kind: queue, layer: 5, note: events on their way, reveal: events}
+    - {id: fulfil, label: Fulfilment, kind: worker, lane: write, layer: 6, note: packs and ships, reveal: events}
+    edges:
+    - {from: client, to: cdn, label: asks for a page}
+    - {from: cdn, to: catalog, label: fetches it if no copy}
+    - {from: client, to: gateway, label: 'searches, fills a cart, pays', reveal: search}
+    - {from: gateway, to: search, label: looks up matches, reveal: search}
+    - {from: gateway, to: cart, label: changes the cart, reveal: cart}
+    - {from: cart, to: cartstore, label: saves the list, reveal: cart}
+    - {from: gateway, to: checkout, label: places the order, reveal: checkout}
+    - {from: checkout, to: stock, label: 'keeps units, then sells them', reveal: checkout}
+    - {from: checkout, to: orders, label: writes each step, reveal: checkout}
+    - {from: checkout, to: payments, label: 'sets money aside, then takes it', reveal: pay}
+    - {from: reconciler, to: orders, label: finds stuck orders, reveal: recovery}
+    - {from: reconciler, to: payments, label: asks what happened, reveal: recovery}
+    - {from: orders, to: relay, label: hands over unsent events, reveal: events}
+    - {from: relay, to: bus, label: publishes them, async: true, reveal: events}
+    - {from: bus, to: fulfil, label: delivers each order, async: true, reveal: events}
+
+- id: load
+  form: chart
+  title: Rates at the peak and in the sale
+  reveal:
+  - {id: normal, role: answer, label: an ordinary peak}
+  - {id: flash, role: answer, label: the hot item's sale}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Orders per second, value: '{{peak_order_qps}}'}
+      - {label: Cart changes per second, value: '{{cart_qps}}'}
+      - {label: Page views past the CDN, value: '{{origin_view_qps}}'}
+      - {label: Searches per second, value: '{{search_qps}}', tone: accent}
+      - {label: Attempts for the hot item, value: '{{flash_rate}}', tone: bad, reveal: flash}
+      - {label: What one stock row takes, value: '{{hot_row_rate}}', reveal: flash}
+
+- id: schema
+  form: network
+  title: What the store keeps
+  caption: Products, carts, stock, orders, payments and events, with example rows
+  reveal:
+  - {id: catalog, role: answer, label: the products shoppers browse}
+  - {id: cart, role: answer, label: carts}
+  - {id: stock, role: answer, label: units of stock split across rows}
+  - {id: holds, role: answer, label: what a hold keeps}
+  network:
+    style: tables
+    nodes:
+    - id: products
+      label: products
+      note: Read by id from the catalog service and copied into the search index.
+      compartments:
+      - title: columns
+        lines:
+        - {text: product_id, sub: text, badge: pk, note: The product}
+        - {text: title, sub: text, note: What the shopper reads}
+        - {text: price, sub: decimal, note: 'Re-checked at checkout'}
+        - {text: updated_at, sub: timestamp, note: When it last changed}
+      - title: example rows
+        columns: [product_id, title, price]
+        lines:
+        - cells: ['{{given.products[0]}}', Desk lamp, '{{given.prices[0]}}']
+        - cells: ['{{given.products[1]}}', Kettle, '{{given.prices[1]}}']
+    - id: carts
+      label: carts
+      note: A cart keeps no stock. It is only a list of what the shopper wants.
+      reveal: cart
+      compartments:
+      - title: columns
+        lines:
+        - {text: cart_id, sub: text, badge: pk, note: The cart}
+        - {text: product_id, sub: text, badge: pk, note: One line for each product}
+        - {text: qty, sub: int, note: How many}
+      - title: example rows
+        columns: [cart_id, product_id, qty]
+        lines:
+        - cells: ['{{given.carts[0]}}', '{{given.products[0]}}', '{{given.qty[0]}}']
+        - cells: ['{{given.carts[0]}}', '{{given.products[1]}}', '{{given.qty[1]}}']
+    - id: stock
+      label: stock_buckets
+      note: The units of one product, split over several rows.
+      reveal: stock
+      compartments:
+      - title: columns
+        lines:
+        - {text: product_id, sub: text, badge: pk, note: The product}
+        - {text: slot, sub: text, badge: pk, note: Which row of that product}
+        - {text: units, sub: int, note: 'Units free in this row, never below zero'}
+      - title: example rows
+        columns: [product_id, slot, units]
+        lines:
+        - cells: ['{{given.products[0]}}', '{{given.bucket_ids[0]}}', '{{bucket_units}}']
+        - cells: ['{{given.products[0]}}', '{{given.bucket_ids[1]}}', '{{bucket_units}}']
+    - id: holds
+      label: holds
+      note: Units kept for one checkout until a time.
+      reveal: holds
+      compartments:
+      - title: columns
+        lines:
+        - {text: order_id, sub: text, badge: pk, note: The order that holds them}
+        - {text: product_id, sub: text, badge: pk, note: The product}
+        - {text: slot, sub: text, badge: pk, note: Which row of that product}
+        - {text: units, sub: int, note: How many are kept}
+        - {text: ends_at, sub: timestamp, note: 'After this the units count as free'}
+      - title: example rows
+        columns: [order_id, slot, ends_at]
+        lines:
+        - cells: ['{{given.orders[0]}}', '{{given.bucket_ids[0]}}', '{{given.hold_ends[0]}}']
+        - cells: ['{{given.orders[1]}}', '{{given.bucket_ids[1]}}', '{{given.hold_ends[1]}}']
+
+- id: schema-money
+  form: network
+  title: What orders and payments keep
+  reveal:
+  - {id: orders, role: answer, label: orders}
+  - {id: payments, role: answer, label: payments}
+  - {id: events, role: answer, label: the events to send}
+  network:
+    style: tables
+    nodes:
+    - id: orders
+      label: orders
+      note: One row for each order. It moves through its states one way.
+      compartments:
+      - title: columns
+        lines:
+        - {text: order_id, sub: text, badge: pk, note: 'Made on the shopper''s page, so a double click repeats it'}
+        - {text: state, sub: text, note: 'PENDING, PAID, CONFIRMED or CANCELLED'}
+        - {text: total, sub: decimal, note: Exact to the cent}
+        - {text: version, sub: int, note: Goes up with every change}
+      - title: example rows
+        columns: [order_id, state, total, version]
+        lines:
+        - cells: ['{{given.orders[0]}}', PAID, '{{given.totals[0]}}', '{{given.versions[1]}}']
+        - cells: ['{{given.orders[1]}}', PENDING, '{{given.totals[1]}}', '{{given.versions[0]}}']
+    - id: paymentrows
+      label: payments
+      note: One row for each order's payment.
+      reveal: payments
+      compartments:
+      - title: columns
+        lines:
+        - {text: payment_key, sub: text, badge: pk, note: 'The order id, unique: a second row for it is refused'}
+        - {text: order_id, sub: text, badge: fk, ref: orders.order_id, note: The order paid for}
+        - {text: state, sub: text, note: 'set aside, captured or voided'}
+        - {text: amount, sub: decimal, note: What was asked for}
+      - title: example rows
+        columns: [payment_key, state, amount]
+        lines:
+        - cells: ['{{given.orders[0]}}', captured, '{{given.totals[0]}}']
+        - cells: ['{{given.orders[1]}}', set aside, '{{given.totals[1]}}']
+    - id: outbox
+      label: outbox
+      note: Written in the same transaction as the order change it describes.
+      reveal: events
+      compartments:
+      - title: columns
+        lines:
+        - {text: event_id, sub: text, badge: pk, note: How a consumer spots a repeat}
+        - {text: order_id, sub: text, badge: fk, ref: orders.order_id, note: The order it is about}
+        - {text: version, sub: int, note: The order's version when it was written}
+        - {text: sent, sub: boolean, note: Set when the relay has published it}
+      - title: example rows
+        columns: [event_id, order_id, version]
+        lines:
+        - cells: ['{{given.events[0]}}', '{{given.orders[0]}}', '{{given.versions[0]}}']
+        - cells: ['{{given.events[1]}}', '{{given.orders[0]}}', '{{given.versions[1]}}']
+
+- id: browse
+  form: sequence
+  title: Opening a page and searching
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: cdn, of: diagram}
+    - {id: catalog, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: search, of: diagram}
+    frames:
+    - {id: on-a-cdn-miss, label: on a CDN miss}
+    messages:
+    - {from: client, to: cdn, label: 'page for {{given.products[0]}}', detail: The browser asks for a product page and the CDN looks for a copy.}
+    - {from: cdn, to: catalog, label: 'no copy, fetch it', frame: on-a-cdn-miss, detail: 'Only when it has no copy, the CDN asks the catalog service, which keeps the copy for next time.'}
+    - {from: catalog, to: cdn, label: the page, reply: true, frame: on-a-cdn-miss, detail: The catalog service answers with the product record.}
+    - {from: cdn, to: client, label: the page, reply: true, detail: 'Most page views end here, so only {{origin_view_qps}} reach the catalog.'}
+    - {from: client, to: gateway, label: search for a lamp, detail: 'A search goes through the gateway, never through the CDN.'}
+    - {from: gateway, to: search, label: look up matches, detail: 'The gateway asks the search index, which answers from its own copy of the catalog.'}
+    - {from: search, to: gateway, label: matches, reply: true, detail: The index returns the best matches with a price and stock that may be a few seconds old.}
+    - {from: gateway, to: client, label: results, reply: true, detail: The shopper sees the results. Exact price and stock are checked again at checkout.}
+
+- id: checkout
+  form: sequence
+  title: Checking out and paying
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: checkout, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: payments, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: 'place {{given.orders[0]}}', detail: 'The page sends the cart with one order id made on the page, so a double click carries the same id.'}
+    - {from: gateway, to: checkout, label: pass on, detail: The gateway sends it to a checkout server.}
+    - {from: checkout, to: stock, label: 'keep {{given.qty[0]}}', detail: 'One conditional decrement for each item takes the units and records an end time {{hold_s}} from now.'}
+    - {from: stock, to: checkout, label: kept, reply: true, detail: 'If any row had too few units, nothing is kept. Units already taken for this order are put back through its hold rows, and the shopper is told which item is gone. A crash before that undo still frees them when the holds end.'}
+    - {from: checkout, to: orders, label: save PENDING, detail: One transaction writes the order as PENDING and the event to send later.}
+    - {from: checkout, to: payments, label: 'set aside {{given.totals[0]}}', detail: 'It asks for the money to be set aside, not taken, with the order id as the key.'}
+    - {from: payments, to: checkout, label: approved, reply: true, detail: The card's bank has set the money aside.}
+    - {from: checkout, to: orders, label: mark PAID, detail: One transaction sets the order PAID and writes the event for fulfilment.}
+    - {from: checkout, to: stock, label: sell, detail: 'The held units become sold. If this is repeated it changes nothing.'}
+    - {from: checkout, to: payments, label: take it, detail: 'Only now is the money taken, with the same order key.'}
+    - {from: checkout, to: gateway, label: confirmed, reply: true, detail: The checkout service answers that the order is confirmed.}
+    - {from: gateway, to: client, label: confirmed, reply: true, detail: The shopper's page shows the order.}
+
+- id: ship
+  form: sequence
+  title: Telling fulfilment about an order
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: orders, of: diagram}
+    - {id: relay, of: diagram}
+    - {id: bus, of: diagram}
+    - {id: fulfil, of: diagram}
+    messages:
+    - {from: relay, to: orders, label: 'anything unsent?', detail: 'The relay polls the order store for event rows not yet sent, oldest first.'}
+    - {from: orders, to: relay, label: '{{given.events[0]}} for {{given.orders[0]}}', reply: true, detail: The rows come back with their event ids and the order version.}
+    - {from: relay, to: bus, label: 'publish {{given.events[0]}}', async: true, detail: 'It publishes each event to the queue. If it dies here, the row is still unsent and goes out again.'}
+    - {from: relay, to: orders, label: 'mark {{given.events[0]}} sent', detail: Only after the queue has the event does it mark the row sent.}
+    - {from: bus, to: fulfil, label: 'deliver {{given.events[0]}}', async: true, detail: 'The queue delivers at least once, so the same event can arrive twice.'}
+    - {from: fulfil, label: skip a repeat, detail: Fulfilment keeps the event ids it has handled and drops a repeat.}
+    - {from: fulfil, label: 'ship {{given.orders[0]}}', detail: It packs and ships the order.}
+
+- id: recover
+  form: sequence
+  title: Looking for orders stuck mid-payment
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: reconciler, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: payments, of: diagram}
+    frames:
+    - {id: if-no-approval, label: if there is no approval}
+    messages:
+    - {from: reconciler, to: orders, label: 'any stuck orders?', detail: 'Every {{check_every_s}} it looks for orders still PENDING, or PAID but not CONFIRMED, past the longest payment wait.'}
+    - {from: orders, to: reconciler, label: '{{given.orders[1]}}, PENDING', reply: true, detail: 'On average each pass finds {{per_check}}.'}
+    - {from: reconciler, to: payments, label: 'what happened to {{given.orders[1]}}?', detail: It asks the provider what happened to that order id.}
+    - {from: payments, to: reconciler, label: approved or not, reply: true, detail: 'The provider says approved, or has nothing for that key.'}
+    - {from: reconciler, to: orders, label: mark PAID, detail: 'If it was approved and the hold is still live, the order is marked PAID if its version is unchanged, then finished like any PAID order: sell, then capture with the same key. If the hold has lapsed, it is voided and cancelled instead.'}
+    - {from: reconciler, to: orders, label: 'cancel if still version {{given.versions[0]}}', frame: if-no-approval, detail: 'Otherwise it sets the order CANCELLED, only if its version is still the one it read. If a checkout server marked it PAID meanwhile, this changes nothing and the reconciler stops.'}
+    - {from: reconciler, to: payments, label: 'release {{given.orders[1]}}', frame: if-no-approval, detail: 'Only once the cancel has committed does it void by the order key, so an approval that lands later is released. The job that frees holds then returns the units.'}
+
+- id: lost-reply
+  form: sequence
+  title: A reply that never arrives
+  reveal:
+  - {id: lost, role: setup, label: a call whose answer is lost}
+  - {id: retry, role: answer, label: the same call sent again}
+  sequence:
+    actors:
+    - {id: checkout, of: diagram}
+    - {id: payments, of: diagram}
+    messages:
+    - {from: checkout, to: payments, label: 'authorize, key {{given.orders[0]}}'}
+    - {from: payments, to: checkout, label: approved, reply: true, lost: true}
+    - {from: checkout, to: payments, label: 'same call, same key', reveal: retry}
+    - {from: payments, to: checkout, label: the same approval, reply: true, tone: good, reveal: retry}
+
+- id: pay-states
+  form: network
+  title: The states of one order
+  reveal:
+  - {id: happy, role: setup, label: an order that is paid for}
+  - {id: doubt, role: answer, label: when the answer is unknown}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pending, label: PENDING, kind: state}
+    - {id: paid, label: PAID, kind: state}
+    - {id: confirmed, label: CONFIRMED, kind: end, tone: good}
+    - {id: unknown, label: No answer yet, kind: state, tone: accent, reveal: doubt}
+    - {id: cancelled, label: CANCELLED, kind: end, tone: bad, reveal: doubt}
+    edges:
+    - {from: pending, to: paid, label: approved}
+    - {from: paid, to: confirmed, label: captured}
+    - {from: pending, to: unknown, label: no reply in time}
+    - {from: unknown, to: paid, label: provider says approved}
+    - {from: unknown, to: cancelled, label: 'no approval, void'}
+
+- id: late-approval
+  form: row
+  title: An approval that arrives after we stop waiting
+  reveal:
+  - {id: case, role: example, label: a card approved after our wait ended}
+  - {id: left, role: answer, label: cancel and walk away}
+  - {id: voided, role: answer, label: cancel and void by key}
+  row:
+    strips:
+    - label: From the start of the call
+      cells:
+      - {text: '{{pay_timeout_s}}', sub: our wait ends}
+      - {text: 'plus {{given.late_by}} s', sub: the provider approves}
+    - label: The order is cancelled and nothing more is done
+      reveal: left
+      cells:
+      - {text: cancelled, sub: the order, tone: muted}
+      - {text: held, sub: money set aside for days, tone: bad}
+      then: The shopper sees money held and no order
+    - label: The order is cancelled and the call is voided by its key
+      reveal: voided
+      cells:
+      - {text: cancelled, sub: the order, tone: muted}
+      - {text: voided, sub: the late approval, tone: good}
+      then: The money is released as soon as the approval lands
+
+- id: race
+  form: sequence
+  title: Two shoppers want the last unit
+  reveal:
+  - {id: both, role: setup, label: two shoppers ask for one unit at once}
+  - {id: outcome, role: answer, label: what each shopper gets}
+  sequence:
+    actors:
+    - {id: one, label: Shopper one, kind: client}
+    - {id: two, label: Shopper two, kind: client}
+    - {id: stock, of: diagram}
+    messages:
+    - {from: one, to: stock, label: take a unit if one is left}
+    - {from: two, to: stock, label: take a unit if one is left}
+    - {from: stock, label: 'one at a time, on the row', reveal: outcome}
+    - {from: stock, to: one, label: changed one row, reply: true, tone: good, reveal: outcome}
+    - {from: stock, to: two, label: 'changed no row, none left', reply: true, tone: bad, reveal: outcome}
+
+- id: buckets
+  form: row
+  title: One hot item against one row
+  reveal:
+  - {id: one-row, role: example, label: the hot item with one row of stock}
+  - {id: rate, role: answer, label: the rate against what one row takes}
+  - {id: split, role: answer, label: the same units in separate rows}
+  - {id: empty, role: answer, label: a shopper whose row is empty}
+  row:
+    strips:
+    - label: One row for the hot item
+      cells:
+      - {text: '{{flash_stock}}', sub: for sale}
+      - {text: '{{flash_rate}}', sub: attempts at one row, reveal: rate}
+      - {text: '{{flash_over_row}}', sub: times what it takes, tone: bad, reveal: rate}
+    - label: The same units in separate rows
+      reveal: split
+      cells:
+      - {text: '{{buckets}}', sub: rows, tone: accent}
+      - {text: '{{bucket_units}}', sub: in each row}
+      - {text: '{{hot_row_rate}}', sub: one row's limit}
+    - label: A shopper whose row is empty
+      reveal: empty
+      cells:
+      - {text: empty, sub: this row, tone: bad}
+      - {text: next, sub: try another row, tone: good}
+      then: Only when every row is empty is the item sold out
+
+- id: hold-life
+  form: network
+  title: The life of a reserved unit
+  reveal:
+  - {id: take, role: setup, label: a unit a shopper reserves}
+  - {id: lapse, role: answer, label: when nobody pays}
+  - {id: sold, role: answer, label: when payment is approved}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: free, label: Free, kind: state}
+    - {id: held, label: 'Held for {{hold_s}}', kind: state, tone: accent}
+    - {id: back, label: Free again, kind: end, reveal: lapse}
+    - {id: sold, label: Sold, kind: end, tone: good, reveal: sold}
+    edges:
+    - {from: free, to: held, label: reserve}
+    - {from: held, to: back, label: its time passes}
+    - {from: held, to: sold, label: payment approved}
+    - {from: held, to: back, label: card declined, reveal: lapse}
+
+- id: crash
+  form: sequence
+  title: A crash between two writes
+  reveal:
+  - {id: two, role: setup, label: 'two writes, then a crash'}
+  - {id: one, role: answer, label: one write that carries the event}
+  sequence:
+    actors:
+    - {id: checkout, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: bus, of: diagram}
+    - {id: relay, of: diagram}
+    messages:
+    - {from: checkout, to: orders, label: 'save {{given.orders[0]}} PAID'}
+    - {from: orders, to: checkout, label: saved, reply: true}
+    - {from: checkout, label: crashes here, tone: bad}
+    - {from: checkout, label: fulfilment is never told, tone: bad}
+    - {from: checkout, to: orders, label: 'save PAID and {{given.events[1]}} together', reveal: one}
+    - {from: orders, to: checkout, label: both saved, reply: true, reveal: one}
+    - {from: relay, to: orders, label: 'anything unsent?', reveal: one}
+    - {from: relay, to: bus, label: 'publish {{given.events[1]}}', tone: good, reveal: one}
+
+- id: relay-outage
+  form: row
+  title: The event relay stops for a while
+  reveal:
+  - {id: outage, role: example, label: the event relay stops}
+  - {id: after, role: answer, label: what waits and how it clears}
+  row:
+    strips:
+    - label: While it is down
+      cells:
+      - {text: '{{relay_outage_s}}', sub: the event relay is down}
+      - {text: '{{events_rate}}', sub: still written}
+    - label: When it comes back
+      reveal: after
+      cells:
+      - {text: '{{backlog}}', sub: waiting, tone: bad}
+      - {text: '{{catchup_s}}', sub: to clear them, tone: good}
+      then: No order is lost, and fulfilment is late by about that long
+
+- id: dedupe
+  form: row
+  title: An event that arrives twice and late
+  reveal:
+  - {id: delivered, role: example, label: what the queue delivers}
+  - {id: kept, role: answer, label: what the consumer does with each}
+  row:
+    strips:
+    - label: What arrives for one order
+      cells:
+      - {text: '{{given.events[1]}}', sub: 'order version {{given.versions[1]}}'}
+      - {text: '{{given.events[0]}}', sub: 'order version {{given.versions[0]}}, late', tone: muted}
+      - {text: '{{given.events[1]}}', sub: a repeat, tone: bad}
+    - label: What the consumer does
+      reveal: kept
+      cells:
+      - {text: applied, sub: the newest so far, tone: good}
+      - {text: ignored, sub: 'older than version {{given.versions[1]}}', tone: good}
+      - {text: skipped, sub: seen already, tone: good}
+
+- id: provider-down
+  form: sequence
+  title: The payment provider stops answering
+  reveal:
+  - {id: down, role: setup, label: a checkout while the provider is down}
+  - {id: after, role: answer, label: what the shopper and the stock see}
+  sequence:
+    actors:
+    - {id: gateway, of: diagram}
+    - {id: checkout, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: orders, of: diagram}
+    - {id: payments, of: diagram}
+    messages:
+    - {from: checkout, to: stock, label: 'keep {{given.qty[1]}}'}
+    - {from: checkout, to: orders, label: save PENDING}
+    - {from: checkout, to: payments, label: 'set aside {{given.totals[1]}}', lost: true, tone: bad}
+    - {from: checkout, to: gateway, label: 'nothing taken, retry', reply: true, tone: good, reveal: after}
+    - {from: stock, label: frees at its end time, reveal: after}
+
+- id: stock-failover
+  form: sequence
+  title: The stock store loses its main copy
+  reveal:
+  - {id: sale, role: setup, label: a unit sold just before}
+  - {id: after, role: answer, label: the copy that takes over}
+  sequence:
+    actors:
+    - {id: checkout, of: diagram}
+    - {id: stock, of: diagram}
+    - {id: copy, label: Stock copy, kind: database}
+    messages:
+    - {from: checkout, to: stock, label: 'take one of {{given.products[0]}}'}
+    - {from: stock, to: copy, label: the same change}
+    - {from: copy, to: stock, label: have it, reply: true}
+    - {from: stock, to: checkout, label: taken, reply: true}
+    - {from: stock, label: fails, tone: bad, reveal: after}
+    - {from: checkout, to: copy, label: 'take one of {{given.products[0]}}', reveal: after}
+    - {from: copy, to: checkout, label: 'taken, the last sale still counted', reply: true, tone: good, reveal: after}

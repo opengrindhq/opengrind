@@ -1,0 +1,392 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  delivery_id: d-604
+  checkout_at: "12:00"
+  accepted_at: "12:02"
+  assigned_at: "12:11"
+  pickup_at: "12:25"
+  delivered_at: "12:43"
+  route_km: 4.8
+  checkout_central_minutes: 28
+  checkout_upper_minutes: 39
+  checkout_elapsed_minutes: 43
+  assigned_central_minutes: 30
+  assigned_upper_minutes: 35
+  assigned_elapsed_minutes: 32
+  coverage_cases: 100
+  covered_cases: 90
+  zone_name: Eastbank
+  merchant_name: Garden Kitchen
+  new_merchant: Willow Meals
+  traffic_state: slow
+  old_traffic_state: usual
+  late_delivery_id: d-611
+  late_checkout_at: "19:06"
+  late_central_minutes: 26
+  late_upper_minutes: 41
+  corrected_delivered_at: "12:40"
+  corrected_minutes: 40
+  cancelled_delivery_id: d-617
+
+figures:
+- id: diagram
+  form: network
+  title: The whole delivery forecast system
+  reveal:
+  - {id: start, role: setup, label: one order asks for an arrival time}
+  - {id: labels, role: answer, label: what happens to the delivery afterwards}
+  - {id: facts, role: answer, label: facts known at that moment}
+  - {id: record, role: answer, label: what is written down to learn from}
+  - {id: promise, role: answer, label: two times for the customer}
+  - {id: deadline, role: answer, label: answering on time when a source is late}
+  - {id: check, role: answer, label: whether promises were kept}
+  - {id: release, role: answer, label: making and approving new models}
+  network:
+    style: system
+    nodes:
+    - {id: customer, label: Customer app, kind: client, note: asks when food arrives, layer: 0}
+    - {id: estimate, label: Estimate service, kind: edge, note: answers each ask, hover: Chooses the prediction stage and keeps the response within its deadline, layer: 1}
+    - {id: features, label: Feature service, kind: service, lane: read, note: gathers what is known, hover: Reads only facts dated before the cutoff and accepts aggregate updates for the feature store, reveal: facts, layer: 2}
+    - {id: store, label: Feature store, kind: cache, note: merchant and zone facts, hover: Versioned merchant and zone aggregates plus fresh traffic and supply facts, reveal: facts, layer: 3}
+    - {id: events, label: Delivery events, kind: queue, note: what happened to orders, hover: 'Order, assignment, pickup, delivery and cancellation events with event times', reveal: labels, layer: 1}
+    - {id: stream, label: Stream aggregates, kind: worker, lane: write, note: keeps supply facts fresh, hover: 'Keeps supply, demand and recent merchant facts fresh', reveal: facts, layer: 2}
+    - {id: predictor, label: Prediction model, kind: service, lane: read, note: guesses the minutes left, hover: Produces a central time and a conservative upper time, layer: 2}
+    - id: records
+      label: Prediction records
+      kind: storage
+      note: every estimate as served
+      hover: Appended before the reply, so what training sees is what the customer saw
+      layer: 2
+      compartments:
+      - title: each estimate
+        lines:
+        - {text: 'delivery and stage → promise', reveal: start}
+        - {text: 'cutoff, facts as served, model', reveal: record}
+        - {text: central and upper times, reveal: promise}
+        - {text: fallback tag, reveal: deadline}
+    - {id: builder, label: Example builder, kind: worker, lane: write, note: matches each outcome, hover: Joins a served snapshot to its eventual outcome after the delivery closes, reveal: record, layer: 2}
+    - id: warehouse
+      label: Example store
+      kind: storage
+      note: rows to learn from
+      hover: One set of rows for each prediction stage
+      reveal: record
+      layer: 3
+      compartments:
+      - title: each example
+        lines:
+        - {text: 'served facts → minutes taken', reveal: record}
+        - {text: outcome revision, reveal: record}
+        - {text: promise kept or missed, reveal: check}
+    - {id: trainer, label: Training and gates, kind: worker, lane: write, note: builds and checks models, hover: 'Trains, checks slices and sends only approved versions onward', reveal: release, layer: 4}
+    - {id: registry, label: Model registry, kind: storage, note: models and the baseline, hover: 'The baseline is always there, so serving never waits for a model', reveal: deadline, layer: 5}
+    edges:
+    - {from: customer, to: estimate, label: asks when it arrives}
+    - {from: estimate, to: features, label: asks what is known now, reveal: facts}
+    - {from: features, to: store, label: reads facts before the cutoff, reveal: facts}
+    - {from: estimate, to: predictor, label: asks for the minutes}
+    - {from: predictor, to: registry, label: loads the model to use, reveal: deadline}
+    - {from: estimate, to: records, label: writes it down first}
+    - {from: customer, to: events, label: tells what happened, async: true, reveal: labels}
+    - {from: events, to: stream, label: passes fresh events, async: true, reveal: facts}
+    - {from: stream, to: features, label: updates rolling facts, reveal: facts}
+    - {from: records, to: builder, label: passes what was served, async: true, reveal: record}
+    - {from: events, to: builder, label: adds the outcome, async: true, reveal: record}
+    - {from: builder, to: warehouse, label: saves examples, reveal: record}
+    - {from: warehouse, to: trainer, label: feeds old and new days, reveal: release}
+    - {from: trainer, to: registry, label: stores an approved model, reveal: release}
+
+- id: serve
+  form: sequence
+  title: Answering one arrival estimate
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: customer, of: diagram}
+    - {id: estimate, of: diagram}
+    - {id: features, of: diagram}
+    - {id: store, of: diagram}
+    - {id: predictor, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: customer, to: estimate, label: request ETA, detail: 'The app sends the order facts and the stage: checkout, accepted, or courier assigned.'}
+    - {from: estimate, to: features, label: ask facts, detail: 'The service sets one cutoff at request time and asks for route, merchant, zone, traffic and supply facts valid by that cutoff.'}
+    - {from: features, to: store, label: read, detail: 'The feature service reads the current version of each fact and rejects a late, missing or future-dated value.'}
+    - {from: store, to: features, label: snapshot, reply: true, detail: 'The store returns values with their timestamps, plus safe priors for values that are unavailable.'}
+    - {from: features, to: estimate, label: checked facts, reply: true, detail: 'The estimate service receives the frozen feature snapshot, its stage and any missingness flags.'}
+    - {from: estimate, to: predictor, label: score, detail: 'The predictor returns a central arrival time and an upper arrival time using the model for that stage.'}
+    - {from: predictor, to: registry, label: version, detail: 'The predictor uses the approved model version; if it is unavailable, it reads the registered baseline.'}
+    - {from: predictor, to: estimate, label: times, reply: true, detail: 'The estimate service rounds the customer promise, logs the full served snapshot and logs which fallback, if any, was used.'}
+    - {from: estimate, to: customer, label: promise, reply: true, detail: 'The app receives a range rather than a falsely precise minute. A later stage may update it only after new facts become known.'}
+
+- id: learn
+  form: sequence
+  title: Turning deliveries into approved models
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: predictor, of: diagram}
+    messages:
+    - {from: events, to: builder, label: close delivery, async: true, detail: 'When a delivery finishes, the builder joins its delivery or cancellation outcome to every prediction made for it.'}
+    - {from: builder, to: warehouse, label: examples, detail: 'One example keeps the served feature snapshot, cutoff, stage, model version, promise and elapsed-time label; invalid timestamps are quarantined.'}
+    - {from: warehouse, to: trainer, label: time split, detail: 'The trainer uses earlier days to train and later days to validate, with separate data for each prediction stage.'}
+    - {from: trainer, to: registry, label: candidate, detail: 'A candidate enters the registry only after central-error, coverage, lateness and slice gates pass.'}
+    - {from: registry, to: predictor, label: canary, detail: 'The registered model first scores in shadow, then a small share of live traffic under guardrails before it becomes the default.'}
+
+- id: load
+  form: chart
+  title: Forecasting work on a usual day
+  caption: Delivery completions, forecasts and stored prediction records derived from the stated scale
+  reveal:
+  - {id: work, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Completed deliveries, value: '{{completed_deliveries_day}}'}
+      - {label: Post-order forecasts, value: '{{forecasts_day}}', tone: accent}
+      - {label: Browse impressions, value: '{{browse_impressions_day}}', tone: good}
+
+- id: pipeline
+  form: network
+  title: From served facts to training examples
+  reveal:
+  - {id: served, role: setup, label: what is recorded at prediction time}
+  - {id: outcome, role: answer, label: what arrives after delivery closes}
+  - {id: examples, role: answer, label: examples for each prediction stage}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: request, label: Served snapshot and promise, kind: queue}
+    - {id: stages, label: Prediction stage and cutoff, kind: storage}
+    - {id: delivery, label: Delivery or cancellation events, kind: queue, reveal: outcome}
+    - {id: validate, label: Validate order of event times, kind: decision, reveal: outcome}
+    - {id: label, label: Elapsed-time label or excluded outcome, kind: storage, reveal: outcome}
+    - {id: join, label: Join only same-stage snapshots, kind: step, reveal: examples}
+    - {id: rows, label: Stage-specific examples, kind: storage, reveal: examples}
+    - {id: train, label: Train and evaluate by time, kind: end, reveal: examples}
+    edges:
+    - {from: request, to: stages}
+    - {from: delivery, to: validate}
+    - {from: validate, to: label}
+    - {from: stages, to: join}
+    - {from: label, to: join}
+    - {from: join, to: rows}
+    - {from: rows, to: train}
+
+- id: example
+  form: network
+  title: One delivery prediction record
+  caption: Facts at one prediction point, the promise shown and the later outcome
+  reveal:
+  - {id: record, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: records
+      label: prediction_records
+      note: One row per delivery and prediction stage. The feature snapshot is exactly what the model received.
+      compartments:
+      - title: columns
+        lines:
+        - {text: delivery_id, sub: string, badge: pk, note: The order this estimate is for}
+        - {text: stage, sub: enum, badge: pk, note: What was known when the estimate was made}
+        - {text: predicted_at, sub: timestamp, note: When the app asked}
+        - {text: feature_cutoff, sub: timestamp, note: No source fact may be newer than this}
+        - {text: features_served, sub: 'map<string,float>', note: The values and missingness flags passed to the model}
+        - {text: model_version, sub: string, note: The version or baseline that answered}
+        - {text: central_minutes, sub: float, note: The central estimate}
+        - {text: upper_minutes, sub: float, note: The conservative arrival estimate}
+        - {text: delivered_at, sub: timestamp, note: The later outcome when valid}
+        - {text: elapsed_minutes, sub: float, note: The label measured from this stage's start}
+      - title: example rows
+        columns: [delivery_id, stage, predicted_at, feature_cutoff, features_served, model_version, central_minutes, upper_minutes, delivered_at, elapsed_minutes]
+        lines:
+        - cells: ['{{given.delivery_id}}', checkout, '{{given.checkout_at}}', '{{given.checkout_at}}', '{…}', baseline, '{{given.checkout_central_minutes}}', '{{given.checkout_upper_minutes}}', '{{given.delivered_at}}', '{{given.checkout_elapsed_minutes}}']
+        - cells: ['{{given.delivery_id}}', assigned, '{{given.assigned_at}}', '{{given.assigned_at}}', '{…}', current, '{{given.assigned_central_minutes}}', '{{given.assigned_upper_minutes}}', '{{given.delivered_at}}', '{{given.assigned_elapsed_minutes}}']
+
+- id: availability
+  form: row
+  title: What each prediction point knows
+  reveal:
+  - {id: stages, role: example, label: one delivery as it moves forward}
+  - {id: rule, role: answer, label: facts allowed at each point}
+  row:
+    strips:
+    - label: Prediction point
+      cells:
+      - {text: checkout, sub: 'route and demand at {{given.checkout_at}}'}
+      - {text: accepted, sub: 'merchant accepted at {{given.accepted_at}}'}
+      - {text: assigned, sub: 'courier location at {{given.assigned_at}}'}
+    - label: Not known yet
+      cells:
+      - {text: pickup time, sub: '{{given.pickup_at}}'}
+      - {text: courier location}
+      - {text: delivery time, sub: '{{given.delivered_at}}'}
+    - label: Example rule
+      reveal: rule
+      cells:
+      - {text: use checkout facts only, tone: good}
+      - {text: use accepted facts only, tone: good}
+      - {text: use assigned facts only, tone: good}
+      then: The delivery outcome becomes a label only after the prediction was served
+
+- id: promise
+  form: row
+  title: One arrival promise and its outcome
+  reveal:
+  - {id: case, role: example, label: one order and its route facts}
+  - {id: answer, role: answer, label: two times for the customer}
+  row:
+    strips:
+    - label: Order facts
+      cells:
+      - {text: '{{given.delivery_id}}'}
+      - {text: '{{given.merchant_name}}'}
+      - {text: '{{given.zone_name}}'}
+      - {text: '{{given.route_km}} km'}
+      - {text: '{{given.traffic_state}} traffic'}
+    - label: Central arrival time
+      reveal: answer
+      cells:
+      - {text: '{{given.checkout_central_minutes}}'}
+    - label: Upper arrival time
+      reveal: answer
+      cells:
+      - {text: '{{given.checkout_upper_minutes}}'}
+    - label: What happened
+      reveal: answer
+      cells:
+      - {text: '{{given.checkout_elapsed_minutes}}', tone: bad}
+      then: The upper time is the customer promise; the central time stays useful for accuracy and diagnosis
+
+- id: coverage
+  form: row
+  title: Checking a batch of arrival promises
+  reveal:
+  - {id: batch, role: example, label: promises checked after deliveries finish}
+  - {id: result, role: answer, label: coverage compared with the goal}
+  row:
+    strips:
+    - label: Promises saying arrive by the upper time
+      cells:
+      - {text: '{{given.coverage_cases}}'}
+    - label: Deliveries arriving by that time
+      reveal: result
+      cells:
+      - {text: '{{given.covered_cases}}', tone: good}
+    - label: Coverage target
+      reveal: result
+      cells:
+      - {text: '{{promise_coverage}}'}
+      then: Read this overall and separately by city, stage, hour, merchant age and route length
+
+- id: fallback
+  form: network
+  title: A sparse or stale delivery estimate
+  reveal:
+  - {id: situation, role: setup, label: a sparse merchant and an old traffic fact}
+  - {id: answer, role: answer, label: the estimate path under uncertainty}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: order, label: 'Order from {{given.new_merchant}}', kind: state}
+    - {id: facts, label: 'Traffic fact is {{given.old_traffic_state}}', kind: state}
+    - {id: check, label: Check freshness and history, kind: decision, reveal: answer}
+    - {id: broad, label: Broader merchant and zone history, kind: step, reveal: answer}
+    - {id: buffer, label: Wider upper arrival time, kind: step, reveal: answer}
+    - {id: reply, label: Customer promise and fallback tag, kind: end, reveal: answer}
+    edges:
+    - {from: order, to: check}
+    - {from: facts, to: check}
+    - {from: check, to: broad}
+    - {from: broad, to: buffer}
+    - {from: buffer, to: reply}
+
+- id: correction
+  form: sequence
+  title: Outcomes that arrive, change or never come
+  reveal:
+  - {id: closed, role: answer, label: a delivery closes}
+  - {id: fixed, role: answer, label: its delivery time is corrected}
+  - {id: cancelled, role: answer, label: another order is cancelled}
+  sequence:
+    actors:
+    - {id: events, of: diagram}
+    - {id: records, of: diagram}
+    - {id: builder, of: diagram}
+    - {id: warehouse, of: diagram}
+    messages:
+    - {from: events, to: builder, label: 'delivered {{given.delivered_at}}', async: true, detail: 'The delivery event for {{given.delivery_id}} closes the order.'}
+    - {from: records, to: builder, label: two served estimates, detail: 'The checkout estimate from {{given.checkout_at}} and the assigned one from {{given.assigned_at}}, each with the facts it was served.'}
+    - {from: builder, to: warehouse, label: 'took {{given.checkout_elapsed_minutes}} min', detail: 'Each stage gets its own row, its minutes counted from its own start. This is outcome revision one.'}
+    - {from: events, to: builder, label: 'corrected to {{given.corrected_delivered_at}}', async: true, reveal: fixed, detail: The delivery source corrects its time after training has started.}
+    - {from: builder, to: warehouse, label: 'now {{given.corrected_minutes}} min', reveal: fixed, detail: 'The new outcome is a second revision with a rebuild mark. Revision one stays for audit, and the served facts are never changed.'}
+    - {from: events, to: builder, label: same event again, async: true, reveal: fixed, detail: 'A duplicate carries the same id and revision, so it changes nothing.'}
+    - {from: events, to: builder, label: '{{given.cancelled_delivery_id}} cancelled', async: true, reveal: cancelled, detail: 'An order is cancelled before it arrives.'}
+    - {from: builder, to: warehouse, label: kept as a cancellation, reveal: cancelled, detail: 'It has no delivery time, so it is never a minutes label. It is kept as its own outcome, and its rate is watched.'}
+
+- id: late-source
+  form: sequence
+  title: When a live source is late, or the record can't be written
+  reveal:
+  - {id: late, role: answer, label: traffic misses its share of the deadline}
+  - {id: retry, role: answer, label: the app asks again}
+  - {id: nolog, role: answer, label: the record write fails}
+  sequence:
+    actors:
+    - {id: customer, of: diagram}
+    - {id: estimate, of: diagram}
+    - {id: features, of: diagram}
+    - {id: predictor, of: diagram}
+    - {id: records, of: diagram}
+    messages:
+    - {from: customer, to: estimate, label: 'when for {{given.late_delivery_id}}?', detail: 'Checkout at {{given.late_checkout_at}}, the evening peak. The service sets one cutoff and one prediction id.'}
+    - {from: estimate, to: features, label: facts known now, detail: 'All live sources are read at once, with {{fresh_feature_budget}} for the group.'}
+    - {from: features, to: estimate, label: traffic missing, reply: true, detail: 'Traffic does not answer in time. Its field holds the documented prior, a missing flag and the fallback reason.'}
+    - {from: estimate, to: predictor, label: score once, detail: 'The model was trained with missing flags, so it widens the upper time.'}
+    - {from: predictor, to: estimate, label: '{{given.late_central_minutes}} and {{given.late_upper_minutes}} min', reply: true}
+    - {from: estimate, to: records, label: writes it down, detail: 'The facts, the flag and the fallback tag are appended before the reply.'}
+    - {from: estimate, to: customer, label: '{{given.late_central_minutes}} to {{given.late_upper_minutes}} min', reply: true, detail: 'Still within {{response_budget}}.'}
+    - {from: features, to: estimate, label: traffic arrives, reply: true, reveal: retry, detail: 'The traffic value comes back just after the reply. That request is closed, so it changes nothing.'}
+    - {from: customer, to: estimate, label: asks again, reveal: retry, detail: 'The reply was slow on the phone, so the app retries with the same prediction id.'}
+    - {from: estimate, to: records, label: 'seen this id?', reveal: retry}
+    - {from: records, to: estimate, label: the same promise, reply: true, reveal: retry, detail: 'One request, one promise. The recovered traffic may enter a new estimate when a courier is assigned.'}
+    - {from: customer, to: estimate, label: 'when for {{given.delivery_id}}?', reveal: nolog, detail: Later the record stream has an incident.}
+    - {from: estimate, to: records, label: writes it down, lost: true, reveal: nolog, detail: The append is not acknowledged in time.}
+    - {from: estimate, to: customer, label: the baseline range, reply: true, reveal: nolog, detail: 'A learned answer nobody could trace is not sent. The baseline already in memory answers, tagged as a logging incident, and promotion stops until records recover.'}
+
+- id: rollback
+  form: sequence
+  title: A model goes out, and comes back after a storm
+  reveal:
+  - {id: ship, role: answer, label: an approved model goes out}
+  - {id: back, role: answer, label: promises start missing}
+  sequence:
+    actors:
+    - {id: warehouse, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    - {id: predictor, of: diagram}
+    messages:
+    - {from: trainer, to: registry, label: stores the candidate, detail: 'Kept beside the old version, with its data interval, feature definitions, correction and gate report.'}
+    - {from: registry, to: predictor, label: use the new one, detail: 'After shadow and a canary, one pointer moves to the new version.'}
+    - {from: registry, to: predictor, label: back to the last approved, reveal: back, detail: 'Coverage falls by zone after a storm. The pointer moves back at once, without waiting for late delivery labels, and nothing is rebuilt.'}
+    - {from: trainer, to: warehouse, label: marks the bad hours, reveal: back, detail: 'Promotion stops, and the incident interval is left out of training by default. The raw records stay for diagnosis.'}

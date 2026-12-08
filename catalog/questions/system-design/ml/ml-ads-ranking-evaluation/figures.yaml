@@ -1,0 +1,439 @@
+format: 1
+
+given:
+  auction_id: a-77c1
+  shown_at: '2026-11-12 19:04'
+  ad_ids: [ad-31, ad-52, ad-88]
+  positions: [1, 2, 4]
+  chance_a: 0.41
+  chance_b: 0.35
+  slice_chance: 0.01
+  scores: [0.034, 0.029, 0.052]
+  unit_value: 1
+  adv_budget: 1000
+  currency: USD
+  spent_b: 800
+  empty_time: '14:00'
+  avg_gain: 0.6
+  zero: 0
+  person: u-4410
+  dry_time: '12:00'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole evaluation system
+  reveal:
+  - {id: start, role: setup, label: one ad request from the app to the ranker}
+  - {id: log, role: answer, label: what every auction leaves behind}
+  - {id: chances, role: answer, label: judging on past auctions with their chances}
+  - {id: arms, role: answer, label: a second ranker beside production}
+  - {id: read, role: answer, label: the go or no-go read}
+  - {id: stop, role: answer, label: a stage that stops itself}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: App, kind: client, note: shows the ads}
+    - {id: gateway, label: Ad request API, kind: edge, note: takes each ask for ads}
+    - id: router
+      label: Traffic router
+      kind: service
+      lane: write
+      note: one ranker per person
+      hover: Gives each person a stable arm and can stop or ramp an arm
+      compartments:
+      - title: what it holds
+        lines:
+        - {text: 'person → arm, drawn once', reveal: arms}
+        - {text: 'each stage''s share, stopped or not', reveal: stop}
+    - {id: auction, label: Auction service, kind: service, lane: write, note: orders and prices ads, hover: Asks a ranker for scores and prices the ads}
+    - {id: ranker, label: Production ranker, kind: service, lane: read, note: scores ads today, hover: Control arm and fallback}
+    - {id: features, label: Feature store, kind: cache, note: facts on people and ads}
+    - {id: candidate, label: Candidate ranker, kind: service, lane: read, note: the new ranker on trial, hover: Scores beside production on a sample and serves the test arm, reveal: arms}
+    - {id: registry, label: Model registry, kind: storage, note: keeps trained rankers, reveal: arms}
+    - id: events
+      label: Auction log
+      kind: queue
+      note: every auction as it ran
+      hover: Written as the auction answers, so nothing is looked up again later
+      reveal: log
+      compartments:
+      - title: each auction
+        lines:
+        - {text: 'auction id → every candidate ad', reveal: log}
+        - {text: 'its score and features as served', reveal: log}
+        - {text: 'the shown list and prices', reveal: chances}
+        - {text: 'click, then conversion days later', reveal: log}
+        - {text: 'chance each ad was shown', reveal: chances}
+    - {id: archive, label: Past auctions, kind: storage, note: auctions already run, hover: Kept so a new ranker can be scored on auctions that already ran, reveal: log}
+    - {id: evaluator, label: Evaluation jobs, kind: worker, lane: write, note: judges the new ranker, hover: Weights each logged row by how unlikely it was to be shown, reveal: chances}
+    - {id: dash, label: Decision report, kind: service, lane: read, note: the go or no-go read, reveal: read}
+    edges:
+    - {from: client, to: gateway, label: asks for ads}
+    - {from: gateway, to: router, label: picks an arm}
+    - {from: router, to: auction, label: sends the ask and its arm}
+    - {from: auction, to: ranker, label: asks for scores}
+    - {from: auction, to: candidate, label: asks it in the test arm, reveal: arms}
+    - {from: ranker, to: features, label: reads what is known}
+    - {from: candidate, to: features, label: reads what is known, reveal: arms}
+    - {from: registry, to: candidate, label: loads the model, reveal: arms}
+    - {from: auction, to: events, label: writes down every auction, async: true, reveal: log}
+    - {from: events, to: archive, label: 'keeps {{replay_days}}', async: true, reveal: log}
+    - {from: archive, to: evaluator, label: reads past auctions, reveal: chances}
+    - {from: evaluator, to: dash, label: posts the read, reveal: read}
+    - {from: router, to: evaluator, label: tells who was in which arm, async: true, reveal: read}
+    - {from: evaluator, to: router, label: stops or ramps a stage, reveal: stop}
+
+- id: serve
+  form: sequence
+  title: Serving one ad request
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: router, of: diagram}
+    - {id: auction, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: features, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: asks for ads, detail: 'The app asks for ads for a page. At peak there are {{peak_qps}} of these.'}
+    - {from: gateway, to: router, label: 'which arm?', detail: 'The router hashes the person to an arm drawn once, so the same person always sees the same ranker.'}
+    - {from: router, to: auction, label: '{{given.auction_id}}', detail: 'The auction service gets the request with its arm, and names the auction {{given.auction_id}}.'}
+    - {from: auction, to: ranker, label: score them, detail: 'The auction asks the ranker of the control arm to score about {{candidates_per_auction}} per auction, within {{rank_budget}}.'}
+    - {from: ranker, to: features, label: facts, detail: 'The ranker reads user, ad and budget features in one batch.'}
+    - {from: features, to: ranker, label: values, reply: true, detail: The feature store answers from memory.}
+    - {from: ranker, to: auction, label: scores, reply: true, detail: 'The auction prices the ads and keeps the top of the list. It also logs every candidate, its score, the shown list, prices and the chance each ad was shown, under the auction id.'}
+    - {from: auction, to: router, label: the ads, reply: true, detail: The shown ads go back along the way they came.}
+    - {from: router, to: gateway, label: the ads, reply: true, detail: The router passes the ads to the API.}
+    - {from: gateway, to: client, label: '{{given.ad_ids[0]}}, …', reply: true, detail: 'The app shows the ads with the auction id {{given.auction_id}}, which every later click carries.'}
+
+- id: learn
+  form: sequence
+  title: From logged auctions to a decision
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: events, of: diagram}
+    - {id: archive, of: diagram}
+    - {id: evaluator, of: diagram}
+    - {id: dash, of: diagram}
+    - {id: router, of: diagram}
+    messages:
+    - {from: events, to: archive, label: keeps them, async: true, detail: 'Auction records are written to the store and kept for {{replay_days}}.'}
+    - {from: archive, to: evaluator, label: past auctions, detail: 'The evaluator scores the candidate on logged auctions, weighting each by the logged chance, and checks calibration by segment.'}
+    - {from: router, to: evaluator, label: arms, async: true, detail: 'During a test the router reports which person was in which arm, so the arms are read from the same draw.'}
+    - {from: evaluator, to: dash, label: the read, detail: 'The report gives the one decision metric agreed first, the guardrails and the results by segment, once conversions have arrived.'}
+    - {from: evaluator, to: router, label: stop or go, detail: 'On a guardrail breach the evaluator tells the router to stop the arm; on a pass it asks for the next ramp stage.'}
+
+- id: beside
+  form: sequence
+  title: The candidate scores an auction without being shown
+  reveal:
+  - {id: usual, role: setup, label: the auction runs as usual}
+  - {id: also, role: answer, label: the candidate scores it too}
+  sequence:
+    numbered: true
+    actors:
+    - {id: router, of: diagram}
+    - {id: auction, of: diagram}
+    - {id: ranker, of: diagram}
+    - {id: candidate, of: diagram}
+    - {id: events, of: diagram}
+    messages:
+    - {from: router, to: auction, label: '{{given.auction_id}}, control arm', detail: 'The person is in the control arm, so production decides what they see.'}
+    - {from: auction, to: ranker, label: 'score {{candidates_per_auction}}', detail: 'The auction asks production for its scores, as on every request.'}
+    - {from: ranker, to: auction, label: '{{given.ad_ids[0]}} {{given.scores[0]}}, …', reply: true, detail: 'Production answers within {{rank_budget}}.'}
+    - {from: auction, to: candidate, label: score them too, reveal: also, detail: 'This auction is one of the {{shadow_pct}} the candidate also scores, {{shadow_scores_per_sec}} extra at peak.'}
+    - {from: candidate, to: auction, label: its scores, reply: true, reveal: also, detail: 'The candidate must answer inside the same limit, or its scores are dropped. The person never waits for it.'}
+    - {from: auction, to: events, label: both sets of scores, async: true, reveal: also, detail: 'Both sets go into the log under {{given.auction_id}}. Only production''s order is priced and shown, so the candidate costs nothing in revenue.'}
+    - {from: auction, to: router, label: production's ads, reply: true, reveal: also, detail: 'The person sees production''s ads. The candidate''s scores wait for the offline gates.'}
+
+- id: stop
+  form: sequence
+  title: A ramp stage stops itself
+  reveal:
+  - {id: breach, role: answer, label: the hourly check finds a breach}
+  - {id: after, role: answer, label: the same person asks again}
+  sequence:
+    actors:
+    - {id: evaluator, of: diagram}
+    - {id: router, of: diagram}
+    - {id: auction, of: diagram}
+    - {id: candidate, of: diagram}
+    - {id: ranker, of: diagram}
+    messages:
+    - {from: router, to: auction, label: '{{given.person}}, candidate arm', detail: 'The third stage gives the candidate {{ramp_third_pct}} of traffic, and {{given.person}} is in it.'}
+    - {from: auction, to: candidate, label: score them, detail: 'The candidate ranks this person''s auctions.'}
+    - {from: candidate, to: auction, label: its scores, reply: true, detail: 'Its ads are shown and priced.'}
+    - {from: router, to: evaluator, label: who is in the stage, async: true, detail: 'The router keeps the evaluator told who sits in each arm.'}
+    - {from: evaluator, label: hourly check, detail: 'The hourly pacing check finds one large advertiser''s money in the stage gone by {{given.dry_time}}, though revenue looks fine.'}
+    - {from: evaluator, to: router, label: stop the stage, detail: 'A pacing failure stops the stage by itself, whatever revenue says. Nobody has to be awake.'}
+    - {from: router, label: everyone to production, reveal: after, detail: 'The router marks the stage stopped and moves its people back to production, the fallback.'}
+    - {from: router, to: auction, label: '{{given.person}}, control arm', reveal: after, detail: 'The next request from {{given.person}} comes with the control arm.'}
+    - {from: auction, to: ranker, label: score them, reveal: after, detail: 'Production ranks it, and the candidate gets no more traffic.'}
+    - {from: ranker, to: auction, label: its scores, reply: true, reveal: after, detail: 'The harm stops at the hours since the last check, not the whole day.'}
+
+- id: example
+  form: network
+  title: One logged auction
+  caption: What one logged candidate holds, with every label column
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: records
+      label: auction_records
+      note: One row per candidate ad. Features and scores are the ones served, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: auction_id, sub: string, badge: pk, note: The auction}
+        - {text: ad_id, sub: string, badge: pk, note: The candidate ad}
+        - {text: shown_at, sub: timestamp, note: When the auction ran}
+        - {text: position, sub: int, note: Its slot if shown}
+        - {text: shown_chance, sub: float, note: Chance this ad was shown in its slot logged before the auction ran}
+        - {text: randomized, sub: boolean, note: Auction was in the randomized slice}
+        - {text: features, sub: 'map<string,float>', note: Features as served}
+        - {text: score, sub: float, note: The ranker's score for it}
+        - {text: clicked, sub: boolean, note: Label for the click}
+        - {text: converted, sub: enum, note: 'Label for value: pending until the attribution delay ends'}
+      - title: example rows
+        columns: [auction_id, ad_id, shown_at, position, shown_chance, randomized, features, score, clicked, converted]
+        lines:
+        - cells: ['{{given.auction_id}}', '{{given.ad_ids[0]}}', '{{given.shown_at}}', '{{given.positions[0]}}', '{{given.chance_a}}', 'true', '{…}', '{{given.scores[0]}}', 'true', pending]
+        - cells: ['{{given.auction_id}}', '{{given.ad_ids[1]}}', '{{given.shown_at}}', '{{given.positions[1]}}', '{{given.chance_b}}', 'true', '{…}', '{{given.scores[1]}}', 'false', none]
+        - cells: ['{{given.auction_id}}', '{{given.ad_ids[2]}}', '{{given.shown_at}}', '{{given.positions[2]}}', '{{given.slice_chance}}', 'true', '{…}', '{{given.scores[2]}}', 'true', pending]
+
+- id: pipeline
+  form: network
+  title: From auction logs to labels and chances
+  reveal:
+  - {id: logs, role: setup, label: what the system logs}
+  - {id: labels, role: answer, label: clicks and conversions as labels}
+  - {id: selection, role: answer, label: chances kept for what was not shown}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: events, of: diagram}
+    - {id: served, label: Features as served, kind: storage}
+    - {id: join, label: Join clicks by auction id, kind: step, reveal: labels}
+    - {id: wait, label: Wait for conversions, kind: step, reveal: labels}
+    - {id: label, label: Labelled rows, kind: storage, reveal: labels}
+    - {id: slice, label: Randomized slice with chances, kind: worker, reveal: selection}
+    - {id: weights, label: Weight rows by logged chance, kind: step, reveal: selection}
+    - {id: evalset, label: Evaluation set, kind: end, reveal: selection}
+    edges:
+    - {from: events, to: join}
+    - {from: join, to: wait}
+    - {from: wait, to: label}
+    - {from: served, to: label}
+    - {from: events, to: slice}
+    - {from: slice, to: weights}
+    - {from: label, to: weights}
+    - {from: weights, to: evalset}
+
+- id: scored
+  form: row
+  title: One auction, counted two ways
+  reveal:
+  - {id: auction, role: example, label: what happened in one auction}
+  - {id: counted, role: answer, label: what each way of counting says}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: 'shown first', sub: 'clicked, {{given.ad_ids[0]}}'}
+      - {text: 'shown second', sub: 'not clicked, {{given.ad_ids[1]}}'}
+      - {text: 'shown fourth', sub: 'clicked, {{given.ad_ids[2]}}'}
+    - label: Plain count of clicks on the lists as logged
+      reveal: counted
+      cells:
+      - {text: one click}
+      - {text: none}
+      - {text: one click, tone: bad}
+    - label: Weighted by the logged chance
+      reveal: counted
+      cells:
+      - {text: weight low, tone: muted}
+      - {text: none}
+      - {text: 'chance {{given.slice_chance}}: weight {{given.weight_c}}', tone: good}
+      then: 'A rare ad that clicks speaks for many auctions it never appeared in'
+  data:
+    derive:
+    - {name: weight_c, formula: 'unit_value / slice_chance'}
+
+- id: funnel
+  form: network
+  title: Gates a new ranker passes in order
+  caption: Each gate costs more than the one before it
+  reveal:
+  - {id: start, role: setup, label: a new ranker is proposed}
+  - {id: gates, role: answer, label: the gates in order}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: new, label: A new ranker is proposed, kind: state}
+    - {id: offline, label: 'Offline gates: calibration by segment and logged value', kind: step, reveal: gates}
+    - {id: shadow, label: 'Also scores {{shadow_pct}} of auctions: {{shadow_scores_per_sec}} extra at peak', kind: step, reveal: gates}
+    - {id: filter, label: Interleaved comparison as a fast filter, kind: step, reveal: gates}
+    - {id: test, label: 'Split test: {{test_traffic_pct}} of people in each arm for {{test_days}}', kind: step, reveal: gates}
+    - {id: ramp, label: Staged ramp with a self-stop, kind: step, reveal: gates}
+    - {id: read, label: Decision read once conversions have arrived, kind: end, tone: good, reveal: gates}
+    edges:
+    - {from: new, to: offline}
+    - {from: offline, to: shadow}
+    - {from: shadow, to: filter}
+    - {from: filter, to: test}
+    - {from: test, to: ramp}
+    - {from: ramp, to: read}
+
+- id: shared-budget
+  form: row
+  title: One advertiser's budget in two arms
+  reveal:
+  - {id: budget, role: example, label: a shared daily budget}
+  - {id: day, role: answer, label: how the day goes}
+  row:
+    strips:
+    - label: The advertiser
+      cells:
+      - {text: 'budget {{given.adv_budget}} {{given.currency}} a day'}
+      - {text: 'arm A: production ranker'}
+      - {text: 'arm B: candidate ranker'}
+    - label: By afternoon
+      reveal: day
+      cells:
+      - {text: 'arm B has spent {{given.spent_b}}', tone: accent}
+      - {text: 'budget gone at {{given.empty_time}}', tone: bad}
+      - {text: 'arm A is left {{given.left_a}}', tone: bad}
+      then: 'What arm A earns now depends on arm B'
+  data:
+    derive:
+    - {name: left_a, formula: 'adv_budget - spent_b'}
+
+- id: read-path
+  form: network
+  title: What the go or no-go read looks at
+  reveal:
+  - {id: measured, role: setup, label: what is measured}
+  - {id: verdict, role: answer, label: how the read is made}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: dm, label: 'Decision metric: revenue per user with return held', kind: state}
+    - {id: guard, label: 'Guardrails: pacing, small advertisers, hides, latency, ad load', kind: state}
+    - {id: pref, label: Fast click preference filter, kind: state}
+    - {id: read, label: 'Does it clear every one?', kind: decision, reveal: verdict}
+    - {id: go, label: 'Go: next ramp stage', kind: end, tone: good, reveal: verdict}
+    - {id: nogo, label: 'No-go: keep production', kind: end, tone: bad, reveal: verdict}
+    edges:
+    - {from: dm, to: read}
+    - {from: guard, to: read}
+    - {from: pref, to: read}
+    - {from: read, to: go, label: clears}
+    - {from: read, to: nogo, label: a breach}
+
+- id: timeline
+  form: chart
+  title: A test, its conversion delay and the read day
+  reveal:
+  - {id: days, role: answer}
+  chart:
+    x: {kind: number, label: days since the test began}
+    bands:
+    - id: exposure
+      label: People in the arms
+      ends: half
+      spans:
+      - {id: arms, start: '{{given.zero}}', end: '{{test_days}}', label: both arms run}
+    - id: delay
+      label: Late conversions
+      ends: half
+      spans:
+      - {id: late, start: '{{test_days}}', end: '{{read_day}}', label: still arriving}
+    - id: read
+      label: The read
+      ends: half
+      spans:
+      - {id: day, start: '{{read_day}}', end: '{{read_day}}', label: final}
+
+- id: sizes
+  form: chart
+  title: People in an arm against people needed
+  caption: Arm size, the people needed to see the smallest gain, and the first ramp stage
+  reveal:
+  - {id: sums, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: People in one arm, value: '{{arm_users}}'}
+      - {label: People needed to see the smallest gain, value: '{{needed_users}}', tone: accent}
+      - {label: People in the first ramp stage, value: '{{first_ramp_users}}', tone: muted}
+
+- id: segments
+  form: row
+  title: One average and the segments inside it
+  reveal:
+  - {id: average, role: example, label: the average result}
+  - {id: split, role: answer, label: the same test by segment}
+  row:
+    strips:
+    - label: All advertisers together
+      cells:
+      - {text: 'revenue up {{given.avg_gain}} percent'}
+    - label: Small advertisers
+      reveal: split
+      cells:
+      - {text: '{{small_spend_pct}} of spend'}
+      - {text: 'spend down {{small_drop_pct}}', tone: bad}
+      - {text: 'moves the total by {{small_hit_pct}}', tone: muted}
+      then: 'The average can hide a harmed group'
+
+- id: watching
+  form: row
+  title: Many metrics watched in one test
+  reveal:
+  - {id: metrics, role: example, label: a test that watches many metrics}
+  - {id: luck, role: answer, label: luck and the level that corrects it}
+  row:
+    strips:
+    - label: One test
+      cells:
+      - {text: '{{metrics_watched}} watched'}
+      - {text: 'each at level {{alpha_pct}}'}
+    - label: Expected by luck alone
+      reveal: luck
+      cells:
+      - {text: 'expected: {{expected_false_wins}}', tone: bad}
+    - label: Level that keeps the total
+      reveal: luck
+      cells:
+      - {text: 'each metric at {{corrected_alpha_pct}}', tone: good}
+
+- id: ramp-loss
+  form: chart
+  title: Worst daily loss before a stage stops itself
+  reveal:
+  - {id: stages, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: First stage, value: '{{first_ramp_loss}}'}
+      - {label: Third stage, value: '{{third_ramp_loss}}', tone: accent}

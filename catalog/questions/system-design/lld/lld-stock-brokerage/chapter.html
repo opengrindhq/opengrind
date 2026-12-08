@@ -1,0 +1,257 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>An order book looks like a question about money, but it is really a question about order. Orders wait in a line, the best one goes first, and every rule about who trades with whom is a rule about that line. The marks go to the person who finds the shape of the waiting orders that makes the best one the first one looked at, and keeps every other rule from leaking into every method.</p>
+<p formats="classic">The prompt is only to design the order book of a stock exchange. None of what follows is on the table until you ask. Ask first about price, time and who trades at what price, because those answers decide the data structure. Accounts and order types can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What are the sides, what unit is a price in, and what decides which order arrived first?</p><p><b>Interviewer:</b> Buy or sell, in lower case. Price and quantity are whole numbers above 0, with price in paise. The order of the calls is the order of arrival.</p></div>
+<div class="talk"><p><b>You:</b> Can an id come back once its order has finished?</p><p><b>Interviewer:</b> No. An id that was ever accepted is never accepted again.</p></div>
+<div class="talk"><p><b>You:</b> Which waiting orders does a new order trade with, and in what order?</p><p><b>Interviewer:</b> Those whose price is good enough for it. Best price first, and at one price the earliest arrival first.</p></div>
+<div class="talk"><p><b>You:</b> At whose price does a trade happen, and how much trades?</p><p><b>Interviewer:</b> At the price of the order that was already waiting, for the smaller of the two quantities. The new order carries on until it is used up or nothing suits it.</p></div>
+<div class="talk"><p><b>You:</b> What happens to what is left of an order, and what does place return?</p><p><b>Interviewer:</b> It waits at its own price, last in line at that price. place returns the quantity traded by this call.</p></div>
+<div class="talk"><p><b>You:</b> What if a cancel arrives for an order that is just trading?</p><p><b>Interviewer:</b> Whichever call came first wins. After a full trade the cancel returns false, and after a cancel the order trades no more.</p></div>
+<div class="talk"><p><b>You:</b> What should happen on a request that can't be met?</p><p><b>Interviewer:</b> Nothing throws. place returns -1 and changes nothing, and depth returns an empty list.</p></div>
+<p>Three of those answers carry more weight than they seem to. Best price first and then earliest arrival is a rule about order, and it decides how waiting orders are stored. A trade at the waiting order's price says that the book, not the newcomer, sets the price. And an id that never comes back says the book must remember every order it ever accepted, not only the ones still waiting.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Take buy and sell orders with a price and a quantity, and trade them by best price and then arrival.</li>
+<li>Keep what is left of an order waiting, and show the book as a best price on each side and a depth list.</li>
+<li>Keep a log of trades, and keep every partly filled order exact to the unit.</li>
+<li>Later: cancel a waiting order, lower its quantity, and read its progress.</li>
+<li>Later: orders that never wait, and orders that trade whole or not at all.</li>
+</ul>
+<p class="note">Left out, and said out loud: orders without a price, more than one stock, checking cash or shares, trade ids, real time, and fees. A trader here is only the text of an order id. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: trader, order, side, price, quantity, book, trade, queue. Then drop every noun that has no behaviour of its own. A trader is only an id. A side is a word on an order, so Buy and Sell subclasses would differ only by a comparison. A queue is a plain first-in first-out list. What is left is an order, a price level that holds a queue, one side of the book, the book itself, and a trade, plus the class the tests call and a small part that says what happens to an order once it is placed.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Exchange</b></td><td>One order book</td><td>Passes each call along, and turns nothing into each method's answer, like -1 or the empty string</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>OrderBook</b></td><td>Both sides, every order ever accepted by id, and the trade log</td><td>Checks a request, runs the matching loop, rests what is left, cancels and lowers orders</td><td>Know how prices are kept in order, or what a kind of order does with its rest</td></tr>
+<tr><td><b>BookSide</b></td><td>The price levels of one side, best price first</td><td>Adds and removes an order, gives the best level, lists the levels in order, and writes depth lines</td><td>Decide whether two orders trade</td></tr>
+<tr><td><b>PriceLevel</b></td><td>The queue of orders waiting at one price</td><td>Adds at the back, gives the first, removes one, and totals the waiting quantity</td><td>Know about any other price</td></tr>
+<tr><td><b>Order</b></td><td>Its id, side, price, quantity, quantity filled and a cancelled flag</td><td>Works out what remains and its status, and records a fill, a cancel or a lowered quantity</td><td>Know where in the book it sits</td></tr>
+<tr><td><b>Trade</b></td><td>The buy id, the sell id, the quantity and the price</td><td>Writes itself as one line</td><td>Change once it is made</td></tr>
+<tr><td><b>OrderKind</b></td><td>Nothing</td><td>The shape of one rule: what happens to an order once it is placed</td><td>Hold any order's numbers</td></tr>
+<tr><td><b>Limit</b></td><td>Nothing</td><td>Matches, then rests what is left</td><td>Cancel anything</td></tr>
+<tr><td><b>ImmediateOrCancel</b></td><td>Nothing</td><td>Matches, then cancels what is left</td><td>Rest anything</td></tr>
+<tr><td><b>FillOrKill</b></td><td>Nothing</td><td>Counts what is available, then matches everything or cancels</td><td>Change the book when it cancels</td></tr>
+</tbody></table>
+<p>The Doesn't column is the one to say aloud. The book decides who trades with whom and writes it down. A side only keeps prices in order. A level only keeps arrival order. An order only knows its own numbers. None of them reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Exchange</code> owns an <code>OrderBook</code> and nothing else. The book owns two <code>BookSide</code> objects, every <code>Order</code> it ever accepted, and the list of trades. Each side owns its price levels, and each level knows the orders waiting in it. The three kinds sit at the bottom under the interface they share. What the later stages added is drawn in colour, so you can see how little each one touched.</p>
+<figure data-figure="classes"></figure>
+<p>Three lines carry the design. The first is the pair from <code>OrderBook</code> to <code>BookSide</code> and from <code>BookSide</code> to <code>PriceLevel</code>. Together they say the book is a sorted map of prices, and each price holds a first-in first-out queue. Price priority comes from the sorted map, and time priority comes from the queue. Neither is a rule the matching loop has to remember.</p>
+<p>The second is the pair of lines from <code>Order</code>. The book owns every order in its map by id, which is how an id stays used for good. A level only knows the orders waiting at its price, and when an order leaves a level it stays in the book's map. That is why a cancelled or filled order can still be asked about. The third is the dashed line from the book to <code>OrderKind</code>. <code>submit</code> picks a kind by name and hands it the book and the order, and the kind decides what happens to the rest. Matching is one routine on the book and never changes.</p>
+<p>One thing in the picture is a reading aid. The code carries the kind part from the first stage, because <code>place</code> is <code>placeTyped</code> with the limit kind. Only the immediate and fill-or-kill kinds, and the count they need, are drawn as added later.</p>
+<p>In Python there is no <code>OrderKind</code> class. The three kinds each have a <code>submit</code> method and sit in one map by name, and that is enough. Java has the interface, and a switch in the book makes a fresh kind object for each request. A kind holds no state, so both work. The Java side uses a sorted map with a reversed order for buys, so the first entry is always the best price. The Python side keeps a plain dict and finds the best price by scanning its keys.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:match}} follows <code>place("B1", "buy", 101, 8)</code> with three sells waiting. Watch the order of events. The book checks the request before it changes anything, then hands the order to its kind, and the kind calls back into matching. Matching asks the sell side for its best level, takes the first order in it, trades the smaller quantity at that order's price, and removes the order if it is used up. Then it asks again.</p>
+<figure data-figure="match"></figure>
+<p>The loop stops in two ways: the new order is used up, or the best opposite price no longer suits. When the loop ends the kind looks at what is left. The limit kind rests it at the back of the queue at its own price. Here nothing is left, so nothing rests. Either way <code>Exchange</code> returns the quantity the new order has filled when the call returns, which for a brand new order is exactly what it traded in this call.</p>
+<p><b>A refused request</b> is the same path cut short. The book checks the id, the side, the price, the quantity and the kind first. If any is wrong it returns nothing, no order is stored, and <code>Exchange</code> turns that nothing into -1. A refused request therefore never uses up an id.</p>
+<p><b>A cancel</b> looks the order up by id. If it has nothing waiting it returns false. Otherwise it removes the order from its level, drops the level if that was the last order, and marks the order cancelled. The trades already made stay in the log.</p>
+<p>An order has a short life, and {{fig:order}} draws all of it. Every call has an answer in every state, and a call that changes nothing has no line. Drawing it early answers what happens to a cancel after the order has traded, before the interviewer asks.</p>
+<figure data-figure="order"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Strategy</td><td><code>OrderKind</code>, with <code>Limit</code>, <code>ImmediateOrCancel</code> and <code>FillOrKill</code></td><td>A new kind of order is a new class. The matching loop and the book's checks don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>Exchange</code></td><td>Callers see eleven methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Sorted map of queues</td><td><code>BookSide</code> and <code>PriceLevel</code></td><td>The best order is always the first one looked at, so matching is a short loop with no sorting in it</td></tr>
+<tr><td class="bad">Buy and Sell subclasses of Order</td><td>Left out</td><td>Nothing. They would differ only by a comparison, and a side is already a word on the order.</td></tr>
+<tr><td class="bad">State, for the order's status</td><td>Left out</td><td>Nothing. The status is worked out from three fields, so there is no state to keep in step.</td></tr>
+<tr><td class="bad">Observer, for a trade feed</td><td>Left out until asked</td><td>Nothing yet. It earns its place once something outside wants each trade as it happens.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh exchange for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">A sorted map from price to a first-in first-out queue, for each side</td><td>Price order and arrival order are each kept by the structure, so the best order is one lookup away</td><td>One list of all orders, sorted on every insert, costs a scan for each new order. Scanning every order for the best one costs a full pass for each trade.</td></tr>
+<tr><td class="picked">Buys sorted high to low, sells low to high, in the same class</td><td>One class and one <code>best</code> serve both sides, because the first level is always the best</td><td>Two side classes copy every method to flip one comparison</td></tr>
+<tr><td class="picked">A trade happens at the waiting order's price</td><td>The order that was there first set the price, and the spec says so</td><td>Using the newcomer's price lets a late order change the price of an old one</td></tr>
+<tr><td class="picked">Remaining is worked out, not stored</td><td>It is the quantity minus the filled amount, or 0 once cancelled, so it can't drift away from the fills</td><td>A stored remaining must be updated in every place that fills, cancels or lowers an order, and one place gets forgotten</td></tr>
+<tr><td class="picked">The book keeps every order ever accepted, by id</td><td>An id stays used for good, and status, remaining and filled_qty still answer for a finished order</td><td>Dropping finished orders frees memory, but then an old id could come back and a finished order could not be read</td></tr>
+<tr><td class="picked">A lowered quantity changes the order in place</td><td>The order never leaves its queue, so it keeps its place with no extra work</td><td>Removing and adding it again sends it to the back, which is the wrong answer</td></tr>
+<tr><td class="picked">What happens to the rest is a part chosen by kind</td><td>Matching stays one routine, and a new kind is one new class plus a name where kinds are chosen</td><td>An if on the kind inside matching grows with each new kind and puts the new rule inside the loop</td></tr>
+<tr><td class="picked">A request is fully checked before any order is stored</td><td>A refused request changes nothing and leaves its id free</td><td>Storing the order first uses up the id of a request that was turned away</td></tr>
+<tr><td class="picked">Nothing inside, sentinels only at <code>Exchange</code></td><td>The spec gives each method its own empty answer, like -1, 0 or the empty string</td><td>Returning -1 from the book spreads one method's answer through every class</td></tr>
+<tr><td class="picked">Whole numbers, a long in Java</td><td>Price times quantity is exact, and the numbers can pass 32 bits</td><td>Floats round, and a trade a paisa out fails a test</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when a cancel and a match arrive from two threads at the same moment. Take a buy order that is waiting with 5 left. One thread places a sell of 5 and the other cancels the buy. Without care, the match loop reads the buy as having 5 waiting and trades it, while the cancel removes it from its queue at the same time. The same order is then both traded and cancelled, and a level may be asked for its first order after the cancel emptied it.</p>
+<p>Every one of those steps changes the one book, so the fix is one lock around the book. Take it in <code>submit</code>, <code>cancel</code> and <code>reduceTo</code>, because they change orders and levels. Take it in the readers too: <code>bestBid</code>, <code>bestAsk</code>, <code>depth</code> and <code>tradeLines</code> would see half a trade. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. The kinds, the sides and the levels need no lock of their own, because they are only called from inside a method that already holds it.</p>
+<p>Whichever call takes the lock first wins, and the loser sees an honest answer: a cancel after a full trade finds nothing waiting and returns false, and a cancel before the trade takes the order out so it trades no more. That is the order the spec asks for, one call at a time.</p>
+<p>One gap is worth saying aloud. <code>Exchange</code> reads an order's fields after the book has returned it, so <code>place</code> reads <code>filled</code> outside the lock. A resting order could be traded by another thread in between, and the number returned would be more than this call traded. The simple fix is to take the same lock in <code>Exchange</code> around each whole call. The tidier fix is for the book to return the number itself.</p>
+<p>The cost is that one lock serialises everything. That is the right answer for one book, because trades must be ordered anyway. When the interviewer pushes on many stocks, the answer is one book and one lock for each stock, and calls for different stocks never wait for each other.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. The lock would sit exactly where the paragraph above says.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    Exchange, which the tests call
+orderbook.py   OrderBook: checks, matching, cancel
+levels.py      PriceLevel and BookSide
+models.py      Order and Trade
+kinds.py       Limit, ImmediateOrCancel, FillOrKill, by name</code></pre>
+<pre data-lang="java"><code>Exchange.java
+OrderBook.java
+BookSide.java
+PriceLevel.java
+Order.java
+Trade.java
+OrderKind.java
+Limit.java
+ImmediateOrCancel.java
+FillOrKill.java</code></pre>
+<p>Java has no file like <code>kinds.py</code>, because <code>OrderBook</code> makes each kind itself, and it has the interface that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that places a few orders, prints the trades and the depth of each side, and cancels one. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty. Matching that is exact beats a clever structure that trades in the wrong order. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>Where would I add a new kind of order? Point at the kinds. Show that matching doesn't change, and only the place that picks a kind learns the new name.</li>
+<li>Why is there no Trader class? Because it would have no behaviour. An id on the order is enough.</li>
+<li>What price does a trade get? The price of the order that was already waiting.</li>
+<li>What does place return for a refused request? -1, and nothing was stored, so the id is free.</li>
+<li>How would you test matching alone? Build a book, hand it an order, and read the trade lines. No exchange needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things a later stage adds, like the cancelled flag and the kinds. Leave those out until their stage.</p>
+
+<h4 data-stage="place-and-match"></h4>
+<p>Keep each side as a sorted map from price to a queue of orders. For the buy side the map is sorted high to low, and for the sell side low to high, so the first entry is always the best price. {{fig:book}} shows a buy of 8 at 101 against three sells: it takes the cheapest price, and at that price the order that arrived first.</p>
+<figure data-figure="book"></figure>
+<p>Adding an order finds or makes the level for its price and appends at the back of the queue. Removing the last order at a price drops the level, so the best price is always a real one and depth never shows an empty price.</p>
+<pre data-code="BookSide.add"></pre>
+<p>Matching is one loop for one new order. Take the best level on the opposite side, stop if there is none or its price doesn't suit, trade the smaller of the two quantities at the waiting order's price, and take the waiting order out when it is used up.</p>
+<pre data-code="OrderBook.match"></pre>
+<p>The Java side keeps the levels in a tree map, so finding the best level is logarithmic in the number of prices. The Python reference keeps a dict and scans its keys, which is linear in the number of prices. A heap or a sorted list of prices would close that gap in Python.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>place</code></td><td>O(log P) plus the trades</td><td>Each trade asks for the best level and takes the front of its queue. P is the number of prices, and Java's tree map is assumed.</td></tr>
+<tr><td>Resting an order</td><td>O(log P)</td><td>One lookup of the level, then an append at the back</td></tr>
+<tr><td><code>best_bid</code>, <code>best_ask</code></td><td>O(log P)</td><td>The first entry of the sorted map</td></tr>
+<tr><td><code>depth</code></td><td>O(lines and the orders at them)</td><td>Each line totals the waiting quantity at its price</td></tr>
+<tr><td><code>trades</code></td><td>O(trades)</td><td>One line for each trade, copied out</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a buy and a sell at the same price (they trade), a trade at the waiting order's price rather than the newcomer's, the rest of an order waiting at its own price, a sell that meets the highest bid first, the earlier arrival at one price going first, an id that is never reused, depth that adds up orders at one price, a refused request that must leave its id free, and prices past 32 bits, which need a <code>long</code> in Java.</p>
+
+<h4 data-stage="cancel-and-amend"></h4>
+<p>An order keeps its quantity, the amount filled, and a cancelled flag. Everything else is worked out from those three. The waiting quantity is the quantity minus the filled amount, or 0 once the order is cancelled, and the status follows from the same fields.</p>
+<pre data-code="Order.status"></pre>
+<p>Cancelled wins over partial, so an order that traded some and was then cancelled reads as cancelled, while its filled quantity stays as it was. Cancelling looks the order up in the map by id. If nothing is waiting it returns false. Otherwise it removes the order from its level, which also drops the level if it was the last one, and then marks the order cancelled.</p>
+<pre data-code="OrderBook.cancel"></pre>
+<p>Lowering a quantity never moves the order, because the order stays in its queue and only its quantity changes. {{fig:reduce}} shows B1 lowered to 3 and still standing ahead of B2. The new number is compared with what is waiting now, not with the original quantity, and it must be at least 1 and below that.</p>
+<figure data-figure="reduce"></figure>
+<pre data-code="OrderBook.reduceTo"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>cancel</code></td><td>O(orders at that price)</td><td>One lookup by id, then the queue is scanned to take the order out</td></tr>
+<tr><td><code>reduce_to</code></td><td>O(1)</td><td>One lookup and one assignment</td></tr>
+<tr><td><code>status</code>, <code>remaining</code>, <code>filled_qty</code></td><td>O(1)</td><td>One lookup, then a few fields</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a cancel after a full trade (false), a cancel twice, an id that stays used after a cancel, a cancelled partial order whose filled quantity must stay, a cancel from the middle of a queue, a lowered quantity compared with the waiting amount, equal or larger numbers that must be refused, and a lowered order that keeps its place.</p>
+
+<h4 data-stage="order-types"></h4>
+<p><code>place</code> already calls <code>placeTyped</code> with the limit kind. If you wrote matching and resting inline in the first two stages, this is the stage where you pull them into a kind. The book picks a kind by name before it stores anything, so an unknown kind is refused and leaves its id free.</p>
+<pre data-code="Limit.submit"></pre>
+<p>The immediate kind is the limit kind with a different ending: it matches, and whatever is left is cancelled so it never waits. Its status is filled if it traded everything, and cancelled otherwise, even if it traded part.</p>
+<p>The fill-or-kill kind must not change the book unless the whole order can trade. So it first counts, level by level, what suits its price, and stops as soon as it has enough. {{fig:fok}} shows the count passing 6 at the second level and leaving the third untouched.</p>
+<figure data-figure="fok"></figure>
+<pre data-code="OrderBook.available"></pre>
+<pre data-code="FillOrKill.submit"></pre>
+<p>Counting reads the book and changes nothing, so a failed order leaves the book exactly as it was, and the order is then cancelled. Matching afterwards is the same routine as always, which is why no new matching code is needed. The count walks levels until it has enough, so it costs the levels read plus the orders at them.</p>
+<p><b>Tests that catch people:</b> an immediate order that finds nothing, one that fills in full, one that sweeps several prices, a fill-or-kill that is one short, a fill-or-kill that spans levels, prices that don't suit and so must not be counted, an id that stays used even when nothing traded, and a refused request, unknown kind included, that uses no id.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="order-types">Some traders want an order that never waits, and some want all or nothing.</h4>
+<div class="strip">
+<div class="cls new"><b>ImmediateOrCancel</b> <span>matches, then cancels the rest</span></div>
+<div class="cls new"><b>FillOrKill</b> <span>counts first, then matches all or cancels</span></div>
+<div class="cls changed"><b>OrderBook</b> <span>knows two more names, and can count what is available</span></div>
+<div class="cls changed"><b>Exchange</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>BookSide, PriceLevel, Order, Trade</b> <span>same</span></div>
+</div>
+<p>Matching stays one routine, and what happens to the rest of an order is a part chosen for the kind. The count for the all-or-nothing kind only reads the book, so it can't leave a half-done change.</p>
+
+<h4 data-twist="stop-orders">A stop order sleeps until the price of the last trade reaches its trigger, then becomes a normal order.</h4>
+<div class="strip">
+<div class="cls new"><b>StopBook</b> <span>sleeping orders, keyed by trigger price</span></div>
+<div class="cls changed"><b>OrderBook</b> <span>remembers the last trade price, and checks triggers after every trade</span></div>
+<div class="cls changed"><b>Exchange</b> <span>a call to place a sleeping order</span></div>
+<div class="cls"><b>BookSide, PriceLevel, Trade</b> <span>same</span></div>
+</div>
+<p>Sleeping orders live outside the book, so matching never sees them. A woken order goes through the same submit as any other, and its trades can wake more orders, so the check is a loop that runs until nothing more wakes.</p>
+
+<h4 data-twist="iceberg">A large order should show only a slice of its quantity and refill the slice as it trades.</h4>
+<div class="strip">
+<div class="cls changed"><b>Order</b> <span>keeps a hidden quantity beside the shown slice</span></div>
+<div class="cls changed"><b>PriceLevel</b> <span>totals only the shown slices</span></div>
+<div class="cls changed"><b>OrderBook</b> <span>refills a used-up slice and sends it to the back of the queue</span></div>
+<div class="cls"><b>BookSide, Trade, the kinds</b> <span>same</span></div>
+</div>
+<p>A refilled slice goes to the back of its queue, so time priority stays honest: the hidden part of a big order does not jump ahead of an order that arrived later. Depth shows the slice, not the whole.</p>
+
+<h4 data-twist="accounts">Traders have cash and shares, and an order must be covered.</h4>
+<div class="strip">
+<div class="cls new"><b>Accounts</b> <span>cash and shares for each trader, and what is reserved</span></div>
+<div class="cls changed"><b>Exchange</b> <span>reserves cover before it accepts an order, and settles after trades</span></div>
+<div class="cls changed"><b>OrderBook</b> <span>hands back the trades a call made, not only the log</span></div>
+<div class="cls changed"><b>Order</b> <span>names its trader</span></div>
+<div class="cls"><b>BookSide, PriceLevel, the kinds</b> <span>same</span></div>
+</div>
+<p>Cover is reserved when an order is accepted and released when it is cancelled or used up. A trade settles both accounts together, and the book itself does not change how it matches.</p>
+
+<h4 data-twist="cancel-race">A cancel and a match arrive from two threads at the same moment.</h4>
+<div class="strip">
+<div class="cls changed"><b>OrderBook</b> <span>one lock taken in every method</span></div>
+<div class="cls changed"><b>Exchange</b> <span>holds the same lock where it reads an order</span></div>
+<div class="cls"><b>BookSide, PriceLevel, Order, Trade, the kinds</b> <span>same</span></div>
+</div>
+<p>Matching and cancelling are both changes to one book, so one lock gives them a single order. Whichever takes the lock first wins, and the loser gets an honest answer such as false.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A <b>Trader</b> class, or Buy and Sell subclasses of Order, that have no behaviour of their own.</li>
+<li>Keeping all orders in one list and sorting or scanning it for each new order, instead of a sorted map of queues.</li>
+<li>Trading at the new order's price, when the spec says the waiting order's price.</li>
+<li>Putting a late order ahead of an earlier one at the same price, or sending a lowered order to the back.</li>
+<li>Storing the order before checking the request, so a refused request uses up its id.</li>
+<li>Leaving an emptied price level in the map, so the best price is a price with nothing waiting.</li>
+<li>Forgetting that a cancelled order that had traded some must keep its filled quantity.</li>
+<li formats="machine-coding implementation">Money or quantity as a float. Paise and units are whole numbers, and in Java they are longs.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for -1, false, 0 or an empty list.</li>
+<li formats="classic machine-coding">No answer for a cancel and a match at the same moment.</li>
+</ul>
+</section>

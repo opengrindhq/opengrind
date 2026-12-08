@@ -1,0 +1,248 @@
+schema: 1
+
+clarifications:
+  - question: 'Do the publishers and subscribers really run on their own threads here?'
+    answer: 'No. The tests call one method at a time. Be ready to say what would break with real threads, but do not build for it.'
+  - question: 'Does the bus read a clock anywhere?'
+    answer: 'No. Where a time matters it is passed in as a whole number.'
+  - question: 'What is a reading, apart from its topic and its number?'
+    answer: 'One whole number value. Nothing else about a sensor needs modelling.'
+  - question: 'How many topics and subscribers can there be?'
+    answer: 'A few dozen of each at most. A loop over all subscribers is fine.'
+  - question: 'Must anything survive a restart?'
+    answer: 'No. Everything lives in memory.'
+  - question: 'Should I write a main program or a demo?'
+    answer: 'Not for the tests. They call the VehicleBus class directly.'
+
+entities:
+  - class: VehicleBus
+    responsibility: 'The front door the tests call. It passes each call on to the broker or the scene graph and holds no rule of its own.'
+  - class: Broker
+    responsibility: 'Owns the subscribers in the order they first subscribed and the last sequence number of each topic. It refuses stale readings once, fans a reading out, and chooses whose reading is handed out next.'
+  - class: Subscriber
+    responsibility: 'Owns its topics, its bounded queue and its dropped count. It decides how a new reading enters its own queue, so a slow one only hurts itself.'
+  - class: Message
+    responsibility: 'One reading with a topic, a sequence number and a value, written as topic:seq:value. A plain value that never changes once made.'
+    optional: true
+  - class: SceneGraph
+    responsibility: 'Applies a scene update only if the reading is fresher than the one held for that object, swaps in a new version, and answers reads from the version a reader pinned or from the newest one.'
+  - class: Snapshot
+    responsibility: 'One version of the scene with every object value and time. It is never changed after it is made, so whoever holds it sees a fixed picture.'
+
+approaches:
+  - id: one-class
+    name: 'Everything in the class the tests call'
+    idea: 'VehicleBus keeps maps of queues, topics and last numbers, and each method does its own work inline.'
+    keyInsight: 'It passes the first stage, which is why people stop here. Every later rule becomes another branch in publish, and nothing can be tested alone.'
+    commonMistakes:
+      - 'The stale check repeated in more than one method.'
+      - 'The queue rule written inside publish, so a new rule for queues edits the routing.'
+  - id: shared-queue
+    name: 'One queue for the whole bus'
+    idea: 'Publish appends to one list, and each subscriber filters it for its topics when it polls.'
+    keyInsight: 'A subscriber that never polls makes the list grow or forces drops that hurt everyone. The one thing the design must prevent is built in.'
+    commonMistakes:
+      - 'Dropping the oldest from the shared list, which removes readings other subscribers still need.'
+      - 'Counting drops for the bus and not for each subscriber.'
+  - id: owned-queues
+    name: 'The broker routes, and each subscriber owns its queue'
+    strong: true
+    idea: 'A broker owns the subscribers and the last number of each topic. Each subscriber owns a bounded queue and one method that says how a reading enters. The scene is a separate part that builds a new fixed version on each applied update.'
+    keyInsight: 'Put each decision with the thing that owns the data it needs. Staleness is one decision, made once in the broker. Overflow is decided by the queue that overflows. A reader of the scene holds a version that nobody edits, so it needs no lock.'
+    commonMistakes:
+      - 'The broker reaching into a queue to drop for it.'
+      - 'The scene edited in place under a lock that readers hold for a long time.'
+
+wrongApproaches:
+  - id: one-shared-queue
+    idea: 'Keep one queue for all subscribers and let each one filter it.'
+    whyWrong: 'One slow subscriber holds back or evicts readings for every other one, which is the failure the system exists to prevent.'
+    counterexample: 'Two subscribers listen to the same topic and one of them never polls. Publish ten readings. What does the other one get, and what has the first cost it?'
+    probe: 'If one subscriber stops reading, which other subscribers feel it in your design?'
+    figures: [queue]
+  - id: stale-per-subscriber
+    idea: 'Each subscriber remembers the last sequence number it saw and refuses lower ones.'
+    whyWrong: 'The check is repeated for every subscriber, and a subscriber that joins later has a different idea of what is stale. A reading nobody heard never counts.'
+    counterexample: 'Publish sequence 4 on a topic nobody listens to, then subscribe, then publish sequence 3. What does publish say, and what should it say?'
+    probe: 'Where is the number that a late reading is compared with, and who else could disagree with it?'
+    figures: [publish]
+  - id: scene-edited-in-place
+    idea: 'Keep one map of objects and update it directly, with a lock that readers take while they read.'
+    whyWrong: 'A reader that makes several reads sees a mix of old and new values, or holds the lock while writers wait.'
+    counterexample: 'A reader is partway through listing every object while updates keep arriving. Can it see an object at a new value next to another at an old one?'
+    probe: 'How does a reader see one consistent picture while updates keep coming?'
+    figures: [versions]
+  - id: drop-without-counting
+    idea: 'When a queue is full, drop the oldest reading and say nothing.'
+    whyWrong: 'Nothing can tell how much a subscriber has lost, so a slow subscriber looks healthy.'
+    counterexample: 'A queue of two receives five readings and nobody polls. What can the caller ask to learn that three were lost?'
+    probe: 'After a drop, what in your code records that it happened and whose it was?'
+    figures: [queue]
+
+hints:
+  - level: 1
+    text: 'Who owns a queue? If each subscriber had its own, what could a slow one hurt?'
+    when: 'Their classes are drawn but there is one queue for everyone, or the owner of the queue is unclear.'
+  - level: 2
+    text: 'Where is a stale reading decided? How many places would you open if that rule changed?'
+    when: 'The stale check is repeated or sits inside each subscriber.'
+  - level: 3
+    text: 'Say in one sentence what happens when a queue is full, then make that sentence one small method on whatever owns the queue.'
+    when: 'Overflow is handled inline in publish, or the drop is not counted.'
+  - level: 4
+    text: 'Keep the last sequence number of each topic with the part that routes, so a refused reading touches nothing else.'
+    when: 'A refused reading has already changed a queue or a counter.'
+  - level: 5
+    text: 'If one subscriber wanted its own rule for how a reading enters its queue, which one class would you open? Try to make the answer one.'
+    when: 'The queue rule is spread across the routing code.'
+
+deepDives:
+  - question: 'Walk me through a publish whose sequence number is not above the last one. What has changed when it returns?'
+    goodAnswer: 'Nothing. The broker checks the topic and the number before it looks at any subscriber, so no queue, counter or topic number changes, and publish returns -1.'
+    stage: routing
+    push: 'The topic is unknown to every subscriber and the number is fine. What does publish return, and has anything changed?'
+    figures: [publish]
+  - question: 'A subscriber stops polling while readings keep arriving. What happens to it, and to the others?'
+    goodAnswer: 'Its queue fills, then each new reading pushes out its oldest and its dropped count rises. The others are not touched because every subscriber owns its own queue.'
+    stage: routing
+    push: 'The slow subscriber starts polling again. What does it get first, and how does it learn what it missed?'
+    figures: [queue]
+  - question: 'Publish a reading when nobody is subscribed. What does it return, and does it matter later?'
+    goodAnswer: 'It returns 0, and the topic number still moves. A later reading with a lower number is refused even if someone subscribed in between.'
+    stage: routing
+    push: 'Was it right that a reading nobody heard still moves the topic number? Argue the other way, and say which test would catch it.'
+    figures: [publish]
+  - question: 'Time for only three readings, and several subscribers are waiting. In what order do they go, and how are ties broken?'
+    goodAnswer: 'Each pick takes the oldest reading of the most urgent subscriber that has one, so the urgent one is emptied before the next is touched. A tie goes to whoever subscribed first, because the broker keeps subscribers in that order and the scan keeps only a strictly higher one.'
+    stage: priority
+    push: 'A very busy urgent subscriber always has readings waiting. What happens to the others, and what would you change if that hurt?'
+    figures: [order, classes:priority]
+  - question: 'A reader makes three reads while updates keep arriving. How does it see one consistent scene?'
+    goodAnswer: 'It pinned a version when it opened. An update builds a new version and swaps it in, and never edits an old one, so the reader keeps using the one it holds and needs no lock.'
+    stage: scene
+    push: 'A reader opens and never closes. What does that cost, and how would you bound it?'
+    figures: [versions, reader]
+  - question: 'Why is a reading of the scene compared with the held time of its own object, and not with the scene as a whole?'
+    goodAnswer: 'Each object keeps its own time, so a late reading of one object cannot block a fresh reading of another. The version counts applied updates and says nothing about time.'
+    stage: scene
+    push: 'A late reading of the car arrives after a fresh reading of another object. Is it applied, and does the version move?'
+    figures: [versions, classes:scene]
+  - question: 'What did the newest-only rule change in your code, and what did it leave alone?'
+    goodAnswer: 'A flag on the subscriber and one branch at the top of its offer method, plus a setter. The stale check, the fan-out, delivery and the scene did not change. A replaced reading is counted as dropped.'
+    stage: conflate
+    push: 'A newest-only subscriber holds readings of three topics and a new one of the middle topic arrives. Where does it go in the queue?'
+    figures: [latest, classes:conflate]
+
+followUps:
+  - question: 'A planner only cares about the newest reading of each sensor. Old ones just waste its queue. What changes?'
+    goodAnswer: 'A rule of one subscriber queue, so the rest of the bus does not change. A new reading removes the queued ones of its own topic and goes to the end. Each removal is counted as dropped so the loss is not silent.'
+    twist: conflate
+    figures: [latest, classes:conflate]
+  - question: 'A reading older than 100 milliseconds is useless and should never be delivered. Where does that go?'
+    goodAnswer: 'Readings carry a time, and the check happens when a reading leaves the queue, because one that was fresh going in can be old by its turn. The time is an argument, never a clock. A skipped reading should count as dropped.'
+    twist: message-age
+    figures: [queue]
+  - question: 'Safety subscribers must never share a queue size with the rest, and a burst on a camera must never push out their readings. How?'
+    goodAnswer: 'A size for each subscriber instead of one for all, and reserved room or a separate lane, because urgency only orders service and protects no queue. The subscriber already holds its own size, so the broker mostly stops handing everyone the same number.'
+    twist: safety-lane
+    figures: [order]
+  - question: 'Radar and lidar now update the scene from two threads at the same time. What goes wrong?'
+    goodAnswer: 'Both read the same current version, both build a new one, and one update is lost without an error. Make read, build and swap one step with a lock or a compare-and-set that retries. Readers keep their own version and need no lock.'
+    twist: scene-writers
+    figures: [versions]
+  - question: 'Planners want every object within 50 metres, not one object by id. How would you add that?'
+    goodAnswer: 'Objects get a position, and a version answers range questions over its own copy. Because a version never changes, a grid or tree built for it never goes stale. Build it with the version or on the first query.'
+    twist: region-queries
+    figures: [classes:scene]
+  - question: 'Which three tests would you write first, and why those?'
+    goodAnswer: 'A refused reading changes nothing, a full queue drops only its own oldest and counts it, and a pinned reader does not see a later update. Each guards a rule that is easy to break silently.'
+    figures: [queue, versions]
+
+rubric:
+  - dimension: modelling
+    strong: 'Finds a broker that routes, a subscriber that owns its queue, and a scene whose versions are never edited. Keeps a sensor as a topic name and a reading as three values.'
+    weak: 'One shared queue, a class for every sensor kind, or one class that does everything.'
+  - dimension: extensibility
+    strong: 'A new rule for how a reading enters a queue touches only the subscriber. A new scene question touches only the scene. They can say which classes stay untouched.'
+    weak: 'Each new rule is another branch in publish, and a twist edits routing, queues and scene together.'
+  - dimension: correctness
+    strong: 'Stale readings are refused once and change nothing, a full queue drops only its own oldest and counts it, ties go by subscribe order, and a reader keeps one fixed scene.'
+    weak: 'A refused reading that already changed a queue, drops that are not counted, ties by hash order, or a reader that sees an update half done.'
+  - dimension: codeQuality
+    strong: 'Small classes named for their jobs, each rule written once, and plain sentinels only at the outer class.'
+    weak: 'Copied checks, one long publish, and empty strings or -1 passed between inner classes.'
+  - dimension: testing
+    strong: 'Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.'
+    weak: 'Writes everything before the first run, or changes code until a test passes without saying why it failed.'
+  - dimension: communication
+    strong: 'Asks who owns a queue and what a late reading does first, says what each class will not do, and names what is left out.'
+    weak: 'Codes in silence, or talks about sensor hardware nobody asked about while the routing is unbuilt.'
+
+neverReveal:
+  - copy-on-write
+  - snapshot
+  - Snapshot
+  - immutable
+  - conflate
+  - latest-only
+  - priority
+  - safety lane
+  - compare-and-set
+  - region
+  - Broker
+safeWords:
+  - {for: copy-on-write, say: a new version for every change}
+  - {for: snapshot, say: the version a reader holds}
+  - {for: Snapshot, say: one version of the scene}
+  - {for: immutable, say: never changed once made}
+  - {for: conflate, say: keeping only the newest of a topic}
+  - {for: latest-only, say: newest of each topic}
+  - {for: priority, say: how urgent a subscriber is}
+  - {for: safety lane, say: room kept for the urgent ones}
+  - {for: compare-and-set, say: a swap that checks first}
+  - {for: region, say: a range of space}
+  - {for: Broker, say: the part that routes readings}
+
+interviewerNotes: 'The marks are in three places: whether each subscriber owns its own queue so a slow one only hurts itself, whether staleness is decided once before any subscriber is touched, and whether the scene is handed to readers as a version that nobody edits. Most candidates start with one shared queue or a class for every sensor; let them say it, then ask what a subscriber that never polls does to the rest. In an implementation round keep to the stage that is open: do not hint at urgency, the scene or newest-only early, and when a stage passes give the next in a sentence or two. Save time for the twists: the scene writers one shows whether they understand why a version is never edited, and the queue size one shows whether they know urgency protects nothing. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+
+teaching:
+  intuition: 'Start from who owns what. A subscriber that is slow should only be able to hurt itself, so it owns its own bounded queue and decides what to drop when it is full. A late reading is a question about the topic, not about any subscriber, so the one part that sees every publish remembers the last number and decides once. For the shared picture of the world, the trick is never to edit what a reader might be holding. Each update builds a new version and swaps it in, and a reader keeps the version it took.'
+  prerequisites:
+    - 'A queue that drops its oldest item when it is full'
+    - 'Composition, one object owning another and asking it to do part of the work'
+    - 'Why changing a value that someone else is reading is risky'
+  analogies:
+    - 'Each subscriber has its own in-tray with room for a few papers. When it is full, the oldest paper goes in the bin and a tally mark is made. A busy desk never fills anyone else tray.'
+    - 'A reader holds a printed copy of the scene. New updates make a new printout and never touch the copies already handed out.'
+  lesson:
+    - ask: A radar reading is published while brake's queue is full and plan listens too. Follow that one call through the classes.
+      goal: Follows the call from the outer class to the part that routes readings, which offers the reading to each listener's own queue in turn, so a full queue drops its own oldest reading and the other listener is not slowed, and hands back how many were reached.
+      figures: [publish]
+    - ask: Open the part that routes readings. What does it check first, and what does the call give back?
+      goal: Refuses a reading whose number is not above the topic's last before touching any subscriber, records the number, offers to each listener and returns how many were reached.
+      figures: [publish]
+    - ask: Open the subscriber. Many sensors publish and several parts of the car listen. Where do readings wait, so that a slow listener hurts nobody else?
+      goal: Gives every subscriber its own queue, held by the part that routes readings by name, so a reading is offered to each queue on its own.
+      figures: ['classes:base']
+    - ask: A queue holds two and three readings arrive while nobody polls. What is in the queue, and how can anyone tell what was lost?
+      goal: Drops the oldest reading of that queue only and counts it, so the loss can be asked for.
+      figures: [queue]
+    - ask: Some subscribers are more urgent. There is time for four lines only. What did that change touch, who goes first, and how are ties broken?
+      goal: Gives each subscriber a number for how urgent it is, and picks again and again the oldest reading of the most urgent subscriber that has one, with a tie going to whoever subscribed first.
+      figures: ['classes:priority', order]
+    - ask: A reader makes several reads while updates keep arriving. What did that change touch, and how does the reader see one picture that holds together?
+      goal: Adds a scene that has each update build a new version and swap it in, never editing an old one, so a reader keeps the version it opened with and needs no lock.
+      figures: ['classes:scene', versions]
+    - ask: What can one reader's view be in, and what do read, open and close say in each?
+      goal: Names no view and pinned, says reads and closes without a view are refused, and a second open is refused until the first is closed.
+      figures: [reader]
+    - ask: A planner only wants the newest reading of each topic. What did that change touch, and what stays?
+      goal: Adds a flag on the subscriber and one branch in its offer that removes queued readings of the same topic, each counted as dropped, and nothing else changes.
+      figures: ['classes:conflate', latest]
+  practiceVariants:
+    - change: 'A subscriber wants only the newest reading of each topic.'
+      teaches: 'A rule that belongs to one subscriber queue, added without touching routing.'
+    - change: 'Readings older than a given age must never be handed out.'
+      teaches: 'Checking at the moment a reading leaves the queue, with the time passed in.'
+    - change: 'Two threads update the scene at once.'
+      teaches: 'Making read, build and swap one step, while readers keep needing no lock.'

@@ -1,0 +1,105 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: requests_per_day, label: Model calls a day from every product team, value: 20000000, unit: requests/day}
+    - {id: peak_factor, label: Peak traffic over the average, value: 3, unit: x}
+    - {id: prompt_tokens, label: 'Prompt of an average call, counted by the gateway''s own tokenizer', value: 2000, unit: tokens}
+    - {id: output_tokens, label: Answer of an average call, value: 400, unit: tokens}
+    - {id: large_share, label: Share of calls that need a large model, value: 0.4}
+    - {id: price_in_a, label: 'Provider A''s large model, price of prompt tokens', value: 3, unit: $/M tokens}
+    - {id: price_out_a, label: 'Provider A''s large model, price of answer tokens', value: 15, unit: $/M tokens}
+    - {id: b_price_ratio, label: 'Provider B''s list price for its comparable model, as a share of A''s', value: 0.87}
+    - {id: ratio_b, label: 'Tokens provider B counts for text our tokenizer counts as one', value: 1.2, unit: x}
+    - {id: small_price_ratio, label: 'The small model''s prices, prompt and answer, as a share of A''s large model''s', value: 0.1}
+    - {id: million, label: 'Tokens in a million, for prices', value: 1000000, unit: tokens}
+    - {id: warm_share, label: 'Share of large calls that come within the cache''s life of their last turn', value: 0.6}
+    - {id: cached_share, label: 'Share of a warm call''s prompt the provider already holds in its cache', value: 0.5}
+    - {id: cache_discount, label: Share of the price a cached prompt token saves, value: 0.9}
+    - {id: ttft_provider, label: First token from a healthy large model for an average prompt, value: 0.6, unit: s}
+    - {id: tpot_provider, label: Time between answer tokens from a healthy large model, value: 0.02, unit: s}
+    - {id: ttft_target, label: First-token target the products are promised, value: 2, unit: s}
+    - {id: attempt_timeout, label: 'How long the gateway waits for a first token before trying elsewhere', value: 1.2, unit: s}
+    - {id: slow_first_share, label: 'Share of a healthy model''s first tokens slower than that wait', value: 0.02}
+    - {id: instance_streams, label: Open streams one gateway instance can hold, value: 1500, unit: streams}
+    - {id: target_util, label: Share of an instance's streams we plan to use at peak, value: 0.6}
+    - {id: health_window, label: Window over which a model's health is judged, value: 10, unit: s}
+    - {id: cache_ttl, label: How long a provider keeps a cached prompt after its last use, value: 300, unit: s}
+    - {id: shadow_share, label: 'Share of small-model calls also sent to the large model, to check the class', value: 0.01}
+    - {id: record_bytes, label: Size of one usage record, value: 500, unit: bytes}
+    - {id: team_budget, label: A small team's budget for one month, value: 6000, unit: dollars}
+    - {id: team_token_ceiling, label: 'Most prompt tokens a second one team may send through one provider account', value: 100000, unit: tokens/s}
+    - {id: slice_seconds, label: Seconds of a team's peak spend one budget slice is sized to cover, value: 30, unit: s}
+    - {id: max_tokens, label: Most answer tokens a call may ask for, value: 4096, unit: tokens}
+    - {id: reserve_tokens, label: 'Answer tokens reserved at admission, the team''s usual long answer', value: 1000, unit: tokens}
+    - {id: burst_prompt, label: 'Prompt of each call of one team''s runaway job', value: 50000, unit: tokens}
+    - {id: sync_s, label: How often instances counting on their own share their totals, value: 10, unit: s}
+  formulas:
+    - {id: avg_rps, label: Calls a second on average, formula: 'requests_per_day / DAY', unit: requests/s}
+    - {id: peak_rps, label: Calls a second at peak, formula: 'avg_rps * peak_factor', unit: requests/s}
+    - {id: stream_s, label: 'How long an average stream stays open, first token and answer', formula: 'ttft_provider + output_tokens * tpot_provider', unit: s}
+    - {id: peak_streams, label: Streams open at once at peak, formula: 'peak_rps * stream_s', unit: streams}
+    - {id: instances, label: Gateway instances at peak with headroom, formula: 'ceil(peak_streams / (instance_streams * target_util))', unit: instances}
+    - {id: fleet_streams, label: Streams the whole fleet can hold, formula: 'instances * instance_streams', unit: streams, aside: true}
+    - {id: cost_large_full, label: 'One average call on A''s large model, nothing cached', formula: '(prompt_tokens * price_in_a + output_tokens * price_out_a) / million', unit: dollars}
+    - {id: cache_saving_req, label: 'What the cache discount saves on one warm call', formula: 'prompt_tokens * cached_share * price_in_a * cache_discount / million', unit: dollars}
+    - {id: cost_large_pinned, label: 'One average call on A''s large model, on a warm cache', formula: 'cost_large_full - cache_saving_req', unit: dollars}
+    - {id: cost_b_full, label: 'The same call on B''s model, counted by B''s tokenizer', formula: 'cost_large_full * ratio_b * b_price_ratio', unit: dollars}
+    - {id: price_gap_req, label: What B costs more for that call despite its lower list price, formula: 'cost_b_full - cost_large_full', unit: dollars}
+    - {id: cost_small, label: One average call on the small model, formula: 'cost_large_full * small_price_ratio', unit: dollars}
+    - {id: large_per_day, label: Calls a day that need a large model, formula: 'requests_per_day * large_share', unit: requests/day}
+    - {id: all_large_day, label: 'Spend a day if every call went to the large model, uncached', formula: 'requests_per_day * cost_large_full', unit: dollars/day}
+    - {id: spend_routed_day, label: 'Spend a day with each call on the model it needs, nothing cached', formula: 'large_per_day * cost_large_full + (requests_per_day - large_per_day) * cost_small', unit: dollars/day}
+    - {id: saving_day, label: What keeping warm conversations on their cache saves a day, formula: 'large_per_day * warm_share * cache_saving_req', unit: dollars/day}
+    - {id: spend_day, label: 'Spend a day, routed, with conversations pinned', formula: 'spend_routed_day - saving_day', unit: dollars/day}
+    - {id: spend_month, label: Spend a month, formula: 'spend_day * MONTH / DAY', unit: dollars/month, aside: true}
+    - {id: pins, label: Conversations pinned at once at peak at most, formula: 'peak_rps * cache_ttl', unit: pins, aside: true}
+    - {id: shadow_cost_day, label: What sending a sample of small calls to the large model too costs a day, formula: '(requests_per_day - large_per_day) * shadow_share * cost_large_full', unit: dollars/day}
+    - {id: large_prompt_rate, label: 'Prompt tokens a second sent to large models at peak', formula: 'peak_rps * large_share * prompt_tokens', unit: tokens/s}
+    - {id: ceiling_share, label: 'One team''s ceiling as a share of that rate', formula: 'team_token_ceiling / large_prompt_rate', aside: true}
+    - {id: large_samples, label: 'Calls to the large model in one health window, average hour', formula: 'avg_rps * large_share * health_window', unit: requests, aside: true}
+    - {id: failover_first, label: First token after a silent first attempt and one failover, formula: 'attempt_timeout + ttft_provider', unit: s}
+    - {id: failover_slack, label: Time left of the first-token target after that failover, formula: 'ttft_target - failover_first', unit: s, aside: true}
+    - {id: false_failover_day, label: 'Prompts paid twice a day by healthy calls slower than the wait', formula: 'large_per_day * slow_first_share * prompt_tokens * price_in_a / million', unit: dollars/day}
+    - {id: model_stream_cap, label: 'Most streams one large model may hold, its peak share with the fleet''s headroom', formula: 'peak_rps * large_share * stream_s / target_util', unit: streams}
+    - {id: slow_fill_factor, label: 'How many times slower the large model''s tokens would fill the fleet alone', formula: '(fleet_streams / (peak_rps * large_share) - ttft_provider) / (output_tokens * tpot_provider)', unit: x}
+    - {id: records_day, label: Usage records written a day, formula: 'requests_per_day * record_bytes', unit: bytes/day, aside: true}
+    - {id: records_year, label: Usage records kept for a year, formula: 'records_day * YEAR / DAY', unit: bytes, aside: true}
+    - {id: reserve_req, label: 'Dollars reserved at admission for an average large call', formula: '(prompt_tokens * price_in_a + reserve_tokens * price_out_a) / million', unit: dollars}
+    - {id: team_peak_rate, label: 'The small team''s spend at peak, if it spends its budget evenly', formula: 'team_budget / MONTH * peak_factor', unit: dollars/s, aside: true}
+    - {id: slice_dollars, label: 'A budget slice for that team on one instance, at that rate', formula: 'team_peak_rate * slice_seconds / instances', unit: dollars}
+    - {id: slice_calls, label: 'Average large calls one such slice covers', formula: 'slice_dollars / reserve_req', unit: requests, aside: true}
+    - {id: burst_cost_req, label: One call of the runaway job, formula: '(burst_prompt * price_in_a + output_tokens * price_out_a) / million', unit: dollars}
+    - {id: burst_admit_rps, label: 'Calls a second of that job the team''s ceiling lets through', formula: 'team_token_ceiling / burst_prompt', unit: requests/s}
+    - {id: burst_rate, label: What the runaway job spends a second at the ceiling, formula: 'burst_admit_rps * burst_cost_req', unit: dollars/s}
+    - {id: burst_burn_h, label: Time for the runaway job to spend the whole month's budget, formula: 'team_budget / burst_rate / HOUR', unit: hours}
+    - {id: overshoot_sync, label: 'Spent past the limit in one sharing interval, instances counting alone', formula: 'burst_rate * sync_s', unit: dollars}
+    - {id: long_stream_s, label: 'How long a stream stays open when its answer runs to the most tokens', formula: 'ttft_provider + max_tokens * tpot_provider', unit: s, aside: true}
+    - {id: team_stream_cap, label: 'Most streams one team may hold, what its ceiling allows at average calls', formula: 'team_token_ceiling * stream_s / prompt_tokens', unit: streams}
+    - {id: capped_exposure, label: 'Most a team''s running answers could add past their reservations', formula: 'team_stream_cap * (max_tokens - reserve_tokens) * price_out_a / million', unit: dollars}
+    - {id: exposure_rate, label: 'How fast the runaway job''s new calls add to its worst case', formula: 'burst_admit_rps * (max_tokens - reserve_tokens) * price_out_a / million', unit: dollars/s}
+    - {id: b_price_in, label: 'Provider B''s list price of prompt tokens', formula: 'price_in_a * b_price_ratio', unit: $/M tokens, aside: true}
+    - {id: b_price_out, label: 'Provider B''s list price of answer tokens', formula: 'price_out_a * b_price_ratio', unit: $/M tokens, aside: true}
+    - {id: tokens_b, label: The average prompt as provider B counts it, formula: 'prompt_tokens * ratio_b', unit: tokens, aside: true}
+    - {id: small_ratio, label: Small calls that cost what one warm large call does, formula: 'cost_large_pinned / cost_small', unit: x, aside: true}
+rubric:
+  strong:
+    - Prices a call per provider from the same text counted by each provider's tokenizer, not from list prices per token, and filters by capability and the team's rules first
+    - Pins a conversation to where its prompt is cached and works out that the discount it keeps is worth more than a small price gap
+    - 'Judges health per provider and model from first-token time and errors by kind, retries only before the first token, and lets the caller say whether another model may answer'
+    - Logs every call and attempt with team, model, token counts and price version, and reconciles the totals against each provider's bill every day
+    - Caps each team's tokens on shared accounts, reserves dollars at admission from an estimate, and shares budgets across instances in slices so a burst overshoots by no more than a worked bound
+    - Says what happens at the limit for each team, refuse, downgrade or approval, and never cuts a stream already running
+  weak:
+    - Routes to the model with the lowest list price per token, or to one fixed model per team
+    - Retries a failed stream on another provider after tokens have already reached the user
+    - 'Counts usage from the gateway''s own guesses, with no price version and no check against the bills'
+    - Checks the budget after each call ends, so a burst through many instances runs far past it
+    - Treats every provider error as an outage, including the account's own rate limits and the caller's bad requests
+commonMistakes:
+  - Comparing providers by price per token when their tokenizers count the same text differently
+  - Spreading a conversation's turns over providers and losing the cached-prompt discount on every turn
+  - Switching to a fallback model in the middle of a stream the user is already reading
+  - Opening the circuit for a whole provider on its rate limits for our account, or on a rarely used model's two calls
+  - Charging a team for a call only after it ends, with each gateway instance counting on its own
+  - Splitting the bill from estimates that are never checked against the provider's invoice
+vocabulary: [model catalog, reference tokenizer, conversation pin, prompt cache, time to first token, circuit breaker, failover, fallback model, price version, usage record, reconciliation, team token ceiling, spend reservation, budget slice, soft limit, hard limit]

@@ -1,0 +1,106 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: layers, label: Layers of the encoder, value: 24, unit: layers}
+    - {id: d_model, label: Hidden size of the encoder, value: 2048, unit: values}
+    - {id: weight_factor, label: 'Weights a layer, in hidden size squared: four for attention, eight feed-forward', value: 12, unit: x}
+    - {id: bytes_per_value, label: Bytes a value at 16 bits, value: 2, unit: bytes}
+    - {id: flops_per_mac, label: 'Operations a weight a token, a multiply and an add', value: 2, unit: flops}
+    - {id: attn_factor, label: 'Attention operations a token, per other token, hidden value and layer', value: 4, unit: flops}
+    - {id: max_input, label: Longest input the encoder reads, value: 512, unit: tokens}
+    - {id: peak_flops, label: Dense 16-bit compute of one accelerator, value: 990000000000000, unit: flops/s}
+    - {id: hbm_bw, label: Memory bandwidth of one accelerator, value: 3350000000000, unit: bytes/s}
+    - {id: hbm_bytes, label: High-bandwidth memory of one accelerator, value: 80000000000, unit: bytes}
+    - {id: price, label: Price of one accelerator-hour, value: 3, unit: $/accelerator-hour}
+    - {id: mfu_i, label: 'Share of peak compute an interactive pass reaches, small and mixed', value: 0.3}
+    - {id: mfu_b, label: 'Share of peak compute a bulk pass reaches, large and sorted by length', value: 0.5}
+    - {id: req_day, label: Interactive requests a day across all teams, value: 4000000000, unit: requests/day}
+    - {id: req_tokens, label: Tokens in an average interactive input, value: 80, unit: tokens}
+    - {id: peak_factor, label: Interactive peak over the daily average, value: 2, unit: x}
+    - {id: trough_level, label: 'Interactive load through the night, as a share of the peak', value: 0.25}
+    - {id: night_h, label: 'The night window: nightly jobs arrive at its start and are due at its end', value: 12, unit: hours}
+    - {id: target_util, label: Share of the pool interactive work may use at peak, value: 0.6}
+    - {id: bulk_fill, label: 'Share of pool time that ends up in useful passes while bulk runs, after losses', value: 0.75}
+    - {id: bulk_tokens, label: Tokens of nightly bulk jobs across all teams, value: 600000000000, unit: tokens/night}
+    - {id: doc_tokens, label: Tokens in an average bulk document, value: 400, unit: tokens}
+    - {id: preempt_wait, label: Longest an interactive request may wait for a bulk pass to end, value: 20, unit: ms}
+    - {id: window, label: Longest a worker waits to fill an interactive pass, value: 5, unit: ms}
+    - {id: latency_target, label: 'Target for an interactive answer, at the 99th percentile', value: 50, unit: ms}
+    - {id: pass_cap, label: Most tokens one interactive pass may hold, value: 1024, unit: tokens}
+    - {id: billion, label: 'Tokens in a billion, for pricing', value: 1000000000, unit: tokens}
+    - {id: ms_per_s, label: Milliseconds in a second, value: 1000, unit: ms}
+    - {id: corpus_tokens, label: 'Tokens of every caller''s stored corpus, to embed again for a new version', value: 2000000000000, unit: tokens}
+    - {id: rare_rate, label: 'Rate of the rarest label a caller acts on', value: 0.001}
+    - {id: shadow_hits, label: 'Hits of a label needed to see its rate move by a tenth, two standard errors', value: 400, unit: hits}
+    - {id: item_bytes, label: 'Bytes the batch log keeps for one item of a pass', value: 48, unit: bytes}
+  formulas:
+    - {id: work_params, label: 'Weights a token passes through, all layers', formula: 'weight_factor * layers * d_model * d_model', unit: parameters}
+    - {id: weight_bytes, label: 'Memory for the layers of one version', formula: 'work_params * bytes_per_value', unit: bytes}
+    - {id: two_versions_share, label: 'Share of one accelerator''s memory two versions take', formula: '(weight_bytes + weight_bytes) / hbm_bytes'}
+    - {id: flops_tok_i, label: Operations for one token of an average interactive input, formula: 'flops_per_mac * work_params + attn_factor * req_tokens * d_model * layers', unit: flops/token}
+    - {id: flops_tok_b, label: Operations for one token of an average bulk document, formula: 'flops_per_mac * work_params + attn_factor * doc_tokens * d_model * layers', unit: flops/token}
+    - {id: attn_share_max, label: 'What attention adds to a token at the longest input', formula: 'attn_factor * max_input * d_model * layers / (flops_per_mac * work_params)'}
+    - {id: rate_i, label: Interactive tokens one accelerator encodes a second, formula: 'peak_flops * mfu_i / flops_tok_i', unit: tokens/s}
+    - {id: rate_b, label: Bulk tokens one accelerator encodes a second, formula: 'peak_flops * mfu_b / flops_tok_b', unit: tokens/s}
+    - {id: read_ms, label: Time to read the layers' weights once from memory, formula: 'weight_bytes / hbm_bw * ms_per_s', unit: ms}
+    - {id: ridge, label: 'Tokens a pass where peak compute takes as long as reading the weights', formula: 'read_ms / ms_per_s * peak_flops / (flops_per_mac * work_params)', unit: tokens/pass}
+    - {id: knee_i, label: 'Tokens a pass where compute at the interactive share takes as long as the read', formula: 'ridge * mfu_i', unit: tokens/pass}
+    - {id: interactive_tok_day, label: Interactive tokens a day, formula: 'req_day * req_tokens', unit: tokens/day}
+    - {id: peak_tok_s, label: Interactive tokens a second at peak, formula: 'interactive_tok_day / DAY * peak_factor', unit: tokens/s}
+    - {id: trough_acc, label: Accelerators interactive work keeps busy through the night, formula: 'peak_tok_s * trough_level / rate_i', unit: accelerators}
+    - {id: peak_pool, label: Accelerators the interactive peak needs at its planned share, formula: 'ceil(peak_tok_s / (rate_i * target_util))', unit: accelerators}
+    - {id: pool, label: 'The shared pool: the peak''s need, or the night''s with the same headroom', formula: 'max(peak_pool, ceil((trough_acc / target_util + bulk_tokens / (night_h * HOUR * rate_b)) / bulk_fill))', unit: accelerators}
+    - {id: night_room, label: Bulk tokens the shared pool can encode in the night window, formula: '(pool * bulk_fill - trough_acc) * night_h * HOUR * rate_b', unit: tokens/night}
+    - {id: day_room, label: Bulk tokens the gaps of the busy half of the day hold, formula: '(pool * bulk_fill * (DAY - night_h * HOUR) - peak_tok_s * (DAY / peak_factor - trough_level * night_h * HOUR) / rate_i) * rate_b', unit: tokens/day}
+    - {id: bulk_pool, label: 'A pool of its own for the nightly jobs, in the night window', formula: 'ceil(bulk_tokens / (rate_b * bulk_fill * night_h * HOUR))', unit: accelerators}
+    - {id: avg_pool, label: One pool sized for the whole day's work at the same fill, formula: 'ceil((interactive_tok_day / rate_i + bulk_tokens / rate_b) / (DAY * bulk_fill))', unit: accelerators}
+    - {id: util_shared, label: 'Share of the shared pool''s compute-time used over a day', formula: '(interactive_tok_day / rate_i + bulk_tokens / rate_b) / (pool * DAY)'}
+    - {id: cost_day_shared, label: What the shared pool costs a day, formula: 'pool * price * DAY / HOUR', unit: $/day}
+    - {id: cost_b_shared, label: 'Dollars a billion tokens over the day, the shared pool', formula: 'cost_day_shared * billion / (interactive_tok_day + bulk_tokens)', unit: $/B tokens}
+    - {id: i_batch, label: Tokens in an interactive pass at peak, formula: 'peak_tok_s / pool * window / ms_per_s', unit: tokens/pass}
+    - {id: i_pass_ms, label: Time of an interactive pass at peak, formula: 'i_batch / rate_i * ms_per_s', unit: ms}
+    - {id: cap_pass_ms, label: Time of an interactive pass at its token cap, formula: 'pass_cap / rate_i * ms_per_s', unit: ms}
+    - {id: bulk_batch, label: Tokens in a bulk pass that ends within the wait allowed, formula: 'preempt_wait / ms_per_s * rate_b', unit: tokens/pass}
+    - {id: long_cost_ratio, label: 'Work of an input at the longest, against an average one', formula: 'max_input * (flops_per_mac * work_params + attn_factor * max_input * d_model * layers) / (req_tokens * flops_tok_i)', unit: x}
+    - {id: reembed_acc_h, label: Accelerator-hours to embed every stored corpus again, formula: 'corpus_tokens / (rate_b * HOUR)', unit: accelerator-hours}
+    - {id: reembed_days, label: 'Days of busy-half gaps that work takes, with no new accelerators', formula: 'corpus_tokens / day_room', unit: days}
+    - {id: shadow_needed, label: 'Mirrored requests one caller''s check needs for its rarest label', formula: 'shadow_hits / rare_rate', unit: requests}
+    - {id: log_bytes_day, label: What the batch log takes a day, formula: '(req_day + bulk_tokens / bulk_batch) * item_bytes', unit: bytes/day}
+    - {id: peak_load, label: Share of each worker that interactive work keeps busy at the planned peak, formula: 'peak_tok_s / (pool * rate_i)', aside: true}
+    - {id: two_pools, label: 'Accelerators with the two kinds of work in pools of their own', formula: 'peak_pool + bulk_pool', unit: accelerators, aside: true}
+    - {id: avg_pool_peak_util, label: 'Share of that smaller pool the interactive peak needs', formula: 'peak_tok_s / (rate_i * avg_pool)', aside: true}
+    - {id: avg_pool_night, label: Bulk tokens that smaller pool can encode in the night window, formula: '(avg_pool * bulk_fill - trough_acc) * night_h * HOUR * rate_b', unit: tokens/night, aside: true}
+    - {id: util_two, label: 'Share of two pools'' compute-time used over a day', formula: '(interactive_tok_day / rate_i + bulk_tokens / rate_b) / (two_pools * DAY)', aside: true}
+    - {id: cost_b_i, label: 'Dollars a billion interactive tokens, on the accelerators the peak needs', formula: 'peak_pool * price * DAY / HOUR * billion / interactive_tok_day', unit: $/B tokens, aside: true}
+    - {id: cost_b_bulk, label: 'Dollars a billion nightly tokens, on the accelerators the night adds', formula: '(pool - peak_pool) * price * DAY / HOUR * billion / bulk_tokens', unit: $/B tokens, aside: true}
+    - {id: trough_rise, label: How far night interactive load can rise before a nightly job runs late, formula: '(night_room - bulk_tokens) / (night_h * HOUR * rate_b * trough_acc)', aside: true}
+    - {id: acc_night_tokens, label: Bulk tokens a night one more accelerator adds, formula: 'rate_b * bulk_fill * night_h * HOUR', unit: tokens/night, aside: true}
+    - {id: thin_share, label: 'Share of traffic below which a version spread on every worker misses the knee', formula: 'knee_i / i_batch', aside: true}
+    - {id: fill_ms, label: 'Time a worker''s interactive traffic at peak takes to fill a bulk-sized pass', formula: 'bulk_batch / (peak_tok_s / pool) * ms_per_s', unit: ms, aside: true}
+    - {id: long_tok_ratio, label: 'Tokens of an input at the longest, against an average one', formula: 'max_input / req_tokens', unit: x, aside: true}
+    - {id: quiet_end, label: 'Quiet worker: when its own pass ends', formula: 'window + i_pass_ms', unit: ms, aside: true}
+    - {id: long_start, label: 'Behind bulk and a long pass: when the long pass ends', formula: 'preempt_wait + cap_pass_ms', unit: ms, aside: true}
+    - {id: worst_end, label: 'Behind both: when its own pass ends', formula: 'preempt_wait + cap_pass_ms + i_pass_ms', unit: ms, aside: true}
+    - {id: worst_slack, label: 'What the target leaves after that, for the network and queueing', formula: 'latency_target - preempt_wait - cap_pass_ms - i_pass_ms', unit: ms, aside: true}
+rubric:
+  strong:
+    - Counts work in tokens, shows an encoder pass is compute-bound past about one request's tokens, and turns peak tokens into accelerators with headroom
+    - Sizes one pool for the larger of the interactive peak and the night's work, each with headroom, against two pools
+    - 'Runs interactive work first at every pass boundary, sizes bulk passes by the wait it may add, and leases bulk shards by deadline'
+    - 'Gives teams guaranteed and borrowable shares in tokens, caps oversized inputs and passes, and meters each team from a log of every pass'
+    - Serves embedding versions side by side behind exact version names and says what moving a caller costs in accelerator-hours
+    - Keeps label rates steady across a version by mapping new scores onto the old scale and checking each caller at its own threshold
+  weak:
+    - Sizes the fleet by requests a second, as if a long input cost the same as a short one
+    - Builds a pool for each kind of traffic and leaves both idle half the day
+    - Lets bulk work run in passes so long that interactive answers miss their target
+    - 'Meters at the gateway only, so retries, bulk work and accelerator time per team go uncounted'
+    - Rolls a new model out behind the same name, so stored vectors and label thresholds break with no error
+commonMistakes:
+  - Sizing an encoder fleet by requests a second when one input can cost several times another
+  - Treating an encoder like a decoder and waiting to fill big passes, when filling one takes longer than the target
+  - Keeping a separate pool for nightly jobs that sits idle all day while the interactive pool idles all night
+  - Letting a bulk pass run long enough that an interactive request behind it misses its target
+  - Metering only requests at the gateway, so bulk work, retries and padding are never charged
+  - Upgrading the model behind one name, so new vectors are compared with old ones and label rates jump
+vocabulary: [encoder pass, compute-bound, ridge point, latency lane, bulk lane, pass boundary, preemption, shard lease, least slack, guaranteed share, borrowed capacity, batch log, embedding space, pinned version, deprecation window, score map]

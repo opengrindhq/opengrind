@@ -1,0 +1,213 @@
+schema: 1
+scale:
+  - "One edition has {{entries}} in its catalogue. Its indexed read representation is {{indexed_edition_bytes}}."
+  - "Peak traffic is {{peak_qps}}: {{hot_qps}} ends at an edge or response cache and {{index_qps}} reaches local indexes."
+  - "Each process plans for {{process_safe_qps}}; with one of the {{replicas}} absent the rest carry {{surviving_capacity}}, enough for the whole peak with a cold edge."
+  - "At {{miss_share}} misses, suggestion work sees {{miss_qps}} and performs at most {{candidate_scores_per_s}}."
+  - "Preparing two editions uses {{double_buffer_bytes}}, leaving {{memory_headroom}} in a process."
+  - "The {{replicas}} serving processes reserve {{fleet_memory}}."
+clarifications:
+  - question: Which fields must a lookup return?
+    answer: The canonical spelling, meanings, parts of speech, pronunciation references, inflections where relevant and the edition that answered.
+  - question: What does a caller send with a lookup?
+    answer: One term and a supplied locale. The service does not guess the caller's language.
+  - question: What does a miss mean?
+    answer: It means no exact or known form resolved in that edition. Suggestions are optional spelling help, not proof that a term cannot exist.
+    figures: [suggestion:request]
+  - question: How fast must a normal lookup be?
+    answer: Below {{lookup_p99}} at the slow tail inside the service. Exact lookup is more important than suggestions.
+  - question: How often do entries change?
+    answer: A few times a year, as complete editions rather than individual user edits.
+  - question: Must an older request change to the new edition midway through?
+    answer: No. A request may finish with the edition it started reading, while later requests use the active edition.
+  - question: Is unrestricted text search part of this service?
+    answer: No. This is a word lookup service with bounded spelling suggestions, not a document search engine.
+  - question: Do we record every word a person looks up?
+    answer: No. Keep aggregate operational signals by default, and avoid retaining full lookup text unless a separate privacy decision permits it.
+approaches:
+  - id: remote-store
+    name: One remote store for every lookup
+    idea: Keep dictionary entries in a shared database and read it for each request.
+    keyInsight: It is easy to update centrally, but the complete read representation fits locally and a remote hop now controls normal lookup latency and availability.
+    commonMistakes:
+      - Starting with database sharding before sizing one edition
+  - id: cache-over-store
+    name: A hot cache before a remote store
+    idea: Cache common words, then read a remote store when the cache has no answer.
+    keyInsight: It improves common words but cold words and a restart still depend on the store, despite the catalogue fitting in memory.
+    commonMistakes:
+      - Treating a cache miss as an acceptable remote lookup on every request
+  - id: local-editions
+    name: Local read packages with prepared releases
+    idea: Every process maps a complete immutable edition, attaches a small response cache to its handle, limits suggestion work and prepares a verified candidate beside the active package.
+    keyInsight: The small, slow-moving catalogue makes local reads and careful rollout cheaper than a continuously mutable serving database.
+    strong: true
+    commonMistakes:
+      - Replacing active files before candidate validation has completed
+wrongApproaches:
+  - id: exhaustive-distance
+    idea: Compare every unknown term against every dictionary entry by edit distance.
+    whyWrong: Each miss repeats work across the entire catalogue, so miss traffic can consume the process that must keep exact lookup fast.
+    counterexample: A burst of unknown short terms arrives at peak.
+    probe: An unknown short term matches a huge part of the catalogue. How much work does one request cause?
+    figures: [suggestion]
+  - id: prefix-only
+    idea: Suggest only terms that begin with the entered characters.
+    whyWrong: It is cheap, but a short prefix can name far too many words and an early typo can eliminate the useful prefix.
+    counterexample: A caller makes a typo in the first letters of a familiar word.
+    probe: The first letters are wrong. What bounded candidate source can still nominate the intended entry?
+    figures: [suggestion]
+  - id: live-replace
+    idea: Overwrite the active package and restart serving processes for every edition.
+    whyWrong: A restart interrupts reads, and an in-place file replacement can expose a partly written or unverified package.
+    counterexample: A package download ends early on one server during the release.
+    probe: One server has only part of the new package. What can it answer while traffic continues?
+    figures: [activation]
+  - id: stale-edge-response
+    idea: Keep an edge response after its edition changes without revalidation.
+    whyWrong: A corrected definition can stay visible even though the serving process now reports a different edition.
+    counterexample: An urgent correction is published while a caller holds a previously returned response.
+    probe: An urgent correction goes live. How long can a caller still see the old definition, and what bounds that time?
+    figures: [lookup-path]
+  - id: universal-normalization
+    idea: Lowercase and remove punctuation the same way for every locale.
+    whyWrong: Some locales distinguish forms that this rule joins, and an invented transformation can resolve to the wrong entry.
+    counterexample: A locale treats a mark or hyphen form as meaningful.
+    probe: Which component decides whether two spellings are equivalent for one locale?
+    figures: [lookup-path]
+hints:
+  - level: 1
+    text: How large is the complete read representation, and how often does it change?
+    when: They begin by distributing a database without sizing the catalogue.
+  - level: 2
+    text: Is the work for a known word the same as the work for a spelling mistake?
+    when: They put all lookups through one broad search path.
+  - level: 3
+    text: What can narrow possible spellings before you compare them closely?
+    when: They compare an unknown term with every entry.
+  - level: 4
+    text: What must a process prove about a candidate package before it can receive traffic?
+    when: They replace live files or restart the fleet.
+  - level: 5
+    text: A request started before the new package became active. Which data is it allowed to finish reading?
+    when: They want every request to change editions midway through execution.
+deepDives:
+  - question: Why keep the full read representation beside the lookup process?
+    goodAnswer: >-
+      Sizes the indexed edition at {{indexed_edition_bytes}} and two mapped editions at {{double_buffer_bytes}} against {{process_memory}}.
+      Compares {{peak_qps}} remote reads with {{index_qps}} local-index reads and chooses local bytes because exact lookup avoids a network tail.
+      Keeps a small response cache inside the acquired edition handle, so it saves serialization but never decides correctness or needs a cross-edition flush.
+      Uses the edition ETag to make an edge response revalidate after a correction.
+      Sizes the fleet for a cold edge: each process plans for {{process_safe_qps}}, and with one of {{replicas}} absent the rest carry {{surviving_capacity}} against {{peak_qps}}.
+      A harder case is an edition too large to sit beside the current one: never evict the active handle; hold the release, or load it alone on one process at a time out of routing while the rest carry the load, giving up that process's quick rollback.
+    push: The next edition comes out a third larger than the current one. Walk me through whether each process can still prepare it, and what you do if one cannot.
+    figures: [edition-case, load, zone-loss, correction]
+  - question: How do spelling suggestions stay useful without letting misses dominate the service?
+    goodAnswer: >-
+      Uses locale-specific deletion keys for edit distance up to two and a phonetic key to nominate a bounded union, then scores at most {{suggestion_candidates}} by edit cost, frequency and prefix agreement.
+      This makes peak work {{candidate_scores_per_s}}, rather than {{full_scan_scores_per_s}} for exhaustive comparison.
+      Gives every process {{suggestion_slots}} for queue admission, but derives CPU capacity from a lower-priority pool of {{suggestion_cores}} and {{suggestion_work_ms}} as {{suggestion_qps_capacity}}.
+      With a cold edge and one process absent, exact lookups need {{cold_exact_cores}} per process, so the pool sheds first and exact p99 holds.
+      A harder case is a source with an enormous candidate set: cap it before merging, return not found with suggestions unavailable, and accept that a cap can omit a rare alternative.
+    push: One app ships a bug that sends every keystroke as a lookup, and misses triple at the peak. What do callers looking up known words notice?
+    figures: [suggestion, candidate-work, degradation]
+  - question: How does a new edition become active without interrupting reads?
+    goodAnswer: >-
+      Builds and validates an immutable package away from serving, including a manifest and checksums.
+      Each process downloads, verifies, maps and probes the candidate beside the current package, then reports the content and edition identities as ready.
+      The router sends {{canary_traffic_share}} to {{canary_replicas}} candidate process, watches signals by edition and advances only fresh ready processes.
+      Existing requests retain their acquired handle until they finish or reach {{max_request_lifetime}}, while the prior prepared edition remains available for {{rollback_window}}.
+      A harder case is a fault found after {{rollback_window}}, once the prior package is unmapped: release the prior edition again from the package store, prepared and weighted like any new one.
+    push: The rollout reached every process and the prior package has been unmapped. Then a wrong definition from the new edition is reported. What do you do?
+    figures: [activation, edition-case, retire, rollback]
+followUps:
+  - question: What changes for several regions?
+    goodAnswer: Publish the same immutable package to each region, and run independent edge, router and serving zones there. A zone failure is removed from routing while other zones retain their active editions. Edition ids make regional differences visible.
+  - question: A new locale is added but only some entries are ready. What do you return?
+    goodAnswer: Treat locale coverage as an edition capability. Return an explicit unsupported-locale result until its complete rules and entries are published, rather than applying another locale's normalization.
+  - question: How would audio pronunciation change this design?
+    goodAnswer: Keep a static asset reference in the entry and fetch media outside the lookup critical path. The definition response remains available when the media path is slow.
+  - question: What breaks first as traffic grows?
+    goodAnswer: Suggestion CPU during a miss spike, then process memory during preparation, then package distribution time. Watch their separate signals because a rise in suggestion work should not change exact lookup latency.
+  - question: How can a human correct one urgent entry between regular editions?
+    goodAnswer: Use a narrowly scoped, audited override package with the same validation, edition identity and preparation process. Its new ETag makes the edge revalidate rather than continue an earlier response. Do not mutate serving indexes in place.
+rubric:
+  - dimension: requirements
+    strong: Asks about locale semantics, what a miss means, the latency promise, edition frequency, deployment consistency and what is out of scope before drawing components.
+    weak: Treats all strings as one language, assumes suggestions are a full search engine, or never asks what a release must guarantee.
+  - dimension: estimation
+    strong: Sizes one indexed edition, two overlapping editions, suggestion-index bytes and peak miss work, then derives exact and optional capacity from cores. Gives an API and an edition-shaped data model.
+    weak: Does not size the catalogue, uses a remote database by default, or works out memory without applying it to the rollout.
+  - dimension: architecture
+    strong: Separates edge cache, zonal router, lookup process, immutable edition handle, builder, publisher and aggregate metrics. Can walk exact lookup, a form relation and an edition preparation through the parts.
+    weak: One generic service and database, or a list of boxes with no explanation of the read path or package lifecycle.
+  - dimension: deepDive
+    strong: Bounds deletion and phonetic candidates before scoring, explains locale-specific normalization and multi-entry form mapping, prepares a candidate alongside the active package, and says how readers and ETags behave across activation.
+    weak: Names fuzzy matching or a release mechanism without a candidate bound, verification story, reader lifetime or rollback path.
+  - dimension: tradeoffs
+    strong: States the memory cost of overlapping packages, the recall cost of capped suggestions and the operational cost of package preparation. Names which optional feature fails first and why.
+    weak: Presents local memory, suggestions and rollout as free choices, or cannot say what load or failure each one accepts.
+  - dimension: communication
+    strong: Leads from semantics and estimates to the request path and release path, checks assumptions aloud and keeps each diagram connected to one decision.
+    weak: Long monologues, unexplained boxes, or a deployment story that does not match the request path.
+neverReveal:
+  - double buffer
+  - pointer swap
+  - candidate pruning
+  - negative cache
+safeWords:
+  - {for: double buffer, say: current and candidate packages together}
+  - {for: pointer swap, say: changing which prepared package new requests use}
+  - {for: candidate pruning, say: narrowing possible spellings before scoring}
+  - {for: negative cache, say: a brief remembered miss}
+interviewerNotes: >-
+  Begin with semantics, not boxes. Strong candidates ask what normalization is allowed to change and distinguish an absent word from a suggestion. Then see whether they size the catalogue before proposing a database. The useful design insight is that an infrequently changing, modest package can live beside the reader. Push on spelling work next: many candidates say edit distance without bounding it. Spend the deeper part of the round on release safety. A good candidate describes package validation, per-process readiness, weighted rollout, reader lifetime and a concrete return path. Do not require a particular library or file-mapping API; mechanisms and limits matter more.
+teaching:
+  intuition: >-
+    A dictionary is a small library that changes rarely. Put the complete catalog on each reader's desk, so known words do not wait for a trip to a central shelf. Treat spelling help as a separate question: first find a few plausible cards, then read them closely. A new printing arrives beside the old one. Each reader checks the new printing before new visitors use it, while visitors already reading the old one finish undisturbed.
+  prerequisites:
+    - The difference between an exact key lookup and a broader search
+    - What a cache hit and miss are
+    - That immutable data can be safely shared by many readers
+    - That a checksum detects accidental package corruption
+  analogies:
+    - A reference desk with a complete dictionary volume at every desk, rather than one distant copy passed between readers.
+    - A new printed edition placed beside the old one until every reader has checked it and no visitor still holds the old volume.
+  lesson:
+    - ask: An app asks for the English word "children". What does each part do with it, and what can come back?
+      goal: Follows the lookup part by part, says the caller names the locale, and names what can come back, the matching entries with the edition that answered, or not found with optional spelling help that never proves a word is absent. Leaves free text search out.
+      figures: [diagram:start]
+    - ask: What does one edition keep, and what is a lookup reading?
+      goal: Says an edition holds entries found by a locale's key and forms that point at entries, that either can name several entries with exact ones first, and that its small reply cache goes away with the edition, so it never needs flushing.
+      figures: [diagram:data]
+    - ask: How large is an edition, and where should a known word be read from?
+      goal: Works out that one indexed edition is {{indexed_edition_bytes}} and the current and next together {{double_buffer_bytes}}, compares that with process memory, and keeps the whole edition beside each lookup process so a known word never waits on a remote store.
+      figures: [diagram:data, load]
+    - ask: Walk "children" through the service. Which entries come back, in what order, and how does the edge know its copy is old?
+      goal: Normalizes by the caller's locale, acquires one edition and reads only it, returns exact entries before the form's entries with the edition as the reply's tag, and says the edge rechecks by that tag once its copy is {{edge_freshness}} old, so a correction reaches every caller that late at most.
+      figures: [diagram:start, lookup-path, schema:entries, schema:inflections, correction]
+    - ask: An exact miss may be a spelling mistake. How do you limit the work before scoring candidates?
+      goal: Nominates candidates from deletion and sound-alike keys kept in the edition and scores at most {{suggestion_candidates}}, and says why comparing with every entry or matching only the first letters fails.
+      figures: [diagram:suggest, schema:suggestions, suggestion, candidate-work]
+    - ask: A surge of unknown terms arrives. Which part can become less helpful without making known words slower?
+      goal: Gives spelling work its own lower-priority pool of cores, so when it is full the reply is not found with suggestions unavailable, and exact lookups keep their speed because they never wait on that pool.
+      figures: [diagram:suggest, degradation]
+    - ask: Entries change a few times a year. How is a new edition made and delivered without joining normal lookups?
+      goal: Builds and checks a complete package away from serving, with a manifest and checksums, keeps it whole in the package store, and has each process fetch it, so reads never wait on construction.
+      figures: [diagram:publish, schema:manifest]
+    - ask: A checked package is ready. How do new requests begin using it while old requests finish?
+      goal: Verifies and maps the new edition beside the current one, reports ready, sends it a small weighted share first, and lets requests that acquired the old edition finish on it, since the old edition is closed only to new readers and kept for {{rollback_window}}.
+      figures: [diagram:rollout, activation, retire, edition-case]
+    - ask: The new edition gives wrong answers. How do you go back, and what if the old one has already been put away?
+      goal: Takes the candidate's share away and goes back to the kept prior edition with no rebuild, and after {{rollback_window}} releases the prior edition again from the package store, prepared and checked like any new one.
+      figures: [diagram:rollout, rollback]
+    - ask: What breaks first as traffic and editions grow, and what happens when a zone goes down?
+      goal: Names suggestion overload, preparation memory, a bad candidate and stale readiness with a signal for each, and says a lost zone is one lost process that the router drops while the rest carry {{surviving_capacity}}.
+      figures: [diagram:observe, zone-loss]
+  practiceVariants:
+    - change: The catalogue grows until a full package no longer fits in one process.
+      teaches: When to partition by locale or key range, while preserving immutable package preparation and request-level edition identity.
+    - change: A correction must be visible urgently between planned editions.
+      teaches: Why an audited small override still needs validation, identity and a safe publication path.
+    - change: One locale receives a sudden burst of malformed short inputs.
+      teaches: How separate suggestion limits protect exact lookup and how locale-level metrics reveal the pattern.

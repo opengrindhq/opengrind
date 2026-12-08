@@ -1,0 +1,253 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>Course registration looks like a form with one button. The work is in the word the button gives back. Every refusal has a reason, the reasons come in a fixed order, and a seat is one shared thing that many students want at once. The marks go to the person who puts the checks in one place, and keeps a refused request from changing anything.</p>
+<p formats="classic">The prompt is only "Design course registration for a university." None of what follows is on the table until you ask. Ask about the rules that decide whether a student gets in, because they decide the classes. Grades and fees can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What makes a course or a student valid, and what happens on a bad request?</p><p><b>Interviewer:</b> A course needs a non-empty code, at least one seat and a new code. A student needs a non-empty name. A bad request changes nothing, and nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> How does enrol say what happened, and which answer wins when two apply?</p><p><b>Interviewer:</b> It returns one word. The checks have a fixed order, and the first that applies wins. Nothing changes on a refusal.</p></div>
+<div class="talk"><p><b>You:</b> When do two courses clash, and is back to back a clash?</p><p><b>Interviewer:</b> Same day and overlapping by at least a minute. Back to back is fine.</p></div>
+<div class="talk"><p><b>You:</b> What counts as meeting a prerequisite?</p><p><b>Interviewer:</b> The student must have completed every course the course needs. Being enrolled is not enough, and nothing is followed further back.</p></div>
+<div class="talk"><p><b>You:</b> A course is full and the student also has a clash. Which answer do they get?</p><p><b>Interviewer:</b> The clash. Prerequisites and clashes are checked before the seats.</p></div>
+<div class="talk"><p><b>You:</b> Who gets a freed seat, and what if the first in line can no longer take it?</p><p><b>Interviewer:</b> The first in line who still passes the checks. Someone who no longer qualifies is skipped and keeps their place.</p></div>
+<p>Two of those answers shape the design more than they seem to. "The first that applies wins" says the checks have an order, and the order is part of the answer a student sees, so it must be written down in one place. "Still passes the checks" says the waiting line and a direct enrol ask the same question, so that question must be one piece of code that both can call.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Courses with a seat limit, and students who enrol until the seats run out.</li>
+<li>Prerequisites a student must have completed, and one meeting time per course that must not overlap another of the student's.</li>
+<li>A waiting line for a full course, and a freed seat that goes to the first student who still qualifies.</li>
+<li>Later: a cap on the credits a student may carry.</li>
+</ul>
+<p class="note">Left out, and said out loud: grades, fees, staff and rooms, a student's year, more than one term, and messages to students. A student here is only a name that holds a list of courses. Saying so stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: university, student, course, term, seat, enrolment, prerequisite, meeting time, waiting line, credit. Then drop every noun with no behaviour of its own. An enrolment is only a student appearing in a course's roster and a course appearing in the student's list, so it is not a class. A seat is a count. A term does nothing yet, because we were told to treat the registrar as one term. What is left is a course, a student, a meeting time, a registry that does the enrolling, and the checks, each as its own small class.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Registrar</b></td><td>One registry</td><td>Passes each call along, so the tests see thirteen methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Registry</b></td><td>The courses and the students by name, the rule chain and the credit cap</td><td>Is the one place where an enrolment, a join or a drop happens, and walks the line when a seat frees</td><td>Know what any single rule says</td></tr>
+<tr><td><b>Course</b></td><td>Its code, seats, credits, meeting time, prerequisites, roster and waiting line</td><td>Says whether it is full and how many seats are left</td><td>Decide who may enrol</td></tr>
+<tr><td><b>Student</b></td><td>The courses enrolled in and the codes completed</td><td>Adds up the credit load</td><td>Enrol itself</td></tr>
+<tr><td><b>Slot</b></td><td>A day and a start and end minute</td><td>Says whether it overlaps another slot</td><td>Know which course it belongs to</td></tr>
+<tr><td><b>Rule</b></td><td>Nothing</td><td>The shape of a check: a student and a course in, a refusal word or nothing out</td><td>Change anything</td></tr>
+<tr><td><b>RuleChain</b></td><td>The rules, in order</td><td>Returns the first refusal, or nothing</td><td>Know what the rules check</td></tr>
+<tr><td><b>Prerequisites</b></td><td>Nothing</td><td>Refuses a student who has not completed every needed course</td><td>Look at meeting times</td></tr>
+<tr><td><b>NoClash</b></td><td>Nothing</td><td>Refuses a course that overlaps one the student holds</td><td>Look at prerequisites</td></tr>
+<tr><td><b>CreditCap</b></td><td>The cap</td><td>Refuses a course that takes the load past the cap</td><td>Count seats</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The registry decides when an enrolment happens and writes it down. Each rule decides one thing and knows nothing of the others. The course answers whether it is full, and that is not a rule, because it is not about the student.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Registrar</code> owns a <code>Registry</code> and nothing else. The registry owns every <code>Course</code> and <code>Student</code>, and the <code>RuleChain</code>. The chain holds the rules it is given. What the credit cap added is drawn in colour, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines carry the design. The first is the one from <code>RuleChain</code> to <code>Rule</code>: the chain holds rules and never makes them, so a new rule never edits the chain, and the chain never edits a rule. The second is the line from course to student: a course knows its roster and its line. A student also keeps the list of courses it holds, which the figure shows only as a field. Each side can answer its own question without asking the registry.</p>
+<p>The registry builds the chain once, with <code>Prerequisites</code>, <code>NoClash</code> and the credit cap in that order. It keeps a handle on the cap, because that is the one rule whose number can be set from outside. The order of that list is the order of the refusals.</p>
+<p>In Python there is no <code>Rule</code> class. The three rules each have a <code>check</code> method, and that is enough for the chain to call any of them. In Java the interface says the same in a form the compiler checks.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:enrol}} follows <code>enrol("ann", "CS101")</code> when a seat is free and nothing refuses her. Watch the order. The registry first turns away the cases it can see at once. Then it asks the chain, and only then does it look at the seats. The chain only reads: it never marks anything. All the changing happens in the last two steps.</p>
+<figure data-figure="enrol"></figure>
+<p>Every refusal returns before the first change, so a refused request leaves no seat used and no list longer. That is why "a refused enrol changes nothing" needs no undo. {{fig:order}} lays out all the answers in the order they are tried. The seat check sits last on purpose: a student who has a clash is told so even when the course is full.</p>
+<figure data-figure="order"></figure>
+<p><b>Joining the line</b> runs the same checks, then asks the opposite question about seats. If a seat is free the answer is <code>not-full</code> and nothing changes, because the student should simply enrol. <b>A drop</b> removes the student from the roster, and then walks the line from the front. Each waiting student who still passes the chain takes a seat and leaves the line, until the course is full again. A student who fails keeps their place.</p>
+<p>One student and one course have a short life, and {{fig:student-course}} draws all of it. A student is not in the course, waiting, or enrolled. Every call has an answer in each state, and the note under a state says which answers change nothing. Drawing it early answers "what if she asks twice?" and "does waiting block a clash?" before the interviewer does: waiting is not enrolling, so it blocks nothing.</p>
+<figure data-figure="student-course"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">A chain of small checks</td><td><code>Rule</code>, <code>RuleChain</code> and the three rules</td><td>A new condition is a new class added to the list. Enrol, the waiting line and promotion don't change.</td></tr>
+<tr><td class="good">Facade</td><td><code>Registrar</code></td><td>Callers see thirteen methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Value object</td><td><code>Slot</code></td><td>A new meeting time replaces the old one whole, so a course never has half of one</td></tr>
+<tr><td class="bad">Observer, for messages</td><td>Left out until asked</td><td>Nothing yet. It earns its place only once someone must be told.</td></tr>
+<tr><td class="bad">An Enrolment class</td><td>Left out</td><td>Nothing. It would be a student and a course joined, and both lists already say that.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh registrar for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Each condition is a small rule, run in a list</td><td>A new condition is one class and one more entry. The list's order is the order of the answers.</td><td>One long <code>if</code> inside enrol grows with every rule, and the waiting line would need its own copy of it</td></tr>
+<tr><td class="picked">Rules answer with a word, or nothing</td><td>The word is exactly what the student is told, so the chain's first answer is the answer</td><td>Rules that throw can't be expressed in the tests, and a true or false loses the reason</td></tr>
+<tr><td class="picked">Seats are checked after the rules</td><td>It is the spec's order, and a student with a clash is told so whether or not the course is full</td><td>Checking seats first hides the real reason behind "full"</td></tr>
+<tr><td class="picked">Promotion asks the same chain as enrol</td><td>A student who stopped qualifying while waiting is skipped by the rule that would have refused them anyway</td><td>A second copy of the checks for promotion drifts from the first</td></tr>
+<tr><td class="picked">A skipped student keeps their place</td><td>The line stays fair: the reason they were skipped may pass later</td><td>Removing them punishes a clash that a drop elsewhere may clear</td></tr>
+<tr><td class="picked">Credits are read when the load is counted</td><td>A change to a course's credits is seen at once, with no stored total to repair</td><td>A stored load per student must be kept in step with every enrol, drop and credit change</td></tr>
+<tr><td class="picked">The registry builds the chain itself</td><td>The order of the rules is the spec, so it sits in one visible line</td><td>Handing the chain in from outside is only worth it once callers choose their own rules</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when a thousand students press enrol on the last seat. Both calls ask the course whether it is full, both hear no, and both add the student to the roster. The course now holds one more student than its seats. Checking for a seat and taking it must be one step.</p>
+<p>The first fix is the simplest: one lock on the registry, taken in every method. It is correct, because everything that changes a roster, a line or a student's list already starts in the registry, and it keeps the checks and the changes together. Its cost is that a rush for one course makes every other course wait.</p>
+<p>The next step is a lock for each course. The seat check and the roster change then happen under that course's lock, and enrolments in different courses run side by side. The roster is not the only shared thing, though. The clash and credit rules read the student's own list of courses. If the same student presses enrol on two clashing courses at once, each call sees an empty list, and both succeed. So the student's list needs protecting while the rules run too.</p>
+<p>That means a call takes two locks, the student's and the course's, and a call that takes two locks needs a fixed order. Take the student's first, then the course's, everywhere. A promotion is the awkward one: a drop holds a course and then touches many waiting students. It must follow the same order, or collect the students it will try, release the course, and retake locks in order, checking again that a seat is still free. Say that out loud, because it is where a quick answer fails.</p>
+<p>The other answer to ask about is a version number on each course. A caller reads the course and its version, runs the checks, and writes only if the version is unchanged, otherwise it starts again. It needs no lock for a quiet course, and it suits a read-heavy path. It repeats the work under a rush for the last seat, so a lock is the better answer there.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock on the registry is right at this size. Locks for each course only come up if the interviewer pushes on a real rush.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   Registrar, the class the tests call
+registry.py   Registry: every enrolment, join and drop
+models.py     Course, Student, Slot
+rules.py      RuleChain, Prerequisites, NoClash, CreditCap</code></pre>
+<pre data-lang="java"><code>Registrar.java
+Registry.java
+Course.java
+Student.java
+Slot.java
+Rule.java            the interface the rules share
+RuleChain.java
+Prerequisites.java
+NoClash.java
+CreditCap.java</code></pre>
+<p>Java has one file for each class, and the interface that Python goes without. The Java files have no package line. They sit side by side, the way the Python files do.</p>
+<p>Add a small demo that adds two courses, enrols a student, fills a seat, drops it and prints the roster and the line. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first two stages passing before you make anything pretty: a correct enrol with its refusals beats an elegant line that never gets promoted. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new condition?" Point at the rules, and show that enrol and the waiting line don't change.</li>
+<li>"Why is there no Enrolment class?" Because it would be a student and a course joined, which the two lists already hold.</li>
+<li>"Why are seats checked last?" The spec's order, so a student is told the real reason first.</li>
+<li>"What does drop do for a student who only waits?" It removes the place, and no seat is freed.</li>
+<li>"How would you test a rule alone?" Make a student and a course and call its <code>check</code>. No registry needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown is the finished reference, so it already carries the rule chain and the line that later stages add. Leave those out until their stage.</p>
+
+<h4 data-stage="seats"></h4>
+<p>Keep courses in a map from code to course, and students in a map from name to student. Every call starts with one lookup, and a missing code is simply "nothing found". A course holds its seats and a roster list in the order students came. Seats left is the seats minus the roster's size, so there is no counter to keep in step. A student is made the first time a name is seen, and the list of their courses is sorted when asked for.</p>
+<p>Enrol returns a word, and each check returns before anything changes. The seat check comes last, and only then does the student join the roster and the student's own list.</p>
+<pre data-code="Registry.enrol"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_course</code></td><td>O(1)</td><td>One lookup, one insert</td></tr>
+<tr><td><code>enrol</code></td><td>O(courses of the student)</td><td>Two lookups, a scan of the student's list for the repeat, then one add</td></tr>
+<tr><td><code>seats_left</code></td><td>O(1)</td><td>The seats minus the roster's size</td></tr>
+<tr><td><code>roster</code></td><td>O(students in it)</td><td>A copy of the names</td></tr>
+<tr><td><code>enrolled_in</code></td><td>O(n log n)</td><td>A sorted copy of the codes</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a course with 0 or negative seats, an empty code, a code added twice, an empty student name, a student enrolling twice (already-enrolled beats full), a turned-away student who must use no seat, a roster that keeps arrival order, and a course list that comes back sorted.</p>
+
+<h4 data-stage="rules"></h4>
+<p>Now the question "may this student take this course" gets a home. Each condition is a class with one <code>check</code> method that returns a refusal word or nothing, and a chain runs them in order and returns the first refusal.</p>
+<pre data-code="RuleChain.firstRefusal"></pre>
+<p>Prerequisites are a list of codes on the course. The student keeps a set of completed codes, so each lookup is one hash check. Clashes compare meeting times, and {{fig:overlap}} shows the test: two slots clash when they are on the same day and each starts before the other ends. That makes a course ending at minute 600 and another starting at 600 not clash, with no special case.</p>
+<figure data-figure="overlap"></figure>
+<pre data-code="Slot.clashes"></pre>
+<p>The clash rule walks the student's courses and skips any course with no meeting time. The seats are still checked after the whole chain, so the answers come in the order the spec gave.</p>
+<pre data-code="NoClash.check"></pre>
+<p><b>Tests that catch people:</b> back-to-back courses, the same time on different days, a course with no slot that never clashes, a new slot that replaces the old one, a slot with start equal to end or an end past 1440, a prerequisite on itself or on an unknown course, a pair added twice, being enrolled in a prerequisite without having completed it, and a full course that still answers clash or missing-prerequisite first.</p>
+
+<h4 data-stage="waitlist"></h4>
+<p>Each course keeps a waiting list of students, in the order they joined. Joining runs the same checks as enrol and then asks the opposite seat question: if a seat is free, the answer is <code>not-full</code> and the student is not added. Waiting does not count as enrolled, so it adds nothing to a student's clashes.</p>
+<p>A drop does the new work. It removes the student from the roster and the student's list, then walks a copy of the line from the front. Each waiting student the chain no longer refuses takes a seat and leaves the line, until the course is full or the line is read to the end. A student who is refused is skipped and keeps their place, as {{fig:promotion}} shows.</p>
+<figure data-figure="promotion"></figure>
+<pre data-code="Registry.drop"></pre>
+<p>The walk uses a copy of the line, because seating a student removes them from the real one. A student who enrols directly in a course they were waiting for leaves the line at the same moment.</p>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>join_waitlist</code></td><td>O(line plus rules)</td><td>A scan of the line for a repeat, then the chain</td></tr>
+<tr><td><code>drop</code></td><td>O(line times rules)</td><td>One removal, then the chain once for each student tried</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a student who now clashes and is skipped but keeps their place, a drop where nobody qualifies so the seat stays free, a student who enrols directly and must leave the line, a student who only waits and drops (no seat is freed), a join while a seat is free, the order of the answers on a join, and two drops in a row that promote in order.</p>
+
+<h4 data-stage="credits"></h4>
+<p>A course gets a number of credits, 3 until it is set. A student's load is the sum over the courses they are enrolled in, counted when it is asked for. Then the cap is one more class in the chain, placed after the clash rule and before the seats.</p>
+<pre data-code="CreditCap.check"></pre>
+<p>{{fig:cap}} shows the test: the load plus the course's credits must not pass the cap, so reaching it exactly is fine. A cap below 1 is stored as 0, which means no cap, and that is how it starts. Because the rule is in the chain, enrol, joining and promotion all get it, and no method changes. Lowering the cap never removes anyone, since it is only checked when a student takes one more course.</p>
+<figure data-figure="cap"></figure>
+<p><b>Tests that catch people:</b> a load that reaches the cap exactly, a cap of 0 or below, credits of 0, 13 or less than 0, a cap lowered under an existing load, credits changed after a student enrolled, the cap on a join and on a promotion, and the order of the answers when a clash and the cap both apply.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="credit-cap">"A student may take at most 18 credits a term."</h4>
+<div class="strip">
+<div class="cls new"><b>CreditCap</b> <span>one more rule, with its cap</span></div>
+<div class="cls changed"><b>Course</b> <span>gets a credits field</span></div>
+<div class="cls changed"><b>Student</b> <span>adds up its load</span></div>
+<div class="cls changed"><b>Registry</b> <span>puts the rule in the list and passes the cap along</span></div>
+<div class="cls changed"><b>Registrar</b> <span>two more calls to pass along</span></div>
+<div class="cls"><b>RuleChain, Prerequisites, NoClash, Slot</b> <span>same</span></div>
+</div>
+<p>It is one more rule in the same list, so enrolling, waiting and promotion all get it with no other change. The place it sits in the list is part of what a refused student is told, so say where you put it and why.</p>
+
+<h4 data-twist="terms">"Courses now run every term, and the same code is offered again."</h4>
+<div class="strip">
+<div class="cls new"><b>Offering</b> <span>a course in one term: seats, roster, line and meeting time</span></div>
+<div class="cls changed"><b>Course</b> <span>keeps only what lasts: code, credits and prerequisites</span></div>
+<div class="cls changed"><b>Registry</b> <span>looks offerings up by code and term</span></div>
+<div class="cls changed"><b>Student</b> <span>enrolled by offering, completed by code across terms</span></div>
+<div class="cls changed"><b>Registrar</b> <span>the calls that touch seats take a term</span></div>
+<div class="cls"><b>RuleChain, Rule</b> <span>same, they still take a student and a course</span></div>
+</div>
+<p>What a student has passed lives across terms, but seats, rosters and lines belong to one offering. Mixing them is the usual mistake. Ask whether prerequisites mean completed in any term, which is the simplest answer.</p>
+
+<h4 data-twist="rush">"A thousand students press enrol on the last seat at the same moment."</h4>
+<div class="strip">
+<div class="cls changed"><b>Registry</b> <span>takes a lock before checking a seat, and releases it after the change</span></div>
+<div class="cls changed"><b>Course</b> <span>may carry its own lock, so other courses run side by side</span></div>
+<div class="cls changed"><b>Student</b> <span>carries a lock for its own list while the rules read it</span></div>
+<div class="cls"><b>RuleChain, rules, Slot, Registrar</b> <span>same</span></div>
+</div>
+<p>The check for a seat and the taking of it must be one step for a course. The concurrency part above gives the order of the locks and says why one lock for everything is the simple, coarse answer.</p>
+
+<h4 data-twist="new-rule">"Some courses are open only to second-year students and above."</h4>
+<div class="strip">
+<div class="cls new"><b>MinimumYear</b> <span>a new rule, with the year the course asks for</span></div>
+<div class="cls changed"><b>Student</b> <span>gets a year</span></div>
+<div class="cls changed"><b>Course</b> <span>gets the least year it takes</span></div>
+<div class="cls changed"><b>Registry</b> <span>adds the rule to the list</span></div>
+<div class="cls changed"><b>Registrar</b> <span>calls to set a student's year and a course's minimum</span></div>
+<div class="cls"><b>RuleChain, Prerequisites, NoClash, CreditCap</b> <span>same</span></div>
+</div>
+<p>Nothing in enrol, joining or promotion changes, which is the point of keeping the checks in a list. Say where the new rule goes among the refusals, because that changes what a student hears.</p>
+
+<h4 data-twist="notify">"A student who is promoted from the waitlist should be told."</h4>
+<div class="strip">
+<div class="cls new"><b>Listener</b> <span>an interface with one method, called when a student is seated from the line</span></div>
+<div class="cls changed"><b>Registry</b> <span>holds listeners and announces each promotion</span></div>
+<div class="cls changed"><b>Registrar</b> <span>a call to add a listener</span></div>
+<div class="cls"><b>Course, Student, RuleChain, the rules</b> <span>same</span></div>
+</div>
+<p>The registry says what happened and does not know what to do about it. A listener decides whether that is a message, a log line or nothing, and a second listener can be added later with no change here.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>One long <code>if</code> inside enrol, so every new condition edits it, and the waiting line gets its own copy.</li>
+<li>Checking the seat before the rules, so a student with a clash is told the course is full.</li>
+<li>Adding the student to the roster before the checks have passed, so a refused request still uses a seat.</li>
+<li>Promoting the first in line without asking the checks again, so a student who now clashes gets a seat.</li>
+<li>Removing a skipped student from the line, or stopping the walk at the first one who fails.</li>
+<li>Counting being enrolled in a prerequisite as having completed it.</li>
+<li>Treating a course that ends at 600 and one that starts at 600 as a clash.</li>
+<li formats="machine-coding implementation">Walking the real waiting line while seating from it, which skips students. Walk a copy.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for a word, false, -1 or an empty list.</li>
+<li formats="classic machine-coding">No answer for two students taking the last seat at once.</li>
+</ul>
+</section>

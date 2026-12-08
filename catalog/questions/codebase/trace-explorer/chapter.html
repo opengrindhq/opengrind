@@ -1,0 +1,84 @@
+<section part="explain" formats="code-reading on-your-own">
+<p>The project is a handful of short files, and the hour is too short to read them all twice. Read them once, in the order a span travels: <code>{{file:reader}}</code> turns a line into a <code>Span</code>, <code>{{file:tree}}</code> links it to its parent, <code>{{file:queries}}</code> answers from the links, and <code>{{file:explorer}}</code> only passes calls along. <code>{{file:span}}</code> and <code>{{file:timefmt}}</code> are small enough to read in a minute, and a minute spent there pays back in the Fix phase.</p>
+<p>Before you answer the three questions, open the example tests and run them. Two fail at the start, and both are about the same request. A failing test you have seen tells you more about the code than any summary of it.</p>
+
+<h4>What happens to a child that arrives first</h4>
+<p>Logs arrive in no fixed order, and a span is written when it ends, so a child is usually written before its parent. <code>SpanTree.{{id:link}}</code> in the starting project puts every span into a map by its key, then files each child either under its parent, if the parent is in the map, or in <code>waiting</code>, under the parent's id. When the parent turns up in a later log, the next link finds it and the child moves across. A child whose parent never arrives stays in <code>waiting</code> for good. Every answer walks down from a trace's root, so that child is in no answer at all: not in the critical path, not in the error origin, and not in any request's time.</p>
+<p>Say both halves. Most people say the child is attached later. Fewer say what happens when it never is, and that is the half the hidden tests check.</p>
+
+<h4>What one call of slowest costs</h4>
+<p>Count what the starting <code>slowest</code> touches. For every request whose root has arrived, it walks the whole trace to add up the time spent in the service. Then it sorts every request that reached the service. Nothing is kept between calls. For n spans in t requests that is about n + t log t, on every call. Then look at <code>{{id:add_log}}</code>: it extends the list of spans and links all of them again, so a day that arrives in thousands of small files costs the square of its size. Name both now. They are the Speed up phase, and spotting them while reading is what an interviewer means by seeing the scale problem coming.</p>
+
+<h4>Which child the critical path follows</h4>
+<p>The docstring of <code>{{id:critical_path}}</code> says a parent waits on its calls, which is true. The line under it picks the child with the largest <code>duration</code>. Those are two different rules. Answer with what the line does: it follows the child that lasts longest. Then say what it should do: a parent can only finish once every call it waits on has finished, so the child that held it up is the one that ends last. That sentence is the first bug report of the Fix phase, found before anyone reported it.</p>
+<p formats="code-reading">This is where the assistant misleads. Ask it what <code>{{id:critical_path}}</code> does, and a plain model describes what a critical path is: the chain of calls that decided the request's time, following the call that finished last. It reads the docstring and the function's name and tells you the intent. A candidate who repeats that answer has described code that doesn't exist, and walks past the bug. Ask it narrower questions instead: "Which field does the key function of this <code>max</code> read?" It gets that right, and you draw the conclusion.</p>
+<p class="note" formats="code-reading">The rule for this phase: let the assistant point at lines, and read the lines yourself. Its summary is a summary of the names.</p>
+</section>
+
+<section part="fix" formats="code-reading on-your-own">
+<p>Two bugs are reported and two are not. Fix the reported ones first, each with the smallest change that makes its test pass, then run every test before moving on. The two that nobody reported are found by reading, and the time to read for them is while you are already in the file.</p>
+
+<h4>The request both reports are about</h4>
+<p>{{fig:overlap}} lays out the one request that shows both reported bugs. The gateway calls orders and payments at the same time. Orders runs longer, but payments finishes later. Payments calls card-check, which fails, and the gateway fails because of it.</p>
+<figure id="overlap"><table class="compare">
+<thead><tr><th>Span</th><th>Called by</th><th>Starts</th><th>Ends</th><th>Lasts</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><b>gateway</b></td><td>No one</td><td>09:30:00.000</td><td>09:30:00.080</td><td>80 ms</td><td class="bad">error</td></tr>
+<tr><td><b>orders</b></td><td>gateway</td><td>09:30:00.005</td><td>09:30:00.070</td><td>65 ms, the longest</td><td class="good">ok</td></tr>
+<tr><td><b>payments</b></td><td>gateway</td><td>09:30:00.030</td><td>09:30:00.075, the last</td><td>45 ms</td><td class="good">ok</td></tr>
+<tr><td><b>card-check</b></td><td>payments</td><td>09:30:00.035</td><td>09:30:00.050</td><td>15 ms</td><td class="bad">error</td></tr>
+</tbody></table><figcaption>One request: the longest call and the last call are different children.</figcaption></figure>
+
+<h4>R1: the critical path follows the wrong child</h4>
+<p>"The critical path is wrong when calls overlap." The gateway could not finish before 09:30:00.075, when payments ended. Orders had ended five milliseconds earlier, so making orders faster would not have made the request faster by a single millisecond. The right path is gateway, payments, card-check. The code says gateway, orders. The fix is one word in the key: the child's <code>end</code>, not its <code>duration</code>.</p>
+<pre data-code="Queries.criticalPath"></pre>
+<p>Check the edge the fix needs, not only the test that failed. The choice is made at every level, so try a request where it matters twice on one path, and one where a short call starts late and ends last. The hidden tests have both.</p>
+
+<h4>R2: the error origin blames the caller</h4>
+<p>"Error origin blames the gateway for errors that began in payments." The starting code sorts the failed spans by start time and takes the first, and the root always starts first. A failure travels up: a span whose call failed usually fails too. So the span where an error began is one that failed while none of the calls it made failed. If several spans qualify, take the deepest, the one furthest from the first call, because a failure deeper in the tree is closer to the cause. If several are equally deep, take the one that started earlier.</p>
+<pre data-code="Queries.errorOrigin"></pre>
+<p>In the example the gateway fails and so does card-check. The gateway's own calls, orders and payments, both succeeded, so the gateway is a candidate too, which surprises people. It loses because card-check is two calls deeper. That is why both halves of the rule are needed: "none of its calls failed" alone would still name the gateway.</p>
+
+<h4>B3: the last line of a log</h4>
+<p>No one reported this one. <code>{{id:read_spans}}</code> looks for the next line break and stops when there is none. A log whose last line has no break, which is what many writers produce, loses that span. Read the loop's exit and ask what happens to the text after the last break. The fix takes the rest of the text as one more line when it isn't empty. A lost root is the worst case: its whole trace disappears from every answer.</p>
+<pre data-code="LogReader.readSpans"></pre>
+
+<h4>B4: a time with a short fraction</h4>
+<p>No one reported this one either. <code>{{id:parse_time}}</code> reads the digits after the point as a number of milliseconds. That is right for <code>.250</code> and wrong for <code>.5</code>, which is half a second, not five milliseconds. Pad the fraction to three digits before reading it, so <code>.5</code> is 500, <code>.05</code> is 50 and <code>.250</code> stays 250. Ask the same of every parser you read: what does each part look like when it is shorter than the example?</p>
+<pre data-code="TimeFormat.parseTime"></pre>
+<p class="note">Neither unreported bug shows in the example tests. They show in hidden tests on slowest, where a wrong length changes the order. Finding them by reading is the point of a code reading round.</p>
+</section>
+
+<section part="speed-up" formats="code-reading on-your-own">
+<p>The scale tests feed a full day of logs, as thousands of files, then ask for the slowest requests twenty thousand times. Both slow paths named in the Explain phase run out of time. Fix them one at a time, and keep every answer the same: the fix tests still run.</p>
+
+<h4>Link each span once</h4>
+<p>Relinking everything on every log is what made the parked-child rule easy to get right. Keep the rule and drop the relinking. Each span is filed under its parent's key the moment it arrives, whether or not the parent is there yet. A span is linked to its root when its parent is already linked, or when it is a root. Linking one span then walks down through everything parked under it, so a subtree that arrived early joins the trace in one go when its parent comes.</p>
+<pre data-code="SpanTree.add"></pre>
+<pre data-code="SpanTree.link"></pre>
+<p>Each span is linked once and walked once when it is linked, so a log costs its own spans plus the parked spans it brings in. The walk uses a stack, not recursion, and skips a span already linked. Spans whose parent never arrives stay parked, exactly as before, so the hidden test about them still passes.</p>
+
+<h4>Keep each request's time as it grows</h4>
+<p>Since linking now happens one span at a time, it is also the place to keep the totals. When a span is linked, its length is added to its request's time in its service. A parked subtree adds its time when it joins. The answer to "how long did this request spend in payments" is then a lookup, not a walk.</p>
+
+<h4>Sort once, and throw the order away when a log arrives</h4>
+<p>Twenty thousand questions after the last log ask about the same few services. Sort a service's requests once, on the first question about it, keep the order, and answer each later question by taking the first k. The tie rule stays in the sort: more time first, then the smaller id, compared as text.</p>
+<pre data-code="TraceExplorer.slowest"></pre>
+<p>A log can change any request's time: a new request, a new span of an old one, or a parent that brings a parked subtree with it. So <code>{{id:add_log}}</code> clears every kept order. That one line is what the hidden speed-up tests are about.</p>
+<pre data-code="TraceExplorer.addLog"></pre>
+<p>Saying when the cache goes stale, before the interviewer asks, is the answer to the last probe of the round. Keeping an order per service that a new log updates in place is faster still when logs and questions interleave, and it is the right thing to mention, not to build, in the time left.</p>
+</section>
+
+<section part="traps" formats="code-reading on-your-own">
+<p>Each of these passes the example tests. Each fails a hidden or scale test, and a careful run catches it before Finish.</p>
+<table class="compare">
+<thead><tr><th>The tempting version</th><th>What it gets wrong</th><th>How a run catches it</th></tr></thead>
+<tbody>
+<tr><td class="bad">The error origin is the last failed span by time</td><td>It names card-check in the example by luck. When a sibling call fails later, it names the sibling</td><td>Write a second failed branch that starts later, and run {{id:error_origin}} on it</td></tr>
+<tr><td class="bad">A cache for slowest that {{id:add_log}} never clears</td><td>Every answer after a new log is the old one</td><td>Ask, add a log with a slower request, ask again. The answer must change</td></tr>
+<tr><td class="bad">Linking made incremental, slowest still sorts every call</td><td>Fast to load, then twenty thousand full sorts</td><td>Time the questions separately from the logs. Each should cost about k</td></tr>
+<tr><td class="bad">A cache for slowest, {{id:add_log}} still relinks everything</td><td>Fast to ask, then the day of small logs costs its size squared</td><td>Time loading with many small logs, not a few big ones</td></tr>
+<tr><td class="bad">The starting slow paths left in, with the four fixes</td><td>Right answers, run out of time on both scale tests</td><td>Count the work per call before running, as the Explain phase did</td></tr>
+</tbody></table>
+<p formats="code-reading">The first two are what a plain assistant tends to write when asked for the fix or for a cache with no more context. They are not wrong-looking code. They are right for the example and wrong for the rule. When you paste one, read it against the rule you stated, then write the test that would tell them apart. That habit, a run after every paste and one more test than the examples, is what the report scores as checking its work.</p>
+</section>

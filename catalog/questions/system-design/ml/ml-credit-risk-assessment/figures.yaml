@@ -1,0 +1,500 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every chosen value for these figures. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  application_ids: ['a-7c31', 'a-7c32', 'a-7c33']
+  applicant_ids: ['48211', '50377', '50910']
+  applied_at: '2026-03-04 10:12'
+  risk_scores: [0.04, 0.11, 0.31]
+  prob_rule: 1
+  prob_band: 0.5
+  prob_declined: 0
+  late_days: 35
+  late_month: 3
+  paid_month: 4
+  dpd_days: 90
+  dpd_month: 7
+  sel_risk: [0.03, 0.05, 0.12, 0.3]
+  risk_p: 0.06
+  lgd: 0.7
+  cost_funds: 0.04
+  margin: 0.02
+  approve_a: 0.42
+  approve_b: 0.35
+  default_a: 0.05
+  default_b: 0.06
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one application to a decision}
+  - {id: outcomes, role: answer, label: how each loan repays}
+  - {id: band, role: answer, label: 'approvals made at random, and their chance'}
+  - {id: examples, role: answer, label: training examples from what was served}
+  - {id: data, role: answer, label: the paid report and stored values}
+  - {id: reasons, role: answer, label: plain words for a decline}
+  - {id: decide, role: answer, label: rules and a price}
+  - {id: learn, role: answer, label: training and releasing a model}
+  network:
+    style: system
+    nodes:
+    - {id: applicant, label: App, kind: client, note: asks for a loan}
+    - {id: gateway, label: Decision API, kind: edge, note: runs each step in turn, hover: Runs each step in turn and returns one decision}
+    - {id: scorer, label: Scorer, kind: service, lane: read, note: scores the risk, hover: 'Gives a chance of default, never the decision itself'}
+    - id: decisions
+      label: Decisions
+      kind: storage
+      note: every decision as made
+      hover: Written before the applicant gets a reply
+      compartments:
+      - title: each decision
+        lines:
+        - {text: chance it was approved, reveal: band}
+        - {text: features as served, reveal: examples}
+        - {text: model and policy versions, reveal: examples}
+        - {text: 'score, price, reasons', reveal: examples}
+    - {id: outcomes, label: Repayment data, kind: storage, note: how each loan repays, hover: 'Monthly status, delinquency and write-offs', reveal: outcomes}
+    - id: examples
+      label: Training data
+      kind: storage
+      note: what the model learns
+      hover: Built from the decision record, never from today's tables
+      reveal: examples
+      compartments:
+      - title: each example
+        lines:
+        - {text: served features, reveal: examples}
+        - {text: early flag, reveal: examples}
+        - {text: final default, reveal: examples}
+        - {text: weight from its chance, reveal: examples}
+    - {id: bureau, label: Bureau, kind: external, note: sells credit reports, hover: A paid credit report pull, reveal: data}
+    - {id: features, label: Features, kind: cache, note: stored applicant values, hover: Stored features and the bank snapshot, reveal: data}
+    - {id: reasons, label: Reasons, kind: service, lane: read, note: explains a decline, hover: Turns the largest contributions into plain words, reveal: reasons}
+    - {id: rules, label: Rules, kind: service, lane: read, note: hard limits on lending, hover: Hard lending rules that override the model, reveal: decide}
+    - {id: pricing, label: Pricing, kind: service, lane: read, note: sets the rate and limit, hover: 'Turns risk into approve, decline, rate and limit', reveal: decide}
+    - {id: trainer, label: Trainer, kind: worker, lane: write, note: builds candidate models, reveal: learn}
+    - {id: fairness, label: Fairness checks, kind: worker, lane: write, note: compares groups, hover: Approval and default gaps at equal risk, reveal: learn}
+    - {id: registry, label: Models, kind: storage, note: keeps released models, reveal: learn}
+    edges:
+    - {from: applicant, to: gateway, label: applies}
+    - {from: gateway, to: rules, label: checks hard rules}
+    - {from: gateway, to: bureau, label: buys the report}
+    - {from: gateway, to: features, label: reads stored values}
+    - {from: gateway, to: scorer, label: asks for a risk}
+    - {from: gateway, to: pricing, label: asks for a rate}
+    - {from: gateway, to: reasons, label: asks why}
+    - {from: gateway, to: decisions, label: writes it before replying}
+    - {from: outcomes, to: examples, label: adds repayments, async: true}
+    - {from: decisions, to: examples, label: adds what was served, async: true}
+    - {from: examples, to: trainer, label: trains on settled loans}
+    - {from: trainer, to: fairness, label: hands over a candidate}
+    - {from: fairness, to: registry, label: keeps one that passes}
+    - {from: registry, to: scorer, label: serves the release}
+
+- id: serve
+  form: sequence
+  title: Deciding one application
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: applicant, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: bureau, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: decisions, of: diagram}
+    messages:
+    - {from: applicant, to: gateway, label: applies, detail: 'The applicant submits the form and consents to a bank data snapshot. The API gives the application an id, {{given.application_ids[0]}}, that every later record carries.'}
+    - {from: gateway, label: checks rules, detail: 'The policy rules service applies hard rules, and a cheap first pass on the form alone declines the clear cases, so no paid pull is spent on them.'}
+    - {from: gateway, to: bureau, label: buys the report, detail: 'For the rest, about {{pulls_per_day}} are made a day, not {{pulls_without_filter}}. The pull may take up to {{bureau_ms}}.'}
+    - {from: bureau, to: gateway, label: report, reply: true, detail: 'The report comes back with its version and the time it was pulled, both kept in the record.'}
+    - {from: gateway, to: features, label: reads values, detail: 'The API reads stored features and the bank snapshot in about {{feature_ms}}.'}
+    - {from: features, to: gateway, label: values, reply: true, detail: 'Values come back with explicit missing flags, never a silent zero.'}
+    - {from: gateway, to: scorer, label: asks for a risk, detail: 'The model returns a calibrated chance of default and the features that pushed it up or down, in about {{model_ms}}.'}
+    - {from: scorer, to: gateway, label: risk, reply: true, detail: 'The reply holds the model version, the risk and the contributions, not a decision.'}
+    - {from: gateway, label: prices it, detail: 'The pricing policy maps risk to approve, decline, rate and limit. For a decline, the reasons service turns the largest contributions into readable reasons.'}
+    - {from: gateway, to: decisions, label: writes it, detail: 'The served vector, score, decision, price, reasons shown and, inside the random band, the chance of approval are written before any reply.'}
+    - {from: gateway, to: applicant, label: decision, reply: true, detail: 'The applicant gets the decision, with reasons and a notice for a decline, with {{headroom_ms}} left of the {{decision_budget}} for the network and the rules.'}
+
+- id: learn
+  form: sequence
+  title: Learning from repayments
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: decisions, of: diagram}
+    - {id: outcomes, of: diagram}
+    - {id: examples, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: fairness, of: diagram}
+    - {id: registry, of: diagram}
+    messages:
+    - {from: decisions, to: examples, label: what was served, async: true, detail: 'Each approved loan contributes the features as served, the score, the price and the chance with which it was approved.'}
+    - {from: outcomes, to: examples, label: repayments, async: true, detail: 'Monthly status, delinquency and write-offs join by application id. A loan stays unfinished until its flag or its final outcome is known.'}
+    - {from: examples, to: trainer, label: settled loans, detail: 'The trainer takes loans whose early flag is final for the fast part, and checks the slow part on older cohorts.'}
+    - {from: trainer, to: fairness, label: a candidate, detail: 'Calibration and approval gaps are measured by group on a later cohort before the candidate goes anywhere.'}
+    - {from: fairness, to: registry, label: keeps it, detail: 'A candidate that passes is stored with its data, feature and label versions. Customer treatment has not changed yet.'}
+
+- id: load
+  form: chart
+  title: A day of applications, to scale
+  caption: How many applications, approvals and defaults a day gives, on a log axis
+  reveal:
+  - {id: day, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Applications, value: '{{applications_per_day}}'}
+      - {label: Approved loans, value: '{{approved_per_day}}'}
+      - {label: Defaults among approved, value: '{{defaults_per_day}}'}
+      - {label: Random approvals in the band, value: '{{band_per_day}}', tone: accent}
+      - {label: Defaults among those, value: '{{band_defaults}}', tone: accent}
+
+- id: pipeline
+  form: network
+  title: From logs to labels and features
+  caption: How decision records and repayment data become training examples
+  reveal:
+  - {id: logs, role: setup, label: what is logged and reported}
+  - {id: labels, role: answer, label: two labels that settle at different times}
+  - {id: join, role: answer, label: examples built from what was served}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, label: Decision log, kind: queue}
+    - {id: repay, label: Repayment reports, kind: queue}
+    - {id: early, label: Early delinquency flag, kind: step, reveal: labels}
+    - {id: final, label: Final default label, kind: step, reveal: labels}
+    - {id: served, label: Served feature vector, kind: storage, reveal: join}
+    - {id: merge, label: Join by application id, kind: step, reveal: join}
+    - {id: row, label: Training example, kind: storage, reveal: join}
+    - {id: train, label: Train and evaluate, kind: end, reveal: join}
+    edges:
+    - {from: repay, to: early}
+    - {from: repay, to: final}
+    - {from: log, to: served}
+    - {from: early, to: merge}
+    - {from: final, to: merge}
+    - {from: served, to: merge}
+    - {from: merge, to: row}
+    - {from: row, to: train}
+
+- id: example
+  form: network
+  title: One training example
+  caption: What one approved or declined application leaves behind
+  reveal:
+  - {id: row, role: answer}
+  network:
+    style: tables
+    nodes:
+    - id: applications
+      label: application_examples
+      note: One row per application. Features are the ones served at decision time, never looked up later.
+      compartments:
+      - title: columns
+        lines:
+        - {text: application_id, sub: string, badge: pk, note: The application}
+        - {text: applicant_id, sub: bigint, badge: index, note: Who applied}
+        - {text: applied_at, sub: timestamp, note: Decision time}
+        - {text: vector, sub: 'map<string,float>', note: Served values and missing flags}
+        - {text: decision, sub: enum, note: Approve or decline}
+        - {text: approve_prob, sub: float, note: 'Chance of approval logged with the decision'}
+        - {text: risk, sub: float, note: Model output}
+        - {text: early_flag, sub: boolean, note: Label for the fast part}
+        - {text: default_12m, sub: boolean, note: The final label}
+      - title: example rows
+        columns: [application_id, applicant_id, applied_at, vector, decision, approve_prob, risk, early_flag, default_12m]
+        lines:
+        - cells: ['{{given.application_ids[0]}}', '{{given.applicant_ids[0]}}', '{{given.applied_at}}', '{…}', approve, '{{given.prob_rule}}', '{{given.risk_scores[0]}}', 'false', 'false']
+        - cells: ['{{given.application_ids[1]}}', '{{given.applicant_ids[1]}}', '{{given.applied_at}}', '{…}', approve, '{{given.prob_band}}', '{{given.risk_scores[1]}}', 'true', 'true']
+        - cells: ['{{given.application_ids[2]}}', '{{given.applicant_ids[2]}}', '{{given.applied_at}}', '{…}', decline, '{{given.prob_declined}}', '{{given.risk_scores[2]}}', unknown, unknown]
+
+- id: labels
+  form: row
+  title: Two loans, scored under two labels
+  caption: Two loans, and what each label would call a default
+  reveal:
+  - {id: loans, role: example, label: what happened to each loan}
+  - {id: verdicts, role: answer, label: each label's verdict}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: Loan one, sub: 'late {{given.late_days}} days in month {{given.late_month}}, paid in month {{given.paid_month}}'}
+      - {text: Loan two, sub: '{{given.dpd_days}} days past due in month {{given.dpd_month}}, then written off'}
+    - label: Ever late as the label
+      reveal: verdicts
+      cells:
+      - {text: counts as default, tone: bad}
+      - {text: counts as default, tone: good}
+    - label: Far past due as the label
+      reveal: verdicts
+      cells:
+      - {text: counts as repaid, tone: good}
+      - {text: counts as default, tone: good}
+      then: A late payment that cures is not the loss the lender wants to limit
+
+- id: selection
+  form: row
+  title: Whose outcome do we ever see?
+  caption: Four applicants, the old decision, and which outcomes reach the logs
+  reveal:
+  - {id: applicants, role: example, label: four applicants}
+  - {id: seen, role: answer, label: who gets a label}
+  row:
+    strips:
+    - label: Applicants
+      cells:
+      - {text: Applicant one, sub: 'risk {{given.sel_risk[0]}}'}
+      - {text: Applicant two, sub: 'risk {{given.sel_risk[1]}}'}
+      - {text: Applicant three, sub: 'risk {{given.sel_risk[2]}}'}
+      - {text: Applicant four, sub: 'risk {{given.sel_risk[3]}}'}
+    - label: The old decision
+      reveal: seen
+      cells:
+      - {text: approve}
+      - {text: approve}
+      - {text: 'approve at random, chance {{given.prob_band}}', tone: accent}
+      - {text: decline}
+    - label: Outcome we can learn from
+      reveal: seen
+      cells:
+      - {text: seen}
+      - {text: seen}
+      - {text: seen, tone: good}
+      - {text: never seen, tone: bad}
+      then: Only the random approval tells us about someone the old policy would have declined
+
+- id: proxy
+  form: chart
+  title: When is a loan's outcome known?
+  caption: Days after approval until each label is final
+  reveal:
+  - {id: delay, role: answer}
+  chart:
+    x: {kind: number, label: days after approval}
+    bands:
+    - id: fast
+      label: Early flag
+      ends: half
+      spans:
+      - {id: early, start: '{{given.zero}}', end: '{{proxy_days}}', label: waiting for the early flag}
+    - id: slow
+      label: Final default
+      ends: half
+      spans:
+      - {id: final, start: '{{given.zero}}', end: '{{label_days}}', label: waiting for the final outcome}
+
+- id: funnel
+  form: network
+  title: Which applications need a paid report?
+  caption: A cheap pass on the form comes before the paid report
+  reveal:
+  - {id: apps, role: setup, label: all applications}
+  - {id: stages, role: answer, label: the stages and their counts}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: pool, label: 'Applications: {{applications_per_day}}', kind: state}
+    - {id: firstpass, label: 'Cheap first pass on the form', kind: step, reveal: stages}
+    - {id: clear, label: 'Clear declines: no pull, {{pull_savings}} saved', kind: end, tone: good, reveal: stages}
+    - {id: pull, label: 'Credit report pull: {{pulls_per_day}}', kind: step, reveal: stages}
+    - {id: full, label: 'Full model, rules and price', kind: step, reveal: stages}
+    - {id: answer, label: Decision, kind: end, reveal: stages}
+    edges:
+    - {from: pool, to: firstpass}
+    - {from: firstpass, to: clear}
+    - {from: firstpass, to: pull}
+    - {from: pull, to: full}
+    - {from: full, to: answer}
+
+- id: model-path
+  form: network
+  title: From features to a risk, a price and reasons
+  caption: What the model reads and the three things that come out of it
+  reveal:
+  - {id: inputs, role: setup, label: what the model reads}
+  - {id: model, role: answer, label: how the risk is made}
+  - {id: outputs, role: answer, label: what leaves the model}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: form, label: 'Application, bureau and bank features', kind: state}
+    - {id: trees, label: Boosted trees with one-way limits, kind: step, reveal: model}
+    - {id: map, label: Map to observed default rates, kind: step, reveal: model}
+    - {id: risk, label: Chance of default, kind: end, reveal: outputs}
+    - {id: why, label: Largest contributions, kind: end, reveal: outputs}
+    - {id: price, label: Rate from risk, kind: end, tone: good, reveal: outputs}
+    edges:
+    - {from: form, to: trees}
+    - {from: trees, to: map}
+    - {from: map, to: risk}
+    - {from: trees, to: why}
+    - {from: risk, to: price}
+
+- id: pricing
+  form: row
+  title: Pricing one loan
+  caption: One loan's inputs and the rate they lead to
+  reveal:
+  - {id: inputs, role: example, label: the loan's inputs}
+  - {id: priced, role: answer, label: the loss and the rate}
+  row:
+    strips:
+    - label: Loan inputs
+      cells:
+      - {text: default chance, sub: '{{given.risk_p}}'}
+      - {text: loss if it defaults, sub: 'share {{given.lgd}}'}
+      - {text: cost of funds, sub: '{{given.cost_funds}}'}
+      - {text: margin, sub: '{{given.margin}}'}
+    - label: Priced
+      reveal: priced
+      cells:
+      - {text: 'expected loss {{given.expected_loss}}', tone: accent}
+      - {text: 'rate {{given.rate}}', tone: good}
+      then: Above the highest rate the lender allows, the policy table declines
+  data:
+    derive:
+    - {name: expected_loss, formula: 'risk_p * lgd'}
+    - {name: rate, formula: 'cost_funds + expected_loss + margin'}
+
+- id: fairness
+  form: row
+  title: Two groups in the same risk band
+  caption: Approval and default rates for two groups with similar scores
+  reveal:
+  - {id: groups, role: example, label: two groups and their approval shares}
+  - {id: gaps, role: answer, label: the gaps to report}
+  row:
+    strips:
+    - label: Same risk band
+      cells:
+      - {text: Group one, sub: 'approved {{given.approve_a}}'}
+      - {text: Group two, sub: 'approved {{given.approve_b}}'}
+    - label: Later default rate
+      reveal: gaps
+      cells:
+      - {text: '{{given.default_a}}'}
+      - {text: '{{given.default_b}}'}
+    - label: What to report
+      reveal: gaps
+      cells:
+      - {text: 'approval ratio {{given.ratio}}', tone: accent}
+      - {text: 'default gap {{given.default_gap}}', tone: accent}
+      then: Narrowing one gap can widen the other, so both are reported
+  data:
+    derive:
+    - {name: ratio, formula: 'approve_b / approve_a'}
+    - {name: default_gap, formula: 'default_b - default_a'}
+
+- id: retry
+  form: sequence
+  title: The same application arrives twice
+  reveal:
+  - {id: again, role: setup, label: the app sends it again}
+  - {id: same, role: answer, label: what the second answer is}
+  sequence:
+    actors:
+    - {id: applicant, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: decisions, of: diagram}
+    messages:
+    - {from: applicant, to: gateway, label: 'applies again, {{given.application_ids[0]}}', detail: 'The app lost the first reply and sends application {{given.application_ids[0]}} again.'}
+    - {from: gateway, to: decisions, label: 'looks up {{given.application_ids[0]}}', reveal: same, detail: 'The decision was written before the first reply, so it is already there.'}
+    - {from: decisions, to: gateway, label: the stored decision, reply: true, reveal: same, detail: 'No second report is bought and nothing is scored again.'}
+    - {from: gateway, to: applicant, label: the same decision, reply: true, reveal: same, detail: 'The applicant gets the decision, rate and reasons of the first time.'}
+
+- id: bureau-slow
+  form: sequence
+  title: The credit report doesn't come back
+  reveal:
+  - {id: slow, role: setup, label: the report is late}
+  - {id: pending, role: answer, label: what the applicant gets}
+  sequence:
+    actors:
+    - {id: applicant, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: bureau, of: diagram}
+    messages:
+    - {from: applicant, to: gateway, label: 'applies, {{given.application_ids[1]}}', detail: 'Application {{given.application_ids[1]}} passes the rules and the cheap first pass, so it needs a report.'}
+    - {from: gateway, to: bureau, label: buys the report, lost: true, detail: 'The bureau is slow, and no report comes back within {{bureau_ms}}.'}
+    - {from: gateway, to: applicant, label: 'pending, try shortly', reply: true, reveal: pending, detail: 'Never a decline: a missing report says nothing about the applicant. Only where policy needs no report may the points table answer without one.'}
+    - {from: gateway, to: bureau, label: asks again, reveal: pending, detail: 'The retry carries the same application id.'}
+    - {from: bureau, to: gateway, label: the report, reply: true, reveal: pending, detail: 'The report comes back with its version and the time it was pulled.'}
+    - {from: gateway, to: applicant, label: the decision, reply: true, reveal: pending, detail: 'The rest of the decision runs as usual.'}
+
+- id: features-down
+  form: sequence
+  title: The stored values can't be read
+  reveal:
+  - {id: down, role: setup, label: the read fails}
+  - {id: fallback, role: answer, label: what scores the application}
+  sequence:
+    actors:
+    - {id: applicant, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: decisions, of: diagram}
+    messages:
+    - {from: gateway, to: features, label: reads stored values, lost: true, detail: 'The feature store does not answer for application {{given.application_ids[2]}}.'}
+    - {from: gateway, to: scorer, label: asks for a risk, reveal: fallback, detail: 'The main model cannot run without its features, so the scorer falls back to the points table, which stays on for this.'}
+    - {from: scorer, to: gateway, label: risk from the points table, reply: true, reveal: fallback, detail: 'The points table scores the application without the stored values.'}
+    - {from: gateway, to: decisions, label: writes it, reveal: fallback, detail: 'The record names the points table as the model, so these decisions are told apart in training and checks.'}
+    - {from: gateway, to: applicant, label: the decision, reply: true, reveal: fallback, detail: 'The applicant gets an answer in time, and the source is fixed.'}
+
+- id: consent
+  form: sequence
+  title: An applicant withdraws consent
+  reveal:
+  - {id: withdraw, role: setup, label: consent is withdrawn}
+  - {id: after, role: answer, label: what happens to the snapshot}
+  sequence:
+    actors:
+    - {id: applicant, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: features, of: diagram}
+    - {id: decisions, of: diagram}
+    - {id: examples, of: diagram}
+    messages:
+    - {from: applicant, to: gateway, label: withdraws consent, detail: 'Applicant {{given.applicant_ids[0]}} withdraws consent to the bank data snapshot.'}
+    - {from: gateway, to: features, label: handles the snapshot, reveal: after, detail: 'The stored bank snapshot is handled as the consent policy says.'}
+    - {from: gateway, to: decisions, label: records the withdrawal, reveal: after, detail: 'The record already holds when consent was given, and now when it was withdrawn.'}
+    - {from: decisions, to: examples, label: follows the same policy, async: true, reveal: after, detail: 'Examples that used the snapshot are handled the same way, which may shrink the training set.'}
+
+- id: release
+  form: sequence
+  title: A new model on its way to everyone
+  reveal:
+  - {id: shadow, role: answer, label: scoring beside the live model}
+  - {id: test, role: answer, label: the experiment}
+  sequence:
+    actors:
+    - {id: registry, of: diagram}
+    - {id: scorer, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: decisions, of: diagram}
+    messages:
+    - {from: registry, to: scorer, label: loads the candidate, detail: 'A candidate that passed the offline gates is loaded beside the live model.'}
+    - {from: gateway, to: scorer, label: 'asks for a risk, {{given.application_ids[0]}}', detail: 'Applications go on as usual.'}
+    - {from: scorer, to: gateway, label: two risks, reply: true, detail: 'For {{experiment_days}} the candidate scores beside the live model, and only the live risk decides.'}
+    - {from: gateway, to: decisions, label: keeps both, detail: 'Both scores are written, so serving surprises show up without changing any decision.'}
+    - {from: gateway, label: splits by applicant, reveal: test, detail: 'Applicants, not applications, are split, so one person who applies twice sees one policy. {{control_pct}} stay on the live policy as a fixed control.'}
+    - {from: gateway, to: decisions, label: writes which policy decided, reveal: test, detail: 'Each decision carries its model and policy versions, so the arms are compared later on the early flag.'}
+    - {from: gateway, label: stops at a guardrail, reveal: test, detail: 'The test stops early if the expected loss of its approvals reaches the cap, missed first payments run above the control, complaints rise or a fairness check fails.'}

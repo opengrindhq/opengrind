@@ -1,0 +1,249 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A notification framework looks like a plumbing question, and it is really a question about where decisions are made. Every alert asks the same few things: who wants it, on which channels, now or later, and has it gone already. The marks go to the person who gives each of those questions one home, and keeps the callers out of all of them.</p>
+<p formats="classic">The prompt is only <code>Design a notification framework.</code> None of what follows is on the table until you ask. Ask first about the rules that decide whether a delivery goes out, because they decide the classes. Message text and templates can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> Who can receive alerts, and what if the same user is added twice?</p><p><b>Interviewer:</b> Any non-empty name, added once. An empty name or the same name again returns false and changes nothing.</p></div>
+<div class="talk"><p><b>You:</b> Which channels are there, and which are on for a new user?</p><p><b>Interviewer:</b> Email, push and text, in that order. A new user has only email on, and can turn any of them on or off.</p></div>
+<div class="talk"><p><b>You:</b> When an alert comes in, which channels does it go to, and in what order?</p><p><b>Interviewer:</b> To every channel the user has on at that moment, in the order email, push, text. The outbox shows each delivery as the channel and the alert id.</p></div>
+<div class="talk"><p><b>You:</b> What if a feature submits the same alert twice?</p><p><b>Interviewer:</b> The second time does nothing and returns 0. Once an alert id is accepted it is used, for every user, even if nothing was sent.</p></div>
+<div class="talk"><p><b>You:</b> Which channels do quiet hours stop, and when does a held delivery go out?</p><p><b>Interviewer:</b> Push and text wait during quiet hours. Email still goes out at once. A held delivery goes out when flush is called at a time it may go.</p></div>
+<div class="talk"><p><b>You:</b> How often is a failed delivery tried again, and when do we give up?</p><p><b>Interviewer:</b> Three attempts in all, each retry at least 10 minutes after the last failure, then it is given up and shown in failed. Quiet hours don't use up attempts.</p></div>
+<div class="talk"><p><b>You:</b> If push fails but email went out, what does the retry send?</p><p><b>Interviewer:</b> Only the push. Email is never sent twice, and sending the same alert id again still does nothing.</p></div>
+<p>Three of those answers shape the design more than they seem to. "Every channel the user has on at that moment" says the channels are chosen when the alert arrives, so each choice must become something that can be tracked alone. "Only the push" says the unit of work is one alert on one channel, not the alert as a whole. And "once an alert id is accepted it is used" says the framework must remember every id it has accepted, apart from what was sent.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Add users, and let each one turn channels on and off.</li>
+<li>Send an alert to a user on every channel they have on, once, in a fixed order.</li>
+<li>Hold push and text while a user is in quiet hours, and send them later.</li>
+<li>Try a failed delivery again up to three times, without ever sending a channel twice.</li>
+<li>Later: add a new channel while the framework runs.</li>
+</ul>
+<p class="note">Left out, and said out loud: message text and templates, real email, push and text providers (a channel only says whether its next attempt works), time zones, removing users, and several threads at once. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: alert, user, channel, preference, quiet hours, delivery, provider, retry. Then drop every noun that has no behaviour of its own. An alert is only an id, so it stays a string passed into a call. A provider is a count of failures on the channel. A retry is not a thing but a state of a delivery. What is left is a delivery for each alert and channel, the user's preferences, the channels, and one class that turns an alert into deliveries, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>Notifier</b></td><td>The channels, the recipients and the dispatcher</td><td>Passes each call along, so the tests see ten methods and none of the parts</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Dispatcher</b></td><td>The alert ids it accepted, the waiting deliveries, and each user's outbox and given-up list</td><td>Turns an alert into one delivery per wanted channel, tries each one, and flushes the waiting ones</td><td>Know how a user's choices are stored, or what a channel is called</td></tr>
+<tr><td><b>Recipients</b></td><td>Every user's preferences, by name</td><td>Adds users and applies the changes a user makes to their preferences</td><td>Send anything</td></tr>
+<tr><td><b>Preferences</b></td><td>The names of the channels that are on, and the quiet hours</td><td>Answers two questions: is this channel wanted, and must it wait now</td><td>Know about alerts, attempts or retries</td></tr>
+<tr><td><b>QuietHours</b></td><td>A start and an end minute</td><td>Says whether a time falls inside the quiet hours</td><td>Know which channels it holds</td></tr>
+<tr><td><b>Channels</b></td><td>Every channel, in delivery order</td><td>Finds a channel by name, adds a new one, and sets how many attempts will fail</td><td>Know any user</td></tr>
+<tr><td><b>Channel</b></td><td>Its name, whether it interrupts, and its failures left</td><td>Answers one attempt: it works or it fails</td><td>Decide who gets what, or when</td></tr>
+<tr><td><b>Delivery</b></td><td>The alert id, the user, the channel, the attempts made and the time it is due</td><td>Says whether it is spent, and writes its line for the outbox</td><td>Try itself</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. Preferences answer questions and never act. The dispatcher acts and never reads a user's flags directly. A channel only says yes or no to an attempt. None of them reaches into another's rules.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>Notifier</code> owns the channels, the recipients and the dispatcher, and builds all three. The dispatcher is handed the recipients and the channels and makes the deliveries it needs. Each delivery knows its channel. Each user's preferences own their quiet hours. What each later stage added is marked, so you can see how little it touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines in the picture do most of the work. The first is the pair of hollow diamonds from <code>Dispatcher</code> to <code>Recipients</code> and <code>Channels</code>: the dispatcher holds them but does not make them, so what it reads is the same state the user's calls change. The second is what is missing: <code>Preferences</code> keeps channel <i>names</i> in a set, not channel objects, and no line runs from it to <code>Channel</code>. That is why a channel added later is off for everyone, with no change to any user: its name is in no set.</p>
+<p>Notice where the hold rule lives. A channel carries one flag, whether it interrupts. The user's quiet hours carry the window. <code>Preferences.holds</code> puts the two together, so the one place that decides "must it wait now" reads both and nothing else does.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:send}} follows <code>send("a1", "ann", 1380)</code> for the push channel, when ann has quiet hours from minute 1320 to 420. Email goes first and is not held, so it is sent. Watch the push. The dispatcher remembers the alert id before anything else, asks whether push is wanted, then asks whether it is held. It is, so the delivery goes to the waiting list and no attempt is used.</p>
+<figure data-figure="send"></figure>
+<p>If the alert id is empty, the user is unknown, or the id was used before, the dispatcher returns 0 before it makes a single delivery, and an id from a refused send is not recorded. That one early return is why a repeated send is harmless. The number the call returns counts only the deliveries that went out at once.</p>
+<p><b>Flush</b> walks the waiting list in the order deliveries began waiting. It tries a delivery only if its due time has come, asks the same hold question again with the quiet hours in force now, and keeps what did not go in the same order. <b>A retry</b> is not a new send: the failed delivery is the same object, with its attempts counted and its due time moved ten minutes on. The channels that went out are never touched again.</p>
+<p>A delivery has a short life, and {{fig:delivery}} draws all of it. It is made, and then either sent or waiting. A waiting delivery stays waiting while it is held, not yet due, or failing again, and leaves when it works or when the third attempt fails. Drawing it early answers "what if the push fails but the email went out?" before the interviewer asks it.</p>
+<figure data-figure="delivery"></figure>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">Facade</td><td><code>Notifier</code></td><td>Callers see ten methods and none of the parts, so the parts can be split or merged freely</td></tr>
+<tr><td class="good">Registry</td><td><code>Channels</code>, a list in delivery order</td><td>A new channel is one more entry. The send path walks the list and names no channel.</td></tr>
+<tr><td class="good">Idempotency key</td><td>The alert id, kept in <code>seen</code></td><td>A caller may retry a send as often as it likes, and nothing goes out twice</td></tr>
+<tr><td class="good">Work queue with a due time</td><td>The waiting list, with <code>due</code> on each delivery</td><td>Held deliveries and retries share one list and one walk</td></tr>
+<tr><td class="good">Value object</td><td><code>QuietHours</code></td><td><code>set_quiet</code> replaces the window whole, so a start is never read beside an old end</td></tr>
+<tr><td class="bad">A class for each channel</td><td>Left out</td><td>Nothing. Email, Push and Text would differ only by a name and a flag, and both are already values.</td></tr>
+<tr><td class="bad">Observer, for events</td><td>Left out</td><td>Nothing. Callers say what happened and to whom by calling send, so there is nobody to subscribe.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh notifier for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">One delivery for each alert and channel</td><td>Each can wait, fail and be given up on its own, so a retry sends only what failed</td><td>Tracking the alert as one unit resends every channel when one fails, and the user gets the email twice</td></tr>
+<tr><td class="picked">Preferences answer wants and holds</td><td>Every rule about a user's choices is in one object, so a rule about when to hold changes in one place</td><td>Reading flags inside the dispatcher and again inside each channel spreads the rule, and the copies drift apart</td></tr>
+<tr><td class="picked">A channel carries an interrupts flag</td><td>Quiet hours hold push and text and not email by reading a value, with no class for each channel</td><td>A subclass for each channel adds types that differ only by that flag</td></tr>
+<tr><td class="picked">Preferences keep channel names</td><td>A channel added later is off for every user, and no user object changes</td><td>A flag for each channel on each user needs every user rewritten whenever a channel arrives</td></tr>
+<tr><td class="picked">An alert id is remembered when it is accepted</td><td>A repeat is harmless whether the first send went out, is waiting, failed, or had no channel on</td><td>Remembering only what was sent forgets an alert with nothing on, or one given up, and lets it in again</td></tr>
+<tr><td class="picked">One waiting list for held and retrying deliveries</td><td>Flush has one loop and one order, and a retry that falls in quiet hours keeps waiting without special code</td><td>Two lists need two loops and a rule for which goes first</td></tr>
+<tr><td class="picked">Time is an argument, in whole minutes</td><td>A test says exactly when each call happens, and nothing sleeps or reads a clock</td><td>A clock inside the framework makes a retry in ten minutes a test that waits ten minutes</td></tr>
+<tr><td class="picked">A failure is a count set on the channel</td><td>fail_next makes the next attempts fail, for every user, like a provider that is down</td><td>A random failure rate cannot be tested, because a test needs one right answer</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when two features send at once. Picture two sends of the same alert id arriving together. Both ask whether the id is new, both find it unused, and the user gets two emails. Or picture a flush that is walking the waiting list while a send adds a delivery to it. In the reference, flush builds a new list from what stays and swaps it in at the end, so with two threads a delivery added during the walk would be lost.</p>
+<p>The fix is to make each of those steps one step. Take one lock around the whole of <code>submit</code>, around <code>flush</code>, and around <code>pending</code>, <code>outbox</code> and <code>failed</code>, which read what the other two write. The lock must also cover <code>set_channel</code>, <code>set_quiet</code> and <code>fail_next</code>, because <code>submit</code> reads the sets they change, and the failures left on a channel is a count that is read and then lowered. The simplest place for one lock is the <code>Notifier</code>, since every call enters there. In Java that is <code>synchronized</code> on its methods. In Python it is a lock held around their bodies.</p>
+<p>Nothing else needs a lock of its own as long as every call enters through that one. <code>QuietHours</code> never changes once it is made, so <code>set_quiet</code> swaps in a new one and a reader sees the old window or the new one, never half of each.</p>
+<p>The cost is that a flush holds the lock for its whole walk. With a real provider each attempt is slow, so the real call would not run under the lock. The delivery is marked as being tried while the lock is held, the call is made outside it, and the answer is recorded under it again. A crash between those two steps is exactly what a key made of the alert id and the channel name is for, as the restart twist says.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock is right at this size. A lock for each user only comes up if the interviewer pushes on very many senders at once.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py    Notifier, the class the tests call
+dispatcher.py  Dispatcher: deliveries, the waiting list, flush
+recipients.py  Recipients, Preferences, QuietHours
+channels.py    Channel, Channels
+delivery.py    Delivery, and the attempt limits</code></pre>
+<pre data-lang="java"><code>Notifier.java
+Dispatcher.java
+Recipients.java
+Preferences.java
+QuietHours.java
+Channels.java
+Channel.java
+Delivery.java</code></pre>
+<p>Java has one file for each class, and no package line. The Python files group the small classes that go together, and import one another by bare name.</p>
+<p>Add a small demo that adds a user, turns push on, sets quiet hours, sends an alert, flushes later and prints the outbox. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty: a send that fans out once and ignores repeats beats a clever queue that does not compile. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where would I add a new channel?" Point at the channels list. Show that the send path walks it and names no channel.</li>
+<li>"Why is there no Email class?" Because it would have no behaviour. A name and a flag are enough.</li>
+<li>"What if push fails but email went out?" Only the push delivery is tried again. The email delivery is already done.</li>
+<li>"What if send is called twice with one alert id?" The second call finds the id in the seen set and returns 0.</li>
+<li>"How would you test the quiet window alone?" Make a <code>QuietHours</code> and call <code>covers</code>. No notifier needed.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage three makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries checks that later stages add, such as the hold test inside <code>deliver</code>. Leave those out until their stage.</p>
+
+<h4 data-stage="send"></h4>
+<p>Keep the users in one map from name to preferences, and the channels in one list in delivery order, with a map beside it to find a channel by name. A user's preferences are a set of channel names, with email in it to start. Sending an alert is then a walk down the channel list: for each channel the user has on, make a delivery. {{fig:fanout}} shows it for a user with email and push on.</p>
+<figure data-figure="fanout"></figure>
+<p>Every accepted alert id goes into one set. Adding to a set answers "is it new?" in the same step, so the check and the record cannot drift apart. An id from a refused send is never added.</p>
+<pre data-code="Dispatcher.submit"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>add_user</code>, <code>set_channel</code></td><td>O(1)</td><td>One map lookup and one set change</td></tr>
+<tr><td><code>send</code></td><td>O(channels)</td><td>One set add, then one walk down the channel list</td></tr>
+<tr><td><code>outbox</code></td><td>O(lines)</td><td>A copy of the user's list, so a caller cannot add lines to the real one</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the same alert id sent twice, and to two users, an alert id used even though no channel was on, an unknown user that must not use up an id, an empty alert id, a channel name in capitals, and channels that come out in the fixed order whatever order they were turned on in.</p>
+
+<h4 data-stage="quiet-hours"></h4>
+<p>Quiet hours are a start and an end minute of the day. The minute of the day is the time modulo 1440, so one window repeats every day. A start below the end is one stretch. A start above the end runs past midnight, so a time is quiet if it is at or after the start, or before the end. Equal minutes mean no quiet hours. {{fig:window}} shows a window from 1320 to 420, and why the end minute itself is free.</p>
+<figure data-figure="window"></figure>
+<pre data-code="QuietHours.covers"></pre>
+<p>Whether a channel is held is a question for the user's preferences, which put the window together with the channel's flag. Email never interrupts, so it is never held.</p>
+<pre data-code="Preferences.holds"></pre>
+<p>A delivery that is held goes to the waiting list in the order it began waiting, and <code>flush</code> walks that list. The hold test runs again at flush time with the quiet hours in force then, while the channels were chosen when the alert was sent, so turning push off later does not stop a delivery already waiting. Both <code>pending</code> and <code>flush</code> are O(waiting), and <code>flush</code> may also do the work of one attempt for each delivery that is due.</p>
+<p><b>Tests that catch people:</b> the start minute is quiet and the end minute is not, equal ends clear the window, a window past midnight on a later day, a minute of 1440 or below 0 (refused), quiet hours that change between send and flush, and several users whose waiting deliveries must come out in the order they began waiting.</p>
+
+<h4 data-stage="retries"></h4>
+<p>A delivery counts its attempts and carries a due time. One method makes one try: it returns false at once if the delivery is held, so a held delivery uses no attempt. Otherwise it counts the attempt and asks the channel. A success goes in the outbox. A failure either moves the due time ten minutes on, or, on the third failure, writes the line to the given-up list. {{fig:attempts}} follows a delivery that fails every time.</p>
+<figure data-figure="attempts"></figure>
+<pre data-code="Dispatcher.deliver"></pre>
+<p>Flush walks the waiting list once and tries a delivery only if its due time has come, so no delivery is tried twice in one flush. What does not go out, and is not given up, is kept in the same order. A failure the channel reports belongs to the channel, not the user: <code>fail_next</code> sets how many of its next attempts fail, for everyone, and a new call replaces the count.</p>
+<pre data-code="Dispatcher.flush"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>fail_next</code></td><td>O(1)</td><td>One lookup and one number</td></tr>
+<tr><td><code>flush</code></td><td>O(waiting)</td><td>One walk, each delivery tried at most once</td></tr>
+<tr><td><code>failed</code></td><td>O(lines)</td><td>A copy of the user's list</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> a retry that is not due yet, a third attempt that works, a third that fails, a count replaced by a new fail_next, a count of 0 that clears it, a negative count or an unknown channel that changes nothing, a hold that uses no attempt, a retry that falls in quiet hours, a given-up alert id that must still be used, and a flush so late that only one try may be made.</p>
+
+<h4 data-stage="new-channels"></h4>
+<p>Nothing in the send path names a channel, so a new channel is one more entry in the list. The channel gets a name and a flag. It goes after the others, so it comes last in the delivery order, and it is on for nobody, because no user's set has its name. The new name is also put in the map that finds a channel by name, which is how <code>set_channel</code> and <code>fail_next</code> reach it.</p>
+<pre data-code="Channels.add"></pre>
+<p>An empty name, or one that is already a channel, returns false and changes nothing. The cost of adding is O(1). Only the notifier gains a call to pass along, and every other class stays as it was.</p>
+<p><b>Tests that catch people:</b> a name that is already a channel, an empty name, a channel that is off for users added before and after it, a set_channel on the name before it exists (false), a new channel that fails and is retried like any other, a channel that interrupts and is held, and one that does not and is not.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="new-channels">"Product wants chat as a fourth channel, and more may follow."</h4>
+<div class="strip">
+<div class="cls changed"><b>Channels</b> <span>one more entry, with its name and flag</span></div>
+<div class="cls changed"><b>Notifier</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Dispatcher</b> <span>same</span></div>
+<div class="cls"><b>Preferences, QuietHours</b> <span>same</span></div>
+<div class="cls"><b>Channel, Delivery, Recipients</b> <span>same</span></div>
+</div>
+<p>The send path walks a list and never names a channel. Whether quiet hours hold a channel is a value on the channel, read by the one rule that decides, so a new channel brings no new class.</p>
+
+<h4 data-twist="urgent">"Security alerts must reach the user even during quiet hours."</h4>
+<div class="strip">
+<div class="cls new"><b>Priority</b> <span>a value on the alert: normal or urgent</span></div>
+<div class="cls changed"><b>Delivery</b> <span>carries the priority of its alert</span></div>
+<div class="cls changed"><b>Preferences</b> <span>the hold rule lets an urgent delivery through</span></div>
+<div class="cls changed"><b>Dispatcher</b> <span>takes the priority and hands it on</span></div>
+<div class="cls changed"><b>Notifier</b> <span>a second send that takes it, so today's callers keep working</span></div>
+<div class="cls"><b>QuietHours, Channels, Channel</b> <span>same</span></div>
+</div>
+<p>Only the rule that holds a delivery needs to know. Callers still say what happened and to whom, and add one word about how much it matters.</p>
+
+<h4 data-twist="digest">"Users want one email a day that sums up their low-priority alerts."</h4>
+<div class="strip">
+<div class="cls new"><b>Digest</b> <span>a bucket of alert ids for each user</span></div>
+<div class="cls changed"><b>Preferences</b> <span>says whether the user wants a digest</span></div>
+<div class="cls changed"><b>Dispatcher</b> <span>puts low-priority alerts in the bucket, and flush turns a full bucket into one delivery</span></div>
+<div class="cls changed"><b>Notifier</b> <span>a call to switch the digest on</span></div>
+<div class="cls"><b>Channel, Channels, QuietHours</b> <span>same</span></div>
+</div>
+<p>Waiting deliveries already exist, so a digest is a bucket that flush turns into one delivery. Each alert id is still used once, even when many end up in one message.</p>
+
+<h4 data-twist="rate-limit">"No user should get more than five texts an hour."</h4>
+<div class="strip">
+<div class="cls new"><b>RateLimit</b> <span>the times of a user's recent sends on a channel</span></div>
+<div class="cls changed"><b>Preferences</b> <span>holds a delivery when the limit is reached</span></div>
+<div class="cls changed"><b>Dispatcher</b> <span>records each send that goes out</span></div>
+<div class="cls"><b>QuietHours, Delivery, Channels, Channel</b> <span>same</span></div>
+</div>
+<p>It sits next to quiet hours, as another reason a delivery waits, decided where that is already decided. Time is still an argument, so the count for an hour can be tested.</p>
+
+<h4 data-twist="restart">"The service restarts between a failed attempt and its retry."</h4>
+<div class="strip">
+<div class="cls new"><b>Store</b> <span>keeps the seen ids and the waiting deliveries on disk</span></div>
+<div class="cls changed"><b>Dispatcher</b> <span>writes to the store before it answers, and loads it when it starts</span></div>
+<div class="cls changed"><b>Channel</b> <span>hands its provider a key made of the alert id and the channel name</span></div>
+<div class="cls changed"><b>Notifier</b> <span>hands the dispatcher its store</span></div>
+<div class="cls"><b>Preferences, QuietHours, Delivery</b> <span>same</span></div>
+</div>
+<p>Memory is lost on a restart, so the used alert ids and the waiting deliveries must be stored. A send that was sent but not recorded may go out again, so the provider is handed a key, and a resend with the same key is ignored there.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>A chain of <code>if</code> statements for email, push and text inside <code>send</code>, so every new channel edits the send path.</li>
+<li>Tracking the alert as one unit, so a retry sends the channels that already went out a second time.</li>
+<li>Recording only the alert ids that were sent, so an alert with nothing on, or one given up, can come in again.</li>
+<li>Recording the alert id before checking the user, so a refused send uses up an id.</li>
+<li>Counting an attempt for a delivery that was only held by quiet hours.</li>
+<li>Reading the quiet hours when the alert was sent, instead of when flush runs.</li>
+<li formats="machine-coding implementation">Treating the end minute of quiet hours as quiet, or forgetting that a window past midnight repeats every day.</li>
+<li formats="machine-coding implementation">Sleeping or reading a clock for a retry, when the time is an argument.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for false, 0 or an empty list.</li>
+<li formats="classic machine-coding">No answer for two sends of the same alert id at once.</li>
+</ul>
+</section>

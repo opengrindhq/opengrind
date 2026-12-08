@@ -1,0 +1,456 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  def_line: 14
+  body_lines: [16]
+  call_lines: [41, 88]
+  edit_line: 52
+  versions: [311, 312]
+  hunk_ids: ['h-0907', 'h-0908']
+  hunk_tokens: [46, 31]
+  request_ids: ['p-55310', 'p-55311']
+  session_ids: ['s-7c21', 's-7c21']
+  kept_chars: [24, 0]
+  case_ids: ['r-3304', 'r-3305']
+  undo_after: '20 s'
+  typed_after: '8 s'
+  kept_window: '60 s'
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one request from the editor to a model}
+  - {id: rules, role: answer, label: the organisation's rules at the door}
+  - {id: log, role: answer, label: what the editor remembers}
+  - {id: sites, role: answer, label: where the next edit may land}
+  - {id: moved, role: answer, label: keeping up with typing}
+  - {id: warm, role: answer, label: what a server keeps between requests}
+  - {id: learn, role: answer, label: learning from what lasts}
+  network:
+    style: system
+    nodes:
+    - id: editor
+      label: Editor
+      kind: client
+      layer: 0
+      note: where developers type
+      hover: The plugin in the developer's editor
+      compartments:
+      - title: what it remembers
+        lines:
+        - {text: 'each change, oldest first', reveal: log}
+        - {text: 'typed, accepted or pasted', reveal: log}
+        - {text: places a change may reach, reveal: sites}
+        - {text: 'each file''s version, changes since', reveal: moved}
+    - {id: gateway, label: Gateway, kind: edge, layer: 1, note: lets each request in, hover: 'The one way in: who the developer is, their organisation''s rules, limits in tokens'}
+    - {id: settings, label: Org settings, kind: database, layer: 2, note: each company's rules, reveal: rules, hover: 'Per organisation: files never sent, whether traces may be kept, and for how long'}
+    - {id: predictor, label: Prediction service, kind: service, lane: read, layer: 2, note: builds the prompt, hover: 'Lays the parts out under a budget, so a prompt change is a server release; drops an edit whose replaced text isn''t there'}
+    - {id: events, label: Usage events, kind: queue, layer: 2, note: what became of each edit, reveal: learn, hover: 'Every prediction''s outcome under its request id, counts and no code'}
+    - {id: trainer, label: Train and replay, kind: worker, lane: write, note: trains and tests models, layer: 3, reveal: learn, hover: 'Trains a candidate model on opted-in traces and scores it on held-out developers'' edits'}
+    - id: models
+      label: Model servers
+      kind: service
+      lane: read
+      layer: 3
+      note: writes the next edit
+      hover: 'A small code model on our own GPUs: the deadline leaves no room for someone else''s queue'
+      compartments:
+      - title: what each one holds
+        lines:
+        - {text: 'each session''s prompt, already read', reveal: warm}
+        - {text: pushed-out prompts in host memory, reveal: warm}
+        - {text: the model version its share gets, reveal: learn}
+    - {id: traces, label: Trace store, kind: storage, layer: 4, note: 'shared sessions, briefly', reveal: learn, hover: 'Edit logs with code, from opted-in organisations only, kept a limited time'}
+    - {id: registry, label: Model registry, kind: storage, layer: 4, note: who gets which model, reveal: learn, hover: 'Every model and prompt version, and which one each share of developers gets'}
+    edges:
+    - {from: editor, to: gateway, label: asks for an edit}
+    - {from: gateway, to: settings, label: looks up the rules, reveal: rules}
+    - {from: gateway, to: predictor, label: passes it on}
+    - {from: gateway, to: events, label: reports what became of it, async: true, reveal: learn}
+    - {from: predictor, to: models, label: sends the prompt}
+    - {from: events, to: traces, label: keeps shared sessions, async: true, reveal: learn}
+    - {from: trainer, to: traces, label: reads the sessions, reveal: learn}
+    - {from: trainer, to: registry, label: publishes a better model, reveal: learn}
+    - {from: models, to: registry, label: loads its version, reveal: learn}
+
+- id: predict
+  form: sequence
+  title: One prediction, from a pause to an edit on screen
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: editor, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: settings, of: diagram}
+    - {id: predictor, of: diagram}
+    - {id: models, of: diagram}
+    frames:
+    - {id: forbidden, label: if a file must never be sent}
+    - {id: types-on, label: if the developer edits again first}
+    messages:
+    - {from: editor, to: gateway, label: 'predict {{given.request_ids[0]}}', detail: 'After a pause in editing, the editor sends its edit log, the definitions those edits touched, a few sites, the code around the cursor and each file''s version, with a request id, the id this one replaces and the session''s route.'}
+    - {from: gateway, to: settings, label: rules, detail: 'The gateway looks up the organisation''s rules, kept in memory for a few minutes: files that must never be sent, and whether traces may be kept.'}
+    - {from: settings, to: gateway, label: rules, reply: true, detail: 'The rules come back. A request carrying a file the rules forbid is refused before any model sees it.'}
+    - {from: gateway, to: editor, label: refused, reply: true, frame: forbidden, tone: bad, detail: 'The request carried a file the organisation listed as never sent, so it stops here: no prompt is built and no model reads it.'}
+    - {from: gateway, to: predictor, label: predict, detail: 'The gateway passes the request on with the rules and the session id.'}
+    - {from: predictor, to: models, label: write the edit, detail: 'The prediction service masks anything that looks like a key, lays the parts out oldest first under a budget of {{prompt_tokens}}, and sends the prompt to the model server the session''s route names, fixed at its first request.'}
+    - {from: editor, to: gateway, label: cancel, frame: types-on, detail: 'If the developer edits again before the answer comes, the editor cancels, and its next request names this one as replaced, so a lost cancel still stops it.'}
+    - {from: gateway, to: predictor, label: stop, frame: types-on, detail: 'The gateway passes the cancel on.'}
+    - {from: predictor, to: models, label: stop, frame: types-on, detail: 'The model server stops writing, or drops the request if it has not started. What it read stays cached for the next request.'}
+    - {from: models, to: predictor, label: edit, reply: true, detail: 'The server reads only the part of the prompt it has not seen, about {{fresh_tokens}}, and writes one edit: which site, the text it replaces and the new text. Or it writes none.'}
+    - {from: predictor, label: check, detail: 'The replaced text must appear exactly once in the site the edit names, the edit must change something, and new text that adds a link, a command or a key-like string is flagged. Anything else is dropped here.'}
+    - {from: predictor, to: gateway, label: edit, reply: true, detail: 'The edit goes back with the file versions it was made against, and the model and prompt versions.'}
+    - {from: gateway, to: editor, label: edit, reply: true, detail: 'The editor moves the edit onto any text typed since, tries it on a scratch copy, then shows it in place, or as a jump to another line or file.'}
+
+- id: learn
+  form: sequence
+  title: What happens to an edit after it is shown
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: editor, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: events, of: diagram}
+    - {id: traces, of: diagram}
+    - {id: trainer, of: diagram}
+    - {id: registry, of: diagram}
+    frames:
+    - {id: opted, label: if the organisation opted in}
+    messages:
+    - {from: editor, to: gateway, label: outcome, detail: 'The editor reports what became of each prediction: shown, accepted whole or in part, rejected, dropped because the file moved on, or never shown.'}
+    - {from: gateway, to: events, label: event, async: true, detail: 'The gateway stamps the model and prompt versions and the experiment arm, and writes the event without waiting.'}
+    - {from: editor, to: gateway, label: kept, detail: 'At {{given.kept_window}} after an accept, the editor reports how much of the accepted text is still there, and any edit typed by hand that matches a prediction it held back.'}
+    - {from: gateway, to: events, label: event, async: true, detail: 'Those counts are written too. No code is in them.'}
+    - {from: events, to: traces, label: trace, async: true, frame: opted, detail: 'For an organisation that opted in, the edit log and the outcome, code included, go to the trace store for a limited time.'}
+    - {from: traces, label: expires, frame: opted, detail: 'A trace is deleted when the time its organisation chose has passed, so nothing with code in it stays longer than the organisation allowed.'}
+    - {from: trainer, to: traces, label: read, detail: 'Each week the trainer reads the traces, split once by developer into those it trains on and those it only replays.'}
+    - {from: traces, to: trainer, label: traces, reply: true, detail: 'The traces come back, each cut at an edit with the edits that followed it.'}
+    - {from: trainer, label: train, detail: 'It trains a candidate, then replays the held-out developers'' traces on it and scores where and what it predicted, slice by slice.'}
+    - {from: trainer, to: registry, label: candidate, detail: 'Only a candidate no worse on any slice, beyond run-to-run noise, is published, first to a small share of developers.'}
+
+- id: prompt
+  form: chart
+  title: One prompt laid out end to end
+  caption: 'The parts of one prompt in order, in tokens, then what each request reads'
+  reveal:
+  - {id: parts, role: answer, label: the parts in order}
+  - {id: fresh, role: answer, label: what is new since the last request}
+  - {id: cut, role: answer, label: after the log is cut back}
+  chart:
+    x: {kind: number, label: tokens from the start of the prompt}
+    bands:
+    - id: parts
+      label: Prompt
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{defs_tokens}}', label: definitions}
+      - {start: '{{defs_tokens}}', end: '{{log_end}}', label: edit log, tone: accent}
+      - {start: '{{log_end}}', end: '{{sites_end}}', label: sites}
+      - {start: '{{sites_end}}', end: '{{prompt_tokens}}', label: cursor}
+    - id: fresh
+      label: Next request
+      ends: half
+      reveal: fresh
+      spans:
+      - {start: '{{given.zero}}', end: '{{fresh_start}}', label: already read, tone: good}
+      - {start: '{{fresh_start}}', end: '{{prompt_tokens}}', label: read now, tone: accent}
+    - id: cut
+      label: After a cut
+      ends: half
+      reveal: cut
+      spans:
+      - {start: '{{given.zero}}', end: '{{warm_cut_tokens}}', label: read ahead, tone: accent}
+      - {start: '{{warm_cut_tokens}}', end: '{{next_end}}', label: next request, tone: good}
+
+- id: schema
+  form: network
+  title: What the editor and the service keep
+  caption: 'The edit log in the editor, the record of each prediction, and the replay cases, with example rows'
+  reveal:
+  - {id: log, role: answer, label: the edit log in the editor}
+  - {id: records, role: answer, label: what each prediction records}
+  - {id: replays, role: answer, label: what a new model is scored on}
+  network:
+    style: tables
+    nodes:
+    - id: hunks
+      label: hunks
+      note: 'In the editor''s memory only. One row per merged change, oldest first, trimmed to a budget.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: hunk_id, sub: text, badge: pk, note: Made by the editor}
+        - {text: file, sub: text, note: The file it changed}
+        - {text: line, sub: int, note: 'Where it starts now, for placing; never in the prompt'}
+        - {text: before, sub: text, note: The text it replaced}
+        - {text: after, sub: text, note: The text now there}
+        - {text: source, sub: text, note: 'typed, accepted, pasted or formatted'}
+        - {text: tokens, sub: int, note: Its share of the budget}
+      - title: example rows
+        columns: [hunk_id, file, line, source, tokens]
+        lines:
+        - cells: ['{{given.hunk_ids[0]}}', pay.py, '{{given.def_line}}', typed, '{{given.hunk_tokens[0]}}']
+        - cells: ['{{given.hunk_ids[1]}}', pay.py, '{{given.body_lines[0]}}', accepted, '{{given.hunk_tokens[1]}}']
+    - id: predictions
+      label: predictions
+      note: 'One row per request, counts only, kept for a limited time.'
+      reveal: records
+      compartments:
+      - title: columns
+        lines:
+        - {text: request_id, sub: text, badge: pk, note: Made by the editor}
+        - {text: session_id, sub: text, badge: index, note: 'One editor window; its route names a model server'}
+        - {text: model_version, sub: text, note: The model that wrote it}
+        - {text: prompt_version, sub: text, note: How its prompt was built}
+        - {text: kind, sub: text, note: 'in place, jump or none'}
+        - {text: outcome, sub: text, note: 'shown, accepted, partial, rejected, dropped, by hand'}
+        - {text: kept_chars, sub: int, note: 'Accepted characters still there at {{given.kept_window}}'}
+      - title: example rows
+        columns: [request_id, session_id, kind, outcome, kept_chars]
+        lines:
+        - cells: ['{{given.request_ids[0]}}', '{{given.session_ids[0]}}', jump, accepted, '{{given.kept_chars[0]}}']
+        - cells: ['{{given.request_ids[1]}}', '{{given.session_ids[1]}}', in place, dropped, '{{given.kept_chars[1]}}']
+    - id: replay-cases
+      label: replay_cases
+      note: 'Opted-in traces of developers never trained on, each cut at one edit.'
+      reveal: replays
+      compartments:
+      - title: columns
+        lines:
+        - {text: case_id, sub: text, badge: pk, note: One cut of one trace}
+        - {text: log, sub: text, note: The edit log at the cut}
+        - {text: next_edits, sub: list, note: 'What the developer did in the next minute'}
+        - {text: kind, sub: text, note: 'in place, jump or chain step'}
+        - {text: language, sub: text, note: 'For slicing'}
+      - title: example rows
+        columns: [case_id, kind, language]
+        lines:
+        - cells: ['{{given.case_ids[0]}}', chain step, static]
+        - cells: ['{{given.case_ids[1]}}', in place, dynamic]
+
+- id: trail
+  form: row
+  title: A rename begun, as the editor records it
+  reveal:
+  - {id: keys, role: example, label: what the developer did}
+  - {id: log, role: answer, label: what the model is given}
+  row:
+    strips:
+    - label: Keys and moves, in order
+      cells:
+      - {text: select user, sub: 'pay.py line {{given.def_line}}'}
+      - {text: a c x}
+      - {text: back, sub: a typo undone}
+      - {text: c o u n t}
+      - {text: refund.py, sub: 'looked, no edit'}
+    - label: What the model is given
+      reveal: log
+      cells:
+      - {text: 'pay.py, one diff', sub: 'user to account in charge', tone: accent}
+      - {text: refund.py, sub: 'no change, left out', tone: muted}
+      - {text: definition, sub: 'charge(account, amount)', tone: good}
+      then: One diff and the definition it touched, in place of every key
+
+- id: rename
+  form: row
+  title: Where the change has to go next
+  reveal:
+  - {id: case, role: example, label: the edit just made and the places it may reach}
+  - {id: window, role: answer, label: the code around the cursor alone}
+  - {id: sites, role: answer, label: sites the editor finds}
+  row:
+    strips:
+    - label: The edit just made
+      cells:
+      - {text: 'def charge(account, amount)', sub: 'pay.py line {{given.def_line}}'}
+    - label: Other uses of the parameter or the function
+      cells:
+      - {text: if user.blocked, sub: 'pay.py line {{given.body_lines[0]}}'}
+      - {text: 'charge(user=u)', sub: 'refund.py line {{given.call_lines[0]}}'}
+      - {text: 'charge(u, total)', sub: 'batch.py line {{given.call_lines[1]}}'}
+    - label: The code around the cursor alone
+      reveal: window
+      cells:
+      - {text: seen, tone: good}
+      - {text: never seen, tone: bad}
+      - {text: never seen, tone: bad}
+    - label: Sites sent with the request
+      reveal: sites
+      cells:
+      - {text: in place, sub: account.blocked, tone: good}
+      - {text: jump, sub: 'charge(account=u)', tone: accent}
+      - {text: no edit, sub: by position, tone: muted}
+      then: 'Two edits, one key each, and one call left alone'
+
+- id: chain
+  form: sequence
+  title: Accepting one edit of a chain, then the next
+  reveal:
+  - {id: accept, role: setup, label: the developer accepts an edit}
+  - {id: next, role: answer, label: the next edit asked for at once}
+  - {id: move, role: answer, label: one key to go there and one to take it}
+  - {id: stop, role: answer, label: when the developer says no}
+  sequence:
+    actors:
+    - {id: dev, label: Developer, kind: client}
+    - {id: editor, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: predictor, of: diagram}
+    messages:
+    - {from: dev, to: editor, label: accepts edit one}
+    - {from: editor, to: gateway, label: 'predict, no pause', reveal: next}
+    - {from: gateway, to: predictor, label: predict, reveal: next}
+    - {from: predictor, to: gateway, label: jump to refund.py, reply: true, reveal: next}
+    - {from: gateway, to: editor, label: jump, reply: true, tone: good, reveal: next}
+    - {from: dev, to: editor, label: key to jump, reveal: move}
+    - {from: dev, to: editor, label: key to accept, reveal: move}
+    - {from: editor, to: gateway, label: 'predict, no pause', reveal: move}
+    - {from: dev, to: editor, label: rejects, tone: bad, reveal: stop}
+    - {from: editor, to: gateway, label: 'cancel, log it', reveal: stop}
+
+- id: moved
+  form: row
+  title: An edit comes back after more typing
+  reveal:
+  - {id: case, role: example, label: the edit and what was typed meanwhile}
+  - {id: outcome, role: answer, label: what the editor shows}
+  row:
+    strips:
+    - label: The edit that came back
+      cells:
+      - {text: qty to quantity, sub: 'line {{given.edit_line}}'}
+    - label: Typed since it was asked for
+      cells:
+      - {text: nothing}
+      - {text: a line above}
+      - {text: quan, sub: typed over qty}
+      - {text: qty deleted}
+    - label: What the editor shows
+      reveal: outcome
+      cells:
+      - {text: as it is, sub: 'still version {{given.versions[0]}}', tone: good}
+      - {text: a line lower, sub: 'now version {{given.versions[1]}}', tone: good}
+      - {text: the rest, sub: tity, tone: accent}
+      - {text: dropped, tone: bad}
+      then: Placed by the text it replaces, never by a line number alone
+
+- id: timing
+  form: chart
+  title: From the last keystroke to the edit on screen
+  reveal:
+  - {id: warm, role: answer, label: the session's prompt already read}
+  - {id: cold, role: answer, label: nothing of the session read}
+  chart:
+    x: {kind: number, label: ms after the last keystroke}
+    bands:
+    - id: deadline
+      label: Budget
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{budget_ms}}', label: edit due, tone: muted}
+    - id: cached
+      label: Cached
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{pause_ms}}', label: pause}
+      - {start: '{{pause_ms}}', end: '{{after_net_ms}}', label: trip and wait}
+      - {start: '{{after_net_ms}}', end: '{{warm_read_ms}}', label: read, tone: good}
+      - {start: '{{warm_read_ms}}', end: '{{warm_shown_ms}}', label: write, tone: good}
+    - id: whole
+      label: Not cached
+      ends: half
+      reveal: cold
+      spans:
+      - {start: '{{given.zero}}', end: '{{pause_ms}}', label: pause}
+      - {start: '{{pause_ms}}', end: '{{after_net_ms}}', label: trip and wait}
+      - {start: '{{after_net_ms}}', end: '{{cold_read_ms}}', label: read it all, tone: bad}
+      - {start: '{{cold_read_ms}}', end: '{{cold_shown_ms}}', label: write, tone: bad}
+
+- id: failover
+  form: sequence
+  title: A session's prompt pushed out, then its server lost
+  reveal:
+  - {id: evicted, role: answer, label: memory runs short}
+  - {id: lost, role: answer, label: the server itself fails}
+  sequence:
+    actors:
+    - {id: editor, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: predictor, of: diagram}
+    - {id: models, of: diagram}
+    - {id: other, label: Another server, kind: service}
+    messages:
+    - {from: models, label: 'copy {{given.session_ids[0]}} out', detail: 'The GPU needs room and this session''s live prompt can''t stay, so before it is freed its blocks are copied to the machine''s host memory.'}
+    - {from: predictor, to: models, label: '{{given.request_ids[0]}}', detail: 'The session''s next request comes, sent to the server its route names.'}
+    - {from: models, label: copy it back, detail: 'The server copies the blocks back in {{restore_ms}}, where reading the prompt again would take {{cold_prefill_ms}}.'}
+    - {from: models, to: predictor, label: edit, reply: true, tone: good, detail: 'The edit is in time, as if nothing had happened.'}
+    - {from: editor, to: gateway, label: '{{given.request_ids[1]}}', reveal: lost, detail: 'Later the server fails at peak, taking the prompts on its GPU and the copies in its host memory with it. The developer pauses again.'}
+    - {from: gateway, to: predictor, label: passes it on, reveal: lost, detail: 'The request carries the session''s route, which names the server that is gone.'}
+    - {from: predictor, to: models, label: no answer, lost: true, reveal: lost, detail: 'The server named by the route is no longer there.'}
+    - {from: predictor, label: place it again, reveal: lost, detail: 'The service places the session again by the hash. The lost server''s sessions scatter over many servers, a handful each, not all onto one neighbour.'}
+    - {from: predictor, to: other, label: the whole prompt, reveal: lost, detail: 'The new server has nothing of this session, so it reads all {{prompt_tokens}}.'}
+    - {from: other, to: predictor, label: edit, reply: true, tone: bad, reveal: lost, detail: 'The edit arrives at {{cold_shown_ms}}, past the budget, once.'}
+    - {from: predictor, to: gateway, label: edit and new route, reply: true, reveal: lost, detail: 'The answer carries the new route.'}
+    - {from: gateway, to: editor, label: edit and new route, reply: true, reveal: lost, detail: 'The editor sends the new route from now on, so the next request is read warm again. The edit is still placed by the editor''s versions, not by the server.'}
+
+- id: counted
+  form: row
+  title: Four predictions, a minute later
+  reveal:
+  - {id: case, role: example, label: what became of four predictions}
+  - {id: accepts, role: answer, label: counted by accepts}
+  - {id: kept, role: answer, label: counted a minute on}
+  - {id: hand, role: answer, label: edits made by hand}
+  row:
+    strips:
+    - label: What happened
+      cells:
+      - {text: accepted, sub: left alone}
+      - {text: accepted, sub: 'undone after {{given.undo_after}}'}
+      - {text: first line taken, sub: of two}
+      - {text: not shown, sub: 'made by the developer {{given.typed_after}} later'}
+    - label: Counted by accepts
+      reveal: accepts
+      cells:
+      - {text: 'yes', tone: muted}
+      - {text: 'yes', tone: muted}
+      - {text: 'yes', tone: muted}
+      - {text: 'no', tone: muted}
+    - label: 'Still there at {{given.kept_window}}'
+      reveal: kept
+      cells:
+      - {text: kept, tone: good}
+      - {text: gone, tone: bad}
+      - {text: half, tone: accent}
+      - {text: '—'}
+    - label: Predicted, then typed by hand
+      reveal: hand
+      cells:
+      - {text: '—'}
+      - {text: '—'}
+      - {text: '—'}
+      - {text: counted, tone: accent}
+      then: 'One kept, one undone, one half kept, and one we had but did not show'
+
+- id: rollback
+  form: sequence
+  title: Going back to the earlier model version
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: registry, of: diagram}
+    - {id: models, of: diagram}
+    messages:
+    - {from: registry, to: models, label: the earlier version, detail: 'The registry assigns the share of developers the earlier model version again, in place of the one that did worse.'}
+    - {from: models, label: loads it, detail: 'The servers load that version. Blocks the newer version wrote cannot be used by it, so each session reads its prompt cold once, then is held again.'}

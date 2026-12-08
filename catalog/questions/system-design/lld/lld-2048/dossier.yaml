@@ -1,0 +1,316 @@
+schema: 1
+clarifications:
+- question: Is there a screen to draw, or key presses to read?
+  answer: No. The tests call the Game2048 class directly. Drawing the grid and reading keys are out of scope.
+- question: Do I keep a record of earlier grids?
+  answer: No. Only the current grid and the score matter.
+- question: Is there more than one player, or more than one game at a time?
+  answer: No. One player and one game.
+- question: Should the game be saved to disk or shared over a network?
+  answer: No. It lives in memory for the length of the test.
+- question: Will calls come from several threads at once?
+  answer: The tests call one method at a time. Be ready to say what would break with two threads on one game, but don't build
+    for it.
+- question: Should I write a main program or a demo?
+  answer: Not for the tests. They call the Game2048 class directly.
+entities:
+- class: Game2048
+  responsibility: The front door the tests call. It passes each call along and holds no rule of its own.
+- class: Game
+  responsibility: One game. It checks each request, runs a slide on the board, keeps the points and the target, and works
+    out whether the game is won, lost or still on.
+- class: Board
+  responsibility: The grid of numbers. It reads each line in the order a direction asks, writes it back, counts empty cells
+    and finds the largest tile, and it asks no one when two tiles merge.
+- class: Direction
+  responsibility: One of the four ways to slide, as a mapping from a line number and a place along it to a cell. Place 0 is
+    always the edge the tiles slide toward.
+  optional: true
+- class: LineSlider
+  responsibility: Slides one list of numbers toward its front and merges pairs once, knowing nothing of the grid or the direction.
+- class: SlideResult
+  responsibility: Carries the new list and the points back from the slider as one value.
+  optional: true
+- class: MergeRule
+  responsibility: The rule for what a tile may be, when two tiles merge and what they become, as one replaceable part. In
+    Python it can be duck typing rather than a class.
+  optional: true
+- class: Doubling
+  responsibility: The usual rule. Equal powers of two merge into their sum.
+approaches:
+- id: one-class
+  name: Everything in the class the tests call
+  idea: Game2048 keeps a grid of numbers and has one slide loop for each direction, written out in full.
+  keyInsight: It passes the first test, which is why people stop here. Every rule about merging is then copied four times,
+    and a fix in one direction is easy to miss in another.
+  commonMistakes:
+  - The merge order differs between left and right because the loops were written separately.
+  - A merged tile that merges again, because the loop does not mark it.
+- id: tile-objects
+  name: A class for every noun
+  idea: A Tile with a value and a position, a Row, a Move and a Grid, drawn before any rule is known.
+  keyInsight: Many boxes, but the one job that repeats, sliding a line, has no home. Tiles carry positions that must be kept
+    in step with the grid.
+  commonMistakes:
+  - A Tile class that holds a number and nothing else.
+  - Positions stored on the tile and in the grid, and drifting apart.
+- id: line-slider
+  name: One slider for a line, and a direction that maps cells
+  strong: true
+  idea: A small part slides one list of numbers toward its front and merges pairs once. The board reads each row or column
+    through a direction, which says which cell is at each place along the line, and writes the answer back the same way. The
+    rule for when two tiles merge is handed to the slider, and the class the tests call only passes calls along.
+  keyInsight: Four directions are one job on four ways of reading. Make the line the unit, read it with the edge first, and
+    the slider needs no idea of rows, columns or the grid. A different grid shape or a different rule for merging then touches
+    one part and not the others.
+  commonMistakes:
+  - The slider reads the grid itself, so it cannot be tested alone.
+  - The merge check written inside the slider loop instead of asked of a rule.
+wrongApproaches:
+- id: copy-per-direction
+  idea: Write a separate slide loop for left, right, up and down.
+  whyWrong: The same merge logic is copied four times, and the copies drift apart.
+  counterexample: Three equal tiles in a row slid left should merge the pair nearest the left edge. Check that the right slide
+    merges the pair nearest the right edge, and count how many places you edited to fix one of them.
+  probe: If the merge order had a bug, how many loops would you have to open?
+  figures: [directions]
+- id: tile-as-object
+  idea: Make a Tile class holding a value and a position, and move the tile objects around.
+  whyWrong: A tile has no behaviour of its own, and its position must be kept in step with the grid.
+  counterexample: After a slide, a tile object says it is in column 1 but the grid holds it in column 0. Which one is right?
+  probe: What does a Tile object do that a number in a cell does not?
+  figures: [classes]
+- id: merge-again
+  idea: Slide, then merge equal neighbours, then slide again, all on the grid in place.
+  whyWrong: A tile made by a merge can meet an equal neighbour in the same pass, so one move merges more than it should.
+  counterexample: A row of 2 2 4 slid left should give 4 4. Does your code give 8?
+  probe: How does your code stop a tile that has just been made from joining the next one?
+  figures: [line]
+- id: merge-check-inline
+  idea: Write the test for equal tiles directly in the slide loop.
+  whyWrong: Any other way of deciding when two tiles merge, or what they become, means editing the loop that does the sliding.
+  counterexample: A variant arrives where tiles merge by a different rule than being equal. Which methods do you open?
+  probe: What would you change to let two different tiles merge?
+  figures: [classes]
+- id: always-add-a-tile
+  idea: After every move, add a tile and the points, whether or not a cell changed.
+  whyWrong: A move that changes nothing must not give a new tile or points, so a player could fill the grid by pushing against
+    an edge.
+  counterexample: A single tile sits against the left edge. Slide left. What is the answer, and has anything changed?
+  probe: How does your code know that a slide changed nothing?
+  figures: [move]
+hints:
+- level: 1
+  text: A move on the whole grid is the same small job done on every row or column. Can you name that job and give it one
+    place?
+  when: Their classes are drawn or written but the sliding is mixed into the grid or repeated for each direction.
+- level: 2
+  text: Try sliding one list of numbers toward its front first, with no grid at all. What does it need to be told?
+  when: They still have separate code for left and right.
+- level: 3
+  text: Read the line from the edge the tiles slide toward, slide it toward the front, and write it back to the same cells.
+    Then no direction is new code.
+  when: They see the shared job but not how the four directions reuse it.
+- level: 4
+  text: Keep the test for when two tiles merge out of the sliding code, so it can be handed in.
+  when: The equal check sits inside the slide loop.
+- level: 5
+  text: Have the slide report whether any cell changed, so the caller can tell a move that did something from one that did
+    nothing.
+  when: They add a tile or points after a move that changed nothing.
+deepDives:
+- question: Walk me through sliding the row 2 2 2 2 to the left. What does each step do, and what do you get?
+  goodAnswer: Skip zeros, merge the first pair into a 4 and mark it fresh, then the third 2 starts a new tile and the fourth
+    merges with it. The answer is 4 4 and the points are 8. A fresh tile never merges again in the same slide.
+  stage: slide
+  push: >-
+    Now slide 4 4 8 to the left. Does the new 8 join the old one, and which line of your slider stops it?
+  figures: [line]
+- question: How do right, up and down reuse the code for left?
+  goodAnswer: A direction maps a line number and a place along it to a cell, with place 0 the edge the tiles slide toward.
+    The board reads each line through that mapping, slides it, and writes it back through the same mapping.
+  stage: slide
+  push: >-
+    The board writes the slid line back. Which cells does it write to, and what breaks if it writes them in reading order?
+  figures: [directions]
+- question: What does slide answer when nothing changes, and how does your code know?
+  goodAnswer: It answers -1. The board compares each cell with the new value as it writes, and notes that something moved
+    only if one differs. Tiles that only move score 0, which is different from -1.
+  stage: slide
+  push: >-
+    Why not compare the whole grid before and after the slide to find out whether anything changed?
+  figures: [move]
+- question: Walk me through a move whose direction is unknown, and one whose slide changes nothing. What has changed after
+    each?
+  goodAnswer: Nothing in either. The game checks the direction, the pick and the value before it slides, and the board's -1
+    stops the move before any tile or points are added.
+  stage: play
+  push: >-
+    The pick is below 0 but the slide would have merged a pair. What has been read or written by the time the move returns?
+  figures: [move]
+- question: How do you find the cell for a new tile, and when is the count taken?
+  goodAnswer: Count the empty cells after the slide, in reading order, and take the pick modulo that count. Cells the slide
+    freed count, and a count of zero places nothing.
+  stage: play
+  push: >-
+    The slide freed the very cell the pick lands on. Is that cell allowed, and is it in your count?
+  figures: [pick]
+- question: How do you tell a lost game from one that is full but can still move?
+  goodAnswer: Check every cell against its right and lower neighbour. If any pair is equal, or any cell is empty, there is
+    a move. A full grid with no equal pair is lost, and a tile at the target wins first.
+  stage: status
+  push: >-
+    You check each cell against its right and lower neighbour only. Is any pair missed, and is any checked twice?
+  figures: [status]
+- question: Why is the status worked out each time instead of stored?
+  goodAnswer: There is no flag to forget to update. Setting a tile can change the answer, so a stored value would need refreshing
+    in every method that changes the grid.
+  stage: status
+  push: >-
+    A tile at the target sits on a full grid with no equal pair. What does status say, and which line decides it?
+  figures: [status]
+followUps:
+- question: A variant lets tiles merge when they are neighbours in the Fibonacci sequence instead of equal. What changes?
+  goodAnswer: A new rule class that says what a tile may be, when two tiles merge and what they become. The slider only asks
+    the rule, so it doesn't change, and neither does the board.
+  twist: other-merge-rule
+  figures: [classes]
+- question: The grid should be able to have a different number of rows and columns. What changes?
+  goodAnswer: The board keeps two numbers, and the direction uses the right one for how many lines there are and how long
+    each is. The slider takes a list, so it never learns the shape.
+  twist: rectangular-grid
+  figures: [directions]
+- question: Players want to undo their last move. What do you keep?
+  goodAnswer: A copy of the grid and the score before each move that changes something. A refused move saves nothing. One
+    step is one copy, and several steps are a stack of them. Reversing a merge is not possible, so save the state instead.
+  twist: undo
+  figures: [classes]
+- question: Now the game places new tiles by chance, with a 90 percent chance of a 2. How do you add that and still test it?
+  goodAnswer: Hand the game a source of choices that says which empty cell and which value. The board still places a tile
+    at a number it is given. A test hands in fixed answers, and the real game hands in one that draws by chance.
+  twist: real-randomness
+  figures: [pick]
+- question: Some cells are walls that tiles cannot enter. What changes?
+  goodAnswer: The board cuts each line into runs between walls and slides each run on its own with the same slider. Empty
+    and full are counted over open cells only.
+  twist: blocked-cells
+  figures: [line]
+- question: Which three tests would you write first, and why those?
+  goodAnswer: Three equal tiles slid both ways, because the merge order is easy to get wrong. A move that changes nothing,
+    because it must answer -1 and add nothing. A full grid with one equal pair, because it is not lost.
+  figures: [line]
+rubric:
+- dimension: modelling
+  strong: Finds the line as the unit of work, with a slider that knows no grid, a direction that maps cells, and a board that
+    reads and writes lines. Keeps a tile as a number.
+  weak: A Tile class with no behaviour, four copies of the slide, or one class that does everything.
+- dimension: extensibility
+  strong: The rule for merging is a replaceable part, the grid shape touches the board and the direction only, and they can
+    say which classes stay the same for each change.
+  weak: A new rule or shape means editing the slide loops, the status check and the placing together.
+- dimension: correctness
+  strong: Merges start at the edge and each tile merges once, a move that changes nothing answers -1, refused requests change
+    nothing, and a win beats a loss.
+  weak: A merged tile that merges again, the wrong pair merged on the right, a tile added after a move that did nothing, or
+    a lost game called while a pair remains.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, one place for each rule, and sentinels only at the outer class.
+  weak: Long methods with the same loop four times, and -1 or false passed between inner classes.
+- dimension: testing
+  strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer
+    does.
+  weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+- dimension: communication
+  strong: Asks about merge order and who chooses the new tile first, says what each class will not do, and names what is left
+    out.
+  weak: Codes in silence, or talks about animation and key presses while the slide is unbuilt.
+neverReveal:
+- strategy
+- undo
+- memento
+- Fibonacci
+- rectangular
+- wall
+- walls
+- modulo
+- MergeRule
+- LineSlider
+- Doubling
+- SlideResult
+interviewerNotes: 'The marks are in two places: whether sliding one line is its own part that knows nothing of the grid, and
+  whether right, up and down reuse it through a mapping instead of copies. Most candidates start with a Tile class or a loop
+  for each direction; let them say it, then ask what a Tile does that a number does not, and how many loops a bug in merging
+  would touch. In an implementation round keep to the stage that is open: do not hint at new tiles, the score or the win check
+  early, and when a stage''s tests pass give the next stage in a sentence or two. Save time for the twists: the other way
+  of merging shows whether the rule is a separate part, and the change of grid shape shows whether the slider really knew
+  nothing of rows and columns. If their code passes but the equal check sits inside the slide loop, the twists are where they
+  find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.'
+teaching:
+  intuition: Start with one row of four numbers and slide it left by hand. Skip the gaps, join equal neighbours from the front,
+    and never join a tile that was just made. That is the whole game. A grid is only many such rows, and right, up and down
+    are the same job read from another edge. So write the job once on a plain list, and give the grid a small mapping that
+    says which cells make a line and in what order. The rule for when two tiles join is the last piece to hand in, which keeps
+    the slider free of the game's details.
+  prerequisites:
+  - Lists of numbers, and building a new list from an old one
+  - What an interface or a duck typed method lets a caller ignore
+  - Composition, one object holding another and asking it to do part of the work
+  analogies:
+  - Sliding beads along a wire. They all go to one end and keep their order, and two equal ones fuse once as they meet.
+  - Reading a page from the other side. The sentence is the same, only the order you meet the words changes.
+  practiceVariants:
+  - change: Tiles merge by a different rule than being equal.
+    teaches: Handing a rule to a part so the part never changes.
+  - change: The grid has a different number of rows and columns.
+    teaches: Why a part that only sees a list never learns the shape.
+  - change: Some cells block tiles.
+    teaches: Cutting a line into runs and reusing the same slider on each one.
+  lesson:
+    - ask: >-
+        A move to the left on a grid with one tile, with a pick and a value for the new tile. Follow that one call through the classes.
+      goal: >-
+        Follows move from the front door to the game, the board and the slider and back, and says the game refuses bad requests first, the board writes back only the cells that differ, and only then are points added and a tile placed.
+      figures: [move]
+    - ask: >-
+        Open the part that slides one line. What does it need to be told, and what does it give back?
+      goal: >-
+        Names a part that takes a plain list and the rule for merging and gives back the new list and the points, knowing nothing of the grid, where the tiles go to the edge in order, gaps close, equal neighbours join from the edge, and a tile just made never joins again in that move.
+      figures: [line]
+    - ask: >-
+        Open the board. Do right, up and down need code of their own, or are they the same job?
+      goal: >-
+        Says each is the same slide on a line read from another edge, and that a direction is only a mapping from a line and a place to a cell, so the board reads and writes each line through it.
+      figures: [directions]
+    - ask: >-
+        A move pushes the tiles against an edge and nothing changes. How does your code know, and what must it then not do?
+      goal: >-
+        Says the board notes any cell that differs as it writes back, answers -1 when none did, and the game then adds no tile and no points.
+      figures: [move]
+    - ask: >-
+        Tiles may one day merge by some other rule. Which class changes, and which stay as they are?
+      goal: >-
+        Points at the rule for merging as a part handed to the slider, so the slider, the board and the directions don't change.
+      figures: [line]
+    - ask: >-
+        The caller gives a number for the new tile, and the game keeps a score. What did that change touch?
+      goal: >-
+        Counts the empty cells after the slide in reading order and wraps the number around that count, knows a count of zero places nothing, and keeps the points in the game.
+      figures: [classes:play, pick]
+    - ask: >-
+        Now the game can be won or lost. What did that change touch, and where does your code keep the status?
+      goal: >-
+        Says won when a tile reaches the target, lost when the grid is full with no equal neighbours, that a win comes first, and that status is worked out each time rather than stored.
+      figures: [classes:status, status]
+safeWords:
+  - {for: "strategy", say: "a rule handed in as its own part"}
+  - {for: "undo", say: "going back a move"}
+  - {for: "memento", say: "a saved copy of the game"}
+  - {for: "Fibonacci", say: "another rule for merging"}
+  - {for: "rectangular", say: "a grid of another shape"}
+  - {for: "wall", say: "a blocked cell"}
+  - {for: "walls", say: "blocked cells"}
+  - {for: "modulo", say: "wrapping the number around the count"}
+  - {for: "MergeRule", say: "the rule for merging"}
+  - {for: "LineSlider", say: "the part that slides one line"}
+  - {for: "Doubling", say: "the usual rule for merging"}
+  - {for: "SlideResult", say: "what a slide gives back"}

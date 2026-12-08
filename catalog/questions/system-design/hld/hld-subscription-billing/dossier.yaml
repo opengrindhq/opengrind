@@ -1,0 +1,221 @@
+schema: 1
+scale:
+  - About {{subs}} pay, and {{yearly_pct}} of them are billed yearly.
+  - Renewals average {{avg_renewals_s}}, but the busiest day has {{peak_day_renewals}} and half of those are due in one hour, which is {{peak_charge_rps}}.
+  - The payment system takes {{pay_rate}}. Planning to use {{target_util}} of that gives {{charge_budget}}, which is {{budget_headroom}} the busiest hour.
+  - One sequential job would need {{serial_hours}} for the busiest day. A fleet of {{workers}} with one spare drains it in {{drain_s}}.
+  - If every worker dies at once, up to {{in_doubt}} are in flight with no answer recorded.
+  - First declines come to {{first_fail_per_day}}, and each retry recovers {{retry_recover_pct}} of what is left, so {{involuntary_cancel_day}} are cancelled and {{dunning_emails_day}} are sent.
+  - Plan changes come to {{change_day}}, and only {{change_collisions_day}} land inside a renewal.
+  - Invoices come to {{invoices_year}} a year, which over {{retention_years}} is {{invoice_db_bytes}} of rows and {{pdf_total_bytes}} of files.
+clarifications:
+  - question: How many paying subscriptions are there, and are they monthly or yearly?
+    answer: About {{subs}}, and {{yearly_pct}} of them are billed yearly.
+  - question: When does a renewal fall due?
+    answer: On the anniversary of the start. Many monthly customers started on the first of a month, so renewals bunch.
+  - question: What happens on a plan change?
+    answer: Upgrades and downgrades take effect at once. The customer pays, or is credited, for the unused part of the period.
+    figures: [upgrade:case]
+  - question: How do trials and discount codes work?
+    answer: A trial needs no charge until it ends. A code lowers the price for a set number of periods.
+  - question: Who takes the money?
+    answer: We have a payment system. It charges cards, answers pending when it is slow, and makes a retried call with the same key safe. Card details never reach billing.
+  - question: What if a payment fails?
+    answer: Retry on a schedule, tell the customer, and cancel at the end. How you space the retries is yours to decide.
+  - question: What does accounting need?
+    answer: An invoice for each charge, kept for years, and a feed of money events.
+  - question: Does a customer keep access while a payment is being retried?
+    answer: Yes, until the subscription is cancelled. You decide how that is recorded.
+  - question: Can a customer change plan more than once in a period?
+    answer: Yes. Each change should bill the days it covers.
+  - question: What is left out?
+    answer: Tax rules by country, pricing based on usage, refunds and disputes, the pricing page, and currency conversion.
+approaches:
+  - id: nightly-loop
+    name: One nightly job that charges everyone due
+    idea: A job runs each night, reads every subscription due, and charges them one by one.
+    keyInsight: It is a fine first sketch, but the busiest day has far more work than one sequential job can do before the next run, and nothing stops a rerun from charging twice.
+    commonMistakes:
+      - Charging everything in one midnight batch that cannot finish before the next one
+  - id: workers-and-check
+    name: Many workers, with a check before each charge
+    idea: Workers share the due list. Before charging, each reads whether the period is already paid.
+    keyInsight: Sharing the work fixes the rate, but a check followed by a charge leaves a gap, so two workers or a retry can both charge.
+    commonMistakes:
+      - Checking whether a period is charged and then charging, so two workers or a retry charge twice
+  - id: rows-keys-versions
+    name: One row and one key per charge, versioned prices, a timed retry schedule
+    idea: The scheduler makes a charge row for each subscription and period, and the pair is unique. A worker claims it for a short time and charges with a key for that attempt. The result and its event are saved together. Prices are rows that are added, never edited, so invoices keep their price. Failures follow a timed schedule that stops on a hard decline.
+    keyInsight: Each part keeps one promise. The row means one attempt, the key means one charge, saving the event with the result means nothing is lost, and the stored price means an invoice always matches the plan.
+    strong: true
+    commonMistakes:
+      - Recording the charge result in a separate write, so a crash between them loses the answer
+      - Editing the subscription plan in place, so an invoice no longer matches the plan it was made for
+wrongApproaches:
+  - id: check-then-charge
+    idea: Read whether the period was charged, and if not, charge it.
+    whyWrong: Two workers can both read not charged before either records, and a retry after a lost answer reads the same. Both charge.
+    counterexample: Two workers pick up the same renewal in the same millisecond.
+    probe: Two workers reach the same renewal at the same moment. What does each one read, and what does each do next?
+    figures: [same-period]
+  - id: cache-lock
+    idea: Take a lock named for the period in a cache before charging.
+    whyWrong: The lock lives outside the store that holds the truth. A failover can lose it, and a lock with a time limit can run out while a slow call is still in flight, so a second worker charges.
+    counterexample: A call takes longer than the lock's time limit, and a second worker takes the lock.
+    probe: The lock runs out while the first charge is still waiting on the payment system. What stops the second worker?
+    figures: [same-period]
+  - id: nightly-batch
+    idea: Charge everyone due in a single nightly pass.
+    whyWrong: The busiest day has far more work than one sequential job can finish, and a pass that is cut short leaves customers uncharged with no record of where it stopped.
+    counterexample: The first of the month, when many monthly customers renew on one day.
+    probe: About how many renewals fall due on the busiest day, and how long does one job take at its rate?
+    figures: [load]
+  - id: separate-record
+    idea: Charge the card, then write the result in a second step.
+    whyWrong: A crash between the two leaves a charged card with no record, and the next run charges it again.
+    counterexample: The worker dies the instant after the payment system answers.
+    probe: The worker dies right after the card is charged. What does the store say about that period, and what happens next?
+    figures: [crash]
+  - id: edit-in-place
+    idea: Keep the current plan on the subscription and change it in place.
+    whyWrong: Invoices built from the current plan change when the plan does, so an old invoice no longer matches what the customer was charged.
+    counterexample: A customer upgrades in November, and their October invoice is rebuilt in December.
+    probe: A customer upgrades, and a year later asks for their old invoice. Which price does it show?
+    figures: [upgrade]
+  - id: retry-forever
+    idea: Retry a failed payment every day until it works.
+    whyWrong: A closed card is never going to work, so the retries only add load and bank refusals, and the customer is never told to fix anything.
+    counterexample: A card is closed, and the retries run for months.
+    probe: A customer's card was closed. What does your system do on day thirty, and what does the customer know?
+    figures: [unpaid]
+hints:
+  - level: 1
+    text: How many renewals fall due on the busiest day, and what can the payment system take?
+    when: They draw one job and never use the numbers.
+  - level: 2
+    text: Two workers reach the same renewal at the same moment. What decides which one charges?
+    when: They check then charge, or keep a lock in a cache.
+  - level: 3
+    text: A worker dies right after the card is charged. How would the system find out what happened?
+    when: They treat the charge and the record as separate steps.
+  - level: 4
+    text: A customer changes plan halfway through a period. What must an invoice for that period show, and where does the old price live?
+    when: They edit the plan in place.
+  - level: 5
+    text: Which declines are worth trying again, and when does a retry stop being useful?
+    when: They retry on a fixed timer with no stop.
+deepDives:
+  - question: How do you make sure a period is charged exactly once, even when workers crash or retry?
+    goodAnswer: Rejects check then charge, since two workers both pass the check, and a lock in a cache, since a failover or a timeout loses it. Makes one charge row for each subscription and period, and the pair is a unique key, so a second row is refused. A worker claims the row for a short time, longer than its wait for an answer, and charges with a key made from the subscription, the period and the try number, so the payment system returns the same answer to the same key. Saves the result and the outcome event in one transaction, so neither exists without the other. A recovery job takes claims that ran out and asks the payment system about the attempt by its key, so it never charges blind. Says up to {{in_doubt}} may be in doubt after every worker dies, that the recovery must run inside the time the payment system keeps keys, and that consumers of the event must cope with a repeat.
+    push: A worker's hold on a renewal ran out while its charge was still in flight, and a second worker has now picked the renewal up. What does the customer's card show?
+    figures: [same-period, charge-states, crash]
+  - question: A customer changes plan in the middle of a period. How do you prorate it, and keep every invoice true to the plan they were on?
+    goodAnswer: Rejects changing only at the next renewal, since the change must take effect at once, and editing the plan in place, since old invoices would change. Keeps every price as a row that is added and never edited, and has each period point at the price in force. A change ends the current price, starts the new one and writes lines in one transaction, handing back the unused part of the old plan and charging the rest of the period on the new, with the net charged under a key of its own. A negative net is carried as a credit on the next invoice. Amounts are whole smallest units, each line rounded alone, and the total is the sum of the lines. Says only {{change_collisions_day}} land in a renewal, that such a change is saved as pending rather than holding a lock across the payment call, and is applied by the transaction that records the charge's result, a little over {{charge_timeout_s}} at most, and that the invoice is built from the price stored on the period, so a later change cannot rewrite it.
+    push: A customer upgrades twice in one day, and the second change lands while their renewal is being charged. What do the invoices show, and what is charged?
+    figures: [upgrade, race]
+  - question: A payment fails. When do you try again, when do you stop, and how does the customer find out?
+    goodAnswer: Rejects retrying every day for ever, since a dead card never works, and retrying only at the next login, since money waits on the customer. Uses a timed schedule of up to {{retry_attempts}}, each spaced further out, with each recovering about {{retry_recover_pct}} of what is still unpaid, which leaves {{involuntary_cancel_day}} cancelled. A hard decline stops the retries at once. The customer is told at the first failure and at the cancel, {{dunning_emails_day}} in all, not at every retry, and keeps access while past due. A retry uses a key with its try number, and a manual payment takes the same claim on the row, so the two cannot both charge. Retries of {{retry_charges_day}} are spread over days and sit far under the plan of {{charge_budget}}. Pauses cancels if the decline rate climbs far above its usual {{decline_pct}}, as a bank outage would.
+    push: A bank has an outage for an hour and declines every card it issued. What do your decline counts do, and what happens to those customers?
+    figures: [unpaid, sub-states, charge-states:answers, bank-outage]
+followUps:
+  - question: What breaks first as the base grows?
+    goodAnswer: The payment system's rate in the busiest hour, charges left in doubt after an outage, mass declines from a bank problem, the invoice builder falling behind, and the one subscription store. For each, says how they would see it and what they would do.
+  - question: How would you add pricing based on usage?
+    goodAnswer: Usage arrives as events and is summed for the period, then becomes lines on the period's invoice at its end. The same row, key and claim carry the charge. Late usage goes onto the next invoice, not into one already made.
+  - question: How would you handle refunds?
+    goodAnswer: A refund is a new line and a new payment call with a key of its own, never an edit to an old invoice. The original stays as it was.
+  - question: How would you split the subscription store?
+    goodAnswer: Split by subscription, keeping a subscription's price rows, periods and charge rows together, so each transaction stays inside one part. The scheduler then scans each part.
+  - question: How does accounting get exact numbers?
+    goodAnswer: The export reads the outcome events and skips an id it has seen. Each day its total is checked against what the payment system says it took, and a difference is investigated, not edited.
+rubric:
+  - dimension: requirements
+    strong: Asks about the mix of monthly and yearly, when renewals fall due, plan changes, trials and codes, and what the payment system offers. States what is left out.
+    weak: Starts drawing at once, or never asks what a plan change means.
+  - dimension: estimation
+    strong: Works out the busiest day and hour against what the payment system takes, sizes the charge workers with a spare, and sizes invoice storage.
+    weak: Works out only the average, which is small, and misses the busiest hour.
+  - dimension: architecture
+    strong: A scheduler that makes rows, workers that charge, one store for subscriptions, prices, periods and charge rows, and consumers of an outcome log. Walks one renewal and one failure through every part.
+    weak: One job that does everything, or a cache that holds the truth about a charge.
+  - dimension: deepDive
+    strong: Makes a repeat charge impossible with a unique row and a key, handles a crash after the charge, prorates from stored prices, and gives retries a schedule that stops.
+    weak: Says use a queue or a lock with no mechanism, and stays at the surface when pushed on a crash or a race.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as more rows for stored prices, a wait on a change inside a renewal, and customers lost at the end of the schedule. Names what breaks first.
+    weak: Presents choices as simply right.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step.
+    weak: Long silences, or a monologue with no check-in. The board and the talk drift apart.
+neverReveal:
+  - idempotency key
+  - lease
+  - outbox
+  - plan version
+  - unique constraint
+  - dunning
+  - ledger
+  - credit line
+safeWords:
+  - {for: idempotency key, say: something sent with a call so a repeat is recognised}
+  - {for: lease, say: a claim that runs out}
+  - {for: outbox, say: how a change and the news of it are saved together}
+  - {for: plan version, say: how each price is kept over time}
+  - {for: unique constraint, say: what stops a second row for the same period}
+  - {for: dunning, say: what happens after a payment fails}
+  - {for: ledger, say: the record accounting keeps of money events}
+  - {for: credit line, say: how the unused part is handed back}
+interviewerNotes: >-
+  Most candidates draw a scheduler, a worker and a database and say they check before charging. The round is about three moments. Two workers or a retry reach the same period, so push until the check and the claim are one step with something behind it. A worker dies after the card is charged, so ask how the system finds out what happened. A plan change lands in a renewal, so ask which price the invoice shows. Leave a few minutes for failed payments, where many forget that a hard decline should stop at once. Let them rely on the payment system as a service, and do not let the round turn into a payment design. Numbers are theirs to work out, so do not do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    Money is taken once for each period, so every part of the design is about one moment when two things could both happen. When two workers reach one renewal, a row that can exist only once and a key the payment system remembers mean one charge. When a worker dies after charging, the system asks the payment system what happened instead of charging again. When a plan changes, the old price is kept and new lines are added, so an invoice never changes. And when a payment fails, a timed schedule tries again and ends, and tells the customer.
+  prerequisites:
+    - What a database transaction is
+    - That a request can time out and be sent again
+    - That a card can be charged by a payment system that remembers a key
+    - What a queue gives you when work can wait
+  analogies:
+    - A gym membership. The gym keeps your old rate on the old receipts when the price changes, and the turnstile is only unlocked once per visit.
+    - A bar tab. One tab per table, so two waiters cannot both ring up the same drinks.
+  lesson:
+    - ask: One customer starts a subscription. What does each part do with it, and what comes back?
+      goal: Follows the request from the customer to the API, which checks the code and writes the subscription, its first price and its first period to one store in one transaction, due when the trial ends or now, with a request key so a retried tap makes one subscription.
+      figures: [diagram:start]
+    - ask: What does the store keep about one subscription and its periods?
+      goal: Keeps the subscription with no price on it, a row for each price it has had that is added and never edited, and a row for each period that points at the price in force.
+      figures: [diagram:data, schema:base, schema:periods]
+    - ask: How many renewals does the busiest hour bring against what the payment system takes, and what finds them and charges them?
+      goal: Works out the busiest hour against the payment system's rate, says one job in a loop cannot finish the busiest day, and adds a scheduler that only makes the work and workers that charge, sized for the busiest hour with a spare.
+      figures: [diagram:renewals, load]
+    - ask: Two workers reach the same renewal at the same moment. What makes sure the card is charged once?
+      goal: Makes one row for each subscription, period and cause that the store refuses to make twice, claims it for a little longer than the wait for an answer, and charges with a key made from the subscription, the period and the try number, so even a second worker after a lapsed claim gets the first answer.
+      figures: [diagram:charges, same-period, charge-states:due, charge-states:answers, schema-money:charges]
+    - ask: A worker dies right after the card is charged. What now?
+      goal: Says the row stays claimed until its claim runs out, then a recovery job asks the payment system about that attempt by its key and records the answer, sending it again with the same key only when the payment system has no record, so it never charges blind.
+      figures: [diagram:renewals, crash, charge-states:silence]
+    - ask: A customer upgrades halfway through a period. What do they owe, and what must the invoice show?
+      goal: Hands back the unused part of the old price and charges the rest of the period on the new one, keeps the old price row so the old invoice never changes, and saves a change that lands while the renewal is claimed as pending, applied by the transaction that records the charge.
+      figures: [diagram:data, schema:plans, upgrade, race]
+    - ask: Who makes the invoice, who tells the customer, and how does accounting hear about it?
+      goal: Writes each outcome in the same transaction as the change, so neither exists without the other, and lets the invoice builder, the notifier and the export each read it, with one invoice for each charge row and a repeated event skipped.
+      figures: [diagram:outcomes, diagram:bills, diagram:accounting, schema-money:bills]
+    - ask: A card is declined. When do you try again, when do you stop, and what does the customer hear?
+      goal: Retries on a timed schedule spaced further out each time, stops at once on a hard decline, tells the customer at the first failure and at the cancel, keeps access while past due, and pauses cancels when a bank outage sends declines far above usual.
+      figures: [diagram:outcomes, unpaid, sub-states, bank-outage]
+    - ask: A customer cancels halfway through a paid period. When does it end, and what stops the next charge?
+      goal: Marks the subscription to end on its period's end day with nothing refunded, and on that day the scheduler cancels it with its event instead of making a next period, so with no charge row no worker can charge it.
+      figures: [diagram:renewals, cancel]
+    - ask: Walk one new subscription, one renewal, one plan change and one failure through every part.
+      goal: Walks the four paths hop by hop, including a trial, a charge that is claimed, and a decline.
+      figures: [diagram:start, start-sub, renew, change, failure]
+    - ask: What breaks first as the base grows?
+      goal: Names the payment system's rate in the busiest hour, charges left in doubt, mass declines from a bank problem and invoices falling behind, with a signal for each.
+      figures: [diagram:renewals, load]
+  practiceVariants:
+    - change: Customers are billed for usage at the end of each period.
+      teaches: How events are summed into lines, and why late usage goes onto the next invoice.
+    - change: Refunds are allowed after a charge.
+      teaches: Why a refund is a new line and a new call, never an edit to an invoice.
+    - change: Customers in many countries pay tax.
+      teaches: How a rate becomes a line on each invoice, and why it is stored with the invoice.

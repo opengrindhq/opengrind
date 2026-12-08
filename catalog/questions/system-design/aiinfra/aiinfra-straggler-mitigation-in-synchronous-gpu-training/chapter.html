@@ -1,0 +1,275 @@
+<section step="1">
+<p>A synchronous training step is a meeting that can't start until the last person arrives. Every copy of the model computes its gradients, then all of them are added together, and nobody moves on until the sum is complete. So the job runs at the pace of its slowest worker, every step, for days. Crashes are loud and another part of the platform already handles them. This question is about the quiet case: a machine that keeps working but runs a few percent, or a fifth, slower than its peers. It never fails a health check, and it can cost the run more than a crash does. A weak answer says "find the slow one and kick it out". A strong one says how slow is slow given the noise, what can be done inside the very next step without changing the maths, and works out when a swap is worth a restart of thousands of accelerators.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> What is the job, and how is it split?</p><p><b>Interviewer:</b> A dense model of {{params}}, trained on {{train_tokens}}, on {{accelerators}} in machines of {{chips_per_machine}}, so {{machines}}. Each layer is split across the accelerators of one machine, the layers are split into {{stages}}, a machine each, and the rest is copies of the model training side by side, each on its own part of the batch.</p></div>
+<div class="talk"><p><b>You:</b> What does a slow machine look like here? How often, and for how long?</p><p><b>Interviewer:</b> Every kind you can think of: a chip running hot and lowering its clock, a link that dropped to a lower speed, a data loader starved of its host's processors, another job crowding a switch. A lasting slowdown starts on one machine about once every {{degrade_mtbf_h}}. Short hiccups of a step or two happen all the time.</p></div>
+<div class="talk"><p><b>You:</b> Must the run stay exactly the run it would have been?</p><p><b>Interviewer:</b> Each example must count once, with the same weight it would have had, and the global batch and learning rate must not change. Bit-for-bit identity with a run that never had a straggler is not promised. But the researchers must be able to replay any stretch and get the same numbers.</p></div>
+<div class="talk"><p><b>You:</b> What does a restart cost, and are there spares?</p><p><b>Interviewer:</b> The training platform restarts the whole run from its latest checkpoint in about {{restart_s}}, with a warm spare in a dead machine's place. A new machine's first steps run slow, which costs about {{warmup_s}} of the whole job's time. Machines crash about once every {{machine_mtbf_h}} each, and a repair takes {{repair_h}}.</p></div>
+<div class="talk"><p><b>You:</b> What does the time cost?</p><p><b>Interviewer:</b> {{price}}. Spares are paid for too.</p></div>
+
+<h3>What we will build</h3>
+<p>A layer on top of the training platform that keeps one large synchronous run near full speed when a few of its machines run slow. It must do four things:</p>
+<ul>
+<li>Time every rank, every step, name a suspect within a minute, say within {{persist_s}} whether its slowness lasts, and say why it is slow.</li>
+<li>Act inside the next steps: take work off a slow copy and give it to fast ones, without changing what the update computes.</li>
+<li>Keep the numbers right whatever it does: every token counted once, the result reproducible, and every change recorded.</li>
+<li>Decide, from what it costs, when a machine should leave the run, and keep it from coming straight back.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Same maths.</b> A step's update is the average over every token of the step, however the work was split.</li>
+<li><b>Few false alarms.</b> The rate of healthy machines wrongly suspected, and wrongly removed, is a number we measured, not a hope.</li>
+<li><b>Nothing silent.</b> No change to the run takes effect before it is written down with its evidence.</li>
+<li><b>Paid for.</b> No swap is made that costs more than the slowness it ends.</li>
+</ul>
+<p>We leave out crashes, checkpointing, silent data corruption and the plain swap of a dead machine, which the training platform owns; loss spikes, which the pretraining pipeline handles; and where the job is placed on the network, which is the cluster scheduler's job.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the model, the hardware and the rates the interviewer gave, and a few numbers we chose and say out loud. The detector's numbers are among them: how noisy a healthy rank is, and the three settings of the test that the first deep dive explains.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows.</p>
+<div data-estimates="sums"></div>
+<p>The job holds {{dp_copies}}, each spread over {{stages}}. In one step each copy runs {{micro}}, one sequence of {{seq_len}} each, so the step is {{step_tokens}}. Training costs about {{ops_per_param_token}} for each parameter and token. At a model flops utilisation of {{mfu}} on {{peak_flops}} per accelerator, a step takes {{step_s}}, there are {{steps_per_day}}, and the run lasts {{run_days}} if nothing were ever slow. The accelerators cost {{fleet_rate}} while they run, slow or not. That last number is the one this design is about: every second a step waits is a second of {{accelerators}} paid for and idle.</p>
+
+<h3>What one slow machine costs</h3>
+<p>Inside a copy, the {{stages}} pass micro-batches down a pipeline. A step takes {{slots}}: one per micro-batch, plus {{fill}} to fill and drain the pipeline, so one slot is {{slot_s}}. The pipeline runs at the pace of its slowest stage. Now let one machine run at {{slow_factor}} times its peers' busy time, a chip that is hot and has lowered its clock. Its copy's step stretches to {{slow_step_s}}, and since every copy waits for the sum, so does everyone's. {{fig:step-time}} shows where the time of that step goes on a healthy rank and on the slow one.</p>
+<figure data-figure="step-time"></figure>
+<p>Notice that both ranks end the step together. The healthy rank finishes its own work at {{step_s}} and then waits. So the step time is the same on every rank, and it tells you nothing about who is slow; only each rank's own busy time does. And notice the size of the wait. One machine out of {{machines}} costs the whole job a share of {{lost_wait_share}} of its speed, which is {{lost_wait_h}}. If every lasting slowdown were waited out until the next crash restart, which comes every {{job_mtbf_h}} on average, that would add up to about {{wait_run_cost}} over the run, against {{run_cost}} for the run itself.</p>
+<p>Slowdowns are not rare at this size. One machine slows lastingly once every {{degrade_mtbf_h}}, but the job has {{machines}}, so it sees {{slow_per_day}}. With the design below, they cost about {{straggler_run_cost}} over the whole run instead. Most of that saving comes from two things: seeing the slow machine within minutes, and swapping it at the next checkpoint commit. That is the case for building anything at all. Moving work inside the step, the second deep dive, saves only {{plan_saves_run}} more over the run at these numbers, because a slowdown this size leaves after {{persist_s}} anyway. It is insurance for the times a swap can't come quickly: the window itself, the wait to the commit, an empty spare pool, and a restart that runs long.</p>
+
+<h3>The API</h3>
+<p>Researchers mostly read. The controls exist for the people who own the run.</p>
+<pre><code>GET  /runs/:id/stragglers
+  returns: each suspect rank and machine, its slowdown,
+           its cause, how long it has lasted, and the plan in force</code></pre>
+<pre><code>GET  /runs/:id/interventions?fromStep=
+  returns: every plan, swap, hold and clear, with its evidence,
+           the attempt, the first step it held for and the rule's version</code></pre>
+<pre><code>PUT  /runs/:id/straggler-policy
+  body:    mode (watch | move | move-and-swap), rule version
+  returns: the policy in force from the next step</code></pre>
+<pre><code>POST /machines/:id/hold
+  body:    reason
+  returns: the machine kept out of every run until it passes its test</code></pre>
+<p class="note">The controller's own question at each checkpoint commit, "which machines should go?", is an internal call from the controller to the policy, answered with a list of machines, often empty.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:stats}} shows the three tables. <code>step_stats</code> is the raw evidence: one row per rank per step, {{stat_bytes}} each. Across the job that is {{stats_day}}, small enough to keep for the whole run, and it has to be, because a removal must be explainable weeks later. The example rows are one step of two ranks in the same stage, both on the equal split. The second has a lower clock and higher heat and runs each micro-batch about a fifth slower. The first waits on the reduce for most of a second, the wait of {{fig:step-time}}; the second barely waits, because everyone is waiting for it. <code>interventions</code> is the change log, append-only. <code>machines</code> is each machine's record across runs, which the last deep dive uses to stop a machine from going back and forth.</p>
+<figure data-figure="stats"></figure>
+<p>Rows of <code>step_stats</code> are keyed by step and rank and also carry the attempt, so numbers sent late by a process of an attempt that has ended are kept apart from the new attempt's numbers and never scored as one.</p>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the researcher. The run controller belongs to the training platform: it starts and stops every rank, commits checkpoints and restarts the run under a new attempt number. Workers run the steps, read their sequences from a pinned data snapshot by index, and send their timings to the step stats after every step. The detector reads those stats, scores every rank against its peers and names a cause. The straggler policy is where decisions are made. Inside a step it sets how many micro-batches each copy runs. At each checkpoint commit it tells the controller which machines to swap for spares. Every decision it makes is written to the change log before it takes effect.</p>
+<figure data-figure="diagram"></figure>
+<p>One choice in this picture matters more than it looks: a single policy decides for the whole job. A slow rank could, in principle, shed its own work, but a plan only works if every rank uses the same one, since every copy must agree on which sequences each copy runs. So no rank ever decides alone.</p>
+
+<h3>One step under a plan</h3>
+<p>{{fig:step}} is the loop that runs every {{step_s}}. Notice three things. The plan is recorded before anyone uses it, and it is sent two steps ahead, so the loaders of copies taking on work have time to fetch it. Each copy adds up gradients rather than averaging them, and the token count travels with the sums. And the reduce carries the lowest and highest plan id any rank used, so a rank that applied the wrong plan is caught before the update, not after.</p>
+<figure data-figure="step"></figure>
+<p>The timings are sent after the step and nobody waits for them. A rank's busy time is measured per micro-batch, not per step. Once work is moved off a slow copy, its step time looks normal again, and a detector that watched step time would think the problem had gone away and hand the work back, starting a loop. Busy time per micro-batch does not change when the plan does.</p>
+
+<h3>A slow machine is taken out</h3>
+<p>{{fig:swap}} follows one swap. Notice who asks whom. The detector never removes anything; it only accuses. The controller asks the policy at each checkpoint commit, because a swap right after a commit throws away no training, only the restart. And the new machine is not judged during its first slow steps, or it would be accused the moment it joined.</p>
+<figure data-figure="swap"></figure>
+<p>And when no spare is free? {{fig:empty-pool}} shows it. The machine stays in the run with its work moved, first in line, and no restart is spent at that commit. The next spare that passes its test takes its place at the commit after. Why this beats dropping the slow machine's whole copy is in the deep dive on removal.</p>
+<figure data-figure="empty-pool"></figure>
+</section>
+
+<section step="4">
+<p>Four parts deserve the time, and the numbers say why. Detection decides how much is lost before anyone acts and how many healthy machines are wrongly accused. Acting inside a step takes the loss from {{lost_wait_h}} down to {{lost_rebal_h}} for the minutes before a swap, but only if the maths stays the same, which is the third part. And the decision to remove a machine trades a restart of the whole job against hours of slowness.</p>
+
+<h3>Telling a hiccup from a failing machine</h3>
+<p>Every rank is noisy. Busy time per micro-batch jumps when the host runs a background task, when a checkpoint copy runs, when memory is allocated, when the network has a burst. We measured the spread of a healthy rank's busy time against its peers in the same step at a share of {{noise_rel}}, robustly: the median absolute deviation, scaled to match a standard deviation, not the plain one, which a single outlier inflates. A lasting slowdown worth acting on is a few times that. And there are {{accelerators}}, each scored {{steps_per_day}}. A test that is wrong one time in a million is wrong many times a day here. So the question is not "is this rank slow?" but "how much evidence is enough, at this many tests a day?".</p>
+<p>First, what to compare. Each rank's busy time per micro-batch is set against the other ranks of its pipeline stage in the same step: one machine from each of the {{dp_copies}}, all doing the same work on the same layers at the same moment. The score is the rank's distance from their median, in spreads. Comparing with peers rather than with the rank's own past cancels everything that slows every rank at once: a checkpoint copy, a longer stretch of data, a change in the learning phase. The eight accelerators of one machine move together, because they wait for each other inside every layer, so a slow chip raises the busy time of its whole machine. The machine is the unit we accuse, and each chip's own clock and heat say which chip it is.</p>
+<p>Busy time is not the only timing that can stretch a step. A starved loader leaves busy time normal and makes the rank wait on input. A slow link leaves both normal and makes one hop to a pipeline neighbour late. A detector that watched busy time alone would never suspect either. So each rank has {{series}}, each scored against its peers: busy time per micro-batch and input wait against the rank's stage, and hop time against the ranks at the same place in the pipeline. Each gets the test chosen below, separately, with its own running sum.</p>
+
+<h4>Option 1: flag a slow step</h4>
+<p>Flag any rank whose step takes longer than usual. It can't work. As step 2 showed, every rank's step takes the same time, because each waits for the slowest. It tells you the job is slow, not who.</p>
+
+<h4>Option 2: flag one high score</h4>
+<p>Flag a rank the first time its score is above {{z_cap}} spreads. If the noise were normal, a healthy rank would do that once in {{single_odds}}. Across the job that is {{single_alarms_day}}, nearly all false. Raise the bar and a real slowdown of a few percent never crosses it. One step simply does not hold enough evidence.</p>
+
+<h4>Option 3: average over a window</h4>
+<p>Flag a rank whose mean score over the last few dozen steps is high. Averaging shrinks the noise, so it sees small slowdowns. But to be as quiet across the job as the running sum below, its bar must sit as many of the mean's spreads above nothing, and that puts the window it needs for a shift of {{detect_frac}} at about the time the running sum takes, {{detect_small_s}}. It then takes that long on every slowdown, since it always waits for the window to fill, where the running sum catches a large one in {{detect_big_s}}. And one huge outlier moves the mean as much as many modest ones.</p>
+
+<h4>Option 4: a running sum with a clip</h4>
+<p>Keep, for each rank, a running sum. Each step, clip the rank's score at {{z_cap}}, subtract an allowance of {{cusum_k}}, add the result to the sum, and never let the sum fall below nothing. A rank becomes a suspect when its sum reaches {{cusum_h}}. A healthy rank scores about nothing on average, the allowance pulls its sum back down, and it hovers near the floor. A rank that has really slowed scores above the allowance every step, and its sum climbs steadily. The clip means one wild step can add at most {{z_cap}} less {{cusum_k}}, so no single hiccup can make a suspect. {{fig:scores}} shows two ranks over five steps.</p>
+<figure data-figure="scores"></figure>
+<p>Rank A has two huge steps, which a single-step test would flag twice. Clipped, they lift its sum only part way, and the normal steps after them pull it back down. Rank B never has a single dramatic step, yet it scores a little above the allowance every step, and in five steps it is a suspect. That is the shape we want: a burst forgotten, a shift caught. The sum also says when the shift began, at the last step it stood at nothing, which is where the policy looks when it lines the slowdown up with a heat reading or a link error.</p>
+<p>The settings come from the slowdown we care about. The allowance is set at half the shift we most want to catch, so the test is tuned for a shift of twice {{cusum_k}} spreads, a slowdown of a share of {{detect_frac}}. A shift that size adds {{cusum_k}} a step and is caught in {{detect_small_s}}. A large one, clipped at {{z_cap}}, is caught in {{detect_big_s}}, and a hiccup shorter than that is never suspected at all. How often does it accuse a healthy rank? Real noise has heavier tails than a normal curve, so we don't trust the formula. We replayed the step stats of clean runs through the test and measured one false suspicion every {{cusum_arl}}, for each timing. A rate that rare needs several false suspicions before it can be measured at all, so the replay ran over about ten times that many rank-steps, several days of steps of a job this size. With {{series}} on every rank, that is {{cusum_alarms_day}} across the job.</p>
+<figure id="detect-options"><table class="compare">
+<thead><tr><th>A slow step</th><th>One high score</th><th>A window's mean</th><th class="picked">A running sum, clipped<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Simplest to measure</li></ul></td><td><ul><li>Reacts in one step</li></ul></td><td><ul><li>Sees small slowdowns</li></ul></td><td class="picked"><ul><li>A share of {{detect_frac}} caught in {{detect_small_s}}</li><li>{{cusum_alarms_day}} false, measured</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>The same on every rank</li><li>Names no one</li></ul></td><td><ul><li>{{single_alarms_day}} false</li><li>Misses small slowdowns</li></ul></td><td><ul><li>Always waits a whole window</li><li>One outlier moves it</li></ul></td><td class="picked"><ul><li>Three settings to tune and keep</li><li>Blind below a share of {{blind_frac}}</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to tell a slow rank</figcaption></figure>
+<p>{{fig:detect-options}} compares them. <b>We choose the clipped running sum</b>, because it is the only one that is both quick on a big slowdown and quiet on a healthy job. Is {{cusum_alarms_day}} too many? A suspicion is not an action. It sets nothing in motion but a measurement, and as the second and fourth deep dives show, a plan needs a measured slowdown large enough to matter, and a removal needs the rank to stay slow for {{persist_s}} and to pass a cost rule. A false suspicion is a line in a log.</p>
+<p>Once a rank is a suspect, the cause decides the fix. The first question is whether it is alone; then come clock and heat, and which of its sums fired. Each rank reports four timings per step: busy time per micro-batch, waiting on input, waiting on the reduce, and the time of each hop to its pipeline neighbours. It also reports its chips' clock and heat, and its links' error counters. Clock and heat are judged the way the timings are, against the stage's median in their own spreads, so a clock called low carries the same weight of evidence as a rank called slow. {{fig:causes}} is the order the detector asks in.</p>
+<figure data-figure="causes"></figure>
+<p>Busy time up, with a clock below its peers and heat at the limit, is thermal throttling: the chip protects itself by slowing down. It is often lasting, a fan or a cold plate gone wrong, and the machine is a candidate for removal. Busy time up at a normal clock is the device itself: memory being corrected, a part degrading. Input wait up, with busy time normal, is a starved loader. The machine is fine, and the fix is in the loader: fetch further ahead, or give it more of the host's processors. Nobody swaps the machine for that. A late hop is a slow link, usually with the link's error counters climbing: a cable, or a port that fell back to a lower speed. But first, before any of these, the detector groups suspects by switch and by storage path. Several ranks behind one part showing it at once point at a part shared with others: a switch, a storage path, or another job crowding them, the noisy neighbour. Swapping one machine does nothing for that. Two or more suspects behind one part are reported against the part, not the machines. Moving that work elsewhere waits for the platform's next restart, and placing jobs apart is the scheduler's business. A lone busy-time suspect with a normal clock and nothing shared is treated as the device, since that is where the evidence points; the removal rule's window and its price still stand between it and a swap.</p>
+<p>A wrong name costs least where two causes share a fix: heat and a device fault both go to the removal rule, and the machine's repair sorts them out. The mistake that costs is a shared part read as one machine, which wastes a swap and leaves the cause in place. That is why the grouping comes first.</p>
+<div class="talk"><p><b>Interviewer:</b> Every few minutes, one rank's busy time doubles for a single step and then goes back to normal. Does your detector ever accuse it?</p><p><b>You:</b> No. The clip means that step adds at most {{z_cap}} less {{cusum_k}} to its sum, and every normal step after it takes {{cusum_k}} off again, so the sum is back near nothing within two steps and never comes close to {{cusum_h}}. If the same pattern shows on every rank at once, a checkpoint copy for example, the median moves with it and the scores don't move at all. We do count such bursts per machine, and a machine whose bursts become more frequent day by day gets a test at its next removal from a run.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Many slow ranks at once.</b> If a large part of a stage slows together, say a whole row of machines running hot, the median moves with them and the scores shrink. The detector also scores each stage's median against the run's own recent history, which catches a shift that the peer comparison would hide, though more slowly.</li>
+<li><b>A slowdown below a share of {{blind_frac}}.</b> The running sum never climbs for it, since each step's score stays under the allowance. It is not free: as the fourth deep dive works out, a slowdown from about {{min_swap_slow}} up would be worth a swap over its expected life. A slow average catches it. Each machine's median score over the last hour has a spread of about {{hour_spread}} if steps were independent, and even several times that leaves a shift of {{blind_frac}} standing well clear. The hourly check marks such a machine for the next restart. A lower allowance would see it in the sum, at the price of more false suspicions.</li>
+<li><b>Heat that comes and goes.</b> A chip that throttles for a minute and recovers for two never stays a suspect long enough to be removed. Suspicions are counted per machine per day, and a machine above a few a day is tested hot at the next restart.</li>
+<li><b>Missing stats.</b> A rank whose reports stop arriving can't be scored. It is reported as unknown, never as healthy, and its silence is cross-checked against the platform's heartbeats.</li>
+</ul>
+
+<h3>Acting inside a step</h3>
+<p>A suspect has been found and its cause is the device. The platform won't restart for a while. What can be done in the very next steps, while every rank is still in the run? The constraint is the reduce. Each copy owns a slice of the optimizer state and a fixed place in the reduce, so every copy must take part in every step. Whatever we do, the slow copy is still there, and we can only change how much it does.</p>
+
+<h4>Option 1: wait</h4>
+<p>Do nothing until the platform swaps the machine. Every step takes {{slow_step_s}} and the job loses {{lost_wait_h}}. Simple and exact, and the most expensive.</p>
+
+<h4>Option 2: move micro-batches off the slow copy</h4>
+<p>The step's sequences are fixed by the step number and the data seed. Which copy runs which of them is a choice. The equal split gives each copy {{micro}}. A plan gives the slow copy fewer and a few fast copies one more each. Since the slow machine runs at {{slow_factor}} times the normal busy time and a receiving copy may take at most one micro-batch more, the slow copy keeps {{kept_mb}}, the most it can finish in the time a receiving copy needs for one extra. The policy sizes this from the upper end of the slowdown measured over the window, not its middle: a low guess would leave the slow copy one micro-batch too many and the step a slot longer than it needs. The other {{moved_mb}} go one each to two fast copies. Every copy now finishes in about one slot more than a normal step, so the step takes {{rebal_step_s}} and the job loses only a share of {{rebal_share}}, {{lost_rebal_h}}. The global batch is the same {{step_tokens}}, every sequence is still run once, and, as the next deep dive shows, the update can be made the same too.</p>
+<p>Which copies receive? The policy picks the copies whose slowest machine scores lowest, never two moved micro-batches to one copy, and never a copy with a suspect of its own. An extra micro-batch needs no more memory on the receiver, since the pipeline schedule keeps only as many micro-batches' activations in flight as there are stages, whatever the count. The plan applies two steps after it is made. It changes again only when the slow copy's measured busy time moves by more than a slot's worth, so it doesn't flap from step to step, and it goes back to the equal split once the copy's sum has stood at nothing for a while.</p>
+<p>There is a floor. The unit of work is a micro-batch, and moving one adds a whole slot to its receiver. If the slow machine is less than a share of {{rebal_floor}} slower, moving a micro-batch costs the receiver more than it saves the slow copy, and the plan stays equal. That is the reason a plan needs a measured slowdown above the floor, so a false suspicion of a few percent never moves anything.</p>
+
+<h4>Option 3: cut the slow copy off at a deadline</h4>
+<p>Give every copy the healthy step's time, {{step_s}}. A cut needs no receivers, so nothing else gets longer. Whatever the slow copy hasn't finished by then is dropped, and the update divides by the tokens that did arrive. It is faster still than moving work, with no speed lost at all. But {{dropped_mb}} of the slow copy's {{micro}} are thrown away every step, {{dropped_day}} never trained on. Worse, the update now depends on timing. How many are dropped depends on how hot a chip was that second, so the step can't be replayed and two runs of the same config differ for reasons nobody recorded. Whether the dropped sequences also lean the data one way depends on the layout: if the same machine always drops the same slice of a sorted order, it is a bias; with a shuffled snapshot it is only data lost.</p>
+
+<h4>Option 4: backup copies</h4>
+<p>Run a few extra copies and take the first results to arrive, as some parameter-server systems do with backup workers. It fits a synchronous reduce poorly, for three reasons. A reduce that passes partial sums around a ring needs every member to pass its part on; it can't simply skip whoever is late without being rebuilt, and rebuilding the group each step costs more than the step. Each copy here owns a slice of the optimizer state, so a backup would have to hold the same slice and both would have to agree on who applies it. And a backup must run the same sequences as the copy it covers, which means knowing which copy will be slow. For a lasting slowdown we do know, and moving work is far cheaper than a whole extra copy of {{stages}} kept running. For a random hiccup we don't, and the detector shows those cost little.</p>
+<p>{{fig:step-options}} puts the step times side by side.</p>
+<figure data-figure="step-options"></figure>
+<figure id="act-options"><table class="compare">
+<thead><tr><th>Wait</th><th class="picked">Move micro-batches<span>chosen</span></th><th>Cut at a deadline</th><th>Backup copies</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Exact, nothing to build</li></ul></td><td class="picked"><ul><li>Step of {{rebal_step_s}}</li><li>Same sequences, same weights</li></ul></td><td><ul><li>Step of {{step_s}}, no speed lost</li><li>No plan to send</li></ul></td><td><ul><li>Covers a random delay</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Step of {{slow_step_s}}</li><li>{{lost_wait_h}} lost</li></ul></td><td class="picked"><ul><li>Still {{lost_rebal_h}} lost</li><li>Nothing below a share of {{rebal_floor}}</li></ul></td><td><ul><li>{{dropped_day}} skipped</li><li>Can't be replayed</li></ul></td><td><ul><li>A whole copy more per slow one</li><li>The reduce must be rebuilt</li></ul></td></tr>
+</tbody></table><figcaption>Four things to do about a slow copy inside a step</figcaption></figure>
+<p>{{fig:act-options}} compares them. <b>We choose to move micro-batches</b>. The cut is faster, but it pays for its speed in data and in a run nobody can replay. Moving work pays a share of {{rebal_share}}, only until the swap, and keeps every sequence, every weight and every step replayable. It acts only on a slowdown whose cause is compute or input, since moving work does nothing for a slow link: the gradient a copy sends in the reduce is the same size whether it ran {{kept_mb}} or {{micro}}. For a slow link the plan stays equal and the machine goes straight to the removal rule.</p>
+<p>Moving whole layers off the slow stage, onto the other machines of its copy, would fix the pipeline's balance better. But it means moving weights and optimizer state between machines in the middle of a run, which the platform only does at a restart. By then we can simply swap the machine.</p>
+<div class="talk"><p><b>Interviewer:</b> The slow machine gets much worse and runs at three times its peers' busy time. What does your plan do?</p><p><b>You:</b> The same rule still holds: the slow copy keeps what it can finish in one extra slot's time, which is now about a third of its share, and the rest goes one each to that many fast copies. The step stays at about one slot more than normal. Two things change. Many more copies carry an extra micro-batch, so a second slow machine among them would now hurt more. And a slowdown that large costs far more than a swap, so the removal rule takes it out at the very next commit, and the plan only has to hold until then.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>Two slow machines in one copy, or two slow copies.</b> Each gets its own reduced share and the receivers are chosen apart. The step is still one slot more than normal as long as there are fast copies to receive, which, with {{dp_copies}}, there always are for a handful.</li>
+<li><b>A receiver turns slow.</b> Its own extra micro-batch makes it the slowest copy. The detector scores busy time per micro-batch, so it is seen as itself, and the next plan moves the extra away.</li>
+<li><b>The floor.</b> Slowdowns below a share of {{rebal_floor}} are waited out, inside every step, until a swap. Splitting each sequence's work into smaller micro-batches would lower the floor, at the cost of more, smaller launches and a longer pipeline fill.</li>
+<li><b>A plan that reaches one rank late.</b> That rank runs a different split from everyone else. The next deep dive is how that is caught before it harms the weights.</li>
+</ul>
+
+<h3>Keeping the numbers right</h3>
+<p>Moving work is only worth it if the update comes out the same. It doesn't, automatically. The usual code computes each copy's mean gradient over its own sequences and then averages the copies. With the equal split that is the same as averaging over every token. With an unequal split it is not. {{fig:weighting}} shows five copies of a small example, one of which ran fewer sequences.</p>
+<figure data-figure="weighting"></figure>
+
+<h4>Option 1: average each copy's mean</h4>
+<p>Each copy's mean counts the same in the final average, so the copy that ran fewer sequences gives each of them more weight, and a copy that ran more gives each less. In our plan, the slow copy's {{kept_mb}} would weigh as if they were {{micro}}. The update is no longer the average over the step's tokens, and it leans toward whatever data the slow copy happened to hold. Nothing crashes. The run just trains a little differently every time a plan is in force, and nobody can tell from the loss.</p>
+
+<h4>Option 2: scale each copy by its planned share</h4>
+<p>Each copy multiplies its mean by how many sequences it was meant to run, divided by the usual count, before the reduce. That is right as long as the counts are what the plan says. But the loss is counted over tokens, not sequences, and the tokens that carry a loss vary: padding and the boundaries between documents carry none. And a rank that ran the wrong plan still scales by the right number, so the mistake is hidden.</p>
+
+<h4>Option 3: sum, count, then divide</h4>
+<p>Each copy adds up the gradient of every token's loss, never a mean, and counts the tokens that carried a loss. The reduce adds both across the {{dp_copies}}. Each rank then divides its own slice of the summed gradient by the total count, and only then applies the update. Every token counts exactly once, however the work was split, because nothing is divided until everything is in. This is the same arithmetic that accumulating gradients over micro-batches already relies on, done once across the whole job.</p>
+<figure id="weight-options"><table class="compare">
+<thead><tr><th>Mean of each copy's mean</th><th>Scale by planned share</th><th class="picked">Sum, count, divide<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>What most code already does</li></ul></td><td><ul><li>Exact when counts match the plan</li></ul></td><td class="picked"><ul><li>Exact for any split</li><li>The count is checked, not assumed</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>The slow copy's {{kept_mb}} weigh as {{micro}}</li><li>Silent</li></ul></td><td><ul><li>Wrong when tokens without a loss vary</li><li>Hides a rank on the wrong plan</li></ul></td><td class="picked"><ul><li>One more number in the reduce</li><li>Division after the reduce</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to combine copies that ran different amounts</figcaption></figure>
+<p>{{fig:weight-options}} compares them. <b>We choose to sum, count and divide</b>, because it is the only one that stays right without trusting the plan, and it costs one extra number in a reduce of billions. Gradient clipping and the learning rate then act on exactly the gradient they would have seen under the equal split.</p>
+<p>Right is not the same as identical. Floating-point addition depends on order. Within a copy, the micro-batches are accumulated in index order; across copies, the reduce adds in a fixed order set by the ranks, never by who arrives first. So a given plan always gives the same bits. A different plan gives different partial sums, and so a result that differs from the equal split in its last bits. Could it be bit-identical whatever the plan? Two ways, both too dear, and the memory of one accelerator says why. Each holds one slice of the model, a thirty-second of it. Its gradient sum takes {{grad_mem}} of its {{hbm}}, the weights at half the precision take half that, and the optimizer state, sharded across the copies, very little, which leaves a little over half for the activations in flight. Keeping every micro-batch's gradient apart until a fixed tree adds them would take {{per_mb_bufs}}, several times the whole accelerator. Adding in wide fixed-point numbers instead, where the order doesn't matter, doubles the gradient sum, eats into the activations' room, and doubles the bytes of every reduce, making every step slower to save a difference in the last bits. So the promise is the one the interviewer asked for: the same maths, the same weight for every token, and any stretch reproducible bit for bit from the record of what each step ran.</p>
+<p>That is why the record matters. Every plan is written to the change log before it is sent: its id, the step it starts at, each copy's count, the attempt, the evidence and the version of the rule that chose it. Plan ids come from the change log itself: a plan is appended only if the last plan id in the log is the one the policy last saw, and it carries the attempt. So a second policy process, or one left over from before a restart, can't issue plans of its own; its append fails. A plan is intent, though, not what happened. Each rank's row in <code>step_stats</code> also says which plan it actually ran under and whether the step was a redo on the equal split, and a replay reads those rows, not the list of plans, so redone steps and stretches with plans switched off replay as they ran. Then each step checks itself before it updates. The reduce carries, besides the sums and the count, the lowest and highest plan id any rank used. {{fig:checks}} is the check.</p>
+<figure data-figure="checks"></figure>
+<p>If every rank used one plan and the count is the step's expected count, the update goes ahead. If not, a rank used a stale plan or its loader read the wrong sequences, and the update is skipped, so nothing wrong reaches the weights. The step is run again on the equal split, which every rank knows without being told. That costs one step, {{step_s}}. If the redo fails too, the fault is not the plan, so plans are switched off for the run, it goes on with the equal split, and a person is called. The plan also carries the attempt number, and a plan from an ended attempt is refused, so a slow process of an old attempt can't push its plan into a new one.</p>
+<p>Does it change convergence? By construction, no: the same sequences, the same global batch, the same weights, only rounding. But "by construction" is a claim about code that could have a bug, so it is measured. Before a new version of the rule is used on a run, a scaled-down copy of the model is trained from one checkpoint for a few thousand steps under two conditions, with three seeds each: the equal split, and plans forced every few steps in the shape of the real job, {{moved_mb}} of a copy's {{micro}} moved. The gap between the two conditions' mean losses must stay inside the seed-to-seed spread of the equal split, the run-to-run noise nobody worries about. In the real run, the loss and gradient norm of steps under a plan are compared with the steps around them. A jump under a plan is a bug to stop for, not a spike for the pretraining pipeline to handle.</p>
+<div class="talk"><p><b>Interviewer:</b> A researcher says the run trained differently on the days plans were in force. How do you show them it didn't?</p><p><b>You:</b> Three things, all from records we already keep. The change log lists every plan and the steps it held for, and every one of those steps passed the check that the count was the step's full count. The reference test for that rule version shows the effect of plans is inside the run-to-run noise. And for any stretch they doubt, we replay it twice from the checkpoint before it, once from the rows of what each step ran, which reproduces the run bit for bit, and once on the equal split, and show them the two losses side by side.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A mismatch every step.</b> If one rank keeps missing plans, every step is redone, which halves the job's speed. After the second redo, plans stop for the run, so this costs at most two steps before the job is back on the equal split.</li>
+<li><b>The change log is down.</b> A plan that can't be recorded is not applied. The run carries on with the plan it has, or the equal split, and only speed is lost.</li>
+<li><b>A count that is right for the wrong reason.</b> Two ranks each read one wrong sequence, and the count still matches. The data snapshot is read by index and each micro-batch carries a checksum of its indices, reduced with the count, so a different set of sequences changes the checksum.</li>
+<li><b>Rounding that adds up.</b> Bit-level differences between plans are far below the noise of sampling a batch, but they make two runs drift apart over many steps, as any change of order would. That is why the promise is reproducibility from the record, not identity with a run that never had a plan.</li>
+</ul>
+
+<h3>When to take a machine out</h3>
+<p>Moving work leaves a loss of {{lost_rebal_h}} for as long as the machine stays slow. Removing it ends that loss, but costs a restart of the whole job: {{restart_s}} of every accelerator, plus {{warmup_s}} while the new machine settles in. That is {{swap_cost}} each time. So the decision is a sum. The question is how long the machine will stay slow from now, never how long it has already been slow: the hours already lost are lost whether we swap or not.</p>
+<p>How long from now? From the fleet's history. Most slowdowns that last a few minutes go on: a fan that failed doesn't fix itself, and a link that dropped speed stays down until someone reseats it. Once a slowdown has lasted {{persist_s}}, history says it goes on for about {{rem_slow_h}} more on average. The window also separates lasting slowdowns from the passing ones, which are mostly over within it. {{fig:payoff}} puts the hours side by side.</p>
+<figure data-figure="payoff"></figure>
+<p>With every rank waiting, a swap pays for itself after {{be_wait_h}} more of slowness. With work moved, after {{be_rebal_h}}. Both are far below the {{rem_slow_h}} expected, so a lasting slowdown is worth a swap. But there is a third line. The run restarts anyway after a crash, every {{job_mtbf_h}} on average, and a machine swapped during that restart costs only its warm-up. So the real choice is between swapping now and waiting for a restart that will happen anyway. Swapping at the next commit pays when the loss in the meantime would cost more than the restart it adds. The warm-up is paid whichever restart the machine goes in, so only the restart counts: a lost share above {{now_share}}. Below that, the policy marks the machine and has it swapped at the next restart, whatever causes it. Below a share of {{min_swap_share}}, the slowdown is not worth a restart of its own even over its whole expected life.</p>
+<p>The example machine, with work moved, costs a share of {{rebal_share}}, above {{now_share}}, so it goes at the next commit. A slowdown of about the size the detector is tuned for, a share of {{detect_frac}}, below the floor where moving helps, costs the job a little under that share of its speed. That is above {{now_share}}, so it goes too. A slower link that costs a share of one percent waits for the next crash.</p>
+
+<h4>Option 1: swap at the first suspicion</h4>
+<p>Fast, and wrong about {{cusum_alarms_day}}, each of which costs {{swap_cost}}. It also swaps the passing slowdowns that would have ended on their own, and machines whose problem is a shared part that the swap doesn't touch.</p>
+
+<h4>Option 2: never swap, keep moving work</h4>
+<p>No restarts of our own. But each lasting slowdown then costs {{lost_rebal_h}} for its whole expected {{rem_slow_h}}, many times the {{event_cost}} of the window and one swap, and slowdowns below the floor are waited out in full.</p>
+
+<h4>Option 3: a cost rule at each commit</h4>
+<p>The rank must stay a suspect for {{persist_s}}, with a cause in the machine, not a shared part. Then, at each checkpoint commit, the policy prices it: the lost share now, the hours expected from history, the time to the next restart. It swaps the machine only if that beats {{swap_cost}}. Every machine that qualifies goes in the same restart, so three slow machines cost one restart, not three.</p>
+<p>Two costs are left out of the {{event_cost}}: the wait from the end of the window to the next commit, and, if the platform writes checkpoints in the background, the steps run since the last one, which a restart throws away. Both run at {{lost_rebal_h}} while they last, and their length is set by the platform's checkpoint interval, not by this design.</p>
+<figure id="remove-options"><table class="compare">
+<thead><tr><th>Swap at first suspicion</th><th>Never swap</th><th class="picked">Cost rule at each commit<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Slow machines leave fast</li></ul></td><td><ul><li>No restarts of our own</li></ul></td><td class="picked"><ul><li>{{event_cost}} per lasting slowdown</li><li>Free swaps at crash restarts</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>{{cusum_alarms_day}} wrong swaps</li><li>Swaps for shared parts too</li></ul></td><td><ul><li>{{lost_rebal_h}} for {{rem_slow_h}}</li><li>Small ones waited out in full</li></ul></td><td class="picked"><ul><li>Needs a history of how long slowdowns last</li><li>Pays the window first</li></ul></td></tr>
+</tbody></table><figcaption>Three rules for removing a slow machine</figcaption></figure>
+<p>{{fig:remove-options}} compares them. <b>We choose the cost rule</b>, because it spends a restart only where the restart is the cheaper choice, and it makes use of the restarts that crashes force anyway. Over the run, the slowdowns then cost about {{straggler_run_cost}}, against {{run_cost}} for the run.</p>
+<p>How often does it wrongly remove a healthy machine? It needs a suspicion that lasts {{persist_s}}, which noise almost never sustains. We replayed {{replay_machine_years}} of traces through the whole rule. A removal counted as right when the machine's repair found a fault or it failed its full-load test, and every removal the rule made did; none lacked one. That is how the traces were judged, rather than by filtering out the slow ones first, which would test nothing. It doesn't prove the rate is nothing. With no false removal seen, the rule of three puts the rate below three in that many machine-years, at ninety-five percent confidence. For this job over its whole run that bounds the false removals at {{false_removals_run}}: at most about one restart wasted, at {{swap_cost}}.</p>
+<p>The swaps need spares. The training platform already keeps a pool for crashes, at a crash every {{job_mtbf_h}} and a repair of {{repair_h}}. Slowdowns add their own: {{slow_per_day}}, each sending a machine to repair. With {{cover_z}} spreads of cover above the number expected away at once, the pool for both is {{pool}}, {{pool_extra}} more than for crashes alone. Those extra spares cost {{pool_extra_run}} over the run, against the {{wait_run_cost}} that waiting for crash restarts would lose.</p>
+<p>A removed machine must not come straight back. A chip that overheated cools down while it waits, passes a short idle test, rejoins the pool, is swapped into a run, heats up and is removed again. Each round trip costs a restart. {{fig:back-and-forth}} shows the loop and what stops it.</p>
+<figure data-figure="back-and-forth"></figure>
+<p>Three rules. A removed machine is tested at full load, hot, for most of an hour, the condition that made it slow, before it may become a spare again; a short idle test proves nothing about heat. A machine removed twice in a week goes to repair, not to the pool, whatever its test says. And a machine new to a run is not judged for its first {{persist_s}}, the same window a suspect must last, which covers its slow first steps with room; they are slow for reasons that have nothing to do with its health, so it isn't accused on arrival. The <code>machines</code> table holds each machine's removals over the past week, so the rule holds across runs, not just within one.</p>
+<div class="talk"><p><b>Interviewer:</b> The spare pool is empty, and a machine is a fifth slow. What now?</p><p><b>You:</b> The batch doesn't have to change. I can take the slow machine's whole copy out of the run: its {{micro}} go one each to as many of the other copies, so the step still holds {{step_tokens}} and takes one slot more than normal, {{rebal_step_s}}, the same as a plan. The price is a restart now, to rebuild the reduce groups and reload the sharded optimizer state across one copy fewer, and the loss of {{lost_rebal_h}} stays until a spare comes back. What it buys is the copy's other three machines, which become spares. So while the plan holds, I keep it and the machine, first in line for the next spare. If work can't move, a slow link, the loss is {{lost_wait_h}}, and dropping the copy at the next commit pays within the hour. And an empty pool is a signal in its own right: the platform borrows machines from lower-priority work, because at {{lost_rebal_h}} a spare pays for itself in minutes.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>History that no longer holds.</b> The {{rem_slow_h}} comes from the fleet's past. A new kind of fault that lasts minutes, not hours, would make us swap too often. The rule's estimate is refitted every week from the latest removals, and each removal records the slowdown's measured length so far.</li>
+<li><b>A slow spare.</b> The spare swapped in is itself slow. It is judged after its warm-up like any other machine, and its full-load test result is checked before it is picked.</li>
+<li><b>The window costs too.</b> Every lasting slowdown is paid for {{persist_s}} before the rule acts. A shorter window would raise false removals above the bound we measured.</li>
+<li><b>Many slow at once.</b> One restart takes them all, but if more machines qualify than there are free spares, the rule picks those that cost most and leaves the rest with work moved.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by saying where this design is weakest. {{fig:breaks}} lists what gives way first, how you would see it and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>Detection, when a whole stage slows together</td><td>A stage's median drifting against its own history</td><td>Score stages against history as well as ranks against peers</td></tr>
+<tr><td>Plans, when ranks miss them</td><td>Redone steps per day</td><td>Send plans further ahead, stop plans for the run after the second redo</td></tr>
+<tr><td>The removal rule, when faults change</td><td>Slowdowns that end soon after a swap</td><td>Refit how long slowdowns last, weekly</td></tr>
+<tr><td>The spare pool, when repairs slow</td><td>Spares free, and days of cover at current rates</td><td>Borrow from lower-priority work, raise the bar for a swap</td></tr>
+<tr><td>A shared part, a switch or a store</td><td>Several suspects behind one part</td><td>Report the part, move the work off it at the next restart</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<ul>
+<li><b>A running sum over a single-step test.</b> {{cusum_alarms_day}} false suspicions instead of thousands; slowdowns below a share of {{blind_frac}} wait for the hourly check and the next restart.</li>
+<li><b>Moving work over cutting it.</b> Every sequence trained and every step replayable, at the price of a plan to send and check, and a loss of {{lost_rebal_h}} left while a slow machine stays, where a cut would lose none.</li>
+<li><b>Same maths, not same bits.</b> Exact weighting by tokens and fixed reduction order, reproducible from the record, but not identical to a run that never had a plan.</li>
+<li><b>A cost rule over fast removal.</b> Restarts only where they pay, at the price of the window and of a history to keep current.</li>
+<li><b>Spares for slowdowns.</b> {{pool_extra}} more held warm, {{pool_extra_run}} over the run, for swaps the crash pool alone could not cover.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Step time against the time with nothing slow, as a share of speed lost per day.</li>
+<li>Suspicions per day against the {{cusum_alarms_day}} the replay predicts.</li>
+<li>Plans in force, redone steps, and plan mismatches by rank.</li>
+<li>Removals, and how many of the removed machines failed their full-load test.</li>
+<li>Free spares, and repair times.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Smaller micro-batches on demand, to lower the floor where moving work starts to pay.</li>
+<li>Moving layers between the stages of a copy at a restart, so a slightly slow machine can stay with less to do.</li>
+<li>A fault model per kind of cause, so the hours expected from now depend on whether it is heat, a link or the device.</li>
+<li>Testing machines hot before every run, not only after a removal.</li>
+</ul>
+</section>

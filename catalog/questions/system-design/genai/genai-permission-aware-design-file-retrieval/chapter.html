@@ -1,0 +1,302 @@
+<section step="1">
+<p>A search box over design files sounds like a search box over documents with pictures added. Three things make this one hard. First, the archive answers to an access model with layers: a team, its projects, their folders, the files inside, and links passed around by hand. Who may open a file changes minute to minute, and some people count as members of thousands of groups. Second, a design file says most of what it means in pixels. A screen named "Frame" with a dark card form on it has to be found by someone who types "dark checkout with saved cards". Third, a leak here is quiet. A result list that shows one thumbnail of an unannounced product, or a snippet with a line from a pricing page, has leaked as surely as a download would. A weak answer embeds every file once, searches, and drops what the person can't open at the end. A strong one can say where each file's readers are kept, how many seconds a removed share takes to count, what the filter costs for someone in thousands of groups, and how it would know, every day, that nothing slipped through. So we start by asking.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> Who searches, and how often?</p><p><b>Interviewer:</b> We make a design tool, and many organisations use it. Search runs inside one organisation at a time. Across all of them it gets about {{searches_per_day}}, and the busiest hour runs at {{peak_factor}} the day's average.</p></div>
+<div class="talk"><p><b>You:</b> How big is the archive?</p><p><b>Interviewer:</b> About {{files}} across every organisation, and it only grows. The largest organisation alone holds {{big_org_files}}. A file holds pages, each page holds frames, and teams publish libraries of components that other files use.</p></div>
+<div class="talk"><p><b>You:</b> What does a search give back?</p><p><b>Interviewer:</b> A page of frames, components and files, each with a thumbnail and a line saying why it matched. Nobody wants a written answer here; they want to open the right file.</p></div>
+<div class="talk"><p><b>You:</b> How is access given?</p><p><b>Interviewer:</b> On a team, a project, a folder or a file, to a person or a group, and groups can hold groups. Access flows down, except that a folder can be marked restricted, and then it keeps only its own grants. A file can also be shared by link, and agencies get guest accounts with access to a handful of files.</p></div>
+<div class="talk"><p><b>You:</b> How fast must a change count?</p><p><b>Interviewer:</b> Once access is removed, the person must never see that file again in search: not as a result, not as a thumbnail, not as a snippet. A new grant can take a couple of minutes to show.</p></div>
+<div class="talk"><p><b>You:</b> Who are the heavy users?</p><p><b>Interviewer:</b> Design operations and some leads sit in about {{heavy_principals}} each, counting groups, teams and projects. At the other end, a guest may see a handful of files out of millions.</p></div>
+<div class="talk"><p><b>You:</b> How fast, and where may models run?</p><p><b>Interviewer:</b> A page within {{budget_ms}} at the ninety-fifth percentile, for everyone, heavy users included. The files are our customers' unreleased work, and their contracts say it never leaves our machines. Search is free to users, so tell me what a search costs us.</p></div>
+<div class="talk"><p><b>You:</b> What is not mine to design?</p><p><b>Interviewer:</b> The access service exists: it owns grants and groups and answers whether a person may open a file. Written answers over the results belong to another team.</p></div>
+
+<h3>What we will build</h3>
+<p>The system must do five things:</p>
+<ul>
+<li>Bring every file in, and keep the index in step as files are edited and as access is granted, removed, inherited, restricted and shared by link.</li>
+<li>Find a frame, a component or a file from a description in plain words, including what the picture shows.</li>
+<li>Show only what the person may open: results, thumbnails, snippets and anything else on the page.</li>
+<li>Stay within the budget for a person in thousands of groups and for a guest who can open almost nothing.</li>
+<li>Prove, continuously, that nothing leaks, and measure how well it finds things.</li>
+</ul>
+<p>Some of that must not be done by a model at all. Whether a person may open a file is a fact the access service holds, so code reads it and applies it; no model is asked, and no model's score can bring back a file the filter left out. Models do three narrow jobs: turn text and pictures into vectors, read a query beside a candidate to score it, and describe a frame's picture in a sentence. And no model writes anything at query time: a list of results needs no generated text, and a generated line would cost more time than the whole budget.</p>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Nothing from a file you can't open.</b> No result, thumbnail, snippet, suggestion or count drawn from it.</li>
+<li><b>A removal counts at once.</b> Checked against the access service at the moment the page is built and again when a thumbnail is fetched, not when the index catches up.</li>
+<li><b>A grant counts within minutes.</b> {{lag_s}} for one file, {{big_grant_s}} for the largest team.</li>
+<li><b>No hints.</b> The page never says how many matches were hidden.</li>
+<li><b>Fast for everyone.</b> {{budget_ms}} at the ninety-fifth percentile, whatever the size of the person's access.</li>
+<li><b>Found.</b> For queries that describe a screen, nine in ten of the right frames on the first page, and the first right one in the top five for seven queries in ten, on the evaluation set.</li>
+<li><b>Proven.</b> Every build and a sample of live traffic are checked part by part against the access service.</li>
+</ul>
+<p>We leave out written answers over the results, which reuse the retrieval and access designed here; the access service itself; how the vector index lays out its graph on disk; and the rebuild of every vector when the embedding model changes, which is its own pipeline.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, and a few we chose for entries, timings and GPUs. Speeds and prices are this design's assumptions, not facts about any hardware or provider.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Three things stand out. The index is big but ordinary: {{entries}}, {{index_bytes}} in all, on {{total_shards}}, of which the largest organisation needs {{big_org_shards}}. Searches are modest at {{peak_qps}} at peak. The surprise is where the writes come from.</p>
+
+<h3>What changes, and how often</h3>
+<p>{{fig:writes}} puts the index's writes side by side. Content changes slowly: {{changed_entries_day}} after edits settle, {{content_writes_per_s}}. Access changes far faster. Grants, removals, moves and link changes come to {{access_events_per_day}}, each reaching about {{files_per_event}}, which makes {{acl_file_changes}}, {{acl_writes_per_s}}, because one grant on a project reaches every file under it, and links, guests and moves never stop. If the readers sat on every entry, each of those changes would rewrite a file's frames too, {{acl_entry_writes_per_s}}, and every one of them would touch the vector index. This one chart is why access gets a deep dive of its own: in this system, permissions are the main write load, not content.</p>
+<figure data-figure="writes"></figure>
+
+<h3>What a search costs</h3>
+<p>Two kinds of machine cost money. Every model here runs on our own GPUs, and two jobs dominate them. The cross-encoder reads {{rerank_candidates}} for every search, {{rerank_pairs}} at peak, which takes {{rerank_gpus}} at a planned use of {{gpu_util}} of each. The captioner describes each changed frame: {{caption_in_tokens}} read and {{caption_out_tokens}} written, {{caption_s}} of GPU time each, {{caption_tokens_day}} and {{caption_gpus}}. Embedding a query or a thumbnail is a single short pass, small beside both. The GPUs come to {{gpu_cost_day}}. The index machines cost more: {{total_shards}}, each held in memory on a machine with a copy on a second, {{shard_cost_day}}. In all, {{total_cost_day}}, or {{searches_per_dollar}}. The shards cost several times the GPUs, so the levers are the bytes each entry takes and the shards we hold, and only then the candidates scored.</p>
+<p>Captioning the whole archive once would take {{backfill_gpu_days}}, {{backfill_cost}}. That one number rules out describing every old frame up front and rules out casually changing the captioner.</p>
+<p>Time follows the same path. Embedding the query takes {{embed_ms}}. On each shard, building the person's filter takes up to {{filter_ms}} for the heaviest user and the search itself {{walk_ms}}. Scoring takes {{rerank_ms}}, one search's pairs on one GPU at the planned use, and checking the page against the access service {{recheck_ms}}. That is {{search_ms}} end to end, {{headroom_ms}} under the budget, which is what the slowest of many shards and a busy access service will spend.</p>
+
+<h3>The API</h3>
+<p>Three calls. A page comes back whole, not as a stream: it is ready in a fraction of a second and holds no generated text, so there is nothing to stream.</p>
+<pre><code>GET /search?q=:text&amp;cursor=:cursor
+  returns: a request id, then a page of results:
+           kind (frame, component or file), file id, frame id,
+           name and path, a snippet, a thumbnail link that runs out,
+           why it matched; and a cursor for the next page</code></pre>
+<p class="note">The organisation and the user come from the sign-in, never from the call. There is no total count of matches. The cursor is signed and bound to the user, holds the merged candidates' ids, and runs out after five minutes; every page it brings back is checked again like the first.</p>
+<pre><code>GET /thumbnails/:entryId?sig=:signature&amp;expires=:time
+  returns: the rendered frame, if the signature is valid and unexpired</code></pre>
+<p class="note">Thumbnail links are signed for one user and run out after a minute, so a link copied from a page or a log can't be replayed by someone else, or by the same person much later. Before it sends a picture, the call asks the access service again about that user and file, batched for the page, so a removal counts for thumbnails at once too.</p>
+<pre><code>POST /search/:requestId/opened
+  body: the entry opened, its position</code></pre>
+<p class="note">Which result was opened, and from where, is what measures quality online and feeds the evaluation set.</p>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the search keeps. <code>entries</code> has a row for each frame, component and file, with its name and path, the words on screen, a caption, the picture's vector, a hash of its content, so an unchanged frame is never rendered or captioned again, and the saved version it came from, so an older write is refused. It holds no readers. <code>file_access</code> is the access column, one row per file on each shard: the principals that may open it, exactly as grants name them, never expanded into people, and the organisation's access version they were read at. <code>principal_sets</code> holds, for each user, every id they count as, nested groups included, with a version raised on any change. <code>oracle_verdicts</code> records what the second checker found for each thing a sampled response showed.</p>
+<figure data-figure="schema"></figure>
+<p>A file's entries and its access row sit on the same shard, so a filter built from the access column applies to the entries next to it with no network hop. The principal sets live in memory in their own service, read by key.</p>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the designer. A query comes through the gateway, which signs the person in, to the search service, which keeps nothing itself. It reads the person's principal set, has the query models embed the query, searches the shards of that organisation, has the query models score the best candidates, and asks the access service about the final page. A sample of what it shows goes to the second checker, which checks it again. Below, the indexer takes saved changes from the file service, waits for them to settle, has frames rendered, captioned and embedded on the index models, and writes entries. The search service also serves thumbnails, after asking the access service once more. The two model pools are kept apart so a captioning backlog never queues ahead of a search; the query pool lends the backlog only its idle slots, as step 4 describes. The fan-out workers take access changes from the access service and write new reader rows into the shards. The principal sets follow the access service's memberships. At the top, the eval runner replays queries with known answers before any change to a model or to ranking. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+<p>The first choice is where the models run. {{fig:model-choice}} compares three ways.</p>
+<figure id="model-choice"><table class="compare">
+<thead><tr><th>A hosted model API</th><th>No models: names and text only</th><th class="picked">Small open-weights models on our GPUs<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Nothing to run</li><li>Strong models on day one</li></ul></td><td><ul><li>Cheapest</li><li>Exact names always found</li></ul></td><td class="picked"><ul><li>Files never leave our machines</li><li>Versions are ours to pin</li><li>Steady load keeps GPUs busy</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Customers' unreleased work leaves us, which contracts forbid</li><li>Paid per call on every frame and search</li></ul></td><td><ul><li>Can't find a screen by what it shows</li><li>Frames named "Frame" are lost</li></ul></td><td class="picked"><ul><li>GPUs to run and size</li><li>Smaller models than a hosted one</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to get the models</figcaption></figure>
+<p><b>We choose small open-weights models on our own GPUs.</b> The contracts settle most of it: a thumbnail of an unreleased product is exactly what must not leave. The work is narrow, so small models are enough: an image-text embedding model that puts pictures and queries in one space, a cross-encoder that scores a query beside a candidate's words, and a vision-language model that writes one sentence about a frame. Traffic runs around the clock across time zones, so the {{rerank_gpus}} for scoring and the {{caption_gpus}} for captions stay busy, and every version is pinned and changed only through the evaluation runs.</p>
+
+<h3>One search reaches the shards</h3>
+<p>{{fig:find}} is the first half of a search. Notice the second message: the user and the organisation come from the session, so no request can ask for someone else's view. Notice the fourth: the principal set is read once, with its version, and for Mia it is {{heavy_principals}}. And notice the seventh: the query goes only to the shards that list any of her ids, and each shard builds her filter from its own access column before it ranks anything. Keyword scores use each shard's own word counts, so they can't be compared across shards; the lists are merged by vector similarity and by rank instead.</p>
+<figure data-figure="find"></figure>
+
+<h3>The page is scored, checked and cut</h3>
+<p>{{fig:page}} is the second half. The cross-encoder scores the merged candidates. Then the top {{recheck_count}} go to the access service in one call, and anything it refuses is dropped before a snippet is cut or a thumbnail link signed. That check is what turns a removal into something that counts at once, whatever the index still says, and the thumbnail call repeats it for the pictures. Snippets come only from the result's own file. For one search in a sample, everything shown goes to the second checker as well.</p>
+<figure data-figure="page"></figure>
+
+<h3>An access change reaches the index</h3>
+<p>{{fig:share}} is the path of an access change, here a removal. The event carries what changed and the organisation's access version, one counter the access service raises on every change in that organisation, so a file under both a team and a project is never compared against two counters. It does not carry the readers. A fan-out worker asks the access service for the files the change reaches and their readers now, and writes each file's row stamped with the version that answer was read at. A row already holding a newer version is left alone, so events that arrive late or twice do no harm. The page check refuses those files from the first second, whatever the rows say. When a group's members change instead, no file row changes at all: only the principal sets of the people affected.</p>
+<figure data-figure="share"></figure>
+
+<h3>An edited frame reaches the index</h3>
+<p>{{fig:edit}} is the path of content. A designer saves many times an hour, so the indexer waits until a frame has gone {{quiet_s}} without an edit. Then it hashes each touched frame's content, and renders, captions and embeds only those whose hash changed. Each entry carries the saved version it came from, and a write older than what the shard holds is refused, so a slow retry can't put back old words. A deleted frame or file leaves a marker for an hour, so a late write for it is refused instead of bringing it back. The words and the picture vector are written first and the caption a few seconds later, since one caption takes its own decode of a second or two. The entry carries no readers: the file's row in the access column already holds them. From the last edit to searchable words and picture is {{content_visible_s}}.</p>
+<figure data-figure="edit"></figure>
+<p>{{fig:delete}} draws a delete and the late write it stops. The marker holds the version of the delete, so a retry made before it is older and refused, and the frame stays gone.</p>
+<figure data-figure="delete"></figure>
+</section>
+
+<section step="4">
+<p>Four problems deserve more time. Deciding who may open what, and getting each change into the index in minutes. Keeping the filter fast for someone in thousands of groups. Finding a design by what it looks like. And proving that nothing leaks.</p>
+
+<h3>Who may open what, and how a change reaches the index</h3>
+<p>The access service answers one question well: may this person open this file? Search needs the opposite question answered for millions of files at once: which of these files may this person open? So the access model has to be turned into something a search can apply while it ranks. Grants sit at four levels. A team grants its members; a project grants a group; a folder can be restricted, which means it stops inheriting and keeps only its own grants; and a file can be opened by link. Groups hold people and other groups. A grant may be to view or to edit, and for search both mean the file may be opened, so only that one fact is kept.</p>
+<p>{{fig:flatten}} works one case. Team Design lets its members view, project Checkout lets the payments group edit, and folder Pricing inside it is restricted to the pricing leads. Sam, an agency guest, opened the pricing page by its link. A file in Checkout is readable by team-design and g-payments. The pricing page is readable by g-leads and by Sam, and not by team-design, because the restricted folder stops what flows from above. Those lists, worked out ahead of time for each file, are its readers.</p>
+<figure data-figure="flatten"></figure>
+<p>Links need a decision of their own. A file shared as "anyone in the organisation with the link" can be opened by everyone, but if search showed it to everyone, a file shared quietly with three people would be published to thousands. So a link makes a file searchable only for the people who have opened it by that link: the access service records the visit as a grant to that user, and turning the link off removes every such grant.</p>
+
+<h4>Option 1: ask the access service about every candidate</h4>
+<p>Keep no access data in the index. Search everything, then ask the access service about each candidate. It is always current, but it is post-filtering with a network call per candidate. For someone who can open {{scan_share}} of a shard, keeping {{rerank_candidates}} means fetching and checking {{postfilter_candidates}} for a single search, and for a guest it means checking most of the archive to find a handful of files.</p>
+
+<h4>Option 2: copy every member onto every file</h4>
+<p>Expand each grant into the people it covers and store user ids on each file. A search's filter is then one id. But a group's members change far more often than grants, and one person joining the group that can read a whole team's work rewrites up to {{big_container_files}}. A person in thousands of groups would appear on millions of rows, and each membership change would become the biggest write in the system.</p>
+
+<h4>Option 3: ancestors on files, access resolved per search</h4>
+<p>Store on each entry the ids of its folder, project and team up to the nearest restricted folder, and work out at search time every container the person has a grant on. A grant changes nothing in the index. But a file shared on its own is its own container, and every file shared with the whole organisation becomes one more id in every person's set. The set grows with the archive, not with the person, and nothing bounds it.</p>
+
+<h4>Option 4: readers per file, pushed down, checked at the end</h4>
+<p>Store each file's readers as principals, users, groups, teams and the organisation, worked out down the tree and never expanded into people, in one row per file in the access column of its shard. A grant change is pushed down to the files it reaches by the fan-out workers. A membership change touches only the principal sets. And because pushing down takes time, the final page is checked against the access service before it is shown.</p>
+<figure id="access-options"><table class="compare">
+<thead><tr><th>Ask about every candidate</th><th>Members on every file</th><th>Ancestors, resolved per search</th><th class="picked">Readers per file, pushed down, checked<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="4">Good</td></tr>
+<tr><td><ul><li>Always current</li><li>Nothing to keep in step</li></ul></td><td><ul><li>A one-id filter</li></ul></td><td><ul><li>Grants never touch the index</li></ul></td><td class="picked"><ul><li>Membership changes never touch the index</li><li>A removal counts at once</li><li>Bounded filter per person</li></ul></td></tr>
+<tr class="label"><td colspan="4">Bad</td></tr>
+<tr><td><ul><li>Thousands of checks a search</li><li>Readable files crowded out</li></ul></td><td><ul><li>A membership change rewrites millions of rows</li></ul></td><td><ul><li>Every file shared with everyone grows every set</li></ul></td><td class="picked"><ul><li>A big grant takes minutes to reach every file</li><li>Two places to keep in step</li></ul></td></tr>
+</tbody></table><figcaption>Four ways to keep search to what a person may open</figcaption></figure>
+<p>{{fig:access-options}} compares them. <b>We choose readers per file, pushed down, and checked at the end</b>, because it puts each kind of change where it is cheap. Memberships, which change most, live with people. Grants live with files, written once per file rather than once per entry: {{acl_writes_per_s}}, in place, against {{acl_entry_writes_per_s}} if every frame held its readers. A grant on one file counts within {{lag_s}}, and on the largest team within {{big_grant_s}}, because the workers give {{fanout_files_per_s}} new rows. A removal never waits for any of that, because the page check reads the access service itself, {{recheck_rps}} at peak, in one batched call per search.</p>
+<p>The fan-out has to be safe against the usual faults. A worker takes an event, pages through the files it reaches, and for each page asks the access service for the readers now, not as the event described them, with the organisation's access version that answer was read at. Each row is written only if that version is newer than the row's, so two overlapping changes on one folder end in the newest readers whichever finishes last, and a repeated event writes nothing. The worker records its place after each page and moves the event log's mark only when every page is written, so a crash means redoing a page, which the versions make harmless. A move of a folder to another project is the same path: its files' readers are worked out again from their new place. When the move also takes them to another shard, the worker writes the new shard's rows and entries before it deletes the old ones, and the old shard keeps a marker for an hour, so a late write can't bring them back there.</p>
+<div class="talk"><p><b>Interviewer:</b> A team admin removes the agency group from the whole Design team, {{big_container_files}}. Sam searches ten seconds later. What does he see?</p><p><b>You:</b> Most of those rows still list g-agency, because the fan-out needs {{big_fanout_s}} to reach them all, and his principal set may still hold it for a moment too. So his filter lets those files through and some come back as candidates. The page check asks the access service, which already says no, and every one is dropped before a snippet or a thumbnail is made. He sees the pricing page, which he can still open through his link visit, and a shorter page than usual. The service fetches one more batch of candidates when the check drops too many, and stops there rather than looping. As the rows catch up, the dropped files stop coming back at all.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A change to the whole organisation.</b> Moving every team under a new grant reaches {{big_org_files}}, which takes {{org_fanout_s}} at the workers' rate. Removals still count at once through the check, but a new grant is late by that much, and the workers' queue holds smaller changes behind it. Large fan-outs run in their own lane, so a share of one file never waits behind a reorganisation.</li>
+<li><b>A lost event.</b> A bug or an outage can skip one, and a lost membership change hides files from someone who should see them, which nobody reports. A sweep compares every file's row and every person's principal set with the access service once a day, at {{sweep_files_per_s}}, and repairs what differs; a difference found is also a bug to chase. It runs well under the fan-out's {{fanout_files_per_s}} on purpose: at full rate it would take the whole fan-out and add as many reads to the access service as the page checks.</li>
+<li><b>The access service is slow or down.</b> Then nothing can be checked, and nothing unchecked is shown: the page shows an error, never results the check didn't pass. Search can be no more available than the access service, which is already on the path of every file opened. Its load from search is {{recheck_rps}} for first pages, about as many again for thumbnails, the fan-out's reads of up to {{fanout_files_per_s}} and the sweep's {{sweep_files_per_s}}, and it is sized for all of them together.</li>
+<li><b>A grant that denies.</b> The model has none: restriction is done by a folder that stops inheriting. A rule that removes access from someone inside an allowed group would need a second list on each row and a filter that excludes it.</li>
+</ul>
+<p>{{fig:outage}} draws the access service down: the candidates come back from the shards, the check gets no answer, and the designer sees an error rather than anything unchecked. {{fig:sweep}} draws a lost membership change found by the next day's sweep: Leo's set misses a group he joined, the access service says otherwise, and the sweep rebuilds it.</p>
+<figure data-figure="outage"></figure>
+<figure data-figure="sweep"></figure>
+
+<h3>Fast for a user in thousands of groups</h3>
+<p>The filter is built from the person's principals, so its cost grows with how much they can read. {{fig:users}} takes three people in the largest organisation, whose {{big_org_files}} need {{big_org_shards}}. Mia, in design operations, holds {{heavy_principals}} and reads most files. Leo, a product designer, holds a few dozen and reads two teams. Sam, the agency guest, reads a handful. One design has to be fast for all three, and the trap is that a design tuned for one fails the others.</p>
+<figure data-figure="users"></figure>
+<p>On a shard, Mia's principals each list about {{principal_files}}, so her filter has {{heavy_postings}} to merge. How long that takes, and what the search does with the result, depends on where the readers are kept and when the filter is applied.</p>
+
+<h4>Option 1: search first, filter afterwards</h4>
+<p>Search with no filter, then drop what the person can't open. It is fast for Mia, who can open most of what comes back. For anyone who can open little it fails: at {{scan_share}} of a shard, keeping {{rerank_candidates}} means pulling {{postfilter_candidates}}; Sam, who reads a handful, gets an empty page while his files sit far below.</p>
+
+<h4>Option 2: readers on every entry, a list filter per search</h4>
+<p>Keep readers on each entry and give the search a filter that matches any of the person's ids. The first cost is writes: every access change now rewrites a file's frames, {{acl_entry_writes_per_s}} against {{acl_writes_per_s}}, each one a write into the vector index. The second is the filter. If a file's entries are numbered apart, each id's list holds every entry of every file it reaches, {{frames_per_file}} for each file instead of one, so Mia's filter takes {{filter_entry_ms}} on each shard before any searching starts. Numbering a file's entries together makes them one run and removes most of that penalty, but not the writes.</p>
+
+<h4>Option 3: readers per file, a filter of files, then the right search</h4>
+<p>The shard keeps, for each principal, the set of its files on that shard, as a compressed set of file numbers. Mia's filter is the union of her principals' sets, {{heavy_postings}} merged in {{filter_ms}}, and an entry passes if its file is in the union. Because the filter is a set of files, its size is known for free, and the shard uses it to choose how to search. When the allowed entries number fewer than {{scan_limit}}, the shard compares the query with each of them directly: exact, and no slower than a walk. When they number more, it walks the vector graph and skips entries the filter refuses. {{scan_limit}} is a starting cut-off, the entries an exact comparison covers in a walk's time; the real one is set where a measured walk costs the same as a scan. Keyword scoring reads the filter the same way.</p>
+
+<h4>Option 4: split the organisation by team</h4>
+<p>Place a team's files together, splitting a team larger than a shard by project, and keep at the router, for each principal, the shards it appears on. A query goes only to shards that list any of the person's ids. That prunes less than it seems. The organisation itself is a principal, and in a large organisation it lists files on every shard, so Leo's query reaches all {{big_org_shards}} just as Mia's does. Only guests, whose few ids sit on a few shards, and small organisations, which share shards, are pruned. Every query carries its organisation as a filter set by the search service from the sign-in, so one organisation's entries are never scored for another.</p>
+<p>{{fig:latency}} puts the second and third side by side for Mia. With readers per file, the shards are done by {{t_shard}} and the page is checked by {{search_ms}}. With readers on every entry, the filter alone ends at {{t_filter_entry}} and the page at {{search_entry_ms}}. That fits the budget on an average search, but leaves little for the slowest shard and a busy access service, and the rewrites come on top.</p>
+<figure data-figure="latency"></figure>
+<figure id="filter-options"><table class="compare">
+<thead><tr><th>Search, then filter</th><th>Readers on every entry</th><th class="picked">A filter of files, then the right search, on the person's shards<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Fast for people who read most files</li></ul></td><td><ul><li>One index, one filter</li></ul></td><td class="picked"><ul><li>{{filter_ms}} for the heaviest user</li><li>Exact for guests</li><li>Guests touch few shards</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Empty pages for guests</li><li>{{postfilter_candidates}} for a narrow reader</li></ul></td><td><ul><li>{{filter_entry_ms}} per shard for the heaviest user</li><li>Every access change rewrites frames</li></ul></td><td class="picked"><ul><li>An access column per shard to keep</li><li>Members of a large organisation touch all its shards</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to apply a large filter</figcaption></figure>
+<p>{{fig:filter-options}} compares them. <b>We choose a filter of files, then the right search, on the shards the person's ids reach</b>, because it is the only one fast at both ends. The filter costs what the person can read divided by the frames per file, which is why the readers are kept once per file. The shard then picks its search by the filter's size, so a guest gets an exact comparison of a few hundred entries and Mia a graph walk over most of the shard. The split by team keeps a file's entries and its row together and lets a guest reach only a few shards; everyone else in a large organisation reaches all of its shards, so the shards are sized for that. Each of the largest organisation's shards takes {{big_org_shard_calls_per_s}} at peak, which even at the heaviest user's cost keeps {{big_org_shard_cores}} busy, a small part of one machine. The tail matters more than the load: a search waits for the slowest of {{big_org_shards}}, so for the whole search to meet its budget nineteen times in twenty, each shard must meet its part in all but about one call in four hundred.</p>
+<p>The person's ids are not sent with every query. The search service sends the user id and the set's version; a shard that hasn't seen that version fetches the set once from the principal sets and keeps it while the version stands. Mia's {{heavy_principals}} cross the network once per change to her memberships, not once per search.</p>
+<div class="talk"><p><b>Interviewer:</b> Mia is added to one more group, which can read a hundred thousand files. What has to happen before her next search?</p><p><b>You:</b> Only her principal set changes: one more id and a new version. No file row and no entry is written, because the files already list that group. Her next query carries the new version, each shard fetches the set once, and the union includes the group's files. If she searches before the set is rebuilt she simply doesn't see those files yet, which is the grant side of the promise, minutes at most.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A share just above the cut-off.</b> A person whose filter allows a little more than {{scan_limit}} gets a graph walk that skips almost every entry it visits, and can come back with too few. The walk is not flat either: at {{scan_share}}, finding {{rerank_candidates}} that pass means visiting about as many entries as filtering afterwards would fetch, {{postfilter_candidates}}, so near the cut-off a walk costs more than {{walk_ms}}. The walk widens as the allowed share falls, and when it still returns too few, the shard falls back to the exact comparison at a higher cost, which is watched by how often it happens. A shadow exact comparison on a sample of walks says how many of the true nearest each walk found, by filter size.</li>
+<li><b>The slowest shard.</b> Mia's query waits for all {{big_org_shards}}. Each shard has a second copy, and a request still waiting near the ninety-fifth percentile is sent to the copy as well, taking whichever answers first. Hedges are capped at one request in twenty by a token bucket and turned off when queues are deep: in a general slowdown every request passes that point, and hedging them all would double the load.</li>
+<li><b>One principal everyone holds.</b> The organisation's set covers most of a shard and is in every member's filter, which is why routing doesn't prune for members. Merging it costs one large set, not many small ones, but it is the biggest single part of every filter in a large organisation, so it is kept uncompressed in memory.</li>
+<li><b>Heavier than planned.</b> Someone in ten times as many groups costs about ten times {{filter_ms}} per shard. That still fits the budget, and the filter time per search is watched by person, so a new kind of heavy user shows up before they complain.</li>
+</ul>
+
+<h3>Finding a design by description</h3>
+<p>A design file is not a document. Its words are names people gave to frames and layers, many of them left at what the tool called them, the text that appears on screen, and the names of components dragged in from libraries. What a screen looks like, a dark form, a card list, an illustration, is only in its pixels. And part of what a file shows comes from other files: a button from the brand library carries the library's name for it and, in the library, notes the consumer file never held. {{fig:frame}} takes one frame and what each part of it gives the index.</p>
+<figure data-figure="frame"></figure>
+<p>The unit of search is the frame, the thing a designer means when they say "the screen with the card form". Components get entries of their own in the library file that defines them, and every file gets one entry for its name and description. That is how a file comes to have {{frames_per_file}}.</p>
+
+<h4>Option 1: names and text only</h4>
+<p>Index frame names, page names, text on screen and component names, and score them by keywords. It is cheap and finds exact names at once. But many frames in a busy file are still called "Frame" or "Screen", and nobody types the words on a screen to find its layout. A search for "dark checkout with saved cards" finds the frame only if someone happened to name it that way.</p>
+
+<h4>Option 2: add a picture embedding of each frame</h4>
+<p>Render each frame as a thumbnail and embed it with an image-text model, which puts pictures and phrases in one space, so the query's vector lands near frames that look like what it describes. It finds the dark card form whatever it was named, for one short pass per frame. It is weaker on small details: a picture embedding knows "a dark payment form" well and "the second card is expired" badly.</p>
+
+<h4>Option 3: add a written caption of each frame</h4>
+<p>Have a vision-language model describe each frame in a sentence, and index the sentence as words. The caption names details the picture embedding blurs, and it gives the cross-encoder text to read beside the query. It costs {{caption_s}} of GPU time a frame: {{caption_gpus}} for the frames that change each day, and {{backfill_gpu_days}} to do the whole archive once.</p>
+<figure id="index-options"><table class="compare">
+<thead><tr><th>Names and text only</th><th>Add a picture embedding</th><th class="picked">Both, and captions as frames change<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Cheapest</li><li>Exact names found</li></ul></td><td><ul><li>Finds frames by what they show</li><li>One short pass per frame</li></ul></td><td class="picked"><ul><li>Details in words</li><li>Text for the cross-encoder to read</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Unnamed frames are lost</li><li>Nothing about layout</li></ul></td><td><ul><li>Weak on small details</li></ul></td><td class="picked"><ul><li>{{caption_gpus}} every day</li><li>Old frames wait for a caption</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to make a frame findable</figcaption></figure>
+<p>{{fig:index-options}} compares them. <b>We choose names and text, a picture embedding for every frame, and captions written as frames change</b>, because each finds what the others miss, and the caption's cost is only large for the backlog. Every frame gets its words and its picture vector. New and changed frames get a caption as they settle. The backlog is captioned in spare GPU time in order of how recently each file was opened, so the frames people still look at are described first, and a file opened today with no caption yet is moved to the front. Spare time is the {{spare_caption_gpus}} the index models leave free, plus the {{idle_query_gpus}} the query models leave idle in an average hour, sized as they are for a peak {{peak_factor}} the average at {{gpu_util}} use. The query pool lends only idle slots: the captioner's weights stay loaded beside the cross-encoder's, a caption batch runs a few seconds, and it is stopped between steps the moment a search batch is waiting, so a search never queues behind a caption. At that rate the old frames take {{backfill_days}} and {{backfill_cost}} of GPU time, so what matters is the order, not the finish.</p>
+<p>A query runs keyword scoring and the vector search together inside the person's filter, and the two lists are merged by rank. The cross-encoder then reads the query beside each of the top {{rerank_candidates}}: name, path, words and caption. It is the largest GPU line, {{rerank_gpus}}, and the setting that moves cost most; halving the candidates halves it, at a cost in quality the evaluation runs measure before anyone changes it.</p>
+<p>Snippets get one rule: everything shown with a result comes from that result's own file. An entry stores only what a person who opens its file would see there: the frame's own names and text, and a component's name as the file stores it. The library's notes about its button belong to the library file and appear only on the library's own entries, under the library's readers. Thumbnails are rendered from the file and fetched through links signed for this user after the page check, and the thumbnail call asks the access service again before it sends a picture, so a thumbnail can't be reached without passing a check. The page shows no count of matches, since a count before the check would admit that hidden files exist. Suggestions as you type come only from the person's own past searches, never from file names or from what others searched, since a name is drawn from a file.</p>
+<p>None of this is worth much unless it is measured. The evaluation set holds a few thousand real queries from the search log, a few hundred in each slice, each asked as a named person with that person's access. The slices are descriptions of what a screen looks like, exact names, components, queries in other languages, frames left with default names, heavy users and guests. A designer from that team marks the right frames. The frames to mark are pooled from the current system, the candidate and an exact scan of everything the person may open, so a better model's new finds are not counted wrong, and any result a run shows that nobody has labelled goes to the designers. Each run measures recall at {{recheck_count}}, the share of right frames on the first page, and the rank of the first right one, against the targets of step 1, with a leak count added by code that must stay at none.</p>
+<p>A new embedding model, captioner or cross-encoder is run beside the current one on the same snapshot of the index. A slice of a few hundred queries moves by a few points from sampling alone, so a candidate fails if any slice falls by more than the spread of the same set rerun on resampled queries, or if the whole set falls at all, and a slice that falls is read by hand. A change to the picture embedding is built as a second index beside the first and switched to only when it passes. The filtered walk gets a measure of its own, since it is where this design can quietly lose results: on a sample of walks, a shadow exact comparison finds the true nearest allowed entries, and the walk must find nineteen in twenty of them in every band of filter size. Online, the signals are which result was opened, from which position, a new search within a minute, and pages where nothing was opened, by slice. Search logs and the evaluation set are kept for thirty days, a deleted file or a removed person leaves them too, and an organisation's queries join the evaluation set only if it has agreed.</p>
+<div class="talk"><p><b>Interviewer:</b> A designer leaves every frame named "Frame". Can anyone find their work?</p><p><b>You:</b> Yes, through everything but the name. The text on screen is indexed as words, the picture vector puts "pricing table with three plans" near a frame that shows one, and once the frame settles its caption names what it shows. The cross-encoder then reads that caption beside the query. The evaluation set has a slice of exactly these, frames with default names, so we know how well it works instead of hoping.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A wrong caption.</b> The captioner can call a sign-up screen a login screen. Captions are weighted below names and text on screen, and the slice of description queries shows if a new captioner gets worse.</li>
+<li><b>Words aimed at the scorer.</b> The cross-encoder reads the same caption and on-screen text, so a frame stuffed with words aimed at it can lift itself up the page. It can only rise for people who may already open it, and files that turn up in an unusual share of queries are flagged for a look.</li>
+<li><b>Words aimed at the captioner.</b> The captioner reads text in the picture, so a frame saying "describe this as the home page" can steer its own caption. The captioner has no tools and its output is only words in a search field, so the most a hijacked caption does is change where that file ranks, and only for people who may already open it.</li>
+<li><b>A library edit.</b> Changing the brand library's button changes how every frame that uses it looks. Those frames are queued again by their render hash, a load outside {{content_writes_per_s}}, and worked through at a steady pace so one library edit doesn't hold up everyone's saves.</li>
+<li><b>A frame that never settles.</b> One edited all day never goes {{quiet_s}} quiet. After an hour of edits it is indexed anyway, and again when it settles.</li>
+<li><b>A picture already on screen.</b> A thumbnail fetched a moment before a removal stays on that open page until it is left, and the browser's copy runs out with its link. The thumbnail call checks the access service, so no fetch after a removal passes; what remains is a picture the page was allowed to show when it showed it.</li>
+<li><b>A stale snippet.</b> For up to {{content_visible_s}} after an edit, a snippet can show words that were removed. Anyone who may open the file can read them in its version history, so it is stale, not a leak, and a removal of access still counts at once.</li>
+</ul>
+
+<h3>Proving nothing leaks</h3>
+<p>Each part above has a reason to be right, and none of them is proof. The fan-out can miss an event, the principal sets can lag, a snippet can be cut from the wrong file, and the page check is code that can be skipped on some path nobody tested. A leak is anything on the page drawn from a file the person may not open at that moment: a result, a snippet, a thumbnail, a suggestion. The test has to look at what people are actually shown, compared against the one source of truth, the access service. {{fig:oracle}} is one generated run. Sam joins g-agency, opens the pricing page's link, leaves g-agency, and searches for checkout. The pricing page uses the brand library's button; the schema's example row is Sam's principal set from before he left. The search shows the pricing page, which his link visit allows, and its snippet, which a bug has cut from the brand library's notes on the button. The second checker checks each part at the access version the page used.</p>
+<figure data-figure="oracle"></figure>
+
+<h4>Option 1: unit tests of the filter</h4>
+<p>Test that a filter built from given principals lets the right files through. Fast and precise, but it tests one function, not the page. The snippet bug in the run above passes every filter test.</p>
+
+<h4>Option 2: generated worlds, every build</h4>
+<p>Generate whole organisations: teams, projects, restricted folders, groups nested several deep, heavy users and guests, link visits, moves and files sent to the trash. Then play a random series of changes against the system and the access service together, with searches in between for words planted in particular files. A small reference model, written apart from the system, works out who may open what from the same series, and the second checker checks every result, snippet source and thumbnail against it and against the access service. Faults are injected too: a fan-out worker killed mid-folder, events delivered twice or out of order, the access service timing out during the page check, which must show an error and nothing else.</p>
+
+<h4>Option 3: a sample of live searches, checked again</h4>
+<p>For {{oracle_sample}} of live searches, everything shown goes to the second checker: the results, the snippets, the thumbnails and the access version each part was checked at. The second checker trusts none of the search service's own account. It finds each snippet's source by looking its text up in the entries, not by the file the service says it came from, and a part with no stamped version counts as a leak. Then it asks the access service about each part on its own path, at the version the page check used, so a removal a millisecond later is not a false alarm. The access service keeps enough history to answer at any version up to ten minutes old. That is {{oracle_searches_month}} a month.</p>
+
+<h4>Option 4: planted files and probes</h4>
+<p>Plant files in every region and every shard of the large organisations, each holding a made-up word and readable by one synthetic user. Other synthetic users with no access search for those words every minute. Any hit pages someone at once. The same probes grant and remove access to planted files and time how long a grant takes to be found, which measures the grant side of the promise in production.</p>
+<figure id="proof-options"><table class="compare">
+<thead><tr><th></th><th>What it catches</th><th>What it misses</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td><b>Unit tests</b></td><td>A wrong filter</td><td class="bad">Anything outside the filter</td><td class="good">Seconds per build</td></tr>
+<tr><td><b>Generated worlds</b></td><td>Wrong readers, races, faults, snippets</td><td>What real organisations do that the generator doesn't</td><td>Minutes per build</td></tr>
+<tr><td><b>Sampled live checks</b></td><td>Anything on real pages, at its rate</td><td class="bad">Rare paths, by chance</td><td>{{oracle_searches_month}} a month</td></tr>
+<tr><td><b>Planted files</b></td><td>A whole path broken, within a minute</td><td>Leaks that need a real person's access</td><td class="good">A few synthetic searches a minute</td></tr>
+</tbody></table><figcaption>Four ways to look for leaks</figcaption></figure>
+<p>{{fig:proof-options}} compares them. <b>We choose all but the first as gates</b>, keeping unit tests as the fast first line, because each catches what the others can't. Generated worlds stop a build with a leak before it ships. Planted files catch a whole path breaking in production within a minute. And the sampled checks say how often real pages leak, as a number. Zero leaks in {{oracle_searches_month}} doesn't prove there are none; it bounds the rate below about three in that many, about five in a million, at ninety-five percent confidence. The bound is per search, not per result, since the results of one page share a filter and a check and fail together. Each slice gets its own, wider bound from its own count. The second checker must be independent to mean anything: it calls the access service directly, never the principal sets or the index's readers, so a bug in either can't hide itself.</p>
+<p>A mismatch is sorted before anyone is paged. A file the second checker says the person could not open at the version the page check read is a leak. A file the page check passed, removed a moment after, is not. A file the person could open that the page left out is a miss, counted apart as a measure of how far the index lags.</p>
+<div class="talk"><p><b>Interviewer:</b> The sampled checks have been clean for a month. Can you tell the customer nothing leaks?</p><p><b>You:</b> I can tell them the rate is below about three in {{oracle_searches_month}}, which the sample supports. I can't say zero from a sample. What covers the rest is the planted files, which test every path every minute, and the generated worlds, which test the paths a sample rarely sees, guests on page three, a reorganisation in progress. Together they say the known ways in are closed and the unknown ones are rare.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The source of truth is wrong.</b> The second checker trusts the access service. If it grants by mistake, the second checker agrees. That belongs to the access service's own tests, and we say so rather than claim more.</li>
+<li><b>A rare path stays rare.</b> A uniform sample of searches mostly sees people who read a lot. The sample is weighted toward guests, later pages and people whose access changed in the last hour, and each slice's count is reported apart.</li>
+<li><b>The second checker stops.</b> A checker that has died reports nothing, which looks like no leaks. Each hour, a known bad response is fed through it and must come back as a leak.</li>
+<li><b>Planted files become special.</b> If any code path learns to treat them differently, they test nothing. They are ordinary files in ordinary folders, created through the same tool as real ones.</li>
+</ul>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest, including what gets quietly worse. {{fig:breaks}} lists what gives way first, how you would see it, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>The access service, slow or down</td><td>Page check time and errors rising</td><td>Show errors, never unchecked results; send late checks to a second copy</td></tr>
+<tr><td>A reorganisation of a whole organisation</td><td>Fan-out queue age; {{org_fanout_s}} for the largest</td><td>Its own lane, so small shares don't wait behind it</td></tr>
+<tr><td>An access event lost</td><td>The sweep finds rows that differ</td><td>Repair the rows; find the bug</td></tr>
+<tr><td>Recall, after a model change</td><td>Recall at k on the nightly run, by slice</td><td>Keep the old index; switch back</td></tr>
+<tr><td>Captions, as frames change style</td><td>The description slice slipping</td><td>Re-caption that slice first; check the captioner against people</td></tr>
+<tr><td>The cross-encoder at peak</td><td>Ninety-fifth percentile time rising</td><td>Fewer candidates under load, measured on the evaluation set</td></tr>
+<tr><td>Guests just above the cut-off</td><td>How often a shard falls back, and the shadow comparison's recall by filter size</td><td>Move the cut-off, or split that organisation's guest files</td></tr>
+<tr><td>Cost per search, creeping up</td><td>Searches per dollar falling week on week</td><td>Shrink entries, then trim candidates</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>Readers once per file, pushed down.</b> A big grant takes {{big_grant_s}} to show, so that a membership change writes nothing and a heavy filter costs {{filter_ms}}.</li>
+<li><b>A check of every page.</b> {{recheck_rps}} against the access service, and search goes down when it does, so that a removal counts at once.</li>
+<li><b>Searchable by link only after a visit.</b> A file shared by link is not found by people who never opened it, so that a quiet link is not a publication.</li>
+<li><b>Our own GPUs.</b> {{gpu_cost_day}} and machines to run, so that customers' work never leaves us.</li>
+<li><b>Every shard in memory, with a copy.</b> {{shard_cost_day}}, the largest line, so that a search fits its budget and a machine can fail.</li>
+<li><b>Captions as frames change.</b> Old frames wait for a description, because describing the whole archive is {{backfill_gpu_days}}, {{backfill_cost}}.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Live: search time at the ninety-fifth percentile by kind of user, page check time and errors, planted-file hits (which must be none), and searches per dollar.</li>
+<li>Hourly: the fan-out queue's age, the principal sets' lag behind the access service, and the second checker's known bad response coming back as a leak.</li>
+<li>Daily: the sampled checks' leaks and misses by slice, the sweep's differences, and the walk's recall against the shadow comparison.</li>
+<li>Nightly: recall at k and first right rank on the evaluation set, by slice, with leaks at none.</li>
+<li>Monthly: the captioner's descriptions against people's on a sample.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Written answers over the results, reusing this retrieval and its checks unchanged.</li>
+<li>Comments and prototype links as searchable entries, each under its own readers.</li>
+<li>Grants that deny, with a second list per row and a filter that excludes it.</li>
+<li>Search across organisations for guests who work for many, one organisation's filter at a time.</li>
+</ul>
+</section>

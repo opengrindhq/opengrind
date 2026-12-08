@@ -1,0 +1,12 @@
+WITH ranked AS (
+  SELECT shop,
+         tech_id,
+         monthly_pay,
+         RANK() OVER (PARTITION BY shop ORDER BY monthly_pay) AS place,
+         COUNT(*) OVER (PARTITION BY shop) AS headcount
+  FROM technicians
+)
+SELECT shop, tech_id, monthly_pay
+FROM ranked
+WHERE place IN (headcount / 2, headcount / 2 + 1)
+ORDER BY shop, monthly_pay, tech_id;

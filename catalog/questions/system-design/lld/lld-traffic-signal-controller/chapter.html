@@ -1,0 +1,220 @@
+<section part="clarify" formats="classic machine-coding implementation">
+<p>A traffic signal looks like a question about lights, but it is really a question about time and safety. The lights only follow a clock, so the marks go to the person who finds what the junction is at one moment, and keeps the rule that crossing roads never go together in a single place.</p>
+<p formats="classic">The prompt is only "Design a traffic signal controller." None of what follows is on the table until you ask. Ask first about what decides a light at a given second, because that decides the classes. Sensors and special modes can wait.</p>
+<p formats="machine-coding implementation">The spec answers most of these questions already. Read it for them anyway: each answer below is a line some hidden test is built on, and it is easy to skim past one.</p>
+<div class="talk"><p><b>You:</b> What are the approaches called, and what does a light say for a name that is not one of them?</p><p><b>Interviewer:</b> N, S, E and W, exactly as written. Any other name gets the empty string, and nothing throws.</p></div>
+<div class="talk"><p><b>You:</b> Which approaches go together, and in what order do the lights change?</p><p><b>Interviewer:</b> N and S go together, then E and W. Each goes green, yellow, then everything is red for a moment, and the whole cycle repeats.</p></div>
+<div class="talk"><p><b>You:</b> At the exact second a step ends, which light shows?</p><p><b>Interviewer:</b> The next step's light. A step covers its start second but not its end second, and a clearance of 0 is skipped.</p></div>
+<div class="talk"><p><b>You:</b> May two roads that cross ever show anything but red at the same time?</p><p><b>Interviewer:</b> Never. While one road is green or yellow the crossing road is red, and the all-red clearance comes before the crossing road starts.</p></div>
+<div class="talk"><p><b>You:</b> What times does the junction take, and what if one of them makes no sense?</p><p><b>Interviewer:</b> Whole seconds for green, yellow and the clearance. A green or yellow under 1 counts as 1, and a clearance under 0 counts as 0.</p></div>
+<div class="talk"><p><b>You:</b> When do pedestrians cross, and what do the cars see meanwhile?</p><p><b>Interviewer:</b> After a phase's clearance, before the next green. All four lights are red for 10 seconds while the walk shows, and then the next green starts as normal.</p></div>
+<div class="talk"><p><b>You:</b> Which orders of the green phases are allowed?</p><p><b>Interviewer:</b> Every approach exactly once, with only opposite approaches sharing a phase. Anything else is refused with false, and nothing changes.</p></div>
+<p>Three of those answers shape the design more than they seem to. "A step covers its start second but not its end" says every boundary is the same rule, so it must be written once. "Crossing roads never go together" says safety is a fact about which approaches conflict, and not something each phase remembers. And "the running phase finishes safely" says that anything that arrives mid-cycle, a button press or a new order, must wait for one safe point.</p>
+
+<h4>What we will build, and what we won't</h4>
+<ul>
+<li>Four lights that run through green, yellow and an all-red clearance for each phase, forever, from whole seconds passed in.</li>
+<li>A one-line snapshot of all four lights.</li>
+<li>Later: a pedestrian button that holds every light red for a short walk, and a new order of the green phases that is checked before it is taken.</li>
+</ul>
+<p class="note">Left out, and said out loud: sensors, turn arrows, emergency vehicles, night flashing, real clocks and threads that sleep, and more than one junction. Saying it stops the interviewer wondering whether you forgot.</p>
+</section>
+
+<section part="classes" formats="classic machine-coding implementation">
+<p>Start from the nouns in the conversation: junction, approach, light, phase, step, timer, button, plan. Then drop every noun that has no behaviour of its own. A light is only one of three words, so it stays a string. An approach is a letter. A timer would only repeat the clock the caller already passes in. What is left is a place that knows which roads conflict, a phase, a set of times, and one thing that follows the clock, plus the class the tests call.</p>
+<table class="compare">
+<thead><tr><th>Class</th><th>Owns</th><th>Does</th><th>Doesn't</th></tr></thead>
+<tbody>
+<tr><td><b>SignalController</b></td><td>A junction and a machine</td><td>Passes each call along, and turns an unknown approach or a refused plan into each method's answer</td><td>Hold any rule of its own</td></tr>
+<tr><td><b>Junction</b></td><td>The list of approaches and which one is opposite which</td><td>Says whether an approach exists and whether two conflict, and builds a list of phases only when it is safe</td><td>Know the time, or what is running</td></tr>
+<tr><td><b>Machine</b></td><td>The current phase and step, when the step ends, and anything waiting for the gap</td><td>Moves forward through every step whose end has passed, and answers what each light shows</td><td>Decide which approaches may share a phase</td></tr>
+<tr><td><b>Phase</b></td><td>The approaches that go green together</td><td>Says whether an approach is one of them</td><td>Know how long it lasts</td></tr>
+<tr><td><b>Timing</b></td><td>The green, yellow, clearance and walk times</td><td>Keeps the times in range, so a green or yellow is never below 1</td><td>Change once it is made</td></tr>
+</tbody></table>
+<p>The "Doesn't" column is the one to say aloud. The junction answers a question about the roads and never reads a clock. The machine reads a clock and never asks what a conflict is. Each fact is held in exactly one place, so a new junction layout touches one class, and a new timing rule touches another.</p>
+</section>
+
+<section part="diagram" formats="classic machine-coding implementation">
+<p>{{fig:classes}} is the whole model. Read it from the top. <code>SignalController</code> owns a <code>Junction</code> and a <code>Machine</code>. The machine holds the <code>Timing</code> it was handed and the list of <code>Phase</code> objects it runs. The junction is the only one that builds phases, and it builds them only after it has checked them. What the walk and the plans added is drawn in colour, so you can see how little they touched.</p>
+<figure data-figure="classes"></figure>
+<p>Two lines do most of the work. The first is the line from <code>Machine</code> to <code>Phase</code>. The machine holds the phases it is given and never makes one, so it can only run a plan that the junction has already passed. A conflict cannot get into the cycle, because the only way in is through <code>buildPlan</code>. The second is the dashed line from <code>Junction</code> to <code>Phase</code>: the junction builds phases and keeps none of them.</p>
+<p>The machine holds its own state, the step and when it ends, and the junction holds only constants. So the junction can be tested with no clock, and the machine can be tested with a list of phases that was built by hand.</p>
+<p>The approaches and the opposite map are module-level names in the Python file, and static fields in the Java class. Both are read the same way.</p>
+</section>
+
+<section part="flows" formats="classic machine-coding implementation">
+<p>{{fig:light}} follows <code>light("N", 5)</code> with a green of 4, a yellow of 2 and a clearance of 1. Watch what the machine does. It never asks what time it is. It is told the time, and it moves forward through every step whose end has passed. At second 5 the green ended at 4, so the step is now yellow and ends at 6, and the question is answered from that.</p>
+<figure data-figure="light"></figure>
+<p>An unknown approach is turned away by the junction before the machine is asked, and the outer class turns that into the empty string. The snapshot is four of these calls in a fixed order, joined with spaces.</p>
+<p>Time passes lazily. Nothing runs between calls, so a call at second 1000 after silence at second 20 simply loops through every step in between. That costs the number of steps passed, which is small for a clock that runs forward and not worth a trick. It also means a question mutates the machine, so a light is not a pure read. The spec makes that safe: calls come in time order, so a later call never needs an earlier step.</p>
+<p>{{fig:steps}} draws the steps. A phase is green, then yellow, then all red. With a clearance of 0 the all-red step ends at the same second it starts, and the loop passes straight through it. When a pedestrian request is waiting at the end of a clearance, a walk step is put in before the next green, and when the walk is over the green starts with its full time.</p>
+<figure data-figure="steps"></figure>
+<p>The one decision point is the end of a clearance. There the machine does three things in a fixed order: swap in a waiting plan, move to the next phase, and choose between a walk and the green. Every request that arrives mid-cycle has the same place to wait, so none of them can cut a yellow short.</p>
+</section>
+
+<section part="patterns" formats="classic machine-coding">
+<p>Name a pattern only when you can say which change it makes cheap. A pattern used for show costs marks, because the interviewer asks what it buys and there is no answer.</p>
+<table class="compare">
+<thead><tr><th>Pattern</th><th>Where</th><th>What it makes cheap</th></tr></thead>
+<tbody>
+<tr><td class="good">State machine</td><td><code>Machine</code>, with its step and the second the step ends</td><td>A new step, like a walk, is one more value and one more branch at one point. The rest of the code only asks what a light shows.</td></tr>
+<tr><td class="good">Value object</td><td><code>Phase</code> and <code>Timing</code></td><td>Neither changes once made, so a plan can be swapped in whole and nothing half-changed is ever read</td></tr>
+<tr><td class="good">Facade</td><td><code>SignalController</code></td><td>Callers see five methods and none of the parts, so the parts can change freely</td></tr>
+<tr><td class="bad">Strategy, for how long a phase runs</td><td>Left out until asked</td><td>Nothing yet. Times are fixed, so a class for each rule would have nothing to choose between.</td></tr>
+<tr><td class="bad">Observer, for lights that tell a display</td><td>Left out</td><td>Nothing. Nobody was asked to listen.</td></tr>
+<tr><td class="bad">A timer thread</td><td>Left out</td><td>Nothing. The caller passes the time in, so a sleeping thread would only add a second clock that can disagree with the first.</td></tr>
+<tr><td class="bad">Singleton</td><td>Left out</td><td>Nothing. It hides state from tests, which build a fresh junction for each case.</td></tr>
+</tbody></table>
+</section>
+
+<section part="choices" formats="classic machine-coding implementation">
+<p>Each choice below has an obvious alternative that an interviewer may push for. Say why you didn't take it, and the choice sounds like a decision rather than an accident.</p>
+<table class="compare">
+<thead><tr><th>Choice</th><th>Why</th><th>Instead, and why not</th></tr></thead>
+<tbody>
+<tr><td class="picked">Keep the current step and its end time, and move forward when asked</td><td>A button press or a new plan lands at one point of the cycle, and the clock never has to be recomputed from zero</td><td>A formula on the time modulo the lap length is short for a fixed cycle, but a request that inserts a walk breaks it, because the lap is no longer a fixed length</td></tr>
+<tr><td class="picked">A plan is a list of phases, and a phase is a set of approaches</td><td>A new order or grouping is a new list, with no new code</td><td>Writing north and south, then east and west, into the cycle code makes every layout change a code change</td></tr>
+<tr><td class="picked">The conflict rule is in the junction, and it is checked when a plan is built</td><td>An unsafe plan never reaches the machine, so the machine has nothing to check while it runs</td><td>Checking at every light is repeated work, and one forgotten check puts two crossing roads green</td></tr>
+<tr><td class="picked">Requests wait for the end of a clearance</td><td>All lights are red there already, so a walk or a new plan needs no special safety step</td><td>Switching at once cuts a yellow short, which is exactly the unsafe thing the junction exists to prevent</td></tr>
+<tr><td class="picked">The caller passes the time in, in whole seconds</td><td>Every test has one answer, and nothing sleeps</td><td>Reading the system clock makes the tests depend on when they run</td></tr>
+<tr><td class="picked">A plan set at the second the gap ends waits for the next gap</td><td>It is the same rule for a press and a plan: the next step is already in force at that second</td><td>Letting one of them in at the boundary means two rules for the same second</td></tr>
+<tr><td class="picked">One request waits at a time</td><td>A flag is enough, and a second press returns false and changes nothing</td><td>A counter of presses has no use, because one walk serves every waiting person</td></tr>
+</tbody></table>
+</section>
+
+<section part="concurrency" formats="classic machine-coding">
+<p>The interviewer will ask what happens when a display thread reads the lights while a button thread presses. The catch is that in this design even a read changes something. <code>light</code> first moves the machine forward, so two threads that ask at different times can both be in the middle of changing the step and the end time at once. One thread then sees a step from the first thread's time and an end time from the second's, and may report green for a road that has already turned yellow.</p>
+<p>The fix is one lock on the machine, taken by every method that touches the step: <code>light</code>, <code>snapshot</code>, <code>walkOn</code>, <code>requestWalk</code> and <code>changePlan</code>. In Java that is <code>synchronized</code> on those methods. In Python it is a lock held around their bodies. A snapshot must hold the lock for all four lights, or it can show half of one step and half of the next, and that could show two crossing roads as green.</p>
+<p>Nothing else needs a lock. The junction holds only constants, and a <code>Phase</code> and a <code>Timing</code> cannot change once they are made. A plan is swapped in whole, by pointing the machine at a new list under the lock, so a reader never sees a plan half built.</p>
+<p>Time stays an argument, so two threads can pass times that are out of order. Taking the lock does not fix that, because a machine that has moved to second 20 cannot go back to ask about second 15. The spec says calls come in time order. That holds when one caller owns the clock, and it is an agreement, not a rule the code enforces.</p>
+<p class="note">The reference has no lock, because the tests call it one call at a time. One lock per machine is right at this size.</p>
+</section>
+
+<section part="layout" formats="machine-coding">
+<p>One file for each job, named after the job. The reviewer opens the tree before any code, so the tree is the first thing they mark. Here is the reference's tree.</p>
+<pre data-lang="python"><code>solution.py   SignalController, the class the tests call
+junction.py   Junction, the approaches and the conflict rule
+machine.py    Machine, the steps and the clock
+models.py     Phase, Timing</code></pre>
+<pre data-lang="java"><code>SignalController.java
+Junction.java
+Machine.java
+Phase.java
+Timing.java</code></pre>
+<p>Add a small demo that builds a junction with a green of 4, a yellow of 2 and a clearance of 1, prints a snapshot for every second of two laps, presses the button and prints again. It is what the reviewer runs first.</p>
+
+<h4>Spend the time in this order</h4>
+<p>{{fig:timeplan}} splits the round by stage. Get the first stage passing before you make anything pretty. A cycle that is right at every boundary second beats a half of everything. The time left after the last stage is for the demo, the review and the live change.</p>
+<figure data-timeplan></figure>
+
+<h4>What the reviewer will ask</h4>
+<ul>
+<li>"Where is the rule that crossing roads never go together?" Point at <code>conflict</code> and <code>buildPlan</code>, and show that the machine never checks it again.</li>
+<li>"Why no thread that sleeps?" Because the caller passes the time in, and a second clock can only disagree with the first.</li>
+<li>"What does light return at the exact second a step ends?" The next step's light, from the one rule that a step does not include its end second.</li>
+<li>"How would you test the junction alone?" Call <code>buildPlan</code> with a list of groups. No machine and no clock are needed.</li>
+<li>"Where would I add a new kind of request?" At the end of a clearance, the same place the walk and the new plan already wait.</li>
+</ul>
+</section>
+
+<section part="stages" formats="implementation">
+<p>Each stage below adds to the last one and never rewrites it. That is the real test of a split: if stage two makes you reopen stage one, stage one was split badly. The code shown in each stage is the finished reference, so it already carries things that later stages add, such as the walk and the waiting plan. Leave those out until their stage.</p>
+
+<h4 data-stage="cycle"></h4>
+<p>Keep the current phase, the current step and the second that step ends. Start at green with the end at the green time. To answer a question about a time, loop while the time is at or past the end: move to the next step and add its length to the end. {{fig:timeline}} shows one lap and the second each step ends. The test is <code>now &gt;= ends</code>, so at the end second the next step is already in force, and a clearance of 0 ends at the second it starts, so the loop passes through it.</p>
+<figure data-figure="timeline"></figure>
+<p>A light is the step's name if the step is green or yellow and the approach is in the current phase, and red otherwise. The all-red steps need no special case. They are the steps where nothing is going. Junction keeps the approaches in their display order, so the snapshot is four calls joined by spaces.</p>
+<pre data-code="Machine"></pre>
+<table class="compare">
+<thead><tr><th>Operation</th><th>Cost</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>light</code></td><td>O(steps passed)</td><td>One loop over the steps that ended since the last call, then one check</td></tr>
+<tr><td><code>snapshot</code></td><td>O(steps passed)</td><td>The same loop once, and then four checks that move nothing</td></tr>
+</tbody></table>
+<p><b>Tests that catch people:</b> the second a step ends, a clearance of 0, a green or yellow below 1, a clearance below 0, names in lower case or with spaces, an unknown approach, and a time many laps ahead.</p>
+
+<h4 data-stage="pedestrian"></h4>
+<p>Add a flag for a waiting request, and a walk step that lasts 10 seconds. A press first brings the machine up to the time, and then sets the flag, so a press at the very second a clearance ends is already in the next step and waits for the next gap. If the flag is already set, the press returns false and changes nothing.</p>
+<pre data-code="Machine.requestWalk"></pre>
+<p>The flag is read in one place only: when a clearance ends, after the phase has moved on. If it is set, the flag is cleared and the step becomes the walk, which ends 10 seconds later. When the walk ends, the green starts with its full time. {{fig:walk-gap}} shows a press at second 2 and what the roads do after it. The walk shows only at the walk step, and every other second says wait.</p>
+<figure data-figure="walk-gap"></figure>
+<p>Nothing from the first stage changes, and nothing is cut short. A press made during the walk is a new request, because the flag was cleared when the walk began, and it waits for the end of the next clearance. Both calls are O(steps passed).</p>
+<p><b>Tests that catch people:</b> a press at the second the gap ends, a press one second earlier, a clearance of 0, a press during the walk, three presses in a row, a press long after the start, and a walk that must delay the next green but not shorten it.</p>
+
+<h4 data-stage="plans"></h4>
+<p>A plan is a list of strings, and the junction turns it into phases only when it is safe. Each group is split at commas. Every name must be a known approach, seen only once in the whole plan, and no two names in one group may conflict. At the end, all four approaches must have been seen, so a plan that leaves a road out is refused. Anything else returns nothing, and the outer class returns false.</p>
+<pre data-code="Junction.conflict"></pre>
+<pre data-code="Junction.buildPlan"></pre>
+<p>An allowed plan is not swapped in at once. The machine keeps it in a waiting slot, and the swap is done at the end of a clearance, before the phase counter moves, by putting the counter back at 0. {{fig:swap}} shows a plan set at second 1: the phase that is running finishes with its yellow and its clearance, and then the new plan starts with its first phase. A second allowed plan simply replaces the slot, and a refused one never reaches the machine, so it cannot cancel anything.</p>
+<figure data-figure="swap"></figure>
+<pre data-code="Machine.changePlan"></pre>
+<p>Building a plan is O(approaches squared) at worst for the conflict check, which is a handful of comparisons. Setting it is O(steps passed), because the machine is brought up to the time first.</p>
+<p><b>Tests that catch people:</b> names in lower case or with spaces, a trailing comma, an empty list or an empty group, a name twice, two crossing roads in one phase, an approach missing, a refused plan that must not cancel a good one, the last good plan winning, a plan set at the second the gap ends, and a walk that comes before the new plan's first phase.</p>
+</section>
+
+<section part="twists" formats="classic machine-coding implementation">
+<p formats="classic">Expect two or three of these. A strong answer names the classes that change, and the ones that don't, before touching any detail.</p>
+<p formats="machine-coding">One of these may be the live change after the review. The strip under each one is the diff you should expect.</p>
+<p formats="implementation">The first of these is the last stage. If time is left after it, you may get another to talk through.</p>
+<p>In each strip, a class in colour changes, a class marked new is added, and a plain one stays as it is.</p>
+
+<h4 data-twist="plans">"Change which approaches go together, and in what order, while the signal keeps running."</h4>
+<div class="strip">
+<div class="cls changed"><b>Junction</b> <span>builds a plan from groups, after checking every group</span></div>
+<div class="cls changed"><b>Machine</b> <span>keeps a waiting plan and swaps it in at the end of a clearance</span></div>
+<div class="cls changed"><b>SignalController</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Phase</b> <span>same</span></div>
+<div class="cls"><b>Timing</b> <span>same</span></div>
+</div>
+<p>The cycle was data from the start: a list of phases. So a new order is a new list, and the only new code is the check that no phase holds two roads that cross. The running phase finishes first, because the end of a clearance is the one point where every light is already red.</p>
+
+<h4 data-twist="emergency">"An ambulance is coming from the north. Give it a green as soon as it is safe."</h4>
+<div class="strip">
+<div class="cls changed"><b>Machine</b> <span>a second waiting request, for one approach, served at the end of a clearance</span></div>
+<div class="cls changed"><b>SignalController</b> <span>one more call to pass along</span></div>
+<div class="cls"><b>Junction</b> <span>same, and it already builds a one-road phase</span></div>
+<div class="cls"><b>Phase, Timing</b> <span>same</span></div>
+</div>
+<p>It is a request served at a safe point, like the walk. A green "as soon as it is safe" is not an instant switch: the running yellow and the clearance still happen, so every crossing road is red before the ambulance goes. Then the cycle carries on from the phase after the one it interrupted.</p>
+
+<h4 data-twist="night-flash">"At night every light flashes yellow, and in the morning the cycle resumes."</h4>
+<div class="strip">
+<div class="cls changed"><b>Machine</b> <span>a mode beside the cycle, entered at the end of a clearance and left to resume the cycle</span></div>
+<div class="cls changed"><b>SignalController</b> <span>two more calls to pass along, or one that takes a mode</span></div>
+<div class="cls"><b>Junction, Phase, Timing</b> <span>same</span></div>
+</div>
+<p>This is a mode of the machine, and not a new kind of light. Ask what the cycle resumes from: the phase after the last one that ran is the natural answer. The flash also has to wait for a safe moment, and the end of a clearance is the only one.</p>
+
+<h4 data-twist="turn-arrows">"Left turns need their own green arrow, which can run while the opposite road goes straight."</h4>
+<div class="strip">
+<div class="cls changed"><b>Phase</b> <span>holds movements, not approaches</span></div>
+<div class="cls changed"><b>Junction</b> <span>the conflict rule is asked of two movements</span></div>
+<div class="cls changed"><b>SignalController</b> <span>a light is asked for a movement</span></div>
+<div class="cls"><b>Machine, Timing</b> <span>same: the steps and the clock do not change</span></div>
+</div>
+<p>A phase is now a set of movements, and the conflict matrix grows from approaches to movements. The sequencing, the timing and the waiting point are the same code, which is why they were kept apart from the roads.</p>
+
+<h4 data-twist="sensors">"Sensors tell us when no car is waiting. Skip a green then, and extend a green while cars keep coming."</h4>
+<div class="strip">
+<div class="cls new"><b>Duration</b> <span>a replaceable answer to how long a green runs</span></div>
+<div class="cls changed"><b>Machine</b> <span>asks it when a green starts, and again as it ends</span></div>
+<div class="cls changed"><b>Timing</b> <span>becomes the fixed answer</span></div>
+<div class="cls"><b>Junction, Phase</b> <span>same</span></div>
+</div>
+<p>How long a phase runs becomes a decision the machine asks for, so a new answer is a new class. The yellow and the clearance never go through it, because a sensor must never shorten a safety step.</p>
+</section>
+
+<section part="mistakes" formats="classic machine-coding implementation">
+<p>These cost marks again and again, and each one has a cheap fix.</p>
+<ul>
+<li>Working out every light from the time with one formula, so a pause in the cycle needs a rewrite.</li>
+<li>A separate clock for each light, which drift apart until two crossing roads are green together.</li>
+<li>A thread that sleeps between lights, which adds a second clock and makes every test depend on time.</li>
+<li>Writing north and south, then east and west, into the cycle code, so a different layout is a different program.</li>
+<li>Getting the boundary second wrong: a step includes its start second and never its end second.</li>
+<li>Switching at once on a button press or a new order, which cuts a yellow short.</li>
+<li>Checking only the first approach of a group for a conflict, or forgetting to refuse a plan that leaves a road out.</li>
+<li formats="machine-coding implementation">Throwing on a bad request. The spec asks for the empty string or false.</li>
+<li formats="classic machine-coding">No answer for two threads reading the lights at once.</li>
+</ul>
+</section>

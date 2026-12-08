@@ -1,0 +1,449 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  zero: 0
+  hw_type: 'acc-80'
+  versions: [7, 6]
+  old_eta_mm: '0.79'
+  old_eta_hbm: '0.86'
+  old_stretch: '1.0'
+  p90: ['0.07', '0.09']
+  run_ids: ['mr-20418', 'mr-20419']
+  shape_id: 'sh-07'
+  measured_c: '1,742'
+  measured_r: '1,580'
+  spreads: ['0.012', '0.017']
+  pred_ids: ['pr-3311', 'pr-3312']
+  model_version: 'cm-14'
+  driver: 'drv-551'
+  drift_median: '+0.13'
+  spot_shape: 'sh-19'
+  spot_times: ['2,210', '2,480']
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one multiply priced from the constants}
+  - {id: compute, role: answer, label: arithmetic and memory per shard}
+  - {id: links, role: answer, label: what each layout must send}
+  - {id: overlap, role: answer, label: sending while multiplying}
+  - {id: measuring, role: answer, label: timing real runs}
+  - {id: fitting, role: answer, label: fitting and scoring the constants}
+  - {id: logging, role: answer, label: keeping every prediction}
+  network:
+    style: system
+    nodes:
+    - {id: engineer, label: Engineer, kind: client, layer: 0, note: picks how to split}
+    - {id: planner, label: Planner, kind: service, lane: write, layer: 1, note: ranks the layouts, hover: 'Takes one multiply and its group, asks for each layout''s price, ranks them and rules some out'}
+    - id: costmodel
+      label: Cost model
+      kind: service
+      lane: read
+      layer: 2
+      note: prices one layout
+      hover: 'Pure arithmetic over the shape and the constants it reads, so the same version always gives the same answer'
+      compartments:
+      - title: each layout's terms
+        lines:
+        - {text: arithmetic per shard, reveal: compute}
+        - {text: bytes through memory, reveal: compute}
+        - {text: 'each collective: steps and bytes', reveal: links}
+        - {text: 'longer side, stretched, plus one chunk', reveal: overlap}
+    - {id: runner, label: Runner, kind: worker, lane: write, layer: 2, reveal: measuring, note: times real runs, hover: 'Times configurations on real accelerators, for calibration and for close calls'}
+    - {id: cluster, label: Accelerators, kind: external, layer: 3, reveal: measuring, note: machines kept for timing, hover: 'A block of machines reserved for timing runs'}
+    - {id: fitter, label: Fitter, kind: worker, lane: write, layer: 4, reveal: fitting, note: fits the constants, hover: 'Fits the constants per hardware type, scores them on shapes it never saw, and publishes a version'}
+    - id: profiles
+      label: Profiles
+      kind: database
+      layer: 5
+      note: constants per hardware
+      hover: 'Fitted constants per hardware type, each version kept and never edited'
+      compartments:
+      - title: each hardware type
+        lines:
+        - {text: 'version, never edited'}
+        - {text: share of peak compute, reveal: compute}
+        - {text: share of memory speed, reveal: compute}
+        - {text: latency and speed of each link, reveal: links}
+        - {text: slowdown beside a collective, reveal: overlap}
+        - {text: error on shapes the fit never saw, reveal: fitting}
+    - {id: predictions, label: Predictions, kind: database, layer: 5, reveal: logging, note: every answer given, hover: 'Every prediction with the versions that made it, and the run that measured it'}
+    - {id: measurements, label: Measured runs, kind: database, layer: 3, reveal: measuring, note: every timing taken, hover: 'Every timed configuration, with its hardware, driver and spread'}
+    edges:
+    - {from: engineer, to: planner, label: asks about one multiply}
+    - {from: planner, to: costmodel, label: asks each layout's price}
+    - {from: planner, to: predictions, label: keeps each answer, reveal: logging}
+    - {from: planner, to: runner, label: asks to time a close call, reveal: measuring}
+    - {from: costmodel, to: profiles, label: reads the constants}
+    - {from: runner, to: cluster, label: times runs, reveal: measuring}
+    - {from: runner, to: fitter, label: says the grid is done, reveal: fitting}
+    - {from: runner, to: measurements, label: writes each timing, reveal: measuring}
+    - {from: measurements, to: fitter, label: gives the timings, reveal: fitting}
+    - {from: fitter, to: profiles, label: publishes a new version, reveal: fitting}
+    - {from: fitter, to: predictions, label: checks answers against timings, reveal: logging}
+
+- id: predict
+  form: sequence
+  title: Pricing the layouts of one multiply
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: engineer, of: diagram}
+    - {id: planner, of: diagram}
+    - {id: costmodel, of: diagram}
+    - {id: profiles, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: predictions, of: diagram}
+    frames:
+    - {id: close-call, label: when two layouts are close}
+    messages:
+    - {from: engineer, to: planner, label: shape, detail: 'The engineer sends the shape, {{m_train}} by {{k_dim}} by {{n_dim}}, the group of {{p_machine}}, the hardware type, and the layouts the input arrives in and the output must leave in.'}
+    - {from: planner, to: costmodel, label: price, detail: 'The planner lists the layouts the group allows: split by rows, by columns, or by the inner dimension. For each it names the collectives that turn the input into what a shard needs, and a shard''s output into the layout asked for.'}
+    - {from: costmodel, to: profiles, label: read, detail: 'The cost model reads the published profile of that hardware type: fitted efficiencies, bandwidths and step latencies, the stretch, and the error each regime reached on shapes the fit never saw.'}
+    - {from: profiles, to: costmodel, label: version, reply: true, detail: 'The profile comes back with its version number, which every prediction made from it carries.'}
+    - {from: costmodel, label: terms, detail: 'For each layout it prices compute, memory traffic, each collective as its steps times a latency plus bytes over bandwidth, and the overlap: the longer of stretched compute and the chunked link, plus one chunk of the shorter.'}
+    - {from: costmodel, to: planner, label: times, reply: true, detail: 'Each layout comes back with its terms, its time and the term that set it: {{t_eff_r_train}} split by rows, {{t_eff_c_train}} by columns, {{t_eff_i_train}} by the inner dimension.'}
+    - {from: planner, label: rule out, detail: 'A layout predicted more than {{rule_out_ratio}} times the best is ruled out. Columns, at {{ratio_c_r_train}} times rows, is too close to call.'}
+    - {from: planner, to: runner, label: time both, frame: close-call, detail: 'For a close call the planner asks the runner to time both layouts on a real group, a few seconds each.'}
+    - {from: runner, to: planner, label: timings, reply: true, frame: close-call, detail: 'The measured times settle the choice. The runner also records them, and the next fit and the drift check use them.'}
+    - {from: planner, to: predictions, label: log, detail: 'Every prediction is logged with the profile version and the cost model version that made it, and the run that measured it, if any.'}
+    - {from: planner, to: engineer, label: ranked, reply: true, detail: 'The engineer gets the layouts ranked, each with its breakdown, and which were ruled out and which were measured.'}
+
+- id: calibrate
+  form: sequence
+  title: Calibrating a hardware type
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: planner, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: cluster, of: diagram}
+    - {id: measurements, of: diagram}
+    - {id: fitter, of: diagram}
+    - {id: profiles, of: diagram}
+    messages:
+    - {from: planner, to: runner, label: start, detail: 'A new hardware type, or a new driver on an old one, starts a campaign: {{grid_shapes}}, each timed as {{configs_shape}}, which is {{grid_configs}}.'}
+    - {from: runner, to: cluster, label: tests, detail: 'The runner reserves {{p_wide}} and first runs tests that each isolate one constant: large multiplies, small ones that mostly read memory, and each collective swept across sizes, inside and between machines.'}
+    - {from: cluster, to: runner, label: timings, reply: true, detail: 'Each test comes back as the median of its repeats, after a warm-up long enough for the clocks to settle.'}
+    - {from: runner, to: cluster, label: grid, detail: 'Then every configuration of the grid, one at a time, each taking about {{config_s}} to time and record on the warm block.'}
+    - {from: cluster, to: runner, label: medians, reply: true, detail: 'Each comes back as the median of its repeats and their spread, expected near {{run_noise}}. One that spreads much more is run again.'}
+    - {from: runner, to: measurements, label: record, detail: 'Each result is written with its hardware type, driver, shape and layout, keyed by the campaign and the configuration, so a retried run replaces its own row.'}
+    - {from: runner, to: fitter, label: done, detail: 'The runner tells the fitter the campaign is complete. The whole grid cost {{grid_cost}}.'}
+    - {from: fitter, to: measurements, label: read, detail: 'The fitter reads the campaign. Half the shapes are for checking the constants, and every configuration of the other half is held back for scoring, picked so each regime gets {{per_regime}}.'}
+    - {from: fitter, label: fit, detail: 'It fits each constant from the test that isolates it, checks the full configurations of the fitting shapes, then scores the shapes it held back, regime by regime.'}
+    - {from: fitter, to: profiles, label: publish, detail: 'Only if, in every regime, at most a tenth of the held-back runs miss {{err_band}} does it publish a new version. Otherwise the old version stays in use and the gap is reported.'}
+
+- id: drift
+  form: sequence
+  title: A driver update moves a constant between campaigns
+  reveal:
+  - {id: drift, role: answer, label: the fitter sees the shift}
+  - {id: after, role: answer, label: the next request in that regime}
+  sequence:
+    numbered: true
+    actors:
+    - {id: costmodel, of: diagram}
+    - {id: profiles, of: diagram}
+    - {id: fitter, of: diagram}
+    - {id: predictions, of: diagram}
+    - {id: measurements, of: diagram}
+    messages:
+    - {from: fitter, to: measurements, label: timings, detail: 'Driver {{given.driver}} went out on {{given.hw_type}} with no campaign. The fitter reads the last {{per_regime}} close calls of each regime timed on it.'}
+    - {from: fitter, to: predictions, label: predictions, detail: 'It reads the prediction logged for each of those runs, with the profile version that made it.'}
+    - {from: fitter, label: 'off by {{given.drift_median}}', detail: 'In the link-bound regime the median signed error is {{given.drift_median}}, outside {{err_band}}. Averaged over that many runs the scatter is small, so a steady shift stands out within one window.'}
+    - {from: fitter, to: profiles, label: uncovered, detail: 'It marks the link-bound regime of {{given.hw_type}} on {{given.driver}} uncovered, so no prediction there rules anything out.'}
+    - {from: fitter, label: new campaign, detail: 'It asks the runner for a campaign for the new driver. Until a new version passes, the old constants stay, flagged.'}
+    - {from: costmodel, to: profiles, label: read, reveal: after, detail: 'A request in the link-bound regime on that driver comes in.'}
+    - {from: profiles, to: costmodel, label: uncovered, reply: true, reveal: after, detail: 'The profile comes back with that regime marked uncovered.'}
+    - {from: costmodel, label: terms only, reveal: after, detail: 'Every term is still priced and shown, but nothing is ruled out, and the planner times the candidates instead.'}
+
+- id: spot-check
+  form: sequence
+  title: Timing a ruled-out layout anyway
+  reveal:
+  - {id: check, role: answer, label: a ruled-out layout picked for a check}
+  - {id: reversal, role: answer, label: what a reversal does}
+  sequence:
+    numbered: true
+    actors:
+    - {id: planner, of: diagram}
+    - {id: runner, of: diagram}
+    - {id: predictions, of: diagram}
+    - {id: fitter, of: diagram}
+    - {id: profiles, of: diagram}
+    messages:
+    - {from: planner, label: rules one out, detail: 'For shape {{given.spot_shape}} the inner split is predicted beyond {{rule_out_ratio}} times rows, so it is ruled out. It is one of the {{spot_share}} of the month''s {{rule_outs_month}} picked for a check.'}
+    - {from: planner, to: runner, label: time it too, detail: 'The planner asks the runner to time the ruled-out layout and the best one, a few seconds each, after the engineer already has the answer.'}
+    - {from: runner, to: planner, label: timings, reply: true, detail: 'Inner {{given.spot_times[0]}} µs, rows {{given.spot_times[1]}} µs: the ruled-out layout was faster.'}
+    - {from: planner, to: predictions, label: keeps both, detail: 'Both timings are kept beside the prediction they test.'}
+    - {from: fitter, to: predictions, label: reversed, reveal: reversal, detail: 'The fitter finds a check that reversed a verdict. A month of checks with none would only have shown the rate of wrong rule-outs is under {{spot_bound}}.'}
+    - {from: fitter, to: profiles, label: no rule-outs, reveal: reversal, detail: 'It marks that regime so the planner rules nothing out in it until the fitter has looked for the missing term.'}
+
+- id: budget
+  form: chart
+  title: 'One shard''s time terms in a training call'
+  reveal:
+  - {id: terms, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Compute, value: '{{t_comp_train}}', tone: accent}
+      - {label: 'Memory traffic, columns', value: '{{t_mem_c_train}}', tone: good}
+      - {label: 'Collectives, columns', value: '{{comm_c_train}}'}
+      - {label: 'Collective, rows', value: '{{comm_r_train}}'}
+      - {label: 'Collectives, inner dimension', value: '{{comm_i_train}}'}
+
+- id: records
+  form: network
+  title: What the model keeps
+  caption: 'Fitted profiles, measured runs and logged predictions, with example rows'
+  reveal:
+  - {id: profile, role: answer, label: the fitted constants of one hardware type}
+  - {id: runs, role: answer, label: what was measured}
+  - {id: log, role: answer, label: what was predicted}
+  network:
+    style: tables
+    nodes:
+    - id: profiles
+      label: profiles
+      note: 'One row per hardware type, version and shape class. A version is never edited; a refit adds one.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: hw_type, sub: text, badge: pk, note: 'The accelerator and the machine it sits in'}
+        - {text: version, sub: int, badge: pk, note: Raised at every refit}
+        - {text: shape_class, sub: text, badge: pk, note: 'large or small, by the tokens a shard multiplies'}
+        - {text: eta_mm, sub: real, note: Share of peak compute a multiply reaches}
+        - {text: eta_hbm, sub: real, note: Share of memory bandwidth it reaches}
+        - {text: stretch, sub: real, note: Compute slowdown with a collective beside it}
+        - {text: p90_error, sub: real, note: 'Error on shapes the fit never saw, nine runs in ten'}
+      - title: example rows
+        columns: [hw_type, version, shape_class, eta_mm, eta_hbm, stretch, p90_error]
+        lines:
+        - cells: ['{{given.hw_type}}', '{{given.versions[0]}}', large, '{{eta_mm}}', '{{eta_hbm}}', '{{overlap_factor}}', '{{given.p90[0]}}']
+        - cells: ['{{given.hw_type}}', '{{given.versions[1]}}', large, '{{given.old_eta_mm}}', '{{given.old_eta_hbm}}', '{{given.old_stretch}}', '{{given.p90[1]}}']
+    - id: runs
+      label: measured_runs
+      note: 'One row per configuration timed. Keyed by campaign and configuration, so a retry replaces its row.'
+      reveal: runs
+      compartments:
+      - title: columns
+        lines:
+        - {text: run_id, sub: text, badge: pk, note: The timed configuration}
+        - {text: hw_type, sub: text, note: 'With the driver, what it ran on'}
+        - {text: shape_id, sub: text, note: 'M, K and N, and whether it is held back'}
+        - {text: layout, sub: text, note: 'rows, columns or inner'}
+        - {text: median_us, sub: real, note: Median of the repeats after warm-up}
+        - {text: spread, sub: real, note: 'Between repeats; a large one is rerun'}
+      - title: example rows
+        columns: [run_id, hw_type, shape_id, layout, median_us, spread]
+        lines:
+        - cells: ['{{given.run_ids[0]}}', '{{given.hw_type}}', '{{given.shape_id}}', columns, '{{given.measured_c}}', '{{given.spreads[0]}}']
+        - cells: ['{{given.run_ids[1]}}', '{{given.hw_type}}', '{{given.shape_id}}', rows, '{{given.measured_r}}', '{{given.spreads[1]}}']
+    - id: logged
+      label: predictions
+      note: 'Every answer the planner gave, so the model''s error is measured on real use too.'
+      reveal: log
+      compartments:
+      - title: columns
+        lines:
+        - {text: prediction_id, sub: text, badge: pk, note: One layout of one request}
+        - {text: profile_version, sub: int, note: The constants it used}
+        - {text: model_version, sub: text, note: The cost model code it ran}
+        - {text: predicted, sub: real, note: 'Its time, with every term beside it'}
+        - {text: run_id, sub: text, badge: fk, ref: runs.run_id, note: 'The run that measured it, if one did'}
+      - title: example rows
+        columns: [prediction_id, profile_version, model_version, predicted, run_id]
+        lines:
+        - cells: ['{{given.pred_ids[0]}}', '{{given.versions[0]}}', '{{given.model_version}}', '{{t_eff_c_train}}', '{{given.run_ids[0]}}']
+        - cells: ['{{given.pred_ids[1]}}', '{{given.versions[0]}}', '{{given.model_version}}', '{{t_eff_r_train}}', '{{given.run_ids[1]}}']
+
+- id: intensity
+  form: chart
+  title: Operations per byte of one shard, by layout
+  reveal:
+  - {id: train, role: answer, label: a training call}
+  - {id: serve, role: answer, label: a serving step}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: 'Where a shard stops waiting on memory', value: '{{fit_balance}}', tone: accent}
+      - {label: 'Columns, training', value: '{{ai_c_train}}', tone: good}
+      - {label: 'Rows, training', value: '{{ai_r_train}}', tone: good}
+      - {label: 'Inner dimension, training', value: '{{ai_i_train}}', tone: good}
+      - {label: 'Columns, serving', value: '{{ai_c_serve}}', tone: bad, reveal: serve}
+
+- id: collectives
+  form: row
+  title: What each layout must send
+  reveal:
+  - {id: call, role: example, label: how the call's input comes and its output goes}
+  - {id: needs, role: answer, label: the collectives each layout needs}
+  row:
+    strips:
+    - label: The training call
+      cells:
+      - {text: input arrives, sub: split by rows}
+      - {text: output leaves, sub: split by rows}
+    - label: Split by rows
+      reveal: needs
+      cells:
+      - {text: gather the weights, sub: all-gather}
+      - {text: nothing after, sub: rows stay rows}
+      - {text: '{{comm_r_train}}', sub: on the fast link}
+    - label: Split by columns
+      reveal: needs
+      cells:
+      - {text: gather the input, sub: all-gather}
+      - {text: swap the output, sub: all-to-all}
+      - {text: '{{comm_c_train}}', sub: on the fast link}
+    - label: Split by the inner dimension
+      reveal: needs
+      cells:
+      - {text: swap the input, sub: all-to-all}
+      - {text: sum the partials, sub: reduce-scatter}
+      - {text: '{{comm_i_train}}', sub: on the fast link}
+
+- id: wide
+  form: chart
+  title: Collectives across eight machines
+  reveal:
+  - {id: terms, role: answer, label: the column split against its compute}
+  - {id: flat, role: answer, label: the same as one pass round all of them}
+  - {id: rows, role: answer, label: the row split instead}
+  chart:
+    x: {kind: category}
+    y: {scale: linear}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Compute of one shard, value: '{{t_comp_wide}}', tone: good}
+      - {label: 'Column split, as the library runs it', value: '{{comm_c_wide}}', tone: accent}
+      - {label: 'Column split, one flat ring', value: '{{comm_c_flat_wide}}', tone: bad, reveal: flat}
+      - {label: 'Row split, weight gather', value: '{{comm_r_wide}}', tone: bad, reveal: rows}
+
+- id: overlap
+  form: chart
+  title: 'The column split''s call, laid out in time'
+  reveal:
+  - {id: lanes, role: answer}
+  chart:
+    x: {kind: number, label: µs from the start of the call}
+    bands:
+    - id: serial
+      label: One after the other
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{t_comp_train}}', label: compute}
+      - {start: '{{t_comp_train}}', end: '{{t_serial_c_train}}', label: collectives}
+    - id: link
+      label: 'The link, in chunks'
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{t_link_chunked_c}}', label: busy in turns}
+      - {start: '{{t_comp_shared}}', end: '{{t_eff_c_train}}', label: last chunk}
+    - id: chunked
+      label: Overlapped
+      ends: half
+      spans:
+      - {start: '{{given.zero}}', end: '{{t_comp_shared}}', label: 'compute, stretched'}
+      - {start: '{{t_comp_shared}}', end: '{{t_eff_c_train}}', label: exposed}
+
+- id: crossover
+  form: row
+  title: Where does each layout stop hiding its collectives?
+  reveal:
+  - {id: call, role: setup, label: the call and its group}
+  - {id: rows, role: answer, label: gathering the weights}
+  - {id: activations, role: answer, label: moving the activations}
+  row:
+    strips:
+    - label: This call
+      cells:
+      - {text: '{{m_train}}', sub: in the call}
+      - {text: '{{p_machine}}', sub: 'in the group, one machine'}
+    - label: Split by rows
+      reveal: rows
+      cells:
+      - {text: '{{m_star_r}}', sub: fewest that hide it, tone: accent}
+      - {text: '{{comm_r_train}}', sub: the gather}
+      - {text: '{{t_comp_shared}}', sub: compute at this call, tone: good}
+      then: Fewer tokens than that and the gather shows
+    - label: Split by columns
+      reveal: activations
+      cells:
+      - {text: '{{t_link_chunked_c}}', sub: link in one machine, tone: accent}
+      - {text: '{{comm_c_wide}}', sub: 'at {{p_wide}}', tone: bad}
+      - {text: '{{t_comp_wide}}', sub: 'compute at {{p_wide}}'}
+      then: 'More tokens don''t help: both sides grow with them'
+
+- id: fit-loop
+  form: network
+  title: Turning a measured grid into a profile
+  reveal:
+  - {id: loop, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: grid, label: Grid measured, kind: state}
+    - {id: fit, label: Check the constants on half the shapes}
+    - {id: score, label: Score the shapes held back}
+    - {id: gate, label: 'A tenth or fewer miss, in every regime?', kind: decision}
+    - {id: one-regime, label: 'Off in one regime only?', kind: decision}
+    - {id: publish, label: Publish a new version, kind: end, tone: good}
+    - {id: add-term, label: 'Find the missing term, refit', kind: end, tone: accent}
+    - {id: hold, label: 'Keep the old version, report', kind: end, tone: bad}
+    edges:
+    - {from: grid, to: fit}
+    - {from: fit, to: score}
+    - {from: score, to: gate}
+    - {from: gate, to: publish, label: 'yes'}
+    - {from: gate, to: one-regime, label: 'no'}
+    - {from: one-regime, to: add-term, label: 'yes'}
+    - {from: one-regime, to: hold, label: 'no'}
+
+- id: rule
+  form: row
+  title: Can the model rule a layout out?
+  reveal:
+  - {id: predicted, role: setup, label: three predictions for one call}
+  - {id: verdict, role: answer, label: the rule applied}
+  - {id: measured, role: answer, label: the close call timed}
+  row:
+    strips:
+    - label: Predicted
+      cells:
+      - {text: '{{t_eff_r_train}}', sub: split by rows}
+      - {text: '{{t_eff_c_train}}', sub: split by columns}
+      - {text: '{{t_eff_i_train}}', sub: split by the inner dimension}
+    - label: Against the best
+      reveal: verdict
+      cells:
+      - {text: rows, sub: the best, tone: good}
+      - {text: '{{ratio_c_r_train}}', sub: 'columns, under {{rule_out_ratio}}', tone: accent}
+      - {text: '{{ratio_i_r_train}}', sub: 'inner, over {{rule_out_ratio}}', tone: bad}
+      then: 'Inner is ruled out; columns must be timed'
+    - label: Timed on the group
+      reveal: measured
+      cells:
+      - {text: '{{given.measured_r}} µs', sub: split by rows, tone: good}
+      - {text: '{{given.measured_c}} µs', sub: split by columns}
+      then: 'Columns is about a tenth slower, as predicted. Rows is kept, and both timings join the next fit'

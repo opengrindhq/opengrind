@@ -1,0 +1,3 @@
+Design a shared platform that runs large language models for many unrelated customers at once. Each customer sends prompts through an API and expects streamed answers, and each gets a fair share of a costly pool of accelerators. Some customers reuse long system prompts, so keeping intermediate attention state around for them can save a lot of work.
+
+The platform must keep one tenant's heavy traffic from starving another, protect customer data from leaking across cache entries, and keep time to first token low under bursty load. Walk me through how requests are admitted and scheduled across tenants, how cached state is shared safely and evicted, how the pool scales up and down with demand, and how you would measure isolation and cost per token for each customer.

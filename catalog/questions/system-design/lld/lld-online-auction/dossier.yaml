@@ -1,0 +1,266 @@
+schema: 1
+
+clarifications:
+  - question: Do we take payment from the winner or pay the seller?
+    answer: No. The house only says who won and at what price. Payment is out of scope.
+  - question: Do bidders and sellers need accounts or logins?
+    answer: No. A bidder or a seller is only a name on a call.
+  - question: Can a seller withdraw an item once it is listed?
+    answer: No. Items are never removed.
+  - question: Do I need to tell a bidder when they are outbid?
+    answer: No notifications. The calls only return answers.
+  - question: How many items and bids can there be?
+    answer: A few thousand items and a few hundred bids on each at most. A scan over one item's bids is fine.
+  - question: Will calls come from several threads at once?
+    answer: The tests call one method at a time. Be ready to say what would break with two bidders at once, but do not build for it.
+  - question: Should I write a main program or a demo?
+    answer: Not for the tests. They call the AuctionHouse class directly.
+
+entities:
+  - class: AuctionHouse
+    responsibility: The front door the tests call. It passes each call along and turns nothing into each method's empty answer, and it holds no rule of its own.
+  - class: Listings
+    responsibility: The bookkeeping. It owns every auction by id and runs the checks every bid shares, the item exists, the bidder is not the seller, the deadline and the closed state, before it asks anyone whether the bid counts.
+  - class: Auction
+    responsibility: The facts about one item kept together, its seller, start price, end time, bids in order, closed flag and winner.
+  - class: Bid
+    responsibility: One bid that counted, with its bidder, amount and time. It never changes once made.
+  - class: AuctionRule
+    responsibility: The part that differs between kinds of auction, as one replaceable part. It says whether a bid counts, which bid outsiders may see, and who wins. In Python it can be duck typing rather than a class.
+    optional: true
+  - class: EnglishRule
+    responsibility: Open bidding. Each bid must beat the last, everyone sees the best, and the last bid wins.
+  - class: SealedRule
+    responsibility: Hidden bidding. One bid per bidder at or above the start price, nothing shown until the close, and the highest amount wins with ties going to the earlier time.
+    optional: true
+
+approaches:
+  - id: one-class
+    name: Everything in the class the tests call
+    idea: AuctionHouse keeps a few maps for prices, leaders and times, and each method checks everything inline.
+    keyInsight: It passes the first stage, which is why people stop here. Every later kind of auction becomes another branch in every method.
+    commonMistakes:
+      - The deadline and seller checks copied into each branch.
+      - The state of one item spread over several maps that must be kept in step.
+  - id: auction-subclasses
+    name: A subclass of the auction for each kind
+    idea: An open auction class and a hidden-bid auction class, each with its own place bid method.
+    keyInsight: Each subclass copies the seller, the deadline and the bid list to change a few answers, and the shared checks drift apart between them.
+    commonMistakes:
+      - The deadline checked in one subclass and forgotten in the other.
+      - A close method that has to test which subclass it holds.
+  - id: shared-checks-and-a-rule
+    name: Shared checks in one class, the difference in a rule object
+    strong: true
+    idea: A listings class owns the auctions and runs every check that holds whatever the kind. Each auction holds a small rule that says whether a bid counts, what is shown and who wins.
+    keyInsight: The things that change between kinds are exactly three answers, so give them one home with three methods. The shared checks are written once, a new kind is a new class, and winners, ties included, are decided in one scan that keeps the best so far.
+    commonMistakes:
+      - The rule checking the deadline itself, so a new kind can forget it.
+      - The winner worked out again on every read instead of stored once.
+
+wrongApproaches:
+  - id: subclass-per-kind
+    idea: Make a subclass of Auction for each kind of auction.
+    whyWrong: The subclasses copy the seller, the deadline and the bid list and differ by a few answers, and the shared checks must be repeated in each.
+    counterexample: A new kind of auction arrives. Count the methods and the checks you have to copy to add it.
+    probe: What does one kind of auction hold that another does not, apart from how it answers three questions?
+    figures: [classes:sealed]
+  - id: kind-switch
+    idea: Keep a kind name on the auction and switch on it inside place bid, the readers and close.
+    whyWrong: Every new kind edits every method, and one switch is easy to forget.
+    counterexample: A new kind of auction arrives with its own idea of which bid counts and who wins. How many places name the kinds in your code?
+    probe: If a new kind came tomorrow, which methods would you edit?
+    figures: [classes:sealed]
+  - id: add-before-checking
+    idea: Add the bid to the list first, then check whether it counted, and remove it if not.
+    whyWrong: A refused bid has already changed the count, and the repair can be forgotten on one path.
+    counterexample: Place a bid at a time past the end time. After it returns false, what does bid_count say?
+    probe: After a bid that is refused, what has changed in your auction?
+    figures: [bid]
+  - id: time-wins-over-state
+    idea: Check only the time of a bid, not whether the item has been closed.
+    whyWrong: Times on calls need not rise, so a bid with an early time can arrive after the item has closed and change the winner.
+    counterexample: The auction is over and has been settled, then a bid arrives stamped with a time before the end time. What does the leader say now?
+    probe: What stops a bid from being added once the auction is over?
+    figures: [item, deadline]
+  - id: sort-by-time
+    idea: Sort the bids by time to find the first or the last.
+    whyWrong: The order of the calls is the order the bids came in, and times may jump around, so sorting changes the answer.
+    counterexample: Bid 100 at time 8, then 120 at time 3. Which bid is the latest, and which is the highest?
+    probe: What does your code use to decide which bid came first?
+    figures: [bid]
+  - id: float-money
+    idea: Hold money as decimals.
+    whyWrong: Amounts are whole cents, and comparing floats can be a cent out.
+    counterexample: A bid of 5000000000 cents and one of 5000000001. Does your type tell them apart?
+    probe: What type holds an amount, and how big can it be?
+
+hints:
+  - level: 1
+    text: Which checks does every bid need, whatever kind of auction it is? Can they live in exactly one place?
+    when: Their classes are drawn but each method checks the seller and the deadline on its own.
+  - level: 2
+    text: Keep the facts about one item, its seller, prices and bids, together in one small object rather than in several maps.
+    when: The state of one item is spread over more than one structure.
+  - level: 3
+    text: Imagine one more kind of auction arriving next week. What would you have to open?
+    when: They answered the first hint but see no reason to separate what differs.
+  - level: 4
+    text: Separate the rule for whether a bid counts from the code that stores bids, so each can change on its own.
+    when: The check for a bid has grown many branches by kind.
+  - level: 5
+    text: Hand each item an object with a few methods that answer the questions that differ. A second kind is then a second object with the same methods.
+    when: They see the problem but not how to split it.
+
+deepDives:
+  - question: Walk me through a bid that comes in with a time past the end time. What has changed when it returns?
+    goodAnswer: Nothing. The shared checks run before the bid is added, so a refused bid is not in the list and does not count. The outer class turns the refusal into false.
+    stage: bidding
+    push: The same late bid is also below the start price. Which check turns it away first, and does the order matter?
+    figures: [bid, deadline:calls]
+  - question: Where does the rule that a bid must beat the best live, and how many places would change if it changed?
+    goodAnswer: In one place, the rule for the kind of auction, and it is short because the last bid of an open item is also its highest. Changing it changes that class only.
+    stage: bidding
+    push: Sellers now want each bid to beat the best by at least 5 cents. Show the one method that changes.
+    figures: [bid, classes:base]
+  - question: Two bidders bid 120 and 130 at the same moment on an item whose best bid is 100. What goes wrong and how would you protect it?
+    goodAnswer: Both read 100 and both are added, possibly with the 130 first, so the last bid is no longer the highest. Checking and adding must be one step, which is the one bid method, so one lock on the class that owns the auctions, readers included, is enough. The rules run inside it and need none of their own.
+    stage: bidding
+    push: Your lock covers every auction at once. What does one busy item do to bids on all the others, and how would you narrow it?
+    figures: [bid]
+  - question: A bid arrives stamped with an early time after the item has closed. What happens, and why?
+    goodAnswer: It is refused. The closed flag is checked as well as the time, because times on calls need not rise and the time alone would let it in.
+    stage: closing
+    push: Times on calls need not rise. Why is checking the time alone not enough, and which field makes the refusal safe?
+    figures: [item, deadline]
+  - question: What does closing twice return, and how do you make sure it does?
+    goodAnswer: The same winner. The winner is chosen once at the first close and stored, and every later close and the price read the stored one.
+    stage: closing
+    push: After the item has closed, a close arrives carrying a time before the end. What does it return, and why?
+    figures: [item]
+  - question: Three bidders offer the same highest amount. Who wins and how does your code decide?
+    goodAnswer: The one with the smallest time, and if the times are equal too, the one whose call came first. One scan keeps the best so far and replaces it only on a strictly higher amount, or an equal amount with a strictly smaller time.
+    stage: sealed
+    push: Two bids tie on amount and on time. Which comparison in your scan keeps the earlier call, and what breaks if it allows equal?
+    figures: [tie]
+  - question: What did the second kind of auction change in your code, and what did it leave alone?
+    goodAnswer: A new rule class and one more way to list an item. The shared checks, the bookkeeping, the deadline and closing did not change.
+    stage: sealed
+    push: A sealed item shows no leader until the close. Which method answers that, and what does highest_bid show in the meantime?
+    figures: [classes:sealed, tie]
+
+followUps:
+  - question: Some auctions should be sealed, where nobody sees the bids until the end. What changes?
+    goodAnswer: A new rule with its own idea of which bid counts, what is shown and who wins, and one more way to list. Listing, the deadline and closing are shared and do not change.
+    twist: sealed-bid
+    figures: [classes:sealed]
+  - question: A Dutch auction starts high and the price falls over time, and the first bidder to accept it wins. How do you add it?
+    goodAnswer: A new rule whose price depends on the time, so the rule must be told the time of each call. The first accepted bid ends the item at once, so the class that owns the auctions must let a rule end one. The checks for the seller and the closed state stay.
+    twist: dutch
+    figures: [bid]
+  - question: Sellers want a secret minimum, so an item with no bid above it does not sell. Where does that go?
+    goodAnswer: On the listing, checked at the close when the winner is chosen, not when a bid is placed. A best bid below it means no winner and a price of 0. Both kinds of auction get it and neither rule changes.
+    twist: reserve
+    figures: [item]
+  - question: A bid in the last minute should push the end time back by a minute. What changes?
+    goodAnswer: The end time becomes state that a counted bid may move. The deadline check and the close both read the current one. Ask for a limit, or one bidder can keep the item open for ever.
+    twist: extension
+    figures: [deadline]
+  - question: Bidders want to give a maximum and let the system bid for them in small steps. How do you fit that in?
+    goodAnswer: Store a standing maximum for each bidder and compute the visible best from the top two maximums. The bids the system makes go through the same valid-bid checks as any other.
+    twist: auto-bid
+    figures: [bid]
+  - question: Which three tests would you write first, and why those?
+    goodAnswer: A refused bid changes nothing, a bid at the exact end time counts and one tick later does not, and a bid on a closed item is refused even with an early time. Each guards a rule that is easy to break silently.
+    figures: [deadline, item]
+
+rubric:
+  - dimension: modelling
+    strong: Keeps the facts of one item together, finds the shared checks and the part that differs, and keeps bidders and sellers as names.
+    weak: A subclass per kind of auction, Bidder and Seller classes with no behaviour, or state spread over several maps.
+  - dimension: extensibility
+    strong: A new kind of auction is a new class with three answers, and they can say which classes stay untouched.
+    weak: Each new kind edits every method, or copies the deadline and seller checks.
+  - dimension: correctness
+    strong: Refused bids change nothing, the end time counts, the closed flag beats the time, the winner is chosen once, and ties settle by amount, then time, then call order.
+    weak: A refused bid still counted, a late bid let in on a closed item, bids sorted by time, or a winner that can change.
+  - dimension: codeQuality
+    strong: Small classes named after their jobs, one place for each check, whole numbers for money and time, and sentinels only in the outer class.
+    weak: Copied checks, long methods that switch on a kind name, and empty strings passed between inner classes.
+  - dimension: testing
+    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
+  - dimension: communication
+    strong: Asks the questions that decide whether a bid counts first, says what each class will not do, and names what is left out.
+    weak: Codes in silence, or talks about payment and notifications nobody asked for while the main flow is unbuilt.
+
+neverReveal:
+  - strategy
+  - Listings
+  - AuctionRule
+  - EnglishRule
+  - SealedRule
+  - visibleLeader
+  - reserve
+  - extension
+  - extend
+  - auto-bid
+  - autobid
+  - MaxBid
+  - DutchRule
+safeWords:
+  - {for: strategy, say: a rule that can be swapped}
+  - {for: Listings, say: the part that owns the auctions}
+  - {for: AuctionRule, say: the rule of a kind of auction}
+  - {for: EnglishRule, say: the open-bidding rule}
+  - {for: SealedRule, say: the hidden-bid rule}
+  - {for: visibleLeader, say: who outsiders see leading}
+  - {for: reserve, say: a secret lowest price}
+  - {for: extension, say: more time at the end}
+  - {for: extend, say: push back the end}
+  - {for: auto-bid, say: bidding on someone's behalf}
+  - {for: autobid, say: bidding for someone up to a maximum}
+  - {for: MaxBid, say: a bidder's standing top amount}
+  - {for: DutchRule, say: a falling-price rule}
+
+interviewerNotes: >-
+  The marks are in two places: whether the checks every bid shares are written once, apart from what differs between kinds of auction, and whether the time of a bid is not trusted alone, because the closed state must win. Most candidates start with a Bidder and a Seller class and a subclass for each kind; let them say it, then ask what a bidder does that a name does not, and move on. Save time for the twists: a second kind of auction is the one that shows the split, and the secret minimum and the end time that moves show whether they see where state belongs. In an implementation round, keep to the stage that is open. Do not hint at closing or a second kind early, and when a stage's tests pass, give the next stage in a sentence or two. If their code passes but the deadline check is copied into each kind, the twist is where they find out. Do not tell them before. A candidate who asks for a demo or a main program is told the tests call the class directly.
+
+teaching:
+  intuition: Start from what changes. An auction that only ever takes open bids needs one class. But the questions that follow are about bidding differently. Some kinds hide the bids, some decide ties another way, some change the price over time. So the few answers that differ deserve their own home, and the checks that never differ, the seller, the deadline and whether the item is closed, belong in one place that every kind goes through. Keep the bids in the order the calls came, and a winner is one scan that keeps the best so far. Store the winner once at the close, so asking again gives the same answer.
+  prerequisites:
+    - What an interface or a duck-typed method lets a caller ignore
+    - Composition, one object holding another and asking it a question
+    - Whole numbers for money and time, and strict against non-strict comparison
+  analogies:
+    - An auctioneer checks that you may bid, that the hammer has not fallen and that you are not the seller, then reads a rule card for how this sale works. Changing the card never changes the checks.
+    - A sealed envelope box records each offer but shows none of them until the hammer falls.
+  practiceVariants:
+    - change: The price falls over time and the first bidder to accept wins.
+      teaches: The rule needs the time, and a rule may end the item.
+    - change: A secret minimum price below which an item does not sell.
+      teaches: A check at the close in shared code, so every kind gets it without a change to the rules.
+    - change: A bid in the last minute pushes the end time back.
+      teaches: Moving a fixed value into state, with every reader using the one current value.
+  lesson:
+    - ask: Bob bids on an item ann leads. Follow that one bid through the classes.
+      goal: Says the part that owns the auctions finds the item, runs the shared checks, asks the item's rule whether the bid counts, and adds the bid last.
+      figures: [bid]
+    - ask: Open the auction. What does one listing have to remember, from the moment it is listed to its close?
+      goal: Names the seller, the start price, the end time, its bids in order, whether it is closed and its winner, kept together in one object.
+      figures: [bid]
+    - ask: Open the part that owns the auctions. Which checks does every bid need, and in what order?
+      goal: Runs the shared checks first, the item, the bidder, the seller, the amount, closed and the time, then asks whether the bid beats the best, and adds it last.
+      figures: [bid]
+    - ask: Open the rule. Where does the rule that a bid must beat the best live, so that changing it touches one place?
+      goal: Gives that rule a part of its own that each auction holds, and says the last bid of an open item is also its highest.
+      figures: [bid]
+    - ask: What can happen to one item id, call by call?
+      goal: Says every call has an answer whether the id is unlisted, open or closed, that a closed item refuses a bid because it is closed and not because of the time, and returns the winner stored at the first close.
+      figures: [item]
+    - ask: Items can now close. What did that change touch, which of two bids counts when one carries the exact end time and another comes one tick later, and when may an item close?
+      goal: Counts a bid at the end time and refuses one past it, with a single comparison of the time against the end, and closes only at a time past the end.
+      figures: [classes:closing, deadline]
+    - ask: Some auctions are sealed, one bid each and nothing shown until the close. What did that change touch, and who wins when three sealed bidders offer the same top amount?
+      goal: Adds a second rule beside the first, with its own valid bid, what is shown and who wins, leaves the shared checks and closing alone, and keeps the best so far, replacing it only on a strictly higher amount or an equal one with a strictly smaller time, so a full tie keeps the earlier call.
+      figures: [classes:sealed, tie]

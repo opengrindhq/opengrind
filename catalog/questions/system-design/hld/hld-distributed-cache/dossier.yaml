@@ -1,0 +1,237 @@
+schema: 1
+scale:
+  - "Reads reach {{peak_reads}} at peak, and the database is sized for a {{hit_rate}} hit rate, so about {{db_reads}} reach it."
+  - "Five points lower, the database takes {{db_reads_low}}, twice as much."
+  - "About {{db_writes}} change a value someone may have cached."
+  - "About {{daily_keys}} are read in a day and about a tenth, {{hot_keys}}, take nearly all reads. At {{entry_bytes}} each, two copies of the hot keys take {{fleet_bytes}}."
+  - "A node gives the cache {{node_memory}} and serves {{node_reads}}, so memory needs {{nodes_for_memory}} and reads need {{nodes_for_reads}}. With one spare, {{nodes}}."
+  - "Two copies of a day's keys would take {{day_bytes}}, and the fleet holds {{held_share}} of that, so every node is full and evicting."
+  - "One viral key can take {{viral_reads}}, which is {{viral_over_node}} what one node serves."
+clarifications:
+  - question: How many reads, and how many should the cache answer?
+    answer: About {{peak_reads}} at peak. The database is sized for a {{hit_rate}} hit rate and no more misses than that.
+  - question: How often does the underlying data change?
+    answer: About {{db_writes}} change a value someone might have cached.
+  - question: How stale may a value be?
+    answer: It depends on the data. A product description can be a few minutes old. A price or a balance must not be shown stale once the change has been confirmed to the person who made it.
+  - question: Is the cache ever the only copy of anything?
+    answer: No. Every value can be rebuilt from the database. Losing cached values costs time, never data.
+  - question: How big is what people actually read?
+    answer: About {{daily_keys}} are read in a day, and about a tenth of them get nearly all the reads. An entry takes about {{entry_bytes}} with its bookkeeping. Values vary a lot in size.
+  - question: How many machines, and how big?
+    answer: Assume a node can give the cache {{node_memory}} and serve about {{node_reads}} comfortably. How many you need is yours to work out.
+  - question: Are there other kinds of reads, such as reports?
+    answer: Yes. A nightly report reads a great many keys once each, and nobody reads them again for a day.
+    figures: [eviction:scan]
+  - question: Do some keys get far more reads than others?
+    answer: Yes. When a product goes viral, one key can take {{viral_reads}}.
+  - question: How fast must a hit be?
+    answer: A millisecond or two, and well under 5 milliseconds at the slowest.
+  - question: Who uses the cache?
+    answer: Many teams' services, about {{callers}} in all. Each team owns its own data and its own database tables.
+  - question: Do I need several regions?
+    answer: Start with one region and say what you would change for several.
+approaches:
+  - id: one-box
+    name: One big cache server
+    idea: A single large machine in front of the database, holding everything it can.
+    keyInsight: It is a fine first sketch, but the numbers show reads alone need {{nodes_for_reads}}, and one machine is one failure away from sending every read to the database.
+    commonMistakes:
+      - Sizing by memory alone and forgetting reads per second
+  - id: spread-by-remainder
+    name: Many nodes, keys spread by remainder
+    idea: Hash each key and take the remainder by the number of nodes, and the service deletes keys after writes.
+    keyInsight: It spreads the load, but any change in the fleet moves nearly every key, and deletes alone leave a race with a slow reader.
+    commonMistakes:
+      - Choosing a node by hash modulo the node count
+  - id: ring-copies-versions
+    name: A ring with many places, a copy on another node, and versioned deletes
+    idea: Clients place keys on a ring where each node takes many places, a copy goes on the next other node after each place, writes delete with the row's version, a log reader deletes again, and nodes bound memory in bytes with a trial area for new keys.
+    keyInsight: Each part answers one requirement. The ring keeps a resize cheap, the copy keeps a dead node from doubling database load, versions make a confirmed write visible, and byte budgets keep memory bounded.
+    strong: true
+    commonMistakes:
+      - Writing the new value in on a write, so two writers can land in the wrong order
+      - Letting every miss for one key go to the database at once
+wrongApproaches:
+  - id: modulo
+    idea: Pick the node by hashing the key and taking the remainder by the number of nodes.
+    whyWrong: Change the number of nodes by one and nearly every key gets a new owner, so a routine resize empties the cache and sends almost every read to the database.
+    counterexample: The fleet grows by one node at the evening peak.
+    probe: You add one node to the fleet. What share of keys now live somewhere new?
+  - id: ttl-only
+    idea: Give every value a short time to live and let it expire after a write.
+    whyWrong: For the whole life of the value, the old price is still served, even after the person who changed it was told it was saved.
+    counterexample: A seller lowers a price, is told it is saved, reloads the page and sees the old price.
+    probe: A price changes and the change is confirmed. What does the next read return, and for how long?
+  - id: update-on-write
+    idea: On every write, put the new value into the cache, so the next read is a hit.
+    whyWrong: Two writers can commit in one order and reach the cache in the other, and then the older value stays until it expires.
+    counterexample: Two price changes a few milliseconds apart, the second one's cache write arriving first.
+    probe: Two writes to the same price commit one after the other but reach the cache in the opposite order. What does the cache hold?
+  - id: delete-no-version
+    idea: On every write, delete the key, and let the next read fill it from the database.
+    whyWrong: A reader that missed just before the write can read the old row, and then fill the cache with it after the delete, so the old value stays.
+    counterexample: A slow reader loads the old price, the write commits and deletes, and then the reader's fill arrives.
+    probe: A read missed and is loading from the database. While it does, the price changes and the key is deleted. Then the read's fill arrives. What does the cache now hold?
+    figures: [race]
+  - id: no-copies
+    idea: Keep one copy of each key, since the database has everything anyway.
+    whyWrong: When a node dies, all its hits become misses at once, and the database load nearly doubles until the keys refill.
+    counterexample: One node of the fleet dies at peak.
+    probe: One node dies at peak. How many more reads per second reach the database?
+    figures: [load]
+  - id: count-entries
+    idea: Cap each node at a number of entries.
+    whyWrong: Values differ by orders of magnitude in size, so a count says nothing about memory. A node can be told it has room while it runs out.
+    counterexample: A burst of large rendered pages arrives on a node whose entry count is still low.
+    probe: Your node allows a fixed number of entries. Most are small, then a few thousand large values arrive. What runs out first?
+  - id: plain-recency
+    idea: Evict the least recently used key and nothing more.
+    whyWrong: A one-off scan touches every key once and becomes the most recent thing on the node, so it pushes the whole working set out.
+    counterexample: The nightly report runs and reads millions of keys once each.
+    probe: The nightly report reads millions of keys once. What is left on the node the next morning?
+    figures: [eviction:scan]
+hints:
+  - level: 1
+    text: Before drawing the cache, what does it promise the database?
+    when: They draw a cache box without working out what a miss costs.
+  - level: 2
+    text: Every client has to agree which machine holds a key. What happens to that agreement when a machine is added?
+    when: They spread keys by remainder, or never say how a key finds its node.
+  - level: 3
+    text: A write and a slow read happen at the same moment. What could the read put back?
+    when: They delete on write and think freshness is done.
+  - level: 4
+    text: What does a full node count, and what does a one-off scan do to it?
+    when: They say least recently used with no capacity in bytes.
+  - level: 5
+    text: When a node dies, where were its hits going, and where do they go now?
+    when: They have no copies, or send every miss straight to the database.
+deepDives:
+  - question: Every client has to know which node owns a key. How, and what happens when a node joins or leaves?
+    goodAnswer: Rejects the remainder by node count because one change moves nearly every key. Places nodes and keys on one ring, a key going to the next place clockwise, so a new node takes only about {{moved_ring}} of keys. Gives each node a couple of hundred places so arcs are even and bigger machines can take more. Keeps the list in a membership service with an epoch, and in every client's memory, so routing costs no network call. A joining node starts empty, and while a move is under way strict writes delete on both the old and the new owner, so a client on either list reads nothing stale.
+    push: A price changes while a new node is joining, and some clients still route by the old list. Walk through the next read from a client on each list.
+    figures: [ring, diagram:placement]
+  - question: A price changes and the change is confirmed. How do you make sure no one reads the old price after that?
+    goodAnswer: Rejects relying on the time to live, and rejects writing the new value in because two writers can land out of order. Deletes on write, on the owner and its copy, before confirming, for strict kinds. Closes the race with a slow reader by carrying the row's version on every value and leaving a short-lived marker on delete, so a lower version is refused and an equal one accepted. Bounds every fill with a claim that expires after {{read_bound}}, keeps markers for {{marker_s}}, never evicts them, and has a restarted node refuse fills for that long. Leaves the same marker on the copy holder, since the delete waits for it. Repeats the delete from the database's log in case the service crashed in between. If a delete can't land, never reports the committed change as failed, and has the node taken off the list, and a node that rejoins empties itself first.
+    push: The owner dies just after the delete, and the slow reader's old fill goes to the copy holder, which now owns the key. What stops the old value there?
+    figures: [write, race, diagram:fresh]
+  - question: A node is full. What counts as full, and what do you drop?
+    goodAnswer: Counts bytes, not entries, gives each kind of data a share, and refuses values over a size limit. Uses an approximate recency order, sampling instead of locking a list on every read. Knows a one-off scan empties a plain recency cache, and keeps new keys in a small trial area until they are read a second time.
+    push: A key is read twice a day. Does it ever get past the trial area, and should it?
+    figures: [eviction]
+  - question: A node dies at peak. What does the database feel, and how do you keep that small?
+    goodAnswer: Works out that losing one node with no copy takes the database from {{db_reads}} to {{db_reads_node_lost}}, nearly double. Keeps a copy on the next other node after each place, which is the node that takes that arc over, so with many places a dead node's load spreads over many nodes that already hold the keys. Fills copies without waiting, but waits for deletes on both. Once a dead node's arcs have moved, each new owner copies them in the background to the next other node, paced so reads aren't slowed; until that ends, a second failure sends those keys to the database. Caps loads per kind so whatever misses remain can't flood the database. A node marked dead that comes back empties itself before it rejoins.
+    push: A node died ten minutes ago and its arcs moved to the nodes holding their copies. Where is the second copy of those keys now, and what if one more node dies?
+    figures: [failover, diagram:copies]
+  - question: One popular key expires, or one key goes viral. What happens, and what do you do?
+    goodAnswer: Sees that every request for an expired popular key misses together, about {{stampede}} for a key read at {{key_reads}}, and lets the node send only the first caller to the database while the others wait. Spreads expiry times so keys filled together don't expire together. For a viral key at {{viral_reads}}, sees that copies don't help. It is {{viral_over_node}} what one node serves, and reading from the owner and its copy together still leaves {{viral_over_two}}, and keeps the hottest keys in each client's memory for a second, so the owner sees about {{viral_after_near}}.
+    push: Keeping a price in each client for a second makes it a second stale. Is that allowed, and how do you decide which keys may do it?
+    figures: [stampede, viral, diagram:hot]
+followUps:
+  - question: What changes with several regions?
+    goodAnswer: A cache in each region, filled from that region's database copy, and deleted by that region's own reader of the change log. A strict read that must see a write made in another region goes to the writing region or waits for the log to arrive.
+  - question: Many reads are for ids that don't exist. What do they do to the database?
+    goodAnswer: Each one is a miss, every time. Cache a "not found" for a short time, much shorter than a real value, so a newly created item doesn't stay invisible for long.
+  - question: Two teams use the same key name for different things. How do you keep them apart?
+    goodAnswer: Every key starts with its kind, which a team owns, and each kind has its own rules and share of memory. Data that differs by caller has the caller's scope in the key, or only the part every caller may see is cached.
+  - question: What breaks first as load grows?
+    goodAnswer: The database when the hit rate slips, one node under a hot key, a node's network card before its memory, the log reader falling behind, and many nodes restarting at once. For each, says how they would see it coming and what they would do.
+  - question: How would you add a node without a burst of misses?
+    goodAnswer: Let it join in a warming state, copy the keys of its arcs from the nodes that hold them now, and only then move it onto the list that clients route by.
+rubric:
+  - dimension: requirements
+    strong: Asks how stale each kind of data may be, whether the cache is ever the only copy, what hit rate the database is sized for, and how big the working set is. States what is left out, and that the cache is never the source of truth.
+    weak: Treats every value the same, or never asks what a stale value costs.
+  - dimension: estimation
+    strong: Works out database reads at the given hit rate and a few points lower, sizes the fleet by memory and by reads and says which wins, and uses the numbers to decide copies and the near copy for hot keys. Sketches get, set and delete with versions.
+    weak: Sizes only by memory, or works out numbers and never uses them. An API with no way to make a write visible.
+  - dimension: architecture
+    strong: A client library that routes from a list it holds, nodes that bound memory, a membership service, a copy on another node, and a second delete path from the database's log. Can walk a read and a write through every part.
+    weak: One box marked cache, or nodes with no story for which one holds a key.
+  - dimension: deepDive
+    strong: Explains placement on a ring with many places and how many keys move. Finds the race between a slow read and a write and closes it with versions. Counts memory in bytes and handles a scan. Says what a dead node and a hot key each do to the database, without being pushed.
+    weak: Names a placement scheme or an eviction policy with no mechanism, and stops at the surface when pushed on staleness or failure.
+  - dimension: tradeoffs
+    strong: States what each choice gave up, such as a miss after every write, twice the memory for copies, or a second of staleness for hot keys. Names what breaks first and what they would watch.
+    weak: Presents choices as simply right, or can't say what they cost.
+  - dimension: communication
+    strong: Leads the conversation, checks in at natural points, and keeps the board and the talk in step, so it is easy to follow where they are.
+    weak: Long silences, or a long monologue with no check-in. The board and what they say drift apart.
+neverReveal:
+  - consistent hashing
+  - virtual nodes
+  - version marker
+  - admission
+  - coalescing
+  - near cache
+safeWords:
+  - {for: consistent hashing, say: a way to place keys that survives a resize}
+  - {for: virtual nodes, say: how many places each node takes}
+  - {for: version marker, say: what a delete leaves behind}
+  - {for: admission, say: which new keys get to stay}
+  - {for: coalescing, say: what the other callers do meanwhile}
+  - {for: near cache, say: where a very hot key could also live}
+interviewerNotes: >-
+  Most candidates know the words here, so the round is about mechanisms. Let them sketch, then push on the four places a cache goes wrong: which node holds a key, what a write does to a cached value, what full means, and what the database feels when a node dies. The richest is freshness. Many stop at delete on write, so ask the slow reader question and see whether they find the race. Good candidates size the fleet by reads as well as memory without being asked; if they don't, ask what one node can serve. Leave a few minutes for the hot key, which copies don't fix. The numbers are theirs to work out, so don't do the arithmetic for them. The scale figures in these notes are only for answering what they ask.
+teaching:
+  intuition: >-
+    A cache is a promise to the database about how many reads it will see. Every part of the design keeps that promise when something changes. When the fleet changes, the ring keeps most keys where they were. When the data changes, a delete with a version makes sure no old value comes back. When memory fills, counting bytes and a trial area keep the working set in. When a node dies, a copy on another node keeps its hits as hits. And when one key gets hot, keeping it briefly in each caller stops one node carrying it alone.
+  prerequisites:
+    - What a hash function does, and that it spreads keys evenly
+    - What a cache hit and a miss are, and what a time to live does
+    - That a database row can carry a version that goes up on every change
+    - That networks reorder and delay messages
+  analogies:
+    - A coat check with many attendants. Each ticket number tells you which attendant has your coat, and when a new attendant starts, only a few tickets should change hands.
+    - A notice board in an office. Taking a notice down when the plan changes is safer than pinning a new one on top, because two people can pin in the wrong order.
+  lesson:
+    - ask: A calling service reads one price. What does each part do with it, on a hit and on a miss?
+      goal: Follows the read part by part. The service asks its cache library, the library asks the cache node, a hit comes straight back, and on a miss the service reads the database itself and hands the value back to store. Says the cache is never the only copy, so a lost value costs a database read, never data.
+      figures: [diagram:start]
+    - ask: What does a cache node keep for each key?
+      goal: Says each entry is a value found by its key, with an expiry time and its size in bytes, held in memory and safe to lose.
+      figures: [diagram:data]
+    - ask: The database is sized for a hit rate. What happens to it if the hit rate drops a few points?
+      goal: Works out database reads at both hit rates and says that a small drop doubles the database's load.
+      figures: [diagram:start, load:rates]
+    - ask: How many machines does it take, and what decides it?
+      goal: Says memory needs {{nodes_for_memory}} and reads {{nodes_for_reads}}, adds a spare to make {{nodes}}, and says nodes are still full because the long tail fills what the hot keys leave.
+      figures: [diagram:data, schema:entries]
+    - ask: With many cache nodes, how does the library know which one holds a key without asking anyone?
+      goal: Has a membership service keep the list of nodes and every library hold a copy in memory, so finding the node costs no network call, and a client only ever moves to a list with a higher epoch.
+      figures: [diagram:placement]
+    - ask: You add one machine to the fleet. Which keys should move, and how do you arrange that?
+      goal: Rejects the remainder by node count, places nodes and keys on a ring with many places each, and says only about {{moved_ring}} of keys move. A joining node starts empty, and strict writes delete on both the old and the new owner during a move, so a client on either list reads nothing stale.
+      figures: [diagram:placement, ring, schema:members]
+    - ask: One node dies at peak. What does the database feel?
+      goal: Works out the database going from {{db_reads}} to about {{db_reads_node_lost}} with no copy, and keeps a copy of each key on the next other node, which is the node that takes that arc over, so a dead node's load spreads over many nodes that already hold its keys.
+      figures: [diagram:copies, load:lost]
+    - ask: The owner of a key stops answering. What does a client do, step by step?
+      goal: Times out, reads the copy holder, gets a new list, and loads within a cap the few keys that had no copy yet.
+      figures: [diagram:copies, failover]
+    - ask: A price changes. What must happen before the change is confirmed?
+      goal: Deletes on the owner and its copy and waits for both before confirming, rejects writing the new value in because two writers can land out of order, and adds a second delete from the database's log in case the service crashed in between.
+      figures: [diagram:fresh, write]
+    - ask: A slow read and a write cross. What can the read put back, and how do you stop it?
+      goal: Finds the race and closes it with versions. A delete leaves a mark of the version it deleted at, so a lower version is refused and an equal one accepted. Says a read is bounded to {{read_bound}}, the mark lives {{marker_s}} and is never evicted, and a restarted node refuses fills for that long.
+      figures: [diagram:fresh, race, schema:versions]
+    - ask: A node is full and a nightly report runs. What should it drop?
+      goal: Counts bytes, gives each kind a share, and keeps a scan out of the working set with a trial area a key leaves only when it is read again.
+      figures: [diagram:memory, eviction, schema:rules]
+    - ask: One popular key expires. What happens to the database?
+      goal: Works out that {{stampede}} miss during one reload, lets only one caller load while the others wait, and spreads expiry times so keys filled together don't expire together.
+      figures: [diagram:data, stampede]
+    - ask: Another key goes viral at {{viral_reads}}. Does the copy help?
+      goal: Says the key is {{viral_over_node}} what a node serves and still {{viral_over_two}} across both copies, and keeps it in each caller's memory for {{near_s}}, so the owner sees about {{viral_after_near}}.
+      figures: [diagram:hot, viral]
+    - ask: Walk one read through every part, including a miss.
+      goal: Walks the read hop by hop. The node is found in memory, a hit is one round trip, and on a miss the value goes back with its version and is copied to the copy holder without waiting.
+      figures: [diagram:start, read]
+  practiceVariants:
+    - change: Values may now be up to a few megabytes, such as rendered pages.
+      teaches: Why memory and network are counted in bytes, how big values crowd out small ones, and when to compress or refuse a value.
+    - change: Balances must never be read stale, even for a moment during a failure.
+      teaches: When a cache should not answer at all, and how to send strict reads to the database while still caching the rest.
+    - change: Serve three regions, each with its own database copy.
+      teaches: Which deletes must cross regions, and how each region's log reader keeps its own cache fresh.

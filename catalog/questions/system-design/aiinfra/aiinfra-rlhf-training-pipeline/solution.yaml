@@ -1,0 +1,107 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: params, label: 'Parameters in each of the four models, round', value: 70000000000, unit: parameters}
+    - {id: train_bytes, label: 'Bytes a parameter while training: weights, gradients, masters, two moments', value: 16, unit: bytes}
+    - {id: frozen_bytes, label: 'Bytes a parameter for 16-bit weights, and again for 16-bit gradients', value: 2, unit: bytes}
+    - {id: hbm_bytes, label: High-bandwidth memory on one accelerator, value: 80000000000, unit: bytes}
+    - {id: mem_usable_share, label: 'Share of that memory usable, the rest kept for the runtime', value: 0.9}
+    - {id: chips_per_machine, label: Accelerators in one machine, value: 8, unit: accelerators}
+    - {id: peak_flops, label: 'Dense 16-bit compute of one accelerator, round', value: 990000000000000, unit: FLOP/s}
+    - {id: hbm_bw, label: Memory bandwidth of one accelerator, value: 3350000000000, unit: bytes/s}
+    - {id: net_bw, label: Network bandwidth of one accelerator between machines, value: 50000000000, unit: bytes/s}
+    - {id: host_bw, label: 'Link from one accelerator to its machine''s own memory', value: 25000000000, unit: bytes/s}
+    - {id: train_mfu, label: Model flops utilisation reached in training, value: 0.4}
+    - {id: infer_mfu, label: 'Model flops utilisation reached in forward-only work', value: 0.5}
+    - {id: kv_per_token, label: 'Attention cache a token for one 70B-class model, grouped heads, 16 bits', value: 327680, unit: bytes}
+    - {id: batch_prompts, label: 'Prompts in one iteration, one answer each', value: 1024, unit: prompts}
+    - {id: prompt_tokens, label: Tokens in a prompt on average, value: 512, unit: tokens}
+    - {id: resp_mean, label: Tokens in an answer on average, value: 512, unit: tokens}
+    - {id: resp_cap, label: Most tokens an answer may have, value: 1024, unit: tokens}
+    - {id: score_tail_s, label: 'From the last answer ending to its scores in and the batch committed', value: 3, unit: s}
+    - {id: trainer_chips, label: Accelerators that train the policy and value models, value: 64, unit: accelerators}
+    - {id: act_bytes, label: 'Activations and buffers per trainer accelerator, with recomputation', value: 20000000000, unit: bytes}
+    - {id: train_ops_pt, label: 'Training operations per parameter per token, forward and backward', value: 6, unit: FLOP}
+    - {id: fwd_ops_pt, label: 'Forward operations per parameter per token', value: 2, unit: FLOP}
+    - {id: hidden, label: 'Width of each layer of a 70B-class model', value: 8192}
+    - {id: iterations, label: Iterations in one experiment, value: 300, unit: iterations}
+    - {id: price, label: Price of one accelerator-hour, value: 2, unit: $/accelerator-hour}
+    - {id: pool_util, label: Busy share the shared scoring servers are run at, value: 0.7}
+    - {id: experiments, label: Experiments running at once across the teams, value: 30, unit: experiments}
+    - {id: heldout_prompts, label: Held-out prompts in one reading of the win rate, value: 512, unit: prompts}
+    - {id: win_var, label: 'Variance of one win or loss at even odds', value: 0.25}
+    - {id: avg_window, label: Readings averaged before the stop rule compares, value: 10, unit: readings}
+    - {id: machine_mtbf_h, label: Mean time between interruptions of one machine, value: 6000, unit: h}
+    - {id: store_write_bw, label: Checkpoint store write bandwidth one experiment gets, value: 40000000000, unit: bytes/s}
+  formulas:
+    - {id: trainable_bytes, label: State of one model being trained, formula: params * train_bytes, unit: bytes}
+    - {id: frozen_one, label: Weights of one model at 16 bits, formula: params * frozen_bytes, unit: bytes}
+    - {id: four_bytes, label: 'All four models, nothing else counted', formula: trainable_bytes + trainable_bytes + frozen_one + frozen_one, unit: bytes}
+    - {id: min_chips, label: Accelerators the four models alone would fill, formula: four_bytes / hbm_bytes, unit: accelerators}
+    - {id: trainer_chip_bytes, label: 'One trainer accelerator: two models'' state, last version''s weights, activations', formula: '(trainable_bytes + trainable_bytes + frozen_one) / trainer_chips + act_bytes', unit: bytes}
+    - {id: trainer_left, label: Usable memory left on one trainer accelerator, formula: hbm_bytes * mem_usable_share - trainer_chip_bytes, unit: bytes}
+    - {id: gen_free, label: 'Room for the attention cache on one generator machine', formula: chips_per_machine * hbm_bytes * mem_usable_share - frozen_one, unit: bytes}
+    - {id: kv_mean_batch, label: 'Cache of a whole batch at its average length', formula: batch_prompts * (prompt_tokens + resp_mean) * kv_per_token, unit: bytes}
+    - {id: colo_gen_bytes, label: 'One accelerator holding all four models while it generates', formula: '(four_bytes + frozen_one * trainer_chips / chips_per_machine + batch_prompts * (prompt_tokens + resp_cap) * kv_per_token) / trainer_chips', unit: bytes, aside: true}
+    - {id: prefill_s, label: Time for one generator machine to read every prompt of a batch, formula: 'fwd_ops_pt * params * batch_prompts * prompt_tokens / (chips_per_machine * peak_flops * infer_mfu)', unit: s, aside: true}
+    - {id: step_mem_s, label: 'Time to read the weights and the cache once, a whole batch live', formula: '(frozen_one + kv_mean_batch) / (chips_per_machine * hbm_bw)', unit: s, aside: true}
+    - {id: step_full_s, label: 'One decode step with the whole batch live', formula: 'max(fwd_ops_pt * params * batch_prompts / (chips_per_machine * peak_flops * infer_mfu), step_mem_s)', unit: s}
+    - {id: step_tail_s, label: One decode step with only a few long answers left, formula: 'frozen_one / (chips_per_machine * hbm_bw)', unit: s, aside: true}
+    - {id: gen_s, label: Time for one generator machine to make a batch, formula: 'prefill_s + resp_mean * step_full_s + (resp_cap - resp_mean) * step_tail_s', unit: s}
+    - {id: naive_gen_h, label: 'Time to make a batch in the training layout, weights gathered every step', formula: resp_cap * frozen_one / net_bw / HOUR, unit: h}
+    - {id: score_one_chip_s, label: Work for one frozen model to score one batch, formula: 'fwd_ops_pt * params * batch_prompts * (prompt_tokens + resp_mean) / (peak_flops * infer_mfu)', unit: accelerator-s}
+    - {id: train_s, label: 'Time to train one batch: two models, plus two forward passes', formula: '(train_ops_pt + train_ops_pt + fwd_ops_pt + fwd_ops_pt) * params * batch_prompts * (prompt_tokens + resp_mean) / (trainer_chips * peak_flops * train_mfu)', unit: s}
+    - {id: sync_s, label: Time to send new weights to the generator machine, formula: 'frozen_one / (chips_per_machine * net_bw)', unit: s}
+    - {id: iter_s, label: 'One iteration with generating and training side by side', formula: 'max(train_s, gen_s + score_tail_s) + sync_s', unit: s}
+    - {id: gen_spare_s, label: 'Generator time left over in each iteration, after the sync and the last scores', formula: iter_s - sync_s - gen_s - score_tail_s, unit: s, aside: true}
+    - {id: turn_s, label: One iteration with generating and training in turn, formula: gen_s + train_s + sync_s, unit: s, aside: true}
+    - {id: colo_gen_s, label: 'Generating on all trainer accelerators, eight copies of the policy', formula: 'prefill_s * chips_per_machine / trainer_chips + resp_mean * (step_tail_s + kv_mean_batch / (trainer_chips * hbm_bw)) + (resp_cap - resp_mean) * step_tail_s', unit: s, aside: true}
+    - {id: colo_iter_s, label: 'One iteration with all four models on the trainer accelerators', formula: 'colo_gen_s + (score_one_chip_s + score_one_chip_s) / trainer_chips + train_s + sync_s', unit: s, aside: true}
+    - {id: burst_chips, label: 'Scoring accelerators one experiment uses while its answers are ending', formula: '(score_one_chip_s + score_one_chip_s) / (gen_s - prefill_s)', unit: accelerators, aside: true}
+    - {id: pool_chips, label: 'Shared scoring accelerators one experiment uses, headroom included', formula: '(score_one_chip_s + score_one_chip_s) / iter_s / pool_util', unit: accelerators}
+    - {id: exp_chips, label: Accelerators one experiment takes, formula: trainer_chips + chips_per_machine + pool_chips, unit: accelerators}
+    - {id: pipe_cost, label: 'Accelerator time of one iteration, side by side with a shared pool', formula: exp_chips * iter_s, unit: accelerator-s}
+    - {id: pipe_cost_busy, label: 'The same, with the shared pool counted at full use', formula: '(trainer_chips + chips_per_machine) * iter_s + score_one_chip_s + score_one_chip_s', unit: accelerator-s, aside: true}
+    - {id: colo_cost, label: 'Accelerator time of one iteration, all four models on the trainer', formula: trainer_chips * colo_iter_s, unit: accelerator-s, aside: true}
+    - {id: turn_cost, label: 'Accelerator time of one iteration, split but in turn', formula: '(trainer_chips + chips_per_machine) * turn_s + (score_one_chip_s + score_one_chip_s) / pool_util', unit: accelerator-s, aside: true}
+    - {id: ded_chips, label: 'Scoring accelerators of its own an experiment would need', formula: 'ceil(score_one_chip_s / (iter_s - prefill_s) / chips_per_machine) * (chips_per_machine + chips_per_machine)', unit: accelerators, aside: true}
+    - {id: ded_cost, label: 'Accelerator time of one iteration, side by side with scoring of its own', formula: (trainer_chips + chips_per_machine + ded_chips) * iter_s, unit: accelerator-s, aside: true}
+    - {id: pool_total, label: Shared scoring accelerators for every experiment running, formula: experiments * pool_chips, unit: accelerators}
+    - {id: eval_every, label: 'Iterations one held-out reading takes, riding in spare generator time', formula: 'heldout_prompts * (prefill_s + resp_mean * step_full_s) / (batch_prompts * gen_spare_s)', unit: iterations}
+    - {id: resp_fit, label: 'Average answer at which a batch and its held-out slice stop fitting the cache', formula: 'gen_free / ((batch_prompts + heldout_prompts / eval_every) * kv_per_token) - prompt_tokens', unit: tokens}
+    - {id: heldout_share, label: 'Share of an experiment''s cost the held-out readings add', formula: 'fwd_ops_pt * params * heldout_prompts * (prompt_tokens + resp_mean) / (peak_flops * infer_mfu) / (eval_every * pipe_cost)'}
+    - {id: win_se, label: Standard error of one held-out reading of the win rate, formula: sqrt(win_var / heldout_prompts)}
+    - {id: win_drop, label: 'Fall between two windows of readings the stop rule acts on, three errors', formula: '(win_se + win_se + win_se) * sqrt(2 / avg_window)'}
+    - {id: attention_share, label: 'Attention work the operation counts leave out, a share of them, longest answer', formula: '(prompt_tokens + resp_cap) / (train_ops_pt * hidden)', aside: true}
+    - {id: ckpt_bytes, label: 'One checkpoint: masters and moments of two models, last version''s weights', formula: '(params + params) * (train_bytes - frozen_bytes - frozen_bytes) + frozen_one', unit: bytes}
+    - {id: snapshot_s, label: 'Pause to copy one trainer accelerator''s share to its machine''s memory', formula: ckpt_bytes / trainer_chips / host_bw, unit: s}
+    - {id: ckpt_write_s, label: Time to write one checkpoint to the store in the background, formula: ckpt_bytes / store_write_bw, unit: s}
+    - {id: exp_mtbf_h, label: Mean time between interruptions of one experiment, formula: 'machine_mtbf_h * chips_per_machine / (trainer_chips + chips_per_machine)', unit: h}
+    - {id: ckpt_every, label: 'Best iterations between checkpoints, from the save cost and failure rate', formula: 'sqrt((snapshot_s + snapshot_s) * exp_mtbf_h * HOUR) / iter_s', unit: iterations}
+    - {id: notice_s, label: 'Time from a notice to a checkpoint written, finishing the iteration', formula: iter_s + snapshot_s + ckpt_write_s, unit: s, aside: true}
+    - {id: exp_hours, label: Hours one experiment runs, formula: iterations * iter_s / HOUR, unit: h}
+    - {id: exp_cost, label: Cost of one experiment, formula: iterations * pipe_cost / HOUR * price, unit: dollars}
+    - {id: fleet_chips, label: Accelerators every experiment running at once takes, formula: experiments * exp_chips, unit: accelerators}
+rubric:
+  strong:
+    - Counts 16 bytes a parameter for the two models being trained and 2 for the two frozen ones, and sizes the trainer, the generator and the scoring from those bytes
+    - Treats rollout generation as inference, with its own layout, batching and cache, and works out how long a batch takes against how long training it takes
+    - Compares holding all four models on one set of accelerators against splitting them, by accelerator time per iteration and by wall time
+    - Bounds how old a policy the samples may come from, tags every batch with its version, and measures the drift between sampler and trainer
+    - Holds the policy near its start with a divergence penalty steered to a target, and stops a run when its reward rises while a held-out win rate falls beyond the noise
+    - Checkpoints what each model needs, keeps what was generated so a resume repeats the same steps, and prices an experiment in accelerator-hours
+  weak:
+    - Counts each model's weights alone, so four models look as if they fit on a handful of accelerators
+    - Generates answers with the training code and layout, so each batch takes most of an hour
+    - Runs generation and training strictly in turn with no sum showing which phase sets the pace
+    - Sets a fixed penalty strength and trusts the rising reward as proof the model got better
+    - Gives every experiment its own copy of every frozen model and scoring servers that sit idle
+    - Checkpoints only the policy, so a resume loses the penalty's strength, the place in the prompts or the batch in flight
+commonMistakes:
+  - Sizing memory by weights alone, missing that the two models being trained need eight times the bytes of the two frozen ones
+  - Running generation inside the training layout, where every decode step gathers all the weights over the network
+  - Calling the samples on-policy without counting the updates made since they were drawn
+  - Treating a rising reward as a better model, with no held-out check that the reward model is being fooled
+  - Comparing the win rate's best reading to its latest one, so noise alone sets off the stop rule
+  - Resuming an experiment without the penalty's current strength, the prompt position or the stored batches, so the run forks from itself
+vocabulary: [preference pairs, reward model, policy model, value model, reference model, divergence penalty, adaptive coefficient, rollout generation, continuous batching, weight sync, policy staleness, importance ratio, reward hacking, held-out win rate, scoring pool, rollout log]

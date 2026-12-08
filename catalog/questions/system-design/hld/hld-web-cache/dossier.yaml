@@ -1,0 +1,203 @@
+schema: 1
+scale:
+  - 'Peak browser traffic is {{peak_qps}}. Public cacheable traffic is {{cacheable_qps}}, while {{uncacheable_qps}} must go to origin.'
+  - 'Edges answer {{edge_hits}}. Regionals receive {{edge_misses}}, answer {{regional_hits}}, and leave {{cache_misses}} for origin.'
+  - 'Origin takes {{origin_qps}} rather than the full peak, a {{shielding_factor}} reduction; {{uncacheable_origin_pct}} of that load bypasses cache.'
+  - 'One viral page can create {{viral_misses}} at once if all callers refresh it independently.'
+  - 'Each edge site needs {{edge_memory_nodes}} for bytes, {{edge_request_nodes}} for requests, and {{edge_bandwidth_nodes}} for egress, so it starts with {{edge_nodes_per_site}}.'
+  - 'The regional layer needs {{regional_memory_nodes}} for bytes, {{regional_request_nodes}} for requests, and {{regional_bandwidth_nodes}} for egress, so it starts with {{regional_cache_nodes}}.'
+  - 'Refreshing every price fragment once per age costs {{price_refresh_qps}} on average. Expiry is spread by {{expiry_jitter_s}} so deadlines that start together do not arrive as one burst.'
+  - 'Change delivery averages {{invalidation_qps}} and carries {{invalidation_bytes_day}}, so delivery correctness matters more than bandwidth.'
+clarifications:
+  - question: Which requests may use a shared response cache?
+    answer: Public category and product browsing only. Account data, checkout, reservations, writes, authenticated reads, and responses that set identity state bypass it.
+  - question: What freshness does each kind of information need?
+    answer: Product text and media are fresh for {{shell_ttl_s}} and may use an additional {{shell_stale_s}} only during refresh. Price and stock stop at {{price_ttl_s}}. Price and catalog corrections publish changes; order-driven stock movements use that age bound alone. Checkout asks origin.
+    figures: [composition:page]
+  - question: How does the origin tell us about changes?
+    answer: A successful origin change creates a durable committed record with its affected public content names and source version. Delivery retries to every edge site and the regional layer and can arrive more than once.
+    figures: [repair:change]
+  - question: Can a browser response vary by a shopper identity?
+    answer: No. Identity-bearing requests and responses are private. Public variation is an explicit route policy, such as locale or an approved device representation.
+    figures: [key:request]
+  - question: Should cached failures keep browsing available?
+    answer: Only an already eligible product shell may be served during a brief origin problem. Price and stock do not outlive their bound, and errors are not retained long enough to extend an outage.
+  - question: Is the cache authoritative when an order is placed?
+    answer: No. The origin validates current price, stock, and reservation state when it accepts an order.
+approaches:
+  - id: origin-only
+    name: Origin on every browse
+    idea: Send every browser request to the origin and let it render the complete page.
+    keyInsight: This is the simplest correctness baseline, but it gives the origin the entire {{peak_qps}} peak and wastes reuse of public content.
+  - id: one-lifetime
+    name: One cached page lifetime
+    idea: Cache a complete product response under one key and one lifetime.
+    keyInsight: It is simple, but it forces an unacceptable trade between price and stock freshness and a useful hit rate for stable content.
+  - id: policy-cache
+    name: Public policies, fragments, and repair
+    idea: Cache only explicitly public responses, give stable and volatile parts separate policies, merge concurrent refreshes, and remove known changes through retried invalidation while expiry repairs misses.
+    keyInsight: 'Each mechanism protects a distinct promise: privacy, bounded freshness, origin shielding, or recovery from imperfect delivery.'
+    strong: true
+wrongApproaches:
+  - id: cache-any-success
+    idea: Store every successful response using only its URL.
+    whyWrong: A response can vary by identity, locale, device, encoding, or hidden request state. A URL-only key can expose one shopper's response to another shopper or let an unkeyed host value poison a public body.
+    counterexample: A product route uses a forwarded host value while that header is absent from the shared key.
+    probe: Which exact request properties are allowed to change the public representation, and which must be stripped or bypassed?
+    figures: [key]
+  - id: whole-page-lifetime
+    idea: Give a complete product page a long lifetime because descriptions and images change slowly.
+    whyWrong: Price and stock inside the page then remain old after their allowed age, or the long lifetime must be shortened until the cache loses most of its value.
+    counterexample: A price changes while a product shell still has most of its lifetime left.
+    probe: Which fields on this product response can age together, and which cannot?
+    figures: [composition]
+  - id: every-miss-fetches
+    idea: Let every expired request fetch from origin independently.
+    whyWrong: A viral expiry produces {{viral_misses}} at once, all for one product, {{viral_over_product}} what that product's data shard can serve, turning an ordinary miss into an origin incident.
+    counterexample: A popular product becomes cold while {{viral_qps}} browsers continue to request it.
+    probe: What does the origin receive during the render interval if each caller treats the miss as its own work?
+    figures: [stampede]
+  - id: delivery-is-perfect
+    idea: Depend only on change delivery and retain entries until a purge arrives.
+    whyWrong: A delayed or lost message leaves old content available without a bound. Retries help, but expiry is the independent repair path.
+    counterexample: A receiver is unavailable while a price-change record is delivered.
+    probe: If that receiver never sees this change record, what makes the old purchase fact stop serving?
+    figures: [repair]
+hints:
+  - level: 1
+    text: Start by classifying routes and fields by what they are allowed to share and how old they may become.
+    when: They draw a cache before stating public, private, and purchase boundaries.
+  - level: 2
+    text: Use the hit target to calculate what reaches origin, then ask what a cold popular response does during one render.
+    when: They mention a cache but have not used the request rate or hit rate.
+  - level: 3
+    text: A known change and a change that nobody hears about need different protections.
+    when: They rely only on a lifetime or only on message delivery.
+  - level: 4
+    text: Consider whether several callers should all do the same refresh work when one key expires.
+    when: Their expired-read path sends every caller to origin.
+  - level: 5
+    text: Write down every request value that can safely produce a different public representation, and reject the rest by default.
+    when: Their key contains cookies, raw headers, or a complete query string.
+deepDives:
+  - question: How do you keep product browsing useful while price and stock remain within their bound?
+    goodAnswer: Separates a reusable product shell from volatile purchase facts. The shell is fresh for {{shell_ttl_s}} and may be shown during a refresh for at most {{shell_stale_s}}. Price and stock stop at {{price_ttl_s}}, while refresh-ahead starts at {{price_refresh_ahead_s}}. Catalog and price corrections publish changes; order-driven stock movements rely on the age bound alone. Checkout always validates with origin. A route that embeds price accepts the shorter policy or assembles a separately governed fragment. The assembler checks both source version and age class before combining entries.
+    push: The last coat sells, but the cached stock fragment still says one is left for most of its age. What does the next shopper see, and what stops a sale that cannot be filled?
+    figures: [composition]
+  - question: A page becomes cold while it is receiving {{viral_qps}}. How do you protect origin without hiding a permanent failure?
+    goodAnswer: Routes a normalized key to one owner at an edge site, then lets the regional key owner collapse edge leaders before origin. Refresh-ahead starts at {{refresh_ahead_pct}} of the fresh lifetime. A truly cold key has one holder while other callers wait at most {{follower_wait_s}}, which exceeds the {{render_s}} render; they then use an eligible shell or receive a clear unavailable result. Ownership has a nonce and an expiry; a fetch slower than the expiry lets a successor start another, so overlapping fetches grow with the delay and the origin class budget caps them, while only the current nonce may fill. If a leader receives a private or no-store response, followers enter bounded serialized bypass admission. If it receives a transient server error, followers receive that failure and a probe gate prevents a retry herd.
+    push: The origin slows so that the leader's fetch takes four times its ownership time, at the viral rate. What do followers and new arrivals get, and how many fetches reach the origin?
+    figures: [stampede]
+  - question: How does a confirmed change become visible when messages can duplicate, arrive out of order, or fail to arrive?
+    goodAnswer: Commits the source change before recording its delivery work. Receivers treat the event identity as idempotent, remove or mark matching older responses, and reject a fill whose origin-stamped source version is below a newer floor. ETags are only conditional validators. Retries to every edge site and the regional layer make the normal path prompt; the lifetime bounds a missing delivery. A broad affected set can advance a generation and make older entries invalid on lookup. The receiver retains the highest source version per public-content name, so an old event cannot lower the invalidation floor. The regional layer is purged before the edges. A site that cannot hear the relay still stops prices at {{price_ttl_s}} and shells at {{shell_lifetime_s}}, and the relay's per-site acknowledgement shows the lag.
+    push: One edge site keeps serving browsers but cannot hear the change relay for ten minutes. Which of its responses can be wrong, for how long, and how does anyone notice?
+    figures: [change, repair]
+  - question: What makes a response safe to put in shared storage, and what happens when storage is full?
+    goodAnswer: Begins private by default and permits only normalized GET or HEAD responses for explicit public routes. The key includes only approved representation choices and discards tracking. The route chooses a canonical allowlisted host, strips forwarded headers, handles content encoding through an explicit Vary policy, and bypasses range requests unless it stores a complete validated object. Identity state, writes, session-setting responses, and unsafe errors bypass. Capacity is measured in bytes; size-aware admission and separate policy budgets avoid a one-off large object evicting useful small entries. The policy is checked before lookup and again before fill.
+    push: An approved header grows from a small fixed set into a near-unique value after deployment. Which policy gate, alert, and fallback keep it from silently evicting the working set?
+    figures: [key, admission]
+  - question: A cache layer is unavailable or returns empty after recovery. How do you keep that incident from becoming an origin incident?
+    goodAnswer: Separates a local miss from a downstream health failure, opens a bounded circuit for the failed destination, and sends only controlled probes while it recovers. Fresh entries still return, eligible shells retain their stated availability path, and price, stock, and checkout either reach a healthy authoritative path or fail clearly. Routing absorbs one node loss at {{node_loss_qps}} per survivor; origin concurrency budgets and per-key refresh ownership prevent a recovered empty layer from warming in a flood.
+    push: The recovered regional layer is healthy but empty while a new viral key arrives. How do its health probes, admission budget, and per-key ownership interact before it receives full traffic?
+    figures: [degraded]
+followUps:
+  - question: What changes if a category update affects a very large number of cached responses?
+    goodAnswer: Uses a broad public-content name and lets each cache advance a generation instead of synchronously walking every key. Lookup rejects entries from an older generation, and background removal releases their bytes. The system measures the resulting miss burst and protects origin admission.
+    figures: [repair]
+  - question: How would you prove the price freshness promise in production?
+    goodAnswer: Uses a controlled product whose price changes on a schedule, measures commit-to-removal delay in every region, and records response age and cache status. Alerts fire before age approaches {{price_ttl_s}} or the change outbox ages.
+    figures: [change, composition]
+  - question: What changes if browsers can cache the public shell themselves?
+    goodAnswer: Browser caching may reduce requests but has weaker recall and observability. It receives only a policy no longer than the server can tolerate, never contains identity, and is not used for purchase facts whose freshness must be observed centrally.
+  - question: What would make you bypass the cache for a route that was previously public?
+    goodAnswer: A response that begins to depend on identity, a feature flag without an approved public variation, a safety-sensitive value, or churn that makes reuse lower than cache overhead. The route policy is changed explicitly and the old public keys are cleared.
+rubric:
+  - dimension: requirements
+    strong: Separates public browsing from private and purchase paths, asks for field-level freshness, and says what is left out before choosing a cache.
+    weak: Treats every request as safely cacheable or assumes the cache can authorize checkout.
+  - dimension: estimation
+    strong: Works out {{origin_qps}} from per-layer traffic and hit assumptions, uses {{viral_misses}} to motivate refresh-ahead, and sizes each layer by bytes, traffic, and egress.
+    weak: Quotes a hit rate without calculating origin protection or sizes only one resource.
+  - dimension: architecture
+    strong: Walks safe requests, misses, stale responses, and change records through explicit components and preserves origin authority.
+    weak: Names a cache tier but cannot say how a request becomes cacheable or reaches origin.
+  - dimension: deepDive
+    strong: Explains mixed freshness, a cold hot key, delayed change delivery, and shared-key safety with mechanisms and their limits.
+    weak: Says use a lifetime, invalidate, or scale the cache without explaining a race, bound, or failure outcome.
+  - dimension: tradeoffs
+    strong: States where stale serving is useful, where it is forbidden, and why event delivery still needs an independent repair bound.
+    weak: Calls a design highly available without saying what data it will refuse to show.
+  - dimension: communication
+    strong: Leads with the product contract, checks arithmetic before architecture, and explains one request and one changed response clearly.
+    weak: Lists cache terms without connecting them to shopper correctness or origin load.
+neverReveal:
+  - refresh lease
+  - generation invalidation
+safeWords:
+  - for: refresh lease
+    say: one caller doing the refresh work
+  - for: generation invalidation
+    say: a newer marker for a group of responses
+interviewerNotes: >-
+  Start with the safety boundary. Candidates often jump to a familiar cache topology, which does not answer whether a response is public or how stale a purchase fact may be. Ask for the origin arithmetic before accepting a hit-rate claim. Then pick one deep dive based on what they omitted: mixed freshness, the viral expiry, change delivery, or key safety. A good candidate states where availability loses to correctness without waiting to be asked. Save time for what they would measure; a cache without age and change-delivery signals cannot prove the promise.
+teaching:
+  intuition: >-
+    A response cache is a promise about reuse. Reuse is only safe when the next browser is allowed to see the same response, and only useful while the response is young enough for its fields. From that point, the rest follows: the cache needs a key, policy, bounded refresh work, a path for known changes, and a fallback when that path is imperfect.
+  prerequisites:
+    - What a browser request and response are
+    - The difference between a cache hit and a cache miss
+    - Why a database transaction is authoritative after it commits
+    - That public and authenticated responses have different privacy rules
+  analogies:
+    - A public notice board may show a product description to anyone, but it is not where a cashier confirms the price.
+    - One person checking whether a notice changed is useful; a crowd asking the same question at once only burdens the source.
+  lesson:
+    - ask: One shopper opens the wool coat page. Which parts does the request pass, and which requests may never be shared?
+      goal: Follows a public page from the browser through the edge and regional caches to the origin, and keeps account, checkout, reservations, writes and authenticated reads on the origin, because a shared copy can be shown to anyone.
+      figures: [diagram:start]
+    - ask: What do the edge and regional hit targets do to origin load?
+      goal: Computes {{origin_qps}} from peak traffic, cacheability, and the hit target, and sees that much of what is left is private traffic no hit rate can remove.
+      figures: [diagram:start, load]
+    - ask: What else sizes each cache layer after origin load is known?
+      goal: Chooses the largest of request, byte, and egress capacity for each edge site and the regional layer before adding a spare.
+      figures: [diagram:start, load]
+    - ask: What must each cached page remember so it is never served past a change it has missed?
+      goal: Names the key, the body and the version of the source the origin rendered it from, because only that version, not an ETag, can be compared with a later change.
+      figures: [diagram:data]
+    - ask: Both cache layers must agree on what they may keep. Where do the rules live, and what do they decide?
+      goal: Puts one policy, private by default, behind both layers for keys, ages, size caps and who may clear, and stores the rule version on each copy so a narrower new rule never reuses a copy made under the old one.
+      figures: [diagram:policy]
+    - ask: How can stable page content remain useful without letting volatile purchase facts become too old?
+      goal: Assigns separate serving bounds to the reusable shell and the volatile purchase facts, with ages counted from the origin's render and copied unchanged into every layer, so a refill never restarts a price's age.
+      figures: [diagram:fresh, composition, objects:stale]
+    - ask: Walk a fresh hit, an eligible stale shell, and a true miss through the system.
+      goal: Walks all three request outcomes without returning an unsafe response, and refreshes with the prior ETag so an unchanged page is not downloaded again.
+      figures: [diagram:fresh, serve, objects:revalidation]
+    - ask: A popular page becomes cold. How many refreshes should reach origin, and what do other browsers do?
+      goal: Reduces {{viral_misses}} concurrent refreshes to one, held for a short deadline by the first caller while the others wait a bounded time or get an eligible shell, and lets only the current holder fill, so a stuck caller is replaced without two fills.
+      figures: [diagram:refresh, stampede]
+    - ask: A price changes. How does the new authoritative state reach existing copies?
+      goal: Orders commit, delivery, and removal so an old fill cannot undo a change, clearing the regional layer before the edges, with every receiver remembering the event id so a retry does nothing twice.
+      figures: [diagram:purge, change, objects:event]
+    - ask: A refresh started just before the change comes back with the old page. What stops it from being stored?
+      goal: Compares the version stamped on the fill with the newest version seen for its tag and refuses an older one, so delivery out of order never moves cached state backwards.
+      figures: [diagram:purge, late-fill]
+    - ask: A price change was not delivered to one cache. What serving limit still applies?
+      goal: States the maximum-serving limit after a missed delivery, {{price_ttl_s}} for price and stock and {{shell_lifetime_s}} for a shell, since expiry needs no message to arrive.
+      figures: [diagram:fresh, repair]
+    - ask: What request data may make a public response different, and how do finite bytes change admission?
+      goal: Produces an explicit public key and a byte-aware admission decision, checked once on the request and again on the response, because a normally public route can render private data.
+      figures: [diagram:policy, key, admission]
+    - ask: A cache layer fails or returns empty after recovery. What can still answer?
+      goal: Selects the safe response class during a downstream cache failure, and warms an empty layer under budgets so its misses do not reach origin all at once.
+      figures: [diagram:start, degraded]
+    - ask: What breaks first, how would you see it, and what would you build after the first version?
+      goal: Names one signal and response for a falling hit rate, a hot key, and delayed change delivery.
+      figures: [diagram:purge]
+  practiceVariants:
+    - change: Product pages now include a limited-time price in metadata that cannot be fetched separately.
+      teaches: When a whole representation needs the short policy, how that reduces reuse, and why a cache may deliberately keep less.
+    - change: A regulator requires a confirmed price correction to stop serving faster than the current purchase-fact bound.
+      teaches: How to tighten the change-delivery objective, instrument end-to-end delay, and decide whether the cache should answer at all while delivery is uncertain.
+    - change: An origin deploy changes the meaning of an approved device variation.
+      teaches: Why the variation belongs in policy and a response version, how to retire prior representations, and how to prevent accidental key collapse.

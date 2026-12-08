@@ -1,0 +1,85 @@
+schema: 1
+estimation:
+  assumptions:
+    - {id: events_per_day, label: Events accepted per day, value: 500000000, unit: events/day}
+    - {id: subs_per_event, label: Endpoints that match one event, value: 1.5, unit: endpoints}
+    - {id: peak_factor, label: Peak traffic over average, value: 4}
+    - {id: endpoints, label: Registered endpoints, value: 2000000, unit: endpoints}
+    - {id: fail_pct, label: Share of first tries that fail, value: 5, unit: '%'}
+    - {id: retries_per_failed, label: Average retries per failing delivery, value: 6, unit: retries}
+    - {id: avg_latency_s, label: Average time an endpoint takes to answer, value: 0.4, unit: s}
+    - {id: timeout_s, label: Longest we wait for an answer, value: 10, unit: s}
+    - {id: slots_per_worker, label: Open requests one delivery worker holds, value: 500, unit: connections}
+    - {id: target_util, label: Share of connections we plan to use, value: 60, unit: '%'}
+    - {id: spare_workers, label: Spare delivery workers for one failure, value: 1, unit: workers}
+    - {id: hog_share_pct, label: Share of deliveries one big customer owns, value: 5, unit: '%'}
+    - {id: hog_endpoints, label: Endpoints that customer has, value: 200, unit: endpoints}
+    - {id: endpoint_cap, label: Most open requests to one endpoint, value: 5, unit: requests}
+    - {id: event_bytes, label: Bytes of one event body, value: 2000, unit: bytes}
+    - {id: attempt_log_bytes, label: Bytes of one attempt record, value: 300, unit: bytes}
+    - {id: payload_retention_days, label: Days event bodies are kept, value: 7, unit: days}
+    - {id: log_retention_days, label: Days attempt records are kept, value: 30, unit: days}
+    - {id: sub_row_bytes, label: Bytes of one subscription row, value: 500, unit: bytes}
+    - {id: avg_pending_days, label: Average days a failing delivery waits in retries, value: 1, unit: days}
+    - {id: pending_row_bytes, label: Bytes of one waiting retry, value: 120, unit: bytes}
+    - {id: backoff_base_s, label: Wait before the first retry, value: 30, unit: s}
+    - {id: backoff_factor, label: How much each wait grows, value: 2}
+    - {id: backoff_cap_s, label: Longest wait between retries, value: 21600, unit: s}
+    - {id: retry_window_h, label: Hours we keep retrying, value: 72, unit: hours}
+    - {id: sign_tolerance_s, label: Age of a signed request we still accept, value: 300, unit: s}
+  formulas:
+    - {id: event_qps, label: Events accepted per second, formula: events_per_day / DAY, unit: events/s}
+    - {id: peak_event_qps, label: Events per second at peak, formula: event_qps * peak_factor, unit: events/s}
+    - {id: ingest_peak_bytes, label: Body bytes accepted each second at peak, formula: peak_event_qps * event_bytes, unit: bytes/s}
+    - {id: deliveries_day, label: Deliveries to make per day, formula: events_per_day * subs_per_event, unit: deliveries}
+    - {id: first_qps, label: First tries per second, formula: deliveries_day / DAY, unit: tries/s}
+    - {id: peak_first_qps, label: First tries per second at peak, formula: first_qps * peak_factor, unit: tries/s}
+    - {id: failing_day, label: Deliveries whose first try fails per day, formula: deliveries_day * fail_pct / 100, unit: deliveries}
+    - {id: attempts_day, label: All attempts per day, formula: deliveries_day + failing_day * retries_per_failed, unit: attempts}
+    - {id: peak_attempt_qps, label: Attempts per second at peak, formula: attempts_day / DAY * peak_factor, unit: attempts/s}
+    - {id: slots_needed, label: Open requests needed at peak, formula: peak_attempt_qps * avg_latency_s, unit: connections}
+    - {id: workers, label: Delivery workers with headroom and a spare, formula: ceil(slots_needed / (slots_per_worker * target_util / 100)) + spare_workers, unit: workers}
+    - {id: fleet_slots, label: Open requests the fleet can hold, formula: workers * slots_per_worker, unit: connections}
+    - {id: spare_slots, label: Open requests left over at peak, formula: fleet_slots - slots_needed, unit: connections}
+    - {id: timeout_room, label: Requests a second that can hang to the limit in that room, formula: spare_slots / timeout_s, unit: requests/s}
+    - {id: hog_slots, label: Open requests if the big customer's endpoints all hang, formula: peak_first_qps * hog_share_pct / 100 * timeout_s, unit: connections}
+    - {id: shared_demand, label: Open requests wanted on one shared pool, formula: slots_needed + hog_slots, unit: connections}
+    - {id: shared_over, label: That against what the fleet holds, formula: shared_demand / fleet_slots, unit: x}
+    - {id: capped_slots, label: Most open requests that customer can hold when capped, formula: hog_endpoints * endpoint_cap, unit: connections}
+    - {id: isolated_util, label: Fleet use with that customer capped, formula: 100 * (slots_needed + capped_slots) / fleet_slots, unit: '%'}
+    - {id: hog_arrival, label: That customer's deliveries per second at peak, formula: peak_first_qps * hog_share_pct / 100, unit: deliveries/s}
+    - {id: hog_drain, label: Deliveries per second that customer's capped lanes clear while hanging, formula: capped_slots / timeout_s, unit: deliveries/s}
+    - {id: hog_backlog_hour, label: Backlog that customer builds in an hour, formula: (hog_arrival - hog_drain) * HOUR, unit: deliveries}
+    - {id: hog_catchup_s, label: Time to clear that backlog once the endpoints recover, formula: hog_backlog_hour / (capped_slots / avg_latency_s - hog_arrival), unit: s}
+    - {id: payload_day_bytes, label: Body bytes stored per day, formula: events_per_day * event_bytes, unit: bytes}
+    - {id: payload_store, label: Storage for event bodies, formula: payload_day_bytes * payload_retention_days, unit: bytes}
+    - {id: log_day_bytes, label: Attempt record bytes per day, formula: attempts_day * attempt_log_bytes, unit: bytes}
+    - {id: log_store, label: Storage for attempt records, formula: log_day_bytes * log_retention_days, unit: bytes}
+    - {id: sub_bytes, label: Memory for every subscription, formula: endpoints * sub_row_bytes, unit: bytes}
+    - {id: pending_retries, label: Retries waiting at any moment, formula: failing_day * avg_pending_days, unit: retries}
+    - {id: pending_bytes, label: Bytes of those waiting retries, formula: pending_retries * pending_row_bytes, unit: bytes}
+    - {id: cap_steps, label: Retries until the wait reaches its cap, formula: ceil(log2(backoff_cap_s / backoff_base_s)), unit: retries, aside: true}
+    - {id: to_cap_s, label: Time spent reaching the cap, formula: backoff_base_s * (backoff_factor ** cap_steps - 1), unit: s, aside: true}
+    - {id: max_retries, label: Most retries inside the window, formula: 'cap_steps + floor((retry_window_h * HOUR - to_cap_s) / backoff_cap_s)', unit: retries, aside: true}
+rubric:
+  strong:
+    - Stores an event durably before answering the sender, and treats delivery as at least once
+    - Sizes open connections from rate times latency, with headroom and a spare worker
+    - Shows with numbers that one hanging customer on a shared pool starves everyone, and caps in-flight requests per endpoint
+    - Keeps retries in a store with due times and jittered backoff, and says what a crash between send and record causes
+    - Signs the timestamp with the body, accepts a short age, and gives each event an id the receiver can dedupe on
+    - Gives customers an attempt log and replay
+  weak:
+    - Answers the sender before the event is stored
+    - Sleeps inside a worker to wait for a retry
+    - Uses one shared pool and hopes autoscaling copes with a slow customer
+    - Promises exactly once with no id for the receiver to check
+    - Signs only the body, so any captured request can be replayed for ever
+commonMistakes:
+  - Acknowledging the sender before the event is written anywhere durable
+  - Retrying at a fixed short interval, so a down endpoint is hammered and a recovering one is flooded
+  - One shared worker pool, so one hanging customer holds every connection
+  - Claiming exactly once delivery while a crash after sending repeats the request
+  - Signing the body without a timestamp, so a captured request stays valid for ever
+  - Keeping attempt logs only in memory, so customers cannot see what failed
+vocabulary: [at least once, backoff, jitter, dead letter, circuit breaker, idempotency key, HMAC signature, fan-out, consumer lag, rate limit, replay, lease, N+1]

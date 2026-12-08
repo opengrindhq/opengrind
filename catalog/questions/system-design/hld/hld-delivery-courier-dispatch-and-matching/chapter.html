@@ -1,0 +1,231 @@
+<section step="1">
+<p>Dispatch looks like a nearest-courier lookup, and that is the trap. The hard parts only show up once you ask how often couriers report, how many jobs arrive in a bad hour, and what happens when a courier says no or goes quiet. A weak answer keeps positions in a database and gives each job to whoever is closest. A strong answer says how the live view stays current, how jobs are scored together, and how one job ends up with one courier even when two matchers race. So we start with questions.</p>
+
+<h3>Ask before you design</h3>
+<div class="talk"><p><b>You:</b> How many jobs, and how many couriers?</p><p><b>Interviewer:</b> About {{jobs_per_day}} on an ordinary day, and the busiest hour runs several times the average. Around {{couriers_online}} are online at the peak.</p></div>
+<div class="talk"><p><b>You:</b> How often does a courier report where they are?</p><p><b>Interviewer:</b> Every {{ping_s}}, from the app, all day.</p></div>
+<div class="talk"><p><b>You:</b> What is a job?</p><p><b>Interviewer:</b> One pickup and one drop, for one courier. No batching of several drops.</p></div>
+<div class="talk"><p><b>You:</b> Is the best match worth waiting for?</p><p><b>Interviewer:</b> A good match fast beats a perfect match late. A job should be offered within seconds.</p></div>
+<div class="talk"><p><b>You:</b> What if a courier declines, or never answers?</p><p><b>Interviewer:</b> Both happen all the time. The job must move on, and a courier who has gone quiet must stop being offered work.</p></div>
+<div class="talk"><p><b>You:</b> Do we compute routes and prices?</p><p><b>Interviewer:</b> No. There is a route service that gives travel times, and we call it. Pricing, payments and the customer app are out of scope.</p></div>
+
+<h3>What we will build</h3>
+<p>A service that must do five things:</p>
+<ul>
+<li>Keep a live view of where every online courier is.</li>
+<li>Find free couriers near a pickup, and choose well among them.</li>
+<li>Offer a job to a courier, and take an accept, a decline or a silence.</li>
+<li>Move a job on to someone else when the first courier does not take it.</li>
+<li>Keep working, and degrade gently, in the busiest hour.</li>
+</ul>
+<p>And it keeps these promises:</p>
+<ul>
+<li><b>Never twice.</b> A job goes to one courier, and a courier holds one job, whatever retries or races.</li>
+<li><b>Quick.</b> A job is offered within seconds of arriving.</li>
+<li><b>Quiet couriers drop out.</b> A courier whose app has gone silent stops receiving offers.</li>
+<li><b>Positions never block matching.</b> A flood of reports slows the history at worst, never the choice of a courier.</li>
+<li><b>Fair.</b> No courier is starved of offers, and none is spammed with them.</li>
+</ul>
+<p>We leave out route and travel time calculation, pricing, payments, the customer app and trips with several stops. We start with one city region and split it by map area.</p>
+</section>
+
+<section step="2">
+<h3>Back of the envelope</h3>
+<p>Start from the numbers the interviewer gave, plus a few we chose.</p>
+<div data-estimates="assumptions"></div>
+<p>Everything else follows from those.</p>
+<div data-estimates="sums"></div>
+<p>Look at the first and the fourth. Couriers send {{ping_qps}}, while jobs arrive at {{peak_jobs_qps}} at the peak, so reports come in at {{ping_per_job}} the rate of jobs. {{fig:load}} draws the rates to scale. This is a system whose main load is a stream of positions, with a much smaller job system attached.</p>
+<figure data-figure="load"></figure>
+<p>The index itself is small. Every courier fits in {{index_bytes}}, so memory is not the problem. The write rate is: one node applies only so many updates, and at {{target_util}} of what it can take, we need {{index_shards}}, which includes one spare for failover. Raw reports are {{ping_bytes_s}} arriving every second, and if we kept every one of them for the days we want, the trail would come to {{trail_total}}. That is cheap storage, but it must stay off the path that matching waits for.</p>
+<p>Now the supply. By the busy-hours arithmetic, {{busy_couriers}} are on a job at the peak, which is {{busy_share}} of the fleet, so {{free_couriers}} are free. The fleet is large enough on average. The hard part is local supply: free couriers must be near the pickup, and a busy street can have jobs and no one near. Offers matter too: with a typical accept rate each job needs {{offers_per_job}} on average, so {{offers_qps}} go out at the peak.</p>
+
+<h3>The API</h3>
+<p>Five calls do the work. Reports and answers come from the courier app, jobs from the order system.</p>
+<pre><code>POST /couriers/:id/position
+  body:    where the courier is, and whether the app holds a job
+  returns: ok</code></pre>
+<pre><code>POST /jobs
+  body:    pickup, drop, and an idempotency key
+  returns: jobId, pending</code></pre>
+<p class="note">The key makes a retried job one job.</p>
+<pre><code>POST /offers/:id/accept
+  returns: assigned, or gone if the offer has moved on</code></pre>
+<pre><code>POST /offers/:id/decline
+  returns: ok</code></pre>
+<pre><code>GET /jobs/:id
+  returns: pending, offered, assigned, done or escalated, and the courier</code></pre>
+
+<h3>What it keeps</h3>
+<p>{{fig:schema}} shows what the system keeps. <code>courier_live</code> lives in memory and is split by map area. Each entry is dropped after {{silent_s}} without a report. <code>jobs</code> is the one place a job is given to a courier, and it carries a version that moves on every change of state. <code>offers</code> has one row per offer, and its id is what a courier sends back with an answer. The <code>trail</code> is written from a log into cheap storage, and nothing waits on it.</p>
+<figure data-figure="schema"></figure>
+</section>
+
+<section step="3">
+<p>{{fig:diagram}} is the whole system. Read it from the courier app. Everything the app sends comes in through a gateway. Position reports go to the location service, which updates the position index, and drops an event on a trail log for the history. Jobs come in from the order system to dispatch, which stores them as pending and hands them to the matcher. The matcher reads free couriers from the index, asks the route service for times, and names the best courier to the offer service. The offer service is the only part that gives a job to a courier, through a guarded write in the job store, and it sends the offer through a push sender. A dashed arrow means the sender does not wait.</p>
+<figure data-figure="diagram"></figure>
+
+<h3>Reporting a position</h3>
+<p>This is the path that runs {{ping_qps}}. {{fig:report}} walks it message by message. Notice that only one write is on the path that matching depends on, the index update in step 3. The event for the history is dropped without waiting in step 4, so a slow archive can never slow the live view.</p>
+<figure data-figure="report"></figure>
+
+<h3>Finding couriers for a new job</h3>
+<p>{{fig:find}} shows a job arriving. It is stored as pending first, and the matcher also sweeps the store for pending jobs no window has taken, so a crash between the insert and the handoff only delays a job. Then it waits a moment with the jobs that arrived beside it. The matcher reads the free couriers near each pickup, asks for travel times, and scores the pairs. The last step is a score for the whole group, which the first deep dive on matching explains.</p>
+<figure data-figure="find"></figure>
+
+<h3>Offering a job and hearing back</h3>
+<p>{{fig:offer}} is the path that must never give a job twice. Step 2 is the guarded write that claims the job, and step 7 is a second guarded write that assigns it when the courier accepts. The framed message only happens when the courier declines or the offer lapses. Replies go back the way they came, from the offer service through the gateway to the courier.</p>
+<figure data-figure="offer"></figure>
+</section>
+
+<section step="4">
+<p>Three parts deserve more time. Keeping positions current at a rate far above the job rate. Choosing a courier when speed and quality pull apart. And offering a job so that exactly one courier ends up with it, whatever fails.</p>
+
+<h3>Tracking live positions</h3>
+<p>Reports arrive at {{ping_qps}}. Every job needs the free couriers near one point, so the view must answer a question about an area, not about one courier by id. Three ways to hold it are worth comparing.</p>
+
+<h4>Option 1: one database row per courier</h4>
+<p>Write each report into a table, and ask it for rows near the pickup. It is simple and durable. But it turns a stream into a stream of writes against the same store that holds the jobs, and a report that is a few seconds old is worth nothing, so durability buys little.</p>
+
+<h4>Option 2: one table in memory, scanned for each job</h4>
+<p>Keep every courier in a plain in-memory table and scan it for each job. Writes are fast, but each job reads {{couriers_online}} entries, which at the job rate is a great deal of work for an answer that needs about {{nearby_couriers}}.</p>
+
+<h4>Option 3: map cells in memory, split by area</h4>
+<p>Cut the map into square cells {{cell_m}} wide and keep a list of couriers for each cell, in memory. A pickup reads its own cell and the ring around it, so it touches a few lists, not the whole fleet. The cells are split over index nodes by area. {{fig:index-update}} shows what one report does. Most of the time the courier is still in the same cell, so the entry is updated in place. Only when the courier crosses a cell edge is it taken from one list and added to another.</p>
+<figure data-figure="index-update"></figure>
+<p>{{fig:crossing}} shows it with three reports from one courier. A courier moves {{drift_ping_m}} between reports and a cell is {{cell_m}} wide, so only about {{cell_moves_qps}} of the {{ping_qps}} move a courier to another cell. The rest are a cheap update in place.</p>
+<figure data-figure="crossing"></figure>
+<p>{{fig:where-couriers}} compares the three.</p>
+<figure id="where-couriers"><table class="compare">
+<thead><tr><th>A row in a database</th><th>One table, scanned</th><th class="picked">Map cells in memory<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Durable</li><li>Easy to query</li></ul></td><td><ul><li>Simple</li><li>Fast writes</li></ul></td><td class="picked"><ul><li>A job reads a few small lists</li><li>Most reports are an update in place</li><li>Splits cleanly by area</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>A write for every report, competing with jobs</li><li>Stale rows add nothing</li></ul></td><td><ul><li>Every job reads the whole fleet</li></ul></td><td class="picked"><ul><li>Lost on a restart</li><li>A busy cell gets hot</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to hold live positions</figcaption></figure>
+<p><b>We choose map cells in memory, split by area.</b> The index is a view that the next reports rebuild, so it needs no durability, and the cells make a lookup cost a few lists. We need {{index_shards}} for the write rate. A courier who stops reporting is dropped after {{silent_s}}, which is {{missed_pings}} missed in a row, so one lost report never drops anyone and a dead app stops getting offers.</p>
+<p>{{fig:silent}} shows a courier going quiet. The last report is noted, nothing more arrives, and after {{silent_s}} the entry drops out by itself, so the next job near that square is offered to someone else.</p>
+<figure data-figure="silent"></figure>
+<div class="talk"><p><b>Interviewer:</b> A courier is near the edge of a cell. Do you only look in their cell?</p><p><b>You:</b> No. A pickup reads its own cell and the cells around it, so a courier just across the line still counts. That is a ring read of a few lists, and it is why a cell is not made much smaller than the distance a courier covers in a few reports.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>A downtown cell holds far more couriers than the average.</b> One node then takes more updates than its share. Split a hot cell into smaller ones when its count passes a limit, and move it to a node with room.</li>
+<li><b>An index node restarts.</b> Its couriers are missing until their next report, which is within {{ping_s}}. The spare node takes its cells meanwhile, and the matcher widens its search if a ring comes back thin.</li>
+<li><b>A silent courier is still on the map for a while.</b> A courier in a tunnel is dropped after {{silent_s}}, and may have moved {{drift_silent_m}} by then. An offer to a courier who is really gone lapses after its time, so the cost is one wasted offer.</li>
+<li><b>Replicas lag.</b> The matcher reads from the node that takes the writes for its area, not from a copy, so it never picks from an older view than the node holds.</li>
+</ul>
+<p>{{fig:restart}} walks the restart. The spare takes the empty squares, the next reports fill them within {{ping_s}}, and a job in those first seconds gets a thin answer and looks farther out instead of waiting.</p>
+<figure data-figure="restart"></figure>
+
+<h3>Speed against quality</h3>
+<p>The nearest free courier is easy to find. The best assignment is a different question, because jobs compete for the same couriers. We can answer each job the moment it arrives, or wait a moment and look at several together.</p>
+
+<h4>Option 1: give each job the nearest courier at once</h4>
+<p>Fastest, and easy to explain. But {{fig:match-case}} shows the catch. Job A arrives first and takes the nearest courier, and job B is left with a far one. Taken separately the two pickups take more minutes in all than if both had been looked at together.</p>
+<figure data-figure="match-case"></figure>
+
+<h4>Option 2: gather jobs for a short window, score them together</h4>
+<p>Hold each job for {{batch_window_s}} and take everything that arrived. At the peak that is {{batch_jobs}}, with about {{nearby_couriers}} free near each pickup, so {{batch_pairs}} are scored. That is small work for one matcher, and jobs in different areas can be solved apart. {{fig:batch-flow}} shows the steps: read free couriers near each pickup, search farther out if nobody is near, score each pair by pickup time and by how long the courier has been idle, then pick the best set of pairs for the whole group.</p>
+<figure data-figure="batch-flow"></figure>
+
+<h4>Option 3: the best assignment over everything, all the time</h4>
+<p>Keep every pending job and every free courier in one problem and re-solve it continuously. It gives the best matches in theory. But the world changes under it, as positions drift and jobs come in, and the bigger the problem the longer each answer takes.</p>
+<p>{{fig:match-options}} compares them.</p>
+<figure id="match-options"><table class="compare">
+<thead><tr><th>Nearest courier at once</th><th class="picked">A short window, then score together<span>chosen</span></th><th>Best over everything, always</th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>No waiting</li><li>Simple</li></ul></td><td class="picked"><ul><li>Jobs compete fairly for couriers</li><li>A small, bounded problem</li><li>Idle time can count in the score</li></ul></td><td><ul><li>Best match on paper</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>An early job takes a courier a later one needed</li><li>The same few couriers always win</li></ul></td><td class="picked"><ul><li>Every job waits up to a fixed time</li><li>Positions are a few seconds old</li></ul></td><td><ul><li>Slow to answer</li><li>Out of date before it finishes</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to match jobs to couriers</figcaption></figure>
+<p><b>We choose a short window, then score together.</b> The delay is fixed and small, and what it buys is better pairs and a place to put fairness, since the score can include idle time so the nearest courier does not win every time. The matcher takes the best set of pairs for the group, then sends first offers. If nobody is near a pickup, it searches farther out before scoring, instead of failing the job.</p>
+<div class="talk"><p><b>Interviewer:</b> The route service is slow. What do you do?</p><p><b>You:</b> The matcher gives each call a short time. If it runs out, the pair is scored with the straight distance divided by the courier's speed of {{courier_speed}}. The match is a little rougher and the job is not held up.</p></div>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The window adds a fixed delay.</b> Each job waits up to {{batch_window_s}} before its first offer. That is the price, and it is small beside the wait for an answer.</li>
+<li><b>A group comes out larger than expected.</b> The matcher takes at most a set number of jobs for each window and carries the rest into the next one, so one bad window cannot make every later window late.</li>
+<li><b>Positions are a few seconds old.</b> A courier may have moved {{drift_ping_m}} since the last report. The pickup time is an estimate, and the offer is the check.</li>
+<li><b>The matcher picks a courier who has just been offered another job.</b> The index state is only a hint: it comes from the app's own reports, so it can be up to {{ping_s}} behind the job store. The claim in the next section refuses the pair, and the matcher takes the next ranked courier.</li>
+</ul>
+
+<h3>Offering without ever giving a job twice</h3>
+<p>A pair is only a plan until a courier says yes. Between the offer and the answer, other things happen: another matcher may pick the same courier, the courier may take their time, an answer may come after the offer lapsed, and a reply may be lost. The design has to make all of those safe.</p>
+
+<h4>Option 1: offer to several couriers at once, first accept wins</h4>
+<p>The job reaches many phones, so it is taken soon. But several couriers are shown a job that only one can have, and the rest lose it after reading it.</p>
+
+<h4>Option 2: a wave of a few</h4>
+<p>Offer to a few couriers, such as {{wave_size}}, and take the first to accept. {{fig:offers-load}} compares the offers sent. A wave sends {{wave_offers_qps}} against {{offers_qps}} one at a time. That is modest extra load, but every wave leaves couriers who were shown a job and lost it.</p>
+<figure data-figure="offers-load"></figure>
+
+<h4>Option 3: one courier at a time, in ranked order</h4>
+<p>Offer to the best courier, and wait. If they decline or the offer lapses, offer to the next. The cost is time: {{fig:wait}} shows an offer stays open for {{offer_timeout_s}}, the average job waits {{seq_wait_s}} for an answer, and a job that is offered at most {{max_offers}} times waits {{max_wait_s}} before it escalates.</p>
+<figure data-figure="wait"></figure>
+<p>{{fig:offer-options}} compares the three.</p>
+<figure id="offer-options"><table class="compare">
+<thead><tr><th>Everyone at once</th><th>A wave of a few</th><th class="picked">One at a time, ranked<span>chosen</span></th></tr></thead>
+<tbody>
+<tr class="label"><td colspan="3">Good</td></tr>
+<tr><td><ul><li>Taken the soonest</li></ul></td><td><ul><li>Faster than one at a time</li><li>Modest extra load</li></ul></td><td class="picked"><ul><li>Nobody is shown a job they cannot have</li><li>Fewest offers sent</li><li>The rank decides fairness</li></ul></td></tr>
+<tr class="label"><td colspan="3">Bad</td></tr>
+<tr><td><ul><li>Many couriers lose a job they read</li><li>Several accepts must be sorted out</li></ul></td><td><ul><li>Some couriers still lose a job they were shown</li></ul></td><td class="picked"><ul><li>Slower when offers are declined</li><li>Needs a clear rule for escalation</li></ul></td></tr>
+</tbody></table><figcaption>Three ways to make an offer</figcaption></figure>
+<p><b>We choose one courier at a time, in ranked order.</b> The first offer goes out within the window, which meets the promise of seconds. The wait for an accept averages {{seq_wait_s}} and can reach {{max_wait_s}}. That is the price of showing nobody a job they cannot have, and it removes the race between accepts. The claim is what makes it safe. The offer service claims the job in the job store with a guarded write: the job moves from pending to offered only if its version is still the one the matcher read, and the offer row is written in the same transaction. The offers table has a unique key on the courier over offers that are open or accepted, so a courier can have only one. An accepted offer turns to finished when its job is dropped off or taken back, which frees the courier for the next. Two matchers choosing the same job, or the same courier, cannot both win. A courier's accept then moves the job from offered to assigned in a second guarded write, only if the job still shows that offer and the offer is still open and before its expiry by the job store's clock. An accept and the lapse sweeper race on the same row: whichever commits first wins, and the other changes nothing.</p>
+<div class="talk"><p><b>Interviewer:</b> A courier taps accept after the offer has lapsed and the job has moved on. What happens?</p><p><b>You:</b> {{fig:late-accept}} shows it. The assign carries the version the offer was made at, and the job has moved past it, so the write is refused. The courier is told the job is gone, and nobody is double booked.</p></div>
+<figure data-figure="late-accept"></figure>
+<p>{{fig:job-states}} shows the life of a job. A decline or a lapse returns it to pending with that courier left out. After {{max_offers}} it escalates instead of cycling for ever. At a typical accept rate that is {{escalated_pct}} of jobs, {{escalated_qps}} at the peak, far too many for people. So escalation is automatic first: the job goes to the front of the next window with a wider search and a bonus in its score, and only a job that fails that round too reaches a person. If a courier vanishes after accepting, a check on assigned jobs that have not been picked up looks at the courier's last report time, which the index keeps for a dropped courier apart from its cells. A courier on a job often loses signal for a while inside a restaurant, so the limit here is {{assigned_silent_s}}, longer than {{silent_s}}. Past it, one guarded write returns the job to pending and moves its version, so if the first courier comes back, their pickup is refused and their app is told the job was moved.</p>
+<figure data-figure="job-states"></figure>
+<p>{{fig:vanish}} draws the courier who goes quiet after saying yes. The check finds their last report too old, the guarded write sends the job back and moves its number, and when the courier turns up again their pickup is refused because the number no longer matches.</p>
+<figure data-figure="vanish"></figure>
+<p>What can still go wrong:</p>
+<ul>
+<li><b>The reply to an accept is lost.</b> The courier taps again, carrying the same offer id. The job already shows that courier and that offer, so the answer is assigned again and nothing changes.</li>
+<li><b>The offer service crashes after the claim.</b> The job is offered and no one has been told. The offer row has an expiry, but a row does nothing by itself. A lapse sweeper in the offer service reads open offers past their expiry every second. In one transaction it marks each one lapsed and returns its job to pending, only if the job still shows that offer. A sweeper that stops leaves jobs waiting, never given twice, so its lag is watched.</li>
+<li><b>A courier is left out of offers.</b> The score includes idle time, and the offer goes in ranked order, so the nearest courier does not win every job. A courier with an open offer gets no second one.</li>
+<li><b>Push is delayed.</b> An offer that reaches the phone late may arrive after it has lapsed. That is the late accept above, and it is refused.</li>
+<li><b>Nobody accepts.</b> After {{max_offers}}, {{max_wait_s}} at most, the job escalates to a wider search with a bonus in its score. Only a job that fails that round too goes to a person, so people see a small share of the {{escalated_qps}}, and that share is watched.</li>
+</ul>
+<p>{{fig:retry-accept}} shows the lost reply. The second yes carries the same offer id, finds the job already given to that courier, and gets the same answer, so a retry can never make a second holder.</p>
+<figure data-figure="retry-accept"></figure>
+</section>
+
+<section step="5">
+<p>Close by showing you know where this design is weakest. {{fig:breaks}} lists what gives way first as load grows, how you would see it coming, and what you would do.</p>
+<figure id="breaks"><table class="compare">
+<thead><tr><th>What breaks</th><th>How you would see it</th><th>What you would do</th></tr></thead>
+<tbody>
+<tr><td>A hot cell downtown at lunch</td><td>One index node's update rate far above the others</td><td>Split the cell into smaller ones and move it to a node with room</td></tr>
+<tr><td>The matcher falls behind</td><td>Pending jobs older than the window, rising batch sizes</td><td>Split the work by area, cap each batch and carry the rest</td></tr>
+<tr><td>Push delivery slows</td><td>Offers lapsing with no answer, a rising share of late accepts</td><td>Shorten the wait for slow areas and widen to the next courier sooner</td></tr>
+<tr><td>The route service is slow</td><td>Time spent per batch rising</td><td>Fall back to straight distance over speed for a few seconds</td></tr>
+<tr><td>Many couriers drop at once, such as a network fault</td><td>Index count falling sharply in one area</td><td>Hold the drop for a short grace period and widen searches</td></tr>
+</tbody></table><figcaption>Where it gives way first</figcaption></figure>
+
+<h3>The trade-offs we made</h3>
+<p>Say these as decisions, not accidents. Each one gave something up on purpose.</p>
+<ul>
+<li><b>An index that lives in memory.</b> Reads are cheap and writes are fast, and a restart empties it until the next reports, which arrive within moments.</li>
+<li><b>A short wait before matching.</b> Pairs are better and fair, and every job pays a small fixed delay.</li>
+<li><b>One offer at a time.</b> Nobody is shown a job they cannot have, and a job that is declined waits longer.</li>
+<li><b>The job store decides.</b> The index and the offers are hints and plans, and one guarded write is the truth, at the cost of a write for every offer.</li>
+</ul>
+
+<h3>What we would watch</h3>
+<ul>
+<li>Time from a job arriving to its first offer, and to its accept.</li>
+<li>The share of offers accepted, declined and lapsed, by area.</li>
+<li>Update rate and size of the busiest index node and its busiest cell.</li>
+<li>Claims refused, and accepts that arrive late.</li>
+<li>Offers per courier, to see whether anyone is starved or spammed.</li>
+</ul>
+
+<h3>What we would build next</h3>
+<ul>
+<li>Jobs with several drops, which turns the pairing into a route.</li>
+<li>A second city region, with its own index and a shared job store design.</li>
+<li>Learning each courier's accept rate, so the offer order uses it.</li>
+<li>Moving couriers toward areas where jobs are likely before they arrive.</li>
+</ul>
+</section>

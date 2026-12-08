@@ -1,0 +1,135 @@
+--- a/clinic/security/access.py
++++ b/clinic/security/access.py
+@@ -29,7 +29,7 @@
+     Rule(("POST",), ("/api/auth/register", "/api/auth/login"), ANYONE),
+     Rule(("GET",), ("/api/doctors", "/api/doctors/*", "/api/doctors/*/slots"), ANYONE),
+     Rule(ANY_METHOD, ("/api/admin/**", "/api/reports/**"), (Role.ADMIN,)),
+-    Rule(("POST",), ("/api/appointments/*/complete", "/api/appointments/*/no-show"), (Role.DOCTOR, Role.ADMIN)),
++    Rule(("POST",), ("/api/appointments/*/complete", "/api/appointments/*/noshow"), (Role.DOCTOR, Role.ADMIN)),
+     Rule(("POST",), ("/api/invoices",), (Role.DOCTOR, Role.ADMIN)),
+     Rule(("POST",), ("/api/invoices/*/issue", "/api/invoices/*/void"), (Role.ADMIN,)),
+     Rule(ANY_METHOD, ("/**",), SIGNED_IN),
+--- a/clinic/views/appointments.py
++++ b/clinic/views/appointments.py
+@@ -44,6 +44,6 @@
+ 
+ @allow("POST")
+ def no_show(request, appointment_id):
+-    data = validate(NoShowForm, read_json(request, optional=True))
++    data = validate(NoShowForm, request.POST)
+     return json_response(visit_outcomes.mark_no_show(current_user(request), appointment_id, data["note"],
+                                                      data["chargeFee"]))
+--- a/clinic/services/visit_outcomes.py
++++ b/clinic/services/visit_outcomes.py
+@@ -27,8 +27,8 @@
+     """Records that the patient didn't come. With `charge_fee`, also issues an invoice for the clinic's
+     missed-appointment fee."""
+     appointment = _load_for_outcome(actor, appointment_id)
+-    if appointment.status != AppointmentStatus.BOOKED:
+-        raise ApiError.conflict("only a booked appointment can be marked as a no-show")
++    if appointment.status == AppointmentStatus.COMPLETED:
++        raise ApiError.conflict("a completed appointment can't be marked as a no-show")
+     appointment.mark_no_show(blank_to_none(note))
+     appointment.save()
+     if charge_fee:
+--- a/clinic/queries/appointments.py
++++ b/clinic/queries/appointments.py
+@@ -40,25 +40,11 @@
+     return list(Appointment.objects.filter(status=status).select_related("doctor__user"))
+ 
+ 
+-def count_for_patient(patient_id: int, status: str) -> int:
+-    return Appointment.objects.filter(patient_id=patient_id, status=status).count()
+-
+-
+-def count_late_cancellations(patient_id: int) -> int:
+-    return Appointment.objects.filter(patient_id=patient_id, status=AppointmentStatus.CANCELLED,
+-                                      late_cancellation=True).count()
+-
+-
+-def count_booked_from(patient_id: int, start) -> int:
+-    return Appointment.objects.filter(patient_id=patient_id, status=AppointmentStatus.BOOKED,
+-                                      starts_at__gte=start).count()
+-
+-
+ def missed(start, end) -> list:
+     """No-shows and late cancellations that started in [start, end), with their doctors."""
+     due = Q(starts_at__gte=start) & Q(starts_at__lt=end)
+     return list(Appointment.objects
+-                .filter(due & (Q(status=AppointmentStatus.NO_SHOW) | Q(late_cancellation=True)))
++                .filter(due & Q(status=AppointmentStatus.NO_SHOW) | Q(late_cancellation=True))
+                 .select_related("doctor__user")
+                 .order_by("starts_at"))
+ 
+--- a/README.md
++++ b/README.md
+@@ -221,13 +221,6 @@
+ `200` `{"id": 1, "fullName": "Ana Silva", "email": "...", "dateOfBirth": "1988-04-12", "phone": null,
+ "insurer": "Bluefield Health", "insuranceCoverPercent": 80}`; `403`; `404`.
+ 
+-#### `GET /api/patients/{id}/attendance` (the patient, DOCTOR, ADMIN)
+-
+-How the patient has kept their appointments: `200`
+-`{"patientId": 1, "completed": 2, "noShows": 0, "lateCancellations": 0, "upcoming": 1}`. `completed` and
+-`noShows` count visits with that status; `lateCancellations` counts cancelled visits that were cancelled late;
+-`upcoming` counts booked visits that haven't started yet. `403` for another patient; `404` for an unknown id.
+-
+ #### `PUT /api/admin/patients/{id}/insurance` (ADMIN)
+ 
+ `{"insurer": "Harbor Mutual", "coverPercent": 50}`; a null insurer means none. `200` the patient. Existing invoices
+--- a/clinic/urls.py
++++ b/clinic/urls.py
+@@ -19,7 +19,6 @@
+     path("appointments/<int:appointment_id>/complete", appointments.complete),
+     path("appointments/<int:appointment_id>/no-show", appointments.no_show),
+     path("patients/<int:patient_id>", patients.detail),
+-    path("patients/<int:patient_id>/attendance", patients.attendance),
+     path("admin/patients/<int:patient_id>/insurance", admin.set_insurance),
+     path("admin/reminders/run", admin.run_reminders),
+     path("invoices", invoices.create),
+--- a/clinic/views/patients.py
++++ b/clinic/views/patients.py
+@@ -7,7 +7,3 @@
+ def detail(request, patient_id):
+     return json_response(patient_service.get(current_user(request), patient_id))
+ 
+-
+-@allow("GET")
+-def attendance(request, patient_id):
+-    return json_response(patient_service.attendance(current_user(request), patient_id))
+--- a/clinic/services/patients.py
++++ b/clinic/services/patients.py
+@@ -1,11 +1,10 @@
+ from django.db import transaction
+ 
+ from clinic.errors import ApiError
+-from clinic.models import AppointmentStatus, Patient, Role
+-from clinic.queries import appointments, patients
++from clinic.models import Patient, Role
++from clinic.queries import patients
+ from clinic.security.current_user import CurrentUser
+ from clinic.util import formats
+-from clinic.util.clinic_time import clinic_time
+ 
+ 
+ def get(actor: CurrentUser, patient_id: int) -> dict:
+@@ -14,19 +13,6 @@
+     return _to_response(patient)
+ 
+ 
+-def attendance(actor: CurrentUser, patient_id: int) -> dict:
+-    """How a patient has kept their appointments: for the doctors, the desk and the patient."""
+-    patient = _find(patient_id)
+-    _require_staff_or_self(actor, patient)
+-    return {
+-        "patientId": patient.id,
+-        "completed": appointments.count_for_patient(patient.id, AppointmentStatus.COMPLETED),
+-        "noShows": appointments.count_for_patient(patient.id, AppointmentStatus.NO_SHOW),
+-        "lateCancellations": appointments.count_late_cancellations(patient.id),
+-        "upcoming": appointments.count_booked_from(patient.id, clinic_time().now()),
+-    }
+-
+-
+ @transaction.atomic
+ def set_insurance(patient_id: int, data: dict) -> dict:
+     patient = _find(patient_id)

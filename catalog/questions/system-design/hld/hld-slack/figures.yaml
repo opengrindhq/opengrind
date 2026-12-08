@@ -1,0 +1,489 @@
+# The figures of this question, in figure format 1 (formats/question-figures.schema.json).
+format: 1
+
+# Every value chosen for these figures, in one place. Sizes are estimates in solution.yaml, never here.
+given:
+  seqs: [41, 42, 43]
+  client_ids: ["k-7f3a", "k-b90e", "k-2c4d"]
+  authors: ["u-310", "u-944"]
+  member_marks: [122, 97]
+  mention_seq: 124
+  days: ["2026-11-05", "2026-11-06"]
+  head: 125
+  terms: [7, 8]
+  read_phone: 118
+  read_laptop: 122
+
+figures:
+- id: diagram
+  form: network
+  title: The whole system
+  reveal:
+  - {id: start, role: setup, label: one person reads a channel}
+  - {id: data, role: answer, label: what the store keeps}
+  - {id: log, role: answer, label: one ordered log for each channel}
+  - {id: delivery, role: answer, label: reaching connected devices}
+  - {id: unread, role: answer, label: unread counts}
+  - {id: presence, role: answer, label: who is online}
+  - {id: search, role: answer, label: finding old messages}
+  network:
+    style: system
+    nodes:
+    - {id: client, label: Client, kind: client, layer: 0, note: a phone or a laptop}
+    - {id: api, label: Service, kind: service, lane: write, layer: 1, note: checks who may do what, hover: 'Keeps nothing itself, so many copies run side by side.'}
+    - {id: cursors, label: Read marks, kind: database, layer: 2, note: what each person read, reveal: unread, hover: 'One small row for each person in each channel, written only when they read'}
+    - {id: log, label: Log, kind: queue, layer: 2, note: orders each channel, reveal: log, hover: 'Each channel lives in one partition, whose one writer gives every message the next place in its channel'}
+    - id: msgs
+      label: Store
+      kind: database
+      layer: 3
+      note: every message, for years
+      hover: 'Cut by channel, so one channel sits together and is read by range'
+      compartments:
+      - title: each message
+        lines:
+        - {text: 'channel and place → message', reveal: data}
+        - {text: 'the app''s id for the send', reveal: data}
+        - {text: the message a reply answers, reveal: data}
+        - {text: 'who posted it, and the words', reveal: data}
+    - {id: fanout, label: Router, kind: worker, lane: read, note: one copy for each server, layer: 3, reveal: delivery, hover: Sends each message once to every connection server that needs it}
+    - {id: indexer, label: Search indexer, kind: worker, lane: write, layer: 3, note: makes messages findable, reveal: search, hover: Turns new messages into search entries within seconds}
+    - {id: gateway, label: Gateway, kind: edge, layer: 4, note: holds open connections, reveal: delivery, hover: Holds the open connections of devices and pushes to them}
+    - {id: presence, label: Presence store, kind: cache, layer: 5, note: who is online now, reveal: presence, hover: 'Each entry expires unless it is renewed'}
+    - {id: search, label: Search index, kind: search, layer: 4, note: finds words in history, reveal: search, hover: 'Words over all history, cut into shards by time'}
+    edges:
+    - {from: client, to: api, label: 'posts, reads, searches'}
+    - {from: client, to: gateway, label: stays connected, reveal: delivery}
+    - {from: api, to: log, label: adds the message, reveal: log}
+    - {from: api, to: msgs, label: reads history}
+    - {from: api, to: cursors, label: saves what was read, reveal: unread}
+    - {from: api, to: search, label: asks for words, reveal: search}
+    - {from: log, to: msgs, label: keeps it for good, reveal: log}
+    - {from: log, to: fanout, label: hands on new messages, reveal: delivery}
+    - {from: log, to: indexer, label: hands on new messages, async: true, reveal: search}
+    - {from: fanout, to: gateway, label: one copy per server, reveal: delivery}
+    - {from: gateway, to: presence, label: says who is here, reveal: presence}
+    - {from: indexer, to: search, label: adds the words, reveal: search}
+
+- id: load
+  form: chart
+  title: Rates the design has to carry
+  reveal:
+  - {id: rates, role: answer, label: what each message turns into}
+  - {id: cheaper, role: answer, label: the cheaper ways}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Messages per second at peak, value: '{{peak_write_qps}}', tone: accent}
+      - {label: Pushes per second to each device of one big channel, value: '{{big_deliveries}}', tone: bad}
+      - {label: Sends per second once per connection server, value: '{{gateway_sends}}', tone: good, reveal: cheaper}
+      - {label: Read marks written per second, value: '{{cursor_qps}}', reveal: cheaper}
+      - {label: Counter writes per second if every member is counted, value: '{{naive_counter_writes}}', tone: bad}
+
+- id: schema
+  form: network
+  title: What the message system keeps
+  caption: Messages, channel members and search entries, with example rows
+  reveal:
+  - {id: messages, role: answer, label: one row for every message}
+  - {id: members, role: answer, label: what each person has read}
+  - {id: searchdoc, role: answer, label: the entry search reads}
+  network:
+    style: tables
+    nodes:
+    - id: messages
+      label: messages
+      note: 'Partitioned by channel, so one channel sits together. Edits and deletes change a row, never its place.'
+      compartments:
+      - title: columns
+        lines:
+        - {text: channel_id, sub: text, badge: pk, note: The channel the message was posted in}
+        - {text: seq, sub: bigint, badge: pk, note: 'The place in the channel, given by its one writer'}
+        - {text: client_msg_id, sub: text, badge: unique, note: 'Made by the app for each send. With channel_id, unique, so a retry cannot post twice.'}
+        - {text: thread_of, sub: bigint, note: 'The place of the message a reply belongs to, empty for a top-level post'}
+        - {text: author_id, sub: text, badge: index, note: Who posted it}
+        - {text: body, sub: text, note: The words}
+      - title: example rows
+        columns: [seq, client_msg_id, thread_of, author_id]
+        lines:
+        - cells: ['{{given.seqs[0]}}', '{{given.client_ids[0]}}', …, '{{given.authors[0]}}']
+        - cells: ['{{given.seqs[1]}}', '{{given.client_ids[1]}}', …, '{{given.authors[1]}}']
+        - cells: ['{{given.seqs[2]}}', '{{given.client_ids[2]}}', '{{given.seqs[0]}}', '{{given.authors[0]}}']
+    - id: channel-members
+      label: channel_members
+      note: 'One row for each person in each channel, changed only by that person''s own reads and by mentions.'
+      reveal: members
+      compartments:
+      - title: columns
+        lines:
+        - {text: channel_id, sub: text, badge: pk, note: The channel}
+        - {text: user_id, sub: text, badge: pk, note: The person}
+        - {text: last_read, sub: bigint, note: 'The highest place they have read, on any device. It only moves forward.'}
+        - {text: mentions, sub: 'list of seq', note: 'Places of messages that mention them; those above last_read are unread'}
+      - title: example rows
+        columns: [user_id, last_read, mentions]
+        lines:
+        - cells: ['{{given.authors[0]}}', '{{given.member_marks[0]}}', '{{given.mention_seq}}']
+        - cells: ['{{given.authors[1]}}', '{{given.member_marks[1]}}', …]
+    - id: search-doc
+      label: search entry
+      note: 'One entry for each message, kept in a shard chosen by its day. It holds who may read it, never the access rules themselves.'
+      reveal: searchdoc
+      compartments:
+      - title: columns
+        lines:
+        - {text: message, sub: bigint, badge: pk, note: Which message it points at}
+        - {text: channel_id, sub: text, badge: index, note: Used to filter to channels the searcher may read}
+        - {text: day, sub: date, note: Chooses the shard}
+        - {text: words, sub: text, note: What is searched}
+      - title: example rows
+        columns: [message, channel_id, day]
+        lines:
+        - cells: ['{{given.seqs[0]}}', eng, '{{given.days[0]}}']
+        - cells: ['{{given.seqs[1]}}', eng, '{{given.days[1]}}']
+
+- id: post
+  form: sequence
+  title: Posting a message to a channel
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: log, of: diagram}
+    - {id: msgs, of: diagram}
+    - {id: fanout, of: diagram}
+    - {id: gateway, of: diagram}
+    messages:
+    - {from: client, to: api, label: 'post, {{given.client_ids[2]}}', detail: 'The app posts the words with an id it made for this send, and the thread if it is a reply.'}
+    - {from: api, label: 'member?', detail: The service checks the sender belongs to the channel.}
+    - {from: api, to: log, label: add it, detail: 'The service appends the message to that channel''s log, which has one writer.'}
+    - {from: log, label: 'place {{given.seqs[2]}}', detail: 'The writer gives the message the next place in the channel. If the same client id was already stored, it returns that place and adds nothing.'}
+    - {from: log, to: api, label: stored, reply: true, detail: The log confirms the message is stored in its place.}
+    - {from: api, to: client, label: sent, reply: true, detail: The sender's app shows the message as sent.}
+    - {from: log, to: msgs, label: keep it, async: true, detail: The log writes the message to the store for history and search.}
+    - {from: log, to: fanout, label: new message, detail: The log hands the message to the router.}
+    - {from: fanout, to: gateway, label: one copy, detail: The router sends one copy to each connection server that holds a member of the channel.}
+    - {from: gateway, to: client, label: push, async: true, detail: Each connection server pushes the message to every local connection of a member.}
+
+- id: rejoin
+  form: sequence
+  title: Reconnecting after a dropped connection
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: api, of: diagram}
+    - {id: msgs, of: diagram}
+    - {id: cursors, of: diagram}
+    messages:
+    - {from: client, to: gateway, label: connect, detail: 'The app connects and says the last place it holds in each channel.'}
+    - {from: gateway, to: client, label: accepted, reply: true, detail: The connection server accepts and starts sending new pushes for the person's channels.}
+    - {from: client, to: api, label: ask for gaps, detail: The app asks the service what it missed since the places it holds.}
+    - {from: api, to: cursors, label: read marks, detail: The service reads the person's read marks to rebuild unread counts.}
+    - {from: cursors, to: api, label: marks, reply: true, detail: The marks come back.}
+    - {from: api, to: msgs, label: head and gaps, detail: The service reads the latest place of each channel and the messages after what the app holds.}
+    - {from: msgs, to: api, label: messages, reply: true, detail: The store returns what is missing.}
+    - {from: api, to: client, label: missing messages, reply: true, detail: 'The app merges them by place, shows no gaps, and the unread counts match its other devices.'}
+
+- id: find
+  form: sequence
+  title: Searching old messages
+  reveal:
+  - {id: hops, role: answer, each: true}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: search, of: diagram}
+    - {id: msgs, of: diagram}
+    messages:
+    - {from: client, to: api, label: words, detail: The app sends the words to look for.}
+    - {from: api, to: search, label: 'words, allowed channels only', detail: 'The service adds a filter of the channels this person may read, and asks the index.'}
+    - {from: search, to: api, label: best matches, reply: true, detail: The index returns the best matching message ids across its shards.}
+    - {from: api, to: msgs, label: read messages, detail: The service reads those messages from the store.}
+    - {from: msgs, to: api, label: messages, reply: true, detail: The store returns them.}
+    - {from: api, to: client, label: results, reply: true, detail: 'It checks access again on each message, since the index can be seconds behind, and drops any the person may not read.'}
+
+- id: order-case
+  form: row
+  title: Two devices, three messages, different arrival
+  reveal:
+  - {id: arrivals, role: example, label: what each device receives}
+  - {id: placed, role: answer, label: the order they settle on}
+  row:
+    strips:
+    - label: Device one receives
+      cells:
+      - {text: message A}
+      - {text: message C}
+      - {text: message B}
+    - label: Device two receives
+      cells:
+      - {text: message B}
+      - {text: message A}
+      - {text: message C}
+    - label: Each message carries its place
+      reveal: placed
+      cells:
+      - {text: '{{given.seqs[0]}}', sub: message A}
+      - {text: '{{given.seqs[1]}}', sub: message B}
+      - {text: '{{given.seqs[2]}}', sub: message C}
+      then: Both devices sort by place and show the same order
+    - label: Both devices show
+      reveal: placed
+      cells:
+      - {text: message A, tone: good}
+      - {text: message B, tone: good}
+      - {text: message C, tone: good}
+
+- id: retry
+  form: sequence
+  title: A send whose reply is lost
+  reveal:
+  - {id: lost, role: setup, label: a send whose reply never arrives}
+  - {id: again, role: answer, label: the retry}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: log, of: diagram}
+    messages:
+    - {from: client, to: api, label: 'send {{given.client_ids[2]}}'}
+    - {from: api, to: log, label: add it}
+    - {from: log, to: api, label: 'stored at {{given.seqs[2]}}', reply: true, lost: true}
+    - {from: client, to: api, label: 'send {{given.client_ids[2]}} again', reveal: again}
+    - {from: api, to: log, label: add it, reveal: again}
+    - {from: log, to: api, label: 'already stored at {{given.seqs[2]}}', reply: true, tone: good, reveal: again}
+    - {from: api, to: client, label: sent, reply: true, reveal: again}
+
+- id: headroom
+  form: chart
+  title: One partition against the busiest channel
+  reveal:
+  - {id: rates, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: What one partition takes per second, value: '{{log_partition_cap}}', tone: good}
+      - {label: Busiest channel per second, value: '{{busy_qps}}', tone: accent}
+
+- id: apply
+  form: network
+  title: What a device does with each push
+  reveal:
+  - {id: rule, role: answer}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: arrive, label: A push arrives, kind: state}
+    - {id: shown, label: 'Already shown?', kind: decision}
+    - {id: next, label: 'Next in line?', kind: decision}
+    - {id: show, label: Show it, kind: end, tone: good}
+    - {id: drop, label: Drop it, kind: end, tone: muted}
+    - {id: gap, label: 'Ask for the gap, then show', kind: end, tone: accent}
+    edges:
+    - {from: arrive, to: shown}
+    - {from: shown, to: drop, label: 'yes'}
+    - {from: shown, to: next, label: 'no'}
+    - {from: next, to: show, label: 'yes'}
+    - {from: next, to: gap, label: 'no'}
+
+- id: send-cost
+  form: chart
+  title: One busy channel, two ways to send
+  reveal:
+  - {id: ways, role: answer, label: the two ways to send}
+  - {id: server, role: answer, label: what one server carries}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Pushes per second to each device directly, value: '{{big_deliveries}}', tone: bad}
+      - {label: Sends per second once per connection server, value: '{{gateway_sends}}', tone: good}
+      - {label: Pushes per second one server makes locally, value: '{{per_gateway_pushes}}', reveal: server}
+      - {label: Pushes per second one server can make, value: '{{gateway_push_cap}}', tone: accent, reveal: server}
+
+- id: route
+  form: network
+  title: Routing one message to many devices
+  reveal:
+  - {id: copies, role: answer, label: one copy for each server}
+  - {id: local, role: answer, label: each server pushes to its own devices}
+  network:
+    style: flow
+    direction: down
+    nodes:
+    - {id: log, of: diagram}
+    - {id: fanout, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: other, label: Another connection server, kind: edge}
+    - {id: devs, label: Devices on the first, kind: client, reveal: local}
+    - {id: devs-other, label: Devices on the other, kind: client, reveal: local}
+    edges:
+    - {from: log, to: fanout, label: new message}
+    - {from: fanout, to: gateway, label: one copy}
+    - {from: fanout, to: other, label: one copy}
+    - {from: gateway, to: devs, label: push each}
+    - {from: other, to: devs-other, label: push each}
+
+- id: presence-cost
+  form: chart
+  title: Telling people who is online, two ways
+  reveal:
+  - {id: ways, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Pushes per second to everyone online, value: '{{presence_naive}}', tone: bad}
+      - {label: Pushes per second to people watching, value: '{{presence_pushes}}', tone: good}
+      - {label: Beats per second from devices, value: '{{heartbeat_qps}}'}
+
+- id: unread-case
+  form: row
+  title: One channel, two devices, one person
+  reveal:
+  - {id: facts, role: example, label: what is known about the channel and the person}
+  - {id: count, role: answer, label: the count both devices show}
+  data:
+    derive:
+    - {name: unread_phone, formula: 'head - read_phone'}
+    - {name: unread_now, formula: 'head - max(read_phone, read_laptop)'}
+  row:
+    strips:
+    - label: Latest message in the channel
+      cells:
+      - {text: '{{given.head}}', sub: its place}
+    - label: Last read on each device
+      cells:
+      - {text: '{{given.read_phone}}', sub: on the phone}
+      - {text: '{{given.read_laptop}}', sub: on the laptop}
+    - label: Unread, the same on both
+      reveal: count
+      cells:
+      - {text: '{{given.unread_now}}', sub: latest minus the larger mark, tone: good}
+      - {text: '{{given.unread_phone}}', sub: what the phone alone would say, tone: bad}
+
+- id: counter-cost
+  form: chart
+  title: Two ways to keep unread counts
+  reveal:
+  - {id: ways, role: answer}
+  chart:
+    x: {kind: category}
+    y: {scale: log}
+    series:
+    - id: bars
+      kind: bars
+      points:
+      - {label: Counter writes per second for every member, value: '{{naive_counter_writes}}', tone: bad}
+      - {label: What one store node takes per second, value: '{{kv_write_cap}}', tone: accent}
+      - {label: Read marks written per second, value: '{{cursor_qps}}', tone: good}
+
+- id: delete
+  form: sequence
+  title: Deleting a message that mentions someone
+  reveal:
+  - {id: delete, role: answer, label: the author deletes it}
+  - {id: after, role: answer, label: the person mentioned opens the channel}
+  sequence:
+    numbered: true
+    actors:
+    - {id: client, of: diagram}
+    - {id: api, of: diagram}
+    - {id: msgs, of: diagram}
+    - {id: cursors, of: diagram}
+    messages:
+    - {from: client, to: api, label: 'delete {{given.mention_seq}}', detail: '{{given.authors[1]}} deletes a message that mentioned {{given.authors[0]}}.'}
+    - {from: api, label: 'the author?', detail: The service checks that the person deleting it posted it.}
+    - {from: api, to: msgs, label: 'empty it, keep place {{given.mention_seq}}', detail: 'The row loses its words but keeps its place, so no device sees a gap.'}
+    - {from: api, to: cursors, label: 'drop {{given.mention_seq}} from mentions', detail: 'The place leaves the mentions of {{given.authors[0]}}, so the mention count is right at once.'}
+    - {from: api, to: client, label: deleted, reply: true, detail: The author sees it gone.}
+    - {from: client, to: api, label: open the channel, reveal: after, detail: '{{given.authors[0]}} opens the channel on the laptop.'}
+    - {from: api, to: cursors, label: 'mark and mentions?', reveal: after, detail: 'The service reads what {{given.authors[0]}} has read in this channel.'}
+    - {from: cursors, to: api, label: '{{given.member_marks[0]}}, no mentions', reply: true, reveal: after, detail: 'The mark is {{given.member_marks[0]}} and no mention is left.'}
+    - {from: api, to: client, label: no mention badge, reply: true, reveal: after, detail: 'No mention shows. The unread count still counts the emptied place until {{given.authors[0]}} reads past it.'}
+
+- id: failover
+  form: sequence
+  title: The writer of a channel's partition fails
+  reveal:
+  - {id: takeover, role: answer, label: a new writer takes over}
+  - {id: wake, role: answer, label: the old writer wakes up}
+  sequence:
+    actors:
+    - {id: api, of: diagram}
+    - {id: old, label: Paused writer, kind: worker}
+    - {id: new, label: New writer, kind: worker}
+    - {id: log, of: diagram}
+    messages:
+    - {from: old, label: stops answering}
+    - {from: new, to: log, label: 'take over, term {{given.terms[1]}}'}
+    - {from: log, to: new, label: 'last place {{given.seqs[1]}}, recent send ids', reply: true}
+    - {from: api, to: new, label: 'add {{given.client_ids[2]}}'}
+    - {from: new, to: log, label: 'place {{given.seqs[2]}}, term {{given.terms[1]}}'}
+    - {from: old, to: log, label: 'place {{given.seqs[2]}}, term {{given.terms[0]}}', reveal: wake}
+    - {from: log, to: old, label: 'refused, older term', reply: true, tone: good, reveal: wake}
+
+- id: presence-away
+  form: sequence
+  title: When someone goes away
+  reveal:
+  - {id: close, role: answer, label: an app is closed}
+  - {id: silent, role: answer, label: a server goes silent}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: gateway, of: diagram}
+    - {id: presence, of: diagram}
+    - {id: watcher, label: A watcher's server, kind: edge}
+    messages:
+    - {from: gateway, to: presence, label: '{{given.authors[0]}} still here'}
+    - {from: client, to: gateway, label: closes the app}
+    - {from: gateway, to: presence, label: '{{given.authors[0]}} away now'}
+    - {from: presence, to: watcher, label: '{{given.authors[0]}} away', tone: good}
+    - {from: gateway, to: presence, label: '{{given.authors[1]}} still here', lost: true, reveal: silent}
+    - {from: presence, label: 'two beats missed, entry expires', reveal: silent}
+    - {from: presence, to: watcher, label: '{{given.authors[1]}} away', tone: good, reveal: silent}
+
+- id: gateway-down
+  form: sequence
+  title: A connection server dies
+  reveal:
+  - {id: drop, role: setup, label: a connection server dies}
+  - {id: back, role: answer, label: its devices come back}
+  sequence:
+    actors:
+    - {id: client, of: diagram}
+    - {id: dead, label: Failed connection server, kind: edge}
+    - {id: gateway, of: diagram}
+    - {id: api, of: diagram}
+    messages:
+    - {from: dead, to: client, label: connection drops, lost: true}
+    - {from: client, label: waits a random moment, reveal: back}
+    - {from: client, to: gateway, label: 'connect, places it holds', reveal: back}
+    - {from: client, to: api, label: 'all channels, one call', reveal: back}
+    - {from: api, label: latest places from a cache, reveal: back}
+    - {from: api, to: client, label: what it missed, reply: true, reveal: back}
